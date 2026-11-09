@@ -4609,10 +4609,6 @@ PUSH { r4, r5, r6, r7, lr }
 		op->family = R_ANAL_OP_FAMILY_THREAD;
 		// intentional fallthrough
 	case ARM_INS_LDRD:
-		if (REGBASE (2) == ARM_REG_PC && !HASMEMINDEX (2)) {
-			op->refptr = 8;
-			op->ptr = ((addr + pcdelta) & ~3ULL) + MEMDISP (2);
-		}
 		arm32_mem_addr (&op->esil, handle, insn, 2, addr, pcdelta);
 		r_strbuf_appendf (&op->esil, ",DUP,[4],%s,=,4,+,[4],%s,=", REG (0), REG (1));
 		arm32_mem_writeback (as, &op->esil, handle, insn, str, 2);
@@ -4660,10 +4656,6 @@ PUSH { r4, r5, r6, r7, lr }
 			ldext = "0xff,&";
 			ldsz = 1;
 			break;
-		}
-		if (REGBASE (1) == ARM_REG_PC && !HASMEMINDEX (1)) {
-			op->refptr = arm_memref_size (op, insn, 1, 32);
-			op->ptr = ((addr + pcdelta) & ~3ULL) + MEMDISP (1);
 		}
 		arm32_mem_addr (&op->esil, handle, insn, 1, addr, pcdelta);
 		r_strbuf_appendf (&op->esil, ",[%d],%s,%s,=", ldsz, ldext, REG (0));
@@ -6055,11 +6047,16 @@ jmp $$ + 4 + ( [delta] * 2 )
 			op->stackptr = 0;
 			op->ptr = -MEMDISP (1);
 		} else if (ISMEM (2) && REGBASE (2) == ARM_REG_PC) {
-			op->ptr = (addr & ~3LL) + (thumb? 4: 8) + MEMDISP (2);
-			op->refptr = arm_memref_size (op, insn, 2, 32);
+			if (!HASMEMINDEX (2)) {
+				op->ptr = (addr & ~3LL) + (thumb? 4: 8) + MEMDISP (2);
+				op->refptr = arm_memref_size (op, insn, 2, 32);
+			}
 		} else if (ISMEM (1) && REGBASE (1) == ARM_REG_PC) {
-			op->ptr = (addr & ~3LL) + (thumb? 4: 8) + MEMDISP (1);
-			op->refptr = arm_memref_size (op, insn, 1, 32);
+			// an index register's value is unknown, so only a jump table's base is stated
+			if (!HASMEMINDEX (1) || REGID (0) == ARM_REG_PC) {
+				op->ptr = (addr & ~3LL) + (thumb? 4: 8) + MEMDISP (1);
+				op->refptr = arm_memref_size (op, insn, 1, 32);
+			}
 			if (REGID(0) == ARM_REG_PC && (arm_cc)insn->detail->arm.cc != ARM_CC_AL) {
 				//op->type = R_ANAL_OP_TYPE_MCJMP;
 				op->type = R_ANAL_OP_TYPE_UCJMP;
