@@ -223,6 +223,7 @@ static RCoreHelpMessage help_msg_p = {
 	"ps", "[?][pwz] [len]", "print pascal/wide/zero-terminated strings",
 	"pt", "[?][dn] [len]", "print different timestamps",
 	"pu", "[w] [len]", "print N url encoded bytes (w=wide)",
+	"puuid[467]", "", "print UUID v4, v6 or v7",
 	"pv", "[?][ejh] [mode]", "show value of given size (1, 2, 4, 8)",
 	"pwd", "", "display current working directory",
 	"px", "[?][owq] [len]", "hexdump of N bytes (o=octal, w=32bit, q=64bit)",
@@ -231,6 +232,15 @@ static RCoreHelpMessage help_msg_p = {
 	"pkill", " [process-name]", "kill all processes with the given name",
 	"pushd", " [dir]", "cd to dir and push current directory to stack",
 	"popd", "[-a][-h]", "pop dir off top of stack and cd to it",
+	NULL
+};
+
+static RCoreHelpMessage help_msg_puuid = {
+	"Usage:", "puuid[467]", "print UUID v4, v6 or v7",
+	"puuid", "", "print random UUID v4",
+	"puuid4", "", "print random UUID v4",
+	"puuid6", "", "print timestamp UUID v6",
+	"puuid7", "", "print Unix timestamp UUID v7",
 	NULL
 };
 
@@ -8160,6 +8170,68 @@ static int cmd_print_md(RCore *core, const char *input) {
 	return 0;
 }
 
+static void uuid_random(ut8 uuid[16]) {
+	int i;
+	for (i = 0; i < 16; i++) {
+		uuid[i] = r_num_rand (256);
+	}
+}
+
+static void uuid_v6(ut8 uuid[16]) {
+	const ut64 timestamp = r_time_now () * 10 + 0x01b21dd213814000ULL;
+	uuid[0] = timestamp >> 52;
+	uuid[1] = timestamp >> 44;
+	uuid[2] = timestamp >> 36;
+	uuid[3] = timestamp >> 28;
+	uuid[4] = timestamp >> 20;
+	uuid[5] = timestamp >> 12;
+	uuid[6] = 0x60 | ((timestamp >> 8) & 0x0f);
+	uuid[7] = timestamp;
+	uuid[8] = (uuid[8] & 0x3f) | 0x80;
+	uuid[10] |= 1;
+}
+
+static void uuid_v7(ut8 uuid[16]) {
+	const ut64 timestamp = r_time_now () / R_USEC_PER_MSEC;
+	uuid[0] = timestamp >> 40;
+	uuid[1] = timestamp >> 32;
+	uuid[2] = timestamp >> 24;
+	uuid[3] = timestamp >> 16;
+	uuid[4] = timestamp >> 8;
+	uuid[5] = timestamp;
+	uuid[6] = (uuid[6] & 0x0f) | 0x70;
+	uuid[8] = (uuid[8] & 0x3f) | 0x80;
+}
+
+static void cmd_print_uuid(RCore *core, const char *input) {
+	const char version = *input;
+	if (version == '?' && !input[1]) {
+		r_cons_cmd_help (core->cons, help_msg_puuid);
+		return;
+	}
+	if (version && (input[1] || (version != '4' && version != '6' && version != '7'))) {
+		r_core_return_invalid_command (core, "puuid", version);
+		return;
+	}
+	ut8 uuid[16];
+	uuid_random (uuid);
+	switch (version) {
+	case '6':
+		uuid_v6 (uuid);
+		break;
+	case '7':
+		uuid_v7 (uuid);
+		break;
+	default:
+		uuid[6] = (uuid[6] & 0x0f) | 0x40;
+		uuid[8] = (uuid[8] & 0x3f) | 0x80;
+		break;
+	}
+	char hex[2 * sizeof (uuid) + 1];
+	r_hex_bin2str (uuid, sizeof (uuid), hex);
+	r_cons_printf (core->cons, "%.8s-%.4s-%.4s-%.4s-%.12s\n", hex, hex + 8, hex + 12, hex + 16, hex + 20);
+}
+
 #include "cmd_print_fs.inc.c"
 
 static int cmd_print(void *data, const char *input) {
@@ -8785,7 +8857,9 @@ static int cmd_print(void *data, const char *input) {
 		}
 		break;
 	case 'u': // "pu"
-		if (input[1] == '?') {
+		if (r_str_startswith (input, "uuid")) {
+			cmd_print_uuid (core, input + 4);
+		} else if (input[1] == '?') {
 			r_cons_cmd_help_match (core->cons, help_msg_p, "pu", 0, true);
 		} else {
 			if (l > 0) {

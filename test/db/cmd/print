@@ -11,6 +11,47 @@ const unsigned char cstr[256] = ""\
   "sts (written";
 EOF
 RUN
+
+NAME=puuid prints UUID v4
+FILE=-
+CMDS=puuid
+REGEXP_OUT=[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+RUN
+
+NAME=puuid4 prints UUID v4
+FILE=-
+CMDS=puuid4
+REGEXP_OUT=[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+RUN
+
+NAME=puuid6 prints UUID v6
+FILE=-
+CMDS=puuid6
+REGEXP_OUT=[0-9a-f]{8}-[0-9a-f]{4}-6[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+RUN
+
+NAME=puuid7 prints UUID v7
+FILE=-
+CMDS=puuid7
+REGEXP_OUT=[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+RUN
+
+NAME=puuid rejects invalid suffixes
+FILE=-
+CMDS=<<EOF
+puuid5
+puuid44
+puuid?x
+s 0
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Invalid `5` subcommand, try `puuid?`
+ERROR: Invalid `4` subcommand, try `puuid?`
+ERROR: Invalid `?` subcommand, try `puuid?`
+EOF
+RUN
+
 NAME=endian tests: pv4
 FILE=malloc://512
 CMDS=<<EOF
