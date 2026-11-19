@@ -4770,3 +4770,45 @@ EXPECT=<<EOF
     var_8h  0x4
 EOF
 RUN
+
+NAME=af keeps a jump to an endbr64 inside the sized symbol in the function
+FILE=bins/elf/libc-2.31.so
+CMDS=<<EOF
+af @ sym._IO_gets
+afl
+EOF
+EXPECT=<<EOF
+0x000766c0   24    433 sym._IO_gets
+EOF
+RUN
+
+NAME=af keeps a jump to a push rbp prelude inside the sized symbol in the function
+FILE=bins/elf/analysis/rust_full
+CMDS=<<EOF
+af @ 0x14080
+afl
+axt 0x14160
+EOF
+EXPECT=<<EOF
+0x00014080   22    235 sym.std::path::Components::include_cur_dir::hfba628b03907882c
+sym.std::path::Components::include_cur_dir::hfba628b03907882c 0x140b1 [CODE:--x] jmp 0x14160
+sym.std::path::Components::include_cur_dir::hfba628b03907882c 0x140f5 [CODE:--x] jmp 0x14160
+sym.std::path::Components::include_cur_dir::hfba628b03907882c 0x14104 [CODE:--x] jmp 0x14160
+sym.std::path::Components::include_cur_dir::hfba628b03907882c 0x14123 [CODE:--x] jmp 0x14160
+EOF
+RUN
+
+NAME=af takes a prelude inside a sized OBJECT symbol at the entry as a tail call
+FILE=malloc://0x48370
+CMDS=<<EOF
+wff bins/elf/analysis/rust_full
+wx 01 @ 0x38c6c
+obf
+af @ 0x14080
+afl
+EOF
+EXPECT=<<EOF
+0x00014160    1     11 fcn.00014160
+0x00014080   21    224 obj.std::path::Components::include_cur_dir::hfba628b03907882c
+EOF
+RUN
