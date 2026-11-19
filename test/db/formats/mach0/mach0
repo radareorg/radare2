@@ -584,3 +584,23 @@ _OBJC_CLASS_$_NSObject
 _OBJC_METACLASS_$_NSObject
 EOF
 RUN
+
+NAME=mach0 object initial seek at its first executable section
+FILE=bins/mach0/watchos-relocs.obj
+CMDS=<<EOF
+s
+pi 1
+EOF
+EXPECT=<<EOF
+0x0
+push {r7, lr}
+EOF
+RUN
+
+NAME=mach0 aot initial seek at __TEXT.__text
+FILE=bins/mach0/libswiftCoreImage.dylib.aot
+CMDS=s
+EXPECT=<<EOF
+0x1000
+EOF
+RUN
