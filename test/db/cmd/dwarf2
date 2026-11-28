@@ -129,6 +129,32 @@ void (*)(void (*)(?, ?), void (*)(?, ?))
 EOF
 RUN
 
+NAME=dwarf type depth limit does not depend on the order of the types
+FILE=bins/elf/dwarf_type_depth_shared
+ARGS=-N
+TIMEOUT=10
+CMDS=<<EOF
+tk~?typedef.deep
+tk typedef.loop
+tk typedef.leaf_a
+tk typedef.mid_a
+tk typedef.edge_a
+tk typedef.leaf_b
+tk typedef.mid_b
+tk typedef.edge_b
+EOF
+EXPECT=<<EOF
+0
+void (*)(?)
+int
+int ***
+int ****************************************************************
+int
+int ***
+int ****************************************************************
+EOF
+RUN
+
 NAME=dwarf array with too many dimensions is not imported
 FILE=bins/elf/dwarf_many_dimensions
 ARGS=-N
