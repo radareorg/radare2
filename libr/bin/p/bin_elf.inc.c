@@ -5,6 +5,7 @@
 #include <r_lib.h>
 #include <r_bin.h>
 #include "../i/private.h"
+#include "../format/go/go.h"
 #include "elf/elf.h"
 #include <sdb/ht_uu.h>
 
@@ -469,6 +470,10 @@ static RList* entries(RBinFile *bf) {
 	return ret;
 }
 
+static ut64 go_elf_v2p(void *user, ut64 va) {
+	return Elf_(v2p) ((ELFOBJ *)user, va);
+}
+
 // fill bf->bo->symbols_vec (RBinSymbol) with the processed contents of eo->g_symbols_vec (RBinElfSymbol)
 static bool symbols_vec(RBinFile *bf) {
 	R_RETURN_VAL_IF_FAIL (bf && bf->bo && bf->bo->bin_obj, false);
@@ -477,26 +482,36 @@ static bool symbols_vec(RBinFile *bf) {
 	}
 	ELFOBJ *eo = bf->bo->bin_obj;
 	RVecRBinSymbol *symbols = Elf_(load_symbols_vec) (bf, eo);
-	if (!symbols) {
-		return false;
-	}
-	// Transfer ownership: swap vectors and reset source
-	bf->bo->symbols_vec = eo->symbols_cache;
-	RVecRBinSymbol_init (&eo->symbols_cache);
-	eo->symbols_cached = false;
+	if (symbols) {
+		// Transfer ownership: swap vectors and reset source
+		bf->bo->symbols_vec = eo->symbols_cache;
+		RVecRBinSymbol_init (&eo->symbols_cache);
+		eo->symbols_cached = false;
 
-	// Also add PLT entries from imports
-	RVecRBinSymbol *plt_symbols = Elf_(load_plt_symbols_vec) (bf, eo);
-	if (plt_symbols && !RVecRBinSymbol_empty (plt_symbols)) {
-		RBinSymbol *sym;
-		R_VEC_FOREACH (plt_symbols, sym) {
-			RVecRBinSymbol_push_back (&bf->bo->symbols_vec, sym);
+		// Also add PLT entries from imports
+		RVecRBinSymbol *plt_symbols = Elf_(load_plt_symbols_vec) (bf, eo);
+		if (plt_symbols && !RVecRBinSymbol_empty (plt_symbols)) {
+			RBinSymbol *sym;
+			R_VEC_FOREACH (plt_symbols, sym) {
+				RVecRBinSymbol_push_back (&bf->bo->symbols_vec, sym);
+			}
+			free (eo->plt_symbols_cache._start);
+			RVecRBinSymbol_init (&eo->plt_symbols_cache);
+			eo->plt_symbols_cached = false;
 		}
-		free (eo->plt_symbols_cache._start);
-		RVecRBinSymbol_init (&eo->plt_symbols_cache);
-		eo->plt_symbols_cached = false;
 	}
-	return true;
+	const RVecRBinSection *sections = Elf_(load_sections) (bf, eo);
+	if (sections) {
+		RBinGoLoader ld = {
+			.bf = bf,
+			.sections = sections,
+			.user = eo,
+			.big_endian = eo->endian,
+			.v2p = go_elf_v2p,
+		};
+		r_bin_go_load_symbols (&ld, &bf->bo->symbols_vec);
+	}
+	return symbols != NULL || !RVecRBinSymbol_empty (&bf->bo->symbols_vec);
 }
 
 static bool imports_vec(RBinFile *bf) {
@@ -2589,6 +2604,7 @@ static void lookup_sections(RBinFile *bf, RBinInfo *ret) {
 		}
 		if (strstr (section->name, "note.go.buildid") ||
 		    strstr (section->name, ".gopclntab") ||
+		    strstr (section->name, ".go.buildinfo") ||
 		    strstr (section->name, ".go_export")) {
 			ret->lang = "go";
 			is_go = true;
@@ -2608,9 +2624,15 @@ static void lookup_sections(RBinFile *bf, RBinInfo *ret) {
 		if (!strcmp (section->name, ".openbsd.randomdata")) {
 			// The retguard cookie adds 8 per return function inst.
 			ret->has_retguard = (section->size >= R_BIN_RANDOMDATA_RETGUARD_SZ);
-			break;
 		}
 	}
+	RBinGoLoader ld = {
+		.bf = bf,
+		.sections = sections,
+		.user = bf->bo->bin_obj,
+		.v2p = go_elf_v2p,
+	};
+	r_bin_go_load_buildinfo (&ld, ret);
 }
 
 static bool has_sanitizers(RBinFile *bf) {
