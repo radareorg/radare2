@@ -26,17 +26,22 @@ typedef struct dwarf_parse_context_t {
 	HtUP/*<offset, DwarfType*>*/ *types; // rendered once per load
 	HtUP/*<unit, size_t*>*/ *siblings; // per unit, index of the DIE after each subtree
 	HtUP/*<key, LocMemo*>*/ *picks; // location list picks, many DIEs can share one list
+	ut32 type_depth; // references from the root type to this one
+	ut32 type_reach; // deepest type_depth met below this type
 	bool parameter_ref; // the last location named a parameter the caller passed, not a register
 } Context;
 
 typedef struct {
 	ut64 size;
 	st32 tag;
+	ut32 height; // longest reference chain below, or the part walked
 	char str[];
 } DwarfType;
 
 // compilers never nest a declarator this deep, a longer DW_AT_type chain is crafted
 #define DWARF_TYPE_MAX_DEPTH 64
+// not a DW_TAG: the chain below passed the cap from where it was walked
+#define DWARF_TYPE_TOO_DEEP (-2)
 // every DIE referring to a type keeps its own copy of the text, real declarations never get this long
 #define DWARF_TYPE_MAX_LEN 4096
 
@@ -291,7 +296,7 @@ static const char *type_qualifier(ut16 tag) {
 	}
 }
 
-static st32 parse_type_at(Context *ctx, const ut64 offset, RStrBuf *strbuf, ut64 *size, int depth);
+static st32 parse_type(Context *ctx, const ut64 offset, RStrBuf *strbuf, ut64 *size);
 
 /**
  * @brief Recursively parses type entry of a certain offset into strbuf
@@ -303,11 +308,7 @@ static st32 parse_type_at(Context *ctx, const ut64 offset, RStrBuf *strbuf, ut64
  * @param size ptr to size of a type to fill up (can be NULL if unwanted)
  * @return st32 -1 if error else DW_TAG of the entry
  */
-static st32 render_type(Context *ctx, const ut64 offset, RStrBuf *strbuf, ut64 *size, int depth) {
-	if (depth > DWARF_TYPE_MAX_DEPTH) {
-		R_LOG_DEBUG ("anal.dwarf.parse_type: type chain too deep at 0x%" PFMT64x, offset);
-		return -1;
-	}
+static st32 parse_type_at(Context *ctx, const ut64 offset, RStrBuf *strbuf, ut64 *size) {
 	RBinDwarfCompUnit *unit;
 	RBinDwarfDie *die = r_bin_dwarf_find_die (ctx->info, offset, &unit);
 	if (!die) {
@@ -347,7 +348,7 @@ static st32 render_type(Context *ctx, const ut64 offset, RStrBuf *strbuf, ut64 *
 			r_strbuf_append (strbuf, "void");
 			r_strbuf_append (strbuf, " *");
 		} else {
-			tag = parse_type_at (ctx, type_attr->reference, strbuf, size, depth + 1);
+			tag = parse_type (ctx, type_attr->reference, strbuf, size);
 			if (tag < 0) {
 				return -1;
 			}
@@ -380,7 +381,7 @@ static st32 render_type(Context *ctx, const ut64 offset, RStrBuf *strbuf, ut64 *
 		if (!type_attr) {
 			r_strbuf_append (strbuf, "void");
 		} else {
-			tag = parse_type_at (ctx, type_attr->reference, strbuf, size, depth + 1);
+			tag = parse_type (ctx, type_attr->reference, strbuf, size);
 			// Returning another callable needs a nested C declarator, not concatenation.
 			if (tag < 0 || strchr (r_strbuf_get (strbuf), '(')) {
 				return -1;
@@ -434,7 +435,7 @@ static st32 render_type(Context *ctx, const ut64 offset, RStrBuf *strbuf, ut64 *
 						RBinDwarfAttrValue *parameter_type = r_bin_dwarf_die_find_attr (unit, child, DW_AT_type);
 						RStrBuf parameter;
 						r_strbuf_init (&parameter);
-						if (!parameter_type || parse_type_at (ctx, parameter_type->reference, &parameter, NULL, depth + 1) < 0 || !parameter.len) {
+						if (!parameter_type || parse_type (ctx, parameter_type->reference, &parameter, NULL) < 0 || !parameter.len) {
 							r_strbuf_append (strbuf, "?");
 						} else {
 							r_strbuf_append (strbuf, r_strbuf_get (&parameter));
@@ -460,7 +461,7 @@ static st32 render_type(Context *ctx, const ut64 offset, RStrBuf *strbuf, ut64 *
 	case DW_TAG_reference_type:
 		type_attr = r_bin_dwarf_die_find_attr (unit, die, DW_AT_type);
 		if (type_attr) {
-			if (parse_type_at (ctx, type_attr->reference, strbuf, size, depth + 1) < 0) {
+			if (parse_type (ctx, type_attr->reference, strbuf, size) < 0) {
 				return -1;
 			}
 		}
@@ -477,36 +478,54 @@ static st32 render_type(Context *ctx, const ut64 offset, RStrBuf *strbuf, ut64 *
 }
 
 // a type is rendered once per load, every DIE referring to it reuses the text
-static st32 parse_type_at(Context *ctx, const ut64 offset, RStrBuf *strbuf, ut64 *size, int depth) {
+static st32 parse_type(Context *ctx, const ut64 offset, RStrBuf *strbuf, ut64 *size) {
+	const ut32 depth = ctx->type_depth;
+	const ut32 outer = ctx->type_reach;
 	DwarfType *t = ht_up_find (ctx->types, offset, NULL);
-	if (!t) {
-		// a reference back into a render still in progress is a cycle
-		t = r_arena_calloc (ctx->arena, sizeof (DwarfType) + 1);
+	ut32 reach = depth + (t? t->height: 0);
+	if ((!t || t->tag == DWARF_TYPE_TOO_DEEP) && reach <= DWARF_TYPE_MAX_DEPTH) {
 		if (!t) {
-			return -1;
+			t = r_arena_calloc (ctx->arena, sizeof (DwarfType) + 1);
+			if (!t) {
+				return -1;
+			}
+			ht_up_insert (ctx->types, offset, t);
 		}
+		// a reference back into a render still in progress is a cycle
 		t->tag = -1;
-		ht_up_insert (ctx->types, offset, t);
+		t->height = 0;
 		RStrBuf text;
 		r_strbuf_init (&text);
 		ut64 tsize = 0;
-		st32 tag = render_type (ctx, offset, &text, &tsize, depth);
-		if (text.len > DWARF_TYPE_MAX_LEN) {
-			R_LOG_DEBUG ("anal.dwarf.parse_type: type too long at 0x%" PFMT64x, offset);
-			r_strbuf_set (&text, "");
-			tag = -1;
-		}
-		DwarfType *rendered = r_arena_alloc (ctx->arena, sizeof (DwarfType) + text.len + 1);
-		if (rendered) {
-			rendered->size = tsize;
-			rendered->tag = tag;
-			memcpy (rendered->str, r_strbuf_get (&text), text.len + 1);
-			ht_up_update (ctx->types, offset, rendered);
-			t = rendered;
+		ctx->type_reach = depth;
+		ctx->type_depth++;
+		st32 tag = parse_type_at (ctx, offset, &text, &tsize);
+		ctx->type_depth--;
+		reach = ctx->type_reach;
+		if (reach > DWARF_TYPE_MAX_DEPTH) {
+			// a shallower reference may still render it
+			t->tag = DWARF_TYPE_TOO_DEEP;
+			t->height = reach - depth;
+		} else {
+			if (text.len > DWARF_TYPE_MAX_LEN) {
+				R_LOG_DEBUG ("anal.dwarf.parse_type: type too long at 0x%" PFMT64x, offset);
+				r_strbuf_set (&text, "");
+				tag = -1;
+			}
+			DwarfType *rendered = r_arena_alloc (ctx->arena, sizeof (DwarfType) + text.len + 1);
+			if (rendered) {
+				rendered->size = tsize;
+				rendered->tag = tag;
+				rendered->height = reach - depth;
+				memcpy (rendered->str, r_strbuf_get (&text), text.len + 1);
+				ht_up_update (ctx->types, offset, rendered);
+				t = rendered;
+			}
 		}
 		r_strbuf_fini (&text);
 	}
-	if (strbuf->len > DWARF_TYPE_MAX_LEN) {
+	ctx->type_reach = R_MAX (outer, reach);
+	if (!t || strbuf->len > DWARF_TYPE_MAX_LEN) {
 		return -1;
 	}
 	r_strbuf_append (strbuf, t->str);
@@ -514,10 +533,6 @@ static st32 parse_type_at(Context *ctx, const ut64 offset, RStrBuf *strbuf, ut64
 		*size = t->size;
 	}
 	return t->tag;
-}
-
-static inline st32 parse_type(Context *ctx, const ut64 offset, RStrBuf *strbuf, ut64 *size) {
-	return parse_type_at (ctx, offset, strbuf, size, 0);
 }
 
 /**
