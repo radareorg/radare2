@@ -44,136 +44,136 @@ ad "and w1, w2, w3, asr 16" 4140830a
 ad "and w1, w2, w3, ror 3" 410cc30a
 ad "ands w1, w2, 3" 41040072
 ad "ands x1, x2, 3" 410440f2
-a "ands x0, x16, 0xffffffc001ffffff" 00ca5af2
+ad "ands x0, x16, -0x3ffe000001" 00ca5af2
 ad "ands w1, w2, w3, ror 3" 410cc36a
 ad "ands x1, x2, x3, ror 3" 410cc3ea
 ad "bic x1, x2, x3" 4100238a
 ad "bic x1, x2, x3, lsl 8" 4120238a
 ad "bic x1, x2, x3, lsr 8" 4120638a
 ad "bic x1, x2, x3, asr 16" 4140a38a
-a "bic x1, x2, x3, ror 3" 410ce38a
-a "bics x1, x2, x3, ror 3" 410ce3ea
-a "bic w1, w2, w3" 4100230a
-a "bic w1, w2, w3, ror 3" 410ce30a
-a "bics w1, w2, w3, ror 3" 410ce36a
-a "orr w0, w13, w20" a001142a
-a "orr w22, w3, 0x2" 76001f32
-a "orr x0, x13, x20" a00114aa
-a "orr x1, x23, x0" e10200aa
+ad "bic x1, x2, x3, ror 3" 410ce38a
+ad "bics x1, x2, x3, ror 3" 410ce3ea
+ad "bic w1, w2, w3" 4100230a
+ad "bic w1, w2, w3, ror 3" 410ce30a
+ad "bics w1, w2, w3, ror 3" 410ce36a
+ad "orr w0, w13, w20" a001142a
+ad "orr w22, w3, 2" 76001f32
+ad "orr x0, x13, x20" a00114aa
+ad "orr x1, x23, x0" e10200aa
 ad "orr x0, x10, 0x800000000000003f" 401941b2
-a "orr x0, xzr, 0x100000000" e00360b2
-a "orr x2, x3, 0x3" 620440b2
-a "orr x2, x3, 0x7" 620840b2
-a "orr x2, x3, x20" 620014aa
-a "orr x22, x3, 0x2" 76007fb2
+ad "orr x0, xzr, 0x100000000" e00360b2
+ad "orr x2, x3, 3" 620440b2
+ad "orr x2, x3, 7" 620840b2
+ad "orr x2, x3, x20" 620014aa
+ad "orr x22, x3, 2" 76007fb2
 d "orr w0, wzr, 1" e0030032
 d "orr x0, xzr, 0x100000000" e00360b2
 d "mov w0, 0x55555555" e0f30032
-a "orn w0, w13, w20" a001342a
-a "orn x0, x13, x20" a00134aa
-a "orn x0, x13, x20, ror 15" a03df4aa
-a "eor w22, w3, 0x2" 76001f52
-a "eor w0, w13, w20" a001144a
-a "eor x0, x13, x20" a00114ca
+ad "orn w0, w13, w20" a001342a
+ad "orn x0, x13, x20" a00134aa
+ad "orn x0, x13, x20, ror 15" a03df4aa
+ad "eor w22, w3, 2" 76001f52
+ad "eor w0, w13, w20" a001144a
+ad "eor x0, x13, x20" a00114ca
 ad "eor x1, x0, 0x7ffffffffff00000" 01a86cd2
-a "eor x0, x13, x20, ror 15" a03dd4ca
-a "eon w0, w13, w20" a001344a
-a "eon x0, x13, x20" a00134ca
-a "eon x0, x13, x20, ror 15" a03df4ca
-a "adrp x5, 0x0" 05000090
+ad "eor x0, x13, x20, ror 15" a03dd4ca
+ad "eon w0, w13, w20" a001344a
+ad "eon x0, x13, x20" a00134ca
+ad "eon x0, x13, x20, ror 15" a03df4ca
+ad "adrp x5, 0" 05000090
 ad "adrp x16, 0x1000" 100000b0
 ad "adrp x2, 0x1000" 020000b0
 adB "adrp x2, 0x4000" 020000b0
 ad "adrp x0, 0x11341000" 009a08b0
 ad "adrp x0, 0x18343000" 001a0cf0
-a "add x0, x1, x2" 2000028b
-a "add x0, xzr, x30" e0031e8b
-a "b 0x0" 00000014
+ad "add x0, x1, x2" 2000028b
+ad "add x0, xzr, x30" e0031e8b
+ad "b 0" 00000014
 a "b ." 00000014
 a "b $$" 00000014
-a "b 0x7efd4" f5fb0114
-a "b 0x7fffff8" feffff15
-a "b 0x8" 02000014
-a "b 0xff4" fd030014
-a "b 0x100005fcc" f9010014 0x1000057e8
-a "b 0x100005004" 07feff17 0x1000057e8
-a "b.eq -0x100024" e0fe7f54
-a "b.eq -0x24" e0feff54
+ad "b 0x7efd4" f5fb0114
+ad "b 0x7fffff8" feffff15
+ad "b 8" 02000014
+ad "b 0xff4" fd030014
+ad "b 0x100005fcc" f9010014 0x1000057e8
+ad "b 0x100005004" 07feff17 0x1000057e8
+ad "b.eq 0xfffdc" e0fe7f54
+ad "b.eq 0xffffffffffffffdc" e0feff54
 ad "b.eq 0x1000378d4" a0c61b54 0x100000000
 ad "b.eq 0x324" 20190054
 ad "b.ne 0x10fe0" 01ffff54 0x11000
 ad "b.lo 0x11548" 03ffff54 0x11568
-a "b.hs -0x100024" e2fe7f54
-a "b.hs -0x24" e2feff54
+ad "b.hs 0xfffdc" e2fe7f54
+ad "b.hs 0xffffffffffffffdc" e2feff54
 ad "b.hs 0x1000378d4" a2c61b54 0x100000000
 ad "b.hs 0x324" 22190054
-a "bl 0x8" 02000094
-a "bl 0xfd4" f5030094
+ad "bl 8" 02000094
+ad "bl 0xfd4" f5030094
 ad "blr x7" e0003fd6
 ad "blr x12" 80013fd6
 ad "blr x30" c0033fd6
-a "br x0" 00001fd6
+ad "br x0" 00001fd6
 ad "br x4" 80001fd6
 ad "br x9" 20011fd6
 ad "br x30" c0031fd6
 ad "dmb ish" bf3b03d5
-a "dmb ishld" bf3903d5
-a "dmb ishst" bf3a03d5
-a "dmb ld" bf3d03d5
-a "dmb nsh" bf3703d5
-a "dmb nshld" bf3503d5
-a "dmb nshst" bf3603d5
-a "dmb osh" bf3303d5
-a "dmb oshld" bf3103d5
-a "dmb oshst" bf3203d5
-a "dmb st" bf3e03d5
-a "dmb sy" bf3f03d5
-a "dsb ish" 9f3b03d5
-a "dsb ishld" 9f3903d5
-a "dsb ishst" 9f3a03d5
-a "dsb ld" 9f3d03d5
-a "dsb nsh" 9f3703d5
-a "dsb nshld" 9f3503d5
-a "dsb nshst" 9f3603d5
-a "dsb osh" 9f3303d5
-a "dsb oshld" 9f3103d5
-a "dsb oshst" 9f3203d5
-a "dsb st" 9f3e03d5
-a "dsb sy" 9f3f03d5
+ad "dmb ishld" bf3903d5
+ad "dmb ishst" bf3a03d5
+ad "dmb ld" bf3d03d5
+ad "dmb nsh" bf3703d5
+ad "dmb nshld" bf3503d5
+ad "dmb nshst" bf3603d5
+ad "dmb osh" bf3303d5
+ad "dmb oshld" bf3103d5
+ad "dmb oshst" bf3203d5
+ad "dmb st" bf3e03d5
+ad "dmb sy" bf3f03d5
+ad "dsb ish" 9f3b03d5
+ad "dsb ishld" 9f3903d5
+ad "dsb ishst" 9f3a03d5
+ad "dsb ld" 9f3d03d5
+ad "dsb nsh" 9f3703d5
+ad "dsb nshld" 9f3503d5
+ad "dsb nshst" 9f3603d5
+ad "dsb osh" 9f3303d5
+ad "dsb oshld" 9f3103d5
+ad "dsb oshst" 9f3203d5
+ad "dsb st" 9f3e03d5
+ad "dsb sy" 9f3f03d5
 a "isb sy" df3f03d5
 a "ldr w2, [x7, -10]" e2605fb8
 a "ldr w2, [x7, -133]" e2b057b8
 a "ldr w2, [x7, -256]" e20050b8
 a "ldr w2, [x7, 113]" e21047b8
-a "ldr w2, [x7, 236]" e2ec40b9
+ad "ldr w2, [x7, 0xec]" e2ec40b9
 a "ldr w2, [x8, -10]" 02615fb8
 a "ldr w2, [x8, -133]" 02b157b8
 a "ldr w2, [x8, -256]" 020150b8
 a "ldr w2, [x8, 113]" 021147b8
-a "ldr w2, [x8, 236]" 02ed40b9
+ad "ldr w2, [x8, 0xec]" 02ed40b9
 a "ldr w3, [x7, -10]" e3605fb8
 a "ldr w3, [x7, -133]" e3b057b8
 a "ldr w3, [x7, -256]" e30050b8
 a "ldr w3, [x7, 113]" e31047b8
-a "ldr w3, [x7, 236]" e3ec40b9
+ad "ldr w3, [x7, 0xec]" e3ec40b9
 a "ldr w3, [x8, -10]" 03615fb8
 a "ldr w3, [x8, -133]" 03b157b8
 a "ldr w3, [x8, -256]" 030150b8
 a "ldr w3, [x8, 113]" 031147b8
-a "ldr w3, [x8, 236]" 03ed40b9
+ad "ldr w3, [x8, 0xec]" 03ed40b9
 a "ldr x4, [x6, 0x14]" c44041f8
 a "ldr x5, [x1, -0x20]" 25005ef8
 a "ldr x5, [x1, -0x32]" 25e05cf8
-a "ldr x8, [x3, 0x10]" 680840f9
+ad "ldr x8, [x3, 0x10]" 680840f9
 ad "ldr x0, [x27, 0x108]" 608740f9
 ad "ldr x0, [x27, 0x110]" 608b40f9
 a "ldr x2, [x7, -10]" e2605ff8
 a "ldr x2, [x7, 113]" e21047f8
-a "ldr x2, [x7, 472]" e2ec40f9
-a "ldr x2, [x8, 472]" 02ed40f9
-a "ldr x3, [x7, 472]" e3ec40f9
-a "ldr x3, [x8, 472]" 03ed40f9
-a "ldr x8, [x3, x1]" 686861f8
+ad "ldr x2, [x7, 0x1d8]" e2ec40f9
+ad "ldr x2, [x8, 0x1d8]" 02ed40f9
+ad "ldr x3, [x7, 0x1d8]" e3ec40f9
+ad "ldr x3, [x8, 0x1d8]" 03ed40f9
+ad "ldr x8, [x3, x1]" 686861f8
 ad "ldrb w2, [x7, -0xa]!" e26c5f38
 ad "ldrb w2, [x7, -0x85]!" e2bc5738
 ad "ldrb w2, [x7, -0x100]!" e20c5038
@@ -262,9 +262,9 @@ ad "mov w2, wsp" e2030011
 ad "mov sp, x20" 9f020091
 ad "mov w5, w18" e503122a
 ad "mov x23, x4" f70304aa
-a "mov x9, 0x5" a90080d2
+ad "mov x9, 5" a90080d2
 dB "mov x9, 0x5" a90080d2
-a "mov w7, 0xffff" e7ff9f52
+ad "mov w7, 0xffff" e7ff9f52
 dB "mov w12, 0xffff" e7ff9fd2
 a "mov w15, 0xacdb0000" 6f9bb552
 dB "mov w15, 0xacdb0000" 6f9bb552
@@ -273,7 +273,7 @@ dB "mov w15, 0xffff0000" efffbf52
 ad "mov x30, 0x884800000000" 1e09d1d2
 ad "mov x29, 0xffff00000000" fdffdfd2
 ad "mov x27, 0x3721000000000000" 3be4e6d2
-a "mov x26, 0xffff000000000000" faffffd2
+ad "mov x26, -0x1000000000000" faffffd2
 dB "mov x26, 0xffff000000000000" faffffd2
 a "mov w25, 0xffffcfc7" 19078612
 dB "mov w25, 0xffffcfc7" 19078612
@@ -281,19 +281,19 @@ a "mov w24, 0xffffffff" 18008012
 dB "mov w24, 0xffffffff" 18008012
 a "mov w23, 0xdeadffff" 572aa412
 dB "mov w23, 0xdeadffff" 572aa412
-a "mov x22, 0xffffffffffff1024" 76fb9d92
+ad "mov x22, -0xefdc" 76fb9d92
 dB "mov x22, 0xffffffffffff1024" 76fb9d92
-a "mov x21, 0xffffffff2048ffff" f5f6bb92
+ad "mov x21, -0xdfb70001" f5f6bb92
 dB "mov x21, 0xffffffff2048ffff" f5f6bb92
-a "mov x20, 0xffff4096ffffffff" 34edd792
+ad "mov x20, -0xbf6900000001" 34edd792
 dB "mov x20, 0xffff4096ffffffff" 34edd792
-a "mov x19, 0x8192ffffffffffff" b3cdef92
+ad "mov x19, -0x7e6d000000000001" b3cdef92
 dB "mov x19, 0x8192ffffffffffff" b3cdef92
-a "mov x18, 0xffffffffffffffff" 12008092
+ad "mov x18, -1" 12008092
 dB "mov x18, 0xffffffffffffffff" 12008092
-a "mov w17, 0x00fc00fc" f1970e32
+ad "mov w17, 0xfc00fc" f1970e32
 dB "mov w17, 0x00fc00fc" f1970e32
-a "mov x16, 0xaaaaaaaaaaaaaaaa" f0f301b2
+ad "mov x16, -0x5555555555555556" f0f301b2
 dB "mov x16, 0xaaaaaaaaaaaaaaaa" f0f301b2
 ad "movk x16, 0xf" f00180f2
 ad "movk w13, 0xffff, lsl 16" edffbf72
@@ -343,28 +343,28 @@ a "str w2, [x7, -10]" e2601fb8
 a "str w2, [x7, -133]" e2b017b8
 a "str w2, [x7, -256]" e20010b8
 a "str w2, [x7, 113]" e21007b8
-a "str w2, [x7, 236]" e2ec00b9
+ad "str w2, [x7, 0xec]" e2ec00b9
 a "str w2, [x8, -10]" 02611fb8
 a "str w2, [x8, -133]" 02b117b8
 a "str w2, [x8, -256]" 020110b8
 a "str w2, [x8, 113]" 021107b8
-a "str w2, [x8, 236]" 02ed00b9
+ad "str w2, [x8, 0xec]" 02ed00b9
 a "str w3, [x7, -10]" e3601fb8
 a "str w3, [x7, -133]" e3b017b8
 a "str w3, [x7, -256]" e30010b8
 a "str w3, [x7, 113]" e31007b8
-a "str w3, [x7, 236]" e3ec00b9
+ad "str w3, [x7, 0xec]" e3ec00b9
 a "str w3, [x8, -10]" 03611fb8
 a "str w3, [x8, -133]" 03b117b8
 a "str w3, [x8, -256]" 030110b8
 a "str w3, [x8, 113]" 031107b8
-a "str w3, [x8, 236]" 03ed00b9
+ad "str w3, [x8, 0xec]" 03ed00b9
 a "str x2, [x7, -10]" e2601ff8
 a "str x2, [x7, 113]" e21007f8
 a "str x2, [x7, 236]" e2c00ef8
-a "str x2, [x8, 472]" 02ed00f9
-a "str x3, [x7, 472]" e3ec00f9
-a "str x3, [x8, 472]" 03ed00f9
+ad "str x2, [x8, 0x1d8]" 02ed00f9
+ad "str x3, [x7, 0x1d8]" e3ec00f9
+ad "str x3, [x8, 0x1d8]" 03ed00f9
 ad "strb w2, [x7, -0xa]!" e26c1f38
 ad "strb w2, [x7, -0x85]!" e2bc1738
 ad "strb w2, [x7, -0x100]!" e20c1038
@@ -387,33 +387,33 @@ ad "strh w20, [sp, w19, uxtw]" f44b3378
 ad "strh w28, [sp, x26, lsl 1]" fc7b3a78
 ad "strh w18, [x30, w0, sxtw]" d2cb2078
 ad "strh w16, [x25, x5, sxtx 1]" 30fb2578
-a "stur w2, [x7, -10]" e2601fb8
-a "stur w2, [x7, -133]" e2b017b8
-a "stur w2, [x7, -256]" e20010b8
-a "stur w2, [x7, 113]" e21007b8
-a "stur w2, [x7, 236]" e2c00eb8
-a "stur w2, [x8, -10]" 02611fb8
-a "stur w2, [x8, -133]" 02b117b8
-a "stur w2, [x8, -256]" 020110b8
-a "stur w2, [x8, 113]" 021107b8
-a "stur w2, [x8, 236]" 02c10eb8
-a "sturb w1, [x0, 3]" 01300038
-a "sturh w1, [x0, 3]" 01300078
-a "ldurb w2, [x3, 0x10]" 62004138
-a "ldurh w1, [x0, -2]" 01e05f78
-a "ldursb x1, [x0, -1]" 01f09f38
-a "ldursh x5, [sp, 8]" e5838078
-a "ldursw x1, [x0, 4]" 014080b8
-a "stur w3, [x7, -10]" e3601fb8
-a "stur w3, [x7, -133]" e3b017b8
-a "stur w3, [x7, -256]" e30010b8
-a "stur w3, [x7, 113]" e31007b8
-a "stur w3, [x7, 236]" e3c00eb8
-a "stur w3, [x8, -10]" 03611fb8
-a "stur w3, [x8, -133]" 03b117b8
-a "stur w3, [x8, -256]" 030110b8
-a "stur w3, [x8, 113]" 031107b8
-a "stur w3, [x8, 236]" 03c10eb8
+ad "stur w2, [x7, -0xa]" e2601fb8
+ad "stur w2, [x7, -0x85]" e2b017b8
+ad "stur w2, [x7, -0x100]" e20010b8
+ad "stur w2, [x7, 0x71]" e21007b8
+ad "stur w2, [x7, 0xec]" e2c00eb8
+ad "stur w2, [x8, -0xa]" 02611fb8
+ad "stur w2, [x8, -0x85]" 02b117b8
+ad "stur w2, [x8, -0x100]" 020110b8
+ad "stur w2, [x8, 0x71]" 021107b8
+ad "stur w2, [x8, 0xec]" 02c10eb8
+ad "sturb w1, [x0, 3]" 01300038
+ad "sturh w1, [x0, 3]" 01300078
+ad "ldurb w2, [x3, 0x10]" 62004138
+ad "ldurh w1, [x0, -2]" 01e05f78
+ad "ldursb x1, [x0, -1]" 01f09f38
+ad "ldursh x5, [sp, 8]" e5838078
+ad "ldursw x1, [x0, 4]" 014080b8
+ad "stur w3, [x7, -0xa]" e3601fb8
+ad "stur w3, [x7, -0x85]" e3b017b8
+ad "stur w3, [x7, -0x100]" e30010b8
+ad "stur w3, [x7, 0x71]" e31007b8
+ad "stur w3, [x7, 0xec]" e3c00eb8
+ad "stur w3, [x8, -0xa]" 03611fb8
+ad "stur w3, [x8, -0x85]" 03b117b8
+ad "stur w3, [x8, -0x100]" 030110b8
+ad "stur w3, [x8, 0x71]" 031107b8
+ad "stur w3, [x8, 0xec]" 03c10eb8
 a "sub x0, xzr, x2" e00302cb
 ad "svc 6" c10000d4
 ad "svc 0x800" 010001d4
@@ -426,12 +426,12 @@ ad "hlt 0x1000" 000042d4
 a "mrs x3, SP_EL0" 034138d5
 a "msr 0xc208, x3" 034118d5
 a "msr SP_EL0, x3" 034118d5
-a "msr sp_el0, x3" 034118d5
-a "cbnz w3, 0x1fffd4" a3feff35
-a "cbz x3, 0x1fffe8" 43ffffb4
-a "cbz x0, 0x100003f20" 000100b4 0x100003f00
-a "cbnz x9, 0x110b4" 690100b5 0x11088
-a "cbz w1, 0x1000" e1ffff34 0x1004
+ad "msr sp_el0, x3" 034118d5
+ad "cbnz w3, 0x1fffd4" a3feff35 0x200000
+ad "cbz x3, 0x1fffe8" 43ffffb4 0x200000
+ad "cbz x0, 0x100003f20" 000100b4 0x100003f00
+ad "cbnz x9, 0x110b4" 690100b5 0x11088
+ad "cbz w1, 0x1000" e1ffff34 0x1004
 ad "addg x0, sp, 0x80, 4" e0138891
 ad "addg x8, x9, 0x20, 0" 28018291
 ad "addg x9, x9, 0, 2" 29098091
@@ -468,8 +468,8 @@ a "sbfm w0, w1, 31, 5" 20141f13 # alias
 a "sbfm x3, x2, 8, 63" 43fc4893
 a "ubfm w0, w1, 2, 31" 207c0253 # alias
 a "ubfm x2, x3, 63, 7" 621c7fd3
-a "sbfiz w4, w5, 0x1f, 1" a4000113
-a "sbfiz x6, x7, 1, 0x3f" e6f87f93
+ad "sbfiz w4, w5, 0x1f, 1" a4000113
+ad "sbfiz x6, x7, 1, 0x3f" e6f87f93
 ad "ubfiz w8, w9, 1, 0xf" 28391f53
 ad "ubfiz x10, x11, 6, 0x13" 6a497ad3
 ad "sbfx w12, w13, 0xf, 0x10" ac790f13
@@ -750,14 +750,6 @@ ad "rev32 x15, x25" 2F0BC0DA
 ad "rev32 x5, x11" 6509C0DA
 ad "rev32 x1, x2" 4108C0DA
 ad "rev32 x10, x16" 0A0AC0DA
-adB "tbz x1, 0x1f, 0x3" e1ffffb6
-adB "tbnz x1, 0x1f, 0x3" e1ffffb7
-adB "tbz w1, 0x1f, 0x3" e1ffff36
-adB "tbnz w1, 0x1f, 0x3" e1ffff37
-adB "tbz w0, 0x20, 0xc" 60000036
-adB "tbnz w0, 0x20, 0xc" 60000037
-adB "tbz x0, 0x40, 0xc" 600000b6
-adB "tbnz x0, 0x40, 0xc" 600000b7
 ad "tbz x30, 0x3f, 0x1c" FE00F8B6
 ad "tbz x5, 0x27, 0x14" A50038B6
 ad "tbz x29, 0x30, 0x1fe0" 1DFF80B6
@@ -842,25 +834,25 @@ ad "bfi w0, w1, 5, 8" 201c1b33
 ad "bfxil x0, x1, 5, 8" 203045b3
 ad "bfxil w0, w1, 5, 8" 20300533
 a "bfi x0, x1, 0, 64" 20fc40b3
-a "bfi x0, x1, 60, 4" 200c44b3
-a "bfxil x0, x1, 0, 1" 200040b3
+ad "bfi x0, x1, 0x3c, 4" 200c44b3
+ad "bfxil x0, x1, 0, 1" 200040b3
 a "bfm x0, x1, 3, 7" 201c43b3
 a "bfm w0, w1, 3, 7" 201c0333
-a "bfxil x0, x1, 63, 1" 20fc7fb3
+ad "bfxil x0, x1, 0x3f, 1" 20fc7fb3
 ad "lsl x0, x1, 1" 20f87fd3
 ad "lsl w0, w1, 1" 20781f53
 ad "lsr x0, x1, 1" 20fc41d3
 ad "lsr w0, w1, 1" 207c0153
 a "lsl x0, x1, 0" 20fc40d3
-a "lsl x0, x1, 32" 207c60d3
-a "lsl x0, x1, 63" 200041d3
+ad "lsl x0, x1, 0x20" 207c60d3
+ad "lsl x0, x1, 0x3f" 200041d3
 a "lsl w0, w1, 0" 207c0053
-a "lsl w0, w1, 31" 20000153
-a "lsr x0, x1, 0" 20fc40d3
-a "lsr x0, x1, 32" 20fc60d3
-a "lsr x0, x1, 63" 20fc7fd3
-a "lsr w0, w1, 0" 207c0053
-a "lsr w0, w1, 31" 207c1f53
+ad "lsl w0, w1, 0x1f" 20000153
+ad "lsr x0, x1, 0" 20fc40d3
+ad "lsr x0, x1, 0x20" 20fc60d3
+ad "lsr x0, x1, 0x3f" 20fc7fd3
+ad "lsr w0, w1, 0" 207c0053
+ad "lsr w0, w1, 0x1f" 207c1f53
 ad "lsl xzr, xzr, xzr" ff23df9a
 ad "lsr xzr, xzr, xzr" ff27df9a
 ad "lsl wzr, wzr, wzr" ff23df1a
@@ -886,3 +878,74 @@ ad "csetm x0, ne" e0039fda
 ad "csetm x0, gt" e0d39fda
 ad "csetm w0, eq" e0139f5a
 ad "csetm w21, mi" f5539f5a
+
+# PC-relative branch limits and nonzero instruction addresses
+ad "cbz w0, 0xfff00000" 00008034 0x100000000
+ad "cbz w0, 0x1000ffffc" e0ff7f34 0x100000000
+ad "cbz w30, 0xfff00000" 1e008034 0x100000000
+ad "cbz w30, 0x1000ffffc" feff7f34 0x100000000
+ad "cbz wzr, 0xfff00000" 1f008034 0x100000000
+ad "cbz wzr, 0x1000ffffc" ffff7f34 0x100000000
+ad "cbz x0, 0xfff00000" 000080b4 0x100000000
+ad "cbz x0, 0x1000ffffc" e0ff7fb4 0x100000000
+ad "cbz x30, 0xfff00000" 1e0080b4 0x100000000
+ad "cbz x30, 0x1000ffffc" feff7fb4 0x100000000
+ad "cbz xzr, 0xfff00000" 1f0080b4 0x100000000
+ad "cbz xzr, 0x1000ffffc" ffff7fb4 0x100000000
+ad "cbnz w0, 0xfff00000" 00008035 0x100000000
+ad "cbnz w0, 0x1000ffffc" e0ff7f35 0x100000000
+ad "cbnz w30, 0xfff00000" 1e008035 0x100000000
+ad "cbnz w30, 0x1000ffffc" feff7f35 0x100000000
+ad "cbnz wzr, 0xfff00000" 1f008035 0x100000000
+ad "cbnz wzr, 0x1000ffffc" ffff7f35 0x100000000
+ad "cbnz x0, 0xfff00000" 000080b5 0x100000000
+ad "cbnz x0, 0x1000ffffc" e0ff7fb5 0x100000000
+ad "cbnz x30, 0xfff00000" 1e0080b5 0x100000000
+ad "cbnz x30, 0x1000ffffc" feff7fb5 0x100000000
+ad "cbnz xzr, 0xfff00000" 1f0080b5 0x100000000
+ad "cbnz xzr, 0x1000ffffc" ffff7fb5 0x100000000
+ad "tbz w0, 0, 0xffff8000" 00000436 0x100000000
+ad "tbz w0, 0, 0x100007ffc" e0ff0336 0x100000000
+ad "tbz wzr, 0x1f, 0xffff8000" 1f00fc36 0x100000000
+ad "tbz wzr, 0x1f, 0x100007ffc" fffffb36 0x100000000
+ad "tbz x30, 0x20, 0xffff8000" 1e0004b6 0x100000000
+ad "tbz x30, 0x20, 0x100007ffc" feff03b6 0x100000000
+ad "tbz xzr, 0x3f, 0xffff8000" 1f00fcb6 0x100000000
+ad "tbz xzr, 0x3f, 0x100007ffc" fffffbb6 0x100000000
+ad "tbnz w0, 0, 0xffff8000" 00000437 0x100000000
+ad "tbnz w0, 0, 0x100007ffc" e0ff0337 0x100000000
+ad "tbnz wzr, 0x1f, 0xffff8000" 1f00fc37 0x100000000
+ad "tbnz wzr, 0x1f, 0x100007ffc" fffffb37 0x100000000
+ad "tbnz x30, 0x20, 0xffff8000" 1e0004b7 0x100000000
+ad "tbnz x30, 0x20, 0x100007ffc" feff03b7 0x100000000
+ad "tbnz xzr, 0x3f, 0xffff8000" 1f00fcb7 0x100000000
+ad "tbnz xzr, 0x3f, 0x100007ffc" fffffbb7 0x100000000
+ad "b 0xf8000000" 00000016 0x100000000
+ad "b 0x107fffffc" ffffff15 0x100000000
+ad "bl 0xf8000000" 00000096 0x100000000
+ad "bl 0x107fffffc" ffffff95 0x100000000
+ad "b.eq 0xfff00000" 00008054 0x100000000
+ad "b.eq 0x1000ffffc" e0ff7f54 0x100000000
+ad "b.hs 0xfff00000" 02008054 0x100000000
+ad "b.hs 0x1000ffffc" e2ff7f54 0x100000000
+ad "cbz w0, 0x1000" 00000034 0x1000
+ad "cbnz xzr, 0xffc" ffffffb5 0x1000
+ad "tbz w0, 0, 0x1004" 20000036 0x1000
+ad "tbnz w30, 0x1f, 0x1000" feffff37 0x1004
+ad "tbz x0, 0x20, 0x8000" 000004b6 0x10000
+ad "tbnz x30, 0x3f, 0x17ffc" fefffbb7 0x10000
+ad "tbz w0, 0, 0x100000000" 00000036 0x100000000
+ad "tbnz x0, 0x20, 0x100003efc" e0ff07b7 0x100003f00
+ad "bl 0xfffffffffffffffc" ffffff97 0x0
+ad "cbnz w0, 0xfffffffffffffffc" e0ffff35 0x0
+ad "tbnz x0, 0x20, 0xfffffffffffffffc" e0ff07b7 0x0
+
+# A64 instruction encoding stays little-endian with big-endian data
+adE "cbz xzr, 0xfff00000" 1f0080b4 0x100000000
+adE "cbnz w0, 0x1000ffffc" e0ff7f35 0x100000000
+adE "tbz x30, 0x20, 0xffff8000" 1e0004b6 0x100000000
+adE "tbnz wzr, 0x1f, 0x100007ffc" fffffb37 0x100000000
+adE "b 0xf8000000" 00000016 0x100000000
+adE "bl 0x107fffffc" ffffff95 0x100000000
+adE "b.eq 0xfff00000" 00008054 0x100000000
+adE "b.hs 0x1000ffffc" e2ff7f54 0x100000000

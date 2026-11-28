@@ -333,32 +333,30 @@ static ut32 mov(ArmOp *op) {
 	return data;
 }
 
-static ut32 cb(ArmOp *op, ut64 addr) {
+static ut32 branch_offset(ArmOp *op, int operand, int bits) {
 	ut32 data = UT32_MAX;
-	int k = 0;
-	if (r_str_startswith (op->mnemonic, "cbnz")) {
-		if (op->operands[0].reg_type & ARM_REG64) {
-			k = 0x000000b5;
-		} else if (op->operands[0].reg_type & ARM_REG32) {
-			k = 0x00000035;
-		} else {
-			return UT32_MAX;
-		}
-	} else if (r_str_startswith (op->mnemonic, "cbz")) {
-		if (op->operands[0].reg_type & ARM_REG64) {
-			k = 0x000000b4;
-		} else if (op->operands[0].reg_type & ARM_REG32) {
-			k = 0x00000034;
-		} else {
-			return UT32_MAX;
-		}
-	} else {
-		return UT32_MAX;
+	check_cond (op->operands_count == operand + 1);
+	check_cond (op->operands[operand].type == ARM_CONSTANT);
+	check_cond (op->operands[operand].immediate_valid);
+	st64 delta = op->operands[operand].immediate - op->addr;
+	st64 limit = (st64)1 << (bits + 1);
+	check_cond (!(delta & 3));
+	check_cond (-limit <= delta && delta < limit);
+	return (delta / 4) & ((1U << bits) - 1);
+}
+
+static ut32 cb(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	check_cond (op->operands[0].type == ARM_GPR);
+	check_cond (op->operands[0].reg_type == ARM_REG64 || op->operands[0].reg_type == ARM_REG32);
+	check_cond (!strcmp (op->mnemonic, "cbz") || !strcmp (op->mnemonic, "cbnz"));
+	ut32 imm = branch_offset (op, 1, 19);
+	check_cond (imm != UT32_MAX);
+	ut32 base = !strcmp (op->mnemonic, "cbnz")? 0x35000000: 0x34000000;
+	if (op->operands[0].reg_type == ARM_REG64) {
+		base |= 0x80000000;
 	}
-	st64 off = op->operands[1].immediate - addr;
-	check_cond (!(off & 3));
-	off >>= 2;
-	return k | encode1reg (op) | (off & 0x7f800) >> 3 | (off & 0x7f8) << 13 | (off & 0x7) << 29;
+	return r_swap_ut32 (base | imm << 5 | op->operands[0].reg);
 }
 
 static ut32 cl(ArmOp *op) {
@@ -840,67 +838,16 @@ static ut32 sxt(ArmOp *op) {
 
 static ut32 tb(ArmOp *op) {
 	ut32 data = UT32_MAX;
-	const bool reg64_imm = op->operands[0].reg_type & ARM_REG64 && op->operands[1].type & ARM_CONSTANT && op->operands[2].type & ARM_CONSTANT;
-	const bool reg32_imm = op->operands[0].reg_type & ARM_REG32 && op->operands[1].type & ARM_CONSTANT && op->operands[2].type & ARM_CONSTANT;
-
 	check_cond (op->operands[0].type == ARM_GPR);
-
-	if (!r_str_startswith (op->mnemonic, "tbz") && !r_str_startswith (op->mnemonic, "tbnz")) {
-		return UT32_MAX;
-	}
-
-	if (!reg64_imm && !reg32_imm) {
-		return UT32_MAX;
-	}
-
-	if (reg64_imm) {
-		if (op->operands[1].immediate > 0x3f) {
-			R_LOG_ERROR ("Bit to be tested must be in range 0-63 for %s", op->mnemonic);
-			return UT32_MAX;
-		}
-	} else if (reg32_imm) {
-		if (op->operands[1].immediate > 0x1f) {
-			R_LOG_ERROR ("Bit to be tested must be in range 0-31 for %s", op->mnemonic);
-			return UT32_MAX;
-		}
-	}
-
-	// Calculate PC-relative offset
-	st64 delta;
-	st64 imm = (st64) op->operands[2].immediate;
-
-	// Determine if this is an absolute address or a relative offset
-	// If op->addr is available and the value looks like an address, compute delta
-	// Otherwise treat as relative byte offset
-	if (op->addr != UT64_MAX && (imm > 0x10000 || imm < -0x10000)) {
-		delta = imm - (st64)op->addr;
-	} else {
-		delta = imm;
-	}
-
-	ut64 maxis = R_ABS (delta);
-	if ((delta & 3) || maxis > 0x7fff) {
-		R_LOG_ERROR ("invalid destination for %s (delta=%"PFMT64d")", op->mnemonic, delta);
-		return UT32_MAX;
-	}
-
-	// Build instruction using architectural bit positions
-	// Format: b5:1 | 011011 | op:1 | b40:5 | imm14:14 | Rt:5
-	ut32 base = r_str_startswith (op->mnemonic, "tbnz") ? 0x37000000 : 0x36000000;
-	ut32 bitnum = (ut32) op->operands[1].immediate;
-	ut32 rt = (ut32) (op->operands[0].reg & 0x1f);
-	st64 v = delta / 4;  // Convert byte offset to instruction offset (imm14)
-	ut32 imm14 = (ut32) (v & 0x3fff);
-
-	data = base;
-	data |= ((bitnum >> 5) & 1) << 31;
-	data |= (bitnum & 0x1f) << 19;
-	data |= (imm14 & 0x3fff) << 5;
-	data |= rt;
-
-	ut32 data2;
-	r_mem_swapendian ((ut8 *)&data2, (const ut8 *)&data, sizeof (data));
-	return data2;
+	check_cond (op->operands[0].reg_type == ARM_REG64 || op->operands[0].reg_type == ARM_REG32);
+	check_cond (!strcmp (op->mnemonic, "tbz") || !strcmp (op->mnemonic, "tbnz"));
+	check_cond (op->operands[1].type == ARM_CONSTANT && op->operands[1].immediate_valid);
+	ut64 bit = op->operands[1].immediate;
+	check_cond (bit < (op->operands[0].reg_type == ARM_REG64? 64: 32));
+	ut32 imm = branch_offset (op, 2, 14);
+	check_cond (imm != UT32_MAX);
+	ut32 base = !strcmp (op->mnemonic, "tbnz")? 0x37000000: 0x36000000;
+	return r_swap_ut32 (base | (bit >> 5) << 31 | (bit & 31) << 19 | imm << 5 | op->operands[0].reg);
 }
 
 static ut32 math(ArmOp *op, ut32 data, bool is64) {
@@ -1199,51 +1146,24 @@ static ut32 lsop(ArmOp *op, int k, ut64 addr) {
 	return data;
 }
 
-static ut32 branch(ArmOp *op, ut64 addr, int k) {
+static ut32 branch(ArmOp *op, int k) {
 	ut32 data = UT32_MAX;
-	ut64 n = 0;
-	if (op->operands[0].type & ARM_CONSTANT) {
-		n = op->operands[0].immediate;
-		if (!(n & 0x3)) {
-			if (n >= addr) {
-				n -= addr;
-			} else {
-				n -= addr;
-				n = n & 0xfffffff;
-				k |= 3;
-			}
-			n = n >> 2;
-			int t = (n & 0xff000000) >> 24;
-			int h = (n & 0xff0000) >> 16;
-			int m = (n & 0xff00) >> 8;
-			n &= 0xff;
-			data = k;
-			data |= n << 24;
-			data |= m << 16;
-			data |= h << 8;
-			data |= t;
-		}
-	} else {
-		n = op->operands[0].reg;
-		if (n >= 31) {
-			return -1;
-		}
-		n = n << 5;
-		int h = n >> 8;
-		n &= 0xff;
-		data = k;
-		data |= n << 24;
-		data |= h << 16;
+	if (k == 0x14 || k == 0x94) {
+		ut32 imm = branch_offset (op, 0, 26);
+		check_cond (imm != UT32_MAX);
+		return r_swap_ut32 ((ut32)k << 24 | imm);
 	}
-	return data;
+	check_cond (op->operands_count == 1);
+	check_cond (op->operands[0].type == ARM_GPR && op->operands[0].reg_type == ARM_REG64);
+	check_cond (op->operands[0].reg < 31);
+	return k | r_swap_ut32 (op->operands[0].reg << 5);
 }
 
-static ut32 bdot(ArmOp *op, ut64 addr, int k) {
+static ut32 bdot(ArmOp *op, int k) {
 	ut32 data = UT32_MAX;
-	st64 off = op->operands[0].immediate - addr;
-	check_cond (!(off & 3));
-	off >>= 2;
-	return k | (off & 0x7f800) >> 3 | (off & 0x7f8) << 13 | (off & 0x7) << 29;
+	ut32 imm = branch_offset (op, 0, 19);
+	check_cond (imm != UT32_MAX);
+	return k | r_swap_ut32 (imm << 5);
 }
 
 static ut32 mem_barrier(ArmOp *op, ut64 addr, int k) {
@@ -1660,9 +1580,14 @@ static ut32 bitfield(ArmOp *op, int k) {
 	return data;
 }
 
-static void parse_constant(Operand *operand, const char *token) {
+static void parse_constant(Operand *operand, const char *token, ut64 addr) {
 	const char *err = NULL;
 	token = r_str_trim_head_ro (token);
+	if (!strcmp (token, ".")) {
+		operand->immediate = addr;
+		operand->immediate_valid = true;
+		return;
+	}
 	operand->immediate = r_num_math_err (NULL, token, &err);
 	operand->immediate_valid = *token && !err;
 }
@@ -1674,7 +1599,6 @@ static bool parseOperands(char *str, ArmOp *op) {
 	}
 	int operand = 0;
 	char *token = t;
-	char *x;
 	// int imm_count = 0;
 	int mem_opt = 0;
 	int msr_op_index = 0;
@@ -1843,45 +1767,25 @@ static bool parseOperands(char *str, ArmOp *op) {
 
 		switch (token[0]) {
 		case 'x':
-			x = strchr (token, ',');
-			if (x) {
-				x[0] = '\0';
-			}
-			op->operands_count++;
-			op->operands[operand].type = ARM_GPR;
-			op->operands[operand].reg_type = ARM_REG64;
-
-			if (r_str_startswith (token + 1, "zr")) {
-				// XZR
-				op->operands[operand].reg = 31;
-			} else {
-				op->operands[operand].reg = r_num_math (NULL, token + 1);
-			}
-
-			if (op->operands[operand].reg > 31) {
-				free (t);
-				return false;
-			}
-			break;
 		case 'w':
+			token[strcspn (token, "]")] = '\0';
+			r_str_trim_tail (token);
 			op->operands_count++;
 			op->operands[operand].type = ARM_GPR;
-			op->operands[operand].reg_type = ARM_REG32;
-
-			if (r_str_startswith (token + 1, "zr")) {
-				// WZR
+			op->operands[operand].reg_type = token[0] == 'x'? ARM_REG64: ARM_REG32;
+			if (!strcmp (token + 1, "zr")) {
 				op->operands[operand].reg = 31;
-			} else if (r_str_startswith (token + 1, "sp")) {
-				// WSP
+			} else if (token[0] == 'w' && !strcmp (token + 1, "sp")) {
 				op->operands[operand].reg = 31;
 				op->operands[operand].reg_type |= ARM_SP;
 			} else {
-				op->operands[operand].reg = r_num_math (NULL, token + 1);
-			}
-
-			if (op->operands[operand].reg > 31) {
-				free (t);
-				return false;
+				const char *err = NULL;
+				ut64 reg = r_num_math_err (NULL, token + 1, &err);
+				if (!token[1] || err || reg > 31) {
+					free (t);
+					return false;
+				}
+				op->operands[operand].reg = reg;
 			}
 			break;
 		case 'v':
@@ -1935,7 +1839,7 @@ static bool parseOperands(char *str, ArmOp *op) {
 			}
 			op->operands_count++;
 			op->operands[operand].type = ARM_CONSTANT;
-			parse_constant (&op->operands[operand], token + 1);
+			parse_constant (&op->operands[operand], token + 1, op->addr);
 			op->operands[operand].preindex = token - t < index_bound;
 			// imm_count++;
 			break;
@@ -1945,7 +1849,7 @@ static bool parseOperands(char *str, ArmOp *op) {
 		default:
 			op->operands_count++;
 			op->operands[operand].type = ARM_CONSTANT;
-			parse_constant (&op->operands[operand], token);
+			parse_constant (&op->operands[operand], token, op->addr);
 			op->operands[operand].preindex = token - t < index_bound;
 			// imm_count++;
 			break;
@@ -2236,17 +2140,16 @@ static ut32 cmpp(ArmOp *op) {
 }
 
 bool arm64ass (const char *str, ut64 addr, ut32 *op) {
-	ArmOp ops = { 0 };
+	ArmOp ops = { .addr = addr };
 	if (!parseOpcode (str, &ops)) {
 		free (ops.mnemonic);
 		return false;
 	}
-	ops.addr = addr;
 	/* TODO: write tests for this and move out the regsize logic into the mov */
 	if (r_str_startswith (str, "mov")) {
 		*op = mov (&ops);
 	} else if (r_str_startswith (str, "cb")) {
-		*op = cb (&ops, addr);
+		*op = cb (&ops);
 	} else if (r_str_startswith (str, "cmp")) {
 		*op = cmp (&ops);
 	} else if (r_str_startswith (str, "mul ")) {
@@ -2456,41 +2359,41 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 	} else if (r_str_startswith (str, "hlt ")) { // halt
 		*op = exception (&ops, 0x000040d4);
 	} else if (r_str_startswith (str, "b ")) {
-		*op = branch (&ops, addr, 0x14);
+		*op = branch (&ops, 0x14);
 	} else if (r_str_startswith (str, "b.eq ") || r_str_startswith (str, "beq ")) {
-		*op = bdot (&ops, addr, 0x00000054);
+		*op = bdot (&ops, 0x00000054);
 	} else if (r_str_startswith (str, "b.ne ") || r_str_startswith (str, "bne ")) {
-		*op = bdot (&ops, addr, 0x01000054);
+		*op = bdot (&ops, 0x01000054);
 	} else if (R_STR_STARTSWITH_ANY (str, "b.hs ", "bhs ", "b.cs ", "bcs ")) {
-		*op = bdot (&ops, addr, 0x02000054);
+		*op = bdot (&ops, 0x02000054);
 	} else if (R_STR_STARTSWITH_ANY (str, "b.lo ", "blo ", "b.cc ", "bcc ")) {
-		*op = bdot (&ops, addr, 0x03000054);
+		*op = bdot (&ops, 0x03000054);
 	} else if (r_str_startswith (str, "b.mi ") || r_str_startswith (str, "bmi ")) {
-		*op = bdot (&ops, addr, 0x04000054);
+		*op = bdot (&ops, 0x04000054);
 	} else if (r_str_startswith (str, "b.pl ") || r_str_startswith (str, "bpl ")) {
-		*op = bdot (&ops, addr, 0x05000054);
+		*op = bdot (&ops, 0x05000054);
 	} else if (r_str_startswith (str, "b.vs ") || r_str_startswith (str, "bvs ")) {
-		*op = bdot (&ops, addr, 0x06000054);
+		*op = bdot (&ops, 0x06000054);
 	} else if (r_str_startswith (str, "b.vc ") || r_str_startswith (str, "bvc ")) {
-		*op = bdot (&ops, addr, 0x07000054);
+		*op = bdot (&ops, 0x07000054);
 	} else if (r_str_startswith (str, "b.hi ") || r_str_startswith (str, "bhi ")) {
-		*op = bdot (&ops, addr, 0x08000054);
+		*op = bdot (&ops, 0x08000054);
 	} else if (r_str_startswith (str, "b.ls ") || r_str_startswith (str, "bls ")) {
-		*op = bdot (&ops, addr, 0x09000054);
+		*op = bdot (&ops, 0x09000054);
 	} else if (r_str_startswith (str, "b.ge ") || r_str_startswith (str, "bge ")) {
-		*op = bdot (&ops, addr, 0x0a000054);
+		*op = bdot (&ops, 0x0a000054);
 	} else if (r_str_startswith (str, "b.le ") || r_str_startswith (str, "ble ")) {
-		*op = bdot (&ops, addr, 0x0d000054);
+		*op = bdot (&ops, 0x0d000054);
 	} else if (r_str_startswith (str, "b.gt ") || r_str_startswith (str, "bgt ")) {
-		*op = bdot (&ops, addr, 0x0c000054);
+		*op = bdot (&ops, 0x0c000054);
 	} else if (r_str_startswith (str, "b.lt ") || r_str_startswith (str, "blt ")) {
-		*op = bdot (&ops, addr, 0x0b000054);
+		*op = bdot (&ops, 0x0b000054);
 	} else if (r_str_startswith (str, "bl ")) {
-		*op = branch (&ops, addr, 0x94);
+		*op = branch (&ops, 0x94);
 	} else if (r_str_startswith (str, "br x")) {
-		*op = branch (&ops, addr, 0x1fd6);
+		*op = branch (&ops, 0x1fd6);
 	} else if (r_str_startswith (str, "blr x")) {
-		*op = branch (&ops, addr, 0x3fd6);
+		*op = branch (&ops, 0x3fd6);
 	} else if (r_str_startswith (str, "dmb ")) {
 		*op = mem_barrier (&ops, addr, 0xbf3003d5);
 	} else if (r_str_startswith (str, "dsb ")) {
