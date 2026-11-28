@@ -1,0 +1,51 @@
+NAME=iddt sizes stop on types that contain themselves
+FILE=malloc://64
+CMDS=<<EOF
+tk S=struct
+tk struct.S=self
+tk struct.S.self=S,0,0
+tk tt=typedef
+tk typedef.tt=tt
+tk uu=typedef
+tk typedef.uu=uu[4]
+tk myint=typedef
+tk typedef.myint=int
+"td struct P { int a; char b; };"
+tk type.P.size=64
+"td struct Q { int a; int b; };"
+"td struct V { int x; char buf[16]; };"
+tk E=enum
+tk charbuf=struct
+tk T=struct
+tk struct.T=s,t,u,i,p,q,v,e,c
+tk struct.T.s=S,0,0
+tk struct.T.t=tt,0,0
+tk struct.T.u=uu,0,0
+tk struct.T.i=myint,0,0
+tk struct.T.p=P,0,0
+tk struct.T.q=Q,0,0
+tk struct.T.v=V,0,0
+tk struct.T.e=E,0,0
+tk struct.T.c=charbuf,0,0
+iddt T.s~size
+iddt T.t~size
+iddt T.u~size
+iddt T.i~size
+iddt T.p~size
+iddt T.q~size
+iddt T.v~size
+iddt T.e~size
+iddt T.c~size
+EOF
+EXPECT=<<EOF
+size : 0
+size : 0
+size : 0
+size : 4
+size : 8
+size : 8
+size : 20
+size : 4
+size : 0
+EOF
+RUN

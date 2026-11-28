@@ -2936,38 +2936,6 @@ static char *idd_type_display(RCore *core, const char *type) {
 	return r_strbuf_drain (sb);
 }
 
-static int idd_type_size(RCore *core, const char *type);
-
-static int idd_struct_size(RCore *core, const char *kind, const char *name) {
-	const char *value = sdb_const_getf (core->anal->sdb_types, NULL, "%s.%s", kind, name);
-	char *members = value? strdup (value): NULL;
-	if (!members) {
-		return 0;
-	}
-	int size = 0;
-	int nargs = r_str_split (members, ',');
-	int i;
-	for (i = 0; i < nargs; i++) {
-		const char *member = r_str_word_get0 (members, i);
-		const char *member_value = sdb_const_getf (core->anal->sdb_types, NULL, "%s.%s.%s", kind, name, member);
-		char *member_data = member_value? strdup (member_value): NULL;
-		if (member_data) {
-			int vlen = r_str_split (member_data, ',');
-			if (vlen >= 2) {
-				const char *member_type = r_str_word_get0 (member_data, 0);
-				int offset = atoi (r_str_word_get0 (member_data, 1));
-				int end = offset + idd_type_size (core, member_type);
-				if (end > size) {
-					size = end;
-				}
-			}
-			free (member_data);
-		}
-	}
-	free (members);
-	return size;
-}
-
 static int idd_type_size(RCore *core, const char *type) {
 	int ptrs = 0;
 	int array_count = 0;
@@ -2980,11 +2948,9 @@ static int idd_type_size(RCore *core, const char *type) {
 		size = core->anal->config->bits / 8;
 	} else {
 		const char *kind = idd_type_kind (core, base);
-		if (kind && !strcmp (kind, "typedef")) {
-			const char *real_type = sdb_const_getf (core->anal->sdb_types, NULL, "typedef.%s", base);
-			size = real_type? idd_type_size (core, real_type): 0;
-		} else if (kind && (!strcmp (kind, "struct") || !strcmp (kind, "union"))) {
-			size = idd_struct_size (core, kind, base);
+		if (kind) {
+			// recursion never ends on a type that contains itself
+			size = (int)(r_anal_type_bitsize (core->anal, base) / 8);
 		} else {
 			size = (int)(sdb_num_getf (core->anal->sdb_types, NULL, "type.%s.size", base) / 8);
 			if (!size) {
