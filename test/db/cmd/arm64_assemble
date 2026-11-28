@@ -1,0 +1,160 @@
+NAME=ARM64 compare branches reject invalid targets and operands
+FILE=-
+ARGS=-a arm -b 64 -e log.level=0
+CMDS=<<EOF
+s 0x100000
+pa cbz x0, 0x200000
+pa cbnz w0, -4
+pa cbz w0, 0x100001
+pa cbnz x0, 0x100002
+pa cbz x0
+pa cbnz w0,
+pa cbz x0, 0x100000, 4
+pa cbnz 0, 0x100000
+pa cbz sp, 0x100000
+pa cbnz wsp, 0x100000
+pa cbz x0, x1
+pa cbnz x0, garbage
+pa cbz xzrfoo, 0x100000
+pa cbnz wspfoo, 0x100000
+pa cbz xfoo, 0x100000
+pa cbnz wgarbage, 0x100000
+pa cbz x, 0x100000
+pa cbnz w-1, 0x100000
+pa cbz x4294967296, 0x100000
+pa cbzfoo x0, 0x100000
+pa cbnzfoo w0, 0x100000
+pa cbz x0, 0x100000
+EOF
+EXPECT=<<EOF
+000000b4
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=ARM64 test-bit branches reject invalid targets and bit numbers
+FILE=-
+ARGS=-a arm -b 64 -e log.level=0
+CMDS=<<EOF
+s 0x10000
+pa tbz w0, 0, 0x18000
+pa tbnz x0, 32, 0x7ffc
+pa tbz w0, 0, 0x10001
+pa tbnz x0, 32, 0x10002
+pa tbz w0, 32, 0x10000
+pa tbnz w0, 32, 0x10000
+pa tbz x0, 64, 0x10000
+pa tbnz x0, 64, 0x10000
+pa tbz x0, -1, 0x10000
+pa tbnz w0, -1, 0x10000
+pa tbz x1, 0x1f, 3
+pa tbnz x1, 0x1f, 3
+pa tbz w1, 0x1f, 3
+pa tbnz w1, 0x1f, 3
+pa tbz x0
+pa tbnz x0, 1
+pa tbz w0, 1,
+pa tbnz w0, 1, 0x10000, 4
+pa tbz sp, 1, 0x10000
+pa tbnz wsp, 1, 0x10000
+pa tbz 0, 1, 0x10000
+pa tbnz x0, x1, 0x10000
+pa tbz x0, garbage, 0x10000
+pa tbnz x0, 1, garbage
+pa tbz xgarbage, 32, 0x10000
+pa tbnz w-1, 1, 0x10000
+pa tbz x0, 32, 0x8000000000010000
+pa tbzfoo w0, 1, 0x10000
+pa tbnzfoo x0, 1, 0x10000
+pa tbz x0, 32, 0x8000
+EOF
+EXPECT=<<EOF
+000004b6
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=ARM64 direct branches reject overflow and invalid operands
+FILE=-
+ARGS=-a arm -b 64 -e log.level=0
+CMDS=<<EOF
+s 0x10000000
+pa b 0x18000000
+pa bl 0x7fffffc
+pa b 0x10000001
+pa bl 0x10000002
+pa b x0
+pa bl x0
+pa b garbage
+pa bl garbage
+pa b 0x10000000, 4
+pa bl 0x10000000, 4
+pa br x-1
+pa blr x-2
+pa br xfoo
+pa blr x4294967296
+pa br x0, x1
+pa blr x0, x1
+pa bl 0x8000000
+EOF
+EXPECT=<<EOF
+00000096
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=ARM64 conditional branches reject overflow and invalid operands
+FILE=-
+ARGS=-a arm -b 64 -e log.level=0
+CMDS=<<EOF
+s 0x100000
+pa b.eq 0x200000
+pa b.ne -4
+pa b.hs 0x100001
+pa b.lo 0x100002
+pa b.eq x0
+pa b.hs garbage
+pa b.ne 0x100000, 4
+pa b.lo 0x100000, 4
+pa b.eq 0
+EOF
+EXPECT=<<EOF
+00008054
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=ARM64 branch target checks preserve full 64-bit addresses
+FILE=-
+ARGS=-a arm -b 64 -e log.level=0
+CMDS=<<EOF
+s 0x100000000
+pa cbz x0, 0
+pa cbnz w0, 0x100100000
+pa tbz x0, 32, 0
+pa tbnz w0, 1, 0x100008000
+pa b 0
+pa bl 0x108000000
+pa b.eq 0
+pa b.ne 0x100100000
+pa cbnz w0, 0x100000000
+EOF
+EXPECT=<<EOF
+00000035
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=ARM64 current-location expressions use the instruction address
+FILE=-
+ARGS=-a arm -b 64 -e log.level=0
+CMDS=<<EOF
+s 0x1000
+pa b .
+EOF
+EXPECT=<<EOF
+00000014
+EOF
+EXPECT_ERR=
+RUN
+
