@@ -44,6 +44,10 @@ include ${SHLR}/zip/deps.mk
 
 ifeq ($(WITH_LIBR),1)
 
+ifneq ($(filter p/btrfs.mk,$(STATIC_FS_PLUGINS)),)
+BTRFS_LIBS=$(ZSTD_LDFLAGS)
+endif
+
 ifneq (,$(findstring emcc,$(CC)))
 MLFLAGS=
 else
@@ -75,7 +79,7 @@ libr.$(EXT_SO): $(LIBR_COMPONENTS_AR) $(LIBR_SHLR_AR)
 	$(CC) -fvisibility=hidden $(MLFLAGS) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) \
 		-o $@ -dynamiclib -shared "-Wl,-exported_symbol,_r_*" -Wl,-dead_strip \
 		$(foreach a,$(LIBR_COMPONENTS_AR),-Wl,-force_load,$(a)) \
-		$(LIBR_SHLR_AR)
+		$(LIBR_SHLR_AR) $(BTRFS_LIBS)
 
 else
 
@@ -104,7 +108,7 @@ ifeq (${COMPILER},wasi)
 else
 	$(CC) -fvisibility=hidden $(MLFLAGS) ${LINK} ${CFLAGS} ${CPPFLAGS} ${LDFLAGS} -shared -o libr.${EXT_SO}  \
 		libr.${EXT_AR} ../shlr/gdb/lib/libgdbr.${EXT_AR} ../shlr/java/libr_java.${EXT_AR} \
-		../shlr/libr_shlr.${EXT_AR} ../libr/util/libr_util.${EXT_AR}
+		../shlr/libr_shlr.${EXT_AR} ../libr/util/libr_util.${EXT_AR} $(BTRFS_LIBS)
 endif
 endif
 

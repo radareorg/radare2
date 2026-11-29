@@ -6,6 +6,7 @@ static RCoreHelpMessage help_msg_m = {
 	"Usage:", "m[-?*dgy] [...] ", "Mountpoints management",
 	"m", " /mnt ext2 0", "mount ext2 fs at /mnt with delta 0 on IO",
 	"m", " /mnt btrfs 0 subvolid=5", "mount the Btrfs top-level subvolume",
+	"m", " /mnt btrfs 0 backup=0,subvolid=5", "mount a Btrfs backup root with data verification",
 	"m", " /mnt tmp 0 options", "use an explicit offset before arbitrary plugin options",
 	"m", " /mnt 9fs tcp:127.0.0.1:9999", "mount fs with plugin options",
 	"m", " /mnt", "mount fs at /mnt with autodetect fs and current offset",
@@ -48,6 +49,7 @@ static RCoreHelpMessage help_msg_mcolon = {
 	"Usage:", "m:", "[plugin-command]",
 	"m:", "", "list the fs plugins",
 	"m:", "posix", "run the command associated with the 'posix' fs plugin",
+	"m:", "btrfs?", "find Btrfs file versions in snapshots and backup roots",
 	"m:", "ext2?", "inspect and recover ext3/ext4 journal history",
 	NULL
 };
@@ -1040,7 +1042,10 @@ static bool mount_command(RCmdContext *ctx) {
 	if (r_strs_empty (input) || r_strs_equals_str (input, "l")) {
 		return mount_plugins (ctx);
 	}
-	return r_fs_cmd (core->fs, input.a);
+	r_cons_break_push (ctx->cons, NULL, NULL);
+	bool handled = r_fs_cmd (core->fs, input.a);
+	r_cons_break_pop (ctx->cons);
+	return handled;
 }
 
 static bool mount_help_mf(RCmdContext *ctx) {

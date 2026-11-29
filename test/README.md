@@ -42,6 +42,10 @@ compiler and does not load a kernel module or access kernel memory.
  * To check Btrfs read-only mounts, extent mappings, sparse reads and metadata
    mirror fallback, run `python3 test/scripts/test-btrfs-io.py` after building.
    It generates images with `mkfs.btrfs`, `mke2fs`, and `btrfs-convert`.
+ * To check Btrfs snapshot and backup-root history, shared ranges, and checked
+   extraction of compressed data, run `python3 test/scripts/test-btrfs-history.py`.
+   It generates an image with `mkfs.btrfs` and adds controlled metadata versions.
+   The test requires a build with zlib enabled and also exercises Zstd when available.
  * To check ext2 deleted-inode recovery and damaged block maps, run
    `python3 test/scripts/test-ext2-io.py` after building.
  * To check ext4 extent recovery, checksums, lazy allocation bitmaps and 64-bit

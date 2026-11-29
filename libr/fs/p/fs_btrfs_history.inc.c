@@ -1,0 +1,419 @@
+/* radare2 - LGPL - Copyright 2026 - pancake */
+
+#include <sdb/ht_su.h>
+
+typedef struct {
+	size_t parent;
+	size_t weight;
+} BtrfsLineageNode;
+
+R_VEC_TYPE (BtrfsLineage, BtrfsLineageNode);
+
+typedef struct {
+	ut64 id;
+	size_t uuid;
+} BtrfsHistoryVolume;
+
+R_VEC_TYPE (BtrfsHistoryVolumes, BtrfsHistoryVolume);
+
+typedef struct {
+	RFS *fs;
+	PJ *json;
+	const char *relative;
+	ut64 inode;
+	ut64 generation;
+} BtrfsHistory;
+
+static bool btrfs_history_interrupted(RFS *fs) {
+	RConsBind *cons = &fs->csb;
+	return cons->is_breaked && cons->is_breaked (cons->cons);
+}
+
+static bool btrfs_uuid_set(const ut8 *uuid) {
+	static const ut8 empty[16] = {0};
+	return memcmp (uuid, empty, sizeof (empty)) != 0;
+}
+
+static bool btrfs_volume_uuids(const BtrfsItem *item, const ut8 **uuid, const ut8 **parent) {
+	if (item->size < 279 || r_read_le64 (item->data + 160) != r_read_le64 (item->data + 239)) {
+		return false;
+	}
+	*uuid = item->data + 247;
+	*parent = item->data + 263;
+	return btrfs_uuid_set (*uuid);
+}
+
+static size_t btrfs_lineage_add(BtrfsLineage *lineage, HtSU *uuids, const ut8 *uuid) {
+	char key[33];
+	r_hex_bin2str (uuid, 16, key);
+	bool found;
+	size_t index = ht_su_find (uuids, key, &found);
+	if (found) {
+		return index;
+	}
+	index = BtrfsLineage_length (lineage);
+	if (!ht_su_insert (uuids, key, index)) {
+		return SZT_MAX;
+	}
+	BtrfsLineageNode *node = BtrfsLineage_emplace_back (lineage);
+	if (!node) {
+		ht_su_delete (uuids, key);
+		return SZT_MAX;
+	}
+	*node = (BtrfsLineageNode){ index, 1 };
+	return index;
+}
+
+static size_t btrfs_lineage_find(BtrfsLineage *lineage, size_t index) {
+	BtrfsLineageNode *node = BtrfsLineage_at (lineage, index);
+	while (node->parent != index) {
+		node->parent = BtrfsLineage_at (lineage, node->parent)->parent;
+		index = node->parent;
+		node = BtrfsLineage_at (lineage, index);
+	}
+	return index;
+}
+
+static void btrfs_lineage_join(BtrfsLineage *lineage, size_t a, size_t b) {
+	a = btrfs_lineage_find (lineage, a);
+	b = btrfs_lineage_find (lineage, b);
+	if (a != b) {
+		BtrfsLineageNode *first = BtrfsLineage_at (lineage, a);
+		BtrfsLineageNode *second = BtrfsLineage_at (lineage, b);
+		if (first->weight < second->weight) {
+			first->parent = b;
+			second->weight += first->weight;
+		} else {
+			second->parent = a;
+			first->weight += second->weight;
+		}
+	}
+}
+
+static bool btrfs_history_volumes(BtrfsHistory *history, BtrfsPath *path, BtrfsHistoryVolumes *volumes, BtrfsLineage *lineage, HtSU *uuids) {
+	path->owner = BTRFS_ROOT_TREE;
+	if (!btrfs_seek (path, path->fs->root_tree, (BtrfsKey){ BTRFS_FS_TREE, BTRFS_ROOT_ITEM, 0 }, false)) {
+		return false;
+	}
+	BtrfsItem item;
+	while (!btrfs_history_interrupted (history->fs) && btrfs_peek (path, &item)) {
+		if (!item.key.type || item.key.objectid >> 48) {
+			return true;
+		}
+		path->blocks[0].slot++;
+		if (item.key.type != BTRFS_ROOT_ITEM || !btrfs_is_subvolume (item.key.objectid)) {
+			continue;
+		}
+		BtrfsInode inode;
+		const ut8 *uuid, *parent;
+		if (!btrfs_subvolume_item (&item, &inode) || !btrfs_volume_uuids (&item, &uuid, &parent)) {
+			continue;
+		}
+		size_t node = btrfs_lineage_add (lineage, uuids, uuid);
+		if (node == SZT_MAX) {
+			return false;
+		}
+		BtrfsHistoryVolume *volume = BtrfsHistoryVolumes_last (volumes);
+		if (!volume || volume->id != inode.subvol) {
+			volume = BtrfsHistoryVolumes_emplace_back (volumes);
+			if (!volume) {
+				return false;
+			}
+		}
+		*volume = (BtrfsHistoryVolume){ inode.subvol, node };
+		if (btrfs_uuid_set (parent)) {
+			size_t ancestor = btrfs_lineage_add (lineage, uuids, parent);
+			if (ancestor == SZT_MAX) {
+				return false;
+			}
+			btrfs_lineage_join (lineage, node, ancestor);
+		}
+	}
+	return false;
+}
+
+static int btrfs_history_extent(BtrfsFS *fs, const BtrfsExtent *extent, void *user) {
+	BtrfsHistory *history = user;
+	if (btrfs_history_interrupted (history->fs)) {
+		return R_FS_WALK_STOPPED;
+	}
+	PJ *json = history->json;
+	pj_o (json);
+	pj_kn (json, "file_offset", extent->start);
+	pj_kn (json, "size", extent->size);
+	pj_kn (json, "flags", extent->flags);
+	bool mapped = true;
+	if (!(extent->flags & R_FS_RANGE_SPARSE)) {
+		pj_kn (json, "extent_offset", extent->offset);
+		pj_kn (json, "stored_size", extent->stored_size);
+		pj_kn (json, "extent_generation", extent->generation);
+		pj_kn (json, "compression", extent->compression);
+		pj_kb (json, "decodable", !extent->unknown_encoding && btrfs_has_decoder (extent->compression));
+		ut64 physical = extent->address;
+		if (!extent->inline_data) {
+			pj_kn (json, "disk_bytenr", extent->address);
+			const BtrfsChunk *chunk = btrfs_map (&fs->chunks, extent->address, extent->stored_size);
+			mapped = chunk && (chunk->type & BTRFS_BLOCK_GROUP_DATA);
+			if (mapped) {
+				physical = chunk->physical[0] + (extent->address - chunk->logical);
+			}
+		}
+		if (mapped && !r_add_overflow_ut64 (fs->root->delta, physical, &physical)) {
+			pj_kn (json, "physical", physical);
+		}
+	}
+	pj_end (json);
+	return mapped? R_FS_WALK_COMPLETE: R_FS_WALK_ERROR;
+}
+
+static bool btrfs_history_report(BtrfsHistory *history, BtrfsFS *fs, RFSFile *file, const char *source, const char *match) {
+	BtrfsFile *handle = file->ptr;
+	char options[80];
+	if (fs->backup >= 0) {
+		snprintf (options, sizeof (options), "backup=%d,subvolid=%" PFMT64u, fs->backup, handle->inode.subvol);
+	} else {
+		snprintf (options, sizeof (options), "subvolid=%" PFMT64u ",verify", handle->inode.subvol);
+	}
+	PJ *json = history->json;
+	if (!json) {
+		RConsBind *cons = &history->fs->csb;
+		cons->cb_printf (cons->cons, "%s %s transaction=%" PFMT64u " inode=%" PFMT64u " size=%" PFMT64u " %s\n",
+			source, match, fs->root_tree.generation, file->id, file->size, options);
+		return true;
+	}
+	pj_o (json);
+	pj_ks (json, "source", source);
+	pj_ks (json, "match", match);
+	pj_kn (json, "transaction", fs->root_tree.generation);
+	pj_kn (json, "root", handle->inode.tree.logical);
+	pj_kn (json, "root_generation", handle->inode.tree.generation);
+	pj_kn (json, "subvolid", handle->inode.subvol);
+	pj_kn (json, "inode", file->id);
+	pj_kn (json, "inode_generation", handle->generation);
+	pj_kn (json, "inode_transid", handle->transid);
+	pj_kn (json, "size", file->size);
+	pj_ks (json, "mount_options", options);
+	pj_ka (json, "extents");
+	int status = btrfs_walk_file (file, &handle->path, 0, file->size, btrfs_history_extent, history);
+	pj_end (json);
+	pj_kb (json, "extents_complete", status == R_FS_WALK_COMPLETE);
+	pj_end (json);
+	return status == R_FS_WALK_COMPLETE;
+}
+
+static bool btrfs_history_match(BtrfsHistory *history, BtrfsPath *path, BtrfsInode dir, const char *source) {
+	RFSFile *file = NULL;
+	const char *match = "inode";
+	if (history->inode) {
+		BtrfsInode inode = dir;
+		inode.ino = history->inode;
+		BtrfsItem item;
+		path->owner = 0;
+		int found = btrfs_lookup (path, inode.tree, (BtrfsKey){ inode.ino, BTRFS_INODE_ITEM, 0 }, &item);
+		if (found < 0 || (found == 1 && item.size < 160)) {
+			return false;
+		}
+		if (found == 1 && r_read_le64 (item.data) == history->generation) {
+			file = btrfs_open_inode (path, inode, history->relative);
+			if (!file) {
+				return false;
+			}
+		}
+	}
+	if (!file) {
+		BtrfsInode inode = dir;
+		ut8 type;
+		int found = btrfs_resolve (path, history->relative, &inode, &type, NULL);
+		if (found < 0) {
+			return false;
+		}
+		if (found == 1 && type == BTRFS_FT_REG && inode.subvol == dir.subvol) {
+			file = btrfs_open_inode (path, inode, history->relative);
+			if (!file) {
+				return false;
+			}
+			match = "path_only";
+		}
+	}
+	bool ok = true;
+	if (file) {
+		ok = btrfs_history_report (history, path->fs, file, source, match);
+		btrfs_close (file);
+		r_fs_file_free (file);
+	}
+	return ok;
+}
+
+static bool btrfs_history_snapshots(BtrfsHistory *history, BtrfsPath *path, ut64 subvol, const ut8 *uuid) {
+	if (!btrfs_uuid_set (uuid)) {
+		return true;
+	}
+	BtrfsLineage lineage = {0};
+	BtrfsHistoryVolumes volumes = {0};
+	HtSU *uuids = ht_su_new0 ();
+	bool ok = false;
+	if (uuids) {
+		size_t seed = btrfs_lineage_add (&lineage, uuids, uuid);
+		if (seed != SZT_MAX) {
+			ok = btrfs_history_volumes (history, path, &volumes, &lineage, uuids);
+			size_t group = btrfs_lineage_find (&lineage, seed);
+			const BtrfsHistoryVolume *vol;
+			R_VEC_FOREACH (&volumes, vol) {
+				if (btrfs_history_interrupted (history->fs)) {
+					ok = false;
+					break;
+				}
+				if (vol->id != subvol && btrfs_lineage_find (&lineage, vol->uuid) == group) {
+					BtrfsInode dir;
+					ok &= btrfs_subvolume (path, vol->id, &dir)
+						&& btrfs_history_match (history, path, dir, "snapshot");
+				}
+			}
+		}
+	}
+	ht_su_free (uuids);
+	BtrfsHistoryVolumes_fini (&volumes);
+	BtrfsLineage_fini (&lineage);
+	return ok;
+}
+
+static bool btrfs_history_backup(BtrfsHistory *history, BtrfsFS *fs, int slot, ut64 subvol, const ut8 *uuid) {
+	BtrfsFS view = *fs;
+	view.chunks = (BtrfsChunks){0};
+	BtrfsPath path = { .fs = &view };
+	bool ok = btrfs_backup_view (&view, slot);
+	if (ok) {
+		BtrfsItem item;
+		int found = btrfs_root_item (&path, subvol, &item);
+		ok = found >= 0;
+		BtrfsInode dir;
+		if (found == 1 && btrfs_subvolume_item (&item, &dir)) {
+			const ut8 *old_uuid, *parent;
+			if (!btrfs_volume_uuids (&item, &old_uuid, &parent)
+					|| !btrfs_uuid_set (uuid) || !memcmp (uuid, old_uuid, 16)) {
+				ok = btrfs_history_match (history, &path, dir, "backup");
+			}
+		}
+	}
+	btrfs_path_fini (&path);
+	BtrfsChunks_fini (&view.chunks);
+	return ok;
+}
+
+static void btrfs_history(BtrfsHistory *history, BtrfsFS *fs, const char *path_name) {
+	BtrfsPath path = { .fs = fs };
+	BtrfsInode inode = fs->top;
+	ut8 type;
+	int resolved = btrfs_resolve (&path, path_name, &inode, &type, &history->relative);
+	ut64 subvol = inode.subvol? inode.subvol: fs->top.subvol;
+	if (!inode.subvol) {
+		history->relative = path_name;
+	}
+	PJ *json = history->json;
+	if (json) {
+		pj_o (json);
+		pj_ka (json, "versions");
+	}
+	bool complete = resolved >= 0;
+	if (resolved == 1 && type == BTRFS_FT_REG) {
+		RFSFile *file = btrfs_open_inode (&path, inode, path_name);
+		if (file) {
+			history->inode = file->id;
+			history->generation = ((BtrfsFile *)file->ptr)->generation;
+			complete = btrfs_history_report (history, fs, file, "current", "inode");
+			btrfs_close (file);
+			r_fs_file_free (file);
+		} else {
+			complete = false;
+		}
+	}
+	ut8 uuid[16] = {0};
+	BtrfsItem item;
+	const ut8 *seed, *parent;
+	if (btrfs_root_item (&path, subvol, &item) == 1 && btrfs_volume_uuids (&item, &seed, &parent)) {
+		memcpy (uuid, seed, sizeof (uuid));
+	}
+	complete &= btrfs_history_snapshots (history, &path, subvol, uuid);
+	bool unavailable[BTRFS_BACKUP_COUNT] = {0};
+	int slot;
+	for (slot = 0; slot < BTRFS_BACKUP_COUNT; slot++) {
+		if (btrfs_history_interrupted (history->fs)) {
+			complete = false;
+			break;
+		}
+		BtrfsTree tree = fs->backups[slot].root;
+		if (!tree.logical || (tree.logical == fs->root_tree.logical && tree.generation == fs->root_tree.generation)) {
+			continue;
+		}
+		unavailable[slot] = !btrfs_history_backup (history, fs, slot, subvol, uuid);
+		complete &= !unavailable[slot];
+	}
+	btrfs_path_fini (&path);
+	RConsBind *cons = &history->fs->csb;
+	if (json) {
+		pj_end (json);
+		pj_ka (json, "unreadable_backup_slots");
+		for (slot = 0; slot < BTRFS_BACKUP_COUNT; slot++) {
+			if (unavailable[slot]) {
+				pj_i (json, slot);
+			}
+		}
+		pj_end (json);
+		pj_ks (json, "status", complete? "complete": "partial");
+		pj_end (json);
+		cons->cb_printf (cons->cons, "%s\n", pj_string (json));
+	} else if (!complete) {
+		R_LOG_WARN ("incomplete Btrfs history; use historyj for extent and backup status");
+	}
+}
+
+#include "fs_btrfs_shared.inc.c"
+
+static bool btrfs_command(RFS *fs, const char *cmd) {
+	if (!r_str_startswith (cmd, "btrfs") || (cmd[5] && cmd[5] != '?' && !IS_WHITECHAR (cmd[5]))) {
+		return false;
+	}
+	if (!fs->csb.cb_printf) {
+		return true;
+	}
+	int argc = 0;
+	char **argv = r_str_argv (cmd, &argc);
+	if (!argv) {
+		return true;
+	}
+	bool shared = argc == 4 && !strcmp (argv[1], "sharedj");
+	bool json = shared || (argc == 4 && !strcmp (argv[1], "historyj"));
+	if (argc != 4 || (!json && strcmp (argv[1], "history"))) {
+		fs->csb.cb_printf (fs->csb.cons, "Usage: m:btrfs history[j] /mount /path/within/mount\n"
+			"       m:btrfs sharedj /mount /path/within/mount\n"
+			"Find inode versions in retained roots and shared ranges via direct extent refs.\n"
+			"Mount a result using its mount options, then run mgx /mount inode output.\n");
+		r_str_argv_free (argv);
+		return true;
+	}
+	RListIter *iter;
+	RFSRoot *root;
+	r_list_foreach (fs->roots, iter, root) {
+		if (!strcmp (root->path, argv[2]) && !strcmp (root->p->meta.name, "btrfs")) {
+			break;
+		}
+	}
+	BtrfsFS *mounted = iter? root->ptr: NULL;
+	if (!mounted || mounted->backup >= 0) {
+		R_LOG_ERROR ("Btrfs history requires a current Btrfs mount");
+	} else if (shared) {
+		BtrfsShared refs = { .fs = fs, .json = pj_new () };
+		if (refs.json) {
+			btrfs_shared (&refs, mounted, argv[3]);
+			pj_free (refs.json);
+		}
+	} else {
+		BtrfsHistory history = { .fs = fs, .json = json? pj_new (): NULL };
+		if (!json || history.json) {
+			btrfs_history (&history, mounted, argv[3]);
+		}
+		pj_free (history.json);
+	}
+	r_str_argv_free (argv);
+	return true;
+}

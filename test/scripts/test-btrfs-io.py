@@ -121,5 +121,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert result.splitlines() == ["4c4c00000000", "000052525252"], result
     assert run(converted, "m /b; mdq /b/ext2_saved").strip() == "image"
     assert run(converted, "m /b btrfs 0 subvolid=256; mdq /b").strip() == "image"
+    shared = json.loads(run(converted, "m /b; m:btrfs sharedj /b /sparse"))
+    [original] = shared["references"]
+    assert shared["status"] == "complete" and original["subvolid"] == 256, shared
+    assert sorted((item["seed_offset"], item["size"]) for item in original["ranges"]) == [
+        (0, SECTOR), (64 * SECTOR, SECTOR)], shared
 
 print("Btrfs read-only mounts, extents and metadata mirrors passed")

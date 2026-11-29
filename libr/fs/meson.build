@@ -27,6 +27,15 @@ if get_option('blob')
   r_fs_static_deps = [ r_util_static_dep, r_socket_static_dep ]
 endif
 
+zstd_dep = dependency('libzstd', version: '>=1.4.0', required: false)
+if zstd_dep.found()
+  r_fs_cflags += ['-DBTRFS_HAVE_ZSTD=1']
+  r_fs_deps += [zstd_dep]
+  if get_option('blob')
+    r_fs_static_deps += [zstd_dep]
+  endif
+endif
+
 grub_inc = []
 if not user_plugins.contains('nogrub') and not get_option('nogpl')
   grub_inc = [include_directories('p/grub', 'p/grub/include')]
