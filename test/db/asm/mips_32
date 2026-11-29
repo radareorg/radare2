@@ -18,3 +18,5 @@ a "jalr ra, t9" 09f82003
 ad "addiu fp, sp, 8" 0800be27
 ad "lw ra, 4(fp)" 0400df8f
 ad "sw fp, -8(sp)" f8ffbeaf
+ad "move t0, t1" 21402001
+ad "move v0, a0" 21108000
