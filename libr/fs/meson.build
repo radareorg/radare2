@@ -28,7 +28,12 @@ if get_option('blob')
 endif
 
 zstd_dep = dependency('libzstd', version: '>=1.4.0', required: false)
-if zstd_dep.found()
+if zstd_dep.found() and cc.links('''
+  #include <zstd.h>
+  int main(void) {
+    return ZSTD_isError(ZSTD_findFrameCompressedSize("", 0));
+  }
+''', dependencies: zstd_dep, name: 'usable libzstd')
   r_fs_cflags += ['-DBTRFS_HAVE_ZSTD=1']
   r_fs_deps += [zstd_dep]
   if get_option('blob')

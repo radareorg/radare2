@@ -276,3 +276,41 @@ EXPECT=<<EOF2
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=miv lists ext4 overwrites by path and skips a reused inode generation
+FILE=gzip://bins/fs/ext-journal/ext4-versions.img.gz
+CMDS=miv /root/live
+EXPECT=<<EOF2
+current identity object=12 size=9 id=0xc
+journal identity object=12 size=9 transaction=201
+journal identity object=12 size=9 transaction=202
+journal identity object=12 size=9 transaction=203
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=mivj lists ext4 overwrites by inode with their generation and transactions
+FILE=gzip://bins/fs/ext-journal/ext4-versions.img.gz
+CMDS=mivj /root 12
+EXPECT=<<EOF2
+{"versions":[{"source":"current","match":"identity","filesystem":"ext2","mountpoint":"/root","mount_offset":0,"object_id":12,"size":9,"flags":0,"id":12,"generation":2},{"source":"journal","match":"identity","filesystem":"ext2","mountpoint":"/root","mount_offset":0,"object_id":12,"size":9,"flags":0,"generation":2,"transaction":201},{"source":"journal","match":"identity","filesystem":"ext2","mountpoint":"/root","mount_offset":0,"object_id":12,"size":9,"flags":0,"generation":2,"transaction":202},{"source":"journal","match":"identity","filesystem":"ext2","mountpoint":"/root","mount_offset":0,"object_id":12,"size":9,"flags":0,"generation":2,"transaction":203}],"status":"complete"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Ext4 journal recovers each overwrite of one block and the earlier inode generation
+FILE=gzip://bins/fs/ext-journal/ext4-versions.img.gz
+CMDS=<<EOF2
+m:ext2 journal-recover /root 200 12 -
+m:ext2 journal-recover /root 201 12 -
+m:ext2 journal-recover /root 202 12 -
+m:ext2 journal-recover /root 203 12 -
+EOF2
+EXPECT=<<EOF2
+old file
+version1
+version2
+version3
+EOF2
+EXPECT_ERR=
+RUN
