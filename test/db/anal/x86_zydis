@@ -327,3 +327,101 @@ EXPECT=<<EOF
 [{"name":"var_8h","kind":"var","type":"int64_t","ref":{"base":"rbp","offset":-8}}]
 EOF
 RUN
+
+NAME=x86 zydis enter accounts for nested frame pointers
+REQUIRE=zydis
+FILE=malloc://512
+ARGS=-a x86.zydis -b 32
+CMDS=<<EOF
+wx c81000e2c8100001c8100000
+ao 3~^stackptr
+aei
+aer esp=0x180
+aer ebp=0x1c0
+.aer*
+wv4 0x1234 @ 0x1bc
+aes
+aer?ebp
+aer?esp
+p8 12 @ 0x174
+EOF
+EXPECT=<<EOF
+stackptr: 28
+stackptr: 24
+stackptr: 20
+0x0000017c
+0x00000164
+7c01000034120000c0010000
+EOF
+RUN
+
+NAME=x86 zydis enter and leave with 16-bit operands and a 32-bit stack
+REQUIRE=zydis
+FILE=malloc://0x10200
+ARGS=-a x86.zydis -b 32
+CMDS=<<EOF
+wx 66c810000266c9
+ao 2~^stackptr
+aei
+aer esp=0x10180
+aer ebp=0x101c0
+.aer*
+wv2 0x1234 @ 0x101be
+wv2 0xa55a @ 0x10180
+?e After ENTER
+aes
+aer?ebp
+aer?esp
+p8 6 @ 0x1017a
+?e After LEAVE
+aes
+aer?ebp
+aer?esp
+EOF
+EXPECT=<<EOF
+stackptr: 22
+stackptr: 18446744073709551614
+After ENTER
+0x0001017e
+0x0001016a
+7e013412c001
+After LEAVE
+0x000101c0
+0x00010180
+EOF
+RUN
+
+NAME=x86 zydis enter and leave with 32-bit operands and a 16-bit stack
+REQUIRE=zydis
+FILE=malloc://512
+ARGS=-a x86.zydis -b 16
+CMDS=<<EOF
+wx 66c810000266c9
+ao 2~^stackptr
+aei
+aer esp=0x20180
+aer ebp=0x101c0
+.aer*
+wv4 0x1234 @ 0x1bc
+?e After ENTER
+aes
+aer?ebp
+aer?esp
+p8 12 @ 0x174
+?e After LEAVE
+aes
+aer?ebp
+aer?esp
+EOF
+EXPECT=<<EOF
+stackptr: 28
+stackptr: 18446744073709551612
+After ENTER
+0x0002017c
+0x00020164
+7c01020034120000c0010100
+After LEAVE
+0x000101c0
+0x00020180
+EOF
+RUN

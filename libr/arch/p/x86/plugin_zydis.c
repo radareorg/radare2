@@ -1116,17 +1116,18 @@ static void set_op_type(RArchSession *as, RAnalOp *op, const ZydisDecodedInstruc
 		op->stackptr = (insn->mnemonic == ZYDIS_MNEMONIC_POPAD || insn->mnemonic == ZYDIS_MNEMONIC_POPA)? -regsz * 8: -regsz;
 		break;
 	case ZYDIS_MNEMONIC_ENTER:
-		op->type = R_ANAL_OP_TYPE_PUSH;
-		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = regsz;
-		if (op0 && op0->type == ZYDIS_OPERAND_TYPE_IMMEDIATE) {
-			op->stackptr += zydis_imm_value (insn, op0, op->addr);
+		{
+			const int slot_size = insn->operand_width / 8;
+			const int slots = 1 + (ops[1].imm.value.u & 0x1f);
+			op->type = R_ANAL_OP_TYPE_PUSH;
+			op->stackop = R_ANAL_STACK_INC;
+			op->stackptr = ops[0].imm.value.u + slots * slot_size;
+			break;
 		}
-		break;
 	case ZYDIS_MNEMONIC_LEAVE:
 		op->type = R_ANAL_OP_TYPE_LEAVE;
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = -regsz;
+		op->stackptr = -insn->operand_width / 8;
 		break;
 	case ZYDIS_MNEMONIC_LEA:
 		op->type = R_ANAL_OP_TYPE_LEA;
@@ -1796,6 +1797,34 @@ static void set_string_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedIns
 	free (dst);
 }
 
+static void set_enter_esil(RAnalOp *op, const ZydisDecodedInstruction *insn, const ZydisDecodedOperand *ops) {
+	const int slot_size = insn->operand_width / 8;
+	const int level = ops[1].imm.value.u & 0x1f;
+	const char *sp = sp_reg (insn->stack_width);
+	const char *frame_bp = bp_reg (insn->operand_width);
+	const char *frame_sp = sp_reg (insn->operand_width);
+	const char *stack_bp = bp_reg (insn->stack_width);
+	const ut64 stack_mask = UT64_MAX >> (64 - insn->stack_width);
+	int i;
+	esilprintf (op, "%d,%s,-=,%s,%s,=[%d],%s,NUM", slot_size, sp, frame_bp, sp, slot_size, frame_sp);
+	for (i = 1; i < level; i++) {
+		r_strbuf_appendf (&op->esil, ",%d,%s,-,0x%" PFMT64x ",&,[%d]", i * slot_size, stack_bp, stack_mask, slot_size);
+		r_strbuf_appendf (&op->esil, ",%d,%s,-=,%s,=[%d]", slot_size, sp, sp, slot_size);
+	}
+	if (level) {
+		r_strbuf_appendf (&op->esil, ",%d,%s,-=,DUP,%s,=[%d]", slot_size, sp, sp, slot_size);
+	}
+	r_strbuf_appendf (&op->esil, ",%s,=,%" PFMT64u ",%s,-=", frame_bp, ops[0].imm.value.u, sp);
+}
+
+static void set_leave_esil(RAnalOp *op, const ZydisDecodedInstruction *insn) {
+	const int slot_size = insn->operand_width / 8;
+	const char *sp = sp_reg (insn->stack_width);
+	const char *stack_bp = bp_reg (insn->stack_width);
+	const char *frame_bp = bp_reg (insn->operand_width);
+	esilprintf (op, "%s,%s,=,%s,[%d],%s,=,%d,%s,+=", stack_bp, sp, sp, slot_size, frame_bp, slot_size, sp);
+}
+
 static void anop_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedInstruction *insn, const ZydisDecodedOperand *ops) {
 	const ZydisDecodedOperand *op0 = visible_op (insn, ops, 0);
 	const ZydisDecodedOperand *op1 = visible_op (insn, ops, 1);
@@ -1804,7 +1833,6 @@ static void anop_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedInstructi
 	const int regsz = R_SYS_BITS_CHECK (bits, 64)? 8: R_SYS_BITS_CHECK (bits, 16)? 2: 4;
 	const char *pc = pc_reg (bits);
 	const char *sp = sp_reg (bits);
-	const char *bp = bp_reg (bits);
 	char *src = NULL;
 	char *dst = NULL;
 	ut32 bitsize = 0;
@@ -2124,17 +2152,10 @@ static void anop_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedInstructi
 		esilprintf (op, "%s,[%d],eflags,=,%d,%s,+=", sp, regsz, regsz, sp);
 		break;
 	case ZYDIS_MNEMONIC_ENTER:
-		{
-			ut64 alloc = 0;
-			if (op0 && op0->type == ZYDIS_OPERAND_TYPE_IMMEDIATE) {
-				alloc = zydis_imm_value (insn, op0, op->addr);
-			}
-			esilprintf (op, "%s,%d,%s,-,=[%d],%d,%s,-=,%s,%s,=,%"PFMT64u",%s,-=",
-				bp, regsz, sp, regsz, regsz, sp, sp, bp, alloc, sp);
-		}
+		set_enter_esil (op, insn, ops);
 		break;
 	case ZYDIS_MNEMONIC_LEAVE:
-		esilprintf (op, "%s,%s,=,%s,[%d],%s,=,%d,%s,+=", bp, sp, sp, regsz, bp, regsz, sp);
+		set_leave_esil (op, insn);
 		break;
 	case ZYDIS_MNEMONIC_CALL:
 		if (bits == 32 && op0 && op0->type == ZYDIS_OPERAND_TYPE_IMMEDIATE) {
