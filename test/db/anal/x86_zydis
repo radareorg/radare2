@@ -425,3 +425,67 @@ After LEAVE
 0x00020180
 EOF
 RUN
+
+NAME=x86 zydis 64-bit enter and leave stack frames
+REQUIRE=zydis
+FILE=malloc://32
+ARGS=-a x86.zydis -b 64
+CMDS=<<EOF
+wx c800001fc800002066c810000266c9c8ffff00
+ao 5~^stackptr
+on malloc://0x11000 0x123450000 rw
+aei
+(enter sp bp; aer rsp=$0; aer rbp=$1; .aer*; aes; aer?rbp; aer?rsp)
+?e ENTER level 31
+woe 1 255 1 @ 0x123450510!240
+wv8 0xfedcba9876543210 @ 0x1234502f8
+.(enter 0x123450400 0x123450600)
+p8 8 @ 0x1234503f8
+ph crc32 240 @ 0x123450308
+p8 16 @ 0x1234502f8
+?e ENTER level 32
+wv8 0xa55a @ 0x1234507f0
+.(enter 0x123450800 0x123450900)
+p8 16 @ 0x1234507f0
+?e ENTER with 16-bit operands
+wv2 0x1234 @ 0x123450afe
+wv2 0xa55a @ 0x123450a00
+.(enter 0x123450a00 0x123450b00)
+p8 8 @ 0x1234509fa
+?e LEAVE with 16-bit operands
+aes
+aer?rbp
+aer?rsp
+?e ENTER with unsigned allocation
+.(enter 0x123460c00 0x123460d00)
+p8 8 @ 0x123460bf8
+EOF
+EXPECT=<<EOF
+stackptr: 256
+stackptr: 8
+stackptr: 22
+stackptr: 18446744073709551614
+stackptr: 65543
+ENTER level 31
+0x1234503f8
+0x123450300
+0006452301000000
+21a93993
+1032547698badcfef803452301000000
+ENTER level 32
+0x1234507f8
+0x1234507f8
+5aa50000000000000009452301000000
+ENTER with 16-bit operands
+0x1234509fe
+0x1234509ea
+fe093412000b5aa5
+LEAVE with 16-bit operands
+0x123450b00
+0x123450a00
+ENTER with unsigned allocation
+0x123460bf8
+0x123450bf9
+000d462301000000
+EOF
+RUN
