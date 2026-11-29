@@ -1,6 +1,10 @@
-a "beq t0, zero, 0x100" ffff0810 0x100
-a "beq t0, zero, 0x100" 3f000810 0x0
-a "bne t0, zero, 0x0" feff0814 0x4
+a "beq t0, zero, 0x100" ffff0011 0x100
+a "beq t0, zero, 0x100" 3f000011 0x0
+a "bne t0, zero, 0x0" feff0015 0x4
+ad "beq t1, t9, 0x10" 03003911
+ad "bne a0, a1, 0x10" 03008514
+ad "beqz t0, 0x10" 03000011
+ad "bnez t0, 0x10" 03000015
 a "b 0x0" fdff0010 0x8
 a "bal 0x1000" fffb1104 0x2000
 ad "sllv t0, t1, t2" 04404901
@@ -11,3 +15,6 @@ ad "mflo a0" 12200000
 ad "jalr t9" 09f82003
 ad "jalr s3, s5" 0998a002
 a "jalr ra, t9" 09f82003
+ad "addiu fp, sp, 8" 0800be27
+ad "lw ra, 4(fp)" 0400df8f
+ad "sw fp, -8(sp)" f8ffbeaf
