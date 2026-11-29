@@ -20,3 +20,13 @@ ad "lw ra, 4(fp)" 0400df8f
 ad "sw fp, -8(sp)" f8ffbeaf
 ad "move t0, t1" 21402001
 ad "move v0, a0" 21108000
+ad "lbu t0, 4(t1)" 04002891
+ad "lhu a0, -2(sp)" feffa497
+ad "lwl t2, 3(a1)" 0300aa88
+ad "lwr t2, 4(a1)" 0400aa98
+ad "swl t3, 3(a2)" 0300cba8
+ad "swr t3, 4(a2)" 0400cbb8
+ad "ll t4, 8(a0)" 08008cc0
+ad "sc t4, 8(a0)" 08008ce0
+ad "slti a1, t5, -0x45bb" 45baa529
+ad "sltiu s7, a0, 0x2365" 6523972c
