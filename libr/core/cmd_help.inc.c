@@ -55,6 +55,7 @@ static RCoreHelpMessage help_msg_at = {
 	"@F:", "flagspace", "temporary change flag space",
 	"@i:", "nth.op", "temporary seek to the Nth relative instruction",
 	"@k:", "k", "temporary seek at value of sdb key `k`",
+	"@m:", "path", "temporarily change the filesystem directory (fs.cwd)",
 	"@o:", "fd", "temporary switch to another fd",
 	"@p:", "pid", "temporary select a pid for the command (f.ex dr@p:123)",
 	"@dp:", "pid", "alias for @p:pid",

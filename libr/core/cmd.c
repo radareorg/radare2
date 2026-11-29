@@ -3689,6 +3689,31 @@ static void set_tmp_evals(RCore *core, const char *str, RConfigHold *hold) {
 	free (s);
 }
 
+static bool set_tmp_fs_cwd(RCore *core, const char *arg, RConfigHold *hold) {
+	char *path = r_str_trim_dup (arg);
+	if (!path) {
+		return false;
+	}
+	r_str_unquote (path);
+	if (!*path) {
+		free (path);
+		return false;
+	}
+	if (*path != '/') {
+		const char *cwd = r_config_get (core->config, "fs.cwd");
+		char *absolute = r_str_newf ("%s/%s", r_str_get (cwd), path);
+		free (path);
+		path = absolute;
+		if (!path) {
+			return false;
+		}
+	}
+	r_str_trim_path (path);
+	bool ok = r_config_hold (hold, "fs.cwd", NULL) && r_config_set (core->config, "fs.cwd", path);
+	free (path);
+	return ok;
+}
+
 static bool is_macro_command(const char *ptr) {
 	if (!strchr (ptr, ')')) {
 		return false;
@@ -5191,13 +5216,19 @@ escape_backtick:
 		ut64 addr = core->addr;
 		bool addr_is_set = false;
 		const char *offstr = NULL;
+		bool fs_directory;
 		int len;
 		ut8 *buf;
 
 		*ptr++ = '\0';
 		r_str_trim_tail (cmd);
 repeat_arroba:
-		arroba = (ptr[0] && ptr[1] && ptr[2])?  strchr (ptr + 2, '@'): NULL;
+		fs_directory = r_str_startswith (r_str_trim_head_ro (ptr), "m:");
+		if (fs_directory) {
+			arroba = (char *)r_str_firstbut_escape (ptr, '@', quotestr);
+		} else {
+			arroba = (ptr[0] && ptr[1] && ptr[2])? strchr (ptr + 2, '@'): NULL;
+		}
 		if (r_str_startswith (ptr, "@@@")) { // "@@@@"
 			R_LOG_ERROR ("Cannot iterate that much");
 			goto fuji;
@@ -5268,7 +5299,7 @@ repeat_arroba:
 				// WAT DU
 				R_LOG_TODO ("what do you expect for @. import offset from file maybe?");
 			}
-		} else if (ptr[1] && ptr[2]) {
+		} else if ((ptr[1] && ptr[2]) || fs_directory) {
 			// hack2
 			if (!ptr[0] && ptr[1] == 'x' && ptr[2] && ptr[3] == ':') {
 				ptr++;
@@ -5370,7 +5401,20 @@ repeat_arroba:
 				}
 				break;
 			case 'e': // "@e:"
-			set_tmp_evals (core, ptr + 2, cholder);
+				set_tmp_evals (core, ptr + 2, cholder);
+				break;
+			case 'm': // "@m:"
+				if (ptr[1] != ':') {
+					goto ignore;
+				}
+				if (!set_tmp_fs_cwd (core, ptr + 2, cholder)) {
+					R_LOG_ERROR ("Usage: @m:<filesystem path>");
+					goto fail;
+				}
+				// A '!' in the directory is part of the path.
+				if (ptr2 && arroba && ptr2 < arroba) {
+					ptr2 = strchr (arroba + 1, '!');
+				}
 				break;
 			case 'v': // "@v:" // value (honors asm.bits and cfg.bigendian)
 				if (ptr[1] == ':') {

@@ -379,3 +379,30 @@ EXPECT_ERR=<<EOF
 ERROR: rbuf:// doesnt work with sandbox enabled
 EOF
 RUN
+
+NAME=@m: scopes the filesystem directory and composes with other modifiers
+FILE=malloc://64
+CMDS=<<EOF
+e fs.cwd=/base
+e fs.cwd @m:child
+e fs.cwd @m:"/mount/with @ sign" @e:scr.color=0
+e fs.cwd @m:/mount/subdir @m:..
+e fs.cwd @e:fs.cwd=/other @m:child
+b 64
+b @m:"/mount/with!mark" @0x10!8
+b
+e log.level=0
+?e skipped @m:/mount @missing_tmpseek_address
+e fs.cwd
+EOF
+EXPECT=<<EOF
+/base/child
+/mount/with @ sign
+/mount
+/other/child
+0x8
+0x40
+/base
+EOF
+EXPECT_ERR=
+RUN
