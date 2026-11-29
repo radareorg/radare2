@@ -71,7 +71,7 @@ bool test_r2r_fix(void) {
 	result0->test = *RVecR2RTestPtr_at (&db->tests, 0);
 	result0->result = R2R_TEST_RESULT_FAILED;
 	result0->proc_out = R_NEW0 (R2RProcessOutput);
-	result0->proc_out->out = strdup ("fixed\nresult\nfor\n0\n");
+	result0->proc_out->out = strdup ("fixed\nresult with EOF\nfor\n0\n");
 	result0->proc_out->err = strdup ("");
 
 	R2RTestResultInfo *result1 = R_NEW0 (R2RTestResultInfo);
@@ -87,7 +87,7 @@ bool test_r2r_fix(void) {
 	result2->test = *RVecR2RTestPtr_at (&db->tests, 2);
 	result2->result = R2R_TEST_RESULT_FAILED;
 	result2->proc_out = R_NEW0 (R2RProcessOutput);
-	result2->proc_out->out = strdup ("fixed\nresult\nfor\n2\n");
+	result2->proc_out->out = strdup ("EOF\nEOF2 in output\nfor\n2\n");
 	result2->proc_out->err = strdup ("");
 
 	R2RTestResultInfo *result3 = R_NEW0 (R2RTestResultInfo);
@@ -137,12 +137,12 @@ bool test_r2r_fix(void) {
 		"CMDS=<<EOF\n"
 		"rm -rf /\n"
 		"EOF\n"
-		"EXPECT=<<EOF\n"
+		"EXPECT=<<EOF2\n"
 		"fixed\n"
-		"result\n"
+		"result with EOF\n"
 		"for\n"
 		"0\n"
-		"EOF\n"
+		"EOF2\n"
 		"RUN\n"
 		"\n"
 		"NAME=singleline0\n"
@@ -163,12 +163,12 @@ bool test_r2r_fix(void) {
 		"CMDS=<<EOF\n"
 		"rm -rf\n"
 		"EOF\n"
-		"EXPECT=<<EOF\n"
-		"fixed\n"
-		"result\n"
+		"EXPECT=<<EOF3\n"
+		"EOF\n"
+		"EOF2 in output\n"
 		"for\n"
 		"2\n"
-		"EOF\n"
+		"EOF3\n"
 		"RUN\n"
 		"\n"
 		"NAME=singleline1\n"

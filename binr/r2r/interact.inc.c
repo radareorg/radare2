@@ -1,4 +1,4 @@
-/* radare - LGPL - Copyright 2020-2025 - pancake, thestr4ng3r */
+/* radare - LGPL - Copyright 2020-2026 - pancake, thestr4ng3r */
 
 #include "r2r.h"
 
@@ -44,37 +44,59 @@ static void fixup_tests(RVecR2RTestResultInfoPtr *results, const char *edited_fi
 }
 
 
-static char *format_cmd_kv(const char *key, const char *val) {
-	if (strchr (val, '\n')) {
-		if (strstr (val, "EOF")) {
-			R_LOG_TODO ("Value cannot contain multiline text with 'EOF'");
+// The loader treats a matching prefix at the start of any line as the closing token.
+static bool has_end_token(const char *val, const char *token, size_t token_len) {
+	while (val) {
+		if (!strncmp (val, token, token_len)) {
+			return true;
 		}
-		return r_str_newf ("%s=<<EOF\n%sEOF", key, val);
+		const char *newline = strchr (val, '\n');
+		val = newline? newline + 1: NULL;
 	}
-	return r_str_newf ("%s=%s", key, val);
+	return false;
 }
-static char *replace_lines(const char *src, size_t from, size_t to, const char *news) {
-	const char *begin = src;
-	size_t line = 1;
-	while (line < from) {
-		begin = strchr (begin, '\n');
-		if (!begin) {
+
+static char *format_cmd_kv(const char *key, const char *val, const char *old_record) {
+	if (!strchr (val, '\n')) {
+		return r_str_newf ("%s=%s", key, val);
+	}
+	if (r_str_startswith (old_record, key)) {
+		const char *old_value = old_record + strlen (key);
+		if (r_str_startswith (old_value, "=<<")) {
+			const char *token = old_value + 3;
+			const char *end = strchr (token, '\n');
+			if (end && end > token) {
+				size_t token_len = end - token - (end[-1] == '\r');
+				if (token_len && token_len <= ST32_MAX && !has_end_token (val, token, token_len)) {
+					return r_str_newf ("%s=<<%.*s\n%s%.*s", key, (int)token_len, token, val, (int)token_len, token);
+				}
+			}
+		}
+	}
+	char token[32] = "EOF";
+	size_t token_len = strlen (token);
+	size_t suffix = 1;
+	while (has_end_token (val, token, token_len)) {
+		suffix++;
+		token_len = snprintf (token, sizeof (token), "EOF%zu", suffix);
+	}
+	return r_str_newf ("%s=<<%s\n%s%s", key, token, val, token);
+}
+
+static const char *skip_lines(const char *text, ut64 count) {
+	while (count > 0) {
+		const char *newline = strchr (text, '\n');
+		if (!newline) {
 			return NULL;
 		}
-		begin++;
-		line++;
+		text = newline + 1;
+		count--;
 	}
+	return text;
+}
 
-	const char *end = begin;
-	while (line < to) {
-		end = strchr (end, '\n');
-		if (!end) {
-			break;
-		}
-		end++;
-		line++;
-	}
-
+static char *replace_lines(const char *src, const char *begin, size_t count, const char *news) {
+	const char *end = skip_lines (begin, count);
 	char *data = r_str_ndup (src, begin - src);
 	char *res = r_str_newf ("%s%s\n%s", data, news, end? end: "");
 	free (data);
@@ -82,17 +104,21 @@ static char *replace_lines(const char *src, size_t from, size_t to, const char *
 }
 
 static char *replace_cmd_kv(const char *path, const char *content, size_t line_begin, size_t line_end, const char *key, const char *value, RVecR2RTestResultInfoPtr *fixup_results) {
-	char *kv = format_cmd_kv (key, value);
+	const char *begin = skip_lines (content, line_begin - 1);
+	if (!begin) {
+		return NULL;
+	}
+	size_t lines_before = line_end - line_begin;
+	char *kv = format_cmd_kv (key, value, lines_before? begin: NULL);
 	if (!kv) {
 		return NULL;
 	}
 	size_t kv_lines = r_str_char_count (kv, '\n') + 1;
-	char *newc = replace_lines (content, line_begin, line_end, kv);
+	char *newc = replace_lines (content, begin, lines_before, kv);
 	free (kv);
 	if (!newc) {
 		return NULL;
 	}
-	size_t lines_before = line_end - line_begin;
 	st64 delta = (st64)kv_lines - (st64)lines_before;
 	if (line_end == line_begin) {
 		delta++;
@@ -151,14 +177,9 @@ static char *replace_asm_test(const char *content, R2RTestResultInfo *result, bo
 	if (!broken && !interact_can_fix (result)) {
 		return NULL;
 	}
-	const char *start = content;
-	ut64 line;
-	for (line = 1; line < test->line; line++) {
-		start = strchr (start, '\n');
-		if (!start) {
-			return NULL;
-		}
-		start++;
+	const char *start = skip_lines (content, test->line - 1);
+	if (!start) {
+		return NULL;
 	}
 	const char *end = strchr (start, '\n');
 	char *text = end? r_str_ndup (start, end - start): strdup (start);
@@ -189,7 +210,7 @@ static char *replace_asm_test(const char *content, R2RTestResultInfo *result, bo
 		}
 	}
 	free (text);
-	char *newc = replacement? replace_lines (content, test->line, test->line + 1, replacement): NULL;
+	char *newc = replacement? replace_lines (content, start, 1, replacement): NULL;
 	free (replacement);
 	return newc;
 }

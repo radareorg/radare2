@@ -175,6 +175,9 @@ Example commands tests for the other `db/` folders:
 	EOF
 	RUN
 
+Multiline values use `<<TOKEN` and a closing line beginning with `TOKEN`.
+Choose a marker such as `EOF2` when the value has a line beginning with `EOF`.
+
 * **NAME** is the name of the test, it must be unique
 * **FILE** is the path or I/O URI of the file used for the test. It defaults to `malloc://512`.
 * **ARGS** (optional) are the command line argument passed to r2 (e.g -b 16)

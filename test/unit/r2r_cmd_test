@@ -3,10 +3,10 @@ FILE=-
 CMDS=<<EOF
 rm -rf /
 EOF
-EXPECT=<<EOF
+EXPECT=<<EOF2
 expected
 output
-EOF
+EOF2
 RUN
 
 NAME=singleline0
