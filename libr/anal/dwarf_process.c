@@ -537,7 +537,7 @@ static st32 parse_type(Context *ctx, const ut64 offset, RStrBuf *strbuf, ut64 *s
 		r_strbuf_fini (&text);
 	}
 	ctx->type_reach = R_MAX (outer, reach);
-	if (!t || strbuf->len > DWARF_TYPE_MAX_LEN) {
+	if (!t || t->tag == DWARF_TYPE_IN_PROGRESS || strbuf->len > DWARF_TYPE_MAX_LEN) {
 		return -1;
 	}
 	r_strbuf_append (strbuf, t->str);
