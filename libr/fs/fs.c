@@ -323,7 +323,8 @@ R_API RFSFile *r_fs_open(RFS *fs, const char *p, bool create) {
 	return f;
 }
 
-static RFSRoot *fs_mountpoint(RFS *fs, const char *path) {
+R_API RFSRoot *r_fs_mountpoint(RFS *fs, const char *path) {
+	R_RETURN_VAL_IF_FAIL (fs && path, NULL);
 	RListIter *iter;
 	RFSRoot *root;
 	r_list_foreach (fs->roots, iter, root) {
@@ -334,9 +335,36 @@ static RFSRoot *fs_mountpoint(RFS *fs, const char *path) {
 	return NULL;
 }
 
+static RFSRoot *fs_path_root(RFS *fs, const char *path) {
+	RList *roots = r_fs_root (fs, path);
+	RFSRoot *root = NULL;
+	RFSRoot *candidate;
+	RListIter *iter;
+	size_t longest = 0;
+	r_list_foreach (roots, iter, candidate) {
+		size_t length = strlen (candidate->path);
+		if (length > longest) {
+			root = candidate;
+			longest = length;
+		}
+	}
+	r_list_free (roots);
+	return root;
+}
+
+R_API bool r_fs_cmd_at(RFS *fs, const char *path, const char *cmd) {
+	R_RETURN_VAL_IF_FAIL (fs && path && cmd, false);
+	if (*path != '/') {
+		return false;
+	}
+	const char *input = r_str_trim_head_ro (cmd);
+	RFSRoot *root = fs_path_root (fs, path);
+	return root && root->p->cmd_at && root->p->cmd_at (fs, root, input);
+}
+
 R_API RFSFile *r_fs_open_id(RFS *fs, const char *mountpoint, ut64 id, ut32 flags) {
 	R_RETURN_VAL_IF_FAIL (fs && mountpoint, NULL);
-	RFSRoot *root = fs_mountpoint (fs, mountpoint);
+	RFSRoot *root = r_fs_mountpoint (fs, mountpoint);
 	return root && root->p->open_id? root->p->open_id (root, id, flags): NULL;
 }
 
@@ -348,7 +376,7 @@ R_API int r_fs_extents(RFSFile *file, RFSRangeCb cb, void *user) {
 
 R_API int r_fs_ranges(RFS *fs, const char *mountpoint, ut32 flags, RFSRangeCb cb, void *user) {
 	R_RETURN_VAL_IF_FAIL (fs && mountpoint && cb, R_FS_WALK_ERROR);
-	RFSRoot *root = fs_mountpoint (fs, mountpoint);
+	RFSRoot *root = r_fs_mountpoint (fs, mountpoint);
 	if (!root) {
 		return R_FS_WALK_ERROR;
 	}
@@ -362,26 +390,11 @@ R_API int r_fs_versions(RFS *fs, const char *path, ut64 id, RFSVersionCb cb, voi
 		return R_FS_WALK_ERROR;
 	}
 	r_str_trim_path (name);
-	RFSRoot *root = NULL;
+	RFSRoot *root = id == UT64_MAX? fs_path_root (fs, name): r_fs_mountpoint (fs, name);
 	const char *relative = NULL;
-	if (id == UT64_MAX) {
-		RList *roots = r_fs_root (fs, name);
-		RListIter *iter;
-		RFSRoot *candidate;
-		size_t longest = 0;
-		r_list_foreach (roots, iter, candidate) {
-			size_t length = strlen (candidate->path);
-			if (length > longest) {
-				longest = length;
-				root = candidate;
-			}
-		}
-		r_list_free (roots);
-		if (root) {
-			relative = longest == 1? name: name + longest;
-		}
-	} else {
-		root = fs_mountpoint (fs, name);
+	if (root && id == UT64_MAX) {
+		size_t length = strlen (root->path);
+		relative = length == 1? name: name + length;
 	}
 	int status = R_FS_WALK_ERROR;
 	if (root && root->p) {

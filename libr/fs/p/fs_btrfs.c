@@ -1352,6 +1352,7 @@ RFSPlugin r_fs_plugin_btrfs = {
 	.extents = btrfs_extents,
 	.cmd = btrfs_command,
 	.versions = btrfs_versions,
+	.cmd_at = btrfs_command_at,
 };
 
 #ifndef R2_PLUGIN_INCORE

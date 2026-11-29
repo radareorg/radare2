@@ -249,6 +249,9 @@ with tempfile.TemporaryDirectory() as tmp:
         [overlap] = reference["ranges"]
         assert (overlap["seed_offset"], overlap["file_offset"], overlap["size"]) == (BLOCK, 0, BLOCK), overlap
         result = json.loads(run(image, "m /b btrfs 0; m:btrfs historyj /b /regular").stdout)
+        help_text = run(image, "m /b; m:? @m:/b").stdout
+        assert help_text.startswith(b"Usage: m:history[j] /path/within/mount\n"), help_text
+        assert b"m:sharedj /path/within/mount\n" in help_text, help_text
         assert result["status"] == "complete", result
         assert [(v["source"], v["subvolid"], v["match"]) for v in result["versions"]] == [
             ("current", 5, "inode"), ("snapshot", 256, "inode"),

@@ -102,6 +102,25 @@ static bool test_r_fs_version_dispatch(void) {
 	mu_end;
 }
 
+static bool cmd_at_test_dispatch(R_UNUSED RFS *fs, RFSRoot *root, const char *cmd) {
+	return root->delta == 32 && !strcmp (cmd, "inspect \"file name\"");
+}
+
+static bool test_r_fs_cmd_at(void) {
+	RFS *fs = r_fs_new ();
+	RFSPlugin plugin = { .meta.name = "cmd-test", .cmd_at = cmd_at_test_dispatch };
+	mu_assert_true (r_fs_plugin_add (fs, &plugin), "register command test plugin");
+	mu_assert_notnull (r_fs_mount (fs, plugin.meta.name, "/mnt", 32), "mount command test filesystem");
+	mu_assert_notnull (r_fs_mount (fs, plugin.meta.name, "/mnt2", 0), "mount second instance of the plugin");
+	const char *cmd = "inspect \"file name\"";
+	mu_assert_true (r_fs_cmd_at (fs, "/mnt", cmd), "dispatch to the requested mount");
+	mu_assert_true (r_fs_cmd_at (fs, "/mnt/subdir", cmd), "dispatch from a directory inside the mount");
+	mu_assert_false (r_fs_cmd_at (fs, "/mnt2/subdir", cmd), "keep the scope when its command declines");
+	mu_assert_false (r_fs_cmd_at (fs, "/mnt3/subdir", cmd), "match whole path components");
+	r_fs_free (fs);
+	mu_end;
+}
+
 static void bfs_put_run(ut8 *p, ut16 start, ut16 len) {
 	r_write_le32 (p, 0);
 	r_write_le16 (p + 4, start);
@@ -335,6 +354,7 @@ static bool test_r_fs_sfs_unterminated_names(void) {
 int all_tests(void) {
 	mu_run_test (test_r_fs_ext2_read_bounds);
 	mu_run_test (test_r_fs_version_dispatch);
+	mu_run_test (test_r_fs_cmd_at);
 	mu_run_test (test_r_fs_bfs_read_whole_file);
 	mu_run_test (test_r_fs_ntfs_fixup_bounds);
 	mu_run_test (test_r_fs_ntfs_attribute_list_real_size_overflow);

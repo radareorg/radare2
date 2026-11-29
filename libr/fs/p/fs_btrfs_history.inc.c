@@ -428,52 +428,60 @@ static void btrfs_history_output(BtrfsHistory *history, BtrfsFS *fs, const char 
 
 #include "fs_btrfs_shared.inc.c"
 
-static bool btrfs_command(RFS *fs, const char *cmd) {
-	if (!r_str_startswith (cmd, "btrfs") || (cmd[5] && cmd[5] != '?' && !IS_WHITECHAR (cmd[5]))) {
-		return false;
-	}
-	if (!fs->csb.cb_printf) {
-		return true;
-	}
+static bool btrfs_command_at(RFS *fs, RFSRoot *root, const char *cmd) {
 	int argc = 0;
 	char **argv = r_str_argv (cmd, &argc);
 	if (!argv) {
 		return true;
 	}
-	bool shared = argc == 4 && !strcmp (argv[1], "sharedj");
-	bool json = shared || (argc == 4 && !strcmp (argv[1], "historyj"));
-	if (argc != 4 || (!json && strcmp (argv[1], "history"))) {
-		fs->csb.cb_printf (fs->csb.cons, "Usage: m:btrfs history[j] /mount /path/within/mount\n"
-			"       m:btrfs sharedj /mount /path/within/mount\n"
-			"Find inode versions in retained roots and shared ranges via direct extent refs.\n"
-			"Mount a result using its mount options, then run mgx /mount inode output.\n");
+	const int command_index = root? 0: 1;
+	const char *action = argc > command_index? argv[command_index]: "";
+	const bool shared = !strcmp (action, "sharedj");
+	const bool json = shared || !strcmp (action, "historyj");
+	const bool known = json || !strcmp (action, "history");
+	if (root && !known && strcmp (action, "?") && strcmp (action, "history?")) {
+		r_str_argv_free (argv);
+		return false;
+	}
+	if (!fs->csb.cb_printf) {
 		r_str_argv_free (argv);
 		return true;
 	}
-	RListIter *iter;
-	RFSRoot *root;
-	BtrfsFS *mounted = NULL;
-	r_list_foreach (fs->roots, iter, root) {
-		if (!strcmp (root->path, argv[2]) && !strcmp (root->p->meta.name, "btrfs")) {
-			mounted = root->ptr;
-			break;
-		}
+	if (!known || argc != (root? 2: 4)) {
+		const char *prefix = root? "m:": "m:btrfs ";
+		const char *mount_arg = root? "": " /mount";
+		fs->csb.cb_printf (fs->csb.cons, "Usage: %shistory[j]%s /path/within/mount\n"
+			"       %ssharedj%s /path/within/mount\n"
+			"Find inode versions in retained roots and shared ranges via direct extent refs.\n"
+			"Mount a result using its mount options, then run mgx /mount inode output.\n", prefix, mount_arg, prefix, mount_arg);
+		r_str_argv_free (argv);
+		return true;
 	}
+	if (!root) {
+		root = r_fs_mountpoint (fs, argv[2]);
+	}
+	const char *path = argv[argc - 1];
+	BtrfsFS *mounted = root && !strcmp (root->p->meta.name, "btrfs")? root->ptr: NULL;
 	if (!mounted || mounted->backup >= 0) {
 		R_LOG_ERROR ("Btrfs history requires a current Btrfs mount");
 	} else if (shared) {
 		BtrfsShared refs = { .fs = fs, .json = pj_new () };
 		if (refs.json) {
-			btrfs_shared (&refs, mounted, argv[3]);
+			btrfs_shared (&refs, mounted, path);
 			pj_free (refs.json);
 		}
 	} else {
 		BtrfsHistory history = { .fs = fs, .json = json? pj_new (): NULL };
 		if (!json || history.json) {
-			btrfs_history_output (&history, mounted, argv[3]);
+			btrfs_history_output (&history, mounted, path);
 		}
 		pj_free (history.json);
 	}
 	r_str_argv_free (argv);
 	return true;
+}
+
+static bool btrfs_command(RFS *fs, const char *cmd) {
+	return r_str_startswith (cmd, "btrfs") && (!cmd[5] || cmd[5] == '?' || IS_WHITECHAR (cmd[5]))
+		&& btrfs_command_at (fs, NULL, cmd);
 }

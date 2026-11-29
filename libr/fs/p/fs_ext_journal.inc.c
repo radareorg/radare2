@@ -1373,70 +1373,77 @@ static void ext_journal_names(RFS *fs, ExtJournal *j, ut32 sequence, ut64 filter
 	ht_up_free (history.versions);
 }
 
-static bool ext_journal_command(RFS *fs, const char *cmd) {
-	if (strncmp (cmd, "ext2", 4) || (cmd[4] && cmd[4] != '?' && !IS_WHITECHAR (cmd[4]))) {
-		return false;
-	}
-	if (!fs->csb.cb_printf || !fs->csb.cb_write) {
-		R_LOG_ERROR ("Journal commands require a console binding");
-		return true;
-	}
+static bool ext_journal_command_at(RFS *fs, RFSRoot *mounted, const char *cmd) {
 	int argc = 0;
 	char **argv = r_str_argv (cmd, &argc);
 	if (!argv) {
 		return true;
 	}
-	bool inodes = argc > 1 && (!strcmp (argv[1], "journal-inodes") || !strcmp (argv[1], "journal-inodesj"));
-	bool names = argc > 1 && (!strcmp (argv[1], "journal-names") || !strcmp (argv[1], "journal-namesj"));
-	bool recover = argc > 1 && !strcmp (argv[1], "journal-recover");
-	bool free_space = recover && argc == 7 && !strcmp (argv[6], "free");
-	bool inode = recover || (argc > 1 && (!strcmp (argv[1], "journal-inode") || !strcmp (argv[1], "journal-inodej")));
-	bool json = argc > 1 && (!strcmp (argv[1], "journalj") || !strcmp (argv[1], "journal-inodej") || !strcmp (argv[1], "journal-inodesj") || !strcmp (argv[1], "journal-namesj"));
-	if (argc < 3 || (strcmp (argv[1], "journal") && !json && !inode && !inodes && !names)
-			|| (recover && argc != 6 && argc != 7) || (recover && argc == 7 && !free_space && strcmp (argv[6], "journal"))
-			|| (names && argc != 4 && argc != 5)
-			|| (!recover && !names && (inodes? (argc != 3 && argc != 4): inode? (argc != 5 && argc != 6): (argc != 3 && argc != 6)))) {
-		fs->csb.cb_printf (fs->csb.cons, "Usage: m:ext2 journal[j] /mount [sequence block output|-]\n"
-			"       m:ext2 journal-inodes[j] /mount [sequence]\n"
-			"       m:ext2 journal-inode[j] /mount sequence inode [output|-]\n"
-			"       m:ext2 journal-names[j] /mount sequence [inode]\n"
-			"       m:ext2 journal-recover /mount sequence inode output|- [journal|free]\n"
+	const int command_index = mounted? 0: 1;
+	const int first_arg = mounted? 1: 3;
+	const char *action = argc > command_index? argv[command_index]: "";
+	const int nargs = argc - first_arg;
+	char **args = nargs >= 0? argv + first_arg: NULL;
+	const bool inodes = !strcmp (action, "journal-inodes") || !strcmp (action, "journal-inodesj");
+	const bool names = !strcmp (action, "journal-names") || !strcmp (action, "journal-namesj");
+	const bool recover = !strcmp (action, "journal-recover");
+	const bool free_space = recover && nargs == 4 && !strcmp (args[3], "free");
+	const bool inode = recover || !strcmp (action, "journal-inode") || !strcmp (action, "journal-inodej");
+	const bool json = r_str_endswith (action, "j");
+	const bool block = !strcmp (action, "journal") || !strcmp (action, "journalj");
+	const bool known = block || inodes || names || inode;
+	if (mounted && !known && strcmp (action, "?") && strcmp (action, "journal?")) {
+		r_str_argv_free (argv);
+		return false;
+	}
+	if (!fs->csb.cb_printf || !fs->csb.cb_write) {
+		R_LOG_ERROR ("Journal commands require a console binding");
+		goto done;
+	}
+	if (!known || (recover && nargs != 3 && nargs != 4)
+			|| (recover && nargs == 4 && !free_space && strcmp (args[3], "journal"))
+			|| (names && nargs != 1 && nargs != 2)
+			|| (inodes && nargs != 0 && nargs != 1)
+			|| (inode && !recover && nargs != 2 && nargs != 3)
+			|| (block && nargs != 0 && nargs != 3)) {
+		const char *prefix = mounted? "m:": "m:ext2 ";
+		const char *mount_arg = mounted? "": " /mount";
+		fs->csb.cb_printf (fs->csb.cons, "Usage: %sjournal[j]%s [sequence block output|-]\n"
+			"       %sjournal-inodes[j]%s [sequence]\n"
+			"       %sjournal-inode[j]%s sequence inode [output|-]\n"
+			"       %sjournal-names[j]%s sequence [inode]\n"
+			"       %sjournal-recover%s sequence inode output|- [journal|free]\n"
 			"List committed journal versions or recover journal-resident blocks, inodes, and file data.\n"
 			"Recovery defaults to journal bytes; free mode also reads unowned free blocks when the inode generation matches.\n"
 			"Current free-space bytes are heuristic; retained later writes and revocations exclude them.\n"
 			"Free-space fallback requires allocation metadata that does not need journal replay.\n"
 			"Names use retained directory evidence only; missing or ambiguous ancestors leave paths unresolved.\n"
 			"Historical names and paths are heuristic; JSON includes block and inode-version provenance.\n"
-			"Checkpointed transactions are scanned; incomplete or corrupt transactions are skipped.\n");
-		r_str_argv_free (argv);
-		return true;
+			"Checkpointed transactions are scanned; incomplete or corrupt transactions are skipped.\n",
+			prefix, mount_arg, prefix, mount_arg, prefix, mount_arg, prefix, mount_arg, prefix, mount_arg);
+		goto done;
 	}
-	RListIter *iter;
-	RFSRoot *root, *mounted = NULL;
-	r_list_foreach (fs->roots, iter, root) {
-		if (!strcmp (root->path, argv[2]) && !strcmp (root->p->meta.name, "ext2")) {
-			mounted = root;
-			break;
-		}
+	if (!mounted) {
+		mounted = r_fs_mountpoint (fs, argv[2]);
 	}
-	ExtJournalOutput output = { .fs = fs, .extract = inode || argc == 6, .inodes = inodes, .filter_sequence = names || (inodes && argc == 4) };
+	ExtJournalOutput output = { .fs = fs, .extract = inode || nargs == 3, .inodes = inodes, .filter_sequence = names || (inodes && nargs == 1) };
 	if (output.extract || output.filter_sequence) {
 		const char *error = NULL;
 		RNum number = {0};
-		ut64 sequence = r_num_math_err (&number, argv[3], &error);
-		if (!*r_str_trim_head_ro (argv[3]) || error || number.dbz || sequence > UT32_MAX) {
+		ut64 sequence = r_num_math_err (&number, args[0], &error);
+		if (!*r_str_trim_head_ro (args[0]) || error || number.dbz || sequence > UT32_MAX) {
 			R_LOG_ERROR ("Invalid journal sequence");
 			goto done;
 		}
 		output.sequence = sequence;
-		bool have_id = output.extract || (names && argc == 5);
-		output.block = have_id? r_num_math_err (&number, argv[4], &error): 0;
-		if (have_id && (!*r_str_trim_head_ro (argv[4]) || error || number.dbz || (names && (!output.block || output.block > UT32_MAX)))) {
+		bool have_id = output.extract || (names && nargs == 2);
+		output.block = have_id? r_num_math_err (&number, args[1], &error): 0;
+		if (have_id && (!*r_str_trim_head_ro (args[1]) || error || number.dbz || (names && (!output.block || output.block > UT32_MAX)))) {
 			R_LOG_ERROR ("Invalid filesystem block number");
 			goto done;
 		}
 	}
-	if (!mounted) {
+	if (!mounted || strcmp (mounted->p->meta.name, "ext2")) {
 		R_LOG_ERROR ("An ext2/ext3/ext4 mountpoint is required");
 		goto done;
 	}
@@ -1447,7 +1454,7 @@ static bool ext_journal_command(RFS *fs, const char *cmd) {
 	}
 	journal.console = &fs->csb;
 	if (names) {
-		ext_journal_names (fs, &journal, output.sequence, argc == 5? output.block: UT64_MAX, json);
+		ext_journal_names (fs, &journal, output.sequence, nargs == 2? output.block: UT64_MAX, json);
 		ext_journal_close (&journal);
 		goto done;
 	}
@@ -1458,7 +1465,7 @@ static bool ext_journal_command(RFS *fs, const char *cmd) {
 	}
 	ut64 inode_id = output.block;
 	if (recover) {
-		ext_journal_recover (fs, &journal, output.sequence, inode_id, argv[5], free_space);
+		ext_journal_recover (fs, &journal, output.sequence, inode_id, args[2], free_space);
 		ext_journal_close (&journal);
 		goto done;
 	}
@@ -1491,11 +1498,11 @@ static bool ext_journal_command(RFS *fs, const char *cmd) {
 		if (output.extract) {
 			if (!output.found || output.failed) {
 				R_LOG_ERROR ("No unrevoked committed version of this block was recovered");
-			} else if (inode && argc == 5) {
+			} else if (inode && nargs == 2) {
 				ext_journal_inode_info (fs, output.data + skip, inode_id, output.sequence, json);
-			} else if (!strcmp (argv[5], "-")) {
+			} else if (!strcmp (args[2], "-")) {
 				fs->csb.cb_write (fs->csb.cons, (const char *)output.data + skip, size);
-			} else if (!r_file_dump (argv[5], output.data + skip, size, false)) {
+			} else if (!r_file_dump (args[2], output.data + skip, size, false)) {
 				R_LOG_ERROR ("Cannot write recovered journal block");
 			}
 		}
@@ -1511,6 +1518,11 @@ static bool ext_journal_command(RFS *fs, const char *cmd) {
  done:
 	r_str_argv_free (argv);
 	return true;
+}
+
+static bool ext_journal_command(RFS *fs, const char *cmd) {
+	return !strncmp (cmd, "ext2", 4) && (!cmd[4] || cmd[4] == '?' || IS_WHITECHAR (cmd[4]))
+		&& ext_journal_command_at (fs, NULL, cmd);
 }
 
 static bool ext_journal_mount(RFSRoot *root) {

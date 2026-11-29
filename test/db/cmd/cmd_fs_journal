@@ -314,3 +314,45 @@ version3
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=Scoped ext4 commands use fs.cwd with multiple filesystems mounted
+FILE=gzip://bins/fs/ext-journal/ext4-versions.img.gz
+CMDS=<<EOF2
+m /other posix 0
+e fs.cwd=/root/lost+found
+m:journal-inodej 201 12~{size}
+m:journal-recover 201 12 -
+e fs.cwd=/other
+m:ext2 journal-recover /root 202 12 -
+EOF2
+EXPECT=<<EOF2
+9
+version1
+version2
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=m:? shows scoped syntax for the ext4 mount selected by fs.cwd or @m:
+FILE=gzip://bins/fs/ext-journal/ext4-versions.img.gz
+CMDS=<<EOF2
+m /other posix 0
+e fs.cwd=/root/lost+found
+m:?~Usage:
+e fs.cwd=/other
+m:?~Usage:
+m:? @m:/root~Usage:
+m:journal-recover 202 12 - @m:/root
+e fs.cwd
+m:ext2?~Usage:
+EOF2
+EXPECT=<<EOF2
+Usage: m:journal[j] [sequence block output|-]
+Usage: m:<command>  run a command on the filesystem containing fs.cwd
+Usage: m:journal[j] [sequence block output|-]
+version2
+/other
+Usage: m:ext2 journal[j] /mount [sequence block output|-]
+EOF2
+EXPECT_ERR=
+RUN

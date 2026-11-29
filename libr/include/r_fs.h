@@ -169,6 +169,8 @@ typedef struct r_fs_plugin_t {
 	RList/*<RFSFile>*/ *(*bins)(RBuffer *buf);
 	// R2_640: path is relative to root or NULL when selecting by entry ID.
 	int (*versions)(RFSRoot *root, const char *R_NULLABLE path, ut64 id, RFSVersionCb cb, void *user, const RBreakBind *R_NULLABLE brk);
+	// cmd is the plugin command without a filesystem name or mountpoint.
+	bool (*cmd_at)(RFS *fs, RFSRoot *root, const char *cmd);
 } RFSPlugin;
 
 typedef struct r_fs_partition_t {
@@ -291,9 +293,12 @@ R_API char* r_fs_file_copy_abs_path(RFSFile* file);
 
 /* run a command against registered fs plugins. Returns true if handled */
 R_API bool r_fs_cmd(RFS *fs, const char *cmd);
+// Dispatch only to the mount containing the absolute path.
+R_API bool r_fs_cmd_at(RFS *fs, const char *path, const char *cmd);
 
 // root
 R_API RList *r_fs_root(RFS *fs, const char *path);
+R_API R_UNOWNED RFSRoot *r_fs_mountpoint(RFS *fs, const char *path);
 R_API RFSRoot *r_fs_root_new(const char *path, ut64 delta);
 R_API void r_fs_root_free(RFSRoot *root);
 R_API RFSPartition *r_fs_partition_new(int num, ut64 start, ut64 length);

@@ -14,6 +14,7 @@ static RCoreHelpMessage help_msg_m = {
 	"m*", "", "same as above, but in r2 commands",
 	"m-", " /", "umount given path (also m-/)",
 	"mL", "[Lj]", "list filesystem plugins (Same as Lm), mLL shows only fs plugin names",
+	"m:?", "", "show commands for the mounted filesystem selected by fs.cwd",
 	"mc", " [file]", "cat: Show the contents of the given file",
 	"md", " /", "list files and directory on the virtual r2's fs",
 	"mdt", " [path] [depth]", "show a directory tree (scr.utf8; default depth: 64)",
@@ -48,11 +49,10 @@ static RCoreHelpMessage help_msg_m = {
 };
 
 static RCoreHelpMessage help_msg_mcolon = {
-	"Usage:", "m:", "[plugin-command]",
-	"m:", "", "list the fs plugins",
-	"m:", "posix", "run the command associated with the 'posix' fs plugin",
-	"m:", "btrfs?", "find Btrfs file versions in snapshots and backup roots",
-	"m:", "ext2?", "inspect and recover ext3/ext4 journal history",
+	"Usage:", "m:<command>", "run a command on the filesystem containing fs.cwd",
+	"m:?", " @m:/mount", "show help for a specific mount",
+	"e", " fs.cwd=/mount", "select a filesystem for subsequent commands",
+	"m:", "", "list filesystem plugins",
 	NULL
 };
 
@@ -1132,6 +1132,15 @@ static bool mount_shell(RCmdContext *ctx) {
 	return true;
 }
 
+static bool mount_command_help(RCmdContext *ctx) {
+	RCore *core = ctx->user;
+	const char *cwd = r_config_get (core->config, "fs.cwd");
+	if (!r_fs_cmd_at (core->fs, cwd, "?")) {
+		r_cons_cmd_help (ctx->cons, help_msg_mcolon);
+	}
+	return true;
+}
+
 static bool mount_command(RCmdContext *ctx) {
 	RCore *core = ctx->user;
 	RStrs input = r_strs_from (ctx->subcmd.b);
@@ -1139,8 +1148,12 @@ static bool mount_command(RCmdContext *ctx) {
 	if (r_strs_empty (input) || r_strs_equals_str (input, "l")) {
 		return mount_plugins (ctx);
 	}
+	if (r_strs_equals_str (input, "?")) {
+		return mount_command_help (ctx);
+	}
 	r_cons_break_push (ctx->cons, NULL, NULL);
-	bool handled = r_fs_cmd (core->fs, input.a);
+	const char *cwd = r_config_get (core->config, "fs.cwd");
+	bool handled = r_fs_cmd_at (core->fs, cwd, input.a) || r_fs_cmd (core->fs, input.a);
 	r_cons_break_pop (ctx->cons);
 	return handled;
 }
@@ -1161,6 +1174,7 @@ static bool r_core_cmd_mount_init(RCmd *cmd) {
 		{ "m*", mount_list, "", NULL, 0, 0 },
 		{ "m-", mount_umount, " [mountpoint]", NULL, 1, 1, R_CMD_ARGS_ATTACHED },
 		{ "m:", mount_command, "[plugin-command]", help_msg_mcolon, 0, 0, R_CMD_ARGS_ATTACHED | R_CMD_ARGS_VERBATIM },
+		{ "m:?", mount_command_help, "", help_msg_mcolon, 0, 0 },
 		{ "mL", mount_plugins, "", NULL, 0, 0 },
 		{ "mLL", mount_plugins, "", NULL, 0, 0 },
 		{ "mLj", mount_plugins, "", NULL, 0, 0 },

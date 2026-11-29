@@ -77,7 +77,16 @@ static bool r_fs_shell_command(RFSShell *shell, RFS *fs, const char *buf) {
 	RListIter *iter;
 	RConsPrintfCallback cb_printf = fs->csb.cb_printf;
 	RCons *cons = fs->csb.cons;
-	if (*buf == ':') {
+	if (r_str_startswith (buf, "m:")) {
+		const char *cmd = r_str_trim_head_ro (buf + 2);
+		if (!r_fs_cmd_at (fs, shell->cwd, cmd)) {
+			if (!strcmp (cmd, "?")) {
+				cb_printf (cons, "No filesystem command help for %s\n", shell->cwd);
+			} else if (!r_fs_cmd (fs, cmd)) {
+				R_LOG_ERROR ("Unknown filesystem command %s", cmd);
+			}
+		}
+	} else if (*buf == ':') {
 		char *msg = fs->cob.cmdStr (fs->cob.core, buf + 1);
 		printf ("%s", msg);
 		free (msg);
@@ -458,6 +467,7 @@ static bool r_fs_shell_command(RFSShell *shell, RFS *fs, const char *buf) {
 			"Usage: [command (arguments)]([~grep-expression])\n"
 			" !cmd        ; escape to system\n"
 			" :cmd        ; escape to the r2 repl\n"
+			" m:cmd       ; run a command on the current filesystem\n"
 			" ls [path]   ; list current directory\n"
 			" cd path     ; change current directory\n"
 			" cat file    ; print contents of file\n"
