@@ -32,6 +32,7 @@ static struct {
 	{ "addiu", 'I', 3, 9, 0 },
 	{ "b", 'B', -1, 4, 0 },
 	{ "bnez", 'B', 2, 5, 0 },
+	{ "beqz", 'B', 2, 4, 0 },
 	{ "bal", 'B', -1, -1, 17 },
 	{ "bne", 'B', 3, 5, 0 },
 	{ "beq", 'B', 3, 4, 0 },
@@ -129,6 +130,9 @@ static int getreg(const char *p) {
 		if (!strcmp (p, regs[n])) {
 			return n;
 		}
+	}
+	if (!strcmp (p, "fp")) {
+		return 30;
 	}
 	/* try to convert it into a number */
 	if (p[0] == '-') {
@@ -257,13 +261,22 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 					switch (ops[i].args) {
 					case 2:
 						op = ops[i].n;
-						rt = getreg (w1);
+						if (is_branch) {
+							rs = getreg (w1);
+						} else {
+							rt = getreg (w1);
+						}
 						imm = getreg (w2);
 						break;
 					case 3:
 						op = ops[i].n;
-						rs = getreg (w2);
-						rt = getreg (w1);
+						if (is_branch) {
+							rs = getreg (w1);
+							rt = getreg (w2);
+						} else {
+							rs = getreg (w2);
+							rt = getreg (w1);
+						}
 						imm = getreg (w3);
 						break;
 					case -2:
