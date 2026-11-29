@@ -452,12 +452,13 @@ static bool btrfs_command(RFS *fs, const char *cmd) {
 	}
 	RListIter *iter;
 	RFSRoot *root;
+	BtrfsFS *mounted = NULL;
 	r_list_foreach (fs->roots, iter, root) {
 		if (!strcmp (root->path, argv[2]) && !strcmp (root->p->meta.name, "btrfs")) {
+			mounted = root->ptr;
 			break;
 		}
 	}
-	BtrfsFS *mounted = iter? root->ptr: NULL;
 	if (!mounted || mounted->backup >= 0) {
 		R_LOG_ERROR ("Btrfs history requires a current Btrfs mount");
 	} else if (shared) {
