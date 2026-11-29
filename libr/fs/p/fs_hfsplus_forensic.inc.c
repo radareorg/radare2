@@ -2136,6 +2136,7 @@ static int FSP(_forensic_versions)(RFSRoot *root, const char *path, ut64 id, RFS
 				.size = entry->size,
 				.flags = entry->flags | (same? 0: R_FS_FILE_HEURISTIC),
 				.match = same? R_FS_VERSION_MATCH_IDENTITY: R_FS_VERSION_MATCH_OBJECT,
+				.ref = { .mount_id = root->mount_id, .id = entry->id, .transaction = entry->epoch },
 			};
 			if (!cb (&version, user)) {
 				return R_FS_WALK_STOPPED;
@@ -2368,6 +2369,19 @@ static RFSFile *FSP(_forensic_open_id)(RFSRoot *root, ut64 id, ut32 flags) {
 		file->off = root->delta + fs->base + first->physical;
 	}
 	return file;
+}
+
+static RFSFile *FSP(_forensic_open_version)(RFSRoot *root, const RFSVersionRef *ref) {
+	HfsFS *fs = root->ptr;
+	if (!fs->native) {
+		return NULL;
+	}
+	hfs_prepare (fs);
+	HfsEntry *entry = fs->ids? ht_up_find (fs->ids, ref->id, NULL): NULL;
+	if (!entry || entry->type != 'f' || entry->thread_only || entry->link_kind || entry->epoch != ref->transaction) {
+		return NULL;
+	}
+	return FSP(_forensic_open_id) (root, ref->id, entry->flags & R_FS_FILE_DELETED? R_FS_OPEN_RECOVER: R_FS_OPEN_CHAIN);
 }
 
 static void FSP(_forensic_close)(RFSFile *file) {

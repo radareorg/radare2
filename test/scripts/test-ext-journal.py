@@ -43,6 +43,16 @@ def recompute(image, info, logical, commit=False):
     struct.pack_into('>I', image, block + offset, crc32c(uuid + image[block:block + 1024]))
 
 
+def fs_inode_checksum(image, offset, number=13):
+    inode_size, = struct.unpack_from('<H', image, 1024 + 88)
+    uuid = image[1024 + 104:1024 + 120]
+    struct.pack_into('<H', image, offset + 124, 0)
+    struct.pack_into('<H', image, offset + 130, 0)
+    checksum = crc32c(uuid + struct.pack('<I', number) + image[offset + 100:offset + 104] + image[offset:offset + inode_size])
+    struct.pack_into('<H', image, offset + 124, checksum & 65535)
+    struct.pack_into('<H', image, offset + 130, checksum >> 16)
+
+
 with tempfile.TemporaryDirectory(prefix='r2-journal-') as directory:
     temp = Path(directory)
     for name in ('ext3', 'ext3-crc', 'ext4-v2', 'ext4-v3'):
@@ -60,6 +70,8 @@ with tempfile.TemporaryDirectory(prefix='r2-journal-') as directory:
         assert inode['size'] == 28 and inode['links'] == 1 and inode['dtime'] == 0, inode
         assert inode['flags'] == (0x80000 if info['ext4'] else 0)
         assert run(path, 'm:ext2 journal-recover /root 100 13 -') == b'Deleted through the journal\n'
+        ref = '`mivj /root 13~{versions[0].ref}`'
+        assert run(path, f'mgv {ref} -') == b'Deleted through the journal\n'
         payload = run(path, 'm:ext2 journal /root 101 3500 -')
         assert payload == struct.pack('>I', 0xc03b3998) + b'ESCAPED\n' + bytes(1012)
         assert run(path, 'm:ext2 journal /root 102 3501 -') == b''
@@ -69,6 +81,13 @@ with tempfile.TemporaryDirectory(prefix='r2-journal-') as directory:
         assert len(raw_inode) == info['inode_size']
         assert struct.unpack_from('<I', raw_inode, 4)[0] == 28
         print('PASS:', name, 'commits, inode history, file data, escapes and revokes')
+
+    metadata_only = FIXTURES / 'ext4-metadata.img.gz'
+    ref = '`mivj /root 13~{versions[0].ref}`'
+    assert json.loads(run(metadata_only, f'mij {ref}'))['size'] == 28
+    assert json.loads(run(metadata_only, f'miej {ref}'))['status'] == 'partial'
+    assert run(metadata_only, f'mgv {ref} -') == b''
+    print('PASS: version references open retained metadata without substituting current free bytes')
 
     wrap = FIXTURES / 'ext4-wrap.img.gz'
     entries = json.loads(run(wrap, 'm:ext2 journalj /root'))
@@ -118,6 +137,7 @@ with tempfile.TemporaryDirectory(prefix='r2-journal-') as directory:
     inode_block = info['journal']['5'] * 1024
     inode_start = inode_block + info['inode_offset'] % 1024
     struct.pack_into('<H', image, inode_start + 56, 0x8001)
+    fs_inode_checksum(image, inode_start)
     uuid = image[info['journal']['0'] * 1024 + 48:info['journal']['0'] * 1024 + 64]
     descriptor = info['journal']['4'] * 1024
     checksum = crc32c(uuid + struct.pack('>I', 100) + image[inode_block:inode_block + 1024])
@@ -126,10 +146,12 @@ with tempfile.TemporaryDirectory(prefix='r2-journal-') as directory:
     path = temp / 'unwritten.img.gz'
     path.write_bytes(gzip.compress(image, mtime=0))
     assert run(path, 'm:ext2 journal-recover /root 100 13 -') == bytes(28)
+    assert run(path, f'mgv {ref} -') == bytes(28)
     print('PASS: unwritten extents recover logical zeros')
     image = bytearray(source)
     struct.pack_into('<I', image, inode_start + 4, 2048)
     struct.pack_into('<H', image, inode_start + 56, 2)
+    fs_inode_checksum(image, inode_start)
     checksum = crc32c(uuid + struct.pack('>I', 100) + image[inode_block:inode_block + 1024])
     struct.pack_into('>I', image, descriptor + 24, checksum)
     recompute(image, info, 4)
@@ -137,12 +159,15 @@ with tempfile.TemporaryDirectory(prefix='r2-journal-') as directory:
     path.write_bytes(gzip.compress(image, mtime=0))
     result = run(path, 'm:ext2 journal-recover /root 100 13 -')
     assert result == b'Deleted through the journal\n' + bytes(996), len(result)
+    assert run(path, f'mgv {ref} -') == result
     print('PASS: missing journal data preserves the verified file prefix')
 
     prefixed = temp / 'prefixed.img.gz'
     prefixed.write_bytes(gzip.compress(bytes(4096) + source, mtime=0))
     result = run(prefixed, 'm /journal ext2 4096;m:ext2 journal-recover /journal 100 13 -')
     assert result == b'Deleted through the journal\n'
+    ranges = json.loads(run(prefixed, 'm /journal ext2 4096;miej `mivj /journal 13~{versions[0].ref}`'))
+    assert ranges['ranges'][0]['physical'] == (info['journal']['2'] + 4) * 1024, ranges
     print('PASS: internal journal recovery honors nonzero filesystem offsets')
 
     for name in ('ext3-crc', 'ext4-v2'):
@@ -210,13 +235,6 @@ with tempfile.TemporaryDirectory(prefix='r2-journal-') as directory:
     victim = info['victim_block']
     filesystem_uuid = source[1128:1144]
     inode_table = current_inode - 12 * inode_size
-
-    def fs_inode_checksum(image, offset, number=13):
-        struct.pack_into('<H', image, offset + 124, 0)
-        struct.pack_into('<H', image, offset + 130, 0)
-        checksum = crc32c(filesystem_uuid + struct.pack('<I', number) + image[offset + 100:offset + 104] + image[offset:offset + inode_size])
-        struct.pack_into('<H', image, offset + 124, checksum & 65535)
-        struct.pack_into('<H', image, offset + 130, checksum >> 16)
 
     def historical_checksum(image):
         fs_inode_checksum(image, historical_inode)

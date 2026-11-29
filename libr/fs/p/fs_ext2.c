@@ -270,17 +270,18 @@ RFSPlugin r_fs_plugin_ext2 = {
 	},
 #if WITH_GPL
 	.open = FSP(_forensic_open),
-	.read = FSP(_forensic_read),
-	.close = FSP(_forensic_close),
+	.read = ext_journal_file_read,
+	.close = ext_journal_file_close,
 	.dir = FSP(_forensic_dir),
 	.open_id = FSP(_forensic_open_id),
-	.extents = FSP(_forensic_extents),
+	.extents = ext_journal_file_extents,
 	.ranges = FSP(_forensic_ranges),
 	.mount = ext_journal_mount,
 	.umount = FSP(_umount),
 	.details = FSP(details),
 	.cmd = ext_journal_command,
 	.versions = ext_journal_versions,
+	.open_version = ext_journal_open_version,
 	.cmd_at = ext_journal_command_at,
 #endif
 };

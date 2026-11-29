@@ -47,6 +47,7 @@ static bool test_r_fs_ext2_read_bounds(void) {
 typedef struct {
 	int count, begins, ends;
 	ut64 last_id;
+	RFSVersionRef ref;
 	bool cancelled, keep_going;
 } VersionTest;
 
@@ -70,6 +71,7 @@ static bool version_test_record(const RFSVersion *version, void *user) {
 	VersionTest *test = user;
 	test->count++;
 	test->last_id = version->id;
+	test->ref = version->ref;
 	return test->keep_going;
 }
 
@@ -77,13 +79,20 @@ static int version_test_walk(RFSRoot *root, const char *path, ut64 id, RFSVersio
 	if (path? strcmp (path, "/target"): id != 42) {
 		return R_FS_WALK_ERROR;
 	}
-	const RFSVersion version = { .root = root, .source = "current", .id = 42, .object_id = 42 };
+	const RFSVersion version = {
+		.root = root, .source = "current", .id = 42, .object_id = 42,
+		.ref = { .mount_id = root->mount_id, .id = 42 },
+	};
 	return cb (&version, user)? R_FS_WALK_COMPLETE: R_FS_WALK_STOPPED;
+}
+
+static RFSFile *version_test_open(RFSRoot *root, const RFSVersionRef *ref) {
+	return ref->id == 42? r_fs_file_new (root, "target"): NULL;
 }
 
 static bool test_r_fs_version_dispatch(void) {
 	RFS *fs = r_fs_new ();
-	RFSPlugin plugin = { .meta.name = "version-test", .versions = version_test_walk };
+	RFSPlugin plugin = { .meta.name = "version-test", .versions = version_test_walk, .open_version = version_test_open };
 	mu_assert_true (r_fs_plugin_add (fs, &plugin), "register version test plugin");
 	mu_assert_notnull (r_fs_mount (fs, plugin.meta.name, "/mnt", 0), "mount version test filesystem");
 	VersionTest test = { .keep_going = true };
@@ -98,7 +107,52 @@ static bool test_r_fs_version_dispatch(void) {
 	mu_assert_eq (test.begins, 3, "begin every query");
 	mu_assert_eq (test.ends, test.begins, "balance break scopes");
 	mu_assert_eq (r_fs_versions (fs, "/mnt/target", 42, version_test_record, &test, NULL), R_FS_WALK_ERROR, "an ID requires a mountpoint");
+	mu_assert_notnull (r_fs_mount (fs, plugin.meta.name, "/other", 32), "mount a second source");
+	RFSFile *file = r_fs_open_version (fs, &test.ref);
+	mu_assert_notnull (file, "reopen the copied reference after enumeration");
+	mu_assert_streq (file->root->path, "/mnt", "reopen on the original mount");
+	r_fs_close (fs, file);
+	r_fs_file_free (file);
+	mu_assert_true (r_fs_umount (fs, "/mnt"), "unmount the original source");
+	mu_assert_notnull (r_fs_mount (fs, plugin.meta.name, "/mnt", 0), "remount at the same path");
+	mu_assert_null (r_fs_open_version (fs, &test.ref), "reject references to the old mount");
 	r_fs_free (fs);
+	mu_end;
+}
+
+#if WITH_GPL && WANT_ZIP
+static bool ext_version_test_ref(const RFSVersion *version, void *user) {
+	if (version->transaction != 201) {
+		return true;
+	}
+	RFSVersionRef *ref = user;
+	*ref = version->ref;
+	return false;
+}
+#endif
+
+static bool test_r_fs_journal_version_read(void) {
+#if WITH_GPL && WANT_ZIP
+	RIO *io = r_io_new ();
+	RFS *fs = r_fs_new ();
+	r_io_bind (io, &fs->iob);
+	mu_assert_notnull (r_io_open (io, "gzip://bins/fs/ext-journal/ext4-versions.img.gz", R_PERM_R, 0), "open journal fixture");
+	mu_assert_notnull (r_fs_mount (fs, "ext2", "/mnt", 0), "mount journal fixture");
+	RFSVersionRef ref = {0};
+	mu_assert_eq (r_fs_versions (fs, "/mnt/live", UT64_MAX, ext_version_test_ref, &ref, NULL), R_FS_WALK_STOPPED, "copy a journal reference");
+	RFSFile *file = r_fs_open_version (fs, &ref);
+	mu_assert_notnull (file, "reopen the retained journal file");
+	mu_assert_eq (r_fs_read (fs, file, 7, 8), 2, "read the historical suffix up to EOF");
+	mu_assert_memeq (file->data, (const ut8 *)"1\n", 2, "read the historical version bytes");
+	mu_assert_eq (r_fs_read (fs, file, 0, 4), 4, "read backward within the historical file");
+	mu_assert_memeq (file->data, (const ut8 *)"vers", 4, "read the historical prefix");
+	r_fs_close (fs, file);
+	r_fs_file_free (file);
+	ref.generation++;
+	mu_assert_null (r_fs_open_version (fs, &ref), "reject a reference to the wrong inode generation");
+	r_fs_free (fs);
+	r_io_free (io);
+#endif
 	mu_end;
 }
 
@@ -354,6 +408,7 @@ static bool test_r_fs_sfs_unterminated_names(void) {
 int all_tests(void) {
 	mu_run_test (test_r_fs_ext2_read_bounds);
 	mu_run_test (test_r_fs_version_dispatch);
+	mu_run_test (test_r_fs_journal_version_read);
 	mu_run_test (test_r_fs_cmd_at);
 	mu_run_test (test_r_fs_bfs_read_whole_file);
 	mu_run_test (test_r_fs_ntfs_fixup_bounds);

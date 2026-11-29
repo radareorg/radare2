@@ -16,6 +16,7 @@ mie /root 0x800000000000080e
 mgx /root 0x80000000000008da -
 mgx /root 0x8000000000000c84 -
 mgx /root 0x4000000000000007 -
+mgv `mivj /root 0x8000000000000c84~{versions[0].ref}` -
 EOF2
 EXPECT=<<EOF2
 0x00000000 0x0000da00 512 0x1
@@ -25,6 +26,7 @@ EXPECT=<<EOF2
 child
 Catalog slack recovery
 deleted resource
+Catalog slack recovery
 EOF2
 EXPECT_ERR=
 RUN

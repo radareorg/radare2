@@ -157,6 +157,7 @@ typedef struct {
 	BtrfsInode inode;
 	BtrfsPath path;
 	BtrfsPath checksums;
+	BtrfsFS *owned_view;
 	ut64 generation;
 	ut64 transid;
 	ut8 *sector;
@@ -658,6 +659,15 @@ static RFSFile *btrfs_open_id(RFSRoot *root, ut64 id, ut32 flags) {
 	return file;
 }
 
+static void btrfs_view_free(BtrfsFS *view) {
+	if (view) {
+		if (view->backup >= 0) {
+			BtrfsChunks_fini (&view->chunks);
+		}
+		free (view);
+	}
+}
+
 static void btrfs_close(RFSFile *file) {
 	BtrfsFile *handle = file->ptr;
 	if (handle) {
@@ -666,6 +676,7 @@ static void btrfs_close(RFSFile *file) {
 		free (handle->sector);
 		free (handle->encoded);
 		free (handle->decoded);
+		btrfs_view_free (handle->owned_view);
 		R_FREE (file->ptr);
 	}
 }
@@ -1072,7 +1083,8 @@ static int btrfs_report_extent(BtrfsFS *fs, const BtrfsExtent *extent, void *use
 
 static int btrfs_extents(RFSFile *file, RFSRangeCb cb, void *user) {
 	BtrfsRanges ranges = { cb, user };
-	BtrfsPath path = { .fs = file->root->ptr };
+	BtrfsFile *handle = file->ptr;
+	BtrfsPath path = { .fs = handle->path.fs };
 	int status = btrfs_walk_file (file, &path, 0, file->size, btrfs_report_extent, &ranges);
 	btrfs_path_fini (&path);
 	return status;
@@ -1352,6 +1364,7 @@ RFSPlugin r_fs_plugin_btrfs = {
 	.extents = btrfs_extents,
 	.cmd = btrfs_command,
 	.versions = btrfs_versions,
+	.open_version = btrfs_open_version,
 	.cmd_at = btrfs_command_at,
 };
 

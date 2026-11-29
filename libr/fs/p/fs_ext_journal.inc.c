@@ -15,6 +15,7 @@ typedef struct {
 typedef struct {
 	RFSRoot *root;
 	GrubFS *file;
+	ut32 inode;
 	ut32 block_size, first, length, features, compat;
 	ut64 blocks;
 	ut8 uuid[16];
@@ -65,6 +66,7 @@ static bool ext_journal_open(RFSRoot *root, ExtJournal *j) {
 	if (!ino || ino > r_read_le32 (sb) || ino > INT_MAX) {
 		return false;
 	}
+	j->inode = ino;
 	j->block_size = 1024U << r_read_le32 (sb + 24);
 	j->blocks = r_read_le32 (sb + 4);
 	if (r_read_le32 (sb + 96) & 128) {
@@ -674,6 +676,10 @@ static bool ext_journal_version_record(ExtJournal *journal, ut32 sequence, ut32 
 		.size = ext2_size (inode),
 		.flags = (versions->generation? 0: R_FS_FILE_HEURISTIC) | (r_read_le32 (inode + 20)? R_FS_FILE_DELETED: 0),
 		.match = versions->generation? R_FS_VERSION_MATCH_IDENTITY: R_FS_VERSION_MATCH_OBJECT,
+		.ref = {
+			.mount_id = journal->root->mount_id, .id = versions->id, .generation = generation,
+			.transaction = sequence, .record = tag->journal_block,
+		},
 	};
 	versions->stopped = !versions->cb (&record, versions->user);
 	return !versions->stopped;
@@ -709,6 +715,7 @@ static int ext_journal_versions(RFSRoot *root, const char *path, ut64 id, RFSVer
 				.transaction = UT64_MAX,
 				.size = ext2_size (inode),
 				.match = R_FS_VERSION_MATCH_IDENTITY,
+				.ref = { .mount_id = root->mount_id, .id = id, .generation = generation, .transaction = UT64_MAX },
 			};
 			if (!cb (&current, user)) {
 				return R_FS_WALK_STOPPED;
@@ -852,6 +859,190 @@ static int ext_journal_history_read(RIO *io, ut64 address, ut8 *buf, int len) {
 		relative += chunk;
 	}
 	return done;
+}
+
+struct ext_journal_file_t {
+	ExtJournal journal;
+	ExtJournalHistory history;
+	RFSRoot overlay;
+	Ext2Geometry geometry;
+	ut8 journal_inode[128];
+	bool mapped_journal;
+};
+
+static void ext_journal_file_free(ExtJournalFile *historical) {
+	ext_journal_close (&historical->journal);
+	ht_up_free (historical->history.versions);
+	free (historical->history.data);
+	free (historical);
+}
+
+static RFSFile *ext_journal_open_version(RFSRoot *root, const RFSVersionRef *ref) {
+	Ext2Geometry geometry;
+	if (ref->generation > UT32_MAX || !ext2_geometry (root, &geometry)) {
+		return NULL;
+	}
+	if (ref->transaction == UT64_MAX) {
+		ut8 inode[128];
+		if (!ext2_inode (&geometry, ref->id, inode) || (r_read_le16 (inode) & 0xf000) != 0x8000
+				|| r_read_le32 (inode + 100) != ref->generation || ext2_allocated (&geometry, ref->id, true) != 1) {
+			return NULL;
+		}
+		return FSP(_forensic_open_id) (root, ref->id, R_FS_OPEN_CHAIN);
+	}
+	if (ref->transaction > UT32_MAX || ref->record > UT32_MAX) {
+		return NULL;
+	}
+	ExtJournalFile *historical = R_NEW0 (ExtJournalFile);
+	ExtJournal *journal = &historical->journal;
+	if (!ext_journal_open (root, journal)) {
+		free (historical);
+		return NULL;
+	}
+	ExtJournalHistory *history = &historical->history;
+	history->journal = journal;
+	history->sequence = ref->transaction;
+	history->versions = ht_up_new (NULL, ext_journal_version_free, NULL);
+	history->data = malloc (journal->block_size);
+	ut64 offset = ext2_inode_offset (&geometry, ref->id);
+	ut32 skip = offset % journal->block_size;
+	if (geometry.block_size != journal->block_size || offset == UT64_MAX
+			|| geometry.inode_size > journal->block_size - skip || !history->versions || !history->data
+			|| !ext_journal_scan (journal, ext_journal_version, history) || history->failed || !history->selected) {
+		goto fail;
+	}
+	ExtJournalVersion *version = ht_up_find (history->versions, offset / journal->block_size, NULL);
+	if (!version || version->sequence != ref->transaction || version->tag.journal_block != ref->record
+			|| !ext_journal_payload (journal, &version->tag, history->data)) {
+		goto fail;
+	}
+	ut8 *inode = history->data + skip;
+	if ((r_read_le16 (inode) & 0xf000) != 0x8000 || r_read_le32 (inode + 100) != ref->generation
+			|| (r_read_le32 (inode + 32) & (0x10000000 | 4)) || !ext2_inode_valid (&geometry, ref->id, inode)) {
+		goto fail;
+	}
+	Ext2File *entry = R_NEW0 (Ext2File);
+	memcpy (entry->inode, inode, sizeof (entry->inode));
+	char *name = r_str_newf ("inode-%" PFMT64u, ref->id);
+	RFSFile *file = r_fs_file_new (root, name);
+	free (name);
+	ext2_fill (&geometry, file, entry->inode, ref->id);
+	if (r_read_le32 (entry->inode + 20)) {
+		file->flags |= R_FS_FILE_DELETED;
+	}
+	historical->mapped_journal = ext2_inode (&geometry, journal->inode, historical->journal_inode);
+	historical->overlay = *root;
+	historical->overlay.iob.io = (RIO *)history;
+	historical->overlay.iob.read_at = ext_journal_history_read;
+	historical->geometry = geometry;
+	historical->geometry.root = &historical->overlay;
+	history->reading = true;
+	entry->journal = historical;
+	file->ptr = entry;
+	return file;
+fail:
+	ext_journal_file_free (historical);
+	return NULL;
+}
+
+static bool ext_journal_sparse_known(Ext2File *entry, ut64 id) {
+	if (!entry->checked) {
+		entry->checked = true;
+		entry->sparse_known = ext2_sparse_known (&entry->journal->geometry, entry->inode, id);
+	}
+	return entry->sparse_known;
+}
+
+static int ext_journal_file_read(RFSFile *file, ut64 addr, int len) {
+	Ext2File *entry = file->ptr;
+	if (!entry->journal) {
+		return FSP(_forensic_read) (file, addr, len);
+	}
+	if (addr >= file->size) {
+		return 0;
+	}
+	Ext2Geometry *geometry = &entry->journal->geometry;
+	len = R_MIN ((ut64)len, file->size - addr);
+	int done = 0;
+	while (done < len) {
+		ut64 offset = addr + done;
+		ut64 block;
+		bool unwritten;
+		if (!ext2_file_block (geometry, entry, file->id, offset / geometry->block_size, &block, &unwritten)
+				|| (!block && !ext_journal_sparse_known (entry, file->id))) {
+			break;
+		}
+		ut32 skip = offset % geometry->block_size;
+		int chunk = R_MIN (len - done, geometry->block_size - skip);
+		if (!block || unwritten) {
+			memset (file->data + done, 0, chunk);
+		} else if (!ext2_disk (geometry, block * geometry->block_size + skip, file->data + done, chunk)) {
+			break;
+		}
+		done += chunk;
+	}
+	if (done != len) {
+		file->flags |= R_FS_FILE_PARTIAL;
+	}
+	return done? done: -1;
+}
+
+typedef struct {
+	RFSFile *file;
+	RFSRangeCb cb;
+	void *user;
+} ExtJournalFileWalk;
+
+static int ext_journal_file_extent(ut64 block, ut64 logical, ut64 size, unsigned depth, ut32 flags, void *user) {
+	ExtJournalFileWalk *walk = user;
+	Ext2File *entry = walk->file->ptr;
+	ExtJournalFile *historical = entry->journal;
+	if (depth) {
+		return R_FS_WALK_COMPLETE;
+	}
+	RFSRange range = { logical, UT64_MAX, size, flags };
+	if (!block) {
+		if (!ext_journal_sparse_known (entry, walk->file->id)) {
+			return R_FS_WALK_PARTIAL;
+		}
+		range.flags |= R_FS_RANGE_SPARSE;
+	} else if (!(flags & R_FS_RANGE_UNWRITTEN)) {
+		ExtJournalVersion *version = ht_up_find (historical->history.versions, block, NULL);
+		ExtJournal *journal = &historical->journal;
+		if (!version || !ext_journal_payload (journal, &version->tag, historical->history.data)) {
+			return R_FS_WALK_PARTIAL;
+		}
+		Ext2Geometry source = historical->geometry;
+		source.root = journal->root;
+		ut64 payload;
+		if (historical->mapped_journal && !(version->tag.flags & 1)
+				&& ext2_block (&source, historical->journal_inode, journal->inode, version->tag.journal_block, NULL, &payload) && payload) {
+			range.physical = journal->root->delta + payload * journal->block_size;
+		}
+		range.flags |= R_FS_RANGE_ALLOCATED;
+	}
+	return walk->cb (&range, walk->user)? R_FS_WALK_COMPLETE: R_FS_WALK_STOPPED;
+}
+
+static int ext_journal_file_extents(RFSFile *file, RFSRangeCb cb, void *user) {
+	Ext2File *entry = file->ptr;
+	if (!entry->journal) {
+		return FSP(_forensic_extents) (file, cb, user);
+	}
+	ExtJournalFileWalk walk = { file, cb, user };
+	int status = ext2_walk_inode (&entry->journal->geometry, entry->inode, file->id, file->size, ext_journal_file_extent, &walk);
+	if (status < R_FS_WALK_STOPPED) {
+		file->flags |= R_FS_FILE_PARTIAL;
+	}
+	return status;
+}
+
+static void ext_journal_file_close(RFSFile *file) {
+	Ext2File *entry = file->ptr;
+	if (entry->journal) {
+		ext_journal_file_free (entry->journal);
+	}
+	FSP(_forensic_close) (file);
 }
 
 typedef struct {

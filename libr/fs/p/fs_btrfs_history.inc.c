@@ -198,6 +198,10 @@ static bool btrfs_history_report(BtrfsHistory *history, BtrfsFS *fs, RFSFile *fi
 			.size = file->size,
 			.flags = file->flags,
 			.match = match,
+			.ref = {
+				.mount_id = fs->root->mount_id, .id = file->id, .generation = handle->generation,
+				.transaction = fs->root_tree.generation, .view = handle->inode.subvol, .record = fs->backup + 1,
+			},
 		};
 		history->stopped = !history->cb (&version, history->user);
 		return !history->stopped;
@@ -398,6 +402,43 @@ static int btrfs_versions(RFSRoot *root, const char *path, ut64 id, RFSVersionCb
 	}
 	BtrfsHistory history = { .cb = cb, .user = user, .brk = brk };
 	return btrfs_history (&history, fs, path, id);
+}
+
+static RFSFile *btrfs_open_version(RFSRoot *root, const RFSVersionRef *ref) {
+	BtrfsFS *fs = root->ptr;
+	if (fs->backup >= 0 || ref->record > BTRFS_BACKUP_COUNT || !ref->view) {
+		return NULL;
+	}
+	BtrfsFS *view = R_NEW (BtrfsFS);
+	*view = *fs;
+	bool ok = true;
+	if (ref->record) {
+		view->chunks = (BtrfsChunks){0};
+		ok = btrfs_backup_view (view, ref->record - 1);
+	} else if (!view->verify) {
+		ok = btrfs_checksum_root (view);
+	}
+	view->verify = true;
+	BtrfsPath path = { .fs = view };
+	BtrfsInode inode;
+	RFSFile *file = NULL;
+	if (ok && ref->transaction == view->root_tree.generation && btrfs_subvolume (&path, ref->view, &inode)) {
+		inode.ino = ref->id;
+		file = btrfs_open_inode (&path, inode, "");
+	}
+	btrfs_path_fini (&path);
+	if (!file) {
+		btrfs_view_free (view);
+		return NULL;
+	}
+	BtrfsFile *handle = file->ptr;
+	handle->owned_view = view;
+	if (handle->generation != ref->generation) {
+		btrfs_close (file);
+		r_fs_file_free (file);
+		return NULL;
+	}
+	return file;
 }
 
 static void btrfs_history_output(BtrfsHistory *history, BtrfsFS *fs, const char *path) {

@@ -269,6 +269,11 @@ with tempfile.TemporaryDirectory() as tmp:
         options = old["mount_options"]
         mounted = f"m /old btrfs 0 {options}"
         if extent["decodable"]:
+            for index in (2, 3):
+                ref = f"`mivj /b/regular~{{versions[{index}].ref}}`"
+                assert run(image, f"m /b; mgv {ref} -").stdout == old_payload
+                mapped = json.loads(run(image, f"m /b; miej {ref}").stdout)
+                assert mapped["status"] == "complete" and mapped["ranges"][0]["size"] == BLOCK, mapped
             recovery = run(image, f"{mounted}; mgx /old {ino} -")
             assert recovery.stdout == old_payload, recovery
             recovery = run(image, f"m /s btrfs 0 subvolid=257,verify; mgx /s {ino} -")

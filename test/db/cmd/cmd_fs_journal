@@ -255,14 +255,17 @@ RUN
 NAME=Generic versions list a retained ext4 inode and skip revoked records
 FILE=gzip://bins/fs/ext-journal/ext4-v3.img.gz
 CMDS=<<EOF2
-mivj /root 13
-mivj /root/live
+mivj /root 13~{versions[0].match}
+mivj /root 13~{versions[0].transaction}
+mivj /root/live~{versions[0].id}
 EOF2
 EXPECT=<<EOF2
-{"versions":[{"source":"journal","match":"object_id","filesystem":"ext2","mountpoint":"/root","mount_offset":0,"object_id":13,"size":28,"flags":2,"transaction":100}],"status":"complete"}
-{"versions":[{"source":"current","match":"identity","filesystem":"ext2","mountpoint":"/root","mount_offset":0,"object_id":12,"size":18,"flags":0,"id":12}],"status":"complete"}
+object_id
+100
+12
 EOF2
 EXPECT_ERR=<<EOF2
+WARN: Ignoring incomplete or invalid journal transaction at block 14
 WARN: Ignoring incomplete or invalid journal transaction at block 14
 WARN: Ignoring incomplete or invalid journal transaction at block 14
 EOF2
@@ -291,9 +294,40 @@ RUN
 
 NAME=mivj lists ext4 overwrites by inode with their generation and transactions
 FILE=gzip://bins/fs/ext-journal/ext4-versions.img.gz
-CMDS=mivj /root 12
+CMDS=<<EOF2
+mivj /root 12~{versions[0].source}
+mivj /root 12~{versions[1].generation}
+mivj /root 12~{versions[1].transaction}
+mivj /root 12~{versions[2].transaction}
+mivj /root 12~{versions[3].transaction}
+mivj /root 12~{status}
+EOF2
 EXPECT=<<EOF2
-{"versions":[{"source":"current","match":"identity","filesystem":"ext2","mountpoint":"/root","mount_offset":0,"object_id":12,"size":9,"flags":0,"id":12,"generation":2},{"source":"journal","match":"identity","filesystem":"ext2","mountpoint":"/root","mount_offset":0,"object_id":12,"size":9,"flags":0,"generation":2,"transaction":201},{"source":"journal","match":"identity","filesystem":"ext2","mountpoint":"/root","mount_offset":0,"object_id":12,"size":9,"flags":0,"generation":2,"transaction":202},{"source":"journal","match":"identity","filesystem":"ext2","mountpoint":"/root","mount_offset":0,"object_id":12,"size":9,"flags":0,"generation":2,"transaction":203}],"status":"complete"}
+current
+2
+201
+202
+203
+complete
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Ext4 version references reopen journal bytes and map their retained storage
+FILE=gzip://bins/fs/ext-journal/ext4-versions.img.gz
+CMDS=<<EOF2
+mgv `mivj /root/live~{versions[0].ref}` -
+mgv `mivj /root/live~{versions[1].ref}` -
+mgv `mivj /root/live~{versions[2].ref}` -
+mij `mivj /root/live~{versions[1].ref}`~{size}
+miej `mivj /root/live~{versions[3].ref}`
+EOF2
+EXPECT=<<EOF2
+version3
+version1
+version2
+9
+{"ranges":[{"logical":0,"physical":33792,"size":9,"flags":2}],"status":"complete","flags":0}
 EOF2
 EXPECT_ERR=
 RUN

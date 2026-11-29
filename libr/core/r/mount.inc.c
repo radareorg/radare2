@@ -26,10 +26,11 @@ static RCoreHelpMessage help_msg_m = {
 	"mg", " /foo [offset [size]]", "dump file to disk; size 0 reads to EOF (supports base64:)",
 	"mg", " /directory", "recursively dump a directory into the current directory",
 	"mgx", " /mount id output|- [chain|contiguous]", "recover an entry; retain and report readable partial output",
-	"mi", "[j] /foo/bar [entry-id]", "show file metadata by path or mounted entry ID",
-	"mie", "[j] /foo/bar [entry-id [chain|contiguous]]", "file extents: logical, physical, size, flags",
+	"mi", "[j] /path | /mount entry-id | version:ref", "show file metadata",
+	"mie", "[j] /path | /mount entry-id | version:ref", "file extents: logical, physical, size, flags",
 	"miv", "[j] /foo/bar", "list retained versions of a mounted file",
 	"miv", "[j] /mount entry-id", "list retained versions by entry ID",
+	"mgv", " version:ref output|-", "export a file version referenced by mivj",
 	"mfu", "[j] /mount [state]", "list free or other allocation ranges (mf?)",
 	"mi", " 0x1234", "find filename by offset in current fs",
 	"mix", " 0x1234", "find deleted filename by offset (FAT)",
@@ -68,7 +69,7 @@ static RCoreHelpMessage help_msg_miv = {
 	"Usage:", "miv[j] /path", "List retained versions of a file",
 	"miv", " /path", "select by mounted file path",
 	"miv", " /mount entry-id", "select by entry ID in a mount",
-	"mivj", " /path", "show identity, provenance and recovery information as JSON",
+	"mivj", " /path", "show provenance and references for mij, miej and mgv as JSON",
 	NULL
 };
 
@@ -401,9 +402,30 @@ static bool mount_tree(RCmdContext *ctx) {
 	return ok;
 }
 
+#define MOUNT_VERSION_PREFIX "version:"
+#define MOUNT_VERSION_REF_SIZE (6 * sizeof (ut64))
+
+static RFSFile *mount_open_file(RCore *core, const char *path) {
+	if (!r_str_startswith (path, MOUNT_VERSION_PREFIX)) {
+		return r_fs_open (core->fs, path, false);
+	}
+	const char *hex = path + sizeof (MOUNT_VERSION_PREFIX) - 1;
+	const size_t length = MOUNT_VERSION_REF_SIZE * 2;
+	ut8 bytes[MOUNT_VERSION_REF_SIZE];
+	if (strlen (hex) != length || strspn (hex, "0123456789abcdefABCDEF") != length
+			|| r_hex_str2bin (hex, bytes) != sizeof (bytes)) {
+		return NULL;
+	}
+	const RFSVersionRef ref = {
+		r_read_be64 (bytes), r_read_be64 (bytes + 8), r_read_be64 (bytes + 16),
+		r_read_be64 (bytes + 24), r_read_be64 (bytes + 32), r_read_be64 (bytes + 40),
+	};
+	return r_fs_open_version (core->fs, &ref);
+}
+
 // R2R test/db/cmd/cmd_mount
 static R_OWNED RFSFile *mount_read_file(RCore *core, const char *filename) {
-	RFSFile *file = r_fs_open (core->fs, filename, false);
+	RFSFile *file = mount_open_file (core, filename);
 	if (!file) {
 		R_LOG_ERROR ("Cannot open %s", filename);
 		return NULL;
@@ -460,6 +482,27 @@ static ut64 mount_dump_file(RCmdContext *ctx, RFSFile *file, const char *output,
 		written += nread;
 	}
 	return written;
+}
+
+static bool mount_get_version(RCmdContext *ctx) {
+	RCore *core = ctx->user;
+	const char *ref = r_cmdctx_arg (ctx, 0).a;
+	RFSFile *file = r_str_startswith (ref, MOUNT_VERSION_PREFIX)? mount_open_file (core, ref): NULL;
+	if (!file) {
+		R_LOG_ERROR ("Cannot reopen filesystem version");
+		return false;
+	}
+	r_cons_break_push (ctx->cons, NULL, NULL);
+	ut64 written = mount_dump_file (ctx, file, r_cmdctx_arg (ctx, 1).a, 0, file->size);
+	r_cons_break_pop (ctx->cons);
+	bool ok = written == file->size;
+	if (!ok) {
+		R_LOG_WARN ("Partial version recovery: %" PFMT64u " of %" PFMT64u " bytes",
+			written == UT64_MAX? 0: written, file->size);
+	}
+	r_fs_close (core->fs, file);
+	r_fs_file_free (file);
+	return ok;
 }
 
 static bool mount_recovery_mode(const char *mode, ut32 *flags) {
@@ -848,6 +891,20 @@ static bool mount_version_cb(const RFSVersion *version, void *user) {
 	if (version->mount_options) {
 		pj_ks (pj, "mount_options", version->mount_options);
 	}
+	const RFSVersionRef *ref = &version->ref;
+	if (ref->mount_id) {
+		ut8 bytes[MOUNT_VERSION_REF_SIZE];
+		r_write_be64 (bytes, ref->mount_id);
+		r_write_be64 (bytes + 8, ref->id);
+		r_write_be64 (bytes + 16, ref->generation);
+		r_write_be64 (bytes + 24, ref->transaction);
+		r_write_be64 (bytes + 32, ref->view);
+		r_write_be64 (bytes + 40, ref->record);
+		char token[sizeof (MOUNT_VERSION_PREFIX) + sizeof (bytes) * 2];
+		memcpy (token, MOUNT_VERSION_PREFIX, sizeof (MOUNT_VERSION_PREFIX) - 1);
+		r_hex_bin2str (bytes, sizeof (bytes), token + sizeof (MOUNT_VERSION_PREFIX) - 1);
+		pj_ks (pj, "ref", token);
+	}
 	pj_end (pj);
 	return true;
 }
@@ -919,7 +976,7 @@ static bool mount_ranges(RCmdContext *ctx) {
 	}
 	RFSFile *file = NULL;
 	if (extents) {
-		file = state? r_fs_open_id (core->fs, path, id, flags | R_FS_OPEN_RECOVER): r_fs_open (core->fs, path, false);
+		file = state? r_fs_open_id (core->fs, path, id, flags | R_FS_OPEN_RECOVER): mount_open_file (core, path);
 		if (!file) {
 			R_LOG_ERROR ("Cannot open file");
 			pj_free (output.pj);
@@ -974,7 +1031,7 @@ static bool mount_info(RCmdContext *ctx) {
 	if (argc == 2 && !r_cmdctx_num (ctx, 1, core->num, &id)) {
 		return false;
 	}
-	RFSFile *file = argc == 2? r_fs_open_id (core->fs, path, id, R_FS_OPEN_CHAIN): r_fs_open (core->fs, path, false);
+	RFSFile *file = argc == 2? r_fs_open_id (core->fs, path, id, R_FS_OPEN_CHAIN): mount_open_file (core, path);
 	if (!file) {
 		R_LOG_ERROR ("Cannot open file");
 		return false;
@@ -1199,11 +1256,12 @@ static bool r_core_cmd_mount_init(RCmd *cmd) {
 		{ "mfu", mount_ranges, " /mount [free|allocated|orphan|bad|unknown|unwritten|all]", NULL, 1, 2 },
 		{ "mfuj", mount_ranges, " /mount [free|allocated|orphan|bad|unknown|unwritten|all]", NULL, 1, 2 },
 		{ "mg", mount_get, " [filename] [offset [size]]", NULL, 1, 3 },
+		{ "mgv", mount_get_version, " version:ref output|-", NULL, 2, 2 },
 		{ "mgx", mount_recover, " /mount id output|- [chain|contiguous]", NULL, 3, 4 },
 		{ "mi", mount_info, " [path|offset] [entry-id]", NULL, 1, 2 },
-		{ "mie", mount_ranges, " [path] [entry-id [chain|contiguous]]", NULL, 1, 3 },
-		{ "miej", mount_ranges, " [path] [entry-id [chain|contiguous]]", NULL, 1, 3 },
-		{ "mij", mount_info, " [path] [entry-id]", NULL, 1, 2 },
+		{ "mie", mount_ranges, " [path | /mount entry-id [chain|contiguous] | version:ref]", NULL, 1, 3 },
+		{ "miej", mount_ranges, " [path | /mount entry-id [chain|contiguous] | version:ref]", NULL, 1, 3 },
+		{ "mij", mount_info, " [path | /mount entry-id | version:ref]", NULL, 1, 2 },
 		{ "mis", mount_info, " [path]", NULL, 1, 1 },
 		{ "miv", mount_versions, " /path | /mount entry-id", help_msg_miv, 1, 2 },
 		{ "mivj", mount_versions, " /path | /mount entry-id", help_msg_miv, 1, 2 },

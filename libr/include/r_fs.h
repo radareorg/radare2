@@ -25,6 +25,7 @@ typedef struct r_fs_t {
 	RList /*<RFSRoot>*/ *roots;
 	void *ptr;
 	RLibStore *libstore;
+	ut64 next_mount_id;
 } RFS;
 
 typedef struct r_fs_partition_plugin_t {
@@ -73,6 +74,7 @@ typedef struct r_fs_root_t {
 	bool batch;
 	void *cache;
 	void (*cache_free)(void *cache);
+	ut64 mount_id;
 } RFSRoot;
 
 typedef struct {
@@ -124,6 +126,16 @@ typedef enum {
 	R_FS_VERSION_MATCH_PATH,
 } RFSVersionMatch;
 
+// Copy by value. Valid on the original mount while its backing image is unchanged.
+typedef struct {
+	ut64 mount_id; // Zero when the version has no reopenable reference.
+	ut64 id;
+	ut64 generation;
+	ut64 transaction;
+	ut64 view; // Plugin-specific view selector.
+	ut64 record; // Plugin-specific record selector.
+} RFSVersionRef;
+
 typedef struct {
 	const RFSRoot *root;
 	const char *source; // current, snapshot, backup, journal or catalog
@@ -136,6 +148,7 @@ typedef struct {
 	ut64 size;
 	ut32 flags; // R_FS_FILE_* evidence flags.
 	RFSVersionMatch match;
+	RFSVersionRef ref;
 } RFSVersion;
 
 // The record and its pointers are borrowed during the callback. Return false to stop.
@@ -171,6 +184,7 @@ typedef struct r_fs_plugin_t {
 	int (*versions)(RFSRoot *root, const char *R_NULLABLE path, ut64 id, RFSVersionCb cb, void *user, const RBreakBind *R_NULLABLE brk);
 	// cmd is the plugin command without a filesystem name or mountpoint.
 	bool (*cmd_at)(RFS *fs, RFSRoot *root, const char *cmd);
+	RFSFile *(*open_version)(RFSRoot *root, const RFSVersionRef *ref);
 } RFSPlugin;
 
 typedef struct r_fs_partition_t {
@@ -262,6 +276,8 @@ R_API int r_fs_ranges(RFS *fs, const char *mountpoint, ut32 flags, RFSRangeCb cb
 // R_FS_WALK_COMPLETE describes the search of retained metadata, including an empty result.
 // The optional break binding is scoped by this call, and either form of cancellation returns R_FS_WALK_STOPPED.
 R_API int r_fs_versions(RFS *fs, const char *path, ut64 id, RFSVersionCb cb, void *user, const RBreakBind *R_NULLABLE brk);
+// Opens a read-only view. Close and free the handle before unmounting its source.
+R_API R_OWNED RFSFile *r_fs_open_version(RFS *fs, const RFSVersionRef *ref);
 R_API void r_fs_batch(RFS *fs, bool enable);
 R_API void r_fs_close(RFS* fs, RFSFile *file);
 R_API int r_fs_read(RFS* fs, RFSFile *file, ut64 addr, int len);

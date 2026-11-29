@@ -29,6 +29,7 @@ RFSPlugin r_fs_plugin_hfsplus = {
 	.extents = FSP(_forensic_extents),
 	.ranges = FSP(_forensic_ranges),
 	.versions = FSP(_forensic_versions),
+	.open_version = FSP(_forensic_open_version),
 	.mount = FSP(_forensic_mount),
 	.umount = FSP(_forensic_umount),
 #endif

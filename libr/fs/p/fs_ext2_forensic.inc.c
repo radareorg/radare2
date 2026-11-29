@@ -46,8 +46,11 @@ typedef struct {
 	bool has_journal;
 } Ext2Geometry;
 
+typedef struct ext_journal_file_t ExtJournalFile;
+
 typedef struct {
 	GrubFS *grub;
+	ExtJournalFile *journal;
 	ut8 inode[128];
 	bool recovery;
 	bool contiguous;

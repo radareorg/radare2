@@ -73,6 +73,9 @@ R_API R_MUSTUSE RFS *r_fs_new(void) {
 		return NULL;
 	}
 	fs->roots->free = (RListFree)r_fs_root_free;
+	ut8 seed[sizeof (ut64)];
+	r_num_randbuf (seed, sizeof (seed));
+	fs->next_mount_id = r_read_le64 (seed);
 	r_libstore_new (&fs->libstore, fs, fs_static_plugins, (RListFree)free, NULL, (RLibPluginAddCb)r_fs_plugin_add, NULL);
 	return fs;
 }
@@ -213,7 +216,15 @@ R_API RFSRoot *r_fs_mount_with_options(RFS *fs, const char *R_NULLABLE fstype, c
 		r_fs_root_free (root);
 		return NULL;
 	}
-	r_list_append (fs->roots, root);
+	root->mount_id = ++fs->next_mount_id;
+	if (!root->mount_id) {
+		root->mount_id = ++fs->next_mount_id;
+	}
+	if (!r_list_append (fs->roots, root)) {
+		r_fs_root_free (root);
+		free (str);
+		return NULL;
+	}
 	R_LOG_DEBUG ("Mounted %s on %s at 0x%" PFMT64x, p->meta.name, str, delta);
 	free (str);
 	return root;
@@ -366,6 +377,21 @@ R_API RFSFile *r_fs_open_id(RFS *fs, const char *mountpoint, ut64 id, ut32 flags
 	R_RETURN_VAL_IF_FAIL (fs && mountpoint, NULL);
 	RFSRoot *root = r_fs_mountpoint (fs, mountpoint);
 	return root && root->p->open_id? root->p->open_id (root, id, flags): NULL;
+}
+
+R_API RFSFile *r_fs_open_version(RFS *fs, const RFSVersionRef *ref) {
+	R_RETURN_VAL_IF_FAIL (fs && ref, NULL);
+	if (!ref->mount_id) {
+		return NULL;
+	}
+	RFSRoot *root;
+	RListIter *iter;
+	r_list_foreach (fs->roots, iter, root) {
+		if (root->mount_id == ref->mount_id) {
+			return root->p->open_version? root->p->open_version (root, ref): NULL;
+		}
+	}
+	return NULL;
 }
 
 R_API int r_fs_extents(RFSFile *file, RFSRangeCb cb, void *user) {
