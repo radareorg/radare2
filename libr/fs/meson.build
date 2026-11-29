@@ -14,6 +14,7 @@ r_fs_sources = [
   'p/fs_sep64.c',
   'p/fs_apfs.c',
   'p/fs_fat.c',
+  'p/fs_btrfs.c',
 ]
 
 if get_option('use_zip')

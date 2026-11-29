@@ -1,5 +1,4 @@
 #!/bin/sh
-# TODO: btrfs does not have READ hook
 # TODO: cpio | tarfs
 
 if [ -z "$1" ]; then

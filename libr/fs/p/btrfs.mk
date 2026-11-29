@@ -1,0 +1,7 @@
+OBJ_BTRFS=fs_btrfs.o
+STATIC_OBJ+=${OBJ_BTRFS}
+TARGET_BTRFS=fs_btrfs.${EXT_SO}
+ALL_TARGETS+=${TARGET_BTRFS}
+
+${TARGET_BTRFS}: ${OBJ_BTRFS}
+	${CC} $(call libname,fs_btrfs) ${CFLAGS} ${LDFLAGS} -o ${TARGET_BTRFS} ${OBJ_BTRFS}

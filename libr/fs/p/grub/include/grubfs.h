@@ -30,7 +30,6 @@ extern struct grub_fs grub_udf_fs;
 extern struct grub_fs grub_iso9660_fs;
 extern struct grub_fs grub_jfs_fs;
 extern struct grub_fs grub_sfs_fs;
-extern struct grub_fs grub_btrfs_fs;
 extern struct grub_fs grub_xfs_fs;
 extern struct grub_fs grub_tar_fs;
 extern struct grub_fs grub_cpio_fs;

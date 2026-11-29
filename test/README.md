@@ -39,6 +39,9 @@ compiler and does not load a kernel module or access kernel memory.
    sparse-file reads against compressed testbins images, run `python3 test/scripts/test-fat-io.py` after building.
    It loads this checkout's shared filesystem library; set `R2_FS_LIB` to use
    another matching build.
+ * To check Btrfs read-only mounts, extent mappings, sparse reads and metadata
+   mirror fallback, run `python3 test/scripts/test-btrfs-io.py` after building.
+   It generates images with `mkfs.btrfs`, `mke2fs`, and `btrfs-convert`.
  * To check ext2 deleted-inode recovery and damaged block maps, run
    `python3 test/scripts/test-ext2-io.py` after building.
  * To check ext4 extent recovery, checksums, lazy allocation bitmaps and 64-bit
