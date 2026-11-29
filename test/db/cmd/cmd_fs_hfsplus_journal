@@ -79,3 +79,12 @@ ERROR: Filesystem range enumeration: error
 ERROR: Filesystem range enumeration: error
 EOF2
 RUN
+
+NAME=Generic versions enumerate retained HFS+ catalog records by entry ID
+FILE=gzip://bins/fs/hfsplus-forensic/journal.img.gz
+CMDS=mivj /root 0xc000000000000003
+EXPECT=<<EOF2
+{"versions":[{"source":"journal","match":"identity","filesystem":"hfsplus","mountpoint":"/root","mount_offset":0,"object_id":42,"size":6,"flags":3,"id":13835058055282163715,"transaction":512,"name":"child.txt"},{"source":"journal","match":"object_id","filesystem":"hfsplus","mountpoint":"/root","mount_offset":0,"object_id":42,"size":6,"flags":3,"id":13835058055282163719,"transaction":9216,"name":"child.txt"}],"status":"complete"}
+EOF2
+EXPECT_ERR=
+RUN

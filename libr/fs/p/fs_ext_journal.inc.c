@@ -20,6 +20,7 @@ typedef struct {
 	ut8 uuid[16];
 	ut8 *scratch;
 	RConsBind *console;
+	const RBreakBind *brk;
 	bool stopped;
 	bool report_invalid;
 	bool active;
@@ -227,7 +228,7 @@ static bool ext_journal_transaction(ExtJournal *j, ut32 start, ExtJournalCb cb, 
 		goto done;
 	}
 	while (used < j->length - j->first && used < EXT_JOURNAL_LIMIT) {
-		if (j->console && j->console->is_breaked && j->console->is_breaked (j->console->cons)) {
+		if (r_break_check (j->brk) || (j->console && j->console->is_breaked && j->console->is_breaked (j->console->cons))) {
 			j->stopped = true;
 			break;
 		}
@@ -632,6 +633,111 @@ static void ext_journal_inode_info(RFS *fs, const ut8 *inode, ut64 id, ut32 sequ
 		fs->csb.cb_printf (fs->csb.cons, "inode %"PFMT64u" sequence %u size %"PFMT64u" mode 0x%x generation %u\n",
 			id, sequence, size, r_read_le16 (inode), r_read_le32 (inode + 100));
 	}
+}
+
+typedef struct {
+	Ext2Geometry *geometry;
+	RFSVersionCb cb;
+	void *user;
+	ut8 *data;
+	ut64 id, block;
+	ut32 skip, generation;
+	bool stopped, partial;
+} ExtJournalVersions;
+
+static bool ext_journal_version_record(ExtJournal *journal, ut32 sequence, ut32 start, const ExtJournalTag *tag, void *user) {
+	ExtJournalVersions *versions = user;
+	if (tag->revoked || tag->revoke_record || tag->block != versions->block) {
+		return true;
+	}
+	if (!ext_journal_payload (journal, tag, versions->data)) {
+		versions->partial = true;
+		return true;
+	}
+	ut8 *inode = versions->data + versions->skip;
+	ut32 generation = r_read_le32 (inode + 100);
+	if ((r_read_le16 (inode) & 0xf000) != 0x8000
+			|| (versions->generation && generation != versions->generation)) {
+		return true;
+	}
+	if (!ext2_inode_valid (versions->geometry, versions->id, inode)) {
+		versions->partial = true;
+		return true;
+	}
+	const RFSVersion record = {
+		.root = journal->root,
+		.source = "journal",
+		.id = UT64_MAX,
+		.object_id = versions->id,
+		.generation = generation? generation: UT64_MAX,
+		.transaction = sequence,
+		.size = ext2_size (inode),
+		.flags = (versions->generation? 0: R_FS_FILE_HEURISTIC) | (r_read_le32 (inode + 20)? R_FS_FILE_DELETED: 0),
+		.match = versions->generation? R_FS_VERSION_MATCH_IDENTITY: R_FS_VERSION_MATCH_OBJECT,
+	};
+	versions->stopped = !versions->cb (&record, versions->user);
+	return !versions->stopped;
+}
+
+static int ext_journal_versions(RFSRoot *root, const char *path, ut64 id, RFSVersionCb cb, void *user, const RBreakBind *brk) {
+	Ext2Geometry geometry;
+	if (!ext2_geometry (root, &geometry) || !geometry.has_journal) {
+		return R_FS_WALK_UNSUPPORTED;
+	}
+	if (path) {
+		id = ext2_lookup (&geometry, path);
+		if (!id) {
+			return R_FS_WALK_COMPLETE;
+		}
+	}
+	ut64 offset = ext2_inode_offset (&geometry, id);
+	if (offset == UT64_MAX) {
+		return R_FS_WALK_ERROR;
+	}
+	ut8 inode[128];
+	ut32 generation = 0;
+	if (ext2_inode (&geometry, id, inode) && (r_read_le16 (inode) & 0xf000) == 0x8000) {
+		generation = r_read_le32 (inode + 100);
+		int allocated = ext2_allocated (&geometry, id, true);
+		if (allocated == 1) {
+			const RFSVersion current = {
+				.root = root,
+				.source = "current",
+				.id = id,
+				.object_id = id,
+				.generation = generation? generation: UT64_MAX,
+				.transaction = UT64_MAX,
+				.size = ext2_size (inode),
+				.match = R_FS_VERSION_MATCH_IDENTITY,
+			};
+			if (!cb (&current, user)) {
+				return R_FS_WALK_STOPPED;
+			}
+		}
+	} else if (path) {
+		return R_FS_WALK_ERROR;
+	}
+	if (r_break_check (brk)) {
+		return R_FS_WALK_STOPPED;
+	}
+	ExtJournal journal;
+	if (!ext_journal_open (root, &journal)) {
+		return R_FS_WALK_PARTIAL;
+	}
+	journal.brk = brk;
+	ExtJournalVersions versions = {
+		.geometry = &geometry, .cb = cb, .user = user, .id = id, .generation = generation,
+		.block = offset / geometry.block_size, .skip = offset % geometry.block_size,
+	};
+	versions.data = malloc (journal.block_size);
+	bool ok = journal.block_size == geometry.block_size && geometry.inode_size <= journal.block_size - versions.skip
+		&& versions.data && ext_journal_scan (&journal, ext_journal_version_record, &versions);
+	free (versions.data);
+	ext_journal_close (&journal);
+	if (versions.stopped || r_break_check (brk)) {
+		return R_FS_WALK_STOPPED;
+	}
+	return ok && !versions.partial? R_FS_WALK_COMPLETE: R_FS_WALK_PARTIAL;
 }
 
 typedef struct {

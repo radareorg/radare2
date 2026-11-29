@@ -44,6 +44,64 @@ static bool test_r_fs_ext2_read_bounds(void) {
 	mu_end;
 }
 
+typedef struct {
+	int count, begins, ends;
+	ut64 last_id;
+	bool cancelled, keep_going;
+} VersionTest;
+
+static bool version_test_begin(void *user) {
+	VersionTest *test = user;
+	test->begins++;
+	return true;
+}
+
+static bool version_test_check(void *user) {
+	VersionTest *test = user;
+	return test->cancelled;
+}
+
+static void version_test_end(void *user) {
+	VersionTest *test = user;
+	test->ends++;
+}
+
+static bool version_test_record(const RFSVersion *version, void *user) {
+	VersionTest *test = user;
+	test->count++;
+	test->last_id = version->id;
+	return test->keep_going;
+}
+
+static int version_test_walk(RFSRoot *root, const char *path, ut64 id, RFSVersionCb cb, void *user, R_UNUSED const RBreakBind *brk) {
+	if (path? strcmp (path, "/target"): id != 42) {
+		return R_FS_WALK_ERROR;
+	}
+	const RFSVersion version = { .root = root, .source = "current", .id = 42, .object_id = 42 };
+	return cb (&version, user)? R_FS_WALK_COMPLETE: R_FS_WALK_STOPPED;
+}
+
+static bool test_r_fs_version_dispatch(void) {
+	RFS *fs = r_fs_new ();
+	RFSPlugin plugin = { .meta.name = "version-test", .versions = version_test_walk };
+	mu_assert_true (r_fs_plugin_add (fs, &plugin), "register version test plugin");
+	mu_assert_notnull (r_fs_mount (fs, plugin.meta.name, "/mnt", 0), "mount version test filesystem");
+	VersionTest test = { .keep_going = true };
+	RBreakBind brk = { &test, version_test_begin, version_test_check, version_test_end };
+	mu_assert_eq (r_fs_versions (fs, "/mnt/target", UT64_MAX, version_test_record, &test, &brk), R_FS_WALK_COMPLETE, "dispatch by path");
+	mu_assert_eq (test.last_id, 42, "return the entry ID");
+	test.keep_going = false;
+	mu_assert_eq (r_fs_versions (fs, "/mnt", 42, version_test_record, &test, &brk), R_FS_WALK_STOPPED, "stop when the callback declines");
+	test.cancelled = true;
+	mu_assert_eq (r_fs_versions (fs, "/mnt/target", UT64_MAX, version_test_record, &test, &brk), R_FS_WALK_STOPPED, "cancel before dispatch");
+	mu_assert_eq (test.count, 2, "cancelled dispatch leaves the callback untouched");
+	mu_assert_eq (test.begins, 3, "begin every query");
+	mu_assert_eq (test.ends, test.begins, "balance break scopes");
+	mu_assert_eq (r_fs_versions (fs, "/mnt/target", 42, version_test_record, &test, NULL), R_FS_WALK_ERROR, "an ID requires a mountpoint");
+	r_fs_free (fs);
+	mu_end;
+}
+
 static void bfs_put_run(ut8 *p, ut16 start, ut16 len) {
 	r_write_le32 (p, 0);
 	r_write_le16 (p + 4, start);
@@ -276,6 +334,7 @@ static bool test_r_fs_sfs_unterminated_names(void) {
 
 int all_tests(void) {
 	mu_run_test (test_r_fs_ext2_read_bounds);
+	mu_run_test (test_r_fs_version_dispatch);
 	mu_run_test (test_r_fs_bfs_read_whole_file);
 	mu_run_test (test_r_fs_ntfs_fixup_bounds);
 	mu_run_test (test_r_fs_ntfs_attribute_list_real_size_overflow);

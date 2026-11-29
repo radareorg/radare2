@@ -280,5 +280,6 @@ RFSPlugin r_fs_plugin_ext2 = {
 	.umount = FSP(_umount),
 	.details = FSP(details),
 	.cmd = ext_journal_command,
+	.versions = ext_journal_versions,
 #endif
 };

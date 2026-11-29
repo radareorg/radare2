@@ -86,6 +86,7 @@ typedef struct {
 typedef bool (*RFSRangeCb)(const RFSRange *range, void *user);
 
 enum {
+	R_FS_WALK_PARTIAL = -3,
 	R_FS_WALK_UNSUPPORTED = -2,
 	R_FS_WALK_ERROR = -1,
 	R_FS_WALK_STOPPED = 0,
@@ -117,6 +118,29 @@ enum {
 	R_FS_OPEN_SALVAGE = 4,
 };
 
+typedef enum {
+	R_FS_VERSION_MATCH_IDENTITY,
+	R_FS_VERSION_MATCH_OBJECT,
+	R_FS_VERSION_MATCH_PATH,
+} RFSVersionMatch;
+
+typedef struct {
+	const RFSRoot *root;
+	const char *source; // current, snapshot, backup, journal or catalog
+	const char *R_NULLABLE name; // Recorded basename, when known.
+	const char *R_NULLABLE mount_options; // Options to reopen this view at root->delta.
+	ut64 id; // Entry ID for r_fs_open_id in the indicated view, or UT64_MAX.
+	ut64 object_id; // Filesystem object identity, such as an inode or CNID.
+	ut64 generation; // Object generation or UT64_MAX when unavailable.
+	ut64 transaction; // Opaque filesystem transaction identifier, or UT64_MAX.
+	ut64 size;
+	ut32 flags; // R_FS_FILE_* evidence flags.
+	RFSVersionMatch match;
+} RFSVersion;
+
+// The record and its pointers are borrowed during the callback. Return false to stop.
+typedef bool (*RFSVersionCb)(const RFSVersion *version, void *user);
+
 typedef struct r_fs_plugin_t {
 	RPluginMeta meta;
 	RFSFile* (*slurp)(RFSRoot *root, const char *path);
@@ -143,6 +167,8 @@ typedef struct r_fs_plugin_t {
 	 * match. Each entry must have ->buf populated (zero-copy slice or
 	 * fresh buffer) plus arch/bits/machine/btype when known. */
 	RList/*<RFSFile>*/ *(*bins)(RBuffer *buf);
+	// R2_640: path is relative to root or NULL when selecting by entry ID.
+	int (*versions)(RFSRoot *root, const char *R_NULLABLE path, ut64 id, RFSVersionCb cb, void *user, const RBreakBind *R_NULLABLE brk);
 } RFSPlugin;
 
 typedef struct r_fs_partition_t {
@@ -230,6 +256,10 @@ R_API RFSFile *r_fs_open(RFS* fs, const char *path, bool create);
 R_API RFSFile *r_fs_open_id(RFS *fs, const char *mountpoint, ut64 id, ut32 flags);
 R_API int r_fs_extents(RFSFile *file, RFSRangeCb cb, void *user);
 R_API int r_fs_ranges(RFS *fs, const char *mountpoint, ut32 flags, RFSRangeCb cb, void *user);
+// UT64_MAX selects by mounted file path. An entry ID selects within an exact mountpoint.
+// R_FS_WALK_COMPLETE describes the search of retained metadata, including an empty result.
+// The optional break binding is scoped by this call, and either form of cancellation returns R_FS_WALK_STOPPED.
+R_API int r_fs_versions(RFS *fs, const char *path, ut64 id, RFSVersionCb cb, void *user, const RBreakBind *R_NULLABLE brk);
 R_API void r_fs_batch(RFS *fs, bool enable);
 R_API void r_fs_close(RFS* fs, RFSFile *file);
 R_API int r_fs_read(RFS* fs, RFSFile *file, ut64 addr, int len);

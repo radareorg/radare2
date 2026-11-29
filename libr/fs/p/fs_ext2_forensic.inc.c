@@ -43,6 +43,7 @@ typedef struct {
 	ut32 descriptor_size, checksum_seed;
 	ut8 uuid[16];
 	Ext2BitmapCache *cache;
+	bool has_journal;
 } Ext2Geometry;
 
 typedef struct {
@@ -87,6 +88,7 @@ static bool ext2_geometry(RFSRoot *root, Ext2Geometry *g) {
 	g->creator_os = r_read_le32 (sb + 72);
 	g->incompat = r_read_le32 (sb + 96);
 	g->ro_compat = r_read_le32 (sb + 100);
+	g->has_journal = r_read_le32 (sb + 92) & 4;
 	if (g->incompat & 128) {
 		g->blocks |= (ut64)r_read_le32 (sb + 336) << 32;
 	}

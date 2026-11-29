@@ -253,6 +253,12 @@ with tempfile.TemporaryDirectory() as tmp:
         assert [(v["source"], v["subvolid"], v["match"]) for v in result["versions"]] == [
             ("current", 5, "inode"), ("snapshot", 256, "inode"),
             ("snapshot", 257, "inode"), ("backup", 5, "inode")], result
+        generic = json.loads(run(image, "m /b; mivj /b/regular").stdout)
+        assert generic["status"] == result["status"], generic
+        assert [(v["source"], v["id"], v["transaction"], v["mount_options"]) for v in generic["versions"]] == [
+            (v["source"], v["inode"], v["transaction"], v["mount_options"]) for v in result["versions"]], generic
+        by_id = json.loads(run(image, f"m /b; mivj /b {ino}").stdout)
+        assert [v["match"] for v in by_id["versions"]] == ["identity"] * 4, by_id
         old = result["versions"][-1]
         [extent] = old["extents"]
         assert extent["physical"] == sector and extent["extent_offset"] == BLOCK, extent
@@ -284,5 +290,7 @@ with tempfile.TemporaryDirectory() as tmp:
             fp.write(b"\xff" * 4)
         result = json.loads(run(image, "m /b; m:btrfs historyj /b /regular").stdout)
         assert result["status"] == "partial" and result["unreadable_backup_slots"] == [0], result
+        result = json.loads(run(image, "m /b; mivj /b/regular").stdout)
+        assert result["status"] == "partial" and len(result["versions"]) == 3, result
 
 print("Btrfs history, snapshot lineage, shared ranges and checked decompression passed")

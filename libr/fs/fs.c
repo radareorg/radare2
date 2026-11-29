@@ -355,6 +355,49 @@ R_API int r_fs_ranges(RFS *fs, const char *mountpoint, ut32 flags, RFSRangeCb cb
 	return root->p->ranges? root->p->ranges (root, flags, cb, user): R_FS_WALK_UNSUPPORTED;
 }
 
+R_API int r_fs_versions(RFS *fs, const char *path, ut64 id, RFSVersionCb cb, void *user, const RBreakBind *brk) {
+	R_RETURN_VAL_IF_FAIL (fs && path && cb, R_FS_WALK_ERROR);
+	char *name = r_str_trim_dup (path);
+	if (!name) {
+		return R_FS_WALK_ERROR;
+	}
+	r_str_trim_path (name);
+	RFSRoot *root = NULL;
+	const char *relative = NULL;
+	if (id == UT64_MAX) {
+		RList *roots = r_fs_root (fs, name);
+		RListIter *iter;
+		RFSRoot *candidate;
+		size_t longest = 0;
+		r_list_foreach (roots, iter, candidate) {
+			size_t length = strlen (candidate->path);
+			if (length > longest) {
+				longest = length;
+				root = candidate;
+			}
+		}
+		r_list_free (roots);
+		if (root) {
+			relative = longest == 1? name: name + longest;
+		}
+	} else {
+		root = fs_mountpoint (fs, name);
+	}
+	int status = R_FS_WALK_ERROR;
+	if (root && root->p) {
+		if (!root->p->versions) {
+			status = R_FS_WALK_UNSUPPORTED;
+		} else if (r_break_begin (brk)) {
+			status = r_break_check (brk)? R_FS_WALK_STOPPED: root->p->versions (root, relative, id, cb, user, brk);
+			r_break_end (brk);
+		} else {
+			status = R_FS_WALK_STOPPED;
+		}
+	}
+	free (name);
+	return status;
+}
+
 // Batches let plugins reuse expensive ownership state across handles; the image must not change meanwhile
 R_API void r_fs_batch(RFS *fs, bool enable) {
 	R_RETURN_IF_FAIL (fs);

@@ -120,7 +120,7 @@ typedef struct {
 	ut32 bitmap_size;
 	ut8 bitmap_cache[4096];
 	bool bitmap_known, geometry, native, classic, case_sensitive, ready, owners_complete;
-	bool alternate, header_conflict;
+	bool alternate, header_conflict, journal_complete;
 } HfsFS;
 
 typedef struct {
@@ -1799,7 +1799,8 @@ static void hfs_prepare(HfsFS *fs) {
 		fs->owners_complete &= hfs_tree_init (fs, &fs->attributes)
 			&& hfs_tree_scan (fs, &fs->attributes, hfs_attribute_record, true);
 	}
-	fs->owners_complete &= hfs_journal (fs);
+	fs->journal_complete = hfs_journal (fs);
+	fs->owners_complete &= fs->journal_complete;
 	hfs_resolve_names (fs);
 	HfsEntry *root = ht_up_find (fs->live, 2, NULL);
 	if (fs->classic && root && fs->catalog_slack.size) {
@@ -2092,6 +2093,58 @@ static ut64 hfs_lookup(HfsFS *fs, const char *path) {
 	}
 	free (copy);
 	return id;
+}
+
+static int FSP(_forensic_versions)(RFSRoot *root, const char *path, ut64 id, RFSVersionCb cb, void *user, const RBreakBind *brk) {
+	HfsFS *fs = root->ptr;
+	if (!fs->native) {
+		return R_FS_WALK_UNSUPPORTED;
+	}
+	hfs_prepare (fs);
+	if (!fs->ids || !fs->versions) {
+		return R_FS_WALK_ERROR;
+	}
+	if (r_break_check (brk)) {
+		return R_FS_WALK_STOPPED;
+	}
+	HfsEntry *seed = ht_up_find (fs->ids, path? hfs_lookup (fs, path): id, NULL);
+	if (seed && seed->target) {
+		seed = seed->target;
+	}
+	if (seed && seed->type == 'f' && !seed->thread_only && !seed->link_kind) {
+		RList *versions = ht_up_find (fs->versions, seed->cnid, NULL);
+		RListIter *iter;
+		HfsEntry *entry;
+		r_list_foreach (versions, iter, entry) {
+			if (r_break_check (brk)) {
+				return R_FS_WALK_STOPPED;
+			}
+			if (entry->type != 'f' || entry->thread_only || entry->link_kind
+					|| (seed->created && entry->created && seed->created != entry->created)) {
+				continue;
+			}
+			const bool same = entry == seed || (seed->created && entry->created == seed->created);
+			const bool deleted = entry->flags & R_FS_FILE_DELETED;
+			const RFSVersion version = {
+				.root = root,
+				.source = entry->epoch? "journal": deleted? "catalog": "current",
+				.name = entry->name,
+				.id = entry->id,
+				.object_id = entry->cnid,
+				.generation = UT64_MAX,
+				.transaction = entry->epoch? entry->epoch: UT64_MAX,
+				.size = entry->size,
+				.flags = entry->flags | (same? 0: R_FS_FILE_HEURISTIC),
+				.match = same? R_FS_VERSION_MATCH_IDENTITY: R_FS_VERSION_MATCH_OBJECT,
+			};
+			if (!cb (&version, user)) {
+				return R_FS_WALK_STOPPED;
+			}
+		}
+	} else if (!path) {
+		return R_FS_WALK_ERROR;
+	}
+	return fs->catalog.complete && fs->journal_complete? R_FS_WALK_COMPLETE: R_FS_WALK_PARTIAL;
 }
 
 static ut64 hfs_duplicate_limit(HfsFork *fork) {

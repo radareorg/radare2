@@ -27,6 +27,8 @@ static RCoreHelpMessage help_msg_m = {
 	"mgx", " /mount id output|- [chain|contiguous]", "recover an entry; retain and report readable partial output",
 	"mi", "[j] /foo/bar [entry-id]", "show file metadata by path or mounted entry ID",
 	"mie", "[j] /foo/bar [entry-id [chain|contiguous]]", "file extents: logical, physical, size, flags",
+	"miv", "[j] /foo/bar", "list retained versions of a mounted file",
+	"miv", "[j] /mount entry-id", "list retained versions by entry ID",
 	"mfu", "[j] /mount [state]", "list free or other allocation ranges (mf?)",
 	"mi", " 0x1234", "find filename by offset in current fs",
 	"mix", " 0x1234", "find deleted filename by offset (FAT)",
@@ -59,6 +61,14 @@ static RCoreHelpMessage help_msg_mf = {
 	"mfn", " /foo *.c", "search files by name in /foo path",
 	"mfo", " /foo 0x5e91", "find files containing a disk offset",
 	"mfu", "[j] /mount [state]", "allocation ranges: free (default), allocated, orphan, bad, unknown, unwritten, all",
+	NULL
+};
+
+static RCoreHelpMessage help_msg_miv = {
+	"Usage:", "miv[j] /path", "List retained versions of a file",
+	"miv", " /path", "select by mounted file path",
+	"miv", " /mount entry-id", "select by entry ID in a mount",
+	"mivj", " /path", "show identity, provenance and recovery information as JSON",
 	NULL
 };
 
@@ -762,10 +772,10 @@ static void mount_print_paths(RCmdContext *ctx, RList *R_OWNED list, bool escape
 typedef struct {
 	RCmdContext *ctx;
 	PJ *pj;
-} MountRanges;
+} MountWalkOutput;
 
 static bool mount_range_cb(const RFSRange *range, void *user) {
-	MountRanges *output = user;
+	MountWalkOutput *output = user;
 	if (r_cons_is_breaked (output->ctx->cons)) {
 		return false;
 	}
@@ -783,20 +793,107 @@ static bool mount_range_cb(const RFSRange *range, void *user) {
 	return true;
 }
 
-static const char *mount_range_status(int status) {
+static const char *mount_walk_status(int status) {
 	switch (status) {
 	case R_FS_WALK_COMPLETE: return "complete";
 	case R_FS_WALK_STOPPED: return "stopped";
 	case R_FS_WALK_UNSUPPORTED: return "unsupported";
+	case R_FS_WALK_PARTIAL: return "partial";
 	}
 	return "error";
+}
+
+static bool mount_version_cb(const RFSVersion *version, void *user) {
+	MountWalkOutput *output = user;
+	const char *match = version->match == R_FS_VERSION_MATCH_IDENTITY? "identity":
+		version->match == R_FS_VERSION_MATCH_PATH? "path_only": "object_id";
+	PJ *pj = output->pj;
+	if (!pj) {
+		RCons *cons = output->ctx->cons;
+		r_cons_printf (cons, "%s %s object=%" PFMT64u " size=%" PFMT64u,
+			version->source, match, version->object_id, version->size);
+		if (version->id != UT64_MAX) {
+			r_cons_printf (cons, " id=0x%" PFMT64x, version->id);
+		}
+		if (version->transaction != UT64_MAX) {
+			r_cons_printf (cons, " transaction=%" PFMT64u, version->transaction);
+		}
+		if (version->mount_options) {
+			r_cons_printf (cons, " %s", version->mount_options);
+		}
+		r_cons_newline (cons);
+		return true;
+	}
+	pj_o (pj);
+	pj_ks (pj, "source", version->source);
+	pj_ks (pj, "match", match);
+	pj_ks (pj, "filesystem", version->root->p->meta.name);
+	pj_ks (pj, "mountpoint", version->root->path);
+	pj_kn (pj, "mount_offset", version->root->delta);
+	pj_kn (pj, "object_id", version->object_id);
+	pj_kn (pj, "size", version->size);
+	pj_kn (pj, "flags", version->flags);
+	if (version->id != UT64_MAX) {
+		pj_kn (pj, "id", version->id);
+	}
+	if (version->generation != UT64_MAX) {
+		pj_kn (pj, "generation", version->generation);
+	}
+	if (version->transaction != UT64_MAX) {
+		pj_kn (pj, "transaction", version->transaction);
+	}
+	if (version->name) {
+		pj_ks (pj, "name", version->name);
+	}
+	if (version->mount_options) {
+		pj_ks (pj, "mount_options", version->mount_options);
+	}
+	pj_end (pj);
+	return true;
+}
+
+static bool mount_versions(RCmdContext *ctx) {
+	RCore *core = ctx->user;
+	const RCmdRow *command = ctx->handler_user;
+	ut64 id = UT64_MAX;
+	if (r_cmdctx_argc (ctx) > 1 && (!r_cmdctx_num (ctx, 1, core->num, &id) || id == UT64_MAX)) {
+		R_LOG_ERROR ("invalid entry ID");
+		return false;
+	}
+	char *path = mount_path (ctx);
+	if (!path) {
+		return false;
+	}
+	const bool json = command->name[3] == 'j';
+	MountWalkOutput output = { ctx, json? r_core_pj_new (core): NULL };
+	if (json && !output.pj) {
+		free (path);
+		return false;
+	}
+	if (output.pj) {
+		pj_o (output.pj);
+		pj_ka (output.pj, "versions");
+	}
+	const RBreakBind brk = r_cons_break_bind (ctx->cons);
+	int status = r_fs_versions (core->fs, path, id, mount_version_cb, &output, &brk);
+	free (path);
+	if (output.pj) {
+		pj_end (output.pj);
+		pj_ks (output.pj, "status", mount_walk_status (status));
+		pj_end (output.pj);
+		r_cons_println (ctx->cons, pj_string (output.pj));
+		pj_free (output.pj);
+	} else if (status != R_FS_WALK_COMPLETE) {
+		R_LOG_INFO ("filesystem version enumeration is %s", mount_walk_status (status));
+	}
+	return status >= R_FS_WALK_STOPPED || status == R_FS_WALK_PARTIAL;
 }
 
 static bool mount_ranges(RCmdContext *ctx) {
 	RCore *core = ctx->user;
 	const RCmdRow *command = ctx->handler_user;
 	bool extents = command->name[1] == 'i';
-	MountRanges output = { ctx, strchr (command->name, 'j')? r_core_pj_new (core): NULL };
+	MountWalkOutput output = { ctx, strchr (command->name, 'j')? r_core_pj_new (core): NULL };
 	ut32 flags = R_FS_RANGE_FREE;
 	ut64 id = UT64_MAX;
 	const char *path = r_cmdctx_arg (ctx, 0).a;
@@ -839,7 +936,7 @@ static bool mount_ranges(RCmdContext *ctx) {
 	r_cons_break_pop (core->cons);
 	if (output.pj) {
 		pj_end (output.pj);
-		pj_ks (output.pj, "status", mount_range_status (status));
+		pj_ks (output.pj, "status", mount_walk_status (status));
 		if (file) {
 			pj_kn (output.pj, "flags", file->flags);
 		}
@@ -852,7 +949,7 @@ static bool mount_ranges(RCmdContext *ctx) {
 		r_fs_file_free (file);
 	}
 	if (status != R_FS_WALK_COMPLETE) {
-		R_LOG_ERROR ("Filesystem range enumeration: %s", mount_range_status (status));
+		R_LOG_ERROR ("Filesystem range enumeration: %s", mount_walk_status (status));
 	}
 	return status == R_FS_WALK_COMPLETE;
 }
@@ -1094,6 +1191,8 @@ static bool r_core_cmd_mount_init(RCmd *cmd) {
 		{ "miej", mount_ranges, " [path] [entry-id [chain|contiguous]]", NULL, 1, 3 },
 		{ "mij", mount_info, " [path] [entry-id]", NULL, 1, 2 },
 		{ "mis", mount_info, " [path]", NULL, 1, 1 },
+		{ "miv", mount_versions, " /path | /mount entry-id", help_msg_miv, 1, 2 },
+		{ "mivj", mount_versions, " /path | /mount entry-id", help_msg_miv, 1, 2 },
 		{ "mix", mount_info, " [mountpoint] offset", NULL, 1, 2 },
 		{ "mj", mount_list, "", NULL, 0, 0 },
 		{ "mmc", mount_mmc_missing, "", NULL, 0, UT8_MAX },
