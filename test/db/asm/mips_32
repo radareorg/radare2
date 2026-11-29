@@ -11,3 +11,5 @@ ad "mflo a0" 12200000
 ad "jalr t9" 09f82003
 ad "jalr s3, s5" 0998a002
 a "jalr ra, t9" 09f82003
+ad "move t0, t1" 21402001
+ad "move v0, a0" 21108000
