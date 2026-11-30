@@ -167,7 +167,6 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 	RConfig *newcfg = NULL, *origcfg = NULL;
 	char headers[128] = {0};
 	RSocketHTTPRequest *rs;
-	char buf[32];
 	HttpRunResult ret = HTTP_RUN_SUCCESS;
 	RSocket *s;
 	RSocketHTTPOptions so = { .accept_timeout = true };
