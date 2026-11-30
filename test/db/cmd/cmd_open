@@ -506,6 +506,34 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=o bin.aslr avoids existing maps and honors explicit bases
+FILE=bins/mach0/mac-ls2
+ARGS=-a x86 -b 64 -e bin.relocs.apply=true
+CMDS=<<EOF
+e bin.aslr
+e bin.aslr=true
+o bins/mach0/mac-ls r-x
+?v `e bin.baddr` & 0xffff00000000
+p8 4 @ `e bin.baddr`
+op `o~mac-ls2[0]`
+p8 4 @ 0x100000000
+o bins/mach0/mac-ls3 0
+obj~{[2].addr}
+p8 4 @ 0
+o bins/elf/analysis/pie 0x20000000
+obj~{[3].addr}
+EOF
+EXPECT=<<EOF
+false
+0x100000000
+cffaedfe
+cffaedfe
+0
+cffaedfe
+536870912
+EOF
+RUN
+
 NAME=ob 0 fix
 FILE=<<EOF
 bins/elf/_Exit (42)

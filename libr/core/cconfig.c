@@ -5139,7 +5139,7 @@ R_API int r_core_config_init(RCore *core) {
 	SETB ("io.exec", "true", "see !!r2 -h~-x");
 	SETICB ("io.0xff", 0xff, &cb_io_oxff, "use this value instead of 0xff to fill unallocated areas");
 	// SETCB ("dbg.aslr", "false", &cb_ioaslr, "disable ASLR for spawn and such");
-	SETCB ("bin.aslr", "false", &cb_binaslr, "pick a random bin.baddr to simulate ASLR for static analysis");
+	SETCB ("bin.aslr", "false", &cb_binaslr, "randomize bin.baddr for static analysis and avoid existing maps on o");
 	SETCB ("io.va", "true", &cb_iova, "use virtual address layout");
 	SETB ("io.voidwrites", "true", "handle writes to fully unmapped areas as valid operations (requires io.va to be set)");
 	SETI ("io.mapinc", 0x10000000, "increment map address when overlap with r_io_map_locate");

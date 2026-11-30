@@ -404,7 +404,7 @@ R_API bool r_bin_open_bins(RBin *bin, const char *filename, RBinFileOptions *opt
 	RBinXtrData *x;
 	RListIter *it;
 	r_list_foreach (xtr_data, it, x) {
-		x->baddr = opt->baseaddr? opt->baseaddr: UT64_MAX;
+		x->baddr = opt->baseaddr;
 		x->laddr = opt->loadaddr? opt->loadaddr: UT64_MAX;
 	}
 	bf->loadaddr = opt->loadaddr;

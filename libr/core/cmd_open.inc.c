@@ -2287,6 +2287,29 @@ static int cmd_on(RCore *core, int argc, char *argv[]) {
 	return fd;
 }
 
+static ut64 open_aslr_base(RIO *io) {
+	const RIOBank *bank = r_io_bank_get (io, io->bank);
+	if (!bank || r_list_empty (bank->maprefs)) {
+		return 0;
+	}
+	const ut64 align = 0x10000;
+	ut64 last = 0;
+	RListIter *iter;
+	RIOMapRef *ref;
+	r_list_foreach (bank->maprefs, iter, ref) {
+		const RIOMap *map = r_io_map_get_by_ref (io, ref);
+		if (map) {
+			last = R_MAX (last, r_io_map_to (map));
+		}
+	}
+	if (last > UT64_MAX - align) {
+		return UT64_MAX;
+	}
+	const ut64 base = (last + align) & ~(align - 1);
+	const ut64 gap = (ut64)r_num_rand (32) * align;
+	return gap <= UT64_MAX - base? base + gap: base;
+}
+
 static int cmd_open(void *data, const char *input) {
 	RCore *core = (RCore*)data;
 	int perms = R_PERM_R;
@@ -2509,7 +2532,8 @@ static int cmd_open(void *data, const char *input) {
 			input++;
 		}
 		/* fallthrough */
-	case ' ': // "o" "o "
+	case ' ': { // "o" "o "
+		bool has_addr = false;
 		ptr = input + 1;
 		argv = r_str_argv (ptr, &argc);
 		if (argc == 0) {
@@ -2534,6 +2558,7 @@ static int cmd_open(void *data, const char *input) {
 			}
 			if (argc == 2) {
 				if (r_num_is_valid_input (core->num, argv[1])) {
+					has_addr = true;
 					addr = r_num_math (core->num, argv[1]);
 				} else {
 					perms = r_str_rwx (argv[1]);
@@ -2543,6 +2568,7 @@ static int cmd_open(void *data, const char *input) {
 					}
 				}
 			} else if (argc == 3) {
+				has_addr = true;
 				addr = r_num_math (core->num, argv[1]);
 				perms = r_str_rwx (argv[2]);
 				if (perms < 0) {
@@ -2552,14 +2578,25 @@ static int cmd_open(void *data, const char *input) {
 			}
 		}
 		{
-			const char *argv0 = argv ? argv[0] : ptr;
+			const char *argv0 = argv? argv[0]: ptr;
+			baddr = has_addr? addr: UT64_MAX;
+			if (!has_addr && core->bin->options.aslr && core->io->va
+					&& !r_config_get_b (core->config, "cfg.debug")) {
+				const ut64 next_base = open_aslr_base (core->io);
+				if (next_base == UT64_MAX) {
+					R_LOG_ERROR ("cannot place binary above existing maps");
+					r_core_return_value (core, -1);
+					r_str_argv_free (argv);
+					return 0;
+				}
+				if (next_base) {
+					baddr = next_base;
+				}
+			}
 			if ((file = r_core_file_open (core, argv0, perms, addr))) {
 				fd = file->fd;
 				r_core_return_value (core, fd);
-				if (addr == 0) { // if no baddr defined, use the one provided by the file
-					addr = UT64_MAX;
-				}
-				r_core_bin_load (core, argv0, addr);
+				r_core_bin_load (core, argv0, baddr);
 				if (*input == '+') { // "o+"
 					RIODesc *desc = r_io_desc_get (core->io, fd);
 					if (desc && (desc->perm & R_PERM_W)) {
@@ -2587,6 +2624,7 @@ static int cmd_open(void *data, const char *input) {
 		r_core_block_read (core);
 		r_str_argv_free (argv);
 		return 0;
+	}
 	}
 
 	switch (*input) {

@@ -1181,7 +1181,7 @@ R_IPI RBinFile *r_bin_file_xtr_load(RBin *bin, RBinXtrPlugin *xtr, const char *f
 			if (x == NULL) {
 				R_LOG_WARN ("Null entry found in xtrdata list");
 			} else {
-				x->baddr = baseaddr? baseaddr : UT64_MAX;
+				x->baddr = baseaddr;
 				x->laddr = loadaddr? loadaddr : UT64_MAX;
 			}
 		}
