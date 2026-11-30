@@ -1,3 +1,5 @@
+type.long.size=32
+
 ATOM=type
 type.ATOM=w
 type.ATOM.size=16

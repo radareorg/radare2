@@ -3200,6 +3200,7 @@ static void cmd_iddlg(RCore *core) {
 }
 
 static void cmd_idd(RCore *core, const char *input) {
+	r_anal_types_prepare (core->anal);
 	switch (input[2]) {
 	case 'i': { // "iddi"
 		const char *file = r_str_trim_head_ro (input + 3);

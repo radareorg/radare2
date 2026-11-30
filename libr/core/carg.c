@@ -14,7 +14,7 @@ static int ctype_size(RAnal *anal, const char *cc, const char *ctype) {
 	const char *os = anal->config->os;
 	const bool win = os && !strcmp (os, "windows");
 	if (!strcmp (t, "long")) {
-		// type.long.size is a fixed 64 in the db; C long is pointer-sized bar LLP64, where it is 4
+		// The calling convention can use a different word size than the type database.
 		return (win && word == 8)? 4: word;
 	}
 	if (!strcmp (t, "long double")) {

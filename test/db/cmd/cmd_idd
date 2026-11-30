@@ -53,6 +53,7 @@ RUN
 NAME=idd sizes preserve builtin aliases and complete arrays
 FILE=malloc://64
 CMDS=<<EOF
+e asm.os=linux
 e asm.bits=64
 "td typedef long unsigned int U;"
 "td struct Inner { long unsigned int x; };"
@@ -123,5 +124,36 @@ EXPECT=<<EOF
 0x102030405
 0x10203040506
 0x1020304050607
+EOF
+RUN
+
+NAME=idd resolves qualified integer spellings using the target ABI
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=x86
+e asm.os=linux
+e asm.bits=32
+"td struct Pair { long const unsigned int x; int y; };"
+wx 0102030405060708
+iddt Pair.x~size
+iddv Pair.x
+idda Pair.y
+e asm.bits=64
+iddt long unsigned int~size
+e asm.os=windows
+iddt long unsigned int~size
+iddt long long unsigned int~size
+"tk long unsigned int=type"
+"tk type.long unsigned int.size=16"
+iddt long unsigned int~size
+EOF
+EXPECT=<<EOF
+size : 4
+0x4030201
+addr = 0x4
+size : 8
+size : 4
+size : 8
+size : 2
 EOF
 RUN

@@ -427,7 +427,7 @@ static ut64 type_builtin_bitsize(Sdb *TDB, const char *type) {
 		while (*end && !isspace ((ut8)*end)) {
 			end++;
 		}
-		char *next = (char *)r_str_trim_head_ro (*end? end + 1: end);
+		char *next = (char *)type_skip_qualifiers (*end? end + 1: end);
 		*end = 0;
 		for (i = 0; i < R_ARRAY_SIZE (words) && strcmp (p, words[i]); i++) {
 		}

@@ -1,5 +1,6 @@
 type.void *.size=32
 type.char *.size=32
+type.long.size=32
 
 size_t=typedef
 typedef.size_t=uint32_t
