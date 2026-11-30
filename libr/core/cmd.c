@@ -6776,8 +6776,9 @@ static int core_cmd_context(RCore *core, RCmdContext *parent, const char *cstr, 
 			goto beach;
 		}
 	}
-	ret = handle_command_call (core, &context, cstr);
-	if (ret != -1) {
+	const int call_ret = handle_command_call (core, &context, cstr);
+	if (call_ret != -1) {
+		ret = call_ret;
 		if (log) {
 			r_line_hist_add (cons->line, cstr);
 		}

@@ -49,6 +49,23 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=Remote IO commands keep running after output and silent responses
+FILE=reg://
+CMDS=<<EOF
+=!=
+pid
+unsupported
+=!q
+?e local command
+EOF
+EXPECT=<<EOF
+-1
+
+local command
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=x87 80-bit float register test
 ARGS=-a x86 -b 64
 FILE=malloc://1024
