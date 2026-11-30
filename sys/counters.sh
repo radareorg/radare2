@@ -12,6 +12,8 @@ git grep R_TH_LOCAL libr | grep -v include | grep -v OK | wc -l
 printf -- "BROKEN\t"
 git grep BROKEN=1 test/db |wc -l
 
+printf -- "RBinCur\t"
+git grep r_bin_cur libr |wc -l
 
 printf -- "strcpy\t"
 git grep 'strcpy (' libr | grep -v sdb | grep -v gnu | wc -l
@@ -38,9 +40,9 @@ git grep 'http:/' libr/| grep -v '/io/' |wc -l
 printf -- "strtok\t"
 git grep 'strtok (' libr/|wc -l
 
-printf -- "R2_580\t"
-git grep 'R2_580' libr/| wc -l
 printf -- "R2_590\t"
 git grep 'R2_590' libr/| wc -l
 printf -- "R2_600\t"
 git grep 'R2_600' libr/| wc -l
+printf -- "R2_610\t"
+git grep 'R2_610' libr/| wc -l

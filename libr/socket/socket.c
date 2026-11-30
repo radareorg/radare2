@@ -761,6 +761,11 @@ R_API RSocket *r_socket_accept(RSocket *s) {
 R_API RSocket *r_socket_accept_timeout(RSocket *s, unsigned int timeout) {
 	int r = socket_wait (s, false, timeout, 0);
 	if (r < 0) {
+#if !R2__WINDOWS__
+		if (errno == EINTR) {
+			return NULL;
+		}
+#endif
 		r_sys_perror ("select");
 	} else if (r > 0) {
 		return r_socket_accept (s);
