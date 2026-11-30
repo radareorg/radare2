@@ -12,8 +12,4 @@ R_IPI void bin_trycatch_flag(RCore *core, const RBinTrycatch *tc, size_t index, 
 R_IPI int bin_trycatch_json(PJ *pj, RBinFile *bf, ut64 source);
 R_IPI bool bin_pdb_info(RCore *core, const char *file, PJ *pj, int mode, bool require_match);
 
-static inline bool class_member_preserves_vaddr(const RBinAttr *attr, ut64 vaddr) {
-	return (attr->flags & R_BIN_ATTR_FIXED_VADDR) || (attr->kind == R_BIN_FIELD_KIND_PROPERTY && !vaddr);
-}
-
 #endif

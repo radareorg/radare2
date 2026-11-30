@@ -240,6 +240,7 @@ typedef uint64_t RBinAttribute;
 #define R_BIN_ATTR_FIELD_OFFSET (1ULL << 49) // field offset is known, including zero
 #define R_BIN_ATTR_TLS (1ULL << 50) // ELF STT_TLS: an offset in the thread block, not an address
 #define R_BIN_ATTR_FIXED_VADDR (1ULL << 51) // manually supplied virtual address, without load bias
+#define R_BIN_ATTR_REBASED_VADDR (1ULL << 52) // class address with the current load bias applied
 
 typedef enum {
 	R_BIN_FIELD_KIND_VARIABLE,
@@ -873,6 +874,7 @@ typedef struct r_bin_class_t {
 	char *visibility_str; // XXX R2_600 - only used by dex+java should be ut32 or bitfield.. should be usable for swift too
 	int index; // should be unsigned?
 	RBinClassOrigin origin;
+	// Loaded class addresses, including member vaddrs, include the load bias.
 	ut64 addr;
 	RBinAttr attr;
 	RVecRBinSymbol methods;

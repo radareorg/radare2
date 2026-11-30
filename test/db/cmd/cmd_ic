@@ -1854,6 +1854,18 @@ ic. @ 0x10003000 ~manualMethod
 ic. @ 0x20003000 ~manualMethod
 icj~{0.methods[4].addr}
 icj~{0.fields[0].addr}
+s 0x20000000
+rb 0x10000000
+ick~method.C.Mammal__
+ick~manual
+e io.va=false
+ick~method.C.Mammal__
+e io.va=true
+obr 0x30000000
+ick~method.C.Mammal__
+s 0
+rb 0x20000000
+ick~method.C.Mammal__
 EOF
 EXPECT=<<EOF
 0x10003000 method Mammal      manualMethod
@@ -1866,6 +1878,12 @@ klass.Mammal.method..manualMethod=0x10003000
 Mammal::manualMethod
 268447744
 268447760
+klass.Mammal.method.C.Mammal__=0x200011ee
+klass.Mammal.field.field.manualField=0x10003010
+klass.Mammal.method..manualMethod=0x10003000
+klass.Mammal.method.C.Mammal__=0x11ee
+klass.Mammal.method.C.Mammal__=0x200011ee
+klass.Mammal.method.C.Mammal__=0x11ee
 EOF
 RUN
 

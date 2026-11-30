@@ -55,6 +55,7 @@ R_IPI void r_bin_trycatch_free(void *store);
 R_IPI ut64 r_bin_object_get_baddr(RBinObject *o);
 R_IPI RBinSymbol *r_bin_object_get_symbol_at(RBinObject *o, ut64 addr);
 R_IPI void r_bin_object_filter_strings(RBinObject *bo);
+R_IPI void r_bin_object_rebase_classes(RBinObject *bo, ut64 file_base, ut64 old_base, ut64 new_base);
 
 static inline void r_bin_strings_index_insert(HtUP *index, ut64 vaddr, size_t string_index) {
 	if (index) {

@@ -352,35 +352,28 @@ static void pair(RCore *core, const char *a, const char *b) {
 	r_cons_printf (core->cons, "%s%s%s\n", a, ws, b);
 }
 
-static ut64 rebase_addr(RBinFile *bf, bool va, ut64 paddr, ut64 vaddr, const RBinAttr *attr) {
-	if (!va) {
-		return paddr;
-	}
-	return class_member_preserves_vaddr (attr, vaddr)? vaddr: r_bin_file_get_vaddr (bf, paddr, vaddr);
-}
-
-static void classdump_keys(RCore *core, RBinFile *bf) {
+static void classdump_keys(RCore *core, RBinObject *bo) {
 	if (r_config_get_b (core->config, "bin.classes.namesonly")) {
 		return;
 	}
 	const int pref = r_config_get_b (core->config, "asm.demangle")? 'd': 0;
-	const bool iova = r_config_get_b (core->config, "io.va");
+	const bool iova = bo->info && bo->info->has_va && r_config_get_b (core->config, "io.va");
 	RBinClass *k;
 	RBinField *f;
 	RBinSymbol *m;
 	RListIter *iter;
-	r_list_foreach (bf->bo->classes, iter, k) {
+	r_list_foreach (bo->classes, iter, k) {
 		const char *kname = r_bin_name_tostring2 (k->name, pref);
 		R_VEC_FOREACH (&k->fields, f) {
 			const char *kind = r_bin_field_kindstr (f);
 			const char *fname = r_bin_name_tostring2 (f->name, 'f');
-			const ut64 addr = rebase_addr (bf, iova, f->paddr, f->vaddr, &f->attr);
+			const ut64 addr = iova? f->vaddr: f->paddr;
 			r_cons_printf (core->cons, "klass.%s.field.%s.%s=0x%" PFMT64x "\n", kname, kind, fname, addr);
 		}
 		R_VEC_FOREACH (&k->methods, m) {
 			char *attr = r_bin_attr_tostring (m->attr.flags, true);
 			const char *mname = r_bin_name_tostring2 (m->name, 'f');
-			const ut64 addr = rebase_addr (bf, iova, m->paddr, m->vaddr, &m->attr);
+			const ut64 addr = iova? m->vaddr: m->paddr;
 			r_cons_printf (core->cons, "klass.%s.method.%s.%s=0x%" PFMT64x "\n", kname, r_str_get (attr), mname, addr);
 			free (attr);
 		}
@@ -1083,9 +1076,10 @@ static void cmd_ic_comma(RCore *core, const char *input) {
 	r_table_add_column (t, typeString, "klass", 0);
 	r_table_add_column (t, typeString, "name", 0);
 	r_table_add_column (t, typeString, "origin", 0);
-	const bool iova = r_config_get_b (core->config, "io.va");
+	const bool va = r_config_get_b (core->config, "io.va");
 	r_list_foreach (bfiles, objs_iter, bf) {
 		RBinObject *obj = bf->bo;
+		const bool iova = va && obj->info && obj->info->has_va;
 		RBinClass *klass;
 		RListIter *iter;
 		core->bin->cur = bf;
@@ -1093,17 +1087,19 @@ static void cmd_ic_comma(RCore *core, const char *input) {
 			const char *kname = r_bin_name_tostring (klass->name);
 			RBinSymbol *method;
 			R_VEC_FOREACH (&klass->methods, method) {
-				char *addr = r_str_newf ("0x%08" PFMT64x, rebase_addr (bf, iova, method->paddr, method->vaddr, &method->attr));
+				ut64 addr = iova? method->vaddr: method->paddr;
+				char *addrstr = r_str_newf ("0x%08" PFMT64x, addr);
 				const char *origin_str = r_bin_class_origin_tostring (klass->origin);
-				r_table_add_row (t, addr, "method", kname, method->name, origin_str, NULL);
-				free (addr);
+				r_table_add_row (t, addrstr, "method", kname, method->name, origin_str, NULL);
+				free (addrstr);
 			}
 			RBinField *field;
 			R_VEC_FOREACH (&klass->fields, field) {
-				char *addr = r_str_newf ("0x%08" PFMT64x, rebase_addr (bf, iova, field->paddr, field->vaddr, &field->attr));
+				ut64 addr = iova? field->vaddr: field->paddr;
+				char *addrstr = r_str_newf ("0x%08" PFMT64x, addr);
 				const char *origin_str = r_bin_class_origin_tostring (klass->origin);
-				r_table_add_row (t, addr, "field", kname, field->name, origin_str, NULL);
-				free (addr);
+				r_table_add_row (t, addrstr, "field", kname, field->name, origin_str, NULL);
+				free (addrstr);
 			}
 		}
 	}
@@ -1473,6 +1469,7 @@ void cmd_ic_add(RCore *core, const char *input) {
 	char *rest = NULL;
 	if (method_name == NULL) {
 		klass->addr = core->addr;
+		klass->attr.flags = (klass->attr.flags & ~R_BIN_ATTR_REBASED_VADDR) | R_BIN_ATTR_FIXED_VADDR;
 		rest = r_bin_attr_update (&klass->attr, tail);
 	} else {
 		ut64 pa = core->addr; // XXX
@@ -1664,17 +1661,29 @@ static char *cmd_ic_sdb_name(const char *name) {
 	return encoded;
 }
 
-static void cmd_ic0(RCore *core, RBinFile *bf, int mode, PJ *pj, bool is_array, bool va, int idx, const char *cls_name, int *count, bool is_doublerad) {
-	const bool iova = va; // r_config_get_b (core->config, "io.va");
-	RBinObject *obj = bf->bo;
+static void cmd_ic0(RCore *core, RBinObject *obj, int cmd_mode, PJ *pj, bool va, int idx, const char *cls_name, int *count, bool is_doublerad) {
+	const bool iova = va && obj->info && obj->info->has_va;
 	const int pref = r_config_get_b (core->config, "asm.demangle")? 'd': 0;
 	const bool names_only = r_config_get_b (core->config, "bin.classes.namesonly");
 	RListIter *iter;
 	RBinSymbol *sym;
 	RBinClass *cls;
-	if (mode == 'c') {
-		r_cons_printf (core->cons, "%d\n", r_list_length (obj->classes));
-		return;
+	int mode = -1;
+	switch (cmd_mode) {
+	case '*':
+		mode = R_MODE_RADARE;
+		break;
+	case 'j':
+		mode = R_MODE_JSON;
+		break;
+	case 'q':
+		mode = R_MODE_SIMPLE;
+		break;
+	case 0:
+		if (idx == -1 && R_STR_ISEMPTY (cls_name)) {
+			mode = R_MODE_PRINT;
+		}
+		break;
 	}
 	r_list_foreach (obj->classes, iter, cls) {
 		const char *kname = r_bin_name_tostring2 (cls->name, pref);
@@ -1693,86 +1702,32 @@ static void cmd_ic0(RCore *core, RBinFile *bf, int mode, PJ *pj, bool is_array, 
 					if (!name) {
 						continue;
 					}
-					r_cons_printf (core->cons, "'acm %s %s 0x%08" PFMT64x "\n", sk, name, rebase_addr (bf, iova, sym->paddr, sym->vaddr, &sym->attr));
+					ut64 addr = iova? sym->vaddr: sym->paddr;
+					r_cons_printf (core->cons, "'acm %s %s 0x%08" PFMT64x "\n", sk, name, addr);
 					free (name);
 				}
 			}
 			free (sk);
 			continue;
 		}
-		bool listed_classes = false;
-
-		switch (mode) {
-		case '*':
-			{
-				listed_classes = true;
-				int mode = R_MODE_RADARE;
-				RBININFO ("classes", R_CORE_BIN_ACC_CLASSES, NULL, r_list_length (obj->classes));
-			}
-			break;
-		case 'l': // "icl"
-			if (!names_only) {
-				bool first = true;
-				R_VEC_FOREACH (&cls->methods, sym) {
-					r_cons_printf (core->cons, "%s0x%" PFMT64x, first? "": " ", rebase_addr (bf, iova, sym->paddr, sym->vaddr, &sym->attr));
-					first = false;
-				}
-			}
-			r_cons_newline (core->cons);
-			break;
-		case 'j':
-			{
-				int mode = R_MODE_JSON; // (oldmode == 'q')? R_MODE_SIMPLE: 0;
-				int len = r_list_length (obj->classes);
-				listed_classes = true;
-				RBININFO ("classes", R_CORE_BIN_ACC_CLASSES, NULL, len);
-			}
-			break;
-		case 0:
-			if (idx == -1 && R_STR_ISEMPTY (cls_name)) {
-				size_t len = r_list_length (obj->classes);
-				int mode = 0;
-				RBININFO ("classes", R_CORE_BIN_ACC_CLASSES, NULL, len);
-				listed_classes = true;
-			} else {
-				r_cons_printf (core->cons, "class %s\n", kname);
-				if (!names_only) {
-					R_VEC_FOREACH (&cls->methods, sym) {
-						char *flags = r_core_bin_attr_tostring (core, sym->attr.flags, true);
-						const char *name = r_bin_name_tostring (sym->name);
-						r_cons_printf (core->cons, "0x%08" PFMT64x " method %s %-4s %s\n", rebase_addr (bf, iova, sym->paddr, sym->vaddr, &sym->attr), kname, flags, name);
-						free (flags);
-					}
-				}
-			}
-			break;
-		case 'q':
-			{
-				size_t len = r_list_length (obj->classes);
-				int mode = R_MODE_SIMPLE;
-				RBININFO ("classes", R_CORE_BIN_ACC_CLASSES, NULL, len);
-				listed_classes = true;
-			}
-			break;
-		default:
-			r_cons_printf (core->cons, "class %s\n", kname);
-			if (!names_only) {
-				R_VEC_FOREACH (&cls->methods, sym) {
-					char *flags = r_core_bin_attr_tostring (core, sym->attr.flags, true);
-					const char *name = r_bin_name_tostring (sym->name);
-					r_cons_printf (core->cons, "0x%08" PFMT64x " method %s %-4s %s\n", rebase_addr (bf, iova, sym->paddr, sym->vaddr, &sym->attr), kname, flags, name);
-					free (flags);
-				}
-			}
-			break;
+		if (mode >= 0) {
+			RBININFO ("classes", R_CORE_BIN_ACC_CLASSES, NULL, r_list_length (obj->classes));
+			return;
 		}
-		if (listed_classes) {
-			break;
+		r_cons_printf (core->cons, "class %s\n", kname);
+		if (!names_only) {
+			R_VEC_FOREACH (&cls->methods, sym) {
+				char *flags = r_core_bin_attr_tostring (core, sym->attr.flags, true);
+				const char *name = r_bin_name_tostring (sym->name);
+				ut64 addr = iova? sym->vaddr: sym->paddr;
+				r_cons_printf (core->cons, "0x%08" PFMT64x " method %s %-4s %s\n", addr, kname, flags, name);
+				free (flags);
+			}
 		}
 	}
 }
 
-static void cmd_ic(RCore *core, const char *input, PJ *pj, bool is_array, bool va) {
+static void cmd_ic(RCore *core, const char *input, PJ *pj, bool va) {
 	const int pref = r_config_get_b (core->config, "asm.demangle")? 'd': 0;
 	const bool names_only = r_config_get_b (core->config, "bin.classes.namesonly");
 	int cmd = input[0];
@@ -1852,7 +1807,7 @@ static void cmd_ic(RCore *core, const char *input, PJ *pj, bool is_array, bool v
 				break;
 			}
 			const bool is_jvm = isjvm (core);
-			const bool iova = r_config_get_b (core->config, "io.va");
+			const bool io_va = r_config_get_b (core->config, "io.va");
 			RListIter *objs_iter;
 			RBinFile *bf;
 			RBinFile *cur = core->bin->cur;
@@ -1888,6 +1843,7 @@ static void cmd_ic(RCore *core, const char *input, PJ *pj, bool is_array, bool v
 					continue;
 				}
 				first = false;
+				const bool iova = io_va && bo->info && bo->info->has_va;
 				RBinClass *cls;
 				RBinSymbol *sym;
 				RListIter *iter;
@@ -1912,7 +1868,7 @@ static void cmd_ic(RCore *core, const char *input, PJ *pj, bool is_array, bool v
 						r_list_foreach (bo->classes, iter, cls) {
 							const char *kname = r_bin_name_tostring (cls->name);
 							R_VEC_FOREACH (&cls->methods, sym) {
-								ut64 addr = rebase_addr (bf, iova, sym->paddr, sym->vaddr, &sym->attr);
+								ut64 addr = iova? sym->vaddr: sym->paddr;
 								if (addr == 0 || addr == UT64_MAX) {
 									continue;
 								}
@@ -1923,16 +1879,17 @@ static void cmd_ic(RCore *core, const char *input, PJ *pj, bool is_array, bool v
 					}
 					break;
 				case 'k': // "ick"
-					classdump_keys (core, bf);
+					classdump_keys (core, bo);
 					break;
 				case 'l': // "icl"
 					if (r_str_startswith (input, "lc")) {
-						cmd_ic0 (core, bf, 'c', pj, is_array, va, idx, cls_name, &count, is_doublerad);
+						r_cons_printf (core->cons, "%d\n", r_list_length (bo->classes));
 					} else if (!names_only) {
 						r_list_foreach (bo->classes, iter, cls) {
 							bool first = true;
 							R_VEC_FOREACH (&cls->methods, sym) {
-								r_cons_printf (core->cons, "%s0x%" PFMT64x, first? "": " ", rebase_addr (bf, iova, sym->paddr, sym->vaddr, &sym->attr));
+								ut64 addr = iova? sym->vaddr: sym->paddr;
+								r_cons_printf (core->cons, "%s0x%" PFMT64x, first? "": " ", addr);
 								first = false;
 							}
 							if (!RVecRBinSymbol_empty (&cls->methods)) {
@@ -1954,7 +1911,7 @@ static void cmd_ic(RCore *core, const char *input, PJ *pj, bool is_array, bool v
 							method = NULL;
 							bool nocode_hit = false;
 							R_VEC_FOREACH (&cls->methods, sym) {
-								ut64 at = rebase_addr (bf, iova, sym->paddr, sym->vaddr, &sym->attr);
+								ut64 at = iova? sym->vaddr: sym->paddr;
 								if (sym->attr.flags & (R_BIN_ATTR_ABSTRACT | R_BIN_ATTR_NATIVE)) {
 									// abstract/native methods have no code,
 									// match only their exact address
@@ -1997,7 +1954,7 @@ static void cmd_ic(RCore *core, const char *input, PJ *pj, bool is_array, bool v
 					if (mode == '*') {
 						mode |= R_MODE_RADARE;
 					} else if (mode == 'k') { // "icck"
-						classdump_keys (core, bf);
+						classdump_keys (core, bo);
 						r_list_free (objs);
 						return;
 					}
@@ -2030,7 +1987,7 @@ static void cmd_ic(RCore *core, const char *input, PJ *pj, bool is_array, bool v
 					break;
 				case ' ': // "ic"
 				case 0: // "ic"
-					cmd_ic0 (core, bf, mode, pj, is_array, va, idx, cls_name, &count, is_doublerad);
+					cmd_ic0 (core, bo, mode, pj, va, idx, cls_name, &count, is_doublerad);
 					break;
 				default:
 					r_core_return_invalid_command (core, "ic", mode);
@@ -4342,7 +4299,7 @@ static int cmd_info(void *data, const char *input) {
 		}
 		break;
 	case 'c': // "ic"
-		cmd_ic (core, input + 1, pj, is_array, va);
+		cmd_ic (core, input + 1, pj, va);
 		break;
 	case 'y': // "iy"
 	{

@@ -81,6 +81,46 @@ static void symbol_cache_cleanup(RBinObject *o) {
 	o->symbol_addr_ht = NULL;
 }
 
+static inline void rebase_class_addr(ut64 *addr, RBinAttr *attr, bool has_addr, ut64 file_base, ut64 old_base, ut64 new_base) {
+	if (attr->flags & (R_BIN_ATTR_FIXED_VADDR | R_BIN_ATTR_ABSOLUTE | R_BIN_ATTR_TLS)) {
+		return;
+	}
+	if (attr->flags & R_BIN_ATTR_REBASED_VADDR) {
+		*addr = file_base + (*addr - old_base);
+		attr->flags &= ~R_BIN_ATTR_REBASED_VADDR;
+	} else if (!has_addr) {
+		return;
+	}
+	ut64 rebased;
+	if (new_base != file_base && *addr >= file_base && *addr != UT64_MAX
+			&& !r_add_overflow (new_base, *addr - file_base, &rebased) && rebased != UT64_MAX) {
+		*addr = rebased;
+		attr->flags |= R_BIN_ATTR_REBASED_VADDR;
+	}
+}
+
+R_IPI void r_bin_object_rebase_classes(RBinObject *bo, ut64 file_base, ut64 old_base, ut64 new_base) {
+	if (old_base == new_base || file_base == UT64_MAX || !bo->info || !bo->info->has_va) {
+		return;
+	}
+	ht_up_free (bo->addr2klassmethod);
+	bo->addr2klassmethod = NULL;
+	RListIter *iter;
+	RBinClass *klass;
+	r_list_foreach (bo->classes, iter, klass) {
+		rebase_class_addr (&klass->addr, &klass->attr, klass->addr != 0, file_base, old_base, new_base);
+		RBinSymbol *method;
+		R_VEC_FOREACH (&klass->methods, method) {
+			rebase_class_addr (&method->vaddr, &method->attr, true, file_base, old_base, new_base);
+		}
+		RBinField *field;
+		R_VEC_FOREACH (&klass->fields, field) {
+			const bool has_addr = field->vaddr || field->attr.kind != R_BIN_FIELD_KIND_PROPERTY;
+			rebase_class_addr (&field->vaddr, &field->attr, has_addr, file_base, old_base, new_base);
+		}
+	}
+}
+
 static void clamp_list(RList *list, int limit) {
 	if (!list || limit < 1) {
 		return;
@@ -878,6 +918,10 @@ R_API int r_bin_object_set_items(RBinFile *bf, RBinObject *bo) {
 	const int limit = bin->options.limit;
 	int minlen = (bf->rbin->options.minstrlen > 0) ? bf->rbin->options.minstrlen : p->minstrlen;
 	bf->bo = bo;
+	const ut64 file_base = bo->baddr_shift && p->baddr? p->baddr (bf): bo->baddr;
+	const ut64 loaded_base = file_base + (ut64)bo->baddr_shift;
+	// Plugins and symbol promotion use the original file addresses.
+	r_bin_object_rebase_classes (bo, file_base, loaded_base, file_base);
 	// reloading moves or frees the symbols and methods these caches point to
 	symbol_cache_cleanup (bo);
 	// same for the relocs of a previous load, the plugin may not return new ones
@@ -1074,6 +1118,7 @@ R_API int r_bin_object_set_items(RBinFile *bf, RBinObject *bo) {
 			RVecRBinField_shrink_to_fit (&cls->fields);
 		}
 	}
+	r_bin_object_rebase_classes (bo, file_base, file_base, loaded_base);
 	return true;
 }
 

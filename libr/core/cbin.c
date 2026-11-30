@@ -4679,10 +4679,6 @@ static bool is_javaish(RBinFile *bf) {
 	return false;
 }
 
-static ut64 class_member_addr(RBin *bin, ut64 paddr, ut64 vaddr, int va, const RBinAttr *attr) {
-	return (va && class_member_preserves_vaddr (attr, vaddr))? vaddr: compute_addr (bin, paddr, vaddr, va);
-}
-
 static bool bin_classes(RCore *core, PJ *pj, int mode) {
 	const int pref = r_config_get_b (core->config, "asm.demangle")? 'd': 0;
 	RListIter *iter;
@@ -4691,7 +4687,7 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 	RBinField *f;
 	RList *cs = r_bin_get_classes (core->bin);
 	RBinInfo *info = r_bin_get_info (core->bin);
-	const int va = (info && info->has_va)? VA_TRUE: VA_FALSE;
+	const bool va = info && info->has_va;
 	const bool names_only = r_config_get_b (core->config, "bin.classes.namesonly");
 	if (IS_MODE_JSON (mode)) {
 		pj_a (pj);
@@ -4721,10 +4717,7 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 		if (!c || R_STR_ISEMPTY (cname)) {
 			continue;
 		}
-		// move the class address with the binary's base address
-		// e.g. -B or a DEX inside an APK
-		// a class address of 0 means none, keep it 0
-		const ut64 caddr = c->addr? compute_addr (core->bin, UT64_MAX, c->addr, va): 0;
+		const ut64 caddr = c->addr;
 		char *name = strdup (cname);
 		r_flag_name_filter (core->flags, name);
 		ut64 at_min = UT64_MAX;
@@ -4732,7 +4725,7 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 
 		if (!names_only) {
 			R_VEC_FOREACH (&c->methods, sym) {
-				ut64 maddr = class_member_addr (core->bin, sym->paddr, sym->vaddr, va, &sym->attr);
+				ut64 maddr = (va || sym->paddr == UT64_MAX)? sym->vaddr: sym->paddr;
 				if (maddr) {
 					if (maddr < at_min) {
 						at_min = maddr;
@@ -4753,7 +4746,7 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 			r_flag_set (core->flags, classname, caddr, 1);
 			if (!names_only) {
 				R_VEC_FOREACH (&c->methods, sym) {
-					ut64 maddr = class_member_addr (core->bin, sym->paddr, sym->vaddr, va, &sym->attr);
+					ut64 maddr = (va || sym->paddr == UT64_MAX)? sym->vaddr: sym->paddr;
 					RFlagItem *fi = r_flag_get_at (core->flags, maddr, false);
 					if (fi) {
 						// eprintf ("%s .. %s\n", sym->name, fi->name);
@@ -4785,7 +4778,7 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 					const char *kind = r_bin_field_kindstr (f);
 					// XXX remove 'field' and just use kind?
 					char *fn = r_str_newf ("field.%s.%s.%s", classname, kind, fname);
-					ut64 at = class_member_addr (core->bin, f->paddr, f->vaddr, va, &f->attr);
+					ut64 at = (va || f->paddr == UT64_MAX)? f->vaddr: f->paddr;
 					r_flag_set (core->flags, fn, at, 1);
 					free (fn);
 				}
@@ -4870,7 +4863,7 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 				r_str_replace_char (mflags, ' ', '.');
 				const char *sn = r_bin_name_tostring (sym->name);
 				const char *predot = R_STR_ISNOTEMPTY (mflags)? ".": "";
-				ut64 maddr = class_member_addr (core->bin, sym->paddr, sym->vaddr, va, &sym->attr);
+				ut64 maddr = (va || sym->paddr == UT64_MAX)? sym->vaddr: sym->paddr;
 				char *flagname = r_str_newf ("method.%s%s%s.%s", cname, predot, mflags, sn);
 				if (flagname) {
 					r_flag_name_filter (core->flags, flagname);
@@ -4886,7 +4879,7 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 				const char *fname = r_bin_name_tostring2 (f->name, pref);
 				char *fn = r_str_newf ("field.%s.%s.%s", cname, kind, fname);
 				r_flag_name_filter (core->flags, fn);
-				ut64 at = class_member_addr (core->bin, f->paddr, f->vaddr, va, &f->attr);
+				ut64 at = (va || f->paddr == UT64_MAX)? f->vaddr: f->paddr;
 				r_cons_printf (core->cons, "'f %s = 0x%08" PFMT64x "\n", fn, at);
 				free (fn);
 				}
@@ -4942,8 +4935,9 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 			if (R_STR_ISNOTEMPTY (c->attr.ns)) {
 				pj_ks (pj, "ns", c->attr.ns);
 			}
-			if (c->attr.flags) {
-				char *cflags = r_core_bin_attr_tostring (core, c->attr.flags, mode);
+			const ut64 class_flags = c->attr.flags & ~(R_BIN_ATTR_FIXED_VADDR | R_BIN_ATTR_REBASED_VADDR);
+			if (class_flags) {
+				char *cflags = r_core_bin_attr_tostring (core, class_flags, mode);
 				pj_k (pj, "attr");
 				pj_j (pj, cflags);
 				free (cflags);
@@ -4989,7 +4983,7 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 						rname = NULL;
 					}
 					pj_ks (pj, "name", sname);
-					ut64 maddr = class_member_addr (core->bin, sym->paddr, sym->vaddr, va, &sym->attr);
+					ut64 maddr = (va || sym->paddr == UT64_MAX)? sym->vaddr: sym->paddr;
 					RFlagItem *fi = r_flag_get_at (core->flags, maddr, false);
 					if (fi) {
 						pj_ks (pj, "flag", fi->realname? fi->realname: fi->name);
@@ -5005,7 +4999,7 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 							free (s);
 #endif
 					}
-					const ut64 attr = sym->attr.flags & ~R_BIN_ATTR_FIXED_VADDR;
+					const ut64 attr = sym->attr.flags & ~(R_BIN_ATTR_FIXED_VADDR | R_BIN_ATTR_REBASED_VADDR);
 					if (attr) {
 						char *mflags = r_core_bin_attr_tostring (core, attr, mode);
 						pj_k (pj, "flags");
@@ -5038,7 +5032,7 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 					if (lang && *lang != '?') {
 						pj_ks (pj, "lang", lang);
 					}
-					const ut64 attr = f->attr.flags & ~(R_BIN_ATTR_FIELD_OFFSET | R_BIN_ATTR_FIXED_VADDR);
+					const ut64 attr = f->attr.flags & ~(R_BIN_ATTR_FIELD_OFFSET | R_BIN_ATTR_FIXED_VADDR | R_BIN_ATTR_REBASED_VADDR);
 					if (attr) {
 						char *mflags = r_core_bin_attr_tostring (core, attr, mode);
 						pj_k (pj, "attr");
@@ -5051,7 +5045,7 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 					if (f->attr.size > 0) {
 						pj_ki (pj, "size", f->attr.size);
 					}
-					ut64 faddr = class_member_addr (core->bin, f->paddr, f->vaddr, va, &f->attr);
+					ut64 faddr = (va || f->paddr == UT64_MAX)? f->vaddr: f->paddr;
 					pj_kN (pj, "addr", faddr);
 					pj_end (pj);
 				}
@@ -5082,7 +5076,7 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 				char *mflags = r_core_bin_attr_tostring (core, sym->attr.flags, mode);
 				const char *ls = r_bin_lang_tostring (sym->attr.lang);
 				const char *sname = r_bin_name_tostring2 (sym->name, pref);
-				ut64 maddr = class_member_addr (core->bin, sym->paddr, sym->vaddr, va, &sym->attr);
+				ut64 maddr = (va || sym->paddr == UT64_MAX)? sym->vaddr: sym->paddr;
 				r_cons_printf (core->cons, "0x%08" PFMT64x " %s %8s %3d %s %s\n",
 					maddr, ls? ls: "?", "method", m, mflags, sname);
 				R_FREE (mflags);
@@ -5095,7 +5089,7 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 				R_VEC_FOREACH (&c->fields, f) {
 				char *mflags = r_core_bin_attr_tostring (core, f->attr.flags, mode);
 				const char *ks = r_bin_field_kindstr (f);
-				ut64 faddr = class_member_addr (core->bin, f->paddr, f->vaddr, va, &f->attr);
+				ut64 faddr = (va || f->paddr == UT64_MAX)? f->vaddr: f->paddr;
 				r_cons_printf (core->cons, "0x%08" PFMT64x " %s %8s %3d %s %s\n",
 					faddr, ls, ks, m, mflags, r_bin_name_tostring2 (f->name, pref));
 				m++;

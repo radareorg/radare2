@@ -811,25 +811,21 @@ R_API void r_bin_set_baddr(RBin *bin, ut64 baddr) {
 	R_RETURN_IF_FAIL (bin);
 	RBinFile *bf = r_bin_cur (bin);
 	RBinObject *o = r_bin_cur_object (bin);
-	if (o) {
-		if (!o->plugin || !o->plugin->baddr) {
-			return;
-		}
-		ut64 file_baddr = o->plugin->baddr (bf);
-		if (baddr == UT64_MAX) {
-			o->baddr = file_baddr;
-			o->baddr_shift = 0; // o->baddr; // - file_baddr;
-		} else {
-			if (file_baddr != UT64_MAX) {
-				o->baddr = baddr;
-				o->baddr_shift = baddr - file_baddr;
-			}
-		}
-	} else {
+	if (!o) {
 		R_LOG_WARN ("This should be an assert probably");
+		return;
 	}
-	// XXX - update all the infos?
-	// maybe in RBinFile.rebase ()?
+	if (!o->plugin || !o->plugin->baddr) {
+		return;
+	}
+	const ut64 file_base = o->plugin->baddr (bf);
+	if (file_base == UT64_MAX && baddr != UT64_MAX) {
+		return;
+	}
+	const ut64 old_base = file_base + (ut64)o->baddr_shift;
+	o->baddr = baddr == UT64_MAX? file_base: baddr;
+	o->baddr_shift = o->baddr - file_base;
+	r_bin_object_rebase_classes (o, file_base, old_base, o->baddr);
 }
 
 R_API RBinAddr *r_bin_get_sym(RBin *bin, int sym) {
