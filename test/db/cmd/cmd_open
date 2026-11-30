@@ -394,6 +394,23 @@ mach0
 EOF
 RUN
 
+NAME=oba keeps the slice base unless a base is supplied
+FILE=bins/mach0/ls-m1
+ARGS=-a x86 -b64 -e bin.relocs=false -e log.level=0
+CMDS=<<EOF
+ob-0
+oba 0
+obj~{[0].addr}
+ob-0
+oba 0 0
+obj~{[0].addr}
+EOF
+EXPECT=<<EOF
+4294967296
+0
+EOF
+RUN
+
 NAME=oba rejects malformed macho kernelcache load command
 FILE=malloc://41
 ARGS=-n -w

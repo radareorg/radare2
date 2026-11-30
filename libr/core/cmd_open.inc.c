@@ -256,10 +256,21 @@ static ut64 oba_memsize(RDebug *dbg, ut64 addr) {
 }
 
 // fat Mach-O and other xtr containers defer their slice load, finish it here
-static void oba_finish_load(RCore *core) {
+static void oba_finish_load(RCore *core, bool use_slice_base) {
 	RBinFile *bf = r_bin_cur (core->bin);
-	if (bf && !bf->bo && bf->xtr_data && !r_list_empty (bf->xtr_data)) {
-		r_core_bin_update_arch_bits (core);
+	if (bf && !r_list_empty (bf->xtr_data)) {
+		if (use_slice_base) {
+			RBinXtrData *slice;
+			RListIter *iter;
+			r_list_foreach (bf->xtr_data, iter, slice) {
+				if (slice) {
+					slice->baddr = UT64_MAX;
+				}
+			}
+		}
+		if (!bf->bo) {
+			r_core_bin_update_arch_bits (core);
+		}
 	}
 }
 
@@ -303,7 +314,8 @@ static void cmd_oba(RCore *core, const char *input) {
 			R_LOG_ERROR ("Cannot oba open decoded filename");
 		} else {
 			ut64 addr = r_num_math (core->num, input + 2); // mapaddr
-			ut64 baddr = R_STR_ISNOTEMPTY (filename)? r_num_math (core->num, filename): addr;
+			const bool has_baddr = R_STR_ISNOTEMPTY (filename);
+			ut64 baddr = has_baddr? r_num_math (core->num, filename): addr;
 			int fd = r_io_fd_get_current (core->io);
 			RIODesc *desc = r_io_desc_get (core->io, fd);
 			if (desc) {
@@ -315,8 +327,9 @@ static void cmd_oba(RCore *core, const char *input) {
 					const ut64 desc_size = r_io_desc_size (desc);
 					opt.sz = (opt.inmem && addr < desc_size)? desc_size - addr: 1024 * 1024;
 				}
-				r_bin_open_io (core->bin, &opt);
-				oba_finish_load (core);
+				if (r_bin_open_io (core->bin, &opt)) {
+					oba_finish_load (core, !has_baddr && !addr);
+				}
 				r_core_cmd0 (core, ".is*");
 			} else {
 				R_LOG_ERROR ("No file to load bin from?");
