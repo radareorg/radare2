@@ -172,7 +172,6 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 	RSocket *s;
 	RSocketHTTPOptions so = { .accept_timeout = true };
 	char *dir;
-	int iport;
 	const char *host = r_config_get (core->config, "http.bind");
 	const char *index = r_config_get (core->config, "http.index");
 	const char *root = r_config_get (core->config, "http.root");
@@ -188,31 +187,24 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 			R_LOG_ERROR ("Cannot find http.root or http.homeroot");
 		}
 	}
-	const char *arg = strchr (path, ' ');
-	if (arg) {
-		path = arg + 1;
-	}
-	if (path && atoi (path)) {
+	path = r_str_trim_head_ro (path);
+	if (isdigit ((ut8)*path) || !strcmp (path, "-1")) {
 		port = path;
 		r_config_set (core->config, "http.port", port);
 		path = NULL;
-	} else {
-		if (core->io->desc && (!path || !*path)) {
-			path = httpui;
-		}
+	} else if (core->io->desc && !*path) {
+		path = httpui;
 	}
 
-	if (!strcmp (port, "0")) {
-		r_num_irand ();
-		iport = 1024 + r_num_rand (45256);
-		snprintf (buf, sizeof (buf), "%d", iport);
-		port = buf;
-	}
 	s = r_socket_new (false);
+	if (!s) {
+		return HTTP_RUN_ERROR;
+	}
 	s->local = true;
 	if (R_STR_ISNOTEMPTY (host)) {
 		if (!strcmp (host, "local")) {
-			r_config_set (core->config, "http.bind", "localhost");
+			host = "localhost";
+			r_config_set (core->config, "http.bind", host);
 		} else if (R_STR_ISEMPTY (host) || !strcmp (host, "public")) {
 			// public
 			host = "127.0.0.1";
@@ -220,15 +212,15 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 			s->local = false;
 		}
 	}
-	if (!r_socket_listen (s, port, NULL)) {
+	if (!r_socket_listen (s, !strcmp (port, "-1")? "0": port, NULL)) {
 		r_socket_free (s);
-		R_LOG_ERROR ("Cannot listen on http.port");
+		R_LOG_ERROR ("Cannot listen on http.port=%s", port);
 		return HTTP_RUN_ERROR;
 	}
 
 	if (browse == 'H') {
 		const char *browser = r_config_get (core->config, "http.browser");
-		char *url = r_str_newf ("http://%s:%d/%s", host, atoi (port), r_str_get (path));
+		char *url = r_str_newf ("http://%s:%d/%s", host, s->port, r_str_get (path));
 		if (!r_sys_open (url, browser, true)) {
 			R_LOG_WARN ("Cannot launch a browser");
 		}
@@ -249,6 +241,18 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 			  "WWW-Authenticate: Bearer realm=\"radare2\"\r\n";
 	}
 
+	ut64 newoff = core->addr, origoff = core->addr;
+	int newblksz = core->blocksize, origblksz = core->blocksize;
+	ut8 *origblk = core->block;
+	ut8 *newblk = malloc (core->blocksize + 1);
+	if (!newblk) {
+		r_socket_free (s);
+		r_list_free (so.authtokens);
+		free (so.bearer);
+		return HTTP_RUN_ERROR;
+	}
+	memcpy (newblk, origblk, core->blocksize + 1);
+
 	origcfg = core->config;
 	newcfg = r_config_clone (core->config);
 	core->config = newcfg;
@@ -261,28 +265,14 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 		r_config_readonly (newcfg, "cfg.sandbox");
 		r_config_readonly (newcfg, "cfg.sandbox.grain");
 	}
-	eprintf ("Starting http server...\n");
-	eprintf ("open http://%s:%s/\n", host, port);
-	eprintf ("r2 -C http://%s:%s/cmd/\n", host, port);
-	eprintf ("r2 r2web://%s:%s/cmd/\n", host, port);
+	char *listen_port = r_str_newf ("%d", s->port);
+	priv->listenport = listen_port;
 	core->http_up = true;
-	priv->listenport = port;
-
-	/* Register this HTTP session so r2agent -L can discover it */
-	r_core_session_register (core, "r2web", atoi (port));
-
-	ut64 newoff = core->addr, origoff = core->addr;
-	int newblksz = core->blocksize, origblksz = core->blocksize;
-	ut8 *newblk, *origblk = core->block;
-
-	newblk = malloc (core->blocksize + 1);
-	if (!newblk) {
-		r_socket_free (s);
-		r_list_free (so.authtokens);
-		free (so.bearer);
-		return HTTP_RUN_ERROR;
-	}
-	memcpy (newblk, core->block, core->blocksize + 1);
+	r_core_session_register (core, "r2web", s->port);
+	eprintf ("Starting http server...\n");
+	eprintf ("open http://%s:%s/\n", host, listen_port);
+	eprintf ("r2 -C http://%s:%s/cmd/\n", host, listen_port);
+	eprintf ("r2 r2web://%s:%s/cmd/\n", host, listen_port);
 
 	core->block = newblk;
 // TODO: handle mutex lock/unlock here
@@ -723,6 +713,7 @@ the_end:
 	}
 	/* Unregister this HTTP session */
 	r_core_session_unregister (core);
+	free (listen_port);
 	return ret;
 }
 

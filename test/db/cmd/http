@@ -31,6 +31,59 @@ EOF
 REGEXP_ERR=Starting http server
 RUN
 
+NAME=HTTP session uses an available port by default
+FILE=malloc://16
+ARGS=-e log.level=0
+CMDS=<<EOF
+=ll
+sleep 0.2
+=h-
+e http.port
+EOF
+EXPECT=<<EOF
+0
+EOF
+REGEXP_ERR=open http://localhost:[1-9][0-9]*/
+RUN
+
+NAME=HTTP port -1 requests an available port
+FILE=malloc://16
+ARGS=-e http.port=-1 -e log.level=0
+CMDS=<<EOF
+=h&
+sleep 0.2
+=h-
+e http.port
+EOF
+EXPECT=<<EOF
+-1
+EOF
+REGEXP_ERR=open http://localhost:[1-9][0-9]*/
+RUN
+
+NAME=HTTP server listens within an inclusive port range
+FILE=malloc://16
+ARGS=-e http.port=53000..53099 -e log.level=0
+CMDS=<<EOF
+=h&
+sleep 0.2
+=h-
+e http.port
+EOF
+EXPECT=<<EOF
+53000..53099
+EOF
+REGEXP_ERR=open http://localhost:530[0-9][0-9]/
+RUN
+
+NAME=HTTP server rejects a reversed port range
+FILE=malloc://16
+ARGS=-e http.port=53099..53000
+CMDS==h
+EXPECT=
+REGEXP_ERR=Cannot listen on http.port=53099\.\.53000
+RUN
+
 NAME=HTTP server task preserves shell output and state until canceled
 FILE=hex://112233445566778899aabbccddeeff0090c3000055c3
 ARGS=-a x86 -b 64 -e http.port=0 -e log.level=0

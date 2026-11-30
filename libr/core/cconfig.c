@@ -4856,9 +4856,9 @@ R_API int r_core_config_init(RCore *core) {
 	char *wwwroot = get_www_root ();
 	SETS ("http.root", wwwroot, "http root directory");
 	free (wwwroot);
-	SETS ("http.port", "9090", "http server port");
+	SETS ("http.port", "0", "HTTP port (0 or -1 for automatic, min..max for an inclusive range)");
 	SETS ("http.basepath", "/", "define base path for http requests");
-	SETS ("http.maxport", "9999", "last HTTP server port");
+	SETS ("http.maxport", "9999", "exclusive upper bound for =ll with a fixed http.port");
 	SETS ("http.ui", "m", "default webui (m, t, f)");
 	SETB ("http.sandbox", "true", "run HTTP commands with restricted permissions (set before starting the server)");
 	SETCB ("http.sandbox.grain", "none", &cb_cfgsanbox_grain, "HTTP sandbox permissions using cfg.sandbox.grain syntax (set before starting the server)");

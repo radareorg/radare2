@@ -73,6 +73,14 @@ RSocket *r_socket_accept_timeout (RSocket *s, unsigned int timeout);
 bool r_socket_close (RSocket *s);
 .Ed
 .Pp
+For TCP and UDP, pass
+.Dq 0
+to let the operating system assign a port or
+.Dq min..max
+to bind the first available port in an inclusive decimal range.
+The bound port is stored in
+.Va s->port .
+.Pp
 Typical loop: call `r_socket_accept ()` (or the timeout variant) and handle
 the returned `RSocket *` for the client; free it when done. `r_socket_close`
 closes the underlying listening descriptor when the server should stop.

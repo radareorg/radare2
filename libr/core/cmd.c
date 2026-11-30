@@ -306,6 +306,7 @@ static RCoreHelpMessage help_msg_equalh = {
 	"=h&", " port", "start http server on 'port' in background",
 	"=H", " port", "start http server on 'port' (launch browser)",
 	"=H&", " port", "start http server on 'port' in background (launch browser)",
+	"e http.port", "", "use 0 or -1 for automatic, or min..max for an inclusive range",
 	NULL
 };
 
@@ -1074,21 +1075,20 @@ static void session_listen(RCore *core) {
 		R_LOG_ERROR ("Daemon already running");
 		return;
 	}
-	const int minport = r_config_get_i (core->config, "http.port");
-	const int maxport = r_config_get_i (core->config, "http.maxport");
-	if (minport >= maxport) {
-		R_LOG_ERROR ("minport >= maxport");
-		return;
+	const char *port = r_config_get (core->config, "http.port");
+	char *legacy_range = NULL;
+	if (strcmp (port, "0") && strcmp (port, "-1") && !strstr (port, "..")) {
+		const ut64 minport = r_config_get_i (core->config, "http.port");
+		const ut64 maxport = r_config_get_i (core->config, "http.maxport");
+		if (!minport || minport >= maxport || maxport > UT16_MAX + 1) {
+			R_LOG_ERROR ("Invalid session port range");
+			return;
+		}
+		legacy_range = r_str_newf ("%d..%d", (int)minport, (int)maxport - 1);
 	}
-	int port = minport + r_num_rand (maxport - minport);
-	r_strf_var (sport, 80, "%d", port);
-	r_config_set (core->config, "http.port", sport);
 	r_config_set_b (core->config, "http.sandbox", false);
-	if (r_core_session_register (core, "r2web", port)) {
-		r_core_cmd0 (core, "=h&");
-	} else {
-		R_LOG_ERROR ("Cannot create session file");
-	}
+	r_core_cmdf (core, "=h& %s", r_str_get (legacy_range));
+	free (legacy_range);
 }
 
 static int session_web_port(const char *uri) {

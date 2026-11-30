@@ -560,11 +560,53 @@ R_API int r_socket_port_by_name(const char *name) {
 	return (p && p->s_port)? ntohs (p->s_port): r_num_get (NULL, name);
 }
 
-R_API bool r_socket_listen(RSocket *s, const char *port, const char *certfile) {
-	int optval = 1;
-	int ret;
-	struct linger linger = { 0 };
+static bool socket_listen_open(RSocket *s, bool range) {
+	switch (s->proto) {
+	case R_SOCKET_PROTO_TCP:
+		s->fd = socket (AF_INET, SOCK_STREAM, R_SOCKET_PROTO_TCP);
+		break;
+	case R_SOCKET_PROTO_UDP:
+		s->fd = socket (AF_INET, SOCK_DGRAM, R_SOCKET_PROTO_UDP);
+		break;
+	default:
+		R_LOG_ERROR ("Invalid protocol for socket");
+		return false;
+	}
+	if (s->fd == R_INVALID_SOCKET) {
+		return false;
+	}
 
+	struct linger linger = { .l_onoff = 1, .l_linger = 1 };
+#if R2__WINDOWS__
+	// Windows accepted sockets inherit SO_SNDBUF, so keep room for HTTP responses.
+	int sendbuf = 65536;
+	int optval = 1;
+	const int reuseopt = range? SO_EXCLUSIVEADDRUSE: SO_REUSEADDR;
+#else
+	int sendbuf = 1500; // Force MTU to fix close after write.
+	int optval = !range || s->proto == R_SOCKET_PROTO_TCP;
+	const int reuseopt = SO_REUSEADDR;
+#endif
+	if (setsockopt (s->fd, SOL_SOCKET, SO_LINGER, (void *)&linger, sizeof (linger)) < 0
+			|| setsockopt (s->fd, SOL_SOCKET, SO_SNDBUF, (void *)&sendbuf, sizeof (sendbuf)) < 0
+			|| setsockopt (s->fd, SOL_SOCKET, reuseopt, (void *)&optval, sizeof (optval)) < 0) {
+		r_socket_close_fd (s);
+		return false;
+	}
+	return true;
+}
+
+static bool socket_port_unavailable(void) {
+#if R2__WINDOWS__
+	const int error = WSAGetLastError ();
+	return error == WSAEADDRINUSE || error == WSAEACCES;
+#else
+	return errno == EADDRINUSE || errno == EACCES;
+#endif
+}
+
+R_API bool r_socket_listen(RSocket *s, const char *port, const char *certfile) {
+	R_RETURN_VAL_IF_FAIL (s && port, false);
 	if (s->proto == R_SOCKET_PROTO_UNIX) {
 #if R2__UNIX__
 		return __listen_unix (s, port);
@@ -582,85 +624,72 @@ R_API bool r_socket_listen(RSocket *s, const char *port, const char *certfile) {
 		return false;
 	}
 #endif
+	int first, last;
+	const char *range = strstr (port, "..");
+	if (range) {
+		char *end;
+		const unsigned long low = strtoul (port, &end, 10);
+		if (!isdigit ((ut8)*port) || end != range || !low || low > UT16_MAX) {
+			return false;
+		}
+		const unsigned long high = strtoul (range + 2, &end, 10);
+		if (!isdigit ((ut8)range[2]) || *end || high < low || high > UT16_MAX) {
+			return false;
+		}
+		first = (int)low;
+		last = (int)high;
+	} else if (!strcmp (port, "0")) {
+		first = last = 0;
+	} else {
+		first = r_socket_port_by_name (port);
+		if (first < 1 || first > UT16_MAX) {
+			return false;
+		}
+		last = first;
+	}
 	if (s->proto == R_SOCKET_PROTO_NONE) {
 		s->proto = R_SOCKET_PROTO_DEFAULT;
-	}
-	switch (s->proto) {
-	case R_SOCKET_PROTO_TCP:
-		if ((s->fd = socket (AF_INET, SOCK_STREAM, R_SOCKET_PROTO_TCP)) == R_INVALID_SOCKET) {
-			return false;
-		}
-		break;
-	case R_SOCKET_PROTO_UDP:
-		if ((s->fd = socket (AF_INET, SOCK_DGRAM, R_SOCKET_PROTO_UDP)) == R_INVALID_SOCKET) {
-			return false;
-		}
-		break;
-	default:
-		R_LOG_ERROR ("Invalid protocol for socket");
-		return false;
-	}
-
-	linger.l_onoff = 1;
-	linger.l_linger = 1;
-	ret = setsockopt (s->fd, SOL_SOCKET, SO_LINGER, (void *)&linger, sizeof (linger));
-	if (ret < 0) {
-		return false;
-	}
-#if R2__WINDOWS__
-	{ // On Windows, accepted sockets inherit the listening socket's SO_SNDBUF.
-	  // 1500 truncates HTTP responses; use 64K so r2mcp/=H responses fit.
-		int x = 65536;
-		ret = setsockopt (s->fd, SOL_SOCKET, SO_SNDBUF, (void *)&x, sizeof (int));
-		if (ret < 0) {
-			return false;
-		}
-	}
-#else
-	{ // fix close after write bug //
-		int x = 1500; // FORCE MTU
-		ret = setsockopt (s->fd, SOL_SOCKET, SO_SNDBUF, (void *)&x, sizeof (int));
-		if (ret < 0) {
-			return false;
-		}
-	}
-#endif
-	ret = setsockopt (s->fd, SOL_SOCKET, SO_REUSEADDR, (void *)&optval, sizeof optval);
-	if (ret < 0) {
-		return false;
 	}
 
 	memset (&s->sa, 0, sizeof (s->sa));
 	s->sa.sin_family = AF_INET;
 	s->sa.sin_addr.s_addr = htonl (s->local? INADDR_LOOPBACK: INADDR_ANY);
-	s->port = r_socket_port_by_name (port);
-	if (s->port < 1) {
-		return false;
-	}
-	s->sa.sin_port = htons (s->port); // TODO honor etc/services
-	if (bind (s->fd, (struct sockaddr *)&s->sa, sizeof (s->sa)) < 0) {
-		r_sys_perror ("bind");
-#ifdef _MSC_VER
-		closesocket (s->fd);
-#else
-		close (s->fd);
-#endif
-		return false;
-	}
 #if R2__UNIX__
 	r_sys_signal (SIGPIPE, SIG_IGN);
 #endif
-	if (s->proto == R_SOCKET_PROTO_TCP) {
-		if (listen (s->fd, 32) < 0) {
-			r_sys_perror ("listen");
-#ifdef _MSC_VER
-			closesocket (s->fd);
-#else
-			close (s->fd);
-#endif
+	int candidate;
+	for (candidate = first; candidate <= last; candidate++) {
+		if (!socket_listen_open (s, !!range)) {
+			return false;
+		}
+		s->sa.sin_port = htons (candidate);
+		const char *failed = NULL;
+		if (bind (s->fd, (struct sockaddr *)&s->sa, sizeof (s->sa)) < 0) {
+			failed = "bind";
+		} else if (s->proto == R_SOCKET_PROTO_TCP && listen (s->fd, 32) < 0) {
+			failed = "listen";
+		}
+		if (!failed) {
+			break;
+		}
+		const bool retry = candidate < last && socket_port_unavailable ();
+		if (!retry) {
+			r_sys_perror (failed);
+		}
+		r_socket_close_fd (s);
+		if (!retry) {
 			return false;
 		}
 	}
+	if (!candidate) {
+		socklen_t len = sizeof (s->sa);
+		if (getsockname (s->fd, (struct sockaddr *)&s->sa, &len) < 0) {
+			r_sys_perror ("getsockname");
+			r_socket_close_fd (s);
+			return false;
+		}
+	}
+	s->port = ntohs (s->sa.sin_port);
 #if HAVE_LIB_SSL
 	if (s->is_ssl) {
 		s->ctx = SSL_CTX_new (SSLv23_method ());

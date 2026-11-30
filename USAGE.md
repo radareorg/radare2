@@ -80,6 +80,11 @@ r2.quit()
 
 ### HTTP commands
 
+By default, `r2 -c '=h' malloc://512` asks the operating system for an available
+port and prints the listening URL. Use `-e http.port=0` or `-e http.port=-1` to
+request automatic selection explicitly. Use `-e http.port=8080..9090` to try the
+first available port in that inclusive range.
+
 Start the HTTP server with `r2 -e http.port=9999 -c '=h' malloc://512`. These requests
 all execute `echo hello`:
 
