@@ -1839,6 +1839,36 @@ Mammal::Mammal()
 EOF
 RUN
 
+NAME=ic preserves addresses added to a rebased class
+FILE=bins/elf/dwarf3_cpp.elf
+ARGS=-B 0x10000000
+CMDS=<<EOF
+ic+Mammal.manualMethod size=4 @ 0x10003000
+ic+Mammal..manualField int @ 0x10003010
+ic Mammal~manualMethod
+ic 0 **~manualMethod
+ics~manualMethod
+ick~manual
+ic,klass/str/Mammal,addr/cols/type~0x100030
+ic. @ 0x10003000 ~manualMethod
+ic. @ 0x20003000 ~manualMethod
+icj~{0.methods[4].addr}
+icj~{0.fields[0].addr}
+EOF
+EXPECT=<<EOF
+0x10003000 method Mammal      manualMethod
+'acm Mammal manualMethod 0x10003000
+0x10003000 [Mammal] manualMethod
+klass.Mammal.field.field.manualField=0x10003010
+klass.Mammal.method..manualMethod=0x10003000
+0x10003000 method
+0x10003010 field
+Mammal::manualMethod
+268447744
+268447760
+EOF
+RUN
+
 NAME=ic class address 0 stays 0 with -B
 FILE=bins/mach0/WheresMyBrowser
 ARGS=-B 0x10000000

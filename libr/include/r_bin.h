@@ -239,6 +239,7 @@ typedef uint64_t RBinAttribute;
 #define R_BIN_ATTR_ABSOLUTE (1ULL << 48) // ELF SHN_ABS: a value no rebase moves
 #define R_BIN_ATTR_FIELD_OFFSET (1ULL << 49) // field offset is known, including zero
 #define R_BIN_ATTR_TLS (1ULL << 50) // ELF STT_TLS: an offset in the thread block, not an address
+#define R_BIN_ATTR_FIXED_VADDR (1ULL << 51) // manually supplied virtual address, without load bias
 
 typedef enum {
 	R_BIN_FIELD_KIND_VARIABLE,

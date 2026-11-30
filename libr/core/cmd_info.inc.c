@@ -352,8 +352,11 @@ static void pair(RCore *core, const char *a, const char *b) {
 	r_cons_printf (core->cons, "%s%s%s\n", a, ws, b);
 }
 
-static ut64 rebase_addr(RBinFile *bf, bool va, ut64 paddr, ut64 vaddr) {
-	return va? r_bin_file_get_vaddr (bf, paddr, vaddr): paddr;
+static ut64 rebase_addr(RBinFile *bf, bool va, ut64 paddr, ut64 vaddr, const RBinAttr *attr) {
+	if (!va) {
+		return paddr;
+	}
+	return (attr->flags & R_BIN_ATTR_FIXED_VADDR)? vaddr: r_bin_file_get_vaddr (bf, paddr, vaddr);
 }
 
 static void classdump_keys(RCore *core, RBinFile *bf) {
@@ -371,13 +374,13 @@ static void classdump_keys(RCore *core, RBinFile *bf) {
 		R_VEC_FOREACH (&k->fields, f) {
 			const char *kind = r_bin_field_kindstr (f);
 			const char *fname = r_bin_name_tostring2 (f->name, 'f');
-			const ut64 addr = rebase_addr (bf, iova, f->paddr, f->vaddr);
+			const ut64 addr = rebase_addr (bf, iova, f->paddr, f->vaddr, &f->attr);
 			r_cons_printf (core->cons, "klass.%s.field.%s.%s=0x%" PFMT64x "\n", kname, kind, fname, addr);
 		}
 		R_VEC_FOREACH (&k->methods, m) {
 			char *attr = r_bin_attr_tostring (m->attr.flags, true);
 			const char *mname = r_bin_name_tostring2 (m->name, 'f');
-			const ut64 addr = rebase_addr (bf, iova, m->paddr, m->vaddr);
+			const ut64 addr = rebase_addr (bf, iova, m->paddr, m->vaddr, &m->attr);
 			r_cons_printf (core->cons, "klass.%s.method.%s.%s=0x%" PFMT64x "\n", kname, r_str_get (attr), mname, addr);
 			free (attr);
 		}
@@ -1090,14 +1093,14 @@ static void cmd_ic_comma(RCore *core, const char *input) {
 			const char *kname = r_bin_name_tostring (klass->name);
 			RBinSymbol *method;
 			R_VEC_FOREACH (&klass->methods, method) {
-				char *addr = r_str_newf ("0x%08" PFMT64x, rebase_addr (bf, iova, method->paddr, method->vaddr));
+				char *addr = r_str_newf ("0x%08" PFMT64x, rebase_addr (bf, iova, method->paddr, method->vaddr, &method->attr));
 				const char *origin_str = r_bin_class_origin_tostring (klass->origin);
 				r_table_add_row (t, addr, "method", kname, method->name, origin_str, NULL);
 				free (addr);
 			}
 			RBinField *field;
 			R_VEC_FOREACH (&klass->fields, field) {
-				char *addr = r_str_newf ("0x%08" PFMT64x, rebase_addr (bf, iova, field->paddr, field->vaddr));
+				char *addr = r_str_newf ("0x%08" PFMT64x, rebase_addr (bf, iova, field->paddr, field->vaddr, &field->attr));
 				const char *origin_str = r_bin_class_origin_tostring (klass->origin);
 				r_table_add_row (t, addr, "field", kname, field->name, origin_str, NULL);
 				free (addr);
@@ -1425,6 +1428,7 @@ void cmd_ic_add(RCore *core, const char *input) {
 		f->name = r_bin_name_new (field_name);
 		f->paddr = core->addr;
 		f->vaddr = core->addr;
+		f->attr.flags = R_BIN_ATTR_FIXED_VADDR;
 		f->attr.kind = R_BIN_FIELD_KIND_FIELD;
 		cmd_ic_set_default_lang (core, &f->attr);
 		cmd_ic_field_update (f, tail);
@@ -1488,6 +1492,7 @@ void cmd_ic_add(RCore *core, const char *input) {
 			m->name = r_bin_name_new (method_name);
 			m->paddr = pa;
 			m->vaddr = va;
+			m->attr.flags = R_BIN_ATTR_FIXED_VADDR;
 			cmd_ic_set_default_lang (core, &m->attr);
 			cmd_ic_invalidate_method_cache (core);
 		}
@@ -1688,7 +1693,7 @@ static void cmd_ic0(RCore *core, RBinFile *bf, int mode, PJ *pj, bool is_array, 
 					if (!name) {
 						continue;
 					}
-					r_cons_printf (core->cons, "'acm %s %s 0x%08" PFMT64x "\n", sk, name, rebase_addr (bf, iova, sym->paddr, sym->vaddr));
+					r_cons_printf (core->cons, "'acm %s %s 0x%08" PFMT64x "\n", sk, name, rebase_addr (bf, iova, sym->paddr, sym->vaddr, &sym->attr));
 					free (name);
 				}
 			}
@@ -1709,7 +1714,7 @@ static void cmd_ic0(RCore *core, RBinFile *bf, int mode, PJ *pj, bool is_array, 
 			if (!names_only) {
 				bool first = true;
 				R_VEC_FOREACH (&cls->methods, sym) {
-					r_cons_printf (core->cons, "%s0x%" PFMT64x, first? "": " ", rebase_addr (bf, iova, sym->paddr, sym->vaddr));
+					r_cons_printf (core->cons, "%s0x%" PFMT64x, first? "": " ", rebase_addr (bf, iova, sym->paddr, sym->vaddr, &sym->attr));
 					first = false;
 				}
 			}
@@ -1735,7 +1740,7 @@ static void cmd_ic0(RCore *core, RBinFile *bf, int mode, PJ *pj, bool is_array, 
 					R_VEC_FOREACH (&cls->methods, sym) {
 						char *flags = r_core_bin_attr_tostring (core, sym->attr.flags, true);
 						const char *name = r_bin_name_tostring (sym->name);
-						r_cons_printf (core->cons, "0x%08" PFMT64x " method %s %-4s %s\n", rebase_addr (bf, iova, sym->paddr, sym->vaddr), kname, flags, name);
+						r_cons_printf (core->cons, "0x%08" PFMT64x " method %s %-4s %s\n", rebase_addr (bf, iova, sym->paddr, sym->vaddr, &sym->attr), kname, flags, name);
 						free (flags);
 					}
 				}
@@ -1755,7 +1760,7 @@ static void cmd_ic0(RCore *core, RBinFile *bf, int mode, PJ *pj, bool is_array, 
 				R_VEC_FOREACH (&cls->methods, sym) {
 					char *flags = r_core_bin_attr_tostring (core, sym->attr.flags, true);
 					const char *name = r_bin_name_tostring (sym->name);
-					r_cons_printf (core->cons, "0x%08" PFMT64x " method %s %-4s %s\n", rebase_addr (bf, iova, sym->paddr, sym->vaddr), kname, flags, name);
+					r_cons_printf (core->cons, "0x%08" PFMT64x " method %s %-4s %s\n", rebase_addr (bf, iova, sym->paddr, sym->vaddr, &sym->attr), kname, flags, name);
 					free (flags);
 				}
 			}
@@ -1907,7 +1912,7 @@ static void cmd_ic(RCore *core, const char *input, PJ *pj, bool is_array, bool v
 						r_list_foreach (bo->classes, iter, cls) {
 							const char *kname = r_bin_name_tostring (cls->name);
 							R_VEC_FOREACH (&cls->methods, sym) {
-								ut64 addr = rebase_addr (bf, iova, sym->paddr, sym->vaddr);
+								ut64 addr = rebase_addr (bf, iova, sym->paddr, sym->vaddr, &sym->attr);
 								if (addr == 0 || addr == UT64_MAX) {
 									continue;
 								}
@@ -1927,7 +1932,7 @@ static void cmd_ic(RCore *core, const char *input, PJ *pj, bool is_array, bool v
 						r_list_foreach (bo->classes, iter, cls) {
 							bool first = true;
 							R_VEC_FOREACH (&cls->methods, sym) {
-								r_cons_printf (core->cons, "%s0x%" PFMT64x, first? "": " ", rebase_addr (bf, iova, sym->paddr, sym->vaddr));
+								r_cons_printf (core->cons, "%s0x%" PFMT64x, first? "": " ", rebase_addr (bf, iova, sym->paddr, sym->vaddr, &sym->attr));
 								first = false;
 							}
 							if (!RVecRBinSymbol_empty (&cls->methods)) {
@@ -1949,7 +1954,7 @@ static void cmd_ic(RCore *core, const char *input, PJ *pj, bool is_array, bool v
 							method = NULL;
 							bool nocode_hit = false;
 							R_VEC_FOREACH (&cls->methods, sym) {
-								ut64 at = rebase_addr (bf, iova, sym->paddr, sym->vaddr);
+								ut64 at = rebase_addr (bf, iova, sym->paddr, sym->vaddr, &sym->attr);
 								if (sym->attr.flags & (R_BIN_ATTR_ABSTRACT | R_BIN_ATTR_NATIVE)) {
 									// abstract/native methods have no code,
 									// match only their exact address
