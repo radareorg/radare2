@@ -1459,7 +1459,7 @@ static void rprj_breakpoint_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 
 static void rprj_print_signal_option(RPrjCursor *cur, ut32 signum, ut32 option) {
 	if (!option) {
-		r_strbuf_appendf (cur->out, "'dko %u\n", signum);
+		r_strbuf_appendf (cur->out, "'dko-%u\n", signum);
 	} else if (option & R_DBG_SIGNAL_CONT) {
 		r_strbuf_appendf (cur->out, "'dko %u cont\n", signum);
 	} else if (option & R_DBG_SIGNAL_SKIP) {

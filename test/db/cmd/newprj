@@ -1260,10 +1260,11 @@ mkdir .tmp
 rm .tmp/newprj-signals.prj
 dko 11 skip
 dko 2 cont
-dko 15
+dko-15
 prj save .tmp/newprj-signals.prj > /dev/null
-dko 11
-dko 2
+prj r2 .tmp/newprj-signals.prj~dko-
+dko-11
+dko-2
 dko 15 cont
 prj load .tmp/newprj-signals.prj > /dev/null
 prj load .tmp/newprj-signals.prj > /dev/null
@@ -1274,6 +1275,7 @@ prj diff .tmp/newprj-signals.prj~dko
 rm .tmp/newprj-signals.prj
 EOF
 EXPECT=<<EOF
+'dko-15
 11 SIGSEGV skip
 2 SIGINT cont
 15 SIGTERM
@@ -1289,7 +1291,7 @@ dko 11 skip
 dko 2 cont
 prj save .tmp/newprj-sigdiff.prj > /dev/null
 dko 11 cont
-dko 2
+dko-2
 dko 15 skip
 prj diff .tmp/newprj-sigdiff.prj~dko > .tmp/newprj-sigdiff.r2
 prj open .tmp/newprj-sigdiff.prj > /dev/null

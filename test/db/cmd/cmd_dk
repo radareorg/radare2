@@ -44,7 +44,7 @@ dko
 dkj~{[0]}
 dkj~{[1]}
 dkj~{[10]}
-dko 11
+dko-11
 dko
 EOF
 EXPECT=<<EOF
@@ -54,5 +54,31 @@ EXPECT=<<EOF
 {"signum":"2","name":"SIGINT","option":"cont"}
 {"signum":"11","name":"SIGSEGV","option":"skip"}
 2 SIGINT cont
+EOF
+RUN
+
+NAME=dko queries and resets individual signal options
+FILE=malloc://512
+CMDS=<<EOF
+dko 30
+dko 30 skip
+dko 2 cont
+dko 30
+dko 30
+dko-30
+dko 30
+dko
+dko SIGINT
+dko-SIGINT
+dko SIGINT
+EOF
+EXPECT=<<EOF
+30 SIGPWR
+30 SIGPWR skip
+30 SIGPWR skip
+30 SIGPWR
+2 SIGINT cont
+2 SIGINT cont
+2 SIGINT
 EOF
 RUN

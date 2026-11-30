@@ -234,8 +234,9 @@ static RCoreHelpMessage help_msg_dk = {
 	"dk", " <signal>", "send KILL signal to child",
 	"dk", " <signal>=1", "set signal handler for <signal> in child",
 	"dk?", "<signal>", "name/signum resolver",
-	"dko", "[?] <signal>", "reset skip or cont options for given signal",
-	"dko", " <signal> [|skip|cont]", "on signal SKIP handler or CONT into",
+	"dko", "[?] [signal]", "list signal handling options",
+	"dko", " <signal> <skip|cont>", "set handling options for a signal",
+	"dko-", "<signal>", "reset handling options for a signal",
 	"dkj", "", "list all signal handlers in JSON",
 	NULL
 };
@@ -243,8 +244,9 @@ static RCoreHelpMessage help_msg_dk = {
 static RCoreHelpMessage help_msg_dko = {
 	"Usage:", "dko", " # Signal handling commands",
 	"dko", "", "list existing signal handling",
-	"dko", " [signal]", "clear handling for a signal",
-	"dko", " [signal] [skip|cont]", "set handling for a signal",
+	"dko", " <signal>", "show handling for a signal",
+	"dko", " <signal> <skip|cont>", "set handling for a signal",
+	"dko-", "<signal>", "reset handling to the default",
 	NULL
 };
 
@@ -5138,6 +5140,48 @@ static void r_core_debug_esil(RCore *core, const char *input) {
 	}
 }
 
+static void debug_signal_options(RCore *core, const char *input, bool reset) {
+	char *args = strdup (r_str_trim_head_ro (input));
+	if (!args) {
+		return;
+	}
+	char *sep = strpbrk (args, " \t");
+	const char *option = "";
+	if (sep) {
+		*sep = 0;
+		option = r_str_trim_head_ro (sep + 1);
+	}
+	char *end;
+	const st64 number = strtoll (args, &end, 10);
+	int signum = 0;
+	if (end == args) {
+		signum = r_signal_from_string (args);
+	} else if (!*end && number > 0 && number <= ST32_MAX) {
+		signum = (int)number;
+	}
+	if (signum < 1) {
+		R_LOG_ERROR ("Invalid signal: %s", args);
+	} else if (reset) {
+		if (*option) {
+			R_LOG_ERROR ("Unexpected option when resetting a signal: %s", option);
+		} else {
+			r_debug_signal_setup (core->dbg, signum, 0);
+		}
+	} else if (!*option) {
+		const char *name = sdb_const_getf (core->dbg->sgnls, NULL, "%d", signum);
+		const int opt = r_debug_signal_what (core->dbg, signum);
+		r_cons_printf (core->cons, "%d%s%s%s%s\n", signum, name? " ": "", r_str_get (name),
+			opt & R_DBG_SIGNAL_CONT? " cont": "", opt & R_DBG_SIGNAL_SKIP? " skip": "");
+	} else if (*option == 's') {
+		r_debug_signal_setup (core->dbg, signum, R_DBG_SIGNAL_SKIP);
+	} else if (*option == 'c') {
+		r_debug_signal_setup (core->dbg, signum, R_DBG_SIGNAL_CONT);
+	} else {
+		R_LOG_ERROR ("Invalid option: %s", option);
+	}
+	free (args);
+}
+
 static void r_core_debug_kill(RCore *core, const char *input) {
 	if (!input || *input == '?') {
 		if (input && input[1]) {
@@ -5162,31 +5206,11 @@ static void r_core_debug_kill(RCore *core, const char *input) {
 		case 0: // "dko" - list signal skip/conts
 			print_owned (core, r_debug_signal_list (core->dbg, 1));
 			break;
-		case ' ': // dko SIGNAL
-			if (input[2]) {
-				char *name = strdup (input + 2);
-				int signum = atoi (name);
-				char *p = strchr (name, ' ');
-				if (p) *p++ = 0; /* got SIGNAL and an action */
-				// Actions:
-				//  - pass
-				//  - trace
-				//  - stop
-				if (signum<1) signum = r_signal_from_string (name);
-				if (signum>0) {
-					if (!p || !p[0]) { // stop (the usual)
-						r_debug_signal_setup (core->dbg, signum, 0);
-					} else if (*p == 's') { // skip
-						r_debug_signal_setup (core->dbg, signum, R_DBG_SIGNAL_SKIP);
-					} else if (*p == 'c') { // cont
-						r_debug_signal_setup (core->dbg, signum, R_DBG_SIGNAL_CONT);
-					} else {
-						R_LOG_ERROR ("Invalid option: %s", p);
-					}
-				} else {
-					R_LOG_ERROR ("Invalid signal: %s", input + 2);
-				}
-				free (name);
+		case ' ':
+		case '\t':
+		case '-':
+			if (*r_str_trim_head_ro (input + 2)) {
+				debug_signal_options (core, input + 2, input[1] == '-');
 				break;
 			}
 			/* fall through */
