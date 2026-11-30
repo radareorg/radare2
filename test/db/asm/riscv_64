@@ -20,3 +20,16 @@ a "jalr ra, 8(a0)" e7008500
 ad "jalr a0" e7000500
 ad "jr a5" 67800700
 ad "addi a0, a0, -1" 1305f5ff
+ad "add a0, a1, a2" 3385c500
+ad "sub t0, t1, t2" b3027340
+ad "mul a0, a1, a2" 3385c502
+ad "addw a0, a1, a2" 3b85c500
+ad "addiw a0, a0, 1" 1b051500
+ad "beq a0, a1, 0x10" 6308b500
+ad "bne a0, a1, 0xfffffffffffffffc" e31cb5fe 0x4
+ad "jal ra, 0x118" ef000010 0x18
+ad "j 0x1c" 6ff0dfff 0x20
+ad "ecall" 73000000
+ad "ret" 67800000
+ad "mv a0, a1" 13850500
+ad "li a0, -1" 1305f0ff
