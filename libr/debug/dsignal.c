@@ -64,76 +64,74 @@ R_API void r_debug_signal_init(RDebug *dbg) {
 	}
 }
 
-typedef struct {
-	RStrBuf *sb;
-	RDebug *dbg;
-} SignalContext;
-
-static bool siglistcb(void *p, const char *k, const char *v) {
-	SignalContext *ctx = (SignalContext *)p;
-	RDebug *dbg = ctx->dbg;
-	if (atoi (k) > 0) {
-		int mode = dbg->_mode;
-		int opt = sdb_num_getf (DB, NULL, "cfg.%s", k);
-		if (opt) {
-			r_strbuf_appendf (ctx->sb, "%s %s", k, v);
-			if (opt & R_DBG_SIGNAL_CONT) {
-				r_strbuf_append (ctx->sb, " cont");
-			}
-			if (opt & R_DBG_SIGNAL_SKIP) {
-				r_strbuf_append (ctx->sb, " skip");
-			}
-			r_strbuf_append (ctx->sb, "\n");
-		} else {
-			if (mode == 0) {
-				r_strbuf_appendf (ctx->sb, "%s %s\n", k, v);
-			}
-		}
-	}
-	return true;
+static bool signal_number_key(R_UNUSED void *user, const char *key, R_UNUSED const char *value) {
+	return strtoll (key, NULL, 10) > 0;
 }
 
-static bool siglistjsoncb(void *p, const char *k, const char *v) {
-	SignalContext *ctx = (SignalContext *)p;
-	PJ *pj = ctx->dbg->pj;
-	int opt;
-	if (atoi (k) > 0) {
-		opt = (int)sdb_num_getf (ctx->dbg->sgnls, 0, "cfg.%s", k);
-		pj_o (pj);
-		pj_ks (pj, "signum", k);
-		pj_ks (pj, "name", v);
-		pj_k (pj, "option");
-		if (opt & R_DBG_SIGNAL_CONT) {
-			pj_s (pj, "cont");
-		} else if (opt & R_DBG_SIGNAL_SKIP) {
-			pj_s (pj, "skip");
-		} else {
-			pj_null (pj);
-		}
-		pj_end (pj);
+static int signal_number_cmp(const void *a, const void *b) {
+	const char *left_key = sdbkv_key ((const SdbKv *)a);
+	const char *right_key = sdbkv_key ((const SdbKv *)b);
+	const st64 left = strtoll (left_key, NULL, 10);
+	const st64 right = strtoll (right_key, NULL, 10);
+	if (left == right) {
+		return strcmp (left_key, right_key);
 	}
-	return true;
+	return left < right? -1: 1;
+}
+
+static void signal_list_json(PJ *pj, const char *number, const char *name, int opt) {
+	pj_o (pj);
+	pj_ks (pj, "signum", number);
+	pj_ks (pj, "name", name);
+	pj_k (pj, "option");
+	if (opt & R_DBG_SIGNAL_CONT) {
+		pj_s (pj, "cont");
+	} else if (opt & R_DBG_SIGNAL_SKIP) {
+		pj_s (pj, "skip");
+	} else {
+		pj_null (pj);
+	}
+	pj_end (pj);
 }
 
 R_API char *r_debug_signal_list(RDebug *dbg, int mode) {
-	RStrBuf *sb = r_strbuf_new ("");
-	SignalContext ctx = { sb, dbg };
-	dbg->_mode = mode;
-	switch (mode) {
-	case 0:
-	case 1:
-		sdb_foreach (DB, siglistcb, &ctx);
-		break;
-	case 2:
-		if (dbg->pj) {
-			pj_a (dbg->pj);
-			sdb_foreach (DB, siglistjsoncb, &ctx);
-			pj_end (dbg->pj);
-			r_strbuf_append (sb, pj_string (dbg->pj));
-		}
-		break;
+	PJ *pj = mode == 2? dbg->pj: NULL;
+	if (mode < 0 || (mode > 1 && !pj)) {
+		return strdup ("");
 	}
-	dbg->_mode = 0;
+	RStrBuf *sb = r_strbuf_new ("");
+	SdbList *entries = sdb_foreach_list_filter (DB, signal_number_key, false);
+	ls_sort (entries, signal_number_cmp);
+	if (pj) {
+		pj_a (pj);
+	}
+	SdbListIter *iter;
+	SdbKv *kv;
+	ls_foreach (entries, iter, kv) {
+		const char *number = sdbkv_key (kv);
+		const char *name = sdbkv_value (kv);
+		const int opt = sdb_num_getf (DB, NULL, "cfg.%s", number);
+		if (pj) {
+			signal_list_json (pj, number, name, opt);
+			continue;
+		}
+		if (mode == 1 && !opt) {
+			continue;
+		}
+		r_strbuf_appendf (sb, "%s %s", number, name);
+		if (opt & R_DBG_SIGNAL_CONT) {
+			r_strbuf_append (sb, " cont");
+		}
+		if (opt & R_DBG_SIGNAL_SKIP) {
+			r_strbuf_append (sb, " skip");
+		}
+		r_strbuf_append (sb, "\n");
+	}
+	ls_free (entries);
+	if (pj) {
+		pj_end (pj);
+		r_strbuf_append (sb, pj_string (pj));
+	}
 	return r_strbuf_drain (sb);
 }
 
