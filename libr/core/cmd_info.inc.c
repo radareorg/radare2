@@ -356,7 +356,7 @@ static ut64 rebase_addr(RBinFile *bf, bool va, ut64 paddr, ut64 vaddr, const RBi
 	if (!va) {
 		return paddr;
 	}
-	return (attr->flags & R_BIN_ATTR_FIXED_VADDR)? vaddr: r_bin_file_get_vaddr (bf, paddr, vaddr);
+	return class_member_preserves_vaddr (attr, vaddr)? vaddr: r_bin_file_get_vaddr (bf, paddr, vaddr);
 }
 
 static void classdump_keys(RCore *core, RBinFile *bf) {

@@ -1882,3 +1882,33 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=ic keeps missing Objective-C property virtual addresses
+FILE=bins/mach0/objc-employee
+ARGS=-B 0x200000000
+CMDS=<<EOF
+ick~property.username
+ic,klass/str/Employee,type/str/field,addr/cols
+icj~{0.fields[5].addr}
+e io.va=false
+ick~property.username
+ic,klass/str/Employee,type/str/field,addr/cols~0x00001e53
+EOF
+EXPECT=<<EOF
+klass.Employee.field.property.username=0x0
+addr
+----
+0x00000000
+0x200003328
+0x200003330
+0x200003338
+0x200003340
+0x00000000
+0x00000000
+0x00000000
+0x00000000
+
+0
+klass.Employee.field.property.username=0x1e53
+0x00001e53
+EOF
+RUN

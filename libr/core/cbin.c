@@ -4680,7 +4680,7 @@ static bool is_javaish(RBinFile *bf) {
 }
 
 static ut64 class_member_addr(RBin *bin, ut64 paddr, ut64 vaddr, int va, const RBinAttr *attr) {
-	return (va && (attr->flags & R_BIN_ATTR_FIXED_VADDR))? vaddr: compute_addr (bin, paddr, vaddr, va);
+	return (va && class_member_preserves_vaddr (attr, vaddr))? vaddr: compute_addr (bin, paddr, vaddr, va);
 }
 
 static bool bin_classes(RCore *core, PJ *pj, int mode) {
