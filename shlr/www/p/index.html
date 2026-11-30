@@ -1,137 +1,71 @@
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN"
-"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
-<html xmlns="http://www.w3.org/1999/xhtml">
+<!doctype html>
+<html lang="en">
 <head>
-	<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-	<meta name="language" content="en" />
-
-	<title>radare2</title>
-
-	<link rel="stylesheet" type="text/css" href="./vendors/layout-default-latest.css" />
-	<link rel="stylesheet" type="text/css" href="./vendors/joint.core.min.css" />
-	<link rel="stylesheet" type="text/css" href="./vendors/jquery.onoff.css" />
-
-	<link rel="stylesheet" type="text/css" href="./r2core.css" />
-	<link rel="stylesheet" type="text/css" href="./dependencies.css" />
-
-	<!-- jQuery -->
-	<script type="text/javascript" src="./vendors/jquery.min.js"></script>
-	<script type="text/javascript">
-	// jQuery 3 compatibility for legacy plugins: jquery.layout reads the
-	// .selector property and jquery.onoff registers $.event.fixHooks entries,
-	// all removed in jQuery 3 (event props are lifted natively since 3.4).
-	jQuery.fn.selector = '';
-	jQuery.event.fixHooks = jQuery.event.fixHooks || {};
-	jQuery.event.mouseHooks = jQuery.event.mouseHooks || {
-		props: ('button buttons clientX clientY offsetX offsetY pageX pageY ' +
-			'screenX screenY toElement').split(' ')
-	};
-	</script>
-	<script type="text/javascript" src="./vendors/jquery.scrollTo.min.js"></script>
-	<script type="text/javascript" src="./vendors/jquery.layout-latest.min.js"></script> <!-- Resize pane -->
-	<script type="text/javascript" src="./vendors/jquery-ui.min.js"></script>
-	<script type="text/javascript" src="./vendors/jquery.ui-contextmenu.min.js"></script>
-	<script type="text/javascript" src="./vendors/jquery.onoff.min.js"></script>
-
-	<!-- Other dependencies -->
-	<script type="text/javascript" src="./dependencies.js"></script> <!-- Not reachable with bower -->
-
-	<!-- Panels -->
-	<script type="text/javascript" src="./panels.js"></script>
-
-	<!-- Joint dependencies -->
-	<script type="text/javascript" src="./vendors/lodash.min.js"></script>
-	<script type="text/javascript" src="./vendors/backbone-min.js"></script>
-	<script type="text/javascript" src="./vendors/joint.core.min.js"></script>
-
-	<script type="text/javascript" src="./vendors/graphlib.core.min.js"></script>
-	<script type="text/javascript" src="./vendors/dagre.core.min.js"></script>
-	<script type="text/javascript" src="./vendors/joint.layout.DirectedGraph.min.js"></script>
-
-	<!-- R2 Core -->
-	<script type="text/javascript" src="./r2core.js"></script>
-
-	<!-- Main -->
-	<script type="text/javascript" src="./main.js"></script>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>radare2 · Panels</title>
+	<link rel="stylesheet" href="panels.css">
+	<script defer src="vendors/lodash.min.js"></script>
+	<script defer src="vendors/graphlib.core.min.js"></script>
+	<script defer src="vendors/dagre.core.min.js"></script>
+	<script defer src="panels.js"></script>
+	<script defer src="main.js"></script>
 </head>
 <body>
-
-<!-- SOUTH -->
-<div id="console_panel" class="ui-layout-south ui-widget-content" style="display: none;">
-	<pre id="cmd_output" class="ui-layout-content cmdconsole">
-	</pre>
-	<div id="cmd_input">
-		<input id="command" class="cmdconsole" type="text" value=""/>
-		<label for="command">r2</label>
-	</div>
-</div>
-
-<!-- CENTER -->
-<div id="main_panel" class="ui-layout-center ec_gui_background">
-	<ul style="-moz-border-radius-bottomleft: 0; -moz-border-radius-bottomright: 0;overflow-x:hidden;overflow-y:scroll">
-		<li><a id="disasm_tab_link" href="#disasm_tab"><span>Disassembler</span></a></li>
-		<li><a href="#decompiler_tab"><span>Decompiler</span></a></li>
-		<li><a href="#hex_tab"><span>Hex Dump</span></a></li>
-		<li><a href="#strings_tab"><span>Strings</span></a></li>
-		<li><a href="#comments_tab"><span>Comments</span></a></li>
-		<li><a href="#entropy_tab"><span>Entropy</span></a></li>
-		<li><a href="#types_tab"><span>Types</span></a></li>
-		<li><a href="#settings_tab"><span>Settings</span></a></li>
-		<li><a href="#logs_tab"><span>Logs</span></a></li>
-		<li><a href="#projects_tab"><span>Projects</span></a></li>
-	</ul>
-	<div id="center_panel" class="ui-layout-content ui-widget-content ui-corner-bottom" style="border-top: 0; padding-bottom: 0em;">
-		<div id="disasm_tab"></div>
-		<div id="decompiler_tab" class="side_tab"></div>
-		<div id="hex_tab" class="side_tab"></div>
-		<div id="strings_tab" class="side_tab"></div>
-		<div id="comments_tab" class="side_tab"></div>
-		<div id="entropy_tab" class="side_tab"></div>
-		<div id="settings_tab" class="side_tab"></div>
-		<div id="logs_tab"></div>
-		<div id="projects_tab" class="side_tab"></div>
-		<div id="types_tab" class="side_tab"></div>
-	</div>
-	<div id="history_bar">
-		<h3 class="header-footer ui-state-default ui-corner-all" style="padding: 3px 5px 5px; margin-top: 1ex;" id="history">_</h3>
-		<span id="switch_button">switch view</span>
-	</div>
-</div>
-
-<!-- WEST -->
-<div class="ui-layout-west" style="display: none;">
-	<div class="ui-widget-header" style="border:0px solid; color: white; background:black;text-align:center">
-		<a href=".."><img id="button" src="rlogo-inv.png" border=0/></a>
-	</div>
-	<div id="accordion1" class="basic">
-		<h3 id="functions_label">Functions</h3>
-		<div id="functions"></div>
-		<h3 id="symbols_label">Symbols</h3>
-		<div id="symbols"></div>
-		<h3 id="relocs_label">Relocs</h3>
-		<div id="relocs"></div>
-		<h3 id="imports_label">Imports</h3>
-		<div id="imports"></div>
-		<h3 id="flags_label">Flags</h3>
-		<div id="flags"></div>
-	</div>
-</div>
-
-<!-- EAST -->
-<div class="ui-layout-east" style="display: none;">
-	<div class="ui-layout-content">
-		<div id="accordion2" class="basic">
-			<h3>Information</h3>
-			<div id="information"></div>
-			<h3 id="sections_label">Sections</h3>
-			<div id="sections"></div>
-			<h3 id="notes_label">Project Notes</h3>
-			<div id="notes">
-				<textarea id="pnotes" style="width:100%;height:100%;"></textarea>
-			</div>
+	<header id="toolbar">
+		<a id="brand" href="../" aria-label="radare2 web interfaces">r2 <span>Panels</span></a>
+		<span id="binary-name" class="mono" title=""></span>
+		<form id="seek-form">
+			<button type="button" id="back" title="Back (Alt+Left)" aria-label="Back">←</button>
+			<button type="button" id="forward" title="Forward (Alt+Right)" aria-label="Forward">→</button>
+			<input id="address" aria-label="Address or symbol" placeholder="Address or symbol" spellcheck="false" autocomplete="off" required>
+			<button type="submit">Go</button>
+		</form>
+		<div class="toolbar-actions">
+			<button id="refresh" type="button">Refresh</button>
+			<button id="console-toggle" type="button" aria-controls="console_panel" aria-expanded="false">Console</button>
 		</div>
-	</div>
-</div>
+	</header>
 
+	<main id="workspace">
+		<aside id="navigation" aria-label="Binary navigation">
+			<div class="pane-heading"><h2>Navigation</h2><button type="button" data-collapse="navigation" aria-label="Collapse navigation" title="Collapse navigation">‹</button></div>
+			<div id="navigation-lists"></div>
+		</aside>
+		<div class="splitter" id="navigation-split" role="separator" aria-label="Navigation width" aria-orientation="vertical" aria-controls="navigation" tabindex="0"></div>
+		<section id="main_panel" aria-label="Analysis views">
+			<div id="view-bar">
+				<div id="pane-toggles">
+					<button type="button" data-show="navigation" aria-controls="navigation" aria-label="Show navigation" title="Show navigation">›</button>
+					<button type="button" data-show="inspector" aria-controls="inspector" aria-label="Show inspector" title="Show inspector">‹</button>
+				</div>
+				<div id="view-tabs" role="tablist" aria-label="Analysis views"></div>
+			</div>
+			<div id="center_panel" role="tabpanel" tabindex="0"></div>
+			<nav id="history" aria-label="Seek history"></nav>
+		</section>
+		<div class="splitter" id="inspector-split" role="separator" aria-label="Inspector width" aria-orientation="vertical" aria-controls="inspector" tabindex="0"></div>
+		<aside id="inspector" aria-label="Binary inspector">
+			<div class="pane-heading"><h2>Inspector</h2><button type="button" data-collapse="inspector" aria-label="Collapse inspector" title="Collapse inspector">›</button></div>
+			<div id="inspector-lists">
+				<details name="inspect" id="information" open><summary>Information</summary><div class="detail-body"></div></details>
+				<details name="inspect" id="sections"><summary>Sections</summary><div class="detail-body"></div></details>
+				<details name="inspect" id="notes"><summary>Project Notes</summary><div class="detail-body">
+					<p id="notes-status" class="muted"></p>
+					<textarea id="pnotes" aria-label="Project notes" placeholder="Project notes" rows="8"></textarea>
+					<button id="save-notes" type="button">Save notes</button>
+				</div></details>
+			</div>
+		</aside>
+	</main>
+
+	<div id="console-split" class="splitter" role="separator" aria-label="Console height" aria-orientation="horizontal" aria-controls="console_panel" tabindex="0" hidden></div>
+	<section id="console_panel" aria-label="Command console" hidden>
+		<div class="pane-heading"><h2>Command console</h2><div><button type="button" id="clear-console">Clear</button><button type="button" id="close-console">Close</button></div></div>
+		<pre id="cmd_output" role="log" tabindex="0"></pre>
+		<form id="console-form"><label for="command">r2</label><input id="command" placeholder="Enter an r2 command" spellcheck="false" autocomplete="off"></form>
+	</section>
+	<footer><span id="status" role="status"></span><span id="session-status"></span></footer>
+	<div id="context-menu" role="menu" aria-label="View actions" hidden></div>
 </body>
 </html>
