@@ -21,7 +21,7 @@
 #endif
 #endif
 
-#include <r_core.h>
+#include "private.h"
 
 static char *get_file_in_cur_dir(const char *filepath) {
 	filepath = r_file_basename (filepath);
@@ -297,6 +297,7 @@ static int main_help(int line) {
 	if (line < 2) {
 		printf ("Usage: r2 [-ACdfjLMnNqStuvwzX] [-P patch] [-p prj] [-a arch] [-b bits] [-c cmd]\n"
 		"          [-s addr] [-B baddr] [-m maddr] [-i script] [-e k=v] [--] file|pid|-|--|=\n"
+		"       r2 -C [host:port|uri] | -Cj\n"
 		"       r2 -E [cmd ...]\n");
 	}
 	if (line != 1) {
@@ -318,7 +319,8 @@ static int main_help(int line) {
 			" -b [bits]    set asm.bits\n"
 			" -B [baddr]   set base address for PIE binaries\n"
 			" -c 'cmd..'   execute radare command\n"
-			" -C           file is host:port (alias for -c+=http://%%s/cmd/)\n"
+			" -C [target]  connect to host:port or URI, or list local sessions\n"
+			" -Cj          list local sessions in JSON\n"
 			" -d           debug the executable 'file' or running process 'pid'\n"
 			" -D [backend] enable debug mode (e cfg.debug=true)\n"
 			" -e k=v       evaluate config var\n"
@@ -1405,6 +1407,16 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 		mainr2_fini (&mr);
 		return 0;
 	}
+	if (mr.do_connect && (mr.json || opt.ind >= argc)) {
+		if (opt.ind < argc) {
+			R_LOG_ERROR ("-Cj does not take a target");
+			mainr2_fini (&mr);
+			return 1;
+		}
+		ret = r_main_list_sessions (r, mr.json);
+		mainr2_fini (&mr);
+		return ret;
+	}
 	if (mr.json) {
 		if (mr.qjs_script) {
 			r_core_callf (r, "js %s", mr.qjs_script);
@@ -1468,11 +1480,6 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 
 	if (mr.do_connect) {
 		const char *uri = argv[opt.ind];
-		if (opt.ind >= argc) {
-			R_LOG_ERROR ("Missing URI for -C");
-			mainr2_fini (&mr);
-			return 1;
-		}
 		if (strstr (uri, "://")) {
 			r_core_cmdf (r, "=+ %s", uri);
 		} else {

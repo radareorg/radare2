@@ -23,6 +23,11 @@
 .Op Fl Fl
 .Ar -|--|=|file
 .Nm radare2
+.Fl C
+.Op Ar target
+.Nm radare2
+.Fl Cj
+.Nm radare2
 .Fl E
 .Op Ar cmd ...
 .Sh DESCRIPTION
@@ -60,6 +65,13 @@ force asm.bits (16, 32, 64)
 Specify the base address to be used when loading a new binary. See 'e?bin.baddr'
 .It Fl c Ar cmd
 Execute the given command before giving prompt
+.It Fl C Op Ar target
+Connect to a remote radare2 at the given host:port or URI.
+Without a target, list local sessions as in
+.Ic r2agent -L .
+.It Fl Cj
+List local sessions in JSON, as in
+.Ic r2agent -Lj .
 .It Fl d
 Start in debugger mode
 .It Fl D Ar dbg.backend

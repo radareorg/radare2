@@ -2,7 +2,7 @@
 
 #include "index.h"
 #include <r_main.h>
-#include <r_core.h>
+#include "private.h"
 
 #if __APPLE__ && (__arm__ || __arm64__ || __aarch64__)
 #define USE_IOS_JETSAM 1
@@ -115,14 +115,9 @@ R_API int r_main_r2agent(int argc, const char **argv) {
 			R_LOG_ERROR ("Unable to create RCore instance");
 			return 1;
 		}
-		const char *cmd = list_json? "=lj": "=l";
-		char *out = r_core_cmd_str (core, cmd);
-		if (out) {
-			printf ("%s\n", out);
-			free (out);
-		}
+		ret = r_main_list_sessions (core, list_json);
 		r_core_free (core);
-		return 0;
+		return ret;
 	}
 
 	so.accept_timeout = 0;

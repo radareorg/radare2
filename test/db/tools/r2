@@ -27,6 +27,29 @@ EOF
 EXPECT_ERR=
 RUN
 
+NAME=r2 -C lists an empty session registry
+ARGS=-C
+FILE=--
+ENV=XDG_RUNTIME_DIR=db;TMPDIR=db;TMP=db;TEMP=db
+CMDS=
+EXPECT=<<EOF
+
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=r2 -Cj lists an empty session registry as JSON
+ARGS=-Cj
+FILE=--
+ENV=XDG_RUNTIME_DIR=db;TMPDIR=db;TMP=db;TEMP=db
+CMDS=
+EXPECT=<<EOF
+[]
+
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=r2 minushache
 FILE=malloc://512
 CMDS=<<EOF

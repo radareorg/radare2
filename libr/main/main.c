@@ -3,6 +3,7 @@
 #include <r_main.h>
 #include <r_userconf.h>
 #include <r_lib.h>
+#include "private.h"
 
 R_LIB_VERSION(r_main);
 
@@ -68,6 +69,16 @@ R_API int r_main_cons_fini(RCons *cons, bool own_cons, int rc) {
 		r_cons_free (cons);
 	}
 	return rc;
+}
+
+R_IPI int r_main_list_sessions(RCore *core, bool json) {
+	if (r_core_cmd0 (core, json? "=lj": "=l") < 0) {
+		return 1;
+	}
+	RCons *cons = r_core_get_cons (core);
+	r_cons_newline (cons);
+	r_cons_flush (cons);
+	return 0;
 }
 
 R_API int r_main_version_print(RCons *cons, const char *progname, int mode) {
