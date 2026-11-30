@@ -27,3 +27,28 @@ esil: 1,r0,+=
 family: cpu
 EOF
 RUN
+
+NAME=classic BPF operand metadata
+FILE=malloc://48
+ARGS=-a bpf -b 32
+CMDS=<<EOF
+e arch.decoder=bpf.mr
+wx b100000001000000070000000000000000000000ffffffff020000000f00000002000000100000002800000002000000
+aoj 6~{[0].dsts[0]}
+aoj 6~{[1].srcs[0]}
+aoj 6~{[1].dsts[0]}
+aoj 6~{[2].srcs[0]}
+aoj 6~{[3].dsts[0]}
+aoj 6~{[4].type}
+aoj 6~{[5].dsts[0]}
+EOF
+EXPECT=<<EOF
+{"name":"x","type":"reg","access":"rw"}
+{"name":"a","type":"reg","access":"ro"}
+{"name":"x","type":"reg","access":"rw"}
+{"name":"0xffffffff","type":"imm","access":"ro","imm":4294967295}
+{"name":"m[15]","type":"reg","access":"rw"}
+ill
+{"name":"a","type":"reg","access":"rw"}
+EOF
+RUN

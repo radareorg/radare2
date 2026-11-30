@@ -1015,41 +1015,31 @@ static bool encode(RArchSession *s, RAnalOp *op, ut32 mask) {
 	(op)->ptr = (addr); \
 	(op)->ptrsize = (size);
 
-#define NEW_SRC_DST(op) \
-	src = RVecRArchValue_emplace_back (&(op)->srcs); \
-	dst = RVecRArchValue_emplace_back (&(op)->dsts);
-
-#if 0
-#define SET_REG_SRC_DST(op, _src, _dst) \
-	NEW_SRC_DST ((op)); \
-	src->reg = r_reg_get (anal->reg, (_src), R_REG_TYPE_GPR); \
-	dst->reg = r_reg_get (anal->reg, (_dst), R_REG_TYPE_GPR);
-
-#define SET_REG_DST_IMM(op, _dst, _imm) \
-	NEW_SRC_DST ((op)); \
-	dst->reg = r_reg_get (anal->reg, (_dst), R_REG_TYPE_GPR); \
-	src->imm = (_imm);
-
-#define SET_A_SRC(op) \
-	src = RVecRArchValue_emplace_back (&(op)->srcs); \
-	src->reg = r_reg_get (anal->reg, "A", R_REG_TYPE_GPR);
-
-#define SET_A_DST(op) \
-	dst = RVecRArchValue_emplace_back (&(op)->dsts); \
-	dst->reg = r_reg_get (anal->reg, "A", R_REG_TYPE_GPR);
-#else
-// R2_590 - port to the new RArchValue thing
-#define SET_REG_SRC_DST(op, _src, _dst)
-#define SET_REG_DST_IMM(op, _dst, _imm)
-#define SET_A_SRC(op)
-#define SET_A_DST(op)
-#endif
+static void set_operands(RAnalOp *op, const char *src_reg, const char *dst_reg) {
+	RArchValue *dst = RVecRArchValue_emplace_back (&op->dsts);
+	if (!dst) {
+		return;
+	}
+	if (src_reg || op->val != UT64_MAX) {
+		RArchValue *src = RVecRArchValue_emplace_back (&op->srcs);
+		if (!src) {
+			RVecRArchValue_pop_back (&op->dsts);
+			return;
+		}
+		src->type = src_reg? R_ANAL_VAL_REG: R_ANAL_VAL_IMM;
+		src->access = R_PERM_R;
+		src->reg = src_reg;
+		src->imm = src_reg? 0: op->val;
+	}
+	dst->type = R_ANAL_VAL_REG;
+	dst->access = R_PERM_W;
+	dst->reg = dst_reg;
+}
 
 // (k) >= 0 must also be true, but the value is already unsigned
 #define INSIDE_M(k) ((k) < 16)
 
-#if 0
-static const char *M[] = {
+static const char *const M[] = {
 	"m[0]",
 	"m[1]",
 	"m[2]",
@@ -1067,12 +1057,10 @@ static const char *M[] = {
 	"m[14]",
 	"m[15]"
 };
-#endif
 
 static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	const ut8 *data = op->bytes;
 	const int len = op->size;
-	// RAnalValue *dst, *src;
 	if (len < 8) {
 		return false;
 	}
@@ -1086,7 +1074,7 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	op->jump = UT64_MAX;
 	op->fail = UT64_MAX;
 	op->ptr = UT64_MAX;
-	op->val = -1;
+	op->val = UT64_MAX;
 	op->type = R_ANAL_OP_TYPE_UNK;
 	op->size = 8;
 
@@ -1095,6 +1083,8 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 		(void)disassemble (op, data, len, get_bpf_dialect (a) == R_BPF_DIALECT_EXTENDED);
 	}
 	ut64 gp = a->config->gp; // r_reg_getv (r, "gp");
+	const char *src_reg = NULL;
+	const char *dst_reg = NULL;
 
 	switch (f->code) {
 	case BPF_RET | BPF_A:
@@ -1112,18 +1102,21 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	case BPF_MISC_TAX:
 		op->type = R_ANAL_OP_TYPE_MOV;
-		SET_REG_SRC_DST (op, "a", "x");
+		src_reg = "a";
+		dst_reg = "x";
 		esilprintf (op, "a,x,=");
 		break;
 	case BPF_MISC_TXA:
 		op->type = R_ANAL_OP_TYPE_MOV;
-		SET_REG_SRC_DST (op, "x", "a");
+		src_reg = "x";
+		dst_reg = "a";
 		esilprintf (op, "x,a,=");
 		break;
 	case BPF_ST:
 		if (INSIDE_M (f->k)) {
 			op->type = R_ANAL_OP_TYPE_MOV;
-			SET_REG_SRC_DST (op, "a", M[f->k]);
+			src_reg = "a";
+			dst_reg = M[f->k];
 			esilprintf (op, "a,m[%" PFMT64d "],=", (ut64)f->k);
 		} else {
 			op->type = R_ANAL_OP_TYPE_ILL;
@@ -1132,7 +1125,8 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	case BPF_STX:
 		if (INSIDE_M (f->k)) {
 			op->type = R_ANAL_OP_TYPE_MOV;
-			SET_REG_SRC_DST (op, "x", M[f->k]);
+			src_reg = "x";
+			dst_reg = M[f->k];
 			esilprintf (op, "x,m[%" PFMT64d "],=", (ut64)f->k);
 		} else {
 			op->type = R_ANAL_OP_TYPE_ILL;
@@ -1140,24 +1134,26 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	case BPF_LD_W | BPF_LEN:
 		op->type = R_ANAL_OP_TYPE_MOV;
-		SET_REG_SRC_DST (op, "len", "a");
+		src_reg = "len";
+		dst_reg = "a";
 		esilprintf (op, "%" PFMT64d ",a,=", (ut64)f->k);
 		break;
 	case BPF_LDX | BPF_LEN:
 		op->type = R_ANAL_OP_TYPE_MOV;
-		SET_REG_SRC_DST (op, "len", "x");
+		src_reg = "len";
+		dst_reg = "x";
 		esilprintf (op, "%" PFMT64d ",x,=", (ut64)f->k);
 		break;
 	case BPF_LD_W | BPF_ABS:
 		EMIT_LOAD (op, gp + f->k, 4);
-		SET_A_DST (op);
+		dst_reg = "a";
 		esilprintf (op,
 			"len,%" PFMT64d ",>,?{,0,r0,=,0,$,BREAK,},%" PFMT64d ",[4],a,=",
 			(ut64)f->k + 4, op->ptr);
 		break;
 	case BPF_LD_H | BPF_ABS:
 		EMIT_LOAD (op, gp + f->k, 2);
-		SET_A_DST (op);
+		dst_reg = "a";
 		esilprintf (op,
 			"len,%" PFMT64d ",>,?{,0,r0,=,0,$,BREAK,},"
 			"%" PFMT64d ",[2],a,=",
@@ -1165,7 +1161,7 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	case BPF_LD_B | BPF_ABS:
 		EMIT_LOAD (op, gp + f->k, 1);
-		SET_A_DST (op);
+		dst_reg = "a";
 		esilprintf (op,
 			"len,%" PFMT64d ",>,?{,0,r0,=,0,$,BREAK,},"
 			"%" PFMT64d ",[1],a,=",
@@ -1174,7 +1170,7 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	case BPF_LD_W | BPF_IND:
 		op->type = R_ANAL_OP_TYPE_LOAD;
 		op->ptrsize = 4;
-		SET_A_DST (op);
+		dst_reg = "a";
 		esilprintf (op,
 			"len,%" PFMT64d ",x,+,0xffffffff,&,>,?{,0,r0,=,0,$,BREAK,},"
 			"%" PFMT64d ",x,+,0xffffffff,&,[4],A,=",
@@ -1183,7 +1179,7 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	case BPF_LD_H | BPF_IND:
 		op->type = R_ANAL_OP_TYPE_LOAD;
 		op->ptrsize = 2;
-		SET_A_DST (op);
+		dst_reg = "a";
 		esilprintf (op,
 			"len,%" PFMT64d ",x,+,0xffffffff,&,>,?{,0,r0,=,0,$,BREAK,},"
 			"%" PFMT64d ",x,+,0xffffffff,&,[2],a,=",
@@ -1192,7 +1188,7 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	case BPF_LD_B | BPF_IND:
 		op->type = R_ANAL_OP_TYPE_LOAD;
 		op->ptrsize = 1;
-		SET_A_DST (op);
+		dst_reg = "a";
 		esilprintf (op,
 			"len,%" PFMT64d ",x,+,0xffffffff,&,>,?{,0,r0,=,0,$,BREAK,},"
 			"%" PFMT64d ",x,+,0xffffffff,&,[1],a,=",
@@ -1201,26 +1197,27 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	case BPF_LD | BPF_IMM:
 		op->type = R_ANAL_OP_TYPE_MOV;
 		op->val = f->k;
-		SET_REG_DST_IMM (op, "a", (ut64)f->k);
+		dst_reg = "a";
 		esilprintf (op, "0x%08" PFMT64x ",a,=", (ut64)f->k);
 		break;
 	case BPF_LDX | BPF_IMM:
 		op->type = R_ANAL_OP_TYPE_MOV;
 		op->val = f->k;
-		SET_REG_DST_IMM (op, "x", (ut64)f->k);
+		dst_reg = "x";
 		esilprintf (op, "0x%08" PFMT64x ",x,=", (ut64)f->k);
 		break;
 	case BPF_LDX_B | BPF_MSH:
 		op->type = R_ANAL_OP_TYPE_LOAD;
 		op->ptrsize = 1;
 		op->ptr = gp + f->k;
-		SET_A_DST (op);
+		dst_reg = "x";
 		esilprintf (op, "%" PFMT64d ",[1],0xf,&,4,*,x,=", op->ptr);
 		break;
 	case BPF_LD | BPF_MEM:
 		op->type = R_ANAL_OP_TYPE_MOV;
 		if (INSIDE_M (f->k)) {
-			SET_REG_SRC_DST (op, M[f->k], "a");
+			src_reg = M[f->k];
+			dst_reg = "a";
 			esilprintf (op, "m[%" PFMT64d "],a,=", (ut64)f->k);
 		} else {
 			op->type = R_ANAL_OP_TYPE_ILL;
@@ -1229,7 +1226,8 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	case BPF_LDX | BPF_MEM:
 		op->type = R_ANAL_OP_TYPE_MOV;
 		if (INSIDE_M (f->k)) {
-			SET_REG_SRC_DST (op, M[f->k], "x");
+			src_reg = M[f->k];
+			dst_reg = "x";
 			esilprintf (op, "m[%" PFMT64d "],x,=", (ut64)f->k);
 		} else {
 			op->type = R_ANAL_OP_TYPE_ILL;
@@ -1304,140 +1302,144 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	case BPF_ALU_NEG:
 		op->type = R_ANAL_OP_TYPE_NOT;
 		esilprintf (op, "a,0,-,a,=");
-		SET_REG_SRC_DST (op, "a", "a");
+		src_reg = "a";
+		dst_reg = "a";
 		break;
 	case BPF_ALU_LSH | BPF_X:
 	case BPF_ALU_LSH | BPF_K:
 		op->type = R_ANAL_OP_TYPE_SHL;
+		dst_reg = "a";
 		if (BPF_SRC (f->code) == BPF_K) {
 			op->val = f->k;
-			SET_REG_DST_IMM (op, "a", (ut64)f->k);
 			esilprintf (op, "%" PFMT64d ",a,<<=", (ut64)f->k);
 		} else {
-			SET_REG_SRC_DST (op, "x", "a");
+			src_reg = "x";
 			esilprintf (op, "x,a,<<=");
 		}
 		break;
 	case BPF_ALU_RSH | BPF_X:
 	case BPF_ALU_RSH | BPF_K:
 		op->type = R_ANAL_OP_TYPE_SHR;
+		dst_reg = "a";
 		if (BPF_SRC (f->code) == BPF_K) {
 			op->val = f->k;
-			SET_REG_DST_IMM (op, "a", (ut64)f->k);
 			esilprintf (op, "%" PFMT64d ",a,>>=", (ut64)f->k);
 		} else {
-			SET_REG_SRC_DST (op, "x", "a");
+			src_reg = "x";
 			esilprintf (op, "x,a,>>=");
 		}
 		break;
 	case BPF_ALU_ADD | BPF_X:
 	case BPF_ALU_ADD | BPF_K:
 		op->type = R_ANAL_OP_TYPE_ADD;
+		dst_reg = "a";
 		if (BPF_SRC (f->code) == BPF_K) {
 			op->val = f->k;
-			SET_REG_DST_IMM (op, "a", op->val);
 			esilprintf (op, "%" PFMT64d ",a,+=", op->val);
 		} else {
-			SET_REG_SRC_DST (op, "x", "a");
+			src_reg = "x";
 			esilprintf (op, "x,a,+=");
 		}
 		break;
 	case BPF_ALU_SUB | BPF_X:
 	case BPF_ALU_SUB | BPF_K:
 		op->type = R_ANAL_OP_TYPE_SUB;
+		dst_reg = "a";
 		if (BPF_SRC (f->code) == BPF_K) {
 			op->val = f->k;
-			SET_REG_DST_IMM (op, "a", op->val);
 			esilprintf (op, "%" PFMT64d ",a,-=", op->val);
 
 		} else {
-			SET_REG_SRC_DST (op, "x", "a");
+			src_reg = "x";
 			esilprintf (op, "x,a,-=");
 		}
 		break;
 	case BPF_ALU_MUL | BPF_X:
 	case BPF_ALU_MUL | BPF_K:
 		op->type = R_ANAL_OP_TYPE_MUL;
+		dst_reg = "a";
 		if (BPF_SRC (f->code) == BPF_K) {
 			op->val = f->k;
-			SET_REG_DST_IMM (op, "a", (ut64)f->k);
 			esilprintf (op, "%" PFMT64d ",a,*=", (ut64)f->k);
 		} else {
-			SET_REG_SRC_DST (op, "x", "a");
+			src_reg = "x";
 			esilprintf (op, "x,a,*=");
 		}
 		break;
 	case BPF_ALU_DIV | BPF_X:
 	case BPF_ALU_DIV | BPF_K:
 		op->type = R_ANAL_OP_TYPE_DIV;
+		dst_reg = "a";
 		if (BPF_SRC (f->code) == BPF_K) {
 			op->val = f->k;
-			SET_REG_DST_IMM (op, "a", (ut64)f->k);
 			if (f->k == 0) {
 				esilprintf (op, "0,r0,=,0,$");
 			} else {
 				esilprintf (op, "%" PFMT64d ",a,/=", (ut64)f->k);
 			}
 		} else {
-			SET_REG_SRC_DST (op, "x", "a");
+			src_reg = "x";
 			esilprintf (op, "0,x,==,$z,?{,0,r0,=,0,$,BREAK,},x,a,/=");
 		}
 		break;
 	case BPF_ALU_MOD | BPF_X:
 	case BPF_ALU_MOD | BPF_K:
 		op->type = R_ANAL_OP_TYPE_MOD;
+		dst_reg = "a";
 		if (BPF_SRC (f->code) == BPF_K) {
 			op->val = f->k;
-			SET_REG_DST_IMM (op, "a", (ut64)f->k);
 			if (f->k == 0) {
 				esilprintf (op, "0,r0,=,0,$");
 			} else {
 				esilprintf (op, "%" PFMT64d ",a,%%=", (ut64)f->k);
 			}
 		} else {
-			SET_REG_SRC_DST (op, "x", "a");
+			src_reg = "x";
 			esilprintf (op, "0,x,==,$z,?{,0,r0,=,0,$,BREAK,},x,a,%%=");
 		}
 		break;
 	case BPF_ALU_AND | BPF_X:
 	case BPF_ALU_AND | BPF_K:
 		op->type = R_ANAL_OP_TYPE_AND;
+		dst_reg = "a";
 		if (BPF_SRC (f->code) == BPF_K) {
 			op->val = f->k;
-			SET_REG_DST_IMM (op, "a", (ut64)f->k);
 			esilprintf (op, "%" PFMT64d ",a,&=", (ut64)f->k);
 		} else {
-			SET_REG_SRC_DST (op, "x", "a");
+			src_reg = "x";
 			esilprintf (op, "x,a,&=");
 		}
 		break;
 	case BPF_ALU_OR | BPF_X:
 	case BPF_ALU_OR | BPF_K:
 		op->type = R_ANAL_OP_TYPE_OR;
+		dst_reg = "a";
 		if (BPF_SRC (f->code) == BPF_K) {
 			op->val = f->k;
-			SET_REG_DST_IMM (op, "a", (ut64)f->k);
 			esilprintf (op, "%" PFMT64d ",a,|=", (ut64)f->k);
 		} else {
-			SET_REG_SRC_DST (op, "x", "a");
+			src_reg = "x";
 			esilprintf (op, "x,a,|,a,=");
 		}
 		break;
 	case BPF_ALU_XOR | BPF_X:
 	case BPF_ALU_XOR | BPF_K:
 		op->type = R_ANAL_OP_TYPE_XOR;
+		dst_reg = "a";
 		if (BPF_SRC (f->code) == BPF_K) {
 			op->val = f->k;
-			SET_REG_DST_IMM (op, "a", (ut64)f->k);
 			esilprintf (op, "%" PFMT64d ",a,^=", (ut64)f->k);
 		} else {
-			SET_REG_SRC_DST (op, "x", "a");
+			src_reg = "x";
 			esilprintf (op, "x,a,^=");
 		}
 		break;
 	default:
 		op->type = R_ANAL_OP_TYPE_ILL;
 		break;
+	}
+	if ((mask & R_ARCH_OP_MASK_VAL) && dst_reg) {
+		set_operands (op, src_reg, dst_reg);
 	}
 	return op->size;
 }

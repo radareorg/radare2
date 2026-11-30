@@ -3014,7 +3014,8 @@ static char *anal_op_mask(int size, int prefix) {
 
 static void core_anal_bytes(RCore *core, const ut8 *buf, int len, int nops, int fmt) {
 	r_core_seek_arch_bits (core, core->addr);
-	if (!core->anal->arch->session) {
+	RArchSession *session = core->anal->arch->session;
+	if (!session) {
 		return;
 	}
 	const bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (core->rasm->config);
@@ -3038,10 +3039,11 @@ static void core_anal_bytes(RCore *core, const ut8 *buf, int len, int nops, int 
 	}
 	const bool smart_mask = r_config_get_b (core->config, "anal.mask");
 	const bool stateful = core->anal->opt.stateful;
+	const bool operand_values = fmt == 'j' && session->plugin && !strcmp (session->plugin->meta.name, "bpf.mr");
 	const ut32 opmask = R_ARCH_OP_MASK_ESIL | R_ARCH_OP_MASK_OPEX | R_ARCH_OP_MASK_HINT | R_ARCH_OP_MASK_DISASM
-		| (stateful? R_ARCH_OP_MASK_STATEFUL: 0);
+		| (operand_values? R_ARCH_OP_MASK_VAL: 0) | (stateful? R_ARCH_OP_MASK_STATEFUL: 0);
 	if (stateful) {
-		r_arch_session_reset (core->anal->arch->session);
+		r_arch_session_reset (session);
 	}
 	for (i = idx = ret = 0; idx < len && (!nops || (nops && i < nops)); i++, idx += ret) {
 		addr = core->addr + idx;
