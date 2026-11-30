@@ -1627,6 +1627,10 @@ static VariableLocation *parse_dwarf_location(Context *ctx, const RBinDwarfAttrV
 			}
 			/* The single operand of the DW_OP_bregn operations provides
 			signed LEB128 offset from the specified register.  */
+			if (reg_name) {
+				// a value combining several registers lives in none of them
+				return NULL;
+			}
 			reg_num = block.data[i] - DW_OP_breg0; // get the reg number
 			const ut8 *buffer = &block.data[++i];
 			offset = r_sleb128 (&buffer, &block.data[block.length]);
@@ -1637,6 +1641,9 @@ static VariableLocation *parse_dwarf_location(Context *ctx, const RBinDwarfAttrV
 		}
 		case DW_OP_bregx: {
 			if (i == block.length - 1) {
+				return NULL;
+			}
+			if (reg_name) {
 				return NULL;
 			}
 			/* 2 operands, reg_number, offset*/

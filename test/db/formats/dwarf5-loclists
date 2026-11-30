@@ -25,6 +25,7 @@ var int r @ rax
 EOF
 RUN
 
+# z is breg0+breg1 (x0+x1, stack_value) over most of work: it lives in no register, so it gets no var
 NAME=DWARF 5 loclists: variables located through DW_FORM_sec_offset (gcc)
 FILE=bins/elf/dwarf/loclists-aarch64-gcc
 CMDS=<<EOF
@@ -36,7 +37,7 @@ id~offset_pair 0x4000e
 EOF
 EXPECT=<<EOF
 arg int b @ x1
-var int z @ x0
+var int y @ x0
 var int x @ x2
 var int64_t var_10h @ sp+0x0
 var int64_t var_10h_2 @ sp+0x8
