@@ -157,3 +157,47 @@ size : 8
 size : 2
 EOF
 RUN
+
+NAME=idd preserves dimensions and separate member counts
+FILE=malloc://64
+CMDS=<<EOF
+e asm.bits=64
+tk Matrix=struct
+tk struct.Matrix=grid,rows,ptr,blocks
+tk struct.Matrix.grid=int[2][3],0,0
+tk struct.Matrix.rows=int (*)[3],24,2
+tk struct.Matrix.ptr=int (*)[3],40,0
+tk struct.Matrix.blocks=int[3],48,2
+iddt Matrix~size
+iddt Matrix.grid
+iddt Matrix.rows
+iddd Matrix
+idddj Matrix~{members[0].array_dimension[1]}
+idddj Matrix~{members[1].size}
+idddj Matrix~{members[1].array_dimension[0]}
+idddj Matrix~{members[2].array}
+idddj Matrix~{members[3].size}
+idddj Matrix~{members[3].array_dimension[0]}
+idddj Matrix~{members[3].array_dimension[1]}
+EOF
+EXPECT=<<EOF
+size : 72
+type : int [2][3]
+size : 24
+type : int (*[2])[3]
+size : 16
+struct Matrix {
+  int grid[2][3];
+  int (*rows[2])[3];
+  int (*ptr)[3];
+  int blocks[2][3];
+};
+3
+16
+2
+false
+24
+2
+3
+EOF
+RUN
