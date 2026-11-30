@@ -184,3 +184,11 @@ st.h [a15]0x50cc, d15
 st.w [a15]0x50cc, d15
 EOF
 RUN
+
+NAME=TriCore jeq default cpu
+FILE=malloc://512
+CMDS=!rasm2 -a tricore -d be22
+EXPECT=<<EOF
+jeq d15, d2, 0x00000024
+EOF
+RUN

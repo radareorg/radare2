@@ -37,7 +37,10 @@ static int cpu_to_mach(char *cpu_type) {
 			return TRICORE_PCP2;
 		}
 	}
-	return TRICORE_RIDER_B;
+	// Default to the V2 ISA (a superset of RIDER_B/D) so that newer
+	// instructions such as `jeq` are disassembled instead of reported
+	// as `invalid` when no explicit CPU is selected. See issue #15912.
+	return TRICORE_V2;
 }
 
 static int tricore_buffer_read_memory(bfd_vma memaddr, bfd_byte *myaddr, ut32 length, struct disassemble_info *info) {
