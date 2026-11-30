@@ -489,3 +489,22 @@ ENTER with unsigned allocation
 000d462301000000
 EOF
 RUN
+
+NAME=x86 zydis level-zero enter keeps the frame pointer symbolic in pdo
+REQUIRE=zydis
+FILE=malloc://32
+ARGS=-a x86.zydis -b 64
+CMDS=<<EOF
+wx 66c8100000
+pdo 1~bp =
+wx c8100000
+pdo 1~bp =
+e asm.bits=32
+pdo 1~bp =
+EOF
+EXPECT=<<EOF
+  bp = sp;
+  rbp = rsp;
+  ebp = esp;
+EOF
+RUN
