@@ -1805,13 +1805,15 @@ static void set_enter_esil(RAnalOp *op, const ZydisDecodedInstruction *insn, con
 	const char *frame_sp = sp_reg (insn->operand_width);
 	const char *stack_bp = bp_reg (insn->stack_width);
 	const ut64 stack_mask = UT64_MAX >> (64 - insn->stack_width);
+	const bool snapshot = level > 0;
 	int i;
-	esilprintf (op, "%d,%s,-=,%s,%s,=[%d],%s,NUM", slot_size, sp, frame_bp, sp, slot_size, frame_sp);
+	esilprintf (op, "%d,%s,-=,%s,%s,=[%d],%s%s",
+		slot_size, sp, frame_bp, sp, slot_size, frame_sp, snapshot? ",NUM": "");
 	for (i = 1; i < level; i++) {
 		r_strbuf_appendf (&op->esil, ",%d,%s,-,0x%" PFMT64x ",&,[%d]", i * slot_size, stack_bp, stack_mask, slot_size);
 		r_strbuf_appendf (&op->esil, ",%d,%s,-=,%s,=[%d]", slot_size, sp, sp, slot_size);
 	}
-	if (level) {
+	if (snapshot) {
 		r_strbuf_appendf (&op->esil, ",%d,%s,-=,DUP,%s,=[%d]", slot_size, sp, sp, slot_size);
 	}
 	r_strbuf_appendf (&op->esil, ",%s,=,%" PFMT64u ",%s,-=", frame_bp, ops[0].imm.value.u, sp);
