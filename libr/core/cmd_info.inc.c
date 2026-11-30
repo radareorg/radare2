@@ -2978,7 +2978,9 @@ static ut64 idd_read_num(RCore *core, ut64 addr, ut64 size) {
 	if (!r_io_read_at (core->io, addr, buf, size)) {
 		return 0;
 	}
-	return r_read_ble (buf, r_config_get_b (core->config, "cfg.bigendian"), size * 8);
+	const bool be = r_config_get_b (core->config, "cfg.bigendian");
+	const ut64 value = r_read_ble64 (buf, be);
+	return be? value >> ((sizeof (buf) - size) * 8): value;
 }
 
 static bool idd_resolve_path(RCore *core, const char *path, ut64 *addr, char **type) {

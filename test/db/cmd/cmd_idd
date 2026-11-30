@@ -97,3 +97,31 @@ ERROR: Cannot read a type of unknown or zero size
 ERROR: Cannot read a type of unknown or zero size
 EOF
 RUN
+
+NAME=iddv decodes odd-width fields in both byte orders
+FILE=malloc://64
+CMDS=<<EOF
+"td struct Odd { char a[3]; char b[5]; char c[6]; char d[7]; };"
+wx 010203010203040501020304050601020304050607
+e cfg.bigendian=false
+iddv Odd.a
+iddv Odd.b
+iddv Odd.c
+iddv Odd.d
+e cfg.bigendian=true
+iddv Odd.a
+iddv Odd.b
+iddv Odd.c
+iddv Odd.d
+EOF
+EXPECT=<<EOF
+0x30201
+0x504030201
+0x60504030201
+0x7060504030201
+0x10203
+0x102030405
+0x10203040506
+0x1020304050607
+EOF
+RUN
