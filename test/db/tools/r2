@@ -50,6 +50,21 @@ EOF
 EXPECT_ERR=
 RUN
 
+NAME=Connect to the last session with an empty registry
+FILE=malloc://512
+ENV=XDG_RUNTIME_DIR=db;TMPDIR=db;TMP=db;TEMP=db
+CMDS=<<EOF
+=lc
+?e local command
+EOF
+EXPECT=<<EOF
+local command
+EOF
+EXPECT_ERR=<<EOF
+ERROR: No local r2 webserver found. Start one with =h&
+EOF
+RUN
+
 NAME=r2 minushache
 FILE=malloc://512
 CMDS=<<EOF

@@ -297,7 +297,7 @@ static int main_help(int line) {
 	if (line < 2) {
 		printf ("Usage: r2 [-ACdfjLMnNqStuvwzX] [-P patch] [-p prj] [-a arch] [-b bits] [-c cmd]\n"
 		"          [-s addr] [-B baddr] [-m maddr] [-i script] [-e k=v] [--] file|pid|-|--|=\n"
-		"       r2 -C [host:port|uri] | -Cj\n"
+		"       r2 -C [host:port|uri] | -CC | -Cj\n"
 		"       r2 -E [cmd ...]\n");
 	}
 	if (line != 1) {
@@ -320,6 +320,7 @@ static int main_help(int line) {
 			" -B [baddr]   set base address for PIE binaries\n"
 			" -c 'cmd..'   execute radare command\n"
 			" -C [target]  connect to host:port or URI, or list local sessions\n"
+			" -CC          connect to the last local r2 webserver listed by -C\n"
 			" -Cj          list local sessions in JSON\n"
 			" -d           debug the executable 'file' or running process 'pid'\n"
 			" -D [backend] enable debug mode (e cfg.debug=true)\n"
@@ -817,6 +818,7 @@ typedef struct {
 	int debug;
 	int zflag;
 	bool do_connect;
+	bool connect_last;
 	bool fullfile;
 	bool zerosep;
 	int help;
@@ -1129,6 +1131,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 			r_list_append (mr.cmds, (void *)strdup (opt.arg));
 			break;
 		case 'C':
+			mr.connect_last = mr.do_connect;
 			mr.do_connect = true;
 			break;
 		case 'd':
@@ -1407,7 +1410,12 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 		mainr2_fini (&mr);
 		return 0;
 	}
-	if (mr.do_connect && (mr.json || opt.ind >= argc)) {
+	if (mr.connect_last && (mr.json || opt.ind < argc)) {
+		R_LOG_ERROR ("-CC takes no target or -j");
+		mainr2_fini (&mr);
+		return 1;
+	}
+	if (mr.do_connect && !mr.connect_last && (mr.json || opt.ind >= argc)) {
 		if (opt.ind < argc) {
 			R_LOG_ERROR ("-Cj does not take a target");
 			mainr2_fini (&mr);
@@ -1478,7 +1486,14 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 
 	r_bin_force_plugin (r->bin, mr.forcebin);
 
-	if (mr.do_connect) {
+	if (mr.connect_last) {
+		if (r_core_call (r, "=lc") != R_CMD_RC_SUCCESS) {
+			mainr2_fini (&mr);
+			return 1;
+		}
+		free (mr.pfile);
+		mr.pfile = strdup ("malloc://512");
+	} else if (mr.do_connect) {
 		const char *uri = argv[opt.ind];
 		if (strstr (uri, "://")) {
 			r_core_cmdf (r, "=+ %s", uri);
@@ -1593,7 +1608,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 			mainr2_fini (&mr);
 			return 1;
 		}
-	} else if (!mr.project_name && (opt.ind < argc || strcmp (argv[opt.ind - 1], "--"))) {
+	} else if (!mr.project_name && (opt.ind < argc || mr.connect_last || strcmp (argv[opt.ind - 1], "--"))) {
 		if (mr.asmarch) {
 			r_config_set (r->config, "asm.arch", mr.asmarch);
 		}

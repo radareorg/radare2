@@ -122,6 +122,7 @@ static RCoreHelpMessage help_msg_equal_l = {
 	"=l", "", "list all available sessions",
 	"=l", " [name]", "give a name to the current session",
 	"=l", "-", "stop listening in background",
+	"=l", "c", "connect to the last local r2 webserver listed by =l",
 	"=l", "l", "start a new session: listening for commands in background",
 	NULL
 };
@@ -1090,10 +1091,21 @@ static void session_listen(RCore *core) {
 	}
 }
 
-static void session_list(RCore *core, int mode) {
+static int session_web_port(const char *uri) {
+	const char *port = r_str_startswith (uri, "r2web://")? strrchr (uri, ':'): NULL;
+	if (!port || !isdigit ((ut8)port[1])) {
+		return 0;
+	}
+	char *end;
+	const ut64 value = strtoul (port + 1, &end, 10);
+	return value && value <= UT16_MAX && (!strcmp (end, "/cmd") || !strcmp (end, "/cmd/"))? (int)value: 0;
+}
+
+static int session_list(RCore *core, int mode) {
 	char *tmpdir = r_file_tmpdir ();
 	char *tmpdir_r2 = r_str_newf ("%s/r2", tmpdir);
 	char *file;
+	int last_web_port = 0;
 	PJ *pj = NULL;
 	if (mode == 'j') {
 		pj = r_core_pj_new (core);
@@ -1117,29 +1129,32 @@ static void session_list(RCore *core, int mode) {
 #endif
 				if (show) {
 					/* Parse URI and filename from data (format: uri#filename) */
-					char *uri = strdup (data);
-					char *filename = "";
-					char *hash = strchr (uri, '#');
+					const char *filename = "";
+					char *hash = strchr (data, '#');
 					if (hash) {
 						*hash = '\0';
 						filename = hash + 1;
 					}
 
-					if (pj) {
+					if (mode == 'c') {
+						// r2agent publishes its control listener without a file separator.
+						const int port = hash? session_web_port (data): 0;
+						if (port) {
+							last_web_port = port;
+						}
+					} else if (pj) {
 						pj_o (pj);
-						pj_ks (pj, "uri", uri);
+						pj_ks (pj, "uri", data);
 						pj_kn (pj, "pid", fpid);
 						pj_ks (pj, "file", filename);
 						pj_end (pj);
+					} else if (*filename) {
+						r_cons_printf (core->cons, "r2 %s # pid %d (%s)\n", data, fpid, filename);
 					} else {
-						if (*filename) {
-							r_cons_printf (core->cons, "r2 %s # pid %d (%s)\n", uri, fpid, filename);
-						} else {
-							r_cons_printf (core->cons, "r2 %s # pid %d\n", uri, fpid);
-						}
+						r_cons_printf (core->cons, "r2 %s # pid %d\n", data, fpid);
 					}
-					free (uri);
 				}
+				free (data);
 			}
 			free (ffn);
 		}
@@ -1153,6 +1168,23 @@ static void session_list(RCore *core, int mode) {
 	r_list_free (files);
 	free (tmpdir_r2);
 	free (tmpdir);
+	return last_web_port;
+}
+
+static int session_connect_last(RCore *core) {
+	const int port = session_list (core, 'c');
+	if (!port) {
+		R_LOG_ERROR ("No local r2 webserver found. Start one with =h&");
+		return R_CMD_RC_FAILURE;
+	}
+	const RSocket *previous = core->rtr_host[core->rtr_n].fd;
+	char *uri = r_str_newf ("http://127.0.0.1:%d/cmd/", port);
+	r_core_rtr_add (core, uri);
+	free (uri);
+	if (core->rtr_host[core->rtr_n].fd == previous) {
+		return R_CMD_RC_FAILURE;
+	}
+	return r_core_callf (core, "=!=%d", core->rtr_n);
 }
 
 static bool cmd_http(RCmdContext *ctx) {
@@ -1201,6 +1233,8 @@ static int cmd_rap(void *data, const char *input) {
 		case 'j': // "=lj"
 			session_list (core, 'j');
 			break;
+		case 'c': // "=lc"
+			return session_connect_last (core);
 		case 'l': // "=ll"
 			session_listen (core);
 			break;

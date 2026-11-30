@@ -26,6 +26,8 @@
 .Fl C
 .Op Ar target
 .Nm radare2
+.Fl CC
+.Nm radare2
 .Fl Cj
 .Nm radare2
 .Fl E
@@ -69,6 +71,10 @@ Execute the given command before giving prompt
 Connect to a remote radare2 at the given host:port or URI.
 Without a target, list local sessions as in
 .Ic r2agent -L .
+.It Fl CC
+Connect to the last local radare2 webserver in the
+.Fl C
+listing.
 .It Fl Cj
 List local sessions in JSON, as in
 .Ic r2agent -Lj .
