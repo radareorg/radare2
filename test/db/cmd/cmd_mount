@@ -63,6 +63,7 @@ EXPECT=<<EOF2
 | mg /foo [offset [size]]                    dump file to disk; size 0 reads to EOF (supports base64:)
 | mg /directory                              recursively dump a directory into the current directory
 | mgx /mount id output|- [chain|contiguous]  recover an entry; retain and report readable partial output
+| mgv version:ref output|-                   export a file version referenced by mivj
 0x0
 EOF2
 EXPECT_ERR=
