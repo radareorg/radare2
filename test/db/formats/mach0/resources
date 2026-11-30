@@ -100,3 +100,16 @@ EXPECT=<<EOF
 344ff83731cf267051684701da4e8cc23083966c
 EOF
 RUN
+
+NAME=Mach-O embedded plist with a limited section list
+FILE=bins/mach0/libswiftCoreFoundation.dylib
+ARGS=-a arm -b64 -e bin.limit=1 -e bin.relocs=false -e log.level=0
+CMDS=<<EOF
+iSj
+iuj~{0.name}
+EOF
+EXPECT=<<EOF
+[]
+7.__TEXT.__info_plist
+EOF
+RUN

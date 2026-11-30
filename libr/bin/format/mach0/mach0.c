@@ -1970,7 +1970,6 @@ static int init_items(struct MACH0_(obj_t) * mo) {
 	mo->uuidn = 0;
 	mo->os = 0;
 	mo->has_crypto = false;
-	mo->segments_vec = NULL;
 	RVecMach0Lib_init (&mo->libs_cache);
 
 	if (mo->hdr.sizeofcmds > 0 && fits_in (mo->size, cmds_begin, mo->hdr.sizeofcmds)) {
@@ -2450,16 +2449,22 @@ static const char *mach0_signing_class(struct MACH0_(obj_t) * mo);
 
 // Detects the __RESTRICT/__restrict section that dyld uses to mark a binary
 // as restricted (DYLD_* environment variables are ignored for such binaries).
-static bool mach0_has_restrict_section(struct MACH0_(obj_t) * mo) {
-	ut32 i;
+static void set_restrict_info(struct MACH0_(obj_t) *mo) {
+	bool restricted = false;
+	int i;
 	for (i = 0; i < mo->nsects; i++) {
-		struct MACH0_(section) *sect = &mo->sects[i];
-		if (!strncmp (sect->segname, "__RESTRICT", 16) &&
-			!strncmp (sect->sectname, "__restrict", 16)) {
-			return true;
+		const struct MACH0_(section) *sect = &mo->sects[i];
+		char name[sizeof (sect->sectname) + 1] = {0};
+		memcpy (name, sect->sectname, sizeof (sect->sectname));
+		if (strstr (name, "restrict") || strstr (name, "RESTRICT")) {
+			mo->has_libinjprot = true;
+		}
+		if (!strncmp (sect->segname, "__RESTRICT", sizeof (sect->segname))
+				&& !strncmp (sect->sectname, "__restrict", sizeof (sect->sectname))) {
+			restricted = true;
 		}
 	}
-	return false;
+	sdb_bool_set (mo->kv, "mach0.restrict", restricted, 0);
 }
 
 static bool init(struct MACH0_(obj_t) * mo) {
@@ -2478,7 +2483,7 @@ static bool init(struct MACH0_(obj_t) * mo) {
 	}
 	sdb_bool_set (mo->kv, "mach0.app_extension_safe",
 		(mo->hdr.flags & MH_APP_EXTENSION_SAFE) != 0, 0);
-	sdb_bool_set (mo->kv, "mach0.restrict", mach0_has_restrict_section (mo), 0);
+	set_restrict_info (mo);
 	return true;
 }
 
@@ -2514,8 +2519,6 @@ void *MACH0_(mach0_free)(struct MACH0_(obj_t) * mo) {
 	if (mo->sections_loaded) {
 		RVecSection_fini (&mo->sections_cache);
 	}
-	RVecSegment_free (mo->segments_vec);
-	mo->segments_vec = NULL;
 	if (mo->relocs_loaded) {
 		r_skiplist_free (mo->relocs_cache);
 	}
@@ -2667,96 +2670,85 @@ static const char *macho_section_type_tostring(int flags) {
 	return "";
 }
 
-RVecSegment *MACH0_(get_segments_vec)(RBinFile *bf, struct MACH0_(obj_t) * mo) {
-	if (mo->segments_vec) {
-		return mo->segments_vec;
-	}
-
-	mo->segments_vec = RVecSegment_new ();
-
-	/* for core files */
-	if (mo->nsegs > 0) {
-		if (RVecSegment_reserve (mo->segments_vec, mo->nsegs)) {
-			size_t i;
-			for (i = 0; i < mo->nsegs; i++) {
-				struct MACH0_(segment_command) *seg = &mo->segs[i];
-				if (!seg->initprot) {
-					continue;
-				}
-
-				RBinSection *s = RVecSegment_emplace_back (mo->segments_vec);
-				memset (s, 0, sizeof (RBinSection)); // XXX redundant?
-
-				s->vaddr = seg->vmaddr;
-				s->vsize = seg->vmsize;
-				s->size = seg->filesize;
-				s->paddr = seg->fileoff;
-				s->paddr += bf->bo->boffset;
-				// TODO s->flags = seg->flags;
-				s->name = r_str_ndup (seg->segname, 16);
-				s->is_segment = true;
-				r_str_filter (s->name, -1);
-				s->perm = prot2perm (seg->initprot);
-				s->add = true;
+R_OWNED char *MACH0_(section_name)(struct MACH0_(obj_t) *mo, int index, ut32 *perm) {
+	const struct MACH0_(section) *sect = &mo->sects[index];
+	const char *segname = mo->nsegs > 0? mo->segs[0].segname: sect->segname;
+	int i;
+	for (i = 0; i < mo->nsegs; i++) {
+		const struct MACH0_(segment_command) *seg = &mo->segs[i];
+		if (sect->addr >= seg->vmaddr && sect->addr - seg->vmaddr < seg->vmsize) {
+			segname = seg->segname;
+			if (perm) {
+				*perm = prot2perm (seg->initprot);
 			}
+			break;
 		}
 	}
+	return r_str_newf ("%d.%.16s.%.16s", index, segname, sect->sectname);
+}
 
+bool MACH0_(load_sections_vec)(RBinFile *bf) {
+	R_RETURN_VAL_IF_FAIL (bf && bf->bo && bf->bo->bin_obj, false);
+	RBinObject *bo = bf->bo;
+	struct MACH0_(obj_t) *mo = bo->bin_obj;
+	RVecRBinSection *sections = &bo->sections_vec;
+	RVecRBinSection_clear (sections);
+	size_t count;
+	if (r_add_overflow_size_t (mo->nsegs, mo->nsects, &count)
+			|| !RVecRBinSection_reserve (sections, count)) {
+		return false;
+	}
+	int i;
+	for (i = 0; i < mo->nsegs; i++) {
+		const struct MACH0_(segment_command) *seg = &mo->segs[i];
+		if (!seg->initprot) {
+			continue;
+		}
+		RBinSection *s = RVecRBinSection_emplace_back (sections);
+		*s = (RBinSection){
+			.vaddr = seg->vmaddr,
+			.vsize = seg->vmsize,
+			.size = seg->filesize,
+			.paddr = (ut64)seg->fileoff + bo->boffset,
+			.name = r_str_ndup (seg->segname, sizeof (seg->segname)),
+			.is_segment = true,
+			.perm = prot2perm (seg->initprot),
+			.add = true,
+		};
+		if (!s->name) {
+			goto fail;
+		}
+		r_str_filter (s->name, -1);
+	}
 	const int ws = R_BIN_MACH0_WORD_SIZE;
-	if (mo->nsects > 0) {
-		const int last_section = R_MIN (mo->nsects, MACHO_MAX_SECTIONS);
-		const ut64 total_size = RVecSegment_length (mo->segments_vec) + last_section;
-		if (RVecSegment_reserve (mo->segments_vec, total_size)) {
-			size_t i;
-			for (i = 0; i < last_section; i++) {
-				RBinSection *s = RVecSegment_emplace_back (mo->segments_vec);
-				memset (s, 0, sizeof (RBinSection)); // XXX redundant?
-
-				struct MACH0_(section) *sect = &mo->sects[i];
-				s->vaddr = (ut64)sect->addr;
-				s->vsize = (ut64)sect->size;
-				s->is_segment = false;
-				s->size = (sect->flags == S_ZEROFILL)? 0: (ut64)sect->size;
-				s->type = macho_section_type_tostring (sect->flags);
-				s->flags = sect->flags;
-				s->paddr = (ut64)sect->offset + bf->bo->boffset;
-
-				int segment_index = 0;
-				size_t j;
-				for (j = 0; j < mo->nsegs; j++) {
-					struct MACH0_(segment_command) *seg = &mo->segs[j];
-					if (s->vaddr >= seg->vmaddr &&
-						s->vaddr < (seg->vmaddr + seg->vmsize)) {
-						s->perm = prot2perm (seg->initprot);
-						segment_index = j;
-						break;
-					}
-				}
-
-				char *section_name = r_str_ndup (sect->sectname, 16);
-				char *segment_name = r_str_newf ("%u.%.16s", (ut32)i, mo->segs[segment_index].segname);
-				s->name = r_str_newf ("%s.%s", segment_name, section_name);
-				if (strstr (s->name, "__const")) {
-					s->format = r_str_newf ("Cd %d %" PFMT64d, ws, s->size / ws);
-				}
-
-				s->is_data = is_data_section (s);
-				if (strstr (section_name, "interpos") || strstr (section_name, "__mod_")) {
-					free (s->format);
-					s->format = r_str_newf ("Cd %d[%" PFMT64d "]", ws, s->vsize / ws);
-				}
-				// https://github.com/radareorg/ideas/issues/104
-				// https://stackoverflow.com/questions/29665371/compiling-a-binary-immune-to-library-redirection-on-mac-os-x
-				if (strstr (section_name, "restrict") || strstr (section_name, "RESTRICT")) {
-					mo->has_libinjprot = true;
-				}
-				free (segment_name);
-				free (section_name);
-			}
+	for (i = 0; i < mo->nsects; i++) {
+		const struct MACH0_(section) *sect = &mo->sects[i];
+		RBinSection *s = RVecRBinSection_emplace_back (sections);
+		*s = (RBinSection){
+			.vaddr = sect->addr,
+			.vsize = sect->size,
+			.size = sect->flags == S_ZEROFILL? 0: sect->size,
+			.type = macho_section_type_tostring (sect->flags),
+			.flags = sect->flags,
+			.paddr = (ut64)sect->offset + bo->boffset,
+		};
+		s->name = MACH0_(section_name) (mo, i, &s->perm);
+		if (!s->name) {
+			goto fail;
 		}
+		char name[sizeof (sect->sectname) + 1] = {0};
+		memcpy (name, sect->sectname, sizeof (sect->sectname));
+		if (strstr (name, "interpos") || strstr (name, "__mod_")) {
+			s->format = r_str_newf ("Cd %d[%" PFMT64d "]", ws, s->vsize / ws);
+		} else if (strstr (s->name, "__const")) {
+			s->format = r_str_newf ("Cd %d %" PFMT64d, ws, s->size / ws);
+		}
+		s->is_data = is_data_section (s);
 	}
-
-	return mo->segments_vec;
+	return true;
+fail:
+	RVecRBinSection_clear (sections);
+	return false;
 }
 
 const RVecSection *MACH0_(load_sections)(struct MACH0_(obj_t) * mo) {
@@ -3709,13 +3701,17 @@ static bool parse_function_start_symbols(RBinFile *bf, struct MACH0_(obj_t) * mo
 	return is_stripped;
 }
 
-static int is_debug_segment(const RBinSection *s, const void *user) {
-	return (s->name && strstr (s->name, ".__debug_line"))? 0: 1;
-}
-
-static bool is_debug_build(RBinFile *bf, struct MACH0_(obj_t) *mo) {
-	RVecSegment *segments = MACH0_(get_segments_vec) (bf, mo);
-	return segments && RVecSegment_find (segments, NULL, is_debug_segment) != NULL;
+static bool is_debug_build(struct MACH0_(obj_t) *mo) {
+	int i;
+	for (i = 0; i < mo->nsects; i++) {
+		const struct MACH0_(section) *sect = &mo->sects[i];
+		char name[sizeof (sect->sectname) + 2] = ".";
+		memcpy (name + 1, sect->sectname, sizeof (sect->sectname));
+		if (strstr (name, ".__debug_line")) {
+			return true;
+		}
+	}
+	return false;
 }
 
 const bool MACH0_(load_symbols)(struct MACH0_(obj_t) * mo) {
@@ -3751,7 +3747,7 @@ const bool MACH0_(load_symbols)(struct MACH0_(obj_t) * mo) {
 		mo->dbg_info &= ~R_BIN_DBG_UNCAPS;
 	}
 
-	if (is_debug_build (mo->options.bf, mo)) {
+	if (is_debug_build (mo)) {
 		mo->dbg_info |= R_BIN_DBG_LINENUMS;
 		mo->dbg_info &= ~R_BIN_DBG_STRIPPED;
 	}

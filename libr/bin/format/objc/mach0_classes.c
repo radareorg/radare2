@@ -225,54 +225,51 @@ static inline bool is_thumb(RBinFile *bf) {
 static mach0_ut va2pa(RBinFile *bf, mach0_ut p, ut32 *offset, ut32 *left) {
 	R_RETURN_VAL_IF_FAIL (bf && bf->bo && bf->bo->bin_obj, 0);
 
-	mach0_ut r = 0;
-	RBinObject *obj = bf->bo;
-
 	if (offset) {
 		*offset = 0;
 	}
 	if (left) {
 		*left = 0;
 	}
-	// rename bin to 'mo'
-	struct MACH0_(obj_t) *bin = (struct MACH0_(obj_t)*) obj->bin_obj;
-	if (bin->va2pa) {
+	struct MACH0_(obj_t) *mo = bf->bo->bin_obj;
+	if (mo->va2pa) {
 		// TODO: bf must be first
-		return bin->va2pa (p, offset, left, bf);
+		return mo->va2pa (p, offset, left, bf);
 	}
-	mach0_ut addr = p;
-	if (bin->lastrange.addr) {
-		// memoizatiooon
-		RInterval itv = bin->lastrange;
-		if (addr >= itv.addr && addr < itv.addr + itv.size) {
-			if (offset) {
-				*offset = addr - itv.addr;
-			}
-			if (left) {
-				*left = itv.size - (addr - itv.addr);
-			}
-			return bin->lastrange_pa - obj->boffset + (addr - itv.addr);
+	RInterval range = mo->lastrange;
+	ut64 paddr = mo->lastrange_pa;
+	if (range.addr && p >= range.addr && p - range.addr < range.size) {
+		goto translate;
+	}
+	int i;
+	for (i = 0; i < mo->nsegs; i++) {
+		const struct MACH0_(segment_command) *seg = &mo->segs[i];
+		if (seg->initprot && p >= seg->vmaddr && p - seg->vmaddr < seg->vmsize) {
+			range = (RInterval){ seg->vmaddr, seg->vmsize };
+			paddr = seg->fileoff;
+			goto found;
 		}
 	}
-	RBinSection *s;
-	RVecSegment *sections = MACH0_(get_segments_vec) (bf, bin);  // don't free, cached by bin
-	R_VEC_FOREACH (sections, s) {
-		if (addr >= s->vaddr && addr < s->vaddr + s->vsize) {
-			// XXX range should be with psize, otherwise the bound can be wrong on pa
-			bin->lastrange.addr = s->vaddr;
-			bin->lastrange.size = s->vsize;
-			bin->lastrange_pa = s->paddr;
-			if (offset) {
-				*offset = addr - s->vaddr;
-			}
-			if (left) {
-				*left = s->vsize - (addr - s->vaddr);
-			}
-			r = s->paddr - obj->boffset + (addr - s->vaddr);
-			break;
+	for (i = 0; i < mo->nsects; i++) {
+		const struct MACH0_(section) *sect = &mo->sects[i];
+		if (p >= sect->addr && p - sect->addr < sect->size) {
+			range = (RInterval){ sect->addr, sect->size };
+			paddr = sect->offset;
+			goto found;
 		}
 	}
-	return r;
+	return 0;
+found:
+	mo->lastrange = range;
+	mo->lastrange_pa = paddr;
+translate:
+	if (offset) {
+		*offset = p - range.addr;
+	}
+	if (left) {
+		*left = range.size - (p - range.addr);
+	}
+	return paddr + (p - range.addr);
 }
 
 // every list fits in its segment, but lists can be shared or overlap, so bound what all the walks add up to

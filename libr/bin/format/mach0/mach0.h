@@ -156,8 +156,6 @@ struct MACH0_(opts_t) {
 	RBinFile *bf;
 };
 
-R_VEC_TYPE_WITH_FINI(RVecSegment, RBinSection, r_bin_section_fini);
-
 static inline void mach0_lib_fini (char **lib) {
 	free (*lib);
 }
@@ -247,7 +245,6 @@ struct MACH0_(obj_t) {
 	bool parse_start_symbols;
 	bool symbols_loaded;
 	RVecRBinSymbol *symbols_vec; // pointer to &bf->bo->symbols_vec
-	RVecSegment *segments_vec;  // R2_590 pointer of &bf->bo->segments_vec
 	ut64 symbols_off;
 	void *user;
 	ut64 (*va2pa)(ut64 p, ut32 *offset, ut32 *left, RBinFile *bf);
@@ -293,7 +290,8 @@ struct MACH0_(obj_t) *MACH0_(mach0_new)(const char *file, struct MACH0_(opts_t) 
 struct MACH0_(obj_t) *MACH0_(new_buf)(RBinFile *bf, RBuffer *buf, struct MACH0_(opts_t) *options);
 void *MACH0_(mach0_free)(struct MACH0_(obj_t) *bin);
 const RVecSection *MACH0_(load_sections)(struct MACH0_(obj_t) *mo);
-RVecSegment *MACH0_(get_segments_vec)(RBinFile *bf, struct MACH0_(obj_t) *mo);
+bool MACH0_(load_sections_vec)(RBinFile *bf);
+R_OWNED char *MACH0_(section_name)(struct MACH0_(obj_t) *mo, int index, ut32 *perm);
 const bool MACH0_(load_symbols)(struct MACH0_(obj_t) *mo);
 void MACH0_(pull_symbols)(struct MACH0_(obj_t) *mo, RBinSymbolCallback cb, void *user);
 RVecRBinImport *MACH0_(load_imports)(RBinFile* bf, struct MACH0_(obj_t) *bin);

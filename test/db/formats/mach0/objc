@@ -36,6 +36,19 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=Mach-O Objective-C classes with a limited section list
+FILE=bins/mach0/hello-objc
+ARGS=-e bin.limit=1 -e log.level=0
+CMDS=<<EOF
+iSj
+icq
+EOF
+EXPECT=<<EOF
+[]
+0x100001180 [0x100000da0 - 0x100000e20] objc Person NSObject
+EOF
+RUN
+
 NAME=objc aao bounds the __objc_data walk by the file size
 FILE=malloc://4096
 TIMEOUT=10
