@@ -49,3 +49,51 @@ size : 4
 size : 0
 EOF
 RUN
+
+NAME=idd sizes preserve builtin aliases and complete arrays
+FILE=malloc://64
+CMDS=<<EOF
+e asm.bits=64
+"td typedef long unsigned int U;"
+"td struct Inner { long unsigned int x; };"
+"td struct V { int x; char buf[16]; };"
+iddt U~size
+iddt Inner~size
+iddt V.buf~size
+tk F=struct
+tk struct.F=a,b,grid
+tk struct.F.a=int (*)(int, int),0,0
+tk struct.F.b=int (*)(int, int),8,0
+tk struct.F.grid=int[2][3],16,0
+idda F.b
+iddt F.grid~size
+EOF
+EXPECT=<<EOF
+size : 8
+size : 8
+size : 16
+addr = 0x8
+size : 24
+EOF
+RUN
+
+NAME=idd rejects reads of unresolved or zero size
+FILE=malloc://64
+CMDS=<<EOF
+tk S=struct
+tk struct.S=self
+tk struct.S.self=S,0,0
+wx 11223344
+iddv S
+tk type.S.size=0
+iddv S
+EOF
+EXPECT=<<EOF
+0x0
+0x0
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot read a type of unknown or zero size
+ERROR: Cannot read a type of unknown or zero size
+EOF
+RUN

@@ -2936,48 +2936,6 @@ static char *idd_type_display(RCore *core, const char *type) {
 	return r_strbuf_drain (sb);
 }
 
-static int idd_type_size(RCore *core, const char *type) {
-	int ptrs = 0;
-	int array_count = 0;
-	char *base = idd_type_base (type, &ptrs, &array_count);
-	if (!base) {
-		return 0;
-	}
-	int size = 0;
-	if (ptrs > 0) {
-		size = core->anal->config->bits / 8;
-	} else {
-		const char *kind = idd_type_kind (core, base);
-		if (kind) {
-			// recursion never ends on a type that contains itself
-			size = (int)(r_anal_type_bitsize (core->anal, base) / 8);
-		} else {
-			size = (int)(sdb_num_getf (core->anal->sdb_types, NULL, "type.%s.size", base) / 8);
-			if (!size) {
-				char *sbase = strdup (base);
-				if (sbase) {
-					r_str_replace_char (sbase, ' ', '_');
-					size = (int)(sdb_num_getf (core->anal->sdb_types, NULL, "type.%s.size", sbase) / 8);
-					free (sbase);
-				}
-			}
-			if (!size) {
-				if (strstr (base, "char")) {
-					size = 1;
-				} else if (strstr (base, "short")) {
-					size = 2;
-				} else if (!strcmp (base, "int") || !strcmp (base, "unsigned int")) {
-					size = 4;
-				} else if (strstr (base, "long") || !strcmp (base, "size_t")) {
-					size = 8;
-				}
-			}
-		}
-	}
-	free (base);
-	return size * R_MAX (1, array_count);
-}
-
 static bool idd_member_info(RCore *core, const char *type, const char *member, char **member_type, ut64 *offset) {
 	int ptrs = 0;
 	char *base = idd_type_base (type, &ptrs, NULL);
@@ -2997,31 +2955,27 @@ static bool idd_member_info(RCore *core, const char *type, const char *member, c
 		free (base);
 		return false;
 	}
-	const char *member_value = sdb_const_getf (core->anal->sdb_types, NULL, "%s.%s.%s", kind, base, member);
+	char *key = r_str_newf ("%s.%s.%s", kind, base, member);
 	free (base);
-	char *value = member_value? strdup (member_value): NULL;
-	if (!value) {
-		return false;
+	int count = 0;
+	*member_type = r_type_get_member (core->anal->sdb_types, key, offset, &count);
+	free (key);
+	if (*member_type && count > 0 && !strchr (*member_type, '[')) {
+		char *array = r_str_newf ("%s[%d]", *member_type, count);
+		free (*member_type);
+		*member_type = array;
 	}
-	int vlen = r_str_split (value, ',');
-	if (vlen < 2) {
-		free (value);
-		return false;
-	}
-	*member_type = strdup (r_str_word_get0 (value, 0));
-	*offset = r_num_get (NULL, r_str_word_get0 (value, 1));
-	free (value);
 	return *member_type != NULL;
 }
 
-static ut64 idd_read_num(RCore *core, ut64 addr, int size) {
+static ut64 idd_read_num(RCore *core, ut64 addr, ut64 size) {
 	ut8 buf[8] = {0};
-	if (size < 1) {
-		size = 1;
-	} else if (size > 8) {
-		size = 8;
+	if (!size) {
+		R_LOG_ERROR ("Cannot read a type of unknown or zero size");
+		return 0;
 	}
-	if (r_io_read_at (core->io, addr, buf, size) < 1) {
+	size = R_MIN (size, sizeof (buf));
+	if (!r_io_read_at (core->io, addr, buf, size)) {
 		return 0;
 	}
 	return r_read_ble (buf, r_config_get_b (core->config, "cfg.bigendian"), size * 8);
@@ -3086,7 +3040,7 @@ static void cmd_iddd(RCore *core, const char *input, bool json) {
 		PJ *pj = r_core_pj_new (core);
 		pj_o (pj);
 		pj_ks (pj, "name", name);
-		pj_ki (pj, "size", idd_type_size (core, name));
+		pj_kn (pj, "size", r_anal_type_bitsize (core->anal, name) / 8);
 		pj_kb (pj, "inbits", false);
 		pj_kb (pj, kind, true);
 		pj_ka (pj, "members");
@@ -3122,7 +3076,7 @@ static void cmd_iddd(RCore *core, const char *input, bool json) {
 					pj_i (pj, array_count);
 					pj_end (pj);
 				}
-				pj_ki (pj, "size", idd_type_size (core, member_type));
+				pj_kn (pj, "size", r_anal_type_bitsize (core->anal, member_type) / 8);
 				pj_kb (pj, "inbits", false);
 				pj_ki (pj, "offset", offset);
 				pj_end (pj);
@@ -3272,7 +3226,7 @@ static void cmd_idd(RCore *core, const char *input) {
 		if (idd_resolve_path (core, input + 3, &addr, &type)) {
 			char *display = idd_type_display (core, type);
 			r_cons_printf (core->cons, "type : %s\n", display? display: type);
-			r_cons_printf (core->cons, "size : %d\n", idd_type_size (core, type));
+			r_cons_printf (core->cons, "size : %" PFMT64u "\n", r_anal_type_bitsize (core->anal, type) / 8);
 			free (display);
 			free (type);
 		}
@@ -3286,7 +3240,7 @@ static void cmd_idd(RCore *core, const char *input) {
 			if (input[2] == 'a') {
 				r_cons_printf (core->cons, "addr = 0x%" PFMT64x "\n", addr);
 			} else {
-				r_cons_printf (core->cons, "0x%" PFMT64x "\n", idd_read_num (core, addr, idd_type_size (core, type)));
+				r_cons_printf (core->cons, "0x%" PFMT64x "\n", idd_read_num (core, addr, r_anal_type_bitsize (core->anal, type) / 8));
 			}
 			free (type);
 		}
@@ -3317,7 +3271,7 @@ static void cmd_idd(RCore *core, const char *input) {
 				char *member_type = NULL;
 				ut64 offset = 0;
 				if (idd_member_info (core, arg, member, &member_type, &offset)) {
-					ut64 value = idd_read_num (core, core->addr + offset, idd_type_size (core, member_type));
+					ut64 value = idd_read_num (core, core->addr + offset, r_anal_type_bitsize (core->anal, member_type) / 8);
 					r_cons_printf (core->cons, "%s = 0x%" PFMT64x "%s\n", member, value, (i + 1 < nargs)? ",": "");
 					free (member_type);
 				}

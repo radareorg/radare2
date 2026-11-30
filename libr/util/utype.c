@@ -412,6 +412,43 @@ static bool type_array_parse(char *type, ut64 *elements) {
 	return true;
 }
 
+static ut64 type_builtin_bitsize(Sdb *TDB, const char *type) {
+	enum { B_SIGNED = 1, B_UNSIGNED = 2, B_CHAR = 4, B_SHORT = 8, B_INT = 16, B_LONG = 32 };
+	static const char *const words[] = { "signed", "unsigned", "char", "short", "int", "long" };
+	char *copy = strdup (type);
+	if (!copy) {
+		return 0;
+	}
+	ut32 seen = 0;
+	int longs = 0, i;
+	char *p = copy;
+	while (*p) {
+		char *end = p;
+		while (*end && !isspace ((ut8)*end)) {
+			end++;
+		}
+		char *next = (char *)r_str_trim_head_ro (*end? end + 1: end);
+		*end = 0;
+		for (i = 0; i < R_ARRAY_SIZE (words) && strcmp (p, words[i]); i++) {
+		}
+		const ut32 flag = i < R_ARRAY_SIZE (words)? 1U << i: 0;
+		if (!flag || ((seen & flag) && (flag != B_LONG || longs == 2))) {
+			free (copy);
+			return 0;
+		}
+		seen |= flag;
+		longs += flag == B_LONG;
+		p = next;
+	}
+	free (copy);
+	if (!seen || (seen & (B_SIGNED | B_UNSIGNED)) == (B_SIGNED | B_UNSIGNED)
+			|| ((seen & B_CHAR) && (seen & (B_SHORT | B_INT | B_LONG))) || ((seen & B_SHORT) && longs)) {
+		return 0;
+	}
+	const char *base = longs == 2? "long long": longs? "long": (seen & B_CHAR)? "char": (seen & B_SHORT)? "short": "int";
+	return sdb_num_getf (TDB, NULL, "type.%s.size", base);
+}
+
 // UT64_MAX means an aggregate reached itself; r_type_get_bitsize turns that into 0
 // sizes caches the aggregates measured in this walk so shared member types are measured once
 static ut64 type_bitsize(Sdb *TDB, const char *type, const char **chain, int depth, HtSU *sizes) {
@@ -447,7 +484,7 @@ static ut64 type_bitsize(Sdb *TDB, const char *type, const char **chain, int dep
 			//XXX: Need a proper way to determine size of enum
 			return 32;
 		}
-		return 0;
+		return type_builtin_bitsize (TDB, tmptype);
 	}
 	if (!strcmp (t, "type")) {
 		return sdb_num_getf (TDB, NULL, "type.%s.size", tmptype); // returns size in bits
