@@ -18,6 +18,27 @@ bool test_prompt_register_refs(void) {
 	mu_end;
 }
 
+static int history_prompt_input(RCons *cons R_UNUSED, char *buf, int len) {
+	return r_str_ncpy (buf, "f prompt_history", len);
+}
+
+static bool test_prompt_queue_history(void) {
+	RCore *core = r_core_new ();
+	core->cons->user_fgets = history_prompt_input;
+	r_core_cmd_queue (core, "f queued_history");
+	mu_assert_true (r_core_prompt (core, false), "read prompt command");
+	r_core_prompt_exec (core);
+
+	mu_assert_notnull (r_flag_get (core->flags, "prompt_history"), "prompt command executed");
+	mu_assert_notnull (r_flag_get (core->flags, "queued_history"), "queued command executed");
+	RLine *line = core->cons->line;
+	mu_assert_streq (r_line_hist_get (line, 1), "f prompt_history", "prompt command recorded");
+	mu_assert_null (r_line_hist_get (line, 2), "queued command omitted from history");
+	mu_assert_streq (core->lastcmd, "f prompt_history", "last command remains the prompt command");
+	r_core_free (core);
+	mu_end;
+}
+
 #if R2__UNIX__ && HAVE_SIGACTION
 bool test_core_signal_isolation(void) {
 	struct sigaction before1, before2, current;
@@ -56,6 +77,7 @@ bool test_core_signal_isolation(void) {
 
 int all_tests(void) {
 	mu_run_test (test_prompt_register_refs);
+	mu_run_test (test_prompt_queue_history);
 #if R2__UNIX__ && HAVE_SIGACTION
 	mu_run_test (test_core_signal_isolation);
 #endif

@@ -2674,6 +2674,17 @@ static void core_visual_init(RCoreVisual *visual) {
 	visual->oseek = UT64_MAX;
 }
 
+typedef struct {
+	char *line;
+	bool log;
+} RCoreQueuedCmd;
+
+static void queued_cmd_free(void *data) {
+	RCoreQueuedCmd *cmd = data;
+	free (cmd->line);
+	free (cmd);
+}
+
 R_API bool r_core_init(RCore *core) {
 	r_w32_init ();
 	core->muta = r_muta_new ();
@@ -2741,7 +2752,7 @@ R_API bool r_core_init(RCore *core) {
 	// sdb_ns_set (core->sdb, "charset", core->print->charset->db);
 	core->stkcmd = NULL;
 	priv->cmdqueue_lock = r_th_lock_new (false);
-	priv->cmdqueue = r_list_newf (free);
+	priv->cmdqueue = r_list_newf (queued_cmd_free);
 	core->cmdrepeat = true;
 	core->yank_buf = r_buf_new ();
 	// Initialize RMuta and wire print charset callbacks
@@ -3243,12 +3254,12 @@ R_API void r_core_cmd_queue_wait(RCore *core) {
 	r_cons_break_push (core->cons, NULL, NULL);
 	while (!r_cons_is_breaked (core->cons)) {
 		r_th_lock_enter (priv->cmdqueue_lock);
-		char *cmd = r_list_pop (priv->cmdqueue);
+		RCoreQueuedCmd *cmd = r_list_pop (priv->cmdqueue);
 		r_th_lock_leave (priv->cmdqueue_lock);
 		if (cmd) {
-			r_core_cmd0 (core, cmd);
+			r_core_cmd0 (core, cmd->line);
 			r_cons_flush (core->cons);
-			free (cmd);
+			queued_cmd_free (cmd);
 		}
 		r_sys_usleep (100);
 	}
@@ -3256,16 +3267,22 @@ R_API void r_core_cmd_queue_wait(RCore *core) {
 	r_cons_pop (core->cons);
 }
 
-R_API void r_core_cmd_queue(RCore *core, const char *line) {
+static void core_cmd_queue(RCore *core, const char *line, bool log) {
 	RCorePriv *priv = core->priv;
 	r_th_lock_enter (priv->cmdqueue_lock);
 	if (line) {
-		r_list_append (priv->cmdqueue, strdup (line));
+		RCoreQueuedCmd *cmd = R_NEW (RCoreQueuedCmd);
+		cmd->line = strdup (line);
+		cmd->log = log;
+		r_list_append (priv->cmdqueue, cmd);
 	} else {
-		r_list_free (priv->cmdqueue);
-		priv->cmdqueue = r_list_newf (free);
+		r_list_purge (priv->cmdqueue);
 	}
 	r_th_lock_leave (priv->cmdqueue_lock);
+}
+
+R_API void r_core_cmd_queue(RCore *core, const char *line) {
+	core_cmd_queue (core, line, false);
 }
 
 R_API int r_core_prompt(RCore *r, int sync) {
@@ -3288,7 +3305,7 @@ R_API int r_core_prompt(RCore *r, int sync) {
 	if (sync) {
 		return r_core_prompt_exec (r);
 	}
-	r_core_cmd_queue (r, line);
+	core_cmd_queue (r, line, true);
 	if (r->scr_gadgets && *line && *line != 'q') {
 		r_core_cmd0 (r, "pg");
 	}
@@ -3302,13 +3319,13 @@ R_API int r_core_prompt_exec(RCore *r) {
 	RCorePriv *priv = r->priv;
 	while (true) {
 		r_th_lock_enter (priv->cmdqueue_lock);
-		char *cmd = r_list_pop (priv->cmdqueue);
+		RCoreQueuedCmd *cmd = r_list_pop (priv->cmdqueue);
 		r_th_lock_leave (priv->cmdqueue_lock);
 		if (!cmd) {
 			break;
 		}
-		ret = r_core_cmd (r, cmd, true); // initial free
-		free (cmd);
+		ret = r_core_cmd (r, cmd->line, cmd->log);
+		queued_cmd_free (cmd);
 		if (ret < 0) {
 			if (r->cons && r->cons->line && r->cons->line->zerosep) {
 				r_cons_zero (r->cons);
