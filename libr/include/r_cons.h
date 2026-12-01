@@ -239,6 +239,7 @@ typedef struct r_cons_palette_t {
         RColor diff_unmatch;
         RColor diff_unknown;
         RColor diff_new;
+	RColor fcn_bg; // R2_620, since ABI 202
 } RConsPalette;
 
 typedef struct r_cons_printable_palette_t {
@@ -322,6 +323,7 @@ typedef struct r_cons_printable_palette_t {
 	char *graph_current;
 	char **rainbow;
 	size_t rainbow_sz;
+	char *fcn_bg; // R2_620, since ABI 202
 } RConsPrintablePalette;
 
 typedef void (*RConsEvent)(void *);

@@ -1,3 +1,47 @@
+NAME=fcn.bg colors the function preamble and preserves foreground colors
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 4889f8c3 @ 0x10
+wx c3 @ 0x20
+af @ 0x10
+af @ 0x20
+afvr rdi arg1 int64_t @ 0x10
+axC 0x10 @ 0x20
+axC 0x13 @ 0x20
+s 0x10
+e asm.lines=false
+e asm.lines.limit=0
+e asm.flags=false
+e asm.bytes=false
+e asm.addr=false
+e scr.color=1
+ecd
+ec fcn.bg blue
+pdJ 2~{}~44m
+e asm.var.summary=0
+pdJ 1~{}~@ rdi
+ec fcn.bg rgb:123456
+ec*~fcn.bg
+ec fcn.bg none
+ec*~fcn.bg
+pdJ 1~{}~?44m
+ec fcn.bg blue
+e scr.color=0
+pdJ 1~{}~?44m
+EOF
+EXPECT=<<EOF
+    "text": "\u001b[44m       \u001b[31m\u001b[31m; CALL XREF from fcn.00000020 @ \u001b[31m0x20(x)\u001b[31m\u001b[0m\u001b[44m\u001b[0m"
+    "text": "\u001b[44m4: \u001b[33mfcn.00000010\u001b[0m\u001b[44m (int64_t arg1);\u001b[0m"
+    "text": "\u001b[44m`- args(rdi)\u001b[0m"
+    "text": "\u001b[44m     \u001b[37m; \u001b[37marg \u001b[36mint64_t \u001b[33marg1 \u001b[32m@ rdi\u001b[0m\u001b[44m\u001b[0m"
+ec fcn.bg rgb:123456
+ec fcn.bg none
+0
+0
+EOF
+RUN
+
 NAME=color-args
 FILE=malloc://1024
 ARGS=-a x86 -b 64

@@ -1,4 +1,4 @@
-/* radare - LGPL - Copyright 2013-2025 - pancake, sghctoma, xarkes */
+/* radare - LGPL - Copyright 2013-2026 - pancake, sghctoma, xarkes */
 
 #include <r_cons.h>
 #include <r_util/r_print.h>
@@ -89,6 +89,7 @@ static struct {
 	COLOR_KEY ("gui.border", gui_border),
 	COLOR_KEY ("wordhl", wordhl),
 	COLOR_KEY ("linehl", linehl),
+	COLOR_KEY ("fcn.bg", fcn_bg),
 
 	{ NULL, 0, 0 }
 };
@@ -251,6 +252,7 @@ R_API void r_cons_pal_init(RCons *cons) {
 	ctx->cpal.flow          = (RColor) RColor_CYAN;
 	ctx->cpal.flow2         = (RColor) RColor_BLUE;
 	ctx->cpal.fname         = (RColor) RColor_YELLOW;
+	ctx->cpal.fcn_bg        = (RColor) RColor_NULL;
 	ctx->cpal.help          = (RColor) RColor_GREEN;
 	ctx->cpal.input         = (RColor) RColor_WHITE;
 	ctx->cpal.invalid       = (RColor) RColor_RED;
@@ -356,7 +358,7 @@ R_API void r_cons_pal_random(RCons *cons) {
 	int i;
 	for (i = 0; keys[i].name; i++) {
 		RColor *rcolor = RCOLOR_AT (i);
-		*rcolor = r_cons_color_random (cons, ALPHA_FG);
+		*rcolor = r_cons_color_random (cons, rcolor == &cons->context->cpal.fcn_bg? ALPHA_BG: ALPHA_FG);
 	}
 	r_cons_pal_reload (cons);
 }
@@ -652,6 +654,10 @@ R_API void r_cons_pal_list(RCons *cons, int rad, const char *arg) {
 		case '*':
 		case 'r':
 		case 1:
+			if (rcolor == &cons->context->cpal.fcn_bg && rcolor->a == ALPHA_RESET) {
+				r_cons_println (cons, "ec fcn.bg none");
+				break;
+			}
 			r_cons_printf (cons, "ec %s rgb:%02x%02x%02x",
 				keys[i].name, rcolor->r, rcolor->g, rcolor->b);
 			if (rcolor->a == ALPHA_FGBG) {
@@ -703,8 +709,22 @@ R_API bool r_cons_pal_set(RCons *cons, const char *key, const char *val) {
 		if (!strcmp (key, keys[i].name)) {
 			RColor *rcolor = RCOLOR_AT (i);
 			RColor rrcolor = *rcolor;
+			const bool background = rcolor == &cons->context->cpal.fcn_bg;
+			if (background) {
+				if (!strcmp (val, "none")) {
+					*rcolor = (RColor) RColor_NULL;
+					return true;
+				}
+				rrcolor.a = ALPHA_BG;
+			}
 			char *res = r_cons_pal_parse (cons, val, &rrcolor);
 			if (res) {
+				if (background && rrcolor.a == ALPHA_FGBG) {
+					rrcolor.a = ALPHA_BG;
+					rrcolor.r = rrcolor.r2;
+					rrcolor.g = rrcolor.g2;
+					rrcolor.b = rrcolor.b2;
+				}
 				*rcolor = rrcolor;
 				free (res);
 				return true;

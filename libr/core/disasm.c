@@ -114,6 +114,7 @@ typedef struct r_disasm_state_t {
 	bool show_lines_ret;
 	bool show_lines_call;
 	bool show_lines_fcn;
+	bool function_line;
 	bool show_switch;
 	RList *trycatches;
 	bool in_try;
@@ -1595,6 +1596,7 @@ static void ds_begin_line_with_arrow(RDisasmState *ds, ut64 arrow) {
 	size_t buflen;
 	r_cons_get_buffer (ds->core->cons, &buflen);
 	ds->buf_line_begin = buflen;
+	ds->function_line = false;
 }
 
 static void ds_begin_line(RDisasmState *ds) {
@@ -1617,8 +1619,36 @@ static void ds_begin_line(RDisasmState *ds) {
 	}
 }
 
+static void ds_begin_function_line(RDisasmState *ds) {
+	ds_begin_line (ds);
+	ds->function_line = true;
+}
+
+static void ds_color_function_line(RDisasmState *ds) {
+	RCons *cons = ds->core->cons;
+	const char *bg = cons->context->pal.fcn_bg;
+	if (!ds->show_color || cons->context->cpal.fcn_bg.a == ALPHA_RESET || R_STR_ISEMPTY (bg)) {
+		return;
+	}
+	size_t len;
+	const char *buf = r_cons_get_buffer (cons, &len);
+	if (!buf || ds->buf_line_begin >= len || len - ds->buf_line_begin > ST32_MAX) {
+		return;
+	}
+	char *line = r_str_ansi_resetbg (buf + ds->buf_line_begin, bg);
+	if (line) {
+		r_cons_drop (cons, len - ds->buf_line_begin);
+		r_cons_printf (cons, "%s%s%s", bg, line, Color_RESET);
+		free (line);
+	}
+}
+
 static void ds_newline(RDisasmState *ds) {
 	RCons *cons = ds->core->cons;
+	if (ds->function_line) {
+		ds->function_line = false;
+		ds_color_function_line (ds);
+	}
 	if (ds->pj) {
 		const bool is_html = r_config_get_b (ds->core->config, "scr.html");
 		if (is_html) {
@@ -1791,6 +1821,12 @@ static RFlagItem *closest_named_flag(RCore *core, ut64 addr) {
 	return f;
 }
 
+static void ds_begin_xref_line(RDisasmState *ds, bool at_entry) {
+	ds_begin_line (ds);
+	ds->function_line = at_entry;
+	ds_pre_xrefs (ds, at_entry);
+}
+
 static void ds_show_xrefs(RDisasmState *ds) {
 	char xrefs_char[32] = {0}; // no more than 32 xrefs meh
 	int xci = 0;
@@ -1814,10 +1850,9 @@ static void ds_show_xrefs(RDisasmState *ds) {
 		return;
 	}
 	// only show fcnline in xrefs when addr is not the beginning of a function
-	bool fcnlines = (ds->fcn && ds->fcn->addr == ds->at);
+	const bool at_entry = ds->fcn && ds->fcn->addr == ds->at;
 	if (RVecAnalRef_length (xrefs) > ds->maxrefs) {
-		ds_begin_line (ds);
-		ds_pre_xrefs (ds, fcnlines);
+		ds_begin_xref_line (ds, at_entry);
 		ds_comment (ds, false, "%s;%sXREFS(%lu)",
 			ds->show_color? ds->pal_comment: "",
 			keyhint, RVecAnalRef_length (xrefs));
@@ -1833,8 +1868,7 @@ static void ds_show_xrefs(RDisasmState *ds) {
 		cols -= 15;
 		cols /= 23;
 		cols = cols > 5 ? 5 : cols;
-		ds_begin_line (ds);
-		ds_pre_xrefs (ds, fcnlines);
+		ds_begin_xref_line (ds, at_entry);
 		ds_comment (ds, false, "%s;%sXREFS: ", ds->show_color? ds->pal_comment: "", keyhint);
 		const ut64 length = RVecAnalRef_length (xrefs);
 		ut64 i = 0;
@@ -1851,8 +1885,7 @@ static void ds_show_xrefs(RDisasmState *ds) {
 				if (!is_at_second_last) {
 					ds_print_color_reset (ds);
 					ds_newline (ds);
-					ds_begin_line (ds);
-					ds_pre_xrefs (ds, fcnlines);
+					ds_begin_xref_line (ds, at_entry);
 					ds_comment (ds, false, "%s; XREFS: ", ds->show_color? ds->pal_comment: "");
 				}
 				count = 0;
@@ -1944,8 +1977,7 @@ static void ds_show_xrefs(RDisasmState *ds) {
 					name = strdup ("unk");
 				}
 			}
-			ds_begin_line (ds);
-			ds_pre_xrefs (ds, fcnlines);
+			ds_begin_xref_line (ds, at_entry);
 			const char* plural = r_list_length (addrs) > 1 ? "S" : "";
 			const char* plus = fun ? "" : "+";
 			ds_comment (ds, false, "%s%s%s%s XREF%s from %s%s",
@@ -1966,8 +1998,7 @@ static void ds_show_xrefs(RDisasmState *ds) {
 				const char *pad = ds->show_cmt_right ? "" : " ";
 				if (!ds->show_cmt_right) {
 					ds_newline (ds);
-					ds_begin_line (ds);
-					ds_pre_xrefs (ds, fcnlines);
+					ds_begin_xref_line (ds, at_entry);
 				}
 				ds_comment (ds, false, " %s%s %s", pad, ds->cmtoken, name);
 			}
@@ -2297,7 +2328,7 @@ static void print_var_summary(RDisasmState *ds, RAnalFcnVarsCache *cache) {
 		int total_args = bp_args + sp_args + rg_args;
 		int total_vars = bp_vars + sp_vars + rg_vars;
 		if (total_args > 0 || total_vars > 0) {
-			ds_begin_line (ds);
+			ds_begin_function_line (ds);
 			ds_print_pre (ds, true);
 		}
 		if (total_args > 0) {
@@ -2367,7 +2398,7 @@ static void print_var_summary(RDisasmState *ds, RAnalFcnVarsCache *cache) {
 		return;
 	}
 	if (ds->show_varsum == 3) {
-		ds_begin_line (ds);
+		ds_begin_function_line (ds);
 		ds_print_pre (ds, true);
 		int total_args = bp_args + sp_args + rg_args;
 		if (total_args > 0) {
@@ -2407,14 +2438,14 @@ static void print_var_summary(RDisasmState *ds, RAnalFcnVarsCache *cache) {
 		return;
 	}
 	if (ds->show_varsum == 2) {
-		ds_begin_line (ds);
+		ds_begin_function_line (ds);
 		ds_print_pre (ds, true);
 		r_cons_printf (cons, "args: %s%d%s %s%d%s %s%d%s",
 				bp_args_color, bp_args, COLOR_RESET (ds),
 				sp_args_color, sp_args, COLOR_RESET (ds),
 				rg_args_color, rg_args, COLOR_RESET (ds));
 		ds_newline (ds);
-		ds_begin_line (ds);
+		ds_begin_function_line (ds);
 		ds_print_pre (ds, true);
 		r_cons_printf (cons, "vars: %s%d%s %s%d%s %s%d%s",
 				bp_vars_color, bp_vars, COLOR_RESET (ds),
@@ -2423,21 +2454,21 @@ static void print_var_summary(RDisasmState *ds, RAnalFcnVarsCache *cache) {
 		ds_newline (ds);
 		return;
 	}
-	ds_begin_line (ds);
+	ds_begin_function_line (ds);
 	ds_print_pre (ds, true);
 	r_cons_printf (cons, "rg: %s%d%s (vars %s%d%s, args %s%d%s)",
 			rg_args || rg_vars ? numColor : COLOR_RESET (ds), rg_args+rg_vars, COLOR_RESET (ds),
 			rg_vars_color, rg_vars, COLOR_RESET (ds),
 			rg_args_color, rg_args, COLOR_RESET (ds));
 	ds_newline (ds);
-	ds_begin_line (ds);
+	ds_begin_function_line (ds);
 	ds_print_pre (ds, true);
 	r_cons_printf (cons, "bp: %s%d%s (vars %s%d%s, args %s%d%s)",
 			bp_args || bp_vars ? numColor : COLOR_RESET (ds), bp_args + bp_vars, COLOR_RESET (ds),
 			bp_vars_color, bp_vars, COLOR_RESET (ds),
 			bp_args_color, bp_args, COLOR_RESET (ds));
 	ds_newline (ds);
-	ds_begin_line (ds);
+	ds_begin_function_line (ds);
 	ds_print_pre (ds, true);
 	r_cons_printf (cons, "sp: %s%d%s (vars %s%d%s, args %s%d%s)",
 			sp_args || sp_vars ? numColor : COLOR_RESET (ds), sp_args+sp_vars, COLOR_RESET (ds),
@@ -2478,7 +2509,7 @@ static void ds_show_functions(RDisasmState *ds) {
 		fcn_name = f->name;
 	}
 	RCons *cons = ds->core->cons;
-	ds_begin_line (ds);
+	ds_begin_function_line (ds);
 	char *sign = r_anal_function_get_signature_string (f);
 	if (empty_signature (sign)) {
 		R_FREE (sign);
@@ -2526,7 +2557,7 @@ static void ds_show_functions(RDisasmState *ds) {
 	}
 	if (!showSig) {
 		if (sign) {
-			ds_begin_line (ds);
+			ds_begin_function_line (ds);
 			r_cons_printf (cons, "// %s", sign);
 			ds_newline (ds);
 		}
@@ -2554,7 +2585,7 @@ static void ds_show_functions(RDisasmState *ds) {
 
 	if (call) {
 		if (!showSig) {
-			ds_begin_line (ds);
+			ds_begin_function_line (ds);
 			r_cons_print (cons, COLOR (ds, color_fline));
 			ds_print_pre (ds, true);
 			r_cons_printf (cons, "%s  ", COLOR_RESET (ds));
@@ -2603,7 +2634,7 @@ static void ds_show_functions(RDisasmState *ds) {
 					skipped--;
 					continue;
 				}
-				ds_begin_line (ds);
+				ds_begin_function_line (ds);
 				int idx;
 				RAnal *anal = ds->core->anal;
 				memset (spaces, ' ', sizeof (spaces));
