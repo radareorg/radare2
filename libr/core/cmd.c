@@ -64,6 +64,7 @@ static RCons *core_cmd_cons(void *data);
 static bool core_fs_tree(RCore *core, RFSRoot *root, const char *path, int depth);
 
 static void cmd_debug_reg(RCore *core, const char *str);
+static int cmd_iosys(void *data, const char *input);
 
 static void print_owned(RCore *core, R_OWNED char *s) {
 	r_cons_print (core->cons, r_str_get (s));

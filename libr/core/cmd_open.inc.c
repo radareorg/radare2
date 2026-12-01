@@ -18,7 +18,7 @@ static RCoreHelpMessage help_msg_o = {
 	"o++", " [file]", "create and open file in read-write mode (see ot/omr)",
 	"o-", "[?][#!*$.]", "close opened files",
 	"o.", "", "show current filename (or o.q/oq to get the fd)",
-	"o:", " [len]", "open a malloc://[len] copying the bytes from current offset", // XXX R2_590 - should be an alias for ':' no need for a malloc:// wrapper imho
+	"o:", "[cmd]", "run an I/O command (alias for ':')",
 	"o=", "(#fd)", "select fd or list opened files in ascii-art",
 	"oL", "", "list all IO plugins registered",
 	"oa", "[-] [A] [B] [file]", "specify arch and bits for given 'file'",
@@ -2804,30 +2804,7 @@ static int cmd_open(void *data, const char *input) {
 		}
 		break;
 	case ':': // "o:"
-		{
-			int len = r_num_math (core->num, input + 1);
-			if (len < 1) {
-				len = core->blocksize;
-			}
-			char *uri = r_str_newf ("malloc://%d", len);
-			ut8 *data = calloc (len, 1);
-			r_io_read_at (core->io, core->addr, data, len);
-			if ((file = r_core_file_open (core, uri, R_PERM_RWX, 0))) {
-				fd = file->fd;
-				r_core_return_value (core, fd);
-				r_core_bin_load (core, uri, 0);
-				RIODesc *desc = r_io_desc_get (core->io, fd);
-				if (desc) {
-					// TODO: why r_io_desc_write() fails?
-					r_io_desc_write_at (desc, 0, data, len);
-				}
-			} else {
-				R_LOG_ERROR ("Cannot %s", uri);
-			}
-			free (uri);
-			free (data);
-		}
-		break;
+		return cmd_iosys (core, input + 1);
 	case 'm': // "om"
 		cmd_open_map (core, input);
 		break;
