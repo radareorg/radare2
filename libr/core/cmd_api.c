@@ -1217,11 +1217,12 @@ R_API char *r_cmd_macro_label_process(RCmdMacro *mac, RCmdMacroLabel *labels, in
 					return NULL;
 				}
 				r_str_ncpy (labels[*labels_n].name, ptr, sizeof (labels[0].name));
-				labels[*labels_n].ptr = ptr + strlen (ptr) + 1;
+				labels[*labels_n].ptr = ptr + strlen (ptr);
 				*labels_n = *labels_n + 1;
 			}
 		}
-		ptr += strlen (ptr) + 1;
+		// stop at the line terminator, the label can be the last line of the copy
+		ptr += strlen (ptr);
 	}
 	return ptr;
 }

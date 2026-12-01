@@ -288,6 +288,27 @@ c
 EOF
 RUN
 
+NAME=labels: label or untaken goto on the last line of a macro
+FILE=malloc://32
+CMDS=<<EOF
+(last;?e a;end:)
+.(last)
+(twice;?e b;end:;end:)
+.(twice)
+f n=2
+(back;top:;?e c;f n=`?vi n-1`;?= n;?!.top:)
+.(back)
+?e done
+EOF
+EXPECT=<<EOF
+a
+b
+c
+c
+done
+EOF
+RUN
+
 NAME=labels: too many labels in a macro
 FILE=malloc://32
 CMDS=<<EOF
