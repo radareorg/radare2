@@ -1114,6 +1114,43 @@ static bool test_r_bin_create_linked_mach(void) {
 	mu_end;
 }
 
+static bool test_r_bin_create_linked_pe(void) {
+	ut8 code[] = {0xc3};
+	ut8 data[32] = {0};
+	RBinCreateOptions create = {
+		.pluginname = "pe64", .arch = "x86", .bits = 64,
+		.code = code, .codelen = sizeof (code), .data = data, .datalen = sizeof (data),
+	};
+	RBinLinkImport slot = { .name = "GetTickCount", .offset = 4096 };
+	RBinLinkImport second = { .name = "GetCurrentProcessId", .offset = 4112 };
+	RList *libs = r_list_new ();
+	RList *imports = r_list_new ();
+	r_list_append (libs, "bins/pe/dhcpssvc.dll");
+	r_list_append (libs, "bins/pe/kernel32.dll");
+	r_list_append (imports, &slot);
+	r_list_append (imports, &second);
+	RBuffer *buf = r_bin_create_linked (&create, libs, imports);
+	mu_assert_notnull (buf, "resolve PE pointer imports from multiple DLLs");
+	r_list_free (imports);
+	r_list_free (libs);
+	RBin *bin = r_bin_new ();
+	bin->filter_rules = R_BIN_REQ_IMPORTS | R_BIN_REQ_LIBS;
+	RBinFileOptions opt;
+	r_bin_file_options_init (&opt, -1, 0, 0, 0);
+	mu_assert_true (r_bin_open_buf (bin, buf, &opt), "open generated PE");
+	RList *dependencies = r_bin_get_libs (bin);
+	mu_assert_eq (r_list_length (dependencies), 2, "two PE dependencies");
+	mu_assert_streq (r_list_first (dependencies), "dhcpssvc.dll", "PE dependency order");
+	RVecRBinImport *entries = r_bin_get_imports_vec (bin);
+	mu_assert_eq (RVecRBinImport_length (entries), 2, "two PE imports");
+	mu_assert_streq (RVecRBinImport_at (entries, 0)->libname, "kernel32.dll", "PE import provider");
+	mu_assert_streq (RVecRBinImport_at (entries, 0)->name->oname, slot.name, "first PE import name");
+	mu_assert_streq (RVecRBinImport_at (entries, 1)->name->oname, second.name, "second PE import name");
+	r_bin_free (bin);
+	r_unref (buf);
+	mu_end;
+}
+
 bool test_r_bin_mach064_create_arm64(void) {
 	const ut8 code[] = { 0xc0, 0x03, 0x5f, 0xd6 }; // ret
 	const ut8 data[] = { 0xca, 0xfe, 0xba, 0xbe };
@@ -1411,6 +1448,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_bin_mach064_create_arm64);
 	mu_run_test (test_r_bin_create_linked_elf);
 	mu_run_test (test_r_bin_create_linked_mach);
+	mu_run_test (test_r_bin_create_linked_pe);
 	mu_run_test(test_r_bin_mach0_full_segname);
 	mu_run_test(test_r_bin_mach0_coresym_bounds);
 	return tests_passed != tests_run;

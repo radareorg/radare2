@@ -1110,8 +1110,12 @@ R_API void r_asm_link_fini(RAsmLink *link) {
 }
 
 static bool asm_add_library(RAsmLink *link, const char *library) {
-	if (r_list_find (link->libraries, library, (RListComparator)strcmp)) {
-		return true;
+	RListIter *iter;
+	const char *existing;
+	r_list_foreach (link->libraries, iter, existing) {
+		if (!strcmp (existing, library)) {
+			return true;
+		}
 	}
 	char *name = strdup (library);
 	if (name && r_list_append (link->libraries, name)) {
@@ -1121,6 +1125,11 @@ static bool asm_add_library(RAsmLink *link, const char *library) {
 	return false;
 }
 
+static bool asm_parse_library(char *input, char **name) {
+	const int size = asm_parse_string (input, name);
+	return size > 0 && (size_t)size == strlen (*name);
+}
+
 static bool asm_is_link_declaration(const char *str) {
 	return asm_directive (str, ".extern") || asm_directive (str, ".library");
 }
@@ -1128,7 +1137,7 @@ static bool asm_is_link_declaration(const char *str) {
 static bool asm_link_declaration(RAsmLink *link, HtPP *externs, char *str) {
 	if (asm_directive (str, ".library")) {
 		char *library;
-		return asm_parse_string (str + 8, &library) > 0 && asm_add_library (link, library);
+		return asm_parse_library (str + 8, &library) && asm_add_library (link, library);
 	}
 	char *name = str + 7;
 	char *provider = strchr (name, ',');
@@ -1136,7 +1145,7 @@ static bool asm_link_declaration(RAsmLink *link, HtPP *externs, char *str) {
 	if (provider) {
 		*provider = 0;
 		char *parsed;
-		if (asm_parse_string (provider + 1, &parsed) <= 0) {
+		if (!asm_parse_library (provider + 1, &parsed)) {
 			return false;
 		}
 		library = parsed;
@@ -1202,7 +1211,6 @@ static int parse_asm_directive(RAsm *a, RAnalOp *op, RAsmCode *acode, ut8 *fill_
 			void *a = p? r_lib_dl_sym (p, str): NULL;
 			if (a) {
 				char *val = r_str_newf ("%p", a);
-				// Will be good to have a separate api for R2_590 to let the caller resolve those pointers
 				r_asm_code_set_equ (acode, str, val);
 				R_LOG_INFO ("Resolved symbol '%s' = %s", str, val);
 				free (val);
@@ -1644,7 +1652,7 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 				}
 				const bool last_stage = stage == STAGES - 1;
 				const char *library = NULL;
-				if (link && last_stage && asm_directive (str, ".uint64")) {
+				if (link && asm_directive (str, ".uint64")) {
 					r_str_trim (str);
 					library = ht_pp_find (externs, r_str_trim_head_ro (str + 7), NULL);
 				}
@@ -1653,9 +1661,9 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 					acode->data_offset = a->pc + start - idx;
 					ret = asm_op_set_padding (&op, start - idx, 0, last_stage);
 				} else if (library) {
-					const ut8 zero[8] = {0};
-					ret = asm_add_import (link, r_str_trim_head_ro (str + 7), library, idx)
-						? asm_op_set_data (&op, zero, sizeof (zero)): -1;
+					const ut64 size = R_MAX (link->import_slot_size, 8);
+					ret = !last_stage || asm_add_import (link, r_str_trim_head_ro (str + 7), library, idx)
+						? asm_op_set_padding (&op, size, 0, last_stage): -1;
 				} else {
 					ret = parse_asm_directive (a, &op, acode, &fill_value, &charset, str, &off, last_stage);
 				}

@@ -154,3 +154,31 @@ cannot reference the compiler's RCC variables by name.
 
 From the library, select `"llvm"` in `r_egg_setup()`, load the RCC source,
 call `r_egg_compile()`, and read the text using `r_egg_get_assembly()`.
+
+Native assembly imports
+-----------------------
+
+`ragg2 -F` can build a tiny executable with imported pointers from an assembly
+file. Use `.extern symbol` to declare the symbol and `.uint64 symbol` in `.data`
+to reserve a pointer that the loader fills. Refer to the slot from code using
+a PC-relative address, then load the pointer from the slot.
+
+```asm
+.library "libexample.so.1"
+.extern example_value
+.data
+example_slot:
+.uint64 example_value
+```
+
+Repeat `.library` for additional dependencies. The optional form
+`.extern symbol, "library"` also adds that library. ELF uses its normal symbol
+lookup order. Mach-O uses flat lookup for bare imports and includes libSystem.
+PE uses the sole declared DLL or searches the exports of the declared DLL files
+in order. With an empty DLL list, PE uses `kernel32.dll`.
+PE reserves a second zero word after each imported pointer for its import table.
+Use a label for each slot so references follow the layout selected by the format.
+
+The supported targets are glibc Linux ELF64 on x86-64 and ARM64, Mach-O on
+macOS ARM64, and PE64 on x86-64. Use `-f elf`, `-f mach0`, or `-f pe` with
+`-b 64` to select the format explicitly. Use `rabin2 -liR` to check the output.

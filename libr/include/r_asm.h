@@ -44,6 +44,7 @@ typedef struct r_asm_link_t {
 	RList *libraries; // char *
 	RList *imports; // RAsmImport *
 	ut32 data_align; // Optional in link mode.
+	ut8 import_slot_size; // Defaults to eight bytes.
 	ut64 data_offset; // Offset from the start of the assembled bytes.
 } RAsmLink;
 

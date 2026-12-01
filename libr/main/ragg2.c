@@ -648,8 +648,11 @@ R_API int r_main_ragg2(int argc, const char **argv) {
 	// assemble to binary
 	if (!show_asm) {
 		bool mach64 = !strcmp (format, "mach064");
-		bool link_native = show_hex && !show_raw && !show_execute && (!strcmp (format, "elf64") || mach64);
+		bool pe64 = !strcmp (format, "pe64");
+		bool executable = r_str_startswith (format, "elf") || r_str_startswith (format, "mach0") || pe64 || !strcmp (format, "pe");
+		bool link_native = show_hex && !show_raw && !show_execute && executable;
 		link.data_align = mach64? 16384: 4096;
+		link.import_slot_size = pe64? 16: 8;
 		if (!r_egg_assemble_link (es->e, link_native? &link: NULL)) {
 			R_LOG_ERROR ("r_egg_assemble: invalid assembly");
 			goto fail;
