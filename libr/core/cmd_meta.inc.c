@@ -28,7 +28,7 @@ static RCoreHelpMessage help_msg_C = {
 	"CCa", "[+-] [addr] [base64:..|text]", "add/remove comment at given address",
 	"CCu", " [comment-text] [@addr]", "add unique comment",
 	"CF", "[sz] [fcn-sign..] [@addr]", "function signature",
-	"CL", "[-][*] [file:line] [addr]", "show or add 'code line' information (bininfo)",
+	"CL", "[-][*] [addr] [file:line[:column]]", "show or add 'code line' information (bininfo)",
 	"CS", "[-][space]", "manage meta-spaces to filter comments, etc..",
 	"C[Cthsdmf]", "", "list comments/types/hidden/strings/data/magic/formatted in human friendly form",
 	"C[Cthsdmf]*", "", "list comments/types/hidden/strings/data/magic/formatted in r2 commands",
@@ -82,8 +82,8 @@ static RCoreHelpMessage help_msg_CL = {
 	"CLL", "[bf]", "show source code line associated to current offset",
 	"CLLb", "", "show source lines covered by the current basic block",
 	"CLLf", "", "show source lines covered by the current function (see CLL@@i or list)",
-	"CL+", "file:line @ addr", "register new file:line source details, r2 will slurp the line",
-	"CL", " addr file:line", "register new file:line source details, r2 will slurp the line",
+	"CL+", " file:line[:column] @ addr", "register new source details, r2 will slurp the line",
+	"CL", " addr file:line[:column]", "register new source details, r2 will slurp the line",
 	"CL", " addr base64:text", "register new source details for given address using base64",
 	NULL
 };
@@ -296,11 +296,17 @@ static bool print_addrinfo2(void *user, const RBinAddrline *item) {
 static int cmd_meta_add_fileline(RBinFile *bf, const char *fileline, ut64 offset) {
 	char *file = strdup (fileline);
 	char *line = strchr (file, ':');
+	ut32 linenum = 0;
+	ut32 column = 0;
 	if (line) {
 		*line++ = 0;
+		char *end;
+		linenum = strtoul (line, &end, 10);
+		if (end != line && *end == ':') {
+			column = strtoul (end + 1, NULL, 10);
+		}
 	}
-	ut32 linenum = line ? atoi (line) : 0;
-	bf->addrline.al_add (&bf->addrline, offset, file, NULL, linenum, 0);
+	bf->addrline.al_add (&bf->addrline, offset, file, NULL, linenum, column);
 	free (file);
 	return 0;
 }

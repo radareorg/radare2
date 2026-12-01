@@ -584,34 +584,24 @@ static inline void add_sdb_addrline(RBinFile *bf, ut64 addr, const char *file, u
 		return;
 	}
 
-	const char *p = r_str_rchr (file, NULL, '/');
-	if (p) {
-		p++;
-	} else {
-		p = file;
-	}
-	// includedirs and properly check full paths
 	switch (mode) {
 	case 1:
 	case 'r':
 	case '*': {
-		if (!sb) {
+		if (!sb || (!line && !column)) {
 			break;
 		}
-		// sanitize filename to prevent r2 script injection via embedded newlines
-		char *sp = strdup (p);
-		r_str_sanitize (sp);
-#if R2_590
-		/// XXX CL must take filename as last argument to support spaces imho
-		r_strbuf_appendf (sb, "'CL %s|%d|%d 0x%08" PFMT64x "\n", sp, (int)line, (int)column, addr);
-#else
-		if (column) {
-			r_strbuf_appendf (sb, "'CL %s:%d:%d 0x%08" PFMT64x "\n", sp, (int)line, (int)column, addr);
-		} else if (line > 0) {
-			r_strbuf_appendf (sb, "'CL %s:%d 0x%08" PFMT64x "\n", sp, (int)line, addr);
+		const char *slash = strrchr (file, '/');
+		char *filename = r_str_sanitize_r2 (slash? slash + 1: file);
+		if (!filename) {
+			break;
 		}
-#endif
-		free (sp);
+		if (column) {
+			r_strbuf_appendf (sb, "'CL 0x%08" PFMT64x " %s:%u:%u\n", addr, filename, (ut32)line, (ut32)column);
+		} else {
+			r_strbuf_appendf (sb, "'CL 0x%08" PFMT64x " %s:%u\n", addr, filename, (ut32)line);
+		}
+		free (filename);
 		break;
 		}
 	}

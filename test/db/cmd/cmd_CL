@@ -263,3 +263,40 @@ colu: 0
 addr: 0x00400101
 EOF
 RUN
+
+NAME=DWARF line script replays addresses and columns
+FILE=bins/elf/dwarf3_line
+CMDS=<<EOF
+id* > $dwarf_rows
+CL-*
+.$dwarf_rows
+CL. @ 0x1139
+CL. @ 0
+EOF
+EXPECT=<<EOF
+file: dwarf-line-foo.c
+line: 5
+colu: 12
+addr: 0x00001139
+EOF
+RUN
+
+NAME=CL accepts an optional column and spaces in filenames
+FILE=malloc://512
+CMDS=<<EOF
+CL 0x10 source file.c:4294967295:42
+CL+ other file.c:5 @ 0x20
+CL. @ 0x10
+CL. @ 0x20
+EOF
+EXPECT=<<EOF
+file: source file.c
+line: 4294967295
+colu: 42
+addr: 0x00000010
+file: other file.c
+line: 5
+colu: 0
+addr: 0x00000020
+EOF
+RUN
