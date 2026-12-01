@@ -10,54 +10,6 @@
 
 // https://www.mrc.uidaho.edu/mrc/people/jff/digital/RISCVir.html
 
-#define OPERAND(x) insn->detail->riscv.operands[x]
-#define REGID(x) insn->detail->riscv.operands[x].reg
-#define REG(x) cs_reg_name (*handle, insn->detail->riscv.operands[x].reg)
-#define IMM(x) insn->detail->riscv.operands[x].imm
-#define MEMBASE(x) cs_reg_name(*handle, insn->detail->riscv.operands[x].mem.base)
-#define MEMINDEX(x) insn->detail->riscv.operands[x].mem.index
-#define MEMDISP(x) insn->detail->riscv.operands[x].mem.disp
-#define OPCOUNT() insn->detail->riscv.op_count
-// TODO scale and disp
-
-#define SET_VAL(op,i) \
-	if ((i)<OPCOUNT() && OPERAND(i).type == RISCV_OP_IMM) {\
-		(op)->val = OPERAND(i).imm;\
-	}
-
-#define CREATE_SRC_DST_3(op) \
-	src0 = RVecRArchValue_emplace_back (&(op)->srcs);\
-	src1 = RVecRArchValue_emplace_back (&(op)->srcs);\
-	dst = RVecRArchValue_emplace_back (&(op)->dsts);
-
-#define CREATE_SRC_DST_2(op) \
-	src0 = RVecRArchValue_emplace_back (&(op)->srcs);\
-	dst = RVecRArchValue_emplace_back (&(op)->dsts);
-
-#define SET_SRC_DST_3_REGS(op) \
-	CREATE_SRC_DST_3 (op);\
-	dst->reg = r_reg_get (anal->reg, REG (0), R_REG_TYPE_GPR);\
-	src0->reg = r_reg_get (anal->reg, REG (1), R_REG_TYPE_GPR);\
-	src1->reg = r_reg_get (anal->reg, REG (2), R_REG_TYPE_GPR);
-
-#define SET_SRC_DST_3_IMM(op) \
-	CREATE_SRC_DST_3 (op);\
-	dst->reg = r_reg_get (anal->reg, REG (0), R_REG_TYPE_GPR);\
-	src0->reg = r_reg_get (anal->reg, REG (1), R_REG_TYPE_GPR);\
-	src1->imm = IMM (2);
-
-#define SET_SRC_DST_2_REGS(op) \
-	CREATE_SRC_DST_2 (op);\
-	dst->reg = r_reg_get (anal->reg, REG (0), R_REG_TYPE_GPR);\
-	src0->reg = r_reg_get (anal->reg, REG (1), R_REG_TYPE_GPR);
-
-#define SET_SRC_DST_3_REG_OR_IMM(op) \
-	if (OPERAND(2).type == RISCV_OP_IMM) {\
-		SET_SRC_DST_3_IMM (op);\
-	} else if (OPERAND(2).type == RISCV_OP_REG) {\
-		SET_SRC_DST_3_REGS (op);\
-	}
-
 static void opex(RStrBuf *buf, csh handle, cs_insn *insn) {
 	int i;
 	PJ *pj = pj_new ();
@@ -135,50 +87,48 @@ static const char *arg(csh *handle, cs_insn *insn, char *buf, size_t buf_sz, int
 
 #define ARG(x) (*str[x] != 0)? str[x]: arg (handle, insn, str[x], sizeof (str[x]), x)
 
-#if 0
-static int parse_reg_name(RRegItem *reg, csh handle, cs_insn *insn, int reg_num) {
-	if (!reg) {
-		return -1;
-	}
-	switch (OPERAND (reg_num).type) {
+static void append_operand(RVecRArchValue *values, csh handle, const cs_riscv_op *operand) {
+	RArchValue value = {0};
+	switch (operand->type) {
 	case RISCV_OP_REG:
-		reg->name = (char *)cs_reg_name (handle, OPERAND (reg_num).reg);
+		value.type = R_ANAL_VAL_REG;
+		value.reg = cs_reg_name (handle, operand->reg);
 		break;
-	case RISCV_OP_MEM:
-		if (OPERAND (reg_num).mem.base != RISCV_REG_INVALID) {
-			reg->name = (char *)cs_reg_name (handle, OPERAND (reg_num).mem.base);
-		}
+	case RISCV_OP_IMM:
+		value.type = R_ANAL_VAL_IMM;
+		value.imm = operand->imm;
+		break;
 	default:
+		return;
+	}
+	RVecRArchValue_push_back (values, &value);
+}
+
+static void op_fillval(RAnalOp *op, csh handle, const cs_riscv *detail) {
+	const cs_riscv_op *operands = detail->operands;
+	const size_t count = detail->op_count;
+	if (count < 2 || count > R_ARRAY_SIZE (detail->operands) || operands[0].type != RISCV_OP_REG) {
+		return;
+	}
+	switch (op->type) {
+	case R_ANAL_OP_TYPE_LOAD:
+	case R_ANAL_OP_TYPE_STORE: {
+		RArchValue memory = { .type = R_ANAL_VAL_MEM, .memref = op->refptr };
+		if (operands[1].type == RISCV_OP_MEM) {
+			memory.reg = cs_reg_name (handle, operands[1].mem.base);
+			memory.delta = operands[1].mem.disp;
+		} else if (count == 3 && operands[1].type == RISCV_OP_IMM && operands[2].type == RISCV_OP_REG) {
+			// Capstone can report compressed memory as separate operands.
+			memory.reg = cs_reg_name (handle, operands[2].reg);
+			memory.delta = operands[1].imm;
+		} else {
+			return;
+		}
+		const bool is_load = op->type == R_ANAL_OP_TYPE_LOAD;
+		append_operand (is_load? &op->dsts: &op->srcs, handle, &operands[0]);
+		RVecRArchValue_push_back (is_load? &op->srcs: &op->dsts, &memory);
 		break;
 	}
-	return 0;
-}
-#endif
-
-// static R_TH_LOCAL RRegItem reg; // R2_590 store in session plugindata
-static void op_fillval(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn) {
-#if R2_590
-	// using reg names instead
-	RAnalValue *dst, *src0, *src1;
-	switch (op->type & R_ANAL_OP_TYPE_MASK) {
-	case R_ANAL_OP_TYPE_LOAD:
-		if (OPERAND(1).type == RISCV_OP_MEM) {
-			ZERO_FILL (reg);
-			src0 = RVecRArchValue_emplace_back (&op->srcs);
-			src0->reg = &reg;
-			parse_reg_name (src0->reg, *handle, insn, 1);
-			src0->delta = OPERAND(1).mem.disp;
-		}
-		break;
-	case R_ANAL_OP_TYPE_STORE:
-		if (OPERAND(1).type == RISCV_OP_MEM) {
-			ZERO_FILL (reg);
-			dst = RVecRArchValue_emplace_back (&op->dsts);
-			dst->reg = &reg;
-			parse_reg_name (dst->reg, *handle, insn, 1);
-			dst->delta = OPERAND(1).mem.disp;
-		}
-		break;
 	case R_ANAL_OP_TYPE_SHL:
 	case R_ANAL_OP_TYPE_SHR:
 	case R_ANAL_OP_TYPE_SAR:
@@ -187,52 +137,17 @@ static void op_fillval(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 	case R_ANAL_OP_TYPE_AND:
 	case R_ANAL_OP_TYPE_ADD:
 	case R_ANAL_OP_TYPE_OR:
-		SET_SRC_DST_3_REG_OR_IMM (op);
-		break;
 	case R_ANAL_OP_TYPE_MOV:
-		SET_SRC_DST_3_REG_OR_IMM (op);
-		break;
-	case R_ANAL_OP_TYPE_DIV: // UDIV
-#if 0
-capstone bug
-------------
-	$ r2 -a riscv -e cfg.bigendian=1 -c "wx 0083001b" malloc://512
-	// should be 3 regs, right?
-	[0x00000000]> aoj~{}
-	[
-	  {
-	    "opcode": "divu zero, a0, v1",
-	    "disasm": "divu zero, a0, v1",
-	    "mnemonic": "divu",
-	    "sign": false,
-	    "prefix": 0,
-	    "id": 192,
-	    "opex": {
-	      "operands": [
-		{
-		  "type": "reg",
-		  "value": "a0"
-		},
-		{
-		  "type": "reg",
-		  "value": "v1"
-		}
-	      ]
-	    },
-#endif
-		if (OPERAND(0).type == RISCV_OP_REG && OPERAND(1).type == RISCV_OP_REG && OPERAND(2).type == RISCV_OP_REG) {
-			SET_SRC_DST_3_REGS (op);
-		} else if (OPERAND(0).type == RISCV_OP_REG && OPERAND(1).type == RISCV_OP_REG) {
-			SET_SRC_DST_2_REGS (op);
-		} else {
-			eprintf ("Unknown div at 0x%08"PFMT64x"\n", op->addr);
+	case R_ANAL_OP_TYPE_DIV:
+	case R_ANAL_OP_TYPE_CMP: {
+		append_operand (&op->dsts, handle, &operands[0]);
+		size_t i;
+		for (i = 1; i < count; i++) {
+			append_operand (&op->srcs, handle, &operands[i]);
 		}
 		break;
 	}
-	if (insn && (insn->id == RISCV_INS_SLTI || insn->id == RISCV_INS_SLTIU)) {
-		SET_SRC_DST_3_IMM (op);
 	}
-#endif
 }
 
 static void set_opdir(RAnalOp *op) {
@@ -302,9 +217,116 @@ static bool riscv_decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 			case RISCV_INS_C_MV:
 				op->type = R_ANAL_OP_TYPE_MOV;
 				break;
+			case RISCV_INS_LB:
+			case RISCV_INS_LBU:
+				op->type = R_ANAL_OP_TYPE_LOAD;
+				op->refptr = 1;
+				break;
+			case RISCV_INS_LH:
+			case RISCV_INS_LHU:
+				op->type = R_ANAL_OP_TYPE_LOAD;
+				op->refptr = 2;
+				break;
+			case RISCV_INS_C_FLW:
+			case RISCV_INS_C_FLWSP:
+			case RISCV_INS_C_LW:
+			case RISCV_INS_C_LWSP:
+			case RISCV_INS_FLW:
+			case RISCV_INS_LW:
+			case RISCV_INS_LWU:
+				op->type = R_ANAL_OP_TYPE_LOAD;
+				op->refptr = 4;
+				break;
+			case RISCV_INS_C_FLD:
+			case RISCV_INS_C_FLDSP:
+			case RISCV_INS_C_LD:
+			case RISCV_INS_C_LDSP:
+			case RISCV_INS_FLD:
+			case RISCV_INS_LD:
+				op->type = R_ANAL_OP_TYPE_LOAD;
+				op->refptr = 8;
+				break;
+			case RISCV_INS_SB:
+				op->type = R_ANAL_OP_TYPE_STORE;
+				op->refptr = 1;
+				break;
+			case RISCV_INS_SH:
+				op->type = R_ANAL_OP_TYPE_STORE;
+				op->refptr = 2;
+				break;
+			case RISCV_INS_C_FSW:
+			case RISCV_INS_C_FSWSP:
+			case RISCV_INS_C_SW:
+			case RISCV_INS_C_SWSP:
+			case RISCV_INS_FSW:
+			case RISCV_INS_SW:
+				op->type = R_ANAL_OP_TYPE_STORE;
+				op->refptr = 4;
+				break;
+			case RISCV_INS_C_FSD:
+			case RISCV_INS_C_FSDSP:
+			case RISCV_INS_C_SD:
+			case RISCV_INS_C_SDSP:
+			case RISCV_INS_FSD:
+			case RISCV_INS_SD:
+				op->type = R_ANAL_OP_TYPE_STORE;
+				op->refptr = 8;
+				break;
+			case RISCV_INS_ADD:
+			case RISCV_INS_ADDI:
+			case RISCV_INS_ADDIW:
+			case RISCV_INS_ADDW:
+				op->type = R_ANAL_OP_TYPE_ADD;
+				break;
+			case RISCV_INS_AND:
+			case RISCV_INS_ANDI:
+				op->type = R_ANAL_OP_TYPE_AND;
+				break;
+			case RISCV_INS_DIV:
+			case RISCV_INS_DIVU:
+			case RISCV_INS_DIVUW:
+			case RISCV_INS_DIVW:
+				op->type = R_ANAL_OP_TYPE_DIV;
+				break;
+			case RISCV_INS_OR:
+			case RISCV_INS_ORI:
+				op->type = R_ANAL_OP_TYPE_OR;
+				break;
+			case RISCV_INS_SLL:
+			case RISCV_INS_SLLI:
+			case RISCV_INS_SLLIW:
+			case RISCV_INS_SLLW:
+				op->type = R_ANAL_OP_TYPE_SHL;
+				break;
+			case RISCV_INS_SLT:
+			case RISCV_INS_SLTI:
+			case RISCV_INS_SLTIU:
+			case RISCV_INS_SLTU:
+				op->type = R_ANAL_OP_TYPE_CMP;
+				break;
+			case RISCV_INS_SRA:
+			case RISCV_INS_SRAI:
+			case RISCV_INS_SRAIW:
+			case RISCV_INS_SRAW:
+				op->type = R_ANAL_OP_TYPE_SAR;
+				break;
+			case RISCV_INS_SRL:
+			case RISCV_INS_SRLI:
+			case RISCV_INS_SRLIW:
+			case RISCV_INS_SRLW:
+				op->type = R_ANAL_OP_TYPE_SHR;
+				break;
+			case RISCV_INS_SUB:
+			case RISCV_INS_SUBW:
+				op->type = R_ANAL_OP_TYPE_SUB;
+				break;
+			case RISCV_INS_XOR:
+			case RISCV_INS_XORI:
+				op->type = R_ANAL_OP_TYPE_XOR;
+				break;
 			case RISCV_INS_JAL:
 				op->type = R_ANAL_OP_TYPE_CALL;
-				op->jump = IMM(0);
+				op->jump = insn->detail->riscv.operands[0].imm;
 				op->fail = op->addr + op->size;
 				break;
 			case RISCV_INS_MRET:
@@ -327,7 +349,7 @@ static bool riscv_decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 			}
 #endif
 			if (mask & R_ARCH_OP_MASK_VAL) {
-				op_fillval (a, op, &cpd->cs_handle, insn);
+				op_fillval (op, handle, &insn->detail->riscv);
 			}
 		}
 		op->size = insn->size;
@@ -390,7 +412,7 @@ static bool old_riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask)
 		break;
 	case RISCV_INS_JAL:
 		op->type = R_ANAL_OP_TYPE_CALL;
-		op->jump = IMM(0);
+		op->jump = insn->detail->riscv.operands[0].imm;
 		op->fail = op->addr + op->size;
 		break;
 	case RISCV_INS_MRET:
@@ -411,8 +433,8 @@ beach:
 			r_strbuf_fini (&op->esil);
 		}
 	}
-	if (mask & R_ARCH_OP_MASK_VAL) {
-		op_fillval (anal, op, &hndl, insn);
+	if (insn && insn->detail && (mask & R_ARCH_OP_MASK_VAL)) {
+		op_fillval (op, hndl, &insn->detail->riscv);
 	}
 	cs_free (insn, n);
 	return opsize;
