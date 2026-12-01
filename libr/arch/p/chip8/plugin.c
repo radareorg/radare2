@@ -4,7 +4,7 @@
 
 static bool chip8_anop(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	char fmtstr[128];
-#define fmt(x,...) fmtstr,snprintf (fmtstr, sizeof (fmtstr), x, __VA_ARGS__)
+#define fmt(x,...) (snprintf (fmtstr, sizeof (fmtstr), (x), __VA_ARGS__), fmtstr)
 	const ut64 addr = op->addr;
 	if (op->size < 2) {
 		return -1;

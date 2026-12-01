@@ -7628,9 +7628,7 @@ static void __anal_reg_list(RCore *core, int type, int bits, char mode) {
 	const char *use_color;
 	int use_colors = r_config_get_i (core->config, "scr.color");
 	if (use_colors != 0) {
-#undef ConsP
-#define ConsP(x) (core->cons && core->cons->context->pal.x)? core->cons->context->pal.x
-		use_color = ConsP (creg) : Color_BWHITE;
+		use_color = R_CONS_COLOR_DEF (creg, Color_BWHITE);
 	} else {
 		use_color = NULL;
 	}
@@ -7709,8 +7707,7 @@ void cmd_anal_reg(RCore *core, const char *str) {
 	char *save_ptr = NULL;
 
 	if (use_colors > 0) {
-#define ConsP(x) (core->cons && core->cons->context->pal.x)? core->cons->context->pal.x
-		use_color = ConsP (creg) : Color_BWHITE;
+		use_color = R_CONS_COLOR_DEF (creg, Color_BWHITE);
 	}
 	switch (str[0]) {
 	case 'l': // "arl"
@@ -9112,7 +9109,6 @@ static bool cmd_aea_stuff(RCore* core, int mode, ut64 addr, int length, const ch
 		aea_stats_fini (&stats);
 		return false;
 	}
-#	define hasNext() (maxbytes) ? (addr < addr_end) : (ops < ops_end)
 
 	mymemxsr = r_list_new ();
 	mymemxsw = r_list_new ();
@@ -9130,7 +9126,7 @@ static bool cmd_aea_stuff(RCore* core, int mode, ut64 addr, int length, const ch
 		r_arch_session_reset (core->anal->arch->session);
 	}
 	r_cons_break_push (core->cons, NULL, NULL);
-	for (ops = ptr = 0; ptr < buf_sz && hasNext (); ops++, ptr += len) {
+	for (ops = ptr = 0; ptr < buf_sz && (maxbytes? addr < addr_end: ops < ops_end); ops++, ptr += len) {
 		if (r_cons_is_breaked (core->cons)) {
 			break;
 		}

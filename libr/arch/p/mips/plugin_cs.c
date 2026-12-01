@@ -328,7 +328,7 @@ static const char *arg(csh *handle, cs_insn *insn, char *buf, size_t buf_sz, int
 	return buf;
 }
 
-#define ARG(x) (*str[x] != 0)?str[x]:arg(handle, insn, str[x], sizeof (str[x]), x)
+#define ARG(x) (*str[(x)]? str[(x)]: arg (handle, insn, str[(x)], sizeof (str[(x)]), (x)))
 
 static int analop_esil(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn) {
 	char str[8][32] = {{0}};

@@ -1696,7 +1696,7 @@ static RList *xnu_desc_list(int pid) {
 #if TARGET_OS_IPHONE || __POWERPC__
 	return NULL;
 #else
-#define xwr2rwx(x) ((x&1)<<2) | (x&2) | ((x&4)>>2)
+#define xwr2rwx(x) ((((x) & 1) << 2) | ((x) & 2) | (((x) & 4) >> 2))
 	RDebugDesc *desc;
 	RList *ret = r_list_new ();
 	if (!ret) {

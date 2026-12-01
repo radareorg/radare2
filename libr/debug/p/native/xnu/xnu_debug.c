@@ -791,11 +791,11 @@ RList *xnu_threads(RDebug *dbg) {
 
 RList *xnu_thread_list(RDebug *dbg, int pid, RList *list) {
 #if __arm64__ || __aarch_64__ || __arm64e__
-	#define CPU_PC R_SYS_BITS_CHECK (dbg->bits, 64)? \
-		__darwin_arm_thread_state64_get_pc (state.ts_64) : state.ts_32.__pc
+	#define CPU_PC (R_SYS_BITS_CHECK (dbg->bits, 64)? \
+		__darwin_arm_thread_state64_get_pc (state.ts_64): state.ts_32.__pc)
 #elif __arm__ || __arm
-	#define CPU_PC R_SYS_BITS_CHECK (dbg->bits, 64)? \
-		state.ts_64.__pc : state.ts_32.__pc
+	#define CPU_PC (R_SYS_BITS_CHECK (dbg->bits, 64)? \
+		state.ts_64.__pc: state.ts_32.__pc)
 #elif __POWERPC__
 	#if MAC_OS_X_VERSION_MAX_ALLOWED < 1050
 		#define CPU_PC state.srr0
@@ -803,8 +803,8 @@ RList *xnu_thread_list(RDebug *dbg, int pid, RList *list) {
 		#define CPU_PC state.__srr0
 	#endif
 #elif __x86_64__ || __i386__
-	#define CPU_PC R_SYS_BITS_CHECK (dbg->bits, 64)? \
-		state.uts.ts64.__rip : state.uts.ts32.__eip
+	#define CPU_PC (R_SYS_BITS_CHECK (dbg->bits, 64)? \
+		state.uts.ts64.__rip: state.uts.ts32.__eip)
 #endif
 	RListIter *iter;
 	xnu_thread_t *thread;
@@ -835,7 +835,7 @@ static vm_prot_t unix_prot_to_darwin(int prot) {
 bool xnu_map_protect(RDebug *dbg, ut64 addr, int size, int perms) {
 	int ret;
 	task_t task = pid_to_task (dbg->tid);
-#define xwr2rwx(x) ((x&1)<<2) | (x&2) | ((x&4)>>2)
+#define xwr2rwx(x) ((((x) & 1) << 2) | ((x) & 2) | (((x) & 4) >> 2))
 	int xnu_perms = xwr2rwx (perms);
 	ret = mach_vm_protect (task, (vm_address_t)addr, (vm_size_t)size, (boolean_t)0, xnu_perms); //VM_PROT_COPY | perms);
 	if (ret != KERN_SUCCESS) {
@@ -927,11 +927,11 @@ int xnu_get_vmmap_entries_for_pid(pid_t pid) {
 	return n;
 }
 
-#define xwr2rwx(x) ((x&1)<<2) | (x&2) | ((x&4)>>2)
+#define xwr2rwx(x) ((((x) & 1) << 2) | ((x) & 2) | (((x) & 4) >> 2))
 #define COMMAND_SIZE(segment_count,segment_command_sz,\
 	thread_count,tstate_size)\
-	segment_count * segment_command_sz + thread_count * \
-	sizeof (struct thread_command) + tstate_size * thread_count
+	((segment_count) * (segment_command_sz) + (thread_count) * \
+	sizeof (struct thread_command) + (tstate_size) * (thread_count))
 
 static void get_mach_header_sizes(size_t *mach_header_sz, size_t *segment_command_sz) {
 #if __ppc64__ || __x86_64__

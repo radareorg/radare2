@@ -7,7 +7,7 @@
 
 static const char VICE_MAGIC[] = "VICE Snapshot File\032";
 static const char VICE_VERSION[] = "VICE Version\032";
-#define VICE_MAGIC_LEN sizeof (VICE_MAGIC) - 1
+#define VICE_MAGIC_LEN (sizeof (VICE_MAGIC) - 1)
 static const char VICE_MAINCPU[] = "MAINCPU";
 static const char VICE_C64MEM[] = "C64MEM";
 static const char VICE_C64MEMHACKS[] = "C64MEMHACKS";

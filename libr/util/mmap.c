@@ -20,7 +20,7 @@
 #define BS 1024
 
 #if R2__UNIX__ && !defined(__serenity__)
-#define RDWR_FLAGS O_RDWR | O_SYNC
+#define RDWR_FLAGS (O_RDWR | O_SYNC)
 #else
 #define RDWR_FLAGS O_RDWR
 #endif

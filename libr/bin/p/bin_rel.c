@@ -443,7 +443,7 @@ static bool reloc_step_vaddr(const LoadedRel *rel, const RelReloc *reloc, ut32 *
 	return true;
 }
 
-#define set_masked(v, mask, expr) ((v) &(~ ((ut32) (mask)))) | ((expr) &(mask))
+#define set_masked(v, mask, expr) (((v) &(~ ((ut32) (mask)))) | ((expr) &(mask)))
 
 #define set_low24(v, expr) set_masked(v, 0x03FFFFFC,(expr) << 2)
 #define set_half16(v, expr) set_masked(v, 0xFFFF0000,(expr) << 16)

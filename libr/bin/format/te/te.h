@@ -9,10 +9,10 @@
 #ifndef _INCLUDE_R_BIN_TE_H_
 #define _INCLUDE_R_BIN_TE_H_
 
-#define R_BIN_TE_SCN_IS_SHAREABLE(x)       x & TE_IMAGE_SCN_MEM_SHARED
-#define R_BIN_TE_SCN_IS_EXECUTABLE(x)      x & TE_IMAGE_SCN_MEM_EXECUTE
-#define R_BIN_TE_SCN_IS_READABLE(x)        x & TE_IMAGE_SCN_MEM_READ
-#define R_BIN_TE_SCN_IS_WRITABLE(x)        x & TE_IMAGE_SCN_MEM_WRITE
+#define R_BIN_TE_SCN_IS_SHAREABLE(x)       ((x) & TE_IMAGE_SCN_MEM_SHARED)
+#define R_BIN_TE_SCN_IS_EXECUTABLE(x)      ((x) & TE_IMAGE_SCN_MEM_EXECUTE)
+#define R_BIN_TE_SCN_IS_READABLE(x)        ((x) & TE_IMAGE_SCN_MEM_READ)
+#define R_BIN_TE_SCN_IS_WRITABLE(x)        ((x) & TE_IMAGE_SCN_MEM_WRITE)
 
 struct r_bin_te_section_t {
 	ut8  name[TE_IMAGE_SIZEOF_NAME];

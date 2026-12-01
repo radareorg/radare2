@@ -348,7 +348,7 @@ static size_t consume_limits_r(RBuffer *b, ut64 bound, struct r_bin_wasm_resizab
 
 // Utils
 #define CUST_NAME_START "\x04name"
-#define CUST_NAME_START_LEN sizeof CUST_NAME_START - 1
+#define CUST_NAME_START_LEN (sizeof CUST_NAME_START - 1)
 static inline RBinWasmSection *sections_first_custom_name(RBinWasmObj *bin) {
 	RBuffer *buf = bin->buf;
 	RListIter *iter;

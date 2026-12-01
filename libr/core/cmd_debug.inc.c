@@ -1821,7 +1821,7 @@ static int grab_bits(RCore *core, const char *arg, int *pcbits2) {
 	return pcbits ? pcbits : core->anal->config->bits;
 }
 
-#define MAX_MAP_SIZE 1024*1024*512
+#define MAX_MAP_SIZE (1024 * 1024 * 512)
 static int dump_maps(RCore *core, int perm, const char *filename) {
 	RDebugMap *map;
 	RListIter *iter;
@@ -2735,9 +2735,7 @@ R_API void r_core_debug_rr(RCore *core, RReg *reg, int mode) {
 	}
 
 	if (use_colors) {
-#undef ConsP
-#define ConsP(x) (core->cons && core->cons->context->pal.x) ? core->cons->context->pal.x
-		color = ConsP(creg): Color_BWHITE;
+		color = R_CONS_COLOR_DEF (creg, Color_BWHITE);
 		colorend = Color_RESET;
 	}
 
@@ -3451,9 +3449,7 @@ static void cmd_debug_reg(RCore *core, const char *str) {
 	if (newbits > 0) {
 		bits = newbits;
 	}
-#undef ConsP
-#define ConsP(x) (core->cons && core->cons->context->pal.x)? core->cons->context->pal.x
-	const char *use_color = use_colors? (ConsP(creg): Color_BWHITE): NULL;
+	const char *use_color = use_colors? R_CONS_COLOR_DEF (creg, Color_BWHITE): NULL;
 	if (!str) {
 		str = "";
 	}

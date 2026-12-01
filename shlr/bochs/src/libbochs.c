@@ -4,7 +4,7 @@
 
 static R_TH_LOCAL char *lpTmpBuffer = NULL;
 
-#define SIZE_BUF 0x5800 * 2
+#define SIZE_BUF (0x5800 * 2)
 
 #if R2__WINDOWS__
 #ifdef _MSC_VER

@@ -21,11 +21,11 @@
 #define setHb_W r_strbuf_append (&op->esil, ",11,$b,H,:=") //halfborrow(word)-bcd
 
 //get reg. from opcodes
-#define rs() (buf[1]&0x70)>>4 //upper nibble used as source generally
-#define rsB() (buf[1]&0x70)>>4,buf[1]&0x80?'l':'h' //msb of nibble used for l/h
-#define rd() buf[1]&0x07//lower nibble used as dest generally
+#define rs() ((buf[1] & 0x70) >> 4) //upper nibble used as source generally
+#define rsB() rs (), ((buf[1] & 0x80)? 'l': 'h') //msb of nibble used for l/h
+#define rd() (buf[1] & 0x07) //lower nibble used as dest generally
 //a for compact instrs. (some instrs. have rd in 1st byte, others in 2nd byte)
-#define rdB(a) buf[a]&0x07,buf[a]&0x8?'l':'h'
+#define rdB(a) (buf[(a)] & 0x07), ((buf[(a)] & 0x8)? 'l': 'h')
 //work around for z flag
 //internally r=0xff on incr. stored as 0x100, which doesn't raise the z flag
 //NOTE - use the mask and setZ at last, mask will affect other flags

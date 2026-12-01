@@ -670,6 +670,9 @@ R_API void r_print_offset(RPrint *p, ut64 off, int invert, int delta, const char
 	r_strbuf_fini (&sb);
 }
 
+// Reading the palette requires it to remain stable during the call.
+#define PRINT_COLOR_DEF(p, field, fallback) ((p)->consb.cons && (p)->consb.cons->context->pal.field? (p)->consb.cons->context->pal.field: (fallback))
+
 R_API char* r_print_hexpair(RPrint *p, const char *str, int n) {
 	R_RETURN_VAL_IF_FAIL (p && str, NULL);
 	const char *s, *lastcol = Color_WHITE;
@@ -688,12 +691,11 @@ R_API char* r_print_hexpair(RPrint *p, const char *str, int n) {
 	int ch, i;
 
 	if (colors) {
-#define P(x) (p->consb.cons && p->consb.cons->context->pal.x)? p->consb.cons->context->pal.x
-		color_0x00 = P (b0x00): Color_GREEN;
-		color_0x7f = P (b0x7f): Color_YELLOW;
-		color_0xff = P (b0xff): Color_RED;
-		color_text = P (btext): Color_MAGENTA;
-		color_other = P (other): "";
+		color_0x00 = PRINT_COLOR_DEF (p, b0x00, Color_GREEN);
+		color_0x7f = PRINT_COLOR_DEF (p, b0x7f, Color_YELLOW);
+		color_0xff = PRINT_COLOR_DEF (p, b0xff, Color_RED);
+		color_text = PRINT_COLOR_DEF (p, btext, Color_MAGENTA);
+		color_other = PRINT_COLOR_DEF (p, other, "");
 	}
 	if (p->cur_enabled && cur == -1) {
 		cur = ocur;
@@ -757,7 +759,6 @@ R_API char* r_print_hexpair(RPrint *p, const char *str, int n) {
 	return r_strbuf_drain (sb);
 }
 
-#define P(x) (p->consb.cons && p->consb.cons->context->pal.x)? p->consb.cons->context->pal.x
 R_API const char *r_print_byte_color(RPrint *p, ut64 addr, int ch) {
 	if (p && p->flags & R_PRINT_FLAGS_RAINBOW) {
 		// EXPERIMENTAL
@@ -777,10 +778,10 @@ R_API const char *r_print_byte_color(RPrint *p, ut64 addr, int ch) {
 		return NULL;
 	}
 	switch (ch) {
-	case 0x00: return P (b0x00): Color_GREEN;
-	case 0x7F: return P (b0x7f): Color_YELLOW;
-	case 0xFF: return P (b0xff): Color_RED;
-	default: return IS_PRINTABLE (ch)? P (btext): Color_MAGENTA: P (other): Color_WHITE;
+	case 0x00: return PRINT_COLOR_DEF (p, b0x00, Color_GREEN);
+	case 0x7F: return PRINT_COLOR_DEF (p, b0x7f, Color_YELLOW);
+	case 0xFF: return PRINT_COLOR_DEF (p, b0xff, Color_RED);
+	default: return IS_PRINTABLE (ch)? PRINT_COLOR_DEF (p, btext, Color_MAGENTA): PRINT_COLOR_DEF (p, other, Color_WHITE);
 	}
 	return NULL;
 }
@@ -929,13 +930,11 @@ static bool isAllZeros(const ut8 *buf, int len) {
 	return true;
 }
 
-// THREAD-SAFETY: Pal reads cons->context->pal without locking; safe only if palette is not mutated concurrently
-#define Pal(x,y) (x->consb.cons && x->consb.cons->context->pal.y)? x->consb.cons->context->pal.y
 R_API void r_print_hexii(RPrint *rp, ut64 addr, const ut8 *buf, int len, int step) {
 	bool c = rp->flags & R_PRINT_FLAGS_COLOR;
-	const char *color_0xff = c? (Pal (rp, b0xff): Color_RED): "";
-	const char *color_text = c? (Pal (rp, btext): Color_MAGENTA): "";
-	const char *color_other = c? (Pal (rp, other): Color_WHITE): "";
+	const char *color_0xff = c? PRINT_COLOR_DEF (rp, b0xff, Color_RED): "";
+	const char *color_text = c? PRINT_COLOR_DEF (rp, btext, Color_MAGENTA): "";
+	const char *color_other = c? PRINT_COLOR_DEF (rp, other, Color_WHITE): "";
 	const char *color_reset = c? Color_RESET: "";
 	int i, j;
 	bool show_offset = rp->show_offset;
@@ -1069,7 +1068,7 @@ R_API void r_print_hexdump(RPrint *p, ut64 addr, const ut8 *buf, int len, int ba
 	R_RETURN_IF_FAIL (buf && len > 0);
 	bool c = p? (p->flags & R_PRINT_FLAGS_COLOR): false;
 	const bool trimlast = p->flags & R_PRINT_FLAGS_TRIMLAST;
-	const char *color_title = c? (Pal (p, addr): Color_MAGENTA): "";
+	const char *color_title = c? PRINT_COLOR_DEF (p, addr, Color_MAGENTA): "";
 	int inc = p? p->cols : 16;
 	size_t i, j, k;
 	int sparse_char = 0;

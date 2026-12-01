@@ -32,7 +32,7 @@
 #define MAX_NOP_PREFIX_CNT 1024
 
 #define DB a->sdb_fcns
-#define EXISTS(x, ...) snprintf (key, sizeof (key) - 1, x, ## __VA_ARGS__), sdb_exists (DB, key)
+#define EXISTS(x, ...) (snprintf (key, sizeof (key) - 1, (x), ## __VA_ARGS__), sdb_exists (DB, key))
 #define SETKEY(x, ...) snprintf (key, sizeof (key) - 1, x, ## __VA_ARGS__);
 
 R_API const char *r_anal_functiontype_tostring(int type) {

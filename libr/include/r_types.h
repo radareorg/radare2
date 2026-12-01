@@ -185,7 +185,7 @@
 #if EMSCRIPTEN || __wasi__ || defined(__serenity__) || defined(__miknix__)
 #define HAVE_PTY 0
 #else
-#define HAVE_PTY R2__UNIX__ && LIBC_HAVE_FORK && !__sun
+#define HAVE_PTY (R2__UNIX__ && LIBC_HAVE_FORK && !__sun)
 #endif
 
 #if defined(EMSCRIPTEN) || defined(__wasi__) || defined(__linux__) || defined(__APPLE__) || defined(__GNU__) || defined(__ANDROID__) || defined(__QNX__) || defined(__sun) || defined(__HAIKU__) || defined(__serenity__) || defined(__vinix__) || defined(__miknix__) || defined(_AIX)

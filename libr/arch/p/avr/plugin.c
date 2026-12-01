@@ -58,7 +58,7 @@ static OPCODE_DESC *avr_op_analyze(RArchSession *as, RAnalOp *op, ut64 addr, con
 #define MASK(bits)       ((bits) == 32 ? 0xffffffff : (~((~((ut32)0)) << (bits))))
 // jump targets are byte addresses, one bit wider than the word counter
 #define CPU_PC_MASK(cpu) MASK ((cpu)->pc + 1)
-#define CPU_PC_SIZE(cpu) cpu ? ((((cpu)->pc) >> 3) + ((((cpu)->pc) & 0x07) ? 1 : 0)) : 0
+#define CPU_PC_SIZE(cpu) ((cpu)? (((cpu)->pc >> 3) + (((cpu)->pc & 0x07)? 1: 0)): 0)
 
 #define INST_CALL(OPCODE_NAME) _inst__##OPCODE_NAME (as, op, buf, len, fail, cpu)
 #define INST_INVALID\

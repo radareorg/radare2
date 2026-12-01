@@ -962,7 +962,7 @@ typedef struct r_bin_dwarf_loc_list_t {
 	ut64 offset;
 } RBinDwarfLocList;
 
-#define r_bin_dwarf_line_new(o,a,f,l) o->address=a, o->file = strdup (r_str_get (f)), o->line = l, o->column =0,o
+#define r_bin_dwarf_line_new(o,a,f,l) ((o)->address = (a), (o)->file = strdup (r_str_get (f)), (o)->line = (l), (o)->column = 0, (o))
 
 R_API R_OWNED char *r_bin_dwarf_print_aranges(RBinFile *bf);
 // Optional line text is owned by the caller.

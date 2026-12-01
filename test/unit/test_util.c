@@ -122,7 +122,7 @@ bool test_autonames(void) {
 bool test_file_slurp(void) {
 
 #ifdef R2__WINDOWS__
-#define S_IRWXU _S_IREAD | _S_IWRITE
+#define S_IRWXU (_S_IREAD | _S_IWRITE)
 #endif
 
 	const char* test_file =  "./empty_file";
@@ -895,7 +895,14 @@ static bool test_xml_dom(void) {
 	mu_end;
 }
 
+static bool test_round_precedence(void) {
+	mu_assert_eq (1 + R_ROUND (4, 4), 5, "add to an aligned value");
+	mu_assert_eq (R_ROUND (5, 4) * 2, 16, "multiply a rounded value");
+	mu_end;
+}
+
 int all_tests(void) {
+	mu_run_test (test_round_precedence);
 	mu_run_test (test_xml_dom);
 	mu_run_test (test_ignore_prefixes);
 	mu_run_test (test_remove_r2_prefixes);

@@ -103,8 +103,8 @@ void r_free(void *p) {
 
 #if __MAIN__
 int main() {
-#define MB 1024*1024
-#define R_MALLOC_MAX 2*MB
+#define MB (1024 * 1024)
+#define R_MALLOC_MAX (2 * MB)
 
 #if R_ALLOC_USE_STACK
 	char B[R_MALLOC_MAX];

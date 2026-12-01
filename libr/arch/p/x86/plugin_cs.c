@@ -36,9 +36,9 @@ call = 4
 
 #define CSINC X86
 #define CSINC_MODE \
-	R_SYS_BITS_CHECK (as->config->bits, 64)? CS_MODE_64: \
+	(R_SYS_BITS_CHECK (as->config->bits, 64)? CS_MODE_64: \
 	R_SYS_BITS_CHECK (as->config->bits, 32)? CS_MODE_32: \
-	R_SYS_BITS_CHECK (as->config->bits, 16)? CS_MODE_16: 0
+	R_SYS_BITS_CHECK (as->config->bits, 16)? CS_MODE_16: 0)
 #include "../capstone.inc.c"
 #include "getpc.inc.c"
 
@@ -89,7 +89,7 @@ static inline RAnalValue * R_NONNULL newvalue(int type, int access, const char *
 #define opexprintf(op, fmt, ...) r_strbuf_setf (&op->opex, fmt, ##__VA_ARGS__)
 #define INSOP(n) insn->detail->x86.operands[n]
 #define INSOPS insn->detail->x86.op_count
-#define ISIMM(x) insn->detail->x86.operands[x].type == X86_OP_IMM
+#define ISIMM(x) (insn->detail->x86.operands[(x)].type == X86_OP_IMM)
 #define ISMEM(x) (insn->detail->x86.operands[x].type == X86_OP_MEM)
 
 struct Getarg {

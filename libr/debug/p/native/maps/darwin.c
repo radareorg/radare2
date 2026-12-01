@@ -138,7 +138,7 @@ static RList *ios_dbg_maps(RDebug *dbg) {
 			int ret = 0;
 #endif
 			module_name[ret] = 0;
-			#define xwr2rwx(x) ((x&1)<<2) | (x&2) | ((x&4)>>2)
+			#define xwr2rwx(x) ((((x) & 1) << 2) | ((x) & 2) | (((x) & 4) >> 2))
 			// XXX: if its shared, it cannot be read?
 			snprintf (buf, sizeof (buf), "%s %02x %s%s%s%s%s %s depth=%d",
 				r_str_rwx_i (xwr2rwx (info.max_protection)), i,
@@ -247,7 +247,7 @@ static RList *osx_dbg_maps(RDebug *dbg) {
 			int ret = proc_regionfilename (dbg->pid, address, module_name, sizeof (module_name));
 			module_name[ret] = 0;
 
-		#define xwr2rwx(x) ((x&1)<<2) | (x&2) | ((x&4)>>2)
+		#define xwr2rwx(x) ((((x) & 1) << 2) | ((x) & 2) | (((x) & 4) >> 2))
 		if (print && size>0 && prev_info.inheritance != VM_INHERIT_SHARE) {
 			snprintf (buf, sizeof (buf), "%s %02x %s/%s/%s %s",
 					r_str_rwx_i (xwr2rwx (prev_info.max_protection)), i,

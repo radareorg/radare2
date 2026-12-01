@@ -56,7 +56,7 @@ typedef ut64 (*RListComparatorItem)(const void *a);
 	for (it = list->tail; it && (pos = it->data, tmp = it->p, 1); it = tmp)
 #ifndef _R_LIST_C_
 #define r_list_push(x, y) r_list_append ((x), (y))
-#define r_list_iterator(x) (x)? (x)->head: NULL
+#define r_list_iterator(x) ((x)? (x)->head: NULL)
 // #define r_list_empty(x) (!x || (!(x->head) && !(x->tail)))
 #define r_list_empty(x) (!(x) || !(x)->length)
 #define r_list_head(x) ((x)? (x)->head: NULL)
@@ -120,13 +120,13 @@ R_API RListIter *r_list_find(const RList *list, const void *p, RListComparator c
 // TODO: rename to init or so.. #define r_oflist_new() R_NEW(ROFList);memset
 #define r_oflist_length(x, y) r_list_length (x, y)
 #define r_oflist_destroy(x) r_oflist_deserialize (x)
-#define r_oflist_free(x) r_oflist_deserialize (x), r_list_free (x)
-#define r_oflist_append(x, y) r_oflist_deserialize (x), r_list_append (x, y)
-#define r_oflist_prepend(x, y) r_oflist_deserialize (x), r_list_prepend (x, y)
-#define r_oflist_delete(x, y) r_oflist_deserialize (x), r_list_delete (x, y)
-#define r_oflist_array(x) x->array? x->array: (x->array = r_oflist_serialize (x)), x->array
+#define r_oflist_free(x) (r_oflist_deserialize (x), r_list_free (x))
+#define r_oflist_append(x, y) (r_oflist_deserialize (x), r_list_append (x, y))
+#define r_oflist_prepend(x, y) (r_oflist_deserialize (x), r_list_prepend (x, y))
+#define r_oflist_delete(x, y) (r_oflist_deserialize (x), r_list_delete (x, y))
+#define r_oflist_array(x) ((x)->array? (x)->array: ((x)->array = r_oflist_serialize (x)), (x)->array)
 #define r_oflist_deserialize(x)\
-	free (x->array - 1), x->array = 0
+	(free ((x)->array - 1), (x)->array = 0)
 #define r_oflist_serialize(x)\
 	x->array = r_flist_new (r_list_length (x)), { \
 		int idx = 0;\

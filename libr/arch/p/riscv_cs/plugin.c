@@ -85,7 +85,7 @@ static const char *arg(csh *handle, cs_insn *insn, char *buf, size_t buf_sz, int
 }
 #endif
 
-#define ARG(x) (*str[x] != 0)? str[x]: arg (handle, insn, str[x], sizeof (str[x]), x)
+#define ARG(x) (*str[(x)]? str[(x)]: arg (handle, insn, str[(x)], sizeof (str[(x)]), (x)))
 
 static void append_operand(RVecRArchValue *values, csh handle, const cs_riscv_op *operand) {
 	RArchValue value = {0};

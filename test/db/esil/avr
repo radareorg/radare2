@@ -17,3 +17,19 @@ EXPECT=<<EOF
 0x0000000e
 EOF
 RUN
+
+NAME=AVR: ret cycles depend on the program counter width
+FILE=hex://0895
+CMDS=<<EOF
+e asm.arch=avr
+e asm.bits=8
+e asm.cpu=ATmega1280
+ao~cycles
+e asm.cpu=ATmega2560
+ao~cycles
+EOF
+EXPECT=<<EOF
+cycles: 4
+cycles: 5
+EOF
+RUN

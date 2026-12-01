@@ -11,7 +11,7 @@ static int cmd_search(void *data, const char *input);
 #define SM4_SEARCH_LENGTH 24
 #define ASN1_PRIVATE_KEY_SEARCH_LENGTH 11
 #define RAW_PRIVATE_KEY_SEARCH_LENGTH 32
-#define ED25519_PUBKEY_LENGTH 32*2
+#define ED25519_PUBKEY_LENGTH (32 * 2)
 
 // clang-format off
 

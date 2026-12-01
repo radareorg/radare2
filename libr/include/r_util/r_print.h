@@ -56,15 +56,15 @@ extern "C" {
 #define _BR21 32
 #define _BR30 (1 << 8)
 #define _BR31 (2 << 8)
-#define _BRAILE_ONE _BR00+_BR01+_BR11+_BR21+_BR31
-#define _BRAILE_TWO _BR00+_BR01+_BR11+_BR20+_BR30+_BR31
-#define _BRAILE_TRI _BR00+_BR01+_BR11+_BR21+_BR30+_BR31
-#define _BRAILE_FUR _BR00+_BR10+_BR11+_BR21+_BR31
-#define _BRAILE_FIV _BR00+_BR01+_BR10+_BR21+_BR30
-#define _BRAILE_SIX _BR01+_BR10+_BR20+_BR21+_BR30+_BR31
-#define _BRAILE_SEV _BR00+_BR01+_BR11+_BR20+_BR30
-#define _BRAILE_EIG _BR00+_BR01+_BR10+_BR11+_BR20+_BR21+_BR30+_BR31
-#define _BRAILE_NIN _BR00+_BR01+_BR10+_BR11+_BR21+_BR30
+#define _BRAILE_ONE (_BR00 + _BR01 + _BR11 + _BR21 + _BR31)
+#define _BRAILE_TWO (_BR00 + _BR01 + _BR11 + _BR20 + _BR30 + _BR31)
+#define _BRAILE_TRI (_BR00 + _BR01 + _BR11 + _BR21 + _BR30 + _BR31)
+#define _BRAILE_FUR (_BR00 + _BR10 + _BR11 + _BR21 + _BR31)
+#define _BRAILE_FIV (_BR00 + _BR01 + _BR10 + _BR21 + _BR30)
+#define _BRAILE_SIX (_BR01 + _BR10 + _BR20 + _BR21 + _BR30 + _BR31)
+#define _BRAILE_SEV (_BR00 + _BR01 + _BR11 + _BR20 + _BR30)
+#define _BRAILE_EIG (_BR00 + _BR01 + _BR10 + _BR11 + _BR20 + _BR21 + _BR30 + _BR31)
+#define _BRAILE_NIN (_BR00 + _BR01 + _BR10 + _BR11 + _BR21 + _BR30)
 
 typedef struct {
 	char str[4];

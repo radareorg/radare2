@@ -24,17 +24,17 @@
 #define CLR_T	"0xFFFFFFFE,sr,&="
 //Macros for different instruction types
 
-#define IS_CLRT(x)	x == 0x0008
-#define IS_NOP(x)	x == 0x0009
-#define IS_RTS(x)	x == 0x000b
-#define IS_SETT(x)	x == 0x0018
-#define IS_DIV0U(x)	x == 0x0019
-#define IS_SLEEP(x)	x == 0x001b
-#define IS_CLRMAC(x)	x == 0x0028
-#define IS_RTE(x)	x == 0x002b
+#define IS_CLRT(x)	((x) == 0x0008)
+#define IS_NOP(x)	((x) == 0x0009)
+#define IS_RTS(x)	((x) == 0x000b)
+#define IS_SETT(x)	((x) == 0x0018)
+#define IS_DIV0U(x)	((x) == 0x0019)
+#define IS_SLEEP(x)	((x) == 0x001b)
+#define IS_CLRMAC(x)	((x) == 0x0028)
+#define IS_RTE(x)	((x) == 0x002b)
 
 #define IS_STCSR1(x)	(((x) & 0xF0CF) == 0x0002)	//mask stc Rn,{SR,gbr,VBR,SSR}
-#define IS_BSRF(x)	((x) & 0xf0ff) == 0x0003
+#define IS_BSRF(x)	(((x) & 0xf0ff) == 0x0003)
 #define IS_BRAF(x)	(((x) & 0xf0ff) == 0x0023)
 #define IS_MOVB_REG_TO_R0REL(x)	(((x) & 0xF00F) == 0x0004)
 #define IS_MOVW_REG_TO_R0REL(x)	(((x) & 0xF00F) == 0x0005)
@@ -151,7 +151,7 @@
 #define IS_BF(x)	(((x) & 0xff00) == 0x8B00)
 #define IS_BTS(x)	(((x) & 0xff00) == 0x8D00)
 #define IS_BFS(x)	(((x) & 0xff00) == 0x8F00)
-#define IS_BT_OR_BF(x)	IS_BT(x)||IS_BTS(x)||IS_BF(x)||IS_BFS(x)
+#define IS_BT_OR_BF(x)	(IS_BT (x) || IS_BTS (x) || IS_BF (x) || IS_BFS (x))
 
 #define IS_MOVB_R0_GBRREF(x)	(((x) & 0xFF00) == 0xC000)
 #define IS_MOVW_R0_GBRREF(x)	(((x) & 0xFF00) == 0xC100)

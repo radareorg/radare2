@@ -43,7 +43,7 @@ static inline void *r_ref_(void *p, RRef *ref) {
 	}
 	return p;
 }
-#define r_ref(x) r_ref_((x), (x)?&(x)->R_REF_NAME: NULL), (x)
+#define r_ref(x) (r_ref_ ((x), (x)? &(x)->R_REF_NAME: NULL), (x))
 
 static inline void *r_unref_(void *p, RRef *ref) {
 	if (!p || !ref) {
