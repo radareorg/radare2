@@ -5,7 +5,7 @@
 .Nd Radare2 Assembler and Disassembler Tool
 .Sh SYNOPSIS
 .Nm rasm2
-.Op Fl ACdDehHjLvwrNqxp
+.Op Fl ACdDehHjLvWwrNqp
 .Op Fl a Ar arch
 .Op Fl b Ar bits
 .Op Fl c Ar cpu
@@ -19,6 +19,8 @@
 .Op Fl I Ar dir
 .Op Fl l Ar len
 .Op Ar code|hex|-
+.Nm rasm2
+.Fl x Ar file.asm Op Ar args ...
 .Sh DESCRIPTION
 Assembles and disassembles code or hexpair strings for multiple architectures and syntax formats.
 .Pp
@@ -105,8 +107,14 @@ Select syntax output (intel, att, masm, ...)
 Show version information
 .It Fl w
 Describe opcode (what's op)
-.It Fl x
+.It Fl W
 Use hex dwords instead of hexpairs in the assembler output
+.It Fl x Ar file.asm Op Ar args ...
+Build and run a native assembly file using the standalone executable.
+Arguments after the filename are passed to the program.
+On Linux and macOS, use
+.Li "#!rasm2 -x"
+as the first line to invoke this mode from a script.
 .El
 .Sh STRING DIRECTIVES
 .Li .charset \(dqname\(dq

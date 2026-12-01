@@ -15,20 +15,6 @@
 #endif
 
 #if defined(RASM2_SCRIPT_MEMFD) || __APPLE__ || R2__WINDOWS__
-static bool is_assembly_script(const char *file) {
-	if (!r_str_endswith (file, ".asm") || !r_file_is_regular (file)) {
-		return false;
-	}
-	const char header[] = "#!rasm2";
-	const int length = sizeof (header) - 1;
-	int size = 0;
-	char *prefix = r_file_slurp_range (file, 0, length + 2, &size);
-	bool script = prefix && size > length && !memcmp (prefix, header, length)
-		&& (prefix[length] == '\n' || (size == length + 2 && prefix[length] == '\r' && prefix[length + 1] == '\n'));
-	free (prefix);
-	return script;
-}
-
 static int launch_assembly_image(const char *image, R_UNUSED int argc, const char *argv[]) {
 #if R2__WINDOWS__
 	char *command = r_str_format_msvc_argv (argc, argv);
@@ -125,10 +111,17 @@ static int run_assembly_script(int argc, const char *argv[]) {
 
 int main(int argc, const char *argv[]) {
 	r_main_mycons ();
+	if (argc > 1 && !strcmp (argv[1], "-x")) {
+		if (argc < 3 || !r_str_endswith (argv[2], ".asm") || !r_file_is_regular (argv[2])) {
+			R_LOG_ERROR ("The -x option requires a regular .asm file");
+			return 1;
+		}
 #if defined(RASM2_SCRIPT_MEMFD) || __APPLE__ || R2__WINDOWS__
-	if (argc > 1 && is_assembly_script (argv[1])) {
-		return run_assembly_script (argc - 1, argv + 1);
-	}
+		return run_assembly_script (argc - 2, argv + 2);
+#else
+		R_LOG_ERROR ("Assembly script execution is unsupported on this platform");
+		return 1;
 #endif
+	}
 	return r_main_rasm2 (argc, argv);
 }

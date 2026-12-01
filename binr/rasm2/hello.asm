@@ -1,4 +1,4 @@
-#!rasm2
+#!rasm2 -x
 # Linux ARM64
 .library "libc.so.6"
 .extern printf

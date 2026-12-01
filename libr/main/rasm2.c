@@ -348,8 +348,9 @@ static void rasm2_list_parse_plugins(RAsmState *as, const char *arch) {
 
 static int rasm_show_help(RCons *cons, int v) {
 	if (v < 2) {
-		r_cons_printf (cons, "Usage: rasm2 [-ACdDehHLBvw] [-a arch] [-b bits] [-s addr] [-S syntax]\n"
-		"   [-f file] [-o file] [-F fil:ter] [-I dir] [-i skip] [-l len] 'code'|hex|0101b|-\n");
+		r_cons_printf (cons, "Usage: rasm2 [-ACdDehHLBvwW] [-a arch] [-b bits] [-s addr] [-S syntax]\n"
+		"   [-f file] [-o file] [-F fil:ter] [-I dir] [-i skip] [-l len] 'code'|hex|0101b|-\n"
+		"       rasm2 -x file.asm [args...]\n");
 	}
 	if (v != 1) {
 		r_cons_printf (cons, " -a [arch]    set architecture to assemble/disassemble (see -L)\n"
@@ -380,8 +381,9 @@ static int rasm_show_help(RCons *cons, int v) {
 		" -s,-@ [addr] define initial start/seek address (default 0)\n"
 		" -S [syntax]  select syntax (intel, att)\n"
 		" -v           show version information\n"
-		" -x           use hex dwords instead of hex pairs when assembling.\n"
 		" -w           what's this instruction for? describe opcode\n"
+		" -W           use hex dwords instead of hex pairs when assembling\n"
+		" -x file.asm  build and run a native assembly file, passing trailing arguments\n"
 		" If '-l' value is greater than output length, output is padded with nops\n"
 		" If the last argument is '-' reads from stdin\n");
 	}
@@ -914,7 +916,7 @@ R_API int r_main_rasm2(int argc, const char *argv[]) {
 	}
 
 	RGetopt opt;
-	r_getopt_init (&opt, argc, argv, "a:Ab:Bc:CdDeEf:F:hH:i:I:jk:l:L@:o:S:pqrs:vwx");
+	r_getopt_init (&opt, argc, argv, "a:Ab:Bc:CdDeEf:F:hH:i:I:jk:l:L@:o:S:pqrs:vwWx");
 	if (argc == 2 && !strcmp (argv[1], "-H")) {
 		rasm_show_env (cons, false);
 		goto beach;
@@ -1039,9 +1041,13 @@ R_API int r_main_rasm2(int argc, const char *argv[]) {
 		case 'w':
 			whatsop = true;
 			break;
-		case 'x':
+		case 'W':
 			hexwords = true;
 			break;
+		case 'x':
+			R_LOG_ERROR ("Use the standalone 'rasm2 -x file.asm' command to run an assembly file");
+			ret = 1;
+			goto beach;
 		default:
 			ret = rasm_show_help (cons, 0);
 			goto beach;

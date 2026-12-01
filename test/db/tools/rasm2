@@ -59,14 +59,14 @@ mov r0, 3
 EOF
 RUN
 
-NAME=rasm2 -x hex dwords
+NAME=rasm2 -W hex dwords
 FILE=malloc://512
 CMDS=<<EOF
-!rasm2 -a arm -b32 -x "mov r0, 3"
-!rasm2 -a arm -b32 -e -x "mov r0, 3"
-!rasm2 -a x86 -b 64 -x "mov eax, 1"
-!rasm2 -a x86 -b 64 -x nop
-!rasm2 -a x86 -b 64 -x ".hex 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041"
+!rasm2 -a arm -b32 -W "mov r0, 3"
+!rasm2 -a arm -b32 -e -W "mov r0, 3"
+!rasm2 -a x86 -b 64 -W "mov eax, 1"
+!rasm2 -a x86 -b 64 -W nop
+!rasm2 -a x86 -b 64 -W ".hex 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f4041"
 EOF
 EXPECT=<<EOF
 0xe3a00003
@@ -76,6 +76,20 @@ EXPECT=<<EOF
 0x03020100 0x07060504 0x0b0a0908 0x0f0e0d0c 0x13121110 0x17161514 0x1b1a1918 0x1f1e1d1c
 0x23222120 0x27262524 0x2b2a2928 0x2f2e2d2c 0x33323130 0x37363534 0x3b3a3938 0x3f3e3d3c
 0x00004140
+EOF
+RUN
+
+NAME=rasm2 requires an explicit execution option and a script file
+FILE=--
+CMDS=<<EOF
+!rasm2 ../binr/rasm2/hello.asm
+!rasm2 -x nop
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Unknown directive (../binr/rasm2/hello.asm)
+ERROR: Cannot assemble '../binr/rasm2/hello.asm' at line 1
+ERROR: The -x option requires a regular .asm file
 EOF
 RUN
 

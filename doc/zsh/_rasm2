@@ -32,6 +32,8 @@ _rasm2() {
   '-B[Binary input/output (-l is mandatory for binary input)]'
   '-v[Show version information]'
   "-w[What's this instruction for? describe opcode]"
+  '-W[Print assembled bytes as hex dwords]'
+  '-x[Build and run a native assembly file]:assembly:_files -g "*.asm"'
   '-q[quiet mode]'
   )
 

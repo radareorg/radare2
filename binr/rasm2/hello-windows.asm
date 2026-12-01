@@ -1,4 +1,4 @@
-#!rasm2
+#!rasm2 -x
 # Windows x86-64
 .library "msvcrt.dll"
 .extern printf
