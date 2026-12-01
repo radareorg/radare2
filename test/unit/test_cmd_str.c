@@ -870,6 +870,57 @@ bool test_project_name_script_format(void) {
 	mu_end;
 }
 
+bool test_binary_project_eval_approval(void) {
+	const char strings[] =
+		"scr.prompt.format\0Project prompt\0"
+		"scr.vprompt.format\0\0"
+		"dbg.profile\0project.rr2\0"
+		"http.upload\0true\0"
+		"asm.bytes\0false";
+	enum { EVAL_COUNT = 5 };
+	ut8 project[8 + 8 + sizeof (strings) + 12 + EVAL_COUNT * 8] = "RPRJ\6";
+	r_write_le32 (project + 8, 8 + sizeof (strings));
+	r_write_le32 (project + 12, 7); // STRS
+	memcpy (project + 16, strings, sizeof (strings));
+	ut8 *eval = project + 16 + sizeof (strings);
+	r_write_le32 (eval, 12 + EVAL_COUNT * 8);
+	r_write_le32 (eval + 4, 10); // EVAL
+	r_write_le32 (eval + 8, EVAL_COUNT);
+	ut32 i, offset = 0;
+	for (i = 0; i < 2 * EVAL_COUNT; i++) {
+		r_write_le32 (eval + 12 + i * 4, offset);
+		offset += strlen (strings + offset) + 1;
+	}
+	char *path = r_file_temp ("r2-project-eval");
+	mu_assert_true (r_file_dump (path, project, sizeof (project), false), "write binary project fixture");
+	char *load = r_str_newf ("prj load \"%s\"", path);
+	RCore *core = r_core_new ();
+	r_config_set (core->config, "scr.prompt.format", "Local prompt");
+	r_config_set (core->config, "scr.vprompt.format", "Local visual prompt");
+	r_config_set_b (core->config, "http.upload", false);
+	r_config_set_b (core->config, "asm.bytes", true);
+	r_config_set_b (core->config, "scr.interactive", false);
+	mu_assert_eq (r_core_cmd0 (core, load), 0, "load without approval");
+	mu_assert_streq (r_config_get (core->config, "scr.prompt.format"), "Local prompt", "keep local prompt");
+	mu_assert_streq (r_config_get (core->config, "scr.vprompt.format"), "Local visual prompt", "keep local visual prompt");
+	mu_assert_streq (r_config_get (core->config, "dbg.profile"), "", "keep local debugger profile");
+	mu_assert_false (r_config_get_b (core->config, "http.upload"), "keep local HTTP settings");
+	mu_assert_false (r_config_get_b (core->config, "asm.bytes"), "restore disassembly setting");
+
+	r_config_set_b (core->config, "scr.interactive", true);
+	mu_assert_true (r_cons_readpush (core->cons, "y", 1), "queue approval");
+	mu_assert_eq (r_core_cmd0 (core, load), 0, "load with approval");
+	mu_assert_streq (r_config_get (core->config, "scr.prompt.format"), "Project prompt", "restore approved prompt");
+	mu_assert_streq (r_config_get (core->config, "scr.vprompt.format"), "", "clear approved visual prompt");
+	mu_assert_streq (r_config_get (core->config, "dbg.profile"), "project.rr2", "restore approved debugger profile");
+	mu_assert_true (r_config_get_b (core->config, "http.upload"), "restore approved HTTP settings");
+	r_core_free (core);
+	r_file_rm (path);
+	free (load);
+	free (path);
+	mu_end;
+}
+
 #if R2__WINDOWS__
 #define W32_CMD_STR_TIMEOUT 20000
 #define W32_CMD_STR_STDIN_SIZE (256 * 1024)
@@ -1066,6 +1117,7 @@ int all_tests(void) {
 	mu_run_test (test_sandbox_scope_readonly_file);
 	mu_run_test (test_project_save_failure_preserves_state);
 	mu_run_test (test_project_name_script_format);
+	mu_run_test (test_binary_project_eval_approval);
 	mu_run_test (test_w32_cmd_str_stdin_binary_roundtrip);
 	mu_run_test (test_w32_cmd_str_negative_input_length);
 	mu_run_test (test_w32_cmd_str_stdin_early_exit);

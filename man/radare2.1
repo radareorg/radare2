@@ -39,10 +39,11 @@ The alias 'r2' may be used as a shorthand for radare2.
 .Pp
 Binary projects are detected by their RPRJ header. Opening one as a file
 (for example, 'r2 session.prj') restores it using 'prj open', including its
-maps and analysis. Embedded commands and command hooks (cmd.*, key.*,
-scr.pager, cfg.editor) are listed and only run after confirmation when
-scr.interactive is set, they are skipped otherwise, and prj.sandbox confines
-them. Use -n to inspect the project bytes instead.
+maps and analysis. Embedded commands and changes to local settings such as
+prompt formats, logging, editor and debugger profiles are listed for
+confirmation when scr.interactive is set. They are skipped otherwise.
+The prj.sandbox setting confines project loading. Use -n to inspect the project
+bytes instead.
 .Pp
 The options are:
 .Bl -tag -width Fl

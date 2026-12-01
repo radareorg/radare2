@@ -454,13 +454,7 @@ static void rprj_signal_write(RPrjCursor *cur) {
 	}
 }
 
-static bool evalkey_is_saveable(RConfigNode *node) {
-	if (r_config_node_is_ro (node)) {
-		return false;
-	}
-	if (R_STR_ISEMPTY (node->name)) {
-		return false;
-	}
+static bool rprj_eval_name_is_saveable(const char *name) {
 	// TODO this information nust be tied to the config vars and this function must go away soon or late
 	static const char *skip_prefixes[] = {
 		"dir.",
@@ -472,7 +466,7 @@ static bool evalkey_is_saveable(RConfigNode *node) {
 		"stdin",
 		"pdb.",
 		"cfg.user",
-		"cfg.log.",
+		"log.",
 		"cfg.debug",
 		"cfg.prefixdump",
 		"cmd.log",
@@ -482,10 +476,9 @@ static bool evalkey_is_saveable(RConfigNode *node) {
 		"key.",
 		NULL,
 	};
-	const char *n = node->name;
 	int i;
 	for (i = 0; skip_prefixes[i]; i++) {
-		if (r_str_startswith (n, skip_prefixes[i])) {
+		if (r_str_startswith (name, skip_prefixes[i])) {
 			return false;
 		}
 	}
@@ -499,7 +492,7 @@ static void rprj_eval_write(RPrjCursor *cur) {
 	RListIter *iter;
 	RConfigNode *node;
 	r_list_foreach (cur->core->config->nodes, iter, node) {
-		if (!evalkey_is_saveable (node)) {
+		if (r_config_node_is_ro (node) || R_STR_ISEMPTY (node->name) || !rprj_eval_name_is_saveable (node->name)) {
 			continue;
 		}
 		const char *val = r_config_get (cur->core->config, node->name);

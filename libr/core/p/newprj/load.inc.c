@@ -93,13 +93,15 @@ static void rprj_sdb_addr_load(RPrjCursor *cur, int mode, ut64 next_entry, bool 
 	}
 }
 
-// evals that make r2 run commands later, unless they keep the current value
-static bool rprj_eval_runs(RCore *core, const char *name, const char *value) {
-	if (!*value || !(r_str_startswith (name, "cmd.") || r_str_startswith (name, "key.") || !strcmp (name, "scr.pager") || !strcmp (name, "cfg.editor"))) {
-		return false;
+static bool rprj_eval_needs_approval(const RConfigNode *node, const char *name, const char *value) {
+	if (!rprj_eval_name_is_saveable (name)) {
+		return true;
 	}
-	RConfigNode *node = r_config_node_get (core->config, name);
-	return !node || (!r_config_node_is_bool (node) && strcmp (node->value, value));
+	if (!strcmp (name, "arch.platform") || !strcmp (name, "cfg.editor") || !strcmp (name, "dbg.linkurl")
+			|| !strcmp (name, "dbg.profile") || !strcmp (name, "hud.path")) {
+		return true;
+	}
+	return *value && r_str_startswith (name, "cmd.") && (!node || !r_config_node_is_bool (node));
 }
 
 static void rprj_eval_load(RPrjCursor *cur, int mode, ut64 next_entry) {
@@ -141,8 +143,12 @@ static void rprj_eval_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 				r_strbuf_appendf (cur->out, "'e %s=%s\n", name, curval);
 			}
 		}
-		if ((mode & R_CORE_NEWPRJ_MODE_LOAD) && (cur->run_cmds || !rprj_eval_runs (core, name, value))) {
-			r_config_set (core->config, name, value);
+		if (mode & R_CORE_NEWPRJ_MODE_LOAD) {
+			const RConfigNode *node = r_config_node_get (core->config, name);
+			if (!rprj_eval_needs_approval (node, name, value)
+					|| (cur->run_cmds && (!node || strcmp (node->value, value)))) {
+				r_config_set (core->config, name, value);
+			}
 		}
 	}
 }
@@ -1566,7 +1572,7 @@ static void rprj_cmds_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 	}
 }
 
-// list the Cmds strings and command hook evals of the project, escaped so they show what will run
+// Show the commands and config changes that require approval.
 static int rprj_cmds_list(RPrjCursor *cur, RStrBuf *sb) {
 	RBuffer *b = cur->b;
 	const ut64 last = r_buf_size (b);
@@ -1592,9 +1598,15 @@ static int rprj_cmds_list(RPrjCursor *cur, RStrBuf *sb) {
 			while (n-- > 0 && rprj_entry_has (b, next_entry, 8) && rprj_read_le32 (b, &k) && rprj_read_le32 (b, &v)) {
 				const char *name = rprj_st_get (cur->st, k);
 				const char *value = rprj_st_get (cur->st, v);
-				if (name && value && rprj_eval_runs (cur->core, name, value)) {
+				if (name && value) {
+					const RConfigNode *node = r_config_node_get (cur->core->config, name);
+					if (!rprj_eval_needs_approval (node, name, value) || (node && !strcmp (node->value, value))) {
+						continue;
+					}
+					char *escaped_name = r_str_escape_utf8 (name, false, true);
 					char *escaped = r_str_escape_utf8 (value, false, true);
-					r_strbuf_appendf (sb, "  e %s=%s\n", name, escaped);
+					r_strbuf_appendf (sb, "  e %s=%s\n", escaped_name, escaped);
+					free (escaped_name);
 					free (escaped);
 					count++;
 				}
@@ -1610,7 +1622,7 @@ static bool rprj_cmds_approve(RPrjCursor *cur) {
 	RCore *core = cur->core;
 	RStrBuf *sb = r_strbuf_new ("");
 	const int count = rprj_cmds_list (cur, sb);
-	bool run = !count;
+	bool run = false;
 	if (count && r_cons_is_interactive (core->cons)) {
 		r_cons_printf (core->cons, "This project runs %d embedded command(s):\n%s", count, r_strbuf_get (sb));
 		r_cons_flush (core->cons);
