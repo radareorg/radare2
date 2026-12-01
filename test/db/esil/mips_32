@@ -978,21 +978,59 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=sll/srl/sra zero, v0, 1 and sllv/srlv/srav zero, v0, v1
+NAME=mips zero destination keeps its esil, read and trap
 FILE=malloc://0x200
+ARGS=-a mips -b 32
 CMDS=<<EOF
-e asm.arch=mips
-e asm.bits=32
-wx 400002004200020043000200040062000600620007006200
-pie 6
+wx 400002000000808c2000850042000200430002000400620006006200070062000000808003008088250040000a008500
+wx 0b00850001008000010081002300850001008020010080242500850026008500270085001200000010000000 @ 0x30
+pie 24
+aea 1 @ 4
+e cmd.esil.trap=?e trap
+aei
+aeim
+ar v0=0x1234
+ar a0=0x100
+2aes
+ar a0=0x7fffffff
+ar a1=1
+aes~trap 1
+ar zero
 EOF
 EXPECT=<<EOF
-0x00000000 ,
-0x00000004 ,
-0x00000008 ,
-0x0000000c ,
-0x00000010 ,
-0x00000014 ,
+0x00000000 0x1f,1,&,v0,<<,zero,=,
+0x00000004 0x0,a0,+,[4],zero,=
+0x00000008 0x80000000,a0,a0,a1,+,^,a1,a0,a1,+,^,&,&,?{,0x8,1,TRAP,}{,a0,a1,+,zero,=,}
+0x0000000c 0x1f,1,&,0xffffffff,v0,&,>>,zero,=,
+0x00000010 0xffffffff,1,v0,>>,&,31,v0,>>,?{,1,32,-,0xffffffff,<<,0xffffffff,&,}{,0,},|,zero,=,
+0x00000014 0x1f,v1,&,v0,<<,zero,=,
+0x00000018 0x1f,v1,&,0xffffffff,v0,&,>>,zero,=,
+0x0000001c 0xffffffff,v1,0x1f,&,v0,>>,&,31,v0,>>,?{,v1,0x1f,&,32,-,0xffffffff,<<,0xffffffff,&,}{,0,},|,zero,=,
+0x00000020 8,0x0,a0,+,[1],~,zero,=
+0x00000024 3,0x3,a0,+,3,&,3,-,<<,0x3,a0,+,0xfffffffffffffffc,&,[4],<<,0xffffffff,&,1,3,0x3,a0,+,3,&,3,-,<<,1,<<,-,zero,&,|,zero,=
+0x00000028 v0,zero,=
+0x0000002c 0,a1,==,$z,?{,a0,zero,=,}
+0x00000030 0,a1,==,$z,!,?{,a0,zero,=,}
+0x00000034 0,fcc0,==,$z,?{,a0,zero,=,}
+0x00000038 1,fcc0,==,$z,?{,a0,zero,=,}
+0x0000003c a1,a0,-,zero,=,
+0x00000040 0x80000000,a0,a0,1,+,^,1,a0,1,+,^,&,&,?{,0x40,1,TRAP,}{,a0,1,+,zero,=,}
+0x00000044 1,a0,+,zero,=,
+0x00000048 a1,a0,|,zero,=
+0x0000004c a1,a0,^,zero,=
+0x00000050 a1,a0,|,0xffffffffffffffff,^,zero,=
+0x00000054 lo,zero,=
+0x00000058 hi,zero,=
+0x0000005c ,
+ I: a0
+ A: a0 zero
+ R: a0
+ W: zero
+ V: 0
+ N: a0
+@R: 0x00000000
+trap 1 8
+0x00000000
 EOF
 RUN
 
