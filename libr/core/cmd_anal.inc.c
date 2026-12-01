@@ -1239,8 +1239,8 @@ static RCoreHelpMessage help_msg_ax = {
 	"ax", " addr [at]", "add code ref pointing to addr (from curseek)",
 	"ax", "", "list refs",
 	"ax*", "", "output radare commands",
-	"ax-", " [at]", "clean all refs/refs from addr",
-	"ax-*", "", "clean all refs/refs",
+	"ax-", " [to [from]]", "remove incoming xrefs (destination defaults to the current seek)",
+	"ax-*", "", "remove all xrefs",
 	"ax.", " [addr]", "find data/code references from and to this address",
 	"axc", " addr [at]", "add generic code ref",
 	"axC", " addr [at]", "add code call ref",
@@ -11962,20 +11962,7 @@ static bool cmd_anal_refs(RCore *core, const char *input) {
 				break;
 			}
 
-			// R2_590 slow, we should add a function that deletes several xrefs
-			RVecAnalRef *list = r_anal_xrefs_get (core->anal, to);
-			if (list) {
-				RAnalRef *ref;
-				R_VEC_FOREACH (list, ref) {
-					if (from != UT64_MAX && from == ref->addr) {
-						r_anal_xref_del (core->anal, ref->addr, ref->at);
-					}
-					if (from == UT64_MAX) {
-						r_anal_xref_del (core->anal, ref->addr, ref->at);
-					}
-				}
-			}
-			RVecAnalRef_free (list);
+			r_anal_xrefs_del (core->anal, from, to);
 		}
 		free (cp_inp);
 	} break;

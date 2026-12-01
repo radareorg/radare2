@@ -54,6 +54,42 @@ bool test_r_anal_xref_del_missing_edge(void) {
 	mu_end;
 }
 
+static bool test_r_anal_xrefs_del(void) {
+	RAnal *anal = r_anal_new ();
+	RAnalFunction *fcn = r_anal_create_function (anal, "target", 0x1000, 0, NULL);
+	mu_assert_notnull (fcn, "create target function");
+	r_anal_xrefs_set (anal, 0x2000, 0x1000, R_ANAL_REF_TYPE_CALL);
+	r_anal_xrefs_set (anal, 0x3000, 0x1000, R_ANAL_REF_TYPE_CODE);
+	r_anal_xrefs_set (anal, 0x2000, 0x4000, R_ANAL_REF_TYPE_DATA);
+	mu_assert_eq (r_anal_function_count_xrefs (fcn, R_ANAL_REF_TYPE_ANY), 2, "cache incoming count");
+	const ut64 gen = fcn->meta.refsgen;
+
+	mu_assert_true (r_anal_xrefs_del (anal, UT64_MAX, 0x1000), "remove incoming edges");
+	mu_assert_false (r_anal_xrefs_del (anal, UT64_MAX, 0x1000), "repeat removal is a no-op");
+	mu_assert_false (r_anal_xrefs_has_xrefs_at (anal, 0x1000), "incoming bucket removed");
+	mu_assert_null (r_anal_refs_get (anal, 0x3000), "empty outgoing bucket removed");
+	mu_assert_eq (r_anal_function_count_xrefs (fcn, R_ANAL_REF_TYPE_ANY), 0, "cached count refreshed");
+	mu_assert_eq (fcn->meta.refsgen, gen + 1, "batch changes generation once");
+	RVecAnalRef *refs = r_anal_refs_get (anal, 0x2000);
+	mu_assert_notnull (refs, "unrelated outgoing edge remains");
+	mu_assert_eq (RVecAnalRef_length (refs), 1, "one outgoing edge remains");
+	mu_assert_eq (RVecAnalRef_at (refs, 0)->addr, 0x4000, "unrelated destination retained");
+	RVecAnalRef_free (refs);
+
+	r_anal_xrefs_set (anal, 0x2000, 0x5000, R_ANAL_REF_TYPE_DATA);
+	r_anal_xrefs_set (anal, 0x6000, 0x4000, R_ANAL_REF_TYPE_CODE);
+	mu_assert_true (r_anal_xrefs_del (anal, 0x2000, UT64_MAX), "remove outgoing edges");
+	mu_assert_eq (r_anal_xrefs_count_at (anal, 0x4000), 1, "xref from another source retained");
+	mu_assert_false (r_anal_xrefs_has_xrefs_at (anal, 0x5000), "empty incoming bucket removed");
+	mu_assert_null (r_anal_refs_get (anal, 0x2000), "outgoing bucket removed");
+
+	mu_assert_true (r_anal_xrefs_del (anal, UT64_MAX, UT64_MAX), "remove all xrefs");
+	mu_assert_eq (r_anal_xrefs_count (anal), 0, "all incoming edges cleared");
+	mu_assert_null (r_anal_refs_get (anal, UT64_MAX), "all outgoing edges cleared");
+	r_anal_free (anal);
+	mu_end;
+}
+
 bool test_r_anal_xrefs_gen_follows_edge_set(void) {
 	RAnal *anal = r_anal_new ();
 	RAnalFunction *fcn = r_anal_create_function (anal, "f", 0x1000, 0, NULL);
@@ -217,6 +253,7 @@ int all_tests(void) {
 	mu_run_test (test_r_anal_xrefs_count);
 	mu_run_test (test_r_anal_purge_clears_xrefs);
 	mu_run_test (test_r_anal_xref_del_missing_edge);
+	mu_run_test (test_r_anal_xrefs_del);
 	mu_run_test (test_r_anal_xrefs_gen_follows_edge_set);
 	mu_run_test (test_r_anal_xrefs_init_keeps_counts_stale);
 	mu_run_test (test_r_anal_function_count_refs_sees_added_block);

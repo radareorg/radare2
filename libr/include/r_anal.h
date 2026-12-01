@@ -1371,6 +1371,8 @@ R_API ut64 r_anal_function_count_xrefs(RAnalFunction *fcn, RAnalRefType type);
 R_API bool r_anal_xrefs_set(RAnal *anal, ut64 from, ut64 to, const RAnalRefType type);
 R_API bool r_anal_xrefs_setf(RAnal *anal, RAnalFunction *fcn, ut64 from, ut64 to, const RAnalRefType type);
 R_API bool r_anal_xref_del(RAnal *anal, ut64 from, ut64 to);
+// UT64_MAX matches any address on either endpoint. Returns true if an edge was removed.
+R_API bool r_anal_xrefs_del(RAnal *anal, ut64 from, ut64 to);
 
 R_API R_UNOWNED RList *r_anal_get_fcns(RAnal *anal);
 

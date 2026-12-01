@@ -122,13 +122,27 @@ static bool _delete_ref(AdjacencyList *adj_list, ut64 from, ut64 to) {
 	return true;
 }
 
-// TODO add extra R_API call for deleting all refs, can be implemented in a more performant way
-static void ref_manager_remove_entry(RefManager *rm, ut64 from, ut64 to) {
+static bool ref_manager_remove_entry(RefManager *rm, ut64 from, ut64 to) {
 	const bool fwd = _delete_ref (&rm->refs, from, to);
 	const bool bwd = _delete_ref (&rm->xrefs, to, from);
-	if (fwd || bwd) {
-		rm->gen++;
+	return fwd || bwd;
+}
+
+static bool adjacency_list_remove_all(AdjacencyList *list, AdjacencyList *reverse, ut64 addr) {
+	AdjacencyList_Iter bucket_iter = AdjacencyList_find (list, &addr);
+	AdjacencyList_Entry *entry = AdjacencyList_Iter_get (&bucket_iter);
+	if (!entry) {
+		return false;
 	}
+	Edges *edges = entry->val;
+	const Edges_Entry *edge;
+	R_EDGES_FOREACH (edges, edge) {
+		_delete_ref (reverse, edge->key, addr);
+	}
+	AdjacencyList_erase_at (bucket_iter);
+	Edges_destroy (edges);
+	free (edges);
+	return true;
 }
 
 static ut64 ref_manager_count_xrefs(RefManager *rm) {
@@ -294,11 +308,39 @@ R_API bool r_anal_xrefs_set(RAnal *anal, ut64 from, ut64 to, const RAnalRefType 
 }
 
 R_API bool r_anal_xref_del(RAnal *anal, ut64 from, ut64 to) {
-	R_RETURN_VAL_IF_FAIL (anal, false);
-	ref_manager_remove_entry (anal->rm, from, to);
+	R_RETURN_VAL_IF_FAIL (anal && anal->rm, false);
+	if (ref_manager_remove_entry (anal->rm, from, to)) {
+		anal->rm->gen++;
+	}
 	R_DIRTY_SET (anal);
 
 	return true;
+}
+
+R_API bool r_anal_xrefs_del(RAnal *anal, ut64 from, ut64 to) {
+	R_RETURN_VAL_IF_FAIL (anal && anal->rm, false);
+	RefManager *rm = anal->rm;
+	if (from == UT64_MAX && to == UT64_MAX) {
+		if (!AdjacencyList_size (&rm->xrefs) || !r_anal_xrefs_init (anal)) {
+			return false;
+		}
+		R_DIRTY_SET (anal);
+		return true;
+	}
+
+	bool removed;
+	if (from == UT64_MAX) {
+		removed = adjacency_list_remove_all (&rm->xrefs, &rm->refs, to);
+	} else if (to == UT64_MAX) {
+		removed = adjacency_list_remove_all (&rm->refs, &rm->xrefs, from);
+	} else {
+		removed = ref_manager_remove_entry (rm, from, to);
+	}
+	if (removed) {
+		rm->gen++;
+		R_DIRTY_SET (anal);
+	}
+	return removed;
 }
 
 R_API RVecAnalRef *r_anal_refs_get(RAnal *anal, ut64 from) {
