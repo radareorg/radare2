@@ -4638,6 +4638,12 @@ static int cmd_search(void *data, const char *input) {
 		free (core->lastsearch);
 		core->lastsearch = strdup (input);
 	}
+	// hit listings are replayable r2 commands, print the name r_flag_set () gives the flags
+	char *searchprefix = r_config_get_b (core->config, "search.named")
+		? r_str_newf ("hit.%s.", r_str_trim_head_ro (input))
+		: strdup (r_str_get (param.searchprefix));
+	r_flag_name_filter (core->flags, searchprefix);
+	param.searchprefix = searchprefix;
 
 	core->in_search = true;
 	r_flag_space_push (core->flags, "search");
@@ -4688,9 +4694,6 @@ static int cmd_search(void *data, const char *input) {
 
 	core->search->align = r_config_get_i (core->config, "search.align");
 	core->search->maxhits = r_config_get_i (core->config, "search.maxhits");
-	if (r_config_get_b (core->config, "search.named")) {
-		param.searchprefix = r_str_newf ("hit.%s.", r_str_trim_head_ro (input));
-	}
 	core->search->overlap = r_config_get_i (core->config, "search.overlap");
 	core->search->bckwrds = false;
 
@@ -5898,6 +5901,7 @@ beach:
 	pj_free (param.pj);
 	r_list_free (param.boundaries);
 	r_search_kw_reset (search);
+	free (searchprefix);
 	return status;
 }
 

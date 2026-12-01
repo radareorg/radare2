@@ -627,7 +627,7 @@ s/x ff
 s
 EOF
 EXPECT=<<EOF
-next-item0_0
+next_item0_0
 0x2
 0
 7

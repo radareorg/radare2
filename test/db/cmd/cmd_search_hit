@@ -347,6 +347,35 @@ INFO: hits: 1
 EOF
 RUN
 
+NAME=replayed hit listings use the flag name of search.prefix
+FILE=malloc://32
+CMDS=<<EOF
+wx 10 @ 8
+'e search.prefix=hit;?e injected;f x
+e search.from=0
+e search.to=0x10
+/x 10
+./x 10
+e search.flags=false
+/x 10
+./x 10
+e asm.arch=x86
+e asm.bits=32
+/ad* adc
+./ad* adc
+e search.flags=true
+e search.named=true
+/x 10
+EOF
+EXPECT=<<EOF
+0x00000008 hit__e_injected_f_x0_0 10
+'fs hits
+0x00000008 hit__e_injected_f_x2_0 10
+f hit__e_injected_f_x4_1 = 0x00000008
+0x00000008 hit.x_10.6_0 10
+EOF
+RUN
+
 NAME=from/to /V across a huge unmapped gap
 FILE=malloc://512
 CMDS=<<EOF
