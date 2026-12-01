@@ -8,6 +8,7 @@ ec floc rgb:af2
 ec fline rgb:af2
 ec flag rgb:af2
 ec fname rgb:af2
+ec fcnbg rgb:171f12
 ec label rgb:af2
 ec flow rgb:af2
 ec flow2 rgb:af2

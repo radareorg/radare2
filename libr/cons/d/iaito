@@ -1,8 +1,9 @@
 ecd
-ec comment rgb:8e8c8b
+ec comment rgb:616569
 ec usrcmt rgb:8e8c8b
 ec args rgb:20b0c0
-ec fname rgb:0693c9
+ec fname rgb:08698e
+ec fcnbg rgb:f5f8fa
 ec floc rgb:00ffff
 ec fline rgb:5f8700
 ec flag rgb:0a8ab0
@@ -38,10 +39,10 @@ ec reg rgb:005f87
 ec creg rgb:005f87
 ec num rgb:ef5919
 ec mov rgb:da3192
-ec var rgb:d03080
-ec var.type rgb:876ac1
-ec var.addr rgb:b0b0b0
-ec var.name rgb:d03080
+ec var rgb:c72b79
+ec var.type rgb:7659ab
+ec var.addr rgb:666a73
+ec var.name rgb:c72b79
 ec widget.bg rgb:303030
 ec widget.sel rgb:ff0000
 ec ai.read rgb:1080d0

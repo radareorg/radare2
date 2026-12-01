@@ -95,7 +95,7 @@ ec gui.background2 rgb:ffffff
 ec gui.border rgb:000000
 ec wordhl rgb:ff0000
 ec linehl rgb:201000
-ec fcn.bg none
+ec fcnbg rgb:281d13
 EOF
 RUN
 
@@ -211,7 +211,7 @@ EXPECT=<<EOF
  [30m##[0m  gui.border
  [41m##[0m  wordhl
  [44m##[0m  linehl
- [0m##[0m  fcn.bg
+ [0m##[0m  fcnbg
 
  [91m##[0m  comment
  [97m##[0m  usrcmt
@@ -284,7 +284,7 @@ EXPECT=<<EOF
  [37m##[0m  gui.border
  [101m##[0m  wordhl
  [44m##[0m  linehl
- [0m##[0m  fcn.bg
+ [40m##[0m  fcnbg
 EOF
 RUN
 

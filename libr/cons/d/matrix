@@ -19,6 +19,7 @@ ec fline rgb:0a0
 ec flow bgreen
 ec flow2 green
 ec fname rgb:0b0
+ec fcnbg none
 ec label rgb:0f0
 ec math rgb:040
 ec invalid rgb:060

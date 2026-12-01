@@ -13,6 +13,7 @@ ec swi rgb:f0f
 ec ret rgb:f0f
 ec input rgb:0ff
 ec fname rgb:f0f
+ec fcnbg rgb:1e1a3b
 ec label rgb:f0f
 ec flow rgb:f0f
 ec flow2 rgb:f0f

@@ -1,4 +1,4 @@
-NAME=fcn.bg colors the function preamble and preserves foreground colors
+NAME=fcnbg colors the function preamble and preserves foreground colors
 FILE=malloc://64
 ARGS=-a x86 -b 64
 CMDS=<<EOF
@@ -17,16 +17,19 @@ e asm.bytes=false
 e asm.addr=false
 e scr.color=1
 ecd
-ec fcn.bg blue
+ec fcnbg blue
 pdJ 2~{}~44m
 e asm.var.summary=0
 pdJ 1~{}~@ rdi
-ec fcn.bg rgb:123456
-ec*~fcn.bg
-ec fcn.bg none
-ec*~fcn.bg
-pdJ 1~{}~?44m
-ec fcn.bg blue
+ec fcnbg rgb:242424
+pdJ 2~{}~?40m
+ec fcnbg rgb:123456
+ec*~fcnbg
+pdJ 2~{}~background
+ec fcnbg none
+ec*~fcnbg
+pdJ 1~{}~?background
+ec fcnbg blue
 e scr.color=0
 pdJ 1~{}~?44m
 EOF
@@ -35,8 +38,12 @@ EXPECT=<<EOF
     "text": "\u001b[44m4: \u001b[33mfcn.00000010\u001b[0m\u001b[44m (int64_t arg1);\u001b[0m"
     "text": "\u001b[44m`- args(rdi)\u001b[0m"
     "text": "\u001b[44m     \u001b[37m; \u001b[37marg \u001b[36mint64_t \u001b[33marg1 \u001b[32m@ rdi\u001b[0m\u001b[44m\u001b[0m"
-ec fcn.bg rgb:123456
-ec fcn.bg none
+3
+ec fcnbg rgb:123456
+    "background": "#123456",
+    "background": "#123456",
+    "background": "#123456",
+ec fcnbg none
 0
 0
 EOF

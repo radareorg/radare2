@@ -1,11 +1,12 @@
 ecd
 ec call rgb:ffff00
 ec ucall rgb:ffff00
-ec comment rgb:32302f
+ec comment rgb:a89984
 ec usrcmt rgb:ffc5f3
 ec ret rgb:fb4934
 ec args rgb:a89984
 ec fname rgb:fad200
+ec fcnbg rgb:211e1a
 ec fline rgb:458588
 ec floc rgb:00ffff
 ec flag rgb:d75f00
@@ -59,10 +60,10 @@ ec gui.background rgb:303030
 ec gui.background2 rgb:ffffff
 ec gui.border rgb:5fd700
 
-ec var rgb:64604f
+ec var rgb:a89984
 ec var.type rgb:00afd7
 ec var.addr rgb:afafaf
-ec var.name rgb:64604f
+ec var.name rgb:a89984
 
 ec ai.read rgb:a55f00
 ec ai.write rgb:d75f00

@@ -23,6 +23,7 @@ ec fline rgb:ca6
 ec flow rgb:446
 ec flow2 rgb:446
 ec fname rgb:c64
+ec fcnbg rgb:1e202b
 ec label rgb:788
 ec math rgb:aaa
 ec invalid rgb:c64

@@ -9,6 +9,7 @@ ec b0x00 rgb:c678dd
 ec b0xff rgb:be5046
 ec prompt rgb:d19a66
 ec fname rgb:56b6c2
+ec fcnbg rgb:2d323d
 ec label rgb:0f3
 ec math rgb:660
 ec bin rgb:e5c07b

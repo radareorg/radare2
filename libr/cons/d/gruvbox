@@ -17,6 +17,7 @@ ec fline rgb:83a598
 ec flow rgb:928374
 ec flow2 rgb:ebdbb2
 ec fname rgb:8ec07c
+ec fcnbg rgb:282522
 ec graph.traced rgb:b8bb26
 ec graph.box rgb:3c3836
 ec graph.box2 rgb:fe8019

@@ -19,6 +19,7 @@ ec fline green
 ec prompt black
 ec flag blue
 ec fname blue
+ec fcnbg none
 ec comment magenta
 ec usrcmt green
 ec reg blue

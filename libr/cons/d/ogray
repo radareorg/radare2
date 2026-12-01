@@ -17,6 +17,7 @@ ec fline rgb:aaa
 ec flow rgb:f72
 ec flow2 rgb:fff
 ec fname rgb:f72
+ec fcnbg rgb:302722
 ec help rgb:f72
 ec input rgb:f72
 ec jmp rgb:f72

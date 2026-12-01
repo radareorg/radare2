@@ -1639,6 +1639,12 @@ static void ds_color_function_line(RDisasmState *ds) {
 	if (line) {
 		r_cons_drop (cons, len - ds->buf_line_begin);
 		r_cons_printf (cons, "%s%s%s", bg, line, Color_RESET);
+		if (ds->pj) {
+			const RColor color = cons->context->cpal.fcn_bg;
+			char *rgb = r_str_newf ("#%02x%02x%02x", color.r, color.g, color.b);
+			pj_ks (ds->pj, "background", rgb);
+			free (rgb);
+		}
 		free (line);
 	}
 }

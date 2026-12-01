@@ -1,6 +1,7 @@
 # optimized for windows
 ecd
 ec fname cyan
+ec fcnbg rgb:171f2b
 ec label cyan
 ec fline cyan
 ec flag green

@@ -21,6 +21,7 @@ ec floc rgb:00ffff
 ec flow rgb:ca6
 ec flow2 rgb:fec
 ec fname rgb:bb7
+ec fcnbg rgb:281d13
 ec label rgb:788
 ec math rgb:db7
 ec invalid rgb:c64

@@ -1,5 +1,6 @@
 ecd
 ec fname rgb:0cf rgb:000
+ec fcnbg rgb:181818
 ec label rgb:0cf rgb:000
 ec math rgb:ccc
 ec bin rgb:f90

@@ -2,6 +2,7 @@ ecd
 ec comment green
 ec usrcmt yellow
 ec fname yellow
+ec fcnbg none
 ec fline green
 ec flag green
 ec label yellow

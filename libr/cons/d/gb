@@ -3,6 +3,7 @@ ec comment rgb:86c06c
 ec usrcmt rgb:86c06c
 ec mov rgb:a0c090
 ec fname rgb:e0f8cf
+ec fcnbg rgb:203c2e
 ec args white
 ec floc rgb:86c06c
 ec fline rgb:e0f8cf

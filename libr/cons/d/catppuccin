@@ -17,6 +17,7 @@ ec fline rgb:8bd5ca # Teal
 ec flow rgb:a6da95 # Green
 ec flow2 rgb:a6da95 # Green
 ec fname rgb:8bd5ca # Teal
+ec fcnbg rgb:363a4f
 ec help rgb:eed49f # Yellow
 ec invalid rgb:ed8796 # Red
 ec jmp rgb:a6da95 # Green

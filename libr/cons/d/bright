@@ -18,6 +18,7 @@ ec floc rgb:00ffff
 ec flow rgb:00ffff
 ec flow2 rgb:0000ff
 ec fname rgb:ff0000
+ec fcnbg rgb:141824
 ec help rgb:00ff00
 ec input rgb:ffffff
 ec invalid rgb:ff0000 . bold

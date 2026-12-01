@@ -17,6 +17,7 @@ ec flow rgb:bbb
 ec flow2 rgb:99a
 ec jmp rgb:368
 ec fname rgb:99a
+ec fcnbg none
 ec label rgb:99a
 ec math rgb:366
 ec bin rgb:366

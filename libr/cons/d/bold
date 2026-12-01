@@ -14,6 +14,7 @@ ec fline white
 ec flow yellow
 ec flow2 white
 ec fname black green bold
+ec fcnbg rgb:182a20
 ec help yellow . bold
 ec input yellow . bold
 ec label white . bold

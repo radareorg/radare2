@@ -2,6 +2,7 @@ ecd
 ec comment rgb:cff
 ec usrcmt rgb:cff
 ec fname rgb:aaa
+ec fcnbg rgb:142a36
 ec fline rgb:aaa
 ec flag rgb:3af
 ec label rgb:3af

@@ -20,6 +20,7 @@ ec fline rgb:2bc
 ec flow rgb:888
 ec flow2 rgb:ddd
 ec fname rgb:9df
+ec fcnbg rgb:2c2d32
 ec label rgb:9df
 ec math rgb:ddd
 ec mov rgb:ddd

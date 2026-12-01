@@ -1,7 +1,8 @@
 ecd
-ec comment rgb:72d
+ec comment rgb:b587eb
 ec help rgb:f5d
 ec fname rgb:f5d
+ec fcnbg rgb:241326
 ec fline rgb:afd
 ec flag rgb:f5d
 ec label rgb:f5d
@@ -52,10 +53,10 @@ ec gui.background black
 ec gui.background2 magenta
 ## gui.border
 
-ec var rgb:72d
-ec var.type blue
-ec var.addr rgb:72d
-ec var.name rgb:72d
+ec var rgb:b587eb
+ec var.type rgb:829ff3
+ec var.addr rgb:b587eb
+ec var.name rgb:b587eb
 
 ec ai.read rgb:f6e
 ec ai.write rgb:f5d

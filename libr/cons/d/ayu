@@ -16,6 +16,7 @@ ec fline rgb:55b4d4        # function line. the boundary of a function
 ec flow rgb:cd4            # lines that show jump destinations
 ec flow2 rgb:ddd
 ec fname rgb:5de           # function name
+ec fcnbg rgb:18232d
 ec graph.traced rgb:2eb
 ec graph.box rgb:5c6773    # unselected boxes in visual graph mode
 ec graph.box2 rgb:ff6a00   # currently selected box in visual graph mode

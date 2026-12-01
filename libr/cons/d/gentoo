@@ -3,6 +3,7 @@ ec comment cyan
 ec usrcmt cyan
 ec args cyan
 ec fname green
+ec fcnbg rgb:261e35
 ec floc yellow
 ec fline blue
 ec flag green

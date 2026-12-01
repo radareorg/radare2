@@ -3,6 +3,7 @@
 #include <r_cons.h>
 #include <r_util/r_print.h>
 #include <r_th.h>
+#include "private.h"
 
 // R2R db/cmd/cmd_ahi db/cmd/cmd_ec db/cmd/cmd_flags db/cmd/cmd_pd db/cmd/cmd_pd2 db/cmd/cmd_pd_bugs db/cmd/midbb db/cmd/cmd_px
 
@@ -89,7 +90,7 @@ static struct {
 	COLOR_KEY ("gui.border", gui_border),
 	COLOR_KEY ("wordhl", wordhl),
 	COLOR_KEY ("linehl", linehl),
-	COLOR_KEY ("fcn.bg", fcn_bg),
+	COLOR_KEY ("fcnbg", fcn_bg),
 
 	{ NULL, 0, 0 }
 };
@@ -655,7 +656,7 @@ R_API void r_cons_pal_list(RCons *cons, int rad, const char *arg) {
 		case 'r':
 		case 1:
 			if (rcolor == &cons->context->cpal.fcn_bg && rcolor->a == ALPHA_RESET) {
-				r_cons_println (cons, "ec fcn.bg none");
+				r_cons_println (cons, "ec fcnbg none");
 				break;
 			}
 			r_cons_printf (cons, "ec %s rgb:%02x%02x%02x",
@@ -724,6 +725,9 @@ R_API bool r_cons_pal_set(RCons *cons, const char *key, const char *val) {
 					rrcolor.r = rrcolor.r2;
 					rrcolor.g = rrcolor.g2;
 					rrcolor.b = rrcolor.b2;
+				}
+				if (background && rrcolor.id16 < 0) {
+					rrcolor.id16 = r_cons_rgb_ansi16 (rrcolor.r, rrcolor.g, rrcolor.b);
 				}
 				*rcolor = rrcolor;
 				free (res);

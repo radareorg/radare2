@@ -20,6 +20,7 @@ ec fline rgb:a00
 ec flow rgb:f00
 ec flow2 rgb:f00
 ec fname rgb:f00
+ec fcnbg rgb:18090c
 ec help rgb:f00
 ec input rgb:f00
 ec label rgb:f00
