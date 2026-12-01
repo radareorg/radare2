@@ -464,11 +464,12 @@ bool test_r_list_clone(void) {
 }
 
 static bool test_r_list_iterator_precedence(void) {
-	RList list = {0};
-	mu_assert ("empty list has no iterator", r_list_iterator (&list) == NULL);
+	RList storage = {0};
+	RList *list = &storage;
+	mu_assert ("empty list has no iterator", r_list_iterator (list) == NULL);
 	RListIter iter = {0};
-	list.head = &iter;
-	mu_assert ("nonempty list iterator is the head", r_list_iterator (&list) == &iter);
+	list->head = &iter;
+	mu_assert ("nonempty list iterator is the head", r_list_iterator (list) == &iter);
 	mu_end;
 }
 

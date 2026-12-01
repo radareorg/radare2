@@ -5,7 +5,7 @@
 
 #include <r_util.h>
 
-#if LIBC_HAVE_FORK || __APPLE__
+#if !R2__WINDOWS__ && (LIBC_HAVE_FORK || __APPLE__)
 #include <spawn.h>
 #include <sys/wait.h>
 #endif
