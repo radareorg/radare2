@@ -834,9 +834,6 @@ static void r_core_file_info(RCore *core, PJ *pj, int mode) {
 	if (mode == R_MODE_RADARE) {
 		return;
 	}
-	if (mode == R_MODE_SIMPLE) {
-		return;
-	}
 	if (info) {
 		fn = info->file;
 		if (mode == R_MODE_JSON) {
@@ -844,6 +841,34 @@ static void r_core_file_info(RCore *core, PJ *pj, int mode) {
 		}
 	} else {
 		fn = desc? desc->name: NULL;
+	}
+	if (mode == R_MODE_SIMPLE) {
+		const char *name = fn;
+		if (R_STR_ISEMPTY (name)) {
+			name = desc? desc->uri: (binfile? binfile->file: NULL);
+		}
+		if (name) {
+			char *escaped = r_str_escape_utf8_keep_printable (name, false, false);
+			if (escaped) {
+				r_cons_printf (core->cons, "file %s\n", escaped);
+				free (escaped);
+			}
+		}
+		const ut64 size = desc? r_io_desc_size (desc): (binfile? binfile->size: UT64_MAX);
+		if (size != UT64_MAX) {
+			r_cons_printf (core->cons, "size 0x%" PFMT64x "\n", size);
+		}
+		const ut64 baddr = r_bin_file_get_baddr (binfile);
+		if (baddr != UT64_MAX) {
+			r_cons_printf (core->cons, "baddr 0x%" PFMT64x "\n", baddr);
+		}
+		if (info && R_STR_ISNOTEMPTY (info->rclass)) {
+			r_cons_printf (core->cons, "bintype %s\n", info->rclass);
+		}
+		if (info && R_STR_ISNOTEMPTY (info->lang) && *info->lang != '?') {
+			r_cons_printf (core->cons, "lang %s\n", info->lang);
+		}
+		return;
 	}
 	if (mode == R_MODE_JSON) {
 		const char *uri = fn;
@@ -880,7 +905,7 @@ static void r_core_file_info(RCore *core, PJ *pj, int mode) {
 			}
 		}
 		pj_end (pj);
-	} else if (desc && mode != R_MODE_SIMPLE) {
+	} else if (desc) {
 		r_strf_buffer (32);
 		if (desc) {
 			pair (core, "fd", r_strf ("%d", desc->fd));

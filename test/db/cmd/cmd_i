@@ -157,6 +157,8 @@ NAME=i (all) (malloc)
 FILE=malloc://1025
 ARGS=-a x86 -b 64
 CMDS=<<EOF
+iq
+?e --
 i
 ii
 ii*
@@ -170,6 +172,9 @@ iz
 iz*
 EOF
 EXPECT=<<EOF
+file malloc://1025
+size 0x401
+--
 fd       3
 file     malloc://1025
 size     0x401
@@ -316,6 +321,11 @@ iD swift _TFSSCfT21_builtinStringLiteralBp8byteSizeBw7isASCIIBi1__SS
 iDj swift _TFSSCfT21_builtinStringLiteralBp8byteSizeBw7isASCIIBi1__SS
 EOF
 EXPECT=<<EOF
+file bins/elf/libmagic.so
+size 0x16558
+baddr 0x0
+bintype elf
+lang jni
 arch arm
 bits 16
 os android
@@ -323,6 +333,11 @@ endian little
 --
 0   0x00000000 91480 arm_16 abi=eabi5 machine=ARM
 --
+file bins/elf/libmagic.so
+size 0x16558
+baddr 0x0
+bintype elf
+lang jni
 arch arm
 bits 16
 os android
