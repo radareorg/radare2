@@ -3007,17 +3007,6 @@ static void handle_arm_entry(RCore *core, RBinAddr *entry, RBinInfo *info, int v
 	handle_arm_hint (core, info, addr, entry->paddr, entry->bits);
 }
 
-static void select_flag_space(RCore *core, RBinSymbol *symbol) {
-	if (symbol->is_imported) {
-		r_flag_space_push (core->flags, R_FLAGS_FS_IMPORTS);
-	} else if (symbol->type && !strcmp (symbol->type, R_BIN_TYPE_SECTION_STR)) {
-		// TODO get rid of this R2_590
-		r_flag_space_push (core->flags, R_FLAGS_FS_SYMBOLS_SECTIONS);
-	} else {
-		r_flag_space_push (core->flags, R_FLAGS_FS_SYMBOLS);
-	}
-}
-
 static void set_symbol_arch(RCore *core, RBinInfo *info, RBinSymbol *symbol) {
 	ut64 addr = symbol->vaddr;
 	const char *arch = NULL;
@@ -3139,7 +3128,7 @@ static bool bin_symbols(RCore *core, PJ *pj, int mode, ut64 laddr, int va, ut64 
 			if (is_arm) {
 				handle_arm_symbol (core, symbol, info, va);
 			}
-			select_flag_space (core, symbol);
+			r_flag_space_push (core->flags, symbol->is_imported? R_FLAGS_FS_IMPORTS: R_FLAGS_FS_SYMBOLS);
 			/* If that's a Classed symbol (method or so) */
 			if (sn.classname) {
 				RFlagItem *fi = r_flag_get (core->flags, sn.methflag);
