@@ -347,6 +347,17 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=pa .extern reuses an existing equate
+FILE=malloc://1
+CMDS=<<EOF
+"pa .equ value=0x2a; .extern value; .byte value"
+EOF
+EXPECT=<<EOF
+2a
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=pa .cfloat with a single word
 FILE=--
 CMDS=<<EOF

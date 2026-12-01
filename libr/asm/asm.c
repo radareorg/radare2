@@ -1537,6 +1537,7 @@ R_API RAsmCode *r_asm_assemble(RAsm *a, const char *assembly) {
 			}
 			if (*ptr_start == '.') { /* pseudo */
 				bool literal = r_str_startswith (ptr_start, ".equ ")
+					|| r_str_startswith (ptr_start, ".extern")
 					|| r_str_startswith (ptr_start, ".ascii")
 					|| r_str_startswith (ptr_start, ".asciz")
 					|| asm_directive (ptr_start, ".string")
