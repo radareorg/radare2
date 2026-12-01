@@ -82,13 +82,13 @@ RUN
 NAME=rasm2 requires an explicit execution option and a script file
 FILE=--
 CMDS=<<EOF
-!rasm2 ../binr/rasm2/hello.asm
+!rasm2 ../binr/rasm2/t/hello.asm
 !rasm2 -x nop
 EOF
 EXPECT=
 EXPECT_ERR=<<EOF
-ERROR: Unknown directive (../binr/rasm2/hello.asm)
-ERROR: Cannot assemble '../binr/rasm2/hello.asm' at line 1
+ERROR: Unknown directive (../binr/rasm2/t/hello.asm)
+ERROR: Cannot assemble '../binr/rasm2/t/hello.asm' at line 1
 ERROR: The -x option requires a regular .asm file
 EOF
 RUN

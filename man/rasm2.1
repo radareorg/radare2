@@ -113,8 +113,11 @@ Use hex dwords instead of hexpairs in the assembler output
 Build and run a native assembly file using the standalone executable.
 Arguments after the filename are passed to the program.
 On Linux and macOS, use
-.Li "#!rasm2 -x"
-as the first line to invoke this mode from a script.
+.Li "#!/usr/bin/env -S rasm2 -x"
+as the first line of an executable script, with
+.Nm
+on your
+.Ev PATH .
 .El
 .Sh STRING DIRECTIVES
 .Li .charset \(dqname\(dq

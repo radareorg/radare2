@@ -1,4 +1,4 @@
-#!rasm2 -x
+#!/usr/bin/env -S rasm2 -x
 # macOS ARM64
 .extern _printf, "/usr/lib/libSystem.B.dylib"
 .extern _exit, "/usr/lib/libSystem.B.dylib"
