@@ -14,6 +14,7 @@
 #define SETS(x, y, z) SETDESC(r_config_set(cfg, x, y), z)
 #define SETCB(w, x, y, z) SETDESC(NODECB(w, x, y), z)
 #define SETB(x, y, z) SETDESC(NODECB(x, y, boolify_var_cb), z)
+#define CONFIG_ALNUM "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
 static bool boolify_var_cb(void *user, void *data) {
 	RConfigNode *node = (RConfigNode *)data;
@@ -2005,6 +2006,16 @@ static bool cb_addrbase(void *user, void *data) {
 		core->print->flags &= (~R_PRINT_FLAGS_ADDRDEC);
 	}
 	r_print_set_flags (core->print, core->print->flags);
+	return true;
+}
+
+static bool cb_stackreg(void *user, void *data) {
+	RConfigNode *node = (RConfigNode *)data;
+	const char *reg = node->value;
+	if (!*reg || reg[strspn (reg, CONFIG_ALNUM "_.:[]")]) {
+		R_LOG_ERROR ("stack.reg must be a register name");
+		return false;
+	}
 	return true;
 }
 
@@ -4636,7 +4647,7 @@ R_API int r_core_config_init(RCore *core) {
 	char *zigndir = r_xdg_datadir ("zigns");
 	SETCB ("dir.zigns", r_str_get (zigndir), &cb_dirzigns, "default path for zignatures (see zo command)");
 	free (zigndir);
-	SETS ("stack.reg", "SP", "which register to use as stack pointer in the visual debug");
+	SETCB ("stack.reg", "SP", &cb_stackreg, "which register to use as stack pointer in the visual debug");
 	SETB ("stack.bytes", "true", "show bytes instead of words in stack");
 	SETB ("stack.annotated", "false", "show annotated hexdump in visual debug");
 	SETI ("stack.size", 64, "size in bytes of stack hexdump in visual debug");

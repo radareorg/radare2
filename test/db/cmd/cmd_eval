@@ -1,3 +1,27 @@
+NAME=stack.reg retains the previous register after invalid input
+FILE=malloc://64
+CMDS=<<EOF
+e stack.reg
+e stack.reg=rbx
+e stack.reg=two registers
+e stack.reg
+e stack.reg=m[0]
+e stack.reg
+e stack.reg=
+e stack.reg
+EOF
+EXPECT=<<EOF
+SP
+rbx
+m[0]
+m[0]
+EOF
+EXPECT_ERR=<<EOF
+ERROR: stack.reg must be a register name
+ERROR: stack.reg must be a register name
+EOF
+RUN
+
 NAME=rap.reverse defaults to enabled
 FILE=malloc://512
 CMDS=<<EOF
