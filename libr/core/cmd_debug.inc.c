@@ -5006,7 +5006,7 @@ static void do_debug_trace_calls(RCore *core, ut64 from, ut64 to, ut64 final_add
 
 static void debug_trace_calls(RCore *core, const char *input) {
 	RBreakpointItem *bp_final = NULL;
-	int t = core->dbg->trace->enabled;
+	bool trace_enabled = core->dbg->trace->enabled;
 	ut64 from = 0, to = UT64_MAX, final_addr = UT64_MAX;
 
 	if (r_debug_is_dead (core->dbg)) {
@@ -5030,7 +5030,7 @@ static void debug_trace_calls(RCore *core, const char *input) {
 			final_addr = first_n;
 		}
 	}
-	core->dbg->trace->enabled = 0;
+	core->dbg->trace->enabled = false;
 	r_cons_break_push (core->cons, static_debug_stop, core->dbg);
 	r_reg_arena_swap (core->dbg->reg, true);
 	if (final_addr != UT64_MAX) {
@@ -5045,7 +5045,7 @@ static void debug_trace_calls(RCore *core, const char *input) {
 		r_bp_del (core->dbg->bp, final_addr);
 	}
 	trace_traverse (core, core->dbg->tree);
-	core->dbg->trace->enabled = t;
+	core->dbg->trace->enabled = trace_enabled;
 	r_cons_break_pop (core->cons);
 }
 

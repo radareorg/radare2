@@ -268,7 +268,7 @@ R_VEC_FORWARD_DECLARE (RVecDebugTracepoint);
 typedef struct r_debug_trace_t {
 	RVecDebugTracepoint *traces;
 	int count;
-	int enabled; // R2_600 bool?
+	bool enabled;
 	int tag;
 	int dup;
 	char *addresses;

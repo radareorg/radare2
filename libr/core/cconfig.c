@@ -3209,7 +3209,7 @@ static bool cb_config_file_output(void *user, void *data) {
 static bool cb_trace(void *user, void *data) {
 	RCore *core = (RCore *)user;
 	RConfigNode *node = (RConfigNode *)data;
-	core->dbg->trace->enabled = node->i_value;
+	core->dbg->trace->enabled = node->i_value != 0;
 	return true;
 }
 
