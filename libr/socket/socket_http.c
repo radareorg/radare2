@@ -2,6 +2,7 @@
 
 #include <r_socket.h>
 #include <r_util.h>
+#include "socket_io.h"
 
 #if !R2_NETWORK
 R_API char *r_socket_http_post(const char *url, const char **headers, const char *data, int *code, int *rlen) {
@@ -100,6 +101,9 @@ static bool socket_http_url_parse(SocketHttpUrl *u, const char *url, bool ssl) {
 	authority += 3;
 	const size_t authority_len = strcspn (authority, "/?#");
 	char *hostport = r_str_ndup (authority, authority_len);
+	if (!hostport) {
+		return false;
+	}
 	char *at = strrchr (hostport, '@');
 	char *host = at? at + 1: hostport;
 	char *port = NULL;
@@ -126,154 +130,261 @@ static bool socket_http_url_parse(SocketHttpUrl *u, const char *url, bool ssl) {
 	u->port = strdup (R_STR_ISNOTEMPTY (port)? port: ssl? "443": "80");
 	u->path = r_str_ndup (path, strcspn (path, "#"));
 	free (hostport);
-	if (!*u->host) {
-		R_LOG_ERROR ("Missing host in URI");
+	if (R_STR_ISEMPTY (u->host) || !u->port || !u->path) {
 		socket_http_url_fini (u);
 		return false;
 	}
 	return true;
 }
 
-static void socket_http_send_host(RSocket *s, SocketHttpUrl *u) {
-	const bool ipv6 = strchr (u->host, ':');
-	r_socket_printf (s, "Host: %s%s%s:%s\r\n", ipv6? "[": "", u->host, ipv6? "]": "", u->port);
-}
-
-static void socket_http_send_headers(RSocket *s, const char **headers, bool post) {
+static bool socket_http_append_headers(RStrBuf *sb, const char **headers, bool post, bool close_connection) {
 	bool content_type = false;
-	if (headers) {
-		const char **header;
-		for (header = headers; *header; header++) {
-			if (!**header) {
-				continue;
-			}
-			if (!r_str_ncasecmp (*header, "Content-Type:", 13)) {
-				content_type = true;
-			}
-			r_socket_printf (s, "%s\r\n", *header);
+	for (; headers && *headers; headers++) {
+		const char *header = *headers;
+		if (!*header) {
+			continue;
+		}
+		content_type |= !r_str_ncasecmp (header, "Content-Type:", 13);
+		close_connection &= r_str_ncasecmp (header, "Connection:", 11) != 0;
+		if (!r_strbuf_appendf (sb, "%s\r\n", header)) {
+			return false;
 		}
 	}
-	if (post && !content_type) {
-		r_socket_printf (s, "Content-Type: application/x-www-form-urlencoded\r\n");
-	}
-	r_socket_printf (s, "\r\n");
+	return (!post || content_type || r_strbuf_append (sb, "Content-Type: application/x-www-form-urlencoded\r\n"))
+		&& (!close_connection || r_strbuf_append (sb, "Connection: close\r\n"))
+		&& r_strbuf_append (sb, "\r\n");
 }
 
-static size_t socket_slurp(RSocket *s, RBuffer *buf) {
-	size_t i;
-	if (r_socket_ready (s, 1, 0) != 1) {
-		return 0;
-	}
-	r_socket_block_time (s, true, 1, 0);
-	for (i = 0; i < SOCKET_HTTP_MAX_HEADER_LENGTH; i += 1) {
-		ut8 c;
-		int olen = r_socket_read_block (s, &c, 1);
-		if (olen != 1) {
-			r_buf_append_bytes (buf, (ut8 *)"", 1);
+static inline int socket_http_read(RSocket *s, char *buf, int len, const SocketIOControl *control) {
+	return control? socket_read_controlled (s, (ut8 *)buf, len, control): r_socket_read (s, (ut8 *)buf, len);
+}
+
+static int socket_http_read_line(RSocket *s, char *line, int max, const SocketIOControl *control) {
+	int i;
+	for (i = 0; i < max; i++) {
+		if (socket_http_read (s, line + i, 1, control) != 1 || !line[i]) {
 			break;
 		}
-		r_buf_append_bytes (buf, &c, 1);
+		if (line[i] == '\n') {
+			line[i && line[i - 1] == '\r'? i - 1: i] = 0;
+			return i + 1;
+		}
 	}
-	return i;
+	return 0;
 }
 
-static char *socket_http_get_recursive(const char *url, const char *headers[], int *code, int *rlen, ut32 redirections);
+static int socket_http_parse_length(const char *text, int base) {
+	const char *digits = base == 10? "0123456789": "0123456789abcdefABCDEF";
+	size_t n = strspn (text, digits);
+	if (!n) {
+		return -1;
+	}
+	const char *rest = r_str_trim_head_ro (text + n);
+	if (*rest && (base == 10 || *rest != ';')) {
+		return -1;
+	}
+	ut64 len = strtoull (text, NULL, base);
+	return len <= INT_MAX? (int)len: -1;
+}
 
-static char *socket_http_answer(RSocket *s, const char *headers[], int *code, int *rlen, ut32 redirections) {
-	R_RETURN_VAL_IF_FAIL (s, NULL);
-	const char *p;
-	int ret, len = 0, delta = 0;
-	char *dn = NULL;
-	RBuffer *b = r_buf_new ();
-	if (!b) {
+static bool socket_http_append_body(RSocket *s, RStrBuf *body, int len, bool allow_partial, const SocketIOControl *control) {
+	char buf[4096];
+	while (len) {
+		int n = socket_http_read (s, buf, len < 0? sizeof (buf): R_MIN (len, sizeof (buf)), control);
+		if (n <= 0) {
+			return allow_partial || (len < 0 && !n);
+		}
+		if (r_strbuf_length (body) > INT_MAX - n || !r_strbuf_append_n (body, buf, n)) {
+			return false;
+		}
+		if (len > 0) {
+			len -= n;
+		}
+	}
+	return true;
+}
+
+static bool socket_http_read_chunks(RSocket *s, RStrBuf *body, char *line, const SocketIOControl *control) {
+	while (socket_http_read_line (s, line, SOCKET_HTTP_MAX_HEADER_LENGTH, control)) {
+		int len = socket_http_parse_length (line, 16);
+		if (len < 0) {
+			break;
+		}
+		if (!len) {
+			int n, remaining = SOCKET_HTTP_MAX_HEADER_LENGTH;
+			do {
+				n = socket_http_read_line (s, line, remaining, control);
+				remaining -= n;
+			} while (n && *line);
+			return n != 0;
+		}
+		if (!socket_http_append_body (s, body, len, false, control)
+				|| !socket_http_read_line (s, line, 2, control) || *line) {
+			break;
+		}
+	}
+	return false;
+}
+
+static bool socket_http_redirect_status(int status) {
+	return (status >= 300 && status <= 303) || status == 307 || status == 308;
+}
+
+static char *socket_http_answer(RSocket *s, int *code, int *rlen, char **location, const SocketIOControl *control) {
+	if (!control) {
+		if (r_socket_ready (s, 1, 0) != 1) {
+			return NULL;
+		}
+		r_socket_block_time (s, true, 1, 0);
+	}
+	char *line = malloc (SOCKET_HTTP_MAX_HEADER_LENGTH);
+	if (!line) {
 		return NULL;
 	}
-	char *res = NULL;
-	size_t olen = socket_slurp (s, b);
-	char *buf = malloc (olen + 1);
-	if (!buf) {
-		goto exit;
-	}
-	r_buf_read_at (b, 0, (ut8 *)buf, olen);
-	buf[olen] = 0;
-	char *dnn = (char *)r_str_casestr (buf, "\n\n");
-	char *drn = (char *)r_str_casestr (buf, "\r\n\r\n");
-	if (dnn) {
-		if (drn && (drn < dnn)) {
-			dn = drn;
-			delta = 4;
-		} else {
-			dn = dnn;
-			delta = 2;
+	char *res = NULL, *redirect = NULL;
+	RStrBuf body = {0};
+	int status, length, n, remaining = SOCKET_HTTP_MAX_HEADER_LENGTH;
+	bool chunked, has_body;
+	do {
+		n = socket_http_read_line (s, line, remaining, control);
+		if (!n || sscanf (line, "HTTP/%*s %3d", &status) != 1 || status < 100 || status > 599) {
+			goto beach;
 		}
-	} else {
-		dn = drn;
-		delta = 4;
-	}
-	if (!dn) {
-		goto exit;
-	}
-
-	olen -= delta;
-	*dn = 0; // chop headers
+		length = -1;
+		chunked = false;
+		has_body = status >= 200 && status != 204 && status != 304;
+		do {
+			remaining -= n;
+			n = socket_http_read_line (s, line, remaining, control);
+			if (!n) {
+				goto beach;
+			}
+			if (!has_body) {
+				continue;
+			}
+			if (!r_str_ncasecmp (line, "Content-Length:", 15)) {
+				const int len = socket_http_parse_length (r_str_trim_head_ro (line + 15), 10);
+				if (len < 0 || (length >= 0 && length != len)) {
+					goto beach;
+				}
+				length = len;
+			} else if (!r_str_ncasecmp (line, "Transfer-Encoding:", 18)) {
+				r_str_trim (line + 18);
+				if (chunked || r_str_casecmp (line + 18, "chunked")) {
+					goto beach;
+				}
+				chunked = true;
+			} else if (!redirect && socket_http_redirect_status (status) && !r_str_ncasecmp (line, "Location:", 9)) {
+				r_str_trim (line + 9);
+				redirect = strdup (line + 9);
+				if (!redirect) {
+					goto beach;
+				}
+			}
+		} while (*line);
+		remaining -= n;
+	} while (status < 200 && status != 101);
 	if (code) {
-		int status;
-		if (sscanf (buf, "HTTP/%*s %3d", &status) == 1 && status >= 100 && status <= 599) {
-			*code = status;
+		*code = status;
+	}
+	if (redirect) {
+		*location = redirect;
+		redirect = NULL;
+	} else if (!has_body || (chunked? socket_http_read_chunks (s, &body, line, control)
+			: socket_http_append_body (s, &body, length, !control, control))) {
+		const size_t size = r_strbuf_length (&body);
+		res = malloc (size + 1);
+		if (res) {
+			memcpy (res, r_strbuf_get (&body), size + 1);
+			if (rlen) {
+				*rlen = size;
+			}
 		}
 	}
+beach:
+	free (redirect);
+	free (line);
+	r_strbuf_fini (&body);
+	return res;
+}
 
-	/* Follow redirects */
-	p = r_str_casestr (buf, "Location:");
-	if (p) {
+static bool socket_http_write(RSocket *s, const char *buf, int len, const SocketIOControl *control) {
+	while (len > 0) {
+		int n = control? socket_write_controlled (s, buf, len, control): r_socket_write (s, buf, len);
+		if (n < 1) {
+			return false;
+		}
+		buf += n;
+		len -= n;
+	}
+	return true;
+}
+
+static char *socket_http_get_recursive(const char *url, const char **headers, int *code, int *rlen, ut32 redirections, const SocketIOControl *control);
+
+static char *socket_http_native(const char *url, const char **headers, const char *data, int *code, int *rlen, ut32 redirections, const SocketIOControl *control) {
+	const bool ssl = r_str_startswith (url, "https://");
+	const size_t length = data? strlen (data): 0;
+	if ((ssl && !HAVE_LIB_SSL) || length > INT_MAX
+			|| (control && !ssl && !r_str_startswith (url, "http://"))) {
+		return NULL;
+	}
+	SocketHttpUrl u = {0};
+	if (!socket_http_url_parse (&u, url, ssl)) {
+		return NULL;
+	}
+	RSocket *s = r_socket_new (ssl);
+	char *response = NULL, *location = NULL;
+	if (!s) {
+		goto beach;
+	}
+	if (!(control? socket_connect_tcp_controlled (s, u.host, u.port, control): r_socket_connect_tcp (s, u.host, u.port, 0))) {
+		R_LOG_ERROR ("Cannot connect to %s:%s", u.host, u.port);
+		goto beach;
+	}
+	const bool ipv6 = strchr (u.host, ':');
+	RStrBuf sb = {0};
+	const bool sent = r_strbuf_appendf (&sb, "%s /%s HTTP/1.%c\r\n"
+		"User-Agent: radare2 " R2_VERSION "\r\n"
+		"Accept: */*\r\n"
+		"Host: %s%s%s:%s\r\n", data? "POST": "GET", u.path, data? '0': '1',
+		ipv6? "[": "", u.host, ipv6? "]": "", u.port)
+		&& (!data || r_strbuf_appendf (&sb, "Content-Length: %d\r\n", (int)length))
+		&& socket_http_append_headers (&sb, headers, data != NULL, control != NULL)
+		&& r_strbuf_length (&sb) <= INT_MAX
+		&& socket_http_write (s, r_strbuf_get (&sb), r_strbuf_length (&sb), control);
+	r_strbuf_fini (&sb);
+	if (sent && socket_http_write (s, data, length, control)) {
+		response = socket_http_answer (s, code, rlen, &location, control);
+	}
+beach:
+	if (control) {
+		r_socket_close_fd (s);
+	}
+	r_socket_free (s);
+	if (location) {
 		if (!redirections) {
 			R_LOG_ERROR ("Too many redirects");
-			goto exit;
-		}
-		p += strlen ("Location:");
-		// the headers are chopped, so the last one has no newline
-		const char *end_url = strchr (p, '\n');
-		char *url = end_url? r_str_ndup (p, end_url - p): strdup (p);
-		r_str_trim (url);
-		res = socket_http_get_recursive (url, headers, code, &len, --redirections);
-		free (url);
-		goto exit;
-	}
-
-	/* Parse Len */
-	const int body_len = olen - (dn - buf);
-	p = r_str_casestr (buf, "Content-Length: ");
-	len = p? atoi (p + 16): body_len;
-	if (len > 0) {
-		res = malloc ((size_t)len + 1);
-		if (!res) {
-			len = 0;
-			goto exit;
-		}
-		int have = R_MIN (body_len, len);
-		memcpy (res, dn + delta, have);
-		while (have < len) {
-			ret = r_socket_read_block (s, (ut8 *)res + have, len - have);
-			if (ret < 1) {
-				break;
+		} else {
+			const char *scheme = ssl? "https": "http";
+			const bool ipv6 = strchr (u.host, ':');
+			const char *next = location;
+			char *absolute = NULL;
+			if (r_str_startswith (location, "//")) {
+				next = absolute = r_str_newf ("%s:%s", scheme, location);
+			} else if (*location == '/') {
+				next = absolute = r_str_newf ("%s://%s%s%s:%s%s", scheme,
+					ipv6? "[": "", u.host, ipv6? "]": "", u.port, location);
 			}
-			have += ret;
+			if (R_STR_ISNOTEMPTY (next)) {
+				response = socket_http_get_recursive (next, NULL, code, rlen, redirections - 1, control);
+			}
+			free (absolute);
 		}
-		len = have;
-		res[len] = 0;
-	} else {
-		R_LOG_DEBUG ("LEN = 0");
-		len = 0;
-		res = strdup ("");
+		free (location);
 	}
-exit:
-	free (buf);
-	r_unref (b);
-	r_socket_close (s);
-	if (rlen) {
-		*rlen = len;
-	}
-	return res;
+	socket_http_url_fini (&u);
+	return response;
 }
 
 #if R2__WINDOWS__
@@ -332,7 +443,7 @@ exit:
 }
 #endif
 
-static char *socket_http_get_recursive(const char *url, const char **headers, int *code, int *rlen, ut32 redirections) {
+static char *socket_http_get_recursive(const char *url, const char **headers, int *code, int *rlen, ut32 redirections, const SocketIOControl *control) {
 	if (code) {
 		*code = 0;
 	}
@@ -342,6 +453,9 @@ static char *socket_http_get_recursive(const char *url, const char **headers, in
 	/* Check sandbox network permission */
 	if (!socket_http_sandbox_check (url)) {
 		return NULL;
+	}
+	if (control) {
+		return socket_http_native (url, headers, NULL, code, rlen, redirections, control);
 	}
 #if R2_WASM_BROWSER || R2_WASM_HTTP
 	return socket_http_request (false, url, headers, NULL, code, rlen);
@@ -472,37 +586,11 @@ static char *socket_http_get_recursive(const char *url, const char **headers, in
 		return http_get_w32 (url, code, rlen);
 	}
 #endif
-	const bool ssl = r_str_startswith (url, "https://");
-	SocketHttpUrl u = {0};
-	if (!socket_http_url_parse (&u, url, ssl)) {
-		return NULL;
-	}
-	RSocket *s = r_socket_new (ssl);
-	if (!s) {
-		R_LOG_ERROR ("Cannot create socket");
-		socket_http_url_fini (&u);
-		return NULL;
-	}
-	char *response = NULL;
-	if (r_socket_connect_tcp (s, u.host, u.port, 0)) {
-		r_socket_printf (s,
-			"GET /%s HTTP/1.1\r\n"
-			"User-Agent: radare2 " R2_VERSION "\r\n"
-			"Accept: */*\r\n",
-			u.path);
-		socket_http_send_host (s, &u);
-		socket_http_send_headers (s, headers, false);
-		response = socket_http_answer (s, NULL, code, rlen, redirections);
-	} else {
-		R_LOG_ERROR ("Cannot connect to %s:%s", u.host, u.port);
-	}
-	socket_http_url_fini (&u);
-	r_socket_free (s);
-	return response;
+	return socket_http_native (url, headers, NULL, code, rlen, redirections, NULL);
 }
 
 R_API char *r_socket_http_get(const char *url, const char **headers, int *code, int *rlen) {
-	return socket_http_get_recursive (url, headers, code, rlen, SOCKET_HTTP_MAX_REDIRECTS);
+	return socket_http_get_recursive (url, headers, code, rlen, SOCKET_HTTP_MAX_REDIRECTS, NULL);
 }
 
 R_API bool r_socket_http_download(const char *url, const char **headers, const char *filepath) {
@@ -633,36 +721,45 @@ R_API char *r_socket_http_post(const char *url, const char *headers[], const cha
 
 		return res;
 	}
-	const bool ssl = r_str_startswith (url, "https://");
-	SocketHttpUrl u = {0};
-	if (!socket_http_url_parse (&u, url, ssl)) {
-		return NULL;
-	}
-	RSocket *s = r_socket_new (ssl);
-	if (!s) {
-		R_LOG_ERROR ("Cannot create socket");
-		socket_http_url_fini (&u);
-		return NULL;
-	}
-	if (!r_socket_connect_tcp (s, u.host, u.port, 0)) {
-		R_LOG_ERROR ("Cannot connect to %s:%s", u.host, u.port);
-		socket_http_url_fini (&u);
-		r_socket_free (s);
-		return NULL;
-	}
-	r_socket_printf (s,
-		"POST /%s HTTP/1.0\r\n"
-		"User-Agent: radare2 " R2_VERSION "\r\n"
-		"Accept: */*\r\n"
-		"Content-Length: %i\r\n",
-		u.path, (int)strlen (data));
-	socket_http_send_host (s, &u);
-	socket_http_send_headers (s, headers, true);
-	socket_http_url_fini (&u);
-	r_socket_write (s, (void *)data, strlen (data));
-	char *response = socket_http_answer (s, NULL, code, rlen, 0);
-	r_socket_free (s);
-	return response;
+	return socket_http_native (url, headers, data, code, rlen, 0, NULL);
 }
 
 #endif
+
+R_API R_OWNED char *r_socket_http_request(const char *url, const char **headers, const char *data, const RSocketHTTPClientOptions *options, int *code, int *rlen) {
+	if (code) {
+		*code = 0;
+	}
+	if (rlen) {
+		*rlen = 0;
+	}
+	R_RETURN_VAL_IF_FAIL (url && *url, NULL);
+#if R2_NETWORK && !__wasi__ && !R2_WASM_BROWSER && !R2_WASM_HTTP
+	if ((!r_str_startswith (url, "http://") && !r_str_startswith (url, "https://"))
+			|| !socket_http_sandbox_check (url)) {
+		return NULL;
+	}
+	SocketIOControl control = { .options = options };
+	if (options && options->timeout_ms) {
+		control.deadline = r_time_now_mono () + (ut64)options->timeout_ms * 1000;
+	}
+	if (!socket_io_active (&control)) {
+		return NULL;
+	}
+	int status = 0, length = 0;
+	char *body = socket_http_native (url, headers, data, &status, &length, data? 0: SOCKET_HTTP_MAX_REDIRECTS, &control);
+	if (!body || !socket_io_active (&control)) {
+		free (body);
+		return NULL;
+	}
+	if (code) {
+		*code = status;
+	}
+	if (rlen) {
+		*rlen = length;
+	}
+	return body;
+#else
+	return NULL;
+#endif
+}

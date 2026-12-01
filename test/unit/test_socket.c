@@ -32,6 +32,91 @@ static bool test_r_socket_proc_sandbox(void) {
 #include <sys/socket.h>
 #include <unistd.h>
 
+#if WANT_THREADS && !EMSCRIPTEN && !R2_WASM_BROWSER && !R2_WASM_HTTP && !defined(__serenity__)
+typedef struct {
+	const char *url;
+	const char *request;
+	RThreadLock *lock;
+	char *body;
+	RSocketHTTPClientOptions options;
+	int status;
+	int length;
+	bool cancel;
+} HTTPClient;
+
+static bool http_client_cancel(void *user) {
+	HTTPClient *client = user;
+	r_th_lock_enter (client->lock);
+	const bool cancel = client->cancel;
+	r_th_lock_leave (client->lock);
+	return cancel;
+}
+
+static RThreadFunctionRet http_client_request(RThread *thread) {
+	HTTPClient *client = thread->user;
+	client->body = r_socket_http_request (client->url, NULL, client->request, &client->options, &client->status, &client->length);
+	return R_TH_STOP;
+}
+
+static bool test_http_client_requests(void) {
+	RSocket server = { .local = true, .fd = R_INVALID_SOCKET };
+	mu_assert_true (r_socket_listen (&server, "0", NULL), "listen on a free loopback port");
+	char *url = r_str_newf ("http://127.0.0.1:%d/", server.port);
+	RThreadLock *lock = r_th_lock_new (false);
+	const char partial[] = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\np";
+	const char chunked[] = "HTTP/1.1 103 Early Hints\r\n\r\n"
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n\0k\r\n0\r\n\r\n";
+	const char created[] = "HTTP/1.0 201 Created\r\nLocation: /item\r\nContent-Length: 2\r\n\r\nok";
+	int mode;
+	for (mode = 0; mode < 2; mode++) {
+		HTTPClient slow = {
+			.url = url, .lock = lock, .status = -1, .length = -1,
+			.options = { .timeout_ms = mode? 5000: 500, .cancel = mode? http_client_cancel: NULL, .user = &slow },
+		};
+		HTTPClient fast = {
+			.url = url, .request = mode? "test": NULL,
+			.options = { .timeout_ms = 5000 },
+		};
+		RThread *slow_thread = r_th_new (http_client_request, &slow, 0);
+		RSocket *slow_peer = slow_thread && r_th_start (slow_thread)? r_socket_accept_timeout (&server, 2): NULL;
+		const bool partial_sent = slow_peer && r_socket_write (slow_peer, partial, sizeof (partial) - 1) == sizeof (partial) - 1;
+		RThread *fast_thread = partial_sent? r_th_new (http_client_request, &fast, 0): NULL;
+		RSocket *fast_peer = fast_thread && r_th_start (fast_thread)? r_socket_accept_timeout (&server, 2): NULL;
+		const char *response = mode? created: chunked;
+		const int response_len = (mode? sizeof (created): sizeof (chunked)) - 1;
+		const bool complete_sent = fast_peer && r_socket_write (fast_peer, response, response_len) == response_len;
+		r_th_wait (fast_thread);
+		const ut64 start = r_time_now_mono ();
+		if (mode) {
+			r_th_lock_enter (lock);
+			slow.cancel = true;
+			r_th_lock_leave (lock);
+		}
+		r_th_wait (slow_thread);
+		const ut64 elapsed = r_time_now_mono () - start;
+		r_th_free (slow_thread);
+		r_th_free (fast_thread);
+		r_socket_free (slow_peer);
+		r_socket_free (fast_peer);
+		mu_assert_true (partial_sent, "leave the slow response incomplete");
+		mu_assert_true (complete_sent, "send a concurrent response");
+		mu_assert_true (elapsed < 3 * R_USEC_PER_SEC, "stop the slow request promptly");
+		mu_assert_null (slow.body, "discard the incomplete body");
+		mu_assert_eq (slow.status, 0, "clear HTTP status on failure");
+		mu_assert_eq (slow.length, 0, "clear HTTP body length on failure");
+		mu_assert_notnull (fast.body, "complete the other request");
+		mu_assert_eq (fast.status, mode? 201: 200, "return final HTTP status");
+		mu_assert_eq (fast.length, 2, "return HTTP body length");
+		mu_assert_memeq (fast.body, mode? "ok": "\0k", 3, "return body bytes and terminator");
+		free (fast.body);
+	}
+	r_th_lock_free (lock);
+	free (url);
+	r_socket_close (&server);
+	mu_end;
+}
+#endif
+
 static bool test_r_socket_close_fd(void) {
 	int fds[2];
 	mu_assert_eq (socketpair (AF_UNIX, SOCK_STREAM, 0, fds), 0, "create socket pair");
@@ -212,6 +297,9 @@ static int all_tests(void) {
 	mu_run_test (test_network_disabled);
 #endif
 #if R2_NETWORK && R2__UNIX__ && !__wasi__
+#if WANT_THREADS && !EMSCRIPTEN && !R2_WASM_BROWSER && !R2_WASM_HTTP && !defined(__serenity__)
+	mu_run_test (test_http_client_requests);
+#endif
 	mu_run_test (test_r_socket_close_fd);
 	mu_run_test (test_r_socket_gets_buffer_limit);
 	mu_run_test (test_r_socket_rap_reverse);
