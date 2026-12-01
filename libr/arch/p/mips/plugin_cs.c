@@ -228,22 +228,13 @@ static inline void es_add_ck(RAnalOp *op, const char *a1, const char *a2, const 
 		mask, a1, a1, a2, a2, a1, a2, op->addr, a1, a2, re);
 }
 
-#define PROTECT_ZERO() \
-	if (REG(0)[0] == 'z') {\
-		r_strbuf_append (&op->esil, ",");\
-	} else /**/
-
 #define ESIL_LOAD(size) \
-	PROTECT_ZERO () {\
-		r_strbuf_appendf (&op->esil, "%s,["size"],%s,=",\
-			ARG(1), REG(0));\
-	}
+	r_strbuf_appendf (&op->esil, "%s,["size"],%s,=",\
+		ARG(1), REG(0))
 
 #define ESIL_LOAD_SIGNED(size, sbits) \
-	PROTECT_ZERO () {\
-		r_strbuf_appendf (&op->esil, sbits",%s,["size"],~,%s,=",\
-			ARG(1), REG(0));\
-	}
+	r_strbuf_appendf (&op->esil, sbits",%s,["size"],~,%s,=",\
+		ARG(1), REG(0))
 
 // dsp indexed loads: rd, index(base)
 #define ESIL_LOAD_INDEXED(size, sbits) \
@@ -553,40 +544,32 @@ static int analop_esil(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 		case MIPS_INS_SHRA:
 		case MIPS_INS_SHRA_R:
 		case MIPS_INS_SRA:
-			PROTECT_ZERO () {
-				r_strbuf_appendf (&op->esil,
-					"0xffffffff,%s,%s,>>,&,31,%s,>>,?{,%s,32,-,0xffffffff,<<,0xffffffff,&,}{,0,},|,%s,=",
-					ARG (2), ARG (1), ARG (1), ARG (2), ARG (0));
-				ES_SIGN32_64 (ARG (0));
-			}
+			r_strbuf_appendf (&op->esil,
+				"0xffffffff,%s,%s,>>,&,31,%s,>>,?{,%s,32,-,0xffffffff,<<,0xffffffff,&,}{,0,},|,%s,=",
+				ARG (2), ARG (1), ARG (1), ARG (2), ARG (0));
+			ES_SIGN32_64 (ARG (0));
 			break;
 		case MIPS_INS_SRAV:
 			// like SRA but the shift amount is rs & 0x1f
-			PROTECT_ZERO () {
-				r_strbuf_appendf (&op->esil,
-					"0xffffffff,%s,0x1f,&,%s,>>,&,31,%s,>>,?{,%s,0x1f,&,32,-,0xffffffff,<<,0xffffffff,&,}{,0,},|,%s,=",
-					ARG (2), ARG (1), ARG (1), ARG (2), ARG (0));
-				ES_SIGN32_64 (ARG (0));
-			}
+			r_strbuf_appendf (&op->esil,
+				"0xffffffff,%s,0x1f,&,%s,>>,&,31,%s,>>,?{,%s,0x1f,&,32,-,0xffffffff,<<,0xffffffff,&,}{,0,},|,%s,=",
+				ARG (2), ARG (1), ARG (1), ARG (2), ARG (0));
+			ES_SIGN32_64 (ARG (0));
 			break;
 		case MIPS_INS_SHRL:
 			// suffix 'S' forces conditional flag to be updated
 		case MIPS_INS_SRLV:
 		case MIPS_INS_SRL:
 			// srl shifts the zero-extended low word, not the whole register
-			PROTECT_ZERO () {
-				r_strbuf_appendf (&op->esil, "0x1f,%s,&," ES_W ("%s") ",>>,%s,=",
-					ARG (2), ARG (1), ARG (0));
-				ES_SIGN32_64 (ARG (0));
-			}
+			r_strbuf_appendf (&op->esil, "0x1f,%s,&," ES_W ("%s") ",>>,%s,=",
+				ARG (2), ARG (1), ARG (0));
+			ES_SIGN32_64 (ARG (0));
 			break;
 		case MIPS_INS_SLLV:
 		case MIPS_INS_SLL:
-			PROTECT_ZERO () {
-				r_strbuf_appendf (&op->esil, "0x1f,%s,&,%s,<<,%s,=",
-					ARG (2), ARG (1), ARG (0));
-				ES_SIGN32_64 (ARG (0));
-			}
+			r_strbuf_appendf (&op->esil, "0x1f,%s,&,%s,<<,%s,=",
+				ARG (2), ARG (1), ARG (0));
+			ES_SIGN32_64 (ARG (0));
 			break;
 		case MIPS_INS_BALC:
 			// BALC address
@@ -603,18 +586,14 @@ static int analop_esil(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 			if (OPCOUNT () < 2) {
 				r_strbuf_appendf (&op->esil, ES_TRAP_DS ("0x%"PFMT64x) "" ES_CALL_D ("%s"), addr, ARG (0));
 			} else {
-				PROTECT_ZERO () {
-					r_strbuf_appendf (&op->esil, ES_TRAP_DS ("0x%"PFMT64x) "" ES_CALL_DR ("%s", "%s"), addr, ARG (0), ARG (1));
-				}
+				r_strbuf_appendf (&op->esil, ES_TRAP_DS ("0x%"PFMT64x) "" ES_CALL_DR ("%s", "%s"), addr, ARG (0), ARG (1));
 			}
 			break;
 		case MIPS_INS_JALRC: // no delay
 			if (OPCOUNT () < 2) {
 				r_strbuf_appendf (&op->esil, ES_TRAP_DS ("0x%"PFMT64x) "" ES_CALL_ND ("%s"), addr, ARG (0));
 			} else {
-				PROTECT_ZERO () {
-					r_strbuf_appendf (&op->esil, ES_TRAP_DS ("0x%"PFMT64x) "" ES_CALL_NDR ("%s", "%s"), addr, ARG (0), ARG (1));
-				}
+				r_strbuf_appendf (&op->esil, ES_TRAP_DS ("0x%"PFMT64x) "" ES_CALL_NDR ("%s", "%s"), addr, ARG (0), ARG (1));
 			}
 			break;
 		case MIPS_INS_JRADDIUSP:
@@ -783,40 +762,30 @@ static int analop_esil(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 				break;
 			case MIPS_INS_MOV:
 			case MIPS_INS_MOVE:
-				PROTECT_ZERO () {
-					r_strbuf_appendf (&op->esil, "%s,%s,=", ARG (1), REG (0));
-				}
+				r_strbuf_appendf (&op->esil, "%s,%s,=", ARG (1), REG (0));
 				break;
 			case MIPS_INS_MOVZ:
 			case MIPS_INS_MOVF:
-				PROTECT_ZERO () {
-					r_strbuf_appendf (&op->esil, "0,%s,==,$z,?{,%s,%s,=,}",
-						ARG (2), ARG (1), REG (0));
-				}
+				r_strbuf_appendf (&op->esil, "0,%s,==,$z,?{,%s,%s,=,}",
+					ARG (2), ARG (1), REG (0));
 				break;
 			case MIPS_INS_MOVN:
-				PROTECT_ZERO () {
-					r_strbuf_appendf (&op->esil, "0,%s,==,$z,!,?{,%s,%s,=,}",
-						ARG (2), ARG (1), REG (0));
-				}
+				r_strbuf_appendf (&op->esil, "0,%s,==,$z,!,?{,%s,%s,=,}",
+					ARG (2), ARG (1), REG (0));
 				break;
 			case MIPS_INS_MOVT:
-				PROTECT_ZERO () {
-					r_strbuf_appendf (&op->esil, "1,%s,==,$z,?{,%s,%s,=,}",
-						ARG (2), ARG (1), REG (0));
-				}
+				r_strbuf_appendf (&op->esil, "1,%s,==,$z,?{,%s,%s,=,}",
+					ARG (2), ARG (1), REG (0));
 				break;
 			case MIPS_INS_FSUB:
 			case MIPS_INS_SUB:
 			case MIPS_INS_SUBU:
 			case MIPS_INS_DSUB:
 			case MIPS_INS_DSUBU:
-				PROTECT_ZERO () {
-					r_strbuf_appendf (&op->esil, "%s,%s,-,%s,=",
-						ARG (2), ARG (1), ARG (0));
-					if (insn->id == MIPS_INS_SUB || insn->id == MIPS_INS_SUBU) {
-						ES_SIGN32_64 (ARG (0));
-					}
+				r_strbuf_appendf (&op->esil, "%s,%s,-,%s,=",
+					ARG (2), ARG (1), ARG (0));
+				if (insn->id == MIPS_INS_SUB || insn->id == MIPS_INS_SUBU) {
+					ES_SIGN32_64 (ARG (0));
 				}
 				break;
 			case MIPS_INS_NEG:
@@ -828,16 +797,8 @@ static int analop_esil(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 
 			/** signed -- sets overflow flag */
 			case MIPS_INS_ADD:
-				{
-					PROTECT_ZERO () {
-						ES_ADD_CK32_OVERF (ARG(1), ARG(2), ARG(0));
-					}
-				}
-				break;
 			case MIPS_INS_ADDI:
-				PROTECT_ZERO () {
-					ES_ADD_CK32_OVERF (ARG(1), ARG(2), ARG(0));
-				}
+				ES_ADD_CK32_OVERF (ARG(1), ARG(2), ARG(0));
 				break;
 			case MIPS_INS_DADD:
 			case MIPS_INS_DADDI:
@@ -852,17 +813,15 @@ static int analop_esil(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 					const char *arg0 = ARG(0);
 					const char *arg1 = ARG(1);
 					const char *arg2 = ARG(2);
-					PROTECT_ZERO () {
-						if (*arg2 == '-') {
-							r_strbuf_appendf (&op->esil, "%s,%s,-,%s,=",
-								arg2+1, arg1, arg0);
-						} else {
-							r_strbuf_appendf (&op->esil, "%s,%s,+,%s,=",
-								arg2, arg1, arg0);
-						}
-						if (insn->id == MIPS_INS_ADDU || insn->id == MIPS_INS_ADDIU) {
-							ES_SIGN32_64 (arg0);
-						}
+					if (*arg2 == '-') {
+						r_strbuf_appendf (&op->esil, "%s,%s,-,%s,=",
+							arg2+1, arg1, arg0);
+					} else {
+						r_strbuf_appendf (&op->esil, "%s,%s,+,%s,=",
+							arg2, arg1, arg0);
+					}
+					if (insn->id == MIPS_INS_ADDU || insn->id == MIPS_INS_ADDIU) {
+						ES_SIGN32_64 (arg0);
 					}
 				}
 				break;
@@ -899,7 +858,7 @@ static int analop_esil(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 			case MIPS_INS_LWR:
 			case MIPS_INS_LDL:
 			case MIPS_INS_LDR:
-				PROTECT_ZERO () {
+				{
 					const bool wide = insn->id == MIPS_INS_LDL || insn->id == MIPS_INS_LDR;
 					const bool left = insn->id == MIPS_INS_LWL || insn->id == MIPS_INS_LDL;
 					mips_esil_unaligned (&op->esil, as->config, ARG (1), REG (0), wide? 8: 4, left, false);
@@ -949,10 +908,8 @@ static int analop_esil(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 				const char *arg0 = ARG(0);
 				const char *arg1 = ARG(1);
 				const char *arg2 = ARG(2);
-				PROTECT_ZERO () {
-					r_strbuf_appendf (&op->esil, "%s,%s,|,%s,=",
-						arg2, arg1, arg0);
-					}
+				r_strbuf_appendf (&op->esil, "%s,%s,|,%s,=",
+					arg2, arg1, arg0);
 				}
 				break;
 			case MIPS_INS_XOR:
@@ -961,10 +918,8 @@ static int analop_esil(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 					const char *arg0 = ARG(0);
 					const char *arg1 = ARG(1);
 					const char *arg2 = ARG(2);
-					PROTECT_ZERO () {
-						r_strbuf_appendf (&op->esil, "%s,%s,^,%s,=",
-							arg2, arg1, arg0);
-					}
+					r_strbuf_appendf (&op->esil, "%s,%s,^,%s,=",
+						arg2, arg1, arg0);
 				}
 				break;
 			case MIPS_INS_NOR:
@@ -972,10 +927,8 @@ static int analop_esil(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 					const char *arg0 = ARG(0);
 					const char *arg1 = ARG(1);
 					const char *arg2 = ARG(2);
-					PROTECT_ZERO () {
-						r_strbuf_appendf (&op->esil, "%s,%s,|,0xffffffffffffffff,^,%s,=",
-							arg2, arg1, arg0);
-					}
+					r_strbuf_appendf (&op->esil, "%s,%s,|,0xffffffffffffffff,^,%s,=",
+						arg2, arg1, arg0);
 				}
 				break;
 			case MIPS_INS_SLT:
@@ -1014,14 +967,10 @@ static int analop_esil(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 				ES_SIGN32_64 ("hi");
 				break;
 			case MIPS_INS_MFLO:
-				PROTECT_ZERO () {
-					r_strbuf_appendf (&op->esil, "lo,%s,=", REG (0));
-				}
+				r_strbuf_appendf (&op->esil, "lo,%s,=", REG (0));
 				break;
 			case MIPS_INS_MFHI:
-				PROTECT_ZERO () {
-					r_strbuf_appendf (&op->esil, "hi,%s,=", REG (0));
-				}
+				r_strbuf_appendf (&op->esil, "hi,%s,=", REG (0));
 				break;
 			case MIPS_INS_MTLO:
 				r_strbuf_appendf (&op->esil, "%s,lo,=", REG (0));
