@@ -1825,14 +1825,6 @@ R_API const char *r_line_readline_cb(RCons *cons, RLineReadCallback cb, void *us
 		if (r_cons_is_breaked (cons)) {
 			break;
 		}
-#if 0
-		// detect truncation
-		if (line->state.buffer.length > line->length) {
-			line->state.buffer.data[0] = 0;
-			line->state.buffer.length = 0;
-			return NULL;
-		}
-#endif
 		line->state.buffer.data[line->state.buffer.length] = '\0';
 		if (cb) {
 			int cbret = cb (cons, user, line->state.buffer.data);
@@ -2574,14 +2566,6 @@ _end:
 	r_cons_break_pop (cons);
 	r_cons_set_raw (cons, false);
 	r_cons_enable_mouse (cons, mouse_status);
-#if 0
-	if (line->state.buffer.length > 1024) {	// R2_590 - use line->maxlength
-		line->state.buffer.data[0] = 0;
-		line->state.buffer.length = 0;
-		R_LOG_WARN ("Input is too large");
-		return line->state.buffer.data;
-	}
-#endif
 	if (line->echo) {
 		printf ("\r%s%s%s%s\n", line->state.prompt, promptcolor (cons), line->state.buffer.data, Color_RESET);
 		fflush (stdout);

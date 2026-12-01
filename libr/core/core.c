@@ -1730,9 +1730,6 @@ static int autocomplete(RLineCompletion *completion, RLineBuffer *buf, RLineProm
 R_API int r_core_fgets(RCons *cons, char *buf, int len) {
 	R_RETURN_VAL_IF_FAIL (buf, -1);
 	RLine *rli = cons->line;
-#if R2_590
-	cons->maxlength = len; /// R2_590
-#endif
 	bool prompt = cons->context->is_interactive;
 	buf[0] = '\0';
 	if (prompt) {
