@@ -36,15 +36,12 @@ R_PACKED(
 	})
 GPTEntry;
 
-static int fs_part_gpt(void *disk, void *ptr, void *closure) {
+static int parse_gpt_partitions(const FSPartitionReader *reader, RFSPartitionIterator iterate, RList *list, ut64 sector_size) {
 	GPTHeader header;
-	RFS *fs = (RFS *)disk;
 	RFSPartition *par = NULL;
-	RFSPartitionIterator iterate = (RFSPartitionIterator)ptr;
-	RList *list = (RList *)closure;
 
 	// Read GPT header at LBA 1
-	if (fs->iob.read_at (fs->iob.io, 512, (ut8 *)&header, sizeof (header)) != sizeof (header)) {
+	if (reader->read_at (reader->user, sector_size, (ut8 *)&header, sizeof (header)) != sizeof (header)) {
 		R_LOG_ERROR ("Failed to read GPT header");
 		return 0;
 	}
@@ -54,7 +51,10 @@ static int fs_part_gpt(void *disk, void *ptr, void *closure) {
 	}
 
 	const ut8 *header_bytes = (const ut8 *)&header;
-	ut64 entries_lba = r_read_le64 (header_bytes + 72) * 512;
+	ut64 entries_offset;
+	if (r_mul_overflow_ut64 (r_read_le64 (header_bytes + 72), sector_size, &entries_offset)) {
+		return 0;
+	}
 	ut32 num_entries = r_read_le32 (header_bytes + 80);
 	ut32 entry_size = r_read_le32 (header_bytes + 84);
 
@@ -86,7 +86,7 @@ static int fs_part_gpt(void *disk, void *ptr, void *closure) {
 		R_LOG_ERROR ("Failed to allocate memory for GPT partition entries");
 		return 0;
 	}
-	if (fs->iob.read_at (fs->iob.io, entries_lba, entries, (int)alloc_size) != (int)alloc_size) {
+	if (reader->read_at (reader->user, entries_offset, entries, (int)alloc_size) != (int)alloc_size) {
 		R_LOG_ERROR ("Failed to read GPT partition entries");
 		free (entries);
 		return 0;
@@ -107,14 +107,23 @@ static int fs_part_gpt(void *disk, void *ptr, void *closure) {
 		if (!is_empty) {
 			ut64 first_lba = r_read_le64 (e + 32);
 			ut64 last_lba = r_read_le64 (e + 40);
-			ut64 start = first_lba * 512;
-			ut64 length = (last_lba - first_lba + 1) * 512;
-			par = r_fs_partition_new (i, start, length);
+			ut64 start, end;
+			if (last_lba < first_lba || last_lba == UT64_MAX
+					|| r_mul_overflow_ut64 (first_lba, sector_size, &start)
+					|| r_mul_overflow_ut64 (last_lba + 1, sector_size, &end)) {
+				continue;
+			}
+			par = r_fs_partition_new (i, start, end - start);
 			par->type = 0; // GPT doesn't have byte type, maybe use index or something
-			iterate (disk, par, list);
+			iterate (reader->user, par, list);
 		}
 	}
 
 	free (entries);
 	return 0;
+}
+
+static int fs_part_gpt(void *disk, void *ptr, void *closure) {
+	const FSPartitionReader reader = { disk, fs_part_read_at };
+	return parse_gpt_partitions (&reader, ptr, closure, 512);
 }

@@ -27,7 +27,7 @@ R_PACKED(
 	})
 MBR;
 
-static void parse_ebr(RFS *fs, RFSPartitionIterator iterate, RList *list, ut64 extended_start, ut64 ebr_sector, int *part_index, int depth) {
+static void parse_ebr(const FSPartitionReader *reader, RFSPartitionIterator iterate, RList *list, ut64 extended_start, ut64 ebr_sector, int *part_index, int depth) {
 	MBR ebr;
 	ut64 addr, aend;
 	DOS_ENTRY *e;
@@ -37,10 +37,10 @@ static void parse_ebr(RFS *fs, RFSPartitionIterator iterate, RList *list, ut64 e
 	}
 
 	memset (&ebr, 0, sizeof (ebr));
-	if (fs->iob.read_at (fs->iob.io, ebr_sector * 512, (ut8 *)&ebr, sizeof (ebr)) != sizeof (ebr)) {
+	if (reader->read_at (reader->user, ebr_sector * 512, (ut8 *)&ebr, sizeof (ebr)) != sizeof (ebr)) {
 		return;
 	}
-	if (ebr.aa55 != 0xaa55) {
+	if (r_read_le16 (&ebr.aa55) != 0xaa55) {
 		R_LOG_ERROR ("Invalid EBR signature at sector 0x%" PFMT64x, ebr_sector);
 		return;
 	}
@@ -48,33 +48,33 @@ static void parse_ebr(RFS *fs, RFSPartitionIterator iterate, RList *list, ut64 e
 	// First entry: logical partition
 	e = &ebr.entries[0];
 	if (e->type != 0) {
-		addr = (ebr_sector + e->start) * 512;
-		aend = e->length * 512;
+		addr = (ebr_sector + r_read_le32 (&e->start)) * 512;
+		aend = (ut64)r_read_le32 (&e->length) * 512;
 		RFSPartition *par = r_fs_partition_new (*part_index, addr, aend);
 		par->index = 4 + (*part_index);
 		par->type = e->type;
-		iterate (fs, par, list);
+		iterate (reader->user, par, list);
 		(*part_index)++;
 	}
 
 	// Second entry: next EBR
 	e = &ebr.entries[1];
 	if (e->type != 0) {
-		ut64 next_ebr_sector = extended_start + e->start;
-		parse_ebr (fs, iterate, list, extended_start, next_ebr_sector, part_index, depth + 1);
+		ut64 next_ebr_sector = extended_start + r_read_le32 (&e->start);
+		parse_ebr (reader, iterate, list, extended_start, next_ebr_sector, part_index, depth + 1);
 	}
 }
 
-static int parse_mbr_partitions(RFS *fs, RFSPartitionIterator iterate, RList *list, bool handle_ebr, int *part_index) {
+static int parse_mbr_partitions(const FSPartitionReader *reader, RFSPartitionIterator iterate, RList *list, bool handle_ebr, int *part_index) {
 	int i;
 	MBR mbr;
 	RFSPartition *par = NULL;
 
 	memset (&mbr, 0, sizeof (mbr));
-	if (fs->iob.read_at (fs->iob.io, 0, (ut8 *)&mbr, sizeof (mbr)) != sizeof (mbr)) {
+	if (reader->read_at (reader->user, 0, (ut8 *)&mbr, sizeof (mbr)) != sizeof (mbr)) {
 		return 0;
 	}
-	if (mbr.aa55 != 0xaa55) {
+	if (r_read_le16 (&mbr.aa55) != 0xaa55) {
 		R_LOG_ERROR ("Invalid DOS signature at 0x%x", (int)r_offsetof (MBR, aa55));
 		return 0;
 	}
@@ -82,21 +82,18 @@ static int parse_mbr_partitions(RFS *fs, RFSPartitionIterator iterate, RList *li
 		ut64 addr, aend;
 		DOS_ENTRY *e = &mbr.entries[i];
 		if (e->type != 0) {
-			if (handle_ebr && (e->type == 0x05 || e->type == 0x0F)) { // Extended partition
+			if (handle_ebr && (e->type == 0x05 || e->type == 0x0F || e->type == 0x85)) { // Extended partition
 				// Parse EBR chain
-				ut64 extended_start = e->start;
-				parse_ebr (fs, iterate, list, extended_start, extended_start, part_index, 0);
+				ut64 extended_start = r_read_le32 (&e->start);
+				parse_ebr (reader, iterate, list, extended_start, extended_start, part_index, 0);
 			} else {
 				// Primary partition
-				addr = e->start;
-				addr *= 512;
-
-				aend = e->length;
-				aend *= 512;
+				addr = (ut64)r_read_le32 (&e->start) * 512;
+				aend = (ut64)r_read_le32 (&e->length) * 512;
 				par = r_fs_partition_new (i, addr, aend);
 				par->index = i;
 				par->type = e->type;
-				iterate (fs, par, list);
+				iterate (reader->user, par, list);
 				(*part_index)++;
 			}
 		} else {
@@ -107,17 +104,13 @@ static int parse_mbr_partitions(RFS *fs, RFSPartitionIterator iterate, RList *li
 }
 
 static int fs_part_mbr(void *disk, void *ptr, void *closure) {
-	RFS *fs = (RFS *)disk;
-	RFSPartitionIterator iterate = (RFSPartitionIterator)ptr;
-	RList *list = (RList *)closure;
+	const FSPartitionReader reader = { disk, fs_part_read_at };
 	int part_index = 0;
-	return parse_mbr_partitions (fs, iterate, list, false, &part_index);
+	return parse_mbr_partitions (&reader, ptr, closure, false, &part_index);
 }
 
 static int fs_part_ebr(void *disk, void *ptr, void *closure) {
-	RFS *fs = (RFS *)disk;
-	RFSPartitionIterator iterate = (RFSPartitionIterator)ptr;
-	RList *list = (RList *)closure;
+	const FSPartitionReader reader = { disk, fs_part_read_at };
 	int part_index = 0;
-	return parse_mbr_partitions (fs, iterate, list, true, &part_index);
+	return parse_mbr_partitions (&reader, ptr, closure, true, &part_index);
 }

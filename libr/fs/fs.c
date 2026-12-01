@@ -857,10 +857,21 @@ static int fs_parhook(void *disk, void *ptr, void *closure) {
 	return 0;
 }
 
+typedef struct {
+	void *user;
+	int (*read_at)(void *user, ut64 offset, ut8 *buf, int length);
+} FSPartitionReader;
+
+static int fs_part_read_at(void *user, ut64 offset, ut8 *buf, int length) {
+	RFS *fs = user;
+	return fs->iob.read_at (fs->iob.io, offset, buf, length);
+}
+
 #include "p/part_dos.c"
 #include "p/part_gpt.c"
 #include "p/part_apm.c"
 #include "p/part_bsd.c"
+#include "p/part_md.c"
 
 static RFSPartitionType partitions[] = {
 	/* LGPL code */
@@ -886,6 +897,7 @@ static RFSPartitionType partitions[] = {
 	//{ "openbsdlabel", &grub_openbsd_partition_map },
 	//{ "netbsdlabel", &grub_netbsd_partition_map },
 	//{ "acorn", &grub_acorn_partition_map },
+	{ "md", NULL, NULL },
 	{ NULL }
 };
 
@@ -898,6 +910,9 @@ R_API const char *r_fs_partition_type_get(int n) {
 
 R_API RList *r_fs_partitions(RFS *fs, const char *ptype, ut64 delta) {
 	R_RETURN_VAL_IF_FAIL (fs && ptype, NULL);
+	if (!strcmp (ptype, "md")) {
+		return fs_partitions_md (fs, delta);
+	}
 	int i, cur = -1;
 	for (i = 0; partitions[i].name; i++) {
 		if (!strcmp (ptype, partitions[i].name)) {

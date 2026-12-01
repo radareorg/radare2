@@ -294,6 +294,7 @@ R_API RList/*<RFSFile>*/ *r_fs_dir_bins(RFS *fs, RBuffer *buf);
 // Search all mounted roots for / or an empty path, otherwise stay below the given directory.
 R_API RList *r_fs_find_name(RFS *fs, const char *name, const char *glob, int view);
 R_API RList *r_fs_find_off(RFS *fs, const char *name, ut64 off, int view);
+// For md, delta is a physical member offset. Zero probes the disk and its partitions.
 R_API RList *r_fs_partitions(RFS* fs, const char *ptype, ut64 delta);
 
 R_API R_MUSTUSE const RFSType *r_fs_type_index(int i);

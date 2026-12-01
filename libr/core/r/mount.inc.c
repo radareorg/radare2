@@ -40,6 +40,7 @@ static RCoreHelpMessage help_msg_m = {
 	"mn", " [mountpoint]", "show filesystem information details",
 	"mo", " /foo/bar", "open given file into a malloc://",
 	"mp", " msdos 0", "show partitions in msdos format at offset 0",
+	"mp", " md [offset]", "show Linux MD superblocks and their byte ranges",
 	"mp", "", "list all supported partition types",
 	"ms", " /mnt", "open filesystem shell at /mnt (or fs.cwd if not defined)",
 	"md+", " /dir", "create directory inside mounted filesystem",
@@ -70,6 +71,16 @@ static RCoreHelpMessage help_msg_miv = {
 	"miv", " /path", "select by mounted file path",
 	"miv", " /mount entry-id", "select by entry ID in a mount",
 	"mivj", " /path", "show provenance and references for mij, miej and mgv as JSON",
+	NULL
+};
+
+static RCoreHelpMessage help_msg_mp = {
+	"Usage:", "mp [type [offset]]", "list partition types or partition byte ranges",
+	"mp", "", "list supported partition types",
+	"mp", " gpt", "list GPT partitions",
+	"mp", " md", "find Linux MD superblocks on a disk and its partitions",
+	"mp", " md <offset>", "probe one MD member at a physical byte offset",
+	"", "", "columns are number, type, start and exclusive end",
 	NULL
 };
 
@@ -1270,7 +1281,7 @@ static bool r_core_cmd_mount_init(RCmd *cmd) {
 		{ "mmc", mount_mmc_missing, "", NULL, 0, UT8_MAX },
 		{ "mn", mount_details, " [mountpoint]", NULL, 0, 1 },
 		{ "mo", mount_open, " [path]", NULL, 1, 1 },
-		{ "mp", mount_partitions, " [type] [offset]", NULL, 0, 2 },
+		{ "mp", mount_partitions, " [type] [offset]", help_msg_mp, 0, 2 },
 		{ "ms", mount_shell, " [path]", NULL, 0, 1 },
 		{ "mw", mount_write, " [file] [data]", NULL, 1, 2 },
 		{ "mwf", mount_write, " [diskfile] [r2filepath]", NULL, 2, 2 },
