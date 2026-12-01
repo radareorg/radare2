@@ -3003,9 +3003,14 @@ static bool cb_scrstrconv(void *user, void *data) {
 
 static bool cb_graphformat(void *user, void *data) {
 	RConfigNode *node = (RConfigNode *)data;
-	if (*node->value == '?') {
+	const char *format = node->value;
+	if (*format == '?') {
 		RCore *core = (RCore *)user;
 		r_cons_printf (core->cons, "png\njpg\npdf\nps\nsvg\njson\n");
+		return false;
+	}
+	if (!*format || format[strspn (format, CONFIG_ALNUM "_.:-")]) {
+		R_LOG_ERROR ("Invalid image format in graph.gv.format");
 		return false;
 	}
 	return true;

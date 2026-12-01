@@ -832,3 +832,25 @@ agn 0x13 base64:
 0x00000010    0      0 fcn.00000010
 EOF
 RUN
+NAME=graph.gv.format accepts Graphviz names and renderer selectors
+FILE=malloc://64
+CMDS=<<EOF
+e graph.gv.format=plain-ext
+e graph.gv.format
+e graph.gv.format=xdot1.4
+e graph.gv.format
+e graph.gv.format=png:cairo:gd
+e graph.gv.format=png svg
+e graph.gv.format=
+e graph.gv.format
+EOF
+EXPECT=<<EOF
+plain-ext
+xdot1.4
+png:cairo:gd
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid image format in graph.gv.format
+ERROR: Invalid image format in graph.gv.format
+EOF
+RUN
