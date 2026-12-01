@@ -1693,6 +1693,7 @@ R_API RBuffer *r_bin_create(RBin *bin, const char *p, const ut8 *code, int codel
 }
 
 #include "bin_link_elf.inc.c"
+#include "bin_link_mach064.inc.c"
 
 R_API RBuffer *r_bin_create_linked(const RBinCreateOptions *opt, const RList *libraries, const RList *imports) {
 	R_RETURN_VAL_IF_FAIL (opt && opt->arch && opt->pluginname && opt->code && libraries && imports, NULL);
@@ -1701,6 +1702,9 @@ R_API RBuffer *r_bin_create_linked(const RBinCreateOptions *opt, const RList *li
 	}
 	if (opt->bits == 64 && !strcmp (opt->pluginname, "elf64")) {
 		return link_elf64 (opt, libraries, imports);
+	}
+	if (opt->bits == 64 && !strcmp (opt->pluginname, "mach064") && !strcmp (opt->arch, "arm")) {
+		return mach064_create_arm64 (opt->code, opt->codelen, opt->data, opt->datalen, libraries, imports);
 	}
 	R_LOG_ERROR ("Imports are unsupported for '%s'", opt->pluginname);
 	return NULL;

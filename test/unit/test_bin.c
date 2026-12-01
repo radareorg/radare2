@@ -1081,6 +1081,39 @@ static bool test_r_bin_create_linked_elf(void) {
 	mu_end;
 }
 
+static bool test_r_bin_create_linked_mach(void) {
+	ut8 code[] = {0xc0, 0x03, 0x5f, 0xd6};
+	ut8 data[16] = {0};
+	RBinCreateOptions create = {
+		.pluginname = "mach064", .arch = "arm", .bits = 64,
+		.code = code, .codelen = sizeof (code), .data = data, .datalen = sizeof (data),
+	};
+	RBinLinkImport slot = { .name = "_puts", .offset = 16384 };
+	RBinLinkImport qualified = { .name = "_example", .library = "/usr/lib/libexample.dylib", .offset = 16392 };
+	RList *libs = r_list_new ();
+	RList *imports = r_list_new ();
+	r_list_append (libs, qualified.library);
+	r_list_append (imports, &slot);
+	r_list_append (imports, &qualified);
+	RBuffer *buf = r_bin_create_linked (&create, libs, imports);
+	mu_assert_notnull (buf, "create a Mach-O with pointer imports");
+	r_list_free (imports);
+	r_list_free (libs);
+	RBin *bin = r_bin_new ();
+	RBinFileOptions opt;
+	r_bin_file_options_init (&opt, -1, 0, 0, 0);
+	mu_assert_true (r_bin_open_buf (bin, buf, &opt), "open generated Mach-O");
+	mu_assert_streq (r_list_last (r_bin_get_libs (bin)), qualified.library, "declared Mach-O dependency");
+	mu_assert_eq (RVecRBinImport_length (r_bin_get_imports_vec (bin)), 2, "Mach-O import count");
+	RVecRBinReloc *relocs = r_bin_get_relocs (bin);
+	mu_assert_eq (RVecRBinReloc_length (relocs), 2, "Mach-O bind count");
+	mu_assert_eq (RVecRBinReloc_at (relocs, 0)->paddr, 32768, "Mach-O first bind slot");
+	mu_assert_eq (RVecRBinReloc_at (relocs, 1)->paddr, 32776, "Mach-O second bind slot");
+	r_bin_free (bin);
+	r_unref (buf);
+	mu_end;
+}
+
 bool test_r_bin_mach064_create_arm64(void) {
 	const ut8 code[] = { 0xc0, 0x03, 0x5f, 0xd6 }; // ret
 	const ut8 data[] = { 0xca, 0xfe, 0xba, 0xbe };
@@ -1377,6 +1410,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_bin_pe_lfanew_checks);
 	mu_run_test (test_r_bin_mach064_create_arm64);
 	mu_run_test (test_r_bin_create_linked_elf);
+	mu_run_test (test_r_bin_create_linked_mach);
 	mu_run_test(test_r_bin_mach0_full_segname);
 	mu_run_test(test_r_bin_mach0_coresym_bounds);
 	return tests_passed != tests_run;

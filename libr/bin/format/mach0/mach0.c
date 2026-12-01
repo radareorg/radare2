@@ -3862,7 +3862,7 @@ RVecRBinImport *MACH0_(load_imports)(RBinFile *bf, struct MACH0_(obj_t) * bin) {
 		return NULL;
 	}
 
-	if (!bin->sects || !bin->symtab || !bin->symstr || !bin->indirectsyms) {
+	if (!bin->sects || !bin->symtab || !bin->symstr) {
 		return NULL;
 	}
 

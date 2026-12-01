@@ -647,9 +647,10 @@ R_API int r_main_ragg2(int argc, const char **argv) {
 
 	// assemble to binary
 	if (!show_asm) {
-		bool link_elf = show_hex && !show_raw && !show_execute && !strcmp (format, "elf64");
-		link.data_align = 4096;
-		if (!r_egg_assemble_link (es->e, link_elf? &link: NULL)) {
+		bool mach64 = !strcmp (format, "mach064");
+		bool link_native = show_hex && !show_raw && !show_execute && (!strcmp (format, "elf64") || mach64);
+		link.data_align = mach64? 16384: 4096;
+		if (!r_egg_assemble_link (es->e, link_native? &link: NULL)) {
 			R_LOG_ERROR ("r_egg_assemble: invalid assembly");
 			goto fail;
 		}
