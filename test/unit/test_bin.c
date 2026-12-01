@@ -1131,6 +1131,7 @@ static bool test_r_bin_create_linked_pe(void) {
 	r_list_append (imports, &second);
 	RBuffer *buf = r_bin_create_linked (&create, libs, imports);
 	mu_assert_notnull (buf, "resolve PE pointer imports from multiple DLLs");
+	mu_assert_eq (r_buf_read_le16_at (buf, 0x98 + 68), 3, "PE console subsystem");
 	r_list_free (imports);
 	r_list_free (libs);
 	RBin *bin = r_bin_new ();

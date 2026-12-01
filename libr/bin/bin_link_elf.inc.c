@@ -1,6 +1,6 @@
 /* radare - LGPL - Copyright 2026 - pancake */
 
-#include "format/elf/glibc_elf.h"
+#include "format/elf/elf_specs.h"
 
 #define ELF_LE(field, value) r_write_ble (&(field), value, false, sizeof (field) * 8)
 

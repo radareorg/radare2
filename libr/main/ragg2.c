@@ -179,9 +179,9 @@ static bool create(RCons *cons, const char *format, const char *arch, int bits, 
 
 // ragg2 also runs inside r2, so the output goes through the sandbox
 static int openfile(const char *f, int x) {
-	int fd = r_sandbox_open (f, O_RDWR | O_CREAT, 0644);
+	int fd = r_sandbox_open (f, O_RDWR | O_CREAT | O_BINARY, 0644);
 	if (fd == -1) {
-		fd = r_sandbox_open (f, O_RDWR, 0);
+		fd = r_sandbox_open (f, O_RDWR | O_BINARY, 0);
 		if (fd == -1) {
 			return -1;
 		}
@@ -511,7 +511,7 @@ R_API int r_main_ragg2(int argc, const char **argv) {
 				}
 				r_egg_load (es->e, buf, 0);
 			}
-		} else if (!llvm && strstr (file, ".c")) {
+		} else if (!llvm && !r_str_endswith (file, ".asm") && strstr (file, ".c")) {
 			char *fileSanitized = strdup (file);
 			r_str_sanitize (fileSanitized);
 			char *textFile = r_egg_cfile_parser (fileSanitized, arch, os, bits);

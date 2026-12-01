@@ -43,7 +43,7 @@ static RBuffer *pe_create(const ut8 *code, int codelen, const ut8 *data, int dat
 	r_write_le16 (oh + 48, 4); // MajorSubsystemVersion
 	r_write_le32 (oh + 56, image_size);
 	r_write_le32 (oh + 60, sizeof (header));
-	r_write_le16 (oh + 68, 2); // Windows GUI
+	r_write_le16 (oh + 68, import_size? PE_IMAGE_SUBSYSTEM_WINDOWS_CUI: PE_IMAGE_SUBSYSTEM_WINDOWS_GUI);
 	int i;
 	for (i = 0; i < 4; i++) {
 		const ut32 size = i % 2? 0x1000: 0x100000;

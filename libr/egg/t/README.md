@@ -182,3 +182,8 @@ Use a label for each slot so references follow the layout selected by the format
 The supported targets are glibc Linux ELF64 on x86-64 and ARM64, Mach-O on
 macOS ARM64, and PE64 on x86-64. Use `-f elf`, `-f mach0`, or `-f pe` with
 `-b 64` to select the format explicitly. Use `rabin2 -liR` to check the output.
+
+The examples in `binr/rasm2` start with `#!rasm2`. From the directory containing
+the built `rasm2` and the examples, run `./hello.asm` on Linux ARM64 or
+`./hello-macos.asm` on macOS ARM64. On Windows x86-64, run
+`.\rasm2.exe hello-windows.asm`.
