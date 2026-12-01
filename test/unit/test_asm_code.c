@@ -15,6 +15,34 @@ static bool test_equ_tokens(void) {
 	mu_end;
 }
 
+static bool test_assembly_imports(void) {
+	RAsm *a = r_asm_new ();
+	RAsmLink link = {0};
+	RAsmCode *code = r_asm_assemble_link (a, ".byte 0x12; .library \"libone.so\"; .uint64 value; "
+		".extern value; .extern other, \"libtwo.so\"; .uint64 other; .uint64 42; .library \"libone.so\"", &link);
+	mu_assert_notnull (code, "assemble external pointer slots");
+	mu_assert_eq (code->len, 25, "two import slots and byte and integer data");
+	mu_assert_eq (r_read_le64 (code->bytes + 1), 0, "first import placeholder");
+	mu_assert_eq (r_read_le64 (code->bytes + 9), 0, "second import placeholder");
+	mu_assert_eq (r_read_le64 (code->bytes + 17), 42, "ordinary integer data");
+	mu_assert_eq (r_list_length (link.libraries), 2, "ordered unique dependencies");
+	mu_assert_streq (r_list_first (link.libraries), "libone.so", "declared dependency");
+	mu_assert_streq (r_list_last (link.libraries), "libtwo.so", "explicit provider is a dependency");
+	mu_assert_eq (r_list_length (link.imports), 2, "two pointer imports");
+	RAsmImport *first = r_list_first (link.imports);
+	RAsmImport *second = r_list_last (link.imports);
+	mu_assert_streq (first->name, "value", "forward declaration");
+	mu_assert_null (first->library, "unqualified symbol");
+	mu_assert_eq (first->offset, 1, "first slot offset");
+	mu_assert_streq (second->name, "other", "qualified symbol");
+	mu_assert_streq (second->library, "libtwo.so", "qualified provider");
+	mu_assert_eq (second->offset, 9, "second slot offset");
+	r_asm_code_free (code);
+	r_asm_link_fini (&link);
+	r_asm_free (a);
+	mu_end;
+}
+
 static bool test_equ_aliases(void) {
 	RAsmCode *code = r_asm_code_new ();
 	r_asm_code_set_equ (code, "outer", "inner+2");
@@ -439,6 +467,7 @@ static bool test_preprocessor_nesting(void) {
 }
 
 int all_tests(void) {
+	mu_run_test (test_assembly_imports);
 	mu_run_test (test_equ_tokens);
 	mu_run_test (test_equ_aliases);
 	mu_run_test (test_equ_long_names);

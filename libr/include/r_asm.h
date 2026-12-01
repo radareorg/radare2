@@ -38,6 +38,17 @@ typedef struct r_asm_code_t {
 	RCFloatProfile cfloat_profile;
 } RAsmCode;
 
+typedef struct r_asm_import_t {
+	char *name;
+	char *library;
+	ut64 offset;
+} RAsmImport;
+
+typedef struct r_asm_link_t {
+	RList *libraries; // char *
+	RList *imports; // RAsmImport *
+} RAsmLink;
+
 typedef RList* (*RAnalVarList)(RAnalFunction *fcn, int kind);
 
 typedef struct r_parse_t {
@@ -143,6 +154,9 @@ R_API int r_asm_disassemble(RAsm *a, RAnalOp *op, const ut8 *buf, int len);
 R_API RAsmCode* r_asm_mdisassemble(RAsm *a, const ut8 *buf, int len);
 R_API RAsmCode* r_asm_mdisassemble_hexstr(RAsm *a, RParse *p, const char *hexstr);
 R_API RAsmCode* r_asm_assemble(RAsm *a, const char *buf);
+// Initialize link to zero before use and release it with r_asm_link_fini().
+R_API R_OWNED RAsmCode *r_asm_assemble_link(RAsm *a, const char *buf, R_NULLABLE RAsmLink *link);
+R_API void r_asm_link_fini(RAsmLink *link);
 
 R_API char *r_asm_tostring(RAsm *a, ut64 addr, const ut8 *b, int l);
 /* to ease the use of the native bindings (not used in r2) */

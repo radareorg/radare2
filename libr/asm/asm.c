@@ -1094,6 +1094,72 @@ static void *htpp_strdup(const void *v) {
 	return (void *)strdup ((char *)v);
 }
 
+static void asm_import_free(void *ptr) {
+	RAsmImport *import = ptr;
+	free (import->name);
+	free (import->library);
+	free (import);
+}
+
+R_API void r_asm_link_fini(RAsmLink *link) {
+	if (link) {
+		r_list_free (link->libraries);
+		r_list_free (link->imports);
+		*link = (RAsmLink){0};
+	}
+}
+
+static bool asm_add_library(RAsmLink *link, const char *library) {
+	if (r_list_find (link->libraries, library, (RListComparator)strcmp)) {
+		return true;
+	}
+	char *name = strdup (library);
+	if (name && r_list_append (link->libraries, name)) {
+		return true;
+	}
+	free (name);
+	return false;
+}
+
+static bool asm_link_declaration(RAsmLink *link, HtPP *externs, char *str) {
+	if (asm_directive (str, ".library")) {
+		char *library;
+		return asm_parse_string (str + 8, &library) > 0 && asm_add_library (link, library);
+	}
+	char *name = str + 7;
+	char *provider = strchr (name, ',');
+	const char *library = "";
+	if (provider) {
+		*provider = 0;
+		char *parsed;
+		if (asm_parse_string (provider + 1, &parsed) <= 0) {
+			return false;
+		}
+		library = parsed;
+	}
+	r_str_trim (name);
+	if (!r_name_validate_first (*name) || !r_name_check (name)) {
+		return false;
+	}
+	const char *previous = ht_pp_find (externs, name, NULL);
+	if (R_STR_ISNOTEMPTY (previous)) {
+		return !*library || !strcmp (previous, library);
+	}
+	return (!*library || asm_add_library (link, library)) && ht_pp_update (externs, name, (void *)library);
+}
+
+static bool asm_add_import(RAsmLink *link, const char *name, const char *library, ut64 offset) {
+	RAsmImport *import = R_NEW (RAsmImport);
+	import->name = strdup (name);
+	import->library = *library? strdup (library): NULL;
+	import->offset = offset;
+	if (import->name && (!*library || import->library) && r_list_append (link->imports, import)) {
+		return true;
+	}
+	asm_import_free (import);
+	return false;
+}
+
 static int parse_asm_directive(RAsm *a, RAnalOp *op, RAsmCode *acode, ut8 *fill_value, AsmCharset *charset, char *ptr_start, R_INOUT ut64 *off, bool last_stage) {
 	const char *asmcpu = R_UNWRAP3 (a, config, cpu);
 	int ret = -1;
@@ -1384,13 +1450,15 @@ static int parse_asm_directive(RAsm *a, RAnalOp *op, RAsmCode *acode, ut8 *fill_
 }
 
 
-R_API RAsmCode *r_asm_assemble(RAsm *a, const char *assembly) {
+R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *link) {
+	R_RETURN_VAL_IF_FAIL (!link || (!link->libraries && !link->imports), NULL);
 	int stage, ret, idx, ctr, i, linenum = 0;
 	char *ptr = NULL, *ptr_start = NULL;
 	RAnalOp op = { 0 };
 	ut64 off, pc;
 	ut8 fill_value = 0;
 	AsmCharset charset = {0};
+	HtPP *externs = NULL;
 
 	char *buf_token = NULL;
 	size_t tokens_size = 32;
@@ -1420,6 +1488,14 @@ R_API RAsmCode *r_asm_assemble(RAsm *a, const char *assembly) {
 	if (!lbuf || !acode->assembly || !acode->bytes) {
 		goto fail;
 	}
+	if (link) {
+		externs = ht_pp_new (htpp_strdup, htpp_freekv, NULL);
+		link->libraries = r_list_newf (free);
+		link->imports = r_list_newf (asm_import_free);
+		if (!externs || !link->libraries || !link->imports) {
+			goto fail;
+		}
+	}
 	if (a->use_spp) {
 		SppProc preprocessor = *spp_default_proc ();
 		preprocessor.filter = replace_directives;
@@ -1427,9 +1503,7 @@ R_API RAsmCode *r_asm_assemble(RAsm *a, const char *assembly) {
 		free (lbuf);
 		lbuf = expanded;
 		if (!lbuf) {
-			free (tokens);
-			r_asm_code_free (acode);
-			return NULL;
+			goto fail;
 		}
 	}
 	char *prepared = asm_prepare_source (a, lbuf);
@@ -1536,6 +1610,18 @@ R_API RAsmCode *r_asm_assemble(RAsm *a, const char *assembly) {
 				continue;
 			}
 			if (*ptr_start == '.') { /* pseudo */
+				if (link && (asm_directive (ptr_start, ".extern") || asm_directive (ptr_start, ".library"))) {
+					if (stage == (labels? 0: 2)) {
+						char *declaration = strdup (ptr_start);
+						bool ok = declaration && asm_link_declaration (link, externs, declaration);
+						free (declaration);
+						if (!ok) {
+							R_LOG_ERROR ("Invalid link declaration '%s' at line %d", ptr_start, linenum);
+							goto fail;
+						}
+					}
+					continue;
+				}
 				bool literal = r_str_startswith (ptr_start, ".equ ")
 					|| r_str_startswith (ptr_start, ".extern")
 					|| r_str_startswith (ptr_start, ".ascii")
@@ -1547,7 +1633,19 @@ R_API RAsmCode *r_asm_assemble(RAsm *a, const char *assembly) {
 				if (!str) {
 					goto fail;
 				}
-				ret = parse_asm_directive (a, &op, acode, &fill_value, &charset, str, &off, stage == STAGES - 1);
+				const bool last_stage = stage == STAGES - 1;
+				const char *library = NULL;
+				if (link && last_stage && asm_directive (str, ".uint64")) {
+					r_str_trim (str);
+					library = ht_pp_find (externs, r_str_trim_head_ro (str + 7), NULL);
+				}
+				if (library) {
+					const ut8 zero[8] = {0};
+					ret = asm_add_import (link, r_str_trim_head_ro (str + 7), library, idx)
+						? asm_op_set_data (&op, zero, sizeof (zero)): -1;
+				} else {
+					ret = parse_asm_directive (a, &op, acode, &fill_value, &charset, str, &off, last_stage);
+				}
 				if (ret < 0) {
 					R_LOG_ERROR ("Cannot assemble '%s' at line %d", literal? ptr_start: str, linenum);
 					free (str);
@@ -1606,6 +1704,7 @@ R_API RAsmCode *r_asm_assemble(RAsm *a, const char *assembly) {
 	}
 	r_muta_session_free (charset.encoder);
 	r_muta_free (charset.muta);
+	ht_pp_free (externs);
 	free (lbuf);
 	free (tokens);
 	r_anal_op_fini (&op);
@@ -1613,11 +1712,17 @@ R_API RAsmCode *r_asm_assemble(RAsm *a, const char *assembly) {
 fail:
 	r_muta_session_free (charset.encoder);
 	r_muta_free (charset.muta);
+	ht_pp_free (externs);
+	r_asm_link_fini (link);
 	free (lbuf);
 	free (tokens);
 	r_anal_op_fini (&op);
 	r_asm_code_free (acode);
 	return NULL;
+}
+
+R_API RAsmCode *r_asm_assemble(RAsm *a, const char *assembly) {
+	return r_asm_assemble_link (a, assembly, NULL);
 }
 
 R_API char *r_asm_describe(RAsm *a, const char *str) {
