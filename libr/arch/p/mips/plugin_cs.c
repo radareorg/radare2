@@ -1495,6 +1495,10 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case MIPS_INS_JIC:
 		op->type = R_ANAL_OP_TYPE_CALL;
 		set_jump_target (op, insn);
+		if (insn->id == MIPS_INS_JRADDIUSP && OPCOUNT () > 0 && OPERAND (0).type == MIPS_OP_IMM) {
+			op->stackop = R_ANAL_STACK_INC;
+			op->stackptr = -IMM (0);
+		}
 
 		switch (insn->id) {
 		case MIPS_INS_JIALC:

@@ -2627,6 +2627,44 @@ type: unk
 EOF
 RUN
 
+# MD00582 JRADDIUSP: sp += zero_extend(imm << 2), field 5 gives 20; field 0 gives no change; outside micro the word is bz.b
+NAME=mips microMIPS jraddiusp records its stack op
+FILE=malloc://16
+ARGS=-a mips -b 32
+CMDS=<<EOF
+e asm.cpu=micro
+wv2 0x4705
+wv2 0x4fe5 @ 2
+wv2 0x4700 @ 4
+pi 3
+ao 3~mnemonic,stackop,stackptr
+e cfg.bigendian=true
+wv2 0x4705
+ao~stackop,stackptr
+e asm.cpu=
+wv4 0x47050000
+pi 1
+ao~mnemonic,stackop,stackptr
+EOF
+EXPECT=<<EOF
+jraddiusp 0x14
+addiusp -0x38
+jraddiusp 0
+mnemonic: jraddiusp
+stackop: inc
+stackptr: 18446744073709551596
+mnemonic: addiusp
+stackop: inc
+stackptr: 56
+mnemonic: jraddiusp
+stackop: inc
+stackop: inc
+stackptr: 18446744073709551596
+bz.b w5, 4
+mnemonic: bz.b
+EOF
+RUN
+
 # beql and ldc1 are MIPS II, lwc1 and beq are MIPS I; blezl and bgtzl need rt to be zero
 NAME=mips.gnu likely branches and ldc1 respect the isa and reserved fields
 FILE=malloc://64
