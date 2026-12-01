@@ -354,7 +354,7 @@ R_API void r_egg_printf(REgg *egg, const char *fmt, ...) {
 	free (text);
 }
 
-R_API bool r_egg_assemble_asm(REgg *egg, char **asm_list) {
+static bool egg_assemble_asm(REgg *egg, char **asm_list, RAsmLink *link) {
 	char *code = r_buf_tostring (egg->buf);
 	if (R_STR_ISEMPTY (code)) {
 		free (code);
@@ -389,10 +389,9 @@ R_API bool r_egg_assemble_asm(REgg *egg, char **asm_list) {
 		r_asm_set_big_endian (egg->rasm, egg->endian);
 		// r_asm_set_syntax (egg->rasm, R_ARCH_SYNTAX_INTEL);
 		r_arch_config_set_syntax (egg->rasm->config, R_ARCH_SYNTAX_INTEL);
-		RAsmCode *asmcode = r_asm_assemble (egg->rasm, code);
+		RAsmCode *asmcode = r_asm_assemble_link (egg->rasm, code, link);
 		if (asmcode && asmcode->len > 0) {
-			ret = true;
-			r_buf_append_bytes (egg->bin, asmcode->bytes, asmcode->len);
+			ret = r_buf_append_bytes (egg->bin, asmcode->bytes, asmcode->len);
 		} else {
 			R_LOG_ERROR ("r_asm_assemble has failed %s", code);
 		}
@@ -402,6 +401,14 @@ R_API bool r_egg_assemble_asm(REgg *egg, char **asm_list) {
 	}
 	free (code);
 	return ret;
+}
+
+R_API bool r_egg_assemble_asm(REgg *egg, char **asm_list) {
+	return egg_assemble_asm (egg, asm_list, NULL);
+}
+
+R_API bool r_egg_assemble_link(REgg *egg, RAsmLink *link) {
+	return egg_assemble_asm (egg, NULL, link);
 }
 
 R_API bool r_egg_assemble(REgg *egg) {

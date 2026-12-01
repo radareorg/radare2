@@ -1121,6 +1121,10 @@ static bool asm_add_library(RAsmLink *link, const char *library) {
 	return false;
 }
 
+static bool asm_is_link_declaration(const char *str) {
+	return asm_directive (str, ".extern") || asm_directive (str, ".library");
+}
+
 static bool asm_link_declaration(RAsmLink *link, HtPP *externs, char *str) {
 	if (asm_directive (str, ".library")) {
 		char *library;
@@ -1535,6 +1539,20 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 		*ptr = '\0';
 		tokens[ctr] = ptr + 1;
 	}
+	if (link) {
+		for (i = 0; i <= ctr; i++) {
+			const char *str = r_str_trim_head_ro (tokens[i]);
+			if (asm_is_link_declaration (str)) {
+				char *declaration = strdup (str);
+				bool ok = declaration && asm_link_declaration (link, externs, declaration);
+				free (declaration);
+				if (!ok) {
+					R_LOG_ERROR ("Invalid link declaration '%s'", str);
+					goto fail;
+				}
+			}
+		}
+	}
 
 #define isavrseparator(x) ((x) == ' ' || (x) == '\t' || (x) == '\n' || (x) == '\r' || (x) == ' ' || \
 	(x) == ',' || (x) == ';' || (x) == '[' || (x) == ']' || \
@@ -1610,16 +1628,7 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 				continue;
 			}
 			if (*ptr_start == '.') { /* pseudo */
-				if (link && (asm_directive (ptr_start, ".extern") || asm_directive (ptr_start, ".library"))) {
-					if (stage == (labels? 0: 2)) {
-						char *declaration = strdup (ptr_start);
-						bool ok = declaration && asm_link_declaration (link, externs, declaration);
-						free (declaration);
-						if (!ok) {
-							R_LOG_ERROR ("Invalid link declaration '%s' at line %d", ptr_start, linenum);
-							goto fail;
-						}
-					}
+				if (link && asm_is_link_declaration (ptr_start)) {
 					continue;
 				}
 				bool literal = r_str_startswith (ptr_start, ".equ ")
@@ -1639,7 +1648,11 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 					r_str_trim (str);
 					library = ht_pp_find (externs, r_str_trim_head_ro (str + 7), NULL);
 				}
-				if (library) {
+				if (link && link->data_align && (externs->count || !r_list_empty (link->libraries)) && asm_directive (str, ".data")) {
+					ut64 start = R_ROUND ((ut64)idx, link->data_align);
+					acode->data_offset = a->pc + start - idx;
+					ret = asm_op_set_padding (&op, start - idx, 0, last_stage);
+				} else if (library) {
 					const ut8 zero[8] = {0};
 					ret = asm_add_import (link, r_str_trim_head_ro (str + 7), library, idx)
 						? asm_op_set_data (&op, zero, sizeof (zero)): -1;
@@ -1708,6 +1721,9 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 	free (lbuf);
 	free (tokens);
 	r_anal_op_fini (&op);
+	if (link && acode->data_offset >= pc) {
+		link->data_offset = acode->data_offset - pc;
+	}
 	return acode;
 fail:
 	r_muta_session_free (charset.encoder);

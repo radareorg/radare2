@@ -1692,6 +1692,20 @@ R_API RBuffer *r_bin_create(RBin *bin, const char *p, const ut8 *code, int codel
 	return plugin->create (bin, code, codelen, data, datalen, opt);
 }
 
+#include "bin_link_elf.inc.c"
+
+R_API RBuffer *r_bin_create_linked(const RBinCreateOptions *opt, const RList *libraries, const RList *imports) {
+	R_RETURN_VAL_IF_FAIL (opt && opt->arch && opt->pluginname && opt->code && libraries && imports, NULL);
+	if (opt->codelen <= 0 || opt->datalen < 0 || (opt->datalen && !opt->data)) {
+		return NULL;
+	}
+	if (opt->bits == 64 && !strcmp (opt->pluginname, "elf64")) {
+		return link_elf64 (opt, libraries, imports);
+	}
+	R_LOG_ERROR ("Imports are unsupported for '%s'", opt->pluginname);
+	return NULL;
+}
+
 R_API RBuffer *r_bin_package(RBin *bin, const char *type, const char *file, RList *files) {
 	if (!strcmp (type, "zip")) {
 		// XXX: implement me

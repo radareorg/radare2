@@ -1049,6 +1049,38 @@ bool test_r_bin_te_bounds(void) {
 	mu_end;
 }
 
+static bool test_r_bin_create_linked_elf(void) {
+	ut8 code[] = {0xc3};
+	ut8 data[8] = {0};
+	RBinCreateOptions create = {
+		.pluginname = "elf64", .arch = "x86", .bits = 64,
+		.code = code, .codelen = sizeof (code), .data = data, .datalen = sizeof (data),
+	};
+	RBinLinkImport slot = { .name = "example_value", .offset = 4096 };
+	RList *libs = r_list_new ();
+	RList *imports = r_list_new ();
+	r_list_append (libs, "libexample.so.1");
+	r_list_append (imports, &slot);
+	RBuffer *buf = r_bin_create_linked (&create, libs, imports);
+	mu_assert_notnull (buf, "create an ELF with an unqualified import");
+	r_list_free (imports);
+	r_list_free (libs);
+	RBin *bin = r_bin_new ();
+	RBinFileOptions opt;
+	r_bin_file_options_init (&opt, -1, 0, 0, 0);
+	mu_assert_true (r_bin_open_buf (bin, buf, &opt), "open generated ELF");
+	mu_assert_streq (r_list_first (r_bin_get_libs (bin)), "libexample.so.1", "ELF dependency");
+	RVecRBinReloc *relocs = r_bin_get_relocs (bin);
+	mu_assert_eq (RVecRBinReloc_length (relocs), 1, "ELF relocation count");
+	const RBinReloc *reloc = RVecRBinReloc_at (relocs, 0);
+	mu_assert_notnull (reloc->import, "ELF relocated import");
+	mu_assert_streq (reloc->import->name->oname, "example_value", "ELF import name");
+	mu_assert_eq (reloc->paddr, 8192, "ELF relocation points into writable data");
+	r_bin_free (bin);
+	r_unref (buf);
+	mu_end;
+}
+
 bool test_r_bin_mach064_create_arm64(void) {
 	const ut8 code[] = { 0xc0, 0x03, 0x5f, 0xd6 }; // ret
 	const ut8 data[] = { 0xca, 0xfe, 0xba, 0xbe };
@@ -1344,6 +1376,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_bin_pe_characteristics_offset);
 	mu_run_test (test_r_bin_pe_lfanew_checks);
 	mu_run_test (test_r_bin_mach064_create_arm64);
+	mu_run_test (test_r_bin_create_linked_elf);
 	mu_run_test(test_r_bin_mach0_full_segname);
 	mu_run_test(test_r_bin_mach0_coresym_bounds);
 	return tests_passed != tests_run;

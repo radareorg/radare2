@@ -629,6 +629,12 @@ typedef struct r_bin_create_options_t {
 	int bits;
 } RBinCreateOptions;
 
+typedef struct r_bin_link_import_t {
+	char *name;
+	char *library;
+	ut64 offset; // Offset from the start of code, including any padding before data.
+} RBinLinkImport;
+
 // R2_600 - move all the options from rbin into this struct
 typedef struct r_bin_options_t {
 	bool aslr;
@@ -1078,6 +1084,7 @@ R_API bool r_bin_select_bfid(RBin *bin, ut32 bf_id);
 R_API bool r_bin_use_arch(RBin *bin, const char *arch, int bits, const char *name);
 R_API R_OWNED char *r_bin_list_archs(RBin *bin, PJ *pj, RTable *t, int mode);
 R_API RBuffer *r_bin_create(RBin *bin, const char *plugin_name, const ut8 *code, int codelen, const ut8 *data, int datalen, RBinArchOptions *opt);
+R_API R_OWNED RBuffer *r_bin_create_linked(const RBinCreateOptions *opt, const RList *libraries, const RList *imports);
 R_API RBuffer *r_bin_package(RBin *bin, const char *type, const char *file, RList *files);
 
 R_API const char *r_bin_string_type(int type);

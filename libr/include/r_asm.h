@@ -38,15 +38,13 @@ typedef struct r_asm_code_t {
 	RCFloatProfile cfloat_profile;
 } RAsmCode;
 
-typedef struct r_asm_import_t {
-	char *name;
-	char *library;
-	ut64 offset;
-} RAsmImport;
+typedef RBinLinkImport RAsmImport;
 
 typedef struct r_asm_link_t {
 	RList *libraries; // char *
 	RList *imports; // RAsmImport *
+	ut32 data_align; // Optional in link mode.
+	ut64 data_offset; // Offset from the start of the assembled bytes.
 } RAsmLink;
 
 typedef RList* (*RAnalVarList)(RAnalFunction *fcn, int kind);

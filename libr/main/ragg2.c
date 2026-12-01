@@ -137,26 +137,43 @@ static void list(RCons *cons, REgg *egg) {
 	r_strbuf_free (sb);
 }
 
-static bool create(RCons *cons, const char *format, const char *arch, int bits, const ut8 *code, int codelen) {
-	RBin *bin = r_bin_new ();
-	bool ret = false;
-	r_libstore_load (bin->libstore);
-	RBinArchOptions opts;
+static bool create(RCons *cons, const char *format, const char *arch, int bits, const ut8 *code, int codelen, const RAsmLink *link) {
 	RBuffer *b;
-	r_bin_arch_options_init (&opts, arch, bits);
-	b = r_bin_create (bin, format, code, codelen, NULL, 0, &opts);
-	if (b) {
-		ut64 blen;
-		const ut8 *tmp = r_buf_data (b, &blen);
-		ret = !blen || r_cons_write (cons, tmp, blen);
-		if (!ret) {
-			R_LOG_ERROR ("Failed to write buffer");
+	if (!r_list_empty (link->imports) || !r_list_empty (link->libraries)) {
+		const ut64 boundary = link->data_offset? link->data_offset: codelen;
+		if (codelen <= 0 || boundary > codelen || (link->data_offset && boundary % link->data_align)) {
+			R_LOG_ERROR ("Invalid linked image layout");
+			return false;
 		}
-		r_unref (b);
+		RBinCreateOptions options = {
+			.pluginname = format,
+			.code = (ut8 *)code,
+			.codelen = boundary,
+			.data = (ut8 *)code + boundary,
+			.datalen = codelen - boundary,
+			.arch = arch,
+			.bits = bits,
+		};
+		b = r_bin_create_linked (&options, link->libraries, link->imports);
 	} else {
-		R_LOG_ERROR ("Cannot create binary for this format '%s'", format);
+		RBin *bin = r_bin_new ();
+		r_libstore_load (bin->libstore);
+		RBinArchOptions opts;
+		r_bin_arch_options_init (&opts, arch, bits);
+		b = r_bin_create (bin, format, code, codelen, NULL, 0, &opts);
+		r_bin_free (bin);
 	}
-	r_bin_free (bin);
+	if (!b) {
+		R_LOG_ERROR ("Cannot create binary for this format '%s'", format);
+		return false;
+	}
+	ut64 size;
+	const ut8 *bytes = r_buf_data (b, &size);
+	const bool ret = !size || r_cons_write (cons, bytes, size);
+	if (!ret) {
+		R_LOG_ERROR ("Failed to write buffer");
+	}
+	r_unref (b);
 	return ret;
 }
 
@@ -236,6 +253,7 @@ R_API int r_main_ragg2(int argc, const char **argv) {
 	const char *arch = R_SYS_ARCH;
 	const char *os = R_EGG_OS_NAME;
 	const char *format = "raw";
+	RAsmLink link = {0};
 	bool show_execute = false;
 	bool show_execute_rop = false;
 	bool show_hex = true;
@@ -629,10 +647,16 @@ R_API int r_main_ragg2(int argc, const char **argv) {
 
 	// assemble to binary
 	if (!show_asm) {
-		if (!r_egg_assemble (es->e)) {
+		bool link_elf = show_hex && !show_raw && !show_execute && !strcmp (format, "elf64");
+		link.data_align = 4096;
+		if (!r_egg_assemble_link (es->e, link_elf? &link: NULL)) {
 			R_LOG_ERROR ("r_egg_assemble: invalid assembly");
 			goto fail;
 		}
+	}
+	if ((!r_list_empty (link.imports) || !r_list_empty (link.libraries)) && (encoder || padding || pattern)) {
+		R_LOG_ERROR ("Imports require a fixed layout without encoders, padding or patterns");
+		goto fail;
 	}
 	if (encoder) {
 		if (!r_egg_encode (es->e, encoder)) {
@@ -719,12 +743,12 @@ R_API int r_main_ragg2(int argc, const char **argv) {
 				if (strlen (format) > 2 && format[1] == 'y') { // Python
 					r_print_code (p, 0, tmp, tmpsz, 'p');
 				} else { // PE
-					ret = !create (cons, format, arch, bits, tmp, tmpsz);
+					ret = !create (cons, format, arch, bits, tmp, tmpsz, &link);
 				}
 				break;
 			case 'e': // ELF
 			case 'm': // MACH0
-				ret = !create (cons, format, arch, bits, tmp, tmpsz);
+				ret = !create (cons, format, arch, bits, tmp, tmpsz, &link);
 				break;
 			default:
 				R_LOG_ERROR ("unknown executable format (%s)", format);
@@ -753,6 +777,7 @@ beach:
 	}
 	free (bytes);
 	free (sequence);
+	r_asm_link_fini (&link);
 	__es_free (es);
 	r_sys_setenv (R_EGG_INCDIR_ENV, include_path);
 	free (include_path);

@@ -226,6 +226,7 @@ R_API void r_egg_printf(REgg *egg, const char *fmt, ...) R_PRINTF_CHECK(2, 3);
 R_API bool r_egg_compile(REgg *egg);
 R_API bool r_egg_padding(REgg *egg, const char *pad);
 R_API bool r_egg_assemble(REgg *egg);
+R_API bool r_egg_assemble_link(REgg *egg, RAsmLink *link);
 R_API bool r_egg_assemble_asm(REgg *egg, char **asm_list);
 R_API void r_egg_pattern(REgg *egg, int size);
 R_API RBuffer *r_egg_get_bin(REgg *egg);
