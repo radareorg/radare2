@@ -8,6 +8,7 @@
 #include <r_main.h>
 #include <r_util/r_print.h>
 #include <r_util.h>
+#include "../util/sys_exec.h"
 
 typedef struct {
 	RLib *l;
@@ -110,7 +111,7 @@ static int usage(RCons *cons, int v) {
 			" -S [string]     append a string\n"
 			" -v              show version\n"
 			" -w [off:hex]    patch hexpairs at given offset\n"
-			" -x              execute\n"
+			" -x              execute, using the native loader for library imports\n"
 			" -X [hexpairs]   execute rop chain, using the stack provided\n"
 			" -z              output in C string syntax\n");
 		ragg_show_env (cons, true);
@@ -137,13 +138,17 @@ static void list(RCons *cons, REgg *egg) {
 	r_strbuf_free (sb);
 }
 
-static bool create(RCons *cons, const char *format, const char *arch, int bits, const ut8 *code, int codelen, const RAsmLink *link) {
+static RBuffer *create_image(const char *format, const char *arch, int bits, const ut8 *code, ut64 codelen, const RAsmLink *link) {
+	if (codelen > INT32_MAX) {
+		R_LOG_ERROR ("Code is too large to create an executable");
+		return NULL;
+	}
 	RBuffer *b;
 	if (!r_list_empty (link->imports) || !r_list_empty (link->libraries)) {
 		const ut64 boundary = link->data_offset? link->data_offset: codelen;
-		if (codelen <= 0 || boundary > codelen || (link->data_offset && boundary % link->data_align)) {
+		if (!codelen || boundary > codelen || (link->data_offset && boundary % link->data_align)) {
 			R_LOG_ERROR ("Invalid linked image layout");
-			return false;
+			return NULL;
 		}
 		RBinCreateOptions options = {
 			.pluginname = format,
@@ -165,6 +170,13 @@ static bool create(RCons *cons, const char *format, const char *arch, int bits, 
 	}
 	if (!b) {
 		R_LOG_ERROR ("Cannot create binary for this format '%s'", format);
+	}
+	return b;
+}
+
+static bool create(RCons *cons, const char *format, const char *arch, int bits, const ut8 *code, ut64 codelen, const RAsmLink *link) {
+	RBuffer *b = create_image (format, arch, bits, code, codelen, link);
+	if (!b) {
 		return false;
 	}
 	ut64 size;
@@ -175,6 +187,93 @@ static bool create(RCons *cons, const char *format, const char *arch, int bits, 
 	}
 	r_unref (b);
 	return ret;
+}
+
+static int run_linked_image(RBuffer *image R_UNUSED) {
+#if R2__WINDOWS__ || LIBC_HAVE_FORK
+	char *path = NULL;
+	int fd = r_file_mkstemp ("ragg2", &path);
+	if (fd < 0) {
+		R_LOG_ERROR ("Cannot create temporary executable");
+		return 1;
+	}
+	ut64 size;
+	const ut8 *bytes = r_buf_data (image, &size);
+	bool ok = true;
+	while (size > 0) {
+		st64 count = write (fd, bytes, R_MIN (size, INT32_MAX));
+		if (count < 0 && errno == EINTR) {
+			continue;
+		}
+		if (count <= 0) {
+			ok = false;
+			break;
+		}
+		bytes += count;
+		size -= count;
+	}
+#if !R2__WINDOWS__
+	ok = ok && !fchmod (fd, 0700);
+#endif
+	ok = !close (fd) && ok;
+	int ret = 1;
+	if (ok) {
+		const char *args[] = { "ragg2", NULL };
+		ret = r_sys_exec_program (path, R_ARRAY_SIZE (args) - 1, args, false);
+	} else {
+		R_LOG_ERROR ("Cannot write temporary executable");
+	}
+	r_file_rm (path);
+	free (path);
+	return ret;
+#else
+	R_LOG_ERROR ("Linked image execution is unsupported on this platform");
+	return 1;
+#endif
+}
+
+static const char *native_format(void) {
+#if __APPLE__
+	return "mach0";
+#elif R2__WINDOWS__
+	return "pe";
+#else
+	return "elf";
+#endif
+}
+
+static const char *format_for_bits(const char *format, int bits) {
+	if (bits == 64) {
+		if (!strcmp (format, "mach0")) {
+			return "mach064";
+		}
+		if (!strcmp (format, "elf")) {
+			return "elf64";
+		}
+		if (!strcmp (format, "pe")) {
+			return "pe64";
+		}
+	}
+	return format;
+}
+
+static bool declares_libraries(REgg *egg) {
+	char *assembly = r_egg_get_assembly (egg);
+	RStrs source = r_strs_from (assembly);
+	RStrs line, directive;
+	bool found = false;
+	while (r_strs_next_token (&source, "\r\n", &line)) {
+		if (!r_strs_next_token (&line, " \t", &directive)) {
+			continue;
+		}
+		const char *separator = r_strs_equals_str (directive, ".extern")? r_strs_find_any (line, ",#;/"): NULL;
+		if (r_strs_equals_str (directive, ".library") || (separator && *separator == ',')) {
+			found = true;
+			break;
+		}
+	}
+	free (assembly);
+	return found;
 }
 
 // ragg2 also runs inside r2, so the output goes through the sandbox
@@ -396,13 +495,7 @@ R_API int r_main_ragg2(int argc, const char **argv) {
 			}
 			break;
 		case 'F':
-#if __APPLE__
-			format = "mach0";
-#elif R2__WINDOWS__
-			format = "pe";
-#else
-			format = "elf";
-#endif
+			format = native_format ();
 			show_asm = false;
 			break;
 		case 'f':
@@ -471,15 +564,7 @@ R_API int r_main_ragg2(int argc, const char **argv) {
 		show_hex = false;
 	}
 
-	if (bits == 64) {
-		if (!strcmp (format, "mach0")) {
-			format = "mach064";
-		} else if (!strcmp (format, "elf")) {
-			format = "elf64";
-		} else if (!strcmp (format, "pe")) {
-			format = "pe64";
-		}
-	}
+	format = format_for_bits (format, bits);
 
 	// catch this first
 	if (get_offset) {
@@ -647,10 +732,14 @@ R_API int r_main_ragg2(int argc, const char **argv) {
 
 	// assemble to binary
 	if (!show_asm) {
+		const bool link_execute = show_execute && !show_execute_rop && declares_libraries (es->e);
+		if (link_execute && !strcmp (format, "raw")) {
+			format = format_for_bits (native_format (), bits);
+		}
 		bool mach64 = !strcmp (format, "mach064");
 		bool pe64 = !strcmp (format, "pe64");
 		bool executable = r_str_startswith (format, "elf") || r_str_startswith (format, "mach0") || pe64 || !strcmp (format, "pe");
-		bool link_native = show_hex && !show_raw && !show_execute && executable;
+		bool link_native = link_execute || (show_hex && !show_raw && !show_execute && executable);
 		link.data_align = mach64? 16384: 4096;
 		link.import_slot_size = pe64? 16: 8;
 		if (!r_egg_assemble_link (es->e, link_native? &link: NULL)) {
@@ -658,7 +747,8 @@ R_API int r_main_ragg2(int argc, const char **argv) {
 			goto fail;
 		}
 	}
-	if ((!r_list_empty (link.imports) || !r_list_empty (link.libraries)) && (encoder || padding || pattern)) {
+	const bool linked = !r_list_empty (link.imports) || !r_list_empty (link.libraries);
+	if (linked && (encoder || padding || pattern)) {
 		R_LOG_ERROR ("Imports require a fixed layout without encoders, padding or patterns");
 		goto fail;
 	}
@@ -697,7 +787,19 @@ R_API int r_main_ragg2(int argc, const char **argv) {
 
 	if (show_raw || show_hex || show_execute) {
 		if (show_execute) {
-			if (show_execute_rop) {
+			if (linked) {
+				if (!r_sandbox_check (R_SANDBOX_GRAIN_EXEC)) {
+					goto fail;
+				}
+				ut64 size;
+				const ut8 *code = r_buf_data (b, &size);
+				RBuffer *image = create_image (format, arch, bits, code, size, &link);
+				if (!image) {
+					goto fail;
+				}
+				ret = run_linked_image (image);
+				r_unref (image);
+			} else if (show_execute_rop) {
 				ret = r_egg_run_rop (es->e);
 			} else {
 				ret = r_egg_run (es->e);

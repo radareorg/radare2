@@ -106,7 +106,8 @@ Show version information
 .It Fl w Ar off:hex
 Patch hexpairs at given offset
 .It Fl x
-Execute
+Execute the generated code. Assembly that names a shared library is linked
+into a temporary executable and run by the native loader.
 .It Fl X Ar hexpairs
 Execute rop chain, using the stack provided
 .It Fl z

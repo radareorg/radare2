@@ -1,0 +1,16 @@
+NAME=ragg2 -x runs an RCC program with libc imports
+FILE=--
+CMDS=ragg2 -x ../binr/ragg2/t/hello.r
+EXPECT=<<EOF
+Hello, world!
+EOF
+RUN
+
+NAME=ragg2 -x rejects padding for a linked RCC program
+FILE=--
+CMDS=ragg2 -x -p n1 ../binr/ragg2/t/hello.r
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Imports require a fixed layout without encoders, padding or patterns
+EOF
+RUN

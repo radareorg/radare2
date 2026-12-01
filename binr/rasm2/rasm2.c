@@ -1,80 +1,22 @@
 /* radare - LGPL - Copyright 2009-2020 - pancake */
 
 #include <r_main.h>
+#include "../../libr/util/sys_exec.h"
 
 #if __linux__
 #include <linux/memfd.h>
 #include <sys/syscall.h>
-#elif __APPLE__
-#include <spawn.h>
-#include <sys/wait.h>
 #endif
 
 #if defined(SYS_memfd_create) && defined(MFD_CLOEXEC)
 #define RASM2_SCRIPT_MEMFD 1
-#endif
-
-#if defined(RASM2_SCRIPT_MEMFD) || __APPLE__ || R2__WINDOWS__
-static int launch_assembly_image(const char *image, R_UNUSED int argc, const char *argv[]) {
-#if R2__WINDOWS__
-	char *command = r_str_format_msvc_argv (argc, argv);
-	wchar_t *command_wide = command? r_utf8_to_utf16 (command): NULL;
-	wchar_t *image_wide = r_utf8_to_utf16 (image);
-	free (command);
-	if (!command_wide || !image_wide) {
-		free (command_wide);
-		free (image_wide);
-		return 1;
-	}
-	STARTUPINFOW startup = {
-		.cb = sizeof (startup),
-		.dwFlags = STARTF_USESTDHANDLES,
-		.hStdInput = GetStdHandle (STD_INPUT_HANDLE),
-		.hStdOutput = GetStdHandle (STD_OUTPUT_HANDLE),
-		.hStdError = GetStdHandle (STD_ERROR_HANDLE),
-	};
-	PROCESS_INFORMATION process = {0};
-	const bool started = CreateProcessW (image_wide, command_wide, NULL, NULL, TRUE, 0, NULL, NULL, &startup, &process);
-	const DWORD error = started? 0: GetLastError ();
-	free (command_wide);
-	free (image_wide);
-	if (!started) {
-		R_LOG_ERROR ("Cannot run assembly script '%s' (Windows error %lu)", argv[0], (unsigned long)error);
-		return 1;
-	}
-	DWORD status = 1;
-	if (WaitForSingleObject (process.hProcess, INFINITE) != WAIT_OBJECT_0 || !GetExitCodeProcess (process.hProcess, &status)) {
-		R_LOG_ERROR ("Cannot get exit status for assembly script '%s'", argv[0]);
-	}
-	CloseHandle (process.hThread);
-	CloseHandle (process.hProcess);
-	return (int)status;
-#elif __APPLE__
-	pid_t pid;
-	int error = posix_spawn (&pid, image, NULL, NULL, (char *const *)argv, r_sys_get_environ ());
-	if (error) {
-		R_LOG_ERROR ("Cannot run assembly script '%s' (%s)", argv[0], strerror (error));
-		return 1;
-	}
-	int status;
-	pid_t waited;
-	do {
-		waited = waitpid (pid, &status, 0);
-	} while (waited < 0 && errno == EINTR);
-	if (waited < 0) {
-		R_LOG_ERROR ("Cannot get exit status for assembly script '%s' (%s)", argv[0], strerror (errno));
-		return 1;
-	}
-	return WIFEXITED (status)? WEXITSTATUS (status): 128 + WTERMSIG (status);
 #else
-	execv (image, (char *const *)argv);
-	R_LOG_ERROR ("Cannot run assembly script '%s' (%s)", argv[0], strerror (errno));
-	return 1;
+#define RASM2_SCRIPT_MEMFD 0
 #endif
-}
 
+#if RASM2_SCRIPT_MEMFD || __APPLE__ || R2__WINDOWS__
 static int run_assembly_script(int argc, const char *argv[]) {
-#if defined(RASM2_SCRIPT_MEMFD)
+#if RASM2_SCRIPT_MEMFD
 	int fd = syscall (SYS_memfd_create, "rasm2", MFD_CLOEXEC);
 	if (fd < 0) {
 		R_LOG_ERROR ("Cannot create executable image (%s)", strerror (errno));
@@ -97,9 +39,9 @@ static int run_assembly_script(int argc, const char *argv[]) {
 	const char *args[] = { "ragg2", "-F", "-o", image, "--", argv[0], NULL };
 	int result = r_main_ragg2 (R_ARRAY_SIZE (args) - 1, args);
 	if (!result) {
-		result = launch_assembly_image (image, argc, argv);
+		result = r_sys_exec_program (image, argc, argv, RASM2_SCRIPT_MEMFD);
 	}
-#if defined(RASM2_SCRIPT_MEMFD)
+#if RASM2_SCRIPT_MEMFD
 	close (fd);
 #else
 	r_file_rm (image);
@@ -116,7 +58,7 @@ int main(int argc, const char *argv[]) {
 			R_LOG_ERROR ("The -x option requires a regular .asm file");
 			return 1;
 		}
-#if defined(RASM2_SCRIPT_MEMFD) || __APPLE__ || R2__WINDOWS__
+#if RASM2_SCRIPT_MEMFD || __APPLE__ || R2__WINDOWS__
 		return run_assembly_script (argc - 2, argv + 2);
 #else
 		R_LOG_ERROR ("Assembly script execution is unsupported on this platform");
