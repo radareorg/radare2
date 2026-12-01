@@ -6010,7 +6010,7 @@ R_API bool r_core_bin_update_arch_bits(RCore *core) {
 	RBinFile *binfile = r_bin_cur (core->bin);
 	const char *name = binfile? binfile->file: NULL;
 	if (core->anal && binfile && binfile->curxtr) {
-		r_anal_hint_clear (core->anal);
+		r_anal_hint_clear (core->anal, R_ANAL_ADDR_HINT_TYPE_ALL);
 	}
 	return r_core_bin_set_arch_bits (core, name, arch, bits);
 }

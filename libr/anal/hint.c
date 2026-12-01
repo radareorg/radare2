@@ -106,10 +106,54 @@ void r_anal_hint_storage_fini(RAnal *a) {
 	r_rbtree_free (a->bits_hints, bits_hint_record_free_rb, NULL);
 }
 
-// R2_590 - add argument to specify the type of hint to remove
-R_API void r_anal_hint_clear(RAnal *a) {
-	r_anal_hint_storage_fini (a);
-	r_anal_hint_storage_init (a);
+static void addr_hint_record_remove(RVecAnalAddrHintRecord *records, RAnalAddrHintType type) {
+	size_t i;
+	for (i = 0; i < RVecAnalAddrHintRecord_length (records); i++) {
+		RAnalAddrHintRecord *record = RVecAnalAddrHintRecord_at (records, i);
+		if (record->type == type) {
+			addr_hint_record_fini (record, NULL);
+			RVecAnalAddrHintRecord_remove (records, i);
+			return;
+		}
+	}
+}
+
+typedef struct {
+	HtUP *hints;
+	RAnalAddrHintType type;
+} ClearHintCtx;
+
+static bool clear_addr_hint_cb(void *user, const ut64 key, const void *value) {
+	ClearHintCtx *ctx = user;
+	RVecAnalAddrHintRecord *records = (RVecAnalAddrHintRecord *)value;
+	addr_hint_record_remove (records, ctx->type);
+	if (RVecAnalAddrHintRecord_empty (records)) {
+		ht_up_delete (ctx->hints, key);
+	}
+	return true;
+}
+
+R_API void r_anal_hint_clear(RAnal *a, RAnalAddrHintType type) {
+	R_RETURN_IF_FAIL (a);
+	switch (type) {
+	case R_ANAL_ADDR_HINT_TYPE_ALL:
+		r_anal_hint_storage_fini (a);
+		r_anal_hint_storage_init (a);
+		break;
+	case R_ANAL_ADDR_HINT_TYPE_ARCH:
+		r_rbtree_free (a->arch_hints, arch_hint_record_free_rb, NULL);
+		a->arch_hints = NULL;
+		break;
+	case R_ANAL_ADDR_HINT_TYPE_BITS:
+		r_rbtree_free (a->bits_hints, bits_hint_record_free_rb, NULL);
+		a->bits_hints = NULL;
+		break;
+	default: {
+		ClearHintCtx ctx = { a->addr_hints, type };
+		ht_up_foreach (a->addr_hints, clear_addr_hint_cb, &ctx);
+		break;
+	}
+	}
 }
 
 typedef struct {
@@ -164,17 +208,8 @@ R_API void r_anal_hint_del(RAnal *a, ut64 addr, ut64 size) {
 
 static void unset_addr_hint_record(RAnal *anal, RAnalAddrHintType type, ut64 addr) {
 	RVecAnalAddrHintRecord *records = ht_up_find (anal->addr_hints, addr, NULL);
-	if (!records) {
-		return;
-	}
-	size_t i;
-	for (i = 0; i < RVecAnalAddrHintRecord_length (records); i++) {
-		RAnalAddrHintRecord *record = RVecAnalAddrHintRecord_at (records, i);
-		if (record->type == type) {
-			addr_hint_record_fini (record, NULL);
-			RVecAnalAddrHintRecord_remove (records, i);
-			return;
-		}
+	if (records) {
+		addr_hint_record_remove (records, type);
 	}
 }
 
@@ -457,27 +492,9 @@ R_API void r_anal_hint_unset_arch(RAnal *a, ut64 addr) {
 	r_rbtree_delete (&a->arch_hints, &addr, ranged_hint_record_cmp, NULL, arch_hint_record_free_rb, NULL);
 }
 
-HEAPTYPE (ut64);
-
-static bool filter_hints(ut64 addr, int bits, void *user) {
-	RList *list = (RList *)user;
-	r_list_append (list, ut64_new (addr));
-	return true;
-}
-
 R_API void r_anal_hint_unset_bits(RAnal *a, ut64 addr) {
 	if (addr == UT64_MAX) {
-		// delete all bits hints
-		RList *list = r_list_newf (free);
-		r_anal_bits_hints_foreach (a, filter_hints, list);
-		ut64 *n;
-		RListIter *iter;
-		r_list_foreach (list, iter, n) {
-			ut64 addr = *n;
-			r_rbtree_delete (&a->bits_hints, &addr, ranged_hint_record_cmp, NULL, bits_hint_record_free_rb, NULL);
-		}
-		r_list_free (list);
-		// delete all bits
+		r_anal_hint_clear (a, R_ANAL_ADDR_HINT_TYPE_BITS);
 	} else {
 		r_rbtree_delete (&a->bits_hints, &addr, ranged_hint_record_cmp, NULL, bits_hint_record_free_rb, NULL);
 	}
@@ -622,6 +639,8 @@ static void hint_merge(RAnalHint *hint, RAnalAddrHintRecord *record) {
 		break;
 	case R_ANAL_ADDR_HINT_TYPE_REGUSE:
 		hint->reguse = record->reguse ? strdup (record->reguse) : NULL;
+		break;
+	default:
 		break;
 	}
 }

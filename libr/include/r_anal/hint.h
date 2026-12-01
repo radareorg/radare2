@@ -23,7 +23,10 @@ typedef enum r_anal_addr_hint_type_t {
 	R_ANAL_ADDR_HINT_TYPE_HIGH,
 	R_ANAL_ADDR_HINT_TYPE_VAL,
 	R_ANAL_ADDR_HINT_TYPE_ENUM,
-	R_ANAL_ADDR_HINT_TYPE_REGUSE
+	R_ANAL_ADDR_HINT_TYPE_REGUSE,
+	R_ANAL_ADDR_HINT_TYPE_ARCH,
+	R_ANAL_ADDR_HINT_TYPE_BITS,
+	R_ANAL_ADDR_HINT_TYPE_ALL
 } RAnalAddrHintType;
 
 typedef struct r_anal_addr_hint_record_t {

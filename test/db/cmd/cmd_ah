@@ -18,6 +18,23 @@ after:
 EOF
 RUN
 
+NAME=ahs-* clears size hints at every address
+FILE=malloc://64
+CMDS=<<EOF
+ahs 4 @ 0x10
+ahs 8 @ 0x20
+ahi 10 @ 0x10
+ahs-*
+ahj
+ah-*
+ahj
+EOF
+EXPECT=<<EOF
+[{"addr":16,"immbase":10}]
+[]
+EOF
+RUN
+
 NAME=ah=$$+4
 FILE=malloc://32
 ARGS=-a arm -b64

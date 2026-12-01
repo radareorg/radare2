@@ -1643,7 +1643,7 @@ R_API void r_meta_print_list_in_range(RAnal *a, int type, int rad, ut64 addr, ut
 /* hints */
 
 R_API void r_anal_hint_del(RAnal *anal, ut64 addr, ut64 size); // delete all hints that are contained within the given range, if size > 1, this operation is quite heavy!
-R_API void r_anal_hint_clear(RAnal *a);
+R_API void r_anal_hint_clear(RAnal *a, RAnalAddrHintType type); // use R_ANAL_ADDR_HINT_TYPE_ALL to clear every hint
 R_API void r_anal_hint_free(RAnalHint *h);
 R_API void r_anal_hint_set_syntax(RAnal *a, ut64 addr, const char *syn);
 R_API void r_anal_hint_set_type(RAnal *a, ut64 addr, int type);

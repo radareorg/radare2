@@ -343,10 +343,46 @@ bool test_r_anal_hints_##name(void) { \
 RANGED_TEST (arch, "6502", NULL, mu_assert_nullable_streq)
 RANGED_TEST (bits, 16, 0, mu_assert_eq)
 
+static bool test_r_anal_hint_clear(void) {
+	RAnal *anal = r_anal_new ();
+	r_anal_hint_set_arch (anal, 0x10, "6502");
+	r_anal_hint_set_bits (anal, 0x10, 16);
+	r_anal_hint_set_opcode (anal, 0x10, "nop");
+	r_anal_hint_set_size (anal, 0x10, 4);
+	r_anal_hint_set_opcode (anal, 0x20, "nop");
+	r_anal_hint_set_opcode (anal, 0x100000020, "nop");
+
+	r_anal_hint_clear (anal, R_ANAL_ADDR_HINT_TYPE_OPCODE);
+	RAnalHint *hint = r_anal_hint_get (anal, 0x10);
+	mu_assert_notnull (hint, "remaining hints");
+	mu_assert_null (hint->opcode, "opcode cleared at a mixed address");
+	mu_assert_eq (hint->size, 4, "size hint retained");
+	mu_assert_streq (hint->arch, "6502", "architecture hint retained");
+	mu_assert_eq (hint->bits, 16, "bits hint retained");
+	r_anal_hint_free (hint);
+	mu_assert_null (r_anal_addr_hints_at (anal, 0x20), "first opcode-only record cleared");
+	mu_assert_null (r_anal_addr_hints_at (anal, 0x100000020), "second opcode-only record cleared");
+
+	r_anal_hint_clear (anal, R_ANAL_ADDR_HINT_TYPE_ARCH);
+	mu_assert_null (r_anal_hint_arch_at (anal, 0x11, NULL), "architecture hint cleared");
+	mu_assert_eq (r_anal_hint_bits_at (anal, 0x11, NULL), 16, "bits hint retained after clearing architecture");
+	r_anal_hint_set_arch (anal, 0x10, "6502");
+	r_anal_hint_clear (anal, R_ANAL_ADDR_HINT_TYPE_BITS);
+	mu_assert_eq (r_anal_hint_bits_at (anal, 0x11, NULL), 0, "bits hint cleared");
+	mu_assert_streq (r_anal_hint_arch_at (anal, 0x11, NULL), "6502", "architecture hint retained after clearing bits");
+
+	r_anal_hint_set_bits (anal, 0x10, 16);
+	r_anal_hint_clear (anal, R_ANAL_ADDR_HINT_TYPE_ALL);
+	mu_assert_null (r_anal_hint_get (anal, 0x10), "all hints cleared");
+	r_anal_free (anal);
+	mu_end;
+}
+
 bool all_tests(void) {
 	mu_run_test (test_r_anal_addr_hints);
 	mu_run_test (test_r_anal_hints_arch);
 	mu_run_test (test_r_anal_hints_bits);
+	mu_run_test (test_r_anal_hint_clear);
 	return tests_passed != tests_run;
 }
 

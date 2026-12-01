@@ -1054,7 +1054,7 @@ static RCoreHelpMessage help_msg_ahs = {
 	"Usage:", "ahs [size] [@ addr]", " Define opcode size hint",
 	"ahs", " 16", "Hint the analysis to make the instruction 16 bytes in size",
 	"ahs-", "", "Unset the instruction size hint in the current offset",
-	"ahs-", "*", "Unset the instruction size hint in the current offset",
+	"ahs-", "*", "Unset all instruction size hints",
 	"ahs*", "", "show all the instruction size hints as r2 commands",
 	NULL
 };
@@ -12804,10 +12804,7 @@ static void cmd_anal_hint(RCore *core, const char *input) {
 			r_anal_hint_set_size (a, core->addr, atoi (input + 1));
 		} else if (input[1] == '-') {
 			if (input[2] == '*') {
-				R_LOG_INFO ("Not implemented");
-				// R2_600 - take arg to specify type of hint to remove .. r_anal_hint_clear (a, );
-				// r_anal_hint_unset_size (a, UT64_MAX);
-				// r_anal_hint_clear (a);
+				r_anal_hint_clear (a, R_ANAL_ADDR_HINT_TYPE_SIZE);
 			} else if (input[2]) {
 				ut64 at = r_num_math (core->num, input + 2);
 				if (at != UT64_MAX) {
@@ -12915,7 +12912,7 @@ static void cmd_anal_hint(RCore *core, const char *input) {
 	case '-': // "ah-"
 		if (input[1]) {
 			if (input[1] == '*') {
-				r_anal_hint_clear (a);
+				r_anal_hint_clear (a, R_ANAL_ADDR_HINT_TYPE_ALL);
 			} else {
 				char *ptr = strdup (r_str_trim_head_ro (input + 1));
 				ut64 addr;
@@ -12934,7 +12931,7 @@ static void cmd_anal_hint(RCore *core, const char *input) {
 				free (ptr);
 			}
 		} else {
-			r_anal_hint_clear (a);
+			r_anal_hint_clear (a, R_ANAL_ADDR_HINT_TYPE_ALL);
 		} break;
 	case 't': // "aht"
 		switch (input[1]) {

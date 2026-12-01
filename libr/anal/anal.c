@@ -537,7 +537,7 @@ R_API bool r_anal_op_is_eob(RAnalOp *op) {
 
 R_API void r_anal_purge(RAnal *anal) {
 	R_RETURN_IF_FAIL (anal);
-	r_anal_hint_clear (anal);
+	r_anal_hint_clear (anal, R_ANAL_ADDR_HINT_TYPE_ALL);
 	r_interval_tree_fini (&anal->meta);
 	r_interval_tree_init (&anal->meta, r_meta_item_free);
 	sdb_reset (anal->sdb_types);
