@@ -404,6 +404,7 @@ io_plugins += [
     'procpid',
     'ptrace',
     'r2k',
+    'r2web',
     'rap',
     'rbuf',
     'self',
