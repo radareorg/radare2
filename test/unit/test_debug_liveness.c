@@ -27,15 +27,53 @@ static bool mock_select(RDebug *dbg, int pid, int tid) {
 
 static bool mock_step(RDebug *dbg) {
 	dbg->reason.type = step_reason;
-	return false;
+	return step_reason == R_DEBUG_REASON_STOPPED;
+}
+
+static RDebugReasonType mock_wait(R_UNUSED RDebug *dbg, R_UNUSED int pid) {
+	return step_reason;
+}
+
+static bool mock_reg_read(R_UNUSED RDebug *dbg, R_UNUSED int type, ut8 *buf, int size) {
+	memset (buf, 0, size);
+	return true;
 }
 
 static const char *mock_config_get(void *core, const char *key) {
 	return NULL;
 }
 
+typedef struct {
+	char *command;
+	int lookups;
+	int dispatches;
+} MockStepHook;
+
+static const char *mock_step_hook_get(void *user, const char *key) {
+	MockStepHook *hook = user;
+	hook->lookups++;
+	return !strcmp (key, "cmd.step")? hook->command: NULL;
+}
+
+static int mock_step_hook_dispatch(void *user, const char *cmd) {
+	MockStepHook *hook = user;
+	if (strcmp (cmd, ".e cmd.step @r:PC")) {
+		return -1;
+	}
+	hook->dispatches++;
+	R_FREE (hook->command);
+	return 0;
+}
+
 static bool count_step_errors(void *user, int type, const char *origin, const char *msg) {
 	if (type == R_LOG_LEVEL_ERROR && msg && strstr (msg, "Stepping failed!")) {
+		(*(int *)user)++;
+	}
+	return true;
+}
+
+static bool count_signal_notices(void *user, int type, R_UNUSED const char *origin, const char *msg) {
+	if (type == R_LOG_LEVEL_INFO && msg && strstr (msg, "aka SIGABRT received 0")) {
 		(*(int *)user)++;
 	}
 	return true;
@@ -46,6 +84,8 @@ static RDebugPlugin mock_plugin = {
 	.kill = mock_kill,
 	.select = mock_select,
 	.step = mock_step,
+	.wait = mock_wait,
+	.reg_read = mock_reg_read,
 };
 
 static RDebugPluginSession mock_session = {
@@ -197,6 +237,50 @@ bool test_step_failure_reports_error(void) {
 	mu_end;
 }
 
+bool test_step_hook_with_optional_core_binding(void) {
+	RDebug dbg = make_debugger (123, R_DEBUG_REASON_BREAKPOINT, true);
+	dbg.bp = r_bp_new ();
+	dbg.reg = r_reg_new ();
+	r_reg_set_profile_string (dbg.reg, "gpr r0 .32 0 0\n");
+	step_reason = R_DEBUG_REASON_STOPPED;
+	int standalone_steps = r_debug_step (&dbg, 1);
+
+	MockStepHook hook = { .command = strdup ("?e step") };
+	dbg.coreb.core = &hook;
+	dbg.coreb.cfgGet = mock_step_hook_get;
+	dbg.coreb.cmd = mock_step_hook_dispatch;
+	int batch_steps = r_debug_step (&dbg, 2);
+	int next_steps = r_debug_step (&dbg, 1);
+	free (hook.command);
+	r_reg_free (dbg.reg);
+	r_bp_free (dbg.bp);
+
+	mu_assert_eq (standalone_steps, 1, "step successfully without a core binding");
+	mu_assert_eq (batch_steps, 2, "complete the batch when the hook clears its command");
+	mu_assert_eq (next_steps, 1, "step successfully with the hook cleared");
+	mu_assert_eq (hook.lookups, 2, "check the config once per bound step call");
+	mu_assert_eq (hook.dispatches, 2, "preserve the enabled check for the current batch");
+	mu_end;
+}
+
+bool test_wait_logs_signal_without_core_binding(void) {
+	RDebug dbg = make_debugger (123, R_DEBUG_REASON_BREAKPOINT, true);
+	dbg.reg = r_reg_new ();
+	r_reg_set_profile_string (dbg.reg, "gpr r0 .32 0 0\n");
+	r_debug_signal_init (&dbg);
+	step_reason = R_DEBUG_REASON_SIGNAL;
+	dbg.reason.signum = SIGABRT;
+	int notices = 0;
+	r_log_add_callback (count_signal_notices, &notices);
+	RDebugReasonType reason = r_debug_wait (&dbg, NULL);
+	r_log_del_callback (count_signal_notices);
+	r_debug_signal_fini (&dbg);
+	r_reg_free (dbg.reg);
+	mu_assert_eq (reason, R_DEBUG_REASON_SIGNAL, "report the signal stop without a core binding");
+	mu_assert_eq (notices, 1, "log the signal at info level");
+	mu_end;
+}
+
 int all_tests(void) {
 	mu_run_test (test_dead_reason_survives_existing_pid);
 	mu_run_test (test_select_live_target_clears_dead_reason);
@@ -211,6 +295,8 @@ int all_tests(void) {
 	mu_run_test (test_negative_pid_is_dead);
 	mu_run_test (test_step_exit_is_not_an_error);
 	mu_run_test (test_step_failure_reports_error);
+	mu_run_test (test_step_hook_with_optional_core_binding);
+	mu_run_test (test_wait_logs_signal_without_core_binding);
 	return tests_passed != tests_run;
 }
 

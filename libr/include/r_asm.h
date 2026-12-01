@@ -154,7 +154,7 @@ R_API RAsmCode* r_asm_mdisassemble(RAsm *a, const ut8 *buf, int len);
 R_API RAsmCode* r_asm_mdisassemble_hexstr(RAsm *a, RParse *p, const char *hexstr);
 R_API RAsmCode* r_asm_assemble(RAsm *a, const char *buf);
 // Initialize link to zero before use and release it with r_asm_link_fini().
-R_API R_OWNED RAsmCode *r_asm_assemble_link(RAsm *a, const char *buf, R_NULLABLE RAsmLink *link);
+R_API R_OWNED RAsmCode *r_asm_assemble_link(RAsm *a, const char *buf, RAsmLink * R_NULLABLE link);
 R_API void r_asm_link_fini(RAsmLink *link);
 
 R_API char *r_asm_tostring(RAsm *a, ut64 addr, const ut8 *b, int l);

@@ -764,8 +764,6 @@ R_API RDebugReasonType r_debug_stop_reason(RDebug *dbg) {
  */
 R_API RDebugReasonType r_debug_wait(RDebug * R_NONNULL dbg, RBreakpointItem ** R_NULLABLE bp) {
 	R_RETURN_VAL_IF_FAIL (dbg, R_DEBUG_REASON_ERROR);
-	RCore *core = dbg->coreb.core;
-	RCons *cons = core->cons;
 	RDebugReasonType reason = R_DEBUG_REASON_ERROR;
 	if (bp) {
 		*bp = NULL;
@@ -861,7 +859,7 @@ R_API RDebugReasonType r_debug_wait(RDebug * R_NONNULL dbg, RBreakpointItem ** R
 			const char *name = r_signal_tostring (dbg->reason.signum);
 			const char *humn = r_signal_to_human (dbg->reason.signum);
 			if (name && strcmp ("SIGTRAP", name)) {
-				r_cons_printf (cons, "[+] signal %d aka %s received %d (%s)\n",
+				R_LOG_INFO ("signal %d aka %s received %d (%s)",
 						dbg->reason.signum, name, what, humn);
 			}
 		}
@@ -1056,10 +1054,10 @@ R_API int r_debug_step(RDebug *dbg, int steps) {
 		return steps_taken;
 	}
 
-	// R2_590 - add a var in RDebug.esil_step_cmd instead of pulling config on every stel
-	const char *cmd_step = dbg->coreb.cfgGet (dbg->coreb.core, "cmd.step");
-	if (R_STR_ISEMPTY (cmd_step)) {
-		cmd_step = NULL;
+	bool run_step_hook = false;
+	if (dbg->coreb.cfgGet) {
+		const char *cmd_step = dbg->coreb.cfgGet (dbg->coreb.core, "cmd.step");
+		run_step_hook = R_STR_ISNOTEMPTY (cmd_step);
 	}
 	dbg->reason.type = R_DEBUG_REASON_STEP;
 
@@ -1083,7 +1081,7 @@ R_API int r_debug_step(RDebug *dbg, int steps) {
 		} else {
 			ret = r_debug_step_hard (dbg, &bp);
 		}
-		if (cmd_step && dbg->coreb.cmd) {
+		if (run_step_hook && dbg->coreb.cmd) {
 			dbg->coreb.cmd (dbg->coreb.core, ".e cmd.step @r:PC");
 		}
 		if (!ret) {

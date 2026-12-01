@@ -11,12 +11,14 @@ di~stopreason
 q!
 EOF
 EXPECT=<<EOF
-[+] signal 6 aka SIGABRT received 0 (Abort)
 type=signal
 signal=SIGABRT
 signum=6
 sigstr=Abort
 stopreason=signal
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 6 aka SIGABRT received 0 (Abort)
 EOF
 RUN
 
@@ -34,12 +36,14 @@ di~stopreason
 q!
 EOF
 EXPECT=<<EOF
-[+] signal 14 aka SIGALRM received 0 (Alarm Clock)
 type=signal
 signal=SIGALRM
 signum=14
 sigstr=Alarm Clock
 stopreason=signal
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 14 aka SIGALRM received 0 (Alarm Clock)
 EOF
 RUN
 
@@ -57,12 +61,14 @@ di~stopreason
 q!
 EOF
 EXPECT=<<EOF
-[+] signal 7 aka SIGBUS received 0 (Bus Error)
 type=signal
 signal=SIGBUS
 signum=7
 sigstr=Bus Error
 stopreason=signal
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 7 aka SIGBUS received 0 (Bus Error)
 EOF
 RUN
 
@@ -80,12 +86,14 @@ di~stopreason
 q!
 EOF
 EXPECT=<<EOF
-[+] signal 17 aka SIGCHLD received 0 (Child)
 type=signal
 signal=SIGCHLD
 signum=17
 sigstr=Child
 stopreason=signal
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 17 aka SIGCHLD received 0 (Child)
 EOF
 RUN
 
@@ -103,12 +111,14 @@ di~stopreason
 q!
 EOF
 EXPECT=<<EOF
-[+] signal 18 aka SIGCONT received 0 (Continue Execution)
 type=signal
 signal=SIGCONT
 signum=18
 sigstr=Continue Execution
 stopreason=signal
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 18 aka SIGCONT received 0 (Continue Execution)
 EOF
 RUN
 
@@ -126,12 +136,14 @@ di~stopreason
 q!
 EOF
 EXPECT=<<EOF
-[+] signal 8 aka SIGFPE received 0 (Floating Point Exception)
 type=signal
 signal=SIGFPE
 signum=8
 sigstr=Floating Point Exception
 stopreason=signal
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 8 aka SIGFPE received 0 (Floating Point Exception)
 EOF
 RUN
 
@@ -149,12 +161,14 @@ di~stopreason
 q!
 EOF
 EXPECT=<<EOF
-[+] signal 1 aka SIGHUP received 0 (Hangup)
 type=signal
 signal=SIGHUP
 signum=1
 sigstr=Hangup
 stopreason=signal
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 1 aka SIGHUP received 0 (Hangup)
 EOF
 RUN
 
@@ -172,12 +186,14 @@ di~stopreason
 q!
 EOF
 EXPECT=<<EOF
-[+] signal 4 aka SIGILL received 0 (Illegal instruction)
 type=signal
 signal=SIGILL
 signum=4
 sigstr=Illegal instruction
 stopreason=signal
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 4 aka SIGILL received 0 (Illegal instruction)
 EOF
 RUN
 
@@ -195,12 +211,14 @@ di~stopreason
 q!
 EOF
 EXPECT=<<EOF
-[+] signal 30 aka SIGPWR received 0 (Power Failure)
 type=signal
 signal=SIGPWR
 signum=30
 sigstr=Power Failure
 stopreason=signal
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 30 aka SIGPWR received 0 (Power Failure)
 EOF
 RUN
 
@@ -240,12 +258,14 @@ di~stopreason
 q!
 EOF
 EXPECT=<<EOF
-[+] signal 29 aka SIGIO received 0 (Pollable Event (Same as SIGIO))
 type=signal
 signal=SIGIO
 signum=29
 sigstr=Pollable Event (Same as SIGIO)
 stopreason=signal
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 29 aka SIGIO received 0 (Pollable Event (Same as SIGIO))
 EOF
 RUN
 
@@ -285,12 +305,14 @@ di~stopreason
 q!
 EOF
 EXPECT=<<EOF
-[+] signal 13 aka SIGPIPE received 0 (Broken pipe)
 type=signal
 signal=SIGPIPE
 signum=13
 sigstr=Broken pipe
 stopreason=signal
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 13 aka SIGPIPE received 0 (Broken pipe)
 EOF
 RUN
 
@@ -308,12 +330,14 @@ di~stopreason
 q!
 EOF
 EXPECT=<<EOF
-[+] signal 27 aka SIGPROF received 0 (Profiling Timer Expired)
 type=signal
 signal=SIGPROF
 signum=27
 sigstr=Profiling Timer Expired
 stopreason=signal
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 27 aka SIGPROF received 0 (Profiling Timer Expired)
 EOF
 RUN
 
@@ -331,12 +355,14 @@ di~stopreason
 q!
 EOF
 EXPECT=<<EOF
-[+] signal 3 aka SIGQUIT received 0 (Quit)
 type=signal
 signal=SIGQUIT
 signum=3
 sigstr=Quit
 stopreason=signal
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 3 aka SIGQUIT received 0 (Quit)
 EOF
 RUN
 
@@ -422,12 +448,14 @@ di~stopreason
 q!
 EOF
 EXPECT=<<EOF
-[+] signal 31 aka SIGSYS received 0 (Bad system call)
 type=signal
 signal=SIGSYS
 signum=31
 sigstr=Bad system call
 stopreason=signal
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 31 aka SIGSYS received 0 (Bad system call)
 EOF
 RUN
 
@@ -489,13 +517,15 @@ di~^sigstr
 di~stopreason
 EOF
 EXPECT=<<EOF
-[+] signal 20 aka SIGTSTP received 0 (Stopped)
 type=signal
 signal=SIGTSTP
 signum=20
 sigstr=Stopped
 stopreason=stopped
 Hello, World!
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 20 aka SIGTSTP received 0 (Stopped)
 EOF
 RUN
 
@@ -513,13 +543,15 @@ di~^sigstr
 di~stopreason
 EOF
 EXPECT=<<EOF
-[+] signal 21 aka SIGTTIN received 0 (Stopped)
 type=signal
 signal=SIGTTIN
 signum=21
 sigstr=Stopped
 stopreason=stopped
 Hello, World!
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 21 aka SIGTTIN received 0 (Stopped)
 EOF
 RUN
 
@@ -537,13 +569,15 @@ di~^sigstr
 di~stopreason
 EOF
 EXPECT=<<EOF
-[+] signal 22 aka SIGTTOU received 0 (Stopped)
 type=signal
 signal=SIGTTOU
 signum=22
 sigstr=Stopped
 stopreason=stopped
 Hello, World!
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 22 aka SIGTTOU received 0 (Stopped)
 EOF
 RUN
 
@@ -561,13 +595,15 @@ di~^sigstr
 di~stopreason
 EOF
 EXPECT=<<EOF
-[+] signal 23 aka SIGURG received 0 (Urgent)
 type=signal
 signal=SIGURG
 signum=23
 sigstr=Urgent
 stopreason=stopped
 Hello, World!
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 23 aka SIGURG received 0 (Urgent)
 EOF
 RUN
 
@@ -585,12 +621,14 @@ di~stopreason
 q!
 EOF
 EXPECT=<<EOF
-[+] signal 10 aka SIGUSR1 received 0 (User Defined Signal 1)
 type=signal
 signal=SIGUSR1
 signum=10
 sigstr=User Defined Signal 1
 stopreason=signal
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 10 aka SIGUSR1 received 0 (User Defined Signal 1)
 EOF
 RUN
 
@@ -607,12 +645,14 @@ di~stopreason
 q!
 EOF
 EXPECT=<<EOF
-[+] signal 12 aka SIGUSR2 received 0 (User Defined Signal 2)
 type=signal
 signal=SIGUSR2
 signum=12
 sigstr=User Defined Signal 2
 stopreason=signal
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 12 aka SIGUSR2 received 0 (User Defined Signal 2)
 EOF
 RUN
 
@@ -630,13 +670,15 @@ di~^sigstr
 di~stopreason
 EOF
 EXPECT=<<EOF
-[+] signal 26 aka SIGVTALRM received 0 (Virtual Timer Expired)
 type=signal
 signal=SIGVTALRM
 signum=26
 sigstr=Virtual Timer Expired
 stopreason=stopped
 Hello, World!
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 26 aka SIGVTALRM received 0 (Virtual Timer Expired)
 EOF
 RUN
 
@@ -654,13 +696,15 @@ di~^sigstr
 di~stopreason
 EOF
 EXPECT=<<EOF
-[+] signal 28 aka SIGWINCH received 0 (Window Changed Size)
 type=signal
 signal=SIGWINCH
 signum=28
 sigstr=Window Changed Size
 stopreason=stopped
 Hello, World!
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 28 aka SIGWINCH received 0 (Window Changed Size)
 EOF
 RUN
 
@@ -678,13 +722,15 @@ di~^sigstr
 di~stopreason
 EOF
 EXPECT=<<EOF
-[+] signal 24 aka SIGXCPU received 0 (CPU time limit exceeded)
 type=signal
 signal=SIGXCPU
 signum=24
 sigstr=CPU time limit exceeded
 stopreason=stopped
 Hello, World!
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 24 aka SIGXCPU received 0 (CPU time limit exceeded)
 EOF
 RUN
 
@@ -702,12 +748,14 @@ di~^sigstr
 di~stopreason
 EOF
 EXPECT=<<EOF
-[+] signal 25 aka SIGXFSZ received 0 (File size limit exceeded)
 type=signal
 signal=SIGXFSZ
 signum=25
 sigstr=File size limit exceeded
 stopreason=stopped
 Hello, World!
+EOF
+EXPECT_ERR=<<EOF
+INFO: signal 25 aka SIGXFSZ received 0 (File size limit exceeded)
 EOF
 RUN
