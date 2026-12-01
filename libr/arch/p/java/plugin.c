@@ -23,8 +23,9 @@ static int java_switch_op(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *d
 		const ut32 min_val = (ut32)(UINT (data, pos + 4));
 		const ut32 max_val = (ut32)(UINT (data, pos + 8));
 
-		ut32 default_loc = (ut32) (UINT (data, pos)), cur_case = 0;
-		op->switch_op = r_anal_switch_op_new (addr, min_val, max_val, default_loc);
+		const ut64 default_addr = addr + (st64)(st32)UINT (data, pos);
+		ut32 cur_case = 0;
+		op->switch_op = r_anal_switch_op_new (addr, min_val, max_val, default_addr);
 		pos += 12;
 		if (max_val >= min_val && ((max_val - min_val) < (UT16_MAX / 4))) {
 			//caseop = r_anal_switch_op_add_case(op->switch_op, addr+default_loc, -1, addr+offset);

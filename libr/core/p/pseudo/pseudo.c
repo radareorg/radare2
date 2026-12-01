@@ -1,6 +1,7 @@
 /* radare - LGPL - Copyright 2015-2026 - pancake */
 
 #include <r_core.h>
+#include "../../switch.h"
 #include "pdc_ast.h"
 #include "pdc_opt.h"
 
@@ -1484,19 +1485,26 @@ static void render_bb_body_lines(PDCState *state, RAnalBlock *bb, int indent) {
 	}
 }
 
-static void emit_case_label(PDCState *state, ut64 lo, ut64 hi, ut64 target, int indent) {
-	if (lo == hi && IS_PRINTABLE (lo)) {
-		print_line (state, target, indent, "case %" PFMT64d ": // '%c' 0x%08" PFMT64x,
-			lo, (int)lo, target);
-	} else if (lo == hi) {
-		print_line (state, target, indent, "case %" PFMT64d ": // 0x%08" PFMT64x, lo, target);
-	} else if (IS_PRINTABLE (lo) && IS_PRINTABLE (hi)) {
-		print_line (state, target, indent, "case %" PFMT64d "...%" PFMT64d ": // '%c'..'%c' 0x%08" PFMT64x,
-			lo, hi, (int)lo, (int)hi, target);
-	} else {
-		print_line (state, target, indent, "case %" PFMT64d "...%" PFMT64d ": // 0x%08" PFMT64x,
-			lo, hi, target);
+static void emit_case_label(PDCState *state, ut64 lo, ut64 hi, ut64 target, int indent, int base) {
+	char *value = core_switch_case_format (lo, base);
+	if (lo != hi) {
+		char *end = core_switch_case_format (hi, base);
+		value = r_str_appendf (value, "...%s", end);
+		free (end);
 	}
+	char *chars = NULL;
+	if (!base && IS_PRINTABLE (lo) && IS_PRINTABLE (hi)) {
+		chars = core_switch_case_format (lo, 1);
+		if (lo != hi) {
+			char *end = core_switch_case_format (hi, 1);
+			chars = r_str_appendf (chars, "..%s", end);
+			free (end);
+		}
+	}
+	print_line (state, target, indent, "case %s: // %s%s0x%08" PFMT64x,
+		value, r_str_get (chars), chars? " ": "", target);
+	free (chars);
+	free (value);
 }
 
 static bool pdc_range_is_contiguous(const PDCSwCase *arr, int from, int to) {
@@ -2195,6 +2203,7 @@ static void render_switch_cases(PDCState *state, RAnalBlock *sw_bb, PdcArms *arm
 	char *expr = find_switch_expr (state->core, state->fcn, sw_bb);
 	const ut64 table_addr = valid_addr (sop->daddr)? sop->daddr: sw_bb->addr;
 	const ut64 at = bb_cond_addr (sw_bb);
+	const int base = core_switch_case_base (state->core, core_switch_dispatch_addr (sop));
 	print_line (state, at, indent,
 		"switch (%s) { // jump table of %d cases at 0x%08" PFMT64x,
 		expr, n, table_addr);
@@ -2207,11 +2216,11 @@ static void render_switch_cases(PDCState *state, RAnalBlock *sw_bb, PdcArms *arm
 		}
 		const ut64 target = arr[c].jump;
 		if (k - c >= 2 && pdc_range_is_contiguous (arr, c, k)) {
-			emit_case_label (state, arr[c].value, arr[k].value, target, indent + 1);
+			emit_case_label (state, arr[c].value, arr[k].value, target, indent + 1, base);
 		} else {
 			int j;
 			for (j = c; j <= k; j++) {
-				emit_case_label (state, arr[j].value, arr[j].value, target, indent + 1);
+				emit_case_label (state, arr[j].value, arr[j].value, target, indent + 1, base);
 			}
 		}
 		render_arm (state, arms, target, indent + 2, arr[c].first);
@@ -2451,7 +2460,7 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 	}
 	state.attached = UT64_MAX;
 	r_config_hold (hc, "asm.pseudo", "asm.decode", "asm.lines", "asm.bytes", "asm.stackptr", NULL);
-	r_config_hold (hc, "asm.addr", "asm.flags", "asm.lines.fcn", "asm.comments", NULL);
+	r_config_hold (hc, "asm.addr", "asm.flags", "asm.lines.fcn", "asm.comments", "asm.switch", NULL);
 	r_config_hold (hc, "asm.functions", "asm.section", "asm.cmt.col", "asm.sub.names", NULL);
 	r_config_hold (hc, "scr.color", "emu.str", "asm.emu", "emu.write", NULL);
 	r_config_hold (hc, "io.cache", "asm.syntax", "asm.addr.relto", "asm.addr.base", NULL);
@@ -2465,6 +2474,7 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 	r_config_set_b (core->config, "asm.bytes", false);
 	r_config_set_b (core->config, "asm.addr", true);
 	r_config_set_b (core->config, "asm.flags", false);
+	r_config_set_b (core->config, "asm.switch", false);
 	r_config_set_b (core->config, "asm.emu", true);
 	r_config_set_b (core->config, "emu.str", true);
 	r_config_set_b (core->config, "emu.write", true);

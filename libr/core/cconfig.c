@@ -4270,6 +4270,7 @@ R_API int r_core_config_init(RCore *core) {
 	SETB ("asm.midcursor", "false", "cursor in visual disasm mode breaks the instruction");
 	SETICB ("arch.codealign", 0, &cb_arch_codealign, "only recognize as valid instructions aligned to this value");
 	SETB ("asm.sub.jmp", "true", "always substitute jump, call and branch targets in disassembly");
+	SETB ("asm.switch", "true", "show cases below switch instructions with more than two destinations");
 	SETB ("asm.hints", "true", "disable all asm.hint* if false");
 	SETB ("asm.trycatch", "true", "annotate and highlight exception regions (requires asm.lines)");
 	SETB ("asm.hint.jmp", "false", "show jump hints [numbers] in disasm");

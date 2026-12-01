@@ -639,9 +639,12 @@ e asm.bytes=false
 e anal.jmptbl=true
 s main
 aF
+pd 1 @ 0x3ec4~?\; 0x
+e asm.switch=false
 pd 3 @ 0x3ec1
 EOF
 EXPECT=<<EOF
+59
 |           0x00003ec1      add rax, rbx
 |           ;-- switch:
 |           0x00003ec4      jmp rax                                    ; switch table (275 cases) at 0x172d8
@@ -3729,6 +3732,7 @@ CMDS=<<EOF
 s main
 af
 e asm.lines = false
+e asm.switch=false
 pdf~case
 EOF
 EXPECT=<<EOF

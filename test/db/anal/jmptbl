@@ -34,6 +34,10 @@ EXPECT=<<EOF
 0x100004050      add x10, x10, x11
 ;-- switch:
 0x100004054      br x10                                                ; switch table (4 cases) at 0x100004114
+    ; 0x100004058 case 0
+    ; 0x100004060 case 1
+    ; 0x100004074 case 2
+    ; 0x100004080 case 3
 
 ;-- case 0:                                                            ; from 0x100004054
 ; CODE XREF from sym.func.100004000 @ 0x100004054(x)
@@ -408,6 +412,10 @@ EXPECT=<<EOF
 0x100004178      add x9, x9, x10
 ;-- switch:
 0x10000417c      br x9                                                 ; switch table (4 cases) at 0x1000044ac
+    ; 0x100004180 case 0
+    ; 0x10000418c case 1
+    ; 0x1000041a0 case 2
+    ; 0x100004438 case 3
 
 ;-- case 0:                                                            ; from 0x10000417c
 ; CODE XREF from sym.func.100004124 @ 0x10000417c(x)

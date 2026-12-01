@@ -1,0 +1,134 @@
+NAME=asm.switch lists every case and shares ahi formatting with pdc
+FILE=malloc://1024
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e asm.lines=false
+e asm.flags=false
+e asm.comments=false
+e asm.xrefs=false
+e asm.functions=false
+e asm.bytes=false
+wx ffe0 @ 0x100
+wx c3 @ 0x140
+wx c3 @ 0x150
+wx c3 @ 0x160
+wx 4001000040010000400100005001000040010000 @ 0x200
+s 0x100
+af+ 0x100 sw
+afb+ 0x100 0x100 2
+afbt tbl=0x200 esz=4 n=5 base=0 low=65 def=0x160
+pd 2
+e scr.cols=34
+pdJ 1
+e scr.cols=54
+pdJ 1
+pd 1
+e scr.cols=0
+ahi s
+pd 1
+ahi h
+pd 1
+afbi~case.
+pdc~case 0x
+e asm.imm.base=16
+ahi d
+pd 1
+e asm.switch=false
+pd 1
+EOF
+EXPECT=<<EOF
+0x00000100      jmp rax
+    ; 0x00000140 cases 65..67,69
+    ; 0x00000150 case 68
+    ; 0x00000160 default
+0x00000102      add byte [rax], al
+[{"addr":256,"text":"0x00000100      jmp rax"},{"addr":256,"arrow":320,"text":"    ; 0x00000140 cases 65..67,69"},{"addr":256,"arrow":336,"text":"    ; 0x00000150 case 68"},{"addr":256,"arrow":352,"text":"    ; 0x00000160 default"}]
+[{"addr":256,"text":"0x00000100      jmp rax"},{"addr":256,"arrow":320,"arrows":[320,336],"text":"    ; 0x00000140 cases 65..67,69   0x00000150 case 68"},{"addr":256,"arrow":352,"text":"    ; 0x00000160 default"}]
+0x00000100      jmp rax
+    ; 0x00000140 cases 65..67,69   0x00000150 case 68
+    ; 0x00000160 default
+0x00000100      jmp rax
+    ; 0x00000140 cases 'A'..'C','E'
+    ; 0x00000150 case 'D'
+    ; 0x00000160 default
+0x00000100      jmp rax
+    ; 0x00000140 cases 0x41..0x43,0x45
+    ; 0x00000150 case 0x44
+    ; 0x00000160 default
+case.0x41: 0x00000140
+case.0x42: 0x00000140
+case.0x43: 0x00000140
+case.0x44: 0x00000150
+case.0x45: 0x00000140
+        case 0x41...0x43: // 0x00000140
+        case 0x44: // 0x00000150
+        case 0x45: // 0x00000140
+0x00000100      jmp rax
+    ; 0x00000140 cases 65..67,69
+    ; 0x00000150 case 68
+    ; 0x00000160 default
+0x00000100      jmp rax
+EOF
+RUN
+
+NAME=asm.switch counts distinct destinations of a decoded Java switch
+FILE=malloc://128
+ARGS=-a java
+CMDS=<<EOF
+e asm.lines=false
+e asm.flags=false
+e asm.comments=false
+e asm.functions=false
+e asm.bytes=false
+wx aa000000fffffff800000026000000280000001c0000001c0000001d @ 0x10
+pd 1 @ 0x10
+ahi s @ 0x10
+pd 1 @ 0x10
+ahi- @ 0x10
+wx 0000001d @ 0x14
+pd 1 @ 0x10
+wx 0000001e @ 0x24
+pd 1 @ 0x10
+EOF
+EXPECT=<<EOF
+0x00000010      tableswitch default: 0x0008
+    ; 0x0000002c cases 38..39
+    ; 0x0000002d case 40
+    ; 0x00000008 default
+0x00000010      tableswitch default: '\x08'
+    ; 0x0000002c cases '&'..'\''
+    ; 0x0000002d case '('
+    ; 0x00000008 default
+0x00000010      tableswitch default: 0x002d
+0x00000010      tableswitch default: 0x002d
+    ; 0x0000002c case 38
+    ; 0x0000002e case 39
+    ; 0x0000002d case 40, default
+EOF
+RUN
+
+NAME=asm.switch sorts sparse cases before collapsing signed and unsigned ranges
+FILE=malloc://1024
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx ffe0 @ 0x100
+wx c3 @ 0x140
+wx c3 @ 0x150
+wx c3 @ 0x160
+wx 4001000040010000400100005001000040010000 @ 0x200
+wx 01ff000302 @ 0x240
+s 0x100
+af+ 0x100 sw
+afb+ 0x100 0x100 2
+afbt tbl=0x200 esz=4 n=5 base=0 def=0x160 vtbl=0x240 vsz=1 sparse=1 signed=1
+e asm.lines=false
+e asm.functions=false
+pd 1~cases -1
+ahi h
+pd 1~cases 0x
+EOF
+EXPECT=<<EOF
+    ; 0x00000140 cases -1..2
+    ; 0x00000140 cases 0x0..0x2,0xffffffffffffffff
+EOF
+RUN

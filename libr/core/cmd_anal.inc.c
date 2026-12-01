@@ -2,6 +2,8 @@
 
 #if R_INCLUDE_BEGIN
 
+#include "switch.h"
+
 #define MAX_SCAN_SIZE 0x7ffffff
 
 R_VEC_TYPE (RVecAddr, ut64);
@@ -1096,6 +1098,7 @@ static RCoreHelpMessage help_msg_ahi = {
 	"ahi", " p", "set base to htons(port) (3)",
 	"ahi", " S", "set base to syscall (80)",
 	"ahi", " s", "set base to string (1)",
+	"ahi", " [d|h|s] @ dispatch", "show switch values as decimal, hex or characters",
 	"ahie", " <enum> [nword]", "set enum type for the immediate",
 	"ahie-", "", "unset enum type for the immediate",
 	"ahi1", " 10", "set base of argument 1 to base 10 (same as ahi1 d)",
@@ -3921,6 +3924,7 @@ static void print_bb(RCore *core, PJ *pj, const RAnalBlock *b, const RAnalFuncti
 		r_cons_printf (core->cons, "addr: 0x%08" PFMT64x "\nsize: %" PFMT64d "\ninputs: %d\noutputs: %d\nninstr: %d\ntraced: 0x%"PFMT64x"\n",
 			b->addr, b->size, inputs, outputs, b->ninstr, b->traced);
 		if (b->switch_op) {
+			const int base = core_switch_case_base (core, core_switch_dispatch_addr (b->switch_op));
 			r_cons_printf (core->cons, "cases: %d\n", r_list_length (b->switch_op->cases));
 			r_cons_printf (core->cons, "switch_at: 0x%08"PFMT64x"\n", b->switch_op->addr);
 #if 0
@@ -3931,7 +3935,9 @@ static void print_bb(RCore *core, PJ *pj, const RAnalBlock *b, const RAnalFuncti
 			RListIter *case_op_iter;
 			RAnalCaseOp *case_op;
 			r_list_foreach (b->switch_op->cases, case_op_iter, case_op) {
-				r_cons_printf (core->cons, "case.%"PFMT64d": 0x%08"PFMT64x"\n", case_op->value, case_op->jump);
+				char *value = core_switch_case_format (case_op->value, base);
+				r_cons_printf (core->cons, "case.%s: 0x%08" PFMT64x "\n", value, case_op->jump);
+				free (value);
 			}
 		}
 	}

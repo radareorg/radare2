@@ -4,6 +4,7 @@
 
 #include <r_core.h>
 #include <r_vec.h>
+#include "switch.h"
 
 #define HASRETRY 1
 #define HAVE_LOCALS 1
@@ -113,6 +114,7 @@ typedef struct r_disasm_state_t {
 	bool show_lines_ret;
 	bool show_lines_call;
 	bool show_lines_fcn;
+	bool show_switch;
 	RList *trycatches;
 	bool in_try;
 	bool linesright;
@@ -905,6 +907,7 @@ static RDisasmState *ds_init(RCore *core, bool for_json) {
 	ds->show_symbols = r_config_get_i (core->config, "asm.symbol");
 	ds->show_symbols_col = r_config_get_i (core->config, "asm.symbol.col");
 	ds->asm_instr = r_config_get_i (core->config, "asm.instr");
+	ds->show_switch = r_config_get_b (core->config, "asm.switch");
 	ds->show_emu = r_config_get_b (core->config, "asm.emu");
 	ds->show_emu_bb = r_config_get_b (core->config, "emu.bb");
 	ds->show_emu_str = r_config_get_b (core->config, "emu.str");
@@ -1581,25 +1584,32 @@ static void ds_pre_line(RDisasmState *ds) {
 	ds->line_col = tmp_col;
 }
 
-static void ds_begin_line(RDisasmState *ds) {
+static void ds_begin_line_with_arrow(RDisasmState *ds, ut64 arrow) {
 	if (ds->pj) {
 		pj_o (ds->pj);
 		pj_kn (ds->pj, "addr", ds->vat);
-		if (ds->core->anal->reflines) {
-			RAnalRefline *ref;
-			RListIter *iter;
-			// XXX Probably expensive
-			r_list_foreach (ds->core->anal->reflines, iter, ref) {
-				if (ref->from == ds->vat) {
-					pj_kn (ds->pj, "arrow", ref->to);
-					break;
-				}
-			}
+		if (arrow != UT64_MAX) {
+			pj_kn (ds->pj, "arrow", arrow);
 		}
 	}
 	size_t buflen;
 	r_cons_get_buffer (ds->core->cons, &buflen);
 	ds->buf_line_begin = buflen;
+}
+
+static void ds_begin_line(RDisasmState *ds) {
+	ut64 arrow = UT64_MAX;
+	if (ds->pj) {
+		RAnalRefline *ref;
+		RListIter *iter;
+		r_list_foreach (ds->core->anal->reflines, iter, ref) {
+			if (ref->from == ds->vat) {
+				arrow = ref->to;
+				break;
+			}
+		}
+	}
+	ds_begin_line_with_arrow (ds, arrow);
 	if (!ds->pj && ds->asm_hint_pos == -1) {
 		if (!ds_print_core_vmode (ds, ds->asm_hint_pos)) {
 			r_cons_printf (ds->core->cons, "    ");
@@ -3135,15 +3145,22 @@ static bool ds_show_flags(RDisasmState *ds, bool overlapped) {
 					ds_print_font (ds, "default:", ds->font_flag); // %s:", flag->name);
 					r_str_ncpy (addr, flag->name + 5 + strlen ("default."), sizeof (addr));
 					nth = 0;
-				} else if (case_prev != case_start) {
-					ds_printf_font (ds, ds->font_flag, "case %d...%d:", case_start, case_prev);
-					if (i > 0 && !last) {
-						i--;
-					}
-					case_start = case_current;
 				} else {
-					ds_printf_font (ds, ds->font_flag, "case %d:", case_prev);
-					case_start = -1;
+					const int base = core_switch_case_base (core, switch_addr);
+					char *end = core_switch_case_format (case_prev, base);
+					if (case_prev != case_start) {
+						char *start = core_switch_case_format (case_start, base);
+						ds_printf_font (ds, ds->font_flag, "case %s...%s:", start, end);
+						free (start);
+						if (i > 0 && !last) {
+							i--;
+						}
+						case_start = case_current;
+					} else {
+						ds_printf_font (ds, ds->font_flag, "case %s:", end);
+						case_start = -1;
+					}
+					free (end);
 				}
 				case_prev = case_current;
 				ds_align_comment (ds);
@@ -7135,6 +7152,212 @@ static RAnalSwitchOp *switch_op_for_cursor(RCore *core, ut64 cursor_addr, RAnalO
 	return NULL;
 }
 
+static bool switch_has_many_targets(const RAnalSwitchOp *sw) {
+	ut64 first = sw->def_val? sw->def_val: UT64_MAX;
+	ut64 second = UT64_MAX;
+	RListIter *iter;
+	RAnalCaseOp *caseop;
+	r_list_foreach (sw->cases, iter, caseop) {
+		const ut64 target = caseop->jump;
+		if (target == UT64_MAX || target == first || target == second) {
+			continue;
+		}
+		if (first == UT64_MAX) {
+			first = target;
+		} else if (second == UT64_MAX) {
+			second = target;
+		} else {
+			return true;
+		}
+	}
+	return false;
+}
+
+typedef struct {
+	ut64 addr;
+	RVecUT64 values;
+	char *text;
+	size_t width;
+} RDisasmSwitchTarget;
+
+static void ds_switch_target_free(void *ptr) {
+	RDisasmSwitchTarget *target = ptr;
+	RVecUT64_fini (&target->values);
+	free (target->text);
+	free (target);
+}
+
+static int cmp_signed_case(const ut64 *a, const ut64 *b) {
+	const st64 left = *a;
+	const st64 right = *b;
+	return (left > right) - (left < right);
+}
+
+static bool ds_switch_append_range(RStrBuf *ranges, ut64 first, ut64 last, int base) {
+	char *start = core_switch_case_format (first, base);
+	char *end = first == last? NULL: core_switch_case_format (last, base);
+	const bool ok = start && (first == last || end)
+		&& r_strbuf_appendf (ranges, "%s%s%s%s", r_strbuf_is_empty (ranges)? "": ",",
+			start, end? "..": "", r_str_get (end));
+	free (start);
+	free (end);
+	return ok;
+}
+
+static bool ds_format_switch_target(RDisasmState *ds, RDisasmSwitchTarget *target, int base, bool is_default) {
+	RStrBuf ranges;
+	r_strbuf_init (&ranges);
+	const bool has_cases = !RVecUT64_empty (&target->values);
+	const char *label = "";
+	if (has_cases) {
+		const bool unsigned_values = base == 8 || base == 11 || base == 16;
+		const ut64 max_value = unsigned_values? UT64_MAX: (ut64)ST64_MAX;
+		RVecUT64_sort (&target->values, unsigned_values? cmp_ut64: cmp_signed_case);
+		const ut64 *value = R_VEC_START_ITER (&target->values);
+		ut64 first = *value;
+		ut64 last = first;
+		for (value++; value != R_VEC_END_ITER (&target->values); value++) {
+			if (*value == last) {
+				continue;
+			}
+			if (last == max_value || *value != last + 1) {
+				if (!ds_switch_append_range (&ranges, first, last, base)) {
+					goto cleanup;
+				}
+				first = *value;
+			}
+			last = *value;
+		}
+		label = first != last || !r_strbuf_is_empty (&ranges)? " cases ": " case ";
+		if (!ds_switch_append_range (&ranges, first, last, base)) {
+			goto cleanup;
+		}
+	}
+	const char *suffix = is_default? (has_cases? ", default": " default"): "";
+	target->text = r_str_newf ("%s0x%08" PFMT64x "%s%s%s%s",
+		COLOR (ds, color_offset), target->addr, COLOR (ds, pal_comment),
+		label, r_strbuf_get (&ranges), suffix);
+	if (target->text) {
+		target->width = r_str_len_utf8_ansi (target->text);
+	}
+cleanup:
+	r_strbuf_fini (&ranges);
+	return target->text != NULL;
+}
+
+static void ds_print_switch_prefix(RDisasmState *ds) {
+	RCons *cons = ds->core->cons;
+	if (ds->pre == DS_PRE_FCN_MIDDLE) {
+		r_cons_printf (cons, "%s%s%s ", COLOR (ds, color_fline), cons->vline[LINE_VERT], COLOR_RESET (ds));
+	} else if (ds->pre != DS_PRE_NONE) {
+		r_cons_print (cons, "  ");
+	}
+	if (!ds->linesright && ds->show_lines_jmp && ds->refline2) {
+		ds_print_ref_lines (ds, ds->refline2, ds->prev_line_col, false);
+	}
+	r_cons_printf (cons, "    %s%s ", COLOR (ds, pal_comment), ds->cmtoken);
+}
+
+static void ds_print_switch_rows(RDisasmState *ds, RList *targets) {
+	RCons *cons = ds->core->cons;
+	const size_t width = ds->interactive || ds->pj || cons->force_columns > 0 || r_cons_isatty (1)
+		? r_cons_get_size (cons, NULL): 0;
+	const char gap[] = "   ";
+	const size_t gap_width = sizeof (gap) - 1;
+	RListIter *iter = targets->head;
+	while (iter && !r_cons_is_breaked (cons)) {
+		const RDisasmSwitchTarget *first = iter->data;
+		ds_begin_line_with_arrow (ds, first->addr);
+		ds_print_switch_prefix (ds);
+		const char *buffer = width? r_cons_get_buffer (cons, NULL): NULL;
+		const size_t prefix_width = buffer? r_str_len_utf8_ansi (buffer + ds->buf_line_begin): 0;
+		const size_t used = prefix_width + first->width;
+		size_t remaining = width > used? width - used: 0;
+		r_cons_print (cons, first->text);
+		bool packed = false;
+		for (iter = iter->n; iter && remaining >= gap_width; iter = iter->n) {
+			const RDisasmSwitchTarget *target = iter->data;
+			if (target->width > remaining - gap_width) {
+				break;
+			}
+			if (ds->pj) {
+				if (!packed) {
+					pj_ka (ds->pj, "arrows");
+					pj_n (ds->pj, first->addr);
+					packed = true;
+				}
+				pj_n (ds->pj, target->addr);
+			}
+			r_cons_print (cons, gap);
+			r_cons_print (cons, target->text);
+			remaining -= target->width + gap_width;
+		}
+		if (packed) {
+			pj_end (ds->pj);
+		}
+		ds_print_color_reset (ds);
+		ds_newline (ds);
+	}
+}
+
+static void ds_print_switch(RDisasmState *ds) {
+	RAnalBlock *bb = ds->fcn? ds_bbat (ds, ds->fcn, ds->at): r_anal_bb_from_offset (ds->core->anal, ds->at);
+	const RAnalSwitchOp *sw = bb? bb->switch_op: NULL;
+	if (!sw || core_switch_dispatch_addr (sw) != ds->at) {
+		sw = ds->analop.switch_op;
+	}
+	if (!sw || !switch_has_many_targets (sw)) {
+		return;
+	}
+	const int base = core_switch_case_base (ds->core, ds->at);
+	HtUP *by_addr = ht_up_new0 ();
+	if (!by_addr) {
+		return;
+	}
+	RList *targets = r_list_newf (ds_switch_target_free);
+	RListIter *iter;
+	RAnalCaseOp *caseop;
+	r_list_foreach (sw->cases, iter, caseop) {
+		if (r_cons_is_breaked (ds->core->cons)) {
+			goto cleanup;
+		}
+		if (caseop->jump == UT64_MAX) {
+			continue;
+		}
+		RDisasmSwitchTarget *target = ht_up_find (by_addr, caseop->jump, NULL);
+		if (!target) {
+			target = R_NEW0 (RDisasmSwitchTarget);
+			target->addr = caseop->jump;
+			r_list_append (targets, target);
+			if (!ht_up_insert (by_addr, target->addr, target)) {
+				goto cleanup;
+			}
+		}
+		ut64 *slot = RVecUT64_emplace_back (&target->values);
+		if (!slot) {
+			goto cleanup;
+		}
+		*slot = caseop->value;
+	}
+	const bool has_default = sw->def_val && sw->def_val != UT64_MAX;
+	if (has_default && !ht_up_find (by_addr, sw->def_val, NULL)) {
+		RDisasmSwitchTarget *target = R_NEW0 (RDisasmSwitchTarget);
+		target->addr = sw->def_val;
+		r_list_append (targets, target);
+	}
+	RDisasmSwitchTarget *target;
+	r_list_foreach (targets, iter, target) {
+		if (r_cons_is_breaked (ds->core->cons)
+				|| !ds_format_switch_target (ds, target, base, has_default && target->addr == sw->def_val)) {
+			goto cleanup;
+		}
+	}
+	ds_print_switch_rows (ds, targets);
+cleanup:
+	ht_up_free (by_addr);
+	r_list_free (targets);
+}
+
 static void ds_start_line_highlight(RDisasmState *ds) {
 	if (ds->show_color && line_highlighted (ds)) {
 		r_cons_print (ds->core->cons, ds->color_linehl);
@@ -7755,6 +7978,9 @@ toro:
 		}
 		core->print->resetbg = true;
 		ds_newline (ds);
+		if (ds->show_switch && ds->asm_instr && !mi_found) {
+			ds_print_switch (ds);
+		}
 		if (ds->line) {
 			if (ds->show_lines_ret && ds->analop.type == R_ANAL_OP_TYPE_RET) {
 				if (strchr (ds->line, '>')) {
