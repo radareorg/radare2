@@ -36,10 +36,10 @@ R_API int r_core_setup_debugger(RCore *r, const char *debugbackend, bool attach)
 		const char *target = !strcmp (bep, "entry")? "entry0": bep;
 		const char *err = NULL;
 		ut64 addr = r_num_math_err (r->num, target, &err);
-		if (err || r_num_failed (r->num) || addr == UT64_MAX) {
+		if (err || r_num_failed (r->num) || r->num->dbz || addr == UT64_MAX) {
 			R_LOG_ERROR ("Cannot continue until unknown address '%s'", target);
 		} else {
-			r_core_cmdf (r, "dcu 0x%"PFMT64x, addr);
+			r_core_callf (r, "dcu 0x%"PFMT64x, addr);
 		}
 	}
 	r_core_cmd (r, "sr PC", 0);
