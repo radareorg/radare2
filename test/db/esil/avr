@@ -271,3 +271,102 @@ EXPECT=<<EOF
 0x00000000
 EOF
 RUN
+
+NAME=AVR ESIL: or sets N and S
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=avr
+e asm.bits=8
+wx 012b @0
+aei
+aeim
+aeip
+ar pc=0
+ar r16=0x80
+ar r17=1
+aes
+ar r16
+ar nf
+ar sf
+EOF
+EXPECT=<<EOF
+0x00000081
+0x00000001
+0x00000001
+EOF
+RUN
+
+NAME=AVR ESIL: sub overflow flag for 0 minus 0x80
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=avr
+e asm.bits=8
+wx 011b @0
+aei
+aeim
+aeip
+ar pc=0
+ar r16=0
+ar r17=0x80
+aes
+ar r16
+ar vf
+ar nf
+ar sf
+EOF
+EXPECT=<<EOF
+0x00000080
+0x00000001
+0x00000001
+0x00000000
+EOF
+RUN
+
+NAME=AVR ESIL: cpi overflow flag for 0 compared with 0x80
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=avr
+e asm.bits=8
+wx 0038 @0
+aei
+aeim
+aeip
+ar pc=0
+ar r16=0
+aes
+ar vf
+ar nf
+ar sf
+ar cf
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000001
+0x00000000
+0x00000001
+EOF
+RUN
+
+NAME=AVR ESIL: asr clears Z when the result is not zero
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=avr
+e asm.bits=8
+wx 0595 @0
+aei
+aeim
+aeip
+ar pc=0
+ar r16=2
+ar zf=1
+aes
+ar r16
+ar zf
+ar cf
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000000
+0x00000000
+EOF
+RUN
