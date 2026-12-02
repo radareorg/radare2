@@ -254,7 +254,8 @@ static bool r_debug_qnx_detach(RDebug *dbg, int pid) {
 	}
 
 	qnxr_disconnect (pd->desc);
-	free (pd->reg_buf);
+	R_FREE (pd->reg_buf);
+	pd->buf_size = 0;
 	return true;
 }
 
