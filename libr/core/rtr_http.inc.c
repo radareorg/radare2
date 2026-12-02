@@ -123,7 +123,11 @@ static bool http_referer_ok(RCore *core, const char *port, const char *referer) 
 static void http_dir_listing(RSocketHTTPRequest *rs, int status, const char *dir, const char *url, const char *headers) {
 	char *body = rtr_dir_files (dir, url);
 	char *hdr = r_str_newf ("Content-Type: text/html; charset=utf-8\r\nX-Content-Type-Options: nosniff\r\n%s", headers);
-	r_socket_http_response (rs, status, body, 0, hdr);
+	if (body && hdr) {
+		r_socket_http_response (rs, status, body, 0, hdr);
+	} else {
+		r_socket_http_response (rs, 500, "Cannot build directory listing", 0, headers);
+	}
 	free (hdr);
 	free (body);
 }

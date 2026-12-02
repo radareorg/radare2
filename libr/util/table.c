@@ -859,56 +859,52 @@ R_API char *r_table_tocsv(RTable *t) {
 	return tocsv (t, ",");
 }
 
-static void html_append_cell(RStrBuf *sb, const char *tag, const char *text) {
-	r_strbuf_appendf (sb, "    <%s>", tag);
-	while (R_STR_ISNOTEMPTY (text)) {
-		const size_t plain = strcspn (text, "&<>");
-		r_strbuf_append_n (sb, text, plain);
-		text += plain;
-		if (!*text) {
-			break;
-		}
-		switch (*text) {
-		case '&':
-			r_strbuf_append (sb, "&amp;");
-			break;
-		case '<':
-			r_strbuf_append (sb, "&lt;");
-			break;
-		case '>':
-			r_strbuf_append (sb, "&gt;");
-			break;
-		}
-		text++;
-	}
-	r_strbuf_appendf (sb, "</%s>\n", tag);
+static inline bool html_append_cell(RStrBuf *sb, const char *open, const char *text, const char *close) {
+	return r_strbuf_append (sb, open) && r_strbuf_append_html (sb, text) && r_strbuf_append (sb, close);
 }
 
 R_API char *r_table_tohtml(RTable *t) {
 	RTableRow *row;
 	RListIter *iter, *iter2;
-	RStrBuf *sb = r_strbuf_new ("");
-	r_strbuf_append (sb, "<table>\n");
+	RStrBuf *sb = r_strbuf_new ("<table>\n");
 	if (r_list_length (t->cols) > 0) {
 		RTableColumn *col;
-		r_strbuf_append (sb, "  <thead><tr>\n");
-		r_list_foreach (t->cols, iter, col) {
-			html_append_cell (sb, "th", col->name);
+		if (!r_strbuf_append (sb, "  <thead><tr>\n")) {
+			goto fail;
 		}
-		r_strbuf_append (sb, "  </tr></thead>\n");
+		r_list_foreach (t->cols, iter, col) {
+			if (!html_append_cell (sb, "    <th>", col->name, "</th>\n")) {
+				goto fail;
+			}
+		}
+		if (!r_strbuf_append (sb, "  </tr></thead>\n")) {
+			goto fail;
+		}
 	}
-	r_strbuf_append (sb, "  <tbody>\n");
+	if (!r_strbuf_append (sb, "  <tbody>\n")) {
+		goto fail;
+	}
 	r_list_foreach (t->rows, iter, row) {
 		char *item;
-		r_strbuf_append (sb, "  <tr>\n");
-		r_list_foreach (row->items, iter2, item) {
-			html_append_cell (sb, "td", item);
+		if (!r_strbuf_append (sb, "  <tr>\n")) {
+			goto fail;
 		}
-		r_strbuf_append (sb, "  </tr>\n");
+		r_list_foreach (row->items, iter2, item) {
+			if (!html_append_cell (sb, "    <td>", item, "</td>\n")) {
+				goto fail;
+			}
+		}
+		if (!r_strbuf_append (sb, "  </tr>\n")) {
+			goto fail;
+		}
 	}
-	r_strbuf_append (sb, "  </tbody>\n");
-	r_strbuf_append (sb, "</table>\n");
+	if (!r_strbuf_append (sb, "  </tbody>\n</table>\n")) {
+		goto fail;
+	}
 	return r_strbuf_drain (sb);
+fail:
+	r_strbuf_free (sb);
+	return NULL;
 }
 
 R_API char *r_table_tojson(RTable *t) {

@@ -48,6 +48,23 @@ bool test_r_strbuf_append(void) {
 	mu_end;
 }
 
+static bool test_r_strbuf_append_html(void) {
+	RStrBuf sb = {0};
+	r_strbuf_append (&sb, "prefix: ");
+	mu_assert_true (r_strbuf_append_html (&sb, NULL), "null HTML input");
+	mu_assert_true (r_strbuf_append_html (&sb, ""), "empty HTML input");
+	mu_assert_true (r_strbuf_append_html (&sb, "<>&\"' café &lt;"), "append escaped HTML");
+	mu_assert_streq (r_strbuf_get (&sb), "prefix: &lt;&gt;&amp;&quot;&#39; café &amp;lt;", "HTML escaping");
+	r_strbuf_fini (&sb);
+
+	char backing[] = "unchanged";
+	r_strbuf_setptr (&sb, backing, -1);
+	mu_assert_false (r_strbuf_append_html (&sb, "&"), "report failed HTML append");
+	mu_assert_streq (backing, "unchanged", "preserve weak reference backing");
+	r_strbuf_fini (&sb);
+	mu_end;
+}
+
 bool test_r_strbuf_prependf(void) {
 	RStrBuf *sb = r_strbuf_newf ("%8s", "a");
 	r_strbuf_prependf (sb, "%16s", "b");
@@ -264,6 +281,7 @@ bool test_r_strbuf_initf(void) {
 bool all_tests(void) {
 	mu_run_test (test_r_strbuf_pad);
 	mu_run_test (test_r_strbuf_append);
+	mu_run_test (test_r_strbuf_append_html);
 	mu_run_test (test_r_strbuf_prependf);
 	mu_run_test (test_r_strbuf_strong_string);
 	mu_run_test (test_r_strbuf_strong_binary);

@@ -213,60 +213,39 @@ R_API int r_core_rtr_http_stop(RCore *core) {
 	return 0;
 }
 
-static void html_append_escaped(RStrBuf *sb, const char *text) {
-	while (*text) {
-		const size_t plain = strcspn (text, "&<>\"'");
-		r_strbuf_append_n (sb, text, plain);
-		text += plain;
-		if (!*text) {
-			break;
-		}
-		switch (*text) {
-		case '&':
-			r_strbuf_append (sb, "&amp;");
-			break;
-		case '<':
-			r_strbuf_append (sb, "&lt;");
-			break;
-		case '>':
-			r_strbuf_append (sb, "&gt;");
-			break;
-		case '"':
-			r_strbuf_append (sb, "&quot;");
-			break;
-		case '\'':
-			r_strbuf_append (sb, "&#39;");
-			break;
-		}
-		text++;
-	}
-}
-
 static char *rtr_dir_files(const char *path, const char *url) {
-	RStrBuf *sb = r_strbuf_new ("<html><body>\n");
+	RStrBuf sb = {0}, href = {0};
 	const char *file;
 	RListIter *iter;
 	RList *files = r_sys_dir (path);
 	const bool needs_slash = !r_str_endswith (url, "/");
+	char *body = NULL;
 	R_LOG_INFO ("Listing directory %s", path);
+	// Start at the current origin even when the path begins with two slashes.
+	if (!r_strbuf_append (&href, "<a href=\"/.") || !r_strbuf_append_html (&href, url)
+			|| (needs_slash && !r_strbuf_append (&href, "/")) || !r_strbuf_append (&sb, "<html><body>\n")) {
+		goto done;
+	}
+	const char *prefix = r_strbuf_get (&href);
+	const size_t prefix_len = r_strbuf_length (&href);
 	r_list_foreach (files, iter, file) {
 		if (file[0] == '.') {
 			continue;
 		}
-		// Start at the current origin even when the path begins with two slashes.
-		r_strbuf_append (sb, "<a href=\"/.");
-		html_append_escaped (sb, url);
-		if (needs_slash) {
-			r_strbuf_append (sb, "/");
+		if (!r_strbuf_append_n (&sb, prefix, prefix_len) || !r_strbuf_append_html (&sb, file)
+				|| !r_strbuf_append (&sb, "\">") || !r_strbuf_append_html (&sb, file)
+				|| !r_strbuf_append (&sb, "</a><br />\n")) {
+			goto done;
 		}
-		html_append_escaped (sb, file);
-		r_strbuf_append (sb, "\">");
-		html_append_escaped (sb, file);
-		r_strbuf_append (sb, "</a><br />\n");
 	}
+	if (r_strbuf_append (&sb, "</body></html>\n")) {
+		body = r_strbuf_drain_nofree (&sb);
+	}
+done:
 	r_list_free (files);
-	r_strbuf_append (sb, "</body></html>\n");
-	return r_strbuf_drain (sb);
+	r_strbuf_fini (&href);
+	r_strbuf_fini (&sb);
+	return body;
 }
 
 #if R2__UNIX__ && !__wasi__

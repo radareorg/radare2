@@ -341,6 +341,45 @@ R_API bool r_strbuf_append_n(RStrBuf *sb, const char *s, size_t l) {
 	return true;
 }
 
+R_API bool r_strbuf_append_html(RStrBuf *sb, R_NOALIAS const char *R_NULLABLE text) {
+	R_RETURN_VAL_IF_FAIL (sb, false);
+	if (!text) {
+		return true;
+	}
+	while (*text) {
+		const size_t plain = strcspn (text, "&<>\"'");
+		if (plain && !r_strbuf_append_n (sb, text, plain)) {
+			return false;
+		}
+		text += plain;
+		bool ok;
+		switch (*text) {
+		case '&':
+			ok = r_strbuf_append_n (sb, "&amp;", sizeof ("&amp;") - 1);
+			break;
+		case '<':
+			ok = r_strbuf_append_n (sb, "&lt;", sizeof ("&lt;") - 1);
+			break;
+		case '>':
+			ok = r_strbuf_append_n (sb, "&gt;", sizeof ("&gt;") - 1);
+			break;
+		case '"':
+			ok = r_strbuf_append_n (sb, "&quot;", sizeof ("&quot;") - 1);
+			break;
+		case '\'':
+			ok = r_strbuf_append_n (sb, "&#39;", sizeof ("&#39;") - 1);
+			break;
+		default:
+			return true;
+		}
+		if (!ok) {
+			return false;
+		}
+		text++;
+	}
+	return true;
+}
+
 R_API bool r_strbuf_appendf(RStrBuf *sb, const char *fmt, ...) {
 	va_list ap;
 
