@@ -24,32 +24,32 @@ R_API char *r_base32_encode(const ut8 *data, size_t input_length, size_t *output
 		return NULL;
 	}
 
-	size_t i, j, index;
-	int current_byte, next_byte;
-	for (i = 0, j = 0; i < input_length;) {
-		current_byte = data[i++] << 8;
-		if (i < input_length) current_byte |= data[i++];
-		current_byte <<= 8;
-		if (i < input_length) current_byte |= data[i++];
-		current_byte <<= 8;
-		if (i < input_length) current_byte |= data[i++];
-		current_byte <<= 8;
-		if (i < input_length) current_byte |= data[i++];
-
+	size_t i = 0;
+	size_t j = 0;
+	while (i < input_length) {
+		ut64 block = 0;
+		size_t count = 0;
+		size_t index;
+		for (index = 0; index < 5; index++) {
+			block <<= 8;
+			if (i < input_length) {
+				block |= data[i++];
+				count++;
+			}
+		}
+		const size_t chars = (count * 8 + 4) / 5;
 		for (index = 0; index < 8; index++) {
-			next_byte = (current_byte & 0xF8000000) >> 27;
-			encoded_data[j++] = base32_alphabet[next_byte];
-			current_byte <<= 5;
+			if (index < chars) {
+				encoded_data[j++] = base32_alphabet[(block >> (35 - index * 5)) & 0x1f];
+			} else {
+				encoded_data[j++] = base32_padding;
+			}
 		}
 	}
-
-	while (j < encoded_size) {
-		encoded_data[j++] = base32_padding;
-	}
-	encoded_data[encoded_size] = '\0';
+	encoded_data[j] = '\0';
 
 	if (output_length) {
-		*output_length = encoded_size;
+		*output_length = j;
 	}
 	return encoded_data;
 }
@@ -59,33 +59,61 @@ R_API ut8 *r_base32_decode(const char *data, size_t input_length, size_t *output
 		return NULL;
 	}
 
-	size_t decoded_size = input_length * 5 / 8;
-	unsigned char *decoded_data = (unsigned char *)malloc (decoded_size);
+	ut8 *decoded_data = (ut8 *)malloc (input_length / 8 * 5 + 1);
 	if (!decoded_data) {
 		return NULL;
 	}
 
-	size_t i, j, index;
-	int current_byte, next_byte;
-	for (i = 0, j = 0; i < input_length;) {
-		current_byte = 0;
-		for (index = 0; index < 8 && i < input_length; index++) {
-			next_byte = base32_char_index (toupper (data[i++]));
-			if (next_byte == -1) {
+	size_t i;
+	size_t j = 0;
+	for (i = 0; i < input_length; i += 8) {
+		ut64 block = 0;
+		size_t chars = 0;
+		size_t index;
+		for (index = 0; index < 8; index++) {
+			const char c = data[i + index];
+			if (c == base32_padding) {
+				// padding is only valid at the end of the last group
+				if (i + 8 != input_length || index < 2) {
+					free (decoded_data);
+					return NULL;
+				}
+				break;
+			}
+			const int value = base32_char_index (toupper ((ut8)c));
+			if (value == -1) {
 				free (decoded_data);
 				return NULL;
 			}
-			current_byte = (current_byte << 5) | next_byte;
+			block = (block << 5) | value;
+			chars++;
 		}
-
-		for (index = 0; index < 5; index++) {
-			decoded_data[j++] = (current_byte & 0xFF000000) >> 24;
-			current_byte <<= 8;
+		for (index = chars; index < 8; index++) {
+			if (data[i + index] != base32_padding) {
+				free (decoded_data);
+				return NULL;
+			}
+			block <<= 5;
+		}
+		size_t bytes;
+		switch (chars) {
+		case 2: bytes = 1; break;
+		case 4: bytes = 2; break;
+		case 5: bytes = 3; break;
+		case 7: bytes = 4; break;
+		case 8: bytes = 5; break;
+		default:
+			free (decoded_data);
+			return NULL;
+		}
+		for (index = 0; index < bytes; index++) {
+			decoded_data[j++] = (block >> (32 - index * 8)) & 0xff;
 		}
 	}
+	decoded_data[j] = 0;
 
 	if (output_length) {
-		*output_length = decoded_size;
+		*output_length = j;
 	}
 	return decoded_data;
 }
