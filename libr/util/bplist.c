@@ -132,7 +132,7 @@ static bool parse_uint_node(RBPlist *bplist, const char **bnode, ut8 size) {
 #endif
 	ut64 intval = UINT_TO_HOST (*bnode, size);
 	(*bnode) += size;
-	pj_i (bplist->pj, intval);
+	pj_N (bplist->pj, (st64)intval);
 	// printf (" %lld", intval);
 	return true;
 }
@@ -255,7 +255,7 @@ static bool parse_uid_node(RBPlist *bplist, const char **bnode, ut8 size) {
 	}
 
 	(*bnode) += size;
-	pj_n (bplist->pj, (int)intval);
+	pj_n (bplist->pj, (ut64)intval);
 	return true;
 }
 
