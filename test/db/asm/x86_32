@@ -98,6 +98,11 @@ d "ja 6" 0f8700000000
 d "jae 6" 0f8300000000
 d "jb 6" 0f8200000000
 d "jbe 6" 0f8600000000
+a "mov ds, ax" 8ed8
+a "mov es, bx" 8ec3
+a "mov ss, ax" 8ed0
+a "mov gs, cx" 8ee9
+a "mov fs, word [ecx + 4]" 8e6104
 d "je 6" 0f8400000000
 d "jg 6" 0f8f00000000
 d "jge 6" 0f8d00000000
