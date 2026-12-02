@@ -4814,7 +4814,7 @@ reread:
 			break;
 		}
 		RVecRefSearchAddr targets;
-		const char *args = r_str_trim_head_ro (input + 2);
+		const char *args = r_str_trim_head_ro (input[1]? input + 2: input + 1);
 		switch (input[1]) {
 		case 'a': // "/ra"
 		case 'c': // "/rc"
@@ -5494,6 +5494,10 @@ reread:
 			r_cons_cmd_help (core->cons, help_msg_slash_wide_string);
 			break;
 		}
+		if (!input[1]) {
+			R_LOG_ERROR ("Missing keyword");
+			break;
+		}
 		if (input[2]) {
 			if (input[2] == '?') { // "/w?"
 				r_cons_cmd_help (core->cons, help_msg_slash_wide_string);
@@ -5547,7 +5551,11 @@ reread:
 	case ' ': // "/ " search string
 		{
 			const int distance = r_config_get_i (core->config, "search.distance");
-			inp = strdup (input + 1 + ignorecase + (param.outmode == R_MODE_JSON ? 1 : 0));
+			const char *keyword = input + 1 + ignorecase;
+			if (param.outmode == R_MODE_JSON && *keyword) {
+				keyword++;
+			}
+			inp = strdup (keyword);
 			len = r_str_unescape (inp);
 			r_search_reset (core->search, R_SEARCH_KEYWORD);
 			r_search_set_distance (core->search, distance);
