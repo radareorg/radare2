@@ -1329,6 +1329,7 @@ RList *r_bin_wasm_get_sections(RBinWasmObj *bin) {
 		default:
 			R_LOG_ERROR ("unknown section id: %d", ptr->id);
 			r_buf_seek (b, ptr->size - 1, R_BUF_CUR);
+			free (ptr);
 			continue;
 		}
 		if (ptr->offset + (ut64)ptr->size - 1 > bound) {
@@ -1344,7 +1345,7 @@ RList *r_bin_wasm_get_sections(RBinWasmObj *bin) {
 		}
 		r_buf_seek (b, ptr->payload_len, R_BUF_CUR);
 		if (!r_list_append (ret, ptr)) {
-			free (ptr);
+			wasm_sec_free (ptr);
 			// should it jump to beach?
 		}
 		ptr = NULL;
@@ -1353,7 +1354,7 @@ RList *r_bin_wasm_get_sections(RBinWasmObj *bin) {
 	return ret;
 beach:
 	R_LOG_ERROR ("beach sections");
-	free (ptr);
+	wasm_sec_free (ptr);
 	return ret;
 }
 
