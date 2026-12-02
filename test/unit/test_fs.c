@@ -370,6 +370,78 @@ static bool test_r_fs_ntfs_attribute_list_real_size_overflow(void) {
 	mu_end;
 }
 
+static ut8 *ntfs_alst_image(ut32 first_type, ut16 first_len, ut16 last_off) {
+	const ut32 list_off = 0x98, value_off = list_off + 0x18;
+	ut8 *img = calloc (1, 0x21000);
+	memcpy (img + 3, "NTFS    ", 8);
+	r_write_le16 (img + 0x0b, 512);
+	img[0x0d] = 1;
+	r_write_le64 (img + 0x30, 32);
+	img[0x40] = 0xf6;
+	img[0x44] = 1;
+	ut8 *rec = img + 32 * 512;
+	memcpy (rec, "FILE", 4);
+	r_write_le16 (rec + 4, 0x30);
+	r_write_le16 (rec + 6, 3);
+	r_write_le16 (rec + 0x14, 0x38);
+	r_write_le16 (rec + 0x16, 1);
+	// non-resident $DATA with two runs
+	ut8 *data = rec + 0x38;
+	r_write_le32 (data, 0x80);
+	r_write_le32 (data + 4, list_off - 0x38);
+	data[8] = 1;
+	r_write_le16 (data + 0x20, 0x40);
+	const ut8 runs[] = { 0x81, 1, 0x44, 0x33, 0x22, 0x11, 0, 0, 0, 0, 0x82, 100, 0, 0xfd, 0x0d, 0x1f, 0x30, 0, 0, 0, 0 };
+	memcpy (data + 0x40, runs, sizeof (runs));
+	// resident $ATTRIBUTE_LIST ending at the end of the record
+	ut8 *list = rec + list_off;
+	r_write_le32 (list, 0x20);
+	r_write_le32 (list + 4, 1024 - list_off);
+	r_write_le32 (list + 0x10, 1024 - value_off);
+	r_write_le16 (list + 0x14, 0x18);
+	r_write_le32 (rec + value_off, first_type);
+	r_write_le16 (rec + value_off + 4, first_len);
+	r_write_le64 (rec + value_off + 8, ST64_MAX);
+	// the $DATA entry at last_off is cut off by the end of the record
+	ut8 entry[0x20] = { 0x80, 0, 0, 0, 0x20 };
+	r_write_le64 (entry + 8, ST64_MAX);
+	memcpy (rec + last_off, entry, 1024 - last_off);
+	memcpy (rec + 0x32, rec + 510, 2);
+	memcpy (rec + 0x34, rec + 1022, 2);
+	rec[0x30] = rec[510] = rec[1022] = 1;
+	rec[0x31] = rec[511] = rec[1023] = 0;
+	return img;
+}
+
+static bool test_r_fs_ntfs_attribute_list_entry_bounds(void) {
+#if WITH_GPL
+	const struct {
+		ut32 first_type;
+		ut16 first_len;
+		ut16 last_off;
+	} cases[] = {
+		{ 0x10, 0x3f8 - 0xb0, 0x3f8 }, // first $DATA entry cut off
+		{ 0x10, 0x3e9 - 0xb0, 0x3e9 }, // first $DATA entry cut off
+		{ 0x80, 0x3f4 - 0xb0, 0x3f4 }, // second $DATA entry cut off
+		{ 0x10, 0, 0x3f8 }, // entry that does not advance the walk
+	};
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		ut8 *img = ntfs_alst_image (cases[i].first_type, cases[i].first_len, cases[i].last_off);
+		RIO *io = r_io_new ();
+		RFS *fs = r_fs_new ();
+		r_io_bind (io, &fs->iob);
+		mu_assert_notnull (r_io_open (io, "malloc://0x21000", R_PERM_RW, 0), "open ntfs image");
+		r_io_write_at (io, 0, img, 0x21000);
+		mu_assert_null (r_fs_mount (fs, "ntfs", "/mnt", 0), "reject $MFT attribute list entries past its end");
+		r_fs_free (fs);
+		r_io_free (io);
+		free (img);
+	}
+#endif
+	mu_end;
+}
+
 static bool test_r_fs_sfs_unterminated_names(void) {
 	const int bs = 512;
 	const int imgsz = 8192;
@@ -413,6 +485,7 @@ int all_tests(void) {
 	mu_run_test (test_r_fs_bfs_read_whole_file);
 	mu_run_test (test_r_fs_ntfs_fixup_bounds);
 	mu_run_test (test_r_fs_ntfs_attribute_list_real_size_overflow);
+	mu_run_test (test_r_fs_ntfs_attribute_list_entry_bounds);
 	mu_run_test (test_r_fs_sfs_unterminated_names);
 	return tests_passed != tests_run;
 }

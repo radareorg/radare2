@@ -98,12 +98,21 @@ static bool attr_fits(const char *pa, const char *end) {
 	return pa[8] || (grub_uint64_t)u16at (pa, 0x14) + u32at (pa, 0x10) <= alen;
 }
 
+// an $ATTRIBUTE_LIST entry is used up to offset 0x1a and must advance the walk
+static bool alst_entry_fits(const char *pa, const char *end) {
+	if (pa >= end || end - pa < 0x1a) {
+		return false;
+	}
+	const grub_uint16_t elen = u16at (pa, 4);
+	return elen >= 0x1a && elen <= end - pa;
+}
+
 static char *
 find_attr(struct grub_ntfs_attr *at, unsigned char attr) {
 	const grub_size_t mft_bytes = at->mft->data->mft_size << BLK_SHR;
 	if (at->flags & AF_ALST) {
 retry:
-		while (at->attr_nxt < at->attr_end) {
+		while (alst_entry_fits (at->attr_nxt, at->attr_end)) {
 			at->attr_cur = at->attr_nxt;
 			at->attr_nxt += u16at (at->attr_cur, 4);
 			if (((unsigned char)*at->attr_cur == attr) || (attr == 0)) {
@@ -196,13 +205,13 @@ retry:
 			at->attr_end = at->attr_end + u32at (pa, 4);
 		}
 		at->flags |= AF_ALST;
-		while (at->attr_nxt < at->attr_end) {
+		while (alst_entry_fits (at->attr_nxt, at->attr_end)) {
 			if (((unsigned char)*at->attr_nxt == attr) || (attr == 0)) {
 				break;
 			}
 			at->attr_nxt += u16at (at->attr_nxt, 4);
 		}
-		if (at->attr_nxt >= at->attr_end) {
+		if (!alst_entry_fits (at->attr_nxt, at->attr_end)) {
 			return NULL;
 		}
 
@@ -213,7 +222,7 @@ retry:
 			v32at (pa, 0x10) = at->mft->data->mft_start;
 			v32at (pa, 0x14) = at->mft->data->mft_start + 1;
 			pa = at->attr_nxt + u16at (pa, 4);
-			while (pa < at->attr_end) {
+			while (alst_entry_fits (pa, at->attr_end)) {
 				if ((unsigned char)*pa != attr) {
 					break;
 				}
@@ -476,7 +485,7 @@ read_attr(struct grub_ntfs_attr *at, char *dest, grub_disk_addr_t ofs, grub_size
 
 		vcn = grub_divmod64 (ofs, at->mft->data->spc << BLK_SHR, 0);
 		pa = at->attr_nxt + u16at (at->attr_nxt, 4);
-		while (pa < at->attr_end) {
+		while (alst_entry_fits (pa, at->attr_end)) {
 			if ((unsigned char)*pa != attr) {
 				break;
 			}
