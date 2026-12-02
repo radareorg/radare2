@@ -11,6 +11,22 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=6502 function analysis keeps leading flag instructions
+FILE=malloc://0x100
+ARGS=-a 6502
+CMDS=<<EOF
+wx 78d8ea60 @ 0x10
+wx ea60 @ 0x20
+af @ 0x10
+af @ 0x20
+afl~[0]
+EOF
+EXPECT=<<EOF
+0x00000010
+0x00000021
+EOF
+RUN
+
 NAME=6502 zignature mask of a truncated instruction
 FILE=malloc://1024
 ARGS=-a 6502
@@ -35,10 +51,12 @@ FILE=bins/vsf/c64-rambo2-norom.vsf
 CMDS=<<EOF
 aaa
 zg
-z~?
+zq~^0x~entry0:~[1]
+?v `aflc`-`zk~?`
 EOF
 EXPECT=<<EOF
-2499
+entry0:
+0x0
 EOF
 RUN
 

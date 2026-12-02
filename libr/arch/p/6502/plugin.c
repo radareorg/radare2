@@ -366,8 +366,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xd8: // cld
 	case 0xb8: // clv
 		op->cycles = 2;
-		// FIXME: what opcode for this?
-		op->type = R_ANAL_OP_TYPE_NOP;
+		op->type = R_ANAL_OP_TYPE_MOV;
 		_6502_anal_esil_flags (op, data[0]);
 		break;
 	// BIT
