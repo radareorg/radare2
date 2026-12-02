@@ -322,6 +322,48 @@ static int dform_uimm(RArchSession *s, RAnalOp *op, const char *args, int opcd) 
 	return emit_word (s, op, enc_d (opcd, rs, ra, (int)uimm));
 }
 
+/* M-form rotate: |opcd 6|RS 5|RA 5|SH/RB 5|MB 5|ME 5|Rc 1|
+ * The destination is RA; by_reg selects RB (rlwnm) over an immediate SH. */
+static int mform_rot(RArchSession *s, RAnalOp *op, const char *args, int opcd, bool by_reg, int rc) {
+	const char *p = args;
+	REQ_REG (ra);
+	REQ_COMMA ();
+	REQ_REG (rs);
+	REQ_COMMA ();
+	st64 sh;
+	if (by_reg) {
+		sh = parse_reg (&p);
+		if (sh < 0) {
+			return -1;
+		}
+	} else if (!parse_imm (&p, &sh) || sh < 0 || sh > 31) {
+		return -1;
+	}
+	REQ_COMMA ();
+	REQ_IMM (mb);
+	REQ_COMMA ();
+	REQ_IMM (me);
+	if (mb < 0 || mb > 31 || me < 0 || me > 31) {
+		return -1;
+	}
+	return emit_word (s, op, ((ut32)opcd << 26) | ((rs & 0x1f) << 21) | ((ra & 0x1f) << 16) |
+		(((int)sh & 0x1f) << 11) | (((int)mb & 0x1f) << 6) | (((int)me & 0x1f) << 1) | (rc & 1));
+}
+
+/* twi/tdi TO, RA, SIMM: the TO mask goes in the RT slot. */
+static int trap_imm(RArchSession *s, RAnalOp *op, const char *args, int opcd) {
+	const char *p = args;
+	REQ_IMM (to);
+	REQ_COMMA ();
+	REQ_REG (ra);
+	REQ_COMMA ();
+	REQ_IMM (simm);
+	if (to < 0 || to > 31 || simm < -0x8000 || simm > 0x7fff) {
+		return -1;
+	}
+	return emit_word (s, op, enc_d (opcd, (int)to, ra, (int)simm));
+}
+
 /* Shared DS-form load/store body. 64-bit only; displacement must be 4-aligned. */
 static int dsform_ls(RArchSession *s, RAnalOp *op, const char *args, int opcd, int xo) {
 	if (s->config->bits != 64) {
@@ -445,6 +487,16 @@ static int h_xori(RArchSession *s, RAnalOp *op, const char *args)   { return dfo
 static int h_xoris(RArchSession *s, RAnalOp *op, const char *args)  { return dform_uimm (s, op, args, 27); }
 static int h_andi_(RArchSession *s, RAnalOp *op, const char *args)  { return dform_uimm (s, op, args, 28); }
 static int h_andis_(RArchSession *s, RAnalOp *op, const char *args) { return dform_uimm (s, op, args, 29); }
+
+static int h_rlwinm(RArchSession *s, RAnalOp *op, const char *args)  { return mform_rot (s, op, args, 21, false, 0); }
+static int h_rlwinm_(RArchSession *s, RAnalOp *op, const char *args) { return mform_rot (s, op, args, 21, false, 1); }
+static int h_rlwimi(RArchSession *s, RAnalOp *op, const char *args)  { return mform_rot (s, op, args, 20, false, 0); }
+static int h_rlwimi_(RArchSession *s, RAnalOp *op, const char *args) { return mform_rot (s, op, args, 20, false, 1); }
+static int h_rlwnm(RArchSession *s, RAnalOp *op, const char *args)   { return mform_rot (s, op, args, 23, true, 0); }
+static int h_rlwnm_(RArchSession *s, RAnalOp *op, const char *args)  { return mform_rot (s, op, args, 23, true, 1); }
+
+static int h_twi(RArchSession *s, RAnalOp *op, const char *args) { return trap_imm (s, op, args, 3); }
+static int h_tdi(RArchSession *s, RAnalOp *op, const char *args) { return trap_imm (s, op, args, 2); }
 
 /* DS-form loads/stores are 64-bit only and require a 4-aligned displacement. */
 static int h_ld(RArchSession *s, RAnalOp *op, const char *args)   { return dsform_ls (s, op, args, 58, 0); }
@@ -662,6 +714,14 @@ static const struct {
 	{ "lis",   h_lis },
 	{ "addi",  h_addi },
 	{ "addis", h_addis },
+	{ "rlwinm",  h_rlwinm },
+	{ "rlwinm.", h_rlwinm_ },
+	{ "rlwimi",  h_rlwimi },
+	{ "rlwimi.", h_rlwimi_ },
+	{ "rlwnm",   h_rlwnm },
+	{ "rlwnm.",  h_rlwnm_ },
+	{ "twi",    h_twi },
+	{ "tdi",    h_tdi },
 	{ "ori",   h_ori },
 	{ "lwz",   h_lwz },
 	{ "stw",   h_stw },
