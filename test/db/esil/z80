@@ -331,6 +331,42 @@ EXPECT=<<EOF2
 EOF2
 RUN
 
+NAME=Z80 DAA adjusts the low digit after a subtraction
+FILE=malloc://0x10000
+CMDS=<<EOF2
+e asm.arch=z80
+aei
+wx 27
+ar a=0x1c
+ar f=2
+aes
+ar a
+ar f
+EOF2
+EXPECT=<<EOF2
+0x00000016
+0x00000002
+EOF2
+RUN
+
+NAME=Z80 DAA adjusts both digits and sets carry after a subtraction
+FILE=malloc://0x10000
+CMDS=<<EOF2
+e asm.arch=z80
+aei
+wx 27
+ar a=0xed
+ar f=2
+aes
+ar a
+ar f
+EOF2
+EXPECT=<<EOF2
+0x00000087
+0x00000087
+EOF2
+RUN
+
 NAME=Z80 CPL sets both half-carry and subtract flags
 FILE=malloc://0x10000
 CMDS=<<EOF2
