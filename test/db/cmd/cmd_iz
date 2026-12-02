@@ -288,7 +288,7 @@ NAME=iz utf16le
 BROKEN=1
 FILE=bins/elf/strenc
 CMDS=<<EOF
-e str.escbslash=true
+e scr.str.escape=true
 iz~green
 iz~wall
 EOF
@@ -301,7 +301,7 @@ RUN
 NAME=iz/izz utf32le
 FILE=bins/elf/strenc
 CMDS=<<EOF
-e str.escbslash=true
+e scr.str.escape=true
 iz~cyan
 iz~Mountain
 izz~Linux_wide
@@ -313,12 +313,12 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=str.escbslash and iz
+NAME=scr.str.escape and iz
 FILE=bins/elf/strenc
 CMDS=<<EOF
-e str.escbslash=true
+e scr.str.escape=true
 iz~Linux_wide
-e str.escbslash=false
+e scr.str.escape=false
 iz~Linux_wide
 EOF
 EXPECT=<<EOF
@@ -353,10 +353,10 @@ CMDS=<<EOF
 wz QUVWXWYZ[\\]^_R
 px 16
 ?e
-e str.escbslash=false  # default
+e scr.str.escape=false  # default
 izz
 ?e
-e str.escbslash=true
+e scr.str.escape=true
 izz
 EOF
 EXPECT=<<EOF

@@ -243,7 +243,7 @@ e asm.bytes=0
 e asm.lines=0
 e asm.cmt.col=50
 e emu.str=true
-e scr.strconv=raw
+e scr.str.conv=raw
 e anal.cc=arm64
 e anal.vars.clobber=true
 af

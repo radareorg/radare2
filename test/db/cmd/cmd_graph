@@ -330,7 +330,7 @@ e io.cache=true
 wx c2a2c2a2c2a2 @ 0x80510
 e bin.str.enc=utf8
 agf
-e scr.strconv=asciidot
+e scr.str.conv=asciidot
 agf
 EOF
 EXPECT=<<EOF

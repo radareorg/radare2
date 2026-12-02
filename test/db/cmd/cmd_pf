@@ -978,11 +978,11 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=pf z, scr.strconv and str.escbslash
+NAME=pf z, scr.str.conv and scr.str.escape
 FILE=malloc://512
 CMDS=<<EOF
 wz \x7fabc\\123\n
-(print strconv escbslash; e scr.strconv=$0; e str.escbslash=$1; pf z)
+(print strconv escbslash; e scr.str.conv=$0; e scr.str.escape=$1; pf z)
 .(print asciiesc false)
 .(print asciiesc true)
 .(print asciidot false)

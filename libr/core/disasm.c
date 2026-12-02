@@ -5923,7 +5923,7 @@ static bool myregread(REsil *esil, const char *name, ut64 *res, int *size) {
 static char *ds_getstring(RDisasmState *ds, const char *str, int len, const char **prefix) {
 	char *escstr = NULL;
 	*prefix = "";
-	const char *strconv = r_config_get (ds->core->config, "scr.strconv");
+	const char *strconv = r_config_get (ds->core->config, "scr.str.conv");
 	if (R_STR_ISNOTEMPTY (strconv)) {
 		if (strstr (strconv, "esc")) {
 			escstr = ds_esc_str (ds, str, (int)len, prefix, false);
@@ -6291,7 +6291,7 @@ static void print_fcn_arg(RCore *core, int nth, const RAnalFuncArg *arg, int asm
 		char *res = NULL;
 		char *safe_name = r_str_sanitize_r2 (arg->name);
 		const bool is_z = !strcmp (fmt, "z");
-		const char *strconv = is_z ? r_config_get (core->config, "scr.strconv") : NULL;
+		const char *strconv = is_z ? r_config_get (core->config, "scr.str.conv") : NULL;
 		if (is_z && strconv && strstr (strconv, "raw")) { // TODO. raw or none?
 			// dupe from ds_getstring
 			char *s = r_core_cmd_strf (core, "prz@0x%08"PFMT64x, addr);

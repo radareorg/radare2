@@ -690,7 +690,7 @@ CMDS=<<EOF
 pd 1 @ 0x140001034
 pd 1 @ 0x140001070
 ?e --
-e str.escbslash=false
+e scr.str.escape=false
 e asm.cmt.right=true
 pd 1 @ 0x140001004
 pd 1 @ 0x140001010
@@ -860,11 +860,11 @@ FILE=bins/elf/strenc
 CMDS=<<EOF
 e asm.bytes=false
 e asm.cmt.off=false
-e str.escbslash=true
+e scr.str.escape=true
 e bin.str.enc=latin1
-e scr.strconv=asciiesc
+e scr.str.conv=asciiesc
 pd 1 @ 0x0040169d
-e scr.strconv=asciidot
+e scr.str.conv=asciidot
 pd 1 @ 0x0040169d
 e asm.sub.names=false
 e asm.noisy=false
@@ -897,7 +897,7 @@ f str.ABCD 4 @ 2
 f str.ABCDEFGH 8 @ 2
 e asm.cmt.off=true
 e asm.bytes=false
-e scr.strconv=esc
+e scr.str.conv=esc
 pd 1
 EOF
 EXPECT=<<EOF
@@ -914,7 +914,7 @@ f str.AB_wide 6 @ 2
 f str.ABCD_wide 10 @ 2
 e asm.cmt.off=true
 e asm.bytes=false
-e scr.strconv=esc
+e scr.str.conv=esc
 e bin.str.enc=utf16le
 pd 1
 EOF
@@ -945,7 +945,7 @@ CMDS=<<EOF
 e asm.bytes=false
 e asm.sub.names=false
 e asm.noisy=false
-e str.escbslash=true
+e scr.str.escape=true
 e bin.str.enc=utf8
 pd 1 @ 0x00401693
 e bin.str.enc=latin1
@@ -966,7 +966,7 @@ CMDS=<<EOF
 e asm.bytes=false
 e asm.sub.names=false
 e asm.noisy=false
-e str.escbslash=true
+e scr.str.escape=true
 e bin.str.enc=guess
 pd 1 @ 0x004016ac
 e asm.sub.names=true
@@ -998,7 +998,7 @@ FILE=bins/elf/strenc
 CMDS=<<EOF
 e asm.bytes=false
 e asm.cmt.off=false
-e str.escbslash=true
+e scr.str.escape=true
 e bin.str.enc=utf16le
 pd 1 @ 0x004016de
 e bin.str.enc=utf32le
@@ -1045,7 +1045,7 @@ e asm.sub.names=false
 e asm.noisy=false
 e asm.bytes=false
 e asm.cmt.off=false
-e str.escbslash=true
+e scr.str.escape=true
 (test_str.enc enc; e bin.str.enc=$0; e bin.str.enc)
 .(test_str.enc guess)
 .(test_str.enc utf-8)
@@ -1094,7 +1094,7 @@ FILE=bins/pe/testapp-msvc64.exe
 CMDS=<<EOF
 e asm.sub.names=false
 e asm.noisy=false
-e str.escbslash=false
+e scr.str.escape=false
 e asm.cmt.right=true
 pd 1 @ 0x140001010
 pd 1 @ 0x140001028
@@ -1125,7 +1125,7 @@ FILE=bins/pe/testapp-msvc64.exe
 CMDS=<<EOF
 e asm.sub.names=false
 e asm.noisy=true
-e str.escbslash=false
+e scr.str.escape=false
 e asm.cmt.right=true
 pd 1 @ 0x140001010
 e asm.cmt.right=false
@@ -1175,7 +1175,7 @@ NAME=asm.cmt.off
 FILE=bins/pe/testapp-msvc64.exe
 CMDS=<<EOF
 e asm.noisy=false
-e str.escbslash=false
+e scr.str.escape=false
 e asm.sub.names=true
 e asm.cmt.off=false
 pd 1 @ 0x140001010
@@ -1369,7 +1369,7 @@ aaa
 e asm.cmt.right=0
 e scr.colors=1
 e scr.html=1
-e str.escbslash=1
+e scr.str.escape=1
 pdJ 1 @ 0x08048532
 EOF
 EXPECT=<<EOF
@@ -1929,7 +1929,7 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=pdJ with backslashes, quotation marks, str.escbslash and bin.str.enc
+NAME=pdJ with backslashes, quotation marks, scr.str.escape and bin.str.enc
 FILE=malloc://512
 CMDS=<<EOF
 e io.cache=true
@@ -1941,10 +1941,10 @@ s 0x1000
 f ansi_str
 s 0x2000
 "wa mov eax, 0x1000"
-e str.escbslash=true
+e scr.str.escape=true
 pd 1
 pdJ 1
-e str.escbslash=false
+e scr.str.escape=false
 pd 1
 pdJ 1
 s 0x3000
@@ -1959,10 +1959,10 @@ e bin.str.enc=latin1
 pd 1
 pdJ 1
 e bin.str.enc=utf16le
-e str.escbslash=true
+e scr.str.escape=true
 pd 1
 pdJ 1
-e str.escbslash=false
+e scr.str.escape=false
 pd 1
 pdJ 1
 EOF

@@ -1752,7 +1752,7 @@ static bool cb_cfgsanbox(void *user, void *data) {
 	return (!node->i_value && ret)? 0: 1;
 }
 
-static bool cb_str_escbslash(void *user, void *data) {
+static bool cb_scr_str_escape(void *user, void *data) {
 	RCore *core = (RCore *)user;
 	RConfigNode *node = (RConfigNode *)data;
 	core->print->esc_bslash = node->i_value;
@@ -2978,15 +2978,15 @@ static bool cb_scrflush(void *user, void *data) {
 	return true;
 }
 
-static bool cb_scrstrconv(void *user, void *data) {
+static bool cb_scr_str_conv(void *user, void *data) {
 	RCore *core = (RCore *)user;
 	RConfigNode *node = (RConfigNode *)data;
 	if (*node->value == '?') {
 		if (strlen (node->value) > 1 && node->value[1] == '?') {
 			RCore *core = (RCore *)user;
 			r_cons_printf (core->cons,
-				"Valid values for scr.strconv:\n"
-				"  asciiesc  convert to ascii with non-ascii chars escaped (see str.escbslash)\n"
+				"Valid values for scr.str.conv:\n"
+				"  asciiesc  convert to ascii with non-ascii chars escaped (see scr.str.escape)\n"
 				"  asciidot  non-printable chars are represented with a dot\n"
 				"  pascal    takes the first byte as the length for the string\n"
 				"  raw       perform no conversion from non-ascii chars\n");
@@ -5093,17 +5093,15 @@ R_API int r_core_config_init(RCore *core) {
 	SETB ("scr.hist.save", "true", "always save history on exit");
 #endif
 	SETICB ("scr.hist.size", R_LINE_HISTSIZE, &cb_scr_histsize, "set input lines history size");
-	n = NODECB ("scr.strconv", "asciiesc", &cb_scrstrconv); // TODO: move this into asm. or sthg else?
+	n = NODECB ("scr.str.conv", "asciiesc", &cb_scr_str_conv);
 	SETDESC (n, "convert string before display");
 	SETOPTIONS (n, "asciiesc", "asciidot", "raw", "pascal", NULL); // TODO: add ebcdic here and other charset plugins here!!
+	SETCB ("scr.str.escape", "false", &cb_scr_str_escape, "escape literal backslashes in displayed strings");
 	SETB ("scr.confirmquit", "false", "Confirm on quit");
 	SETB ("scr.progressbar", "false", "display a progress bar when running scripts.");
 	n = NODECB ("scr.clippy", "clippy", &cb_scrclippy);
 	SETDESC (n, "default clippy avatar for ?E command");
 	SETOPTIONS (n, "clippy", "orangg", "croco", "cybercat", "mini", NULL);
-
-	/* str */
-	SETCB ("str.escbslash", "false", &cb_str_escbslash, "escape the backslash"); // XXX this is the only var starting with 'str.'
 
 	/* search */
 	SETCB ("search.contiguous", "true", &cb_contiguous, "accept contiguous/adjacent search hits");

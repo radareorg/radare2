@@ -916,7 +916,7 @@ Csa @ 0x1400160a0
 Cs~gate
 Cs~ANSI
 ?e --
-e str.escbslash=true
+e scr.str.escape=true
 s 0x140016018
 Csa
 Cs*~`s:`
@@ -989,7 +989,7 @@ RUN
 NAME=Cs8
 FILE=bins/elf/strenc
 CMDS=<<EOF
-e str.escbslash=true
+e scr.str.escape=true
 s 0x004021ff
 Cs*~`s:`
 Cs.
@@ -1030,16 +1030,16 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=str.escbslash and Cs
+NAME=scr.str.escape and Cs
 FILE=bins/pe/testapp-msvc64.exe
 CMDS=<<EOF
 s 0x140016000
 Csa
-e str.escbslash=true
+e scr.str.escape=true
 Cs.
 Cs..
 pd 1
-e str.escbslash=false
+e scr.str.escape=false
 Cs.
 Cs..
 pd 1

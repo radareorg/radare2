@@ -770,7 +770,7 @@ RUN
 NAME=wz esc seqs
 FILE=malloc://512
 CMDS=<<EOF
-e str.escbslash=true
+e scr.str.escape=true
 wz \a\b\t\n\v\f\r\e\\\x40\7\15\176
 izz~0x0
 px 16~0x0
