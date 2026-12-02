@@ -42,7 +42,7 @@ It is used by language server(ccls, clang, e.g.) to provide accurate code
 completion, syntax highlighting, and other intelligent code analysis features.
 
 If you haven't built the project yet, you can do the following:
-```
+```bash
 sudo apt-get install bear   # Debian/Ubuntu
 sudo zypper install Bear    # openSUSE
 bear -- ./sys/install.sh
