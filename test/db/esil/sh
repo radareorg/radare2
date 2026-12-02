@@ -1028,3 +1028,185 @@ EXPECT=<<EOF
 0x00012345
 EOF
 RUN
+NAME=TAS.B sets bit 7 and keeps the other bits
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 411b
+wx 01 @ 0x100
+dr r1=0x100
+dr sr=0
+aes
+p8 1 @ 0x100
+dr? sr
+EOF
+EXPECT=<<EOF
+81
+0x00000000
+EOF
+RUN
+
+NAME=TAS.B sets T when the byte was zero
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 411b
+wx 00 @ 0x100
+dr r1=0x100
+dr sr=0
+aes
+p8 1 @ 0x100
+dr? sr
+EOF
+EXPECT=<<EOF
+80
+0x00000001
+EOF
+RUN
+
+NAME=TAS.B clears T for a nonzero byte
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 411b
+wx 7f @ 0x100
+dr r1=0x100
+dr sr=1
+aes
+p8 1 @ 0x100
+dr? sr
+EOF
+EXPECT=<<EOF
+ff
+0x00000000
+EOF
+RUN
+
+NAME=MAC.L adds the 64 bit product to MAC
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 012f
+wv4 3 @ 0x100
+wv4 4294967294 @ 0x110
+dr r1=0x100
+dr r2=0x110
+dr sr=0
+dr mach=0
+dr macl=10
+aes
+dr? mach
+dr? macl
+dr? r1
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000004
+0x00000104
+EOF
+RUN
+
+NAME=MAC.L carries into MACH
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 012f
+wv4 65536 @ 0x100
+wv4 65536 @ 0x110
+dr r1=0x100
+dr r2=0x110
+dr sr=0
+dr mach=0
+dr macl=4294901760
+aes
+dr? mach
+dr? macl
+EOF
+EXPECT=<<EOF
+0x00000001
+0xffff0000
+EOF
+RUN
+
+NAME=MAC.L saturates to 48 bits when S is set
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 012f
+wv4 2147483647 @ 0x100
+wv4 2147483647 @ 0x110
+dr r1=0x100
+dr r2=0x110
+dr sr=2
+dr mach=32767
+dr macl=4294967295
+aes
+dr? mach
+dr? macl
+EOF
+EXPECT=<<EOF
+0x00007fff
+0xffffffff
+EOF
+RUN
+
+NAME=MAC.W adds the product to the 64 bit MAC
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 412f
+wv2 65535 @ 0x100
+wv2 3 @ 0x110
+dr r1=0x100
+dr r2=0x110
+dr sr=0
+dr mach=0
+dr macl=5
+aes
+dr? mach
+dr? macl
+dr? r1
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000002
+0x00000102
+EOF
+RUN
+
+NAME=MAC.W saturates MACL when S is set
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 412f
+wv2 32767 @ 0x100
+wv2 32767 @ 0x110
+dr r1=0x100
+dr r2=0x110
+dr sr=2
+dr mach=0
+dr macl=2147483647
+aes
+dr? macl
+EOF
+EXPECT=<<EOF
+0x7fffffff
+EOF
+RUN
+
