@@ -108,3 +108,46 @@ EXPECT=<<EOF
 0x20000000
 EOF
 RUN
+
+NAME=riscv64 atomics read the old value, update memory and sign-extend the word forms
+FILE=malloc://0x100
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+wx 2f25b600 2f250610 2f25b618 2f25b6c0 2f35b6a0
+aei
+aeim
+ar a2=0x80
+ar a1=3
+wv4 0xfffffffe @ 0x80
+aes
+ar a0
+p8 4 @ 0x80
+aes
+ar a0
+ar a1=0x55
+aes
+ar a0
+p8 4 @ 0x80
+wv4 0x80000000 @ 0x80
+ar a1=0x7fffffff
+aes
+ar a0
+p8 4 @ 0x80
+wv8 0xfffffffffffffffe @ 0x80
+ar a1=5
+aes
+ar a0
+p8 8 @ 0x80
+EOF
+EXPECT=<<EOF
+0xfffffffffffffffe
+01000000
+0x00000001
+0x00000000
+55000000
+0xffffffff80000000
+ffffff7f
+0xfffffffffffffffe
+0500000000000000
+EOF
+RUN
