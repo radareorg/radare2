@@ -2498,6 +2498,10 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 				i += (size == -1)? 1: size;
 				continue;
 			case 'P': // self-relative pointer reference
+				if (!arg[1]) {
+					R_LOG_ERROR ("Missing type after P in format");
+					goto beach;
+				}
 				tmp = 'P';
 				arg++;
 				break;
