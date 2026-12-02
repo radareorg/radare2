@@ -3370,6 +3370,41 @@ static int oples(RArchSession *a, ut8* data, const Opcode *op) {
 	return l;
 }
 
+// mov sreg, r/m16 is 8e /r, the other direction (8c) is handled in opmov
+static int opmov_to_seg(const Opcode *op, ut8 *data) {
+	const Operand *dst = &op->operands[0];
+	const Operand *src = &op->operands[1];
+	const int seg_cs = 1;
+	if (dst->reg < 0 || dst->reg > 5 || dst->reg == seg_cs) {
+		return -1;
+	}
+	ut8 tmp[16];
+	ut8 rex = 0;
+	int n;
+	tmp[0] = 0x8e;
+	if (src->type & OT_MEMORY) {
+		if (src->explicit_size && !(src->type & OT_WORD)) {
+			return -1;
+		}
+		n = encode_mem (tmp + 1, dst->reg, src, &rex);
+		if (n < 0) {
+			return -1;
+		}
+	} else if (src->type & OT_GPREG && !(src->type & (OT_BYTE | OT_QWORD))) {
+		tmp[1] = 0xc0 | (dst->reg & 7) << 3 | (src->reg & 7);
+		rex = src->extended? 1: 0;
+		n = 1;
+	} else {
+		return -1;
+	}
+	int l = 0;
+	if (rex) {
+		data[l++] = 0x40 | rex;
+	}
+	memcpy (data + l, tmp, n + 1);
+	return l + n + 1;
+}
+
 static int opmov(RArchSession *a, ut8 *data, const Opcode *op) {
 	int l = 0;
 	st64 offset = 0;
@@ -3378,6 +3413,10 @@ static int opmov(RArchSession *a, ut8 *data, const Opcode *op) {
 	int rex = 0;
 	ut64 immediate = 0;
 	const int bits = a->config->bits;
+	if (op->operands[0].type & OT_REGTYPE & OT_SEGMENTREG && !(op->operands[0].type & OT_MEMORY)
+			&& !(op->operands[1].type & OT_REGTYPE & OT_SEGMENTREG)) {
+		return opmov_to_seg (op, data);
+	}
 	if (op->operands[1].type & OT_CONSTANT) {
 #if 0
 		if (!op->operands[1].is_good_flag) {
