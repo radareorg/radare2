@@ -419,59 +419,46 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=cmp neq unchanged zf
+NAME=ARM32 CMP updates NZCV for equal and unequal operands
 FILE=malloc://0x200
+ARGS=-a arm -b 32
 CMDS=<<EOF
-e asm.arch=arm
-e asm.bits=32
 aei
 aeim
 aer sp=0x00108000
-.aer*
 wa cmp r1, 16
+
+?e Unequal with Z clear
 aes
 ?v cpsr & 0xf0000000
-EOF
-EXPECT=<<EOF
-0x80000000
-EOF
-RUN
 
-NAME=cmp neq changed zf
-FILE=malloc://0x200
-CMDS=<<EOF
-e asm.arch=arm
-e asm.bits=32
-aei
-aeim
-aer sp=0x00108000
+?e Unequal with Z set
+s 0; aeip
 aer cpsr=0xffffffff
-.aer*
-wa cmp r1, 16
 aes
 ?v cpsr & 0xf0000000
-EOF
-EXPECT=<<EOF
-0x80000000
-EOF
-RUN
 
-NAME=cmp eq unchanged zf
-FILE=malloc://0x200
-CMDS=<<EOF
-e asm.arch=arm
-e asm.bits=32
-aei
-aeim
-aer sp=0x00108000
+?e Equal with Z set
+s 0; aeip
 aer r1=0x10
 aer cpsr=0x40000000
-.aer*
-wa cmp r1, 16
+aes
+?v cpsr & 0xf0000000
+
+?e Equal with Z clear
+s 0; aeip
+aer cpsr=0
 aes
 ?v cpsr & 0xf0000000
 EOF
 EXPECT=<<EOF
+Unequal with Z clear
+0x80000000
+Unequal with Z set
+0x80000000
+Equal with Z set
+0x60000000
+Equal with Z clear
 0x60000000
 EOF
 RUN
