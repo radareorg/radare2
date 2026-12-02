@@ -30,4 +30,20 @@ a "movzx ax, bl" 0fb6c3
 a "movsx eax, bl" 660fbec3
 d "push 0xffff" 6aff
 d "push 0xffffffff" 666aff
+ad "inc ax" 40
+ad "inc di" 47
+ad "inc eax" 6640
+ad "dec ax" 48
+ad "dec di" 4f
+ad "dec ebx" 664b
+ad "inc al" fec0
+ad "dec cl" fec9
+ad "neg ax" f7d8
+ad "neg eax" 66f7d8
+ad "not ax" f7d0
+ad "mul bx" f7e3
+ad "mul eax" 66f7e0
+ad "div cx" f7f1
+ad "idiv dx" f7fa
+ad "imul si" f7ee
 ad "ret 4" c20400
