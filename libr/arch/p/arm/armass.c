@@ -641,6 +641,9 @@ static int getreg(const char *str) {
 	if (!str || !*str) {
 		return -1;
 	}
+	if (!strcmpnull (str, "sb")) {
+		return 9;
+	}
 	if (*str == 'r') {
 		int reg = strtol (str + 1, &ep, 10);
 		if ((ep[0] != '\0') || (str[1] == '\0')) {
