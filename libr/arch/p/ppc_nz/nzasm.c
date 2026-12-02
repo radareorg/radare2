@@ -46,6 +46,29 @@ static int parse_reg(const char **sp) {
 	return n;
 }
 
+/* Parse an FPR: "f0".."f31". Returns register number or -1. */
+static int parse_freg(const char **sp) {
+	skip_ws (sp);
+	const char *s = *sp;
+	if (*s != 'f' && *s != 'F') {
+		return -1;
+	}
+	s++;
+	if (!isdigit ((unsigned char)*s)) {
+		return -1;
+	}
+	int n = 0;
+	while (isdigit ((unsigned char)*s)) {
+		n = n * 10 + (*s - '0');
+		if (n > 31) {
+			return -1;
+		}
+		s++;
+	}
+	*sp = s;
+	return n;
+}
+
 /* Parse a signed immediate: decimal, "0x..." hex, optional leading "-". */
 static bool parse_imm(const char **sp, st64 *out) {
 	skip_ws (sp);
@@ -245,6 +268,49 @@ static int dform_ls(RArchSession *s, RAnalOp *op, const char *args, int opcd) {
 	return emit_word (s, op, enc_d (opcd, rt, ra, (int)d));
 }
 
+/* D-form load/store with a floating point register as the data operand. */
+static int dform_fls(RArchSession *s, RAnalOp *op, const char *args, int opcd) {
+	const char *p = args;
+	int frt = parse_freg (&p);
+	if (frt < 0) {
+		return -1;
+	}
+	REQ_COMMA ();
+	REQ_DISP (d, ra);
+	if (d < -0x8000 || d > 0x7fff) {
+		return -1;
+	}
+	return emit_word (s, op, enc_d (opcd, frt, ra, (int)d));
+}
+
+/* RT, RA, SIMM with a signed 16-bit immediate. */
+static int dform_simm(RArchSession *s, RAnalOp *op, const char *args, int opcd) {
+	const char *p = args;
+	REQ_REG (rt);
+	REQ_COMMA ();
+	REQ_REG (ra);
+	REQ_COMMA ();
+	REQ_IMM (simm);
+	if (simm < -0x8000 || simm > 0x7fff) {
+		return -1;
+	}
+	return emit_word (s, op, enc_d (opcd, rt, ra, (int)simm));
+}
+
+/* RA, RS, UIMM with an unsigned 16-bit immediate; the destination is RA. */
+static int dform_uimm(RArchSession *s, RAnalOp *op, const char *args, int opcd) {
+	const char *p = args;
+	REQ_REG (ra);
+	REQ_COMMA ();
+	REQ_REG (rs);
+	REQ_COMMA ();
+	REQ_IMM (uimm);
+	if (uimm < 0 || uimm > 0xffff) {
+		return -1;
+	}
+	return emit_word (s, op, enc_d (opcd, rs, ra, (int)uimm));
+}
+
 /* Shared DS-form load/store body. 64-bit only; displacement must be 4-aligned. */
 static int dsform_ls(RArchSession *s, RAnalOp *op, const char *args, int opcd, int xo) {
 	if (s->config->bits != 64) {
@@ -339,6 +405,35 @@ static int h_stw(RArchSession *s, RAnalOp *op, const char *args)  { return dform
 static int h_stwu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 37); }
 static int h_lbz(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 34); }
 static int h_stb(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 38); }
+
+static int h_lwzu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 33); }
+static int h_lbzu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 35); }
+static int h_stbu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 39); }
+static int h_lhz(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 40); }
+static int h_lhzu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 41); }
+static int h_lha(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 42); }
+static int h_lhau(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 43); }
+static int h_sth(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 44); }
+static int h_sthu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 45); }
+static int h_lmw(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 46); }
+static int h_stmw(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 47); }
+static int h_lfs(RArchSession *s, RAnalOp *op, const char *args)   { return dform_fls (s, op, args, 48); }
+static int h_lfsu(RArchSession *s, RAnalOp *op, const char *args)  { return dform_fls (s, op, args, 49); }
+static int h_lfd(RArchSession *s, RAnalOp *op, const char *args)   { return dform_fls (s, op, args, 50); }
+static int h_lfdu(RArchSession *s, RAnalOp *op, const char *args)  { return dform_fls (s, op, args, 51); }
+static int h_stfs(RArchSession *s, RAnalOp *op, const char *args)  { return dform_fls (s, op, args, 52); }
+static int h_stfsu(RArchSession *s, RAnalOp *op, const char *args) { return dform_fls (s, op, args, 53); }
+static int h_stfd(RArchSession *s, RAnalOp *op, const char *args)  { return dform_fls (s, op, args, 54); }
+static int h_stfdu(RArchSession *s, RAnalOp *op, const char *args) { return dform_fls (s, op, args, 55); }
+static int h_mulli(RArchSession *s, RAnalOp *op, const char *args)  { return dform_simm (s, op, args, 7); }
+static int h_subfic(RArchSession *s, RAnalOp *op, const char *args) { return dform_simm (s, op, args, 8); }
+static int h_addic(RArchSession *s, RAnalOp *op, const char *args)  { return dform_simm (s, op, args, 12); }
+static int h_addic_(RArchSession *s, RAnalOp *op, const char *args) { return dform_simm (s, op, args, 13); }
+static int h_oris(RArchSession *s, RAnalOp *op, const char *args)   { return dform_uimm (s, op, args, 25); }
+static int h_xori(RArchSession *s, RAnalOp *op, const char *args)   { return dform_uimm (s, op, args, 26); }
+static int h_xoris(RArchSession *s, RAnalOp *op, const char *args)  { return dform_uimm (s, op, args, 27); }
+static int h_andi_(RArchSession *s, RAnalOp *op, const char *args)  { return dform_uimm (s, op, args, 28); }
+static int h_andis_(RArchSession *s, RAnalOp *op, const char *args) { return dform_uimm (s, op, args, 29); }
 
 /* DS-form loads/stores are 64-bit only and require a 4-aligned displacement. */
 static int h_ld(RArchSession *s, RAnalOp *op, const char *args)   { return dsform_ls (s, op, args, 58, 0); }
@@ -556,6 +651,34 @@ static const struct {
 	{ "stwu",  h_stwu },
 	{ "lbz",   h_lbz },
 	{ "stb",   h_stb },
+	{ "lwzu", h_lwzu },
+	{ "lbzu", h_lbzu },
+	{ "stbu", h_stbu },
+	{ "lhz", h_lhz },
+	{ "lhzu", h_lhzu },
+	{ "lha", h_lha },
+	{ "lhau", h_lhau },
+	{ "sth", h_sth },
+	{ "sthu", h_sthu },
+	{ "lmw", h_lmw },
+	{ "stmw", h_stmw },
+	{ "lfs", h_lfs },
+	{ "lfsu", h_lfsu },
+	{ "lfd", h_lfd },
+	{ "lfdu", h_lfdu },
+	{ "stfs", h_stfs },
+	{ "stfsu", h_stfsu },
+	{ "stfd", h_stfd },
+	{ "stfdu", h_stfdu },
+	{ "mulli", h_mulli },
+	{ "subfic", h_subfic },
+	{ "addic", h_addic },
+	{ "oris", h_oris },
+	{ "xori", h_xori },
+	{ "xoris", h_xoris },
+	{ "addic.", h_addic_ },
+	{ "andi.", h_andi_ },
+	{ "andis.", h_andis_ },
 	{ "ld",    h_ld },
 	{ "std",   h_std },
 	{ "stdu",  h_stdu },
