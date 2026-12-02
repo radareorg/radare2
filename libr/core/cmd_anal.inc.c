@@ -14950,6 +14950,7 @@ static void cmd_anal_aav(RCore *core, const char *input) {
 	const bool relative = input[1] == 'r'; // "aavr"
 	const bool verbose = !strchr (input, 'q'); // "aavq" "aavrq"
 	const bool forcemode = input[1] == '0' || (input[1] && input[2] == '0'); // "aav0" "aavr0"
+	const char *force_cmd = relative? "aavr0": "aav0";
 	ut64 o_align = r_config_get_i (core->config, "search.align");
 	const char *analin = r_config_get (core->config, "anal.in");
 	char *tmp = strdup (analin);
@@ -14978,7 +14979,9 @@ static void cmd_anal_aav(RCore *core, const char *input) {
 			}
 			ut64 from = r_io_map_begin (map);
 			if (!forcemode && from == 0) {
-				R_LOG_WARN ("Skipping aav because base address is zero. Use -B 0x800000 or aav0");
+				if (verbose) {
+					R_LOG_WARN ("skipping zero-based range (use %s to include it)", force_cmd);
+				}
 				continue;
 			}
 			(void)r_core_search_value_in_range (core, relative, map->itv,
@@ -15011,6 +15014,12 @@ static void cmd_anal_aav(RCore *core, const char *input) {
 				R_LOG_WARN ("Skipping large region");
 				continue;
 			}
+			if (!forcemode && from == 0) {
+				if (verbose) {
+					R_LOG_WARN ("skipping zero-based range (use %s to include it)", force_cmd);
+				}
+				continue;
+			}
 			r_list_foreach (list, iter, map) {
 				ut64 begin = r_io_map_begin (map);
 				ut64 end = r_io_map_end (map);
@@ -15026,16 +15035,12 @@ static void cmd_anal_aav(RCore *core, const char *input) {
 					free (unit);
 					continue;
 				}
-				if (!forcemode && from == 0) {
-					R_LOG_WARN ("Skipping aav because base address is zero. Use -B 0x800000 or aav0");
-					continue;
-				}
 				if (verbose) {
 					R_LOG_INFO ("aav: 0x%08"PFMT64x"-0x%08"PFMT64x" in 0x%"PFMT64x"-0x%"PFMT64x, from, to, begin, end);
 				}
 				(void)r_core_search_value_in_range (core, relative, map->itv, from, to, vsize, aav_cb, (void *)(size_t)asterisk);
 			}
-			if (relative && (forcemode || from)) {
+			if (relative) {
 				// relative hits do not depend on the target range, one pass over the list finds them all
 				break;
 			}
