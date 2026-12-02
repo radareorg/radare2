@@ -87,13 +87,17 @@ static ArmOp ops[] = {
 	{ "nop", 0xa0e1, -1 },
 
 	{ "ldrex", 0x9f0f9000, TYPE_MEM },
+	{ "ldrbt", 0xf004, TYPE_MEM },
+	{ "ldrb", 0xd000, TYPE_MEM },
+	{ "ldrt", 0xb004, TYPE_MEM },
 	{ "ldr", 0x9000, TYPE_MEM },
 
 	{ "strexh", 0x900fe000, TYPE_MEM },
 	{ "strexb", 0x900fc000, TYPE_MEM },
 	{ "strex", 0x900f8000, TYPE_MEM },
 	{ "strbt", 0x0000e004, TYPE_MEM },
-	{ "strb", 0x0000c005, TYPE_MEM },
+	{ "strb", 0x0000c000, TYPE_MEM },
+	{ "strt", 0xa004, TYPE_MEM },
 	{ "str", 0x8000, TYPE_MEM },
 
 	{ "blx", 0x30ff2f01, TYPE_BRR },
@@ -6339,7 +6343,8 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 					if (r_str_startswith (ops[i].name, "strex")) {
 						rex = 1;
 					}
-					if (!strcmp (ops[i].name, "str") || !strcmp (ops[i].name, "ldr")) {
+					if (!strcmp (ops[i].name, "str") || !strcmp (ops[i].name, "ldr")
+						|| !strcmp (ops[i].name, "strb") || !strcmp (ops[i].name, "ldrb")) {
 						if (!ao->a[2]) {
 							ao->a[2] = "0";
 						}
