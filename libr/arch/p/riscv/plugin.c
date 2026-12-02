@@ -592,18 +592,20 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		} else if (r_str_startswith (name, "auipc")) {
 			esilprintf (op, "%s000,0x%" PFMT64x ",+,%s,=", ARG (1), addr, ARG (0));
 		} else if (r_str_startswith (name, "sll")) {
-			esilprintf (op, "%s,%s,<<,%s,=", ARG (2), ARG (1), ARG (0));
+			// the shift amount uses only the low log2(xlen) bits
+			const int shmask = (name[3] == 'w' || !strncmp (name, "slliw", 5))? 0x1f: s->config->bits - 1;
+			esilprintf (op, "0x%x,%s,&,%s,<<,%s,=", shmask, ARG (2), ARG (1), ARG (0));
 			if (name[3] == 'w' || !strncmp (name, "slliw", 5)) {
 				r_strbuf_appendf (&op->esil, ",32,%s,~=", ARG (0));
 			}
 		} else if (is_any ("srlw", "srliw")) {
-			esilprintf (op, "%s,0xffffffff,%s,&,>>,%s,=", ARG (2), ARG (1), ARG (0));
+			esilprintf (op, "0x1f,%s,&,0xffffffff,%s,&,>>,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (r_str_startswith (name, "srl")) {
-			esilprintf (op, "%s,%s,>>,%s,=", ARG (2), ARG (1), ARG (0));
+			esilprintf (op, "0x%x,%s,&,%s,>>,%s,=", s->config->bits - 1, ARG (2), ARG (1), ARG (0));
 		} else if (is_any ("sraw", "sraiw")) {
 			esilprintf (op, "0x1f,%s,&,32,%s,~,ASR,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (r_str_startswith (name, "sra")) {
-			esilprintf (op, "%s,%s,ASR,%s,=", ARG (2), ARG (1), ARG (0));
+			esilprintf (op, "0x%x,%s,&,%s,ASR,%s,=", s->config->bits - 1, ARG (2), ARG (1), ARG (0));
 		}
 		// assigns
 		else if (r_str_startswith (name, "mv")) {
@@ -725,6 +727,18 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 			esilprintf (op, "%s,0,>=,?{,%s,pc,:=,},", ARG (0), ARG (1));
 		} else if (is_any ("bgtz ")) {
 			esilprintf (op, "%s,0,>,?{,%s,pc,:=,},", ARG (0), ARG (1));
+		} else if (is_any ("sltu ", "sltiu ")) {
+			// unsigned compare: flip the sign bit so the signed ESIL compare orders the values
+			const int xlen = s->config->bits;
+			const char *msb = (xlen == 64)? "0x8000000000000000": "0x80000000";
+			const char *mask = (xlen == 64)? "0xffffffffffffffff": "0xffffffff";
+			if (name[3] == 'i') {
+				esilprintf (op, "%d,%s,%s,&,%s,^,~,%d,%s,%s,^,~,<,%s,=", xlen, mask, ARG (2), msb, xlen, msb, ARG (1), ARG (0));
+			} else {
+				esilprintf (op, "%d,%s,%s,^,~,%d,%s,%s,^,~,<,%s,=", xlen, msb, ARG (2), xlen, msb, ARG (1), ARG (0));
+			}
+		} else if (is_any ("slti ")) {
+			esilprintf (op, "%s,%s,<,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (is_any ("seq ")) {
 			esilprintf (op, "%s,%s,==,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (is_any ("sne ")) {
