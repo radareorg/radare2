@@ -1,10 +1,3 @@
-NAME=PE: corkami dll-webdavld.exe - open
-FILE=bins/pe/dll-webdavld.exe
-CMDS=q!
-EXPECT=<<EOF
-EOF
-RUN
-
 # merged: PE: corkami dll-webdavld.exe - pi 1
 NAME=PE: corkami dll-webdavld.exe - entrypoint
 FILE=bins/pe/dll-webdavld.exe

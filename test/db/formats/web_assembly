@@ -1,10 +1,3 @@
-NAME=WASM: Wasm - open
-FILE=bins/wasm/basic.wasm
-CMDS=q!
-EXPECT=<<EOF
-EOF
-RUN
-
 # merged: WASM: encoded names do not imply a symbol language
 NAME=WASM: Wasm - dotnet open
 FILE=bins/wasm/dotnet.wasm

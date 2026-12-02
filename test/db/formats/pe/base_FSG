@@ -1,10 +1,3 @@
-NAME=PE: FSG 2.0- open
-FILE=bins/pe/base_FSG.exe
-CMDS=q!
-EXPECT=<<EOF
-EOF
-RUN
-
 NAME=PE: FSG 2.0- pi 1
 FILE=bins/pe/base_FSG.exe
 CMDS=<<EOF
