@@ -149,7 +149,7 @@ static bool sections_vec(RBinFile *bf) {
 }
 
 static RList *entries(RBinFile *bf) {
-	RList *ret = r_list_new ();
+	RList *ret = r_list_newf (free);
 	RBinAddr *ptr = R_NEW0 (RBinAddr);
 	ut8 gbuf[32];
 	int left = r_buf_read_at (bf->buf, 0, (ut8*)&gbuf, sizeof (gbuf));
