@@ -60,7 +60,7 @@ static RList* entries(RBinFile* bf) {
 		R_LOG_ERROR ("PSXEXE Header truncated");
 		return NULL;
 	}
-	RList *ret = r_list_new ();
+	RList *ret = r_list_newf (free);
 	if (!ret) {
 		return NULL;
 	}
