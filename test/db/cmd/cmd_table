@@ -33,6 +33,26 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=comma html escapes cells
+FILE=malloc://512
+CMDS=<<EOF
+CCu base64:PHNhbXBsZT54ICY8L3NhbXBsZT4=
+C,string/cols,:html
+EOF
+EXPECT=<<EOF
+<table>
+  <thead><tr>
+    <th>string</th>
+  </tr></thead>
+  <tbody>
+  <tr>
+    <td>&lt;sample&gt;x &amp;&lt;/sample&gt;</td>
+  </tr>
+  </tbody>
+</table>
+EOF
+RUN
+
 NAME=comma table
 FILE=bins/mach0/mac-ls
 CMDS=<<EOF

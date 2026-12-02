@@ -567,6 +567,33 @@ bool test_r_table_per_column_maxwidth(void) {
 	mu_end;
 }
 
+bool test_r_table_tohtml_escape(void) {
+	RTable *t = r_table_new ("html_escape", NULL);
+	RTableColumnType *type = r_table_type ("string");
+	r_table_add_column (t, type, "<heading> & name", 0);
+	r_table_add_column (t, type, "Plain", 0);
+	r_table_add_row (t, "<sample>café &lt;</sample>", "", NULL);
+
+	char *html = r_table_tohtml (t);
+	mu_assert_streq (html,
+		"<table>\n"
+		"  <thead><tr>\n"
+		"    <th>&lt;heading&gt; &amp; name</th>\n"
+		"    <th>Plain</th>\n"
+		"  </tr></thead>\n"
+		"  <tbody>\n"
+		"  <tr>\n"
+		"    <td>&lt;sample&gt;café &amp;lt;&lt;/sample&gt;</td>\n"
+		"    <td></td>\n"
+		"  </tr>\n"
+		"  </tbody>\n"
+		"</table>\n",
+		"HTML table headers and cells preserve literal text");
+	free (html);
+	r_table_free (t);
+	mu_end;
+}
+
 bool all_tests(void) {
 	mu_run_test(test_r_table);
 	mu_run_test(test_r_table_column_type);
@@ -576,6 +603,7 @@ bool all_tests(void) {
 	mu_run_test(test_r_table_group);
 	mu_run_test (test_r_table_columns);
 	mu_run_test (test_r_table_tocsv_escape);
+	mu_run_test (test_r_table_tohtml_escape);
 	mu_run_test (test_r_table_fancy_emoji_width);
 	mu_run_test (test_r_table_fancy_wrap);
 	mu_run_test (test_r_table_trim_ascii);

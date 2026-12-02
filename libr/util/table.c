@@ -859,6 +859,31 @@ R_API char *r_table_tocsv(RTable *t) {
 	return tocsv (t, ",");
 }
 
+static void html_append_cell(RStrBuf *sb, const char *tag, const char *text) {
+	r_strbuf_appendf (sb, "    <%s>", tag);
+	while (R_STR_ISNOTEMPTY (text)) {
+		const size_t plain = strcspn (text, "&<>");
+		r_strbuf_append_n (sb, text, plain);
+		text += plain;
+		if (!*text) {
+			break;
+		}
+		switch (*text) {
+		case '&':
+			r_strbuf_append (sb, "&amp;");
+			break;
+		case '<':
+			r_strbuf_append (sb, "&lt;");
+			break;
+		case '>':
+			r_strbuf_append (sb, "&gt;");
+			break;
+		}
+		text++;
+	}
+	r_strbuf_appendf (sb, "</%s>\n", tag);
+}
+
 R_API char *r_table_tohtml(RTable *t) {
 	RTableRow *row;
 	RListIter *iter, *iter2;
@@ -868,7 +893,7 @@ R_API char *r_table_tohtml(RTable *t) {
 		RTableColumn *col;
 		r_strbuf_append (sb, "  <thead><tr>\n");
 		r_list_foreach (t->cols, iter, col) {
-			r_strbuf_appendf (sb, "    <th>%s</th>\n", col->name);
+			html_append_cell (sb, "th", col->name);
 		}
 		r_strbuf_append (sb, "  </tr></thead>\n");
 	}
@@ -877,7 +902,7 @@ R_API char *r_table_tohtml(RTable *t) {
 		char *item;
 		r_strbuf_append (sb, "  <tr>\n");
 		r_list_foreach (row->items, iter2, item) {
-			r_strbuf_appendf (sb, "    <td>%s</td>\n", item);
+			html_append_cell (sb, "td", item);
 		}
 		r_strbuf_append (sb, "  </tr>\n");
 	}
