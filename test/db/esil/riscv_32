@@ -82,3 +82,93 @@ EXPECT=<<EOF
 0x00133742
 EOF
 RUN
+
+NAME=RISC-V ESIL sltu orders values as unsigned
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 33b5c500
+aei
+ar a1=0x6a17ecf7
+ar a2=0xfffffffe
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x00000001
+EOF
+RUN
+
+NAME=RISC-V ESIL sltu with a large first operand
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 33b5c500
+aei
+ar a1=0xfdfb2084
+ar a2=0x1a0046a2
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x00000000
+EOF
+RUN
+
+NAME=RISC-V ESIL sll uses only the low 5 bits of the shift amount
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 3395c500
+aei
+ar a1=1
+ar a2=0xb83dbc6d
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x00002000
+EOF
+RUN
+
+NAME=RISC-V ESIL srl uses only the low 5 bits of the shift amount
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 33d5c500
+aei
+ar a1=0x80000000
+ar a2=0xb83dbc6d
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x00040000
+EOF
+RUN
+
+NAME=RISC-V ESIL sra uses only the low 5 bits of the shift amount
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 33d5c540
+aei
+ar a1=0x80000000
+ar a2=0xb83dbc6d
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0xfffc0000
+EOF
+RUN
