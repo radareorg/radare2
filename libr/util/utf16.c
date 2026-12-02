@@ -75,10 +75,10 @@ R_API int r_utf16be_encode(ut8 *ptr, RRune ch) {
 		ch -= 0x10000;
 		high = 0xd800 + (ch >> 10 & 0x3ff);
 		low = 0xdc00 + (ch & 0x3ff);
-		ptr[3] = high & 0xff;
-		ptr[2] = high >> 8 & 0xff;
-		ptr[1] = low & 0xff;
-		ptr[0] = low >> 8 & 0xff;
+		ptr[1] = high & 0xff;
+		ptr[0] = high >> 8 & 0xff;
+		ptr[3] = low & 0xff;
+		ptr[2] = low >> 8 & 0xff;
 		return 4;
 	}
 	return 0;
