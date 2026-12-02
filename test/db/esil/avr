@@ -33,3 +33,241 @@ cycles: 4
 cycles: 5
 EOF
 RUN
+
+NAME=AVR ESIL: add sets S from N and V
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=avr
+e asm.bits=8
+wx 010f @0
+aei
+aeim
+aeip
+ar pc=0
+ar r16=10
+ar r17=205
+aes
+ar r16
+ar nf
+ar vf
+ar sf
+EOF
+EXPECT=<<EOF
+0x000000d7
+0x00000001
+0x00000000
+0x00000001
+EOF
+RUN
+
+NAME=AVR ESIL: adc half carry includes the carry in
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=avr
+e asm.bits=8
+wx 011f @0
+aei
+aeim
+aeip
+ar pc=0
+ar r16=0
+ar r17=15
+ar cf=1
+aes
+ar r16
+ar hf
+ar cf
+EOF
+EXPECT=<<EOF
+0x00000010
+0x00000001
+0x00000000
+EOF
+RUN
+
+NAME=AVR ESIL: adc carry includes the carry in
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=avr
+e asm.bits=8
+wx 011f @0
+aei
+aeim
+aeip
+ar pc=0
+ar r16=0
+ar r17=255
+ar cf=1
+aes
+ar r16
+ar cf
+ar zf
+ar hf
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000001
+0x00000001
+0x00000001
+EOF
+RUN
+
+NAME=AVR ESIL: sub half carry is a borrow from bit 3
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=avr
+e asm.bits=8
+wx 011b @0
+aei
+aeim
+aeip
+ar pc=0
+ar r16=8
+ar r17=1
+aes
+ar r16
+ar hf
+ar cf
+EOF
+EXPECT=<<EOF
+0x00000007
+0x00000000
+0x00000000
+EOF
+RUN
+
+NAME=AVR ESIL: com sets the carry flag
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=avr
+e asm.bits=8
+wx 0095 @0
+aei
+aeim
+aeip
+ar pc=0
+ar r16=178
+ar cf=0
+aes
+ar r16
+ar cf
+EOF
+EXPECT=<<EOF
+0x0000004d
+0x00000001
+EOF
+RUN
+
+NAME=AVR ESIL: neg half carry is R3 or Rd3
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=avr
+e asm.bits=8
+wx 0195 @0
+aei
+aeim
+aeip
+ar pc=0
+ar r16=32
+aes
+ar r16
+ar hf
+ar cf
+ar nf
+ar sf
+EOF
+EXPECT=<<EOF
+0x000000e0
+0x00000000
+0x00000001
+0x00000001
+0x00000001
+EOF
+RUN
+
+NAME=AVR ESIL: asr writes the result back
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=avr
+e asm.bits=8
+wx 0595 @0
+aei
+aeim
+aeip
+ar pc=0
+ar r16=178
+aes
+ar r16
+ar nf
+ar vf
+ar sf
+ar cf
+EOF
+EXPECT=<<EOF
+0x000000d9
+0x00000001
+0x00000001
+0x00000000
+0x00000000
+EOF
+RUN
+
+NAME=AVR ESIL: sbc keeps Z and borrows with the carry in
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=avr
+e asm.bits=8
+wx 010b @0
+aei
+aeim
+aeip
+ar pc=0
+ar r16=5
+ar r17=4
+ar cf=1
+ar zf=0
+aes
+ar r16
+ar zf
+ar r16=0
+ar r17=15
+ar cf=1
+ar zf=1
+ar pc=0
+aes
+ar r16
+ar hf
+ar cf
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000000
+0x000000f0
+0x00000001
+0x00000001
+EOF
+RUN
+
+NAME=AVR ESIL: sbci subtracts the carry in
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=avr
+e asm.bits=8
+wx 0243 @0
+aei
+aeim
+aeip
+ar pc=0
+ar r16=100
+ar cf=0
+aes
+ar r16
+ar cf
+ar hf
+EOF
+EXPECT=<<EOF
+0x00000032
+0x00000000
+0x00000000
+EOF
+RUN
