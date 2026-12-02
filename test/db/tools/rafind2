@@ -178,12 +178,18 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=rafind2 -E
-FILE=malloc://512
-BROKEN=1
-CMDS=!rafind2 -E "134513440,eip,4,esp,-=,esp,=[],eip,=" bins/elf/ioli/crackme0x00
+NAME=rafind2 -E evaluates a predicate at each address
+FILE=--
+CMDS=<<EOF
+?e Address in the binary
+rafind2 -E "$$,0x08048320,-,!" bins/elf/ioli/crackme0x00
+?e Address outside the binary
+rafind2 -E "$$,0x80000000,-,!" bins/elf/ioli/crackme0x00
+EOF
 EXPECT=<<EOF
-1
+Address in the binary
+hit0_0
+Address outside the binary
 EOF
 RUN
 
