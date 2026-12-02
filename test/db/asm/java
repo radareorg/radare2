@@ -16,6 +16,8 @@ d "if_icmpne 0x000c" a00008 0x00000004
 d "iconst_0" 03
 d "istore_1" 3c
 d "goto 0x0010" a70007 0x00000009
+d "ifnull 0x0010" c60007 0x00000009
+d "ifnonnull 0x0010" c70007 0x00000009
 d "iload_1" 1b
 d "iconst_1" 04
 d "ixor" 82
