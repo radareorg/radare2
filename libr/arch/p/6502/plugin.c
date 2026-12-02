@@ -485,10 +485,11 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		// FIXME: support BCD mode
 		op->type = R_ANAL_OP_TYPE_ADD;
 		_6502_anal_esil_get_addr_pattern1 (op, data, len, addrbuf, buffsize);
+		// the operand is read once and kept on the stack
 		{
 			char *m = (data[0] == 0x69)? r_str_new (addrbuf): r_str_newf ("%s,[1]", addrbuf);
 			// V is set when both operands have the same sign and the result has another
-			r_strbuf_setf (&op->esil, "C,%s,a,+,+,a,^,%s,a,^,0x80,^,&,0x80,&,!,!,V,=,%s,a,+=,7,$c,C,a,+=,7,$c,|,C,:=", m, m, m);
+			r_strbuf_setf (&op->esil, "%s,DUP,DUP,a,^,0x80,^,SWAP,a,+,C,+,a,^,&,0x80,&,!,!,V,=,a,+=,7,$c,C,a,+=,7,$c,|,C,:=", m);
 			free (m);
 		}
 		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
@@ -507,10 +508,11 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		// FIXME: support BCD mode
 		op->type = R_ANAL_OP_TYPE_SUB;
 		_6502_anal_esil_get_addr_pattern1 (op, data, len, addrbuf, buffsize);
+		// the operand is read once and kept on the stack
 		{
 			char *m = (data[0] == 0xe9)? r_str_new (addrbuf): r_str_newf ("%s,[1]", addrbuf);
 			// V is set when the operands have different signs and the result sign differs from a
-			r_strbuf_setf (&op->esil, "C,!,%s,+,a,-,a,^,%s,a,^,&,0x80,&,!,!,V,=,C,!,%s,+,a,-=", m, m, m);
+			r_strbuf_setf (&op->esil, "%s,DUP,DUP,a,^,SWAP,C,!,+,a,-,a,^,&,0x80,&,!,!,V,=,C,!,+,a,-=", m);
 			free (m);
 		}
 		_6502_anal_update_flags (op, _6502_FLAGS_BNZ);
