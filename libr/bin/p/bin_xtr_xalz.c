@@ -49,7 +49,7 @@ static RList *oneshotall_buffer(RBin *bin, RBuffer *b) {
 	if (!meta) {
 		return NULL;
 	}
-	RList *list = r_list_newf (free);
+	RList *list = r_list_newf (r_bin_xtrdata_free);
 	if (!list) {
 		free (meta);
 		return NULL;
