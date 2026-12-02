@@ -157,3 +157,28 @@ ERROR: Cannot assemble 'sta #0x12' at line 1
 ERROR: Cannot assemble 'lda 0x10000' at line 1
 EOF
 RUN
+
+NAME=6502 CPU selection preserves the shared instruction encodings
+FILE=hex://a54260
+ARGS=-a 6502
+CMDS=<<EOF
+e asm.cpu=?
+e asm.cpu=2A03
+e asm.cpu
+pa lda 0x42
+e asm.cpu=6510
+e asm.cpu
+pi 2
+EOF
+EXPECT=<<EOF
+6502
+6510
+2a03
+2a07
+2a03
+a542
+6510
+lda 0x42
+rts
+EOF
+RUN

@@ -11,11 +11,13 @@ NAME=VSF: Rambo II- detection
 FILE=bins/vsf/c64-rambo2-norom.vsf
 CMDS=<<EOF
 iI~os
+e asm.cpu
 ?e --
 om
 EOF
 EXPECT=<<EOF
 os       C64
+6510
 --
 * 1 fd: 3 +0x00000084 0x00000000 - 0x0000ffff r-x rwx fmap.RAM
 EOF

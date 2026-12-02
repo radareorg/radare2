@@ -31,6 +31,9 @@ static RBinInfo *info(RBinFile *bf) {
 		ret->machine = strdup ("Nintendo NES");
 		ret->os = strdup ("nes");
 		ret->arch = strdup ("6502");
+		const bool nes2 = (ihdr.rom_control_byte_1 & 0x0c) == 0x08;
+		const bool pal = nes2? (ihdr.cpu_ppu_timing & 3) == 1: ihdr.tv_system == 1;
+		ret->cpu = strdup (pal? "2a07": "2a03");
 		ret->bits = 8;
 		ret->has_va = 1;
 	}

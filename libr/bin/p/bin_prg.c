@@ -23,6 +23,7 @@ static RBinInfo *info(RBinFile *bf) {
 	ret->machine = strdup ("Commodore 64");
 	ret->os = strdup ("c64");
 	ret->arch = strdup ("6502");
+	ret->cpu = strdup ("6510");
 	ret->bits = 8;
 	ret->has_va = 1;
 	return ret;

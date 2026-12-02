@@ -8,8 +8,28 @@ RUN
 
 NAME=NES: Pong - detection
 FILE=bins/nes/Pong.nes
-CMDS=iI~os
+CMDS=<<EOF
+iI~os
+e asm.cpu
+EOF
 EXPECT=<<EOF
 os       nes
+2a03
+EOF
+RUN
+
+NAME=NES: iNES PAL flag selects 2A07
+FILE=hex://4e45531a010000000001000000000000
+CMDS=e asm.cpu
+EXPECT=<<EOF
+2a07
+EOF
+RUN
+
+NAME=NES: NES 2.0 PAL timing selects 2A07
+FILE=hex://4e45531a010000080000000001000000
+CMDS=e asm.cpu
+EXPECT=<<EOF
+2a07
 EOF
 RUN

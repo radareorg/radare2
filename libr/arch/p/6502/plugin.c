@@ -385,7 +385,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0x79: // adc $ffff,y
 	case 0x61: // adc ($ff,x)
 	case 0x71: // adc ($ff,y)
-		// FIXME: support BCD mode
+		// TODO: Support decimal ADC on the MOS CPUs. Ricoh keeps binary arithmetic.
 		op->type = R_ANAL_OP_TYPE_ADD;
 		_6502_anal_esil_get_addr_pattern1 (op, data, len, addrbuf, buffsize);
 		// the operand is read once and kept on the stack
@@ -409,7 +409,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xf9: // sbc $ffff,y
 	case 0xe1: // sbc ($ff,x)
 	case 0xf1: // sbc ($ff,y)
-		// FIXME: support BCD mode
+		// TODO: Support decimal SBC on the MOS CPUs. Ricoh keeps binary arithmetic.
 		op->type = R_ANAL_OP_TYPE_SUB;
 		_6502_anal_esil_get_addr_pattern1 (op, data, len, addrbuf, buffsize);
 		// the operand is read once and kept on the stack
@@ -882,6 +882,7 @@ const RArchPlugin r_arch_plugin_6502 = {
 		.license = "LGPL-3.0-only",
 	},
 	.arch = "6502",
+	.cpus = "6502,6510,2a03,2a07",
 	.bits = R_SYS_BITS_PACK1 (8),
 	.endian = R_SYS_ENDIAN_LITTLE,
 	.encode = encode,

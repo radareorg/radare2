@@ -2605,3 +2605,28 @@ EXPECT=<<EOF
 0x00000041
 EOF
 RUN
+
+NAME=Ricoh CPUs retain the decimal flag and use binary arithmetic
+FILE=hex://f818a9456955a91038e901d8
+ARGS=-a 6502
+CMDS=<<EOF
+e asm.cpu=2a03
+aei
+aes 4
+ar a
+ar D
+e asm.cpu=2a07
+aes 3
+ar a
+ar D
+aes
+ar D
+EOF
+EXPECT=<<EOF
+0x0000009a
+0x00000001
+0x0000000f
+0x00000001
+0x00000000
+EOF
+RUN

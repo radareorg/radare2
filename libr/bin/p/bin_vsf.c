@@ -207,6 +207,9 @@ static RBinInfo *info(RBinFile *bf) {
 	ret->machine = strdup (_machines[m_idx].desc);
 	ret->os = strdup (_machines[m_idx].name);
 	ret->arch = strdup ("6502");
+	if (!m_idx) {
+		ret->cpu = strdup ("6510");
+	}
 	ret->bits = 8;
 	ret->has_va = true;
 

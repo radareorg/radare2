@@ -72,7 +72,10 @@ typedef struct  {
 	ut8 rom_control_byte_0;				 // flags describing ROM image
 	ut8 rom_control_byte_1;				 // flags describing ROM image
 	ut8 ram_bank_count_8k;				// size of PRG RAM
-	ut8 reserved[7];				// zero filled
+	ut8 tv_system;					// iNES byte 9
+	ut8 flags10_11[2];
+	ut8 cpu_ppu_timing;				// NES 2.0 byte 12
+	ut8 flags13_15[3];
 }) ines_hdr;
 
 #endif // _NES_H
