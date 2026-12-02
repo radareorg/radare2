@@ -2160,6 +2160,10 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 	}
 	/* get times */
 	otimes = times = atoi (arg);
+	if (times < 0) {
+		R_LOG_ERROR ("Invalid negative repeat count in format");
+		goto beach;
+	}
 	if (times > 0) {
 		arg = r_str_trim_head_digits (arg);
 	}
