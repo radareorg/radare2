@@ -4742,7 +4742,7 @@ static void cmd_afn(RCore *core, const char *input, bool quiet) {
 		}
 		break;
 	default:
-		r_core_return_invalid_command (core, "afn", input[3]);
+		r_core_return_invalid_command (core, "afn", input[0]);
 		break;
 	}
 }
