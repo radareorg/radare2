@@ -108,3 +108,57 @@ EXPECT=<<EOF
 0x20000000
 EOF
 RUN
+
+NAME=RISC-V ESIL mulhu 64 bits
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 33b5c502
+aei
+ar a1=0x40
+ar a2=0x8000000000000000
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x00000020
+EOF
+RUN
+
+NAME=RISC-V ESIL mulh 64 bits of two negative values
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 3395c502
+aei
+ar a1=0xffffffffffffffff
+ar a2=0xffffffffffffffff
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x00000000
+EOF
+RUN
+
+NAME=RISC-V ESIL mulhsu 64 bits
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 33a5c502
+aei
+ar a1=0xffffffffffffffff
+ar a2=0xffffffffffffffff
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0xffffffffffffffff
+EOF
+RUN
