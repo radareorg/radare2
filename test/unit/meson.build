@@ -107,6 +107,7 @@ if get_option('enable_tests')
     'trie',
     'uleb128',
     'unum',
+    'utf16',
     'util',
     'vec',
     'crbtree',
