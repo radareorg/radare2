@@ -274,15 +274,19 @@ EOF
 RUN
 
 
-NAME="function info integration 1 rust"
-FILE=bins/elf/dwarf_rust_bubble 
+NAME=DWARF Rust function integration for main and bubble_sort
+FILE=bins/elf/dwarf_rust_bubble
 CMDS=<<EOF
 e asm.dwarf=false
 e asm.var.summary=0
 aaa
+?e Rust main
 pd 75 @ dbg.rust::main::h523dcf5432fcfd88
+?e Rust bubble_sort
+pd 40 @ dbg.rust::bubble_sort::h0777bc845caabc60
 EOF
 EXPECT=<<EOF
+Rust main
             ;-- rust::main::h523dcf5432fcfd88:
             ; ICOD XREF from main @ 0x5b0d(r)
 / 940: dbg.rust::main::h523dcf5432fcfd88 ();
@@ -409,19 +413,7 @@ EXPECT=<<EOF
 |           0x0000593d      4889bc2438..   mov qword [strings], rdi
 |           0x00005945      48c7842440..   mov qword [var_140h], 5
 |           0x00005951      4889b42448..   mov qword [var_148h], rsi
-EOF
-RUN
-
-
-NAME="function info integration 2 rust"
-FILE=bins/elf/dwarf_rust_bubble 
-CMDS=<<EOF
-e asm.dwarf=false
-e asm.var.summary=0
-aaa
-pd 40 @ dbg.rust::bubble_sort::h0777bc845caabc60
-EOF
-EXPECT=<<EOF
+Rust bubble_sort
             ;-- rust::bubble_sort::h0777bc845caabc60:
             ; CALL XREF from rust::main::h523dcf5432fcfd88 @ 0x5875(x) ; dbg.rust::main::h523dcf5432fcfd88
 / 614: dbg.rust::bubble_sort::h0777bc845caabc60 (int64_t arg1, int64_t arg2, &mut [i32] values);
@@ -496,6 +488,7 @@ EXPECT=<<EOF
 |     | ,=< 0x00005335      0f857f010000   jne 0x54ba
 EOF
 RUN
+
 
 NAME="big endian variable info"
 REQUIRE=cs5
@@ -736,29 +729,24 @@ arg int64_t arg3 @ rdx
 EOF
 RUN
 
-NAME=dwarf float formal keeps out of the integer slots
+NAME=DWARF float formal and fbreg location-list entries
 FILE=bins/elf/dwarf_go_tree
 CMDS=<<EOF
 aaa > /dev/null
+?e Register arguments and locals
 afvr @ 0x0048a1b0
+?e Stack arguments and locals
+afv @ 0x0048a1b0~prec
 EOF
 EXPECT=<<EOF
+Register arguments and locals
 arg int64_t arg1 @ rdi
 arg int64_t arg2 @ rsi
 var bool hasDecimalPoint @ r9
 var []uint8 tail @ r10
 var int i @ rcx
 var []uint8 dst @ rdx
-EOF
-RUN
-
-NAME=dwarf fbreg inside a location list is read
-FILE=bins/elf/dwarf_go_tree
-CMDS=<<EOF
-aaa > /dev/null
-afv @ 0x0048a1b0~prec
-EOF
-EXPECT=<<EOF
+Stack arguments and locals
 arg int prec @ rsp+0x108
 var int prec_1 @ rsp+0x88
 EOF

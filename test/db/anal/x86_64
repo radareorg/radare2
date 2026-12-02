@@ -1521,7 +1521,7 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=reflines offset 3 (ascii)
+NAME=ASCII reflines in narrow, wide and noreturn views
 FILE=bins/elf/analysis/ls-alxchk
 CMDS=<<EOF
 e asm.sub.rel=false
@@ -1530,10 +1530,22 @@ e scr.utf8=false
 e scr.color=false
 s $S
 aaa >/dev/null
+
+?e ASCII reflines
 s 0x00003ca6
 pd 19
+
+?e Wide ASCII reflines
+e asm.lines.wide=true
+pd 19
+
+?e Wide reflines in a noreturn function
+e asm.comments=false
+s 0x00012740
+pdf
 EOF
 EXPECT=<<EOF
+ASCII reflines
 |           0x00003ca6      cmp eax, 2
 |       ,=< 0x00003ca9      je 0x45ec
 |       |   0x00003caf      cmp eax, 3
@@ -1562,23 +1574,7 @@ EXPECT=<<EOF
 |    || |   ; CODE XREFS from main @ 0x3ce1(x), 0x4602(x), 0x4c38(x)
 |    `----> 0x00003cf9      lea rdi, [rip + 0x14fb4]                   ; str.QUOTING_STYLE
 |     | |                                                              ; 0x18cb4 ; "QUOTING_STYLE" ; const char *name
-EOF
-RUN
-
-NAME=reflines offset 3 (ascii + wide)
-FILE=bins/elf/analysis/ls-alxchk
-CMDS=<<EOF
-e asm.sub.rel=false
-e asm.bytes=false
-e scr.utf8=false
-e scr.color=false
-e asm.lines.wide=true
-s $S
-aaa >/dev/null
-s 0x00003ca6
-pd 19
-EOF
-EXPECT=<<EOF
+Wide ASCII reflines
 |           0x00003ca6      cmp eax, 2
 |      ,==< 0x00003ca9      je 0x45ec
 |      |    0x00003caf      cmp eax, 3
@@ -1607,67 +1603,7 @@ EXPECT=<<EOF
 |  |   |    ; CODE XREFS from main @ 0x3ce1(x), 0x4602(x), 0x4c38(x)
 | --------> 0x00003cf9      lea rdi, [rip + 0x14fb4]                   ; str.QUOTING_STYLE
 |  |   |                                                               ; 0x18cb4 ; "QUOTING_STYLE" ; const char *name
-EOF
-RUN
-
-NAME=reflines offset 4 (ascii + wide)
-FILE=bins/elf/analysis/ls-alxchk
-CMDS=<<EOF
-e asm.sub.rel=false
-e asm.bytes=false
-e scr.utf8=false
-e scr.color=false
-e asm.lines.wide=true
-aaa >/dev/null
-s 0x00003ca6
-pd 19
-EOF
-EXPECT=<<EOF
-|           0x00003ca6      cmp eax, 2
-|      ,==< 0x00003ca9      je 0x45ec
-|      |    0x00003caf      cmp eax, 3
-|    ,====< 0x00003cb2      je 0x3ce3
-|    | |    0x00003cb4      sub eax, 1
-|  ,======< 0x00003cb7      je 0x3cbe
-|  | | |    ;-- default:                                               ; from 0x58d2
-|  | | |    ; CODE XREFS from main @ 0x58bc(x), 0x58d2(x)
-|  | | |    0x00003cb9      call sym.imp.abort                         ; void abort(void)
-|  | | |    ; CODE XREF from main @ 0x3cb7(x)
-|  `------> 0x00003cbe      mov edi, 1                                 ; int fd
-|    | |    0x00003cc3      call sym.imp.isatty                        ; int isatty(int fd)
-|    | |    0x00003cc8      test eax, eax
-|  ,======< 0x00003cca      je 0x4c2e
-|  | | |    0x00003cd0      mov dword [rip + 0x1d626], 2               ; global.0x21300
-|  | | |                                                               ; [0x21300:4]=0
-|  | | |    0x00003cda      mov byte [rip + 0x1d33f], 1                ; global.0x21020
-|  | | |                                                               ; [0x21020:1]=0
-| ========< 0x00003ce1      jmp 0x3cf9
-|  | | |    ; CODE XREF from main @ 0x3cb2(x)
-|  | `----> 0x00003ce3      mov esi, 5                                 ; int64_t arg2
-|  |   |    0x00003ce8      xor edi, edi                               ; int64_t arg1
-|  |   |    0x00003cea      mov dword [rip + 0x1d60c], 0               ; global.0x21300
-|  |   |                                                               ; [0x21300:4]=0
-|  |   |    0x00003cf4      call fcn.00012740
-|  |   |    ; CODE XREFS from main @ 0x3ce1(x), 0x4602(x), 0x4c38(x)
-| --------> 0x00003cf9      lea rdi, [rip + 0x14fb4]                   ; str.QUOTING_STYLE
-|  |   |                                                               ; 0x18cb4 ; "QUOTING_STYLE" ; const char *name
-EOF
-RUN
-
-NAME=reflines in noreturn
-FILE=bins/elf/analysis/ls-alxchk
-CMDS=<<EOF
-e asm.sub.rel=false
-e asm.bytes=false
-e scr.utf8=false
-e scr.color=false
-e asm.lines.wide=true
-e asm.comments=0
-aaa >/dev/null
-s 0x00012740
-pdf
-EOF
-EXPECT=<<EOF
+Wide reflines in a noreturn function
 / 76: fcn.00012740 (int64_t arg1, int64_t arg2);
 | `- args(rdi, rsi) vars(1:sp[0x10..0x10])
 |           0x00012740      push rbp
