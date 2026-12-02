@@ -141,7 +141,7 @@ static RList *mem(RBinFile *bf) {
 	if (!vsf_obj) {
 		return NULL;
 	}
-	RList *ret = r_list_newf (free);
+	RList *ret = r_list_newf (r_bin_mem_free);
 	RBinMem *m = R_NEW0 (RBinMem);
 	m->name = strdup ("RAM");
 	m->addr = 0;
@@ -389,7 +389,7 @@ static RList *entries(RBinFile *bf) {
 	if (!vsf_obj) {
 		return NULL;
 	}
-	RList *ret = r_list_new ();
+	RList *ret = r_list_newf (free);
 	int offset = _machines[vsf_obj->machine_idx].offset_mem;
 	RBinAddr *ptr = R_NEW0 (RBinAddr);
 	ptr->paddr = vsf_obj->mem + offset;
