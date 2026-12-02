@@ -1252,6 +1252,70 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=op: adc keeps V clear without a signed overflow
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=6502; e asm.bits=8; aei
+ar C=0
+ar V=1
+ar a=0x10
+wx 6920
+aes; ar a; ar V
+EOF
+EXPECT=<<EOF
+0x00000030
+0x00000000
+EOF
+RUN
+
+NAME=op: adc sets V when two positives give a negative
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=6502; e asm.bits=8; aei
+ar C=1
+ar V=0
+ar a=0x7f
+wx 6900
+aes; ar a; ar V
+EOF
+EXPECT=<<EOF
+0x00000080
+0x00000001
+EOF
+RUN
+
+NAME=op: sbc keeps V clear without a signed overflow
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=6502; e asm.bits=8; aei
+ar C=1
+ar V=1
+ar a=0x30
+wx e910
+aes; ar a; ar V
+EOF
+EXPECT=<<EOF
+0x00000020
+0x00000000
+EOF
+RUN
+
+NAME=op: sbc sets V when a positive minus a negative gives a negative
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=6502; e asm.bits=8; aei
+ar C=1
+ar V=0
+ar a=0x50
+wx e9b0
+aes; ar a; ar V
+EOF
+EXPECT=<<EOF
+0x000000a0
+0x00000001
+EOF
+RUN
+
 NAME=op: adc #$80
 FILE=malloc://0x200
 CMDS=<<EOF
@@ -1310,7 +1374,7 @@ aes; ar a; ar flags
 EOF
 EXPECT=<<EOF
 0x00000000
-0x00000003
+0x00000043
 EOF
 RUN
 
@@ -1360,7 +1424,7 @@ aes; ar a; ar flags
 EOF
 EXPECT=<<EOF
 0x00000080
-0x00000080
+0x000000c0
 EOF
 RUN
 
@@ -1408,7 +1472,7 @@ aes; ar a; ar flags
 EOF
 EXPECT=<<EOF
 0x00000040
-0x00000001
+0x00000041
 EOF
 RUN
 
@@ -1425,7 +1489,7 @@ aes; ar a; ar flags
 EOF
 EXPECT=<<EOF
 0x00000080
-0x00000080
+0x000000c0
 EOF
 RUN
 
