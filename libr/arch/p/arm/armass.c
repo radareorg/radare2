@@ -1516,6 +1516,21 @@ static st8 std_32bit_3reg(ArmOpcode *ao, ut64 m, bool shift) {
 	return 4;
 }
 
+// QADD/QSUB/QDADD/QDSUB keep Rm in the first halfword and Rn in the
+// second one, the reverse of the T3 data-processing layout.
+static st8 std_32bit_3reg_rev(ArmOpcode *ao, ut64 m) {
+	const ut8 rd = getreg (ao->a[0]);
+	const ut8 rn = getreg (ao->a[1]);
+	const ut8 rm = getreg (ao->a[2]);
+	if ((rd > 15) || (rn > 15) || (rm > 15) || (m & DOTN_BIT)) {
+		return -1;
+	}
+	ao->o |= rd;
+	ao->o |= rm << 24;
+	ao->o |= rn << 8;
+	return 4;
+}
+
 static void std_opt_2(ArmOpcode *ao) {
 	ao->a[2] = ao->a[1];
 	ao->a[1] = ao->a[0];
@@ -3819,8 +3834,10 @@ static int thumb_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 			} else {
 				ao->o = 0x80fa80f0;
 			}
-
-			return std_32bit_3reg (ao, m, false);
+			if (m & (SIXTEEN_BIT | EIGHT_BIT)) {
+				return std_32bit_3reg (ao, m, false);
+			}
+			return std_32bit_3reg_rev (ao, m);
 			}
 			break;
 		default:
@@ -3850,7 +3867,7 @@ static int thumb_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 			// intentional fallthrough
 		case THUMB_REG_REG_REG: {
 			ao->o = 0x80fa90f0;
-			return std_32bit_3reg (ao, m, false);
+			return std_32bit_3reg_rev (ao, m);
 			}
 			break;
 		default:
@@ -3865,7 +3882,7 @@ static int thumb_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 			// intentional fallthrough
 		case THUMB_REG_REG_REG: {
 			ao->o = 0x80fab0f0;
-			return std_32bit_3reg (ao, m, false);
+			return std_32bit_3reg_rev (ao, m);
 			}
 			break;
 		default:
@@ -3901,7 +3918,10 @@ static int thumb_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 			} else {
 				ao->o = 0x80faa0f0;
 			}
-			return std_32bit_3reg (ao, m, false);
+			if (m & (SIXTEEN_BIT | EIGHT_BIT)) {
+				return std_32bit_3reg (ao, m, false);
+			}
+			return std_32bit_3reg_rev (ao, m);
 			}
 			break;
 		default:
