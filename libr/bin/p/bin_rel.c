@@ -147,10 +147,11 @@ static bool rel_section_is_executable(const RelSection *rel) {
 	return rel->offset_packed & 1;
 }
 
-static int load_reloc_table(RelReloc *out, RBuffer *buf, ut64 addr) {
+// max bounds the writes to out, the buffer may answer differently on each read
+static int load_reloc_table(RelReloc *out, int max, RBuffer *buf, ut64 addr) {
 	r_buf_seek (buf, addr, R_BUF_SET);
 	int i;
-	for (i = 0; i < MAX_RELOC_COUNT; i++) {
+	for (i = 0; i < max; i++) {
 		RelReloc reloc = { 0 };
 		if (r_buf_fread (buf, (void *)&reloc, "SccI", 1) == -1) {
 			break;
@@ -293,12 +294,13 @@ static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
 			continue;
 		}
 		// Load reloc subtable
-		int num_relocs = load_reloc_table (NULL, bf->buf, imps[i].relocs_paddr);
+		int num_relocs = load_reloc_table (NULL, MAX_RELOC_COUNT, bf->buf, imps[i].relocs_paddr);
 		loaded_end = imps[i].relocs_paddr + ((ut64)num_relocs + 1) * sizeof (RelReloc);
 		R_LOG_DEBUG ("imp %d: %d relocs", i, num_relocs);
-		reloc_counts[i] = num_relocs;
 		relocs[i] = R_NEWS0 (RelReloc, num_relocs);
-		load_reloc_table (relocs[i], bf->buf, imps[i].relocs_paddr);
+		if (relocs[i]) {
+			reloc_counts[i] = load_reloc_table (relocs[i], num_relocs, bf->buf, imps[i].relocs_paddr);
+		}
 	}
 	rel->num_imps = num_imps;
 	rel->imps = imps;
