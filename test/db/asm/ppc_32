@@ -57,6 +57,36 @@ adE "li r3, -1" 3860ffff
 adE "addi r1, r1, 0x7fff" 38217fff
 adE "addi r1, r1, -0x8000" 38218000
 
+# D-form loads, stores and immediate arithmetic
+adE "lwzu r3, 8(r4)" 84640008
+adE "lbzu r3, 8(r4)" 8c640008
+adE "stbu r3, -0x10(r4)" 9c64fff0
+adE "lhz r3, 2(r4)" a0640002
+adE "lhzu r3, 2(r4)" a4640002
+adE "lha r3, 2(r4)" a8640002
+adE "lhau r3, 2(r4)" ac640002
+adE "sth r3, 2(r4)" b0640002
+adE "sthu r3, 2(r4)" b4640002
+adE "lmw r29, 0x10(r1)" bba10010
+adE "stmw r29, 0x10(r1)" bfa10010
+adE "lfs f1, 8(r3)" c0230008
+adE "lfsu f1, 8(r3)" c4230008
+adE "lfd f1, 8(r3)" c8230008
+adE "lfdu f1, 8(r3)" cc230008
+adE "stfs f1, 8(r3)" d0230008
+adE "stfsu f1, 8(r3)" d4230008
+adE "stfd f31, -8(r1)" dbe1fff8
+adE "stfdu f1, 8(r3)" dc230008
+adE "mulli r3, r4, 5" 1c640005
+adE "subfic r3, r4, -5" 2064fffb
+adE "addic r3, r4, 5" 30640005
+adE "addic. r3, r4, 5" 34640005
+adE "oris r3, r4, 0xff" 648300ff
+adE "xori r3, r4, 0xff" 688300ff
+adE "xoris r3, r4, 0xff" 6c8300ff
+adE "andi. r3, r4, 0xff" 708300ff
+adE "andis. r3, r4, 0xff" 748300ff
+
 # Capstone 5 disassembly
 REQUIRE=cs5
 dE "beq 0x10" 41820010
