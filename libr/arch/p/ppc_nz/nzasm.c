@@ -257,20 +257,44 @@ static bool parse_3reg(const char **p, int *r1, int *r2, int *r3) {
 	return *r3 >= 0;
 }
 
+/* Register rules of the load/store forms, from the Power ISA:
+ * - update loads need RA != 0 and RA != RT, update stores need RA != 0
+ * - lmw needs RA outside the range RT..31 to load, RA = 0 counts as register 0
+ * - floating point update forms need RA != 0, RT is a different bank */
+typedef enum {
+	LS_PLAIN,
+	LS_UPDATE_LOAD,
+	LS_UPDATE_STORE,
+	LS_MULTIPLE_LOAD
+} LSKind;
+
+static bool ls_regs_ok(LSKind kind, int rt, int ra, bool same_bank) {
+	switch (kind) {
+	case LS_UPDATE_LOAD:
+		return ra != 0 && !(same_bank && ra == rt);
+	case LS_UPDATE_STORE:
+		return ra != 0;
+	case LS_MULTIPLE_LOAD:
+		return ra < rt;
+	default:
+		return true;
+	}
+}
+
 /* Shared D-form load/store body. SIMM is signed-16 (-0x8000..0x7fff). */
-static int dform_ls(RArchSession *s, RAnalOp *op, const char *args, int opcd) {
+static int dform_ls(RArchSession *s, RAnalOp *op, const char *args, int opcd, LSKind kind) {
 	const char *p = args;
 	REQ_REG (rt);
 	REQ_COMMA ();
 	REQ_DISP (d, ra);
-	if (d < -0x8000 || d > 0x7fff) {
+	if (d < -0x8000 || d > 0x7fff || !ls_regs_ok (kind, rt, ra, true)) {
 		return -1;
 	}
 	return emit_word (s, op, enc_d (opcd, rt, ra, (int)d));
 }
 
 /* D-form load/store with a floating point register as the data operand. */
-static int dform_fls(RArchSession *s, RAnalOp *op, const char *args, int opcd) {
+static int dform_fls(RArchSession *s, RAnalOp *op, const char *args, int opcd, bool update) {
 	const char *p = args;
 	int frt = parse_freg (&p);
 	if (frt < 0) {
@@ -278,7 +302,7 @@ static int dform_fls(RArchSession *s, RAnalOp *op, const char *args, int opcd) {
 	}
 	REQ_COMMA ();
 	REQ_DISP (d, ra);
-	if (d < -0x8000 || d > 0x7fff) {
+	if (d < -0x8000 || d > 0x7fff || !ls_regs_ok (update? LS_UPDATE_STORE: LS_PLAIN, frt, ra, false)) {
 		return -1;
 	}
 	return emit_word (s, op, enc_d (opcd, frt, ra, (int)d));
@@ -355,7 +379,7 @@ static int trap_imm(RArchSession *s, RAnalOp *op, const char *args, int opcd) {
 }
 
 /* Shared DS-form load/store body. 64-bit only; displacement must be 4-aligned. */
-static int dsform_ls(RArchSession *s, RAnalOp *op, const char *args, int opcd, int xo) {
+static int dsform_ls(RArchSession *s, RAnalOp *op, const char *args, int opcd, int xo, LSKind kind) {
 	if (s->config->bits != 64) {
 		return -1;
 	}
@@ -363,7 +387,7 @@ static int dsform_ls(RArchSession *s, RAnalOp *op, const char *args, int opcd, i
 	REQ_REG (rt);
 	REQ_COMMA ();
 	REQ_DISP (d, ra);
-	if ((d & 3) || d < -0x8000 || d > 0x7fff) {
+	if ((d & 3) || d < -0x8000 || d > 0x7fff || !ls_regs_ok (kind, rt, ra, true)) {
 		return -1;
 	}
 	return emit_word (s, op, enc_ds (opcd, rt, ra, (int)d, xo));
@@ -400,19 +424,7 @@ static int h_lis(RArchSession *s, RAnalOp *op, const char *args) {
 	return emit_word (s, op, enc_d (15, rt, 0, (int)simm));
 }
 
-/* SIMM is signed-16; range -0x8000..0x7fff. */
-static int h_addi(RArchSession *s, RAnalOp *op, const char *args) {
-	const char *p = args;
-	REQ_REG (rt);
-	REQ_COMMA ();
-	REQ_REG (ra);
-	REQ_COMMA ();
-	REQ_IMM (simm);
-	if (simm < -0x8000 || simm > 0x7fff) {
-		return -1;
-	}
-	return emit_word (s, op, enc_d (14, rt, ra, (int)simm));
-}
+static int h_addi(RArchSession *s, RAnalOp *op, const char *args) { return dform_simm (s, op, args, 14); }
 
 /* addis rT, rA, SIMM. Accepts the wider 0..0xffff range for the same
  * convention reason as h_lis. */
@@ -430,44 +442,33 @@ static int h_addis(RArchSession *s, RAnalOp *op, const char *args) {
 }
 
 /* ori dest is the first operand but lands in the RA slot, not RT. */
-static int h_ori(RArchSession *s, RAnalOp *op, const char *args) {
-	const char *p = args;
-	REQ_REG (ra);
-	REQ_COMMA ();
-	REQ_REG (rs);
-	REQ_COMMA ();
-	REQ_IMM (uimm);
-	if (uimm < 0 || uimm > 0xffff) {
-		return -1;
-	}
-	return emit_word (s, op, enc_d (24, rs, ra, (int)uimm));
-}
+static int h_ori(RArchSession *s, RAnalOp *op, const char *args) { return dform_uimm (s, op, args, 24); }
 
-static int h_lwz(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 32); }
-static int h_stw(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 36); }
-static int h_stwu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 37); }
-static int h_lbz(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 34); }
-static int h_stb(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 38); }
+static int h_lwz(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 32, LS_PLAIN); }
+static int h_stw(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 36, LS_PLAIN); }
+static int h_stwu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 37, LS_UPDATE_STORE); }
+static int h_lbz(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 34, LS_PLAIN); }
+static int h_stb(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 38, LS_PLAIN); }
 
-static int h_lwzu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 33); }
-static int h_lbzu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 35); }
-static int h_stbu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 39); }
-static int h_lhz(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 40); }
-static int h_lhzu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 41); }
-static int h_lha(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 42); }
-static int h_lhau(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 43); }
-static int h_sth(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 44); }
-static int h_sthu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 45); }
-static int h_lmw(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 46); }
-static int h_stmw(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 47); }
-static int h_lfs(RArchSession *s, RAnalOp *op, const char *args)   { return dform_fls (s, op, args, 48); }
-static int h_lfsu(RArchSession *s, RAnalOp *op, const char *args)  { return dform_fls (s, op, args, 49); }
-static int h_lfd(RArchSession *s, RAnalOp *op, const char *args)   { return dform_fls (s, op, args, 50); }
-static int h_lfdu(RArchSession *s, RAnalOp *op, const char *args)  { return dform_fls (s, op, args, 51); }
-static int h_stfs(RArchSession *s, RAnalOp *op, const char *args)  { return dform_fls (s, op, args, 52); }
-static int h_stfsu(RArchSession *s, RAnalOp *op, const char *args) { return dform_fls (s, op, args, 53); }
-static int h_stfd(RArchSession *s, RAnalOp *op, const char *args)  { return dform_fls (s, op, args, 54); }
-static int h_stfdu(RArchSession *s, RAnalOp *op, const char *args) { return dform_fls (s, op, args, 55); }
+static int h_lwzu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 33, LS_UPDATE_LOAD); }
+static int h_lbzu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 35, LS_UPDATE_LOAD); }
+static int h_stbu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 39, LS_UPDATE_STORE); }
+static int h_lhz(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 40, LS_PLAIN); }
+static int h_lhzu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 41, LS_UPDATE_LOAD); }
+static int h_lha(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 42, LS_PLAIN); }
+static int h_lhau(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 43, LS_UPDATE_LOAD); }
+static int h_sth(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 44, LS_PLAIN); }
+static int h_sthu(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 45, LS_UPDATE_STORE); }
+static int h_lmw(RArchSession *s, RAnalOp *op, const char *args)  { return dform_ls (s, op, args, 46, LS_MULTIPLE_LOAD); }
+static int h_stmw(RArchSession *s, RAnalOp *op, const char *args) { return dform_ls (s, op, args, 47, LS_PLAIN); }
+static int h_lfs(RArchSession *s, RAnalOp *op, const char *args)   { return dform_fls (s, op, args, 48, false); }
+static int h_lfsu(RArchSession *s, RAnalOp *op, const char *args)  { return dform_fls (s, op, args, 49, true); }
+static int h_lfd(RArchSession *s, RAnalOp *op, const char *args)   { return dform_fls (s, op, args, 50, false); }
+static int h_lfdu(RArchSession *s, RAnalOp *op, const char *args)  { return dform_fls (s, op, args, 51, true); }
+static int h_stfs(RArchSession *s, RAnalOp *op, const char *args)  { return dform_fls (s, op, args, 52, false); }
+static int h_stfsu(RArchSession *s, RAnalOp *op, const char *args) { return dform_fls (s, op, args, 53, true); }
+static int h_stfd(RArchSession *s, RAnalOp *op, const char *args)  { return dform_fls (s, op, args, 54, false); }
+static int h_stfdu(RArchSession *s, RAnalOp *op, const char *args) { return dform_fls (s, op, args, 55, true); }
 static int h_mulli(RArchSession *s, RAnalOp *op, const char *args)  { return dform_simm (s, op, args, 7); }
 static int h_subfic(RArchSession *s, RAnalOp *op, const char *args) { return dform_simm (s, op, args, 8); }
 static int h_addic(RArchSession *s, RAnalOp *op, const char *args)  { return dform_simm (s, op, args, 12); }
@@ -489,10 +490,10 @@ static int h_twi(RArchSession *s, RAnalOp *op, const char *args) { return trap_i
 static int h_tdi(RArchSession *s, RAnalOp *op, const char *args) { return trap_imm (s, op, args, 2); }
 
 /* DS-form loads/stores are 64-bit only and require a 4-aligned displacement. */
-static int h_ld(RArchSession *s, RAnalOp *op, const char *args)   { return dsform_ls (s, op, args, 58, 0); }
-static int h_std(RArchSession *s, RAnalOp *op, const char *args)  { return dsform_ls (s, op, args, 62, 0); }
-static int h_stdu(RArchSession *s, RAnalOp *op, const char *args) { return dsform_ls (s, op, args, 62, 1); }
-static int h_ldu(RArchSession *s, RAnalOp *op, const char *args)  { return dsform_ls (s, op, args, 58, 1); }
+static int h_ld(RArchSession *s, RAnalOp *op, const char *args)   { return dsform_ls (s, op, args, 58, 0, LS_PLAIN); }
+static int h_std(RArchSession *s, RAnalOp *op, const char *args)  { return dsform_ls (s, op, args, 62, 0, LS_PLAIN); }
+static int h_stdu(RArchSession *s, RAnalOp *op, const char *args) { return dsform_ls (s, op, args, 62, 1, LS_UPDATE_STORE); }
+static int h_ldu(RArchSession *s, RAnalOp *op, const char *args)  { return dsform_ls (s, op, args, 58, 1, LS_UPDATE_LOAD); }
 
 // cmpw / cmpd: register-register compare. L=0 → 32-bit (cmpw), L=1 → 64-bit
 // (cmpd). The L bit is the low bit of the 5-bit RT slot. Accepts the 3-op
@@ -515,6 +516,9 @@ static int cmp_x(RArchSession *s, RAnalOp *op, const char *args, int l, int xo) 
 			return -1;
 		}
 		return emit_word (s, op, enc_x (31, first * 4 + l, second, third, xo, 0));
+	}
+	if (crf >= 0) { // the two operand form has no place for an explicit field
+		return -1;
 	}
 	return emit_word (s, op, enc_x (31, l, first, second, xo, 0));
 }
@@ -545,6 +549,9 @@ static int cmp_i(RArchSession *s, RAnalOp *op, const char *args, int l, int opcd
 			}
 			return emit_word (s, op, enc_d (opcd, first * 4 + l, maybe_ra, (int)simm));
 		}
+	}
+	if (crf >= 0) { // the two operand form has no place for an explicit field
+		return -1;
 	}
 	p = save;
 	if (!eat_comma (&p)) {
