@@ -860,56 +860,46 @@ static ut32 math(ArmOp *op, ut32 data, bool is64) {
 	return data | encode3regs (op);
 }
 
-static ut32 math3src(ArmOp *op, ut32 base) {
+typedef enum mulkind_t {
+	MUL_SAME, // madd, msub, mneg: the sources and the result have the same width
+	MUL_LONG, // smaddl, smsubl, umaddl, umsubl and their aliases: w sources, x result
+	MUL_HIGH // smulh, umulh: x registers only
+} MulKind;
+
+// count is the exact operand count: 4 for the multiply-add and subtract forms, 3 for the aliases and the high multiplies
+static ut32 math3src(ArmOp *op, ut32 base, int count, MulKind kind) {
 	ut32 data = UT32_MAX;
-	// smaddl, smsubl, umaddl, umsubl and their aliases take w sources and write an x register
-	const size_t mlen = strlen (op->mnemonic);
-	const bool longform = mlen > 0 && op->mnemonic[mlen - 1] == 'l';
+	check_cond (op->operands_count == count);
+	int i;
+	for (i = 0; i < count; i++) {
+		check_cond (op->operands[i].type == ARM_GPR);
+		check_cond (!(op->operands[i].reg_type & ARM_SP));
+	}
 	const bool is64 = op->operands[0].reg_type & ARM_REG64;
 	const bool is32 = op->operands[0].reg_type & ARM_REG32;
-	// the aliases mul, mneg, smull, smnegl, umull and umnegl leave out Ra, it is xzr
-	const bool alias = op->operands_count == 3;
-	if (alias) {
-		static const char *const names[] = { "mneg", "smull", "smnegl", "umull", "umnegl", "smulh", "umulh", NULL };
-		int i;
-		for (i = 0; names[i] && strcmp (op->mnemonic, names[i]); i++) {
-		}
-		check_cond (names[i]);
-	}
-	check_cond (op->operands_count >= 3);
-	check_cond (op->operands[0].type == ARM_GPR);
-	check_cond (op->operands[1].type == ARM_GPR);
-	check_cond (op->operands[2].type == ARM_GPR);
-	if (!alias) {
-		check_cond (op->operands[3].type == ARM_GPR);
-	}
-	if (longform) {
+	RegType src;
+	RegType acc;
+	if (kind == MUL_LONG) {
 		check_cond (is64);
-		check_cond (op->operands[1].reg_type & ARM_REG32);
-		check_cond (op->operands[2].reg_type & ARM_REG32);
-		if (!alias) {
-			check_cond (op->operands[3].reg_type & ARM_REG64);
-		}
-	} else if (is64) {
-		check_cond (op->operands[1].reg_type & ARM_REG64);
-		check_cond (op->operands[2].reg_type & ARM_REG64);
-		if (!alias) {
-			check_cond (op->operands[3].reg_type & ARM_REG64);
-		}
-	} else if (is32) {
-		check_cond (op->operands[1].reg_type & ARM_REG32);
-		check_cond (op->operands[2].reg_type & ARM_REG32);
-		if (!alias) {
-			check_cond (op->operands[3].reg_type & ARM_REG32);
-		}
+		src = ARM_REG32;
+		acc = ARM_REG64;
+	} else if (kind == MUL_HIGH) {
+		check_cond (is64);
+		src = acc = ARM_REG64;
 	} else {
-		return data;
+		check_cond (is64 || is32);
+		src = acc = is64? ARM_REG64: ARM_REG32;
+	}
+	check_cond (op->operands[1].reg_type & src);
+	check_cond (op->operands[2].reg_type & src);
+	if (count == 4) {
+		check_cond (op->operands[3].reg_type & acc);
 	}
 	data = base;
 	if (is64) {
 		data |= 0x80000000;  // sf=1 for 64-bit (bit 31)
 	}
-	const ut32 ra = alias? 31: op->operands[3].reg & 0x1f;
+	const ut32 ra = count == 4? op->operands[3].reg & 0x1f: 31; // the aliases use xzr
 	data |= (op->operands[2].reg & 0x1f) << 16;  // Rm at bits 20-16
 	data |= ra << 10;  // Ra at bits 14-10
 	data |= (op->operands[1].reg & 0x1f) << 5;   // Rn at bits 9-5
@@ -1059,12 +1049,11 @@ static ut32 lsop(ArmOp *op, int k, ut64 addr) {
 	}
 	if (k == 0x00000098 || ldr_literal) { // ldrsw, ldr (literal)
 		if (op->operands[0].type & ARM_GPR && op->operands[1].type & ARM_CONSTANT) {
-			st64 offset = op->operands[1].immediate - addr;
 			check_cond (ldr_literal || op->operands[0].reg_type & ARM_REG64);
-			check_cond (!(offset & 0x3));
-			check_cond (-0x100000 <= offset && offset < 0x100000);
-			offset >>= 2;
-			data = k | (offset & 0x7f800) >> 3 | (offset & 0x7f8) << 13 | (offset & 0x7) << 29 | encode1reg (op);
+			check_cond (!(op->operands[0].reg_type & ARM_SP));
+			const ut32 imm = branch_offset (op, 1, 19);
+			check_cond (imm != UT32_MAX);
+			data = k | (imm & 0x7f800) >> 3 | (imm & 0x7f8) << 13 | (imm & 0x7) << 29 | encode1reg (op);
 			return data;
 		}
 		k = 0x000080b8;
@@ -1212,10 +1201,20 @@ static ut32 excl(ArmOp *op) {
 		return UT32_MAX;
 	}
 	const int base = forms[i].status? 2: 1;
-	check_cond (op->operands_count == base + 1);
+	// the memory operand is [xn] or [xn, #0], without writeback
+	check_cond (!op->writeback);
+	if (op->operands_count == base + 2) {
+		const Operand *off = &op->operands[base + 1];
+		check_cond (off->type == ARM_CONSTANT && off->preindex && off->immediate_valid && !off->immediate);
+	} else {
+		check_cond (op->operands_count == base + 1);
+	}
 	check_cond (op->operands[base - 1].type == ARM_GPR);
+	check_cond (!(op->operands[base - 1].reg_type & ARM_SP)); // the data register is zr, not sp
 	check_cond (op->operands[base].type == ARM_GPR);
 	check_cond (op->operands[base].reg_type & ARM_REG64);
+	// the base register is sp, not zr
+	check_cond (op->operands[base].reg != 31 || (op->operands[base].reg_type & ARM_SP));
 	ut32 code = forms[i].code;
 	const ut32 rt = op->operands[base - 1].reg & 0x1f;
 	if (sfx) {
@@ -1229,6 +1228,7 @@ static ut32 excl(ArmOp *op) {
 	}
 	if (forms[i].status) {
 		check_cond (op->operands[0].type == ARM_GPR && (op->operands[0].reg_type & ARM_REG32));
+		check_cond (!(op->operands[0].reg_type & ARM_SP));
 		code |= (op->operands[0].reg & 0x1f) << 16;
 	}
 	code |= (op->operands[base].reg & 0x1f) << 5;
@@ -1672,14 +1672,21 @@ static ut32 bitfield(ArmOp *op, int k) {
 
 static void parse_constant(Operand *operand, const char *token, ut64 addr) {
 	const char *err = NULL;
-	token = r_str_trim_head_ro (token);
-	if (!strcmp (token, ".")) {
-		operand->immediate = addr;
-		operand->immediate_valid = true;
+	// the closing bracket of a memory operand is not part of the constant
+	char *tok = r_str_ndup (token, strcspn (token, "]"));
+	if (!tok) {
 		return;
 	}
-	operand->immediate = r_num_math_err (NULL, token, &err);
-	operand->immediate_valid = *token && !err;
+	r_str_trim (tok);
+	if (!strcmp (tok, ".")) {
+		operand->immediate = addr;
+		operand->immediate_valid = true;
+		free (tok);
+		return;
+	}
+	operand->immediate = r_num_math_err (NULL, tok, &err);
+	operand->immediate_valid = *tok && !err;
+	free (tok);
 }
 
 static bool parseOperands(char *str, ArmOp *op) {
@@ -2332,31 +2339,31 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 	} else if (r_str_startswith (str, "sub") && !r_str_startswith (str, "subg") && !r_str_startswith (str, "subp")) { // w, skip this for mte versions of sub, e.g. subg, subp ins
 		*op = addsub (&ops, true, r_str_startswith (str, "subs"));
 	} else if (r_str_startswith (str, "madd ")) {
-		*op = math3src (&ops, 0x1b000000);
+		*op = math3src (&ops, 0x1b000000, 4, MUL_SAME);
 	} else if (r_str_startswith (str, "msub ")) {
-		*op = math3src (&ops, 0x1b008000);
+		*op = math3src (&ops, 0x1b008000, 4, MUL_SAME);
 	} else if (r_str_startswith (str, "mneg ")) {
-		*op = math3src (&ops, 0x1b008000); // alias of msub with Ra=xzr
+		*op = math3src (&ops, 0x1b008000, 3, MUL_SAME); // alias of msub with Ra=xzr
 	} else if (r_str_startswith (str, "smulh ")) {
-		*op = math3src (&ops, 0x1b400000);
+		*op = math3src (&ops, 0x1b400000, 3, MUL_HIGH);
 	} else if (r_str_startswith (str, "umulh ")) {
-		*op = math3src (&ops, 0x1bc00000);
+		*op = math3src (&ops, 0x1bc00000, 3, MUL_HIGH);
 	} else if (r_str_startswith (str, "smaddl ")) {
-		*op = math3src (&ops, 0x1b200000);
+		*op = math3src (&ops, 0x1b200000, 4, MUL_LONG);
 	} else if (r_str_startswith (str, "smsubl ")) {
-		*op = math3src (&ops, 0x1b208000);
+		*op = math3src (&ops, 0x1b208000, 4, MUL_LONG);
 	} else if (r_str_startswith (str, "smnegl ")) {
-		*op = math3src (&ops, 0x1b208000); // alias of smsubl with Ra=xzr
+		*op = math3src (&ops, 0x1b208000, 3, MUL_LONG); // alias of smsubl with Ra=xzr
 	} else if (r_str_startswith (str, "smull ")) {
-		*op = math3src (&ops, 0x1b200000); // alias of smaddl with Ra=xzr
+		*op = math3src (&ops, 0x1b200000, 3, MUL_LONG); // alias of smaddl with Ra=xzr
 	} else if (r_str_startswith (str, "umaddl ")) {
-		*op = math3src (&ops, 0x1ba00000);
+		*op = math3src (&ops, 0x1ba00000, 4, MUL_LONG);
 	} else if (r_str_startswith (str, "umsubl ")) {
-		*op = math3src (&ops, 0x1ba08000);
+		*op = math3src (&ops, 0x1ba08000, 4, MUL_LONG);
 	} else if (r_str_startswith (str, "umnegl ")) {
-		*op = math3src (&ops, 0x1ba08000); // alias of umsubl with Ra=xzr
+		*op = math3src (&ops, 0x1ba08000, 3, MUL_LONG); // alias of umsubl with Ra=xzr
 	} else if (r_str_startswith (str, "umull ")) {
-		*op = math3src (&ops, 0x1ba00000); // alias of umaddl with Ra=xzr
+		*op = math3src (&ops, 0x1ba00000, 3, MUL_LONG); // alias of umaddl with Ra=xzr
 	} else if (r_str_startswith (str, "add x") || r_str_startswith (str, "add sp") || r_str_startswith (str, "add wsp")) {
 		*op = addsub (&ops, false, false);
 	} else if (r_str_startswith (str, "udiv w") || r_str_startswith (str, "div w")) {
