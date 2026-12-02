@@ -274,7 +274,7 @@ EOF
 RUN
 
 
-NAME=DWARF Rust function integration for main and bubble_sort
+NAME=DWARF Rust function signatures, locals and missing argument locations
 FILE=bins/elf/dwarf_rust_bubble
 CMDS=<<EOF
 e asm.dwarf=false
@@ -284,6 +284,8 @@ aaa
 pd 75 @ dbg.rust::main::h523dcf5432fcfd88
 ?e Rust bubble_sort
 pd 40 @ dbg.rust::bubble_sort::h0777bc845caabc60
+?e Register arguments when a formal has no location
+afvr @ 0x00010be0
 EOF
 EXPECT=<<EOF
 Rust main
@@ -486,6 +488,10 @@ Rust bubble_sort
 |     |     0x0000532d      f6c101         test cl, 1
 |     |     0x00005330      4889442428     mov qword [var_28h], rax
 |     | ,=< 0x00005335      0f857f010000   jne 0x54ba
+Register arguments when a formal has no location
+arg &str msg @ rdi
+arg int64_t arg2 @ rsi
+arg int64_t arg3 @ rdx
 EOF
 RUN
 
@@ -716,20 +722,7 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=dwarf formal parameter without location
-FILE=bins/elf/dwarf_rust_bubble
-CMDS=<<EOF
-aaa
-afvr @ 0x00010be0
-EOF
-EXPECT=<<EOF
-arg &str msg @ rdi
-arg int64_t arg2 @ rsi
-arg int64_t arg3 @ rdx
-EOF
-RUN
-
-NAME=DWARF float formal and fbreg location-list entries
+NAME=DWARF Go float formals and stack location lists
 FILE=bins/elf/dwarf_go_tree
 CMDS=<<EOF
 aaa > /dev/null

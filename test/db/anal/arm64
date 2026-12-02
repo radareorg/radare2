@@ -532,30 +532,53 @@ val: 0x00001000
 EOF
 RUN
 
-NAME=siguzas arm64 search
+NAME=ARM64 a:six target lists calls without recording xrefs
 FILE=bins/mach0/BatteryLife.arm_64.1
 CMDS=<<EOF
 e search.in=io.map
 s $S
 b $SS
 f target=0x1000ff5a0
+ax-*
+?e Targeted island scan
 a:six target
 axq
+axtq target
+?e Single-target ref search
 /r target
+?e Multiple-target ref search
+ax-*
+a:six
+/r sym.imp.objc_autoreleasePoolPush sym.imp.objc_autoreleasePoolPop
 EOF
 EXPECT=<<EOF
+Targeted island scan
 0x100010f94: bl 0x1000ff5a0
 0x1000a03f8: bl 0x1000ff5a0
 0x1000addc4: bl 0x1000ff5a0
 0x1000adfa8: bl 0x1000ff5a0
 0x1000ae128: bl 0x1000ff5a0
 0x1000c699c: bl 0x1000ff5a0
+Single-target ref search
 (nofunc) 0x100010f94 [CALL] bl sym.imp.objc_autoreleasePoolPush
 (nofunc) 0x1000a03f8 [CALL] bl sym.imp.objc_autoreleasePoolPush
 (nofunc) 0x1000addc4 [CALL] bl sym.imp.objc_autoreleasePoolPush
 (nofunc) 0x1000adfa8 [CALL] bl sym.imp.objc_autoreleasePoolPush
 (nofunc) 0x1000ae128 [CALL] bl sym.imp.objc_autoreleasePoolPush
 (nofunc) 0x1000c699c [CALL] bl sym.imp.objc_autoreleasePoolPush
+Multiple-target ref search
+(nofunc) 0x100010f94 [CALL] bl sym.imp.objc_autoreleasePoolPush
+(nofunc) 0x1000a03f8 [CALL] bl sym.imp.objc_autoreleasePoolPush
+(nofunc) 0x1000addc4 [CALL] bl sym.imp.objc_autoreleasePoolPush
+(nofunc) 0x1000adfa8 [CALL] bl sym.imp.objc_autoreleasePoolPush
+(nofunc) 0x1000ae128 [CALL] bl sym.imp.objc_autoreleasePoolPush
+(nofunc) 0x1000c699c [CALL] bl sym.imp.objc_autoreleasePoolPush
+(nofunc) 0x100010fe4 [CALL] bl sym.imp.objc_autoreleasePoolPop
+(nofunc) 0x1000a04a8 [CALL] b sym.imp.objc_autoreleasePoolPop
+(nofunc) 0x1000adec8 [CALL] b sym.imp.objc_autoreleasePoolPop
+(nofunc) 0x1000ae0f8 [CALL] bl sym.imp.objc_autoreleasePoolPop
+(nofunc) 0x1000ae1ec [CALL] b sym.imp.objc_autoreleasePoolPop
+(nofunc) 0x1000c6a40 [CALL] bl sym.imp.objc_autoreleasePoolPop
 EOF
 RUN
 
@@ -877,7 +900,7 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=siguzas arm64 six registers after purge
+NAME=ARM64 a:six rebuilds call, code and data xrefs after a purge
 FILE=bins/mach0/BatteryLife.arm_64.1
 CMDS=<<EOF
 e search.in=io.map
@@ -886,58 +909,41 @@ b $SS
 f target=0x1000ff5a0
 ax-*
 a:six
+?e Call sites for the target
 axtq target
+?e Xref counts and representative edges
+axq~?
+axq~DATA~?
+axq~CALL~?
+axq~CODE~?
+axq~^0x10000457c
+axq~^0x100005c00
+axq~^0x100004594
+axq~^0x100004a68
+axq~^0x1000049c0
+axq~^0x10000459c
+axq~^0x100004e90
 EOF
 EXPECT=<<EOF
+Call sites for the target
 0x100010f94
 0x1000a03f8
 0x1000addc4
 0x1000adfa8
 0x1000ae128
 0x1000c699c
-EOF
-RUN
-
-# merged: siguzas arm64 multi /r
-NAME=siguzas arm64 six target filters hits
-FILE=bins/mach0/BatteryLife.arm_64.1
-CMDS=<<EOF
-e search.in=io.map
-s $S
-b $SS
-f target=0x1000ff5a0
-ax-*
-a:six target
-?e ---
-axtq target
-?e --
-e search.in=io.map
-s $S
-b $SS
-a:six
-/r    sym.imp.objc_autoreleasePoolPush  sym.imp.objc_autoreleasePoolPop
-EOF
-EXPECT=<<EOF
-0x100010f94: bl 0x1000ff5a0
-0x1000a03f8: bl 0x1000ff5a0
-0x1000addc4: bl 0x1000ff5a0
-0x1000adfa8: bl 0x1000ff5a0
-0x1000ae128: bl 0x1000ff5a0
-0x1000c699c: bl 0x1000ff5a0
----
---
-(nofunc) 0x100010f94 [CALL] bl sym.imp.objc_autoreleasePoolPush
-(nofunc) 0x1000a03f8 [CALL] bl sym.imp.objc_autoreleasePoolPush
-(nofunc) 0x1000addc4 [CALL] bl sym.imp.objc_autoreleasePoolPush
-(nofunc) 0x1000adfa8 [CALL] bl sym.imp.objc_autoreleasePoolPush
-(nofunc) 0x1000ae128 [CALL] bl sym.imp.objc_autoreleasePoolPush
-(nofunc) 0x1000c699c [CALL] bl sym.imp.objc_autoreleasePoolPush
-(nofunc) 0x100010fe4 [CALL] bl sym.imp.objc_autoreleasePoolPop
-(nofunc) 0x1000a04a8 [CALL] b sym.imp.objc_autoreleasePoolPop
-(nofunc) 0x1000adec8 [CALL] b sym.imp.objc_autoreleasePoolPop
-(nofunc) 0x1000ae0f8 [CALL] bl sym.imp.objc_autoreleasePoolPop
-(nofunc) 0x1000ae1ec [CALL] b sym.imp.objc_autoreleasePoolPop
-(nofunc) 0x1000c6a40 [CALL] bl sym.imp.objc_autoreleasePoolPop
+Xref counts and representative edges
+55819
+20166
+27496
+8157
+0x10000457c -> 0x10016ace8  DATA:r--
+0x100005c00 -> 0x100100c78  DATA:r--
+0x100004594 -> 0x1000ff690  CALL:--x
+0x100004a68 -> 0x100004b14  CODE:--x
+0x1000049c0 -> 0x100004a6c  CODE:--x
+0x10000459c -> 0x100004bf0  CODE:--x
+0x100004e90 -> 0x100004eac  CODE:--x
 EOF
 RUN
 
@@ -995,40 +1001,6 @@ EXPECT=<<EOF
 0x1000ae1ec
 0x1000c6a40
 ===
-EOF
-RUN
-
-NAME=siguzas arm64 all xrefs
-FILE=bins/mach0/BatteryLife.arm_64.1
-CMDS=<<EOF
-e search.in=io.map
-s $S
-b $SS
-a:six
-axq~?
-axq~DATA~?
-axq~CALL~?
-axq~CODE~?
-axq~^0x10000457c
-axq~^0x100005c00
-axq~^0x100004594
-axq~^0x100004a68
-axq~^0x1000049c0
-axq~^0x10000459c
-axq~^0x100004e90
-EOF
-EXPECT=<<EOF
-55819
-20166
-27496
-8157
-0x10000457c -> 0x10016ace8  DATA:r--
-0x100005c00 -> 0x100100c78  DATA:r--
-0x100004594 -> 0x1000ff690  CALL:--x
-0x100004a68 -> 0x100004b14  CODE:--x
-0x1000049c0 -> 0x100004a6c  CODE:--x
-0x10000459c -> 0x100004bf0  CODE:--x
-0x100004e90 -> 0x100004eac  CODE:--x
 EOF
 RUN
 
