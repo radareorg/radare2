@@ -334,12 +334,15 @@ static void _inst__adc(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, i
 	}
 	const ut32 d = ((buf[0] >> 4) & 0xf) | ((buf[1] & 1) << 4);
 	const ut32 r = (buf[0] & 0xf) | ((buf[1] & 2) << 3);
-	r_strbuf_appendf (&op->esil, "r%d,cf,+,r%d,+=,", r, d); // Rd + Rr + C
-	r_strbuf_append (&op->esil, "$z,zf,:=,");
-	r_strbuf_append (&op->esil, "3,$c,hf,:=,");
-	r_strbuf_append (&op->esil, "7,$c,cf,:=,");
-	r_strbuf_append (&op->esil, "7,$o,vf,:=,");
-	r_strbuf_appendf (&op->esil, "0x80,r%d,&,!,!,nf,:=", d);
+	r_strbuf_appendf (&op->esil, "r%d,r%d,+,cf,+,", d, r); // 0: (Rd+Rr+C)
+	r_strbuf_appendf (&op->esil, "r%d,0xf,&,cf,+,r%d,0xf,&,+,0x10,&,!,!,hf,:=,", r, d); // H = bit 4 of (Rr&15)+C+(Rd&15)
+	r_strbuf_append (&op->esil, "DUP,0xff00,&,!,!,cf,:=,"); // C
+	r_strbuf_append (&op->esil, "DUP,0xff,&,"); // truncated result
+	r_strbuf_appendf (&op->esil, "DUP,r%d,^,r%d,r%d,^,0xff,^,&,0x80,&,!,!,vf,:=,", d, d, r); // V
+	r_strbuf_append (&op->esil, "DUP,0x80,&,!,!,nf,:=,"); // N
+	r_strbuf_append (&op->esil, "vf,nf,^,sf,:=,"); // S
+	r_strbuf_append (&op->esil, "DUP,!,zf,:=,"); // Z
+	r_strbuf_appendf (&op->esil, "r%d,=,POP", d); // Rd = result
 }
 
 static void _inst__add(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
@@ -356,6 +359,7 @@ static void _inst__add(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, i
 	r_strbuf_append (&op->esil, "7,$c,cf,:=,");
 	r_strbuf_append (&op->esil, "7,$o,vf,:=,");
 	r_strbuf_appendf (&op->esil, "0x80,r%d,&,!,!,nf,:=,", d);
+	r_strbuf_append (&op->esil, "vf,nf,^,sf,:=");
 }
 
 static void _inst__adiw(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
@@ -410,6 +414,7 @@ static void _inst__asr(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, i
 	r_strbuf_appendf (&op->esil, "r%d,0x80,&,!,!,nf,:=,", d); // N
 	r_strbuf_append (&op->esil, "nf,cf,^,vf,:=,"); // V
 	r_strbuf_append (&op->esil, "nf,vf,^,sf,:=,"); // S
+	r_strbuf_appendf (&op->esil, "r%d,=,", d); // Rd = result
 }
 
 static void _inst__bclr(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
@@ -557,7 +562,7 @@ static void _inst__com(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, i
 	}
 	int r = ((buf[0] >> 4) & 0x0f) | ((buf[1] & 1) << 4);
 
-	r_strbuf_appendf (&op->esil, "r%d,0xff,-,r%d,=,$z,zf,:=,0,cf,:=,0,vf,:=,r%d,0x80,&,!,!,nf,:=,vf,nf,^,sf,:=", r, r, r);
+	r_strbuf_appendf (&op->esil, "r%d,0xff,-,r%d,=,$z,zf,:=,1,cf,:=,0,vf,:=,r%d,0x80,&,!,!,nf,:=,vf,nf,^,sf,:=", r, r, r);
 	// Rd = 0xFF-Rd
 }
 
@@ -571,7 +576,7 @@ static void _inst__cp(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, in
 	r_strbuf_appendf (&op->esil, "r%d,r%d,-,0x80,&,!,!,nf,:=,", r, d);
 	r_strbuf_appendf (&op->esil, "r%d,r%d,==,", r, d);
 	r_strbuf_append (&op->esil, "$z,zf,:=,");
-	r_strbuf_append (&op->esil, "3,$b,hf,:=,");
+	r_strbuf_append (&op->esil, "4,$b,hf,:=,");
 	r_strbuf_append (&op->esil, "8,$b,cf,:=,");
 	r_strbuf_append (&op->esil, "7,$o,vf,:=,");
 	r_strbuf_append (&op->esil, "vf,nf,^,sf,:=");
@@ -585,13 +590,15 @@ static void _inst__cpc(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, i
 	const ut32 r = (buf[0] & 0x0f) | ((buf[1] << 3) & 0x10);
 	const ut32 d = ((buf[0] >> 4) & 0x0f) | ((buf[1] << 4) & 0x10);
 
-	r_strbuf_appendf (&op->esil, "cf,r%d,+,DUP,r%d,-,0x80,&,!,!,nf,:=,", r, d); // Rd - Rr - C
-	r_strbuf_appendf (&op->esil, "r%d,==,", d);
-	r_strbuf_append (&op->esil, "$z,zf,:=,");
-	r_strbuf_append (&op->esil, "3,$b,hf,:=,");
-	r_strbuf_append (&op->esil, "8,$b,cf,:=,");
-	r_strbuf_append (&op->esil, "7,$o,vf,:=,");
-	r_strbuf_append (&op->esil, "vf,nf,^,sf,:=");
+	r_strbuf_appendf (&op->esil, "r%d,r%d,-,cf,SWAP,-,", r, d); // 0: (Rd-Rr-C)
+	r_strbuf_appendf (&op->esil, "r%d,0xf,&,r%d,0xf,&,cf,+,15,+,-,0x10,&,!,!,hf,:=,", d, r); // H = bit 4 of (Rr&15)+C+15-(Rd&15)
+	r_strbuf_append (&op->esil, "DUP,0xff00,&,!,!,cf,:=,"); // C
+	r_strbuf_append (&op->esil, "0xff,&,"); // truncated result
+	r_strbuf_appendf (&op->esil, "DUP,r%d,^,r%d,r%d,^,&,0x80,&,!,!,vf,:=,", d, d, r); // V
+	r_strbuf_append (&op->esil, "DUP,0x80,&,!,!,nf,:=,"); // N
+	r_strbuf_append (&op->esil, "vf,nf,^,sf,:=,"); // S
+	r_strbuf_append (&op->esil, "DUP,!,zf,&,zf,:=,"); // Z = (R==0) & old Z
+	r_strbuf_append (&op->esil, "POP");
 }
 
 static void _inst__cpi(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
@@ -604,7 +611,7 @@ static void _inst__cpi(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, i
 	r_strbuf_appendf (&op->esil, "%d,r%d,-,0x80,&,!,!,nf,:=,", k, d); // Rd - k
 	r_strbuf_appendf (&op->esil, "%d,r%d,==,", k, d);
 	r_strbuf_append (&op->esil, "$z,zf,:=,");
-	r_strbuf_append (&op->esil, "3,$b,hf,:=,");
+	r_strbuf_append (&op->esil, "4,$b,hf,:=,");
 	r_strbuf_append (&op->esil, "8,$b,cf,:=,");
 	r_strbuf_append (&op->esil, "7,$o,vf,:=,");
 	r_strbuf_append (&op->esil, "vf,nf,^,sf,:=");
@@ -1094,7 +1101,7 @@ static void _inst__neg(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, i
 	}
 	int d = ((buf[0] >> 4) & 0xf) | ((buf[1] & 1) << 4);
 	r_strbuf_appendf (&op->esil, "r%d,0x00,-,0xff,&,", d); // 0: (0-Rd)
-	r_strbuf_appendf (&op->esil, "DUP,r%d,0xff,^,|,0x08,&,!,!,hf,=,", d); // H
+	r_strbuf_appendf (&op->esil, "DUP,r%d,|,0x08,&,!,!,hf,=,", d); // H
 	r_strbuf_append (&op->esil, "DUP,0x80,-,!,vf,=,"); // V
 	r_strbuf_append (&op->esil, "DUP,0x80,&,!,!,nf,=,"); // N
 	r_strbuf_append (&op->esil, "DUP,!,zf,=,"); // Z
@@ -1253,13 +1260,15 @@ static void _inst__sbc(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, i
 	const ut32 r = (buf[0] & 0x0f) | ((buf[1] & 0x2) << 3);
 	const ut32 d = ((buf[0] >> 4) & 0xf) | ((buf[1] & 0x1) << 4);
 
-	r_strbuf_appendf (&op->esil, "cf,r%d,+,r%d,-=,", r, d); // 0: (Rd-Rr-C)
-	r_strbuf_append (&op->esil, "$z,zf,:=,");
-	r_strbuf_append (&op->esil, "3,$b,hf,:=,");
-	r_strbuf_append (&op->esil, "8,$b,cf,:=,");
-	r_strbuf_append (&op->esil, "7,$o,vf,:=,");
-	r_strbuf_appendf (&op->esil, "0x80,r%d,&,!,!,nf,:=,", d);
-	r_strbuf_append (&op->esil, "vf,nf,^,sf,:=");
+	r_strbuf_appendf (&op->esil, "r%d,r%d,-,cf,SWAP,-,", r, d); // 0: (Rd-Rr-C)
+	r_strbuf_appendf (&op->esil, "r%d,0xf,&,r%d,0xf,&,cf,+,15,+,-,0x10,&,!,!,hf,:=,", d, r); // H = bit 4 of (Rr&15)+C+15-(Rd&15)
+	r_strbuf_append (&op->esil, "DUP,0xff00,&,!,!,cf,:=,"); // C
+	r_strbuf_append (&op->esil, "DUP,0xff,&,"); // truncated result
+	r_strbuf_appendf (&op->esil, "DUP,r%d,^,r%d,r%d,^,&,0x80,&,!,!,vf,:=,", d, d, r); // V
+	r_strbuf_append (&op->esil, "DUP,0x80,&,!,!,nf,:=,"); // N
+	r_strbuf_append (&op->esil, "vf,nf,^,sf,:=,"); // S
+	r_strbuf_append (&op->esil, "DUP,!,zf,&,zf,:=,"); // Z = (R==0) & old Z
+	r_strbuf_appendf (&op->esil, "r%d,=,POP", d); // Rd = result
 }
 
 static void _inst__sbci(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
@@ -1271,13 +1280,15 @@ static void _inst__sbci(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, 
 	const ut32 k = ((buf[1] & 0xf) << 4) | (buf[0] & 0xf);
 	op->val = k;
 
-	r_strbuf_appendf (&op->esil, "cf,%d,+,r%d,-=,", k, d); // 0: (Rd-k-C)
-	r_strbuf_append (&op->esil, "$z,zf,:=,");
-	r_strbuf_append (&op->esil, "3,$b,hf,:=,");
-	r_strbuf_append (&op->esil, "8,$b,cf,:=,");
-	r_strbuf_append (&op->esil, "7,$o,vf,:=,");
-	r_strbuf_appendf (&op->esil, "0x80,r%d,&,!,!,nf,:=,", d);
-	r_strbuf_append (&op->esil, "vf,nf,^,sf,:=");
+	r_strbuf_appendf (&op->esil, "%d,r%d,-,cf,SWAP,-,", k, d); // 0: (Rd-k-C)
+	r_strbuf_appendf (&op->esil, "r%d,0xf,&,%d,0xf,&,cf,+,15,+,-,0x10,&,!,!,hf,:=,", d, k); // H = bit 4 of (k&15)+C+15-(Rd&15)
+	r_strbuf_append (&op->esil, "DUP,0xff00,&,!,!,cf,:=,"); // C
+	r_strbuf_append (&op->esil, "DUP,0xff,&,"); // truncated result
+	r_strbuf_appendf (&op->esil, "DUP,r%d,^,r%d,%d,^,&,0x80,&,!,!,vf,:=,", d, d, k); // V
+	r_strbuf_append (&op->esil, "DUP,0x80,&,!,!,nf,:=,"); // N
+	r_strbuf_append (&op->esil, "vf,nf,^,sf,:=,"); // S
+	r_strbuf_append (&op->esil, "DUP,!,zf,&,zf,:=,"); // Z = (R==0) & old Z
+	r_strbuf_appendf (&op->esil, "r%d,=,POP", d); // Rd = result
 }
 
 static void _inst__sub(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
@@ -1290,7 +1301,7 @@ static void _inst__sub(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, i
 
 	r_strbuf_appendf (&op->esil, "r%d,r%d,-=,", r, d); // 0: (Rd-k)
 	r_strbuf_append (&op->esil, "$z,zf,:=,");
-	r_strbuf_append (&op->esil, "3,$b,hf,:=,");
+	r_strbuf_append (&op->esil, "4,$b,hf,:=,");
 	r_strbuf_append (&op->esil, "8,$b,cf,:=,");
 	r_strbuf_append (&op->esil, "7,$o,vf,:=,");
 	r_strbuf_appendf (&op->esil, "0x80,r%d,&,!,!,nf,:=,", d);
@@ -1308,7 +1319,7 @@ static void _inst__subi(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, 
 
 	r_strbuf_appendf (&op->esil, "%d,r%d,-=,", k, d); // 0: (Rd-k)
 	r_strbuf_append (&op->esil, "$z,zf,:=,");
-	r_strbuf_append (&op->esil, "3,$b,hf,:=,");
+	r_strbuf_append (&op->esil, "4,$b,hf,:=,");
 	r_strbuf_append (&op->esil, "8,$b,cf,:=,");
 	r_strbuf_append (&op->esil, "7,$o,vf,:=,");
 	r_strbuf_appendf (&op->esil, "0x80,r%d,&,!,!,nf,:=,", d);
