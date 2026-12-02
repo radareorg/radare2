@@ -953,6 +953,7 @@ R_API int r_bin_object_set_items(RBinFile *bf, RBinObject *bo) {
 	}
 	if (p->binsym) {
 		for (i = 0; i < R_BIN_SYM_LAST; i++) {
+			free (bo->binsym[i]);
 			bo->binsym[i] = p->binsym (bf, i);
 			if (bo->binsym[i] && bo->binsym[i]->paddr != UT64_MAX) {
 				bo->binsym[i]->paddr += bo->loadaddr;
@@ -960,11 +961,13 @@ R_API int r_bin_object_set_items(RBinFile *bf, RBinObject *bo) {
 		}
 	}
 	if (p->entries) {
+		r_list_free (bo->entries);
 		bo->entries = p->entries (bf);
 		clamp_list (bo->entries, limit);
 		REBASE_PADDR (bo, bo->entries, RBinAddr);
 	}
 	if (p->fields) {
+		r_list_free (bo->fields);
 		bo->fields = p->fields (bf);
 		if (bo->fields) {
 			bo->fields->free = r_bin_field_free;
@@ -1004,6 +1007,7 @@ R_API int r_bin_object_set_items(RBinFile *bf, RBinObject *bo) {
 		bo->info = NULL;
 	}
 	if (p->libs) {
+		r_list_free (bo->libs);
 		bo->libs = p->libs (bf);
 		clamp_list (bo->libs, limit);
 	}

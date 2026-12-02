@@ -1065,6 +1065,7 @@ static void create_initterm_syms_vec(RVecRBinSymbol *symbols, RBinFile *bf, RKex
 		sym->type = "FUNC";
 
 		RVecRBinSymbol_push_back (symbols, sym);
+		free (sym);
 	}
 }
 
@@ -1905,6 +1906,7 @@ static void symbols_from_stubs_vec(RVecRBinSymbol *symbols, RBinFile *bf, HtPP *
 				sym->type = "FUNC";
 				sym->ordinal = ordinal++;
 				RVecRBinSymbol_push_back (symbols, sym);
+				free (sym);
 				break;
 			}
 
@@ -1932,6 +1934,7 @@ static void symbols_from_stubs_vec(RVecRBinSymbol *symbols, RBinFile *bf, HtPP *
 		remote_sym->type = "FUNC";
 		remote_sym->ordinal = ordinal++;
 		RVecRBinSymbol_push_back (symbols, remote_sym);
+		free (remote_sym);
 
 		RBinSymbol *local_sym = R_NEW0 (RBinSymbol);
 		local_sym->name = r_bin_name_new_from (r_str_newf ("stub.%s.0x%" PFMT64x, kext_short_name (remote_kext), target_addr));
@@ -1943,6 +1946,7 @@ static void symbols_from_stubs_vec(RVecRBinSymbol *symbols, RBinFile *bf, HtPP *
 		local_sym->type = "FUNC";
 		local_sym->ordinal = ordinal++;
 		RVecRBinSymbol_push_back (symbols, local_sym);
+		free (local_sym);
 	}
 
 	R_FREE (stubs_info);
@@ -2002,6 +2006,7 @@ static RList *resolve_iokit_classes(RVecRBinSymbol *symbols, ut64 start_offset, 
 		sym->type = "OBJECT";
 		sym->ordinal = RVecRBinSymbol_length (symbols);
 		RVecRBinSymbol_push_back (symbols, sym);
+		free (sym);
 
 		if (c->vt.instance.va) {
 			/* coverity[leaked_storage] ownership transferred into symbols vector */
@@ -2019,6 +2024,7 @@ static RList *resolve_iokit_classes(RVecRBinSymbol *symbols, ut64 start_offset, 
 			vsym->type = "OBJECT";
 			vsym->ordinal = RVecRBinSymbol_length (symbols);
 			RVecRBinSymbol_push_back (symbols, vsym);
+			free (vsym);
 		}
 
 		if (c->vt.metaclass.va) {
@@ -2037,6 +2043,7 @@ static RList *resolve_iokit_classes(RVecRBinSymbol *symbols, ut64 start_offset, 
 			msym->type = "OBJECT";
 			msym->ordinal = RVecRBinSymbol_length (symbols);
 			RVecRBinSymbol_push_back (symbols, msym);
+			free (msym);
 		}
 	}
 
@@ -2719,6 +2726,7 @@ static void r_kernel_cache_free(RKernelCacheObj *obj) {
 	}
 
 	ht_up_free (obj->class_by_handle);
+	free (obj->internal_buffer);
 
 	if (obj->mach0) {
 		MACH0_(mach0_free) (obj->mach0);
