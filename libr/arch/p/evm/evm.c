@@ -102,49 +102,54 @@ static R_PRINTF_CHECK(2, 3) void settxtf(EvmOp *op, const char *fmt, ...) {
 	}
 }
 
-static bool evm_parse_index(const char *digits, int min, int max, int *index) {
-	if (!*digits || strlen (digits) > 2 || (digits[0] == '0' && digits[1])) {
+typedef struct {
+	const char *prefix;
+	int min;
+	int max;
+	ut8 base;
+} EvmFamily;
+
+static const EvmFamily evm_families[] = {
+	{ "push", 1, 32, EVM_OP_PUSH1 },
+	{ "dup", 1, 16, EVM_OP_DUP1 },
+	{ "swap", 1, 16, EVM_OP_SWAP1 },
+	{ "log", 0, 4, EVM_OP_LOG0 },
+};
+
+// the index is one or two decimal digits without a leading zero
+static bool evm_parse_index(const char *digits, const char *end, int min, int max, int *index) {
+	const size_t len = end - digits;
+	if (len < 1 || len > 2 || (digits[0] == '0' && len > 1)) {
 		return false;
 	}
-	int n = 0;
-	for (; *digits; digits++) {
-		if (*digits < '0' || *digits > '9') {
-			return false;
-		}
-		n = n * 10 + (*digits - '0');
+	bool error = false;
+	const ut64 n = r_strs_tonum (r_strs_new (digits, end), 10, &error);
+	if (error || n < (ut64)min || n > (ut64)max) {
+		return false;
 	}
-	*index = n;
-	return n >= min && n <= max;
-}
-
-static int evm_hex_nibble(char c) {
-	if (c >= '0' && c <= '9') {
-		return c - '0';
-	}
-	if (c >= 'a' && c <= 'f') {
-		return c - 'a' + 10;
-	}
-	if (c >= 'A' && c <= 'F') {
-		return c - 'A' + 10;
-	}
-	return -1;
+	*index = (int)n;
+	return true;
 }
 
 // pushN takes a 0x hex immediate of at most N bytes, left padded with zeros
 static int evm_asm_push(const char *args, int size, ut8 *buf, int buf_len) {
-	if (buf_len < size + 1 || strncmp (args, " 0x", 3)) {
+	if (buf_len < size + 1 || !IS_WHITESPACE (*args)) {
 		return -1;
 	}
-	const char *hex = args + 3;
-	int digits = strlen (hex);
-	if (digits < 1 || digits > size * 2) {
+	const char *hex = r_str_trim_head_ro (args);
+	if (!r_str_startswith (hex, "0x")) {
+		return -1;
+	}
+	hex += 2;
+	const size_t digits = r_str_nlen (hex, size * 2 + 1);
+	if (digits < 1 || digits > (size_t)size * 2) {
 		return -1;
 	}
 	memset (buf + 1, 0, size);
-	int i;
+	size_t i;
 	for (i = 0; i < digits; i++) {
-		const int nibble = evm_hex_nibble (hex[digits - 1 - i]);
-		if (nibble < 0) {
+		ut8 nibble = 0;
+		if (!r_hex_to_byte (&nibble, hex[digits - 1 - i])) {
 			return -1;
 		}
 		buf[size - i / 2] |= nibble << ((i & 1) * 4);
@@ -154,31 +159,28 @@ static int evm_asm_push(const char *args, int size, ut8 *buf, int buf_len) {
 }
 
 static int evm_asm_family(const char *str, ut8 *buf, int buf_len) {
-	int n;
 	if (buf_len < 1) {
 		return -1;
 	}
-	if (!strncmp (str, "push", 4)) {
-		const char *digits = str + 4;
-		const char *args = digits + strspn (digits, "0123456789");
-		char num[4];
-		const size_t numlen = args - digits;
-		if (numlen < 1 || numlen > 2) {
+	size_t i;
+	for (i = 0; i < sizeof (evm_families) / sizeof (evm_families[0]); i++) {
+		const EvmFamily *family = &evm_families[i];
+		const char *digits = r_str_skip_prefix (str, family->prefix);
+		if (digits == str) {
+			continue;
+		}
+		const char *end = r_str_trim_head_digits (digits);
+		int n;
+		if (!evm_parse_index (digits, end, family->min, family->max, &n)) {
 			return -1;
 		}
-		memcpy (num, digits, numlen);
-		num[numlen] = 0;
-		if (evm_parse_index (num, 1, 32, &n)) {
-			return evm_asm_push (args, n, buf, buf_len);
+		if (family->base == EVM_OP_PUSH1) {
+			return evm_asm_push (end, n, buf, buf_len);
 		}
-	} else if (!strncmp (str, "dup", 3) && evm_parse_index (str + 3, 1, 16, &n)) {
-		buf[0] = EVM_OP_DUP1 + n - 1;
-		return 1;
-	} else if (!strncmp (str, "swap", 4) && evm_parse_index (str + 4, 1, 16, &n)) {
-		buf[0] = EVM_OP_SWAP1 + n - 1;
-		return 1;
-	} else if (!strncmp (str, "log", 3) && evm_parse_index (str + 3, 0, 4, &n)) {
-		buf[0] = EVM_OP_LOG0 + n;
+		if (*end) {
+			return -1;
+		}
+		buf[0] = family->base + n - family->min;
 		return 1;
 	}
 	return -1;
