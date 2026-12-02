@@ -194,6 +194,8 @@ You must end the test by adding RUN keyword
 * For portability reasons Do not use shell pipes, use `~`
 * dont use `pd` if not necessary, use `pi`
 * All tests use the UTC timezone for consistency.
+* User startup scripts are disabled in tests and their child processes. Tests
+  for startup scripts can select a fixture with `ENV=R2_RCFILE=...`.
 
 # License
 
