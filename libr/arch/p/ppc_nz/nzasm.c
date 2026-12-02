@@ -24,6 +24,20 @@ static bool eat_comma(const char **sp) {
 	return eat_char (sp, ',');
 }
 
+/* Parse the decimal register number at s, 0..31. Returns the number or -1. */
+static int parse_regnum(const char **sp, const char *s) {
+	if (!isdigit ((ut8)*s)) {
+		return -1;
+	}
+	char *end = NULL;
+	const ut64 n = strtoull (s, &end, 10);
+	if (n > 31) {
+		return -1;
+	}
+	*sp = end;
+	return (int)n;
+}
+
 /* Parse a GPR: "r0".."r31" or bare "0".."31". Returns register number or -1. */
 static int parse_reg(const char **sp) {
 	skip_ws (sp);
@@ -31,19 +45,7 @@ static int parse_reg(const char **sp) {
 	if (*s == 'r' || *s == 'R') {
 		s++;
 	}
-	if (!isdigit ((unsigned char)*s)) {
-		return -1;
-	}
-	int n = 0;
-	while (isdigit ((unsigned char)*s)) {
-		n = n * 10 + (*s - '0');
-		if (n > 31) {
-			return -1;
-		}
-		s++;
-	}
-	*sp = s;
-	return n;
+	return parse_regnum (sp, s);
 }
 
 /* Parse an FPR: "f0".."f31". Returns register number or -1. */
@@ -54,26 +56,14 @@ static int parse_freg(const char **sp) {
 		return -1;
 	}
 	s++;
-	if (!isdigit ((unsigned char)*s)) {
-		return -1;
-	}
-	int n = 0;
-	while (isdigit ((unsigned char)*s)) {
-		n = n * 10 + (*s - '0');
-		if (n > 31) {
-			return -1;
-		}
-		s++;
-	}
-	*sp = s;
-	return n;
+	return parse_regnum (sp, s);
 }
 
 /* Parse a condition register field: "cr0".."cr7". Returns 0..7 or -1. */
 static int parse_crf(const char **sp) {
 	skip_ws (sp);
 	const char *s = *sp;
-	if ((s[0] != 'c' && s[0] != 'C') || (s[1] != 'r' && s[1] != 'R') || s[2] < '0' || s[2] > '7' || isalnum ((unsigned char)s[3])) {
+	if ((s[0] != 'c' && s[0] != 'C') || (s[1] != 'r' && s[1] != 'R') || s[2] < '0' || s[2] > '7' || isalnum ((ut8)s[3])) {
 		return -1;
 	}
 	*sp = s + 3;
@@ -807,7 +797,7 @@ R_API int ppc_nz_assemble(RArchSession *s, RAnalOp *op, const char *str) {
 	}
 	/* Read mnemonic (up to first whitespace or end of string). */
 	const char *m_start = p;
-	while (*p && !isspace ((unsigned char)*p)) {
+	while (*p && !isspace ((ut8)*p)) {
 		p++;
 	}
 	size_t m_len = p - m_start;
