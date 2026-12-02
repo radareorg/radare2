@@ -2050,13 +2050,16 @@ static int opmovx(RArchSession *a, ut8 *data, const Opcode *op) {
 static int opaam(RArchSession *a, ut8 *data, const Opcode *op) {
 	is_valid_registers (op);
 	int l = 0;
-	int immediate = op->operands[0].immediate * op->operands[0].sign;
-	data[l++] = 0xd4;
-	if (immediate == 0) {
+	data[l++] = strcmp (op->mnemonic, "aad")? 0xd4: 0xd5;
+	if (op->operands_count == 0) {
 		data[l++] = 0x0a;
-	} else if (immediate < 256 && immediate > -129) {
-		data[l++] = immediate;
+		return l;
 	}
+	st64 immediate = op->operands[0].immediate * op->operands[0].sign;
+	if (!(op->operands[0].type & OT_CONSTANT) || immediate > 255 || immediate < -128) {
+		return -1;
+	}
+	data[l++] = immediate;
 	return l;
 }
 
@@ -6353,7 +6356,7 @@ typedef struct lookup_t {
 
 static const LookupTable oplookup[] = {
 	{ "aaa", 0, NULL, 0x37, 1},
-	{ "aad", 0, NULL, 0xd50a, 2},
+	{ "aad", 0, opaam, 0},
 	{ "aam", 0, opaam, 0},
 	{ "aas", 0, NULL, 0x3f, 1},
 	{ "adc", 0, &opadc, 0},
