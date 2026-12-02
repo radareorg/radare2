@@ -949,6 +949,21 @@ adE "b 0xf8000000" 00000016 0x100000000
 adE "bl 0x107fffffc" ffffff95 0x100000000
 adE "b.eq 0xfff00000" 00008054 0x100000000
 adE "b.hs 0x1000ffffc" e2ff7f54 0x100000000
+ad "ldxr x1, [x2]" 417c5fc8
+ad "ldxr w1, [x2]" 417c5f88
+ad "ldxrb w1, [x2]" 417c5f08
+ad "ldxrh w1, [sp]" e17f5f48
+ad "ldaxr x1, [x2]" 41fc5fc8
+ad "ldaxrb w1, [x2]" 41fc5f08
+ad "ldar w1, [x2]" 41fcdf88
+ad "ldarh w1, [x2]" 41fcdf48
+ad "stxr w3, x1, [x2]" 417c03c8
+ad "stxr w3, w1, [x2]" 417c0388
+ad "stxrb w3, w1, [x2]" 417c0308
+ad "stlxr w3, x1, [x2]" 41fc03c8
+ad "stlxrh w6, w1, [x20]" 81fe0648
+ad "stlr x1, [x2]" 41fc9fc8
+ad "stlrb w1, [x2]" 41fc9f08
 ad "smsubl x11, w10, w9, x13" 4bb5299b
 ad "smaddl x1, w2, w3, x4" 4110239b
 ad "umaddl x1, w2, w3, x4" 4110a39b
