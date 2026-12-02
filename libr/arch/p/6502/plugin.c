@@ -52,6 +52,69 @@ static void _6502_anal_update_flags(RAnalOp *op, int flags) {
 	}
 }
 
+static bool esil_bcd(REsil *esil) {
+	ut64 subtract, operand, accumulator, carry;
+	if (!r_esil_get_parm (esil, r_esil_pop (esil), &subtract)
+			|| !r_esil_get_parm (esil, r_esil_pop (esil), &operand)
+			|| !r_esil_reg_read (esil, "a", &accumulator, NULL)
+			|| !r_esil_reg_read (esil, "C", &carry, NULL)) {
+		return false;
+	}
+	const ut8 a = accumulator;
+	const ut8 value = operand;
+	int binary, intermediate, result;
+	bool carry_out, overflow;
+	if (subtract) {
+		const int borrow = !carry;
+		binary = a - value - borrow;
+		int low = (a & 0xf) - (value & 0xf) - borrow;
+		if (low < 0) {
+			low = ((low - 6) & 0xf) - 0x10;
+		}
+		const int decimal = (a & 0xf0) - (value & 0xf0) + low;
+		result = decimal < 0? decimal - 0x60: decimal;
+		intermediate = binary;
+		carry_out = binary >= 0;
+		overflow = ((a ^ value) & (a ^ binary) & 0x80) != 0;
+	} else {
+		binary = a + value + !!carry;
+		int low = (a & 0xf) + (value & 0xf) + !!carry;
+		if (low > 9) {
+			low = ((low + 6) & 0xf) + 0x10;
+		}
+		// NMOS N and V use the result before the high digit adjustment.
+		intermediate = (a & 0xf0) + (value & 0xf0) + low;
+		result = intermediate >= 0xa0? intermediate + 0x60: intermediate;
+		carry_out = result > UT8_MAX;
+		overflow = (~(a ^ value) & (a ^ intermediate) & 0x80) != 0;
+	}
+	return r_esil_reg_write (esil, "a", (ut8)result)
+		&& r_esil_reg_write (esil, "C", carry_out)
+		&& r_esil_reg_write (esil, "Z", !(ut8)binary)
+		&& r_esil_reg_write (esil, "V", overflow)
+		&& r_esil_reg_write (esil, "N", (intermediate & 0x80) != 0);
+}
+
+static void esil_adc_sbc(RArchSession *as, RAnalOp *op, bool subtract) {
+	const char *cpu = r_str_get (as->config->cpu);
+	const bool decimal = r_str_casecmp (cpu, "2a03") && r_str_casecmp (cpu, "2a07");
+	if (decimal) {
+		r_strbuf_appendf (&op->esil, ",D,?{,%d,BCD6502,}{", subtract);
+	}
+	if (subtract) {
+		r_strbuf_append (&op->esil, ",DUP,DUP,a,^,SWAP,C,!,+,a,-,a,^,&,0x80,&,!,!,V,=,C,!,+,a,-=");
+		_6502_anal_update_flags (op, _6502_FLAGS_BNZ);
+		r_strbuf_append (&op->esil, ",a,a,=,$z,Z,:=,C,!=");
+	} else {
+		r_strbuf_append (&op->esil, ",DUP,DUP,a,^,0x80,^,SWAP,a,+,C,+,a,^,&,0x80,&,!,!,V,=,a,+=,7,$c,C,a,+=,7,$c,|,C,:=");
+		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
+		r_strbuf_append (&op->esil, ",a,a,=,$z,Z,:=");
+	}
+	if (decimal) {
+		r_strbuf_append (&op->esil, ",}");
+	}
+}
+
 /* ORA, AND, EOR, ADC, STA, LDA, CMP and SBC share this pattern */
 static void _6502_anal_esil_get_addr_pattern1(RAnalOp *op, const ut8* data, int len, char* addrbuf, int addrsize) {
 	if (len < 1) {
@@ -385,19 +448,10 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0x79: // adc $ffff,y
 	case 0x61: // adc ($ff,x)
 	case 0x71: // adc ($ff,y)
-		// TODO: Support decimal ADC on the MOS CPUs. Ricoh keeps binary arithmetic.
 		op->type = R_ANAL_OP_TYPE_ADD;
 		_6502_anal_esil_get_addr_pattern1 (op, data, len, addrbuf, buffsize);
-		// the operand is read once and kept on the stack
-		{
-			char *m = (data[0] == 0x69)? r_str_new (addrbuf): r_str_newf ("%s,[1]", addrbuf);
-			// V is set when both operands have the same sign and the result has another
-			r_strbuf_setf (&op->esil, "%s,DUP,DUP,a,^,0x80,^,SWAP,a,+,C,+,a,^,&,0x80,&,!,!,V,=,a,+=,7,$c,C,a,+=,7,$c,|,C,:=", m);
-			free (m);
-		}
-		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
-		// fix Z
-		r_strbuf_append (&op->esil, ",a,a,=,$z,Z,:=");
+		r_strbuf_setf (&op->esil, "%s%s", addrbuf, insn->mode == AM_IMM? "": ",[1]");
+		esil_adc_sbc (as, op, false);
 		break;
 	// SBC
 	case 0xe9: // sbc #$ff
@@ -409,19 +463,10 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xf9: // sbc $ffff,y
 	case 0xe1: // sbc ($ff,x)
 	case 0xf1: // sbc ($ff,y)
-		// TODO: Support decimal SBC on the MOS CPUs. Ricoh keeps binary arithmetic.
 		op->type = R_ANAL_OP_TYPE_SUB;
 		_6502_anal_esil_get_addr_pattern1 (op, data, len, addrbuf, buffsize);
-		// the operand is read once and kept on the stack
-		{
-			char *m = insn->mode == AM_IMM? r_str_new (addrbuf): r_str_newf ("%s,[1]", addrbuf);
-			// V is set when the operands have different signs and the result sign differs from a
-			r_strbuf_setf (&op->esil, "%s,DUP,DUP,a,^,SWAP,C,!,+,a,-,a,^,&,0x80,&,!,!,V,=,C,!,+,a,-=", m);
-			free (m);
-		}
-		_6502_anal_update_flags (op, _6502_FLAGS_BNZ);
-		// fix Z and revert C
-		r_strbuf_append (&op->esil, ",a,a,=,$z,Z,:=,C,!=");
+		r_strbuf_setf (&op->esil, "%s%s", addrbuf, insn->mode == AM_IMM? "": ",[1]");
+		esil_adc_sbc (as, op, true);
 		break;
 	// ORA
 	case 0x09: // ora #$ff
@@ -835,24 +880,18 @@ static char *regs(RArchSession *as) {
 	return strdup (p);
 }
 
-#if 0
-// XXX this is wrong. but maybe we must have a way to expose that info to core
-static int esil_6502_init(REsil *esil) {
-	if (esil->anal && esil->anal->reg) {		//initial values
-		r_reg_set_value (esil->anal->reg, r_reg_get (esil->anal->reg, "pc", -1), 0x0000);
-		r_reg_set_value (esil->anal->reg, r_reg_get (esil->anal->reg, "sp", -1), 0xff);
-		r_reg_set_value (esil->anal->reg, r_reg_get (esil->anal->reg, "a", -1), 0x00);
-		r_reg_set_value (esil->anal->reg, r_reg_get (esil->anal->reg, "x", -1), 0x00);
-		r_reg_set_value (esil->anal->reg, r_reg_get (esil->anal->reg, "y", -1), 0x00);
-		r_reg_set_value (esil->anal->reg, r_reg_get (esil->anal->reg, "flags", -1), 0x00);
+static bool esil_cb(RArchSession *as, REsil *esil, RArchEsilAction action) {
+	switch (action) {
+	case R_ARCH_ESIL_ACTION_INIT:
+		return r_esil_set_op (esil, "BCD6502", esil_bcd, 0, 2,
+			R_ESIL_OP_TYPE_MATH | R_ESIL_OP_TYPE_REG_WRITE, "NMOS decimal ADC/SBC");
+	case R_ARCH_ESIL_ACTION_FINI:
+		r_esil_del_op (esil, "BCD6502");
+		return true;
+	default:
+		return false;
 	}
-	return true;
 }
-
-static int esil_6502_fini(REsil *esil) {
-	return true;
-}
-#endif
 
 static int archinfo(RArchSession *a, ut32 q) {
 	switch (q) {
@@ -889,10 +928,7 @@ const RArchPlugin r_arch_plugin_6502 = {
 	.decode = &_6502_op,
 	.regs = regs,
 	.info = archinfo,
-#if 0
-	.esil_init = esil_6502_init, // XXX
-	.esil_fini = esil_6502_fini, // XXX
-#endif
+	.esilcb = esil_cb,
 };
 
 #ifndef R2_PLUGIN_INCORE
