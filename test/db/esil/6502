@@ -11,7 +11,7 @@ EOF
 EXPECT=<<EOF
 0x0000c000
 0x00000005
-%02%00%15
+%31%02%00
 EOF
 RUN
 
@@ -2169,7 +2169,7 @@ aes; ar sp; pu 1 @0x1ff
 EOF
 EXPECT=<<EOF
 0x000000fe
-%82
+%b2
 EOF
 RUN
 
@@ -2193,7 +2193,7 @@ NAME=op: plp
 FILE=malloc://0x200
 CMDS=<<EOF
 e asm.arch=6502; e asm.bits=8; aei
-ae 0x03,0x1ff,=[1]
+ae 0x33,0x1ff,=[1]
 ar sp=0xfe
 wx 28
 aes; ar sp; ar flags
@@ -2533,5 +2533,57 @@ ar pc
 EOF
 EXPECT=<<EOF
 0x00005678
+EOF
+RUN
+
+NAME=6502 JSR and RTS wrap within the stack page
+FILE=malloc://0x400
+ARGS=-a 6502
+CMDS=<<EOF
+aei
+ar sp=0
+wx 200003 @0x230
+wx 60 @0x300
+ar pc=0x230
+aes; ar pc; ar sp
+pu 1 @0x100
+pu 1 @0x1ff
+aes; ar pc; ar sp
+EOF
+EXPECT=<<EOF
+0x00000300
+0x000000fe
+%02
+%32
+0x00000233
+0x00000000
+EOF
+RUN
+
+NAME=6502 BRK and RTI preserve decimal mode and wrap the stack
+FILE=malloc://0x10000
+ARGS=-a 6502
+CMDS=<<EOF
+aei
+ar sp=0
+ar flags=9
+wx 00ea @0x210
+wx 40 @0x300
+wx 0003 @0xfffe
+ar pc=0x210
+aes; ar pc; ar sp; ar flags
+pu 1 @0x100
+pu 2 @0x1fe
+aes; ar pc; ar sp; ar flags
+EOF
+EXPECT=<<EOF
+0x00000300
+0x000000fd
+0x0000000d
+%02
+%39%12
+0x00000212
+0x00000000
+0x00000009
 EOF
 RUN

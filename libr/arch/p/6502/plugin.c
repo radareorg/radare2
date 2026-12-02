@@ -20,6 +20,10 @@
 #include "./6502asm.inc.c"
 
 #define ZP_WORD "DUP,[1],SWAP,1,+,0xff,&,[1],8,SWAP,<<,|"
+#define PUSH_BYTE "sp,0x100,+,=[1],sp,--="
+#define POP_BYTE "sp,++=,sp,0x100,+,[1]"
+#define PUSH_PC "DUP,8,SWAP,>>," PUSH_BYTE ",0xff,&," PUSH_BYTE
+#define POP_PC POP_BYTE ",8," POP_BYTE ",<<,|"
 
 enum {
 	_6502_FLAGS_C = (1 << 0),
@@ -254,22 +258,16 @@ static void _6502_anal_esil_mov(RAnalOp *op, ut8 data0) {
 	}
 }
 
-static void _6502_anal_esil_push(RAnalOp *op, ut8 data0) {
-	// case 0x08: // php
-	// case 0x48: // pha
-	char *reg = (data0 == 0x08) ? "flags" : "a";
-	// stack is on page one: sp + 0x100
-	r_strbuf_setf (&op->esil, "%s,sp,0x100,+,=[1],sp,--=", reg);
+static void _6502_anal_esil_push(RAnalOp *op, ut8 opcode) {
+	const char *value = opcode == 0x08? "flags,0x30,|": "a";
+	r_strbuf_setf (&op->esil, "%s," PUSH_BYTE, value);
 }
 
-static void _6502_anal_esil_pop(RAnalOp *op, ut8 data0) {
-	// case 0x28: // plp
-	// case 0x68: // pla
-	char *reg = (data0 == 0x28) ? "flags" : "a";
-	// stack is on page one: sp + 0x100
-	r_strbuf_setf (&op->esil, "sp,++=,sp,0x100,+,[1],%s,=", reg);
-
-	if (data0 == 0x68) {
+static void _6502_anal_esil_pop(RAnalOp *op, ut8 opcode) {
+	if (opcode == 0x28) {
+		r_strbuf_set (&op->esil, POP_BYTE ",0xcf,&,flags,=");
+	} else {
+		r_strbuf_set (&op->esil, POP_BYTE ",a,=");
 		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
 	}
 }
@@ -352,11 +350,10 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0x00: // brk
 		op->cycles = 7;
 		op->type = R_ANAL_OP_TYPE_SWI;
-		// PC + 2 to Stack, P to Stack  B=1 D=0 I=1. "B" is not a flag.
-		// Only its bit is pushed on the stack
-		// PC was already incremented by one at this point. Needs to incremented once more
-		// New PC is Interrupt Vector: $fffe. (FIXME: Confirm this is valid for all 6502)
-		r_strbuf_set (&op->esil, ",1,I,=,0,D,=,flags,0x10,|,0x100,sp,+,=[1],pc,1,+,0xfe,sp,+,=[2],3,sp,-=,0xfffe,[2],pc,=");
+		op->stackop = R_ANAL_STACK_INC;
+		op->stackptr = 3;
+		// The stacked PC skips the padding byte following BRK.
+		r_strbuf_set (&op->esil, "pc,1,+," PUSH_PC ",flags,0x30,|," PUSH_BYTE ",1,I,=,0xfffe,[2],pc,=");
 		break;
 
 	// FLAGS
@@ -650,10 +647,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->jump = r_read_le16 (data + 1);
 		op->stackop = R_ANAL_STACK_INC;
 		op->stackptr = 2;
-		// JSR pushes the address-1 of the next operation on to the stack before transferring program
-		// control to the following address
-		// stack is on page one and sp is an 8-bit reg: operations must be done like: sp + 0x100
-		r_strbuf_setf (&op->esil, "1,pc,-,0xff,sp,+,=[2],0x%04" PFMT64x ",pc,=,2,sp,-=", op->jump);
+		r_strbuf_setf (&op->esil, "1,pc,-," PUSH_PC ",0x%04" PFMT64x ",pc,=", op->jump);
 		break;
 	// JMP
 	case 0x4c: // jmp $ffff
@@ -677,9 +671,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->cycles = 6;
 		op->stackop = R_ANAL_STACK_INC;
 		op->stackptr = -2;
-		// Operation:  PC from Stack, PC + 1 -> PC
-		// stack is on page one and sp is an 8-bit reg: operations must be done like: sp + 0x100
-		r_strbuf_set (&op->esil, "0x101,sp,+,[2],pc,=,pc,++=,2,sp,+=");
+		r_strbuf_set (&op->esil, POP_PC ",1,+,pc,=");
 		break;
 	// RTI
 	case 0x40: // rti
@@ -688,9 +680,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->cycles = 6;
 		op->stackop = R_ANAL_STACK_INC;
 		op->stackptr = -3;
-		// Operation: P from Stack, PC from Stack
-		// stack is on page one and sp is an 8-bit reg: operations must be done like: sp + 0x100
-		r_strbuf_set (&op->esil, "0x101,sp,+,[1],flags,=,0x102,sp,+,[2],pc,=,3,sp,+=");
+		r_strbuf_set (&op->esil, POP_BYTE ",0xcf,&,flags,=," POP_PC ",pc,=");
 		break;
 	// NOP
 	case 0xea: // nop
