@@ -4637,6 +4637,13 @@ static int opcdqe(RArchSession *a, ut8 *data, const Opcode *op) {
 	return l;
 }
 
+// the x87 memory forms only differ in the opcode and the modrm reg field
+static int fpu_mem(ut8 *data, int ext, const Operand *mem) {
+	ut8 rex = 0;
+	int n = encode_mem (data, ext, mem, &rex);
+	return rex? -1: n;
+}
+
 static int opfcmov(RArchSession *a, ut8 *data, const Opcode *op) {
 	int l = 0;
 	char* fcmov = op->mnemonic + strlen("fcmov");
@@ -4704,7 +4711,11 @@ static int opfrstor(RArchSession *a, ut8 *data, const Opcode *op) {
 	case 1:
 		if (op->operands[0].type & OT_MEMORY) {
 			data[l++] = 0xdd;
-			data[l++] = 0x20 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 4, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -4808,10 +4819,18 @@ static int opfiadd(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_WORD) {
 				data[l++] = 0xde;
-				data[l++] = 0x00 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 0, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xda;
-				data[l++] = 0x00 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 0, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -4832,10 +4851,18 @@ static int opfadd(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_QWORD) {
 				data[l++] = 0xdc;
-				data[l++] = 0x00 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 0, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xd8;
-				data[l++] = 0x00 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 0, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -4871,10 +4898,18 @@ static int opficom(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_WORD) {
 				data[l++] = 0xde;
-				data[l++] = 0x10 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 2, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xda;
-				data[l++] = 0x10 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 2, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -4895,10 +4930,18 @@ static int opficomp(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_WORD) {
 				data[l++] = 0xde;
-				data[l++] = 0x18 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 3, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xda;
-				data[l++] = 0x18 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 3, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -4919,13 +4962,25 @@ static int opfild(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_WORD) {
 				data[l++] = 0xdf;
-				data[l++] = 0x00 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 0, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xdb;
-				data[l++] = 0x00 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 0, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_QWORD) {
 				data[l++] = 0xdf;
-				data[l++] = 0x28 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 5, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -4945,7 +5000,11 @@ static int opfldcw(RArchSession *a, ut8 *data, const Opcode *op) {
 	case 1:
 		if (op->operands[0].type & OT_MEMORY && op->operands[0].type & OT_WORD) {
 			data[l++] = 0xd9;
-			data[l++] = 0x28 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 5, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -4962,7 +5021,11 @@ static int opfldenv(RArchSession *a, ut8 *data, const Opcode *op) {
 	case 1:
 		if (op->operands[0].type & OT_MEMORY) {
 			data[l++] = 0xd9;
-			data[l++] = 0x20 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 4, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -4979,7 +5042,11 @@ static int opfbld(RArchSession *a, ut8 *data, const Opcode *op) {
 	case 1:
 		if (op->operands[0].type & OT_MEMORY && op->operands[0].type & OT_TBYTE) {
 			data[l++] = 0xdf;
-			data[l++] = 0x20 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 4, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -4996,7 +5063,11 @@ static int opfbstp(RArchSession *a, ut8 *data, const Opcode *op) {
 	case 1:
 		if (op->operands[0].type & OT_MEMORY && op->operands[0].type & OT_TBYTE) {
 			data[l++] = 0xdf;
-			data[l++] = 0x30 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 6, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -5014,7 +5085,11 @@ static int opfxrstor(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			data[l++] = 0x0f;
 			data[l++] = 0xae;
-			data[l++] = 0x08 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 1, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -5032,7 +5107,11 @@ static int opfxsave(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			data[l++] = 0x0f;
 			data[l++] = 0xae;
-			data[l++] = 0x00 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 0, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -5050,10 +5129,18 @@ static int opfist(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_WORD) {
 				data[l++] = 0xdf;
-				data[l++] = 0x10 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 2, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xdb;
-				data[l++] = 0x10 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 2, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -5074,13 +5161,25 @@ static int opfistp(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_WORD) {
 				data[l++] = 0xdf;
-				data[l++] = 0x18 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 3, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xdb;
-				data[l++] = 0x18 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 3, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_QWORD) {
 				data[l++] = 0xdf;
-				data[l++] = 0x38 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 7, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -5101,13 +5200,25 @@ static int opfisttp(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_WORD) {
 				data[l++] = 0xdf;
-				data[l++] = 0x08 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 1, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xdb;
-				data[l++] = 0x08 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 1, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_QWORD) {
 				data[l++] = 0xdd;
-				data[l++] = 0x08 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 1, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -5128,7 +5239,11 @@ static int opfstenv(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			data[l++] = 0x9b;
 			data[l++] = 0xd9;
-			data[l++] = 0x30 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 6, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -5145,7 +5260,11 @@ static int opfnstenv(RArchSession *a, ut8 *data, const Opcode *op) {
 	case 1:
 		if (op->operands[0].type & OT_MEMORY) {
 			data[l++] = 0xd9;
-			data[l++] = 0x30 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 6, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -5163,10 +5282,18 @@ static int opfdiv(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xd8;
-				data[l++] = 0x30 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 6, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_QWORD) {
 				data[l++] = 0xdc;
-				data[l++] = 0x30 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 6, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -5225,10 +5352,18 @@ static int opfidiv(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xda;
-				data[l++] = 0x30 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 6, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_WORD) {
 				data[l++] = 0xde;
-				data[l++] = 0x30 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 6, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -5249,10 +5384,18 @@ static int opfdivr(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xd8;
-				data[l++] = 0x38 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 7, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_QWORD) {
 				data[l++] = 0xdc;
-				data[l++] = 0x38 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 7, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -5311,10 +5454,18 @@ static int opfidivr(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xda;
-				data[l++] = 0x38 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 7, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_WORD) {
 				data[l++] = 0xde;
-				data[l++] = 0x38 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 7, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -5335,10 +5486,18 @@ static int opfmul(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xd8;
-				data[l++] = 0x08 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 1, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_QWORD) {
 				data[l++] = 0xdc;
-				data[l++] = 0x08 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 1, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -5397,10 +5556,18 @@ static int opfimul(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xda;
-				data[l++] = 0x08 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 1, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_WORD) {
 				data[l++] = 0xde;
-				data[l++] = 0x08 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 1, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -5421,10 +5588,18 @@ static int opfsub(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xd8;
-				data[l++] = 0x20 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 4, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_QWORD) {
 				data[l++] = 0xdc;
-				data[l++] = 0x20 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 4, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -5483,10 +5658,18 @@ static int opfisub(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xda;
-				data[l++] = 0x20 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 4, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_WORD) {
 				data[l++] = 0xde;
-				data[l++] = 0x20 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 4, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -5507,10 +5690,18 @@ static int opfsubr(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xd8;
-				data[l++] = 0x28 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 5, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_QWORD) {
 				data[l++] = 0xdc;
-				data[l++] = 0x28 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 5, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -5566,10 +5757,18 @@ static int opfisubr(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			if (op->operands[0].type & OT_DWORD) {
 				data[l++] = 0xda;
-				data[l++] = 0x28 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 5, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else if (op->operands[0].type & OT_WORD) {
 				data[l++] = 0xde;
-				data[l++] = 0x28 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 5, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				return -1;
 			}
@@ -5589,7 +5788,11 @@ static int opfnstcw(RArchSession *a, ut8 *data, const Opcode *op) {
 	case 1:
 		if (op->operands[0].type & OT_MEMORY && op->operands[0].type & OT_WORD) {
 			data[l++] = 0xd9;
-			data[l++] = 0x38 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 7, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -5607,7 +5810,11 @@ static int opfstcw(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY && op->operands[0].type & OT_WORD) {
 			data[l++] = 0x9b;
 			data[l++] = 0xd9;
-			data[l++] = 0x38 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 7, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -5624,7 +5831,11 @@ static int opfnstsw(RArchSession *a, ut8 *data, const Opcode *op) {
 	case 1:
 		if (op->operands[0].type & OT_MEMORY && op->operands[0].type & OT_WORD) {
 			data[l++] = 0xdd;
-			data[l++] = 0x38 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 7, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else if (op->operands[0].type & OT_GPREG
 			&& op->operands[0].type & OT_WORD
 			&& op->operands[0].reg == X86R_AX) {
@@ -5647,7 +5858,11 @@ static int opfstsw(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY && op->operands[0].type & OT_WORD) {
 			data[l++] = 0x9b;
 			data[l++] = 0xdd;
-			data[l++] = 0x38 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 7, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else if (op->operands[0].type & OT_GPREG
 				&& op->operands[0].type & OT_WORD
 				&& op->operands[0].reg == X86R_AX) {
@@ -5670,7 +5885,11 @@ static int opfnsave(RArchSession *a, ut8 *data, const Opcode *op) {
 	case 1:
 		if (op->operands[0].type & OT_MEMORY && op->operands[0].type & OT_DWORD) {
 			data[l++] = 0xdd;
-			data[l++] = 0x30 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 6, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -5688,7 +5907,11 @@ static int opfsave(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY && op->operands[0].type & OT_DWORD) {
 			data[l++] = 0x9b;
 			data[l++] = 0xdd;
-			data[l++] = 0x30 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 6, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -5707,7 +5930,11 @@ static int oplldt(RArchSession *a, ut8 *data, const Opcode *op) {
 			data[l++] = 0x0f;
 			data[l++] = 0x00;
 			if (op->operands[0].type & OT_MEMORY) {
-				data[l++] = 0x10 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 2, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				data[l++] = 0xd0 | op->operands[0].reg;
 			}
@@ -5729,7 +5956,11 @@ static int oplmsw(RArchSession *a, ut8 *data, const Opcode *op) {
 			data[l++] = 0x0f;
 			data[l++] = 0x01;
 			if (op->operands[0].type & OT_MEMORY) {
-				data[l++] = 0x30 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 6, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				data[l++] = 0xf0 | op->operands[0].reg;
 			}
@@ -5750,7 +5981,11 @@ static int oplgdt(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			data[l++] = 0x0f;
 			data[l++] = 0x01;
-			data[l++] = 0x10 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 2, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -5768,7 +6003,11 @@ static int oplidt(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			data[l++] = 0x0f;
 			data[l++] = 0x01;
-			data[l++] = 0x18 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 3, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -5786,7 +6025,11 @@ static int opsgdt(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			data[l++] = 0x0f;
 			data[l++] = 0x01;
-			data[l++] = 0x00 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 0, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -5804,7 +6047,11 @@ static int opstmxcsr(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY && op->operands[0].type & OT_DWORD) {
 			data[l++] = 0x0f;
 			data[l++] = 0xae;
-			data[l++] = 0x18 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 3, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -5822,7 +6069,11 @@ static int opstr(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY && op->operands[0].type & OT_WORD) {
 			data[l++] = 0x0f;
 			data[l++] = 0x00;
-			data[l++] = 0x08 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 1, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else if (op->operands[0].type & OT_GPREG && op->operands[0].type & OT_DWORD) {
 			data[l++] = 0x0f;
 			data[l++] = 0x00;
@@ -5844,7 +6095,11 @@ static int opsidt(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (op->operands[0].type & OT_MEMORY) {
 			data[l++] = 0x0f;
 			data[l++] = 0x01;
-			data[l++] = 0x08 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 1, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -5865,7 +6120,11 @@ static int opsldt(RArchSession *a, ut8 *data, const Opcode *op) {
 		data[l++] = 0x0f;
 		data[l++] = 0x00;
 		if (op->operands[0].type & OT_MEMORY) {
-			data[l++] = 0x00 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 0, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			data[l++] = 0xc0 | op->operands[0].reg;
 		}
@@ -5886,7 +6145,11 @@ static int opsmsw(RArchSession *a, ut8 *data, const Opcode *op) {
 		data[l++] = 0x0f;
 		data[l++] = 0x01;
 		if (op->operands[0].type & OT_MEMORY) {
-			data[l++] = 0x20 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 4, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			data[l++] = 0xe0 | op->operands[0].reg;
 		}
@@ -5905,7 +6168,11 @@ static int opverr(RArchSession *a, ut8 *data, const Opcode *op) {
 			data[l++] = 0x0f;
 			data[l++] = 0x00;
 			if (op->operands[0].type & OT_MEMORY) {
-				data[l++] = 0x20 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 4, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				data[l++] = 0xe0 | op->operands[0].reg;
 			}
@@ -5927,7 +6194,11 @@ static int opverw(RArchSession *a, ut8 *data, const Opcode *op) {
 			data[l++] = 0x0f;
 			data[l++] = 0x00;
 			if (op->operands[0].type & OT_MEMORY) {
-				data[l++] = 0x28 | op->operands[0].regs[0];
+				int mlen = fpu_mem (data + l, 5, &op->operands[0]);
+				if (mlen < 0) {
+					return -1;
+				}
+				l += mlen;
 			} else {
 				data[l++] = 0xe8 | op->operands[0].reg;
 			}
@@ -5949,7 +6220,11 @@ static int opvmclear(RArchSession *a, ut8 *data, const Opcode *op) {
 			data[l++] = 0x66;
 			data[l++] = 0x0f;
 			data[l++] = 0xc7;
-			data[l++] = 0x30 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 6, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -5968,7 +6243,11 @@ static int opvmon(RArchSession *a, ut8 *data, const Opcode *op) {
 			data[l++] = 0xf3;
 			data[l++] = 0x0f;
 			data[l++] = 0xc7;
-			data[l++] = 0x30 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 6, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -5987,7 +6266,11 @@ static int opvmptrld(RArchSession *a, ut8 *data, const Opcode *op) {
 			&& op->operands[0].type & OT_QWORD) {
 			data[l++] = 0x0f;
 			data[l++] = 0xc7;
-			data[l++] = 0x30 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 6, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
@@ -6006,7 +6289,11 @@ static int opvmptrst(RArchSession *a, ut8 *data, const Opcode *op) {
 			&& op->operands[0].type & OT_QWORD) {
 			data[l++] = 0x0f;
 			data[l++] = 0xc7;
-			data[l++] = 0x38 | op->operands[0].regs[0];
+			int mlen = fpu_mem (data + l, 7, &op->operands[0]);
+			if (mlen < 0) {
+				return -1;
+			}
+			l += mlen;
 		} else {
 			return -1;
 		}
