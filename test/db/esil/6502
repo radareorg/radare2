@@ -2749,3 +2749,166 @@ EXPECT=<<EOF
 0x00000009
 EOF
 RUN
+
+NAME=6502 undocumented memory operations update both operands
+FILE=malloc://0x200
+ARGS=-a 6502
+CMDS=<<EOF
+aei
+wx 071027114712c7136714e715
+wx 80400302ab00 @0x10
+ar a=0x10
+aes; ar a; ar flags; p8 1 @0x10
+aes; ar a; ar flags; p8 1 @0x11
+aes; ar a; ar flags; p8 1 @0x12
+aes; ar a; ar flags; p8 1 @0x13
+ar a=0x45
+ar flags=8
+aes; ar a; ar flags; p8 1 @0x14
+ar a=0x10
+ar flags=9
+aes; ar a; ar flags; p8 1 @0x15
+EOF
+EXPECT=<<EOF
+0x00000010
+0x00000001
+00
+0x00000000
+0x00000002
+81
+0x00000001
+0x00000001
+01
+0x00000001
+0x00000003
+01
+0x00000001
+0x000000c9
+55
+0x00000009
+0x00000009
+01
+EOF
+RUN
+
+NAME=6502 undocumented loads and stores wrap zero-page indexes
+FILE=malloc://0x300
+ARGS=-a 6502
+CMDS=<<EOF
+aei
+wx b7ff97ffbbff01 @0x40
+wx af @0
+wx d7 @0x200
+ar y=1
+ar sp=0xa9
+ar flags=1
+ar pc=0x40
+aes; ar a; ar x; ar flags
+ar a=0xf0
+aes; p8 1 @0; ar flags
+aes; ar a; ar x; ar sp; ar flags
+EOF
+EXPECT=<<EOF
+0x000000af
+0x000000af
+0x00000081
+a0
+0x00000081
+0x00000081
+0x00000081
+0x00000081
+0x00000081
+EOF
+RUN
+
+NAME=6502 undocumented immediate operations set the expected flags
+FILE=malloc://0x100
+ARGS=-a 6502
+CMDS=<<EOF
+aei
+wx 0b804b01cb416bff6bff
+ar a=0xff
+ar flags=0x40
+aes; ar a; ar flags
+ar a=1
+aes; ar a; ar flags
+ar a=0xc0
+ar x=0x40
+aes; ar x; ar flags
+ar a=0x80
+ar flags=0
+aes; ar a; ar flags
+ar a=0x99
+ar flags=8
+aes; ar a; ar flags
+EOF
+EXPECT=<<EOF
+0x00000080
+0x000000c1
+0x00000000
+0x00000043
+0x000000ff
+0x000000c0
+0x00000040
+0x00000041
+0x000000a2
+0x00000049
+EOF
+RUN
+
+NAME=Ricoh 2A03 undocumented ARR ignores decimal mode
+FILE=malloc://0x100
+ARGS=-a 6502 -e asm.cpu=2a03
+CMDS=<<EOF
+aei
+wx 6bff
+ar a=0x99
+ar flags=8
+aes; ar a; ar flags
+EOF
+EXPECT=<<EOF
+0x0000004c
+0x00000049
+EOF
+RUN
+
+NAME=6502 JAM stops stepping and reset releases it
+FILE=malloc://0x10000
+ARGS=-a 6502
+CMDS=<<EOF
+aei
+e esil.maxbacksteps=8
+e esil.maxsteps=6
+e esil.skipself=true
+e esil.traprevert=true
+wx 02e8 @0x40
+wx e8 @0x200
+wx 0002 @0xfffc
+ar pc=0x40
+ar sp=0xff
+aes; ar pc; ar jam
+aesb; ar pc; ar jam
+aesu 0x41; ar pc; ar jam
+ae 0xfffe,$ @r:PC
+ae 0xfffa,$ @r:PC
+ar pc; ar sp
+ae 0xfffc,$ @r:PC
+ar pc; ar sp; ar jam
+aes; ar pc; ar x
+EOF
+EXPECT=<<EOF
+0x00000040
+0x00000001
+0x00000040
+0x00000000
+0x00000040
+0x00000001
+0x00000040
+0x000000ff
+0x00000200
+0x000000fc
+0x00000000
+0x00000201
+0x00000001
+EOF
+RUN

@@ -53,6 +53,9 @@ ae 0xfffa,$ @r:PC
 ```
 
 In order, these issue reset, IRQ, and NMI. Masked IRQs leave the CPU state unchanged.
+Undocumented JAM instructions (`hlt` in the disassembly) stop ESIL at the
+instruction and set `jam`. IRQ and NMI are ignored while `jam` is set. Reset
+clears `jam` and loads the reset vector.
 
 ### Debugging ESIL
 
