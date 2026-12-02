@@ -1324,7 +1324,7 @@ wx 6d0010
 ao~^esil:
 EOF
 EXPECT=<<EOF
-esil: 0x1000,[1],DUP,DUP,a,^,0x80,^,SWAP,a,+,C,+,a,^,&,0x80,&,!,!,V,=,a,+=,7,$c,C,a,+=,7,$c,|,C,:=,$z,Z,:=,7,$s,N,:=,a,a,=,$z,Z,:=
+esil: 0x1000,[1],D,?{,0,BCD6502,}{,DUP,DUP,a,^,0x80,^,SWAP,a,+,C,+,a,^,&,0x80,&,!,!,V,=,a,+=,7,$c,C,a,+=,7,$c,|,C,:=,$z,Z,:=,7,$s,N,:=,a,a,=,$z,Z,:=,}
 EOF
 RUN
 
@@ -1336,7 +1336,7 @@ wx ed0010
 ao~^esil:
 EOF
 EXPECT=<<EOF
-esil: 0x1000,[1],DUP,DUP,a,^,SWAP,C,!,+,a,-,a,^,&,0x80,&,!,!,V,=,C,!,+,a,-=,9,$b,C,:=,$z,Z,:=,7,$s,N,:=,a,a,=,$z,Z,:=,C,!=
+esil: 0x1000,[1],D,?{,1,BCD6502,}{,DUP,DUP,a,^,SWAP,C,!,+,a,-,a,^,&,0x80,&,!,!,V,=,C,!,+,a,-=,9,$b,C,:=,$z,Z,:=,7,$s,N,:=,a,a,=,$z,Z,:=,C,!=,}
 EOF
 RUN
 
@@ -2628,5 +2628,60 @@ EXPECT=<<EOF
 0x0000000f
 0x00000001
 0x00000000
+EOF
+RUN
+
+NAME=NMOS 6502 decimal ADC uses hardware flag results
+FILE=malloc://0x200
+ARGS=-a 6502
+CMDS=<<EOF
+aei
+wx 6d0001690069ff
+wx 55 @0x100
+ar a=0x45
+ar flags=0xc
+aes; ar a; ar flags
+ar a=0x79
+ar flags=9
+aes; ar a; ar flags
+ar a=0
+ar flags=9
+aes; ar a; ar flags
+EOF
+EXPECT=<<EOF
+0x00000000
+0x000000cd
+0x00000080
+0x000000c8
+0x00000066
+0x0000000b
+EOF
+RUN
+
+NAME=6510 decimal SBC adjusts the result and keeps binary flags
+FILE=malloc://0x200
+ARGS=-a 6502
+CMDS=<<EOF
+e asm.cpu=6510
+aei
+wx e901eb01ed0001
+wx 01 @0x100
+ar a=0x10
+ar flags=9
+aes; ar a; ar flags
+ar a=0
+ar flags=9
+aes; ar a; ar flags
+ar a=0x80
+ar flags=9
+aes; ar a; ar flags
+EOF
+EXPECT=<<EOF
+0x00000009
+0x00000009
+0x00000099
+0x00000088
+0x00000079
+0x00000049
 EOF
 RUN
