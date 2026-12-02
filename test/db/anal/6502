@@ -121,13 +121,22 @@ ad0101ad0201ad0301ad040100000060
 EOF
 RUN
 
+NAME=6502 assembler keeps prefixed immediates after .arch
+FILE=malloc://0x100
+ARGS=-a x86
+CMDS="pa .arch 6502; .bits 8; lda #$42; ldx #%101 # trailing comment"
+EXPECT=<<EOF
+a942a205
+EOF
+RUN
+
 NAME=6502 assembler rejects an oscillating label layout
 FILE=malloc://0x100
 ARGS=-a 6502
 CMDS="pa .equ span=0; .fill 1-span,1,0; span:; rts"
 EXPECT=
 EXPECT_ERR=<<EOF
-ERROR: 6502 label layout did not converge
+ERROR: Assembly label layout did not converge
 EOF
 RUN
 

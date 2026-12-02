@@ -28,6 +28,7 @@ typedef enum {
 #define R_ARCH_INFO_JMPMID 256
 #define R_ARCH_INFO_ISVM 512
 #define R_ARCH_INFO_WODST 1024 // arithmetic ops do not implicitly read dst
+#define R_ARCH_INFO_ASM_RELAX 2048 // instruction sizes can change as labels resolve
 
 // base + reg + regdelta * mul + delta
 typedef struct r_arch_value_t {

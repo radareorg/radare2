@@ -826,6 +826,9 @@ static bool is_hash_comment(const char *line, const char *hash) {
 	if (R_BETWEEN ('0', hash[1], '9') || hash[1] == '-') {
 		return false;
 	}
+	if (hash[1] == '$' || hash[1] == '%') {
+		return r_str_trim_head_ro (line) == hash;
+	}
 	const char *comma = memchr (line, ',', hash - line);
 	if (!comma) {
 		return true;
@@ -850,7 +853,6 @@ static char *asm_find_unquoted(char *str, const char *chars) {
 }
 
 static char *asm_prepare_source(RAsm *a, char *source) {
-	const bool mos6502 = !strcmp (a->config->arch, "6502");
 	char *p = source;
 	while ((p = asm_find_unquoted (p, ","))) {
 		if (p[1] == ',') {
@@ -868,8 +870,7 @@ static char *asm_prepare_source(RAsm *a, char *source) {
 		if (*p == '/' && p[1] == '*') {
 			end = strstr (p + 2, "*/");
 			end = end? end + 2: p + strlen (p);
-		} else if ((*p == ';' && semicolon_comments) || (*p == '#' && is_hash_comment (line, p)
-				&& !(mos6502 && (p[1] == '$' || p[1] == '%')))) {
+		} else if ((*p == ';' && semicolon_comments) || (*p == '#' && is_hash_comment (line, p))) {
 			end = p + strcspn (p, "\r\n");
 		}
 		if (end) {
@@ -1464,9 +1465,12 @@ static int parse_asm_directive(RAsm *a, RAnalOp *op, RAsmCode *acode, ut8 *fill_
 }
 
 
+static bool asm_relaxes_labels(RArchSession *encoder) {
+	return encoder && r_arch_session_info (encoder, R_ARCH_INFO_ASM_RELAX) == R_ARCH_INFO_ASM_RELAX;
+}
+
 R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *link) {
 	R_RETURN_VAL_IF_FAIL (!link || (!link->libraries && !link->imports), NULL);
-	bool mos6502 = !strcmp (a->config->arch, "6502");
 	int stage, ret, idx, ctr, i, linenum = 0;
 	char *ptr = NULL, *ptr_start = NULL;
 	RAnalOp op = { 0 };
@@ -1527,7 +1531,12 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 	if (!lbuf) {
 		goto fail;
 	}
-	bool labels = !!asm_find_unquoted (lbuf, ":");
+	const bool labels = !!asm_find_unquoted (lbuf, ":");
+	bool relax_labels = false;
+	if (labels) {
+		r_asm_update_session (a);
+		relax_labels = asm_relaxes_labels (a->ecur);
+	}
 
 	/* Tokenize */
 	for (tokens[0] = lbuf, ctr = 0; (ptr = asm_find_unquoted (tokens[ctr], ";\n\r"));) {
@@ -1617,28 +1626,20 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 					q++;
 				}
 				if (is_a_label) {
-					// if (stage != 2) {
 					if (ptr_start[1] && ptr_start[1] != ' ') {
+						char addr[32];
+						snprintf (addr, sizeof (addr), "0x%" PFMT64x, off);
 						*ptr = 0;
-						char *p = strdup (ptr_start);
+						const char *previous = r_asm_code_equ_get (acode, ptr_start);
+						const bool changed = !previous || (relax_labels && strcmp (previous, addr));
+						const bool updated = !changed || ht_pp_update (acode->equs, ptr_start, addr);
 						*ptr = ':';
-						char *food = r_str_newf ("0x%" PFMT64x, off);
-						if (food) {
-							ht_pp_insert (a->flags, ptr_start, food);
-							if (mos6502) {
-								const char *previous = r_asm_code_equ_get (acode, p);
-								if (!previous || strcmp (previous, food)) {
-									ht_pp_update (acode->equs, p, food);
-									labels_changed = true;
-								}
-							} else {
-								r_asm_code_set_equ (acode, p, food);
-							}
-							free (food);
+						if (!updated) {
+							goto fail;
 						}
-						free (p);
+						ht_pp_insert (a->flags, ptr_start, addr);
+						labels_changed |= relax_labels && changed;
 					}
-					//}
 					ptr_start = ptr + 1;
 				}
 			}
@@ -1684,7 +1685,7 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 				}
 				free (str);
 				if (ret == 0) {
-					mos6502 = mos6502 || !strcmp (a->config->arch, "6502");
+					relax_labels = relax_labels || (labels && asm_relaxes_labels (a->ecur));
 					continue;
 				}
 			} else { /* Instruction */
@@ -1735,10 +1736,9 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 		}
 		if (labels_changed && stage >= emit_stage - 1) {
 			if (last_stage || emit_stage >= max_sizing_passes) {
-				R_LOG_ERROR ("6502 label layout did not converge");
+				R_LOG_ERROR ("Assembly label layout did not converge");
 				goto fail;
 			}
-			// A zero-page operand can grow after a later label moves.
 			emit_stage++;
 		}
 	}
