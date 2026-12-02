@@ -607,26 +607,18 @@ static int first_nibble_is_3(RArch* anal, RAnalOp* op, ut16 code) {
 		op->type = R_ANAL_OP_TYPE_DIV;
 		src0 = anal_fill_ai_rg (anal, GET_TARGET_REG (code));
 		src1 = anal_fill_ai_rg (anal, GET_SOURCE_REG (code));
-		{
-			// one step of non-restoring division: subtract Rm when Q equals M, add it otherwise
-			const int n = GET_TARGET_REG (code);
-			const int m = GET_SOURCE_REG (code);
-			char *step = r_str_newf (
-				"0xFFFFFEFF,sr,&=,8,31,r%d,>>,<<,sr,|=," // Q = msb of Rn
-				"r%d,sr,0x1,&,1,r%d,<<,|,0xffffffff,&,%%s," // (Rn << 1) | T, then +/- Rm
-				"DUP,0xffffffff,&,r%d,=,32,SWAP,>>,0x1,&," // carry or borrow out of bit 32
-				"9,sr,>>,0x1,&,^,8,sr,>>,0x1,&,^," // Q ^ M ^ carry
-				"8,SWAP,<<,0xFFFFFEFF,sr,&=,sr,|=," // store Q
-				"9,sr,>>,0x1,&,8,sr,>>,0x1,&,^,0x1,^," // T = (Q == M)
-				"0xFFFFFFFE,sr,&=,sr,|=",
-				n, m, n, n);
-			char *sub = r_str_newf (step, "-");
-			char *add = r_str_newf (step, "+");
-			r_strbuf_setf (&op->esil, "9,sr,>>,8,sr,>>,^,0x1,&,?{,%s,}{,%s,}", add, sub);
-			free (step);
-			free (sub);
-			free (add);
-		}
+		const int n = GET_TARGET_REG (code);
+		const int m = GET_SOURCE_REG (code);
+		r_strbuf_setf (&op->esil,
+			"31,r%d,>>," // Save the original Rn sign bit.
+			"r%d,1,r%d,<<,sr,1,&,|,0xffffffff,&," // Push Rm and shifted Rn.
+			"9,sr,>>,8,sr,>>,^,1,&,?{,+,}{,-,}," // Add when old Q differs from M.
+			"DUP,0xffffffff,&,r%d,=,"
+			"32,SWAP,>>,1,&,^," // XOR the sign bit with carry or borrow.
+			"DUP,!,SWAP," // T is the inverse of that bit.
+			"9,sr,>>,1,&,^,8,SWAP,<<,|," // Q is that bit XOR M.
+			"0xfffffefe,sr,&,|,sr,=",
+			n, m, n, n);
 	} else if (IS_DMULU (code)) {
 		op->type = R_ANAL_OP_TYPE_MUL;
 		src0 = anal_fill_ai_rg (anal, GET_SOURCE_REG (code));
