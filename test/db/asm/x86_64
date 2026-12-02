@@ -1633,3 +1633,35 @@ ad "pushfq" 9c
 ad "popfq" 9d
 d "push 0xffffffffffffffff" 6aff
 d "push 0xffff" 666aff
+ad "fld dword [rsi]" d906
+ad "fld qword [rsi + 8]" dd4608
+ad "fld xword [rbp - 0x10]" db6df0
+ad "fld xword [rsp + 4]" db6c2404
+ad "fst dword [rsi]" d916
+ad "fst qword [rax + rcx*8]" dd14c8
+ad "fstp dword [rsi]" d91e
+ad "fstp xword [rdx + 0x47]" db7a47
+ad "fcom qword [rbx]" dc13
+ad "fcomp dword [r8]" 41d818
+ad "fld st(3)" d9c3
+ad "fst st(2)" ddd2
+ad "fstp st(1)" ddd9
+ad "fcom st(2)" d8d2
+ad "fcomp st(1)" d8d9
+ad "fcom st(1)" d8d1
+ad "fcomi st(2)" dbf2
+ad "fucompi st(1)" dfe9
+ad "fucomi st(3)" dbeb
+ad "fadd st(1)" d8c1
+ad "fmul st(2)" d8ca
+ad "fsub st(1)" d8e1
+ad "fsubr st(3)" d8eb
+ad "fdiv st(1)" d8f1
+ad "fdivr st(2)" d8fa
+ad "faddp st(1)" dec1
+ad "fmulp st(3)" decb
+ad "fsubrp st(1)" dee1
+ad "fsubp st(2)" deea
+ad "fdivrp st(1)" def1
+ad "fdivp st(2)" defa
+ad "ffreep st(2)" dfc2

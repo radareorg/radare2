@@ -98,6 +98,11 @@ d "ja 6" 0f8700000000
 d "jae 6" 0f8300000000
 d "jb 6" 0f8200000000
 d "jbe 6" 0f8600000000
+a "mov ds, ax" 8ed8
+a "mov es, bx" 8ec3
+a "mov ss, ax" 8ed0
+a "mov gs, cx" 8ee9
+a "mov fs, word [ecx + 4]" 8e6104
 d "je 6" 0f8400000000
 d "jg 6" 0f8f00000000
 d "jge 6" 0f8d00000000
@@ -873,6 +878,10 @@ ad "aaa" 37
 ad "aad 0xa" d50a
 ad "aam 0xa" d40a
 a "aam 12" d40c
+a "aad 0x22" d522
+a "aad 12" d50c
+a "aam 0" d400
+a "aad 0" d500
 ad "aas" 3f
 ad "adc al, 0" 1400
 ad "adc al, byte [eax]" 1200
@@ -1864,6 +1873,9 @@ a "rdtscp" 0f01f9
 a "repne movsb byte es:[edi], byte ptr [esi]" f2a4
 a "repz movsb" f3a4
 ad "ret" c3
+a "ret 4" c20400
+a "ret 0x1234" c23412
+a "ret 0xec98" c298ec
 a "bnd ret" f2c3
 a "retf 0" ca0000
 ad "retf" cb
@@ -2292,3 +2304,10 @@ a "dec DWORD PTR [esp+0x10]" ff4c2410
 ad "bsr eax, dword [4]" 0fbd0504000000
 ad "nop2" 0f1a
 d "nop2" 0f1b
+a "fiadd dword [edx + 0x12]" da4212
+a "fiadd word [ebp]" de4500
+a "ficom dword [edx + 0x525fd4a7]" da92a7d45f52
+a "fild dword [esp + 8]" db442408
+a "fsubr dword [edx - 0x2c]" d86ad4
+a "fistp qword [esi + 0x41]" df7e41
+a "fadd qword [eax + ecx*4 + 8]" dc448808
