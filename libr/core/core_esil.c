@@ -528,11 +528,33 @@ R_IPI bool r_core_esil_decode_op(RCore *core, RAnalOp *op, ut64 addr) {
 	ut8 buf[64];
 	const int arch_size = r_arch_session_info (session, R_ARCH_INFO_MAXOP_SIZE);
 	const int max_size = R_DIM (arch_size, 1, (int)sizeof (buf));
-	if (!r_io_read_at (core->io, addr, buf, max_size)) {
+	const int head = core_esil_at_6502_bus_end (session, addr)
+		? R_MIN (max_size, UT16_MAX - addr + 1): max_size;
+	const bool at_wrap = head < max_size;
+	int size = head;
+	if (at_wrap) {
+		size = r_io_nread_at (core->io, addr, buf, head);
+		if (size < 1) {
+			return false;
+		}
+	} else if (!r_io_read_at (core->io, addr, buf, head)) {
 		return false;
 	}
-	r_anal_op_set_bytes (op, addr, buf, max_size);
-	return r_arch_session_decode (session, op, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_ESIL);
+	r_anal_op_set_bytes (op, addr, buf, size);
+	const RArchDecodeMask mask = R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_ESIL;
+	if (r_arch_session_decode (session, op, mask)) {
+		return true;
+	}
+	// The 6502 decoder reports the instruction size even when the operand is truncated.
+	const int insn_size = op->size;
+	if (!at_wrap || size != head || insn_size <= head || insn_size > max_size
+		|| r_io_nread_at (core->io, 0, buf + head, insn_size - head) != insn_size - head) {
+		return false;
+	}
+	r_anal_op_fini (op);
+	r_anal_op_init (op);
+	r_anal_op_set_bytes (op, addr, buf, insn_size);
+	return r_arch_session_decode (session, op, mask);
 }
 
 R_API bool r_core_esil_single_step(RCore *core) {
@@ -593,6 +615,7 @@ R_IPI bool r_core_esil_step_op(RCore *core, RAnalOp *decoded) {
 		goto trap;
 	}
 	RArchSession *as = r_ref (session);
+	const int insn_size = op->size;
 	RAnalHint *hint = r_anal_hint_get (core->anal, pc);
 	if (hint) {
 		if (hint->size) {
@@ -615,9 +638,31 @@ R_IPI bool r_core_esil_step_op(RCore *core, RAnalOp *decoded) {
 		trap_code = R_ANAL_TRAP_INVALID;
 		goto op_trap;
 	}
-	if (has_region && !r_itv_contain (region.itv, pc + op->size - 1)) {
+	const int head = core_esil_at_6502_bus_end (as, pc)? R_MIN (op->size, UT16_MAX - pc + 1): op->size;
+	if (has_region && !r_itv_contain (region.itv, pc + head - 1)) {
 		trap_code = R_ANAL_TRAP_INVALID;
 		goto op_trap;
+	}
+	const int tail_size = op->size - head;
+	if (tail_size > 0) {
+		if (op->size > insn_size) {
+			trap_code = R_ANAL_TRAP_INVALID;
+			goto op_trap;
+		}
+		if (eperm) {
+			RIORegion tail;
+			ut64 end = 0;
+			if (r_io_get_region_at (core->io, &tail, 0) && (tail.sperm & eperm)) {
+				end = r_itv_end (tail.itv);
+			} else if (r_io_is_valid_offset (core->io, 0, eperm)) {
+				end = 1;
+			}
+			if (end < tail_size && (!end || !r_io_is_valid_offset (core->io, end, eperm))) {
+				trap_code = R_ANAL_TRAP_EXEC_ERR;
+				r_esil_set_fault (&core->esil.esil, trap_code, end);
+				goto op_trap;
+			}
+		}
 	}
 	trap_revert = core_esil_trap_revert_start (core, "PC", old_pc);
 	pc += op->size;
