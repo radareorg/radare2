@@ -1227,715 +1227,419 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=cmova eax, ecx
+NAME=x86-32 CMOV unsigned above and below-or-equal
 FILE=malloc://512
 ARGS=-a x86 -b 32
 CMDS=<<EOF
 e io.va=true
-aer ecx=8
+aei
 
+?e cmova eax, ecx
+aer ecx=8
 wa cmova eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
 
-NAME=cmova eax, ecx aer zf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmova eax, ecx with zf=1
+s 0; ar0; aei
 aer ecx=8
 aer zf=1
 wa cmova eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
 
-NAME=cmova eax, ecx aer cf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmova eax, ecx with cf=1
+s 0; ar0; aei
 aer ecx=8
 aer cf=1
 wa cmova eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
 
-NAME=cmovae eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovbe eax, ecx
+s 0; ar0; aei
 aer ecx=8
-
-wa cmovae eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=cmovae eax, ecx aer cf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer cf=1
-wa cmovae eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
-
-NAME=cmovb eax, ecx aer zf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer zf=1
-wa cmovb eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
-
-NAME=cmovb eax, ecx aer cf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer cf=1
-wa cmovb eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=cmovbe eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-
 wa cmovbe eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
 
-NAME=cmovbe eax, ecx aer cf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovbe eax, ecx with cf=1
+s 0; ar0; aei
 aer ecx=8
 aer cf=1
 wa cmovbe eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
 
-NAME=cmovc eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-
-wa cmovc eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
-
-NAME=cmovc eax, ecx aer cf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer cf=1
-wa cmovc eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=cmove eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-
-wa cmove eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
-
-NAME=cmove eax, ecx aer zf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer zf=1
-wa cmove eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=cmovg eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-
-wa cmovg eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=cmovg eax, ecx aer sf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer sf=1
-wa cmovg eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
-
-NAME=cmovge eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-
-wa cmovge eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=cmovge eax, ecx aer sf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer sf=1
-wa cmovge eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
-
-NAME=cmovl eax, ecx aer sf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer sf=1
-wa cmovl eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=cmovl eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-
-wa cmovl eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
-
-NAME=cmovle eax, ecx aer zf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer zf=1
-wa cmovle eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=cmovle eax, ecx aer sf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer sf=1
-wa cmovle eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=cmovle eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-
-wa cmovle eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
-
-NAME=cmovna eax, ecx aer cf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovna eax, ecx with cf=1
+s 0; ar0; aei
 aer ecx=8
 aer cf=1
 wa cmovna eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
 
-NAME=cmovna eax, ecx aer zf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovna eax, ecx with zf=1
+s 0; ar0; aei
 aer ecx=8
 aer zf=1
 wa cmovna eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
 
-NAME=cmovna eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovna eax, ecx
+s 0; ar0; aei
 aer ecx=8
-
 wa cmovna eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
 
-NAME=cmovnae eax, ecx aer cf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovnbe eax, ecx with cf=1
+s 0; ar0; aei
 aer ecx=8
 aer cf=1
-wa cmovnae eax, ecx
+wa cmovnbe eax, ecx
+aes
+aer eax
+
+?e cmovnbe eax, ecx with zf=1
+s 0; ar0; aei
+aer ecx=8
+aer zf=1
+wa cmovnbe eax, ecx
+aes
+aer eax
+
+?e cmovnbe eax, ecx
+s 0; ar0; aei
+aer ecx=8
+wa cmovnbe eax, ecx
 aes
 aer eax
 EOF
 EXPECT=<<EOF
+cmova eax, ecx
+0x00000008
+cmova eax, ecx with zf=1
+0x00000000
+cmova eax, ecx with cf=1
+0x00000000
+cmovbe eax, ecx
+0x00000000
+cmovbe eax, ecx with cf=1
+0x00000008
+cmovna eax, ecx with cf=1
+0x00000008
+cmovna eax, ecx with zf=1
+0x00000008
+cmovna eax, ecx
+0x00000000
+cmovnbe eax, ecx with cf=1
+0x00000000
+cmovnbe eax, ecx with zf=1
+0x00000000
+cmovnbe eax, ecx
 0x00000008
 EOF
 RUN
 
-NAME=cmovnae eax, ecx
+NAME=x86-32 CMOV unsigned above-or-equal and no carry
 FILE=malloc://512
 ARGS=-a x86 -b 32
 CMDS=<<EOF
 e io.va=true
-aer ecx=8
+aei
 
-wa cmovnae eax, ecx
+?e cmovae eax, ecx
+aer ecx=8
+wa cmovae eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
 
-NAME=cmovnb eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovae eax, ecx with cf=1
+s 0; ar0; aei
 aer ecx=8
+aer cf=1
+wa cmovae eax, ecx
+aes
+aer eax
 
+?e cmovnb eax, ecx
+s 0; ar0; aei
+aer ecx=8
 wa cmovnb eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
 
-NAME=cmovnb eax, ecx aer cf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovnb eax, ecx with cf=1
+s 0; ar0; aei
 aer ecx=8
 aer cf=1
 wa cmovnb eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
 
-NAME=cmovnbe eax, ecx aer cf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer cf=1
-wa cmovnbe eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
-
-NAME=cmovnbe eax, ecx aer zf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer zf=1
-wa cmovnbe eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
-
-NAME=cmovnbe eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-
-wa cmovnbe eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=cmovnc eax, ecx aer cf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovnc eax, ecx with cf=1
+s 0; ar0; aei
 aer ecx=8
 aer cf=1
 wa cmovnc eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
 
-NAME=cmovnc eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovnc eax, ecx
+s 0; ar0; aei
 aer ecx=8
-
 wa cmovnc eax, ecx
 aes
 aer eax
 EOF
 EXPECT=<<EOF
+cmovae eax, ecx
+0x00000008
+cmovae eax, ecx with cf=1
+0x00000000
+cmovnb eax, ecx
+0x00000008
+cmovnb eax, ecx with cf=1
+0x00000000
+cmovnc eax, ecx with cf=1
+0x00000000
+cmovnc eax, ecx
 0x00000008
 EOF
 RUN
 
-NAME=cmovne eax, ecx aer zf=1
+NAME=x86-32 CMOV unsigned below and carry
 FILE=malloc://512
 ARGS=-a x86 -b 32
 CMDS=<<EOF
 e io.va=true
+aei
+
+?e cmovb eax, ecx with zf=1
+aer ecx=8
+aer zf=1
+wa cmovb eax, ecx
+aes
+aer eax
+
+?e cmovb eax, ecx with cf=1
+s 0; ar0; aei
+aer ecx=8
+aer cf=1
+wa cmovb eax, ecx
+aes
+aer eax
+
+?e cmovc eax, ecx
+s 0; ar0; aei
+aer ecx=8
+wa cmovc eax, ecx
+aes
+aer eax
+
+?e cmovc eax, ecx with cf=1
+s 0; ar0; aei
+aer ecx=8
+aer cf=1
+wa cmovc eax, ecx
+aes
+aer eax
+
+?e cmovnae eax, ecx with cf=1
+s 0; ar0; aei
+aer ecx=8
+aer cf=1
+wa cmovnae eax, ecx
+aes
+aer eax
+
+?e cmovnae eax, ecx
+s 0; ar0; aei
+aer ecx=8
+wa cmovnae eax, ecx
+aes
+aer eax
+EOF
+EXPECT=<<EOF
+cmovb eax, ecx with zf=1
+0x00000000
+cmovb eax, ecx with cf=1
+0x00000008
+cmovc eax, ecx
+0x00000000
+cmovc eax, ecx with cf=1
+0x00000008
+cmovnae eax, ecx with cf=1
+0x00000008
+cmovnae eax, ecx
+0x00000000
+EOF
+RUN
+
+NAME=x86-32 CMOV equal and not equal
+FILE=malloc://512
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+e io.va=true
+aei
+
+?e cmove eax, ecx
+aer ecx=8
+wa cmove eax, ecx
+aes
+aer eax
+
+?e cmove eax, ecx with zf=1
+s 0; ar0; aei
+aer ecx=8
+aer zf=1
+wa cmove eax, ecx
+aes
+aer eax
+
+?e cmovne eax, ecx with zf=1
+s 0; ar0; aei
 aer ecx=8
 aer zf=1
 wa cmovne eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
 
-NAME=cmovne eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovne eax, ecx
+s 0; ar0; aei
 aer ecx=8
-
 wa cmovne eax, ecx
+aes
+aer eax
+
+?e cmovnz eax, ecx with zf=1
+s 0; ar0; aei
+aer ecx=8
+aer zf=1
+wa cmovnz eax, ecx
+aes
+aer eax
+
+?e cmovnz eax, ecx
+s 0; ar0; aei
+aer ecx=8
+wa cmovnz eax, ecx
+aes
+aer eax
+
+?e cmovz eax, ecx with zf=1
+s 0; ar0; aei
+aer ecx=8
+aer zf=1
+wa cmovz eax, ecx
+aes
+aer eax
+
+?e cmovz eax, ecx
+s 0; ar0; aei
+aer ecx=8
+wa cmovz eax, ecx
 aes
 aer eax
 EOF
 EXPECT=<<EOF
+cmove eax, ecx
+0x00000000
+cmove eax, ecx with zf=1
 0x00000008
+cmovne eax, ecx with zf=1
+0x00000000
+cmovne eax, ecx
+0x00000008
+cmovnz eax, ecx with zf=1
+0x00000000
+cmovnz eax, ecx
+0x00000008
+cmovz eax, ecx with zf=1
+0x00000008
+cmovz eax, ecx
+0x00000000
 EOF
 RUN
 
-NAME=cmovng eax, ecx aer zf=1
+NAME=x86-32 CMOV signed greater and less-or-equal
 FILE=malloc://512
 ARGS=-a x86 -b 32
 CMDS=<<EOF
 e io.va=true
+aei
+
+?e cmovg eax, ecx
+aer ecx=8
+wa cmovg eax, ecx
+aes
+aer eax
+
+?e cmovg eax, ecx with sf=1
+s 0; ar0; aei
+aer ecx=8
+aer sf=1
+wa cmovg eax, ecx
+aes
+aer eax
+
+?e cmovle eax, ecx with zf=1
+s 0; ar0; aei
+aer ecx=8
+aer zf=1
+wa cmovle eax, ecx
+aes
+aer eax
+
+?e cmovle eax, ecx with sf=1
+s 0; ar0; aei
+aer ecx=8
+aer sf=1
+wa cmovle eax, ecx
+aes
+aer eax
+
+?e cmovle eax, ecx
+s 0; ar0; aei
+aer ecx=8
+wa cmovle eax, ecx
+aes
+aer eax
+
+?e cmovng eax, ecx with zf=1
+s 0; ar0; aei
 aer ecx=8
 aer zf=1
 wa cmovng eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
 
-NAME=cmovng eax, ecx aer sf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovng eax, ecx with sf=1
+s 0; ar0; aei
 aer ecx=8
 aer sf=1
 wa cmovng eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
 
-NAME=cmovng eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovng eax, ecx
+s 0; ar0; aei
 aer ecx=8
-
 wa cmovng eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
 
-NAME=cmovnge eax, ecx aer sf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovnle eax, ecx
+s 0; ar0; aei
 aer ecx=8
-aer sf=1
-wa cmovnge eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=cmovnge eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-
-wa cmovnge eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
-
-NAME=cmovnl eax, ecx aer sf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer sf=1
-wa cmovnl eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
-
-NAME=cmovnl eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-
-wa cmovnl eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=cmovnle eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-
 wa cmovnle eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
 
-NAME=cmovnle eax, ecx aer zf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovnle eax, ecx with zf=1
+s 0; ar0; aei
 aer ecx=8
 aer zf=1
 wa cmovnle eax, ecx
@@ -1943,327 +1647,284 @@ aes
 aer eax
 EOF
 EXPECT=<<EOF
+cmovg eax, ecx
+0x00000008
+cmovg eax, ecx with sf=1
+0x00000000
+cmovle eax, ecx with zf=1
+0x00000008
+cmovle eax, ecx with sf=1
+0x00000008
+cmovle eax, ecx
+0x00000000
+cmovng eax, ecx with zf=1
+0x00000008
+cmovng eax, ecx with sf=1
+0x00000008
+cmovng eax, ecx
+0x00000000
+cmovnle eax, ecx
+0x00000008
+cmovnle eax, ecx with zf=1
 0x00000000
 EOF
 RUN
 
-NAME=cmovno eax, ecx aer of=1
+NAME=x86-32 CMOV signed greater-or-equal and less
 FILE=malloc://512
 ARGS=-a x86 -b 32
 CMDS=<<EOF
 e io.va=true
+aei
+
+?e cmovge eax, ecx
+aer ecx=8
+wa cmovge eax, ecx
+aes
+aer eax
+
+?e cmovge eax, ecx with sf=1
+s 0; ar0; aei
+aer ecx=8
+aer sf=1
+wa cmovge eax, ecx
+aes
+aer eax
+
+?e cmovl eax, ecx with sf=1
+s 0; ar0; aei
+aer ecx=8
+aer sf=1
+wa cmovl eax, ecx
+aes
+aer eax
+
+?e cmovl eax, ecx
+s 0; ar0; aei
+aer ecx=8
+wa cmovl eax, ecx
+aes
+aer eax
+
+?e cmovnge eax, ecx with sf=1
+s 0; ar0; aei
+aer ecx=8
+aer sf=1
+wa cmovnge eax, ecx
+aes
+aer eax
+
+?e cmovnge eax, ecx
+s 0; ar0; aei
+aer ecx=8
+wa cmovnge eax, ecx
+aes
+aer eax
+
+?e cmovnl eax, ecx with sf=1
+s 0; ar0; aei
+aer ecx=8
+aer sf=1
+wa cmovnl eax, ecx
+aes
+aer eax
+
+?e cmovnl eax, ecx
+s 0; ar0; aei
+aer ecx=8
+wa cmovnl eax, ecx
+aes
+aer eax
+EOF
+EXPECT=<<EOF
+cmovge eax, ecx
+0x00000008
+cmovge eax, ecx with sf=1
+0x00000000
+cmovl eax, ecx with sf=1
+0x00000008
+cmovl eax, ecx
+0x00000000
+cmovnge eax, ecx with sf=1
+0x00000008
+cmovnge eax, ecx
+0x00000000
+cmovnl eax, ecx with sf=1
+0x00000000
+cmovnl eax, ecx
+0x00000008
+EOF
+RUN
+
+NAME=x86-32 CMOV overflow and sign
+FILE=malloc://512
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+e io.va=true
+aei
+
+?e cmovno eax, ecx with of=1
 aer ecx=8
 aer of=1
 wa cmovno eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
 
-NAME=cmovno eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovno eax, ecx
+s 0; ar0; aei
 aer ecx=8
-
 wa cmovno eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
 
-NAME=cmovnp eax, ecx aer pf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer pf=1
-wa cmovnp eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
-
-NAME=cmovnp eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-
-wa cmovnp eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=cmovns eax, ecx aer sf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovns eax, ecx with sf=1
+s 0; ar0; aei
 aer ecx=8
 aer sf=1
 wa cmovns eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
 
-NAME=cmovns eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovns eax, ecx
+s 0; ar0; aei
 aer ecx=8
-
 wa cmovns eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
 
-NAME=cmovnz eax, ecx aer zf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer zf=1
-wa cmovnz eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
-
-NAME=cmovnz eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-
-wa cmovnz eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=cmovo eax, ecx aer of=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovo eax, ecx with of=1
+s 0; ar0; aei
 aer ecx=8
 aer of=1
 wa cmovo eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
 
-NAME=cmovo eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovo eax, ecx
+s 0; ar0; aei
 aer ecx=8
-
 wa cmovo eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
 
-NAME=cmovp eax, ecx aer pf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer pf=1
-wa cmovp eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=cmovp eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-
-wa cmovp eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
-
-NAME=cmovpe eax, ecx aer pf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer pf=1
-wa cmovpe eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=cmovpe eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-
-wa cmovpe eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
-
-NAME=cmovpo eax, ecx aer pf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer pf=1
-wa cmovpo eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000000
-EOF
-RUN
-
-NAME=cmovpo eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-
-wa cmovpo eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=cmovs eax, ecx aer sf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovs eax, ecx with sf=1
+s 0; ar0; aei
 aer ecx=8
 aer sf=1
 wa cmovs eax, ecx
 aes
 aer eax
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
 
-NAME=cmovs eax, ecx
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
+?e cmovs eax, ecx
+s 0; ar0; aei
 aer ecx=8
-
 wa cmovs eax, ecx
 aes
 aer eax
 EOF
 EXPECT=<<EOF
+cmovno eax, ecx with of=1
 0x00000000
-EOF
-RUN
-
-NAME=cmovz eax, ecx aer zf=1
-FILE=malloc://512
-ARGS=-a x86 -b 32
-CMDS=<<EOF
-e io.va=true
-aer ecx=8
-aer zf=1
-wa cmovz eax, ecx
-aes
-aer eax
-EOF
-EXPECT=<<EOF
+cmovno eax, ecx
 0x00000008
+cmovns eax, ecx with sf=1
+0x00000000
+cmovns eax, ecx
+0x00000008
+cmovo eax, ecx with of=1
+0x00000008
+cmovo eax, ecx
+0x00000000
+cmovs eax, ecx with sf=1
+0x00000008
+cmovs eax, ecx
+0x00000000
 EOF
 RUN
 
-NAME=cmovz eax, ecx
+NAME=x86-32 CMOV parity
 FILE=malloc://512
 ARGS=-a x86 -b 32
 CMDS=<<EOF
 e io.va=true
-aer ecx=8
+aei
 
-wa cmovz eax, ecx
+?e cmovnp eax, ecx with pf=1
+aer ecx=8
+aer pf=1
+wa cmovnp eax, ecx
+aes
+aer eax
+
+?e cmovnp eax, ecx
+s 0; ar0; aei
+aer ecx=8
+wa cmovnp eax, ecx
+aes
+aer eax
+
+?e cmovp eax, ecx with pf=1
+s 0; ar0; aei
+aer ecx=8
+aer pf=1
+wa cmovp eax, ecx
+aes
+aer eax
+
+?e cmovp eax, ecx
+s 0; ar0; aei
+aer ecx=8
+wa cmovp eax, ecx
+aes
+aer eax
+
+?e cmovpe eax, ecx with pf=1
+s 0; ar0; aei
+aer ecx=8
+aer pf=1
+wa cmovpe eax, ecx
+aes
+aer eax
+
+?e cmovpe eax, ecx
+s 0; ar0; aei
+aer ecx=8
+wa cmovpe eax, ecx
+aes
+aer eax
+
+?e cmovpo eax, ecx with pf=1
+s 0; ar0; aei
+aer ecx=8
+aer pf=1
+wa cmovpo eax, ecx
+aes
+aer eax
+
+?e cmovpo eax, ecx
+s 0; ar0; aei
+aer ecx=8
+wa cmovpo eax, ecx
 aes
 aer eax
 EOF
 EXPECT=<<EOF
+cmovnp eax, ecx with pf=1
 0x00000000
+cmovnp eax, ecx
+0x00000008
+cmovp eax, ecx with pf=1
+0x00000008
+cmovp eax, ecx
+0x00000000
+cmovpe eax, ecx with pf=1
+0x00000008
+cmovpe eax, ecx
+0x00000000
+cmovpo eax, ecx with pf=1
+0x00000000
+cmovpo eax, ecx
+0x00000008
 EOF
 RUN
 
