@@ -306,7 +306,7 @@ static bool i4004_encode(RArchSession *se, RAnalOp *op, RArchEncodeMask mask) {
 				} else if (!strcmp (elems[1], "r10r11")) {
 					outbuf[0] = 0x2a;
 					outbuf[1] = (ut8)v;
-				} else if (!strcmp (elems[1], "r12r14")) {
+				} else if (!strcmp (elems[1], "r12r13")) {
 					outbuf[0] = 0x2c;
 					outbuf[1] = (ut8)v;
 				} else if (!strcmp (elems[1], "r14r15")) {
