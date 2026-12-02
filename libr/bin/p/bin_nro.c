@@ -51,6 +51,17 @@ static bool load(RBinFile *bf, RBuffer *b, ut64 loadaddr) {
 	return true;
 }
 
+static void destroy(RBinFile *bf) {
+	RBinNXOObj *bin = bf->bo->bin_obj;
+	if (bin) {
+		RVecRBinSymbol_fini (&bin->methods_list);
+		RVecRBinImport_fini (&bin->imports_list);
+		r_list_free (bin->classes_list);
+		free (bin->strings);
+		free (bin);
+	}
+}
+
 static RList *entries(RBinFile *bf) {
 	RList *ret = r_list_new ();
 	ret->free = free;
@@ -217,6 +228,7 @@ RBinPlugin r_bin_plugin_nro = {
 		.license = "MIT",
 	},
 	.load = &load,
+	.destroy = &destroy,
 	.check = &check,
 	.baddr = &baddr,
 	.entries = &entries,
