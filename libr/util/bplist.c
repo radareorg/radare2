@@ -309,7 +309,7 @@ static bool parse_bin_node(RBPlist *bplist, const char** object) {
 			pj_b (pj, true);
 			return true;
 		case BPLIST_FALSE:
-			pj_b (pj, true);
+			pj_b (pj, false);
 			return true;
 		case BPLIST_NULL:
 			pj_null (pj);
