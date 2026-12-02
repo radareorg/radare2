@@ -606,3 +606,16 @@ EXPECT=<<EOF
 aabbccdd
 EOF
 RUN
+
+NAME=wz without a string shows its help
+FILE=malloc://16
+CMDS=<<EOF
+wx 5555
+wz
+p8 2
+EOF
+EXPECT=<<EOF
+| wz string  write zero terminated string (like w + \x00)
+5555
+EOF
+RUN
