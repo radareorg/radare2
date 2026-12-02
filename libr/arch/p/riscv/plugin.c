@@ -579,9 +579,29 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 			r_strbuf_appendf (&op->esil, "32,%s,~=", ARG (0));
 		} else if (r_str_startswith (name, "mul")) {
 			esilprintf (op, "%s,%s,*,%s,=", ARG (2), ARG (1), ARG (0));
+		} else if (is_any ("div ")) {
+			// signed division: x/0 is -1 and MIN/-1 is MIN, no trap
+			const int xlen = r_str_startswith (name, "divw")? 32: s->config->bits;
+			char *a1 = (xlen < 64)? r_str_newf ("%d,%s,~", xlen, ARG (1)): r_str_new (ARG (1));
+			char *a2 = (xlen < 64)? r_str_newf ("%d,%s,~", xlen, ARG (2)): r_str_new (ARG (2));
+			esilprintf (op, "%s,?{,%s,%s,~/,%s,=,}{,0xffffffffffffffff,%s,=,}", ARG (2), a2, a1, ARG (0), ARG (0));
+			free (a1);
+			free (a2);
+		} else if (is_any ("divu ")) {
+			esilprintf (op, "%s,?{,%s,%s,/,%s,=,}{,0xffffffffffffffff,%s,=,}", ARG (2), ARG (2), ARG (1), ARG (0), ARG (0));
+		} else if (is_any ("rem ")) {
+			// signed remainder: x%0 is x and MIN%-1 is 0, no trap
+			const int xlen = s->config->bits;
+			char *a1 = (xlen < 64)? r_str_newf ("%d,%s,~", xlen, ARG (1)): r_str_new (ARG (1));
+			char *a2 = (xlen < 64)? r_str_newf ("%d,%s,~", xlen, ARG (2)): r_str_new (ARG (2));
+			esilprintf (op, "%s,?{,%s,%s,~%%,%s,=,}{,%s,%s,=,}", ARG (2), a2, a1, ARG (0), ARG (1), ARG (0));
+			free (a1);
+			free (a2);
+		} else if (is_any ("remu ")) {
+			esilprintf (op, "%s,?{,%s,%s,%%,%s,=,}{,%s,%s,=,}", ARG (2), ARG (2), ARG (1), ARG (0), ARG (1), ARG (0));
 		} else if (r_str_startswith (name, "div")) {
 			esilprintf (op, "%s,%s,/,%s,=", ARG (2), ARG (1), ARG (0));
-		} else if (r_str_startswith (name, "rm")) {
+		} else if (r_str_startswith (name, "rem")) {
 			esilprintf (op, "%s,%s,%%,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (r_str_startswith (name, "xor")) {
 			esilprintf (op, "%s,%s,^,%s,=", ARG (2), ARG (1), ARG (0));
