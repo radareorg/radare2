@@ -1378,7 +1378,7 @@ static int opxor(RArchSession *a, ut8 *data, const Opcode *op) {
 
 static int opneg(RArchSession *a, ut8 *data, const Opcode *op) {
 	is_valid_registers (op);
-	if (op->operands_count == 1 && a->config->bits != 16) {
+	if (op->operands_count == 1 && (a->config->bits != 16 || !(op->operands[0].type & OT_MEMORY))) {
 		return op_rm_ext (a->config->bits, data, &op->operands[0], 3, 0xf6, 0xf7);
 	}
 	int l = 0;
@@ -1413,7 +1413,7 @@ static int endbr32(RArchSession *a, ut8 *data, const Opcode *op) {
 
 static int opnot(RArchSession *a, ut8 *data, const Opcode *op) {
 	is_valid_registers (op);
-	if (op->operands_count == 1 && a->config->bits != 16) {
+	if (op->operands_count == 1 && (a->config->bits != 16 || !(op->operands[0].type & OT_MEMORY))) {
 		return op_rm_ext (a->config->bits, data, &op->operands[0], 2, 0xf6, 0xf7);
 	}
 	int l = 0;
@@ -2078,7 +2078,9 @@ static int opdec(RArchSession *a, ut8 *data, const Opcode *op) {
 		size = op->operands[0].dest_size;
 	}
 
-	if (size & OT_WORD) {
+	if ((size & OT_WORD) && a->config->bits != 16) {
+		data[l++] = 0x66;
+	} else if ((size & OT_DWORD) && a->config->bits == 16) {
 		data[l++] = 0x66;
 	}
 
@@ -2112,7 +2114,7 @@ static int opdec(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (a->config->bits > 32 || size & OT_BYTE) {
 			data[l++] = opcode;
 		}
-		if (a->config->bits == 32 && size & (OT_DWORD | OT_WORD)) {
+		if (a->config->bits <= 32 && size & (OT_DWORD | OT_WORD)) {
 			data[l++] = 0x48 | op->operands[0].reg;
 		} else {
 			data[l++] = 0xc8 | op->operands[0].reg;
@@ -2218,7 +2220,7 @@ static int opdec(RArchSession *a, ut8 *data, const Opcode *op) {
 
 static int opidiv(RArchSession *a, ut8 *data, const Opcode *op) {
 	is_valid_registers (op);
-	if (op->operands_count == 1 && a->config->bits != 16) {
+	if (op->operands_count == 1 && (a->config->bits != 16 || !(op->operands[0].type & OT_MEMORY))) {
 		return op_rm_ext (a->config->bits, data, &op->operands[0], 7, 0xf6, 0xf7);
 	}
 	int l = 0;
@@ -2250,7 +2252,7 @@ static int opidiv(RArchSession *a, ut8 *data, const Opcode *op) {
 
 static int opdiv(RArchSession *a, ut8 *data, const Opcode *op) {
 	is_valid_registers (op);
-	if (op->operands_count == 1 && a->config->bits != 16) {
+	if (op->operands_count == 1 && (a->config->bits != 16 || !(op->operands[0].type & OT_MEMORY))) {
 		return op_rm_ext (a->config->bits, data, &op->operands[0], 6, 0xf6, 0xf7);
 	}
 	int l = 0;
@@ -2368,7 +2370,7 @@ static int op_imul_reg(int bits, ut8 *data, const Opcode *op) {
 
 static int opimul(RArchSession *a, ut8 *data, const Opcode *op) {
 	is_valid_registers (op);
-	if (op->operands_count == 1 && a->config->bits != 16) {
+	if (op->operands_count == 1 && (a->config->bits != 16 || !(op->operands[0].type & OT_MEMORY))) {
 		return op_rm_ext (a->config->bits, data, &op->operands[0], 5, 0xf6, 0xf7);
 	}
 	if ((op->operands_count == 2 || op->operands_count == 3)
@@ -2597,7 +2599,9 @@ static int opinc(RArchSession *a, ut8 *data, const Opcode *op) {
 		size = op->operands[0].dest_size;
 	}
 
-	if (size & OT_WORD) {
+	if ((size & OT_WORD) && a->config->bits != 16) {
+		data[l++] = 0x66;
+	} else if ((size & OT_DWORD) && a->config->bits == 16) {
 		data[l++] = 0x66;
 	}
 
@@ -2631,7 +2635,7 @@ static int opinc(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (a->config->bits > 32 || size & OT_BYTE) {
 			data[l++] = opcode;
 		}
-		if (a->config->bits == 32 && size & (OT_DWORD | OT_WORD)) {
+		if (a->config->bits <= 32 && size & (OT_DWORD | OT_WORD)) {
 			data[l++] = 0x40 | op->operands[0].reg;
 		} else {
 			data[l++] = 0xc0 | op->operands[0].reg;
@@ -3051,8 +3055,11 @@ static int op_rm_ext(int bits, ut8 *data, const Operand *rm, int ext, ut16 opcod
 	int n = 1;
 	int l = 0;
 	ut32 size = rm->type & ALL_SIZE;
-	if (bits != 32 && bits != 64) {
+	if (bits != 16 && bits != 32 && bits != 64) {
 		return -1;
+	}
+	if (bits == 16 && (rm->type & OT_MEMORY)) {
+		return -1; // encode_mem only builds 32-bit addressing
 	}
 	if (rm->type & OT_MEMORY) {
 		// a 32-bit address wraps around, a 64-bit one takes a sign-extended disp32
@@ -3103,8 +3110,11 @@ static int op_rm_ext(int bits, ut8 *data, const Operand *rm, int ext, ut16 opcod
 	if (size != OT_BYTE && size != OT_WORD && size != OT_DWORD && size != OT_QWORD) {
 		return -1;
 	}
-	if (size == OT_WORD) {
-		data[l++] = 0x66;
+	if (size == OT_QWORD && bits == 16) {
+		return -1;
+	}
+	if ((size == OT_WORD && bits != 16) || (size == OT_DWORD && bits == 16)) {
+		data[l++] = 0x66; // operand size other than the mode's default
 	} else if (size == OT_QWORD) {
 		rex |= 8;
 	}
@@ -4022,7 +4032,7 @@ static int opmovabs(RArchSession *a, ut8 *data, const Opcode *op) {
 
 static int opmul(RArchSession *a, ut8 *data, const Opcode *op) {
 	is_valid_registers (op);
-	if (op->operands_count == 1 && a->config->bits != 16) {
+	if (op->operands_count == 1 && (a->config->bits != 16 || !(op->operands[0].type & OT_MEMORY))) {
 		return op_rm_ext (a->config->bits, data, &op->operands[0], 4, 0xf6, 0xf7);
 	}
 	int l = 0;
