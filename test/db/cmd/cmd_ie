@@ -249,7 +249,7 @@ EOF
 EXPECT_ERR=
 RUN
 
-NAME=entry stated over a NOBITS .text (separate debuginfo)
+NAME=ELF entry in NOBITS text has no file offset
 FILE=bins/elf/libc-2.26-debug.so
 CMDS=<<EOF
 ie
@@ -263,7 +263,7 @@ paddr      vaddr      phaddr     vhaddr     type
 EOF
 RUN
 
-NAME=entry stated over a NOBITS .text keeps no file offset under a load address
+NAME=ELF entry in NOBITS text keeps no file offset at a nonzero load address
 FILE=bins/elf/libc-2.26-debug.so
 ARGS=-m 0x100000
 CMDS=ie

@@ -160,9 +160,10 @@ EOF
 RUN
 
 # merged: : 32bit - symbols resolving 2; : 32bit - imports count; : 32bit - imports resolving; : 32bit - exports count; : 32bit - exports resolving; : 32bit - relocs count; : 32bit - relocs resolving
-NAME=: 32bit - symbols resolving 1
+NAME=PE32 minidump symbol resolution, imports, exports and strings
 FILE=bins/mdmp/hello.dmp
 CMDS=<<EOF
+?e Symbols, imports and exports
 is~DeleteCriticalSection:0
 ?e --
 is~RtlDeleteCriticalSection:0
@@ -178,8 +179,12 @@ iE~Ordinal_1
 ir~?
 ?e --
 ir~__dllonexit
+
+?e String count
+iz~?
 EOF
 EXPECT=<<EOF
+Symbols, imports and exports
 1    0x0009dcda 0x00406108 NONE   FUNC 0    KERNEL32.dll                                  imp.DeleteCriticalSection
 --
 358  0x001c2176 0x76fb05a4 NONE   FUNC 0    ntdll.dll                                     imp.RtlDeleteCriticalSection
@@ -195,6 +200,8 @@ EXPECT=<<EOF
 2030
 --
 0x00406160 0x0009dd32 SET_32 0     msvcrt.dll___dllonexit
+String count
+10199
 EOF
 RUN
 
@@ -219,18 +226,11 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=: 32bit - strings count
-FILE=bins/mdmp/hello.dmp
-CMDS=iz~?
-EXPECT=<<EOF
-10199
-EOF
-RUN
-
 # merged: : 64bit - resources; : 64bit - libraries resolving; : 64bit - entrypoints count; : 64bit - entrypoints resolving; : 64bit - symbols count; : 64bit - symbols resolving 1; : 64bit - symbols resolving 2
-NAME=: 64bit - libraries count
+NAME=PE64 minidump libraries, symbols, imports, exports and relocations
 FILE=bins/mdmp/hello64.dmp
 CMDS=<<EOF
+?e Libraries, resources and symbols
 il~?
 ?e --
 iuq
@@ -247,8 +247,26 @@ is~?
 is~imp.DeleteCriticalSection~KERNEL32.dll
 ?e --
 is~A_SHAFinal
+
+?e Imports, exports, relocations and strings
+ii~?
+?e --
+ii~KERNEL32.dll~GetCurrentProcessId
+?e --
+iE~?
+?e --
+iE~CsrVerifyRegion
+?e --
+ir~?
+?e --
+ir~KERNEL32.dll_DeleteCriticalSection
+?e --
+iz~?
+izq~Alpc
+izq~Timer
 EOF
 EXPECT=<<EOF
+Libraries, resources and symbols
 49
 --
 0x0040b058 1167 MANIFEST 1
@@ -273,30 +291,7 @@ paddr=0x0009418f vaddr=0x00401500 haddr=0x00092d37 type=program
 1    0x0009ae8b 0x004081fc    NONE   FUNC 0    KERNEL32.dll                                  imp.DeleteCriticalSection
 --
 9    0x001eb87f 0x77728bf0    GLOBAL FUNC 0    ntdll.dll                                     A_SHAFinal
-EOF
-RUN
-
-# merged: : 64bit - imports resolving; : 64bit - exports count; : 64bit - exports resolving; : 64bit - relocs count; : 64bit - relocs resolving; : 64bit - strings count
-NAME=: 64bit - imports count
-FILE=bins/mdmp/hello64.dmp
-CMDS=<<EOF
-ii~?
-?e --
-ii~KERNEL32.dll~GetCurrentProcessId
-?e --
-iE~?
-?e --
-iE~CsrVerifyRegion
-?e --
-ir~?
-?e --
-ir~KERNEL32.dll_DeleteCriticalSection
-?e --
-iz~?
-izq~Alpc
-izq~Timer
-EOF
-EXPECT=<<EOF
+Imports, exports, relocations and strings
 1511
 --
 4   0x00408214    NONE FUNC KERNEL32.dll                                  GetCurrentProcessId
@@ -540,6 +535,7 @@ EXPECT=<<EOF
 EOF
 RUN
 
+# merged: : 64bit - imports resolving; : 64bit - exports count; : 64bit - exports resolving; : 64bit - relocs count; : 64bit - relocs resolving; : 64bit - strings count
 NAME=: 64bit - relocs following
 REQUIRE=network
 FILE=bins/mdmp/hello64.dmp

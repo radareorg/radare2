@@ -34,7 +34,7 @@ EOF
 EXPECT_ERR=
 RUN
 
-NAME=NTFS sparse extents above four GiB and uninitialized bytes
+NAME=NTFS disk ownership, sparse extents and uninitialized bytes
 FILE=gzip://bins/fs/ntfs-forensic/recovery.img.gz
 CMDS=<<EOF
 ?e Sparse data above four GiB
@@ -43,6 +43,12 @@ mie /root/sparse.bin
 
 ?e Initialized and uninitialized ranges
 mie /root/unwritten.bin
+
+?e Live and deleted disk ownership
+mfo /root 0x14171
+mix /root 0x167401
+mfu /root orphan
+mc /root/live.txt
 EOF
 EXPECT=<<EOF
 Sparse data above four GiB
@@ -53,25 +59,13 @@ Sparse data above four GiB
 Initialized and uninitialized ranges
 0x00000000 0x0016cc00 17 0x2
 0x00000011 0x0016cc11 1007 0x82
-EOF
-EXPECT_ERR=
-RUN
-
-NAME=NTFS resolves resident and deleted disk ownership
-FILE=gzip://bins/fs/ntfs-forensic/recovery.img.gz
-CMDS=<<EOF2
-mfo /root 0x14171
-mix /root 0x167401
-mfu /root orphan
-mc /root/live.txt
-EOF2
-EXPECT=<<EOF2
+Live and deleted disk ownership
 /root/$MFT
 /root/live.txt
 /root/vanished.bin
 Live NTFS file
 
-EOF2
+EOF
 EXPECT_ERR=
 RUN
 

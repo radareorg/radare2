@@ -823,16 +823,26 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=iz skips 64bit pointers into the image
+NAME=iz skips PE64 image pointers and retains short aligned strings
 FILE=bins/pe/dhcpssvc.dll
 CMDS=<<EOF
+?e Image pointer and resulting string count
 pv8 @ 0x7ff5d4a12a0
 iz~0x7ff5d4a12a0
 iz~?
+
+?e Short strings in data and resources
+iz~QISKNU,CRIM
+iz~0x000aa850
 EOF
 EXPECT=<<EOF
+Image pointer and resulting string count
 0x000007ff5d424e40
 469
+Short strings in data and resources
+10  0x000a30b0 0x7ff5d4a42b0 7   8    .data   ascii   QISKNU?
+55  0x000aa6a8 0x7ff5d5044a8 4   5    .rsrc   ascii   CRIM
+63  0x000aa850 0x7ff5d504650 5   6    .rsrc   ascii   TEMPD
 EOF
 RUN
 
@@ -844,19 +854,6 @@ iz~?
 EOF
 EXPECT=<<EOF
 469
-EOF
-RUN
-
-NAME=iz keeps short aligned strings in 64bit images
-FILE=bins/pe/dhcpssvc.dll
-CMDS=<<EOF
-iz~QISKNU,CRIM
-iz~0x000aa850
-EOF
-EXPECT=<<EOF
-10  0x000a30b0 0x7ff5d4a42b0 7   8    .data   ascii   QISKNU?
-55  0x000aa6a8 0x7ff5d5044a8 4   5    .rsrc   ascii   CRIM
-63  0x000aa850 0x7ff5d504650 5   6    .rsrc   ascii   TEMPD
 EOF
 RUN
 

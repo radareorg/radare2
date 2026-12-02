@@ -65,16 +65,34 @@ WARN: Cannot find base address, flags will probably be misplaced
 EOF
 RUN
 
-NAME=idp creates the functions of the PDB public symbols
+NAME=idp imports public functions, module functions and demangled names
 FILE=bins/pdb/SimplePDB.exe
 CMDS=<<EOF
 idp bins/pdb/SimplePDB.pdb
+?e Public functions
 afl~SomeCool,_main
+?e Static module functions
+afl~pre_c,tmainCRT
+f~pre_cpp_init
+?e Demangled flag name
+s pdb.void___cdecl_SomeCoolFunction_void_
+fN
+e asm.flags.real=true
+pd 1~SomeCool
 EOF
 EXPECT=<<EOF
+Public functions
 0x00401010    1      8 pdb._main
 0x00401000    1     13 pdb.void___cdecl_SomeCoolFunction_void_
 0x00401290    1     10 pdb._mainCRTStartup
+Static module functions
+0x0040112b   24    330 pdb.__tmainCRTStartup
+0x00401027   11    185 pdb.pre_c_init
+0x004010e0    3     75 pdb.pre_cpp_init
+0x004010e0 75 pdb.pre_cpp_init
+Demangled flag name
+void __cdecl SomeCoolFunction(void)
+/ 13: void __cdecl SomeCoolFunction(void) ();
 EOF
 RUN
 
@@ -92,20 +110,6 @@ EXPECT=<<EOF
 '@0x401000'afc thiscall
 thiscall
 arg int32_t arg1 @ ecx
-EOF
-RUN
-NAME=idp adds the static functions of the module symbols
-FILE=bins/pdb/SimplePDB.exe
-CMDS=<<EOF
-idp bins/pdb/SimplePDB.pdb
-afl~pre_c,tmainCRT
-f~pre_cpp_init
-EOF
-EXPECT=<<EOF
-0x0040112b   24    330 pdb.__tmainCRTStartup
-0x00401027   11    185 pdb.pre_c_init
-0x004010e0    3     75 pdb.pre_cpp_init
-0x004010e0 75 pdb.pre_cpp_init
 EOF
 RUN
 NAME=idp flags the code labels of the module symbols
@@ -285,21 +289,6 @@ fN @ 0x00011000
 EOF
 EXPECT=<<EOF
 __enc$textbss$end
-EOF
-RUN
-
-NAME=PDB flag realname keeps the demangled name
-FILE=bins/pdb/SimplePDB.exe
-CMDS=<<EOF
-idp bins/pdb/SimplePDB.pdb
-s pdb.void___cdecl_SomeCoolFunction_void_
-fN
-e asm.flags.real=true
-pd 1~SomeCool
-EOF
-EXPECT=<<EOF
-void __cdecl SomeCoolFunction(void)
-/ 13: void __cdecl SomeCoolFunction(void) ();
 EOF
 RUN
 
