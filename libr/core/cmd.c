@@ -953,12 +953,16 @@ static int cmd_alias(void *data, const char *input) {
 					r_cons_newline (core->cons);
 					free (v_str);
 				}
-			} else if (q) {
-				char *out = r_str_newf ("%s %s", (char *)v->data, q + 1);
-				r_core_cmd0 (core, out);
-				free (out);
 			} else {
-				r_core_cmd0 (core, (char *)v->data);
+				// Executing the command can replace or delete the alias.
+				char *command = q? r_str_newf ("%s %s", (char *)v->data, q + 1): r_cmd_alias_val_strdup (v);
+				if (!command) {
+					r_core_return_value (core, 1);
+					free (buf);
+					return 0;
+				}
+				r_core_cmd0 (core, command);
+				free (command);
 			}
 			r_core_return_value (core, 0);
 		} else {
