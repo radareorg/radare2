@@ -3797,11 +3797,15 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf,
 		break;
 	case ARM_INS_BL:
 	case ARM_INS_BLX:
+#if CS_API_MAJOR > 4
 	case ARM_INS_BLXNS:
+#endif
 		r_strbuf_append (&op->esil, "pc,lr,:=,");
 		/* fallthrough */
 	case ARM_INS_BX:
+#if CS_API_MAJOR > 4
 	case ARM_INS_BXNS:
+#endif
 	case ARM_INS_BXJ:
 	case ARM_INS_B:
 		if (ISREG (0) && REGID (0) == ARM_REG_PC) {
@@ -5834,7 +5838,9 @@ jmp $$ + 4 + ( [delta] * 2 )
 		op->family = R_ANAL_OP_FAMILY_PRIV;
 		break;
 	case ARM_INS_BLX:
+#if CS_API_MAJOR > 4
 	case ARM_INS_BLXNS:
+#endif
 		op->cycles = 4;
 		if (ISREG(0)) {
 			/* blx reg */
@@ -5886,7 +5892,9 @@ jmp $$ + 4 + ( [delta] * 2 )
 		op->hint.new_bits = as->config->bits;
 		break;
 	case ARM_INS_BX:
+#if CS_API_MAJOR > 4
 	case ARM_INS_BXNS:
+#endif
 	case ARM_INS_BXJ:
 		/* bx reg */
 		op->cycles = 4;
@@ -6348,9 +6356,13 @@ static void access32(RAnalOp *op, csh handle, cs_insn *insn) {
 	switch (insn->id) {
 	case ARM_INS_BX:
 	case ARM_INS_BXJ:
+#if CS_API_MAJOR > 4
 	case ARM_INS_BXNS:
+#endif
 	case ARM_INS_BLX:
+#if CS_API_MAJOR > 4
 	case ARM_INS_BLXNS:
+#endif
 		if (arm->op_count && arm->operands[0].type == ARM_OP_REG
 				&& arm->operands[0].reg > ARM_REG_INVALID && arm->operands[0].reg < ARM_REG_ENDING) {
 			perms[arm->operands[0].reg] |= R_PERM_R;
