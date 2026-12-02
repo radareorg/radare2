@@ -1316,6 +1316,30 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=op: adc reads its memory operand once
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=6502; e asm.bits=8
+wx 6d0010
+ao~^esil:
+EOF
+EXPECT=<<EOF
+esil: 0x1000,[1],DUP,DUP,a,^,0x80,^,SWAP,a,+,C,+,a,^,&,0x80,&,!,!,V,=,a,+=,7,$c,C,a,+=,7,$c,|,C,:=,$z,Z,:=,7,$s,N,:=,a,a,=,$z,Z,:=
+EOF
+RUN
+
+NAME=op: sbc reads its memory operand once
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=6502; e asm.bits=8
+wx ed0010
+ao~^esil:
+EOF
+EXPECT=<<EOF
+esil: 0x1000,[1],DUP,DUP,a,^,SWAP,C,!,+,a,-,a,^,&,0x80,&,!,!,V,=,C,!,+,a,-=,9,$b,C,:=,$z,Z,:=,7,$s,N,:=,a,a,=,$z,Z,:=,C,!=
+EOF
+RUN
+
 NAME=op: adc #$80
 FILE=malloc://0x200
 CMDS=<<EOF
