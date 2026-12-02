@@ -519,7 +519,7 @@ R_API bool r_core_esil_run_expr_at(RCore *core, const char *expr, ut64 addr) {
 	return false;
 }
 
-R_IPI bool r_core_esil_decode_op(RCore *core, RAnalOp *op, ut64 addr) {
+R_IPI bool r_core_esil_decode_op(RCore *core, RAnalOp *op, ut64 addr, ut64 * R_NULLABLE missing_addr) {
 	r_anal_op_init (op);
 	RArchSession *session = core->anal->arch->session;
 	if (!session) {
@@ -547,8 +547,17 @@ R_IPI bool r_core_esil_decode_op(RCore *core, RAnalOp *op, ut64 addr) {
 	}
 	// The 6502 decoder reports the instruction size even when the operand is truncated.
 	const int insn_size = op->size;
-	if (!at_wrap || size != head || insn_size <= head || insn_size > max_size
-		|| r_io_nread_at (core->io, 0, buf + head, insn_size - head) != insn_size - head) {
+	if (!at_wrap || insn_size <= size || insn_size > max_size) {
+		return false;
+	}
+	if (size == head) {
+		const int tail_read = r_io_nread_at (core->io, 0, buf + head, insn_size - head);
+		size += R_MAX (0, tail_read);
+	}
+	if (size < insn_size) {
+		if (missing_addr) {
+			*missing_addr = (ut16)(addr + size);
+		}
 		return false;
 	}
 	r_anal_op_fini (op);
@@ -602,16 +611,18 @@ R_IPI bool r_core_esil_step_op(RCore *core, RAnalOp *decoded) {
 		return false;
 	}
 	RAnalOp *op = decoded && decoded->addr == pc? decoded: &local;
-	if (op == &local && !r_core_esil_decode_op (core, op, pc)) {
+	ut64 missing_addr = UT64_MAX;
+	if (op == &local && !r_core_esil_decode_op (core, op, pc, &missing_addr)) {
 		const bool fetched = op->bytes != NULL;
 		r_anal_op_fini (op);
-		if (fetched) {
+		if (fetched && missing_addr == UT64_MAX) {
 			R_LOG_ERROR ("Couldn't decode instruction at 0x%" PFMT64x, pc);
 			return false;
 		}
-		R_LOG_ERROR ("Couldn't read data to decode from 0x%" PFMT64x, pc);
+		const ut64 fault_addr = missing_addr == UT64_MAX? pc: missing_addr;
+		R_LOG_ERROR ("Couldn't read data to decode from 0x%" PFMT64x, fault_addr);
 		trap_code = R_ANAL_TRAP_EXEC_ERR;
-		r_esil_set_fault (&core->esil.esil, trap_code, pc);
+		r_esil_set_fault (&core->esil.esil, trap_code, fault_addr);
 		goto trap;
 	}
 	RArchSession *as = r_ref (session);

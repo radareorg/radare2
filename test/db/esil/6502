@@ -2731,6 +2731,56 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=6502 partial instruction fetch at the bus limit traps at the missing byte
+FILE=malloc://0x10000
+ARGS=-a 6502
+CMDS=<<EOF
+aei
+wx 4c @0xffff
+wx 34 @0
+wx 20 @0xfffe
+om-*
+om `oqq` 0xffff 1 0xffff rwx
+e cmd.esil.trap=?e fetch
+ar pc=0xffff
+aes
+ae*; ar pc
+om `oqq` 0 1 0 rwx
+aess
+ae*; ar pc
+om-*
+om `oqq` 0xfffe 1 0xfffe rwx
+ar pc=0xfffe
+aeso
+ae*; ar pc
+EOF
+EXPECT=<<EOF
+fetch 65535 0
+trap: 6
+trap-code: 0
+trap-addr: 0x0
+0x0000ffff
+fetch 65535 1
+trap: 6
+trap-code: 0
+trap-addr: 0x1
+0x0000ffff
+fetch 65534 65535
+trap: 6
+trap-code: 0
+trap-addr: 0xffff
+0x0000fffe
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Couldn't read data to decode from 0x0
+ERROR: ESIL stopped at 0x0000ffff: execute error (execute-err at 0x00000000)
+ERROR: Couldn't read data to decode from 0x1
+ERROR: ESIL stopped at 0x0000ffff: execute error (execute-err at 0x00000001)
+ERROR: Couldn't read data to decode from 0xffff
+ERROR: ESIL stopped at 0x0000fffe: execute error (execute-err at 0x0000ffff)
+EOF
+RUN
+
 NAME=6502 reset reads the vector and adjusts the stack without writing it
 FILE=malloc://0x10000
 ARGS=-a 6502

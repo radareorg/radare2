@@ -8147,7 +8147,7 @@ static void core_esil_sync_legacy_trap(RCore *core) {
 
 static int core_esil_skip_size(RCore *core, ut64 addr) {
 	RAnalOp op;
-	const bool decoded = r_core_esil_decode_op (core, &op, addr);
+	const bool decoded = r_core_esil_decode_op (core, &op, addr, NULL);
 	int size = decoded? R_MAX (1, op.size): 0;
 	if (!decoded && op.bytes) {
 		RArch *arch = core->anal->arch;
@@ -8191,7 +8191,7 @@ static bool core_esil_step_one(RCore *core, ut64 addr, bool step_over, bool r2wa
 	RAnalOp local;
 	if (!op) {
 		op = &local;
-		if (!r_core_esil_decode_op (core, op, addr)) {
+		if (!r_core_esil_decode_op (core, op, addr, NULL)) {
 			const bool fetched = op->bytes != NULL;
 			r_anal_op_fini (op);
 			if (fetched || !core->anal->arch->session) {
@@ -9967,7 +9967,7 @@ static void core_esil_step_over(RCore *core) {
 	const ut64 pc = r_reg_getv (core->anal->reg, "PC");
 	r_core_seek_arch_bits (core, pc);
 	RAnalOp op;
-	const bool decoded = r_core_esil_decode_op (core, &op, pc);
+	const bool decoded = r_core_esil_decode_op (core, &op, pc, NULL);
 	RAnalHint *hint = decoded? r_anal_hint_get (core->anal, pc): NULL;
 	const int type = hint && hint->type > 0? hint->type: op.type;
 	const int size = hint && hint->size? hint->size: op.size;
