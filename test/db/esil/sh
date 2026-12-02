@@ -1108,3 +1108,107 @@ EXPECT=<<EOF
 0x00000000
 EOF
 RUN
+
+NAME=MOV.B @Rm,Rn sign extends the byte
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 6120
+wx 80f1 @ 0x40
+dr r2=0x40
+dr r1=0x12345678
+aes
+dr? r1
+EOF
+EXPECT=<<EOF
+0xffffff80
+EOF
+RUN
+
+NAME=MOV.B @Rm,Rn with a positive byte
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 6120
+wx 7f01 @ 0x40
+dr r2=0x40
+dr r1=0x12345678
+aes
+dr? r1
+EOF
+EXPECT=<<EOF
+0x0000007f
+EOF
+RUN
+
+NAME=MOV.W @Rm,Rn sign extends the word
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 6121
+wx 80f1 @ 0x40
+dr r2=0x40
+dr r1=0x12345678
+aes
+dr? r1
+EOF
+EXPECT=<<EOF
+0xffff80f1
+EOF
+RUN
+
+NAME=MOV.W @Rm,Rn with a positive word
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 6121
+wx 7f01 @ 0x40
+dr r2=0x40
+dr r1=0x12345678
+aes
+dr? r1
+EOF
+EXPECT=<<EOF
+0x00007f01
+EOF
+RUN
+
+NAME=MOVA aligns the PC before adding the displacement
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx c701 @ 0x1e
+ar pc=0x1e
+aes
+dr? r0
+EOF
+EXPECT=<<EOF
+0x00000024
+EOF
+RUN
+
+NAME=MOVA at an aligned address
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx c701 @ 0x20
+ar pc=0x20
+aes
+dr? r0
+EOF
+EXPECT=<<EOF
+0x00000028
+EOF
+RUN
