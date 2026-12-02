@@ -72,6 +72,10 @@ static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
 	return true;
 }
 
+static void destroy(RBinFile *bf) {
+	free (bf->bo->bin_obj);
+}
+
 static bool sections_vec(RBinFile *bf) {
 	DolHeader *dol = bf->bo->bin_obj;
 	RVecRBinSection_clear (&bf->bo->sections_vec);
@@ -120,7 +124,7 @@ static bool sections_vec(RBinFile *bf) {
 }
 
 static RList *entries(RBinFile *bf) {
-	RList *ret = r_list_new ();
+	RList *ret = r_list_newf (free);
 	RBinAddr *addr = R_NEW0 (RBinAddr);
 	DolHeader *dol = bf->bo->bin_obj;
 	addr->vaddr = (ut64) dol->entrypoint;
@@ -157,6 +161,7 @@ RBinPlugin r_bin_plugin_dol = {
 	},
 	.weak_guess = true,
 	.load = &load,
+	.destroy = &destroy,
 	.baddr = &baddr,
 	.check = &check,
 	.entries = &entries,
