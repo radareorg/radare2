@@ -1,12 +1,33 @@
-d "brk" 00
-d "bpl 0x000011" 100f
-d "ora 0x0100,x" 1d0001
-d "and 0x01ef" 2def01
-d "adc 0x02" 6502
-d "sta 0x7000" 8d0070
-d "ldy 0x10,x" b410
-d "cpy 0x88" c488
-d "sbx #0x42" cb42
-d "sha (0x10),y" 9310
-d "bne 0x000000" d000 0xfffe
-d "bne 0x00ffff" d0fd
+ad "brk" 00
+ad "bpl 0x000011" 100f
+ad "ora 0x0100,x" 1d0001
+ad "and 0x01ef" 2def01
+ad "adc 0x02" 6502
+ad "sta 0x7000" 8d0070
+ad "ldy 0x10,x" b410
+ad "cpy 0x88" c488
+ad "lda #0x42" a942
+a "LDA #$42" a942
+a "ldx #%101" a205
+ad "lda 0x10" a510
+ad "lda 0x0010" ad1000
+ad "lda 0x0010,x" bd1000
+a "lda $10, x" b510
+ad "ldx 0x10,y" b610
+ad "lda 0x0010,y" b91000
+ad "lda (0x10,x)" a110
+ad "lda (0x10),y" b110
+a "sta ( $10 , X )" 8110
+ad "jmp (0x10ff)" 6cff10
+a "jmp $10" 4c1000
+ad "asl a" 0a
+a "asl" 0a
+ad "nop" ea
+ad "sbc #0x42" e942
+d "sbc #0x42" eb42
+ad "sbx #0x42" cb42
+ad "sha (0x10),y" 9310
+ad "bne 0x001081" d07f 0x1000
+ad "bne 0x000f82" d080 0x1000
+ad "bne 0x000000" d000 0xfffe
+ad "bne 0x00ffff" d0fd

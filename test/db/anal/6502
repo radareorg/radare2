@@ -78,3 +78,30 @@ a = x
 return
 EOF
 RUN
+
+NAME=6502 assembler resolves forward labels after instruction sizing
+FILE=malloc://0x100
+ARGS=-a 6502
+CMDS="pa bne target; lda target; target:; rts"
+EXPECT=<<EOF
+d002a50460
+EOF
+RUN
+
+NAME=6502 assembler rejects invalid operands and branch ranges
+FILE=malloc://0x100
+ARGS=-a 6502
+CMDS=<<EOF
+pa bne 0x82
+pa lda (0x100),y
+"pa sta #0x12"
+pa lda 0x10000
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'bne 0x82' at line 1
+ERROR: Cannot assemble 'lda (0x100),y' at line 1
+ERROR: Cannot assemble 'sta #0x12' at line 1
+ERROR: Cannot assemble 'lda 0x10000' at line 1
+EOF
+RUN

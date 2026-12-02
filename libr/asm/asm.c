@@ -850,6 +850,7 @@ static char *asm_find_unquoted(char *str, const char *chars) {
 }
 
 static char *asm_prepare_source(RAsm *a, char *source) {
+	const bool mos6502 = !strcmp (a->config->arch, "6502");
 	char *p = source;
 	while ((p = asm_find_unquoted (p, ","))) {
 		if (p[1] == ',') {
@@ -867,7 +868,8 @@ static char *asm_prepare_source(RAsm *a, char *source) {
 		if (*p == '/' && p[1] == '*') {
 			end = strstr (p + 2, "*/");
 			end = end? end + 2: p + strlen (p);
-		} else if ((*p == ';' && semicolon_comments) || (*p == '#' && is_hash_comment (line, p))) {
+		} else if ((*p == ';' && semicolon_comments) || (*p == '#' && is_hash_comment (line, p)
+				&& !(mos6502 && (p[1] == '$' || p[1] == '%')))) {
 			end = p + strcspn (p, "\r\n");
 		}
 		if (end) {
@@ -1464,6 +1466,7 @@ static int parse_asm_directive(RAsm *a, RAnalOp *op, RAsmCode *acode, ut8 *fill_
 
 R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *link) {
 	R_RETURN_VAL_IF_FAIL (!link || (!link->libraries && !link->imports), NULL);
+	const bool mos6502 = !strcmp (a->config->arch, "6502");
 	int stage, ret, idx, ctr, i, linenum = 0;
 	char *ptr = NULL, *ptr_start = NULL;
 	RAnalOp op = { 0 };
@@ -1622,7 +1625,12 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 						char *food = r_str_newf ("0x%" PFMT64x, off);
 						if (food) {
 							ht_pp_insert (a->flags, ptr_start, food);
-							r_asm_code_set_equ (acode, p, food);
+							if (mos6502) {
+								// Selecting zero-page addressing can move labels between passes.
+								ht_pp_update (acode->equs, p, food);
+							} else {
+								r_asm_code_set_equ (acode, p, food);
+							}
 							free (food);
 						}
 						free (p);

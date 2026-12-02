@@ -17,6 +17,7 @@
 #include <r_asm.h>
 #include <r_anal.h>
 #include "./6502dis.inc.c"
+#include "./6502asm.inc.c"
 
 enum {
 	_6502_FLAGS_C = (1 << 0),
@@ -881,12 +882,13 @@ const RArchPlugin r_arch_plugin_6502 = {
 	.meta = {
 		.name = "6502",
 		.author = "condret,riq,pancake",
-		.desc = "Disassembler for the 6502 microprocessor family (NES, c64, ..)",
+		.desc = "Assembler and disassembler for the 6502 microprocessor family (NES, C64, ..)",
 		.license = "LGPL-3.0-only",
 	},
 	.arch = "6502",
 	.bits = R_SYS_BITS_PACK1 (8),
 	.endian = R_SYS_ENDIAN_LITTLE,
+	.encode = encode,
 	.decode = &_6502_op,
 	.regs = regs,
 	.info = archinfo,
