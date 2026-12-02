@@ -1028,3 +1028,83 @@ EXPECT=<<EOF
 0x00012345
 EOF
 RUN
+
+NAME=SUBC Rm,Rn borrows when Rn is below Rm plus T
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+dr r1=0x7b2cc013
+dr r2=0x967ab0d6
+dr sr=1
+wx 0x312a
+aes
+dr? r1
+dr? sr
+EOF
+EXPECT=<<EOF
+0xe4b20f3c
+0x00000001
+EOF
+RUN
+
+NAME=SUBC Rm,Rn clears T without a borrow
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+dr r1=0x80000001
+dr r2=0xffff
+dr sr=0
+wx 0x312a
+aes
+dr? r1
+dr? sr
+EOF
+EXPECT=<<EOF
+0x7fff0002
+0x00000000
+EOF
+RUN
+
+NAME=SUBC Rm,Rn borrows from an equal operand with T set
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+dr r1=5
+dr r2=5
+dr sr=1
+wx 0x312a
+aes
+dr? r1
+dr? sr
+EOF
+EXPECT=<<EOF
+0xffffffff
+0x00000001
+EOF
+RUN
+
+NAME=SUBC Rm,Rn does not borrow with T set when Rn is above Rm
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+dr r1=6
+dr r2=5
+dr sr=1
+wx 0x312a
+aes
+dr? r1
+dr? sr
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000000
+EOF
+RUN
