@@ -946,7 +946,7 @@ ar pc; ar psw; ar a
 EOF
 EXPECT=<<EOF
 0x00000005
-0x000000c0
+0x000000c4
 0x000000cc
 0x00000009
 0x00000000
@@ -970,7 +970,7 @@ ar pc; ar psw; ar a
 EOF
 EXPECT=<<EOF
 0x00000005
-0x000000c0
+0x000000c4
 0x000000cc
 0x00000009
 0x00000000
@@ -996,7 +996,7 @@ ar pc; ar psw; ar a
 EOF
 EXPECT=<<EOF
 0x00000006
-0x000000c0
+0x000000c4
 0x000000cc
 0x0000000a
 0x00000000
@@ -1021,7 +1021,7 @@ ar pc; ar psw; ar a
 EOF
 EXPECT=<<EOF
 0x00000006
-0x000000c0
+0x000000c4
 0x000000cc
 0x0000000b
 0x00000000
@@ -2105,5 +2105,125 @@ EXPECT=<<EOF
 0x00000001
 0x00000054
 36
+EOF
+RUN
+
+NAME=op: addc a, imm with carry in and 0xff operand
+FILE=malloc://0x10000
+CMDS=<<EOF
+e asm.arch=8051;e asm.bits=8; aei
+wx 34ff
+ar a=1
+ar c=1
+aes
+ar a; ar c; ar ac
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000001
+0x00000001
+EOF
+RUN
+
+NAME=op: addc a, imm sets OV from the carry in
+FILE=malloc://0x10000
+CMDS=<<EOF
+e asm.arch=8051;e asm.bits=8; aei
+wx 347f
+ar a=0
+ar c=1
+aes
+ar a; ar ov; ar c
+EOF
+EXPECT=<<EOF
+0x00000080
+0x00000001
+0x00000000
+EOF
+RUN
+
+NAME=op: addc a, imm keeps OV clear when the carry in cancels it
+FILE=malloc://0x10000
+CMDS=<<EOF
+e asm.arch=8051;e asm.bits=8; aei
+wx 34ff
+ar a=0x80
+ar c=1
+aes
+ar a; ar ov; ar c
+EOF
+EXPECT=<<EOF
+0x00000080
+0x00000000
+0x00000001
+EOF
+RUN
+
+NAME=op: subb a, imm reports OV on a signed underflow
+FILE=malloc://0x10000
+CMDS=<<EOF
+e asm.arch=8051;e asm.bits=8; aei
+wx 9480
+ar a=0x10
+ar c=0
+aes
+ar a; ar ov; ar c
+EOF
+EXPECT=<<EOF
+0x00000090
+0x00000001
+0x00000001
+EOF
+RUN
+
+NAME=op: subb a, imm sets AC on a borrow from bit 3
+FILE=malloc://0x10000
+CMDS=<<EOF
+e asm.arch=8051;e asm.bits=8; aei
+wx 9401
+ar a=0x10
+ar c=0
+aes
+ar a; ar ac; ar c
+EOF
+EXPECT=<<EOF
+0x0000000f
+0x00000001
+0x00000000
+EOF
+RUN
+
+NAME=op: subb a, imm manual example 0xc9 - 0x54 - 1
+FILE=malloc://0x10000
+CMDS=<<EOF
+e asm.arch=8051;e asm.bits=8; aei
+wx 9454
+ar a=0xc9
+ar c=1
+aes
+ar a; ar c; ar ac; ar ov
+EOF
+EXPECT=<<EOF
+0x00000074
+0x00000000
+0x00000000
+0x00000001
+EOF
+RUN
+
+NAME=op: subb a, imm with carry in and 0xff operand
+FILE=malloc://0x10000
+CMDS=<<EOF
+e asm.arch=8051;e asm.bits=8; aei
+wx 94ff
+ar a=0x19
+ar c=1
+aes
+ar a; ar c; ar ac
+EOF
+EXPECT=<<EOF
+0x00000019
+0x00000001
+0x00000001
 EOF
 RUN
