@@ -57,6 +57,8 @@ typedef struct r_core_priv_t {
 
 // Function-scoped map of block addresses to owned RStrBuf values; release with ht_up_free.
 R_IPI HtUP *r_core_pdc_blocks(RCore *core, RAnalFunction *fcn);
+R_IPI bool r_core_esil_decode_op(RCore *core, RAnalOp *op, ut64 addr);
+R_IPI bool r_core_esil_step_op(RCore *core, RAnalOp * R_NULLABLE decoded);
 
 R_IPI bool isVisualDisasm(RCore *core);
 R_IPI int r_core_vmark_select(RCore *core, bool delete_mark);
