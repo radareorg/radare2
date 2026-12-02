@@ -599,6 +599,20 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 			free (a2);
 		} else if (is_any ("remu ")) {
 			esilprintf (op, "%s,?{,%s,%s,%%,%s,=,}{,%s,%s,=,}", ARG (2), ARG (2), ARG (1), ARG (0), ARG (1), ARG (0));
+		} else if (is_any ("divw ", "remw ")) {
+			// 32 bit signed division on RV64: x/0 is -1 and x%0 is x, the result is sign extended
+			const bool isdiv = is_any ("divw ");
+			char *zero = isdiv? r_str_new ("-1"): r_str_newf ("32,%s,~", ARG (1));
+			esilprintf (op, "0xffffffff,%s,&,?{,32,%s,~,32,%s,~,%s,%s,=,}{,%s,%s,=,},32,%s,~=",
+				ARG (2), ARG (2), ARG (1), isdiv? "~/": "~%", ARG (0), zero, ARG (0), ARG (0));
+			free (zero);
+		} else if (is_any ("divuw ", "remuw ")) {
+			// 32 bit unsigned division on RV64: x/0 is -1 and x%0 is x, the result is sign extended
+			const bool isdiv = is_any ("divuw ");
+			char *zero = isdiv? r_str_new ("-1"): r_str_newf ("%s", ARG (1));
+			esilprintf (op, "0xffffffff,%s,&,?{,0xffffffff,%s,&,0xffffffff,%s,&,%s,%s,=,}{,%s,%s,=,},32,%s,~=",
+				ARG (2), ARG (2), ARG (1), isdiv? "/": "%", ARG (0), zero, ARG (0), ARG (0));
+			free (zero);
 		} else if (r_str_startswith (name, "div")) {
 			esilprintf (op, "%s,%s,/,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (r_str_startswith (name, "rem")) {
