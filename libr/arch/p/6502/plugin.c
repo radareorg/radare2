@@ -482,14 +482,14 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0x79: // adc $ffff,y
 	case 0x61: // adc ($ff,x)
 	case 0x71: // adc ($ff,y)
-		// FIXME: update V
 		// FIXME: support BCD mode
 		op->type = R_ANAL_OP_TYPE_ADD;
 		_6502_anal_esil_get_addr_pattern1 (op, data, len, addrbuf, buffsize);
-		if (data[0] == 0x69) { // immediate mode
-			r_strbuf_setf (&op->esil, "%s,a,+=,7,$c,C,a,+=,7,$c,|,C,:=", addrbuf);
-		} else {
-			r_strbuf_setf (&op->esil, "%s,[1],a,+=,7,$c,C,a,+=,7,$c,|,C,:=", addrbuf);
+		{
+			char *m = (data[0] == 0x69)? r_str_new (addrbuf): r_str_newf ("%s,[1]", addrbuf);
+			// V is set when both operands have the same sign and the result has another
+			r_strbuf_setf (&op->esil, "C,%s,a,+,+,a,^,%s,a,^,0x80,^,&,0x80,&,!,!,V,=,%s,a,+=,7,$c,C,a,+=,7,$c,|,C,:=", m, m, m);
+			free (m);
 		}
 		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
 		// fix Z
@@ -504,14 +504,14 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xf9: // sbc $ffff,y
 	case 0xe1: // sbc ($ff,x)
 	case 0xf1: // sbc ($ff,y)
-		// FIXME: update V
 		// FIXME: support BCD mode
 		op->type = R_ANAL_OP_TYPE_SUB;
 		_6502_anal_esil_get_addr_pattern1 (op, data, len, addrbuf, buffsize);
-		if (data[0] == 0xe9) { // immediate mode
-			r_strbuf_setf (&op->esil, "C,!,%s,+,a,-=", addrbuf);
-		} else {
-			r_strbuf_setf (&op->esil, "C,!,%s,[1],+,a,-=", addrbuf);
+		{
+			char *m = (data[0] == 0xe9)? r_str_new (addrbuf): r_str_newf ("%s,[1]", addrbuf);
+			// V is set when the operands have different signs and the result sign differs from a
+			r_strbuf_setf (&op->esil, "C,!,%s,+,a,-,a,^,%s,a,^,&,0x80,&,!,!,V,=,C,!,%s,+,a,-=", m, m, m);
+			free (m);
 		}
 		_6502_anal_update_flags (op, _6502_FLAGS_BNZ);
 		// fix Z and revert C
