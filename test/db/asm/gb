@@ -355,6 +355,10 @@ ad "ldd [hl], a" 32
 ad "ldd a, [hl]" 3a
 ad "ldi [hl], a" 22
 ad "ldi a, [hl]" 2a
+a "ldd [hl],a" 32
+a "ldd a,[hl]" 3a
+a "ldi [hl],a" 22
+a "ldi a,[hl]" 2a
 ad "nop" 00
 ad "or 0x00" f600
 ad "or [hl]" b6
