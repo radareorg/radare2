@@ -1864,6 +1864,9 @@ a "rdtscp" 0f01f9
 a "repne movsb byte es:[edi], byte ptr [esi]" f2a4
 a "repz movsb" f3a4
 ad "ret" c3
+a "ret 4" c20400
+a "ret 0x1234" c23412
+a "ret 0xec98" c298ec
 a "bnd ret" f2c3
 a "retf 0" ca0000
 ad "retf" cb
