@@ -2884,3 +2884,49 @@ mov eax, 0x1000
 mov eax, data.target
 EOF
 RUN
+
+NAME=pdss string of a str flag
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx bf20000000
+wz hello @ 0x20
+f str.hello 6 0x20
+b 5
+pdss
+EOF
+EXPECT=<<EOF
+0x00000000 hello
+EOF
+RUN
+
+NAME=pdss string of a str flag in att syntax
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e asm.syntax=att
+wx bf20000000
+wz hello @ 0x20
+f str.hello 6 0x20
+b 5
+pdss
+EOF
+EXPECT=<<EOF
+0x00000000 hello
+EOF
+RUN
+
+NAME=pdss does not run commands from disasm text
+FILE=malloc://32
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 90
+'CC A str.a`f pwned=1`;
+b 1
+pdss
+f~pwned
+EOF
+EXPECT=<<EOF
+0x00000000 str.a`f pwned=1`
+EOF
+RUN
