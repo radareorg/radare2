@@ -182,3 +182,51 @@ lda 0x42
 rts
 EOF
 RUN
+
+NAME=6502 analysis records direct memory xrefs and access widths
+FILE=malloc://0x10000
+ARGS=-a 6502
+CMDS=<<EOF
+wx a5008d00802c0220e61060 @0xc000
+af @0xc000
+axtj @0~{[0].perm}
+axtj @0x8000~{[0].perm}
+axtj @0x2002~{[0].perm}
+axtj @0x10~{[0].perm}
+aoj @0xc002~{[0].refptr}
+aoj @0xc008~{[0].direction}
+EOF
+EXPECT=<<EOF
+r--
+-w-
+r--
+rw-
+1
+read,write
+EOF
+RUN
+
+NAME=6502 indexed memory operands preserve their addressing mode
+FILE=hex://b5ffbd341296ff81ff91ff
+ARGS=-a 6502
+CMDS=<<EOF
+aoj @0~{[0].opex.operands[0].mode}
+aoj @2~{[0].opex.operands[0].disp}
+aoj @5~{[0].opex.operands[0].index}
+aoj @7~{[0].opex.operands[0].mode}
+aoj @7~{[0].opex.operands[0].index}
+aoj @9~{[0].opex.operands[0].mode}
+aoj @9~{[0].opex.operands[0].index}
+aoj @9~{[0].direction}
+EOF
+EXPECT=<<EOF
+zpx
+4660
+y
+indx
+x
+indy
+y
+write
+EOF
+RUN

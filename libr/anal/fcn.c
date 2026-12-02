@@ -1732,7 +1732,7 @@ noskip:
 		const st64 synced_from = fcn->stack;
 		r_anal_function_syncstack (fcn, op);
 		bb->stackptr += fcn->stack - synced_from;
-		if (op->ptr && op->ptr != UT64_MAX && op->ptr != UT32_MAX) {
+		if ((op->ptr || (op->refptr > 0 && op->direction)) && op->ptr != UT64_MAX && op->ptr != UT32_MAX) {
 			// swapped parameters wtf
 			// its read or wr
 			RAnalRefType dir = 0;
@@ -1919,7 +1919,7 @@ noskip:
 			// R2R db/anal/arm db/esil/apple
 			//v1 = UT64_MAX; // reset v1 jmptable pointer value for mips only
 			// on stm8 this must be disabled.. but maybe we need a global option to disable icod refs
-			const bool want_icods = anal->opt.icods && !is_stm8;
+			const bool want_icods = anal->opt.icods && !is_stm8 && op->refptr != 1;
 #if JTDBG
 			if (anal->opt.jmptbl) {
 				eprintf ("0x%08llx - LDRB %d\n", op->addr, op->ptrsize);

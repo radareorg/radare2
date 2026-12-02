@@ -5311,7 +5311,7 @@ R_API int r_core_anal_search_xrefs(RCore *core, ut64 from, ut64 to, PJ *pj, int 
 				}
 			}
 			// find references
-			if (op.ptr && op.ptr != UT64_MAX && op.ptr != UT32_MAX) {
+			if ((op.ptr || (op.refptr > 0 && op.direction)) && op.ptr != UT64_MAX && op.ptr != UT32_MAX) {
 #if 1
 				const int type = core_type_by_addr (core, op.ptr);
 				/// XXX R2_600. we need op.ptrdir . because op.ptr can be op[0] or op[1]

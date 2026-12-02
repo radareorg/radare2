@@ -439,6 +439,7 @@ static bool esil_unofficial_rmw(RArchSession *as, RAnalOp *op, ut8 opcode, const
 	};
 	op->type = operations[group].type;
 	op->cycles = cycles[opcodes[opcode].mode];
+	op->direction = R_ANAL_OP_DIR_RW;
 	// Retain the modified byte for the accumulator operation.
 	r_strbuf_setf (&op->esil, "%s,DUP,[1],%s,DUP,ROT,=[1]", addr, operations[group].modify);
 	if (!operations[group].combine) {
@@ -516,6 +517,84 @@ static void esil_unofficial(RArchSession *as, RAnalOp *op, const ut8 *data) {
 	}
 }
 
+static void memory_operand(RAnalOp *op, AddrMode6502 mode, RArchDecodeMask mask) {
+	static const char *const modes[] = {
+		[AM_ZP] = "zp", [AM_ZPX] = "zpx", [AM_ZPY] = "zpy",
+		[AM_ABS] = "abs", [AM_ABSX] = "absx", [AM_ABSY] = "absy",
+		[AM_INDX] = "indx", [AM_INDY] = "indy",
+	};
+	if (mode >= R_ARRAY_SIZE (modes) || !modes[mode] || op->type == R_ANAL_OP_TYPE_ILL
+			|| op->type == R_ANAL_OP_TYPE_CALL || op->type == R_ANAL_OP_TYPE_JMP) {
+		return;
+	}
+	if (!op->direction) {
+		switch (op->type) {
+		case R_ANAL_OP_TYPE_STORE:
+			op->direction = R_ANAL_OP_DIR_WRITE;
+			break;
+		case R_ANAL_OP_TYPE_SHL:
+		case R_ANAL_OP_TYPE_SHR:
+		case R_ANAL_OP_TYPE_ROL:
+		case R_ANAL_OP_TYPE_ROR:
+			op->direction = R_ANAL_OP_DIR_RW;
+			break;
+		default:
+			op->direction = R_ANAL_OP_DIR_READ;
+			break;
+		}
+	}
+	const ut16 base = op->size == 3? r_read_le16 (op->bytes + 1): op->bytes[1];
+	if (mode == AM_ZP || mode == AM_ABS) {
+		op->ptr = base;
+		op->refptr = 1;
+	}
+	const bool indirect = mode == AM_INDX || mode == AM_INDY;
+	const char *index = NULL;
+	if (mode == AM_ZPX || mode == AM_ABSX || mode == AM_INDX) {
+		index = "x";
+	} else if (mode == AM_ZPY || mode == AM_ABSY || mode == AM_INDY) {
+		index = "y";
+	}
+	if (mask & R_ARCH_OP_MASK_VAL) {
+		// Indirect addressing reads a pointer before accessing the effective address.
+		const RAnalOpDirection direction = indirect? R_ANAL_OP_DIR_READ: op->direction;
+		const int access = ((direction & R_ANAL_OP_DIR_READ)? R_PERM_R: 0)
+			| ((direction & R_ANAL_OP_DIR_WRITE)? R_PERM_W: 0);
+		const RArchValue mem = {
+			.type = R_ANAL_VAL_MEM,
+			.access = access,
+			.memref = indirect? 2: 1,
+			.base = base,
+			.regdelta = mode == AM_INDY? NULL: index,
+		};
+		if (access & R_PERM_R) {
+			RVecRArchValue_push_back (&op->srcs, &mem);
+		}
+		if (access & R_PERM_W) {
+			RVecRArchValue_push_back (&op->dsts, &mem);
+		}
+	}
+	if (mask & R_ARCH_OP_MASK_OPEX) {
+		PJ *pj = pj_new ();
+		pj_o (pj);
+		pj_ka (pj, "operands");
+		pj_o (pj);
+		pj_ks (pj, "type", "mem");
+		pj_ks (pj, "mode", modes[mode]);
+		pj_kn (pj, "disp", base);
+		pj_ki (pj, "size", 1);
+		pj_ki (pj, "rw", op->direction);
+		if (index) {
+			pj_ks (pj, "index", index);
+		}
+		pj_end (pj);
+		pj_end (pj);
+		pj_end (pj);
+		r_strbuf_set (&op->opex, pj_string (pj));
+		pj_free (pj);
+	}
+}
+
 static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	ut64 addr = op->addr;
 	ut8 *data = op->bytes;
@@ -542,6 +621,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	r_strbuf_init (&op->esil);
 	if (insn->unofficial && data[0] != 0xeb) {
 		esil_unofficial (as, op, data);
+		memory_operand (op, insn->mode, mask);
 		return true;
 	}
 
@@ -725,6 +805,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xee: // inc $ffff
 	case 0xfe: // inc $ffff,x
 		op->type = R_ANAL_OP_TYPE_STORE;
+		op->direction = R_ANAL_OP_DIR_RW;
 		_6502_anal_esil_get_addr_pattern2 (op, data, len, addrbuf, buffsize, 'x');
 		r_strbuf_setf (&op->esil, "%s,++=[1]", addrbuf);
 		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
@@ -735,6 +816,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xce: // dec $ffff
 	case 0xde: // dec $ffff,x
 		op->type = R_ANAL_OP_TYPE_STORE;
+		op->direction = R_ANAL_OP_DIR_RW;
 		_6502_anal_esil_get_addr_pattern2 (op, data, len, addrbuf, buffsize, 'x');
 		r_strbuf_setf (&op->esil, "%s,--=[1]", addrbuf);
 		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
@@ -986,6 +1068,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		_6502_anal_esil_mov (op, data[0]);
 		break;
 	}
+	memory_operand (op, insn->mode, mask);
 	return true;
 }
 
