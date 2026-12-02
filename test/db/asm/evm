@@ -22,3 +22,5 @@ ad "log0" a0
 ad "log4" a4
 a "push2 0x12" 610012
 a "push20 0xdeadbeef" 7300000000000000000000000000000000deadbeef
+a "push2  0x12" 610012
+a "push2	0x12" 610012
