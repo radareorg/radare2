@@ -1711,3 +1711,44 @@ EXPECT=<<EOF
 0x90000000
 EOF
 RUN
+
+
+NAME=bxns r0 emulation
+FILE=malloc://0x200
+CMDS=<<EOF
+e io.cache=true
+e asm.arch=arm
+e asm.bits=16
+wx 0447
+aei
+aeim
+aeip
+aer r0=0x41
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000040
+EOF
+RUN
+
+NAME=blxns r0 emulation
+FILE=malloc://0x200
+CMDS=<<EOF
+e io.cache=true
+e asm.arch=arm
+e asm.bits=16
+wx 8447
+aei
+aeim
+aeip
+aer r0=0x41
+aes
+aer pc
+aer lr
+EOF
+EXPECT=<<EOF
+0x00000040
+0x00000002
+EOF
+RUN
