@@ -8,11 +8,17 @@ d "callvalue" 34
 d "pop" 50
 d "mstore" 52
 d "jumpi" 57
-d "push1 0x40" 6040
-d "push4 0xffffffff" 63ffffffff
+ad "push1 0x40" 6040
+ad "push4 0xffffffff" 63ffffffff
 d "push32 0x00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff" 7f00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
-d "dup1" 80
+ad "dup1" 80
 dB "shr" 1c
-d "swap1" 90
+ad "swap1" 90
 d "return" f3
 d "revert" fd
+ad "dup16" 8f
+ad "swap16" 9f
+ad "log0" a0
+ad "log4" a4
+a "push2 0x12" 610012
+a "push20 0xdeadbeef" 7300000000000000000000000000000000deadbeef
