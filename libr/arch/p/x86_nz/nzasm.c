@@ -4199,18 +4199,15 @@ static int oploop(RArchSession *a, ut8 *data, const Opcode *op) {
 
 static int opret(RArchSession *a, ut8 *data, const Opcode *op) {
 	int l = 0;
-	int immediate = 0;
-	if (a->config->bits == 16) {
-		data[l++] = 0xc3;
-		return l;
-	}
 	if (op->operands[0].type == OT_UNKNOWN) {
 		data[l++] = 0xc3;
 	} else if (op->operands[0].type & (OT_CONSTANT | OT_WORD)) {
+		st32 immediate = op->operands[0].immediate * op->operands[0].sign;
 		data[l++] = 0xc2;
-		immediate = op->operands[0].immediate * op->operands[0].sign;
 		data[l++] = immediate;
-		data[l++] = 0; // always zero and UB shifts (immediate << 8);
+		data[l++] = immediate >> 8;
+	} else if (a->config->bits == 16) {
+		data[l++] = 0xc3;
 	}
 	return l;
 }
