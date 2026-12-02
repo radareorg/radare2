@@ -29,6 +29,10 @@ static bool load(RBinFile *bf, RBuffer *b, ut64 loadaddr) {
 	return false;
 }
 
+static void destroy(RBinFile *bf) {
+	free (bf->bo->bin_obj);
+}
+
 static ut64 baddr(RBinFile *bf) {
 	struct nds_hdr *lh = (void *)bf->bo->bin_obj;
 	if (!lh) {
@@ -110,6 +114,7 @@ RBinPlugin r_bin_plugin_ninds = {
 		.license = "LGPL-3.0-only",
 	},
 	.load = &load,
+	.destroy = &destroy,
 	.check = &check,
 	.baddr = &baddr,
 	.entries = &entries,
