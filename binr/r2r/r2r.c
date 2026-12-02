@@ -733,8 +733,9 @@ static void print_state_counts(R2RState *state) {
 static void test_result_to_json(PJ *pj, R2RTestResultInfo *result) {
 	R_RETURN_IF_FAIL (pj && result);
 	pj_o (pj);
-	pj_k (pj, "type");
 	R2RTest *test = result->test;
+	pj_ks (pj, "path", shortpath (test->path));
+	pj_k (pj, "type");
 	switch (test->type) {
 	case R2R_TEST_TYPE_CMD:
 		pj_s (pj, "cmd");

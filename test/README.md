@@ -35,6 +35,8 @@ compiler and does not load a kernel module or access kernel memory.
 
  * To run *all* tests, use `make -k all`.
  * To execute only the unit tests use `make -k unit-tests`.
+ * Use `r2r -C test -o /tmp/r2r.json db` from the repository root to record
+   each test's database path, result and elapsed time in microseconds.
  * To verify FAT prefix reads, extent/lookup costs, damaged chains and 64-bit
    sparse-file reads against compressed testbins images, run `python3 test/scripts/test-fat-io.py` after building.
    It loads this checkout's shared filesystem library; set `R2_FS_LIB` to use
