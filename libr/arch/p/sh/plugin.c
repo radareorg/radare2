@@ -607,30 +607,26 @@ static int first_nibble_is_3(RArch* anal, RAnalOp* op, ut16 code) {
 		op->type = R_ANAL_OP_TYPE_DIV;
 		src0 = anal_fill_ai_rg (anal, GET_TARGET_REG (code));
 		src1 = anal_fill_ai_rg (anal, GET_SOURCE_REG (code));
-		r_strbuf_setf (&op->esil,
-			"1,sr,>>,sr,^,0x80,&," //old_Q^M
-			"0xFFFFFF7F,sr,&=,"
-			"1,r%d,DUP,0x80000000,&,?{,0x80,sr,|=,},<<,sr,0x1,&,|,r%d,=," //shift Q<-Rn<-T
-			"DUP,!,!,?{,"
-			"r%d,NUM,"//Rn_old (before subtract)
-			"r%d,r%d,+=,"
-			"r%d,<,}{," //tmp0
-			"r%d,NUM,"//Rn_old (before subtract)
-			"r%d,r%d,-=,"
-			"r%d,>,}," //tmp0
-			"sr,0x80,&,!,!,^," //Q^tmp0
-			"sr,0x100,&,?{,!,},"//if (M) !(Q^tmp0)
-			"0xFFFFFF7F,sr,&=," //Q==0
-			"?{,0x80,sr,|=,}," //Q=!(Q^tmp0)or(Q^tmp0)
-			CLR_T","
-			"1,sr,>>,sr,^,0x80,&,!,sr,|=", // sr=!Q^M
-			GET_TARGET_REG (code), GET_TARGET_REG (code),
-			GET_TARGET_REG (code),
-			GET_SOURCE_REG(code), GET_TARGET_REG (code),
-			GET_TARGET_REG (code),
-			GET_TARGET_REG (code),
-			GET_SOURCE_REG(code), GET_TARGET_REG (code),
-			GET_TARGET_REG (code));
+		{
+			// one step of non-restoring division: subtract Rm when Q equals M, add it otherwise
+			const int n = GET_TARGET_REG (code);
+			const int m = GET_SOURCE_REG (code);
+			char *step = r_str_newf (
+				"0xFFFFFEFF,sr,&=,8,31,r%d,>>,<<,sr,|=," // Q = msb of Rn
+				"r%d,sr,0x1,&,1,r%d,<<,|,0xffffffff,&,%%s," // (Rn << 1) | T, then +/- Rm
+				"DUP,0xffffffff,&,r%d,=,32,SWAP,>>,0x1,&," // carry or borrow out of bit 32
+				"9,sr,>>,0x1,&,^,8,sr,>>,0x1,&,^," // Q ^ M ^ carry
+				"8,SWAP,<<,0xFFFFFEFF,sr,&=,sr,|=," // store Q
+				"9,sr,>>,0x1,&,8,sr,>>,0x1,&,^,0x1,^," // T = (Q == M)
+				"0xFFFFFFFE,sr,&=,sr,|=",
+				n, m, n, n);
+			char *sub = r_str_newf (step, "-");
+			char *add = r_str_newf (step, "+");
+			r_strbuf_setf (&op->esil, "9,sr,>>,8,sr,>>,^,0x1,&,?{,%s,}{,%s,}", add, sub);
+			free (step);
+			free (sub);
+			free (add);
+		}
 	} else if (IS_DMULU (code)) {
 		op->type = R_ANAL_OP_TYPE_MUL;
 		src0 = anal_fill_ai_rg (anal, GET_SOURCE_REG (code));
