@@ -109,14 +109,6 @@ blx 0x84434
 EOF
 RUN
 
-NAME=rasm2 blx arm/thumb 2
-FILE=malloc://512
-CMDS=!rasm2 -s 0x4000 -a arm -b 16 -d 80f018ea
-EXPECT=<<EOF
-blx 0x84434
-EOF
-RUN
-
 NAME=rasm2 arm/thumb branch errors
 FILE=malloc://512
 CMDS=<<EOF

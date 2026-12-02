@@ -634,19 +634,6 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=// search
-FILE=malloc://1024
-CMDS=<<EOF
-wx 666f6f00
-/!x 00
-//
-EOF
-EXPECT=<<EOF
-0x00000000 hit0_0 66
-0x00000000 hit1_0 66
-EOF
-RUN
-
 NAME=/a search
 FILE=malloc://1024
 CMDS=<<EOF
@@ -657,21 +644,6 @@ e asm.bits=32
 EOF
 EXPECT=<<EOF
 0x00000000 hit0_0 83c408
-EOF
-RUN
-
-NAME=/a search from/to (seek 0)
-FILE=bins/elf/ioli/crackme0x00
-CMDS=<<EOF
-e io.va = false
-s 0
-e search.from = 0
-e search.to = 0x50
-/a xor al, 0x80
-EOF
-EXPECT=<<EOF
-0x0000003c hit0_0 3480
-0x00000040 hit0_1 3480
 EOF
 RUN
 

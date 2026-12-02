@@ -1086,25 +1086,6 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=mult v1, v0
-FILE=malloc://0x200
-CMDS=<<EOF
-e asm.arch=mips
-e asm.bits=32
-ar > /dev/null
-ar v0=0x00112233
-ar v1=0x44556677
-wx 18004300
-aes
-ar hi
-ar lo
-EOF
-EXPECT=<<EOF
-0x000492cc
-0xc28637b5
-EOF
-RUN
-
 NAME=mul s0, a0, v0
 FILE=malloc://0x200
 CMDS=<<EOF

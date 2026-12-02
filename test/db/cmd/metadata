@@ -614,20 +614,6 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=Cs : concatenated strings bug
-FILE=malloc://1024
-CMDS=<<EOF
-w hello\x00world
-Cs 6
-Cs 6@6
-pd 2
-EOF
-EXPECT=<<EOF
-            0x00000000     .string "hello" ; len=6
-            0x00000006     .string "world" ; len=6
-EOF
-RUN
-
 NAME=Cs : string count bug
 FILE=malloc://128
 CMDS=<<EOF

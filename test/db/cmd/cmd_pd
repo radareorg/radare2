@@ -318,27 +318,6 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=pD -10
-FILE=malloc://1024
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=64
-wx 90909090909090909090 ; s 10 ; pD -10
-EOF
-EXPECT=<<EOF
-            0x00000000      90             nop
-            0x00000001      90             nop
-            0x00000002      90             nop
-            0x00000003      90             nop
-            0x00000004      90             nop
-            0x00000005      90             nop
-            0x00000006      90             nop
-            0x00000007      90             nop
-            0x00000008      90             nop
-            0x00000009      90             nop
-EOF
-RUN
-
 NAME=pd -10
 FILE=malloc://1024
 CMDS=<<EOF

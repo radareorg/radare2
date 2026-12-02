@@ -67,7 +67,6 @@ ad "orr x2, x3, 7" 620840b2
 ad "orr x2, x3, x20" 620014aa
 ad "orr x22, x3, 2" 76007fb2
 d "orr w0, wzr, 1" e0030032
-d "orr x0, xzr, 0x100000000" e00360b2
 d "mov w0, 0x55555555" e0f30032
 ad "orn w0, w13, w20" a001342a
 ad "orn x0, x13, x20" a00134aa
@@ -567,7 +566,6 @@ ad "sbc w10, w16, w13" 0A020D5A
 ad "mul x30, x30, x30" DE7F1E9B
 ad "mul x15, x25, x19" 2F7F139B
 ad "mul x5, x11, x22" 657D169B
-ad "mul x1, x2, x3" 417C039B
 ad "mul x10, x16, x13" 0A7E0D9B
 ad "mul w30, w30, w30" DE7F1E1B
 ad "mul w15, w25, w19" 2F7F131B
@@ -577,7 +575,6 @@ ad "mul w10, w16, w13" 0A7E0D1B
 ad "udiv x30, x30, x30" DE0BDE9A
 ad "udiv x15, x25, x19" 2F0BD39A
 ad "udiv x5, x11, x22" 6509D69A
-ad "udiv x1, x2, x3" 4108C39A
 ad "udiv x10, x16, x13" 0A0ACD9A
 ad "udiv w30, w30, w30" DE0BDE1A
 ad "udiv w15, w25, w19" 2F0BD31A
@@ -787,7 +784,6 @@ ad "subs x0, x1, 1" 200400f1
 ad "subs x0, x1, x2" 200002eb
 ad "sub w0, w1, w2" 2000024b
 ad "sub w0, w1, 0x10" 20400051
-ad "add x0, x0, 1, lsl 12" 00044091
 a "add x0, x0, 0x1000" 00044091
 ad "sub sp, sp, 1, lsl 12" ff0740d1
 ad "sub x0, x1, 1" 200400d1

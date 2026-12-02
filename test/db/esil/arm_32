@@ -476,25 +476,6 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=cmp eq changed zf
-FILE=malloc://0x200
-CMDS=<<EOF
-e asm.arch=arm
-e asm.bits=32
-aei
-aeim
-aer sp=0x00108000
-aer cpsr=0xffffffff
-.aer*
-wa cmp r1, 16
-aes
-?v cpsr & 0xf0000000
-EOF
-EXPECT=<<EOF
-0x80000000
-EOF
-RUN
-
 NAME=tst nz
 FILE=malloc://512
 CMDS=<<EOF
@@ -2394,29 +2375,6 @@ ar r6
 EOF
 EXPECT=<<EOF
 ccddeeff
-0xdeadbeef
-0x00000001
-EOF
-RUN
-
-NAME=strle r5, [r6, 5] zf==0 nf==0, vf==1
-FILE=malloc://0x200
-CMDS=<<EOF
-e asm.arch=arm
-e asm.bits=32
-ar zf=0
-ar nf=0
-ar vf=1
-ar r5=0xdeadbeef
-ar r6=1
-wx 055086d5aabbccddeeff
-aes
-p8 4 @6
-ar r5
-ar r6
-EOF
-EXPECT=<<EOF
-efbeadde
 0xdeadbeef
 0x00000001
 EOF

@@ -212,27 +212,11 @@ hello
 EOF
 RUN
 
-NAME=wu
-FILE=malloc://512
-CMDS=<<EOF
-EOF
-EXPECT=<<EOF
-EOF
-RUN
-
 NAME=wr
 FILE=malloc://512
 CMDS=<<EOF
 wr 4
 pv4~0x00000000
-EOF
-EXPECT=<<EOF
-EOF
-RUN
-
-NAME=wA
-FILE=malloc://512
-CMDS=<<EOF
 EOF
 EXPECT=<<EOF
 EOF

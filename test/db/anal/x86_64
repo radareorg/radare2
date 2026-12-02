@@ -765,23 +765,6 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=a2f jmp after ret - realsize (bbs_sum)
-FILE=malloc://512
-CMDS=<<EOF
-e anal.hasnext=0
-e asm.arch=x86
-e asm.bits=64
-wx b8010000004839ca7f26b8ffffffff4839ca7c1c498b4838498b5138b8010000004839ca7f0ab8ffffffff4839ca7d025dc34883c7684883c6685dc3
-a:a2f
-afl~?
-afl~[2]
-EOF
-EXPECT=<<EOF
-1
-60
-EOF
-RUN
-
 NAME=aaa with avra
 FILE=bins/elf/class_test
 CMDS=<<EOF

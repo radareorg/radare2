@@ -13,7 +13,6 @@ ad "beq.b 0x18" 6716
 ad "moveq 0xf7, d2" 74f7
 ad "eor.b d0, (a3)" b113
 ad "ror.b 0x1, d4" e21c
-ad "moveq 0xf7, d2" 74f7
 ad "addq.w 0x5, d1" 5a41
 ad "subq.w 0x5, d0" 5b40
 ad "bne.b 0x12" 6610
