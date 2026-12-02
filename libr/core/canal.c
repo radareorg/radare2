@@ -5507,27 +5507,30 @@ R_API RCoreAnalStats* r_core_anal_get_stats(RCore *core, ut64 from, ut64 to, ut6
 	RBinSymbol *S;
 	RListIter *iter;
 	RAnalBlock **iter2;
-	int piece, as_size, blocks;
+	int piece, blocks;
 	ut64 at;
 
-	if (from == to || from == UT64_MAX || to == UT64_MAX) {
+	if (from >= to || from == UT64_MAX || to == UT64_MAX) {
 		return NULL;
 	}
-	RCoreAnalStats *as = R_NEW0 (RCoreAnalStats);
 	if (step < 1) {
 		step = 1;
 	}
-	blocks = (to - from) / step;
-	as_size = (1 + blocks) * sizeof (RCoreAnalStatsItem);
-	as->block = malloc (as_size);
+	const ut64 nblocks = (to - from) / step;
+	if (nblocks >= ST32_MAX / sizeof (RCoreAnalStatsItem)) {
+		R_LOG_ERROR ("Too many blocks");
+		return NULL;
+	}
+	blocks = (int)nblocks;
+	RCoreAnalStats *as = R_NEW0 (RCoreAnalStats);
+	as->block = R_NEWS0 (RCoreAnalStatsItem, 1 + blocks);
 	if (!as->block) {
 		free (as);
 		return NULL;
 	}
-	memset (as->block, 0, as_size);
-	for (at = from; at < to; at += step) {
+	// count pieces because at += step wraps when the range ends near UT64_MAX
+	for (piece = 0, at = from; piece <= blocks && at < to; piece++, at += step) {
 		RIOMap *map = r_io_map_get_at (core->io, at);
-		piece = (at - from) / step;
 		as->block[piece].perm = map
 			? map->perm
 			: (!core->io->va && core->io->desc ? core->io->desc->perm: 0);

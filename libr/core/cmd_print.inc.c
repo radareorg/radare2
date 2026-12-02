@@ -5285,6 +5285,8 @@ static ut8 *compute_bar_blocks(RCore *core, int mode, RList *ranges, ut64 from, 
 				ptr[i] = R_MIN (255, value);
 			}
 			r_core_anal_stats_free (as);
+		} else {
+			R_FREE (ptr);
 		}
 		return ptr;
 	}
