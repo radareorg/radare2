@@ -60,6 +60,7 @@ static void _6502_anal_esil_get_addr_pattern1(RAnalOp *op, const ut8* data, int 
 	// turn off bits 5, 6 and 7
 	switch (data[0] & 0x1f) { // 0x1f = b00111111
 	case 0x09: // op #$ff
+	case 0x0b: // unofficial SBC immediate
 		op->cycles = 2;
 		snprintf (addrbuf, addrsize,"0x%02x", (len > 1)? data[1]: 0);
 		break;
@@ -331,7 +332,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	if (mask & R_ARCH_OP_MASK_DISASM) {
 		op->mnemonic = disassemble (insn, addr, data);
 	}
-	if (insn->unofficial) {
+	if (insn->unofficial && data[0] != 0xeb) {
 		if (!strcmp (insn->mnemonic, "nop")) {
 			static const ut8 cycles[] = {
 				[AM_IMP] = 2, [AM_IMM] = 2, [AM_ZP] = 3,
@@ -401,6 +402,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	// SBC
 	case 0xe9: // sbc #$ff
+	case 0xeb: // sbc #$ff (unofficial alias)
 	case 0xe5: // sbc $ff
 	case 0xf5: // sbc $ff,x
 	case 0xed: // sbc $ffff
@@ -413,7 +415,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		_6502_anal_esil_get_addr_pattern1 (op, data, len, addrbuf, buffsize);
 		// the operand is read once and kept on the stack
 		{
-			char *m = (data[0] == 0xe9)? r_str_new (addrbuf): r_str_newf ("%s,[1]", addrbuf);
+			char *m = insn->mode == AM_IMM? r_str_new (addrbuf): r_str_newf ("%s,[1]", addrbuf);
 			// V is set when the operands have different signs and the result sign differs from a
 			r_strbuf_setf (&op->esil, "%s,DUP,DUP,a,^,SWAP,C,!,+,a,-,a,^,&,0x80,&,!,!,V,=,C,!,+,a,-=", m);
 			free (m);

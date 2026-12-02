@@ -2587,3 +2587,21 @@ EXPECT=<<EOF
 0x00000009
 EOF
 RUN
+
+NAME=6502 undocumented NOP and SBC use their full instruction lengths
+FILE=hex://0c0010eb11
+ARGS=-a 6502
+CMDS=<<EOF
+aei
+ar a=0x80
+ar C=1
+aes; ar pc
+aes; ar pc; ar a; ar flags
+EOF
+EXPECT=<<EOF
+0x00000003
+0x00000005
+0x0000006f
+0x00000041
+EOF
+RUN
