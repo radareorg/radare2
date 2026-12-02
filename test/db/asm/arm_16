@@ -1144,3 +1144,5 @@ a "sub sp, 1024" adf5806d
 a "ldm r5, {r0}" 95e80100
 a "ldm r5, {r0, r5}" 21cd
 a "ldm r5!, {r0, r1}" 03cd
+a "bhs 0x4" 00d2
+a "blo 0x4" 00d3
