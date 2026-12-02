@@ -241,172 +241,31 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=find structure R2_TEST_STRUCT
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep -ao R2_TEST_STRUCT
+NAME=rabin2 PDB enum, union and struct layouts
+FILE=--
+CMDS=<<EOF
+rabin2 -P bins/pdb/Project1.pdb~R2_TEST_STRUCT,R2_TEST_UNION,R2_TEST_ENUM,r2_struct_var_,r2_union_var_
+EOF
 EXPECT=<<EOF
-R2_TEST_STRUCT
+enum R2_TEST_ENUM { // type: int32_t
+union R2_TEST_UNION { // size 0x8
+  int32_t r2_union_var_1;
+  double r2_union_var_2;
+struct R2_TEST_STRUCT { // size 0x8
+  int32_t r2_struct_var_1; // offset +0x0
+  int16_t r2_struct_var_2; // offset +0x4
 EOF
 RUN
 
-NAME=find union R2_TEST_UNION
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep -ao R2_TEST_UNION
-EXPECT=<<EOF
-R2_TEST_UNION
+NAME=rabin2 PDB exports named and anonymous type formats
+FILE=--
+CMDS=<<EOF
+rabin2 -Pr bins/pdb/Project1.pdb~^pf.R2_TEST_STRUCT[0-3]
+rabin2 -Pr bins/pdb/Project1.pdb~^pf._unnamed_tag_[0]:0
 EOF
-RUN
-
-NAME=find enum R2_TEST_ENUM
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep -ao R2_TEST_ENUM
 EXPECT=<<EOF
-R2_TEST_ENUM
-EOF
-RUN
-
-NAME=member1 offset of structure R2_TEST_STRUCT
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep r2_struct_var_1 | grep -ao 0x0
-EXPECT=<<EOF
-0x0
-EOF
-RUN
-
-NAME=member2 offset of structure R2_TEST_STRUCT
-
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep r2_struct_var_2 | grep -ao 0x4
-EXPECT=<<EOF
-0x4
-EOF
-RUN
-
-NAME=member1 name of structure R2_TEST_STRUCT
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep -ao r2_struct_var_1
-EXPECT=<<EOF
-r2_struct_var_1
-EOF
-RUN
-
-NAME=member2 name of structure R2_TEST_STRUCT
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep -ao r2_struct_var_2
-EXPECT=<<EOF
-r2_struct_var_2
-EOF
-RUN
-
-NAME=member1 type of structure R2_TEST_STRUCT
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep r2_struct_var_1 | grep -ao int32_t
-EXPECT=<<EOF
-int32_t
-EOF
-RUN
-
-NAME=member2 type of structure R2_TEST_STRUCT
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep r2_struct_var_2 | grep -aow int16_t
-EXPECT=<<EOF
-int16_t
-EOF
-RUN
-
-NAME=check size of structure R2_TEST_STRUCT
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep R2_TEST_STRUCT | grep -ao 0x8
-EXPECT=<<EOF
-0x8
-EOF
-RUN
-
-NAME=member1 name of union R2_TEST_UNION
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep -ao r2_union_var_1
-EXPECT=<<EOF
-r2_union_var_1
-EOF
-RUN
-
-NAME=member2 name of union R2_TEST_UNION
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep -ao r2_union_var_2
-EXPECT=<<EOF
-r2_union_var_2
-EOF
-RUN
-
-NAME=member1 type of union R2_TEST_UNION
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep r2_union_var_1 | grep -ao int32_t
-EXPECT=<<EOF
-int32_t
-EOF
-RUN
-
-NAME=member2 type of union R2_TEST_UNION
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep r2_union_var_2 | grep -ao double
-EXPECT=<<EOF
-double
-EOF
-RUN
-
-NAME=check size of union R2_TEST_UNION
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep R2_TEST_UNION | grep -ao 0x8
-EXPECT=<<EOF
-0x8
-EOF
-RUN
-
-NAME=redirection test
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -Pr ${R2_FILE} | grep -ao _unnamed_tag_ | head -n1
-EXPECT=<<EOF
-_unnamed_tag_
-EOF
-RUN
-
-NAME=struct export test
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -Pr ${R2_FILE} | grep -ao R2_TEST_STRUCT
-EXPECT=<<EOF
-R2_TEST_STRUCT
-EOF
-RUN
-
-NAME=struct export command
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -Pr ${R2_FILE} | grep R2_TEST_STRUCT | grep -ao pf
-EXPECT=<<EOF
-pf
-EOF
-RUN
-
-NAME=struct export types
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -Pr ${R2_FILE} | grep R2_TEST_STRUCT | grep -ao n4n2
-EXPECT=<<EOF
-n4n2
-EOF
-RUN
-
-NAME=struct export name1
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -Pr ${R2_FILE} | grep R2_TEST_STRUCT | grep -ao r2_struct_var_1
-EXPECT=<<EOF
-r2_struct_var_1
-EOF
-RUN
-
-NAME=struct export name2
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -Pr ${R2_FILE} | grep R2_TEST_STRUCT | grep -ao r2_struct_var_2
-EXPECT=<<EOF
-r2_struct_var_2
+pf.R2_TEST_STRUCT n4n2 r2_struct_var_1 r2_struct_var_2
+pf._unnamed_tag_
 EOF
 RUN
 
