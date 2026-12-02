@@ -30,3 +30,4 @@ a "movzx ax, bl" 0fb6c3
 a "movsx eax, bl" 660fbec3
 d "push 0xffff" 6aff
 d "push 0xffffffff" 666aff
+ad "ret 4" c20400
