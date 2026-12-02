@@ -67,6 +67,7 @@ EXPECT=<<EOF
 0x00000ff2
 EOF
 RUN
+
 NAME=riscv64 sraiw sign-extends a word loaded by lw
 FILE=malloc://0x100
 ARGS=-a riscv -b 64
@@ -106,5 +107,41 @@ EOF
 EXPECT=<<EOF
 0xffffffffc0000000
 0x20000000
+EOF
+RUN
+
+NAME=RISC-V ESIL sltu orders 64 bit values as unsigned
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 33b5c500
+aei
+ar a1=1
+ar a2=0xffffffffffffffff
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x00000001
+EOF
+RUN
+
+NAME=RISC-V ESIL sll uses only the low 6 bits of the shift amount
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 3395c500
+aei
+ar a1=1
+ar a2=0x41
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x00000002
 EOF
 RUN
