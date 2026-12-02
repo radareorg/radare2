@@ -496,14 +496,6 @@ static int signed_compare_gt(ut64 a, ut64 b, ut64 size) {
 	return result;
 }
 
-static int equal_at_size(ut64 a, ut64 b, ut64 size) {
-	if (size > 0 && size < 64) {
-		const ut64 mask = (1ULL << size) - 1;
-		return (a & mask) == (b & mask);
-	}
-	return a == b;
-}
-
 static void pushnums(REsil *esil, const char *src, ut64 num2, const char *dst, ut64 num) {
 	R_RETURN_IF_FAIL (esil);
 	esil->old = num;
@@ -1247,7 +1239,7 @@ static bool esil_smaller(REsil *esil) { // 'dst < src' => 'src,dst,<'
 		if (!r_strs_empty (src) && r_esil_get_parm (esil, src, &num2)) {
 			ret = true;
 			pushnums (esil, src.a, num2, dst.a, num);
-			r_esil_pushnum (esil, !equal_at_size (num, num2, esil->lastsz)
+			r_esil_pushnum (esil, (num != num2)
 					& !signed_compare_gt (num, num2, esil->lastsz));
 		}
 	}
@@ -1293,7 +1285,7 @@ static bool esil_bigger_equal(REsil *esil) { // 'dst >= src' => 'src,dst,>='
 		if (!r_strs_empty (src) && r_esil_get_parm (esil, src, &num2)) {
 			pushnums (esil, src.a, num2, dst.a, num);
 			ret = true;
-			r_esil_pushnum (esil, equal_at_size (num, num2, esil->lastsz)
+			r_esil_pushnum (esil, (num == num2)
 					| signed_compare_gt (num, num2, esil->lastsz));
 		}
 	}
