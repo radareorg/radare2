@@ -157,15 +157,13 @@ static bool isBinopHelp(const char *op) {
 	return false;
 }
 
-static bool extract_binobj(RCons *cons, const RBinFile *bf, RBinXtrData *data, int idx) {
-	ut64 bin_size = data? data->size: 0;
-	ut8 *bytes;
+static bool extract_binobj(RCons *cons, const RBinFile *bf, RBinXtrData *data, int idx, const char *output) {
+	const ut64 bin_size = data? data->size: 0;
 	const char *xtr_type = "";
-	char *arch = "unknown";
-	int bits = 0, nb;
-	char *libname = NULL;
+	const char *arch = "unknown";
+	int bits = 0;
+	const char *libname = NULL;
 	const char *filename = bf? bf->file: NULL;
-	char *path = NULL, *ptr = NULL;
 	bool res = false;
 
 	if (!bf || !data || !filename) {
@@ -177,39 +175,35 @@ static bool extract_binobj(RCons *cons, const RBinFile *bf, RBinXtrData *data, i
 		libname = data->metadata->libname;
 		xtr_type = data->metadata->xtr_type;
 	}
-	if (!strcmp (xtr_type, "fat") && bin_size == bf->size && bin_size) {
+	if (xtr_type && !strcmp (xtr_type, "fat") && bin_size == bf->size && bin_size) {
 		R_LOG_ERROR ("This is not a fat bin");
 		return false;
 	}
-	bytes = malloc (bin_size);
+	ut8 *bytes = bin_size && bin_size <= INT_MAX? malloc (bin_size): NULL;
 	if (!bytes) {
-		R_LOG_ERROR ("BinFile buffer is empty");
+		R_LOG_ERROR ("Cannot allocate extraction buffer");
 		return false;
 	}
-	nb = r_buf_read_at (data->buf, 0, bytes, bin_size);
-	if (nb <= 0) {
+	if (r_buf_read_at (data->buf, 0, bytes, bin_size) != (st64)bin_size) {
 		R_LOG_ERROR ("Couldn't read xtrdata");
+		free (bytes);
 		return false;
 	}
 	if (!arch) {
 		arch = "unknown";
 	}
-	path = strdup (filename);
-	if (!path) {
-		return false;
-	}
-	ptr = (char *)r_file_basename (path);
-	char *outpath = r_str_newf ("%s.fat", ptr);
+	const char *basename = r_file_basename (filename);
+	char *outpath = data->file && output? strdup (output): r_str_newf ("%s.fat", basename);
 	if (!outpath || !r_sys_mkdirp (outpath)) {
-		free (path);
 		free (outpath);
+		free (bytes);
 		R_LOG_ERROR ("creating dir structure");
 		return false;
 	}
 
-	char *outfile = libname
-		? r_str_newf ("%s/%s.%s.%s_%i.%d", outpath, ptr, arch, libname, bits, idx)
-		: r_str_newf ("%s/%s.%s_%i.%d", outpath, ptr, arch, bits, idx);
+	char *outfile = data->file? r_str_newf ("%s/%s", outpath, data->file)
+		: libname? r_str_newf ("%s/%s.%s.%s_%i.%d", outpath, basename, arch, libname, bits, idx)
+		: r_str_newf ("%s/%s.%s_%i.%d", outpath, basename, arch, bits, idx);
 
 	if (!outfile || !r_file_dump (outfile, bytes, bin_size, 0)) {
 		R_LOG_ERROR ("extract failed %s", outfile);
@@ -221,12 +215,11 @@ static bool extract_binobj(RCons *cons, const RBinFile *bf, RBinXtrData *data, i
 
 	free (outfile);
 	free (outpath);
-	free (path);
 	free (bytes);
 	return res;
 }
 
-static int rabin_extract(RCons *cons, RBin *bin, int all) {
+static int rabin_extract(RCons *cons, RBin *bin, int all, const char *output) {
 	RBinXtrData *data = NULL;
 	int res = false;
 	RBinFile *bf = r_bin_cur (bin);
@@ -238,7 +231,7 @@ static int rabin_extract(RCons *cons, RBin *bin, int all) {
 		int idx = 0;
 		RListIter *iter;
 		r_list_foreach (bf->xtr_data, iter, data) {
-			res = extract_binobj (cons, bf, data, idx++);
+			res = extract_binobj (cons, bf, data, idx++, output);
 			if (!res) {
 				break;
 			}
@@ -248,7 +241,7 @@ static int rabin_extract(RCons *cons, RBin *bin, int all) {
 		if (!data) {
 			return res;
 		}
-		res = extract_binobj (cons, bf, data, 0);
+		res = extract_binobj (cons, bf, data, 0, output);
 	}
 	return res;
 }
@@ -1488,7 +1481,7 @@ static int rabin2_main(RCons *cons, int argc, const char **argv) {
 		}
 		if (!extract_sections && !extract_segments && !extract_resources) {
 			if (bf && bf->xtr_data) {
-				if (!rabin_extract (cons, bin, (!arch && !arch_name && !bits))) {
+				if (!rabin_extract (cons, bin, (!arch && !arch_name && !bits), output)) {
 					retval = 1;
 				}
 			} else {
