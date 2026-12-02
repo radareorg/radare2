@@ -3303,3 +3303,31 @@ EXPECT=<<EOF
 0x00000000
 EOF
 RUN
+
+NAME=slti with a negative immediate equal to the register
+FILE=malloc://16
+ARGS=-a mips -b 32 -e cfg.bigendian=true
+CMDS=<<EOF
+wx 2882ffff
+aei
+ar v0=0x77
+ar a0=0xffffffff
+aes
+ar v0
+ar v0=0x77
+ar a0=0xfffffffe
+ar pc=0
+aes
+ar v0
+ar v0=0x77
+ar a0=0
+ar pc=0
+aes
+ar v0
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000001
+0x00000000
+EOF
+RUN
