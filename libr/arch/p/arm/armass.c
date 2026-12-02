@@ -250,6 +250,15 @@ static ut64 cqcheck(char **input) {
 			break;
 		}
 	}
+	if (!(res & C_MATCH_BIT)) {
+		const bool hs = r_str_startswith (*input, "hs");
+		if (hs || r_str_startswith (*input, "lo")) {
+			res |= C_MATCH_BIT;
+			res |= (hs? 2: 3) << 2;
+			*input += 2;
+			offset += 2;
+		}
+	}
 	if (r_str_startswith (*input, ".n")) {
 		res |= DOTN_BIT;
 		*input += 2;
@@ -640,6 +649,9 @@ static int getreg(const char *str) {
 	const char *aliases[] = { "sl", "fp", "ip", "sp", "lr", "pc", NULL };
 	if (!str || !*str) {
 		return -1;
+	}
+	if (!strcmpnull (str, "sb")) {
+		return 9;
 	}
 	if (*str == 'r') {
 		int reg = strtol (str + 1, &ep, 10);
@@ -3430,16 +3442,34 @@ static int thumb_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 		default:
 			return -1;
 		}
-	} else if ((m = opmask (ao->op, "mul", 0))) {
+	} else if ((m = opmask (ao->op, "mul", S_BIT))) {
 		ut64 argt = thumb_selector (ao);
 		switch (argt) {
 		case THUMB_REG_REG: {
+			if (m & S_BIT) {
+				// muls only exists as the 16-bit T1 form
+				ao->o = 0x4043;
+				return std_16bit_2reg (ao, m)? 2: -1;
+			}
 			std_opt_2 (ao);
 			}
 			// intentional fallthrough
 		case THUMB_REG_REG_REG: {
 			ut8 reg1 = getreg (ao->a[0]);
 			ut8 reg3 = getreg (ao->a[2]);
+
+			if (m & S_BIT) {
+				// the 16-bit T1 muls requires Rd == Rn, and prints as
+				// muls rdn, rm, rdn
+				if (reg1 != reg3) {
+					if (reg1 != getreg (ao->a[1])) {
+						return -1;
+					}
+					ao->a[1] = ao->a[2];
+				}
+				ao->o = 0x4043;
+				return std_16bit_2reg (ao, m)? 2: -1;
+			}
 
 			ao->o = 0x4043;
 			if ((reg1 == reg3) && (std_16bit_2reg (ao, m))) {

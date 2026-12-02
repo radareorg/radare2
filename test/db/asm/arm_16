@@ -483,6 +483,11 @@ d "mul sb, r5, ip" 05fb0cf9
 a "mul r9, r5, r12" 05fb0cf9
 ad "mul r8, r2, r8" 02fb08f8
 ad "mul r1, r2, r3" 02fb03f1
+ad "muls r0, r1, r0" 4843
+a "muls r0, r1" 4843
+a "muls r0, r0, r1" 4843
+ad "muls r7, r7, r7" 7f43
+ad "muls r3, r4, r3" 6343
 d "mvn r6, 0x120012" 6ff01216
 a "mvn r6, 0x00120012" 6ff01216
 d "mvns r3, 0x450" 7ff48a63
@@ -581,6 +586,10 @@ ad "qsub r0, r0, r1" 81faa0f0
 a "qsub r0, r1" 81faa0f0
 ad "qdadd r0, r1, r2" 82fa91f0
 ad "qdsub r0, r1, r2" 82fab1f0
+a "mov r0, sb" 4846
+a "cmp r0, sb" 4845
+a "add r0, sb" 4844
+a "bx sb" 4847
 d "qadd16 ip, r6, r3" 96fa13fc
 a "qadd16 r12, r6, r3" 96fa13fc
 d "qadd16 r6, r6, r8" 96fa18f6
@@ -1146,3 +1155,5 @@ a "sub sp, 1024" adf5806d
 a "ldm r5, {r0}" 95e80100
 a "ldm r5, {r0, r5}" 21cd
 a "ldm r5!, {r0, r1}" 03cd
+a "bhs 0x4" 00d2
+a "blo 0x4" 00d3
