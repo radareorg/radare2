@@ -1723,6 +1723,29 @@ type: load
 EOF
 RUN
 
+NAME=arm64 paired loads do not reference address zero
+FILE=malloc://64
+ARGS=-a arm -b 64
+CMDS=<<EOF
+# LDP post-index, LDNP, LDPSW, RET
+wx 4310c1a8431041a840044169c0035fd6
+# A literal LDR at 0x10 has a real reference to zero.
+wx 80ffff58c0035fd6 @ 0x10
+ao 3~^type
+af
+ax~?
+af @ 0x10
+ax~DATA[1-5]
+EOF
+EXPECT=<<EOF
+type: load
+type: load
+type: load
+0
+0x10 > DATA:r-- > 0x0
+EOF
+RUN
+
 NAME=arm64 orr from the zero register keeps its value and data xref
 FILE=malloc://0x1000
 ARGS=-a arm -b 64
