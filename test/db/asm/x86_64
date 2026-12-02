@@ -1633,3 +1633,5 @@ ad "pushfq" 9c
 ad "popfq" 9d
 d "push 0xffffffffffffffff" 6aff
 d "push 0xffff" 666aff
+ad "loope 0x5f" e15d
+ad "loopne 0x5f" e05d
