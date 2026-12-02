@@ -2869,3 +2869,63 @@ EXPECT=<<EOF
 0x00107ffc
 EOF
 RUN
+
+NAME=x86-32 aaa aad aam adjust ESIL
+FILE=malloc://512
+CMDS=<<EOF
+e io.va=true
+e asm.arch=x86
+e asm.bits=32
+aei
+aeim
+wx 37 @ 0x100
+wx d40a @ 0x104
+wx d50a @ 0x108
+aer al=0x10
+aer af=0
+aer ah=3
+aer eip=0x100
+aes
+aer al
+aer ah
+aer cf
+aer af
+aer al=5
+aer af=1
+aer eip=0x100
+aes
+aer al
+aer ah
+aer cf
+aer af
+aer al=3
+aer eip=0x104
+aes
+aer ah
+aer al
+aer pf
+aer ah=0x1a
+aer al=5
+aer eip=0x108
+aes
+aer al
+aer ah
+aer pf
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000003
+0x00000000
+0x00000000
+0x0000000b
+0x00000004
+0x00000001
+0x00000001
+0x00000000
+0x00000003
+0x00000001
+0x00000009
+0x00000000
+0x00000001
+EOF
+RUN

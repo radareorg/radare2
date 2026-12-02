@@ -1598,16 +1598,18 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 		esilprintf (op, "eax,rax,=,31,rax,>>,?{,0xffffffff00000000,rax,|=,}");
 		break;
 	case X86_INS_AAA:
-		esilprintf (op, "0,cf,:=,0,af,:=,9,al,>,?{,10,al,-=,1,ah,+=,1,cf,:=,1,af,:=,}");	//don't
+		// adjust on (al & 0xf) > 9 or af, then mask al, like the manual says
+		esilprintf (op, "9,0x0f,al,&,>,af,|,DUP,af,:=,DUP,cf,:=,?{,6,al,+=,1,ah,+=,},0x0f,al,&,al,=");
 		break;
 	case X86_INS_AAD:
-		arg0 = "0,zf,:=,0,sf,:=,0,pf,:=,10,ah,*,al,+,ax,=";
-		arg1 = "0,al,==,?{,1,zf,:=,},2,al,%,0,==,?{,1,pf,:=,},7,al,>>,?{,1,sf,:=,}";
+		// al = (ah * 10 + al) & 0xff, ah = 0; szp from the byte result
+		arg0 = "10,ah,*,al,+,0xff,&,al,=,0,ah,=";
+		arg1 = "al,!,zf,:=,7,al,>>,sf,:=,4,al,>>,al,^,DUP,2,SWAP,>>,^,DUP,1,SWAP,>>,^,1,&,!,pf,:=";
 		esilprintf (op, "%s,%s", arg0, arg1);
 		break;
 	case X86_INS_AAM:
-		arg0 = "0,zf,:=,0,sf,:=,0,pf,:=,10,al,/,ah,=,10,al,%,al,=";
-		arg1 = "0,al,==,?{,1,zf,:=,},2,al,%,0,==,?{,1,pf,:=,},7,al,>>,?{,1,sf,:=,}";
+		arg0 = "10,al,/,ah,=,10,al,%,al,=";
+		arg1 = "al,!,zf,:=,7,al,>>,sf,:=,4,al,>>,al,^,DUP,2,SWAP,>>,^,DUP,1,SWAP,>>,^,1,&,!,pf,:=";
 		esilprintf (op, "%s,%s", arg0, arg1);
 		break;
 	// XXX: case X86_INS_AAS: too tough to implement. BCD is deprecated anyways
