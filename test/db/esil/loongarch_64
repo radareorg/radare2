@@ -206,7 +206,7 @@ aes
 ar a1
 EOF
 EXPECT=<<EOF
-0xefefefef
+0xffffffffefefefef
 EOF
 RUN
 
@@ -629,5 +629,248 @@ EOF
 EXPECT=<<EOF
 0xfffffffffffffffe
 0x00000002
+EOF
+RUN
+
+NAME=loongarch slt signed
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a4181200
+aei
+ar pc=0; ar a1=0xffffffffffffffff; ar a2=1; aes; ar a0
+ar pc=0; ar a1=1; ar a2=0xffffffffffffffff; aes; ar a0
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000000
+EOF
+RUN
+
+NAME=loongarch sltu unsigned
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a4981200
+aei
+ar pc=0; ar a1=0xffffffffffffffff; ar a2=1; aes; ar a0
+ar pc=0; ar a1=1; ar a2=0xffffffffffffffff; aes; ar a0
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000001
+EOF
+RUN
+
+NAME=loongarch slt with rd equal to rj
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a5181200
+aei
+ar pc=0; ar a1=3; ar a2=7; aes; ar a1
+EOF
+EXPECT=<<EOF
+0x00000001
+EOF
+RUN
+
+NAME=loongarch nor is 64 bit
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a4181400
+aei
+ar pc=0; ar a1=0x10; ar a2=0x1; aes; ar a0
+EOF
+EXPECT=<<EOF
+0xffffffffffffffee
+EOF
+RUN
+
+NAME=loongarch sll.d masks the shift amount
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a4981800
+aei
+ar pc=0; ar a1=1; ar a2=0x41; aes; ar a0
+EOF
+EXPECT=<<EOF
+0x00000002
+EOF
+RUN
+
+NAME=loongarch div.w signed
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a4182000
+aei
+ar pc=0; ar a1=0xfffffff0; ar a2=4; aes; ar a0
+ar pc=0; ar a1=0x80000000; ar a2=0xffffffff; aes; ar a0
+EOF
+EXPECT=<<EOF
+0xfffffffffffffffc
+0xffffffff80000000
+EOF
+RUN
+
+NAME=loongarch div.wu zero extends
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a4182100
+aei
+ar pc=0; ar a1=0xfffffff0; ar a2=4; aes; ar a0
+EOF
+EXPECT=<<EOF
+0x3ffffffc
+EOF
+RUN
+
+NAME=loongarch mulh.w signed
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a4981c00
+aei
+ar pc=0; ar a1=0xffffffff; ar a2=2; aes; ar a0
+EOF
+EXPECT=<<EOF
+0xffffffffffffffff
+EOF
+RUN
+
+NAME=loongarch mulh.wu sign extends the high word
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a4181d00
+aei
+ar pc=0; ar a1=0xffffffff; ar a2=0xffffffff; aes; ar a0
+EOF
+EXPECT=<<EOF
+0xfffffffffffffffe
+EOF
+RUN
+
+NAME=loongarch div.d signed
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a4182200
+aei
+ar pc=0; ar a1=0xfffffffffffffff0; ar a2=4; aes; ar a0
+EOF
+EXPECT=<<EOF
+0xfffffffffffffffc
+EOF
+RUN
+
+NAME=loongarch div.du unsigned
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a4182300
+aei
+ar pc=0; ar a1=0xfffffffffffffff0; ar a2=4; aes; ar a0
+EOF
+EXPECT=<<EOF
+0x3ffffffffffffffc
+EOF
+RUN
+
+NAME=loongarch beq target and condition
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a4400058
+aei
+ar pc=0; ar a1=0x5; ar a0=0x5; aes; ar pc
+ar pc=0; ar a1=0x5; ar a0=0x6; aes; ar pc
+EOF
+EXPECT=<<EOF
+0x00000040
+0x00000004
+EOF
+RUN
+
+NAME=loongarch bne target and condition
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a440005c
+aei
+ar pc=0; ar a1=0x5; ar a0=0x6; aes; ar pc
+ar pc=0; ar a1=0x5; ar a0=0x5; aes; ar pc
+EOF
+EXPECT=<<EOF
+0x00000040
+0x00000004
+EOF
+RUN
+
+NAME=loongarch blt target and condition
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a4400060
+aei
+ar pc=0; ar a1=0xffffffffffffffff; ar a0=0x1; aes; ar pc
+ar pc=0; ar a1=0x1; ar a0=0xffffffffffffffff; aes; ar pc
+EOF
+EXPECT=<<EOF
+0x00000040
+0x00000004
+EOF
+RUN
+
+NAME=loongarch bge target and condition
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a4400064
+aei
+ar pc=0; ar a1=0x1; ar a0=0xffffffffffffffff; aes; ar pc
+ar pc=0; ar a1=0xffffffffffffffff; ar a0=0x1; aes; ar pc
+ar pc=0; ar a1=0x3; ar a0=0x3; aes; ar pc
+EOF
+EXPECT=<<EOF
+0x00000040
+0x00000004
+0x00000040
+EOF
+RUN
+
+NAME=loongarch bltu target and condition
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a4400068
+aei
+ar pc=0; ar a1=0x1; ar a0=0xffffffffffffffff; aes; ar pc
+ar pc=0; ar a1=0xffffffffffffffff; ar a0=0x1; aes; ar pc
+EOF
+EXPECT=<<EOF
+0x00000040
+0x00000004
+EOF
+RUN
+
+NAME=loongarch bgeu target and condition
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a440006c
+aei
+ar pc=0; ar a1=0xffffffffffffffff; ar a0=0x1; aes; ar pc
+ar pc=0; ar a1=0x1; ar a0=0xffffffffffffffff; aes; ar pc
+ar pc=0; ar a1=0x3; ar a0=0x3; aes; ar pc
+EOF
+EXPECT=<<EOF
+0x00000040
+0x00000004
+0x00000040
 EOF
 RUN
