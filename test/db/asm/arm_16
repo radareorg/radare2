@@ -575,6 +575,10 @@ dB "qadd r6, sl, r2" 8afa82f6
 a "qadd r6, r10, r2" 8afa82f6
 dB "qadd r2, r2, r5" 82fa85f2
 a "qadd r2, r5" 82fa85f2
+a "mov r0, sb" 4846
+a "cmp r0, sb" 4845
+a "add r0, sb" 4844
+a "bx sb" 4847
 d "qadd16 ip, r6, r3" 96fa13fc
 a "qadd16 r12, r6, r3" 96fa13fc
 d "qadd16 r6, r6, r8" 96fa18f6
