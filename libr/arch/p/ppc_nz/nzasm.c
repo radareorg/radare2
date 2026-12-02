@@ -69,6 +69,17 @@ static int parse_freg(const char **sp) {
 	return n;
 }
 
+/* Parse a condition register field: "cr0".."cr7". Returns 0..7 or -1. */
+static int parse_crf(const char **sp) {
+	skip_ws (sp);
+	const char *s = *sp;
+	if ((s[0] != 'c' && s[0] != 'C') || (s[1] != 'r' && s[1] != 'R') || s[2] < '0' || s[2] > '7' || isalnum ((unsigned char)s[3])) {
+		return -1;
+	}
+	*sp = s + 3;
+	return s[2] - '0';
+}
+
 /* Parse a signed immediate: decimal, "0x..." hex, optional leading "-". */
 static bool parse_imm(const char **sp, st64 *out) {
 	skip_ws (sp);
@@ -444,9 +455,10 @@ static int h_ldu(RArchSession *s, RAnalOp *op, const char *args)  { return dsfor
 // cmpw / cmpd: register-register compare. L=0 → 32-bit (cmpw), L=1 → 64-bit
 // (cmpd). The L bit is the low bit of the 5-bit RT slot. Accepts the 3-op
 // `crf, rA, rB` form and the 2-op `rA, rB` form (implicit crf=0).
-static int cmp_x(RArchSession *s, RAnalOp *op, const char *args, int l) {
+static int cmp_x(RArchSession *s, RAnalOp *op, const char *args, int l, int xo) {
 	const char *p = args;
-	int first = parse_reg (&p);
+	int crf = parse_crf (&p);
+	int first = crf >= 0? crf: parse_reg (&p);
 	if (first < 0 || !eat_comma (&p)) {
 		return -1;
 	}
@@ -460,15 +472,16 @@ static int cmp_x(RArchSession *s, RAnalOp *op, const char *args, int l) {
 		if (third < 0 || first > 7) {
 			return -1;
 		}
-		return emit_word (s, op, enc_x (31, first * 4 + l, second, third, 0, 0));
+		return emit_word (s, op, enc_x (31, first * 4 + l, second, third, xo, 0));
 	}
-	return emit_word (s, op, enc_x (31, l, first, second, 0, 0));
+	return emit_word (s, op, enc_x (31, l, first, second, xo, 0));
 }
 
 /* cmpwi / cmpdi: register-immediate compare. Same L-bit and crf semantics as cmp_x. */
-static int cmp_i(RArchSession *s, RAnalOp *op, const char *args, int l) {
+static int cmp_i(RArchSession *s, RAnalOp *op, const char *args, int l, int opcd, bool logical) {
 	const char *p = args;
-	int first = parse_reg (&p);
+	int crf = parse_crf (&p);
+	int first = crf >= 0? crf: parse_reg (&p);
 	if (first < 0) {
 		return -1;
 	}
@@ -485,10 +498,10 @@ static int cmp_i(RArchSession *s, RAnalOp *op, const char *args, int l) {
 			}
 			p = probe;
 			REQ_IMM (simm);
-			if (simm < -0x8000 || simm > 0x7fff) {
+			if (simm < (logical? 0: -0x8000) || simm > (logical? 0xffff: 0x7fff)) {
 				return -1;
 			}
-			return emit_word (s, op, enc_d (11, first * 4 + l, maybe_ra, (int)simm));
+			return emit_word (s, op, enc_d (opcd, first * 4 + l, maybe_ra, (int)simm));
 		}
 	}
 	p = save;
@@ -496,16 +509,20 @@ static int cmp_i(RArchSession *s, RAnalOp *op, const char *args, int l) {
 		return -1;
 	}
 	REQ_IMM (simm);
-	if (simm < -0x8000 || simm > 0x7fff) {
+	if (simm < (logical? 0: -0x8000) || simm > (logical? 0xffff: 0x7fff)) {
 		return -1;
 	}
-	return emit_word (s, op, enc_d (11, l, first, (int)simm));
+	return emit_word (s, op, enc_d (opcd, l, first, (int)simm));
 }
 
-static int h_cmpw(RArchSession *s, RAnalOp *op, const char *args)  { return cmp_x (s, op, args, 0); }
-static int h_cmpd(RArchSession *s, RAnalOp *op, const char *args)  { return cmp_x (s, op, args, 1); }
-static int h_cmpwi(RArchSession *s, RAnalOp *op, const char *args) { return cmp_i (s, op, args, 0); }
-static int h_cmpdi(RArchSession *s, RAnalOp *op, const char *args) { return cmp_i (s, op, args, 1); }
+static int h_cmpw(RArchSession *s, RAnalOp *op, const char *args)  { return cmp_x (s, op, args, 0, 0); }
+static int h_cmpd(RArchSession *s, RAnalOp *op, const char *args)  { return cmp_x (s, op, args, 1, 0); }
+static int h_cmplw(RArchSession *s, RAnalOp *op, const char *args) { return cmp_x (s, op, args, 0, 32); }
+static int h_cmpld(RArchSession *s, RAnalOp *op, const char *args) { return cmp_x (s, op, args, 1, 32); }
+static int h_cmpwi(RArchSession *s, RAnalOp *op, const char *args) { return cmp_i (s, op, args, 0, 11, false); }
+static int h_cmpdi(RArchSession *s, RAnalOp *op, const char *args) { return cmp_i (s, op, args, 1, 11, false); }
+static int h_cmplwi(RArchSession *s, RAnalOp *op, const char *args) { return cmp_i (s, op, args, 0, 10, true); }
+static int h_cmpldi(RArchSession *s, RAnalOp *op, const char *args) { return cmp_i (s, op, args, 1, 10, true); }
 
 /* PPC bitwise ops: destination is first operand but encodes into RA slot (not RT). */
 static int x_logical(RArchSession *s, RAnalOp *op, const char *args, int xo) {
@@ -687,6 +704,10 @@ static const struct {
 	{ "cmpw",  h_cmpw },
 	{ "cmpdi", h_cmpdi },
 	{ "cmpd",  h_cmpd },
+	{ "cmplwi", h_cmplwi },
+	{ "cmplw",  h_cmplw },
+	{ "cmpldi", h_cmpldi },
+	{ "cmpld",  h_cmpld },
 	{ "and",   h_and },
 	{ "or",    h_or },
 	{ "xor",   h_xor },
