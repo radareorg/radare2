@@ -1200,7 +1200,7 @@ static int cmd_help(void *data, const char *input) {
 		return true;
 	case 'g':
 		if (input[1] == 'e') { // "?ge"
-			const char *cmd = r_str_trim_head_ro (input + 3);
+			const char *cmd = r_str_trim_head_ro (input + 2);
 			if (*cmd && (st64)core->num->value > 0) {
 				r_core_cmd (core, cmd, 0);
 			}
@@ -1210,7 +1210,7 @@ static int cmd_help(void *data, const char *input) {
 		break;
 	case 'n':
 		if (input[1] == 'e') { // "?ne"
-			const char *cmd = r_str_trim_head_ro (input + 3);
+			const char *cmd = r_str_trim_head_ro (input + 2);
 			if (*cmd && core->num->value) {
 				r_core_cmd (core, cmd, 0);
 			}
@@ -1278,7 +1278,7 @@ static int cmd_help(void *data, const char *input) {
 		break;
 	case 'l': // "?l"
 		if (input[1] == 'e') { // "?le"
-			const char *cmd = r_str_trim_head_ro (input + 3);
+			const char *cmd = r_str_trim_head_ro (input + 2);
 			if (*cmd && (st64)core->num->value < 0) {
 				r_core_cmd (core, cmd, 0);
 			}
@@ -1336,7 +1336,7 @@ static int cmd_help(void *data, const char *input) {
 		break;
 	case 'e': // "?e" echo
 		if (input[1] == 'q') { // "?eq"
-			const char *cmd = r_str_trim_head_ro (input + 3);
+			const char *cmd = r_str_trim_head_ro (input + 2);
 			if (*cmd && core->num->value == 0) {
 				r_core_cmd (core, cmd, 0);
 			} else {
