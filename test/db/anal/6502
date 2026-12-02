@@ -277,3 +277,61 @@ r--
 --x
 EOF
 RUN
+
+NAME=6502 analysis tracks flags from BIT to branches
+FILE=hex://18f82c022010fb
+ARGS=-a 6502
+CMDS=<<EOF
+aoj @0~{[0].type}
+aoj @0~{[0].regs_write[0]}
+aoj @0~{[0].val}
+aoj @1~{[0].regs_write[0]}
+aoj @1~{[0].val}
+aoj @2~{[0].type}
+aoj @2~{[0].regs_read[0]}
+aoj @2~{[0].regs_write[0]}
+aoj @2~{[0].regs_write[1]}
+aoj @2~{[0].regs_write[2]}
+aoj @5~{[0].regs_read[0]}
+aoj @5~{[0].jump}
+EOF
+EXPECT=<<EOF
+mov
+C
+0
+D
+1
+acmp
+a
+N
+V
+Z
+N
+2
+EOF
+RUN
+
+NAME=6502 conditional branches expose all eight conditions
+FILE=hex://10003000500070009000b000d000f000
+ARGS=-a 6502
+CMDS=<<EOF
+aoj @0~{[0].cond}
+aoj @2~{[0].cond}
+aoj @4~{[0].cond}
+aoj @6~{[0].cond}
+aoj @8~{[0].cond}
+aoj @10~{[0].cond}
+aoj @12~{[0].cond}
+aoj @14~{[0].cond}
+EOF
+EXPECT=<<EOF
+pl
+mi
+vc
+vs
+lo
+hs
+ne
+eq
+EOF
+RUN

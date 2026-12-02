@@ -279,39 +279,38 @@ static void _6502_anal_esil_get_addr_pattern3(RAnalOp *op, const ut8* data, int 
 	}
 }
 
-static void _6502_anal_esil_ccall(RAnalOp *op, ut8 data0) {
-	char *flag;
-	switch (data0) {
-	case 0x10: // bpl $ffff
-		flag = "N,!";
-		break;
-	case 0x30: // bmi $ffff
-		flag = "N";
-		break;
-	case 0x50: // bvc $ffff
-		flag = "V,!";
-		break;
-	case 0x70: // bvs $ffff
-		flag = "V";
-		break;
-	case 0x90: // bcc $ffff
-		flag = "C,!";
-		break;
-	case 0xb0: // bcs $ffff
-		flag = "C";
-		break;
-	case 0xd0: // bne $ffff
-		flag = "Z,!";
-		break;
-	case 0xf0: // beq $ffff
-		flag = "Z";
-		break;
-	default:
-		// FIXME: should not happen
-		flag = "unk";
-		break;
+static void register_access(RAnalOp *op, const char *name, int perm, RArchDecodeMask mask) {
+	const RArchValue value = { .type = R_ANAL_VAL_REG, .access = perm, .reg = name };
+	if (mask & R_ARCH_OP_MASK_VAL) {
+		RVecRArchValue_push_back (perm == R_PERM_R? &op->srcs: &op->dsts, &value);
 	}
-	r_strbuf_setf (&op->esil, "%s,?{,0x%04x,pc,=,}", flag, (ut32)(op->jump & 0xffff));
+	if (mask & R_ARCH_OP_MASK_OPEX) {
+		if (!op->access) {
+			op->access = r_list_newf (free);
+		}
+		RArchValue *entry = R_NEW (RArchValue);
+		*entry = value;
+		if (!r_list_append (op->access, entry)) {
+			free (entry);
+		}
+	}
+}
+
+static void esil_branch(RAnalOp *op, ut8 opcode, RArchDecodeMask mask) {
+	static const struct {
+		const char *flag;
+		RAnalCondType cond;
+	} branches[] = {
+		{ "N", R_ANAL_CONDTYPE_PL }, { "N", R_ANAL_CONDTYPE_MI },
+		{ "V", R_ANAL_CONDTYPE_VC }, { "V", R_ANAL_CONDTYPE_VS },
+		{ "C", R_ANAL_CONDTYPE_LO }, { "C", R_ANAL_CONDTYPE_HS },
+		{ "Z", R_ANAL_CONDTYPE_NE }, { "Z", R_ANAL_CONDTYPE_EQ },
+	};
+	const int index = opcode >> 5;
+	const char *flag = branches[index].flag;
+	op->cond = branches[index].cond;
+	register_access (op, flag, R_PERM_R, mask);
+	r_strbuf_setf (&op->esil, "%s%s,?{,0x%04x,pc,=,}", flag, (opcode & 0x20)? "": ",!", (ut32)op->jump);
 }
 
 // inc register
@@ -386,40 +385,36 @@ static void _6502_anal_esil_pop(RAnalOp *op, ut8 opcode) {
 	}
 }
 
-static void _6502_anal_esil_flags(RAnalOp *op, ut8 data0) {
-	int enabled = 0;
-	char flag ='u';
-	switch(data0) {
+static void esil_set_flag(RAnalOp *op, ut8 opcode, RArchDecodeMask mask) {
+	const char *flag;
+	switch (opcode) {
 	case 0x78: // sei
-		enabled = 1;
-		flag = 'I';
-		break;
 	case 0x58: // cli
-		enabled = 0;
-		flag = 'I';
+		flag = "I";
 		break;
 	case 0x38: // sec
-		enabled = 1;
-		flag = 'C';
-		break;
 	case 0x18: // clc
-		enabled = 0;
-		flag = 'C';
+		flag = "C";
 		break;
 	case 0xf8: // sed
-		enabled = 1;
-		flag = 'D';
-		break;
 	case 0xd8: // cld
-		enabled = 0;
-		flag = 'D';
+		flag = "D";
 		break;
 	case 0xb8: // clv
-		enabled = 0;
-		flag = 'V';
+		flag = "V";
 		break;
+	default:
+		return;
 	}
-	r_strbuf_setf (&op->esil, "%d,%c,=", enabled, flag);
+	const int enabled = opcode == 0x78 || opcode == 0x38 || opcode == 0xf8;
+	op->reg = flag;
+	op->val = enabled;
+	register_access (op, flag, R_PERM_W, mask);
+	if (mask & R_ARCH_OP_MASK_VAL) {
+		const RArchValue value = { .type = R_ANAL_VAL_IMM, .access = R_PERM_R, .imm = enabled };
+		RVecRArchValue_push_back (&op->srcs, &value);
+	}
+	r_strbuf_setf (&op->esil, "%d,%s,=", enabled, flag);
 }
 
 static bool esil_unofficial_rmw(RArchSession *as, RAnalOp *op, ut8 opcode, const char *addr) {
@@ -698,12 +693,16 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xb8: // clv
 		op->cycles = 2;
 		op->type = R_ANAL_OP_TYPE_MOV;
-		_6502_anal_esil_flags (op, data[0]);
+		esil_set_flag (op, data[0], mask);
 		break;
 	// BIT
 	case 0x24: // bit $ff
 	case 0x2c: // bit $ffff
-		op->type = R_ANAL_OP_TYPE_MOV;
+		op->type = R_ANAL_OP_TYPE_ACMP;
+		register_access (op, "a", R_PERM_R, mask);
+		register_access (op, "N", R_PERM_W, mask);
+		register_access (op, "V", R_PERM_W, mask);
+		register_access (op, "Z", R_PERM_W, mask);
 		_6502_anal_esil_get_addr_pattern3 (op, data, len, addrbuf, buffsize, 0);
 		r_strbuf_setf (&op->esil, "%s,[1],DUP,0x80,&,!,!,N,=,DUP,0x40,&,!,!,V,=,a,&,!,Z,=", addrbuf);
 		break;
@@ -954,7 +953,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_CJMP;
 		op->jump = branch_target (addr, data[1]);
 		op->fail = (ut16)(addr + op->size);
-		_6502_anal_esil_ccall (op, data[0]);
+		esil_branch (op, data[0], mask);
 		break;
 	// JSR
 	case 0x20: // jsr $ffff
