@@ -248,6 +248,24 @@ static int gb_parse_ld(ut8 *buf, char *dst, bool high) {
 	return 3;
 }
 
+static int gb_parse_ldi_ldd(ut8 *buf, const char *operands, bool increment) {
+	char *ops = strdup (operands);
+	if (!ops) {
+		return 0;
+	}
+	r_str_case (ops, false);
+	int len = 0;
+	if (!strcmp (ops, "[hl], a")) {
+		buf[0] = increment? 0x22: 0x32;
+		len = 1;
+	} else if (!strcmp (ops, "a, [hl]")) {
+		buf[0] = increment? 0x2a: 0x3a;
+		len = 1;
+	}
+	free (ops);
+	return len;
+}
+
 static int gbAsm(const char *buf, ut8 **outbuf) {
 	int mn_len, j, len = 1;
 	ut32 mn = 0;
@@ -471,6 +489,10 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 		break;
 	case 0x6569: // "ei"
 		opbuf[0] = 0xfb;
+		break;
+	case 0x6c6469: // ldi
+	case 0x6c6464: // ldd
+		len = buf_asm[mn_len]? gb_parse_ldi_ldd (opbuf, buf_asm + mn_len + 1, mn == 0x6c6469): 0;
 		break;
 	case 0x6c64: // ld
 	case 0x6c6468: // ldh
