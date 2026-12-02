@@ -338,6 +338,7 @@ R_IPI void r_bin_object_free(void /*RBinObject*/ *o_) {
 	if (o) {
 		free (o->regstate);
 		r_bin_info_free (o->info);
+		r_list_free (o->maps);
 		object_delete_items (o);
 		free (o);
 	}
@@ -1096,9 +1097,11 @@ R_API int r_bin_object_set_items(RBinFile *bf, RBinObject *bo) {
 	if (bo->info && bo->info->type) {
 		if (strstr (bo->info->type, "CORE")) {
 			if (p->regstate) {
+				free (bo->regstate);
 				bo->regstate = p->regstate (bf);
 			}
 			if (p->maps) {
+				r_list_free (bo->maps);
 				bo->maps = p->maps (bf);
 			}
 		}
