@@ -247,7 +247,7 @@ RCFValueDict *r_cf_value_dict_parse (RBuffer *file_buf, ut64 offset, ut64 size, 
 						r_cf_value_dict_free (state->dict);
 						state->dict = NULL;
 					} else if (state->phase == R_CF_STATE_IN_ARRAY) {
-						if (r_list_length (state->dict->pairs) != 0) {
+						if (r_list_length (state->array->values) != 0) {
 							R_LOG_ERROR ("Array with IDREF already has elements");
 							goto beach;
 						}

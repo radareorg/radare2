@@ -201,9 +201,9 @@ static R_OWNED RList *kexts_from_load_commands(RKernelCacheObj *obj, RBinFile *b
 
 static bool sections_from_mach0(struct MACH0_(obj_t) *mach0, RBinFile *bf, ut64 paddr, char *prefix, RKernelCacheObj *obj);
 static void handle_data_sections(RBinSection *sect);
-static RList *resolve_syscalls(RKernelCacheObj *obj, ut64 enosys_addr);
-static RList *resolve_mig_subsystem(RKernelCacheObj *obj);
-static void symbols_from_stubs_vec(RVecRBinSymbol *symbols, RBinFile *bf, HtPP *kernel_syms_by_addr, RKext *kext, int ordinal);
+static void resolve_syscalls(RKernelCacheObj *obj, ut64 enosys_addr, RVecRBinSymbol *symbols);
+static void resolve_mig_subsystem(RKernelCacheObj *obj, RVecRBinSymbol *symbols);
+static void symbols_from_stubs_vec(RVecRBinSymbol *symbols, RBinFile *bf, HtUP *kernel_syms_by_addr, RKext *kext);
 static RStubsInfo *get_stubs_info(struct MACH0_(obj_t) * mach0, ut64 paddr, RKernelCacheObj *obj);
 static RList *resolve_iokit_classes(RVecRBinSymbol *symbols, ut64 start_offset, RBinFile *bf, RKext *kext);
 static RList *find_class_registrations(RVecRBinSymbol *symbols, ut64 start_offset, RBinFile *bf, RKext *kext);
@@ -249,7 +249,7 @@ static RKext *r_kext_index_vget(RKextIndex *index, ut64 vaddr);
 static void process_kmod_init_term_vec(RVecRBinSymbol *symbols, RBinFile *bf, RKext *kext, ut64 **inits, ut64 **terms);
 static void create_initterm_syms_vec(RVecRBinSymbol *symbols, RBinFile *bf, RKext *kext, int type, ut64 *pointers);
 static void process_constructors(RKernelCacheObj *obj, struct MACH0_(obj_t) * mach0, RList *ret, ut64 paddr, bool is_first, int mode, const char *prefix);
-static void process_constructors_vec(RVecRBinSymbol *symbols, RBinFile *bf, RKernelCacheObj *obj, struct MACH0_(obj_t) * mach0, ut64 paddr, bool is_first, int mode, const char *prefix);
+static void process_constructors_vec(RVecRBinSymbol *symbols, RKernelCacheObj *obj, struct MACH0_(obj_t) *mach0, const char *prefix);
 static RBinAddr *newEntry(ut64 haddr, ut64 vaddr, int type);
 static bool is_30bit_decorated(ut64 p);
 static ut64 undecorate_30bit(ut64 p, const RKernelCacheObj *obj);
@@ -262,6 +262,18 @@ static void r_kernel_cache_free(RKernelCacheObj *obj);
 static bool range_in_buf(RBuffer *b, ut64 offset, ut64 size) {
 	const ut64 bsz = r_buf_size (b);
 	return offset <= bsz && size <= bsz - offset;
+}
+
+static inline bool reserve_symbol_slots(RVecRBinSymbol *symbols, size_t count) {
+	const size_t length = RVecRBinSymbol_length (symbols);
+	const size_t capacity = R_VEC_CAPACITY (symbols);
+	if (count <= capacity - length) {
+		return true;
+	}
+	size_t required;
+	const size_t grown = r_vec_grow (capacity);
+	return !r_add_overflow_size_t (length, count, &required)
+		&& RVecRBinSymbol_reserve (symbols, R_MAX (required, grown));
 }
 
 static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
@@ -303,7 +315,6 @@ static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
 	obj->cache_buf = fbuf;
 	obj->pa2va_exec = prelink_range->pa2va_exec;
 	obj->pa2va_data = prelink_range->pa2va_data;
-	obj->class_by_handle = ht_up_new0 ();
 	R_FREE (prelink_range);
 	bf->bo->bin_obj = obj;
 	r_list_push (obj->pending_bin_files, bf);
@@ -1054,7 +1065,10 @@ static void create_initterm_syms_vec(RVecRBinSymbol *symbols, RBinFile *bf, RKex
 			continue;
 		}
 
-		RBinSymbol *sym = R_NEW0 (RBinSymbol);
+		if (!reserve_symbol_slots (symbols, 1)) {
+			break;
+		}
+		RBinSymbol *sym = RVecRBinSymbol_emplace_back (symbols);
 		sym->name = r_bin_name_new_from (
 			r_str_newf ("%s.%s.%d", kext_short_name (kext), (type == R_BIN_ENTRY_TYPE_INIT)? "init": "fini", count++));
 		sym->vaddr = func_vaddr;
@@ -1063,9 +1077,6 @@ static void create_initterm_syms_vec(RVecRBinSymbol *symbols, RBinFile *bf, RKex
 		sym->forwarder = "NONE";
 		sym->bind = "GLOBAL";
 		sym->type = "FUNC";
-
-		RVecRBinSymbol_push_back (symbols, sym);
-		free (sym);
 	}
 }
 
@@ -1126,7 +1137,7 @@ static void process_constructors(RKernelCacheObj *obj, struct MACH0_(obj_t) * ma
 	}
 }
 
-static void process_constructors_vec(RVecRBinSymbol *symbols, RBinFile *bf, RKernelCacheObj *obj, struct MACH0_(obj_t) * mo, ut64 paddr, bool is_first, int mode, const char *prefix) {
+static void process_constructors_vec(RVecRBinSymbol *symbols, RKernelCacheObj *obj, struct MACH0_(obj_t) *mo, const char *prefix) {
 	const RVecSection *sections = MACH0_(load_sections) (mo);
 	if (!sections) {
 		return;
@@ -1141,8 +1152,7 @@ static void process_constructors_vec(RVecRBinSymbol *symbols, RBinFile *bf, RKer
 		if (strstr (section->name, "_mod_fini_func") || strstr (section->name, "_mod_term_func")) {
 			type = R_BIN_ENTRY_TYPE_FINI;
 		} else if (strstr (section->name, "_mod_init_func")) {
-			type = is_first? 0: R_BIN_ENTRY_TYPE_INIT;
-			is_first = false;
+			type = R_BIN_ENTRY_TYPE_INIT;
 		} else {
 			continue;
 		}
@@ -1158,42 +1168,20 @@ static void process_constructors_vec(RVecRBinSymbol *symbols, RBinFile *bf, RKer
 		int j;
 		int count = 0;
 		for (j = 0; j + 7 < section->size; j += 8) {
-			ut64 addr64 = K_RPTR (buf + j);
-			ut64 paddr64 = addr64 - obj->pa2va_exec;
-
-			if (mode == R_K_CONSTRUCTOR_TO_ENTRY) {
-				R_LOG_WARN ("wrong entrypoint entry not registered");
-				// RBinAddr *ba = newEntry (paddr64, addr64, type);
-				// r_list_append (ret, ba);
-				// XXX RVecRBinSymbol_push_back (&(bf->bo->symbols_vec), ba);
-			} else if (mode == R_K_CONSTRUCTOR_TO_SYMBOL) {
-				RBinSymbol sym = { 0 };
-				sym.name = r_bin_name_new_from (
-					r_str_newf ("%s.%s.%d", prefix, (type == R_BIN_ENTRY_TYPE_INIT)? "init": "fini", count++));
-				sym.vaddr = addr64;
-				sym.paddr = paddr64;
-				sym.attr.size = 0;
-				sym.forwarder = "NONE";
-				sym.bind = "GLOBAL";
-				sym.type = "FUNC";
-				RVecRBinSymbol_push_back (symbols, &sym);
+			if (!reserve_symbol_slots (symbols, 1)) {
+				break;
 			}
+			ut64 addr64 = K_RPTR (buf + j);
+			RBinSymbol *sym = RVecRBinSymbol_emplace_back (symbols);
+			sym->name = r_bin_name_new_from (
+				r_str_newf ("%s.%s.%d", prefix, (type == R_BIN_ENTRY_TYPE_INIT)? "init": "fini", count++));
+			sym->vaddr = addr64;
+			sym->paddr = addr64 - obj->pa2va_exec;
+			sym->forwarder = "NONE";
+			sym->bind = "GLOBAL";
+			sym->type = "FUNC";
 		}
 		free (buf);
-	}
-}
-
-static void bin_symbol_copy(RBinSymbol *dst, const RBinSymbol *src) {
-	memcpy (dst, src, sizeof (RBinSymbol));
-	dst->name = r_bin_name_clone (src->name);
-	if (src->libname) {
-		dst->libname = strdup (src->libname);
-	}
-	if (src->classname) {
-		dst->classname = strdup (src->classname);
-	}
-	if (src->attr.ns) {
-		dst->attr.ns = strdup (src->attr.ns);
 	}
 }
 
@@ -1354,65 +1342,66 @@ static void handle_data_sections(RBinSection *sect) {
 
 static bool symbols_vec(RBinFile *bf) {
 	RKernelCacheObj *obj = (RKernelCacheObj *)bf->bo->bin_obj;
+	HtUP *kernel_syms_by_addr = ht_up_new0 ();
+	if (!kernel_syms_by_addr) {
+		return false;
+	}
+	HtUP *class_by_handle = ht_up_new0 ();
+	if (!class_by_handle) {
+		ht_up_free (kernel_syms_by_addr);
+		return false;
+	}
 
 	struct MACH0_(obj_t) *mo = obj->mach0;
 	RVecRBinSymbol symbols;
 	RVecRBinSymbol_init (&symbols);
-	if (MACH0_(load_symbols) (mo)) {
-		RVecRBinSymbol_append (&symbols, mo->symbols_vec, &bin_symbol_copy);
-		RVecRBinSymbol_fini (mo->symbols_vec);
-	}
-
-	HtPP *kernel_syms_by_addr = sdb_ht_new ();
-	if (!kernel_syms_by_addr) {
-		return false;
-	}
+	RVecRBinSymbol_clear (mo->symbols_vec);
+	mo->symbols_loaded = false;
+	MACH0_(load_symbols) (mo);
+	RVecRBinSymbol_swap (&symbols, mo->symbols_vec);
 
 	RBinSymbol *sym;
 	ut64 enosys_addr = 0;
 	R_VEC_FOREACH (&symbols, sym) {
-		r_strf_var (key, 64, "%" PFMT64x, sym->vaddr);
-		const char *oname = r_bin_name_tostring (sym->name);
-		sdb_ht_insert (kernel_syms_by_addr, key, oname);
-		if (!enosys_addr && strstr (oname, "enosys")) {
+		char *name = r_bin_name_tostring (sym->name);
+		if (!name) {
+			continue;
+		}
+		ht_up_insert (kernel_syms_by_addr, sym->vaddr, name);
+		if (!enosys_addr && strstr (name, "enosys")) {
 			enosys_addr = sym->vaddr;
 		}
 	}
 
 	ensure_kexts_initialized (obj, bf);
-	RList *syscalls = resolve_syscalls (obj, enosys_addr);
-	if (syscalls) {
-		RListIter *iter;
-		r_list_foreach (syscalls, iter, sym) {
-			const char *oname = r_bin_name_tostring (sym->name);
-			r_strf_var (key, 32, "%" PFMT64x, sym->vaddr);
-			sdb_ht_insert (kernel_syms_by_addr, key, oname);
-			RVecRBinSymbol_push_back (&symbols, sym);
+	size_t i = RVecRBinSymbol_length (&symbols);
+	resolve_syscalls (obj, enosys_addr, &symbols);
+	resolve_mig_subsystem (obj, &symbols);
+	const size_t num_symbols = RVecRBinSymbol_length (&symbols);
+	for (; i < num_symbols; i++) {
+		sym = RVecRBinSymbol_at (&symbols, i);
+		char *name = r_bin_name_tostring (sym->name);
+		if (name) {
+			ht_up_insert (kernel_syms_by_addr, sym->vaddr, name);
 		}
-		syscalls->free = NULL;
-		r_list_free (syscalls);
 	}
 
-	RList *subsystem = resolve_mig_subsystem (obj);
-	if (subsystem) {
-		RListIter *iter;
-		r_list_foreach (subsystem, iter, sym) {
-			r_strf_var (key, 64, "%" PFMT64x, sym->vaddr);
-			const char *sym_name = r_bin_name_tostring (sym->name);
-			sdb_ht_insert (kernel_syms_by_addr, key, sym_name);
-			RVecRBinSymbol_push_back (&symbols, sym);
+	RKext *kext = NULL;
+	int kiter;
+	if (obj->class_by_handle) {
+		ht_up_free (obj->class_by_handle);
+		r_kext_index_foreach (obj->kexts, kiter, kext) {
+			r_list_free (kext->classes);
+			kext->classes = NULL;
 		}
-		subsystem->free = NULL;
-		r_list_free (subsystem);
 	}
+	obj->class_by_handle = class_by_handle;
 
 	char *filter = r_sys_getenv ("R_KERNELCACHE_FILTER");
 	if (R_STR_ISEMPTY (filter)) {
 		R_FREE (filter);
 	}
 
-	RKext *kext = NULL;
-	int kiter;
 	ut64 *inits = NULL;
 	ut64 *terms = NULL;
 	RCons *cons = r_cons_singleton ();
@@ -1431,22 +1420,25 @@ static bool symbols_vec(RBinFile *bf) {
 		R_LOG_INFO ("Loading kEXT %s", kext->name);
 		ut32 magic = r_read_le32 (magicbytes);
 		switch (magic) {
-		case MH_MAGIC_64:
+		case MH_MAGIC_64: {
+			RVecRBinSymbol *kext_symbols = kext->mach0->symbols_vec;
 			if (MACH0_(load_symbols) (kext->mach0)) {
-				R_LOG_DEBUG ("--> %" PFMTSZu " / %" PFMTSZu, RVecRBinSymbol_length (kext->mach0->symbols_vec), RVecRBinSymbol_length (&symbols));
-				RVecRBinSymbol_append (&symbols, kext->mach0->symbols_vec, &bin_symbol_copy);
+				const size_t previous_count = RVecRBinSymbol_length (&symbols);
+				R_LOG_DEBUG ("--> %" PFMTSZu " / %" PFMTSZu, RVecRBinSymbol_length (kext_symbols), previous_count);
+				RVecRBinSymbol_append (&symbols, kext_symbols, NULL);
+				if (RVecRBinSymbol_length (&symbols) != previous_count) {
+					// The output owns the transferred fields, keep the scratch allocation.
+					R_VEC_END_ITER (kext_symbols) = R_VEC_START_ITER (kext_symbols);
+				}
 			}
+			RVecRBinSymbol_clear (kext_symbols);
+			kext->mach0->symbols_loaded = false;
 
 			ut64 start_offset = RVecRBinSymbol_length (&symbols);
 
-			{
-				process_constructors_vec (&symbols, bf, obj, kext->mach0, kext->range.offset, false, R_K_CONSTRUCTOR_TO_SYMBOL, kext_short_name (kext));
-				const ut32 last_ordinal = RVecRBinSymbol_length (&(bf->bo->symbols_vec));
-				symbols_from_stubs_vec (&symbols, bf, kernel_syms_by_addr, kext, last_ordinal);
-				process_kmod_init_term_vec (&symbols, bf, kext, &inits, &terms);
-				RVecRBinSymbol_fini (kext->mach0->symbols_vec);
-				kext->mach0->symbols_loaded = false;
-			}
+			process_constructors_vec (&symbols, obj, kext->mach0, kext_short_name (kext));
+			symbols_from_stubs_vec (&symbols, bf, kernel_syms_by_addr, kext);
+			process_kmod_init_term_vec (&symbols, bf, kext, &inits, &terms);
 
 			kext->classes = resolve_iokit_classes (&symbols, start_offset, bf, kext);
 			RListIter *iter;
@@ -1456,6 +1448,7 @@ static bool symbols_vec(RBinFile *bf) {
 			}
 
 			break;
+		}
 		default:
 			R_LOG_WARN ("Unknown sub-bin");
 			break;
@@ -1463,12 +1456,13 @@ static bool symbols_vec(RBinFile *bf) {
 	}
 	r_cons_break_pop (cons);
 
+	free (filter);
 	R_FREE (inits);
 	R_FREE (terms);
 
-	sdb_ht_free (kernel_syms_by_addr);
-	// memcpy (kext->mach0->symbols_vec, &symbols, sizeof (symbols));
-	memcpy (&(bf->bo->symbols_vec), &symbols, sizeof (symbols));
+	ht_up_free (kernel_syms_by_addr);
+	RVecRBinSymbol_swap (&bf->bo->symbols_vec, &symbols);
+	RVecRBinSymbol_fini (&symbols);
 
 	return true;
 }
@@ -1502,13 +1496,12 @@ typedef struct _r_sysent {
 	ut16 sy_arg_bytes;
 } RSysEnt;
 
-static RList *resolve_syscalls(RKernelCacheObj *obj, ut64 enosys_addr) {
+static void resolve_syscalls(RKernelCacheObj *obj, ut64 enosys_addr, RVecRBinSymbol *symbols) {
 	const RVecSection *sections = MACH0_(load_sections) (obj->mach0);
 	if (!sections) {
-		return NULL;
+		return;
 	}
 
-	RList *syscalls = NULL;
 	RSyscall *syscall = NULL;
 	ut8 *data_const = NULL;
 	ut64 data_const_offset = 0, data_const_size = 0, data_const_vaddr = 0;
@@ -1597,8 +1590,7 @@ static RList *resolve_syscalls(RKernelCacheObj *obj, ut64 enosys_addr) {
 		}
 	}
 
-	syscalls = r_list_newf (r_bin_symbol_free);
-	if (!syscalls) {
+	if (array_offset > (ut64)(end - cursor)) {
 		goto beach;
 	}
 
@@ -1607,59 +1599,45 @@ static RList *resolve_syscalls(RKernelCacheObj *obj, ut64 enosys_addr) {
 		goto beach;
 	}
 	r_syscall_setup (syscall, "arm", 64, NULL, "ios");
-	if (!syscall->db) {
-		r_syscall_free (syscall);
+	if (!syscall->db || !reserve_symbol_slots (symbols, 1)) {
 		goto beach;
 	}
 
-	ut64 sysent_vaddr = cursor - data_const + data_const_vaddr;
-
-	RBinSymbol *sym = R_NEW0 (RBinSymbol);
+	RBinSymbol *sym = RVecRBinSymbol_emplace_back (symbols);
 	sym->name = r_bin_name_new ("sysent");
-	sym->vaddr = sysent_vaddr;
+	sym->vaddr = cursor - data_const + data_const_vaddr;
 	sym->paddr = cursor - data_const + data_const_offset;
-	sym->attr.size = 0;
 	sym->forwarder = "NONE";
 	sym->bind = "GLOBAL";
 	sym->type = "OBJECT";
-	r_list_append (syscalls, sym);
 
 	int i = 1;
-	if (cursor + array_offset > end) {
-		goto beach;
-	}
 	cursor += array_offset;
 	int num_syscalls = sdb_count (syscall->db);
 	while (cursor + sizeof (RSysEnt) <= end && i < num_syscalls) {
 		ut64 addr = K_PPTR (r_read_le64 (cursor));
 		RSyscallItem *item = r_syscall_get (syscall, i, 0x80);
 		if (item && item->name) {
-			RBinSymbol *sym = R_NEW0 (RBinSymbol);
+			if (!reserve_symbol_slots (symbols, 1)) {
+				r_syscall_item_free (item);
+				break;
+			}
+			RBinSymbol *sym = RVecRBinSymbol_emplace_back (symbols);
 			sym->name = r_bin_name_new_from (r_str_newf ("syscall.%d.%s", i, item->name));
 			sym->vaddr = addr;
 			sym->paddr = addr;
-			sym->attr.size = 0;
 			sym->forwarder = "NONE";
 			sym->bind = "GLOBAL";
 			sym->type = "FUNC";
-			r_list_append (syscalls, sym);
 		}
 		r_syscall_item_free (item);
 		cursor += sizeof (RSysEnt);
 		i++;
 	}
 
-	r_syscall_free (syscall);
-	R_FREE (data_const);
-	return syscalls;
-
 beach:
 	r_syscall_free (syscall);
-	if (syscalls) {
-		r_list_free (syscalls);
-	}
-	R_FREE (data_const);
-	return NULL;
+	free (data_const);
 }
 
 #define K_MIG_SUBSYSTEM_SIZE (4 * 8)
@@ -1682,14 +1660,13 @@ static HtPP *mig_hash_new(void) {
 	return hash;
 }
 
-static RList *resolve_mig_subsystem(RKernelCacheObj *obj) {
+static void resolve_mig_subsystem(RKernelCacheObj *obj, RVecRBinSymbol *symbols) {
 	const RVecSection *sections = MACH0_(load_sections) (obj->mach0);
 	if (!sections) {
-		return NULL;
+		return;
 	}
 
 	HtPP *mig_hash = NULL;
-	RList *subsystem = NULL;
 	ut8 *data_const = NULL;
 	ut64 data_const_offset = 0, data_const_size = 0, data_const_vaddr = 0;
 	ut64 text_exec_offset = 0, text_exec_size = 0, text_exec_vaddr = 0;
@@ -1711,7 +1688,7 @@ static RList *resolve_mig_subsystem(RKernelCacheObj *obj) {
 		}
 	}
 	if (incomplete) {
-		return NULL;
+		return;
 	}
 
 	if (!data_const_offset || !data_const_size || !data_const_vaddr ||
@@ -1727,11 +1704,6 @@ static RList *resolve_mig_subsystem(RKernelCacheObj *obj) {
 		goto beach;
 	}
 
-	subsystem = r_list_newf (r_bin_symbol_free);
-	if (!subsystem) {
-		goto beach;
-	}
-
 	mig_hash = mig_hash_new ();
 	if (!mig_hash) {
 		goto beach;
@@ -1739,7 +1711,7 @@ static RList *resolve_mig_subsystem(RKernelCacheObj *obj) {
 
 	ut8 *cursor = data_const;
 	ut8 *end = data_const + data_const_size;
-	while (cursor + 16 <= end) {
+	while (end - cursor >= 16) {
 		ut64 subs_p = K_PPTR (r_read_le64 (cursor));
 		if (subs_p < text_exec_vaddr || subs_p >= text_exec_vaddr + text_exec_size) {
 			cursor += 8;
@@ -1752,86 +1724,60 @@ static RList *resolve_mig_subsystem(RKernelCacheObj *obj) {
 			continue;
 		}
 
-		ut32 n_routines = (subs_max_idx - subs_min_idx);
-		ut64 *routines = (ut64 *)calloc (n_routines, sizeof (ut64));
-		if (!routines) {
-			goto beach;
-		}
-		ut8 *array_cursor = cursor + K_MIG_SUBSYSTEM_SIZE;
-		ut32 array_size = n_routines * K_MIG_ROUTINE_SIZE;
-		if (array_cursor >= end || array_size > (size_t)(end - array_cursor)) {
-			free (routines);
+		const ut32 n_routines = subs_max_idx - subs_min_idx;
+		const size_t subsystem_size = K_MIG_SUBSYSTEM_SIZE + n_routines * K_MIG_ROUTINE_SIZE;
+		if (subsystem_size > (size_t)(end - cursor)) {
 			cursor += 16;
 			continue;
 		}
-		ut8 *end_array = R_MIN (array_cursor + array_size, end);
-		bool is_consistent = true;
-		int idx = 0;
-		while (array_cursor + K_MIG_ROUTINE_SIZE <= end_array) {
-			ut64 should_be_null = r_read_le64 (array_cursor);
-			if (should_be_null != 0) {
-				is_consistent = false;
+		const ut8 *array_cursor = cursor + K_MIG_SUBSYSTEM_SIZE;
+		ut64 routines[K_MIG_MAX_ROUTINES];
+		size_t routine_count = 0;
+		ut32 idx;
+		for (idx = 0; idx < n_routines; idx++, array_cursor += K_MIG_ROUTINE_SIZE) {
+			if (r_read_le64 (array_cursor)) {
 				break;
 			}
 
 			ut64 routine_p = K_PPTR (r_read_le64 (array_cursor + 8));
-			if (routine_p != 0 && (routine_p < text_exec_vaddr || routine_p >= text_exec_vaddr + text_exec_size)) {
-				is_consistent = false;
+			if (routine_p && (routine_p < text_exec_vaddr || routine_p >= text_exec_vaddr + text_exec_size)) {
 				break;
 			}
-
-			routines[idx++] = routine_p;
-			array_cursor += K_MIG_ROUTINE_SIZE;
+			routines[idx] = routine_p;
+			routine_count += !!routine_p;
+		}
+		if (idx != n_routines) {
+			cursor += 8;
+			continue;
+		}
+		if (!reserve_symbol_slots (symbols, routine_count)) {
+			goto beach;
 		}
 
-		if (is_consistent) {
-			for (idx = 0; idx < n_routines; idx++) {
-				ut64 routine_p = routines[idx];
-				if (!routine_p) {
-					continue;
-				}
-
-				RBinSymbol *sym = R_NEW0 (RBinSymbol);
-				int num = idx + subs_min_idx;
-				bool found = false;
-				r_strf_var (key, 32, "%d", num);
-				const char *name = sdb_ht_find (mig_hash, key, &found);
-				if (found && name && *name) {
-					sym->name = r_bin_name_new_from (r_str_newf ("mig.%d.%s", num, name));
-				} else {
-					sym->name = r_bin_name_new_from (r_str_newf ("mig.%d", num));
-				}
-
-				sym->vaddr = routine_p;
-				sym->paddr = sym->vaddr - text_exec_vaddr + text_exec_offset;
-				sym->attr.size = 0;
-				sym->forwarder = "NONE";
-				sym->bind = "GLOBAL";
-				sym->type = "OBJECT";
-				r_list_append (subsystem, sym);
+		for (idx = 0; idx < n_routines; idx++) {
+			const ut64 routine_p = routines[idx];
+			if (!routine_p) {
+				continue;
 			}
 
-			cursor += K_MIG_SUBSYSTEM_SIZE + n_routines * K_MIG_ROUTINE_SIZE;
-		} else {
-			cursor += 8;
+			RBinSymbol *sym = RVecRBinSymbol_emplace_back (symbols);
+			int num = idx + subs_min_idx;
+			r_strf_var (key, 32, "%d", num);
+			const char *name = sdb_ht_find (mig_hash, key, NULL);
+			sym->name = r_bin_name_new_from (R_STR_ISNOTEMPTY (name)
+				? r_str_newf ("mig.%d.%s", num, name): r_str_newf ("mig.%d", num));
+			sym->vaddr = routine_p;
+			sym->paddr = routine_p - text_exec_vaddr + text_exec_offset;
+			sym->forwarder = "NONE";
+			sym->bind = "GLOBAL";
+			sym->type = "OBJECT";
 		}
-
-		R_FREE (routines);
+		cursor += subsystem_size;
 	}
-
-	sdb_ht_free (mig_hash);
-	R_FREE (data_const);
-	return subsystem;
 
 beach:
-	if (subsystem) {
-		r_list_free (subsystem);
-	}
-	if (mig_hash) {
-		sdb_ht_free (mig_hash);
-	}
-	R_FREE (data_const);
-	return NULL;
+	sdb_ht_free (mig_hash);
+	free (data_const);
 }
 
 static ut64 extract_addr_from_code(const ut8 *arm64_code, ut64 vaddr) {
@@ -1855,7 +1801,7 @@ static ut64 extract_addr_from_code(const ut8 *arm64_code, ut64 vaddr) {
 	return adrp_base + add_imm;
 }
 
-static void symbols_from_stubs_vec(RVecRBinSymbol *symbols, RBinFile *bf, HtPP *kernel_syms_by_addr, RKext *kext, int ordinal) {
+static void symbols_from_stubs_vec(RVecRBinSymbol *symbols, RBinFile *bf, HtUP *kernel_syms_by_addr, RKext *kext) {
 	RKernelCacheObj *obj = (RKernelCacheObj *)bf->bo->bin_obj;
 	RStubsInfo *stubs_info = get_stubs_info (kext->mach0, kext->range.offset, obj);
 	if (!stubs_info) {
@@ -1864,6 +1810,7 @@ static void symbols_from_stubs_vec(RVecRBinSymbol *symbols, RBinFile *bf, HtPP *
 	RBuffer *cache_buf = obj->cache_buf;
 	ut64 stubs_cursor = stubs_info->stubs.offset;
 	ut64 stubs_end = stubs_cursor + stubs_info->stubs.size;
+	ut32 ordinal = RVecRBinSymbol_length (symbols);
 
 	for (; stubs_cursor < stubs_end; stubs_cursor += 12) {
 		ut8 arm64_code[8];
@@ -1891,12 +1838,13 @@ static void symbols_from_stubs_vec(RVecRBinSymbol *symbols, RBinFile *bf, HtPP *
 				target_addr = addr;
 			}
 
-			r_strf_var (key, 32, "%" PFMT64x, addr);
-			const char *name = sdb_ht_find (kernel_syms_by_addr, key, &found);
+			const char *name = ht_up_find (kernel_syms_by_addr, addr, &found);
 
 			if (found) {
-				/* coverity[leaked_storage] ownership transferred into subsystem list */
-				RBinSymbol *sym = R_NEW0 (RBinSymbol);
+				if (!reserve_symbol_slots (symbols, 1)) {
+					goto beach;
+				}
+				RBinSymbol *sym = RVecRBinSymbol_emplace_back (symbols);
 				sym->name = r_bin_name_new_from (r_str_newf ("stub.%s", name));
 				sym->vaddr = vaddr;
 				sym->paddr = stubs_cursor;
@@ -1905,8 +1853,6 @@ static void symbols_from_stubs_vec(RVecRBinSymbol *symbols, RBinFile *bf, HtPP *
 				sym->bind = "LOCAL";
 				sym->type = "FUNC";
 				sym->ordinal = ordinal++;
-				RVecRBinSymbol_push_back (symbols, sym);
-				free (sym);
 				break;
 			}
 
@@ -1923,7 +1869,10 @@ static void symbols_from_stubs_vec(RVecRBinSymbol *symbols, RBinFile *bf, HtPP *
 			continue;
 		}
 
-		RBinSymbol *remote_sym = R_NEW0 (RBinSymbol);
+		if (!reserve_symbol_slots (symbols, 2)) {
+			break;
+		}
+		RBinSymbol *remote_sym = RVecRBinSymbol_emplace_back (symbols);
 		remote_sym->name = r_bin_name_new_from (
 			r_str_newf ("exp.%s.0x%" PFMT64x, kext_short_name (remote_kext), target_addr));
 		remote_sym->vaddr = target_addr;
@@ -1933,10 +1882,8 @@ static void symbols_from_stubs_vec(RVecRBinSymbol *symbols, RBinFile *bf, HtPP *
 		remote_sym->bind = "GLOBAL";
 		remote_sym->type = "FUNC";
 		remote_sym->ordinal = ordinal++;
-		RVecRBinSymbol_push_back (symbols, remote_sym);
-		free (remote_sym);
 
-		RBinSymbol *local_sym = R_NEW0 (RBinSymbol);
+		RBinSymbol *local_sym = RVecRBinSymbol_emplace_back (symbols);
 		local_sym->name = r_bin_name_new_from (r_str_newf ("stub.%s.0x%" PFMT64x, kext_short_name (remote_kext), target_addr));
 		local_sym->vaddr = vaddr;
 		local_sym->paddr = stubs_cursor;
@@ -1945,11 +1892,10 @@ static void symbols_from_stubs_vec(RVecRBinSymbol *symbols, RBinFile *bf, HtPP *
 		local_sym->bind = "GLOBAL";
 		local_sym->type = "FUNC";
 		local_sym->ordinal = ordinal++;
-		RVecRBinSymbol_push_back (symbols, local_sym);
-		free (local_sym);
 	}
 
-	R_FREE (stubs_info);
+beach:
+	free (stubs_info);
 }
 
 static RStubsInfo *get_stubs_info(struct MACH0_(obj_t) * mach0, ut64 paddr, RKernelCacheObj *obj) {
@@ -1995,8 +1941,11 @@ static RList *resolve_iokit_classes(RVecRBinSymbol *symbols, ut64 start_offset, 
 	RListIter *it;
 	RIOKitClass *c;
 	r_list_foreach (classes, it, c) {
-		/* coverity[leaked_storage] ownership transferred into symbols vector */
-		RBinSymbol *sym = R_NEW0 (RBinSymbol);
+		const size_t count = 1 + !!c->vt.instance.va + !!c->vt.metaclass.va;
+		if (!reserve_symbol_slots (symbols, count)) {
+			break;
+		}
+		RBinSymbol *sym = RVecRBinSymbol_emplace_back (symbols);
 		sym->name = r_bin_name_new_from (r_str_newf ("%s::gMetaClass", c->name));
 		sym->vaddr = c->meta_va;
 		sym->paddr = c->meta_va - kext->pa2va_exec;
@@ -2004,13 +1953,10 @@ static RList *resolve_iokit_classes(RVecRBinSymbol *symbols, ut64 start_offset, 
 		sym->forwarder = "NONE";
 		sym->bind = "GLOBAL";
 		sym->type = "OBJECT";
-		sym->ordinal = RVecRBinSymbol_length (symbols);
-		RVecRBinSymbol_push_back (symbols, sym);
-		free (sym);
+		sym->ordinal = RVecRBinSymbol_length (symbols) - 1;
 
 		if (c->vt.instance.va) {
-			/* coverity[leaked_storage] ownership transferred into symbols vector */
-			RBinSymbol *vsym = R_NEW0 (RBinSymbol);
+			RBinSymbol *vsym = RVecRBinSymbol_emplace_back (symbols);
 			vsym->name = r_bin_name_new_from (r_str_newf ("%s::vtable", c->name));
 			vsym->vaddr = c->vt.instance.va;
 			vsym->paddr = c->vt.instance.va - kext->pa2va_exec;
@@ -2022,14 +1968,11 @@ static RList *resolve_iokit_classes(RVecRBinSymbol *symbols, ut64 start_offset, 
 			vsym->forwarder = "NONE";
 			vsym->bind = "GLOBAL";
 			vsym->type = "OBJECT";
-			vsym->ordinal = RVecRBinSymbol_length (symbols);
-			RVecRBinSymbol_push_back (symbols, vsym);
-			free (vsym);
+			vsym->ordinal = RVecRBinSymbol_length (symbols) - 1;
 		}
 
 		if (c->vt.metaclass.va) {
-			/* coverity[leaked_storage] ownership transferred into symbols vector */
-			RBinSymbol *msym = R_NEW0 (RBinSymbol);
+			RBinSymbol *msym = RVecRBinSymbol_emplace_back (symbols);
 			msym->name = r_bin_name_new_from (r_str_newf ("%s::MetaClass::vtable", c->name));
 			msym->vaddr = c->vt.metaclass.va;
 			msym->paddr = c->vt.metaclass.va - kext->pa2va_exec;
@@ -2041,9 +1984,7 @@ static RList *resolve_iokit_classes(RVecRBinSymbol *symbols, ut64 start_offset, 
 			msym->forwarder = "NONE";
 			msym->bind = "GLOBAL";
 			msym->type = "OBJECT";
-			msym->ordinal = RVecRBinSymbol_length (symbols);
-			RVecRBinSymbol_push_back (symbols, msym);
-			free (msym);
+			msym->ordinal = RVecRBinSymbol_length (symbols) - 1;
 		}
 	}
 
