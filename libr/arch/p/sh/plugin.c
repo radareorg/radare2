@@ -17,7 +17,7 @@
 */
 
 #define BIT_32(x)	x",0x80000000,&"
-#define S16_EXT(x)	x",DUP,0x8000,&,?{,0xFFFFFFFFFFFF0000,|,}"
+#define S16_EXT(x)	x",0xFFFF,&,DUP,0x8000,&,?{,0xFFFFFFFFFFFF0000,|,}"
 #define S32_EXT(x)	x",DUP,0x80000000,&,?{,0xFFFFFFFF00000000,|,}"
 #define IS_T	"sr,0x1,&,"
 #define SET_T	"0x1,sr,|="

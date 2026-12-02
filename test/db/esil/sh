@@ -1028,3 +1028,54 @@ EXPECT=<<EOF
 0x00012345
 EOF
 RUN
+
+NAME=MULS.W Rm,Rn ignores the upper halves
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+dr r1=0xed30183c
+dr r2=2
+wx 0x212f
+aes
+dr? macl
+EOF
+EXPECT=<<EOF
+0x00003078
+EOF
+RUN
+
+NAME=MULS.W Rm,Rn of zero low half is zero
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+dr r1=0xffff
+dr r2=0x80000000
+wx 0x212f
+aes
+dr? macl
+EOF
+EXPECT=<<EOF
+0x00000000
+EOF
+RUN
+
+NAME=MULS.W Rm,Rn multiplies as signed words
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+dr r1=0x8000
+dr r2=0xffff
+wx 0x212f
+aes
+dr? macl
+EOF
+EXPECT=<<EOF
+0x00008000
+EOF
+RUN
