@@ -1176,6 +1176,66 @@ static ut32 lsop(ArmOp *op, int k, ut64 addr) {
 	return data;
 }
 
+// Load/store exclusive and acquire/release: ldxr, ldaxr, ldar, stxr, stlxr, stlr with an optional b or h suffix
+static ut32 excl(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	static const struct {
+		const char *name;
+		ut32 code;
+		bool status; // stxr and stlxr have a status register first
+	} forms[] = {
+		{ "ldxr", 0x085f7c00, false },
+		{ "ldaxr", 0x085ffc00, false },
+		{ "ldar", 0x08dffc00, false },
+		{ "stxr", 0x08007c00, true },
+		{ "stlxr", 0x0800fc00, true },
+		{ "stlr", 0x089ffc00, false },
+		{ NULL, 0, false }
+	};
+	const char *m = op->mnemonic;
+	const size_t len = strlen (m);
+	char sfx = 0;
+	int i;
+	for (i = 0; forms[i].name; i++) {
+		const size_t n = strlen (forms[i].name);
+		if (!strncmp (m, forms[i].name, n)) {
+			if (len == n) {
+				break;
+			}
+			if (len == n + 1 && (m[n] == 'b' || m[n] == 'h')) {
+				sfx = m[n];
+				break;
+			}
+		}
+	}
+	if (!forms[i].name) {
+		return UT32_MAX;
+	}
+	const int base = forms[i].status? 2: 1;
+	check_cond (op->operands_count == base + 1);
+	check_cond (op->operands[base - 1].type == ARM_GPR);
+	check_cond (op->operands[base].type == ARM_GPR);
+	check_cond (op->operands[base].reg_type & ARM_REG64);
+	ut32 code = forms[i].code;
+	const ut32 rt = op->operands[base - 1].reg & 0x1f;
+	if (sfx) {
+		check_cond (op->operands[base - 1].reg_type & ARM_REG32);
+		code |= sfx == 'h'? 0x40000000: 0;
+	} else if (op->operands[base - 1].reg_type & ARM_REG64) {
+		code |= 0xc0000000;
+	} else {
+		check_cond (op->operands[base - 1].reg_type & ARM_REG32);
+		code |= 0x80000000;
+	}
+	if (forms[i].status) {
+		check_cond (op->operands[0].type == ARM_GPR && (op->operands[0].reg_type & ARM_REG32));
+		code |= (op->operands[0].reg & 0x1f) << 16;
+	}
+	code |= (op->operands[base].reg & 0x1f) << 5;
+	code |= rt;
+	return r_swap_ut32 (code);
+}
+
 static ut32 branch(ArmOp *op, int k) {
 	ut32 data = UT32_MAX;
 	if (k == 0x14 || k == 0x94) {
@@ -2230,6 +2290,9 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = sxt (&ops);
 	} else if (r_str_startswith (str, "tb")) {
 		*op = tb (&ops);
+	} else if (r_str_startswith (str, "ldxr") || r_str_startswith (str, "ldaxr") || r_str_startswith (str, "ldar")
+			|| r_str_startswith (str, "stxr") || r_str_startswith (str, "stlxr") || r_str_startswith (str, "stlr")) {
+		*op = excl (&ops);
 	} else if (r_str_startswith (str, "ldrb")) {
 		*op = lsop (&ops, 0x00004038, -1);
 	} else if (r_str_startswith (str, "ldrh")) {
