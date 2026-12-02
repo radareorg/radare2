@@ -210,7 +210,7 @@ static bool sections_vec(RBinFile *bf) {
 }
 
 static RList *entries(RBinFile *bf) {
-	RList *ret = r_list_new ();
+	RList *ret = r_list_newf (free);
 	if (!ret) {
 		return NULL;
 	}
