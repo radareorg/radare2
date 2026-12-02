@@ -102,8 +102,90 @@ static R_PRINTF_CHECK(2, 3) void settxtf(EvmOp *op, const char *fmt, ...) {
 	}
 }
 
+static bool evm_parse_index(const char *digits, int min, int max, int *index) {
+	if (!*digits || strlen (digits) > 2 || (digits[0] == '0' && digits[1])) {
+		return false;
+	}
+	int n = 0;
+	for (; *digits; digits++) {
+		if (*digits < '0' || *digits > '9') {
+			return false;
+		}
+		n = n * 10 + (*digits - '0');
+	}
+	*index = n;
+	return n >= min && n <= max;
+}
+
+static int evm_hex_nibble(char c) {
+	if (c >= '0' && c <= '9') {
+		return c - '0';
+	}
+	if (c >= 'a' && c <= 'f') {
+		return c - 'a' + 10;
+	}
+	if (c >= 'A' && c <= 'F') {
+		return c - 'A' + 10;
+	}
+	return -1;
+}
+
+// pushN takes a 0x hex immediate of at most N bytes, left padded with zeros
+static int evm_asm_push(const char *args, int size, ut8 *buf, int buf_len) {
+	if (buf_len < size + 1 || strncmp (args, " 0x", 3)) {
+		return -1;
+	}
+	const char *hex = args + 3;
+	int digits = strlen (hex);
+	if (digits < 1 || digits > size * 2) {
+		return -1;
+	}
+	memset (buf + 1, 0, size);
+	int i;
+	for (i = 0; i < digits; i++) {
+		const int nibble = evm_hex_nibble (hex[digits - 1 - i]);
+		if (nibble < 0) {
+			return -1;
+		}
+		buf[size - i / 2] |= nibble << ((i & 1) * 4);
+	}
+	buf[0] = EVM_OP_PUSH1 + size - 1;
+	return size + 1;
+}
+
+static int evm_asm_family(const char *str, ut8 *buf, int buf_len) {
+	int n;
+	if (buf_len < 1) {
+		return -1;
+	}
+	if (!strncmp (str, "push", 4)) {
+		const char *digits = str + 4;
+		const char *args = digits + strspn (digits, "0123456789");
+		char num[4];
+		const size_t numlen = args - digits;
+		if (numlen < 1 || numlen > 2) {
+			return -1;
+		}
+		memcpy (num, digits, numlen);
+		num[numlen] = 0;
+		if (evm_parse_index (num, 1, 32, &n)) {
+			return evm_asm_push (args, n, buf, buf_len);
+		}
+	} else if (!strncmp (str, "dup", 3) && evm_parse_index (str + 3, 1, 16, &n)) {
+		buf[0] = EVM_OP_DUP1 + n - 1;
+		return 1;
+	} else if (!strncmp (str, "swap", 4) && evm_parse_index (str + 4, 1, 16, &n)) {
+		buf[0] = EVM_OP_SWAP1 + n - 1;
+		return 1;
+	} else if (!strncmp (str, "log", 3) && evm_parse_index (str + 3, 0, 4, &n)) {
+		buf[0] = EVM_OP_LOG0 + n;
+		return 1;
+	}
+	return -1;
+}
+
 int evm_asm(const char *str, ut8 *buf, int buf_len) {
-	int i, len = -1;
+	int i;
 	for (i = 0; i < 0xff; i++) {
 		const EvmOpDef *opdef = &opcodes[i];
 		if (opdef->txt) {
@@ -114,8 +196,7 @@ int evm_asm(const char *str, ut8 *buf, int buf_len) {
 			}
 		}
 	}
-	// TODO: add support for: push, swap, dup, log
-	return len;
+	return evm_asm_family (str, buf, buf_len);
 }
 
 int evm_dis(EvmOp *op, const unsigned char *buf, int buf_len) {
