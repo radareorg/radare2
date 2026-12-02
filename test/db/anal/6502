@@ -335,3 +335,92 @@ ne
 eq
 EOF
 RUN
+
+NAME=6502 cycle counts distinguish reads, writes and read-modify-write
+FILE=hex://a6100a2c0220841096108d00809dff8099ff8091101eff8067ff73ff
+ARGS=-a 6502
+CMDS=ao 12~^cycles:
+EXPECT=<<EOF
+cycles: 3
+cycles: 2
+cycles: 4
+cycles: 3
+cycles: 4
+cycles: 4
+cycles: 5
+cycles: 5
+cycles: 6
+cycles: 7
+cycles: 5
+cycles: 8
+EOF
+RUN
+
+NAME=6502 branch timing compares the target with the wrapped next PC
+FILE=malloc://0x10000
+ARGS=-a 6502
+CMDS=<<EOF
+wx d000 @0x00fe
+wx d0fe @0x01fe
+wx d002 @0x03fc
+wx d0fe @0xfffe
+ao @0x00fe~cycles
+ao @0x01fe~cycles
+ao @0x03fc~cycles
+ao @0xfffe~cycles
+EOF
+EXPECT=<<EOF
+cycles: 3
+failcycles: 2
+cycles: 4
+failcycles: 2
+cycles: 4
+failcycles: 2
+cycles: 4
+failcycles: 2
+EOF
+RUN
+
+NAME=6502 cycle analysis charges each branch path
+FILE=hex://d001eaa900
+ARGS=-a 6502
+CMDS=aoc 2~^after
+EXPECT=<<EOF
+after 3 cycles: lda #0x00
+after 2 cycles: nop
+EOF
+RUN
+
+NAME=6502 indexed reads expose possible page-crossing cycles
+FILE=hex://bdff12bd0012beff12b1101cff129dff121eff129110
+ARGS=-a 6502
+CMDS=<<EOF
+ao 8~^cycles:
+aoj @0~{[0].opex.page_cross_cycles}
+aoj @3~page_cross_cycles~?
+aoj @6~{[0].opex.page_cross_cycles}
+aoj @9~{[0].opex.page_cross_cycles}
+aoj @11~{[0].opex.page_cross_cycles}
+aoj @14~page_cross_cycles~?
+aoj @17~page_cross_cycles~?
+aoj @20~page_cross_cycles~?
+EOF
+EXPECT=<<EOF
+cycles: 4
+cycles: 4
+cycles: 4
+cycles: 5
+cycles: 4
+cycles: 5
+cycles: 7
+cycles: 6
+1
+0
+1
+1
+1
+0
+0
+0
+EOF
+RUN

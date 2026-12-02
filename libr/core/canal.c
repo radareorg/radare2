@@ -5650,6 +5650,7 @@ R_API RList* r_core_anal_cycles(RCore *core, int ccl) {
 				r_list_push (cf->hooks, ch);
 				ch = NULL;
 				addr = op->jump;
+				ccl -= op->cycles;
 				if (verbose) {
 					loganal (op->addr, addr, depth);
 				}
