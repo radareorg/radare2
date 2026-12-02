@@ -29,7 +29,7 @@ a "ldmdbeQ r2, {r0, r1}" 03001209
 a "ldmeq r3, {r0, r1, r2, r3}" 0f009308
 a "ldmeq r5, {r0, r1, r2}" 07009508
 a "ldmeq r6, {r0, r1}" 03009608
-aB "ldrbeq r5, [r7, -1]" 01505705
+a "ldrbeq r5, [r7, -1]" 01505705
 aB "ldrne r2, [r3, ip]" dc208311
 a "ldreq r0, [fp, -180]" b4001b05
 a "ldrheq r0, [r3, r0]" b0009301
@@ -125,6 +125,19 @@ a "strb r2, [r3, r4]" 0420c3e7
 a "strb r2, [r3, 6]" 0620c3e5
 a "strbt r3, [r7]" 0030e7e4
 a "strbt r1, [r2]" 0010e2e4
+ad "ldrb r0, [r1]" 0000d1e5
+ad "ldrb r2, [r3, 4]" 0420d3e5
+ad "ldrb r2, [r3, -4]" 042053e5
+ad "ldrb r0, [r1], 4" 0400d1e4
+ad "ldrb r0, [r1, 4]!" 0400f1e5
+ad "ldrb r0, [r1, r2]" 0200d1e7
+ad "ldrb r0, [r1], r2" 0200d1e6
+ad "ldrb r0, [r1, r2, lsl 2]" 0201d1e7
+ad "ldrbt r0, [r1], 4" 0400f1e4
+ad "ldrt r0, [r1], 4" 0400b1e4
+ad "strt r0, [r1], 4" 0400a1e4
+ad "strb r0, [r1], 4" 0400c1e4
+ad "strb r0, [r1], r2" 0200c1e6
 a "strd r6, r7, [r7, 86]" f665c7e1
 a "strd r2, r3, [r3]" f020c3e1
 a "strexb r2, r5, [r6]" 952fc6e1
