@@ -82,3 +82,29 @@ EXPECT=<<EOF
 0x00133742
 EOF
 RUN
+
+NAME=riscv32 atomics return the old word and store the result
+FILE=malloc://0x100
+ARGS=-a riscv -b 32
+CMDS=<<EOF
+wx 2f25b608 2f25b6e0
+aei
+aeim
+ar a2=0x80
+ar a1=0x1234
+wv4 0xfffffffe @ 0x80
+aes
+ar a0
+p8 4 @ 0x80
+ar a1=0xffffffff
+aes
+ar a0
+p8 4 @ 0x80
+EOF
+EXPECT=<<EOF
+0xfffffffe
+34120000
+0x00001234
+ffffffff
+EOF
+RUN
