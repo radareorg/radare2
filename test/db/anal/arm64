@@ -1732,6 +1732,7 @@ wx 4310c1a8431041a840044169c0035fd6
 # A literal LDR at 0x10 has a real reference to zero.
 wx 80ffff58c0035fd6 @ 0x10
 ao 3~^type
+/aij 8
 af
 ax~?
 af @ 0x10
@@ -1741,6 +1742,7 @@ EXPECT=<<EOF
 type: load
 type: load
 type: load
+[{"addr":8,"len":4,"code":"ldpsw x0, x1, [x2, 8]"}]
 0
 0x10 > DATA:r-- > 0x0
 EOF

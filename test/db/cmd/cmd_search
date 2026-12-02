@@ -244,7 +244,12 @@ RUN
 
 NAME=/ai arm64 finding immediates
 FILE=bins/mach0/BatteryLife.arm_64.1
-CMDS=/ai 0x100
+CMDS=<<EOF
+# Search the code section without interpreting other mapped bytes as instructions.
+s 0x100007d4c
+e search.in=bin.section
+/ai 0x100
+EOF
 EXPECT=<<EOF
 0x100007d4c             168140f9  ldr x22, [x8, 0x100]
 0x100008a78             198140f9  ldr x25, [x8, 0x100]
