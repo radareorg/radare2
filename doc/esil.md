@@ -43,6 +43,17 @@ You can evaluate a string using this command:
 The double quote tells the command parser to ignore the rest of the line, it's handy
 to avoid undesired effects when not escaping the `|` or `>` operators.
 
+With `asm.arch=6502`, initialize ESIL with `aei` and deliver an event at
+the current CPU PC using its vector address.
+
+```text
+ae 0xfffc,$ @r:PC
+ae 0xfffe,$ @r:PC
+ae 0xfffa,$ @r:PC
+```
+
+In order, these issue reset, IRQ, and NMI. Masked IRQs leave the CPU state unchanged.
+
 ### Debugging ESIL
 
 In visual mode, `V`, one can iterate through the instructions via the `s` (step) key

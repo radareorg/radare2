@@ -880,13 +880,76 @@ static char *regs(RArchSession *as) {
 	return strdup (p);
 }
 
+enum {
+	VECTOR_NMI = 0xfffa,
+	VECTOR_RESET = 0xfffc,
+	VECTOR_IRQ = 0xfffe,
+};
+
+static bool esil_interrupt(REsil *esil, ut32 vector, void *user) {
+	ut64 flags, sp;
+	if (!r_esil_reg_read (esil, "flags", &flags, NULL)) {
+		return false;
+	}
+	if (vector == VECTOR_IRQ && (flags & 4)) {
+		return true;
+	}
+	ut8 target[2];
+	if (!r_esil_mem_read (esil, vector, target, sizeof (target))
+			|| !r_esil_reg_read (esil, "sp", &sp, NULL)) {
+		return false;
+	}
+	ut8 offset = sp;
+	if (vector == VECTOR_RESET) {
+		offset -= 3;
+		if (!r_esil_reg_write (esil, "sp", offset)) {
+			return false;
+		}
+	} else {
+		ut64 pc;
+		if (!r_esil_reg_read (esil, "pc", &pc, NULL)) {
+			return false;
+		}
+		// Interrupts push bit 5 set and the software break bit clear.
+		const ut8 frame[] = { pc >> 8, pc, (flags & 0xcf) | 0x20 };
+		size_t i;
+		for (i = 0; i < sizeof (frame); i++) {
+			if (!r_esil_mem_write (esil, 0x100 + offset, frame + i, 1)) {
+				return false;
+			}
+			offset--;
+			if (!r_esil_reg_write (esil, "sp", offset)) {
+				return false;
+			}
+		}
+	}
+	return r_esil_reg_write (esil, "I", 1)
+		&& r_esil_reg_write (esil, "pc", r_read_le16 (target));
+}
+
+static void esil_unregister(REsil *esil) {
+	r_esil_del_op (esil, "BCD6502");
+	r_esil_del_interrupt (esil, VECTOR_NMI);
+	r_esil_del_interrupt (esil, VECTOR_RESET);
+	r_esil_del_interrupt (esil, VECTOR_IRQ);
+}
+
 static bool esil_cb(RArchSession *as, REsil *esil, RArchEsilAction action) {
 	switch (action) {
 	case R_ARCH_ESIL_ACTION_INIT:
-		return r_esil_set_op (esil, "BCD6502", esil_bcd, 0, 2,
-			R_ESIL_OP_TYPE_MATH | R_ESIL_OP_TYPE_REG_WRITE, "NMOS decimal ADC/SBC");
+		if (r_esil_set_op (esil, "BCD6502", esil_bcd, 0, 2,
+				R_ESIL_OP_TYPE_MATH | R_ESIL_OP_TYPE_REG_WRITE, "NMOS decimal ADC/SBC")
+				&& r_esil_set_interrupt (esil, VECTOR_NMI, esil_interrupt, NULL)
+				&& r_esil_set_interrupt (esil, VECTOR_RESET, esil_interrupt, NULL)
+				&& r_esil_set_interrupt (esil, VECTOR_IRQ, esil_interrupt, NULL)) {
+			return true;
+		}
+		esil_unregister (esil);
+		return false;
+	case R_ARCH_ESIL_ACTION_RESET:
+		return esil_interrupt (esil, VECTOR_RESET, NULL);
 	case R_ARCH_ESIL_ACTION_FINI:
-		r_esil_del_op (esil, "BCD6502");
+		esil_unregister (esil);
 		return true;
 	default:
 		return false;
