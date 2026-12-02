@@ -1028,3 +1028,83 @@ EXPECT=<<EOF
 0x00012345
 EOF
 RUN
+NAME=DIV1 with Q clear and M clear
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 3124
+dr r1=0x80000000
+dr r2=0x12345678
+dr sr=0x0
+aes
+dr? r1
+dr? sr
+EOF
+EXPECT=<<EOF
+0xedcba988
+0x00000001
+EOF
+RUN
+
+NAME=DIV1 with Q set and M clear
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 3124
+dr r1=0x40000000
+dr r2=0x10
+dr sr=0x100
+aes
+dr? r1
+dr? sr
+EOF
+EXPECT=<<EOF
+0x80000010
+0x00000001
+EOF
+RUN
+
+NAME=DIV1 with Q clear and M set
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 3124
+dr r1=0x12345678
+dr r2=0x1000
+dr sr=0x200
+aes
+dr? r1
+dr? sr
+EOF
+EXPECT=<<EOF
+0x2468bcf0
+0x00000301
+EOF
+RUN
+
+NAME=DIV1 with Q set and M set, T set
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 3124
+dr r1=0x80000001
+dr r2=0x7
+dr sr=0x301
+aes
+dr? r1
+dr? sr
+EOF
+EXPECT=<<EOF
+0xfffffffc
+0x00000301
+EOF
+RUN
+
