@@ -351,10 +351,10 @@ ad "ld l, h" 6c
 ad "ld l, l" 6d
 ad "ld sp, 0x0000" 310000
 ad "ld sp, hl" f9
-d "ldd [hl], a" 32
-d "ldd a, [hl]" 3a
-d "ldi [hl], a" 22
-d "ldi a, [hl]" 2a
+ad "ldd [hl], a" 32
+ad "ldd a, [hl]" 3a
+ad "ldi [hl], a" 22
+ad "ldi a, [hl]" 2a
 ad "nop" 00
 ad "or 0x00" f600
 ad "or [hl]" b6
