@@ -1027,10 +1027,14 @@ static ut32 reglsop(ArmOp *op, int k) {
 static ut32 lsop(ArmOp *op, int k, ut64 addr) {
 	ut32 data = UT32_MAX;
 	int op_count = op->operands_count;
-	if (k == 0x00000098) { // ldrsw
-		if (op->operands[0].type & ARM_GPR && op->operands[1].type & ARM_CONSTANT) { // (literal)
+	bool ldr_literal = !strcmp (op->mnemonic, "ldr") && op->operands[0].type & ARM_GPR && op->operands[1].type & ARM_CONSTANT;
+	if (ldr_literal) {
+		k = (op->operands[0].reg_type & ARM_REG64)? 0x00000058: 0x00000018;
+	}
+	if (k == 0x00000098 || ldr_literal) { // ldrsw, ldr (literal)
+		if (op->operands[0].type & ARM_GPR && op->operands[1].type & ARM_CONSTANT) {
 			st64 offset = op->operands[1].immediate - addr;
-			check_cond (op->operands[0].reg_type & ARM_REG64);
+			check_cond (ldr_literal || op->operands[0].reg_type & ARM_REG64);
 			check_cond (!(offset & 0x3));
 			check_cond (-0x100000 <= offset && offset < 0x100000);
 			offset >>= 2;
@@ -2216,10 +2220,10 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = lsop (&ops, 0x00000078, -1);
 	} else if (r_str_startswith (str, "ldr")) {
 		*op = UT32_MAX;
-		if (!strstr (str, " w")) {
-			*op = lsop (&ops, 0x000040f8, -1);
+		if (!strstr (str, " w") || ops.operands[1].type & ARM_CONSTANT) {
+			*op = lsop (&ops, 0x000040f8, addr);
 		}
-		if (*op == UT32_MAX) {
+		if (*op == UT32_MAX && !(ops.operands[1].type & ARM_CONSTANT)) {
 			*op = reglsop (&ops, 0x000040f8);
 		}
 	} else if (r_str_startswith (str, "stur")) {
