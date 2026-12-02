@@ -15,7 +15,7 @@ static bool check(RBinFile *bf, RBuffer *b) {
 
 static RBinXtrData *get_the_meta(RBin *bin, RBuffer *buf) {
 	RBinXtrMetadata *meta = R_NEW0 (RBinXtrMetadata);
-	meta->machine = "mono";
+	meta->machine = strdup ("mono");
 	meta->type = "assembly";
 	meta->libname = NULL;
 	meta->xtr_type = "xalz";
@@ -34,6 +34,7 @@ static RBinXtrData *get_the_meta(RBin *bin, RBuffer *buf) {
 	if (obuf && outsize == osz) {
 		buf = r_buf_new_with_pointers (obuf, outsize, true);
 		RBinXtrData *res = r_bin_xtrdata_new (buf, 0, r_buf_size (buf), 0, meta);
+		r_unref (buf);
 		free (data);
 		return res;
 	}
