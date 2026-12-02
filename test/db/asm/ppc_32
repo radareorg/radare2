@@ -87,6 +87,19 @@ adE "xoris r3, r4, 0xff" 6c8300ff
 adE "andi. r3, r4, 0xff" 708300ff
 adE "andis. r3, r4, 0xff" 748300ff
 
+# Compares with a CR field and the logical forms
+aE "cmplwi r9, 0xcc89" 2809cc89
+aE "cmplwi cr1, r11, 0xc781" 288bc781
+aE "cmplwi cr4, r27, 0xe9cd" 2a1be9cd
+aE "cmpldi cr2, r5, 0x35d8" 292535d8
+aE "cmpwi cr5, r13, 0x4b8a" 2e8d4b8a
+aE "cmpwi cr6, r9, -0x7e52" 2f0981ae
+aE "cmplw r3, r4" 7c032040
+aE "cmplw cr3, r3, r4" 7d832040
+aE "cmpld r3, r4" 7c232040
+aE "cmpld cr2, r5, r6" 7d253040
+aE "cmpw cr2, r5, r6" 7d053000
+
 # Capstone 5 disassembly
 REQUIRE=cs5
 dE "beq 0x10" 41820010
