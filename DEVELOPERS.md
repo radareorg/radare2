@@ -43,7 +43,8 @@ completion, syntax highlighting, and other intelligent code analysis features.
 
 If you haven't built the project yet, you can do the following:
 ```
-sudo apt-get install bear
+sudo apt-get install bear   # Debian/Ubuntu
+sudo zypper install Bear    # openSUSE
 bear -- ./sys/install.sh
 ```
 If you have built the project:
