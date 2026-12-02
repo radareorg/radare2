@@ -572,7 +572,7 @@ static int first_nibble_is_3(RArch* anal, RAnalOp* op, ut16 code) {
 		op->type = R_ANAL_OP_TYPE_SUB;
 		src0 = anal_fill_ai_rg (anal, GET_SOURCE_REG (code));
 		dst = anal_fill_ai_rg (anal, GET_TARGET_REG (code));
-		r_strbuf_setf (&op->esil, "sr,1,&," CLR_T ",r%d,-=,31,$b,sr,|,sr,:=,r%d,r%d,-=,31,$b,sr,|,sr,:=", GET_TARGET_REG (code), GET_SOURCE_REG (code), GET_TARGET_REG (code));
+		r_strbuf_setf (&op->esil, "sr,1,&,r%d,+,0x100000000,+,r%d,0x100000000,+,<,sr,1,&,r%d,+,r%d,-=," CLR_T ",sr,|=", GET_SOURCE_REG (code), GET_TARGET_REG (code), GET_SOURCE_REG (code), GET_TARGET_REG (code));
 	} else if (IS_SUBV (code)) {
 		op->type = R_ANAL_OP_TYPE_SUB;
 		src0 = anal_fill_ai_rg (anal, GET_SOURCE_REG (code));
