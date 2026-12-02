@@ -8145,21 +8145,21 @@ static void core_esil_sync_legacy_trap(RCore *core) {
 	}
 }
 
-static bool core_esil_decode_op(RCore *core, RAnalOp *op, ut64 addr) {
-	const int opflags = R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_HINT | R_ARCH_OP_MASK_ESIL;
-	int max_opsize = R_MIN (64, r_arch_info (core->anal->arch, R_ARCH_INFO_MAXOP_SIZE));
-	if (R_UNLIKELY (max_opsize < 1)) {
-		max_opsize = 32;
-	}
-	ut8 buf[64];
-	if (!r_io_read_at (core->io, addr, buf, max_opsize)) {
+static int core_esil_skip_size(RCore *core, ut64 addr) {
+	RAnalOp op;
+	const bool decoded = r_core_esil_decode_op (core, &op, addr);
+	int size = decoded? R_MAX (1, op.size): 0;
+	if (!decoded && op.bytes) {
+		RArch *arch = core->anal->arch;
+		size = r_arch_info (arch, R_ARCH_INFO_INVOP_SIZE);
+		const int align = r_arch_info (arch, R_ARCH_INFO_CODE_ALIGN);
+		const int remainder = (addr + size) % align;
+		size = remainder? remainder: size;
+	} else if (!decoded) {
 		R_LOG_ERROR ("Couldn't read data to decode from 0x%" PFMT64x, addr);
-		return false;
 	}
-	r_anal_op_init (op);
-	r_anal_op_set_bytes (op, addr, buf, max_opsize);
-	r_arch_decode (core->anal->arch, op, opflags);
-	return true;
+	r_anal_op_fini (&op);
+	return size;
 }
 
 // Advance PC to the next instruction without emulating the current one
@@ -8184,31 +8184,46 @@ static bool core_esil_skip_op(RCore *core, RAnalOp *op, ut64 addr) {
 
 // Run one instruction in the core ESIL VM, skipping calls and jumps when
 // step_over is set and stepping single rep iterations in r2wars mode
-static bool core_esil_step_one(RCore *core, ut64 addr, bool step_over, bool r2wars) {
-	bool handled = false;
-	bool ok = false;
-	if (step_over || r2wars) {
-		RAnalOp op;
-		if (!core_esil_decode_op (core, &op, addr)) {
+static bool core_esil_step_one(RCore *core, ut64 addr, bool step_over, bool r2wars, RAnalOp *op) {
+	if (!step_over && !r2wars) {
+		return op? r_core_esil_step_op (core, op): r_core_esil_single_step (core);
+	}
+	RAnalOp local;
+	if (!op) {
+		op = &local;
+		if (!r_core_esil_decode_op (core, op, addr)) {
+			const bool fetched = op->bytes != NULL;
+			r_anal_op_fini (op);
+			if (fetched || !core->anal->arch->session) {
+				return r_core_esil_single_step (core);
+			}
+			R_LOG_ERROR ("Couldn't read data to decode from 0x%" PFMT64x, addr);
 			return false;
 		}
-		if (step_over && is_steporeable (op.type)) {
-			handled = true;
-			ok = core_esil_skip_op (core, &op, addr);
-		} else if (r2wars && (op.prefix & R_ANAL_OP_PREFIX_REP) && r_reg_getv (core->anal->reg, "ecx") > 1) {
-			// run a single rep iteration, keeping PC on the instruction until ecx is exhausted
-			char *expr = strdup (R_STRBUF_SAFEGET (&op.esil));
-			char *tail = expr? strstr (expr, ",0,GOTO"): NULL;
-			if (tail) {
-				tail[0] = 0;
-				handled = true;
-				ok = r_core_esil_run_expr_at (core, expr, addr);
-			}
-			free (expr);
-		}
-		r_anal_op_fini (&op);
 	}
-	return handled? ok: r_core_esil_single_step (core);
+	bool handled = false;
+	bool ok = false;
+	if (step_over && is_steporeable (op->type)) {
+		handled = true;
+		ok = core_esil_skip_op (core, op, addr);
+	} else if (r2wars && (op->prefix & R_ANAL_OP_PREFIX_REP) && r_reg_getv (core->anal->reg, "ecx") > 1) {
+		// Run one REP iteration, keeping PC on the instruction.
+		char *expr = strdup (R_STRBUF_SAFEGET (&op->esil));
+		char *tail = expr? strstr (expr, ",0,GOTO"): NULL;
+		if (tail) {
+			tail[0] = 0;
+			handled = true;
+			ok = r_core_esil_run_expr_at (core, expr, addr);
+		}
+		free (expr);
+	}
+	if (!handled) {
+		ok = r_core_esil_step_op (core, op);
+	}
+	if (op == &local) {
+		r_anal_op_fini (op);
+	}
+	return ok;
 }
 
 static void core_esil_set_pc(RCore *core, ut64 pc) {
@@ -8377,7 +8392,7 @@ static void core_esil_log_stop_reason(RCore *core, RCoreEsilStepStatus status, u
 }
 
 // Steps the core ESIL VM until a stop condition is reached.
-static RCoreEsilStepStatus core_esil_step_until_internal(RCore *core, ut64 until_addr, const char *until_expr, ut64 *prev_addr, bool stepOver, bool stop_on_fault, ut64 *stop_addr) {
+static RCoreEsilStepStatus core_esil_step_until_internal(RCore *core, ut64 until_addr, const char *until_expr, ut64 *prev_addr, bool stepOver, bool stop_on_fault, ut64 *stop_addr, RAnalOp *first_op) {
 	const int esiltimeout = r_config_get_i (core->config, "esil.timeout");
 	const bool breakoninvalid = r_config_get_b (core->config, "esil.breakoninvalid");
 	const bool skipself = r_config_get_b (core->config, "esil.skipself");
@@ -8427,18 +8442,18 @@ static RCoreEsilStepStatus core_esil_step_until_internal(RCore *core, ut64 until
 			r_debug_trace_pc (core->dbg, addr);
 		}
 		const ut64 prev_pc = addr;
-		const bool stepped = core_esil_step_one (core, addr, stepOver, r2wars);
+		const bool stepped = core_esil_step_one (core, addr, stepOver, r2wars, first_op);
+		first_op = NULL;
 		steps++;
 		core_esil_sync_legacy_trap (core);
 		addr = r_reg_getv (core->anal->reg, "PC");
 		if (skipself && stepped && addr == prev_pc) {
 			// escape self-loops like the legacy stepper: when the executed
 			// instruction does not advance PC, move to the next one
-			RAnalOp op;
-			if (core_esil_decode_op (core, &op, addr)) {
-				addr += R_MAX (1, op.size);
+			const int size = core_esil_skip_size (core, addr);
+			if (size > 0) {
+				addr += size;
 				r_reg_setv (core->anal->reg, "PC", addr);
-				r_anal_op_fini (&op);
 			}
 		}
 		if (!stepped) {
@@ -8460,13 +8475,8 @@ static RCoreEsilStepStatus core_esil_step_until_internal(RCore *core, ut64 until
 				}
 				// step over the invalid instruction and keep going;
 				// cmd.esil.trap already fired inside the step
-				RAnalOp op;
-				ut64 next = addr + 1;
-				if (core_esil_decode_op (core, &op, addr)) {
-					next = addr + R_MAX (1, op.size);
-					r_anal_op_fini (&op);
-				}
-				addr = next;
+				const int size = core_esil_skip_size (core, addr);
+				addr += R_MAX (1, size);
 				r_reg_setv (core->anal->reg, "PC", addr);
 				r_esil_set_trap (&core->esil.esil, R_ANAL_TRAP_NONE, 0);
 				status = R_CORE_ESIL_STEP_STATUS_DONE;
@@ -8524,7 +8534,7 @@ static RCoreEsilStepStatus core_esil_step_until_internal(RCore *core, ut64 until
 
 R_API RCoreEsilStepStatus r_core_esil_step_until(RCore *core, ut64 until_addr, const char *until_expr, ut64 *prev_addr, bool stepOver, ut64 *stop_addr) {
 	R_RETURN_VAL_IF_FAIL (core && core->io && core->config && core->anal && core->anal->reg && core->anal->arch && core->cons, R_CORE_ESIL_STEP_STATUS_ERROR);
-	return core_esil_step_until_internal (core, until_addr, until_expr, prev_addr, stepOver, false, stop_addr);
+	return core_esil_step_until_internal (core, until_addr, until_expr, prev_addr, stepOver, false, stop_addr, NULL);
 }
 
 R_API int r_core_esil_step(RCore *core, ut64 until_addr, const char *until_expr, ut64 *prev_addr, bool stepOver) {
@@ -9953,15 +9963,22 @@ static void core_esil_log_step_over_stop(RCore *core, RCoreEsilStepStatus status
 	}
 }
 
-static void core_esil_step_over(RCore *core, RAnalOp *op) {
-	if (!op || !core_esil_op_is_call (op->type)) {
-		r_core_esil_step (core, UT64_MAX, NULL, NULL, false);
-		return;
-	}
-	const ut64 ret_addr = op->addr + op->size;
-	ut64 stop_addr = op->addr;
-	const RCoreEsilStepStatus status = core_esil_step_until_internal (core, ret_addr, NULL, NULL, false, true, &stop_addr);
-	if (status == R_CORE_ESIL_STEP_STATUS_DONE) {
+static void core_esil_step_over(RCore *core) {
+	const ut64 pc = r_reg_getv (core->anal->reg, "PC");
+	r_core_seek_arch_bits (core, pc);
+	RAnalOp op;
+	const bool decoded = r_core_esil_decode_op (core, &op, pc);
+	RAnalHint *hint = decoded? r_anal_hint_get (core->anal, pc): NULL;
+	const int type = hint && hint->type > 0? hint->type: op.type;
+	const int size = hint && hint->size? hint->size: op.size;
+	r_anal_hint_free (hint);
+	const bool call = decoded && core_esil_op_is_call (type);
+	const ut64 ret_addr = call? pc + size: UT64_MAX;
+	ut64 stop_addr = pc;
+	const RCoreEsilStepStatus status = core_esil_step_until_internal (core, ret_addr, NULL, NULL, false, call,
+		call? &stop_addr: NULL, decoded? &op: NULL);
+	r_anal_op_fini (&op);
+	if (!call || status == R_CORE_ESIL_STEP_STATUS_DONE) {
 		return;
 	}
 	core_esil_log_step_over_stop (core, status, stop_addr, ret_addr);
@@ -9979,7 +9996,6 @@ static void cmd_aes(RCore *core, const char *input) {
 	int off;
 	const char *n, *n1;
 	const char *until_expr = NULL;
-	RAnalOp *op = NULL;
 	REsil *esil = core->anal->esil;
 #if 0
 	r_core_cmd0 (core, "ae `aoe@r:PC`");
@@ -10076,11 +10092,7 @@ static void cmd_aes(RCore *core, const char *input) {
 			r_core_esil_step (core, until_addr, until_expr, NULL, true);
 			r_core_cmd0 (core, ".ar*");
 		} else if (!input[2] || input[2] == ' ') { // "aeso [addr]"
-			op = r_core_anal_op (core, r_reg_getv (core->anal->reg,
-				r_reg_alias_getname (core->anal->reg, R_REG_ALIAS_PC)),
-				R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_HINT);
-			core_esil_step_over (core, op);
-			r_anal_op_free (op);
+			core_esil_step_over (core);
 			r_core_cmd0 (core, ".ar*");
 		} else {
 			r_cons_cmd_help_match (core->cons, help_msg_aes, "aesou", 0, true);
