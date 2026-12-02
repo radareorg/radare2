@@ -2686,6 +2686,51 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=6502 instruction fetch wraps across the end of the address space
+FILE=malloc://0x10000
+ARGS=-a 6502
+CMDS=<<EOF
+aei
+wx a9 @0xffff
+wx 42 @0
+ar pc=0xffff
+aes; ar a; ar pc
+wx 4c34 @0xfffe
+wx 12 @0
+ar pc=0xfffe
+aes; ar pc
+ar pc=0xfffe
+aess; ar pc
+e esil.maxsteps=6
+wx 20 @0xfffe
+wx 60 @0x1234
+ar sp=0xff
+ar pc=0xfffe
+aeso; ar pc; ar sp
+e io.cache=true
+wx ea @0xffff
+omp 1 x
+e esil.exectrap=true
+ar pc=0xffff
+aess; ar pc
+wx a9 @0xffff
+wx 63 @0
+ar pc=0xffff
+aes; ar a; ar pc
+EOF
+EXPECT=<<EOF
+0x00000042
+0x00000001
+0x00001234
+0x00000001
+0x00000001
+0x000000ff
+0x00000000
+0x00000063
+0x00000001
+EOF
+RUN
+
 NAME=6502 reset reads the vector and adjusts the stack without writing it
 FILE=malloc://0x10000
 ARGS=-a 6502

@@ -9973,7 +9973,10 @@ static void core_esil_step_over(RCore *core) {
 	const int size = hint && hint->size? hint->size: op.size;
 	r_anal_hint_free (hint);
 	const bool call = decoded && core_esil_op_is_call (type);
-	const ut64 ret_addr = call? pc + size: UT64_MAX;
+	ut64 ret_addr = call? pc + size: UT64_MAX;
+	if (call && ret_addr > UT16_MAX && core_esil_at_6502_bus_end (core->anal->arch->session, pc)) {
+		ret_addr = (ut16)ret_addr;
+	}
 	ut64 stop_addr = pc;
 	const RCoreEsilStepStatus status = core_esil_step_until_internal (core, ret_addr, NULL, NULL, false, call,
 		call? &stop_addr: NULL, decoded? &op: NULL);
