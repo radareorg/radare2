@@ -610,15 +610,13 @@ static int first_nibble_is_3(RArch* anal, RAnalOp* op, ut16 code) {
 		const int n = GET_TARGET_REG (code);
 		const int m = GET_SOURCE_REG (code);
 		r_strbuf_setf (&op->esil,
-			"31,r%d,>>," // Save the original Rn sign bit.
-			"r%d,1,r%d,<<,sr,1,&,|,0xffffffff,&," // Push Rm and shifted Rn.
-			"9,sr,>>,8,sr,>>,^,1,&,?{,+,}{,-,}," // Add when old Q differs from M.
+			"r%d,1,r%d,<<,sr,1,&,|," // Keep the old Rn sign in bit 32.
+			"1,sr,>>,sr,^,0x100,&,?{,+,}{,-,}," // Add when old Q differs from M.
 			"DUP,0xffffffff,&,r%d,=,"
-			"32,SWAP,>>,1,&,^," // XOR the sign bit with carry or borrow.
-			"DUP,!,SWAP," // T is the inverse of that bit.
-			"9,sr,>>,1,&,^,8,SWAP,<<,|," // Q is that bit XOR M.
+			"32,SWAP,>>,1,&," // Bit 32 is new Q XOR M.
+			"DUP,!,SWAP,9,sr,>>,1,&,^,8,SWAP,<<,|," // Pack T and Q.
 			"0xfffffefe,sr,&,|,sr,=",
-			n, m, n, n);
+			m, n, n);
 	} else if (IS_DMULU (code)) {
 		op->type = R_ANAL_OP_TYPE_MUL;
 		src0 = anal_fill_ai_rg (anal, GET_SOURCE_REG (code));
