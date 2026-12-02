@@ -120,6 +120,14 @@ static bool http_referer_ok(RCore *core, const char *port, const char *referer) 
 	return ok;
 }
 
+static void http_dir_listing(RSocketHTTPRequest *rs, int status, const char *dir, const char *url, const char *headers) {
+	char *body = rtr_dir_files (dir, url);
+	char *hdr = r_str_newf ("Content-Type: text/html; charset=utf-8\r\nX-Content-Type-Options: nosniff\r\n%s", headers);
+	r_socket_http_response (rs, status, body, 0, hdr);
+	free (hdr);
+	free (body);
+}
+
 static bool http_auth_setup(RConfig *config, RSocketHTTPOptions *options) {
 	options->httpauth = r_config_get_b (config, "http.auth");
 	options->timeout = r_config_get_i (config, "http.timeout");
@@ -260,6 +268,13 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 	r_config_readonly (newcfg, "http.sandbox");
 	r_config_readonly (newcfg, "http.sandbox.grain");
 	if (sandbox) {
+		RConfigNode *node;
+		RListIter *iter;
+		r_list_foreach (newcfg->nodes, iter, node) {
+			if (r_str_startswith (node->name, "http.") && strcmp (node->name, "http.ui")) {
+				r_config_readonly (newcfg, node->name);
+			}
+		}
 		r_config_readonly (newcfg, "dir.projects");
 		r_config_readonly (newcfg, "cfg.sandbox");
 		r_config_readonly (newcfg, "cfg.sandbox.grain");
@@ -416,16 +431,17 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 				if (r_config_get_i (core->config, "http.upget")) {
 					const char *uproot = r_config_get (core->config, "http.uproot");
 					if (!rs->path[3] || (rs->path[3] == '/' && !rs->path[4])) {
-						char *ptr = rtr_dir_files (uproot);
-						r_socket_http_response (rs, 200, ptr, 0, headers);
-						free (ptr);
+						http_dir_listing (rs, 200, uproot, "/up/", headers);
 					} else {
 						char *path = r_file_root (uproot, rs->path + 4);
 						if (r_file_exists (path)) {
 							size_t sz = 0;
 							char *f = r_file_slurp (path, &sz);
 							if (f) {
-								r_socket_http_response (rs, 200, f, (int)sz, headers);
+								char *hdr = r_str_newf ("Content-Type: application/octet-stream\r\n"
+									"X-Content-Type-Options: nosniff\r\n%s", headers);
+								r_socket_http_response (rs, 200, f, (int)sz, hdr);
+								free (hdr);
 								free (f);
 							} else {
 								r_socket_http_response (rs, 403, "Permission denied", 0, headers);
@@ -433,9 +449,7 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 							}
 						} else {
 							if (dir) {
-								char *resp = rtr_dir_files (dir);
-								r_socket_http_response (rs, 404, resp, 0, headers);
-								free (resp);
+								http_dir_listing (rs, 404, dir, rs->path, headers);
 							} else {
 								http_logf (core, "File '%s' not found\n", path);
 								r_socket_http_response (rs, 404, "File not found\n", 0, headers);
@@ -575,10 +589,8 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 					}
 				} else {
 					if (dir) {
-						char *resp = rtr_dir_files (dir);
 						http_logf (core, "Dirlisting %s\n", dir);
-						r_socket_http_response (rs, 404, resp, 0, headers);
-						free (resp);
+						http_dir_listing (rs, 404, dir, rs->path, headers);
 					} else {
 						http_logf (core, "File '%s' not found\n", path);
 						r_socket_http_response (rs, 404, "File not found\n", 0, headers);

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import html
 import json
 import os
 from pathlib import Path
@@ -19,7 +20,8 @@ def check_http_sandbox(sandbox, **options):
 
 
 def check_http_sandbox_in_directory(directory, sandbox, background=False, local_grain="all", local_sandbox=False,
-                       http_grain="none", temporary_grain=None, project_tests=False, custom_projects=False):
+                       http_grain="none", temporary_grain=None, project_tests=False, custom_projects=False,
+                       file_responses=False):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -29,6 +31,12 @@ def check_http_sandbox_in_directory(directory, sandbox, background=False, local_
     args = [executable, "-N", "-q", "-e", "scr.color=0",
             "-e", "http.bind=127.0.0.1", "-e", f"http.port={port}",
             "-e", f"cfg.sandbox.grain={local_grain}"]
+    if file_responses:
+        uploads = Path(directory) / "uploads"
+        uploads.mkdir()
+        (uploads / 'sample<&"\'>.txt').touch()
+        (uploads / "sample.html").write_bytes(b"<p>Sample</p>")
+        args += ["-e", "http.dirlist=true", "-e", "http.upget=true", "-e", f"http.uproot={uploads}"]
     if custom_projects:
         custom_root = Path(directory) / "custom-projects"
         (custom_root / "existing").mkdir(parents=True)
@@ -103,6 +111,9 @@ def check_http_sandbox_in_directory(directory, sandbox, background=False, local_
         else:
             raise AssertionError("HTTP server did not start")
 
+        if file_responses:
+            check_http_file_responses(opener, base, uploads)
+
         if not exec_allowed:
             with socket.socket() as candidate:
                 candidate.bind(("127.0.0.1", 0))
@@ -146,6 +157,13 @@ def check_http_sandbox_in_directory(directory, sandbox, background=False, local_
                 for setting in ("http.sandbox=false", "http.sandbox.grain=all", "http.sandbox.grain=none",
                                 "cfg.sandbox=false", "cfg.sandbox.grain=none", "cfg.sandbox.grain=all"):
                     command(method, "e " + setting)
+                for key in ("http.cors", "http.upget", "http.upload", "http.dirlist"):
+                    value = command(method, "e " + key)
+                    command(method, "e! " + key)
+                    assert command(method, "e " + key) == value, key
+                root = command(method, "e http.uproot")
+                command(method, "e http.uproot=" + directory)
+                assert command(method, "e http.uproot") == root
                 command(method, "e-")
                 tasks = {task["id"] for task in json.loads(command(method, "&j"))}
                 for text in ("&:f HTTP_DEFERRED", "& f HTTP_DEFERRED",
@@ -227,6 +245,26 @@ def check_http_sandbox_in_directory(directory, sandbox, background=False, local_
         stderr_log.close()
     print(f"PASS http.sandbox={sandbox}, grain={request_grain}, background={background}, "
           f"local_sandbox={local_sandbox}, local_grain={local_grain}, temporary_grain={temporary_grain}")
+
+
+def check_http_file_responses(opener, base, uploads):
+    name = 'sample&lt;&amp;&quot;&#39;&gt;.txt'
+    for route, status, prefix in (("/up/", 200, "/up/"), (str(uploads) + "/", 404, str(uploads) + "/")):
+        try:
+            response = opener.open(base + route, timeout=5)
+        except urllib.error.HTTPError as error:
+            response = error
+        with response:
+            assert response.code == status, response.code
+            assert response.headers["Content-Type"] == "text/html; charset=utf-8"
+            assert response.headers["X-Content-Type-Options"] == "nosniff"
+            body = response.read().decode()
+            assert f'<a href="/.{html.escape(prefix)}{name}">{name}</a>' in body, body
+
+    with opener.open(base + "/up/sample.html", timeout=5) as response:
+        assert response.headers["Content-Type"] == "application/octet-stream"
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert response.read() == b"<p>Sample</p>"
 
 
 def check_http_projects(command, directory, r2, env):
@@ -341,7 +379,7 @@ def check_http_projects(command, directory, r2, env):
 
 
 if __name__ == "__main__":
-    check_http_sandbox(True, project_tests=os.name == "posix")
+    check_http_sandbox(True, project_tests=os.name == "posix", file_responses=os.name == "posix")
     check_http_sandbox(False)
     check_http_sandbox(True, http_grain="environ", local_grain="disk", custom_projects=os.name == "posix")
     check_http_sandbox(True, http_grain="exec", local_grain="environ")

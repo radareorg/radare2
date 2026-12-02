@@ -213,22 +213,60 @@ R_API int r_core_rtr_http_stop(RCore *core) {
 	return 0;
 }
 
-static char *rtr_dir_files(const char *path) {
-	char *ptr = strdup ("<html><body>\n");
+static void html_append_escaped(RStrBuf *sb, const char *text) {
+	while (*text) {
+		const size_t plain = strcspn (text, "&<>\"'");
+		r_strbuf_append_n (sb, text, plain);
+		text += plain;
+		if (!*text) {
+			break;
+		}
+		switch (*text) {
+		case '&':
+			r_strbuf_append (sb, "&amp;");
+			break;
+		case '<':
+			r_strbuf_append (sb, "&lt;");
+			break;
+		case '>':
+			r_strbuf_append (sb, "&gt;");
+			break;
+		case '"':
+			r_strbuf_append (sb, "&quot;");
+			break;
+		case '\'':
+			r_strbuf_append (sb, "&#39;");
+			break;
+		}
+		text++;
+	}
+}
+
+static char *rtr_dir_files(const char *path, const char *url) {
+	RStrBuf *sb = r_strbuf_new ("<html><body>\n");
 	const char *file;
 	RListIter *iter;
-	// list files
 	RList *files = r_sys_dir (path);
+	const bool needs_slash = !r_str_endswith (url, "/");
 	R_LOG_INFO ("Listing directory %s", path);
 	r_list_foreach (files, iter, file) {
 		if (file[0] == '.') {
 			continue;
 		}
-		ptr = r_str_appendf (ptr, "<a href=\"%s%s\">%s</a><br />\n",
-			path, file, file);
+		// Start at the current origin even when the path begins with two slashes.
+		r_strbuf_append (sb, "<a href=\"/.");
+		html_append_escaped (sb, url);
+		if (needs_slash) {
+			r_strbuf_append (sb, "/");
+		}
+		html_append_escaped (sb, file);
+		r_strbuf_append (sb, "\">");
+		html_append_escaped (sb, file);
+		r_strbuf_append (sb, "</a><br />\n");
 	}
 	r_list_free (files);
-	return r_str_append (ptr, "</body></html>\n");
+	r_strbuf_append (sb, "</body></html>\n");
+	return r_strbuf_drain (sb);
 }
 
 #if R2__UNIX__ && !__wasi__
