@@ -25,10 +25,7 @@ function Ajax (method, uri, body, fn) {
 function cmd(c, cb) {
 	Ajax ('GET', "/cmd/"+c, '', function (x) {
 		if (cb) cb (x);
-		else {
-			x = filter_asm (x);
-			document.getElementById ('output').innerHTML = x;
-		}
+		else document.getElementById ('output').replaceChildren (filter_asm (x));
 	});
 }
 
@@ -40,17 +37,18 @@ function about() { cmd ("?V", function (version) { alert ("r2w v"+version); }); 
 
 function panel_functions_load() {
 	Ajax ('GET', "/cmd/afl", '', function (x) {
-		var arr = x.split ("\n");
-		x = ''
-		for (var i in arr) {
-			var line = arr[i].replace (/\s+/g,' ').split (' ');
-			var addr = line[0];
-			var name = line[3];
-			if (!addr) continue;
-			x += "<a onclick=\"cmd('pdr@"+addr+"')\">"+addr+"</a> "+name+"\n";
+		function listing() {
+			var result = document.createDocumentFragment ();
+			for (const row of x.split ("\n")) {
+				const [addr, , , name] = row.trim ().split (/\s+/);
+				if (!addr) continue;
+				result.append (/^0x[\da-f]+$/i.test (addr)
+					? output_link (addr, () => cmd ('pdr@' + addr)) : addr, ' ' + (name || '') + '\n');
+			}
+			return result;
 		}
-		popup_show ("Functions", x);
-		document.getElementById('output').innerHTML = x;
+		popup_show ("Functions", listing ());
+		document.getElementById ('output').replaceChildren (listing ());
 	});
 }
 var debug_mode = false;
@@ -203,9 +201,7 @@ function less () {
 	backward = true;
 	cmd ("b", function (block) {
 		cmd ("s "+prev_curoff+"-"+block+";"+display, function (x) {
-			x = filter_asm (x);
-			var body = document.getElementById ('output').innerHTML;
-			document.getElementById ('output').innerHTML = x + body;
+			document.getElementById ('output').prepend (filter_asm (x));
 			var newoff = document.body.scrollHeight;
 			var d= newoff-oldoff;
 			document.body.scrollTop =d;
@@ -228,16 +224,55 @@ function more () {
 	cmd ("?v $l @ "+next_lastoff, function (oplen) {
 		if (display == "px") oplen = 16;
 		cmd (display+" @ "+next_lastoff+"+"+oplen, function (x) {
-			x = filter_asm (x);
-			document.getElementById('output').innerHTML += x;
+			document.getElementById ('output').append (filter_asm (x));
 		});
 	});
+}
+
+function output_link(label, action) {
+	var link = document.createElement ('a');
+	link.href = '#';
+	link.textContent = label;
+	link.onclick = function (event) {
+		event.preventDefault ();
+		action ();
+	};
+	return link;
+}
+
+var asm_colors = ['red', 'green', 'yellow', 'red', 'orange', 'magenta', 'blue'];
+var asm_tokens = /(0x[\da-f]+\b|\b(?:sym|fcn|imp|loc)\.[\w.$:]+)|(;[^\n]*)|(function:)|\b(bl|call|jmp|bne|beq|jnz|jae|jge|jbe|jg|je|jl|jz|jb|ja|jne|test|cmp)\b|\b(dword|qword|word|byte|movzx|movsxd|cmovz|mov|lea)\b|\b(hlt|leave|retn|ret)\b|\b(add|sub|mul|div|shl|shr|and|not|xor|inc|dec|sar|sal)\b|\b(push|pop)\b|\b(nop)\b/gi;
+
+function append_output(output, text, disasm) {
+	var end = 0;
+	var tokens = disasm ? asm_tokens : /\b(0x[\da-f]+)\b/gi;
+	for (const match of text.matchAll (tokens)) {
+		const [token, address, comment, ...styles] = match;
+		output.append (text.slice (end, match.index));
+		if (address) {
+			output.append (output_link (address, () => seek (address)));
+		} else {
+			var label = document.createElement (comment || token === 'function:' ? 'span' : 'b');
+			if (comment) {
+				output.append ('// ');
+				label.style.color = 'yellow';
+				append_output (label, comment.slice (1).trimStart (), false);
+			} else {
+				label.style.color = asm_colors[styles.findIndex (part => part !== undefined)];
+				label.textContent = token;
+			}
+			output.append (label);
+		}
+		end = match.index + token.length;
+	}
+	output.append (text.slice (end));
 }
 
 function filter_asm(x) {
 	var curoff = backward? prev_curoff: next_curoff;;
 	var lastoff = backward? prev_lastoff: next_lastoff;;
 	var lines = x.split (/\n/g);
+	var output = document.createDocumentFragment ();
 	cmd ("s", function (x) { curoff = x; });
 	for (var i=lines.length-1;i>0;i--)  {
 		var a = lines[i].match (/0x([a-fA-F0-9]*)/);
@@ -258,17 +293,15 @@ function filter_asm(x) {
 	if (display[0] == 'f') {
 		hasmore (false);
 		if (display[1] == 's') {
-			var z = "";
 			for (var i=0; i<lines.length; i++)  {
 				var row = lines[i].replace (/\ +/g," ").split (/ /g);
 				var mark = row[1]=='*'? '*': ' ';
-				var space = row[2]? row[2]: row[1];
+				const space = row[2] || row[1];
 				if (!space) continue;
-				z += row[0]+ " "+mark+" <a href=\"javascript:runcmd('fs "+
-					space+"')\">"+space+"</a>\n";
+				output.append (row[0] + ' ' + mark + ' ', /^[\w.$:-]+$/.test (space)
+					? output_link (space, () => runcmd ('fs ' + space)) : space, '\n');
 			}
-			x = z;
-		} else {
+			x = '';
 		}
 	} else
 	if (display[0] == "i") {
@@ -291,26 +324,7 @@ function filter_asm(x) {
 		}
 	} else hasmore (true);
 
-	function haveDisasm(x) {
-		if (x[0]=='p' && x[1]=='d') return true;
-		if (x.indexOf (";pd") != -1) return true;
-		return false;
-	}
-	if (haveDisasm (display)) {
-		x = x.replace (/function:/g,"<span style=color:red>function:</span>");
-		x = x.replace (/;(\s+)/g, ";");
-		x = x.replace (/;(.*)/g, "// <span style='color:yellow'>$1</span>");
-		x = x.replace (/(bl|call)/g, "<b style='color:green'>call</b>");
-		x = x.replace (/(jmp|bne|beq|jnz|jae|jge|jbe|jg|je|jl|jz|jb|ja|jne)/g, "<b style='color:green'>$1</b>");
-		x = x.replace (/(dword|qword|word|byte|movzx|movsxd|cmovz|mov\ |lea\ )/g, "<b style='color:yellow'>$1</b>");
-		x = x.replace (/(hlt|leave|retn|ret)/g, "<b style='color:red'>$1</b>");
-		x = x.replace (/(add|sub|mul|div|shl|shr|and|not|xor|inc|dec|sar|sal)/g, "<b style='color:orange'>$1</b>");
-		x = x.replace (/(push|pop)/g, "<b style='color:magenta'>$1</b>");
-		x = x.replace (/(test|cmp)/g, "<b style='color:green'>$1</b>");
-		x = x.replace (/nop/g, "<b style='color:blue'>nop</b>");
-		x = x.replace (/(sym|fcn|imp|loc).(.*)/g, "<a href='javascript:seek(\"$1.$2\")'>$1.$2</a>");
-	}
-	x = x.replace (/0x([a-zA-Z0-9]*)/g, "<a href='javascript:seek(\"0x$1\")'>0x$1</a>");
+	append_output (output, x, display.startsWith ('pd') || display.includes (';pd'));
 // registers
 	if (backward) {
 		prev_curoff = curoff;
@@ -321,7 +335,7 @@ function filter_asm(x) {
 		if (!prev_curoff)
 			prev_curoff = next_curoff;
 	}
-	return x;
+	return output;
 }
 
 function input_activate () {
@@ -329,10 +343,11 @@ function input_activate () {
 	//if (txt.length == 0) show_popup_commands (); else
 	if (txt.length == 0) show_popup_about (); else
 	Ajax ('GET', '/cmd/'+txt, '', function (x) {
-		x = filter_asm (x);
-		document.getElementById('output').innerHTML = x;
+		var output = filter_asm (x);
+		var empty = !output.textContent;
+		document.getElementById ('output').replaceChildren (output);
 		document.getElementById('input').value = '';
-		if (x=="") cmd (display);
+		if (empty) cmd (display);
 	});
 }
 
@@ -385,11 +400,12 @@ function popup_show (title, body) {
 	var c = document.getElementById ("popup_content");
 	var b = document.getElementById ("popup_background");
 	if (title)
-		t.innerHTML = title;
+		t.textContent = title;
 	if (body) {
 		var top = document.body.scrollTop+10;
 		var left = document.body.scrollLeft+10;
-		c.innerHTML = body;
+		if (typeof body === 'string') c.innerHTML = body;
+		else c.replaceChildren (body);
 		p.style.visibility =
 		b.style.visibility = "visible";
 		//c.style.top = top; /* XXX doesnt works */
