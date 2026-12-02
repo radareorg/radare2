@@ -5,6 +5,11 @@
 #include <errno.h>
 #include <math.h>  /* for ceill */
 #include <r_util.h>
+#if R2__WINDOWS__
+#include <bcrypt.h>
+#elif HAVE_GETENTROPY && (defined(__APPLE__) || defined(__ANDROID__))
+#include <sys/random.h>
+#endif
 
 static ut64 r_num_tailff(RNum *num, const char *hex);
 
@@ -43,11 +48,54 @@ R_API int r_num_rand(int max) {
 
 R_API bool r_num_randbuf(ut8 *buffer, size_t length) {
 	R_RETURN_VAL_IF_FAIL (buffer || !length, false);
-	size_t i;
-	for (i = 0; i < length; i++) {
-		buffer[i] = r_num_rand (256);
+	if (!length) {
+		return true;
 	}
-	return true;
+#if R2__WINDOWS__
+	while (length) {
+		const ULONG chunk = R_MIN (length, UT32_MAX);
+		if (BCryptGenRandom (NULL, buffer, chunk, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) {
+			return false;
+		}
+		buffer += chunk;
+		length -= chunk;
+	}
+#elif HAVE_GETENTROPY
+	while (length) {
+		const size_t chunk = R_MIN (length, 256);
+		if (getentropy (buffer, chunk) < 0) {
+			return false;
+		}
+		buffer += chunk;
+		length -= chunk;
+	}
+#elif R2__UNIX__
+#ifdef O_CLOEXEC
+	const int flags = O_RDONLY | O_CLOEXEC;
+#else
+	const int flags = O_RDONLY;
+#endif
+	int fd;
+	do {
+		fd = open ("/dev/urandom", flags);
+	} while (fd < 0 && errno == EINTR);
+	if (fd < 0) {
+		return false;
+	}
+	while (length) {
+		const ssize_t count = read (fd, buffer, R_MIN (length, (size_t)SSIZE_MAX));
+		if (count < 0 && errno == EINTR) {
+			continue;
+		}
+		if (count <= 0) {
+			break;
+		}
+		buffer += count;
+		length -= count;
+	}
+	close (fd);
+#endif
+	return !length;
 }
 
 R_API void r_num_minmax_swap(ut64 *a, ut64 *b) {

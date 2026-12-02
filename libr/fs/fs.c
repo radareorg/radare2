@@ -74,7 +74,13 @@ R_API R_MUSTUSE RFS *r_fs_new(void) {
 	}
 	fs->roots->free = (RListFree)r_fs_root_free;
 	ut8 seed[sizeof (ut64)];
-	r_num_randbuf (seed, sizeof (seed));
+	if (!r_num_randbuf (seed, sizeof (seed))) {
+		// Mount IDs only need a seed to distinguish filesystem instances.
+		size_t i;
+		for (i = 0; i < sizeof (seed); i++) {
+			seed[i] = r_num_rand (256);
+		}
+	}
 	fs->next_mount_id = r_read_le64 (seed);
 	r_libstore_new (&fs->libstore, fs, fs_static_plugins, (RListFree)free, NULL, (RLibPluginAddCb)r_fs_plugin_add, NULL);
 	return fs;

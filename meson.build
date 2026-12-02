@@ -144,7 +144,7 @@ endif
 platform_deps = []
 platform_socket_deps = []
 if host_machine.system() == 'windows'
-  platform_deps = [cc.find_library('psapi')]
+  platform_deps = [cc.find_library('psapi'), cc.find_library('bcrypt')]
   platform_socket_deps = [cc.find_library('ws2_32'), cc.find_library('wininet')]
 endif
 platform_inc = include_directories(['.', 'libr/include'])
@@ -498,6 +498,13 @@ foreach item : [
     ['arc4random_uniform', '#include <stdlib.h>', []],
     ['explicit_bzero', '#include <string.h>', []],
     ['explicit_memset', '#include <string.h>', []],
+    ['getentropy', '''
+      #if defined(__APPLE__) || defined(__ANDROID__)
+      #include <sys/random.h>
+      #else
+      #include <unistd.h>
+      #endif
+    ''', []],
     ['memmem', '#define _GNU_SOURCE\n#include <string.h>', []],
     ['poll', '#include <poll.h>', []],
     ['clock_nanosleep', '#include <time.h>', []],

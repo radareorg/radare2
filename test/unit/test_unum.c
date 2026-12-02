@@ -3,6 +3,16 @@
 
 static RNum *num;
 
+bool test_r_num_randbuf(void) {
+	ut8 first[272] = {0};
+	ut8 second[272] = {0};
+	mu_assert_true (r_num_randbuf (NULL, 0), "empty random buffer");
+	mu_assert_true (r_num_randbuf (first, sizeof (first)), "fill more than one entropy chunk");
+	mu_assert_true (r_num_randbuf (second, sizeof (second)), "fill a second buffer");
+	mu_assert ("entropy fills the final chunk", memcmp (first + 256, second + 256, 16) != 0);
+	mu_end;
+}
+
 bool test_r_num_units(void) {
 	char humansz[8];
 	const struct {
@@ -277,6 +287,7 @@ bool test_r_num_math_boolean_divisor(void) {
 }
 
 bool all_tests(void) {
+	mu_run_test (test_r_num_randbuf);
 	mu_run_test (test_r_num_reference_nesting_limit);
 	mu_run_test (test_r_num_nested_reference_tokens);
 	mu_run_test (test_r_num_hex_unsigned);

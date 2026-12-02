@@ -8170,13 +8170,6 @@ static int cmd_print_md(RCore *core, const char *input) {
 	return 0;
 }
 
-static void uuid_random(ut8 uuid[16]) {
-	int i;
-	for (i = 0; i < 16; i++) {
-		uuid[i] = r_num_rand (256);
-	}
-}
-
 static void uuid_v6(ut8 uuid[16]) {
 	const ut64 timestamp = r_time_now () * 10 + 0x01b21dd213814000ULL;
 	uuid[0] = timestamp >> 52;
@@ -8214,7 +8207,12 @@ static void cmd_print_uuid(RCore *core, const char *input) {
 		return;
 	}
 	ut8 uuid[16];
-	uuid_random (uuid);
+	if (!r_num_randbuf (uuid, sizeof (uuid))) {
+		R_LOG_ERROR ("OS entropy unavailable for UUID generation");
+		r_core_return_value (core, 1);
+		r_core_return_code (core, R_CMD_RC_FAILURE);
+		return;
+	}
 	switch (version) {
 	case '6':
 		uuid_v6 (uuid);
