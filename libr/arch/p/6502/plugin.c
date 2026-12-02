@@ -19,6 +19,8 @@
 #include "./6502dis.inc.c"
 #include "./6502asm.inc.c"
 
+#define ZP_WORD "DUP,[1],SWAP,1,+,0xff,&,[1],8,SWAP,<<,|"
+
 enum {
 	_6502_FLAGS_C = (1 << 0),
 	_6502_FLAGS_B = (1 << 1),
@@ -63,7 +65,7 @@ static void _6502_anal_esil_get_addr_pattern1(RAnalOp *op, const ut8* data, int 
 		break;
 	case 0x15: // op $ff,x
 		op->cycles = 4;
-		snprintf (addrbuf, addrsize,"x,0x%02x,+", (len > 1)? data[1]: 0);
+		snprintf (addrbuf, addrsize,"x,0x%02x,+,0xff,&", (len > 1)? data[1]: 0);
 		break;
 	case 0x0d: // op $ffff
 		op->cycles = 4;
@@ -72,21 +74,21 @@ static void _6502_anal_esil_get_addr_pattern1(RAnalOp *op, const ut8* data, int 
 	case 0x1d: // op $ffff,x
 		// FIXME: Add 1 if page boundary is crossed.
 		op->cycles = 4;
-		snprintf (addrbuf, addrsize,"x,0x%04x,+", (len > 2) ? data[1] | data[2] << 8: 0);
+		snprintf (addrbuf, addrsize,"x,0x%04x,+,0xffff,&", (len > 2) ? data[1] | data[2] << 8: 0);
 		break;
 	case 0x19: // op $ffff,y
 		// FIXME: Add 1 if page boundary is crossed.
 		op->cycles = 4;
-		snprintf (addrbuf, addrsize,"y,0x%04x,+", (len > 2)? data[1] | data[2] << 8: 0);
+		snprintf (addrbuf, addrsize,"y,0x%04x,+,0xffff,&", (len > 2)? data[1] | data[2] << 8: 0);
 		break;
 	case 0x01: // op ($ff,x)
 		op->cycles = 6;
-		snprintf (addrbuf, addrsize,"x,0x%02x,+,[2]", (len > 1)? data[1]: 0);
+		snprintf (addrbuf, addrsize,"x,0x%02x,+,0xff,&," ZP_WORD, (len > 1)? data[1]: 0);
 		break;
 	case 0x11: // op ($ff),y
 		// FIXME: Add 1 if page boundary is crossed.
 		op->cycles = 5;
-		snprintf (addrbuf, addrsize,"y,0x%02x,[2],+", (len > 1) ? data[1]: 0);
+		snprintf (addrbuf, addrsize,"y,0x%02x," ZP_WORD ",+,0xffff,&", (len > 1) ? data[1]: 0);
 		break;
 	}
 }
@@ -112,7 +114,7 @@ static void _6502_anal_esil_get_addr_pattern2(RAnalOp *op, const ut8* data, int 
 		break;
 	case 0x16: // op $ff,x
 		op->cycles = 6;
-		snprintf (addrbuf, addrsize, "%c,0x%02x,+", reg, (len >1)? data[1]:0);
+		snprintf (addrbuf, addrsize, "%c,0x%02x,+,0xff,&", reg, (len >1)? data[1]:0);
 		break;
 	case 0x0e: // op $ffff
 		op->cycles = 6;
@@ -120,7 +122,7 @@ static void _6502_anal_esil_get_addr_pattern2(RAnalOp *op, const ut8* data, int 
 		break;
 	case 0x1e: // op $ffff,x
 		op->cycles = 7;
-		snprintf (addrbuf, addrsize, "%c,0x%04x,+", reg, (len>2)? data[1] | data[2] << 8: 0);
+		snprintf (addrbuf, addrsize, "%c,0x%04x,+,0xffff,&", reg, (len>2)? data[1] | data[2] << 8: 0);
 		break;
 	}
 }
@@ -146,7 +148,7 @@ static void _6502_anal_esil_get_addr_pattern3(RAnalOp *op, const ut8* data, int 
 		break;
 	case 0x14: // op $ff,x
 		op->cycles = 6;
-		snprintf (addrbuf, addrsize, "%c,0x%02x,+", reg, (len>1)? data[1]:0);
+		snprintf (addrbuf, addrsize, "%c,0x%02x,+,0xff,&", reg, (len>1)? data[1]:0);
 		break;
 	case 0x0c: // op $ffff
 		op->cycles = 6;
@@ -154,7 +156,7 @@ static void _6502_anal_esil_get_addr_pattern3(RAnalOp *op, const ut8* data, int 
 		break;
 	case 0x1c: // op $ffff,x
 		op->cycles = 7;
-		snprintf (addrbuf, addrsize, "%c,0x%04x,+", reg, (len>2)? data[1] | data[2] << 8: 0);
+		snprintf (addrbuf, addrsize, "%c,0x%04x,+,0xffff,&", reg, (len>2)? data[1] | data[2] << 8: 0);
 		break;
 	}
 }
@@ -660,13 +662,14 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->jump = r_read_le16 (data + 1);
 		r_strbuf_setf (&op->esil, "0x%04" PFMT64x ",pc,=", op->jump);
 		break;
-	case 0x6c: // jmp ($ffff)
+	case 0x6c: { // jmp ($ffff)
 		op->cycles = 5;
 		op->type = R_ANAL_OP_TYPE_UJMP;
-		// FIXME: how to read memory?
-		// op->jump = data[1] | data[2] << 8;
-		r_strbuf_setf (&op->esil, "0x%04x,[2],pc,=", len > 2? data[1] | data[2] << 8: 0);
+		const ut16 pointer = r_read_le16 (data + 1);
+		const ut16 high = (pointer & 0xff00) | ((pointer + 1) & 0xff);
+		r_strbuf_setf (&op->esil, "0x%04x,[1],8,0x%04x,[1],<<,|,pc,=", pointer, high);
 		break;
+	}
 	// RTS
 	case 0x60: // rts
 		op->eob = true;

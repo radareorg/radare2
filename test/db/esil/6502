@@ -2469,3 +2469,69 @@ EXPECT=<<EOF
 0x00000080
 EOF
 RUN
+
+NAME=6502 zero-page indexed addresses wrap for all index registers
+FILE=malloc://0x400
+ARGS=-a 6502
+CMDS=<<EOF
+aei
+ar x=1
+ar y=1
+wx b5ffb4ffb6ff @0x200
+wx 42 @0
+wx ff @0x100
+ar pc=0x200
+aes; ar a
+aes; ar y
+ar y=1
+aes; ar x
+EOF
+EXPECT=<<EOF
+0x00000042
+0x00000042
+0x00000042
+EOF
+RUN
+
+NAME=6502 indexed indirect pointers and absolute indexed addresses wrap
+FILE=malloc://0x10000
+ARGS=-a 6502
+CMDS=<<EOF
+aei
+ar x=1
+ar y=1
+wx a1fea1ffb1ffbdffff @0x200
+wx 34 @0xff
+wx 1204 @0
+wx 56 @0x100
+wx 4142 @0x1234
+wx 43 @0x0412
+ar pc=0x200
+aes; ar a
+aes; ar a
+aes; ar a
+aes; ar a
+EOF
+EXPECT=<<EOF
+0x00000041
+0x00000043
+0x00000042
+0x00000012
+EOF
+RUN
+
+NAME=6502 indirect JMP reads the high byte from the same page
+FILE=malloc://0x2000
+ARGS=-a 6502
+CMDS=<<EOF
+aei
+wx 6cff12
+wx 7812 @0x12ff
+wx 56 @0x1200
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00005678
+EOF
+RUN
