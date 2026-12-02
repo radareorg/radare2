@@ -100,6 +100,16 @@ aE "cmpld r3, r4" 7c232040
 aE "cmpld cr2, r5, r6" 7d253040
 aE "cmpw cr2, r5, r6" 7d053000
 
+# Rotates and trap immediates
+adE "rlwinm r11, r9, 0x10, 0xb, 0x1b" 552b82f6
+adE "rlwinm. r11, r9, 0x10, 0xb, 0x1b" 552b82f7
+adE "rlwimi r3, r10, 2, 6, 9" 51431192
+adE "rlwimi. r3, r10, 2, 6, 9" 51431193
+adE "rlwnm r27, r15, r26, 0xf, 8" 5dfbd3d0
+adE "rlwnm. r27, r15, r26, 0xf, 8" 5dfbd3d1
+adE "tdi 9, r5, -0x1b74" 0925e48c
+adE "tdi 0x13, r22, -0x3e6a" 0a76c196
+
 # Capstone 5 disassembly
 REQUIRE=cs5
 dE "beq 0x10" 41820010
