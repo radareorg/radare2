@@ -1028,3 +1028,63 @@ EXPECT=<<EOF
 0x00012345
 EOF
 RUN
+
+NAME=SUBV Rm,Rn sets T on signed underflow
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+dr r1=0x7fff
+dr r2=0x80000000
+dr sr=0
+wx 0x312b
+aes
+dr? r1
+dr? sr
+EOF
+EXPECT=<<EOF
+0x80007fff
+0x00000001
+EOF
+RUN
+
+NAME=SUBV Rm,Rn sets T when a negative minus a positive wraps
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+dr r1=0x80000000
+dr r2=1
+dr sr=0
+wx 0x312b
+aes
+dr? r1
+dr? sr
+EOF
+EXPECT=<<EOF
+0x7fffffff
+0x00000001
+EOF
+RUN
+
+NAME=SUBV Rm,Rn clears T without overflow
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+dr r1=5
+dr r2=3
+dr sr=1
+wx 0x312b
+aes
+dr? r1
+dr? sr
+EOF
+EXPECT=<<EOF
+0x00000002
+0x00000000
+EOF
+RUN
