@@ -2685,3 +2685,67 @@ EXPECT=<<EOF
 0x00000049
 EOF
 RUN
+
+NAME=6502 reset reads the vector and adjusts the stack without writing it
+FILE=malloc://0x10000
+ARGS=-a 6502
+CMDS=<<EOF
+aei
+wx 0002 @0xfffc
+wx deadbe @0x1fd
+ar sp=0xff
+ar flags=8
+ae 0xfffc,$ @r:PC
+ar pc; ar sp; ar flags
+p8 3 @0x1fd
+EOF
+EXPECT=<<EOF
+0x00000200
+0x000000fc
+0x0000000c
+deadbe
+EOF
+RUN
+
+NAME=6502 IRQ masking and NMI vector entry preserve the interrupt frame
+FILE=malloc://0x10000
+ARGS=-a 6502
+CMDS=<<EOF
+aei
+wx 000300000004 @0xfffa
+wx 40 @0x300
+wx 40 @0x400
+ar sp=0xfc
+ar flags=0xc
+ar pc=0x0234
+ae 0xfffe,$ @r:PC
+ar pc; ar sp
+ae 0xfffa,$ @r:PC
+ar pc; ar sp; ar flags
+p8 3 @0x1fa
+aes; ar pc; ar sp; ar flags
+ar flags=9
+ae 0xfffe,$ @r:PC
+ar pc; ar sp; ar flags
+p8 3 @0x1fa
+aes; ar pc; ar sp; ar flags
+EOF
+EXPECT=<<EOF
+0x00000234
+0x000000fc
+0x00000300
+0x000000f9
+0x0000000c
+2c3402
+0x00000234
+0x000000fc
+0x0000000c
+0x00000400
+0x000000f9
+0x0000000d
+293402
+0x00000234
+0x000000fc
+0x00000009
+EOF
+RUN
