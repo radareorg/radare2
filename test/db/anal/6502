@@ -230,3 +230,50 @@ y
 write
 EOF
 RUN
+
+NAME=6502 BRK ends the block and references its interrupt handler
+FILE=malloc://0x10000
+ARGS=-a 6502
+CMDS=<<EOF
+wx 00ea60 @0x8000
+wx 40 @0xc000
+wx 00c0 @0xfffe
+af @0x8000
+afbj @0x8000~{[0].ninstr}
+afbj @0x8000~{[0].jump}
+axtj @0xfffe~{[0].perm}
+axtj @0xc000~{[0].perm}
+EOF
+EXPECT=<<EOF
+1
+49152
+r--
+--x
+EOF
+RUN
+
+NAME=6502 analysis resolves read-only indirect pointers with page wrap
+FILE=malloc://0x10000
+ARGS=-a 6502
+CMDS=<<EOF
+wx 6cff12ea @0x8000
+wx 34 @0x12ff
+wx 80 @0x1200
+wx 90 @0x1300
+wx 60 @0x8034
+aoj @0x8000~{[0].type}
+omp r-x @0x12ff
+aoj @0x8000~{[0].jump}
+af @0x8000
+afbj @0x8000~{[0].jump}
+axtj @0x12ff~{[0].perm}
+axtj @0x8034~{[0].perm}
+EOF
+EXPECT=<<EOF
+ujmp
+32820
+32820
+r--
+--x
+EOF
+RUN

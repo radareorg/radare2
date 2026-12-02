@@ -2013,6 +2013,19 @@ noskip:
 			gotoBeach (R_ANAL_RET_END);
 		case R_ANAL_OP_TYPE_TRAP:
 			gotoBeach (R_ANAL_RET_END);
+		case R_ANAL_OP_TYPE_SWI:
+			if (op->eob) {
+				if (op->jump != UT64_MAX) {
+					if (!overlapped) {
+						bb->jump = op->jump;
+					}
+					if (anal->opt.jmpref) {
+						r_anal_xrefs_setf (anal, fcn, op->addr, op->jump, R_ANAL_REF_TYPE_CODE | R_ANAL_REF_TYPE_EXEC);
+					}
+				}
+				gotoBeach (R_ANAL_RET_END);
+			}
+			break;
 		case R_ANAL_OP_TYPE_NOP:
 			// do nothing, because the nopskip goes before this switch
 			break;

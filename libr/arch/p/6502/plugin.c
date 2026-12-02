@@ -26,6 +26,12 @@
 #define POP_PC POP_BYTE ",8," POP_BYTE ",<<,|"
 
 enum {
+	VECTOR_NMI = 0xfffa,
+	VECTOR_RESET = 0xfffc,
+	VECTOR_IRQ = 0xfffe,
+};
+
+enum {
 	_6502_FLAGS_C = (1 << 0),
 	_6502_FLAGS_B = (1 << 1),
 	_6502_FLAGS_Z = (1 << 2),
@@ -595,6 +601,52 @@ static void memory_operand(RAnalOp *op, AddrMode6502 mode, RArchDecodeMask mask)
 	}
 }
 
+static void control_pointer(RArchSession *as, RAnalOp *op, ut16 low, ut16 high, RArchDecodeMask mask) {
+	const bool contiguous = high == low + 1;
+	op->eob = true;
+	op->ptr = low;
+	op->refptr = contiguous? 2: 1;
+	op->direction = R_ANAL_OP_DIR_READ;
+	if (mask & R_ARCH_OP_MASK_VAL) {
+		RArchValue mem = {
+			.type = R_ANAL_VAL_MEM,
+			.access = R_PERM_R,
+			.memref = op->refptr,
+			.base = low,
+		};
+		RVecRArchValue_push_back (&op->srcs, &mem);
+		if (!contiguous) {
+			mem.base = high;
+			RVecRArchValue_push_back (&op->srcs, &mem);
+		}
+	}
+	RBin *bin = as->arch? as->arch->binb.bin: NULL;
+	const RIOBind *iob = bin? &bin->iob: NULL;
+	if (!iob || !iob->get_region_at || !iob->read_at || !iob->is_valid_offset) {
+		return;
+	}
+	const bool indirect = op->type == R_ANAL_OP_TYPE_UJMP;
+	const ut16 addresses[] = { low, high };
+	ut8 target[2];
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (addresses); i++) {
+		RIORegion region;
+		// Writable indirect pointers can be set by the running program.
+		if (!iob->get_region_at (iob->io, &region, addresses[i]) || !(region.perm & R_PERM_R)
+				|| (indirect && (region.perm & R_PERM_W))
+				|| iob->read_at (iob->io, addresses[i], target + i, 1) != 1) {
+			return;
+		}
+	}
+	const ut16 jump = r_read_le16 (target);
+	if (iob->is_valid_offset (iob->io, jump, R_PERM_X)) {
+		op->jump = jump;
+		if (indirect) {
+			op->type = R_ANAL_OP_TYPE_JMP;
+		}
+	}
+}
+
 static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	ut64 addr = op->addr;
 	ut8 *data = op->bytes;
@@ -631,6 +683,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_SWI;
 		op->stackop = R_ANAL_STACK_INC;
 		op->stackptr = 3;
+		control_pointer (as, op, VECTOR_IRQ, VECTOR_IRQ + 1, mask);
 		// The stacked PC skips the padding byte following BRK.
 		r_strbuf_set (&op->esil, "pc,1,+," PUSH_PC ",flags,0x30,|," PUSH_BYTE ",1,I,=,0xfffe,[2],pc,=");
 		break;
@@ -924,6 +977,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_UJMP;
 		const ut16 pointer = r_read_le16 (data + 1);
 		const ut16 high = (pointer & 0xff00) | ((pointer + 1) & 0xff);
+		control_pointer (as, op, pointer, high, mask);
 		r_strbuf_setf (&op->esil, "0x%04x,[1],8,0x%04x,[1],<<,|,pc,=", pointer, high);
 		break;
 	}
@@ -1098,12 +1152,6 @@ static char *regs(RArchSession *as) {
 		"gpr	jam	.1	.56	0\n";
 	return strdup (p);
 }
-
-enum {
-	VECTOR_NMI = 0xfffa,
-	VECTOR_RESET = 0xfffc,
-	VECTOR_IRQ = 0xfffe,
-};
 
 static bool esil_interrupt(REsil *esil, ut32 vector, void *user) {
 	ut64 flags, sp, jam;
