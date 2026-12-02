@@ -35,3 +35,46 @@ EXPECT=<<EOF
 dyncc:a0+1:!T0
 EOF
 RUN
+
+NAME=CIL: repeated rebases keep one copy of each class method
+FILE=bins/cil/hello.exe
+CMDS=<<EOF
+ic~method?
+ic+HelloWorld.manual size=4 @ 0x403000
+obr 0x500000
+ic~method?
+ic~manual?
+e bin.unnamed=false
+obr 0x600000
+ic~method?
+ic~manual?
+EOF
+EXPECT=<<EOF
+2
+3
+1
+3
+1
+EOF
+RUN
+
+NAME=CIL: rebasing preserves parsed fields and restores class details on demand
+FILE=bins/pe/dotnet-array-rank.exe
+CMDS=<<EOF
+icc csharp~cells?
+obr 0x500000
+icc csharp~cells?
+e bin.classes.namesonly=true
+obr 0x600000
+ic~cells?
+e bin.classes.namesonly=false
+obr 0x500000
+icc csharp~cells?
+EOF
+EXPECT=<<EOF
+1
+1
+0
+1
+EOF
+RUN

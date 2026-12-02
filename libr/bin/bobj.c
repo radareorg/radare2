@@ -935,16 +935,6 @@ R_API int r_bin_object_set_items(RBinFile *bf, RBinObject *bo) {
 	} else {
 		bo->info = NULL;
 	}
-	if (bo->info && bo->info->type) {
-		if (strstr (bo->info->type, "CORE")) {
-			if (p->regstate) {
-				bo->regstate = p->regstate (bf);
-			}
-			if (p->maps) {
-				bo->maps = p->maps (bf);
-			}
-		}
-	}
 	// XXX: no way to get info from xtr pluginz?
 	// Note, object size can not be set from here due to potential
 	// inconsistencies
@@ -1084,31 +1074,32 @@ R_API int r_bin_object_set_items(RBinFile *bf, RBinObject *bo) {
 		r_bin_object_drop_strings_db (bo);
 	}
 	if (p->lines) {
-		bo->lines = p->lines (bf);
+		RList *lines = p->lines (bf);
+		if (lines != bo->lines) {
+			r_list_free (bo->lines);
+			bo->lines = lines;
+		}
 	}
 	if (bin->filter_rules & R_BIN_REQ_RESOURCES) {
 		r_bin_file_get_resources (bf);
 	}
-	if (p->mem)  {
-		bo->mem = p->mem (bf);
-	}
-#if 0
-	r_bin_info_free (bo->info);
-	// call it twice, otherwise the info is not propagated
-	bo->info = p->info? p->info (bf): NULL;
-#endif
-	// bo->info = p->info? p->info (bf): NULL;
-	if (bo->info && bo->info->type) {
-		if (strstr (bo->info->type, "CORE")) {
-			if (p->regstate) {
-				free (bo->regstate);
-				bo->regstate = p->regstate (bf);
-			}
-			if (p->maps) {
-				r_list_free (bo->maps);
-				bo->maps = p->maps (bf);
-			}
+	if (p->mem) {
+		RList *mem = p->mem (bf);
+		if (mem != bo->mem) {
+			r_list_free (bo->mem);
+			bo->mem = mem;
 		}
+	}
+	const bool is_core = bo->info && bo->info->type && strstr (bo->info->type, "CORE");
+	char *regstate = is_core && p->regstate? p->regstate (bf): NULL;
+	if (regstate != bo->regstate) {
+		free (bo->regstate);
+		bo->regstate = regstate;
+	}
+	RList *maps = is_core && p->maps? p->maps (bf): NULL;
+	if (maps != bo->maps) {
+		r_list_free (bo->maps);
+		bo->maps = maps;
 	}
 	if (bo->info && bin->filter_rules & (R_BIN_REQ_INFO | R_BIN_REQ_SYMBOLS | R_BIN_REQ_IMPORTS)) {
 		if (isSwift) {

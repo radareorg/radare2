@@ -27,3 +27,25 @@ EXPECT=<<EOF
 push ebp
 EOF
 RUN
+
+NAME=PE rebases preserve the symbol and import counts
+FILE=bins/pe/base.exe
+CMDS=<<EOF
+isq~?
+iiq~?
+obr 0x10000
+isq~?
+iiq~?
+obr 0
+isq~?
+iiq~?
+EOF
+EXPECT=<<EOF
+53
+20
+53
+20
+53
+20
+EOF
+RUN
