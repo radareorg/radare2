@@ -21,6 +21,7 @@ if get_option('enable_tests')
     'asm_code',
     'axml',
     'codemeta',
+    'base32',
     'base36',
     'base64',
     'big',
