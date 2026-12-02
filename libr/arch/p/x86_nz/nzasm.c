@@ -173,6 +173,11 @@ static int op_rm_ext(int bits, ut8 *data, const Operand *rm, int ext, ut16 opcod
 static int op_rm_near(int bits, ut8 *data, const Operand *rm, int ext, ut8 opcode);
 static int op_alu_imm(int bits, ut8 *data, const Opcode *op, int ext);
 
+// 0x66 selects the operand size the mode does not default to: dword in 16-bit mode, word otherwise
+static bool opsize_prefix(int bits, ut32 size) {
+	return bits == 16? size == OT_DWORD: size == OT_WORD;
+}
+
 // Minimal VEX.3 prefix emission for selected BMI2 GPR ops (SHLX/SHRX/SARX)
 // Encodes: VEX.NDS.LZ.0F38.Wx with computed R', X', B', vvvv'
 static int emit_vex3_prefix_bmi2(ut8 *data, int w, int pp, int vreg, const Operand *dst, const Operand *src) {
@@ -750,33 +755,7 @@ static int opcntz(RArchSession *a, ut8 *data, const Opcode *op) {
 
 static int process_16bit_group_1(RArchSession *a, ut8 *data, const Opcode *op, int op1) {
 	is_valid_registers (op);
-	if (a->config->bits != 16) {
-		return op_alu_imm (a->config->bits, data, op, op1 >> 3);
-	}
-	int l = 0;
-	int immediate = op->operands[1].immediate * op->operands[1].sign;
-
-	data[l++] = 0x66;
-	if (op->operands[0].extended) {
-		data[l++] = 0x41;
-	}
-	if (op->operands[1].immediate < 128) {
-		data[l++] = 0x83;
-		data[l++] = op->operands[0].reg | (0xc0 + op1 + op->operands[0].reg);
-	} else {
-		if (op->operands[0].reg == X86R_AX) {
-			data[l++] = 0x05 + op1;
-		} else {
-			data[l++] = 0x81;
-			data[l++] = (0xc0 + op1) | op->operands[0].reg;
-		}
-	}
-	data[l++] = immediate;
-	if (op->operands[1].immediate > 127) {
-		data[l++] = immediate >> 8;
-	}
-
-	return l;
+	return op_alu_imm (a->config->bits, data, op, op1 >> 3);
 }
 
 // add, or, adc, sbb, and, sub, xor and cmp with a register or memory operand and an immediate
@@ -803,7 +782,7 @@ static int op_alu_imm(int bits, ut8 *data, const Opcode *op, int ext) {
 			data[l++] = (ut8)imm;
 			return l;
 		}
-		if (size == OT_WORD) {
+		if (opsize_prefix (bits, size)) {
 			data[l++] = 0x66;
 		} else if (size == OT_QWORD) {
 			if (bits != 64) {
@@ -832,6 +811,14 @@ static int op_alu_imm(int bits, ut8 *data, const Opcode *op, int ext) {
 
 static int process_group_1(RArchSession *a, ut8 *data, const Opcode *op) {
 	is_valid_registers (op);
+	if (a->config->bits == 16 && (op->operands[0].type & OT_GPREG) && !(op->operands[0].type & OT_MEMORY)) {
+		const char *m = op->mnemonic;
+		const int ext = !strcmp (m, "add")? 0: !strcmp (m, "or")? 1: !strcmp (m, "adc")? 2: !strcmp (m, "sbb")? 3
+			: !strcmp (m, "and")? 4: !strcmp (m, "sub")? 5: !strcmp (m, "xor")? 6: !strcmp (m, "cmp")? 7: -1;
+		if (ext >= 0) {
+			return op_alu_imm (16, data, op, ext);
+		}
+	}
 	int l = 0;
 	int modrm = 0;
 	int mod_byte = 0;
@@ -1160,7 +1147,7 @@ static int process_1byte_op(RArchSession *a, ut8 *data, const Opcode *op, int op
 				}
 				data[l++] = op1;
 			} else if (op->operands[0].type & (OT_WORD | OT_DWORD) && op->operands[1].type & (OT_WORD | OT_DWORD)) {
-				if (op->operands[0].type & OT_WORD) {
+				if (opsize_prefix (bits, op->operands[0].type & ALL_SIZE)) {
 					data[l++] = 0x66;
 				}
 				if (rex_rb) {
@@ -3113,8 +3100,8 @@ static int op_rm_ext(int bits, ut8 *data, const Operand *rm, int ext, ut16 opcod
 	if (size == OT_QWORD && bits == 16) {
 		return -1;
 	}
-	if ((size == OT_WORD && bits != 16) || (size == OT_DWORD && bits == 16)) {
-		data[l++] = 0x66; // operand size other than the mode's default
+	if (opsize_prefix (bits, size)) {
+		data[l++] = 0x66;
 	} else if (size == OT_QWORD) {
 		rex |= 8;
 	}
@@ -3450,10 +3437,8 @@ static int opmov(RArchSession *a, ut8 *data, const Opcode *op) {
 				return -1;
 			}
 			bool imm32in64 = false;
-			if (op->operands[0].type & OT_WORD) {
-				if (bits > 16) {
-					data[l++] = 0x66;
-				}
+			if (opsize_prefix (bits, op->operands[0].type & ALL_SIZE)) {
+				data[l++] = 0x66;
 			}
 			if (bits == 64 && (op->operands[0].type & OT_QWORD)) {
 				if (op->operands[0].extended) {
@@ -3758,6 +3743,10 @@ static int opmov(RArchSession *a, ut8 *data, const Opcode *op) {
 			}
 		} else if (op->operands[0].extended && op->operands[1].extended) {
 			data[l++] = 0x45;
+		}
+		if (bits == 16 && !(dst->type & OT_MEMORY) && (dst->type & OT_REGTYPE) == (OT_GPREG & OT_REGTYPE)
+				&& (src->type & OT_REGTYPE) == (OT_GPREG & OT_REGTYPE) && (dst->type & OT_DWORD)) {
+			data[l++] = 0x66;
 		}
 		offset = op->operands[0].offset * op->operands[0].offset_sign;
 		if (op->operands[1].type & OT_REGTYPE & OT_SEGMENTREG) {
@@ -4469,7 +4458,7 @@ static int optest(RArchSession *a, ut8 *data, const Opcode *op) {
 	}
 	const int bits = a->config->bits;
 	const Operand *dst = &op->operands[0];
-	if ((op->operands[1].type & OT_CONSTANT) && (bits == 64 || (bits == 32 && (!(dst->type & OT_MEMORY)
+	if ((op->operands[1].type & OT_CONSTANT) && (bits == 64 || (bits == 16 && !(dst->type & OT_MEMORY)) || (bits == 32 && (!(dst->type & OT_MEMORY)
 			|| use_op_reg_mem (bits, dst) || dst->regs[0] == X86R_UNDEFINED)))) {
 		return optest_imm (bits, data, op);
 	}
@@ -4613,7 +4602,7 @@ static int opxchg(RArchSession *a, ut8 *data, const Opcode *op) {
 				&& !op->operands[0].extended
 				&& !(op->operands[0].type & OT_BYTE)
 				&& op->operands[1].type & OT_GPREG) {
-			if (op->operands[0].type & OT_WORD) {
+			if (opsize_prefix (a->config->bits, op->operands[0].type & ALL_SIZE)) {
 				data[l++] = 0x66;
 			} else if (op->operands[0].type & OT_DWORD
 					&& op->operands[1].extended) {
@@ -4631,7 +4620,7 @@ static int opxchg(RArchSession *a, ut8 *data, const Opcode *op) {
 				&& !op->operands[1].extended
 				&& !(op->operands[1].type & OT_BYTE)
 				&& op->operands[0].type & OT_GPREG) {
-			if (op->operands[1].type & OT_WORD) {
+			if (opsize_prefix (a->config->bits, op->operands[1].type & ALL_SIZE)) {
 				data[l++] = 0x66;
 			} else if (op->operands[1].type & OT_DWORD
 					&& op->operands[0].extended) {
@@ -4647,7 +4636,7 @@ static int opxchg(RArchSession *a, ut8 *data, const Opcode *op) {
 			return l;
 		} else if (op->operands[0].type & OT_GPREG
 				&& op->operands[1].type & OT_GPREG) {
-			if (op->operands[0].type & OT_WORD) {
+			if (opsize_prefix (a->config->bits, op->operands[0].type & ALL_SIZE)) {
 				data[l++] = 0x66;
 			}
 			ut8 rex = 0x40
