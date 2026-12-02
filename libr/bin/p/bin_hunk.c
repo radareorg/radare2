@@ -52,7 +52,7 @@ static bool sections_vec(RBinFile *bf) {
 
 static RList* entries(RBinFile *bf) {
 	RList *ret;
-	if (!(ret = r_list_new ())) {
+	if (!(ret = r_list_newf (free))) {
 		return NULL;
 	}
 	RBinAddr *ptr = NULL;
