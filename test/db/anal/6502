@@ -106,6 +106,31 @@ d002a50460
 EOF
 RUN
 
+NAME=6502 assembler settles cascading zero-page operands
+FILE=malloc://0x200
+ARGS=-a 6502
+CMDS=<<EOF
+s 0xf5
+"pa lda one; lda two; lda three; lda four; one:; .byte 0; two:; .byte 0; three:; .byte 0; four:; rts"
+e asm.arch=x86
+"pa .arch 6502; .bits 8; lda one; lda two; lda three; lda four; one:; .byte 0; two:; .byte 0; three:; .byte 0; four:; rts"
+EOF
+EXPECT=<<EOF
+ad0101ad0201ad0301ad040100000060
+ad0101ad0201ad0301ad040100000060
+EOF
+RUN
+
+NAME=6502 assembler rejects an oscillating label layout
+FILE=malloc://0x100
+ARGS=-a 6502
+CMDS="pa .equ span=0; .fill 1-span,1,0; span:; rts"
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: 6502 label layout did not converge
+EOF
+RUN
+
 NAME=6502 assembler rejects invalid operands and branch ranges
 FILE=malloc://0x100
 ARGS=-a 6502

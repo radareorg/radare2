@@ -1466,7 +1466,7 @@ static int parse_asm_directive(RAsm *a, RAnalOp *op, RAsmCode *acode, ut8 *fill_
 
 R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *link) {
 	R_RETURN_VAL_IF_FAIL (!link || (!link->libraries && !link->imports), NULL);
-	const bool mos6502 = !strcmp (a->config->arch, "6502");
+	bool mos6502 = !strcmp (a->config->arch, "6502");
 	int stage, ret, idx, ctr, i, linenum = 0;
 	char *ptr = NULL, *ptr_start = NULL;
 	RAnalOp op = { 0 };
@@ -1569,15 +1569,15 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 	(x) == ',' || (x) == ';' || (x) == '[' || (x) == ']' || \
 	(x) == '(' || (x) == ')' || (x) == '{' || (x) == '}')
 
-	/* Stage 0-2: Parse labels*/
-	/* Stage 3: Assemble */
-// XXX: stages must be dynamic. until all equs have been resolved
-#define STAGES 5
+	const int max_sizing_passes = 256;
+	int emit_stage = 4;
 	pc = a->pc;
-	for (stage = 0; stage < STAGES; stage++) {
+	for (stage = 0; stage <= emit_stage; stage++) {
 		if (stage < 2 && !labels) {
 			continue;
 		}
+		const bool last_stage = stage == emit_stage;
+		bool labels_changed = false;
 		fill_value = 0;
 		r_muta_session_free (charset.encoder);
 		charset.encoder = NULL;
@@ -1626,8 +1626,11 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 						if (food) {
 							ht_pp_insert (a->flags, ptr_start, food);
 							if (mos6502) {
-								// Selecting zero-page addressing can move labels between passes.
-								ht_pp_update (acode->equs, p, food);
+								const char *previous = r_asm_code_equ_get (acode, p);
+								if (!previous || strcmp (previous, food)) {
+									ht_pp_update (acode->equs, p, food);
+									labels_changed = true;
+								}
 							} else {
 								r_asm_code_set_equ (acode, p, food);
 							}
@@ -1658,7 +1661,6 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 				if (!str) {
 					goto fail;
 				}
-				const bool last_stage = stage == STAGES - 1;
 				const char *library = NULL;
 				if (link && asm_directive (str, ".uint64")) {
 					r_str_trim (str);
@@ -1682,6 +1684,7 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 				}
 				free (str);
 				if (ret == 0) {
+					mos6502 = mos6502 || !strcmp (a->config->arch, "6502");
 					continue;
 				}
 			} else { /* Instruction */
@@ -1694,7 +1697,7 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 				if (!str) {
 					goto fail;
 				}
-				ret = r_asm_assemble_single (a, &op, str, stage != STAGES - 1);
+				ret = r_asm_assemble_single (a, &op, str, !last_stage);
 				free (str);
 			}
 			if (ret > 0 && (ut64)ret > UT64_MAX - a->pc) {
@@ -1707,7 +1710,7 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 				R_LOG_ERROR ("Assembled code is too large at line %d", linenum);
 				goto fail;
 			}
-			if (stage == STAGES - 1) {
+			if (last_stage) {
 				if (ret < 1) {
 					R_LOG_ERROR ("Cannot assemble '%s' at line %d", ptr_start, linenum);
 					goto fail;
@@ -1729,6 +1732,14 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 				memcpy (acode->bytes + idx, op.bytes, ret);
 				acode->len = (int)len;
 			}
+		}
+		if (labels_changed && stage >= emit_stage - 1) {
+			if (last_stage || emit_stage >= max_sizing_passes) {
+				R_LOG_ERROR ("6502 label layout did not converge");
+				goto fail;
+			}
+			// A zero-page operand can grow after a later label moves.
+			emit_stage++;
 		}
 	}
 	r_muta_session_free (charset.encoder);
