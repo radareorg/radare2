@@ -5035,6 +5035,103 @@ static int opfild(RArchSession *a, ut8 *data, const Opcode *op) {
 	return l;
 }
 
+// x87 load, store and compare: fld, fst, fstp, fcom, fcomp, fcomi, fcomip, fucomi, fucomip
+// {mnemonic, st(i) opcode, st(i) base, memory ext for dword, qword, tbyte (-1 when invalid), memory opcodes}
+typedef struct {
+	const char *name;
+	ut8 reg_op;
+	ut8 reg_base;
+	int ext[3]; // dword, qword, tbyte
+	ut8 mem_op[3];
+} X87Mem;
+
+static const X87Mem x87mem_table[] = {
+	{ "fld", 0xd9, 0xc0, { 0, 0, 5 }, { 0xd9, 0xdd, 0xdb } },
+	{ "fst", 0xdd, 0xd0, { 2, 2, -1 }, { 0xd9, 0xdd, 0 } },
+	{ "fstp", 0xdd, 0xd8, { 3, 3, 7 }, { 0xd9, 0xdd, 0xdb } },
+	{ "fcom", 0xd8, 0xd0, { 2, 2, -1 }, { 0xd8, 0xdc, 0 } },
+	{ "fcomp", 0xd8, 0xd8, { 3, 3, -1 }, { 0xd8, 0xdc, 0 } },
+	{ "fcomi", 0xdb, 0xf0, { -1, -1, -1 }, { 0, 0, 0 } },
+	{ "fcomip", 0xdf, 0xf0, { -1, -1, -1 }, { 0, 0, 0 } },
+	{ "fcompi", 0xdf, 0xf0, { -1, -1, -1 }, { 0, 0, 0 } },
+	{ "fucomi", 0xdb, 0xe8, { -1, -1, -1 }, { 0, 0, 0 } },
+	{ "fucomip", 0xdf, 0xe8, { -1, -1, -1 }, { 0, 0, 0 } },
+	{ "fucompi", 0xdf, 0xe8, { -1, -1, -1 }, { 0, 0, 0 } },
+};
+
+static int opx87mem(RArchSession *a, ut8 *data, const Opcode *op) {
+	is_valid_registers (op);
+	const X87Mem *t = NULL;
+	size_t i;
+	for (i = 0; i < sizeof (x87mem_table) / sizeof (x87mem_table[0]); i++) {
+		if (!strcmp (x87mem_table[i].name, op->mnemonic)) {
+			t = &x87mem_table[i];
+			break;
+		}
+	}
+	if (!t) {
+		return -1;
+	}
+	int l = 0;
+	const bool is_cmp = !strcmp (t->name, "fcom") || !strcmp (t->name, "fcomp");
+	const bool fpureg0 = op->operands[0].type & OT_FPUREG & ~OT_REGALL;
+	if (op->operands_count == 0) {
+		if (!is_cmp) {
+			return -1;
+		}
+		data[l++] = t->reg_op;
+		data[l++] = t->reg_base | 1;
+		return l;
+	}
+	if (op->operands_count == 2 && t->mem_op[0] == 0 && fpureg0 && op->operands[0].reg == 0
+			&& (op->operands[1].type & OT_FPUREG & ~OT_REGALL)) {
+		// fcomi st0, sti
+		data[l++] = t->reg_op;
+		data[l++] = t->reg_base | op->operands[1].reg;
+		return l;
+	}
+	if (op->operands_count != 1) {
+		return -1;
+	}
+	const Operand *src = &op->operands[0];
+	if (src->type & OT_MEMORY) {
+		int k;
+		if (src->type & OT_DWORD) {
+			k = 0;
+		} else if (src->type & OT_QWORD) {
+			k = 1;
+		} else if (src->type & OT_TBYTE) {
+			k = 2;
+		} else {
+			return -1;
+		}
+		if (t->ext[k] < 0) {
+			return -1;
+		}
+		ut8 modrm[16];
+		ut8 rex = 0;
+		int n = encode_mem (modrm, t->ext[k], src, &rex);
+		if (n < 0) {
+			return -1;
+		}
+		if (src->regs[0] != X86R_UNDEFINED && a->config->bits == 64 && !(src->reg_size & OT_QWORD)) {
+			data[l++] = 0x67;
+		}
+		if (rex) {
+			data[l++] = 0x40 | rex;
+		}
+		data[l++] = t->mem_op[k];
+		memcpy (data + l, modrm, n);
+		return l + n;
+	}
+	if (fpureg0) {
+		data[l++] = t->reg_op;
+		data[l++] = t->reg_base | src->reg;
+		return l;
+	}
+	return -1;
+}
+
 static int opfldcw(RArchSession *a, ut8 *data, const Opcode *op) {
 	int l = 0;
 	switch (op->operands_count) {
@@ -6345,6 +6442,57 @@ static int opvmptrst(RArchSession *a, ut8 *data, const Opcode *op) {
 	return l;
 }
 
+// x87 arithmetic with a single st(i) operand: fOP st(i) is st(0) = st(0) OP st(i)
+// and fOPp st(i) is st(i) = st(i) OP st(0), as the disassembler prints them.
+// Everything else is left to the per mnemonic handlers.
+typedef int (*X87AsmFn)(RArchSession *a, ut8 *data, const Opcode *op);
+
+typedef struct {
+	const char *name;
+	ut8 opcode;
+	ut8 base;
+	X87AsmFn fallback;
+} X87Arith;
+
+static int opffreep(RArchSession *a, ut8 *data, const Opcode *op) {
+	if (op->operands_count == 1 && (op->operands[0].type & OT_FPUREG & ~OT_REGALL)) {
+		data[0] = 0xdf;
+		data[1] = 0xc0 | op->operands[0].reg;
+		return 2;
+	}
+	return -1;
+}
+
+static int opx87arith(RArchSession *a, ut8 *data, const Opcode *op) {
+	static const X87Arith table[] = {
+		{ "fadd", 0xd8, 0xc0, opfadd },
+		{ "fmul", 0xd8, 0xc8, opfmul },
+		{ "fsub", 0xd8, 0xe0, opfsub },
+		{ "fsubr", 0xd8, 0xe8, opfsubr },
+		{ "fdiv", 0xd8, 0xf0, opfdiv },
+		{ "fdivr", 0xd8, 0xf8, opfdivr },
+		{ "faddp", 0xde, 0xc0, opfaddp },
+		{ "fmulp", 0xde, 0xc8, opfmulp },
+		{ "fsubrp", 0xde, 0xe0, opfsubrp },
+		{ "fsubp", 0xde, 0xe8, opfsubp },
+		{ "fdivrp", 0xde, 0xf0, opfdivrp },
+		{ "fdivp", 0xde, 0xf8, opfdivp },
+	};
+	size_t i;
+	for (i = 0; i < sizeof (table) / sizeof (table[0]); i++) {
+		if (strcmp (table[i].name, op->mnemonic)) {
+			continue;
+		}
+		if (op->operands_count == 1 && (op->operands[0].type & OT_FPUREG & ~OT_REGALL)) {
+			data[0] = table[i].opcode;
+			data[1] = table[i].base | op->operands[0].reg;
+			return 2;
+		}
+		return table[i].fallback (a, data, op);
+	}
+	return -1;
+}
+
 typedef struct lookup_t {
 	const char mnemonic[12];
 	int only_x32;
@@ -6441,8 +6589,8 @@ static const LookupTable oplookup[] = {
 	{ "enter", 0, &openter, 0},
 	{ "f2xm1", 0, NULL, 0xd9f0, 2},
 	{ "fabs", 0, NULL, 0xd9e1, 2},
-	{ "fadd", 0, &opfadd, 0},
-	{ "faddp", 0, &opfaddp, 0},
+	{ "fadd", 0, &opx87arith, 0},
+	{ "faddp", 0, &opx87arith, 0},
 	{ "fbld", 0, &opfbld, 0},
 	{ "fbstp", 0, &opfbstp, 0},
 	{ "fchs", 0, NULL, 0xd9e0, 2},
@@ -6457,12 +6605,13 @@ static const LookupTable oplookup[] = {
 	{ "fcmovnu", 0, &opfcmov, 0},
 	{ "fcos", 0, NULL, 0xd9ff, 2},
 	{ "fdecstp", 0, NULL, 0xd9f6, 2},
-	{ "fdiv", 0, &opfdiv, 0},
-	{ "fdivp", 0, &opfdivp, 0},
-	{ "fdivr", 0, &opfdivr, 0},
-	{ "fdivrp", 0, &opfdivrp, 0},
+	{ "fdiv", 0, &opx87arith, 0},
+	{ "fdivp", 0, &opx87arith, 0},
+	{ "fdivr", 0, &opx87arith, 0},
+	{ "fdivrp", 0, &opx87arith, 0},
 	{ "femms", 0, NULL, 0x0f0e, 2},
 	{ "ffree", 0, &opffree, 0},
+	{ "ffreep", 0, &opffreep, 0},
 	{ "fiadd", 0, &opfiadd, 0},
 	{ "ficom", 0, &opficom, 0},
 	{ "ficomp", 0, &opficomp, 0},
@@ -6477,6 +6626,17 @@ static const LookupTable oplookup[] = {
 	{ "fisttp", 0, &opfisttp, 0},
 	{ "fisub", 0, &opfisub, 0},
 	{ "fisubr", 0, &opfisubr, 0},
+	{ "fld", 0, &opx87mem, 0},
+	{ "fst", 0, &opx87mem, 0},
+	{ "fstp", 0, &opx87mem, 0},
+	{ "fcom", 0, &opx87mem, 0},
+	{ "fcomp", 0, &opx87mem, 0},
+	{ "fcomi", 0, &opx87mem, 0},
+	{ "fcomip", 0, &opx87mem, 0},
+	{ "fcompi", 0, &opx87mem, 0},
+	{ "fucomi", 0, &opx87mem, 0},
+	{ "fucomip", 0, &opx87mem, 0},
+	{ "fucompi", 0, &opx87mem, 0},
 	{ "fld1", 0, NULL, 0xd9e8, 2},
 	{ "fldcw", 0, &opfldcw, 0},
 	{ "fldenv", 0, &opfldenv, 0},
@@ -6486,8 +6646,8 @@ static const LookupTable oplookup[] = {
 	{ "fldln2", 0, NULL, 0xd9ed, 2},
 	{ "fldpi", 0, NULL, 0xd9eb, 2},
 	{ "fldz", 0, NULL, 0xd9ee, 2},
-	{ "fmul", 0, &opfmul, 0},
-	{ "fmulp", 0, &opfmulp, 0},
+	{ "fmul", 0, &opx87arith, 0},
+	{ "fmulp", 0, &opx87arith, 0},
 	{ "fnclex", 0, NULL, 0xdbe2, 2},
 	{ "fninit", 0, NULL, 0xdbe3, 2},
 	{ "fnop", 0, NULL, 0xd9d0, 2},
@@ -6509,10 +6669,10 @@ static const LookupTable oplookup[] = {
 	{ "fstcw", 0, &opfstcw, 0},
 	{ "fstenv", 0, &opfstenv, 0},
 	{ "fstsw", 0, &opfstsw, 0},
-	{ "fsub", 0, &opfsub, 0},
-	{ "fsubp", 0, &opfsubp, 0},
-	{ "fsubr", 0, &opfsubr, 0},
-	{ "fsubrp", 0, &opfsubrp, 0},
+	{ "fsub", 0, &opx87arith, 0},
+	{ "fsubp", 0, &opx87arith, 0},
+	{ "fsubr", 0, &opx87arith, 0},
+	{ "fsubrp", 0, &opx87arith, 0},
 	{ "ftst", 0, NULL, 0xd9e4, 2},
 	{ "fucom", 0, &opfucom, 0},
 	{ "fucomp", 0, &opfucomp, 0},
@@ -7115,6 +7275,10 @@ static int parseOperand(RArchSession *a, const char *str, Operand *op, bool isre
 		} else if (!r_str_ncasecmp (str + pos, "xmmword", 7)) {
 			op->type |= OT_MEMORY | OT_OWORD | OT_XMMREG;
 			op->dest_size = OT_OWORD;
+			explicit_size = true;
+		} else if (!r_str_ncasecmp (str + pos, "xword", 5)) {
+			op->type |= OT_MEMORY | OT_TBYTE | OT_GPREG;
+			op->dest_size = OT_TBYTE;
 			explicit_size = true;
 		} else if (!r_str_ncasecmp (str + pos, "tbyte", 5)) {
 			op->type |= OT_MEMORY | OT_TBYTE | OT_GPREG;
