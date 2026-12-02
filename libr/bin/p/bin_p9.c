@@ -26,6 +26,7 @@ static bool load(RBinFile *bf, RBuffer *b, ut64 loadaddr) {
 	RBinPlan9Obj *o = R_NEW0 (RBinPlan9Obj);
 
 	if (r_buf_fread_at (bf->buf, 0, (ut8 *)&o->header, "IIIIIIII", 1) != sizeof (o->header)) {
+		free (o);
 		return false;
 	}
 
@@ -35,6 +36,7 @@ static bool load(RBinFile *bf, RBuffer *b, ut64 loadaddr) {
 	if (o->header.magic & HDR_MAGIC) {
 		o->entry = r_buf_read_be64_at (bf->buf, o->header_size);
 		if (o->entry == UT64_MAX) {
+			free (o);
 			return false;
 		}
 		o->header_size += 8;
