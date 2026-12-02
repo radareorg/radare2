@@ -4165,6 +4165,13 @@ static bool stop_bind_parsing(RBindOpState *state) {
 	return true;
 }
 
+// bind targets are pointer slots stored in the file, so the declared vmsize is not a bound
+static ut64 bind_segment_end_addr(struct MACH0_(obj_t) * mo, int seg_idx) {
+	ut64 vmaddr = mo->segs[seg_idx].vmaddr;
+	ut64 size = 0;
+	return segment_filebacked_size (mo, seg_idx, &size)? vmaddr + size: vmaddr;
+}
+
 static bool threaded_bind_fits(RVecRelocRef *threaded_binds, RBindOpState *state, ut64 count) {
 	if (!threaded_binds) {
 		return true;
@@ -4441,7 +4448,7 @@ static bool parse_bind_op(struct MACH0_(obj_t) * mo, RVecRelocRef **threaded_bin
 		{
 			struct MACH0_(segment_command) *seg = &mo->segs[state->seg_idx];
 			state->addr = seg->vmaddr + read_uleb128 (p, end);
-			state->segment_end_addr = seg->vmaddr + seg->vmsize;
+			state->segment_end_addr = bind_segment_end_addr (mo, state->seg_idx);
 		}
 		return true;
 	case BIND_OPCODE_ADD_ADDR_ULEB:
@@ -4528,7 +4535,7 @@ static bool _load_relocations(struct MACH0_(obj_t) * mo) {
 			state.seg_idx = -1;
 			state.sym_ord = -1;
 			state.addr = seg0->vmaddr;
-			state.segment_end_addr = seg0->vmaddr + seg0->vmsize;
+			state.segment_end_addr = bind_segment_end_addr (mo, 0);
 
 			ut8 *p = opcodes + opcodes_offset;
 			ut8 *end = p + partition_size;
