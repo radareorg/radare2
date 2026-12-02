@@ -1053,7 +1053,7 @@ static int first_nibble_is_c(RArch* anal, RAnalOp* op, ut16 code) {
 		op->type = R_ANAL_OP_TYPE_LEA;
 		src0 = anal_pcrel_disp_mov (anal, op, code & 0xFF, LONG_SIZE);	//this is wrong !
 		dst = anal_fill_ai_rg (anal, 0); //Always R0
-		r_strbuf_setf (&op->esil, "0x%" PFMT64x ",r0,=", ((op->addr + 4) & ~3ULL) + (code & 0xFF) * 4);
+		r_strbuf_setf (&op->esil, "0x%" PFMT64x ",r0,=", (ut64)(((op->addr + 4) & ~3ULL) + (code & 0xFF) * 4));
 	} else if (IS_BINLOGIC_IMM_R0 (code)) {	// 110010__i8 (binop) #imm, R0
 		src0 = anal_fill_im (anal, code & 0xFF);
 		src1 = anal_fill_ai_rg (anal, 0);	//Always R0
