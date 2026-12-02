@@ -124,10 +124,12 @@ static int r_bin_te_init(struct r_bin_te_obj_t* bin) {
 	bin->endian = 0;
 	if (!r_bin_te_init_hdr (bin)) {
 		R_LOG_WARN ("File is not TE");
+		sdb_free (bin->kv);
 		return false;
 	}
 	if (!r_bin_te_init_sections (bin)) {
 		R_LOG_WARN ("Cannot initialize sections");
+		sdb_free (bin->kv);
 		return false;
 	}
 	return true;
