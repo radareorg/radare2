@@ -654,7 +654,11 @@ skip:
 		return true;
 	}
 	const REsilTrap fault = r_esil_get_trap (&core->esil.esil);
-	if (trap_revert) {
+	if (trap_revert && fault.type == R_ANAL_TRAP_HALT) {
+		// A halt completes the instruction and leaves its state available to step back.
+		core_esil_record_stepback (core);
+		core->esil.cfg &= ~R_CORE_ESIL_TRAP_REVERT;
+	} else if (trap_revert) {
 		const bool trap_revert_config = core->esil.cfg & R_CORE_ESIL_TRAP_REVERT_CONFIG;
 		// disable trap_revert voyeurs
 		core->esil.cfg &= ~R_CORE_ESIL_TRAP_REVERT;
@@ -666,8 +670,6 @@ skip:
 			r_esil_reg_write_silent (&core->esil.esil, "PC", pc);
 		}
 		r_esil_restore_trap (&core->esil.esil, &fault);
-		r_unref (as);
-		goto trap;
 	}
 	r_unref (as);
 	goto trap;

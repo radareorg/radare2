@@ -95,9 +95,53 @@ static bool esil_bcd(REsil *esil) {
 		&& r_esil_reg_write (esil, "N", (intermediate & 0x80) != 0);
 }
 
-static void esil_adc_sbc(RArchSession *as, RAnalOp *op, bool subtract) {
+static bool esil_has_decimal(RArchSession *as) {
 	const char *cpu = r_str_get (as->config->cpu);
-	const bool decimal = r_str_casecmp (cpu, "2a03") && r_str_casecmp (cpu, "2a07");
+	return r_str_casecmp (cpu, "2a03") && r_str_casecmp (cpu, "2a07");
+}
+
+static bool esil_arr(REsil *esil) {
+	ut64 decimal, operand, accumulator, carry;
+	if (!r_esil_get_parm (esil, r_esil_pop (esil), &decimal)
+			|| !r_esil_get_parm (esil, r_esil_pop (esil), &operand)
+			|| !r_esil_reg_read (esil, "a", &accumulator, NULL)
+			|| !r_esil_reg_read (esil, "C", &carry, NULL)) {
+		return false;
+	}
+	const ut8 masked = accumulator & operand;
+	const ut8 rotated = (masked >> 1) | (carry << 7);
+	ut8 result = rotated;
+	bool carry_out = (rotated & 0x40) != 0;
+	if (decimal) {
+		// ARR corrects digits using the value before rotation.
+		if ((masked & 0xf) + (masked & 1) > 5) {
+			result = (rotated & 0xf0) | ((rotated + 6) & 0xf);
+		}
+		carry_out = (masked & 0xf0) + (masked & 0x10) > 0x50;
+		if (carry_out) {
+			result += 0x60;
+		}
+	}
+	return r_esil_reg_write (esil, "a", result)
+		&& r_esil_reg_write (esil, "C", carry_out)
+		&& r_esil_reg_write (esil, "Z", !rotated)
+		&& r_esil_reg_write (esil, "V", ((rotated ^ masked) & 0x40) != 0)
+		&& r_esil_reg_write (esil, "N", (rotated & 0x80) != 0);
+}
+
+static bool esil_jam(REsil *esil) {
+	ut64 pc;
+	if (!r_esil_reg_read (esil, "pc", &pc, NULL)
+			|| !r_esil_reg_write (esil, "pc", (ut16)(pc - 1))
+			|| !r_esil_reg_write (esil, "jam", 1)) {
+		return false;
+	}
+	r_esil_set_trap (esil, R_ANAL_TRAP_HALT, 0);
+	return true;
+}
+
+static void esil_adc_sbc(RArchSession *as, RAnalOp *op, bool subtract) {
+	const bool decimal = esil_has_decimal (as);
 	if (decimal) {
 		r_strbuf_appendf (&op->esil, ",D,?{,%d,BCD6502,}{", subtract);
 	}
@@ -120,40 +164,40 @@ static void _6502_anal_esil_get_addr_pattern1(RAnalOp *op, const ut8* data, int 
 	if (len < 1) {
 		return;
 	}
-	// turn off bits 5, 6 and 7
-	switch (data[0] & 0x1f) { // 0x1f = b00111111
-	case 0x09: // op #$ff
-	case 0x0b: // unofficial SBC immediate
+	switch (opcodes[data[0]].mode) {
+	case AM_IMM:
 		op->cycles = 2;
 		snprintf (addrbuf, addrsize,"0x%02x", (len > 1)? data[1]: 0);
 		break;
-	case 0x05: // op $ff
+	case AM_ZP:
 		op->cycles = 3;
 		snprintf (addrbuf, addrsize,"0x%02x", (len > 1)? data[1]: 0);
 		break;
-	case 0x15: // op $ff,x
+	case AM_ZPX:
+	case AM_ZPY:
 		op->cycles = 4;
-		snprintf (addrbuf, addrsize,"x,0x%02x,+,0xff,&", (len > 1)? data[1]: 0);
+		snprintf (addrbuf, addrsize, "%c,0x%02x,+,0xff,&",
+			opcodes[data[0]].mode == AM_ZPX? 'x': 'y', (len > 1)? data[1]: 0);
 		break;
-	case 0x0d: // op $ffff
+	case AM_ABS:
 		op->cycles = 4;
 		snprintf (addrbuf, addrsize,"0x%04x", (len > 2) ? (data[1] | data[2] << 8): 0);
 		break;
-	case 0x1d: // op $ffff,x
+	case AM_ABSX:
 		// FIXME: Add 1 if page boundary is crossed.
 		op->cycles = 4;
 		snprintf (addrbuf, addrsize,"x,0x%04x,+,0xffff,&", (len > 2) ? data[1] | data[2] << 8: 0);
 		break;
-	case 0x19: // op $ffff,y
+	case AM_ABSY:
 		// FIXME: Add 1 if page boundary is crossed.
 		op->cycles = 4;
 		snprintf (addrbuf, addrsize,"y,0x%04x,+,0xffff,&", (len > 2)? data[1] | data[2] << 8: 0);
 		break;
-	case 0x01: // op ($ff,x)
+	case AM_INDX:
 		op->cycles = 6;
 		snprintf (addrbuf, addrsize,"x,0x%02x,+,0xff,&," ZP_WORD, (len > 1)? data[1]: 0);
 		break;
-	case 0x11: // op ($ff),y
+	case AM_INDY:
 		// FIXME: Add 1 if page boundary is crossed.
 		op->cycles = 5;
 		snprintf (addrbuf, addrsize,"y,0x%02x," ZP_WORD ",+,0xffff,&", (len > 1) ? data[1]: 0);
@@ -372,6 +416,106 @@ static void _6502_anal_esil_flags(RAnalOp *op, ut8 data0) {
 	r_strbuf_setf (&op->esil, "%d,%c,=", enabled, flag);
 }
 
+static bool esil_unofficial_rmw(RArchSession *as, RAnalOp *op, ut8 opcode, const char *addr) {
+	static const struct {
+		ut32 type;
+		const char *modify;
+		const char *combine;
+	} operations[8] = {
+		[0] = { R_ANAL_OP_TYPE_OR, "DUP,0x80,&,!,!,C,=,1,SWAP,<<,0xff,&", ",a,|=" }, // SLO
+		[1] = { R_ANAL_OP_TYPE_AND, "C,NUM,SWAP,DUP,0x80,&,!,!,C,=,1,SWAP,<<,|,0xff,&", ",a,&=" }, // RLA
+		[2] = { R_ANAL_OP_TYPE_XOR, "DUP,1,&,C,=,1,SWAP,>>", ",a,^=" }, // SRE
+		[3] = { R_ANAL_OP_TYPE_ADD, "7,C,<<,SWAP,DUP,1,&,C,=,1,SWAP,>>,|", NULL }, // RRA
+		[6] = { R_ANAL_OP_TYPE_CMP, "1,SWAP,-,0xff,&", ",a,==" }, // DCP
+		[7] = { R_ANAL_OP_TYPE_SUB, "1,+,0xff,&", NULL }, // ISB
+	};
+	const int group = opcode >> 5;
+	if (!operations[group].modify) {
+		return false;
+	}
+	static const ut8 cycles[] = {
+		[AM_ZP] = 5, [AM_ZPX] = 6, [AM_ABS] = 6, [AM_ABSX] = 7,
+		[AM_ABSY] = 7, [AM_INDX] = 8, [AM_INDY] = 8,
+	};
+	op->type = operations[group].type;
+	op->cycles = cycles[opcodes[opcode].mode];
+	// Retain the modified byte for the accumulator operation.
+	r_strbuf_setf (&op->esil, "%s,DUP,[1],%s,DUP,ROT,=[1]", addr, operations[group].modify);
+	if (!operations[group].combine) {
+		esil_adc_sbc (as, op, op->type == R_ANAL_OP_TYPE_SUB);
+	} else {
+		r_strbuf_append (&op->esil, operations[group].combine);
+		if (op->type == R_ANAL_OP_TYPE_CMP) {
+			_6502_anal_update_flags (op, _6502_FLAGS_BNZ);
+			r_strbuf_append (&op->esil, ",C,!,C,=");
+		} else {
+			_6502_anal_update_flags (op, _6502_FLAGS_NZ);
+		}
+	}
+	return true;
+}
+
+static void esil_unofficial(RArchSession *as, RAnalOp *op, const ut8 *data) {
+	const Opcode6502 *insn = &opcodes[data[0]];
+	if (!strcmp (insn->mnemonic, "nop")) {
+		static const ut8 cycles[] = {
+			[AM_IMP] = 2, [AM_IMM] = 2, [AM_ZP] = 3,
+			[AM_ZPX] = 4, [AM_ABS] = 4, [AM_ABSX] = 4,
+		};
+		op->type = R_ANAL_OP_TYPE_NOP;
+		op->cycles = cycles[insn->mode];
+		return;
+	}
+	if (!strcmp (insn->mnemonic, "hlt")) {
+		op->type = R_ANAL_OP_TYPE_TRAP;
+		op->eob = true;
+		r_strbuf_set (&op->esil, "JAM6502");
+		return;
+	}
+	char addr[64] = { 0 };
+	_6502_anal_esil_get_addr_pattern1 (op, data, op->size, addr, sizeof (addr));
+	const ut8 opcode = data[0];
+	if ((opcode & 3) == 3 && insn->mode != AM_IMM && esil_unofficial_rmw (as, op, opcode, addr)) {
+		return;
+	}
+	switch (opcode) {
+	case 0xa3: case 0xa7: case 0xaf: case 0xb3: case 0xb7: case 0xbf: // LAX
+	case 0xbb: // LAE
+		op->type = R_ANAL_OP_TYPE_LOAD;
+		r_strbuf_setf (&op->esil, "%s,[1]%s,DUP,x,=,a,=", addr, opcode == 0xbb? ",sp,&,DUP,sp,=": "");
+		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
+		break;
+	case 0x83: case 0x87: case 0x8f: case 0x97: // SAX
+		op->type = R_ANAL_OP_TYPE_STORE;
+		r_strbuf_setf (&op->esil, "a,x,&,%s,=[1]", addr);
+		break;
+	case 0x0b: case 0x2b: // ANC
+		op->type = R_ANAL_OP_TYPE_AND;
+		r_strbuf_setf (&op->esil, "%s,a,&=", addr);
+		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
+		r_strbuf_append (&op->esil, ",7,a,>>,C,=");
+		break;
+	case 0x4b: // ASR
+		op->type = R_ANAL_OP_TYPE_SHR;
+		r_strbuf_setf (&op->esil, "%s,a,&=,1,a,&,C,=,1,a,>>=", addr);
+		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
+		break;
+	case 0x6b: // ARR
+		op->type = R_ANAL_OP_TYPE_ROR;
+		r_strbuf_setf (&op->esil, "%s,%s,ARR6502", addr, esil_has_decimal (as)? "D": "0");
+		break;
+	case 0xcb: // SBX
+		op->type = R_ANAL_OP_TYPE_SUB;
+		r_strbuf_setf (&op->esil, "a,x,&,%s,SWAP,-,DUP,0x100,&,!,C,=,x,=", addr);
+		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
+		break;
+	default:
+		op->type = R_ANAL_OP_TYPE_ILL;
+		op->cycles = 0;
+		break;
+	}
+}
+
 static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	ut64 addr = op->addr;
 	ut8 *data = op->bytes;
@@ -395,21 +539,12 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	if (mask & R_ARCH_OP_MASK_DISASM) {
 		op->mnemonic = disassemble (insn, addr, data);
 	}
+	r_strbuf_init (&op->esil);
 	if (insn->unofficial && data[0] != 0xeb) {
-		if (!strcmp (insn->mnemonic, "nop")) {
-			static const ut8 cycles[] = {
-				[AM_IMP] = 2, [AM_IMM] = 2, [AM_ZP] = 3,
-				[AM_ZPX] = 4, [AM_ABS] = 4, [AM_ABSX] = 4,
-			};
-			op->type = R_ANAL_OP_TYPE_NOP;
-			op->cycles = cycles[insn->mode];
-		} else {
-			op->type = R_ANAL_OP_TYPE_ILL;
-		}
+		esil_unofficial (as, op, data);
 		return true;
 	}
 
-	r_strbuf_init (&op->esil);
 	switch (data[0]) {
 	case 0x00: // brk
 		op->cycles = 7;
@@ -876,7 +1011,8 @@ static char *regs(RArchSession *as) {
 		"gpr	V	.1	.30	0\n"
 		"gpr	N	.1	.31	0\n"
 		"gpr	sp	.8	4	0\n"
-		"gpr	pc	.16	5	0\n";
+		"gpr	pc	.16	5	0\n"
+		"gpr	jam	.1	.56	0\n";
 	return strdup (p);
 }
 
@@ -887,11 +1023,12 @@ enum {
 };
 
 static bool esil_interrupt(REsil *esil, ut32 vector, void *user) {
-	ut64 flags, sp;
-	if (!r_esil_reg_read (esil, "flags", &flags, NULL)) {
+	ut64 flags, sp, jam;
+	if (!r_esil_reg_read (esil, "flags", &flags, NULL)
+			|| !r_esil_reg_read (esil, "jam", &jam, NULL)) {
 		return false;
 	}
-	if (vector == VECTOR_IRQ && (flags & 4)) {
+	if ((jam && vector != VECTOR_RESET) || (vector == VECTOR_IRQ && (flags & 4))) {
 		return true;
 	}
 	ut8 target[2];
@@ -902,7 +1039,7 @@ static bool esil_interrupt(REsil *esil, ut32 vector, void *user) {
 	ut8 offset = sp;
 	if (vector == VECTOR_RESET) {
 		offset -= 3;
-		if (!r_esil_reg_write (esil, "sp", offset)) {
+		if (!r_esil_reg_write (esil, "sp", offset) || !r_esil_reg_write (esil, "jam", 0)) {
 			return false;
 		}
 	} else {
@@ -929,6 +1066,8 @@ static bool esil_interrupt(REsil *esil, ut32 vector, void *user) {
 
 static void esil_unregister(REsil *esil) {
 	r_esil_del_op (esil, "BCD6502");
+	r_esil_del_op (esil, "ARR6502");
+	r_esil_del_op (esil, "JAM6502");
 	r_esil_del_interrupt (esil, VECTOR_NMI);
 	r_esil_del_interrupt (esil, VECTOR_RESET);
 	r_esil_del_interrupt (esil, VECTOR_IRQ);
@@ -939,6 +1078,10 @@ static bool esil_cb(RArchSession *as, REsil *esil, RArchEsilAction action) {
 	case R_ARCH_ESIL_ACTION_INIT:
 		if (r_esil_set_op (esil, "BCD6502", esil_bcd, 0, 2,
 				R_ESIL_OP_TYPE_MATH | R_ESIL_OP_TYPE_REG_WRITE, "NMOS decimal ADC/SBC")
+				&& r_esil_set_op (esil, "ARR6502", esil_arr, 0, 2,
+					R_ESIL_OP_TYPE_MATH | R_ESIL_OP_TYPE_REG_WRITE, "6502 AND then rotate right")
+				&& r_esil_set_op (esil, "JAM6502", esil_jam, 0, 0,
+					R_ESIL_OP_TYPE_CONTROL_FLOW | R_ESIL_OP_TYPE_REG_WRITE, "Halt the 6502 until reset")
 				&& r_esil_set_interrupt (esil, VECTOR_NMI, esil_interrupt, NULL)
 				&& r_esil_set_interrupt (esil, VECTOR_RESET, esil_interrupt, NULL)
 				&& r_esil_set_interrupt (esil, VECTOR_IRQ, esil_interrupt, NULL)) {
