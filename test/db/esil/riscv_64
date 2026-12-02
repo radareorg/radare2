@@ -108,3 +108,165 @@ EXPECT=<<EOF
 0x20000000
 EOF
 RUN
+
+NAME=RISC-V ESIL rem 64 bits
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 33e5c502
+aei
+ar a1=0xfffffffffffffff9
+ar a2=2
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0xffffffffffffffff
+EOF
+RUN
+
+NAME=RISC-V ESIL div 64 bits of the minimum by -1
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 33c5c502
+aei
+ar a1=0x8000000000000000
+ar a2=0xffffffffffffffff
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x8000000000000000
+EOF
+RUN
+
+NAME=RISC-V ESIL divw truncates the operands to 32 bits
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 3bc5c502
+aei
+ar a1=0x87b0b125ec1d7da0
+ar a2=0xffffffffffffffff
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x13e28260
+EOF
+RUN
+
+NAME=RISC-V ESIL divw by zero gives all ones
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 3bc5c502
+aei
+ar a1=7
+ar a2=0
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0xffffffffffffffff
+EOF
+RUN
+
+NAME=RISC-V ESIL divuw by zero gives all ones
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 3bd5c502
+aei
+ar a1=2
+ar a2=0
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0xffffffffffffffff
+EOF
+RUN
+
+NAME=RISC-V ESIL divuw sign extends the 32 bit quotient
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 3bd5c502
+aei
+ar a1=0xffffffff
+ar a2=1
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0xffffffffffffffff
+EOF
+RUN
+
+NAME=RISC-V ESIL remw keeps the sign of the dividend
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 3be5c502
+aei
+ar a1=0xfffffff9
+ar a2=2
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0xffffffffffffffff
+EOF
+RUN
+
+NAME=RISC-V ESIL remuw uses only the low 32 bits
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 3bf5c502
+aei
+ar a1=0xd71c3522f84babb1
+ar a2=7
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x00000006
+EOF
+RUN
+
+NAME=RISC-V ESIL remw of 0xffffffff by 2 is sign extended
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 3be5c502
+aei
+ar a1=0xffffffff
+ar a2=2
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0xffffffffffffffff
+EOF
+RUN
