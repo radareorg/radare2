@@ -878,6 +878,10 @@ ad "aaa" 37
 ad "aad 0xa" d50a
 ad "aam 0xa" d40a
 a "aam 12" d40c
+a "aad 0x22" d522
+a "aad 12" d50c
+a "aam 0" d400
+a "aad 0" d500
 ad "aas" 3f
 ad "adc al, 0" 1400
 ad "adc al, byte [eax]" 1200
