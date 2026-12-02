@@ -1028,3 +1028,61 @@ EXPECT=<<EOF
 0x00012345
 EOF
 RUN
+
+NAME=NEGC Rm,Rn subtracts T and borrows
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+dr r2=0x2fcf9616
+dr sr=0
+wx 0x612a
+aes
+dr? r1
+dr? sr
+EOF
+EXPECT=<<EOF
+0xd03069ea
+0x00000001
+EOF
+RUN
+
+NAME=NEGC Rm,Rn with T set and Rm zero borrows
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+dr r2=0
+dr sr=1
+wx 0x612a
+aes
+dr? r1
+dr? sr
+EOF
+EXPECT=<<EOF
+0xffffffff
+0x00000001
+EOF
+RUN
+
+NAME=NEGC Rm,Rn of zero without T does not borrow
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+dr r1=0x55
+dr r2=0
+dr sr=0
+wx 0x612a
+aes
+dr? r1
+dr? sr
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000000
+EOF
+RUN
