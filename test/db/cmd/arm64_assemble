@@ -158,3 +158,112 @@ EOF
 EXPECT_ERR=
 RUN
 
+NAME=ARM64 multiply forms need the right operand count, widths and registers
+FILE=-
+ARGS=-a arm -b 64 -e log.level=0
+CMDS=<<EOF
+pa smulh w1, w2, w3
+pa umulh w1, w2, w3
+pa smull x1, w2, w3, x4
+pa umull x1, w2, w3, x4
+pa smnegl x1, w2, w3, x4
+pa umnegl x1, w2, w3, x4
+pa mneg x1, x2, x3, x4
+pa smulh x1, x2, x3, x4
+pa umulh x1, x2, x3, x4
+pa smaddl x1, w2, w3
+pa smsubl x1, w2, w3
+pa umaddl x1, w2, w3
+pa umsubl x1, w2, w3
+pa madd x1, x2, x3
+pa msub w1, w2, w3
+pa smull sp, w2, w3
+pa smull x1, wsp, w3
+pa smaddl x1, w2, wsp, x4
+pa smaddl x1, w2, w3, sp
+pa smulh sp, x2, x3
+pa smulh x1, sp, x3
+pa madd wsp, w2, w3, w4
+pa madd w1, w2, w3, wsp
+pa smull x1, w2, w3
+pa smaddl x1, w2, w3, x4
+pa smulh x1, x2, x3
+pa umulh x1, x2, x3
+pa mneg w1, w2, w3
+pa madd w1, w2, w3, w4
+EOF
+EXPECT=<<EOF
+417c239b
+4110239b
+417c439b
+417cc39b
+41fc031b
+4110031b
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=ARM64 exclusive and acquire release forms check register roles, writeback and offset
+FILE=-
+ARGS=-a arm -b 64 -e log.level=0
+CMDS=<<EOF
+pa stxr wsp, x1, [x2]
+pa stlxr wsp, w1, [x2]
+pa stxr w3, sp, [x2]
+pa stxr w3, wsp, [x2]
+pa ldxr sp, [x2]
+pa ldxr wsp, [x2]
+pa ldxr x1, [xzr]
+pa stxr w3, x1, [xzr]
+pa ldxr x1, [x2]!
+pa ldar x1, [x2]!
+pa stxr w3, x1, [x2]!
+pa ldxr x1, [x2, #8]
+pa stxr w3, x1, [x2, #4]
+pa ldxr x1, [x2], #0
+pa ldxr x1, [x2, #0]!
+pa ldxr x1, [x2]
+pa ldxr x1, [x2, #0]
+pa ldxr x1, [sp]
+pa stxr w3, x1, [x2]
+pa stxr w3, x1, [x2, #0]
+pa stxr wzr, x1, [x2]
+pa ldxr xzr, [x2]
+EOF
+EXPECT=<<EOF
+417c5fc8
+417c5fc8
+e17f5fc8
+417c03c8
+417c03c8
+417c1fc8
+5f7c5fc8
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=ARM64 literal ldr and ldrsw reject missing, extra and bad operands
+FILE=-
+ARGS=-a arm -b 64 -e log.level=0
+CMDS=<<EOF
+s 0x1000
+pa ldr x3, #
+pa ldr x3, 0x1100, x4
+pa ldrsw x3, #
+pa ldrsw x3, 0x1100, x4
+pa ldr x3, 0x1102
+pa ldrsw x3, 0x1102
+pa ldr x3, 0x200000
+pa ldrsw x3, 0x200000
+pa ldr sp, 0x1100
+pa ldr wsp, 0x1100
+pa ldr x3, 0x1100
+pa ldrsw x3, 0x1100
+EOF
+EXPECT=<<EOF
+03080058
+03080098
+EOF
+EXPECT_ERR=
+RUN
+
