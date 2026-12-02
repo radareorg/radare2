@@ -38,7 +38,24 @@ zg
 z~?
 EOF
 EXPECT=<<EOF
-2607
+2499
+EOF
+RUN
+
+NAME=6502 disassembly uses the full width of undocumented instructions
+FILE=hex://a3ff0c0010ea
+ARGS=-a 6502
+CMDS=<<EOF
+pi 3
+ao 3~^size:
+EOF
+EXPECT=<<EOF
+lax (0xff,x)
+nop 0x1000
+nop
+size: 2
+size: 3
+size: 1
 EOF
 RUN
 

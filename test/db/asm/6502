@@ -6,3 +6,7 @@ d "adc 0x02" 6502
 d "sta 0x7000" 8d0070
 d "ldy 0x10,x" b410
 d "cpy 0x88" c488
+d "sbx #0x42" cb42
+d "sha (0x10),y" 9310
+d "bne 0x000000" d000 0xfffe
+d "bne 0x00ffff" d0fd

@@ -16,7 +16,6 @@
 #include <r_lib.h>
 #include <r_asm.h>
 #include <r_anal.h>
-#include "../snes/optable.h"
 #include "./6502dis.inc.c"
 
 enum {
@@ -312,140 +311,44 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	ut64 addr = op->addr;
 	ut8 *data = op->bytes;
 	int len = op->size;
-	// ut64 addr, const ut8 *data, int len, RAnalOpMask mask) {
 	char addrbuf[64];
-	const int buffsize = sizeof (addrbuf) - 1;
+	const int buffsize = sizeof (addrbuf);
 	if (len < 1) {
 		return false;
 	}
 
+	const Opcode6502 *insn = &opcodes[data[0]];
+	op->size = addressing[insn->mode].size;
+	op->id = data[0];
+	if (len < op->size) {
+		op->type = R_ANAL_OP_TYPE_ILL;
+		if (mask & R_ARCH_OP_MASK_DISASM) {
+			op->mnemonic = strdup ("invalid");
+		}
+		return false;
+	}
 	if (mask & R_ARCH_OP_MASK_DISASM) {
-		(void) _6502Disass (addr, op, data, len);
+		op->mnemonic = disassemble (insn, addr, data);
+	}
+	if (insn->unofficial) {
+		if (!strcmp (insn->mnemonic, "nop")) {
+			static const ut8 cycles[] = {
+				[AM_IMP] = 2, [AM_IMM] = 2, [AM_ZP] = 3,
+				[AM_ZPX] = 4, [AM_ABS] = 4, [AM_ABSX] = 4,
+			};
+			op->type = R_ANAL_OP_TYPE_NOP;
+			op->cycles = cycles[insn->mode];
+		} else {
+			op->type = R_ANAL_OP_TYPE_ILL;
+		}
+		return true;
 	}
 
-	op->size = snes_op_get_size (1, 1, &snes_op[data[0]]);	//snes-arch is similar to nes/6502
-	op->addr = addr;
-	op->type = R_ANAL_OP_TYPE_UNK;
-	op->id = data[0];
 	r_strbuf_init (&op->esil);
 	switch (data[0]) {
-	case 0x02:
-	case 0x03:
-	case 0x04:
-	case 0x07:
-	case 0x0b:
-	case 0x0c:
-	case 0x0f:
-	case 0x12:
-	case 0x13:
-	case 0x14:
-	case 0x17:
-	case 0x1a:
-	case 0x1b:
-	case 0x1c:
-	case 0x1f:
-	case 0x22:
-	case 0x23:
-	case 0x27:
-	case 0x2b:
-	case 0x2f:
-	case 0x32:
-	case 0x33:
-	case 0x34:
-	case 0x37:
-	case 0x3a:
-	case 0x3b:
-	case 0x3c:
-	case 0x3f:
-	case 0x42:
-	case 0x43:
-	case 0x44:
-	case 0x47:
-	case 0x4b:
-	case 0x4f:
-	case 0x52:
-	case 0x53:
-	case 0x54:
-	case 0x57:
-	case 0x5a:
-	case 0x5b:
-	case 0x5c:
-	case 0x5f:
-	case 0x62:
-	case 0x63:
-	case 0x64:
-	case 0x67:
-	case 0x6b:
-	case 0x6f:
-	case 0x72:
-	case 0x73:
-	case 0x74:
-	case 0x77:
-	case 0x7a:
-	case 0x7b:
-	case 0x7c:
-	case 0x7f:
-	case 0x80:
-	case 0x82:
-	case 0x83:
-	case 0x87:
-	case 0x89:
-	case 0x8b:
-	case 0x8f:
-	case 0x92:
-	case 0x93:
-	case 0x97:
-	case 0x9b:
-	case 0x9c:
-	case 0x9e:
-	case 0x9f:
-	case 0xa3:
-	case 0xa7:
-	case 0xab:
-	case 0xaf:
-	case 0xb2:
-	case 0xb3:
-	case 0xb7:
-	case 0xbb:
-	case 0xbf:
-	case 0xc2:
-	case 0xc3:
-	case 0xc7:
-	case 0xcb:
-	case 0xcf:
-	case 0xd2:
-	case 0xd3:
-	case 0xd4:
-	case 0xd7:
-	case 0xda:
-	case 0xdb:
-	case 0xdc:
-	case 0xdf:
-	case 0xe2:
-	case 0xe3:
-	case 0xe7:
-	case 0xeb:
-	case 0xef:
-	case 0xf2:
-	case 0xf3:
-	case 0xf4:
-	case 0xf7:
-	case 0xfa:
-	case 0xfb:
-	case 0xfc:
-	case 0xff:
-		// undocumented or not-implemented opcodes for 6502.
-		// some of them might be implemented in 65816
-		op->size = 1;
-		op->type = R_ANAL_OP_TYPE_ILL;
-		break;
-
-	// BRK
 	case 0x00: // brk
 		op->cycles = 7;
 		op->type = R_ANAL_OP_TYPE_SWI;
-		// override 65816 code which seems to be wrong: size is 1, but pc = pc + 2
-		op->size = 1;
 		// PC + 2 to Stack, P to Stack  B=1 D=0 I=1. "B" is not a flag.
 		// Only its bit is pushed on the stack
 		// PC was already incremented by one at this point. Needs to incremented once more
@@ -733,25 +636,15 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->cycles = 2;
 		op->failcycles = 3;
 		op->type = R_ANAL_OP_TYPE_CJMP;
-		if (len > 1) {
-			if (data[1] <= 127) {
-				op->jump = addr + data[1] + op->size;
-			} else {
-				op->jump = addr - (256 - data[1]) + op->size;
-			}
-		} else {
-			op->jump = addr;
-		}
-		op->fail = addr + op->size;
-		// FIXME: add a type of conditional
-		// op->cond = R_ANAL_CONDTYPE_LE;
+		op->jump = branch_target (addr, data[1]);
+		op->fail = (ut16)(addr + op->size);
 		_6502_anal_esil_ccall (op, data[0]);
 		break;
 	// JSR
 	case 0x20: // jsr $ffff
 		op->cycles = 6;
 		op->type = R_ANAL_OP_TYPE_CALL;
-		op->jump = (len > 2)? data[1] | data[2] << 8: 0;
+		op->jump = r_read_le16 (data + 1);
 		op->stackop = R_ANAL_STACK_INC;
 		op->stackptr = 2;
 		// JSR pushes the address-1 of the next operation on to the stack before transferring program
@@ -763,7 +656,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0x4c: // jmp $ffff
 		op->cycles = 3;
 		op->type = R_ANAL_OP_TYPE_JMP;
-		op->jump = (len > 2)? data[1] | data[2] << 8: 0;
+		op->jump = r_read_le16 (data + 1);
 		r_strbuf_setf (&op->esil, "0x%04" PFMT64x ",pc,=", op->jump);
 		break;
 	case 0x6c: // jmp ($ffff)
@@ -993,6 +886,7 @@ const RArchPlugin r_arch_plugin_6502 = {
 	},
 	.arch = "6502",
 	.bits = R_SYS_BITS_PACK1 (8),
+	.endian = R_SYS_ENDIAN_LITTLE,
 	.decode = &_6502_op,
 	.regs = regs,
 	.info = archinfo,
