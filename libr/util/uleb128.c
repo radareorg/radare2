@@ -124,21 +124,17 @@ R_API const ut8 *r_leb128(const ut8 *data, int datalen, st64 *v) {
 		}
 		while (data < data_end) {
 			c = *(data++) & 0x0ff;
-			if (s > 56) {
-				// (127 << 56) max for st64
-				break;
+			if (s < 64) {
+				sum = (st64) ((ut64)sum | ((ut64) (c & 0x7f) << s));
 			}
-			sum |= ((st64) (c & 0x7f) << s);
 			s += 7;
 			if (!(c & 0x80)) {
 				break;
 			}
 		}
 	}
-	if ((s < (8 * sizeof (sum))) && (c & 0x40)) {
-		if (s >= 0 && s < 63) {
-			sum |= -((st64)1 << s);
-		}
+	if (s < 64 && (c & 0x40)) {
+		sum = (st64) ((ut64)sum | (~0ULL << s));
 	}
 beach:
 	if (v) {
@@ -158,9 +154,8 @@ R_API st64 r_sleb128(const ut8 **data, const ut8 *end) {
 		st64 chunk;
 		value = *p;
 		chunk = value & 0x7f;
-		// result is signed. so max safe shift is 62
-		if (offset < 63) {
-			result |= (chunk << offset);
+		if (offset < 64) {
+			result |= (st64) ((ut64)chunk << offset);
 		}
 		offset += 7;
 	} while (cond = *p & 0x80 && p + 1 < end, p++, cond);
