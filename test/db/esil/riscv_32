@@ -82,3 +82,165 @@ EXPECT=<<EOF
 0x00133742
 EOF
 RUN
+
+NAME=RISC-V ESIL div rounds negative quotients toward zero
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 33c5c502
+aei
+ar a1=0xfffffff9
+ar a2=2
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0xfffffffd
+EOF
+RUN
+
+NAME=RISC-V ESIL div by zero gives all ones without trapping
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 33c5c502
+aei
+ar a1=5
+ar a2=0
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0xffffffff
+EOF
+RUN
+
+NAME=RISC-V ESIL div of the minimum by -1 gives the minimum
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 33c5c502
+aei
+ar a1=0x80000000
+ar a2=0xffffffff
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x80000000
+EOF
+RUN
+
+NAME=RISC-V ESIL divu by zero gives all ones
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 33d5c502
+aei
+ar a1=5
+ar a2=0
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0xffffffff
+EOF
+RUN
+
+NAME=RISC-V ESIL rem keeps the sign of the dividend
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 33e5c502
+aei
+ar a1=0xfffffff9
+ar a2=2
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0xffffffff
+EOF
+RUN
+
+NAME=RISC-V ESIL rem by zero gives the dividend
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 33e5c502
+aei
+ar a1=7
+ar a2=0
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x00000007
+EOF
+RUN
+
+NAME=RISC-V ESIL rem of the minimum by -1 gives zero
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 33e5c502
+aei
+ar a1=0x80000000
+ar a2=0xffffffff
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x00000000
+EOF
+RUN
+
+NAME=RISC-V ESIL remu
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 33f5c502
+aei
+ar a1=0xfffffff9
+ar a2=10
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x00000009
+EOF
+RUN
+
+NAME=RISC-V ESIL remu by zero gives the dividend
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 33f5c502
+aei
+ar a1=7
+ar a2=0
+ar a0=0x5a5a5a5a
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x00000007
+EOF
+RUN
