@@ -34,6 +34,7 @@ typedef struct _RCFParseState {
 
 static RCFParseState *r_cf_parse_state_new(RCFParsePhase phase);
 static void r_cf_parse_state_free(RCFParseState *state);
+static void r_cf_parse_state_abort(RCFParseState *state);
 
 static RCFKeyValue *r_cf_key_value_new(R_OWNED char *key, R_OWNED RCFValue *value);
 static void r_cf_key_value_free(RCFKeyValue *key_value);
@@ -79,6 +80,7 @@ RCFValueDict *r_cf_value_dict_parse (RBuffer *file_buf, ut64 offset, ut64 size, 
 	RCFValueDict *result = NULL;
 	int i;
 	char *content = NULL;
+	RCFParseState *popped = NULL;
 
 	// the declared size comes from a section header: never allocate beyond what the buffer holds
 	const ut64 file_size = r_buf_size (file_buf);
@@ -197,13 +199,16 @@ RCFValueDict *r_cf_value_dict_parse (RBuffer *file_buf, ut64 offset, ut64 size, 
 			RCFParseState *state = (RCFParseState *)r_list_pop (stack);
 			RCFParseState *next_state = (RCFParseState *)r_list_last (stack);
 			if (!state || !next_state) {
+				r_cf_parse_state_free (state);
 				goto beach;
 			}
+			popped = state;
 
 			if (next_state->phase == R_CF_STATE_ROOT) {
 				if (state->phase == R_CF_STATE_IN_DICT) {
 					result = state->dict;
 					r_cf_parse_state_free (state);
+					popped = NULL;
 					break;
 				} else {
 					R_LOG_ERROR ("Root element is not a dict");
@@ -218,6 +223,7 @@ RCFValueDict *r_cf_value_dict_parse (RBuffer *file_buf, ut64 offset, ut64 size, 
 				}
 				free (next_state->key);
 				next_state->key = content;
+				content = NULL;
 			}
 
 			if (state->phase != R_CF_STATE_IN_KEY) {
@@ -242,7 +248,7 @@ RCFValueDict *r_cf_value_dict_parse (RBuffer *file_buf, ut64 offset, ut64 size, 
 						r_cf_value_dict_free (state->dict);
 						state->dict = NULL;
 					} else if (state->phase == R_CF_STATE_IN_ARRAY) {
-						if (r_list_length (state->dict->pairs) != 0) {
+						if (r_list_length (state->array->values) != 0) {
 							R_LOG_ERROR ("Array with IDREF already has elements");
 							goto beach;
 						}
@@ -271,6 +277,7 @@ RCFValueDict *r_cf_value_dict_parse (RBuffer *file_buf, ut64 offset, ut64 size, 
 							switch (state->value_type) {
 							case R_CF_STRING:
 								value = (RCFValue *)r_cf_value_string_new (content);
+								content = NULL; // the string value owns it
 								break;
 							case R_CF_INTEGER:
 								value = (RCFValue *)r_cf_value_integer_new (content);
@@ -326,10 +333,19 @@ RCFValueDict *r_cf_value_dict_parse (RBuffer *file_buf, ut64 offset, ut64 size, 
 						r_cf_value_free ((RCFValue *)value);
 						goto beach;
 					}
+				} else if (value) {
+					// a value outside a dict or array has no owner, a container is still freed through popped
+					R_LOG_ERROR ("Value outside of a dict or array");
+					if (value != (RCFValue *)state->dict && value != (RCFValue *)state->array) {
+						r_cf_value_free (value);
+					}
+					goto beach;
 				}
 			}
-			content = NULL;
+			// text that no value consumed, such as the content of a container or a bool
+			R_FREE (content);
 			r_cf_parse_state_free (state);
+			popped = NULL;
 			break;
 		}
 		case R_XML_CONTENT: {
@@ -406,6 +422,18 @@ RCFValueDict *r_cf_value_dict_parse (RBuffer *file_buf, ut64 offset, ut64 size, 
 		R_LOG_ERROR ("Invalid xml");
 	}
 beach:
+	r_cf_parse_state_abort (popped);
+	r_cf_parse_state_free (popped);
+	if (stack) {
+		// containers still on the stack were never handed to a parent
+		RListIter *it;
+		RCFParseState *st;
+		r_list_foreach (stack, it, st) {
+			if (st->phase == R_CF_STATE_IN_DICT || st->phase == R_CF_STATE_IN_ARRAY) {
+				r_cf_parse_state_abort (st);
+			}
+		}
+	}
 	r_xml_free (x);
 	r_list_free (stack);
 	r_list_free (idlist);
@@ -419,6 +447,20 @@ static RCFParseState *r_cf_parse_state_new(RCFParsePhase phase) {
 	RCFParseState *state = R_NEW0 (RCFParseState);
 	state->phase = phase;
 	return state;
+}
+
+// frees the dict or array the state still owns, the state itself is freed by its owner
+static void r_cf_parse_state_abort(RCFParseState *state) {
+	if (!state) {
+		return;
+	}
+	if (state->phase == R_CF_STATE_IN_DICT && state->dict) {
+		r_cf_value_dict_free (state->dict);
+		state->dict = NULL;
+	} else if (state->phase == R_CF_STATE_IN_ARRAY && state->array) {
+		r_cf_value_array_free (state->array);
+		state->array = NULL;
+	}
 }
 
 static void r_cf_parse_state_free(RCFParseState *state) {
