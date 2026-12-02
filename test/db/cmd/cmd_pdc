@@ -325,6 +325,44 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=pdc swaps a string flag and its quoted comment within the line
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e pdc.optimize=false
+wx c3
+af
+CCu base64:IgoiIHN0ci5hIDsgImEgbG9uZ2VyIHN0cmluZyBjb21tZW50Ig== @ 0
+pdc~str.
+CCu base64:IgoiIHN0ci5hX2xvbmdlcl9mbGFnX25hbWUgOyAic2hvcnQi @ 0
+pdc~str.
+CCu base64:IgoiIHN0ci5hYmMgOyAic2hvcnQi @ 0
+pdc~str.
+EOF
+EXPECT=<<EOF
+    return         // " // " "a longer string comment" //str.a
+    return         // " // " "short" //str.a_longer_flag_name
+    return         // " // " "short" //str.abc
+EOF
+RUN
+
+NAME=pdc keeps both lines when a call hint follows the line of its symbol
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e pdc.optimize=false
+wx 554889e5e800000000c3
+af
+CCu base64:c3ltLmE= @ 1
+CCu base64:IgoiIDsgaW50IGYoaW50IGEsIGNvbnN0IGNoYXIgKmIp @ 4
+pdc~sym.a,int f
+EOF
+EXPECT=<<EOF
+    rbp = rsp     // sym.a
+    9 ()           // " // " //int f(int a, const char *b) ; 0x9(0x0, 0x0, 0x0, 0x0)
+EOF
+RUN
+
 NAME=pdc assigns floating return registers and omits void assignments
 FILE=malloc://4096
 ARGS=-a arm -b 64

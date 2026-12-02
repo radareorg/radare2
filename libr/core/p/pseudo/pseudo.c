@@ -132,6 +132,11 @@ static void find_function_name(RFindCTX *ctx, const char *in) {
 static void swap_strings(RFindCTX *ctx) {
 	char *copy = NULL;
 	size_t len;
+	char *leftend = ctx->left + ctx->leftlen;
+	// swapping in place needs the left token to end before the comment and within its own line
+	if (leftend > ctx->comment || (ctx->linecount > 0 && leftend > ctx->linebegin)) {
+		return;
+	}
 	if (ctx->leftlen > ctx->rightlen) {
 		len = ctx->leftlen;
 		copy = R_NEWS (char, len);
@@ -152,8 +157,8 @@ static void swap_strings(RFindCTX *ctx) {
 			}
 			memcpy (copy, ctx->right, len);
 			memcpy (ctx->right + ctx->rightlen - ctx->leftlen, ctx->left, ctx->leftlen);
-			memmove (ctx->comment + ctx->rightlen - ctx->leftlen, ctx->comment, ctx->right - ctx->comment);
-			memmove (ctx->left + ctx->rightlen - ctx->leftlen, copy, ctx->rightlen);
+			memmove (ctx->left + ctx->rightlen, leftend, ctx->right - leftend);
+			memcpy (ctx->left, copy, ctx->rightlen);
 		} else {
 			memset (ctx->right - ctx->leftpos, ' ', ctx->leftpos);
 			*(ctx->right - ctx->leftpos - 1) = '\n';
