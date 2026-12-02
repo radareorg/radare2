@@ -2295,3 +2295,10 @@ a "dec DWORD PTR [esp+0x10]" ff4c2410
 ad "bsr eax, dword [4]" 0fbd0504000000
 ad "nop2" 0f1a
 d "nop2" 0f1b
+a "fiadd dword [edx + 0x12]" da4212
+a "fiadd word [ebp]" de4500
+a "ficom dword [edx + 0x525fd4a7]" da92a7d45f52
+a "fild dword [esp + 8]" db442408
+a "fsubr dword [edx - 0x2c]" d86ad4
+a "fistp qword [esi + 0x41]" df7e41
+a "fadd qword [eax + ecx*4 + 8]" dc448808
