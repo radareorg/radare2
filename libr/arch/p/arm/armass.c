@@ -1519,9 +1519,9 @@ static st8 std_32bit_3reg(ArmOpcode *ao, ut64 m, bool shift) {
 // QADD/QSUB/QDADD/QDSUB keep Rm in the first halfword and Rn in the
 // second one, the reverse of the T3 data-processing layout.
 static st8 std_32bit_3reg_rev(ArmOpcode *ao, ut64 m) {
-	ut8 rd = getreg (ao->a[0]);
-	ut8 rn = getreg (ao->a[1]);
-	ut8 rm = getreg (ao->a[2]);
+	const ut8 rd = getreg (ao->a[0]);
+	const ut8 rn = getreg (ao->a[1]);
+	const ut8 rm = getreg (ao->a[2]);
 	if ((rd > 15) || (rn > 15) || (rm > 15) || (m & DOTN_BIT)) {
 		return -1;
 	}
