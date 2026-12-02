@@ -41,3 +41,23 @@ EXPECT=<<EOF
 2607
 EOF
 RUN
+
+NAME=6502 pseudo renders indexed and indirect operands
+FILE=hex://a97fb510a110b1100ac90124206cff12d0fe888a60
+ARGS=-a 6502 -e asm.pseudo=true
+CMDS=pi 12
+EXPECT=<<EOF
+a = 0x7f
+a = [0x10+x]
+a = [[0x10+x]]
+a = [[0x10]+y]
+a <<= 1
+compare(a, 0x01)
+z = !(a & [0x20]); n = ([0x20] >> 7) & 1; v = ([0x20] >> 6) & 1
+goto [0x12ff]
+if (!z) goto 0x000010
+y--
+a = x
+return
+EOF
+RUN
