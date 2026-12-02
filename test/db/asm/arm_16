@@ -483,6 +483,11 @@ d "mul sb, r5, ip" 05fb0cf9
 a "mul r9, r5, r12" 05fb0cf9
 ad "mul r8, r2, r8" 02fb08f8
 ad "mul r1, r2, r3" 02fb03f1
+ad "muls r0, r1, r0" 4843
+a "muls r0, r1" 4843
+a "muls r0, r0, r1" 4843
+ad "muls r7, r7, r7" 7f43
+ad "muls r3, r4, r3" 6343
 d "mvn r6, 0x120012" 6ff01216
 a "mvn r6, 0x00120012" 6ff01216
 d "mvns r3, 0x450" 7ff48a63
