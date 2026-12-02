@@ -46,4 +46,23 @@ ad "mul eax" 66f7e0
 ad "div cx" f7f1
 ad "idiv dx" f7fa
 ad "imul si" f7ee
+ad "add ax, bx" 01d8
+ad "add eax, ebx" 6601d8
+ad "sub cx, dx" 29d1
+ad "xor eax, eax" 6631c0
+ad "add ax, 1" 83c001
+ad "add eax, 1" 6683c001
+ad "add bx, 0x1234" 81c33412
+ad "add eax, 0x12345678" 660578563412
+ad "sub ax, 0x1234" 2d3412
+ad "cmp ax, 0x1234" 3d3412
+ad "and di, 0xff00" 81e700ff
+ad "or ax, 0x8000" 0d0080
+ad "mov eax, ebx" 6689d8
+ad "mov eax, 1" 66b801000000
+ad "mov eax, 0x12345678" 66b878563412
+ad "mov ax, 1" b80100
+a "xchg ax, bx" 93
+a "xchg eax, ebx" 6693
+ad "test ax, 1" f7c00100
 ad "ret 4" c20400
