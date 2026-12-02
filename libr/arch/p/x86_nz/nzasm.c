@@ -4232,7 +4232,13 @@ static int opout(RArchSession *a, ut8 *data, const Opcode *op) {
 static int oploop(RArchSession *a, ut8 *data, const Opcode *op) {
 	is_valid_registers (op);
 	int l = 0;
-	data[l++] = 0xe2;
+	if (!strcmp (op->mnemonic, "loope") || !strcmp (op->mnemonic, "loopz")) {
+		data[l++] = 0xe1;
+	} else if (!strcmp (op->mnemonic, "loopne") || !strcmp (op->mnemonic, "loopnz")) {
+		data[l++] = 0xe0;
+	} else {
+		data[l++] = 0xe2;
+	}
 	st8 delta = op->operands[0].immediate - op->addr - 2;
 	data[l++] = (ut8)delta;
 	return l;
@@ -6750,6 +6756,10 @@ static const LookupTable oplookup[] = {
 	{ "lodsq", 0, &opstrq, 0},
 	{ "lodsw", 0, NULL, 0x66ad, 2},
 	{ "loop", 0, &oploop, 0},
+	{ "loope", 0, &oploop, 0},
+	{ "loopne", 0, &oploop, 0},
+	{ "loopnz", 0, &oploop, 0},
+	{ "loopz", 0, &oploop, 0},
 	{ "mfence", 0, NULL, 0x0faef0, 3},
 	{ "monitor", 0, NULL, 0x0f01c8, 3},
 	{ "mov", 0, &opmov, 0},

@@ -1633,6 +1633,8 @@ ad "pushfq" 9c
 ad "popfq" 9d
 d "push 0xffffffffffffffff" 6aff
 d "push 0xffff" 666aff
+ad "loope 0x5f" e15d
+ad "loopne 0x5f" e05d
 ad "fld dword [rsi]" d906
 ad "fld qword [rsi + 8]" dd4608
 ad "fld xword [rbp - 0x10]" db6df0
