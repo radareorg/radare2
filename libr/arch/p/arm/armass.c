@@ -250,6 +250,15 @@ static ut64 cqcheck(char **input) {
 			break;
 		}
 	}
+	if (!(res & C_MATCH_BIT)) {
+		const bool hs = r_str_startswith (*input, "hs");
+		if (hs || r_str_startswith (*input, "lo")) {
+			res |= C_MATCH_BIT;
+			res |= (hs? 2: 3) << 2;
+			*input += 2;
+			offset += 2;
+		}
+	}
 	if (r_str_startswith (*input, ".n")) {
 		res |= DOTN_BIT;
 		*input += 2;
