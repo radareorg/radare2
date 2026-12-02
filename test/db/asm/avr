@@ -165,3 +165,5 @@ a "adiw r25:r24, 1" 0196
 a "sbiw x, 2" 1297
 a "sbiw y, 2" 2297
 a "sbiw z, 2" 3297
+ad "brcc 0x82" 00f6 0x100
+ad "brcs 0x82" 00f2 0x100
