@@ -1301,3 +1301,17 @@ EXPECT=<<EOF
  field : 0x00000000 = ""
 EOF
 RUN
+
+NAME=pf P without a type char
+FILE=-
+CMDS=<<EOF
+pf P
+?e done
+EOF
+EXPECT=<<EOF
+done
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Missing type after P in format
+EOF
+RUN
