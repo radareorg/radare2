@@ -4742,17 +4742,17 @@ static void cmd_afn(RCore *core, const char *input, bool quiet) {
 		}
 		break;
 	default:
-		r_core_return_invalid_command (core, "afn", input[3]);
+		r_core_return_invalid_command (core, "afn", input[0]);
 		break;
 	}
 }
 
 static void afCc(RCore *core, const char *input) {
-	ut64 addr = (*input == ' ')
+	ut64 addr = *input
 		? r_num_math (core->num, input)
 		: core->addr;
 	RAnalFunction *fcn = (addr == 0LL)
-		? r_anal_get_function_byname (core->anal, input + 3)
+		? r_anal_get_function_byname (core->anal, input)
 		: r_anal_get_fcn_in (core->anal, addr, R_ANAL_FCN_TYPE_NULL);
 	if (fcn) {
 		ut32 totalCycles = r_anal_function_cost (fcn);

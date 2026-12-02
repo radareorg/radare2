@@ -1789,16 +1789,14 @@ static int cmd_wget(RCore *core, const char *input) {
 }
 
 static int cmd_wz(RCore *core, const char *input) {
-	char *str = strdup (input + 1);
-	int len = r_str_unescape (str) + 1;
-
 	/* write zero-terminated string */
-	if (*input == '?' || *input != ' ' || len < 1) {
-		free (str);
+	if (*input != ' ') {
 		r_cons_cmd_help_match (core->cons, help_msg_w, "wz", 0, true);
 		r_core_return_value (core, 0);
 		return 0;
 	}
+	char *str = strdup (input + 1);
+	int len = r_str_unescape (str) + 1;
 	if (!r_core_write_at (core, core->addr, (const ut8 *)str, len)) {
 		cmd_write_fail (core);
 	}
