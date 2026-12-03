@@ -1481,6 +1481,79 @@ static ut32 prfm(ArmOp *op) {
 	return r_swap_ut32 (insn);
 }
 
+// MOPS (FEAT_MOPS): cpyfp/cpyfm/cpyfe/cpyp/cpym/cpye [xd]!, [xs]!, xn! and
+// setp/setm/sete/setgp/setgm/setge [xd]!, xn!, xm
+static ut32 mops_op(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	static const struct { const char *name; int bit26; int opcode; } fams[] = {
+		{ "cpyfp", 0, 0 }, { "cpyfm", 0, 1 }, { "cpyfe", 0, 2 },
+		{ "cpyp", 1, 0 }, { "cpym", 1, 1 }, { "cpye", 1, 2 },
+		{ "setp", 0, 0 }, { "setm", 0, 1 }, { "sete", 0, 2 },
+		{ "setgp", 1, 0 }, { "setgm", 1, 1 }, { "setge", 1, 2 },
+		{ NULL, 0, 0 }
+	};
+	static const struct { const char *sfx; int op1; int op2; } csfx[] = {
+		{ "", 0, 0 }, { "wn", 0, 1 }, { "rn", 0, 2 }, { "n", 0, 3 },
+		{ "wt", 1, 0 }, { "wtwn", 1, 1 }, { "wtrn", 1, 2 }, { "wtn", 1, 3 },
+		{ "rt", 2, 0 }, { "rtwn", 2, 1 }, { "rtrn", 2, 2 }, { "rtn", 2, 3 },
+		{ "t", 3, 0 }, { "twn", 3, 1 }, { "trn", 3, 2 }, { "tn", 3, 3 },
+		{ NULL, 0, 0 }
+	};
+	static const struct { const char *sfx; int op1; int op2; } ssfx[] = {
+		{ "", 0, 0 }, { "t", 1, 0 }, { "n", 0, 1 }, { "tn", 1, 1 },
+		{ NULL, 0, 0 }
+	};
+	bool isset = r_str_startswith (op->mnemonic, "set");
+	int i, j;
+	for (i = 0; fams[i].name && !r_str_startswith (op->mnemonic, fams[i].name); i++) {
+	}
+	check_cond (fams[i].name);
+	if (isset != (fams[i].name[0] == 's')) {
+		return UT32_MAX;
+	}
+	const char *sfx = op->mnemonic + strlen (fams[i].name);
+	if (isset) {
+		for (j = 0; ssfx[j].sfx && strcmp (sfx, ssfx[j].sfx); j++) {
+		}
+	} else {
+		for (j = 0; csfx[j].sfx && strcmp (sfx, csfx[j].sfx); j++) {
+		}
+	}
+	const int op1 = isset? ssfx[j].op1: csfx[j].op1;
+	const int op2 = isset? ssfx[j].op2: csfx[j].op2;
+	check_cond (isset? ssfx[j].sfx: csfx[j].sfx);
+	check_cond (op->writeback);
+	check_cond (op->operands_count == 3);
+	check_cond (op->operands[0].type == ARM_GPR && (op->operands[0].reg_type & ARM_REG64));
+	check_cond (op->operands[1].type == ARM_GPR && (op->operands[1].reg_type & ARM_REG64));
+	check_cond (op->operands[2].type == ARM_GPR && (op->operands[2].reg_type & ARM_REG64));
+	// GPR64common destinations do not include sp or zr
+	check_cond (op->operands[0].reg < 31);
+	if (!isset) {
+		check_cond (op->operands[1].reg < 31);
+		// Xd, Xs and Xn must be pairwise distinct
+		check_cond (op->operands[0].reg != op->operands[1].reg &&
+			op->operands[0].reg != op->operands[2].reg &&
+			op->operands[1].reg != op->operands[2].reg);
+		ut32 insn = 0x19000400 | ((ut32)fams[i].bit26 << 26) | ((ut32)fams[i].opcode << 22);
+		insn |= (op->operands[1].reg & 0x1f) << 16; // Rs
+		insn |= (op2 << 14) | (op1 << 12);
+		insn |= (op->operands[2].reg & 0x1f) << 5; // Rn
+		insn |= op->operands[0].reg & 0x1f; // Rd
+		return r_swap_ut32 (insn);
+	}
+	// Xd, Xn and Xm must be pairwise distinct
+	check_cond (op->operands[0].reg != op->operands[1].reg &&
+		op->operands[0].reg != op->operands[2].reg &&
+		op->operands[1].reg != op->operands[2].reg);
+	ut32 insn = 0x19c00400 | ((ut32)fams[i].bit26 << 26) | ((ut32)fams[i].opcode << 14);
+	insn |= (op->operands[2].reg & 0x1f) << 16; // Rm
+	insn |= (op2 << 13) | (op1 << 12);
+	insn |= (op->operands[1].reg & 0x1f) << 5; // Rn
+	insn |= op->operands[0].reg & 0x1f; // Rd
+	return r_swap_ut32 (insn);
+}
+
 // swp family (LSE atomics): swp[a][l][b|h] ws/rs, wt/rt, [xn]
 static ut32 swp_op(ArmOp *op) {
 	ut32 data = UT32_MAX;
@@ -2297,7 +2370,7 @@ static bool parseOperands(char *str, ArmOp *op) {
 		switch (token[0]) {
 		case 'x':
 		case 'w':
-			token[strcspn (token, "]")] = '\0';
+			token[strcspn (token, "]!")] = '\0';
 			r_str_trim_tail (token);
 			op->operands_count++;
 			op->operands[operand].type = ARM_GPR;
@@ -4579,6 +4652,8 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = stgp (&ops);
 	} else if (r_str_startswith (str, "swp")) {
 		*op = swp_op (&ops);
+	} else if (r_str_startswith (str, "cpy") || r_str_startswith (str, "set")) {
+		*op = mops_op (&ops);
 	} else if (r_str_startswith (str, "scvtf ") || r_str_startswith (str, "ucvtf ")) {
 		*op = fcvtfix_op (&ops);
 	} else if (r_str_startswith (str, "stz2g")) {
