@@ -508,6 +508,63 @@ static bool test_r_big_isqrt(void) {
 }
 #endif
 
+static bool test_r_big_div_negative(void) {
+	RNumBig *a = r_big_new ();
+	RNumBig *b = r_big_new ();
+	RNumBig *c = r_big_new ();
+
+	r_big_from_int (a, -20);
+	r_big_from_int (b, 3);
+	r_big_div (c, a, b);
+	mu_assert_eq (-6, r_big_to_int (c), "Failed r_big_div with negative dividend");
+	r_big_mod (c, a, b);
+	mu_assert_eq (-2, r_big_to_int (c), "Failed r_big_mod with negative dividend");
+
+	r_big_from_int (a, 20);
+	r_big_from_int (b, -3);
+	r_big_div (c, a, b);
+	mu_assert_eq (-6, r_big_to_int (c), "Failed r_big_div with negative divisor");
+	r_big_mod (c, a, b);
+	mu_assert_eq (2, r_big_to_int (c), "Failed r_big_mod with negative divisor");
+
+	r_big_from_int (a, -20);
+	r_big_from_int (b, -3);
+	r_big_div (c, a, b);
+	mu_assert_eq (6, r_big_to_int (c), "Failed r_big_div with negative dividend and divisor");
+	r_big_mod (c, a, b);
+	mu_assert_eq (-2, r_big_to_int (c), "Failed r_big_mod with negative dividend and divisor");
+
+	r_big_free (a);
+	r_big_free (b);
+	r_big_free (c);
+	mu_end;
+}
+
+static bool test_r_big_addsub_negative(void) {
+	RNumBig *a = r_big_new ();
+	RNumBig *b = r_big_new ();
+	RNumBig *c = r_big_new ();
+
+	r_big_from_int (a, 3);
+	r_big_from_int (b, -5);
+	r_big_add (c, a, b);
+	mu_assert_eq (-2, r_big_to_int (c), "Failed r_big_add 3 + -5");
+	r_big_add (c, b, a);
+	mu_assert_eq (-2, r_big_to_int (c), "Failed r_big_add -5 + 3");
+
+	r_big_from_int (a, -18);
+	r_big_from_int (b, -20);
+	r_big_sub (c, a, b);
+	mu_assert_eq (2, r_big_to_int (c), "Failed r_big_sub -18 - -20");
+	r_big_sub (c, b, a);
+	mu_assert_eq (-2, r_big_to_int (c), "Failed r_big_sub -20 - -18");
+
+	r_big_free (a);
+	r_big_free (b);
+	r_big_free (c);
+	mu_end;
+}
+
 static int all_tests(void) {
 	mu_run_test (test_r_big_from_to_int);
 	mu_run_test (test_r_big_from_to_hexstr);
@@ -518,6 +575,8 @@ static int all_tests(void) {
 	mu_run_test (test_r_big_mul);
 	mu_run_test (test_r_big_div);
 	mu_run_test (test_r_big_divmod);
+	mu_run_test (test_r_big_div_negative);
+	mu_run_test (test_r_big_addsub_negative);
 	mu_run_test (test_r_big_mod);
 	mu_run_test (test_r_big_and);
 	mu_run_test (test_r_big_or);
