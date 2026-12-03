@@ -2444,3 +2444,47 @@ a "xar v6.2d, v8.2d, v20.2d, 9" 062594ce
 a "xar v28.2d, v26.2d, v13.2d, 0x3c" 5cf38dce
 a "xar v20.2d, v21.2d, v21.2d, 0x19" b46695ce
 a "xar v5.2d, v31.2d, v25.2d, 0x36" e5db99ce
+a "b.al 0x2b38" ce590154
+a "b.nv 0x6c00" 0f600354
+a "b.al 0xb194" ae8c0554
+a "b.nv 0x6c04" 2f600354
+a "b.al 0xa38c" 6e1c0554
+a "b.nv 0x4900" 0f480254
+a "b.al 0x7ba4" 2edd0354
+a "b.nv 0xd8e0" 0fc70654
+a "b.al 0x384c" 6ec20154
+a "b.nv 0xfe5c" eff20754
+a "b.al 0xcbe8" 4e5f0654
+a "b.nv 0x7a80" 0fd40354
+a "swpa w16, w16, [x8]" 1081b0b8
+a "swp w0, w11, [x30]" cb8320b8
+a "swpal w2, w4, [x26]" 4483e2b8
+a "swpa w29, w7, [x23]" e782bdb8
+a "swp w13, w23, [x25]" 37832db8
+a "swpal w19, w14, [x2]" 4e80f3b8
+a "swpl w17, w15, [x23]" ef8271b8
+a "swp w20, w30, [x12]" 9e8134b8
+a "swp x4, x23, [x27]" 778324f8
+a "swp x3, x25, [x30]" d98323f8
+a "swp x14, x5, [x18]" 45822ef8
+a "swpl x12, x15, [x5]" af806cf8
+a "swpab w21, w1, [x16]" 0182b538
+a "swpab w2, w24, [x7]" f880a238
+a "swpab w21, w25, [x29]" b983b538
+a "swpb w3, w17, [x16]" 11822338
+a "swpalh w6, w10, [x30]" ca83e678
+a "swpah w28, w17, [x14]" d181bc78
+a "swplh w11, w30, [x15]" fe816b78
+a "swpalh w10, w15, [x13]" af81ea78
+a "scvtf d10, w22, 6" caea421e
+a "scvtf d4, w17, 0x20" 2482421e
+a "scvtf s11, x21, 0xf" abc6029e
+a "scvtf s22, x24, 0x2b" 1657029e
+a "scvtf d10, w2, 7" 4ae4421e
+a "scvtf s10, x21, 0x30" aa42029e
+a "ucvtf s10, w30, 0x1b" ca97031e
+a "ucvtf s24, x21, 0x3f" b806039e
+a "ucvtf s4, w14, 0xb" c4d5031e
+a "ucvtf d18, x1, 8" 32e0439e
+a "ucvtf d26, x7, 5" faec439e
+a "ucvtf s21, x20, 9" 95de039e
