@@ -54,8 +54,13 @@ static void emit_indexed_cb(PluginData *pd, int opcode) {
 	pd->indexed = 0;
 }
 
-static inline void emit_indexed_bitop(PluginData *pd, int base_opcode, int bit_num) {
-	emit_indexed_cb (pd, base_opcode + (bit_num << 3) + Z80_HL_ENCODING);
+/* the undocumented register copy only changes the low three bits of the opcode */
+static inline int cb_copy_opcode(int hl_opcode, int copy) {
+	return copy? (hl_opcode & ~7) + copy - 1: hl_opcode;
+}
+
+static inline void emit_indexed_bitop(PluginData *pd, int base_opcode, int bit_num, int copy) {
+	emit_indexed_cb (pd, cb_copy_opcode (base_opcode + (bit_num << 3) + Z80_HL_ENCODING, copy));
 }
 
 /* Helper function to emit ED-prefixed two-byte opcode */
@@ -65,9 +70,9 @@ static inline void emit_ed_opcode(PluginData *pd, int opcode) {
 }
 
 /* Helper function to emit CB-prefixed shift/rotate operations with optional indexing */
-static inline void emit_cb_shift(PluginData *pd, int r, int indexed_opcode, int base_opcode) {
+static inline void emit_cb_shift(PluginData *pd, int r, int indexed_opcode, int base_opcode, int copy) {
 	if (r == 7 && pd->indexed) {
-		emit_indexed_cb (pd, indexed_opcode);
+		emit_indexed_cb (pd, cb_copy_opcode (indexed_opcode, copy));
 	} else {
 		wrtb (Z80_INDEXED_PREFIX_CB);
 		wrtb (base_opcode + (r - 1));
@@ -1107,6 +1112,64 @@ static int rd_r_(PluginData *pd, const char **p) {
 	return 7;
 }
 
+/* true when only blanks are left after the last operand */
+static int at_operand_end(const char **p) {
+	return !*delspc (*p);
+}
+
+/* read b,c,d,e,h,l or a, using the rd_r_ () numbering, as the copy target of
+ * the undocumented DDCB/FDCB register-copy forms */
+static int rd_r_copy(PluginData *pd, const char **p) {
+	const char *list[] = {
+		"b", "c", "d", "e", "h", "l", "", "a", NULL
+	};
+	return indx (pd, p, list, 1, NULL);
+}
+
+/* read (ix+nn) or (iy+nn) */
+static int rd_ixiy(PluginData *pd, const char **p) {
+	const char *list[] = {
+		"( ix +)", "( iy +)", NULL
+	};
+	int i = indx (pd, p, list, 1, &pd->indexjmp);
+	if (i) {
+		pd->indexed = 0xDD + (i - 1) * 0x20;
+	}
+	return i;
+}
+
+/* read the operand of a CB shift/rotate or res/set: r, (hl), (ix+nn) or
+ * (iy+nn), accepting the undocumented register-copy forms "(ix+nn), r" and
+ * "r, (ix+nn)" printed by the disassembler. Sets copy to the rd_r_ () index
+ * of the copy register, or 0 for a plain operand. */
+static int rd_cbop(PluginData *pd, const char **p, int *copy) {
+	int r = rd_r_ (pd, p);
+	*copy = 0;
+	if (!r) {
+		return 0;
+	}
+	if (has_argument (p)) {
+		/* the following indx () call reads away the separating comma itself */
+		if (r == 7 && pd->indexed) { /* (ix+nn), r */
+			*copy = rd_r_copy (pd, p);
+			if (!*copy) {
+				return 0;
+			}
+		} else if (r != 7) { /* r, (ix+nn) */
+			const int save = r;
+			if (!rd_ixiy (pd, p)) {
+				return 0;
+			}
+			*copy = save;
+			r = 7;
+		} else {
+			return 0; /* (hl) has no register-copy form */
+		}
+	}
+	/* nothing may follow the operand, e.g. "rlc (ix+1) b" or "rlc (ix+1), b, c" */
+	return at_operand_end (p)? r: 0;
+}
+
 /* read a number from 0 to 7, for bit, set or res */
 static int rd_0_7(PluginData *pd, const char **p) {
 	int valid;
@@ -1131,11 +1194,17 @@ static int rd_r_rr(PluginData *pd, const char **p) {
 	int i;
 	const char *list[] = {
 		"iy", "ix", "sp", "hl", "de", "bc", "", "b", "c", "d", "e", "h",
-		"l", "( hl )", "a", "( ix +)", "( iy +)", NULL
+		"l", "( hl )", "a", "( ix +)", "( iy +)", "ixh", "ixl", "iyh",
+		"iyl", NULL
 	};
 	i = indx (pd, p, list, 1, &pd->indexjmp);
 	if (!i) {
 		return 0;
+	}
+	if (i > 17) {
+		/* undocumented ixh/ixl/iyh/iyl halves, encoded like h/l with a prefix */
+		pd->indexed = (i > 19)? 0xFD: 0xDD;
+		return (i & 1)? -6: -5;
 	}
 	if (i < 16 && i > 2) {
 		return 7 - i;
@@ -1332,6 +1401,7 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 	const char *ptr;
 	char *bufptr;
 	int r, s; /* registers */
+	int copy; /* register copy of undocumented DDCB/FDCB forms */
 
 	pd->obuflen = 0;
 	pd->obuf = _obuf;
@@ -1450,7 +1520,7 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		}
 		/* handle indexed addressing with displacement */
 		if (r == 7 && pd->indexed) {
-			emit_indexed_bitop (pd, Z80_BIT_BASE, bit_num);
+			emit_indexed_bitop (pd, Z80_BIT_BASE, bit_num, 0);
 		} else {
 			wrtb (Z80_INDEXED_PREFIX_CB);
 			wrtb (Z80_BIT_BASE + (bit_num << 3) + (r - 1));
@@ -1554,6 +1624,14 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		emit_ed_opcode (pd, 0x46 + 8 * r);
 		break;
 	case Z80_IN:
+		if (*delspc (ptr) == '(') {
+			/* undocumented "in (c)", the flags-only form the disassembler prints */
+			if (rd_c (pd, &ptr) != 1 || !at_operand_end (&ptr)) {
+				break;
+			}
+			emit_ed_opcode (pd, 0x70);
+			break;
+		}
 		if (! (r = rd_in (pd, &ptr))) {
 			break;
 		}
@@ -1793,12 +1871,12 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		}
 		const int bit_num_res = r - 1; /* rd_0_7 returns 1-8, convert to 0-7 */
 		rd_comma (&ptr);
-		if (! (r = rd_r_(pd, &ptr))) {
+		if (! (r = rd_cbop (pd, &ptr, &copy))) {
 			break;
 		}
 		/* handle indexed addressing with displacement */
 		if (r == 7 && pd->indexed) {
-			emit_indexed_bitop (pd, Z80_RES_BASE, bit_num_res);
+			emit_indexed_bitop (pd, Z80_RES_BASE, bit_num_res, copy);
 		} else {
 			wrtb (Z80_INDEXED_PREFIX_CB);
 			wrtb (Z80_RES_BASE + (bit_num_res << 3) + (r - 1));
@@ -1819,11 +1897,11 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		emit_ed_opcode (pd, 0x45);
 		break;
 	case Z80_RL:
-		if (! (r = rd_r_(pd, &ptr))) {
+		if (! (r = rd_cbop (pd, &ptr, &copy))) {
 			break;
 		}
 		if (r == 7 && pd->indexed) {
-			emit_indexed_cb (pd, Z80_RL_HL);
+			emit_indexed_cb (pd, cb_copy_opcode (Z80_RL_HL, copy));
 		} else {
 			wrtb (Z80_INDEXED_PREFIX_CB);
 			r--;
@@ -1834,10 +1912,10 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		wrtb (0x17);
 		break;
 	case Z80_RLC:
-		if (! (r = rd_r_(pd, &ptr))) {
+		if (! (r = rd_cbop (pd, &ptr, &copy))) {
 			break;
 		}
-		emit_cb_shift (pd, r, 0x06, 0x00);
+		emit_cb_shift (pd, r, 0x06, 0x00, copy);
 		break;
 	case Z80_RLCA:
 		wrtb (0x07);
@@ -1846,19 +1924,19 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		emit_ed_opcode (pd, 0x6F);
 		break;
 	case Z80_RR:
-		if (! (r = rd_r_(pd, &ptr))) {
+		if (! (r = rd_cbop (pd, &ptr, &copy))) {
 			break;
 		}
-		emit_cb_shift (pd, r, 0x1E, 0x18);
+		emit_cb_shift (pd, r, 0x1E, 0x18, copy);
 		break;
 	case Z80_RRA:
 		wrtb (0x1F);
 		break;
 	case Z80_RRC:
-		if (! (r = rd_r_(pd, &ptr))) {
+		if (! (r = rd_cbop (pd, &ptr, &copy))) {
 			break;
 		}
-		emit_cb_shift (pd, r, 0x0E, 0x08);
+		emit_cb_shift (pd, r, 0x0E, 0x08, copy);
 		break;
 	case Z80_RRCA:
 		wrtb (0x0F);
@@ -1902,23 +1980,23 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		}
 		const int bit_num_set = r - 1; /* rd_0_7 returns 1-8, convert to 0-7 */
 		rd_comma (&ptr);
-		if (! (r = rd_r_(pd, &ptr))) {
+		if (! (r = rd_cbop (pd, &ptr, &copy))) {
 			break;
 		}
 		/* handle indexed addressing with displacement */
 		if (r == 7 && pd->indexed) {
-			emit_indexed_bitop (pd, Z80_SET_BASE, bit_num_set);
+			emit_indexed_bitop (pd, Z80_SET_BASE, bit_num_set, copy);
 		} else {
 			wrtb (Z80_INDEXED_PREFIX_CB);
 			wrtb (Z80_SET_BASE + (bit_num_set << 3) + (r - 1));
 		}
 		break;
 	case Z80_SLA:
-		if (! (r = rd_r_(pd, &ptr))) {
+		if (! (r = rd_cbop (pd, &ptr, &copy))) {
 			break;
 		}
 		if (r == 7 && pd->indexed) {
-			emit_indexed_cb (pd, Z80_SLA_HL);
+			emit_indexed_cb (pd, cb_copy_opcode (Z80_SLA_HL, copy));
 		} else {
 			wrtb (Z80_INDEXED_PREFIX_CB);
 			r--;
@@ -1927,11 +2005,11 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		break;
 	case Z80_SLL:
 	case Z80_SLI:
-		if (! (r = rd_r_(pd, &ptr))) {
+		if (! (r = rd_cbop (pd, &ptr, &copy))) {
 			break;
 		}
 		if (r == 7 && pd->indexed) {
-			emit_indexed_cb (pd, Z80_SLL_HL);
+			emit_indexed_cb (pd, cb_copy_opcode (Z80_SLL_HL, copy));
 		} else {
 			wrtb (Z80_INDEXED_PREFIX_CB);
 			r--;
@@ -1939,16 +2017,16 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		}
 		break;
 	case Z80_SRA:
-		if (! (r = rd_r_(pd, &ptr))) {
+		if (! (r = rd_cbop (pd, &ptr, &copy))) {
 			break;
 		}
-		emit_cb_shift (pd, r, 0x2E, 0x28);
+		emit_cb_shift (pd, r, 0x2E, 0x28, copy);
 		break;
 	case Z80_SRL:
-		if (! (r = rd_r_(pd, &ptr))) {
+		if (! (r = rd_cbop (pd, &ptr, &copy))) {
 			break;
 		}
-		emit_cb_shift (pd, r, 0x3E, 0x38);
+		emit_cb_shift (pd, r, 0x3E, 0x38, copy);
 		break;
 	case Z80_SUB:
 		if (! (r = rd_r (pd, &ptr))) {
