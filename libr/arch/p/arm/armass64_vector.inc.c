@@ -520,8 +520,8 @@ static ut32 vls_op(ArmOp *op) {
 	if (!vls[ti].name) {
 		return UT32_MAX;
 	}
-	/* only the ld1/st1 multiple-structure forms allow .d */
-	if (m[2] != '1' && n > 0 && (op->operands[0].sp_val & 3) == 3) {
+	/* ld2-ld4/st2-st4 allow .2d; only .1d is reserved there */
+	if (m[2] != '1' && n > 0 && (op->operands[0].sp_val & 3) == 3 && !((op->operands[0].sp_val >> 3) & 1)) {
 		return UT32_MAX;
 	}
 	int count = vls[ti].count;
