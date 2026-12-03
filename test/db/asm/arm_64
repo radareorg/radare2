@@ -1230,3 +1230,42 @@ a "fcmla v12.8h, v0.8h, v8.h[0], 180" 0c50486f
 a "fcmla v18.4h, v4.4h, v22.h[1], 270" 9270762f
 a "fcmla v30.4s, v23.4s, v25.s[1], 270" fe7a996f
 a "fcmla v29.8h, v30.8h, v4.h[0], 270" dd73446f
+a "dup v18.8b, v5.b[0]" b204010e
+a "dup v19.16b, v27.b[12]" 7307194e
+a "dup v22.4h, v8.h[3]" 16050e0e
+a "dup v17.8h, v28.h[0]" 9107024e
+a "dup v14.2s, v29.s[0]" ae07040e
+a "dup v6.4s, v5.s[3]" a6041c4e
+a "dup v26.2d, v1.d[1]" 3a04184e
+a "dup v22.8b, w24" 160f010e
+a "dup v3.16b, w6" c30c014e
+a "dup v2.4h, w18" 420e020e
+a "dup v23.8h, w21" b70e024e
+a "dup v11.2s, w19" 6b0e040e
+a "dup v13.4s, w23" ed0e044e
+a "dup v23.2d, x18" 570e084e
+a "ld1 {v22.16b}, [x29]" b673404c
+a "st1 {v22.16b}, [sp]" f673004c
+a "ld1 {v0.1d, v1.1d}, [x0]" 00ac400c
+a "st1 {v27.16b, v28.16b}, [sp]" fba3004c
+a "ld1 {v25.8h, v26.8h, v27.8h}, [x29]" b967404c
+a "ld1 {v15.16b, v16.16b, v17.16b, v18.16b}, [x29]" af23404c
+a "st1 {v26.1d, v27.1d, v28.1d, v29.1d}, [x5]" ba2c000c
+a "ld2 {v5.8h, v6.8h}, [x5]" a584404c
+a "st2 {v25.8h, v26.8h}, [sp]" f987004c
+a "ld3 {v25.4s, v26.4s, v27.4s}, [x5]" b948404c
+a "st3 {v21.2s, v22.2s, v23.2s}, [sp]" f54b000c
+a "ld4 {v8.4h, v9.4h, v10.4h, v11.4h}, [x5]" a804400c
+a "st4 {v25.8h, v26.8h, v27.8h, v28.8h}, [sp]" f907004c
+a "ld1 {v19.4h}, [x24], 8" 1377df0c
+a "ld1 {v19.4h}, [x18], x23" 5376d70c
+a "st1 {v26.8h, v27.8h}, [x19], 32" 7aa69f4c
+a "st1 {v27.8h, v28.8h}, [x24], x29" 1ba79d4c
+a "ld2 {v23.16b, v24.16b}, [x28], 32" 9783df4c
+a "ld2 {v11.16b, v12.16b}, [x27], x5" 6b83c54c
+a "st3 {v4.2s, v5.2s, v6.2s}, [x22], 24" c44a9f0c
+a "st3 {v10.2s, v11.2s, v12.2s}, [x25], x3" 2a4b830c
+a "ld4 {v13.16b, v14.16b, v15.16b, v16.16b}, [x20], 64" 8d02df4c
+a "ld4 {v20.16b, v21.16b, v22.16b, v23.16b}, [x13], x15" b401cf4c
+a "st1 {v9.2s}, [x10], 8" 49799f0c
+a "st1 {v13.2s}, [x21], x9" ad7a890c
