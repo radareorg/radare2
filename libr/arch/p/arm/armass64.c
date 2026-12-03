@@ -2118,6 +2118,15 @@ static bool parseOperands(char *str, ArmOp *op) {
 		while (token[0] == ' ' || token[0] == '[' || token[0] == ']') {
 			token++;
 		}
+		if (token[0] == '{') {
+			token++;
+		}
+		{
+			char *cb = strchr (token, '}');
+			if (cb) {
+				*cb = '\0';
+			}
+		}
 
 		// SIMD and FP scalar registers b0-b31, h0-h31, s0-s31, d0-d31 and q0-q31
 		if ((token[0] == 'b' || token[0] == 'h' || token[0] == 's' || token[0] == 'd' || token[0] == 'q') && isdigit ((ut8)token[1])) {
@@ -2919,8 +2928,116 @@ static ut32 velem_op(ArmOp *op) {
 	return UT32_MAX;
 }
 
+
+typedef struct {
+	const char *name;
+	ut32 opc; /* already << 12 */
+	int count;
+	ut32 L;
+} VLS;
+
+static const VLS vls[] = {
+	{ "st1", 0x7000, 1, 0 }, { "st1", 0xa000, 2, 0 }, { "st1", 0x6000, 3, 0 }, { "st1", 0x2000, 4, 0 },
+	{ "st2", 0x8000, 2, 0 }, { "st3", 0x4000, 3, 0 }, { "st4", 0x0000, 4, 0 },
+	{ "ld1", 0x7000, 1, 1 }, { "ld1", 0xa000, 2, 1 }, { "ld1", 0x6000, 3, 1 }, { "ld1", 0x2000, 4, 1 },
+	{ "ld2", 0x8000, 2, 1 }, { "ld3", 0x4000, 3, 1 }, { "ld4", 0x0000, 4, 1 },
+	{ NULL, 0, 0, 0 }
+};
+
+static ut32 vls_op(ArmOp *op) {
+	const char *m = op->mnemonic;
+	int i, ti, n = 0;
+	while (n < op->operands_count && op->operands[n].type == ARM_FP &&
+		(op->operands[n].reg_type & ARM_SIMD) && !(op->operands[n].sp_val & 0x8000)) {
+		n++;
+	}
+	for (ti = 0; vls[ti].name; ti++) {
+		if (!strcmp (m, vls[ti].name) && vls[ti].count == n &&
+			(op->operands_count == n + 1 || op->operands_count == n + 2)) {
+			break;
+		}
+	}
+	if (!vls[ti].name) {
+		return UT32_MAX;
+	}
+	/* only the ld1/st1 multiple-structure forms allow .d */
+	if (m[2] != '1' && n > 0 && (op->operands[0].sp_val & 3) == 3) {
+		return UT32_MAX;
+	}
+	int count = vls[ti].count;
+	int sz = -1, q = 0, rd0 = -1;
+	for (i = 0; i < count; i++) {
+		Operand *o = &op->operands[i];
+		if (o->type != ARM_FP || !(o->reg_type & ARM_SIMD) || (o->sp_val & 0x8000)) {
+			return UT32_MAX;
+		}
+		if (!i) {
+			sz = o->sp_val & 3;
+			q = (o->sp_val >> 3) & 1;
+			rd0 = o->reg;
+		} else if (o->sp_val != (ut16)((q << 3) | sz) || o->reg != ((rd0 + i) & 31)) {
+			return UT32_MAX;
+		}
+	}
+	Operand *mem = &op->operands[count];
+	if (mem->type != ARM_GPR || !(mem->reg_type & ARM_REG64)) {
+		return UT32_MAX;
+	}
+	ut32 word = (q << 30) | 0x0c000000 | (vls[ti].L << 22) | vls[ti].opc | (sz << 10) | ((mem->reg & 31) << 5) | (rd0 & 31);
+	if (op->operands_count == count + 2) {
+		Operand *pi = &op->operands[count + 1];
+		ut32 rm;
+		if (pi->type == ARM_CONSTANT) {
+			if (pi->immediate != (ut64)count * (q? 16: 8)) {
+				return UT32_MAX;
+			}
+			rm = 31;
+		} else if (pi->type == ARM_GPR && (pi->reg_type & ARM_REG64) && (pi->reg & 31) != 31) {
+			rm = pi->reg & 31;
+		} else {
+			return UT32_MAX;
+		}
+		word |= 0x00800000 | (rm << 16);
+	}
+	return r_swap_ut32 (word);
+}
+
 static ut32 vsimd(ArmOp *op) {
 	const char *m = op->mnemonic;
+	if (!strncmp (m, "ld", 2) || !strncmp (m, "st", 2)) {
+		ut32 r = vls_op (op);
+		if (r != UT32_MAX) {
+			return r;
+		}
+	}
+	if (!strcmp (m, "dup")) {
+		if (op->operands_count != 2) {
+			return UT32_MAX;
+		}
+		Operand *d = &op->operands[0], *s = &op->operands[1];
+		if (d->type != ARM_FP || !(d->reg_type & ARM_SIMD) || (d->sp_val & 0x8000)) {
+			return UT32_MAX;
+		}
+		int sz = d->sp_val & 3, q = (d->sp_val >> 3) & 1;
+		if (sz == 3 && !q) {
+			return UT32_MAX;
+		}
+		if (s->type == ARM_FP && (s->reg_type & ARM_SIMD) && (s->sp_val & 0x8000)) {
+			int ts = s->sp_val & 3, idx = (s->sp_val >> 2) & 0xf;
+			if (ts != sz || idx >= (16 >> ts)) {
+				return UT32_MAX;
+			}
+			ut32 imm5 = (idx << (ts + 1)) | (1 << ts);
+			return r_swap_ut32 ((q << 30) | 0x0e000400 | (imm5 << 16) | ((s->reg & 31) << 5) | (d->reg & 31));
+		}
+		if (s->type == ARM_GPR && !(s->reg_type & ARM_SP)) {
+			if (sz == 3? !(s->reg_type & ARM_REG64): !(s->reg_type & ARM_REG32)) {
+				return UT32_MAX;
+			}
+			return r_swap_ut32 ((q << 30) | 0x0e000c00 | ((1 << sz) << 16) | ((s->reg & 31) << 5) | (d->reg & 31));
+		}
+		return UT32_MAX;
+	}
 	if (!strcmp (m, "mov") || !strcmp (m, "ins")) {
 		if (op->operands_count == 2 && op->operands[1].reg_type & ARM_SIMD && (op->operands[1].sp_val & 0x8000)) {
 			return vins_op (op);
