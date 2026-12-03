@@ -259,3 +259,16 @@ ad "fcvt.q.s fa0, fa1" 53f50546
 ad "fcvt.s.d fa0, fa1" 53f51540
 ad "fsqrt.d fa0, fa1" 53f5055a
 aE "fadd.s fa0, fa1, fa2" 00c5f553
+a "c.flw fa0, 8(a1)" 8865
+a "c.flw fa5, 124(s0)" 7c7c
+a "c.fsw fa0, 8(a1)" 88e5
+a "c.jal 0x20" 0520
+a "c.jal 0x7fe" fd2f
+a "c.flwsp fa0, 12(sp)" 3265
+a "c.fswsp fa0, 12(sp)" 2ae6
+a "c.fswsp ft0, 252(sp)" 82ff
+a "c.lui a0, 1" 0565
+a "c.andi a1, 31" fd89
+a "c.andi a1, -32" 8199
+a "c.srli a0, 31" 7d81
+a "c.fldsp ft0, 8(sp)" 2220

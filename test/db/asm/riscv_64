@@ -149,13 +149,10 @@ a "c.addi4spn a5, sp, 4" 5c00
 a "c.lw a0, 4(a1)" c841
 a "c.lw a5, 124(s1)" fc5c
 a "c.ld a2, 8(a3)" 9066
-a "c.flw fa0, 8(a1)" 8865
-a "c.flw fa5, 120(s0)" 3c7c
 a "c.fld fa2, 16(a4)" 102b
 a "c.sw a0, 4(a1)" c8c1
 a "c.sw s1, 120(a4)" 24df
 a "c.sd a2, 8(a3)" 90e6
-a "c.fsw fa0, 8(a1)" 88e5
 a "c.fsd fa2, 16(a4)" 10ab
 a "c.addi sp, -16" 4111
 a "c.addi a0, 31" 7d05
@@ -165,9 +162,9 @@ a "c.addiw s1, -1" fd34
 a "c.li a0, 1" 0545
 a "c.li t0, -32" 8152
 a "c.li a7, 31" fd48
-a "c.lui a0, 0x1000" 0565
-a "c.lui s1, 0x1f000" fd64
-a "c.lui a1, -0x20000" 8175
+a "c.lui a0, 1" 0565
+a "c.lui s1, 31" fd64
+a "c.lui a1, -32" 8175
 a "c.addi16sp sp, -32" 3d71
 a "c.addi16sp 48" 4561
 a "c.addi16sp sp, 496" 7d61
@@ -188,8 +185,6 @@ a "c.subw a0, a1" 0d9d
 a "c.addw a2, a3" 359e
 a "c.j 0x10" 01a8
 a "c.j -2048" 01b0
-a "c.jal 0x20" 0520
-a "c.jal 0x7fe" fd2f
 a "c.beqz a0, 0x8" 01c5
 a "c.beqz s0, 0xfe" 7dcc
 a "c.bnez a1, 0x12" 89e9
@@ -200,7 +195,6 @@ a "c.lwsp ra, 8(sp)" a240
 a "c.lwsp a0, 252(sp)" 7e55
 a "c.ldsp ra, 16(sp)" c260
 a "c.ldsp a7, 248(sp)" ee78
-a "c.flwsp fa0, 12(sp)" 3265
 a "c.fldsp fa1, 24(sp)" e225
 a "c.jr a1" 8285
 a "c.jr t0" 8282
@@ -216,7 +210,6 @@ a "c.swsp ra, 8(sp)" 06c4
 a "c.swsp a0, 252(sp)" aadf
 a "c.sdsp ra, 16(sp)" 06e8
 a "c.sdsp t2, 504(sp)" 9eff
-a "c.fswsp fa0, 12(sp)" 2ae6
 a "c.fsdsp fa1, 24(sp)" 2eac
 ad "c.srli s0, s0, 0x0" 0180
 a "c.ld s0, 248(a5)" e07f
@@ -290,3 +283,15 @@ ad "fcvt.q.s fa0, fa1" 53f50546
 ad "fcvt.s.l fa0, a0" 537525d0
 ad "fcvt.l.d a0, fa0" 537525c2
 ad "fcvt.d.l fa0, a0" 537525d2
+a "c.andi a1, 31" fd89
+a "c.andi a1, -32" 8199
+a "c.fldsp ft0, 8(sp)" 2220
+a "c.slli a0, 63" 7e15
+a "csrr a0, sbadaddr" 73253014
+a "csrr a0, 0x143" 73253014
+a "csrwi mstatus, 3" 73d00130
+a "lr.w.aq a0, (a2)" 2f250614
+a "sc.d a0, a1, (a2)" 2f35b618
+a "fcvt.q.d fa0, fa1" 53f51546
+a "fmv.w.x fa0, a1" 538505f0
+a "fmv.x.w a0, fa1" 538505e0
