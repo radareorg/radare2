@@ -2488,3 +2488,19 @@ a "ucvtf s4, w14, 0xb" c4d5031e
 a "ucvtf d18, x1, 8" 32e0439e
 a "ucvtf d26, x7, 5" faec439e
 a "ucvtf s21, x20, 9" 95de039e
+a "bc.eq 0x7ab68" 505b3d54
+a "bc.ne 0x74344" 311a3a54
+a "bc.hs 0x12078" d2030954
+a "bc.lo 0x1f1e0" 138f0f54
+a "bc.mi 0x315c" f48a0154
+a "bc.pl 0x4e898" d5442754
+a "bc.vs 0x7fe30" 96f13f54
+a "bc.vc 0x394b8" d7a51c54
+a "bc.hi 0x17a58" d8d20b54
+a "bc.ls 0x59e98" d9f42c54
+a "bc.ge 0xf7f8" dabf0754
+a "bc.lt 0x5ebac" 7b5d2f54
+a "bc.gt 0x5371c" fcb82954
+a "bc.le 0x7086c" 7d433854
+a "bc.al 0x2c4e0" 1e271654
+a "bc.nv 0x65830" 9fc13254
