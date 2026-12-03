@@ -2656,3 +2656,34 @@ a "prfm pstl3keep, [x29, x27]" b46bbbf8
 a "prfm plil2keep, [x13, w25, uxtw]" aa49b9f8
 a "prfm pldl1keep, [x22, x18, lsl 3]" c07ab2f8
 a "prfm pldl1keep, [x5, w16, uxtw]" a048b0f8
+a "mvn w13, w19, asr 13" ed37b32a
+a "mvn w1, w23, lsl 30" e17b372a
+a "mvn w30, w7, asr 27" fe6fa72a
+a "mvn x25, x22, asr 25" f967b6aa
+a "mvn w4, w4, asr 14" e43ba42a
+a "mvn w26, w24, asr 30" fa7bb82a
+a "mvn x11, x7" eb0327aa
+a "mvn w0, w30" e0033e2a
+a "mvn x27, x17" fb0331aa
+a "ldraa x14, [x7, -0xd38]" ee9465f8
+a "ldraa x13, [x20, 0x468]!" 8dde28f8
+a "ldraa x6, [x12, -0xc68]!" 863d67f8
+a "ldraa x1, [x24, 0xb60]" 01c736f8
+a "ldraa x17, [x6, -0xb38]" d19469f8
+a "ldraa x6, [x2, -0xd00]!" 460c66f8
+a "ldraa x11, [x19]" 6b0620f8
+a "ldrab x13, [x5, 0x4e8]" add4a9f8
+a "ldrab x18, [x2, 0xae8]!" 52dcb5f8
+a "ldrab x3, [x4, -0xd70]!" 832ce5f8
+a "ldrab x21, [x15, -0xac8]" f575eaf8
+a "ldrab x11, [x17, 0x640]!" 2b8eacf8
+a "ldrab x30, [x30, 0x8f0]" dee7b1f8
+a "ldrab x1, [x4]" 8104a0f8
+a "subps x0, x7, x30" e000deba
+a "subp x2, x11, x1" 6201c19a
+a "subps x27, x3, x18" 7b00d2ba
+a "subp x27, x10, x4" 5b01c49a
+a "subps x18, x10, x6" 5201c6ba
+a "subp x4, x2, x1" 4400c19a
+a "subps x27, x1, x17" 3b00d1ba
+a "subp xzr, x20, x25" 9f02d99a
