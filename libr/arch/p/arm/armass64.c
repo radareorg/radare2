@@ -3379,11 +3379,11 @@ static ut32 velem_op(ArmOp *op) {
 			q = qn;
 		} else if (mode == 4) {
 			/* fp16-long: h element with size field forced to 2, dst double-width */
-			if (tse != 1 || szn != 1 || qn != 0 || szd != 2 || qd != 1 || idx > 7 || reg > 15) {
+			if (tse != 1 || szn != 1 || qn != 0 || szd != 2 || idx > 7 || reg > 15) {
 				return UT32_MAX;
 			}
 			sz = 2;
-			q = 1;
+			q = qd;
 			H = (idx >> 2) & 1; L = (idx >> 1) & 1; M = idx & 1;
 			rm4 = reg;
 			return r_swap_ut32 ((q << 30) | opc | 0x0f000000 | (sz << 22) | (L << 21) | (M << 20) | \
