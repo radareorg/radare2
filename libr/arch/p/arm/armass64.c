@@ -657,46 +657,6 @@ static ut32 op_mvn(ArmOp *op) {
 	return r_swap_ut32 (data);
 }
 
-static ut32 tst(ArmOp *op) {
-	ut32 data = UT32_MAX;
-	int k = 0;
-	bool check1 = op->operands[0].reg_type & ARM_REG64 && op->operands[1].reg_type & ARM_REG64;
-	bool check2 = op->operands[0].reg_type & ARM_REG32 && op->operands[1].reg_type & ARM_REG32;
-	// bool check3 = op->operands[0].reg_type & ARM_REG64 && op->operands[1].type & ARM_CONSTANT;
-	// bool check4 = op->operands[0].reg_type & ARM_REG32 && op->operands[1].type & ARM_CONSTANT;
-
-	if (op->operands[0].type == ARM_GPR && op->operands[1].type == ARM_GPR) {
-		if (check1) {
-			k = 0x1f0000ea;
-		} else if (check2) {
-			k = 0x1f00006a;
-		}
-		data = k | (op->operands[0].reg & 0x7) << 29;
-		data |= (op->operands[0].reg & 0x18) << 13;
-		data |= op->operands[1].reg << 8;
-		return data;
-		// not implemented yet
-	} else if (op->operands[1].type & ARM_CONSTANT) {
-		return data;
-#if 0
-		   check_cond (op->operands[1].immediate <= 0xfffffffffffffff);
-		   if (check3) {
-		   k = 0x1f0040f2;
-		   } else if (check4) {
-		   k = 0x1f000072;
-		   }
-		   data = k | (op->operands[0].reg & 0x7) << 29;
-		   data |= (op->operands[0].reg & 0x18) << 13;
-
-		// encode immediate for tst
-		data |= (op->operands[1].immediate & 0x0) << 0x0;
-		data |= (op->operands[1].immediate & 0x0) << 0x0;
-		return data;
-#endif
-	}
-	return data;
-}
-
 // Condition code named by the last operand ("eq" .. "nv", "cs" and "cc"), or -1
 static int cond_code(const char *str) {
 	static const char *names[] = { "eq", "ne", "hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le", "al", "nv" };
@@ -2198,6 +2158,9 @@ static ut32 logical(ArmOp *op, bool invert, LogicalOp opc) {
 		data |= (opc & 3) << 29;
 
 		ut64 imm_orig = op->operands[2].immediate;
+		if (!is64bit) {
+			imm_orig &= 0xffffffff;
+		}
 		ut32 imm = encodeBitMasksWithSize (invert? ~imm_orig: imm_orig, is64bit? 64: 32);
 		if (imm == UT32_MAX) {
 			return UT32_MAX;
@@ -4850,8 +4813,17 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = op_mvn (&ops);
 	} else if (r_str_startswith (str, "rbit")) {
 		*op = rbit (&ops);
-	} else if (r_str_startswith (str, "tst")) {
-		*op = tst (&ops);
+	} else if (r_str_startswith (str, "tst ")) {
+		// tst is ands with the zero register as destination
+		ops.operands[3] = ops.operands[2];
+		ops.operands[2] = ops.operands[1];
+		ops.operands[1] = ops.operands[0];
+		ops.operands_count++;
+		ops.operands[0].type = ARM_GPR;
+		ops.operands[0].reg = 31;
+		ops.operands[0].reg_type = ops.operands[1].reg_type & (ARM_REG32 | ARM_REG64);
+		ops.operands[0].sp_val = 0;
+		*op = logical (&ops, false, ARM_ANDS);
 	} else if (r_str_startswith (str, "cls")) {
 		*op = cl (&ops);
 	} else if (r_str_startswith (str, "clz")) {
