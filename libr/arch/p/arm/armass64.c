@@ -3257,10 +3257,106 @@ static ut32 sadv(ArmOp *op) {
 		return UT32_MAX;
 	}
 	Operand *m3 = &op->operands[2];
+	int i;
+	// scalar indexed-element: fd, fn, vm.T[i]
+	if (m3->type == ARM_FP && (m3->reg_type & ARM_SIMD) && (m3->sp_val & 0x8000)) {
+		int ts = m3->sp_val & 3, idx = (m3->sp_val >> 2) & 0xf;
+		// long: sources one size below the destination
+		static const struct { const char *name; int opc; } elong[] = {
+			{ "sqdmlal", 3 }, { "sqdmlsl", 7 }, { "sqdmull", 11 },
+		};
+		for (i = 0; i < 3; i++) {
+			if (strcmp (m, elong[i].name)) {
+				continue;
+			}
+			int ssz = (n->reg_type & ARM_REG16)? 1: (n->reg_type & ARM_REG32)? 2: -1;
+			int imax = ts == 1? 8: 4;
+			if (ssz < 0 || ssz != ts || sz != ssz + 1 || idx >= imax || (ts == 1 && m3->reg > 15)) {
+				return UT32_MAX;
+			}
+			ut32 w = 0x5f000000 | (ts << 22) | (elong[i].opc << 12);
+			if (ts == 1) {
+				w |= ((idx & 4) >> 2) << 11 | ((idx & 2) >> 1) << 21 | (idx & 1) << 20 | (m3->reg & 15) << 16;
+			} else {
+				w |= ((idx & 2) >> 1) << 11 | (idx & 1) << 21 | (m3->reg & 15) << 16 | ((m3->reg & 16) >> 4) << 20;
+			}
+			return r_swap_ut32 (w | ((n->reg & 31) << 5) | (d->reg & 31));
+		}
+		if (n->reg_type != d->reg_type || sz != ts || sz < 1 || sz > 3) {
+			return UT32_MAX;
+		}
+		// szf: the size field the row expects for this element size
+		static const struct { const char *name; int u, opc; ut8 szf[4]; } selem[] = {
+			{ "fmla", 0, 1, { 0xff, 0, 2, 3 } }, { "fmls", 0, 5, { 0xff, 0, 2, 3 } },
+			{ "fmul", 0, 9, { 0xff, 0, 2, 3 } }, { "fmulx", 1, 9, { 0xff, 0, 2, 3 } },
+			{ "sqdmulh", 0, 12, { 0xff, 1, 2, 0xff } }, { "sqrdmulh", 0, 13, { 0xff, 1, 2, 0xff } },
+			{ "sqrdmlah", 1, 13, { 0xff, 1, 2, 0xff } }, { "sqrdmlsh", 1, 15, { 0xff, 1, 2, 0xff } },
+		};
+		for (i = 0; i < 8; i++) {
+			if (strcmp (m, selem[i].name) || selem[i].szf[sz] == 0xff) {
+				continue;
+			}
+			if (ts == 1) {
+				if (idx > 7 || m3->reg > 15) {
+					return UT32_MAX;
+				}
+				return r_swap_ut32 (0x5f000000 | (selem[i].u << 29) | (selem[i].szf[sz] << 22) | \
+					(((idx & 2) >> 1) << 21) | ((idx & 1) << 20) | ((m3->reg & 15) << 16) | \
+					(selem[i].opc << 12) | (((idx & 4) >> 2) << 11) | ((n->reg & 31) << 5) | (d->reg & 31));
+			}
+			if (idx > 3 || (sz == 3 && idx > 1)) {
+				return UT32_MAX;
+			}
+			ut32 w = 0x5f000000 | (selem[i].u << 29) | (selem[i].szf[sz] << 22) | \
+				((m3->reg & 15) << 16) | (((m3->reg & 16) >> 4) << 20) | (selem[i].opc << 12) | \
+				((n->reg & 31) << 5) | (d->reg & 31);
+			if (sz == 3) {
+				w |= (idx & 1) << 11;
+			} else {
+				w |= ((idx & 2) >> 1) << 11 | (idx & 1) << 21;
+			}
+			return r_swap_ut32 (w);
+		}
+		return UT32_MAX;
+	}
+	// scalar compare against zero
+	if (m3->type == ARM_CONSTANT && !m3->immediate) {
+		if (n->reg_type != d->reg_type) {
+			return UT32_MAX;
+		}
+		static const struct { const char *name; int u, opc, fp; } zcmp[] = {
+			{ "cmeq", 0, 9, 0 }, { "cmge", 1, 8, 0 }, { "cmgt", 0, 8, 0 },
+			{ "cmle", 1, 9, 0 }, { "cmlt", 0, 10, 0 },
+			{ "fcmeq", 0, 13, 1 }, { "fcmge", 1, 12, 1 }, { "fcmgt", 0, 12, 1 },
+			{ "fcmle", 1, 13, 1 }, { "fcmlt", 0, 14, 1 },
+		};
+		for (i = 0; i < 10; i++) {
+			if (strcmp (m, zcmp[i].name)) {
+				continue;
+			}
+			if (zcmp[i].fp) {
+				if (sz < 1) {
+					return UT32_MAX;
+				}
+				// half precision sets the extra bits 20:19 and keeps the size field at 3
+				ut32 w = 0x5e200800 | (zcmp[i].u << 29) | ((sz == 1? 3: sz) << 22) | \
+					(zcmp[i].opc << 12) | ((n->reg & 31) << 5) | (d->reg & 31);
+				if (sz == 1) {
+					w |= 0x180000;
+				}
+				return r_swap_ut32 (w);
+			}
+			if (sz != 3) {
+				return UT32_MAX;
+			}
+			return r_swap_ut32 (0x5e200800 | (zcmp[i].u << 29) | (3 << 22) | (zcmp[i].opc << 12) | \
+				((n->reg & 31) << 5) | (d->reg & 31));
+		}
+		return UT32_MAX;
+	}
 	if (m3->type != ARM_FP) {
 		return UT32_MAX;
 	}
-	int i;
 	// long operations: sources one size below the destination
 	static const struct { const char *name; int opc; } slong[] = {
 		{ "sqdmlal", 18 }, { "sqdmlsl", 22 }, { "sqdmull", 26 },
