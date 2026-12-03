@@ -2987,3 +2987,15 @@ a "fcvtzs x1, s2, 1" 41fc189e
 a "fcvtzu w1, s2, 0x20" 4180191e
 a "fcvtzs xzr, d31, 0x40" ff03589e
 a "fcvtzu x1, d2, 1" 41fc599e
+a "casp w2, w3, w6, w7, [x4]" 867c2208
+a "casp x2, x3, x6, x7, [x4]" 867c2248
+a "casp w0, w1, w2, w3, [sp]" e27f2008
+a "casp x0, x1, x30, xzr, [sp]" fe7f2048
+a "caspa w4, w5, w8, w9, [x10]" 487d6408
+a "caspa x10, x11, x12, x13, [x14]" cc7d6a48
+a "caspl w4, w5, w2, w3, [x5]" a2fc2408
+a "caspl x6, x7, x8, x9, [x11]" 68fd2648
+a "caspal w12, w13, w14, w15, [x16]" 0efe6c08
+a "caspal x0, x1, x30, xzr, [sp]" feff6048
+a "casp w28, w29, w30, wzr, [x1]" 3e7c3c08
+a "casp x28, x29, x30, xzr, [sp]" fe7f3c48
