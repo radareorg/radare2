@@ -89,7 +89,13 @@ static int assemble(const char *buf, ut8 **outbuf) {
 	if (arg) {
 		n = atoi (arg + 1);
 	} else {
-		n = 1;
+		/* the disassembler prints the count space-separated ("nop 3") */
+		const char *sp = strrchr (buf, ' ');
+		if (sp && sp > buf && isdigit ((ut8)sp[1])) {
+			n = atoi (sp + 1);
+		} else {
+			n = 1;
+		}
 	}
 
 	size_t outbufsz = n;
@@ -99,16 +105,14 @@ static int assemble(const char *buf, ut8 **outbuf) {
 	}
 
 	if (r_str_startswith (buf, "trap")) {
-		_write_asm (*outbuf, outbufsz, 0xcc, n);
+		_write_asm (*outbuf, outbufsz, 0x00, n);
 	} else if (r_str_startswith (buf, "nop")) {
 		_write_asm (*outbuf, outbufsz, 0x90, n);
 	} else if (r_str_startswith (buf, "inc")) {
 		char ch = ref? '+': '>';
-		n = 1;
 		_write_asm (*outbuf, outbufsz, ch, n);
 	} else if (r_str_startswith (buf, "dec")) {
 		char ch = ref? '-': '<';
-		n = 1;
 		_write_asm (*outbuf, outbufsz, ch, n);
 	} else if (r_str_startswith (buf, "sub")) {
 		char ch = ref? '-': '<';
@@ -117,11 +121,9 @@ static int assemble(const char *buf, ut8 **outbuf) {
 		char ch = ref? '+': '>';
 		_write_asm (*outbuf, outbufsz, ch, n);
 	} else if (r_str_startswith (buf, "while")) {
-		n = 1;
-		_write_asm (*outbuf, outbufsz, '[', 1);
+		_write_asm (*outbuf, outbufsz, '[', n);
 	} else if (r_str_startswith (buf, "loop")) {
-		n = 1;
-		_write_asm (*outbuf, outbufsz, ']', 1);
+		_write_asm (*outbuf, outbufsz, ']', n);
 	} else if (r_str_startswith (buf, "in")) {
 		_write_asm (*outbuf, outbufsz, ',', n);
 	} else if (r_str_startswith (buf, "out")) {
