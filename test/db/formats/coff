@@ -325,3 +325,21 @@ EXPECT_ERR=<<EOF
 WARN: Ignoring overlapping relocation tables from section 1
 EOF
 RUN
+
+NAME=coff common symbols are not imports
+FILE=bins/coff/common.obj
+CMDS=<<EOF
+ii
+is~counter
+is~table
+is~big
+EOF
+EXPECT=<<EOF
+nth vaddr      bind type lib name
+---------------------------------
+0   ---------- NONE FUNC     extfunc
+0   0x00000000 0x00000000 GLOBAL OBJ  4        counter
+0   0x00000000 0x00000000 GLOBAL OBJ  16       table
+0   0x00000000 0x00000000 GLOBAL OBJ  64       big
+EOF
+RUN
