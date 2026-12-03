@@ -55,6 +55,7 @@ static void opex(RStrBuf *buf, csh handle, cs_insn *insn) {
 #define CSINC SYSZ
 #define CSINC_MODE CS_MODE_BIG_ENDIAN
 #include "../capstone.inc.c"
+#include "s390ass.inc.c"
 
 static char *mnemonics(RArchSession *s, int id, bool json) {
 	CapstonePluginData *cpd = (CapstonePluginData*)s->data;
@@ -370,6 +371,17 @@ static RList *preludes(RArchSession *as) {
 	return l;
 }
 
+static bool s390_encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
+	R_RETURN_VAL_IF_FAIL (s && op, false);
+	ut8 buf[8] = {0};
+	int len = s390ass (op->mnemonic, op->addr, buf);
+	if (len < 0) {
+		return false;
+	}
+	r_anal_op_set_bytes (op, op->addr, buf, len);
+	return true;
+}
+
 const RArchPlugin r_arch_plugin_s390_cs = {
 	.meta = {
 		.name = "s390",
@@ -379,6 +391,7 @@ const RArchPlugin r_arch_plugin_s390_cs = {
 	},
 	.arch = "s390",
 	.bits = R_SYS_BITS_PACK2 (32, 64), // it's actually 31
+	.encode = s390_encode,
 	.decode = decode,
 	.info = archinfo,
 	.regs = regs,
