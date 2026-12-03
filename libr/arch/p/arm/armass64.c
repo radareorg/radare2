@@ -7,6 +7,7 @@
 #include <string.h>
 #include <ctype.h>
 #include <stdlib.h>
+#include <math.h>
 #include <r_util.h>
 
 typedef enum optype_t {
@@ -43,7 +44,8 @@ typedef enum shifttype_t {
 	ARM_SXTB,
 	ARM_SXTH,
 	ARM_SXTW,
-	ARM_SXTX
+	ARM_SXTX,
+	ARM_MSL
 } ShiftType;
 
 typedef enum logicalop_t {
@@ -2164,6 +2166,9 @@ static bool parseOperands(char *str, ArmOp *op) {
 		} else if (r_str_startswith (token, "ror")) {
 			op->operands[operand].type = ARM_SHIFT;
 			op->operands[operand].shift = ARM_ROR;
+		} else if (r_str_startswith (token, "msl")) {
+			op->operands[operand].type = ARM_SHIFT;
+			op->operands[operand].shift = ARM_MSL;
 		} else if (r_str_startswith (token, "uxtb")) {
 			op->operands[operand].type = ARM_EXTEND;
 			op->operands[operand].shift = ARM_UXTB;
@@ -3355,6 +3360,20 @@ static ut32 sadv(ArmOp *op) {
 	if (sz < 0) {
 		return UT32_MAX;
 	}
+	// scalar movi d, 64-bit byte-replicated immediate
+	if (!strcmp (m, "movi") && op->operands_count == 2 && n->type == ARM_CONSTANT && sz == 3) {
+		int i, imm8 = 0;
+		ut64 imm = n->immediate;
+		for (i = 0; i < 8; i++) {
+			ut8 byte = (imm >> (i * 8)) & 0xff;
+			if (byte == 0xff) {
+				imm8 |= 1 << i;
+			} else if (byte) {
+				return UT32_MAX;
+			}
+		}
+		return r_swap_ut32 (0x2f00e400 | ((imm8 >> 5) << 16) | ((imm8 & 31) << 5) | (d->reg & 31));
+	}
 	// scalar copy: mov bd, vn.T[i] is the scalar form of dup
 	if (!strcmp (m, "mov") && op->operands_count == 2 && n->type == ARM_FP && \
 		(n->reg_type & ARM_SIMD) && (n->sp_val & 0x8000)) {
@@ -3533,8 +3552,170 @@ static ut32 sadv(ArmOp *op) {
 	return UT32_MAX;
 }
 
-static ut32 vsimd(ArmOp *op) {
+/* value of an 8-bit modified immediate float (abc:defgh) at element size sz (1=h, 2=s, 3=d) */
+static double modimm_fval(int imm8, int sz) {
+	int a = (imm8 >> 7) & 1, b = (imm8 >> 6) & 1, c = (imm8 >> 5) & 1, defgh = imm8 & 31;
+	if (sz == 2) {
+		ut32 exp = ((1 - b) << 7) | (b? 0x7c: 0) | (c << 1);
+		ut32 bits = ((ut32)a << 31) | (exp << 23) | ((ut32)defgh << 19);
+		float f;
+		memcpy (&f, &bits, 4);
+		return (double)f;
+	}
+	if (sz == 3) {
+		ut64 exp = ((ut64)(1 - b) << 10) | (b? 0x3fc: 0) | ((ut64)c << 1);
+		ut64 bits = ((ut64)a << 63) | (exp << 52) | ((ut64)defgh << 48);
+		double dv;
+		memcpy (&dv, &bits, 8);
+		return dv;
+	}
+	int hb = (a << 15) | ((((1 - b) << 4) | (b? 0x0c: 0) | (c << 1)) << 10) | (defgh << 6);
+	double v = (1.0 + (hb & 0x3ff) / 1024.0) * ldexp (1.0, ((hb >> 10) & 0x1f) - 15);
+	return (hb & 0x8000)? -v: v;
+}
+
+/* AdvSIMD modified immediate: movi/mvni/orr/bic/fmov vd.T, #imm{, shift} */
+static ut32 vmodi_op(ArmOp *op, const char *str) {
 	const char *m = op->mnemonic;
+	int kind;
+	if (!strcmp (m, "movi")) {
+		kind = 0;
+	} else if (!strcmp (m, "mvni")) {
+		kind = 1;
+	} else if (!strcmp (m, "orr")) {
+		kind = 2;
+	} else if (!strcmp (m, "bic")) {
+		kind = 3;
+	} else if (!strcmp (m, "fmov")) {
+		kind = 4;
+	} else {
+		return UT32_MAX;
+	}
+	if (op->operands_count < 2 || op->operands_count > 3) {
+		return UT32_MAX;
+	}
+	Operand *d = &op->operands[0], *im = &op->operands[1];
+	if (d->type != ARM_FP || !(d->reg_type & ARM_SIMD) || (d->sp_val & 0xC000) || im->type != ARM_CONSTANT) {
+		return UT32_MAX;
+	}
+	int sz = d->sp_val & 3, q = (d->sp_val >> 3) & 1;
+	int rd = d->reg & 31;
+	int shift = -1;
+	bool msl = false;
+	if (op->operands_count == 3) {
+		Operand *sh = &op->operands[2];
+		if (sh->type != ARM_SHIFT || (sh->shift != ARM_LSL && sh->shift != ARM_MSL)) {
+			return UT32_MAX;
+		}
+		msl = sh->shift == ARM_MSL;
+		shift = sh->shift_amount;
+	}
+	ut64 imm = im->immediate;
+	if (kind == 4) {
+		/* fmov vd.T, float: the parsed constant lost the fraction, re-read the token */
+		if (op->operands_count != 2 || sz < 1) {
+			return UT32_MAX;
+		}
+		const char *comma = strrchr (str, ',');
+		if (!comma) {
+			return UT32_MAX;
+		}
+		char *end = NULL;
+		double dv = strtod (comma + 1, &end);
+		if (end == comma + 1) {
+			return UT32_MAX;
+		}
+		int best = -1, i;
+		for (i = 0; i < 256; i++) {
+			double v = modimm_fval (i, sz);
+			double tol = 6e-9 * (fabs (v) > 1.0? fabs (v): 1.0);
+			if (fabs (dv - v) <= tol) {
+				best = i;
+				break;
+			}
+		}
+		if (best < 0 || (sz == 3 && !q)) {
+			return UT32_MAX;
+		}
+		ut32 w = (q << 30) | ((sz == 3) << 29) | ((sz == 1)? 0x0f00fc00: (0x0f000400 | (15 << 12)));
+		return r_swap_ut32 (w | ((best >> 5) << 16) | ((best & 31) << 5) | rd);
+	}
+	if (kind == 2 || kind == 3) {
+		if (imm > 0xff || msl) {
+			return UT32_MAX;
+		}
+		int cmode;
+		if (sz == 1) {
+			if (shift != -1 && shift != 0 && shift != 8) {
+				return UT32_MAX;
+			}
+			cmode = (shift == 8)? 11: 9;
+		} else if (sz == 2) {
+			if (shift > 24 || (shift != -1 && (shift & 7))) {
+				return UT32_MAX;
+			}
+			cmode = 1 + (((shift < 0? 0: shift) >> 3) << 1);
+		} else {
+			return UT32_MAX;
+		}
+		return r_swap_ut32 ((q << 30) | ((kind == 3) << 29) | 0x0f000400 | ((imm >> 5) << 16) | (cmode << 12) | ((imm & 31) << 5) | rd);
+	}
+	if (kind == 0 && sz == 3) {
+		/* movi vd.2d, 64-bit byte-replicated immediate */
+		if (op->operands_count != 2) {
+			return UT32_MAX;
+		}
+		int i, imm8 = 0;
+		for (i = 0; i < 8; i++) {
+			ut8 byte = (imm >> (i * 8)) & 0xff;
+			if (byte == 0xff) {
+				imm8 |= 1 << i;
+			} else if (byte) {
+				return UT32_MAX;
+			}
+		}
+		return r_swap_ut32 ((q << 30) | (1 << 29) | 0x0f00e400 | ((imm8 >> 5) << 16) | ((imm8 & 31) << 5) | rd);
+	}
+	if (imm > 0xff) {
+		return UT32_MAX;
+	}
+	int cmode = -1;
+	if (sz == 0) {
+		if (kind != 0 || shift != -1) {
+			return UT32_MAX;
+		}
+		cmode = 14;
+	} else if (sz == 1) {
+		if (msl || (shift != -1 && shift != 0 && shift != 8)) {
+			return UT32_MAX;
+		}
+		cmode = (shift == 8)? 10: 8;
+	} else if (sz == 2) {
+		if (msl) {
+			if (shift != 8 && shift != 16) {
+				return UT32_MAX;
+			}
+			cmode = (shift == 16)? 13: 12;
+		} else {
+			if (shift > 24 || (shift != -1 && (shift & 7))) {
+				return UT32_MAX;
+			}
+			cmode = ((shift < 0? 0: shift) >> 3) << 1;
+		}
+	} else {
+		return UT32_MAX;
+	}
+	return r_swap_ut32 ((q << 30) | ((kind == 1) << 29) | 0x0f000400 | ((imm >> 5) << 16) | (cmode << 12) | ((imm & 31) << 5) | rd);
+}
+
+static ut32 vsimd(ArmOp *op, const char *str) {
+	const char *m = op->mnemonic;
+	if (op->operands_count >= 2 && op->operands[1].type == ARM_CONSTANT) {
+		ut32 r = vmodi_op (op, str);
+		if (r != UT32_MAX) {
+			return r;
+		}
+	}
 	if (op->operands_count == 3 && op->operands[2].type == ARM_CONSTANT) {
 		ut32 r = shiftimm (op, false);
 		if (r != UT32_MAX) {
@@ -3601,7 +3782,7 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		return false;
 	}
 	if (ops.operands_count && ops.operands[0].type == ARM_FP && (ops.operands[0].reg_type & ARM_SIMD)) {
-		*op = vsimd (&ops);
+		*op = vsimd (&ops, str);
 		free (ops.mnemonic);
 		return *op != UT32_MAX;
 	}
