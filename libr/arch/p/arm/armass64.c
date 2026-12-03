@@ -2132,13 +2132,17 @@ static ut32 logical(ArmOp *op, bool invert, LogicalOp opc) {
 	ut32 data = UT32_MAX;
 	RegType reg_type = op->operands[0].reg_type;
 
-	// Reg types need to match
-	if (!(reg_type == op->operands[1].reg_type)) {
-		return data;
-	}
-
 	OpType op2_type = op->operands[2].type;
 	if (op2_type == ARM_CONSTANT) {
+		// and/orr/eor immediate accept sp as the destination, never as the source;
+		// for ands register 31 is xzr (the tst alias), so sp is rejected
+		if (opc == ARM_ANDS && (reg_type & ARM_SP)) {
+			return data;
+		}
+		reg_type &= ~ARM_SP;
+		if ((op->operands[1].reg_type & ARM_SP) || reg_type != op->operands[1].reg_type) {
+			return data;
+		}
 		if (invert) {
 			/* there aren't inverted immediates in arm64 */
 			return UT32_MAX;
@@ -2167,6 +2171,14 @@ static ut32 logical(ArmOp *op, bool invert, LogicalOp opc) {
 		}
 		data |= (imm & 0x1fff) << 10;
 	} else if (op2_type == ARM_GPR) {
+		// the shifted-register forms read xzr/wzr for register 31; sp is not a
+		// valid operand, and all three registers must have the same width
+		if ((op->operands[0].reg_type | op->operands[1].reg_type | op->operands[2].reg_type) & ARM_SP) {
+			return data;
+		}
+		if (reg_type != op->operands[1].reg_type || reg_type != op->operands[2].reg_type) {
+			return data;
+		}
 		if (reg_type & ARM_REG64) {
 			data = 0x8a000000;
 		} else if (reg_type & ARM_REG32) {
