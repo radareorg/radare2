@@ -3708,10 +3708,80 @@ static ut32 vmodi_op(ArmOp *op, const char *str) {
 	return r_swap_ut32 ((q << 30) | ((kind == 1) << 29) | 0x0f000400 | ((imm >> 5) << 16) | (cmode << 12) | ((imm & 31) << 5) | rd);
 }
 
+/* AdvSIMD permute: uzp1/uzp2/trn1/trn2/zip1/zip2 vd.T, vn.T, vm.T */
+static ut32 vperm_op(ArmOp *op) {
+	const char *m = op->mnemonic;
+	static const struct { const char *name; ut32 opc; } perms[] = {
+		{ "uzp1", 0x06 }, { "uzp2", 0x16 }, { "trn1", 0x0a },
+		{ "trn2", 0x1a }, { "zip1", 0x0e }, { "zip2", 0x1e },
+	};
+	int i;
+	for (i = 0; i < 6; i++) {
+		if (!strcmp (m, perms[i].name)) {
+			break;
+		}
+	}
+	if (i == 6 || op->operands_count != 3) {
+		return UT32_MAX;
+	}
+	Operand *d = &op->operands[0], *n = &op->operands[1], *m3 = &op->operands[2];
+	if (d->type != ARM_FP || !(d->reg_type & ARM_SIMD) || (d->sp_val & 0xC000) ||
+		n->type != ARM_FP || !(n->reg_type & ARM_SIMD) || n->sp_val != d->sp_val ||
+		m3->type != ARM_FP || !(m3->reg_type & ARM_SIMD) || m3->sp_val != d->sp_val) {
+		return UT32_MAX;
+	}
+	int sz = d->sp_val & 3, q = (d->sp_val >> 3) & 1;
+	if (sz == 3 && !q) {
+		return UT32_MAX;
+	}
+	return r_swap_ut32 ((q << 30) | 0x0e000000 | (sz << 22) | ((m3->reg & 31) << 16) | (perms[i].opc << 10) | ((n->reg & 31) << 5) | (d->reg & 31));
+}
+
+/* AdvSIMD table lookup: tbl/tbx vd.Ta, {vn.16b[, ...]}, vm.Ta */
+static ut32 vtbl_op(ArmOp *op) {
+	const char *m = op->mnemonic;
+	int opc;
+	if (!strcmp (m, "tbl")) {
+		opc = 0;
+	} else if (!strcmp (m, "tbx")) {
+		opc = 1;
+	} else {
+		return UT32_MAX;
+	}
+	int cnt = op->operands_count - 2; /* table register count */
+	if (cnt < 1 || cnt > 4) {
+		return UT32_MAX;
+	}
+	Operand *d = &op->operands[0], *idx = &op->operands[op->operands_count - 1];
+	if (d->type != ARM_FP || !(d->reg_type & ARM_SIMD) || (d->sp_val & 0xC000) || (d->sp_val & 3) != 0 ||
+		idx->type != ARM_FP || !(idx->reg_type & ARM_SIMD) || idx->sp_val != d->sp_val) {
+		return UT32_MAX;
+	}
+	int i, rn = op->operands[1].reg & 31;
+	for (i = 1; i <= cnt; i++) {
+		Operand *t = &op->operands[i];
+		/* capstone always prints the table registers as .16b */
+		if (t->type != ARM_FP || !(t->reg_type & ARM_SIMD) || t->sp_val != 8 || (t->reg & 31) != ((rn + i - 1) & 31)) {
+			return UT32_MAX;
+		}
+	}
+	return r_swap_ut32 (((d->sp_val >> 3) & 1) << 30 | 0x0e000000 | ((idx->reg & 31) << 16) | ((cnt - 1) << 13) | (opc << 12) | (rn << 5) | (d->reg & 31));
+}
+
 static ut32 vsimd(ArmOp *op, const char *str) {
 	const char *m = op->mnemonic;
 	if (op->operands_count >= 2 && op->operands[1].type == ARM_CONSTANT) {
 		ut32 r = vmodi_op (op, str);
+		if (r != UT32_MAX) {
+			return r;
+		}
+	}
+	{
+		ut32 r = vperm_op (op);
+		if (r != UT32_MAX) {
+			return r;
+		}
+		r = vtbl_op (op);
 		if (r != UT32_MAX) {
 			return r;
 		}
