@@ -1438,3 +1438,78 @@ a "fcmpe s20, s2" 9022221e
 a "fcmpe s5, 0.0" b820201e
 a "fcmpe d8, d23" 1021771e
 a "fcmpe d4, 0.0" 9820601e
+a "sqadd b29, b23, b17" fd0e315e
+a "sqadd h8, h11, h0" 680d605e
+a "sqadd s21, s29, s5" b50fa55e
+a "sqadd d21, d2, d24" 550cf85e
+a "sqsub b10, b28, b27" 8a2f3b5e
+a "sqsub h10, h10, h15" 4a2d6f5e
+a "sqsub s3, s7, s8" e32ca85e
+a "sqsub d4, d24, d6" 042fe65e
+a "uqadd b18, b13, b14" b20d2e7e
+a "uqadd h26, h5, h17" ba0c717e
+a "uqadd s13, s25, s17" 2d0fb17e
+a "uqadd d21, d2, d12" 550cec7e
+a "uqsub b0, b26, b3" 402f237e
+a "uqsub h24, h31, h8" f82f687e
+a "uqsub s1, s15, s27" e12dbb7e
+a "uqsub d7, d0, d7" 072ce77e
+a "cmeq d12, d12, d21" 8c8df57e
+a "cmtst d0, d5, d8" a08ce85e
+a "cmge d1, d5, d31" a13cff5e
+a "cmgt d12, d26, d4" 4c37e45e
+a "cmhi d25, d12, d5" 9935e57e
+a "cmhs d9, d11, d2" 693de27e
+a "sshl d3, d17, d9" 2346e95e
+a "srshl d17, d2, d7" 5154e75e
+a "sqrshl d25, d15, d10" f95dea5e
+a "sqshl d2, d23, d5" e24ee55e
+a "ushl d22, d7, d23" f644f77e
+a "urshl d28, d13, d25" bc55f97e
+a "uqrshl d12, d1, d24" 2c5cf87e
+a "uqshl d21, d0, d27" 154cfb7e
+a "sqdmulh h7, h13, h14" a7b56e5e
+a "sqdmulh s28, s17, s20" 3cb6b45e
+a "sqrdmulh h5, h19, h18" 65b6727e
+a "sqrdmulh s6, s3, s1" 66b4a17e
+a "sqrdmlah h24, h27, h31" 78875f7e
+a "sqrdmlah s22, s15, s4" f685847e
+a "sqrdmlsh h27, h14, h6" db8d467e
+a "sqrdmlsh s25, s23, s23" f98e977e
+a "fmulx s8, s18, s10" 48de2a5e
+a "fmulx d16, d1, d3" 30dc635e
+a "fmulx h11, h16, h10" 0b1e4a5e
+a "fcmeq s7, s9, s0" 27e5205e
+a "fcmeq d3, d3, d28" 63e47c5e
+a "fcmeq h13, h24, h18" 0d27525e
+a "fcmge s0, s22, s18" c0e6327e
+a "fcmge d9, d30, d17" c9e7717e
+a "fcmge h8, h5, h18" a824527e
+a "fcmgt s7, s4, s26" 87e4ba7e
+a "fcmgt d28, d9, d24" 3ce5f87e
+a "fcmgt h10, h17, h31" 2a26df7e
+a "facge s22, s6, s3" d6ec237e
+a "facge d17, d8, d11" 11ed6b7e
+a "facge h5, h10, h14" 452d4e7e
+a "facgt s0, s12, s11" 80edab7e
+a "facgt d30, d29, d24" beeff87e
+a "facgt h5, h11, h30" 652dde7e
+a "frecps s16, s4, s1" 90fc215e
+a "frecps d27, d19, d4" 7bfe645e
+a "frecps h19, h4, h14" 933c4e5e
+a "frsqrts s8, s6, s6" c8fca65e
+a "frsqrts d31, d29, d3" bfffe35e
+a "frsqrts h31, h3, h1" 7f3cc15e
+a "fabd s23, s15, s29" f7d5bd7e
+a "fabd d14, d23, d31" eed6ff7e
+a "fabd h15, h2, h5" 4f14c57e
+a "sqdmlal s3, h26, h26" 43937a5e
+a "sqdmlsl s4, h5, h12" a4b06c5e
+a "sqdmull s2, h11, h5" 62d1655e
+a "sqdmlal d4, s1, s22" 2490b65e
+a "sqdmlsl d30, s30, s1" deb3a15e
+a "sqdmull d4, s21, s5" a4d2a55e
+a "mov b20, v0.b[14]" 14041d5e
+a "mov h28, v9.h[6]" 3c051a5e
+a "mov s30, v8.s[0]" 1e05045e
+a "mov d22, v14.d[1]" d605185e
