@@ -3356,6 +3356,64 @@ static const V3Same v3same[] = {
 	{ NULL, 0, 0, 0 }
 };
 
+/* AdvSIMD narrow (xtn/sqxtn/uqxtn/sqxtun/fcvtn/bfcvtn/fcvtxn, the "2" suffix sets
+   Q and widens the destination) and widen (fcvtl, "2" sets Q and widens the source)
+   two-reg ops. Same two-reg misc frame, scalar forms for sqxtn/uqxtn/sqxtun and
+   fcvtxn. */
+static ut32 vnarrow_op(ArmOp *op) {
+	static const struct { const char *name; ut32 U, opc; int foff, minsz, maxsz, scalar; } rows[] = {
+		{ "xtn", 0, 0x12, 0, 0, 2, 0 }, { "sqxtun", 1, 0x12, 0, 0, 2, 1 },
+		{ "sqxtn", 0, 0x14, 0, 0, 2, 1 }, { "uqxtn", 1, 0x14, 0, 0, 2, 1 },
+		{ "fcvtn", 0, 0x16, -1, 1, 2, 0 }, { "bfcvtn", 0, 0x16, 1, 1, 1, 0 },
+		{ "fcvtxn", 1, 0x16, -1, 2, 2, 1 },
+		{ "fcvtl", 0, 0x17, -2, 2, 3, 0 },
+		{ NULL, 0, 0, 0, 0, 0, 0 },
+	};
+	ut32 data = UT32_MAX;
+	check_cond (op->operands_count == 2);
+	Operand *d = &op->operands[0], *n = &op->operands[1];
+	check_cond (d->type == ARM_FP && n->type == ARM_FP);
+	const char *m = op->mnemonic;
+	int two = 0;
+	char mbuf[16];
+	r_str_ncpy (mbuf, m, sizeof (mbuf) - 1);
+	int mlen = strlen (mbuf);
+	if (mlen > 1 && mbuf[mlen - 1] == '2') {
+		mbuf[mlen - 1] = '\0';
+		two = 1;
+	}
+	int i;
+	for (i = 0; rows[i].name && strcmp (mbuf, rows[i].name); i++) {
+	}
+	check_cond (rows[i].name);
+	const bool widen = !strcmp (mbuf, "fcvtl");
+	if (d->reg_type & ARM_SIMD) {
+		check_cond (n->reg_type & ARM_SIMD);
+		check_cond (!(d->sp_val & 0x8000) && !(n->sp_val & 0x8000));
+		int dsz = d->sp_val & 3, dq = (d->sp_val >> 3) & 1;
+		int nsz = n->sp_val & 3, nq = (n->sp_val >> 3) & 1;
+		check_cond (dsz >= rows[i].minsz && dsz <= rows[i].maxsz);
+		if (widen) {
+			/* destination is always V128; Q and the "2" suffix widen the source */
+			check_cond (dq && nq == two && nsz == dsz - 1);
+		} else {
+			/* source is always V128; Q and the "2" suffix widen the destination */
+			check_cond (dq == two && nq && nsz == dsz + 1);
+		}
+		data = (two << 30) | (rows[i].U << 29) | 0x0e200800 | ((dsz + rows[i].foff) << 22) | \
+			(rows[i].opc << 12) | ((n->reg & 31) << 5) | (d->reg & 31);
+	} else {
+		check_cond (!two && !widen && rows[i].scalar);
+		int dsz = (d->reg_type & ARM_REG8)? 0: (d->reg_type & ARM_REG16)? 1: (d->reg_type & ARM_REG32)? 2: 3;
+		int nsz = (n->reg_type & ARM_REG8)? 0: (n->reg_type & ARM_REG16)? 1: (n->reg_type & ARM_REG32)? 2: 3;
+		check_cond (dsz <= 2 && nsz == dsz + 1);
+		check_cond (dsz >= rows[i].minsz && dsz <= rows[i].maxsz);
+		data = 0x5e200800 | (rows[i].U << 29) | ((dsz + rows[i].foff) << 22) | (rows[i].opc << 12) | \
+			((n->reg & 31) << 5) | (d->reg & 31);
+	}
+	return r_swap_ut32 (data);
+}
+
 /* AdvSIMD two-reg misc: vector 0 Q U 01110 size 10000 opc 10 Rn Rd,
    scalar 01 U 11110 size 10000 opc 10 Rn Rd. mode 0: vector BHS; mode 1: vector
    BHSD (.d requires Q) plus scalar d only (abs/neg); mode 2: vector B with a fixed
@@ -5102,6 +5160,10 @@ static ut32 vsimd(ArmOp *op, const char *str) {
 		if (r != UT32_MAX) {
 			return r;
 		}
+		r = vnarrow_op (op);
+		if (r != UT32_MAX) {
+			return r;
+		}
 	}
 	return v3same_op (op, op->mnemonic);
 }
@@ -5430,6 +5492,7 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = logical (&ops, true, ARM_ORR);
 	} else if (r_str_startswith (str, "orr ")) {
 		*op = logical (&ops, false, ARM_ORR);
+	} else if (R_STR_STARTSWITH_ANY (str, "sqxtn ", "uqxtn ", "sqxtun ", "fcvtxn ") && (*op = vnarrow_op (&ops)) != UT32_MAX) {
 	} else if (r_str_startswith (str, "sys ") || r_str_startswith (str, "sysl ")) {
 		*op = sys_op (&ops);
 	} else if (r_str_startswith (str, "tcancel ")) {
