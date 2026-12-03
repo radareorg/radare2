@@ -2760,6 +2760,165 @@ static ut32 vins_op(ArmOp *op) {
 		((op->operands[1].reg & 31) << 5) | (op->operands[0].reg & 31));
 }
 
+
+typedef struct {
+	const char *name;
+	ut32 base; /* U<<29 | opc<<12 */
+	int mode; /* 0: int h/s; 1: long int (128-bit dst, Q = src width); 2: fp h/s/d; 3: fcmla; 4: fp16-long */
+	int qexp; /* mode 1: expected Q (0 plain, 1 for the "2" variants); -1 otherwise */
+} VElem;
+
+static const VElem velem[] = {
+	{ "mla", 0x20000000, 0, -1 },
+	{ "mls", 0x20004000, 0, -1 },
+	{ "mul", 0x00008000, 0, -1 },
+	{ "sqdmulh", 0x0000c000, 0, -1 },
+	{ "sqrdmulh", 0x0000d000, 0, -1 },
+	{ "sqrdmlah", 0x2000d000, 0, -1 },
+	{ "sqrdmlsh", 0x2000f000, 0, -1 },
+	{ "smlal", 0x00002000, 1, 0 },
+	{ "smlal2", 0x00002000, 1, 1 },
+	{ "sqdmlal", 0x00003000, 1, 0 },
+	{ "sqdmlal2", 0x00003000, 1, 1 },
+	{ "smlsl", 0x00006000, 1, 0 },
+	{ "smlsl2", 0x00006000, 1, 1 },
+	{ "sqdmlsl", 0x00007000, 1, 0 },
+	{ "sqdmlsl2", 0x00007000, 1, 1 },
+	{ "smull", 0x0000a000, 1, 0 },
+	{ "smull2", 0x0000a000, 1, 1 },
+	{ "sqdmull", 0x0000b000, 1, 0 },
+	{ "sqdmull2", 0x0000b000, 1, 1 },
+	{ "umlal", 0x20002000, 1, 0 },
+	{ "umlal2", 0x20002000, 1, 1 },
+	{ "umlsl", 0x20006000, 1, 0 },
+	{ "umlsl2", 0x20006000, 1, 1 },
+	{ "umull", 0x2000a000, 1, 0 },
+	{ "umull2", 0x2000a000, 1, 1 },
+	{ "fmla", 0x00001000, 2, -1 },
+	{ "fmls", 0x00005000, 2, -1 },
+	{ "fmul", 0x00009000, 2, -1 },
+	{ "fmulx", 0x20009000, 2, -1 },
+	{ "fmlal", 0x00000000, 4, -1 },
+	{ "fmlsl", 0x00004000, 4, -1 },
+	{ "fmlal2", 0x20008000, 4, -1 },
+	{ "fmlsl2", 0x2000c000, 4, -1 },
+	{ "fcmla", 0x20001000, 3, -1 },
+	{ NULL, 0, 0, 0 }
+};
+
+static ut32 velem_op(ArmOp *op) {
+	if (op->operands_count < 3 || op->operands_count > 4) {
+		return UT32_MAX;
+	}
+	int tse, idx;
+	if (!vsimd_elem (&op->operands[2], &tse, &idx)) {
+		return UT32_MAX;
+	}
+	if (op->operands[0].type != ARM_FP || !(op->operands[0].reg_type & ARM_SIMD) || (op->operands[0].sp_val & 0x8000) ||
+		op->operands[1].type != ARM_FP || !(op->operands[1].reg_type & ARM_SIMD) || (op->operands[1].sp_val & 0x8000)) {
+		return UT32_MAX;
+	}
+	int szd = op->operands[0].sp_val & 3, qd = (op->operands[0].sp_val >> 3) & 1;
+	int szn = op->operands[1].sp_val & 3, qn = (op->operands[1].sp_val >> 3) & 1;
+	const char *m = op->mnemonic;
+	int i;
+	for (i = 0; velem[i].name; i++) {
+		if (strcmp (m, velem[i].name)) {
+			continue;
+		}
+		int mode = velem[i].mode;
+		int sz, q;
+		ut32 H = 0, L = 0, M = 0, rm4;
+		ut32 reg = op->operands[2].reg & 31;
+		ut32 opc = velem[i].base;
+		if (mode == 0) {
+			if (szd != szn || qd != qn || tse != szn || (szn != 1 && szn != 2)) {
+				return UT32_MAX;
+			}
+			sz = szn;
+			q = qn;
+		} else if (mode == 1) {
+			/* dest is always 128-bit, double-width; Q selects the source width */
+			if (qd != 1 || szd != szn + 1 || qn != velem[i].qexp || tse != szn || (szn != 1 && szn != 2)) {
+				return UT32_MAX;
+			}
+			sz = szn;
+			q = qn;
+		} else if (mode == 4) {
+			/* fp16-long: h element with size field forced to 2, dst double-width */
+			if (tse != 1 || szn != 1 || qn != 0 || szd != 2 || qd != 1 || idx > 7 || reg > 15) {
+				return UT32_MAX;
+			}
+			sz = 2;
+			q = 1;
+			H = (idx >> 2) & 1; L = (idx >> 1) & 1; M = idx & 1;
+			rm4 = reg;
+			return r_swap_ut32 ((q << 30) | opc | 0x0f000000 | (sz << 22) | (L << 21) | (M << 20) | \
+				(rm4 << 16) | (H << 11) | ((op->operands[1].reg & 31) << 5) | (op->operands[0].reg & 31));
+		} else if (mode == 3) {
+			/* fcmla vd.T, vn.T, vm.ts[i], rot */
+			if (op->operands_count != 4 || op->operands[3].type != ARM_CONSTANT) {
+				return UT32_MAX;
+			}
+			ut64 r = op->operands[3].immediate;
+			if (r != 0 && r != 90 && r != 180 && r != 270) {
+				return UT32_MAX;
+			}
+			if (szd != szn || qd != qn || tse != szn || (szn != 1 && szn != 2) || idx > 1) {
+				return UT32_MAX;
+			}
+			sz = szn;
+			q = qn;
+			opc = 0x20001000 | (((r / 90) << 1) << 12);
+			if (sz == 1) {
+				L = idx & 1; M = (reg >> 4) & 1;
+			} else {
+				H = idx & 1; M = (reg >> 4) & 1;
+			}
+			rm4 = reg & 15;
+			return r_swap_ut32 ((q << 30) | opc | 0x0f000000 | (sz << 22) | (L << 21) | (M << 20) | \
+				(rm4 << 16) | (H << 11) | ((op->operands[1].reg & 31) << 5) | (op->operands[0].reg & 31));
+		} else {
+			/* fp: element ts sets the size field; vd/vn must match */
+			if (tse == 1) {
+				sz = 0;
+			} else if (tse == 2) {
+				sz = 2;
+			} else if (tse == 3) {
+				sz = 3;
+			} else {
+				return UT32_MAX;
+			}
+			if (szd != tse || szn != tse || qd != qn || (sz == 3 && !qd)) {
+				return UT32_MAX;
+			}
+			q = qn;
+		}
+		if (sz == 1 || sz == 0) { /* h: idx H:L:M, Rm 4-bit */
+			if (reg > 15 || idx > 7) {
+				return UT32_MAX;
+			}
+			H = (idx >> 2) & 1; L = (idx >> 1) & 1; M = idx & 1;
+			rm4 = reg;
+		} else if (sz == 2) { /* s: idx H:L, M is Rm bit 4 */
+			if (idx > 3) {
+				return UT32_MAX;
+			}
+			H = (idx >> 1) & 1; L = idx & 1; M = (reg >> 4) & 1;
+			rm4 = reg & 15;
+		} else { /* d: idx H, L = 0 */
+			if (idx > 1) {
+				return UT32_MAX;
+			}
+			H = idx & 1; M = (reg >> 4) & 1;
+			rm4 = reg & 15;
+		}
+		return r_swap_ut32 ((q << 30) | opc | 0x0f000000 | (sz << 22) | (L << 21) | (M << 20) | \
+			(rm4 << 16) | (H << 11) | ((op->operands[1].reg & 31) << 5) | (op->operands[0].reg & 31));
+	}
+	return UT32_MAX;
+}
+
 static ut32 vsimd(ArmOp *op) {
 	const char *m = op->mnemonic;
 	if (!strcmp (m, "mov") || !strcmp (m, "ins")) {
@@ -2773,6 +2932,9 @@ static ut32 vsimd(ArmOp *op) {
 			return v3same_op (op, "orr");
 		}
 		return UT32_MAX;
+	}
+	if (op->operands_count >= 3 && op->operands[2].type == ARM_FP && (op->operands[2].sp_val & 0x8000)) {
+		return velem_op (op);
 	}
 	return v3same_op (op, op->mnemonic);
 }
