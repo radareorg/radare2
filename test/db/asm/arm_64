@@ -1026,3 +1026,25 @@ ad "ldr q11, 0xa40" 0b52009c 0x0
 ad "ldr s0, 0x100" 0008001c 0x0
 ad "ldr d2, 0x200" 0210005c 0x0
 ad "prfm pldl1keep, 0xa40" 005200d8 0x0
+ad "stg x27, [x23], 0x400" fb0624d9
+ad "stg x1, [x2, 0x10]" 411820d9
+ad "stg x1, [x2, 0x10]!" 411c20d9
+ad "stg x1, [x2]" 410820d9
+ad "stzg x1, [x2]" 410860d9
+ad "stzg x3, [x4, -0x20]" 83e87fd9
+ad "st2g x5, [x6, 0x20]" c528a0d9
+ad "stz2g x7, [x8], 0x30" 0735e0d9
+ad "stzgm x1, [x2]" 410020d9
+ad "stgm x1, [x2]" 4100a0d9
+ad "ldgm x1, [x2]" 4100e0d9
+ad "ldg x1, [x2]" 410060d9
+ad "ldg x3, [x4, 0x40]" 834060d9
+ad "str d0, [x1, 0x20]!" 200c02fc
+ad "ldr q1, [x2], 0x30" 4104c33c
+ad "ldr s3, [x22], 0xfffffffffffffff0" c3065fbc
+ad "stxp w0, x1, x2, [x3]" 610820c8
+ad "stlxp w3, x7, x3, [x18]" 478e23c8
+ad "ldxp x1, x2, [x3]" 61087fc8
+ad "ldaxp w4, w5, [x6]" c4947f88
+ad "stxp w9, w10, w11, [x12]" 8a2d2988
+ad "ldxp w13, w14, [sp]" ed3b7f88
