@@ -2746,3 +2746,56 @@ a "sttr x22, [x14]" d60900f8
 a "ldtr x7, [x23, -0xbd]" e73a54f8
 a "ldtr x23, [x1, -0x3b]" 37585cf8
 a "ldtr x8, [x15]" e80940f8
+a "ldapr x0, [x0]" 00c0bff8
+a "ldapr x1, [x2]" 41c0bff8
+a "ldapr w3, [x4]" 83c0bfb8
+a "ldapr x5, [sp]" e5c3bff8
+a "ldapr wzr, [x6]" dfc0bfb8
+a "ldapr xzr, [sp]" ffc3bff8
+a "ldapr x30, [x29]" bec3bff8
+a "ldaprb w0, [x0]" 00c0bf38
+a "ldaprb w1, [x2]" 41c0bf38
+a "ldaprb w8, [x20]" 88c2bf38
+a "ldaprb wzr, [sp]" ffc3bf38
+a "ldaprb w15, [x28]" 8fc3bf38
+a "ldaprh w0, [x0]" 00c0bf78
+a "ldaprh w7, [x8]" 07c1bf78
+a "ldaprh w2, [x9]" 22c1bf78
+a "ldaprh wzr, [sp]" ffc3bf78
+a "ldapurb w1, [x2, 8]" 41804019
+a "ldapurb w3, [x4, -8]" 83805f19
+a "ldapurb w5, [sp, 0xff]" e5f34f19
+a "ldapurb w7, [x9, -0x100]" 27015019
+a "ldapurb wzr, [x30]" df034019
+a "ldapurh w1, [x2, 0x10]" 41004159
+a "ldapurh w3, [x5, -0x10]" a3005f59
+a "ldapurh w9, [sp, 0x80]" e9034859
+a "ldapur x1, [x2]" 410040d9
+a "ldapur w3, [x4]" 83004099
+a "ldapur x5, [x6, 0xf0]" c5004fd9
+a "ldapur w7, [x8, -0xf0]" 07015199
+a "ldapur x9, [sp, -0x100]" e90350d9
+a "ldapursb x1, [x2, 8]" 41808019
+a "ldapursb x3, [x4, -8]" 83809f19
+a "ldapursb x5, [sp, 0xff]" e5f38f19
+a "ldapursb x7, [x9, -0x100]" 27019019
+a "ldapursb xzr, [x30]" df038019
+a "ldapursb w1, [x2, 8]" 4180c019
+a "ldapursb w3, [x4, -8]" 8380df19
+a "ldapursb w5, [sp, 0xff]" e5f3cf19
+a "ldapursh x1, [x2, -8]" 41809f59
+a "ldapursh x3, [x5, 0x7f]" a3f08759
+a "ldapursh x7, [sp, -0x80]" e7039859
+a "ldapursh xzr, [x30]" df038059
+a "ldapursh w1, [x2, 0xff]" 41f0cf59
+a "ldapursh w3, [x4, -1]" 83f0df59
+a "ldapursh w5, [sp, 1]" e513c059
+a "ldapursw x1, [x2, -0x100]" 41009099
+a "ldapursw x3, [x4, 0xff]" 83f08f99
+a "ldapursw x5, [sp, -8]" e5839f99
+a "ldapursw x7, [x9, 8]" 27818099
+a "ldapursw xzr, [x30]" df038099
+a "stlurb w1, [x2, 8]" 41800019
+a "stlurh w3, [x4, -8]" 83801f59
+a "stlur w5, [x6, 0xff]" c5f00f99
+a "stlur x7, [sp, -0x100]" e70310d9
