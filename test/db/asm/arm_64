@@ -3119,3 +3119,44 @@ a "uqrshl d17, d27, d25" 715ff97e
 a "sqshl b0, b1, b2" 204c225e
 a "uqshl h30, h29, h28" be4f7c7e
 a "sqrshl h9, h8, h7" 095d675e
+a "abs v0.8b, v1.8b" 20b8200e
+a "abs v2.16b, v3.16b" 62b8204e
+a "abs v4.4h, v5.4h" a4b8600e
+a "abs v6.8h, v7.8h" e6b8604e
+a "abs v8.2s, v9.2s" 28b9a00e
+a "abs v10.4s, v11.4s" 6ab9a04e
+a "abs v12.2d, v13.2d" acb9e04e
+a "abs d0, d1" 20b8e05e
+a "neg v21.2d, v4.2d" 95b8e06e
+a "neg v21.8b, v4.8b" 95b8202e
+a "neg v0.4s, v1.4s" 20b8a06e
+a "neg d3, d5" a3b8e07e
+a "cls v3.4h, v5.4h" a348600e
+a "cls v0.8b, v1.8b" 2048200e
+a "cls v0.2s, v1.2s" 2048a00e
+a "clz v3.8h, v5.8h" a348606e
+a "clz v0.4s, v1.4s" 2048a06e
+a "cnt v3.16b, v5.16b" a358204e
+a "cnt v0.8b, v1.8b" 2058200e
+a "mvn v3.8b, v5.8b" a358202e
+a "mvn v3.16b, v5.16b" a358206e
+a "rbit v3.16b, v5.16b" a358606e
+a "rbit v0.8b, v1.8b" 2058602e
+a "urecpe v3.2s, v5.2s" a3c8a10e
+a "urecpe v3.4s, v5.4s" a3c8a14e
+a "ursqrte v3.2s, v5.2s" a3c8a12e
+a "ursqrte v3.4s, v5.4s" a3c8a16e
+a "suqadd v3.8b, v5.8b" a338200e
+a "suqadd v3.2d, v5.2d" a338e04e
+a "usqadd v3.16b, v5.16b" a338206e
+a "usqadd v0.4s, v1.4s" 2038a06e
+a "suqadd b3, b5" a338205e
+a "suqadd h3, h5" a338605e
+a "suqadd s3, s5" a338a05e
+a "suqadd d3, d5" a338e05e
+a "usqadd b3, b5" a338207e
+a "usqadd h3, h5" a338607e
+a "usqadd s3, s5" a338a07e
+a "usqadd d3, d5" a338e07e
+a "abs v0.2d, v1.2d" 20b8e04e
+a "suqadd v3.4h, v5.4h" a338600e
