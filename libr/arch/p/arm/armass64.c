@@ -625,22 +625,36 @@ static ut32 rbit(ArmOp *op) {
 static ut32 op_mvn(ArmOp *op) {
 	ut32 data = UT32_MAX;
 
+	check_cond (op->operands_count == 2 || op->operands_count == 3);
 	check_cond (op->operands[0].type == ARM_GPR);
 	check_cond (op->operands[1].type == ARM_GPR);
 
-	int k = 0;
-	if (r_str_startswith (op->mnemonic, "mvn")) {
-		if (op->operands[0].reg_type & ARM_REG64) {
-			k = 0xe00320aa;
-		} else if (op->operands[0].reg_type & ARM_REG32) {
-			k = 0xe003202a;
-		} else {
-			return UT32_MAX;
-		}
+	int sf, sh = 0, imm6 = 0;
+	if (op->operands[0].reg_type & ARM_REG64) {
+		sf = 1;
+	} else if (op->operands[0].reg_type & ARM_REG32) {
+		sf = 0;
+	} else {
+		return UT32_MAX;
 	}
-	data = k | op->operands[0].reg << 24;
-	data |= op->operands[1].reg << 8;
-	return data;
+	check_cond ((op->operands[1].reg_type & (ARM_REG32 | ARM_REG64)) ==
+		(op->operands[0].reg_type & (ARM_REG32 | ARM_REG64)));
+	if (op->operands_count == 3) {
+		check_cond (op->operands[2].type == ARM_SHIFT);
+		switch (op->operands[2].shift) {
+		case ARM_LSL: sh = 0; break;
+		case ARM_LSR: sh = 1; break;
+		case ARM_ASR: sh = 2; break;
+		default: return UT32_MAX;
+		}
+		imm6 = op->operands[2].shift_amount;
+		check_cond (imm6 >= 0 && imm6 < (sf? 64: 32));
+	}
+	// orn xd, xzr, xm{, shift #imm}
+	data = 0x2a2003e0 | (sf << 31) | (sh << 22);
+	data |= (op->operands[1].reg & 0x1f) << 16 | (imm6 << 10);
+	data |= op->operands[0].reg & 0x1f;
+	return r_swap_ut32 (data);
 }
 
 static ut32 tst(ArmOp *op) {
@@ -2708,11 +2722,41 @@ static ut32 subp(ArmOp *op) {
 	if (!is_valid_mte (op)) {
 		return data;
 	}
+	check_cond (op->operands_count == 3);
+	check_cond (op->operands[2].type == ARM_GPR);
+	check_cond (r_str_startswith (op->mnemonic, "subp") && !r_str_startswith (op->mnemonic, "subpt"));
 
-	data = 0x00c09a;
-	data |= encode3regs (op);
+	return r_swap_ut32 (0x9ac00000 | ((op->operands[2].reg & 0x1f) << 16) |
+		((op->operands[1].reg & 0x1f) << 5) | (op->operands[0].reg & 0x1f));
+}
 
-	return data;
+// ldraa and ldrab (FEAT_PAuth): authenticated pointer loads,
+// [xn, #simm10*8] and [xn, #simm10*8]!
+static ut32 ldra(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	check_cond (op->operands_count == 2 || op->operands_count == 3);
+	check_cond (op->operands[0].type == ARM_GPR && (op->operands[0].reg_type & ARM_REG64));
+	check_cond (op->operands[1].type == ARM_GPR && (op->operands[1].reg_type & ARM_REG64));
+	st64 imm = 0;
+	bool wb = false;
+	if (op->operands_count == 3) {
+		check_cond (op->operands[2].type == ARM_CONSTANT);
+		check_cond (op->operands[2].preindex);
+		imm = (st64)op->operands[2].immediate;
+		wb = op->writeback;
+	}
+	check_cond (imm % 8 == 0 && imm >= -4096 && imm <= 4088);
+	ut32 imm10 = ((ut32)(imm / 8)) & 0x3ff;
+	ut32 insn = 0xf8200400 | ((imm10 & 0x200) << 13) | ((imm10 & 0x1ff) << 12);
+	if (op->mnemonic[4] == 'b') {
+		insn |= 1 << 23;
+	}
+	if (wb) {
+		insn |= 1 << 11;
+	}
+	insn |= (op->operands[1].reg & 0x1f) << 5;
+	insn |= op->operands[0].reg & 0x1f;
+	return r_swap_ut32 (insn);
 }
 
 // stg, stzg, st2g and stz2g (store allocation tags) and ldg (load allocation tags):
@@ -2780,10 +2824,19 @@ static ut32 cmpp(ArmOp *op) {
 	if (!is_valid_mte (op)) {
 		R_LOG_ERROR ("Invalid MTE instruction");
 	}
+	// subps xd, xn, xm (3 operands) or its alias cmpp xn, xm (2 operands);
+	// neither takes a shift
+	if (r_str_startswith (op->mnemonic, "cmpp")) {
+		check_cond (op->operands_count == 2);
+		// alias of subps xzr, xn, xm
+		return r_swap_ut32 (0xbac00000 | ((op->operands[1].reg & 0x1f) << 16) |
+			((op->operands[0].reg & 0x1f) << 5) | 31);
+	}
+	check_cond (op->operands_count == 3);
+	check_cond (op->operands[2].type == ARM_GPR);
 
-	data = 0x00c0ba;
-	data |= encode3regs (op);
-	return data;
+	return r_swap_ut32 (0xbac00000 | ((op->operands[2].reg & 0x1f) << 16) |
+		((op->operands[1].reg & 0x1f) << 5) | (op->operands[0].reg & 0x1f));
 }
 
 
@@ -4451,7 +4504,7 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = mov (&ops);
 	} else if (r_str_startswith (str, "cb")) {
 		*op = cb (&ops);
-	} else if (r_str_startswith (str, "cmp")) {
+	} else if (r_str_startswith (str, "cmp") && !r_str_startswith (str, "cmpp")) {
 		*op = cmp (&ops);
 	} else if (r_str_startswith (str, "mul ")) {
 		*op = r_n_math (&ops, 0x007c009b, 0x007c001b, has64reg (str));
@@ -4527,6 +4580,8 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = lsop (&ops, 0x00004078, -1);
 	} else if (r_str_startswith (str, "ldrsh")) {
 		*op = lsop (&ops, 0x00008078, -1);
+	} else if (r_str_startswith (str, "ldraa") || r_str_startswith (str, "ldrab")) {
+		*op = ldra (&ops);
 	} else if (r_str_startswith (str, "ldrsw")) {
 		*op = lsop (&ops, 0x00000098, addr);
 	} else if (r_str_startswith (str, "ldrsb")) {
