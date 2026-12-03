@@ -1130,3 +1130,103 @@ a "sqadd v2.2d, v22.2d, v21.2d" c20ef54e
 a "ushl v11.2d, v18.2d, v12.2d" 4b46ec6e
 a "sqrshl v10.2d, v7.2d, v14.2d" ea5cee4e
 a "uqshl v10.2d, v4.2d, v27.2d" 8a4cfb6e
+a "mla v1.4h, v12.4h, v8.h[1]" 8101582f
+a "mla v6.8h, v15.8h, v5.h[4]" e609456f
+a "mla v9.2s, v16.2s, v6.s[2]" 090a862f
+a "mla v26.4s, v20.4s, v17.s[0]" 9a02916f
+a "mls v10.4h, v14.4h, v4.h[0]" ca41442f
+a "mls v6.8h, v14.8h, v1.h[3]" c641716f
+a "mls v7.2s, v29.2s, v24.s[0]" a743982f
+a "mls v6.4s, v26.4s, v1.s[0]" 4643816f
+a "mul v13.4h, v12.4h, v15.h[6]" 8d896f0f
+a "mul v14.8h, v10.8h, v4.h[2]" 4e81644f
+a "mul v26.2s, v14.2s, v6.s[1]" da81a60f
+a "mul v24.4s, v12.4s, v8.s[1]" 9881a84f
+a "sqdmulh v15.4h, v1.4h, v8.h[7]" 2fc8780f
+a "sqdmulh v0.8h, v7.8h, v14.h[1]" e0c05e4f
+a "sqdmulh v30.2s, v31.2s, v23.s[3]" fecbb70f
+a "sqdmulh v11.4s, v0.4s, v15.s[0]" 0bc08f4f
+a "sqrdmulh v0.4h, v7.4h, v6.h[7]" e0d8760f
+a "sqrdmulh v3.8h, v10.8h, v11.h[4]" 43d94b4f
+a "sqrdmulh v8.2s, v30.2s, v18.s[3]" c8dbb20f
+a "sqrdmulh v25.4s, v18.4s, v10.s[3]" 59daaa4f
+a "sqrdmlah v14.4h, v4.4h, v15.h[0]" 8ed04f2f
+a "sqrdmlah v2.8h, v3.8h, v4.h[6]" 62d8646f
+a "sqrdmlah v6.2s, v29.2s, v4.s[3]" a6dba42f
+a "sqrdmlah v28.4s, v1.4s, v11.s[3]" 3cd8ab6f
+a "sqrdmlsh v8.4h, v1.4h, v14.h[2]" 28f06e2f
+a "sqrdmlsh v5.8h, v6.8h, v4.h[7]" c5f8746f
+a "sqrdmlsh v7.2s, v12.2s, v30.s[0]" 87f19e2f
+a "sqrdmlsh v27.4s, v9.4s, v0.s[3]" 3bf9a06f
+a "smlal v18.4s, v2.4h, v11.h[4]" 52284b0f
+a "smlal v13.2d, v16.2s, v20.s[0]" 0d22940f
+a "smlal2 v1.4s, v17.8h, v6.h[1]" 2122564f
+a "smlal2 v12.2d, v18.4s, v29.s[1]" 4c22bd4f
+a "sqdmlal v20.4s, v16.4h, v9.h[4]" 143a490f
+a "sqdmlal v27.2d, v30.2s, v3.s[1]" db33a30f
+a "sqdmlal2 v9.4s, v2.8h, v14.h[1]" 49305e4f
+a "sqdmlal2 v6.2d, v16.4s, v29.s[3]" 063abd4f
+a "smlsl v20.4s, v21.4h, v11.h[2]" b4626b0f
+a "smlsl v28.2d, v21.2s, v6.s[3]" bc6aa60f
+a "smlsl2 v26.4s, v2.8h, v11.h[1]" 5a605b4f
+a "smlsl2 v20.2d, v27.4s, v23.s[3]" 746bb74f
+a "sqdmlsl v23.4s, v2.4h, v9.h[4]" 5778490f
+a "sqdmlsl v17.2d, v5.2s, v14.s[3]" b178ae0f
+a "sqdmlsl2 v2.4s, v10.8h, v5.h[7]" 4279754f
+a "sqdmlsl2 v6.2d, v5.4s, v2.s[3]" a678a24f
+a "smull v2.4s, v8.4h, v10.h[3]" 02a17a0f
+a "smull v2.2d, v17.2s, v12.s[1]" 22a2ac0f
+a "smull2 v15.4s, v18.8h, v3.h[7]" 4faa734f
+a "smull2 v8.2d, v4.4s, v28.s[2]" 88a89c4f
+a "sqdmull v25.4s, v14.4h, v11.h[1]" d9b15b0f
+a "sqdmull v15.2d, v16.2s, v8.s[2]" 0fba880f
+a "sqdmull2 v29.4s, v14.8h, v14.h[4]" ddb94e4f
+a "sqdmull2 v3.2d, v28.4s, v7.s[1]" 83b3a74f
+a "umlal v4.4s, v31.4h, v4.h[6]" e42b642f
+a "umlal v17.2d, v31.2s, v22.s[3]" f12bb62f
+a "umlal2 v3.4s, v27.8h, v0.h[3]" 6323706f
+a "umlal2 v19.2d, v15.4s, v6.s[3]" f329a66f
+a "umlsl v26.4s, v8.4h, v7.h[2]" 1a61672f
+a "umlsl v29.2d, v11.2s, v30.s[0]" 7d619e2f
+a "umlsl2 v17.4s, v25.8h, v14.h[1]" 31635e6f
+a "umlsl2 v0.2d, v15.4s, v5.s[2]" e069856f
+a "umull v15.4s, v31.4h, v5.h[6]" efab652f
+a "umull v16.2d, v29.2s, v27.s[0]" b0a39b2f
+a "umull2 v8.4s, v6.8h, v5.h[6]" c8a8656f
+a "umull2 v1.2d, v17.4s, v31.s[2]" 21aa9f6f
+a "fmla v7.4h, v4.4h, v2.h[1]" 8710120f
+a "fmla v9.8h, v0.8h, v1.h[1]" 0910114f
+a "fmla v3.2s, v5.2s, v29.s[0]" a3109d0f
+a "fmla v2.4s, v5.4s, v24.s[3]" a218b84f
+a "fmla v19.2d, v23.2d, v21.d[1]" f31ad54f
+a "fmls v4.4h, v1.4h, v9.h[0]" 2450090f
+a "fmls v1.8h, v5.8h, v2.h[1]" a150124f
+a "fmls v21.2s, v31.2s, v22.s[2]" f55b960f
+a "fmls v29.4s, v6.4s, v13.s[0]" dd508d4f
+a "fmls v10.2d, v17.2d, v24.d[1]" 2a5ad84f
+a "fmul v0.4h, v3.4h, v8.h[7]" 6098380f
+a "fmul v2.8h, v0.8h, v11.h[7]" 02983b4f
+a "fmul v14.2s, v11.2s, v10.s[3]" 6e99aa0f
+a "fmul v10.4s, v4.4s, v12.s[2]" 8a988c4f
+a "fmul v6.2d, v10.2d, v31.d[1]" 4699df4f
+a "fmulx v6.4h, v8.4h, v1.h[6]" 0699212f
+a "fmulx v11.8h, v9.8h, v3.h[5]" 2b99136f
+a "fmulx v9.2s, v12.2s, v0.s[0]" 8991802f
+a "fmulx v16.4s, v19.4s, v27.s[3]" 709abb6f
+a "fmulx v11.2d, v4.2d, v25.d[0]" 8b90d96f
+a "fmlal v28.4s, v16.4h, v8.h[7]" 1c0ab84f
+a "fmlsl v24.4s, v20.4h, v3.h[7]" 984ab34f
+a "fmlal2 v8.4s, v25.4h, v4.h[0]" 2883846f
+a "fmlsl2 v25.4s, v13.4h, v7.h[1]" b9c1976f
+a "fcmla v5.4h, v22.4h, v9.h[1], 0" c512692f
+a "fcmla v25.4s, v23.4s, v6.s[1], 0" f91a866f
+a "fcmla v2.8h, v9.8h, v1.h[1], 0" 2211616f
+a "fcmla v10.4h, v21.4h, v31.h[1], 90" aa327f2f
+a "fcmla v9.4s, v17.4s, v8.s[1], 90" 293a886f
+a "fcmla v21.8h, v19.8h, v31.h[1], 90" 75327f6f
+a "fcmla v18.4h, v25.4h, v24.h[0], 180" 3253582f
+a "fcmla v14.4s, v12.4s, v23.s[0], 180" 8e51976f
+a "fcmla v12.8h, v0.8h, v8.h[0], 180" 0c50486f
+a "fcmla v18.4h, v4.4h, v22.h[1], 270" 9270762f
+a "fcmla v30.4s, v23.4s, v25.s[1], 270" fe7a996f
+a "fcmla v29.8h, v30.8h, v4.h[0], 270" dd73446f
