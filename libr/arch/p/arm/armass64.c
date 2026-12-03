@@ -3114,6 +3114,124 @@ static ut32 vls1_op(ArmOp *op) {
 	return r_swap_ut32 (word);
 }
 
+// scalar floating-point data processing (half, single and double precision)
+static ut32 fscalar(ArmOp *op, const char *str) {
+	const char *m = op->mnemonic;
+	if (op->operands_count < 2 || op->operands[0].type != ARM_FP || (op->operands[0].reg_type & ARM_SIMD)) {
+		return UT32_MAX;
+	}
+	Operand *d = &op->operands[0], *n = &op->operands[1];
+	int dt = (d->reg_type & ARM_REG32)? 0: (d->reg_type & ARM_REG64)? 1: (d->reg_type & ARM_REG16)? 3: -1;
+	if (dt < 0) {
+		return UT32_MAX;
+	}
+	int i;
+	// fcsel (the trailing condition parses as an extra operand, like for csel)
+	if (!strcmp (m, "fcsel")) {
+		Operand *m3 = &op->operands[2];
+		int cond = cond_code (str);
+		if (op->operands_count < 3 || cond < 0 || m3->type != ARM_FP || \
+			n->reg_type != d->reg_type || m3->reg_type != d->reg_type) {
+			return UT32_MAX;
+		}
+		return r_swap_ut32 (0x1e200c00 | (dt << 22) | ((m3->reg & 31) << 16) | (cond << 12) | \
+			((n->reg & 31) << 5) | (d->reg & 31));
+	}
+	// fccmp and fccmpe: fccmp fn, fm, #nzcv, cond
+	if (!strncmp (m, "fccmp", 5)) {
+		int cond = cond_code (str);
+		Operand *nzcv = &op->operands[2];
+		if (op->operands_count < 3 || cond < 0 || n->type != ARM_FP || n->reg_type != d->reg_type || \
+			nzcv->type != ARM_CONSTANT || nzcv->immediate > 15) {
+			return UT32_MAX;
+		}
+		return r_swap_ut32 (0x1e200400 | (dt << 22) | ((n->reg & 31) << 16) | (cond << 12) | \
+			((d->reg & 31) << 5) | ((m[5] == 'e'? 1: 0) << 4) | (nzcv->immediate & 15));
+	}
+	// fused multiply-add: fmadd, fmsub, fnmadd, fnmsub
+	static const struct { const char *name; ut32 bits; } fused[] = {
+		{ "fmadd", 0x000000 }, { "fmsub", 0x008000 },
+		{ "fnmadd", 0x200000 }, { "fnmsub", 0x208000 },
+	};
+	if (op->operands_count == 4) {
+		Operand *m3 = &op->operands[2], *a = &op->operands[3];
+		if (n->type != ARM_FP || m3->type != ARM_FP || a->type != ARM_FP) {
+			return UT32_MAX;
+		}
+		for (i = 0; i < 4; i++) {
+			if (strcmp (m, fused[i].name)) {
+				continue;
+			}
+			if (n->reg_type != d->reg_type || m3->reg_type != d->reg_type || a->reg_type != d->reg_type) {
+				return UT32_MAX;
+			}
+			return r_swap_ut32 (0x1f000000 | (dt << 22) | fused[i].bits | ((m3->reg & 31) << 16) | \
+				((a->reg & 31) << 10) | ((n->reg & 31) << 5) | (d->reg & 31));
+		}
+		return UT32_MAX;
+	}
+	// fcmp and fcmpe, register and zero forms
+	if (!strncmp (m, "fcmp", 4)) {
+		if (op->operands_count != 2) {
+			return UT32_MAX;
+		}
+		if (n->type == ARM_CONSTANT) {
+			if (n->immediate) {
+				return UT32_MAX;
+			}
+			return r_swap_ut32 (0x1e202000 | (dt << 22) | ((d->reg & 31) << 5) | \
+				((m[4] == 'e'? 1: 0) << 4) | 8);
+		}
+		if (n->type != ARM_FP || n->reg_type != d->reg_type) {
+			return UT32_MAX;
+		}
+		return r_swap_ut32 (0x1e202000 | (dt << 22) | ((n->reg & 31) << 16) | \
+			((d->reg & 31) << 5) | ((m[4] == 'e'? 1: 0) << 4));
+	}
+	// fcvt between precisions: ftype field is the source, opc the destination
+	if (!strcmp (m, "fcvt")) {
+		int st = (n->reg_type & ARM_REG32)? 0: (n->reg_type & ARM_REG64)? 1: (n->reg_type & ARM_REG16)? 3: -1;
+		if (op->operands_count != 2 || n->type != ARM_FP || st < 0 || st == dt) {
+			return UT32_MAX;
+		}
+		return r_swap_ut32 (0x1e204000 | (st << 22) | ((dt == 3? 7: dt + 4) << 15) | \
+			((n->reg & 31) << 5) | (d->reg & 31));
+	}
+	if (n->type != ARM_FP || n->reg_type != d->reg_type) {
+		return UT32_MAX;
+	}
+	if (op->operands_count == 3) {
+		// two sources
+		static const char *ops2[] = { "fmul", "fdiv", "fadd", "fsub", "fmax", "fmin", "fmaxnm", "fminnm", "fnmul" };
+		Operand *m3 = &op->operands[2];
+		if (m3->type != ARM_FP || m3->reg_type != d->reg_type) {
+			return UT32_MAX;
+		}
+		for (i = 0; i < 9; i++) {
+			if (!strcmp (m, ops2[i])) {
+				return r_swap_ut32 (0x1e200800 | (dt << 22) | ((m3->reg & 31) << 16) | (i << 12) | \
+					((n->reg & 31) << 5) | (d->reg & 31));
+			}
+		}
+		return UT32_MAX;
+	}
+	if (op->operands_count == 2) {
+		// one source
+		static const struct { const char *name; int opc; } ops1[] = {
+			{ "fmov", 0 }, { "fabs", 1 }, { "fneg", 2 }, { "fsqrt", 3 },
+			{ "frintn", 8 }, { "frintp", 9 }, { "frintm", 10 }, { "frintz", 11 },
+			{ "frinta", 12 }, { "frintx", 14 }, { "frinti", 15 },
+		};
+		for (i = 0; i < 11; i++) {
+			if (!strcmp (m, ops1[i].name)) {
+				return r_swap_ut32 (0x1e204000 | (dt << 22) | (ops1[i].opc << 15) | \
+					((n->reg & 31) << 5) | (d->reg & 31));
+			}
+		}
+	}
+	return UT32_MAX;
+}
+
 static ut32 vsimd(ArmOp *op) {
 	const char *m = op->mnemonic;
 	if (!strncmp (m, "ld", 2) || !strncmp (m, "st", 2)) {
@@ -3223,6 +3341,8 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = cl (&ops);
 	} else if (r_str_startswith (str, "clz")) {
 		*op = cl (&ops);
+	} else if (str[0] == 'f' && ops.operands_count && ops.operands[0].type == ARM_FP) {
+		*op = fscalar (&ops, str);
 	} else if (r_str_startswith (str, "ccmn")) {
 		*op = ccmn (&ops, str);
 	} else if (r_str_startswith (str, "csel")) {
