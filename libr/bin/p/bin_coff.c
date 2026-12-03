@@ -146,8 +146,11 @@ static bool _fill_bin_symbol(RBin *rbin, struct r_bin_coff_obj *bin, ut32 idx, R
 		ptr->type = R_BIN_TYPE_SECTION_STR;
 		break;
 	case COFF_SYM_CLASS_EXTERNAL:
-		if (n_scnum == COFF_SYM_SCNUM_UNDEF && n_value != 0) {
-			// A common symbol: n_value is its size in bytes, not an address.
+		if (n_scnum == COFF_SYM_SCNUM_UNDEF && n_value != 0
+			&& bin->type != COFF_TYPE_XCOFF) {
+			// A common symbol: n_value is its size in bytes, not an
+			// address. XCOFF is excluded: its undefined externals may
+			// carry an address in n_value (e.g. AIX shared libraries).
 			ptr->bind = R_BIN_BIND_GLOBAL_STR;
 			ptr->type = R_BIN_TYPE_OBJECT_STR;
 			ptr->attr.size = n_value;
@@ -201,6 +204,11 @@ static bool is_imported_symbol(struct r_bin_coff_obj *bin, ut32 idx) {
 	CoffSymTable table = coff_sym_table (bin);
 	if (!table.symbols || idx >= table.count) {
 		return false;
+	}
+	if (bin->type == COFF_TYPE_XCOFF) {
+		// XCOFF undefined externals may carry an address in n_value;
+		// they are still imports, not common symbols.
+		return true;
 	}
 	if (bin->type == COFF_TYPE_BIGOBJ) {
 		ut32 n_scnum = bin->bigobj_symbols[idx].n_scnum;
