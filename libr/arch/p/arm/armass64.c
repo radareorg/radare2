@@ -1506,6 +1506,43 @@ static ut32 prfm(ArmOp *op) {
 	return r_swap_ut32 (insn);
 }
 
+// ldtr/ldtrh/ldtrb/ldtrsw/ldtrsh/ldtrsb and sttr/sttrh/sttrb: unprivileged
+// unscaled load/store, [xn{, #simm9}]
+static ut32 ldtr_op(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	static const struct { const char *name; int sz; int opc; bool is64; } forms[] = {
+		{ "sttrb", 0, 0, false }, { "ldtrb", 0, 1, false }, { "ldtrsb", 0, 2, true }, { "ldtrsb", 0, 3, false },
+		{ "sttrh", 1, 0, false }, { "ldtrh", 1, 1, false }, { "ldtrsh", 1, 2, true }, { "ldtrsh", 1, 3, false },
+		{ "sttr", 2, 0, false }, { "ldtr", 2, 1, false }, { "ldtrsw", 2, 2, true },
+		{ "sttr", 3, 0, true }, { "ldtr", 3, 1, true },
+		{ NULL, 0, 0, false }
+	};
+	check_cond (op->operands_count == 2 || op->operands_count == 3);
+	check_cond (op->operands[0].type == ARM_GPR && (op->operands[0].reg_type & (ARM_REG32 | ARM_REG64)));
+	check_cond (op->operands[1].type == ARM_GPR && (op->operands[1].reg_type & ARM_REG64));
+	bool is64 = op->operands[0].reg_type & ARM_REG64;
+	int i;
+	for (i = 0; forms[i].name && (strcmp (op->mnemonic, forms[i].name) || forms[i].is64 != is64); i++) {
+	}
+	check_cond (forms[i].name);
+	// plain and sign-extending-to-32 loads may not overwrite their own base register
+	if ((forms[i].opc == 1 || forms[i].opc == 3) && op->operands[0].reg == op->operands[1].reg && op->operands[1].reg != 31) {
+		return UT32_MAX;
+	}
+	st64 imm = 0;
+	if (op->operands_count == 3) {
+		check_cond (op->operands[2].type == ARM_CONSTANT);
+		check_cond (op->operands[2].preindex);
+		check_cond (!op->writeback);
+		imm = (st64)op->operands[2].immediate;
+	}
+	check_cond (imm >= -256 && imm <= 255);
+	ut32 insn = 0x38000800 | ((ut32)forms[i].sz << 30) | ((ut32)forms[i].opc << 22) | (((ut32)imm & 0x1ff) << 12);
+	insn |= (op->operands[1].reg & 0x1f) << 5;
+	insn |= op->operands[0].reg & 0x1f;
+	return r_swap_ut32 (insn);
+}
+
 // MOPS (FEAT_MOPS): cpyfp/cpyfm/cpyfe/cpyp/cpym/cpye [xd]!, [xs]!, xn! and
 // setp/setm/sete/setgp/setgm/setge [xd]!, xn!, xm
 static ut32 mops_op(ArmOp *op) {
@@ -4720,6 +4757,8 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = stgp (&ops);
 	} else if (r_str_startswith (str, "swp")) {
 		*op = swp_op (&ops);
+	} else if (r_str_startswith (str, "ldtr") || r_str_startswith (str, "sttr")) {
+		*op = ldtr_op (&ops);
 	} else if (r_str_startswith (str, "cpy") || r_str_startswith (str, "set")) {
 		*op = mops_op (&ops);
 	} else if (r_str_startswith (str, "scvtf ") || r_str_startswith (str, "ucvtf ")) {
