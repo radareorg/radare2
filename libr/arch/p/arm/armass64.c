@@ -2306,6 +2306,8 @@ static ut32 stp(ArmOp *op, bool load, bool np) {
 		size = 4;
 		insn = 0x68000000;
 	} else if (fp) {
+		// FP pairs only exist for the s, d and q registers
+		check_cond (op->operands[0].reg_type & (ARM_REG32 | ARM_REG64 | ARM_REG128));
 		size = (op->operands[0].reg_type & ARM_REG128)? 16: (op->operands[0].reg_type & ARM_REG64)? 8: 4;
 		insn = (size == 16)? 0xac000000: (size == 8)? 0x6c000000: 0x2c000000;
 	} else {
