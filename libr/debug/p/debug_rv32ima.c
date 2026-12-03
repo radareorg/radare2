@@ -202,14 +202,10 @@ static bool __reg_write(RDebug *dbg, int type, const ut8* buf, int size) {
 	if (type != R_REG_TYPE_GPR || size < 4) {
 		return false;
 	}
-	int sz = 128; // sizeof (pd->rv32state.regs);
-	/* do nothing */
-	ut8 *bytes = r_reg_get_bytes (dbg->reg, type, &sz);
-	sz = sizeof (pd->rv32state.regs);
 	memcpy (&(pd->rv32state.pc), buf, 4);
-	memcpy (&(pd->rv32state.regs), buf + 4, R_MIN (size, sz));
-	// memcpy (buf, &pd->rv32state.regs, R_MIN (size, sz));
-	free (bytes);
+	if (size > 4) {
+		memcpy (&(pd->rv32state.regs), buf + 4, R_MIN (size - 4, (int)sizeof (pd->rv32state.regs)));
+	}
 	return true;
 }
 
@@ -218,16 +214,14 @@ static bool __reg_read(RDebug *dbg, int type, ut8 *buf, int size) {
 	if (!pd) {
 		return false;
 	}
-	if (type != R_REG_TYPE_GPR || size < 1) {
+	if (type != R_REG_TYPE_GPR || size < 4) {
 		return false;
 	}
 	dbg->options.swstep = false;
-	int sz = sizeof (pd->rv32state.regs);
-	/* do nothing */
-	ut8 *bytes = r_reg_get_bytes (dbg->reg, type, &sz);
 	memcpy (buf, &pd->rv32state.pc, 4);
-	memcpy (buf + 4, &pd->rv32state.regs, R_MIN (size, sz));
-	free (bytes);
+	if (size > 4) {
+		memcpy (buf + 4, &pd->rv32state.regs, R_MIN (size - 4, (int)sizeof (pd->rv32state.regs)));
+	}
 	return true;
 }
 
