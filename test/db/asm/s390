@@ -1,0 +1,4082 @@
+a "dp 291(6,r7), 291(6,r7)"	fd5571237123
+a "mp 291(6,r7), 291(6,r7)"	fc5571237123
+a "sp 291(6,r7), 291(6,r7)"	fb5571237123
+a "ap 291(6,r7), 291(6,r7)"	fa5571237123
+a "cp 291(6,r7), 291(6,r7)"	f95571237123
+a "zap 291(6,r7), 291(6,r7)"	f85571237123
+a "unpk 291(6,r7), 291(6,r7)"	f35571237123
+a "pack 291(6,r7), 291(6,r7)"	f25571237123
+a "mvo 291(6,r7), 291(6,r7)"	f15571237123
+a "srp 291(6,r7), 291(r7), 5"	f05571237123
+a "lmd r3, r3, 291(r7), 291(r7)"	ef3371237123
+a "plo r3, 291(r7), r3, 291(r7)"	ee3371237123
+a "cxpt f2, 291(6,r7), 5"	ed05712325af
+a "cdpt f3, 291(6,r7), 5"	ed05712335ae
+a "cpxt f2, 291(6,r7), 5"	ed05712325ad
+a "cpdt f3, 291(6,r7), 5"	ed05712335ac
+a "cxzt f2, 291(6,r7), 5"	ed05712325ab
+a "cdzt f3, 291(6,r7), 5"	ed05712335aa
+a "czxt f2, 291(6,r7), 5"	ed05712325a9
+a "czdt f3, 291(6,r7), 5"	ed05712335a8
+a "stdy f3, 74565(r4,r7)"	ed3473451267
+a "stey f3, 74565(r4,r7)"	ed3473451266
+a "ldy f3, 74565(r4,r7)"	ed3473451265
+a "ley f3, 74565(r4,r7)"	ed3473451264
+a "tdgxt f2, 291(r4,r7)"	ed2471230059
+a "tdcxt f2, 291(r4,r7)"	ed2471230058
+a "tdgdt f3, 291(r4,r7)"	ed3471230055
+a "tdcdt f3, 291(r4,r7)"	ed3471230054
+a "tdget f3, 291(r4,r7)"	ed3471230051
+a "tdcet f3, 291(r4,r7)"	ed3471230050
+a "srxt f2, f2, 291(r4,r7)"	ed2471232049
+a "slxt f2, f2, 291(r4,r7)"	ed2471232048
+a "srdt f3, f3, 291(r4,r7)"	ed3471233041
+a "sldt f3, f3, 291(r4,r7)"	ed3471233040
+a "msd f3, f3, 291(r4,r7)"	ed347123303f
+a "mad f3, f3, 291(r4,r7)"	ed347123303e
+a "myh f3, f3, 291(r4,r7)"	ed347123303d
+a "mayh f3, f3, 291(r4,r7)"	ed347123303c
+a "my f2, f3, 291(r4,r7)"	ed347123203b
+a "may f3, f3, 291(r4,r7)"	ed347123303a
+a "myl f3, f3, 291(r4,r7)"	ed3471233039
+a "mayl f3, f3, 291(r4,r7)"	ed3471233038
+a "mee f3, 291(r4,r7)"	ed3471230037
+a "sqd f3, 291(r4,r7)"	ed3471230035
+a "sqe f3, 291(r4,r7)"	ed3471230034
+a "mse f3, f3, 291(r4,r7)"	ed347123302f
+a "mae f3, f3, 291(r4,r7)"	ed347123302e
+a "lxe f2, 291(r4,r7)"	ed2471230026
+a "lxd f2, 291(r4,r7)"	ed2471230025
+a "lde f3, 291(r4,r7)"	ed3471230024
+a "msdb f3, f3, 291(r4,r7)"	ed347123301f
+a "madb f3, f3, 291(r4,r7)"	ed347123301e
+a "ddb f3, 291(r4,r7)"	ed347123001d
+a "mdb f3, 291(r4,r7)"	ed347123001c
+a "sdb f3, 291(r4,r7)"	ed347123001b
+a "adb f3, 291(r4,r7)"	ed347123001a
+a "cdb f3, 291(r4,r7)"	ed3471230019
+a "kdb f3, 291(r4,r7)"	ed3471230018
+a "meeb f3, 291(r4,r7)"	ed3471230017
+a "sqdb f3, 291(r4,r7)"	ed3471230015
+a "sqeb f3, 291(r4,r7)"	ed3471230014
+a "tcxb f2, 291(r4,r7)"	ed2471230012
+a "tcdb f3, 291(r4,r7)"	ed3471230011
+a "tceb f3, 291(r4,r7)"	ed3471230010
+a "mseb f3, f3, 291(r4,r7)"	ed347123300f
+a "maeb f3, f3, 291(r4,r7)"	ed347123300e
+a "deb f3, 291(r4,r7)"	ed347123000d
+a "mdeb f3, 291(r4,r7)"	ed347123000c
+a "seb f3, 291(r4,r7)"	ed347123000b
+a "aeb f3, 291(r4,r7)"	ed347123000a
+a "ceb f3, 291(r4,r7)"	ed3471230009
+a "keb f3, 291(r4,r7)"	ed3471230008
+a "mxdb f2, 291(r4,r7)"	ed2471230007
+a "lxeb f2, 291(r4,r7)"	ed2471230006
+a "lxdb f2, 291(r4,r7)"	ed2471230005
+a "ldeb f3, 291(r4,r7)"	ed3471230004
+a "lochhino r3, 165"	ec3e00a5004e
+a "locghino r3, 165"	ec3e00a50046
+a "lochino r3, 165"	ec3e00a50042
+a "lochhinh r3, 165"	ec3d00a5004e
+a "lochhinp r3, 165"	ec3d00a5004e
+a "locghinh r3, 165"	ec3d00a50046
+a "locghinp r3, 165"	ec3d00a50046
+a "lochinh r3, 165"	ec3d00a50042
+a "lochinp r3, 165"	ec3d00a50042
+a "clibnh r3, 165, 291(r7)"	ec3c7123a5ff
+a "clible r3, 165, 291(r7)"	ec3c7123a5ff
+a "cibnh r3, 165, 291(r7)"	ec3c7123a5fe
+a "cible r3, 165, 291(r7)"	ec3c7123a5fe
+a "clgibnh r3, 165, 291(r7)"	ec3c7123a5fd
+a "clgible r3, 165, 291(r7)"	ec3c7123a5fd
+a "cgibnh r3, 165, 291(r7)"	ec3c7123a5fc
+a "cgible r3, 165, 291(r7)"	ec3c7123a5fc
+a "clijnh r3, 165, 582"	ec3c0123a57f
+a "clijle r3, 165, 582"	ec3c0123a57f
+a "cijnh r3, 165, 582"	ec3c0123a57e
+a "cijle r3, 165, 582"	ec3c0123a57e
+a "clgijnh r3, 165, 582"	ec3c0123a57d
+a "clgijle r3, 165, 582"	ec3c0123a57d
+a "cgijnh r3, 165, 582"	ec3c0123a57c
+a "cgijle r3, 165, 582"	ec3c0123a57c
+a "lochhile r3, 165"	ec3c00a5004e
+a "locghile r3, 165"	ec3c00a50046
+a "lochile r3, 165"	ec3c00a50042
+a "lochhinl r3, 165"	ec3b00a5004e
+a "lochhinm r3, 165"	ec3b00a5004e
+a "locghinl r3, 165"	ec3b00a50046
+a "locghinm r3, 165"	ec3b00a50046
+a "lochinl r3, 165"	ec3b00a50042
+a "lochinm r3, 165"	ec3b00a50042
+a "clibnl r3, 165, 291(r7)"	ec3a7123a5ff
+a "clibhe r3, 165, 291(r7)"	ec3a7123a5ff
+a "cibnl r3, 165, 291(r7)"	ec3a7123a5fe
+a "cibhe r3, 165, 291(r7)"	ec3a7123a5fe
+a "clgibnl r3, 165, 291(r7)"	ec3a7123a5fd
+a "clgibhe r3, 165, 291(r7)"	ec3a7123a5fd
+a "cgibnl r3, 165, 291(r7)"	ec3a7123a5fc
+a "cgibhe r3, 165, 291(r7)"	ec3a7123a5fc
+a "clijnl r3, 165, 582"	ec3a0123a57f
+a "clijhe r3, 165, 582"	ec3a0123a57f
+a "cijnl r3, 165, 582"	ec3a0123a57e
+a "cijhe r3, 165, 582"	ec3a0123a57e
+a "clgijnl r3, 165, 582"	ec3a0123a57d
+a "clgijhe r3, 165, 582"	ec3a0123a57d
+a "cgijnl r3, 165, 582"	ec3a0123a57c
+a "cgijhe r3, 165, 582"	ec3a0123a57c
+a "lochhihe r3, 165"	ec3a00a5004e
+a "locghihe r3, 165"	ec3a00a50046
+a "lochihe r3, 165"	ec3a00a50042
+a "lochhinlh r3, 165"	ec3900a5004e
+a "locghinlh r3, 165"	ec3900a50046
+a "lochinlh r3, 165"	ec3900a50042
+a "clibe r3, 165, 291(r7)"	ec387123a5ff
+a "clibnlh r3, 165, 291(r7)"	ec387123a5ff
+a "cibe r3, 165, 291(r7)"	ec387123a5fe
+a "cibnlh r3, 165, 291(r7)"	ec387123a5fe
+a "clgibe r3, 165, 291(r7)"	ec387123a5fd
+a "clgibnlh r3, 165, 291(r7)"	ec387123a5fd
+a "cgibe r3, 165, 291(r7)"	ec387123a5fc
+a "cgibnlh r3, 165, 291(r7)"	ec387123a5fc
+a "clije r3, 165, 582"	ec380123a57f
+a "clijnlh r3, 165, 582"	ec380123a57f
+a "cije r3, 165, 582"	ec380123a57e
+a "cijnlh r3, 165, 582"	ec380123a57e
+a "clgije r3, 165, 582"	ec380123a57d
+a "clgijnlh r3, 165, 582"	ec380123a57d
+a "cgije r3, 165, 582"	ec380123a57c
+a "cgijnlh r3, 165, 582"	ec380123a57c
+a "lochhie r3, 165"	ec3800a5004e
+a "lochhiz r3, 165"	ec3800a5004e
+a "locghie r3, 165"	ec3800a50046
+a "locghiz r3, 165"	ec3800a50046
+a "lochie r3, 165"	ec3800a50042
+a "lochiz r3, 165"	ec3800a50042
+a "lochhine r3, 165"	ec3700a5004e
+a "lochhinz r3, 165"	ec3700a5004e
+a "locghine r3, 165"	ec3700a50046
+a "locghinz r3, 165"	ec3700a50046
+a "lochine r3, 165"	ec3700a50042
+a "lochinz r3, 165"	ec3700a50042
+a "clibne r3, 165, 291(r7)"	ec367123a5ff
+a "cliblh r3, 165, 291(r7)"	ec367123a5ff
+a "cibne r3, 165, 291(r7)"	ec367123a5fe
+a "ciblh r3, 165, 291(r7)"	ec367123a5fe
+a "clgibne r3, 165, 291(r7)"	ec367123a5fd
+a "clgiblh r3, 165, 291(r7)"	ec367123a5fd
+a "cgibne r3, 165, 291(r7)"	ec367123a5fc
+a "cgiblh r3, 165, 291(r7)"	ec367123a5fc
+a "clijne r3, 165, 582"	ec360123a57f
+a "clijlh r3, 165, 582"	ec360123a57f
+a "cijne r3, 165, 582"	ec360123a57e
+a "cijlh r3, 165, 582"	ec360123a57e
+a "clgijne r3, 165, 582"	ec360123a57d
+a "clgijlh r3, 165, 582"	ec360123a57d
+a "cgijne r3, 165, 582"	ec360123a57c
+a "cgijlh r3, 165, 582"	ec360123a57c
+a "lochhilh r3, 165"	ec3600a5004e
+a "locghilh r3, 165"	ec3600a50046
+a "lochilh r3, 165"	ec3600a50042
+a "lochhinhe r3, 165"	ec3500a5004e
+a "locghinhe r3, 165"	ec3500a50046
+a "lochinhe r3, 165"	ec3500a50042
+a "clibl r3, 165, 291(r7)"	ec347123a5ff
+a "clibnhe r3, 165, 291(r7)"	ec347123a5ff
+a "cibl r3, 165, 291(r7)"	ec347123a5fe
+a "cibnhe r3, 165, 291(r7)"	ec347123a5fe
+a "clgibl r3, 165, 291(r7)"	ec347123a5fd
+a "clgibnhe r3, 165, 291(r7)"	ec347123a5fd
+a "cgibl r3, 165, 291(r7)"	ec347123a5fc
+a "cgibnhe r3, 165, 291(r7)"	ec347123a5fc
+a "clijl r3, 165, 582"	ec340123a57f
+a "clijnhe r3, 165, 582"	ec340123a57f
+a "cijl r3, 165, 582"	ec340123a57e
+a "cijnhe r3, 165, 582"	ec340123a57e
+a "clgijl r3, 165, 582"	ec340123a57d
+a "clgijnhe r3, 165, 582"	ec340123a57d
+a "cgijl r3, 165, 582"	ec340123a57c
+a "cgijnhe r3, 165, 582"	ec340123a57c
+a "lochhil r3, 165"	ec3400a5004e
+a "lochhim r3, 165"	ec3400a5004e
+a "locghil r3, 165"	ec3400a50046
+a "locghim r3, 165"	ec3400a50046
+a "lochil r3, 165"	ec3400a50042
+a "lochim r3, 165"	ec3400a50042
+a "lochhinle r3, 165"	ec3300a5004e
+a "locghinle r3, 165"	ec3300a50046
+a "lochinle r3, 165"	ec3300a50042
+a "clibh r3, 165, 291(r7)"	ec327123a5ff
+a "clibnle r3, 165, 291(r7)"	ec327123a5ff
+a "cibh r3, 165, 291(r7)"	ec327123a5fe
+a "cibnle r3, 165, 291(r7)"	ec327123a5fe
+a "clgibh r3, 165, 291(r7)"	ec327123a5fd
+a "clgibnle r3, 165, 291(r7)"	ec327123a5fd
+a "cgibh r3, 165, 291(r7)"	ec327123a5fc
+a "cgibnle r3, 165, 291(r7)"	ec327123a5fc
+a "clijh r3, 165, 582"	ec320123a57f
+a "clijnle r3, 165, 582"	ec320123a57f
+a "cijh r3, 165, 582"	ec320123a57e
+a "cijnle r3, 165, 582"	ec320123a57e
+a "clgijh r3, 165, 582"	ec320123a57d
+a "clgijnle r3, 165, 582"	ec320123a57d
+a "cgijh r3, 165, 582"	ec320123a57c
+a "cgijnle r3, 165, 582"	ec320123a57c
+a "lochhih r3, 165"	ec3200a5004e
+a "lochhip r3, 165"	ec3200a5004e
+a "locghih r3, 165"	ec3200a50046
+a "locghip r3, 165"	ec3200a50046
+a "lochih r3, 165"	ec3200a50042
+a "lochip r3, 165"	ec3200a50042
+a "lochhio r3, 165"	ec3100a5004e
+a "locghio r3, 165"	ec3100a50046
+a "lochio r3, 165"	ec3100a50042
+a "risbgnz r3, r3, 165, 5, 165"	ec33a585a559
+a "risbgz r3, r3, 165, 5, 165"	ec33a585a555
+a "clrbnh r3, r3, 291(r7)"	ec337123c0f7
+a "clrble r3, r3, 291(r7)"	ec337123c0f7
+a "crbnh r3, r3, 291(r7)"	ec337123c0f6
+a "crble r3, r3, 291(r7)"	ec337123c0f6
+a "clgrbnh r3, r3, 291(r7)"	ec337123c0e5
+a "clgrble r3, r3, 291(r7)"	ec337123c0e5
+a "cgrbnh r3, r3, 291(r7)"	ec337123c0e4
+a "cgrble r3, r3, 291(r7)"	ec337123c0e4
+a "clrjnh r3, r3, 582"	ec330123c077
+a "clrjle r3, r3, 582"	ec330123c077
+a "crjnh r3, r3, 582"	ec330123c076
+a "crjle r3, r3, 582"	ec330123c076
+a "clfitnh r3, 165"	ec3000a5c073
+a "clfitle r3, 165"	ec3000a5c073
+a "citnh r3, 165"	ec3000a5c072
+a "citle r3, 165"	ec3000a5c072
+a "clgitnh r3, 165"	ec3000a5c071
+a "clgitle r3, 165"	ec3000a5c071
+a "cgitnh r3, 165"	ec3000a5c070
+a "cgitle r3, 165"	ec3000a5c070
+a "clgrjnh r3, r3, 582"	ec330123c065
+a "clgrjle r3, r3, 582"	ec330123c065
+a "cgrjnh r3, r3, 582"	ec330123c064
+a "cgrjle r3, r3, 582"	ec330123c064
+a "clrbnl r3, r3, 291(r7)"	ec337123a0f7
+a "clrbhe r3, r3, 291(r7)"	ec337123a0f7
+a "crbnl r3, r3, 291(r7)"	ec337123a0f6
+a "crbhe r3, r3, 291(r7)"	ec337123a0f6
+a "clgrbnl r3, r3, 291(r7)"	ec337123a0e5
+a "clgrbhe r3, r3, 291(r7)"	ec337123a0e5
+a "cgrbnl r3, r3, 291(r7)"	ec337123a0e4
+a "cgrbhe r3, r3, 291(r7)"	ec337123a0e4
+a "clrjnl r3, r3, 582"	ec330123a077
+a "clrjhe r3, r3, 582"	ec330123a077
+a "crjnl r3, r3, 582"	ec330123a076
+a "crjhe r3, r3, 582"	ec330123a076
+a "clfitnl r3, 165"	ec3000a5a073
+a "clfithe r3, 165"	ec3000a5a073
+a "citnl r3, 165"	ec3000a5a072
+a "cithe r3, 165"	ec3000a5a072
+a "clgitnl r3, 165"	ec3000a5a071
+a "clgithe r3, 165"	ec3000a5a071
+a "cgitnl r3, 165"	ec3000a5a070
+a "cgithe r3, 165"	ec3000a5a070
+a "clgrjnl r3, r3, 582"	ec330123a065
+a "clgrjhe r3, r3, 582"	ec330123a065
+a "cgrjnl r3, r3, 582"	ec330123a064
+a "cgrjhe r3, r3, 582"	ec330123a064
+a "clrbe r3, r3, 291(r7)"	ec33712380f7
+a "clrbnlh r3, r3, 291(r7)"	ec33712380f7
+a "crbe r3, r3, 291(r7)"	ec33712380f6
+a "crbnlh r3, r3, 291(r7)"	ec33712380f6
+a "clgrbe r3, r3, 291(r7)"	ec33712380e5
+a "clgrbnlh r3, r3, 291(r7)"	ec33712380e5
+a "cgrbe r3, r3, 291(r7)"	ec33712380e4
+a "cgrbnlh r3, r3, 291(r7)"	ec33712380e4
+a "clrje r3, r3, 582"	ec3301238077
+a "clrjnlh r3, r3, 582"	ec3301238077
+a "crje r3, r3, 582"	ec3301238076
+a "crjnlh r3, r3, 582"	ec3301238076
+a "clfite r3, 165"	ec3000a58073
+a "clfitnlh r3, 165"	ec3000a58073
+a "cite r3, 165"	ec3000a58072
+a "citnlh r3, 165"	ec3000a58072
+a "clgite r3, 165"	ec3000a58071
+a "clgitnlh r3, 165"	ec3000a58071
+a "cgite r3, 165"	ec3000a58070
+a "cgitnlh r3, 165"	ec3000a58070
+a "clgrje r3, r3, 582"	ec3301238065
+a "clgrjnlh r3, r3, 582"	ec3301238065
+a "cgrje r3, r3, 582"	ec3301238064
+a "cgrjnlh r3, r3, 582"	ec3301238064
+a "clrbne r3, r3, 291(r7)"	ec33712360f7
+a "clrblh r3, r3, 291(r7)"	ec33712360f7
+a "crbne r3, r3, 291(r7)"	ec33712360f6
+a "crblh r3, r3, 291(r7)"	ec33712360f6
+a "clgrbne r3, r3, 291(r7)"	ec33712360e5
+a "clgrblh r3, r3, 291(r7)"	ec33712360e5
+a "cgrbne r3, r3, 291(r7)"	ec33712360e4
+a "cgrblh r3, r3, 291(r7)"	ec33712360e4
+a "clrjne r3, r3, 582"	ec3301236077
+a "clrjlh r3, r3, 582"	ec3301236077
+a "crjne r3, r3, 582"	ec3301236076
+a "crjlh r3, r3, 582"	ec3301236076
+a "clfitne r3, 165"	ec3000a56073
+a "clfitlh r3, 165"	ec3000a56073
+a "citne r3, 165"	ec3000a56072
+a "citlh r3, 165"	ec3000a56072
+a "clgitne r3, 165"	ec3000a56071
+a "clgitlh r3, 165"	ec3000a56071
+a "cgitne r3, 165"	ec3000a56070
+a "cgitlh r3, 165"	ec3000a56070
+a "clgrjne r3, r3, 582"	ec3301236065
+a "clgrjlh r3, r3, 582"	ec3301236065
+a "cgrjne r3, r3, 582"	ec3301236064
+a "cgrjlh r3, r3, 582"	ec3301236064
+a "clrbl r3, r3, 291(r7)"	ec33712340f7
+a "clrbnhe r3, r3, 291(r7)"	ec33712340f7
+a "crbl r3, r3, 291(r7)"	ec33712340f6
+a "crbnhe r3, r3, 291(r7)"	ec33712340f6
+a "clgrbl r3, r3, 291(r7)"	ec33712340e5
+a "clgrbnhe r3, r3, 291(r7)"	ec33712340e5
+a "cgrbl r3, r3, 291(r7)"	ec33712340e4
+a "cgrbnhe r3, r3, 291(r7)"	ec33712340e4
+a "clrjl r3, r3, 582"	ec3301234077
+a "clrjnhe r3, r3, 582"	ec3301234077
+a "crjl r3, r3, 582"	ec3301234076
+a "crjnhe r3, r3, 582"	ec3301234076
+a "clfitl r3, 165"	ec3000a54073
+a "clfitnhe r3, 165"	ec3000a54073
+a "citl r3, 165"	ec3000a54072
+a "citnhe r3, 165"	ec3000a54072
+a "clgitl r3, 165"	ec3000a54071
+a "clgitnhe r3, 165"	ec3000a54071
+a "cgitl r3, 165"	ec3000a54070
+a "cgitnhe r3, 165"	ec3000a54070
+a "clgrjl r3, r3, 582"	ec3301234065
+a "clgrjnhe r3, r3, 582"	ec3301234065
+a "cgrjl r3, r3, 582"	ec3301234064
+a "cgrjnhe r3, r3, 582"	ec3301234064
+a "clrbh r3, r3, 291(r7)"	ec33712320f7
+a "clrbnle r3, r3, 291(r7)"	ec33712320f7
+a "crbh r3, r3, 291(r7)"	ec33712320f6
+a "crbnle r3, r3, 291(r7)"	ec33712320f6
+a "clgrbh r3, r3, 291(r7)"	ec33712320e5
+a "clgrbnle r3, r3, 291(r7)"	ec33712320e5
+a "cgrbh r3, r3, 291(r7)"	ec33712320e4
+a "cgrbnle r3, r3, 291(r7)"	ec33712320e4
+a "clrjh r3, r3, 582"	ec3301232077
+a "clrjnle r3, r3, 582"	ec3301232077
+a "crjh r3, r3, 582"	ec3301232076
+a "crjnle r3, r3, 582"	ec3301232076
+a "clfith r3, 165"	ec3000a52073
+a "clfitnle r3, 165"	ec3000a52073
+a "cith r3, 165"	ec3000a52072
+a "citnle r3, 165"	ec3000a52072
+a "clgith r3, 165"	ec3000a52071
+a "clgitnle r3, 165"	ec3000a52071
+a "cgith r3, 165"	ec3000a52070
+a "cgitnle r3, 165"	ec3000a52070
+a "clgrjh r3, r3, 582"	ec3301232065
+a "clgrjnle r3, r3, 582"	ec3301232065
+a "cgrjh r3, r3, 582"	ec3301232064
+a "cgrjnle r3, r3, 582"	ec3301232064
+a "clib r3, 165, 5, 291(r7)"	ec357123a5ff
+a "cib r3, 165, 5, 291(r7)"	ec357123a5fe
+a "clgib r3, 165, 5, 291(r7)"	ec357123a5fd
+a "cgib r3, 165, 5, 291(r7)"	ec357123a5fc
+a "clrb r3, r3, 5, 291(r7)"	ec33712350f7
+a "crb r3, r3, 5, 291(r7)"	ec33712350f6
+a "clgrb r3, r3, 5, 291(r7)"	ec33712350e5
+a "cgrb r3, r3, 5, 291(r7)"	ec33712350e4
+a "alghsik r3, r3, 165"	ec3300a500db
+a "alhsik r3, r3, 165"	ec3300a500da
+a "aghik r3, r3, 165"	ec3300a500d9
+a "ahik r3, r3, 165"	ec3300a500d8
+a "clij r3, 165, 5, 582"	ec350123a57f
+a "cij r3, 165, 5, 582"	ec350123a57e
+a "clgij r3, 165, 5, 582"	ec350123a57d
+a "cgij r3, 165, 5, 582"	ec350123a57c
+a "clrj r3, r3, 5, 582"	ec3301235077
+a "crj r3, r3, 5, 582"	ec3301235076
+a "clfit r3, 165, 5"	ec3000a55073
+a "cit r3, 165, 5"	ec3000a55072
+a "clgit r3, 165, 5"	ec3000a55071
+a "cgit r3, 165, 5"	ec3000a55070
+a "clgrj r3, r3, 5, 582"	ec3301235065
+a "cgrj r3, r3, 5, 582"	ec3301235064
+a "risbhg r3, r3, 165, 165, 165"	ec33a5a5a55d
+a "risbgn r3, r3, 165, 165, 165"	ec33a5a5a559
+a "rxsbg r3, r3, 165, 165, 165"	ec33a5a5a557
+a "rosbg r3, r3, 165, 165, 165"	ec33a5a5a556
+a "risbg r3, r3, 165, 165, 165"	ec33a5a5a555
+a "rnsbg r3, r3, 165, 165, 165"	ec33a5a5a554
+a "risblg r3, r3, 165, 165, 165"	ec33a5a5a551
+a "lochhi r3, 165, 5"	ec3500a5004e
+a "locghi r3, 165, 5"	ec3500a50046
+a "brxlg r3, r3, 582"	ec3301230045
+a "jxleg r3, r3, 582"	ec3301230045
+a "brxhg r3, r3, 582"	ec3301230044
+a "jxhg r3, r3, 582"	ec3301230044
+a "lochi r3, 165, 5"	ec3500a50042
+a "stocno r3, 74565(r7)"	eb3e734512f3
+a "locno r3, 74565(r7)"	eb3e734512f2
+a "stocgno r3, 74565(r7)"	eb3e734512e3
+a "locgno r3, 74565(r7)"	eb3e734512e2
+a "stocfhno r3, 74565(r7)"	eb3e734512e1
+a "locfhno r3, 74565(r7)"	eb3e734512e0
+a "stocnh r3, 74565(r7)"	eb3d734512f3
+a "stocnp r3, 74565(r7)"	eb3d734512f3
+a "locnh r3, 74565(r7)"	eb3d734512f2
+a "locnp r3, 74565(r7)"	eb3d734512f2
+a "stocgnh r3, 74565(r7)"	eb3d734512e3
+a "stocgnp r3, 74565(r7)"	eb3d734512e3
+a "locgnh r3, 74565(r7)"	eb3d734512e2
+a "locgnp r3, 74565(r7)"	eb3d734512e2
+a "stocfhnh r3, 74565(r7)"	eb3d734512e1
+a "stocfhnp r3, 74565(r7)"	eb3d734512e1
+a "locfhnh r3, 74565(r7)"	eb3d734512e0
+a "locfhnp r3, 74565(r7)"	eb3d734512e0
+a "stocle r3, 74565(r7)"	eb3c734512f3
+a "locle r3, 74565(r7)"	eb3c734512f2
+a "stocgle r3, 74565(r7)"	eb3c734512e3
+a "locgle r3, 74565(r7)"	eb3c734512e2
+a "stocfhle r3, 74565(r7)"	eb3c734512e1
+a "locfhle r3, 74565(r7)"	eb3c734512e0
+a "clgtnh r3, 74565(r7)"	eb3c7345122b
+a "clgtle r3, 74565(r7)"	eb3c7345122b
+a "cltnh r3, 74565(r7)"	eb3c73451223
+a "cltle r3, 74565(r7)"	eb3c73451223
+a "stocnl r3, 74565(r7)"	eb3b734512f3
+a "stocnm r3, 74565(r7)"	eb3b734512f3
+a "locnl r3, 74565(r7)"	eb3b734512f2
+a "locnm r3, 74565(r7)"	eb3b734512f2
+a "stocgnl r3, 74565(r7)"	eb3b734512e3
+a "stocgnm r3, 74565(r7)"	eb3b734512e3
+a "locgnl r3, 74565(r7)"	eb3b734512e2
+a "locgnm r3, 74565(r7)"	eb3b734512e2
+a "stocfhnl r3, 74565(r7)"	eb3b734512e1
+a "stocfhnm r3, 74565(r7)"	eb3b734512e1
+a "locfhnl r3, 74565(r7)"	eb3b734512e0
+a "locfhnm r3, 74565(r7)"	eb3b734512e0
+a "stoche r3, 74565(r7)"	eb3a734512f3
+a "loche r3, 74565(r7)"	eb3a734512f2
+a "stocghe r3, 74565(r7)"	eb3a734512e3
+a "locghe r3, 74565(r7)"	eb3a734512e2
+a "stocfhhe r3, 74565(r7)"	eb3a734512e1
+a "locfhhe r3, 74565(r7)"	eb3a734512e0
+a "clgtnl r3, 74565(r7)"	eb3a7345122b
+a "clgthe r3, 74565(r7)"	eb3a7345122b
+a "cltnl r3, 74565(r7)"	eb3a73451223
+a "clthe r3, 74565(r7)"	eb3a73451223
+a "stocnlh r3, 74565(r7)"	eb39734512f3
+a "locnlh r3, 74565(r7)"	eb39734512f2
+a "stocgnlh r3, 74565(r7)"	eb39734512e3
+a "locgnlh r3, 74565(r7)"	eb39734512e2
+a "stocfhnlh r3, 74565(r7)"	eb39734512e1
+a "locfhnlh r3, 74565(r7)"	eb39734512e0
+a "stoce r3, 74565(r7)"	eb38734512f3
+a "stocz r3, 74565(r7)"	eb38734512f3
+a "loce r3, 74565(r7)"	eb38734512f2
+a "locz r3, 74565(r7)"	eb38734512f2
+a "stocge r3, 74565(r7)"	eb38734512e3
+a "stocgz r3, 74565(r7)"	eb38734512e3
+a "locge r3, 74565(r7)"	eb38734512e2
+a "locgz r3, 74565(r7)"	eb38734512e2
+a "stocfhe r3, 74565(r7)"	eb38734512e1
+a "stocfhz r3, 74565(r7)"	eb38734512e1
+a "locfhe r3, 74565(r7)"	eb38734512e0
+a "locfhz r3, 74565(r7)"	eb38734512e0
+a "clgte r3, 74565(r7)"	eb387345122b
+a "clgtnlh r3, 74565(r7)"	eb387345122b
+a "clte r3, 74565(r7)"	eb3873451223
+a "cltnlh r3, 74565(r7)"	eb3873451223
+a "stocne r3, 74565(r7)"	eb37734512f3
+a "stocnz r3, 74565(r7)"	eb37734512f3
+a "locne r3, 74565(r7)"	eb37734512f2
+a "locnz r3, 74565(r7)"	eb37734512f2
+a "stocgne r3, 74565(r7)"	eb37734512e3
+a "stocgnz r3, 74565(r7)"	eb37734512e3
+a "locgne r3, 74565(r7)"	eb37734512e2
+a "locgnz r3, 74565(r7)"	eb37734512e2
+a "stocfhne r3, 74565(r7)"	eb37734512e1
+a "stocfhnz r3, 74565(r7)"	eb37734512e1
+a "locfhne r3, 74565(r7)"	eb37734512e0
+a "locfhnz r3, 74565(r7)"	eb37734512e0
+a "stoclh r3, 74565(r7)"	eb36734512f3
+a "loclh r3, 74565(r7)"	eb36734512f2
+a "stocglh r3, 74565(r7)"	eb36734512e3
+a "locglh r3, 74565(r7)"	eb36734512e2
+a "stocfhlh r3, 74565(r7)"	eb36734512e1
+a "locfhlh r3, 74565(r7)"	eb36734512e0
+a "clgtne r3, 74565(r7)"	eb367345122b
+a "clgtlh r3, 74565(r7)"	eb367345122b
+a "cltne r3, 74565(r7)"	eb3673451223
+a "cltlh r3, 74565(r7)"	eb3673451223
+a "stocnhe r3, 74565(r7)"	eb35734512f3
+a "locnhe r3, 74565(r7)"	eb35734512f2
+a "stocgnhe r3, 74565(r7)"	eb35734512e3
+a "locgnhe r3, 74565(r7)"	eb35734512e2
+a "stocfhnhe r3, 74565(r7)"	eb35734512e1
+a "locfhnhe r3, 74565(r7)"	eb35734512e0
+a "stocl r3, 74565(r7)"	eb34734512f3
+a "stocm r3, 74565(r7)"	eb34734512f3
+a "locl r3, 74565(r7)"	eb34734512f2
+a "locm r3, 74565(r7)"	eb34734512f2
+a "stocgl r3, 74565(r7)"	eb34734512e3
+a "stocgm r3, 74565(r7)"	eb34734512e3
+a "locgl r3, 74565(r7)"	eb34734512e2
+a "locgm r3, 74565(r7)"	eb34734512e2
+a "stocfhl r3, 74565(r7)"	eb34734512e1
+a "stocfhm r3, 74565(r7)"	eb34734512e1
+a "locfhl r3, 74565(r7)"	eb34734512e0
+a "locfhm r3, 74565(r7)"	eb34734512e0
+a "clgtl r3, 74565(r7)"	eb347345122b
+a "clgtnhe r3, 74565(r7)"	eb347345122b
+a "cltl r3, 74565(r7)"	eb3473451223
+a "cltnhe r3, 74565(r7)"	eb3473451223
+a "stocnle r3, 74565(r7)"	eb33734512f3
+a "locnle r3, 74565(r7)"	eb33734512f2
+a "stocgnle r3, 74565(r7)"	eb33734512e3
+a "locgnle r3, 74565(r7)"	eb33734512e2
+a "stocfhnle r3, 74565(r7)"	eb33734512e1
+a "locfhnle r3, 74565(r7)"	eb33734512e0
+a "stoch r3, 74565(r7)"	eb32734512f3
+a "stocp r3, 74565(r7)"	eb32734512f3
+a "loch r3, 74565(r7)"	eb32734512f2
+a "locp r3, 74565(r7)"	eb32734512f2
+a "stocgh r3, 74565(r7)"	eb32734512e3
+a "stocgp r3, 74565(r7)"	eb32734512e3
+a "locgh r3, 74565(r7)"	eb32734512e2
+a "locgp r3, 74565(r7)"	eb32734512e2
+a "stocfhh r3, 74565(r7)"	eb32734512e1
+a "stocfhp r3, 74565(r7)"	eb32734512e1
+a "locfhh r3, 74565(r7)"	eb32734512e0
+a "locfhp r3, 74565(r7)"	eb32734512e0
+a "clgth r3, 74565(r7)"	eb327345122b
+a "clgtnle r3, 74565(r7)"	eb327345122b
+a "clth r3, 74565(r7)"	eb3273451223
+a "cltnle r3, 74565(r7)"	eb3273451223
+a "stoco r3, 74565(r7)"	eb31734512f3
+a "loco r3, 74565(r7)"	eb31734512f2
+a "stocgo r3, 74565(r7)"	eb31734512e3
+a "locgo r3, 74565(r7)"	eb31734512e2
+a "stocfho r3, 74565(r7)"	eb31734512e1
+a "locfho r3, 74565(r7)"	eb31734512e0
+a "laal r3, r3, 74565(r7)"	eb33734512fa
+a "laa r3, r3, 74565(r7)"	eb33734512f8
+a "lax r3, r3, 74565(r7)"	eb33734512f7
+a "lao r3, r3, 74565(r7)"	eb33734512f6
+a "lan r3, r3, 74565(r7)"	eb33734512f4
+a "stoc r3, 74565(r7), 5"	eb35734512f3
+a "loc r3, 74565(r7), 5"	eb35734512f2
+a "laalg r3, r3, 74565(r7)"	eb33734512ea
+a "laag r3, r3, 74565(r7)"	eb33734512e8
+a "laxg r3, r3, 74565(r7)"	eb33734512e7
+a "laog r3, r3, 74565(r7)"	eb33734512e6
+a "lang r3, r3, 74565(r7)"	eb33734512e4
+a "stocg r3, 74565(r7), 5"	eb35734512e3
+a "locg r3, 74565(r7), 5"	eb35734512e2
+a "stocfh r3, 74565(r7), 5"	eb35734512e1
+a "locfh r3, 74565(r7), 5"	eb35734512e0
+a "sllk r3, r3, 74565(r7)"	eb33734512df
+a "srlk r3, r3, 74565(r7)"	eb33734512de
+a "slak r3, r3, 74565(r7)"	eb33734512dd
+a "srak r3, r3, 74565(r7)"	eb33734512dc
+a "tp 291(6,r7)"	eb50712300c0
+a "stamy a3, a3, 74565(r7)"	eb337345129b
+a "lamy a3, a3, 74565(r7)"	eb337345129a
+a "lmy r3, r3, 74565(r7)"	eb3373451298
+a "lmh r3, r3, 74565(r7)"	eb3373451296
+a "lmh r3, r3, 291(r7)"	eb3371230096
+a "stmy r3, r3, 74565(r7)"	eb3373451290
+a "clclu r3, r3, 74565(r7)"	eb337345128f
+a "mvclu r2, r2, 74565(r7)"	eb227345128e
+a "mvclu r2, r2, 291(r7)"	eb227123008e
+a "icmy r3, 5, 74565(r7)"	eb3573451281
+a "icmh r3, 5, 74565(r7)"	eb3573451280
+a "icmh r3, 5, 291(r7)"	eb3571230080
+a "algsi 74565(r7), 165"	eba57345127e
+a "agsi 74565(r7), 165"	eba57345127a
+a "alsi 74565(r7), 165"	eba57345126e
+a "asi 74565(r7), 165"	eba57345126a
+a "xiy 74565(r7), 165"	eba573451257
+a "oiy 74565(r7), 165"	eba573451256
+a "cliy 74565(r7), 165"	eba573451255
+a "niy 74565(r7), 165"	eba573451254
+a "mviy 74565(r7), 165"	eba573451252
+a "tmy 74565(r7), 165"	eba573451251
+a "ecag r3, r3, 74565(r7)"	eb337345124c
+a "bxleg r3, r3, 74565(r7)"	eb3373451245
+a "bxleg r3, r3, 291(r7)"	eb3371230045
+a "bxhg r3, r3, 74565(r7)"	eb3373451244
+a "bxhg r3, r3, 291(r7)"	eb3371230044
+a "cdsg r2, r2, 74565(r7)"	eb227345123e
+a "cdsg r2, r2, 291(r7)"	eb227123003e
+a "cdsy r2, r2, 74565(r7)"	eb2273451231
+a "csg r3, r3, 74565(r7)"	eb3373451230
+a "csg r3, r3, 291(r7)"	eb3371230030
+a "lctlg c3, c3, 74565(r7)"	eb337345122f
+a "lctlg c3, c3, 291(r7)"	eb337123002f
+a "stcmy r3, 5, 74565(r7)"	eb357345122d
+a "stcmh r3, 5, 74565(r7)"	eb357345122c
+a "stcmh r3, 5, 291(r7)"	eb357123002c
+a "clgt r3, 5, 74565(r7)"	eb357345122b
+a "stmh r3, r3, 74565(r7)"	eb3373451226
+a "stmh r3, r3, 291(r7)"	eb3371230026
+a "stctg c3, c3, 74565(r7)"	eb3373451225
+a "stctg c3, c3, 291(r7)"	eb3371230025
+a "stmg r3, r3, 74565(r7)"	eb3373451224
+a "stmg r3, r3, 291(r7)"	eb3371230024
+a "clt r3, 5, 74565(r7)"	eb3573451223
+a "clmy r3, 5, 74565(r7)"	eb3573451221
+a "clmh r3, 5, 74565(r7)"	eb3573451220
+a "clmh r3, 5, 291(r7)"	eb3571230020
+a "rll r3, r3, 74565(r7)"	eb337345121d
+a "rll r3, r3, 291(r7)"	eb337123001d
+a "rllg r3, r3, 74565(r7)"	eb337345121c
+a "rllg r3, r3, 291(r7)"	eb337123001c
+a "csy r3, r3, 74565(r7)"	eb3373451214
+a "tracg r3, r3, 74565(r7)"	eb337345120f
+a "tracg r3, r3, 291(r7)"	eb337123000f
+a "sllg r3, r3, 74565(r7)"	eb337345120d
+a "sllg r3, r3, 291(r7)"	eb337123000d
+a "srlg r3, r3, 74565(r7)"	eb337345120c
+a "srlg r3, r3, 291(r7)"	eb337123000c
+a "slag r3, r3, 74565(r7)"	eb337345120b
+a "slag r3, r3, 291(r7)"	eb337123000b
+a "srag r3, r3, 74565(r7)"	eb337345120a
+a "srag r3, r3, 291(r7)"	eb337123000a
+a "lmg r3, r3, 74565(r7)"	eb3373451204
+a "lmg r3, r3, 291(r7)"	eb3371230004
+a "unpka 291(6,r7), 291(r7)"	ea0571237123
+a "pka 291(r7), 291(6,r7)"	e90571237123
+a "mvcin 291(6,r7), 291(r7)"	e80571237123
+a "vone v3"	e730ffff0044
+a "wfnmaxb v3, v3, v3, v3"	e7333408309f
+a "wfnmsxb v3, v3, v3, v3"	e7333408309e
+a "wfmaxb v3, v3, v3, v3"	e7333408308f
+a "wfmsxb v3, v3, v3, v3"	e7333408308e
+a "vsbiq v3, v3, v3, v3"	e733340030bf
+a "vsbcbiq v3, v3, v3, v3"	e733340030bd
+a "vacq v3, v3, v3, v3"	e733340030bb
+a "vacccq v3, v3, v3, v3"	e733340030b9
+a "wfnmadb v3, v3, v3, v3"	e7333308309f
+a "wfnmsdb v3, v3, v3, v3"	e7333308309e
+a "wfmadb v3, v3, v3, v3"	e7333308308f
+a "wfmsdb v3, v3, v3, v3"	e7333308308e
+a "vgfmag v3, v3, v3, v3"	e733330030bc
+a "vmslg v3, v3, v3, v3, 5"	e733335030b8
+a "vfnmadb v3, v3, v3, v3"	e7333300309f
+a "vfnmsdb v3, v3, v3, v3"	e7333300309e
+a "vfmadb v3, v3, v3, v3"	e7333300308f
+a "vfmsdb v3, v3, v3, v3"	e7333300308e
+a "vstrczfs v3, v3, v3, v3, 5"	e7333270308a
+a "vstrszf v3, v3, v3, v3"	e7333220308b
+a "vstrczf v3, v3, v3, v3, 5"	e7333270308a
+a "vstrcfs v3, v3, v3, v3, 5"	e7333250308a
+a "wfnmasb v3, v3, v3, v3"	e7333208309f
+a "wfnmssb v3, v3, v3, v3"	e7333208309e
+a "wfmasb v3, v3, v3, v3"	e7333208308f
+a "wfmssb v3, v3, v3, v3"	e7333208308e
+a "vgfmaf v3, v3, v3, v3"	e733320030bc
+a "vmaof v3, v3, v3, v3"	e733320030af
+a "vmaef v3, v3, v3, v3"	e733320030ae
+a "vmalof v3, v3, v3, v3"	e733320030ad
+a "vmalef v3, v3, v3, v3"	e733320030ac
+a "vmahf v3, v3, v3, v3"	e733320030ab
+a "vmalf v3, v3, v3, v3"	e733320030aa
+a "vmalhf v3, v3, v3, v3"	e733320030a9
+a "vfnmasb v3, v3, v3, v3"	e7333200309f
+a "vfnmssb v3, v3, v3, v3"	e7333200309e
+a "vfmasb v3, v3, v3, v3"	e7333200308f
+a "vfmssb v3, v3, v3, v3"	e7333200308e
+a "vstrsf v3, v3, v3, v3, 5"	e7333250308b
+a "vstrcf v3, v3, v3, v3, 5"	e7333250308a
+a "vstrczhs v3, v3, v3, v3, 5"	e7333170308a
+a "vstrszh v3, v3, v3, v3"	e7333120308b
+a "vstrczh v3, v3, v3, v3, 5"	e7333170308a
+a "vstrchs v3, v3, v3, v3, 5"	e7333150308a
+a "vgfmah v3, v3, v3, v3"	e733310030bc
+a "vmaoh v3, v3, v3, v3"	e733310030af
+a "vmaeh v3, v3, v3, v3"	e733310030ae
+a "vmaloh v3, v3, v3, v3"	e733310030ad
+a "vmaleh v3, v3, v3, v3"	e733310030ac
+a "vmahh v3, v3, v3, v3"	e733310030ab
+a "vmalhw v3, v3, v3, v3"	e733310030aa
+a "vmalhh v3, v3, v3, v3"	e733310030a9
+a "vstrsh v3, v3, v3, v3, 5"	e7333150308b
+a "vstrch v3, v3, v3, v3, 5"	e7333150308a
+a "vfaezfs v3, v3, v3, 5"	e73330702082
+a "vfenezfs v3, v3, v3"	e73330302081
+a "vfeezfs v3, v3, v3"	e73330302080
+a "vfaezhs v3, v3, v3, 5"	e73330701082
+a "vfenezhs v3, v3, v3"	e73330301081
+a "vfeezhs v3, v3, v3"	e73330301080
+a "vstrczbs v3, v3, v3, v3, 5"	e7333070308a
+a "vfaezbs v3, v3, v3, 5"	e73330700082
+a "vfenezbs v3, v3, v3"	e73330300081
+a "vfeezbs v3, v3, v3"	e73330300080
+a "wflpxb v3, v3"	e733002840cc
+a "wflpdb v3, v3"	e733002830cc
+a "wflpsb v3, v3"	e733002820cc
+a "vflpdb v3, v3"	e733002030cc
+a "vflpsb v3, v3"	e733002020cc
+a "vfaezf v3, v3, v3, 5"	e73330702082
+a "vfenezf v3, v3, v3"	e73330202081
+a "vfeezf v3, v3, v3"	e73330202080
+a "vfaezh v3, v3, v3, 5"	e73330701082
+a "vfenezh v3, v3, v3"	e73330201081
+a "vfeezh v3, v3, v3"	e73330201080
+a "vstrszb v3, v3, v3, v3"	e7333020308b
+a "vstrczb v3, v3, v3, v3, 5"	e7333070308a
+a "vfaezb v3, v3, v3, 5"	e73330700082
+a "vfenezb v3, v3, v3"	e73330200081
+a "vfeezb v3, v3, v3"	e73330200080
+a "wfkhxbs v3, v3, v3"	e733301c40eb
+a "wfkhexbs v3, v3, v3"	e733301c40ea
+a "wfkexbs v3, v3, v3"	e733301c40e8
+a "wfkhdbs v3, v3, v3"	e733301c30eb
+a "wfkhedbs v3, v3, v3"	e733301c30ea
+a "wfkedbs v3, v3, v3"	e733301c30e8
+a "wfkhsbs v3, v3, v3"	e733301c20eb
+a "wfkhesbs v3, v3, v3"	e733301c20ea
+a "wfkesbs v3, v3, v3"	e733301c20e8
+a "wfchxbs v3, v3, v3"	e733301840eb
+a "wfchexbs v3, v3, v3"	e733301840ea
+a "wfcexbs v3, v3, v3"	e733301840e8
+a "wflnxb v3, v3"	e733001840cc
+a "wfchdbs v3, v3, v3"	e733301830eb
+a "wfchedbs v3, v3, v3"	e733301830ea
+a "wfcedbs v3, v3, v3"	e733301830e8
+a "wflndb v3, v3"	e733001830cc
+a "wfchsbs v3, v3, v3"	e733301820eb
+a "wfchesbs v3, v3, v3"	e733301820ea
+a "wfcesbs v3, v3, v3"	e733301820e8
+a "wflnsb v3, v3"	e733001820cc
+a "vfkhdbs v3, v3, v3"	e733301430eb
+a "vfkhedbs v3, v3, v3"	e733301430ea
+a "vfkedbs v3, v3, v3"	e733301430e8
+a "vfkhsbs v3, v3, v3"	e733301420eb
+a "vfkhesbs v3, v3, v3"	e733301420ea
+a "vfkesbs v3, v3, v3"	e733301420e8
+a "vchgs v3, v3, v3"	e733301030fb
+a "vchlgs v3, v3, v3"	e733301030f9
+a "vceqgs v3, v3, v3"	e733301030f8
+a "vfchdbs v3, v3, v3"	e733301030eb
+a "vfchedbs v3, v3, v3"	e733301030ea
+a "vfcedbs v3, v3, v3"	e733301030e8
+a "vflndb v3, v3"	e733001030cc
+a "vpksgs v3, v3, v3"	e73330103097
+a "vpklsgs v3, v3, v3"	e73330103095
+a "vchfs v3, v3, v3"	e733301020fb
+a "vchlfs v3, v3, v3"	e733301020f9
+a "vceqfs v3, v3, v3"	e733301020f8
+a "vfchsbs v3, v3, v3"	e733301020eb
+a "vfchesbs v3, v3, v3"	e733301020ea
+a "vfcesbs v3, v3, v3"	e733301020e8
+a "vflnsb v3, v3"	e733001020cc
+a "vpksfs v3, v3, v3"	e73330102097
+a "vpklsfs v3, v3, v3"	e73330102095
+a "vfaefs v3, v3, v3, 5"	e73330502082
+a "vfenefs v3, v3, v3"	e73330102081
+a "vfeefs v3, v3, v3"	e73330102080
+a "vistrfs v3, v3"	e7330010205c
+a "vchhs v3, v3, v3"	e733301010fb
+a "vchlhs v3, v3, v3"	e733301010f9
+a "vceqhs v3, v3, v3"	e733301010f8
+a "vpkshs v3, v3, v3"	e73330101097
+a "vpklshs v3, v3, v3"	e73330101095
+a "vfaehs v3, v3, v3, 5"	e73330501082
+a "vfenehs v3, v3, v3"	e73330101081
+a "vfeehs v3, v3, v3"	e73330101080
+a "vistrhs v3, v3"	e7330010105c
+a "vchbs v3, v3, v3"	e733301000fb
+a "vchlbs v3, v3, v3"	e733301000f9
+a "vceqbs v3, v3, v3"	e733301000f8
+a "vstrcbs v3, v3, v3, v3, 5"	e7333050308a
+a "vfaebs v3, v3, v3, 5"	e73330500082
+a "vfenebs v3, v3, v3"	e73330100081
+a "vfeebs v3, v3, v3"	e73330100080
+a "vistrbs v3, v3"	e7330010005c
+a "wfkhxb v3, v3, v3"	e733300c40eb
+a "wfkhexb v3, v3, v3"	e733300c40ea
+a "wfkexb v3, v3, v3"	e733300c40e8
+a "wfkhdb v3, v3, v3"	e733300c30eb
+a "wfkhedb v3, v3, v3"	e733300c30ea
+a "wfkedb v3, v3, v3"	e733300c30e8
+a "wfkhsb v3, v3, v3"	e733300c20eb
+a "wfkhesb v3, v3, v3"	e733300c20ea
+a "wfkesb v3, v3, v3"	e733300c20e8
+a "wfmaxxb v3, v3, v3, 5"	e733305840ef
+a "wfminxb v3, v3, v3, 5"	e733305840ee
+a "wfchxb v3, v3, v3"	e733300840eb
+a "wfchexb v3, v3, v3"	e733300840ea
+a "wfcexb v3, v3, v3"	e733300840e8
+a "wfmxb v3, v3, v3"	e733300840e7
+a "wfdxb v3, v3, v3"	e733300840e5
+a "wfaxb v3, v3, v3"	e733300840e3
+a "wfsxb v3, v3, v3"	e733300840e2
+a "wfsqxb v3, v3"	e733000840ce
+a "wfpsoxb v3, v3, 5"	e733005840cc
+a "wflcxb v3, v3"	e733000840cc
+a "wfixb v3, v3, 5, 5"	e733005d40c7
+a "wflrx v3, v3, 5, 5"	e733005d40c5
+a "wftcixb v3, v3, 165"	e7330a58404a
+a "wfmaxdb v3, v3, v3, 5"	e733305830ef
+a "wfmindb v3, v3, v3, 5"	e733305830ee
+a "wfchdb v3, v3, v3"	e733300830eb
+a "wfchedb v3, v3, v3"	e733300830ea
+a "wfcedb v3, v3, v3"	e733300830e8
+a "wfmdb v3, v3, v3"	e733300830e7
+a "wfddb v3, v3, v3"	e733300830e5
+a "wfadb v3, v3, v3"	e733300830e3
+a "wfsdb v3, v3, v3"	e733300830e2
+a "wfsqdb v3, v3"	e733000830ce
+a "wfpsodb v3, v3, 5"	e733005830cc
+a "wflcdb v3, v3"	e733000830cc
+a "wfidb v3, v3, 5, 5"	e733005d30c7
+a "wflrd v3, v3, 5, 5"	e733005d30c5
+a "wledb v3, v3, 5, 5"	e733005d30c5
+a "wflld v3, v3"	e733000830c4
+a "wcdgb v3, v3, 5, 5"	e733005d30c3
+a "wcgdb v3, v3, 5, 5"	e733005d30c2
+a "wcdlgb v3, v3, 5, 5"	e733005d30c1
+a "wclgdb v3, v3, 5, 5"	e733005d30c0
+a "wftcidb v3, v3, 165"	e7330a58304a
+a "wfmaxsb v3, v3, v3, 5"	e733305820ef
+a "wfminsb v3, v3, v3, 5"	e733305820ee
+a "wfchsb v3, v3, v3"	e733300820eb
+a "wfchesb v3, v3, v3"	e733300820ea
+a "wfcesb v3, v3, v3"	e733300820e8
+a "wfmsb v3, v3, v3"	e733300820e7
+a "wfdsb v3, v3, v3"	e733300820e5
+a "wfasb v3, v3, v3"	e733300820e3
+a "wfssb v3, v3, v3"	e733300820e2
+a "wfsqsb v3, v3"	e733000820ce
+a "wfpsosb v3, v3, 5"	e733005820cc
+a "wflcsb v3, v3"	e733000820cc
+a "wfisb v3, v3, 5, 5"	e733005d20c7
+a "wflls v3, v3"	e733000820c4
+a "wldeb v3, v3"	e733000820c4
+a "wcefb v3, v3, 5, 5"	e733005d20c3
+a "wcfeb v3, v3, 5, 5"	e733005d20c2
+a "wcelfb v3, v3, 5, 5"	e733005d20c1
+a "wclfeb v3, v3, 5, 5"	e733005d20c0
+a "wftcisb v3, v3, 165"	e7330a58204a
+a "vfkhdb v3, v3, v3"	e733300430eb
+a "vfkhedb v3, v3, v3"	e733300430ea
+a "vfkedb v3, v3, v3"	e733300430e8
+a "vfkhsb v3, v3, v3"	e733300420eb
+a "vfkhesb v3, v3, v3"	e733300420ea
+a "vfkesb v3, v3, v3"	e733300420e8
+a "vllezlf v3, 291(r4,r7)"	e73471236004
+a "vsq v3, v3, v3"	e733300040f7
+a "vscbiq v3, v3, v3"	e733300040f5
+a "vaq v3, v3, v3"	e733300040f3
+a "vaccq v3, v3, v3"	e733300040f1
+a "wfcxb v3, v3"	e733000040cb
+a "wfkxb v3, v3"	e733000040ca
+a "vmxg v3, v3, v3"	e733300030ff
+a "vmng v3, v3, v3"	e733300030fe
+a "vmxlg v3, v3, v3"	e733300030fd
+a "vmnlg v3, v3, v3"	e733300030fc
+a "vchg v3, v3, v3"	e733300030fb
+a "vchlg v3, v3, v3"	e733300030f9
+a "vceqg v3, v3, v3"	e733300030f8
+a "vsg v3, v3, v3"	e733300030f7
+a "vscbig v3, v3, v3"	e733300030f5
+a "vag v3, v3, v3"	e733300030f3
+a "vavgg v3, v3, v3"	e733300030f2
+a "vaccg v3, v3, v3"	e733300030f1
+a "vavglg v3, v3, v3"	e733300030f0
+a "vfmaxdb v3, v3, v3, 5"	e733305030ef
+a "vfmindb v3, v3, v3, 5"	e733305030ee
+a "vfchdb v3, v3, v3"	e733300030eb
+a "vfchedb v3, v3, v3"	e733300030ea
+a "vfcedb v3, v3, v3"	e733300030e8
+a "vfmdb v3, v3, v3"	e733300030e7
+a "vfddb v3, v3, v3"	e733300030e5
+a "vfadb v3, v3, v3"	e733300030e3
+a "vfsdb v3, v3, v3"	e733300030e2
+a "vlpg v3, v3"	e733000030df
+a "vlcg v3, v3"	e733000030de
+a "vecg v3, v3"	e733000030db
+a "veclg v3, v3"	e733000030d9
+a "vfsqdb v3, v3"	e733000030ce
+a "vfpsodb v3, v3, 5"	e733005030cc
+a "vflcdb v3, v3"	e733000030cc
+a "wfcdb v3, v3"	e733000030cb
+a "wfkdb v3, v3"	e733000030ca
+a "vfidb v3, v3, 5, 5"	e733005530c7
+a "vflrd v3, v3, 5, 5"	e733005530c5
+a "vledb v3, v3, 5, 5"	e733005530c5
+a "vcdgb v3, v3, 5, 5"	e733005530c3
+a "vcgdb v3, v3, 5, 5"	e733005530c2
+a "vcdlgb v3, v3, 5, 5"	e733005530c1
+a "vclgdb v3, v3, 5, 5"	e733005530c0
+a "vgfmg v3, v3, v3"	e733300030b4
+a "vpksg v3, v3, v3"	e73330003097
+a "vpklsg v3, v3, v3"	e73330003095
+a "vpkg v3, v3, v3"	e73330003094
+a "vesravg v3, v3, v3"	e7333000307a
+a "vesrlvg v3, v3, v3"	e73330003078
+a "verllvg v3, v3, v3"	e73330003073
+a "verimg v3, v3, v3, 165"	e73330a53072
+a "veslvg v3, v3, v3"	e73330003070
+a "vsumqg v3, v3, v3"	e73330003067
+a "vmrhg v3, v3, v3"	e73330003061
+a "vmrlg v3, v3, v3"	e73330003060
+a "vclzg v3, v3"	e73300003053
+a "vctzg v3, v3"	e73300003052
+a "vpopctg v3, v3"	e73300003050
+a "vrepg v3, v3, 165"	e73300a5304d
+a "vftcidb v3, v3, 165"	e7330a50304a
+a "vgmg v3, 165, 165"	e730a5a53046
+a "vrepig v3, 165"	e73000a53045
+a "vesrag v3, v3, 291(r7)"	e7337123303a
+a "vesrlg v3, v3, 291(r7)"	e73371233038
+a "verllg v3, v3, 291(r7)"	e73371233033
+a "veslg v3, v3, 291(r7)"	e73371233030
+a "vlvgg v3, r3, 291(r7)"	e73371233022
+a "vlgvg r3, v3, 291(r7)"	e73371233021
+a "vlrepg v3, 291(r4,r7)"	e73471233005
+a "vllezg v3, 291(r4,r7)"	e73471233004
+a "vmxf v3, v3, v3"	e733300020ff
+a "vmnf v3, v3, v3"	e733300020fe
+a "vmxlf v3, v3, v3"	e733300020fd
+a "vmnlf v3, v3, v3"	e733300020fc
+a "vchf v3, v3, v3"	e733300020fb
+a "vchlf v3, v3, v3"	e733300020f9
+a "vceqf v3, v3, v3"	e733300020f8
+a "vsf v3, v3, v3"	e733300020f7
+a "vscbif v3, v3, v3"	e733300020f5
+a "vaf v3, v3, v3"	e733300020f3
+a "vavgf v3, v3, v3"	e733300020f2
+a "vaccf v3, v3, v3"	e733300020f1
+a "vavglf v3, v3, v3"	e733300020f0
+a "vfmaxsb v3, v3, v3, 5"	e733305020ef
+a "vfminsb v3, v3, v3, 5"	e733305020ee
+a "vfchsb v3, v3, v3"	e733300020eb
+a "vfchesb v3, v3, v3"	e733300020ea
+a "vfcesb v3, v3, v3"	e733300020e8
+a "vfmsb v3, v3, v3"	e733300020e7
+a "vfdsb v3, v3, v3"	e733300020e5
+a "vfasb v3, v3, v3"	e733300020e3
+a "vfssb v3, v3, v3"	e733300020e2
+a "vlpf v3, v3"	e733000020df
+a "vlcf v3, v3"	e733000020de
+a "vecf v3, v3"	e733000020db
+a "veclf v3, v3"	e733000020d9
+a "vuphf v3, v3"	e733000020d7
+a "vuplf v3, v3"	e733000020d6
+a "vuplhf v3, v3"	e733000020d5
+a "vupllf v3, v3"	e733000020d4
+a "vfsqsb v3, v3"	e733000020ce
+a "vfpsosb v3, v3, 5"	e733005020cc
+a "vflcsb v3, v3"	e733000020cc
+a "wfcsb v3, v3"	e733000020cb
+a "wfksb v3, v3"	e733000020ca
+a "vfisb v3, v3, 5, 5"	e733005520c7
+a "vflls v3, v3"	e733000020c4
+a "vldeb v3, v3"	e733000020c4
+a "vcefb v3, v3, 5, 5"	e733005520c3
+a "vcfeb v3, v3, 5, 5"	e733005520c2
+a "vcelfb v3, v3, 5, 5"	e733005520c1
+a "vclfeb v3, v3, 5, 5"	e733005520c0
+a "vgfmf v3, v3, v3"	e733300020b4
+a "vmof v3, v3, v3"	e733300020a7
+a "vmef v3, v3, v3"	e733300020a6
+a "vmlof v3, v3, v3"	e733300020a5
+a "vmlef v3, v3, v3"	e733300020a4
+a "vmhf v3, v3, v3"	e733300020a3
+a "vmlf v3, v3, v3"	e733300020a2
+a "vmlhf v3, v3, v3"	e733300020a1
+a "vpksf v3, v3, v3"	e73330002097
+a "vpklsf v3, v3, v3"	e73330002095
+a "vpkf v3, v3, v3"	e73330002094
+a "vfaef v3, v3, v3, 5"	e73330502082
+a "vfenef v3, v3, v3, 5"	e73330502081
+a "vfeef v3, v3, v3, 5"	e73330502080
+a "vesravf v3, v3, v3"	e7333000207a
+a "vesrlvf v3, v3, v3"	e73330002078
+a "verllvf v3, v3, v3"	e73330002073
+a "verimf v3, v3, v3, 165"	e73330a52072
+a "veslvf v3, v3, v3"	e73330002070
+a "vsumqf v3, v3, v3"	e73330002067
+a "vsumgf v3, v3, v3"	e73330002065
+a "vmrhf v3, v3, v3"	e73330002061
+a "vmrlf v3, v3, v3"	e73330002060
+a "vsegf v3, v3"	e7330000205f
+a "vistrf v3, v3, 5"	e7330050205c
+a "vclzf v3, v3"	e73300002053
+a "vctzf v3, v3"	e73300002052
+a "vpopctf v3, v3"	e73300002050
+a "vrepf v3, v3, 165"	e73300a5204d
+a "vftcisb v3, v3, 165"	e7330a50204a
+a "vgmf v3, 165, 165"	e730a5a52046
+a "vrepif v3, 165"	e73000a52045
+a "vesraf v3, v3, 291(r7)"	e7337123203a
+a "vesrlf v3, v3, 291(r7)"	e73371232038
+a "verllf v3, v3, 291(r7)"	e73371232033
+a "veslf v3, v3, 291(r7)"	e73371232030
+a "vlvgf v3, r3, 291(r7)"	e73371232022
+a "vlgvf r3, v3, 291(r7)"	e73371232021
+a "vlrepf v3, 291(r4,r7)"	e73471232005
+a "vllezf v3, 291(r4,r7)"	e73471232004
+a "vmxh v3, v3, v3"	e733300010ff
+a "vmnh v3, v3, v3"	e733300010fe
+a "vmxlh v3, v3, v3"	e733300010fd
+a "vmnlh v3, v3, v3"	e733300010fc
+a "vchh v3, v3, v3"	e733300010fb
+a "vchlh v3, v3, v3"	e733300010f9
+a "vceqh v3, v3, v3"	e733300010f8
+a "vsh v3, v3, v3"	e733300010f7
+a "vscbih v3, v3, v3"	e733300010f5
+a "vah v3, v3, v3"	e733300010f3
+a "vavgh v3, v3, v3"	e733300010f2
+a "vacch v3, v3, v3"	e733300010f1
+a "vavglh v3, v3, v3"	e733300010f0
+a "vlph v3, v3"	e733000010df
+a "vlch v3, v3"	e733000010de
+a "vech v3, v3"	e733000010db
+a "veclh v3, v3"	e733000010d9
+a "vuphh v3, v3"	e733000010d7
+a "vuplhw v3, v3"	e733000010d6
+a "vuplhh v3, v3"	e733000010d5
+a "vupllh v3, v3"	e733000010d4
+a "vgfmh v3, v3, v3"	e733300010b4
+a "vmoh v3, v3, v3"	e733300010a7
+a "vmeh v3, v3, v3"	e733300010a6
+a "vmloh v3, v3, v3"	e733300010a5
+a "vmleh v3, v3, v3"	e733300010a4
+a "vmhh v3, v3, v3"	e733300010a3
+a "vmlhw v3, v3, v3"	e733300010a2
+a "vmlhh v3, v3, v3"	e733300010a1
+a "vpksh v3, v3, v3"	e73330001097
+a "vpklsh v3, v3, v3"	e73330001095
+a "vpkh v3, v3, v3"	e73330001094
+a "vfaeh v3, v3, v3, 5"	e73330501082
+a "vfeneh v3, v3, v3, 5"	e73330501081
+a "vfeeh v3, v3, v3, 5"	e73330501080
+a "vesravh v3, v3, v3"	e7333000107a
+a "vesrlvh v3, v3, v3"	e73330001078
+a "verllvh v3, v3, v3"	e73330001073
+a "verimh v3, v3, v3, 165"	e73330a51072
+a "veslvh v3, v3, v3"	e73330001070
+a "vsumgh v3, v3, v3"	e73330001065
+a "vsumh v3, v3, v3"	e73330001064
+a "vmrhh v3, v3, v3"	e73330001061
+a "vmrlh v3, v3, v3"	e73330001060
+a "vsegh v3, v3"	e7330000105f
+a "vistrh v3, v3, 5"	e7330050105c
+a "vclzh v3, v3"	e73300001053
+a "vctzh v3, v3"	e73300001052
+a "vpopcth v3, v3"	e73300001050
+a "vreph v3, v3, 165"	e73300a5104d
+a "vgmh v3, 165, 165"	e730a5a51046
+a "vrepih v3, 165"	e73000a51045
+a "vesrah v3, v3, 291(r7)"	e7337123103a
+a "vesrlh v3, v3, 291(r7)"	e73371231038
+a "verllh v3, v3, 291(r7)"	e73371231033
+a "veslh v3, v3, 291(r7)"	e73371231030
+a "vlvgh v3, r3, 291(r7)"	e73371231022
+a "vlgvh r3, v3, 291(r7)"	e73371231021
+a "vlreph v3, 291(r4,r7)"	e73471231005
+a "vllezh v3, 291(r4,r7)"	e73471231004
+a "vmx v3, v3, v3, 5"	e733300050ff
+a "vmxb v3, v3, v3"	e733300000ff
+a "vmn v3, v3, v3, 5"	e733300050fe
+a "vmnb v3, v3, v3"	e733300000fe
+a "vmxl v3, v3, v3, 5"	e733300050fd
+a "vmxlb v3, v3, v3"	e733300000fd
+a "vmnl v3, v3, v3, 5"	e733300050fc
+a "vmnlb v3, v3, v3"	e733300000fc
+a "vch v3, v3, v3, 5, 5"	e733305050fb
+a "vchb v3, v3, v3"	e733300000fb
+a "vchl v3, v3, v3, 5, 5"	e733305050f9
+a "vchlb v3, v3, v3"	e733300000f9
+a "vceq v3, v3, v3, 5, 5"	e733305050f8
+a "vceqb v3, v3, v3"	e733300000f8
+a "vs v3, v3, v3, 5"	e733300050f7
+a "vsb v3, v3, v3"	e733300000f7
+a "vscbi v3, v3, v3, 5"	e733300050f5
+a "vscbib v3, v3, v3"	e733300000f5
+a "va v3, v3, v3, 5"	e733300050f3
+a "vab v3, v3, v3"	e733300000f3
+a "vavg v3, v3, v3, 5"	e733300050f2
+a "vavgb v3, v3, v3"	e733300000f2
+a "vacc v3, v3, v3, 5"	e733300050f1
+a "vaccb v3, v3, v3"	e733300000f1
+a "vavgl v3, v3, v3, 5"	e733300050f0
+a "vavglb v3, v3, v3"	e733300000f0
+a "vfmax v3, v3, v3, 5, 5, 5"	e733305550ef
+a "vfmin v3, v3, v3, 5, 5, 5"	e733305550ee
+a "vfch v3, v3, v3, 5, 5, 5"	e733305550eb
+a "vfche v3, v3, v3, 5, 5, 5"	e733305550ea
+a "vfce v3, v3, v3, 5, 5, 5"	e733305550e8
+a "vfm v3, v3, v3, 5, 5"	e733300550e7
+a "vfd v3, v3, v3, 5, 5"	e733300550e5
+a "vfa v3, v3, v3, 5, 5"	e733300550e3
+a "vfs v3, v3, v3, 5, 5"	e733300550e2
+a "vlp v3, v3, 5"	e733000050df
+a "vlpb v3, v3"	e733000000df
+a "vlc v3, v3, 5"	e733000050de
+a "vlcb v3, v3"	e733000000de
+a "vec v3, v3, 5"	e733000050db
+a "vecb v3, v3"	e733000000db
+a "vecl v3, v3, 5"	e733000050d9
+a "veclb v3, v3"	e733000000d9
+a "vtm v3, v3"	e733000000d8
+a "vuph v3, v3, 5"	e733000050d7
+a "vuphb v3, v3"	e733000000d7
+a "vupl v3, v3, 5"	e733000050d6
+a "vuplb v3, v3"	e733000000d6
+a "vuplh v3, v3, 5"	e733000050d5
+a "vuplhb v3, v3"	e733000000d5
+a "vupll v3, v3, 5"	e733000050d4
+a "vupllb v3, v3"	e733000000d4
+a "vfsq v3, v3, 5, 5"	e733000550ce
+a "vfpso v3, v3, 5, 5, 5"	e733005550cc
+a "wfc v3, v3, 5, 5"	e733000550cb
+a "wfk v3, v3, 5, 5"	e733000550ca
+a "vfi v3, v3, 5, 5, 5"	e733005550c7
+a "vflr v3, v3, 5, 5, 5"	e733005550c5
+a "vled v3, v3, 5, 5, 5"	e733005550c5
+a "vfll v3, v3, 5, 5"	e733000550c4
+a "vlde v3, v3, 5, 5"	e733000550c4
+a "vcfps v3, v3, 5, 5, 5"	e733005550c3
+a "vcdg v3, v3, 5, 5, 5"	e733005550c3
+a "vcsfp v3, v3, 5, 5, 5"	e733005550c2
+a "vcgd v3, v3, 5, 5, 5"	e733005550c2
+a "vcfpl v3, v3, 5, 5, 5"	e733005550c1
+a "vcdlg v3, v3, 5, 5, 5"	e733005550c1
+a "vclfp v3, v3, 5, 5, 5"	e733005550c0
+a "vclgd v3, v3, 5, 5, 5"	e733005550c0
+a "vsbi v3, v3, v3, v3, 5"	e733350030bf
+a "vsbcbi v3, v3, v3, v3, 5"	e733350030bd
+a "vgfma v3, v3, v3, v3, 5"	e733350030bc
+a "vgfmab v3, v3, v3, v3"	e733300030bc
+a "vac v3, v3, v3, v3, 5"	e733350030bb
+a "vaccc v3, v3, v3, v3, 5"	e733350030b9
+a "vmsl v3, v3, v3, v3, 5, 5"	e733355030b8
+a "vgfm v3, v3, v3, 5"	e733300050b4
+a "vgfmb v3, v3, v3"	e733300000b4
+a "vmao v3, v3, v3, v3, 5"	e733350030af
+a "vmaob v3, v3, v3, v3"	e733300030af
+a "vmae v3, v3, v3, v3, 5"	e733350030ae
+a "vmaeb v3, v3, v3, v3"	e733300030ae
+a "vmalo v3, v3, v3, v3, 5"	e733350030ad
+a "vmalob v3, v3, v3, v3"	e733300030ad
+a "vmale v3, v3, v3, v3, 5"	e733350030ac
+a "vmaleb v3, v3, v3, v3"	e733300030ac
+a "vmah v3, v3, v3, v3, 5"	e733350030ab
+a "vmahb v3, v3, v3, v3"	e733300030ab
+a "vmal v3, v3, v3, v3, 5"	e733350030aa
+a "vmalb v3, v3, v3, v3"	e733300030aa
+a "vmalh v3, v3, v3, v3, 5"	e733350030a9
+a "vmalhb v3, v3, v3, v3"	e733300030a9
+a "vmo v3, v3, v3, 5"	e733300050a7
+a "vmob v3, v3, v3"	e733300000a7
+a "vme v3, v3, v3, 5"	e733300050a6
+a "vmeb v3, v3, v3"	e733300000a6
+a "vmlo v3, v3, v3, 5"	e733300050a5
+a "vmlob v3, v3, v3"	e733300000a5
+a "vmle v3, v3, v3, 5"	e733300050a4
+a "vmleb v3, v3, v3"	e733300000a4
+a "vmh v3, v3, v3, 5"	e733300050a3
+a "vmhb v3, v3, v3"	e733300000a3
+a "vml v3, v3, v3, 5"	e733300050a2
+a "vmlb v3, v3, v3"	e733300000a2
+a "vmlh v3, v3, v3, 5"	e733300050a1
+a "vmlhb v3, v3, v3"	e733300000a1
+a "vfnma v3, v3, v3, v3, 5, 5"	e7333505309f
+a "vfnms v3, v3, v3, v3, 5, 5"	e7333505309e
+a "vpks v3, v3, v3, 5, 5"	e73330505097
+a "vpkls v3, v3, v3, 5, 5"	e73330505095
+a "vpk v3, v3, v3, 5"	e73330005094
+a "vfma v3, v3, v3, v3, 5, 5"	e7333505308f
+a "vfms v3, v3, v3, v3, 5, 5"	e7333505308e
+a "vsel v3, v3, v3, v3"	e7333000308d
+a "vperm v3, v3, v3, v3"	e7333000308c
+a "vstrs v3, v3, v3, v3, 5, 5"	e7333550308b
+a "vstrsb v3, v3, v3, v3, 5"	e7333050308b
+a "vstrc v3, v3, v3, v3, 5, 5"	e7333550308a
+a "vstrcb v3, v3, v3, v3, 5"	e7333050308a
+a "vsrd v3, v3, v3, 165"	e73330a50087
+a "vsld v3, v3, v3, 165"	e73330a50086
+a "vbperm v3, v3, v3"	e73330000085
+a "vpdi v3, v3, v3, 5"	e73330005084
+a "vfae v3, v3, v3, 5, 5"	e73330505082
+a "vfaeb v3, v3, v3, 5"	e73330500082
+a "vfene v3, v3, v3, 5, 5"	e73330505081
+a "vfeneb v3, v3, v3, 5"	e73330500081
+a "vfee v3, v3, v3, 5, 5"	e73330505080
+a "vfeeb v3, v3, v3, 5"	e73330500080
+a "vsrab v3, v3, v3"	e7333000007f
+a "vsra v3, v3, v3"	e7333000007e
+a "vsrlb v3, v3, v3"	e7333000007d
+a "vsrl v3, v3, v3"	e7333000007c
+a "vesrav v3, v3, v3, 5"	e7333000507a
+a "vesravb v3, v3, v3"	e7333000007a
+a "vesrlv v3, v3, v3, 5"	e73330005078
+a "vesrlvb v3, v3, v3"	e73330000078
+a "vsldb v3, v3, v3, 165"	e73330a50077
+a "vslb v3, v3, v3"	e73330000075
+a "vsl v3, v3, v3"	e73330000074
+a "verllv v3, v3, v3, 5"	e73330005073
+a "verllvb v3, v3, v3"	e73330000073
+a "verim v3, v3, v3, 165, 5"	e73330a55072
+a "verimb v3, v3, v3, 165"	e73330a50072
+a "veslv v3, v3, v3, 5"	e73330005070
+a "veslvb v3, v3, v3"	e73330000070
+a "voc v3, v3, v3"	e7333000006f
+a "vnn v3, v3, v3"	e7333000006e
+a "vx v3, v3, v3"	e7333000006d
+a "vnx v3, v3, v3"	e7333000006c
+a "vno v3, v3, v3"	e7333000006b
+a "vnot v3, v3"	e7330000006b
+a "vo v3, v3, v3"	e7333000006a
+a "vnc v3, v3, v3"	e73330000069
+a "vn v3, v3, v3"	e73330000068
+a "vsumq v3, v3, v3, 5"	e73330005067
+a "vcksm v3, v3, v3"	e73330000066
+a "vsumg v3, v3, v3, 5"	e73330005065
+a "vsum v3, v3, v3, 5"	e73330005064
+a "vsumb v3, v3, v3"	e73330000064
+a "vlvgp v3, r3, r3"	e73330000062
+a "vmrh v3, v3, v3, 5"	e73330005061
+a "vmrhb v3, v3, v3"	e73330000061
+a "vmrl v3, v3, v3, 5"	e73330005060
+a "vmrlb v3, v3, v3"	e73330000060
+a "vseg v3, v3, 5"	e7330000505f
+a "vsegb v3, v3"	e7330000005f
+a "vistr v3, v3, 5, 5"	e7330050505c
+a "vistrb v3, v3, 5"	e7330050005c
+a "vlr v3, v3"	e73300000056
+a "vclz v3, v3, 5"	e73300005053
+a "vclzb v3, v3"	e73300000053
+a "vctz v3, v3, 5"	e73300005052
+a "vctzb v3, v3"	e73300000052
+a "vpopctb v3, v3"	e73300000050
+a "vpopct v3, v3, 5"	e73300005050
+a "vrep v3, v3, 165, 5"	e73300a5504d
+a "vrepb v3, v3, 165"	e73300a5004d
+a "vftci v3, v3, 165, 5, 5"	e7330a55504a
+a "vgm v3, 165, 165, 5"	e730a5a55046
+a "vgmb v3, 165, 165"	e730a5a50046
+a "vrepi v3, 165, 5"	e73000a55045
+a "vrepib v3, 165"	e73000a50045
+a "vgbm v3, 165"	e73000a50044
+a "vzero v3"	e73000000044
+a "vleif v3, 165, 5"	e73000a55043
+a "vleig v3, 165, 5"	e73000a55042
+a "vleih v3, 165, 5"	e73000a55041
+a "vleib v3, 165, 5"	e73000a55040
+a "vstl v3, r3, 291(r7)"	e7337123003f
+a "vstm v3, v3, 291(r7), 5"	e7337123503e
+a "vesra v3, v3, 291(r7), 5"	e7337123503a
+a "vesrab v3, v3, 291(r7)"	e7337123003a
+a "vesrl v3, v3, 291(r7), 5"	e73371235038
+a "vesrlb v3, v3, 291(r7)"	e73371230038
+a "vll v3, r3, 291(r7)"	e73371230037
+a "vlm v3, v3, 291(r7), 5"	e73371235036
+a "verll v3, v3, 291(r7), 5"	e73371235033
+a "verllb v3, v3, 291(r7)"	e73371230033
+a "vesl v3, v3, 291(r7), 5"	e73371235030
+a "veslb v3, v3, 291(r7)"	e73371230030
+a "lcbb r3, 291(r4,r7), 5"	e73471235027
+a "vlvg v3, r3, 291(r7), 5"	e73371235022
+a "vlvgb v3, r3, 291(r7)"	e73371230022
+a "vlgv r3, v3, 291(r7), 5"	e73371235021
+a "vlgvb r3, v3, 291(r7)"	e73371230021
+a "vscef v3, 291(r4,r7), 5"	e7347123501b
+a "vsceg v3, 291(r4,r7), 5"	e7347123501a
+a "vgef v3, 291(r4,r7), 5"	e73471235013
+a "vgeg v3, 291(r4,r7), 5"	e73471235012
+a "vst v3, 291(r4,r7), 5"	e7347123500e
+a "vstef v3, 291(r4,r7), 5"	e7347123500b
+a "vsteg v3, 291(r4,r7), 5"	e7347123500a
+a "vsteh v3, 291(r4,r7), 5"	e73471235009
+a "vsteb v3, 291(r4,r7), 5"	e73471235008
+a "vlbb v3, 291(r4,r7), 5"	e73471235007
+a "vl v3, 291(r4,r7), 5"	e73471235006
+a "vlrep v3, 291(r4,r7), 5"	e73471235005
+a "vlrepb v3, 291(r4,r7)"	e73471230005
+a "vllez v3, 291(r4,r7), 5"	e73471235004
+a "vllezb v3, 291(r4,r7)"	e73471230004
+a "vlef v3, 291(r4,r7), 5"	e73471235003
+a "vleg v3, 291(r4,r7), 5"	e73471235002
+a "vleh v3, 291(r4,r7), 5"	e73471235001
+a "vleb v3, 291(r4,r7), 5"	e73471235000
+a "lerv v3, 291(r4,r7)"	e63471236004
+a "vllebrze v3, 291(r4,r7)"	e63471236004
+a "vstbrq v3, 291(r4,r7)"	e6347123400e
+a "vlbrq v3, 291(r4,r7)"	e63471234006
+a "vsterg v3, 291(r4,r7)"	e6347123300f
+a "vstbrg v3, 291(r4,r7)"	e6347123300e
+a "vlerg v3, 291(r4,r7)"	e63471233007
+a "vlbrg v3, 291(r4,r7)"	e63471233006
+a "vlbrrepg v3, 291(r4,r7)"	e63471233005
+a "ldrv v3, 291(r4,r7)"	e63471233004
+a "vllebrzg v3, 291(r4,r7)"	e63471233004
+a "vsterf v3, 291(r4,r7)"	e6347123200f
+a "vstbrf v3, 291(r4,r7)"	e6347123200e
+a "vlerf v3, 291(r4,r7)"	e63471232007
+a "vlbrf v3, 291(r4,r7)"	e63471232006
+a "vlbrrepf v3, 291(r4,r7)"	e63471232005
+a "vllebrzf v3, 291(r4,r7)"	e63471232004
+a "vsterh v3, 291(r4,r7)"	e6347123100f
+a "vstbrh v3, 291(r4,r7)"	e6347123100e
+a "vlerh v3, 291(r4,r7)"	e63471231007
+a "vlbrh v3, 291(r4,r7)"	e63471231006
+a "vlbrreph v3, 291(r4,r7)"	e63471231005
+a "vllebrzh v3, 291(r4,r7)"	e63471231004
+a "vsdp v3, v3, v3, 165, 5"	e633305a507e
+a "vrp v3, v3, v3, 165, 5"	e633305a507b
+a "vdp v3, v3, v3, 165, 5"	e633305a507a
+a "vmsp v3, v3, v3, 165, 5"	e633305a5079
+a "vmp v3, v3, v3, 165, 5"	e633305a5078
+a "vcp v3, v3, 5"	e60330500077
+a "vsp v3, v3, v3, 165, 5"	e633305a5073
+a "vap v3, v3, v3, 165, 5"	e633305a5071
+a "vtp v3"	e6030000005f
+a "vpsop v3, v3, 165, 165, 5"	e633a55a505b
+a "vcvdg v3, r3, 165, 5"	e633005a505a
+a "vsrp v3, v3, 165, 165, 5"	e633a55a5059
+a "vcvd v3, r3, 165, 5"	e633005a5058
+a "vcvbg r3, v3, 5, 5"	e63300550052
+a "vcvbg r3, v3, 5"	e63300500052
+a "vcvb r3, v3, 5, 5"	e63300550050
+a "vcvb r3, v3, 5"	e63300500050
+a "vlip v3, 165, 5"	e63000a55049
+a "vstrlr v3, r3, 291(r7)"	e6037123303f
+a "vstrl v3, 291(r7), 165"	e6a57123303d
+a "vupkz v3, 291(r7), 165"	e6a57123303c
+a "vlrlr v3, r3, 291(r7)"	e60371233037
+a "vlrl v3, 291(r7), 165"	e6a571233035
+a "vpkz v3, 291(r7), 165"	e6a571233034
+a "vster v3, 291(r4,r7), 5"	e6347123500f
+a "vstbr v3, 291(r4,r7), 5"	e6347123500e
+a "vstebrf v3, 291(r4,r7), 5"	e6347123500b
+a "sterv v3, 291(r4,r7)"	e6347123000b
+a "vstebrg v3, 291(r4,r7), 5"	e6347123500a
+a "stdrv v3, 291(r4,r7)"	e6347123000a
+a "vstebrh v3, 291(r4,r7), 5"	e63471235009
+a "vler v3, 291(r4,r7), 5"	e63471235007
+a "vlbr v3, 291(r4,r7), 5"	e63471235006
+a "vlbrrep v3, 291(r4,r7), 5"	e63471235005
+a "vllebrz v3, 291(r4,r7), 5"	e63471235004
+a "vlebrf v3, 291(r4,r7), 5"	e63471235003
+a "vlebrg v3, 291(r4,r7), 5"	e63471235002
+a "vlebrh v3, 291(r4,r7), 5"	e63471235001
+a "tbeginc 291(r7), 165"	e561712300a5
+a "tbegin 291(r7), 165"	e560712300a5
+a "clfhsi 291(r7), 165"	e55d712300a5
+a "chsi 291(r7), 165"	e55c712300a5
+a "clghsi 291(r7), 165"	e559712300a5
+a "cghsi 291(r7), 165"	e558712300a5
+a "clhhsi 291(r7), 165"	e555712300a5
+a "chhsi 291(r7), 165"	e554712300a5
+a "mvhi 291(r7), 165"	e54c712300a5
+a "mvghi 291(r7), 165"	e548712300a5
+a "mvhhi 291(r7), 165"	e544712300a5
+a "mvcdk 291(r7), 291(r7)"	e50f71237123
+a "mvcsk 291(r7), 291(r7)"	e50e71237123
+a "mvcrl 291(r7), 291(r7)"	e50a71237123
+a "strag 291(r7), 291(r7)"	e50271237123
+a "tprot 291(r7), 291(r7)"	e50171237123
+a "lasp 291(r7), 291(r7)"	e50071237123
+a "bi 74565(r4,r7)"	e3f473451247
+a "bino 74565(r4,r7)"	e3e473451247
+a "binh 74565(r4,r7)"	e3d473451247
+a "binp 74565(r4,r7)"	e3d473451247
+a "bile 74565(r4,r7)"	e3c473451247
+a "binl 74565(r4,r7)"	e3b473451247
+a "binm 74565(r4,r7)"	e3b473451247
+a "bihe 74565(r4,r7)"	e3a473451247
+a "binlh 74565(r4,r7)"	e39473451247
+a "bie 74565(r4,r7)"	e38473451247
+a "biz 74565(r4,r7)"	e38473451247
+a "bine 74565(r4,r7)"	e37473451247
+a "binz 74565(r4,r7)"	e37473451247
+a "bilh 74565(r4,r7)"	e36473451247
+a "binhe 74565(r4,r7)"	e35473451247
+a "bil 74565(r4,r7)"	e34473451247
+a "bim 74565(r4,r7)"	e34473451247
+a "binle 74565(r4,r7)"	e33473451247
+a "bih 74565(r4,r7)"	e32473451247
+a "bip 74565(r4,r7)"	e32473451247
+a "bio 74565(r4,r7)"	e31473451247
+a "clhf r3, 74565(r4,r7)"	e334734512cf
+a "chf r3, 74565(r4,r7)"	e334734512cd
+a "stfh r3, 74565(r4,r7)"	e334734512cb
+a "lfh r3, 74565(r4,r7)"	e334734512ca
+a "lfhat r3, 74565(r4,r7)"	e334734512c8
+a "sthh r3, 74565(r4,r7)"	e334734512c7
+a "llhh r3, 74565(r4,r7)"	e334734512c6
+a "lhh r3, 74565(r4,r7)"	e334734512c4
+a "stch r3, 74565(r4,r7)"	e334734512c3
+a "llch r3, 74565(r4,r7)"	e334734512c2
+a "lbh r3, 74565(r4,r7)"	e334734512c0
+a "lat r3, 74565(r4,r7)"	e3347345129f
+a "llgfat r3, 74565(r4,r7)"	e3347345129d
+a "llgtat r3, 74565(r4,r7)"	e3347345129c
+a "slb r3, 74565(r4,r7)"	e33473451299
+a "slb r3, 291(r4,r7)"	e33471230099
+a "alc r3, 74565(r4,r7)"	e33473451298
+a "alc r3, 291(r4,r7)"	e33471230098
+a "dl r2, 74565(r4,r7)"	e32473451297
+a "dl r2, 291(r4,r7)"	e32471230097
+a "ml r2, 74565(r4,r7)"	e32473451296
+a "ml r2, 291(r4,r7)"	e32471230096
+a "llh r3, 74565(r4,r7)"	e33473451295
+a "llc r3, 74565(r4,r7)"	e33473451294
+a "llgh r3, 74565(r4,r7)"	e33473451291
+a "llgh r3, 291(r4,r7)"	e33471230091
+a "llgc r3, 74565(r4,r7)"	e33473451290
+a "llgc r3, 291(r4,r7)"	e33471230090
+a "lpq r2, 74565(r4,r7)"	e3247345128f
+a "lpq r2, 291(r4,r7)"	e3247123008f
+a "stpq r3, 74565(r4,r7)"	e3347345128e
+a "stpq r3, 291(r4,r7)"	e3347123008e
+a "slbg r3, 74565(r4,r7)"	e33473451289
+a "slbg r3, 291(r4,r7)"	e33471230089
+a "alcg r3, 74565(r4,r7)"	e33473451288
+a "alcg r3, 291(r4,r7)"	e33471230088
+a "dlg r2, 74565(r4,r7)"	e32473451287
+a "dlg r2, 291(r4,r7)"	e32471230087
+a "mlg r2, 74565(r4,r7)"	e32473451286
+a "mlg r2, 291(r4,r7)"	e32471230086
+a "lgat r3, 74565(r4,r7)"	e33473451285
+a "mg r3, 74565(r4,r7)"	e33473451284
+a "msgc r3, 74565(r4,r7)"	e33473451283
+a "xg r3, 74565(r4,r7)"	e33473451282
+a "xg r3, 291(r4,r7)"	e33471230082
+a "og r3, 74565(r4,r7)"	e33473451281
+a "og r3, 291(r4,r7)"	e33471230081
+a "ng r3, 74565(r4,r7)"	e33473451280
+a "ng r3, 291(r4,r7)"	e33471230080
+a "mhy r3, 74565(r4,r7)"	e3347345127c
+a "shy r3, 74565(r4,r7)"	e3347345127b
+a "ahy r3, 74565(r4,r7)"	e3347345127a
+a "chy r3, 74565(r4,r7)"	e33473451279
+a "lhy r3, 74565(r4,r7)"	e33473451278
+a "lgb r3, 74565(r4,r7)"	e33473451277
+a "lb r3, 74565(r4,r7)"	e33473451276
+a "laey r3, 74565(r4,r7)"	e33473451275
+a "icy r3, 74565(r4,r7)"	e33473451273
+a "stcy r3, 74565(r4,r7)"	e33473451272
+a "lay r3, 74565(r4,r7)"	e33473451271
+a "sthy r3, 74565(r4,r7)"	e33473451270
+a "sly r3, 74565(r4,r7)"	e3347345125f
+a "aly r3, 74565(r4,r7)"	e3347345125e
+a "mfy r2, 74565(r4,r7)"	e3247345125c
+a "sy r3, 74565(r4,r7)"	e3347345125b
+a "ay r3, 74565(r4,r7)"	e3347345125a
+a "cy r3, 74565(r4,r7)"	e33473451259
+a "ly r3, 74565(r4,r7)"	e33473451258
+a "xy r3, 74565(r4,r7)"	e33473451257
+a "oy r3, 74565(r4,r7)"	e33473451256
+a "cly r3, 74565(r4,r7)"	e33473451255
+a "ny r3, 74565(r4,r7)"	e33473451254
+a "msc r3, 74565(r4,r7)"	e33473451253
+a "msy r3, 74565(r4,r7)"	e33473451251
+a "sty r3, 74565(r4,r7)"	e33473451250
+a "lgsc r3, 74565(r4,r7)"	e3347345124d
+a "lgg r3, 74565(r4,r7)"	e3347345124c
+a "stgsc r3, 74565(r4,r7)"	e33473451249
+a "llgfsg r3, 74565(r4,r7)"	e33473451248
+a "bic 5, 74565(r4,r7)"	e35473451247
+a "bctg r3, 74565(r4,r7)"	e33473451246
+a "bctg r3, 291(r4,r7)"	e33471230046
+a "strvh r3, 74565(r4,r7)"	e3347345123f
+a "strvh r3, 291(r4,r7)"	e3347123003f
+a "strv r3, 74565(r4,r7)"	e3347345123e
+a "strv r3, 291(r4,r7)"	e3347123003e
+a "mgh r3, 74565(r4,r7)"	e3347345123c
+a "lzrf r3, 74565(r4,r7)"	e3347345123b
+a "llzrgf r3, 74565(r4,r7)"	e3347345123a
+a "sgh r3, 74565(r4,r7)"	e33473451239
+a "agh r3, 74565(r4,r7)"	e33473451238
+a "pfd 5, 74565(r4,r7)"	e35473451236
+a "cgh r3, 74565(r4,r7)"	e33473451234
+a "ltgf r3, 74565(r4,r7)"	e33473451232
+a "clgf r3, 74565(r4,r7)"	e33473451231
+a "clgf r3, 291(r4,r7)"	e33471230031
+a "cgf r3, 74565(r4,r7)"	e33473451230
+a "cgf r3, 291(r4,r7)"	e33471230030
+a "strvg r3, 74565(r4,r7)"	e3347345122f
+a "strvg r3, 291(r4,r7)"	e3347123002f
+a "cvdg r3, 74565(r4,r7)"	e3347345122e
+a "cvdg r3, 291(r4,r7)"	e3347123002e
+a "lzrg r3, 74565(r4,r7)"	e3347345122a
+a "cvdy r3, 74565(r4,r7)"	e33473451226
+a "ntstg r3, 74565(r4,r7)"	e33473451225
+a "stg r3, 74565(r4,r7)"	e33473451224
+a "stg r3, 291(r4,r7)"	e33471230024
+a "clg r3, 74565(r4,r7)"	e33473451221
+a "clg r3, 291(r4,r7)"	e33471230021
+a "cg r3, 74565(r4,r7)"	e33473451220
+a "cg r3, 291(r4,r7)"	e33471230020
+a "lrvh r3, 74565(r4,r7)"	e3347345121f
+a "lrvh r3, 291(r4,r7)"	e3347123001f
+a "lrv r3, 74565(r4,r7)"	e3347345121e
+a "lrv r3, 291(r4,r7)"	e3347123001e
+a "dsgf r2, 74565(r4,r7)"	e3247345121d
+a "dsgf r2, 291(r4,r7)"	e3247123001d
+a "msgf r3, 74565(r4,r7)"	e3347345121c
+a "msgf r3, 291(r4,r7)"	e3347123001c
+a "slgf r3, 74565(r4,r7)"	e3347345121b
+a "slgf r3, 291(r4,r7)"	e3347123001b
+a "algf r3, 74565(r4,r7)"	e3347345121a
+a "algf r3, 291(r4,r7)"	e3347123001a
+a "sgf r3, 74565(r4,r7)"	e33473451219
+a "sgf r3, 291(r4,r7)"	e33471230019
+a "agf r3, 74565(r4,r7)"	e33473451218
+a "agf r3, 291(r4,r7)"	e33471230018
+a "llgt r3, 74565(r4,r7)"	e33473451217
+a "llgt r3, 291(r4,r7)"	e33471230017
+a "llgf r3, 74565(r4,r7)"	e33473451216
+a "llgf r3, 291(r4,r7)"	e33471230016
+a "lgh r3, 74565(r4,r7)"	e33473451215
+a "lgh r3, 291(r4,r7)"	e33471230015
+a "lgf r3, 74565(r4,r7)"	e33473451214
+a "lgf r3, 291(r4,r7)"	e33471230014
+a "lray r3, 74565(r4,r7)"	e33473451213
+a "lt r3, 74565(r4,r7)"	e33473451212
+a "lrvg r3, 74565(r4,r7)"	e3347345120f
+a "lrvg r3, 291(r4,r7)"	e3347123000f
+a "cvbg r3, 74565(r4,r7)"	e3347345120e
+a "cvbg r3, 291(r4,r7)"	e3347123000e
+a "dsg r2, 74565(r4,r7)"	e3247345120d
+a "dsg r2, 291(r4,r7)"	e3247123000d
+a "msg r3, 74565(r4,r7)"	e3347345120c
+a "msg r3, 291(r4,r7)"	e3347123000c
+a "slg r3, 74565(r4,r7)"	e3347345120b
+a "slg r3, 291(r4,r7)"	e3347123000b
+a "alg r3, 74565(r4,r7)"	e3347345120a
+a "alg r3, 291(r4,r7)"	e3347123000a
+a "sg r3, 74565(r4,r7)"	e33473451209
+a "sg r3, 291(r4,r7)"	e33471230009
+a "ag r3, 74565(r4,r7)"	e33473451208
+a "ag r3, 291(r4,r7)"	e33471230008
+a "cvby r3, 74565(r4,r7)"	e33473451206
+a "lg r3, 74565(r4,r7)"	e33473451204
+a "lg r3, 291(r4,r7)"	e33471230004
+a "lrag r3, 74565(r4,r7)"	e33473451203
+a "lrag r3, 291(r4,r7)"	e33471230003
+a "ltg r3, 74565(r4,r7)"	e33473451202
+a "unpku 291(6,r7), 291(r7)"	e20571237123
+a "pku 291(r7), 291(6,r7)"	e10571237123
+a "edmk 291(6,r7), 291(r7)"	df0571237123
+a "ed 291(6,r7), 291(r7)"	de0571237123
+a "trt 291(6,r7), 291(r7)"	dd0571237123
+a "tr 291(6,r7), 291(r7)"	dc0571237123
+a "mvcs 291(r3,r7), 291(r7), r3"	db3371237123
+a "mvcp 291(r3,r7), 291(r7), r3"	da3371237123
+a "mvck 291(r3,r7), 291(r7), r3"	d93371237123
+a "xc 291(6,r7), 291(r7)"	d70571237123
+a "oc 291(6,r7), 291(r7)"	d60571237123
+a "clc 291(6,r7), 291(r7)"	d50571237123
+a "nc 291(6,r7), 291(r7)"	d40571237123
+a "mvz 291(6,r7), 291(r7)"	d30571237123
+a "mvc 291(6,r7), 291(r7)"	d20571237123
+a "mvn 291(6,r7), 291(r7)"	d10571237123
+a "trtr 291(6,r7), 291(r7)"	d00571237123
+a "clih r3, 165"	cc3f000000a5
+a "cih r3, 165"	cc3d000000a5
+a "alsihn r3, 165"	cc3b000000a5
+a "alsih r3, 165"	cc3a000000a5
+a "aih r3, 165"	cc38000000a5
+a "brcth r3, 582"	cc3600000123
+a "lpdg r2, 291(r7), 291(r7)"	c82571237123
+a "lpd r2, 291(r7), 291(r7)"	c82471237123
+a "csst 291(r7), 291(r7), r3"	c83271237123
+a "ectg 291(r7), 291(r7), r3"	c83171237123
+a "mvcos 291(r7), 291(r7), r3"	c83071237123
+a "bpp 5, 582, 291(r7)"	c75071230123
+a "clrl r3, 582"	c63f00000123
+a "clgfrl r3, 582"	c63e00000123
+a "crl r3, 582"	c63d00000123
+a "cgfrl r3, 582"	c63c00000123
+a "clgrl r3, 582"	c63a00000123
+a "cgrl r3, 582"	c63800000123
+a "clhrl r3, 582"	c63700000123
+a "clghrl r3, 582"	c63600000123
+a "chrl r3, 582"	c63500000123
+a "cghrl r3, 582"	c63400000123
+a "pfdrl 5, 582"	c65200000123
+a "exrl r3, 582"	c63000000123
+a "bprp 5, 582, 582"	c55123000123
+a "strl r3, 582"	c43f00000123
+a "llgfrl r3, 582"	c43e00000123
+a "lrl r3, 582"	c43d00000123
+a "lgfrl r3, 582"	c43c00000123
+a "stgrl r3, 582"	c43b00000123
+a "lgrl r3, 582"	c43800000123
+a "sthrl r3, 582"	c43700000123
+a "llghrl r3, 582"	c43600000123
+a "lhrl r3, 582"	c43500000123
+a "lghrl r3, 582"	c43400000123
+a "llhrl r3, 582"	c43200000123
+a "clfi r3, 165"	c23f000000a5
+a "clgfi r3, 165"	c23e000000a5
+a "cfi r3, 165"	c23d000000a5
+a "cgfi r3, 165"	c23c000000a5
+a "alfi r3, 165"	c23b000000a5
+a "algfi r3, 165"	c23a000000a5
+a "afi r3, 165"	c239000000a5
+a "agfi r3, 165"	c238000000a5
+a "slfi r3, 165"	c235000000a5
+a "slgfi r3, 165"	c234000000a5
+a "msfi r3, 165"	c231000000a5
+a "msgfi r3, 165"	c230000000a5
+a "jg 582"	c0f400000123
+a "brul 582"	c0f400000123
+a "jgno 582"	c0e400000123
+a "brnol 582"	c0e400000123
+a "jgnh 582"	c0d400000123
+a "jgnp 582"	c0d400000123
+a "brnhl 582"	c0d400000123
+a "brnpl 582"	c0d400000123
+a "jgle 582"	c0c400000123
+a "brlel 582"	c0c400000123
+a "jgnl 582"	c0b400000123
+a "jgnm 582"	c0b400000123
+a "brnll 582"	c0b400000123
+a "brnml 582"	c0b400000123
+a "jghe 582"	c0a400000123
+a "brhel 582"	c0a400000123
+a "jgnlh 582"	c09400000123
+a "brnlhl 582"	c09400000123
+a "jge 582"	c08400000123
+a "jgz 582"	c08400000123
+a "brel 582"	c08400000123
+a "brzl 582"	c08400000123
+a "jgne 582"	c07400000123
+a "jgnz 582"	c07400000123
+a "brnel 582"	c07400000123
+a "brnzl 582"	c07400000123
+a "jglh 582"	c06400000123
+a "brlhl 582"	c06400000123
+a "jgnhe 582"	c05400000123
+a "brnhel 582"	c05400000123
+a "jgl 582"	c04400000123
+a "jgm 582"	c04400000123
+a "brll 582"	c04400000123
+a "brml 582"	c04400000123
+a "jgnle 582"	c03400000123
+a "brnlel 582"	c03400000123
+a "jgh 582"	c02400000123
+a "jgp 582"	c02400000123
+a "brhl 582"	c02400000123
+a "brpl 582"	c02400000123
+a "jgo 582"	c01400000123
+a "brol 582"	c01400000123
+a "llilf r3, 165"	c03f000000a5
+a "llihf r3, 165"	c03e000000a5
+a "oilf r3, 165"	c03d000000a5
+a "oihf r3, 165"	c03c000000a5
+a "nilf r3, 165"	c03b000000a5
+a "nihf r3, 165"	c03a000000a5
+a "iilf r3, 165"	c039000000a5
+a "iihf r3, 165"	c038000000a5
+a "xilf r3, 165"	c037000000a5
+a "xihf r3, 165"	c036000000a5
+a "brasl r3, 582"	c03500000123
+a "jasl r3, 582"	c03500000123
+a "brcl 5, 582"	c05400000123
+a "jgnop 582"	c00400000123
+a "lgfi r3, 165"	c031000000a5
+a "larl r3, 582"	c03000000123
+a "icm r3, 5, 291(r7)"	bf357123
+a "stcm r3, 5, 291(r7)"	be357123
+a "clm r3, 5, 291(r7)"	bd357123
+a "cds r2, r2, 291(r7)"	bb227123
+a "cs r3, r3, 291(r7)"	ba337123
+a "msrkc r3, r3, r3"	b9fd3033
+a "slrk r3, r3, r3"	b9fb3033
+a "alrk r3, r3, r3"	b9fa3033
+a "srk r3, r3, r3"	b9f93033
+a "ark r3, r3, r3"	b9f83033
+a "xrk r3, r3, r3"	b9f73033
+a "ork r3, r3, r3"	b9f63033
+a "ncrk r3, r3, r3"	b9f53033
+a "nrk r3, r3, r3"	b9f43033
+a "locrno r3, r3"	b9f2e033
+a "locrnh r3, r3"	b9f2d033
+a "locrnp r3, r3"	b9f2d033
+a "locrle r3, r3"	b9f2c033
+a "locrnl r3, r3"	b9f2b033
+a "locrnm r3, r3"	b9f2b033
+a "locrhe r3, r3"	b9f2a033
+a "locrnlh r3, r3"	b9f29033
+a "locre r3, r3"	b9f28033
+a "locrz r3, r3"	b9f28033
+a "locrne r3, r3"	b9f27033
+a "locrnz r3, r3"	b9f27033
+a "locrlh r3, r3"	b9f26033
+a "locrnhe r3, r3"	b9f25033
+a "locrl r3, r3"	b9f24033
+a "locrm r3, r3"	b9f24033
+a "locrnle r3, r3"	b9f23033
+a "locrh r3, r3"	b9f22033
+a "locrp r3, r3"	b9f22033
+a "locro r3, r3"	b9f21033
+a "locr r3, r3, 5"	b9f25033
+a "selrno r3, r3, r3"	b9f03e33
+a "selrnh r3, r3, r3"	b9f03d33
+a "selrnp r3, r3, r3"	b9f03d33
+a "selrle r3, r3, r3"	b9f03c33
+a "selrnl r3, r3, r3"	b9f03b33
+a "selrnm r3, r3, r3"	b9f03b33
+a "selrhe r3, r3, r3"	b9f03a33
+a "selrnlh r3, r3, r3"	b9f03933
+a "selre r3, r3, r3"	b9f03833
+a "selrz r3, r3, r3"	b9f03833
+a "selrne r3, r3, r3"	b9f03733
+a "selrnz r3, r3, r3"	b9f03733
+a "selrlh r3, r3, r3"	b9f03633
+a "selrnhe r3, r3, r3"	b9f03533
+a "selrl r3, r3, r3"	b9f03433
+a "selrm r3, r3, r3"	b9f03433
+a "selrnle r3, r3, r3"	b9f03333
+a "selrh r3, r3, r3"	b9f03233
+a "selrp r3, r3, r3"	b9f03233
+a "selro r3, r3, r3"	b9f03133
+a "selr r3, r3, r3, 5"	b9f03533
+a "msgrkc r3, r3, r3"	b9ed3033
+a "mgrk r3, r3, r3"	b9ec3033
+a "slgrk r3, r3, r3"	b9eb3033
+a "algrk r3, r3, r3"	b9ea3033
+a "sgrk r3, r3, r3"	b9e93033
+a "agrk r3, r3, r3"	b9e83033
+a "xgrk r3, r3, r3"	b9e73033
+a "ogrk r3, r3, r3"	b9e63033
+a "ncgrk r3, r3, r3"	b9e53033
+a "ngrk r3, r3, r3"	b9e43033
+a "selgrno r3, r3, r3"	b9e33e33
+a "selgrnh r3, r3, r3"	b9e33d33
+a "selgrnp r3, r3, r3"	b9e33d33
+a "selgrle r3, r3, r3"	b9e33c33
+a "selgrnl r3, r3, r3"	b9e33b33
+a "selgrnm r3, r3, r3"	b9e33b33
+a "selgrhe r3, r3, r3"	b9e33a33
+a "selgrnlh r3, r3, r3"	b9e33933
+a "selgre r3, r3, r3"	b9e33833
+a "selgrz r3, r3, r3"	b9e33833
+a "selgrne r3, r3, r3"	b9e33733
+a "selgrnz r3, r3, r3"	b9e33733
+a "selgrlh r3, r3, r3"	b9e33633
+a "selgrnhe r3, r3, r3"	b9e33533
+a "selgrl r3, r3, r3"	b9e33433
+a "selgrm r3, r3, r3"	b9e33433
+a "selgrnle r3, r3, r3"	b9e33333
+a "selgrh r3, r3, r3"	b9e33233
+a "selgrp r3, r3, r3"	b9e33233
+a "selgro r3, r3, r3"	b9e33133
+a "selgr r3, r3, r3, 5"	b9e33533
+a "locgrno r3, r3"	b9e2e033
+a "locgrnh r3, r3"	b9e2d033
+a "locgrnp r3, r3"	b9e2d033
+a "locgrle r3, r3"	b9e2c033
+a "locgrnl r3, r3"	b9e2b033
+a "locgrnm r3, r3"	b9e2b033
+a "locgrhe r3, r3"	b9e2a033
+a "locgrnlh r3, r3"	b9e29033
+a "locgre r3, r3"	b9e28033
+a "locgrz r3, r3"	b9e28033
+a "locgrne r3, r3"	b9e27033
+a "locgrnz r3, r3"	b9e27033
+a "locgrlh r3, r3"	b9e26033
+a "locgrnhe r3, r3"	b9e25033
+a "locgrl r3, r3"	b9e24033
+a "locgrm r3, r3"	b9e24033
+a "locgrnle r3, r3"	b9e23033
+a "locgrh r3, r3"	b9e22033
+a "locgrp r3, r3"	b9e22033
+a "locgro r3, r3"	b9e21033
+a "locgr r3, r3, 5"	b9e25033
+a "popcnt r3, r3, 5"	b9e15033
+a "popcnt r3, r3"	b9e10033
+a "locfhrno r3, r3"	b9e0e033
+a "locfhrnh r3, r3"	b9e0d033
+a "locfhrnp r3, r3"	b9e0d033
+a "locfhrle r3, r3"	b9e0c033
+a "locfhrnl r3, r3"	b9e0b033
+a "locfhrnm r3, r3"	b9e0b033
+a "locfhrhe r3, r3"	b9e0a033
+a "locfhrnlh r3, r3"	b9e09033
+a "locfhre r3, r3"	b9e08033
+a "locfhrz r3, r3"	b9e08033
+a "locfhrne r3, r3"	b9e07033
+a "locfhrnz r3, r3"	b9e07033
+a "locfhrlh r3, r3"	b9e06033
+a "locfhrnhe r3, r3"	b9e05033
+a "locfhrl r3, r3"	b9e04033
+a "locfhrm r3, r3"	b9e04033
+a "locfhrnle r3, r3"	b9e03033
+a "locfhrh r3, r3"	b9e02033
+a "locfhrp r3, r3"	b9e02033
+a "locfhro r3, r3"	b9e01033
+a "locfhr r3, r3, 5"	b9e05033
+a "clhlr r3, r3"	b9df0033
+a "chlr r3, r3"	b9dd0033
+a "slhhlr r3, r3, r3"	b9db3033
+a "alhhlr r3, r3, r3"	b9da3033
+a "shhlr r3, r3, r3"	b9d93033
+a "ahhlr r3, r3, r3"	b9d83033
+a "clhhr r3, r3"	b9cf0033
+a "chhr r3, r3"	b9cd0033
+a "slhhhr r3, r3, r3"	b9cb3033
+a "alhhhr r3, r3, r3"	b9ca3033
+a "shhhr r3, r3, r3"	b9c93033
+a "ahhhr r3, r3, r3"	b9c83033
+a "selfhrno r3, r3, r3"	b9c03e33
+a "selfhrnh r3, r3, r3"	b9c03d33
+a "selfhrnp r3, r3, r3"	b9c03d33
+a "selfhrle r3, r3, r3"	b9c03c33
+a "selfhrnl r3, r3, r3"	b9c03b33
+a "selfhrnm r3, r3, r3"	b9c03b33
+a "selfhrhe r3, r3, r3"	b9c03a33
+a "selfhrnlh r3, r3, r3"	b9c03933
+a "selfhre r3, r3, r3"	b9c03833
+a "selfhrz r3, r3, r3"	b9c03833
+a "selfhrne r3, r3, r3"	b9c03733
+a "selfhrnz r3, r3, r3"	b9c03733
+a "selfhrlh r3, r3, r3"	b9c03633
+a "selfhrnhe r3, r3, r3"	b9c03533
+a "selfhrl r3, r3, r3"	b9c03433
+a "selfhrm r3, r3, r3"	b9c03433
+a "selfhrnle r3, r3, r3"	b9c03333
+a "selfhrh r3, r3, r3"	b9c03233
+a "selfhrp r3, r3, r3"	b9c03233
+a "selfhro r3, r3, r3"	b9c03133
+a "selfhr r3, r3, r3, 5"	b9c03533
+a "trte r2, r3, 5"	b9bf5023
+a "srstu r3, r3"	b9be0033
+a "trtre r2, r3, 5"	b9bd5023
+a "cu42 r2, r2"	b9b30022
+a "cu41 r2, r2"	b9b20022
+a "cu24 r2, r2, 5"	b9b15022
+a "cu14 r2, r2, 5"	b9b05022
+a "pfmf r3, r3"	b9af0033
+a "rrbm r3, r3"	b9ae0033
+a "irbm r3, r3"	b9ac0033
+a "lptea r3, r3, r3, 5"	b9aa3533
+a "ptf r3"	b9a20030
+a "tpei r3, r3"	b9a10033
+a "ssair r3"	b99f0030
+a "pti r3, r3"	b99e0033
+a "esea r3"	b99d0030
+a "esair r3"	b99b0030
+a "epair r3"	b99a0030
+a "slbr r3, r3"	b9990033
+a "alcr r3, r3"	b9980033
+a "dlr r2, r3"	b9970023
+a "mlr r2, r3"	b9960023
+a "llhr r3, r3"	b9950033
+a "llcr r3, r3"	b9940033
+a "troo r2, r3, 5"	b9935023
+a "troo r2, r3"	b9930023
+a "trot r2, r3, 5"	b9925023
+a "trot r2, r3"	b9920023
+a "trto r2, r3, 5"	b9915023
+a "trto r2, r3"	b9910023
+a "trtt r2, r3, 5"	b9905023
+a "trtt r2, r3"	b9900023
+a "crdte r3, r3, r3, 5"	b98f3533
+a "idte r3, r3, r3, 5"	b98e3533
+a "epsw r3, r3"	b98d0033
+a "cspg r3, r3"	b98a0033
+a "slbgr r3, r3"	b9890033
+a "alcgr r3, r3"	b9880033
+a "dlgr r2, r3"	b9870023
+a "mlgr r2, r3"	b9860023
+a "llghr r3, r3"	b9850033
+a "llgcr r3, r3"	b9840033
+a "flogr r2, r3"	b9830023
+a "xgr r3, r3"	b9820033
+a "ogr r3, r3"	b9810033
+a "ngr r3, r3"	b9800033
+a "nxrk r3, r3, r3"	b9773033
+a "nork r3, r3, r3"	b9763033
+a "ocrk r3, r3, r3"	b9753033
+a "nnrk r3, r3, r3"	b9743033
+a "clrtnh r3, r3"	b973c033
+a "clrtle r3, r3"	b973c033
+a "clrtnl r3, r3"	b973a033
+a "clrthe r3, r3"	b973a033
+a "clrte r3, r3"	b9738033
+a "clrtnlh r3, r3"	b9738033
+a "clrtne r3, r3"	b9736033
+a "clrtlh r3, r3"	b9736033
+a "clrtl r3, r3"	b9734033
+a "clrtnhe r3, r3"	b9734033
+a "clrth r3, r3"	b9732033
+a "clrtnle r3, r3"	b9732033
+a "clrt r3, r3, 5"	b9735033
+a "crtnh r3, r3"	b972c033
+a "crtle r3, r3"	b972c033
+a "crtnl r3, r3"	b972a033
+a "crthe r3, r3"	b972a033
+a "crte r3, r3"	b9728033
+a "crtnlh r3, r3"	b9728033
+a "crtne r3, r3"	b9726033
+a "crtlh r3, r3"	b9726033
+a "crtl r3, r3"	b9724033
+a "crtnhe r3, r3"	b9724033
+a "crth r3, r3"	b9722033
+a "crtnle r3, r3"	b9722033
+a "crt r3, r3, 5"	b9725033
+a "nxgrk r3, r3, r3"	b9673033
+a "nogrk r3, r3, r3"	b9663033
+a "ocgrk r3, r3, r3"	b9653033
+a "nngrk r3, r3, r3"	b9643033
+a "clgrtnh r3, r3"	b961c033
+a "clgrtle r3, r3"	b961c033
+a "clgrtnl r3, r3"	b961a033
+a "clgrthe r3, r3"	b961a033
+a "clgrte r3, r3"	b9618033
+a "clgrtnlh r3, r3"	b9618033
+a "clgrtne r3, r3"	b9616033
+a "clgrtlh r3, r3"	b9616033
+a "clgrtl r3, r3"	b9614033
+a "clgrtnhe r3, r3"	b9614033
+a "clgrth r3, r3"	b9612033
+a "clgrtnle r3, r3"	b9612033
+a "clgrt r3, r3, 5"	b9615033
+a "cgrtnh r3, r3"	b960c033
+a "cgrtle r3, r3"	b960c033
+a "cgrtnl r3, r3"	b960a033
+a "cgrthe r3, r3"	b960a033
+a "cgrte r3, r3"	b9608033
+a "cgrtnlh r3, r3"	b9608033
+a "cgrtne r3, r3"	b9606033
+a "cgrtlh r3, r3"	b9606033
+a "cgrtl r3, r3"	b9604033
+a "cgrtnhe r3, r3"	b9604033
+a "cgrth r3, r3"	b9602033
+a "cgrtnle r3, r3"	b9602033
+a "cgrt r3, r3, 5"	b9605033
+a "cxlftr f3, 5, r3, 5"	b95b5533
+a "cxlgtr f2, 5, r3, 5"	b95a5523
+a "cxftr f2, 5, r3, 5"	b9595523
+a "cdlftr f3, 5, r3, 5"	b9535533
+a "cdlgtr f3, 5, r3, 5"	b9525533
+a "cdftr f3, 5, r3, 5"	b9515533
+a "clfxtr r3, 5, f2, 5"	b94b5532
+a "clgxtr r3, 5, f2, 5"	b94a5532
+a "cfxtr r3, 5, f3, 5"	b9495533
+a "bctgr r3, r3"	b9460033
+a "clfdtr r3, 5, f3, 5"	b9435533
+a "clgdtr r3, 5, f3, 5"	b9425533
+a "cfdtr r3, 5, f3, 5"	b9415533
+a "klmd r3, r3"	b93f0033
+a "kimd r3, r3"	b93e0033
+a "prno r3, r3"	b93c0033
+a "ppno r3, r3"	b93c0033
+a "kdsa r3, r3"	b93a0033
+a "dfltcc r3, r3, r3"	b9393033
+a "sortl r3, r3"	b9380033
+a "clgfr r3, r3"	b9310033
+a "cgfr r3, r3"	b9300033
+a "kmc r3, r3"	b92f0033
+a "km r3, r3"	b92e0033
+a "kmctr r3, r3, r3"	b92d3033
+a "pcc"	b92c0000
+a "kmo r3, r3"	b92b0033
+a "kmf r3, r3"	b92a0033
+a "kma r3, r3, r3"	b9293033
+a "pckmo"	b9280000
+a "lhr r3, r3"	b9270033
+a "lbr r3, r3"	b9260033
+a "sturg r3, r3"	b9250033
+a "clgr r3, r3"	b9210033
+a "cgr r3, r3"	b9200033
+a "lrvr r3, r3"	b91f0033
+a "kmac r3, r3"	b91e0033
+a "dsgfr r2, r3"	b91d0023
+a "msgfr r3, r3"	b91c0033
+a "slgfr r3, r3"	b91b0033
+a "algfr r3, r3"	b91a0033
+a "sgfr r3, r3"	b9190033
+a "agfr r3, r3"	b9180033
+a "llgtr r3, r3"	b9170033
+a "llgfr r3, r3"	b9160033
+a "lgfr r3, r3"	b9140033
+a "lcgfr r3, r3"	b9130033
+a "ltgfr r3, r3"	b9120033
+a "lngfr r3, r3"	b9110033
+a "lpgfr r3, r3"	b9100033
+a "lrvgr r3, r3"	b90f0033
+a "eregg r3, r3"	b90e0033
+a "dsgr r2, r3"	b90d0023
+a "msgr r3, r3"	b90c0033
+a "slgr r3, r3"	b90b0033
+a "algr r3, r3"	b90a0033
+a "sgr r3, r3"	b9090033
+a "agr r3, r3"	b9080033
+a "lghr r3, r3"	b9070033
+a "lgbr r3, r3"	b9060033
+a "lurag r3, r3"	b9050033
+a "lgr r3, r3"	b9040033
+a "lcgr r3, r3"	b9030033
+a "ltgr r3, r3"	b9020033
+a "lngr r3, r3"	b9010033
+a "lpgr r3, r3"	b9000033
+a "lctl c3, c3, 291(r7)"	b7337123
+a "stctl c3, c3, 291(r7)"	b6337123
+a "rrxtr f2, f2, r3, 5"	b3ff2523
+a "iextr f2, f2, r3"	b3fe2023
+a "qaxtr f2, f2, f2, 5"	b3fd2522
+a "cextr f2, f2"	b3fc0022
+a "cxstr f3, r3"	b3fb0033
+a "cxutr f2, r3"	b3fa0023
+a "cxgtra f2, 5, r3, 5"	b3f95523
+a "cxgtr f2, r3"	b3f90023
+a "rrdtr f3, f3, r3, 5"	b3f73533
+a "iedtr f3, f3, r3"	b3f63033
+a "qadtr f3, f3, f3, 5"	b3f53533
+a "cedtr f3, f3"	b3f40033
+a "cdstr f3, r3"	b3f30033
+a "cdutr f3, r3"	b3f20033
+a "cdgtra f3, 5, r3, 5"	b3f15533
+a "cdgtr f3, r3"	b3f10033
+a "esxtr r3, f2"	b3ef0032
+a "eextr r3, f2"	b3ed0032
+a "cxtr f2, f2"	b3ec0022
+a "csxtr r2, f2, 5"	b3eb0522
+a "cuxtr r3, f2"	b3ea0032
+a "cgxtra r3, 5, f2, 5"	b3e95532
+a "cgxtr r3, 5, f2"	b3e95032
+a "kxtr f3, f3"	b3e80033
+a "esdtr r3, f3"	b3e70033
+a "eedtr r3, f3"	b3e50033
+a "cdtr f3, f3"	b3e40033
+a "csdtr r3, f3, 5"	b3e30533
+a "cudtr r3, f3"	b3e20033
+a "cgdtra r3, 5, f3, 5"	b3e15533
+a "cgdtr r3, 5, f3"	b3e15033
+a "kdtr f3, f3"	b3e00033
+a "fixtr f2, 5, f2, 5"	b3df5522
+a "ltxtr f2, f2"	b3de0022
+a "ldxtr f3, 5, f2, 5"	b3dd5532
+a "lxdtr f2, f3, 5"	b3dc0523
+a "sxtra f2, f2, f2, 5"	b3db2522
+a "sxtr f2, f2, f2"	b3db2022
+a "axtra f2, f2, f2, 5"	b3da2522
+a "axtr f2, f2, f2"	b3da2022
+a "dxtra f2, f2, f2, 5"	b3d92522
+a "dxtr f2, f2, f2"	b3d92022
+a "mxtra f2, f2, f2, 5"	b3d82522
+a "mxtr f2, f2, f2"	b3d82022
+a "fidtr f3, 5, f3, 5"	b3d75533
+a "ltdtr f3, f3"	b3d60033
+a "ledtr f3, 5, f3, 5"	b3d55533
+a "ldetr f3, f3, 5"	b3d40533
+a "sdtra f3, f3, f3, 5"	b3d33533
+a "sdtr f3, f3, f3"	b3d33033
+a "adtra f3, f3, f3, 5"	b3d23533
+a "adtr f3, f3, f3"	b3d23033
+a "ddtra f3, f3, f3, 5"	b3d13533
+a "ddtr f3, f3, f3"	b3d13033
+a "mdtra f3, f3, f3, 5"	b3d03533
+a "mdtr f3, f3, f3"	b3d03033
+a "lgdr r3, f3"	b3cd0033
+a "cgxr r3, 5, f2"	b3ca5032
+a "cgdr r3, 5, f3"	b3c95033
+a "cger r3, 5, f3"	b3c85033
+a "cxgr f2, r3"	b3c60023
+a "cdgr f3, r3"	b3c50033
+a "cegr f3, r3"	b3c40033
+a "ldgr f3, r3"	b3c10033
+a "cfxr r3, 5, f2"	b3ba5032
+a "cfdr r3, 5, f3"	b3b95033
+a "cfer r3, 5, f3"	b3b85033
+a "cxfr f2, r3"	b3b60023
+a "cdfr f3, r3"	b3b50033
+a "cefr f3, r3"	b3b40033
+a "clgxbr r3, 5, f2, 5"	b3ae5532
+a "clgdbr r3, 5, f3, 5"	b3ad5533
+a "clgebr r3, 5, f3, 5"	b3ac5533
+a "cgxbra r3, 5, f2, 5"	b3aa5532
+a "cgxbr r3, 5, f2"	b3aa5032
+a "cgdbra r3, 5, f3, 5"	b3a95533
+a "cgdbr r3, 5, f3"	b3a95033
+a "cgebra r3, 5, f3, 5"	b3a85533
+a "cgebr r3, 5, f3"	b3a85033
+a "cxgbra f2, 5, r3, 5"	b3a65523
+a "cxgbr f2, r3"	b3a60023
+a "cdgbra f3, 5, r3, 5"	b3a55533
+a "cdgbr f3, r3"	b3a50033
+a "cegbra f3, 5, r3, 5"	b3a45533
+a "cegbr f3, r3"	b3a40033
+a "cxlgbr f2, 5, r3, 5"	b3a25523
+a "cdlgbr f3, 5, r3, 5"	b3a15533
+a "celgbr f3, 5, r3, 5"	b3a05533
+a "clfxbr r3, 5, f2, 5"	b39e5532
+a "clfdbr r3, 5, f3, 5"	b39d5533
+a "clfebr r3, 5, f3, 5"	b39c5533
+a "cfxbra r3, 5, f2, 5"	b39a5532
+a "cfxbr r3, 5, f2"	b39a5032
+a "cfdbra r3, 5, f3, 5"	b3995533
+a "cfdbr r3, 5, f3"	b3995033
+a "cfebra r3, 5, f3, 5"	b3985533
+a "cfebr r3, 5, f3"	b3985033
+a "cxfbra f2, 5, r3, 5"	b3965523
+a "cxfbr f2, r3"	b3960023
+a "cdfbra f3, 5, r3, 5"	b3955533
+a "cdfbr f3, r3"	b3950033
+a "cefbra f3, 5, r3, 5"	b3945533
+a "cefbr f3, r3"	b3940033
+a "cxlfbr f2, 5, r3, 5"	b3925523
+a "cdlfbr f3, 5, r3, 5"	b3915533
+a "celfbr f3, 5, r3, 5"	b3905533
+a "efpc r3, r3"	b38c0033
+a "sfasr r3"	b3850030
+a "sfpc r3, r3"	b3840033
+a "fidr f3, f3"	b37f0033
+a "fier f3, f3"	b3770033
+a "lzxr f2"	b3760020
+a "lzdr f3"	b3750030
+a "lzer f3"	b3740030
+a "lcdfr f3, f3"	b3730033
+a "cpsdr f3, f3, f3"	b3723033
+a "lndfr f3, f3"	b3710033
+a "lpdfr f3, f3"	b3700033
+a "cxr f2, f2"	b3690022
+a "fixr f2, f2"	b3670022
+a "lexr f3, f2"	b3660032
+a "lxr f2, f2"	b3650022
+a "lcxr f2, f2"	b3630022
+a "ltxr f2, f2"	b3620022
+a "lnxr f2, f2"	b3610022
+a "lpxr f2, f2"	b3600022
+a "fidbra f3, 5, f3, 5"	b35f5533
+a "fidbr f3, 5, f3"	b35f5033
+a "didbr f3, f3, f3, 5"	b35b3533
+a "thdr f3, f3"	b3590033
+a "thder f3, f3"	b3580033
+a "fiebra f3, 5, f3, 5"	b3575533
+a "fiebr f3, 5, f3"	b3575033
+a "diebr f3, f3, f3, 5"	b3533533
+a "tbdr f3, 5, f3"	b3515033
+a "tbedr f3, 5, f3"	b3505033
+a "dxbr f2, f2"	b34d0022
+a "mxbr f2, f2"	b34c0022
+a "sxbr f2, f2"	b34b0022
+a "axbr f2, f2"	b34a0022
+a "cxbr f2, f2"	b3490022
+a "kxbr f3, f3"	b3480033
+a "fixbra f2, 5, f2, 5"	b3475522
+a "fixbr f2, 5, f2"	b3475022
+a "lexbra f2, 5, f2, 5"	b3465522
+a "lexbr f2, f2"	b3460022
+a "ldxbra f2, 5, f2, 5"	b3455522
+a "ldxbr f2, f2"	b3450022
+a "ledbra f3, 5, f3, 5"	b3445533
+a "ledbr f3, f3"	b3440033
+a "lcxbr f2, f2"	b3430022
+a "ltxbr f2, f2"	b3420022
+a "lnxbr f2, f2"	b3410022
+a "lpxbr f2, f2"	b3400022
+a "msdr f3, f3, f3"	b33f3033
+a "madr f3, f3, f3"	b33e3033
+a "myhr f3, f3, f3"	b33d3033
+a "mayhr f3, f3, f3"	b33c3033
+a "myr f3, f3, f3"	b33b3033
+a "mayr f3, f3, f3"	b33a3033
+a "mylr f3, f3, f3"	b3393033
+a "maylr f3, f3, f3"	b3383033
+a "meer f3, f3"	b3370033
+a "sqxr f2, f2"	b3360022
+a "mser f3, f3, f3"	b32f3033
+a "maer f3, f3, f3"	b32e3033
+a "lxer f2, f3"	b3260023
+a "lxdr f2, f3"	b3250023
+a "lder f3, f3"	b3240033
+a "msdbr f3, f3, f3"	b31f3033
+a "madbr f3, f3, f3"	b31e3033
+a "ddbr f3, f3"	b31d0033
+a "mdbr f3, f3"	b31c0033
+a "sdbr f3, f3"	b31b0033
+a "adbr f3, f3"	b31a0033
+a "cdbr f3, f3"	b3190033
+a "kdbr f3, f3"	b3180033
+a "meebr f3, f3"	b3170033
+a "sqxbr f2, f2"	b3160022
+a "sqdbr f3, f3"	b3150033
+a "sqebr f3, f3"	b3140033
+a "lcdbr f3, f3"	b3130033
+a "ltdbr f3, f3"	b3120033
+a "lndbr f3, f3"	b3110033
+a "lpdbr f3, f3"	b3100033
+a "msebr f3, f3, f3"	b30f3033
+a "maebr f3, f3, f3"	b30e3033
+a "debr f3, f3"	b30d0033
+a "mdebr f3, f3"	b30c0033
+a "sebr f3, f3"	b30b0033
+a "aebr f3, f3"	b30a0033
+a "cebr f3, f3"	b3090033
+a "kebr f3, f3"	b3080033
+a "mxdbr f2, f3"	b3070023
+a "lxebr f2, f3"	b3060023
+a "lxdbr f2, f3"	b3050023
+a "ldebr f3, f3"	b3040033
+a "lcebr f3, f3"	b3030033
+a "ltebr f3, f3"	b3020033
+a "lnebr f3, f3"	b3010033
+a "lpebr f3, f3"	b3000033
+a "trap4 291(r7)"	b2ff7123
+a "tabort 291(r7)"	b2fc7123
+a "niai 5, 5"	b2fa0055
+a "tend"	b2f80000
+a "ecpga r3, r3"	b2ed0033
+a "etnd r3"	b2ec0030
+a "ppa r3, r3, 5"	b2e85033
+a "epctr r3, r3"	b2e50033
+a "ecctr r3, r3"	b2e40033
+a "spctr r3, r3"	b2e10033
+a "scctr r3, r3"	b2e00033
+a "lfas 291(r7)"	b2bd7123
+a "srnmt 291(r7)"	b2b97123
+a "srnmb 291(r7)"	b2b87123
+a "lpswe 291(r7)"	b2b27123
+a "stfl 291(r7)"	b2b17123
+a "stfle 291(r7)"	b2b07123
+a "cu12 r2, r2, 5"	b2a75022
+a "cutfu r2, r2, 5"	b2a75022
+a "cutfu r3, r3"	b2a70033
+a "cu21 r2, r2, 5"	b2a65022
+a "cuutf r2, r2, 5"	b2a65022
+a "cuutf r2, r2"	b2a60022
+a "tre r2, r3"	b2a50023
+a "lfpc 291(r7)"	b29d7123
+a "stfpc 291(r7)"	b29c7123
+a "srnm 291(r7)"	b2997123
+a "qctri 291(r7)"	b28e7123
+a "lsctl 291(r7)"	b2877123
+a "qsi 291(r7)"	b2867123
+a "lpctl 291(r7)"	b2857123
+a "lcctl 291(r7)"	b2847123
+a "lpp 291(r7)"	b2807123
+a "stsi 291(r7)"	b27d7123
+a "stckf 291(r7)"	b27c7123
+a "sacf 291(r7)"	b2797123
+a "stcke 291(r7)"	b2787123
+a "rp 291(r7)"	b2777123
+a "xsch"	b2760000
+a "siga 291(r7)"	b2747123
+a "cmpsc r3, r3"	b2630033
+a "srst r3, r3"	b25e0033
+a "clst r3, r3"	b25d0033
+a "bsa r3, r3"	b25a0033
+a "bsg r3, r3"	b2580033
+a "cuse r2, r2"	b2570022
+a "mvst r3, r3"	b2550033
+a "mvpg r3, r3"	b2540033
+a "msr r3, r3"	b2520033
+a "csp r3, r3"	b2500033
+a "ear r3, a3"	b24f0033
+a "sar a3, r3"	b24e0033
+a "cpya a3, a3"	b24d0033
+a "tar a3, r3"	b24c0033
+a "lura r3, r3"	b24b0033
+a "esta r3, r3"	b24a0033
+a "ereg r3, r3"	b2490033
+a "palb"	b2480000
+a "msta r3"	b2470030
+a "stura r3, r3"	b2460033
+a "sqer f3, f3"	b2450033
+a "sqdr f3, f3"	b2440033
+a "cksm r3, r3"	b2410033
+a "bakr r3, r3"	b2400033
+a "schm"	b23c0000
+a "rchp"	b23b0000
+a "stcps 291(r7)"	b23a7123
+a "stcrw 291(r7)"	b2397123
+a "rsch"	b2380000
+a "sal"	b2370000
+a "tpi 291(r7)"	b2367123
+a "tsch 291(r7)"	b2357123
+a "stsch 291(r7)"	b2347123
+a "ssch 291(r7)"	b2337123
+a "msch 291(r7)"	b2327123
+a "hsch"	b2310000
+a "csch"	b2300000
+a "pgout r3, r3"	b22f0033
+a "pgin r3, r3"	b22e0033
+a "dxr f2, f2"	b22d0022
+a "tb r3, r3"	b22c0033
+a "sske r3, r3, 5"	b22b5033
+a "sske r3, r3"	b22b0033
+a "rrbe r3, r3"	b22a0033
+a "iske r3, r3"	b2290033
+a "pt r3, r3"	b2280033
+a "esar r3"	b2270030
+a "epar r3"	b2260030
+a "ssar r3"	b2250030
+a "iac r3"	b2240030
+a "ivsk r3, r3"	b2230033
+a "ipm r3"	b2220030
+a "ipte r3, r3, r3, 5"	b2213533
+a "cfc 291(r7)"	b21a7123
+a "sac 291(r7)"	b2197123
+a "pc 291(r7)"	b2187123
+a "sie 291(r7)"	b2147123
+a "stap 291(r7)"	b2127123
+a "stpx 291(r7)"	b2117123
+a "spx 291(r7)"	b2107123
+a "ptlb"	b20d0000
+a "ipk"	b20b0000
+a "spka 291(r7)"	b20a7123
+a "stpt 291(r7)"	b2097123
+a "spt 291(r7)"	b2087123
+a "stckc 291(r7)"	b2077123
+a "sckc 291(r7)"	b2067123
+a "stck 291(r7)"	b2057123
+a "sck 291(r7)"	b2047123
+a "stidp 291(r7)"	b2027123
+a "lra r3, 291(r4,r7)"	b1347123
+a "mc 291(r7), 165"	afa57123
+a "sigp r3, r3, 291(r7)"	ae337123
+a "stosm 291(r7), 165"	ada57123
+a "stnsm 291(r7), 165"	aca57123
+a "clcle r3, r3, 291(r7)"	a9337123
+a "mvcle r2, r2, 291(r7)"	a8227123
+a "j 582"	a7f40123
+a "bru 582"	a7f40123
+a "jno 582"	a7e40123
+a "brno 582"	a7e40123
+a "jnh 582"	a7d40123
+a "jnp 582"	a7d40123
+a "brnh 582"	a7d40123
+a "brnp 582"	a7d40123
+a "jle 582"	a7c40123
+a "brle 582"	a7c40123
+a "jnl 582"	a7b40123
+a "jnm 582"	a7b40123
+a "brnl 582"	a7b40123
+a "brnm 582"	a7b40123
+a "jhe 582"	a7a40123
+a "brhe 582"	a7a40123
+a "jnlh 582"	a7940123
+a "brnlh 582"	a7940123
+a "je 582"	a7840123
+a "jz 582"	a7840123
+a "bre 582"	a7840123
+a "brz 582"	a7840123
+a "jne 582"	a7740123
+a "jnz 582"	a7740123
+a "brne 582"	a7740123
+a "brnz 582"	a7740123
+a "jlh 582"	a7640123
+a "brlh 582"	a7640123
+a "jnhe 582"	a7540123
+a "brnhe 582"	a7540123
+a "jl 582"	a7440123
+a "jm 582"	a7440123
+a "brl 582"	a7440123
+a "brm 582"	a7440123
+a "jnle 582"	a7340123
+a "brnle 582"	a7340123
+a "jh 582"	a7240123
+a "jp 582"	a7240123
+a "brh 582"	a7240123
+a "brp 582"	a7240123
+a "jo 582"	a7140123
+a "bro 582"	a7140123
+a "cghi r3, 165"	a73f00a5
+a "chi r3, 165"	a73e00a5
+a "mghi r3, 165"	a73d00a5
+a "mhi r3, 165"	a73c00a5
+a "aghi r3, 165"	a73b00a5
+a "ahi r3, 165"	a73a00a5
+a "lghi r3, 165"	a73900a5
+a "lhi r3, 165"	a73800a5
+a "brctg r3, 582"	a7370123
+a "jctg r3, 582"	a7370123
+a "brct r3, 582"	a7360123
+a "jct r3, 582"	a7360123
+a "bras r3, 582"	a7350123
+a "jas r3, 582"	a7350123
+a "brc 5, 582"	a7540123
+a "jnop 582"	a7040123
+a "tmhl r3, 165"	a73300a5
+a "tmhh r3, 165"	a73200a5
+a "tmll r3, 165"	a73100a5
+a "tml r3, 165"	a73100a5
+a "tmlh r3, 165"	a73000a5
+a "tmh r3, 165"	a73000a5
+a "llill r3, 165"	a53f00a5
+a "llilh r3, 165"	a53e00a5
+a "llihl r3, 165"	a53d00a5
+a "llihh r3, 165"	a53c00a5
+a "oill r3, 165"	a53b00a5
+a "oilh r3, 165"	a53a00a5
+a "oihl r3, 165"	a53900a5
+a "oihh r3, 165"	a53800a5
+a "nill r3, 165"	a53700a5
+a "nilh r3, 165"	a53600a5
+a "nihl r3, 165"	a53500a5
+a "nihh r3, 165"	a53400a5
+a "iill r3, 165"	a53300a5
+a "iilh r3, 165"	a53200a5
+a "iihl r3, 165"	a53100a5
+a "iihh r3, 165"	a53000a5
+a "stam a3, a3, 291(r7)"	9b337123
+a "lam a3, a3, 291(r7)"	9a337123
+a "trace r3, r3, 291(r7)"	99337123
+a "lm r3, r3, 291(r7)"	98337123
+a "xi 291(r7), 165"	97a57123
+a "oi 291(r7), 165"	96a57123
+a "cli 291(r7), 165"	95a57123
+a "ni 291(r7), 165"	94a57123
+a "ts 291(r7)"	93007123
+a "mvi 291(r7), 165"	92a57123
+a "tm 291(r7), 165"	91a57123
+a "stm r3, r3, 291(r7)"	90337123
+a "slda r2, 291(r7)"	8f207123
+a "srda r2, 291(r7)"	8e207123
+a "sldl r2, 291(r7)"	8d207123
+a "srdl r2, 291(r7)"	8c207123
+a "sla r3, 291(r7)"	8b307123
+a "sra r3, 291(r7)"	8a307123
+a "sll r3, 291(r7)"	89307123
+a "srl r3, 291(r7)"	88307123
+a "bxle r3, r3, 291(r7)"	87337123
+a "bxh r3, r3, 291(r7)"	86337123
+a "brxle r3, r3, 582"	85330123
+a "jxle r3, r3, 582"	85330123
+a "brxh r3, r3, 582"	84330123
+a "jxh r3, r3, 582"	84330123
+a "diag r3, r3, 291(r7)"	83337123
+a "lpsw 291(r7)"	82007123
+a "ssm 291(r7)"	80007123
+a "su f3, 291(r4,r7)"	7f347123
+a "au f3, 291(r4,r7)"	7e347123
+a "de f3, 291(r4,r7)"	7d347123
+a "mde f3, 291(r4,r7)"	7c347123
+a "me f3, 291(r4,r7)"	7c347123
+a "se f3, 291(r4,r7)"	7b347123
+a "ae f3, 291(r4,r7)"	7a347123
+a "ce f3, 291(r4,r7)"	79347123
+a "le f3, 291(r4,r7)"	78347123
+a "ms r3, 291(r4,r7)"	71347123
+a "ste f3, 291(r4,r7)"	70347123
+a "sw f3, 291(r4,r7)"	6f347123
+a "aw f3, 291(r4,r7)"	6e347123
+a "dd f3, 291(r4,r7)"	6d347123
+a "md f3, 291(r4,r7)"	6c347123
+a "sd f3, 291(r4,r7)"	6b347123
+a "ad f3, 291(r4,r7)"	6a347123
+a "cd f3, 291(r4,r7)"	69347123
+a "ld f3, 291(r4,r7)"	68347123
+a "mxd f2, 291(r4,r7)"	67247123
+a "std f3, 291(r4,r7)"	60347123
+a "sl r3, 291(r4,r7)"	5f347123
+a "al r3, 291(r4,r7)"	5e347123
+a "d r2, 291(r4,r7)"	5d247123
+a "m r2, 291(r4,r7)"	5c247123
+a "s r3, 291(r4,r7)"	5b347123
+a "a r3, 291(r4,r7)"	5a347123
+a "c r3, 291(r4,r7)"	59347123
+a "l r3, 291(r4,r7)"	58347123
+a "x r3, 291(r4,r7)"	57347123
+a "o r3, 291(r4,r7)"	56347123
+a "cl r3, 291(r4,r7)"	55347123
+a "n r3, 291(r4,r7)"	54347123
+a "lae r3, 291(r4,r7)"	51347123
+a "st r3, 291(r4,r7)"	50347123
+a "cvb r3, 291(r4,r7)"	4f347123
+a "cvd r3, 291(r4,r7)"	4e347123
+a "bas r3, 291(r4,r7)"	4d347123
+a "mh r3, 291(r4,r7)"	4c347123
+a "sh r3, 291(r4,r7)"	4b347123
+a "ah r3, 291(r4,r7)"	4a347123
+a "ch r3, 291(r4,r7)"	49347123
+a "lh r3, 291(r4,r7)"	48347123
+a "b 291(r4,r7)"	47f47123
+a "bno 291(r4,r7)"	47e47123
+a "bnh 291(r4,r7)"	47d47123
+a "bnp 291(r4,r7)"	47d47123
+a "ble 291(r4,r7)"	47c47123
+a "bnl 291(r4,r7)"	47b47123
+a "bnm 291(r4,r7)"	47b47123
+a "bhe 291(r4,r7)"	47a47123
+a "bnlh 291(r4,r7)"	47947123
+a "be 291(r4,r7)"	47847123
+a "bz 291(r4,r7)"	47847123
+a "bne 291(r4,r7)"	47747123
+a "bnz 291(r4,r7)"	47747123
+a "blh 291(r4,r7)"	47647123
+a "bnhe 291(r4,r7)"	47547123
+a "bl 291(r4,r7)"	47447123
+a "bm 291(r4,r7)"	47447123
+a "bnle 291(r4,r7)"	47347123
+a "bh 291(r4,r7)"	47247123
+a "bp 291(r4,r7)"	47247123
+a "bo 291(r4,r7)"	47147123
+a "bc 5, 291(r4,r7)"	47547123
+a "nop 291(r4,r7)"	47047123
+a "bct r3, 291(r4,r7)"	46347123
+a "bal r3, 291(r4,r7)"	45347123
+a "ex r3, 291(r4,r7)"	44347123
+a "ic r3, 291(r4,r7)"	43347123
+a "stc r3, 291(r4,r7)"	42347123
+a "la r3, 291(r4,r7)"	41347123
+a "sth r3, 291(r4,r7)"	40347123
+a "sur f3, f3"	3f33
+a "aur f3, f3"	3e33
+a "der f3, f3"	3d33
+a "mder f3, f3"	3c33
+a "mer f3, f3"	3c33
+a "ser f3, f3"	3b33
+a "aer f3, f3"	3a33
+a "cer f3, f3"	3933
+a "ler f3, f3"	3833
+a "sxr f2, f2"	3722
+a "axr f2, f2"	3622
+a "ledr f3, f3"	3533
+a "lrer f3, f3"	3533
+a "her f3, f3"	3433
+a "lcer f3, f3"	3333
+a "lter f3, f3"	3233
+a "lner f3, f3"	3133
+a "lper f3, f3"	3033
+a "swr f3, f3"	2f33
+a "awr f3, f3"	2e33
+a "ddr f3, f3"	2d33
+a "mdr f3, f3"	2c33
+a "sdr f3, f3"	2b33
+a "adr f3, f3"	2a33
+a "cdr f3, f3"	2933
+a "ldr f3, f3"	2833
+a "mxdr f2, f3"	2723
+a "mxr f2, f2"	2622
+a "ldxr f3, f2"	2532
+a "lrdr f3, f2"	2532
+a "hdr f3, f3"	2433
+a "lcdr f3, f3"	2333
+a "ltdr f3, f3"	2233
+a "lndr f3, f3"	2133
+a "lpdr f3, f3"	2033
+a "slr r3, r3"	1f33
+a "alr r3, r3"	1e33
+a "dr r2, r3"	1d23
+a "mr r2, r3"	1c23
+a "sr r3, r3"	1b33
+a "ar r3, r3"	1a33
+a "cr r3, r3"	1933
+a "lr r3, r3"	1833
+a "xr r3, r3"	1733
+a "or r3, r3"	1633
+a "clr r3, r3"	1533
+a "nr r3, r3"	1433
+a "lcr r3, r3"	1333
+a "ltr r3, r3"	1233
+a "lnr r3, r3"	1133
+a "lpr r3, r3"	1033
+a "clcl r3, r3"	0f33
+a "mvcl r3, r3"	0e33
+a "basr r3, r3"	0d33
+a "bassm r3, r3"	0c33
+a "bsm r3, r3"	0b33
+a "svc 165"	0aa5
+a "br r3"	07f3
+a "bnor r3"	07e3
+a "bnhr r3"	07d3
+a "bnpr r3"	07d3
+a "bler r3"	07c3
+a "bnlr r3"	07b3
+a "bnmr r3"	07b3
+a "bher r3"	07a3
+a "bnlhr r3"	0793
+a "ber r3"	0783
+a "bzr r3"	0783
+a "bner r3"	0773
+a "bnzr r3"	0773
+a "blhr r3"	0763
+a "bnher r3"	0753
+a "blr r3"	0743
+a "bmr r3"	0743
+a "bnler r3"	0733
+a "bhr r3"	0723
+a "bpr r3"	0723
+a "bor r3"	0713
+a "bcr 5, r3"	0753
+a "nopr r3"	0703
+a "bctr r3, r3"	0633
+a "balr r3, r3"	0533
+a "spm r3"	0430
+a "trap2"	01ff
+a "sam64"	010e
+a "sam31"	010d
+a "sam24"	010c
+a "tam"	010b
+a "pfpo"	010a
+a "sckpf"	0107
+a "ptff"	0104
+a "upt"	0102
+a "pr"	0101
+
+ad "mvcp 0x493(r9, r10), 0x90a(r1), r10"	da9aa493190a
+ad "stnsm 0xe7c(r7), 0x22"	ac227e7c
+ad "ddr f10, f14"	2dae
+ad "clc 0xb8b(0xf1, r6), 0xab4(r12)"	d5f06b8bcab4
+ad "lpr r6, r13"	106d
+ad "adr f1, f8"	2a18
+ad "cd f6, 0x85(r1, r10)"	6961a085
+ad "stc r6, 0xf26(r3, r12)"	4263cf26
+ad "mder f9, f9"	3c99
+ad "mvcs 0xbea(r2, r3), 0xda0(r11), r2"	db223beabda0
+ad "mdr f14, f13"	2ced
+ad "ld f12, 0x257(r5, r1)"	68c51257
+ad "clr r0, r9"	1509
+ad "ste f9, 0x732(r7, r13)"	7097d732
+ad "std f10, 0x9d3(r2, r6)"	60a269d3
+ad "mvcin 0x19c(0x3b, r13), 0xfb9(r3)"	e83ad19c3fb9
+ad "slr r13, r10"	1fda
+ad "al r8, 0x2f9(r7, r9)"	5e8792f9
+ad "clm r10, 1, 0x8d(r15)"	bda1f08d
+ad "aur f9, f5"	3e95
+ad "lcdr f7, f8"	2378
+ad "sl r7, 0xa5a(r11, r7)"	5f7b7a5a
+ad "swr f1, f13"	2f1d
+ad "cdr f7, f10"	297a
+ad "ad f3, 0xaae(r1, r14)"	6a31eaae
+ad "mvz 0x509(0x71, r3), 0xb69(r8)"	d37035098b69
+ad "su f0, 0x915(r1, r10)"	7f01a915
+ad "lndr f1, f7"	2117
+ad "lmd r12, r15, 0x9e8(r11), 0x724(r7)"	efcfb9e87724
+ad "bal r5, 0x64f(r6, r1)"	4556164f
+ad "srp 0x947(0xb, r14), 0x87(r7), 0xf"	f0afe9477087
+ad "la r6, 0x2e7(r11, r13)"	416bd2e7
+ad "sdr f12, f0"	2bc0
+ad "mc 0x3d2(r3), 0x32"	af3233d2
+ad "nc 0xcc7(0x45, r3), 0x4cb(r2)"	d4443cc724cb
+ad "mp 0xff(0xf, r15), 0x823(0xf, r10)"	fceef0ffa823
+ad "ch r0, 0x190(r7, r1)"	49071190
+ad "st r9, 0xe4(r10, r5)"	509a50e4
+ad "ldr f9, f15"	289f
+ad "or r6, r9"	1669
+ad "cs r8, r15, 0x32a(r10)"	ba8fa32a
+ad "se f13, 0x322(r5, r9)"	7bd59322
+ad "mvi 0xfa6(r4), 0x5a"	925a4fa6
+ad "mvck 0x610(r0, r11), 0x3fa(r15), r10"	d90ab610f3fa
+ad "svc 0xa2"	0aa2
+ad "hdr f3, f8"	2438
+ad "xi 0xdc3(r12), 0xa3"	97a3cdc3
+ad "cr r0, r2"	1902
+ad "bxh r8, r15, 0xad4(r4)"	868f4ad4
+ad "o r12, 0x755(r14, r15)"	56cef755
+ad "pack 0xdcc(3, r12), 0x2f9(3, r6)"	f222cdcc62f9
+ad "stosm 0xc3c(r8), 0x29"	ad298c3c
+ad "dp 0x671(3, r3), 0x202(6, r4)"	fd2536714202
+ad "aw f12, 0xec1(r13, r12)"	6ecdcec1
+ad "c r2, 0xe05(r14, r6)"	592e6e05
+ad "alr r6, r7"	1e67
+ad "cl r0, 0x668(r3, r15)"	5503f668
+ad "bctr r12, r4"	06c4
+ad "tm 0x813(r8), 0x2e"	912e8813
+ad "le f8, 0x609(r8, r11)"	7888b609
+ad "sigp r5, r11, 0x9d2(r14)"	ae5be9d2
+ad "stcm r13, 0, 0x66c(r10)"	bed0a66c
+ad "lnr r2, r0"	1120
+ad "x r4, 0x819(r13, r7)"	574d7819
+ad "sp 0x673(7, r15), 0x7bd(6, r10)"	fb65f673a7bd
+ad "unpka 0x4bf(0xeb, r3), 0x411"	eaea34bf0411
+ad "bas r2, 0x789(r4, r1)"	4d241789
+ad "aer f8, f3"	3a83
+ad "lae r2, 0xf12(r2, r15)"	5122ff12
+ad "stam a8, a7, 0x442"	9b870442
+ad "bassm r15, r11"	0cfb
+ad "pka 0x860(r7), 0xab5(0xe, r15)"	e90d7860fab5
+ad "oc 0x584(0x8b, r1), 0x83(r12)"	d68a1584c083
+ad "l r3, 0xfcb(r15, r2)"	583f2fcb
+ad "unpk 0x17b(7, r14), 0xa14(4, r9)"	f363e17b9a14
+ad "ic r10, 0x5ae(r3, r9)"	43a395ae
+ad "ltdr f2, f2"	2222
+ad "ser f4, f5"	3b45
+ad "lner f6, f11"	316b
+ad "lr r7, r2"	1872
+ad "lper f14, f1"	30e1
+ad "mde f1, 0xb2f(r14, r3)"	7c1e3b2f
+ad "tr 0x1f0(0xe9, r10), 0x791(r6)"	dce8a1f06791
+ad "cer f7, f1"	3971
+ad "diag r7, r9, 0x19d(r10)"	8379a19d
+ad "mvo 0xa4c(0x10, r10), 0x637(7, r5)"	f1f6aa4c5637
+ad "lctl c7, c8, 0x882(r9)"	b7789882
+ad "bct r13, 0xb1c(r2, r2)"	46d22b1c
+ad "xr r3, r5"	1735
+ad "s r15, 0x3e7(r13, r10)"	5bfda3e7
+ad "ed 0x6e1(0x6c, r11), 0x255(r2)"	de6bb6e12255
+ad "trace r5, r14, 0xf9f(r5)"	995e5f9f
+ad "sur f5, f12"	3f5c
+ad "stm r1, r15, 0xd17(r7)"	901f7d17
+ad "lcer f8, f4"	3384
+ad "lter f10, f15"	32af
+ad "basr r5, r11"	0d5b
+ad "mh r15, 0x6c1(r4, r5)"	4cf456c1
+ad "cp 0xe0b(0xd, r3), 0x519(2, r8)"	f9c13e0b8519
+ad "au f10, 0xb7(r12, r5)"	7eac50b7
+ad "lpdr f5, f6"	2056
+ad "her f1, f9"	3419
+ad "cvb r10, 0x1f4(r11, r6)"	4fab61f4
+ad "ledr f14, f13"	35ed
+ad "sd f15, 0x600(r13, r3)"	6bfd3600
+ad "sth r11, 0x2b3(r7, r3)"	40b732b3
+ad "dd f11, 0xa40(r8, r7)"	6db87a40
+ad "lh r10, 0x7bf(r9, r11)"	48a9b7bf
+ad "ar r7, r15"	1a7f
+ad "md f8, 0xa46(r7, r4)"	6c874a46
+ad "bxle r1, r0, 0xf09"	87100f09
+ad "ce f4, 0xdb6(r1, r2)"	79412db6
+ad "cli 0xe03(r3), 0xa2"	95a23e03
+ad "n r4, 0x146(r15, r15)"	544ff146
+ad "xc 0x541(0x16, r11), 0xc2(r5)"	d715b54150c2
+ad "edmk 0xaf1(0xdc, r6), 0xa07(r12)"	dfdb6af1ca07
+ad "ah r10, 0xef(r6)"	4aa060ef
+ad "trtr 0x722(0xf0, r6), 0x554(r14)"	d0ef6722e554
+ad "trt 0xea0(0x63, r2), 0x74f(r2)"	dd622ea0274f
+ad "pku 0xa54(r11), 0x3ef(0x6b, r6)"	e16aba5463ef
+ad "mvn 0x4ec(0xcd, r10), 0x71f(r11)"	d1cca4ecb71f
+ad "ler f7, f0"	3870
+ad "ni 0x76(r7), 0x75"	94757076
+ad "icm r6, 5, 0xc94"	bf650c94
+ad "cvd r7, 0x138(r5, r5)"	4e755138
+ad "zap 0x4ea(1, r8), 0x68b(0xc, r6)"	f80b84ea668b
+ad "nr r1, r7"	1417
+ad "a r3, 0xe7f(r14, r9)"	5a3e9e7f
+ad "awr f6, f8"	2e68
+ad "stctl c6, c11, 0xbdf(r9)"	b66b9bdf
+ad "ltr r9, r0"	1290
+ad "ex r6, 0x23f(r9, r7)"	4469723f
+ad "der f9, f9"	3d99
+ad "ap 0x51d(0xa), 0xd1b(4, r9)"	fa93051d9d1b
+ad "oi 0xfcd(r2), 0x30"	96302fcd
+ad "lm r7, r13, 0xb85(r4)"	987d4b85
+ad "balr r9, r9"	0599
+ad "de f8, 0x8da(r11, r3)"	7d8b38da
+ad "ms r2, 0xa6a(r3, r10)"	7123aa6a
+ad "lam a6, a0, 0x789"	9a600789
+ad "bsm r6, r2"	0b62
+ad "sr r0, r6"	1b06
+ad "plo r14, 0x863(r11), r4, 0x173(r2)"	eee4b8632173
+ad "ae f11, 0x715(r1, r7)"	7ab17715
+ad "sw f14, 0xef(r6, r13)"	6fe6d0ef
+ad "unpku 0x784(0x1e, r9), 0xafa(r3)"	e21d97843afa
+ad "mvc 0x55a(0x21, r1), 0x59d(r4)"	d220155a459d
+ad "lcr r7, r3"	1373
+ad "ldxr f3, f0"	2530
+ad "mxdr f12, f12"	27cc
+ad "m r2, 0x473(r3, r14)"	5c23e473
+ad "d r14, 0xe52(r8, r1)"	5de81e52
+ad "mr r12, r6"	1cc6
+ad "dr r6, r5"	1d65
+ad "mxd f9, 0x6fe(r5, r10)"	6795a6fe
+ad "cds r12, r4, 0x16b(r2)"	bbc4216b
+ad "clcl r2, r2"	0f22
+ad "mxr f12, f9"	26c9
+ad "mvcle r14, r14, 0x17f(r7)"	a8ee717f
+ad "sxr f13, f8"	37d8
+ad "mvcl r8, r12"	0e8c
+ad "clcle r6, r2, 0x897(r1)"	a9621897
+ad "axr f9, f8"	3698
+ad "b 0x606(r4, r7)"	47f47606
+ad "lhi r15, -0x34df"	a7f8cb21
+ad "tmhl r10, 0xce5e"	a7a3ce5e
+ad "bher r10"	07aa
+ad "slgfi r7, 0xe1da48cf"	c274e1da48cf
+ad "bnle 0x8ec(r8, r2)"	473828ec
+ad "br r1"	07f1
+ad "tmlh r15, 0xaf2a"	a7f0af2a
+ad "agfi r6, -0x3fb7831d"	c268c0487ce3
+ad "bnlhr r6"	0796
+ad "aih r0, 0x2c8855af"	cc082c8855af
+ad "bc 0, 0xbb9(r10, r8)"	470a8bb9
+ad "sra r14, 0x557(r15)"	8ae0f557
+ad "ble 0xf90(r3, r3)"	47c33f90
+ad "bnlh 0x970(r2, r3)"	47923970
+ad "bo 0x244(r6, r10)"	4716a244
+ad "ahi r13, -0x129a"	a7daed66
+ad "blh 0xf8d(r8, r15)"	4768ff8d
+ad "llill r0, 0xaa36"	a50faa36
+ad "iilh r10, 0xd196"	a5a2d196
+ad "tmhh r13, 0x5329"	a7d25329
+ad "srl r12, 0x8b3(r10)"	88c0a8b3
+ad "blhr r9"	0769
+ad "oihf r7, 0x4b804e4e"	c07c4b804e4e
+ad "lgfi r10, -0x318f8ae5"	c0a1ce70751b
+ad "alsih r4, -0x3a50a883"	cc4ac5af577d
+ad "nihh r3, 0xc425"	a534c425
+ad "afi r9, -0x3ddda42"	c299fc2225be
+ad "ber r10"	078a
+ad "msgfi r13, 0x295dded6"	c2d0295dded6
+ad "csst 0x1a4(r15), 0xe1e(r11), r5"	c852f1a4be1e
+ad "cghi r5, -0x551e"	a75faae2
+ad "bh 0x81d(r8, r3)"	4728381d
+ad "bhe 0xa35(r8, r9)"	47a89a35
+ad "bl 0xa33(r5, r14)"	4745ea33
+ad "mvcos 0x5c0(r8), 0xa56(r4), r5"	c85085c04a56
+ad "lghi r15, -0x2615"	a7f9d9eb
+ad "iihh r4, 0x5a77"	a5405a77
+ad "oihl r0, 0x4fbb"	a5094fbb
+ad "alsihn r6, -0x28dfd4b4"	cc6bd7202b4c
+ad "xihf r10, 0x1cb16b9d"	c0a61cb16b9d
+ad "clfi r8, 0x40c7a0fb"	c28f40c7a0fb
+ad "oihh r14, 0x5c52"	a5e85c52
+ad "chi r14, 0x3784"	a7ee3784
+ad "bnher r12"	075c
+ad "llihl r15, 0x1ada"	a5fd1ada
+ad "xilf r9, 0xbcb73703"	c097bcb73703
+ad "tmll r3, 0xd6c9"	a731d6c9
+ad "cgfi r14, 0x1e223fb4"	c2ec1e223fb4
+ad "bhr r8"	0728
+ad "clgfi r13, 0x18478e0d"	c2de18478e0d
+ad "sll r15, 0x979(r10)"	89f0a979
+ad "bler r7"	07c7
+ad "ectg 0xfd8(r9), 0xb46(r5), r8"	c8819fd85b46
+ad "clih r7, 0xda0ec5de"	cc7fda0ec5de
+ad "cfi r1, 0x1e121a79"	c21d1e121a79
+ad "iihl r1, 0xf4d1"	a511f4d1
+ad "bcr 0, r15"	070f
+ad "iilf r9, 0x72e25b1"	c099072e25b1
+ad "bnor r3"	07e3
+ad "alfi r7, 0x55f9ceb2"	c27b55f9ceb2
+ad "iill r8, 0x47f5"	a58347f5
+ad "blr r15"	074f
+ad "spm r13"	04d0
+ad "aghi r4, -0x35a7"	a74bca59
+ad "bner r4"	0774
+ad "nihl r3, 0xc6eb"	a535c6eb
+ad "nihf r12, 0x4ee197e0"	c0ca4ee197e0
+ad "llihf r9, 0x1aad4e80"	c09e1aad4e80
+ad "bne 0xc3(r4, r9)"	477490c3
+ad "iihf r5, 0xddb1736"	c0580ddb1736
+ad "mhi r9, 0x4298"	a79c4298
+ad "oill r14, 0x9776"	a5eb9776
+ad "llilf r2, 0x30f2f06a"	c02f30f2f06a
+ad "slfi r8, 0x499a043e"	c285499a043e
+ad "oilf r3, 0x30f33f80"	c03d30f33f80
+ad "bnlr r13"	07bd
+ad "bnhe 0x276(r4, r3)"	47543276
+ad "mghi r10, -0x6db5"	a7ad924b
+ad "bnler r13"	073d
+ad "nill r2, 0xc6eb"	a527c6eb
+ad "cih r13, 0x25712cd5"	ccdd25712cd5
+ad "algfi r2, 0xe5808b9"	c22a0e5808b9
+ad "nilh r6, 0x7e00"	a5667e00
+ad "llilh r12, 0x9f11"	a5ce9f11
+ad "be 0x673(r8, r11)"	4788b673
+ad "bnl 0xc07(r11, r8)"	47bb8c07
+ad "llihh r0, 0xf932"	a50cf932
+ad "oilh r11, 0xda3d"	a5bada3d
+ad "bnh 0x301(r3, r3)"	47d33301
+ad "bor r7"	0717
+ad "sla r1, 0xadd(r15)"	8b10fadd
+ad "nilf r7, 0x2d52cef"	c07b02d52cef
+ad "bnhr r8"	07d8
+ad "msfi r15, -0x1a3dd2a6"	c2f1e5c22d5a
+ad "srdl r6, 0x7e7(r1)"	8c6017e7
+ad "sldl r6, 0x93d(r8)"	8d60893d
+ad "slda r4, 0x801(r4)"	8f404801
+ad "srda r8, 0x196(r12)"	8e80c196
+ad "lpdg r6, 0x8ac(r6), 0x33e(r2)"	c86568ac233e
+ad "lpd r12, 0xffe(r6), 0xd7c(r11)"	c8c46ffebd7c
+ad "cg r11, -0x3103f(r12, r1)"	e3bc1fc1ce20
+ad "alsi -0x4a870(r12), -0x72"	eb8ec790b56e
+ad "stcps 0x5d8(r1)"	b23a15d8
+ad "shy r4, -0x290c5(r7, r15)"	e347ff3bd67b
+ad "pr"	0101
+ad "tsch 8(r8)"	b2358008
+ad "lrv r11, -0x2150a(r10, r3)"	e3ba3af6de1e
+ad "llhh r8, 0x4f65e(r8, r12)"	e388c65e4fc6
+ad "tbeginc 0x8d4, 0x7d40"	e56108d47d40
+ad "clhhsi 0x894, 0x22ad"	e555089422ad
+ad "mvcdk 0x250(r3), 0x6db(r13)"	e50f3250d6db
+ad "stsch 0xa7d(r2)"	b2342a7d
+ad "lmg r2, r11, 0x54733(r10)"	eb2ba7335404
+ad "ly r3, 0x1dcdb(r15, r11)"	e33fbcdb1d58
+ad "sllg r12, r7, 0x7dd2e(r7)"	ebc77d2e7d0d
+ad "lg r6, 0x77c5f(r7, r14)"	e367ec5f7704
+ad "stidp 0xfbc(r11)"	b202bfbc
+ad "clg r1, 0x3d2e3(r8, r2)"	e31822e33d21
+ad "ssch 0x608(r13)"	b233d608
+ad "cfebra r9, 0, f10, 9"	b398099a
+ad "msch 0xca9(r10)"	b232aca9
+ad "stey f3, 0x49041(r14, r3)"	ed3e30414966
+ad "sac 0x6e6(r13)"	b219d6e6
+ad "lb r2, 0x3ed40(r3, r13)"	e323dd403e76
+ad "ltg r6, 0x35d80(r14, r12)"	e36ecd803502
+ad "stfle 0xc6d(r15)"	b2b0fc6d
+ad "llzrgf r9, 0x4401d(r3, r2)"	e393201d443a
+ad "slgf r10, 0x2c47b(r4, r5)"	e3a4547b2c1b
+ad "ahy r5, -0x7607d(r3, r1)"	e3531f83897a
+ad "oiy 0x2803e(r10), 0xb0"	ebb0a03e2856
+ad "chhsi 0x3f5(r13), 0x33"	e554d3f50033
+ad "tprot 0xec1(r9), 0x4b9(r5)"	e5019ec154b9
+ad "qctri 0xfcc(r10)"	b28eafcc
+ad "pfpo"	010a
+ad "agsi 0x7431(r12), 0x22"	eb22c431077a
+ad "czdt f9, 0x40c(9, r9), 9"	ed08940c99a8
+ad "srlk r5, r10, -0x1144e(r3)"	eb5a3bb2eede
+ad "stctg c14, c11, 0x63cda"	ebeb0cda6325
+ad "sgf r14, -0x1af59(r15, r15)"	e3eff0a7e519
+ad "lay r5, 0x4e41f(r15, r2)"	e35f241f4e71
+ad "lgh r4, 0x334d(r10, r6)"	e34a634d0315
+ad "clfdbr r3, 6, f9, 4"	b39d6439
+ad "llch r7, 0x216b3(r7)"	e37076b321c2
+ad "lbh r4, -0x55181(r2, r2)"	e3422e7faac0
+ad "lcctl 0xd9e(r11)"	b284bd9e
+ad "lang r3, r4, -0x671c9(r6)"	eb346e3798e4
+ad "stgsc r3, -0x6115(r12, r10)"	e33caeebf949
+ad "ecag r2, r12, -0x3702c(r7)"	eb2c7fd4c84c
+ad "msy r4, 0x3b735(r12, r11)"	e34cb7353b51
+ad "lgg r0, -0x71a0f(r13, r4)"	e30d45f18e4c
+ad "sthh r15, 0x4f774(r3, r12)"	e3f3c7744fc7
+ad "lptea r10, r6, r11, 0xd"	b9aa6dab
+ad "icy r11, 0x52a48(r7)"	e3b07a485273
+ad "mvcsk 0x633(r5), 0x2b7(r3)"	e50e563332b7
+ad "didbr f11, f14, f14, 0xb"	b35bebbe
+ad "clghsi 0xdcb(r12), 0xe1e5"	e559cdcbe1e5
+ad "llgtat r8, -0x3af81(r12, r11)"	e38cb07fc59c
+ad "risbg r13, r14, 0x9a, 0xd3, 0x6c"	ecde9ad36c55
+ad "ley f3, 0x258f8(r12, r11)"	ed3cb8f82564
+ad "stckf 0x7e9(r8)"	b27c87e9
+ad "strag 0xdac(r15), 0xd3"	e502fdac00d3
+ad "algsi -0x23de6, 0x58"	eb58021adc7e
+ad "lrvh r6, 0x6ace2(r4, r6)"	e3646ce26a1f
+ad "spx 0x95a(r10)"	b210a95a
+ad "cvdy r11, -0x3ccae(r13, r8)"	e3bd8352c326
+ad "srnm 0xd13(r3)"	b2993d13
+ad "lfpc 0xd8d(r2)"	b29d2d8d
+ad "cdlgbr f9, 0xe, r15, 0xd"	b3a1ed9f
+ad "llc r6, 0x4a6b0(r4, r6)"	e36466b04a94
+ad "stck 0x15(r14)"	b205e015
+ad "csy r7, r15, 0x77027(r4)"	eb7f40277714
+ad "rosbg r2, r12, 0x2d, 0x73, 0x58"	ec2c2d735856
+ad "msgf r6, 0x2b9b5(r15, r13)"	e36fd9b52b1c
+ad "ag r2, -0x61fbb(r15, r5)"	e32f50459e08
+ad "llgc r1, 0x782a7(r10, r14)"	e31ae2a77890
+ad "stpt 0x503(r3)"	b2093503
+ad "lmh r8, r6, -0x1f753(r15)"	eb86f8ade096
+ad "siga 0x526(r4)"	b2744526
+ad "lmy r4, r14, -0x62528(r10)"	eb4eaad89d98
+ad "rp 0xa0c(r11)"	b277ba0c
+ad "clmh r7, 0xf, -0x7451d"	eb7f0ae38b20
+ad "ts 0x65b(r3)"	9300365b
+ad "trap2"	01ff
+ad "laal r14, r9, -0x75612(r10)"	ebe9a9ee8afa
+ad "sck 0x266(r5)"	b2045266
+ad "lao r4, r3, 0x7bf0(r1)"	eb431bf007f6
+ad "og r7, -0x6b9c6(r5, r3)"	e375363a9481
+ad "mvghi 0xa1d(r9), -0x7dd8"	e5489a1d8228
+ad "llgt r3, -0x35ef8(r1, r4)"	e3314108ca17
+ad "icmh r10, 3, 0x39ffa(r9)"	eba39ffa3980
+ad "clgdbr r0, 8, f9, 3"	b3ad8309
+ad "cghsi 0x26c(r5), 0x651e"	e558526c651e
+ad "ay r3, 0x7675c(r12, r2)"	e33c275c765a
+ad "lrag r12, 0x57fcd(r3, r10)"	e3c3afcd5703
+ad "stmh r2, r11, -0x2aa9(r12)"	eb2bc557fd26
+ad "clfhsi 0xf8c, 0x6f81"	e55d0f8c6f81
+ad "laxg r5, r5, 0x2be55"	eb550e552be7
+ad "cdfbra f1, 4, r6, 2"	b3954216
+ad "rnsbg r9, r3, 0xc7, 0x9f, 0x47"	ec93c79f4754
+ad "qadtr f6, f2, f8, 6"	b3f52668
+ad "laag r5, r14, -0x818e(r11)"	eb5ebe72f7e8
+ad "ddtra f2, f14, f12, 5"	b3d1c52e
+ad "lrvg r2, -0x552f9(r4, r15)"	e324fd07aa0f
+ad "lzrf r9, -0xa9be(r13, r7)"	e39d7642f53b
+ad "stckc 0x891"	b2070891
+ad "lctlg c14, c13, -0x1e5ea(r3)"	ebed3a16e12f
+ad "bxhg r10, r6, 0x7f383(r11)"	eba6b3837f44
+ad "lgf r2, 0xd697(r6, r10)"	e326a6970d14
+ad "chf r13, -0x26fa6(r9, r7)"	e3d9705ad9cd
+ad "rll r9, r12, -0x46dfa(r3)"	eb9c3206b91d
+ad "strv r8, -0x21ac(r12, r3)"	e38c3e54fd3e
+ad "lat r2, -0x3cb41(r4, r7)"	e32474bfc39f
+ad "spt 0xc35"	b2080c35
+ad "cfc 0x6b(r2)"	b21a206b
+ad "ng r7, -0x2e487(r13, r1)"	e37d1b79d180
+ad "srak r1, r3, -0x60504(r10)"	eb13aafc9fdc
+ad "msc r3, -0x6a423(r15, r13)"	e33fdbdd9553
+ad "cfdtr r8, 0xd, f8, 0xa"	b941da88
+ad "sacf 0xde1(r3)"	b2793de1
+ad "laog r5, r9, -0x6fa30(r9)"	eb5995d090e6
+ad "srnmt 0x4da(r5)"	b2b954da
+ad "stcy r7, -0x6b49d(r1, r3)"	e3713b639472
+ad "cvby r7, -0x5ca76(r6, r15)"	e376f58aa306
+ad "llgh r14, 0x10fbb(r11)"	e3e0bfbb1091
+ad "ledbra f10, 0, f6, 0xa"	b3440aa6
+ad "clgf r15, 0x4bca2(r14, r1)"	e3fe1ca24b31
+ad "laey r1, 0x62493(r8)"	e31084936275
+ad "stfpc 0xd33(r11)"	b29cbd33
+ad "sckc 0x583(r2)"	b2062583
+ad "lfh r9, 0x73509(r12, r1)"	e39c150973ca
+ad "sckpf"	0107
+ad "pfd 2, 0xa8e(r15, r11)"	e32fba8e0036
+ad "laa r0, r2, 0x1b64c(r15)"	eb02f64c1bf8
+ad "cdlgtr f12, 0xc, r15, 0xb"	b952cbcf
+ad "celfbr f3, 0xb, r4, 0"	b390b034
+ad "lpsw 0xce2(r9)"	82009ce2
+ad "cegbra f4, 0xe, r11, 6"	b3a4e64b
+ad "cxlftr f5, 0xc, r7, 0xf"	b95bcf57
+ad "mlg r8, -0x570fa(r12, r9)"	e38c9f06a886
+ad "ptff"	0104
+ad "asi 0x779e7(r8), 0x29"	eb2989e7776a
+ad "lhh r8, 0x68f02(r4, r11)"	e384bf0268c4
+ad "chsi 0x74b(r14), 0x3c93"	e55ce74b3c93
+ad "cgib r10, -0xc, 9, 0x33d(r12)"	eca9c33df4fc
+ad "rrdtr f12, f8, f15, 0"	b3f780cf
+ad "tam"	010b
+ad "risbgn r0, r13, 0x7b, 0xec, 0xe3"	ec0d7bece359
+ad "slag r15, r9, 0x2ac55"	ebf90c552a0b
+ad "sthy r8, -0x41425(r14, r5)"	e38e5bdbbe70
+ad "lhy r7, 0x435d5(r15)"	e370f5d54378
+ad "stcmh r5, 0xe, 0x4eb27(r2)"	eb5e2b274e2c
+ad "stg r12, 0x4cad7(r1, r5)"	e3c15ad74c24
+ad "cy r0, 0x529fc(r10, r4)"	e30a49fc5259
+ad "slb r4, 0x3f016(r12, r2)"	e34c20163f99
+ad "cdftr f12, 9, r0, 9"	b95199c0
+ad "upt"	0102
+ad "sy r0, 0x3611a(r15, r12)"	e30fc11a365b
+ad "lamy a7, a3, -0x2520c(r6)"	eb736df4da9a
+ad "stdy f11, -0x1e51a(r11)"	edb0bae6e167
+ad "stfl 0xa9f"	b2b10a9f
+ad "clgebr r11, 4, f3, 0"	b3ac40b3
+ad "stamy a7, a3, -0x150d2(r10)"	eb73af2eea9b
+ad "alcg r13, -0x5a60b(r15, r15)"	e3dff9f5a588
+ad "mhy r9, -0x2b609(r15)"	e390f9f7d47c
+ad "slg r11, -0x4a06d(r9, r14)"	e3b9ef93b50b
+ad "stap 0xb07(r2)"	b2122b07
+ad "srag r7, r1, -0x17d41(r8)"	eb7182bfe80a
+ad "sam31"	010d
+ad "rxsbg r8, r2, 0x2a, 0x9d, 0xe0"	ec822a9de057
+ad "ldy f14, -0x71bfd(r13, r9)"	eded94038e65
+ad "ltgf r4, 0x786c2(r3, r13)"	e343d6c27832
+ad "lpp 0xab5(r12)"	b280cab5
+ad "lpswe 0xf50(r6)"	b2b26f50
+ad "stcmy r10, 4, -0x70036(r5)"	eba45fca8f2d
+ad "lax r12, r0, 0x1d052(r6)"	ebc060521df7
+ad "cgebra r5, 0, f6, 0xf"	b3a80f56
+ad "lan r6, r14, -0x6b6da(r8)"	eb6e892694f4
+ad "lpq r2, -0x66347(r10, r5)"	e32a5cb9998f
+ad "diebr f12, f2, f10, 0xd"	b3532dca
+ad "mvhhi 0x134(r7), -0x6b63"	e5447134949d
+ad "laalg r3, r0, -0x765ca(r10)"	eb30aa3689ea
+ad "fiebra f10, 3, f14, 0xd"	b3573dae
+ad "icmy r10, 1, -0x35a98(r9)"	eba19568ca81
+ad "qsi 0x67b"	b286067b
+ad "algf r10, 0x4c28(r4, r4)"	e3a44c28041a
+ad "mgh r4, 0x756e0(r2, r4)"	e34246e0753c
+ad "mfy r2, -0x519c6(r3, r13)"	e323d63aae5c
+ad "xiy 0x32f79(r7), 0x8e"	eb8e7f793257
+ad "lgat r9, -0x41fc(r1, r10)"	e391ae04fb85
+ad "niy -0x3b5f1(r15), 0x8b"	eb8bfa0fc454
+ad "trap4 0x41d(r8)"	b2ff841d
+ad "llh r7, 0x3b2a(r10, r2)"	e37a2b2a0395
+ad "cvbg r13, -0x2e438(r11, r1)"	e3db1bc8d10e
+ad "sam24"	010c
+ad "cdpt f0, 0x72d(0x3a, r9), 0xb"	ed39972d0bae
+ad "cgdbra r0, 0xc, f15, 0xf"	b3a9cf0f
+ad "alg r12, -0x18e75(r5, r12)"	e3c5c18be70a
+ad "cfdbra r3, 0xd, f15, 5"	b399d53f
+ad "agh r6, -0x540a8(r12, r6)"	e36c6f58ab38
+ad "cdgtra f1, 4, r15, 0xb"	b3f14b1f
+ad "clgdtr r12, 1, f9, 1"	b94211c9
+ad "lfhat r1, 0xffa6(r6, r9)"	e3169fa60fc8
+ad "sllk r9, r11, -0x76b4a(r5)"	eb9b54b689df
+ad "dlg r12, -0x9435(r9, r9)"	e3c99bcbf687
+ad "llgfat r9, 0x5c2ae(r15, r10)"	e39fa2ae5c9d
+ad "cdgbra f1, 0xf, r7, 5"	b3a5f517
+ad "clib r7, 0x7f, 7, 0x233(r14)"	ec77e2337fff
+ad "lfas 0xfde"	b2bd0fde
+ad "lsctl 0xf11(r3)"	b2873f11
+ad "cgdtra r8, 1, f3, 0xc"	b3e11c83
+ad "cefbra f0, 1, r10, 7"	b394170a
+ad "slak r9, r3, -0x85ce(r8)"	eb938a32f7dd
+ad "sdtra f13, f4, f8, 0xb"	b3d38bd4
+ad "sam64"	010e
+ad "clfebr r10, 0xf, f12, 0xa"	b39cfaac
+ad "mviy -0x4bf27(r4), 0xfb"	ebfb40d9b452
+ad "risblg r2, r3, 0x7a, 0xbf, 0x7e"	ec237abf7e51
+ad "cdlfbr f11, 5, r14, 0xa"	b3915abe
+ad "stmg r15, r8, 0xc6b5(r6)"	ebf866b50c24
+ad "celgbr f6, 0xd, r3, 8"	b3a0d863
+ad "xg r3, 0xf00(r7, r9)"	e3379f000082
+ad "fidtr f1, 0xa, f2, 8"	b3d7a812
+ad "tbegin 0xdaa(r7), 0x7b55"	e5607daa7b55
+ad "sie 0x5ca(r5)"	b21455ca
+ad "xy r3, 0x21ca7(r1, r10)"	e331aca72157
+ad "cxzt f0, 0xe41(0x5a, r5), 7"	ed595e4107ab
+ad "lpctl 0xba(r10)"	b285a0ba
+ad "pc 0x75a(r15)"	b218f75a
+ad "cpdt f10, 0x52a(0xf7, r10), 1"	edf6a52aa1ac
+ad "rllg r0, r1, 0x2a95(r4)"	eb014a95021c
+ad "clgxtr r3, 0xe, f12, 0xf"	b94aef3c
+ad "slbg r3, 0x502f4(r9, r9)"	e33992f45089
+ad "idte r14, r10, r1, 4"	b98ea4e1
+ad "oy r3, -0x26f4b(r6, r14)"	e336e0b5d956
+ad "tabort 0x20e(r15)"	b2fcf20e
+ad "cgh r3, 0x44b74(r13, r13)"	e33ddb744434
+ad "clgt r3, 9, 0x21d5(r14)"	eb39e1d5022b
+ad "clfdtr r1, 0xc, f15, 0xc"	b943cc1f
+ad "csg r2, r14, -0x443b1(r2)"	eb2e2c4fbb30
+ad "risbhg r3, r14, 0xe3, 0xd0, 0x61"	ec3ee3d0615d
+ad "tpi 0x553(r13)"	b236d553
+ad "stch r3, 0x1abe7(r5, r2)"	e3352be71ac3
+ad "stcke 0x9ba(r8)"	b27889ba
+ad "lray r13, 0x36445(r10, r10)"	e3daa4453613
+ad "bxleg r15, r11, 0xdb33(r3)"	ebfb3b330d45
+ad "cxlfbr f1, 0xe, r14, 8"	b392e81e
+ad "srlg r0, r13, -0x38dda(r15)"	eb0df226c70c
+ad "sly r9, 0x48baf(r14, r2)"	e39e2baf485f
+ad "dl r8, 0x3432(r3, r1)"	e38314320397
+ad "adtra f10, f11, f15, 6"	b3d2f6ab
+ad "agf r10, 0x6e179(r3, r4)"	e3a341796e18
+ad "llgf r13, -0x7de7d(r3, r7)"	e3d371838216
+ad "srnmb 0x6a7(r14)"	b2b8e6a7
+ad "lzrg r15, 0x3f001(r14, r14)"	e3fee0013f2a
+ad "llgfsg r12, 0x24e01(r5)"	e3c05e012448
+ad "cgf r4, 0x3e9d7(r13, r1)"	e34d19d73e30
+ad "cxgtra f12, 2, r1, 0xb"	b3f92bc1
+ad "spka 0xb56(r2)"	b20a2b56
+ad "lgsc r10, -0x74df6(r1, r1)"	e3a1120a8b4d
+ad "stpx 0xe4b(r11)"	b211be4b
+ad "cxgbra f5, 6, r8, 0xb"	b3a66b58
+ad "ledtr f0, 6, f15, 0xf"	b3d56f0f
+ad "lgb r1, 0x4368e(r5, r1)"	e315168e4377
+ad "ntstg r7, 0x5270(r13)"	e370d2700525
+ad "aly r7, 0x482dd(r14, r5)"	e37e52dd485e
+ad "lasp 0x7a0(r12), 0x361(r12)"	e500c7a0c361
+ad "tmy 0x278e2(r6), 0x9d"	eb9d68e22751
+ad "cdzt f11, 0x460(0xf4, r1), 2"	edf31460b2aa
+ad "fidbra f13, 0xa, f5, 0xf"	b35fafd5
+ad "cdlftr f15, 0xf, r3, 6"	b953f6f3
+ad "sgh r3, 0x421d8(r7, r4)"	e33741d84239
+ad "cib r14, -1, 0, 0x337(r2)"	ece02337fffe
+ad "clgib r6, 0x9b, 1, 0x5f3"	ec6105f39bfd
+ad "tracg r7, r3, -0xc070(r14)"	eb73ef90f30f
+ad "stcrw 0x886"	b2390886
+ad "stmy r13, r13, 0x112c3(r11)"	ebddb2c31190
+ad "ipte r10, r14, r3, 0xa"	b2213aae
+ad "clmy r3, 0xe, 0x2ee65(r15)"	eb3efe652e21
+ad "sg r1, 0x4f994(r14, r6)"	e31e69944f09
+ad "ssm 0xdc3(r2)"	80002dc3
+ad "stsi 0xba1(r3)"	b27d3ba1
+ad "cvdg r2, -0x49231(r7, r2)"	e3272dcfb62e
+ad "clfxbr r2, 1, f4, 0"	b39e1024
+ad "chy r2, -0x490b3(r1, r1)"	e3211f4db679
+ad "cxpt f9, 0x4d3(0x7c, r5), 4"	ed7b54d394af
+ad "cdsg r0, r14, -0x29514(r14)"	eb0eeaecd63e
+ad "cgxbra r12, 3, f1, 0xf"	b3aa3fc1
+ad "locg r14, -0x739e8, 0"	ebe006188ce2
+ad "cliy -0x38a3(r8), 5"	eb05875dfc55
+ad "mdtra f15, f0, f12, 0xc"	b3d0ccf0
+ad "bctg r10, -0xd4a1(r11)"	e3a0bb5ff246
+ad "mvhi 0xb0e(r1), -0xe12"	e54c1b0ef1ee
+ad "vesra v12, v22, 0x752(r10), 0xe"	e7c6a752e43a
+ad "clfxtr r10, 5, f1, 4"	b94b54a1
+ad "clth r13, -0x7d213(r6)"	ebd26ded8223
+ad "stpq r8, 0x64417(r6, r2)"	e3862417648e
+ad "cfxtr r6, 8, f0, 9"	b9498960
+ad "clclu r4, r4, 0x2f21c(r9)"	eb44921c2f8f
+ad "mg r4, -0x69ac(r15, r7)"	e34f7654f984
+ad "cltle r15, -0x3cc6b(r5)"	ebfc5395c323
+ad "mvclu r12, r0, -0x39c66(r6)"	ebc0639ac68e
+ad "vscef v30, 0x275(v31, r12), 4"	e7efc2754c1b
+ad "vlrl v25, 0x68f, 0x60"	e660068f9135
+ad "fixtr f9, 7, f5, 0xe"	b3df7e95
+ad "cgxtra r12, 0xd, f9, 2"	b3e9d2c9
+ad "strvh r7, -0x3ff49(r13, r5)"	e37d50b7c03f
+ad "cpxt f1, 0x2dd(0x88, r12), 0xb"	ed87c2dd1bad
+ad "stocfh r5, 0x240a6(r12), 0"	eb50c0a624e1
+ad "stocgnle r15, -0x7d9eb(r10)"	ebf3a61582e3
+ad "cxlgbr f1, 2, r7, 0xe"	b3a22e17
+ad "cxftr f5, 0xa, r14, 0xf"	b959af5e
+ad "algrk r6, r1, r11"	b9eab061
+ad "vftci v6, v27, 0xa36, 0, 7"	e76ba367044a
+ad "dsgf r0, 0x462f5(r8, r4)"	e30842f5461d
+ad "fixbra f9, 0xf, f12, 0xf"	b347ff9c
+ad "cdsy r10, r14, 0xd478(r14)"	ebaee4780d31
+ad "locnh r0, 0x3a356(r10)"	eb0da3563af2
+ad "locgnle r1, -0x2b75f(r5)"	eb1358a1d4e2
+ad "clte r3, 0x3d339(r10)"	eb38a3393d23
+ad "vfnma v17, v28, v1, v22, 0xb, 0"	e71c100b6d9f
+ad "ldxtr f5, 0xa, f5, 1"	b3dda155
+ad "cfdr r4, 2, f12"	b3b9204c
+ad "cibhe r9, -0x33, 0x5e9(r9)"	ec9a95e9cdfe
+ad "czxt f4, 0x7fe(0xfa, r2), 5"	edf927fe45a9
+ad "adtr f0, f14, f15"	b3d2f00e
+ad "ml r10, -0x22425(r15, r11)"	e3afbbdbdd96
+ad "cgibh r3, 7, 0x816(r2)"	ec32281607fc
+ad "cxfbra f13, 0, r3, 2"	b39602d3
+ad "ldxbra f0, 7, f0, 6"	b3457600
+ad "cgibhe r14, -0x53, 0x986(r13)"	ecead986adfc
+ad "locgno r7, -0x1d282(r13)"	eb7edd7ee2e2
+ad "locgle r4, -0x75173(r4)"	eb4c4e8d8ae2
+ad "cgibe r9, -0x1c, 0xa8b(r7)"	ec987a8be4fc
+ad "cfxbra r1, 8, f1, 5"	b39a8511
+ad "stocnh r11, -0xd14a(r13)"	ebbddeb6f2f3
+ad "stoc r5, -0x1647d(r6), 0"	eb506b83e9f3
+ad "locre r13, r1"	b9f280d1
+ad "myr f0, f12, f14"	b33b00ce
+ad "sxtra f0, f4, f1, 2"	b3db1204
+ad "locgnhe r9, -0x2bdc3(r7)"	eb95723dd4e2
+ad "dsg r8, 0x7af46(r15, r4)"	e38f4f467a0d
+ad "myhr f9, f13, f5"	b33d90d5
+ad "clgxbr r0, 0, f0, 9"	b3ae0900
+ad "bile -0x627ce(r10, r8)"	e3ca88329d47
+ad "dxtra f5, f5, f0, 4"	b3d90455
+ad "sgrk r12, r11, r12"	b9e9c0cb
+ad "vlgv r13, v22, 0x4dd(r14), 9"	e7d6e4dd9421
+ad "mse f14, f4, 0xbb(r8, r14)"	ed48e0bbe02f
+ad "sske r15, r11, 3"	b22b30fb
+ad "stocgh r14, 0x2793d(r2)"	ebe2293d27e3
+ad "loco r0, -0x59fc4(r2)"	eb01203ca6f2
+ad "bih 0x518b5(r3)"	e32038b55147
+ad "vsteg v26, 0x491(r5, r11), 7"	e7a5b491780a
+ad "vfms v24, v6, v22, v19, 0xc, 0xd"	e7866d0c3b8e
+ad "msgc r5, 0x721ee(r4, r6)"	e35461ee7283
+ad "clgiblh r7, 0x36, 0x804(r13)"	ec76d80436fd
+ad "cgdtr r13, 5, f4"	b3e150d4
+ad "stocgnhe r13, -0x37f2e(r10)"	ebd5a0d2c8e3
+ad "sdbr f7, f15"	b31b007f
+ad "vmsp v31, v26, v2, 0xea, 3"	e6fa203eac79
+ad "vll v31, r7, 0x8c0(r5)"	e7f758c00837
+ad "locnl r3, -0x4af9b(r3)"	eb3b3065b5f2
+ad "cgdbr r1, 6, f3"	b3a96013
+ad "cger r15, 0xe, f7"	b3c8e0f7
+ad "locgnl r3, 0x6ea7f(r14)"	eb3bea7f6ee2
+ad "stocfhnl r12, -0x8aea(r9)"	ebcb9516f7e1
+ad "locfhno r8, -0x6b8a2"	eb8e075e94e0
+ad "vap v19, v20, v5, 0x49, 0xb"	e63450b49c71
+ad "msgr r6, r8"	b90c0068
+ad "vsteh v10, 0x2ed(r3, r14), 4"	e7a3e2ed4009
+ad "locgo r11, -0x3f86(r12)"	ebb1c07afce2
+ad "mayl f15, f1, 0xb5e(r4, r6)"	ed146b5ef038
+ad "loclh r10, -0x26a9(r10)"	eba6a957fdf2
+ad "clgtl r12, 0x6e365(r15)"	ebc4f3656e2b
+ad "mee f2, 0xcf(r5, r3)"	ed2530cf0037
+ad "locgne r1, -0x3ea06(r13)"	eb17d5fac1e2
+ad "slhhhr r14, r4, r5"	b9cb50e4
+ad "locle r8, -0x5cf56(r1)"	eb8c10aaa3f2
+ad "clthe r3, -0x664f(r10)"	eb3aa9b1f923
+ad "sdtr f15, f12, f1"	b3d310fc
+ad "stocnhe r4, -0x7dba1(r13)"	eb45d45f82f3
+ad "stocfhno r1, 0x222fc(r11)"	eb1eb2fc22e1
+ad "lexbra f0, 0xe, f1, 0"	b346e001
+ad "ldeb f14, 0xd1d(r9, r15)"	ede9fd1d0004
+ad "verllb v6, v8, 0xa07(r4)"	e7684a070033
+ad "vfce v3, v23, v24, 2, 0xe, 0xa"	e73780ae26e8
+ad "fiebr f5, 1, f1"	b3571051
+ad "cgebr r4, 6, f1"	b3a86041
+ad "clgrb r10, r5, 3, 0xcc3(r10)"	eca5acc330e5
+ad "shhlr r11, r7, r11"	b9d9b0b7
+ad "mdebr f13, f13"	b30c00dd
+ad "ecpga r1, r9"	b2ed0019
+ad "vrep v25, v3, 0x11d5, 9"	e79311d5984d
+ad "bi 0x2b831(r1, r10)"	e3f1a8312b47
+ad "rrxtr f13, f12, f5, 6"	b3ffc6d5
+ad "cgxtr r11, 2, f5"	b3e920b5
+ad "axtra f1, f4, f0, 1"	b3da0114
+ad "vesl v5, v1, 0x54a(r6), 9"	e751654a9030
+ad "clibe r4, 0xcc, 0xa11(r10)"	ec48aa11ccff
+ad "vpkz v15, 0x36c(r15), 0xef"	e6eff36cf034
+ad "vlef v22, 0x27b(r5, r14), 6"	e765e27b6803
+ad "vdp v15, v20, v28, 0xba, 4"	e6f4c04ba67a
+ad "stocgnh r8, 0x29c26(r8)"	eb8d8c2629e3
+ad "locfhnlh r14, 0x488be(r7)"	ebe978be48e0
+ad "mxtra f12, f8, f13, 5"	b3d8d5c8
+ad "bio 0x3f7a4(r6, r13)"	e316d7a43f47
+ad "locnle r4, -0x49dda(r15)"	eb43f226b6f2
+ad "locfhnl r12, -0x5ed8(r15)"	ebcbf128fae0
+ad "crdte r10, r9, r6, 1"	b98f91a6
+ad "vleb v2, 0x932(r4, r2), 7"	e72429327000
+ad "csdtr r3, f1, 3"	b3e30331
+ad "stoco r1, -0x6ba0b(r5)"	eb1155f594f3
+ad "locfhl r15, 0x3d503(r8)"	ebf485033de0
+ad "vleig v28, 0x358e, 7"	e7c0358e7842
+ad "locfhnhe r9, 0x15b77(r10)"	eb95ab7715e0
+ad "cible r13, -0x42, 0x8e6(r11)"	ecdcb8e6befe
+ad "clgibe r15, 0xb0, 5(r11)"	ecf8b005b0fd
+ad "cfxbr r4, 6, f12"	b39a604c
+ad "locfh r4, 0x6df18(r7), 0"	eb407f186de0
+ad "srxt f0, f4, 0xf47(r6)"	ed406f470049
+ad "sqeb f12, 0x433(r2, r3)"	edc234330014
+ad "ork r8, r9, r9"	b9f69089
+ad "stocg r4, -0x24647(r5), 0xf"	eb4f59b9dbe3
+ad "cfxr r1, 8, f8"	b3ba8018
+ad "vllezlf v0, 0xa00(r10, r14)"	e70aea006004
+ad "clrb r3, r8, 0xb, 0x347(r6)"	ec386347b0f7
+ad "lcdbr f7, f1"	b3130071
+ad "stocge r4, 0x252d0"	eb4802d025e3
+ad "locfhnh r2, 0x4f6ad(r7)"	eb2d76ad4fe0
+ad "fidbr f0, 8, f5"	b35f8005
+ad "stocfhnh r9, -0x79ff3"	eb9d000d86e1
+ad "bil -0x5374f(r14, r8)"	e34e88b1ac47
+ad "vlrep v3, 0x68(r5, r2), 4"	e73520684005
+ad "bilh -0x77f30(r6, r10)"	e366a0d08847
+ad "seb f0, 0x924(r6, r7)"	ed067924000b
+ad "ahhlr r9, r12, r3"	b9d8309c
+ad "stocfhnhe r11, 0x1c8c7(r4)"	ebb548c71ce1
+ad "msrkc r2, r6, r15"	b9fdf026
+ad "vfmax v29, v12, v0, 8, 5, 7"	e7dc007588ef
+ad "maylr f2, f13, f4"	b33820d4
+ad "stocnl r6, 0x13c9a(r8)"	eb6b8c9a13f3
+ad "vgeg v5, 0xea(v0, r4), 2"	e75040ea2012
+ad "stocgle r6, -0x1bea8(r10)"	eb6ca158e4e3
+ad "maeb f5, f7, 0x848(r12, r6)"	ed7c6848500e
+ad "vmsl v29, v20, v15, v30, 0xd, 0"	e7d4fd00edb8
+ad "locrhe r4, r2"	b9f2a042
+ad "stocl r14, -0x36ac3(r15)"	ebe4f53dc9f3
+ad "locfhrlh r11, r14"	b9e060be
+ad "vlvgh v18, r15, 0x2b3"	e72f02b31822
+ad "clgtle r8, 0xb265(r14)"	eb8ce2650b2b
+ad "vfnms v19, v29, v13, v14, 0xd, 6"	e73dd60dec9e
+ad "stocne r7, -0x9ff6(r3)"	eb77300af6f3
+ad "mylr f15, f10, f3"	b339f0a3
+ad "locgl r11, 0x7149(r10)"	ebb4a14907e2
+ad "stocfhnle r13, -0x17f1f(r15)"	ebd3f0e1e8e1
+ad "sxtr f5, f0, f0"	b3db0050
+ad "stocgnl r0, -0x7df1c(r4)"	eb0b40e482e3
+ad "mae f6, f9, 0x37b(r3, r5)"	ed93537b602e
+ad "locgh r12, 0x6c60(r13)"	ebc2dc6006e2
+ad "cxlgtr f9, 0xd, r2, 3"	b95ad392
+ad "locglh r3, 0x56028(r11)"	eb36b02856e2
+ad "locfhle r4, 0x4a7f2"	eb4c07f24ae0
+ad "stocfhh r7, 0xa865(r1)"	eb7218650ae1
+ad "xrk r9, r10, r6"	b9f7609a
+ad "troo r6, r2, 0xe"	b993e062
+ad "clgr r0, r12"	b921000c
+ad "stocfhle r8, -0x4c70c"	eb8c08f4b3e1
+ad "vsceg v11, 0x569(v16, r3), 5"	e7b03569541a
+ad "vesrl v15, v13, 0xece(r3), 0xe"	e7fd3ecee038
+ad "clgth r6, 0x21884(r4)"	eb624884212b
+ad "clrt r11, r3, 0"	b97300b3
+ad "locfhnle r5, 0x323ba(r8)"	eb5383ba32e0
+ad "verll v24, v11, 0xba4(r7), 5"	e78b7ba45833
+ad "madr f1, f8, f9"	b33e1089
+ad "vllezh v30, 0xf9b(r14, r8)"	e7ee8f9b1804
+ad "sqdb f14, 0xe5a(r4, r13)"	ede4de5a0015
+ad "cgiblh r8, -0x2b, 0x6f6(r9)"	ec8696f6d5fc
+ad "qaxtr f0, f8, f12, 4"	b3fd840c
+ad "trace r3, r10, 0xe00(r8)"	993a8e00
+ad "cer f12, f13"	39cd
+ad "mvo 0x1f6(4), 0xc5d(0xa, r5)"	f13901f65c5d
+ad "mvn 0x383(0x34, r1), 0xfd1(r10)"	d1331383afd1
+ad "ar r13, r15"	1adf
+ad "ms r12, 0xdea(r1, r1)"	71c11dea
+ad "st r14, 0xf8e(r1, r9)"	50e19f8e
+ad "de f5, 0xa5b(r15, r6)"	7d5f6a5b
+ad "ldr f14, f9"	28e9
+ad "zap 0xd92(2, r8), 0xe4f(0xc, r10)"	f81b8d92ae4f
+ad "le f11, 0x2fc(r7, r7)"	78b772fc
+ad "lmd r12, r11, 0xaf(r11), 0xa7d(r8)"	efcbb0af8a7d
+ad "stc r6, 0x9d4(r12, r6)"	426c69d4
+ad "ser f5, f7"	3b57
+ad "se f3, 0x4fd(r13, r15)"	7b3df4fd
+ad "al r10, 0xc62(r3, r11)"	5ea3bc62
+ad "mdr f5, f12"	2c5c
+ad "unpk 0xe47(8, r11), 0x57(1, r4)"	f370be474057
+ad "or r10, r7"	16a7
+ad "mder f5, f5"	3c55
+ad "pku 0x68e, 0xe0a(0xdd, r4)"	e1dc068e4e0a
+ad "mvcs 0x328(r3, r12), 0x1d(r10), r1"	db31c328a01d
+ad "mde f9, 0x17c(r15, r7)"	7c9f717c
+ad "lr r10, r11"	18ab
+ad "slr r3, r6"	1f36
+ad "lpr r9, r12"	109c
+ad "mvck 0xd7d(r15, r9), 0xd22(r2), r9"	d9f99d7d2d22
+ad "ltr r13, r5"	12d5
+ad "mc 0x4af(r2), 0x55"	af5524af
+ad "lm r7, r8, 0xa9b(r7)"	98787a9b
+ad "bas r0, 0x172(r6, r1)"	4d061172
+ad "bxle r0, r1, 0x620(r10)"	8701a620
+ad "unpka 0x239(0xaa, r8), 0x7fd(r1)"	eaa9823917fd
+ad "der f9, f7"	3d97
+ad "mh r9, 0xf8f(r15, r13)"	4c9fdf8f
+ad "cp 0x942(0xd, r10), 0xbf0(0xa, r5)"	f9c9a9425bf0
+ad "sl r7, 0x6a4(r11, r4)"	5f7b46a4
+ad "pack 0x99b(4, r12), 0x1f5(0x10, r4)"	f23fc99b41f5
+ad "lae r3, 0xe8b(r13, r14)"	513dee8b
+ad "cvd r2, 0x27a(r11, r2)"	4e2b227a
+ad "mvz 0x151(0x68, r12), 0x698(r5)"	d367c1515698
+ad "stosm 0xf44(r15), 0x57"	ad57ff44
+ad "ad f6, 0x617(r14, r9)"	6a6e9617
+ad "balr r14, r14"	05ee
+ad "mvi 0xeca(r6), 0x25"	92256eca
+ad "sd f15, 0xa1e(r13, r1)"	6bfd1a1e
+ad "au f6, 0xbd7(r2, r5)"	7e625bd7
+ad "md f15, 0x28a(r8, r2)"	6cf8228a
+ad "edmk 0x59b(0xcb, r14), 0x225(r5)"	dfcae59b5225
+ad "clm r3, 0xa, 0x29b(r3)"	bd3a329b
+ad "mvc 0xe08(0xdc, r6), 0x406(r8)"	d2db6e088406
+ad "lh r7, 0x9b2(r4, r7)"	487479b2
+ad "x r2, 0xdcb(r13, r3)"	572d3dcb
+ad "dp 0xc4f(2, r10), 0xbcb(8, r2)"	fd17ac4f2bcb
+ad "icm r3, 8, 0x99b(r14)"	bf38e99b
+ad "xr r11, r8"	17b8
+ad "stm r2, r9, 0x4b0"	902904b0
+ad "dd f0, 0x334(r11, r6)"	6d0b6334
+ad "trtr 0x69b(0x16, r6), 0xbab(r6)"	d015669b6bab
+ad "ld f5, 0x215(r11, r5)"	685b5215
+ad "bal r14, 0x28b(r10, r15)"	45eaf28b
+ad "tm 0x202(r8), 0x30"	91308202
+ad "trt 0x5df(0x50, r13), 0x6bf(r3)"	dd4fd5df36bf
+ad "awr f10, f12"	2eac
+ad "o r10, 0x7cc(r14, r6)"	56ae67cc
+ad "sw f7, 0xa0f(r8, r15)"	6f78fa0f
+ad "ae f7, 0x5ce(r14, r14)"	7a7ee5ce
+ad "cvb r4, 0x22e(r15, r11)"	4f4fb22e
+ad "ed 0xaad(0x9c, r11), 0x8ba(r6)"	de9bbaad68ba
+ad "stnsm 0xd40(r1), 0x4f"	ac4f1d40
+ad "ch r6, 0xfa0(r8, r14)"	4968efa0
+ad "hdr f6, f1"	2461
+ad "sigp r0, r0, 0x106(r11)"	ae00b106
+ad "mvcp 0x4c5(r0, r13), 0xa68(r3), r12"	da0cd4c53a68
+ad "tr 0xdcf(0xe2, r15), 0xc57(r7)"	dce1fdcf7c57
+ad "plo r2, 0x333(r8), r9, 0xce7(r10)"	ee298333ace7
+ad "sh r5, 0x5fd(r6, r5)"	4b5655fd
+ad "ni 0x8fa(r5), 0x8e"	948e58fa
+ad "sur f7, f5"	3f75
+ad "her f13, f5"	34d5
+ad "stctl c5, c6, 0xa66(r5)"	b6565a66
+ad "ltdr f12, f9"	22c9
+ad "diag r10, r3, 0x271(r11)"	83a3b271
+ad "su f14, 0xca1(r5, r5)"	7fe55ca1
+ad "lnr r13, r3"	11d3
+ad "s r15, 0xcea(r10, r11)"	5bfabcea
+ad "std f5, 0xf5f(r5, r4)"	60554f5f
+ad "la r1, 0x844(r12, r15)"	411cf844
+ad "ddr f1, f3"	2d13
+ad "aer f9, f6"	3a96
+ad "nr r0, r2"	1402
+ad "l r8, 0x3ba(r8, r8)"	588883ba
+ad "ce f4, 0x887(r4, r10)"	7944a887
+ad "xc 0x4eb(0x17), 0xfd1"	d71604eb0fd1
+ad "cdr f15, f9"	29f9
+ad "basr r8, r14"	0d8e
+ad "lndr f8, f14"	218e
+ad "unpku 0xb23(0x45, r6), 0xd33(r3)"	e2446b233d33
+ad "swr f12, f6"	2fc6
+ad "mp 0x271(7, r15), 0xca9(0xd, r1)"	fc6cf2711ca9
+ad "lcdr f10, f0"	23a0
+ad "clr r12, r14"	15ce
+ad "alr r14, r10"	1eea
+ad "ic r10, 0x271(r15, r15)"	43aff271
+ad "pka 0x833(r8), 0xaed(0x6b, r12)"	e96a8833caed
+ad "cr r11, r5"	19b5
+ad "oi 0xabe(r7), 0x2e"	962e7abe
+ad "lter f8, f8"	3288
+ad "adr f7, f6"	2a76
+ad "svc 0x3f"	0a3f
+ad "aw f4, 0x884(r11, r3)"	6e4b3884
+ad "sp 0xf8b(6, r15), 0x27(0xd, r8)"	fb5cff8b8027
+ad "oc 0x159(0xeb, r2), 0xf3b"	d6ea21590f3b
+ad "a r3, 0xf45(r4)"	5a304f45
+ad "ledr f5, f6"	3556
+ad "ap 0xecb(0x10, r7), 0x8f8(9, r14)"	faf87ecbe8f8
+ad "lpdr f4, f2"	2042
+ad "lper f15, f11"	30fb
+ad "stcm r13, 8, 0x372(r13)"	bed8d372
+ad "aur f1, f2"	3e12
+ad "nc 0x31e(0x48, r10), 0xac8(r3)"	d447a31e3ac8
+ad "cd f6, 0xea8(r12, r9)"	696c9ea8
+ad "ah r9, 0xf0b(r13, r13)"	4a9ddf0b
+ad "srp 0xbfe(8, r9), 0x18f(r11), 5"	f0759bfeb18f
+ad "lcr r8, r11"	138b
+ad "lam a9, a13, 0x7b5(r14)"	9a9de7b5
+ad "bassm r7, r3"	0c73
+ad "mvcin 0xb7d(0x72, r1), 0xe85(r9)"	e8711b7d9e85
+ad "ler f10, f12"	38ac
+ad "clc 0xfbd(0xa8, r13), 0x2b7(r13)"	d5a7dfbdd2b7
+ad "cli 0xf4f(r1), 0x6b"	956b1f4f
+ad "ste f5, 0x956(r14, r2)"	705e2956
+ad "xi 0xb87(r2), 0xae"	97ae2b87
+ad "bct r7, 0x89a(r15, r5)"	467f589a
+ad "lctl c12, c15, 0xbed(r4)"	b7cf4bed
+ad "n r15, 0x99(r1, r8)"	54f18099
+ad "stam a8, a0, 0x7b4(r13)"	9b80d7b4
+ad "c r12, 0xb04(r3, r11)"	59c3bb04
+ad "cs r13, r10, 0xcbd(r7)"	bada7cbd
+ad "bctr r14, r13"	06ed
+ad "cl r11, 0xe7(r6, r13)"	55b6d0e7
+ad "sr r6, r12"	1b6c
+ad "sdr f8, f1"	2b81
+ad "ex r14, 0x5cd(r10, r12)"	44eac5cd
+ad "bxh r8, r0, 0xa7d(r7)"	86807a7d
+ad "lner f14, f3"	31e3
+ad "lcer f10, f6"	33a6
+ad "bsm r8, r11"	0b8b
+ad "ldxr f14, f4"	25e4
+ad "m r2, 0xc1f(r4, r4)"	5c244c1f
+ad "d r2, 0xc4(r14, r3)"	5d2e30c4
+ad "dr r8, r7"	1d87
+ad "mr r10, r15"	1caf
+ad "mxdr f1, f13"	271d
+ad "mxd f0, 0x925(r4, r10)"	6704a925
+ad "mxr f1, f0"	2610
+ad "clcle r12, r8, 0x4e4(r11)"	a9c8b4e4
+ad "sxr f0, f5"	3705
+ad "mvcle r10, r4, 0x50a(r6)"	a8a4650a
+ad "cds r10, r14, 0xf1b(r7)"	bbae7f1b
+ad "mvcl r4, r2"	0e42
+ad "clcl r10, r12"	0fac
+ad "axr f4, f9"	3649
+ad "ahi r10, -0x1b7f"	a7aae481
+ad "nihh r15, 0x4716"	a5f44716
+ad "tmhl r9, 0xb639"	a793b639
+ad "slgfi r9, 0x297d2b68"	c294297d2b68
+ad "lghi r1, 0x6888"	a7196888
+ad "nilh r7, 0x330e"	a576330e
+ad "bnlr r5"	07b5
+ad "algfi r12, 0x6585ac70"	c2ca6585ac70
+ad "csst 0xb3a(r6), 0xa62(r8), r13"	c8d26b3a8a62
+ad "llihh r15, 0x763e"	a5fc763e
+ad "bnor r13"	07ed
+ad "bnle 0x4e2(r7, r12)"	4737c4e2
+ad "aih r11, 0x6de14be5"	ccb86de14be5
+ad "iihl r9, 0xc24a"	a591c24a
+ad "iihh r11, 0x2a2e"	a5b02a2e
+ad "bne 0x8ca(r6, r9)"	477698ca
+ad "bnler r3"	0733
+ad "iill r7, 0x1b5f"	a5731b5f
+ad "tmll r6, 0xa48e"	a761a48e
+ad "bnlhr r7"	0797
+ad "oill r4, 0xac92"	a54bac92
+ad "oilf r12, 0xb980bd7e"	c0cdb980bd7e
+ad "cgfi r5, -0x61d492d0"	c25c9e2b6d30
+ad "sra r2, 0xa67(r5)"	8a205a67
+ad "oihl r13, 0x9068"	a5d99068
+ad "cfi r10, -0x575c1091"	c2ada8a3ef6f
+ad "oihh r14, 0xb4af"	a5e8b4af
+ad "bo 0x90b(r1, r2)"	4711290b
+ad "mhi r5, -0x45c5"	a75cba3b
+ad "llihf r1, 0x92d07c1a"	c01e92d07c1a
+ad "srl r9, 0x33f(r14)"	8890e33f
+ad "msfi r12, -0x184e989d"	c2c1e7b16763
+ad "br r4"	07f4
+ad "cih r9, 0x1aa446a2"	cc9d1aa446a2
+ad "lgfi r10, -0x49649d19"	c0a1b69b62e7
+ad "sla r14, 0x5ed(r8)"	8be085ed
+ad "alfi r11, 0x1c2af259"	c2bb1c2af259
+ad "bnher r15"	075f
+ad "llilf r8, 0x5ad67a2f"	c08f5ad67a2f
+ad "blh 0xe30(r8)"	47608e30
+ad "nill r4, 0x7206"	a5477206
+ad "iilh r8, 0x517c"	a582517c
+ad "iihf r4, 0x78a50c0d"	c04878a50c0d
+ad "bcr 0, r13"	070d
+ad "blhr r1"	0761
+ad "chi r13, 0x4b65"	a7de4b65
+ad "nihl r10, 0xb43"	a5a50b43
+ad "cghi r10, 0x3c94"	a7af3c94
+ad "clfi r11, 0x9ab2e4d4"	c2bf9ab2e4d4
+ad "bher r4"	07a4
+ad "lhi r15, 0x5220"	a7f85220
+ad "bc 0, 0xd37(r8, r4)"	47084d37
+ad "bnhe 0x1dc(r4, r15)"	4754f1dc
+ad "mvcos 0xd41(r13), 0x629(r14), r2"	c820dd41e629
+ad "afi r15, 0x7d51d5e5"	c2f97d51d5e5
+ad "tmhh r6, 0xb111"	a762b111
+ad "bno 0x463(r6)"	47e06463
+ad "ber r7"	0787
+ad "oihf r14, 0x959960c2"	c0ec959960c2
+ad "xilf r11, 0x4b888e53"	c0b74b888e53
+ad "ectg 0x6c1(r10), 0xb46, r13"	c8d1a6c10b46
+ad "bnhr r13"	07dd
+ad "llilh r12, 0xbcd5"	a5cebcd5
+ad "alsih r9, -0x2577d1fb"	cc9ada882e05
+ad "spm r4"	0440
+ad "clih r14, 0x620b2d59"	ccef620b2d59
+ad "alsihn r8, 0x52dbef5b"	cc8b52dbef5b
+ad "nilf r8, 0x5a111a40"	c08b5a111a40
+ad "be 0x18b(r12, r3)"	478c318b
+ad "sll r8, 0xa28(r15)"	8980fa28
+ad "llihl r11, 0x8fbf"	a5bd8fbf
+ad "bnlh 0xfae(r9, r13)"	4799dfae
+ad "nihf r9, 0x81cfa0b5"	c09a81cfa0b5
+ad "blr r1"	0741
+ad "bner r8"	0778
+ad "bler r9"	07c9
+ad "bor r6"	0716
+ad "llill r13, 0xe91d"	a5dfe91d
+ad "mghi r7, 0xc54"	a77d0c54
+ad "bh 0x1da(r2, r6)"	472261da
+ad "bhr r3"	0723
+ad "agfi r10, -0x6f7a15c6"	c2a89085ea3a
+ad "iilf r2, 0x2c78dd08"	c0292c78dd08
+ad "oilh r8, 0xc8f3"	a58ac8f3
+ad "bnh 0x3b0(r9, r3)"	47d933b0
+ad "slfi r0, 0xbccae17"	c2050bccae17
+ad "xihf r2, 0xd2d56644"	c026d2d56644
+ad "aghi r6, 0x2a3c"	a76b2a3c
+ad "msgfi r13, 0x52b6dc29"	c2d052b6dc29
+ad "bl 0xda6(r13, r13)"	474ddda6
+ad "ble 0xfd2(r1, r15)"	47c1ffd2
+ad "b 0x81a(r5, r11)"	47f5b81a
+ad "tmlh r4, 0xe7f7"	a740e7f7
+ad "clgfi r5, 0x65b512fd"	c25e65b512fd
+ad "bnl 0x224(r4, r4)"	47b44224
+ad "bhe 0x14f(r12, r5)"	47ac514f
+ad "srdl r8, 0x3a(r4)"	8c80403a
+ad "srda r0, 0xafe(r14)"	8e00eafe
+ad "lpdg r4, 0xb4a(r10), 0x3e1(r1)"	c845ab4a13e1
+ad "sldl r0, 0x7e9(r1)"	8d0017e9
+ad "slda r6, 0xbf9(r5)"	8f605bf9
+ad "lpd r12, 0xfd(r2), 0x5d2(r7)"	c8c420fd75d2
+ad "cg r0, 0x56847(r12, r6)"	e30c68475620
+ad "lgh r7, 0x1c70a(r4, r15)"	e374f70a1c15
+ad "icmh r2, 0xa, -0x77ed2(r9)"	eb2a912e8880
+ad "clg r7, -0x38e12(r10, r3)"	e37a31eec721
+ad "sac 0x781(r9)"	b2199781
+ad "risbgn r14, r13, 0x4f, 0x86, 0x40"	eced4f864059
+ad "ecag r6, r0, 0x324e4(r12)"	eb60c4e4324c
+ad "cly r1, 0x497a6(r6, r12)"	e316c7a64955
+ad "stamy a6, a2, 0x1e34c(r6)"	eb62634c1e9b
+ad "rll r9, r3, 0x6ab12"	eb930b126a1d
+ad "celgbr f3, 9, r5, 0xd"	b3a09d35
+ad "srag r14, r15, -0x3d9be(r15)"	ebeff642c20a
+ad "cliy -0x4df19(r8), 0x25"	eb2580e7b255
+ad "ntstg r12, 0x1241d(r15, r9)"	e3cf941d1225
+ad "stckf 0x392(r4)"	b27c4392
+ad "sgf r9, -0x42215(r8, r3)"	e3983debbd19
+ad "lrvg r7, 0x12b16(r14, r1)"	e37e1b16120f
+ad "lfpc 0x32(r15)"	b29df032
+ad "lasp 0x1ac, 0x83c"	e50001ac083c
+ad "ahy r7, -0x6a973(r8, r9)"	e378968d957a
+ad "stpx 0x99(r11)"	b211b099
+ad "chhsi 0x1ef(r9), -0x77d8"	e55491ef8828
+ad "diebr f2, f12, f10, 0"	b353c02a
+ad "tam"	010b
+ad "sty r3, -0xf37b(r8)"	e3308c85f050
+ad "lsctl 0x252(r14)"	b287e252
+ad "lpp 0xd0e(r10)"	b280ad0e
+ad "sam31"	010d
+ad "lptea r10, r12, r9, 0xf"	b9aacfa9
+ad "sck 0x921(r5)"	b2045921
+ad "trap4 0x7cd(r4)"	b2ff47cd
+ad "spt 0x41b(r5)"	b208541b
+ad "alcg r10, -0x6359f(r14, r2)"	e3ae2a619c88
+ad "mhy r0, 0x40b0a(r10, r8)"	e30a8b0a407c
+ad "lray r0, 0x2136e(r3, r12)"	e303c36e2113
+ad "llch r9, 0x2602(r15, r11)"	e39fb60202c2
+ad "stcmh r14, 4, 0x6112a(r11)"	ebe4b12a612c
+ad "slb r11, -0x3dc66(r15, r11)"	e3bfb39ac299
+ad "sg r5, -0x73701(r11, r13)"	e35bd8ff8c09
+ad "tpi 0x906(r4)"	b2364906
+ad "clgdbr r9, 6, f4, 4"	b3ad6494
+ad "srnm 0xe87(r15)"	b299fe87
+ad "trap2"	01ff
+ad "msgf r14, -0x40567(r7, r14)"	e3e7ea99bf1c
+ad "cdpt f8, 0x4c6(0x88, r6), 0xe"	ed8764c68eae
+ad "upt"	0102
+ad "ipte r1, r0, r11, 7"	b221b710
+ad "stcmy r11, 0xd, -0x750f2(r10)"	ebbdaf0e8a2d
+ad "cvdy r15, -0x70922(r6, r13)"	e3f6d6de8f26
+ad "stap 0x19f(r4)"	b212419f
+ad "stfle 0x246(r7)"	b2b07246
+ad "sam24"	010c
+ad "cfebra r4, 3, f11, 8"	b398384b
+ad "strv r13, -0x7abc8(r13, r12)"	e3ddc438853e
+ad "srnmt 0xb5d(r12)"	b2b9cb5d
+ad "tprot 0xfe9(r11), 0x5a1(r3)"	e501bfe935a1
+ad "ltg r15, 0x2b50d(r12, r3)"	e3fc350d2b02
+ad "rxsbg r0, r10, 0x54, 0xc0, 0xcb"	ec0a54c0cb57
+ad "stey f15, -0x3bf1(r9, r2)"	edf9240ffc66
+ad "slbg r1, 0x65311(r2, r12)"	e312c3116589
+ad "rosbg r12, r12, 0x5e, 0x73, 0x96"	eccc5e739656
+ad "llgfat r3, 0x79480(r6, r5)"	e3365480799d
+ad "stck 0xb8f(r10)"	b205ab8f
+ad "msch 0xb69(r4)"	b2324b69
+ad "czdt f15, 0x731(0x6b, r1), 0xc"	ed6a1731fca8
+ad "risblg r7, r8, 0xb1, 0xf, 0x22"	ec78b10f2251
+ad "llgtat r11, -0x65d3f(r6, r7)"	e3b672c19a9c
+ad "sy r0, 0x208ca(r2, r13)"	e302d8ca205b
+ad "rp 0x4ce(r13)"	b277d4ce
+ad "alsi -0x5b7b0(r4), -0x59"	eba74850a46e
+ad "tsch 0xd94"	b2350d94
+ad "clfhsi 0x1ca(r4), 0xd149"	e55d41cad149
+ad "ley f2, 0x334f4(r14, r1)"	ed2e14f43364
+ad "fidtr f7, 2, f4, 6"	b3d72674
+ad "laxg r12, r6, 0x3a486(r13)"	ebc6d4863ae7
+ad "chy r9, -0x6ffa(r11, r5)"	e39b5006f979
+ad "cpdt f4, 0x7a2(0x41, r4), 9"	ed4047a249ac
+ad "csg r7, r11, -0x10df7(r12)"	eb7bc209ef30
+ad "srlg r15, r1, -0x67c37(r10)"	ebf1a3c9980c
+ad "cdlfbr f7, 0xa, r1, 0xa"	b391aa71
+ad "ltgf r10, 0x4692(r5, r4)"	e3a546920432
+ad "sckpf"	0107
+ad "clgf r4, -0x3df1c(r7, r11)"	e347b0e4c231
+ad "laalg r6, r0, -0x472a8(r9)"	eb609d58b8ea
+ad "laag r11, r7, -0x7cf38(r9)"	ebb790c883e8
+ad "lao r6, r15, 0x500af(r1)"	eb6f10af50f6
+ad "idte r8, r12, r2, 7"	b98ec782
+ad "stcrw 0x8ac(r6)"	b23968ac
+ad "ly r2, -0x76dd8(r1, r15)"	e321f2288958
+ad "stmy r0, r13, -0x493dc(r4)"	eb0d4c24b690
+ad "srlk r14, r12, -0x31bb0(r15)"	ebecf450cede
+ad "lpctl 0x777(r2)"	b2852777
+ad "clfdbr r11, 0xc, f10, 0xb"	b39dcbba
+ad "spx 0x880(r6)"	b2106880
+ad "mvhi 0x859(r6), -0x577b"	e54c6859a885
+ad "sacf 0xe3f(r1)"	b2791e3f
+ad "mgh r11, 0x78e09(r5, r10)"	e3b5ae09783c
+ad "cdlgtr f1, 0xf, r11, 5"	b952f51b
+ad "tbegin 0xdee(r1), 0x63df"	e5601dee63df
+ad "agsi 0x5858(r15), 0x50"	eb50f858057a
+ad "slg r14, -0x18209(r5, r15)"	e3e5fdf7e70b
+ad "lpsw 0x7bc(r9)"	820097bc
+ad "cgdtra r15, 4, f12, 0xa"	b3e14afc
+ad "clhhsi 0xdd8(r1), 0xb05b"	e5551dd8b05b
+ad "stfpc 0x443(r12)"	b29cc443
+ad "bxleg r6, r3, -0x9ec1(r3)"	eb63313ff645
+ad "chsi 0x6d7(r10), 0x5664"	e55ca6d75664
+ad "lan r7, r0, 0x415c4(r10)"	eb70a5c441f4
+ad "mvhhi 0x45f(r12), 0x7d4f"	e544c45f7d4f
+ad "cegbra f7, 3, r2, 4"	b3a43472
+ad "rrdtr f0, f12, f2, 0xc"	b3f7cc02
+ad "stcke 0xc28(r14)"	b278ec28
+ad "stidp 0x482(r14)"	b202e482
+ad "lhy r1, 0x7bc18(r2, r15)"	e312fc187b78
+ad "ssm 0x52b(r8)"	8000852b
+ad "stfh r15, -0x5400a(r15, r4)"	e3ff4ff6abcb
+ad "oy r15, 0x38988(r4, r13)"	e3f4d9883856
+ad "slag r3, r2, -0x609d9(r8)"	eb3286279f0b
+ad "sam64"	010e
+ad "lzrf r4, -0x11222(r10, r8)"	e34a8ddeee3b
+ad "csy r7, r8, -0x10be5(r11)"	eb78b41bef14
+ad "algsi 0x3690c(r7), 0x42"	eb42790c367e
+ad "laey r7, 0x64438(r6, r1)"	e37614386475
+ad "sckc 0x3d8(r13)"	b206d3d8
+ad "alc r5, 0x3b276(r8)"	e35082763b98
+ad "didbr f7, f3, f15, 0xb"	b35b3b7f
+ad "srak r7, r1, 0x1fdd1(r8)"	eb718dd11fdc
+ad "asi 0x3a82d(r2), 0x4f"	eb4f282d3a6a
+ad "cgh r7, -0xdbd8(r14, r1)"	e37e1428f234
+ad "llgt r14, -0x5479c(r3, r12)"	e3e3c864ab17
+ad "lt r5, -0x9711(r4, r5)"	e35458eff612
+ad "ts 0x48d(r7)"	9300748d
+ad "mvcdk 0xab6, 0xcf(r2)"	e50f0ab620cf
+ad "pr"	0101
+ad "cfdbra r4, 7, f7, 8"	b3997847
+ad "risbg r12, r13, 0xfe, 0x39, 0x66"	eccdfe396655
+ad "slgf r10, -0x45aae(r9, r1)"	e3a91552ba1b
+ad "lbh r10, -0x7b46e(r5, r9)"	e3a59b9284c0
+ad "ny r8, 0x4f420(r1, r11)"	e381b4204f54
+ad "cvbg r1, 0x659a3(r13, r9)"	e31d99a3650e
+ad "clhf r7, -0x463d7(r3, r12)"	e373cc29b9cf
+ad "llgfsg r14, -0x40044(r3, r5)"	e3e35fbcbf48
+ad "cdgbra f3, 5, r7, 2"	b3a55237
+ad "og r2, -0x3a09e(r10, r7)"	e32a7f62c581
+ad "llgh r12, -0x6c773(r3, r3)"	e3c3388d9391
+ad "fidbra f6, 5, f2, 8"	b35f5862
+ad "stg r8, 0x188d(r4, r4)"	e384488d0124
+ad "cefbra f10, 0xc, r14, 0xa"	b394caae
+ad "cgf r13, -0x771f6(r3, r4)"	e3d34e0a8830
+ad "msy r14, 0x48150(r3, r3)"	e3e331504851
+ad "laog r13, r15, 0x267d5(r13)"	ebdfd7d526e6
+ad "stpt 0x1c6(r12)"	b209c1c6
+ad "lgb r1, 0x4ed0(r15, r11)"	e31fbed00477
+ad "lctlg c9, c7, 0x2be74(r10)"	eb97ae742b2f
+ad "clghsi 0xe5d(r6), 0xb9ae"	e5596e5db9ae
+ad "lpswe 0xdf2(r3)"	b2b23df2
+ad "lamy a9, a14, 0x1173(r5)"	eb9e5173019a
+ad "lax r2, r12, -0x1ac6e"	eb2c0392e5f7
+ad "sthh r8, -0x5646e(r3, r15)"	e383fb92a9c7
+ad "lmg r8, r3, -0x49d56(r11)"	eb83b2aab604
+ad "risbhg r2, r7, 0x7d, 0xc1, 0xdb"	ec277dc1db5d
+ad "llc r6, -0x7be1b(r11, r11)"	e36bb1e58494
+ad "clfdtr r6, 0xe, f15, 0xe"	b943ee6f
+ad "laal r4, r5, -0x1b438(r15)"	eb45fbc8e4fa
+ad "cdftr f3, 0xf, r5, 1"	b951f135
+ad "lb r2, -0x5e40b(r3, r12)"	e323cbf5a176
+ad "cghsi 0x6f0(r4), 0x300f"	e55846f0300f
+ad "stcps 0xf5e(r11)"	b23abf5e
+ad "xiy -0x624e3(r14), 0x5a"	eb5aeb1d9d57
+ad "lhh r8, 0x63843(r2, r8)"	e382884363c4
+ad "clt r0, 7, -0x15891(r9)"	eb07976fea23
+ad "spka 0xcc4(r8)"	b20a8cc4
+ad "rllg r8, r4, 0x73559"	eb840559731c
+ad "lrvh r13, -0x72b3a(r12, r13)"	e3dcd4c68d1f
+ad "siga 0x203(r2)"	b2742203
+ad "sdtra f7, f3, f14, 8"	b3d3e873
+ad "laa r14, r15, -0x4ae6d(r2)"	ebef2193b5f8
+ad "adtra f8, f0, f5, 0xd"	b3d25d80
+ad "qctri 0x62d(r3)"	b28e362d
+ad "xy r14, -0x1fed4(r3, r9)"	e3e3912ce057
+ad "ssch 0x9b(r6)"	b233609b
+ad "msgc r9, 0x7b0f9(r2, r15)"	e392f0f97b83
+ad "icy r10, -0x3fb1b(r2, r15)"	e3a2f4e5c073
+ad "oiy -0x5172b(r14), 0x83"	eb83e8d5ae56
+ad "slak r6, r15, 0x5456c"	eb6f056c54dd
+ad "stmh r12, r7, -0x46112(r1)"	ebc71eeeb926
+ad "clgebr r12, 0xb, f8, 5"	b3acb5c8
+ad "clmy r8, 0xb, 0x501e4(r11)"	eb8bb1e45021
+ad "niy 0x69721(r7), 0x98"	eb9877216954
+ad "cdfbra f12, 0xf, r14, 5"	b395f5ce
+ad "lat r9, -0x6457c(r13, r8)"	e39d8a849b9f
+ad "clgdtr r12, 3, f14, 4"	b94234ce
+ad "qsi 0x4f8(r6)"	b28664f8
+ad "cvby r10, 0x73239(r14, r6)"	e3ae62397306
+ad "cgebra r4, 0xa, f1, 8"	b3a8a841
+ad "llgc r11, 0x27251(r10, r11)"	e3bab2512790
+ad "msc r0, 0x7fcbb(r11, r11)"	e30bbcbb7f53
+ad "clfxtr r3, 0, f9, 0xe"	b94b0e39
+ad "clfebr r6, 0xf, f7, 0xa"	b39cfa67
+ad "cdgtra f6, 2, r5, 2"	b3f12265
+ad "agf r2, -0x1de9a(r6, r5)"	e3265166e218
+ad "sie 0xe64(r2)"	b2142e64
+ad "mvghi 0x8e2(r10), 0x2d08"	e548a8e22d08
+ad "algf r4, -0x49889(r10, r12)"	e34ac777b61a
+ad "stsi 0x7f3(r3)"	b27d37f3
+ad "lrv r2, -0x62777(r6, r4)"	e32648899d1e
+ad "stmg r6, r11, 0x465f1(r8)"	eb6b85f14624
+ad "lg r11, -0x3f9a7(r11, r4)"	e3bb4659c004
+ad "cdzt f0, 0xde4(0x55, r6), 1"	ed546de401aa
+ad "ay r14, 0x38d3c(r3)"	e3e03d3c385a
+ad "lzrg r2, 0xaf25(r3, r12)"	e323cf250a2a
+ad "strag 0x5ad(r3), 0xfd1(r1)"	e50235ad1fd1
+ad "fiebra f1, 3, f7, 0xf"	b3573f17
+ad "celfbr f0, 0xe, r4, 9"	b390e904
+ad "cvdg r5, -0x37b4f(r3, r1)"	e35314b1c82e
+ad "lmh r1, r15, 0x703aa(r14)"	eb1fe3aa7096
+ad "cxftr f12, 5, r2, 0xb"	b9595bc2
+ad "bxhg r11, r6, 0x3f9d7(r12)"	ebb6c9d73f44
+ad "sgh r12, 0x19e4e(r1, r6)"	e3c16e4e1939
+ad "lang r10, r5, -0x652b6(r15)"	eba5fd4a9ae4
+ad "cxpt f5, 0xd74(0x23, r3), 0xa"	ed223d745aaf
+ad "cxzt f13, 0x99c(0x33, r1), 3"	ed32199cd3ab
+ad "tmy -0x5b492(r5), 0x6d"	eb6d5b6ea451
+ad "lfh r0, 0x3a30f(r8, r10)"	e308a30f3aca
+ad "mviy 0x77785(r12), 0xe3"	ebe3c7857752
+ad "cgdbra r6, 7, f10, 6"	b3a9766a
+ad "alg r3, 0x12222(r1, r15)"	e331f222120a
+ad "qadtr f6, f8, f15, 0xb"	b3f58b6f
+ad "mvcsk 0x372(r1), 0x9bb(r8)"	e50e137289bb
+ad "cgib r12, -0x68, 0xf, 0xe21(r12)"	eccfce2198fc
+ad "shy r13, -0x33cf1(r11, r5)"	e3db530fcc7b
+ad "rnsbg r7, r2, 0x54, 0x5a, 0x44"	ec72545a4454
+ad "ddtra f15, f1, f13, 2"	b3d1d2f1
+ad "stsch 0x136(r6)"	b2346136
+ad "tabort 0xd94(r12)"	b2fccd94
+ad "lmy r13, r5, 0x41b45"	ebd50b454198
+ad "lcctl 0x827(r7)"	b2847827
+ad "tbeginc 0x792(r14), 0xb5ee"	e561e792b5ee
+ad "stdy f13, -0x3cf68(r14, r8)"	edde8098c367
+ad "cy r6, 0x7540a(r10, r6)"	e36a640a7559
+ad "xg r1, 0x62376(r2, r6)"	e31263766282
+ad "vgeg v14, 0x7b(v27, r7), 0xf"	e7eb707bf412
+ad "agh r2, -0x61e97(r5, r14)"	e325e1699e38
+ad "lfas 0xc5c(r1)"	b2bd1c5c
+ad "stch r15, 0x66807(r1, r8)"	e3f1880766c3
+ad "lfhat r15, 0x71871(r1, r1)"	e3f1187171c8
+ad "stckc 0x789(r4)"	b2074789
+ad "clclu r0, r10, 0x27ceb(r7)"	eb0a7ceb278f
+ad "lay r10, -0x6ec24(r13, r12)"	e3adc3dc9171
+ad "dlg r6, -0x3c3c8(r6, r9)"	e3669c38c387
+ad "dl r14, 0x1bbc8(r13, r1)"	e3ed1bc81b97
+ad "ledbra f5, 0xc, f11, 0xa"	b344ca5b
+ad "cxlfbr f13, 8, r12, 0xd"	b3928ddc
+ad "cdlgbr f3, 7, r0, 0xf"	b3a17f30
+ad "strvg r13, -0x50c18(r7, r1)"	e3d713e8af2f
+ad "ag r5, 0x6ef6f(r8, r7)"	e3587f6f6e08
+ad "cxlgbr f4, 0xa, r0, 8"	b3a2a840
+ad "lgat r4, 0x211b2(r1, r9)"	e34191b22185
+ad "bctg r4, -0x70789(r1, r6)"	e34168778f46
+ad "srnmb 0x5e1(r12)"	b2b8c5e1
+ad "pc 0xc29(r4)"	b2184c29
+ad "lpq r8, 0x56a74(r2, r11)"	e382ba74568f
+ad "tracg r10, r14, 0x56fa7(r12)"	ebaecfa7560f
+ad "vpsop v21, v29, 0x54, 0xe2, 2"	e65de2254c5b
+ad "cgxtra r11, 0xb, f5, 0xd"	b3e9bdb5
+ad "llgf r6, 0x76527(r12, r5)"	e36c55277616
+ad "cxgbra f4, 4, r13, 0xa"	b3a64a4d
+ad "cfdtr r4, 1, f5, 8"	b9411845
+ad "ptff"	0104
+ad "clmh r10, 0xe, 0x44bdd(r10)"	ebaeabdd4420
+ad "llh r14, 0x459fa(r13, r12)"	e3edc9fa4595
+ad "mfy r12, 0x6b6db(r6, r8)"	e3c686db6b5c
+ad "clgxtr r5, 0xd, f0, 0xc"	b94adc50
+ad "sllk r2, r14, -0x2a523(r8)"	eb2e8addd5df
+ad "stpq r2, 0x51edb(r11, r4)"	e32b4edb518e
+ad "cdlftr f1, 0xa, r5, 0xa"	b953aa15
+ad "cxgtra f4, 2, r5, 7"	b3f92745
+ad "stcy r7, 0x68a77(r5, r4)"	e3754a776872
+ad "pfd 0xd, 0x117b2(r4, r3)"	e3d437b21136
+ad "llhh r2, -0x62ee5(r9, r2)"	e329211b9dc6
+ad "mlg r8, -0x4b2ce(r1, r5)"	e3815d32b486
+ad "cib r10, -0x52, 3, 0x433(r9)"	eca39433aefe
+ad "clgt r0, 5, 0x520f4(r11)"	eb05b0f4522b
+ad "cxlgtr f1, 8, r15, 7"	b95a871f
+ad "icmy r6, 7, 0x46a3b(r6)"	eb676a3b4681
+ad "crdte r6, r1, r0, 0xf"	b98f1f60
+ad "cxlftr f8, 9, r5, 0xd"	b95b9d85
+ad "sllg r8, r2, -0x2d018"	eb820fe8d20d
+ad "clgxbr r1, 6, f8, 7"	b3ae6718
+ad "cfxbra r13, 5, f9, 3"	b39a53d9
+ad "cfxtr r13, 0xf, f9, 0"	b949f0d9
+ad "sxtra f9, f9, f4, 9"	b3db4999
+ad "clgib r15, 0x18, 7, 0x27f(r8)"	ecf7827f18fd
+ad "vlef v30, 0xc5(r1, r14), 0"	e7e1e0c50803
+ad "ml r10, -0x4e1a6(r9, r9)"	e3a99e5ab196
+ad "czxt f12, 0x56e(0x63, r1), 0xf"	ed62156ecfa9
+ad "pfpo"	010a
+ad "stfl 0xcf8(r2)"	b2b12cf8
+ad "mdtra f3, f10, f14, 0xd"	b3d0ed3a
+ad "lexbra f5, 0xe, f4, 8"	b346e854
+ad "dsg r8, 0x1ad96(r11, r3)"	e38b3d961a0d
+ad "lgsc r4, -0x2d0ed(r13, r7)"	e34d7f13d24d
+ad "mvclu r6, r14, -0x8817(r9)"	eb6e97e9f78e
+ad "cdsg r8, r6, -0x518d6(r11)"	eb86b72aae3e
+ad "cgxbra r14, 0xb, f0, 6"	b3aab6e0
+ad "stgsc r1, 0x5da7a(r1, r4)"	e3114a7a5d49
+ad "cfc 0x55f(r1)"	b21a155f
+ad "vleh v31, 0x55a(r7), 7"	e7f0755a7801
+ad "vftci v1, v21, 0xbc6, 0xb, 3"	e715bc63b44a
+ad "mg r0, -0x25090(r1, r5)"	e3015f70da84
+ad "clfxbr r4, 3, f9, 2"	b39e3249
+ad "srk r10, r4, r8"	b9f980a4
+ad "strvh r13, 0x6d64f(r14)"	e3d0e64f6d3f
+ad "ledtr f10, 7, f6, 0xa"	b3d57aa6
+ad "vsceg v13, 0xe27(v9, r8), 0"	e7d98e27001a
+ad "vsteb v18, 0xd26(r11, r7), 0xa"	e72b7d26a808
+ad "stctg c11, c15, 0x5fee2(r4)"	ebbf4ee25f25
+ad "cxfbra f12, 0xf, r8, 8"	b396f8c8
+ad "myhr f10, f1, f9"	b33da019
+ad "verllg v17, v0, 0x865(r11)"	e710b8653833
+ad "rrxtr f9, f1, f9, 4"	b3ff1499
+ad "xrk r2, r14, r6"	b9f7602e
+ad "vsrp v21, v30, 0x7d, 0x8f, 3"	e65e8f37dc59
+ad "cliblh r6, 0x44, 0xbab(r9)"	ec669bab44ff
+ad "stocfhnl r7, 0xec9(r4)"	eb7b4ec900e1
+ad "clib r15, 0x23, 0xd, 0x7f2(r12)"	ecfdc7f223ff
+ad "cfdr r10, 0, f7"	b3b900a7
+ad "stocgnhe r12, -0x32d47(r11)"	ebc5b2b9cde3
+ad "clgiblh r13, 0x19, 0x819(r14)"	ecd6e81919fd
+ad "qaxtr f1, f4, f1, 0xb"	b3fd4b11
+ad "locgnl r8, -0x244bb(r11)"	eb8bbb45dbe2
+ad "cltl r4, -0x5e538(r6)"	eb446ac8a123
+ad "locgnh r4, 0x29d15(r12)"	eb4dcd1529e2
+ad "bi 0x2aba9(r8, r11)"	e3f8bba92a47
+ad "clibl r5, 0x93, 0x1aa(r1)"	ec5411aa93ff
+ad "dsgf r6, 0x397c6(r3, r2)"	e36327c6391d
+ad "clgtlh r12, 0x31302(r6)"	ebc66302312b
+ad "shhhr r3, r2, r7"	b9c97032
+ad "stoc r11, -0x9960(r2), 0xf"	ebbf26a0f6f3
+ad "fixtr f1, 7, f1, 1"	b3df7111
+ad "cgible r15, 0x5a, 0x229"	ecfc02295afc
+ad "vgef v7, 0xf9(v4, r3), 0xa"	e77430f9a013
+ad "stocnl r8, -0x79854(r11)"	eb8bb7ac86f3
+ad "trtt r10, r7, 4"	b99040a7
+ad "loche r0, -0x65ba8"	eb0a04589af2
+ad "maeb f6, f13, 0x5b3(r5, r15)"	edd5f5b3600e
+ad "vleb v23, 0xc2d(r11, r3), 3"	e77b3c2d3800
+ad "bihe 0x62d70(r6, r1)"	e3a61d706247
+ad "ahhlr r12, r14, r8"	b9d880ce
+ad "loc r5, 0x72a32(r13), 0"	eb50da3272f2
+ad "locfhe r13, 0x4fd1b(r14)"	ebd8ed1b4fe0
+ad "ork r10, r2, r14"	b9f6e0a2
+ad "stocne r13, 0x593f2(r1)"	ebd713f259f3
+ad "vesra v7, v14, 0x82c(r14), 5"	e77ee82c503a
+ad "locglh r3, 0x13924(r4)"	eb36492413e2
+ad "vsteg v23, 0x931(r6, r13), 3"	e776d931380a
+ad "dxtra f4, f12, f0, 7"	b3d9074c
+ad "vscef v11, 0xd16(v19, r2), 6"	e7b32d16641b
+ad "clgthe r6, 0x694a5"	eb6a04a5692b
+ad "stocfhlh r13, -0x5fe9c(r12)"	ebd6c164a0e1
+ad "mgrk r14, r13, r3"	b9ec30ed
+ad "stocnlh r1, 0x77365(r6)"	eb19636577f3
+ad "cible r4, -0x34, 0x87b(r14)"	ec4ce87bccfe
+ad "mayh f2, f13, 0xa91(r12, r15)"	eddcfa91203c
+ad "vpkz v7, 0xebe(r4), 0x1e"	e61e4ebe7034
+ad "ldetr f14, f12, 9"	b3d409ec
+ad "meeb f9, 0x19b(r5, r14)"	ed95e19b0017
+ad "stocfhnle r5, 0x44e86(r9)"	eb539e8644e1
+ad "vlrl v21, 0x4df(r11), 0x4c"	e64cb4df5135
+ad "locfhh r0, -0x58232(r14)"	eb02edcea7e0
+ad "stoclh r3, 0x5fad3(r14)"	eb36ead35ff3
+ad "stoce r12, 0x59143(r2)"	ebc8214359f3
+ad "slgrk r3, r9, r10"	b9eba039
+ad "cfebr r11, 0xb, f10"	b398b0ba
+ad "mayr f1, f10, f5"	b33a10a5
+ad "cpxt f9, 0x2b8(0x94, r8), 0xc"	ed9382b89cad
+ad "locghe r1, 0x46920(r10)"	eb1aa92046e2
+ad "trtre r14, r11, 6"	b9bd60eb
+ad "madr f5, f10, f6"	b33e50a6
+ad "algrk r12, r12, r4"	b9ea40cc
+ad "vfma v1, v19, v17, v8, 0xf, 0xa"	e7131a0f868f
+ad "locfhno r0, 0x5b416(r12)"	eb0ec4165be0
+ad "locgnhe r7, 0x33132(r6)"	eb75613233e2
+ad "locfhrne r0, r3"	b9e07003
+ad "slhhhr r13, r7, r4"	b9cb40d7
+ad "cgrbe r10, r6, 0x181(r5)"	eca6518180e4
+ad "clgibh r14, 0xd7, 0xa1(r11)"	ece2b0a1d7fd
+ad "locgnlh r12, 0x42c6d(r4)"	ebc94c6d42e2
+ad "madbr f9, f3, f8"	b31e9038
+ad "msdr f12, f10, f5"	b33fc0a5
+ad "stocfhh r4, -0x26a9b(r13)"	eb42d565d9e1
+ad "stocghe r11, -0x6fbec(r14)"	ebbae41490e3
+ad "deb f15, 0x81c(r12, r14)"	edfce81c000d
+ad "ltdtr f13, f11"	b3d600db
+ad "stocge r14, -0x22fb8(r5)"	ebe85048dde3
+ad "bile -0x2a36c(r5, r9)"	e3c59c94d547
+ad "ldxtr f9, 8, f5, 5"	b3dd8595
+ad "clrb r5, r6, 0xd, 0x968(r10)"	ec56a968d0f7
+ad "locnlh r14, -0x6aa97(r12)"	ebe9c56995f2
+ad "lcbb r8, 0x8b0(r7, r7), 9"	e78778b09027
+ad "locge r9, -0x58880(r10)"	eb98a780a7e2
+ad "cgdr r9, 3, f5"	b3c93095
+ad "sdtr f12, f13, f6"	b3d360cd
+ad "mylr f11, f13, f10"	b339b0da
+ad "stocfhnh r12, 0x6e249(r7)"	ebcd72496ee1
+ad "lgdr r13, f5"	b3cd00d5
+ad "ngrk r4, r3, r14"	b9e4e043
+ad "myh f4, f14, 0xd4d(r14, r1)"	edee1d4d403d
+ad "vstrl v1, 0x713(r1), 0xa8"	e6a81713103d
+ad "cgrbl r14, r2, 0x982(r11)"	ece2b98240e4
+ad "cltlh r13, 0x3acd2(r13)"	ebd6dcd23a23
+ad "locgrne r9, r3"	b9e27093
+ad "clgibl r5, 0x83, 0x30d(r5)"	ec54530d83fd
+ad "stocfhle r7, -0x519da(r13)"	eb7cd626aee1
+ad "loce r9, -0x735a5(r5)"	eb985a5b8cf2
+ad "locghino r4, -0x114c"	ec4eeeb40046
+ad "cgibe r14, 0x61, 0x464(r6)"	ece8646461fc
+ad "locno r1, 0x36869(r5)"	eb1e586936f2
+ad "iedtr f15, f9, f15"	b3f690ff
+ad "stocfhnlh r10, -0x25e03(r15)"	eba9f1fddae1
+ad "vfch v22, v27, v18, 0xa, 7, 0"	e76b2007aeeb
+ad "vmsl v12, v10, v28, v28, 0xa, 0xd"	e7cacad0c3b8
+ad "mser f5, f5, f5"	b32f5055
+ad "ppa r8, r6, 8"	b2e88086
+ad "locgne r7, -0xf4c5"	eb770b3bf0e2
+ad "clte r7, -0x6e1c3(r10)"	eb78ae3d9123
+ad "lexr f3, f9"	b3660039
+ad "vlbb v29, 0xcb6(r7, r8), 0xb"	e7d78cb6b807
+ad "clgibhe r8, 0x64, 0xa78(r8)"	ec8a8a7864fd
+ad "clrbh r3, r5, 0xbb8(r12)"	ec35cbb820f7
+ad "fixbra f9, 0, f13, 6"	b347069d
+ad "vstrc v13, v19, v0, v14, 4, 0xa"	e7d304a0e48a
+ad "bio 0x4c9df(r10, r14)"	e31ae9df4c47
+ad "vllezb v23, 0x817(r9, r8)"	e77988170804
+ad "verll v10, v22, 0x8a1(r1), 9"	e7a618a19433
+ad "clgibe r7, 0x6f, 0x6aa(r9)"	ec7896aa6ffd
+ad "locl r10, 0x628cd(r5)"	eba458cd62f2
+ad "stoch r13, -0x1291d(r6)"	ebd266e3edf3
+ad "cgdbr r5, 1, f12"	b3a9105c
+ad "cgibh r11, 5, 0xe55(r11)"	ecb2be5505fc
+ad "ahhhr r11, r12, r11"	b9c8b0bc
+ad "cgxr r0, 0xa, f4"	b3caa004
+ad "locfhnhe r10, 0x589e6(r14)"	eba5e9e658e0
+ad "vmao v29, v27, v8, v25, 9"	e7db89009daf
+ad "bie 0x64f27(r1, r10)"	e381af276447
+ad "msdbr f4, f11, f4"	b31f40b4
+ad "bine 0x7ef13(r13, r8)"	e37d8f137e47
+ad "locgo r15, -0x561bf(r7)"	ebf17e41a9e2
+ad "lpdfr f9, f0"	b3700090
+ad "stocgo r8, 0x3c3e9(r5)"	eb8153e93ce3
+ad "clgtl r12, 0x34853(r14)"	ebc4e853342b
+ad "binlh -0x87f8(r15, r2)"	e39f2808f747
+ad "sgrk r12, r13, r6"	b9e960cd
+ad "vfnma v25, v22, v15, v30, 0xe, 0xe"	e796fe0eed9f
+ad "xgrk r6, r15, r6"	b9e7606f
+ad "locfh r2, -0x40565(r15), 0"	eb20fa9bbfe0
