@@ -3350,6 +3350,66 @@ static const V3Same v3same[] = {
 	{ NULL, 0, 0, 0 }
 };
 
+/* AdvSIMD two-reg misc: vector 0 Q U 01110 size 10000 opc 10 Rn Rd,
+   scalar 01 U 11110 size 10000 opc 10 Rn Rd. mode 0: vector BHS; mode 1: vector
+   BHSD (.d requires Q) plus scalar d only (abs/neg); mode 2: vector B with a fixed
+   size field; mode 3: vector S only (urecpe/ursqrte); mode 4: mode 1 plus all
+   scalar sizes (suqadd/usqadd) */
+static ut32 v2misc_op(ArmOp *op) {
+	static const struct { const char *name; ut32 U, opc; int mode, fixsz; } m2[] = {
+		{ "abs", 0, 0xb, 1, 0 }, { "neg", 1, 0xb, 1, 0 },
+		{ "cls", 0, 0x4, 0, 0 }, { "clz", 1, 0x4, 0, 0 },
+		{ "cnt", 0, 0x5, 2, 0 }, { "not", 1, 0x5, 2, 0 },
+		{ "mvn", 1, 0x5, 2, 0 }, { "rbit", 1, 0x5, 2, 1 },
+		{ "urecpe", 0, 0x1c, 3, 0 }, { "ursqrte", 1, 0x1c, 3, 0 },
+		{ "suqadd", 0, 0x3, 4, 0 }, { "usqadd", 1, 0x3, 4, 0 },
+	};
+	ut32 data = UT32_MAX;
+	check_cond (op->operands_count == 2);
+	Operand *d = &op->operands[0], *n = &op->operands[1];
+	check_cond (d->type == ARM_FP && n->type == ARM_FP && d->reg_type == n->reg_type);
+	int i;
+	for (i = 0; m2[i].name && strcmp (op->mnemonic, m2[i].name); i++) {
+	}
+	check_cond (m2[i].name);
+	ut32 sz;
+	if (d->reg_type & ARM_SIMD) {
+		check_cond (!(d->sp_val & 0x8000));
+		int size = d->sp_val & 3;
+		int q = (d->sp_val >> 3) & 1;
+		switch (m2[i].mode) {
+		case 0:
+			check_cond (size <= 2);
+			sz = size;
+			break;
+		case 2:
+			check_cond (size == 0);
+			sz = m2[i].fixsz;
+			break;
+		case 3:
+			check_cond (size == 2);
+			sz = size;
+			break;
+		default:
+			check_cond (size != 3 || q);
+			sz = size;
+			break;
+		}
+		data = (q << 30) | (m2[i].U << 29) | 0x0e200800 | (sz << 22) | (m2[i].opc << 12) | \
+			((n->reg & 31) << 5) | (d->reg & 31);
+	} else {
+		sz = (d->reg_type & ARM_REG8)? 0: (d->reg_type & ARM_REG16)? 1: (d->reg_type & ARM_REG32)? 2: 3;
+		if (m2[i].mode == 1) {
+			check_cond (sz == 3);
+		} else {
+			check_cond (m2[i].mode == 4);
+		}
+		data = 0x5e200800 | (m2[i].U << 29) | (sz << 22) | (m2[i].opc << 12) | \
+			((n->reg & 31) << 5) | (d->reg & 31);
+	}
+	return r_swap_ut32 (data);
+}
+
 static ut32 v3same_op(ArmOp *op, const char *m) {
 	if (op->operands_count != 3) {
 		return UT32_MAX;
@@ -4989,6 +5049,12 @@ static ut32 vsimd(ArmOp *op, const char *str) {
 	if (op->operands_count >= 3 && op->operands[2].type == ARM_FP && (op->operands[2].sp_val & 0x8000)) {
 		return velem_op (op);
 	}
+	{
+		ut32 r = v2misc_op (op);
+		if (r != UT32_MAX) {
+			return r;
+		}
+	}
 	return v3same_op (op, op->mnemonic);
 }
 
@@ -5051,6 +5117,8 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = ngc (&ops);
 	} else if (r_str_startswith (str, "rev")) {
 		*op = rev (&ops);
+	} else if (R_STR_STARTSWITH_ANY (str, "abs ", "neg v", "neg d", "cls v", "clz v", "cnt v", "not v", "mvn v", "rbit v", "urecpe ", "ursqrte ", "suqadd ", "usqadd ")) {
+		*op = v2misc_op (&ops);
 	} else if (r_str_startswith (str, "mvn")) {
 		*op = op_mvn (&ops);
 	} else if (r_str_startswith (str, "rbit")) {
