@@ -1013,8 +1013,924 @@ static Instruction instruction_set[] = {
 	{ NULL, NULL } // Sentinel value to mark the end of the array
 };
 
-// Main assemble_instruction function
-static inline int m68kass(const char *instruction_str, ut8 *buf, int size) {
+
+
+
+
+// effective address based assembler, tried before the table above
+
+typedef enum {
+	M68K_EA_NONE,
+	M68K_EA_EA, // register, memory and absolute operands
+	M68K_EA_IMM
+} M68kEAKind;
+
+typedef struct {
+	M68kEAKind kind;
+	int mode;
+	int reg;
+	ut8 ext[8];
+	int ext_len;
+	st64 imm;
+} M68kOperand;
+
+static const char *const m68k_conditions[] = {
+	"t", "f", "hi", "ls", "cc", "cs", "ne", "eq", "vc", "vs", "pl", "mi", "ge", "lt", "gt", "le", NULL
+};
+
+static void m68k_put16(ut8 *p, ut32 v) {
+	p[0] = (v >> 8) & 0xff;
+	p[1] = v & 0xff;
+}
+
+static void m68k_put32(ut8 *p, ut32 v) {
+	m68k_put16 (p, v >> 16);
+	m68k_put16 (p + 2, v & 0xffff);
+}
+
+static bool m68k_number(const char *s, st64 *out) {
+	if (*s == '#') {
+		s++;
+	}
+	if (!*s) {
+		return false;
+	}
+	char *end = NULL;
+	const bool neg = *s == '-';
+	const long long v = strtoll (s + neg, &end, 0);
+	if (end == s + neg || *end) {
+		return false;
+	}
+	*out = neg? -v: v;
+	return true;
+}
+
+static int m68k_regnum(const char *s, char kind) {
+	if (kind == 'a' && !strcmp (s, "sp")) {
+		return 7;
+	}
+	if (s[0] == kind && s[1] >= '0' && s[1] <= '7' && !s[2]) {
+		return s[1] - '0';
+	}
+	return -1;
+}
+
+// Dn.w, An.l * 4 and so on, returns the brief extension word without displacement
+static bool m68k_index(const char *s, ut16 *ext) {
+	char tmp[32];
+	r_str_ncpy (tmp, s, sizeof (tmp));
+	char *scale = strchr (tmp, '*');
+	int shift = 0;
+	if (scale) {
+		*scale++ = 0;
+		st64 factor;
+		if (!m68k_number (r_str_trim_head_ro (scale), &factor) || factor < 1 || factor > 8 || (factor & (factor - 1))) {
+			return false;
+		}
+		shift = factor == 8? 3: factor == 4? 2: factor == 2? 1: 0;
+	}
+	r_str_trim (tmp);
+	bool is_long = false;
+	char *dot = strchr (tmp, '.');
+	if (dot) {
+		*dot++ = 0;
+		if (!strcmp (dot, "l")) {
+			is_long = true;
+		} else if (strcmp (dot, "w")) {
+			return false;
+		}
+	}
+	int reg = m68k_regnum (tmp, 'd');
+	bool areg = false;
+	if (reg < 0) {
+		reg = m68k_regnum (tmp, 'a');
+		areg = true;
+	}
+	if (reg < 0) {
+		return false;
+	}
+	*ext = (areg? 0x8000: 0) | (reg << 12) | (is_long? 0x800: 0) | (shift << 9);
+	return true;
+}
+
+// accept a displacement as a signed value or in the sign extended 32 bit form the disassembler prints
+static bool m68k_disp_fit(st64 *disp, int bits) {
+	const st64 v = *disp;
+	const ut32 u = (ut32)v;
+	if (bits == 8) {
+		if (v >= -128 && v <= 127) {
+			return true;
+		}
+		if (u >= 0xffffff80u) {
+			*disp = (st8)u;
+			return true;
+		}
+		return false;
+	}
+	if (v >= -32768 && v <= 32767) {
+		return true;
+	}
+	if (u >= 0xffff8000u) {
+		*disp = (st16)u;
+		return true;
+	}
+	return false;
+}
+
+// register list mask for movem, like d0-d3/d7/a0 or d1/d3/a5
+static bool m68k_reglist(const char *s, ut16 *maskp) {
+	ut16 mask = 0;
+	int seen = 0;
+	while (*s) {
+		const char kind = *s;
+		if ((kind != 'd' && kind != 'a') || s[1] < '0' || s[1] > '7') {
+			return false;
+		}
+		const int lo = s[1] - '0';
+		int hi = lo;
+		s += 2;
+		if (*s == '-' && s[1] == kind && s[2] >= '0' && s[2] <= '7') {
+			hi = s[2] - '0';
+			s += 3;
+		}
+		if (hi < lo) {
+			return false;
+		}
+		int i;
+		for (i = lo; i <= hi; i++) {
+			mask |= 1 << ((kind == 'a'? 8: 0) + i);
+			seen++;
+		}
+		if (*s == '/') {
+			s++;
+		} else if (*s) {
+			return false;
+		}
+	}
+	if (!seen) {
+		return false;
+	}
+	*maskp = mask;
+	return true;
+}
+
+static ut16 m68k_rbits(ut16 m) {
+	ut16 r = 0;
+	int i;
+	for (i = 0; i < 16; i++) {
+		if (m & (1 << i)) {
+			r |= 0x8000 >> i;
+		}
+	}
+	return r;
+}
+
+// pc is the address of the first extension word of this operand
+static bool m68k_operand(const char *tok, ut64 pc, M68kOperand *op) {
+	memset (op, 0, sizeof (*op));
+	int r = m68k_regnum (tok, 'd');
+	if (r >= 0) {
+		op->kind = M68K_EA_EA;
+		op->reg = r;
+		return true;
+	}
+	r = m68k_regnum (tok, 'a');
+	if (r >= 0) {
+		op->kind = M68K_EA_EA;
+		op->mode = 1;
+		op->reg = r;
+		return true;
+	}
+	st64 n;
+	if (*tok == '#' || (m68k_number (tok, &n) && !strchr (tok, '('))) {
+		if (!m68k_number (tok, &n)) {
+			return false;
+		}
+		op->kind = M68K_EA_IMM;
+		op->mode = 7;
+		op->reg = 4;
+		op->imm = n;
+		return true;
+	}
+	const size_t len = strlen (tok);
+	if (len > 2 && tok[len - 2] == '.' && (tok[len - 1] == 'w' || tok[len - 1] == 'l')) {
+		char num[48];
+		if (len - 2 >= sizeof (num)) {
+			return false;
+		}
+		memcpy (num, tok, len - 2);
+		num[len - 2] = 0;
+		if (!m68k_number (num, &n)) {
+			return false;
+		}
+		op->kind = M68K_EA_EA;
+		op->mode = 7;
+		if (tok[len - 1] == 'w') {
+			m68k_put16 (op->ext, (ut32)n);
+			op->ext_len = 2;
+		} else {
+			op->reg = 1;
+			m68k_put32 (op->ext, (ut32)n);
+			op->ext_len = 4;
+		}
+		return true;
+	}
+	op->kind = M68K_EA_EA;
+	if (tok[0] == '-' && tok[1] == '(' && tok[len - 1] == ')') {
+		char inner[16];
+		r_str_ncpy (inner, tok + 2, R_MIN (len - 2, sizeof (inner)));
+		r = m68k_regnum (inner, 'a');
+		op->mode = 4;
+		op->reg = r;
+		return r >= 0;
+	}
+	const char *lp = strchr (tok, '(');
+	const char *rp = strrchr (tok, ')');
+	if (!lp || !rp || rp < lp || (rp[1] && strcmp (rp, ")+"))) {
+		return false;
+	}
+	char head[48];
+	char body[48];
+	if ((size_t) (lp - tok) >= sizeof (head) || (size_t) (rp - lp - 1) >= sizeof (body)) {
+		return false;
+	}
+	memcpy (head, tok, lp - tok);
+	head[lp - tok] = 0;
+	memcpy (body, lp + 1, rp - lp - 1);
+	body[rp - lp - 1] = 0;
+	r_str_trim (head);
+	st64 disp = 0;
+	if (*head && !m68k_number (head, &disp)) {
+		return false;
+	}
+	char *comma = strchr (body, ',');
+	if (comma) {
+		*comma++ = 0;
+	}
+	r_str_trim (body);
+	const bool is_pc = !strcmp (body, "pc");
+	r = is_pc? 0: m68k_regnum (body, 'a');
+	if (r < 0) {
+		return false;
+	}
+	if (rp[1] == '+') {
+		op->mode = 3;
+		op->reg = r;
+		return !comma && !*head;
+	}
+	if (is_pc) {
+		disp -= pc;
+	}
+	if (comma) {
+		ut16 ext;
+		if (!m68k_index (comma, &ext) || !m68k_disp_fit (&disp, 8)) {
+			return false;
+		}
+		m68k_put16 (op->ext, ext | (disp & 0xff));
+		op->ext_len = 2;
+		op->mode = is_pc? 7: 6;
+		op->reg = is_pc? 3: r;
+		return true;
+	}
+	if (!m68k_disp_fit (&disp, 16)) {
+		return false;
+	}
+	if (!*head && !is_pc) {
+		op->mode = 2;
+		op->reg = r;
+		return true;
+	}
+	m68k_put16 (op->ext, (ut32)disp);
+	op->ext_len = 2;
+	op->mode = is_pc? 7: 5;
+	op->reg = is_pc? 2: r;
+	return true;
+}
+
+static int m68k_imm_bytes(int sc) {
+	return sc == 2? 4: 2;
+}
+
+static void m68k_emit_imm(ut8 *p, int sc, st64 imm) {
+	if (sc == 2) {
+		m68k_put32 (p, (ut32)imm);
+	} else {
+		m68k_put16 (p, sc == 0? (ut32)imm & 0xff: (ut32)imm & 0xffff);
+	}
+}
+
+static bool m68k_imm_fits(int sc, st64 imm) {
+	switch (sc) {
+	case 0: return imm >= -128 && imm <= 255;
+	case 1: return imm >= -32768 && imm <= 65535;
+	default: return imm >= -2147483648LL && imm <= 4294967295LL;
+	}
+}
+
+typedef struct {
+	ut8 *buf;
+	int cap;
+	int len;
+} M68kOut;
+
+static bool m68k_out_word(M68kOut *o, ut32 w) {
+	if (o->len + 2 > o->cap) {
+		return false;
+	}
+	m68k_put16 (o->buf + o->len, w);
+	o->len += 2;
+	return true;
+}
+
+static bool m68k_out_bytes(M68kOut *o, const ut8 *p, int n) {
+	if (o->len + n > o->cap) {
+		return false;
+	}
+	memcpy (o->buf + o->len, p, n);
+	o->len += n;
+	return true;
+}
+
+static ut32 m68k_ea_bits(const M68kOperand *op) {
+	return (op->mode << 3) | op->reg;
+}
+
+static bool m68k_out_ea_ext(M68kOut *o, const M68kOperand *op, int sc) {
+	if (op->kind == M68K_EA_IMM) {
+		ut8 tmp[4];
+		m68k_emit_imm (tmp, sc, op->imm);
+		return m68k_out_bytes (o, tmp, m68k_imm_bytes (sc));
+	}
+	return m68k_out_bytes (o, op->ext, op->ext_len);
+}
+
+// alterable data operand: no An, no pc relative, no immediate
+static bool m68k_is_alterable(const M68kOperand *op, bool allow_an) {
+	if (op->kind != M68K_EA_EA) {
+		return false;
+	}
+	if (op->mode == 1) {
+		return allow_an;
+	}
+	return op->mode != 7 || op->reg < 2;
+}
+
+static bool m68k_is_control(const M68kOperand *op) {
+	return op->kind == M68K_EA_EA && (op->mode == 2 || op->mode == 5 || op->mode == 6 || (op->mode == 7 && op->reg < 4));
+}
+
+static bool m68k_is_data(const M68kOperand *op) {
+	return op->kind == M68K_EA_IMM || (op->kind == M68K_EA_EA && op->mode != 1);
+}
+
+static int m68k_split(char *s, char **ops, int max) {
+	int n = 0;
+	int depth = 0;
+	ops[n++] = s;
+	for (; *s; s++) {
+		if (*s == '(') {
+			depth++;
+		} else if (*s == ')') {
+			depth--;
+		} else if (*s == ',' && depth == 0) {
+			if (n >= max) {
+				return -1;
+			}
+			*s = 0;
+			ops[n++] = s + 1;
+		}
+	}
+	int i;
+	for (i = 0; i < n; i++) {
+		r_str_trim (ops[i]);
+		if (!*ops[i]) {
+			return i == 0 && n == 1? 0: -1;
+		}
+	}
+	return n;
+}
+
+static int m68k_condition(const char *name) {
+	int i;
+	for (i = 0; m68k_conditions[i]; i++) {
+		if (!strcmp (m68k_conditions[i], name)) {
+			return i;
+		}
+	}
+	if (!strcmp (name, "hs")) {
+		return 4;
+	}
+	if (!strcmp (name, "lo")) {
+		return 5;
+	}
+	return -1;
+}
+
+static int m68k_shift_type(const char *name, int *dir) {
+	static const char *const names[] = { "as", "ls", "rox", "ro" };
+	const size_t len = strlen (name);
+	if (len < 3 || (name[len - 1] != 'l' && name[len - 1] != 'r')) {
+		return -1;
+	}
+	int i;
+	for (i = 0; i < 4; i++) {
+		if (strlen (names[i]) == len - 1 && !strncmp (name, names[i], len - 1)) {
+			*dir = name[len - 1] == 'l';
+			return i;
+		}
+	}
+	return -1;
+}
+
+typedef struct {
+	const char *name;
+	ut16 base; // opcode with size and ea cleared
+	char kind;
+} M68kForm;
+
+static const M68kForm m68k_forms[] = {
+	{ "add", 0xd000, 'A' }, { "sub", 0x9000, 'A' }, { "and", 0xc000, 'A' }, { "or", 0x8000, 'A' },
+	{ "cmp", 0xb000, 'C' }, { "eor", 0xb000, 'E' },
+	{ "adda", 0xd000, 'P' }, { "suba", 0x9000, 'P' }, { "cmpa", 0xb000, 'P' },
+	{ "ori", 0x0000, 'I' }, { "andi", 0x0200, 'I' }, { "subi", 0x0400, 'I' },
+	{ "addi", 0x0600, 'I' }, { "eori", 0x0a00, 'I' }, { "cmpi", 0x0c00, 'I' },
+	{ "addq", 0x5000, 'Q' }, { "subq", 0x5100, 'Q' },
+	{ "negx", 0x4000, 'O' }, { "clr", 0x4200, 'O' }, { "neg", 0x4400, 'O' }, { "not", 0x4600, 'O' }, { "tst", 0x4a00, 'O' },
+	{ "nbcd", 0x4800, 'B' }, { "tas", 0x4ac0, 'B' }, { "jmp", 0x4ec0, 'J' }, { "jsr", 0x4e80, 'J' }, { "pea", 0x4840, 'J' },
+	{ "lea", 0x41c0, 'L' }, { "chk", 0x4180, 'D' },
+	{ "mulu", 0xc0c0, 'D' }, { "muls", 0xc1c0, 'D' }, { "divu", 0x80c0, 'D' }, { "divs", 0x81c0, 'D' },
+	{ "btst", 0x0000, 'T' }, { "bchg", 0x0040, 'T' }, { "bclr", 0x0080, 'T' }, { "bset", 0x00c0, 'T' },
+	{ "addx", 0xd100, 'X' }, { "subx", 0x9100, 'X' }, { "abcd", 0xc100, 'Y' }, { "sbcd", 0x8100, 'Y' },
+	{ NULL, 0, 0 }
+};
+
+static int m68k_assemble_form(const M68kForm *f, int sc, M68kOperand *a, M68kOperand *b, int nops, M68kOut *o) {
+	const bool two = nops == 2;
+	ut32 w = f->base;
+	switch (f->kind) {
+	case 'A': // add, sub, and, or
+		if (!two || sc < 0) {
+			return 0;
+		}
+		const bool an_ok = a->kind == M68K_EA_EA && a->mode == 1 && sc > 0 && f->base != 0xc000 && f->base != 0x8000;
+		if (b->kind == M68K_EA_EA && b->mode == 0 && (m68k_is_data (a) || an_ok)) {
+			w |= (b->reg << 9) | (sc << 6) | m68k_ea_bits (a);
+			return m68k_out_word (o, w) && m68k_out_ea_ext (o, a, sc);
+		}
+		if (a->kind == M68K_EA_EA && a->mode == 0 && b->kind == M68K_EA_EA && m68k_is_alterable (b, false) && b->mode != 0) {
+			w |= (a->reg << 9) | ((4 + sc) << 6) | m68k_ea_bits (b);
+			return m68k_out_word (o, w) && m68k_out_ea_ext (o, b, sc);
+		}
+		return 0;
+	case 'C': // cmp
+		if (!two || sc < 0 || b->kind != M68K_EA_EA || b->mode != 0 || (a->mode == 1 && a->kind == M68K_EA_EA && sc == 0)) {
+			return 0;
+		}
+		w |= (b->reg << 9) | (sc << 6) | m68k_ea_bits (a);
+		return m68k_out_word (o, w) && m68k_out_ea_ext (o, a, sc);
+	case 'E': // eor
+		if (!two || sc < 0 || a->kind != M68K_EA_EA || a->mode != 0 || !m68k_is_alterable (b, false)) {
+			return 0;
+		}
+		w |= (a->reg << 9) | ((4 + sc) << 6) | m68k_ea_bits (b);
+		return m68k_out_word (o, w) && m68k_out_ea_ext (o, b, sc);
+	case 'P': // adda, suba, cmpa
+		if (!two || b->kind != M68K_EA_EA || b->mode != 1 || (sc != 1 && sc != 2)) {
+			return 0;
+		}
+		w = (w & 0xf000) | (b->reg << 9) | (sc == 2? 0x1c0: 0xc0) | m68k_ea_bits (a);
+		return m68k_out_word (o, w) && m68k_out_ea_ext (o, a, sc);
+	case 'I': // immediate to ea
+		if (!two || sc < 0 || a->kind != M68K_EA_IMM || !m68k_imm_fits (sc, a->imm) || !m68k_is_alterable (b, false)) {
+			return 0;
+		}
+		w |= (sc << 6) | m68k_ea_bits (b);
+		return m68k_out_word (o, w) && m68k_out_ea_ext (o, a, sc) && m68k_out_ea_ext (o, b, sc);
+	case 'Q': // addq, subq
+		if (!two || a->kind != M68K_EA_IMM || a->imm < 1 || a->imm > 8 || !m68k_is_alterable (b, true)) {
+			return 0;
+		}
+		if (sc < 0) {
+			sc = 1;
+		}
+		if (b->mode == 1 && sc == 0) {
+			return 0;
+		}
+		w |= ((a->imm & 7) << 9) | (sc << 6) | m68k_ea_bits (b);
+		return m68k_out_word (o, w) && m68k_out_ea_ext (o, b, sc);
+	case 'O': // single operand with size
+		if (nops != 1 || sc < 0 || !m68k_is_alterable (a, false)) {
+			return 0;
+		}
+		if (f->base == 0x4a00 && 0) {
+			return 0;
+		}
+		w |= (sc << 6) | m68k_ea_bits (a);
+		return m68k_out_word (o, w) && m68k_out_ea_ext (o, a, sc);
+	case 'B': // single operand, byte
+		if (nops != 1 || !m68k_is_alterable (a, false)) {
+			return 0;
+		}
+		w |= m68k_ea_bits (a);
+		return m68k_out_word (o, w) && m68k_out_ea_ext (o, a, 0);
+	case 'J': // control operand
+		if (nops != 1 || !m68k_is_control (a)) {
+			return 0;
+		}
+		w |= m68k_ea_bits (a);
+		return m68k_out_word (o, w) && m68k_out_ea_ext (o, a, 2);
+	case 'L': // lea
+		if (!two || !m68k_is_control (a) || b->kind != M68K_EA_EA || b->mode != 1) {
+			return 0;
+		}
+		w |= (b->reg << 9) | m68k_ea_bits (a);
+		return m68k_out_word (o, w) && m68k_out_ea_ext (o, a, 2);
+	case 'D': // ea to dn, word operand
+		if (!two || !m68k_is_data (a) || b->kind != M68K_EA_EA || b->mode != 0) {
+			return 0;
+		}
+		w |= (b->reg << 9) | m68k_ea_bits (a);
+		return m68k_out_word (o, w) && m68k_out_ea_ext (o, a, 1);
+	case 'T': // bit operations
+		if (!two) {
+			return 0;
+		}
+		if (a->kind == M68K_EA_EA && a->mode == 0 && (f->base == 0? m68k_is_data (b): m68k_is_alterable (b, false)) && b->kind != M68K_EA_IMM) {
+			w |= 0x100 | (a->reg << 9) | m68k_ea_bits (b);
+			return m68k_out_word (o, w) && m68k_out_ea_ext (o, b, 0);
+		}
+		if (a->kind == M68K_EA_IMM && a->imm >= 0 && a->imm <= 255 && b->kind == M68K_EA_EA && b->mode != 1 && (f->base == 0? true: m68k_is_alterable (b, false))) {
+			w |= 0x800 | m68k_ea_bits (b);
+			return m68k_out_word (o, w) && m68k_out_word (o, a->imm) && m68k_out_ea_ext (o, b, 0);
+		}
+		return 0;
+	case 'X': // addx, subx
+	case 'Y': // abcd, sbcd
+		if (!two || a->kind != M68K_EA_EA || b->kind != M68K_EA_EA) {
+			return 0;
+		}
+		if (f->kind == 'Y') {
+			sc = 0;
+		}
+		if (sc < 0 || a->mode != b->mode || (a->mode != 0 && a->mode != 4)) {
+			return 0;
+		}
+		w |= (b->reg << 9) | (sc << 6) | (a->mode? 8: 0) | a->reg;
+		return m68k_out_word (o, w);
+	}
+	return 0;
+}
+
+static int m68k_size_code(const char *suffix) {
+	if (!suffix) {
+		return -1;
+	}
+	switch (*suffix) {
+	case 'b': return 0;
+	case 'w': return 1;
+	case 'l': return 2;
+	}
+	return -2;
+}
+
+static int m68k_assemble_move(int sc, M68kOperand *a, M68kOperand *b, bool movea, M68kOut *o) {
+	if (sc < 0) {
+		sc = 1;
+	}
+	if (movea && (b->kind != M68K_EA_EA || b->mode != 1 || sc == 0)) {
+		return 0;
+	}
+	if (!movea && !m68k_is_alterable (b, sc != 0)) {
+		return 0;
+	}
+	if (a->kind == M68K_EA_EA && a->mode == 1 && sc == 0) {
+		return 0;
+	}
+	const ut32 base = sc == 0? 0x1000: sc == 1? 0x3000: 0x2000;
+	const ut32 w = base | (b->reg << 9) | (b->mode << 6) | m68k_ea_bits (a);
+	return m68k_out_word (o, w) && m68k_out_ea_ext (o, a, sc) && m68k_out_ea_ext (o, b, sc);
+}
+
+static int m68k_assemble_shift(int type, int dir, int sc, M68kOperand *a, M68kOperand *b, int nops, M68kOut *o) {
+	if (nops == 1) {
+		if ((sc != -1 && sc != 1) || !m68k_is_alterable (a, false) || a->mode == 0) {
+			return 0;
+		}
+		const ut32 w = 0xe0c0 | (type << 9) | (dir << 8) | m68k_ea_bits (a);
+		return m68k_out_word (o, w) && m68k_out_ea_ext (o, a, 1);
+	}
+	if (nops == 1 || b->kind != M68K_EA_EA || b->mode != 0) {
+		return 0;
+	}
+	if (sc < 0) {
+		sc = 1;
+	}
+	ut32 w = 0xe000 | (dir << 8) | (sc << 6) | (type << 3) | b->reg;
+	if (a->kind == M68K_EA_IMM) {
+		if (a->imm < 1 || a->imm > 8) {
+			return 0;
+		}
+		w |= (a->imm & 7) << 9;
+	} else if (a->kind == M68K_EA_EA && a->mode == 0) {
+		w |= (a->reg << 9) | 0x20;
+	} else {
+		return 0;
+	}
+	return m68k_out_word (o, w);
+}
+
+// pc relative displacement of a branch whose opcode is at pc
+static bool m68k_branch_disp(st64 target, ut64 pc, st64 *disp) {
+	*disp = (st64) (((ut64)target - (pc + 2)) & 0xffffffff);
+	if (*disp & 0x80000000) {
+		*disp -= 0x100000000LL;
+	}
+	return true;
+}
+
+static int m68k_assemble_branch(const char *name, int sc, const char *target_str, ut64 pc, M68kOut *o) {
+	int cc = -1;
+	ut32 base;
+	if (!strcmp (name, "bra")) {
+		base = 0x6000;
+	} else if (!strcmp (name, "bsr")) {
+		base = 0x6100;
+	} else if (name[0] == 'b' && (cc = m68k_condition (name + 1)) >= 2) {
+		base = 0x6000 | (cc << 8);
+	} else {
+		return -1;
+	}
+	st64 target;
+	if (!m68k_number (target_str, &target)) {
+		return 0;
+	}
+	st64 disp;
+	m68k_branch_disp (target, pc, &disp);
+	if (sc == -1 || sc == 0) {
+		if (disp >= -128 && disp <= 127 && disp != 0 && disp != -1) {
+			return m68k_out_word (o, base | (disp & 0xff));
+		}
+		if (sc == 0) {
+			return 0;
+		}
+	}
+	if ((sc == -1 || sc == 1) && disp >= -32768 && disp <= 32767) {
+		return m68k_out_word (o, base) && m68k_out_word (o, disp & 0xffff);
+	}
+	if (sc == 2) {
+		return m68k_out_word (o, base | 0xff) && m68k_out_word (o, ((ut32)disp >> 16) & 0xffff) && m68k_out_word (o, (ut32)disp & 0xffff);
+	}
+	return 0;
+}
+
+static int m68k_assemble_v2(const char *text, ut64 pc, ut8 *buf, int size) {
+	char line[160];
+	r_str_ncpy (line, text, sizeof (line));
+	r_str_trim (line);
+	r_str_case (line, false);
+	char *args = strpbrk (line, " \t");
+	if (args) {
+		*args++ = 0;
+	}
+	char *suffix = strchr (line, '.');
+	if (suffix) {
+		*suffix++ = 0;
+	}
+	int sc = m68k_size_code (suffix);
+	if (sc == -2 && !(suffix && !strcmp (suffix, "s"))) {
+		return -1;
+	}
+	char *raw[3] = { NULL };
+	int nops = 0;
+	if (args) {
+		nops = m68k_split (args, raw, 3);
+		if (nops < 0 || nops > 2) {
+			return 0;
+		}
+	}
+	const char *name = line;
+	M68kOut out = { buf, size, 0 };
+	M68kOperand a = { 0 };
+	M68kOperand b = { 0 };
+	bool is_branch = (name[0] == 'b' && (!strcmp (name, "bra") || !strcmp (name, "bsr") || m68k_condition (name + 1) >= 2));
+	if (is_branch && !(name[1] == 'c' && name[2] == 'h') ) {
+		if (nops != 1) {
+			return 0;
+		}
+		const int r = m68k_assemble_branch (name, sc == -2? -1: sc, raw[0], pc, &out);
+		return r > 0? out.len: 0;
+	}
+	if (!strncmp (name, "db", 2) && (m68k_condition (name + 2) >= 0 || !strcmp (name, "dbra"))) {
+		const int cc = !strcmp (name, "dbra")? 1: m68k_condition (name + 2);
+		st64 target;
+		const int dn = nops == 2? m68k_regnum (raw[0], 'd'): -1;
+		if (dn < 0 || !m68k_number (raw[1], &target) || (sc != -1 && sc != 1)) {
+			return 0;
+		}
+		st64 disp;
+		m68k_branch_disp (target, pc, &disp);
+		if (disp < -32768 || disp > 32767) {
+			return 0;
+		}
+		return m68k_out_word (&out, 0x50c8 | (cc << 8) | dn) && m68k_out_word (&out, disp & 0xffff)? out.len: 0;
+	}
+	if (!strcmp (name, "movem")) {
+		ut16 mask;
+		if (nops != 2 || (sc != 1 && sc != 2)) {
+			return 0;
+		}
+		M68kOperand ea = { 0 };
+		if (m68k_reglist (raw[0], &mask)) {
+			// register list to memory
+			if (!m68k_operand (raw[1], pc + 4, &ea) || ea.kind != M68K_EA_EA || ea.mode == 0 || ea.mode == 1 || ea.mode == 3 || (ea.mode == 7 && ea.reg > 1)) {
+				return 0;
+			}
+			if (ea.mode == 4) {
+				mask = m68k_rbits (mask);
+			}
+			const ut32 w = 0x4880 | (sc == 2? 0x40: 0) | m68k_ea_bits (&ea);
+			return m68k_out_word (&out, w) && m68k_out_word (&out, mask) && m68k_out_ea_ext (&out, &ea, sc)? out.len: 0;
+		}
+		if (!m68k_reglist (raw[1], &mask) || !m68k_operand (raw[0], pc + 4, &ea) || ea.kind != M68K_EA_EA || ea.mode == 0 || ea.mode == 1 || ea.mode == 4 || (ea.mode == 7 && ea.reg > 3)) {
+			return 0;
+		}
+		const ut32 w = 0x4c80 | (sc == 2? 0x40: 0) | m68k_ea_bits (&ea);
+		return m68k_out_word (&out, w) && m68k_out_word (&out, mask) && m68k_out_ea_ext (&out, &ea, sc)? out.len: 0;
+	}
+	if (!strcmp (name, "move") && nops == 2 && (!strcmp (raw[0], "sr") || !strcmp (raw[0], "usp") || !strcmp (raw[1], "sr") || !strcmp (raw[1], "ccr") || !strcmp (raw[1], "usp"))) {
+		M68kOperand ea = { 0 };
+		if (!strcmp (raw[1], "sr")) {
+			if (sc != 1 || !m68k_operand (raw[0], pc + 2, &ea) || !m68k_is_data (&ea)) {
+				return 0;
+			}
+			return m68k_out_word (&out, 0x46c0 | m68k_ea_bits (&ea)) && m68k_out_ea_ext (&out, &ea, 1)? out.len: 0;
+		}
+		if (!strcmp (raw[0], "sr")) {
+			if (sc != 1 || !m68k_operand (raw[1], pc + 2, &ea) || !m68k_is_alterable (&ea, false)) {
+				return 0;
+			}
+			return m68k_out_word (&out, 0x40c0 | m68k_ea_bits (&ea)) && m68k_out_ea_ext (&out, &ea, 1)? out.len: 0;
+		}
+		if (!strcmp (raw[1], "ccr")) {
+			if (sc != 1 || !m68k_operand (raw[0], pc + 2, &ea) || !m68k_is_data (&ea)) {
+				return 0;
+			}
+			return m68k_out_word (&out, 0x44c0 | m68k_ea_bits (&ea)) && m68k_out_ea_ext (&out, &ea, 1)? out.len: 0;
+		}
+		if (sc != -1 && sc != 2) {
+			return 0;
+		}
+		int an;
+		if (!strcmp (raw[0], "usp")) {
+			an = m68k_regnum (raw[1], 'a');
+			return an >= 0 && m68k_out_word (&out, 0x4e68 | an)? out.len: 0;
+		}
+		an = m68k_regnum (raw[0], 'a');
+		return an >= 0 && m68k_out_word (&out, 0x4e60 | an)? out.len: 0;
+	}
+	if (nops == 0) {
+		ut32 w;
+		if (!strcmp (name, "rts")) {
+			w = 0x4e75;
+		} else if (!strcmp (name, "rte")) {
+			w = 0x4e73;
+		} else if (!strcmp (name, "rtr")) {
+			w = 0x4e77;
+		} else if (!strcmp (name, "trapv")) {
+			w = 0x4e76;
+		} else if (!strcmp (name, "illegal")) {
+			w = 0x4afc;
+		} else {
+			return -1;
+		}
+		return m68k_out_word (&out, w)? out.len: 0;
+	}
+	// operands that need to know where their extension words land
+	ut64 ext_pc = pc + 2;
+	if (!m68k_operand (raw[0], ext_pc, &a)) {
+		return -1;
+	}
+	if (nops == 2) {
+		if (a.kind == M68K_EA_IMM) {
+			ext_pc += m68k_imm_bytes (sc < 0? 1: sc);
+		} else {
+			ext_pc += a.ext_len;
+		}
+		if (!m68k_operand (raw[1], ext_pc, &b)) {
+			return -1;
+		}
+	}
+	int r = 0;
+	int dir;
+	int type;
+	if (!strcmp (name, "exg")) {
+		if (nops != 2 || (sc != -1 && sc != 2) || a.kind != M68K_EA_EA || b.kind != M68K_EA_EA) {
+			return 0;
+		}
+		if (a.mode == 0 && b.mode == 0) {
+			r = m68k_out_word (&out, 0xc140 | (a.reg << 9) | b.reg);
+		} else if (a.mode == 1 && b.mode == 1) {
+			r = m68k_out_word (&out, 0xc148 | (a.reg << 9) | b.reg);
+		} else if (a.mode == 0 && b.mode == 1) {
+			r = m68k_out_word (&out, 0xc188 | (a.reg << 9) | b.reg);
+		} else if (a.mode == 1 && b.mode == 0) {
+			r = m68k_out_word (&out, 0xc188 | (b.reg << 9) | a.reg);
+		} else {
+			return 0;
+		}
+		return r? out.len: 0;
+	}
+	if (!strcmp (name, "swap")) {
+		if (nops != 1 || (sc != -1 && sc != 1) || a.kind != M68K_EA_EA || a.mode != 0) {
+			return 0;
+		}
+		return m68k_out_word (&out, 0x4840 | a.reg)? out.len: 0;
+	}
+	if (!strcmp (name, "ext")) {
+		if (nops != 1 || (sc != 1 && sc != 2) || a.kind != M68K_EA_EA || a.mode != 0) {
+			return 0;
+		}
+		return m68k_out_word (&out, (sc == 1? 0x4880: 0x48c0) | a.reg)? out.len: 0;
+	}
+	if (!strcmp (name, "link")) {
+		if (nops != 2 || (sc != -1 && sc != 1) || a.kind != M68K_EA_EA || a.mode != 1 || b.kind != M68K_EA_IMM) {
+			return 0;
+		}
+		return m68k_out_word (&out, 0x4e50 | a.reg) && m68k_out_word (&out, b.imm & 0xffff)? out.len: 0;
+	}
+	if (!strcmp (name, "unlk")) {
+		if (nops != 1 || sc != -1 || a.kind != M68K_EA_EA || a.mode != 1) {
+			return 0;
+		}
+		return m68k_out_word (&out, 0x4e58 | a.reg)? out.len: 0;
+	}
+	if (!strcmp (name, "trap")) {
+		if (nops != 1 || sc != -1 || a.kind != M68K_EA_IMM || a.imm < 0 || a.imm > 15) {
+			return 0;
+		}
+		return m68k_out_word (&out, 0x4e40 | a.imm)? out.len: 0;
+	}
+	if (!strcmp (name, "stop")) {
+		if (nops != 1 || sc != -1 || a.kind != M68K_EA_IMM) {
+			return 0;
+		}
+		return m68k_out_word (&out, 0x4e72) && m68k_out_word (&out, a.imm & 0xffff)? out.len: 0;
+	}
+	if (!strcmp (name, "cmpm")) {
+		if (nops != 2 || sc < 0 || a.kind != M68K_EA_EA || b.kind != M68K_EA_EA || a.mode != 3 || b.mode != 3) {
+			return 0;
+		}
+		return m68k_out_word (&out, 0xb108 | (b.reg << 9) | (sc << 6) | a.reg)? out.len: 0;
+	}
+	if (!strcmp (name, "movep")) {
+		if (nops != 2 || (sc != 1 && sc != 2)) {
+			return 0;
+		}
+		if (a.kind == M68K_EA_EA && a.mode == 5 && b.kind == M68K_EA_EA && b.mode == 0) {
+			r = m68k_out_word (&out, (sc == 1? 0x0108: 0x0148) | (b.reg << 9) | a.reg) && m68k_out_bytes (&out, a.ext, 2);
+		} else if (a.kind == M68K_EA_EA && a.mode == 0 && b.kind == M68K_EA_EA && b.mode == 5) {
+			r = m68k_out_word (&out, (sc == 1? 0x0188: 0x01c8) | (a.reg << 9) | b.reg) && m68k_out_bytes (&out, b.ext, 2);
+		} else {
+			return 0;
+		}
+		return r? out.len: 0;
+	}
+	if (!strcmp (name, "move") || !strcmp (name, "movea")) {
+		if (nops != 2) {
+			return 0;
+		}
+		r = m68k_assemble_move (sc, &a, &b, !strcmp (name, "movea"), &out);
+		return r? out.len: 0;
+	}
+	if ((type = m68k_shift_type (name, &dir)) >= 0) {
+		r = m68k_assemble_shift (type, dir, sc, &a, &b, nops, &out);
+		return r? out.len: 0;
+	}
+	if (name[0] == 's' && (m68k_condition (name + 1) >= 0 || !strcmp (name, "sf")) && nops == 1 && (sc == -1 || sc == 0)) {
+		const int cc = m68k_condition (name + 1);
+		if (cc >= 0 && m68k_is_alterable (&a, false)) {
+			r = m68k_out_word (&out, 0x50c0 | (cc << 8) | m68k_ea_bits (&a)) && m68k_out_ea_ext (&out, &a, 0);
+			return r? out.len: 0;
+		}
+	}
+	const M68kForm *f;
+	for (f = m68k_forms; f->name; f++) {
+		if (!strcmp (f->name, name)) {
+			int fsc = sc;
+			if (fsc == -1 && (f->kind == 'A' || f->kind == 'C' || f->kind == 'E' || f->kind == 'I' || f->kind == 'O' || f->kind == 'X' || f->kind == 'P')) {
+				fsc = 1;
+			}
+			if (f->kind == 'T' && sc == -1) {
+				fsc = 0;
+			}
+			r = m68k_assemble_form (f, fsc, &a, &b, nops, &out);
+			return r? out.len: 0;
+		}
+	}
+	return -1;
+}
+
+static inline int m68kass_legacy(const char *instruction_str, ut8 *buf, int size) {
 	// Convert instruction_str to uppercase
 	char instr_upper[256];
 	int i = 0;
@@ -1105,6 +2021,13 @@ static inline int m68kass(const char *instruction_str, ut8 *buf, int size) {
 	}
 
 	return 0;
+}
+static inline int m68kass(const char *instruction_str, ut64 pc, ut8 *buf, int size) {
+	const int len = m68k_assemble_v2 (instruction_str, pc, buf, size);
+	if (len != -1) {
+		return len;
+	}
+	return m68kass_legacy (instruction_str, buf, size);
 }
 #if 0
 int main(int argc, char **argv) {
