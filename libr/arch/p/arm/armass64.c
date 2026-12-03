@@ -1294,7 +1294,7 @@ static ut32 fpsop(ArmOp *op, bool load) {
 		}
 		ut32 imm = branch_offset (op, 1, 19);
 		check_cond (imm != UT32_MAX);
-		return r_swap_ut32 (0x1c000000 | lopc << 30 | imm << 5 | op->operands[0].reg & 0x1f);
+		return r_swap_ut32 (0x1c000000 | (lopc << 30) | (imm << 5) | (op->operands[0].reg & 0x1f));
 	}
 	if (r_str_startswith (op->mnemonic, "ldur") || r_str_startswith (op->mnemonic, "stur")) {
 		// unscaled signed immediate
@@ -2601,7 +2601,7 @@ static ut32 mte_vec(ArmOp *op, ut32 base) {
 	check_cond (op->operands_count == 2);
 	check_cond (op->operands[0].type == ARM_GPR && (op->operands[0].reg_type & ARM_REG64));
 	check_cond (op->operands[1].type == ARM_GPR && (op->operands[1].reg_type & ARM_REG64));
-	return r_swap_ut32 (base | (op->operands[1].reg & 0x1f) << 5 | op->operands[0].reg & 0x1f);
+	return r_swap_ut32 (base | ((op->operands[1].reg & 0x1f) << 5) | (op->operands[0].reg & 0x1f));
 }
 
 static ut32 gmi(ArmOp *op) {
