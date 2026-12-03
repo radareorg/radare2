@@ -2390,3 +2390,57 @@ a "fmlal v28.2s, v5.2h, v6.2h" bcec260e
 a "fmlal v20.4s, v16.4h, v29.4h" 14ee3d4e
 a "fmlsl v5.2s, v14.2h, v4.2h" c5eda40e
 a "fmlsl v29.4s, v20.4h, v10.4h" 9deeaa4e
+a "sm4e v2.4s, v7.4s" e284c0ce
+a "sm4e v12.4s, v25.4s" 2c87c0ce
+a "sm4e v22.4s, v18.4s" 5686c0ce
+a "sha512su0 v9.2d, v16.2d" 0982c0ce
+a "sha512su0 v6.2d, v16.2d" 0682c0ce
+a "sha512su0 v26.2d, v20.2d" 9a82c0ce
+a "sm4ekey v17.4s, v6.4s, v20.4s" d1c874ce
+a "sm4ekey v19.4s, v1.4s, v12.4s" 33c86cce
+a "sm4ekey v4.4s, v12.4s, v7.4s" 84c967ce
+a "sm3partw1 v29.4s, v24.4s, v4.4s" 1dc364ce
+a "sm3partw1 v6.4s, v26.4s, v1.4s" 46c361ce
+a "sm3partw1 v6.4s, v27.4s, v25.4s" 66c379ce
+a "sm3partw2 v28.4s, v19.4s, v10.4s" 7cc66ace
+a "sm3partw2 v26.4s, v14.4s, v6.4s" dac566ce
+a "sm3partw2 v13.4s, v24.4s, v12.4s" 0dc76cce
+a "sha512su1 v8.2d, v8.2d, v31.2d" 08897fce
+a "sha512su1 v6.2d, v29.2d, v0.2d" a68b60ce
+a "sha512su1 v29.2d, v30.2d, v7.2d" dd8b67ce
+a "rax1 v30.2d, v31.2d, v23.2d" fe8f77ce
+a "rax1 v27.2d, v11.2d, v0.2d" 7b8d60ce
+a "rax1 v15.2d, v5.2d, v1.2d" af8c61ce
+a "sha512h q29, q24, v28.2d" 1d837cce
+a "sha512h q7, q16, v8.2d" 078268ce
+a "sha512h q30, q18, v28.2d" 5e827cce
+a "sha512h2 q25, q18, v10.2d" 59866ace
+a "sha512h2 q29, q28, v19.2d" 9d8773ce
+a "sha512h2 q19, q2, v4.2d" 538464ce
+a "sm3tt1a v13.4s, v19.4s, v26.s[0]" 6d825ace
+a "sm3tt1a v29.4s, v4.4s, v29.s[3]" 9db05dce
+a "sm3tt1a v1.4s, v11.4s, v27.s[2]" 61a15bce
+a "sm3tt1b v4.4s, v5.4s, v8.s[1]" a49448ce
+a "sm3tt1b v27.4s, v18.4s, v29.s[0]" 5b865dce
+a "sm3tt1b v12.4s, v30.4s, v4.s[3]" ccb744ce
+a "sm3tt2a v9.4s, v0.4s, v24.s[2]" 09a858ce
+a "sm3tt2a v2.4s, v22.4s, v16.s[1]" c29a50ce
+a "sm3tt2a v16.4s, v20.4s, v3.s[0]" 908a43ce
+a "sm3tt2b v17.4s, v13.4s, v4.s[1]" b19d44ce
+a "sm3tt2b v18.4s, v29.4s, v8.s[2]" b2af48ce
+a "sm3tt2b v16.4s, v19.4s, v18.s[3]" 70be52ce
+a "sm3ss1 v30.4s, v3.4s, v14.4s, v9.4s" 7e244ece
+a "sm3ss1 v2.4s, v29.4s, v7.4s, v6.4s" a21b47ce
+a "sm3ss1 v16.4s, v29.4s, v24.4s, v20.4s" b05358ce
+a "eor3 v21.16b, v23.16b, v11.16b, v28.16b" f5720bce
+a "eor3 v21.16b, v6.16b, v28.16b, v26.16b" d5681cce
+a "eor3 v2.16b, v23.16b, v5.16b, v20.16b" e25205ce
+a "bcax v27.16b, v23.16b, v29.16b, v23.16b" fb5e3dce
+a "bcax v2.16b, v18.16b, v16.16b, v17.16b" 424630ce
+a "bcax v5.16b, v14.16b, v25.16b, v2.16b" c50939ce
+a "xar v16.2d, v6.2d, v20.2d, 0x13" d04c94ce
+a "xar v1.2d, v26.2d, v26.2d, 0x15" 41579ace
+a "xar v6.2d, v8.2d, v20.2d, 9" 062594ce
+a "xar v28.2d, v26.2d, v13.2d, 0x3c" 5cf38dce
+a "xar v20.2d, v21.2d, v21.2d, 0x19" b46695ce
+a "xar v5.2d, v31.2d, v25.2d, 0x36" e5db99ce
