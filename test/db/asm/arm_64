@@ -3076,3 +3076,17 @@ a "fmlsl2 v0.2s, v1.2h, v2.h[0]" 20c0822f
 a "fmlsl2 v25.2s, v22.2h, v11.h[2]" d9c2ab2f
 a "fmlsl2 v0.4s, v1.4h, v2.h[7]" 20c8b26f
 a "fmlsl2 v0.4s, v1.4h, v15.h[7]" 20c8bf6f
+a "crc32b w0, w1, w2" 2040c21a
+a "crc32h w3, w4, w5" 8344c51a
+a "crc32w w21, w29, w10" b54bca1a
+a "crc32x w28, w18, x8" 5c4ec89a
+a "crc32cb w6, w7, w8" e650c81a
+a "crc32ch w9, w10, w11" 4955cb1a
+a "crc32cw w12, w13, w14" ac59ce1a
+a "crc32cx w15, w16, x17" 0f5ed19a
+a "dcps1" 0100a0d4
+a "dcps2" 0200a0d4
+a "dcps3" 0300a0d4
+a "dcps1 0xa8f2" 411eb5d4
+a "dcps2 0xa8f2" 421eb5d4
+a "dcps3 0xffff" e3ffbfd4
