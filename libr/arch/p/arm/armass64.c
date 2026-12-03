@@ -3435,6 +3435,81 @@ static ut32 vcrypto_op(ArmOp *op) {
 	return UT32_MAX;
 }
 
+/* AdvSIMD across-lane (vector -> scalar) and scalar pairwise */
+static ut32 vacross_op(ArmOp *op) {
+	// kind: 0 = b/h/s same-size dst; 1 = h/s/d widening dst; 2 = fp; 3 = scalar pairwise
+	static const struct { const char *name; int u; int opc; int kind; } at[] = {
+		{ "addv",    0, 0x1b, 0 },
+		{ "smaxv",   0, 0x0a, 0 },
+		{ "sminv",   0, 0x1a, 0 },
+		{ "umaxv",   1, 0x0a, 0 },
+		{ "uminv",   1, 0x1a, 0 },
+		{ "saddlv",  0, 0x03, 1 },
+		{ "uaddlv",  1, 0x03, 1 },
+		{ "fmaxnmv", 0, 0x0c, 2 },
+		{ "fmaxv",   0, 0x0f, 2 },
+		{ "fminnmv", 1, 0x0c, 2 },
+		{ "fminv",   1, 0x0f, 2 },
+		{ "addp",    0, 0x1b, 3 },
+		{ "faddp",   0, 0x0d, 3 },
+	};
+	int i;
+	for (i = 0; i < (int)(sizeof (at) / sizeof (at[0])); i++) {
+		if (!strcmp (op->mnemonic, at[i].name)) {
+			break;
+		}
+	}
+	if (i == (int)(sizeof (at) / sizeof (at[0])) || op->operands_count != 2) {
+		return UT32_MAX;
+	}
+	Operand *d = &op->operands[0], *n = &op->operands[1];
+	if (d->type != ARM_FP || (d->reg_type & ARM_SIMD) || n->type != ARM_FP || !(n->reg_type & ARM_SIMD) || (n->sp_val & 0x8000)) {
+		return UT32_MAX;
+	}
+	int ts = n->sp_val & 3, q = (n->sp_val >> 3) & 1;
+	if (at[i].kind == 3) {
+		/* scalar pairwise: addp dd, vn.2d; faddp hd/sd/dd, vn.2h/.2s/.2d */
+		int u, size;
+		if (at[i].opc == 0x1b) { /* addp */
+			if (!(d->reg_type & ARM_REG64) || ts != 3 || !q) {
+				return UT32_MAX;
+			}
+			u = 0; size = 3;
+		} else { /* faddp (capstone has no FP16 scalar pairwise decode) */
+			if (ts == 2 && !q && (d->reg_type & ARM_REG32)) {
+				u = 1; size = 0;
+			} else if (ts == 3 && q && (d->reg_type & ARM_REG64)) {
+				u = 1; size = 1;
+			} else {
+				return UT32_MAX;
+			}
+		}
+		return r_swap_ut32 (0x5e300800 | (u << 29) | (size << 22) | (at[i].opc << 12) | ((n->reg & 31) << 5) | (d->reg & 31));
+	}
+	if (at[i].kind == 2) {
+		/* fp across: .4h Q0 U0 / .8h Q1 U0 / .4s Q1 U1, size = {sz1, 0} */
+		int u, dsz;
+		if (ts == 1) {
+			u = 0; dsz = ARM_REG16;
+		} else if (ts == 2 && q) {
+			u = 1; dsz = ARM_REG32;
+		} else {
+			return UT32_MAX;
+		}
+		if (!(d->reg_type & dsz)) {
+			return UT32_MAX;
+		}
+		return r_swap_ut32 ((q << 30) | (u << 29) | 0x0e300800 | ((at[i].u << 1) << 22) | (at[i].opc << 12) | ((n->reg & 31) << 5) | (d->reg & 31));
+	}
+	/* integer: dst b/h/s (kind 0) or h/s/d widening (kind 1); .4s sources need Q=1 */
+	int dsz = at[i].kind == 0? ts: ts + 1;
+	static const int dw[] = { ARM_REG8, ARM_REG16, ARM_REG32, ARM_REG64 };
+	if (ts > 2 || (ts == 2 && !q) || !(d->reg_type & dw[dsz])) {
+		return UT32_MAX;
+	}
+	return r_swap_ut32 ((q << 30) | (at[i].u << 29) | 0x0e300800 | (ts << 22) | (at[i].opc << 12) | ((n->reg & 31) << 5) | (d->reg & 31));
+}
+
 static ut32 sadv(ArmOp *op) {
 	const char *m = op->mnemonic;
 	if (op->operands_count < 2 || op->operands[0].type != ARM_FP || (op->operands[0].reg_type & ARM_SIMD)) {
@@ -3442,6 +3517,10 @@ static ut32 sadv(ArmOp *op) {
 	}
 	{
 		ut32 r = vcrypto_op (op);
+		if (r != UT32_MAX) {
+			return r;
+		}
+		r = vacross_op (op);
 		if (r != UT32_MAX) {
 			return r;
 		}
