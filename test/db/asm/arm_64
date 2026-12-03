@@ -2945,3 +2945,45 @@ a "casalh w16, w17, [x18]" 51fef048
 a "cas wzr, w1, [x2]" 417cbf88
 a "cas x1, xzr, [x2]" 5f7ca1c8
 a "cas wzr, wzr, [sp]" ff7fbf88
+a "ccmp x1, x2, 0xa, eq" 2a0042fa
+a "ccmp w3, w4, 5, lo" 6530447a
+a "ccmp x30, xzr, 0xf, nv" cff35ffa
+a "ccmp wzr, wzr, 0, al" e0e35f7a
+a "ccmp x1, 4, 0xa, lo" 2a3844fa
+a "ccmp w2, 0x1f, 0, eq" 40085f7a
+a "ccmp x5, 0x1f, 0xf, le" afd85ffa
+a "ccmp w9, 0, 7, hs" 2729407a
+a "ccmn w1, 4, 0xa, lo" 2a38443a
+a "ccmn x1, x2, 0xa, eq" 2a0042ba
+a "ext v1.16b, v2.16b, v3.16b, 5" 4128036e
+a "ext v4.8b, v6.8b, v22.8b, 1" c408162e
+a "ext v30.16b, v31.16b, v0.16b, 0xf" fe7b006e
+a "ext v2.8b, v0.8b, v1.8b, 7" 0238012e
+a "ext v0.16b, v0.16b, v0.16b, 0" 0000006e
+a "ext v9.8b, v10.8b, v11.8b, 3" 49190b2e
+a "fcvtzs w1, s2" 4100381e
+a "fcvtzs x1, s2" 4100389e
+a "fcvtzs w1, d2" 4100781e
+a "fcvtzs x1, d2" 4100789e
+a "fcvtzs w1, h2" 4100f81e
+a "fcvtzs xzr, h31" ff03f89e
+a "fcvtzu w3, s4" 8300391e
+a "fcvtzu x5, d6" c500799e
+a "fcvtzu wzr, h0" 1f00f91e
+a "fcvtns w1, s2" 4100201e
+a "fcvtnu x3, d4" 8300619e
+a "fcvtps w5, h6" c500e81e
+a "fcvtpu x7, s8" 0701299e
+a "fcvtms w9, d10" 4901701e
+a "fcvtmu x11, h12" 8b01f19e
+a "fcvtas w13, s14" cd01241e
+a "fcvtau x15, d16" 0f02659e
+a "fcvtzs w1, s2, 0x13" 41b4181e
+a "fcvtzs x1, d2, 0x3f" 4104589e
+a "fcvtzs w1, h2, 0x1f" 4184d81e
+a "fcvtzu x1, s2, 0x18" 41a0199e
+a "fcvtzu w1, d2, 0xe" 41c8591e
+a "fcvtzs x1, s2, 1" 41fc189e
+a "fcvtzu w1, s2, 0x20" 4180191e
+a "fcvtzs xzr, d31, 0x40" ff03589e
+a "fcvtzu x1, d2, 1" 41fc599e
