@@ -3768,6 +3768,81 @@ static ut32 vtbl_op(ArmOp *op) {
 	return r_swap_ut32 (((d->sp_val >> 3) & 1) << 30 | 0x0e000000 | ((idx->reg & 31) << 16) | ((cnt - 1) << 13) | (opc << 12) | (rn << 5) | (d->reg & 31));
 }
 
+/* AdvSIMD three-different: long (saddl...), wide (saddw...), narrow (addhn...) */
+static ut32 vlong_op(ArmOp *op) {
+	const char *m = op->mnemonic;
+	size_t ml = strlen (m);
+	int q;
+	char base[16];
+	if (ml > 3 && m[ml - 1] == '2') {
+		/* trailing 2 = high-half form */
+		q = 1;
+		ml--;
+		if (ml >= sizeof (base)) {
+			return UT32_MAX;
+		}
+		memcpy (base, m, ml);
+		base[ml] = 0;
+		m = base;
+	} else {
+		q = 0;
+	}
+	static const struct { const char *name; int opc; int u; int kind; int szmask; } lt[] = {
+		{ "saddl", 0, 0, 0, 7 }, { "uaddl", 0, 1, 0, 7 },
+		{ "saddw", 1, 0, 1, 7 }, { "uaddw", 1, 1, 1, 7 },
+		{ "ssubl", 2, 0, 0, 7 }, { "usubl", 2, 1, 0, 7 },
+		{ "ssubw", 3, 0, 1, 7 }, { "usubw", 3, 1, 1, 7 },
+		{ "addhn", 4, 0, 2, 7 }, { "raddhn", 4, 1, 2, 7 },
+		{ "sabal", 5, 0, 0, 7 }, { "uabal", 5, 1, 0, 7 },
+		{ "subhn", 6, 0, 2, 7 }, { "rsubhn", 6, 1, 2, 7 },
+		{ "sabdl", 7, 0, 0, 7 }, { "uabdl", 7, 1, 0, 7 },
+		{ "smlal", 8, 0, 0, 7 }, { "umlal", 8, 1, 0, 7 },
+		{ "sqdmlal", 9, 0, 0, 6 }, { "smlsl", 10, 0, 0, 7 },
+		{ "umlsl", 10, 1, 0, 7 }, { "sqdmlsl", 11, 0, 0, 6 },
+		{ "smull", 12, 0, 0, 7 }, { "umull", 12, 1, 0, 7 },
+		{ "sqdmull", 13, 0, 0, 6 }, { "pmull", 14, 0, 0, 1 },
+	};
+	int i;
+	for (i = 0; i < 26; i++) {
+		if (!strcmp (m, lt[i].name)) {
+			break;
+		}
+	}
+	if (i == 26 || op->operands_count != 3) {
+		return UT32_MAX;
+	}
+	Operand *d = &op->operands[0], *n = &op->operands[1], *m3 = &op->operands[2];
+	if (d->type != ARM_FP || !(d->reg_type & ARM_SIMD) || (d->sp_val & 0xC000) ||
+		n->type != ARM_FP || !(n->reg_type & ARM_SIMD) || (n->sp_val & 0xC000) ||
+		m3->type != ARM_FP || !(m3->reg_type & ARM_SIMD) || (m3->sp_val & 0xC000)) {
+		return UT32_MAX;
+	}
+	int szd = d->sp_val & 3, qd = (d->sp_val >> 3) & 1;
+	int szn = n->sp_val & 3, qn = (n->sp_val >> 3) & 1;
+	int szm = m3->sp_val & 3, qm = (m3->sp_val >> 3) & 1;
+	int size;
+	if (lt[i].kind == 0) { /* long: dst wide q1, srcs narrow at q */
+		size = szd - 1;
+		if (!qd || szd < 1 || szn != size || qn != q || szm != size || qm != q) {
+			return UT32_MAX;
+		}
+	} else if (lt[i].kind == 1) { /* wide: dst and src1 wide q1, src2 narrow at q */
+		size = szd - 1;
+		if (!qd || szd < 1 || szn != szd || !qn || szm != size || qm != q) {
+			return UT32_MAX;
+		}
+	} else { /* narrow: dst narrow at q, srcs wide q1 */
+		size = szd;
+		if (qd != q || szd > 2 || szn != szd + 1 || !qn || szm != szd + 1 || !qm) {
+			return UT32_MAX;
+		}
+	}
+	if (!(lt[i].szmask & (1 << size))) {
+		return UT32_MAX;
+	}
+	return r_swap_ut32 ((q << 30) | (lt[i].u << 29) | 0x0e200000 | (size << 22) | ((m3->reg & 31) << 16) | (lt[i].opc << 12) | ((n->reg & 31) << 5) | (d->reg & 31));
+}
+
 static ut32 vsimd(ArmOp *op, const char *str) {
 	const char *m = op->mnemonic;
 	if (op->operands_count >= 2 && op->operands[1].type == ARM_CONSTANT) {
@@ -3782,6 +3857,10 @@ static ut32 vsimd(ArmOp *op, const char *str) {
 			return r;
 		}
 		r = vtbl_op (op);
+		if (r != UT32_MAX) {
+			return r;
+		}
+		r = vlong_op (op);
 		if (r != UT32_MAX) {
 			return r;
 		}
