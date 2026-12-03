@@ -1790,3 +1790,127 @@ a "fcvtzs d6, d24, 21" 06ff6b5f
 a "fcvtzu h4, h3, 6" 64fc1a7f
 a "fcvtzu s15, s17, 12" 2ffe347f
 a "fcvtzu d12, d20, 22" 8cfe6a7f
+a "movi v0.2s, 0xab" 6005050f
+a "mvni v0.2s, 0x5c" 8007022f
+a "movi v0.2s, 0xab, lsl 8" 6025050f
+a "mvni v0.2s, 0x5c, lsl 8" 8027022f
+a "movi v0.2s, 0xab, lsl 16" 6045050f
+a "mvni v0.2s, 0x5c, lsl 16" 8047022f
+a "movi v0.2s, 0xab, lsl 24" 6065050f
+a "mvni v0.2s, 0x5c, lsl 24" 8067022f
+a "movi v0.2s, 0x77" e006030f
+a "mvni v0.2s, 0x13" 6006002f
+a "movi v0.2s, 0x77, msl 8" e0c6030f
+a "mvni v0.2s, 0x13, msl 8" 60c6002f
+a "movi v0.2s, 0x77, msl 16" e0d6030f
+a "mvni v0.2s, 0x13, msl 16" 60d6002f
+a "orr v0.2s, 0x3f" e017010f
+a "bic v0.2s, 0x66" c014032f
+a "orr v0.2s, 0x3f, lsl 8" e037010f
+a "bic v0.2s, 0x66, lsl 8" c034032f
+a "orr v0.2s, 0x3f, lsl 16" e057010f
+a "bic v0.2s, 0x66, lsl 16" c054032f
+a "orr v0.2s, 0x3f, lsl 24" e077010f
+a "bic v0.2s, 0x66, lsl 24" c074032f
+a "movi v31.4s, 0xab" 7f05054f
+a "mvni v31.4s, 0x5c" 9f07026f
+a "movi v31.4s, 0xab, lsl 8" 7f25054f
+a "mvni v31.4s, 0x5c, lsl 8" 9f27026f
+a "movi v31.4s, 0xab, lsl 16" 7f45054f
+a "mvni v31.4s, 0x5c, lsl 16" 9f47026f
+a "movi v31.4s, 0xab, lsl 24" 7f65054f
+a "mvni v31.4s, 0x5c, lsl 24" 9f67026f
+a "movi v31.4s, 0x77" ff06034f
+a "mvni v31.4s, 0x13" 7f06006f
+a "movi v31.4s, 0x77, msl 8" ffc6034f
+a "mvni v31.4s, 0x13, msl 8" 7fc6006f
+a "movi v31.4s, 0x77, msl 16" ffd6034f
+a "mvni v31.4s, 0x13, msl 16" 7fd6006f
+a "orr v31.4s, 0x3f" ff17014f
+a "bic v31.4s, 0x66" df14036f
+a "orr v31.4s, 0x3f, lsl 8" ff37014f
+a "bic v31.4s, 0x66, lsl 8" df34036f
+a "orr v31.4s, 0x3f, lsl 16" ff57014f
+a "bic v31.4s, 0x66, lsl 16" df54036f
+a "orr v31.4s, 0x3f, lsl 24" ff77014f
+a "bic v31.4s, 0x66, lsl 24" df74036f
+a "movi v5.4h, 0x81" 2584040f
+a "mvni v5.4h, 0x22" 4584012f
+a "orr v5.4h, 0x18" 0597000f
+a "bic v5.4h, 0x47" e594022f
+a "movi v5.4h, 0x81, lsl 8" 25a4040f
+a "mvni v5.4h, 0x22, lsl 8" 45a4012f
+a "orr v5.4h, 0x18, lsl 8" 05b7000f
+a "bic v5.4h, 0x47, lsl 8" e5b4022f
+a "movi v6.8h, 0x81" 2684044f
+a "mvni v6.8h, 0x22" 4684016f
+a "orr v6.8h, 0x18" 0697004f
+a "bic v6.8h, 0x47" e694026f
+a "movi v6.8h, 0x81, lsl 8" 26a4044f
+a "mvni v6.8h, 0x22, lsl 8" 46a4016f
+a "orr v6.8h, 0x18, lsl 8" 06b7004f
+a "bic v6.8h, 0x47, lsl 8" e6b4026f
+a "movi v9.8b, 0x7e" c9e7030f
+a "movi v9.16b, 0xa5" a9e4054f
+a "movi v10.8b, 0" 0ae4000f
+a "movi v10.16b, 0xff" eae7074f
+a "movi d11, 0x00ff00ff000000" 0be5012f
+a "movi v12.2d, 0x00ff00ff000000" 0ce5016f
+a "movi d11, 0xffffffffffffffff" ebe7072f
+a "movi v12.2d, 0xffffffffffffffff" ece7076f
+a "movi d11, 0000000000000000" 0be4002f
+a "movi v12.2d, 0000000000000000" 0ce4006f
+a "movi d11, 0xff00ff00ff00ff00" 4be5052f
+a "movi v12.2d, 0xff00ff00ff00ff00" 4ce5056f
+a "movi d11, 0xff000000ff0000" 8be4022f
+a "movi v12.2d, 0xff000000ff0000" 8ce4026f
+a "fmov v1.2s, 2.00000000" 01f4000f
+a "fmov v2.4s, 2.00000000" 02f4004f
+a "fmov v3.2d, 2.00000000" 03f4006f
+a "fmov v4.4h, 2.00000000" 04fc000f
+a "fmov v5.8h, 2.00000000" 05fc004f
+a "fmov v1.2s, 2.12500000" 21f4000f
+a "fmov v2.4s, 2.12500000" 22f4004f
+a "fmov v3.2d, 2.12500000" 23f4006f
+a "fmov v4.4h, 2.12500000" 24fc000f
+a "fmov v5.8h, 2.12500000" 25fc004f
+a "fmov v1.2s, 4.25000000" 21f6000f
+a "fmov v2.4s, 4.25000000" 22f6004f
+a "fmov v3.2d, 4.25000000" 23f6006f
+a "fmov v4.4h, 4.25000000" 24fe000f
+a "fmov v5.8h, 4.25000000" 25fe004f
+a "fmov v1.2s, 0.12500000" 01f4020f
+a "fmov v2.4s, 0.12500000" 02f4024f
+a "fmov v3.2d, 0.12500000" 03f4026f
+a "fmov v4.4h, 0.12500000" 04fc020f
+a "fmov v5.8h, 0.12500000" 05fc024f
+a "fmov v1.2s, 1.93750000" e1f7030f
+a "fmov v2.4s, 1.93750000" e2f7034f
+a "fmov v3.2d, 1.93750000" e3f7036f
+a "fmov v4.4h, 1.93750000" e4ff030f
+a "fmov v5.8h, 1.93750000" e5ff034f
+a "fmov v1.2s, -2.00000000" 01f4040f
+a "fmov v2.4s, -2.00000000" 02f4044f
+a "fmov v3.2d, -2.00000000" 03f4046f
+a "fmov v4.4h, -2.00000000" 04fc040f
+a "fmov v5.8h, -2.00000000" 05fc044f
+a "fmov v1.2s, -9.00000000" 41f4050f
+a "fmov v2.4s, -9.00000000" 42f4054f
+a "fmov v3.2d, -9.00000000" 43f4056f
+a "fmov v4.4h, -9.00000000" 44fc050f
+a "fmov v5.8h, -9.00000000" 45fc054f
+a "fmov v1.2s, -1.93750000" e1f7070f
+a "fmov v2.4s, -1.93750000" e2f7074f
+a "fmov v3.2d, -1.93750000" e3f7076f
+a "fmov v4.4h, -1.93750000" e4ff070f
+a "fmov v5.8h, -1.93750000" e5ff074f
+a "fmov v1.2s, 0.32812500" a1f6020f
+a "fmov v2.4s, 0.32812500" a2f6024f
+a "fmov v3.2d, 0.32812500" a3f6026f
+a "fmov v4.4h, 0.32812500" a4fe020f
+a "fmov v5.8h, 0.32812500" a5fe024f
+a "fmov v1.2s, -0.19531250" 21f5060f
+a "fmov v2.4s, -0.19531250" 22f5064f
+a "fmov v3.2d, -0.19531250" 23f5066f
+a "fmov v4.4h, -0.19531250" 24fd060f
+a "fmov v5.8h, -0.19531250" 25fd064f
