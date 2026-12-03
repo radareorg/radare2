@@ -1293,11 +1293,12 @@ static ut32 fpsop(ArmOp *op, bool load) {
 		return r_swap_ut32 (0x1c000000 | (lopc << 30) | (imm << 5) | (op->operands[0].reg & 0x1f));
 	}
 	if (r_str_startswith (op->mnemonic, "ldur") || r_str_startswith (op->mnemonic, "stur")) {
-		// unscaled signed immediate
+		// unscaled signed immediate; no post-index or writeback forms exist
 		check_cond (op->operands_count == 2 || op->operands_count == 3);
+		check_cond (!op->writeback);
 		st64 n = 0;
 		if (op->operands_count == 3) {
-			check_cond (op->operands[2].type == ARM_CONSTANT);
+			check_cond (op->operands[2].type == ARM_CONSTANT && op->operands[2].preindex);
 			n = (st64)op->operands[2].immediate;
 			check_cond (n >= -256 && n <= 255);
 		}
@@ -1308,7 +1309,7 @@ static ut32 fpsop(ArmOp *op, bool load) {
 		return r_swap_ut32 (uinsn);
 	}
 	ut32 insn = (scale == 4? 0: (ut32)scale << 30) | (opc & 3) << 22;
-	if (op->operands_count == 2 || op->operands[2].type == ARM_CONSTANT) {
+	if (op->operands_count == 2 || (op->operands_count == 3 && op->operands[2].type == ARM_CONSTANT)) {
 		const bool post = op->operands_count == 3 && !op->operands[2].preindex;
 		if (op->writeback || post) {
 			// pre/post-indexed with an unscaled signed immediate
