@@ -3331,3 +3331,14 @@ a "ldnp d2, d3, [x4, 8]" 828c406c
 d "ldnp d2, d3, [x4, 8]" 828c406c
 a "stnp q0, q1, [x2]" 400400ac
 d "stnp q0, q1, [x2]" 400400ac
+a "ldur q0, [x1, 16]" 2000c13c
+a "stur d0, [x1, -8]" 20801ffc
+d "stur d0, [x1, -8]" 20801ffc
+a "ldr q0, [x1, 16]" 2004c03d
+a "str s0, [x1, 4]" 200400bd
+d "str s0, [x1, 4]" 200400bd
+a "ldr d0, [x1, x2, lsl 3]" 207862fc
+d "ldr d0, [x1, x2, lsl 3]" 207862fc
+a "str q0, [x1], 16" 2004813c
+a "ldr d1, [x3, 8]!" 618c40fc
+d "ldr d1, [x3, 8]!" 618c40fc
