@@ -730,6 +730,7 @@ static ut32 ccmn(ArmOp *op, const char *str) {
 	bool check4 = op->operands[0].reg_type & ARM_REG32 && op->operands[1].type & ARM_CONSTANT && op->operands[2].type & ARM_CONSTANT;
 
 	check_cond (cond >= 0);
+	check_cond (op->operands[2].immediate < 16);
 	if (op->operands[0].type == ARM_GPR && op->operands[1].type == ARM_GPR) {
 		if (check1) {
 			k = 0x000040ba;
@@ -739,6 +740,7 @@ static ut32 ccmn(ArmOp *op, const char *str) {
 			return data;
 		}
 	} else if (op->operands[1].type & ARM_CONSTANT) {
+		check_cond (op->operands[1].immediate < 32);
 		if (check3) {
 			k = 0x000840BA;
 		} else if (check4) {
@@ -748,6 +750,9 @@ static ut32 ccmn(ArmOp *op, const char *str) {
 		}
 	} else {
 		return data;
+	}
+	if (r_str_startswith (op->mnemonic, "ccmp")) {
+		k |= 0x40;
 	}
 	data = k | cond << 20;
 	data |= (op->operands[0].reg & 0x7) << 29;
@@ -1797,6 +1802,63 @@ static ut32 cas_op(ArmOp *op) {
 	insn |= rel << 15;
 	insn |= (op->operands[2].reg & 0x1f) << 5; // Rn
 	insn |= op->operands[1].reg & 0x1f; // Rt
+	return r_swap_ut32 (insn);
+}
+
+// fcvt[anpzm][su] wd/xd, hn/sn/dn, optionally with #fbits: convert float to integer.
+// Only the zero-rounding fcvtzs/fcvtzu forms take the fixed-point #fbits operand.
+static ut32 fcvtint_op(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	static const struct { const char *name; int rmode; int opc; } forms[] = {
+		{ "fcvtns", 0, 0 }, { "fcvtnu", 0, 1 }, { "fcvtps", 1, 0 }, { "fcvtpu", 1, 1 },
+		{ "fcvtms", 2, 0 }, { "fcvtmu", 2, 1 }, { "fcvtzs", 3, 0 }, { "fcvtzu", 3, 1 },
+		{ "fcvtas", 0, 4 }, { "fcvtau", 0, 5 }, { NULL, 0, 0 }
+	};
+	int i;
+	for (i = 0; forms[i].name && strcmp (op->mnemonic, forms[i].name); i++) {
+	}
+	check_cond (forms[i].name);
+	check_cond (op->operands_count == 2 || op->operands_count == 3);
+	check_cond (op->operands[0].type == ARM_GPR && (op->operands[0].reg_type & (ARM_REG32 | ARM_REG64)));
+	check_cond (op->operands[1].type == ARM_FP);
+	int sf = (op->operands[0].reg_type & ARM_REG64)? 1: 0;
+	int ftype = (op->operands[1].reg_type & ARM_REG32)? 0: (op->operands[1].reg_type & ARM_REG64)? 1: (op->operands[1].reg_type & ARM_REG16)? 3: -1;
+	check_cond (ftype >= 0);
+	ut32 insn = 0x1e000000 | ((ut32)sf << 31) | ((ut32)ftype << 22) | ((ut32)forms[i].rmode << 19) | ((ut32)forms[i].opc << 16);
+	if (op->operands_count == 3) {
+		// fixed-point form: scale = 64 - fbits
+		check_cond (forms[i].rmode == 3);
+		check_cond (op->operands[2].type == ARM_CONSTANT);
+		st64 fbits = (st64)op->operands[2].immediate;
+		check_cond (fbits >= 1 && fbits <= (sf? 64: 32));
+		insn |= (ut32)(64 - fbits) << 10;
+	} else {
+		insn |= 1 << 21;
+	}
+	insn |= (op->operands[1].reg & 0x1f) << 5;
+	insn |= op->operands[0].reg & 0x1f;
+	return r_swap_ut32 (insn);
+}
+
+// ext vd.8b/.16b, vn, vm, #index: SIMD bitwise extract
+static ut32 ext_op(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	check_cond (op->operands_count == 4);
+	int i;
+	for (i = 0; i < 3; i++) {
+		check_cond (op->operands[i].type == ARM_FP && (op->operands[i].reg_type & ARM_SIMD));
+		check_cond (!(op->operands[i].sp_val & 0xC000)); // not an element or index form
+		check_cond ((op->operands[i].sp_val & 3) == 0); // byte elements only
+		check_cond (op->operands[i].sp_val == op->operands[0].sp_val);
+	}
+	check_cond (op->operands[3].type == ARM_CONSTANT);
+	ut32 q = (op->operands[0].sp_val >> 3) & 1;
+	st64 imm = (st64)op->operands[3].immediate;
+	check_cond (imm >= 0 && imm < (q? 16: 8));
+	ut32 insn = 0x2e000000 | (q << 30) | ((ut32)imm << 11);
+	insn |= (op->operands[2].reg & 0x1f) << 16;
+	insn |= (op->operands[1].reg & 0x1f) << 5;
+	insn |= op->operands[0].reg & 0x1f;
 	return r_swap_ut32 (insn);
 }
 
@@ -4698,6 +4760,9 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 	}
 	if (ops.operands_count && ops.operands[0].type == ARM_FP && (ops.operands[0].reg_type & ARM_SIMD)) {
 		*op = vsimd (&ops, str);
+		if (*op == UT32_MAX && r_str_startswith (str, "ext ")) {
+			*op = ext_op (&ops);
+		}
 		free (ops.mnemonic);
 		return *op != UT32_MAX;
 	}
@@ -4754,6 +4819,8 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = cl (&ops);
 	} else if (r_str_startswith (str, "clz")) {
 		*op = cl (&ops);
+	} else if (r_str_startswith (str, "ccmp")) {
+		*op = ccmn (&ops, str);
 	} else if (r_str_startswith (str, "ccmn")) {
 		*op = ccmn (&ops, str);
 	} else if (r_str_startswith (str, "csel")) {
@@ -4943,6 +5010,12 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = lse_atomic_op (&ops);
 	} else if (r_str_startswith (str, "cas")) {
 		*op = cas_op (&ops);
+	} else if (r_str_startswith (str, "fcvtzs ") || r_str_startswith (str, "fcvtzu ")
+			|| r_str_startswith (str, "fcvtns ") || r_str_startswith (str, "fcvtnu ")
+			|| r_str_startswith (str, "fcvtps ") || r_str_startswith (str, "fcvtpu ")
+			|| r_str_startswith (str, "fcvtms ") || r_str_startswith (str, "fcvtmu ")
+			|| r_str_startswith (str, "fcvtas ") || r_str_startswith (str, "fcvtau ")) {
+		*op = fcvtint_op (&ops);
 	} else if (r_str_startswith (str, "ldtr") || r_str_startswith (str, "sttr")) {
 		*op = ldtr_op (&ops);
 	} else if (r_str_startswith (str, "cpy") || r_str_startswith (str, "set")) {
