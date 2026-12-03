@@ -3346,3 +3346,15 @@ a "fmov v0.4s, #1.0" 00f6034f
 a "fmov v0.4s, 1.0" 00f6034f
 a "fmov v0.2d, #-0.5" 00f4076f
 a "fmov v1.2s, #2.0" 01f4000f
+a "ldr x0, [x1, w2, uxtw 3]" 205862f8
+d "ldr x0, [x1, w2, uxtw 3]" 205862f8
+a "str x0, [x1, w2, uxtw]" 204822f8
+d "str x0, [x1, w2, uxtw]" 204822f8
+a "ldr w0, [x1, w2, sxtw 2]" 20d862b8
+d "ldr w0, [x1, w2, sxtw 2]" 20d862b8
+a "ldr x0, [x1, x2, sxtx 3]" 20f862f8
+d "ldr x0, [x1, x2, sxtx 3]" 20f862f8
+a "str w0, [x1, x2, lsl 2]" 207822b8
+d "str w0, [x1, x2, lsl 2]" 207822b8
+a "ldr x0, [x1, x2]" 206862f8
+d "ldr x0, [x1, x2]" 206862f8
