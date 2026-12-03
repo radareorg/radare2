@@ -283,6 +283,47 @@ static struct {
 	{ 0x06000047, "fmsub.q", 'W', 4, 0, 0 },
 	{ 0x0600004b, "fnmsub.q", 'W', 4, 0, 0 },
 	{ 0x0600004f, "fnmadd.q", 'W', 4, 0, 0 },
+	{ 0x0000, "c.addi4spn", '0', 3, 0, 0 },
+	{ 0x2000, "c.fld", '1', 3, 0, 0 },
+	{ 0x4000, "c.lw", '2', 3, 0, 0 },
+	{ 0x6000, "c.flw", '2', 3, 0, 0 },
+	{ 0x6000, "c.ld", '1', 3, 0, 0 },
+	{ 0xa000, "c.fsd", '5', 3, 0, 0 },
+	{ 0xc000, "c.sw", '3', 3, 0, 0 },
+	{ 0xe000, "c.fsw", '3', 3, 0, 0 },
+	{ 0xe000, "c.sd", '5', 3, 0, 0 },
+	{ 0x0001, "c.addi", '7', 2, 0, 0 },
+	{ 0x2001, "c.addiw", '7', 2, 0, 0 },
+	{ 0x2001, "c.jal", 'j', 1, 0, 0 },
+	{ 0x4001, "c.li", '7', 2, 0, 0 },
+	{ 0x6001, "c.lui", '8', 2, 0, 0 },
+	{ 0x6101, "c.addi16sp", '9', 2, 0, 0 },
+	{ 0x8001, "c.srli", 's', -3, 0, 0 },
+	{ 0x8401, "c.srai", 's', -3, 0, 0 },
+	{ 0x8801, "c.andi", 's', -3, 0, 0 },
+	{ 0x8c01, "c.sub", 'c', 2, 0, 0 },
+	{ 0x8c21, "c.xor", 'c', 2, 0, 0 },
+	{ 0x8c41, "c.or", 'c', 2, 0, 0 },
+	{ 0x8c61, "c.and", 'c', 2, 0, 0 },
+	{ 0x9c01, "c.subw", 'c', 2, 0, 0 },
+	{ 0x9c21, "c.addw", 'c', 2, 0, 0 },
+	{ 0xa001, "c.j", 'j', 1, 0, 0 },
+	{ 0xc001, "c.beqz", 'b', 2, 0, 0 },
+	{ 0xe001, "c.bnez", 'b', 2, 0, 0 },
+	{ 0x0002, "c.slli", '7', 2, 0, 0 },
+	{ 0x2002, "c.fldsp", 'G', 3, 0, 0 },
+	{ 0x4002, "c.lwsp", 'g', 3, 0, 0 },
+	{ 0x6002, "c.flwsp", 'g', 3, 0, 0 },
+	{ 0x6002, "c.ldsp", 'G', 3, 0, 0 },
+	{ 0x8002, "c.jr", 'r', 1, 0, 0 },
+	{ 0x8002, "c.mv", 'v', 2, 0, 0 },
+	{ 0x9002, "c.ebreak", 'N', 0, 0, 0 },
+	{ 0x9002, "c.jalr", 'r', 1, 0, 0 },
+	{ 0x9002, "c.add", 'v', 2, 0, 0 },
+	{ 0xa002, "c.fsdsp", 'z', 3, 0, 0 },
+	{ 0xc002, "c.swsp", 'y', 3, 0, 0 },
+	{ 0xe002, "c.fswsp", 'y', 3, 0, 0 },
+	{ 0xe002, "c.sdsp", 'z', 3, 0, 0 },
 	{ 0x3073, "csrc", 'C', 2, 0, 0 }, // csrrc zero, csr, rs1
 	{ 0x1073, "csrw", 'C', 2, 0, 0 }, // csrrw zero, csr, rs1
 	{ 0x2073, "csrs", 'C', 2, 0, 0 }, // csrrs zero, csr, rs1
@@ -616,7 +657,7 @@ R_IPI int riscv_assemble(const char *str, ut64 pc, ut8 *out) {
 			if (strcmp (ops[i].name, w0)) {
 				continue;
 			}
-			switch (ops[i].args) {
+			switch (ops[i].args < 0? -ops[i].args: ops[i].args) {
 			case 4: sscanf (s, "%31s %31s %31s %31s %31s %31s", w0, w1, w2, w3, w4, w5); break;
 			case 3: sscanf (s, "%31s %31s %31s %31s %31s", w0, w1, w2, w3, w4); break;
 			case 2: sscanf (s, "%31s %31s %31s", w0, w1, w2); break;
@@ -856,6 +897,223 @@ R_IPI int riscv_assemble(const char *str, ut64 pc, ut8 *out) {
 					*insn |= rs2 << 20;
 					*insn |= rs3 << 27;
 					return 4;
+				}
+			case '0': // c.addi4spn rd', sp, nzuimm
+				{
+					const int rd = getreg (w1) - 8;
+					const int imm = getreg (*w3? w3: w2);
+					free (s);
+					if (rd < 0 || rd > 7 || imm < 4 || imm > 1020 || (imm & 3)) {
+						return -1;
+					}
+					memset (out, 0, 4);
+					ut16 *insn = (ut16 *)out;
+					*insn |= ops[i].op;
+					*insn |= ENCODE_RVC_ADDI4SPN_IMM ((ut32)imm);
+					*insn |= rd << 2;
+					return 2;
+				}
+			case '1': // c.fld rd', uimm(rs1') (double layout)
+			case '2': // c.lw rd', uimm(rs1') (word layout)
+				{
+					const int rd = getreg (w1) - 8;
+					const int rs1 = getreg (w2) - 8;
+					const int imm = getreg (w3);
+					free (s);
+					const int maximm = ops[i].type == '1'? 248: 124;
+					if (rd < 0 || rd > 7 || rs1 < 0 || rs1 > 7 || imm < 0 || imm > maximm || (imm & (ops[i].type == '1'? 7: 3))) {
+						return -1;
+					}
+					memset (out, 0, 4);
+					ut16 *insn = (ut16 *)out;
+					*insn |= ops[i].op;
+					*insn |= ops[i].type == '1'? ENCODE_RVC_LD_IMM ((ut32)imm): ENCODE_RVC_LW_IMM ((ut32)imm);
+					*insn |= rs1 << 7;
+					*insn |= rd << 2;
+					return 2;
+				}
+			case '3': // c.sw rs2', uimm(rs1') (word layout)
+			case '5': // c.sd rs2', uimm(rs1') (double layout)
+				{
+					const int rs2 = getreg (w1) - 8;
+					const int rs1 = getreg (w2) - 8;
+					const int imm = getreg (w3);
+					free (s);
+					const int maximm = ops[i].type == '5'? 248: 124;
+					if (rs2 < 0 || rs2 > 7 || rs1 < 0 || rs1 > 7 || imm < 0 || imm > maximm || (imm & (ops[i].type == '5'? 7: 3))) {
+						return -1;
+					}
+					memset (out, 0, 4);
+					ut16 *insn = (ut16 *)out;
+					*insn |= ops[i].op;
+					*insn |= ops[i].type == '5'? ENCODE_RVC_LD_IMM ((ut32)imm): ENCODE_RVC_LW_IMM ((ut32)imm);
+					*insn |= rs1 << 7;
+					*insn |= rs2 << 2;
+					return 2;
+				}
+			case '7': // c.addi/c.addiw/c.li/c.slli rd, imm
+				{
+					const int rd = getreg (w1);
+					const int imm = getreg (w2);
+					const int maximm = ops[i].op == 0x0002? 63: 31; // c.slli takes a 6 bit shamt
+					free (s);
+					if (rd < 0 || rd > 31 || imm < -32 || imm > maximm) {
+						return -1;
+					}
+					memset (out, 0, 4);
+					ut16 *insn = (ut16 *)out;
+					*insn |= ops[i].op;
+					*insn |= ENCODE_RVC_IMM ((ut32)imm);
+					*insn |= rd << 7;
+					return 2;
+				}
+			case '8': // c.lui rd, imm
+				{
+					const int rd = getreg (w1);
+					const int imm = getreg (w2);
+					free (s);
+					if (rd < 1 || rd > 31 || rd == 2 || !imm || (imm & 0xfff) || imm < -0x20000 || imm > 0x1f000) {
+						return -1;
+					}
+					memset (out, 0, 4);
+					ut16 *insn = (ut16 *)out;
+					*insn |= ops[i].op;
+					*insn |= ENCODE_RVC_IMM ((ut32) (imm >> 12));
+					*insn |= rd << 7;
+					return 2;
+				}
+			case '9': // c.addi16sp [sp,] imm
+				{
+					const int imm = getreg (*w2? w2: w1);
+					free (s);
+					if (!imm || (imm & 0xf) || imm < -512 || imm > 496) {
+						return -1;
+					}
+					memset (out, 0, 4);
+					ut16 *insn = (ut16 *)out;
+					*insn |= ops[i].op;
+					*insn |= ENCODE_RVC_ADDI16SP_IMM ((ut32)imm);
+					return 2;
+				}
+			case 's': // c.srli/c.srai/c.andi rd', [rd',] shamt (the disassembler prints rd' twice)
+				{
+					const int rd = getreg (w1) - 8;
+					const int imm = getreg (*w3? w3: w2);
+					free (s);
+					if (rd < 0 || rd > 7 || imm < -32 || imm > 63) {
+						return -1;
+					}
+					memset (out, 0, 4);
+					ut16 *insn = (ut16 *)out;
+					*insn |= ops[i].op;
+					*insn |= ENCODE_RVC_IMM ((ut32)imm);
+					*insn |= rd << 7;
+					return 2;
+				}
+			case 'c': // c.sub/c.xor/c.or/c.and/c.subw/c.addw rd', rs2'
+				{
+					const int rd = getreg (w1) - 8;
+					const int rs2 = getreg (w2) - 8;
+					free (s);
+					if (rd < 0 || rd > 7 || rs2 < 0 || rs2 > 7) {
+						return -1;
+					}
+					memset (out, 0, 4);
+					ut16 *insn = (ut16 *)out;
+					*insn |= ops[i].op;
+					*insn |= rd << 7;
+					*insn |= rs2 << 2;
+					return 2;
+				}
+			case 'j': // c.j/c.jal target
+				{
+					const st64 off = r_num_get (NULL, w1) - pc;
+					free (s);
+					if (off < -2048 || off > 2046 || (off & 1)) {
+						return -1;
+					}
+					memset (out, 0, 4);
+					ut16 *insn = (ut16 *)out;
+					*insn |= ops[i].op;
+					*insn |= ENCODE_RVC_J_IMM ((ut32)off);
+					return 2;
+				}
+			case 'b': // c.beqz/c.bnez rs1', target
+				{
+					const int rs1 = getreg (w1) - 8;
+					const st64 off = r_num_get (NULL, w2) - pc;
+					free (s);
+					if (rs1 < 0 || rs1 > 7 || off < -256 || off > 254 || (off & 1)) {
+						return -1;
+					}
+					memset (out, 0, 4);
+					ut16 *insn = (ut16 *)out;
+					*insn |= ops[i].op;
+					*insn |= ENCODE_RVC_B_IMM ((ut32)off);
+					*insn |= rs1 << 7;
+					return 2;
+				}
+			case 'r': // c.jr/c.jalr rs1
+				{
+					const int rs1 = getreg (w1);
+					free (s);
+					if (rs1 < 1 || rs1 > 31) {
+						return -1;
+					}
+					memset (out, 0, 4);
+					ut16 *insn = (ut16 *)out;
+					*insn |= ops[i].op;
+					*insn |= rs1 << 7;
+					return 2;
+				}
+			case 'v': // c.mv/c.add rd, rs2
+				{
+					const int rd = getreg (w1);
+					const int rs2 = getreg (w2);
+					free (s);
+					if (rd < 1 || rd > 31 || rs2 < 1 || rs2 > 31) {
+						return -1;
+					}
+					memset (out, 0, 4);
+					ut16 *insn = (ut16 *)out;
+					*insn |= ops[i].op;
+					*insn |= rd << 7;
+					*insn |= rs2 << 2;
+					return 2;
+				}
+			case 'g': // c.lwsp rd, uimm(sp) (word layout)
+			case 'G': // c.ldsp rd, uimm(sp) (double layout)
+				{
+					const int rd = getreg (w1);
+					const int imm = getreg (w3);
+					free (s);
+					const int maximm = ops[i].type == 'G'? 504: 252;
+					if (rd < 1 || rd > 31 || imm < 0 || imm > maximm || (imm & (ops[i].type == 'G'? 7: 3))) {
+						return -1;
+					}
+					memset (out, 0, 4);
+					ut16 *insn = (ut16 *)out;
+					*insn |= ops[i].op;
+					*insn |= ops[i].type == 'G'? ENCODE_RVC_LDSP_IMM ((ut32)imm): ENCODE_RVC_LWSP_IMM ((ut32)imm);
+					*insn |= rd << 7;
+					return 2;
+				}
+			case 'y': // c.swsp rs2, uimm(sp) (word layout)
+			case 'z': // c.sdsp rs2, uimm(sp) (double layout)
+				{
+					const int rs2 = getreg (w1);
+					const int imm = getreg (w3);
+					free (s);
+					const int maximm = ops[i].type == 'z'? 504: 252;
+					if (rs2 < 0 || rs2 > 31 || imm < 0 || imm > maximm || (imm & (ops[i].type == 'z'? 7: 3))) {
+						return -1;
+					}
+					memset (out, 0, 4);
+					ut16 *insn = (ut16 *)out;
+					*insn |= ops[i].op;
+					*insn |= ops[i].type == 'z'? ENCODE_RVC_SDSP_IMM ((ut32)imm): ENCODE_RVC_SWSP_IMM ((ut32)imm);
+					*insn |= rs2 << 2;
+					return 2;
 				}
 			default:
 				R_LOG_ERROR ("Unknown type");
