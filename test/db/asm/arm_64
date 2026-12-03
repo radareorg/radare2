@@ -3111,3 +3111,11 @@ a "cmn x20, x21" 9f0215ab
 a "cmn w3, w4, lsl 3" 7f0c042b
 a "cmn x5, w6, uxtw 2" bf4826ab
 a "cmn sp, 0x10" ff4300b1
+a "uqrshl s17, s27, s25" 715fb97e
+a "sqrshl s16, s17, s18" 305eb25e
+a "sqshl h4, h5, h6" a44c665e
+a "uqshl b19, b20, b21" 934e357e
+a "uqrshl d17, d27, d25" 715ff97e
+a "sqshl b0, b1, b2" 204c225e
+a "uqshl h30, h29, h28" be4f7c7e
+a "sqrshl h9, h8, h7" 095d675e
