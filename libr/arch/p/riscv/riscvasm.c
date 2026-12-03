@@ -169,39 +169,10 @@ static struct {
 	{ 0x6f, "j", 'J', 1, 0, 0 }, // jal zero, target
 	{ 0x73, "ecall", 'N', 0, 0, 0 },
 	{ 0x100073, "ebreak", 'N', 0, 0, 0 },
-	{ 0x8067, "ret", 'N', 0, 0, 0 }, // jalr zero, 0(ra)
 	{ 0x13, "mv", 'M', 2, 0, 0 }, // addi rd, rs, 0
 	{ 0x13, "li", 'L', 2, 0, 0 }, // addi rd, zero, imm
 	{ 0x67, "jr", 'R', 3, 0, 0 }, // alias for jalr zero, rX
 	{ 0x67, "jalr", 'R', 3, 0, 0 },
-	{ 0x2007, "flw", 'I', 3, 0, 0 },
-	{ 0x3007, "fld", 'I', 3, 0, 0 },
-	{ 0x4007, "flq", 'I', 3, 0, 0 },
-	{ 0x2027, "fsw", 'S', 3, 0, 0 },
-	{ 0x3027, "fsd", 'S', 3, 0, 0 },
-	{ 0x4027, "fsq", 'S', 3, 0, 0 },
-	{ 0x0063, "beqz", 'P', 2, 0, 0 },
-	{ 0x1063, "bnez", 'P', 2, 0, 0 },
-	{ 0x4063, "bltz", 'P', 2, 0, 0 },
-	{ 0x5063, "bgez", 'P', 2, 0, 0 },
-	{ 0x4063, "bgtz", 'P', 2, 0, 1 },
-	{ 0x5063, "blez", 'P', 2, 0, 1 },
-	{ 0x4063, "bgt", 'P', 3, 0, 1 },
-	{ 0x6063, "bgtu", 'P', 3, 0, 1 },
-	{ 0x5063, "ble", 'P', 3, 0, 1 },
-	{ 0x7063, "bleu", 'P', 3, 0, 1 },
-	{ 0x1073, "csrrw", 'C', 3, 0, 0 },
-	{ 0x2073, "csrrs", 'C', 3, 0, 0 },
-	{ 0x3073, "csrrc", 'C', 3, 0, 0 },
-	{ 0x5073, "csrrwi", 'C', 3, 0, 0 },
-	{ 0x6073, "csrrsi", 'C', 3, 0, 0 },
-	{ 0x7073, "csrrci", 'C', 3, 0, 0 },
-	{ 0x1b, "sext.w", 'M', 2, 0, 0 },
-	{ 0x0f, "fence", 'E', 2, 0, 0 },
-	{ 0x100f, "fence.i", 'N', 0, 0, 0 },
-	{ 0x10200073, "sret", 'N', 0, 0, 0 },
-	{ 0x30200073, "mret", 'N', 0, 0, 0 },
-	{ 0x10500073, "wfi", 'N', 0, 0, 0 },
 	{ 0x20000053, "fsgnj.s", 'X', 3, 0, 0 },
 	{ 0x20001053, "fsgnjn.s", 'X', 3, 0, 0 },
 	{ 0x20002053, "fsgnjx.s", 'X', 3, 0, 0 },
@@ -219,70 +190,7 @@ static struct {
 	{ 0xa2001053, "flt.d", 'X', 3, 0, 0 },
 	{ 0xa2000053, "fle.d", 'X', 3, 0, 0 },
 	{ 0xe0000053, "fmv.x.w", 'M', 2, 0, 0 },
-	{ 0xe0000053, "fmv.x.s", 'M', 2, 0, 0 },
 	{ 0xf0000053, "fmv.w.x", 'M', 2, 0, 0 },
-	{ 0xf0000053, "fmv.s.x", 'M', 2, 0, 0 },
-	{ 0xe2000053, "fmv.x.d", 'M', 2, 0, 0 },
-	{ 0xf2000053, "fmv.d.x", 'M', 2, 0, 0 },
-	{ 0xe0001053, "fclass.s", 'M', 2, 0, 0 },
-	{ 0xe2001053, "fclass.d", 'M', 2, 0, 0 },
-	{ 0x00000053, "fadd.s", 'F', 3, 0, 0 },
-	{ 0x02000053, "fadd.d", 'F', 3, 0, 0 },
-	{ 0x06000053, "fadd.q", 'F', 3, 0, 0 },
-	{ 0x08000053, "fsub.s", 'F', 3, 0, 0 },
-	{ 0x0a000053, "fsub.d", 'F', 3, 0, 0 },
-	{ 0x0e000053, "fsub.q", 'F', 3, 0, 0 },
-	{ 0x10000053, "fmul.s", 'F', 3, 0, 0 },
-	{ 0x12000053, "fmul.d", 'F', 3, 0, 0 },
-	{ 0x16000053, "fmul.q", 'F', 3, 0, 0 },
-	{ 0x18000053, "fdiv.s", 'F', 3, 0, 0 },
-	{ 0x1a000053, "fdiv.d", 'F', 3, 0, 0 },
-	{ 0x1e000053, "fdiv.q", 'F', 3, 0, 0 },
-	{ 0x58000053, "fsqrt.s", 'F', 2, 0, 0 },
-	{ 0x5a000053, "fsqrt.d", 'F', 2, 0, 0 },
-	{ 0x5e000053, "fsqrt.q", 'F', 2, 0, 0 },
-	{ 0x40100053, "fcvt.s.d", 'F', 2, 0, 1 },
-	{ 0x40300053, "fcvt.s.q", 'F', 2, 0, 3 },
-	{ 0x42000053, "fcvt.d.s", 'F', 2, 0, 0 },
-	{ 0x42300053, "fcvt.d.q", 'F', 2, 0, 3 },
-	{ 0x46000053, "fcvt.q.s", 'F', 2, 0, 0 },
-	{ 0x46100053, "fcvt.q.d", 'F', 2, 0, 1 },
-	{ 0xd0000053, "fcvt.s.w", 'F', 2, 0, 0 },
-	{ 0xd0100053, "fcvt.s.wu", 'F', 2, 0, 1 },
-	{ 0xd0200053, "fcvt.s.l", 'F', 2, 0, 2 },
-	{ 0xd0300053, "fcvt.s.lu", 'F', 2, 0, 3 },
-	{ 0xd2000053, "fcvt.d.w", 'F', 2, 0, 0 },
-	{ 0xd2100053, "fcvt.d.wu", 'F', 2, 0, 1 },
-	{ 0xd2200053, "fcvt.d.l", 'F', 2, 0, 2 },
-	{ 0xd2300053, "fcvt.d.lu", 'F', 2, 0, 3 },
-	{ 0xd6000053, "fcvt.q.w", 'F', 2, 0, 0 },
-	{ 0xd6100053, "fcvt.q.wu", 'F', 2, 0, 1 },
-	{ 0xd6200053, "fcvt.q.l", 'F', 2, 0, 2 },
-	{ 0xd6300053, "fcvt.q.lu", 'F', 2, 0, 3 },
-	{ 0xc0000053, "fcvt.w.s", 'F', 2, 0, 0 },
-	{ 0xc0100053, "fcvt.wu.s", 'F', 2, 0, 1 },
-	{ 0xc0200053, "fcvt.l.s", 'F', 2, 0, 2 },
-	{ 0xc0300053, "fcvt.lu.s", 'F', 2, 0, 3 },
-	{ 0xc2000053, "fcvt.w.d", 'F', 2, 0, 0 },
-	{ 0xc2100053, "fcvt.wu.d", 'F', 2, 0, 1 },
-	{ 0xc2200053, "fcvt.l.d", 'F', 2, 0, 2 },
-	{ 0xc2300053, "fcvt.lu.d", 'F', 2, 0, 3 },
-	{ 0xc6000053, "fcvt.w.q", 'F', 2, 0, 0 },
-	{ 0xc6100053, "fcvt.wu.q", 'F', 2, 0, 1 },
-	{ 0xc6200053, "fcvt.l.q", 'F', 2, 0, 2 },
-	{ 0xc6300053, "fcvt.lu.q", 'F', 2, 0, 3 },
-	{ 0x00000043, "fmadd.s", 'W', 4, 0, 0 },
-	{ 0x00000047, "fmsub.s", 'W', 4, 0, 0 },
-	{ 0x0000004b, "fnmsub.s", 'W', 4, 0, 0 },
-	{ 0x0000004f, "fnmadd.s", 'W', 4, 0, 0 },
-	{ 0x02000043, "fmadd.d", 'W', 4, 0, 0 },
-	{ 0x02000047, "fmsub.d", 'W', 4, 0, 0 },
-	{ 0x0200004b, "fnmsub.d", 'W', 4, 0, 0 },
-	{ 0x0200004f, "fnmadd.d", 'W', 4, 0, 0 },
-	{ 0x06000043, "fmadd.q", 'W', 4, 0, 0 },
-	{ 0x06000047, "fmsub.q", 'W', 4, 0, 0 },
-	{ 0x0600004b, "fnmsub.q", 'W', 4, 0, 0 },
-	{ 0x0600004f, "fnmadd.q", 'W', 4, 0, 0 },
 	{ 0x0000, "c.addi4spn", '0', 3, 0, 0 },
 	{ 0x2000, "c.fld", '1', 3, 0, 0 },
 	{ 0x4000, "c.lw", '2', 3, 0, 0 },
@@ -324,107 +232,6 @@ static struct {
 	{ 0xc002, "c.swsp", 'y', 3, 0, 0 },
 	{ 0xe002, "c.fswsp", 'y', 3, 0, 0 },
 	{ 0xe002, "c.sdsp", 'z', 3, 0, 0 },
-	{ 0x3073, "csrc", 'C', 2, 0, 0 }, // csrrc zero, csr, rs1
-	{ 0x1073, "csrw", 'C', 2, 0, 0 }, // csrrw zero, csr, rs1
-	{ 0x2073, "csrs", 'C', 2, 0, 0 }, // csrrs zero, csr, rs1
-	{ 0x7073, "csrci", 'C', 2, 0, 0 },
-	{ 0x5073, "csrwi", 'C', 2, 0, 0 },
-	{ 0x6073, "csrsi", 'C', 2, 0, 0 },
-	{ 0x2073, "csrr", 'C', 2, 1, 0 }, // csrrs rd, csr, zero
-	{ 0x2073, "rdcycle", 'C', 1, 1, 0xc00 },
-	{ 0x2073, "rdtime", 'C', 1, 1, 0xc01 },
-	{ 0x2073, "rdinstret", 'C', 1, 1, 0xc02 },
-	{ 0x2073, "rdcycleh", 'C', 1, 1, 0xc80 },
-	{ 0x2073, "rdtimeh", 'C', 1, 1, 0xc81 },
-	{ 0x2073, "rdinstreth", 'C', 1, 1, 0xc82 },
-	{ 0x0000202f, "amoadd.w", 'A', 3, 0, 0 },
-	{ 0x0000302f, "amoadd.d", 'A', 3, 0, 0 },
-	{ 0x0400202f, "amoadd.w.aq", 'A', 3, 0, 0 },
-	{ 0x0400302f, "amoadd.d.aq", 'A', 3, 0, 0 },
-	{ 0x0200202f, "amoadd.w.rl", 'A', 3, 0, 0 },
-	{ 0x0200302f, "amoadd.d.rl", 'A', 3, 0, 0 },
-	{ 0x0600202f, "amoadd.w.aqrl", 'A', 3, 0, 0 },
-	{ 0x0600302f, "amoadd.d.aqrl", 'A', 3, 0, 0 },
-	{ 0x0800202f, "amoswap.w", 'A', 3, 0, 0 },
-	{ 0x0800302f, "amoswap.d", 'A', 3, 0, 0 },
-	{ 0x0c00202f, "amoswap.w.aq", 'A', 3, 0, 0 },
-	{ 0x0c00302f, "amoswap.d.aq", 'A', 3, 0, 0 },
-	{ 0x0a00202f, "amoswap.w.rl", 'A', 3, 0, 0 },
-	{ 0x0a00302f, "amoswap.d.rl", 'A', 3, 0, 0 },
-	{ 0x0e00202f, "amoswap.w.aqrl", 'A', 3, 0, 0 },
-	{ 0x0e00302f, "amoswap.d.aqrl", 'A', 3, 0, 0 },
-	{ 0x2000202f, "amoxor.w", 'A', 3, 0, 0 },
-	{ 0x2000302f, "amoxor.d", 'A', 3, 0, 0 },
-	{ 0x2400202f, "amoxor.w.aq", 'A', 3, 0, 0 },
-	{ 0x2400302f, "amoxor.d.aq", 'A', 3, 0, 0 },
-	{ 0x2200202f, "amoxor.w.rl", 'A', 3, 0, 0 },
-	{ 0x2200302f, "amoxor.d.rl", 'A', 3, 0, 0 },
-	{ 0x2600202f, "amoxor.w.aqrl", 'A', 3, 0, 0 },
-	{ 0x2600302f, "amoxor.d.aqrl", 'A', 3, 0, 0 },
-	{ 0x6000202f, "amoand.w", 'A', 3, 0, 0 },
-	{ 0x6000302f, "amoand.d", 'A', 3, 0, 0 },
-	{ 0x6400202f, "amoand.w.aq", 'A', 3, 0, 0 },
-	{ 0x6400302f, "amoand.d.aq", 'A', 3, 0, 0 },
-	{ 0x6200202f, "amoand.w.rl", 'A', 3, 0, 0 },
-	{ 0x6200302f, "amoand.d.rl", 'A', 3, 0, 0 },
-	{ 0x6600202f, "amoand.w.aqrl", 'A', 3, 0, 0 },
-	{ 0x6600302f, "amoand.d.aqrl", 'A', 3, 0, 0 },
-	{ 0x4000202f, "amoor.w", 'A', 3, 0, 0 },
-	{ 0x4000302f, "amoor.d", 'A', 3, 0, 0 },
-	{ 0x4400202f, "amoor.w.aq", 'A', 3, 0, 0 },
-	{ 0x4400302f, "amoor.d.aq", 'A', 3, 0, 0 },
-	{ 0x4200202f, "amoor.w.rl", 'A', 3, 0, 0 },
-	{ 0x4200302f, "amoor.d.rl", 'A', 3, 0, 0 },
-	{ 0x4600202f, "amoor.w.aqrl", 'A', 3, 0, 0 },
-	{ 0x4600302f, "amoor.d.aqrl", 'A', 3, 0, 0 },
-	{ 0x8000202f, "amomin.w", 'A', 3, 0, 0 },
-	{ 0x8000302f, "amomin.d", 'A', 3, 0, 0 },
-	{ 0x8400202f, "amomin.w.aq", 'A', 3, 0, 0 },
-	{ 0x8400302f, "amomin.d.aq", 'A', 3, 0, 0 },
-	{ 0x8200202f, "amomin.w.rl", 'A', 3, 0, 0 },
-	{ 0x8200302f, "amomin.d.rl", 'A', 3, 0, 0 },
-	{ 0x8600202f, "amomin.w.aqrl", 'A', 3, 0, 0 },
-	{ 0x8600302f, "amomin.d.aqrl", 'A', 3, 0, 0 },
-	{ 0xa000202f, "amomax.w", 'A', 3, 0, 0 },
-	{ 0xa000302f, "amomax.d", 'A', 3, 0, 0 },
-	{ 0xa400202f, "amomax.w.aq", 'A', 3, 0, 0 },
-	{ 0xa400302f, "amomax.d.aq", 'A', 3, 0, 0 },
-	{ 0xa200202f, "amomax.w.rl", 'A', 3, 0, 0 },
-	{ 0xa200302f, "amomax.d.rl", 'A', 3, 0, 0 },
-	{ 0xa600202f, "amomax.w.aqrl", 'A', 3, 0, 0 },
-	{ 0xa600302f, "amomax.d.aqrl", 'A', 3, 0, 0 },
-	{ 0xc000202f, "amominu.w", 'A', 3, 0, 0 },
-	{ 0xc000302f, "amominu.d", 'A', 3, 0, 0 },
-	{ 0xc400202f, "amominu.w.aq", 'A', 3, 0, 0 },
-	{ 0xc400302f, "amominu.d.aq", 'A', 3, 0, 0 },
-	{ 0xc200202f, "amominu.w.rl", 'A', 3, 0, 0 },
-	{ 0xc200302f, "amominu.d.rl", 'A', 3, 0, 0 },
-	{ 0xc600202f, "amominu.w.aqrl", 'A', 3, 0, 0 },
-	{ 0xc600302f, "amominu.d.aqrl", 'A', 3, 0, 0 },
-	{ 0xe000202f, "amomaxu.w", 'A', 3, 0, 0 },
-	{ 0xe000302f, "amomaxu.d", 'A', 3, 0, 0 },
-	{ 0xe400202f, "amomaxu.w.aq", 'A', 3, 0, 0 },
-	{ 0xe400302f, "amomaxu.d.aq", 'A', 3, 0, 0 },
-	{ 0xe200202f, "amomaxu.w.rl", 'A', 3, 0, 0 },
-	{ 0xe200302f, "amomaxu.d.rl", 'A', 3, 0, 0 },
-	{ 0xe600202f, "amomaxu.w.aqrl", 'A', 3, 0, 0 },
-	{ 0xe600302f, "amomaxu.d.aqrl", 'A', 3, 0, 0 },
-	{ 0x1000202f, "lr.w", 'A', 2, 0, 0 },
-	{ 0x1000302f, "lr.d", 'A', 2, 0, 0 },
-	{ 0x1400202f, "lr.w.aq", 'A', 2, 0, 0 },
-	{ 0x1400302f, "lr.d.aq", 'A', 2, 0, 0 },
-	{ 0x1200202f, "lr.w.rl", 'A', 2, 0, 0 },
-	{ 0x1200302f, "lr.d.rl", 'A', 2, 0, 0 },
-	{ 0x1600202f, "lr.w.aqrl", 'A', 2, 0, 0 },
-	{ 0x1600302f, "lr.d.aqrl", 'A', 2, 0, 0 },
-	{ 0x1800202f, "sc.w", 'A', 3, 0, 0 },
-	{ 0x1800302f, "sc.d", 'A', 3, 0, 0 },
-	{ 0x1c00202f, "sc.w.aq", 'A', 3, 0, 0 },
-	{ 0x1c00302f, "sc.d.aq", 'A', 3, 0, 0 },
-	{ 0x1a00202f, "sc.w.rl", 'A', 3, 0, 0 },
-	{ 0x1a00302f, "sc.d.rl", 'A', 3, 0, 0 },
-	{ 0x1e00202f, "sc.w.aqrl", 'A', 3, 0, 0 },
-	{ 0x1e00302f, "sc.d.aqrl", 'A', 3, 0, 0 },
 	{ 0 }
 };
 
@@ -512,90 +319,6 @@ static int riscv_jal(ut8 *b, ut32 op, int rd, st64 off) {
 	return 4;
 }
 
-static int riscv_fence_set(const char *p) {
-	int v = 0;
-	for (; *p; p++) {
-		switch (*p) {
-		case 'i': v |= 8; break;
-		case 'o': v |= 4; break;
-		case 'r': v |= 2; break;
-		case 'w': v |= 1; break;
-		default: return -1;
-		}
-	}
-	return v;
-}
-
-static int getrm(const char *p) {
-	static const char *const rms[] = { "rne", "rtz", "rdn", "rup", "rmm", NULL };
-	int n;
-	for (n = 0; rms[n]; n++) {
-		if (!strcmp (p, rms[n])) {
-			return n;
-		}
-	}
-	if (!strcmp (p, "dyn")) {
-		return 7;
-	}
-	R_LOG_ERROR ("Invalid rounding mode (%s)", p);
-	return -1;
-}
-
-static const struct {
-	const char *name;
-	int val;
-} csrnames[] = {
-	{ "ustatus", 0x000 }, { "fflags", 0x001 }, { "frm", 0x002 }, { "fcsr", 0x003 },
-	{ "uie", 0x004 }, { "utvec", 0x005 }, { "uscratch", 0x040 }, { "uepc", 0x041 },
-	{ "ucause", 0x042 }, { "utval", 0x043 }, { "uip", 0x044 },
-	{ "sstatus", 0x100 }, { "sedeleg", 0x102 }, { "sideleg", 0x103 }, { "sie", 0x104 },
-	{ "stvec", 0x105 }, { "scounteren", 0x106 }, { "senvcfg", 0x10a },
-	{ "sscratch", 0x140 }, { "sepc", 0x141 }, { "scause", 0x142 }, { "stval", 0x143 },
-	{ "sip", 0x144 }, { "satp", 0x180 }, { "sptbr", 0x180 },
-	{ "vsstatus", 0x200 }, { "vsie", 0x204 }, { "vstvec", 0x205 }, { "vsscratch", 0x240 },
-	{ "vsepc", 0x241 }, { "vscause", 0x242 }, { "vstval", 0x243 }, { "vsip", 0x244 },
-	{ "vsatp", 0x280 },
-	{ "hstatus", 0x600 }, { "hedeleg", 0x602 }, { "hideleg", 0x603 }, { "hie", 0x604 },
-	{ "htimedelta", 0x605 }, { "hcounteren", 0x606 }, { "hgeie", 0x607 },
-	{ "henvcfg", 0x60a }, { "htval", 0x643 }, { "hip", 0x644 }, { "hvip", 0x645 },
-	{ "htinst", 0x64a }, { "hgatp", 0x680 }, { "hgeip", 0xe12 },
-	{ "cycle", 0xc00 }, { "time", 0xc01 }, { "instret", 0xc02 },
-	{ "cycleh", 0xc80 }, { "timeh", 0xc81 }, { "instreth", 0xc82 },
-	{ "mvendorid", 0xf11 }, { "marchid", 0xf12 }, { "mimpid", 0xf13 }, { "mhartid", 0xf14 },
-	{ "mstatus", 0x300 }, { "misa", 0x301 }, { "medeleg", 0x302 }, { "mideleg", 0x303 },
-	{ "mie", 0x304 }, { "mtvec", 0x305 }, { "mcounteren", 0x306 }, { "mstatush", 0x310 },
-	{ "mcountinhibit", 0x320 }, { "mscratch", 0x340 }, { "mepc", 0x341 },
-	{ "mcause", 0x342 }, { "mtval", 0x343 }, { "mip", 0x344 }, { "mtinst", 0x34a },
-	{ "mtval2", 0x34b }, { "mcycle", 0xb00 }, { "minstret", 0xb02 },
-	{ "tselect", 0x7a0 }, { "tdata1", 0x7a1 }, { "tdata2", 0x7a2 }, { "tdata3", 0x7a3 },
-	{ "tcontrol", 0x7a5 }, { "mcontext", 0x7a8 }, { "scontext", 0x7a9 },
-	{ "dcsr", 0x7b0 }, { "dpc", 0x7b1 }, { "dscratch0", 0x7b2 }, { "dscratch1", 0x7b3 },
-	{ "mcycleh", 0xb80 }, { "minstreth", 0xb82 },
-	{ NULL, 0 }
-};
-
-static int getcsr(const char *p) {
-	int i;
-	for (i = 0; csrnames[i].name; i++) {
-		if (!strcmp (p, csrnames[i].name)) {
-			return csrnames[i].val;
-		}
-	}
-	int n = (int)r_num_get (NULL, p);
-	if (r_str_startswith (p, "mhpmcounter")) {
-		n = (r_str_endswith (p, "h")? 0xb83: 0xb03) + atoi (p + strlen ("mhpmcounter")) - 3;
-	} else if (r_str_startswith (p, "mhpmevent")) {
-		n = 0x323 + atoi (p + strlen ("mhpmevent")) - 3;
-	} else if (r_str_startswith (p, "hpmcounter")) {
-		n = (r_str_endswith (p, "h")? 0xc83: 0xc03) + atoi (p + strlen ("hpmcounter")) - 3;
-	}
-	if (n >= 0 && n <= 0xfff && (n != 0 || p[0] == '0' || isalpha ((ut8)p[0]))) {
-		return n;
-	}
-	R_LOG_ERROR ("Invalid CSR (%s)", p);
-	return -1;
-}
-
 static int getreg(const char *p) {
 	int n;
 	if (R_STR_ISEMPTY (p)) {
@@ -614,18 +337,6 @@ static int getreg(const char *p) {
 			return n;
 		}
 	}
-	/* check if it's a floating point register name or alias */
-	if (p[0] == 'f' && p[1] >= '0' && p[1] <= '9') {
-		n = (int)r_num_get (NULL, p + 1);
-		if (n >= 0 && n <= 31) {
-			return n;
-		}
-	}
-	for (n = 0; fregs[n]; n++) {
-		if (!strcmp (p, fregs[n])) {
-			return n;
-		}
-	}
 	/* try to convert it into a number */
 	if (p[0] == '-') {
 		n = (int)r_num_get (NULL, p + 1);
@@ -640,7 +351,27 @@ static int getreg(const char *p) {
 	return -1;
 }
 
-static int riscv_assemble_legacy(const char *str, ut64 pc, ut8 *out) {
+static int getfreg(const char *p) {
+	int n;
+	if (R_STR_ISEMPTY (p)) {
+		return -1;
+	}
+	if (p[0] == 'f' && isdigit ((ut8)p[1])) {
+		n = (int)r_num_get (NULL, p + 1);
+		if (n >= 0 && n <= 31) {
+			return n;
+		}
+	}
+	for (n = 0; fregs[n]; n++) {
+		if (!strcmp (p, fregs[n])) {
+			return n;
+		}
+	}
+	R_LOG_ERROR ("Invalid fp reg name (%s)", p);
+	return -1;
+}
+
+static int riscv_assemble_legacy(const char *str, ut64 pc, int bits, ut8 *out) {
 	int i, hasp;
 	char w0[32], w1[32], w2[32], w3[32], w4[32], w5[32];
 	char *s = strdup (str);
@@ -677,10 +408,6 @@ static int riscv_assemble_legacy(const char *str, ut64 pc, ut8 *out) {
 			case 2: sscanf (s, "%31s %31s %31s", w0, w1, w2); break;
 			case 1: sscanf (s, "%31s %31s", w0, w1); break;
 			case 0: sscanf (s, "%31s", w0); break;
-			}
-			if (ops[i].type == 'F') {
-				// an optional rounding mode follows the register operands
-				sscanf (s, "%31s %31s %31s %31s %31s %31s", w0, w1, w2, w3, w4, w5);
 			}
 			if (ops[i].type == 'R') {
 				// jalr rs, jalr rd, rs, jalr rd, imm(rs), jr rs or jr imm(rs)
@@ -778,11 +505,23 @@ static int riscv_assemble_legacy(const char *str, ut64 pc, ut8 *out) {
 					free (s);
 					return riscv_jal (out, ops[i].op, rd, off);
 				}
-			case 'M': // mv rd, rs
+			case 'M': // mv rd, rs; fmv.w.x fd, rs; fmv.x.w rd, fs
 				{
-					const int rd = getreg (w1);
-					const int rs = getreg (w2);
+					int rd, rs;
+					if (!strcmp (ops[i].name, "fmv.w.x")) {
+						rd = getfreg (w1);
+						rs = getreg (w2);
+					} else if (!strcmp (ops[i].name, "fmv.x.w")) {
+						rd = getreg (w1);
+						rs = getfreg (w2);
+					} else {
+						rd = getreg (w1);
+						rs = getreg (w2);
+					}
 					free (s);
+					if (rd < 0 || rd > 31 || rs < 0 || rs > 31) {
+						return -1;
+					}
 					return riscv_rri (out, ops[i].op, rs, rd, 0);
 				}
 			case 'L': // li rd, imm, only the 12-bit immediates a single addi can hold
@@ -792,26 +531,6 @@ static int riscv_assemble_legacy(const char *str, ut64 pc, ut8 *out) {
 					free (s);
 					return riscv_rri (out, ops[i].op, 0, rd, imm);
 				}
-			case 'E': // fence [pred, succ], defaults to iorw, iorw like gas
-				{
-					int pred = 15, succ = 15;
-					if (*w1 || *w2) {
-						if (!*w1 || !*w2) {
-							free (s);
-							return -1;
-						}
-						pred = riscv_fence_set (w1);
-						succ = riscv_fence_set (w2);
-						if (pred < 0 || succ < 0) {
-							free (s);
-							return -1;
-						}
-					}
-					memset (out, 0, 4);
-					r_write_le32 (out, ops[i].op | (pred << 24) | (succ << 20));
-					free (s);
-					return 4;
-				}
 			case 'N': // nop
 				memset (out, 0, 4);
 				r_write_le32 (out, ops[i].op);
@@ -820,122 +539,6 @@ static int riscv_assemble_legacy(const char *str, ut64 pc, ut8 *out) {
 					return 2;
 				}
 				return 4;
-			case 'P': // branch pseudoinstructions, beqz/bnez/bltz/bgez/bgtz/blez/bgt/bgtu/ble/bleu
-				{
-					int rs1 = getreg (w1);
-					int rs2 = ops[i].args == 2? 0: getreg (w2);
-					const char *t = ops[i].args == 2? w2: w3;
-					if (ops[i].x) {
-						int tmp = rs1;
-						rs1 = rs2;
-						rs2 = tmp;
-					}
-					const st64 off = r_num_get (NULL, t) - pc;
-					free (s);
-					return riscv_branch (out, ops[i].op, rs1, rs2, off);
-				}
-			case 'A': // amoswap.w rd, rs2, (rs1), lr.w rd, (rs1)
-				{
-					const int rd = getreg (w1);
-					int rs1, rs2;
-					if (ops[i].args == 2) { // lr rd, (rs1)
-						rs1 = getreg (hasp? w3: w2);
-						rs2 = 0;
-					} else { // amo rd, rs2, (rs1) (w2 and w3 were swapped when the parens were split)
-						rs2 = getreg (hasp? w3: w2);
-						rs1 = getreg (hasp? w2: w3);
-					}
-					free (s);
-					memset (out, 0, 4);
-					ut32 *insn = (ut32 *)out;
-					*insn |= ops[i].op;
-					*insn |= rd << 7;
-					*insn |= rs1 << 15;
-					*insn |= rs2 << 20;
-					return 4;
-				}
-			case 'C': // csrrw rd, csr, rs1 (rs1 is a 5 bit immediate for the i forms)
-				{
-					int rd, csr, rs1;
-					if (ops[i].args == 1) { // rdcycle rd
-						rd = getreg (w1);
-						csr = ops[i].x;
-						rs1 = 0;
-					} else if (ops[i].args == 2) {
-						if (ops[i].n) { // csrr rd, csr
-							rd = getreg (w1);
-							csr = getcsr (w2);
-							rs1 = 0;
-						} else { // csrw csr, rs1
-							rd = 0;
-							csr = getcsr (w1);
-							rs1 = getreg (w2);
-						}
-					} else {
-						rd = getreg (w1);
-						csr = getcsr (w2);
-						rs1 = getreg (w3);
-					}
-					free (s);
-					if (csr < 0 || csr > 0xfff || rs1 < 0 || rs1 > 31) {
-						return -1;
-					}
-					memset (out, 0, 4);
-					ut32 *insn = (ut32 *)out;
-					*insn |= ops[i].op;
-					*insn |= rd << 7;
-					*insn |= rs1 << 15;
-					*insn |= (ut32)csr << 20;
-					return 4;
-				}
-			case 'F': // floating point arithmetic with an optional rounding mode
-				{
-					const int rd = getreg (w1);
-					const int rs1 = getreg (w2);
-					int rs2, rm;
-					const char *rmp;
-					if (ops[i].args == 3) {
-						rs2 = getreg (w3);
-						rmp = w4;
-					} else {
-						rs2 = ops[i].x;
-						rmp = w3;
-					}
-					rm = *rmp? getrm (rmp): 7;
-					free (s);
-					if (rs2 < 0 || rs2 > 31 || rm < 0) {
-						return -1;
-					}
-					memset (out, 0, 4);
-					ut32 *insn = (ut32 *)out;
-					*insn |= ops[i].op;
-					*insn |= rd << 7;
-					*insn |= rm << 12;
-					*insn |= rs1 << 15;
-					*insn |= rs2 << 20;
-					return 4;
-				}
-			case 'W': // fmadd.s rd, rs1, rs2, rs3[, rm]
-				{
-					const int rd = getreg (w1);
-					const int rs1 = getreg (w2);
-					const int rs2 = getreg (w3);
-					const int rs3 = getreg (w4);
-					const int rm = *w5? getrm (w5): 7;
-					free (s);
-					if (rm < 0) {
-						return -1;
-					}
-					memset (out, 0, 4);
-					ut32 *insn = (ut32 *)out;
-					*insn |= ops[i].op;
-					*insn |= rd << 7;
-					*insn |= rm << 12;
-					*insn |= rs1 << 15;
-					*insn |= rs2 << 20;
-					*insn |= rs3 << 27;
-					return 4;
-				}
 			case '0': // c.addi4spn rd', sp, nzuimm
 				{
 					const int rd = getreg (w1) - 8;
@@ -951,10 +554,16 @@ static int riscv_assemble_legacy(const char *str, ut64 pc, ut8 *out) {
 					*insn |= rd << 2;
 					return 2;
 				}
-			case '1': // c.fld rd', uimm(rs1') (double layout)
-			case '2': // c.lw rd', uimm(rs1') (word layout)
+			case '1': // c.fld rd', uimm(rs1') (double layout, fpdst), c.ld rd', uimm(rs1') (RV64)
+			case '2': // c.lw rd', uimm(rs1') (word layout), c.flw rd', uimm(rs1') (RV32, fpdst)
 				{
-					const int rd = getreg (w1) - 8;
+					const bool fp = ops[i].op == 0x2000 || (ops[i].type == '2' && ops[i].op == 0x6000);
+					if ((ops[i].type == '1' && ops[i].op == 0x6000 && bits != 64) || \
+						(ops[i].type == '2' && ops[i].op == 0x6000 && bits != 32)) {
+						free (s);
+						return -1; // c.ld is RV64-only, c.flw is RV32-only
+					}
+					const int rd = (fp? getfreg: getreg) (w1) - 8;
 					const int rs1 = getreg (w2) - 8;
 					const int imm = getreg (w3);
 					free (s);
@@ -970,10 +579,17 @@ static int riscv_assemble_legacy(const char *str, ut64 pc, ut8 *out) {
 					*insn |= rd << 2;
 					return 2;
 				}
-			case '3': // c.sw rs2', uimm(rs1') (word layout)
-			case '5': // c.sd rs2', uimm(rs1') (double layout)
+			case '3': // c.sw rs2', uimm(rs1') (word layout), c.fsw (RV32, fpsrc)
+			case '5': // c.sd rs2', uimm(rs1') (RV64), c.fsd rs2', uimm(rs1') (fpsrc)
 				{
-					const int rs2 = getreg (w1) - 8;
+					const bool fp = (ops[i].type == '3' && ops[i].op == 0xe000) || \
+						(ops[i].type == '5' && ops[i].op == 0xa000);
+					if ((ops[i].type == '3' && ops[i].op == 0xe000 && bits != 32) || \
+						(ops[i].type == '5' && ops[i].op == 0xe000 && bits != 64)) {
+						free (s);
+						return -1; // c.fsw is RV32-only, c.sd is RV64-only
+					}
+					const int rs2 = (fp? getfreg: getreg) (w1) - 8;
 					const int rs1 = getreg (w2) - 8;
 					const int imm = getreg (w3);
 					free (s);
@@ -991,6 +607,10 @@ static int riscv_assemble_legacy(const char *str, ut64 pc, ut8 *out) {
 				}
 			case '7': // c.addi/c.addiw/c.li/c.slli rd, imm
 				{
+					if (ops[i].op == 0x2001 && bits != 64) {
+						free (s);
+						return -1; // c.addiw is RV64-only
+					}
 					const int rd = getreg (w1);
 					const int imm = getreg (w2);
 					const int maximm = ops[i].op == 0x0002? 63: 31; // c.slli takes a 6 bit shamt
@@ -1005,18 +625,18 @@ static int riscv_assemble_legacy(const char *str, ut64 pc, ut8 *out) {
 					*insn |= rd << 7;
 					return 2;
 				}
-			case '8': // c.lui rd, imm
+			case '8': // c.lui rd, imm (same convention as lui: imm is the nzimm[17:12] field value)
 				{
 					const int rd = getreg (w1);
 					const int imm = getreg (w2);
 					free (s);
-					if (rd < 1 || rd > 31 || rd == 2 || !imm || (imm & 0xfff) || imm < -0x20000 || imm > 0x1f000) {
+					if (rd < 1 || rd > 31 || rd == 2 || !imm || imm < -32 || imm > 31) {
 						return -1;
 					}
 					memset (out, 0, 4);
 					ut16 *insn = (ut16 *)out;
 					*insn |= ops[i].op;
-					*insn |= ENCODE_RVC_IMM ((ut32) (imm >> 12));
+					*insn |= ENCODE_RVC_IMM ((ut32)imm);
 					*insn |= rd << 7;
 					return 2;
 				}
@@ -1037,8 +657,9 @@ static int riscv_assemble_legacy(const char *str, ut64 pc, ut8 *out) {
 				{
 					const int rd = getreg (w1) - 8;
 					const int imm = getreg (*w3? w3: w2);
+					const int maximm = ops[i].op == 0x8801? 31: (bits == 32? 31: 63); // c.andi takes a signed 6 bit immediate
 					free (s);
-					if (rd < 0 || rd > 7 || imm < -32 || imm > 63) {
+					if (rd < 0 || rd > 7 || imm < -32 || imm > maximm || (ops[i].op != 0x8801 && imm < 0)) {
 						return -1;
 					}
 					memset (out, 0, 4);
@@ -1050,6 +671,10 @@ static int riscv_assemble_legacy(const char *str, ut64 pc, ut8 *out) {
 				}
 			case 'c': // c.sub/c.xor/c.or/c.and/c.subw/c.addw rd', rs2'
 				{
+					if ((ops[i].op & 0xfc00) == 0x9c00 && bits != 64) {
+						free (s);
+						return -1; // c.subw/c.addw are RV64-only
+					}
 					const int rd = getreg (w1) - 8;
 					const int rs2 = getreg (w2) - 8;
 					free (s);
@@ -1065,6 +690,10 @@ static int riscv_assemble_legacy(const char *str, ut64 pc, ut8 *out) {
 				}
 			case 'j': // c.j/c.jal target
 				{
+					if (ops[i].op == 0x2001 && bits != 32) {
+						free (s);
+						return -1; // c.jal is RV32-only
+					}
 					const st64 off = r_num_get (NULL, w1) - pc;
 					free (s);
 					if (off < -2048 || off > 2046 || (off & 1)) {
@@ -1119,15 +748,26 @@ static int riscv_assemble_legacy(const char *str, ut64 pc, ut8 *out) {
 					*insn |= rs2 << 2;
 					return 2;
 				}
-			case 'g': // c.lwsp rd, uimm(sp) (word layout)
-			case 'G': // c.ldsp rd, uimm(sp) (double layout)
+			case 'g': // c.lwsp rd, uimm(sp) (word layout), c.flwsp fd, uimm(sp) (RV32)
+			case 'G': // c.ldsp rd, uimm(sp) (RV64), c.fldsp fd, uimm(sp)
 				{
-					const int rd = getreg (w1);
+					const bool fp = (ops[i].type == 'G' && ops[i].op == 0x2002) || \
+						(ops[i].type == 'g' && ops[i].op == 0x6002);
+					if ((ops[i].type == 'G' && ops[i].op == 0x6002 && bits != 64) || \
+						(ops[i].type == 'g' && ops[i].op == 0x6002 && bits != 32)) {
+						free (s);
+						return -1; // c.ldsp is RV64-only, c.flwsp is RV32-only
+					}
+					if (!hasp || strcmp (w2, "sp")) {
+						free (s);
+						return -1; // the stack pointer base is mandatory
+					}
+					const int rd = fp? getfreg (w1): getreg (w1);
 					const int imm = getreg (w3);
 					free (s);
 					const int maximm = ops[i].type == 'G'? 504: 252;
-					if (rd < 1 || rd > 31 || imm < 0 || imm > maximm || (imm & (ops[i].type == 'G'? 7: 3))) {
-						return -1;
+					if (rd < (fp? 0: 1) || rd > 31 || imm < 0 || imm > maximm || (imm & (ops[i].type == 'G'? 7: 3))) {
+						return -1; // only the integer forms forbid x0/f0 is fine
 					}
 					memset (out, 0, 4);
 					ut16 *insn = (ut16 *)out;
@@ -1136,10 +776,21 @@ static int riscv_assemble_legacy(const char *str, ut64 pc, ut8 *out) {
 					*insn |= rd << 7;
 					return 2;
 				}
-			case 'y': // c.swsp rs2, uimm(sp) (word layout)
-			case 'z': // c.sdsp rs2, uimm(sp) (double layout)
+			case 'y': // c.swsp rs2, uimm(sp) (word layout), c.fswsp (RV32)
+			case 'z': // c.sdsp rs2, uimm(sp) (RV64), c.fsdsp
 				{
-					const int rs2 = getreg (w1);
+					const bool fp = (ops[i].type == 'z' && ops[i].op == 0xa002) || \
+						(ops[i].type == 'y' && ops[i].op == 0xe002);
+					if ((ops[i].type == 'z' && ops[i].op == 0xe002 && bits != 64) || \
+						(ops[i].type == 'y' && ops[i].op == 0xe002 && bits != 32)) {
+						free (s);
+						return -1; // c.sdsp is RV64-only, c.fswsp is RV32-only
+					}
+					if (!hasp || strcmp (w2, "sp")) {
+						free (s);
+						return -1; // the stack pointer base is mandatory
+					}
+					const int rs2 = fp? getfreg (w1): getreg (w1);
 					const int imm = getreg (w3);
 					free (s);
 					const int maximm = ops[i].type == 'z'? 504: 252;
@@ -1440,7 +1091,7 @@ static int riscv_assemble_table(const char *str, ut64 pc, int bits, ut8 *out) {
 }
 
 R_IPI int riscv_assemble(const char *str, ut64 pc, int bits, ut8 *out) {
-	const int size = riscv_assemble_legacy (str, pc, out);
+	const int size = riscv_assemble_legacy (str, pc, bits, out);
 	if (size > 0) {
 		return size;
 	}
