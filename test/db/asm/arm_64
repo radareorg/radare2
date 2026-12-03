@@ -3064,3 +3064,15 @@ a "and sp, x30, 0x5555555555555555" dff30092
 a "eor sp, x1, 0xefefefefefefefef" 3fd803d2
 a "orr wsp, w1, 0xff00" 3f1c1832
 a "and wsp, w1, 0x55555555" 3ff00012
+a "fmlal v0.2s, v1.2h, v2.h[0]" 2000820f
+a "fmlal v0.2s, v1.2h, v15.h[7]" 2008bf0f
+a "fmlal v0.4s, v1.4h, v2.h[3]" 2000b24f
+a "fmlsl v0.2s, v1.2h, v2.h[0]" 2040820f
+a "fmlsl v0.4s, v1.4h, v2.h[3]" 2040b24f
+a "fmlal2 v0.2s, v1.2h, v2.h[0]" 2080822f
+a "fmlal2 v0.2s, v1.2h, v15.h[7]" 2088bf2f
+a "fmlal2 v0.4s, v1.4h, v2.h[3]" 2080b26f
+a "fmlsl2 v0.2s, v1.2h, v2.h[0]" 20c0822f
+a "fmlsl2 v25.2s, v22.2h, v11.h[2]" d9c2ab2f
+a "fmlsl2 v0.4s, v1.4h, v2.h[7]" 20c8b26f
+a "fmlsl2 v0.4s, v1.4h, v15.h[7]" 20c8bf6f
