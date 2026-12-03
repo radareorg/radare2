@@ -2707,3 +2707,42 @@ a "udiv x3, x23, x4" e30ac49a
 a "udiv x17, x19, x22" 710ad69a
 a "udiv x5, x7, x4" e508c49a
 a "udiv x20, x14, x24" d409d89a
+a "sttrb w11, [x4, 0x27]" 8b780238
+a "sttrb w16, [x5, 0x60]" b0080638
+a "sttrb w12, [x13]" ac090038
+a "ldtrb w2, [x1, -0x96]" 22a85638
+a "ldtrb w20, [x28, -0x1a]" 946b5e38
+a "ldtrb w25, [x11]" 79094038
+a "ldtrsb x15, [x5, 0x51]" af188538
+a "ldtrsb x26, [x26, -0x34]" 5acb9c38
+a "ldtrsb x14, [x5]" ae088038
+a "ldtrsb w13, [x14, 0xa1]" cd19ca38
+a "ldtrsb w17, [x12, 0xb0]" 9109cb38
+a "ldtrsb w9, [x8]" 0909c038
+a "sttrh w26, [x14, 0xa4]" da490a78
+a "sttrh w16, [x30, -0x6d]" d03b1978
+a "sttrh w24, [x9]" 38090078
+a "ldtrh w18, [x19, 0xe2]" 722a4e78
+a "ldtrh w26, [x25, -0x9b]" 3a5b5678
+a "ldtrh w23, [x30]" d70b4078
+a "ldtrsh x27, [x23, -0x72]" fbea9878
+a "ldtrsh x4, [x16, 0x5c]" 04ca8578
+a "ldtrsh x25, [x2]" 59088078
+a "ldtrsh w5, [x25, 0xa9]" 259bca78
+a "ldtrsh w14, [x27, 0x20]" 6e0bc278
+a "ldtrsh w29, [x19]" 7d0ac078
+a "sttr w10, [x9, -0x2e]" 2a291db8
+a "sttr w0, [x17, -0xea]" 206a11b8
+a "sttr w12, [x29]" ac0b00b8
+a "ldtr w29, [x26, -0x75]" 5dbb58b8
+a "ldtr w4, [x27, 0x29]" 649b42b8
+a "ldtr w29, [x0]" 1d0840b8
+a "ldtrsw x23, [x3, -0xd8]" 778892b8
+a "ldtrsw x3, [x19, -0xf9]" 637a90b8
+a "ldtrsw x30, [x20]" 9e0a80b8
+a "sttr x30, [x3, -0xd9]" 7e7812f8
+a "sttr x4, [x0, -0x4e]" 04281bf8
+a "sttr x22, [x14]" d60900f8
+a "ldtr x7, [x23, -0xbd]" e73a54f8
+a "ldtr x23, [x1, -0x3b]" 37585cf8
+a "ldtr x8, [x15]" e80940f8
