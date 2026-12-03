@@ -2314,6 +2314,34 @@ static ut32 stp(ArmOp *op, bool load, bool np) {
 	return r_swap_ut32 (insn);
 }
 
+// sys and sysl: generic system instruction with numeric op1, CRn, CRm and op2 fields
+static ut32 sys_op(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	check_cond (op->operands_count == 5);
+	const bool load = !strcmp (op->mnemonic, "sysl");
+	const Operand *rt = load? &op->operands[0]: &op->operands[4];
+	const Operand *f = load? &op->operands[1]: &op->operands[0];
+	check_cond (rt->type == ARM_GPR && rt->reg_type & ARM_REG64);
+	int i;
+	for (i = 0; i < 4; i++) {
+		check_cond (f[i].type == ARM_CONSTANT);
+	}
+	check_cond (f[0].immediate < 8 && f[1].immediate < 16);
+	check_cond (f[2].immediate < 16 && f[3].immediate < 8);
+	data = (load? 0xd5280000: 0xd5080000) | (f[0].immediate & 7) << 16 | (f[1].immediate & 0xf) << 12
+		| (f[2].immediate & 0xf) << 8 | (f[3].immediate & 7) << 5 | (rt->reg & 0x1f);
+	return r_swap_ut32 (data);
+}
+
+// tcancel: cancel the current transaction (TME) with a mandatory imm16
+static ut32 tcancel_op(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	check_cond (op->operands_count == 1);
+	check_cond (op->operands[0].type == ARM_CONSTANT && op->operands[0].immediate <= 0xffff);
+	data = 0xd4600000 | op->operands[0].immediate << 5;
+	return r_swap_ut32 (data);
+}
+
 // crc32b/h/w/x and crc32cb/ch/cw/cx: three-register CRC checksum
 static ut32 crc32_op(ArmOp *op) {
 	ut32 data = UT32_MAX;
@@ -2481,6 +2509,28 @@ static ut32 neg(ArmOp *op) {
 
 static ut32 bitfield(ArmOp *op, int k) {
 	ut32 data = UT32_MAX;
+	// bfc Rd, #lsb, #width is bfm Rd, zr, #((bits - lsb) & (bits - 1)), #(width - 1)
+	if (!strcmp (op->mnemonic, "bfc")) {
+		check_cond (op->operands_count == 3);
+		check_cond (op->operands[0].type == ARM_GPR);
+		check_cond (!(op->operands[0].reg_type & ARM_SP));
+		check_cond (op->operands[1].type == ARM_CONSTANT);
+		check_cond (op->operands[2].type == ARM_CONSTANT);
+		int bits = (op->operands[0].reg_type & ARM_REG64)? 64: 32;
+		ut64 lsb = op->operands[1].immediate;
+		ut64 width = op->operands[2].immediate;
+		check_cond (lsb < (ut64)bits);
+		check_cond (width > 0 && width <= (ut64)bits - lsb);
+		op->operands[3].type = ARM_CONSTANT;
+		op->operands[3].immediate = width - 1;
+		op->operands[3].immediate_valid = true;
+		op->operands[2].type = ARM_CONSTANT;
+		op->operands[2].immediate = (bits - lsb) & (bits - 1);
+		op->operands[2].immediate_valid = true;
+		op->operands[1] = op->operands[0];
+		op->operands[1].reg = 31;
+		op->operands_count = 4;
+	}
 	check_cond (op->operands_count == 4);
 	check_cond (op->operands[0].type == ARM_GPR);
 	check_cond (op->operands[1].type == ARM_GPR);
@@ -2605,6 +2655,22 @@ static bool parseOperands(char *str, ArmOp *op) {
 				op->operands[operand].type = ARM_CONSTANT;
 				op->operands[operand].immediate = (op0 << 14) | (op1 << 11) | (crn << 7) | (crm << 3) | op2;
 				op->operands[operand].sp_val = op->operands[operand].immediate;
+				operand++;
+				token = next;
+				continue;
+			}
+		}
+
+		// parse sys/sysl CR operands (c<n>)
+		if (strcmp (op->mnemonic, "sys") == 0 || strcmp (op->mnemonic, "sysl") == 0) {
+			unsigned int cr;
+			char c0;
+			int n = 0;
+			if (sscanf (token, "%c%u%n", &c0, &cr, &n) == 2 && n > 0 && !token[n]
+				&& (c0 == 'c' || c0 == 'C') && cr < 16) {
+				op->operands_count++;
+				op->operands[operand].type = ARM_CONSTANT;
+				op->operands[operand].immediate = cr;
 				operand++;
 				token = next;
 				continue;
@@ -5237,6 +5303,10 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = logical (&ops, true, ARM_ORR);
 	} else if (r_str_startswith (str, "orr ")) {
 		*op = logical (&ops, false, ARM_ORR);
+	} else if (r_str_startswith (str, "sys ") || r_str_startswith (str, "sysl ")) {
+		*op = sys_op (&ops);
+	} else if (r_str_startswith (str, "tcancel ")) {
+		*op = tcancel_op (&ops);
 	} else if (r_str_startswith (str, "crc32")) {
 		*op = crc32_op (&ops);
 	} else if (r_str_startswith (str, "dcps")) {
@@ -5333,7 +5403,7 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = bitfield (&ops, 0x00000013);
 	} else if (R_STR_STARTSWITH_ANY (str, "ubfiz ", "ubfm ", "ubfx ")) {
 		*op = bitfield (&ops, 0x00000053);
-	} else if (R_STR_STARTSWITH_ANY (str, "bfi ", "bfxil ", "bfm ")) {
+	} else if (R_STR_STARTSWITH_ANY (str, "bfi ", "bfxil ", "bfm ", "bfc ")) {
 		*op = bitfield (&ops, 0x00000033);
 	} else {
 		*op = UT32_MAX;
