@@ -544,24 +544,64 @@ static bool test_r_big_addsub_negative(void) {
 	RNumBig *a = r_big_new ();
 	RNumBig *b = r_big_new ();
 	RNumBig *c = r_big_new ();
+	char *s;
 
+	// check the full value, r_big_to_int only keeps the low 64 bits
 	r_big_from_int (a, 3);
 	r_big_from_int (b, -5);
 	r_big_add (c, a, b);
-	mu_assert_eq (-2, r_big_to_int (c), "Failed r_big_add 3 + -5");
+	s = r_big_to_hexstr (c);
+	mu_assert_streq_free (s, "-0x2", "Failed r_big_add 3 + -5");
 	r_big_add (c, b, a);
-	mu_assert_eq (-2, r_big_to_int (c), "Failed r_big_add -5 + 3");
+	s = r_big_to_hexstr (c);
+	mu_assert_streq_free (s, "-0x2", "Failed r_big_add -5 + 3");
 
 	r_big_from_int (a, -18);
 	r_big_from_int (b, -20);
 	r_big_sub (c, a, b);
-	mu_assert_eq (2, r_big_to_int (c), "Failed r_big_sub -18 - -20");
+	s = r_big_to_hexstr (c);
+	mu_assert_streq_free (s, "0x2", "Failed r_big_sub -18 - -20");
 	r_big_sub (c, b, a);
-	mu_assert_eq (-2, r_big_to_int (c), "Failed r_big_sub -20 - -18");
+	s = r_big_to_hexstr (c);
+	mu_assert_streq_free (s, "-0x2", "Failed r_big_sub -20 - -18");
 
 	r_big_free (a);
 	r_big_free (b);
 	r_big_free (c);
+	mu_end;
+}
+
+static bool test_r_big_div_negative_wide(void) {
+	RNumBig *a = r_big_new ();
+	RNumBig *b = r_big_new ();
+	RNumBig *c = r_big_new ();
+	RNumBig *d = r_big_new ();
+	char *s;
+
+	// dividend wider than 64 bits, -2^64 / 4 and -2^64 / 3
+	r_big_from_hexstr (a, "-0x10000000000000000");
+	r_big_from_int (b, 4);
+	r_big_div (c, a, b);
+	s = r_big_to_hexstr (c);
+	mu_assert_streq_free (s, "-0x4000000000000000", "Failed r_big_div wide negative dividend");
+	r_big_from_int (b, 3);
+	r_big_divmod (c, d, a, b);
+	s = r_big_to_hexstr (c);
+	mu_assert_streq_free (s, "-0x5555555555555555", "Failed r_big_divmod wide quotient");
+	s = r_big_to_hexstr (d);
+	mu_assert_streq_free (s, "-0x1", "Failed r_big_divmod wide remainder");
+
+	// exact negative multiple
+	r_big_from_int (a, -6);
+	r_big_divmod (c, d, a, b);
+	s = r_big_to_hexstr (c);
+	mu_assert_streq_free (s, "-0x2", "Failed r_big_divmod -6 / 3");
+	mu_assert_true (r_big_is_zero (d), "Failed r_big_divmod -6 % 3");
+
+	r_big_free (a);
+	r_big_free (b);
+	r_big_free (c);
+	r_big_free (d);
 	mu_end;
 }
 
@@ -577,6 +617,7 @@ static int all_tests(void) {
 	mu_run_test (test_r_big_divmod);
 	mu_run_test (test_r_big_div_negative);
 	mu_run_test (test_r_big_addsub_negative);
+	mu_run_test (test_r_big_div_negative_wide);
 	mu_run_test (test_r_big_mod);
 	mu_run_test (test_r_big_and);
 	mu_run_test (test_r_big_or);
