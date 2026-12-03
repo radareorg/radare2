@@ -192,13 +192,28 @@ static void r_big_add_inner(RNumBig *c, RNumBig *a, RNumBig *b) {
 	}
 }
 
+// compare magnitudes only, callers pass operands of either sign
+static int r_big_cmp_mag(const RNumBig *a, const RNumBig *b) {
+	int i = R_BIG_ARRAY_SIZE;
+	do {
+		i -= 1; /* Decrement first, to start with last array element */
+		if (a->array[i] > b->array[i]) {
+			return 1;
+		}
+		if (a->array[i] < b->array[i]) {
+			return -1;
+		}
+	} while (i != 0);
+	return 0;
+}
+
 static void r_big_sub_inner(RNumBig *c, RNumBig *a, RNumBig *b) {
 	R_BIG_DTYPE_TMP res;
 	RNumBig *tmp;
 	R_BIG_DTYPE_TMP tmp1;
 	R_BIG_DTYPE_TMP tmp2;
 	int borrow = 0;
-	int sign = r_big_cmp (a, b);
+	int sign = r_big_cmp_mag (a, b);
 	c->sign = (sign >= 0? 1: -1);
 	if (sign < 0) {
 		tmp = a;
@@ -320,7 +335,13 @@ R_API void r_big_div(RNumBig *c, RNumBig *a, RNumBig *b) {
 	r_big_assign (tmp, denom); // tmp = denom = b
 	_lshift_one_bit (tmp); // tmp <= 1
 
-	while (r_big_cmp (tmp, a) != 1) { // while (tmp <= a)
+	// compare against the absolute value, a negative dividend would
+	// otherwise skip the scaling loop and clamp the quotient to 1
+	RNumBig *abs_a = r_big_new ();
+	r_big_assign (abs_a, a);
+	abs_a->sign = 1;
+
+	while (r_big_cmp (tmp, abs_a) != 1) { // while (tmp <= |a|)
 		if ((denom->array[R_BIG_ARRAY_SIZE - 1] >> (R_BIG_WORD_SIZE * 8 - 1)) == 1) {
 			break; // Reach the max value
 		}
@@ -329,8 +350,8 @@ R_API void r_big_div(RNumBig *c, RNumBig *a, RNumBig *b) {
 		_lshift_one_bit (current); // current <= 1
 	}
 
-	r_big_assign (tmp, a); // tmp = a
-	tmp->sign = 1;
+	r_big_assign (tmp, abs_a); // tmp = |a|
+	r_big_free (abs_a);
 	_r_big_zero_out (c); // int answer = 0;
 
 	while (!r_big_is_zero (current)) // while (current != 0)
