@@ -1759,6 +1759,43 @@ static ut32 lse_atomic_op(ArmOp *op) {
 	return r_swap_ut32 (insn);
 }
 
+// LSE compare-and-swap pair: casp[a][l] rs, rs+1, rt, rt+1, [xn]
+static ut32 casp_op(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	check_cond (!op->writeback);
+	check_cond (op->operands_count == 5);
+	int i;
+	for (i = 0; i < 4; i++) {
+		check_cond (op->operands[i].type == ARM_GPR);
+	}
+	check_cond (op->operands[4].type == ARM_GPR && (op->operands[4].reg_type & ARM_REG64));
+	ut32 acq = 0, rel = 0;
+	const char *base = op->mnemonic + 4; // skip casp
+	if (!strcmp (base, "al")) {
+		acq = 1;
+		rel = 1;
+	} else if (!strcmp (base, "a")) {
+		acq = 1;
+	} else if (!strcmp (base, "l")) {
+		rel = 1;
+	} else {
+		check_cond (!base[0]);
+	}
+	const bool is64 = op->operands[0].reg_type & ARM_REG64;
+	for (i = 1; i < 4; i++) {
+		check_cond (!!(op->operands[i].reg_type & ARM_REG64) == is64);
+	}
+	// both pairs must start at an even register and hold consecutive registers
+	check_cond (!(op->operands[0].reg & 1) && !(op->operands[2].reg & 1));
+	check_cond (op->operands[1].reg == ((op->operands[0].reg + 1) & 0x1f));
+	check_cond (op->operands[3].reg == ((op->operands[2].reg + 1) & 0x1f));
+	ut32 insn = 0x08207c00 | ((ut32)is64 << 30) | (acq << 22) | (rel << 15);
+	insn |= (op->operands[0].reg & 0x1f) << 16; // Rs
+	insn |= (op->operands[4].reg & 0x1f) << 5; // Rn
+	insn |= op->operands[2].reg & 0x1f; // Rt
+	return r_swap_ut32 (insn);
+}
+
 // LSE compare-and-swap: cas[a][l][b|h] rs, rt, [xn]
 static ut32 cas_op(ArmOp *op) {
 	ut32 data = UT32_MAX;
@@ -5008,6 +5045,8 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 			|| r_str_startswith (str, "stsmax") || r_str_startswith (str, "stsmin")
 			|| r_str_startswith (str, "stumax") || r_str_startswith (str, "stumin")) {
 		*op = lse_atomic_op (&ops);
+	} else if (r_str_startswith (str, "casp")) {
+		*op = casp_op (&ops);
 	} else if (r_str_startswith (str, "cas")) {
 		*op = cas_op (&ops);
 	} else if (r_str_startswith (str, "fcvtzs ") || r_str_startswith (str, "fcvtzu ")
