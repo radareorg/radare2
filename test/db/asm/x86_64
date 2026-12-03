@@ -1489,7 +1489,6 @@ a "movups xmmword [rbx - 0x14], xmm5" 0f116bec
 a "movaps xmmword [r10], xmm11" 450f291a
 a "movapd xmm1, xmm2" 660f28ca
 a "movupd xmmword [rdx], xmm7" 660f113a
-a "movss xmm0, dword [rax]" f30f1000
 a "movss dword [rax], xmm0" f30f1100
 a "movsd xmm1, qword [rax]" f20f1008
 a "movsd qword [rax], xmm1" f20f1108
@@ -1552,3 +1551,43 @@ a "nop word [rax]" 660f1f00
 a "nop eax" 0f1fc0
 a "prefetch byte [rax]" 0f0d00
 a "bnd jo 0x10" f2700d
+
+a "shufps xmm0, xmm1, -1" 0fc6c1ff
+a "pshufd xmm0, xmm1, -2" 660f70c1fe
+a "pslld xmm0, 255" 660f72f0ff
+a "psrlq mm0, 7" 0f73d007
+a "movd xmm0, rax" 66480f6ec0
+a "movd rax, xmm1" 66480f7ec8
+a "movd xmm0, eax" 660f6ec0
+a "movq xmm0, rax" 66480f6ec0
+a "pinsrq xmm0, rax, 1" 66480f3a22c001
+a "pinsrd xmm0, eax, 1" 660f3a22c001
+a "pinsrw xmm0, eax, 1" 660fc4c001
+a "pinsrb xmm0, eax, 3" 660f3a20c003
+a "pextrq rax, xmm1, 1" 66480f3a16c801
+a "pextrd eax, xmm1, 1" 660f3a16c801
+a "pextrb byte [rax], xmm1, 3" 660f3a140803
+a "pextrw word [rax], xmm1, 2" 660f3a150802
+a "cvtsi2ss xmm0, eax" f30f2ac0
+a "cvtsi2ss xmm0, rax" f3480f2ac0
+a "cvtsi2ss xmm0, dword [rax]" f30f2a00
+a "cvtsi2sd xmm0, qword [rax]" f2480f2a00
+a "cvtss2si rax, xmm1" f3480f2dc1
+a "movups xmm0, xmmword [rax]" 0f1000
+a "movlps xmm0, qword [rax]" 0f1200
+a "movhpd qword [rax], xmm1" 660f1708
+a "movhlps xmm0, xmm1" 0f12c1
+a "movntdqa xmm0, xmmword [rax]" 660f382a00
+a "movq2dq xmm0, mm1" f30fd6c1
+a "movdq2q mm0, xmm1" f20fd6c1
+a "pmovzxbw xmm0, qword [rax]" 660f383000
+a "pmovzxbd xmm0, dword [rax]" 660f383100
+a "pmovzxbq xmm0, word [rax]" 660f383200
+a "psubsb mm0, qword [rax]" 0fe800
+a "punpcklbw mm0, dword [rax]" 0f6000
+a "movnti dword [rax], ecx" 0fc308
+a "movnti qword [rax], rcx" 480fc308
+a "movnti dword [eax], ecx" 670fc308
+a "movnti qword [eax], rcx" 67480fc308
+a "prefetch byte [eax]" 670f0d00
+a "prefetch [r9d]" 67410f0d01
