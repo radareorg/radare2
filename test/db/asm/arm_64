@@ -2114,3 +2114,135 @@ a "rsubhn v3.4h, v25.4s, v22.4s" 2363762e
 a "rsubhn2 v4.8h, v26.4s, v23.4s" 4463776e
 a "rsubhn v5.2s, v27.2d, v24.2d" 6563b82e
 a "rsubhn2 v6.4s, v28.2d, v25.2d" 8663b96e
+a "aesd v14.16b, v13.16b" ae59284e
+a "aesd v14.16b, v19.16b" 6e5a284e
+a "aesd v16.16b, v22.16b" d05a284e
+a "aesd v2.16b, v3.16b" 6258284e
+a "aesd v22.16b, v20.16b" 965a284e
+a "aesd v26.16b, v14.16b" da59284e
+a "aesd v29.16b, v23.16b" fd5a284e
+a "aesd v29.16b, v26.16b" 5d5b284e
+a "aesd v31.16b, v5.16b" bf58284e
+a "aese v0.16b, v1.16b" 2048284e
+a "aese v13.16b, v0.16b" 0d48284e
+a "aese v15.16b, v1.16b" 2f48284e
+a "aese v17.16b, v25.16b" 314b284e
+a "aese v2.16b, v10.16b" 4249284e
+a "aese v23.16b, v15.16b" f749284e
+a "aese v29.16b, v22.16b" dd4a284e
+a "aese v3.16b, v9.16b" 2349284e
+a "aese v31.16b, v30.16b" df4b284e
+a "aese v7.16b, v21.16b" a74a284e
+a "aesimc v14.16b, v11.16b" 6e79284e
+a "aesimc v15.16b, v19.16b" 6f7a284e
+a "aesimc v18.16b, v25.16b" 327b284e
+a "aesimc v19.16b, v10.16b" 5379284e
+a "aesimc v20.16b, v24.16b" 147b284e
+a "aesimc v22.16b, v5.16b" b678284e
+a "aesimc v25.16b, v3.16b" 7978284e
+a "aesimc v4.16b, v29.16b" a47b284e
+a "aesimc v6.16b, v7.16b" e678284e
+a "aesmc v1.16b, v12.16b" 8169284e
+a "aesmc v1.16b, v18.16b" 416a284e
+a "aesmc v28.16b, v20.16b" 9c6a284e
+a "aesmc v28.16b, v25.16b" 3c6b284e
+a "aesmc v31.16b, v9.16b" 3f69284e
+a "aesmc v4.16b, v31.16b" e46b284e
+a "aesmc v4.16b, v5.16b" a468284e
+a "aesmc v6.16b, v7.16b" e668284e
+a "aesmc v8.16b, v11.16b" 6869284e
+a "sha1c q0, s1, v2.4s" 2000025e
+a "sha1c q15, s16, v17.4s" 0f02115e
+a "sha1c q16, s10, v31.4s" 50011f5e
+a "sha1c q16, s5, v0.4s" b000005e
+a "sha1c q2, s28, v3.4s" 8203035e
+a "sha1c q27, s22, v3.4s" db02035e
+a "sha1c q29, s14, v28.4s" dd011c5e
+a "sha1c q3, s21, v24.4s" a302185e
+a "sha1c q3, s30, v5.4s" c303055e
+a "sha1c q30, s31, v2.4s" fe03025e
+a "sha1h s0, s1" 2008285e
+a "sha1h s16, s5" b008285e
+a "sha1h s17, s30" d10b285e
+a "sha1h s18, s4" 9208285e
+a "sha1h s24, s0" 1808285e
+a "sha1h s28, s4" 9c08285e
+a "sha1h s30, s21" be0a285e
+a "sha1h s31, s24" 1f0b285e
+a "sha1h s31, s30" df0b285e
+a "sha1h s9, s7" e908285e
+a "sha1m q10, s12, v20.4s" 8a21145e
+a "sha1m q21, s29, v30.4s" b5231e5e
+a "sha1m q21, s6, v20.4s" d520145e
+a "sha1m q23, s25, v14.4s" 37230e5e
+a "sha1m q25, s21, v8.4s" b922085e
+a "sha1m q3, s11, v6.4s" 6321065e
+a "sha1m q6, s7, v8.4s" e620085e
+a "sha1m q6, s9, v29.4s" 26211d5e
+a "sha1m q7, s25, v0.4s" 2723005e
+a "sha1p q0, s22, v24.4s" c012185e
+a "sha1p q0, s9, v16.4s" 2011105e
+a "sha1p q1, s27, v24.4s" 6113185e
+a "sha1p q15, s31, v21.4s" ef13155e
+a "sha1p q19, s28, v19.4s" 9313135e
+a "sha1p q20, s15, v20.4s" f411145e
+a "sha1p q22, s14, v21.4s" d611155e
+a "sha1p q3, s4, v5.4s" 8310055e
+a "sha1p q31, s20, v0.4s" 9f12005e
+a "sha1su0 v1.4s, v17.4s, v21.4s" 2132155e
+a "sha1su0 v11.4s, v3.4s, v29.4s" 6b301d5e
+a "sha1su0 v13.4s, v6.4s, v4.4s" cd30045e
+a "sha1su0 v16.4s, v13.4s, v4.4s" b031045e
+a "sha1su0 v21.4s, v29.4s, v26.4s" b5331a5e
+a "sha1su0 v28.4s, v10.4s, v14.4s" 5c310e5e
+a "sha1su0 v31.4s, v30.4s, v29.4s" df331d5e
+a "sha1su0 v7.4s, v29.4s, v10.4s" a7330a5e
+a "sha1su0 v8.4s, v17.4s, v22.4s" 2832165e
+a "sha1su0 v9.4s, v10.4s, v11.4s" 49310b5e
+a "sha1su1 v0.4s, v31.4s" e01b285e
+a "sha1su1 v11.4s, v30.4s" cb1b285e
+a "sha1su1 v12.4s, v13.4s" ac19285e
+a "sha1su1 v20.4s, v10.4s" 5419285e
+a "sha1su1 v23.4s, v9.4s" 3719285e
+a "sha1su1 v26.4s, v10.4s" 5a19285e
+a "sha1su1 v26.4s, v14.4s" da19285e
+a "sha1su1 v29.4s, v10.4s" 5d19285e
+a "sha1su1 v3.4s, v23.4s" e31a285e
+a "sha1su1 v30.4s, v29.4s" be1b285e
+a "sha256h q0, q29, v28.4s" a0431c5e
+a "sha256h q1, q21, v28.4s" a1421c5e
+a "sha256h q1, q28, v21.4s" 8143155e
+a "sha256h q14, q15, v16.4s" ee41105e
+a "sha256h q17, q28, v15.4s" 91430f5e
+a "sha256h q25, q10, v2.4s" 5941025e
+a "sha256h q27, q4, v27.4s" 9b401b5e
+a "sha256h q29, q16, v24.4s" 1d42185e
+a "sha256h q29, q28, v25.4s" 9d43195e
+a "sha256h2 q11, q17, v26.4s" 2b521a5e
+a "sha256h2 q14, q10, v25.4s" 4e51195e
+a "sha256h2 q17, q18, v19.4s" 5152135e
+a "sha256h2 q20, q28, v16.4s" 9453105e
+a "sha256h2 q28, q30, v21.4s" dc53155e
+a "sha256h2 q29, q5, v13.4s" bd500d5e
+a "sha256h2 q6, q25, v21.4s" 2653155e
+a "sha256h2 q7, q10, v20.4s" 4751145e
+a "sha256h2 q7, q19, v14.4s" 67520e5e
+a "sha256su0 v14.4s, v18.4s" 4e2a285e
+a "sha256su0 v15.4s, v13.4s" af29285e
+a "sha256su0 v15.4s, v9.4s" 2f29285e
+a "sha256su0 v16.4s, v18.4s" 502a285e
+a "sha256su0 v17.4s, v10.4s" 5129285e
+a "sha256su0 v20.4s, v21.4s" b42a285e
+a "sha256su0 v25.4s, v27.4s" 792b285e
+a "sha256su0 v30.4s, v7.4s" fe28285e
+a "sha256su0 v9.4s, v28.4s" 892b285e
+a "sha256su1 v0.4s, v1.4s, v2.4s" 2060025e
+a "sha256su1 v11.4s, v19.4s, v16.4s" 6b62105e
+a "sha256su1 v13.4s, v15.4s, v31.4s" ed611f5e
+a "sha256su1 v14.4s, v14.4s, v4.4s" ce61045e
+a "sha256su1 v22.4s, v23.4s, v24.4s" f662185e
+a "sha256su1 v24.4s, v21.4s, v21.4s" b862155e
+a "sha256su1 v24.4s, v22.4s, v21.4s" d862155e
+a "sha256su1 v26.4s, v30.4s, v25.4s" da63195e
+a "sha256su1 v30.4s, v14.4s, v20.4s" de61145e
+a "sha256su1 v6.4s, v8.4s, v31.4s" 06611f5e
