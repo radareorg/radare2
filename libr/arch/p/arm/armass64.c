@@ -1481,6 +1481,56 @@ static ut32 prfm(ArmOp *op) {
 	return r_swap_ut32 (insn);
 }
 
+// swp family (LSE atomics): swp[a][l][b|h] ws/rs, wt/rt, [xn]
+static ut32 swp_op(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	static const struct { const char *name; int acq; int rel; int sz; } forms[] = {
+		{ "swp", 0, 0, -1 }, { "swpa", 1, 0, -1 }, { "swpl", 0, 1, -1 }, { "swpal", 1, 1, -1 },
+		{ "swpb", 0, 0, 0 }, { "swpab", 1, 0, 0 }, { "swplb", 0, 1, 0 }, { "swpalb", 1, 1, 0 },
+		{ "swph", 0, 0, 1 }, { "swpah", 1, 0, 1 }, { "swplh", 0, 1, 1 }, { "swpalh", 1, 1, 1 },
+		{ NULL, 0, 0, 0 }
+	};
+	int i;
+	for (i = 0; forms[i].name && strcmp (op->mnemonic, forms[i].name); i++) {
+	}
+	check_cond (forms[i].name);
+	check_cond (op->operands_count == 3);
+	check_cond (op->operands[0].type == ARM_GPR && op->operands[1].type == ARM_GPR);
+	check_cond (op->operands[2].type == ARM_GPR && (op->operands[2].reg_type & ARM_REG64));
+	int sz = forms[i].sz;
+	if (sz == -1) {
+		// plain swp: size from the data registers
+		check_cond ((op->operands[0].reg_type & (ARM_REG32 | ARM_REG64)) &&
+			(op->operands[0].reg_type & (ARM_REG32 | ARM_REG64)) == (op->operands[1].reg_type & (ARM_REG32 | ARM_REG64)));
+		sz = (op->operands[0].reg_type & ARM_REG64)? 3: 2;
+	} else {
+		check_cond ((op->operands[0].reg_type & ARM_REG32) && (op->operands[1].reg_type & ARM_REG32));
+	}
+	ut32 insn = 0x38208000 | ((ut32)sz << 30) | ((ut32)forms[i].acq << 23) | ((ut32)forms[i].rel << 22);
+	insn |= (op->operands[0].reg & 0x1f) << 16; // Rs
+	insn |= (op->operands[2].reg & 0x1f) << 5; // Rn
+	insn |= op->operands[1].reg & 0x1f; // Rt
+	return r_swap_ut32 (insn);
+}
+
+// scvtf and ucvtf fd, wn/xn, #fbits: scalar convert to fixed-point from integer
+static ut32 fcvtfix_op(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	check_cond (op->operands_count == 3);
+	check_cond (op->operands[0].type == ARM_FP && (op->operands[0].reg_type & (ARM_REG32 | ARM_REG64)));
+	check_cond (op->operands[1].type == ARM_GPR && (op->operands[1].reg_type & (ARM_REG32 | ARM_REG64)));
+	check_cond (op->operands[2].type == ARM_CONSTANT);
+	int sf = (op->operands[1].reg_type & ARM_REG64)? 1: 0;
+	int ftype = (op->operands[0].reg_type & ARM_REG64)? 1: 0;
+	st64 fbits = (st64)op->operands[2].immediate;
+	check_cond (fbits >= 1 && fbits <= (sf? 64: 32));
+	int u = op->mnemonic[0] == 'u'? 1: 0;
+	ut32 scale = 64 - fbits;
+	ut32 insn = 0x1e020000 | ((ut32)sf << 31) | ((ut32)ftype << 22) | ((ut32)u << 16);
+	insn |= scale << 10 | (op->operands[1].reg & 0x1f) << 5 | (op->operands[0].reg & 0x1f);
+	return r_swap_ut32 (insn);
+}
+
 // stgp xt1, xt2, [xn{, #imm}], [xn, #imm]! or [xn], #imm: store allocation tag and pair
 static ut32 stgp(ArmOp *op) {
 	ut32 data = UT32_MAX;
@@ -4527,6 +4577,10 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = mte_vec (&ops, 0xd9200000);
 	} else if (r_str_startswith (str, "stgp")) {
 		*op = stgp (&ops);
+	} else if (r_str_startswith (str, "swp")) {
+		*op = swp_op (&ops);
+	} else if (r_str_startswith (str, "scvtf ") || r_str_startswith (str, "ucvtf ")) {
+		*op = fcvtfix_op (&ops);
 	} else if (r_str_startswith (str, "stz2g")) {
 		*op = mte_ls (&ops, 0xd9e00000, false);
 	} else if (r_str_startswith (str, "st2g")) {
@@ -4599,6 +4653,10 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = bdot (&ops, 0x08000054);
 	} else if (r_str_startswith (str, "b.ls ") || r_str_startswith (str, "bls ")) {
 		*op = bdot (&ops, 0x09000054);
+	} else if (r_str_startswith (str, "b.al ")) {
+		*op = bdot (&ops, 0x0e000054);
+	} else if (r_str_startswith (str, "b.nv ")) {
+		*op = bdot (&ops, 0x0f000054);
 	} else if (r_str_startswith (str, "b.ge ") || r_str_startswith (str, "bge ")) {
 		*op = bdot (&ops, 0x0a000054);
 	} else if (r_str_startswith (str, "b.le ") || r_str_startswith (str, "ble ")) {
