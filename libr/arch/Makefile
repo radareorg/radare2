@@ -18,6 +18,10 @@ pre: p
 	$(MAKE) libr_arch.$(EXT_SO)
 	$(MAKE) libr_arch.$(EXT_AR)
 
+ifneq ($(filter p/s390_gnu.mk,$(STATIC_ARCH_PLUGINS)),)
+CFLAGS+=-DR_ARCH_S390_ASM=1
+endif
+
 include $(STATIC_ARCH_PLUGINS)
 include $(STOP)/java/deps.mk
 
