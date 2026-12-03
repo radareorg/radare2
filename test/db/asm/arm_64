@@ -3090,3 +3090,17 @@ a "dcps3" 0300a0d4
 a "dcps1 0xa8f2" 411eb5d4
 a "dcps2 0xa8f2" 421eb5d4
 a "dcps3 0xffff" e3ffbfd4
+a "bfc w27, 5, 9" fb231b33
+a "bfc x1, 0xa, 0x14" e14f76b3
+a "bfc x0, 0, 0x40" e0ff40b3
+a "bfc w0, 0x1f, 1" e0030133
+a "bfc w9, 1, 7" e91b1f33
+a "bfc x19, 0x20, 0x10" f33f60b3
+a "sys 7, c10, c13, 6, x6" c6ad0fd5
+a "sys 0, c7, c5, 4, x1" 817508d5
+a "sysl x1, 3, c2, c3, 4" 81232bd5
+a "sysl x15, 0, c15, c15, 7" efff28d5
+a "sysl x30, 7, c10, c10, 5" beaa2fd5
+a "tcancel 0x5b8d" a0716bd4
+a "tcancel 0" 000060d4
+a "tcancel 0xffff" e0ff7fd4
