@@ -33,6 +33,7 @@ option('checks_level', type: 'integer', value: 9999, description: 'Value between
 option('capstone_in_builddir', type: 'boolean', value: false, description: 'When true, capstone is downloaded in the build directory and not in the source one')
 option('want_threads', type: 'boolean', value: true)
 option('want_qjs', type: 'boolean', value: true)
+option('want_asm_vector', type: 'boolean', value: true, description: 'Build the vector (SSE, MMX) instruction support of the assemblers')
 option('want_panels', type: 'boolean', value: true, description: 'Build the visual panels core plugin')
 option('want_mmc', type: 'boolean', value: true, description: 'Build the Mountpoint Miknight Commander core plugin')
 option('use_new_abi', type: 'boolean', value: false)
