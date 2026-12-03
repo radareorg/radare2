@@ -626,7 +626,7 @@ static int getreg(const char *p) {
 	return -1;
 }
 
-R_IPI int riscv_assemble(const char *str, ut64 pc, ut8 *out) {
+static int riscv_assemble_legacy(const char *str, ut64 pc, ut8 *out) {
 	int i, hasp;
 	char w0[32], w1[32], w2[32], w3[32], w4[32], w5[32];
 	char *s = strdup (str);
@@ -1125,4 +1125,286 @@ R_IPI int riscv_assemble(const char *str, ut64 pc, ut8 *out) {
 	}
 	free (s);
 	return -1;
+}
+
+typedef struct {
+	const char *name;
+	int number;
+} RiscvCsrName;
+
+static const RiscvCsrName riscv_csr_names[] = {
+#define DECLARE_CSR(name, num) { #name, num },
+#undef RISCV_ENCODING_H
+#include "./riscv-opc.h"
+#undef DECLARE_CSR
+	{ NULL, 0 }
+};
+
+static const char *riscv_asm_skip_space(const char *p) {
+	while (isspace ((ut8)*p)) {
+		p++;
+	}
+	return p;
+}
+
+static int riscv_asm_name_index(const char *const *names, size_t count, const char *tok) {
+	size_t i;
+	for (i = 0; i < count; i++) {
+		if (names[i] && !strcmp (names[i], tok)) {
+			return (int)i;
+		}
+	}
+	return -1;
+}
+
+static int riscv_asm_gpr(const char *tok) {
+	int n = riscv_asm_name_index (riscv_gpr_names_abi, NGPR, tok);
+	if (n < 0) {
+		n = riscv_asm_name_index (riscv_gpr_names_numeric, NGPR, tok);
+	}
+	return (n < 0 && !strcmp (tok, "fp"))? 8: n;
+}
+
+static int riscv_asm_fpr(const char *tok) {
+	int n = riscv_asm_name_index (riscv_fpr_names_abi, NFPR, tok);
+	return (n < 0)? riscv_asm_name_index (riscv_fpr_names_numeric, NFPR, tok): n;
+}
+
+static bool riscv_asm_number(const char *tok, st64 *value) {
+	if (isdigit ((ut8)*tok) || ((*tok == '-' || *tok == '+') && isdigit ((ut8)tok[1]))) {
+		*value = (st64)r_num_math (NULL, tok);
+		return true;
+	}
+	return false;
+}
+
+static bool riscv_asm_in_range(const char *tok, st64 min, st64 max, st64 *value) {
+	return riscv_asm_number (tok, value) && *value >= min && *value <= max;
+}
+
+static bool riscv_asm_csr(const char *tok, st64 *value) {
+	size_t i;
+	for (i = 0; riscv_csr_names[i].name; i++) {
+		if (!strcmp (riscv_csr_names[i].name, tok)) {
+			*value = riscv_csr_names[i].number;
+			return true;
+		}
+	}
+	return riscv_asm_in_range (tok, 0, 0xfff, value);
+}
+
+static bool riscv_asm_fixed_name(const char *tok, const char *const *names, size_t count, st64 max, st64 *value) {
+	const int n = riscv_asm_name_index (names, count, tok);
+	if (n >= 0) {
+		*value = n;
+		return true;
+	}
+	return riscv_asm_in_range (tok, 0, max, value);
+}
+
+// operand letters follow the riscv_opcodes table, see get_riscv_args()
+static bool riscv_asm_operand(char kind, const char *tok, ut64 pc, int bits, ut32 *insn) {
+	st64 v = 0;
+	int reg;
+	switch (kind) {
+	case 'd':
+		reg = riscv_asm_gpr (tok);
+		*insn |= (ut32)reg << OP_SH_RD;
+		return reg >= 0;
+	case 's':
+	case 'b':
+		reg = riscv_asm_gpr (tok);
+		*insn |= (ut32)reg << OP_SH_RS1;
+		return reg >= 0;
+	case 't':
+		reg = riscv_asm_gpr (tok);
+		*insn |= (ut32)reg << OP_SH_RS2;
+		return reg >= 0;
+	case 'z':
+		return riscv_asm_gpr (tok) == 0;
+	case 'D':
+		reg = riscv_asm_fpr (tok);
+		*insn |= (ut32)reg << OP_SH_RD;
+		return reg >= 0;
+	case 'S':
+	case 'U':
+		reg = riscv_asm_fpr (tok);
+		*insn |= (ut32)reg << OP_SH_RS1;
+		return reg >= 0;
+	case 'T':
+		reg = riscv_asm_fpr (tok);
+		*insn |= (ut32)reg << OP_SH_RS2;
+		return reg >= 0;
+	case 'R':
+		reg = riscv_asm_fpr (tok);
+		*insn |= (ut32)reg << OP_SH_RS3;
+		return reg >= 0;
+	case 'o':
+	case 'j':
+		if (!riscv_asm_in_range (tok, -2048, 2047, &v)) {
+			return false;
+		}
+		*insn |= ENCODE_ITYPE_IMM (v);
+		return true;
+	case 'q':
+		if (!riscv_asm_in_range (tok, -2048, 2047, &v)) {
+			return false;
+		}
+		*insn |= ENCODE_STYPE_IMM (v);
+		return true;
+	case 'u':
+		if (!riscv_asm_in_range (tok, 0, 0xfffff, &v)) {
+			return false;
+		}
+		*insn |= (ut32)v << RISCV_IMM_BITS;
+		return true;
+	case 'p':
+		if (!riscv_asm_number (tok, &v)) {
+			return false;
+		}
+		v = (st64)((ut64)v - pc);
+		if (v < -4096 || v > 4094 || (v & 1)) {
+			return false;
+		}
+		*insn |= ENCODE_SBTYPE_IMM (v);
+		return true;
+	case 'a':
+		if (!riscv_asm_number (tok, &v)) {
+			return false;
+		}
+		v = (st64)((ut64)v - pc);
+		if (v < -0x100000 || v > 0xffffe || (v & 1)) {
+			return false;
+		}
+		*insn |= ENCODE_UJTYPE_IMM (v);
+		return true;
+	case '>':
+		if (!riscv_asm_in_range (tok, 0, bits == 32? 31: 63, &v)) {
+			return false;
+		}
+		*insn |= (ut32)v << OP_SH_SHAMT;
+		return true;
+	case '<':
+		if (!riscv_asm_in_range (tok, 0, 31, &v)) {
+			return false;
+		}
+		*insn |= (ut32)v << OP_SH_SHAMTW;
+		return true;
+	case 'm':
+		if (!riscv_asm_fixed_name (tok, riscv_rm, ARRAY_SIZE (riscv_rm), 7, &v) || v == 5 || v == 6) {
+			return false;
+		}
+		*insn |= (ut32)v << OP_SH_RM;
+		return true;
+	case 'P':
+		if (!riscv_asm_fixed_name (tok, riscv_pred_succ, ARRAY_SIZE (riscv_pred_succ), 15, &v)) {
+			return false;
+		}
+		*insn |= (ut32)v << OP_SH_PRED;
+		return true;
+	case 'Q':
+		if (!riscv_asm_fixed_name (tok, riscv_pred_succ, ARRAY_SIZE (riscv_pred_succ), 15, &v)) {
+			return false;
+		}
+		*insn |= (ut32)v << OP_SH_SUCC;
+		return true;
+	case 'E':
+		if (!riscv_asm_csr (tok, &v)) {
+			return false;
+		}
+		*insn |= (ut32)v << OP_SH_CSR;
+		return true;
+	case 'Z':
+		if (!riscv_asm_in_range (tok, 0, 31, &v)) {
+			return false;
+		}
+		*insn |= (ut32)v << OP_SH_RS1;
+		return true;
+	}
+	return false;
+}
+
+static bool riscv_asm_entry(const struct riscv_opcode *op, const char *in, ut64 pc, int bits, ut32 *out) {
+	ut32 insn = (ut32)op->match;
+	const char *d = op->args;
+	while (*d) {
+		in = riscv_asm_skip_space (in);
+		switch (*d) {
+		case ',':
+		case '(':
+		case ')':
+			if (*in != *d) {
+				return false;
+			}
+			in++;
+			d++;
+			continue;
+		case '0':
+			if (*in == '0' && !isalnum ((ut8)in[1])) {
+				in++;
+			}
+			d++;
+			continue;
+		case '[':
+		case ']':
+		case '^':
+		case 'C':
+			return false;
+		}
+		char tok[48];
+		size_t len = strcspn (in, ",()");
+		while (len > 0 && isspace ((ut8)in[len - 1])) {
+			len--;
+		}
+		if (!len || len >= sizeof (tok)) {
+			return false;
+		}
+		memcpy (tok, in, len);
+		tok[len] = 0;
+		if (!riscv_asm_operand (*d, tok, pc, bits, &insn)) {
+			return false;
+		}
+		in += len;
+		d++;
+	}
+	if (*riscv_asm_skip_space (in) || !op->match_func (op, insn)) {
+		return false;
+	}
+	*out = insn;
+	return true;
+}
+
+// the generic path assembles any non-macro, non-compressed entry of the opcode table
+static int riscv_assemble_table(const char *str, ut64 pc, int bits, ut8 *out) {
+	char name[32];
+	str = riscv_asm_skip_space (str);
+	size_t len = strcspn (str, " \t");
+	if (!len || len >= sizeof (name)) {
+		return -1;
+	}
+	memcpy (name, str, len);
+	name[len] = 0;
+	const struct riscv_opcode *op;
+	for (op = riscv_opcodes; op < &riscv_opcodes[NUMOPCODES]; op++) {
+		ut32 insn;
+		if (op->pinfo == INSN_MACRO || strcmp (op->name, name) || strchr (op->subset, 'C')) {
+			continue;
+		}
+		if (isdigit ((ut8)op->subset[0]) && atoi (op->subset) != bits) {
+			continue;
+		}
+		if (riscv_asm_entry (op, str + len, pc, bits, &insn)) {
+			r_write_le32 (out, insn);
+			return 4;
+		}
+	}
+	return -1;
+}
+
+R_IPI int riscv_assemble(const char *str, ut64 pc, int bits, ut8 *out) {
+	const int size = riscv_assemble_legacy (str, pc, out);
+	if (size > 0) {
+		return size;
+	}
+	return riscv_assemble_table (str, pc, bits, out);
 }
