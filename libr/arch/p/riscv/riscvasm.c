@@ -197,7 +197,7 @@ static struct {
 	{ 0x6073, "csrrsi", 'C', 3, 0, 0 },
 	{ 0x7073, "csrrci", 'C', 3, 0, 0 },
 	{ 0x1b, "sext.w", 'M', 2, 0, 0 },
-	{ 0x0f, "fence", 'N', 0, 0, 0 },
+	{ 0x0f, "fence", 'E', 2, 0, 0 },
 	{ 0x100f, "fence.i", 'N', 0, 0, 0 },
 	{ 0x10200073, "sret", 'N', 0, 0, 0 },
 	{ 0x30200073, "mret", 'N', 0, 0, 0 },
@@ -512,6 +512,20 @@ static int riscv_jal(ut8 *b, ut32 op, int rd, st64 off) {
 	return 4;
 }
 
+static int riscv_fence_set(const char *p) {
+	int v = 0;
+	for (; *p; p++) {
+		switch (*p) {
+		case 'i': v |= 8; break;
+		case 'o': v |= 4; break;
+		case 'r': v |= 2; break;
+		case 'w': v |= 1; break;
+		default: return -1;
+		}
+	}
+	return v;
+}
+
 static int getrm(const char *p) {
 	static const char *const rms[] = { "rne", "rtz", "rdn", "rup", "rmm", NULL };
 	int n;
@@ -664,6 +678,10 @@ static int riscv_assemble_legacy(const char *str, ut64 pc, ut8 *out) {
 			case 1: sscanf (s, "%31s %31s", w0, w1); break;
 			case 0: sscanf (s, "%31s", w0); break;
 			}
+			if (ops[i].type == 'F') {
+				// an optional rounding mode follows the register operands
+				sscanf (s, "%31s %31s %31s %31s %31s %31s", w0, w1, w2, w3, w4, w5);
+			}
 			if (ops[i].type == 'R') {
 				// jalr rs, jalr rd, rs, jalr rd, imm(rs), jr rs or jr imm(rs)
 				const bool jr = !strcmp (w0, "jr");
@@ -773,6 +791,26 @@ static int riscv_assemble_legacy(const char *str, ut64 pc, ut8 *out) {
 					const int imm = getreg (w2);
 					free (s);
 					return riscv_rri (out, ops[i].op, 0, rd, imm);
+				}
+			case 'E': // fence [pred, succ], defaults to iorw, iorw like gas
+				{
+					int pred = 15, succ = 15;
+					if (*w1 || *w2) {
+						if (!*w1 || !*w2) {
+							free (s);
+							return -1;
+						}
+						pred = riscv_fence_set (w1);
+						succ = riscv_fence_set (w2);
+						if (pred < 0 || succ < 0) {
+							free (s);
+							return -1;
+						}
+					}
+					memset (out, 0, 4);
+					r_write_le32 (out, ops[i].op | (pred << 24) | (succ << 20));
+					free (s);
+					return 4;
 				}
 			case 'N': // nop
 				memset (out, 0, 4);
