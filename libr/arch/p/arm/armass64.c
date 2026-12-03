@@ -985,6 +985,16 @@ static ut32 cmp(ArmOp *op) {
 	return addsub (op, true, true);
 }
 
+static ut32 cmn(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	check_cond (op->operands_count >= 2 && op->operands_count < MAX_OPERANDS && op->operands[0].type == ARM_GPR);
+	memmove (&op->operands[1], &op->operands[0], sizeof (Operand) * op->operands_count);
+	op->operands[0].reg = 31;
+	op->operands[0].reg_type &= ~ARM_SP;
+	op->operands_count++;
+	return addsub (op, false, true);
+}
+
 static ut32 regsluop(ArmOp *op, int k) {
 	ut32 data = UT32_MAX;
 
@@ -5013,6 +5023,8 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = cb (&ops);
 	} else if (r_str_startswith (str, "cmp") && !r_str_startswith (str, "cmpp")) {
 		*op = cmp (&ops);
+	} else if (r_str_startswith (str, "cmn ")) {
+		*op = cmn (&ops);
 	} else if (r_str_startswith (str, "mul ")) {
 		*op = r_n_math (&ops, 0x007c009b, 0x007c001b, has64reg (str));
 	} else if (r_str_startswith (str, "udiv")) {
