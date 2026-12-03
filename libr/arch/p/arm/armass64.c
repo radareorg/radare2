@@ -3232,6 +3232,92 @@ static ut32 fscalar(ArmOp *op, const char *str) {
 	return UT32_MAX;
 }
 
+// scalar AdvSIMD three-same and long operations on b, h, s and d registers
+static ut32 sadv(ArmOp *op) {
+	const char *m = op->mnemonic;
+	if (op->operands_count < 2 || op->operands[0].type != ARM_FP || (op->operands[0].reg_type & ARM_SIMD)) {
+		return UT32_MAX;
+	}
+	Operand *d = &op->operands[0], *n = &op->operands[1];
+	int sz = (d->reg_type & ARM_REG8)? 0: (d->reg_type & ARM_REG16)? 1: (d->reg_type & ARM_REG32)? 2: (d->reg_type & ARM_REG64)? 3: -1;
+	if (sz < 0) {
+		return UT32_MAX;
+	}
+	// scalar copy: mov bd, vn.T[i] is the scalar form of dup
+	if (!strcmp (m, "mov") && op->operands_count == 2 && n->type == ARM_FP && \
+		(n->reg_type & ARM_SIMD) && (n->sp_val & 0x8000)) {
+		int ts = n->sp_val & 3, idx = (n->sp_val >> 2) & 0xf;
+		if (ts != sz || idx >= (16 >> ts)) {
+			return UT32_MAX;
+		}
+		ut32 imm5 = (idx << (ts + 1)) | (1 << ts);
+		return r_swap_ut32 (0x5e000400 | (imm5 << 16) | ((n->reg & 31) << 5) | (d->reg & 31));
+	}
+	if (op->operands_count != 3 || n->type != ARM_FP) {
+		return UT32_MAX;
+	}
+	Operand *m3 = &op->operands[2];
+	if (m3->type != ARM_FP) {
+		return UT32_MAX;
+	}
+	int i;
+	// long operations: sources one size below the destination
+	static const struct { const char *name; int opc; } slong[] = {
+		{ "sqdmlal", 18 }, { "sqdmlsl", 22 }, { "sqdmull", 26 },
+	};
+	for (i = 0; i < 3; i++) {
+		if (strcmp (m, slong[i].name)) {
+			continue;
+		}
+		int ssz = (n->reg_type & ARM_REG16)? 1: (n->reg_type & ARM_REG32)? 2: -1;
+		if (ssz < 0 || m3->reg_type != n->reg_type || sz != ssz + 1) {
+			return UT32_MAX;
+		}
+		return r_swap_ut32 (0x5e200000 | (ssz << 22) | (slong[i].opc << 11) | \
+			((m3->reg & 31) << 16) | ((n->reg & 31) << 5) | (d->reg & 31));
+	}
+	if (n->reg_type != d->reg_type || m3->reg_type != d->reg_type) {
+		return UT32_MAX;
+	}
+	// three-same: base carries bit 21, b23 the high opcode bit for float rows, szlo..szhi the
+	// allowed sizes; szmode 0 puts the element size in bits 23:22, szmode 1 (single/double
+	// float) puts the precision in bit 22 and keeps bit 23 for the opcode
+	static const struct { const char *name; ut32 base; int u, opc, b23, szlo, szhi, szmode; } s3[] = {
+		{ "sqadd", 0x5e200400, 0, 1, 0, 0, 3, 0 }, { "sqsub", 0x5e200400, 0, 5, 0, 0, 3, 0 },
+		{ "uqadd", 0x5e200400, 1, 1, 0, 0, 3, 0 }, { "uqsub", 0x5e200400, 1, 5, 0, 0, 3, 0 },
+		{ "cmeq", 0x5e200400, 1, 17, 0, 3, 3, 0 }, { "cmtst", 0x5e200400, 0, 17, 0, 3, 3, 0 },
+		{ "cmge", 0x5e200400, 0, 7, 0, 3, 3, 0 }, { "cmgt", 0x5e200400, 0, 6, 0, 3, 3, 0 },
+		{ "cmhi", 0x5e200400, 1, 6, 0, 3, 3, 0 }, { "cmhs", 0x5e200400, 1, 7, 0, 3, 3, 0 },
+		{ "sshl", 0x5e200400, 0, 8, 0, 3, 3, 0 }, { "srshl", 0x5e200400, 0, 10, 0, 3, 3, 0 },
+		{ "sqrshl", 0x5e200400, 0, 11, 0, 3, 3, 0 }, { "sqshl", 0x5e200400, 0, 9, 0, 3, 3, 0 },
+		{ "ushl", 0x5e200400, 1, 8, 0, 3, 3, 0 }, { "urshl", 0x5e200400, 1, 10, 0, 3, 3, 0 },
+		{ "uqrshl", 0x5e200400, 1, 11, 0, 3, 3, 0 }, { "uqshl", 0x5e200400, 1, 9, 0, 3, 3, 0 },
+		{ "sqdmulh", 0x5e200400, 0, 22, 0, 1, 2, 0 }, { "sqrdmulh", 0x5e200400, 1, 22, 0, 1, 2, 0 },
+		{ "sqrdmlah", 0x5e000400, 1, 16, 0, 1, 2, 0 }, { "sqrdmlsh", 0x5e000400, 1, 17, 0, 1, 2, 0 },
+		// floating point, single and double
+		{ "fmulx", 0x5e200400, 0, 27, 0, 2, 3, 1 }, { "fcmeq", 0x5e200400, 0, 28, 0, 2, 3, 1 },
+		{ "fcmge", 0x5e200400, 1, 28, 0, 2, 3, 1 }, { "fcmgt", 0x5e200400, 1, 28, 1, 2, 3, 1 },
+		{ "facge", 0x5e200400, 1, 29, 0, 2, 3, 1 }, { "facgt", 0x5e200400, 1, 29, 1, 2, 3, 1 },
+		{ "frecps", 0x5e200400, 0, 31, 0, 2, 3, 1 }, { "frsqrts", 0x5e200400, 0, 31, 1, 2, 3, 1 },
+		{ "fabd", 0x5e200400, 1, 26, 1, 2, 3, 1 },
+		// floating point, half precision: separate region with the size field fixed to 1
+		{ "fmulx", 0x5e000400, 0, 3, 0, 1, 1, 0 }, { "fcmeq", 0x5e000400, 0, 4, 0, 1, 1, 0 },
+		{ "fcmge", 0x5e000400, 1, 4, 0, 1, 1, 0 }, { "fcmgt", 0x5e000400, 1, 4, 1, 1, 1, 0 },
+		{ "facge", 0x5e000400, 1, 5, 0, 1, 1, 0 }, { "facgt", 0x5e000400, 1, 5, 1, 1, 1, 0 },
+		{ "frecps", 0x5e000400, 0, 7, 0, 1, 1, 0 }, { "frsqrts", 0x5e000400, 0, 7, 1, 1, 1, 0 },
+		{ "fabd", 0x5e000400, 1, 2, 1, 1, 1, 0 },
+	};
+	for (i = 0; i < (int)(sizeof (s3) / sizeof (s3[0])); i++) {
+		if (strcmp (m, s3[i].name) || sz < s3[i].szlo || sz > s3[i].szhi) {
+			continue;
+		}
+		ut32 szf = s3[i].szmode? (sz & 1): sz;
+		return r_swap_ut32 (s3[i].base | (s3[i].u << 29) | (s3[i].b23 << 23) | (szf << 22) | \
+			(s3[i].opc << 11) | ((m3->reg & 31) << 16) | ((n->reg & 31) << 5) | (d->reg & 31));
+	}
+	return UT32_MAX;
+}
+
 static ut32 vsimd(ArmOp *op) {
 	const char *m = op->mnemonic;
 	if (!strncmp (m, "ld", 2) || !strncmp (m, "st", 2)) {
@@ -3298,6 +3384,16 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		free (ops.mnemonic);
 		return *op != UT32_MAX;
 	}
+	if (ops.operands_count && ops.operands[0].type == ARM_FP) {
+		*op = fscalar (&ops, str);
+		if (*op == UT32_MAX) {
+			*op = sadv (&ops);
+		}
+		if (*op != UT32_MAX) {
+			free (ops.mnemonic);
+			return true;
+		}
+	}
 	/* TODO: write tests for this and move out the regsize logic into the mov */
 	if (r_str_startswith (str, "mov")) {
 		*op = mov (&ops);
@@ -3341,8 +3437,6 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = cl (&ops);
 	} else if (r_str_startswith (str, "clz")) {
 		*op = cl (&ops);
-	} else if (str[0] == 'f' && ops.operands_count && ops.operands[0].type == ARM_FP) {
-		*op = fscalar (&ops, str);
 	} else if (r_str_startswith (str, "ccmn")) {
 		*op = ccmn (&ops, str);
 	} else if (r_str_startswith (str, "csel")) {
