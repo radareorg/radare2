@@ -3350,10 +3350,97 @@ static ut32 shiftimm(ArmOp *op, bool scalar) {
 }
 
 // scalar AdvSIMD three-same and long operations on b, h, s and d registers
+/* ARMv8 crypto: AES, SHA-1 and SHA-256 */
+static ut32 vcrypto_op(ArmOp *op) {
+	// form: 0 = vd.16b,vn.16b  1 = vd.4s,vn.4s  2 = vd.4s,vn.4s,vm.4s
+	//       3 = qd,sn,vm.4s    4 = qd,qn,vm.4s  5 = sd,sn
+	static const struct { const char *name; ut32 base; int form; } ct[] = {
+		{ "aese",      0x4e284800, 0 },
+		{ "aesd",      0x4e285800, 0 },
+		{ "aesmc",     0x4e286800, 0 },
+		{ "aesimc",    0x4e287800, 0 },
+		{ "sha1c",     0x5e000000, 3 },
+		{ "sha1p",     0x5e001000, 3 },
+		{ "sha1m",     0x5e002000, 3 },
+		{ "sha1su0",   0x5e003000, 2 },
+		{ "sha256h",   0x5e004000, 4 },
+		{ "sha256h2",  0x5e005000, 4 },
+		{ "sha256su1", 0x5e006000, 2 },
+		{ "sha1h",     0x5e280800, 5 },
+		{ "sha1su1",   0x5e281800, 1 },
+		{ "sha256su0", 0x5e282800, 1 },
+	};
+	int i, form = -1, nops;
+	ut32 base = 0;
+	for (i = 0; i < (int)(sizeof (ct) / sizeof (ct[0])); i++) {
+		if (!strcmp (op->mnemonic, ct[i].name)) {
+			base = ct[i].base;
+			form = ct[i].form;
+			break;
+		}
+	}
+	if (form < 0) {
+		return UT32_MAX;
+	}
+	nops = (form == 0 || form == 1 || form == 5)? 2: 3;
+	if (op->operands_count != nops) {
+		return UT32_MAX;
+	}
+	Operand *d = &op->operands[0], *n = &op->operands[1], *m3 = &op->operands[2];
+	if (d->type != ARM_FP || n->type != ARM_FP) {
+		return UT32_MAX;
+	}
+	switch (form) {
+	case 0: /* vd.16b, vn.16b */
+		if (!(d->reg_type & ARM_SIMD) || d->sp_val != 8 || !(n->reg_type & ARM_SIMD) || n->sp_val != 8) {
+			return UT32_MAX;
+		}
+		return r_swap_ut32 (base | ((n->reg & 31) << 5) | (d->reg & 31));
+	case 1: /* vd.4s, vn.4s */
+		if (!(d->reg_type & ARM_SIMD) || d->sp_val != 10 || !(n->reg_type & ARM_SIMD) || n->sp_val != 10) {
+			return UT32_MAX;
+		}
+		return r_swap_ut32 (base | ((n->reg & 31) << 5) | (d->reg & 31));
+	case 2: /* vd.4s, vn.4s, vm.4s */
+		if (!(d->reg_type & ARM_SIMD) || d->sp_val != 10 || !(n->reg_type & ARM_SIMD) || n->sp_val != 10 || \
+			m3->type != ARM_FP || !(m3->reg_type & ARM_SIMD) || m3->sp_val != 10) {
+			return UT32_MAX;
+		}
+		return r_swap_ut32 (base | ((m3->reg & 31) << 16) | ((n->reg & 31) << 5) | (d->reg & 31));
+	case 3: /* qd, sn, vm.4s */
+		if ((d->reg_type & (ARM_REG128 | ARM_SIMD)) != ARM_REG128 || \
+			(n->reg_type & (ARM_REG32 | ARM_SIMD)) != ARM_REG32 || \
+			m3->type != ARM_FP || !(m3->reg_type & ARM_SIMD) || m3->sp_val != 10) {
+			return UT32_MAX;
+		}
+		return r_swap_ut32 (base | ((m3->reg & 31) << 16) | ((n->reg & 31) << 5) | (d->reg & 31));
+	case 4: /* qd, qn, vm.4s */
+		if ((d->reg_type & (ARM_REG128 | ARM_SIMD)) != ARM_REG128 || \
+			(n->reg_type & (ARM_REG128 | ARM_SIMD)) != ARM_REG128 || \
+			m3->type != ARM_FP || !(m3->reg_type & ARM_SIMD) || m3->sp_val != 10) {
+			return UT32_MAX;
+		}
+		return r_swap_ut32 (base | ((m3->reg & 31) << 16) | ((n->reg & 31) << 5) | (d->reg & 31));
+	case 5: /* sd, sn */
+		if ((d->reg_type & (ARM_REG32 | ARM_SIMD)) != ARM_REG32 || \
+			(n->reg_type & (ARM_REG32 | ARM_SIMD)) != ARM_REG32) {
+			return UT32_MAX;
+		}
+		return r_swap_ut32 (base | ((n->reg & 31) << 5) | (d->reg & 31));
+	}
+	return UT32_MAX;
+}
+
 static ut32 sadv(ArmOp *op) {
 	const char *m = op->mnemonic;
 	if (op->operands_count < 2 || op->operands[0].type != ARM_FP || (op->operands[0].reg_type & ARM_SIMD)) {
 		return UT32_MAX;
+	}
+	{
+		ut32 r = vcrypto_op (op);
+		if (r != UT32_MAX) {
+			return r;
+		}
 	}
 	Operand *d = &op->operands[0], *n = &op->operands[1];
 	int sz = (d->reg_type & ARM_REG8)? 0: (d->reg_type & ARM_REG16)? 1: (d->reg_type & ARM_REG32)? 2: (d->reg_type & ARM_REG64)? 3: -1;
@@ -3861,6 +3948,10 @@ static ut32 vsimd(ArmOp *op, const char *str) {
 			return r;
 		}
 		r = vlong_op (op);
+		if (r != UT32_MAX) {
+			return r;
+		}
+		r = vcrypto_op (op);
 		if (r != UT32_MAX) {
 			return r;
 		}
