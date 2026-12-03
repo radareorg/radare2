@@ -1320,10 +1320,26 @@ static ut32 vmodi_op(ArmOp *op, const char *str) {
 		if (!comma) {
 			return UT32_MAX;
 		}
+		const char *ftok = comma + 1;
+		while (isspace ((ut8)*ftok)) {
+			ftok++;
+		}
+		if (*ftok == '#') {
+			ftok++;
+		}
+		while (isspace ((ut8)*ftok)) {
+			ftok++;
+		}
 		char *end = NULL;
-		double dv = strtod (comma + 1, &end);
-		if (end == comma + 1) {
+		double dv = strtod (ftok, &end);
+		if (end == ftok) {
 			return UT32_MAX;
+		}
+		while (isspace ((ut8)*end)) {
+			end++;
+		}
+		if (*end) {
+			return UT32_MAX; // trailing junk after the float
 		}
 		int best = -1, i;
 		for (i = 0; i < 256; i++) {
