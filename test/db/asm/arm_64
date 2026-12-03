@@ -976,3 +976,53 @@ ad "ldr w3, 0x1100" 03080018 0x1000
 ad "ldr x3, 0x1100" 03080058 0x1000
 ad "ldr x3, 0xf00" 03f8ff58 0x1000
 ad "ldr x30, 0xffffc" feff7f58 0x0
+ad "ldr h6, [x28, w18, uxtw 1]" 865b727c
+ad "str h0, [x30, 0xb0]" c063017d
+ad "ldr s0, [x0]" 000040bd
+ad "ldr d1, [x2, 0x100]" 418040fd
+ad "ldr q3, [x4, 0x40]" 8310c03d
+ad "str b5, [x6, x7]" c568273c
+ad "ldr s8, [x9, w10, uxtw 2]" 28596abc
+ad "ldr d11, [x12, x13, lsl 3]" 8b796dfc
+ad "str q14, [x15, w16, sxtw 4]" eed9b03c
+ad "str x3, [x6, w29, uxtw 3]" c3583df8
+ad "ldr x1, [x2, w3, uxtw 3]" 415863f8
+ad "ldr w1, [x2, w3, uxtw 2]" 415863b8
+ad "ldr x1, [x2, w3, sxtw 3]" 41d863f8
+ad "ldnp x1, x2, [x3]" 610840a8
+ad "stnp s1, s2, [x3, 0x20]" 6108042c
+ad "ldnp d4, d5, [x6, -0x40]" c4147c6c
+ad "stnp q7, q8, [x9, 0x40]" 272102ac
+ad "stgp x8, x10, [x27, 0xd0]" 68ab0669
+ad "stgp x1, x2, [x3, 0x0]" 61080069
+ad "prfm pldl1keep, [sp, 0x29f0]" e0fb94f9
+ad "prfm plil1keep, [x1]" 280080f9
+ad "prfm pstl3strm, [x2, x3]" 5568a3f8
+ad "prfm plil2strm, [x4, w5, uxtw 3]" 8b58a5f8
+ad "stlur w0, [x1, -5]" 20b01f99
+ad "stlur x2, [x3, 0x10]" 620001d9
+ad "stlurb w9, [x10]" 49010019
+ad "stlurh w11, [x12, 8]" 8b810059
+ad "ldapur w8, [x9, -0x10]" 28015f99
+ad "ldapurb w6, [x7, 1]" e6104019
+ad "ldapurh w4, [x5]" a4004059
+ad "ldapur x1, [x2]" 410040d9
+ad "ldur d11, [x5, -0x7b]" ab5058fc
+ad "stur s1, [x2, 0x7f]" 41f007bc
+ad "ldur q3, [x4, -1]" 83f0df3c
+ad "csinv w7, w4, w22, le" 87d0965a
+ad "csinc x1, x2, x3, eq" 4104839a
+ad "csinc w0, w1, w2, hs" 2024821a
+ad "csneg w5, w6, w7, mi" c544875a
+ad "csinv x8, x9, x10, nv" 28f18ada
+ad "cinc w0, w1, le" 20c4811a
+ad "cinv x2, x3, eq" 621083da
+ad "cneg w4, w5, pl" a444855a
+ad "extr w19, w21, w22, 0xe" b33a9613
+ad "extr x1, x2, x3, 0x20" 4180c393
+ad "ror w0, w1, 5" 20148113
+ad "ror x6, x7, 0x3f" e6fcc793
+ad "ldr q11, 0xa40" 0b52009c 0x0
+ad "ldr s0, 0x100" 0008001c 0x0
+ad "ldr d2, 0x200" 0210005c 0x0
+ad "prfm pldl1keep, 0xa40" 005200d8 0x0
