@@ -55,7 +55,11 @@ static void opex(RStrBuf *buf, csh handle, cs_insn *insn) {
 #define CSINC SYSZ
 #define CSINC_MODE CS_MODE_BIG_ENDIAN
 #include "../capstone.inc.c"
+// the assembler reads the opcode table of the s390_gnu plugin (GPL), so it is only
+// built when the build defines R_ARCH_S390_ASM=1 because that plugin is part of it
+#if R_ARCH_S390_ASM
 #include "s390ass.inc.c"
+#endif
 
 static char *mnemonics(RArchSession *s, int id, bool json) {
 	CapstonePluginData *cpd = (CapstonePluginData*)s->data;
@@ -371,6 +375,7 @@ static RList *preludes(RArchSession *as) {
 	return l;
 }
 
+#if R_ARCH_S390_ASM
 static bool s390_encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
 	R_RETURN_VAL_IF_FAIL (s && op, false);
 	ut8 buf[8] = {0};
@@ -381,6 +386,7 @@ static bool s390_encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
 	r_anal_op_set_bytes (op, op->addr, buf, len);
 	return true;
 }
+#endif
 
 const RArchPlugin r_arch_plugin_s390_cs = {
 	.meta = {
@@ -391,7 +397,9 @@ const RArchPlugin r_arch_plugin_s390_cs = {
 	},
 	.arch = "s390",
 	.bits = R_SYS_BITS_PACK2 (32, 64), // it's actually 31
+#if R_ARCH_S390_ASM
 	.encode = s390_encode,
+#endif
 	.decode = decode,
 	.info = archinfo,
 	.regs = regs,
