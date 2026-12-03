@@ -2833,3 +2833,115 @@ a "mrs x2, s2_2_c14_c15_6" c2ef32d5
 a "msr s2_2_c14_c15_6, x2" c2ef12d5
 a "mrs x11, s0_1_c11_c12_5" abbc21d5
 a "msr s0_1_c11_c12_5, x11" abbc01d5
+a "ldadd w1, w2, [x3]" 620021b8
+a "ldadd x1, x2, [x3]" 620021f8
+a "ldadda w4, w5, [x6]" c500a4b8
+a "ldaddl x7, x8, [x9]" 280167f8
+a "ldaddal w10, w11, [x12]" 8b01eab8
+a "ldaddal x15, x16, [sp]" f003eff8
+a "ldaddb w1, w2, [x3]" 62002138
+a "ldaddab w30, w25, [x9]" 3901be38
+a "ldaddlb w5, w6, [x7]" e6006538
+a "ldaddalb w8, w9, [x10]" 4901e838
+a "ldaddh w1, w2, [x3]" 62002178
+a "ldaddah w11, w12, [x13]" ac01ab78
+a "ldaddlh w14, w15, [x16]" 0f026e78
+a "ldaddalh w17, w18, [x19]" 7202f178
+a "ldclr w1, w2, [x3]" 621021b8
+a "ldclra x4, x5, [x6]" c510a4f8
+a "ldclrl w7, w8, [sp]" e81367b8
+a "ldclral x9, x10, [x11]" 6a11e9f8
+a "ldclrb w12, w13, [x14]" cd112c38
+a "ldclrah w15, w16, [x17]" 3012af78
+a "ldeor w1, w2, [x3]" 622021b8
+a "ldeora x1, x2, [x3]" 6220a1f8
+a "ldeorl w1, w2, [x3]" 622061b8
+a "ldeoral x1, x2, [x3]" 6220e1f8
+a "ldeorb w1, w2, [x3]" 62202138
+a "ldeorlh w1, w2, [x3]" 62206178
+a "ldset w1, w2, [x3]" 623021b8
+a "ldseta x1, x2, [x3]" 6230a1f8
+a "ldsetl w1, w2, [x3]" 623061b8
+a "ldsetal x1, x2, [x3]" 6230e1f8
+a "ldsetb w1, w2, [x3]" 62302138
+a "ldsetalh w1, w2, [x3]" 6230e178
+a "ldsmax w1, w2, [x3]" 624021b8
+a "ldsmaxa x1, x2, [x3]" 6240a1f8
+a "ldsmaxl w1, w2, [x3]" 624061b8
+a "ldsmaxal x1, x2, [x3]" 6240e1f8
+a "ldsmaxb w1, w2, [x3]" 62402138
+a "ldsmaxab w1, w2, [x3]" 6240a138
+a "ldsmin w1, w2, [x3]" 625021b8
+a "ldsmina x1, x2, [x3]" 6250a1f8
+a "ldsminl w1, w2, [x3]" 625061b8
+a "ldsminal x1, x2, [x3]" 6250e1f8
+a "ldsminh w1, w2, [x3]" 62502178
+a "ldsminlh w1, w2, [x3]" 62506178
+a "ldumax w1, w2, [x3]" 626021b8
+a "ldumaxa x1, x2, [x3]" 6260a1f8
+a "ldumaxl w1, w2, [x3]" 626061b8
+a "ldumaxal x1, x2, [x3]" 6260e1f8
+a "ldumaxb w1, w2, [x3]" 62602138
+a "ldumaxalb w1, w2, [x3]" 6260e138
+a "ldumin w1, w2, [x3]" 627021b8
+a "ldumina x1, x2, [x3]" 6270a1f8
+a "lduminl w1, w2, [x3]" 627061b8
+a "lduminal x1, x2, [x3]" 6270e1f8
+a "lduminh w1, w2, [x3]" 62702178
+a "lduminalh w30, w25, [sp]" f973fe78
+a "ldadd xzr, x1, [x3]" 61003ff8
+a "ldadd wzr, w1, [x3]" 61003fb8
+a "stadd x1, [x3]" 7f0021f8
+a "stadd w1, [x2]" 5f0021b8
+a "stadd x1, [sp]" ff0321f8
+a "staddl w3, [x4]" 9f0063b8
+a "staddl x5, [x6]" df0065f8
+a "staddb w7, [x8]" 1f012738
+a "staddlb w9, [x10]" 5f016938
+a "staddh w11, [x12]" 9f012b78
+a "staddlh w13, [x14]" df016d78
+a "stclr w1, [x2]" 5f1021b8
+a "stclrl x3, [x4]" 9f1063f8
+a "stclrb w5, [x6]" df102538
+a "stclrh w7, [x8]" 1f112778
+a "steor w1, [x2]" 5f2021b8
+a "steorl x3, [x4]" 9f2063f8
+a "steorb w5, [x6]" df202538
+a "steorlh w7, [x8]" 1f216778
+a "stset w1, [x2]" 5f3021b8
+a "stsetl x3, [x4]" 9f3063f8
+a "stsetb w5, [x6]" df302538
+a "stsetlh w7, [x8]" 1f316778
+a "stsmax w1, [x2]" 5f4021b8
+a "stsmaxl x3, [x4]" 9f4063f8
+a "stsmaxb w5, [x6]" df402538
+a "stsmaxlh w7, [x8]" 1f416778
+a "stsmin w1, [x2]" 5f5021b8
+a "stsminl x3, [x4]" 9f5063f8
+a "stsminh w5, [x6]" df502578
+a "stsminlb w7, [x8]" 1f516738
+a "stumax w1, [x2]" 5f6021b8
+a "stumaxl x3, [x4]" 9f6063f8
+a "stumaxb w5, [x6]" df602538
+a "stumaxlh w7, [x8]" 1f616778
+a "stumin w1, [x2]" 5f7021b8
+a "stuminl x3, [x4]" 9f7063f8
+a "stuminh w5, [x6]" df702578
+a "stuminlb w7, [x8]" 1f716738
+a "cas w1, w2, [x3]" 627ca188
+a "cas x1, x2, [x3]" 627ca1c8
+a "casa w4, w5, [x6]" c57ce488
+a "casl x7, x8, [sp]" e8ffa7c8
+a "casal w9, w10, [x11]" 6afde988
+a "casal x1, x2, [sp]" e2ffe1c8
+a "casb w1, w2, [x3]" 627ca108
+a "casab w4, w5, [x6]" c57ce408
+a "caslb w1, w2, [x3]" 62fca108
+a "casalb w7, w8, [x9]" 28fde708
+a "cash w1, w2, [x3]" 627ca148
+a "casah w10, w11, [x12]" 8b7dea48
+a "caslh w13, w14, [x15]" eefdad48
+a "casalh w16, w17, [x18]" 51fef048
+a "cas wzr, w1, [x2]" 417cbf88
+a "cas x1, xzr, [x2]" 5f7ca1c8
+a "cas wzr, wzr, [sp]" ff7fbf88
