@@ -600,6 +600,7 @@ R_API RConfigNode* r_config_set_i(RConfig *cfg, const char *name, const ut64 i) 
 	char buf[128], *ov = NULL;
 	R_RETURN_VAL_IF_FAIL (cfg && name, NULL);
 	RConfigNode *node = r_config_node_get (cfg, name);
+	const ut64 oi = node? node->i_value: 0;
 	R_DIRTY_SET (cfg);
 	if (node) {
 		if (r_config_node_is_ro (node)) {
@@ -635,7 +636,6 @@ R_API RConfigNode* r_config_set_i(RConfig *cfg, const char *name, const ut64 i) 
 	}
 
 	if (node && node->setter) {
-		ut64 oi = node->i_value;
 		int ret = node->setter (cfg->user, node);
 		if (!ret) {
 			node->i_value = oi;
