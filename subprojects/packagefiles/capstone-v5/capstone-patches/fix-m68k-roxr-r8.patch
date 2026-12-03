@@ -1,0 +1,13 @@
+diff --git a/arch/M68K/M68KDisassembler.c b/arch/M68K/M68KDisassembler.c
+index e0a712a..3b97b05 100644
+--- a/arch/M68K/M68KDisassembler.c
++++ b/arch/M68K/M68KDisassembler.c
+@@ -3017,7 +3017,7 @@ static void d68000_roxr_s_32(m68k_info *info)
+ 
+ static void d68000_roxr_r_8(m68k_info *info)
+ {
+-	build_3bit_d(info, M68K_INS_ROXR, 4);
++	build_r(info, M68K_INS_ROXR, 1);
+ }
+ 
+ static void d68000_roxr_r_16(m68k_info *info)
