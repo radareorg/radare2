@@ -2,7 +2,6 @@
 
 #include <r_arch.h>
 #include <capstone/capstone.h>
-#include "m68kass.inc.c"
 
 #ifdef CAPSTONE_M68K_H
 #define CAPSTONE_HAS_M68K 1
@@ -18,8 +17,7 @@
 #if CAPSTONE_HAS_M68K
 #include <capstone/m68k.h>
 
-// MOVE can encode two indexed operands with long base and outer displacements.
-#define M68K_MAX_OP_SIZE 22
+#include "m68kass.inc.c"
 
 // https://www.mrc.uidaho.edu/mrc/people/jff/digital/M68Kir.html
 
@@ -1040,18 +1038,6 @@ static bool fini(RArchSession *s) {
 		R_FREE (s->data);
 	}
 	return true;
-}
-
-static bool encode(RArchSession *s, RAnalOp *op, ut32 mask) {
-	R_RETURN_VAL_IF_FAIL (s->data, false);
-	// PluginData *pd = s->data;
-	ut8 data[32] = {0};
-	const int len = m68kass (op->mnemonic, data, sizeof (data));
-	if (len > 0) {
-		r_anal_op_set_bytes (op, op->addr, data, len);
-		return true;
-	}
-	return false;
 }
 
 const RArchPlugin r_arch_plugin_m68k_cs = {
