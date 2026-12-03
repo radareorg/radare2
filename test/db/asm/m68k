@@ -57,3 +57,12 @@ ad "move.w sr, d0" 40c0
 ad "move.w d0, ccr" 44c0
 ad "move usp, a0" 4e68
 ad "move a0, usp" 4e60
+ad "move.l a4, ([0xdc17, a6], a1.w * 4, 0xcc8d)" 2d8c9526dc17cc8d
+ad "sub.b ([0x47cc], 0xdb43), d7" 9e3001e247ccdb43
+ad "chk.w ([a7]), d5" 4bb70151
+ad "divu.w ([0x8258], a4.l * 2, 0x1511), d1" 82f0cba682581511
+ad "add.w d2, ([a4, a1.w], 0xbdd14418)" d5749113bdd14418
+ad "move.w d7, 0xe2554411(a2, d3.w * 4)" 35873530e2554411
+ad "eor.l d6, 0x9463(d4.l * 4)" bdb04da09463
+ad "move.l ([, d3.w * 2], 0x7a894899), 0x3520(a3)" 277033937a8948993520
+ad "btst.l d7, ([], 0x6e56ae47)" 0f3001d36e56ae47
