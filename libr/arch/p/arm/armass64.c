@@ -237,7 +237,7 @@ static inline ut32 encode2regs(ArmOp *op) {
 
 static inline ut32 encode3regs(ArmOp *op) {
 	ut32 data = 0;
-	int r2 = op->operands[2].reg & 7;
+	int r2 = op->operands[2].reg & 0x1f;
 	data |= encode2regs (op);
 	data |= (r2 << 8);
 	return data;
@@ -2688,6 +2688,7 @@ static ut32 addg(ArmOp *op) {
 	if (!is_valid_mte (op)) {
 		return UT32_MAX; // instruction only available on arm64
 	}
+	check_cond (!strcmp (op->mnemonic, "addg")); // addgg is a different (unsupported) instruction
 
 	data = 0x008091;
 
@@ -2705,6 +2706,7 @@ static ut32 subg(ArmOp *op) {
 	if (!is_valid_mte (op)) {
 		return UT32_MAX; // instruction only available on arm64
 	}
+	check_cond (!strcmp (op->mnemonic, "subg")); // subgg is a different (unsupported) instruction
 
 	data = 0x0080d1;
 
