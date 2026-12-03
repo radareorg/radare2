@@ -1048,3 +1048,85 @@ ad "ldxp x1, x2, [x3]" 61087fc8
 ad "ldaxp w4, w5, [x6]" c4947f88
 ad "stxp w9, w10, w11, [x12]" 8a2d2988
 ad "ldxp w13, w14, [sp]" ed3b7f88
+
+a "add v28.8b, v29.8b, v12.8b" bc872c0e
+a "add v11.16b, v30.16b, v6.16b" cb87264e
+a "add v28.4h, v19.4h, v9.4h" 7c86690e
+a "add v5.8h, v2.8h, v25.8h" 4584794e
+a "add v28.2s, v10.2s, v0.2s" 5c85a00e
+a "add v4.4s, v3.4s, v2.4s" 6484a24e
+a "add v12.2d, v15.2d, v1.2d" ec85e14e
+a "sub v29.2d, v20.2d, v28.2d" 9d86fc6e
+a "cmeq v12.2d, v14.2d, v18.2d" cc8df26e
+a "cmgt v31.2d, v0.2d, v5.2d" 1f34e54e
+a "cmhs v29.2d, v17.2d, v26.2d" 3d3efa6e
+a "mul v5.16b, v16.16b, v20.16b" 059e344e
+a "mla v14.8h, v18.8h, v1.8h" 4e96614e
+a "mls v4.4s, v6.4s, v25.4s" c494b96e
+a "pmul v6.16b, v18.16b, v24.16b" 469e386e
+a "uqsub v4.16b, v1.16b, v0.16b" 242c206e
+a "smax v13.8b, v3.8b, v30.8b" 6d643e0e
+a "umin v24.4h, v25.4h, v26.4h" 386f7a2e
+a "sabd v4.2s, v12.2s, v17.2s" 8475b10e
+a "uaba v21.8h, v5.8h, v19.8h" b57c736e
+a "sqadd v21.4s, v0.4s, v26.4s" 150cba4e
+a "sqsub v7.16b, v8.16b, v15.16b" 072d2f4e
+a "ushl v6.4s, v0.4s, v3.4s" 0644a36e
+a "srshl v29.8h, v31.8h, v11.8h" fd576b4e
+a "cmhi v12.2s, v28.2s, v8.2s" 8c37a82e
+a "smaxp v26.8b, v24.8b, v7.8b" 1aa7270e
+a "umaxp v0.4s, v17.4s, v19.4s" 20a6b36e
+a "and v1.8b, v13.8b, v11.8b" a11d2b0e
+a "and v25.16b, v6.16b, v2.16b" d91c224e
+a "orr v9.8b, v13.8b, v28.8b" a91dbc0e
+a "bic v16.16b, v0.16b, v21.16b" 101c754e
+a "orn v18.8b, v24.8b, v4.8b" 121fe40e
+a "eor v4.16b, v5.16b, v13.16b" a41c2d6e
+a "bsl v15.8b, v0.8b, v23.8b" 0f1c772e
+a "bit v23.16b, v29.16b, v8.16b" b71fa86e
+a "bif v30.8b, v8.8b, v24.8b" 1e1df82e
+a "fadd v11.2s, v9.2s, v19.2s" 2bd5330e
+a "fadd v14.4s, v15.4s, v12.4s" eed52c4e
+a "fadd v10.2d, v12.2d, v24.2d" 8ad5784e
+a "fmul v30.4s, v5.4s, v26.4s" bedc3a6e
+a "fdiv v3.2d, v6.2d, v2.2d" c3fc626e
+a "fmla v16.4s, v15.4s, v25.4s" f0cd394e
+a "fmax v16.2s, v26.2s, v31.2s" 50f73f0e
+a "fcmeq v18.4s, v11.4s, v4.4s" 72e5244e
+a "facge v8.2d, v14.2d, v30.2d" c8ed7e6e
+a "fmaxnmp v4.4s, v17.4s, v13.4s" 24c62d6e
+a "mov v0.8b, v1.8b" 201ca10e
+a "mov v17.16b, v23.16b" f11eb74e
+a "mov v2.h[2], v30.h[7]" c2770a6e
+a "ins v3.s[1], v4.s[2]" 83440c6e
+a "mov v5.d[1], v6.d[0]" c504186e
+a "addp v25.2d, v26.2d, v13.2d" 59bfed4e
+a "fminnm v16.2s, v18.2s, v11.2s" 50c6ab0e
+a "fminnm v14.4s, v9.4s, v11.4s" 2ec5ab4e
+a "fminnm v8.2d, v4.2d, v13.2d" 88c4ed4e
+a "fmls v18.4s, v1.4s, v27.4s" 32ccbb4e
+a "fmls v8.2d, v0.2d, v17.2d" 08ccf14e
+a "fsub v9.2s, v5.2s, v16.2s" a9d4b00e
+a "fsub v28.2d, v27.2d, v8.2d" 7cd7e84e
+a "fmin v16.4s, v22.4s, v14.4s" d0f6ae4e
+a "fmin v31.2d, v27.2d, v23.2d" 7ff7f74e
+a "frsqrts v27.2s, v20.2s, v7.2s" 9bfea70e
+a "frsqrts v22.2d, v16.2d, v28.2d" 16fefc4e
+a "fminnmp v8.4s, v28.4s, v11.4s" 88c7ab6e
+a "fabd v18.2s, v12.2s, v11.2s" 92d5ab2e
+a "fabd v22.2d, v16.2d, v23.2d" 16d6f76e
+a "fcmgt v29.4s, v16.4s, v17.4s" 1de6b16e
+a "fcmgt v25.2d, v8.2d, v31.2d" 19e5ff6e
+a "facgt v15.2d, v12.2d, v23.2d" 8fedf76e
+a "fminp v8.4s, v4.4s, v27.4s" 88f4bb6e
+a "sqdmulh v29.4h, v24.4h, v0.4h" 1db7600e
+a "sqdmulh v27.8h, v2.8h, v14.8h" 5bb46e4e
+a "sqdmulh v9.2s, v31.2s, v28.2s" e9b7bc0e
+a "sqdmulh v16.4s, v10.4s, v26.4s" 50b5ba4e
+a "sqrdmulh v16.8h, v22.8h, v12.8h" d0b66c6e
+a "sqrdmulh v23.4s, v8.4s, v15.4s" 17b5af6e
+a "uqsub v31.2d, v13.2d, v2.2d" bf2de26e
+a "sqadd v2.2d, v22.2d, v21.2d" c20ef54e
+a "ushl v11.2d, v18.2d, v12.2d" 4b46ec6e
+a "sqrshl v10.2d, v7.2d, v14.2d" ea5cee4e
+a "uqshl v10.2d, v4.2d, v27.2d" 8a4cfb6e
