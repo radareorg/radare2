@@ -3525,6 +3525,8 @@ static ut32 vacross_op(ArmOp *op) {
 	return r_swap_ut32 ((q << 30) | (at[i].u << 29) | 0x0e300800 | (ts << 22) | (at[i].opc << 12) | ((n->reg & 31) << 5) | (d->reg & 31));
 }
 
+static ut32 vsm34_op(ArmOp *op);
+
 static ut32 sadv(ArmOp *op) {
 	const char *m = op->mnemonic;
 	if (op->operands_count < 2 || op->operands[0].type != ARM_FP || (op->operands[0].reg_type & ARM_SIMD)) {
@@ -3536,6 +3538,10 @@ static ut32 sadv(ArmOp *op) {
 			return r;
 		}
 		r = vacross_op (op);
+		if (r != UT32_MAX) {
+			return r;
+		}
+		r = vsm34_op (op);
 		if (r != UT32_MAX) {
 			return r;
 		}
@@ -4100,6 +4106,94 @@ static ut32 vfmlal_op(ArmOp *op) {
 	return r_swap_ut32 (base | (q << 30) | ((m3->reg & 31) << 16) | ((n->reg & 31) << 5) | (d->reg & 31));
 }
 
+/* ARMv8.2+ crypto extensions: SM3, SM4, SHA3/SHA-512, eor3/bcax, xar */
+static ut32 vsm34_op(ArmOp *op) {
+	// form: 0 = vd.T,vn.T  1 = vd.T,vn.T,vm.T  2 = qd,qn,vm.2d  3 = vd.4s,vn.4s,vm.s[i]
+	//       4 = vd.T,vn.T,vm.T,va.T  5 = vd.2d,vn.2d,vm.2d,#imm6
+	static const struct { const char *name; ut32 base; int form; int spv; } st[] = {
+		{ "sm4e",      0xcec08400, 0, 10 },
+		{ "sha512su0", 0xcec08000, 0, 11 },
+		{ "sm4ekey",   0xce60c800, 1, 10 },
+		{ "sm3partw1", 0xce60c000, 1, 10 },
+		{ "sm3partw2", 0xce60c400, 1, 10 },
+		{ "sha512su1", 0xce608800, 1, 11 },
+		{ "rax1",      0xce608c00, 1, 11 },
+		{ "sha512h",   0xce608000, 2, 0 },
+		{ "sha512h2",  0xce608400, 2, 0 },
+		{ "sm3tt1a",   0xce408000, 3, 0 },
+		{ "sm3tt1b",   0xce408400, 3, 0 },
+		{ "sm3tt2a",   0xce408800, 3, 0 },
+		{ "sm3tt2b",   0xce408c00, 3, 0 },
+		{ "sm3ss1",    0xce400000, 4, 10 },
+		{ "eor3",      0xce000000, 4, 8 },
+		{ "bcax",      0xce200000, 4, 8 },
+		{ "xar",       0xce800000, 5, 0 },
+	};
+	int i, form = -1, spv = 0;
+	ut32 base = 0;
+	for (i = 0; i < (int)(sizeof (st) / sizeof (st[0])); i++) {
+		if (!strcmp (op->mnemonic, st[i].name)) {
+			base = st[i].base;
+			form = st[i].form;
+			spv = st[i].spv;
+			break;
+		}
+	}
+	if (form < 0) {
+		return UT32_MAX;
+	}
+	int nops = (form == 0)? 2: (form <= 3)? 3: 4;
+	if (op->operands_count != nops) {
+		return UT32_MAX;
+	}
+	Operand *d = &op->operands[0], *n = &op->operands[1], *m3 = &op->operands[2], *a = &op->operands[3];
+	if (d->type != ARM_FP || n->type != ARM_FP) {
+		return UT32_MAX;
+	}
+	if (form == 2) {
+		if ((d->reg_type & (ARM_REG128 | ARM_SIMD)) != ARM_REG128 || \
+			(n->reg_type & (ARM_REG128 | ARM_SIMD)) != ARM_REG128 || \
+			m3->type != ARM_FP || !(m3->reg_type & ARM_SIMD) || m3->sp_val != 11) {
+			return UT32_MAX;
+		}
+		return r_swap_ut32 (base | ((m3->reg & 31) << 16) | ((n->reg & 31) << 5) | (d->reg & 31));
+	}
+	if (form == 3) {
+		if (!(d->reg_type & ARM_SIMD) || d->sp_val != 10 || !(n->reg_type & ARM_SIMD) || n->sp_val != 10 || \
+			m3->type != ARM_FP || !(m3->reg_type & ARM_SIMD) || !(m3->sp_val & 0x8000) || \
+			(m3->sp_val & 3) != 2 || ((m3->sp_val >> 2) & 0xf) > 3) {
+			return UT32_MAX;
+		}
+		int idx = (m3->sp_val >> 2) & 0xf;
+		return r_swap_ut32 (base | ((m3->reg & 31) << 16) | (idx << 12) | ((n->reg & 31) << 5) | (d->reg & 31));
+	}
+	if (form == 5) {
+		if (!(d->reg_type & ARM_SIMD) || d->sp_val != 11 || !(n->reg_type & ARM_SIMD) || n->sp_val != 11 || \
+			m3->type != ARM_FP || !(m3->reg_type & ARM_SIMD) || m3->sp_val != 11 || \
+			a->type != ARM_CONSTANT || a->immediate > 63) {
+			return UT32_MAX;
+		}
+		return r_swap_ut32 (base | ((m3->reg & 31) << 16) | ((a->immediate & 63) << 10) | ((n->reg & 31) << 5) | (d->reg & 31));
+	}
+	if (!(d->reg_type & ARM_SIMD) || d->sp_val != spv || !(n->reg_type & ARM_SIMD) || n->sp_val != spv) {
+		return UT32_MAX;
+	}
+	if (form == 0) {
+		return r_swap_ut32 (base | ((n->reg & 31) << 5) | (d->reg & 31));
+	}
+	if (m3->type != ARM_FP || !(m3->reg_type & ARM_SIMD) || m3->sp_val != spv) {
+		return UT32_MAX;
+	}
+	if (form == 1) {
+		return r_swap_ut32 (base | ((m3->reg & 31) << 16) | ((n->reg & 31) << 5) | (d->reg & 31));
+	}
+	/* form 4 */
+	if (a->type != ARM_FP || !(a->reg_type & ARM_SIMD) || a->sp_val != spv) {
+		return UT32_MAX;
+	}
+	return r_swap_ut32 (base | ((m3->reg & 31) << 16) | ((a->reg & 31) << 10) | ((n->reg & 31) << 5) | (d->reg & 31));
+}
+
 static ut32 vsimd(ArmOp *op, const char *str) {
 	const char *m = op->mnemonic;
 	if (op->operands_count >= 2 && op->operands[1].type == ARM_CONSTANT) {
@@ -4130,6 +4224,10 @@ static ut32 vsimd(ArmOp *op, const char *str) {
 			return r;
 		}
 		r = vfmlal_op (op);
+		if (r != UT32_MAX) {
+			return r;
+		}
+		r = vsm34_op (op);
 		if (r != UT32_MAX) {
 			return r;
 		}
