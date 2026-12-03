@@ -1872,18 +1872,24 @@ static ut32 ext_op(ArmOp *op) {
 // scvtf and ucvtf fd, wn/xn, #fbits: scalar convert to fixed-point from integer
 static ut32 fcvtfix_op(ArmOp *op) {
 	ut32 data = UT32_MAX;
-	check_cond (op->operands_count == 3);
-	check_cond (op->operands[0].type == ARM_FP && (op->operands[0].reg_type & (ARM_REG32 | ARM_REG64)));
+	check_cond (op->operands_count == 2 || op->operands_count == 3);
+	check_cond (op->operands[0].type == ARM_FP && (op->operands[0].reg_type & (ARM_REG16 | ARM_REG32 | ARM_REG64)));
 	check_cond (op->operands[1].type == ARM_GPR && (op->operands[1].reg_type & (ARM_REG32 | ARM_REG64)));
-	check_cond (op->operands[2].type == ARM_CONSTANT);
 	int sf = (op->operands[1].reg_type & ARM_REG64)? 1: 0;
-	int ftype = (op->operands[0].reg_type & ARM_REG64)? 1: 0;
-	st64 fbits = (st64)op->operands[2].immediate;
-	check_cond (fbits >= 1 && fbits <= (sf? 64: 32));
+	int ftype = (op->operands[0].reg_type & ARM_REG64)? 1: (op->operands[0].reg_type & ARM_REG16)? 3: 0;
 	int u = op->mnemonic[0] == 'u'? 1: 0;
-	ut32 scale = 64 - fbits;
-	ut32 insn = 0x1e020000 | ((ut32)sf << 31) | ((ut32)ftype << 22) | ((ut32)u << 16);
-	insn |= scale << 10 | (op->operands[1].reg & 0x1f) << 5 | (op->operands[0].reg & 0x1f);
+	ut32 insn;
+	if (op->operands_count == 3) {
+		check_cond (op->operands[2].type == ARM_CONSTANT);
+		st64 fbits = (st64)op->operands[2].immediate;
+		check_cond (fbits >= 1 && fbits <= (sf? 64: 32));
+		ut32 scale = 64 - fbits;
+		insn = 0x1e020000 | ((ut32)sf << 31) | ((ut32)ftype << 22) | ((ut32)u << 16);
+		insn |= scale << 10;
+	} else {
+		insn = 0x1e200000 | ((ut32)sf << 31) | ((ut32)ftype << 22) | ((ut32)(2 + u) << 16);
+	}
+	insn |= (op->operands[1].reg & 0x1f) << 5 | (op->operands[0].reg & 0x1f);
 	return r_swap_ut32 (insn);
 }
 
@@ -3371,6 +3377,12 @@ static ut32 v2misc_op(ArmOp *op) {
 		{ "frinti", 1, 0x19, 5, 1, 1 },
 		{ "frint64z", 0, 0x1f, 5, 0, 0 }, { "frint64x", 1, 0x1f, 5, 0, 0 },
 		{ "frecpe", 0, 0x1d, 6, 1, 1 }, { "frsqrte", 1, 0x1d, 6, 1, 1 },
+		{ "fcvtns", 0, 0x1a, 6, 0, 1 }, { "fcvtnu", 1, 0x1a, 6, 0, 1 },
+		{ "fcvtps", 0, 0x1a, 6, 1, 1 }, { "fcvtpu", 1, 0x1a, 6, 1, 1 },
+		{ "fcvtms", 0, 0x1b, 6, 0, 1 }, { "fcvtmu", 1, 0x1b, 6, 0, 1 },
+		{ "fcvtzs", 0, 0x1b, 6, 1, 1 }, { "fcvtzu", 1, 0x1b, 6, 1, 1 },
+		{ "fcvtas", 0, 0x1c, 6, 0, 1 }, { "fcvtau", 1, 0x1c, 6, 0, 1 },
+		{ "scvtf", 0, 0x1d, 6, 0, 1 }, { "ucvtf", 1, 0x1d, 6, 0, 1 },
 		{ NULL, 0, 0, 0, 0, 0 },
 	};
 	ut32 data = UT32_MAX;
@@ -3425,13 +3437,13 @@ static ut32 v2misc_op(ArmOp *op) {
 		if (m2[i].mode == 6) {
 			if (d->reg_type & ARM_REG16) {
 				check_cond (m2[i].f16);
-				sz = 3;
+				sz = (m2[i].fixsz << 1) | 1;
 				extra = 0x3 << 19;
 			} else if (d->reg_type & ARM_REG32) {
-				sz = 2;
+				sz = m2[i].fixsz << 1;
 			} else {
 				check_cond (d->reg_type & ARM_REG64);
-				sz = 3;
+				sz = (m2[i].fixsz << 1) | 1;
 			}
 		} else if (m2[i].mode == 1) {
 			check_cond (d->reg_type & ARM_REG64);
@@ -5153,8 +5165,7 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = ngc (&ops);
 	} else if (r_str_startswith (str, "rev")) {
 		*op = rev (&ops);
-	} else if (R_STR_STARTSWITH_ANY (str, "abs ", "neg v", "neg d", "cls v", "clz v", "cnt v", "not v", "mvn v", "rbit v", "urecpe ", "ursqrte ", "suqadd ", "usqadd ", "frecpe ", "frsqrte ")) {
-		*op = v2misc_op (&ops);
+	} else if (R_STR_STARTSWITH_ANY (str, "abs ", "neg v", "neg d", "cls v", "clz v", "cnt v", "not v", "mvn v", "rbit v", "urecpe ", "ursqrte ", "suqadd ", "usqadd ", "frecpe ", "frsqrte ", "fcvtas ", "fcvtau ", "fcvtms ", "fcvtmu ", "fcvtns ", "fcvtnu ", "fcvtps ", "fcvtpu ", "fcvtzs ", "fcvtzu ", "scvtf ", "ucvtf ") && (*op = v2misc_op (&ops)) != UT32_MAX) {
 	} else if (r_str_startswith (str, "mvn")) {
 		*op = op_mvn (&ops);
 	} else if (r_str_startswith (str, "rbit")) {
