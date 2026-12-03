@@ -144,6 +144,9 @@ print_insn_shx (bfd_vma memaddr, struct disassemble_info *info)
 	      rm = (nibs[n] & 0x3);
 	      break;
 	    case REG_B:
+	      if (!(nibs[n] & 0x8)) {
+		      goto fail;
+	      }
 	      rb = nibs[n] & 0x07;
 	      break;
 	    case REG_N_D:
