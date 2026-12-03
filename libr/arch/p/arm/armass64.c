@@ -3356,13 +3356,22 @@ static const V3Same v3same[] = {
    size field; mode 3: vector S only (urecpe/ursqrte); mode 4: mode 1 plus all
    scalar sizes (suqadd/usqadd) */
 static ut32 v2misc_op(ArmOp *op) {
-	static const struct { const char *name; ut32 U, opc; int mode, fixsz; } m2[] = {
-		{ "abs", 0, 0xb, 1, 0 }, { "neg", 1, 0xb, 1, 0 },
-		{ "cls", 0, 0x4, 0, 0 }, { "clz", 1, 0x4, 0, 0 },
-		{ "cnt", 0, 0x5, 2, 0 }, { "not", 1, 0x5, 2, 0 },
-		{ "mvn", 1, 0x5, 2, 0 }, { "rbit", 1, 0x5, 2, 1 },
-		{ "urecpe", 0, 0x1c, 3, 0 }, { "ursqrte", 1, 0x1c, 3, 0 },
-		{ "suqadd", 0, 0x3, 4, 0 }, { "usqadd", 1, 0x3, 4, 0 },
+	static const struct { const char *name; ut32 U, opc; int mode, fixsz, f16; } m2[] = {
+		{ "abs", 0, 0xb, 1, 0, 0 }, { "neg", 1, 0xb, 1, 0, 0 },
+		{ "cls", 0, 0x4, 0, 0, 0 }, { "clz", 1, 0x4, 0, 0, 0 },
+		{ "cnt", 0, 0x5, 2, 0, 0 }, { "not", 1, 0x5, 2, 0, 0 },
+		{ "mvn", 1, 0x5, 2, 0, 0 }, { "rbit", 1, 0x5, 2, 1, 0 },
+		{ "urecpe", 0, 0x1c, 3, 0, 0 }, { "ursqrte", 1, 0x1c, 3, 0, 0 },
+		{ "suqadd", 0, 0x3, 4, 0, 0 }, { "usqadd", 1, 0x3, 4, 0, 0 },
+		{ "fabs", 0, 0xf, 5, 1, 1 }, { "fneg", 1, 0xf, 5, 1, 1 },
+		{ "fsqrt", 1, 0x1f, 5, 1, 1 },
+		{ "frintn", 0, 0x18, 5, 0, 1 }, { "frintp", 0, 0x18, 5, 1, 1 },
+		{ "frintm", 0, 0x19, 5, 0, 1 }, { "frintz", 0, 0x19, 5, 1, 1 },
+		{ "frinta", 1, 0x18, 5, 0, 1 }, { "frintx", 1, 0x19, 5, 0, 1 },
+		{ "frinti", 1, 0x19, 5, 1, 1 },
+		{ "frint64z", 0, 0x1f, 5, 0, 0 }, { "frint64x", 1, 0x1f, 5, 0, 0 },
+		{ "frecpe", 0, 0x1d, 6, 1, 1 }, { "frsqrte", 1, 0x1d, 6, 1, 1 },
+		{ NULL, 0, 0, 0, 0, 0 },
 	};
 	ut32 data = UT32_MAX;
 	check_cond (op->operands_count == 2);
@@ -3373,6 +3382,7 @@ static ut32 v2misc_op(ArmOp *op) {
 	}
 	check_cond (m2[i].name);
 	ut32 sz;
+	ut32 extra = 0;
 	if (d->reg_type & ARM_SIMD) {
 		check_cond (!(d->sp_val & 0x8000));
 		int size = d->sp_val & 3;
@@ -3390,21 +3400,47 @@ static ut32 v2misc_op(ArmOp *op) {
 			check_cond (size == 2);
 			sz = size;
 			break;
+		case 5:
+		case 6:
+			/* float: size field is {b23, S}; fp16 sets S and bits 20-19 */
+			if (size == 1) {
+				check_cond (m2[i].f16);
+				sz = (m2[i].fixsz << 1) | 1;
+				extra = 0x3 << 19;
+			} else if (size == 2) {
+				sz = m2[i].fixsz << 1;
+			} else {
+				check_cond (size == 3 && q);
+				sz = (m2[i].fixsz << 1) | 1;
+			}
+			break;
 		default:
 			check_cond (size != 3 || q);
 			sz = size;
 			break;
 		}
-		data = (q << 30) | (m2[i].U << 29) | 0x0e200800 | (sz << 22) | (m2[i].opc << 12) | \
+		data = (q << 30) | (m2[i].U << 29) | 0x0e200800 | extra | (sz << 22) | (m2[i].opc << 12) | \
 			((n->reg & 31) << 5) | (d->reg & 31);
 	} else {
-		sz = (d->reg_type & ARM_REG8)? 0: (d->reg_type & ARM_REG16)? 1: (d->reg_type & ARM_REG32)? 2: 3;
-		if (m2[i].mode == 1) {
-			check_cond (sz == 3);
+		if (m2[i].mode == 6) {
+			if (d->reg_type & ARM_REG16) {
+				check_cond (m2[i].f16);
+				sz = 3;
+				extra = 0x3 << 19;
+			} else if (d->reg_type & ARM_REG32) {
+				sz = 2;
+			} else {
+				check_cond (d->reg_type & ARM_REG64);
+				sz = 3;
+			}
+		} else if (m2[i].mode == 1) {
+			check_cond (d->reg_type & ARM_REG64);
+			sz = 3;
 		} else {
 			check_cond (m2[i].mode == 4);
+			sz = (d->reg_type & ARM_REG8)? 0: (d->reg_type & ARM_REG16)? 1: (d->reg_type & ARM_REG32)? 2: 3;
 		}
-		data = 0x5e200800 | (m2[i].U << 29) | (sz << 22) | (m2[i].opc << 12) | \
+		data = 0x5e200800 | (m2[i].U << 29) | extra | (sz << 22) | (m2[i].opc << 12) | \
 			((n->reg & 31) << 5) | (d->reg & 31);
 	}
 	return r_swap_ut32 (data);
@@ -5117,7 +5153,7 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = ngc (&ops);
 	} else if (r_str_startswith (str, "rev")) {
 		*op = rev (&ops);
-	} else if (R_STR_STARTSWITH_ANY (str, "abs ", "neg v", "neg d", "cls v", "clz v", "cnt v", "not v", "mvn v", "rbit v", "urecpe ", "ursqrte ", "suqadd ", "usqadd ")) {
+	} else if (R_STR_STARTSWITH_ANY (str, "abs ", "neg v", "neg d", "cls v", "clz v", "cnt v", "not v", "mvn v", "rbit v", "urecpe ", "ursqrte ", "suqadd ", "usqadd ", "frecpe ", "frsqrte ")) {
 		*op = v2misc_op (&ops);
 	} else if (r_str_startswith (str, "mvn")) {
 		*op = op_mvn (&ops);
