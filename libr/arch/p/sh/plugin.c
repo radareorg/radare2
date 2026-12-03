@@ -3,6 +3,7 @@
 #include <r_lib.h>
 #include <r_arch.h>
 #include "../../include/disas-asm.h"
+#include "shass.inc.c"
 
 #define BUFSZ 16
 #define LONG_SIZE 4
@@ -282,6 +283,25 @@ static RArchValue *anal_regrel_jump(RArch* anal, RAnalOp* op, ut8 reg) {
 		ret->base = op->addr + 4;
 	}
 	return ret;
+}
+
+static bool encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
+	R_RETURN_VAL_IF_FAIL (s && op, false);
+	ut16 word = 0;
+	if (shass (op->mnemonic, op->addr, &word) < 0) {
+		return false;
+	}
+	bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (s->arch->cfg);
+	ut8 data[2];
+	if (be) {
+		data[0] = word >> 8;
+		data[1] = word & 0xff;
+	} else {
+		data[0] = word & 0xff;
+		data[1] = word >> 8;
+	}
+	r_anal_op_set_bytes (op, op->addr, data, 2);
+	return true;
 }
 
 /* 16 decoder routines, based on 1st nibble value */
@@ -1316,6 +1336,7 @@ const RArchPlugin r_arch_plugin_sh = {
 	.arch = "sh",
 	.info = archinfo,
 	.bits = R_SYS_BITS_PACK (32),
+	.encode = &encode,
 	.decode = &decode,
 	.regs = regs,
 };
