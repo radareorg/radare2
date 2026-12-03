@@ -1392,24 +1392,38 @@ static ut32 fpsop(ArmOp *op, bool load) {
 // stlur and ldlur with an optional b or h suffix and an unscaled signed immediate
 static ut32 lur(ArmOp *op, bool load) {
 	ut32 data = UT32_MAX;
+	check_cond (!op->writeback);
 	check_cond (op->operands_count == 2 || op->operands_count == 3);
 	check_cond (op->operands[0].type == ARM_GPR);
 	check_cond (op->operands[1].type == ARM_GPR && (op->operands[1].reg_type & ARM_REG64));
-	ut32 size;
+	ut32 size, opc;
 	const size_t base = r_str_startswith (op->mnemonic, "ldapur")? 6: 5;
 	const size_t len = strlen (op->mnemonic);
-	check_cond (len == base || len == base + 1);
-	if (len == base + 1 && op->mnemonic[base] == 'b') {
+	check_cond (len >= base && len <= base + 2);
+	if (len == base) {
+		size = (op->operands[0].reg_type & ARM_REG64)? 3: 2;
+		opc = load? 1: 0;
+	} else if (len == base + 1 && op->mnemonic[base] == 'b') {
 		check_cond (op->operands[0].reg_type & ARM_REG32);
 		size = 0;
+		opc = load? 1: 0;
 	} else if (len == base + 1 && op->mnemonic[base] == 'h') {
 		check_cond (op->operands[0].reg_type & ARM_REG32);
 		size = 1;
+		opc = load? 1: 0;
+	} else if (load && base == 6 && len == base + 2 && op->mnemonic[base] == 's') {
+		// sign-extending ldapursb, ldapursh and ldapursw
+		const bool to64 = op->operands[0].reg_type & ARM_REG64;
+		switch (op->mnemonic[base + 1]) {
+		case 'b': size = 0; opc = to64? 2: 3; break;
+		case 'h': size = 1; opc = to64? 2: 3; break;
+		case 'w': check_cond (to64); size = 2; opc = 2; break;
+		default: return data;
+		}
 	} else {
-		check_cond (len == base);
-		size = (op->operands[0].reg_type & ARM_REG64)? 3: 2;
+		return data;
 	}
-	ut32 insn = 0x19000000 | size << 30 | (load? 0x00400000: 0);
+	ut32 insn = 0x19000000 | size << 30 | opc << 22;
 	st64 imm = 0;
 	if (op->operands_count == 3) {
 		check_cond (op->operands[2].type == ARM_CONSTANT);
@@ -1417,6 +1431,30 @@ static ut32 lur(ArmOp *op, bool load) {
 		check_cond (imm >= -256 && imm <= 255);
 	}
 	insn |= ((ut32)imm & 0x1ff) << 12;
+	insn |= (op->operands[1].reg & 0x1f) << 5;
+	insn |= op->operands[0].reg & 0x1f;
+	return r_swap_ut32 (insn);
+}
+
+// ldapr, ldaprb and ldaprh: load-acquire RCpc register with no offset
+static ut32 ldapr_op(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	check_cond (!op->writeback);
+	check_cond (op->operands_count == 2);
+	check_cond (op->operands[0].type == ARM_GPR);
+	check_cond (op->operands[1].type == ARM_GPR && (op->operands[1].reg_type & ARM_REG64));
+	ut32 size;
+	if (!strcmp (op->mnemonic, "ldaprb")) {
+		check_cond (op->operands[0].reg_type & ARM_REG32);
+		size = 0;
+	} else if (!strcmp (op->mnemonic, "ldaprh")) {
+		check_cond (op->operands[0].reg_type & ARM_REG32);
+		size = 1;
+	} else {
+		check_cond (!strcmp (op->mnemonic, "ldapr"));
+		size = (op->operands[0].reg_type & ARM_REG64)? 3: 2;
+	}
+	ut32 insn = 0x38bfc000 | size << 30;
 	insn |= (op->operands[1].reg & 0x1f) << 5;
 	insn |= op->operands[0].reg & 0x1f;
 	return r_swap_ut32 (insn);
@@ -4639,6 +4677,8 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		}
 	} else if (r_str_startswith (str, "stlur")) {
 		*op = lur (&ops, false);
+	} else if (r_str_startswith (str, "ldapr")) {
+		*op = ldapr_op (&ops);
 	} else if (r_str_startswith (str, "ldlur") || r_str_startswith (str, "ldapur")) {
 		// ldapur, ldapurb and ldapurh are the official names of the ldlur forms
 		*op = lur (&ops, true);
