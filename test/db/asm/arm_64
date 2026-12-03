@@ -1914,3 +1914,57 @@ a "fmov v2.4s, -0.19531250" 22f5064f
 a "fmov v3.2d, -0.19531250" 23f5066f
 a "fmov v4.4h, -0.19531250" 24fd060f
 a "fmov v5.8h, -0.19531250" 25fd064f
+a "uzp1 v0.8b, v0.8b, v0.8b" 0018000e
+a "uzp1 v1.16b, v1.16b, v1.16b" 2118014e
+a "uzp1 v2.4h, v2.4h, v2.4h" 4218420e
+a "uzp1 v3.8h, v3.8h, v3.8h" 6318434e
+a "uzp1 v4.2s, v4.2s, v4.2s" 8418840e
+a "uzp1 v5.4s, v5.4s, v5.4s" a518854e
+a "uzp1 v6.2d, v6.2d, v6.2d" c618c64e
+a "uzp2 v7.8b, v7.8b, v7.8b" e758070e
+a "uzp2 v8.16b, v8.16b, v8.16b" 0859084e
+a "uzp2 v9.4h, v9.4h, v9.4h" 2959490e
+a "uzp2 v10.8h, v10.8h, v10.8h" 4a594a4e
+a "uzp2 v11.2s, v11.2s, v11.2s" 6b598b0e
+a "uzp2 v12.4s, v12.4s, v12.4s" 8c598c4e
+a "uzp2 v13.2d, v13.2d, v13.2d" ad59cd4e
+a "trn1 v14.8b, v14.8b, v14.8b" ce290e0e
+a "trn1 v15.16b, v15.16b, v15.16b" ef290f4e
+a "trn1 v16.4h, v16.4h, v16.4h" 102a500e
+a "trn1 v17.8h, v17.8h, v17.8h" 312a514e
+a "trn1 v18.2s, v18.2s, v18.2s" 522a920e
+a "trn1 v19.4s, v19.4s, v19.4s" 732a934e
+a "trn1 v20.2d, v20.2d, v20.2d" 942ad44e
+a "trn2 v21.8b, v21.8b, v21.8b" b56a150e
+a "trn2 v22.16b, v22.16b, v22.16b" d66a164e
+a "trn2 v23.4h, v23.4h, v23.4h" f76a570e
+a "trn2 v24.8h, v24.8h, v24.8h" 186b584e
+a "trn2 v25.2s, v25.2s, v25.2s" 396b990e
+a "trn2 v26.4s, v26.4s, v26.4s" 5a6b9a4e
+a "trn2 v27.2d, v27.2d, v27.2d" 7b6bdb4e
+a "zip1 v0.8b, v28.8b, v28.8b" 803b1c0e
+a "zip1 v1.16b, v0.16b, v29.16b" 01381d4e
+a "zip1 v2.4h, v1.4h, v0.4h" 2238400e
+a "zip1 v3.8h, v2.8h, v1.8h" 4338414e
+a "zip1 v4.2s, v3.2s, v2.2s" 6438820e
+a "zip1 v5.4s, v4.4s, v3.4s" 8538834e
+a "zip1 v6.2d, v5.2d, v4.2d" a638c44e
+a "zip2 v7.8b, v6.8b, v5.8b" c778050e
+a "zip2 v8.16b, v7.16b, v6.16b" e878064e
+a "zip2 v9.4h, v8.4h, v7.4h" 0979470e
+a "zip2 v10.8h, v9.8h, v8.8h" 2a79484e
+a "zip2 v11.2s, v10.2s, v9.2s" 4b79890e
+a "zip2 v12.4s, v11.4s, v10.4s" 6c798a4e
+a "zip2 v13.2d, v12.2d, v11.2d" 8d79cb4e
+a "tbl v3.8b, {v10.16b}, v4.8b" 4301040e
+a "tbx v5.8b, {v10.16b}, v6.8b" 4511060e
+a "tbl v7.8b, {v10.16b, v11.16b}, v8.8b" 4721080e
+a "tbx v9.8b, {v10.16b, v11.16b}, v12.8b" 49310c0e
+a "tbl v13.8b, {v10.16b, v11.16b, v12.16b}, v14.8b" 4d410e0e
+a "tbx v15.8b, {v28.16b, v29.16b, v30.16b, v31.16b}, v16.8b" 8f73100e
+a "tbl v3.16b, {v10.16b}, v4.16b" 4301044e
+a "tbx v5.16b, {v10.16b}, v6.16b" 4511064e
+a "tbl v7.16b, {v10.16b, v11.16b}, v8.16b" 4721084e
+a "tbx v9.16b, {v10.16b, v11.16b}, v12.16b" 49310c4e
+a "tbl v13.16b, {v10.16b, v11.16b, v12.16b}, v14.16b" 4d410e4e
+a "tbx v15.16b, {v28.16b, v29.16b, v30.16b, v31.16b}, v16.16b" 8f73104e
