@@ -1443,8 +1443,10 @@ R_IPI int wasm_dis(WasmOp *op, const ut8 *buf, int buf_len, bool txt) {
 		}
 		op->len = 1 + simdop_size;
 		op->op.simd = simdop;
-		id = simdop; // this isn't great because we're losing the sign
-		// but it should never cause problems
+		if (simdop >= R_ARRAY_SIZE (opcodes_simd)) {
+			goto err;
+		}
+		id = simdop;
 		WasmOpDef *opdef = &opcodes_simd[id];
 		switch (id) {
 		case WASM_OP_I8X16SPLAT:
