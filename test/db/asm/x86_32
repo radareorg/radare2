@@ -1757,9 +1757,9 @@ a "psubd mm0, qword [eax]" 0ffa00
 a "psubd xmm0, xmmword [eax]" 660ffa00
 a "psubq mm0, qword [eax]" 0ffb00
 a "psubq xmm0, xmmword [eax]" 660ffb00
-a "psubsb mm0, xmmword [eax]" 0fe800
+a "psubsb mm0, qword [eax]" 0fe800
 a "psubsb xmm0, xmmword [eax]" 660fe800
-a "psubsw mm0, xmmword [eax]" 0fe900
+a "psubsw mm0, qword [eax]" 0fe900
 a "psubsw xmm0, xmmword [eax]" 660fe900
 a "psubusb mm0, qword [eax]" 0fd800
 a "psubusb xmm0, xmmword [eax]" 660fd800
@@ -2291,3 +2291,10 @@ a "movq mm0, mm1" 0f6fc1
 a "pinsrw xmm0, word [eax], 1" 660fc40001
 a "movmskps ecx, xmm7" 0f50cf
 a "pmovmskb eax, mm2" 0fd7c2
+
+a "shufps xmm0, xmm1, -1" 0fc6c1ff
+a "pslld xmm0, 255" 660f72f0ff
+a "movd xmm0, eax" 660f6ec0
+a "movlps xmm0, qword [eax]" 0f1200
+a "pinsrd xmm0, eax, 1" 660f3a22c001
+a "pextrw word [eax], xmm1, 2" 660f3a150802
