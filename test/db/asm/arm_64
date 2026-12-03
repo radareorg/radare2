@@ -2624,3 +2624,35 @@ a "setge [x1]!, x13!, x10" a185ca1d
 a "setget [x20]!, x5!, x10" b494ca1d
 a "setgen [x6]!, x14!, x12" c6a5cc1d
 a "setgetn [x22]!, x28!, x15" 96b7cf1d
+a "prfum pstl1keep, [x0, -0x25]" 10b09df8
+a "prfum plil2strm, [x30, -0xd5]" cbb392f8
+a "prfum plil2keep, [x2, 0x39]" 4a9083f8
+a "prfum pstl1strm, [x6, -0x81]" d1f097f8
+a "prfum plil1keep, [x20, -0x47]" 88929bf8
+a "prfum pstl3strm, [x22, 0xe0]" d5028ef8
+a "prfum pstl3keep, [x6, -0x9c]" d44096f8
+a "prfum plil3strm, [x26, 0x69]" 4d9386f8
+a "prfum plil1keep, [x10, 0xd7]" 48718df8
+a "prfum pldl2keep, [x4, 0x9d]" 82d089f8
+a "prfum pldl2keep, [x8, -0xd7]" 029192f8
+a "prfum pstl3strm, [x11, -0xb1]" 75f194f8
+a "prfum plil1strm, [x27, 0xc9]" 69938cf8
+a "prfum pstl1strm, [sp, 0xee]" f1e38ef8
+a "prfum pstl2keep, [x1]" 320080f8
+a "prfum pstl2strm, [x9]" 330180f8
+a "prfum pldl3strm, [x1]" 250080f8
+a "prfum pstl1strm, [x26]" 510380f8
+a "prfm pstl1keep, [x29, 0x4b8]" b05f82f9
+a "prfm pstl2strm, [x14, 0x6de0]" d3f1b6f9
+a "prfm plil3strm, [x4, 0x2148]" 8da490f9
+a "prfm pldl2strm, [x5, 0x3be0]" a3f09df9
+a "prfm pldl3strm, [x8, 0x3828]" 05159cf9
+a "prfm pldl3keep, [x23, 0x35f0]" e4fa9af9
+a "prfm pldl3strm, [x28, 0x5e88]" 8547aff9
+a "prfm plil2strm, [x23, 0x7ea0]" eb52bff9
+a "prfm pstl2strm, [x14, w21, uxtw 3]" d359b5f8
+a "prfm pstl1strm, [x14, w11, uxtw 3]" d159abf8
+a "prfm pstl3keep, [x29, x27]" b46bbbf8
+a "prfm plil2keep, [x13, w25, uxtw]" aa49b9f8
+a "prfm pldl1keep, [x22, x18, lsl 3]" c07ab2f8
+a "prfm pldl1keep, [x5, w16, uxtw]" a048b0f8
