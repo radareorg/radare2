@@ -2799,3 +2799,37 @@ a "stlurb w1, [x2, 8]" 41800019
 a "stlurh w3, [x4, -8]" 83801f59
 a "stlur w5, [x6, 0xff]" c5f00f99
 a "stlur x7, [sp, -0x100]" e70310d9
+a "mrs x0, s3_0_c4_c4_7" e04438d5
+a "mrs x1, s0_2_c4_c4_7" e14422d5
+a "mrs x2, s2_1_c15_c7_3" 62f731d5
+a "mrs x3, s3_7_c15_c15_7" e3ff3fd5
+a "mrs x4, s0_0_c1_c0_0" 041020d5
+a "mrs x5, s2_0_c0_c0_1" 250030d5
+a "mrs x6, s3_5_c10_c10_3" 66aa3dd5
+a "mrs x7, s0_7_c15_c15_7" e7ff27d5
+a "mrs x8, s2_3_c8_c9_2" 488933d5
+a "mrs x9, s3_1_c2_c3_4" 892339d5
+a "mrs x10, s0_0_c0_c0_0" 0a0020d5
+a "mrs x30, s3_4_c5_c6_7" fe563cd5
+a "mrs xzr, s2_7_c9_c10_1" 3f9a37d5
+a "mrs xzr, s3_0_c4_c1_2" 5f4138d5
+a "msr s3_0_c4_c4_7, x0" e04418d5
+a "msr s0_2_c4_c4_7, x1" e14402d5
+a "msr s2_1_c15_c7_3, x2" 62f711d5
+a "msr s3_7_c15_c15_7, xzr" ffff1fd5
+a "msr s0_0_c1_c0_0, x3" 031000d5
+a "msr s2_0_c0_c0_1, x4" 240010d5
+a "msr s3_5_c10_c10_3, x5" 65aa1dd5
+a "msr s0_7_c15_c15_7, x6" e6ff07d5
+a "msr s2_3_c8_c9_2, x7" 478913d5
+a "msr s3_1_c2_c3_4, x8" 882319d5
+a "msr s0_0_c0_c0_0, x9" 090000d5
+a "msr s3_4_c5_c6_7, x10" ea561cd5
+a "msr s2_7_c9_c10_1, x30" 3e9a17d5
+a "msr s3_0_c4_c1_2, xzr" 5f4118d5
+a "mrs x1, s0_3_c6_c0_0" 016023d5
+a "msr s0_3_c6_c0_0, x1" 016003d5
+a "mrs x2, s2_2_c14_c15_6" c2ef32d5
+a "msr s2_2_c14_c15_6, x2" c2ef12d5
+a "mrs x11, s0_1_c11_c12_5" abbc21d5
+a "msr s0_1_c11_c12_5, x11" abbc01d5
