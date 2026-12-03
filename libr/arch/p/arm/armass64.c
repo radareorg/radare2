@@ -1686,6 +1686,120 @@ static ut32 swp_op(ArmOp *op) {
 	return r_swap_ut32 (insn);
 }
 
+// LSE atomic memory operations: ld<op>[a][l][b|h] rs, rt, [xn] and the
+// st<op>[l][b|h] rs, [xn] store aliases (ld<op> with Rt = xzr, no acquire)
+static ut32 lse_atomic_op(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	check_cond (!op->writeback);
+	static const char *opnames[] = { "add", "clr", "eor", "set", "smax", "smin", "umax", "umin" };
+	const bool store = r_str_startswith (op->mnemonic, "st");
+	const char *base = op->mnemonic + 2;
+	size_t len = strlen (base);
+	int sz = -1; // -1: plain, size from the data registers
+	if (len > 0 && base[len - 1] == 'b') {
+		sz = 0;
+		len--;
+	} else if (len > 0 && base[len - 1] == 'h') {
+		sz = 1;
+		len--;
+	}
+	ut32 acq = 0, rel = 0;
+	if (len >= 2 && base[len - 2] == 'a' && base[len - 1] == 'l') {
+		acq = 1;
+		rel = 1;
+		len -= 2;
+	} else if (len >= 1 && base[len - 1] == 'l') {
+		rel = 1;
+		len--;
+	} else if (len >= 1 && base[len - 1] == 'a') {
+		acq = 1;
+		len--;
+	}
+	ut32 opc;
+	for (opc = 0; opc < 8; opc++) {
+		if (strlen (opnames[opc]) == len && !strncmp (base, opnames[opc], len)) {
+			break;
+		}
+	}
+	check_cond (opc < 8);
+	// the st<op> aliases exist only without acquire semantics
+	check_cond (!store || !acq);
+	ut32 rs, rt, rn;
+	if (store) {
+		check_cond (op->operands_count == 2);
+		check_cond (op->operands[0].type == ARM_GPR);
+		check_cond (op->operands[1].type == ARM_GPR && (op->operands[1].reg_type & ARM_REG64));
+		rs = op->operands[0].reg;
+		rt = 31;
+		rn = op->operands[1].reg;
+	} else {
+		check_cond (op->operands_count == 3);
+		check_cond (op->operands[0].type == ARM_GPR && op->operands[1].type == ARM_GPR);
+		check_cond (op->operands[2].type == ARM_GPR && (op->operands[2].reg_type & ARM_REG64));
+		check_cond ((op->operands[0].reg_type & (ARM_REG32 | ARM_REG64)) &&
+			(op->operands[0].reg_type & (ARM_REG32 | ARM_REG64)) == (op->operands[1].reg_type & (ARM_REG32 | ARM_REG64)));
+		rs = op->operands[0].reg;
+		rt = op->operands[1].reg;
+		rn = op->operands[2].reg;
+	}
+	if (sz == -1) {
+		sz = (op->operands[0].reg_type & ARM_REG64)? 3: 2;
+	} else {
+		check_cond (op->operands[0].reg_type & ARM_REG32);
+	}
+	ut32 insn = 0x38200000 | ((ut32)sz << 30) | (acq << 23) | (rel << 22) | (opc << 12);
+	insn |= (rs & 0x1f) << 16;
+	insn |= (rn & 0x1f) << 5;
+	insn |= rt & 0x1f;
+	return r_swap_ut32 (insn);
+}
+
+// LSE compare-and-swap: cas[a][l][b|h] rs, rt, [xn]
+static ut32 cas_op(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	check_cond (!op->writeback);
+	check_cond (op->operands_count == 3);
+	check_cond (op->operands[0].type == ARM_GPR && op->operands[1].type == ARM_GPR);
+	check_cond (op->operands[2].type == ARM_GPR && (op->operands[2].reg_type & ARM_REG64));
+	const char *base = op->mnemonic + 3; // skip cas
+	size_t len = strlen (base);
+	int sz = -1;
+	if (len > 0 && base[len - 1] == 'b') {
+		sz = 0;
+		len--;
+	} else if (len > 0 && base[len - 1] == 'h') {
+		sz = 1;
+		len--;
+	}
+	ut32 acq = 0, rel = 0;
+	if (len == 2 && base[0] == 'a' && base[1] == 'l') {
+		acq = 1;
+		rel = 1;
+		len = 0;
+	} else if (len == 1 && base[0] == 'a') {
+		acq = 1;
+		len = 0;
+	} else if (len == 1 && base[0] == 'l') {
+		rel = 1;
+		len = 0;
+	}
+	check_cond (len == 0);
+	check_cond ((op->operands[0].reg_type & (ARM_REG32 | ARM_REG64)) &&
+		(op->operands[0].reg_type & (ARM_REG32 | ARM_REG64)) == (op->operands[1].reg_type & (ARM_REG32 | ARM_REG64)));
+	if (sz == -1) {
+		sz = (op->operands[0].reg_type & ARM_REG64)? 3: 2;
+	} else {
+		check_cond (op->operands[0].reg_type & ARM_REG32);
+		check_cond (op->operands[1].reg_type & ARM_REG32);
+	}
+	ut32 insn = 0x08a07c00 | ((ut32)sz << 30) | (acq << 22);
+	insn |= (op->operands[0].reg & 0x1f) << 16; // Rs
+	insn |= rel << 15;
+	insn |= (op->operands[2].reg & 0x1f) << 5; // Rn
+	insn |= op->operands[1].reg & 0x1f; // Rt
+	return r_swap_ut32 (insn);
+}
+
 // scvtf and ucvtf fd, wn/xn, #fbits: scalar convert to fixed-point from integer
 static ut32 fcvtfix_op(ArmOp *op) {
 	ut32 data = UT32_MAX;
@@ -4818,6 +4932,17 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = stgp (&ops);
 	} else if (r_str_startswith (str, "swp")) {
 		*op = swp_op (&ops);
+	} else if (r_str_startswith (str, "ldadd") || r_str_startswith (str, "ldclr")
+			|| r_str_startswith (str, "ldeor") || r_str_startswith (str, "ldset")
+			|| r_str_startswith (str, "ldsmax") || r_str_startswith (str, "ldsmin")
+			|| r_str_startswith (str, "ldumax") || r_str_startswith (str, "ldumin")
+			|| r_str_startswith (str, "stadd") || r_str_startswith (str, "stclr")
+			|| r_str_startswith (str, "steor") || r_str_startswith (str, "stset")
+			|| r_str_startswith (str, "stsmax") || r_str_startswith (str, "stsmin")
+			|| r_str_startswith (str, "stumax") || r_str_startswith (str, "stumin")) {
+		*op = lse_atomic_op (&ops);
+	} else if (r_str_startswith (str, "cas")) {
+		*op = cas_op (&ops);
 	} else if (r_str_startswith (str, "ldtr") || r_str_startswith (str, "sttr")) {
 		*op = ldtr_op (&ops);
 	} else if (r_str_startswith (str, "cpy") || r_str_startswith (str, "set")) {
