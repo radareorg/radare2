@@ -3232,6 +3232,118 @@ static ut32 fscalar(ArmOp *op, const char *str) {
 	return UT32_MAX;
 }
 
+// AdvSIMD shift by immediate, vector and scalar
+static ut32 shiftimm(ArmOp *op, bool scalar) {
+	const char *m0 = op->mnemonic;
+	if (op->operands_count != 3 || op->operands[2].type != ARM_CONSTANT) {
+		return UT32_MAX;
+	}
+	Operand *d = &op->operands[0], *n = &op->operands[1];
+	if (d->type != ARM_FP || n->type != ARM_FP) {
+		return UT32_MAX;
+	}
+	// kinds: 0 right, 1 left, 2 narrow, 3 long, 4 fp fixed-point
+	// smask: destination element sizes allowed in scalar form (bit 0 = b, .. bit 3 = d)
+	static const struct { const char *name; int u, opc, kind, smask; } sh[] = {
+		{ "sshr", 0, 0, 0, 8 }, { "ssra", 0, 2, 0, 8 }, { "srshr", 0, 4, 0, 8 }, { "srsra", 0, 6, 0, 8 },
+		{ "ushr", 1, 0, 0, 8 }, { "usra", 1, 2, 0, 8 }, { "urshr", 1, 4, 0, 8 }, { "ursra", 1, 6, 0, 8 },
+		{ "sri", 1, 8, 0, 8 },
+		{ "shl", 0, 10, 1, 8 }, { "sli", 1, 10, 1, 8 },
+		{ "sqshl", 0, 14, 1, 15 }, { "uqshl", 1, 14, 1, 15 }, { "sqshlu", 1, 12, 1, 15 },
+		{ "shrn", 0, 16, 2, 0 }, { "rshrn", 0, 17, 2, 0 },
+		{ "sqshrn", 0, 18, 2, 7 }, { "sqrshrn", 0, 19, 2, 7 },
+		{ "sqshrun", 1, 16, 2, 7 }, { "sqrshrun", 1, 17, 2, 7 },
+		{ "uqshrn", 1, 18, 2, 7 }, { "uqrshrn", 1, 19, 2, 7 },
+		{ "sshll", 0, 20, 3, 0 }, { "ushll", 1, 20, 3, 0 },
+		{ "scvtf", 0, 28, 4, 14 }, { "ucvtf", 1, 28, 4, 14 },
+		{ "fcvtzs", 0, 31, 4, 14 }, { "fcvtzu", 1, 31, 4, 14 },
+	};
+	char mbuf[16];
+	r_str_ncpy (mbuf, m0, sizeof (mbuf) - 1);
+	int two = 0;
+	int mlen = strlen (mbuf);
+	if (mlen > 1 && mbuf[mlen - 1] == '2') {
+		mbuf[mlen - 1] = '\0';
+		two = 1;
+	}
+	int i;
+	for (i = 0; i < (int)(sizeof (sh) / sizeof (sh[0])); i++) {
+		if (strcmp (mbuf, sh[i].name)) {
+			continue;
+		}
+		int kind = sh[i].kind;
+		int dsz, dq, nsz, nq;
+		if (scalar) {
+			if (d->reg_type & ARM_SIMD || n->reg_type & ARM_SIMD) {
+				return UT32_MAX;
+			}
+			dsz = (d->reg_type & ARM_REG8)? 0: (d->reg_type & ARM_REG16)? 1: (d->reg_type & ARM_REG32)? 2: 3;
+			nsz = (n->reg_type & ARM_REG8)? 0: (n->reg_type & ARM_REG16)? 1: (n->reg_type & ARM_REG32)? 2: 3;
+			dq = nq = 0;
+			if (two || !(sh[i].smask & (1 << dsz))) {
+				return UT32_MAX;
+			}
+		} else {
+			if (!(d->reg_type & ARM_SIMD) || !(n->reg_type & ARM_SIMD) || (d->sp_val & 0xc000) || (n->sp_val & 0xc000)) {
+				return UT32_MAX;
+			}
+			dsz = d->sp_val & 3; dq = (d->sp_val >> 3) & 1;
+			nsz = n->sp_val & 3; nq = (n->sp_val >> 3) & 1;
+		}
+		int ts = dsz; // element size driving immh; narrow takes the destination, long the source
+		if (kind == 3) {
+			ts = nsz;
+		}
+		if (kind == 0 || kind == 4) {
+			if (dsz != nsz || dq != nq || (!scalar && ts == 3 && !dq)) {
+				return UT32_MAX;
+			}
+			if (kind == 4 && ts < 1) {
+				// no b float
+				return UT32_MAX;
+			}
+		} else if (kind == 1) {
+			if (dsz != nsz || dq != nq || (!scalar && ts == 3 && !dq)) {
+				return UT32_MAX;
+			}
+		} else if (kind == 2) {
+			// destination one size below the source; the "2" form fills the upper half
+			if (dsz + 1 != nsz || dsz > 2 || two != dq || (!scalar && !nq)) {
+				return UT32_MAX;
+			}
+		} else if (kind == 3) {
+			// destination one size above the source, always 128 bit; "2" reads the upper half
+			if (nsz + 1 != dsz || nsz > 2 || scalar || !dq || two != nq) {
+				return UT32_MAX;
+			}
+		}
+		int esz = 8 << ts;
+		ut64 imm = op->operands[2].immediate;
+		int imm7;
+		if (kind == 1 || kind == 3) {
+			if (imm >= (ut64)esz) {
+				return UT32_MAX;
+			}
+			imm7 = esz + (int)imm;
+		} else {
+			if (!imm || imm > (ut64)esz) {
+				return UT32_MAX;
+			}
+			imm7 = esz * 2 - (int)imm;
+		}
+		if (imm7 < esz || imm7 >= esz * 2) {
+			return UT32_MAX;
+		}
+		ut32 base = scalar? 0x5f000400: 0x0f000400;
+		if (!scalar) {
+			base |= (kind == 2 || kind == 3)? (ut32)two << 30: (ut32)dq << 30;
+		}
+		return r_swap_ut32 (base | (sh[i].u << 29) | (imm7 << 16) | (sh[i].opc << 11) | \
+			((n->reg & 31) << 5) | (d->reg & 31));
+	}
+	return UT32_MAX;
+}
+
 // scalar AdvSIMD three-same and long operations on b, h, s and d registers
 static ut32 sadv(ArmOp *op) {
 	const char *m = op->mnemonic;
@@ -3258,6 +3370,13 @@ static ut32 sadv(ArmOp *op) {
 	}
 	Operand *m3 = &op->operands[2];
 	int i;
+	// scalar shift by immediate
+	if (m3->type == ARM_CONSTANT) {
+		ut32 r = shiftimm (op, true);
+		if (r != UT32_MAX) {
+			return r;
+		}
+	}
 	// scalar indexed-element: fd, fn, vm.T[i]
 	if (m3->type == ARM_FP && (m3->reg_type & ARM_SIMD) && (m3->sp_val & 0x8000)) {
 		int ts = m3->sp_val & 3, idx = (m3->sp_val >> 2) & 0xf;
@@ -3416,6 +3535,12 @@ static ut32 sadv(ArmOp *op) {
 
 static ut32 vsimd(ArmOp *op) {
 	const char *m = op->mnemonic;
+	if (op->operands_count == 3 && op->operands[2].type == ARM_CONSTANT) {
+		ut32 r = shiftimm (op, false);
+		if (r != UT32_MAX) {
+			return r;
+		}
+	}
 	if (!strncmp (m, "ld", 2) || !strncmp (m, "st", 2)) {
 		ut32 r = vls_op (op);
 		if (r != UT32_MAX) {
