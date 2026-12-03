@@ -42,3 +42,18 @@ EXPECT=<<EOF
 0x00000000
 EOF
 RUN
+
+NAME=rv32ima register read and write stay within the vm state
+FILE=malloc://0x20000
+ARGS=-a riscv -b 32 -D rv32ima
+CMDS=<<EOF
+dr t0=0x41414141
+dr t0
+dr PC
+EOF
+EXPECT=<<EOF
+0x00000000 -> 0x41414141
+0x41414141
+0x00000000
+EOF
+RUN
