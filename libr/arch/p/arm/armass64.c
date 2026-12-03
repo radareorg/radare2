@@ -2061,6 +2061,8 @@ static bool parseOperands(char *str, ArmOp *op) {
 	char *token = t;
 	// int imm_count = 0;
 	int mem_opt = 0;
+	int list_start = -1;
+	int list_end_idx = -2; /* -2: current token does not close a brace list; -1: closes, no [i]; else the index */
 	int msr_op_index = 0;
 	size_t index_bound = strcspn (t, "]");
 
@@ -2118,13 +2120,16 @@ static bool parseOperands(char *str, ArmOp *op) {
 		while (token[0] == ' ' || token[0] == '[' || token[0] == ']') {
 			token++;
 		}
+		list_end_idx = -2;
 		if (token[0] == '{') {
 			token++;
+			list_start = operand;
 		}
 		{
 			char *cb = strchr (token, '}');
 			if (cb) {
 				*cb = '\0';
+				list_end_idx = cb[1] == '['? r_num_math (NULL, cb + 2): -1;
 			}
 		}
 
@@ -2281,6 +2286,14 @@ static bool parseOperands(char *str, ArmOp *op) {
 						return false;
 					}
 					op->operands[operand].sp_val = 0x8000 | (idx << 2) | ts;
+				} else if (!isdigit ((ut8)dot[1])) {
+					/* bare element-size marker inside a brace list: {v0.b}[3] */
+					int ts = dot[1] == 'b'? 0: dot[1] == 'h'? 1: dot[1] == 's'? 2: dot[1] == 'd'? 3: -1;
+					if (ts == -1 || dot[2]) {
+						free (t);
+						return false;
+					}
+					op->operands[operand].sp_val = 0x4000 | ts;
 				} else {
 					/* arrangement form: v0.8b .. v0.2d */
 					char *end = NULL;
@@ -2367,6 +2380,20 @@ static bool parseOperands(char *str, ArmOp *op) {
 			op->operands[operand].preindex = token - t < index_bound;
 			// imm_count++;
 			break;
+		}
+		if (list_end_idx != -2 && list_start >= 0) {
+			int j;
+			for (j = list_start; j <= operand; j++) {
+				if (op->operands[j].type == ARM_FP && (op->operands[j].reg_type & ARM_SIMD) && (op->operands[j].sp_val & 0x4000)) {
+					int ts = op->operands[j].sp_val & 3;
+					if (list_end_idx < 0 || list_end_idx >= (16 >> ts)) {
+						free (t);
+						return false;
+					}
+					op->operands[j].sp_val = 0x8000 | (list_end_idx << 2) | ts;
+				}
+			}
+			list_start = -1;
 		}
 		token = next;
 
@@ -2948,7 +2975,7 @@ static ut32 vls_op(ArmOp *op) {
 	const char *m = op->mnemonic;
 	int i, ti, n = 0;
 	while (n < op->operands_count && op->operands[n].type == ARM_FP &&
-		(op->operands[n].reg_type & ARM_SIMD) && !(op->operands[n].sp_val & 0x8000)) {
+		(op->operands[n].reg_type & ARM_SIMD) && !(op->operands[n].sp_val & 0xC000)) {
 		n++;
 	}
 	for (ti = 0; vls[ti].name; ti++) {
@@ -3002,6 +3029,91 @@ static ut32 vls_op(ArmOp *op) {
 	return r_swap_ut32 (word);
 }
 
+
+static ut32 vls1_op(ArmOp *op) {
+	const char *m = op->mnemonic;
+	int L, R = 0, rep = 0, count;
+	if (m[0] == 's') {
+		L = 0;
+	} else if (r_str_startswith (m, "ld") && strchr (m, 'r')) {
+		L = 1;
+		rep = 1;
+	} else if (r_str_startswith (m, "ld")) {
+		L = 1;
+	} else {
+		return UT32_MAX;
+	}
+	if (m[2] < '1' || m[2] > '4') {
+		return UT32_MAX;
+	}
+	count = m[2] - '0';
+	/* list regs: element form for lane ops, full arrangement for replicate */
+	int n = 0;
+	bool elem = !rep;
+	while (n < op->operands_count && op->operands[n].type == ARM_FP && (op->operands[n].reg_type & ARM_SIMD) &&
+		(elem? (op->operands[n].sp_val & 0x8000): !(op->operands[n].sp_val & 0xC000))) {
+		n++;
+	}
+	if (n != count || (op->operands_count != n + 1 && op->operands_count != n + 2)) {
+		return UT32_MAX;
+	}
+	int i, rd0 = op->operands[0].reg;
+	for (i = 1; i < n; i++) {
+		if (op->operands[i].sp_val != op->operands[0].sp_val || op->operands[i].reg != ((rd0 + i) & 31)) {
+			return UT32_MAX;
+		}
+	}
+	Operand *mem = &op->operands[n];
+	if (mem->type != ARM_GPR || !(mem->reg_type & ARM_REG64)) {
+		return UT32_MAX;
+	}
+	ut32 Q = 0, S = 0, sz = 0, opc;
+	if (rep) {
+		int asz = op->operands[0].sp_val & 3;
+		Q = (op->operands[0].sp_val >> 3) & 1;
+		opc = count <= 2? 6: 7;
+		R = count & 1? 0: 1;
+		sz = asz;
+		S = 0;
+	} else {
+		int ts = op->operands[0].sp_val & 3;
+		int idx = (op->operands[0].sp_val >> 2) & 0xf;
+		opc = (ts == 3? 2: ts) << 1;
+		if (count >= 3) {
+			opc |= 1;
+		}
+		R = (count == 2 || count == 4)? 1: 0;
+		if (ts == 0) { /* b: idx = Q:S:sz */
+			sz = idx & 3; S = (idx >> 2) & 1; Q = (idx >> 3) & 1;
+		} else if (ts == 1) { /* h: idx = Q:S:sz{1} */
+			sz = (idx & 1) << 1; S = (idx >> 1) & 1; Q = (idx >> 2) & 1;
+		} else if (ts == 2) { /* s: idx = Q:S */
+			sz = 0; S = idx & 1; Q = (idx >> 1) & 1;
+		} else { /* d: idx = Q */
+			sz = 1; S = 0; Q = idx & 1;
+		}
+	}
+	ut32 word = (Q << 30) | 0x0d000000 | (L << 22) | (R << 21) | (opc << 13) | (S << 12) | (sz << 10) |
+		((mem->reg & 31) << 5) | (rd0 & 31);
+	if (op->operands_count == n + 2) {
+		Operand *pi = &op->operands[n + 1];
+		int ts = rep? (op->operands[0].sp_val & 3): (op->operands[0].sp_val & 3);
+		ut32 rm;
+		if (pi->type == ARM_CONSTANT) {
+			if (pi->immediate != (ut64)count << ts) {
+				return UT32_MAX;
+			}
+			rm = 31;
+		} else if (pi->type == ARM_GPR && (pi->reg_type & ARM_REG64) && (pi->reg & 31) != 31) {
+			rm = pi->reg & 31;
+		} else {
+			return UT32_MAX;
+		}
+		word |= 0x00800000 | (rm << 16);
+	}
+	return r_swap_ut32 (word);
+}
+
 static ut32 vsimd(ArmOp *op) {
 	const char *m = op->mnemonic;
 	if (!strncmp (m, "ld", 2) || !strncmp (m, "st", 2)) {
@@ -3009,6 +3121,7 @@ static ut32 vsimd(ArmOp *op) {
 		if (r != UT32_MAX) {
 			return r;
 		}
+		return vls1_op (op);
 	}
 	if (!strcmp (m, "dup")) {
 		if (op->operands_count != 2) {
