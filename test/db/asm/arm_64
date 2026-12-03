@@ -2999,3 +2999,20 @@ a "caspal w12, w13, w14, w15, [x16]" 0efe6c08
 a "caspal x0, x1, x30, xzr, [sp]" feff6048
 a "casp w28, w29, w30, wzr, [x1]" 3e7c3c08
 a "casp x28, x29, x30, xzr, [sp]" fe7f3c48
+a "tst x7, 0xff" ff1c40f2
+a "tst x7, -0x3ff801" ffd06af2
+a "tst w7, 0xffc007ff" ff500a72
+a "tst x0, -0x8000000000000000" 1f0041f2
+a "tst w3, 0xff000000" 7f1c0872
+a "tst x1, 0x5555555555555555" 3ff000f2
+a "tst w2, 0x55555555" 5ff00072
+a "tst x1, x2" 3f0002ea
+a "tst w1, w2, lsl 3" 3f0c026a
+a "tst x1, x2, asr 5" 3f1482ea
+a "tst w1, w2, lsr 31" 3f7c426a
+a "tst x1, x2, lsl 63" 3ffc02ea
+a "tst x30, xzr" df031fea
+a "ands w7, w8, 0xffc007ff" 07510a72
+a "ands x7, x8, -0x3ff801" 07d16af2
+a "eor x3, x4, 0xffffffffffc007ff" 83d06ad2
+a "orr x5, x6, 0xffffffffffffff00" c5dc78b2
