@@ -2314,6 +2314,66 @@ static ut32 stp(ArmOp *op, bool load, bool np) {
 	return r_swap_ut32 (insn);
 }
 
+// crc32b/h/w/x and crc32cb/ch/cw/cx: three-register CRC checksum
+static ut32 crc32_op(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	check_cond (op->operands_count == 3);
+	const Operand *rd = &op->operands[0];
+	const Operand *rn = &op->operands[1];
+	const Operand *rm = &op->operands[2];
+	check_cond (rd->type == ARM_GPR && rn->type == ARM_GPR && rm->type == ARM_GPR);
+	check_cond (rd->reg_type & ARM_REG32 && rn->reg_type & ARM_REG32);
+	const char *m = op->mnemonic;
+	ut32 c = 0;
+	if (r_str_startswith (m, "crc32c")) {
+		c = 1;
+		m += 6;
+	} else if (r_str_startswith (m, "crc32")) {
+		m += 5;
+	} else {
+		return data;
+	}
+	ut32 sf = 0, sz = 0;
+	switch (m[0]) {
+	case 'b': sz = 0; break;
+	case 'h': sz = 1; break;
+	case 'w': sz = 2; break;
+	case 'x': sf = 1; sz = 3; break;
+	default: return data;
+	}
+	check_cond (!m[1]);
+	if (sf) {
+		check_cond (rm->reg_type & ARM_REG64);
+	} else {
+		check_cond (rm->reg_type & ARM_REG32);
+	}
+	data = sf << 31 | 0xd6 << 21 | (rm->reg & 0x1f) << 16 | 0x2 << 13 | c << 12 | sz << 10 | (rn->reg & 0x1f) << 5 | (rd->reg & 0x1f);
+	return r_swap_ut32 (data);
+}
+
+// dcps1, dcps2 and dcps3: debug switch to exception level, optional imm16 (defaults to 0)
+static ut32 dcps_op(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	const char *m = op->mnemonic;
+	check_cond (strlen (m) == 5);
+	ut32 ll;
+	switch (m[4]) {
+	case '1': ll = 1; break;
+	case '2': ll = 2; break;
+	case '3': ll = 3; break;
+	default: return data;
+	}
+	ut64 imm = 0;
+	if (op->operands_count == 1) {
+		check_cond (op->operands[0].type == ARM_CONSTANT && op->operands[0].immediate <= 0xffff);
+		imm = op->operands[0].immediate;
+	} else {
+		check_cond (op->operands_count == 0);
+	}
+	data = 0xd4000000 | 0x5 << 21 | imm << 5 | ll;
+	return r_swap_ut32 (data);
+}
+
 static ut32 exception(ArmOp *op, ut32 k) {
 	ut32 data = UT32_MAX;
 
@@ -5177,6 +5237,10 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = logical (&ops, true, ARM_ORR);
 	} else if (r_str_startswith (str, "orr ")) {
 		*op = logical (&ops, false, ARM_ORR);
+	} else if (r_str_startswith (str, "crc32")) {
+		*op = crc32_op (&ops);
+	} else if (r_str_startswith (str, "dcps")) {
+		*op = dcps_op (&ops);
 	} else if (r_str_startswith (str, "svc ")) { // system level exception
 		*op = exception (&ops, 0x010000d4);
 	} else if (r_str_startswith (str, "hvc ")) { // hypervisor level exception
