@@ -2312,6 +2312,16 @@ static bool parseOperands(char *str, ArmOp *op) {
 						sz = end[0] == 'b'? 0: end[0] == 'h'? 1: end[0] == 's'? 2: end[0] == 'd'? 3: -1;
 					}
 					long bits = sz == -1? 0: lanes << (3 + sz);
+					if (bits == 32 && (!strncmp (op->mnemonic, "fmlal", 5) || !strncmp (op->mnemonic, "fmlsl", 5))) {
+						/* fp16-long V64 sources are printed .2h (32-bit); mark them apart */
+						op->operands[operand].sp_val = 0x2000 | sz;
+						op->operands[operand].reg = r_num_math (NULL, token + 1);
+						if (op->operands[operand].reg < 0 || op->operands[operand].reg > 31) {
+							free (t);
+							return false;
+						}
+						break;
+					}
 					if (bits != 64 && bits != 128) {
 						free (t);
 						return false;
@@ -2752,6 +2762,11 @@ static ut32 v3same_op(ArmOp *op, const char *m) {
 			continue;
 		}
 		int sz;
+		if (v3same[i].mode == 1 && size == 1) {
+			/* FP16: opcode {00,opc}, size {S,1,0} (bit21 = 0) */
+			return r_swap_ut32 ((v3same[i].base & 0x20000000) | (q << 30) | (v3same[i].fixsz << 23) | (1 << 22) | 0x0e000400 | \
+				(v3same[i].base & 0x3800) | ((op->operands[2].reg & 31) << 16) | ((op->operands[1].reg & 31) << 5) | (op->operands[0].reg & 31));
+		}
 		if (v3same[i].mode == 2) {
 			if (size != 0) {
 				return UT32_MAX;
@@ -4057,6 +4072,34 @@ static ut32 vdot_op(ArmOp *op) {
 	return r_swap_ut32 (w);
 }
 
+/* fp16 fused multiply-add long: fmlal/fmlsl vd.Ts, vn.Th, vm.Th (fmlal2/fmlsl2 excluded:
+ * their words collide with uminp/sminp in capstone's decode table, so they cannot be
+ * round-trip verified) */
+static ut32 vfmlal_op(ArmOp *op) {
+	ut32 base;
+	if (!strcmp (op->mnemonic, "fmlal")) {
+		base = 0x0e20ec00;
+	} else if (!strcmp (op->mnemonic, "fmlsl")) {
+		base = 0x0ea0ec00;
+	} else {
+		return UT32_MAX;
+	}
+	if (op->operands_count != 3) {
+		return UT32_MAX;
+	}
+	Operand *d = &op->operands[0], *n = &op->operands[1], *m3 = &op->operands[2];
+	if (d->type != ARM_FP || !(d->reg_type & ARM_SIMD) || n->type != ARM_FP || !(n->reg_type & ARM_SIMD) || \
+		m3->type != ARM_FP || !(m3->reg_type & ARM_SIMD)) {
+		return UT32_MAX;
+	}
+	int q = (d->sp_val >> 3) & 1;
+	int sh = q? 1: 0x2001; /* .4h (low half of V128) or .2h (V64, 32-bit marker) */
+	if (d->sp_val != ((q << 3) | 2) || n->sp_val != sh || m3->sp_val != sh) {
+		return UT32_MAX;
+	}
+	return r_swap_ut32 (base | (q << 30) | ((m3->reg & 31) << 16) | ((n->reg & 31) << 5) | (d->reg & 31));
+}
+
 static ut32 vsimd(ArmOp *op, const char *str) {
 	const char *m = op->mnemonic;
 	if (op->operands_count >= 2 && op->operands[1].type == ARM_CONSTANT) {
@@ -4083,6 +4126,10 @@ static ut32 vsimd(ArmOp *op, const char *str) {
 			return r;
 		}
 		r = vdot_op (op);
+		if (r != UT32_MAX) {
+			return r;
+		}
+		r = vfmlal_op (op);
 		if (r != UT32_MAX) {
 			return r;
 		}
