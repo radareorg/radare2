@@ -1072,6 +1072,9 @@ static ut32 reglsop(ArmOp *op, int k) {
 		k -= 0x40;
 	}
 	if (op->operands[2].type & ARM_GPR) {
+		if (op->operands_count > 3 && (op->operands[3].type == ARM_EXTEND || op->operands[3].type == ARM_SHIFT)) {
+			return UT32_MAX; // lsop already rejected this explicit modifier; do not drop it
+		}
 		k += 0x00682000;
 		data = k | encode2regs (op);
 		data |= op->operands[2].reg << 8;
