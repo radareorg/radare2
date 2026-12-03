@@ -11,6 +11,25 @@ static bool reject_setter(void *user, void *data) {
 	return false;
 }
 
+bool test_config_set_i_rollback(void) {
+	const ut64 values[] = { 42, 0, UT64_MAX };
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (values); i++) {
+		RConfig *cfg = r_config_new (NULL);
+		RConfigNode *node = r_config_set_i (cfg, "number", values[i]);
+		mu_assert_notnull (node, "create integer node");
+		char *old_value = strdup (node->value);
+		mu_assert_notnull (old_value, "save original text");
+		r_config_set_setter (cfg, "number", reject_setter);
+		r_config_set_i (cfg, "number", 99);
+		mu_assert_streq (r_config_get (cfg, "number"), old_value, "rejection restores text");
+		mu_assert_eq (r_config_get_i (cfg, "number"), values[i], "rejection restores number");
+		free (old_value);
+		r_config_free (cfg);
+	}
+	mu_end;
+}
+
 bool test_config_eval_errors(void) {
 	RConfig *cfg = r_config_new (NULL);
 	r_config_set (cfg, "one", "1");
@@ -73,6 +92,7 @@ bool test_config_reject_newlines(void) {
 int all_tests(void) {
 	mu_run_test (test_config_reject_newlines);
 	mu_run_test (test_config_eval_errors);
+	mu_run_test (test_config_set_i_rollback);
 	return tests_passed != tests_run;
 }
 
