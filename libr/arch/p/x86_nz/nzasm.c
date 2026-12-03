@@ -3020,6 +3020,11 @@ static int opnop(RArchSession *a, ut8 *data, const Opcode *op) {
 	return l + n;
 }
 
+// a 32 bit base or index register in 64 bit mode needs the 0x67 address-size prefix
+static bool mem_needs_addr32(RArchSession *a, const Operand *mem) {
+	return a->config->bits == 64 && mem->regs[0] != X86R_UNDEFINED && !(mem->reg_size & OT_QWORD);
+}
+
 // 3DNow! PREFETCH: 0f 0d /0 with a memory operand
 static int opprefetch3d(RArchSession *a, ut8 *data, const Opcode *op) {
 	if (op->operands_count != 1 || !(op->operands[0].type & OT_MEMORY)) {
@@ -3032,6 +3037,9 @@ static int opprefetch3d(RArchSession *a, ut8 *data, const Opcode *op) {
 		return -1;
 	}
 	int l = 0;
+	if (mem_needs_addr32 (a, &op->operands[0])) {
+		data[l++] = 0x67;
+	}
 	if (rex) {
 		if (a->config->bits != 64) {
 			return -1;
@@ -3052,14 +3060,18 @@ static int opmovnti(RArchSession *a, ut8 *data, const Opcode *op) {
 	}
 	const Operand *dst = &op->operands[0];
 	const Operand *src = &op->operands[1];
-	if (dst->explicit_size && !(dst->dest_size & src->type & ALL_SIZE)) {
+	// movnti only has dword and qword forms
+	if (!(src->type & (OT_DWORD | OT_QWORD))) {
+		return -1;
+	}
+	if (dst->dest_size && !(dst->dest_size & src->type & ALL_SIZE)) {
 		return -1;
 	}
 	ut8 modrm[16];
 	ut8 rex = 0;
 	int l = 0;
-	if (src->type & OT_WORD) {
-		data[l++] = 0x66;
+	if (mem_needs_addr32 (a, dst)) {
+		data[l++] = 0x67;
 	}
 	if (src->type & OT_QWORD) {
 		rex |= 8;
@@ -6663,577 +6675,31 @@ static int opx87arith(RArchSession *a, ut8 *data, const Opcode *op) {
 	return -1;
 }
 
-// SSE and MMX instructions: one row per encoding, matched on the operand classes
-typedef enum {
-	SSE_X,  // xmm, xmm/m
-	SSE_S,  // m, xmm (store form)
-	SSE_R,  // xmm, xmm (reg only)
-	SSE_P,  // mm, mm/m or xmm, xmm/m (66 prefix), packed integer
-	SSE_XI, // xmm, xmm/m, imm8
-	SSE_XA, // xmm, xmm/m with the imm8 predicate in ext (cmpeqps and friends)
-	SSE_MI, // mm, mm/m, imm8
-	SSE_PI, // mm, mm/m, imm8 or xmm, xmm/m, imm8 (66 prefix)
-	SSE_SH, // mm or xmm, imm8 with the opcode extension in ext
-	SSE_GX, // r32/r64, xmm/m (or mm/xmm for pmovmskb, see SSE_GP)
-	SSE_GP, // r32, mm or xmm
-	SSE_XG, // xmm, r/m32 or r/m64
-	SSE_XV, // xmm, xmm/m, xmm0
-	SSE_XM, // xmm, mm/m
-	SSE_MX, // mm, xmm/m
-	SSE_SM, // m, mm
-	SSE_GXI, // r32, mm or xmm, imm8
-	SSE_IG, // xmm, r/m32 (r/m64 for ext 1), imm8
-	SSE_EI, // r/m32 (r/m64 for ext 1), xmm, imm8
-} SseKind;
+typedef struct lookup_t {
+	const char mnemonic[12];
+	int only_x32;
+	int (*opdo)(RArchSession*, ut8*, const Opcode*);
+	ut64 opcode;
+	int size;
+} LookupTable;
 
-typedef struct {
-	const char *name;
-	SseKind kind;
-	ut8 pfx;
-	ut8 map; // 0 for 0f xx, 0x38 for 0f 38 xx and 0x3a for 0f 3a xx
-	ut8 opc;
-	ut8 ext;
-} SseRow;
+// -DR_X86_ASM_VECTOR=0, configure --without-asm-vector or meson -Dwant_asm_vector=false leave the SSE and MMX assembler out
+#ifndef R_X86_ASM_VECTOR
+#ifdef WANT_ASM_VECTOR
+#define R_X86_ASM_VECTOR WANT_ASM_VECTOR
+#else
+#define R_X86_ASM_VECTOR 1
+#endif
+#endif
 
-static const SseRow sse_rows[] = {
-	{ "sqrtps", SSE_X, 0x00, 0x00, 0x51, 0 },
-	{ "sqrtpd", SSE_X, 0x66, 0x00, 0x51, 0 },
-	{ "sqrtss", SSE_X, 0xf3, 0x00, 0x51, 0 },
-	{ "sqrtsd", SSE_X, 0xf2, 0x00, 0x51, 0 },
-	{ "rsqrtps", SSE_X, 0x00, 0x00, 0x52, 0 },
-	{ "rsqrtss", SSE_X, 0xf3, 0x00, 0x52, 0 },
-	{ "rcpps", SSE_X, 0x00, 0x00, 0x53, 0 },
-	{ "rcpss", SSE_X, 0xf3, 0x00, 0x53, 0 },
-	{ "andps", SSE_X, 0x00, 0x00, 0x54, 0 },
-	{ "andpd", SSE_X, 0x66, 0x00, 0x54, 0 },
-	{ "andnps", SSE_X, 0x00, 0x00, 0x55, 0 },
-	{ "andnpd", SSE_X, 0x66, 0x00, 0x55, 0 },
-	{ "orps", SSE_X, 0x00, 0x00, 0x56, 0 },
-	{ "orpd", SSE_X, 0x66, 0x00, 0x56, 0 },
-	{ "xorps", SSE_X, 0x00, 0x00, 0x57, 0 },
-	{ "xorpd", SSE_X, 0x66, 0x00, 0x57, 0 },
-	{ "addps", SSE_X, 0x00, 0x00, 0x58, 0 },
-	{ "addpd", SSE_X, 0x66, 0x00, 0x58, 0 },
-	{ "addss", SSE_X, 0xf3, 0x00, 0x58, 0 },
-	{ "addsd", SSE_X, 0xf2, 0x00, 0x58, 0 },
-	{ "mulps", SSE_X, 0x00, 0x00, 0x59, 0 },
-	{ "mulpd", SSE_X, 0x66, 0x00, 0x59, 0 },
-	{ "mulss", SSE_X, 0xf3, 0x00, 0x59, 0 },
-	{ "mulsd", SSE_X, 0xf2, 0x00, 0x59, 0 },
-	{ "subps", SSE_X, 0x00, 0x00, 0x5c, 0 },
-	{ "subpd", SSE_X, 0x66, 0x00, 0x5c, 0 },
-	{ "subss", SSE_X, 0xf3, 0x00, 0x5c, 0 },
-	{ "subsd", SSE_X, 0xf2, 0x00, 0x5c, 0 },
-	{ "minps", SSE_X, 0x00, 0x00, 0x5d, 0 },
-	{ "minpd", SSE_X, 0x66, 0x00, 0x5d, 0 },
-	{ "minss", SSE_X, 0xf3, 0x00, 0x5d, 0 },
-	{ "minsd", SSE_X, 0xf2, 0x00, 0x5d, 0 },
-	{ "divps", SSE_X, 0x00, 0x00, 0x5e, 0 },
-	{ "divpd", SSE_X, 0x66, 0x00, 0x5e, 0 },
-	{ "divss", SSE_X, 0xf3, 0x00, 0x5e, 0 },
-	{ "divsd", SSE_X, 0xf2, 0x00, 0x5e, 0 },
-	{ "maxps", SSE_X, 0x00, 0x00, 0x5f, 0 },
-	{ "maxpd", SSE_X, 0x66, 0x00, 0x5f, 0 },
-	{ "maxss", SSE_X, 0xf3, 0x00, 0x5f, 0 },
-	{ "maxsd", SSE_X, 0xf2, 0x00, 0x5f, 0 },
-	{ "unpcklps", SSE_X, 0x00, 0x00, 0x14, 0 },
-	{ "unpcklpd", SSE_X, 0x66, 0x00, 0x14, 0 },
-	{ "unpckhps", SSE_X, 0x00, 0x00, 0x15, 0 },
-	{ "unpckhpd", SSE_X, 0x66, 0x00, 0x15, 0 },
-	{ "cvtps2pd", SSE_X, 0x00, 0x00, 0x5a, 0 },
-	{ "cvtpd2ps", SSE_X, 0x66, 0x00, 0x5a, 0 },
-	{ "cvtss2sd", SSE_X, 0xf3, 0x00, 0x5a, 0 },
-	{ "cvtsd2ss", SSE_X, 0xf2, 0x00, 0x5a, 0 },
-	{ "cvtdq2ps", SSE_X, 0x00, 0x00, 0x5b, 0 },
-	{ "cvtps2dq", SSE_X, 0x66, 0x00, 0x5b, 0 },
-	{ "cvttps2dq", SSE_X, 0xf3, 0x00, 0x5b, 0 },
-	{ "cvttpd2dq", SSE_X, 0x66, 0x00, 0xe6, 0 },
-	{ "cvtdq2pd", SSE_X, 0xf3, 0x00, 0xe6, 0 },
-	{ "cvtpd2dq", SSE_X, 0xf2, 0x00, 0xe6, 0 },
-	{ "ucomiss", SSE_X, 0x00, 0x00, 0x2e, 0 },
-	{ "ucomisd", SSE_X, 0x66, 0x00, 0x2e, 0 },
-	{ "comiss", SSE_X, 0x00, 0x00, 0x2f, 0 },
-	{ "comisd", SSE_X, 0x66, 0x00, 0x2f, 0 },
-	{ "movaps", SSE_X, 0x00, 0x00, 0x28, 0 },
-	{ "movaps", SSE_S, 0x00, 0x00, 0x29, 0 },
-	{ "movapd", SSE_X, 0x66, 0x00, 0x28, 0 },
-	{ "movapd", SSE_S, 0x66, 0x00, 0x29, 0 },
-	{ "movups", SSE_X, 0x00, 0x00, 0x10, 0 },
-	{ "movups", SSE_S, 0x00, 0x00, 0x11, 0 },
-	{ "movupd", SSE_X, 0x66, 0x00, 0x10, 0 },
-	{ "movupd", SSE_S, 0x66, 0x00, 0x11, 0 },
-	{ "movss", SSE_X, 0xf3, 0x00, 0x10, 0 },
-	{ "movss", SSE_S, 0xf3, 0x00, 0x11, 0 },
-	{ "movsd", SSE_X, 0xf2, 0x00, 0x10, 0 },
-	{ "movsd", SSE_S, 0xf2, 0x00, 0x11, 0 },
-	{ "movdqa", SSE_X, 0x66, 0x00, 0x6f, 0 },
-	{ "movdqa", SSE_S, 0x66, 0x00, 0x7f, 0 },
-	{ "movdqu", SSE_X, 0xf3, 0x00, 0x6f, 0 },
-	{ "movdqu", SSE_S, 0xf3, 0x00, 0x7f, 0 },
-	{ "movlps", SSE_X, 0x00, 0x00, 0x12, 0 },
-	{ "movlps", SSE_S, 0x00, 0x00, 0x13, 0 },
-	{ "movlpd", SSE_X, 0x66, 0x00, 0x12, 0 },
-	{ "movlpd", SSE_S, 0x66, 0x00, 0x13, 0 },
-	{ "movhps", SSE_X, 0x00, 0x00, 0x16, 0 },
-	{ "movhps", SSE_S, 0x00, 0x00, 0x17, 0 },
-	{ "movhpd", SSE_X, 0x66, 0x00, 0x16, 0 },
-	{ "movhpd", SSE_S, 0x66, 0x00, 0x17, 0 },
-	{ "movhlps", SSE_R, 0x00, 0x00, 0x12, 0 },
-	{ "movlhps", SSE_R, 0x00, 0x00, 0x16, 0 },
-	{ "movntps", SSE_S, 0x00, 0x00, 0x2b, 0 },
-	{ "movntpd", SSE_S, 0x66, 0x00, 0x2b, 0 },
-	{ "movntdq", SSE_S, 0x66, 0x00, 0xe7, 0 },
-	{ "lddqu", SSE_X, 0xf2, 0x00, 0xf0, 0 },
-	{ "movmskps", SSE_GX, 0x00, 0x00, 0x50, 0 },
-	{ "movmskpd", SSE_GX, 0x66, 0x00, 0x50, 0 },
-	{ "pmovmskb", SSE_GP, 0x00, 0x00, 0xd7, 0 },
-	{ "punpcklbw", SSE_P, 0x00, 0x00, 0x60, 0 },
-	{ "punpcklwd", SSE_P, 0x00, 0x00, 0x61, 0 },
-	{ "punpckldq", SSE_P, 0x00, 0x00, 0x62, 0 },
-	{ "packsswb", SSE_P, 0x00, 0x00, 0x63, 0 },
-	{ "pcmpgtb", SSE_P, 0x00, 0x00, 0x64, 0 },
-	{ "pcmpgtw", SSE_P, 0x00, 0x00, 0x65, 0 },
-	{ "pcmpgtd", SSE_P, 0x00, 0x00, 0x66, 0 },
-	{ "packuswb", SSE_P, 0x00, 0x00, 0x67, 0 },
-	{ "punpckhbw", SSE_P, 0x00, 0x00, 0x68, 0 },
-	{ "punpckhwd", SSE_P, 0x00, 0x00, 0x69, 0 },
-	{ "punpckhdq", SSE_P, 0x00, 0x00, 0x6a, 0 },
-	{ "packssdw", SSE_P, 0x00, 0x00, 0x6b, 0 },
-	{ "pcmpeqb", SSE_P, 0x00, 0x00, 0x74, 0 },
-	{ "pcmpeqw", SSE_P, 0x00, 0x00, 0x75, 0 },
-	{ "pcmpeqd", SSE_P, 0x00, 0x00, 0x76, 0 },
-	{ "psrlw", SSE_P, 0x00, 0x00, 0xd1, 0 },
-	{ "psrld", SSE_P, 0x00, 0x00, 0xd2, 0 },
-	{ "psrlq", SSE_P, 0x00, 0x00, 0xd3, 0 },
-	{ "paddq", SSE_P, 0x00, 0x00, 0xd4, 0 },
-	{ "pmullw", SSE_P, 0x00, 0x00, 0xd5, 0 },
-	{ "psubusb", SSE_P, 0x00, 0x00, 0xd8, 0 },
-	{ "psubusw", SSE_P, 0x00, 0x00, 0xd9, 0 },
-	{ "pminub", SSE_P, 0x00, 0x00, 0xda, 0 },
-	{ "pand", SSE_P, 0x00, 0x00, 0xdb, 0 },
-	{ "paddusb", SSE_P, 0x00, 0x00, 0xdc, 0 },
-	{ "paddusw", SSE_P, 0x00, 0x00, 0xdd, 0 },
-	{ "pmaxub", SSE_P, 0x00, 0x00, 0xde, 0 },
-	{ "pandn", SSE_P, 0x00, 0x00, 0xdf, 0 },
-	{ "pavgb", SSE_P, 0x00, 0x00, 0xe0, 0 },
-	{ "psraw", SSE_P, 0x00, 0x00, 0xe1, 0 },
-	{ "psrad", SSE_P, 0x00, 0x00, 0xe2, 0 },
-	{ "pavgw", SSE_P, 0x00, 0x00, 0xe3, 0 },
-	{ "pmulhuw", SSE_P, 0x00, 0x00, 0xe4, 0 },
-	{ "pmulhw", SSE_P, 0x00, 0x00, 0xe5, 0 },
-	{ "psubsb", SSE_P, 0x00, 0x00, 0xe8, 0 },
-	{ "psubsw", SSE_P, 0x00, 0x00, 0xe9, 0 },
-	{ "pminsw", SSE_P, 0x00, 0x00, 0xea, 0 },
-	{ "por", SSE_P, 0x00, 0x00, 0xeb, 0 },
-	{ "paddsb", SSE_P, 0x00, 0x00, 0xec, 0 },
-	{ "paddsw", SSE_P, 0x00, 0x00, 0xed, 0 },
-	{ "pmaxsw", SSE_P, 0x00, 0x00, 0xee, 0 },
-	{ "pxor", SSE_P, 0x00, 0x00, 0xef, 0 },
-	{ "psllw", SSE_P, 0x00, 0x00, 0xf1, 0 },
-	{ "pslld", SSE_P, 0x00, 0x00, 0xf2, 0 },
-	{ "psllq", SSE_P, 0x00, 0x00, 0xf3, 0 },
-	{ "pmuludq", SSE_P, 0x00, 0x00, 0xf4, 0 },
-	{ "pmaddwd", SSE_P, 0x00, 0x00, 0xf5, 0 },
-	{ "psadbw", SSE_P, 0x00, 0x00, 0xf6, 0 },
-	{ "psubb", SSE_P, 0x00, 0x00, 0xf8, 0 },
-	{ "psubw", SSE_P, 0x00, 0x00, 0xf9, 0 },
-	{ "psubd", SSE_P, 0x00, 0x00, 0xfa, 0 },
-	{ "psubq", SSE_P, 0x00, 0x00, 0xfb, 0 },
-	{ "paddb", SSE_P, 0x00, 0x00, 0xfc, 0 },
-	{ "paddw", SSE_P, 0x00, 0x00, 0xfd, 0 },
-	{ "paddd", SSE_P, 0x00, 0x00, 0xfe, 0 },
-	{ "punpcklqdq", SSE_X, 0x66, 0x00, 0x6c, 0 },
-	{ "punpckhqdq", SSE_X, 0x66, 0x00, 0x6d, 0 },
-	{ "pshufb", SSE_P, 0x00, 0x38, 0x00, 0 },
-	{ "phaddw", SSE_P, 0x00, 0x38, 0x01, 0 },
-	{ "phaddd", SSE_P, 0x00, 0x38, 0x02, 0 },
-	{ "phaddsw", SSE_P, 0x00, 0x38, 0x03, 0 },
-	{ "pmaddubsw", SSE_P, 0x00, 0x38, 0x04, 0 },
-	{ "phsubw", SSE_P, 0x00, 0x38, 0x05, 0 },
-	{ "phsubd", SSE_P, 0x00, 0x38, 0x06, 0 },
-	{ "phsubsw", SSE_P, 0x00, 0x38, 0x07, 0 },
-	{ "psignb", SSE_P, 0x00, 0x38, 0x08, 0 },
-	{ "psignw", SSE_P, 0x00, 0x38, 0x09, 0 },
-	{ "psignd", SSE_P, 0x00, 0x38, 0x0a, 0 },
-	{ "pmulhrsw", SSE_P, 0x00, 0x38, 0x0b, 0 },
-	{ "pabsb", SSE_P, 0x00, 0x38, 0x1c, 0 },
-	{ "pabsw", SSE_P, 0x00, 0x38, 0x1d, 0 },
-	{ "pabsd", SSE_P, 0x00, 0x38, 0x1e, 0 },
-	{ "ptest", SSE_X, 0x66, 0x38, 0x17, 0 },
-	{ "pmuldq", SSE_X, 0x66, 0x38, 0x28, 0 },
-	{ "pcmpeqq", SSE_X, 0x66, 0x38, 0x29, 0 },
-	{ "packusdw", SSE_X, 0x66, 0x38, 0x2b, 0 },
-	{ "pcmpgtq", SSE_X, 0x66, 0x38, 0x37, 0 },
-	{ "pminsb", SSE_X, 0x66, 0x38, 0x38, 0 },
-	{ "pminsd", SSE_X, 0x66, 0x38, 0x39, 0 },
-	{ "pminuw", SSE_X, 0x66, 0x38, 0x3a, 0 },
-	{ "pminud", SSE_X, 0x66, 0x38, 0x3b, 0 },
-	{ "pmaxsb", SSE_X, 0x66, 0x38, 0x3c, 0 },
-	{ "pmaxsd", SSE_X, 0x66, 0x38, 0x3d, 0 },
-	{ "pmaxuw", SSE_X, 0x66, 0x38, 0x3e, 0 },
-	{ "pmaxud", SSE_X, 0x66, 0x38, 0x3f, 0 },
-	{ "pmulld", SSE_X, 0x66, 0x38, 0x40, 0 },
-	{ "phminposuw", SSE_X, 0x66, 0x38, 0x41, 0 },
-	{ "pmovsxbw", SSE_X, 0x66, 0x38, 0x20, 0 },
-	{ "pmovsxbd", SSE_X, 0x66, 0x38, 0x21, 0 },
-	{ "pmovsxbq", SSE_X, 0x66, 0x38, 0x22, 0 },
-	{ "pmovsxwd", SSE_X, 0x66, 0x38, 0x23, 0 },
-	{ "pmovsxwq", SSE_X, 0x66, 0x38, 0x24, 0 },
-	{ "pmovsxdq", SSE_X, 0x66, 0x38, 0x25, 0 },
-	{ "pmovzxbw", SSE_X, 0x66, 0x38, 0x30, 0 },
-	{ "pmovzxbd", SSE_X, 0x66, 0x38, 0x31, 0 },
-	{ "pmovzxbq", SSE_X, 0x66, 0x38, 0x32, 0 },
-	{ "pmovzxwd", SSE_X, 0x66, 0x38, 0x33, 0 },
-	{ "pmovzxwq", SSE_X, 0x66, 0x38, 0x34, 0 },
-	{ "pmovzxdq", SSE_X, 0x66, 0x38, 0x35, 0 },
-	{ "pshufd", SSE_XI, 0x66, 0x00, 0x70, 0 },
-	{ "pshufhw", SSE_XI, 0xf3, 0x00, 0x70, 0 },
-	{ "pshuflw", SSE_XI, 0xf2, 0x00, 0x70, 0 },
-	{ "pshufw", SSE_MI, 0x00, 0x00, 0x70, 0 },
-	{ "shufps", SSE_XI, 0x00, 0x00, 0xc6, 0 },
-	{ "shufpd", SSE_XI, 0x66, 0x00, 0xc6, 0 },
-	{ "cmpps", SSE_XI, 0x00, 0x00, 0xc2, 0 },
-	{ "cmppd", SSE_XI, 0x66, 0x00, 0xc2, 0 },
-	{ "cmpss", SSE_XI, 0xf3, 0x00, 0xc2, 0 },
-	{ "cmpsd", SSE_XI, 0xf2, 0x00, 0xc2, 0 },
-	{ "cmpeqps", SSE_XA, 0x00, 0x00, 0xc2, 0 },
-	{ "cmpltps", SSE_XA, 0x00, 0x00, 0xc2, 1 },
-	{ "cmpleps", SSE_XA, 0x00, 0x00, 0xc2, 2 },
-	{ "cmpunordps", SSE_XA, 0x00, 0x00, 0xc2, 3 },
-	{ "cmpneqps", SSE_XA, 0x00, 0x00, 0xc2, 4 },
-	{ "cmpnltps", SSE_XA, 0x00, 0x00, 0xc2, 5 },
-	{ "cmpnleps", SSE_XA, 0x00, 0x00, 0xc2, 6 },
-	{ "cmpordps", SSE_XA, 0x00, 0x00, 0xc2, 7 },
-	{ "cmpeqpd", SSE_XA, 0x66, 0x00, 0xc2, 0 },
-	{ "cmpltpd", SSE_XA, 0x66, 0x00, 0xc2, 1 },
-	{ "cmplepd", SSE_XA, 0x66, 0x00, 0xc2, 2 },
-	{ "cmpunordpd", SSE_XA, 0x66, 0x00, 0xc2, 3 },
-	{ "cmpneqpd", SSE_XA, 0x66, 0x00, 0xc2, 4 },
-	{ "cmpnltpd", SSE_XA, 0x66, 0x00, 0xc2, 5 },
-	{ "cmpnlepd", SSE_XA, 0x66, 0x00, 0xc2, 6 },
-	{ "cmpordpd", SSE_XA, 0x66, 0x00, 0xc2, 7 },
-	{ "cmpeqss", SSE_XA, 0xf3, 0x00, 0xc2, 0 },
-	{ "cmpltss", SSE_XA, 0xf3, 0x00, 0xc2, 1 },
-	{ "cmpless", SSE_XA, 0xf3, 0x00, 0xc2, 2 },
-	{ "cmpunordss", SSE_XA, 0xf3, 0x00, 0xc2, 3 },
-	{ "cmpneqss", SSE_XA, 0xf3, 0x00, 0xc2, 4 },
-	{ "cmpnltss", SSE_XA, 0xf3, 0x00, 0xc2, 5 },
-	{ "cmpnless", SSE_XA, 0xf3, 0x00, 0xc2, 6 },
-	{ "cmpordss", SSE_XA, 0xf3, 0x00, 0xc2, 7 },
-	{ "cmpeqsd", SSE_XA, 0xf2, 0x00, 0xc2, 0 },
-	{ "cmpltsd", SSE_XA, 0xf2, 0x00, 0xc2, 1 },
-	{ "cmplesd", SSE_XA, 0xf2, 0x00, 0xc2, 2 },
-	{ "cmpunordsd", SSE_XA, 0xf2, 0x00, 0xc2, 3 },
-	{ "cmpneqsd", SSE_XA, 0xf2, 0x00, 0xc2, 4 },
-	{ "cmpnltsd", SSE_XA, 0xf2, 0x00, 0xc2, 5 },
-	{ "cmpnlesd", SSE_XA, 0xf2, 0x00, 0xc2, 6 },
-	{ "cmpordsd", SSE_XA, 0xf2, 0x00, 0xc2, 7 },
-	{ "palignr", SSE_PI, 0x00, 0x3a, 0x0f, 0 },
-	{ "roundps", SSE_XI, 0x66, 0x3a, 0x08, 0 },
-	{ "roundpd", SSE_XI, 0x66, 0x3a, 0x09, 0 },
-	{ "roundss", SSE_XI, 0x66, 0x3a, 0x0a, 0 },
-	{ "roundsd", SSE_XI, 0x66, 0x3a, 0x0b, 0 },
-	{ "blendps", SSE_XI, 0x66, 0x3a, 0x0c, 0 },
-	{ "blendpd", SSE_XI, 0x66, 0x3a, 0x0d, 0 },
-	{ "pblendw", SSE_XI, 0x66, 0x3a, 0x0e, 0 },
-	{ "psrlw", SSE_SH, 0x00, 0x00, 0x71, 2 },
-	{ "psraw", SSE_SH, 0x00, 0x00, 0x71, 4 },
-	{ "psllw", SSE_SH, 0x00, 0x00, 0x71, 6 },
-	{ "psrld", SSE_SH, 0x00, 0x00, 0x72, 2 },
-	{ "psrad", SSE_SH, 0x00, 0x00, 0x72, 4 },
-	{ "pslld", SSE_SH, 0x00, 0x00, 0x72, 6 },
-	{ "psrlq", SSE_SH, 0x00, 0x00, 0x73, 2 },
-	{ "psllq", SSE_SH, 0x00, 0x00, 0x73, 6 },
-	{ "psrldq", SSE_SH, 0x66, 0x00, 0x73, 3 },
-	{ "pslldq", SSE_SH, 0x66, 0x00, 0x73, 7 },
-	{ "cvtsi2ss", SSE_XG, 0xf3, 0x00, 0x2a, 0 },
-	{ "cvtsi2sd", SSE_XG, 0xf2, 0x00, 0x2a, 0 },
-	{ "cvttss2si", SSE_GX, 0xf3, 0x00, 0x2c, 0 },
-	{ "cvtss2si", SSE_GX, 0xf3, 0x00, 0x2d, 0 },
-	{ "cvttsd2si", SSE_GX, 0xf2, 0x00, 0x2c, 0 },
-	{ "cvtsd2si", SSE_GX, 0xf2, 0x00, 0x2d, 0 },
-	{ "haddps", SSE_X, 0xf2, 0x00, 0x7c, 0 },
-	{ "hsubps", SSE_X, 0xf2, 0x00, 0x7d, 0 },
-	{ "haddpd", SSE_X, 0x66, 0x00, 0x7c, 0 },
-	{ "hsubpd", SSE_X, 0x66, 0x00, 0x7d, 0 },
-	{ "addsubps", SSE_X, 0xf2, 0x00, 0xd0, 0 },
-	{ "addsubpd", SSE_X, 0x66, 0x00, 0xd0, 0 },
-	{ "movsldup", SSE_X, 0xf3, 0x00, 0x12, 0 },
-	{ "movshdup", SSE_X, 0xf3, 0x00, 0x16, 0 },
-	{ "movddup", SSE_X, 0xf2, 0x00, 0x12, 0 },
-	{ "movntdqa", SSE_X, 0x66, 0x38, 0x2a, 0 },
-	{ "aesenc", SSE_X, 0x66, 0x38, 0xdc, 0 },
-	{ "aesenclast", SSE_X, 0x66, 0x38, 0xdd, 0 },
-	{ "aesdec", SSE_X, 0x66, 0x38, 0xde, 0 },
-	{ "aesdeclast", SSE_X, 0x66, 0x38, 0xdf, 0 },
-	{ "aesimc", SSE_X, 0x66, 0x38, 0xdb, 0 },
-	{ "sha1nexte", SSE_X, 0x00, 0x38, 0xc8, 0 },
-	{ "sha1msg1", SSE_X, 0x00, 0x38, 0xc9, 0 },
-	{ "sha1msg2", SSE_X, 0x00, 0x38, 0xca, 0 },
-	{ "sha256msg1", SSE_X, 0x00, 0x38, 0xcc, 0 },
-	{ "sha256msg2", SSE_X, 0x00, 0x38, 0xcd, 0 },
-	{ "pclmulqdq", SSE_XI, 0x66, 0x3a, 0x44, 0 },
-	{ "dpps", SSE_XI, 0x66, 0x3a, 0x40, 0 },
-	{ "dppd", SSE_XI, 0x66, 0x3a, 0x41, 0 },
-	{ "mpsadbw", SSE_XI, 0x66, 0x3a, 0x42, 0 },
-	{ "pcmpestrm", SSE_XI, 0x66, 0x3a, 0x60, 0 },
-	{ "pcmpestri", SSE_XI, 0x66, 0x3a, 0x61, 0 },
-	{ "pcmpistrm", SSE_XI, 0x66, 0x3a, 0x62, 0 },
-	{ "pcmpistri", SSE_XI, 0x66, 0x3a, 0x63, 0 },
-	{ "insertps", SSE_XI, 0x66, 0x3a, 0x21, 0 },
-	{ "sha1rnds4", SSE_XI, 0x00, 0x3a, 0xcc, 0 },
-	{ "pblendvb", SSE_XV, 0x66, 0x38, 0x10, 0 },
-	{ "blendvps", SSE_XV, 0x66, 0x38, 0x14, 0 },
-	{ "blendvpd", SSE_XV, 0x66, 0x38, 0x15, 0 },
-	{ "sha256rnds2", SSE_XV, 0x00, 0x38, 0xcb, 0 },
-	{ "cvtpi2ps", SSE_XM, 0x00, 0x00, 0x2a, 0 },
-	{ "cvtpi2pd", SSE_XM, 0x66, 0x00, 0x2a, 0 },
-	{ "movq2dq", SSE_XM, 0xf3, 0x00, 0xd6, 0 },
-	{ "cvtps2pi", SSE_MX, 0x00, 0x00, 0x2d, 0 },
-	{ "cvttps2pi", SSE_MX, 0x00, 0x00, 0x2c, 0 },
-	{ "cvtpd2pi", SSE_MX, 0x66, 0x00, 0x2d, 0 },
-	{ "cvttpd2pi", SSE_MX, 0x66, 0x00, 0x2c, 0 },
-	{ "movdq2q", SSE_MX, 0xf2, 0x00, 0xd6, 0 },
-	{ "movntq", SSE_SM, 0x00, 0x00, 0xe7, 0 },
-	{ "pextrw", SSE_GXI, 0x00, 0x00, 0xc5, 0 },
-	{ "pextrw", SSE_EI, 0x66, 0x3a, 0x15, 0 },
-	{ "gf2p8mulb", SSE_X, 0x66, 0x38, 0xcf, 0 },
-	{ "pinsrw", SSE_IG, 0x00, 0x00, 0xc4, 0 },
-	{ "pextrb", SSE_EI, 0x66, 0x3a, 0x14, 0 },
-	{ "pextrd", SSE_EI, 0x66, 0x3a, 0x16, 0 },
-	{ "extractps", SSE_EI, 0x66, 0x3a, 0x17, 0 },
-	{ "pinsrb", SSE_IG, 0x66, 0x3a, 0x20, 0 },
-	{ "pinsrd", SSE_IG, 0x66, 0x3a, 0x22, 0 },
-	{ "pextrq", SSE_EI, 0x66, 0x3a, 0x16, 1 },
-	{ "pinsrq", SSE_IG, 0x66, 0x3a, 0x22, 1 },
-};
-
-#define SSE_IS_XMM(o) (((o)->type & OT_XMMREG & ~OT_REGALL) && !((o)->type & OT_MEMORY))
-#define SSE_IS_MMX(o) (((o)->type & OT_MMXREG & ~OT_REGALL) && !((o)->type & OT_MEMORY))
-#define SSE_IS_GPR(o) (((o)->type & OT_GPREG & ~OT_REGALL) && !((o)->type & OT_MEMORY))
-#define SSE_IS_MEM(o) ((o)->type & OT_MEMORY)
-#define SSE_IS_IMM(o) ((o)->type & OT_CONSTANT)
-
-static int sse_regnum(const Operand *o) {
-	return (o->reg & 7) | ((o->reg & 8) || o->extended? 8: 0);
-}
-
-// prefix, rex, 0f escape, opcode and modrm for reg and an xmm, mm or memory r/m
-static int sse_emit(RArchSession *a, ut8 *data, const SseRow *r, int reg, const Operand *rm, bool rm_is_reg, bool wide) {
-	ut8 modrm[16];
-	ut8 rex = (reg & 8)? 4: 0;
-	int n;
-	int l = 0;
-	if (wide) {
-		rex |= 8;
-	}
-	if (rm_is_reg) {
-		const int num = sse_regnum (rm);
-		if (num & 8) {
-			rex |= 1;
-		}
-		modrm[0] = 0xc0 | (reg & 7) << 3 | (num & 7);
-		n = 1;
-	} else {
-		n = encode_mem (modrm, reg & 7, rm, &rex);
-		if (n < 0) {
-			return -1;
-		}
-		if (rm->regs[0] != X86R_UNDEFINED && a->config->bits == 64 && !(rm->reg_size & OT_QWORD)) {
-			data[l++] = 0x67;
-		}
-	}
-	if (rex && a->config->bits != 64) {
-		return -1;
-	}
-	if (r->pfx) {
-		data[l++] = r->pfx;
-	}
-	if (rex) {
-		data[l++] = 0x40 | rex;
-	}
-	data[l++] = 0x0f;
-	if (r->map) {
-		data[l++] = r->map;
-	}
-	data[l++] = r->opc;
-	memcpy (data + l, modrm, n);
-	return l + n;
-}
-
-static int opsse_row(RArchSession *a, ut8 *data, const Opcode *op, const SseRow *r) {
-	const Operand *o0 = &op->operands[0];
-	const Operand *o1 = &op->operands[1];
-	const Operand *o2 = &op->operands[2];
-	const int cnt = op->operands_count;
-	SseRow row = *r;
-	int l;
-	switch (r->kind) {
-	case SSE_X:
-		if (cnt == 2 && SSE_IS_XMM (o0) && (SSE_IS_XMM (o1) || SSE_IS_MEM (o1))) {
-			return sse_emit (a, data, &row, sse_regnum (o0), o1, !SSE_IS_MEM (o1), false);
-		}
-		break;
-	case SSE_R:
-		if (cnt == 2 && SSE_IS_XMM (o0) && SSE_IS_XMM (o1)) {
-			return sse_emit (a, data, &row, sse_regnum (o0), o1, true, false);
-		}
-		break;
-	case SSE_S:
-		if (cnt == 2 && SSE_IS_MEM (o0) && SSE_IS_XMM (o1)) {
-			return sse_emit (a, data, &row, sse_regnum (o1), o0, false, false);
-		}
-		break;
-	case SSE_P:
-	case SSE_PI:
-	case SSE_MI: {
-		const int want = (r->kind == SSE_P)? 2: 3;
-		if (cnt != want) {
-			break;
-		}
-		if (want == 3 && !SSE_IS_IMM (o2)) {
-			break;
-		}
-		if (SSE_IS_MMX (o0) && (SSE_IS_MMX (o1) || SSE_IS_MEM (o1))) {
-			row.pfx = 0;
-		} else if (r->kind != SSE_MI && SSE_IS_XMM (o0) && (SSE_IS_XMM (o1) || SSE_IS_MEM (o1))) {
-			row.pfx = 0x66;
-		} else {
-			break;
-		}
-		l = sse_emit (a, data, &row, sse_regnum (o0), o1, !SSE_IS_MEM (o1), false);
-		if (l > 0 && want == 3) {
-			data[l++] = (ut8)o2->immediate;
-		}
-		return l;
-	}
-	case SSE_XA:
-		if (cnt == 2 && SSE_IS_XMM (o0) && (SSE_IS_XMM (o1) || SSE_IS_MEM (o1))) {
-			l = sse_emit (a, data, &row, sse_regnum (o0), o1, !SSE_IS_MEM (o1), false);
-			if (l > 0) {
-				data[l++] = r->ext;
-			}
-			return l;
-		}
-		break;
-	case SSE_XI:
-		if (cnt == 3 && SSE_IS_XMM (o0) && (SSE_IS_XMM (o1) || SSE_IS_MEM (o1)) && SSE_IS_IMM (o2)) {
-			l = sse_emit (a, data, &row, sse_regnum (o0), o1, !SSE_IS_MEM (o1), false);
-			if (l > 0) {
-				data[l++] = (ut8)o2->immediate;
-			}
-			return l;
-		}
-		break;
-	case SSE_SH:
-		if (cnt == 2 && (SSE_IS_XMM (o0) || SSE_IS_MMX (o0)) && SSE_IS_IMM (o1)) {
-			if (SSE_IS_XMM (o0) && !r->pfx) {
-				row.pfx = 0x66;
-			} else if (SSE_IS_MMX (o0)) {
-				if (r->pfx) {
-					break; // psrldq and pslldq have no mm form
-				}
-				row.pfx = 0;
-			}
-			l = sse_emit (a, data, &row, r->ext, o0, true, false);
-			if (l > 0) {
-				data[l++] = (ut8)o1->immediate;
-			}
-			return l;
-		}
-		break;
-	case SSE_GX:
-		if (cnt == 2 && SSE_IS_GPR (o0) && (SSE_IS_XMM (o1) || (SSE_IS_MEM (o1) && r->opc != 0x50))) {
-			const bool wide = r->opc != 0x50 && (o0->type & OT_QWORD);
-			return sse_emit (a, data, &row, sse_regnum (o0), o1, !SSE_IS_MEM (o1), wide);
-		}
-		break;
-	case SSE_GP:
-		if (cnt == 2 && SSE_IS_GPR (o0) && (SSE_IS_XMM (o1) || SSE_IS_MMX (o1))) {
-			row.pfx = SSE_IS_XMM (o1)? 0x66: 0;
-			return sse_emit (a, data, &row, sse_regnum (o0), o1, true, false);
-		}
-		break;
-	case SSE_XG:
-		if (cnt == 2 && SSE_IS_XMM (o0) && (SSE_IS_GPR (o1) || SSE_IS_MEM (o1))) {
-			const bool wide = SSE_IS_GPR (o1)? (o1->type & OT_QWORD): (o1->type & OT_QWORD);
-			return sse_emit (a, data, &row, sse_regnum (o0), o1, SSE_IS_GPR (o1), wide);
-		}
-		break;
-	case SSE_XV:
-		if (cnt == 3 && SSE_IS_XMM (o0) && (SSE_IS_XMM (o1) || SSE_IS_MEM (o1)) && SSE_IS_XMM (o2) && sse_regnum (o2) == 0) {
-			return sse_emit (a, data, &row, sse_regnum (o0), o1, !SSE_IS_MEM (o1), false);
-		}
-		break;
-	case SSE_XM:
-		if (cnt == 2 && SSE_IS_XMM (o0) && (SSE_IS_MMX (o1) || SSE_IS_MEM (o1))) {
-			return sse_emit (a, data, &row, sse_regnum (o0), o1, !SSE_IS_MEM (o1), false);
-		}
-		break;
-	case SSE_MX:
-		if (cnt == 2 && SSE_IS_MMX (o0) && (SSE_IS_XMM (o1) || SSE_IS_MEM (o1))) {
-			return sse_emit (a, data, &row, sse_regnum (o0), o1, !SSE_IS_MEM (o1), false);
-		}
-		break;
-	case SSE_SM:
-		if (cnt == 2 && SSE_IS_MEM (o0) && SSE_IS_MMX (o1)) {
-			return sse_emit (a, data, &row, sse_regnum (o1), o0, false, false);
-		}
-		break;
-	case SSE_GXI:
-		if (cnt == 3 && SSE_IS_GPR (o0) && (SSE_IS_XMM (o1) || SSE_IS_MMX (o1)) && SSE_IS_IMM (o2)) {
-			row.pfx = SSE_IS_XMM (o1)? 0x66: 0;
-			l = sse_emit (a, data, &row, sse_regnum (o0), o1, true, false);
-			if (l > 0) {
-				data[l++] = (ut8)o2->immediate;
-			}
-			return l;
-		}
-		break;
-	case SSE_IG:
-		if (cnt == 3 && SSE_IS_IMM (o2) && (SSE_IS_GPR (o1) || SSE_IS_MEM (o1))) {
-			if (r->opc == 0xc4 && SSE_IS_MMX (o0)) {
-				row.pfx = 0; // pinsrw mm, r32/m16, imm8
-			} else if (r->opc == 0xc4) {
-				row.pfx = 0x66;
-			}
-			if (SSE_IS_XMM (o0) || (r->opc == 0xc4 && SSE_IS_MMX (o0))) {
-				l = sse_emit (a, data, &row, sse_regnum (o0), o1, SSE_IS_GPR (o1), r->ext);
-				if (l > 0) {
-					data[l++] = (ut8)o2->immediate;
-				}
-				return l;
-			}
-		}
-		break;
-	case SSE_EI:
-		if (cnt == 3 && SSE_IS_XMM (o1) && SSE_IS_IMM (o2) && (SSE_IS_GPR (o0) || SSE_IS_MEM (o0))) {
-			l = sse_emit (a, data, &row, sse_regnum (o1), o0, SSE_IS_GPR (o0), r->ext);
-			if (l > 0) {
-				data[l++] = (ut8)o2->immediate;
-			}
-			return l;
-		}
-		break;
-	}
-	return -1;
-}
-
+#if R_X86_ASM_VECTOR
+#include "nzasm_vec.inc.c"
+#else
+// vector support is compiled out, xmm and mm operands are rejected
 static int opsse(RArchSession *a, ut8 *data, const Opcode *op) {
-	is_valid_registers (op);
-	size_t i;
-	for (i = 0; i < R_ARRAY_SIZE (sse_rows); i++) {
-		if (strcmp (sse_rows[i].name, op->mnemonic)) {
-			continue;
-		}
-		int l = opsse_row (a, data, op, &sse_rows[i]);
-		if (l > 0) {
-			return l;
-		}
-	}
 	return -1;
 }
-
+#endif
 
 // movsd and cmpsd are string instructions too; with xmm operands they are the SSE forms
 static bool sse_form(const Opcode *op) {
@@ -7262,68 +6728,6 @@ static int opcmpsd(RArchSession *a, ut8 *data, const Opcode *op) {
 	return 1;
 }
 
-// movd and movq between mm or xmm registers, general purpose registers and memory
-static int opmovdq(RArchSession *a, ut8 *data, const Opcode *op) {
-	is_valid_registers (op);
-	if (op->operands_count != 2) {
-		return -1;
-	}
-	const bool is_q = !strcmp (op->mnemonic, "movq");
-	const Operand *o0 = &op->operands[0];
-	const Operand *o1 = &op->operands[1];
-	SseRow row = { op->mnemonic, SSE_X, 0, 0, 0, 0 };
-	const bool x0 = SSE_IS_XMM (o0), x1 = SSE_IS_XMM (o1);
-	const bool m0 = SSE_IS_MMX (o0), m1 = SSE_IS_MMX (o1);
-	const bool g0 = SSE_IS_GPR (o0), g1 = SSE_IS_GPR (o1);
-	const bool e0 = SSE_IS_MEM (o0), e1 = SSE_IS_MEM (o1);
-	if ((x0 || m0) && (g1 || (e1 && !is_q) || (e1 && (x0 || m0) && false))) {
-		// movd mm/xmm, r/m32 or movq mm/xmm, r64
-		if (is_q && !(g1 && (o1->type & OT_QWORD))) {
-			return -1;
-		}
-		row.pfx = x0? 0x66: 0;
-		row.opc = 0x6e;
-		return sse_emit (a, data, &row, sse_regnum (o0), o1, g1, is_q);
-	}
-	if ((x1 || m1) && (g0 || (e0 && !is_q))) {
-		if (is_q && !(g0 && (o0->type & OT_QWORD))) {
-			return -1;
-		}
-		row.pfx = x1? 0x66: 0;
-		row.opc = 0x7e;
-		return sse_emit (a, data, &row, sse_regnum (o1), o0, g0, is_q);
-	}
-	if (!is_q) {
-		return -1;
-	}
-	if (m0 && (m1 || e1)) {
-		row.opc = 0x6f;
-		return sse_emit (a, data, &row, sse_regnum (o0), o1, m1, false);
-	}
-	if (e0 && m1) {
-		row.opc = 0x7f;
-		return sse_emit (a, data, &row, sse_regnum (o1), o0, false, false);
-	}
-	if (x0 && (x1 || e1)) {
-		row.pfx = 0xf3;
-		row.opc = 0x7e;
-		return sse_emit (a, data, &row, sse_regnum (o0), o1, x1, false);
-	}
-	if (e0 && x1) {
-		row.pfx = 0x66;
-		row.opc = 0xd6;
-		return sse_emit (a, data, &row, sse_regnum (o1), o0, false, false);
-	}
-	return -1;
-}
-
-typedef struct lookup_t {
-	const char mnemonic[12];
-	int only_x32;
-	int (*opdo)(RArchSession*, ut8*, const Opcode*);
-	ut64 opcode;
-	int size;
-} LookupTable;
 
 static const LookupTable oplookup[] = {
 	{ "aaa", 0, NULL, 0x37, 1},
@@ -7477,295 +6881,10 @@ static const LookupTable oplookup[] = {
 	{ "fndisi", 0, NULL, 0xdbe1, 2},
 	{ "fneni", 0, NULL, 0xdbe0, 2},
 	{ "fsetpm", 0, NULL, 0xdbe4, 2},
-	{ "addpd", 0, &opsse, 0},
-	{ "addps", 0, &opsse, 0},
-	{ "addsd", 0, &opsse, 0},
-	{ "addss", 0, &opsse, 0},
-	{ "addsubpd", 0, &opsse, 0},
-	{ "addsubps", 0, &opsse, 0},
-	{ "aesdec", 0, &opsse, 0},
-	{ "aesdeclast", 0, &opsse, 0},
-	{ "aesenc", 0, &opsse, 0},
-	{ "aesenclast", 0, &opsse, 0},
-	{ "aesimc", 0, &opsse, 0},
-	{ "andnpd", 0, &opsse, 0},
-	{ "andnps", 0, &opsse, 0},
-	{ "andpd", 0, &opsse, 0},
-	{ "andps", 0, &opsse, 0},
-	{ "blendpd", 0, &opsse, 0},
-	{ "blendps", 0, &opsse, 0},
-	{ "blendvpd", 0, &opsse, 0},
-	{ "blendvps", 0, &opsse, 0},
-	{ "cmpeqps", 0, &opsse, 0},
-	{ "cmpltps", 0, &opsse, 0},
-	{ "cmpleps", 0, &opsse, 0},
-	{ "cmpunordps", 0, &opsse, 0},
-	{ "cmpneqps", 0, &opsse, 0},
-	{ "cmpnltps", 0, &opsse, 0},
-	{ "cmpnleps", 0, &opsse, 0},
-	{ "cmpordps", 0, &opsse, 0},
-	{ "cmpeqpd", 0, &opsse, 0},
-	{ "cmpltpd", 0, &opsse, 0},
-	{ "cmplepd", 0, &opsse, 0},
-	{ "cmpunordpd", 0, &opsse, 0},
-	{ "cmpneqpd", 0, &opsse, 0},
-	{ "cmpnltpd", 0, &opsse, 0},
-	{ "cmpnlepd", 0, &opsse, 0},
-	{ "cmpordpd", 0, &opsse, 0},
-	{ "cmpeqss", 0, &opsse, 0},
-	{ "cmpltss", 0, &opsse, 0},
-	{ "cmpless", 0, &opsse, 0},
-	{ "cmpunordss", 0, &opsse, 0},
-	{ "cmpneqss", 0, &opsse, 0},
-	{ "cmpnltss", 0, &opsse, 0},
-	{ "cmpnless", 0, &opsse, 0},
-	{ "cmpordss", 0, &opsse, 0},
-	{ "cmpeqsd", 0, &opsse, 0},
-	{ "cmpltsd", 0, &opsse, 0},
-	{ "cmplesd", 0, &opsse, 0},
-	{ "cmpunordsd", 0, &opsse, 0},
-	{ "cmpneqsd", 0, &opsse, 0},
-	{ "cmpnltsd", 0, &opsse, 0},
-	{ "cmpnlesd", 0, &opsse, 0},
-	{ "cmpordsd", 0, &opsse, 0},
-	{ "cmppd", 0, &opsse, 0},
-	{ "cmpps", 0, &opsse, 0},
-	{ "cmpss", 0, &opsse, 0},
-	{ "comisd", 0, &opsse, 0},
-	{ "comiss", 0, &opsse, 0},
-	{ "cvtdq2pd", 0, &opsse, 0},
-	{ "cvtdq2ps", 0, &opsse, 0},
-	{ "cvtpd2dq", 0, &opsse, 0},
-	{ "cvtpd2pi", 0, &opsse, 0},
-	{ "cvtpd2ps", 0, &opsse, 0},
-	{ "cvtpi2pd", 0, &opsse, 0},
-	{ "cvtpi2ps", 0, &opsse, 0},
-	{ "cvtps2dq", 0, &opsse, 0},
-	{ "cvtps2pd", 0, &opsse, 0},
-	{ "cvtps2pi", 0, &opsse, 0},
-	{ "cvtsd2si", 0, &opsse, 0},
-	{ "cvtsd2ss", 0, &opsse, 0},
-	{ "cvtsi2sd", 0, &opsse, 0},
-	{ "cvtsi2ss", 0, &opsse, 0},
-	{ "cvtss2sd", 0, &opsse, 0},
-	{ "cvtss2si", 0, &opsse, 0},
-	{ "cvttpd2dq", 0, &opsse, 0},
-	{ "cvttpd2pi", 0, &opsse, 0},
-	{ "cvttps2dq", 0, &opsse, 0},
-	{ "cvttps2pi", 0, &opsse, 0},
-	{ "cvttsd2si", 0, &opsse, 0},
-	{ "cvttss2si", 0, &opsse, 0},
-	{ "divpd", 0, &opsse, 0},
-	{ "divps", 0, &opsse, 0},
-	{ "divsd", 0, &opsse, 0},
-	{ "divss", 0, &opsse, 0},
-	{ "dppd", 0, &opsse, 0},
-	{ "dpps", 0, &opsse, 0},
-	{ "extractps", 0, &opsse, 0},
-	{ "gf2p8mulb", 0, &opsse, 0},
-	{ "haddpd", 0, &opsse, 0},
-	{ "haddps", 0, &opsse, 0},
-	{ "hsubpd", 0, &opsse, 0},
-	{ "hsubps", 0, &opsse, 0},
-	{ "insertps", 0, &opsse, 0},
-	{ "lddqu", 0, &opsse, 0},
-	{ "maxpd", 0, &opsse, 0},
-	{ "maxps", 0, &opsse, 0},
-	{ "maxsd", 0, &opsse, 0},
-	{ "maxss", 0, &opsse, 0},
-	{ "minpd", 0, &opsse, 0},
-	{ "minps", 0, &opsse, 0},
-	{ "minsd", 0, &opsse, 0},
-	{ "minss", 0, &opsse, 0},
-	{ "movapd", 0, &opsse, 0},
-	{ "movaps", 0, &opsse, 0},
-	{ "movddup", 0, &opsse, 0},
-	{ "movdq2q", 0, &opsse, 0},
-	{ "movdqa", 0, &opsse, 0},
-	{ "movdqu", 0, &opsse, 0},
-	{ "movhlps", 0, &opsse, 0},
-	{ "movhpd", 0, &opsse, 0},
-	{ "movhps", 0, &opsse, 0},
-	{ "movlhps", 0, &opsse, 0},
-	{ "movlpd", 0, &opsse, 0},
-	{ "movlps", 0, &opsse, 0},
-	{ "movmskpd", 0, &opsse, 0},
-	{ "movmskps", 0, &opsse, 0},
-	{ "movntdq", 0, &opsse, 0},
-	{ "movntdqa", 0, &opsse, 0},
-	{ "movntpd", 0, &opsse, 0},
-	{ "movntps", 0, &opsse, 0},
-	{ "movntq", 0, &opsse, 0},
-	{ "movq2dq", 0, &opsse, 0},
-	{ "movshdup", 0, &opsse, 0},
-	{ "movsldup", 0, &opsse, 0},
-	{ "movss", 0, &opsse, 0},
-	{ "movupd", 0, &opsse, 0},
-	{ "movups", 0, &opsse, 0},
-	{ "mpsadbw", 0, &opsse, 0},
-	{ "mulpd", 0, &opsse, 0},
-	{ "mulps", 0, &opsse, 0},
-	{ "mulsd", 0, &opsse, 0},
-	{ "mulss", 0, &opsse, 0},
-	{ "orpd", 0, &opsse, 0},
-	{ "orps", 0, &opsse, 0},
-	{ "pabsb", 0, &opsse, 0},
-	{ "pabsd", 0, &opsse, 0},
-	{ "pabsw", 0, &opsse, 0},
-	{ "packssdw", 0, &opsse, 0},
-	{ "packsswb", 0, &opsse, 0},
-	{ "packusdw", 0, &opsse, 0},
-	{ "packuswb", 0, &opsse, 0},
-	{ "paddb", 0, &opsse, 0},
-	{ "paddd", 0, &opsse, 0},
-	{ "paddq", 0, &opsse, 0},
-	{ "paddsb", 0, &opsse, 0},
-	{ "paddsw", 0, &opsse, 0},
-	{ "paddusb", 0, &opsse, 0},
-	{ "paddusw", 0, &opsse, 0},
-	{ "paddw", 0, &opsse, 0},
-	{ "palignr", 0, &opsse, 0},
-	{ "pand", 0, &opsse, 0},
-	{ "pandn", 0, &opsse, 0},
-	{ "pavgb", 0, &opsse, 0},
-	{ "pavgw", 0, &opsse, 0},
-	{ "pblendvb", 0, &opsse, 0},
-	{ "pblendw", 0, &opsse, 0},
-	{ "pclmulqdq", 0, &opsse, 0},
-	{ "pcmpeqb", 0, &opsse, 0},
-	{ "pcmpeqd", 0, &opsse, 0},
-	{ "pcmpeqq", 0, &opsse, 0},
-	{ "pcmpeqw", 0, &opsse, 0},
-	{ "pcmpestri", 0, &opsse, 0},
-	{ "pcmpestrm", 0, &opsse, 0},
-	{ "pcmpgtb", 0, &opsse, 0},
-	{ "pcmpgtd", 0, &opsse, 0},
-	{ "pcmpgtq", 0, &opsse, 0},
-	{ "pcmpgtw", 0, &opsse, 0},
-	{ "pcmpistri", 0, &opsse, 0},
-	{ "pcmpistrm", 0, &opsse, 0},
-	{ "pextrb", 0, &opsse, 0},
-	{ "pextrd", 0, &opsse, 0},
-	{ "pextrq", 0, &opsse, 0},
-	{ "pextrw", 0, &opsse, 0},
-	{ "phaddd", 0, &opsse, 0},
-	{ "phaddsw", 0, &opsse, 0},
-	{ "phaddw", 0, &opsse, 0},
-	{ "phminposuw", 0, &opsse, 0},
-	{ "phsubd", 0, &opsse, 0},
-	{ "phsubsw", 0, &opsse, 0},
-	{ "phsubw", 0, &opsse, 0},
-	{ "pinsrb", 0, &opsse, 0},
-	{ "pinsrd", 0, &opsse, 0},
-	{ "pinsrq", 0, &opsse, 0},
-	{ "pinsrw", 0, &opsse, 0},
-	{ "pmaddubsw", 0, &opsse, 0},
-	{ "pmaddwd", 0, &opsse, 0},
-	{ "pmaxsb", 0, &opsse, 0},
-	{ "pmaxsd", 0, &opsse, 0},
-	{ "pmaxsw", 0, &opsse, 0},
-	{ "pmaxub", 0, &opsse, 0},
-	{ "pmaxud", 0, &opsse, 0},
-	{ "pmaxuw", 0, &opsse, 0},
-	{ "pminsb", 0, &opsse, 0},
-	{ "pminsd", 0, &opsse, 0},
-	{ "pminsw", 0, &opsse, 0},
-	{ "pminub", 0, &opsse, 0},
-	{ "pminud", 0, &opsse, 0},
-	{ "pminuw", 0, &opsse, 0},
-	{ "pmovmskb", 0, &opsse, 0},
-	{ "pmovsxbd", 0, &opsse, 0},
-	{ "pmovsxbq", 0, &opsse, 0},
-	{ "pmovsxbw", 0, &opsse, 0},
-	{ "pmovsxdq", 0, &opsse, 0},
-	{ "pmovsxwd", 0, &opsse, 0},
-	{ "pmovsxwq", 0, &opsse, 0},
-	{ "pmovzxbd", 0, &opsse, 0},
-	{ "pmovzxbq", 0, &opsse, 0},
-	{ "pmovzxbw", 0, &opsse, 0},
-	{ "pmovzxdq", 0, &opsse, 0},
-	{ "pmovzxwd", 0, &opsse, 0},
-	{ "pmovzxwq", 0, &opsse, 0},
-	{ "pmuldq", 0, &opsse, 0},
-	{ "pmulhrsw", 0, &opsse, 0},
-	{ "pmulhuw", 0, &opsse, 0},
-	{ "pmulhw", 0, &opsse, 0},
-	{ "pmulld", 0, &opsse, 0},
-	{ "pmullw", 0, &opsse, 0},
-	{ "pmuludq", 0, &opsse, 0},
-	{ "por", 0, &opsse, 0},
-	{ "psadbw", 0, &opsse, 0},
-	{ "pshufb", 0, &opsse, 0},
-	{ "pshufd", 0, &opsse, 0},
-	{ "pshufhw", 0, &opsse, 0},
-	{ "pshuflw", 0, &opsse, 0},
-	{ "pshufw", 0, &opsse, 0},
-	{ "psignb", 0, &opsse, 0},
-	{ "psignd", 0, &opsse, 0},
-	{ "psignw", 0, &opsse, 0},
-	{ "pslld", 0, &opsse, 0},
-	{ "pslldq", 0, &opsse, 0},
-	{ "psllq", 0, &opsse, 0},
-	{ "psllw", 0, &opsse, 0},
-	{ "psrad", 0, &opsse, 0},
-	{ "psraw", 0, &opsse, 0},
-	{ "psrld", 0, &opsse, 0},
-	{ "psrldq", 0, &opsse, 0},
-	{ "psrlq", 0, &opsse, 0},
-	{ "psrlw", 0, &opsse, 0},
-	{ "psubb", 0, &opsse, 0},
-	{ "psubd", 0, &opsse, 0},
-	{ "psubq", 0, &opsse, 0},
-	{ "psubsb", 0, &opsse, 0},
-	{ "psubsw", 0, &opsse, 0},
-	{ "psubusb", 0, &opsse, 0},
-	{ "psubusw", 0, &opsse, 0},
-	{ "psubw", 0, &opsse, 0},
-	{ "ptest", 0, &opsse, 0},
-	{ "punpckhbw", 0, &opsse, 0},
-	{ "punpckhdq", 0, &opsse, 0},
-	{ "punpckhqdq", 0, &opsse, 0},
-	{ "punpckhwd", 0, &opsse, 0},
-	{ "punpcklbw", 0, &opsse, 0},
-	{ "punpckldq", 0, &opsse, 0},
-	{ "punpcklqdq", 0, &opsse, 0},
-	{ "punpcklwd", 0, &opsse, 0},
-	{ "pxor", 0, &opsse, 0},
-	{ "rcpps", 0, &opsse, 0},
-	{ "rcpss", 0, &opsse, 0},
-	{ "roundpd", 0, &opsse, 0},
-	{ "roundps", 0, &opsse, 0},
-	{ "roundsd", 0, &opsse, 0},
-	{ "roundss", 0, &opsse, 0},
-	{ "rsqrtps", 0, &opsse, 0},
-	{ "rsqrtss", 0, &opsse, 0},
-	{ "sha1msg1", 0, &opsse, 0},
-	{ "sha1msg2", 0, &opsse, 0},
-	{ "sha1nexte", 0, &opsse, 0},
-	{ "sha1rnds4", 0, &opsse, 0},
-	{ "sha256msg1", 0, &opsse, 0},
-	{ "sha256msg2", 0, &opsse, 0},
-	{ "sha256rnds2", 0, &opsse, 0},
-	{ "shufpd", 0, &opsse, 0},
-	{ "shufps", 0, &opsse, 0},
-	{ "sqrtpd", 0, &opsse, 0},
-	{ "sqrtps", 0, &opsse, 0},
-	{ "sqrtsd", 0, &opsse, 0},
-	{ "sqrtss", 0, &opsse, 0},
-	{ "subpd", 0, &opsse, 0},
-	{ "subps", 0, &opsse, 0},
-	{ "subsd", 0, &opsse, 0},
-	{ "subss", 0, &opsse, 0},
-	{ "ucomisd", 0, &opsse, 0},
-	{ "ucomiss", 0, &opsse, 0},
-	{ "unpckhpd", 0, &opsse, 0},
-	{ "unpckhps", 0, &opsse, 0},
-	{ "unpcklpd", 0, &opsse, 0},
-	{ "unpcklps", 0, &opsse, 0},
-	{ "xorpd", 0, &opsse, 0},
-	{ "xorps", 0, &opsse, 0},
+#if R_X86_ASM_VECTOR
 	{ "movd", 0, &opmovdq, 0},
 	{ "movq", 0, &opmovdq, 0},
+#endif
 	{ "fcompp", 0, NULL, 0xded9, 2},
 	{ "fnop", 0, NULL, 0xd9d0, 2},
 	{ "fnsave", 0, &opfnsave, 0},
@@ -8858,6 +7977,21 @@ static bool is_default_segment(const Opcode *instr, int prefix) {
 	return false;
 }
 
+// scalar mnemonics are found by the linear table walk, the vector table is only consulted on a miss
+static const LookupTable *x86nz_lookup(const char *mnemonic) {
+	const LookupTable *lt_ptr;
+	for (lt_ptr = oplookup; strcmp (lt_ptr->mnemonic, "null"); lt_ptr++) {
+		if (!r_str_casecmp (mnemonic, lt_ptr->mnemonic)) {
+			return lt_ptr;
+		}
+	}
+#if R_X86_ASM_VECTOR
+	return x86nz_vector_lookup (mnemonic);
+#else
+	return NULL;
+#endif
+}
+
 R_API int x86nz_assemble(RArchSession *a, RAnalOp *ao, const char *str) {
 	ut8 __data[32] = {0};
 	ut8 *data = __data;
@@ -8873,8 +8007,8 @@ R_API int x86nz_assemble(RArchSession *a, RAnalOp *ao, const char *str) {
 	if (parseOpcode (a, op, &instr) == -1) {
 		return -1;
 	}
-	for (lt_ptr = oplookup; strcmp (lt_ptr->mnemonic, "null"); lt_ptr++) {
-		if (!r_str_casecmp (instr.mnemonic, lt_ptr->mnemonic)) {
+	for (lt_ptr = x86nz_lookup (instr.mnemonic); lt_ptr; lt_ptr = NULL) {
+		if (lt_ptr) {
 			if (instr.has_lock && !is_lockable (&instr)) {
 				break;
 			}
