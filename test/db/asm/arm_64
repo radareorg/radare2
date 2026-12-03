@@ -3104,3 +3104,10 @@ a "sysl x30, 7, c10, c10, 5" beaa2fd5
 a "tcancel 0x5b8d" a0716bd4
 a "tcancel 0" 000060d4
 a "tcancel 0xffff" e0ff7fd4
+a "cmn x20, 0xb03, lsl 12" 9f0e6cb1
+a "cmn x20, 0xb03" 9f0e2cb1
+a "cmn w1, 1" 3f040031
+a "cmn x20, x21" 9f0215ab
+a "cmn w3, w4, lsl 3" 7f0c042b
+a "cmn x5, w6, uxtw 2" bf4826ab
+a "cmn sp, 0x10" ff4300b1
