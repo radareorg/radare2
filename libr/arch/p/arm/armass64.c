@@ -1313,6 +1313,16 @@ static ut32 fpsop(ArmOp *op, bool load) {
 	}
 	ut32 insn = (scale == 4? 0: (ut32)scale << 30) | (opc & 3) << 22;
 	if (op->operands_count == 2 || op->operands[2].type == ARM_CONSTANT) {
+		const bool post = op->operands_count == 3 && !op->operands[2].preindex;
+		if (op->writeback || post) {
+			// pre/post-indexed with an unscaled signed immediate
+			st64 sn = op->operands_count == 2? 0: (st64)op->operands[2].immediate;
+			check_cond (sn >= -256 && sn <= 255);
+			insn |= 0x3c000000 | (post? 0x400: 0xc00) | ((ut32)sn & 0x1ff) << 12;
+			insn |= (op->operands[1].reg & 0x1f) << 5;
+			insn |= op->operands[0].reg & 0x1f;
+			return r_swap_ut32 (insn);
+		}
 		// unsigned scaled immediate
 		ut64 n = op->operands_count == 2? 0: op->operands[2].immediate;
 		check_cond ((n & ((1 << scale) - 1)) == 0);
@@ -1494,6 +1504,45 @@ static ut32 stgp(ArmOp *op) {
 	insn |= (op->operands[2].reg & 0x1f) << 5;
 	insn |= op->operands[0].reg & 0x1f;
 	return r_swap_ut32 (insn);
+}
+
+// stxp, stlxp, ldxp and ldaxp: exclusive and acquire/release load/store pair
+static ut32 exclp(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	static const struct {
+		const char *name;
+		ut32 code;
+		bool status; // stxp and stlxp have a status register first
+	} forms[] = {
+		{ "stxp", 0xc8200000, true },
+		{ "stlxp", 0xc8208000, true },
+		{ "ldxp", 0xc87f0000, false },
+		{ "ldaxp", 0xc87f8000, false },
+		{ NULL, 0, false }
+	};
+	int i;
+	for (i = 0; forms[i].name && strcmp (op->mnemonic, forms[i].name); i++) {
+	}
+	check_cond (forms[i].name);
+	const int base = forms[i].status? 3: 2;
+	check_cond (op->operands_count == base + 1);
+	check_cond (op->operands[base - 2].type == ARM_GPR && op->operands[base - 2].type == op->operands[base - 1].type);
+	check_cond (op->operands[base - 2].reg_type == op->operands[base - 1].reg_type);
+	check_cond (op->operands[base].type == ARM_GPR && (op->operands[base].reg_type & ARM_REG64));
+	ut32 code = forms[i].code;
+	if (op->operands[base - 2].reg_type & ARM_REG32) {
+		code -= 0x40000000;
+	} else {
+		check_cond (op->operands[base - 2].reg_type & ARM_REG64);
+	}
+	if (forms[i].status) {
+		check_cond (op->operands[0].type == ARM_GPR && (op->operands[0].reg_type & ARM_REG32));
+		code |= (op->operands[0].reg & 0x1f) << 16;
+	}
+	code |= (op->operands[base - 1].reg & 0x1f) << 10;
+	code |= (op->operands[base].reg & 0x1f) << 5;
+	code |= op->operands[base - 2].reg & 0x1f;
+	return r_swap_ut32 (code);
 }
 
 // Load/store exclusive and acquire/release: ldxr, ldaxr, ldar, stxr, stlxr, stlr with an optional b or h suffix
@@ -2435,62 +2484,46 @@ static ut32 subp(ArmOp *op) {
 	return data;
 }
 
-static ut32 stg(ArmOp *op) {
-	if (!is_valid_mte (op)) {
-		return UT32_MAX;
-	}
-
-	ut32 data = 0x0020d9;
-	data |= encode2regs (op);
-
-	// if there are three operands, then then normally this is imm9
+// stg, stzg, st2g and stz2g (store allocation tags) and ldg (load allocation tags):
+// [xn, #imm], [xn, #imm]! and [xn], #imm with the immediate scaled by 16
+static ut32 mte_ls(ArmOp *op, ut32 base, bool load) {
+	ut32 data = UT32_MAX;
+	check_cond (op->operands_count == 2 || op->operands_count == 3);
+	check_cond (op->operands[0].type == ARM_GPR && (op->operands[0].reg_type & ARM_REG64));
+	check_cond (op->operands[1].type == ARM_GPR && (op->operands[1].reg_type & ARM_REG64));
+	st64 imm = 0;
+	bool post = false;
 	if (op->operands_count == 3) {
-		data |= encodeImm9 (op->operands[2].immediate) << 12;
-		if (!op->operands[2].preindex && !op->writeback) {
-			data |= 0x040000;
-		} else if (op->operands[2].preindex && op->writeback) {
-			data |= 0x0c0000;
-		} else {
-			// not totally happy with this being an else branch, but it was the only way to make sure it was trigged in the case of the optinion third param for signed offset address mode
-			data |= 0x080000;
-		}
-	} else if (op->operands_count == 2) {
-		// signed offset is the only addressing mode that does not require a third imm parameter
-		if (!op->writeback) {
-			data |= 0x080000;
-		}
+		check_cond (op->operands[2].type == ARM_CONSTANT);
+		imm = (st64)op->operands[2].immediate;
+		post = !op->operands[2].preindex;
 	}
-
-	return data;
+	if (load) {
+		// ldg only has the signed offset form
+		check_cond (!post && !op->writeback);
+	} else {
+		check_cond (!post || !op->writeback);
+	}
+	check_cond (imm % 16 == 0);
+	imm /= 16;
+	check_cond (imm >= -256 && imm <= 255);
+	ut32 insn = base;
+	if (!load) {
+		insn |= post? 0x400: op->writeback? 0xc00: 0x800;
+	}
+	insn |= ((ut32)imm & 0x1ff) << 12;
+	insn |= (op->operands[1].reg & 0x1f) << 5;
+	insn |= op->operands[0].reg & 0x1f;
+	return r_swap_ut32 (insn);
 }
 
-static ut32 stzg(ArmOp *op) {
+// stgm, stzgm and ldgm: [xn] with no offset
+static ut32 mte_vec(ArmOp *op, ut32 base) {
 	ut32 data = UT32_MAX;
-
-	if (!is_valid_mte (op)) {
-		return data;
-	}
-
-	data = 0x0060d9;
-
-	// detect address encoding style
-	// check if it is either pre or post indexed
-	if (op->operands[2].preindex) {
-	}
-	return data;
-}
-
-static ut32 stgm(ArmOp *op) {
-	ut32 data = UT32_MAX;
-
-	if (!is_valid_mte (op)) {
-		return data;
-	}
-
-	data = 0x00a0d9;
-	data |= encode2regs (op);
-
-	return data;
+	check_cond (op->operands_count == 2);
+	check_cond (op->operands[0].type == ARM_GPR && (op->operands[0].reg_type & ARM_REG64));
+	check_cond (op->operands[1].type == ARM_GPR && (op->operands[1].reg_type & ARM_REG64));
+	return r_swap_ut32 (base | (op->operands[1].reg & 0x1f) << 5 | op->operands[0].reg & 0x1f);
 }
 
 static ut32 gmi(ArmOp *op) {
@@ -2503,37 +2536,6 @@ static ut32 gmi(ArmOp *op) {
 	data = 0x00c09a;
 	data |= (5 & 63) << 18;
 	data |= encode3regs (op);
-
-	return data;
-}
-
-static ut32 ldg(ArmOp *op) {
-	ut32 data = UT32_MAX;
-
-	if (!is_valid_mte (op)) {
-		R_LOG_ERROR ("Not a valid ARMv8.5 instruction");
-		return data;
-	}
-
-	data = 0x0060d9;
-	data |= encode2regs (op);
-
-	if (op->operands_count == 3) {
-		data |= encodeImm9 (op->operands[2].immediate) << 12;
-	}
-
-	return data;
-}
-
-static ut32 ldgm(ArmOp *op) {
-	ut32 data = UT32_MAX;
-
-	if (!is_valid_mte (op)) {
-		return data;
-	}
-
-	data = 0x00e0d9;
-	data |= encode2regs (op);
 
 	return data;
 }
@@ -2628,6 +2630,9 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = sxt (&ops);
 	} else if (r_str_startswith (str, "tb")) {
 		*op = tb (&ops);
+	} else if (r_str_startswith (str, "stlxp") || r_str_startswith (str, "stxp")
+			|| r_str_startswith (str, "ldaxp") || r_str_startswith (str, "ldxp")) {
+		*op = exclp (&ops);
 	} else if (r_str_startswith (str, "ldxr") || r_str_startswith (str, "ldaxr") || r_str_startswith (str, "ldar")
 			|| r_str_startswith (str, "stxr") || r_str_startswith (str, "stlxr") || r_str_startswith (str, "stlr")) {
 		*op = excl (&ops);
@@ -2766,21 +2771,27 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		 * you could also merge these into one function and just check for the presence of the 'm', but this is quicker for now :p
 		 */
 	} else if (r_str_startswith (str, "stgm")) {
-		*op = stgm (&ops);
+		*op = mte_vec (&ops, 0xd9a00000);
+	} else if (r_str_startswith (str, "stzgm")) {
+		*op = mte_vec (&ops, 0xd9200000);
 	} else if (r_str_startswith (str, "stgp")) {
 		*op = stgp (&ops);
-	} else if (r_str_startswith (str, "stg")) {
-		*op = stg (&ops);
+	} else if (r_str_startswith (str, "stz2g")) {
+		*op = mte_ls (&ops, 0xd9e00000, false);
+	} else if (r_str_startswith (str, "st2g")) {
+		*op = mte_ls (&ops, 0xd9a00000, false);
 	} else if (r_str_startswith (str, "stzg")) {
-		*op = stzg (&ops);
+		*op = mte_ls (&ops, 0xd9600000, false);
+	} else if (r_str_startswith (str, "stg")) {
+		*op = mte_ls (&ops, 0xd9200000, false);
 	} else if (r_str_startswith (str, "gmi")) {
 		*op = gmi (&ops);
 	} else if (r_str_startswith (str, "subp")) {
 		*op = subp (&ops);
 	} else if (r_str_startswith (str, "ldgm")) {
-		*op = ldgm (&ops);
+		*op = mte_vec (&ops, 0xd9e00000);
 	} else if (r_str_startswith (str, "ldg")) {
-		*op = ldg (&ops);
+		*op = mte_ls (&ops, 0xd9600000, true);
 	} else if (!strcmp (str, "retab")) {
 		*op = 0xff0f5fd6;
 	} else if (!strcmp (str, "ret")) {
