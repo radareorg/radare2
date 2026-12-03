@@ -4657,6 +4657,38 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = bdot (&ops, 0x0e000054);
 	} else if (r_str_startswith (str, "b.nv ")) {
 		*op = bdot (&ops, 0x0f000054);
+	} else if (r_str_startswith (str, "bc.eq ")) {
+		*op = bdot (&ops, 0x10000054);
+	} else if (r_str_startswith (str, "bc.ne ")) {
+		*op = bdot (&ops, 0x11000054);
+	} else if (R_STR_STARTSWITH_ANY (str, "bc.hs ", "bc.cs ")) {
+		*op = bdot (&ops, 0x12000054);
+	} else if (R_STR_STARTSWITH_ANY (str, "bc.lo ", "bc.cc ")) {
+		*op = bdot (&ops, 0x13000054);
+	} else if (r_str_startswith (str, "bc.mi ")) {
+		*op = bdot (&ops, 0x14000054);
+	} else if (r_str_startswith (str, "bc.pl ")) {
+		*op = bdot (&ops, 0x15000054);
+	} else if (r_str_startswith (str, "bc.vs ")) {
+		*op = bdot (&ops, 0x16000054);
+	} else if (r_str_startswith (str, "bc.vc ")) {
+		*op = bdot (&ops, 0x17000054);
+	} else if (r_str_startswith (str, "bc.hi ")) {
+		*op = bdot (&ops, 0x18000054);
+	} else if (r_str_startswith (str, "bc.ls ")) {
+		*op = bdot (&ops, 0x19000054);
+	} else if (r_str_startswith (str, "bc.ge ")) {
+		*op = bdot (&ops, 0x1a000054);
+	} else if (r_str_startswith (str, "bc.lt ")) {
+		*op = bdot (&ops, 0x1b000054);
+	} else if (r_str_startswith (str, "bc.gt ")) {
+		*op = bdot (&ops, 0x1c000054);
+	} else if (r_str_startswith (str, "bc.le ")) {
+		*op = bdot (&ops, 0x1d000054);
+	} else if (r_str_startswith (str, "bc.al ")) {
+		*op = bdot (&ops, 0x1e000054);
+	} else if (r_str_startswith (str, "bc.nv ")) {
+		*op = bdot (&ops, 0x1f000054);
 	} else if (r_str_startswith (str, "b.ge ") || r_str_startswith (str, "bge ")) {
 		*op = bdot (&ops, 0x0a000054);
 	} else if (r_str_startswith (str, "b.le ") || r_str_startswith (str, "ble ")) {
