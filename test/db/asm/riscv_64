@@ -144,3 +144,84 @@ ad "amomaxu.w.rl s3, s5, (t3)" af295ee3
 ad "amomaxu.d.aq t0, t1, (t2)" afb263e4
 a "fence" 0f000000
 a "fence.i" 0f100000
+a "c.addi4spn a0, sp, 64" 8800
+a "c.addi4spn s1, sp, 1020" e41f
+a "c.addi4spn a5, sp, 4" 5c00
+a "c.lw a0, 4(a1)" c841
+a "c.lw a5, 124(s1)" fc5c
+a "c.ld a2, 8(a3)" 9066
+a "c.flw fa0, 8(a1)" 8865
+a "c.flw fa5, 120(s0)" 3c7c
+a "c.fld fa2, 16(a4)" 102b
+a "c.sw a0, 4(a1)" c8c1
+a "c.sw s1, 120(a4)" 24df
+a "c.sd a2, 8(a3)" 90e6
+a "c.fsw fa0, 8(a1)" 88e5
+a "c.fsd fa2, 16(a4)" 10ab
+a "c.addi sp, -16" 4111
+a "c.addi a0, 31" 7d05
+a "c.addi t2, -32" 8113
+a "c.addiw a0, 5" 1525
+a "c.addiw s1, -1" fd34
+a "c.li a0, 1" 0545
+a "c.li t0, -32" 8152
+a "c.li a7, 31" fd48
+a "c.lui a0, 0x1000" 0565
+a "c.lui s1, 0x1f000" fd64
+a "c.lui a1, -0x20000" 8175
+a "c.addi16sp sp, -32" 3d71
+a "c.addi16sp 48" 4561
+a "c.addi16sp sp, 496" 7d61
+a "c.addi16sp sp, -512" 0171
+a "c.srli s0, s0, 3" 0d80
+a "c.srli a0, 3" 0d81
+a "c.srli a5, 63" fd93
+a "c.srli a2, a2, 40" 2192
+a "c.srai a0, 7" 1d85
+a "c.srai s1, s1, 32" 8194
+a "c.andi a1, 15" bd89
+a "c.andi a3, -1" fd9a
+a "c.sub a0, a1" 0d8d
+a "c.xor a2, a3" 358e
+a "c.or a4, a5" 5d8f
+a "c.and s0, s1" 658c
+a "c.subw a0, a1" 0d9d
+a "c.addw a2, a3" 359e
+a "c.j 0x10" 01a8
+a "c.j -2048" 01b0
+a "c.jal 0x20" 0520
+a "c.jal 0x7fe" fd2f
+a "c.beqz a0, 0x8" 01c5
+a "c.beqz s0, 0xfe" 7dcc
+a "c.bnez a1, 0x12" 89e9
+a "c.slli a0, 3" 0e05
+a "c.slli ra, 63" fe10
+a "c.slli t6, 1" 860f
+a "c.lwsp ra, 8(sp)" a240
+a "c.lwsp a0, 252(sp)" 7e55
+a "c.ldsp ra, 16(sp)" c260
+a "c.ldsp a7, 248(sp)" ee78
+a "c.flwsp fa0, 12(sp)" 3265
+a "c.fldsp fa1, 24(sp)" e225
+a "c.jr a1" 8285
+a "c.jr t0" 8282
+a "c.jalr a2" 0296
+a "c.jalr s3" 8299
+a "c.mv a0, a1" 2e85
+a "c.mv s7, t6" fe8b
+a "c.add a0, a1" 2e95
+a "c.add s2, a7" 4699
+a "c.ebreak" 0290
+a "c.nop" 0100
+a "c.swsp ra, 8(sp)" 06c4
+a "c.swsp a0, 252(sp)" aadf
+a "c.sdsp ra, 16(sp)" 06e8
+a "c.sdsp t2, 504(sp)" 9eff
+a "c.fswsp fa0, 12(sp)" 2ae6
+a "c.fsdsp fa1, 24(sp)" 2eac
+ad "c.srli s0, s0, 0x0" 0180
+a "c.ld s0, 248(a5)" e07f
+a "c.fld fs1, 240(a2)" 643a
+a "c.sd s0, 248(a5)" e0ff
+a "c.fsd fa2, 240(a3)" f0ba
+a "c.ldsp a7, 504(sp)" fe78
