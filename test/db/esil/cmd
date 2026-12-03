@@ -210,6 +210,24 @@ pin triggered 0x1337
 EOF
 RUN
 
+NAME=cmd.esil.pin removing the pins
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 9090
+"e cmd.esil.pin=aep-*;?e pin triggered"
+aep ?v
+aes
+aep.
+ar PC
+EOF
+EXPECT=<<EOF
+pin triggered ?v
+0
+0x00000001
+EOF
+RUN
+
 NAME=cmd.esil.step
 FILE=malloc://512
 ARGS=-a x86 -b 64

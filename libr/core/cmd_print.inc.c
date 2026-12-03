@@ -2105,13 +2105,21 @@ static void cmd_print_gadget(RCore *core, const char *_input) {
 	} else if (!*_input) { // "pg"
 		RCoreGadget *g;
 		RListIter *iter;
+		// gadget commands can change core->gadgets (pg-), walk a copy
+		RList *gadgets = r_list_newf ((RListFree)r_core_gadget_free);
 		r_list_foreach (core->gadgets, iter, g) {
+			RCoreGadget *copy = r_mem_dup (g, sizeof (RCoreGadget));
+			copy->cmd = strdup (g->cmd);
+			r_list_append (gadgets, copy);
+		}
+		r_list_foreach (gadgets, iter, g) {
 			char *res = r_core_cmd_str (core, g->cmd);
 			if (res) {
 				r_cons_print_at (core->cons, res, g->x, g->y, g->w, g->h);
 				free (res);
 			}
 		}
+		r_list_free (gadgets);
 	} else {
 		r_cons_cmd_help (core->cons, help_msg_pg);
 	}

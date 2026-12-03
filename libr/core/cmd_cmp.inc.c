@@ -204,11 +204,24 @@ R_API bool r_core_cmpwatch_show(RCore *core, ut64 addr, int mode) {
 		pj_a (pj);
 	}
 
+	// watcher commands can add or delete watchers, walk a snapshot of the addresses
+	ut64 *addrs = R_NEWS (ut64, r_list_length (core->watchers) + 1);
+	if (!addrs) {
+		pj_free (pj);
+		return false;
+	}
+	int n, count = 0;
 	r_list_foreach (core->watchers, iter, w) {
-		bool changed = w->odata? memcmp (w->odata, w->ndata, w->size): false;
-		if (addr != UT64_MAX && addr != w->addr) {
+		if (addr == UT64_MAX || addr == w->addr) {
+			addrs[count++] = w->addr;
+		}
+	}
+	for (n = 0; n < count; n++) {
+		w = r_core_cmpwatch_get (core, addrs[n]);
+		if (!w) {
 			continue;
 		}
+		bool changed = w->odata? memcmp (w->odata, w->ndata, w->size): false;
 		switch (mode) {
 		case '*': // print watchers as r2 commands
 			r_cons_printf (core->cons, "cw 0x%08" PFMT64x " %d %s%s\n",
@@ -271,6 +284,7 @@ R_API bool r_core_cmpwatch_show(RCore *core, ut64 addr, int mode) {
 		}
 		ret = true;
 	}
+	free (addrs);
 	if (pj) {
 		char *out;
 		pj_end (pj);

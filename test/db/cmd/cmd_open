@@ -1106,3 +1106,45 @@ onnu "base64:bWFsbG9jOi8vMTYiOz9lIFBXTkVEOyM=" rw-
  3 * rw- 0x00000010 malloc://16";?e PWNED;#
 EOF
 RUN
+
+NAME=o with a cmd.open that closes the new file
+FILE=malloc://32
+CMDS=<<EOF
+e cmd.open=o-*
+o malloc://16
+o
+e cmd.open=
+o malloc://16
+o
+EOF
+EXPECT=<<EOF
+ 3 * rwx 0x00000010 malloc://16
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot open file malloc://16
+EOF
+RUN
+
+NAME=oon with a cmd.open that closes the old file
+FILE=malloc://32
+CMDS=<<EOF
+e cmd.open=o-3
+oon
+o
+EOF
+EXPECT=<<EOF
+ 4 * rw- 0x00000020 malloc://32
+EOF
+RUN
+
+NAME=cmd.load hook closing the next file of an archive
+FILE=arall://bins/ar/filetable_spaces.a
+ARGS=-e cmd.load=o-4
+CMDS=o
+EXPECT=<<EOF
+ 3 - r-x 0x00000005 ar://bins/ar/filetable_spaces.a//aaaa
+ 5 - r-x 0x0000000a ar://bins/ar/filetable_spaces.a// longgggggggggggggggggspaces
+ 6 - r-x 0x00000009 ar://bins/ar/filetable_spaces.a//looooooooooooonnnnnnnnggggggggname
+ 7 * r-x 0x0000000b ar://bins/ar/filetable_spaces.a// s_spaces
+EOF
+RUN

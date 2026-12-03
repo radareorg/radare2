@@ -151,3 +151,20 @@ cw 0x00000000 4 p8 # differs
 cw 0x00000000 4 p8
 EOF
 RUN
+
+NAME=cw command deletes watchers while listing
+FILE=malloc://32
+CMDS=<<EOF
+cw 0 4 cw- 0
+cwj
+cw
+'cw 0 4 ?e self;cw- 0;cw- 4
+cw 4 4 p8
+cw 8 4 p8
+cwj
+EOF
+EXPECT=<<EOF
+[{"addr":0,"changed":false,"cmd":"cw- 0","newmem":"00000000","cmd_out":""}]
+[{"addr":0,"changed":false,"cmd":"?e self;cw- 0;cw- 4","newmem":"00000000","cmd_out":"self\n"},{"addr":8,"changed":false,"cmd":"p8","newmem":"00000000","cmd_out":"00000000\n"}]
+EOF
+RUN

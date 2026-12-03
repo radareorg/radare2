@@ -178,7 +178,9 @@ R_API bool r_core_file_reopen(RCore *core, const char *args, int perm, int loadb
 		free (obinfilepath);
 		return false;
 	}
-	int newpid = odesc->fd;
+	// cmd.open can close the old file, keep its number
+	const int ofd = odesc->fd;
+	int newpid = ofd;
 
 	if (isdebug) {
 		r_debug_kill (core->dbg, core->dbg->pid, core->dbg->tid, 9); // SIGKILL
@@ -230,12 +232,11 @@ R_API bool r_core_file_reopen(RCore *core, const char *args, int perm, int loadb
 	if (file) {
 		bool had_rbin_info = false;
 
-		if (odesc && bf) {
-			if (r_bin_file_delete (core->bin, bf->id)) {
-				had_rbin_info = true;
-			}
+		bf = r_bin_file_find_by_fd (core->bin, ofd);
+		if (bf && r_bin_file_delete (core->bin, bf->id)) {
+			had_rbin_info = true;
 		}
-		r_io_fd_close (core->io, odesc->fd);
+		r_io_fd_close (core->io, ofd);
 		R_LOG_INFO ("File %s reopened in %s mode", path, (perm & R_PERM_W)? "read-write": "read-only");
 		if (loadbin && (loadbin == 2 || had_rbin_info)) {
 			ut64 baddr;
@@ -1230,14 +1231,27 @@ R_API RIODesc *r_core_file_open_many(RCore *r, const char *file, int perm, ut64 
 		r_list_free (list_fds);
 		return NULL;
 	}
+	// cmd.load runs for every file and can close any of them, keep their numbers
+	const int count = r_list_length (list_fds);
+	int *fds = R_NEWS (int, count);
+	if (!fds) {
+		r_list_free (list_fds);
+		return NULL;
+	}
 	RListIter *iter;
-	RIODesc *first = NULL;
+	int i = 0;
+	r_list_foreach (list_fds, iter, fd) {
+		fds[i++] = fd->fd;
+	}
+	r_list_free (list_fds);
+	int first = -1;
 	bool incloadaddr = loadaddr == 0;
 	// r_config_set_b (r->config, "io.va", false);
-	r_list_foreach (list_fds, iter, fd) {
-		if (fd->uri) {
-			if (!first) {
-				first = fd;
+	for (i = 0; i < count; i++) {
+		fd = r_io_desc_get (r->io, fds[i]);
+		if (fd && fd->uri) {
+			if (first < 0) {
+				first = fd->fd;
 			}
 			r_io_use_fd (r->io, fd->fd);
 			// r_core_file_open (r, fd->uri, perm, loadaddr);
@@ -1251,8 +1265,8 @@ R_API RIODesc *r_core_file_open_many(RCore *r, const char *file, int perm, ut64 
 			r_esil_setup (r->anal->esil, r->anal, 0, 0, false);
 		}
 	}
-	r_list_free (list_fds);
-	return first;
+	free (fds);
+	return r_io_desc_get (r->io, first);
 }
 
 /* loadaddr is r2 -m (mapaddr) */
@@ -1298,7 +1312,13 @@ R_API RIODesc *r_core_file_open(RCore *r, const char *file, int flags, ut64 load
 	{
 		const char *cp = r_config_get (r->config, "cmd.open");
 		if (cp && *cp) {
+			// cmd.open can close the new file
+			const int fdnum = fd->fd;
 			r_core_cmd (r, cp, 0);
+			fd = r_io_desc_get (r->io, fdnum);
+			if (!fd) {
+				goto beach;
+			}
 		}
 	}
 

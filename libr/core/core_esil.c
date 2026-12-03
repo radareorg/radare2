@@ -370,10 +370,12 @@ static void core_esil_align_pc(RCore *core) {
 }
 
 static bool core_esil_run_pin(RCore *core, ut64 pc, int size) {
-	const char *pin = r_anal_pin_at (core->anal, pc);
-	if (R_STR_ISEMPTY (pin) || r_str_startswith (pin, "soft.")) {
+	const char *name = r_anal_pin_at (core->anal, pc);
+	if (R_STR_ISEMPTY (name) || r_str_startswith (name, "soft.")) {
 		return false;
 	}
+	// the pin commands can free the pins database (aep-*)
+	char *pin = strdup (name);
 	const char *cmd = r_anal_pin_get (core->anal, pin);
 	if (R_STR_ISNOTEMPTY (cmd)) {
 		r_core_cmd0 (core, cmd);
@@ -383,6 +385,7 @@ static bool core_esil_run_pin(RCore *core, ut64 pc, int size) {
 	} else {
 		r_core_cmd0 (core, pin);
 	}
+	free (pin);
 	ut64 pin_pc = 0;
 	if (!r_esil_reg_read_silent (&core->esil.esil, "PC", &pin_pc, NULL)) {
 		return true;

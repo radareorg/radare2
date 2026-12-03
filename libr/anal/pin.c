@@ -122,6 +122,8 @@ R_API const char *r_anal_pin_call(RAnal *a, ut64 addr) {
 		} else {
 			if (name && a->pincmd) {
 				a->coreb.cmdf (a->coreb.core, "%s %s", a->pincmd, name);
+				// the command can change the pins (aep-*)
+				name = pin_lookup_at (a, addr);
 			}
 			return name;
 		}
