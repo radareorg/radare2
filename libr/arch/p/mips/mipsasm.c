@@ -76,8 +76,8 @@ static struct {
 	{ "bgtz", 'B', -2, 7, 0 },
 	{ "blez", 'B', -2, 6, 0 },
 	{ "bltz", 'B', -2, 1, 0 },
-	{ "syscall", 'R', 0, 12, 0 },
-	{ "break", 'R', 0, 13, 0 },
+	{ "syscall", 'R', -16, 12, 0 },
+	{ "break", 'R', -16, 13, 0 },
 	{ "nor", 'R', 3, 39, 0 },
 	{ "or", 'R', 3, 37, 0 },
 	{ "xor", 'R', 3, 38, 0 },
@@ -108,6 +108,121 @@ static struct {
 	{ "jal", 'J', 1, 3, 0 },
 	{ "jalx", 'J', 1, 29, 0 },
 	{ "j", 'J', 1, 2, 0 },
+	{ "movz", 'R', 3, 10, 0 },
+	{ "movn", 'R', 3, 11, 0 },
+	{ "tge", 'R', -20, 48, 0 },
+	{ "tgeu", 'R', -20, 49, 0 },
+	{ "tlt", 'R', -20, 50, 0 },
+	{ "tltu", 'R', -20, 51, 0 },
+	{ "teq", 'R', -20, 52, 0 },
+	{ "tne", 'R', -20, 54, 0 },
+	{ "sync", 'R', -15, 15, 0 },
+	{ "rotr", 'R', -17, 2, 0 },
+	{ "rotrv", 'R', -18, 6, 0 },
+	{ "movf", 'R', -19, 1, 0 },
+	{ "movt", 'R', -19, 1, 1 },
+	{ "mul", 'T', 3, 2, 0 },
+	{ "madd", 'T', 2, 0, 0 },
+	{ "maddu", 'T', 2, 1, 0 },
+	{ "msub", 'T', 2, 4, 0 },
+	{ "msubu", 'T', 2, 5, 0 },
+	{ "clz", 'T', -9, 32, 0 },
+	{ "clo", 'T', -9, 33, 0 },
+	{ "ext", 'U', 4, 0, 0 },
+	{ "ins", 'U', 5, 4, 0 },
+	{ "wsbh", 'U', -11, 32, 2 },
+	{ "seb", 'U', -11, 32, 16 },
+	{ "seh", 'U', -11, 32, 24 },
+	{ "rdhwr", 'U', -12, 59, 0 },
+	{ "ssnop", 'K', 0, 0x40, 0 },
+	{ "ehb", 'K', 0, 0xc0, 0 },
+	{ "eret", 'K', 0, 0x42000018, 0 },
+	{ "deret", 'K', 0, 0x4200001f, 0 },
+	{ "mfc0", 'C', 2, 0, 16 },
+	{ "mtc0", 'C', 2, 4, 16 },
+	{ "mfhc0", 'C', 2, 2, 16 },
+	{ "mthc0", 'C', 2, 6, 16 },
+	{ "mfc1", 'C', 2, 0, 17 },
+	{ "mtc1", 'C', 2, 4, 17 },
+	{ "mfhc1", 'C', 2, 3, 17 },
+	{ "mthc1", 'C', 2, 7, 17 },
+	{ "cfc1", 'C', 2, 2, 17 },
+	{ "ctc1", 'C', 2, 6, 17 },
+	{ "bc1f", 'G', 9, 0, 17 },
+	{ "bc1t", 'G', 9, 1, 17 },
+	{ "bc1fl", 'G', 9, 2, 17 },
+	{ "bc1tl", 'G', 9, 3, 17 },
+	{ "bc2f", 'G', 9, 0, 18 },
+	{ "bc2t", 'G', 9, 1, 18 },
+	{ "bc2fl", 'G', 9, 2, 18 },
+	{ "bc2tl", 'G', 9, 3, 18 },
+	{ "bc0f", 'G', 9, 0, 16 },
+	{ "bc0t", 'G', 9, 1, 16 },
+	{ "bc0fl", 'G', 9, 2, 16 },
+	{ "bc0tl", 'G', 9, 3, 16 },
+	{ "sdbbp", 'T', -16, 63, 0 },
+	{ "add.s", 'F', 3, 0, 16 },
+	{ "add.d", 'F', 3, 0, 17 },
+	{ "sub.s", 'F', 3, 1, 16 },
+	{ "sub.d", 'F', 3, 1, 17 },
+	{ "mul.s", 'F', 3, 2, 16 },
+	{ "mul.d", 'F', 3, 2, 17 },
+	{ "div.s", 'F', 3, 3, 16 },
+	{ "div.d", 'F', 3, 3, 17 },
+	{ "sqrt.s", 'F', -13, 4, 16 },
+	{ "sqrt.d", 'F', -13, 4, 17 },
+	{ "abs.s", 'F', -13, 5, 16 },
+	{ "abs.d", 'F', -13, 5, 17 },
+	{ "mov.s", 'F', -13, 6, 16 },
+	{ "mov.d", 'F', -13, 6, 17 },
+	{ "neg.s", 'F', -13, 7, 16 },
+	{ "neg.d", 'F', -13, 7, 17 },
+	{ "trunc.w.s", 'F', -13, 13, 16 },
+	{ "trunc.w.d", 'F', -13, 13, 17 },
+	{ "round.w.s", 'F', -13, 12, 16 },
+	{ "round.w.d", 'F', -13, 12, 17 },
+	{ "ceil.w.s", 'F', -13, 14, 16 },
+	{ "ceil.w.d", 'F', -13, 14, 17 },
+	{ "floor.w.s", 'F', -13, 15, 16 },
+	{ "floor.w.d", 'F', -13, 15, 17 },
+	{ "cvt.s.d", 'F', -13, 32, 17 },
+	{ "cvt.s.w", 'F', -13, 32, 20 },
+	{ "cvt.d.s", 'F', -13, 33, 16 },
+	{ "cvt.d.w", 'F', -13, 33, 20 },
+	{ "cvt.w.d", 'F', -13, 36, 17 },
+	{ "cvt.w.s", 'F', -13, 36, 16 },
+	{ "c.f.s", 'F', -14, 48, 16 },
+	{ "c.f.d", 'F', -14, 48, 17 },
+	{ "c.un.s", 'F', -14, 49, 16 },
+	{ "c.un.d", 'F', -14, 49, 17 },
+	{ "c.eq.s", 'F', -14, 50, 16 },
+	{ "c.eq.d", 'F', -14, 50, 17 },
+	{ "c.ueq.s", 'F', -14, 51, 16 },
+	{ "c.ueq.d", 'F', -14, 51, 17 },
+	{ "c.olt.s", 'F', -14, 52, 16 },
+	{ "c.olt.d", 'F', -14, 52, 17 },
+	{ "c.ult.s", 'F', -14, 53, 16 },
+	{ "c.ult.d", 'F', -14, 53, 17 },
+	{ "c.ole.s", 'F', -14, 54, 16 },
+	{ "c.ole.d", 'F', -14, 54, 17 },
+	{ "c.ule.s", 'F', -14, 55, 16 },
+	{ "c.ule.d", 'F', -14, 55, 17 },
+	{ "c.sf.s", 'F', -14, 56, 16 },
+	{ "c.sf.d", 'F', -14, 56, 17 },
+	{ "c.ngle.s", 'F', -14, 57, 16 },
+	{ "c.ngle.d", 'F', -14, 57, 17 },
+	{ "c.seq.s", 'F', -14, 58, 16 },
+	{ "c.seq.d", 'F', -14, 58, 17 },
+	{ "c.ngl.s", 'F', -14, 59, 16 },
+	{ "c.ngl.d", 'F', -14, 59, 17 },
+	{ "c.lt.s", 'F', -14, 60, 16 },
+	{ "c.lt.d", 'F', -14, 60, 17 },
+	{ "c.nge.s", 'F', -14, 61, 16 },
+	{ "c.nge.d", 'F', -14, 61, 17 },
+	{ "c.le.s", 'F', -14, 62, 16 },
+	{ "c.le.d", 'F', -14, 62, 17 },
+	{ "c.ngt.s", 'F', -14, 63, 16 },
+	{ "c.ngt.d", 'F', -14, 63, 17 },
 	{ NULL }
 };
 
@@ -169,6 +284,23 @@ static int getreg(const char *p) {
 	if (!strcmp (p, "fp")) {
 		return 30;
 	}
+	if (p[0] == '$') {
+		p++;
+	}
+	if (!strncmp (p, "cc", 2) && isdigit ((ut8)p[2])) {
+		n = (int) r_num_get (NULL, &p[2]);
+		if (n >= 0 && n < 8) {
+			return n;
+		}
+		return -1;
+	}
+	if (!strncmp (p, "fcc", 3) && isdigit ((ut8)p[3])) {
+		n = (int) r_num_get (NULL, &p[3]);
+		if (n >= 0 && n < 8) {
+			return n;
+		}
+		return -1;
+	}
 	if (p[0] == 'f' && isdigit ((ut8)p[1])) {
 		// coprocessor 1 register
 		n = (int) r_num_get (NULL, &p[1]);
@@ -192,7 +324,7 @@ static int getreg(const char *p) {
 
 R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 	int i, hasp;
-	char w0[32], w1[32], w2[32], w3[32];
+	char w0[32], w1[32], w2[32], w3[32], w4[32];
 	char *s = strdup (str);
 	if (!s) {
 		return -1;
@@ -207,6 +339,7 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 	*w1 = 0;
 	*w2 = 0;
 	*w3 = 0;
+	*w4 = 0;
 
 	if (!strncmp (s, "jalr", 4) && !strchr (str, ',')) {
 		char opstr[32];
@@ -233,6 +366,7 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 				case 1: sscanf (s, "%31s %31s", w0, w1); break;
 				case -1: sscanf (s, "%31s %31s", w0, w1); break;
 				case 0: sscanf (s, "%31s", w0); break;
+				default: sscanf (s, "%31s %31s %31s %31s %31s", w0, w1, w2, w3, w4); break;
 				}
 				if (hasp) {
 					char tmp[32];
@@ -241,11 +375,101 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 					strcpy (w3, tmp);
 				}
 				switch (ops[i].type) {
+				case 'T': // SPECIAL2
+				case 'U': // SPECIAL3
 				case 'R': {
 					// reg order diff per instruction 'group' - ordered to number of likelyhood to call (add > mfhi)
-					int op = 0, rs = 0, rt = 0, rd = 0, sa = 0, fn = 0;
+					int op = ops[i].type == 'T'? 28: ops[i].type == 'U'? 31: 0;
+					int rs = 0, rt = 0, rd = 0, sa = 0, fn = 0;
 					bool invalid = false;
 					switch (ops[i].args) {
+					case 4: // ext rt, rs, pos, size
+						rt = getreg (w1);
+						rs = getreg (w2);
+						sa = getreg (w3);
+						rd = getreg (w4) - 1;
+						fn = ops[i].n;
+						break;
+					case 5: // ins rt, rs, pos, size
+						rt = getreg (w1);
+						rs = getreg (w2);
+						sa = getreg (w3);
+						rd = sa + getreg (w4) - 1;
+						fn = ops[i].n;
+						break;
+					case -9: // clz rd, rs (rt = rd)
+						rs = getreg (w2);
+						rd = getreg (w1);
+						rt = rd;
+						fn = ops[i].n;
+						break;
+					case -11: // seb/seh/wsbh rd, rt (sa selects the function)
+						rt = getreg (w2);
+						rd = getreg (w1);
+						sa = ops[i].x;
+						fn = ops[i].n;
+						break;
+					case -12: // rdhwr rt, rd
+						rt = getreg (w1);
+						rd = getreg (w2);
+						fn = ops[i].n;
+						break;
+					case -15: // sync with an optional stype
+						sa = *w1? getreg (w1): 0;
+						fn = ops[i].n;
+						break;
+					case -16: { // syscall/break with a 20 bit code
+						int code = *w1? getreg (w1): 0;
+						if (*w2) { // break takes the code as two 10 bit halves
+							code = (code << 10) | getreg (w2);
+						}
+						if (code < 0 || code > 0xfffff) {
+							invalid = true;
+							break;
+						}
+						rs = (code >> 15) & 0x1f;
+						rt = (code >> 10) & 0x1f;
+						rd = (code >> 5) & 0x1f;
+						sa = code & 0x1f;
+						fn = ops[i].n;
+						break;
+					}
+					case -20: { // traps with an optional 10 bit code
+						int code = 0;
+						rs = getreg (w1);
+						rt = getreg (w2);
+						if (*w3) {
+							code = getreg (w3);
+							if (code < 0 || code > 0x3ff) {
+								invalid = true;
+								break;
+							}
+						}
+						rd = (code >> 5) & 0x1f;
+						sa = code & 0x1f;
+						fn = ops[i].n;
+						break;
+					}
+					case -17: // rotr rd, rt, sa (rs = 1)
+						rt = getreg (w2);
+						rd = getreg (w1);
+						sa = getreg (w3);
+						rs = 1;
+						fn = ops[i].n;
+						break;
+					case -18: // rotrv rd, rt, rs (sa = 1)
+						rs = getreg (w3);
+						rt = getreg (w2);
+						rd = getreg (w1);
+						sa = 1;
+						fn = ops[i].n;
+						break;
+					case -19: // movf/movt rd, rs, cc
+						rs = getreg (w2);
+						rd = getreg (w1);
+						rt = (getreg (w3) << 2) | ops[i].x;
+						fn = ops[i].n;
+						break;
 					case 3:
 						rs = getreg (w2);
 						rt = getreg (w3);
@@ -359,6 +583,61 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 						return mips_j (out, ops[i].n, getreg (w1));
 					}
 					break;
+				case 'C': { // moves between gpr and coprocessor registers
+					int rt = getreg (w1);
+					int rd = getreg (w2);
+					int sel = *w3? getreg (w3): 0;
+					free (s);
+					return mips_r (out, ops[i].x, ops[i].n, rt, rd, sel, 0);
+				}
+				case 'F': { // cop1 arithmetic, fmt in x and funct in n
+					int ft = 0, fs = 0, fd = 0;
+					bool invalid = false;
+					switch (ops[i].args) {
+					case 3:
+						fd = getreg (w1);
+						fs = getreg (w2);
+						ft = getreg (w3);
+						break;
+					case -13:
+						fd = getreg (w1);
+						fs = getreg (w2);
+						break;
+					case -14:
+						fs = getreg (w1);
+						ft = getreg (w2);
+						break;
+					default:
+						invalid = true;
+						break;
+					}
+					if (!invalid) {
+						free (s);
+						return mips_r (out, 17, ops[i].x, ft, fs, fd, ops[i].n);
+					}
+					break;
+				}
+				case 'G': { // coprocessor branch on a condition code
+					int cc = 0;
+					const char *addr = w1;
+					if (*w2) {
+						cc = getreg (w1);
+						addr = w2;
+					}
+					if (cc < 0) {
+						break;
+					}
+					int rt = (cc << 2) | ops[i].n;
+					free (s);
+					return mips_i (out, ops[i].x, 8, rt, getreg (addr), 1, pc);
+				}
+				case 'K': // fixed 32 bit words: eret, deret, ssnop, ehb
+					out[3] = (ops[i].n >> 24) & 0xff;
+					out[2] = (ops[i].n >> 16) & 0xff;
+					out[1] = (ops[i].n >> 8) & 0xff;
+					out[0] = ops[i].n & 0xff;
+					free (s);
+					return 4;
 				case 'N': // nop
 					memset (out, 0, 4);
 					free (s);
