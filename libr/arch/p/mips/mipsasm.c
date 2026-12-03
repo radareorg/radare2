@@ -138,16 +138,16 @@ static struct {
 	{ "ehb", 'K', 0, 0xc0, 0 },
 	{ "eret", 'K', 0, 0x42000018, 0 },
 	{ "deret", 'K', 0, 0x4200001f, 0 },
-	{ "mfc0", 'C', 2, 0, 16 },
-	{ "mtc0", 'C', 2, 4, 16 },
-	{ "mfhc0", 'C', 2, 2, 16 },
-	{ "mthc0", 'C', 2, 6, 16 },
-	{ "mfc1", 'C', 2, 0, 17 },
-	{ "mtc1", 'C', 2, 4, 17 },
-	{ "mfhc1", 'C', 2, 3, 17 },
-	{ "mthc1", 'C', 2, 7, 17 },
-	{ "cfc1", 'C', 2, 2, 17 },
-	{ "ctc1", 'C', 2, 6, 17 },
+	{ "mfc0", 'C', 3, 0, 16 },
+	{ "mtc0", 'C', 3, 4, 16 },
+	{ "mfhc0", 'C', 3, 2, 16 },
+	{ "mthc0", 'C', 3, 6, 16 },
+	{ "mfc1", 'C', 3, 0, 17 },
+	{ "mtc1", 'C', 3, 4, 17 },
+	{ "mfhc1", 'C', 3, 3, 17 },
+	{ "mthc1", 'C', 3, 7, 17 },
+	{ "cfc1", 'C', 3, 2, 17 },
+	{ "ctc1", 'C', 3, 6, 17 },
 	{ "bc1f", 'G', 9, 0, 17 },
 	{ "bc1t", 'G', 9, 1, 17 },
 	{ "bc1fl", 'G', 9, 2, 17 },
@@ -230,7 +230,10 @@ static int mips_r(ut8 *b, int op, int rs, int rt, int rd, int sa, int fun) {
 //^this will keep the below mips_r fuctions working
 // diff instructions use a diff arg order (add is rd, rs, rt - sll is rd, rt, sa - sllv is rd, rt, rs
 //static int mips_r (ut8 *b, int op, int rd, int rs, int rt, int sa, int fun) {
-	if (rs < 0 || rt < 0 || rd < 0 || sa < 0) {
+	if (rs < 0 || rt < 0 || rd < 0 || sa < 0 || fun < 0) {
+		return -1;
+	}
+	if (rs > 31 || rt > 31 || rd > 31 || sa > 31 || fun > 63) {
 		return -1;
 	}
 	b[3] = ((op << 2) & 0xfc) | ((rs >> 3) & 3); // 2
@@ -241,7 +244,7 @@ static int mips_r(ut8 *b, int op, int rs, int rt, int rd, int sa, int fun) {
 }
 
 static int mips_i(ut8 *b, int op, int rs, int rt, int imm, int is_branch, ut64 pc) {
-	if (rs < 0 || rt < 0) {
+	if (rs < 0 || rt < 0 || rs > 31 || rt > 31) {
 		return -1;
 	}
 	if (is_branch) {
@@ -275,6 +278,9 @@ static int getreg(const char *p) {
 		R_LOG_ERROR ("Missing argument");
 		return -1;
 	}
+	if (p[0] == '$') {
+		p++;
+	}
 	/* check if it's a register */
 	for (n = 0; regs[n]; n++) {
 		if (!strcmp (p, regs[n])) {
@@ -283,9 +289,6 @@ static int getreg(const char *p) {
 	}
 	if (!strcmp (p, "fp")) {
 		return 30;
-	}
-	if (p[0] == '$') {
-		p++;
 	}
 	if (!strncmp (p, "cc", 2) && isdigit ((ut8)p[2])) {
 		n = (int) r_num_get (NULL, &p[2]);
@@ -384,19 +387,25 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 					bool invalid = false;
 					switch (ops[i].args) {
 					case 4: // ext rt, rs, pos, size
+					case 5: { // ins rt, rs, pos, size
+						int pos, size;
+						if (!*w3 || !*w4) { // pos and size are both required
+							invalid = true;
+							break;
+						}
+						pos = getreg (w3);
+						size = getreg (w4);
+						if (pos < 0 || pos > 31 || size < 1 || size > 32 - pos) {
+							invalid = true;
+							break;
+						}
 						rt = getreg (w1);
 						rs = getreg (w2);
-						sa = getreg (w3);
-						rd = getreg (w4) - 1;
+						sa = pos;
+						rd = ops[i].args == 5? pos + size - 1: size - 1;
 						fn = ops[i].n;
 						break;
-					case 5: // ins rt, rs, pos, size
-						rt = getreg (w1);
-						rs = getreg (w2);
-						sa = getreg (w3);
-						rd = sa + getreg (w4) - 1;
-						fn = ops[i].n;
-						break;
+					}
 					case -9: // clz rd, rs (rt = rd)
 						rs = getreg (w2);
 						rd = getreg (w1);
@@ -418,14 +427,22 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 						sa = *w1? getreg (w1): 0;
 						fn = ops[i].n;
 						break;
-					case -16: { // syscall/break with a 20 bit code
-						int code = *w1? getreg (w1): 0;
-						if (*w2) { // break takes the code as two 10 bit halves
-							code = (code << 10) | getreg (w2);
-						}
-						if (code < 0 || code > 0xfffff) {
-							invalid = true;
-							break;
+					case -16: { // syscall/sdbbp take a 20 bit code, break two 10 bit halves
+						int code;
+						if (ops[i].type == 'R' && ops[i].n == 13) { // break
+							int hi = *w1? getreg (w1): 0;
+							int lo = *w2? getreg (w2): 0;
+							if (hi < 0 || hi > 0x3ff || lo < 0 || lo > 0x3ff) {
+								invalid = true;
+								break;
+							}
+							code = (hi << 10) | lo;
+						} else {
+							code = *w1? getreg (w1): 0;
+							if (code < 0 || code > 0xfffff) {
+								invalid = true;
+								break;
+							}
 						}
 						rs = (code >> 15) & 0x1f;
 						rt = (code >> 10) & 0x1f;
@@ -464,12 +481,18 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 						sa = 1;
 						fn = ops[i].n;
 						break;
-					case -19: // movf/movt rd, rs, cc
+					case -19: { // movf/movt rd, rs, cc
+						int cc = getreg (w3);
+						if (cc < 0 || cc > 7) {
+							invalid = true;
+							break;
+						}
 						rs = getreg (w2);
 						rd = getreg (w1);
-						rt = (getreg (w3) << 2) | ops[i].x;
+						rt = (cc << 2) | ops[i].x;
 						fn = ops[i].n;
 						break;
+					}
 					case 3:
 						rs = getreg (w2);
 						rt = getreg (w3);
@@ -587,8 +610,12 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 					int rt = getreg (w1);
 					int rd = getreg (w2);
 					int sel = *w3? getreg (w3): 0;
+					if (sel < 0 || sel > 7) {
+						break;
+					}
 					free (s);
-					return mips_r (out, ops[i].x, ops[i].n, rt, rd, sel, 0);
+					/* the coprocessor select lives in bits 2..0 */
+					return mips_r (out, ops[i].x, ops[i].n, rt, rd, 0, sel);
 				}
 				case 'F': { // cop1 arithmetic, fmt in x and funct in n
 					int ft = 0, fs = 0, fd = 0;
@@ -603,9 +630,20 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 						fd = getreg (w1);
 						fs = getreg (w2);
 						break;
-					case -14:
-						fs = getreg (w1);
-						ft = getreg (w2);
+					case -14: // c.cond.fmt with an optional leading cc
+						if (*w3) {
+							fd = getreg (w1); // cc, shifted below
+							if (fd < 0 || fd > 7) {
+								invalid = true;
+								break;
+							}
+							fs = getreg (w2);
+							ft = getreg (w3);
+							fd <<= 2;
+						} else {
+							fs = getreg (w1);
+							ft = getreg (w2);
+						}
 						break;
 					default:
 						invalid = true;
@@ -624,7 +662,7 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 						cc = getreg (w1);
 						addr = w2;
 					}
-					if (cc < 0) {
+					if (cc < 0 || cc > 7) {
 						break;
 					}
 					int rt = (cc << 2) | ops[i].n;
