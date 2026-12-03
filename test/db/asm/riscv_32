@@ -197,6 +197,8 @@ ad "fence" 0f00f00f
 ad "fence rw, rw" 0f003003
 ad "fence r, w" 0f001002
 ad "fence.i" 0f100000
+ad "fence w, r" 0f002001
+a "fence iorw, iorw" 0f00f00f
 ad "lr.w a0, (a1)" 2fa50510
 ad "sc.w a0, a1, (a2)" 2f25b618
 ad "amoswap.w a0, a1, (a2)" 2f25b608
@@ -250,7 +252,10 @@ ad "fsd fs0, -8(sp)" 273c81fe
 ad "fadd.d fa0, fa1, fa2" 53f5c502
 ad "fmul.d ft0, ft1, ft2, rdn" 53a02012
 ad "fmadd.d ft2, fs8, fs9, ft5" 43719c2b
-ad "fcvt.d.s fa0, fa1" 53850542
+ad "fcvt.d.s fa0, fa1" 53f50542
+ad "fcvt.d.s fa0, fa1, rne" 53850542
+ad "fcvt.d.w fa0, a1" 53f505d2
+ad "fcvt.q.s fa0, fa1" 53f50546
 ad "fcvt.s.d fa0, fa1" 53f51540
 ad "fsqrt.d fa0, fa1" 53f5055a
 aE "fadd.s fa0, fa1, fa2" 00c5f553
