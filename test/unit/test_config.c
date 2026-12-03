@@ -7,6 +7,44 @@ static bool count_setter(void *user, void *data) {
 	return true;
 }
 
+static bool reject_setter(void *user, void *data) {
+	return false;
+}
+
+bool test_config_eval_errors(void) {
+	RConfig *cfg = r_config_new (NULL);
+	r_config_set (cfg, "one", "1");
+	r_config_set (cfg, "two", "2");
+	r_config_set (cfg, "rejected", "old");
+	r_config_set_setter (cfg, "rejected", reject_setter);
+	r_config_set (cfg, "readonly", "old");
+	r_config_readonly (cfg, "readonly");
+	r_config_lock (cfg, true);
+	bool error = true;
+	char *res = r_config_eval (cfg, "one=3", false, &error);
+	mu_assert_false (error, "successful assignment");
+	free (res);
+	res = r_config_eval (cfg, "missing", false, &error);
+	mu_assert_true (error, "unknown key reports error");
+	free (res);
+	res = r_config_eval (cfg, "one=4:missing:two=5", true, &error);
+	mu_assert_true (error, "any failed expression reports error");
+	mu_assert_streq (r_config_get (cfg, "two"), "5", "continue after failure");
+	free (res);
+	res = r_config_eval (cfg, "one=6:two=7", true, &error);
+	mu_assert_false (error, "all successful expressions clear error");
+	free (res);
+	res = r_config_eval (cfg, "readonly=old", false, &error);
+	mu_assert_true (error, "readonly assignment reports error even for same value");
+	free (res);
+	res = r_config_eval (cfg, "rejected=old", false, &error);
+	mu_assert_true (error, "setter rejection reports error even for same value");
+	mu_assert_streq (r_config_get (cfg, "rejected"), "old", "rejected value preserved");
+	free (res);
+	r_config_free (cfg);
+	mu_end;
+}
+
 bool test_config_reject_newlines(void) {
 	int calls = 0;
 	RConfig *cfg = r_config_new (&calls);
@@ -34,6 +72,7 @@ bool test_config_reject_newlines(void) {
 
 int all_tests(void) {
 	mu_run_test (test_config_reject_newlines);
+	mu_run_test (test_config_eval_errors);
 	return tests_passed != tests_run;
 }
 
