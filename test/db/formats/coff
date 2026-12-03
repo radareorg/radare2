@@ -343,3 +343,14 @@ nth vaddr      bind type lib name
 0   0x00000000 0x00000000 GLOBAL OBJ  64       big
 EOF
 RUN
+NAME=xcoff undefined externals with nonzero n_value stay imports
+FILE=bins/xcoff/libglib-2.0.so.0
+CMDS=<<EOF
+is~imp.__mulh
+is~imp..__mulh
+EOF
+EXPECT=<<EOF
+0   ---------- ---------- NONE   UNK  4        imp.__mulh
+0   ---------- ---------- NONE   UNK  4        imp..__mulh
+EOF
+RUN
