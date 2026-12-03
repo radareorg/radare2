@@ -4693,6 +4693,33 @@ static ut32 vsimd(ArmOp *op, const char *str) {
 			return r;
 		}
 	}
+	// vector compare against zero: cmeq/cmge/cmgt/cmle/cmlt and fcm* vd.T, vn.T, #0
+	if (op->operands_count == 3 && op->operands[2].type == ARM_CONSTANT && !op->operands[2].immediate) {
+		Operand *d = &op->operands[0], *n = &op->operands[1];
+		if (d->type == ARM_FP && n->type == ARM_FP && (d->reg_type & ARM_SIMD) && \
+				!(d->sp_val & 0x8000) && n->reg_type == d->reg_type && n->sp_val == d->sp_val) {
+			int sz = d->sp_val & 3, q = (d->sp_val >> 3) & 1, i;
+			static const struct { const char *name; int u, opc, fp; } zcmp[] = {
+				{ "cmeq", 0, 9, 0 }, { "cmge", 1, 8, 0 }, { "cmgt", 0, 8, 0 },
+				{ "cmle", 1, 9, 0 }, { "cmlt", 0, 10, 0 },
+				{ "fcmeq", 0, 13, 1 }, { "fcmge", 1, 12, 1 }, { "fcmgt", 0, 12, 1 },
+				{ "fcmle", 1, 13, 1 }, { "fcmlt", 0, 14, 1 },
+			};
+			for (i = 0; i < 10; i++) {
+				if (strcmp (m, zcmp[i].name)) {
+					continue;
+				}
+				if (zcmp[i].fp && (sz < 2 || (sz == 3 && !q))) {
+					return UT32_MAX;
+				}
+				if (!zcmp[i].fp && sz == 3 && !q) {
+					return UT32_MAX;
+				}
+				return r_swap_ut32 (0x0e200800 | (q << 30) | (zcmp[i].u << 29) | \
+					(sz << 22) | (zcmp[i].opc << 12) | ((n->reg & 31) << 5) | (d->reg & 31));
+			}
+		}
+	}
 	if (op->operands_count == 3 && op->operands[2].type == ARM_CONSTANT) {
 		ut32 r = shiftimm (op, false);
 		if (r != UT32_MAX) {
