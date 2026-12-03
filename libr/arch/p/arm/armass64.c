@@ -1431,23 +1431,34 @@ static ut32 prfm(ArmOp *op) {
 	check_cond (op->operands[1].type == ARM_GPR && (op->operands[1].reg_type & ARM_REG64));
 	ut32 insn;
 	if (op->operands_count == 2 || op->operands[2].type == ARM_CONSTANT) {
-		check_cond (op->operands_count == 3 || op->operands_count == 2);
-		ut64 n = 0;
+		// immediate offset: prfm is the unsigned scaled form, prfum the unscaled one;
+		// neither has pre- or post-index variants
+		check_cond (!op->writeback);
+		bool unscaled = !strcmp (op->mnemonic, "prfum");
+		st64 n = 0;
 		if (op->operands_count == 3) {
-			n = op->operands[2].immediate;
-			check_cond ((n & 7) == 0);
+			check_cond (op->operands[2].preindex);
+			n = (st64)op->operands[2].immediate;
+		}
+		if (unscaled) {
+			check_cond (n >= -256 && n <= 255);
+			insn = 0xf8800000 | ((n & 0x1ff) << 12);
+		} else {
+			check_cond ((n & 7) == 0 && n >= 0);
 			n >>= 3;
 			check_cond (n <= 0xfff);
+			insn = 0xf9800000 | (n << 10);
 		}
-		insn = 0xf9800000 | (n << 10);
 	} else {
 		// register offset with an optional extend and shift
 		check_cond (op->operands_count == 3 || op->operands_count == 4);
+		check_cond (!strcmp (op->mnemonic, "prfm"));
 		check_cond (op->operands[2].type == ARM_GPR);
 		ut32 option = 3; // uxtx
 		bool shifted = false;
 		if (op->operands_count == 4) {
-			check_cond (op->operands[3].type == ARM_EXTEND);
+			check_cond (op->operands[3].type == ARM_EXTEND ||
+				(op->operands[3].type == ARM_SHIFT && op->operands[3].shift == ARM_LSL));
 			switch (op->operands[3].shift) {
 			case ARM_UXTW:
 				option = 2;
@@ -4537,7 +4548,7 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 	} else if (r_str_startswith (str, "ldlur") || r_str_startswith (str, "ldapur")) {
 		// ldapur, ldapurb and ldapurh are the official names of the ldlur forms
 		*op = lur (&ops, true);
-	} else if (r_str_startswith (str, "prfm")) {
+	} else if (r_str_startswith (str, "prfum") || r_str_startswith (str, "prfm")) {
 		*op = prfm (&ops);
 	} else if (r_str_startswith (str, "stur")) {
 		*op = regsluop (&ops, 0x000000f8);
