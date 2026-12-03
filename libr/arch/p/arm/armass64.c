@@ -3501,7 +3501,7 @@ static ut32 vacross_op(ArmOp *op) {
 		}
 		return r_swap_ut32 ((q << 30) | (u << 29) | 0x0e300800 | ((at[i].u << 1) << 22) | (at[i].opc << 12) | ((n->reg & 31) << 5) | (d->reg & 31));
 	}
-	/* integer: dst b/h/s (kind 0) or h/s/d widening (kind 1); .4s sources need Q=1 */
+	/* integer: dst b/h/s (kind 0) or h/s/d widening (kind 1); .4s sources need Q = 1 */
 	int dsz = at[i].kind == 0? ts: ts + 1;
 	static const int dw[] = { ARM_REG8, ARM_REG16, ARM_REG32, ARM_REG64 };
 	if (ts > 2 || (ts == 2 && !q) || !(d->reg_type & dw[dsz])) {
@@ -4040,7 +4040,7 @@ static ut32 vdot_op(ArmOp *op) {
 		return UT32_MAX;
 	}
 	if (m3->type == ARM_FP && (m3->reg_type & ARM_SIMD) && (m3->sp_val & 0x8000)) {
-		/* indexed: vm.4b[i], i < 4; sudot encodes with size=0, the others size=2 */
+		/* indexed: vm.4b[i], i < 4; sudot encodes with size 0, the others size 2 */
 		int ts = m3->sp_val & 3, idx = (m3->sp_val >> 2) & 0xf, cnt = (m3->sp_val >> 8) & 0xf;
 		if (ts != 0 || cnt != 4 || idx > 3) {
 			return UT32_MAX;
