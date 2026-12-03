@@ -66,3 +66,368 @@ ad "move.w d7, 0xe2554411(a2, d3.w * 4)" 35873530e2554411
 ad "eor.l d6, 0x9463(d4.l * 4)" bdb04da09463
 ad "move.l ([, d3.w * 2], 0x7a894899), 0x3520(a3)" 277033937a8948993520
 ad "btst.l d7, ([], 0x6e56ae47)" 0f3001d36e56ae47
+ad "move.b (a3), d3" 1613
+ad "move.b (a3)+, d3" 161b
+ad "move.b -(a3), d3" 1623
+ad "move.b 0x24(a3), d3" 162b0024
+ad "move.b 0x10(a3, d2.w), d3" 16332010
+ad "move.b 0x10(a3, a2.l * 2), d3" 1633aa10
+ad "move.b 0x1234.w, d3" 16381234
+ad "move.b 0x12345678.l, d3" 163912345678
+ad "move.b 0x26(pc), d3" 163a0024
+ad "move.b 0x14(pc, d2.l), d3" 163b2812
+ad "move.b 0x55, d3" 163c0055
+ad "move.w (a3), d3" 3613
+ad "move.w (a3)+, d3" 361b
+ad "move.w -(a3), d3" 3623
+ad "move.w 0x24(a3), d3" 362b0024
+ad "move.w 0x10(a3, d2.w), d3" 36332010
+ad "move.w 0x10(a3, a2.l * 2), d3" 3633aa10
+ad "move.w 0x1234.w, d3" 36381234
+ad "move.w 0x12345678.l, d3" 363912345678
+ad "move.w 0x26(pc), d3" 363a0024
+ad "move.w 0x14(pc, d2.l), d3" 363b2812
+ad "move.w 0x55, d3" 363c0055
+ad "move.l (a3), d3" 2613
+ad "move.l (a3)+, d3" 261b
+ad "move.l -(a3), d3" 2623
+ad "move.l 0x24(a3), d3" 262b0024
+ad "move.l 0x10(a3, d2.w), d3" 26332010
+ad "move.l 0x10(a3, a2.l * 2), d3" 2633aa10
+ad "move.l 0x1234.w, d3" 26381234
+ad "move.l 0x12345678.l, d3" 263912345678
+ad "move.l 0x26(pc), d3" 263a0024
+ad "move.l 0x14(pc, d2.l), d3" 263b2812
+ad "move.l 0x55, d3" 263c00000055
+ad "add.w d2, d3" d642
+ad "add.w (a3), d3" d653
+ad "add.w (a3)+, d3" d65b
+ad "add.w -(a3), d3" d663
+ad "add.w 0x24(a3), d3" d66b0024
+ad "add.w 0x10(a3, d2.w), d3" d6732010
+ad "add.w 0x10(a3, a2.l * 2), d3" d673aa10
+ad "add.w 0x1234.w, d3" d6781234
+ad "add.w 0x12345678.l, d3" d67912345678
+ad "add.w 0x26(pc), d3" d67a0024
+ad "add.w 0x14(pc, d2.l), d3" d67b2812
+ad "add.w 0x55, d3" d67c0055
+ad "sub.w d2, d3" 9642
+ad "sub.w (a3), d3" 9653
+ad "sub.w (a3)+, d3" 965b
+ad "sub.w -(a3), d3" 9663
+ad "sub.w 0x24(a3), d3" 966b0024
+ad "sub.w 0x10(a3, d2.w), d3" 96732010
+ad "sub.w 0x10(a3, a2.l * 2), d3" 9673aa10
+ad "sub.w 0x1234.w, d3" 96781234
+ad "sub.w 0x12345678.l, d3" 967912345678
+ad "sub.w 0x26(pc), d3" 967a0024
+ad "sub.w 0x14(pc, d2.l), d3" 967b2812
+ad "sub.w 0x55, d3" 967c0055
+ad "and.w d2, d3" c642
+ad "and.w (a3), d3" c653
+ad "and.w (a3)+, d3" c65b
+ad "and.w -(a3), d3" c663
+ad "and.w 0x24(a3), d3" c66b0024
+ad "and.w 0x10(a3, d2.w), d3" c6732010
+ad "and.w 0x10(a3, a2.l * 2), d3" c673aa10
+ad "and.w 0x1234.w, d3" c6781234
+ad "and.w 0x12345678.l, d3" c67912345678
+ad "and.w 0x26(pc), d3" c67a0024
+ad "and.w 0x14(pc, d2.l), d3" c67b2812
+ad "and.w 0x55, d3" c67c0055
+ad "or.w d2, d3" 8642
+ad "or.w (a3), d3" 8653
+ad "or.w (a3)+, d3" 865b
+ad "or.w -(a3), d3" 8663
+ad "or.w 0x24(a3), d3" 866b0024
+ad "or.w 0x10(a3, d2.w), d3" 86732010
+ad "or.w 0x10(a3, a2.l * 2), d3" 8673aa10
+ad "or.w 0x1234.w, d3" 86781234
+ad "or.w 0x12345678.l, d3" 867912345678
+ad "or.w 0x26(pc), d3" 867a0024
+ad "or.w 0x14(pc, d2.l), d3" 867b2812
+ad "or.w 0x55, d3" 867c0055
+ad "cmp.w d2, d3" b642
+ad "cmp.w (a3), d3" b653
+ad "cmp.w (a3)+, d3" b65b
+ad "cmp.w -(a3), d3" b663
+ad "cmp.w 0x24(a3), d3" b66b0024
+ad "cmp.w 0x10(a3, d2.w), d3" b6732010
+ad "cmp.w 0x10(a3, a2.l * 2), d3" b673aa10
+ad "cmp.w 0x1234.w, d3" b6781234
+ad "cmp.w 0x12345678.l, d3" b67912345678
+ad "cmp.w 0x26(pc), d3" b67a0024
+ad "cmp.w 0x14(pc, d2.l), d3" b67b2812
+ad "cmp.w 0x55, d3" b67c0055
+ad "tst.b d2" 4a02
+ad "tst.b (a3)" 4a13
+ad "tst.b (a3)+" 4a1b
+ad "tst.b -(a3)" 4a23
+ad "tst.b 0x24(a3)" 4a2b0024
+ad "tst.b 0x10(a3, d2.w)" 4a332010
+ad "tst.b 0x1234.w" 4a381234
+ad "tst.b 0x12345678.l" 4a3912345678
+ad "tst.w d2" 4a42
+ad "tst.w (a3)" 4a53
+ad "tst.w (a3)+" 4a5b
+ad "tst.w -(a3)" 4a63
+ad "tst.w 0x24(a3)" 4a6b0024
+ad "tst.w 0x10(a3, d2.w)" 4a732010
+ad "tst.w 0x1234.w" 4a781234
+ad "tst.w 0x12345678.l" 4a7912345678
+ad "tst.l d2" 4a82
+ad "tst.l (a3)" 4a93
+ad "tst.l (a3)+" 4a9b
+ad "tst.l -(a3)" 4aa3
+ad "tst.l 0x24(a3)" 4aab0024
+ad "tst.l 0x10(a3, d2.w)" 4ab32010
+ad "tst.l 0x1234.w" 4ab81234
+ad "tst.l 0x12345678.l" 4ab912345678
+ad "clr.w d2" 4242
+ad "clr.w (a3)" 4253
+ad "clr.w (a3)+" 425b
+ad "clr.w -(a3)" 4263
+ad "clr.w 0x24(a3)" 426b0024
+ad "clr.w 0x10(a3, d2.w)" 42732010
+ad "clr.w 0x1234.w" 42781234
+ad "clr.w 0x12345678.l" 427912345678
+ad "neg.w d2" 4442
+ad "neg.w (a3)" 4453
+ad "neg.w (a3)+" 445b
+ad "neg.w -(a3)" 4463
+ad "neg.w 0x24(a3)" 446b0024
+ad "neg.w 0x10(a3, d2.w)" 44732010
+ad "neg.w 0x1234.w" 44781234
+ad "neg.w 0x12345678.l" 447912345678
+ad "not.w d2" 4642
+ad "not.w (a3)" 4653
+ad "not.w (a3)+" 465b
+ad "not.w -(a3)" 4663
+ad "not.w 0x24(a3)" 466b0024
+ad "not.w 0x10(a3, d2.w)" 46732010
+ad "not.w 0x1234.w" 46781234
+ad "not.w 0x12345678.l" 467912345678
+ad "asr.b 0x3, d4" e604
+ad "asr.b d2, d4" e424
+ad "asr.w 0x3, d4" e644
+ad "asr.w d2, d4" e464
+ad "asr.l 0x3, d4" e684
+ad "asr.l d2, d4" e4a4
+ad "asl.b 0x3, d4" e704
+ad "asl.b d2, d4" e524
+ad "asl.w 0x3, d4" e744
+ad "asl.w d2, d4" e564
+ad "asl.l 0x3, d4" e784
+ad "asl.l d2, d4" e5a4
+ad "lsr.b 0x3, d4" e60c
+ad "lsr.b d2, d4" e42c
+ad "lsr.w 0x3, d4" e64c
+ad "lsr.w d2, d4" e46c
+ad "lsr.l 0x3, d4" e68c
+ad "lsr.l d2, d4" e4ac
+ad "lsl.b 0x3, d4" e70c
+ad "lsl.b d2, d4" e52c
+ad "lsl.w 0x3, d4" e74c
+ad "lsl.w d2, d4" e56c
+ad "lsl.l 0x3, d4" e78c
+ad "lsl.l d2, d4" e5ac
+ad "ror.b 0x3, d4" e61c
+ad "ror.b d2, d4" e43c
+ad "ror.w 0x3, d4" e65c
+ad "ror.w d2, d4" e47c
+ad "ror.l 0x3, d4" e69c
+ad "ror.l d2, d4" e4bc
+ad "rol.b 0x3, d4" e71c
+ad "rol.b d2, d4" e53c
+ad "rol.w 0x3, d4" e75c
+ad "rol.w d2, d4" e57c
+ad "rol.l 0x3, d4" e79c
+ad "rol.l d2, d4" e5bc
+ad "roxr.b 0x3, d4" e614
+ad "roxr.b d2, d4" e434
+ad "roxr.w 0x3, d4" e654
+ad "roxr.w d2, d4" e474
+ad "roxr.l 0x3, d4" e694
+ad "roxr.l d2, d4" e4b4
+ad "roxl.b 0x3, d4" e714
+ad "roxl.b d2, d4" e534
+ad "roxl.w 0x3, d4" e754
+ad "roxl.w d2, d4" e574
+ad "roxl.l 0x3, d4" e794
+ad "roxl.l d2, d4" e5b4
+ad "jmp (a3)" 4ed3
+ad "jmp 0x24(a3)" 4eeb0024
+ad "jmp 0x10(a3, d2.w)" 4ef32010
+ad "jmp 0x1234.w" 4ef81234
+ad "jmp 0x12345678.l" 4ef912345678
+ad "jmp 0x26(pc)" 4efa0024
+ad "jmp 0x14(pc, d2.l)" 4efb2812
+ad "jsr (a3)" 4e93
+ad "jsr 0x24(a3)" 4eab0024
+ad "jsr 0x10(a3, d2.w)" 4eb32010
+ad "jsr 0x1234.w" 4eb81234
+ad "jsr 0x12345678.l" 4eb912345678
+ad "jsr 0x26(pc)" 4eba0024
+ad "jsr 0x14(pc, d2.l)" 4ebb2812
+ad "bra.w 0x4000" 60003ffe
+ad "bsr.w 0x4000" 61003ffe
+ad "bne.w 0x4000" 66003ffe
+ad "beq.w 0x4000" 67003ffe
+ad "bpl.w 0x4000" 6a003ffe
+ad "bmi.w 0x4000" 6b003ffe
+ad "bgt.w 0x4000" 6e003ffe
+ad "ble.w 0x4000" 6f003ffe
+ad "bcc.w 0x4000" 64003ffe
+ad "bcs.w 0x4000" 65003ffe
+ad "dbne d2, 0x4000" 56ca3ffe
+ad "dbeq d2, 0x4000" 57ca3ffe
+ad "dbpl d2, 0x4000" 5aca3ffe
+ad "dbgt d2, 0x4000" 5eca3ffe
+ad "st.b (a2)" 50d2
+ad "sf.b (a2)" 51d2
+ad "sne.b (a2)" 56d2
+ad "seq.b (a2)" 57d2
+ad "spl.b (a2)" 5ad2
+ad "smi.b (a2)" 5bd2
+ad "sgt.b (a2)" 5ed2
+ad "sle.b (a2)" 5fd2
+ad "moveq 0x46, d5" 7a46
+ad "addq.w 0x8, a3" 504b
+ad "subq.b 0x1, d2" 5302
+ad "addq.l 0x4, (a2)" 5892
+ad "movea.w 0x1234.w, a2" 34781234
+ad "movea.l d3, a4" 2843
+ad "cmpa.l 0x12345678.l, a5" bbf912345678
+ad "suba.w d2, a1" 92c2
+ad "mulu.w 0x24(a3), d5" caeb0024
+ad "muls.w (a3)+, d2" c5db
+ad "divu.w 0x1234.w, d6" 8cf81234
+ad "divs.w -(a4), d1" 83e4
+ad "addx.w d2, d5" db42
+ad "subx.l -(a3), -(a6)" 9d8b
+ad "ori.b 0xaa, (a1)" 001100aa
+ad "andi.w 0xff00, d2" 0242ff00
+ad "subi.l 0x12345678, d3" 048312345678
+ad "addi.w 0x300, (a2)+" 065a0300
+ad "eori.b 0x5, d5" 0a050005
+ad "cmpi.w 0x1234, 0x24(a3)" 0c6b12340024
+ad "chk.w 0x24(a3), d5" 4bab0024
+ad "nop" 4e71
+ad "reset" 4e70
+ad "rte" 4e73
+ad "rtr" 4e77
+ad "rts" 4e75
+ad "trapv" 4e76
+ad "move.b d1, (a5)" 1a81
+ad "move.b 0x55, (a5)" 1abc0055
+ad "move.b (a2), (a5)" 1a92
+ad "move.b d1, (a5)+" 1ac1
+ad "move.b 0x55, (a5)+" 1afc0055
+ad "move.b (a2), (a5)+" 1ad2
+ad "move.b d1, -(a5)" 1b01
+ad "move.b 0x55, -(a5)" 1b3c0055
+ad "move.b (a2), -(a5)" 1b12
+ad "move.b d1, 0x24(a5)" 1b410024
+ad "move.b 0x55, 0x24(a5)" 1b7c00550024
+ad "move.b (a2), 0x24(a5)" 1b520024
+ad "move.b d1, 0x10(a5, d2.w)" 1b812010
+ad "move.b 0x55, 0x10(a5, d2.w)" 1bbc00552010
+ad "move.b (a2), 0x10(a5, d2.w)" 1b922010
+ad "move.b d1, 0x1234.w" 11c11234
+ad "move.b 0x55, 0x1234.w" 11fc00551234
+ad "move.b (a2), 0x1234.w" 11d21234
+ad "move.b d1, 0x12345678.l" 13c112345678
+ad "move.b 0x55, 0x12345678.l" 13fc005512345678
+ad "move.b (a2), 0x12345678.l" 13d212345678
+ad "move.w d1, (a5)" 3a81
+ad "move.w 0x55, (a5)" 3abc0055
+ad "move.w (a2), (a5)" 3a92
+ad "move.w d1, (a5)+" 3ac1
+ad "move.w 0x55, (a5)+" 3afc0055
+ad "move.w (a2), (a5)+" 3ad2
+ad "move.w d1, -(a5)" 3b01
+ad "move.w 0x55, -(a5)" 3b3c0055
+ad "move.w (a2), -(a5)" 3b12
+ad "move.w d1, 0x24(a5)" 3b410024
+ad "move.w 0x55, 0x24(a5)" 3b7c00550024
+ad "move.w (a2), 0x24(a5)" 3b520024
+ad "move.w d1, 0x10(a5, d2.w)" 3b812010
+ad "move.w 0x55, 0x10(a5, d2.w)" 3bbc00552010
+ad "move.w (a2), 0x10(a5, d2.w)" 3b922010
+ad "move.w d1, 0x1234.w" 31c11234
+ad "move.w 0x55, 0x1234.w" 31fc00551234
+ad "move.w (a2), 0x1234.w" 31d21234
+ad "move.w d1, 0x12345678.l" 33c112345678
+ad "move.w 0x55, 0x12345678.l" 33fc005512345678
+ad "move.w (a2), 0x12345678.l" 33d212345678
+ad "move.l d1, (a5)" 2a81
+ad "move.l 0x55, (a5)" 2abc00000055
+ad "move.l (a2), (a5)" 2a92
+ad "move.l d1, (a5)+" 2ac1
+ad "move.l 0x55, (a5)+" 2afc00000055
+ad "move.l (a2), (a5)+" 2ad2
+ad "move.l d1, -(a5)" 2b01
+ad "move.l 0x55, -(a5)" 2b3c00000055
+ad "move.l (a2), -(a5)" 2b12
+ad "move.l d1, 0x24(a5)" 2b410024
+ad "move.l 0x55, 0x24(a5)" 2b7c000000550024
+ad "move.l (a2), 0x24(a5)" 2b520024
+ad "move.l d1, 0x10(a5, d2.w)" 2b812010
+ad "move.l 0x55, 0x10(a5, d2.w)" 2bbc000000552010
+ad "move.l (a2), 0x10(a5, d2.w)" 2b922010
+ad "move.l d1, 0x1234.w" 21c11234
+ad "move.l 0x55, 0x1234.w" 21fc000000551234
+ad "move.l (a2), 0x1234.w" 21d21234
+ad "move.l d1, 0x12345678.l" 23c112345678
+ad "move.l 0x55, 0x12345678.l" 23fc0000005512345678
+ad "move.l (a2), 0x12345678.l" 23d212345678
+ad "add.b (a3), d3" d613
+ad "add.b (a3)+, d3" d61b
+ad "add.b -(a3), d3" d623
+ad "add.b 0x24(a3), d3" d62b0024
+ad "add.b 0x10(a3, d2.w), d3" d6332010
+ad "add.b 0x1234.w, d3" d6381234
+ad "add.b 0x12345678.l, d3" d63912345678
+ad "add.b 0x26(pc), d3" d63a0024
+ad "add.b 0x14(pc, d2.l), d3" d63b2812
+ad "add.b 0x55, d3" d63c0055
+ad "sub.l (a3), d3" 9693
+ad "sub.l (a3)+, d3" 969b
+ad "sub.l -(a3), d3" 96a3
+ad "sub.l 0x24(a3), d3" 96ab0024
+ad "sub.l 0x10(a3, d2.w), d3" 96b32010
+ad "sub.l 0x1234.w, d3" 96b81234
+ad "sub.l 0x12345678.l, d3" 96b912345678
+ad "sub.l 0x26(pc), d3" 96ba0024
+ad "sub.l 0x14(pc, d2.l), d3" 96bb2812
+ad "sub.l 0x55, d3" 96bc00000055
+ad "and.b (a3), d3" c613
+ad "and.b (a3)+, d3" c61b
+ad "and.b -(a3), d3" c623
+ad "and.b 0x24(a3), d3" c62b0024
+ad "and.b 0x10(a3, d2.w), d3" c6332010
+ad "and.b 0x1234.w, d3" c6381234
+ad "and.b 0x12345678.l, d3" c63912345678
+ad "and.b 0x26(pc), d3" c63a0024
+ad "and.b 0x14(pc, d2.l), d3" c63b2812
+ad "and.b 0x55, d3" c63c0055
+ad "or.l (a3), d3" 8693
+ad "or.l (a3)+, d3" 869b
+ad "or.l -(a3), d3" 86a3
+ad "or.l 0x24(a3), d3" 86ab0024
+ad "or.l 0x10(a3, d2.w), d3" 86b32010
+ad "or.l 0x1234.w, d3" 86b81234
+ad "or.l 0x12345678.l, d3" 86b912345678
+ad "or.l 0x26(pc), d3" 86ba0024
+ad "or.l 0x14(pc, d2.l), d3" 86bb2812
+ad "or.l 0x55, d3" 86bc00000055
+ad "cmp.b (a3), d3" b613
+ad "cmp.b (a3)+, d3" b61b
+ad "cmp.b -(a3), d3" b623
+ad "cmp.b 0x24(a3), d3" b62b0024
+ad "cmp.b 0x10(a3, d2.w), d3" b6332010
+ad "cmp.b 0x1234.w, d3" b6381234
+ad "cmp.b 0x12345678.l, d3" b63912345678
+ad "cmp.b 0x26(pc), d3" b63a0024
+ad "cmp.b 0x14(pc, d2.l), d3" b63b2812
+ad "cmp.b 0x55, d3" b63c0055
