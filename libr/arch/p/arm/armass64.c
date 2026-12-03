@@ -26,7 +26,9 @@ typedef enum regtype_t {
 	ARM_SP = 4,
 	ARM_PC = 8,
 	ARM_SIMD = 16,
-	ARM_REG128 = 32
+	ARM_REG128 = 32,
+	ARM_REG8 = 64,
+	ARM_REG16 = 128
 } RegType;
 
 typedef enum shifttype_t {
@@ -102,6 +104,26 @@ static int get_mem_option(char *token) {
 	while (options[i]) {
 		if (!r_str_casecmp (token, options[i])) {
 			return 15 - i;
+		}
+		i++;
+	}
+	return -1;
+}
+
+static int get_prfop(char *token) {
+	// prefetch operations for prfm, encoded in the Rt field
+	const char *prfops[] = {
+		"pldl1keep", "pldl1strm", "pldl2keep", "pldl2strm",
+		"pldl3keep", "pldl3strm", "xxx", "xxx",
+		"plil1keep", "plil1strm", "plil2keep", "plil2strm",
+		"plil3keep", "plil3strm", "xxx", "xxx",
+		"pstl1keep", "pstl1strm", "pstl2keep", "pstl2strm",
+		"pstl3keep", "pstl3strm", NULL
+	};
+	int i = 0;
+	while (prfops[i]) {
+		if (!r_str_casecmp (token, prfops[i])) {
+			return i;
 		}
 		i++;
 	}
@@ -719,6 +741,57 @@ static ut32 ccmn(ArmOp *op, const char *str) {
 	return data;
 }
 
+// csinc, csinv and csneg: conditional select increment, invert and negate
+static ut32 csop(ArmOp *op, const char *str, ut32 k32, ut32 k64) {
+	ut32 data = UT32_MAX;
+	int cond = cond_code (str);
+	check_cond (cond >= 0);
+	// the condition token can end up parsed as a constant fourth operand
+	check_cond (op->operands_count == 3 || (op->operands_count == 4 && op->operands[3].type != ARM_GPR));
+	const bool is64 = op->operands[0].reg_type & ARM_REG64;
+	check_cond (op->operands[0].reg_type == op->operands[1].reg_type
+		&& op->operands[1].reg_type == op->operands[2].reg_type);
+	ut32 k = (is64? k64: k32) | (ut32)cond << 20;
+	return r_n_math (op, is64? k: 0, is64? 0: k, is64);
+}
+
+// cinc, cinv and cneg are csinc, csinv and csneg with both sources equal and the condition inverted
+static ut32 csalias(ArmOp *op, const char *str, ut32 k32, ut32 k64) {
+	ut32 data = UT32_MAX;
+	int cond = cond_code (str);
+	check_cond (cond >= 0);
+	// the condition token can end up parsed as a constant third operand
+	check_cond (op->operands_count == 2 || (op->operands_count == 3 && op->operands[2].type != ARM_GPR));
+	check_cond (op->operands[0].type == ARM_GPR && op->operands[1].type == ARM_GPR);
+	check_cond (op->operands[0].reg_type == op->operands[1].reg_type);
+	op->operands[2] = op->operands[1];
+	op->operands_count = 3;
+	const bool is64 = op->operands[0].reg_type & ARM_REG64;
+	ut32 k = (is64? k64: k32) | (ut32)(cond ^ 1) << 20;
+	return r_n_math (op, is64? k: 0, is64? 0: k, is64);
+}
+
+// extr with two sources, or the ror alias with a single source
+static ut32 extr(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	const bool alias = r_str_startswith (op->mnemonic, "ror");
+	check_cond (op->operands_count == (alias? 3: 4));
+	check_cond (op->operands[0].type == ARM_GPR && op->operands[1].type == ARM_GPR);
+	const bool is64 = op->operands[0].reg_type & ARM_REG64;
+	check_cond (is64 || op->operands[0].reg_type & ARM_REG32);
+	const Operand *rm = alias? &op->operands[1]: &op->operands[2];
+	const Operand *imm = alias? &op->operands[2]: &op->operands[3];
+	check_cond (rm->type == ARM_GPR && rm->reg_type == op->operands[0].reg_type);
+	check_cond (op->operands[1].reg_type == op->operands[0].reg_type);
+	check_cond (imm->type == ARM_CONSTANT && imm->immediate < (is64? 64: 32));
+	ut32 insn = is64? 0x93c00000: 0x13800000;
+	insn |= (rm->reg & 0x1f) << 16;
+	insn |= (imm->immediate & 0x3f) << 10;
+	insn |= (op->operands[1].reg & 0x1f) << 5;
+	insn |= op->operands[0].reg & 0x1f;
+	return r_swap_ut32 (insn);
+}
+
 static ut32 csel(ArmOp *op, const char *str) {
 	ut32 data_32 = 0;
 	ut32 data_64 = 0;
@@ -1127,14 +1200,13 @@ static ut32 lsop(ArmOp *op, int k, ut64 addr) {
 				default:
 					return data;
 				}
-			} else { // w
-				switch (op->operands[3].shift_amount) {
-				case 2:
+			} else {
+				// scale is the log2 of the access width: ldrsw keeps its word suffix,
+				// plain ldr and str use the size of the register operand
+				const ut32 scale = width == 'w' || !(op->operands[0].reg_type & ARM_REG64)? 2: 3;
+				if (op->operands[3].shift_amount == scale) {
 					k |= 0x00100000;
-				// fall through
-				case 0:
-					break;
-				default:
+				} else if (op->operands[3].shift_amount != 0) {
 					return data;
 				}
 			}
@@ -1174,6 +1246,254 @@ static ut32 lsop(ArmOp *op, int k, ut64 addr) {
 	}
 	data = k | encodeImm9 (n) | 0x00040000;
 	return data;
+}
+
+// SIMD and FP scalar ldr and str of b, h, s, d and q registers with an unsigned scaled
+// immediate or a register offset with an optional extend and shift
+static ut32 fpsop(ArmOp *op, bool load) {
+	ut32 data = UT32_MAX;
+	check_cond (op->operands_count >= 2 && op->operands_count <= 4);
+	check_cond (op->operands[0].type == ARM_FP);
+	check_cond ((op->operands[1].type == ARM_GPR && (op->operands[1].reg_type & ARM_REG64))
+		|| (op->operands[1].type == ARM_CONSTANT && op->operands_count == 2));
+	int scale; // log2 of the access size
+	ut32 opc; // bits 23:22, the load bit included
+	const RegType rt = op->operands[0].reg_type;
+	if (rt & ARM_REG8) {
+		scale = 0;
+		opc = 0;
+	} else if (rt & ARM_REG16) {
+		scale = 1;
+		opc = 0;
+	} else if (rt & ARM_REG128) {
+		scale = 4;
+		opc = 2;
+	} else if (rt & ARM_REG32) {
+		scale = 2;
+		opc = 0;
+	} else if (rt & ARM_REG64) {
+		scale = 3;
+		opc = 0;
+	} else {
+		return data;
+	}
+	if (load) {
+		opc |= 1;
+	}
+	if (load && op->operands_count == 2 && op->operands[1].type == ARM_CONSTANT) {
+		// PC-relative literal; only the s, d and q registers have one
+		ut32 lopc;
+		if (scale == 2) {
+			lopc = 0;
+		} else if (scale == 3) {
+			lopc = 1;
+		} else if (scale == 4) {
+			lopc = 2;
+		} else {
+			return data;
+		}
+		ut32 imm = branch_offset (op, 1, 19);
+		check_cond (imm != UT32_MAX);
+		return r_swap_ut32 (0x1c000000 | lopc << 30 | imm << 5 | op->operands[0].reg & 0x1f);
+	}
+	if (r_str_startswith (op->mnemonic, "ldur") || r_str_startswith (op->mnemonic, "stur")) {
+		// unscaled signed immediate
+		check_cond (op->operands_count == 2 || op->operands_count == 3);
+		st64 n = 0;
+		if (op->operands_count == 3) {
+			check_cond (op->operands[2].type == ARM_CONSTANT);
+			n = (st64)op->operands[2].immediate;
+			check_cond (n >= -256 && n <= 255);
+		}
+		ut32 uinsn = (scale == 4? 0: (ut32)scale << 30) | (opc & 3) << 22;
+		uinsn |= 0x3c000000 | ((ut32)n & 0x1ff) << 12;
+		uinsn |= (op->operands[1].reg & 0x1f) << 5;
+		uinsn |= op->operands[0].reg & 0x1f;
+		return r_swap_ut32 (uinsn);
+	}
+	ut32 insn = (scale == 4? 0: (ut32)scale << 30) | (opc & 3) << 22;
+	if (op->operands_count == 2 || op->operands[2].type == ARM_CONSTANT) {
+		// unsigned scaled immediate
+		ut64 n = op->operands_count == 2? 0: op->operands[2].immediate;
+		check_cond ((n & ((1 << scale) - 1)) == 0);
+		n >>= scale;
+		check_cond (n <= 0xfff);
+		insn |= 0x3d000000 | (n << 10);
+	} else {
+		// register offset with an optional extend and shift
+		check_cond (op->operands[2].type == ARM_GPR);
+		ut32 option = 3; // uxtx
+		bool shifted = false;
+		if (op->operands_count == 4) {
+			if (op->operands[3].type == ARM_EXTEND) {
+				switch (op->operands[3].shift) {
+				case ARM_UXTW:
+					option = 2;
+					break;
+				case ARM_LSL:
+					option = 3;
+					break;
+				case ARM_SXTW:
+					option = 6;
+					break;
+				case ARM_SXTX:
+					option = 7;
+					break;
+				default:
+					return data;
+				}
+			} else {
+				check_cond (op->operands[3].type == ARM_SHIFT && op->operands[3].shift == ARM_LSL);
+				option = 3;
+			}
+			check_cond (op->operands[3].shift_amount == 0 || op->operands[3].shift_amount == (ut32)scale);
+			shifted = op->operands[3].shift_amount != 0;
+			if (option == 2 || option == 6) {
+				check_cond (op->operands[2].reg_type & ARM_REG32);
+			} else {
+				check_cond (op->operands[2].reg_type & ARM_REG64);
+			}
+		} else {
+			check_cond (op->operands[2].reg_type & ARM_REG64);
+		}
+		insn |= 0x3c200800 | (op->operands[2].reg & 0x1f) << 16 | option << 13 | (shifted? 1 << 12: 0);
+	}
+	insn |= (op->operands[1].reg & 0x1f) << 5;
+	insn |= op->operands[0].reg & 0x1f;
+	return r_swap_ut32 (insn);
+}
+
+// stlur and ldlur with an optional b or h suffix and an unscaled signed immediate
+static ut32 lur(ArmOp *op, bool load) {
+	ut32 data = UT32_MAX;
+	check_cond (op->operands_count == 2 || op->operands_count == 3);
+	check_cond (op->operands[0].type == ARM_GPR);
+	check_cond (op->operands[1].type == ARM_GPR && (op->operands[1].reg_type & ARM_REG64));
+	ut32 size;
+	const size_t base = r_str_startswith (op->mnemonic, "ldapur")? 6: 5;
+	const size_t len = strlen (op->mnemonic);
+	check_cond (len == base || len == base + 1);
+	if (len == base + 1 && op->mnemonic[base] == 'b') {
+		check_cond (op->operands[0].reg_type & ARM_REG32);
+		size = 0;
+	} else if (len == base + 1 && op->mnemonic[base] == 'h') {
+		check_cond (op->operands[0].reg_type & ARM_REG32);
+		size = 1;
+	} else {
+		check_cond (len == base);
+		size = (op->operands[0].reg_type & ARM_REG64)? 3: 2;
+	}
+	ut32 insn = 0x19000000 | size << 30 | (load? 0x00400000: 0);
+	st64 imm = 0;
+	if (op->operands_count == 3) {
+		check_cond (op->operands[2].type == ARM_CONSTANT);
+		imm = (st64)op->operands[2].immediate;
+		check_cond (imm >= -256 && imm <= 255);
+	}
+	insn |= ((ut32)imm & 0x1ff) << 12;
+	insn |= (op->operands[1].reg & 0x1f) << 5;
+	insn |= op->operands[0].reg & 0x1f;
+	return r_swap_ut32 (insn);
+}
+
+// prfm with a prefetch operation name or immediate and an unsigned scaled immediate
+// or a register offset with an optional extend and shift
+static ut32 prfm(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	check_cond (op->operands_count == 2 || op->operands_count == 3 || op->operands_count == 4);
+	ut32 prfop;
+	if (op->operands[0].type == ARM_MEM_OPT) {
+		prfop = op->operands[0].mem_option;
+	} else if (op->operands[0].type == ARM_CONSTANT) {
+		check_cond (op->operands[0].immediate <= 31);
+		prfop = op->operands[0].immediate;
+	} else {
+		return data;
+	}
+	if (op->operands_count == 2 && op->operands[1].type == ARM_CONSTANT) {
+		// PC-relative literal
+		ut32 imm = branch_offset (op, 1, 19);
+		check_cond (imm != UT32_MAX);
+		return r_swap_ut32 (0xd8000000 | imm << 5 | prfop);
+	}
+	check_cond (op->operands[1].type == ARM_GPR && (op->operands[1].reg_type & ARM_REG64));
+	ut32 insn;
+	if (op->operands_count == 2 || op->operands[2].type == ARM_CONSTANT) {
+		check_cond (op->operands_count == 3 || op->operands_count == 2);
+		ut64 n = 0;
+		if (op->operands_count == 3) {
+			n = op->operands[2].immediate;
+			check_cond ((n & 7) == 0);
+			n >>= 3;
+			check_cond (n <= 0xfff);
+		}
+		insn = 0xf9800000 | (n << 10);
+	} else {
+		// register offset with an optional extend and shift
+		check_cond (op->operands_count == 3 || op->operands_count == 4);
+		check_cond (op->operands[2].type == ARM_GPR);
+		ut32 option = 3; // uxtx
+		bool shifted = false;
+		if (op->operands_count == 4) {
+			check_cond (op->operands[3].type == ARM_EXTEND);
+			switch (op->operands[3].shift) {
+			case ARM_UXTW:
+				option = 2;
+				break;
+			case ARM_LSL:
+				option = 3;
+				break;
+			case ARM_SXTW:
+				option = 6;
+				break;
+			case ARM_SXTX:
+				option = 7;
+				break;
+			default:
+				return data;
+			}
+			check_cond (op->operands[3].shift_amount == 0 || op->operands[3].shift_amount == 3);
+			shifted = op->operands[3].shift_amount != 0;
+			if (option == 2 || option == 6) {
+				check_cond (op->operands[2].reg_type & ARM_REG32);
+			} else {
+				check_cond (op->operands[2].reg_type & ARM_REG64);
+			}
+		} else {
+			check_cond (op->operands[2].reg_type & ARM_REG64);
+		}
+		insn = 0xf8a00800 | (op->operands[2].reg & 0x1f) << 16 | option << 13 | (shifted? 1 << 12: 0);
+	}
+	insn |= (op->operands[1].reg & 0x1f) << 5;
+	insn |= prfop;
+	return r_swap_ut32 (insn);
+}
+
+// stgp xt1, xt2, [xn{, #imm}], [xn, #imm]! or [xn], #imm: store allocation tag and pair
+static ut32 stgp(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	check_cond (op->operands_count == 3 || op->operands_count == 4);
+	check_cond (op->operands[0].type == ARM_GPR && (op->operands[0].reg_type & ARM_REG64));
+	check_cond (op->operands[1].type == ARM_GPR && (op->operands[1].reg_type & ARM_REG64));
+	check_cond (op->operands[2].type == ARM_GPR && (op->operands[2].reg_type & ARM_REG64));
+	ut32 insn = 0x68000000;
+	st64 imm = 0;
+	bool post = false;
+	if (op->operands_count == 4) {
+		check_cond (op->operands[3].type == ARM_CONSTANT);
+		imm = (st64)op->operands[3].immediate;
+		post = !op->operands[3].preindex;
+	}
+	check_cond (!post || !op->writeback);
+	check_cond (imm % 16 == 0);
+	imm /= 16;
+	check_cond (imm >= -64 && imm <= 63);
+	insn |= post? 0x00800000: op->writeback? 0x01800000: 0x01000000;
+	insn |= ((ut32)imm & 0x7f) << 15;
+	insn |= (op->operands[1].reg & 0x1f) << 10;
+	insn |= (op->operands[2].reg & 0x1f) << 5;
+	insn |= op->operands[0].reg & 0x1f;
+	return r_swap_ut32 (insn);
 }
 
 // Load/store exclusive and acquire/release: ldxr, ldaxr, ldar, stxr, stlxr, stlr with an optional b or h suffix
@@ -1482,7 +1802,7 @@ static ut32 adr(ArmOp *op, int addr) {
 }
 
 // stp/ldp rt, rt2, [rn{, #imm}] or [rn, #imm]! or [rn], #imm with w, x, s, d or q pairs
-static ut32 stp(ArmOp *op, bool load) {
+static ut32 stp(ArmOp *op, bool load, bool np) {
 	ut32 data = UT32_MAX;
 	check_cond (op->operands_count == 3 || op->operands_count == 4);
 	const bool fp = op->operands[0].type == ARM_FP;
@@ -1512,10 +1832,11 @@ static ut32 stp(ArmOp *op, bool load) {
 		post = !op->operands[3].preindex;
 	}
 	check_cond (!post || !op->writeback);
+	check_cond (!np || (!post && !op->writeback));
 	check_cond (imm % size == 0);
 	imm /= size;
 	check_cond (imm >= -64 && imm <= 63);
-	insn |= post? 0x00800000: op->writeback? 0x01800000: 0x01000000;
+	insn |= post? 0x00800000: op->writeback? 0x01800000: np? 0: 0x01000000;
 	if (load) {
 		insn |= 0x00400000;
 	}
@@ -1749,15 +2070,15 @@ static bool parseOperands(char *str, ArmOp *op) {
 			token++;
 		}
 
-		// SIMD and FP scalar registers s0-s31, d0-d31 and q0-q31
-		if ((token[0] == 's' || token[0] == 'd' || token[0] == 'q') && isdigit ((ut8)token[1])) {
+		// SIMD and FP scalar registers b0-b31, h0-h31, s0-s31, d0-d31 and q0-q31
+		if ((token[0] == 'b' || token[0] == 'h' || token[0] == 's' || token[0] == 'd' || token[0] == 'q') && isdigit ((ut8)token[1])) {
 			if (operand >= MAX_OPERANDS) {
 				free (t);
 				return false;
 			}
 			op->operands_count++;
 			op->operands[operand].type = ARM_FP;
-			op->operands[operand].reg_type = (token[0] == 's')? ARM_REG32: (token[0] == 'd')? ARM_REG64: ARM_REG128;
+			op->operands[operand].reg_type = (token[0] == 'b')? ARM_REG8: (token[0] == 'h')? ARM_REG16: (token[0] == 's')? ARM_REG32: (token[0] == 'd')? ARM_REG64: ARM_REG128;
 			op->operands[operand].reg = r_num_math (NULL, token + 1);
 			if (op->operands[operand].reg > 31) {
 				free (t);
@@ -1917,6 +2238,9 @@ static bool parseOperands(char *str, ArmOp *op) {
 		case 'p':
 		case 'P':
 			mem_opt = get_mem_option (token);
+			if (mem_opt == -1) {
+				mem_opt = get_prfop (token);
+			}
 			if (mem_opt != -1) {
 				op->operands_count++;
 				op->operands[operand].type = ARM_MEM_OPT;
@@ -2282,6 +2606,20 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = ccmn (&ops, str);
 	} else if (r_str_startswith (str, "csel")) {
 		*op = csel (&ops, str);
+	} else if (r_str_startswith (str, "csinc")) {
+		*op = csop (&ops, str, 0x0004801a, 0x0004809a);
+	} else if (r_str_startswith (str, "csinv")) {
+		*op = csop (&ops, str, 0x0000805a, 0x000080da);
+	} else if (r_str_startswith (str, "csneg")) {
+		*op = csop (&ops, str, 0x0004805a, 0x000480da);
+	} else if (r_str_startswith (str, "cinc")) {
+		*op = csalias (&ops, str, 0x0004801a, 0x0004809a);
+	} else if (r_str_startswith (str, "cinv")) {
+		*op = csalias (&ops, str, 0x0000805a, 0x000080da);
+	} else if (r_str_startswith (str, "cneg")) {
+		*op = csalias (&ops, str, 0x0004805a, 0x000480da);
+	} else if (r_str_startswith (str, "extr ") || r_str_startswith (str, "ror ")) {
+		*op = extr (&ops);
 	} else if (r_str_startswith (str, "csetm")) {
 		*op = csetm (&ops, str);
 	} else if (r_str_startswith (str, "cset")) {
@@ -2308,27 +2646,47 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 	} else if (r_str_startswith (str, "strh")) {
 		*op = lsop (&ops, 0x00000078, -1);
 	} else if (r_str_startswith (str, "ldr")) {
-		*op = UT32_MAX;
-		if (!strstr (str, " w") || ops.operands[1].type & ARM_CONSTANT) {
-			*op = lsop (&ops, 0x000040f8, addr);
-		}
+		*op = lsop (&ops, 0x000040f8, addr);
 		if (*op == UT32_MAX && !(ops.operands[1].type & ARM_CONSTANT)) {
 			*op = reglsop (&ops, 0x000040f8);
 		}
+		if (*op == UT32_MAX) {
+			*op = fpsop (&ops, true);
+		}
+	} else if (r_str_startswith (str, "stlur")) {
+		*op = lur (&ops, false);
+	} else if (r_str_startswith (str, "ldlur") || r_str_startswith (str, "ldapur")) {
+		// ldapur, ldapurb and ldapurh are the official names of the ldlur forms
+		*op = lur (&ops, true);
+	} else if (r_str_startswith (str, "prfm")) {
+		*op = prfm (&ops);
 	} else if (r_str_startswith (str, "stur")) {
 		*op = regsluop (&ops, 0x000000f8);
+		if (*op == UT32_MAX) {
+			*op = fpsop (&ops, false);
+		}
 	} else if (r_str_startswith (str, "ldur")) {
 		*op = regsluop (&ops, 0x000040f8);
+		if (*op == UT32_MAX) {
+			*op = fpsop (&ops, true);
+		}
 	} else if (r_str_startswith (str, "str")) {
 		*op = UT32_MAX;
 		*op = lsop (&ops, 0x000000f8, -1);
 		if (*op == UT32_MAX) {
 			*op = reglsop (&ops, 0x000000f8);
 		}
+		if (*op == UT32_MAX) {
+			*op = fpsop (&ops, false);
+		}
+	} else if (r_str_startswith (str, "stnp")) {
+		*op = stp (&ops, false, true);
+	} else if (r_str_startswith (str, "ldnp")) {
+		*op = stp (&ops, true, true);
 	} else if (r_str_startswith (str, "stp")) {
-		*op = stp (&ops, false);
+		*op = stp (&ops, false, false);
 	} else if (r_str_startswith (str, "ldp")) {
-		*op = stp (&ops, true);
+		*op = stp (&ops, true, false);
 	} else if (r_str_startswith (str, "sub") && !r_str_startswith (str, "subg") && !r_str_startswith (str, "subp")) { // w, skip this for mte versions of sub, e.g. subg, subp ins
 		*op = addsub (&ops, true, r_str_startswith (str, "subs"));
 	} else if (r_str_startswith (str, "madd ")) {
@@ -2409,6 +2767,8 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		 */
 	} else if (r_str_startswith (str, "stgm")) {
 		*op = stgm (&ops);
+	} else if (r_str_startswith (str, "stgp")) {
+		*op = stgp (&ops);
 	} else if (r_str_startswith (str, "stg")) {
 		*op = stg (&ops);
 	} else if (r_str_startswith (str, "stzg")) {
