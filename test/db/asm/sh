@@ -34,6 +34,8 @@ dE "fcnvsd fpul, dr14"	fead
 d "fcnvsd fpul, dr2"	adf2
 dE ".word 0x0f0f0a0d"	ffad
 d ".word 0x0f0f0a0d"	adff
-d ".word 0x00010502"	5201
-d ".word 0x00070502"	5207
-d ".word 0x0406050e"	5e46
+ad "add 0x00, r0"	0070
+ad "add 0x55, r5"	5575
+ad "add 0xAA, r10"	aa7a
+d "mov.w @(0x1fe,pc), r3"	ff93
+d "mov.l @(0x3fc,pc), r3"	ffd3
