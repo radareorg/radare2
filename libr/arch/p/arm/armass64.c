@@ -1878,6 +1878,9 @@ static ut32 msr(ArmOp *op, int w) {
 	ut32 r, b;
 	/* handle swapped args */
 	if (w) {
+		if (op->operands[0].type != ARM_GPR || !(op->operands[0].reg_type & ARM_REG64)) {
+			return data;
+		}
 		if (op->operands[1].reg_type != (ARM_REG64 | ARM_SP)) {
 			if (op->operands[1].type == ARM_CONSTANT) {
 				for (i = 0; msr_const[i].name; i++) {
@@ -1911,6 +1914,8 @@ static ut32 msr(ArmOp *op, int w) {
 		if (op->operands[1].sp_val == 0xfffe) {
 			is_immediate = 1;
 			r = op->operands[1].immediate;
+		} else if (op->operands[1].type != ARM_GPR || !(op->operands[1].reg_type & ARM_REG64)) {
+			return data;
 		}
 		b = op->operands[0].sp_val;
 	}
@@ -2336,6 +2341,22 @@ static bool parseOperands(char *str, ArmOp *op) {
 				}
 			}
 			if (msr_const[msr_op_index].name) {
+				operand++;
+				token = next;
+				continue;
+			}
+			// unnamed system registers use the s<op0>_<op1>_c<n>_c<m>_<op2> pattern
+			unsigned int op0, op1, crn, crm, op2;
+			char s, c1, c2;
+			int n = 0;
+			if (sscanf (token, "%c%u_%u_%c%u_%c%u_%u%n", &s, &op0, &op1, &c1, &crn, &c2, &crm, &op2, &n) == 8
+				&& n > 0 && !token[n]
+				&& (s == 's' || s == 'S') && (c1 == 'c' || c1 == 'C') && (c2 == 'c' || c2 == 'C')
+				&& op0 < 4 && op1 < 8 && crn < 16 && crm < 16 && op2 < 8) {
+				op->operands_count++;
+				op->operands[operand].type = ARM_CONSTANT;
+				op->operands[operand].immediate = (op0 << 14) | (op1 << 11) | (crn << 7) | (crm << 3) | op2;
+				op->operands[operand].sp_val = op->operands[operand].immediate;
 				operand++;
 				token = next;
 				continue;
