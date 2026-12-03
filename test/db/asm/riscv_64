@@ -225,3 +225,64 @@ a "c.fld fs1, 240(a2)" 643a
 a "c.sd s0, 248(a5)" e0ff
 a "c.fsd fa2, 240(a3)" f0ba
 a "c.ldsp a7, 504(sp)" fe78
+ad "csrrw a0, mstatus, a1" 73950530
+ad "csrrc a1, mtvec, a2" f3355630
+ad "csrrwi a0, mscratch, 3" 73d50134
+ad "csrrsi a0, mie, 8" 73654430
+ad "csrrci a0, mcause, 31" 73f52f34
+ad "csrr a0, mepc" 73251034
+ad "csrw mstatus, a0" 73100530
+ad "csrs mie, a1" 73a04530
+ad "csrc mip, a2" 73304634
+ad "csrwi mstatus, 3" 73d00130
+ad "csrrw a0, 0x7c0, a1" 7395057c
+ad "fence" 0f00f00f
+ad "fence rw, rw" 0f003003
+ad "fence r, w" 0f001002
+ad "fence.i" 0f100000
+ad "sc.w a0, a1, (a2)" 2f25b618
+ad "amoswap.w a0, a1, (a2)" 2f25b608
+ad "amoadd.w a0, a1, (a2)" 2f25b600
+ad "amoand.w.aq a0, a1, (a2)" 2f25b664
+ad "amoor.w.rl a0, a1, (a2)" 2f25b642
+ad "amoxor.w.aqrl a0, a1, (a2)" 2f25b626
+ad "amomax.w a0, a1, (a2)" 2f25b6a0
+ad "amominu.w a0, a1, (a2)" 2f25b6c0
+ad "bleu a0, a1, 0x48" 63f4a500 0x40
+ad "ble a0, a1, 0x48" 63d4a500 0x40
+a "bgt a0, a1, 0x48" 63c4a500 0x40
+a "bgtu a0, a1, 0x48" 63e4a500 0x40
+ad "beqz a0, 0x48" 63040500 0x40
+ad "bnez a0, 0x48" 63140500 0x40
+ad "blez a0, 0x48" 6354a000 0x40
+ad "bgez a0, 0x48" 63540500 0x40
+ad "bltz a0, 0x48" 63440500 0x40
+ad "bgtz a0, 0x48" 6344a000 0x40
+ad "seqz a0, a1" 13b51500
+ad "snez a0, a1" 3335b000
+ad "sltz a0, a1" 33a50500
+ad "sgtz a0, a1" 3325b000
+ad "not a0, a1" 13c5f5ff
+ad "neg a0, a1" 3305b040
+ad "negw a0, a1" 3b05b040
+ad "lr.d a0, (a1)" 2fb50510
+ad "sc.d a0, a1, (a2)" 2f35b618
+ad "amoswap.d a0, a1, (a2)" 2f35b608
+ad "amoadd.d.aqrl a0, a1, (a2)" 2f35b606
+ad "flw ft5, 8(t3)" 87228e00
+ad "fsw ft10, 12(a6)" 2726e801
+ad "fadd.s fa0, fa1, fa2, rtz" 5395c500
+ad "fsub.s ft0, ft1, ft2" 53f02008
+ad "fmul.s fa5, fa4, fa3" d377d710
+ad "fdiv.s fs0, fs1, fs2" 53f42419
+ad "fmax.s fa0, fa1, fa2" 5395c528
+ad "fnmsub.s ft1, ft2, ft3, ft4" cb703120
+ad "fld fa5, 118(t5)" 87376f07
+ad "fsd fs0, -8(sp)" 273c81fe
+ad "fadd.d fa0, fa1, fa2" 53f5c502
+ad "fmul.d ft0, ft1, ft2, rdn" 53a02012
+ad "fmadd.d ft2, fs8, fs9, ft5" 43719c2b
+ad "fcvt.d.s fa0, fa1" 53850542
+ad "fcvt.s.l fa0, a0" 537525d0
+ad "fcvt.l.d a0, fa0" 537525c2
+ad "fcvt.d.l fa0, a0" 537525d2

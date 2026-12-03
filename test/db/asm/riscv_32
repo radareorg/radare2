@@ -181,3 +181,76 @@ d "addi ra, ra, 1" 8500 0x1c0
 d "andi s2, s2, 255" 1379f90f 0x1c0
 d "mv t2, a4" ba83 0x1c0
 d "add t6, t6, a3" b69f 0x1c0
+aE "c.nop" 0001
+ad "csrrw a0, mstatus, a1" 73950530
+ad "csrrc a1, mtvec, a2" f3355630
+ad "csrrwi a0, mscratch, 3" 73d50134
+ad "csrrsi a0, mie, 8" 73654430
+ad "csrrci a0, mcause, 31" 73f52f34
+ad "csrr a0, mepc" 73251034
+ad "csrw mstatus, a0" 73100530
+ad "csrs mie, a1" 73a04530
+ad "csrc mip, a2" 73304634
+ad "csrwi mstatus, 3" 73d00130
+ad "csrrw a0, 0x7c0, a1" 7395057c
+ad "fence" 0f00f00f
+ad "fence rw, rw" 0f003003
+ad "fence r, w" 0f001002
+ad "fence.i" 0f100000
+ad "lr.w a0, (a1)" 2fa50510
+ad "sc.w a0, a1, (a2)" 2f25b618
+ad "amoswap.w a0, a1, (a2)" 2f25b608
+ad "amoadd.w a0, a1, (a2)" 2f25b600
+ad "amoand.w.aq a0, a1, (a2)" 2f25b664
+ad "amoor.w.rl a0, a1, (a2)" 2f25b642
+ad "amoxor.w.aqrl a0, a1, (a2)" 2f25b626
+ad "amomax.w a0, a1, (a2)" 2f25b6a0
+ad "amominu.w a0, a1, (a2)" 2f25b6c0
+ad "bleu a0, a1, 0x48" 63f4a500 0x40
+ad "ble a0, a1, 0x48" 63d4a500 0x40
+a "bgt a0, a1, 0x48" 63c4a500 0x40
+a "bgtu a0, a1, 0x48" 63e4a500 0x40
+ad "beqz a0, 0x48" 63040500 0x40
+ad "bnez a0, 0x48" 63140500 0x40
+ad "blez a0, 0x48" 6354a000 0x40
+ad "bgez a0, 0x48" 63540500 0x40
+ad "bltz a0, 0x48" 63440500 0x40
+ad "bgtz a0, 0x48" 6344a000 0x40
+ad "seqz a0, a1" 13b51500
+ad "snez a0, a1" 3335b000
+ad "sltz a0, a1" 33a50500
+ad "sgtz a0, a1" 3325b000
+ad "not a0, a1" 13c5f5ff
+ad "neg a0, a1" 3305b040
+ad "wfi" 73005010
+ad "mret" 73002030
+ad "sret" 73002010
+ad "ecall" 73000000
+ad "flw ft5, 8(t3)" 87228e00
+ad "fsw ft10, 12(a6)" 2726e801
+ad "fadd.s fa0, fa1, fa2" 53f5c500
+ad "fadd.s fa0, fa1, fa2, rtz" 5395c500
+ad "fsub.s ft0, ft1, ft2" 53f02008
+ad "fmul.s fa5, fa4, fa3" d377d710
+ad "fdiv.s fs0, fs1, fs2" 53f42419
+ad "fsqrt.s fa0, fa1" 53f50558
+ad "fmin.s fa0, fa1, fa2" 5385c528
+ad "fmax.s fa0, fa1, fa2" 5395c528
+ad "fmadd.s fa0, fa1, fa2, fa3" 43f5c568
+ad "fnmsub.s ft1, ft2, ft3, ft4" cb703120
+ad "fcvt.w.s a0, fa0" 537505c0
+ad "fcvt.s.w fa0, a0" 537505d0
+ad "fmv.x.s a0, fa0" 530505e0
+ad "fmv.s.x fa0, a0" 530505f0
+ad "feq.s a0, fa0, fa1" 5325b5a0
+ad "flt.s a0, fa0, fa1" 5315b5a0
+ad "fle.s a0, fa0, fa1" 5305b5a0
+ad "fld fa5, 118(t5)" 87376f07
+ad "fsd fs0, -8(sp)" 273c81fe
+ad "fadd.d fa0, fa1, fa2" 53f5c502
+ad "fmul.d ft0, ft1, ft2, rdn" 53a02012
+ad "fmadd.d ft2, fs8, fs9, ft5" 43719c2b
+ad "fcvt.d.s fa0, fa1" 53850542
+ad "fcvt.s.d fa0, fa1" 53f51540
+ad "fsqrt.d fa0, fa1" 53f5055a
+aE "fadd.s fa0, fa1, fa2" 00c5f553
