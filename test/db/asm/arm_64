@@ -3323,3 +3323,11 @@ a "st2 {v0.2d, v1.2d}, [x2]" 408c004c
 d "st2 {v0.2d, v1.2d}, [x2]" 408c004c
 a "st4 {v0.2d, v1.2d, v2.2d, v3.2d}, [x2]" 400c004c
 d "st4 {v0.2d, v1.2d, v2.2d, v3.2d}, [x2]" 400c004c
+a "stp s0, s1, [x2]" 4004002d
+d "stp s0, s1, [x2]" 4004002d
+a "ldp d0, d1, [x2, 16]" 4004416d
+a "stp q0, q1, [x2, -32]!" 4004bfad
+a "ldnp d2, d3, [x4, 8]" 828c406c
+d "ldnp d2, d3, [x4, 8]" 828c406c
+a "stnp q0, q1, [x2]" 400400ac
+d "stnp q0, q1, [x2]" 400400ac
