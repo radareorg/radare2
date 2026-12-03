@@ -55,7 +55,7 @@ a "ehb" c0000000
 a "eret" 18000042
 a "deret" 1f000042
 a "mfc0 a0, t4, 0" 00600440
-a "mtc0 a0, $12, 2" 00608440
+a "mtc0 a0, $12, 2" 02608440
 a "mfhc0 a0, t4, 0" 00604440
 a "rdhwr a0, 29" 3be8047c
 a "clz a2, a1" 2030a670
@@ -130,3 +130,21 @@ a "bc0fl cc2, 0x44" 10000a41
 a "tltu at, at, 0x7d" 731f2100
 a "tge a0, a2, 0x1aa" b06a8600
 a "tne s6, t8, 0x1bf" f66fd802
+ad "break 1" 0d000100
+a "break 0x3ff, 0x3ff" cdffff03
+a "mfc0 a0, t4, 3" 03600440
+a "mthc0 a0, $12, 7" 0760c440
+ad "mtc0 a0, t4, 2" 02608440
+a "cfc1 a0, $f31" 00f84444
+a "c.eq.s fcc2, f2, f4" 32120446
+a "c.lt.d fcc7, f2, f4" 3c172446
+a "rotr a0, a1, 31" c2272500
+a "ext a0, a1, 0, 32" 00f8a47c
+a "ins a0, a1, 31, 1" c4ffa47c
+a "movf a0, a1, 7" 0120bc00
+a "bc1t 7, 0x44" 10001d45
+a "sdbbp 0x12345" 7fd14870
+aB "mtc0 a0, $12, 2" 40846002
+aB "break 1" 0001000d
+aB "c.eq.s fcc2, f2, f4" 46041232
+aB "ins a0, a1, 31, 1" 7ca4ffc4
