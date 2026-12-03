@@ -183,11 +183,11 @@ ad "dec e" 1d
 ad "dec h" 25
 ad "dec hl" 2b
 ad "dec ix" dd2b
-d "dec ixh" dd25
-d "dec ixl" dd2d
+ad "dec ixh" dd25
+ad "dec ixl" dd2d
 ad "dec iy" fd2b
-d "dec iyh" fd25
-d "dec iyl" fd2d
+ad "dec iyh" fd25
+ad "dec iyl" fd2d
 ad "dec l" 2d
 ad "dec sp" 3b
 d "di" f3
@@ -203,7 +203,7 @@ d "halt" 76
 d "im 0" ed46
 d "im 1" ed56
 d "im 2" ed5e
-d "in [c]" ed70
+ad "in [c]" ed70
 ad "in a, [0x00]" db00
 ad "in a, [c]" ed78
 ad "in b, [c]" ed40
@@ -225,11 +225,11 @@ d "inc e" 1c
 d "inc h" 24
 d "inc hl" 23
 d "inc ix" dd23
-d "inc ixh" dd24
-d "inc ixl" dd2c
+ad "inc ixh" dd24
+ad "inc ixl" dd2c
 d "inc iy" fd23
-d "inc iyh" fd24
-d "inc iyl" fd2c
+ad "inc iyh" fd24
+ad "inc iyl" fd2c
 d "inc l" 2c
 d "inc sp" 33
 d "ind" edaa
@@ -1193,6 +1193,14 @@ a "rlc [ix]" ddcb0006
 a "bit 0, [iy]" fdcb0046
 a "rlc [ix+0b1010]" ddcb0a06
 a "rl [iy-0b1010]" fdcbf616
+a "in (c)" ed70
+a "in f, (c)" ed70
+ad "rlc [ix+0x01], b" ddcb0100
+ad "srl l, [iy+0x7f]" fdcb7f3d
+a "res 2, [ix+$10], c" ddcb1091
+a "rlc b, [iy+0b1010]" fdcb0a00
+a "set 7, a, (iy-128)" fdcb80ff
+a "sli (ix), h" ddcb0034
 a "nop junk" -
 a "add a,b,c" -
 a "ld a,b,c" -
@@ -1207,6 +1215,19 @@ a "push bc,de" -
 !a "ld a, foo bar"
 !a "bit 10, a"
 !a "bit 7, [ix+09]"
+!a "in [c], a"
+!a "in [bc]"
+!a "rlc [ix+1] b"
+!a "rlc [ix+1], b, c"
+!a "rlc [ix+1],"
+!a "rlc [ix+1], ixh"
+!a "rlc b, c"
+!a "rlc [hl], b"
+!a "rlc [ix], [hl]"
+!a "rlc [ix], [iy]"
+!a "bit 0, [ix+1], b"
+!a "res 1, a, [ix-129]"
+!a "set 7, [iy+128], h"
 !a "ld a, 256"
 !a "add a, -129"
 !a "ld [hl], 256"

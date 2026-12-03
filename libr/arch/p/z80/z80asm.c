@@ -1,4 +1,4 @@
-/* radare - LGPL - Copyright 2002-2026 - pancake, condret, unlogic */
+/* radare - LGPL - Copyright 2002-2026 - pancake, condret, unlogic, hakarrr, GeneralTony007 */
 /* Based on work from Bas Wijnen <wijnen@debian.org>, Jan Wilmans <jw@dds.nl> */
 
 #include <r_arch.h>
@@ -868,8 +868,9 @@ static inline int rd_ex1(PluginData *pd, const char **p) {
 /* read first argument of IN */
 static inline int rd_in(PluginData *pd, const char **p) {
 #define A 8
+#define IN_C 9
 	const char *list[] = {
-		"b", "c", "d", "e", "h", "l", "f", "a", NULL
+		"b", "c", "d", "e", "h", "l", "f", "a", "( c )", NULL
 	};
 	return indx (pd, p, list, 1, NULL);
 }
@@ -1137,9 +1138,19 @@ static void emit_cb(PluginData *pd, const char **p, int base) {
 		rd_comma (p);
 		opcode |= bit << 3;
 	}
-	const int reg = rd_cb_operand (pd, p);
+	int reg = rd_cb_operand (pd, p);
 	if (reg < 0) {
 		return;
+	}
+	if (base != Z80_BIT_BASE && has_argument (p)) {
+		// Indexed copies take one register and one IX/IY operand in either order.
+		const int other = rd_cb_operand (pd, p);
+		if (other < 0 || !pd->indexed || (reg == Z80_HL_ENCODING && other == Z80_HL_ENCODING)) {
+			return;
+		}
+		if (reg == Z80_HL_ENCODING) {
+			reg = other;
+		}
 	}
 	opcode |= reg;
 	if (pd->indexed) {
@@ -1163,11 +1174,16 @@ static int rd_r_rr(PluginData *pd, const char **p) {
 	int i;
 	const char *list[] = {
 		"iy", "ix", "sp", "hl", "de", "bc", "", "b", "c", "d", "e", "h",
-		"l", "( hl )", "a", "( ix +)", "( iy +)", NULL
+		"l", "( hl )", "a", "( ix +)", "( iy +)", "ixh", "ixl", "iyh", "iyl", NULL
 	};
 	i = indx (pd, p, list, 1, &pd->indexjmp);
 	if (!i) {
 		return 0;
+	}
+	if (i > 17) {
+		// IXH/IXL and IYH/IYL use the H/L opcodes with an index prefix.
+		set_index_register (pd, i < 20);
+		return (i & 1)? -6: -5;
 	}
 	if (i < 16 && i > 2) {
 		return 7 - i;
@@ -1573,6 +1589,10 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		break;
 	case Z80_IN:
 		if (! (r = rd_in (pd, &ptr))) {
+			break;
+		}
+		if (r == IN_C) {
+			emit_ed_opcode (pd, 0x70);
 			break;
 		}
 		if (r == A) {
