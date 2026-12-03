@@ -2248,11 +2248,53 @@ static bool parseOperands(char *str, ArmOp *op) {
 				op->operands[operand].reg = reg;
 			}
 			break;
-		case 'v':
+		case 'v': {
 			op->operands_count++;
 			op->operands[operand].type = ARM_FP;
+			op->operands[operand].reg = -1;
+			char *dot = strchr (token, '.');
+			if (dot) {
+				*dot = '\0';
+				op->operands[operand].reg_type = ARM_SIMD;
+				char *br = strchr (dot + 1, '[');
+				if (br) {
+					/* element form: v3.h[2] */
+					*br = '\0';
+					const char *tsp = dot + 1;
+					int ts = tsp[0] == 'b'? 0: tsp[0] == 'h'? 1: tsp[0] == 's'? 2: tsp[0] == 'd'? 3: -1;
+					if (ts == -1 || tsp[1]) {
+						free (t);
+						return false;
+					}
+					int idx = r_num_math (NULL, br + 1);
+					if (idx < 0 || idx >= (16 >> ts)) {
+						free (t);
+						return false;
+					}
+					op->operands[operand].sp_val = 0x8000 | (idx << 2) | ts;
+				} else {
+					/* arrangement form: v0.8b .. v0.2d */
+					char *end = NULL;
+					long lanes = strtol (dot + 1, &end, 10);
+					int sz = -1;
+					if (end && end > dot + 1 && !end[1]) {
+						sz = end[0] == 'b'? 0: end[0] == 'h'? 1: end[0] == 's'? 2: end[0] == 'd'? 3: -1;
+					}
+					long bits = sz == -1? 0: lanes << (3 + sz);
+					if (bits != 64 && bits != 128) {
+						free (t);
+						return false;
+					}
+					op->operands[operand].sp_val = ((bits == 128) << 3) | sz;
+				}
+			}
 			op->operands[operand].reg = r_num_math (NULL, token + 1);
+			if (op->operands[operand].reg < 0 || op->operands[operand].reg > 31) {
+				free (t);
+				return false;
+			}
 			break;
+		}
 		case 's':
 		case 'S':
 			if (token[1] == 'P' || token[1] == 'p') {
@@ -2555,11 +2597,196 @@ static ut32 cmpp(ArmOp *op) {
 	return data;
 }
 
+
+typedef struct {
+	const char *name;
+	ut32 base; /* u<<29 | opc<<11 */
+	int mode; /* 0: integer, size from operand; 1: float s/d; 2: logic, fixed size */
+	int fixsz; /* mode 0: max size (3 when .d allowed); mode 2: size field value */
+} V3Same;
+
+static const V3Same v3same[] = {
+	{ "shadd", 0x00000000, 0, 2 },
+	{ "sqadd", 0x00000800, 0, 3 },
+	{ "srhadd", 0x00001000, 0, 2 },
+	{ "shsub", 0x00002000, 0, 2 },
+	{ "sqsub", 0x00002800, 0, 3 },
+	{ "cmgt", 0x00003000, 0, 3 },
+	{ "cmge", 0x00003800, 0, 3 },
+	{ "sshl", 0x00004000, 0, 3 },
+	{ "sqshl", 0x00004800, 0, 3 },
+	{ "srshl", 0x00005000, 0, 3 },
+	{ "sqrshl", 0x00005800, 0, 3 },
+	{ "smax", 0x00006000, 0, 2 },
+	{ "smin", 0x00006800, 0, 2 },
+	{ "sabd", 0x00007000, 0, 2 },
+	{ "saba", 0x00007800, 0, 2 },
+	{ "add", 0x00008000, 0, 3 },
+	{ "cmtst", 0x00008800, 0, 3 },
+	{ "mla", 0x00009000, 0, 2 },
+	{ "mul", 0x00009800, 0, 2 },
+	{ "smaxp", 0x0000a000, 0, 2 },
+	{ "sminp", 0x0000a800, 0, 2 },
+	{ "addp", 0x0000b800, 0, 3 },
+	{ "uhadd", 0x20000000, 0, 2 },
+	{ "uqadd", 0x20000800, 0, 3 },
+	{ "urhadd", 0x20001000, 0, 2 },
+	{ "uhsub", 0x20002000, 0, 2 },
+	{ "uqsub", 0x20002800, 0, 3 },
+	{ "cmhi", 0x20003000, 0, 3 },
+	{ "cmhs", 0x20003800, 0, 3 },
+	{ "ushl", 0x20004000, 0, 3 },
+	{ "uqshl", 0x20004800, 0, 3 },
+	{ "urshl", 0x20005000, 0, 3 },
+	{ "uqrshl", 0x20005800, 0, 3 },
+	{ "umax", 0x20006000, 0, 2 },
+	{ "umin", 0x20006800, 0, 2 },
+	{ "uabd", 0x20007000, 0, 2 },
+	{ "uaba", 0x20007800, 0, 2 },
+	{ "sub", 0x20008000, 0, 3 },
+	{ "cmeq", 0x20008800, 0, 3 },
+	{ "mls", 0x20009000, 0, 2 },
+	{ "pmul", 0x20009800, 0, 0 },
+	{ "umaxp", 0x2000a000, 0, 2 },
+	{ "uminp", 0x2000a800, 0, 2 },
+	{ "and", 0x00001800, 2, 0 },
+	{ "bic", 0x00001800, 2, 1 },
+	{ "orr", 0x00001800, 2, 2 },
+	{ "orn", 0x00001800, 2, 3 },
+	{ "eor", 0x20001800, 2, 0 },
+	{ "bsl", 0x20001800, 2, 1 },
+	{ "bit", 0x20001800, 2, 2 },
+	{ "bif", 0x20001800, 2, 3 },
+	{ "sqdmulh", 0x0000b000, 3, 0 },
+	{ "sqrdmulh", 0x2000b000, 3, 0 },
+	{ "fminnm", 0x0000c000, 1, 1 },
+	{ "fmls", 0x0000c800, 1, 1 },
+	{ "fsub", 0x0000d000, 1, 1 },
+	{ "fmin", 0x0000f000, 1, 1 },
+	{ "frsqrts", 0x0000f800, 1, 1 },
+	{ "fminnmp", 0x2000c000, 1, 1 },
+	{ "fabd", 0x2000d000, 1, 1 },
+	{ "fcmgt", 0x2000e000, 1, 1 },
+	{ "facgt", 0x2000e800, 1, 1 },
+	{ "fminp", 0x2000f000, 1, 1 },
+	{ "fmaxnm", 0x0000c000, 1, 0 },
+	{ "fmla", 0x0000c800, 1, 0 },
+	{ "fadd", 0x0000d000, 1, 0 },
+	{ "fmulx", 0x0000d800, 1, 0 },
+	{ "fcmeq", 0x0000e000, 1, 0 },
+	{ "fmax", 0x0000f000, 1, 0 },
+	{ "frecps", 0x0000f800, 1, 0 },
+	{ "fmaxnmp", 0x2000c000, 1, 0 },
+	{ "faddp", 0x2000d000, 1, 0 },
+	{ "fmul", 0x2000d800, 1, 0 },
+	{ "fcmge", 0x2000e000, 1, 0 },
+	{ "facge", 0x2000e800, 1, 0 },
+	{ "fmaxp", 0x2000f000, 1, 0 },
+	{ "fdiv", 0x2000f800, 1, 0 },
+	{ NULL, 0, 0, 0 }
+};
+
+static ut32 v3same_op(ArmOp *op, const char *m) {
+	if (op->operands_count != 3) {
+		return UT32_MAX;
+	}
+	int i;
+	for (i = 0; i < 3; i++) {
+		if (op->operands[i].type != ARM_FP || !(op->operands[i].reg_type & ARM_SIMD) || (op->operands[i].sp_val & 0x8000)) {
+			return UT32_MAX;
+		}
+	}
+	ut16 sv = op->operands[0].sp_val;
+	if (op->operands[1].sp_val != sv || op->operands[2].sp_val != sv) {
+		return UT32_MAX;
+	}
+	int size = sv & 3;
+	int q = (sv >> 3) & 1;
+	for (i = 0; v3same[i].name; i++) {
+		if (strcmp (m, v3same[i].name)) {
+			continue;
+		}
+		int sz;
+		if (v3same[i].mode == 2) {
+			if (size != 0) {
+				return UT32_MAX;
+			}
+			sz = v3same[i].fixsz;
+		} else if (v3same[i].mode == 1) {
+			if (size == 2) {
+				sz = v3same[i].fixsz << 1;
+			} else if (size == 3 && q) {
+				sz = (v3same[i].fixsz << 1) | 1;
+			} else {
+				return UT32_MAX;
+			}
+		} else if (v3same[i].mode == 3) {
+			if (size != 1 && size != 2) {
+				return UT32_MAX;
+			}
+			sz = size;
+		} else {
+			if (size > v3same[i].fixsz || (size == 3 && !q)) {
+				return UT32_MAX;
+			}
+			sz = size;
+		}
+		return r_swap_ut32 (v3same[i].base | (q << 30) | (sz << 22) | 0x0e200400 | \
+			((op->operands[2].reg & 31) << 16) | ((op->operands[1].reg & 31) << 5) | (op->operands[0].reg & 31));
+	}
+	return UT32_MAX;
+}
+
+static bool vsimd_elem(Operand *o, int *ts, int *idx) {
+	if (o->type != ARM_FP || !(o->reg_type & ARM_SIMD) || !(o->sp_val & 0x8000)) {
+		return false;
+	}
+	*ts = o->sp_val & 3;
+	*idx = (o->sp_val >> 2) & 0xf;
+	return true;
+}
+
+static ut32 vins_op(ArmOp *op) {
+	if (op->operands_count != 2) {
+		return UT32_MAX;
+	}
+	int tsd, idxd, tss, idxs;
+	if (!vsimd_elem (&op->operands[0], &tsd, &idxd) || !vsimd_elem (&op->operands[1], &tss, &idxs)) {
+		return UT32_MAX;
+	}
+	ut32 imm5 = (idxd << (tsd + 1)) | (1 << tsd);
+	ut32 imm4 = idxs << tss;
+	return r_swap_ut32 (0x6e000400 | (imm5 << 16) | (imm4 << 11) | \
+		((op->operands[1].reg & 31) << 5) | (op->operands[0].reg & 31));
+}
+
+static ut32 vsimd(ArmOp *op) {
+	const char *m = op->mnemonic;
+	if (!strcmp (m, "mov") || !strcmp (m, "ins")) {
+		if (op->operands_count == 2 && op->operands[1].reg_type & ARM_SIMD && (op->operands[1].sp_val & 0x8000)) {
+			return vins_op (op);
+		}
+		if (op->operands_count == 2 && op->operands[0].reg_type & ARM_SIMD && op->operands[1].reg_type & ARM_SIMD) {
+			/* mov vd.T, vn.T is an alias of orr vd.T, vn.T, vn.T */
+			op->operands[2] = op->operands[1];
+			op->operands_count = 3;
+			return v3same_op (op, "orr");
+		}
+		return UT32_MAX;
+	}
+	return v3same_op (op, op->mnemonic);
+}
+
 bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 	ArmOp ops = { .addr = addr };
 	if (!parseOpcode (str, &ops)) {
 		free (ops.mnemonic);
 		return false;
+	}
+	if (ops.operands_count && ops.operands[0].type == ARM_FP && (ops.operands[0].reg_type & ARM_SIMD)) {
+		*op = vsimd (&ops);
+		free (ops.mnemonic);
+		return *op != UT32_MAX;
 	}
 	/* TODO: write tests for this and move out the regsize logic into the mov */
 	if (r_str_startswith (str, "mov")) {
