@@ -66,6 +66,51 @@ static bool test_r_magic_load_compiled_buffer(void) {
 	mu_end;
 }
 
+static bool load_compiled_entry(RMagic *ms, ut8 type, const char *desc, const char *mimetype) {
+	struct {
+		struct r_magic header;
+		struct r_magic entry;
+	} db;
+	const ut32 hdr[] = { MAGICNO, VERSIONNO };
+
+	memset (&db, 0, sizeof (db));
+	memcpy (&db.header, hdr, sizeof (hdr));
+	db.entry.flag = BINTEST;
+	db.entry.reln = 'x';
+	db.entry.type = type;
+	db.entry.lineno = 1;
+	memcpy (db.entry.desc, desc, R_MIN (strlen (desc), sizeof (db.entry.desc)));
+	memcpy (db.entry.mimetype, mimetype, R_MIN (strlen (mimetype), sizeof (db.entry.mimetype)));
+	return r_magic_load_buffer (ms, (const ut8 *)&db, sizeof (db));
+}
+
+static bool test_r_magic_load_compiled_buffer_checks_formats(void) {
+	const ut8 probe[] = "ABCDEFGH";
+	char unterminated[MAXDESC + 1];
+	RMagic *ms = r_magic_new (0);
+
+	mu_assert_notnull (ms, "r_magic_new () failed");
+	// compiled descriptions are printf formats too, the text parser rules apply
+	mu_assert_false (load_compiled_entry (ms, FILE_LEQUAD, "%1$4919c%1$n", ""), "positional %n must be rejected");
+	mu_assert_false (load_compiled_entry (ms, FILE_BYTE, "%p.%p.%p", ""), "%p must be rejected");
+	mu_assert_false (load_compiled_entry (ms, FILE_BYTE, "%d %d", ""), "second conversion must be rejected");
+	mu_assert_false (load_compiled_entry (ms, FILE_BYTE, "a%-", ""), "unfinished conversion must be rejected");
+	mu_assert_false (load_compiled_entry (ms, FILE_BYTE, "ok", "%p"), "format in MIME type must be rejected");
+	mu_assert_null (r_magic_buffer (ms, probe, sizeof (probe) - 1), "rejected entries must not be loaded");
+
+	mu_assert_true (load_compiled_entry (ms, FILE_LEQUAD, "quad %llx 100%%", "application/x-r2"), "valid format should load");
+	mu_assert_streq (r_magic_buffer (ms, probe, sizeof (probe) - 1), "quad 4847464544434241 100%", "valid format output");
+
+	memset (unterminated, 'A', MAXDESC);
+	unterminated[MAXDESC] = '\0';
+	mu_assert_true (load_compiled_entry (ms, FILE_BYTE, unterminated, unterminated), "unterminated strings should load");
+	unterminated[MAXDESC - 1] = '\0';
+	mu_assert_streq (r_magic_buffer (ms, probe, sizeof (probe) - 1), unterminated, "description must be terminated");
+
+	r_magic_free (ms);
+	mu_end;
+}
+
 static bool test_r_magic_load_buffer_accepts_printf_suffixes(void) {
 	const char magic_source[] =
 		"0\tbyte\t0x41\tversion %c,\n"
@@ -282,6 +327,7 @@ static bool test_r_magic_relative_offset_at_level0(void) {
 int all_tests(void) {
 	mu_run_test (test_r_magic_load_text_buffer);
 	mu_run_test (test_r_magic_load_compiled_buffer);
+	mu_run_test (test_r_magic_load_compiled_buffer_checks_formats);
 	mu_run_test (test_r_magic_load_buffer_accepts_printf_suffixes);
 	mu_run_test (test_r_magic_buffer_formats_byte_char_descriptions);
 	mu_run_test (test_r_magic_buffer_formats_string_precision_descriptions);
