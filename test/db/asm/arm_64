@@ -1345,3 +1345,96 @@ a "ld1r {v18.4h}, [x22], 2" d2c6df0d
 a "ld1r {v24.4h}, [sp], x19" f8c7d30d
 a "ld3r {v1.4h, v2.4h, v3.4h}, [x27], 6" 61e7df0d
 a "ld3r {v21.4h, v22.4h, v23.4h}, [sp], x4" f5e7c40d
+a "fmadd s14, s23, s24, s8" ee22181f
+a "fmadd d12, d2, d5, d8" 4c20451f
+a "fmadd h15, h13, h25, h1" af05d91f
+a "fmsub s29, s31, s29, s24" fde31d1f
+a "fmsub d31, d12, d25, d5" 9f95591f
+a "fmsub h31, h14, h1, h17" dfc5c11f
+a "fnmadd s26, s30, s24, s7" da1f381f
+a "fnmadd d16, d6, d4, d24" d060641f
+a "fnmadd h24, h6, h3, h21" d854e31f
+a "fnmsub s15, s5, s31, s13" afb43f1f
+a "fnmsub d9, d4, d2, d31" 89fc621f
+a "fnmsub h12, h9, h29, h28" 2cf1fd1f
+a "fmul s18, s22, s27" d20a3b1e
+a "fmul d8, d10, d6" 4809661e
+a "fmul h20, h22, h31" d40aff1e
+a "fdiv s12, s19, s9" 6c1a291e
+a "fdiv d22, d18, d4" 561a641e
+a "fdiv h14, h22, h15" ce1aef1e
+a "fadd s0, s18, s21" 402a351e
+a "fadd d14, d17, d2" 2e2a621e
+a "fadd h27, h16, h24" 1b2af81e
+a "fsub s19, s26, s11" 533b2b1e
+a "fsub d25, d7, d10" f9386a1e
+a "fsub h1, h12, h10" 8139ea1e
+a "fmax s19, s7, s0" f348201e
+a "fmax d24, d21, d10" b84a6a1e
+a "fmax h27, h14, h8" db49e81e
+a "fmin s26, s28, s26" 9a5b3a1e
+a "fmin d26, d5, d4" ba58641e
+a "fmin h18, h6, h2" d258e21e
+a "fmaxnm s5, s6, s23" c568371e
+a "fmaxnm d9, d31, d9" e96b691e
+a "fmaxnm h4, h12, h1" 8469e11e
+a "fminnm s8, s21, s24" a87a381e
+a "fminnm d7, d19, d22" 677a761e
+a "fminnm h20, h23, h0" f47ae01e
+a "fnmul s31, s13, s3" bf89231e
+a "fnmul d2, d11, d11" 62896b1e
+a "fnmul h21, h27, h28" 758bfc1e
+a "fmov s7, s5" a740201e
+a "fmov d12, d14" cc41601e
+a "fmov h31, h30" df43e01e
+a "fabs s9, s24" 09c3201e
+a "fabs d7, d6" c7c0601e
+a "fabs h28, h8" 1cc1e01e
+a "fneg s28, s5" bc40211e
+a "fneg d30, d25" 3e43611e
+a "fneg h23, h29" b743e11e
+a "fsqrt s14, s3" 6ec0211e
+a "fsqrt d12, d3" 6cc0611e
+a "fsqrt h28, h7" fcc0e11e
+a "frintn s6, s13" a641241e
+a "frintn d0, d1" 2040641e
+a "frintn h23, h27" 7743e41e
+a "frintp s5, s12" 85c1241e
+a "frintp d14, d20" 8ec2641e
+a "frintp h24, h12" 98c1e41e
+a "frintm s0, s18" 4042251e
+a "frintm d18, d5" b240651e
+a "frintm h20, h25" 3443e51e
+a "frintz s14, s18" 4ec2251e
+a "frintz d5, d26" 45c3651e
+a "frintz h23, h20" 97c2e51e
+a "frinta s19, s22" d342261e
+a "frinta d18, d6" d240661e
+a "frinta h12, h31" ec43e61e
+a "frintx s23, s24" 1743271e
+a "frintx d19, d13" b341671e
+a "frintx h18, h25" 3243e71e
+a "frinti s24, s22" d8c2271e
+a "frinti d23, d27" 77c3671e
+a "frinti h12, h31" ecc3e71e
+a "fcvt d5, s17" 25c2221e
+a "fcvt h10, s4" 8ac0231e
+a "fcvt s31, d17" 3f42621e
+a "fcvt h26, d7" fac0631e
+a "fcvt s17, h18" 5142e21e
+a "fcvt d17, h17" 31c2e21e
+a "fcsel s17, s26, s15, pl" 515f2f1e
+a "fcsel d15, d15, d29, lo" ef3d7d1e
+a "fcsel h14, h12, h23, vc" 8e7df71e
+a "fccmp s6, s7, 12, ne" cc14271e
+a "fccmp d10, d27, 1, gt" 41c57b1e
+a "fccmpe s8, s1, 6, ge" 16a5211e
+a "fccmpe d16, d5, 3, vc" 1376651e
+a "fcmp s29, s18" a023321e
+a "fcmp s5, 0.0" a820201e
+a "fcmp d8, d22" 0021761e
+a "fcmp d4, 0.0" 8820601e
+a "fcmpe s20, s2" 9022221e
+a "fcmpe s5, 0.0" b820201e
+a "fcmpe d8, d23" 1021771e
+a "fcmpe d4, 0.0" 9820601e
