@@ -2277,11 +2277,15 @@ static bool parseOperands(char *str, ArmOp *op) {
 				op->operands[operand].reg_type = ARM_SIMD;
 				char *br = strchr (dot + 1, '[');
 				if (br) {
-					/* element form: v3.h[2] */
+					/* element form: v3.h[2], optionally with a lane-count prefix (v2.4b[1]) */
 					*br = '\0';
 					const char *tsp = dot + 1;
+					int cnt = 0;
+					while (isdigit ((ut8)*tsp)) {
+						cnt = cnt * 10 + (*tsp++ - '0');
+					}
 					int ts = tsp[0] == 'b'? 0: tsp[0] == 'h'? 1: tsp[0] == 's'? 2: tsp[0] == 'd'? 3: -1;
-					if (ts == -1 || tsp[1]) {
+					if (ts == -1 || tsp[1] || cnt > 15) {
 						free (t);
 						return false;
 					}
@@ -2290,7 +2294,7 @@ static bool parseOperands(char *str, ArmOp *op) {
 						free (t);
 						return false;
 					}
-					op->operands[operand].sp_val = 0x8000 | (idx << 2) | ts;
+					op->operands[operand].sp_val = 0x8000 | (cnt << 8) | (idx << 2) | ts;
 				} else if (!isdigit ((ut8)dot[1])) {
 					/* bare element-size marker inside a brace list: {v0.b}[3] */
 					int ts = dot[1] == 'b'? 0: dot[1] == 'h'? 1: dot[1] == 's'? 2: dot[1] == 'd'? 3: -1;
@@ -3930,6 +3934,50 @@ static ut32 vlong_op(ArmOp *op) {
 	return r_swap_ut32 ((q << 30) | (lt[i].u << 29) | 0x0e200000 | (size << 22) | ((m3->reg & 31) << 16) | (lt[i].opc << 12) | ((n->reg & 31) << 5) | (d->reg & 31));
 }
 
+/* ARMv8.2 dot products: vector (sdot/udot/usdot) and indexed (sdot/udot/usdot/sudot) */
+static ut32 vdot_op(ArmOp *op) {
+	static const struct { const char *name; int u; int mixed; bool vec; } dt[] = {
+		{ "sdot",  0, 0, true },
+		{ "udot",  1, 0, true },
+		{ "usdot", 0, 1, true },
+		{ "sudot", 0, 1, false },
+	};
+	int i;
+	for (i = 0; i < 4; i++) {
+		if (!strcmp (op->mnemonic, dt[i].name)) {
+			break;
+		}
+	}
+	if (i == 4 || op->operands_count != 3) {
+		return UT32_MAX;
+	}
+	Operand *d = &op->operands[0], *n = &op->operands[1], *m3 = &op->operands[2];
+	if (d->type != ARM_FP || !(d->reg_type & ARM_SIMD) || n->type != ARM_FP || !(n->reg_type & ARM_SIMD)) {
+		return UT32_MAX;
+	}
+	/* vd .2s/.4s, vn .8b/.16b, same Q */
+	int q = (d->sp_val >> 3) & 1;
+	if ((d->sp_val & 7) != 2 || n->sp_val != (q << 3)) {
+		return UT32_MAX;
+	}
+	if (m3->type == ARM_FP && (m3->reg_type & ARM_SIMD) && (m3->sp_val & 0x8000)) {
+		/* indexed: vm.4b[i], i < 4; sudot encodes with size=0, the others size=2 */
+		int ts = m3->sp_val & 3, idx = (m3->sp_val >> 2) & 0xf, cnt = (m3->sp_val >> 8) & 0xf;
+		if (ts != 0 || cnt != 4 || idx > 3) {
+			return UT32_MAX;
+		}
+		int size = dt[i].vec? 2: 0;
+		ut32 w = (q << 30) | (dt[i].u << 29) | 0x0f000000 | (size << 22) | ((idx & 1) << 21) | ((m3->reg & 31) << 16) | ((0xe | dt[i].mixed) << 12) | ((idx >> 1) << 11) | ((n->reg & 31) << 5) | (d->reg & 31);
+		return r_swap_ut32 (w);
+	}
+	/* vector: vd.Ts, vn.Tb, vm.Tb */
+	if (!dt[i].vec || m3->type != ARM_FP || !(m3->reg_type & ARM_SIMD) || m3->sp_val != (q << 3)) {
+		return UT32_MAX;
+	}
+	ut32 w = (q << 30) | (dt[i].u << 29) | 0x0e809400 | ((m3->reg & 31) << 16) | ((0x12 | dt[i].mixed) << 11) | ((n->reg & 31) << 5) | (d->reg & 31);
+	return r_swap_ut32 (w);
+}
+
 static ut32 vsimd(ArmOp *op, const char *str) {
 	const char *m = op->mnemonic;
 	if (op->operands_count >= 2 && op->operands[1].type == ARM_CONSTANT) {
@@ -3952,6 +4000,10 @@ static ut32 vsimd(ArmOp *op, const char *str) {
 			return r;
 		}
 		r = vcrypto_op (op);
+		if (r != UT32_MAX) {
+			return r;
+		}
+		r = vdot_op (op);
 		if (r != UT32_MAX) {
 			return r;
 		}
