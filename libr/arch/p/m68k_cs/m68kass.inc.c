@@ -1017,6 +1017,11 @@ static Instruction instruction_set[] = {
 
 
 
+
+
+
+
+
 // effective address based assembler, tried before the table above
 
 typedef enum {
@@ -1029,7 +1034,7 @@ typedef struct {
 	M68kEAKind kind;
 	int mode;
 	int reg;
-	ut8 ext[8];
+	ut8 ext[10];
 	int ext_len;
 	st64 imm;
 } M68kOperand;
@@ -1185,8 +1190,223 @@ static ut16 m68k_rbits(ut16 m) {
 	return r;
 }
 
+// size of a 68020 full format displacement: 0 null, 2 word, 3 long, -1 does not fit
+static int m68k_disp_size(st64 v) {
+	if (v == 0) {
+		return 0;
+	}
+	// capstone prints full format words unsigned, so both signed and unsigned 16 bit forms fit
+	if (v >= -32768 && v <= 65535) {
+		return 2;
+	}
+	return 3;
+}
+
+static int m68k_disp_store(ut8 *p, st64 v, int sz) {
+	if (sz == 2) {
+		m68k_put16 (p, (ut32)v);
+		return 2;
+	}
+	m68k_put32 (p, (ut32)v);
+	return 4;
+}
+
+static const char *m68k_skip_ws(const char *s) {
+	while (*s == ' ' || *s == '\t') {
+		s++;
+	}
+	return s;
+}
+
+// 68020 full format extension word: disp(base, index) with long base displacement,
+// a suppressed base, or the memory indirect forms ([bd, an], xn, od)
+static bool m68k_operand_full(const char *tok, M68kOperand *op) {
+	char buf[96];
+	r_str_ncpy (buf, tok, sizeof (buf));
+	r_str_trim (buf);
+	const size_t len = strlen (buf);
+	ut16 index = 0;
+	bool has_index = false;
+	bool have_base = false;
+	int basereg = 0;
+	st64 bd = 0;
+	bool has_bd = false;
+	st64 od = 0;
+	int od_sz = 0;
+	int iis = 0; // 0 no indirection, 1-3 pre null/word/long, 5-7 post null/word/long
+	char *parts[4] = { NULL };
+	if (buf[0] != '(') {
+		// disp(base, index) or disp(index) beyond the brief 8 bit displacement
+		char *lp = strchr (buf, '(');
+		char *rp = strrchr (buf, ')');
+		if (!lp || !rp || rp[1] || lp == buf) {
+			return false;
+		}
+		*lp = 0;
+		*rp = 0;
+		r_str_trim (buf);
+		if (!m68k_number (buf, &bd)) {
+			return false;
+		}
+		has_bd = true;
+		char *body = lp + 1;
+		char *comma = strchr (body, ',');
+		const char *idxstr = NULL;
+		if (comma) {
+			*comma++ = 0;
+			r_str_trim (body);
+			basereg = m68k_regnum (body, 'a');
+			if (basereg < 0) {
+				return false;
+			}
+			have_base = true;
+			idxstr = m68k_skip_ws (comma);
+		} else {
+			r_str_trim (body);
+			if (!strchr (body, '.') && !strchr (body, '*')) {
+				return false;
+			}
+			idxstr = body;
+		}
+		if (!m68k_index (idxstr, &index)) {
+			return false;
+		}
+		has_index = true;
+		const int bd_sz = m68k_disp_size (bd);
+		if (bd_sz == 0) {
+			return false;
+		}
+		ut8 *p = op->ext;
+		m68k_put16 (p, index | 0x100 | (have_base? 0: 0x80) | ((bd_sz? bd_sz: 1) << 4));
+		p += 2 + m68k_disp_store (p + 2, bd, bd_sz);
+		op->ext_len = p - op->ext;
+		op->kind = M68K_EA_EA;
+		op->mode = 6;
+		op->reg = basereg;
+		return true;
+	}
+	if (len < 3 || buf[len - 1] != ')') {
+		return false;
+	}
+	buf[len - 1] = 0;
+	char *body = buf + 1;
+	if (body[0] == '[') {
+		char *rb = strchr (body, ']');
+		if (!rb) {
+			return false;
+		}
+		*rb++ = 0;
+		char *inside = body + 1;
+		// collect the parts after the closing bracket: index and outer displacement
+		int nparts = 0;
+		if (*rb) {
+			if (*rb != ',') {
+				return false;
+			}
+			rb++;
+			char *c = strchr (rb, ',');
+			if (c) {
+				*c++ = 0;
+				parts[nparts++] = rb;
+				parts[nparts++] = c;
+			} else {
+				parts[nparts++] = rb;
+			}
+		}
+		// classify the bracketed tokens: displacement, base register, index register
+		bool index_inside = false;
+		char *toks[3] = { NULL };
+		int ntoks = 0;
+		if (*inside) {
+			toks[ntoks++] = inside;
+			char *c = strchr (inside, ',');
+			if (c) {
+				*c++ = 0;
+				toks[ntoks++] = c;
+				c = strchr (c, ',');
+				if (c) {
+					*c++ = 0;
+					toks[ntoks++] = c;
+				}
+			}
+		}
+		int i;
+		for (i = 0; i < ntoks; i++) {
+			char *t = (char *)m68k_skip_ws (toks[i]);
+			st64 n;
+			if (!*t) {
+				continue;
+			}
+			if (m68k_number (t, &n)) {
+				if (has_bd) {
+					return false;
+				}
+				bd = n;
+				has_bd = true;
+			} else if (strchr (t, '.') || strchr (t, '*')) {
+				if (has_index || !m68k_index (t, &index)) {
+					return false;
+				}
+				has_index = true;
+				index_inside = true;
+			} else {
+				const int r = m68k_regnum (t, 'a');
+				if (r < 0 || have_base) {
+					return false;
+				}
+				basereg = r;
+				have_base = true;
+			}
+		}
+		for (i = 0; i < nparts; i++) {
+			char *t = (char *)m68k_skip_ws (parts[i]);
+			st64 n;
+			if (m68k_number (t, &n)) {
+				if (od_sz) {
+					return false;
+				}
+				od = n;
+				od_sz = m68k_disp_size (n);
+				if (od_sz == 0) {
+					od_sz = 2;
+				}
+			} else if (strchr (t, '.') || strchr (t, '*')) {
+				if (has_index || !m68k_index (t, &index)) {
+					return false;
+				}
+				has_index = true;
+			} else {
+				return false;
+			}
+		}
+		if (!has_index || index_inside) {
+			iis = od_sz? (od_sz == 2? 2: 3): 1;
+		} else {
+			iis = od_sz? (od_sz == 2? 6: 7): 5;
+		}
+	} else {
+		return false;
+	}
+	const int bd_sz = m68k_disp_size (bd);
+	ut8 *p = op->ext;
+	const ut16 w = index | 0x100 | (have_base? 0: 0x80) | (has_index? 0: 0x40) | ((bd_sz? bd_sz: 1) << 4) | iis;
+	m68k_put16 (p, w);
+	p += 2;
+	if (bd_sz) {
+		p += m68k_disp_store (p, bd, bd_sz);
+	}
+	if (od_sz) {
+		p += m68k_disp_store (p, od, od_sz);
+	}
+	op->ext_len = p - op->ext;
+	op->kind = M68K_EA_EA;
+	op->mode = 6;
+	op->reg = basereg;
+	return true;
+}
+
 // pc is the address of the first extension word of this operand
-static bool m68k_operand(const char *tok, ut64 pc, M68kOperand *op) {
+static bool m68k_operand_brief(const char *tok, ut64 pc, M68kOperand *op) {
 	memset (op, 0, sizeof (*op));
 	int r = m68k_regnum (tok, 'd');
 	if (r >= 0) {
@@ -1305,6 +1525,17 @@ static bool m68k_operand(const char *tok, ut64 pc, M68kOperand *op) {
 	op->mode = is_pc? 7: 5;
 	op->reg = is_pc? 2: r;
 	return true;
+}
+
+static bool m68k_operand(const char *tok, ut64 pc, M68kOperand *op) {
+	if (m68k_operand_brief (tok, pc, op)) {
+		return true;
+	}
+	if (strchr (tok, '(')) {
+		memset (op, 0, sizeof (*op));
+		return m68k_operand_full (tok, op);
+	}
+	return false;
 }
 
 static int m68k_imm_bytes(int sc) {
