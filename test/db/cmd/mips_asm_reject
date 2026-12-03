@@ -1,0 +1,28 @@
+NAME=mips assembler rejects out of range operands
+FILE=malloc://128
+CMDS=<<EOF
+e asm.arch=mips
+pa ins a0, a1, 2
+pa ins a0, a1, 2, 0
+pa ext a0, a1, 31, 2
+pa rotr a0, a1, 32
+pa break 1, 1024
+pa movt a0, a1, 8
+pa bc1t 8, 0x1000
+pa mtc0 a0, $12, 8
+pa c.eq.s fcc9, f2, f4
+pa sll a0, a1, 33
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'ins a0, a1, 2' at line 1
+ERROR: Cannot assemble 'ins a0, a1, 2, 0' at line 1
+ERROR: Cannot assemble 'ext a0, a1, 31, 2' at line 1
+ERROR: Cannot assemble 'rotr a0, a1, 32' at line 1
+ERROR: Cannot assemble 'break 1, 1024' at line 1
+ERROR: Cannot assemble 'movt a0, a1, 8' at line 1
+ERROR: Cannot assemble 'bc1t 8, 0x1000' at line 1
+ERROR: Cannot assemble 'mtc0 a0, $12, 8' at line 1
+ERROR: Cannot assemble 'c.eq.s fcc9, f2, f4' at line 1
+ERROR: Cannot assemble 'sll a0, a1, 33' at line 1
+EOF
+RUN
