@@ -2165,3 +2165,28 @@ EXPECT=<<EOF
 0x00000001
 EOF
 RUN
+
+NAME=thumb ldrexb, ldrexh and ldrexd load their own size
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx d1e84f0fd1e85f0fd2e87f01
+wx 8182334455667788 @ 0x200
+aei
+aer r1=0x200
+aes
+aer r0
+aes
+aer r0
+aer r2=0x200
+aes
+aer r0
+aer r1
+EOF
+EXPECT=<<EOF
+0x00000081
+0x00008281
+0x44338281
+0x88776655
+EOF
+RUN

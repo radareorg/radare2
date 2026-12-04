@@ -4328,6 +4328,9 @@ PUSH { r4, r5, r6, r7, lr }
 	case ARM_INS_TEQ:
 		r_strbuf_appendf (&op->esil, "0,%s,%s,^,==", ARG (1), ARG (0));
 		break;
+	case ARM_INS_LDREXD:
+		op->family = R_ANAL_OP_FAMILY_THREAD;
+		// intentional fallthrough
 	case ARM_INS_LDRD:
 		addr &= ~3LL;
 		if (MEMDISP (2) < 0) {
@@ -4425,7 +4428,6 @@ PUSH { r4, r5, r6, r7, lr }
 		break;
 	case ARM_INS_LDREX:
 	case ARM_INS_LDREXB:
-	case ARM_INS_LDREXD:
 	case ARM_INS_LDREXH:
 		op->family = R_ANAL_OP_FAMILY_THREAD;
 		// intentional fallthrough
@@ -4446,6 +4448,7 @@ PUSH { r4, r5, r6, r7, lr }
 			break;
 		case ARM_INS_LDRHT:
 		case ARM_INS_LDRH:
+		case ARM_INS_LDREXH:
 			ldext = "0xffff,&";
 			ldsz = 2;
 			break;
@@ -4455,6 +4458,7 @@ PUSH { r4, r5, r6, r7, lr }
 			ldsz = 1;
 			break;
 		case ARM_INS_LDRBT:
+		case ARM_INS_LDREXB:
 			ldext = "0xff,&";
 			ldsz = 1;
 			break;

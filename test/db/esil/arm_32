@@ -4858,3 +4858,28 @@ EXPECT=<<EOF
 0x00000010
 EOF
 RUN
+
+NAME=arm ldrexb, ldrexh and ldrexd load their own size
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 9f0fd1e19f0ff1e19f0fb2e1
+wx 8182334455667788 @ 0x200
+aei
+aer r1=0x200
+aes
+aer r0
+aes
+aer r0
+aer r2=0x200
+aes
+aer r0
+aer r1
+EOF
+EXPECT=<<EOF
+0x00000081
+0x00008281
+0x44338281
+0x88776655
+EOF
+RUN
