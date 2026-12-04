@@ -37,9 +37,18 @@ static void write_byte(PluginData *pd, int b) {
 #define Z80_SLA_HL 0x26 /* SLA [hl] opcode */
 #define Z80_SLL_HL 0x36 /* SLL [hl] opcode */
 
+/* Parse the displacement of an indexed operand with the operand expression
+ * parser (accepts $hex, expressions), like the epilogue does for other ops */
+static char indexed_disp(PluginData *pd) {
+	const char *expr = pd->indexjmp;
+	int valid = 1;
+	const int n = rd_expr (pd, &expr, ')', &valid, pd->sp);
+	return valid? (char)n: 0;
+}
+
 /* Helper function to emit indexed bit/shift operation */
 static inline void emit_indexed_bitop(PluginData *pd, int base_opcode, int bit_num) {
-	const char n = r_num_math (NULL, pd->indexjmp);
+	const char n = indexed_disp (pd);
 	wrtb (pd->indexed);
 	wrtb (Z80_INDEXED_PREFIX_CB);
 	wrtb (n);
@@ -49,7 +58,7 @@ static inline void emit_indexed_bitop(PluginData *pd, int base_opcode, int bit_n
 
 /* Helper function to emit indexed shift operation */
 static inline void emit_indexed_shift(PluginData *pd, int hl_opcode) {
-	const char n = r_num_math (NULL, pd->indexjmp);
+	const char n = indexed_disp (pd);
 	wrtb (pd->indexed);
 	wrtb (Z80_INDEXED_PREFIX_CB);
 	wrtb (n);
@@ -66,7 +75,7 @@ static inline void emit_ed_opcode(PluginData *pd, int opcode) {
 /* Helper function to emit CB-prefixed shift/rotate operations with optional indexing */
 static inline void emit_cb_shift(PluginData *pd, int r, int indexed_opcode, int base_opcode) {
 	if (r == 7 && pd->indexed) {
-		const char n = r_num_math (NULL, pd->indexjmp);
+		const char n = indexed_disp (pd);
 		wrtb (pd->indexed);
 		wrtb (Z80_INDEXED_PREFIX_CB);
 		wrtb (n);
