@@ -27,9 +27,12 @@ static bool check(RBinFile *bf, RBuffer *b) {
 		return false;
 	}
 	ut16 rec_size = r_buf_read_le16_at (b, 1);
-	ut8 str_size; (void)r_buf_read_at (b, 3, &str_size, 1);
+	ut8 str_size;
+	if (r_buf_read_at (b, 3, &str_size, 1) != 1) {
+		return false;
+	}
 	ut64 length = r_buf_size (b);
-	if (str_size + 2 != rec_size || length < rec_size + 3) {
+	if (str_size + 2 > rec_size || length < rec_size + 3) {
 		return false;
 	}
 	// check that the string is ASCII

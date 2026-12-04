@@ -94,6 +94,22 @@ nth paddr      vaddr      bind type size lib name   demangled
 EOF
 RUN
 
+NAME=OMF detects a header with padding after the name
+FILE=hex://8004000161001a8a02000074
+CMDS=iI~class
+EXPECT=<<EOF
+class    OMF
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=OMF rejects a header name overlapping the checksum
+FILE=hex://80030002611a8a02000074
+CMDS=iI~class
+EXPECT=
+EXPECT_ERR=
+RUN
+
 NAME=invalide index segment omf
 FILE=bins/omf/invalid_idx
 CMDS=q!
