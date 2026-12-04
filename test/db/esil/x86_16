@@ -206,3 +206,23 @@ EXPECT=<<EOF
 EOF
 EXPECT_ERR=
 RUN
+
+NAME=16-bit FLAGS and individual flags share the architectural bits
+FILE=malloc://1
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+aei
+ar flags=0x40
+ar zf
+ar if
+ar zf=0
+ar if=1
+ar flags
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000000
+0x00000200
+EOF
+EXPECT_ERR=
+RUN
