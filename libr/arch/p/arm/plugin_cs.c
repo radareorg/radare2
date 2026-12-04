@@ -4361,6 +4361,23 @@ PUSH { r4, r5, r6, r7, lr }
 		arm32_mem_writeback (as, &op->esil, handle, insn, str, 1);
 		break;
 	}
+	case ARM_INS_STREX:
+	case ARM_INS_STREXB:
+	case ARM_INS_STREXH: {
+		// there is no exclusive monitor to lose, so the store always succeeds
+		const int size = insn->id == ARM_INS_STREXB? 1: insn->id == ARM_INS_STREXH? 2: 4;
+		r_strbuf_appendf (&op->esil, "%s,", REG (1));
+		arm32_mem_addr (&op->esil, handle, insn, 2, addr, pcdelta);
+		r_strbuf_appendf (&op->esil, ",=[%d],0,%s,=", size, REG (0));
+		break;
+	}
+	case ARM_INS_STREXD:
+		r_strbuf_appendf (&op->esil, "%s,", REG (1));
+		arm32_mem_addr (&op->esil, handle, insn, 3, addr, pcdelta);
+		r_strbuf_appendf (&op->esil, ",=[4],%s,4,", REG (2));
+		arm32_mem_addr (&op->esil, handle, insn, 3, addr, pcdelta);
+		r_strbuf_appendf (&op->esil, ",+,0xffffffff,&,=[4],0,%s,=", REG (0));
+		break;
 	case ARM_INS_STRD:
 		r_strbuf_appendf (&op->esil, "%s,", REG (0));
 		arm32_mem_addr (&op->esil, handle, insn, 2, addr, pcdelta);

@@ -2452,3 +2452,43 @@ EXPECT=<<EOF
 0xaabbccdd
 EOF
 RUN
+
+NAME=thumb strex stores and reports success so retry loops exit
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 51e8002f013241e80023002bf8d1c1e8434fc6e87345
+wx 29000000 @ 0x200
+aei
+aer r1=0x200
+aer r3=7
+aes
+aes
+aes
+aes
+aes
+pv4 @ 0x200
+aer r3
+aer r3=7
+aer r4=0x41
+aes
+pv1 @ 0x200
+aer r3
+aer r3=7
+aer r5=0x42
+aer r6=0x300
+aes
+pv4 @ 0x300
+pv4 @ 0x304
+aer r3
+EOF
+EXPECT=<<EOF
+0x0000002a
+0x00000000
+0x41
+0x00000000
+0x00000041
+0x00000042
+0x00000000
+EOF
+RUN
