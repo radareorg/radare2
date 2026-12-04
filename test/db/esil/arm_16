@@ -2049,3 +2049,54 @@ EXPECT=<<EOF
 0x00000001
 EOF
 RUN
+
+NAME=thumb parallel add and sub work per lane, set GE and keep NZCV
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 91fa02f0c1fa02f081fa42f0d1fa41f091fa42f1
+aei
+aer zf=1
+aer nf=1
+aer r1=0x00018000
+aer r2=0x00018000
+aes
+aer r0
+aer gef
+aer zf
+aer nf
+aer r1=0x7f0080ff
+aer r2=0xff017f01
+aes
+aer r0
+aer gef
+aer r1=0xff0180ff
+aer r2=0x0101800f
+aes
+aer r0
+aer gef
+aer r1=0x12345678
+aes
+aer r0
+aer gef
+aer r1=0xffff0001
+aer r2=0x00020001
+aes
+aer r1
+aer gef
+EOF
+EXPECT=<<EOF
+0x00020000
+0x0000000c
+0x00000001
+0x00000001
+0x80ff01fe
+0x00000008
+0x0002000e
+0x0000000b
+0x00000000
+0x0000000f
+0x00010002
+0x0000000c
+EOF
+RUN

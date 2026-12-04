@@ -3506,7 +3506,6 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 
 #define MATH32(opchar) arm32math(as, op, addr, buf, len, handle, insn, pcdelta, str, opchar, 0)
 #define MATH32_NEG(opchar) arm32math(as, op, addr, buf, len, handle, insn, pcdelta, str, opchar, 1)
-#define MATH32AS(opchar) arm32mathaddsub(as, op, addr, buf, len, handle, insn, pcdelta, str, opchar)
 
 // adc = rn + op2 + c, sbc = rn + ~op2 + c, rsc = op2 + ~rn + c
 static void arm32carry(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn, RStringShort str[32]) {
@@ -3681,28 +3680,39 @@ static bool arm32shiftreg(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *i
 	return true;
 }
 
-static void arm32mathaddsub(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len,
-	csh *handle, cs_insn *insn, int pcdelta, RStringShort str[32], const char *opchar) {
-	const char *dst = ARG (0);
-	const char *src;
-	bool noflags = false;
-	if (!strcmp (dst, "pc")) {	//this is because strbuf_prepend doesn't exist and E_TOO_LAZY
-		//		r_strbuf_append (&op->esil, "$$,pc,:=,");
-		noflags = true;
-	}
-	if (OPCOUNT () == 3) {
-		r_strbuf_appendf (&op->esil, "%s,0xffffffff,&,%s,=,", ARG (1), dst);
-		src = ARG (2);
+static void arm32_lane(RStrBuf *sb, const char *reg, int width, int shift, bool sign) {
+	if (sign) {
+		r_strbuf_appendf (sb, "%d,0x%x,%d,%s,>>,&,~,", width, (1U << width) - 1, shift, reg);
 	} else {
-		//		src = (!strcmp (ARG(1), "pc"))? "$$": ARG(1);
-		src = ARG (1);
+		r_strbuf_appendf (sb, "0x%x,%d,%s,>>,&,", (1U << width) - 1, shift, reg);
 	}
-	r_strbuf_appendf (&op->esil, "%s,%s,%s,0xffffffff,&,%s,=", src, dst, opchar, dst);
-	if (noflags) {
-		return;
+}
+
+// each lane sums or subtracts on its own and sets its GE bits, NZCV are untouched
+static void arm32_parallel_addsub(RAnalOp *op, const char *rd, const char *rn, const char *rm, int width, bool sign, bool sub) {
+	RStrBuf *sb = &op->esil;
+	const int lanes = 32 / width;
+	int i;
+	// GE is computed first because rd may alias rn or rm
+	for (i = 0; i < lanes; i++) {
+		const ut32 ge = (width == 16)? 3U << (i * 2): 1U << i;
+		if (sign || sub) {
+			r_strbuf_append (sb, "63,");
+		} else {
+			r_strbuf_appendf (sb, "%d,", width);
+		}
+		arm32_lane (sb, rm, width, i * width, sign);
+		arm32_lane (sb, rn, width, i * width, sign);
+		// signed lanes and unsigned subtractions test the sign, unsigned additions the carry
+		r_strbuf_appendf (sb, "%s,>>,%s,0x%x,*,%s", sub? "-": "+", (sign || sub)? "!": "!,!", ge, i? "|,": "");
 	}
-	r_strbuf_appendf (&op->esil, ",$z,zf,:=,%s,cf,:=,vf,=,0,nf,=",
-		(!strcmp (opchar, "+")? "30,$c,31,$c,^,31,$c": "30,$c,31,$c,^,32,$b"));
+	for (i = 0; i < lanes; i++) {
+		r_strbuf_appendf (sb, "%d,0x%x,", i * width, (1U << width) - 1);
+		arm32_lane (sb, rm, width, i * width, sign);
+		arm32_lane (sb, rn, width, i * width, sign);
+		r_strbuf_appendf (sb, "%s,&,<<,%s", sub? "-": "+", i? "|,": "");
+	}
+	r_strbuf_appendf (sb, "%s,=,gef,:=", rd);
 }
 
 static int arm_memref_size(RAnalOp *op, cs_insn *insn, int x, int bits);
@@ -3835,8 +3845,20 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf,
 		break;
 	case ARM_INS_SADD16:
 	case ARM_INS_SADD8:
-		MATH32AS ("+");
+	case ARM_INS_SSUB16:
+	case ARM_INS_SSUB8:
+	case ARM_INS_UADD16:
+	case ARM_INS_UADD8:
+	case ARM_INS_USUB16:
+	case ARM_INS_USUB8: {
+		const int id = insn->id;
+		const int width = (id == ARM_INS_SADD16 || id == ARM_INS_SSUB16 || id == ARM_INS_UADD16 || id == ARM_INS_USUB16)? 16: 8;
+		const bool sign = id == ARM_INS_SADD16 || id == ARM_INS_SADD8 || id == ARM_INS_SSUB16 || id == ARM_INS_SSUB8;
+		const bool sub = id == ARM_INS_SSUB16 || id == ARM_INS_SSUB8 || id == ARM_INS_USUB16 || id == ARM_INS_USUB8;
+		const bool three = OPCOUNT () > 2;
+		arm32_parallel_addsub (op, REG (0), three? REG (1): REG (0), REG (three? 2: 1), width, sign, sub);
 		break;
+	}
 	case ARM_INS_ADDW:
 	case ARM_INS_ADD:
 		arm32addsub_flags (as, op, addr, handle, insn, pcdelta, str);
@@ -3847,10 +3869,6 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf,
 	case ARM_INS_RSC:
 		arm32addsub_flags (as, op, addr, handle, insn, pcdelta, str);
 		arm32carry (as, op, handle, insn, str);
-		break;
-	case ARM_INS_SSUB16:
-	case ARM_INS_SSUB8:
-		MATH32AS ("-");
 		break;
 	case ARM_INS_SUBW:
 	case ARM_INS_SUB:
@@ -4369,14 +4387,6 @@ PUSH { r4, r5, r6, r7, lr }
 			}
 		}
 		break;
-	case ARM_INS_UADD8:
-		for (i = 0; i < 4; i++) {
-			const ut32 bm = 0xffU << (i * 8);
-			r_strbuf_appendf (&op->esil, "0x%x,%s,&,0x%x,%s,&,+,0x%x,&,%s",
-				bm, REG (1), bm, REG (2), bm, i? "|,": "");
-		}
-		r_strbuf_appendf (&op->esil, "%s,=", REG (0));
-		break;
 	case ARM_INS_SXTB:
 	case ARM_INS_SXTH:
 		r_strbuf_appendf (&op->esil, "%d,%s,~,%s,=",
@@ -4729,7 +4739,14 @@ PUSH { r4, r5, r6, r7, lr }
 		case ARM_INS_VCMP:
 		case ARM_INS_VCMPE:
 			break;
+		case ARM_INS_SADD16:
+		case ARM_INS_SADD8:
+		case ARM_INS_SSUB16:
+		case ARM_INS_SSUB8:
+		case ARM_INS_UADD16:
 		case ARM_INS_UADD8:
+		case ARM_INS_USUB16:
+		case ARM_INS_USUB8:
 			// the parallel add/sub family writes GE, never NZCV
 			break;
 		case ARM_INS_CMP:
@@ -5590,6 +5607,8 @@ jmp $$ + 4 + ( [delta] * 2 )
 	case ARM_INS_SUBW:
 	case ARM_INS_SSUB8:
 	case ARM_INS_SSUB16:
+	case ARM_INS_USUB8:
+	case ARM_INS_USUB16:
 		op->type = R_ANAL_OP_TYPE_SUB;
 		break;
 	case ARM_INS_ADD:
@@ -5630,6 +5649,8 @@ jmp $$ + 4 + ( [delta] * 2 )
 	case ARM_INS_ADDW:
 	case ARM_INS_SADD8:
 	case ARM_INS_SADD16:
+	case ARM_INS_UADD8:
+	case ARM_INS_UADD16:
 		op->type = R_ANAL_OP_TYPE_ADD;
 		break;
 	case ARM_INS_SDIV:
