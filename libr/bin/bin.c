@@ -1354,6 +1354,7 @@ R_API RBin *r_bin_new(void) {
 		}
 	}
 	bin->options.minstrlen = 0;
+	bin->options.strnoise = 100;
 	bin->options.setflags = true;
 	bin->options.load_unnamed = true;
 	bin->strpurge = NULL;

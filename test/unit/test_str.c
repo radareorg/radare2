@@ -1082,6 +1082,23 @@ bool test_r_str_is_printable_limited_utf8(void) {
 	mu_end;
 }
 
+bool test_r_str_isnoise(void) {
+	ut8 buf[R_STR_NOISE_WINDOW + 1];
+	size_t i;
+	for (i = 0; i < R_STR_NOISE_WINDOW; i++) {
+		buf[i] = i;
+	}
+	buf[i] = 'a';
+	RStrNoise cache = {0};
+	mu_assert_true (r_str_isnoise (buf, sizeof (buf), 0, 4, 50, &cache), "diverse window is noisy");
+	mu_assert_true (r_str_isnoise (buf, sizeof (buf), 4, 4, 50, &cache), "reuse the window classification");
+	mu_assert_false (r_str_isnoise (buf, sizeof (buf), 4, 24, 50, &cache), "keep a long decoded string");
+	mu_assert_false (r_str_isnoise (buf, sizeof (buf), i, 1, 50, &cache), "classify the short final window");
+	mu_assert_true (r_str_isnoise (buf, sizeof (buf), 0, 4, 50, NULL), "classify without a cache");
+	mu_assert_false (r_str_isnoise (buf, sizeof (buf), 0, 4, 100, NULL), "maximum tolerance disables filtering");
+	mu_end;
+}
+
 bool test_r_str_unicode_width(void) {
 	const struct {
 		const char *text;
@@ -1831,6 +1848,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_str_len_utf8_ansi);
 	mu_run_test (test_r_str_len_utf8_ansi_truncated_utf8_tail);
 	mu_run_test (test_r_str_is_printable_limited_utf8);
+	mu_run_test (test_r_str_isnoise);
 	mu_run_test (test_r_str_unicode_width);
 	mu_run_test (test_r_str_utf16_to_utf8);
 	mu_run_test (test_r_str_uri_decode);

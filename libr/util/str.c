@@ -3631,6 +3631,41 @@ R_API bool r_str_isnumber(const char *str) {
 	return true;
 }
 
+R_API bool r_str_isnoise(const ut8 *buf, size_t len, size_t offset, size_t text_length, ut8 tolerance, RStrNoise *cache) {
+	R_RETURN_VAL_IF_FAIL (buf && offset < len, false);
+	if (tolerance >= 100 || text_length >= 24) {
+		return false;
+	}
+	const size_t start = offset - offset % R_STR_NOISE_WINDOW;
+	const size_t size = R_MIN (len - start, R_STR_NOISE_WINDOW);
+	const size_t end = start + size;
+	if (cache && cache->end == end) {
+		return cache->noisy;
+	}
+	// Text and padding usually reuse far fewer bytes than noise.
+	const size_t max_distinct = R_MAX (size, 64) * tolerance / 100;
+	bool seen[256] = {0};
+	size_t distinct = 0;
+	bool noisy = false;
+	size_t i;
+	for (i = start; i < end; i++) {
+		const ut8 ch = buf[i];
+		if (!seen[ch]) {
+			seen[ch] = true;
+			distinct++;
+			if (distinct > max_distinct) {
+				noisy = true;
+				break;
+			}
+		}
+	}
+	if (cache) {
+		cache->end = end;
+		cache->noisy = noisy;
+	}
+	return noisy;
+}
+
 R_API const char *r_str_last(const char *str, const char *ch) {
 	if (!str || !ch) {
 		return NULL;

@@ -182,6 +182,8 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 	RBin *bin = bf->rbin;
 	const int min = options->min;
 	const bool strings_nofp = bin->strings_nofp;
+	const ut8 noise = bin->options.strnoise;
+	RStrNoise noise_cache = {0};
 	ut8 tmp[64]; // temporal buffer to encode characters in utf8 form
 	ut64 str_start, needle = from;
 	int i, rc, runes;
@@ -388,7 +390,9 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 			// back up past the \0 to the last char just in case it starts a wide string
 			needle -= 2;
 		}
-		if (runes >= min) {
+		const bool wide = str_type == R_STRING_TYPE_WIDE || str_type == R_STRING_TYPE_WIDE32;
+		if (runes >= min && (noise >= 100 || !r_str_isnoise (buf, len,
+				str_start - from, !wide || terminated? runes: 0, noise, &noise_cache))) {
 			// discard unaligned strings
 			const int str_align = bin->options.str_align;
 			if (str_align > 0 && (str_start % str_align)) {

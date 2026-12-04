@@ -3583,7 +3583,8 @@ static void do_string_search(RCore *core, RInterval search_itv, RSearchParameter
 		// REMOVE OLD FLAGS r_core_cmdf (core, "f-%s*", r_config_get (core->config, "search.prefix"));
 		r_search_set_callback (core->search, &_cb_hit, param);
 		// cmd.hit can change core->blocksize while searching
-		const ut32 bsize = core->blocksize;
+		const bool filter_noise = search->mode == R_SEARCH_STRING && search->string_noise < 100;
+		const ut32 bsize = filter_noise? R_MAX (core->blocksize, R_STR_NOISE_WINDOW): core->blocksize;
 		if (!(buf = malloc (bsize))) {
 			return;
 		}
@@ -5855,6 +5856,7 @@ again:
 			break;
 		}
 		r_search_reset (core->search, R_SEARCH_STRING);
+		search->string_noise = core->bin->options.strnoise;
 		r_search_set_distance (core->search, (int)
 			r_config_get_i (core->config, "search.distance"));
 		// respect bin.str.align for string alignment filtering
