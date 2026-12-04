@@ -426,6 +426,69 @@ After LEAVE
 EOF
 RUN
 
+NAME=Zydis 16-bit PUSHA saves the original SP and POPA skips its slot
+REQUIRE=zydis
+FILE=malloc://0x200
+ARGS=-a x86.zydis -b 16
+CMDS=<<EOF
+wx 6061
+ao 2~^stackptr
+aei
+ar ax=0x1234
+ar esp=0x10000200
+aes
+ar sp
+p8 2 @ 0x1f6
+p8 2 @ 0x1fe
+wv2 0xbeef @ 0x1f6
+ar ax=0
+aes
+ar ax
+ar esp
+EOF
+EXPECT=<<EOF
+stackptr: 16
+stackptr: 18446744073709551600
+0x000001f0
+0002
+3412
+0x00001234
+0x10000200
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=Zydis PUSHA and POPA use word slots with a 32-bit stack
+REQUIRE=zydis
+FILE=malloc://0x10200
+ARGS=-a x86.zydis -b 32
+CMDS=<<EOF
+wx 66606661
+ao 2~^stackptr
+aei
+ar eax=0x12345678
+ar esp=0x10200
+aes
+ar esp
+p8 2 @ 0x101f6
+p8 2 @ 0x101fe
+ar eax=0x76540000
+aes
+ar eax
+ar esp
+EOF
+EXPECT=<<EOF
+stackptr: 16
+stackptr: 18446744073709551600
+0x000101f0
+0002
+7856
+0x76545678
+0x00010200
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=x86 zydis 64-bit enter and leave stack frames
 REQUIRE=zydis
 FILE=malloc://32

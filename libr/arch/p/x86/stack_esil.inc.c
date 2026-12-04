@@ -22,6 +22,35 @@ static const char *bp_reg(int bits) {
 	}
 }
 
+static void x86_push_pop_all_esil(RAnalOp *op, int stack_bits, int operand_bits, bool push) {
+	static const char *const regs[] = { "ax", "cx", "dx", "bx", NULL, "bp", "si", "di" };
+	const int count = R_ARRAY_SIZE (regs);
+	const int size = operand_bits / 8;
+	const char *sp = sp_reg (stack_bits);
+	const char *prefix = operand_bits == 16? "": "e";
+	int i;
+	if (push) {
+		// Capture the original stack pointer for the NULL slot.
+		esilprintf (op, "0,%ssp,+", prefix);
+		for (i = 0; i < count; i++) {
+			r_strbuf_appendf (&op->esil, ",%d,%s,-=", size, sp);
+			if (regs[i]) {
+				r_strbuf_appendf (&op->esil, ",%s%s", prefix, regs[i]);
+			}
+			r_strbuf_appendf (&op->esil, ",%s,=[%d]", sp, size);
+		}
+	} else {
+		for (i = count - 1; i >= 0; i--) {
+			if (regs[i]) {
+				r_strbuf_appendf (&op->esil, "%s,[%d],%d,%s,+=,%s%s,=%s",
+					sp, size, size, sp, prefix, regs[i], i? ",": "");
+			} else {
+				r_strbuf_appendf (&op->esil, "%d,%s,+=,", size, sp);
+			}
+		}
+	}
+}
+
 static void x86_enter_esil(RAnalOp *op, int stack_bits, int operand_bits, ut64 frame_size, int level) {
 	const int slot_size = operand_bits / 8;
 	const char *sp = sp_reg (stack_bits);

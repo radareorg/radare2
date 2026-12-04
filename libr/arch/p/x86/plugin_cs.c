@@ -1681,36 +1681,11 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 		break;
 	case X86_INS_PUSHAW:
 	case X86_INS_PUSHAL:
+		x86_push_pop_all_esil (op, bits, insn->id == X86_INS_PUSHAW? 16: 32, true);
+		break;
 	case X86_INS_POPAW:
 	case X86_INS_POPAL:
-		{
-			static const char *const regs[] = { "ax", "cx", "dx", "bx", NULL, "bp", "si", "di" };
-			const int count = R_ARRAY_SIZE (regs);
-			const bool word = insn->id == X86_INS_PUSHAW || insn->id == X86_INS_POPAW;
-			const int size = word? 2: 4;
-			const char *prefix = word? "": "e";
-			int i;
-			if (insn->id == X86_INS_PUSHAW || insn->id == X86_INS_PUSHAL) {
-				// Capture the original stack pointer for the NULL slot.
-				esilprintf (op, "0,%ssp,+", prefix);
-				for (i = 0; i < count; i++) {
-					r_strbuf_appendf (&op->esil, ",%d,%s,-=", size, sp);
-					if (regs[i]) {
-						r_strbuf_appendf (&op->esil, ",%s%s", prefix, regs[i]);
-					}
-					r_strbuf_appendf (&op->esil, ",%s,=[%d]", sp, size);
-				}
-			} else {
-				for (i = count - 1; i >= 0; i--) {
-					if (regs[i]) {
-						r_strbuf_appendf (&op->esil, "%s,[%d],%d,%s,+=,%s%s,=%s",
-							sp, size, size, sp, prefix, regs[i], i? ",": "");
-					} else {
-						r_strbuf_appendf (&op->esil, "%d,%s,+=,", size, sp);
-					}
-				}
-			}
-		}
+		x86_push_pop_all_esil (op, bits, insn->id == X86_INS_POPAW? 16: 32, false);
 		break;
 	case X86_INS_ENTER:
 		x86_enter_esil (op, bits, stack_slot_size (insn, bits) * 8, INSOP (0).imm & UT16_MAX, INSOP (1).imm & 0x1f);
