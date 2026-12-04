@@ -678,8 +678,18 @@ static bool nds32_encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask) {
 	}
 	if (r_str_startswith (str, "ex9.it ")) {
 		char *arg = (char *)str + 7; // skip "ex9.it "
-		ut8 val = (ut8) r_num_get (NULL, arg);
-		ut8 bytes[2] = { 0xea, val };
+		st64 val = r_num_get (NULL, arg);
+		ut8 bytes[2];
+		if (val >= 0 && val < 32) { // imm5 form: 0xdd40 | imm
+			bytes[0] = 0xdd;
+			bytes[1] = 0x40 | (ut8)val;
+		} else if (val < 512) { // imm9 form: 0xea00 | imm
+			bytes[0] = 0xea | ((ut8) (val >> 8) & 1);
+			bytes[1] = (ut8) (val & 0xff);
+		} else {
+			R_LOG_ERROR ("Out of range");
+			return false;
+		}
 		op->size = 2;
 		free (op->bytes);
 		op->bytes = r_mem_dup (bytes, 2);
