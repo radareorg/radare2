@@ -3637,7 +3637,7 @@ static void arm32math(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	}
 }
 
-// cf after shifting src by the register cnt, whose count is cnt[7:0] and leaves cf alone when zero
+// cf after shifting src by cnt[7:0], unchanged for a zero count
 static void arm32_regshift_carry(RStrBuf *sb, int type, const char *cnt, const char *src) {
 	const char *fmt;
 	switch (type) {
@@ -3718,8 +3718,7 @@ static bool arm32_logical(cs_insn *insn) {
 	return false;
 }
 
-// the carry out of the shifter operand, which the flag setting logical instructions copy into cf;
-// returns true when it is left on the stack instead, because rrx reads the old cf
+// sets cf to the shifter carry out, or leaves it on the stack for rrx, which reads the old cf
 static bool arm32_shifter_carry(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn, const ut8 *buf, int len, bool thumb) {
 	int n = OPCOUNT () - 1;
 	if (n >= 2 && ISIMM (n) && ISIMM (n - 1)) {
@@ -3964,8 +3963,7 @@ static int arm32_vfp_bits(cs_insn *insn) {
 	return bits;
 }
 
-// scalar vcvt between integers, fixed point and floats; the float to integer forms saturate,
-// rounding toward zero or, for vcvtr, to nearest
+// scalar vcvt; float to integer saturates and rounds toward zero, or to nearest for vcvtr
 static void arm32_vcvt(RAnalOp *op, csh *handle, cs_insn *insn) {
 	int to = 0, from = 0; // float widths, 0 for the integer side
 	bool sign = false;
@@ -4015,7 +4013,7 @@ static void arm32_vcvt(RAnalOp *op, csh *handle, cs_insn *insn) {
 	}
 }
 
-// the scalar vfp multiply accumulates; the chained ones round the product first, the vf ones are fused
+// scalar vfp multiply accumulates: vml* round the product first, vf* are fused
 static void arm32_vfp_muladd(RAnalOp *op, csh *handle, cs_insn *insn) {
 	const int bits = arm32_vfp_bits (insn);
 	if (!bits || OPCOUNT () != 3) {
@@ -6609,8 +6607,7 @@ static inline bool is_valid_mnemonic(const char *m) {
 	return !r_str_startswith (m, "hint") && !r_str_startswith (m, "udf");
 }
 
-// capstone keeps the it state between decodes and applies it to whatever comes next; each thumb
-// instruction takes one slot, so nops drain a stale state and replaying the it primes a slot
+// capstone applies its it state to the next decodes: nops drain it, replaying the it primes a slot
 static void arm_it_feed(PluginData *pd, const ut8 *code, int count) {
 	RArchCSInsn csi;
 	int i;
