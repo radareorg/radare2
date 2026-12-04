@@ -2684,7 +2684,7 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=pc points to next instruction
+NAME=arm mov reads pc as the instruction address plus 8
 FILE=malloc://0x200
 CMDS=<<EOF
 e asm.arch=arm
@@ -2694,7 +2694,7 @@ aes
 aer r0
 EOF
 EXPECT=<<EOF
-0x00000004
+0x00000008
 EOF
 RUN
 
@@ -5053,5 +5053,23 @@ EXPECT=<<EOF
 0x0041
 0x000002fc
 0x00000041
+EOF
+RUN
+
+NAME=arm mov from pc reads the address plus 8
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 00f020e30f00a0e10f10b0e1
+aei
+aes
+aes
+aer r0
+aes
+aer r1
+EOF
+EXPECT=<<EOF
+0x0000000c
+0x00000010
 EOF
 RUN

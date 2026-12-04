@@ -4213,7 +4213,7 @@ PUSH { r4, r5, r6, r7, lr }
 	case ARM_INS_VMOV:
 	case ARM_INS_MOVW:
 		// MATH32 ("=") left nothing for its mask, which aborted the esil before the flags
-		if (as->config->bits == 16 && !strcmp (ARG (1), "pc")) {
+		if (ISREG (1) && REGID (1) == ARM_REG_PC) {
 			r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,=", addr + pcdelta, REG (0));
 		} else {
 			r_strbuf_appendf (&op->esil, "%s,%s,=", ARG (1), REG (0));
