@@ -2590,3 +2590,80 @@ EXPECT=<<EOF
 0x00000001
 EOF
 RUN
+
+NAME=thumb it block conditions do not depend on the decode order
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 002808bf052000bf
+pi 1 @ 2
+pi 1 @ 0x20
+pi 1 @ 4
+pi 1 @ 4
+aoe @ 4
+aei
+aer r0=1
+aes
+aes
+pd 1 @ 0x20
+aoe @ 4
+aes
+aer r0
+aer pc
+EOF
+EXPECT=<<EOF
+it eq
+movs r0, r0
+moveq r0, 5
+moveq r0, 5
+0x00000004 zf,?{,5,r0,=,}
+            0x00000020      0000           movs r0, r0
+0x00000004 zf,?{,5,r0,=,}
+0x00000001
+0x00000006
+EOF
+RUN
+
+NAME=thumb itete runs each slot on its condition without setting flags
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 00280bbf01314ff480520231db1c00bf
+aei
+aer r0=0
+aes
+aes
+aes
+aes
+aes
+aes
+aer r1
+aer r2
+aer r3
+aer zf
+aer PC=0
+aer r0=1
+aer r1=0
+aer r3=0
+aes
+aes
+aes
+aes
+aes
+aes
+aer r1
+aer r2
+aer r3
+aer zf
+EOF
+EXPECT=<<EOF
+0x00000003
+0x00000000
+0x00000000
+0x00000001
+0x00000000
+0x00001000
+0x00000003
+0x00000000
+EOF
+RUN

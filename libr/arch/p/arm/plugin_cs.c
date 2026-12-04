@@ -60,8 +60,12 @@ typedef struct plugin_data_t {
 	unsigned sve_vl;
 	char *cpu;
 	csh cs_handle;
-	HtUU *ht_itblock;
-	HtUU *ht_it;
+	HtUU *ht_itblock; // it address -> slot count << 16 | encoding
+	HtUU *ht_it; // address -> it address << 3 | slot
+	ut64 it_addr; // the it whose block capstone is decoding
+	ut64 it_next;
+	int it_count;
+	int it_pending;
 	int last_syntax;
 } PluginData;
 
@@ -69,18 +73,6 @@ static inline csh *cs_handle_for_session(RArchSession *as) {
 	R_RETURN_VAL_IF_FAIL (as && as->data, NULL);
 	PluginData *pd = (PluginData*) as->data;
 	return &(pd->cs_handle);
-}
-
-static inline HtUU *ht_itblock_for_session (RArchSession *as) {
-	R_RETURN_VAL_IF_FAIL (as && as->data, NULL);
-	PluginData *pd = (PluginData*) as->data;
-	return pd->ht_itblock;
-}
-
-static inline HtUU *ht_it_for_session (RArchSession *as) {
-	R_RETURN_VAL_IF_FAIL (as && as->data, NULL);
-	PluginData *pd = (PluginData*) as->data;
-	return pd->ht_it;
 }
 
 /* arm64 */
@@ -5414,40 +5406,6 @@ static void anop64(csh handle, RAnalOp *op, cs_insn *insn) {
 	}
 }
 
-static void anal_itblock(RArchSession *as, cs_insn *insn) {
-	size_t i, size =  r_str_nlen (insn->mnemonic, 5);
-	HtUU *ht_itblock = ht_itblock_for_session (as);
-	HtUU *ht_it = ht_it_for_session (as);
-	ht_uu_update (ht_itblock, insn->address,  size);
-	for (i = 1; i < size; i++) {
-		switch (insn->mnemonic[i]) {
-		case 0x74: //'t'
-			ht_uu_update (ht_it, insn->address + (i * insn->size), insn->detail->arm.cc);
-			break;
-		case 0x65: //'e'
-			ht_uu_update (ht_it, insn->address + (i * insn->size), (insn->detail->arm.cc % 2)?
-				insn->detail->arm.cc + 1: insn->detail->arm.cc - 1);
-			break;
-		default:
-			break;
-		}
-	}
-}
-
-static void check_itblock(RArchSession *as, cs_insn *insn) {
-	HtUU *ht_itblock = ht_itblock_for_session (as);
-	HtUU *ht_it = ht_it_for_session (as);
-	bool found;
-	ut64 itlen = ht_uu_find (ht_itblock, insn->address, &found);
-	if (found) {
-		size_t x;
-		for (x = 1; x < itlen; x++) {
-			ht_uu_delete (ht_it, insn->address + (x*insn->size));
-		}
-		ht_uu_delete (ht_itblock, insn->address);
-	}
-}
-
 // a pre- or post-indexed access through sp moves the stack like a push or pop
 static void sp_writeback32(RAnalOp *op, cs_insn *insn) {
 	const int last = OPCOUNT () - 1;
@@ -5519,9 +5477,6 @@ static void anop32(RArchSession *as, csh handle, RAnalOp *op, cs_insn *insn, boo
 		op->family = R_ANAL_OP_FAMILY_CPU;
 	}
 
-	if (insn->id != ARM_INS_IT) {
-		check_itblock (as, insn);
-	}
 
 	switch (insn->id) {
 #if 0
@@ -5609,7 +5564,6 @@ jmp $$ + 4 + ( [delta] * 2 )
 		op->type = R_ANAL_OP_TYPE_MUL;
 		break;
 	case ARM_INS_IT:
-		anal_itblock (as, insn);
 		op->cycles = 2;
 		break;
 	case ARM_INS_BKPT:
@@ -6051,24 +6005,6 @@ jmp $$ + 4 + ( [delta] * 2 )
 		break;
 	}
 	arm32_pcrel_ptr (op, insn, pcdelta);
-#if 0
-	// TODO needs rewrite
-	bool found = 0;
-	ut64 itcond;
-	HtUU *ht_it = ht_it_for_session (as);
-	itcond = ht_uu_find (ht_it,  addr, &found);
-	if (found) {
-		insn->detail->arm.cc = itcond;
-		insn->detail->arm.update_flags = 0;
-		free (op->mnemonic);
-		op->mnemonic = r_str_newf ("%s%s%s%s",
-			r_arch_optype_tostring (op->type),
-			cc_name (itcond),
-			insn->op_str[0]? " ": "",
-			insn->op_str);
-		op->cond = itcond;
-	}
-#endif
 }
 
 #if 1
@@ -6520,6 +6456,77 @@ static inline bool is_valid_mnemonic(const char *m) {
 	return !r_str_startswith (m, "hint") && !r_str_startswith (m, "udf");
 }
 
+// capstone keeps the it state between decodes and applies it to whatever comes next; each thumb
+// instruction takes one slot, so nops drain a stale state and replaying the it primes a slot
+static void arm_it_feed(PluginData *pd, const ut8 *code, int count) {
+	RArchCSInsn csi;
+	int i;
+	for (i = 0; i < count; i++) {
+		r2cs_disasm_iter (pd->cs_handle, code, 2, 0, &csi);
+	}
+}
+
+static void arm_it_before(PluginData *pd, ut64 addr) {
+	const ut8 *nop = pd->code_bigendian? (const ut8 *)"\xbf\x00": (const ut8 *)"\x00\xbf";
+	if (pd->it_pending > 0) {
+		if (addr == pd->it_next) {
+			return;
+		}
+		arm_it_feed (pd, nop, pd->it_pending);
+		pd->it_pending = 0;
+	}
+	bool found;
+	const ut64 slot = ht_uu_find (pd->ht_it, addr, &found);
+	if (!found) {
+		return;
+	}
+	const ut64 it = slot >> 3;
+	const ut64 block = ht_uu_find (pd->ht_itblock, it, &found);
+	if (!found) {
+		return;
+	}
+	ut8 code[2];
+	r_write_ble16 (code, block & 0xffff, pd->code_bigendian);
+	arm_it_feed (pd, code, 1);
+	arm_it_feed (pd, nop, (slot & 7) - 1);
+	pd->it_addr = it;
+	pd->it_count = block >> 16;
+	pd->it_pending = pd->it_count - (slot & 7) + 1;
+	pd->it_next = addr;
+}
+
+static void arm_it_after(PluginData *pd, ut64 addr, const ut8 *buf, int len, cs_insn *insn) {
+	const ut8 *nop = pd->code_bigendian? (const ut8 *)"\xbf\x00": (const ut8 *)"\x00\xbf";
+	if (!insn) {
+		// a failed decode takes no slot, so the next address is unknown
+		arm_it_feed (pd, nop, pd->it_pending);
+		pd->it_pending = 0;
+		return;
+	}
+	if (insn->id == ARM_INS_IT) {
+		const int count = R_MIN (strlen (insn->mnemonic) - 1, 4);
+		ht_uu_update (pd->ht_itblock, addr, ((ut64)count << 16) | r_read_ble16 (buf, pd->code_bigendian));
+		pd->it_addr = addr;
+		pd->it_count = count;
+		pd->it_pending = count;
+		pd->it_next = addr + insn->size;
+		// map the slots right away when their bytes are at hand
+		ut64 pos = addr + insn->size;
+		int k;
+		for (k = 1; k <= count && pos - addr + 2 <= len; k++) {
+			ht_uu_update (pd->ht_it, pos, (addr << 3) | k);
+			const ut16 hw = r_read_ble16 (buf + (pos - addr), pd->code_bigendian);
+			pos += ((hw >> 11) >= 0x1d)? 4: 2;
+		}
+		return;
+	}
+	if (pd->it_pending > 0) {
+		ht_uu_update (pd->ht_it, addr, (pd->it_addr << 3) | (pd->it_count - pd->it_pending + 1));
+		pd->it_pending--;
+		pd->it_next = addr + insn->size;
+	}
+}
+
 static int analop(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len, RAnalOpMask mask) {
 	csh *cs_handle = cs_handle_for_session (as);
 	op->size = (as->config->bits == 16)? 2: 4;
@@ -6534,8 +6541,16 @@ static int analop(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int 
 	}
 #endif
 	RArchCSInsn csi;
+	PluginData *pd = as->data;
+	const bool thumb_mode = as->config->bits == 16;
+	if (thumb_mode) {
+		arm_it_before (pd, addr);
+	}
 	bool ok = r2cs_disasm_iter (*cs_handle, buf, len, addr, &csi);
 	cs_insn *insn = &csi.insn;
+	if (thumb_mode) {
+		arm_it_after (pd, addr, buf, len, ok? insn: NULL);
+	}
 	if (ok && is_valid_mnemonic (insn->mnemonic)) {
 		if (mask & R_ARCH_OP_MASK_DISASM) {
 			free (op->mnemonic);
