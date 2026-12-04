@@ -8442,12 +8442,13 @@ static RCoreEsilStepStatus core_esil_step_until_internal(RCore *core, ut64 until
 			r_debug_trace_pc (core->dbg, addr);
 		}
 		const ut64 prev_pc = addr;
+		const int prev_bits = core->anal->config->bits;
 		const bool stepped = core_esil_step_one (core, addr, stepOver, r2wars, first_op);
 		first_op = NULL;
 		steps++;
 		core_esil_sync_legacy_trap (core);
 		addr = r_reg_getv (core->anal->reg, "PC");
-		if (skipself && stepped && addr == prev_pc) {
+		if (skipself && stepped && addr == prev_pc && core->anal->config->bits == prev_bits) {
 			// escape self-loops like the legacy stepper: when the executed
 			// instruction does not advance PC, move to the next one
 			const int size = core_esil_skip_size (core, addr);
@@ -9965,7 +9966,6 @@ static void core_esil_log_step_over_stop(RCore *core, RCoreEsilStepStatus status
 
 static void core_esil_step_over(RCore *core) {
 	const ut64 pc = r_reg_getv (core->anal->reg, "PC");
-	r_core_seek_arch_bits (core, pc);
 	RAnalOp op;
 	const bool decoded = r_core_esil_decode_op (core, &op, pc, NULL);
 	RAnalHint *hint = decoded? r_anal_hint_get (core->anal, pc): NULL;

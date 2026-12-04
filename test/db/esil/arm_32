@@ -4405,3 +4405,328 @@ EXPECT=<<EOF
 0x60000000
 EOF
 RUN
+
+NAME=arm bl and bx lr keep the even return address
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=32
+wx 000000eb0100a0e3 @ 0
+wx 1eff2fe1 @ 8
+aei
+aer pc=0
+aes
+aer lr
+aer pc
+aes
+aer pc
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x00000004
+0x00000008
+0x00000004
+0x00000001
+EOF
+RUN
+
+NAME=arm sets the thumb tag with orr and steps back across both modes
+FILE=malloc://0x100
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 1230a0e3013083e333ff2fe10920a0e3
+wx 07207047 @ 0x12
+ahb 32 @ 0x12
+aei
+aer lr=0x44
+aes
+aes
+aer r3
+aes
+aer pc
+aer lr
+aer tf
+e asm.bits
+aeso
+aer r0
+aes
+aer pc
+aer tf
+e asm.bits
+aesb
+aer pc
+aer tf
+e asm.bits
+aesb
+aesb
+aer pc
+aer lr
+aer tf
+e asm.bits
+aes
+aes
+aes
+aes
+aer r2
+EOF
+EXPECT=<<EOF
+0x00000013
+0x00000012
+0x0000000c
+0x00000001
+16
+0x00000007
+0x0000000c
+0x00000000
+32
+0x00000014
+0x00000001
+16
+0x00000008
+0x00000044
+0x00000000
+32
+0x00000009
+EOF
+RUN
+
+NAME=arm immediate blx selects thumb and aeso reaches the arm caller
+FILE=malloc://0x100
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 000000fa0200a0e3
+wx 07207047 @ 8
+aei
+aeso
+aer pc
+aer lr
+aer r0
+aer tf
+e asm.bits
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x00000004
+0x00000004
+0x00000007
+0x00000000
+32
+0x00000002
+EOF
+RUN
+
+NAME=arm bxeq with an odd target preserves mode when not taken
+FILE=malloc://0x100
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 13ff2f010200a0e3
+wx 0720 @ 0x12
+aei
+aer r3=0x13
+aes
+aer pc
+aer tf
+e asm.bits
+aes
+aer r0
+aer pc=0
+aer zf=1
+aes
+aer pc
+aer tf
+e asm.bits
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x00000004
+0x00000000
+32
+0x00000002
+0x00000012
+0x00000001
+16
+0x00000007
+EOF
+RUN
+
+NAME=arm blx rejects an untagged halfword target and rolls back lr
+FILE=malloc://0x100
+ARGS=-a arm -b 32
+CMDS=<<EOF
+e esil.traprevert=true
+wx 33ff2fe1
+wx 0720 @ 0x12
+aei
+aer r3=0x12
+aer lr=0x44
+aes
+aer pc
+aer lr
+aer tf
+e asm.bits
+aer r3=0x13
+aes
+aer pc
+aer lr
+aer tf
+e asm.bits
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000044
+0x00000000
+32
+0x00000012
+0x00000004
+0x00000001
+16
+0x00000007
+EOF
+EXPECT_ERR=<<EOF
+ERROR: ESIL stopped at 0x00000000: unaligned instruction (unaligned)
+EOF
+RUN
+
+NAME=arm ldr pc postindex and thumb pop pc select mode from memory
+FILE=malloc://0x100
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 04f091e40320a0e3
+wx 10bd @ 0x12
+wx 13000000 @ 0x50
+wx 1200000004000000 @ 0x60
+aei
+aer r1=0x50
+aer sp=0x60
+aes
+aer pc
+aer r1
+aer tf
+e asm.bits
+aes
+aer pc
+aer sp
+aer r4
+aer tf
+e asm.bits
+aes
+aer r2
+aesb
+aesb
+aer pc
+aer sp
+aer r4
+aer tf
+e asm.bits
+EOF
+EXPECT=<<EOF
+0x00000012
+0x00000054
+0x00000001
+16
+0x00000004
+0x00000068
+0x00000012
+0x00000000
+32
+0x00000003
+0x00000012
+0x00000060
+0x00000000
+0x00000001
+16
+EOF
+RUN
+
+NAME=arm bx can change mode without changing the fetch address
+FILE=malloc://0x100
+ARGS=-a arm -b 32
+CMDS=<<EOF
+e esil.skipself=true
+wx 1320a0e113ff2fe1
+aei
+aer r3=5
+aer pc=4
+aes
+aer pc
+aer tf
+e asm.bits
+aesb
+aer pc
+aer tf
+e asm.bits
+EOF
+EXPECT=<<EOF
+0x00000004
+0x00000001
+16
+0x00000004
+0x00000000
+32
+EOF
+RUN
+
+NAME=arm can start from an explicit code pointer while raw pc writes stay raw
+FILE=malloc://0x100
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 0720 @ 0x12
+aei
+aer pc=0x13
+aes
+aer pc
+aer tf
+e asm.bits
+ae 0x13,DUP,pc,:=,DUP,1,&,?{,16,BITS,1,tf,:=,0xfffffffe,&,pc,:=,}
+aer pc
+aer tf
+e asm.bits
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x00000013
+0x00000000
+32
+0x00000012
+0x00000001
+16
+0x00000007
+EOF
+EXPECT_ERR=<<EOF
+ERROR: ESIL stopped at 0x00000013: unaligned instruction (unaligned at 0x00000013)
+EOF
+RUN
+
+NAME=arm ldm with writeback interworks through the loaded pc
+FILE=malloc://0x100
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 1080b1e8
+wx 0720 @ 0x12
+wx 1200000013000000 @ 0x50
+aei
+aer r1=0x50
+aes
+aer pc
+aer r1
+aer r4
+aer tf
+e asm.bits
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x00000012
+0x00000058
+0x00000012
+0x00000001
+16
+0x00000007
+EOF
+RUN
