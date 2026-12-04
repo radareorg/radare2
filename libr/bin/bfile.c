@@ -183,7 +183,7 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 	RBin *bin = bf->rbin;
 	const int min = options->min;
 	const bool strings_nofp = bin->strings_nofp;
-	const ut8 noise = bin->options.str_noise;
+	const ut8 noise = bin->options.strnoise;
 	RStringNoise noise_window = { .offset = SZT_MAX };
 	ut8 tmp[64]; // temporal buffer to encode characters in utf8 form
 	ut64 str_start, needle = from;

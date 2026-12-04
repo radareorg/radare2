@@ -3511,8 +3511,8 @@ static bool cb_binstrnoise(void *user, void *data) {
 		R_LOG_ERROR ("bin.str.noise must be an integer between 0 and 100");
 		return false;
 	}
-	if (core->bin && core->bin->options.str_noise != node->i_value) {
-		core->bin->options.str_noise = node->i_value;
+	if (core->bin && core->bin->options.strnoise != node->i_value) {
+		core->bin->options.strnoise = node->i_value;
 		r_bin_reset_strings (core->bin);
 	}
 	return true;

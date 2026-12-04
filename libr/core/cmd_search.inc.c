@@ -5857,7 +5857,7 @@ again:
 			break;
 		}
 		r_search_reset (core->search, R_SEARCH_STRING);
-		search->string_noise = core->bin->options.str_noise;
+		search->string_noise = core->bin->options.strnoise;
 		r_search_set_distance (core->search, (int)
 			r_config_get_i (core->config, "search.distance"));
 		// respect bin.str.align for string alignment filtering
