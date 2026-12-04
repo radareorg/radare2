@@ -1187,3 +1187,7 @@ a "bit 0, [ix+$10]" ddcb1046
 a "set 1, [iy+$08]" fdcb08ce
 a "res 2, [ix+$20]" ddcb2096
 a "rl [iy-$20]" fdcbe016
+a "rlc [ix]" ddcb0006
+a "bit 0, [iy]" fdcb0046
+a "rlc [ix+0b1010]" ddcb0a06
+a "rl [iy-0b1010]" fdcbf616

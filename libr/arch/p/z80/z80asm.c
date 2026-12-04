@@ -37,33 +37,25 @@ static void write_byte(PluginData *pd, int b) {
 #define Z80_SLA_HL 0x26 /* SLA [hl] opcode */
 #define Z80_SLL_HL 0x36 /* SLL [hl] opcode */
 
-/* Parse the displacement of an indexed operand with the operand expression
- * parser (accepts $hex, expressions), like the epilogue does for other ops */
-static char indexed_disp(PluginData *pd) {
-	const char *expr = pd->indexjmp;
-	int valid = 1;
-	const int n = rd_expr (pd, &expr, ')', &valid, pd->sp);
-	return valid? (char)n: 0;
+static void emit_indexed_cb(PluginData *pd, int opcode) {
+	int displacement = 0;
+	if (pd->indexjmp) {
+		const char *expr = pd->indexjmp;
+		int valid;
+		displacement = rd_expr (pd, &expr, ')', &valid, pd->sp);
+		if (!valid && !pd->sizing) {
+			return;
+		}
+	}
+	wrtb (pd->indexed);
+	wrtb (Z80_INDEXED_PREFIX_CB);
+	wrtb (displacement);
+	wrtb (opcode);
+	pd->indexed = 0;
 }
 
-/* Helper function to emit indexed bit/shift operation */
 static inline void emit_indexed_bitop(PluginData *pd, int base_opcode, int bit_num) {
-	const char n = indexed_disp (pd);
-	wrtb (pd->indexed);
-	wrtb (Z80_INDEXED_PREFIX_CB);
-	wrtb (n);
-	wrtb (base_opcode + (bit_num << 3) + Z80_HL_ENCODING);
-	pd->indexed = 0;
-}
-
-/* Helper function to emit indexed shift operation */
-static inline void emit_indexed_shift(PluginData *pd, int hl_opcode) {
-	const char n = indexed_disp (pd);
-	wrtb (pd->indexed);
-	wrtb (Z80_INDEXED_PREFIX_CB);
-	wrtb (n);
-	wrtb (hl_opcode);
-	pd->indexed = 0;
+	emit_indexed_cb (pd, base_opcode + (bit_num << 3) + Z80_HL_ENCODING);
 }
 
 /* Helper function to emit ED-prefixed two-byte opcode */
@@ -75,12 +67,7 @@ static inline void emit_ed_opcode(PluginData *pd, int opcode) {
 /* Helper function to emit CB-prefixed shift/rotate operations with optional indexing */
 static inline void emit_cb_shift(PluginData *pd, int r, int indexed_opcode, int base_opcode) {
 	if (r == 7 && pd->indexed) {
-		const char n = indexed_disp (pd);
-		wrtb (pd->indexed);
-		wrtb (Z80_INDEXED_PREFIX_CB);
-		wrtb (n);
-		wrtb (indexed_opcode);
-		pd->indexed = 0;
+		emit_indexed_cb (pd, indexed_opcode);
 	} else {
 		wrtb (Z80_INDEXED_PREFIX_CB);
 		wrtb (base_opcode + (r - 1));
@@ -418,6 +405,10 @@ static int rd_value(PluginData *pd, const char **p, int *valid, int level, int *
 		if ((*p)[1] == 'x') {
 			(*p) += 2;
 			return not ^ (sign *rd_number (pd, p, NULL, 0x10));
+		}
+		if ((*p)[1] == 'b' && isdigit ((ut8)(*p)[2])) {
+			(*p) += 2;
+			return not ^ (sign *rd_number (pd, p, NULL, 2));
 		}
 		base = 8; /* If first digit it 0, assume octal unless suffix */
 		/* fall through */
@@ -1832,7 +1823,7 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 			break;
 		}
 		if (r == 7 && pd->indexed) {
-			emit_indexed_shift (pd, Z80_RL_HL);
+			emit_indexed_cb (pd, Z80_RL_HL);
 		} else {
 			wrtb (Z80_INDEXED_PREFIX_CB);
 			r--;
@@ -1927,7 +1918,7 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 			break;
 		}
 		if (r == 7 && pd->indexed) {
-			emit_indexed_shift (pd, Z80_SLA_HL);
+			emit_indexed_cb (pd, Z80_SLA_HL);
 		} else {
 			wrtb (Z80_INDEXED_PREFIX_CB);
 			r--;
@@ -1940,7 +1931,7 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 			break;
 		}
 		if (r == 7 && pd->indexed) {
-			emit_indexed_shift (pd, Z80_SLL_HL);
+			emit_indexed_cb (pd, Z80_SLL_HL);
 		} else {
 			wrtb (Z80_INDEXED_PREFIX_CB);
 			r--;
