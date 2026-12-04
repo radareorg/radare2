@@ -78,7 +78,7 @@ arp~?
 EOF
 EXPECT=<<EOF
 160
-300
+301
 64
 138
 68
@@ -198,6 +198,7 @@ regset 0 (gpr)
    bpl gpr @ gpr (offset: 32  size: 1)
    rflags flg @ gpr (offset: 144  size: 8)
    eflags flg @ gpr (offset: 144  size: 4)
+   flags flg @ gpr (offset: 144  size: 2)
    cf flg @ gpr (offset: 144  size: 0)
    pf flg @ gpr (offset: 144  size: 0)
    af flg @ gpr (offset: 144  size: 0)
