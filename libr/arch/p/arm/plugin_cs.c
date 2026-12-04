@@ -3827,7 +3827,6 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf,
 	int pcdelta = (thumb? 4: 8);
 	const char *ldext = "0xffffffff,&";
 	int ldsz = 4;
-	int str_ldr_bytes = 4;
 	unsigned int width = 0;
 
 	r_strbuf_init (&op->esil);
@@ -4228,170 +4227,24 @@ PUSH { r4, r5, r6, r7, lr }
 		r_strbuf_appendf (&op->esil, "%s,?{,%" PFMT32u ",pc,:=,}",
 			REG (0), IMM (1));
 		break;
-		// Encapsulated STR/H/B into a code section
 	case ARM_INS_STRT:
 	case ARM_INS_STR:
 	case ARM_INS_STRHT:
 	case ARM_INS_STRH:
 	case ARM_INS_STRBT:
-	case ARM_INS_STRB:
-	//case ARM_INS_STLXRB: // capstone has no STLXR?
-		switch (insn->id) {
-		case ARM_INS_STRD:
-			str_ldr_bytes = 8; // just an indication, won't be used in esil code
-			break;
-		case ARM_INS_STRHT:
-		case ARM_INS_STRH:
-			str_ldr_bytes = 2;
-			break;
-		case ARM_INS_STRBT:
-		case ARM_INS_STRB:
-			str_ldr_bytes = 1;
-			break;
-		default:
-			str_ldr_bytes = 4;
+	case ARM_INS_STRB: {
+		const int id = insn->id;
+		const int size = (id == ARM_INS_STRH || id == ARM_INS_STRHT)? 2: (id == ARM_INS_STRB || id == ARM_INS_STRBT)? 1: 4;
+		if (REGID (0) == ARM_REG_PC) {
+			r_strbuf_appendf (&op->esil, "0x%"PFMT64x",", addr + pcdelta);
+		} else {
+			r_strbuf_appendf (&op->esil, "%s,", REG (0));
 		}
-		if (OPCOUNT() == 2) {
-			if (ISMEM(1) && !HASMEMINDEX(1)) {
-				int disp = MEMDISP (1);
-				char sign = (disp >= 0)?'+':'-';
-				disp = (disp >= 0)? disp: -disp;
-				r_strbuf_appendf (&op->esil, "%s,0x%x,%s,%c,0xffffffff,&,=[%d]",
-						  REG(0), disp, MEMBASE(1), sign, str_ldr_bytes);
-				if (ISWRITEBACK32 ()) {
-					r_strbuf_appendf (&op->esil, ",%d,%s,%c,%s,=",
-							  disp, MEMBASE(1), sign, MEMBASE(1));
-				}
-			}
-			if (HASMEMINDEX (1)) {	// e.g. 'str r2, [r3, r1]'
-				if (ISSHIFTED (1)) { // e.g. 'str r2, [r3, r1, lsl 4]'
-					switch (SHIFTTYPE (1)) {
-					case ARM_SFT_LSL:
-						r_strbuf_appendf (&op->esil, "%s,%s,%d,%s,<<,+,0xffffffff,&,=[%d]",
-								  REG(0), MEMBASE(1), SHIFTVALUE(1), MEMINDEX(1), str_ldr_bytes);
-						if (ISWRITEBACK32 ()) { // e.g. 'str r2, [r3, r1, lsl 4]!'
-							r_strbuf_appendf (&op->esil, ",%s,%d,%s,<<,+,%s,=",
-									  MEMBASE(1), SHIFTVALUE(1), MEMINDEX(1), MEMBASE(1));
-						}
-						break;
-					case ARM_SFT_LSR:
-						r_strbuf_appendf (&op->esil, "%s,%s,%d,%s,>>,+,0xffffffff,&,=[%d]",
-								  REG(0), MEMBASE(1), SHIFTVALUE(1), MEMINDEX(1), str_ldr_bytes);
-						if (ISWRITEBACK32 ()) {
-							r_strbuf_appendf (&op->esil, ",%s,%d,%s,>>,+,%s,=",
-									  MEMBASE(1), SHIFTVALUE(1), MEMINDEX(1), MEMBASE(1));
-						}
-						break;
-					case ARM_SFT_ASR:
-						r_strbuf_appendf (&op->esil, "%s,%s,%d,%s,ASR,+,0xffffffff,&,=[%d]",
-								  REG(0), MEMBASE(1), SHIFTVALUE(1), MEMINDEX(1), str_ldr_bytes);
-						if (ISWRITEBACK32 ()) {
-							r_strbuf_appendf (&op->esil, ",%s,%d,%s,ASR,+,%s,=",
-										MEMBASE(1), SHIFTVALUE(1), MEMINDEX(1), MEMBASE(1));
-						}
-						break;
-					case ARM_SFT_ROR:
-						r_strbuf_appendf (&op->esil, "%s,%s,%d,%s,ROR,+,0xffffffff,&,=[%d]",
-								  REG(0), MEMBASE(1), SHIFTVALUE(1), MEMINDEX(1), str_ldr_bytes);
-						if (ISWRITEBACK32 ()) {
-							r_strbuf_appendf (&op->esil, ",%s,%d,%s,ROR,+,%s,=",
-										MEMBASE(1), SHIFTVALUE(1), MEMINDEX(1), MEMBASE(1));
-						}
-						break;
-					case ARM_SFT_RRX: // ROR with single bit shift, using previous cf rather than new cf
-						//TODO: r2 doesn't mark this as a shift, it falls through to no shift
-						break;
-					default:
-						// Hopefully nothing here
-						break;
-					}
-				} else { // No shift
-					r_strbuf_appendf (&op->esil, "%s,%s,%s,+,0xffffffff,&,=[%d]",
-							  REG(0), MEMINDEX(1), MEMBASE(1), str_ldr_bytes);
-					if (ISWRITEBACK32 ()) {
-						r_strbuf_appendf (&op->esil, ",%s,%s,+,%s,=",
-								  MEMINDEX(1), MEMBASE(1), MEMBASE(1));
-					}
-				}
-			}
-		}
-		if (OPCOUNT() == 3) { // e.g. 'str r2, [r3], 4
-			if (ISIMM (2) && str_ldr_bytes != 8) { // e.g. 'str r2, [r3], 4
-				r_strbuf_appendf (&op->esil, "%s,%s,0xffffffff,&,=[%d],%d,%s,+=",
-					       REG(0), MEMBASE(1), str_ldr_bytes, IMM(2), MEMBASE(1));
-			} else if (str_ldr_bytes != 8) {
-				// if (ISREG(2)) // e.g. 'str r2, [r3], r1
-				if (ISSHIFTED (2)) { // e.g. 'str r2, [r3], r1, lsl 4'
-					switch (SHIFTTYPE (2)) {
-					case ARM_SFT_LSL:
-						r_strbuf_appendf (&op->esil, "%s,%s,0xffffffff,&,=[%d],%s,%d,%s,<<,+,%s,=",
-							       REG(0), MEMBASE(1), str_ldr_bytes, MEMBASE(1), SHIFTVALUE(2), REG(2), MEMBASE(1));
-						break;
-					case ARM_SFT_LSR:
-						r_strbuf_appendf (&op->esil, "%s,%s,0xffffffff,&,=[%d],%s,%d,%s,>>,+,%s,=",
-							       REG(0), MEMBASE(1), str_ldr_bytes, MEMBASE(1), SHIFTVALUE(2), REG(2), MEMBASE(1));
-						break;
-					case ARM_SFT_ASR:
-						r_strbuf_appendf (&op->esil, "%s,%s,0xffffffff,&,=[%d],%s,%d,%s,ASR,+,%s,=",
-								      REG(0), MEMBASE(1), str_ldr_bytes, MEMBASE(1), SHIFTVALUE(2), REG(2), MEMBASE(1));
-						break;
-					case ARM_SFT_ROR:
-						r_strbuf_appendf (&op->esil, "%s,%s,0xffffffff,&,=[%d],%s,%d,%s,ROR,+,%s,=",
-								      REG(0), MEMBASE(1), str_ldr_bytes, MEMBASE(1), SHIFTVALUE(2), REG(2), MEMBASE(1));
-						break;
-					case ARM_SFT_RRX:
-						//TODO
-						break;
-					default:
-						// Hopefully nothing here
-						break;
-					}
-				} else { // No shift
-					r_strbuf_appendf (&op->esil, "%s,%s,0xffffffff,&,=[%d],%s,%s,+=",
-						       REG(0), MEMBASE(1), str_ldr_bytes, REG(2), MEMBASE(1));
-				}
-			}
-			if (ISREG (1) && str_ldr_bytes == 8) { // e.g. 'strd r2, r3, [r4]', normally should be the only case for ISREG(1).
-				if (!HASMEMINDEX(2)) {
-					int disp = MEMDISP (2);
-					char sign = (disp >= 0)?'+':'-';
-					disp = (disp >= 0)? disp: -disp;
-					r_strbuf_appendf (&op->esil, "%s,%d,%s,%c,0xffffffff,&,=[4],%s,4,%d,+,%s,%c,0xffffffff,&,=[4]",
-							  REG(0), disp, MEMBASE(2), sign, REG(1), disp, MEMBASE(2), sign);
-					if (ISWRITEBACK32 ()) {
-						r_strbuf_appendf (&op->esil, ",%d,%s,%c,%s,=",
-								  disp, MEMBASE(2), sign, MEMBASE(2));
-					}
-				} else {
-					if (ISSHIFTED (2)) {
-						// it seems strd does not support SHIFT which is good, but have a check nonetheless
-					} else {
-						r_strbuf_appendf (&op->esil, "%s,%s,+,0xffffffff,&,=[4],%s,4,%s,+,0xffffffff,&,=[4]",
-								  REG(0), MEMBASE(2), REG(1), MEMBASE(2));
-						if (ISWRITEBACK32 ()) {
-							const char sign = ISMEMINDEXSUB(2) ? '-' : '+';
-							r_strbuf_appendf (&op->esil, ",%s,%s,%c=",
-									  MEMINDEX(2), MEMBASE(2), sign);
-						}
-					}
-				}
-			}
-		}
-		if (OPCOUNT() == 4) { // e.g. 'strd r2, r3, [r4], 4' or 'strd r2, r3, [r4], r5'
-			if (ISIMM (3)) { // e.g. 'strd r2, r3, [r4], 4'
-				r_strbuf_appendf (&op->esil, "%s,%s,0xffffffff,&,=[%d],%s,4,%s,+,0xffffffff,&,=[%d],%d,%s,+=,",
-					       REG(0), MEMBASE(2), str_ldr_bytes, REG(1), MEMBASE(2), str_ldr_bytes, IMM(3), MEMBASE(2));
-			}
-			if (ISREG(3)) { // e.g. 'strd r2, r3, [r4], r5'
-				if (ISSHIFTED(3)) {
-					// same as above
-				} else {
-					r_strbuf_appendf (&op->esil, "%s,%s,0xffffffff,&,=[%d],%s,4,%s,+,0xffffffff,&,=[%d],%s,%s,+=",
-						       REG(0), MEMBASE(2), str_ldr_bytes, REG(1), MEMBASE(2), str_ldr_bytes, REG(3), MEMBASE(2));
-				}
-			}
-		}
+		arm32_mem_addr (&op->esil, handle, insn, 1, addr, pcdelta);
+		r_strbuf_appendf (&op->esil, ",=[%d]", size);
+		arm32_mem_writeback (as, &op->esil, handle, insn, str, 1);
 		break;
+	}
 	case ARM_INS_STRD:
 		r_strbuf_appendf (&op->esil, "%s,", REG (0));
 		arm32_mem_addr (&op->esil, handle, insn, 2, addr, pcdelta);

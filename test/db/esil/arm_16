@@ -2323,3 +2323,31 @@ EXPECT=<<EOF
 0x00000022
 EOF
 RUN
+
+
+NAME=thumb str honours negative writeback and shifted indexes
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 41f8040d41f8040901f82200
+aei
+aer r0=0x41
+aer r1=0x200
+aer r2=4
+aes
+aer r1
+pv4 @ 0x1fc
+aes
+aer r1
+aer r1=0x200
+aer r0=0x42
+aes
+pv1 @ 0x210
+EOF
+EXPECT=<<EOF
+0x000001fc
+0x00000041
+0x000001f8
+0x42
+EOF
+RUN

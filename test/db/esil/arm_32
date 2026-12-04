@@ -5020,3 +5020,38 @@ EXPECT=<<EOF
 0x00000022
 EOF
 RUN
+
+
+NAME=arm str honours subtracted indexes and negative post-index offsets
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 020001e7040001e4020001e6b20021e104008fe5
+aei
+aer r0=0x41
+aer r1=0x200
+aer r2=4
+aes
+pv4 @ 0x1fc
+aes
+pv4 @ 0x200
+aer r1
+aes
+aer r1
+aer r1=0x300
+aes
+pv2 @ 0x2fc
+aer r1
+aes
+pv4 @ 0x1c
+EOF
+EXPECT=<<EOF
+0x00000041
+0x00000041
+0x000001fc
+0x000001f8
+0x0041
+0x000002fc
+0x00000041
+EOF
+RUN
