@@ -4187,6 +4187,26 @@ PUSH { r4, r5, r6, r7, lr }
 		}
 		break;
 	}
+	case ARM_INS_VPUSH:
+		width = 0;
+		for (i = 0; i < OPCOUNT (); i++) {
+			width += REGSIZE32 (i);
+		}
+		r_strbuf_appendf (&op->esil, "%u,sp,-=", width);
+		width = 0;
+		for (i = 0; i < OPCOUNT (); i++) {
+			r_strbuf_appendf (&op->esil, ",%s,%u,sp,+,=[%u]", REG (i), width, REGSIZE32 (i));
+			width += REGSIZE32 (i);
+		}
+		break;
+	case ARM_INS_VPOP:
+		width = 0;
+		for (i = 0; i < OPCOUNT (); i++) {
+			r_strbuf_appendf (&op->esil, "%u,sp,+,[%u],%s,=,", width, REGSIZE32 (i), REG (i));
+			width += REGSIZE32 (i);
+		}
+		r_strbuf_appendf (&op->esil, "%u,sp,+=", width);
+		break;
 	case ARM_INS_VSTMIA:
 		width = 0;
 		for (i = 1; i < insn->detail->arm.op_count; i++) {
@@ -5695,6 +5715,18 @@ jmp $$ + 4 + ( [delta] * 2 )
 		op->stackptr = 4LL * insn->detail->arm.op_count;
 		op->type = R_ANAL_OP_TYPE_PUSH;
 		break;
+	case ARM_INS_VPUSH:
+	case ARM_INS_VPOP: {
+		st64 width = 0;
+		for (i = 0; i < OPCOUNT (); i++) {
+			width += REGSIZE32 (i);
+		}
+		op->stackop = R_ANAL_STACK_INC;
+		op->stackptr = insn->id == ARM_INS_VPUSH? width: -width;
+		op->type = insn->id == ARM_INS_VPUSH? R_ANAL_OP_TYPE_PUSH: R_ANAL_OP_TYPE_POP;
+		op->family = R_ANAL_OP_FAMILY_FPU;
+		break;
+	}
 	case ARM_INS_STM:
 	case ARM_INS_STMDA:
 	case ARM_INS_STMDB:

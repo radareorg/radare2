@@ -1548,3 +1548,20 @@ EXPECT=<<EOF
 type: rcall
 EOF
 RUN
+
+NAME=thumb vpush and vpop count in the stack frame
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 2ded028b10b582b0019002b0bde81040bdec028b7047
+af
+afi~stackframe
+ao 1~stackptr
+ao 1 @ 0x10~stackptr
+EOF
+EXPECT=<<EOF
+stackframe: 24
+stackptr: 8
+stackptr: 18446744073709551608
+EOF
+RUN

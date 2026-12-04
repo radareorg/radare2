@@ -5119,3 +5119,37 @@ EXPECT=<<EOF
 0x00000001
 EOF
 RUN
+
+NAME=arm vpush and vpop move sp and the registers
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 048b2ded04abbdec028a2ded
+aei
+aer sp=0x300
+aer d8=0x1122334455667788
+aer d9=0x99
+aes
+aer sp
+pv8 @ 0x2f0
+pv8 @ 0x2f8
+aes
+aer sp
+aer d10
+aer d11
+aer s16=0xaabbccdd
+aes
+aer sp
+pv4 @ 0x2f8
+EOF
+EXPECT=<<EOF
+0x000002f0
+0x1122334455667788
+0x0000000000000099
+0x00000300
+0x1122334455667788
+0x00000099
+0x000002f8
+0xaabbccdd
+EOF
+RUN
