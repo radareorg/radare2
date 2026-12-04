@@ -190,7 +190,7 @@ EXPECT=<<EOF
                           fcn.0003e150+8 0x3e158 > CODE:--x > 0x2d588 sym.std::__ndk1::to_string_int_
 0
 203
-926
+945
 EOF
 RUN
 

@@ -1800,6 +1800,8 @@ static bool cb_cmdpdc(void *user, void *data) {
 				r_cons_println (core->cons, "r2jadx");
 			} else if (!strcmp (cp->meta.name, "r2ghidra")) {
 				r_cons_println (core->cons, "pdg");
+			} else if (!strcmp (cp->meta.name, "r2sleigh")) {
+				r_cons_println (core->cons, "pd:s");
 			}
 		}
 		RConfigNode *r2dec = r_config_node_get (core->config, "r2dec.asm");

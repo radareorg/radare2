@@ -1,63 +1,34 @@
-NAME=op: nop
+NAME=8051 NOP and jump targets
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e nop
 wx 00
 aes
 ar pc; ar psw
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000000
-EOF
-RUN
 
-NAME=op: ajmp addr11
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e ajmp addr11
+s 0; w0 0x10000; ar0; aei
 wx a101
 aes
 ar pc; ar psw
-EOF
-EXPECT=<<EOF
-0x00000501
-0x00000000
-EOF
-RUN
 
-NAME=op: ljmp addr16
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e ljmp addr16
+s 0; w0 0x10000; ar0; aei
 wx 021234
 aes
 ar pc; ar psw
-EOF
-EXPECT=<<EOF
-0x00001234
-0x00000000
-EOF
-RUN
 
-NAME=op: sjmp offset
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e sjmp offset
+s 0; w0 0x10000; ar0; aei
 wx 8010
 aes
 ar pc; ar psw
-EOF
-EXPECT=<<EOF
-0x00000012
-0x00000000
-EOF
-RUN
 
-NAME=op: jmp @a+dptr
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e jmp @a+dptr
+s 0; w0 0x10000; ar0; aei
 wx 73
 ar a=0x4
 ar dptr=0x1230
@@ -65,87 +36,65 @@ aes
 ar pc; ar psw
 EOF
 EXPECT=<<EOF
+nop
+0x00000001
+0x00000000
+ajmp addr11
+0x00000501
+0x00000000
+ljmp addr16
+0x00001234
+0x00000000
+sjmp offset
+0x00000012
+0x00000000
+jmp @a+dptr
 0x00001234
 0x00000000
 EOF
 RUN
 
-NAME=op: acall addr11
+NAME=8051 call, return, push and pop
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e acall addr11
 wx b101
 ar sp=0x20
 wx ffffff @_idata+0x20
 aes
 ar pc; ar psw; ar sp
 p8 3 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000501
-0x00000000
-0x00000022
-ff0200
-EOF
-RUN
 
-NAME=op: lcall addr16
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e lcall addr16
+s 0; w0 0x10000; ar0; aei
 wx 121234
 ar sp=0x20
 wx ffffff @_idata+0x20
 aes
 ar pc; ar psw; ar sp
 p8 3 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00001234
-0x00000000
-0x00000022
-ff0300
-EOF
-RUN
 
-NAME=op: ret
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e ret
+s 0; w0 0x10000; ar0; aei
 wx 22
 wx 002301 @_idata+0x20
 ar sp=0x22
 aes
 ar pc; ar psw; ar sp
-EOF
-EXPECT=<<EOF
-0x00000123
-0x00000000
-0x00000020
-EOF
-RUN
 
-NAME=op: reti
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e reti
+s 0; w0 0x10000; ar0; aei
 wx 32
 wx 002301 @_idata+0x20
 ar sp=0x22
 aes
 ar pc; ar psw; ar sp
-EOF
-EXPECT=<<EOF
-0x00000123
-0x00000000
-0x00000020
-EOF
-RUN
 
-NAME=op: push direct
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e push direct
+s 0; w0 0x10000; ar0; aei
 wx c030
 wx 40 @_idata+0x30
 ar sp=0x21
@@ -153,19 +102,9 @@ wx ffffff @_idata+0x20
 aes
 ar pc; ar psw; ar sp
 p8 3 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000000
-0x00000022
-ffff40
-EOF
-RUN
 
-NAME=op: pop direct
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e pop direct
+s 0; w0 0x10000; ar0; aei
 wx d030
 ar sp=0x21
 wx ff40ff @_idata+0x20
@@ -174,6 +113,30 @@ ar pc; ar psw; ar sp
 p8 1 @_idata+0x30
 EOF
 EXPECT=<<EOF
+acall addr11
+0x00000501
+0x00000000
+0x00000022
+ff0200
+lcall addr16
+0x00001234
+0x00000000
+0x00000022
+ff0300
+ret
+0x00000123
+0x00000000
+0x00000020
+reti
+0x00000123
+0x00000000
+0x00000020
+push direct
+0x00000002
+0x00000000
+0x00000022
+ffff40
+pop direct
 0x00000002
 0x00000000
 0x00000020
@@ -181,10 +144,13 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=op: jbc bit, offset
+NAME=8051 single-flag conditional branches
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e jbc bit, offset
 wx 100330100430
 wx 10 @_idata+0x20
 aes
@@ -192,19 +158,9 @@ ar pc
 aes
 ar pc; ar psw
 pB 1 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000003
-0x00000036
-0x00000000
-00000000
-EOF
-RUN
 
-NAME=op: jb bit, offset
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e jb bit, offset
+s 0; w0 0x10000; ar0; aei
 wx 200330200430
 wx 10 @_idata+0x20
 aes
@@ -212,19 +168,9 @@ ar pc
 aes
 ar pc; ar psw
 pB 1 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000003
-0x00000036
-0x00000000
-00010000
-EOF
-RUN
 
-NAME=op: jnb bit, offset
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e jnb bit, offset
+s 0; w0 0x10000; ar0; aei
 wx 300430300330
 wx 10 @_idata+0x20
 aes
@@ -232,19 +178,9 @@ ar pc
 aes
 ar pc; ar psw
 pB 1 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000003
-0x00000036
-0x00000000
-00010000
-EOF
-RUN
 
-NAME=op: jc offset
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e jc offset
+s 0; w0 0x10000; ar0; aei
 wx c34030d34030
 aes
 aes
@@ -252,18 +188,9 @@ ar pc
 aes
 aes
 ar pc; ar psw
-EOF
-EXPECT=<<EOF
-0x00000003
-0x00000036
-0x00000080
-EOF
-RUN
 
-NAME=op: jnc offset
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e jnc offset
+s 0; w0 0x10000; ar0; aei
 wx d35030c35030
 aes
 aes
@@ -271,18 +198,9 @@ ar pc
 aes
 aes
 ar pc; ar psw
-EOF
-EXPECT=<<EOF
-0x00000003
-0x00000036
-0x00000000
-EOF
-RUN
 
-NAME=op: jz offset
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e jz offset
+s 0; w0 0x10000; ar0; aei
 wx f46030e46030
 aes
 aes
@@ -290,18 +208,9 @@ ar pc
 aes
 aes
 ar pc; ar psw
-EOF
-EXPECT=<<EOF
-0x00000003
-0x00000036
-0x00000000
-EOF
-RUN
 
-NAME=op: jnz offset
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e jnz offset
+s 0; w0 0x10000; ar0; aei
 wx e47030f47030
 aes
 aes
@@ -311,35 +220,56 @@ aes
 ar pc; ar psw
 EOF
 EXPECT=<<EOF
+jbc bit, offset
+0x00000003
+0x00000036
+0x00000000
+00000000
+jb bit, offset
+0x00000003
+0x00000036
+0x00000000
+00010000
+jnb bit, offset
+0x00000003
+0x00000036
+0x00000000
+00010000
+jc offset
+0x00000003
+0x00000036
+0x00000080
+jnc offset
+0x00000003
+0x00000036
+0x00000000
+jz offset
+0x00000003
+0x00000036
+0x00000000
+jnz offset
 0x00000003
 0x00000036
 0x00000000
 EOF
 RUN
 
-NAME=op: cjne a, imm, offset
+NAME=8051 compare and decrement branches
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e cjne a, imm, offset
 wx b46220b49620
 ar a=0x62
 aes
 ar pc; ar psw
 aes
 ar pc; ar psw
-EOF
-EXPECT=<<EOF
-0x00000003
-0x00000000
-0x00000026
-0x00000080
-EOF
-RUN
 
-NAME=op: cjne a, direct, offset
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e cjne a, direct, offset
+s 0; w0 0x10000; ar0; aei
 wx b52030b52130
 wx 1112 @_idata+0x20
 ar a=0x11
@@ -347,19 +277,9 @@ aes
 ar pc; ar psw
 aes
 ar pc; ar psw
-EOF
-EXPECT=<<EOF
-0x00000003
-0x00000000
-0x00000036
-0x00000080
-EOF
-RUN
 
-NAME=op: cjne @Ri, imm, offset
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e cjne @Ri, imm, offset
+s 0; w0 0x10000; ar0; aei
 wx b71130b71030
 wx 1110 @_idata+0x20
 ar r1=0x20
@@ -367,38 +287,18 @@ aes
 ar pc; ar psw
 aes
 ar pc; ar psw
-EOF
-EXPECT=<<EOF
-0x00000003
-0x00000000
-0x00000036
-0x00000000
-EOF
-RUN
 
-NAME=op: cjne Rn, imm, offset
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e cjne Rn, imm, offset
+s 0; w0 0x10000; ar0; aei
 wx bf1120bf1220
 ar r7=0x11
 aes
 ar pc; ar psw
 aes
 ar pc; ar psw
-EOF
-EXPECT=<<EOF
-0x00000003
-0x00000000
-0x00000026
-0x00000080
-EOF
-RUN
 
-NAME=op: djnz direct, offset
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e djnz direct, offset
+s 0; w0 0x10000; ar0; aei
 wx d52030d52030
 wx 01 @_idata+0x20
 aes
@@ -407,19 +307,9 @@ p8 1 @_idata+0x20
 aes
 ar pc
 p8 1 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000003
-00
-0x00000036
-ff
-EOF
-RUN
 
-NAME=op: djnz Rn, offset
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e djnz Rn, offset
+s 0; w0 0x10000; ar0; aei
 wx df30df30
 ar r7=0x01
 aes
@@ -430,6 +320,32 @@ ar pc
 ar r7
 EOF
 EXPECT=<<EOF
+cjne a, imm, offset
+0x00000003
+0x00000000
+0x00000026
+0x00000080
+cjne a, direct, offset
+0x00000003
+0x00000000
+0x00000036
+0x00000080
+cjne @Ri, imm, offset
+0x00000003
+0x00000000
+0x00000036
+0x00000000
+cjne Rn, imm, offset
+0x00000003
+0x00000000
+0x00000026
+0x00000080
+djnz direct, offset
+0x00000003
+00
+0x00000036
+ff
+djnz Rn, offset
 0x00000002
 0x00000000
 0x00000034
@@ -437,74 +353,43 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=op: setb c
+NAME=8051 bit and carry writes
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e setb c
 wx d3
 aes
 ar pc; ar psw
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000080
-EOF
-RUN
 
-NAME=op: setb bit
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e setb bit
+s 0; w0 0x10000; ar0; aei
 wx d204d206
 aes
 aes
 ar pc; ar psw
 s _idata+0x20
 pB 1
-EOF
-EXPECT=<<EOF
-0x00000004
-0x00000000
-01010000
-EOF
-RUN
 
-NAME=op: clr a
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e clr a
+s 0; w0 0x10000; ar0; aei
 wx e4
 ar a=18
 ar P=1
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000000
-0x00000000
-EOF
-RUN
 
-NAME=op: clr c
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e clr c
+s 0; w0 0x10000; ar0; aei
 wx c3
 ar c=1
 aes
 ar pc; ar psw
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000000
-EOF
-RUN
 
-NAME=op: clr bit
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e clr bit
+s 0; w0 0x10000; ar0; aei
 wx c204c206
 wx ff @_idata+0x20
 aes
@@ -512,50 +397,24 @@ aes
 ar pc; ar psw
 s _idata+0x20
 pB 1
-EOF
-EXPECT=<<EOF
-0x00000004
-0x00000000
-10101111
-EOF
-RUN
 
-NAME=op: cpl a
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e cpl a
+s 0; w0 0x10000; ar0; aei
 wx f4
 ar a=0xf8
 ar P=0
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x00000007
-EOF
-RUN
 
-NAME=op: cpl c
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e cpl c
+s 0; w0 0x10000; ar0; aei
 wx b3
 ar c=1
 aes
 ar pc; ar psw
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000000
-EOF
-RUN
 
-NAME=op: cpl bit
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e cpl bit
+s 0; w0 0x10000; ar0; aei
 wx b203b206
 wx f0 @_idata+0x20
 aes
@@ -565,50 +424,61 @@ s _idata+0x20
 pB 1
 EOF
 EXPECT=<<EOF
+setb c
+0x00000001
+0x00000080
+setb bit
+0x00000004
+0x00000000
+01010000
+clr a
+0x00000001
+0x00000000
+0x00000000
+clr c
+0x00000001
+0x00000000
+clr bit
+0x00000004
+0x00000000
+10101111
+cpl a
+0x00000001
+0x00000001
+0x00000007
+cpl c
+0x00000001
+0x00000000
+cpl bit
 0x00000004
 0x00000000
 10111000
 EOF
 RUN
 
-NAME=op: dec a
+NAME=8051 DEC addressing modes
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e dec a
 wx 14
 ar a=1
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000000
-0x00000000
-EOF
-RUN
 
-NAME=op: dec direct
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e dec direct
+s 0; w0 0x10000; ar0; aei
 wx 1520
 wx 80 @_idata+0x20
 aes
 ar pc; ar psw
 s _idata+0x20
 p8 1
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000000
-7f
-EOF
-RUN
 
-NAME=op: dec @Ri
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e dec @Ri
+s 0; w0 0x10000; ar0; aei
 wx 16
 ar r0=0x20
 wx 80 @_idata+0x20
@@ -616,68 +486,57 @@ aes
 ar pc; ar psw
 s _idata+0x20
 p8 1
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000000
-7f
-EOF
-RUN
 
-NAME=op: dec Rn
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e dec Rn
+s 0; w0 0x10000; ar0; aei
 wx 1f
 ar r7=0x80
 aes
 ar pc; ar psw; ar r7
 EOF
 EXPECT=<<EOF
+dec a
+0x00000001
+0x00000000
+0x00000000
+dec direct
+0x00000002
+0x00000000
+7f
+dec @Ri
+0x00000001
+0x00000000
+7f
+dec Rn
 0x00000001
 0x00000000
 0x0000007f
 EOF
 RUN
 
-NAME=op: inc a
+NAME=8051 INC addressing modes
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e inc a
 wx 04
 ar a=0xff
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000000
-0x00000000
-EOF
-RUN
 
-NAME=op: inc direct
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e inc direct
+s 0; w0 0x10000; ar0; aei
 wx 0520
 wx 80 @_idata+0x20
 aes
 ar pc; ar psw
 s _idata+0x20
 p8 1
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000000
-81
-EOF
-RUN
 
-NAME=op: inc @Ri
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e inc @Ri
+s 0; w0 0x10000; ar0; aei
 wx 06
 ar r0=0x20
 wx 80 @_idata+0x20
@@ -685,133 +544,90 @@ aes
 ar pc; ar psw
 s _idata+0x20
 p8 1
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000000
-81
-EOF
-RUN
 
-NAME=op: inc Rn
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e inc Rn
+s 0; w0 0x10000; ar0; aei
 wx 0f
 ar r7=0x80
 aes
 ar pc; ar psw; ar r7
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000000
-0x00000081
-EOF
-RUN
 
-NAME=op: inc dptr
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e inc dptr
+s 0; w0 0x10000; ar0; aei
 wx a3
 ar dptr=0xff
 aes
 ar pc; ar psw; ar dptr
 EOF
 EXPECT=<<EOF
+inc a
+0x00000001
+0x00000000
+0x00000000
+inc direct
+0x00000002
+0x00000000
+81
+inc @Ri
+0x00000001
+0x00000000
+81
+inc Rn
+0x00000001
+0x00000000
+0x00000081
+inc dptr
 0x00000001
 0x00000000
 0x00000100
 EOF
 RUN
 
-NAME=op: add a, imm (carry)
+NAME=8051 ADD addressing modes and flags
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e add a, imm (carry)
 wx 2480
 ar a=0x80
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000084
-0x00000000
-EOF
-RUN
 
-NAME=op: add a, imm (aux carry)
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e add a, imm (aux carry)
+s 0; w0 0x10000; ar0; aei
 wx 2408
 ar a=0x08
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000041
-0x00000010
-EOF
-RUN
 
-NAME=op: add a, imm (overflow)
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e add a, imm (overflow)
+s 0; w0 0x10000; ar0; aei
 wx 2440
 ar a=0x40
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000005
-0x00000080
-EOF
-RUN
 
-NAME=op: add a, direct
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e add a, direct
+s 0; w0 0x10000; ar0; aei
 wx 2520
 ar a=0x81
 wx 2030 @_idata+0x20
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000001
-0x000000a1
-EOF
-RUN
 
-NAME=op: add a, @Ri
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e add a, @Ri
+s 0; w0 0x10000; ar0; aei
 wx 27
 ar a=0x81
 ar r1=0x20
 wx 2030 @_idata+0x20
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x000000a1
-EOF
-RUN
 
-NAME=op: add a, Rn
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e add a, Rn
+s 0; w0 0x10000; ar0; aei
 wx 2f
 ar a=0x81
 ar r7=0x20
@@ -819,85 +635,73 @@ aes
 ar pc; ar psw; ar a
 EOF
 EXPECT=<<EOF
+add a, imm (carry)
+0x00000002
+0x00000084
+0x00000000
+add a, imm (aux carry)
+0x00000002
+0x00000041
+0x00000010
+add a, imm (overflow)
+0x00000002
+0x00000005
+0x00000080
+add a, direct
+0x00000002
+0x00000001
+0x000000a1
+add a, @Ri
+0x00000001
+0x00000001
+0x000000a1
+add a, Rn
 0x00000001
 0x00000001
 0x000000a1
 EOF
 RUN
 
-NAME=op: addc a, imm (carry)
+NAME=8051 ADDC addressing modes and flags
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e addc a, imm (carry)
 wx 3480
 ar a=0x80
 ar c=1
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000085
-0x00000001
-EOF
-RUN
 
-NAME=op: addc a, imm (aux carry)
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e addc a, imm (aux carry)
+s 0; w0 0x10000; ar0; aei
 wx 3408
 ar a=0x08
 ar c=1
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000040
-0x00000011
-EOF
-RUN
 
-NAME=op: addc a, imm (overflow)
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e addc a, imm (overflow)
+s 0; w0 0x10000; ar0; aei
 wx 3440
 ar a=0x40
 ar c=1
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000004
-0x00000081
-EOF
-RUN
 
-NAME=op: addc a, direct
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e addc a, direct
+s 0; w0 0x10000; ar0; aei
 wx 3520
 ar a=0x81
 ar c=1
 wx 2030 @_idata+0x20
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000001
-0x000000a2
-EOF
-RUN
 
-NAME=op: addc a, @Ri
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e addc a, @Ri
+s 0; w0 0x10000; ar0; aei
 wx 37
 ar a=0x81
 ar r1=0x20
@@ -905,18 +709,9 @@ ar c=1
 wx 2030 @_idata+0x20
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x000000a2
-EOF
-RUN
 
-NAME=op: addc a, Rn
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e addc a, Rn
+s 0; w0 0x10000; ar0; aei
 wx 3f
 ar a=0x81
 ar r7=0x20
@@ -925,16 +720,40 @@ aes
 ar pc; ar psw; ar a
 EOF
 EXPECT=<<EOF
+addc a, imm (carry)
+0x00000002
+0x00000085
+0x00000001
+addc a, imm (aux carry)
+0x00000002
+0x00000040
+0x00000011
+addc a, imm (overflow)
+0x00000002
+0x00000004
+0x00000081
+addc a, direct
+0x00000002
+0x00000001
+0x000000a2
+addc a, @Ri
+0x00000001
+0x00000001
+0x000000a2
+addc a, Rn
 0x00000001
 0x00000001
 0x000000a2
 EOF
 RUN
 
-NAME=op: subb a, imm
+NAME=8051 SUBB addressing modes
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e subb a, imm
 wx c37462949674279412
 aes
 aes
@@ -943,21 +762,9 @@ ar pc; ar psw; ar a
 aes
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000005
-0x000000c4
-0x000000cc
-0x00000009
-0x00000000
-0x00000014
-EOF
-RUN
 
-NAME=op: subb a, direct
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e subb a, direct
+s 0; w0 0x10000; ar0; aei
 wx c37462952074279521
 wx 9612 @_idata+0x20
 aes
@@ -967,21 +774,9 @@ ar pc; ar psw; ar a
 aes
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000005
-0x000000c4
-0x000000cc
-0x00000009
-0x00000000
-0x00000014
-EOF
-RUN
 
-NAME=op: subb a, @Ri
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e subb a, @Ri
+s 0; w0 0x10000; ar0; aei
 wx 7920c374629709742797
 wx 9612 @_idata+0x20
 aes
@@ -993,21 +788,9 @@ aes
 aes
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000006
-0x000000c4
-0x000000cc
-0x0000000a
-0x00000000
-0x00000014
-EOF
-RUN
 
-NAME=op: subb a, Rn
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e subb a, Rn
+s 0; w0 0x10000; ar0; aei
 wx c374627f969f74277f129f
 aes
 aes
@@ -1020,6 +803,28 @@ aes
 ar pc; ar psw; ar a
 EOF
 EXPECT=<<EOF
+subb a, imm
+0x00000005
+0x000000c4
+0x000000cc
+0x00000009
+0x00000000
+0x00000014
+subb a, direct
+0x00000005
+0x000000c4
+0x000000cc
+0x00000009
+0x00000000
+0x00000014
+subb a, @Ri
+0x00000006
+0x000000c4
+0x000000cc
+0x0000000a
+0x00000000
+0x00000014
+subb a, Rn
 0x00000006
 0x000000c4
 0x000000cc
@@ -1029,44 +834,29 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=op: da a (BCD no carry: 23+23)
+NAME=8051 decimal adjustment
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e da a (BCD no carry: 23+23)
 wx 74232423d4
 aes
 aes
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000005
-0x00000001
-0x00000046
-EOF
-RUN
 
-NAME=op: da a (BCD with carry #1: 99+99)
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e da a (BCD with carry #1: 99+99)
+s 0; w0 0x10000; ar0; aei
 wx 74992499d4
 aes
 aes
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000005
-0x000000c5
-0x00000098
-EOF
-RUN
 
-NAME=op: da a (BCD with carry #2: 99+66)
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e da a (BCD with carry #2: 99+66)
+s 0; w0 0x10000; ar0; aei
 wx 74992466d4
 aes
 aes
@@ -1074,16 +864,28 @@ aes
 ar pc; ar psw; ar a
 EOF
 EXPECT=<<EOF
+da a (BCD no carry: 23+23)
+0x00000005
+0x00000001
+0x00000046
+da a (BCD with carry #1: 99+99)
+0x00000005
+0x000000c5
+0x00000098
+da a (BCD with carry #2: 99+66)
 0x00000005
 0x00000080
 0x00000065
 EOF
 RUN
 
-NAME=op: div ab
+NAME=8051 multiply and divide
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e div ab
 wx 848484
 ar a=106
 ar b=3
@@ -1094,8 +896,20 @@ ar pc; ar psw; ar a; ar b
 aes
 ar pc; ar ov;
 ae*
+
+'?e mul ab
+s 0; w0 0x10000; ar0; aei
+wx a4a4
+ar a=32
+ar b=7
+aes
+ar pc; ar psw; ar a; ar b
+ar b=3
+aes
+ar pc; ar psw; ar a; ar b
 EOF
 EXPECT=<<EOF
+div ab
 0x00000001
 0x00000001
 0x00000023
@@ -1108,23 +922,7 @@ EXPECT=<<EOF
 0x00000001
 trap: 0
 trap-code: 0
-EOF
-RUN
-
-NAME=op: mul ab
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
-wx a4a4
-ar a=32
-ar b=7
-aes
-ar pc; ar psw; ar a; ar b
-ar b=3
-aes
-ar pc; ar psw; ar a; ar b
-EOF
-EXPECT=<<EOF
+mul ab
 0x00000001
 0x00000001
 0x000000e0
@@ -1136,262 +934,172 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=op: orl direct, a
+NAME=8051 ORL addressing modes
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e orl direct, a
 wx 4220
 wx 3040 @_idata+0x20
 ar a=0x81
 aes
 ar pc; ar psw;
 p8 2 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000000
-b140
-EOF
-RUN
 
-NAME=op: orl direct, imm
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e orl direct, imm
+s 0; w0 0x10000; ar0; aei
 wx 432081
 wx 3040 @_idata+0x20
 aes
 ar pc; ar psw;
 p8 2 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000003
-0x00000000
-b140
-EOF
-RUN
 
-NAME=op: orl a, imm
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e orl a, imm
+s 0; w0 0x10000; ar0; aei
 wx 4483
 ar a=0x30
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000001
-0x000000b3
-EOF
-RUN
 
-NAME=op: orl a, direct
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e orl a, direct
+s 0; w0 0x10000; ar0; aei
 wx 4520
 wx 3040 @_idata+0x20
 ar a=0x83
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000001
-0x000000b3
-EOF
-RUN
 
-NAME=op: orl a, @Ri
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e orl a, @Ri
+s 0; w0 0x10000; ar0; aei
 wx 47
 wx 3040 @_idata+0x20
 ar r1=0x20
 ar a=0x83
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x000000b3
-EOF
-RUN
 
-NAME=op: orl a, Rn
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e orl a, Rn
+s 0; w0 0x10000; ar0; aei
 wx 4f
 ar r7=0x30
 ar a=0x83
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x000000b3
-EOF
-RUN
 
-NAME=op: orl c, bit
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e orl c, bit
+s 0; w0 0x10000; ar0; aei
 wx 7203
 wx 08 @_idata+0x20
 aes
 ar pc; ar psw;
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000080
-EOF
-RUN
 
-NAME=op: orl c, /bit
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e orl c, /bit
+s 0; w0 0x10000; ar0; aei
 wx a003
 wx 80 @_idata+0x20
 aes
 ar pc; ar psw;
 EOF
 EXPECT=<<EOF
+orl direct, a
+0x00000002
+0x00000000
+b140
+orl direct, imm
+0x00000003
+0x00000000
+b140
+orl a, imm
+0x00000002
+0x00000001
+0x000000b3
+orl a, direct
+0x00000002
+0x00000001
+0x000000b3
+orl a, @Ri
+0x00000001
+0x00000001
+0x000000b3
+orl a, Rn
+0x00000001
+0x00000001
+0x000000b3
+orl c, bit
+0x00000002
+0x00000080
+orl c, /bit
 0x00000002
 0x00000080
 EOF
 RUN
 
-NAME=op: anl direct, a
+NAME=8051 ANL addressing modes
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e anl direct, a
 wx 5220
 wx 3040 @_idata+0x20
 ar a=0x10
 aes
 ar pc; ar psw;
 p8 2 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000000
-1040
-EOF
-RUN
 
-NAME=op: anl direct, imm
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e anl direct, imm
+s 0; w0 0x10000; ar0; aei
 wx 532010
 wx 3040 @_idata+0x20
 aes
 ar pc; ar psw;
 p8 2 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000003
-0x00000000
-1040
-EOF
-RUN
 
-NAME=op: anl a, imm
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e anl a, imm
+s 0; w0 0x10000; ar0; aei
 wx 5410
 ar a=0x30
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000001
-0x00000010
-EOF
-RUN
 
-NAME=op: anl a, direct
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e anl a, direct
+s 0; w0 0x10000; ar0; aei
 wx 5520
 wx 3040 @_idata+0x20
 ar a=0x10
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000001
-0x00000010
-EOF
-RUN
 
-NAME=op: anl a, @Ri
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e anl a, @Ri
+s 0; w0 0x10000; ar0; aei
 wx 57
 wx 3040 @_idata+0x20
 ar r1=0x20
 ar a=0x10
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x00000010
-EOF
-RUN
 
-NAME=op: anl a, Rn
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e anl a, Rn
+s 0; w0 0x10000; ar0; aei
 wx 5f
 ar r7=0x30
 ar a=0x10
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x00000010
-EOF
-RUN
 
-NAME=op: anl c, bit
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e anl c, bit
+s 0; w0 0x10000; ar0; aei
 wx d38203
 wx 08 @_idata+0x20
 aes
 aes
 ar pc; ar psw;
-EOF
-EXPECT=<<EOF
-0x00000003
-0x00000080
-EOF
-RUN
 
-NAME=op: anl c, /bit
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e anl c, /bit
+s 0; w0 0x10000; ar0; aei
 wx d3b003
 wx 08 @_idata+0x20
 aes
@@ -1399,101 +1107,87 @@ aes
 ar pc; ar psw;
 EOF
 EXPECT=<<EOF
+anl direct, a
+0x00000002
+0x00000000
+1040
+anl direct, imm
+0x00000003
+0x00000000
+1040
+anl a, imm
+0x00000002
+0x00000001
+0x00000010
+anl a, direct
+0x00000002
+0x00000001
+0x00000010
+anl a, @Ri
+0x00000001
+0x00000001
+0x00000010
+anl a, Rn
+0x00000001
+0x00000001
+0x00000010
+anl c, bit
+0x00000003
+0x00000080
+anl c, /bit
 0x00000003
 0x00000000
 EOF
 RUN
 
-NAME=op: xrl direct, a
+NAME=8051 XRL addressing modes
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e xrl direct, a
 wx 6220
 wx 3040 @_idata+0x20
 ar a=0x31
 aes
 ar pc; ar psw;
 p8 2 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000000
-0140
-EOF
-RUN
 
-NAME=op: xrl direct, imm
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e xrl direct, imm
+s 0; w0 0x10000; ar0; aei
 wx 632031
 wx 3040 @_idata+0x20
 aes
 ar pc; ar psw;
 p8 2 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000003
-0x00000000
-0140
-EOF
-RUN
 
-NAME=op: xrl a, imm
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e xrl a, imm
+s 0; w0 0x10000; ar0; aei
 wx 6430
 ar a=0x31
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000001
-0x00000001
-EOF
-RUN
 
-NAME=op: xrl a, direct
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e xrl a, direct
+s 0; w0 0x10000; ar0; aei
 wx 6520
 wx 3040 @_idata+0x20
 ar a=0x31
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000001
-0x00000001
-EOF
-RUN
 
-NAME=op: xrl a, @Ri
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e xrl a, @Ri
+s 0; w0 0x10000; ar0; aei
 wx 67
 wx 3040 @_idata+0x20
 ar r1=0x20
 ar a=0x31
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x00000001
-EOF
-RUN
 
-NAME=op: xrl a, Rn
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e xrl a, Rn
+s 0; w0 0x10000; ar0; aei
 wx 6f
 ar r7=0x30
 ar a=0x31
@@ -1501,382 +1195,283 @@ aes
 ar pc; ar psw; ar a
 EOF
 EXPECT=<<EOF
+xrl direct, a
+0x00000002
+0x00000000
+0140
+xrl direct, imm
+0x00000003
+0x00000000
+0140
+xrl a, imm
+0x00000002
+0x00000001
+0x00000001
+xrl a, direct
+0x00000002
+0x00000001
+0x00000001
+xrl a, @Ri
+0x00000001
+0x00000001
+0x00000001
+xrl a, Rn
 0x00000001
 0x00000001
 0x00000001
 EOF
 RUN
 
-NAME=op: rr a
+NAME=8051 accumulator rotations
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e rr a
 wx 03
 ar a=0x89
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x000000c4
-EOF
-RUN
 
-NAME=op: rrc a (carry set)
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e rrc a (carry set)
+s 0; w0 0x10000; ar0; aei
 wx 13
 ar a=0x18
 ar c=1
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x0000008c
-EOF
-RUN
 
-NAME=op: rrc a (carry clear)
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e rrc a (carry clear)
+s 0; w0 0x10000; ar0; aei
 wx 13
 ar a=0x99
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000081
-0x0000004c
-EOF
-RUN
 
-NAME=op: rl a
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e rl a
+s 0; w0 0x10000; ar0; aei
 wx 23
 ar a=0x89
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x00000013
-EOF
-RUN
 
-NAME=op: rlc a (carry set)
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e rlc a (carry set)
+s 0; w0 0x10000; ar0; aei
 wx 33
 ar a=0x18
 ar c=1
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x00000031
-EOF
-RUN
 
-NAME=op: rlc a (carry clear)
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e rlc a (carry clear)
+s 0; w0 0x10000; ar0; aei
 wx 33
 ar a=0x99
 aes
 ar pc; ar psw; ar a
 EOF
 EXPECT=<<EOF
+rr a
+0x00000001
+0x00000001
+0x000000c4
+rrc a (carry set)
+0x00000001
+0x00000001
+0x0000008c
+rrc a (carry clear)
+0x00000001
+0x00000081
+0x0000004c
+rl a
+0x00000001
+0x00000001
+0x00000013
+rlc a (carry set)
+0x00000001
+0x00000001
+0x00000031
+rlc a (carry clear)
 0x00000001
 0x00000081
 0x00000032
 EOF
 RUN
 
-NAME=op: mov a, imm
+NAME=8051 MOV immediate and direct destinations
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e mov a, imm
 wx 7420
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000001
-0x00000020
-EOF
-RUN
 
-NAME=op: mov direct, imm
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e mov direct, imm
+s 0; w0 0x10000; ar0; aei
 wx 752021
 wx 3040 @_idata+0x20
 aes
 ar pc; ar psw;
 p8 2 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000003
-0x00000000
-2140
-EOF
-RUN
 
-NAME=op: mov @Ri imm
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e mov @Ri imm
+s 0; w0 0x10000; ar0; aei
 wx 7720
 wx 3040 @_idata+0x20
 ar r1=0x21
 aes
 ar pc; ar psw;
 p8 2 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000000
-3020
-EOF
-RUN
 
-NAME=op: mov Rn, imm
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e mov Rn, imm
+s 0; w0 0x10000; ar0; aei
 wx 7f20
 aes
 ar pc; ar psw; ar r7
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000000
-0x00000020
-EOF
-RUN
 
-NAME=op: mov direct, direct
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e mov direct, direct
+s 0; w0 0x10000; ar0; aei
 wx 852021
 wx 3040 @_idata+0x20
 aes
 ar pc; ar psw;
 p8 2 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000003
-0x00000000
-3030
-EOF
-RUN
 
-NAME=op: mov direct, @Ri
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e mov direct, @Ri
+s 0; w0 0x10000; ar0; aei
 wx 8720
 wx 3040 @_idata+0x20
 ar r1=0x21
 aes
 ar pc; ar psw;
 p8 2 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000000
-4040
-EOF
-RUN
 
-NAME=op: mov direct, Rn
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e mov direct, Rn
+s 0; w0 0x10000; ar0; aei
 wx 8f20
 wx 3040 @_idata+0x20
 ar r7=0x21
 aes
 ar pc; ar psw;
 p8 2 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000000
-2140
-EOF
-RUN
 
-NAME=op: mov dptr, imm
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e mov dptr, imm
+s 0; w0 0x10000; ar0; aei
 wx 902010
 aes
 ar pc; ar psw; ar dptr
 EOF
 EXPECT=<<EOF
+mov a, imm
+0x00000002
+0x00000001
+0x00000020
+mov direct, imm
+0x00000003
+0x00000000
+2140
+mov @Ri imm
+0x00000002
+0x00000000
+3020
+mov Rn, imm
+0x00000002
+0x00000000
+0x00000020
+mov direct, direct
+0x00000003
+0x00000000
+3030
+mov direct, @Ri
+0x00000002
+0x00000000
+4040
+mov direct, Rn
+0x00000002
+0x00000000
+2140
+mov dptr, imm
 0x00000003
 0x00000000
 0x00002010
 EOF
 RUN
 
-NAME=op: mov bit, c
+NAME=8051 MOV bit and register destinations
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e mov bit, c
 wx d39203c39204
 wx f0 @_idata+0x20
 ar c=1
 aes 4
 ar pc; ar psw
 pB 1 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000006
-0x00000000
-11101000
-EOF
-RUN
 
-NAME=op: mov c, bit
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e mov c, bit
+s 0; w0 0x10000; ar0; aei
 wx a203
 wx 08 @_idata+0x20
 aes
 ar pc; ar psw
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000080
-EOF
-RUN
 
-NAME=op: mov @Ri direct
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e mov @Ri direct
+s 0; w0 0x10000; ar0; aei
 wx a720
 wx 3040 @_idata+0x20
 ar r1=0x21
 aes
 ar pc; ar psw;
 p8 2 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000000
-3030
-EOF
-RUN
 
-NAME=op: mov Rn, direct
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e mov Rn, direct
+s 0; w0 0x10000; ar0; aei
 wx af20
 wx 3040 @_idata+0x20
 ar r7=0x21
 aes
 ar pc; ar psw; ar r7
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000000
-0x00000030
-EOF
-RUN
 
-NAME=op: mov a, direct
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e mov a, direct
+s 0; w0 0x10000; ar0; aei
 wx e521
 wx 3040 @_idata+0x20
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000001
-0x00000040
-EOF
-RUN
 
-NAME=op: mov a, @Ri
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e mov a, @Ri
+s 0; w0 0x10000; ar0; aei
 wx e7
 wx 3040 @_idata+0x20
 ar r1=0x21
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x00000040
-EOF
-RUN
 
-NAME=op: mov a, Rn
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e mov a, Rn
+s 0; w0 0x10000; ar0; aei
 wx ef
 ar r7=0x20
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x00000020
-EOF
-RUN
 
-NAME=op: mov direct, a
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e mov direct, a
+s 0; w0 0x10000; ar0; aei
 wx f520
 wx 3040 @_idata+0x20
 ar a=0x21
 aes
 ar pc; ar psw;
 p8 2 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000000
-2140
-EOF
-RUN
 
-NAME=op: mov @Ri, a
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e mov @Ri, a
+s 0; w0 0x10000; ar0; aei
 wx f7
 wx 3040 @_idata+0x20
 ar a=0x20
@@ -1884,68 +1479,80 @@ ar r1=0x21
 aes
 ar pc; ar psw;
 p8 2 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000000
-3020
-EOF
-RUN
 
-NAME=op: mov Rn, a
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e mov Rn, a
+s 0; w0 0x10000; ar0; aei
 wx ff
 ar a=0x20
 aes
 ar pc; ar psw; ar r7
 EOF
 EXPECT=<<EOF
+mov bit, c
+0x00000006
+0x00000000
+11101000
+mov c, bit
+0x00000002
+0x00000080
+mov @Ri direct
+0x00000002
+0x00000000
+3030
+mov Rn, direct
+0x00000002
+0x00000000
+0x00000030
+mov a, direct
+0x00000002
+0x00000001
+0x00000040
+mov a, @Ri
+0x00000001
+0x00000001
+0x00000040
+mov a, Rn
+0x00000001
+0x00000001
+0x00000020
+mov direct, a
+0x00000002
+0x00000000
+2140
+mov @Ri, a
+0x00000001
+0x00000000
+3020
+mov Rn, a
 0x00000001
 0x00000000
 0x00000020
 EOF
 RUN
 
-NAME=op: movx a, @dptr
+NAME=8051 external data and code loads and stores
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e movx a, @dptr
 wx e0
 wx 10 @_xdata+0x100
 ar dptr=0x100
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x00000010
-EOF
-RUN
 
-NAME=op: movx a, @Ri
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e movx a, @Ri
+s 0; w0 0x10000; ar0; aei
 wx e3
 wx 3040 @_xdata+0x020
 ar r1=0x21
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x00000040
-EOF
-RUN
 
-NAME=op: movx @dptr, a
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e movx @dptr, a
+s 0; w0 0x10000; ar0; aei
 wx f0
 wx 10 @_xdata+0x100
 ar dptr=0x100
@@ -1953,18 +1560,9 @@ ar a=0x20
 aes
 ar pc; ar psw;
 p8 1 @_xdata+0x100
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000000
-20
-EOF
-RUN
 
-NAME=op: movx @Ri, a
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e movx @Ri, a
+s 0; w0 0x10000; ar0; aei
 wx f3
 wx 10 @_xdata+0x010
 ar r1=0x10
@@ -1972,35 +1570,17 @@ ar a=0x20
 aes
 ar pc; ar psw;
 p8 1 @_xdata+0x010
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000000
-20
-EOF
-RUN
 
-NAME=op: movc a, @a+pc
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e movc a, @a+pc
+s 0; w0 0x10000; ar0; aei
 wx 83
 wx 10 @0xf1
 ar a=0xf0
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x00000010
-EOF
-RUN
 
-NAME=op: movc a, @a+dptr
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e movc a, @a+dptr
+s 0; w0 0x10000; ar0; aei
 wx 93
 wx 10 @0x100
 ar a=1
@@ -2009,51 +1589,56 @@ aes
 ar pc; ar psw; ar a
 EOF
 EXPECT=<<EOF
+movx a, @dptr
+0x00000001
+0x00000001
+0x00000010
+movx a, @Ri
+0x00000001
+0x00000001
+0x00000040
+movx @dptr, a
+0x00000001
+0x00000000
+20
+movx @Ri, a
+0x00000001
+0x00000000
+20
+movc a, @a+pc
+0x00000001
+0x00000001
+0x00000010
+movc a, @a+dptr
 0x00000001
 0x00000001
 0x00000010
 EOF
 RUN
 
-NAME=op: swap a
+NAME=8051 exchange and swap
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e swap a
 wx c4
 ar a=0x31
 aes
 ar pc; ar psw; ar a
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x00000013
-EOF
-RUN
 
-NAME=op: xch a, direct
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e xch a, direct
+s 0; w0 0x10000; ar0; aei
 wx c521
 wx 3040 @_idata+0x20
 ar a=0x20
 aes
 ar pc; ar psw; ar a
 p8 2 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000002
-0x00000001
-0x00000040
-3020
-EOF
-RUN
 
-NAME=op: xch a, @Ri
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e xch a, @Ri
+s 0; w0 0x10000; ar0; aei
 wx c7
 wx 3040 @_idata+0x20
 ar r1=0x21
@@ -2061,37 +1646,17 @@ ar a=0x20
 aes
 ar pc; ar psw; ar a
 p8 2 @_idata+0x20
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x00000040
-3020
-EOF
-RUN
 
-NAME=op: xch a, Rn
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e xch a, Rn
+s 0; w0 0x10000; ar0; aei
 wx cf
 ar r7=0x40
 ar a=0x20
 aes
 ar pc; ar psw; ar a; ar r7
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x00000040
-0x00000020
-EOF
-RUN
 
-NAME=op: xchd a, @Ri
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e xchd a, @Ri
+s 0; w0 0x10000; ar0; aei
 wx d7
 wx 34 @_idata+0x20
 ar r1=0x20
@@ -2101,6 +1666,26 @@ ar pc; ar psw; ar a
 p8 1 @_idata+0x20
 EOF
 EXPECT=<<EOF
+swap a
+0x00000001
+0x00000001
+0x00000013
+xch a, direct
+0x00000002
+0x00000001
+0x00000040
+3020
+xch a, @Ri
+0x00000001
+0x00000001
+0x00000040
+3020
+xch a, Rn
+0x00000001
+0x00000001
+0x00000040
+0x00000020
+xchd a, @Ri
 0x00000001
 0x00000001
 0x00000054
@@ -2108,44 +1693,29 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=op: addc a, imm with carry in and 0xff operand
+NAME=8051 ADDC carry-in edge cases
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e addc a, imm with carry in and 0xff operand
 wx 34ff
 ar a=1
 ar c=1
 aes
 ar a; ar c; ar ac
-EOF
-EXPECT=<<EOF
-0x00000001
-0x00000001
-0x00000001
-EOF
-RUN
 
-NAME=op: addc a, imm sets OV from the carry in
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e addc a, imm sets OV from the carry in
+s 0; w0 0x10000; ar0; aei
 wx 347f
 ar a=0
 ar c=1
 aes
 ar a; ar ov; ar c
-EOF
-EXPECT=<<EOF
-0x00000080
-0x00000001
-0x00000000
-EOF
-RUN
 
-NAME=op: addc a, imm keeps OV clear when the carry in cancels it
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e addc a, imm keeps OV clear when the carry in cancels it
+s 0; w0 0x10000; ar0; aei
 wx 34ff
 ar a=0x80
 ar c=1
@@ -2153,68 +1723,52 @@ aes
 ar a; ar ov; ar c
 EOF
 EXPECT=<<EOF
+addc a, imm with carry in and 0xff operand
+0x00000001
+0x00000001
+0x00000001
+addc a, imm sets OV from the carry in
+0x00000080
+0x00000001
+0x00000000
+addc a, imm keeps OV clear when the carry in cancels it
 0x00000080
 0x00000000
 0x00000001
 EOF
 RUN
 
-NAME=op: subb a, imm reports OV on a signed underflow
+NAME=8051 SUBB borrow-in edge cases
 FILE=malloc://0x10000
 CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+e asm.arch=8051
+e asm.bits=8
+aei
+'?e subb a, imm reports OV on a signed underflow
 wx 9480
 ar a=0x10
 ar c=0
 aes
 ar a; ar ov; ar c
-EOF
-EXPECT=<<EOF
-0x00000090
-0x00000001
-0x00000001
-EOF
-RUN
 
-NAME=op: subb a, imm sets AC on a borrow from bit 3
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e subb a, imm sets AC on a borrow from bit 3
+s 0; w0 0x10000; ar0; aei
 wx 9401
 ar a=0x10
 ar c=0
 aes
 ar a; ar ac; ar c
-EOF
-EXPECT=<<EOF
-0x0000000f
-0x00000001
-0x00000000
-EOF
-RUN
 
-NAME=op: subb a, imm manual example 0xc9 - 0x54 - 1
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e subb a, imm manual example 0xc9 - 0x54 - 1
+s 0; w0 0x10000; ar0; aei
 wx 9454
 ar a=0xc9
 ar c=1
 aes
 ar a; ar c; ar ac; ar ov
-EOF
-EXPECT=<<EOF
-0x00000074
-0x00000000
-0x00000000
-0x00000001
-EOF
-RUN
 
-NAME=op: subb a, imm with carry in and 0xff operand
-FILE=malloc://0x10000
-CMDS=<<EOF
-e asm.arch=8051;e asm.bits=8; aei
+'?e subb a, imm with carry in and 0xff operand
+s 0; w0 0x10000; ar0; aei
 wx 94ff
 ar a=0x19
 ar c=1
@@ -2222,6 +1776,20 @@ aes
 ar a; ar c; ar ac
 EOF
 EXPECT=<<EOF
+subb a, imm reports OV on a signed underflow
+0x00000090
+0x00000001
+0x00000001
+subb a, imm sets AC on a borrow from bit 3
+0x0000000f
+0x00000001
+0x00000000
+subb a, imm manual example 0xc9 - 0x54 - 1
+0x00000074
+0x00000000
+0x00000000
+0x00000001
+subb a, imm with carry in and 0xff operand
 0x00000019
 0x00000001
 0x00000001

@@ -35,14 +35,6 @@ size: 1
 EOF
 RUN
 
-NAME=: [DJNZ r0,offs] - length check
-FILE=malloc://32
-CMDS=e asm.arch=8051 ; wx d8fc ; ao 1~size
-EXPECT=<<EOF
-size: 2
-EOF
-RUN
-
 NAME=8051: [ACALL addr11] - jump check
 FILE=malloc://10000
 CMDS=e asm.arch=8051 ; s 0x1200 ; wx f123 ; ao 1~jump

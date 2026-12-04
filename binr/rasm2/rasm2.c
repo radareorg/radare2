@@ -1,10 +1,13 @@
 /* radare - LGPL - Copyright 2009-2020 - pancake */
 
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include <r_main.h>
 #include "../../libr/util/sys_exec.h"
 
 #if __linux__
-#include <linux/memfd.h>
+#include <sys/mman.h>
 #include <sys/syscall.h>
 #endif
 

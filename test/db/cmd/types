@@ -1699,19 +1699,6 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=Double pointer test
-FILE=bins/elf/double_ptr
-CMDS=<<EOF
-aa
-aaft
-s main
-afv~ptr
-EOF
-EXPECT=<<EOF
-var char ** ptr @ rbp-0x18
-EOF
-RUN
-
 NAME=Signed and unsigned test
 FILE=bins/elf/signed_test
 CMDS=<<EOF

@@ -40,9 +40,7 @@ static int __write(RIO *io, RIODesc *fd, const ut8 *buf, int count) {
 	/* data base buffer */
 	if (is_in_base (riom->seek, riom->bfvm)) {
 		int n = riom->seek - riom->bfvm->base;
-		if (n > count) {
-			count = n;
-		}
+		count = R_MIN (count, (int)riom->bfvm->size - n);
 		memcpy (riom->bfvm->mem + n, buf, count);
 		riom->seek = R_MIN (count + riom->seek, riom->size);
 		return count;
@@ -50,9 +48,7 @@ static int __write(RIO *io, RIODesc *fd, const ut8 *buf, int count) {
 	/* screen buffer */
 	if (is_in_screen (riom->seek, riom->bfvm)) {
 		int n = riom->seek - riom->bfvm->screen;
-		if (n > count) {
-			count = riom->bfvm->screen_size - n;
-		}
+		count = R_MIN (count, riom->bfvm->screen_size - n);
 		memcpy (riom->bfvm->screen_buf + n, buf, count);
 		riom->seek = R_MIN (count + riom->seek, riom->size);
 		return count;
@@ -60,9 +56,7 @@ static int __write(RIO *io, RIODesc *fd, const ut8 *buf, int count) {
 	/* input buffer */
 	if (is_in_input (riom->seek, riom->bfvm)) {
 		int n = riom->seek - riom->bfvm->input;
-		if (n > count) {
-			count = riom->bfvm->input_size - n;
-		}
+		count = R_MIN (count, riom->bfvm->input_size - n);
 		memcpy (riom->bfvm->input_buf + n, buf, count);
 		riom->seek = R_MIN (count + riom->seek, riom->size);
 		return count;
@@ -90,9 +84,7 @@ static int __read(RIO *io, RIODesc *fd, ut8 *buf, int count) {
 	/* data base buffer */
 	if (is_in_base (riom->seek, riom->bfvm)) {
 		int n = riom->seek - riom->bfvm->base;
-		if (n > count) {
-			count = n;
-		}
+		count = R_MIN (count, (int)riom->bfvm->size - n);
 		memcpy (buf, riom->bfvm->mem + n, count);
 		riom->seek = R_MIN (count + riom->seek, riom->size);
 		return count;
@@ -100,9 +92,7 @@ static int __read(RIO *io, RIODesc *fd, ut8 *buf, int count) {
 	/* screen buffer */
 	if (is_in_screen (riom->seek, riom->bfvm)) {
 		int n = riom->seek - riom->bfvm->screen;
-		if (n > count) {
-			count = riom->bfvm->screen_size - n;
-		}
+		count = R_MIN (count, riom->bfvm->screen_size - n);
 		memcpy (buf, riom->bfvm->screen_buf + n, count);
 		riom->seek = R_MIN (count + riom->seek, riom->size);
 		return count;
@@ -110,9 +100,7 @@ static int __read(RIO *io, RIODesc *fd, ut8 *buf, int count) {
 	/* input buffer */
 	if (is_in_input (riom->seek, riom->bfvm)) {
 		int n = riom->seek - riom->bfvm->input;
-		if (n > count) {
-			count = riom->bfvm->input_size - n;
-		}
+		count = R_MIN (count, riom->bfvm->input_size - n);
 		memcpy (buf, riom->bfvm->input_buf + n, count);
 		riom->seek = R_MIN (count + riom->seek, riom->size);
 		return count;

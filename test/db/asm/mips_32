@@ -30,3 +30,21 @@ ad "ll t4, 8(a0)" 08008cc0
 ad "sc t4, 8(a0)" 08008ce0
 ad "slti a1, t5, -0x45bb" 45baa529
 ad "sltiu s7, a0, 0x2365" 6523972c
+ad "lwc1 f4, 0x7159(v1)" 597164c4 0x1000
+ad "swc1 f16, 0x6ce6(a1)" e66cb0e4 0x1000
+ad "ldc1 f20, -0x4c4e(t7)" b2b3f4d5 0x1000
+ad "sdc1 f5, 0x926(t0)" 260905f5 0x1000
+ad "lwc2 9, -0x39ea(a3)" 16c6e9c8 0x1000
+ad "beql t2, v1, 0x1044" 10004351 0x1000
+ad "bnel t1, t3, 0x1044" 10002b55 0x1000
+ad "blezl a0, 0x1044" 10008058 0x1000
+ad "bgtzl a0, 0x1044" 1000805c 0x1000
+ad "cache 0x1e, -0x23f6(s1)" 0adc3ebe 0x1000
+ad "pref 1, 0x3e30(t3)" 303e61cd 0x1000
+ad "teqi s0, 0xea63" 63ea0c06 0x1000
+ad "tgeiu s5, 3" 0300a906 0x1000
+ad "bltzl v0, 0x1014" 04004204 0x1000
+ad "bgezl v0, 0x1014" 04004304 0x1000
+ad "bltzall v1, 0x1014" 04007204 0x1000
+ad "bgezall v1, 0x1014" 04007304 0x1000
+ad "jalx 0x48d0" 34120074 0x1000

@@ -273,10 +273,8 @@ static int internal_r_io_nread_at(RIO *io, ut64 addr, ut8 *buf, int len) {
 		while (ret < len) {
 			const int n = r_io_bank_read_from_submap_at (io, io->bank,
 				addr + ret, buf + ret, len - ret);
-			if (n < 0) {
-				return ret > 0? ret: n;
-			}
-			if (!n) {
+			if (n <= 0) {
+				ret = ret > 0? ret: n;
 				break;
 			}
 			ret += n;
@@ -285,18 +283,12 @@ static int internal_r_io_nread_at(RIO *io, ut64 addr, ut8 *buf, int len) {
 		ret = r_io_pread_at (io, addr, buf, len);
 	}
 	if (io->cache.mode & R_PERM_R) {
-		int total = R_MAX (ret, 0);
 		const int cached = r_io_cache_nread_at (io, addr, buf, len);
-		total = R_MAX (total, cached);
-		while (total < len) {
-			const int next = r_io_cache_nread_at (io, addr + total, buf + total, len - total);
-			if (next < 1) {
-				break;
-			}
-			total += next;
+		if (cached > 0 && cached >= ret) {
+			return cached;
 		}
-		if (total > 0) {
-			ret = total;
+		if (ret > cached && ret < len) {
+			ret += r_io_cache_nread_at (io, addr + ret, buf + ret, len - ret);
 		}
 	}
 	return ret;

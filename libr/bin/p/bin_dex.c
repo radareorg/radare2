@@ -462,12 +462,14 @@ static void dex_parse_debug_item(RBinFile *bf, RBinDexClass *c, int MI, int MA, 
 	if (!debug_locals) {
 		return;
 	}
+	char *this_descriptor = NULL;
 	RList *debug_positions = r_list_newf ((RListFree)free);
 	RList *emitted_debug_locals = r_list_newf ((RListFree)free);
 
 	if (!(MA & R_DEX_METH_STATIC)) {
 		debug_locals[argReg].name = "this";
-		debug_locals[argReg].descriptor = r_str_newf ("%s;", class_name);
+		this_descriptor = r_str_newf ("%s;", class_name);
+		debug_locals[argReg].descriptor = this_descriptor;
 		debug_locals[argReg].startAddress = 0;
 		debug_locals[argReg].signature = NULL;
 		debug_locals[argReg].live = true;
@@ -763,6 +765,7 @@ beach:
 	r_list_free (emitted_debug_locals);
 	r_list_free (params);
 	free (debug_locals);
+	free (this_descriptor);
 }
 
 static Sdb *get_sdb(RBinFile *bf) {

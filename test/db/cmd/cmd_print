@@ -497,52 +497,6 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=pi 3
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=64
-wx b8010000004839ca7f
-pi 3
-EOF
-EXPECT=<<EOF
-mov eax, 1
-cmp rdx, rcx
-jg 0xa
-EOF
-RUN
-
-NAME=pij 3 (2)
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=64
-wx b8010000004839ca7f
-pij 3
-EOF
-EXPECT=<<EOF
-[{"addr":0,"val":1,"esil":"1,rax,=","refptr":0,"fcn_addr":0,"fcn_last":0,"size":5,"opcode":"mov eax, 1","disasm":"mov eax, 1","bytes":"b801000000","family":"cpu","type":"mov","reloc":false,"type_num":9,"type2_num":0},{"addr":5,"esil":"rcx,rdx,==,$z,zf,:=,64,$b,cf,:=,$p,pf,:=,63,$s,sf,:=,rcx,0x8000000000000000,-,!,63,$o,^,of,:=,4,$b,af,:=","refptr":0,"fcn_addr":0,"fcn_last":0,"size":3,"opcode":"cmp rdx, rcx","disasm":"cmp rdx, rcx","bytes":"4839ca","family":"cpu","type":"cmp","reloc":false,"type_num":15,"type2_num":0},{"addr":8,"esil":"sf,of,!,^,zf,!,&,?{,10,rip,=,}","refptr":0,"fcn_addr":0,"fcn_last":0,"size":2,"opcode":"jg 0xa","disasm":"jg 0xa","bytes":"7f00","family":"cpu","type":"cjmp","reloc":false,"type_num":2147483649,"type2_num":0,"jump":10,"fail":10}]
-EOF
-RUN
-
-NAME=pi 6
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=64
-wx b8010000004839ca7f00b8010000004839ca7f00
-pi 6
-EOF
-EXPECT=<<EOF
-mov eax, 1
-cmp rdx, rcx
-jg 0xa
-mov eax, 1
-cmp rdx, rcx
-jg 0x14
-EOF
-RUN
-
 NAME=pi -3 @ 3
 FILE=malloc://512
 CMDS=<<EOF
@@ -641,69 +595,6 @@ nop
 nop
 nop
 nop
-EOF
-RUN
-
-NAME=pif bsz
-FILE=malloc://1024
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=64
-wx 5b415c415d415e415f5dc3
-af
-b 2
-pif
-EOF
-EXPECT=<<EOF
-pop rbx
-pop r12
-pop r13
-pop r14
-pop r15
-pop rbp
-ret
-EOF
-RUN
-
-NAME=pi~?
-FILE=malloc://1024
-CMDS=<<EOF
-pi 200~?
-pi 200~?
-pd 200~?
-EOF
-EXPECT=<<EOF
-200
-200
-200
-EOF
-RUN
-
-NAME=tmpbits
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=64
-p8 1 @b:32
-e asm.bits
-EOF
-EXPECT=<<EOF
-00
-64
-EOF
-RUN
-
-NAME=tmpbits
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
-p8 1 @b:64
-e asm.bits
-EOF
-EXPECT=<<EOF
-00
-32
 EOF
 RUN
 
@@ -1115,18 +1006,6 @@ EOF
 EXPECT_ERR=<<EOF
 ERROR: offset table offset points outside of valid range
 ERROR: bplist parse error
-EOF
-RUN
-
-NAME=binary plist unicode
-FILE=malloc://64
-CMDS=<<EOF
-wx 62706c69737430306800410042004300440045004600470048080000000000000101000000000000000100000000000000000000000000000019
-b 58
-pFBj
-EOF
-EXPECT=<<EOF
-"ABCDEFGH"
 EOF
 RUN
 

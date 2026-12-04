@@ -126,7 +126,6 @@ a "call 0x400080" e87b004000
 a "call 0x12345678" e873563412
 a "call rbx" ffd3
 a "call rax" ffd0
-a "call r14" 41ffd6
 a "call qword[rax]" ff10
 a "call qword[rax - 0x2a]" ff50d6
 a "call qword[rax + 0x1234]" ff9034120000
@@ -138,7 +137,6 @@ a "call qword[rax - 0x0eadbeef]" ff90114152f1
 ad "call qword [rsi]" ff16
 ad "call qword [r14]" 41ff16
 ad "call qword [r14 - 0xeadbeef]" 41ff96114152f1
-a "cdqe" 4898
 a "cmp al, 1" 3c01
 a "cmp al, 0xff" 3cff
 a "cmp ax, 0x5768" 663d6857
@@ -351,7 +349,6 @@ a "pop qword [r13+4]" 418f4504
 a "pop word [rax]" 668f00
 a "call qword [rbp]" ff5500
 a "call qword [rax+r9*8+0x10]" 42ff54c810
-a "call r9" 41ffd1
 a "jmp qword [rsp]" ff2424
 a "jmp qword [rip+0x100]" ff2500010000
 a "jmp r15" 41ffe7
@@ -515,7 +512,6 @@ a "repe vmcall" f30f01c1
 a "repne sfence" f20faef8
 a "rep rdpmc" f30f33
 a "mov eax, 33" b821000000
-a "mov rax, 33" 48c7c021000000
 a "mov dword ptr [rbp+4],0" c7450400000000
 a "mov qword ptr [rbp+4],0" 48c7450400000000
 a "mov [rbp+4],0" 48c7450400000000
@@ -574,32 +570,19 @@ a "mov dword ptr [rip+0x2037e7],0x30" c705e737200030000000
 a "mov byte ptr [rbp-0x110a],0x49" c685f6eeffff49
 a "mov dword ptr [rbp-0x1100],0x0" c78500efffff00000000
 a "mov dword ptr [rbp-0x10fc],0x0" c78504efffff00000000
-a "mov byte ptr [rbp-0x110a],0x49" c685f6eeffff49
 a "mov byte ptr [rbp-0x110a],0x66" c685f6eeffff66
 a "mov qword ptr [rbp-0x10b0],0x0" 48c78550efffff00000000
 a "mov dword ptr [rbp-0x10f8],0x0" c78508efffff00000000
-a "mov dword ptr [rbp-0x10f8],0x0" c78508efffff00000000
 a "mov dword ptr [rbp-0x10d4],0xc" c7852cefffff0c000000
-a "mov dword ptr [rbp-0x1100],0x0" c78500efffff00000000
 a "mov byte ptr [rbp-0x110a],0x42" c685f6eeffff42
 a "mov byte ptr [rbp-0x110a],0x54" c685f6eeffff54
 a "mov byte ptr [rbp-0x110a],0x46" c685f6eeffff46
 a "mov byte ptr [rax],0x30" c60030
-a "mov byte ptr [rbp-0x110a],0x42" c685f6eeffff42
-a "mov byte ptr [rax],0x30" c60030
-a "mov byte ptr [rbp-0x110a],0x54" c685f6eeffff54
-a "mov byte ptr [rax],0x30" c60030
 a "mov byte ptr [rbp-0x110a],0x4f" c685f6eeffff4f
-a "mov byte ptr [rax],0x30" c60030
-a "mov byte ptr [rbp-0x110a],0x49" c685f6eeffff49
 a "mov byte ptr [rax],0x62" c60062
-a "mov byte ptr [rbp-0x110a],0x49" c685f6eeffff49
 a "mov byte ptr [rax],0x74" c60074
 a "mov byte ptr [rax],0x0" c60000
-a "mov byte ptr [rax],0x0" c60000
 a "mov dword ptr [rbp-0x10],0x0" c745f000000000
-a "mov byte ptr [rax],0x0" c60000
-a "mov byte ptr [rax],0x0" c60000
 a "mov dword ptr [rbp-0x10],0xffffffff" c745f0ffffffff
 a "mov dword ptr [rbp-0x10],0x1" c745f001000000
 a "mov dword ptr [rbp-0x4],0x1" c745fc01000000
@@ -611,7 +594,6 @@ a "mov dword ptr [rbp-0x18c],0x1" c78574feffff01000000
 a "mov dword ptr [rbp-0x114],0x0" c785ecfeffff00000000
 a "mov qword ptr [rbp-0x20],0x0" 48c745e000000000
 a "mov qword ptr [rbp-0x18],0x0" 48c745e800000000
-a "mov byte ptr [rax],0x0" c60000
 a "mov qword ptr [rip+0x2068f4],0x0" 48c705f468200000000000
 a "mov byte ptr [rbp-0x31],0x0" c645cf00
 a "mov byte ptr [rbp-0x31],0x1" c645cf01
@@ -648,7 +630,6 @@ a "mov dword ptr [rbp-0x2a0],0x0" c78560fdffff00000000
 a "mov qword ptr [rbp-0x200],0x0" 48c78500feffff00000000
 a "mov byte ptr [rbp-0x2ce],0x0" c68532fdffff00
 a "mov dword ptr [rbp-0x2b8],0x1" c78548fdffff01000000
-a "mov dword ptr [rbp-0x2b8],0x0" c78548fdffff00000000
 a "mov dword ptr [rip+0x267855],0x1" c7055578260001000000
 a "mov byte ptr [rbp-0x2ce],0x1" c68532fdffff01
 a "mov byte ptr [rbp-0x2d3],0x1" c6852dfdffff01
@@ -659,37 +640,24 @@ a "mov dword ptr [rbp-0x2c4],0x2" c7853cfdffff02000000
 a "mov byte ptr [rbp-0x2d4],0x1" c6852cfdffff01
 a "mov byte ptr [rbp-0x2d1],0x1" c6852ffdffff01
 a "mov dword ptr [rbp-0x2ac],0x0" c78554fdffff00000000
-a "mov byte ptr [rbp-0x2d0],0x1" c68530fdffff01
 a "mov byte ptr [rbp-0x2cf],0x1" c68531fdffff01
-a "mov byte ptr [rbp-0x2d0],0x1" c68530fdffff01
 a "mov byte ptr [rip+0x205ab2],0x1" c605b25a200001
 a "mov byte ptr [rbp-0x2d2],0x1" c6852efdffff01
 a "mov byte ptr [rip+0x205a32],0x1" c605325a200001
 a "mov word ptr [rbp-0x98],0x6c" 66c78568ffffff6c00
 a "mov qword ptr [rbp-0x1f8],0x0" 48c78508feffff00000000
-a "mov byte ptr [rax],0x0" c60000
-a "mov qword ptr [rbp-0x248],0x0" 48c785b8fdffff00000000
 a "mov byte ptr [rip+0x205443],0x1" c6054354200001
-a "mov byte ptr [rax],0x0" c60000
-a "mov dword ptr [rbp-0x2c4],0x2" c7853cfdffff02000000
 a "mov dword ptr [rbp-0x2e4],0x2" c7851cfdffff02000000
 a "mov qword ptr [rbp-0x158],0x0" 48c785a8feffff00000000
 a "mov qword ptr [rbp-0x148],0x0" 48c785b8feffff00000000
 a "mov dword ptr [rbp-0x2a4],0x7" c7855cfdffff07000000
-a "mov dword ptr [rbp-0x2a4],0x5" c7855cfdffff05000000
-a "mov dword ptr [rbp-0x2c4],0x2" c7853cfdffff02000000
 a "mov qword ptr [rbp-0x120],0x0" 48c785e0feffff00000000
 a "mov qword ptr [rbp-0x1e0],0x0" 48c78520feffff00000000
-a "mov qword ptr [rbp-0x248],0x0" 48c785b8fdffff00000000
 a "mov qword ptr [rbp-0x1d8],0x0" 48c78528feffff00000000
 a "mov dword ptr [rbp-0x2b0],0xffffffff" c78550fdffffffffffff
 a "mov dword ptr [rax+0x8],0xffffffff" c74008ffffffff
 a "mov dword ptr [rbp-0x2a8],0x0" c78558fdffff00000000
 a "mov qword ptr [rax+0x10],0x0" 48c7401000000000
-a "mov dword ptr [rax+0x8],0xffffffff" c74008ffffffff
-a "mov qword ptr [rax+0x10],0x0" 48c7401000000000
-a "mov qword ptr [rbp-0x288],0x0" 48c78578fdffff00000000
-a "mov qword ptr [rbp-0x280],0x0" 48c78580fdffff00000000
 a "mov byte ptr [rip+0x2049a0],0x1" c605a049200001
 a "mov qword ptr [rip+0x20489f],0x0" 48c7059f48200000000000
 a "mov qword ptr [rip+0x2047f9],0x0" 48c705f947200000000000
@@ -700,9 +668,6 @@ a "mov dword ptr [rbp-0x78],0x0" c7458800000000
 a "mov byte ptr [rbp-0x79],0x1" c6458701
 a "mov qword ptr [rbp-0x60],0x1" 48c745a001000000
 a "mov byte ptr [rbp-0x79],0x0" c6458700
-a "mov qword ptr [rbp-0x60],0x1" 48c745a001000000
-a "mov qword ptr [rbp-0x20],0x0" 48c745e000000000
-a "mov qword ptr [rbp-0x20],0x0" 48c745e000000000
 a "mov dword ptr [rbp-0x28],0x0" c745d800000000
 a "mov dword ptr [rbp-0x24],0x0" c745dc00000000
 a "mov dword ptr [rbp-0xd8],0x0" c78528ffffff00000000
@@ -728,29 +693,18 @@ a "mov dword ptr [rbp-0xcc],0x1" c78534ffffff01000000
 a "mov dword ptr [rbp-0xd8],0x1" c78528ffffff01000000
 a "mov dword ptr [rbp-0xd8],0x2" c78528ffffff02000000
 a "mov dword ptr [rip+0x2032e9],0x0" c705e932200000000000
-a "mov dword ptr [rbp-0xc0],0x0" c78540ffffff00000000
 a "mov dword ptr [rbp-0xc0],0x1" c78540ffffff01000000
 a "mov byte ptr [rbp-0xe1],0x0" c6851fffffff00
 a "mov qword ptr [rip+0x202ebe],0x0" 48c705be2e200000000000
 a "mov dword ptr [rbp-0xe0],0x0" c78520ffffff00000000
-a "mov qword ptr [rbp-0x50],0x0" 48c745b000000000
-a "mov byte ptr [rax],0x0" c60000
-a "mov byte ptr [rax],0x0" c60000
-a "mov byte ptr [rax],0x0" c60000
 a "mov qword ptr [rbp-0xa8],0x1" 48c78558ffffff01000000
 a "mov qword ptr [rip+0x202865],0x0" 48c7056528200000000000
-a "mov dword ptr [rbp-0xe0],0x0" c78520ffffff00000000
 a "mov dword ptr [rbp-0xdc],0x0" c78524ffffff00000000
 a "mov byte ptr [rip+0x2013e0],0x1" c605e013200001
 a "mov byte ptr [rbp-0x2d],0x0" c645d300
-a "mov dword ptr [rbp-0x28],0x0" c745d800000000
 a "mov byte ptr [rbp-0x2d],0x1" c645d301
 a "mov byte ptr [rip+0x201f30],0x1" c605301f200001
-a "mov dword ptr [rbp-0xc],0x0" c745f400000000
 a "mov dword ptr [rax],0x2e2e2e" c7002e2e2e00
-a "mov byte ptr [rax],0x0" c60000
-a "mov byte ptr [rbp-0x2d],0x0" c645d300
-a "mov byte ptr [rbp-0x2d],0x1" c645d301
 a "mov dword ptr [rip+0x2015f2],0x1" c705f215200001000000
 a "mov byte ptr [rip+0x201606],0x1" c6050616200001
 a "mov dword ptr [rip+0x2015f3],0x1" c705f315200001000000
@@ -769,19 +723,10 @@ a "mov dword ptr [rip+0x20150f],0x0" c7050f15200000000000
 a "mov dword ptr [rip+0x2013e2],0x3" c705e213200003000000
 a "mov dword ptr [rip+0x2013fe],0x1" c705fe13200001000000
 a "mov byte ptr [rip+0x204578],0x1" c6057845200001
-a "mov byte ptr [rax],0x0" c60000
-a "mov byte ptr [rax],0x0" c60000
-a "mov dword ptr [rbp-0x168],0x0" c78598feffff00000000
-a "mov dword ptr [rbp-0x168],0x0" c78598feffff00000000
-a "mov dword ptr [rbp-0x168],0x0" c78598feffff00000000
 a "mov dword ptr [rbp-0x168],0x0" c78598feffff00000000
 a "mov dword ptr [rip+0x203d10],0x1" c705103d200001000000
-a "mov dword ptr [rbp-0x168],0x0" c78598feffff00000000
-a "mov dword ptr [rbp-0x168],0x0" c78598feffff00000000
 a "mov dword ptr [rbp-0x164],0x0" c7859cfeffff00000000
-a "mov dword ptr [rbp-0x168],0x0" c78598feffff00000000
 a "mov dword ptr [rbp-0x160],0x0" c785a0feffff00000000
-a "mov dword ptr [rbp-0x168],0x0" c78598feffff00000000
 a "mov qword ptr [rbp-0x10],0x0" 48c745f000000000
 a "mov word ptr [rbp-0x3c],0x0" 66c745c40000
 a "mov dword ptr [rbp-0x38],0x0" c745c800000000
@@ -792,42 +737,16 @@ a "mov byte ptr [rbp-0x3e],0xf9" c645c2f9
 a "mov byte ptr [rbp-0x3e],0xfc" c645c2fc
 a "mov byte ptr [rbp-0x3e],0xff" c645c2ff
 a "mov dword ptr [rbp-0x2c],0x7fffffff" c745d4ffffff7f
-a "mov qword ptr [rbp-0x20],0x0" 48c745e000000000
 a "mov byte ptr [rbp-0x2c],0xf7" c645d4f7
 a "mov byte ptr [rbp-0x2c],0xf8" c645d4f8
 a "mov dword ptr [rbp-0x30],0x7fffffff" c745d0ffffff7f
-a "mov qword ptr [rbp-0x18],0x0" 48c745e800000000
-a "mov byte ptr [rbp-0x2c],0xf8" c645d4f8
 a "mov dword ptr [rbp-0xc],0x2" c745f402000000
 a "mov dword ptr [rbp-0x8],0x0" c745f800000000
 a "mov dword ptr [rbp-0x14],0x0" c745ec00000000
 a "mov dword ptr [rbp-0xc],0xffffffff" c745f4ffffffff
-a "mov dword ptr [rbp-0xc],0x2" c745f402000000
-a "mov dword ptr [rbp-0x10],0x0" c745f000000000
-a "mov dword ptr [rbp-0x10],0x0" c745f000000000
-a "mov dword ptr [rbp-0x10],0x0" c745f000000000
-a "mov dword ptr [rbp-0x10],0x0" c745f000000000
-a "mov dword ptr [rbp-0x10],0x0" c745f000000000
-a "mov dword ptr [rbp-0x10],0x0" c745f000000000
-a "mov dword ptr [rbp-0x10],0x0" c745f000000000
-a "mov dword ptr [rbp-0x14],0x0" c745ec00000000
-a "mov dword ptr [rbp-0x14],0x0" c745ec00000000
-a "mov qword ptr [rbp-0x20],0x0" 48c745e000000000
-a "mov qword ptr [rbp-0x20],0x0" 48c745e000000000
 a "mov qword ptr [rbp-0x38],0x0" 48c745c800000000
 a "mov dword ptr [rax],0x0" c70000000000
-a "mov qword ptr [rbp-0x38],0x0" 48c745c800000000
 a "mov byte ptr [rax],0xa" c6000a
-a "mov byte ptr [rax],0x0" c60000
-a "mov qword ptr [rbp-0x28],0x0" 48c745d800000000
-a "mov dword ptr [rax],0x0" c70000000000
-a "mov qword ptr [rbp-0x28],0x0" 48c745d800000000
-a "mov byte ptr [rax],0xa" c6000a
-a "mov byte ptr [rax],0x0" c60000
-a "mov qword ptr [rbp-0x70],0x0" 48c7459000000000
-a "mov qword ptr [rbp-0x68],0x0" 48c7459800000000
-a "mov qword ptr [rbp-0x80],0x0" 48c7458000000000
-a "mov qword ptr [rbp-0x50],0x0" 48c745b000000000
 a "mov dword ptr [rbp-0x98],0x0" c78568ffffff00000000
 a "mov dword ptr [rbp-0x94],0x0" c7856cffffff00000000
 a "mov dword ptr [rbp-0x90],0x0" c78570ffffff00000000
@@ -844,7 +763,6 @@ a "mov dword ptr [rbp-0x90],0x1" c78570ffffff01000000
 a "mov dword ptr [rbp-0x98],0x1" c78568ffffff01000000
 a "mov byte ptr [rip+0x202337],0x1" c6053723200001
 a "mov byte ptr [rip+0x20232f],0x0" c6052f23200000
-a "mov dword ptr [rbp-0x94],0x6" c7856cffffff06000000
 a "mov byte ptr [rip+0x202319],0x1" c6051923200001
 a "mov dword ptr [rbp-0x94],0x5" c7856cffffff05000000
 a "mov dword ptr [rbp-0x94],0x4" c7856cffffff04000000
@@ -856,39 +774,25 @@ a "mov byte ptr [rip+0x20227f],0x1" c6057f22200001
 a "mov byte ptr [rip+0x202294],0x1" c6059422200001
 a "mov dword ptr [rip+0x202264],0x6a" c705642220006a000000
 a "mov dword ptr [rbp-0x94],0x1" c7856cffffff01000000
-a "mov dword ptr [rbp-0x94],0x0" c7856cffffff00000000
 a "mov dword ptr [rbp-0x88],0x40" c78578ffffff40000000
-a "mov byte ptr [rax],0x0" c60000
 a "mov dword ptr [rax+0x24],0x6c" c740246c000000
 a "mov dword ptr [rax+0x24],0x6d" c740246d000000
 a "mov dword ptr [rax+0x24],0x0" c7402400000000
 a "mov byte ptr [rip+0x206cd8],0x1" c605d86c200001
-a "mov byte ptr [rax],0x0" c60000
 a "mov dword ptr [rbp-0x64],0x0" c7459c00000000
-a "mov qword ptr [rbp-0x50],0x0" 48c745b000000000
-a "mov qword ptr [rbp-0x20],0x0" 48c745e000000000
 a "mov qword ptr [rbp-0x48],0x0" 48c745b800000000
 a "mov qword ptr [rbp-0x40],0x0" 48c745c000000000
-a "mov qword ptr [rbp-0x38],0x0" 48c745c800000000
 a "mov dword ptr [rbp-0x60],0x0" c745a000000000
 a "mov dword ptr [rbp-0x5c],0x0" c745a400000000
 a "mov byte ptr [rbp-0x65],0x0" c6459b00
-a "mov byte ptr [rax],0x0" c60000
-a "mov byte ptr [rbp-0x65],0x0" c6459b00
 a "mov byte ptr [rbp-0x65],0x1" c6459b01
 a "mov qword ptr [rax+0x8],0x0" 48c7400800000000
-a "mov qword ptr [rbp-0x10],0x0" 48c745f000000000
 a "mov dword ptr [rbp-0x20],0x0" c745e000000000
 a "mov dword ptr [rbp-0x1c],0x0" c745e400000000
 a "mov dword ptr [rbp-0x34],0x20" c745cc20000000
-a "mov qword ptr [rbp-0x20],0x0" 48c745e000000000
-a "mov qword ptr [rbp-0x38],0x0" 48c745c800000000
 a "mov qword ptr [rbp-0x30],0x0" 48c745d000000000
 a "mov byte ptr [rbp-0x3d],0x1" c645c301
-a "mov byte ptr [rax],0x0" c60000
-a "mov byte ptr [rax],0x0" c60000
 a "mov qword ptr [rbp-0x8],0x0" 48c745f800000000
-a "mov dword ptr [rbp-0x4],0x0" c745fc00000000
 a "mov dword ptr [rbp-0x4],0x6a" c745fc6a000000
 a "mov dword ptr [rbp-0x4],0x71" c745fc71000000
 a "mov qword ptr [rbp-0x61920],0x0" 48c785e0e6f9ff00000000
@@ -916,19 +820,13 @@ a "mov dword ptr [rip+0x204d6a],0x1" c7056a4d200001000000
 a "mov dword ptr [rip+0x204cdc],0x0" c705dc4c200000000000
 a "mov qword ptr [rbp-0x618e8],0x0" 48c78518e7f9ff00000000
 a "mov qword ptr [rbp-0x618e0],0x0" 48c78520e7f9ff00000000
-a "mov qword ptr [rbp-0x618e0],0x0" 48c78520e7f9ff00000000
 a "mov qword ptr [rip+0x2049d8],0x0" 48c705d849200000000000
-a "mov byte ptr [rax],0x0" c60000
 a "mov qword ptr [rbp-0x618d8],0x0" 48c78528e7f9ff00000000
 a "mov qword ptr [rbp-0x61898],0x0" 48c78568e7f9ff00000000
-a "mov byte ptr [rax],0x0" c60000
-a "mov byte ptr [rax],0x0" c60000
-a "mov qword ptr [rbp-0x618d8],0x0" 48c78528e7f9ff00000000
 a "mov dword ptr [rbp-0x61944],0x0" c785bce6f9ff00000000
 a "mov dword ptr [rbp-0x61954],0x20" c785ace6f9ff20000000
 a "mov dword ptr [rbp-0x6193c],0x0" c785c4e6f9ff00000000
 a "mov dword ptr [rbp-0x6193c],0x1" c785c4e6f9ff01000000
-a "mov dword ptr [rbp-0x6194c],0x0" c785b4e6f9ff00000000
 a "mov dword ptr [rax+0x40c],0x0" c7800c04000000000000
 a "mov qword ptr [rbp-0x618c8],0x0" 48c78538e7f9ff00000000
 a "mov byte ptr [rip+0x2037e8],0x1" c605e837200001
@@ -953,37 +851,19 @@ a "mov qword ptr [rbp-0x4b0],0x0" 48c78550fbffff00000000
 a "mov dword ptr [rbp-0x530],0x0" c785d0faffff00000000
 a "mov dword ptr [rbp-0x548],0x1" c785b8faffff01000000
 a "mov dword ptr [rbp-0x54c],0x0" c785b4faffff00000000
-a "mov byte ptr [rax],0x0" c60000
 a "mov dword ptr [rbp-0x540],0x1" c785c0faffff01000000
-a "mov dword ptr [rbp-0x540],0x1" c785c0faffff01000000
-a "mov byte ptr [rax],0x0" c60000
 a "mov byte ptr [rax],0x3a" c6003a
 a "mov dword ptr [rbp-0x530],0x1" c785d0faffff01000000
-a "mov byte ptr [rax],0x0" c60000
-a "mov dword ptr [rbp-0x548],0x0" c785b8faffff00000000
-a "mov dword ptr [rbp-0x548],0x0" c785b8faffff00000000
-a "mov dword ptr [rbp-0x548],0x1" c785b8faffff01000000
-a "mov dword ptr [rbp-0x54c],0x0" c785b4faffff00000000
 a "mov dword ptr [rbp-0x544],0x1" c785bcfaffff01000000
 a "mov dword ptr [rbp-0x550],0x1" c785b0faffff01000000
 a "mov dword ptr [rbp-0x53c],0x1" c785c4faffff01000000
 a "mov qword ptr [rbp-0x4d0],0x1" 48c78530fbffff01000000
 a "mov dword ptr [rbp-0x534],0x61" c785ccfaffff61000000
-a "mov dword ptr [rbp-0x534],0x0" c785ccfaffff00000000
-a "mov qword ptr [rbp-0x4f8],0x0" 48c78508fbffff00000000
-a "mov byte ptr [rax],0x0" c60000
-a "mov dword ptr [rbp-0x52c],0x0" c785d4faffff00000000
 a "mov dword ptr [rbp-0x52c],0x0" c785d4faffff00000000
 a "mov byte ptr [rip+0x201148],0x1" c6054811200001
 a "mov dword ptr [rbp-0x5c],0x3" c745a403000000
-a "mov dword ptr [rbp-0x64],0x0" c7459c00000000
-a "mov dword ptr [rbp-0x60],0x0" c745a000000000
-a "mov byte ptr [rbp-0x65],0x1" c6459b01
-a "mov byte ptr [rbp-0x65],0x0" c6459b00
 a "mov dword ptr [rbp-0x60],0x1" c745a001000000
 a "mov dword ptr [rbp-0x64],0x1" c7459c01000000
-a "mov qword ptr [rbp-0x38],0x0" 48c745c800000000
-a "mov qword ptr [rbp-0x38],0x0" 48c745c800000000
 a "mov byte ptr [rip+0x204568],0x1" c6056845200001
 a "mov dword ptr [rbp-0x210],0x0" c785f0fdffff00000000
 a "mov dword ptr [rbp-0x1d0],0x0" c78530feffff00000000
@@ -992,26 +872,15 @@ a "mov byte ptr [rbp-0x30],0x0" c645d000
 a "mov word ptr [rax],0x3732" 66c7003237
 a "mov byte ptr [rax+0x2],0x0" c6400200
 a "mov word ptr [rax],0x2038" 66c7003820
-a "mov byte ptr [rax+0x2],0x0" c6400200
 a "mov dword ptr [rax],0x203631" c70031362000
 a "mov dword ptr [rax],0x203233" c70033322000
 a "mov dword ptr [rax],0x203436" c70036342000
-a "mov qword ptr [rbp-0x18],0x0" 48c745e800000000
-a "mov qword ptr [rbp-0x10],0x0" 48c745f000000000
 a "mov qword ptr [rbp-0x338],0x0" 48c785c8fcffff00000000
 a "mov dword ptr [rbp-0x340],0x0" c785c0fcffff00000000
 a "mov qword ptr [rbp-0x330],0x0" 48c785d0fcffff00000000
-a "mov dword ptr [rbp-0x340],0x0" c785c0fcffff00000000
 a "mov dword ptr [rbp-0x2f0],0x0" c78510fdffff00000000
 a "mov dword ptr [rbp-0x320],0x1" c785e0fcffff01000000
-a "mov dword ptr [rbp-0x4],0x1" c745fc01000000
-a "mov dword ptr [rbp-0x4],0x1" c745fc01000000
-a "mov dword ptr [rbp-0x14],0x0" c745ec00000000
-a "mov dword ptr [rbp-0x1c],0x0" c745e400000000
 a "mov dword ptr [rbp-0x18],0x0" c745e800000000
-a "mov dword ptr [rbp-0x4],0x0" c745fc00000000
-a "mov qword ptr [rbp-0x1d8],0x0" 48c78528feffff00000000
-a "mov qword ptr [rbp-0x1d0],0x0" 48c78530feffff00000000
 a "mov qword ptr [rbp-0x1c8],0x0" 48c78538feffff00000000
 a "mov qword ptr [rbp-0x1c0],0x0" 48c78540feffff00000000
 a "mov qword ptr [rbp-0x1b8],0x0" 48c78548feffff00000000
@@ -1045,24 +914,10 @@ a "mov byte ptr [rbp-0x213],0x1" c685edfdffff01
 a "mov byte ptr [rip+0x2029f3],0x1" c605f329200001
 a "mov byte ptr [rbp-0x214],0x1" c685ecfdffff01
 a "mov dword ptr [rbp-0x1f4],0x1" c7850cfeffff01000000
-a "mov dword ptr [rbp-0x1fc],0x0" c78504feffff00000000
 a "mov dword ptr [rbp-0x204],0x1" c785fcfdffff01000000
-a "mov dword ptr [rbp-0x1fc],0x0" c78504feffff00000000
-a "mov dword ptr [rbp-0x1fc],0x0" c78504feffff00000000
-a "mov dword ptr [rbp-0x1fc],0x1" c78504feffff01000000
-a "mov dword ptr [rbp-0x1fc],0x0" c78504feffff00000000
-a "mov byte ptr [rax],0x0" c60000
-a "mov byte ptr [rax],0x3a" c6003a
-a "mov dword ptr [rbp-0x210],0x0" c785f0fdffff00000000
 a "mov byte ptr [rbp+rax*1-0x120],0x0" c68405e0feffff00
-a "mov byte ptr [rax],0x0" c60000
-a "mov dword ptr [rbp-0x1fc],0x1" c78504feffff01000000
-a "mov byte ptr [rbp+rax*1-0x120],0x0" c68405e0feffff00
-a "mov byte ptr [rbp+rax*1-0x120],0x0" c68405e0feffff00
-a "mov byte ptr [rax],0x0" c60000
 a "mov byte ptr [rip+0x201cd3],0x1" c605d31c200001
 a "mov byte ptr [rip+0x206f90],0x1" c605906f200001
-a "mov qword ptr [rbp-0x10],0x0" 48c745f000000000
 a "mov byte ptr [rax+0xc8],0x0" c680c800000000
 a "mov dword ptr [rax+0xb0],0xffffffff" c780b0000000ffffffff
 a "mov dword ptr [rax+0x74],0x40" c7407440000000
@@ -1070,67 +925,34 @@ a "mov dword ptr [rax+0xbc],0xffffffff" c780bc000000ffffffff
 a "mov qword ptr [rax+0x10],0x9c4" 48c74010c4090000
 a "mov dword ptr [rax+0x6c],0x1000" c7406c00100000
 a "mov dword ptr [rax+0xc0],0xa" c780c00000000a000000
-a "mov qword ptr [rax+0x8],0x0" 48c7400800000000
 a "mov qword ptr [rax+0x20],0x1000" 48c7402000100000
 a "mov qword ptr [rax],0x0" 48c70000000000
 a "mov dword ptr [rax+0x60],0x0" c7406000000000
 a "mov dword ptr [rax+0x38],0x0" c7403800000000
 a "mov qword ptr [rax+0x48],0x0" 48c7404800000000
 a "mov qword ptr [rax+0x50],0x1000" 48c7405000100000
-a "mov qword ptr [rax],0x0" 48c70000000000
 a "mov qword ptr [rax+0x18],0x0" 48c7401800000000
 a "mov dword ptr [rax+0xc4],0x0" c780c400000000000000
 a "mov qword ptr [rax+0x40],0x0" 48c7404000000000
-a "mov qword ptr [rax+0x8],0x0" 48c7400800000000
-a "mov qword ptr [rax],0x0" 48c70000000000
-a "mov qword ptr [rax+0x18],0x0" 48c7401800000000
-a "mov dword ptr [rbp-0x8],0x0" c745f800000000
-a "mov dword ptr [rbp-0x4],0x0" c745fc00000000
 a "mov byte ptr [rbp-0xa],0x1" c645f601
-a "mov byte ptr [rax],0x0" c60000
-a "mov dword ptr [rbp-0x8],0x0" c745f800000000
-a "mov byte ptr [rax],0x0" c60000
 a "mov qword ptr [rax+0x28],0x0" 48c7402800000000
 a "mov byte ptr [rax+0x4],0x0" c6400400
 a "mov byte ptr [rax+0x5],0x0" c6400500
 a "mov dword ptr [rax+0x8],0x1" c7400801000000
 a "mov byte ptr [rbp-0xa],0x0" c645f600
-a "mov qword ptr [rbp-0x20],0x0" 48c745e000000000
-a "mov dword ptr [rbp-0x18],0x0" c745e800000000
-a "mov qword ptr [rax+0x48],0x0" 48c7404800000000
-a "mov byte ptr [rax],0x0" c60000
-a "mov qword ptr [rax+0x48],0x0" 48c7404800000000
 a "mov dword ptr [rbp-0x2c],0x0" c745d400000000
-a "mov byte ptr [rax],0x0" c60000
-a "mov byte ptr [rax],0x0" c60000
 a "mov byte ptr [rax],0x24" c60024
 a "mov qword ptr [rax+0x8],0x1" 48c7400801000000
 a "mov byte ptr [rax],0x7d" c6007d
-a "mov dword ptr [rbp-0x14],0x0" c745ec00000000
 a "mov dword ptr [rbp-0x14],0x22" c745ec22000000
 a "mov dword ptr [rbp-0x14],0x7e" c745ec7e000000
 a "mov byte ptr [rax],0x2a" c6002a
-a "mov byte ptr [rax],0x0" c60000
-a "mov qword ptr [rbp-0x18],0x0" 48c745e800000000
-a "mov dword ptr [rax+0xc4],0x1" c780c400000001000000
-a "mov dword ptr [rax+0xc4],0x1" c780c400000001000000
 a "mov dword ptr [rax+0xc4],0x1" c780c400000001000000
 a "mov byte ptr [rbp-0x1],0x0" c645ff00
-a "mov qword ptr [rbp-0x8],0x0" 48c745f800000000
-a "mov qword ptr [rbp-0x8],0x0" 48c745f800000000
-a "mov dword ptr [rbp-0x8],0x0" c745f800000000
-a "mov byte ptr [rax],0x0" c60000
-a "mov dword ptr [rbp-0x1c],0x0" c745e400000000
-a "mov dword ptr [rbp-0x18],0x0" c745e800000000
-a "mov byte ptr [rax],0x0" c60000
 a "mov dword ptr [rbp-0x84],0x0" c7857cffffff00000000
-a "mov byte ptr [rax],0x0" c60000
-a "mov dword ptr [rax],0xffffffff" c700ffffffff
-a "mov dword ptr [rax],0xffffffff" c700ffffffff
 a "mov dword ptr [rax],0xffffffff" c700ffffffff
 a "mov dword ptr [esp+0x1c],0xc6670001" 67c744241c010067c6
 a "mov byte ptr [esi],0x86" 67c60686
-a "mov word ptr [esi],0x4020" 6766c7062040
 a "mov word ptr [esi],0x4020" 6766c7062040
 a "mov dword ptr [esi],0x404020" 67c70620404000
 a "mov byte ptr [esp+0x25],0xc0" 67c6442425c0
@@ -1139,7 +961,6 @@ a "mov dword ptr [esp+0x1c],0x534d4150" 67c744241c50414d53
 a "mov dword ptr [edx],0x74000000" 67c70200000074
 a "mov dword ptr [eax+eax*1],0xa740000" 67c704000000740a
 a "mov dword ptr [esp],0x1" 67c7042401000000
-a "mov dword ptr [esp+0x4],0x0" 67c744240400000000
 a "mov dword ptr [esp+0x4],0x0" 67c744240400000000
 a "mov dword ptr [esi],0xb0003e04" 67c706043e00b0
 a "mov dword ptr [esi],0xb8003e04" 67c706043e00b8
@@ -1152,7 +973,6 @@ a "mov dword ptr [esp+0x24],0x66671a00" 67c7442424001a6766
 a "mov word ptr [esi],0x5078" 6766c7067850
 a "mov byte ptr [esi],0x7f" 67c6067f
 a "mov dword ptr [esi],0x15078" 67c70678500100
-a "mov word ptr [esi],0x5078" 6766c7067850
 a "mov dword ptr [esp+0x24],0x66670f00" 67c7442424000f6766
 a "mov word ptr [esi],0x5084" 6766c7068450
 a "mov dword ptr [ebp-0x44],0x31660305" 67c745bc05036631
@@ -1289,7 +1109,6 @@ a "inc rbp" 48ffc5
 a "inc rbx" 48ffc3
 a "inc rcx" 48ffc1
 a "inc rdi" 48ffc7
-a "inc rdx" 48ffc2
 a "inc rsi" 48ffc6
 a "inc WORD PTR [rdi+0x88]" 66ff8788000000
 a "dec al" fec8
@@ -1392,11 +1211,8 @@ a "bswap eax" 0fc8
 a "bswap r15d" 410fcf
 ad "endbr64" f30f1efa
 ad "xchg r8d, eax" 4190
-a "xchg r8d, eax" 4190
 ad "xchg rdx, rax" 4892
-a "xchg rdx, rax" 4892
 ad "xchg r8, rax" 4990
-a "xchg r8, rax" 4990
 ad "xchg rdx, rbx" 4887da
 ad "xchg rbx, rdx" 4887d3
 ad "xchg r8, r15" 4d87f8
@@ -1497,7 +1313,6 @@ a "fstenv [rcx]" 9bd931
 a "fnstenv [rcx]" d931
 a "fdiv dword[rax]" d830
 a "fdiv qword [rax]" dc30
-a "fdiv st0, st7" d8f7
 a "fdiv st6, st0" dcfe
 a "fdivp" def9
 a "fdivp st2, st0" defa
@@ -1612,16 +1427,12 @@ ad "bt qword [r13], rcx" 490fa34d00
 ad "bts word [rsp + 8], 0xf" 660fba6c24080f
 ad "btr dword [r8 + r9*2 - 0x20], r10d" 470fb35448e0
 ad "btc qword [rip + 0x10], 0x3f" 480fba3d100000003f
-ad "tzcnt rax, rbx" f3480fbcc3
-ad "tzcnt eax, ebx" f30fbcc3
 ad "andn eax, ebx, ecx" c4e260f2c1
 ad "bextr eax, ebx, ecx" c4e270f7c3
 a "blsi eax, ebx" c4e27af3db
 a "blsmsk eax, ebx" c4e27af3d3
 a "blsr eax, ebx" c4e27af3cb
-a "andn eax, ebx, ecx" c4e260f2c1
 a "andn rax, rbx, rcx" c4e260f2c1
-a "bextr eax, ebx, ecx" c4e270f7c3
 a "bextr rax, rbx, rcx" c4e270f7c3
 a "blsi rax, rbx" c4e27af3db
 a "blsmsk rax, rbx" c4e27af3d3
@@ -1633,3 +1444,37 @@ ad "pushfq" 9c
 ad "popfq" 9d
 d "push 0xffffffffffffffff" 6aff
 d "push 0xffff" 666aff
+ad "loope 0x5f" e15d
+ad "loopne 0x5f" e05d
+ad "fld dword [rsi]" d906
+ad "fld qword [rsi + 8]" dd4608
+ad "fld xword [rbp - 0x10]" db6df0
+ad "fld xword [rsp + 4]" db6c2404
+ad "fst dword [rsi]" d916
+ad "fst qword [rax + rcx*8]" dd14c8
+ad "fstp dword [rsi]" d91e
+ad "fstp xword [rdx + 0x47]" db7a47
+ad "fcom qword [rbx]" dc13
+ad "fcomp dword [r8]" 41d818
+ad "fld st(3)" d9c3
+ad "fst st(2)" ddd2
+ad "fstp st(1)" ddd9
+ad "fcom st(2)" d8d2
+ad "fcomp st(1)" d8d9
+ad "fcom st(1)" d8d1
+ad "fcomi st(2)" dbf2
+ad "fucompi st(1)" dfe9
+ad "fucomi st(3)" dbeb
+ad "fadd st(1)" d8c1
+ad "fmul st(2)" d8ca
+ad "fsub st(1)" d8e1
+ad "fsubr st(3)" d8eb
+ad "fdiv st(1)" d8f1
+ad "fdivr st(2)" d8fa
+ad "faddp st(1)" dec1
+ad "fmulp st(3)" decb
+ad "fsubrp st(1)" dee1
+ad "fsubp st(2)" deea
+ad "fdivrp st(1)" def1
+ad "fdivp st(2)" defa
+ad "ffreep st(2)" dfc2

@@ -99,3 +99,14 @@ EXPECT_ERR=<<EOF
 ERROR: Cannot create temporary file for cfg.editor
 EOF
 RUN
+
+NAME=redirect right after a one char command
+FILE=-
+CMDS=<<EOF
+s>/dev/null
+?e done
+EOF
+EXPECT=<<EOF
+done
+EOF
+RUN

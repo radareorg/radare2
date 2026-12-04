@@ -647,13 +647,15 @@ R_API SpcIndirectDataContent *r_pkcs7_parse_spcinfo(RCMS *cms) {
 	}
 	if (object->list.objects[0]) {
 		if (!r_pkcs7_parse_spcdata (&spcinfo->data, object->list.objects[0])) {
-			R_FREE (spcinfo);
+			r_pkcs7_spcinfo_free (spcinfo);
+			spcinfo = NULL;
 			goto beach;
 		}
 	}
 	if (object->list.objects[1]) {
 		if (!r_pkcs7_parse_spcmessagedigest (&spcinfo->messageDigest, object->list.objects[1])) {
-			R_FREE (spcinfo);
+			r_pkcs7_spcinfo_free (spcinfo);
+			spcinfo = NULL;
 			goto beach;
 		}
 	}
@@ -703,13 +705,15 @@ R_API SpcIndirectDataContent *r_pkcs7_spcinfo_parse(RCMS *cms) {
 	}
 	if (object->list.objects[0]) {
 		if (!r_pkcs7_parse_spcdata (&spcinfo->data, object->list.objects[0])) {
-			R_FREE (spcinfo);
+			r_pkcs7_spcinfo_free (spcinfo);
+			spcinfo = NULL;
 			goto beach;
 		}
 	}
 	if (object->list.objects[1]) {
 		if (!r_pkcs7_parse_spcmessagedigest (&spcinfo->messageDigest, object->list.objects[1])) {
-			R_FREE (spcinfo);
+			r_pkcs7_spcinfo_free (spcinfo);
+			spcinfo = NULL;
 			goto beach;
 		}
 	}

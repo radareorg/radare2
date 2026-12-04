@@ -4373,8 +4373,15 @@ static void disasm_strings(RCore *core, const char *input, RAnalFunction *fcn) {
 						r_str_trim (string2);
 					}
 					if (pdsfs) {
+						RFlagItem *strflag = NULL;
 						if (r_str_startswith (string, "str.")) {
-							char *ns = r_core_cmd_strf (core, "psj @ %s~{string}", string);
+							// AT&T syntax appends operands: "str.foo, %rdi"
+							char *name = r_str_ndup (string, strcspn (string, ", "));
+							strflag = r_flag_get (core->flags, name);
+							free (name);
+						}
+						if (strflag) {
+							char *ns = r_core_cmd_str_at (core, strflag->addr, "psj~{string}");
 							r_str_trim (ns);
 							ns = r_str_replace_all (ns, "\n", "\\n");
 							ns = r_str_replace_all (ns, "\r", "\\r");

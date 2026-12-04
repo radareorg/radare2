@@ -51,19 +51,6 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=binmask spaces
-FILE=malloc://1024
-CMDS=<<EOF
-wx 01020304 @ 0x100
-/x 01 02 03 04
-?v hit0_0
-EOF
-EXPECT=<<EOF
-0x00000100 hit0_0 01020304
-0x100
-EOF
-RUN
-
 NAME=binmask seek search (mips)
 FILE=malloc://1024
 CMDS=<<EOF

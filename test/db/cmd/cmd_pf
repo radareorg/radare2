@@ -1301,3 +1301,33 @@ EXPECT=<<EOF
  field : 0x00000000 = ""
 EOF
 RUN
+
+NAME=pf with a negative repeat count
+FILE=-
+CMDS=<<EOF
+pf -1x
+pf -2d
+?e done
+EOF
+EXPECT=<<EOF
+done
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid negative repeat count in format
+ERROR: Invalid negative repeat count in format
+EOF
+RUN
+
+NAME=pf P without a type char
+FILE=-
+CMDS=<<EOF
+pf P
+?e done
+EOF
+EXPECT=<<EOF
+done
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Missing type after P in format
+EOF
+RUN

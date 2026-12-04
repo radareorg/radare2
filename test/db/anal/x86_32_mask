@@ -1,220 +1,120 @@
-NAME=INC dword [0x4945b8] - op->ptr set
+NAME=x86-32 absolute memory pointer for unary operations
 FILE=malloc://512
+ARGS=-a x86 -b 32
 CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
+?e INC dword [0x4945b8]
 wx ff05b8454900
 ao 1~^ptr
-EOF
-EXPECT=<<EOF
-ptr: 0x004945b8
-EOF
-RUN
-
-NAME=DEC dword [0x4945b8] - op->ptr set
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
+?e DEC dword [0x4945b8]
 wx ff0db8454900
 ao 1~^ptr
-EOF
-EXPECT=<<EOF
-ptr: 0x004945b8
-EOF
-RUN
-
-NAME=NEG dword [0x4945b8] - op->ptr set
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
+?e NEG dword [0x4945b8]
 wx f71db8454900
 ao 1~^ptr
-EOF
-EXPECT=<<EOF
-ptr: 0x004945b8
-EOF
-RUN
-
-NAME=NOT dword [0x4945b8] - op->ptr set
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
+?e NOT dword [0x4945b8]
 wx f715b8454900
 ao 1~^ptr
 EOF
 EXPECT=<<EOF
+INC dword [0x4945b8]
+ptr: 0x004945b8
+DEC dword [0x4945b8]
+ptr: 0x004945b8
+NEG dword [0x4945b8]
+ptr: 0x004945b8
+NOT dword [0x4945b8]
 ptr: 0x004945b8
 EOF
 RUN
 
-NAME=MOV ecx,[0x4945b8] - op1_memimmhandle ptr set
+NAME=x86-32 absolute memory pointer for moves and tests
 FILE=malloc://512
+ARGS=-a x86 -b 32
 CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
+?e MOV ecx,[0x4945b8]
 wx 8b0db8454900
 ao 1~^ptr
-EOF
-EXPECT=<<EOF
-ptr: 0x004945b8
-EOF
-RUN
-
-NAME=MOV [0x4945b8],ecx - op0_memimmhandle ptr set
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
+?e MOV [0x4945b8],ecx
 wx 890db8454900
 ao 1~^ptr
-EOF
-EXPECT=<<EOF
-ptr: 0x004945b8
-EOF
-RUN
-
-NAME=TEST [0x4945b8],ecx - op0_memimmhandle ptr set
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
+?e TEST [0x4945b8],ecx
 wx 850db8454900
 ao 1~^ptr
 EOF
 EXPECT=<<EOF
+MOV ecx,[0x4945b8]
+ptr: 0x004945b8
+MOV [0x4945b8],ecx
+ptr: 0x004945b8
+TEST [0x4945b8],ecx
 ptr: 0x004945b8
 EOF
 RUN
 
-NAME=DIV dword [0x4945b8] - op0_memimmhandle ptr set
+NAME=x86-32 absolute memory pointer for arithmetic and comparison
 FILE=malloc://512
+ARGS=-a x86 -b 32
 CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
+?e DIV dword [0x4945b8]
 wx f735b8454900
 ao 1~^ptr
-EOF
-EXPECT=<<EOF
-ptr: 0x004945b8
-EOF
-RUN
-
-NAME=IMUL dword [0x4945b8] - op0_memimmhandle ptr set
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
+?e IMUL dword [0x4945b8]
 wx f72db8454900
 ao 1~^ptr
-EOF
-EXPECT=<<EOF
-ptr: 0x004945b8
-EOF
-RUN
-
-NAME=CMP dword [0x4945b8],1 - op0_memimmhandle ptr set
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
+?e CMP dword [0x4945b8],1
 wx 833db845490001
 ao 1~^ptr
-EOF
-EXPECT=<<EOF
-ptr: 0x004945b8
-EOF
-RUN
-
-NAME=ADD dword [0x4945b8],eax - op0_memimmhandle ptr set
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
+?e ADD dword [0x4945b8],eax
 wx 0105b8454900
 ao 1~^ptr
-EOF
-EXPECT=<<EOF
-ptr: 0x004945b8
-EOF
-RUN
-
-NAME=SUB dword [0x4945b8],eax - op0_memimmhandle ptr set
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
+?e SUB dword [0x4945b8],eax
 wx 2905b8454900
 ao 1~^ptr
 EOF
 EXPECT=<<EOF
+DIV dword [0x4945b8]
+ptr: 0x004945b8
+IMUL dword [0x4945b8]
+ptr: 0x004945b8
+CMP dword [0x4945b8],1
+ptr: 0x004945b8
+ADD dword [0x4945b8],eax
+ptr: 0x004945b8
+SUB dword [0x4945b8],eax
 ptr: 0x004945b8
 EOF
 RUN
 
-NAME=AND dword [0x4945b8],eax - op0_memimmhandle ptr set
+NAME=x86-32 absolute memory pointer for logical operations and shifts
 FILE=malloc://512
+ARGS=-a x86 -b 32
 CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
+?e AND dword [0x4945b8],eax
 wx 2105b8454900
 ao 1~^ptr
-EOF
-EXPECT=<<EOF
-ptr: 0x004945b8
-EOF
-RUN
-
-NAME=OR dword [0x4945b8],eax - op0_memimmhandle ptr set
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
+?e OR dword [0x4945b8],eax
 wx 0905b8454900
 ao 1~^ptr
-EOF
-EXPECT=<<EOF
-ptr: 0x004945b8
-EOF
-RUN
-
-NAME=XOR dword [0x4945b8],eax - op0_memimmhandle ptr set
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
+?e XOR dword [0x4945b8],eax
 wx 3105b8454900
 ao 1~^ptr
-EOF
-EXPECT=<<EOF
-ptr: 0x004945b8
-EOF
-RUN
-
-NAME=ROL dword [0x4945b8],cl - op0_memimmhandle ptr set
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
+?e ROL dword [0x4945b8],cl
 wx c105b845490001
 ao 1~^ptr
-EOF
-EXPECT=<<EOF
-ptr: 0x004945b8
-EOF
-RUN
-
-NAME=SHR dword [0x4945b8],cl - op0_memimmhandle ptr set
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=32
+?e SHR dword [0x4945b8],cl
 wx c12db845490001
 ao 1~^ptr
 EOF
 EXPECT=<<EOF
+AND dword [0x4945b8],eax
+ptr: 0x004945b8
+OR dword [0x4945b8],eax
+ptr: 0x004945b8
+XOR dword [0x4945b8],eax
+ptr: 0x004945b8
+ROL dword [0x4945b8],cl
+ptr: 0x004945b8
+SHR dword [0x4945b8],cl
 ptr: 0x004945b8
 EOF
 RUN

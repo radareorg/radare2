@@ -125,7 +125,7 @@ static bool sections_vec(RBinFile *bf) {
 }
 
 static RList *fields(RBinFile *bf) {
-	RList *ret = r_list_new ();
+	RList *ret = r_list_newf (r_bin_field_free);
 	if (!ret) {
 		return NULL;
 	}
@@ -145,11 +145,11 @@ static RList *fields(RBinFile *bf) {
 	ROWL ("ptr_to_addr_pairs", 4, hdr->ptr_to_addr_pairs, "x");
 	ROWL ("num_of_addr_pairs", 4, hdr->num_of_addr_pairs, "x");
 
-	r_list_append (ret, r_bin_field_new (hdr->ptr_to_mod_name, hdr->ptr_to_mod_name, 0, 0, "mod_name", strdup (bin->mod_name_u8), "s", false));
+	r_list_append (ret, r_bin_field_new (hdr->ptr_to_mod_name, hdr->ptr_to_mod_name, 0, 0, "mod_name", bin->mod_name_u8, "s", false));
 	ROWL ("ptr_to_mod_name", 4, hdr->ptr_to_mod_name, "x");
 	ROWL ("size_of_mod_name", 4, hdr->size_of_mod_name, "x");
 
-	r_list_append (ret, r_bin_field_new (hdr->ptr_to_nt_pname, hdr->ptr_to_nt_pname, 0, 0, "nt_pname", strdup (bin->nt_path_name_u8), "s", false));
+	r_list_append (ret, r_bin_field_new (hdr->ptr_to_nt_pname, hdr->ptr_to_nt_pname, 0, 0, "nt_pname", bin->nt_path_name_u8, "s", false));
 	ROWL ("ptr_to_nt_pname", 4, hdr->ptr_to_nt_pname, "x");
 	ROWL ("size_of_nt_pname", 4, hdr->size_of_nt_pname, "x");
 

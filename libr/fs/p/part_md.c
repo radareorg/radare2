@@ -103,7 +103,7 @@ static void md_probe_member(RBuffer *buf, RList *found, ut64 start, ut64 length)
 		if (!size) {
 			continue;
 		}
-		RListIter *iter;
+		RListIter *iter = NULL;
 		RFSPartition *part;
 		r_list_foreach (found, iter, part) {
 			if (part->start == absolute) {

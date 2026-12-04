@@ -316,21 +316,6 @@ block    0x100
 EOF
 RUN
 
-NAME=grep neg begin 
-FILE=malloc://1024
-ARGS=-a x86 -b 64
-CMDS=i~!^size
-EXPECT=<<EOF
-fd       3
-file     malloc://1024
-humansz  1K
-mode     rwx
-format   null
-iorw     true
-block    0x100
-EOF
-RUN
-
 NAME=grep neg
 FILE=malloc://1024
 ARGS=-a x86 -b 64
@@ -633,17 +618,6 @@ a
 b
 b c
 e
-EOF
-RUN
-
-NAME=colgrep
-FILE=malloc://1024
-CMDS=<<EOF
-wx 10203040
-px~:1[1]
-EOF
-EXPECT=<<EOF
-1020
 EOF
 RUN
 

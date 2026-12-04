@@ -122,7 +122,7 @@ static bool sections_vec(RBinFile *bf) {
 }
 
 static RList *mem(RBinFile *bf) {
-	RList *ret = r_list_newf (free);
+	RList *ret = r_list_newf (r_bin_mem_free);
 	if (!ret) {
 		return NULL;
 	}
@@ -188,7 +188,7 @@ static RList *mem(RBinFile *bf) {
 
 static RList* entries(RBinFile *bf) { //Should be 3 offsets pointed by NMI, RESET, IRQ after mapping && default = 1st CHR
 	RList *ret;
-	if (!(ret = r_list_new ())) {
+	if (!(ret = r_list_newf (free))) {
 		return NULL;
 	}
 	/*

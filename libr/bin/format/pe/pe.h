@@ -125,6 +125,12 @@ struct PE_(r_bin_pe_obj_t) {
 	PE_(image_metadata_header) * metadata_header;
 	PE_(image_metadata_stream) * *streams;
 	RList *dotnet_symbols;
+	struct {
+		int limit;
+		bool valid;
+		bool details;
+		bool load_unnamed;
+	} dotnet_classes;
 	RVecRBinTrycatch trycatch;
 	bool trycatch_loaded;
 

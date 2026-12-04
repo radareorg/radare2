@@ -74,18 +74,6 @@ FILE=malloc://32
 CMDS=<<EOF
 "(msg x;?e $0)"
 .(msg HelloWorld)
-EOF
-EXPECT=<<EOF
-HelloWorld
-EOF
-RUN
-
-NAME=(msg x;?e $0)
-
-FILE=malloc://32
-CMDS=<<EOF
-"(msg x;?e $0)"
-.(msg HelloWorld)
 ?e hiz
 EOF
 EXPECT=<<EOF

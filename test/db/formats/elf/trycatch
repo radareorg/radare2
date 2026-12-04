@@ -38,19 +38,18 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=ELF Itanium typed catch region
+NAME=ELF Itanium typed and catch-all regions in JSON, text and disassembly
 FILE=bins/elf/0pack
-CMDS=iwj~{[0]}
+CMDS=<<EOF
+iwj~{[0]}
+iw~^0 0x004779d0
+pd 2 @ 0x4779d0~try 0x
+EOF
 EXPECT=<<EOF
 {"index":0,"source":4684212,"from":4684240,"to":4684243,"handler":4684248,"filter":0,"kind":"catch","typeFilter":1,"type":"std::exception"}
-EOF
-RUN
-
-NAME=ELF readable typed catch
-FILE=bins/elf/0pack
-CMDS=iw~^0 0x004779d0
-EXPECT=<<EOF
 0 0x004779d0-0x004779d3 catch (std::exception) -> 0x004779d8 (source 0x004779b4)
+            ; try 0x004779d0-0x004779d3 catch (std::exception) -> 0x004779d8
+            ; try 0x004779d0-0x004779d3 catch (...) -> 0x004779d8
 EOF
 RUN
 
@@ -71,17 +70,6 @@ EOF
 EXPECT=<<EOF
             ; try 0x000012aa-0x00001308 cleanup -> 0x0000132c
             ; try 0x000012aa-0x00001308 cleanup -> 0x0000132c
-EOF
-RUN
-
-NAME=disasm typed and catch-all handlers sharing a region
-FILE=bins/elf/0pack
-CMDS=<<EOF
-pd 2 @ 0x4779d0~try 0x
-EOF
-EXPECT=<<EOF
-            ; try 0x004779d0-0x004779d3 catch (std::exception) -> 0x004779d8
-            ; try 0x004779d0-0x004779d3 catch (...) -> 0x004779d8
 EOF
 RUN
 

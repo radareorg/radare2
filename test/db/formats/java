@@ -14,6 +14,28 @@ kotlin
 EOF
 RUN
 
+NAME=Java rebases preserve the symbol and import counts
+FILE=bins/java/Hello.class
+CMDS=<<EOF
+isq~?
+iiq~?
+obr 0x10000
+isq~?
+iiq~?
+obr 0
+isq~?
+iiq~?
+EOF
+EXPECT=<<EOF
+17
+9
+17
+9
+17
+9
+EOF
+RUN
+
 NAME=java disasm crash
 FILE=bins/java/ExCaseTableSwitch.class
 CMDS=pd 10 >/dev/null
