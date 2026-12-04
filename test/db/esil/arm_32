@@ -4825,3 +4825,36 @@ EXPECT=<<EOF
 0x00000003
 EOF
 RUN
+
+NAME=arm msr writes only the selected cpsr fields
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 00f028e100f024e100f021e100f069e1
+aei
+aer cpsr=0x10
+aer r0=0xffffffff
+aes
+aer cpsr
+aer nf
+aer qf
+aes
+aer cpsr
+aer gef
+aer cpsr=0x10
+aes
+aer cpsr
+aer cpsr=0x10
+aes
+aer cpsr
+EOF
+EXPECT=<<EOF
+0xf8000010
+0x00000001
+0x00000001
+0xf80f0010
+0x0000000f
+0x000000df
+0x00000010
+EOF
+RUN

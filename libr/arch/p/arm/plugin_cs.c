@@ -3715,13 +3715,44 @@ static void arm32_parallel_addsub(RAnalOp *op, const char *rd, const char *rn, c
 	r_strbuf_appendf (sb, "%s,=,gef,:=", rd);
 }
 
+// the cpsr bits an msr writes; the execution state bits (IT, J and T) are never written
+static ut32 arm32_msr_mask(int sysreg) {
+	ut32 mask = 0;
+#if CS_API_MAJOR < 6
+	switch (sysreg) {
+	case ARM_SYSREG_APSR:
+	case ARM_SYSREG_APSR_NZCVQ:
+		return 0xf8000000;
+	case ARM_SYSREG_APSR_G:
+		return 0x000f0000;
+	case ARM_SYSREG_APSR_NZCVQG:
+		return 0xf80f0000;
+	}
+	if (sysreg & ARM_SYSREG_CPSR_C) {
+		mask |= 0xff;
+	}
+	if (sysreg & ARM_SYSREG_CPSR_X) {
+		mask |= 0xff00;
+	}
+	if (sysreg & ARM_SYSREG_CPSR_S) {
+		mask |= 0xff0000;
+	}
+	if (sysreg & ARM_SYSREG_CPSR_F) {
+		mask |= 0xff000000;
+	}
+	if (sysreg >= ARM_SYSREG_APSR) {
+		mask = 0;
+	}
+#endif
+	return mask & ~0x0700fc20;
+}
+
 static int arm_memref_size(RAnalOp *op, cs_insn *insn, int x, int bits);
 
 static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len, csh *handle, cs_insn *insn, bool thumb) {
 	int i;
 	const char *postfix = NULL;
 	RStringShort str[32] = {{0}};
-	int msr_flags;
 	int pcdelta = (thumb? 4: 8);
 	const char *ldext = "0xffffffff,&";
 	int ldsz = 4;
@@ -4510,23 +4541,13 @@ PUSH { r4, r5, r6, r7, lr }
 	case ARM_INS_MRS:
 		// TODO: esil for MRS
 		break;
-	case ARM_INS_MSR:
-		msr_flags = insn->detail->arm.operands[0].reg >> 4;
-		r_strbuf_append (&op->esil, "0,");
-		if (msr_flags & 1) {
-			r_strbuf_append (&op->esil, "0xff,|,");
+	case ARM_INS_MSR: {
+		const ut32 mask = arm32_msr_mask (INSOP (0).reg);
+		if (mask) {
+			r_strbuf_appendf (&op->esil, "0x%x,%s,&,0x%x,cpsr,&,|,cpsr,=", mask, ARG (1), ~mask);
 		}
-		if (msr_flags & 2) {
-			r_strbuf_append (&op->esil, "0xff00,|,");
-		}
-		if (msr_flags & 4) {
-			r_strbuf_append (&op->esil, "0xff0000,|,");
-		}
-		if (msr_flags & 8) {
-			r_strbuf_append (&op->esil, "0xff000000,|,");
-		}
-		r_strbuf_appendf (&op->esil, "DUP,!,SWAP,&,%s,SWAP,cpsr,&,|,cpsr,=", REG(1));
 		break;
+	}
 	case ARM_INS_RBIT:
 		// swap adjacent bits, then pairs, nibbles, bytes and halfwords
 		r_strbuf_appendf (&op->esil, "%s,DUP,1,SWAP,>>,0x55555555,&,SWAP,0x55555555,&,1,SWAP,<<,|,DUP,2,SWAP,>>,0x33333333,&,SWAP,0x33333333,&,2,SWAP,<<,|,DUP,4,SWAP,>>,0x0f0f0f0f,&,SWAP,0x0f0f0f0f,&,4,SWAP,<<,|,DUP,8,SWAP,>>,0x00ff00ff,&,SWAP,0x00ff00ff,&,8,SWAP,<<,|,DUP,16,SWAP,>>,SWAP,16,SWAP,<<,0xffffffff,&,|,%s,=", REG (1), REG (0));

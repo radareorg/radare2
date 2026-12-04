@@ -2144,3 +2144,24 @@ EXPECT=<<EOF
 0x00000003
 EOF
 RUN
+
+NAME=thumb msr keeps the mode and thumb bits
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 80f3008880f30084
+aei
+aer cpsr=0x30
+aer r0=0xffffffff
+aes
+aer cpsr
+aes
+aer cpsr
+aer tf
+EOF
+EXPECT=<<EOF
+0xf8000030
+0xf80f0030
+0x00000001
+EOF
+RUN
