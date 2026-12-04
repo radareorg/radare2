@@ -1039,6 +1039,31 @@ EOF
 EXPECT_ERR=
 RUN
 
+NAME=32-bit REP MOVSB selects CX with a 16-bit address-size override
+FILE=malloc://0x200
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx 67f3a4
+wx 5a5b @ 0x100
+aei
+ar esi=0x10100
+ar edi=0x10180
+ar ecx=0x10001
+aes
+ar ecx
+ar esi
+ar edi
+p8 2 @ 0x180
+EOF
+EXPECT=<<EOF
+0x00010000
+0x00010101
+0x00010181
+5a00
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=popal(popad in intel documentation) x86_32
 FILE=malloc://512
 CMDS=<<EOF

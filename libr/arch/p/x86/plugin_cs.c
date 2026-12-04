@@ -689,8 +689,9 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	char *arg1 = NULL;
 	char *arg2 = NULL;
 
-	// counter for rep prefix
-	const char *counter = (bits == 16)?"cx": (bits == 32)? "ecx": "rcx";
+	const int addr_size = insn->detail->x86.addr_size;
+	const int addr_bits = addr_size? addr_size * 8: bits;
+	const char *counter = addr_bits == 16? "cx": addr_bits == 32? "ecx": "rcx";
 
 	bool repe = false;
 
@@ -1274,7 +1275,6 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 				int width = INSOP (0).size;
 				const char *src = cs_reg_name (handle, INSOP (1).mem.base);
 				const char *dst = cs_reg_name (handle, INSOP (0).mem.base);
-				const char *counter = (bits == 16)?"cx": (bits==32)?"ecx":"rcx";
 				esilprintf (op, "%s,!,?{,BREAK,},%s,NUM,%s,NUM,"\
 						"%s,[%d],%s,=[%d],df,?{,%d,%s,-=,%d,%s,-=,},"\
 						"df,!,?{,%d,%s,+=,%d,%s,+=,},%s,--=,%s," \
@@ -1870,7 +1870,6 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	case X86_INS_LOOPE:
 	case X86_INS_LOOPNE:
 		{
-			const char *cnt = (bits == 16)? "cx": (bits == 32)?"ecx":"rcx";
 			dst = getarg (&gop, 0, 2, NULL, NULL);
 			switch (insn->id) {
 			case X86_INS_JL:
@@ -1931,15 +1930,15 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 				esilprintf (op, "rcx,!,?{,%s,%s,=,}", dst, pc);
 				break;
 			case X86_INS_LOOP:
-				esilprintf (op, "1,%s,-=,%s,?{,%s,%s,=,}", cnt, cnt, dst, pc);
+				esilprintf (op, "1,%s,-=,%s,?{,%s,%s,=,}", counter, counter, dst, pc);
 				break;
 			case X86_INS_LOOPE:
 				esilprintf (op, "1,%s,-=,%s,?{,zf,?{,%s,%s,=,},}",
-					cnt, cnt, dst, pc);
+					counter, counter, dst, pc);
 				break;
 			case X86_INS_LOOPNE:
 				esilprintf (op, "1,%s,-=,%s,?{,zf,!,?{,%s,%s,=,},}",
-					cnt, cnt, dst, pc);
+					counter, counter, dst, pc);
 				break;
 			}
 			free (dst);

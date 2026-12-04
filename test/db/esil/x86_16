@@ -335,3 +335,21 @@ EXPECT=<<EOF
 EOF
 EXPECT_ERR=
 RUN
+
+NAME=16-bit LOOP selects ECX with a 32-bit address-size override
+FILE=malloc://8
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 67e202
+aei
+ar ecx=0x10001
+aes
+ar ecx
+ar ip
+EOF
+EXPECT=<<EOF
+0x00010000
+0x00000005
+EOF
+EXPECT_ERR=
+RUN
