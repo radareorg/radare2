@@ -226,3 +226,37 @@ EXPECT=<<EOF
 EOF
 EXPECT_ERR=
 RUN
+
+NAME=PUSHF and POPF use FLAGS and honor dword overrides
+FILE=malloc://0x200
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 9c9d669c669d
+aei
+ar sp=0x200
+ar eflags=0x00100243
+aes
+ar sp
+p8 2 @ 0x1fe
+ar flags=0x2
+aes
+ar eflags
+aes
+ar sp
+p8 4 @ 0x1fc
+ar eflags=0x2
+aes
+ar eflags
+ar sp
+EOF
+EXPECT=<<EOF
+0x000001fe
+4302
+0x00100243
+0x000001fc
+43021000
+0x00100243
+0x00000200
+EOF
+EXPECT_ERR=
+RUN

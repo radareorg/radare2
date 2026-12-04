@@ -508,3 +508,32 @@ EXPECT=<<EOF
   ebp = esp;
 EOF
 RUN
+
+NAME=Zydis 16-bit PUSHFD and POPFD use dword stack slots
+REQUIRE=zydis
+FILE=malloc://0x200
+ARGS=-a x86.zydis -b 16
+CMDS=<<EOF
+wx 669c669d
+ao 2~^stackptr
+aei
+ar eflags=0x00100243
+ar sp=0x200
+aes
+ar sp
+p8 4 @ 0x1fc
+ar eflags=0x2
+aes
+ar eflags
+ar sp
+EOF
+EXPECT=<<EOF
+stackptr: 4
+stackptr: 18446744073709551612
+0x000001fc
+43021000
+0x00100243
+0x00000200
+EOF
+EXPECT_ERR=
+RUN

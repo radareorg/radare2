@@ -3269,13 +3269,13 @@ EXPECT=<<EOF
     "description": "push flags register onto the stack",
     "mnemonic": "pushf",
     "mask": "ffff",
-    "esil": "4,esp,-=,eflags,esp,=[4]",
+    "esil": "2,esp,-=,flags,esp,=[2]",
     "sign": false,
     "id": 612,
     "opex": {
       "operands": [
         {
-          "size": 4,
+          "size": 2,
           "rw": 1,
           "type": "reg",
           "value": "eflags"
@@ -3286,12 +3286,12 @@ EXPECT=<<EOF
     "bytes": "669c",
     "size": 2,
     "type": "upush",
-    "esilcost": 12,
+    "esilcost": 6,
     "cycles": 2,
     "failcycles": 0,
     "delay": 0,
     "stack": "inc",
-    "stackptr": 4,
+    "stackptr": 2,
     "family": "cpu"
   }
 ]

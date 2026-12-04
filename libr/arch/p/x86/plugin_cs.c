@@ -110,19 +110,6 @@ static int stack_slot_size(const cs_insn *insn, int bits) {
 // TODO: get rid of this unnecessary wrapper
 static void hidden_op(cs_insn *insn, cs_x86 *x, int mode) {
 	unsigned int id = insn->id;
-	int regsz = 4;
-	switch (mode) {
-	case CS_MODE_64:
-		regsz = 8;
-		break;
-	case CS_MODE_16:
-		regsz = 2;
-		break;
-	default:
-		regsz = 4; //32 bit
-		break;
-	}
-
 	switch (id) {
 	case X86_INS_PUSHF:
 	case X86_INS_POPF:
@@ -134,7 +121,7 @@ static void hidden_op(cs_insn *insn, cs_x86 *x, int mode) {
 		cs_x86_op *op = &x->operands[0];
 		op->type = X86_OP_REG;
 		op->reg = X86_REG_EFLAGS;
-		op->size = regsz;
+		op->size = stack_slot_size (insn, mode == CS_MODE_64? 64: mode == CS_MODE_16? 16: 32);
 		if (id == X86_INS_PUSHF || id == X86_INS_PUSHFD || id == X86_INS_PUSHFQ) {
 			op->access = 1;
 		} else {
@@ -1759,7 +1746,18 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	case X86_INS_PUSHF:
 	case X86_INS_PUSHFD:
 	case X86_INS_PUSHFQ:
-		esilprintf (op, "%d,%s,-=,eflags,%s,=[%d]", rs, sp, sp, rs);
+	case X86_INS_POPF:
+	case X86_INS_POPFD:
+	case X86_INS_POPFQ:
+		{
+			const int size = stack_slot_size (insn, bits);
+			const char *flags = size == 2? "flags": size == 4? "eflags": "rflags";
+			if (insn->id == X86_INS_PUSHF || insn->id == X86_INS_PUSHFD || insn->id == X86_INS_PUSHFQ) {
+				esilprintf (op, "%d,%s,-=,%s,%s,=[%d]", size, sp, flags, sp, size);
+			} else {
+				esilprintf (op, "%s,[%d],%s,=,%d,%s,+=", sp, size, flags, size, sp);
+			}
+		}
 		break;
 	case X86_INS_LEAVE:
 		esilprintf (op, "%s,%s,=,%s,[%d],%s,=,%d,%s,+=",
@@ -1818,11 +1816,6 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 				}
 			}
 		}
-		break;
-	case X86_INS_POPF:
-	case X86_INS_POPFD:
-	case X86_INS_POPFQ:
-		esilprintf (op, "%s,[%d],eflags,=,%d,%s,+=", sp, rs, rs, sp);
 		break;
 	case X86_INS_RET:
 	case X86_INS_RETF:
@@ -4128,7 +4121,7 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 			break;
 		}
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = insn->id == X86_INS_PUSH? stack_slot_size (insn, bits): regsz;
+		op->stackptr = stack_slot_size (insn, bits);
 		break;
 	case X86_INS_LEAVE:
 		op->type = R_ANAL_OP_TYPE_POP;
@@ -4141,7 +4134,7 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 	case X86_INS_POPFQ:
 		op->type = R_ANAL_OP_TYPE_POP;
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = insn->id == X86_INS_POP? -stack_slot_size (insn, bits): -regsz;
+		op->stackptr = -stack_slot_size (insn, bits);
 		break;
 	case X86_INS_POPAW:
 	case X86_INS_POPAL:
