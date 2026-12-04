@@ -103,7 +103,7 @@ typedef struct r_search_t {
 	RIOBind iob;
 	RConsBind consb;
 	char bckwrds;
-	ut8 string_noise_level;
+	ut8 string_noise; // string noise tolerance from 0 to 100
 } RSearch;
 
 #ifdef R_API

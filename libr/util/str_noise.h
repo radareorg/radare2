@@ -12,7 +12,7 @@ typedef struct {
 	bool noisy;
 } RStringNoise;
 
-static inline bool string_is_noise(RStringNoise *window, const ut8 *buf, size_t len, size_t offset, size_t text_length, ut8 level) {
+static inline bool string_is_noise(RStringNoise *window, const ut8 *buf, size_t len, size_t offset, size_t text_length, ut8 noise) {
 	// A long decoded run is strong evidence even in an otherwise noisy window.
 	if (text_length >= 24) {
 		return false;
@@ -23,7 +23,7 @@ static inline bool string_is_noise(RStringNoise *window, const ut8 *buf, size_t 
 		window->noisy = false;
 		// Count distinct bytes once per window. Text and padding usually reuse far fewer bytes.
 		const size_t size = R_MIN (len - start, R_STR_NOISE_WINDOW);
-		const size_t max_distinct = R_MAX (size, 64) * (100 - R_MIN (level, 100)) / 100;
+		const size_t max_distinct = R_MAX (size, 64) * noise / 100;
 		bool seen[256] = {0};
 		size_t distinct = 0;
 		size_t i;

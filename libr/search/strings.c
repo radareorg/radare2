@@ -65,7 +65,7 @@ static int findstrings(RSearch *s, ut64 from, const ut8 *buf, int len, RSearchKe
 	bool widechar = false;
 	size_t matches = 0;
 	size_t max_matches = s->string_max + 1;
-	const ut8 noise_level = s->string_noise_level;
+	const ut8 noise = s->string_noise;
 	RStringNoise noise_window = { .offset = SZT_MAX };
 	for (i = 0; i < len; i++) {
 		const char ch = buf[i];
@@ -85,7 +85,7 @@ static int findstrings(RSearch *s, ut64 from, const ut8 *buf, int len, RSearchKe
 			}
 			/* check if the length fits on our request */
 			if (matches >= s->string_min && (s->string_max == 0 || matches <= s->string_max)
-					&& (!noise_level || !string_is_noise (&noise_window, buf, len, i - matches, matches, noise_level))) {
+					&& (noise >= 100 || !string_is_noise (&noise_window, buf, len, i - matches, matches, noise))) {
 				size_t len = matches;
 				if (len > 2) {
 					kw->keyword_length = len;

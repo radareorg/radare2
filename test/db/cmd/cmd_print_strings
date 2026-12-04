@@ -78,27 +78,24 @@ w Q7z!\x00 @ 0x40
 w isolated-text-in-noisy-data\x00 @ 0xa0
 w main\x00 @ 0x140
 e bin.str.noise
-e bin.str.noise.level
+et bin.str.noise
 izzq
 /zj 4 32
-e bin.str.noise=false
+e bin.str.noise=50
 izzq
 b 16
 /zj 4 32
-e bin.str.noise.level=100
+e bin.str.noise=0
 izzq
 /zj 4 32
-e bin.str.noise.level=0
+e bin.str.noise=100
 b 256
 izzq
 /zj 4 32
-e bin.str.noise.level=100
-e bin.str.noise=true
-/zj 4 32
 EOF
 EXPECT=<<EOF
-true
-50
+100
+int
 0x40 5 4 Q7z!
 0xa0 28 27 isolated-text-in-noisy-data
 0x140 5 4 main
@@ -112,7 +109,29 @@ true
 0xa0 28 27 isolated-text-in-noisy-data
 0x140 5 4 main
 [{"addr":64,"len":4},{"addr":160,"len":27},{"addr":320,"len":4}]
-[{"addr":64,"len":4},{"addr":160,"len":27},{"addr":320,"len":4}]
+EOF
+RUN
+
+NAME=bin.str.noise rejects invalid values
+FILE=malloc://64
+CMDS=<<EOF
+e bin.str.noise=50
+e bin.str.noise=101
+e bin.str.noise
+e bin.str.noise=-1
+e bin.str.noise
+e bin.str.noise=true
+e bin.str.noise
+EOF
+EXPECT=<<EOF
+50
+50
+50
+EOF
+EXPECT_ERR=<<EOF
+ERROR: bin.str.noise must be an integer between 0 and 100
+ERROR: bin.str.noise must be an integer between 0 and 100
+ERROR: bin.str.noise must be an integer between 0 and 100
 EOF
 RUN
 

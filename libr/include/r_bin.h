@@ -649,8 +649,7 @@ typedef struct r_bin_options_t {
 	bool setflags; // set symbol/import/class flags at load time
 	bool load_unnamed; // load unnamed/synthetic symbols/classes/methods
 	bool classes_names_only; // load class names without methods/fields
-	bool str_noise; // include likely false positives when scanning for strings
-	ut8 str_noise_level; // noise filtering strength when str_noise is false
+	ut8 str_noise; // string noise tolerance from 0 to 100
 	int minstrlen;
 	int maxstrlen;
 	int maxsymlen;
