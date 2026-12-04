@@ -741,7 +741,7 @@ static int cmd_meta_comment(RCore *core, const char *input) {
 			free (text);
 		} else {
 			r_meta_set_string (core->anal, R_META_TYPE_COMMENT, addr, nc);
-			if (r_config_get_b (core->config, "cmd.undo")) {
+			if (r_config_get_b (core->config, "cmd.undo") && !r_sandbox_scoped ()) {
 				char *a = r_str_newf ("'CC-0x%08"PFMT64x, addr);
 				char *b = r_str_newf ("'@0x%08"PFMT64x"'CC %s", addr, nc);
 				RCoreUndo *uc = r_core_undo_new (core->addr, b, a);

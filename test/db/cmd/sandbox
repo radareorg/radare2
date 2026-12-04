@@ -571,7 +571,8 @@ CMDS=<<EOF
 e dir.projects=scripts/prjrc
 e prj.vc=false
 e prj.sandbox=true
-P deferred
+e cmd.undo=true
+P scoped
 ?v loaded
 e cmd.prompt
 e key.f1
@@ -582,17 +583,21 @@ pg*
 uc
 ah*
 e cmd.undo=false
-pd 1 @ 0~DEFERRED
-uc-
-pg
+p8 6
+CC. @ 0x8
 e cmd.prompt=?e unsandboxed
 e cmd.prompt
 EOF
 EXPECT=<<EOF
+pdc
+CLd
+{"decompilers":["pdc","CLd"]}
 0x1
 
 
 '@0x4'ahe 1,r0,=
+73636f706564
+scoped comment
 ?e unsandboxed
 EOF
 RUN

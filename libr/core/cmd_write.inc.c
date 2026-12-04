@@ -1731,7 +1731,7 @@ static int cmd_w(RCore *core, const char *input) {
 		r_core_return_value (core, 0);
 		return 0;
 	}
-	if (r_config_get_b (core->config, "cmd.undo")) {
+	if (r_config_get_b (core->config, "cmd.undo") && !r_sandbox_scoped ()) {
 		ut8 *buf = malloc (len);
 		r_io_read_at (core->io, core->addr, buf, len);
 		char *bufstr = r_hex_bin2strdup (buf, len);

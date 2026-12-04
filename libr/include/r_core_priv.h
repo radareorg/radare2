@@ -71,6 +71,7 @@ R_IPI int r_core_vmark_select(RCore *core, bool delete_mark);
 typedef int (*RCoreVisualDefineReadCallback)(RCore *core, const char **lines);
 R_IPI void r_core_visual_define_input(RCore *core, const char *args, int distance, RCoreVisualDefineReadCallback readchar);
 R_IPI R_OWNED char * R_NULLABLE r_core_get_radare2rc(void);
+R_IPI void r_core_list_decompilers(RCore *core, PJ *R_NULLABLE pj);
 typedef enum {
 	R_CMD_ARGS_DEFAULT = 0,
 	R_CMD_ARGS_ATTACHED = 1, // Parse arguments immediately after the registered prefix.

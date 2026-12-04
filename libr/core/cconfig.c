@@ -1,6 +1,7 @@
 /* radare - LGPL - Copyright 2009-2026 - pancake */
 
 #include <r_core.h>
+#include <r_core_priv.h>
 #include <r_types_base.h>
 #include <r_util/r_cfloat.h>
 #include <r_util/r_print.h>
@@ -1784,43 +1785,50 @@ static bool cb_cfg_fortunes_type(void *user, void *data) {
 	return true;
 }
 
+static void print_decompiler(RCore *core, PJ *pj, const char *name) {
+	if (pj) {
+		pj_s (pj, name);
+	} else {
+		r_cons_println (core->cons, name);
+	}
+}
+
+R_IPI void r_core_list_decompilers(RCore *core, PJ *pj) {
+	print_decompiler (core, pj, "pdc");
+	print_decompiler (core, pj, "CLd"); // dwarf line-info source view
+	RListIter *iter;
+	RCorePluginSession *cps;
+	r_list_foreach (core->rcmd->libstore->plugins, iter, cps) {
+		const char *name = cps->plugin->meta.name;
+		if (!strcmp (name, "r2retdec")) {
+			print_decompiler (core, pj, "pdz");
+		} else if (!strcmp (name, "decai")) {
+			print_decompiler (core, pj, "decai");
+		} else if (!strcmp (name, "r2jadx")) {
+			print_decompiler (core, pj, "r2jadx");
+		} else if (!strcmp (name, "r2ghidra")) {
+			print_decompiler (core, pj, "pdg");
+		} else if (!strcmp (name, "r2sleigh")) {
+			print_decompiler (core, pj, "pd:s");
+		}
+	}
+	if (r_config_node_get (core->config, "r2dec.asm")) {
+		print_decompiler (core, pj, "pdd");
+	}
+	RAnalPlugin *ap;
+	r_list_foreach (core->anal->libstore->plugins, iter, ap) {
+		if (!strcmp (ap->meta.name, "sla")) {
+			print_decompiler (core, pj, "a:sla.dec");
+			break;
+		}
+	}
+}
+
 static bool cb_cmdpdc(void *user, void *data) {
 	RCore *core = (RCore *)user;
 	RConfigNode *node = (RConfigNode *)data;
 	if (*node->value == '?') {
-		r_cons_printf (core->cons, "pdc\n");
-		r_cons_printf (core->cons, "CLd\n"); // dwarf line-info source view
-		RListIter *iter;
-		RCorePluginSession *cps;
-		r_list_foreach (core->rcmd->libstore->plugins, iter, cps) {
-			RCorePlugin *cp = cps->plugin;
-			if (!strcmp (cp->meta.name, "r2retdec")) {
-				r_cons_println (core->cons, "pdz");
-			} else if (!strcmp (cp->meta.name, "decai")) {
-				r_cons_println (core->cons, "decai");
-			} else if (!strcmp (cp->meta.name, "r2jadx")) {
-				r_cons_println (core->cons, "r2jadx");
-			} else if (!strcmp (cp->meta.name, "r2ghidra")) {
-				r_cons_println (core->cons, "pdg");
-			} else if (!strcmp (cp->meta.name, "r2sleigh")) {
-				r_cons_println (core->cons, "pd:s");
-			}
-		}
-		RConfigNode *r2dec = r_config_node_get (core->config, "r2dec.asm");
-		if (r2dec) {
-			r_cons_printf (core->cons, "pdd\n");
-		}
-		/* Check for r2sleigh analysis plugin with decompiler support */
-		{
-			RListIter *it;
-			RAnalPlugin *ap;
-			r_list_foreach (core->anal->libstore->plugins, it, ap) {
-				if (!strcmp (ap->meta.name, "sla")) {
-					r_cons_println (core->cons, "a:sla.dec");
-					break;
-				}
-			}
-		}
+		r_core_list_decompilers (core, NULL);
 		return false;
 	}
 	return true;

@@ -4677,11 +4677,11 @@ static void r_core_cmd_bp(RCore *core, const char *input) {
 				*arg++ = 0;
 				addr = r_num_math (core->num, inp);
 				bpi = r_bp_get_at (core->dbg->bp, addr);
-				if (bpi && !sandbox_cannot_store ("The dbc command")) {
+				if (!bpi) {
+					R_LOG_ERROR ("No breakpoint defined at 0x%08"PFMT64x, addr);
+				} else if (!sandbox_cannot_store ("The dbc command")) {
 					free (bpi->data);
 					bpi->data = strdup (arg);
-				} else {
-					R_LOG_ERROR ("No breakpoint defined at 0x%08"PFMT64x, addr);
 				}
 			} else {
 				R_LOG_ERROR ("Missing argument");
@@ -4701,11 +4701,11 @@ static void r_core_cmd_bp(RCore *core, const char *input) {
 				*arg++ = 0;
 				addr = r_num_math (core->num, inp);
 				bpi = r_bp_get_at (core->dbg->bp, addr);
-				if (bpi && !sandbox_cannot_store ("The dbC command")) {
+				if (!bpi) {
+					R_LOG_ERROR ("No breakpoint defined at 0x%08"PFMT64x, addr);
+				} else if (!sandbox_cannot_store ("The dbC command")) {
 					free (bpi->cond);
 					bpi->cond = strdup (arg);
-				} else {
-					R_LOG_ERROR ("No breakpoint defined at 0x%08"PFMT64x, addr);
 				}
 			} else {
 				R_LOG_ERROR ("Missing argument");

@@ -126,7 +126,7 @@ static inline bool r_config_node_is_bool(const RConfigNode *R_NONNULL node) {
 static inline bool r_config_node_is_int(RConfigNode *R_NONNULL node) {
 	return node->flags & CN_INT;
 }
-static inline bool r_config_node_is_ro(RConfigNode * R_NONNULL node) {
+static inline bool r_config_node_is_ro(const RConfigNode *R_NONNULL node) {
 	return node->flags & CN_RO;
 }
 static inline bool r_config_node_is_sensitive(const RConfigNode *R_NONNULL node) {
