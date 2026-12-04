@@ -170,17 +170,24 @@ type_info
 EOF
 RUN
 
-NAME=avrr msvc secondary vtables
+NAME=avrr MSVC secondary vtables and idempotent class recovery
 FILE=bins/pe/libzmq-v100-mt-4_0_4.dll
 CMDS=<<EOF
+?e Secondary vtables on the first scan
 aar
 avrr
 acl~?
 acl~io_thread_t
 acv zmq::io_thread_t
 f~vtable.zmq::io_thread_t
+?e Class count and vtables after a second scan
+avrr
+acl~?
+acl~io_thread_t
+acv zmq::io_thread_t
 EOF
 EXPECT=<<EOF
+Secondary vtables on the first scan
 69
 zmq::io_thread_t: zmq::object_t, zmq::i_poll_events
 zmq::io_thread_t:
@@ -188,22 +195,7 @@ zmq::io_thread_t:
      1 vtable 0x10064f7c @ +0xc size:+0x10
 0x10064f34 68 vtable.zmq::io_thread_t.0
 0x10064f7c 16 vtable.zmq::io_thread_t.1
-EOF
-RUN
-
-NAME=avrr msvc twice
-FILE=bins/pe/libzmq-v100-mt-4_0_4.dll
-CMDS=<<EOF
-aar
-avrr
-acl~?
-avrr
-acl~?
-acl~io_thread_t
-acv zmq::io_thread_t
-EOF
-EXPECT=<<EOF
-69
+Class count and vtables after a second scan
 69
 zmq::io_thread_t: zmq::object_t, zmq::i_poll_events
 zmq::io_thread_t:

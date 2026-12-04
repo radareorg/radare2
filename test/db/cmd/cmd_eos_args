@@ -1,0 +1,14 @@
+NAME=ci c* and ou without arguments
+FILE=malloc://64
+CMDS=<<EOF
+ci~Usage
+c*~same as c
+ou
+?e done
+EOF
+EXPECT=<<EOF
+Usage: ci [sil] ([obid])  Compare two bin objects
+| c* [string]  same as c, but printing r2 commands instead
+done
+EOF
+RUN

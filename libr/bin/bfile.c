@@ -313,6 +313,8 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 		}
 		runes = 0;
 		str_start = needle;
+		bool terminated = false;
+		bool has_surrogate_pair = false;
 
 		r_strbuf_set (sb, "");
 		/* Eat a whole C string */
@@ -325,6 +327,7 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 				}
 			} else if (str_type == R_STRING_TYPE_WIDE) {
 				rc = r_utf16le_decode (buf + needle - from, to - needle, &r);
+				has_surrogate_pair |= rc == 4;
 				if (rc == 1) {
 					rc = 2;
 				}
@@ -374,6 +377,7 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 				runes++;
 			} else {
 				/* \0 marks the end of C-strings */
+				terminated = !r;
 				break;
 			}
 		}
@@ -418,7 +422,8 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 					}
 					free (freq_list);
 					expected_ascii = num_blocks ? num_chars / num_blocks : 0;
-					if (actual_ascii > expected_ascii) {
+					const bool confirmed_utf16 = terminated && !(str_start & 1) && has_surrogate_pair;
+					if (actual_ascii > expected_ascii && !confirmed_utf16) {
 						ascii_only = true;
 						needle = str_start;
 						R_FREE (block_list);

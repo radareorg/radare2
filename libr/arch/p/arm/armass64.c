@@ -862,21 +862,46 @@ static ut32 math(ArmOp *op, ut32 data, bool is64) {
 
 static ut32 math3src(ArmOp *op, ut32 base) {
 	ut32 data = UT32_MAX;
+	// smaddl, smsubl, umaddl, umsubl and their aliases take w sources and write an x register
+	const size_t mlen = strlen (op->mnemonic);
+	const bool longform = mlen > 0 && op->mnemonic[mlen - 1] == 'l';
 	const bool is64 = op->operands[0].reg_type & ARM_REG64;
 	const bool is32 = op->operands[0].reg_type & ARM_REG32;
-	check_cond (op->operands_count >= 4);
+	// the aliases mul, mneg, smull, smnegl, umull and umnegl leave out Ra, it is xzr
+	const bool alias = op->operands_count == 3;
+	if (alias) {
+		static const char *const names[] = { "mneg", "smull", "smnegl", "umull", "umnegl", "smulh", "umulh", NULL };
+		int i;
+		for (i = 0; names[i] && strcmp (op->mnemonic, names[i]); i++) {
+		}
+		check_cond (names[i]);
+	}
+	check_cond (op->operands_count >= 3);
 	check_cond (op->operands[0].type == ARM_GPR);
 	check_cond (op->operands[1].type == ARM_GPR);
 	check_cond (op->operands[2].type == ARM_GPR);
-	check_cond (op->operands[3].type == ARM_GPR);
-	if (is64) {
+	if (!alias) {
+		check_cond (op->operands[3].type == ARM_GPR);
+	}
+	if (longform) {
+		check_cond (is64);
+		check_cond (op->operands[1].reg_type & ARM_REG32);
+		check_cond (op->operands[2].reg_type & ARM_REG32);
+		if (!alias) {
+			check_cond (op->operands[3].reg_type & ARM_REG64);
+		}
+	} else if (is64) {
 		check_cond (op->operands[1].reg_type & ARM_REG64);
 		check_cond (op->operands[2].reg_type & ARM_REG64);
-		check_cond (op->operands[3].reg_type & ARM_REG64);
+		if (!alias) {
+			check_cond (op->operands[3].reg_type & ARM_REG64);
+		}
 	} else if (is32) {
 		check_cond (op->operands[1].reg_type & ARM_REG32);
 		check_cond (op->operands[2].reg_type & ARM_REG32);
-		check_cond (op->operands[3].reg_type & ARM_REG32);
+		if (!alias) {
+			check_cond (op->operands[3].reg_type & ARM_REG32);
+		}
 	} else {
 		return data;
 	}
@@ -884,8 +909,9 @@ static ut32 math3src(ArmOp *op, ut32 base) {
 	if (is64) {
 		data |= 0x80000000;  // sf=1 for 64-bit (bit 31)
 	}
+	const ut32 ra = alias? 31: op->operands[3].reg & 0x1f;
 	data |= (op->operands[2].reg & 0x1f) << 16;  // Rm at bits 20-16
-	data |= (op->operands[3].reg & 0x1f) << 10;  // Ra at bits 14-10
+	data |= ra << 10;  // Ra at bits 14-10
 	data |= (op->operands[1].reg & 0x1f) << 5;   // Rn at bits 9-5
 	data |= op->operands[0].reg & 0x1f;          // Rd at bits 4-0
 	// Output needs to be swapped to Little Endian for correct byte stream
@@ -1027,10 +1053,14 @@ static ut32 reglsop(ArmOp *op, int k) {
 static ut32 lsop(ArmOp *op, int k, ut64 addr) {
 	ut32 data = UT32_MAX;
 	int op_count = op->operands_count;
-	if (k == 0x00000098) { // ldrsw
-		if (op->operands[0].type & ARM_GPR && op->operands[1].type & ARM_CONSTANT) { // (literal)
+	bool ldr_literal = !strcmp (op->mnemonic, "ldr") && op->operands[0].type & ARM_GPR && op->operands[1].type & ARM_CONSTANT;
+	if (ldr_literal) {
+		k = (op->operands[0].reg_type & ARM_REG64)? 0x00000058: 0x00000018;
+	}
+	if (k == 0x00000098 || ldr_literal) { // ldrsw, ldr (literal)
+		if (op->operands[0].type & ARM_GPR && op->operands[1].type & ARM_CONSTANT) {
 			st64 offset = op->operands[1].immediate - addr;
-			check_cond (op->operands[0].reg_type & ARM_REG64);
+			check_cond (ldr_literal || op->operands[0].reg_type & ARM_REG64);
 			check_cond (!(offset & 0x3));
 			check_cond (-0x100000 <= offset && offset < 0x100000);
 			offset >>= 2;
@@ -1144,6 +1174,66 @@ static ut32 lsop(ArmOp *op, int k, ut64 addr) {
 	}
 	data = k | encodeImm9 (n) | 0x00040000;
 	return data;
+}
+
+// Load/store exclusive and acquire/release: ldxr, ldaxr, ldar, stxr, stlxr, stlr with an optional b or h suffix
+static ut32 excl(ArmOp *op) {
+	ut32 data = UT32_MAX;
+	static const struct {
+		const char *name;
+		ut32 code;
+		bool status; // stxr and stlxr have a status register first
+	} forms[] = {
+		{ "ldxr", 0x085f7c00, false },
+		{ "ldaxr", 0x085ffc00, false },
+		{ "ldar", 0x08dffc00, false },
+		{ "stxr", 0x08007c00, true },
+		{ "stlxr", 0x0800fc00, true },
+		{ "stlr", 0x089ffc00, false },
+		{ NULL, 0, false }
+	};
+	const char *m = op->mnemonic;
+	const size_t len = strlen (m);
+	char sfx = 0;
+	int i;
+	for (i = 0; forms[i].name; i++) {
+		const size_t n = strlen (forms[i].name);
+		if (!strncmp (m, forms[i].name, n)) {
+			if (len == n) {
+				break;
+			}
+			if (len == n + 1 && (m[n] == 'b' || m[n] == 'h')) {
+				sfx = m[n];
+				break;
+			}
+		}
+	}
+	if (!forms[i].name) {
+		return UT32_MAX;
+	}
+	const int base = forms[i].status? 2: 1;
+	check_cond (op->operands_count == base + 1);
+	check_cond (op->operands[base - 1].type == ARM_GPR);
+	check_cond (op->operands[base].type == ARM_GPR);
+	check_cond (op->operands[base].reg_type & ARM_REG64);
+	ut32 code = forms[i].code;
+	const ut32 rt = op->operands[base - 1].reg & 0x1f;
+	if (sfx) {
+		check_cond (op->operands[base - 1].reg_type & ARM_REG32);
+		code |= sfx == 'h'? 0x40000000: 0;
+	} else if (op->operands[base - 1].reg_type & ARM_REG64) {
+		code |= 0xc0000000;
+	} else {
+		check_cond (op->operands[base - 1].reg_type & ARM_REG32);
+		code |= 0x80000000;
+	}
+	if (forms[i].status) {
+		check_cond (op->operands[0].type == ARM_GPR && (op->operands[0].reg_type & ARM_REG32));
+		code |= (op->operands[0].reg & 0x1f) << 16;
+	}
+	code |= (op->operands[base].reg & 0x1f) << 5;
+	code |= rt;
+	return r_swap_ut32 (code);
 }
 
 static ut32 branch(ArmOp *op, int k) {
@@ -2200,6 +2290,9 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = sxt (&ops);
 	} else if (r_str_startswith (str, "tb")) {
 		*op = tb (&ops);
+	} else if (r_str_startswith (str, "ldxr") || r_str_startswith (str, "ldaxr") || r_str_startswith (str, "ldar")
+			|| r_str_startswith (str, "stxr") || r_str_startswith (str, "stlxr") || r_str_startswith (str, "stlr")) {
+		*op = excl (&ops);
 	} else if (r_str_startswith (str, "ldrb")) {
 		*op = lsop (&ops, 0x00004038, -1);
 	} else if (r_str_startswith (str, "ldrh")) {
@@ -2216,10 +2309,10 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = lsop (&ops, 0x00000078, -1);
 	} else if (r_str_startswith (str, "ldr")) {
 		*op = UT32_MAX;
-		if (!strstr (str, " w")) {
-			*op = lsop (&ops, 0x000040f8, -1);
+		if (!strstr (str, " w") || ops.operands[1].type & ARM_CONSTANT) {
+			*op = lsop (&ops, 0x000040f8, addr);
 		}
-		if (*op == UT32_MAX) {
+		if (*op == UT32_MAX && !(ops.operands[1].type & ARM_CONSTANT)) {
 			*op = reglsop (&ops, 0x000040f8);
 		}
 	} else if (r_str_startswith (str, "stur")) {
@@ -2244,6 +2337,10 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = math3src (&ops, 0x1b008000);
 	} else if (r_str_startswith (str, "mneg ")) {
 		*op = math3src (&ops, 0x1b008000); // alias of msub with Ra=xzr
+	} else if (r_str_startswith (str, "smulh ")) {
+		*op = math3src (&ops, 0x1b400000);
+	} else if (r_str_startswith (str, "umulh ")) {
+		*op = math3src (&ops, 0x1bc00000);
 	} else if (r_str_startswith (str, "smaddl ")) {
 		*op = math3src (&ops, 0x1b200000);
 	} else if (r_str_startswith (str, "smsubl ")) {

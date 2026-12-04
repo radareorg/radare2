@@ -87,13 +87,17 @@ static ArmOp ops[] = {
 	{ "nop", 0xa0e1, -1 },
 
 	{ "ldrex", 0x9f0f9000, TYPE_MEM },
+	{ "ldrbt", 0xf004, TYPE_MEM },
+	{ "ldrb", 0xd000, TYPE_MEM },
+	{ "ldrt", 0xb004, TYPE_MEM },
 	{ "ldr", 0x9000, TYPE_MEM },
 
 	{ "strexh", 0x900fe000, TYPE_MEM },
 	{ "strexb", 0x900fc000, TYPE_MEM },
 	{ "strex", 0x900f8000, TYPE_MEM },
 	{ "strbt", 0x0000e004, TYPE_MEM },
-	{ "strb", 0x0000c005, TYPE_MEM },
+	{ "strb", 0x0000c000, TYPE_MEM },
+	{ "strt", 0xa004, TYPE_MEM },
 	{ "str", 0x8000, TYPE_MEM },
 
 	{ "blx", 0x30ff2f01, TYPE_BRR },
@@ -248,6 +252,15 @@ static ut64 cqcheck(char **input) {
 			*input += 2;
 			offset += 2;
 			break;
+		}
+	}
+	if (!(res & C_MATCH_BIT)) {
+		const bool hs = r_str_startswith (*input, "hs");
+		if (hs || r_str_startswith (*input, "lo")) {
+			res |= C_MATCH_BIT;
+			res |= (hs? 2: 3) << 2;
+			*input += 2;
+			offset += 2;
 		}
 	}
 	if (r_str_startswith (*input, ".n")) {
@@ -640,6 +653,9 @@ static int getreg(const char *str) {
 	const char *aliases[] = { "sl", "fp", "ip", "sp", "lr", "pc", NULL };
 	if (!str || !*str) {
 		return -1;
+	}
+	if (!strcmpnull (str, "sb")) {
+		return 9;
 	}
 	if (*str == 'r') {
 		int reg = strtol (str + 1, &ep, 10);
@@ -1513,6 +1529,21 @@ static st8 std_32bit_3reg(ArmOpcode *ao, ut64 m, bool shift) {
 	if (m & S_BIT) {
 		ao->o |= 1 << 28;
 	}
+	return 4;
+}
+
+// QADD/QSUB/QDADD/QDSUB keep Rm in the first halfword and Rn in the
+// second one, the reverse of the T3 data-processing layout.
+static st8 std_32bit_3reg_rev(ArmOpcode *ao, ut64 m) {
+	const ut8 rd = getreg (ao->a[0]);
+	const ut8 rn = getreg (ao->a[1]);
+	const ut8 rm = getreg (ao->a[2]);
+	if ((rd > 15) || (rn > 15) || (rm > 15) || (m & DOTN_BIT)) {
+		return -1;
+	}
+	ao->o |= rd;
+	ao->o |= rm << 24;
+	ao->o |= rn << 8;
 	return 4;
 }
 
@@ -3415,16 +3446,34 @@ static int thumb_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 		default:
 			return -1;
 		}
-	} else if ((m = opmask (ao->op, "mul", 0))) {
+	} else if ((m = opmask (ao->op, "mul", S_BIT))) {
 		ut64 argt = thumb_selector (ao);
 		switch (argt) {
 		case THUMB_REG_REG: {
+			if (m & S_BIT) {
+				// muls only exists as the 16-bit T1 form
+				ao->o = 0x4043;
+				return std_16bit_2reg (ao, m)? 2: -1;
+			}
 			std_opt_2 (ao);
 			}
 			// intentional fallthrough
 		case THUMB_REG_REG_REG: {
 			ut8 reg1 = getreg (ao->a[0]);
 			ut8 reg3 = getreg (ao->a[2]);
+
+			if (m & S_BIT) {
+				// the 16-bit T1 muls requires Rd == Rn, and prints as
+				// muls rdn, rm, rdn
+				if (reg1 != reg3) {
+					if (reg1 != getreg (ao->a[1])) {
+						return -1;
+					}
+					ao->a[1] = ao->a[2];
+				}
+				ao->o = 0x4043;
+				return std_16bit_2reg (ao, m)? 2: -1;
+			}
 
 			ao->o = 0x4043;
 			if ((reg1 == reg3) && (std_16bit_2reg (ao, m))) {
@@ -3819,8 +3868,10 @@ static int thumb_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 			} else {
 				ao->o = 0x80fa80f0;
 			}
-
-			return std_32bit_3reg (ao, m, false);
+			if (m & (SIXTEEN_BIT | EIGHT_BIT)) {
+				return std_32bit_3reg (ao, m, false);
+			}
+			return std_32bit_3reg_rev (ao, m);
 			}
 			break;
 		default:
@@ -3850,7 +3901,7 @@ static int thumb_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 			// intentional fallthrough
 		case THUMB_REG_REG_REG: {
 			ao->o = 0x80fa90f0;
-			return std_32bit_3reg (ao, m, false);
+			return std_32bit_3reg_rev (ao, m);
 			}
 			break;
 		default:
@@ -3865,7 +3916,7 @@ static int thumb_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 			// intentional fallthrough
 		case THUMB_REG_REG_REG: {
 			ao->o = 0x80fab0f0;
-			return std_32bit_3reg (ao, m, false);
+			return std_32bit_3reg_rev (ao, m);
 			}
 			break;
 		default:
@@ -3901,7 +3952,10 @@ static int thumb_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 			} else {
 				ao->o = 0x80faa0f0;
 			}
-			return std_32bit_3reg (ao, m, false);
+			if (m & (SIXTEEN_BIT | EIGHT_BIT)) {
+				return std_32bit_3reg (ao, m, false);
+			}
+			return std_32bit_3reg_rev (ao, m);
 			}
 			break;
 		default:
@@ -6339,7 +6393,8 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 					if (r_str_startswith (ops[i].name, "strex")) {
 						rex = 1;
 					}
-					if (!strcmp (ops[i].name, "str") || !strcmp (ops[i].name, "ldr")) {
+					if (!strcmp (ops[i].name, "str") || !strcmp (ops[i].name, "ldr")
+						|| !strcmp (ops[i].name, "strb") || !strcmp (ops[i].name, "ldrb")) {
 						if (!ao->a[2]) {
 							ao->a[2] = "0";
 						}

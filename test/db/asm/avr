@@ -50,7 +50,6 @@ ad "subi r18, 0xff" 2f5f
 ad "tst r24" 8823
 d "invalid" 0e
 d "call 0x16" 0e940b00 0x2d0
-ad "brcc 0x4" 08f4 0
 ad "brne 0x6" 09f4 2
 ad "brpl 0x8" 0af4 4
 ad "brvc 0xa" 0bf4 6
@@ -58,7 +57,6 @@ ad "brge 0xc" 0cf4 8
 ad "brhc 0xe" 0df4 0xa
 ad "brtc 0x10" 0ef4 0xc
 ad "brid 0x12" 0ff4 0xe
-ad "brcc 0x4" 08f4 0
 ad "brcs 0x4" 08f0 0
 ad "breq 0x6" 09f0 2
 ad "brmi 0x8" 0af0 4
@@ -165,3 +163,5 @@ a "adiw r25:r24, 1" 0196
 a "sbiw x, 2" 1297
 a "sbiw y, 2" 2297
 a "sbiw z, 2" 3297
+ad "brcc 0x82" 00f6 0x100
+ad "brcs 0x82" 00f2 0x100

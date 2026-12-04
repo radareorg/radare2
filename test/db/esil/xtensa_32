@@ -696,3 +696,22 @@ EXPECT=<<EOF
 0x00000002
 EOF
 RUN
+
+NAME=xtensa quos divides as signed values
+FILE=malloc://32
+ARGS=-a xtensa -b 32
+CMDS=<<EOF
+wx 4023d2
+aei
+ar pc=0; ar a3=0xfffffff9; ar a4=2; aes; ar a2
+ar pc=0; ar a3=0xfffffffe; ar a4=5; aes; ar a2
+ar pc=0; ar a3=0x80000000; ar a4=0x20; aes; ar a2
+ar pc=0; ar a3=17; ar a4=0xfffffffd; aes; ar a2
+EOF
+EXPECT=<<EOF
+0xfffffffd
+0x00000000
+0xfc000000
+0xfffffffb
+EOF
+RUN

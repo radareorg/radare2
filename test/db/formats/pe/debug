@@ -1,10 +1,3 @@
-NAME=PE: corkami debug.exe - open
-FILE=bins/pe/debug.exe
-CMDS=q!
-EXPECT=<<EOF
-EOF
-RUN
-
 # merged: PE: corkami debug.exe - pi 1
 NAME=PE: corkami debug.exe - entrypoint
 FILE=bins/pe/debug.exe

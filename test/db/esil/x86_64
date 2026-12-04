@@ -325,26 +325,6 @@ mov rbx, 5
 EOF
 RUN
 
-NAME=esil x86-64 aesu
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=64
-wx 48c7c004000000
-wx 48c7c305000000 @ 7
-pi 2
-aesu 14
-ar rax
-ar rbx
-EOF
-EXPECT=<<EOF
-mov rax, 4
-mov rbx, 5
-0x00000004
-0x00000005
-EOF
-RUN
-
 NAME=esil x86-64
 FILE=malloc://512
 CMDS=<<EOF

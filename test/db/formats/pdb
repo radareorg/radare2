@@ -65,16 +65,34 @@ WARN: Cannot find base address, flags will probably be misplaced
 EOF
 RUN
 
-NAME=idp creates the functions of the PDB public symbols
+NAME=idp imports public functions, module functions and demangled names
 FILE=bins/pdb/SimplePDB.exe
 CMDS=<<EOF
 idp bins/pdb/SimplePDB.pdb
+?e Public functions
 afl~SomeCool,_main
+?e Static module functions
+afl~pre_c,tmainCRT
+f~pre_cpp_init
+?e Demangled flag name
+s pdb.void___cdecl_SomeCoolFunction_void_
+fN
+e asm.flags.real=true
+pd 1~SomeCool
 EOF
 EXPECT=<<EOF
+Public functions
 0x00401010    1      8 pdb._main
 0x00401000    1     13 pdb.void___cdecl_SomeCoolFunction_void_
 0x00401290    1     10 pdb._mainCRTStartup
+Static module functions
+0x0040112b   24    330 pdb.__tmainCRTStartup
+0x00401027   11    185 pdb.pre_c_init
+0x004010e0    3     75 pdb.pre_cpp_init
+0x004010e0 75 pdb.pre_cpp_init
+Demangled flag name
+void __cdecl SomeCoolFunction(void)
+/ 13: void __cdecl SomeCoolFunction(void) ();
 EOF
 RUN
 
@@ -92,20 +110,6 @@ EXPECT=<<EOF
 '@0x401000'afc thiscall
 thiscall
 arg int32_t arg1 @ ecx
-EOF
-RUN
-NAME=idp adds the static functions of the module symbols
-FILE=bins/pdb/SimplePDB.exe
-CMDS=<<EOF
-idp bins/pdb/SimplePDB.pdb
-afl~pre_c,tmainCRT
-f~pre_cpp_init
-EOF
-EXPECT=<<EOF
-0x0040112b   24    330 pdb.__tmainCRTStartup
-0x00401027   11    185 pdb.pre_c_init
-0x004010e0    3     75 pdb.pre_cpp_init
-0x004010e0 75 pdb.pre_cpp_init
 EOF
 RUN
 NAME=idp flags the code labels of the module symbols
@@ -241,172 +245,31 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=find structure R2_TEST_STRUCT
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep -ao R2_TEST_STRUCT
+NAME=rabin2 PDB enum, union and struct layouts
+FILE=--
+CMDS=<<EOF
+rabin2 -P bins/pdb/Project1.pdb~R2_TEST_STRUCT,R2_TEST_UNION,R2_TEST_ENUM,r2_struct_var_,r2_union_var_
+EOF
 EXPECT=<<EOF
-R2_TEST_STRUCT
+enum R2_TEST_ENUM { // type: int32_t
+union R2_TEST_UNION { // size 0x8
+  int32_t r2_union_var_1;
+  double r2_union_var_2;
+struct R2_TEST_STRUCT { // size 0x8
+  int32_t r2_struct_var_1; // offset +0x0
+  int16_t r2_struct_var_2; // offset +0x4
 EOF
 RUN
 
-NAME=find union R2_TEST_UNION
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep -ao R2_TEST_UNION
-EXPECT=<<EOF
-R2_TEST_UNION
+NAME=rabin2 PDB exports named and anonymous type formats
+FILE=--
+CMDS=<<EOF
+rabin2 -Pr bins/pdb/Project1.pdb~^pf.R2_TEST_STRUCT[0-3]
+rabin2 -Pr bins/pdb/Project1.pdb~^pf._unnamed_tag_[0]:0
 EOF
-RUN
-
-NAME=find enum R2_TEST_ENUM
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep -ao R2_TEST_ENUM
 EXPECT=<<EOF
-R2_TEST_ENUM
-EOF
-RUN
-
-NAME=member1 offset of structure R2_TEST_STRUCT
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep r2_struct_var_1 | grep -ao 0x0
-EXPECT=<<EOF
-0x0
-EOF
-RUN
-
-NAME=member2 offset of structure R2_TEST_STRUCT
-
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep r2_struct_var_2 | grep -ao 0x4
-EXPECT=<<EOF
-0x4
-EOF
-RUN
-
-NAME=member1 name of structure R2_TEST_STRUCT
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep -ao r2_struct_var_1
-EXPECT=<<EOF
-r2_struct_var_1
-EOF
-RUN
-
-NAME=member2 name of structure R2_TEST_STRUCT
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep -ao r2_struct_var_2
-EXPECT=<<EOF
-r2_struct_var_2
-EOF
-RUN
-
-NAME=member1 type of structure R2_TEST_STRUCT
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep r2_struct_var_1 | grep -ao int32_t
-EXPECT=<<EOF
-int32_t
-EOF
-RUN
-
-NAME=member2 type of structure R2_TEST_STRUCT
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep r2_struct_var_2 | grep -aow int16_t
-EXPECT=<<EOF
-int16_t
-EOF
-RUN
-
-NAME=check size of structure R2_TEST_STRUCT
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep R2_TEST_STRUCT | grep -ao 0x8
-EXPECT=<<EOF
-0x8
-EOF
-RUN
-
-NAME=member1 name of union R2_TEST_UNION
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep -ao r2_union_var_1
-EXPECT=<<EOF
-r2_union_var_1
-EOF
-RUN
-
-NAME=member2 name of union R2_TEST_UNION
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep -ao r2_union_var_2
-EXPECT=<<EOF
-r2_union_var_2
-EOF
-RUN
-
-NAME=member1 type of union R2_TEST_UNION
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep r2_union_var_1 | grep -ao int32_t
-EXPECT=<<EOF
-int32_t
-EOF
-RUN
-
-NAME=member2 type of union R2_TEST_UNION
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep r2_union_var_2 | grep -ao double
-EXPECT=<<EOF
-double
-EOF
-RUN
-
-NAME=check size of union R2_TEST_UNION
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -P ${R2_FILE} | grep R2_TEST_UNION | grep -ao 0x8
-EXPECT=<<EOF
-0x8
-EOF
-RUN
-
-NAME=redirection test
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -Pr ${R2_FILE} | grep -ao _unnamed_tag_ | head -n1
-EXPECT=<<EOF
-_unnamed_tag_
-EOF
-RUN
-
-NAME=struct export test
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -Pr ${R2_FILE} | grep -ao R2_TEST_STRUCT
-EXPECT=<<EOF
-R2_TEST_STRUCT
-EOF
-RUN
-
-NAME=struct export command
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -Pr ${R2_FILE} | grep R2_TEST_STRUCT | grep -ao pf
-EXPECT=<<EOF
-pf
-EOF
-RUN
-
-NAME=struct export types
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -Pr ${R2_FILE} | grep R2_TEST_STRUCT | grep -ao n4n2
-EXPECT=<<EOF
-n4n2
-EOF
-RUN
-
-NAME=struct export name1
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -Pr ${R2_FILE} | grep R2_TEST_STRUCT | grep -ao r2_struct_var_1
-EXPECT=<<EOF
-r2_struct_var_1
-EOF
-RUN
-
-NAME=struct export name2
-FILE=bins/pdb/Project1.pdb
-CMDS=!!rabin2 -Pr ${R2_FILE} | grep R2_TEST_STRUCT | grep -ao r2_struct_var_2
-EXPECT=<<EOF
-r2_struct_var_2
+pf.R2_TEST_STRUCT n4n2 r2_struct_var_1 r2_struct_var_2
+pf._unnamed_tag_
 EOF
 RUN
 
@@ -426,21 +289,6 @@ fN @ 0x00011000
 EOF
 EXPECT=<<EOF
 __enc$textbss$end
-EOF
-RUN
-
-NAME=PDB flag realname keeps the demangled name
-FILE=bins/pdb/SimplePDB.exe
-CMDS=<<EOF
-idp bins/pdb/SimplePDB.pdb
-s pdb.void___cdecl_SomeCoolFunction_void_
-fN
-e asm.flags.real=true
-pd 1~SomeCool
-EOF
-EXPECT=<<EOF
-void __cdecl SomeCoolFunction(void)
-/ 13: void __cdecl SomeCoolFunction(void) ();
 EOF
 RUN
 

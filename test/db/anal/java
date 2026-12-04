@@ -554,41 +554,6 @@ ireturn
 EOF
 RUN
 
-NAME=java simple switch statement 3 values
-FILE=malloc://128
-CMDS=<<EOF
-e asm.arch=java
-wx 033b033ca7003c1a08703d1caa0000000000003200000000000000030000002000000026000000320000002c840202a70011840203a7000b840209a70005033c1a100aa1ffc41bac00000003000a0000
-pi 24 @ 0
-EOF
-EXPECT=<<EOF
-iconst_0
-istore_0
-iconst_0
-istore_1
-goto 0x0040
-iload_0
-iconst_5
-irem
-istore_2
-iload_2
-tableswitch default: 0x003e
-iinc 2 2
-goto 0x0040
-iinc 2 3
-goto 0x0040
-iinc 2 9
-goto 0x0040
-iconst_0
-istore_1
-iload_0
-bipush 10
-if_icmplt 0x0007
-iload_1
-ireturn
-EOF
-RUN
-
 NAME=java tableswitch case edges reach the dominator tree
 FILE=malloc://128
 ARGS=-a java

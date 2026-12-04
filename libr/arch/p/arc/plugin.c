@@ -96,6 +96,7 @@ static int disassemble(RArchSession *as, RAnalOp *op, const ut8 *buf, int len) {
 	} else {
 		op->size = ARCTangent_decodeInstr ((bfd_vma)op->addr, &disasm_obj);
 	}
+	free (disasm_obj.private_data);
 	if (op->size == -1) {
 		r_strbuf_set (sb, "(data)");
 	}
