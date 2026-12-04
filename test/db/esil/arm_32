@@ -5291,3 +5291,29 @@ EXPECT=<<EOF
 0x00000001
 EOF
 RUN
+
+NAME=arm ldm reads every word before loading a base in the list
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 030090e8070091e8
+wx 010000000200000003000000 @ 0x100
+aei
+aer r0=0x100
+aes
+aer r0
+aer r1
+aer r1=0x100
+aes
+aer r0
+aer r1
+aer r2
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000002
+0x00000001
+0x00000002
+0x00000003
+EOF
+RUN

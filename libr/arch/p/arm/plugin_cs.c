@@ -4327,8 +4327,12 @@ PUSH { r4, r5, r6, r7, lr }
 		if (insn->id == ARM_INS_LDMDA || insn->id == ARM_INS_LDMIB) {
 			offset++;
 		}
+		// every word is read before any register is written, as the base may be in the list
 		for (i = 1; i < insn->detail->arm.op_count; i++) {
-			r_strbuf_appendf (&op->esil, "%s,%d,+,[4],%s,=,", ARG (0), (i + offset) * 4, REG (i));
+			r_strbuf_appendf (&op->esil, "%s,%d,+,[4],", ARG (0), (i + offset) * 4);
+		}
+		for (i = insn->detail->arm.op_count - 1; i > 0; i--) {
+			r_strbuf_appendf (&op->esil, "%s,=,", REG (i));
 		}
 		if (ISWRITEBACK32 ()) {
 			r_strbuf_appendf (&op->esil, "%d,%s,+=,",

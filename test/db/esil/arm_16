@@ -2667,3 +2667,29 @@ EXPECT=<<EOF
 0x00000000
 EOF
 RUN
+
+NAME=thumb ldm reads every word before loading a base in the list
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 03c807c9
+wx 010000000200000003000000 @ 0x100
+aei
+aer r0=0x100
+aes
+aer r0
+aer r1
+aer r1=0x100
+aes
+aer r0
+aer r1
+aer r2
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000002
+0x00000001
+0x00000002
+0x00000003
+EOF
+RUN
