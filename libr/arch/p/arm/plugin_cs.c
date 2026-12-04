@@ -4235,7 +4235,6 @@ PUSH { r4, r5, r6, r7, lr }
 	case ARM_INS_STRH:
 	case ARM_INS_STRBT:
 	case ARM_INS_STRB:
-	case ARM_INS_STRD:
 	//case ARM_INS_STLXRB: // capstone has no STLXR?
 		switch (insn->id) {
 		case ARM_INS_STRD:
@@ -4392,6 +4391,14 @@ PUSH { r4, r5, r6, r7, lr }
 				}
 			}
 		}
+		break;
+	case ARM_INS_STRD:
+		r_strbuf_appendf (&op->esil, "%s,", REG (0));
+		arm32_mem_addr (&op->esil, handle, insn, 2, addr, pcdelta);
+		r_strbuf_appendf (&op->esil, ",=[4],%s,4,", REG (1));
+		arm32_mem_addr (&op->esil, handle, insn, 2, addr, pcdelta);
+		r_strbuf_append (&op->esil, ",+,0xffffffff,&,=[4]");
+		arm32_mem_writeback (as, &op->esil, handle, insn, str, 2);
 		break;
 	case ARM_INS_TST:
 		r_strbuf_appendf (&op->esil, "0,%s,%s,&,==", ARG(1), ARG(0));

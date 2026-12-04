@@ -4987,3 +4987,36 @@ EXPECT=<<EOF
 0x00000044
 EOF
 RUN
+
+
+NAME=arm strd stores two words and writes back negative offsets
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx f82041e0f82061e1
+wx ffffffffffffffffffffffff @ 0x200
+aei
+aer r1=0x200
+aer r2=0x11
+aer r3=0x22
+aes
+aer r1
+pv4 @ 0x200
+pv4 @ 0x204
+pv4 @ 0x208
+aer r1=0x200
+aes
+aer r1
+pv4 @ 0x1f8
+pv4 @ 0x1fc
+EOF
+EXPECT=<<EOF
+0x000001f8
+0x00000011
+0x00000022
+0xffffffff
+0x000001f8
+0x00000011
+0x00000022
+EOF
+RUN
