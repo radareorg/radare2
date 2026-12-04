@@ -218,20 +218,30 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=ldr x25, [sp, 0x28]
+NAME=ARM64 LDR and LDUR from the same SP-relative address
 FILE=malloc://0x200
 CMDS=<<EOF
 e asm.arch=arm
 e asm.bits=64
 ar > /dev/null
 ar sp=4
-wx f91740f9
 w0 0x28@4
 wx 8877665544332211cacacacacaca@0x2c
+?e LDR
+wx f91740f9
+aes
+ar x25
+?e LDUR
+s 0; aeip
+ar x25=0
+wx f98342f8
 aes
 ar x25
 EOF
 EXPECT=<<EOF
+LDR
+0x1122334455667788
+LDUR
 0x1122334455667788
 EOF
 RUN
@@ -332,24 +342,6 @@ ar sp=0x2c
 wx f9835df8
 w0 0x28@4
 wx 8877665544332211cacacacacaca@4
-aes
-ar x25
-EOF
-EXPECT=<<EOF
-0x1122334455667788
-EOF
-RUN
-
-NAME=ldur x25, [sp, 0x28]
-FILE=malloc://0x200
-CMDS=<<EOF
-e asm.arch=arm
-e asm.bits=64
-ar > /dev/null
-ar sp=4
-wx f91740f9
-w0 0x28@4
-wx 8877665544332211cacacacacaca@0x2c
 aes
 ar x25
 EOF

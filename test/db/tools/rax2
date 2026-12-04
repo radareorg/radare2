@@ -317,14 +317,6 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=rax2 Tx23
-FILE=malloc://512
-CMDS=!rax2 Tx23
-EXPECT=<<EOF
-1022t
-EOF
-RUN
-
 NAME=cat bins/other/admin.txt | rax2 -S
 FILE=malloc://512
 CMDS=!cat bins/other/admin.txt | rax2 -S

@@ -446,9 +446,8 @@ int linux_handle_signals(RDebug *dbg, int tid) {
 			break;
 		}
 		if (dbg->reason.signum != SIGTRAP && (dbg->reason.signum != SIGINT || !r_cons_is_breaked (core->cons))) {
-			const char *name = r_signal_tostring (dbg->reason.signum);
 			R_LOG_DEBUG ("SIGNAL %d (aka %s) errno=%d addr=0x%08"PFMT64x " code=%d si_pid=%d ret=%d",
-				siginfo.si_signo, name, siginfo.si_errno,
+				siginfo.si_signo, r_signal_tostring (dbg->reason.signum), siginfo.si_errno,
 				(ut64) (size_t)siginfo.si_addr, siginfo.si_code, siginfo.si_pid, ret);
 		}
 		return true;

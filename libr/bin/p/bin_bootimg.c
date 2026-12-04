@@ -85,6 +85,7 @@ static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
 	}
 	bio->buf = r_ref (buf);
 	if (!bootimg_header_load (bio, bio->kv)) {
+		sdb_free (bio->kv);
 		r_unref (bio->buf);
 		free (bio);
 		return false;

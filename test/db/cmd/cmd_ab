@@ -260,48 +260,31 @@ addr        xrefs
 EOF
 RUN
 
-NAME=abp basic path
+NAME=abp renders reachable, same-block and unreachable paths
 FILE=bins/mach0/mac-ls2
 CMDS=<<EOF
 aa
 s 0x1000011e8
+?e Text path
 abp 0x100001216~?
 abp 0x100001216
-EOF
-EXPECT=<<EOF
-2
-0x1000011e8
-0x100001216
-EOF
-RUN
-
-# merged: abp unreachable address
-NAME=abp json output
-FILE=bins/mach0/mac-ls2
-CMDS=<<EOF
-aa
-s 0x1000011e8
+?e JSON path
 abpj 0x100001216
-?e --
-aa
-s 0x1000011e8
+?e Same block
+abp 0x1000011e8
+?e Unreachable target
 abp 0x999999
 EOF
 EXPECT=<<EOF
-[4294971880,4294971926]
---
-EOF
-RUN
-
-NAME=abp same block
-FILE=bins/mach0/mac-ls2
-CMDS=<<EOF
-aa
-s 0x1000011e8
-abp 0x1000011e8
-EOF
-EXPECT=<<EOF
+Text path
+2
 0x1000011e8
+0x100001216
+JSON path
+[4294971880,4294971926]
+Same block
+0x1000011e8
+Unreachable target
 EOF
 RUN
 

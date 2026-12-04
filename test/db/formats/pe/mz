@@ -1,10 +1,3 @@
-NAME=PE: corkami mz.exe - open
-FILE=bins/pe/mz.exe
-CMDS=q!
-EXPECT=<<EOF
-EOF
-RUN
-
 # merged: PE: corkami mz.exe - dis asm.flags.real
 NAME=PE: corkami mz.exe - dis
 FILE=bins/pe/mz.exe

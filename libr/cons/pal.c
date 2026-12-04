@@ -109,6 +109,7 @@ struct {
 	{ "magenta",  RColor_MAGENTA,  Color_MAGENTA,  Color_BGMAGENTA },
 	{ "yellow",   RColor_YELLOW,   Color_YELLOW,   Color_BGYELLOW },
 	{ "orange",   RColor_ORANGE,   Color_ORANGE,   Color_BGORANGE },
+	{ "brown",    RColor_BROWN,    Color_YELLOW,   Color_BGYELLOW },
 	{ "cyan",     RColor_CYAN,     Color_CYAN,     Color_BGCYAN },
 	{ "blue",     RColor_BLUE,     Color_BLUE,     Color_BGBLUE },
 	{ "gray",     RColor_GRAY,     Color_GRAY,     Color_BGGRAY },

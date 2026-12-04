@@ -692,6 +692,37 @@ static RVecRBinTrycatch *pe_trycatch(RBinFile *bf) {
 	return &pe->trycatch;
 }
 
+static void clear_dotnet_class_members(RList *classes) {
+	RListIter *it;
+	RBinClass *cls;
+	r_list_foreach (classes, it, cls) {
+		RBinSymbol *method, *kept_method = R_VEC_START_ITER (&cls->methods);
+		R_VEC_FOREACH (&cls->methods, method) {
+			if (method->attr.lang == R_BIN_LANG_CIL && !(method->attr.flags & R_BIN_ATTR_FIXED_VADDR)) {
+				r_bin_symbol_fini (method);
+				continue;
+			}
+			if (method != kept_method) {
+				*kept_method = *method;
+			}
+			kept_method++;
+		}
+		R_VEC_END_ITER (&cls->methods) = kept_method;
+		RBinField *field, *kept_field = R_VEC_START_ITER (&cls->fields);
+		R_VEC_FOREACH (&cls->fields, field) {
+			if (field->attr.lang == R_BIN_LANG_CIL && !(field->attr.flags & R_BIN_ATTR_FIXED_VADDR)) {
+				r_bin_field_fini (field);
+				continue;
+			}
+			if (field != kept_field) {
+				*kept_field = *field;
+			}
+			kept_field++;
+		}
+		R_VEC_END_ITER (&cls->fields) = kept_field;
+	}
+}
+
 static RList* classes(RBinFile *bf) {
 	RBinPEObj *pe = PE_(get) (bf);
 	if (!pe || !pe->dos_header || !pe->nt_headers) {
@@ -702,9 +733,21 @@ static RList* classes(RBinFile *bf) {
 		return NULL;
 	}
 	r_bin_file_add_language (bf, R_BIN_LANG_CIL);
-	const ut64 image_base = PE_(r_bin_pe_get_image_base) (pe);
 	const bool names_only = bf->rbin->options.classes_names_only;
+	const bool load_unnamed = bf->rbin->options.load_unnamed;
 	const int limit = bf->rbin->options.limit;
+	if (pe->dotnet_classes.valid && pe->dotnet_classes.details == !names_only
+			&& pe->dotnet_classes.load_unnamed == load_unnamed && pe->dotnet_classes.limit == limit) {
+		return NULL;
+	}
+	const bool reloading = pe->dotnet_classes.valid || pe->dotnet_classes.details;
+	if (!names_only && pe->dotnet_classes.details) {
+		clear_dotnet_class_members (bf->bo->classes);
+	}
+	pe->dotnet_classes.valid = true;
+	pe->dotnet_classes.details = !names_only;
+	pe->dotnet_classes.load_unnamed = load_unnamed;
+	pe->dotnet_classes.limit = limit;
 
 	RListIter *iter_sym;
 	DotNetSymbol *dsym;
@@ -713,16 +756,20 @@ static RList* classes(RBinFile *bf) {
 		if (!dsym->name || !dsym->type || strcmp (dsym->type, "typedef")) {
 			continue;
 		}
-		const char *ns = dsym->namespace;
-		char *fullname = R_STR_ISNOTEMPTY (ns)
-			? r_str_newf ("%s.%s", ns, dsym->name)
-			: strdup (dsym->name);
-		if (limit > 0 && r_list_length (bf->bo->classes) >= limit) {
-			free (fullname);
+		const bool at_limit = limit > 0 && r_list_length (bf->bo->classes) >= limit;
+		if (at_limit && !reloading) {
 			break;
 		}
-		char *super = dotnet_symbol_name_by_token (dotnet_symbols, dsym->extends_token);
-		RBinClass *cls = r_bin_file_add_class (bf, fullname, super, dotnet_type_attr (dsym->flags));
+		const char *ns = dsym->namespace;
+		char *qualified = R_STR_ISNOTEMPTY (ns)? r_str_newf ("%s.%s", ns, dsym->name): NULL;
+		const char *fullname = qualified? qualified: dsym->name;
+		RBinClass *cls = reloading? ht_pp_find (bf->bo->classes_ht, fullname, NULL): NULL;
+		if (!cls && !at_limit) {
+			char *super = dotnet_symbol_name_by_token (dotnet_symbols, dsym->extends_token);
+			cls = r_bin_file_add_class (bf, fullname, super, dotnet_type_attr (dsym->flags));
+			free (super);
+		}
+		free (qualified);
 		if (cls) {
 			cls->attr.lang = R_BIN_LANG_CIL;
 			if (!names_only && dsym->fields) {
@@ -731,6 +778,7 @@ static RList* classes(RBinFile *bf) {
 				r_list_foreach (dsym->fields, iter_field, dfield) {
 					RBinField *field = RVecRBinField_emplace_back (&cls->fields);
 					if (!field) {
+						pe->dotnet_classes.valid = false;
 						break;
 					}
 					field->name = r_bin_name_new (dfield->name);
@@ -742,13 +790,12 @@ static RList* classes(RBinFile *bf) {
 				}
 			}
 		}
-		free (super);
-		free (fullname);
 	}
 	if (names_only) {
 		return NULL;
 	}
 	// Pass 2: split methoddef symbol names into class.method and append
+	const ut64 image_base = PE_(r_bin_pe_get_image_base) (pe);
 	r_list_foreach (dotnet_symbols, iter_sym, dsym) {
 		if (!dsym->name || !dsym->type || strcmp (dsym->type, "methoddef")) {
 			continue;
@@ -756,8 +803,7 @@ static RList* classes(RBinFile *bf) {
 		if (!R_STR_ISNOTEMPTY (dsym->classname) || !R_STR_ISNOTEMPTY (dsym->short_name)) {
 			continue;
 		}
-		if (!bf->rbin->options.load_unnamed
-				&& (r_bin_name_is_unnamed (dsym->classname) || r_bin_name_is_unnamed (dsym->short_name))) {
+		if (!load_unnamed && (r_bin_name_is_unnamed (dsym->classname) || r_bin_name_is_unnamed (dsym->short_name))) {
 			continue;
 		}
 		RBinClass *cls = r_bin_file_add_class (bf, dsym->classname, NULL, 0);
@@ -783,6 +829,8 @@ static RList* classes(RBinFile *bf) {
 				m->name->name = strdup (dsym->short_name);
 				r_bin_name_update (m->name, dsym->signature);
 			}
+		} else {
+			pe->dotnet_classes.valid = false;
 		}
 	}
 	return NULL;
@@ -844,6 +892,8 @@ static bool symbols_vec(RBinFile *bf) {
 
 	RVecRBinSymbol *ret = &bf->bo->symbols_vec;
 	RBinPEObj *pe = PE_(get) (bf);
+	// set_items may run again on reload, do not append duplicates
+	RVecRBinSymbol_clear (ret);
 	if ((symbols = PE_(r_bin_pe_get_exports)(pe))) {
 		struct r_bin_pe_export_t *symbol;
 		R_VEC_FOREACH (symbols, symbol) {
@@ -965,6 +1015,8 @@ static bool imports_vec(RBinFile *bf) {
 	RVecRBinImport *ret = &bf->bo->imports_vec;
 	RVecRBinReloc *relocs = &pe->relocs;
 	RVecRBinReloc_clear (relocs);
+	// set_items may run again on reload, do not append duplicates
+	RVecRBinImport_clear (ret);
 
 	RVecPEImport *imports = PE_(r_bin_pe_get_imports)(pe);
 	if (!imports) {

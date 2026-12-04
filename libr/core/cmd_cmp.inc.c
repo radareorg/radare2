@@ -1092,7 +1092,7 @@ static void _core_cmp_info_symbols(RCore *core, int id0, int id1) {
 static void _core_cmp_info(RCore *core, const char *input) {
 	RBinFile *cur = core->bin->cur;
 	int id0 = (cur && cur->bo) ? cur->id: 0;
-	int id1 = atoi (input + 1);
+	int id1 = input[0]? atoi (input + 1): 0;
 	// do the magic
 	switch (input[0]) {
 	case 's': // "cis"
@@ -1379,7 +1379,7 @@ static int cmd_cmp(void *data, const char *input) {
 		}
 		break;
 	case '*': // "c*"
-		if (!input[2]) {
+		if (!input[1] || !input[2]) {
 			r_cons_cmd_help_match (core->cons, help_msg_c, "c*", 0, true);
 			goto cleanup;
 		}

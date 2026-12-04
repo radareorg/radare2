@@ -1,10 +1,3 @@
-NAME=PE: corkami memshared.dll - open
-FILE=bins/pe/memshared.dll
-CMDS=q!
-EXPECT=<<EOF
-EOF
-RUN
-
 NAME=PE: memshared.dll write-only section maps readable
 FILE=bins/pe/memshared.dll
 CMDS=<<EOF

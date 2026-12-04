@@ -68,8 +68,8 @@ static WasmOpDef opcodes[256] = {
 	[WASM_OP_I32GES] = { "i32.ge_s", 1, 1 },
 	[WASM_OP_I32GEU] = { "i32.ge_u", 1, 1 },
 	[WASM_OP_I64EQZ] = { "i64.eqz", 1, 1 },
-	[WASM_OP_I64EQ] = { " i64.eq", 1, 1 },
-	[WASM_OP_I64NE] = { " i64.ne", 1, 1 },
+	[WASM_OP_I64EQ] = { "i64.eq", 1, 1 },
+	[WASM_OP_I64NE] = { "i64.ne", 1, 1 },
 	[WASM_OP_I64LTS] = { "i64.lt_s", 1, 1 },
 	[WASM_OP_I64LTU] = { "i64.lt_u", 1, 1 },
 	[WASM_OP_I64GTS] = { "i64.gt_s", 1, 1 },
@@ -139,7 +139,7 @@ static WasmOpDef opcodes[256] = {
 	[WASM_OP_F32DIV] = { "f32.div", 1, 1 },
 	[WASM_OP_F32MIN] = { "f32.min", 1, 1 },
 	[WASM_OP_F32MAX] = { "f32.max", 1, 1 },
-	[WASM_OP_F32COPYSIGN] = { " f32.copysign", 1, 1 },
+	[WASM_OP_F32COPYSIGN] = { "f32.copysign", 1, 1 },
 	[WASM_OP_F64ABS] = { "f64.abs", 1, 1 },
 	[WASM_OP_F64NEG] = { "f64.neg", 1, 1 },
 	[WASM_OP_F64CEIL] = { "f64.ceil", 1, 1 },
@@ -1443,8 +1443,10 @@ R_IPI int wasm_dis(WasmOp *op, const ut8 *buf, int buf_len, bool txt) {
 		}
 		op->len = 1 + simdop_size;
 		op->op.simd = simdop;
-		id = simdop; // this isn't great because we're losing the sign
-		// but it should never cause problems
+		if (simdop >= R_ARRAY_SIZE (opcodes_simd)) {
+			goto err;
+		}
+		id = simdop;
 		WasmOpDef *opdef = &opcodes_simd[id];
 		switch (id) {
 		case WASM_OP_I8X16SPLAT:
