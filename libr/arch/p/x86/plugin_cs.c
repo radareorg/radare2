@@ -1797,12 +1797,25 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 			}
 		}
 		break;
-	case X86_INS_RET:
 	case X86_INS_RETF:
 	case X86_INS_RETFQ:
 	case X86_INS_IRET:
 	case X86_INS_IRETD:
 	case X86_INS_IRETQ:
+		if (bits == 16) {
+			const int size = stack_slot_size (insn, bits);
+			const bool interrupt = insn->id == X86_INS_IRET || insn->id == X86_INS_IRETD;
+			const int cleanup = !interrupt && INSOPS > 0? INSOP (0).imm & UT16_MAX: 0;
+			esilprintf (op, "%s,[%d],%s,=,%d,%s,+=,%s,[%d],cs,=,%d,%s,+=",
+				sp, size, size == 2? "ip": "eip", size, sp, sp, size, size + cleanup, sp);
+			if (interrupt) {
+				r_strbuf_appendf (&op->esil, ",%s,[%d],%s,=,%d,%s,+=",
+					sp, size, size == 2? "flags": "eflags", size, sp);
+			}
+			break;
+		}
+		/* fall through */
+	case X86_INS_RET:
 	case X86_INS_SYSRET:
 		{
 		int cleanup = 0;
@@ -4134,6 +4147,15 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 		op->type = R_ANAL_OP_TYPE_RET;
 		op->stackop = R_ANAL_STACK_INC;
 		op->stackptr = -regsz;
+		if (bits == 16) {
+			const int size = stack_slot_size (insn, bits);
+			if (insn->id == X86_INS_RETF) {
+				const int cleanup = INSOPS > 0? INSOP (0).imm & UT16_MAX: 0;
+				op->stackptr = -(2 * size + cleanup);
+			} else if (insn->id == X86_INS_IRET || insn->id == X86_INS_IRETD) {
+				op->stackptr = -3 * size;
+			}
+		}
 		op->cycles = CYCLE_MEM + CYCLE_JMP;
 		break;
 	case X86_INS_UD0:

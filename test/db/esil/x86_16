@@ -287,3 +287,51 @@ EXPECT=<<EOF
 EOF
 EXPECT_ERR=
 RUN
+
+NAME=16-bit far and interrupt returns restore the complete frame
+FILE=malloc://0x200
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx ca0400cf66cf
+aei
+ar sp=0x100
+wv2 0x20 @ 0x100
+wv2 0x34 @ 0x102
+aes
+ar ip
+ar cs
+ar sp
+ar ip=3
+ar sp=0x100
+wv2 0x241 @ 0x104
+aes
+ar ip
+ar cs
+ar flags
+ar sp
+ar ip=4
+ar sp=0x100
+wv4 0x38 @ 0x100
+wv4 0x42 @ 0x104
+wv4 0x00100243 @ 0x108
+aes
+ar eip
+ar cs
+ar eflags
+ar sp
+EOF
+EXPECT=<<EOF
+0x00000020
+0x00000034
+0x00000108
+0x00000020
+0x00000034
+0x00000241
+0x00000106
+0x00000038
+0x00000042
+0x00100243
+0x0000010c
+EOF
+EXPECT_ERR=
+RUN

@@ -29,6 +29,7 @@ static char *get_reg_profile(RArchSession *as) {
 		"=A5	di\n"
 		"=SN	ah\n"
 		"=TR	fs\n" // can be %gs too, but well that can be overridden with the cc abi scripts
+		"gpr	eip	.32	48	0\n"
 		"gpr	ip	.16	48	0\n"
 		"gpr	eax	.32	24	0\n"
 		"gpr	ax	.16	24	0\n"
