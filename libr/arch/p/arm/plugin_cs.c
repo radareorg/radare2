@@ -156,6 +156,8 @@ static inline csh *cs_handle_for_session(RArchSession *as) {
 #if CS_API_MAJOR == 6
 
 #define ARM_INS_NOP ARM_INS_ALIAS_NOP
+#define ARM_INS_VPUSH ARM_INS_ALIAS_VPUSH
+#define ARM_INS_VPOP ARM_INS_ALIAS_VPOP
 
 #define ARM64_INS_MNEG ARM64_INS_ALIAS_MNEG
 #define ARM64_INS_NOP ARM64_INS_ALIAS_NOP
@@ -3866,7 +3868,7 @@ static bool arm32_postindexed(cs_insn *insn, int n) {
 static void arm32_mem_addr(RStrBuf *sb, csh *handle, cs_insn *insn, int n, ut64 addr, int pcdelta) {
 	char base[32];
 	if (REGBASE (n) == ARM_REG_PC) {
-		snprintf (base, sizeof (base), "0x%"PFMT64x, (addr + pcdelta) & ~3ULL);
+		snprintf (base, sizeof (base), "0x%"PFMT64x, (addr + pcdelta) & ~(ut64)3);
 	} else {
 		r_str_ncpy (base, MEMBASE (n), sizeof (base));
 	}
@@ -4047,6 +4049,20 @@ static void arm32_vfp_muladd(RAnalOp *op, csh *handle, cs_insn *insn) {
 
 static int arm_memref_size(RAnalOp *op, cs_insn *insn, int x, int bits);
 
+static inline unsigned int arm32_insn_id(const cs_insn *insn) {
+#if CS_API_MAJOR == 6
+	if (insn->is_alias && insn->usesAliasDetails) {
+		if (insn->id == ARM_INS_VSTMDB) {
+			return ARM_INS_VPUSH;
+		}
+		if (insn->id == ARM_INS_VLDMIA) {
+			return ARM_INS_VPOP;
+		}
+	}
+#endif
+	return insn->id;
+}
+
 static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len, csh *handle, cs_insn *insn, bool thumb) {
 	int i;
 	const char *postfix = NULL;
@@ -4061,7 +4077,7 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf,
 	postfix = arm_prefix_cond (op, insn->detail->arm.cc);
 	const bool carry_on_stack = arm32_logical (insn) && arm32_shifter_carry (as, op, handle, insn, buf, len, thumb);
 
-	switch (insn->id) {
+	switch (arm32_insn_id (insn)) {
 	case ARM_INS_VLDR:
 	case ARM_INS_VSTR:
 		if (OPCOUNT () == 2 && ISREG (0) && ISMEM (1) && REGSIZE32 (0) <= 8) {
@@ -4110,19 +4126,6 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf,
 				"}{,0x30000000,},0x0fffffff,fpscr,&,|,fpscr,:=",
 				bits, REG (0), bits, REG (0), bits, right, bits, right,
 				bits, right, bits, REG (0), bits, right, bits, REG (0));
-		}
-		break;
-	case ARM_INS_FCONSTS:
-	case ARM_INS_FCONSTD:
-		if (OPCOUNT () == 2 && INSOP (1).type == ARM_OP_FP) {
-			RNumFloat value;
-			if (insn->id == ARM_INS_FCONSTS) {
-				value.f32 = (float)INSOP (1).fp;
-				r_strbuf_appendf (&op->esil, "0x%x,%s,=", value.u32, REG (0));
-			} else {
-				value.f64 = INSOP (1).fp;
-				r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,=", value.u64, REG (0));
-			}
 		}
 		break;
 	case ARM_INS_VCVT:
@@ -4503,11 +4506,28 @@ PUSH { r4, r5, r6, r7, lr }
 		r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,+,0xfffffffc,&,%s,=",
 			addr + pcdelta, ARG (1), REG (0));
 		break;
+	case ARM_INS_VMOV:
+#if CS_API_MAJOR == 5
+	case ARM_INS_FCONSTS:
+	case ARM_INS_FCONSTD:
+#endif
+		if (OPCOUNT () == 2 && INSOP (1).type == ARM_OP_FP) {
+			const int bits = arm32_vfp_bits (insn);
+			RNumFloat value;
+			if (bits == 32) {
+				value.f32 = (float)INSOP (1).fp;
+				r_strbuf_appendf (&op->esil, "0x%x,%s,=", value.u32, REG (0));
+			} else if (bits == 64) {
+				value.f64 = INSOP (1).fp;
+				r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,=", value.u64, REG (0));
+			}
+			break;
+		}
+		// fall through
 	case ARM_INS_MOV:
 #if CS_API_MAJOR > 4
 	case ARM_INS_MOVS: // capstone's id for thumb's 16-bit movs rd, rm and t2 movs.w with a shift
 #endif
-	case ARM_INS_VMOV:
 	case ARM_INS_MOVW:
 		// MATH32 ("=") left nothing for its mask, which aborted the esil before the flags
 		if (ISREG (1) && REGID (1) == ARM_REG_PC) {
@@ -5629,7 +5649,8 @@ static void anop32(RArchSession *as, csh handle, RAnalOp *op, cs_insn *insn, boo
 	}
 
 
-	switch (insn->id) {
+	const unsigned int id = arm32_insn_id (insn);
+	switch (id) {
 #if 0
 
 If PC is specified for Rn, the value used is the address of the instruction plus 4.
@@ -5941,8 +5962,8 @@ jmp $$ + 4 + ( [delta] * 2 )
 			width += REGSIZE32 (i);
 		}
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = insn->id == ARM_INS_VPUSH? width: -width;
-		op->type = insn->id == ARM_INS_VPUSH? R_ANAL_OP_TYPE_PUSH: R_ANAL_OP_TYPE_POP;
+		op->stackptr = id == ARM_INS_VPUSH? width: -width;
+		op->type = id == ARM_INS_VPUSH? R_ANAL_OP_TYPE_PUSH: R_ANAL_OP_TYPE_POP;
 		op->family = R_ANAL_OP_FAMILY_FPU;
 		break;
 	}
