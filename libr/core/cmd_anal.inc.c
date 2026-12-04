@@ -5362,6 +5362,7 @@ static void printfcnjson(RCore *core, RAnalFunction *fcn) {
 	unsigned int i;
 	const char *ret_type = sdb_const_getf (a->sdb_types, NULL, "func.%s.ret", realname);
 	const char *argc_str = sdb_const_getf (a->sdb_types, NULL, "func.%s.args", realname);
+	const bool recovered = !ret_type && realname == fcn->name;
 
 	int argc = argc_str? atoi (argc_str): 0;
 
@@ -5391,7 +5392,11 @@ static void printfcnjson(RCore *core, RAnalFunction *fcn) {
 		if (argname) {
 			pj_ks (pj, "name", argname);
 			pj_ks (pj, "type", arg_i);
-			const char *rn = fcncc? r_anal_cc_argloc (a, fcncc, i, 0, -1): NULL;
+			const RAnalVar *var = recovered? r_anal_function_get_var_byname (fcn, argname): NULL;
+			const char *rn = var && var->isarg && var->kind == R_ANAL_VAR_KIND_REG? var->regname: NULL;
+			if (!rn && fcncc) {
+				rn = r_anal_cc_argloc (a, fcncc, i, 0, -1);
+			}
 			if (!rn) {
 				rn = r_reg_alias_getname (a->reg, R_REG_ALIAS_A0 + i);
 			}
