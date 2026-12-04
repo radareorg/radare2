@@ -513,12 +513,16 @@ typedef struct {
 	Ext2BlockCb cb;
 	void *user;
 	RBitset *visited;
+	ut64 start;
 } Ext2Walk;
 
 static int ext2_walk_tree(Ext2Walk *walk, ut64 block, unsigned depth, ut64 logical, ut64 span, ut64 size) {
 	Ext2Geometry *g = walk->g;
 	if (block && (block < g->first || block >= g->blocks)) {
 		return R_FS_WALK_ERROR;
+	}
+	if (logical + size <= walk->start) {
+		return R_FS_WALK_COMPLETE;
 	}
 	if (block && !r_bitset_set (walk->visited, block)) {
 		return R_FS_WALK_ERROR;
@@ -563,15 +567,28 @@ static int ext2_walk_extents(Ext2Walk *walk, const ut8 *node, unsigned depth, ut
 		const ut8 *record = node + 12 + i * 12;
 		ut64 logical = (ut64)r_read_le32 (record) * g->block_size;
 		if (logical > position) {
-			status = walk->cb (0, position, R_MIN (logical, size) - position, 0, 0, walk->user);
-			if (status != R_FS_WALK_COMPLETE || logical >= size) {
-				return status;
+			ut64 hole_end = R_MIN (logical, size);
+			if (hole_end > walk->start) {
+				ut64 hole_start = R_MAX (position, walk->start);
+				status = walk->cb (0, hole_start, hole_end - hole_start, 0, 0, walk->user);
+				if (status != R_FS_WALK_COMPLETE) {
+					return status;
+				}
+			}
+			if (logical >= size) {
+				return R_FS_WALK_COMPLETE;
 			}
 		}
 		if (depth) {
 			ut64 block = r_read_le32 (record + 4) | (ut64)r_read_le16 (record + 8) << 32;
 			if (!r_bitset_set (walk->visited, block)) {
 				return R_FS_WALK_ERROR;
+			}
+			ut64 end = i + 1 < entries? r_read_le32 (record + 12): upper;
+			ut64 end_bytes = R_MIN (size, end * g->block_size);
+			if (end_bytes <= walk->start) {
+				position = end * g->block_size;
+				continue;
 			}
 			status = walk->cb (block, logical, g->block_size, depth, 0, walk->user);
 			if (status != R_FS_WALK_COMPLETE) {
@@ -581,12 +598,11 @@ static int ext2_walk_extents(Ext2Walk *walk, const ut8 *node, unsigned depth, ut
 			if (!data) {
 				return R_FS_WALK_ERROR;
 			}
-			ut64 end = i + 1 < entries? r_read_le32 (record + 12): upper;
 			if (!ext2_disk (g, block * g->block_size, data, g->block_size)) {
 				free (data);
 				return R_FS_WALK_ERROR;
 			}
-			status = ext2_walk_extents (walk, data, depth - 1, logical / g->block_size, end, R_MIN (size, end * g->block_size), seed, true);
+			status = ext2_walk_extents (walk, data, depth - 1, logical / g->block_size, end, end_bytes, seed, true);
 			free (data);
 			position = end * g->block_size;
 		} else {
@@ -594,8 +610,17 @@ static int ext2_walk_extents(Ext2Walk *walk, const ut8 *node, unsigned depth, ut
 			ut32 flags = count > 32768? R_FS_RANGE_UNWRITTEN: 0;
 			count = flags? count - 32768: count;
 			ut64 block = r_read_le32 (record + 8) | (ut64)r_read_le16 (record + 6) << 32;
-			ut32 j;
-			for (j = 0; j < count && logical < size; j++, logical += g->block_size) {
+			ut32 j = 0;
+			if (walk->start > logical) {
+				ut64 skip = (walk->start - logical) / g->block_size;
+				if (skip >= count) {
+					position = logical + (ut64)count * g->block_size;
+					continue;
+				}
+				j = skip;
+				logical += skip * g->block_size;
+			}
+			for (; j < count && logical < size; j++, logical += g->block_size) {
 				if (!r_bitset_set (walk->visited, block + j)) {
 					return R_FS_WALK_ERROR;
 				}
@@ -610,14 +635,18 @@ static int ext2_walk_extents(Ext2Walk *walk, const ut8 *node, unsigned depth, ut
 			return status;
 		}
 	}
-	return position < size? walk->cb (0, position, size - position, 0, 0, walk->user): R_FS_WALK_COMPLETE;
+	if (position < size && size > walk->start) {
+		ut64 tail_start = R_MAX (position, walk->start);
+		return walk->cb (0, tail_start, size - tail_start, 0, 0, walk->user);
+	}
+	return R_FS_WALK_COMPLETE;
 }
 
-static int ext2_walk_inode(Ext2Geometry *g, const ut8 *inode, ut64 id, ut64 size, Ext2BlockCb cb, void *user) {
+static int ext2_walk_inode_from(Ext2Geometry *g, const ut8 *inode, ut64 id, ut64 start, ut64 size, Ext2BlockCb cb, void *user) {
 	if (r_read_le32 (inode + 32) & 0x10000000) {
 		return R_FS_WALK_UNSUPPORTED;
 	}
-	Ext2Walk walk = { .g = g, .cb = cb, .user = user, .visited = r_bitset_new () };
+	Ext2Walk walk = { .g = g, .cb = cb, .user = user, .visited = r_bitset_new (), .start = start };
 	if (!walk.visited) {
 		return R_FS_WALK_ERROR;
 	}
@@ -645,6 +674,10 @@ static int ext2_walk_inode(Ext2Geometry *g, const ut8 *inode, ut64 id, ut64 size
 	}
 	r_bitset_free (walk.visited);
 	return logical == size? R_FS_WALK_COMPLETE: R_FS_WALK_ERROR;
+}
+
+static int ext2_walk_inode(Ext2Geometry *g, const ut8 *inode, ut64 id, ut64 size, Ext2BlockCb cb, void *user) {
+	return ext2_walk_inode_from (g, inode, id, 0, size, cb, user);
 }
 
 static ut64 ext2_capacity(Ext2Geometry *g, const ut8 *inode) {
@@ -684,7 +717,7 @@ static bool ext2_super_group(ut32 group, bool sparse) {
 
 typedef bool (*Ext2InodeCb)(Ext2Geometry *g, ut32 id, const ut8 *inode, bool allocated, void *user);
 
-static bool ext2_scan_inodes(Ext2Geometry *g, Ext2InodeCb cb, void *user) {
+static bool ext2_scan_inodes(Ext2Geometry *g, bool live_only, Ext2InodeCb cb, void *user) {
 	ut8 *bitmap = malloc (g->block_size), *data = malloc (g->block_size);
 	if (!bitmap || !data) {
 		free (bitmap);
@@ -712,6 +745,10 @@ static bool ext2_scan_inodes(Ext2Geometry *g, Ext2InodeCb cb, void *user) {
 		ut32 i, count = R_MIN ((ut64)g->inodes_per_group, g->inodes - first);
 		ut32 per_block = g->block_size / g->inode_size;
 		for (i = 0; i < count; i++) {
+			bool allocated = (bitmap[i / 8] >> (i % 8)) & 1;
+			if (live_only && !allocated) {
+				continue;
+			}
 			if (!(i % per_block) && !ext2_disk (g, (ut64)table * g->block_size + (ut64)i * g->inode_size, data, g->block_size)) {
 				ok = false;
 				break;
@@ -721,8 +758,7 @@ static bool ext2_scan_inodes(Ext2Geometry *g, Ext2InodeCb cb, void *user) {
 				ok = false;
 				continue;
 			}
-			if (!cb (g, first + i + 1, inode,
-					(bitmap[i / 8] >> (i % 8)) & 1, user)) {
+			if (!cb (g, first + i + 1, inode, allocated, user)) {
 				ok = false;
 				goto done;
 			}
@@ -805,11 +841,100 @@ static RBitset *ext2_metadata(Ext2Geometry *g) {
 
 static RBitset *ext2_owners(Ext2Geometry *g) {
 	RBitset *used = ext2_metadata (g);
-	if (used && !ext2_scan_inodes (g, ext2_owner_inode, used)) {
+	if (used && !ext2_scan_inodes (g, false, ext2_owner_inode, used)) {
 		r_bitset_free (used);
 		return NULL;
 	}
 	return used;
+}
+
+typedef struct {
+	Ext2Geometry *g;
+	RBitset *bad;
+	RFSRangeCb cb;
+	void *user;
+	RFSRange run;
+	int status;
+	ut64 block_size;
+	ut64 delta;
+	ut64 file_size;
+} Ext2SlackCtx;
+
+static bool ext2_slack_flush(Ext2SlackCtx *ctx) {
+	if (!ctx->run.size) {
+		return true;
+	}
+	bool ok = ctx->cb (&ctx->run, ctx->user);
+	ctx->run.size = 0;
+	if (!ok) {
+		ctx->status = R_FS_WALK_STOPPED;
+	}
+	return ok;
+}
+
+static int ext2_slack_emit(Ext2SlackCtx *ctx, ut64 offset, ut64 size) {
+	if (!size) {
+		return R_FS_WALK_COMPLETE;
+	}
+	if (ctx->run.size && ctx->run.logical + ctx->run.size == offset) {
+		ctx->run.size += size;
+		return R_FS_WALK_COMPLETE;
+	}
+	if (!ext2_slack_flush (ctx)) {
+		return R_FS_WALK_STOPPED;
+	}
+	ctx->run = (RFSRange){
+		.logical = offset,
+		.physical = ctx->delta + offset,
+		.size = size,
+		.flags = R_FS_RANGE_SLACK | R_FS_RANGE_ALLOCATED,
+	};
+	return R_FS_WALK_COMPLETE;
+}
+
+static int ext2_slack_block(ut64 block, ut64 logical, ut64 size, unsigned depth, ut32 flags, void *user) {
+	Ext2SlackCtx *ctx = user;
+	if (!block || depth || size != ctx->block_size) {
+		return R_FS_WALK_COMPLETE;
+	}
+	ut64 block_end = logical + size;
+	if (block_end <= ctx->file_size) {
+		return R_FS_WALK_COMPLETE;
+	}
+	if (ctx->bad && r_bitset_test (ctx->bad, block)) {
+		return R_FS_WALK_COMPLETE;
+	}
+	int allocated = ext2_allocated (ctx->g, block, false);
+	if (allocated < 0) {
+		ctx->status = R_FS_WALK_ERROR;
+		return R_FS_WALK_ERROR;
+	}
+	if (!allocated) {
+		return R_FS_WALK_COMPLETE;
+	}
+	ut64 slack_offset = logical < ctx->file_size? ctx->file_size - logical: 0;
+	ut64 volume_offset = block * ctx->block_size + slack_offset;
+	return ext2_slack_emit (ctx, volume_offset, size - slack_offset);
+}
+
+static bool ext2_slack_inode(Ext2Geometry *g, ut32 id, const ut8 *inode, bool allocated, void *user) {
+	if (!allocated || (r_read_le32 (inode + 32) & 0x10000000) || ext2_inline_link (g, inode)) {
+		return true;
+	}
+	ut16 mode = r_read_le16 (inode) & 0xf000;
+	if (mode != 0x8000 && mode != 0x4000) {
+		return true;
+	}
+	Ext2SlackCtx *ctx = user;
+	ctx->file_size = ext2_size (inode);
+	int status = ext2_walk_inode_from (g, inode, id, ctx->file_size, ext2_capacity (g, inode), ext2_slack_block, ctx);
+	if (status != R_FS_WALK_COMPLETE) {
+		if (ctx->status == R_FS_WALK_COMPLETE) {
+			ctx->status = status;
+		}
+		return false;
+	}
+	return true;
 }
 
 static int ext2_unwritten_block(ut64 block, ut64 logical, ut64 size, unsigned depth, ut32 flags, void *user) {
@@ -828,7 +953,7 @@ static bool ext2_unwritten_inode(Ext2Geometry *g, ut32 id, const ut8 *inode, boo
 
 static RBitset *ext2_unwritten(Ext2Geometry *g) {
 	RBitset *unwritten = r_bitset_new ();
-	if (unwritten && !ext2_scan_inodes (g, ext2_unwritten_inode, unwritten)) {
+	if (unwritten && !ext2_scan_inodes (g, true, ext2_unwritten_inode, unwritten)) {
 		r_bitset_free (unwritten);
 		return NULL;
 	}
@@ -1349,7 +1474,7 @@ static bool ext2_carve_inode(Ext2Geometry *g, ut32 id, const ut8 *inode, bool al
 
 static RList *ext2_carve_inodes(Ext2Geometry *g) {
 	RList *result = r_list_newf ((RListFree)r_fs_file_free);
-	if (!ext2_scan_inodes (g, ext2_carve_inode, result)) {
+	if (!ext2_scan_inodes (g, false, ext2_carve_inode, result)) {
 		R_LOG_WARN ("Damaged ext2 inode table: retaining readable entries");
 	}
 	return result;
@@ -1405,7 +1530,7 @@ static int FSP(_forensic_ranges)(RFSRoot *root, ut32 flags, RFSRangeCb cb, void 
 	if (!ext2_geometry (root, &g)) {
 		return R_FS_WALK_UNSUPPORTED;
 	}
-	if (!flags || (flags & ~(R_FS_RANGE_FREE | R_FS_RANGE_ALLOCATED | R_FS_RANGE_ORPHAN | R_FS_RANGE_BAD | R_FS_RANGE_UNKNOWN | R_FS_RANGE_UNWRITTEN))) {
+	if (!flags || (flags & ~(R_FS_RANGE_FREE | R_FS_RANGE_ALLOCATED | R_FS_RANGE_ORPHAN | R_FS_RANGE_BAD | R_FS_RANGE_UNKNOWN | R_FS_RANGE_UNWRITTEN | R_FS_RANGE_SLACK))) {
 		return R_FS_WALK_UNSUPPORTED;
 	}
 	RBitset *owners = flags & R_FS_RANGE_ORPHAN? ext2_owners (&g): NULL;
@@ -1435,45 +1560,65 @@ static int FSP(_forensic_ranges)(RFSRoot *root, ut32 flags, RFSRangeCb cb, void 
 	RFSRange run = {0};
 	ut32 group;
 	int status = bad_known? R_FS_WALK_COMPLETE: R_FS_WALK_ERROR;
-	for (group = 0; group < g.groups; group++) {
-		bool known = ext2_bitmap (&g, group, false, bitmap);
-		if (!known) {
-			R_LOG_WARN ("Unreadable ext2 allocation bitmap for group %u", group);
-			status = R_FS_WALK_ERROR;
+	if (flags & ~R_FS_RANGE_SLACK) {
+		for (group = 0; group < g.groups; group++) {
+			bool known = ext2_bitmap (&g, group, false, bitmap);
+			if (!known) {
+				R_LOG_WARN ("Unreadable ext2 allocation bitmap for group %u", group);
+				status = R_FS_WALK_ERROR;
+			}
+			ut64 first = (ut64)g.first + (ut64)group * g.blocks_per_group;
+			ut32 i, count = R_MIN ((ut64)g.blocks_per_group, g.blocks - first);
+			for (i = 0; i < count; i++) {
+				ut32 state = !known? R_FS_RANGE_UNKNOWN: bitmap[i / 8] & (1 << (i % 8))? R_FS_RANGE_ALLOCATED: R_FS_RANGE_FREE;
+				if (bad && r_bitset_test (bad, first + i)) {
+					state = R_FS_RANGE_BAD;
+				}
+				if (owners && state == R_FS_RANGE_ALLOCATED && !r_bitset_test (owners, first + i)) {
+					state |= R_FS_RANGE_ORPHAN;
+				}
+				if (unwritten && state == R_FS_RANGE_ALLOCATED && r_bitset_test (unwritten, first + i)) {
+					state |= R_FS_RANGE_UNWRITTEN;
+				}
+				ut64 offset = (first + i) * g.block_size;
+				if (run.size && (!(flags & state) || run.flags != state)) {
+					if (!cb (&run, user)) {
+						status = R_FS_WALK_STOPPED;
+						goto done;
+					}
+					run.size = 0;
+				}
+				if (flags & state) {
+					if (!run.size) {
+						run.logical = offset;
+						run.physical = root->delta + offset;
+						run.flags = state;
+					}
+					run.size += g.block_size;
+				}
+			}
 		}
-		ut64 first = (ut64)g.first + (ut64)group * g.blocks_per_group;
-		ut32 i, count = R_MIN ((ut64)g.blocks_per_group, g.blocks - first);
-		for (i = 0; i < count; i++) {
-			ut32 state = !known? R_FS_RANGE_UNKNOWN: bitmap[i / 8] & (1 << (i % 8))? R_FS_RANGE_ALLOCATED: R_FS_RANGE_FREE;
-			if (bad && r_bitset_test (bad, first + i)) {
-				state = R_FS_RANGE_BAD;
-			}
-			if (owners && state == R_FS_RANGE_ALLOCATED && !r_bitset_test (owners, first + i)) {
-				state |= R_FS_RANGE_ORPHAN;
-			}
-			if (unwritten && state == R_FS_RANGE_ALLOCATED && r_bitset_test (unwritten, first + i)) {
-				state |= R_FS_RANGE_UNWRITTEN;
-			}
-			ut64 offset = (first + i) * g.block_size;
-			if (run.size && (!(flags & state) || run.flags != state)) {
-				if (!cb (&run, user)) {
-					status = R_FS_WALK_STOPPED;
-					goto done;
-				}
-				run.size = 0;
-			}
-			if (flags & state) {
-				if (!run.size) {
-					run.logical = offset;
-					run.physical = root->delta + offset;
-					run.flags = state;
-				}
-				run.size += g.block_size;
-			}
+		if (run.size && !cb (&run, user)) {
+			status = R_FS_WALK_STOPPED;
 		}
 	}
-	if (run.size && !cb (&run, user)) {
-		status = R_FS_WALK_STOPPED;
+	if (status != R_FS_WALK_STOPPED && (flags & R_FS_RANGE_SLACK)) {
+		Ext2SlackCtx sctx = {
+			.g = &g,
+			.bad = bad,
+			.cb = cb,
+			.user = user,
+			.block_size = g.block_size,
+			.delta = root->delta,
+			.status = R_FS_WALK_COMPLETE,
+		};
+		if (!ext2_scan_inodes (&g, true, ext2_slack_inode, &sctx) && sctx.status == R_FS_WALK_COMPLETE) {
+			sctx.status = R_FS_WALK_ERROR;
+		}
+		if (sctx.status != R_FS_WALK_STOPPED) {
+			ext2_slack_flush (&sctx);
+		}
+		status = sctx.status;
 	}
  done:
 	r_bitset_free (cache.metadata);
@@ -1481,6 +1626,7 @@ static int FSP(_forensic_ranges)(RFSRoot *root, ut32 flags, RFSRangeCb cb, void 
 	r_bitset_free (owners);
 	r_bitset_free (unwritten);
 	free (bitmap);
+	free (cache.data);
 	return status;
 }
 

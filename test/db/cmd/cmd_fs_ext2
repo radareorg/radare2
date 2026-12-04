@@ -698,3 +698,85 @@ ERROR: Filesystem range enumeration: error
 ERROR: Filesystem range enumeration: error
 EOF2
 RUN
+
+NAME=ext4 search.in=fs.slack finds bytes in file slack and excludes live file data
+FILE=gzip://bins/fs/ext4-unwritten/unwritten.img.gz
+CMDS=<<EOF2
+e io.cache=true
+wx 534c41434b5f4d41524b4552 @ 0x440f
+e search.verbose=false
+e fs.cwd=/root
+mfu /root slack
+e search.in=fs.slack
+/xj 534c41434b5f4d41524b4552
+/xj 4c6976652065787434
+e search.in=fs.allocated
+/xj 534c41434b5f4d41524b4552
+EOF2
+EXPECT=<<EOF2
+0x0000440f 0x0000440f 1009 0x102
+[{"addr":17423,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+[]
+[{"addr":17423,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=fs.slack reports unsupported on filesystems without slack support
+FILE=malloc://1024
+CMDS=<<EOF2
+m /mnt io 0
+mfu /mnt slack
+EOF2
+EXPECT=
+EXPECT_ERR=<<EOF2
+ERROR: Filesystem range enumeration: unsupported
+EOF2
+RUN
+
+NAME=ext4 search.in=fs.slack excludes block-aligned files and skips cleared block bitmap bits
+FILE=gzip://bins/fs/ext4-unwritten/unwritten.img.gz
+CMDS=<<EOF2
+e io.cache=true
+e search.verbose=false
+e fs.cwd=/root
+# /prealloc is 4096-byte aligned (no slack); only /live (15 bytes at 0x4400) has 1009 bytes of slack
+mfu /root slack
+wx 534c41434b5f4d41524b4552 @ 0x440f
+e search.in=fs.slack
+e search.maxhits=1
+/xj 534c41434b5f4d41524b4552
+# Disable METADATA_CSUM (0x464) and clear block 17 bit (rel 16 -> byte 2 bit 0 at 0xc02)
+wv4 0x6b @ 0x464
+w& fe @ 0xc02
+mfu /root slack
+EOF2
+EXPECT=<<EOF2
+0x0000440f 0x0000440f 1009 0x102
+[{"addr":17423,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=ext4 search.in=fs.slack finds bytes in KEEP_SIZE extents past EOF
+FILE=gzip://bins/fs/ext4-unwritten/unwritten.img.gz
+CMDS=<<EOF2
+e io.cache=true
+e search.verbose=false
+e fs.cwd=/root
+# Clear METADATA_CSUM (0x464: 0x46b -> 0x6b) and shrink /prealloc i_size (at 0x9204) from 4096 to 100 bytes
+wv4 0x6b @ 0x464
+wv4 100 @ 0x9204
+wx 534c41434b5f4b4545505f53495a45 @ 0x5400
+mfu /root slack
+e search.in=fs.slack
+/xj 534c41434b5f4b4545505f53495a45
+EOF2
+EXPECT=<<EOF2
+0x0000440f 0x0000440f 1009 0x102
+0x00004864 0x00004864 924 0x102
+0x00005000 0x00005000 3072 0x102
+[{"addr":21504,"type":"hexpair","data":"534c41434b5f4b4545505f53495a45"}]
+EOF2
+EXPECT_ERR=
+RUN
