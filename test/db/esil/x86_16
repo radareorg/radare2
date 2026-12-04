@@ -181,3 +181,28 @@ EXPECT=<<EOF
 EOF
 EXPECT_ERR=
 RUN
+
+NAME=PUSH and memory POP use the overridden stack slot size
+FILE=malloc://0x200
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 6650668f07
+aei
+ar eax=0x12345678
+ar bx=0x100
+ar sp=0x200
+aes
+ar sp
+p8 4 @ 0x1fc
+aes
+ar sp
+p8 4 @ 0x100
+EOF
+EXPECT=<<EOF
+0x000001fc
+78563412
+0x00000200
+78563412
+EOF
+EXPECT_ERR=
+RUN

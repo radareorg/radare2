@@ -100,6 +100,13 @@ struct Getarg {
 	char zext[32];
 };
 
+static int stack_slot_size(const cs_insn *insn, int bits) {
+	if (insn->detail->x86.prefix[2] == X86_PREFIX_OPSIZE) {
+		return bits == 16? 4: 2;
+	}
+	return bits / 8;
+}
+
 // TODO: get rid of this unnecessary wrapper
 static void hidden_op(cs_insn *insn, cs_x86 *x, int mode) {
 	unsigned int id = insn->id;
@@ -1743,9 +1750,9 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	case X86_INS_PUSH:
 		{
 			dst = getarg (&gop, 0, 0, NULL, NULL);
-			int oprs = INSOP(0).size;
+			const int size = stack_slot_size (insn, bits);
 			esilprintf (op, "%s,%d,%s,-,=[%d],%d,%s,-=",
-				r_str_get_fail (dst, "eax"), oprs, sp, rs, rs, sp);
+				r_str_get_fail (dst, "eax"), size, sp, size, size, sp);
 			free (dst);
 		}
 		break;
@@ -1760,6 +1767,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 		break;
 	case X86_INS_POP:
 		{
+			const int size = stack_slot_size (insn, bits);
 			switch (INSOP(0).type) {
 			case X86_OP_MEM:
 				{
@@ -1776,7 +1784,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 					// of the operand after it increments the ESP register.
 					esilprintf (op,
 						"%s,[%d],%d,%s,+=,%s",
-						sp, rs, rs, sp, dst);
+						sp, size, size, sp, dst);
 					free (dst);
 				}
 				break;
@@ -1804,9 +1812,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 			default:
 				{
 					dst = getarg (&gop, 0, 0, NULL, NULL);
-					rs = INSOP (0).size;
-					// esilprintf (op, "%s,[%d],%s,=,%d,%s,+=", sp, rs, dst, rs, sp);
-					esilprintf (op, "%s,[%d],%d,%s,+=,%s,=", sp, rs, rs, sp, dst);
+					esilprintf (op, "%s,[%d],%d,%s,+=,%s,=", sp, size, size, sp, dst);
 					free (dst);
 					break;
 				}
@@ -3143,7 +3149,10 @@ static void set_access_info(RArchSession *as, RAnalOp *op, csh handle, cs_insn *
 
 	switch (insn->id) {
 	case X86_INS_PUSH:
-		r_list_append (ret, newvalue (R_ANAL_VAL_MEM, R_PERM_W, cs_reg_name (handle, sp), -INSOP(0).size, INSOP(0).size));
+		{
+			const int size = stack_slot_size (insn, as->config->bits);
+			r_list_append (ret, newvalue (R_ANAL_VAL_MEM, R_PERM_W, cs_reg_name (handle, sp), -size, size));
+		}
 		break;
 	case X86_INS_PUSHAW:
 		// AX, CX, DX, BX, SP, BP, SI, DI
@@ -4119,7 +4128,7 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 			break;
 		}
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = regsz;
+		op->stackptr = insn->id == X86_INS_PUSH? stack_slot_size (insn, bits): regsz;
 		break;
 	case X86_INS_LEAVE:
 		op->type = R_ANAL_OP_TYPE_POP;
@@ -4132,7 +4141,7 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 	case X86_INS_POPFQ:
 		op->type = R_ANAL_OP_TYPE_POP;
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = -regsz;
+		op->stackptr = insn->id == X86_INS_POP? -stack_slot_size (insn, bits): -regsz;
 		break;
 	case X86_INS_POPAW:
 	case X86_INS_POPAL:
