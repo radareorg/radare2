@@ -21,16 +21,22 @@ EOF
 EXPECT_ERR=
 RUN
 
-NAME=Native FAT16 detection without a filesystem type string
+NAME=FAT16 detection, Unicode names and fragmented reads with 1024-byte sectors
 FILE=gzip://bins/fs/fat/fat16.img.gz
 CMDS=<<EOF
+?e Detection without a filesystem type string and directory reads
 m
 mn /root~Filesystem Type
 mn /root~Bytes per Sector
 mc /root/live.txt
 mc "/root/A long 🐼 name.txt"
+
+?e Read across fragmented sectors
+mo /root/frag.txt
+p8 16 @ 1016
 EOF
 EXPECT=<<EOF
+Detection without a filesystem type string and directory reads
 fat	0x0	/root
 Filesystem Type: FAT16
 Bytes per Sector: 1024
@@ -38,6 +44,8 @@ FAT16 live
 
 unicode
 
+Read across fragmented sectors
+41414141454e440a4242424242424242
 EOF
 EXPECT_ERR=
 RUN
@@ -47,18 +55,6 @@ FILE=gzip://bins/fs/fat/fat12.img.gz
 CMDS=<<EOF
 mo /root/frag.txt
 p8 16 @ 504
-EOF
-EXPECT=<<EOF
-41414141454e440a4242424242424242
-EOF
-EXPECT_ERR=
-RUN
-
-NAME=Native FAT16 reads fragmented data with 1024-byte sectors
-FILE=gzip://bins/fs/fat/fat16.img.gz
-CMDS=<<EOF
-mo /root/frag.txt
-p8 16 @ 1016
 EOF
 EXPECT=<<EOF
 41414141454e440a4242424242424242
@@ -144,32 +140,26 @@ EOF
 EXPECT_ERR=
 RUN
 
-NAME=FAT deleted entries expose stable IDs independently of their types
-FILE=gzip://bins/fs/fat/fat12.img.gz
-CMDS=mdxj /root
-EXPECT=<<EOF
-[{"type":"file","size":522,"name":"_one.txt","id":6912,"deleted":true,"flags":1},{"type":"file","size":526,"name":"_hain.txt","id":6944,"deleted":true,"flags":1},{"type":"directory","size":0,"name":"_lddir","id":6976,"deleted":true,"flags":1},{"type":"file","size":9,"name":"Lost long name.txt","id":7072,"deleted":true,"flags":3}]
-EOF
-EXPECT_ERR=
-RUN
-
-NAME=FAT entry metadata can be opened by ID including empty files
+NAME=FAT12 deleted entries and directories can be addressed by ID
 FILE=gzip://bins/fs/fat/fat12.img.gz
 CMDS=<<EOF
+?e Deleted file and directory IDs
+mdxj /root
+
+?e Entry metadata, including an empty file
 mij /root 0x1b00
 mij /root/empty.txt
+
+?e Children of the deleted directory
+mdxj /root 0x1b40
 EOF
 EXPECT=<<EOF
+Deleted file and directory IDs
+[{"type":"file","size":522,"name":"_one.txt","id":6912,"deleted":true,"flags":1},{"type":"file","size":526,"name":"_hain.txt","id":6944,"deleted":true,"flags":1},{"type":"directory","size":0,"name":"_lddir","id":6976,"deleted":true,"flags":1},{"type":"file","size":9,"name":"Lost long name.txt","id":7072,"deleted":true,"flags":3}]
+Entry metadata, including an empty file
 {"name":"_one.txt","type":"file","size":522,"id":6912,"offset":14848,"flags":1,"time":0}
 {"name":"empty.txt","type":"file","size":0,"id":6720,"flags":0,"time":0}
-EOF
-EXPECT_ERR=
-RUN
-
-NAME=FAT deleted directories can be listed by entry ID
-FILE=gzip://bins/fs/fat/fat12.img.gz
-CMDS=mdxj /root 0x1b40
-EXPECT=<<EOF
+Children of the deleted directory
 [{"type":"file","size":6,"name":"_hild.txt","id":17472,"deleted":true,"flags":1}]
 EOF
 EXPECT_ERR=
@@ -258,24 +248,15 @@ EOF
 EXPECT_ERR=
 RUN
 
-NAME=FAT12 complete extents coalesce adjacent clusters and omit slack
+NAME=FAT12 file extents and disk ownership exclude slack
 FILE=gzip://bins/fs/fat/fat12.img.gz
 CMDS=<<EOF
+?e Complete extents, including coalesced clusters and an empty file
 miej /root/frag.txt
 miej /root/cross.txt
 miej /root/empty.txt
-EOF
-EXPECT=<<EOF
-{"ranges":[{"logical":0,"physical":11264,"size":512,"flags":2},{"logical":512,"physical":13312,"size":17,"flags":2}],"status":"complete","flags":0}
-{"ranges":[{"logical":0,"physical":184320,"size":519,"flags":2}],"status":"complete","flags":0}
-{"ranges":[],"status":"complete","flags":0}
-EOF
-EXPECT_ERR=
-RUN
 
-NAME=FAT ownership queries cover later fragments and exclude slack
-FILE=gzip://bins/fs/fat/fat12.img.gz
-CMDS=<<EOF
+?e Ownership in later fragments and at slack boundaries
 mfo /root 0x3401
 mfo /root 0x3410
 mfo /root 0x3411
@@ -284,6 +265,11 @@ mfo /root 0x2d206
 mfo /root 0x2d207
 EOF
 EXPECT=<<EOF
+Complete extents, including coalesced clusters and an empty file
+{"ranges":[{"logical":0,"physical":11264,"size":512,"flags":2},{"logical":512,"physical":13312,"size":17,"flags":2}],"status":"complete","flags":0}
+{"ranges":[{"logical":0,"physical":184320,"size":519,"flags":2}],"status":"complete","flags":0}
+{"ranges":[],"status":"complete","flags":0}
+Ownership in later fragments and at slack boundaries
 /root/frag.txt
 /root/frag.txt
 /root/cross.txt
@@ -291,23 +277,19 @@ EOF
 EXPECT_ERR=
 RUN
 
-NAME=FAT12 free allocation map excludes metadata and coalesces clusters
+NAME=FAT12 free clusters and allocated orphans
 FILE=gzip://bins/fs/fat/fat12.img.gz
 CMDS=<<EOF
+?e Free extents excluding metadata
 mfuj /root
-EOF
-EXPECT=<<EOF
-{"ranges":[{"logical":10752,"physical":10752,"size":512,"flags":1},{"logical":12288,"physical":12288,"size":512,"flags":1},{"logical":14848,"physical":14848,"size":1024,"flags":1},{"logical":16384,"physical":16384,"size":512,"flags":1},{"logical":17408,"physical":17408,"size":7680,"flags":1},{"logical":26112,"physical":26112,"size":158208,"flags":1},{"logical":185344,"physical":185344,"size":863232,"flags":1}],"status":"complete"}
-EOF
-EXPECT_ERR=
-RUN
 
-NAME=FAT allocated orphan map excludes every live file and directory
-FILE=gzip://bins/fs/fat/fat12.img.gz
-CMDS=<<EOF
+?e Allocated extents without a live owner
 mfuj /root orphan
 EOF
 EXPECT=<<EOF
+Free extents excluding metadata
+{"ranges":[{"logical":10752,"physical":10752,"size":512,"flags":1},{"logical":12288,"physical":12288,"size":512,"flags":1},{"logical":14848,"physical":14848,"size":1024,"flags":1},{"logical":16384,"physical":16384,"size":512,"flags":1},{"logical":17408,"physical":17408,"size":7680,"flags":1},{"logical":26112,"physical":26112,"size":158208,"flags":1},{"logical":185344,"physical":185344,"size":863232,"flags":1}],"status":"complete"}
+Allocated extents without a live owner
 {"ranges":[{"logical":15872,"physical":15872,"size":512,"flags":6},{"logical":16896,"physical":16896,"size":512,"flags":6},{"logical":25088,"physical":25088,"size":1024,"flags":6}],"status":"complete"}
 EOF
 EXPECT_ERR=
@@ -326,15 +308,25 @@ EOF
 EXPECT_ERR=
 RUN
 
-NAME=FAT32 mapping uses the active FAT and marks the root directory as owned
+NAME=FAT32 active FAT governs extents, allocation and deleted recovery
 FILE=gzip://bins/fs/fat/fat32.img.gz
 CMDS=<<EOF
+?e Fragmented extents and orphan allocation map
 miej /root/frag.txt
 mfuj /root orphan
+
+?e Recovered retained and contiguous data
+b 7
+mgx /root 565536 -
+mgx /root 565504 - contiguous
 EOF
 EXPECT=<<EOF
+Fragmented extents and orphan allocation map
 {"ranges":[{"logical":0,"physical":565760,"size":512,"flags":2},{"logical":512,"physical":567808,"size":17,"flags":2}],"status":"complete","flags":0}
 {"ranges":[{"logical":570368,"physical":570368,"size":512,"flags":6},{"logical":571392,"physical":571392,"size":512,"flags":6},{"logical":579584,"physical":579584,"size":1024,"flags":6}],"status":"complete"}
+Recovered retained and contiguous data
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCretained-tail
+GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGgone-tail
 EOF
 EXPECT_ERR=
 RUN
@@ -629,20 +621,6 @@ EOF
 EXPECT=<<EOF
 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCretained-tail
 GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGgone-tail
-EOF
-EXPECT_ERR=
-RUN
-
-NAME=FAT32 deleted recovery uses the selected FAT copy
-FILE=gzip://bins/fs/fat/fat32.img.gz
-CMDS=<<EOF
-b 7
-mgx /root 565536 -
-mgx /root 565504 - contiguous
-EOF
-EXPECT=<<EOF
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCretained-tail
-GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGgone-tail
 EOF
 EXPECT_ERR=
 RUN

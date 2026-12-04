@@ -1,10 +1,3 @@
-NAME=PE: corkami dllbound2.dll - open
-FILE=bins/pe/dllbound2.dll
-CMDS=q!
-EXPECT=<<EOF
-EOF
-RUN
-
 # merged: PE: corkami dllbound2.dll - pi 1
 NAME=PE: corkami dllbound2.dll - entrypoint
 FILE=bins/pe/dllbound2.dll

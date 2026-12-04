@@ -1,10 +1,3 @@
-NAME=PE: corkami bigalign.exe - open
-FILE=bins/pe/bigalign.exe
-CMDS=q!
-EXPECT=<<EOF
-EOF
-RUN
-
 NAME=PE: corkami bigalign.exe - entrypoint
 FILE=bins/pe/bigalign.exe
 CMDS=<<EOF

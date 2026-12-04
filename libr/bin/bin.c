@@ -439,6 +439,10 @@ static RList *xtrdata_from_fsbins(RList *bins) {
 		m->type = f->btype? strdup (f->btype): NULL;
 		m->xtr_type = f->container;
 		RBinXtrData *d = r_bin_xtrdata_new (f->buf, f->off, f->size, narch, m);
+		if (f->container && !strcmp (f->container, "omflib")) {
+			d->file = f->name;
+			f->name = NULL;
+		}
 		r_list_append (xd, d);
 	}
 	r_list_free (bins);

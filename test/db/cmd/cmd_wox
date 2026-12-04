@@ -1,115 +1,76 @@
-NAME=wox le 8-bit
+NAME=wox little-endian key sizes
 FILE=malloc://512
 CMDS=<<EOF
 e cfg.bigendian=false
+
+?e 8-bit
 w helloworld
 wox 0xab@!10
 p8 14
-EOF
-EXPECT=<<EOF
-c3cec7c7c4dcc4d9c7cf00000000
-EOF
-RUN
 
-NAME=wox le 16-bit
-FILE=malloc://512
-CMDS=<<EOF
-e cfg.bigendian=false
+?e 16-bit
 w helloworld
 wox2+0xabcd@!10
 p8 14
-EOF
-EXPECT=<<EOF
-a5cea1c7a2dca2d9a1cf00000000
-EOF
-RUN
 
-NAME=wox le 24-bit
-FILE=malloc://512
-CMDS=<<EOF
-e cfg.bigendian=false
+?e 24-bit
 w helloworld
 wox8+0xabcdef12@!10
 ps 14
 wox8+0xabcdef12@!10
 ps 14
-EOF
-EXPECT=<<EOF
-z\x8a\xa1\xc7owor~\x8b\x00\x00\x00\x00
-helloworld\x00\x00\x00\x00
-EOF
-RUN
 
-NAME=wox le 32-bit
-FILE=malloc://512
-CMDS=<<EOF
-e cfg.bigendian=false
+?e 32-bit
 w helloworld
 wox4+0xabcdef01@!10
 p8 14
-EOF
-EXPECT=<<EOF
-698aa1c76e98a2d96d8b00000000
-EOF
-RUN
 
-NAME=wox le 40-bit
-FILE=malloc://512
-CMDS=<<EOF
-e cfg.bigendian=false
+?e 40-bit
 w helloworld
 wox4+0xabcdef01@!10
 ps 14
 wox4+0xabcdef01@!10
 ps 14
-EOF
-EXPECT=<<EOF
-i\x8a\xa1\xc7n\x98\xa2\xd9m\x8b\x00\x00\x00\x00
-helloworld\x00\x00\x00\x00
-EOF
-RUN
 
-NAME=wox le 48-bit
-FILE=malloc://512
-CMDS=<<EOF
-e cfg.bigendian=false
+?e 48-bit
 w helloworld
 wox8+0xabcdef010203@!10
 ps 14
 wox8+0xabcdef010203@!10
 ps 14
-EOF
-EXPECT=<<EOF
-kgm\x83\xa2\xdcorof\x00\x00\x00\x00
-helloworld\x00\x00\x00\x00
-EOF
-RUN
 
-NAME=wox le 56-bit
-FILE=malloc://512
-CMDS=<<EOF
-e cfg.bigendian=false
+?e 56-bit
 w helloworld
 wox8+0xabcdef01020304@!10
 ps 14
 wox8+0xabcdef01020304@!10
 ps 14
-EOF
-EXPECT=<<EOF
-lfnm\x80\xba\xc4rhg\x00\x00\x00\x00
-helloworld\x00\x00\x00\x00
-EOF
-RUN
 
-NAME=wox le 64-bit
-FILE=malloc://512
-CMDS=<<EOF
-e cfg.bigendian=false
+?e 64-bit
 w helloworld
 wox8+0xabcdef0102030405@!10
 p8 14
 EOF
 EXPECT=<<EOF
+8-bit
+c3cec7c7c4dcc4d9c7cf00000000
+16-bit
+a5cea1c7a2dca2d9a1cf00000000
+24-bit
+z\x8a\xa1\xc7owor~\x8b\x00\x00\x00\x00
+helloworld\x00\x00\x00\x00
+32-bit
+698aa1c76e98a2d96d8b00000000
+40-bit
+i\x8a\xa1\xc7n\x98\xa2\xd9m\x8b\x00\x00\x00\x00
+helloworld\x00\x00\x00\x00
+48-bit
+kgm\x83\xa2\xdcorof\x00\x00\x00\x00
+helloworld\x00\x00\x00\x00
+56-bit
+lfnm\x80\xba\xc4rhg\x00\x00\x00\x00
+helloworld\x00\x00\x00\x00
+64-bit
 6d616f6e6e98a2d9696000000000
 EOF
 RUN
@@ -131,106 +92,67 @@ a5cea1c7a2dca2d9a1cf00000000
 EOF
 RUN
 
-NAME=wox be 8-bit
+NAME=wox big-endian key sizes
 FILE=malloc://512
 CMDS=<<EOF
 e cfg.bigendian=true
+
+?e 8-bit
 w helloworld
 wox 0xab@!10
 p8 14
-EOF
-EXPECT=<<EOF
-c3cec7c7c4dcc4d9c7cf00000000
-EOF
-RUN
 
-NAME=wox be 16-bit
-FILE=malloc://512
-CMDS=<<EOF
-e cfg.bigendian=true
+?e 16-bit
 w helloworld
 wox 0xabcd@!10
 p8 14
-EOF
-EXPECT=<<EOF
-c3a8c7a1c4bac4bfc7a900000000
-EOF
-RUN
 
-NAME=wox be 24-bit
-FILE=malloc://512
-CMDS=<<EOF
-e cfg.bigendian=true
+?e 24-bit
 w helloworld
 wox 0xabcdef@!10
 p8 14
-EOF
-EXPECT=<<EOF
-c3a883c7a298c4bf83cf00000000
-EOF
-RUN
 
-NAME=wox be 32-bit
-FILE=malloc://512
-CMDS=<<EOF
-e cfg.bigendian=true
+?e 32-bit
 w helloworld
 wox 0xabcdef01@!10
 p8 14
-EOF
-EXPECT=<<EOF
-c3a8836dc4ba8073c7a900000000
-EOF
-RUN
 
-NAME=wox be 40-bit
-FILE=malloc://512
-CMDS=<<EOF
-e cfg.bigendian=true
+?e 40-bit
 w helloworld
 wox 0xabcdef0102@!10
 p8 14
-EOF
-EXPECT=<<EOF
-c3a8836d6ddca29d6d6600000000
-EOF
-RUN
 
-NAME=wox be 48-bit
-FILE=malloc://512
-CMDS=<<EOF
-e cfg.bigendian=true
+?e 48-bit
 w helloworld
 wox 0xabcdef010203@!10
 p8 14
-EOF
-EXPECT=<<EOF
-c3a8836d6d74c4bf836500000000
-EOF
-RUN
 
-NAME=wox be 56-bit
-FILE=malloc://512
-CMDS=<<EOF
-e cfg.bigendian=true
+?e 56-bit
 w helloworld
 wox 0xabcdef01020304@!10
 p8 14
-EOF
-EXPECT=<<EOF
-c3a8836d6d746bd9a18b00000000
-EOF
-RUN
 
-NAME=wox be 64-bit
-FILE=malloc://512
-CMDS=<<EOF
-e cfg.bigendian=true
+?e 64-bit
 w helloworld
 wox 0xabcdef0102030405@!10
 p8 14
 EOF
 EXPECT=<<EOF
+8-bit
+c3cec7c7c4dcc4d9c7cf00000000
+16-bit
+c3a8c7a1c4bac4bfc7a900000000
+24-bit
+c3a883c7a298c4bf83cf00000000
+32-bit
+c3a8836dc4ba8073c7a900000000
+40-bit
+c3a8836d6ddca29d6d6600000000
+48-bit
+c3a8836d6d74c4bf836500000000
+56-bit
+c3a8836d6d746bd9a18b00000000
+64-bit
 c3a8836d6d746b77c7a900000000
 EOF
 RUN

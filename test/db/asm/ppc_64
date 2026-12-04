@@ -63,7 +63,6 @@ adE "ldu r3, 0x10(r1)" e8610011
 adE "divw r3, r4, r5" 7c642bd6
 aE "bge 0x10" 40800010
 aE "ble 0x10" 40810010
-adE "mtctr r12" 7d8903a6
 
 # Coverage: sub alias and mr alias (assemble-only — ppc_cs canonicalises).
 aE "sub r5, r3, r4" 7ca41850

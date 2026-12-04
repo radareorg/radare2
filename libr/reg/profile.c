@@ -4,8 +4,22 @@
 #include <r_util.h>
 #include <r_lib.h>
 
+// names are printed into commands evaluated by .ar* and .dr*; rsp uses '$', bpf and vbanks '[]'
+static bool is_valid_regname(const char *name) {
+	const char *p;
+	for (p = name; *p; p++) {
+		if (!r_name_validate_char (*p) && !strchr ("$[]", *p)) {
+			return false;
+		}
+	}
+	return p > name;
+}
+
 static const char *parse_alias(RReg *reg, char **tok, const int n) {
 	if (n == 2) {
+		if (!is_valid_regname (tok[1])) {
+			return "Invalid register name";
+		}
 		const int type = r_reg_alias_fromstring (tok[0] + 1);
 		const bool works = r_reg_alias_setname (reg, type, tok[1]);
 		return works? NULL : "Invalid alias";
@@ -152,6 +166,9 @@ static const char *parse_def(RReg *reg, char **tok, const int n) {
 	}
 	if (type < 0 || type2 < 0) {
 		return "Invalid register type";
+	}
+	if (!is_valid_regname (tok[1])) {
+		return "Invalid register name";
 	}
 
 	int vcount = 0;

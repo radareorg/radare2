@@ -1,0 +1,43 @@
+NAME=?eq ?ge ?ne ?le without a command
+FILE=-
+CMDS=<<EOF
+?eq
+?ge
+?ne
+?le
+?e done
+EOF
+EXPECT=<<EOF
+done
+EOF
+RUN
+
+NAME=/r and /w without arguments
+FILE=-
+CMDS=<<EOF
+/r
+/w
+?e done
+EOF
+EXPECT=<<EOF
+done
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Missing keyword
+EOF
+RUN
+
+NAME=/j without arguments
+FILE=-
+CMDS=<<EOF
+/j
+?e done
+EOF
+EXPECT=<<EOF
+
+done
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid keyword
+EOF
+RUN

@@ -1,0 +1,8 @@
+OBJ_OMFLIB=fs_omflib.o
+STATIC_OBJ+=${OBJ_OMFLIB}
+
+TARGET_OMFLIB=fs_omflib.${EXT_SO}
+ALL_TARGETS+=${TARGET_OMFLIB}
+
+${TARGET_OMFLIB}: ${OBJ_OMFLIB}
+	${CC} $(call libname,fs_omflib) ${LDFLAGS} ${CFLAGS} -o ${TARGET_OMFLIB} ${OBJ_OMFLIB}

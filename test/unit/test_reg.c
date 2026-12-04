@@ -50,6 +50,34 @@ bool test_r_reg_set_profile_string(void) {
 	mu_end;
 }
 
+bool test_r_reg_profile_names(void) {
+	const char *invalid[] = { "x;!id;", "x`!id`", "x$(!id)", "x|id", "x>y", "x@y", "x~y", "x\"y", "x=y", "x,y" };
+	const char *valid[] = { "rax", "_r0", "st.0", "a:b", "$c0", "m[0]" };
+	int i;
+	for (i = 0; i < R_ARRAY_SIZE (invalid); i++) {
+		RReg *reg = r_reg_new ();
+		char *profile = r_str_newf ("=PC\tpc\ngpr\tpc\t.32\t0\t0\ngpr\t%s\t.32\t4\t0\n", invalid[i]);
+		mu_assert_false (r_reg_set_profile_string (reg, profile), "invalid register name is rejected");
+		mu_assert_null (r_reg_get (reg, invalid[i], -1), "invalid register name is not defined");
+		free (profile);
+		profile = r_str_newf ("=PC\t%s\ngpr\tpc\t.32\t0\t0\n", invalid[i]);
+		mu_assert_false (r_reg_set_profile_string (reg, profile), "invalid alias name is rejected");
+		free (profile);
+		r_reg_free (reg);
+	}
+	for (i = 0; i < R_ARRAY_SIZE (valid); i++) {
+		RReg *reg = r_reg_new ();
+		char *profile = r_str_newf ("=PC\tpc\ngpr\tpc\t.32\t0\t0\ngpr\t%s\t.32\t4\t0\n", valid[i]);
+		mu_assert_true (r_reg_set_profile_string (reg, profile), "valid register name is accepted");
+		RRegItem *item = r_reg_get (reg, valid[i], -1);
+		mu_assert_notnull (item, "valid register name is defined");
+		mu_assert_streq (item->name, valid[i], "valid register name is kept");
+		free (profile);
+		r_reg_free (reg);
+	}
+	mu_end;
+}
+
 bool test_r_reg_nibbles(void) {
 	RReg *reg = r_reg_new ();
 	reg->endian = R_SYS_ENDIAN_LITTLE;
@@ -1225,6 +1253,7 @@ int all_tests(void) {
 	mu_run_test (test_r_reg_clone_arena);
 	mu_run_test (test_r_reg_set_name);
 	mu_run_test (test_r_reg_set_profile_string);
+	mu_run_test (test_r_reg_profile_names);
 	mu_run_test (test_r_reg_cfloat_scalar);
 	mu_run_test (test_r_reg_cfloat_x87);
 	mu_run_test (test_r_reg_cfloat_x87_real);

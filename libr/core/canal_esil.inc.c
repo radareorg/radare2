@@ -63,6 +63,8 @@ typedef struct {
 	ut64 last_read;
 	ut64 last_data;
 	ut64 ntarget;
+	int target_bits;
+	REsilUtilInterface util_if;
 	bool strings_only;
 	RefSearch *listing;
 	RVecAnalRef *listed;
@@ -196,6 +198,7 @@ static void esilbreak_ctx_fini(REsil *esil, EsilBreakCtx *ctx) {
 	esil->cb.hook_reg_read = NULL;
 	esil->cb.hook_reg_write = NULL;
 	esil->user = NULL;
+	esil->util_if = ctx->util_if;
 	r_unref (esil);
 	RVecEsilRegTaint_fini (&ctx->clob.reg_taints);
 	free (ctx->clob.delayed_call_cc);
@@ -713,27 +716,8 @@ static bool esilbreak_reg_write(REsil *esil, const char *name, ut64 *val) {
 		return false;
 	}
 	handle_var_stack_access (esil, *val, R_PERM_NONE, bits / 8, false);
-	//specific case to handle blx/bx cases in arm through emulation
-	// XXX this thing creates a lot of false positives
 	ut64 at = *val;
 	if (is_arm) {
-		if (anal->opt.armthumb) {
-			if (bits != 64 && !strcmp (name, "pc") && op) {
-				const bool is_ubranch = (op->type == R_ANAL_OP_TYPE_UCALL || op->type == R_ANAL_OP_TYPE_UJMP);
-				if (is_ubranch) {
-					if ((*val & 1)) {
-						ut64 snv = r_reg_getv (anal->reg, "pc");
-						if (snv != UT32_MAX && snv != UT64_MAX) {
-							if (r_io_is_valid_offset (anal->iob.io, *val, 1)) {
-								r_anal_hint_set_bits (anal, *val - 1, 16);
-							}
-						}
-					} else {
-						r_anal_hint_set_bits (anal, *val, 32);
-					}
-				}
-			}
-		}
 		if (bits == 32) {
 			if ((!(at & 1)) && r_io_is_valid_offset (anal->iob.io, at, 0)) { //  !core->anal->opt.noncode)) {
 				add_string_ref (anal->coreb.core, esil->addr, at);
@@ -859,6 +843,28 @@ static ut64 thumb_slot_target(RCore *core, ut64 slot, ut64 dst) {
 	RBinReloc *rel = r_core_getreloc (core, slot, 1);
 	RBinSymbol *sym = rel? rel->symbol: NULL;
 	return (sym && sym->bits == 16 && reloc_sym_vaddr (core, sym) == dst - 1)? dst - 1: dst;
+}
+
+// a linear scan keeps its decoder: a branch leaving its mode stops with the code pointer in pc
+static bool esilbreak_set_bits(void *user, int bits) {
+	EsilBreakCtx *ctx = user;
+	ctx->target_bits = bits;
+	return bits == ctx->anal->config->bits;
+}
+
+// a target is followed only in a mode that is known or may be hinted
+static bool esil_target_mode(RCore *core, ut64 entry, int bits) {
+	RAnal *anal = core->anal;
+	int known_bits = anal->config->bits;
+	r_core_arch_bits_at (core, entry, &known_bits, NULL);
+	if (!bits || bits == known_bits) {
+		return true;
+	}
+	if (!anal->opt.armthumb) {
+		return false;
+	}
+	r_anal_hint_set_bits (anal, entry, bits);
+	return true;
 }
 
 static int esil_arch_kind(const RArchConfig *cfg) {
@@ -1014,6 +1020,8 @@ static void core_anal_esil(RCore *core, const char *str, const char *target, Ref
 	ESIL->user = &ctx;
 	ESIL->cb.hook_mem_read = &esilbreak_mem_read;
 	ESIL->cb.hook_mem_write = &esilbreak_mem_write;
+	ctx.util_if = ESIL->util_if;
+	ESIL->util_if = (REsilUtilInterface){ .user = &ctx, .set_bits = esilbreak_set_bits };
 	// cmd.fcn.new runs for the functions found below and must not replace the vm
 	(void)r_ref (ESIL);
 	// r_core_cmd0 (core, "e io.cache=true;wc++");
@@ -1221,6 +1229,7 @@ static void core_anal_esil(RCore *core, const char *str, const char *target, Ref
 		}
 		RVecAnalRef_clear (&listed);
 		ctx.last_read = ctx.last_data = UT64_MAX;
+		ctx.target_bits = 0;
 		(void)r_esil_parse (ESIL, esilstr);
 		const bool skip_ref = clob_op_end (&ctx, &op);
 		if (skip_ref && esilbreak_skip_ref_op (op.type)) {
@@ -1394,6 +1403,9 @@ static void core_anal_esil(RCore *core, const char *str, const char *target, Ref
 				if (dst == 0 || dst == UT64_MAX) {
 					dst = r_reg_getv (anal->reg, "PC");
 				}
+				const int bits = ctx.target_bits;
+				const ut64 entry = bits == 16? dst & ~1ULL: dst;
+				const bool follow = !xrefs_only && esil_target_mode (core, entry, bits);
 				// the type mask preserves the COND bit, strip it too so
 				// conditional variants like UCCALL are handled as calls
 				const int utype = op.type & R_ANAL_OP_TYPE_MASK & ~R_ANAL_OP_TYPE_COND;
@@ -1407,8 +1419,12 @@ static void core_anal_esil(RCore *core, const char *str, const char *target, Ref
 							? R_ANAL_REF_TYPE_CALL
 							: R_ANAL_REF_TYPE_CODE;
 						esil_search_ref (&ctx, cur, to, ref | R_ANAL_REF_TYPE_EXEC);
-						if (!xrefs_only) {
-							r_core_anal_fcn (core, dst, UT64_MAX, R_ANAL_REF_TYPE_NULL, 1);
+						if (follow) {
+							const int source_bits = anal->config->bits;
+							r_core_anal_fcn (core, entry, UT64_MAX, R_ANAL_REF_TYPE_NULL, 1);
+							if (anal->config->bits != source_bits) {
+								r_config_set_i (core->config, "asm.bits", source_bits);
+							}
 						}
 					}
 				}

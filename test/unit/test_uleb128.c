@@ -98,11 +98,38 @@ bool test_leb128_correctness(void) {
 	mu_end;
 }
 
+bool test_leb128_wide_negative(void) {
+	// values whose encodings use 9 or 10 bytes
+	const struct {
+		const char *enc;
+		int len;
+		st64 val;
+	} cases[] = {
+		{ "\x80\x80\x80\x80\x80\x80\x80\x80\x40", 9, -0x4000000000000000LL },
+		{ "\x80\x80\x80\x80\x80\x80\x80\x80\x80\x7f", 10, (st64)0x8000000000000000ULL },
+		{ "\xfb\xff\xff\xff\xff\xff\xff\xff\xbf\x7f", 10, -0x4000000000000005LL },
+	};
+	size_t i;
+	for (i = 0; i < sizeof (cases) / sizeof (cases[0]); i++) {
+		const ut8 *enc = (const ut8 *)cases[i].enc;
+		st64 val = 0;
+		const ut8 *end = r_leb128 (enc, cases[i].len, &val);
+		mu_assert_eq (end - enc, cases[i].len, "r_leb128 consumed length");
+		mu_assert_eq (val, cases[i].val, "r_leb128 value");
+		const ut8 *p = enc;
+		val = r_sleb128 (&p, enc + cases[i].len);
+		mu_assert_eq (p - enc, cases[i].len, "r_sleb128 consumed length");
+		mu_assert_eq (val, cases[i].val, "r_sleb128 value");
+	}
+	mu_end;
+}
+
 int all_tests(void) {
 	mu_run_test (test_uleb128_small);
 	mu_run_test (test_sleb128_small);
 	mu_run_test (test_uleb128_big);
 	mu_run_test (test_sleb128_big);
+	mu_run_test (test_leb128_wide_negative);
 	mu_run_test (test_leb128_correctness);
 	return tests_passed != tests_run;
 }

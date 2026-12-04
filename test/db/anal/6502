@@ -157,3 +157,270 @@ ERROR: Cannot assemble 'sta #0x12' at line 1
 ERROR: Cannot assemble 'lda 0x10000' at line 1
 EOF
 RUN
+
+NAME=6502 CPU selection preserves the shared instruction encodings
+FILE=hex://a54260
+ARGS=-a 6502
+CMDS=<<EOF
+e asm.cpu=?
+e asm.cpu=2A03
+e asm.cpu
+pa lda 0x42
+e asm.cpu=6510
+e asm.cpu
+pi 2
+EOF
+EXPECT=<<EOF
+6502
+6510
+2a03
+2a07
+2a03
+a542
+6510
+lda 0x42
+rts
+EOF
+RUN
+
+NAME=6502 analysis records direct memory xrefs and access widths
+FILE=malloc://0x10000
+ARGS=-a 6502
+CMDS=<<EOF
+wx a5008d00802c0220e61060 @0xc000
+af @0xc000
+axtj @0~{[0].perm}
+axtj @0x8000~{[0].perm}
+axtj @0x2002~{[0].perm}
+axtj @0x10~{[0].perm}
+aoj @0xc002~{[0].refptr}
+aoj @0xc008~{[0].direction}
+EOF
+EXPECT=<<EOF
+r--
+-w-
+r--
+rw-
+1
+read,write
+EOF
+RUN
+
+NAME=6502 indexed memory operands preserve their addressing mode
+FILE=hex://b5ffbd341296ff81ff91ff
+ARGS=-a 6502
+CMDS=<<EOF
+aoj @0~{[0].opex.operands[0].mode}
+aoj @2~{[0].opex.operands[0].disp}
+aoj @5~{[0].opex.operands[0].index}
+aoj @7~{[0].opex.operands[0].mode}
+aoj @7~{[0].opex.operands[0].index}
+aoj @9~{[0].opex.operands[0].mode}
+aoj @9~{[0].opex.operands[0].index}
+aoj @9~{[0].direction}
+EOF
+EXPECT=<<EOF
+zpx
+4660
+y
+indx
+x
+indy
+y
+write
+EOF
+RUN
+
+NAME=6502 BRK ends the block and references its interrupt handler
+FILE=malloc://0x10000
+ARGS=-a 6502
+CMDS=<<EOF
+wx 00ea60 @0x8000
+wx 40 @0xc000
+wx 00c0 @0xfffe
+af @0x8000
+afbj @0x8000~{[0].ninstr}
+afbj @0x8000~{[0].jump}
+axtj @0xfffe~{[0].perm}
+axtj @0xc000~{[0].perm}
+EOF
+EXPECT=<<EOF
+1
+49152
+r--
+--x
+EOF
+RUN
+
+NAME=6502 analysis resolves read-only indirect pointers with page wrap
+FILE=malloc://0x10000
+ARGS=-a 6502
+CMDS=<<EOF
+wx 6cff12ea @0x8000
+wx 34 @0x12ff
+wx 80 @0x1200
+wx 90 @0x1300
+wx 60 @0x8034
+aoj @0x8000~{[0].type}
+omp r-x @0x12ff
+aoj @0x8000~{[0].jump}
+af @0x8000
+afbj @0x8000~{[0].jump}
+axtj @0x12ff~{[0].perm}
+axtj @0x8034~{[0].perm}
+EOF
+EXPECT=<<EOF
+ujmp
+32820
+32820
+r--
+--x
+EOF
+RUN
+
+NAME=6502 analysis tracks flags from BIT to branches
+FILE=hex://18f82c022010fb
+ARGS=-a 6502
+CMDS=<<EOF
+aoj @0~{[0].type}
+aoj @0~{[0].regs_write[0]}
+aoj @0~{[0].val}
+aoj @1~{[0].regs_write[0]}
+aoj @1~{[0].val}
+aoj @2~{[0].type}
+aoj @2~{[0].regs_read[0]}
+aoj @2~{[0].regs_write[0]}
+aoj @2~{[0].regs_write[1]}
+aoj @2~{[0].regs_write[2]}
+aoj @5~{[0].regs_read[0]}
+aoj @5~{[0].jump}
+EOF
+EXPECT=<<EOF
+mov
+C
+0
+D
+1
+acmp
+a
+N
+V
+Z
+N
+2
+EOF
+RUN
+
+NAME=6502 conditional branches expose all eight conditions
+FILE=hex://10003000500070009000b000d000f000
+ARGS=-a 6502
+CMDS=<<EOF
+aoj @0~{[0].cond}
+aoj @2~{[0].cond}
+aoj @4~{[0].cond}
+aoj @6~{[0].cond}
+aoj @8~{[0].cond}
+aoj @10~{[0].cond}
+aoj @12~{[0].cond}
+aoj @14~{[0].cond}
+EOF
+EXPECT=<<EOF
+pl
+mi
+vc
+vs
+lo
+hs
+ne
+eq
+EOF
+RUN
+
+NAME=6502 cycle counts distinguish reads, writes and read-modify-write
+FILE=hex://a6100a2c0220841096108d00809dff8099ff8091101eff8067ff73ff
+ARGS=-a 6502
+CMDS=ao 12~^cycles:
+EXPECT=<<EOF
+cycles: 3
+cycles: 2
+cycles: 4
+cycles: 3
+cycles: 4
+cycles: 4
+cycles: 5
+cycles: 5
+cycles: 6
+cycles: 7
+cycles: 5
+cycles: 8
+EOF
+RUN
+
+NAME=6502 branch timing compares the target with the wrapped next PC
+FILE=malloc://0x10000
+ARGS=-a 6502
+CMDS=<<EOF
+wx d000 @0x00fe
+wx d0fe @0x01fe
+wx d002 @0x03fc
+wx d0fe @0xfffe
+ao @0x00fe~cycles
+ao @0x01fe~cycles
+ao @0x03fc~cycles
+ao @0xfffe~cycles
+EOF
+EXPECT=<<EOF
+cycles: 3
+failcycles: 2
+cycles: 4
+failcycles: 2
+cycles: 4
+failcycles: 2
+cycles: 4
+failcycles: 2
+EOF
+RUN
+
+NAME=6502 cycle analysis charges each branch path
+FILE=hex://d001eaa900
+ARGS=-a 6502
+CMDS=aoc 2~^after
+EXPECT=<<EOF
+after 3 cycles: lda #0x00
+after 2 cycles: nop
+EOF
+RUN
+
+NAME=6502 indexed reads expose possible page-crossing cycles
+FILE=hex://bdff12bd0012beff12b1101cff129dff121eff129110
+ARGS=-a 6502
+CMDS=<<EOF
+ao 8~^cycles:
+aoj @0~{[0].opex.page_cross_cycles}
+aoj @3~page_cross_cycles~?
+aoj @6~{[0].opex.page_cross_cycles}
+aoj @9~{[0].opex.page_cross_cycles}
+aoj @11~{[0].opex.page_cross_cycles}
+aoj @14~page_cross_cycles~?
+aoj @17~page_cross_cycles~?
+aoj @20~page_cross_cycles~?
+EOF
+EXPECT=<<EOF
+cycles: 4
+cycles: 4
+cycles: 4
+cycles: 5
+cycles: 4
+cycles: 5
+cycles: 7
+cycles: 6
+1
+0
+1
+1
+1
+0
+0
+0
+EOF
+RUN

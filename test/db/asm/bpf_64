@@ -57,18 +57,10 @@ ad "jne r3, r4, +0x17" 5d43170000000000
 ad "jeq r0, 0x0, +0xe" 15000e0000000000
 ad "jgt r1, 0x40, +0xc" 25010c0040000000
 
-d "ldxb r5, [r0]" 7105000000000000
-d "ldxh r6, [r1+0x8]" 6916080000000000
-d "ldxw r7, [r2+0x10]" 6127100000000000
 
-d "stxb [r0], r7" 7370000000000000
-d "stxh [r1+0x8], r8" 6b81080000000000
-d "stxw [r2+0x10], r9" 6392100000000000
 
 REQUIRE=cs5
-d "xaddw [r2+0x10], r9" c392100000000000
 REQUIRE=cs6
-d "aadd [r2+0x10], r9" c392100000000000
 REQUIRE=
 
 REQUIRE=cs5
@@ -76,11 +68,7 @@ d "jmp +0x1b" 05001b0000000000
 REQUIRE=cs6
 d "ja +0x1b" 05001b0000000000
 REQUIRE=
-d "call 0x1" 8500000001000000
-d "exit" 9500000000000000
 
-d "jeq r0, r1, +0x18" 1d10180000000000
-d "jne r3, r4, +0x17" 5d43170000000000
 
 d "jgt r1, r2, +0x16" 2d21160000000000
 d "jge r2, r3, +0x15" 3d32150000000000
@@ -92,14 +80,12 @@ d "jle r7, r8, +0x11" bd87110000000000
 d "jslt r8, r9, +0x10" cd98100000000000
 d "jsle r9, r10, +0xf" dda90f0000000000
 
-d "jeq r0, 0x0, +0xe" 15000e0000000000
 REQUIRE=cs5
 d "jne r3, 0xffffffff, +0xd" 55030d00ffffffff
 REQUIRE=cs6
 d "jne r3, -0x1, +0xd" 55030d00ffffffff
 REQUIRE=
 
-d "jgt r1, 0x40, +0xc" 25010c0040000000
 REQUIRE=cs5
 d "jge r2, 0xffffffff, +0xb" 35020b00ffffffff
 REQUIRE=cs6
@@ -133,7 +119,6 @@ d "and64 r5, r6" 5f65000000000000
 d "lsh64 r6, r7" 6f76000000000000
 d "rsh64 r7, r8" 7f87000000000000
 d "xor64 r8, r9" af98000000000000
-d "mov64 r9, r10" bfa9000000000000
 
 d "be16 r1" dc01000010000000
 d "be32 r2" dc02000020000000
@@ -150,7 +135,6 @@ d "and64 r5, 0xff" 57050000ff000000
 d "lsh64 r6, 0x3f" 670600003f000000
 d "rsh64 r7, 0x20" 7707000020000000
 d "xor64 r8, 0x0" a708000000000000
-d "mov64 r9, 0x1" b709000001000000
 d "mov64 r9, 0xffffffff" b7090000ffffffff
 
 d "neg r1" 8401000000000000

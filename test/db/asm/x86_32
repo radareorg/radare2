@@ -98,6 +98,11 @@ d "ja 6" 0f8700000000
 d "jae 6" 0f8300000000
 d "jb 6" 0f8200000000
 d "jbe 6" 0f8600000000
+a "mov ds, ax" 8ed8
+a "mov es, bx" 8ec3
+a "mov ss, ax" 8ed0
+a "mov gs, cx" 8ee9
+a "mov fs, word [ecx + 4]" 8e6104
 d "je 6" 0f8400000000
 d "jg 6" 0f8f00000000
 d "jge 6" 0f8d00000000
@@ -140,26 +145,18 @@ d "ltr ax" 0f00d8
 d "ltr word [eax]" 0f0018
 d "lzcnt eax, dword [eax]" f30fbd00
 d "mov ah, 0" B400
-d "mov ah, 0" b400
 d "mov al, 0" B000
-d "mov al, 0" b000
 d "mov al, byte [0]" a000000000
 d "mov al, byte [eax]" 8a00
 d "mov bh, 0" B700
-d "mov bh, 0" b700
 d "mov bl, 0" B300
-d "mov bl, 0" b300
 d "mov byte [0], al" a200000000
 d "mov byte [eax], 0" c60000
 d "mov byte [eax], al" 8800
 d "mov ch, 0" B500
-d "mov ch, 0" b500
 d "mov cl, 0" B100
-d "mov cl, 0" b100
 d "mov dh, 0" B600
-d "mov dh, 0" b600
 d "mov dl, 0" B200
-d "mov dl, 0" b200
 d "mov dr0, eax" 0f2300
 d "mov dword [0], eax" a300000000
 d "mov dword [eax], 0" c70000000000
@@ -222,7 +219,6 @@ d "mulss xmm0, dword [eax]" f30f5900
 d "neg byte [eax]" f618
 d "neg eax" f7d8
 a "neg eax" f7d8
-d "nop" 90
 d "not byte [eax]" f610
 d "or byte [eax], al" 0800
 d "or dword [eax], eax" 0900
@@ -242,7 +238,6 @@ d "paddusw mm0, qword [eax]" 0fdd00
 d "pand mm0, qword [eax]" 0fdb00
 d "pandn mm0, qword [eax]" 0fdf00
 d "pause" f390
-d "pavgb mm0, qword [eax]" 0fe000
 d "pavgb mm0, qword [eax]" 0fe000
 d "pavgw mm0, qword [eax]" 0fe300
 d "pextrb eax, xmm0, 0" 660f3a14c000
@@ -268,7 +263,6 @@ d "pop esp" 5C
 d "pop fs" 0fa1
 d "pop gs" 0fa9
 d "pop ss" 17
-d "popfd" 9D
 d "por mm0, qword [eax]" 0feb00
 dB "prefetch byte [eax]" 0f0d
 d "prefetchnta byte [eax]" 0f1800
@@ -312,7 +306,6 @@ d "push fs" 0fa0
 d "push gs" 0fa8
 d "push ss" 16
 d "pushal" 60
-d "pushfd" 9C
 d "pxor mm0, qword [eax]" 0fef00
 d "rdmsr" 0f32
 d "rdpmc" 0f33
@@ -387,7 +380,6 @@ d "test byte [eax], 0" f60800
 d "test byte [eax], al" 8400
 d "test dword [eax], 0" f70000000000
 a "test dword [eax+8], 1" f7400801000000
-d "test dword [eax], 0" f70000000000
 d "test dword [eax], 0" f70800000000
 d "test dword [eax], eax" 8500
 d "test eax, 0" a900000000
@@ -422,13 +414,6 @@ a "xchg [0x1000], bh" 863d00100000
 a "xchg cx, word [esp]" 66870c24
 a "xchg dword [esi+edi*8+0x20], edx" 8754fe20
 d "xchg dword [eax], eax" 8700
-d "xchg ebp, eax" 95
-d "xchg ebx, eax" 93
-d "xchg ecx, eax" 91
-d "xchg edi, eax" 97
-d "xchg edx, eax" 92
-d "xchg esi, eax" 96
-d "xchg esp, eax" 94
 a "xchg ax, ax" 6690
 a "xchg eax, eax" 90
 ad "xchg bx, ax" 6693
@@ -500,17 +485,9 @@ d "vfmadd132pd xmm0, xmm0, xmm0" c4e2f998c0
 d "vfmadd213pd xmm0, xmm0, xmm0" c4e2f9a8c0
 d "vfmadd231pd xmm0, xmm0, xmm0" c4e2f9b8c0
 d "addpd xmm0, xmmword [eax]" 660f5800
-d "vaeskeygenassist xmm0, xmm0, 0" c4e379dfc000
-d "vextractf128 xmm0, ymm0, 0" c4e37d19c000
-d "vbroadcastf128 ymm0, xmmword [0]" c4e27d1a0500000000
-d "vbroadcastsd ymm0, qword [0]" c4e27d190500000000
 d "vbroadcastss ymm0, dword [eax]" c4e27d1800
-d "vinsertf128 ymm0, ymm0, xmm0, 0" c4e37d18c000
-d "vperm2f128 ymm0, ymm0, ymm0, 0" c4e37d06c000
 d "vmaskmovps ymm0, ymm0, ymmword [0]" c4e27d2c0500000000
 d "vmaskmovpd ymm0, ymm0, ymmword [0]" c4e27d2d0500000000
-d "vpermilpd ymm0, ymm0, ymmword [0]" c4e27d0d0500000000
-d "vpermilps ymm0, ymm0, ymmword [0]" c4e27d0c0500000000
 d "pclmulqdq xmm0, xmm0, 0" 660f3a44c000
 d "vtestps ymm0, ymm0" c4e27d0ec0
 d "vtestpd ymm0, ymm0" c4e27d0fc0
@@ -582,7 +559,6 @@ d "addps xmm0, xmmword [eax]" 0f5800
 d "subps xmm0, xmmword [eax]" 0f5c00
 d "mulps xmm0, xmmword [eax]" 0f5900
 d "divps xmm0, xmmword [eax]" 0f5e00
-d "addpd xmm0, xmmword [eax]" 660f5800
 d "subpd xmm0, xmmword [eax]" 660f5c00
 d "mulpd xmm0, xmmword [eax]" 660f5900
 d "divpd xmm0, xmmword [eax]" 660f5e00
@@ -620,7 +596,6 @@ d "packssdw mm0, qword [eax]" 0f6b00
 d "packssdw xmm0, xmmword [eax]" 660f6b00
 d "pshufb mm0, qword [eax]" 0f380000
 d "pshufw mm0, qword [eax], 0" 0f700000
-d "pshufb xmm0, xmmword [eax]" 660f380000
 d "pshufd xmm0, xmmword [eax], 0" 660f700000
 d "pshuflw xmm0, xmmword [eax], 0" f20f700000
 d "pshufhw xmm0, xmmword [eax], 0" f30f700000
@@ -706,8 +681,6 @@ d "vfnmsubsd xmm0, xmm0, xmm0, xmm0" c4e3797fc000
 d "vfnmsubss xmm0, xmm0, xmm0, xmm0" c4e3797ec000
 d "vfnmsubpd ymm0, ymm0, ymm0, ymm0" c4e37d7dc000
 d "vfnmsubps ymm0, ymm0, ymm0, ymm0" c4e37d7cc000
-d "vfnmsubss xmm0, xmm0, xmm0, xmm0" c4e3797ec000
-d "vfnmsubsd xmm0, xmm0, xmm0, xmm0" c4e3797fc000
 d "movsd xmm0, qword [eax]" f20f1000
 d "movsd qword [eax], xmm0" f20f1100
 d "movddup xmm0, qword [eax]" f20f1200
@@ -868,11 +841,14 @@ d "vphaddubw xmm0, xmm0" 8fe978d1c0
 d "vphaddudq xmm0, xmm0" 8fe978dbc0
 d "vphadduwd xmm0, xmm0" 8fe978d6c0
 d "vphadduwq xmm0, xmm0" 8fe978d7c0
-d "vpmadcsswd xmm0, xmm0, xmm0, xmm0" 8fe878a6c000
 ad "aaa" 37
 ad "aad 0xa" d50a
 ad "aam 0xa" d40a
 a "aam 12" d40c
+a "aad 0x22" d522
+a "aad 12" d50c
+a "aam 0" d400
+a "aad 0" d500
 ad "aas" 3f
 ad "adc al, 0" 1400
 ad "adc al, byte [eax]" 1200
@@ -970,7 +946,6 @@ a "bt [0x1234], eax" 0fa30534120000
 a "call 0x8049100" e8fb900408
 a "call 4" e8ffffffff
 ad "call 5" e800000000
-ad "call dword [eax]" ff10
 a "call ebx" ffd3
 a "bnd call ebx" f2ffd3
 ad "cbw" 6698
@@ -1101,7 +1076,6 @@ aB "cvttps2pi mm0, qword [eax]" 0f2c00
 aB "cvttsd2si eax, qword [eax]" f20f2c00
 aB "cvttss2si eax, dword [eax]" f30f2c00
 ad "cwd" 6699
-ad "cwde" 98
 ad "daa" 27
 ad "das" 2f
 ad "dec byte [eax]" fe08
@@ -1718,7 +1692,6 @@ a "pop edx" 5a
 a "pop es" 07
 a "pop esi" 5e
 a "pop esp" 5c
-a "popfd" 9d
 a "pop fs" 0fa1
 a "pop gs" 0fa9
 a "pop ss" 17
@@ -1849,7 +1822,6 @@ a "push edx" 52
 a "push es" 06
 a "push esi" 56
 a "push esp" 54
-a "pushfd" 9c
 a "push fs" 0fa0
 a "push gs" 0fa8
 a "push ss" 16
@@ -1864,6 +1836,9 @@ a "rdtscp" 0f01f9
 a "repne movsb byte es:[edi], byte ptr [esi]" f2a4
 a "repz movsb" f3a4
 ad "ret" c3
+a "ret 4" c20400
+a "ret 0x1234" c23412
+a "ret 0xec98" c298ec
 a "bnd ret" f2c3
 a "retf 0" ca0000
 ad "retf" cb
@@ -2138,13 +2113,9 @@ a "xchg dword [eax], eax" 8700
 ad "xchg al, dl" 86d0
 ad "xchg dl, al" 86c2
 ad "xchg dx, ax" 6692
-a "xchg dx, ax" 6692
 ad "xchg ah, dh" 86f4
 ad "xchg dh, ah" 86e6
-a "xchg eax, eax" 90
 ad "xchg ebp, eax" 95
-ad "xchg ebx, eax" 93
-ad "xchg ebx, eax" 93
 ad "xchg ecx, eax" 91
 ad "xchg edi, eax" 97
 ad "xchg edx, eax" 92
@@ -2292,3 +2263,10 @@ a "dec DWORD PTR [esp+0x10]" ff4c2410
 ad "bsr eax, dword [4]" 0fbd0504000000
 ad "nop2" 0f1a
 d "nop2" 0f1b
+a "fiadd dword [edx + 0x12]" da4212
+a "fiadd word [ebp]" de4500
+a "ficom dword [edx + 0x525fd4a7]" da92a7d45f52
+a "fild dword [esp + 8]" db442408
+a "fsubr dword [edx - 0x2c]" d86ad4
+a "fistp qword [esi + 0x41]" df7e41
+a "fadd qword [eax + ecx*4 + 8]" dc448808
