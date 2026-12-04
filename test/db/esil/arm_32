@@ -5382,3 +5382,45 @@ EXPECT=<<EOF
 0x00018000
 EOF
 RUN
+
+NAME=arm vfp multiply accumulates
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 810a00eec11a40eec12a10eec12a60ee813aa0ee813ad0ee064b05ee
+aei
+aer s1=0x40000000
+aer s2=0x40400000
+aer s0=0x3f800000
+aer s3=0x3f800000
+aer s4=0x3f800000
+aer s6=0x3f800000
+aer s7=0x3f800000
+aer d4=0x3ff0000000000000
+aer d5=0x4000000000000000
+aer d6=0x4008000000000000
+aes
+aes
+aes
+aes
+aes
+aes
+aes
+aer s0
+aer s3
+aer s4
+aer s5
+aer s6
+aer s7
+aer d4
+EOF
+EXPECT=<<EOF
+0x40e00000
+0xc0a00000
+0xc0e00000
+0xc0c00000
+0x40e00000
+0x40a00000
+0x401c000000000000
+EOF
+RUN

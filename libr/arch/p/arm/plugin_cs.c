@@ -4015,6 +4015,38 @@ static void arm32_vcvt(RAnalOp *op, csh *handle, cs_insn *insn) {
 	}
 }
 
+// the scalar vfp multiply accumulates; the chained ones round the product first, the vf ones are fused
+static void arm32_vfp_muladd(RAnalOp *op, csh *handle, cs_insn *insn) {
+	const int bits = arm32_vfp_bits (insn);
+	if (!bits || OPCOUNT () != 3) {
+		return;
+	}
+	const char *d = REG (0);
+	const char *n = REG (1);
+	const char *m = REG (2);
+	RStrBuf *sb = &op->esil;
+	const int id = insn->id;
+	if (id == ARM_INS_VFMA || id == ARM_INS_VFMS || id == ARM_INS_VFNMA || id == ARM_INS_VFNMS) {
+		const bool negd = id == ARM_INS_VFNMA || id == ARM_INS_VFNMS;
+		const bool negn = id == ARM_INS_VFMS || id == ARM_INS_VFNMA;
+		r_strbuf_appendf (sb, "%d,DUP,%s,F2D%s,%d,%s,F2D,%d,%s,F2D%s,F*+,D2F,%s,=",
+			bits, d, negd? ",-F": "", bits, m, bits, n, negn? ",-F": "", d);
+		return;
+	}
+	r_strbuf_appendf (sb, "%d,%d,%s,F2D,%d,%s,F2D,F*", bits, bits, n, bits, m);
+	if (bits == 32) {
+		r_strbuf_append (sb, ",32,SWAP,D2F,32,SWAP,F2D");
+	}
+	if (id != ARM_INS_VNMUL) {
+		const bool sub = id == ARM_INS_VMLS || id == ARM_INS_VNMLS;
+		r_strbuf_appendf (sb, ",%d,%s,F2D,F%c", bits, d, sub? '-': '+');
+	}
+	if (id == ARM_INS_VNMLA || id == ARM_INS_VNMLS || id == ARM_INS_VNMUL) {
+		r_strbuf_append (sb, ",-F");
+	}
+	r_strbuf_appendf (sb, ",D2F,%s,=", d);
+}
+
 static int arm_memref_size(RAnalOp *op, cs_insn *insn, int x, int bits);
 
 static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len, csh *handle, cs_insn *insn, bool thumb) {
@@ -4098,6 +4130,17 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf,
 	case ARM_INS_VCVT:
 	case ARM_INS_VCVTR:
 		arm32_vcvt (op, handle, insn);
+		break;
+	case ARM_INS_VMLA:
+	case ARM_INS_VMLS:
+	case ARM_INS_VNMLA:
+	case ARM_INS_VNMLS:
+	case ARM_INS_VNMUL:
+	case ARM_INS_VFMA:
+	case ARM_INS_VFMS:
+	case ARM_INS_VFNMA:
+	case ARM_INS_VFNMS:
+		arm32_vfp_muladd (op, handle, insn);
 		break;
 	case ARM_INS_VNEG:
 	case ARM_INS_VABS:
