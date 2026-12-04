@@ -1191,3 +1191,6 @@ a "rlc [ix]" ddcb0006
 a "bit 0, [iy]" fdcb0046
 a "rlc [ix+0b1010]" ddcb0a06
 a "rl [iy-0b1010]" fdcbf616
+a "res 2, [ix+$10], c" ddcb1091
+a "rlc b, [iy+0b1010]" fdcb0a00
+a "rlc [ix+$10]" ddcb1006
