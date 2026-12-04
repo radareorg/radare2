@@ -4403,73 +4403,13 @@ PUSH { r4, r5, r6, r7, lr }
 		op->family = R_ANAL_OP_FAMILY_THREAD;
 		// intentional fallthrough
 	case ARM_INS_LDRD:
-		addr &= ~3LL;
-		if (MEMDISP (2) < 0) {
-			if (REGBASE (2) == ARM_REG_PC) {
-				op->refptr = 8;
-				op->ptr = addr + pcdelta + MEMDISP (2);
-				r_strbuf_appendf (&op->esil, "0x%"PFMT64x",2,2,0x%"PFMT64x
-					",>>,<<,+,0xffffffff,&,DUP,[4],%s,=,4,+,[4],%s,=",
-					(ut64)MEMDISP (2), addr + pcdelta, REG (0), REG (1));
-			} else {
-				int disp = MEMDISP (2);
-				// not refptr, because we can't grab the reg value statically op->refptr = 4;
-				if (disp < 0) {
-					r_strbuf_appendf (&op->esil, "0x%"PFMT64x
-						",%s,-,0xffffffff,&,DUP,[4],%s,=,4,+,[4],%s,=",
-						(ut64)-disp, MEMBASE (2), REG (0), REG (1));
-				} else {
-					r_strbuf_appendf (&op->esil, "0x%"PFMT64x
-						",%s,+,0xffffffff,&,DUP,[4],%s,=,4,+,[4],%s,=",
-						(ut64)disp, MEMBASE (2), REG (0), REG (1));
-				}
-			}
-		} else {
-			if (REGBASE (2) == ARM_REG_PC) {
-				op->refptr = 8;
-				op->ptr = addr + pcdelta + MEMDISP (2);
-				if (HASMEMINDEX (2) || ISREG (2)) {
-					const char op_index = ISMEMINDEXSUB (2)? '-': '+';
-					r_strbuf_appendf (&op->esil, "%s,2,2,0x%"PFMT64x
-						",>>,<<,%c,0xffffffff,&,DUP,[4],%s,=,4,+,[4],%s,=",
-						MEMINDEX (2), addr + pcdelta, op_index, REG (0), REG (1));
-				} else {
-					r_strbuf_appendf (&op->esil, "2,2,0x%"PFMT64x
-						",>>,<<,%d,+,0xffffffff,&,DUP,[4],%s,=,4,+,[4],%s,=",
-						addr + pcdelta, MEMDISP (2), REG (0), REG (1));
-				}
-			} else {
-				if (HASMEMINDEX (2)) { // e.g. `ldrd r2, r3 [r4, r1]`
-					const char op_index = ISMEMINDEXSUB (2)? '-': '+';
-					r_strbuf_appendf (&op->esil, "%s,%s,%c,0xffffffff,&,DUP,[4],%s,=,4,+,[4],%s,=",
-						MEMINDEX (2), MEMBASE (2), op_index, REG (0), REG (1));
-				} else {
-					r_strbuf_appendf (&op->esil, "%d,%s,+,0xffffffff,&,DUP,[4],%s,=,4,+,[4],%s,=",
-						MEMDISP (2), MEMBASE (2), REG (0), REG (1));
-				}
-				if (ISWRITEBACK32 ()) {
-					if (ISPOSTINDEX32 ()) {
-						if (ISIMM (3)) {
-							r_strbuf_appendf (&op->esil, ",%s,%d,+,%s,=",
-								MEMBASE (2), IMM (3), MEMBASE (2));
-						} else {
-							const char op_index = ISMEMINDEXSUB (3)? '-': '+';
-							r_strbuf_appendf (&op->esil, ",%s,%s,%c,%s,=",
-								REG (3), MEMBASE (2), op_index, MEMBASE (2));
-						}
-					} else if (ISPREINDEX32 ()) {
-						if (HASMEMINDEX (2)) {
-							const char op_index = ISMEMINDEXSUB (2)? '-': '+';
-							r_strbuf_appendf (&op->esil, ",%s,%s,%c,%s,=",
-								MEMINDEX (2), MEMBASE (2), op_index, MEMBASE (2));
-						} else {
-							r_strbuf_appendf (&op->esil, ",%s,%d,+,%s,=",
-								MEMBASE (2), MEMDISP (2), MEMBASE (2));
-						}
-					}
-				}
-			}
+		if (REGBASE (2) == ARM_REG_PC && !HASMEMINDEX (2)) {
+			op->refptr = 8;
+			op->ptr = ((addr + pcdelta) & ~3ULL) + MEMDISP (2);
 		}
+		arm32_mem_addr (&op->esil, handle, insn, 2, addr, pcdelta);
+		r_strbuf_appendf (&op->esil, ",DUP,[4],%s,=,4,+,[4],%s,=", REG (0), REG (1));
+		arm32_mem_writeback (as, &op->esil, handle, insn, str, 2);
 		break;
 	case ARM_INS_SXTB:
 	case ARM_INS_SXTH:

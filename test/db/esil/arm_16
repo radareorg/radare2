@@ -2261,3 +2261,32 @@ EXPECT=<<EOF
 0x00000041
 EOF
 RUN
+
+NAME=thumb ldrd writes back negative offsets
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 71e9022371e80223
+wx 1100000022000000 @ 0x1f8
+wx 3300000044000000 @ 0x200
+aei
+aer r1=0x200
+aes
+aer r1
+aer r2
+aer r3
+aer r1=0x200
+aes
+aer r1
+aer r2
+aer r3
+EOF
+EXPECT=<<EOF
+0x000001f8
+0x00000011
+0x00000022
+0x000001f8
+0x00000033
+0x00000044
+EOF
+RUN
