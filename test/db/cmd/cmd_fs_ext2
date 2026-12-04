@@ -698,3 +698,38 @@ ERROR: Filesystem range enumeration: error
 ERROR: Filesystem range enumeration: error
 EOF2
 RUN
+
+NAME=ext4 search.in=fs.slack finds bytes in file slack and excludes live file data
+FILE=gzip://bins/fs/ext4-unwritten/unwritten.img.gz
+CMDS=<<EOF2
+e io.cache=true
+wx 534c41434b5f4d41524b4552 @ 0x440f
+e search.verbose=false
+e fs.cwd=/root
+mfu /root slack
+e search.in=fs.slack
+/xj 534c41434b5f4d41524b4552
+/xj 4c6976652065787434
+e search.in=fs.allocated
+/xj 534c41434b5f4d41524b4552
+EOF2
+EXPECT=<<EOF2
+0x0000440f 0x0000440f 1009 0x102
+[{"addr":17423,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+[]
+[{"addr":17423,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=fs.slack reports unsupported on filesystems without slack support
+FILE=malloc://1024
+CMDS=<<EOF2
+m /mnt io 0
+mfu /mnt slack
+EOF2
+EXPECT=
+EXPECT_ERR=<<EOF2
+ERROR: Filesystem range enumeration: unsupported
+EOF2
+RUN
