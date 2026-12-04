@@ -5073,3 +5073,49 @@ EXPECT=<<EOF
 0x00000010
 EOF
 RUN
+
+NAME=arm flag setting logical ops take the carry of the shifter
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 020211e0a20031e0020111e3ff0011e3622011e0120311e0
+aei
+aer r1=0xffffffff
+aer r2=0x10000001
+aer cf=0
+aes
+aer r0
+aer cf
+aer cf=0
+aes
+aer cf
+aer r1=0
+aer cf=0
+aes
+aer cf
+aes
+aer cf
+aer r1=0xffffffff
+aer r2=3
+aer cf=1
+aes
+aer r2
+aer cf
+aer r1=0xffffffff
+aer r2=0x10000001
+aer r3=4
+aer cf=0
+aes
+aer cf
+EOF
+EXPECT=<<EOF
+0x00000010
+0x00000001
+0x00000001
+0x00000001
+0x00000001
+0x80000001
+0x00000001
+0x00000001
+EOF
+RUN

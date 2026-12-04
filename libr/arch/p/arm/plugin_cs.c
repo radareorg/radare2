@@ -3645,6 +3645,29 @@ static void arm32math(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	}
 }
 
+// cf after shifting src by the register cnt, whose count is cnt[7:0] and leaves cf alone when zero
+static void arm32_regshift_carry(RStrBuf *sb, int type, const char *cnt, const char *src) {
+	const char *fmt;
+	switch (type) {
+	case ARM_SFT_LSL:
+	case ARM_SFT_LSL_REG:
+		fmt = "0xff,%s,&,!,!,?{,1,0xff,%s,&,32,-,%s,>>,&,cf,:=,},";
+		break;
+	case ARM_SFT_LSR:
+	case ARM_SFT_LSR_REG:
+		fmt = "0xff,%s,&,!,!,?{,1,1,0xff,%s,&,-,%s,>>,&,cf,:=,},";
+		break;
+	case ARM_SFT_ASR:
+	case ARM_SFT_ASR_REG:
+		fmt = "0xff,%s,&,!,!,?{,1,1,0xff,%s,&,-,%s,ASR,&,cf,:=,},";
+		break;
+	default:
+		fmt = "0xff,%s,&,!,!,?{,1,0x1f,1,0xff,%s,&,-,&,%s,>>,&,cf,:=,},";
+		break;
+	}
+	r_strbuf_appendf (sb, fmt, cnt, cnt, src);
+}
+
 // a register shift count is Rs[7:0] and saturates, unlike the esil shift ops
 static bool arm32shiftreg(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn, RStringShort str[32]) {
 	const bool three = OPCOUNT () > 2;
@@ -3655,31 +3678,101 @@ static bool arm32shiftreg(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *i
 	}
 	const char *src = three? ARG (1): ARG (0);
 	const char *cnt = ARG (ci);
-	const char *cf, *res;
+	const char *res;
+	int type;
 	switch (insn->id) {
 	case ARM_INS_LSL:
-		cf = "0xff,%s,&,!,!,?{,1,0xff,%s,&,32,-,%s,>>,&,cf,:=,},";
+		type = ARM_SFT_LSL;
 		// a count of 32 or more shifts every bit out
 		res = "0xff,%s,&,DUP,5,SWAP,>>,!,SWAP,0x1f,&,%s,<<,0xffffffff,&,*,%s,=";
 		break;
 	case ARM_INS_LSR:
-		cf = "0xff,%s,&,!,!,?{,1,1,0xff,%s,&,-,%s,>>,&,cf,:=,},";
+		type = ARM_SFT_LSR;
 		res = "0xff,%s,&,%s,>>,0xffffffff,&,%s,=";
 		break;
 	case ARM_INS_ASR:
-		cf = "0xff,%s,&,!,!,?{,1,1,0xff,%s,&,-,%s,ASR,&,cf,:=,},";
+		type = ARM_SFT_ASR;
 		res = "0xff,%s,&,%s,ASR,%s,=";
 		break;
 	default:
-		cf = "0xff,%s,&,!,!,?{,1,0x1f,1,0xff,%s,&,-,&,%s,>>,&,cf,:=,},";
+		type = ARM_SFT_ROR;
 		res = "0xff,%s,&,%s,ROR,0xffffffff,&,%s,=";
 		break;
 	}
 	if (insn->detail->arm.update_flags) {
-		r_strbuf_appendf (&op->esil, cf, cnt, cnt, src);
+		arm32_regshift_carry (&op->esil, type, cnt, src);
 	}
 	r_strbuf_appendf (&op->esil, res, cnt, src, ARG (0));
 	return true;
+}
+
+static bool arm32_logical(cs_insn *insn) {
+	switch (insn->id) {
+	case ARM_INS_AND:
+	case ARM_INS_ORR:
+	case ARM_INS_ORN:
+	case ARM_INS_EOR:
+	case ARM_INS_BIC:
+	case ARM_INS_MVN:
+	case ARM_INS_MOV:
+#if CS_API_MAJOR > 4
+	case ARM_INS_MOVS:
+#endif
+		return insn->detail->arm.update_flags;
+	case ARM_INS_TST:
+	case ARM_INS_TEQ:
+		return true;
+	}
+	return false;
+}
+
+// the carry out of the shifter operand, which the flag setting logical instructions copy into cf;
+// returns true when it is left on the stack instead, because rrx reads the old cf
+static bool arm32_shifter_carry(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn, const ut8 *buf, int len, bool thumb) {
+	int n = OPCOUNT () - 1;
+	if (n >= 2 && ISIMM (n) && ISIMM (n - 1)) {
+		n--;
+	}
+	if (ISIMM (n)) {
+		ut32 imm = IMM (n);
+		bool rotated = false;
+		if (n + 1 < OPCOUNT ()) {
+			const ut32 rot = IMM (n + 1) & 31;
+			imm = rot? (imm >> rot) | (imm << (32 - rot)): imm;
+			rotated = rot != 0;
+		} else if (insn->size == 4 && len >= 4) {
+			// only a rotated modified immediate sets the carry, a plain or replicated one leaves it
+			const bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (as->config);
+			if (thumb) {
+				rotated = (r_read_ble16 (buf, be) & 0x400) || (r_read_ble16 (buf + 2, be) & 0x4000);
+			} else {
+				rotated = r_read_ble32 (buf, be) & 0xf00;
+			}
+		}
+		if (rotated) {
+			r_strbuf_appendf (&op->esil, "%u,cf,:=,", imm >> 31);
+		}
+		return false;
+	}
+	if (!ISREG (n) || SHIFTTYPE (n) == ARM_SFT_INVALID) {
+		return false;
+	}
+	const char *rm = REG (n);
+	const int amount = SHIFTVALUE (n);
+	if (SHIFTTYPEREG (n)) {
+		arm32_regshift_carry (&op->esil, SHIFTTYPE (n), r_str_getf (cs_reg_name (*handle, amount)), rm);
+		return false;
+	}
+	if (SHIFTTYPE (n) == ARM_SFT_RRX) {
+		r_strbuf_appendf (&op->esil, "1,%s,&,", rm);
+		return true;
+	}
+	if (SHIFTTYPE (n) == ARM_SFT_LSL && !amount) {
+		return false;
+	}
+	const int bit = (SHIFTTYPE (n) == ARM_SFT_LSL)? 32 - amount: amount - 1;
+	r_strbuf_appendf (&op->esil, "1,%d,%s,>>,&,cf,:=,", bit, rm);
+	return false;
 }
 
 static void arm32_lane(RStrBuf *sb, const char *reg, int width, int shift, bool sign) {
@@ -3834,6 +3927,7 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf,
 	r_strbuf_init (&op->esil);
 	r_strbuf_set (&op->esil, "");
 	postfix = arm_prefix_cond (op, insn->detail->arm.cc);
+	const bool carry_on_stack = arm32_logical (insn) && arm32_shifter_carry (as, op, handle, insn, buf, len, thumb);
 
 	switch (insn->id) {
 	case ARM_INS_VLDR:
@@ -4587,6 +4681,9 @@ PUSH { r4, r5, r6, r7, lr }
 			break;
 		default:
 			r_strbuf_append (&op->esil, ",$z,zf,:=,31,$s,nf,:=");
+			if (carry_on_stack) {
+				r_strbuf_append (&op->esil, ",cf,:=");
+			}
 		}
 	}
 

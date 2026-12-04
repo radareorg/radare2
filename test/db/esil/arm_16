@@ -2372,3 +2372,49 @@ EXPECT=<<EOF
 0x0000000e
 EOF
 RUN
+
+NAME=thumb flag setting logical ops take the carry of the shifter
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 11ea021091ea520011f0004f11f0ff0f11ea320211f0ff2f
+aei
+aer r1=0xffffffff
+aer r2=0x10000001
+aer cf=0
+aes
+aer r0
+aer cf
+aer cf=0
+aes
+aer cf
+aer r1=0
+aer cf=0
+aes
+aer cf
+aes
+aer cf
+aer r1=0xffffffff
+aer r2=3
+aer cf=1
+aes
+aer r2
+aer cf
+aer r1=0xffffffff
+aer r2=0x10000001
+aer r3=4
+aer cf=0
+aes
+aer cf
+EOF
+EXPECT=<<EOF
+0x00000010
+0x00000001
+0x00000001
+0x00000001
+0x00000001
+0x80000001
+0x00000001
+0x00000000
+EOF
+RUN
