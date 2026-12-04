@@ -2351,3 +2351,24 @@ EXPECT=<<EOF
 0x42
 EOF
 RUN
+
+NAME=thumb addw and subw from pc align it, add from pc does not
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 00bf0ff20100aff201017a44
+aei
+aes
+aes
+aer r0
+aes
+aer r1
+aes
+aer r2
+EOF
+EXPECT=<<EOF
+0x00000005
+0x00000007
+0x0000000e
+EOF
+RUN

@@ -3633,7 +3633,9 @@ static void arm32math(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 		r_strbuf_append (&op->esil, ",-1,^");
 	}
 	if (!strcmp (op1, "pc")) {
-		r_strbuf_appendf (&op->esil, ",0x%"PFMT64x",%s,0xffffffff,&,%s,=", addr + pcdelta, opchar, dest);
+		// pc plus an immediate is an adr, which aligns pc
+		const ut64 pc = (addr + pcdelta) & (ISIMM (OPCOUNT () - 1)? ~3ULL: UT64_MAX);
+		r_strbuf_appendf (&op->esil, ",0x%"PFMT64x",%s,0xffffffff,&,%s,=", pc, opchar, dest);
 	} else {
 		if (ISSHIFTED(1)) {
 			r_strbuf_appendf (&op->esil, ",0xffffffff,&,%s,=", dest);
