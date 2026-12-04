@@ -102,3 +102,82 @@ c0
 ff
 EOF
 RUN
+
+NAME=16-bit PUSHA saves the original SP and POPA skips its slot
+FILE=malloc://0x200
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 6061
+aei
+aeim
+ar ax=0x1111
+ar cx=0x2222
+ar dx=0x3333
+ar bx=0x4444
+ar bp=0x5555
+ar si=0x6666
+ar di=0x7777
+ar esp=0x10000200
+aes
+ar sp
+p8 16 @ 0x1f0
+wv2 0xbeef @ 0x1f6
+ar ax=0
+ar cx=0
+ar dx=0
+ar bx=0
+ar bp=0
+ar si=0
+ar di=0
+aes
+ar ax
+ar cx
+ar dx
+ar bx
+ar bp
+ar si
+ar di
+ar esp
+EOF
+EXPECT=<<EOF
+0x000001f0
+77776666555500024444333322221111
+0x00001111
+0x00002222
+0x00003333
+0x00004444
+0x00005555
+0x00006666
+0x00007777
+0x10000200
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=PUSHAD and POPAD use dwords with a 16-bit stack pointer
+FILE=malloc://0x200
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 66606661
+aei
+aeim
+ar eax=0x12345678
+ar esp=0x10000200
+aes
+ar esp
+p8 4 @ 0x1ec
+p8 4 @ 0x1fc
+ar eax=0
+aes
+ar eax
+ar esp
+EOF
+EXPECT=<<EOF
+0x100001e0
+00020010
+78563412
+0x12345678
+0x10000200
+EOF
+EXPECT_ERR=
+RUN

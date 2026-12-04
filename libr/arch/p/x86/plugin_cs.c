@@ -1688,29 +1688,36 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 		}
 		break;
 	case X86_INS_PUSHAW:
-	// pushal, popal - push/pop EAX,EBX,ECX,EDX,ESP,EBP,ESI,EDI
 	case X86_INS_PUSHAL:
+	case X86_INS_POPAW:
+	case X86_INS_POPAL:
 		{
-			esilprintf (op,
-				"0,%s,+,"
-				"%d,%s,-=,%s,%s,=[%d],"
-				"%d,%s,-=,%s,%s,=[%d],"
-				"%d,%s,-=,%s,%s,=[%d],"
-				"%d,%s,-=,%s,%s,=[%d],"
-				"%d,%s,-=,%s,=[%d],"
-				"%d,%s,-=,%s,%s,=[%d],"
-				"%d,%s,-=,%s,%s,=[%d],"
-				"%d,%s,-=,%s,%s,=[%d]",
-				sp,
-				rs, sp, "eax", sp, rs,
-				rs, sp, "ecx", sp, rs,
-				rs, sp, "edx", sp, rs,
-				rs, sp, "ebx", sp, rs,
-				rs, sp, "esp", rs,
-				rs, sp, "ebp", sp, rs,
-				rs, sp, "esi", sp, rs,
-				rs, sp, "edi", sp, rs
-				);
+			static const char *const regs[] = { "ax", "cx", "dx", "bx", NULL, "bp", "si", "di" };
+			const int count = R_ARRAY_SIZE (regs);
+			const bool word = insn->id == X86_INS_PUSHAW || insn->id == X86_INS_POPAW;
+			const int size = word? 2: 4;
+			const char *prefix = word? "": "e";
+			int i;
+			if (insn->id == X86_INS_PUSHAW || insn->id == X86_INS_PUSHAL) {
+				// Capture the original stack pointer for the NULL slot.
+				esilprintf (op, "0,%ssp,+", prefix);
+				for (i = 0; i < count; i++) {
+					r_strbuf_appendf (&op->esil, ",%d,%s,-=", size, sp);
+					if (regs[i]) {
+						r_strbuf_appendf (&op->esil, ",%s%s", prefix, regs[i]);
+					}
+					r_strbuf_appendf (&op->esil, ",%s,=[%d]", sp, size);
+				}
+			} else {
+				for (i = count - 1; i >= 0; i--) {
+					if (regs[i]) {
+						r_strbuf_appendf (&op->esil, "%s,[%d],%d,%s,+=,%s%s,=%s",
+							sp, size, size, sp, prefix, regs[i], i? ",": "");
+					} else {
+						r_strbuf_appendf (&op->esil, "%d,%s,+=,", size, sp);
+					}
+				}
+			}
 		}
 		break;
 	case X86_INS_ENTER:
@@ -1750,31 +1757,6 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	case X86_INS_LEAVE:
 		esilprintf (op, "%s,%s,=,%s,[%d],%s,=,%d,%s,+=",
 			bp, sp, sp, rs, bp, rs, sp);
-		break;
-	case X86_INS_POPAW:
-	case X86_INS_POPAL:
-		{
-			esilprintf (op,
-				"%s,[%d],%d,%s,+=,%s,=,"
-				"%s,[%d],%d,%s,+=,%s,=,"
-				"%s,[%d],%d,%s,+=,%s,=,"
-				"%s,[%d],%d,%s,+=,"
-				"%s,[%d],%d,%s,+=,%s,=,"
-				"%s,[%d],%d,%s,+=,%s,=,"
-				"%s,[%d],%d,%s,+=,%s,=,"
-				"%s,[%d],%d,%s,+=,%s,=,"
-				"%s,=",
-				sp, rs, rs, sp, "edi",
-				sp, rs, rs, sp, "esi",
-				sp, rs, rs, sp, "ebp",
-				sp, rs, rs, sp,
-				sp, rs, rs, sp, "ebx",
-				sp, rs, rs, sp, "edx",
-				sp, rs, rs, sp, "ecx",
-				sp, rs, rs, sp, "eax",
-				sp
-				);
-		}
 		break;
 	case X86_INS_POP:
 		{
@@ -4092,12 +4074,11 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 		}
 		break;
 	case X86_INS_PUSHAW:
-	// pushal, popal - push/pop EAX,EBX,ECX,EDX,ESP,EBP,ESI,EDI
 	case X86_INS_PUSHAL:
 		op->ptr = UT64_MAX;
 		op->type = R_ANAL_OP_TYPE_UPUSH;
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = regsz * 8;
+		op->stackptr = insn->id == X86_INS_PUSHAW? 16: 32;
 		break;
 	case X86_INS_ENTER:
 		{
@@ -4157,7 +4138,7 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 	case X86_INS_POPAL:
 		op->type = R_ANAL_OP_TYPE_POP;
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = -regsz * 8;
+		op->stackptr = insn->id == X86_INS_POPAW? -16: -32;
 		break;
 	case X86_INS_IRET:
 	case X86_INS_IRETD:

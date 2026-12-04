@@ -1011,6 +1011,34 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=PUSHA and POPA use words with a 32-bit stack pointer
+FILE=malloc://0x10200
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx 66606661
+aei
+aeim
+ar eax=0x12345678
+ar esp=0x10200
+aes
+ar esp
+p8 2 @ 0x101f6
+p8 2 @ 0x101fe
+ar eax=0x76540000
+aes
+ar eax
+ar esp
+EOF
+EXPECT=<<EOF
+0x000101f0
+0002
+7856
+0x76545678
+0x00010200
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=popal(popad in intel documentation) x86_32
 FILE=malloc://512
 CMDS=<<EOF
