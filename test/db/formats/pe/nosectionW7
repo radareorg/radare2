@@ -1,10 +1,3 @@
-NAME=PE: corkami nosectionW7.exe - open
-FILE=bins/pe/nosectionW7.exe
-CMDS=q!
-EXPECT=<<EOF
-EOF
-RUN
-
 # merged: 2: PE: nosectionW7 - entrypoint; 3: PE: nosectionW7 - entrypoint
 NAME=1: PE: nosectionW7 - entrypoint
 FILE=bins/pe/nosectionW7.exe

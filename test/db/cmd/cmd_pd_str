@@ -104,3 +104,24 @@ EXPECT=<<EOF
 0x1000261e8 0x000261e8 SET_64 0      0x10001c6e8
 EOF
 RUN
+
+NAME=pD string comment does not grow with the range
+FILE=malloc://4096
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx bf00010000
+wow 41 @ 0x100!1000
+wx 42 @ 0x100+510
+wx 43 @ 0x100+511
+pd 1~B?
+pd 1~C?
+pD 2000~:0~B?
+pD 2000~:0~C?
+EOF
+EXPECT=<<EOF
+1
+0
+1
+0
+EOF
+RUN

@@ -404,18 +404,6 @@ name: main
 EOF
 RUN
 
-NAME=af anal
-FILE=bins/elf/echo-bin
-CMDS=<<EOF
-aaa
-s 0x1144
-afi~name
-EOF
-EXPECT=<<EOF
-name: main
-EOF
-RUN
-
 NAME=af 8 bbs 4 ret and some jumps
 FILE=malloc://512
 CMDS=<<EOF

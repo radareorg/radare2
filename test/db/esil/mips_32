@@ -1067,7 +1067,7 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=mult v0, v1
+NAME=MIPS32 MULT in both register orders
 FILE=malloc://0x200
 CMDS=<<EOF
 e asm.arch=mips
@@ -1075,31 +1075,25 @@ e asm.bits=32
 ar > /dev/null
 ar v0=0x00112233
 ar v1=0x44556677
+?e mult v0, v1
 wx 18004300
+aes
+ar hi
+ar lo
+?e mult v1, v0
+s 0; aeip
+ar hi=0
+ar lo=0
+wx 18006200
 aes
 ar hi
 ar lo
 EOF
 EXPECT=<<EOF
+mult v0, v1
 0x000492cc
 0xc28637b5
-EOF
-RUN
-
-NAME=mult v1, v0
-FILE=malloc://0x200
-CMDS=<<EOF
-e asm.arch=mips
-e asm.bits=32
-ar > /dev/null
-ar v0=0x00112233
-ar v1=0x44556677
-wx 18004300
-aes
-ar hi
-ar lo
-EOF
-EXPECT=<<EOF
+mult v1, v0
 0x000492cc
 0xc28637b5
 EOF

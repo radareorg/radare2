@@ -2,6 +2,7 @@ d "invalid" 01
 ad "nop" 00
 ad "jcn 0x4 0xab" 14ab
 ad "fim r4r5, 0xab" 24ab
+ad "fim r12r13, 0xab" 2cab
 ad "src r7" 2f
 ad "fin r6r7" 36
 ad "jin r6r7" 37

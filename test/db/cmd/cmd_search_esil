@@ -300,3 +300,29 @@ EXPECT=<<EOF
 0x00000104 -> 0x00000300  STRN:r--
 EOF
 RUN
+
+NAME=/rel reports tagged branch targets and keeps the source decoder in ARM
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+e search.in=io.maps
+e search.from=0x100
+e search.to=0x10c
+e anal.vars.clobber=false
+wx 13ff2f0123ff2fe110ff2fe1 @ 0x100
+wx 07207047 @ 0x202
+wx 1eff2fe1 @ 0x210
+ar r0=0x210
+ar r3=0x203
+aei
+/relj 0x200..0x220
+e asm.bits
+axq
+ah
+afl
+EOF
+EXPECT=<<EOF
+[{"from":260,"target":515,"type":"CODE"},{"from":264,"target":528,"type":"CODE"}]
+32
+EOF
+RUN

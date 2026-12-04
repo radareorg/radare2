@@ -403,31 +403,28 @@ static int first_nibble_is_0(RArch* anal, RAnalOp* op, ut16 code) { //STOP
 		dst = anal_fill_ai_rg (anal, GET_TARGET_REG (code));
 		r_strbuf_setf (&op->esil, "pr,r%d,=", GET_TARGET_REG (code));
 	} else if (IS_MACL (code)) {
-		r_strbuf_setf (&op->esil,
-			"mach,0x80000000,&,!," //mach_old sign (0)
-			S32_EXT("r%d,[4]")"," //@Rn sign extended
-			S32_EXT("r%d,[4]")"," //@Rm sign extended
-			"*," //(1)
-			"macl,32,mach,<<,|," //macl | (mach << 32)
-			"+," //MAC+@Rm*@Rn
-			"32,"
-			S32_EXT("r%d,[4]")"," //@Rn sign extended
-			S32_EXT("r%d,[4]")"," //@Rm sign extended
-			"*,"
-			"4,r%d,+=," //Rn+=4
-			"4,r%d,+=," //Rm+=4
-			"0xffffffff00000000,&,>>,mach,=," //MACH > mach
-			"0xffffffff,&,macl,=,"
-			"0x2,sr,&,!,?{,BREAK,}," //if S==0 BREAK
-			"0x00007fff,mach,>,"
-			"0x80000000,mach,&,!,&,"
-			"?{,0x00007fff,mach,=,0xffffffff,macl,=,}," //if (mach>0x00007fff&&mach>0) mac=0x00007fffffffffff
-			"0xffff8000,mach,<,"
-			"0x80000000,mach,&,!,!,&,"
-			"?{,0xffff8000,mach,=,0x0,macl,=,}," //if (mach>0xffff8000&&mach<0) mac=0xffff800000000000
-			, GET_TARGET_REG (code), GET_SOURCE_REG (code),
-			GET_TARGET_REG (code), GET_SOURCE_REG (code),
-			GET_TARGET_REG (code), GET_SOURCE_REG (code));
+		{
+			// MAC += @Rm+ * @Rn+ in 64 bits; with S set the result saturates to 48 bits
+			char *prod = r_str_newf ("32,r%d,[4],~,32,r%d,[4],~,*", GET_TARGET_REG (code), GET_SOURCE_REG (code));
+			const char *mac = "macl,32,mach,<<,|";
+			r_strbuf_setf (&op->esil,
+				"0x2,sr,&,?{,"
+					"48,%s,%s,+,~,%s,%s,+,==,$z,?{,"
+						"%s,%s,+,DUP,0xffffffff,&,macl,=,32,SWAP,>>,mach,=,"
+					"}{,"
+						"63,%s,%s,+,>>,?{,0xffff8000,mach,=,0,macl,=,}{,0x7fff,mach,=,0xffffffff,macl,=,},"
+					"},"
+				"}{,"
+					"%s,%s,+,DUP,0xffffffff,&,macl,=,32,SWAP,>>,mach,=,"
+				"},"
+				"4,r%d,+=,4,r%d,+=",
+				mac, prod, mac, prod,
+				mac, prod,
+				mac, prod,
+				mac, prod,
+				GET_TARGET_REG (code), GET_SOURCE_REG (code));
+			free (prod);
+		}
 		op->type = R_ANAL_OP_TYPE_MUL;
 	}
 	if (dst) {
@@ -572,7 +569,7 @@ static int first_nibble_is_3(RArch* anal, RAnalOp* op, ut16 code) {
 		op->type = R_ANAL_OP_TYPE_SUB;
 		src0 = anal_fill_ai_rg (anal, GET_SOURCE_REG (code));
 		dst = anal_fill_ai_rg (anal, GET_TARGET_REG (code));
-		r_strbuf_setf (&op->esil, "sr,1,&," CLR_T ",r%d,-=,31,$b,sr,|,sr,:=,r%d,r%d,-=,31,$b,sr,|,sr,:=", GET_TARGET_REG (code), GET_SOURCE_REG (code), GET_TARGET_REG (code));
+		r_strbuf_setf (&op->esil, "sr,1,&,r%d,+,0x100000000,+,r%d,0x100000000,+,<,sr,1,&,r%d,+,r%d,-=," CLR_T ",sr,|=", GET_SOURCE_REG (code), GET_TARGET_REG (code), GET_SOURCE_REG (code), GET_TARGET_REG (code));
 	} else if (IS_SUBV (code)) {
 		op->type = R_ANAL_OP_TYPE_SUB;
 		src0 = anal_fill_ai_rg (anal, GET_SOURCE_REG (code));
@@ -790,44 +787,32 @@ static int first_nibble_is_4(RArch* anal, RAnalOp* op, ut16 code) {
 		op->type = R_ANAL_OP_TYPE_PUSH;
 		r_strbuf_setf (&op->esil, "4,r%d,-=,pr,r%d,=[4]", GET_TARGET_REG (code), GET_TARGET_REG (code));
 	} else if (IS_TASB (code)) {
-		r_strbuf_setf (&op->esil, "0xFFFFFFFE,sr,&=,r%d,[1],!,?{,0x80,r%d,=[1],1,sr,|=,}", GET_TARGET_REG (code), GET_TARGET_REG (code));
+		r_strbuf_setf (&op->esil, "0xFFFFFFFE,sr,&=,r%d,[1],!,?{,1,sr,|=,},0x80,r%d,[1],|,r%d,=[1]", GET_TARGET_REG (code), GET_TARGET_REG (code), GET_TARGET_REG (code));
 		op->type = R_ANAL_OP_TYPE_UNK;
 	} else if (IS_DT (code)) {
 		r_strbuf_setf (&op->esil, "0xFFFFFFFE,sr,&=,1,r%d,-=,$z,sr,|,sr,:=", GET_TARGET_REG (code));
 		op->type = R_ANAL_OP_TYPE_UNK;
 	} else if (IS_MACW(code)) {
-		r_strbuf_setf (&op->esil,
-			"0x2,sr,&,!,?{," //if S==0
-				S16_EXT("r%d,[2]")"," //@Rn sign extended
-				S16_EXT("r%d,[2]")"," //@Rm sign extended
-				"*,"
-				"macl,32,mach,<<,|," //macl | (mach << 32)
-				"+," //MAC+@Rm*@Rn
-				"32,"
-				S16_EXT("r%d,[2]")"," //@Rn sign extended
-				S16_EXT("r%d,[2]")"," //@Rm sign extended
-				"*,"
-				"0xffffffff00000000,&,>>,mach,=," //MACH > mach
-				"0xffffffff,&,macl,=,"
-			"}{," //if S == 1
-				S16_EXT("r%d,[2]")"," //@Rn sign extended
-				S16_EXT("r%d,[2]")"," //@Rm sign extended
-				"*"
-				"macl,+=," //macl+(@Rm+@Rm)
-				"31,$o,?{," //if overflow
-					"macl,0x80000000,&,?{,"
-						"0x7fffffff,macl,=,"
+		{
+			// S clear: MAC += @Rm+ * @Rn+ in 64 bits; S set: the 32 bit MACL saturates
+			char *prod = r_str_newf ("16,r%d,[2],~,16,r%d,[2],~,*", GET_TARGET_REG (code), GET_SOURCE_REG (code));
+			const char *mac = "macl,32,mach,<<,|";
+			r_strbuf_setf (&op->esil,
+				"0x2,sr,&,?{,"
+					"32,32,macl,~,%s,+,~,32,macl,~,%s,+,==,$z,?{,"
+						"32,macl,~,%s,+,0xffffffff,&,macl,=,"
 					"}{,"
-						"0x80000000,macl,=,"
+						"63,32,macl,~,%s,+,>>,?{,0x80000000,macl,=,}{,0x7fffffff,macl,=,},"
 					"},"
+				"}{,"
+					"%s,%s,+,DUP,0xffffffff,&,macl,=,32,SWAP,>>,mach,=,"
 				"},"
-			"},"
-			"2,r%d,+=," //Rn+=2
-			"2,r%d,+=,", //Rm+=2
-			GET_TARGET_REG (code), GET_SOURCE_REG (code),
-			GET_TARGET_REG (code), GET_SOURCE_REG (code),
-			GET_TARGET_REG (code), GET_SOURCE_REG (code),
-			GET_TARGET_REG (code), GET_SOURCE_REG (code));
+				"2,r%d,+=,2,r%d,+=",
+				prod, prod, prod, prod,
+				mac, prod,
+				GET_TARGET_REG (code), GET_SOURCE_REG (code));
+			free (prod);
+		}
 		op->type = R_ANAL_OP_TYPE_MUL;
 	}
 	if (dst) {
@@ -863,12 +848,12 @@ static int first_nibble_is_6(RArch* anal, RAnalOp* op, ut16 code) {
 		op->type = R_ANAL_OP_TYPE_LOAD;
 		src = anal_fill_reg_ref (anal, GET_SOURCE_REG (code), BYTE_SIZE);
 		dst = anal_fill_ai_rg (anal, GET_TARGET_REG (code));
-		r_strbuf_setf (&op->esil, "0x000000FF,r%d,&=,r%d,[1],DUP,0x80,&,?{,0xFFFFFF00,|=,},r%d,=", GET_TARGET_REG (code), GET_SOURCE_REG (code), GET_TARGET_REG (code));
+		r_strbuf_setf (&op->esil, "r%d,[1],DUP,0x80,&,?{,0xFFFFFF00,|,},r%d,=", GET_SOURCE_REG (code), GET_TARGET_REG (code));
 	} else if (IS_MOVW_REGREF_TO_REG (code)) {
 		op->type = R_ANAL_OP_TYPE_LOAD;
 		src = anal_fill_reg_ref (anal, GET_SOURCE_REG (code), WORD_SIZE);
 		dst = anal_fill_ai_rg (anal, GET_TARGET_REG (code));
-		r_strbuf_setf (&op->esil, "0x0000FFFF,r%d,&=,r%d,[2],DUP,0x8000,&,?{,0xFFFF0000,|=,},r%d,=", GET_TARGET_REG (code), GET_SOURCE_REG (code), GET_TARGET_REG (code));
+		r_strbuf_setf (&op->esil, "r%d,[2],DUP,0x8000,&,?{,0xFFFF0000,|,},r%d,=", GET_SOURCE_REG (code), GET_TARGET_REG (code));
 	} else if (IS_MOVL_REGREF_TO_REG (code)) {
 		op->type = R_ANAL_OP_TYPE_LOAD;
 		src = anal_fill_reg_ref (anal, GET_SOURCE_REG (code), LONG_SIZE);
@@ -1068,7 +1053,7 @@ static int first_nibble_is_c(RArch* anal, RAnalOp* op, ut16 code) {
 		op->type = R_ANAL_OP_TYPE_LEA;
 		src0 = anal_pcrel_disp_mov (anal, op, code & 0xFF, LONG_SIZE);	//this is wrong !
 		dst = anal_fill_ai_rg (anal, 0); //Always R0
-		r_strbuf_setf (&op->esil, "0x%x,pc,+,r0,=", (code & 0xFF) * 4);
+		r_strbuf_setf (&op->esil, "0x%" PFMT64x ",r0,=", (ut64)(((op->addr + 4) & ~3ULL) + (code & 0xFF) * 4));
 	} else if (IS_BINLOGIC_IMM_R0 (code)) {	// 110010__i8 (binop) #imm, R0
 		src0 = anal_fill_im (anal, code & 0xFF);
 		src1 = anal_fill_ai_rg (anal, 0);	//Always R0

@@ -31,6 +31,9 @@ static RBinInfo *info(RBinFile *bf) {
 		ret->machine = strdup ("Nintendo NES");
 		ret->os = strdup ("nes");
 		ret->arch = strdup ("6502");
+		const bool nes2 = (ihdr.rom_control_byte_1 & 0x0c) == 0x08;
+		const bool pal = nes2? (ihdr.cpu_ppu_timing & 3) == 1: ihdr.tv_system == 1;
+		ret->cpu = strdup (pal? "2a07": "2a03");
 		ret->bits = 8;
 		ret->has_va = 1;
 	}
@@ -104,7 +107,7 @@ static bool sections_vec(RBinFile *bf) {
 }
 
 static RList *mem(RBinFile *bf) {
-	RList *ret = r_list_new ();
+	RList *ret = r_list_newf (r_bin_mem_free);
 	if (R_UNLIKELY (!ret)) {
 		return NULL;
 	}
@@ -168,7 +171,7 @@ static RList *mem(RBinFile *bf) {
 }
 
 static RList* entries(RBinFile *bf) { //Should be 3 offsets pointed by NMI, RESET, IRQ after mapping && default = 1st CHR
-	RList *ret = r_list_new ();
+	RList *ret = r_list_newf (free);
 	if (R_LIKELY (ret)) {
 		RBinAddr *ptr = R_NEW0 (RBinAddr);
 		ptr->paddr = INES_HDR_SIZE;

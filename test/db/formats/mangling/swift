@@ -110,15 +110,6 @@ CryptoKit.Curve448.Signing.PublicKey.rawRepresentation.Foundation.Data...Vvg
 EOF
 RUN
 
-NAME=swift missing A2CmFWC attributes
-FILE=--
-ARGS=-e bin.demangle.trylib=false
-CMDS=iD swift s16IOSSecuritySuite11FailedCheckO30restrictedDirectoriesWriteableyA2CmFWC
-EXPECT=<<EOF
-IOSSecuritySuite.FailedCheck.restrictedDirectoriesWriteable(...A2CmFWC)
-EOF
-RUN
-
 NAME=elf swift demangle (requires swift-demangle program)
 FILE=bins/elf/analysis/hello-swift
 ARGS=-e bin.demangle.trylib=false

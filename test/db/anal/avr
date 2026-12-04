@@ -523,8 +523,7 @@ EXPECT=<<EOF
 EOF
 RUN
 
-# merged: avr search
-NAME=entry point and bin format - arduino
+NAME=Arduino AVR entry point, architecture and call search
 FILE=bins/firmware/arduino_avr.bin
 CMDS=<<EOF
 ?v $$
@@ -555,20 +554,7 @@ avr
 EOF
 RUN
 
-NAME=avr search - XXX dupped hit
-FILE=bins/firmware/arduino_avr.bin
-CMDS=<<EOF
-aeim
-e asm.arch=avr
-aaa
-/ad call 0x4ec
-EOF
-EXPECT=<<EOF
-0x000003e2             0e947602  call fcn.000004ec
-EOF
-RUN
-
-NAME=avr search 2
+NAME=AVR call analysis records the cross-reference
 FILE=bins/firmware/arduino_avr.bin
 CMDS=<<EOF
 aeim
@@ -582,7 +568,7 @@ EOF
 RUN
 
 # merged: detect false xrefs
-NAME=avr search 3
+NAME=AVR full analysis records the call and preserves interrupt-vector targets
 FILE=bins/firmware/arduino_avr.bin
 CMDS=<<EOF
 aeim

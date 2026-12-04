@@ -483,6 +483,11 @@ d "mul sb, r5, ip" 05fb0cf9
 a "mul r9, r5, r12" 05fb0cf9
 ad "mul r8, r2, r8" 02fb08f8
 ad "mul r1, r2, r3" 02fb03f1
+ad "muls r0, r1, r0" 4843
+a "muls r0, r1" 4843
+a "muls r0, r0, r1" 4843
+ad "muls r7, r7, r7" 7f43
+ad "muls r3, r4, r3" 6343
 d "mvn r6, 0x120012" 6ff01216
 a "mvn r6, 0x00120012" 6ff01216
 d "mvns r3, 0x450" 7ff48a63
@@ -571,10 +576,20 @@ d "push.w {r1, sl, fp, ip}" 2de9021c
 a "push {r1, r10-r12}" 2de9021c
 d "push.w {r6, r7, r8, sb, sl, lr}" 2de9c047
 a "push {r6-r10, lr}" 2de9c047
-dB "qadd r6, sl, r2" 8afa82f6
-a "qadd r6, r10, r2" 8afa82f6
-dB "qadd r2, r2, r5" 82fa85f2
-a "qadd r2, r5" 82fa85f2
+ad "qadd r6, sl, r2" 82fa8af6
+a "qadd r6, r10, r2" 82fa8af6
+ad "qadd r2, r2, r5" 85fa82f2
+a "qadd r2, r5" 85fa82f2
+ad "qsub r0, r1, r2" 82faa1f0
+ad "qsub r3, r4, r5" 85faa4f3
+ad "qsub r0, r0, r1" 81faa0f0
+a "qsub r0, r1" 81faa0f0
+ad "qdadd r0, r1, r2" 82fa91f0
+ad "qdsub r0, r1, r2" 82fab1f0
+a "mov r0, sb" 4846
+a "cmp r0, sb" 4845
+a "add r0, sb" 4844
+a "bx sb" 4847
 d "qadd16 ip, r6, r3" 96fa13fc
 a "qadd16 r12, r6, r3" 96fa13fc
 d "qadd16 r6, r6, r8" 96fa18f6
@@ -587,22 +602,22 @@ d "qasx r6, r3, sl" a3fa1af6
 a "qasx r6, r3, r10" a3fa1af6
 d "qasx r1, r1, fp" a1fa1bf1
 a "qasx r1, r11" a1fa1bf1
-dB "qdadd sb, r2, r3" 82fa93f9
-a "qdadd r9, r2, r3" 82fa93f9
-dB "qdadd r6, r6, fp" 86fa9bf6
-a "qdadd r6, r11" 86fa9bf6
-dB "qdsub r6, sl, r2" 8afab2f6
-a "qdsub r6, r10, r2" 8afab2f6
-dB "qdsub r3, r3, r1" 83fab1f3
-a "qdsub r3, r1" 83fab1f3
+d "qdadd sb, r2, r3" 83fa92f9
+a "qdadd r9, r2, r3" 83fa92f9
+d "qdadd r6, r6, fp" 8bfa96f6
+a "qdadd r6, r11" 8bfa96f6
+d "qdsub r6, sl, r2" 82fabaf6
+a "qdsub r6, r10, r2" 82fabaf6
+d "qdsub r3, r3, r1" 81fab3f3
+a "qdsub r3, r1" 81fab3f3
 d "qsax r6, r2, sb" e2fa19f6
 a "qsax r6, r2, r9" e2fa19f6
 d "qsax r2, r2, sl" e2fa1af2
 a "qsax r2, r10" e2fa1af2
-dB "qsub sb, r2, r5" 82faa5f9
-a "qsub r9, r2, r5" 82faa5f9
-dB "qsub r5, r5, ip" 85faacf5
-a "qsub r5, r12" 85faacf5
+d "qsub sb, r2, r5" 85faa2f9
+a "qsub r9, r2, r5" 85faa2f9
+d "qsub r5, r5, ip" 8cfaa5f5
+a "qsub r5, r12" 8cfaa5f5
 d "qsub16 r3, sb, r2" d9fa12f3
 a "qsub16 r3, r9, r2" d9fa12f3
 d "qsub16 r6, r6, r5" d6fa15f6
@@ -1140,3 +1155,5 @@ a "sub sp, 1024" adf5806d
 a "ldm r5, {r0}" 95e80100
 a "ldm r5, {r0, r5}" 21cd
 a "ldm r5!, {r0, r1}" 03cd
+a "bhs 0x4" 00d2
+a "blo 0x4" 00d3

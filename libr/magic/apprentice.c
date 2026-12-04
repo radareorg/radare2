@@ -669,7 +669,7 @@ static int check_format_type(const char *ptr, int type) {
 		return -1;
 	}
 
-	while (strchr ("#0- +", *ptr)) {
+	while (*ptr && strchr ("#0- +", *ptr)) {
 		ptr++;
 	}
 	if (*ptr == '*') {
@@ -761,7 +761,7 @@ static int check_format(RMagic *ms, struct r_magic *m) {
 			__magic_file_magwarn (ms, "No format string for `%s' with description "
 				"`%s'",
 				m->desc,
-				ms->magic_file_names[m->type]);
+				r_str_get (ms->magic_file_names[m->type]));
 			return -1;
 		}
 		if (seen++) {
@@ -1634,6 +1634,25 @@ static void decode_compiled_magic(struct r_magic *magic, ut32 nmagic, bool be) {
 	}
 }
 
+// compiled entries skip parse (), so apply its description and MIME type checks here
+static bool check_compiled_magic(RMagic *ms, struct r_magic *magic, ut32 nmagic) {
+	ut32 i;
+	for (i = 0; i < nmagic; i++) {
+		struct r_magic *m = &magic[i];
+		m->desc[sizeof (m->desc) - 1] = '\0';
+		m->mimetype[sizeof (m->mimetype) - 1] = '\0';
+		ms->line = m->lineno;
+		if (check_format (ms, m) == -1) {
+			return false;
+		}
+		if (strchr (m->mimetype, '%')) {
+			__magic_file_magwarn (ms, "Printf format is not valid in MIME type `%s'", m->mimetype);
+			return false;
+		}
+	}
+	return true;
+}
+
 static void encode_compiled_magic_entry(struct r_magic *dst, const struct r_magic *src) {
 	memcpy (dst, src, sizeof (*dst));
 	r_write_le16 (&dst->cont_level, src->cont_level);
@@ -1731,6 +1750,10 @@ static int apprentice_map(RMagic *ms, struct r_magic **magicp, ut32 *nmagicp, co
 	}
 	(*magicp)++;
 	decode_compiled_magic (*magicp, *nmagicp, be);
+	if (!check_compiled_magic (ms, *magicp, *nmagicp)) {
+		__magic_file_error (ms, 0, "invalid entry in `%s'", dbname);
+		goto error1;
+	}
 	free (dbname);
 	return 1;
 
@@ -1785,6 +1808,14 @@ static int apprentice_map_buffer(RMagic *ms, struct r_magic **magicp, ut32 *nmag
 	}
 	(*magicp)++;
 	decode_compiled_magic (*magicp, *nmagicp, be);
+	ms->file = "(buffer)";
+	if (!check_compiled_magic (ms, *magicp, *nmagicp)) {
+		__magic_file_error (ms, 0, "invalid entry in magic buffer");
+		free (mm);
+		*magicp = NULL;
+		*nmagicp = 0;
+		return -1;
+	}
 	return 1;
 }
 

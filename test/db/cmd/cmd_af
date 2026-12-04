@@ -1318,3 +1318,26 @@ EXPECT=<<EOF
 0x00000000 0x00000005 00:0000 5
 EOF
 RUN
+
+NAME=afC takes the function address or name
+FILE=malloc://128
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 9090c3
+s 0
+af
+s 0x40
+afC 2
+afC fcn.00000002
+afC
+?e done
+EOF
+EXPECT=<<EOF
+3
+3
+done
+EOF
+EXPECT_ERR=<<EOF
+ERROR: afCc: Cannot find function
+EOF
+RUN

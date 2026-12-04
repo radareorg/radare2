@@ -767,6 +767,7 @@ See 'man 4 console_codes' for details:
 #define RColor_BBLUE      RCOLOR(ALPHA_FG,  59, 120, 255, 0x00, 0x00, 0x00, 12)
 #define RColor_BBGBLUE    RCOLOR(ALPHA_BG,  59, 120, 255, 0x00, 0x00, 0x00, 12)
 #endif
+#define RColor_BROWN      RCOLOR(ALPHA_FG, 0xa5, 0x2a, 0x2a, 0x00, 0x00, 0x00,  3)
 #define RColor_GRAY       RColor_BBLACK
 #define RColor_BGGRAY     RColor_BBGBLACK
 

@@ -212,27 +212,11 @@ hello
 EOF
 RUN
 
-NAME=wu
-FILE=malloc://512
-CMDS=<<EOF
-EOF
-EXPECT=<<EOF
-EOF
-RUN
-
 NAME=wr
 FILE=malloc://512
 CMDS=<<EOF
 wr 4
 pv4~0x00000000
-EOF
-EXPECT=<<EOF
-EOF
-RUN
-
-NAME=wA
-FILE=malloc://512
-CMDS=<<EOF
 EOF
 EXPECT=<<EOF
 EOF
@@ -604,5 +588,18 @@ ERROR: Invalid expression '0x80000000'
 EOF
 EXPECT=<<EOF
 aabbccdd
+EOF
+RUN
+
+NAME=wz without a string shows its help
+FILE=malloc://16
+CMDS=<<EOF
+wx 5555
+wz
+p8 2
+EOF
+EXPECT=<<EOF
+| wz string  write zero terminated string (like w + \x00)
+5555
 EOF
 RUN

@@ -1,10 +1,3 @@
-NAME=PE: corkami dllcfgdup-dynld.exe - open
-FILE=bins/pe/dllcfgdup-dynld.exe
-CMDS=q!
-EXPECT=<<EOF
-EOF
-RUN
-
 # merged: PE: corkami dllcfgdup-dynld.exe - pi 1
 NAME=PE: corkami dllcfgdup-dynld.exe - entrypoint
 FILE=bins/pe/dllcfgdup-dynld.exe

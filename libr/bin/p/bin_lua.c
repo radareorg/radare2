@@ -264,7 +264,7 @@ static RList *entries(RBinFile *bf) {
 	parseStruct.onFunction = addEntry;
 	parseStruct.data = NULL;
 
-	parseStruct.data = r_list_new ();
+	parseStruct.data = r_list_newf (free);
 	RLuaHeader *lh = get_lua_header (bf, NULL, 0);
 	if (parseStruct.data && lh) {
 		r_lua_parse_function (lh, buf, lh->headerSize, bf->size, 0, &parseStruct);

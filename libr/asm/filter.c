@@ -398,10 +398,11 @@ static char *filter(RAsmPluginSession *aps, ut64 addr, RFlag *f, RAnalHint *hint
 								if (ptr_left < str) {
 									break;
 								}
-								for (; ptr_esc >= str && *ptr_esc != 0x1b; ptr_esc--) {
+								// only a color sequence inside the brackets belongs to the flag
+								for (; ptr_esc > ptr_left && *ptr_esc != 0x1b; ptr_esc--) {
 									;
 								}
-								if (ptr_esc < str) {
+								if (ptr_esc <= ptr_left) {
 									ptr_esc = ptr_end - flag_len + 1;
 								}
 								int copied_len = ptr_end - ptr_esc + 1;

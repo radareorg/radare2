@@ -677,6 +677,53 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		} else if (is_any ("lfb ", "lfbsp")) {
 			esilprintf (op, "%s,%s,+,[1],%s,=", ARG (2), ARG (1), ARG (0));
 		}
+		// atomics, the reservation is not modelled so sc always succeeds
+		else if (is_any ("lr.", "sc.", "amo")) {
+			const int xlen = s->config->bits;
+			const bool dw = strstr (name, ".d") != NULL;
+			const int w = dw? 8: 4;
+			const bool sext = !dw && xlen == 64;
+			if (is_any ("sc.")) {
+				esilprintf (op, "%s,%s,=[%d],0,%s,=", ARG (1), ARG (2), w, ARG (0));
+			} else if (is_any ("lr.")) {
+				esilprintf (op, "%s,[%d],", ARG (1), w);
+				if (sext) {
+					r_strbuf_append (&op->esil, "32,SWAP,~,");
+				}
+				r_strbuf_appendf (&op->esil, "%s,=", ARG (0));
+			} else {
+				const char *rd = ARG (0);
+				const char *rs2 = ARG (1);
+				const char *rs1 = ARG (2);
+				const int bits = w * 8;
+				const char *msb = dw? "0x8000000000000000": "0x80000000";
+				esilprintf (op, "%s,[%d],", rs1, w);
+				if (is_any ("amoswap")) {
+					r_strbuf_appendf (&op->esil, "%s,%s,=[%d],", rs2, rs1, w);
+				} else if (is_any ("amoadd", "amoxor", "amoand", "amoor")) {
+					const char *opc = is_any ("amoadd")? "+": is_any ("amoxor")? "^": is_any ("amoand")? "&": "|";
+					r_strbuf_appendf (&op->esil, "DUP,%s,%s,%s,=[%d],", rs2, opc, rs1, w);
+				} else {
+					// min and max compare sign extended values, the unsigned forms flip the sign bit first
+					const bool uns = is_any ("amominu", "amomaxu");
+					const bool isMax = is_any ("amomax");
+					char vm[128], vo[128];
+					if (uns) {
+						snprintf (vm, sizeof (vm), "%d,%s,%s,^,~", bits, msb, rs2);
+						snprintf (vo, sizeof (vo), "%d,%s,%s,[%d],^,~", bits, msb, rs1, w);
+					} else {
+						snprintf (vm, sizeof (vm), "%d,%s,~", bits, rs2);
+						snprintf (vo, sizeof (vo), "%d,%s,[%d],~", bits, rs1, w);
+					}
+					r_strbuf_appendf (&op->esil, "%s,%s,<,?{,%s,%s,=[%d],},",
+						isMax? vm: vo, isMax? vo: vm, rs2, rs1, w);
+				}
+				if (sext) {
+					r_strbuf_append (&op->esil, "32,SWAP,~,");
+				}
+				r_strbuf_appendf (&op->esil, "%s,=", rd);
+			}
+		}
 		// jumps
 		else if (is_any ("jalr")) {
 			if (strcmp (ARG (0), "0")) {
