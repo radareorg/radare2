@@ -22,6 +22,25 @@ malloc://512
 EOF
 RUN
 
+NAME=persistent sandbox protects sensitive config settings
+FILE=malloc://64
+CMDS=<<EOF
+e cmd.prompt=original
+e cmd.pdc=echo configured
+e cfg.sandbox=true
+e cmd.prompt=changed
+e cmd.prompt
+e cmd.undo=false
+e cmd.undo
+pdc
+EOF
+EXPECT=<<EOF
+original
+false
+configured
+EOF
+RUN
+
 NAME=sandbox grain default is all
 FILE=malloc://512
 CMDS=<<EOF
@@ -542,5 +561,38 @@ EOF
 EXPECT_ERR=<<EOF
 ERROR: Sandbox prevents listing zip mounts
 ERROR: Invalid path
+EOF
+RUN
+
+NAME=sandboxed project cannot store commands for later
+FILE=malloc://64
+ARGS=-a arm -b 32
+CMDS=<<EOF
+e dir.projects=scripts/prjrc
+e prj.vc=false
+e prj.sandbox=true
+P deferred
+?v loaded
+e cmd.prompt
+e key.f1
+e cfg.editor=
+aep~soft
+Cr
+pg*
+uc
+ah*
+e cmd.undo=false
+pd 1 @ 0~DEFERRED
+uc-
+pg
+e cmd.prompt=?e unsandboxed
+e cmd.prompt
+EOF
+EXPECT=<<EOF
+0x1
+
+
+'@0x4'ahe 1,r0,=
+?e unsandboxed
 EOF
 RUN

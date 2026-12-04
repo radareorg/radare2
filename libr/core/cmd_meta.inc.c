@@ -1307,6 +1307,9 @@ static int cmd_meta_others(RCore *core, const char *input) {
 			r_meta_print_list_all (core->anal, type, 0, NULL, NULL);
 			break;
 		}
+		if (type == 'r' && sandbox_cannot_store ("The Cr command")) {
+			break;
+		}
 		int len = (!input[1] || input[1] == ' ') ? 2 : 3;
 		t = strdup (input);
 		if (!t) {

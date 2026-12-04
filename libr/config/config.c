@@ -46,6 +46,7 @@ R_API RConfigNode* r_config_node_clone(RConfigNode *n) {
 	cn->flags = n->flags;
 	cn->setter = n->setter;
 	cn->options = n->options? r_list_clone (n->options, NULL): NULL;
+	cn->sensitive = n->sensitive;
 	return cn;
 }
 
@@ -352,8 +353,7 @@ R_API bool r_config_toggle(RConfig *cfg, const char *name) {
 		R_LOG_ERROR ("Key is readonly '%s'", name);
 		return false;
 	}
-	(void)r_config_set_b (cfg, name, !node->i_value);
-	return true;
+	return r_config_set_b (cfg, name, !node->i_value) != NULL;
 }
 
 R_API bool r_config_get_b(RConfig *cfg, const char *name) {
@@ -431,6 +431,35 @@ static inline bool is_true_or_false(const char *s) {
 	return s && (!r_str_casecmp (s, "true") || !r_str_casecmp (s, "false"));
 }
 
+R_API RConfigNode *r_config_node_set_sensitive(RConfigNode *node, bool sensitive) {
+	if (node) {
+		node->sensitive = sensitive;
+	}
+	return node;
+}
+
+R_API void r_config_set_sensitive_write_guard(RConfig *cfg, RConfigSensitiveWriteGuard guard) {
+	R_RETURN_IF_FAIL (cfg);
+	cfg->sensitive_write_guard = guard;
+}
+
+static inline bool config_sensitive_write_allowed(const RConfig *cfg, const RConfigNode *node) {
+	return !r_config_node_is_sensitive (node) || !cfg->sensitive_write_guard || cfg->sensitive_write_guard (cfg->user);
+}
+
+R_API bool r_config_node_can_write(const RConfig *cfg, const RConfigNode *node) {
+	R_RETURN_VAL_IF_FAIL (cfg && node, false);
+	return !r_config_node_is_ro (node) && config_sensitive_write_allowed (cfg, node);
+}
+
+static inline bool config_check_write_guard(const RConfig *cfg, const RConfigNode *node) {
+	if (!config_sensitive_write_allowed (cfg, node)) {
+		R_LOG_ERROR ("Key '%s' is protected", node->name);
+		return false;
+	}
+	return true;
+}
+
 /* TODO: reduce number of strdups here */
 static RConfigNode *config_set(RConfig *cfg, const char *name, const char *value, bool *success) {
 	if (success) {
@@ -444,6 +473,9 @@ static RConfigNode *config_set(RConfig *cfg, const char *name, const char *value
 	ut64 oi;
 	RConfigNode *node = r_config_node_get (cfg, name);
 	if (node) {
+		if (!config_check_write_guard (cfg, node)) {
+			return NULL;
+		}
 		if (r_config_node_is_ro (node)) {
 			R_LOG_ERROR ("Key '%s' is readonly", name);
 			return node;
@@ -550,7 +582,7 @@ R_API RConfigNode* r_config_node_desc(RConfigNode *node, const char *desc) {
 
 R_API bool r_config_rm(RConfig *cfg, const char *name) {
 	RConfigNode *node = r_config_node_get (cfg, name);
-	if (node) {
+	if (node && config_check_write_guard (cfg, node)) {
 		R_DIRTY_SET (cfg);
 		ht_pp_delete (cfg->ht, node->name);
 		r_list_delete_data (cfg->nodes, node);
@@ -600,6 +632,9 @@ R_API RConfigNode* r_config_set_i(RConfig *cfg, const char *name, const ut64 i) 
 	char buf[128], *ov = NULL;
 	R_RETURN_VAL_IF_FAIL (cfg && name, NULL);
 	RConfigNode *node = r_config_node_get (cfg, name);
+	if (node && !config_check_write_guard (cfg, node)) {
+		return NULL;
+	}
 	const ut64 oi = node? node->i_value: 0;
 	R_DIRTY_SET (cfg);
 	if (node) {
@@ -675,6 +710,10 @@ static bool eval_config_string(RConfig *cfg, char *name, RStrBuf *sb) {
 					free (res);
 					return true;
 				}
+			}
+			if (node && r_config_node_is_sensitive (node) && !r_config_node_is_ro (node)
+					&& !strcmp (r_str_get (node->value), eq) && !config_sensitive_write_allowed (cfg, node)) {
+				return true;
 			}
 			bool success;
 			config_set (cfg, name, eq, &success);
@@ -795,6 +834,7 @@ R_API RConfig* r_config_clone(RConfig *cfg) {
 		r_list_append (c->nodes, nn);
 	}
 	c->lock = cfg->lock;
+	c->sensitive_write_guard = cfg->sensitive_write_guard;
 	R_DIRTY_SET (c);
 	return c;
 }

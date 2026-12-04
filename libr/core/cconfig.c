@@ -14,6 +14,8 @@
 #define SETS(x, y, z) SETDESC(r_config_set(cfg, x, y), z)
 #define SETCB(w, x, y, z) SETDESC(NODECB(w, x, y), z)
 #define SETB(x, y, z) SETDESC(NODECB(x, y, boolify_var_cb), z)
+#define SET_SENSITIVE(x, y, z) r_config_node_set_sensitive (SETS(x, y, z), true)
+#define SET_SENSITIVE_CB(w, x, y, z) r_config_node_set_sensitive (SETCB(w, x, y, z), true)
 #define CONFIG_ALNUM "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
 static bool boolify_var_cb(void *user, void *data) {
@@ -4055,6 +4057,10 @@ static char *get_www_root(void) {
 	return strdup (R2_WWWROOT);
 }
 
+static bool sensitive_config_write_allowed(R_UNUSED void *user) {
+	return !r_sandbox_enable (false);
+}
+
 R_API int r_core_config_init(RCore *core) {
 	int i;
 	char *p, *tmpdir;
@@ -4065,6 +4071,7 @@ R_API int r_core_config_init(RCore *core) {
 		return 0;
 	}
 	cfg->num = core->num;
+	r_config_set_sensitive_write_guard (cfg, sensitive_config_write_allowed);
 	/* dir.prefix is used in other modules, set it first */
 	{
 		char *pfx = r_sys_getenv ("R2_PREFIX");
@@ -4092,7 +4099,7 @@ R_API int r_core_config_init(RCore *core) {
 		}
 	}
 #endif
-	SETCB ("cmd.times", "", &cb_cmdtimes, "run when a command is repeated (number prefix)");
+	SET_SENSITIVE_CB ("cmd.times", "", &cb_cmdtimes, "run when a command is repeated (number prefix)");
 	SETCB ("cfg.taskmode", "thread", &cb_cfg_taskmode, "default execution mode for new core tasks (core, thread, fork)");
 	/* pdb */
 	SETS ("pdb.useragent", "microsoft-symbol-server/6.11.0001.402", "User agent for Microsoft symbol server");
@@ -4553,7 +4560,7 @@ R_API int r_core_config_init(RCore *core) {
 	r_config_set (cfg, "cfg.editor", r_str_get_fail (p, "vi"));
 #endif
 	free (p);
-	r_config_desc (cfg, "cfg.editor", "select default editor program, portable %EDITOR");
+	r_config_node_set_sensitive (r_config_desc (cfg, "cfg.editor", "select default editor program, portable %EDITOR"), true);
 	char *whoami = r_sys_whoami ();
 	SETS ("cfg.user", whoami, "set current username/pid");
 	free (whoami);
@@ -4676,49 +4683,50 @@ R_API int r_core_config_init(RCore *core) {
 	SETI ("stack.delta", 0, "delta for the stack dump");
 
 	/* cmd */
-	SETICB ("cmd.depth", 10, &cb_cmddepth, "maximum command depth");
+	r_config_node_set_sensitive (SETICB ("cmd.depth", 10, &cb_cmddepth, "maximum command depth"), true);
 	SETS ("cmd.undo", "true", "stack `uc` undo commands when running some commands like w, af, CC, ..");
-	SETS ("cmd.bp", "", "run when a breakpoint is hit");
-	SETCB ("cmd.onsyscall", "", &cb_cmd_onsyscall, "deprecated alias for cmd.syscall.enter");
-	SETCB ("cmd.syscall.enter", "", &cb_cmd_syscall_enter, "run before a syscall is executed");
-	SETCB ("cmd.syscall.leave", "", &cb_cmd_syscall_leave, "run after a syscall returns");
-	SETICB ("cmd.hitinfo", 1, &cb_debug_hitinfo, "show info when a tracepoint/breakpoint is hit");
-	SETS ("cmd.stack", "", "command to display the stack in visual debug mode");
-	SETS ("cmd.cprompt", "", "column visual prompt commands");
-	SETS ("cmd.gprompt", "", "graph visual prompt commands");
-	SETS ("cmd.hit", "", "run when a search hit is found");
+	SET_SENSITIVE ("cmd.bp", "", "run when a breakpoint is hit");
+	SET_SENSITIVE_CB ("cmd.onsyscall", "", &cb_cmd_onsyscall, "deprecated alias for cmd.syscall.enter");
+	SET_SENSITIVE_CB ("cmd.syscall.enter", "", &cb_cmd_syscall_enter, "run before a syscall is executed");
+	SET_SENSITIVE_CB ("cmd.syscall.leave", "", &cb_cmd_syscall_leave, "run after a syscall returns");
+	r_config_node_set_sensitive (SETICB ("cmd.hitinfo", 1, &cb_debug_hitinfo, "show info when a tracepoint/breakpoint is hit"), true);
+	SET_SENSITIVE ("cmd.stack", "", "command to display the stack in visual debug mode");
+	SET_SENSITIVE ("cmd.cprompt", "", "column visual prompt commands");
+	SET_SENSITIVE ("cmd.gprompt", "", "graph visual prompt commands");
+	SET_SENSITIVE ("cmd.hit", "", "run when a search hit is found");
 #if R2__UNIX__
-	SETS ("cmd.usr1", "", "run when SIGUSR1 signal is received");
-	SETS ("cmd.usr2", "", "run when SIGUSR2 signal is received");
+	SET_SENSITIVE ("cmd.usr1", "", "run when SIGUSR1 signal is received");
+	SET_SENSITIVE ("cmd.usr2", "", "run when SIGUSR2 signal is received");
 #endif
-	SETS ("cmd.open", "", "run when file is opened");
-	SETS ("cmd.exit", "", "run command before leaving the shell (atexit)");
-	SETS ("cmd.load", "", "run when binary is loaded");
-	SETCB ("cmd.bbgraph", "", &cb_options, "basic block renderer (pdcb, CCb, CLLb, pdsb, or any command; empty for disassembly)");
+	SET_SENSITIVE ("cmd.open", "", "run when file is opened");
+	SET_SENSITIVE ("cmd.exit", "", "run command before leaving the shell (atexit)");
+	SET_SENSITIVE ("cmd.load", "", "run when binary is loaded");
+	SET_SENSITIVE_CB ("cmd.bbgraph", "", &cb_options, "basic block renderer (pdcb, CCb, CLLb, pdsb, or any command; empty for disassembly)");
 	SETOPTIONS (r_config_node_get (cfg, "cmd.bbgraph"), "pdb", "pdcb", "CCb", "CLLb", "pdsb", "pdb @e:asm.esil=true", NULL);
 	RConfigNode *cmdpdc = NODECB ("cmd.pdc", "", &cb_cmdpdc);
 	SETDESC (cmdpdc, "select pseudo-decompiler command to run after pdc");
+	r_config_node_set_sensitive (cmdpdc, true);
 	update_cmdpdc_options (core, cmdpdc);
-	SETCB ("cmd.log", "", &cb_cmdlog, "every time a new T log is added run this command");
-	SETS ("cmd.prompt", "", "prompt commands");
+	SET_SENSITIVE_CB ("cmd.log", "", &cb_cmdlog, "every time a new T log is added run this command");
+	SET_SENSITIVE ("cmd.prompt", "", "prompt commands");
 	SETCB ("cmd.repeat", "false", &cb_cmdrepeat, "empty command an alias for '..' (repeat last command)");
 	SETS ("dbg.linkurl", "https://debuginfod.debian.net", "debuginfo daemon server URL (see idld command and DEBUGINFOD_URLS env)");
-	SETS ("cmd.fcn.new", "", "run when new function is analyzed");
-	SETS ("cmd.fcn.delete", "", "run when a function is deleted");
-	SETS ("cmd.fcn.rename", "", "run when a function is renamed");
-	SETS ("cmd.visual", "", "replace current print mode");
-	SETS ("cmd.vprompt", "", "commands to run (before) the visual prompt");
-	SETS ("cmd.vprompt2", "", "commands to execute (after) the visual prompt");
-	SETS ("cmd.step", "", "run command on every debugger step");
+	SET_SENSITIVE ("cmd.fcn.new", "", "run when new function is analyzed");
+	SET_SENSITIVE ("cmd.fcn.delete", "", "run when a function is deleted");
+	SET_SENSITIVE ("cmd.fcn.rename", "", "run when a function is renamed");
+	SET_SENSITIVE ("cmd.visual", "", "replace current print mode");
+	SET_SENSITIVE ("cmd.vprompt", "", "commands to run (before) the visual prompt");
+	SET_SENSITIVE ("cmd.vprompt2", "", "commands to execute (after) the visual prompt");
+	SET_SENSITIVE ("cmd.step", "", "run command on every debugger step");
 
-	SETCB ("cmd.esil.pin", "", &cb_cmd_esil_pin, "command to execute everytime a pin is hit by the program counter");
-	SETCB ("cmd.esil.step", "", &cb_cmd_esil_step, "command to run before performing a step in the emulator");
-	SETCB ("cmd.esil.stepout", "", &cb_cmd_esil_step_out, "command to run after performing a step in the emulator");
-	SETCB ("cmd.esil.mdev", "", &cb_cmd_esil_mdev, "command to run when memory device address is accessed");
-	SETCB ("cmd.esil.intr", "", &cb_cmd_esil_intr, "command to run when an esil interrupt happens");
-	SETCB ("cmd.esil.trap", "", &cb_cmd_esil_trap, "command to run when an esil trap happens");
-	SETCB ("cmd.esil.todo", "", &cb_cmd_esil_todo, "command to run when the esil instruction contains TODO");
-	SETCB ("cmd.esil.ioer", "", &cb_cmd_esil_ioer, "command to run when esil fails to IO (invalid read/write)");
+	SET_SENSITIVE_CB ("cmd.esil.pin", "", &cb_cmd_esil_pin, "command to execute everytime a pin is hit by the program counter");
+	SET_SENSITIVE_CB ("cmd.esil.step", "", &cb_cmd_esil_step, "command to run before performing a step in the emulator");
+	SET_SENSITIVE_CB ("cmd.esil.stepout", "", &cb_cmd_esil_step_out, "command to run after performing a step in the emulator");
+	SET_SENSITIVE_CB ("cmd.esil.mdev", "", &cb_cmd_esil_mdev, "command to run when memory device address is accessed");
+	SET_SENSITIVE_CB ("cmd.esil.intr", "", &cb_cmd_esil_intr, "command to run when an esil interrupt happens");
+	SET_SENSITIVE_CB ("cmd.esil.trap", "", &cb_cmd_esil_trap, "command to run when an esil trap happens");
+	SET_SENSITIVE_CB ("cmd.esil.todo", "", &cb_cmd_esil_todo, "command to run when the esil instruction contains TODO");
+	SET_SENSITIVE_CB ("cmd.esil.ioer", "", &cb_cmd_esil_ioer, "command to run when esil fails to IO (invalid read/write)");
 
 	SETCB ("dbg.maxsnapsize", "32M", &cb_dbg_maxsnapsize, "dont make snapshots of maps bigger than a specific size");
 	SETCB ("dbg.wrap", "false", &cb_dbg_wrap, "enable the ptrace-wrap abstraction layer (needed for debugging from iaito)");
@@ -4741,7 +4749,7 @@ R_API int r_core_config_init(RCore *core) {
 	SETCB ("dbg.clone", "false", &cb_dbg_clone, "stop execution if new thread is created");
 	SETCB ("dbg.aftersyscall", "true", &cb_dbg_aftersc, "stop execution before the syscall is executed (see dcs)");
 	SETCB ("dbg.fasttime", "false", &cb_dbg_fasttime, "skip nanosleep and clock_nanosleep while continuing (linux)");
-	SETCB ("dbg.profile", "", &cb_runprofile, "path to RRunProfile file (or base64:string)");
+	SET_SENSITIVE_CB ("dbg.profile", "", &cb_runprofile, "path to RRunProfile file (or base64:string)");
 	SETCB ("dbg.args", "", &cb_dbg_args, "set the args of the program to debug");
 	SETCB ("dbg.follow.child", "false", &cb_dbg_follow_child, "continue tracing the child process on fork. By default the parent process is traced");
 	SETCB ("dbg.trace.continue", "true", &cb_dbg_trace_continue, "trace every instruction between the initial PC position and the PC position at the end of continue's execution");
@@ -4803,7 +4811,7 @@ R_API int r_core_config_init(RCore *core) {
 	SETCB ("hex.align", "false", &cb_hex_align, "align hexdump with flag + flagsize");
 	SETCB ("hex.section", "false", &cb_hex_section, "show section name before the offset");
 	SETCB ("hex.compact", "false", &cb_hexcompact, "show smallest 16 byte col hexdump (60 columns)");
-	SETCB ("cmd.hexcursor", "", &cb_cmd_hexcursor, "if set and cursor is enabled display given pf format string");
+	SET_SENSITIVE_CB ("cmd.hexcursor", "", &cb_cmd_hexcursor, "if set and cursor is enabled display given pf format string");
 	SETI ("hex.flagsz", 0, "If non zero, overrides the flag size in pxa");
 	SETI ("hex.gaplines", 2, "minimum gap size in hexdump lines for pxs and /xs (see hex.cols)");
 	SETICB ("hex.cols", 16, &cb_hexcols, "number of columns in hexdump");
@@ -4876,9 +4884,9 @@ R_API int r_core_config_init(RCore *core) {
 		if (fallback) {
 			r_config_set (cfg, "http.browser", "firefox");
 		}
-		r_config_desc (cfg, "http.browser", "command to open HTTP URLs");
 	}
 #endif
+	r_config_node_set_sensitive (r_config_desc (cfg, "http.browser", "command to open HTTP URLs"), true);
 	SETI ("http.maxsize", 0, "maximum file size for upload");
 	SETS ("http.index", "index.html", "main html file to check in directory");
 	SETS ("http.bind", "localhost", "server address (use 'public' for binding to 0.0.0.0)");
@@ -5060,7 +5068,7 @@ R_API int r_core_config_init(RCore *core) {
 	n = NODECB ("scr.nkey", "flag", &cb_scrnkey);
 	SETDESC (n, "select visual seek mode (affects n/N visual commands)");
 	SETOPTIONS (n, "fun", "hit", "flag", NULL);
-	SETCB ("scr.pager", "", &cb_pager, "system program (or '..') to use when output exceeds screen boundaries");
+	SET_SENSITIVE_CB ("scr.pager", "", &cb_pager, "system program (or '..') to use when output exceeds screen boundaries");
 	SETI ("scr.scrollbar", 0, "show flagzone (fz) scrollbar in visual mode (0=no,1=right,2=top,3=bottom)");
 	SETB ("scr.randpal", "false", "random color palete or just get the next one from 'eco'");
 	SETCB ("scr.highlight.grep", "false", &cb_scr_color_grep_highlight, "highlight (INVERT) the grepped words");
@@ -5074,8 +5082,8 @@ R_API int r_core_config_init(RCore *core) {
 	SETB ("scr.prompt.flag", "false", "show flag name in the prompt");
 	SETB ("scr.prompt.sect", "false", "show section name in the prompt");
 	SETB ("scr.prompt.r2pm", "true", "prompt to rebuild or delete outdated r2pm plugins");
-	SETCB ("scr.prompt.format", "", &cb_cfg_prompt_format, "format string for r2 prompt (supports $(...) command substitution and ${COLOR} placeholders)");
-	SETCB ("scr.vprompt.format", "", &cb_cfg_prompt_format, "format string for visual prompt (supports $(...) command substitution and ${COLOR} placeholders)");
+	SET_SENSITIVE_CB ("scr.prompt.format", "", &cb_cfg_prompt_format, "format string for r2 prompt (supports $(...) command substitution and ${COLOR} placeholders)");
+	SET_SENSITIVE_CB ("scr.vprompt.format", "", &cb_cfg_prompt_format, "format string for visual prompt (supports $(...) command substitution and ${COLOR} placeholders)");
 	SETB ("scr.tts", "false", "use tts if available by a command (see ic)");
 	SETCB ("scr.prompt", "true", &cb_scrprompt, "show user prompt (used by r2 -q)");
 	SETICB ("scr.limit", 0, &cb_scr_limit, "stop printing after N bytes");
@@ -5197,8 +5205,8 @@ R_API int r_core_config_init(RCore *core) {
 	SETB ("rap.reverse", "true", "allow remote RAP servers to run commands in this r2 instance");
 
 	/* nkeys */
-	SETS ("key.s", "", "override step into action");
-	SETS ("key.S", "", "override step over action");
+	SET_SENSITIVE ("key.s", "", "override step into action");
+	SET_SENSITIVE ("key.S", "", "override step over action");
 	{
 		char buf[128];
 		for (i = 1; i < 13; i++) {
@@ -5207,8 +5215,7 @@ R_API int r_core_config_init(RCore *core) {
 			switch (i) {
 			default: p = ""; break;
 			}
-			r_config_set (cfg, buf, p);
-			r_config_desc (cfg, buf, buf + 10);
+			SET_SENSITIVE (buf, p, buf + 10);
 		}
 	}
 

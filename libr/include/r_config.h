@@ -26,6 +26,7 @@ R_LIB_VERSION_HEADER(r_config);
 #endif
 
 typedef bool (*RConfigCallback)(void *user, void *data);
+typedef bool (*RConfigSensitiveWriteGuard)(void *user);
 
 typedef struct r_config_node_t {
 	char *name;
@@ -39,6 +40,7 @@ typedef struct r_config_node_t {
 	RConfigCallback setter;
 	char *desc;
 	RList *options;
+	bool sensitive; // R2_627
 } RConfigNode;
 
 R_API const char *r_config_node_type(RConfigNode *node);
@@ -52,6 +54,7 @@ typedef struct r_config_t {
 	bool sorted; // nodes list is sorted by name, cleared by every insertion
 	/*was the struct modified after the last project save*/
 	R_DIRTY_VAR;
+	RConfigSensitiveWriteGuard sensitive_write_guard; // R2_627
 } RConfig;
 
 typedef struct r_config_hold_t {
@@ -75,6 +78,8 @@ R_API RConfig *r_config_clone(RConfig *cfg);
 R_API void r_config_free(RConfig *cfg);
 
 R_API void r_config_lock(RConfig *cfg, bool lock);
+// The guard receives cfg->user and must stay valid for the configuration and its clones.
+R_API void r_config_set_sensitive_write_guard(RConfig * R_NONNULL cfg, RConfigSensitiveWriteGuard R_NULLABLE guard);
 R_API char *r_config_eval(RConfig *cfg, const char *str, bool many, bool * R_NULLABLE error);
 R_API void r_config_bump(RConfig *cfg, const char *key);
 R_API bool r_config_get_b(RConfig *cfg, const char *name);
@@ -107,6 +112,8 @@ R_API RConfigNode *r_config_node_desc(RConfigNode *node, const char *desc);
 R_API char *r_config_node_tostring(RConfigNode *node);
 R_API void r_config_node_add_option(RConfigNode *node, const char *option);
 R_API void r_config_node_purge_options(RConfigNode *node);
+R_API R_UNOWNED RConfigNode *R_NULLABLE r_config_node_set_sensitive(RConfigNode *R_NULLABLE node, bool sensitive);
+R_API bool r_config_node_can_write(const RConfig *R_NONNULL cfg, const RConfigNode *R_NONNULL node);
 
 R_API RConfigNode *r_config_node_get(RConfig *cfg, const char *name);
 R_API RConfigNode *r_config_node_new(const char *name, const char *value);
@@ -121,6 +128,9 @@ static inline bool r_config_node_is_int(RConfigNode *R_NONNULL node) {
 }
 static inline bool r_config_node_is_ro(RConfigNode * R_NONNULL node) {
 	return node->flags & CN_RO;
+}
+static inline bool r_config_node_is_sensitive(const RConfigNode *R_NONNULL node) {
+	return node->sensitive;
 }
 static inline bool r_config_node_is_str(RConfigNode * R_NONNULL node) {
 	return node->flags & CN_STR;

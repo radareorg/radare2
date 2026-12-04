@@ -71,6 +71,15 @@ static void print_owned(RCore *core, R_OWNED char *s) {
 	free (s);
 }
 
+// what a scoped sandbox stores would run later with the permissions of whoever triggers it
+static bool sandbox_cannot_store(const char *what) {
+	if (r_sandbox_scoped ()) {
+		R_LOG_ERROR ("%s is disabled in sandbox mode", what);
+		return true;
+	}
+	return false;
+}
+
 R_API ut8 *r_core_readblock(RCore *core, ut64 size) {
 	if (size == 0) {
 		size = core->blocksize;
@@ -701,6 +710,9 @@ static int cmd_undo(void *data, const char *input) {
 	case 'c': // "uc"
 		switch (input[1]) {
 		case ' ': {
+			if (sandbox_cannot_store ("The uc command")) {
+				break;
+			}
 			char *cmd = r_str_trim_dup (input + 2);
 			char *rcmd = strchr (cmd, ',');
 			if (rcmd) {
@@ -1258,6 +1270,9 @@ static int cmd_rap(void *data, const char *input) {
 		if (input[1] == 'q') {
 			R_FREE (core->cmdremote);
 		} else if (input[1] == '=') { // =!= or =!= for iosystem
+			if (sandbox_cannot_store ("The =!= command")) {
+				break;
+			}
 			R_FREE (core->cmdremote);
 			core->cmdremote = r_str_trim_dup (input + 2);
 		} else {
@@ -3010,6 +3025,9 @@ static int cmd_visual(void *data, const char *input) {
 
 static int cmd_pipein(void *user, const char *input) {
 	RCore *core = (RCore *)user;
+	if (sandbox_cannot_store ("The < command")) {
+		return 0;
+	}
 	char *buf = strdup (input);
 	int len = r_str_unescape (buf);
 	r_cons_readpush (core->cons, buf, len);
@@ -6380,16 +6398,18 @@ R_API int r_core_cmd_foreach(RCore *core, const char *cmd, char *each) {
 	ostr = str = strdup (each);
 	r_cons_break_push (cons, NULL, NULL); //pop on return
 	switch (each[0]) {
-	case '/': // "@@/"
-		{
+	case '/': { // "@@/"
 		char *cmdhit = strdup (r_config_get (core->config, "cmd.hit"));
-		r_config_set (core->config, "cmd.hit", cmd);
-		r_core_cmd0 (core, each);
-		r_config_set (core->config, "cmd.hit", cmdhit);
-		free (cmdhit);
+		const bool changed = r_config_set (core->config, "cmd.hit", cmd) != NULL;
+		if (changed) {
+			r_core_cmd0 (core, each);
+			r_config_set (core->config, "cmd.hit", cmdhit);
 		}
+		free (cmdhit);
+		r_cons_break_pop (cons);
 		free (ostr);
-		return 0;
+		return changed? R_CMD_RC_SUCCESS: R_CMD_RC_FAILURE;
+	}
 	case 0:
 		R_LOG_ERROR ("Nothing to repeat. Check @@?");
 		break;

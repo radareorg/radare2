@@ -28,6 +28,11 @@ R_API void r_core_undo_free(RCoreUndo *cu) {
 
 R_API void r_core_undo_push(RCore *core, RCoreUndo *cu) {
 	R_RETURN_IF_FAIL (core && cu);
+	// entries hold commands that uc-, ucu and ucd run later, maybe outside this sandbox scope
+	if (r_sandbox_scoped ()) {
+		r_core_undo_free (cu);
+		return;
+	}
 	r_list_append (core->undos, cu);
 	core->undoindex ++;
 }

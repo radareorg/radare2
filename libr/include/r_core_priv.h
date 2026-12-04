@@ -105,6 +105,7 @@ typedef struct r_cmd_table_t {
 R_IPI bool r_cmd_register_table(RCmd *cmd, const char *key, const RCmdTable *table);
 R_IPI RCmdResult r_cmd_call_result(RCmd *cmd, RCmdContext *parent, const char *input, bool raw);
 R_IPI int r_cmd_call_context(RCmd *cmd, RCmdContext *parent, const char *input, bool raw);
+R_IPI bool r_cmd_handler_is_recursive(void);
 
 #ifdef __cplusplus
 }
