@@ -194,16 +194,15 @@ static void r_big_add_inner(RNumBig *c, RNumBig *a, RNumBig *b) {
 
 // compare magnitudes only, callers pass operands of either sign
 static int r_big_cmp_mag(const RNumBig *a, const RNumBig *b) {
-	int i = R_BIG_ARRAY_SIZE;
-	do {
-		i -= 1; /* Decrement first, to start with last array element */
+	size_t i = R_BIG_ARRAY_SIZE;
+	while (i--) {
 		if (a->array[i] > b->array[i]) {
 			return 1;
 		}
 		if (a->array[i] < b->array[i]) {
 			return -1;
 		}
-	} while (i != 0);
+	}
 	return 0;
 }
 
