@@ -5317,3 +5317,33 @@ EXPECT=<<EOF
 0x00000003
 EOF
 RUN
+
+
+NAME=arm vfp vmov immediate, vneg, vabs and vsqrt
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 000abeee001bb7ee622ab1eec43bb0eee55ab1ee
+aei
+aer s5=0x3f800000
+aer d4=0xbff0000000000000
+aer s11=0x40800000
+aes
+aer s0
+aes
+aer d1
+aes
+aer s4
+aes
+aer d3
+aes
+aer s10
+EOF
+EXPECT=<<EOF
+0xbf000000
+0x3ff0000000000000
+0xbf800000
+0x3ff0000000000000
+0x40000000
+EOF
+RUN

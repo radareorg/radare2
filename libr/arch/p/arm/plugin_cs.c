@@ -3943,6 +3943,27 @@ static void arm32_halfmul(RAnalOp *op, csh *handle, cs_insn *insn) {
 	r_strbuf_free (val);
 }
 
+static bool arm32_vfp_reg(cs_insn *insn, int n, int bits) {
+	if (!ISREG (n)) {
+		return false;
+	}
+	const int reg = REGID (n);
+	return (bits == 32)? reg >= ARM_REG_S0 && reg <= ARM_REG_S31: reg >= ARM_REG_D0 && reg <= ARM_REG_D31;
+}
+
+// the width of a scalar vfp operation on s (f32) or d (f64) registers, 0 for neon vectors
+static int arm32_vfp_bits(cs_insn *insn) {
+	const int vd = insn->detail->arm.vector_data;
+	const int bits = (vd == ARM_VECTORDATA_F32)? 32: (vd == ARM_VECTORDATA_F64)? 64: 0;
+	int i;
+	for (i = 0; bits && i < OPCOUNT (); i++) {
+		if (ISREG (i) && !arm32_vfp_reg (insn, i, bits)) {
+			return 0;
+		}
+	}
+	return bits;
+}
+
 static int arm_memref_size(RAnalOp *op, cs_insn *insn, int x, int bits);
 
 static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len, csh *handle, cs_insn *insn, bool thumb) {
@@ -4010,6 +4031,36 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf,
 				bits, right, bits, REG (0), bits, right, bits, REG (0));
 		}
 		break;
+	case ARM_INS_FCONSTS:
+	case ARM_INS_FCONSTD:
+		if (OPCOUNT () == 2 && INSOP (1).type == ARM_OP_FP) {
+			RNumFloat value;
+			if (insn->id == ARM_INS_FCONSTS) {
+				value.f32 = (float)INSOP (1).fp;
+				r_strbuf_appendf (&op->esil, "0x%x,%s,=", value.u32, REG (0));
+			} else {
+				value.f64 = INSOP (1).fp;
+				r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,=", value.u64, REG (0));
+			}
+		}
+		break;
+	case ARM_INS_VNEG:
+	case ARM_INS_VABS:
+	case ARM_INS_VSQRT: {
+		const int bits = arm32_vfp_bits (insn);
+		if (!bits || OPCOUNT () != 2) {
+			break;
+		}
+		const ut64 sign = 1ULL << (bits - 1);
+		if (insn->id == ARM_INS_VSQRT) {
+			r_strbuf_appendf (&op->esil, "%d,DUP,%s,F2D,SQRT,D2F,%s,=", bits, REG (1), REG (0));
+		} else if (insn->id == ARM_INS_VNEG) {
+			r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,^,%s,=", sign, REG (1), REG (0));
+		} else {
+			r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,&,%s,=", sign - 1, REG (1), REG (0));
+		}
+		break;
+	}
 #if CS_API_MAJOR == 5
 	case ARM_INS_FMSTAT:
 #endif
