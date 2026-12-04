@@ -4,7 +4,6 @@
 
 #include <sdb/ht_uu.h>
 #include "refsearch.h"
-#include "../util/str_noise.h"
 
 static int cmd_search(void *data, const char *input);
 

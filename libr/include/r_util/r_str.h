@@ -31,6 +31,13 @@ typedef struct {
 	bool weak;
 } RString;
 
+#define R_STR_NOISE_WINDOW 256
+
+typedef struct r_str_noise_t {
+	size_t end;
+	bool noisy;
+} RStrNoise;
+
 // string split using rvec
 typedef struct {
 	ut16 from;
@@ -337,6 +344,10 @@ static inline char *R_STR_NDUP(const char * R_NULLABLE x, int len) {
 R_API bool r_str_endswith(const char *str, const char *needle);
 R_API bool r_str_iendswith(const char *str, const char *needle);
 R_API bool r_str_isnumber(const char *str);
+// Check the window containing offset. Tolerance 0 is strictest, and 100 disables filtering.
+// text_length is the decoded length, or 0 to classify without the long-string exemption.
+// Zero-initialize cache and reuse it for the same buffer, length and tolerance.
+R_API bool r_str_isnoise(const ut8 * R_NONNULL buf, size_t len, size_t offset, size_t text_length, ut8 tolerance, RStrNoise * R_NULLABLE cache);
 R_API const char *r_str_last(const char *in, const char *ch);
 R_API char* r_str_highlight(char *str, const char *word, const char *color, const char *color_reset);
 R_API char *r_qrcode_gen(const ut8 *text, int len, bool utf8, bool inverted);
