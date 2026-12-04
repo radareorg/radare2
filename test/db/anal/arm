@@ -1631,3 +1631,31 @@ EXPECT=<<EOF
 18446744073709551612
 EOF
 RUN
+
+NAME=arm pld from pc points to pc plus 8
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 00f020e304f0dff504f05ff5
+aoj 1 @ 4~{0.ptr}
+aoj 1 @ 8~{0.ptr}
+EOF
+EXPECT=<<EOF
+16
+12
+EOF
+RUN
+
+NAME=thumb pld from pc points to the aligned pc
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 00bf9ff804f01ff804f0
+aoj 1 @ 2~{0.ptr}
+aoj 1 @ 6~{0.ptr}
+EOF
+EXPECT=<<EOF
+8
+4
+EOF
+RUN

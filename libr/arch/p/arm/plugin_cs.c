@@ -5551,7 +5551,7 @@ jmp $$ + 4 + ( [delta] * 2 )
 			int regBase = REGBASE(0);
 			int delta = MEMDISP(0);
 			if (regBase == ARM_REG_PC) {
-				op->ptr = addr + 4 + delta;
+				op->ptr = ((addr + pcdelta) & ~3ULL) + delta;
 			} else {
 				// exotic pld
 			}
