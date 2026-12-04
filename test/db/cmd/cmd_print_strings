@@ -65,6 +65,57 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=bin.str.noise filters short matches in noisy data
+FILE=malloc://336
+CMDS=<<EOF
+e io.va=false
+e search.in=raw
+e search.show=false
+e search.flags=false
+b 256
+woe 0 255 149 1
+w Q7z!\x00 @ 0x40
+w isolated-text-in-noisy-data\x00 @ 0xa0
+w main\x00 @ 0x140
+e bin.str.noise
+e bin.str.noise.level
+izzq
+/zj 4 32
+e bin.str.noise=false
+izzq
+b 16
+/zj 4 32
+e bin.str.noise.level=100
+izzq
+/zj 4 32
+e bin.str.noise.level=0
+b 256
+izzq
+/zj 4 32
+e bin.str.noise.level=100
+e bin.str.noise=true
+/zj 4 32
+EOF
+EXPECT=<<EOF
+true
+50
+0x40 5 4 Q7z!
+0xa0 28 27 isolated-text-in-noisy-data
+0x140 5 4 main
+[{"addr":64,"len":4},{"addr":160,"len":27},{"addr":320,"len":4}]
+0xa0 28 27 isolated-text-in-noisy-data
+0x140 5 4 main
+[{"addr":160,"len":27},{"addr":320,"len":4}]
+0xa0 28 27 isolated-text-in-noisy-data
+[{"addr":160,"len":27}]
+0x40 5 4 Q7z!
+0xa0 28 27 isolated-text-in-noisy-data
+0x140 5 4 main
+[{"addr":64,"len":4},{"addr":160,"len":27},{"addr":320,"len":4}]
+[{"addr":64,"len":4},{"addr":160,"len":27},{"addr":320,"len":4}]
+EOF
+RUN
+
 NAME=psa null byte with odd block size
 FILE=malloc://512
 CMDS=<<EOF

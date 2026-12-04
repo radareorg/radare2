@@ -3504,6 +3504,35 @@ static bool cb_binstralign(void *user, void *data) {
 	return true;
 }
 
+static bool cb_binstrnoise(void *user, void *data) {
+	RCore *core = (RCore *)user;
+	RConfigNode *node = (RConfigNode *)data;
+	const bool noise = node->i_value;
+	if (core->bin && core->bin->options.str_noise != noise) {
+		core->bin->options.str_noise = noise;
+		if (core->bin->options.str_noise_level) {
+			r_bin_reset_strings (core->bin);
+		}
+	}
+	return true;
+}
+
+static bool cb_binstrnoiselevel(void *user, void *data) {
+	RCore *core = (RCore *)user;
+	RConfigNode *node = (RConfigNode *)data;
+	if (node->i_value > 100) {
+		R_LOG_ERROR ("bin.str.noise.level must be between 0 and 100");
+		return false;
+	}
+	if (core->bin && core->bin->options.str_noise_level != node->i_value) {
+		core->bin->options.str_noise_level = node->i_value;
+		if (!core->bin->options.str_noise) {
+			r_bin_reset_strings (core->bin);
+		}
+	}
+	return true;
+}
+
 static bool cb_searchin(void *user, void *data) {
 	RCore *core = (RCore *)user;
 	RConfigNode *node = (RConfigNode *)data;
@@ -4494,6 +4523,8 @@ R_API int r_core_config_init(RCore *core) {
 	SETICB ("bin.maxsymlen", 0, &cb_binmaxsymlen, "maximum length for symbol names");
 	SETICB ("bin.str.min", 0, &cb_binminstr, "minimum string length for r_bin");
 	SETICB ("bin.str.max", 0, &cb_binmaxstr, "maximum string length for r_bin");
+	SETCB ("bin.str.noise", "true", &cb_binstrnoise, "include likely false positives when scanning for strings (iz, izz, /z)");
+	SETICB ("bin.str.noise.level", 50, &cb_binstrnoiselevel, "string noise filtering strength (0-100, used when bin.str.noise=false)");
 	SETICB ("bin.str.align", 0, &cb_binstralign, "only consider strings aligned to this value (0 = disabled)");
 	SETICB ("bin.str.maxbuf", 1024 * 1024 * 10, &cb_binmaxstrbuf, "maximum size of range to load strings from");
 	n = NODECB ("bin.str.enc", "guess", &cb_binstrenc);
