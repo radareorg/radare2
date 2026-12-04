@@ -114,6 +114,7 @@ EXPECT=<<EOF
 [35m[45m__[0m magenta
 [33m[43m__[0m yellow
 [31m[41m__[0m orange
+[33m[43m__[0m brown
 [36m[46m__[0m cyan
 [34m[44m__[0m blue
 [90m[100m__[0m gray
@@ -127,6 +128,21 @@ EXPECT=<<EOF
 [94m[104m__[0m bblue
 [0m[0m__[0m none
 EOF
+RUN
+
+NAME=brown palette foreground and background
+FILE=malloc://512
+CMDS=<<EOF
+ec str brown
+ec widget.sel rgb:123456 brown
+ec*~^ec str
+ec*~^ec widget.sel
+EOF
+EXPECT=<<EOF
+ec str rgb:a52a2a
+ec widget.sel rgb:123456 rgb:a52a2a
+EOF
+EXPECT_ERR=
 RUN
 
 NAME=ecd and eco bright

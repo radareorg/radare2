@@ -5362,6 +5362,7 @@ static void printfcnjson(RCore *core, RAnalFunction *fcn) {
 	unsigned int i;
 	const char *ret_type = sdb_const_getf (a->sdb_types, NULL, "func.%s.ret", realname);
 	const char *argc_str = sdb_const_getf (a->sdb_types, NULL, "func.%s.args", realname);
+	const bool recovered = !ret_type && realname == fcn->name;
 
 	int argc = argc_str? atoi (argc_str): 0;
 
@@ -5391,7 +5392,11 @@ static void printfcnjson(RCore *core, RAnalFunction *fcn) {
 		if (argname) {
 			pj_ks (pj, "name", argname);
 			pj_ks (pj, "type", arg_i);
-			const char *rn = fcncc? r_anal_cc_argloc (a, fcncc, i, 0, -1): NULL;
+			const RAnalVar *var = recovered? r_anal_function_get_var_byname (fcn, argname): NULL;
+			const char *rn = var && var->isarg && var->kind == R_ANAL_VAR_KIND_REG? var->regname: NULL;
+			if (!rn && fcncc) {
+				rn = r_anal_cc_argloc (a, fcncc, i, 0, -1);
+			}
 			if (!rn) {
 				rn = r_reg_alias_getname (a->reg, R_REG_ALIAS_A0 + i);
 			}
@@ -8442,12 +8447,13 @@ static RCoreEsilStepStatus core_esil_step_until_internal(RCore *core, ut64 until
 			r_debug_trace_pc (core->dbg, addr);
 		}
 		const ut64 prev_pc = addr;
+		const int prev_bits = core->anal->config->bits;
 		const bool stepped = core_esil_step_one (core, addr, stepOver, r2wars, first_op);
 		first_op = NULL;
 		steps++;
 		core_esil_sync_legacy_trap (core);
 		addr = r_reg_getv (core->anal->reg, "PC");
-		if (skipself && stepped && addr == prev_pc) {
+		if (skipself && stepped && addr == prev_pc && core->anal->config->bits == prev_bits) {
 			// escape self-loops like the legacy stepper: when the executed
 			// instruction does not advance PC, move to the next one
 			const int size = core_esil_skip_size (core, addr);
@@ -9965,7 +9971,6 @@ static void core_esil_log_step_over_stop(RCore *core, RCoreEsilStepStatus status
 
 static void core_esil_step_over(RCore *core) {
 	const ut64 pc = r_reg_getv (core->anal->reg, "PC");
-	r_core_seek_arch_bits (core, pc);
 	RAnalOp op;
 	const bool decoded = r_core_esil_decode_op (core, &op, pc, NULL);
 	RAnalHint *hint = decoded? r_anal_hint_get (core->anal, pc): NULL;

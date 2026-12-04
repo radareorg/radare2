@@ -222,9 +222,9 @@ aea 1
 EOF
 EXPECT=<<EOF
  I: sp
- A: sp r4 r5 pc
+ A: sp r4 r5 pc tf
  R: sp
- W: r4 r5 pc sp
+ W: r4 r5 pc tf sp
  V: 0 12
 @R: 0x00000000 0x00000004 0x00000008
 EOF

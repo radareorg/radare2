@@ -16,6 +16,13 @@
 #include "arm64_sve.inc.c"
 #include "arm64_crypto.inc.c"
 
+// branch to the code pointer on the stack: bit 0 selects thumb, which M profile cores cannot leave
+static const char *arm_bx(RArchSession *as) {
+	return strstr (r_str_get (as->config->cpu), "cortex")
+		? "DUP,pc,:=,DUP,1,&,?{,16,BITS,1,tf,:=,0xfffffffe,&,pc,:=,}{,7,TRAP,}"
+		: "DUP,pc,:=,DUP,1,&,?{,16,BITS,1,tf,:=,0xfffffffe,&,pc,:=,}{,2,&,?{,0,8,TRAP,},32,BITS,0,tf,:=,}";
+}
+
 static bool esilcb(RArchSession *as, REsil *esil, RArchEsilAction action) {
 	if (!esil) {
 		return false;
@@ -23,7 +30,7 @@ static bool esilcb(RArchSession *as, REsil *esil, RArchEsilAction action) {
 	switch (action) {
 	case R_ARCH_ESIL_ACTION_INIT:
 		if (as->config->bits != 64) {
-			return true;
+			return !esil->reg_if.reg_write || r_esil_reg_write_silent (esil, "tf", as->config->bits == 16);
 		}
 		return r_esil_set_op (esil, "ARM64_SHA256SU0", arm64_sha256su0, 0, 2, R_ESIL_OP_TYPE_CUSTOM | R_ESIL_OP_TYPE_CRYPTO, NULL)
 			&& r_esil_set_op (esil, "ARM64_SHA256SU1", arm64_sha256su1, 0, 3, R_ESIL_OP_TYPE_CUSTOM | R_ESIL_OP_TYPE_CRYPTO, NULL)
@@ -3797,28 +3804,32 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf,
 		break;
 	case ARM_INS_BL:
 	case ARM_INS_BLX:
-#if CS_API_MAJOR > 4
-	case ARM_INS_BLXNS:
-#endif
-		r_strbuf_append (&op->esil, "pc,lr,:=,");
-		/* fallthrough */
 	case ARM_INS_BX:
 #if CS_API_MAJOR > 4
+	case ARM_INS_BLXNS:
 	case ARM_INS_BXNS:
 #endif
 	case ARM_INS_BXJ:
-	case ARM_INS_B:
+	case ARM_INS_B: {
+		const bool direct = ISIMM (0) && insn->id != ARM_INS_BLX;
+		// an immediate blx always changes mode and the ns variants never do
+		int tag = ISIMM (0) && !thumb;
+#if CS_API_MAJOR > 4
+		tag |= insn->id == ARM_INS_BLXNS || insn->id == ARM_INS_BXNS;
+#endif
 		if (ISREG (0) && REGID (0) == ARM_REG_PC) {
-			r_strbuf_appendf (&op->esil, "0x%" PFMT64x ",pc,:=",
-				(ut64)((addr & ~3LL) + pcdelta));
+			r_strbuf_appendf (&op->esil, "0x%" PFMT64x ",", (ut64)((addr & ~3LL) + pcdelta));
 		} else {
-			if (ISIMM (0)) {
-				r_strbuf_appendf (&op->esil, "%s,pc,:=", ARG (0));
-			} else {
-				r_strbuf_appendf (&op->esil, "%d,%s,-,pc,:=", thumb, ARG (0));
-			}
+			// a register target is read before linking
+			r_strbuf_appendf (&op->esil, direct? "%s,": "%s,%d,|,", ARG (0), tag);
 		}
+		const int type = op->type & ~R_ANAL_OP_TYPE_COND;
+		if (type == R_ANAL_OP_TYPE_CALL || type == R_ANAL_OP_TYPE_RCALL) {
+			r_strbuf_append (&op->esil, thumb? "pc,1,|,lr,:=,": "pc,lr,:=,");
+		}
+		r_strbuf_append (&op->esil, direct? "pc,:=": arm_bx (as));
 		break;
+	}
 	case ARM_INS_UDF:
 		r_strbuf_appendf (&op->esil, "%s,TRAP", ARG (0));
 		break;
@@ -4029,19 +4040,19 @@ PUSH { r4, r5, r6, r7, lr }
 			r_strbuf_appendf (&op->esil, "%s,%s,ASR,%s,=", ARG (2), ARG (1), ARG (0));
 		}
 		break;
-	case ARM_INS_POP:
-#if 0
-POP { r4,r5, r6}
-r6,r5,r4,3,sp,[*],12,sp,+=
-#endif
-		for (i = insn->detail->arm.op_count; i > 0; i--) {
+	case ARM_INS_POP: {
+		// pc is loaded last and apart, through the interworking branch
+		const int count = OPCOUNT () - (REGID (OPCOUNT () - 1) == ARM_REG_PC);
+		for (i = count; i > 0; i--) {
 			r_strbuf_appendf (&op->esil, "%s,", REG (i - 1));
 		}
-		r_strbuf_appendf (&op->esil, "%d,sp,[*],",
-			insn->detail->arm.op_count);
-		r_strbuf_appendf (&op->esil, "%d,sp,+=",
-			4 * insn->detail->arm.op_count);
+		r_strbuf_appendf (&op->esil, "%d,sp,[*],", count);
+		if (count < OPCOUNT ()) {
+			r_strbuf_appendf (&op->esil, "%d,sp,+,[4],%s,", 4 * count, arm_bx (as));
+		}
+		r_strbuf_appendf (&op->esil, "%d,sp,+=", 4 * OPCOUNT ());
 		break;
+	}
 	case ARM_INS_LDMDA:
 	case ARM_INS_LDMDB:
 	case ARM_INS_LDM:
@@ -4057,6 +4068,9 @@ r6,r5,r4,3,sp,[*],12,sp,+=
 		if (ISWRITEBACK32 ()) {
 			r_strbuf_appendf (&op->esil, "%d,%s,+=,",
 				direction * (insn->detail->arm.op_count - 1) * 4, ARG (0));
+		}
+		if (!insn->detail->arm.usermode) {
+			r_strbuf_replacef (&op->esil, ",pc,=", ",%s", arm_bx (as));
 		}
 		break;
 	}
@@ -4478,6 +4492,9 @@ r6,r5,r4,3,sp,[*],12,sp,+=
 					}
 				}
 			}
+		}
+		if (insn->id == ARM_INS_LDR && REGID (0) == ARM_REG_PC) {
+			r_strbuf_replacef (&op->esil, ",pc,=", ",%s", arm_bx (as));
 		}
 		break;
 	case ARM_INS_MRS:
