@@ -5209,3 +5209,48 @@ EXPECT=<<EOF
 0x60000010
 EOF
 RUN
+
+NAME=arm ssat and usat clamp, shift and set q
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 1100a7e61100a7e61100a7e61102e8e61100e8e65101bfe6
+aei
+aer qf=0
+aer r1=0x7f
+aes
+aer r0
+aer qf
+aer r1=0x1000
+aes
+aer r0
+aer qf
+aer r1=0xffffff7f
+aes
+aer r0
+aer qf=0
+aer r1=0x10
+aes
+aer r0
+aer qf=0
+aer r1=0xffffffff
+aes
+aer r0
+aer qf=0
+aer r1=0x80000000
+aes
+aer r0
+aer qf
+EOF
+EXPECT=<<EOF
+0x0000007f
+0x00000000
+0x0000007f
+0x00000001
+0xffffff80
+0x000000ff
+0x00000000
+0xe0000000
+0x00000000
+EOF
+RUN

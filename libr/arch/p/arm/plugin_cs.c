@@ -4459,6 +4459,20 @@ PUSH { r4, r5, r6, r7, lr }
 			r_strbuf_replacef (&op->esil, ",pc,=", ",%s", arm_bx (as));
 		}
 		break;
+	case ARM_INS_SSAT:
+	case ARM_INS_USAT:
+		if (OPCOUNT () >= 3 && ISIMM (1) && IMM (1) <= 32) {
+			// out of range when the value biased by the lowest one does not fit in n bits; q records it
+			const bool sign = insn->id == ARM_INS_SSAT;
+			const ut32 n = IMM (1);
+			const ut64 lo = sign? (UT64_MAX << (n - 1)): 0;
+			const ut64 hi = sign? (1ULL << (n - 1)) - 1: (1ULL << n) - 1;
+			char *val = r_str_newf ("32,0xffffffff,%s,&,~", ARG (2));
+			r_strbuf_appendf (&op->esil, "%u,0x%"PFMT64x",%s,-,>>,?{,63,%s,>>,?{,0x%"PFMT64x",}{,0x%"PFMT64x",},%s,=,1,qf,:=,}{,%s,0xffffffff,&,%s,=,}",
+				n, lo, val, val, lo & UT32_MAX, hi, REG (0), val, REG (0));
+			free (val);
+		}
+		break;
 	case ARM_INS_MRS:
 		// the execution state bits (IT, J and T) read as zero
 		if (OPCOUNT () == 2 && ISREG (1) && (REGID (1) == ARM_REG_APSR || REGID (1) == ARM_REG_CPSR)) {
