@@ -260,3 +260,30 @@ EXPECT=<<EOF
 EOF
 EXPECT_ERR=
 RUN
+
+NAME=ENTER and LEAVE use dword frame slots on a 16-bit stack
+FILE=malloc://0x200
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 66c810000266c9
+aei
+ar esp=0x20180
+ar ebp=0x101c0
+wv4 0x1234 @ 0x1bc
+aes
+ar ebp
+ar esp
+p8 12 @ 0x174
+aes
+ar ebp
+ar esp
+EOF
+EXPECT=<<EOF
+0x0002017c
+0x00020164
+7c01020034120000c0010100
+0x000101c0
+0x00020180
+EOF
+EXPECT_ERR=
+RUN

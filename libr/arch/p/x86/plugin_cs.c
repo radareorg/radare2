@@ -5,6 +5,7 @@
 #include <r_lib.h>
 #include <capstone/capstone.h>
 #include <capstone/x86.h>
+#include "stack_esil.inc.c"
 
 // clang-format off
 #define r_anal_value_new() R_NEW0 (RAnalValue)
@@ -649,25 +650,22 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	RAnalValue *val = NULL;
 	const int bits = as->config->bits;
 	int rs = bits / 8;
-	const char *pc, *sp, *bp, *si;
+	const char *pc, *sp, *si;
 	switch (bits) {
 	case 16:
 		pc = "ip";
 		sp = "sp";
-		bp = "bp";
 		si = "si";
 		break;
 	case 32:
 		pc = "eip";
 		sp = "esp";
-		bp = "ebp";
 		si = "esi";
 		break;
 	// case 64:
 	default:
 		pc = "rip";
 		sp = "rsp";
-		bp = "rbp";
 		si = "rsi";
 		break;
 	}
@@ -1715,24 +1713,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 		}
 		break;
 	case X86_INS_ENTER:
-		{
-			// push bp, copy level - 1 frame pointers, push the new frame pointer
-			const ut64 size = INSOP (0).imm & UT16_MAX;
-			const int level = INSOP (1).imm & 0x1f;
-			int i;
-			esilprintf (op, "%s,%d,%s,-,=[%d],%d,%s,-=", bp, rs, sp, rs, rs, sp);
-			if (level > 0) {
-				for (i = 1; i < level; i++) {
-					r_strbuf_appendf (&op->esil, ",%d,%s,-=,%s,[%d],%d,%s,-,=[%d],%d,%s,-=",
-						rs, bp, bp, rs, rs, sp, rs, rs, sp);
-				}
-				r_strbuf_appendf (&op->esil, ",%d,%s,+,%d,%s,-,=[%d],%d,%s,-=,%d,%s,+,%s,=",
-					(level - 1) * rs, sp, rs, sp, rs, rs, sp, level * rs, sp, bp);
-			} else {
-				r_strbuf_appendf (&op->esil, ",%s,%s,=", sp, bp);
-			}
-			r_strbuf_appendf (&op->esil, ",%" PFMT64u ",%s,-=", size, sp);
-		}
+		x86_enter_esil (op, bits, stack_slot_size (insn, bits) * 8, INSOP (0).imm & UT16_MAX, INSOP (1).imm & 0x1f);
 		break;
 	case X86_INS_PUSH:
 		{
@@ -1760,8 +1741,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 		}
 		break;
 	case X86_INS_LEAVE:
-		esilprintf (op, "%s,%s,=,%s,[%d],%s,=,%d,%s,+=",
-			bp, sp, sp, rs, bp, rs, sp);
+		x86_leave_esil (op, bits, stack_slot_size (insn, bits) * 8);
 		break;
 	case X86_INS_POP:
 		{
@@ -4089,7 +4069,7 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 			op->type = R_ANAL_OP_TYPE_UPUSH;
 			op->cycles = CYCLE_REG + CYCLE_MEM;
 			op->stackop = R_ANAL_STACK_INC;
-			op->stackptr = regsz * (level? level + 1: 1) + (INSOP (0).imm & UT16_MAX);
+			op->stackptr = stack_slot_size (insn, bits) * (level + 1) + (INSOP (0).imm & UT16_MAX);
 		}
 		break;
 	case X86_INS_PUSH:
@@ -4126,7 +4106,7 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 	case X86_INS_LEAVE:
 		op->type = R_ANAL_OP_TYPE_POP;
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = -regsz;
+		op->stackptr = -stack_slot_size (insn, bits);
 		break;
 	case X86_INS_POP:
 	case X86_INS_POPF:

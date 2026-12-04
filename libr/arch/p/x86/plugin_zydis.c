@@ -5,6 +5,7 @@
 #include <r_core.h>
 #include <r_lib.h>
 #include "getpc.inc.c"
+#include "stack_esil.inc.c"
 
 #if USE_SYS_ZYDIS
 #include <Zydis/Zydis.h>
@@ -424,28 +425,6 @@ static const char *pc_reg(int bits) {
 		return "eip";
 	default:
 		return "rip";
-	}
-}
-
-static const char *sp_reg(int bits) {
-	switch (bits) {
-	case 16:
-		return "sp";
-	case 32:
-		return "esp";
-	default:
-		return "rsp";
-	}
-}
-
-static const char *bp_reg(int bits) {
-	switch (bits) {
-	case 16:
-		return "bp";
-	case 32:
-		return "ebp";
-	default:
-		return "rbp";
 	}
 }
 
@@ -1812,36 +1791,6 @@ static void set_string_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedIns
 	free (dst);
 }
 
-static void set_enter_esil(RAnalOp *op, const ZydisDecodedInstruction *insn, const ZydisDecodedOperand *ops) {
-	const int slot_size = insn->operand_width / 8;
-	const int level = ops[1].imm.value.u & 0x1f;
-	const char *sp = sp_reg (insn->stack_width);
-	const char *frame_bp = bp_reg (insn->operand_width);
-	const char *frame_sp = sp_reg (insn->operand_width);
-	const char *stack_bp = bp_reg (insn->stack_width);
-	const ut64 stack_mask = UT64_MAX >> (64 - insn->stack_width);
-	const bool snapshot = level > 0;
-	int i;
-	esilprintf (op, "%d,%s,-=,%s,%s,=[%d],%s%s",
-		slot_size, sp, frame_bp, sp, slot_size, frame_sp, snapshot? ",NUM": "");
-	for (i = 1; i < level; i++) {
-		r_strbuf_appendf (&op->esil, ",%d,%s,-,0x%" PFMT64x ",&,[%d]", i * slot_size, stack_bp, stack_mask, slot_size);
-		r_strbuf_appendf (&op->esil, ",%d,%s,-=,%s,=[%d]", slot_size, sp, sp, slot_size);
-	}
-	if (snapshot) {
-		r_strbuf_appendf (&op->esil, ",%d,%s,-=,DUP,%s,=[%d]", slot_size, sp, sp, slot_size);
-	}
-	r_strbuf_appendf (&op->esil, ",%s,=,%" PFMT64u ",%s,-=", frame_bp, ops[0].imm.value.u, sp);
-}
-
-static void set_leave_esil(RAnalOp *op, const ZydisDecodedInstruction *insn) {
-	const int slot_size = insn->operand_width / 8;
-	const char *sp = sp_reg (insn->stack_width);
-	const char *stack_bp = bp_reg (insn->stack_width);
-	const char *frame_bp = bp_reg (insn->operand_width);
-	esilprintf (op, "%s,%s,=,%s,[%d],%s,=,%d,%s,+=", stack_bp, sp, sp, slot_size, frame_bp, slot_size, sp);
-}
-
 static void anop_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedInstruction *insn, const ZydisDecodedOperand *ops) {
 	const ZydisDecodedOperand *op0 = visible_op (insn, ops, 0);
 	const ZydisDecodedOperand *op1 = visible_op (insn, ops, 1);
@@ -2175,10 +2124,10 @@ static void anop_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedInstructi
 		}
 		break;
 	case ZYDIS_MNEMONIC_ENTER:
-		set_enter_esil (op, insn, ops);
+		x86_enter_esil (op, insn->stack_width, insn->operand_width, ops[0].imm.value.u, ops[1].imm.value.u & 0x1f);
 		break;
 	case ZYDIS_MNEMONIC_LEAVE:
-		set_leave_esil (op, insn);
+		x86_leave_esil (op, insn->stack_width, insn->operand_width);
 		break;
 	case ZYDIS_MNEMONIC_CALL:
 		if (bits == 32 && op0 && op0->type == ZYDIS_OPERAND_TYPE_IMMEDIATE) {
