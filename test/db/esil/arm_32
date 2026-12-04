@@ -4922,3 +4922,39 @@ EXPECT=<<EOF
 0x000002f8
 EOF
 RUN
+
+NAME=arm ldrb handles pc, subtracted and written back indexes
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 020051e70200d1e60201f1e70400dfe5
+wx 4142 @ 0x18
+wx 42 @ 0x14
+wx 11 @ 0x1fc
+wx 22 @ 0x204
+wx 33 @ 0x200
+wx 44 @ 0x208
+aei
+aer r1=0x200
+aer r2=4
+aes
+aer r0
+aes
+aer r0
+aer r1
+aer r2=1
+aes
+aer r0
+aer r1
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x00000011
+0x00000033
+0x00000204
+0x00000044
+0x00000208
+0x00000041
+EOF
+RUN

@@ -2232,3 +2232,32 @@ EXPECT=<<EOF
 0x44332211
 EOF
 RUN
+
+NAME=thumb ldrb handles aligned literals, writeback and shifted indexes
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 11f8040d11f8220000bf9ff80400
+wx 41 @ 0x10
+wx 42 @ 0x12
+wx 11 @ 0x1fc
+wx 44 @ 0x200
+aei
+aer r1=0x200
+aer r2=1
+aes
+aer r0
+aer r1
+aes
+aer r0
+aes
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x00000011
+0x000001fc
+0x00000044
+0x00000041
+EOF
+RUN

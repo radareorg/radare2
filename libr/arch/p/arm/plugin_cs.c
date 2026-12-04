@@ -4471,27 +4471,6 @@ PUSH { r4, r5, r6, r7, lr }
 			}
 		}
 		break;
-	case ARM_INS_LDRB:
-		if (ISMEM(1) && LSHIFT2(1)) {
-			r_strbuf_appendf (&op->esil, "%s,%d,%s,<<,+,0xffffffff,&,[1],%s,=",
-				MEMBASE (1), LSHIFT2 (1), MEMINDEX (1), REG (0));
-		} else if (HASMEMINDEX (1)) {
-			r_strbuf_appendf (&op->esil, "%s,%s,+,0xffffffff,&,[1],%s,=",
-				MEMINDEX (1), MEMBASE (1), REG (0));
-		} else {
-			r_strbuf_appendf (&op->esil, "%s,%d,+,[1],%s,=",
-				MEMBASE (1), MEMDISP (1), REG (0));
-		}
-		if (ISWRITEBACK32 ()) {
-			if (ISIMM(2)) {
-				r_strbuf_appendf (&op->esil, ",%s,%d,+,%s,=",
-					MEMBASE (1), IMM (2), MEMBASE (1));
-			} else {
-				r_strbuf_appendf (&op->esil, ",%s,%d,+,%s,=",
-					MEMBASE (1), MEMDISP (1), MEMBASE (1));
-			}
-		}
-		break;
 	case ARM_INS_SXTB:
 	case ARM_INS_SXTH:
 		r_strbuf_appendf (&op->esil, "%d,%s,~,%s,=",
@@ -4505,6 +4484,7 @@ PUSH { r4, r5, r6, r7, lr }
 	case ARM_INS_LDRHT:
 	case ARM_INS_LDRH:
 	case ARM_INS_LDRT:
+	case ARM_INS_LDRB:
 	case ARM_INS_LDRBT:
 	case ARM_INS_LDRSB:
 	case ARM_INS_LDRSBT:
@@ -4528,6 +4508,7 @@ PUSH { r4, r5, r6, r7, lr }
 			ldext = "8,SWAP,~";
 			ldsz = 1;
 			break;
+		case ARM_INS_LDRB:
 		case ARM_INS_LDRBT:
 		case ARM_INS_LDREXB:
 			ldext = "0xff,&";
