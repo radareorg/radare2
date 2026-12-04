@@ -5254,3 +5254,40 @@ EXPECT=<<EOF
 0x00000000
 EOF
 RUN
+
+NAME=arm halfword multiplies pick the halves and set q on overflow
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx c10260e1a10260e1e10260e1e13200e1e10220e1813220e1
+aei
+aer r1=0x0003fffe
+aer r2=0xffff0005
+aer r3=0x7fffffff
+aer qf=0
+aes
+aer r0
+aes
+aer r0
+aes
+aer r0
+aes
+aer r0
+aer qf
+aes
+aer r0
+aes
+aer r0
+aer qf
+EOF
+EXPECT=<<EOF
+0x00000002
+0x0000000f
+0xfffffffd
+0x7ffffffc
+0x00000000
+0xfffffffc
+0x80000012
+0x00000001
+EOF
+RUN

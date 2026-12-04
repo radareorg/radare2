@@ -3913,6 +3913,44 @@ static void arm32_mem_writeback(RArchSession *as, RStrBuf *sb, csh *handle, cs_i
 	r_strbuf_appendf (sb, ",%s,=", base);
 }
 
+// smulxy, smlaxy, smulwy and smlawy: halfword multiplies, the accumulating ones set q on overflow
+static void arm32_halfmul(RAnalOp *op, csh *handle, cs_insn *insn) {
+	const char *n_top, *m_top;
+	bool wide = false;
+	bool acc = false;
+	switch (insn->id) {
+	case ARM_INS_SMULBB: n_top = ""; m_top = ""; break;
+	case ARM_INS_SMULBT: n_top = ""; m_top = "16,"; break;
+	case ARM_INS_SMULTB: n_top = "16,"; m_top = ""; break;
+	case ARM_INS_SMULTT: n_top = "16,"; m_top = "16,"; break;
+	case ARM_INS_SMLABB: n_top = ""; m_top = ""; acc = true; break;
+	case ARM_INS_SMLABT: n_top = ""; m_top = "16,"; acc = true; break;
+	case ARM_INS_SMLATB: n_top = "16,"; m_top = ""; acc = true; break;
+	case ARM_INS_SMLATT: n_top = "16,"; m_top = "16,"; acc = true; break;
+	case ARM_INS_SMULWB: n_top = ""; m_top = ""; wide = true; break;
+	case ARM_INS_SMULWT: n_top = ""; m_top = "16,"; wide = true; break;
+	case ARM_INS_SMLAWB: n_top = ""; m_top = ""; wide = true; acc = true; break;
+	default: n_top = ""; m_top = "16,"; wide = true; acc = true; break;
+	}
+	RStrBuf *val = r_strbuf_new ("");
+	r_strbuf_appendf (val, "16,0xffff,%s%s%s,&,~,", m_top, REG (2), *m_top? ",>>": "");
+	if (wide) {
+		// the top 32 bits of the 48-bit product
+		r_strbuf_appendf (val, "32,%s,~,*,16,SWAP,>>,0xffffffff,&,32,SWAP,~", REG (1));
+	} else {
+		r_strbuf_appendf (val, "16,0xffff,%s%s%s,&,~,*", n_top, REG (1), *n_top? ",>>": "");
+	}
+	if (acc) {
+		r_strbuf_appendf (val, ",32,%s,~,+", REG (3));
+	}
+	const char *v = r_strbuf_get (val);
+	if (acc) {
+		r_strbuf_appendf (&op->esil, "32,0x80000000,%s,+,>>,?{,1,qf,:=,},", v);
+	}
+	r_strbuf_appendf (&op->esil, "%s,0xffffffff,&,%s,=", v, REG (0));
+	r_strbuf_free (val);
+}
+
 static int arm_memref_size(RAnalOp *op, cs_insn *insn, int x, int bits);
 
 static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len, csh *handle, cs_insn *insn, bool thumb) {
@@ -4458,6 +4496,20 @@ PUSH { r4, r5, r6, r7, lr }
 		if (insn->id == ARM_INS_LDR && REGID (0) == ARM_REG_PC) {
 			r_strbuf_replacef (&op->esil, ",pc,=", ",%s", arm_bx (as));
 		}
+		break;
+	case ARM_INS_SMULBB:
+	case ARM_INS_SMULBT:
+	case ARM_INS_SMULTB:
+	case ARM_INS_SMULTT:
+	case ARM_INS_SMLABB:
+	case ARM_INS_SMLABT:
+	case ARM_INS_SMLATB:
+	case ARM_INS_SMLATT:
+	case ARM_INS_SMULWB:
+	case ARM_INS_SMULWT:
+	case ARM_INS_SMLAWB:
+	case ARM_INS_SMLAWT:
+		arm32_halfmul (op, handle, insn);
 		break;
 	case ARM_INS_SSAT:
 	case ARM_INS_USAT:
@@ -5526,6 +5578,18 @@ jmp $$ + 4 + ( [delta] * 2 )
 	case ARM_INS_SMMLAR:
 	case ARM_INS_SMMLS:
 	case ARM_INS_SMMLSR:
+	case ARM_INS_SMULBB:
+	case ARM_INS_SMULBT:
+	case ARM_INS_SMULTB:
+	case ARM_INS_SMULTT:
+	case ARM_INS_SMLABB:
+	case ARM_INS_SMLABT:
+	case ARM_INS_SMLATB:
+	case ARM_INS_SMLATT:
+	case ARM_INS_SMULWB:
+	case ARM_INS_SMULWT:
+	case ARM_INS_SMLAWB:
+	case ARM_INS_SMLAWT:
 		op->type = R_ANAL_OP_TYPE_MUL;
 		break;
 	case ARM_INS_IT:

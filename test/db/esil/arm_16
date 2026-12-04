@@ -2553,3 +2553,40 @@ EXPECT=<<EOF
 0x00000000
 EOF
 RUN
+
+NAME=thumb halfword multiplies pick the halves and set q on overflow
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 11fb12f011fb22f011fb32f011fb323031fb12f031fb0230
+aei
+aer r1=0x0003fffe
+aer r2=0xffff0005
+aer r3=0x7fffffff
+aer qf=0
+aes
+aer r0
+aes
+aer r0
+aes
+aer r0
+aes
+aer r0
+aer qf
+aes
+aer r0
+aes
+aer r0
+aer qf
+EOF
+EXPECT=<<EOF
+0x00000002
+0x0000000f
+0xfffffffd
+0x7ffffffc
+0x00000000
+0xfffffffc
+0x80000012
+0x00000001
+EOF
+RUN
