@@ -3904,9 +3904,9 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf,
 			if (OPCOUNT () == 2 && ISSHIFTED (1)) {
 				r_strbuf_appendf (&op->esil, "%s,%u,32,-,0x1,<<,&,!,!,cf,:=,", REG (1), LSHIFT2 (1));
 			} else if (OPCOUNT () == 2) {
-				r_strbuf_appendf (&op->esil, "%s,!,!,?{,%s,32,-,%s,>>,cf,:=,},", ARG (1), ARG (1), ARG (0));
+				r_strbuf_appendf (&op->esil, "%s,!,!,?{,%s,32,-,%s,>>,1,&,cf,:=,},", ARG (1), ARG (1), ARG (0));
 			} else {
-				r_strbuf_appendf (&op->esil, "%s,!,!,?{,%s,32,-,%s,>>,cf,:=,},", ARG (2), ARG (2), ARG (1));
+				r_strbuf_appendf (&op->esil, "%s,!,!,?{,%s,32,-,%s,>>,1,&,cf,:=,},", ARG (2), ARG (2), ARG (1));
 			}
 		}
 		MATH32 ("<<");

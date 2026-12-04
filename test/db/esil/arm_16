@@ -2025,3 +2025,27 @@ EXPECT_ERR=<<EOF
 ERROR: ESIL stopped at 0x00000000: invalid instruction (invalid)
 EOF
 RUN
+
+NAME=thumb lsls by immediate takes a single carry bit
+FILE=malloc://0x200
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 0801
+aei
+aer r1=0x20000000
+aer cf=1
+aes
+aer r0
+aer cf
+aer PC=0
+aer r1=0x10000000
+aer cf=0
+aes
+aer cf
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000000
+0x00000001
+EOF
+RUN
