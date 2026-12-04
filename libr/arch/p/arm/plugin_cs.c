@@ -3964,6 +3964,57 @@ static int arm32_vfp_bits(cs_insn *insn) {
 	return bits;
 }
 
+// scalar vcvt between integers, fixed point and floats; the float to integer forms saturate,
+// rounding toward zero or, for vcvtr, to nearest
+static void arm32_vcvt(RAnalOp *op, csh *handle, cs_insn *insn) {
+	int to = 0, from = 0; // float widths, 0 for the integer side
+	bool sign = false;
+	switch (insn->detail->arm.vector_data) {
+	case ARM_VECTORDATA_F64F32: to = 64; from = 32; break;
+	case ARM_VECTORDATA_F32F64: to = 32; from = 64; break;
+	case ARM_VECTORDATA_F32S32: to = 32; sign = true; break;
+	case ARM_VECTORDATA_F32U32: to = 32; break;
+	case ARM_VECTORDATA_F64S32: to = 64; sign = true; break;
+	case ARM_VECTORDATA_F64U32: to = 64; break;
+	case ARM_VECTORDATA_S32F32: from = 32; sign = true; break;
+	case ARM_VECTORDATA_U32F32: from = 32; break;
+	case ARM_VECTORDATA_S32F64: from = 64; sign = true; break;
+	case ARM_VECTORDATA_U32F64: from = 64; break;
+	default:
+		return;
+	}
+	if (!ISREG (0) || !ISREG (1) || !arm32_vfp_reg (insn, 0, to? to: 32) || !arm32_vfp_reg (insn, 1, from? from: 32)) {
+		return;
+	}
+	// a third operand gives the fraction bits of a fixed point integer side
+	const int fbits = (OPCOUNT () > 2 && ISIMM (2))? IMM (2): 0;
+	const ut64 scale = ((ut64)1023 + fbits) << 52;
+	RStrBuf *sb = &op->esil;
+	if (to && from) {
+		r_strbuf_appendf (sb, "%d,%d,%s,F2D,D2F,%s,=", to, from, REG (1), REG (0));
+	} else if (to) {
+		r_strbuf_appendf (sb, "%d,", to);
+		if (sign) {
+			r_strbuf_appendf (sb, "32,%s,~,I2D", REG (1));
+		} else {
+			r_strbuf_appendf (sb, "%s,U2D", REG (1));
+		}
+		if (fbits) {
+			r_strbuf_appendf (sb, ",0x%"PFMT64x",SWAP,F/", scale);
+		}
+		r_strbuf_appendf (sb, ",D2F,%s,=", REG (0));
+	} else {
+		r_strbuf_appendf (sb, "%d,%s,F2D", from, REG (1));
+		if (fbits) {
+			r_strbuf_appendf (sb, ",0x%"PFMT64x",F*", scale);
+		}
+		if (insn->id == ARM_INS_VCVTR) {
+			r_strbuf_append (sb, ",ROUND");
+		}
+		r_strbuf_appendf (sb, ",32,D2%cS,0xffffffff,&,%s,=", sign? 'I': 'U', REG (0));
+	}
+}
+
 static int arm_memref_size(RAnalOp *op, cs_insn *insn, int x, int bits);
 
 static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len, csh *handle, cs_insn *insn, bool thumb) {
@@ -4043,6 +4094,10 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf,
 				r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,=", value.u64, REG (0));
 			}
 		}
+		break;
+	case ARM_INS_VCVT:
+	case ARM_INS_VCVTR:
+		arm32_vcvt (op, handle, insn);
 		break;
 	case ARM_INS_VNEG:
 	case ARM_INS_VABS:

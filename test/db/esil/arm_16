@@ -2723,3 +2723,38 @@ EXPECT=<<EOF
 0x40000000
 EOF
 RUN
+
+NAME=thumb vcvt converts, rounds and saturates
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx b8eee00abdeee11abdee622abceee33ab7eec54abeeec86a
+aei
+aer s1=0xfffffffd
+aer s3=0xc0600000
+aer s5=0x40300000
+aer s7=0xc0600000
+aer s10=0x3f800000
+aer s12=0x3fc00000
+aes
+aer s0
+aes
+aer s2
+aes
+aer s4
+aes
+aer s6
+aes
+aer d4
+aes
+aer s12
+EOF
+EXPECT=<<EOF
+0xc0400000
+0xfffffffd
+0x00000003
+0x00000000
+0x3ff0000000000000
+0x00018000
+EOF
+RUN
