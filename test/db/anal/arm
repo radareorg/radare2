@@ -1603,3 +1603,31 @@ add
 add
 EOF
 RUN
+
+NAME=arm post-indexed str moves the stack by the signed offset
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 04000de404008de4
+aoj 1 @ 0~{0.stackptr}
+aoj 1 @ 4~{0.stackptr}
+EOF
+EXPECT=<<EOF
+4
+18446744073709551612
+EOF
+RUN
+
+NAME=thumb post-indexed str moves the stack by the signed offset
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 4df804094df8040b
+aoj 1 @ 0~{0.stackptr}
+aoj 1 @ 4~{0.stackptr}
+EOF
+EXPECT=<<EOF
+4
+18446744073709551612
+EOF
+RUN

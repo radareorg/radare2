@@ -5458,8 +5458,10 @@ static void sp_writeback32(RAnalOp *op, cs_insn *insn) {
 		}
 	} else if (ISPOSTINDEX32 ()) {
 		if (REGBASE (last - 1) == ARM_REG_SP && ISIMM (last)) {
+			// capstone gives either a negative immediate or a positive one flagged as subtracted
+			const st64 imm = (int)INSOP (last).imm;
 			op->stackop = R_ANAL_STACK_INC;
-			op->stackptr = -(st64)insn->detail->arm.operands[last].imm;
+			op->stackptr = (ISMEMINDEXSUB (last) && imm > 0)? imm: -imm;
 		}
 	}
 }
