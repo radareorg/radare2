@@ -2708,7 +2708,7 @@ static int cmd_open(void *data, const char *input) {
 		break;
 	case 'u': { // "ou"
 		core->switch_file_view = 0;
-		int num = atoi (input + 2);
+		int num = input[1]? atoi (input + 2): 0;
 
 		r_io_use_fd (core->io, num);
 		RBinFile *bf = r_bin_file_find_by_fd (core->bin, num);

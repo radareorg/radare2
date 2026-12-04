@@ -498,3 +498,26 @@ EXPECT=<<EOF
 3   ---------- ---------- GLOBAL OBJ  4        _common_var
 EOF
 RUN
+
+NAME=Mach-O bind repeat count is bounded by the file-backed segment
+FILE=bins/mach0/bind-repeat-vmsize
+CMDS=<<EOF
+ir~?
+EOF
+EXPECT=<<EOF
+2
+EOF
+RUN
+
+NAME=Mach-O bind repeat within the file-backed segment
+FILE=bins/mach0/bind-repeat-vmsize-ok
+CMDS=<<EOF
+ir~SET_64
+EOF
+EXPECT=<<EOF
+0x00002010 0x00001010 SET_64 192   x
+0x00002018 0x00001018 SET_64 192   x
+0x00002020 0x00001020 SET_64 192   x
+0x00002028 0x00001028 SET_64 192   x
+EOF
+RUN

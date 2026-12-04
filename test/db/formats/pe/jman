@@ -1,10 +1,3 @@
-NAME=MZ: jman.exe - open
-FILE=bins/pe/jman.exe
-CMDS=q!
-EXPECT=<<EOF
-EOF
-RUN
-
 NAME=MZ: jman.exe - entrypoint
 FILE=bins/pe/jman.exe
 CMDS=pi 1

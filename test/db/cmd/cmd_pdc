@@ -1290,19 +1290,27 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=pdc structured renders each jump table case with its own body
+NAME=pdc jump-table bodies and adjacent case ranges
 FILE=bins/elf/ls
 CMDS=<<EOF
 e pdc.optimize=false
 aaa
+?e Case with its own body
 s 0x145b0
 pdc~switch (r12),case 0:,abort,break
+
+?e Adjacent cases sharing one target
+s 0x5c40
+pdc~case 48...55:,loc_0x00005d48:
 EOF
 EXPECT=<<EOF
+Case with its own body
         switch (r12) { // jump table of 10 cases at 0x0001bca4
             case 0: // 0x00004056
                 abort ()
                 break;
+Adjacent cases sharing one target
+                                    case 48...55: // '0'..'7' 0x00005d48
 EOF
 RUN
 
@@ -1495,38 +1503,43 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=pdc structured renders a repeated case target once and jumps to it
+NAME=pdc structured jump-table cases, shared targets and dispatcher state
 FILE=bins/elf/ls
 ARGS=-e pdc.structured=1
 CMDS=<<EOF
 e pdc.optimize=false
 aaa
+?e Repeated case target
 s 0x5c40
 pdc~case 88:,loc_0x00005d80:,case 120:,goto loc_0x00005d80
-EOF
-EXPECT=<<EOF
-                                    case 88: // 'X' 0x00005d80
-                                        loc_0x00005d80:
-                                    case 120: // 'x' 0x00005d80
-                                        goto loc_0x00005d80;
-EOF
-RUN
 
-NAME=pdc structured strips a flag-named own edge instead of rendering it twice
-FILE=bins/elf/ls
-ARGS=-e pdc.structured=1
-CMDS=<<EOF
-e pdc.optimize=false
-aaa
+?e Switch emitted once without an edge to its own case
 s 0x5c40
 pdc~goto case.~?
 pdc~switch (cl)~?
 pdc~if (((unsigned) v) <= 0) {~?
+
+?e Registers inherited from the dispatcher
+s 0x145b0
+pdc~rdx = rax
 EOF
 EXPECT=<<EOF
+Repeated case target
+                                    case 88: // 'X' 0x00005d80
+                                        loc_0x00005d80:
+                                    case 120: // 'x' 0x00005d80
+                                        goto loc_0x00005d80;
+Switch emitted once without an edge to its own case
 0
 1
 2
+Registers inherited from the dispatcher
+                rdx = rax     // case.0x14659.0
+                rdx = rax     // case.0x14659.0
+                rdx = rax     // case.0x14659.0
+                rdx = rax     // case.0x14659.0
+                rdx = rax     // case.0x14659.0
+        rdx = rax
 EOF
 RUN
 
@@ -1544,19 +1557,6 @@ EXPECT=<<EOF
             eax += 1
                 continue;
             break;
-EOF
-RUN
-
-NAME=pdc structured labels no arm for an adjacent only case run
-FILE=bins/elf/ls
-CMDS=<<EOF
-e pdc.optimize=false
-aaa
-s 0x5c40
-pdc~case 48...55:,loc_0x00005d48:
-EOF
-EXPECT=<<EOF
-                                    case 48...55: // '0'..'7' 0x00005d48
 EOF
 RUN
 
@@ -2169,25 +2169,6 @@ EXPECT=<<EOF
  0x000017d8 |         rax = qword [rbp - 0x58]
 1
 EOF
-RUN
-
-NAME=pdc seeds jump table cases from the dispatcher state
-FILE=bins/elf/ls
-ARGS=-e pdc.structured=1
-CMDS=<<EOF2
-e pdc.optimize=false
-aaa
-s 0x145b0
-pdc~rdx = rax
-EOF2
-EXPECT=<<EOF2
-                rdx = rax     // case.0x14659.0
-                rdx = rax     // case.0x14659.0
-                rdx = rax     // case.0x14659.0
-                rdx = rax     // case.0x14659.0
-                rdx = rax     // case.0x14659.0
-        rdx = rax
-EOF2
 RUN
 
 NAME=pdc disassembles the bytes an emulated store overwrote

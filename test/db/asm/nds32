@@ -1,2 +1,5 @@
 d "fs2cmp? fs16, fs0, fs2" 6b000b14
 d "mfusr a2, ?" 422f8c20
+ad "ex9.it 0" dd40
+ad "ex9.it 5" dd45
+ad "ex9.it 273" eb11

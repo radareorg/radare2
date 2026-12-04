@@ -15,3 +15,19 @@ EXPECT=<<EOF
 void
 EOF
 RUN
+
+NAME=afsj preserves sparse recovered Thumb argument registers
+FILE=malloc://16
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 087818707047
+af copy_byte
+afsj
+afs void copy_byte(int arg1, int arg2)
+afsj
+EOF
+EXPECT=<<EOF
+{"name":"copy_byte","noreturn":false,"ret":null,"callconv":"arm16","argc":2,"args":[{"name":"arg1","type":"int32_t","cc":"r1"},{"name":"arg2","type":"int32_t","cc":"r3"}]}
+{"name":"copy_byte","noreturn":false,"ret":"void","callconv":"arm16","argc":2,"args":[{"name":"arg1","type":"int","cc":"r0"},{"name":"arg2","type":"int","cc":"r1"}]}
+EOF
+RUN

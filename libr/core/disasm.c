@@ -9,6 +9,8 @@
 #define HASRETRY 1
 #define HAVE_LOCALS 1
 #define DEFAULT_NARGS 4
+// max bytes of referenced text shown as a comment, as pd shows with the default block size
+#define DS_PTR_STRLEN 512
 #define FLAG_PREFIX ";-- "
 
 #define COLOR(ds, field)       ((ds)->show_color? (ds)->field: "")
@@ -348,7 +350,7 @@ typedef struct r_disasm_state_t {
 	ut64 min_ref_addr;
 
 	PJ *pj; // not null if printing json
-	int buf_line_begin;
+	size_t buf_line_begin;
 	const char *strip;
 	int maxflags;
 	int asm_types;
@@ -5520,6 +5522,8 @@ static void ds_print_ptr(RDisasmState *ds, int len, int idx) {
 		/* do nothing */
 	} else if (((st64)p) > 0 || ((st64)refaddr) > 0) {
 		const char *kind;
+		// len is the size of the disassembled range, not of the referenced string
+		len = R_MIN (len, DS_PTR_STRLEN);
 		char *msg = calloc (sizeof (char), len);
 		ut64 last_flag_addr = UT64_MAX;
 		if (((st64)p) > 0) {
@@ -5923,7 +5927,7 @@ static bool myregread(REsil *esil, const char *name, ut64 *res, int *size) {
 static char *ds_getstring(RDisasmState *ds, const char *str, int len, const char **prefix) {
 	char *escstr = NULL;
 	*prefix = "";
-	const char *strconv = r_config_get (ds->core->config, "scr.strconv");
+	const char *strconv = r_config_get (ds->core->config, "scr.str.conv");
 	if (R_STR_ISNOTEMPTY (strconv)) {
 		if (strstr (strconv, "esc")) {
 			escstr = ds_esc_str (ds, str, (int)len, prefix, false);
@@ -6291,7 +6295,7 @@ static void print_fcn_arg(RCore *core, int nth, const RAnalFuncArg *arg, int asm
 		char *res = NULL;
 		char *safe_name = r_str_sanitize_r2 (arg->name);
 		const bool is_z = !strcmp (fmt, "z");
-		const char *strconv = is_z ? r_config_get (core->config, "scr.strconv") : NULL;
+		const char *strconv = is_z ? r_config_get (core->config, "scr.str.conv") : NULL;
 		if (is_z && strconv && strstr (strconv, "raw")) { // TODO. raw or none?
 			// dupe from ds_getstring
 			char *s = r_core_cmd_strf (core, "prz@0x%08"PFMT64x, addr);

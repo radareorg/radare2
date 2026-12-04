@@ -24,6 +24,35 @@ axd 0x20000 0x3ffe
 EOF
 RUN
 
+NAME=aar skips fill bytes and resumes searching for references
+FILE=malloc://0x9000
+ARGS=-a 6502
+CMDS=<<EOF
+wx 4c1000
+wx 4c1000 @ 0x8010
+aar
+axtq @ 0x10
+ax-*
+b 0x6000
+wX ff @ 0x2000
+aar
+axtq @ 0x10
+ax-*
+b 0x1000
+wX ff @ 0x8000
+aar
+axtq @ 0x10
+EOF
+EXPECT=<<EOF
+0x0
+0x8010
+0x0
+0x8010
+0x0
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=aarr filters non-executable references in a binary with a known architecture
 FILE=bins/elf/analysis/x86-helloworld-gcc
 CMDS=<<EOF

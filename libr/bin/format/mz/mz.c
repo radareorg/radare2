@@ -297,6 +297,7 @@ static bool r_bin_mz_init(struct r_bin_mz_obj_t *bin) {
 	bin->kv = sdb_new0 ();
 	if (!r_bin_mz_init_hdr (bin)) {
 		R_LOG_WARN ("File is not MZ");
+		sdb_free (bin->kv);
 		return false;
 	}
 	return true;

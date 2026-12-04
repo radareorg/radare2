@@ -721,6 +721,26 @@ ERROR: Parse error @ line 3 (Invalid size)
 EOF
 RUN
 
+NAME=arp rejects register names that .ar* would run as commands
+FILE=-
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+arp scripts/badrp_name.r2
+arp scripts/badrp_alias.r2
+ar*
+.ar*
+EOF
+EXPECT=<<EOF
+fs+registers
+fs-
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Parse error @ line 3 (Invalid register name)
+ERROR: Parse error @ line 1 (Invalid register name)
+EOF
+RUN
+
 NAME=ar prints a 512-bit register
 FILE=malloc://64
 CMDS=<<EOF

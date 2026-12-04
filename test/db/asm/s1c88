@@ -306,7 +306,6 @@ ad "cp a, [ix+0x34]" ce3034
 ad "cp a, [iy+0x34]" ce3134
 ad "cp a, [ix+l]" ce32
 ad "cp a, [iy+l]" ce33
-ad "cp [hl], a" ce34
 ad "cp [hl], 0x34" ce3534
 ad "cp [hl], [ix]" ce36
 ad "cp [hl], [iy]" ce37

@@ -1,0 +1,29 @@
+NAME=bfdbg open file ending inside the vm input window
+FILE=bfdbg://bins/elf/libarm64.so
+CMDS=<<EOF
+e io.va=false
+p8 4 @ 0
+p8 16 @ 0x10740
+EOF
+EXPECT=<<EOF
+7f454c46
+00000000000000000000000000000000
+EOF
+RUN
+
+NAME=bfdbg read and write the vm input window
+FILE=bfdbg://bins/elf/libarm64.so
+ARGS=-n -w
+CMDS=<<EOF
+wx 4242 @ 0x10002
+p8 4 @ 0x10001
+p8 16 @ 0x10700
+b 1
+p8 1 @ 0x10003
+EOF
+EXPECT=<<EOF
+00424200
+00000000000000000000000000000000
+42
+EOF
+RUN

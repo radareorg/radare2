@@ -998,7 +998,7 @@ aer lr
 aer pc
 EOF
 EXPECT=<<EOF
-0x00000004
+0x00000005
 0x00000008
 EOF
 RUN
@@ -1709,5 +1709,241 @@ ar cpsr
 EOF
 EXPECT=<<EOF
 0x90000000
+EOF
+RUN
+
+
+NAME=bxns keeps the thumb decoder for both target tag values
+FILE=malloc://0x200
+CMDS=<<EOF
+e io.cache=true
+e asm.arch=arm
+e asm.bits=16
+wx 0447
+wx 0721 @ 0x40
+aei
+aeim
+aeip
+aer r0=0x41
+aes
+aer pc
+aes
+aer r1
+aer pc=0
+aer r0=0x40
+aes
+aer pc
+aer tf
+e asm.bits
+EOF
+EXPECT=<<EOF
+0x00000040
+0x00000007
+0x00000040
+0x00000001
+16
+EOF
+RUN
+
+NAME=blxns r0 emulation
+FILE=malloc://0x200
+CMDS=<<EOF
+e io.cache=true
+e asm.arch=arm
+e asm.bits=16
+wx 8447
+aei
+aeim
+aeip
+aer r0=0x41
+aes
+aer pc
+aer lr
+EOF
+EXPECT=<<EOF
+0x00000040
+0x00000003
+EOF
+RUN
+
+NAME=thumb blx reg and bx lr return after the call
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=16
+wx 98470120 @ 0
+wx 7047 @ 0x10
+aei
+aeim
+aer r3=0x11
+aer pc=0
+aes
+aer lr
+aer pc
+aes
+aer pc
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x00000003
+0x00000010
+0x00000002
+0x00000001
+EOF
+RUN
+
+NAME=thumb bl keeps the thumb bit through push lr and pop pc
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=16
+wx 00b500f001f800bd7047 @ 0x10
+aei
+aer sp=0x100
+aer lr=0x41
+aer pc=0x10
+aes
+aes
+aer lr
+aer pc
+aes
+aer pc
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000017
+0x00000018
+0x00000016
+0x00000040
+EOF
+RUN
+
+NAME=thumb bx to an even register does not step back
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=16
+wx 1847
+aei
+aer r3=0x10
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000010
+EOF
+RUN
+
+NAME=thumb clears the tag with bics and blx lr uses the old lr
+FILE=malloc://0x100
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 012188438646f0470923
+wx 0720a0e31eff2fe1 @ 0x20
+aei
+aer r0=0x21
+aer tf
+aes
+aes
+aes
+aer lr
+aes
+aer pc
+aer lr
+aer tf
+e asm.bits
+aes
+aer r2
+aes
+aer pc
+aer tf
+e asm.bits
+aes
+aer r3
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000020
+0x00000020
+0x00000009
+0x00000000
+32
+0x00000007
+0x00000008
+0x00000001
+16
+0x00000009
+EOF
+RUN
+
+NAME=thumb immediate blx toggles mode even with a clear target bit
+FILE=malloc://0x100
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 00f006e80121
+wx 0700a0e31eff2fe1 @ 0x10
+aei
+aes
+aer pc
+aer lr
+aer tf
+e asm.bits
+aes
+aer r0
+aes
+aer pc
+aer tf
+e asm.bits
+aes
+aer r1
+EOF
+EXPECT=<<EOF
+0x00000010
+0x00000005
+0x00000000
+32
+0x00000007
+0x00000004
+0x00000001
+16
+0x00000001
+EOF
+RUN
+
+NAME=thumb only cortex rejects bx with the thumb bit clear
+FILE=malloc://0x100
+ARGS=-a arm -b 16 -e asm.cpu=cortex
+CMDS=<<EOF
+e esil.breakoninvalid=true
+e esil.traprevert=true
+wx 1847
+wx 0720 @ 0x10
+aei
+aer r3=0x10
+aes
+aer pc
+aer tf
+e asm.bits
+aer r3=0x11
+aes
+aer pc
+aer tf
+e asm.bits
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000001
+16
+0x00000010
+0x00000001
+16
+0x00000007
+EOF
+EXPECT_ERR=<<EOF
+ERROR: ESIL stopped at 0x00000000: invalid instruction (invalid)
 EOF
 RUN

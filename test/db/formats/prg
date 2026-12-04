@@ -3,10 +3,12 @@ FILE=bins/prg/t01.prg
 ARGS=-F prg
 CMDS=<<EOF
 iI
+e asm.cpu
 p8 0x30 @ 0x0801
 EOF
 EXPECT=<<EOF
 arch     6502
+cpu      6510
 baddr    0x801
 binsz    38
 bits     8
@@ -29,6 +31,7 @@ static   true
 stripped false
 uncaps   false
 va       true
+6510
 0c08e2079e2032303632000000a941a2ff9dff03cad0faad2408a2ff9dffd7cad0fa6005ffffffffffffffffffffffff
 EOF
 RUN

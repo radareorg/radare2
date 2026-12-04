@@ -95,6 +95,7 @@ R_API const char *r_num_math_index(RNum *num, const char *p);
 R_API int r_num_to_bits(char *out, ut64 num);
 R_API int r_num_to_ternary(char *out, ut64 num);
 R_API int r_num_rand(int max);
+// Fill with OS entropy. On failure, the buffer may be partially filled.
 R_API bool r_num_randbuf(R_OUT ut8 * R_NULLABLE buffer, size_t length);
 R_API ut64 r_num_genmask(int max);
 R_API void r_num_irand(void);

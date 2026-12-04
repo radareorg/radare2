@@ -1521,3 +1521,30 @@ movls r0, r2
 ["r0"]
 EOF
 RUN
+
+
+NAME=bxns lr is a return
+FILE=malloc://32
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=16
+wx 7447
+ao 1~type
+EOF
+EXPECT=<<EOF
+type: ret
+EOF
+RUN
+
+NAME=blxns r0 is a call
+FILE=malloc://32
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=16
+wx 8447
+ao 1~type
+EOF
+EXPECT=<<EOF
+type: rcall
+EOF
+RUN

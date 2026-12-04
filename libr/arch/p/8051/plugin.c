@@ -230,9 +230,15 @@ static RI8051Reg registers[] = {
 #define flag_c "7,$c,c,:=,"
 #define flag_b "8,$b,c,:=,"
 #define flag_ac "3,$c,ac,:=,"
-#define flag_ab "3,$b,ac,:=,"
+#define flag_ab "4,$b,ac,:=,"
 #define flag_ov "7,$c,6,$c,^,ov,:=,"
-#define flag_ob "7,$b,6,$b,^,ov,:=,"
+#define flag_ob "8,$b,7,$b,^,ov,:=,"
+#define flag_c2 "7,$c,c,|,c,:=,"
+#define flag_ac2 "3,$c,ac,|,ac,:=,"
+#define flag_ov2 "7,$c,6,$c,^,ov,^,ov,:=,"
+#define flag_b2 "8,$b,c,|,c,:=,"
+#define flag_ab2 "4,$b,ac,|,ac,:=,"
+#define flag_ob2 "8,$b,7,$b,^,ov,^,ov,:=,"
 #define flag_p "0xff,a,&=,$p,!,p,:=,"
 
 #define ev_a 0
@@ -409,22 +415,24 @@ static void exi_rn(RAnalOp *op, ut8 reg, const char *operation) {
 #define call r_strbuf_appendf (&op->esil, "%" PFMT64d ",", op->fail); xw (sp2); jmp
 
 #define alu_op(val, aluop, flags) xr (val); r_strbuf_append (&op->esil, "a," aluop "=," flags)
-#define alu_op_c(val, aluop, flags) r_strbuf_append (&op->esil, "c,"); xr (val); r_strbuf_append (&op->esil, "+,a," aluop "=," flags)
+// the carry in is applied first, then the operand, so the C, AC and OV flags
+// are accumulated over the two steps instead of using a combined 9-bit operand
+#define alu_op_c(val, aluop, flags, flags2) r_strbuf_append (&op->esil, "c,a," aluop "=," flags); xr (val); r_strbuf_append (&op->esil, "a," aluop "=," flags2)
 #define alu_op_d(val, aluop) xr (val); xi (dir1, aluop)
 
-#define template_alu4_c(base, aluop, flags) \
+#define template_alu4_c(base, aluop, flags, flags2) \
 	case base + 0x4: \
-		alu_op_c (imm1, aluop, flags); break; \
+		alu_op_c (imm1, aluop, flags, flags2); break; \
 	case base + 0x5: \
-		alu_op_c (dir1, aluop, flags); break; \
+		alu_op_c (dir1, aluop, flags, flags2); break; \
 	case base + 0x6: \
 	case base + 0x7: \
-		alu_op_c (ri, aluop, flags); break; \
+		alu_op_c (ri, aluop, flags, flags2); break; \
 	case base + 0x8: case base + 0x9: \
 	case base + 0xA: case base + 0xB: \
 	case base + 0xC: case base + 0xD: \
 	case base + 0xE: case base + 0xF: \
-		alu_op_c (rn, aluop, flags); break;
+		alu_op_c (rn, aluop, flags, flags2); break;
 
 #define template_alu2(base, aluop) \
 	case base + 0x2: \
@@ -547,7 +555,7 @@ static void analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf
 	case 0x33: /* rlc a */
 		r_strbuf_append (&op->esil, "c,1,&,a,a,+=,7,$c,c,:=,a,+=,0xff,a,&=,$p,!,p,:=,");
 		break;
-	template_alu4_c (0x30, "+", flag_c flag_ac flag_ov flag_p) /* 0x34..0x3f addc a,.. */
+	template_alu4_c (0x30, "+", flag_c flag_ac flag_ov, flag_c2 flag_ac2 flag_ov2 flag_p) /* 0x34..0x3f addc a,.. */
 	template_alu2 (0x40, "|") /* 0x42..0x43 orl direct,.. */
 	template_alu4 (0x40, "|", flag_p) /* 0x44..0x4f orl a,.. */
 	template_alu2 (0x50, "&") /* 0x52..0x53 anl direct,.. */
@@ -613,7 +621,7 @@ static void analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf
 	case 0x93: /* movc a, @a+dptr */
   		r_strbuf_append (&op->esil, "a,dptr,+,[1],a,=,0xff,a,&=,$p,!,p,:=,");
 		break;
-	template_alu4_c (0x90, "-", flag_b flag_ab flag_ob flag_p) /* 0x94..0x9f subb a,.. */
+	template_alu4_c (0x90, "-", flag_b flag_ab flag_ob, flag_b2 flag_ab2 flag_ob2 flag_p) /* 0x94..0x9f subb a,.. */
 	case 0xA0: /* orl C, /bit */
 		bit_r;
 		r_strbuf_append (&op->esil, "!,"); xi (c, "|");

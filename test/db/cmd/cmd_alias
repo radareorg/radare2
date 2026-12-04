@@ -156,3 +156,19 @@ EOF
 EXPECT=<<EOF
 EOF
 RUN
+
+NAME=single quoted $alias redefining or deleting itself
+FILE=malloc://64
+CMDS=<<EOF
+'$foo='j:$foo=?e bye
+$foo
+$foo
+'$x='j:$x=
+$x
+EOF
+EXPECT=<<EOF
+{"command":"$foo=?e bye","output":"","offset":0,"blocksize":256,"log":"","rc":0,"value":0}
+bye
+{"command":"$x=","output":"","offset":0,"blocksize":256,"log":"","rc":0,"value":0}
+EOF
+RUN

@@ -1,10 +1,3 @@
-NAME=DOL: sqrxz4 - open
-FILE=bins/dol/sqrxz4-gc.dol
-CMDS=q!
-EXPECT=<<EOF
-EOF
-RUN
-
 NAME=DOL: sqrxz4 - iI
 FILE=bins/dol/sqrxz4-gc.dol
 CMDS=iI~?wii

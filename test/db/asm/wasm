@@ -145,3 +145,6 @@ d "i64.load 2 4294967295" 2902ffffffff0f
 d "call_indirect 2147483648 0" 11808080800800
 d "brtable 2 0 1 2" 0e02000102
 d "brtable 0 0" 0e0000
+ad "i64.eq" 51
+ad "i64.ne" 52
+ad "f32.copysign" 98

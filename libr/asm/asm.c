@@ -826,6 +826,9 @@ static bool is_hash_comment(const char *line, const char *hash) {
 	if (R_BETWEEN ('0', hash[1], '9') || hash[1] == '-') {
 		return false;
 	}
+	if (hash[1] == '$' || hash[1] == '%') {
+		return r_str_trim_head_ro (line) == hash;
+	}
 	const char *comma = memchr (line, ',', hash - line);
 	if (!comma) {
 		return true;
@@ -1462,6 +1465,10 @@ static int parse_asm_directive(RAsm *a, RAnalOp *op, RAsmCode *acode, ut8 *fill_
 }
 
 
+static bool asm_relaxes_labels(RArchSession *encoder) {
+	return encoder && r_arch_session_info (encoder, R_ARCH_INFO_ASM_RELAX) == R_ARCH_INFO_ASM_RELAX;
+}
+
 R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *link) {
 	R_RETURN_VAL_IF_FAIL (!link || (!link->libraries && !link->imports), NULL);
 	int stage, ret, idx, ctr, i, linenum = 0;
@@ -1524,7 +1531,12 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 	if (!lbuf) {
 		goto fail;
 	}
-	bool labels = !!asm_find_unquoted (lbuf, ":");
+	const bool labels = !!asm_find_unquoted (lbuf, ":");
+	bool relax_labels = false;
+	if (labels) {
+		r_asm_update_session (a);
+		relax_labels = asm_relaxes_labels (a->ecur);
+	}
 
 	/* Tokenize */
 	for (tokens[0] = lbuf, ctr = 0; (ptr = asm_find_unquoted (tokens[ctr], ";\n\r"));) {
@@ -1566,15 +1578,15 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 	(x) == ',' || (x) == ';' || (x) == '[' || (x) == ']' || \
 	(x) == '(' || (x) == ')' || (x) == '{' || (x) == '}')
 
-	/* Stage 0-2: Parse labels*/
-	/* Stage 3: Assemble */
-// XXX: stages must be dynamic. until all equs have been resolved
-#define STAGES 5
+	const int max_sizing_passes = 256;
+	int emit_stage = 4;
 	pc = a->pc;
-	for (stage = 0; stage < STAGES; stage++) {
+	for (stage = 0; stage <= emit_stage; stage++) {
 		if (stage < 2 && !labels) {
 			continue;
 		}
+		const bool last_stage = stage == emit_stage;
+		bool labels_changed = false;
 		fill_value = 0;
 		r_muta_session_free (charset.encoder);
 		charset.encoder = NULL;
@@ -1614,20 +1626,20 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 					q++;
 				}
 				if (is_a_label) {
-					// if (stage != 2) {
 					if (ptr_start[1] && ptr_start[1] != ' ') {
+						char addr[32];
+						snprintf (addr, sizeof (addr), "0x%" PFMT64x, off);
 						*ptr = 0;
-						char *p = strdup (ptr_start);
+						const char *previous = r_asm_code_equ_get (acode, ptr_start);
+						const bool changed = !previous || (relax_labels && strcmp (previous, addr));
+						const bool updated = !changed || ht_pp_update (acode->equs, ptr_start, addr);
 						*ptr = ':';
-						char *food = r_str_newf ("0x%" PFMT64x, off);
-						if (food) {
-							ht_pp_insert (a->flags, ptr_start, food);
-							r_asm_code_set_equ (acode, p, food);
-							free (food);
+						if (!updated) {
+							goto fail;
 						}
-						free (p);
+						ht_pp_insert (a->flags, ptr_start, addr);
+						labels_changed |= relax_labels && changed;
 					}
-					//}
 					ptr_start = ptr + 1;
 				}
 			}
@@ -1650,7 +1662,6 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 				if (!str) {
 					goto fail;
 				}
-				const bool last_stage = stage == STAGES - 1;
 				const char *library = NULL;
 				if (link && asm_directive (str, ".uint64")) {
 					r_str_trim (str);
@@ -1674,6 +1685,7 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 				}
 				free (str);
 				if (ret == 0) {
+					relax_labels = relax_labels || (labels && asm_relaxes_labels (a->ecur));
 					continue;
 				}
 			} else { /* Instruction */
@@ -1686,7 +1698,7 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 				if (!str) {
 					goto fail;
 				}
-				ret = r_asm_assemble_single (a, &op, str, stage != STAGES - 1);
+				ret = r_asm_assemble_single (a, &op, str, !last_stage);
 				free (str);
 			}
 			if (ret > 0 && (ut64)ret > UT64_MAX - a->pc) {
@@ -1699,7 +1711,7 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 				R_LOG_ERROR ("Assembled code is too large at line %d", linenum);
 				goto fail;
 			}
-			if (stage == STAGES - 1) {
+			if (last_stage) {
 				if (ret < 1) {
 					R_LOG_ERROR ("Cannot assemble '%s' at line %d", ptr_start, linenum);
 					goto fail;
@@ -1721,6 +1733,13 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 				memcpy (acode->bytes + idx, op.bytes, ret);
 				acode->len = (int)len;
 			}
+		}
+		if (labels_changed && stage >= emit_stage - 1) {
+			if (last_stage || emit_stage >= max_sizing_passes) {
+				R_LOG_ERROR ("Assembly label layout did not converge");
+				goto fail;
+			}
+			emit_stage++;
 		}
 	}
 	r_muta_session_free (charset.encoder);
