@@ -5464,6 +5464,20 @@ static void sp_writeback32(RAnalOp *op, cs_insn *insn) {
 	}
 }
 
+// add, addw, sub and subw of pc and an immediate compute an address like adr, from the aligned pc
+static void arm32_pcrel_ptr(RAnalOp *op, cs_insn *insn, int pcdelta) {
+	const int id = insn->id;
+	if (id != ARM_INS_ADD && id != ARM_INS_ADDW && id != ARM_INS_SUB && id != ARM_INS_SUBW) {
+		return;
+	}
+	if (OPCOUNT () != 3 || !ISREG (1) || REGID (1) != ARM_REG_PC || !ISIMM (2) || REGID (0) == ARM_REG_PC) {
+		return;
+	}
+	const ut64 pc = (op->addr + pcdelta) & ~3ULL;
+	const bool sub = id == ARM_INS_SUB || id == ARM_INS_SUBW;
+	op->ptr = (sub? pc - IMM (2): pc + IMM (2)) & UT32_MAX;
+}
+
 static void anop32(RArchSession *as, csh handle, RAnalOp *op, cs_insn *insn, bool thumb, const ut8 *buf, int len) {
 	const ut64 addr = op->addr;
 	const int pcdelta = thumb? 4: 8;
@@ -6012,8 +6026,7 @@ jmp $$ + 4 + ( [delta] * 2 )
 	case ARM_INS_ADR:
 		op->cycles = 2;
 		op->type = R_ANAL_OP_TYPE_LEA;
-		// Set the pointer address and align it
-		op->ptr = IMM(1) + addr + 4 - (addr%4);
+		op->ptr = (((addr + pcdelta) & ~3ULL) + IMM (1)) & UT32_MAX;
 		op->refptr = 1;
 		break;
 	case ARM_INS_UXTAB:
@@ -6042,6 +6055,7 @@ jmp $$ + 4 + ( [delta] * 2 )
 		R_LOG_DEBUG ("ARM analysis: Op type %d at 0x%" PFMT64x " not handled", insn->id, op->addr);
 		break;
 	}
+	arm32_pcrel_ptr (op, insn, pcdelta);
 #if 0
 	// TODO needs rewrite
 	bool found = 0;

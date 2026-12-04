@@ -1565,3 +1565,41 @@ stackptr: 8
 stackptr: 18446744073709551608
 EOF
 RUN
+
+NAME=thumb addw, subw and adr from pc point to the aligned pc
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 00bf0ff20400aff2040102a2
+aoj 1 @ 2~{0.type}
+aoj 1 @ 2~{0.ptr}
+aoj 1 @ 6~{0.type}
+aoj 1 @ 6~{0.ptr}
+aoj 1 @ 0xa~{0.ptr}
+EOF
+EXPECT=<<EOF
+add
+8
+sub
+4
+20
+EOF
+RUN
+
+NAME=arm add and sub from pc point to pc plus 8
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 04008fe204104fe2042081e2
+aoj 1 @ 0~{0.type}
+aoj 1 @ 0~{0.ptr}
+aoj 1 @ 4~{0.ptr}
+aoj 1 @ 8~{0.type}
+EOF
+EXPECT=<<EOF
+add
+12
+8
+add
+EOF
+RUN
