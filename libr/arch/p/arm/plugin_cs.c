@@ -4603,14 +4603,24 @@ PUSH { r4, r5, r6, r7, lr }
 			r_strbuf_appendf (&op->esil, "%s,0xffffffff,^,%s,&,%s,=", ARG(2), ARG(1), ARG(0));
 		}
 		break;
+	case ARM_INS_SMMUL:
+	case ARM_INS_SMMULR:
 	case ARM_INS_SMMLA:
-		r_strbuf_appendf (&op->esil, "32,%s,%s,*,>>,%s,+,0xffffffff,&,%s,=",
-			REG(1), REG(2), REG(3), REG(0));
-		break;
 	case ARM_INS_SMMLAR:
-		r_strbuf_appendf (&op->esil, "32,0x80000000,%s,%s,*,+,>>,%s,+,0xffffffff,&,%s,=",
-			REG(1), REG(2), REG(3), REG(0));
+	case ARM_INS_SMMLS:
+	case ARM_INS_SMMLSR: {
+		// the top word of the signed 64-bit product, accumulated into ra:0 and optionally rounded
+		const int id = insn->id;
+		const bool round = id == ARM_INS_SMMULR || id == ARM_INS_SMMLAR || id == ARM_INS_SMMLSR;
+		r_strbuf_appendf (&op->esil, "32,32,%s,~,32,%s,~,*", REG (2), REG (1));
+		if (id == ARM_INS_SMMLA || id == ARM_INS_SMMLAR) {
+			r_strbuf_appendf (&op->esil, ",32,%s,<<,+", REG (3));
+		} else if (id == ARM_INS_SMMLS || id == ARM_INS_SMMLSR) {
+			r_strbuf_appendf (&op->esil, ",32,%s,<<,-", REG (3));
+		}
+		r_strbuf_appendf (&op->esil, "%s,>>,0xffffffff,&,%s,=", round? ",0x80000000,+": "", REG (0));
 		break;
+	}
 	case ARM_INS_UMULL:
 	case ARM_INS_SMULL:
 	case ARM_INS_UMLAL:
@@ -5548,6 +5558,12 @@ jmp $$ + 4 + ( [delta] * 2 )
 		break;
 	case ARM_INS_MLA:
 	case ARM_INS_MLS:
+	case ARM_INS_SMMUL:
+	case ARM_INS_SMMULR:
+	case ARM_INS_SMMLA:
+	case ARM_INS_SMMLAR:
+	case ARM_INS_SMMLS:
+	case ARM_INS_SMMLSR:
 		op->type = R_ANAL_OP_TYPE_MUL;
 		break;
 	case ARM_INS_IT:

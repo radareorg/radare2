@@ -2100,3 +2100,47 @@ EXPECT=<<EOF
 0x0000000c
 EOF
 RUN
+
+NAME=thumb smmul, smmla and smmls use the signed product
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 51fb023051fb123051fb02f051fb12f061fb023061fb1230
+aei
+aer r1=0xffffffff
+aer r2=2
+aer r3=5
+aes
+aer r0
+aer r1=0x80000000
+aer r2=0x80000000
+aer r3=1
+aes
+aer r0
+aer r1=0xc0000000
+aer r2=0x40000000
+aes
+aer r0
+aer r1=0x40000000
+aer r2=2
+aes
+aer r0
+aer r1=0xffffffff
+aer r2=1
+aer r3=3
+aes
+aer r0
+aer r1=0x40000000
+aer r2=2
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x00000004
+0x40000001
+0xf0000000
+0x00000001
+0x00000003
+0x00000003
+EOF
+RUN
