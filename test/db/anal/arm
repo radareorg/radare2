@@ -1659,3 +1659,19 @@ EXPECT=<<EOF
 4
 EOF
 RUN
+
+NAME=arm stm with fp first in the list sets no frame access
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 004820e9
+aoj 1~{0.type}
+ao 1~?stackop
+ao 1~?ptr:
+EOF
+EXPECT=<<EOF
+push
+0
+0
+EOF
+RUN
