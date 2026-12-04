@@ -615,7 +615,7 @@ aa
 afl~weak
 EOF
 EXPECT=<<EOF
-0x00010304    1     28 sym.call_weak_fn
+0x00010304    2     28 sym.call_weak_fn
 EOF
 RUN
 
@@ -626,7 +626,7 @@ af @@ sym*
 afl~weak
 EOF
 EXPECT=<<EOF
-0x00010304    1     28 sym.call_weak_fn
+0x00010304    2     28 sym.call_weak_fn
 EOF
 RUN
 
@@ -656,9 +656,9 @@ EXPECT=<<EOF
 0x000102a4    1     12 sym.imp.__libc_start_main
 0x000102bc    1     12 sym.imp.abort
 0x000102c8    1     44 entry0
-0x00010304    1     28 sym.call_weak_fn
-0x00010328    1     36 sym.deregister_tm_clones
-0x00010358    1     44 sym.register_tm_clones
+0x00010304    2     28 sym.call_weak_fn
+0x00010328    3     36 sym.deregister_tm_clones
+0x00010358    3     44 sym.register_tm_clones
 0x00010390    2     36 entry.fini0
 0x000103b8    4     44 entry.init0
 0x000103ec    1     28 sym.func
@@ -1673,5 +1673,24 @@ EXPECT=<<EOF
 push
 0
 0
+EOF
+RUN
+
+NAME=arm conditional bx is a conditional return or jump
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 000050e31eff2f110100a0e313ff2f011eff2fe1
+aoj 1 @ 4~{0.type}
+aoj 1 @ 0xc~{0.type}
+aoj 1 @ 0x10~{0.type}
+af
+afi~num-bbs
+EOF
+EXPECT=<<EOF
+cret
+ucjmp
+ret
+num-bbs: 3
 EOF
 RUN

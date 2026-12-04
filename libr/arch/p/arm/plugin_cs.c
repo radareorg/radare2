@@ -6001,10 +6001,10 @@ jmp $$ + 4 + ( [delta] * 2 )
 		op->cycles = 4;
 		switch (REGID(0)) {
 		case ARM_REG_LR:
-			op->type = R_ANAL_OP_TYPE_RET;
+			op->type = op->cond == R_ANAL_CONDTYPE_AL? R_ANAL_OP_TYPE_RET: R_ANAL_OP_TYPE_CRET;
 			break;
 		case ARM_REG_IP:
-			op->type = R_ANAL_OP_TYPE_UJMP;
+			op->type = op->cond == R_ANAL_CONDTYPE_AL? R_ANAL_OP_TYPE_UJMP: R_ANAL_OP_TYPE_UCJMP;
 			break;
 		case ARM_REG_PC:
 			// bx pc is well known without ESIL
@@ -6013,7 +6013,7 @@ jmp $$ + 4 + ( [delta] * 2 )
 			op->hint.new_bits = 32;
 			break;
 		default:
-			op->type = R_ANAL_OP_TYPE_UJMP;
+			op->type = op->cond == R_ANAL_CONDTYPE_AL? R_ANAL_OP_TYPE_UJMP: R_ANAL_OP_TYPE_UCJMP;
 			op->eob = true;
 			break;
 		}
