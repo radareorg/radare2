@@ -4460,7 +4460,10 @@ PUSH { r4, r5, r6, r7, lr }
 		}
 		break;
 	case ARM_INS_MRS:
-		// TODO: esil for MRS
+		// the execution state bits (IT, J and T) read as zero
+		if (OPCOUNT () == 2 && ISREG (1) && (REGID (1) == ARM_REG_APSR || REGID (1) == ARM_REG_CPSR)) {
+			r_strbuf_appendf (&op->esil, "0xf8ff03df,cpsr,&,%s,=", REG (0));
+		}
 		break;
 	case ARM_INS_MSR: {
 		const ut32 mask = arm32_msr_mask (INSOP (0).reg);

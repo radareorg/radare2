@@ -5193,3 +5193,19 @@ EXPECT=<<EOF
 0x00000000
 EOF
 RUN
+
+NAME=arm mrs reads the flags without the execution state bits
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 00000fe1
+aei
+aer cpsr=0x60000010
+aer r0=0x1234
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x60000010
+EOF
+RUN

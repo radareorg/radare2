@@ -2492,3 +2492,19 @@ EXPECT=<<EOF
 0x00000000
 EOF
 RUN
+
+NAME=thumb mrs reads the flags without the execution state bits
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx eff30080
+aei
+aer cpsr=0x900f0030
+aer r0=0x1234
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x900f0010
+EOF
+RUN
