@@ -987,6 +987,84 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=thumb tbb uses unsigned byte offsets
+FILE=malloc://0x200
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx dfe807f07c04bcfdfcfbfaf9
+aei
+aer r7=0
+aes
+aer pc
+aer PC=0
+aer r7=1
+aes
+aer pc
+aer PC=0
+aer r7=2
+aes
+aer pc
+aer PC=0
+aer r7=3
+aes
+aer pc
+aer PC=0
+aer r7=4
+aes
+aer pc
+aer PC=0
+aer r7=5
+aes
+aer pc
+aer PC=0
+aer r7=6
+aes
+aer pc
+aer PC=0
+aer r7=7
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x000000fc
+0x0000000c
+0x0000017c
+0x000001fe
+0x000001fc
+0x000001fa
+0x000001f8
+0x000001f6
+EOF
+RUN
+
+NAME=thumb tbh uses unsigned halfword offsets with PC and register table bases
+FILE=malloc://0x200
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx dfe817f000003481 @ 2
+wx d3e817f0 @ 0x20
+wx 0400ffff @ 0x30
+aei
+aer PC=2
+aer r7=0
+aes
+aer pc
+aer PC=2
+aer r7=1
+aes
+aer pc
+aer PC=0x20
+aer r3=0x30
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000006
+0x0001026e
+0x00020022
+EOF
+RUN
+
 NAME=lr correct after bl
 FILE=malloc://0x200
 CMDS=<<EOF

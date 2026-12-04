@@ -4707,13 +4707,13 @@ PUSH { r4, r5, r6, r7, lr }
 		break;
 	}
 	case ARM_INS_TBB:
-		r_strbuf_appendf (&op->esil, "%s,%s,+,0xffffffff,&,DUP,[1],1,SWAP,<<,+,pc,+=",
-			MEMBASE (0), MEMINDEX (0));
-		break;
 	case ARM_INS_TBH:
-		r_strbuf_appendf (&op->esil, "%s,%d,%s,<<,+,0xffffffff,&,[2],1,SWAP,<<,pc,+=",
-			MEMBASE (0), LSHIFT2 (0), MEMINDEX (0));
+	{
+		const bool halfword = insn->id == ARM_INS_TBH;
+		r_strbuf_appendf (&op->esil, "%s,%s%s,+,0xffffffff,&,[%d],2,*,pc,+,pc,:=",
+			MEMBASE (0), MEMINDEX (0), halfword? ",2,*": "", halfword? 2: 1);
 		break;
+	}
 	default:
 		break;
 	}
