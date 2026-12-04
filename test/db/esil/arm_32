@@ -4883,3 +4883,42 @@ EXPECT=<<EOF
 0x88776655
 EOF
 RUN
+
+NAME=arm ldr honours negative writeback and the index shift and sign
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 040031e5020111e7220191e7020011e6f40071e1
+wx 0080 @ 0x2f8
+wx 11 @ 0x1f8
+wx 33 @ 0x201
+wx 55 @ 0x1fc
+aei
+aer r1=0x200
+aes
+aer r0
+aer r1
+aer r1=0x200
+aer r2=2
+aes
+aer r0
+aer r2=4
+aes
+aer r0
+aes
+aer r1
+aer r1=0x2fc
+aes
+aer r0
+aer r1
+EOF
+EXPECT=<<EOF
+0x00000055
+0x000001fc
+0x00000011
+0x00000033
+0x000001fc
+0xffff8000
+0x000002f8
+EOF
+RUN

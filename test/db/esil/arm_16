@@ -2190,3 +2190,45 @@ EXPECT=<<EOF
 0x88776655
 EOF
 RUN
+
+NAME=thumb ldr honours negative writeback, index shift and aligned literals
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 51f8040d51f8220051f8040931f9040d00bf0148
+wx 1122334455667788 @ 0x18
+wx 0080 @ 0x2f8
+wx 55 @ 0x1fc
+wx 22 @ 0x208
+wx 77 @ 0x200
+aei
+aer r1=0x200
+aes
+aer r0
+aer r1
+aer r1=0x200
+aer r2=2
+aes
+aer r0
+aes
+aer r0
+aer r1
+aer r1=0x2fc
+aes
+aer r0
+aer r1
+aes
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x00000055
+0x000001fc
+0x00000022
+0x00000077
+0x000001fc
+0xffff8000
+0x000002f8
+0x44332211
+EOF
+RUN
