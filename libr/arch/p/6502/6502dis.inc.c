@@ -1,182 +1,147 @@
-/* radare - LGPL - Copyright 2015-2016 - pancake, condret, riq, qnix */
+/* radare - LGPL - Copyright 2015-2026 - pancake, condret, riq, qnix */
 
-#include <r_anal.h>
-#include <r_lib.h>
-#include <string.h>
-#include "../snes/snesdis.c"
+typedef enum {
+	AM_NONE,
+	AM_IMP,
+	AM_ACC,
+	AM_IMM,
+	AM_ZP,
+	AM_ZPX,
+	AM_ZPY,
+	AM_ABS,
+	AM_ABSX,
+	AM_ABSY,
+	AM_IND,
+	AM_INDX,
+	AM_INDY,
+	AM_REL,
+} AddrMode6502;
 
-static struct {
-	ut8 op;
-	char *name;
-	size_t len;
-} ops[] = {
-	{0x00, "brk", 1},
-	{0x0b, "anc #0x%02x", 2},
-	{0x2b, "anc #0x%02x", 2},
-	{0x8b, "ane #0x%02x", 2},
-	{0x6b, "arr #0x%02x", 2},
-	{0x4b, "asr #0x%02x", 2},
-	{0xc7, "dcp 0x%02x", 2},
-	{0xd7, "dcp 0x%02x, x", 2},
-	{0xcf, "dcp 0x%04x", 3},
-	{0xdf, "dcp 0x%04x, x", 3},
-	{0xdb, "dcp 0x%04x, y", 3},
-	{0xc3, "dcp (0x%02x, x)", 2},
-	{0xd3, "dcp (0x%02x), y", 2},
-	{0xe7, "isb 0x%02x", 2},
-	{0xf7, "isb 0x%02x, x", 2},
-	{0xef, "isb 0x%04x", 3},
-	{0xff, "isb 0x%04x, x", 3},
-	{0xfb, "isb 0x%04x, y", 3},
-	{0xe3, "isb (0x%02x, x)", 2},
-	{0xf3, "isb (0x%02x), y", 2},
-	{0x02, "hlt", 1},
-	{0x12, "hlt", 1},
-	{0x22, "hlt", 1},
-	{0x32, "hlt", 1},
-	{0x42, "hlt", 1},
-	{0x52, "hlt", 1},
-	{0x62, "hlt", 1},
-	{0x72, "hlt", 1},
-	{0x92, "hlt", 1},
-	{0xb2, "hlt", 1},
-	{0xd2, "hlt", 1},
-	{0xf2, "hlt", 1},
-	{0xbb, "lae 0x%04x, y", 3},
-	{0xa7, "lax 0x%02x", 2},
-	{0xb7, "lax 0x%02x, y", 2},
-	{0xaf, "lax 0x%04x", 3},
-	{0xbf, "lax 0x%04x, y", 3},
-	{0xa3, "lax (0x%02x, x)", 2},
-	{0xb3, "lax (0x%02x), y", 2},
-	{0xab, "lxa #0x%02x", 2},
-	{0xea, "nop", 1},
-	{0x1a, "nop", 1},
-	{0x3a, "nop", 1},
-	{0x5a, "nop", 1},
-	{0x7a, "nop", 1},
-	{0xda, "nop", 1},
-	{0xfa, "nop", 1},
-	{0x80, "nop #0x%02x", 2},
-	{0x82, "nop #0x%02x", 2},
-	{0x89, "nop #0x%02x", 2},
-	{0xc2, "nop #0x%02x", 2},
-	{0xe2, "nop #0x%02x", 2},
-	{0x04, "nop 0x%02x", 2},
-	{0x44, "nop 0x%02x", 2},
-	{0x64, "nop 0x%02x", 2},
-	{0x14, "nop 0x%02x, x", 2},
-	{0x34, "nop 0x%02x, x", 2},
-	{0x54, "nop 0x%02x, x", 2},
-	{0x74, "nop 0x%02x, x", 2},
-	{0xd4, "nop 0x%02x, x", 2},
-	{0xf4, "nop 0x%02x, x", 2},
-	{0x0c, "nop 0x%04x", 3},
-	{0x1c, "nop 0x%04x, x", 3},
-	{0x3c, "nop 0x%04x, x", 3},
-	{0x5c, "nop 0x%04x, x", 3},
-	{0x7c, "nop 0x%04x, x", 3},
-	{0xdc, "nop 0x%04x, x", 3},
-	{0xfc, "nop 0x%04x, x", 3},
-	{0x27, "rla 0x%02x", 2},
-	{0x37, "rla 0x%02x, x", 2},
-	{0x2f, "rla 0x%04x", 3},
-	{0x3f, "rla 0x%04x, x", 3},
-	{0x3b, "rla 0x%04x, y", 3},
-	{0x23, "rla (0x%02x, x)", 2},
-	{0x33, "rla (0x%02x), y", 2},
-	{0x67, "rra 0x%02x", 2},
-	{0x77, "rra 0x%02x, x", 2},
-	{0x6f, "rra 0x%04x", 3},
-	{0x7f, "rra 0x%04x, x", 3},
-	{0x7b, "rra 0x%04x, y", 3},
-	{0x63, "rra (0x%02x, x)", 2},
-	{0x73, "rra (0x%02x), y", 2},
-	{0x87, "sax 0x%02x", 2},
-	{0x97, "sax 0x%02x, y", 2},
-	{0x8f, "sax 0x%04x", 3},
-	{0x83, "sax (0x%02x, x)", 2},
-	{0xe9, "sbc #0x%02x", 2},
-	{0xe5, "sbc 0x%02x", 2},
-	{0xf5, "sbc 0x%02x, x", 2},
-	{0xed, "sbc 0x%04x", 3},
-	{0xfd, "sbc 0x%04x, x", 3},
-	{0xf9, "sbc 0x%04x, y", 3},
-	{0xe1, "sbc (0x%02x, x)", 2},
-	{0xf1, "sbc (0x%02x), y", 2},
-	{0xeb, "sbc #0x%02x", 2},
-	//{0xef, "sbc 0x%06x", 4},
-	//{0xff, "sbc 0x%06x, x", 4},
-	//{0xf2, "sbc (0x%02x)", 2},
-	//{0xe7, "sbc [0x%02x]", 2},
-	//{0xf7, "sbc [0x%02x], y", 2},
-	//{0xe3, "sbc 0x%02x, s", 2},
-	//{0xf3, "sbc (0x%02x, s),y", 2},
-	{0xcb, "sbx 0x%02x", 2},
-	{0x93, "sha 0x%04x, x", 3},
-	{0x9f, "sha 0x%04x, y", 3},
-	{0x9b, "shs 0x%04x, y", 3},
-	{0x9e, "shx 0x%04x, y", 3},
-	{0x9c, "shy 0x%04x, x", 3},
-	{0x07, "slo 0x%02x", 2},
-	{0x17, "slo 0x%02x, x", 2},
-	{0x0f, "slo 0x%04x", 3},
-	{0x1f, "slo 0x%04x, x", 3},
-	{0x1b, "slo 0x%04x, y", 3},
-	{0x03, "slo (0x%02x, x)", 2},
-	{0x13, "slo (0x%02x), y", 2},
-	{0x47, "sre 0x%02x", 2},
-	{0x57, "sre 0x%02x, x", 2},
-	{0x4f, "sre 0x%04x", 3},
-	{0x5f, "sre 0x%04x, x", 3},
-	{0x5b, "sre 0x%04x, y", 3},
-	{0x43, "sre (0x%02x, x)", 2},
-	{0x53, "sre (0x%02x), y", 2},
-	{-1, NULL, 0}};
+typedef struct {
+	char mnemonic[4];
+	ut8 mode;
+	bool unofficial;
+} Opcode6502;
 
-static int _6502Disass(ut64 pc, RAnalOp *op, const ut8 *buf, ut64 len) {
-	int i;
-	for (i = 0; ops[i].name; i++) {
-		if (ops[i].op == buf[0]) {
-			op->mnemonic = strdup ("invalid");
-			int oplen = ops[i].len;
-			if (oplen > len) {
-				return 0;
-			}
-			switch (ops[i].len) {
-			case 1:
-				op->mnemonic = strdup (ops[i].name);
-				break;
-			case 2:
-				if (len > 1) {
-					op->mnemonic = r_str_newf (ops[i].name, buf[1]);
-				} else {
-					op->mnemonic = strdup ("truncated");
-					len = -1;
-				}
-				break;
-			case 3:
-				if (len > 2) {
-					op->mnemonic = r_str_newf (ops[i].name, buf[1] + 0x100 * buf[2]);
-				} else {
-					op->mnemonic = strdup ("truncated");
-					len = -1;
-				}
-				break;
-			case 4:
-				if (len > 3) {
-					op->mnemonic = r_str_newf (ops[i].name, buf[1]+0x100*buf[2]+0x10000*buf[3]);
-				} else {
-					op->mnemonic = strdup ("truncated");
-					len = -1;
-				}
-				break;
-			default:
-				goto beach;
-			}
-			return oplen;
-		}
+#define OP(name, mode) { #name, AM_##mode, false }
+#define UNDOC(name, mode) { #name, AM_##mode, true }
+
+static const Opcode6502 opcodes[256] = {
+	OP (brk, IMP), OP (ora, INDX), UNDOC (hlt, IMP), UNDOC (slo, INDX), // 0x00
+	UNDOC (nop, ZP), OP (ora, ZP), OP (asl, ZP), UNDOC (slo, ZP),
+	OP (php, IMP), OP (ora, IMM), OP (asl, ACC), UNDOC (anc, IMM),
+	UNDOC (nop, ABS), OP (ora, ABS), OP (asl, ABS), UNDOC (slo, ABS),
+
+	OP (bpl, REL), OP (ora, INDY), UNDOC (hlt, IMP), UNDOC (slo, INDY), // 0x10
+	UNDOC (nop, ZPX), OP (ora, ZPX), OP (asl, ZPX), UNDOC (slo, ZPX),
+	OP (clc, IMP), OP (ora, ABSY), UNDOC (nop, IMP), UNDOC (slo, ABSY),
+	UNDOC (nop, ABSX), OP (ora, ABSX), OP (asl, ABSX), UNDOC (slo, ABSX),
+
+	OP (jsr, ABS), OP (and, INDX), UNDOC (hlt, IMP), UNDOC (rla, INDX), // 0x20
+	OP (bit, ZP), OP (and, ZP), OP (rol, ZP), UNDOC (rla, ZP),
+	OP (plp, IMP), OP (and, IMM), OP (rol, ACC), UNDOC (anc, IMM),
+	OP (bit, ABS), OP (and, ABS), OP (rol, ABS), UNDOC (rla, ABS),
+
+	OP (bmi, REL), OP (and, INDY), UNDOC (hlt, IMP), UNDOC (rla, INDY), // 0x30
+	UNDOC (nop, ZPX), OP (and, ZPX), OP (rol, ZPX), UNDOC (rla, ZPX),
+	OP (sec, IMP), OP (and, ABSY), UNDOC (nop, IMP), UNDOC (rla, ABSY),
+	UNDOC (nop, ABSX), OP (and, ABSX), OP (rol, ABSX), UNDOC (rla, ABSX),
+
+	OP (rti, IMP), OP (eor, INDX), UNDOC (hlt, IMP), UNDOC (sre, INDX), // 0x40
+	UNDOC (nop, ZP), OP (eor, ZP), OP (lsr, ZP), UNDOC (sre, ZP),
+	OP (pha, IMP), OP (eor, IMM), OP (lsr, ACC), UNDOC (asr, IMM),
+	OP (jmp, ABS), OP (eor, ABS), OP (lsr, ABS), UNDOC (sre, ABS),
+
+	OP (bvc, REL), OP (eor, INDY), UNDOC (hlt, IMP), UNDOC (sre, INDY), // 0x50
+	UNDOC (nop, ZPX), OP (eor, ZPX), OP (lsr, ZPX), UNDOC (sre, ZPX),
+	OP (cli, IMP), OP (eor, ABSY), UNDOC (nop, IMP), UNDOC (sre, ABSY),
+	UNDOC (nop, ABSX), OP (eor, ABSX), OP (lsr, ABSX), UNDOC (sre, ABSX),
+
+	OP (rts, IMP), OP (adc, INDX), UNDOC (hlt, IMP), UNDOC (rra, INDX), // 0x60
+	UNDOC (nop, ZP), OP (adc, ZP), OP (ror, ZP), UNDOC (rra, ZP),
+	OP (pla, IMP), OP (adc, IMM), OP (ror, ACC), UNDOC (arr, IMM),
+	OP (jmp, IND), OP (adc, ABS), OP (ror, ABS), UNDOC (rra, ABS),
+
+	OP (bvs, REL), OP (adc, INDY), UNDOC (hlt, IMP), UNDOC (rra, INDY), // 0x70
+	UNDOC (nop, ZPX), OP (adc, ZPX), OP (ror, ZPX), UNDOC (rra, ZPX),
+	OP (sei, IMP), OP (adc, ABSY), UNDOC (nop, IMP), UNDOC (rra, ABSY),
+	UNDOC (nop, ABSX), OP (adc, ABSX), OP (ror, ABSX), UNDOC (rra, ABSX),
+
+	UNDOC (nop, IMM), OP (sta, INDX), UNDOC (nop, IMM), UNDOC (sax, INDX), // 0x80
+	OP (sty, ZP), OP (sta, ZP), OP (stx, ZP), UNDOC (sax, ZP),
+	OP (dey, IMP), UNDOC (nop, IMM), OP (txa, IMP), UNDOC (ane, IMM),
+	OP (sty, ABS), OP (sta, ABS), OP (stx, ABS), UNDOC (sax, ABS),
+
+	OP (bcc, REL), OP (sta, INDY), UNDOC (hlt, IMP), UNDOC (sha, INDY), // 0x90
+	OP (sty, ZPX), OP (sta, ZPX), OP (stx, ZPY), UNDOC (sax, ZPY),
+	OP (tya, IMP), OP (sta, ABSY), OP (txs, IMP), UNDOC (shs, ABSY),
+	UNDOC (shy, ABSX), OP (sta, ABSX), UNDOC (shx, ABSY), UNDOC (sha, ABSY),
+
+	OP (ldy, IMM), OP (lda, INDX), OP (ldx, IMM), UNDOC (lax, INDX), // 0xa0
+	OP (ldy, ZP), OP (lda, ZP), OP (ldx, ZP), UNDOC (lax, ZP),
+	OP (tay, IMP), OP (lda, IMM), OP (tax, IMP), UNDOC (lxa, IMM),
+	OP (ldy, ABS), OP (lda, ABS), OP (ldx, ABS), UNDOC (lax, ABS),
+
+	OP (bcs, REL), OP (lda, INDY), UNDOC (hlt, IMP), UNDOC (lax, INDY), // 0xb0
+	OP (ldy, ZPX), OP (lda, ZPX), OP (ldx, ZPY), UNDOC (lax, ZPY),
+	OP (clv, IMP), OP (lda, ABSY), OP (tsx, IMP), UNDOC (lae, ABSY),
+	OP (ldy, ABSX), OP (lda, ABSX), OP (ldx, ABSY), UNDOC (lax, ABSY),
+
+	OP (cpy, IMM), OP (cmp, INDX), UNDOC (nop, IMM), UNDOC (dcp, INDX), // 0xc0
+	OP (cpy, ZP), OP (cmp, ZP), OP (dec, ZP), UNDOC (dcp, ZP),
+	OP (iny, IMP), OP (cmp, IMM), OP (dex, IMP), UNDOC (sbx, IMM),
+	OP (cpy, ABS), OP (cmp, ABS), OP (dec, ABS), UNDOC (dcp, ABS),
+
+	OP (bne, REL), OP (cmp, INDY), UNDOC (hlt, IMP), UNDOC (dcp, INDY), // 0xd0
+	UNDOC (nop, ZPX), OP (cmp, ZPX), OP (dec, ZPX), UNDOC (dcp, ZPX),
+	OP (cld, IMP), OP (cmp, ABSY), UNDOC (nop, IMP), UNDOC (dcp, ABSY),
+	UNDOC (nop, ABSX), OP (cmp, ABSX), OP (dec, ABSX), UNDOC (dcp, ABSX),
+
+	OP (cpx, IMM), OP (sbc, INDX), UNDOC (nop, IMM), UNDOC (isb, INDX), // 0xe0
+	OP (cpx, ZP), OP (sbc, ZP), OP (inc, ZP), UNDOC (isb, ZP),
+	OP (inx, IMP), OP (sbc, IMM), OP (nop, IMP), UNDOC (sbc, IMM),
+	OP (cpx, ABS), OP (sbc, ABS), OP (inc, ABS), UNDOC (isb, ABS),
+
+	OP (beq, REL), OP (sbc, INDY), UNDOC (hlt, IMP), UNDOC (isb, INDY), // 0xf0
+	UNDOC (nop, ZPX), OP (sbc, ZPX), OP (inc, ZPX), UNDOC (isb, ZPX),
+	OP (sed, IMP), OP (sbc, ABSY), UNDOC (nop, IMP), UNDOC (isb, ABSY),
+	UNDOC (nop, ABSX), OP (sbc, ABSX), OP (inc, ABSX), UNDOC (isb, ABSX),
+};
+
+#undef OP
+#undef UNDOC
+
+static const struct {
+	const char *format;
+	ut8 size;
+} addressing[] = {
+	[AM_IMP] = { "%s", 1 },
+	[AM_ACC] = { "%s a", 1 },
+	[AM_IMM] = { "%s #0x%02x", 2 },
+	[AM_ZP] = { "%s 0x%02x", 2 },
+	[AM_ZPX] = { "%s 0x%02x,x", 2 },
+	[AM_ZPY] = { "%s 0x%02x,y", 2 },
+	[AM_ABS] = { "%s 0x%04x", 3 },
+	[AM_ABSX] = { "%s 0x%04x,x", 3 },
+	[AM_ABSY] = { "%s 0x%04x,y", 3 },
+	[AM_IND] = { "%s (0x%04x)", 3 },
+	[AM_INDX] = { "%s (0x%02x,x)", 2 },
+	[AM_INDY] = { "%s (0x%02x),y", 2 },
+	[AM_REL] = { "%s 0x%06x", 2 },
+};
+
+static ut16 branch_target(ut64 pc, ut8 offset) {
+	return (ut16)(pc + 2 + (st8)offset);
+}
+
+static char *disassemble(const Opcode6502 *insn, ut64 pc, const ut8 *bytes) {
+	const char *format = addressing[insn->mode].format;
+	switch (addressing[insn->mode].size) {
+	case 1:
+		return r_str_newf (format, insn->mnemonic);
+	case 2:
+		return r_str_newf (format, insn->mnemonic, insn->mode == AM_REL? branch_target (pc, bytes[1]): bytes[1]);
+	default:
+		return r_str_newf (format, insn->mnemonic, r_read_le16 (bytes + 1));
 	}
-beach:
-	return snesDisass (1, 1, pc, op, buf, len);
 }

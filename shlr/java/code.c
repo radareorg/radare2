@@ -139,9 +139,20 @@ R_API int java_print_opcode(RBinJavaObj *obj, ut64 addr, int idx, const ut8 *byt
 	case 0xa6: // if_acmpne
 	case 0xa7: // goto
 	case 0xa8: // jsr
+	case 0xc6: // ifnull
+	case 0xc7: // ifnonnull
 		if (len > 2) {
 			const short delta = USHORT (bytes, 1);
 			snprintf (output, outlen, "%s 0x%04" PFMT64x, JAVA_OPS[idx].name, addr + delta);
+			output[outlen - 1] = 0;
+			return JAVA_OPS[idx].size;
+		}
+		return -1;
+	case 0xc8: // goto_w
+	case 0xc9: // jsr_w
+		if (len > 4) {
+			const st32 delta = (st32)UINT (bytes, 1);
+			snprintf (output, outlen, "%s 0x%04" PFMT64x, JAVA_OPS[idx].name, addr + (st64)delta);
 			output[outlen - 1] = 0;
 			return JAVA_OPS[idx].size;
 		}
@@ -287,6 +298,15 @@ R_API int r_java_assemble(ut64 addr, ut8 *bytes, const char *string) {
 				}
 				break;
 			case 5:
+				if (nargs == 1 && isRelative (JAVA_OPS[i].op_type)) {
+					// goto_w and jsr_w take a 32 bit branch offset
+					const ut32 delta = (ut32) (args[0] - addr);
+					bytes[1] = (delta >> 24) & 0xff;
+					bytes[2] = (delta >> 16) & 0xff;
+					bytes[3] = (delta >> 8) & 0xff;
+					bytes[4] = delta & 0xff;
+					break;
+				}
 				bytes[1] = a;
 				bytes[2] = b;
 				bytes[3] = c;

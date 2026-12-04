@@ -3569,7 +3569,6 @@ static void cmd_ies(RCore *core, const char *input, PJ *pj, int mode, int va) {
 		RBinObject *obj = bf->bo;
 		RBinClass *klass;
 		RListIter *iter;
-		core->bin->cur = bf;
 		RBinSymbol *method;
 		RVecRBinSymbol *symbols = r_bin_file_get_symbols_vec (bf);
 		if (symbols) {
@@ -3588,7 +3587,7 @@ static void cmd_ies(RCore *core, const char *input, PJ *pj, int mode, int va) {
 				}
 			}
 		}
-		if (!names_only) {
+		if (obj && !names_only) {
 			r_list_foreach (obj->classes, iter, klass) {
 				R_VEC_FOREACH (&klass->methods, method) {
 					const char *name = r_bin_name_tostring2 (method->name, 'o');

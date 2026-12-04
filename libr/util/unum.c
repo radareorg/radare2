@@ -7,7 +7,7 @@
 #include <r_util.h>
 #if R2__WINDOWS__
 #include <bcrypt.h>
-#elif HAVE_GETENTROPY && (defined(__APPLE__) || defined(__ANDROID__))
+#elif HAVE_GETENTROPY && defined(__ANDROID__)
 #include <sys/random.h>
 #endif
 
@@ -60,6 +60,9 @@ R_API bool r_num_randbuf(ut8 *buffer, size_t length) {
 		buffer += chunk;
 		length -= chunk;
 	}
+#elif defined(__APPLE__)
+	arc4random_buf (buffer, length);
+	return true;
 #elif HAVE_GETENTROPY
 	while (length) {
 		const size_t chunk = R_MIN (length, 256);

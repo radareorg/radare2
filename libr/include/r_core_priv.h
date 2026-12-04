@@ -57,6 +57,14 @@ typedef struct r_core_priv_t {
 
 // Function-scoped map of block addresses to owned RStrBuf values; release with ht_up_free.
 R_IPI HtUP *r_core_pdc_blocks(RCore *core, RAnalFunction *fcn);
+// Writes missing_addr only when a partial 6502 instruction fetch fails.
+R_IPI bool r_core_esil_decode_op(RCore *core, RAnalOp *op, ut64 addr, ut64 * R_NULLABLE missing_addr);
+R_IPI bool r_core_esil_step_op(RCore *core, RAnalOp * R_NULLABLE decoded);
+
+static inline bool core_esil_at_6502_bus_end(RArchSession *session, ut64 addr) {
+	return R_UNLIKELY (addr >= UT16_MAX - 2 && addr <= UT16_MAX)
+		&& session && !strcmp (session->plugin->meta.name, "6502");
+}
 
 R_IPI bool isVisualDisasm(RCore *core);
 R_IPI int r_core_vmark_select(RCore *core, bool delete_mark);

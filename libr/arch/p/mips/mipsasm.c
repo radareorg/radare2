@@ -33,6 +33,16 @@ static struct {
 	{ "swr", 'I', 3, 46, 0 },
 	{ "ll", 'I', 3, 48, 0 },
 	{ "sc", 'I', 3, 56, 0 },
+	{ "lwc1", 'I', 3, 49, 0 },
+	{ "lwc2", 'I', 3, 50, 0 },
+	{ "ldc1", 'I', 3, 53, 0 },
+	{ "ldc2", 'I', 3, 54, 0 },
+	{ "swc1", 'I', 3, 57, 0 },
+	{ "swc2", 'I', 3, 58, 0 },
+	{ "sdc1", 'I', 3, 61, 0 },
+	{ "sdc2", 'I', 3, 62, 0 },
+	{ "pref", 'I', 3, 51, 0 },
+	{ "cache", 'I', 3, 47, 0 },
 	{ "slti", 'I', 3, 10, 0 },
 	{ "sltiu", 'I', 3, 11, 0 },
 	{ "ori", 'I', 3, 13, 0 },
@@ -46,6 +56,20 @@ static struct {
 	{ "bal", 'B', -1, -1, 17 },
 	{ "bne", 'B', 3, 5, 0 },
 	{ "beq", 'B', 3, 4, 0 },
+	{ "beql", 'B', 3, 20, 0 },
+	{ "bnel", 'B', 3, 21, 0 },
+	{ "blezl", 'B', -2, 22, 0 },
+	{ "bgtzl", 'B', -2, 23, 0 },
+	{ "tgei", 'I', -2, -1, 8 },
+	{ "tgeiu", 'I', -2, -1, 9 },
+	{ "tlti", 'I', -2, -1, 10 },
+	{ "tltiu", 'I', -2, -1, 11 },
+	{ "teqi", 'I', -2, -1, 12 },
+	{ "tnei", 'I', -2, -1, 14 },
+	{ "bltzl", 'B', -2, -1, 2 },
+	{ "bgezl", 'B', -2, -1, 3 },
+	{ "bltzall", 'B', -2, -1, 18 },
+	{ "bgezall", 'B', -2, -1, 19 },
 	{ "bgez", 'B', -2, -1, 1 },
 	{ "bgezal", 'B', -2, -1, 17 },
 	{ "bltzal", 'B', -2, -1, 16 },
@@ -82,6 +106,7 @@ static struct {
 	{ "jalr", 'R', -2, 9, 0 },
 	{ "jr", 'R', 1, 8, 0 },
 	{ "jal", 'J', 1, 3, 0 },
+	{ "jalx", 'J', 1, 29, 0 },
 	{ "j", 'J', 1, 2, 0 },
 	{ NULL }
 };
@@ -143,6 +168,13 @@ static int getreg(const char *p) {
 	}
 	if (!strcmp (p, "fp")) {
 		return 30;
+	}
+	if (p[0] == 'f' && isdigit ((ut8)p[1])) {
+		// coprocessor 1 register
+		n = (int) r_num_get (NULL, &p[1]);
+		if (n >= 0 && n < 32) {
+			return n;
+		}
 	}
 	/* try to convert it into a number */
 	if (p[0] == '-') {

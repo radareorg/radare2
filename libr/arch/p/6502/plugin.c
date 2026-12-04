@@ -16,8 +16,20 @@
 #include <r_lib.h>
 #include <r_asm.h>
 #include <r_anal.h>
-#include "../snes/optable.h"
 #include "./6502dis.inc.c"
+#include "./6502asm.inc.c"
+
+#define ZP_WORD "DUP,[1],SWAP,1,+,0xff,&,[1],8,SWAP,<<,|"
+#define PUSH_BYTE "sp,0x100,+,=[1],sp,--="
+#define POP_BYTE "sp,++=,sp,0x100,+,[1]"
+#define PUSH_PC "DUP,8,SWAP,>>," PUSH_BYTE ",0xff,&," PUSH_BYTE
+#define POP_PC POP_BYTE ",8," POP_BYTE ",<<,|"
+
+enum {
+	VECTOR_NMI = 0xfffa,
+	VECTOR_RESET = 0xfffc,
+	VECTOR_IRQ = 0xfffe,
+};
 
 enum {
 	_6502_FLAGS_C = (1 << 0),
@@ -46,152 +58,177 @@ static void _6502_anal_update_flags(RAnalOp *op, int flags) {
 	}
 }
 
-/* ORA, AND, EOR, ADC, STA, LDA, CMP and SBC share this pattern */
-static void _6502_anal_esil_get_addr_pattern1(RAnalOp *op, const ut8* data, int len, char* addrbuf, int addrsize) {
-	if (len < 1) {
-		return;
+static bool esil_bcd(REsil *esil) {
+	ut64 subtract, operand, accumulator, carry;
+	if (!r_esil_get_parm (esil, r_esil_pop (esil), &subtract)
+			|| !r_esil_get_parm (esil, r_esil_pop (esil), &operand)
+			|| !r_esil_reg_read (esil, "a", &accumulator, NULL)
+			|| !r_esil_reg_read (esil, "C", &carry, NULL)) {
+		return false;
 	}
-	// turn off bits 5, 6 and 7
-	switch (data[0] & 0x1f) { // 0x1f = b00111111
-	case 0x09: // op #$ff
-		op->cycles = 2;
-		snprintf (addrbuf, addrsize,"0x%02x", (len > 1)? data[1]: 0);
-		break;
-	case 0x05: // op $ff
-		op->cycles = 3;
-		snprintf (addrbuf, addrsize,"0x%02x", (len > 1)? data[1]: 0);
-		break;
-	case 0x15: // op $ff,x
-		op->cycles = 4;
-		snprintf (addrbuf, addrsize,"x,0x%02x,+", (len > 1)? data[1]: 0);
-		break;
-	case 0x0d: // op $ffff
-		op->cycles = 4;
-		snprintf (addrbuf, addrsize,"0x%04x", (len > 2) ? (data[1] | data[2] << 8): 0);
-		break;
-	case 0x1d: // op $ffff,x
-		// FIXME: Add 1 if page boundary is crossed.
-		op->cycles = 4;
-		snprintf (addrbuf, addrsize,"x,0x%04x,+", (len > 2) ? data[1] | data[2] << 8: 0);
-		break;
-	case 0x19: // op $ffff,y
-		// FIXME: Add 1 if page boundary is crossed.
-		op->cycles = 4;
-		snprintf (addrbuf, addrsize,"y,0x%04x,+", (len > 2)? data[1] | data[2] << 8: 0);
-		break;
-	case 0x01: // op ($ff,x)
-		op->cycles = 6;
-		snprintf (addrbuf, addrsize,"x,0x%02x,+,[2]", (len > 1)? data[1]: 0);
-		break;
-	case 0x11: // op ($ff),y
-		// FIXME: Add 1 if page boundary is crossed.
-		op->cycles = 5;
-		snprintf (addrbuf, addrsize,"y,0x%02x,[2],+", (len > 1) ? data[1]: 0);
-		break;
+	const ut8 a = accumulator;
+	const ut8 value = operand;
+	int binary, intermediate, result;
+	bool carry_out, overflow;
+	if (subtract) {
+		const int borrow = !carry;
+		binary = a - value - borrow;
+		int low = (a & 0xf) - (value & 0xf) - borrow;
+		if (low < 0) {
+			low = ((low - 6) & 0xf) - 0x10;
+		}
+		const int decimal = (a & 0xf0) - (value & 0xf0) + low;
+		result = decimal < 0? decimal - 0x60: decimal;
+		intermediate = binary;
+		carry_out = binary >= 0;
+		overflow = ((a ^ value) & (a ^ binary) & 0x80) != 0;
+	} else {
+		binary = a + value + !!carry;
+		int low = (a & 0xf) + (value & 0xf) + !!carry;
+		if (low > 9) {
+			low = ((low + 6) & 0xf) + 0x10;
+		}
+		// NMOS N and V use the result before the high digit adjustment.
+		intermediate = (a & 0xf0) + (value & 0xf0) + low;
+		result = intermediate >= 0xa0? intermediate + 0x60: intermediate;
+		carry_out = result > UT8_MAX;
+		overflow = (~(a ^ value) & (a ^ intermediate) & 0x80) != 0;
+	}
+	return r_esil_reg_write (esil, "a", (ut8)result)
+		&& r_esil_reg_write (esil, "C", carry_out)
+		&& r_esil_reg_write (esil, "Z", !(ut8)binary)
+		&& r_esil_reg_write (esil, "V", overflow)
+		&& r_esil_reg_write (esil, "N", (intermediate & 0x80) != 0);
+}
+
+static bool esil_has_decimal(RArchSession *as) {
+	const char *cpu = r_str_get (as->config->cpu);
+	return r_str_casecmp (cpu, "2a03") && r_str_casecmp (cpu, "2a07");
+}
+
+static bool esil_arr(REsil *esil) {
+	ut64 decimal, operand, accumulator, carry;
+	if (!r_esil_get_parm (esil, r_esil_pop (esil), &decimal)
+			|| !r_esil_get_parm (esil, r_esil_pop (esil), &operand)
+			|| !r_esil_reg_read (esil, "a", &accumulator, NULL)
+			|| !r_esil_reg_read (esil, "C", &carry, NULL)) {
+		return false;
+	}
+	const ut8 masked = accumulator & operand;
+	const ut8 rotated = (masked >> 1) | (carry << 7);
+	ut8 result = rotated;
+	bool carry_out = (rotated & 0x40) != 0;
+	if (decimal) {
+		// ARR corrects digits using the value before rotation.
+		if ((masked & 0xf) + (masked & 1) > 5) {
+			result = (rotated & 0xf0) | ((rotated + 6) & 0xf);
+		}
+		carry_out = (masked & 0xf0) + (masked & 0x10) > 0x50;
+		if (carry_out) {
+			result += 0x60;
+		}
+	}
+	return r_esil_reg_write (esil, "a", result)
+		&& r_esil_reg_write (esil, "C", carry_out)
+		&& r_esil_reg_write (esil, "Z", !rotated)
+		&& r_esil_reg_write (esil, "V", ((rotated ^ masked) & 0x40) != 0)
+		&& r_esil_reg_write (esil, "N", (rotated & 0x80) != 0);
+}
+
+static bool esil_jam(REsil *esil) {
+	ut64 pc;
+	if (!r_esil_reg_read (esil, "pc", &pc, NULL)
+			|| !r_esil_reg_write (esil, "pc", (ut16)(pc - 1))
+			|| !r_esil_reg_write (esil, "jam", 1)) {
+		return false;
+	}
+	r_esil_set_trap (esil, R_ANAL_TRAP_HALT, 0);
+	return true;
+}
+
+static void esil_adc_sbc(RArchSession *as, RAnalOp *op, bool subtract) {
+	const bool decimal = esil_has_decimal (as);
+	if (decimal) {
+		r_strbuf_appendf (&op->esil, ",D,?{,%d,BCD6502,}{", subtract);
+	}
+	if (subtract) {
+		r_strbuf_append (&op->esil, ",DUP,DUP,a,^,SWAP,C,!,+,a,-,a,^,&,0x80,&,!,!,V,=,C,!,+,a,-=");
+		_6502_anal_update_flags (op, _6502_FLAGS_BNZ);
+		r_strbuf_append (&op->esil, ",a,a,=,$z,Z,:=,C,!=");
+	} else {
+		r_strbuf_append (&op->esil, ",DUP,DUP,a,^,0x80,^,SWAP,a,+,C,+,a,^,&,0x80,&,!,!,V,=,a,+=,7,$c,C,a,+=,7,$c,|,C,:=");
+		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
+		r_strbuf_append (&op->esil, ",a,a,=,$z,Z,:=");
+	}
+	if (decimal) {
+		r_strbuf_append (&op->esil, ",}");
 	}
 }
 
-/* ASL, ROL, LSR, ROR, STX, LDX, DEC and INC share this pattern */
-static void _6502_anal_esil_get_addr_pattern2(RAnalOp *op, const ut8* data, int len, char* addrbuf, int addrsize, char reg) {
-	// turn off bits 5, 6 and 7
-	if (len < 1) {
-		return;
-	}
-	switch (data[0] & 0x1f) { // 0x1f = b00111111
-	case 0x02: // op #$ff
-		op->cycles = 2;
-		snprintf (addrbuf, addrsize, "0x%02x", (len>1)? data[1]: 0);
+static void esil_address(const ut8 *data, char *addrbuf, int addrsize) {
+	const AddrMode6502 mode = opcodes[data[0]].mode;
+	switch (mode) {
+	case AM_IMM:
+	case AM_ZP:
+		snprintf (addrbuf, addrsize, "0x%02x", data[1]);
 		break;
-	case 0x0a: //op a
-		op->cycles = 2;
-		snprintf (addrbuf, addrsize, "a");
+	case AM_ZPX:
+	case AM_ZPY:
+		snprintf (addrbuf, addrsize, "%c,0x%02x,+,0xff,&",
+			mode == AM_ZPX? 'x': 'y', data[1]);
 		break;
-	case 0x06: // op $ff
-		op->cycles = 5;
-		snprintf (addrbuf, addrsize, "0x%02x", (len>1)?data[1]:0);
+	case AM_ABS:
+		snprintf (addrbuf, addrsize, "0x%04x", r_read_le16 (data + 1));
 		break;
-	case 0x16: // op $ff,x
-		op->cycles = 6;
-		snprintf (addrbuf, addrsize, "%c,0x%02x,+", reg, (len >1)? data[1]:0);
+	case AM_ABSX:
+	case AM_ABSY:
+		snprintf (addrbuf, addrsize, "%c,0x%04x,+,0xffff,&",
+			mode == AM_ABSX? 'x': 'y', r_read_le16 (data + 1));
 		break;
-	case 0x0e: // op $ffff
-		op->cycles = 6;
-		snprintf (addrbuf, addrsize, "0x%04x", (len>2)? data[1] | data[2] << 8: 0);
+	case AM_INDX:
+		snprintf (addrbuf, addrsize, "x,0x%02x,+,0xff,&," ZP_WORD, data[1]);
 		break;
-	case 0x1e: // op $ffff,x
-		op->cycles = 7;
-		snprintf (addrbuf, addrsize, "%c,0x%04x,+", reg, (len>2)? data[1] | data[2] << 8: 0);
-		break;
-	}
-}
-
-/* BIT, JMP, JMP(), STY, LDY, CPY, and CPX share this pattern */
-static void _6502_anal_esil_get_addr_pattern3(RAnalOp *op, const ut8* data, int len, char* addrbuf, int addrsize, char reg) {
-	// turn off bits 5, 6 and 7
-	if (len < 1) {
-		return;
-	}
-	switch (data[0] & 0x1f) { // 0x1f = b00111111
-	case 0x00: // op #$ff
-		op->cycles = 2;
-		snprintf (addrbuf, addrsize, "0x%02x", (len > 1) ? data[1]: 0);
-		break;
-	case 0x08: //op a
-		op->cycles = 2;
-		snprintf (addrbuf, addrsize, "a");
-		break;
-	case 0x04: // op $ff
-		op->cycles = 5;
-		snprintf (addrbuf, addrsize, "0x%02x", (len > 1)? data[1]: 0);
-		break;
-	case 0x14: // op $ff,x
-		op->cycles = 6;
-		snprintf (addrbuf, addrsize, "%c,0x%02x,+", reg, (len>1)? data[1]:0);
-		break;
-	case 0x0c: // op $ffff
-		op->cycles = 6;
-		snprintf (addrbuf, addrsize, "0x%04x", (len>2)? data[1] | data[2] << 8: 0);
-		break;
-	case 0x1c: // op $ffff,x
-		op->cycles = 7;
-		snprintf (addrbuf, addrsize, "%c,0x%04x,+", reg, (len>2)? data[1] | data[2] << 8: 0);
-		break;
-	}
-}
-
-static void _6502_anal_esil_ccall(RAnalOp *op, ut8 data0) {
-	char *flag;
-	switch (data0) {
-	case 0x10: // bpl $ffff
-		flag = "N,!";
-		break;
-	case 0x30: // bmi $ffff
-		flag = "N";
-		break;
-	case 0x50: // bvc $ffff
-		flag = "V,!";
-		break;
-	case 0x70: // bvs $ffff
-		flag = "V";
-		break;
-	case 0x90: // bcc $ffff
-		flag = "C,!";
-		break;
-	case 0xb0: // bcs $ffff
-		flag = "C";
-		break;
-	case 0xd0: // bne $ffff
-		flag = "Z,!";
-		break;
-	case 0xf0: // beq $ffff
-		flag = "Z";
+	case AM_INDY:
+		snprintf (addrbuf, addrsize, "y,0x%02x," ZP_WORD ",+,0xffff,&", data[1]);
 		break;
 	default:
-		// FIXME: should not happen
-		flag = "unk";
+		addrbuf[0] = 0;
 		break;
 	}
-	r_strbuf_setf (&op->esil, "%s,?{,0x%04x,pc,=,}", flag, (ut32)(op->jump & 0xffff));
+}
+
+static void register_access(RAnalOp *op, const char *name, int perm, RArchDecodeMask mask) {
+	const RArchValue value = { .type = R_ANAL_VAL_REG, .access = perm, .reg = name };
+	if (mask & R_ARCH_OP_MASK_VAL) {
+		RVecRArchValue_push_back (perm == R_PERM_R? &op->srcs: &op->dsts, &value);
+	}
+	if (mask & R_ARCH_OP_MASK_OPEX) {
+		if (!op->access) {
+			op->access = r_list_newf (free);
+		}
+		RArchValue *entry = R_NEW (RArchValue);
+		*entry = value;
+		if (!r_list_append (op->access, entry)) {
+			free (entry);
+		}
+	}
+}
+
+static void esil_branch(RAnalOp *op, ut8 opcode, RArchDecodeMask mask) {
+	static const struct {
+		const char *flag;
+		RAnalCondType cond;
+	} branches[] = {
+		{ "N", R_ANAL_CONDTYPE_PL }, { "N", R_ANAL_CONDTYPE_MI },
+		{ "V", R_ANAL_CONDTYPE_VC }, { "V", R_ANAL_CONDTYPE_VS },
+		{ "C", R_ANAL_CONDTYPE_LO }, { "C", R_ANAL_CONDTYPE_HS },
+		{ "Z", R_ANAL_CONDTYPE_NE }, { "Z", R_ANAL_CONDTYPE_EQ },
+	};
+	const int index = opcode >> 5;
+	const char *flag = branches[index].flag;
+	op->cond = branches[index].cond;
+	register_access (op, flag, R_PERM_R, mask);
+	r_strbuf_setf (&op->esil, "%s%s,?{,0x%04x,pc,=,}", flag, (opcode & 0x20)? "": ",!", (ut32)op->jump);
 }
 
 // inc register
@@ -252,205 +289,322 @@ static void _6502_anal_esil_mov(RAnalOp *op, ut8 data0) {
 	}
 }
 
-static void _6502_anal_esil_push(RAnalOp *op, ut8 data0) {
-	// case 0x08: // php
-	// case 0x48: // pha
-	char *reg = (data0 == 0x08) ? "flags" : "a";
-	// stack is on page one: sp + 0x100
-	r_strbuf_setf (&op->esil, "%s,sp,0x100,+,=[1],sp,--=", reg);
+static void _6502_anal_esil_push(RAnalOp *op, ut8 opcode) {
+	const char *value = opcode == 0x08? "flags,0x30,|": "a";
+	r_strbuf_setf (&op->esil, "%s," PUSH_BYTE, value);
 }
 
-static void _6502_anal_esil_pop(RAnalOp *op, ut8 data0) {
-	// case 0x28: // plp
-	// case 0x68: // pla
-	char *reg = (data0 == 0x28) ? "flags" : "a";
-	// stack is on page one: sp + 0x100
-	r_strbuf_setf (&op->esil, "sp,++=,sp,0x100,+,[1],%s,=", reg);
-
-	if (data0 == 0x68) {
+static void _6502_anal_esil_pop(RAnalOp *op, ut8 opcode) {
+	if (opcode == 0x28) {
+		r_strbuf_set (&op->esil, POP_BYTE ",0xcf,&,flags,=");
+	} else {
+		r_strbuf_set (&op->esil, POP_BYTE ",a,=");
 		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
 	}
 }
 
-static void _6502_anal_esil_flags(RAnalOp *op, ut8 data0) {
-	int enabled = 0;
-	char flag ='u';
-	switch(data0) {
+static void esil_set_flag(RAnalOp *op, ut8 opcode, RArchDecodeMask mask) {
+	const char *flag;
+	switch (opcode) {
 	case 0x78: // sei
-		enabled = 1;
-		flag = 'I';
-		break;
 	case 0x58: // cli
-		enabled = 0;
-		flag = 'I';
+		flag = "I";
 		break;
 	case 0x38: // sec
-		enabled = 1;
-		flag = 'C';
-		break;
 	case 0x18: // clc
-		enabled = 0;
-		flag = 'C';
+		flag = "C";
 		break;
 	case 0xf8: // sed
-		enabled = 1;
-		flag = 'D';
-		break;
 	case 0xd8: // cld
-		enabled = 0;
-		flag = 'D';
+		flag = "D";
 		break;
 	case 0xb8: // clv
-		enabled = 0;
-		flag = 'V';
+		flag = "V";
+		break;
+	default:
+		return;
+	}
+	const int enabled = opcode == 0x78 || opcode == 0x38 || opcode == 0xf8;
+	op->reg = flag;
+	op->val = enabled;
+	register_access (op, flag, R_PERM_W, mask);
+	if (mask & R_ARCH_OP_MASK_VAL) {
+		const RArchValue value = { .type = R_ANAL_VAL_IMM, .access = R_PERM_R, .imm = enabled };
+		RVecRArchValue_push_back (&op->srcs, &value);
+	}
+	r_strbuf_setf (&op->esil, "%d,%s,=", enabled, flag);
+}
+
+static bool esil_unofficial_rmw(RArchSession *as, RAnalOp *op, ut8 opcode, const char *addr) {
+	static const struct {
+		ut32 type;
+		const char *modify;
+		const char *combine;
+	} operations[8] = {
+		[0] = { R_ANAL_OP_TYPE_OR, "DUP,0x80,&,!,!,C,=,1,SWAP,<<,0xff,&", ",a,|=" }, // SLO
+		[1] = { R_ANAL_OP_TYPE_AND, "C,NUM,SWAP,DUP,0x80,&,!,!,C,=,1,SWAP,<<,|,0xff,&", ",a,&=" }, // RLA
+		[2] = { R_ANAL_OP_TYPE_XOR, "DUP,1,&,C,=,1,SWAP,>>", ",a,^=" }, // SRE
+		[3] = { R_ANAL_OP_TYPE_ADD, "7,C,<<,SWAP,DUP,1,&,C,=,1,SWAP,>>,|", NULL }, // RRA
+		[6] = { R_ANAL_OP_TYPE_CMP, "1,SWAP,-,0xff,&", ",a,==" }, // DCP
+		[7] = { R_ANAL_OP_TYPE_SUB, "1,+,0xff,&", NULL }, // ISB
+	};
+	const int group = opcode >> 5;
+	if (!operations[group].modify) {
+		return false;
+	}
+	op->type = operations[group].type;
+	op->direction = R_ANAL_OP_DIR_RW;
+	// Retain the modified byte for the accumulator operation.
+	r_strbuf_setf (&op->esil, "%s,DUP,[1],%s,DUP,ROT,=[1]", addr, operations[group].modify);
+	if (!operations[group].combine) {
+		esil_adc_sbc (as, op, op->type == R_ANAL_OP_TYPE_SUB);
+	} else {
+		r_strbuf_append (&op->esil, operations[group].combine);
+		if (op->type == R_ANAL_OP_TYPE_CMP) {
+			_6502_anal_update_flags (op, _6502_FLAGS_BNZ);
+			r_strbuf_append (&op->esil, ",C,!,C,=");
+		} else {
+			_6502_anal_update_flags (op, _6502_FLAGS_NZ);
+		}
+	}
+	return true;
+}
+
+static void esil_unofficial(RArchSession *as, RAnalOp *op, const ut8 *data) {
+	const Opcode6502 *insn = &opcodes[data[0]];
+	if (!strcmp (insn->mnemonic, "nop")) {
+		op->type = R_ANAL_OP_TYPE_NOP;
+		return;
+	}
+	if (!strcmp (insn->mnemonic, "hlt")) {
+		op->type = R_ANAL_OP_TYPE_TRAP;
+		op->cycles = 0;
+		op->eob = true;
+		r_strbuf_set (&op->esil, "JAM6502");
+		return;
+	}
+	char addr[64];
+	esil_address (data, addr, sizeof (addr));
+	const ut8 opcode = data[0];
+	if ((opcode & 3) == 3 && insn->mode != AM_IMM && esil_unofficial_rmw (as, op, opcode, addr)) {
+		return;
+	}
+	switch (opcode) {
+	case 0xa3: case 0xa7: case 0xaf: case 0xb3: case 0xb7: case 0xbf: // LAX
+	case 0xbb: // LAE
+		op->type = R_ANAL_OP_TYPE_LOAD;
+		r_strbuf_setf (&op->esil, "%s,[1]%s,DUP,x,=,a,=", addr, opcode == 0xbb? ",sp,&,DUP,sp,=": "");
+		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
+		break;
+	case 0x83: case 0x87: case 0x8f: case 0x97: // SAX
+		op->type = R_ANAL_OP_TYPE_STORE;
+		r_strbuf_setf (&op->esil, "a,x,&,%s,=[1]", addr);
+		break;
+	case 0x0b: case 0x2b: // ANC
+		op->type = R_ANAL_OP_TYPE_AND;
+		r_strbuf_setf (&op->esil, "%s,a,&=", addr);
+		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
+		r_strbuf_append (&op->esil, ",7,a,>>,C,=");
+		break;
+	case 0x4b: // ASR
+		op->type = R_ANAL_OP_TYPE_SHR;
+		r_strbuf_setf (&op->esil, "%s,a,&=,1,a,&,C,=,1,a,>>=", addr);
+		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
+		break;
+	case 0x6b: // ARR
+		op->type = R_ANAL_OP_TYPE_ROR;
+		r_strbuf_setf (&op->esil, "%s,%s,ARR6502", addr, esil_has_decimal (as)? "D": "0");
+		break;
+	case 0xcb: // SBX
+		op->type = R_ANAL_OP_TYPE_SUB;
+		r_strbuf_setf (&op->esil, "a,x,&,%s,SWAP,-,DUP,0x100,&,!,C,=,x,=", addr);
+		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
+		break;
+	default:
+		op->type = R_ANAL_OP_TYPE_ILL;
+		op->cycles = 0;
 		break;
 	}
-	r_strbuf_setf (&op->esil, "%d,%c,=", enabled, flag);
+}
+
+static void memory_operand(RAnalOp *op, AddrMode6502 mode, RArchDecodeMask mask) {
+	static const struct {
+		const char *name;
+		ut8 cycles[R_ANAL_OP_DIR_RW + 1];
+	} modes[] = {
+		// Base cycles by direction: none, read, write, read-modify-write.
+		[AM_ZP] = { "zp", { 0, 3, 3, 5 } },
+		[AM_ZPX] = { "zpx", { 0, 4, 4, 6 } },
+		[AM_ZPY] = { "zpy", { 0, 4, 4, 6 } },
+		[AM_ABS] = { "abs", { 0, 4, 4, 6 } },
+		[AM_ABSX] = { "absx", { 0, 4, 5, 7 } },
+		[AM_ABSY] = { "absy", { 0, 4, 5, 7 } },
+		[AM_INDX] = { "indx", { 0, 6, 6, 8 } },
+		[AM_INDY] = { "indy", { 0, 5, 6, 8 } },
+	};
+	if (mode >= R_ARRAY_SIZE (modes) || !modes[mode].name || op->type == R_ANAL_OP_TYPE_ILL
+			|| op->type == R_ANAL_OP_TYPE_CALL || op->type == R_ANAL_OP_TYPE_JMP) {
+		return;
+	}
+	if (!op->direction) {
+		switch (op->type) {
+		case R_ANAL_OP_TYPE_STORE:
+			op->direction = R_ANAL_OP_DIR_WRITE;
+			break;
+		case R_ANAL_OP_TYPE_SHL:
+		case R_ANAL_OP_TYPE_SHR:
+		case R_ANAL_OP_TYPE_ROL:
+		case R_ANAL_OP_TYPE_ROR:
+			op->direction = R_ANAL_OP_DIR_RW;
+			break;
+		default:
+			op->direction = R_ANAL_OP_DIR_READ;
+			break;
+		}
+	}
+	op->cycles = modes[mode].cycles[op->direction];
+	const ut16 base = op->size == 3? r_read_le16 (op->bytes + 1): op->bytes[1];
+	if (mode == AM_ZP || mode == AM_ABS) {
+		op->ptr = base;
+		op->refptr = 1;
+	}
+	const bool indirect = mode == AM_INDX || mode == AM_INDY;
+	const char *index = NULL;
+	if (mode == AM_ZPX || mode == AM_ABSX || mode == AM_INDX) {
+		index = "x";
+	} else if (mode == AM_ZPY || mode == AM_ABSY || mode == AM_INDY) {
+		index = "y";
+	}
+	if (mask & R_ARCH_OP_MASK_VAL) {
+		// Indirect addressing reads a pointer before accessing the effective address.
+		const RAnalOpDirection direction = indirect? R_ANAL_OP_DIR_READ: op->direction;
+		const int access = ((direction & R_ANAL_OP_DIR_READ)? R_PERM_R: 0)
+			| ((direction & R_ANAL_OP_DIR_WRITE)? R_PERM_W: 0);
+		const RArchValue mem = {
+			.type = R_ANAL_VAL_MEM,
+			.access = access,
+			.memref = indirect? 2: 1,
+			.base = base,
+			.regdelta = mode == AM_INDY? NULL: index,
+		};
+		if (access & R_PERM_R) {
+			RVecRArchValue_push_back (&op->srcs, &mem);
+		}
+		if (access & R_PERM_W) {
+			RVecRArchValue_push_back (&op->dsts, &mem);
+		}
+	}
+	if (mask & R_ARCH_OP_MASK_OPEX) {
+		PJ *pj = pj_new ();
+		pj_o (pj);
+		if (op->direction == R_ANAL_OP_DIR_READ
+				&& (mode == AM_INDY || ((mode == AM_ABSX || mode == AM_ABSY) && (base & 0xff)))) {
+			pj_ki (pj, "page_cross_cycles", 1);
+		}
+		pj_ka (pj, "operands");
+		pj_o (pj);
+		pj_ks (pj, "type", "mem");
+		pj_ks (pj, "mode", modes[mode].name);
+		pj_kn (pj, "disp", base);
+		pj_ki (pj, "size", 1);
+		pj_ki (pj, "rw", op->direction);
+		if (index) {
+			pj_ks (pj, "index", index);
+		}
+		pj_end (pj);
+		pj_end (pj);
+		pj_end (pj);
+		r_strbuf_set (&op->opex, pj_string (pj));
+		pj_free (pj);
+	}
+}
+
+static void control_pointer(RArchSession *as, RAnalOp *op, ut16 low, ut16 high, RArchDecodeMask mask) {
+	const bool contiguous = high == low + 1;
+	op->eob = true;
+	op->ptr = low;
+	op->refptr = contiguous? 2: 1;
+	op->direction = R_ANAL_OP_DIR_READ;
+	if (mask & R_ARCH_OP_MASK_VAL) {
+		RArchValue mem = {
+			.type = R_ANAL_VAL_MEM,
+			.access = R_PERM_R,
+			.memref = op->refptr,
+			.base = low,
+		};
+		RVecRArchValue_push_back (&op->srcs, &mem);
+		if (!contiguous) {
+			mem.base = high;
+			RVecRArchValue_push_back (&op->srcs, &mem);
+		}
+	}
+	RBin *bin = as->arch? as->arch->binb.bin: NULL;
+	const RIOBind *iob = bin? &bin->iob: NULL;
+	if (!iob || !iob->get_region_at || !iob->read_at || !iob->is_valid_offset) {
+		return;
+	}
+	const bool indirect = op->type == R_ANAL_OP_TYPE_UJMP;
+	const ut16 addresses[] = { low, high };
+	ut8 target[2];
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (addresses); i++) {
+		RIORegion region;
+		// Writable indirect pointers can be set by the running program.
+		if (!iob->get_region_at (iob->io, &region, addresses[i]) || !(region.perm & R_PERM_R)
+				|| (indirect && (region.perm & R_PERM_W))
+				|| iob->read_at (iob->io, addresses[i], target + i, 1) != 1) {
+			return;
+		}
+	}
+	const ut16 jump = r_read_le16 (target);
+	if (iob->is_valid_offset (iob->io, jump, R_PERM_X)) {
+		op->jump = jump;
+		if (indirect) {
+			op->type = R_ANAL_OP_TYPE_JMP;
+		}
+	}
 }
 
 static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	ut64 addr = op->addr;
 	ut8 *data = op->bytes;
 	int len = op->size;
-	// ut64 addr, const ut8 *data, int len, RAnalOpMask mask) {
 	char addrbuf[64];
-	const int buffsize = sizeof (addrbuf) - 1;
+	const int buffsize = sizeof (addrbuf);
 	if (len < 1) {
 		return false;
 	}
 
+	const Opcode6502 *insn = &opcodes[data[0]];
+	op->size = addressing[insn->mode].size;
+	op->id = data[0];
+	if (len < op->size) {
+		op->type = R_ANAL_OP_TYPE_ILL;
+		if (mask & R_ARCH_OP_MASK_DISASM) {
+			op->mnemonic = strdup ("invalid");
+		}
+		return false;
+	}
 	if (mask & R_ARCH_OP_MASK_DISASM) {
-		(void) _6502Disass (addr, op, data, len);
+		op->mnemonic = disassemble (insn, addr, data);
+	}
+	op->cycles = 2;
+	r_strbuf_init (&op->esil);
+	if (insn->unofficial && data[0] != 0xeb) {
+		esil_unofficial (as, op, data);
+		memory_operand (op, insn->mode, mask);
+		return true;
 	}
 
-	op->size = snes_op_get_size (1, 1, &snes_op[data[0]]);	//snes-arch is similar to nes/6502
-	op->addr = addr;
-	op->type = R_ANAL_OP_TYPE_UNK;
-	op->id = data[0];
-	r_strbuf_init (&op->esil);
 	switch (data[0]) {
-	case 0x02:
-	case 0x03:
-	case 0x04:
-	case 0x07:
-	case 0x0b:
-	case 0x0c:
-	case 0x0f:
-	case 0x12:
-	case 0x13:
-	case 0x14:
-	case 0x17:
-	case 0x1a:
-	case 0x1b:
-	case 0x1c:
-	case 0x1f:
-	case 0x22:
-	case 0x23:
-	case 0x27:
-	case 0x2b:
-	case 0x2f:
-	case 0x32:
-	case 0x33:
-	case 0x34:
-	case 0x37:
-	case 0x3a:
-	case 0x3b:
-	case 0x3c:
-	case 0x3f:
-	case 0x42:
-	case 0x43:
-	case 0x44:
-	case 0x47:
-	case 0x4b:
-	case 0x4f:
-	case 0x52:
-	case 0x53:
-	case 0x54:
-	case 0x57:
-	case 0x5a:
-	case 0x5b:
-	case 0x5c:
-	case 0x5f:
-	case 0x62:
-	case 0x63:
-	case 0x64:
-	case 0x67:
-	case 0x6b:
-	case 0x6f:
-	case 0x72:
-	case 0x73:
-	case 0x74:
-	case 0x77:
-	case 0x7a:
-	case 0x7b:
-	case 0x7c:
-	case 0x7f:
-	case 0x80:
-	case 0x82:
-	case 0x83:
-	case 0x87:
-	case 0x89:
-	case 0x8b:
-	case 0x8f:
-	case 0x92:
-	case 0x93:
-	case 0x97:
-	case 0x9b:
-	case 0x9c:
-	case 0x9e:
-	case 0x9f:
-	case 0xa3:
-	case 0xa7:
-	case 0xab:
-	case 0xaf:
-	case 0xb2:
-	case 0xb3:
-	case 0xb7:
-	case 0xbb:
-	case 0xbf:
-	case 0xc2:
-	case 0xc3:
-	case 0xc7:
-	case 0xcb:
-	case 0xcf:
-	case 0xd2:
-	case 0xd3:
-	case 0xd4:
-	case 0xd7:
-	case 0xda:
-	case 0xdb:
-	case 0xdc:
-	case 0xdf:
-	case 0xe2:
-	case 0xe3:
-	case 0xe7:
-	case 0xeb:
-	case 0xef:
-	case 0xf2:
-	case 0xf3:
-	case 0xf4:
-	case 0xf7:
-	case 0xfa:
-	case 0xfb:
-	case 0xfc:
-	case 0xff:
-		// undocumented or not-implemented opcodes for 6502.
-		// some of them might be implemented in 65816
-		op->size = 1;
-		op->type = R_ANAL_OP_TYPE_ILL;
-		break;
-
-	// BRK
 	case 0x00: // brk
 		op->cycles = 7;
 		op->type = R_ANAL_OP_TYPE_SWI;
-		// override 65816 code which seems to be wrong: size is 1, but pc = pc + 2
-		op->size = 1;
-		// PC + 2 to Stack, P to Stack  B=1 D=0 I=1. "B" is not a flag.
-		// Only its bit is pushed on the stack
-		// PC was already incremented by one at this point. Needs to incremented once more
-		// New PC is Interrupt Vector: $fffe. (FIXME: Confirm this is valid for all 6502)
-		r_strbuf_set (&op->esil, ",1,I,=,0,D,=,flags,0x10,|,0x100,sp,+,=[1],pc,1,+,0xfe,sp,+,=[2],3,sp,-=,0xfffe,[2],pc,=");
+		op->stackop = R_ANAL_STACK_INC;
+		op->stackptr = 3;
+		control_pointer (as, op, VECTOR_IRQ, VECTOR_IRQ + 1, mask);
+		// The stacked PC skips the padding byte following BRK.
+		r_strbuf_set (&op->esil, "pc,1,+," PUSH_PC ",flags,0x30,|," PUSH_BYTE ",1,I,=,0xfffe,[2],pc,=");
 		break;
 
 	// FLAGS
@@ -461,17 +615,19 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xf8: // sed
 	case 0xd8: // cld
 	case 0xb8: // clv
-		op->cycles = 2;
-		// FIXME: what opcode for this?
-		op->type = R_ANAL_OP_TYPE_NOP;
-		_6502_anal_esil_flags (op, data[0]);
+		op->type = R_ANAL_OP_TYPE_MOV;
+		esil_set_flag (op, data[0], mask);
 		break;
 	// BIT
 	case 0x24: // bit $ff
 	case 0x2c: // bit $ffff
-		op->type = R_ANAL_OP_TYPE_MOV;
-		_6502_anal_esil_get_addr_pattern3 (op, data, len, addrbuf, buffsize, 0);
-		r_strbuf_setf (&op->esil, "%s,[1],0x80,&,!,!,N,=,%s,[1],0x40,&,!,!,V,=,a,%s,[1],&,0xff,&,!,Z,=", addrbuf, addrbuf, addrbuf);
+		op->type = R_ANAL_OP_TYPE_ACMP;
+		register_access (op, "a", R_PERM_R, mask);
+		register_access (op, "N", R_PERM_W, mask);
+		register_access (op, "V", R_PERM_W, mask);
+		register_access (op, "Z", R_PERM_W, mask);
+		esil_address (data, addrbuf, buffsize);
+		r_strbuf_setf (&op->esil, "%s,[1],DUP,0x80,&,!,!,N,=,DUP,0x40,&,!,!,V,=,a,&,!,Z,=", addrbuf);
 		break;
 	// ADC
 	case 0x69: // adc #$ff
@@ -482,22 +638,14 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0x79: // adc $ffff,y
 	case 0x61: // adc ($ff,x)
 	case 0x71: // adc ($ff,y)
-		// FIXME: support BCD mode
 		op->type = R_ANAL_OP_TYPE_ADD;
-		_6502_anal_esil_get_addr_pattern1 (op, data, len, addrbuf, buffsize);
-		// the operand is read once and kept on the stack
-		{
-			char *m = (data[0] == 0x69)? r_str_new (addrbuf): r_str_newf ("%s,[1]", addrbuf);
-			// V is set when both operands have the same sign and the result has another
-			r_strbuf_setf (&op->esil, "%s,DUP,DUP,a,^,0x80,^,SWAP,a,+,C,+,a,^,&,0x80,&,!,!,V,=,a,+=,7,$c,C,a,+=,7,$c,|,C,:=", m);
-			free (m);
-		}
-		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
-		// fix Z
-		r_strbuf_append (&op->esil, ",a,a,=,$z,Z,:=");
+		esil_address (data, addrbuf, buffsize);
+		r_strbuf_setf (&op->esil, "%s%s", addrbuf, insn->mode == AM_IMM? "": ",[1]");
+		esil_adc_sbc (as, op, false);
 		break;
 	// SBC
 	case 0xe9: // sbc #$ff
+	case 0xeb: // sbc #$ff (unofficial alias)
 	case 0xe5: // sbc $ff
 	case 0xf5: // sbc $ff,x
 	case 0xed: // sbc $ffff
@@ -505,19 +653,10 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xf9: // sbc $ffff,y
 	case 0xe1: // sbc ($ff,x)
 	case 0xf1: // sbc ($ff,y)
-		// FIXME: support BCD mode
 		op->type = R_ANAL_OP_TYPE_SUB;
-		_6502_anal_esil_get_addr_pattern1 (op, data, len, addrbuf, buffsize);
-		// the operand is read once and kept on the stack
-		{
-			char *m = (data[0] == 0xe9)? r_str_new (addrbuf): r_str_newf ("%s,[1]", addrbuf);
-			// V is set when the operands have different signs and the result sign differs from a
-			r_strbuf_setf (&op->esil, "%s,DUP,DUP,a,^,SWAP,C,!,+,a,-,a,^,&,0x80,&,!,!,V,=,C,!,+,a,-=", m);
-			free (m);
-		}
-		_6502_anal_update_flags (op, _6502_FLAGS_BNZ);
-		// fix Z and revert C
-		r_strbuf_append (&op->esil, ",a,a,=,$z,Z,:=,C,!=");
+		esil_address (data, addrbuf, buffsize);
+		r_strbuf_setf (&op->esil, "%s%s", addrbuf, insn->mode == AM_IMM? "": ",[1]");
+		esil_adc_sbc (as, op, true);
 		break;
 	// ORA
 	case 0x09: // ora #$ff
@@ -529,7 +668,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0x01: // ora ($ff,x)
 	case 0x11: // ora ($ff),y
 		op->type = R_ANAL_OP_TYPE_OR;
-		_6502_anal_esil_get_addr_pattern1 (op, data, len, addrbuf, buffsize);
+		esil_address (data, addrbuf, buffsize);
 		if (data[0] == 0x09) { // immediate mode
 			r_strbuf_setf (&op->esil, "%s,a,|=", addrbuf);
 		} else {
@@ -547,7 +686,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0x21: // and ($ff,x)
 	case 0x31: // and ($ff),y
 		op->type = R_ANAL_OP_TYPE_AND;
-		_6502_anal_esil_get_addr_pattern1 (op, data, len, addrbuf, buffsize);
+		esil_address (data, addrbuf, buffsize);
 		if (data[0] == 0x29) { // immediate mode
 			r_strbuf_setf (&op->esil, "%s,a,&=", addrbuf);
 		} else {
@@ -565,7 +704,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0x41: // eor ($ff,x)
 	case 0x51: // eor ($ff),y
 		op->type = R_ANAL_OP_TYPE_XOR;
-		_6502_anal_esil_get_addr_pattern1 (op, data, len, addrbuf, buffsize);
+		esil_address (data, addrbuf, buffsize);
 		if (data[0] == 0x49) { // immediate mode
 			r_strbuf_setf (&op->esil, "%s,a,^=", addrbuf);
 		} else {
@@ -583,7 +722,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		if (data[0] == 0x0a) {
 			r_strbuf_set (&op->esil, "1,a,<<=,7,$c,C,:=,a,a,=");
 		} else  {
-			_6502_anal_esil_get_addr_pattern2 (op, data, len, addrbuf, buffsize, 'x');
+			esil_address (data, addrbuf, buffsize);
 			r_strbuf_setf (&op->esil, "1,%s,[1],<<,%s,=[1],7,$c,C,:=", addrbuf, addrbuf);
 		}
 		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
@@ -598,7 +737,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		if (data[0] == 0x4a) {
 			r_strbuf_set (&op->esil, "1,a,&,C,=,1,a,>>=");
 		} else {
-			_6502_anal_esil_get_addr_pattern2 (op, data, len, addrbuf, buffsize, 'x');
+			esil_address (data, addrbuf, buffsize);
 			r_strbuf_setf (&op->esil, "1,%s,[1],&,C,=,1,%s,[1],>>,%s,=[1]", addrbuf, addrbuf, addrbuf);
 		}
 		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
@@ -613,7 +752,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		if (data[0] == 0x2a) {
 			r_strbuf_set (&op->esil, "1,a,<<,C,|,a,=,7,$c,C,:=,a,a,=");
 		} else {
-			_6502_anal_esil_get_addr_pattern2 (op, data, len, addrbuf, buffsize, 'x');
+			esil_address (data, addrbuf, buffsize);
 			r_strbuf_setf (&op->esil, "1,%s,[1],<<,C,|,%s,=[1],7,$c,C,:=", addrbuf, addrbuf);
 		}
 		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
@@ -630,7 +769,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		if (data[0] == 0x6a) {
 			r_strbuf_set (&op->esil, "C,N,=,1,a,&,C,=,1,a,>>,7,N,<<,|,a,=");
 		} else {
-			_6502_anal_esil_get_addr_pattern2 (op, data, len, addrbuf, buffsize, 'x');
+			esil_address (data, addrbuf, buffsize);
 			r_strbuf_setf (&op->esil, "C,N,=,1,%s,[1],&,C,=,1,%s,[1],>>,7,N,<<,|,%s,=[1]", addrbuf, addrbuf, addrbuf);
 		}
 		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
@@ -641,7 +780,8 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xee: // inc $ffff
 	case 0xfe: // inc $ffff,x
 		op->type = R_ANAL_OP_TYPE_STORE;
-		_6502_anal_esil_get_addr_pattern2 (op, data, len, addrbuf, buffsize, 'x');
+		op->direction = R_ANAL_OP_DIR_RW;
+		esil_address (data, addrbuf, buffsize);
 		r_strbuf_setf (&op->esil, "%s,++=[1]", addrbuf);
 		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
 		break;
@@ -651,21 +791,20 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xce: // dec $ffff
 	case 0xde: // dec $ffff,x
 		op->type = R_ANAL_OP_TYPE_STORE;
-		_6502_anal_esil_get_addr_pattern2 (op, data, len, addrbuf, buffsize, 'x');
+		op->direction = R_ANAL_OP_DIR_RW;
+		esil_address (data, addrbuf, buffsize);
 		r_strbuf_setf (&op->esil, "%s,--=[1]", addrbuf);
 		_6502_anal_update_flags (op, _6502_FLAGS_NZ);
 		break;
 	// INX, INY
 	case 0xe8: // inx
 	case 0xc8: // iny
-		op->cycles = 2;
 		op->type = R_ANAL_OP_TYPE_STORE;
 		_6502_anal_esil_inc_reg (op, data[0], "+");
 		break;
 	// DEX, DEY
 	case 0xca: // dex
 	case 0x88: // dey
-		op->cycles = 2;
 		op->type = R_ANAL_OP_TYPE_STORE;
 		_6502_anal_esil_inc_reg (op, data[0], "-");
 		break;
@@ -679,7 +818,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xc1: // cmp ($ff,x)
 	case 0xd1: // cmp ($ff),y
 		op->type = R_ANAL_OP_TYPE_CMP;
-		_6502_anal_esil_get_addr_pattern1 (op, data, len, addrbuf, buffsize);
+		esil_address (data, addrbuf, buffsize);
 		if (data[0] == 0xc9) { // immediate mode
 			r_strbuf_setf (&op->esil, "%s,a,==", addrbuf);
 		} else {
@@ -694,7 +833,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xe4: // cpx $ff
 	case 0xec: // cpx $ffff
 		op->type = R_ANAL_OP_TYPE_CMP;
-		_6502_anal_esil_get_addr_pattern3 (op, data, len, addrbuf, buffsize, 0);
+		esil_address (data, addrbuf, buffsize);
 		if (data[0] == 0xe0) { // immediate mode
 			r_strbuf_setf (&op->esil, "%s,x,==", addrbuf);
 		} else {
@@ -709,7 +848,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xc4: // cpy $ff
 	case 0xcc: // cpy $ffff
 		op->type = R_ANAL_OP_TYPE_CMP;
-		_6502_anal_esil_get_addr_pattern3 (op, data, len, addrbuf, buffsize, 0);
+		esil_address (data, addrbuf, buffsize);
 		if (data[0] == 0xc0) { // immediate mode
 			r_strbuf_setf (&op->esil, "%s,y,==", addrbuf);
 		} else {
@@ -728,51 +867,38 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xb0: // bcs $ffff
 	case 0xd0: // bne $ffff
 	case 0xf0: // beq $ffff
-		// FIXME: Add 1 if branch occurs to same page.
-		// FIXME: Add 2 if branch occurs to different page
-		op->cycles = 2;
-		op->failcycles = 3;
 		op->type = R_ANAL_OP_TYPE_CJMP;
-		if (len > 1) {
-			if (data[1] <= 127) {
-				op->jump = addr + data[1] + op->size;
-			} else {
-				op->jump = addr - (256 - data[1]) + op->size;
-			}
-		} else {
-			op->jump = addr;
-		}
-		op->fail = addr + op->size;
-		// FIXME: add a type of conditional
-		// op->cond = R_ANAL_CONDTYPE_LE;
-		_6502_anal_esil_ccall (op, data[0]);
+		op->jump = branch_target (addr, data[1]);
+		op->fail = (ut16)(addr + op->size);
+		op->cycles = ((op->jump ^ op->fail) & 0xff00)? 4: 3;
+		op->failcycles = 2;
+		esil_branch (op, data[0], mask);
 		break;
 	// JSR
 	case 0x20: // jsr $ffff
 		op->cycles = 6;
 		op->type = R_ANAL_OP_TYPE_CALL;
-		op->jump = (len > 2)? data[1] | data[2] << 8: 0;
+		op->jump = r_read_le16 (data + 1);
 		op->stackop = R_ANAL_STACK_INC;
 		op->stackptr = 2;
-		// JSR pushes the address-1 of the next operation on to the stack before transferring program
-		// control to the following address
-		// stack is on page one and sp is an 8-bit reg: operations must be done like: sp + 0x100
-		r_strbuf_setf (&op->esil, "1,pc,-,0xff,sp,+,=[2],0x%04" PFMT64x ",pc,=,2,sp,-=", op->jump);
+		r_strbuf_setf (&op->esil, "1,pc,-," PUSH_PC ",0x%04" PFMT64x ",pc,=", op->jump);
 		break;
 	// JMP
 	case 0x4c: // jmp $ffff
 		op->cycles = 3;
 		op->type = R_ANAL_OP_TYPE_JMP;
-		op->jump = (len > 2)? data[1] | data[2] << 8: 0;
+		op->jump = r_read_le16 (data + 1);
 		r_strbuf_setf (&op->esil, "0x%04" PFMT64x ",pc,=", op->jump);
 		break;
-	case 0x6c: // jmp ($ffff)
+	case 0x6c: { // jmp ($ffff)
 		op->cycles = 5;
 		op->type = R_ANAL_OP_TYPE_UJMP;
-		// FIXME: how to read memory?
-		// op->jump = data[1] | data[2] << 8;
-		r_strbuf_setf (&op->esil, "0x%04x,[2],pc,=", len > 2? data[1] | data[2] << 8: 0);
+		const ut16 pointer = r_read_le16 (data + 1);
+		const ut16 high = (pointer & 0xff00) | ((pointer + 1) & 0xff);
+		control_pointer (as, op, pointer, high, mask);
+		r_strbuf_setf (&op->esil, "0x%04x,[1],8,0x%04x,[1],<<,|,pc,=", pointer, high);
 		break;
+	}
 	// RTS
 	case 0x60: // rts
 		op->eob = true;
@@ -780,9 +906,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->cycles = 6;
 		op->stackop = R_ANAL_STACK_INC;
 		op->stackptr = -2;
-		// Operation:  PC from Stack, PC + 1 -> PC
-		// stack is on page one and sp is an 8-bit reg: operations must be done like: sp + 0x100
-		r_strbuf_set (&op->esil, "0x101,sp,+,[2],pc,=,pc,++=,2,sp,+=");
+		r_strbuf_set (&op->esil, POP_PC ",1,+,pc,=");
 		break;
 	// RTI
 	case 0x40: // rti
@@ -791,14 +915,11 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->cycles = 6;
 		op->stackop = R_ANAL_STACK_INC;
 		op->stackptr = -3;
-		// Operation: P from Stack, PC from Stack
-		// stack is on page one and sp is an 8-bit reg: operations must be done like: sp + 0x100
-		r_strbuf_set (&op->esil, "0x101,sp,+,[1],flags,=,0x102,sp,+,[2],pc,=,3,sp,+=");
+		r_strbuf_set (&op->esil, POP_BYTE ",0xcf,&,flags,=," POP_PC ",pc,=");
 		break;
 	// NOP
 	case 0xea: // nop
 		op->type = R_ANAL_OP_TYPE_NOP;
-		op->cycles = 2;
 		break;
 	// LDA
 	case 0xa9: // lda #$ff
@@ -810,7 +931,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xa1: // lda ($ff,x)
 	case 0xb1: // lda ($ff),y
 		op->type = R_ANAL_OP_TYPE_LOAD;
-		_6502_anal_esil_get_addr_pattern1 (op, data, len, addrbuf, buffsize);
+		esil_address (data, addrbuf, buffsize);
 		if (data[0] == 0xa9) { // immediate mode
 			r_strbuf_setf (&op->esil, "%s,a,=", addrbuf);
 		} else {
@@ -825,7 +946,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xae: // ldx $ffff
 	case 0xbe: // ldx $ffff,y
 		op->type = R_ANAL_OP_TYPE_LOAD;
-		_6502_anal_esil_get_addr_pattern2 (op, data, len, addrbuf, buffsize, 'y');
+		esil_address (data, addrbuf, buffsize);
 		if (data[0] == 0xa2) { // immediate mode
 			r_strbuf_setf (&op->esil, "%s,x,=", addrbuf);
 		} else {
@@ -840,7 +961,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xac: // ldy $ffff
 	case 0xbc: // ldy $ffff,x
 		op->type = R_ANAL_OP_TYPE_LOAD;
-		_6502_anal_esil_get_addr_pattern3 (op, data, len, addrbuf, buffsize, 'x');
+		esil_address (data, addrbuf, buffsize);
 		if (data[0] == 0xa0) { // immediate mode
 			r_strbuf_setf (&op->esil, "%s,y,=", addrbuf);
 		} else {
@@ -857,7 +978,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0x81: // sta ($ff,x)
 	case 0x91: // sta ($ff),y
 		op->type = R_ANAL_OP_TYPE_STORE;
-		_6502_anal_esil_get_addr_pattern1 (op, data, len, addrbuf, buffsize);
+		esil_address (data, addrbuf, buffsize);
 		r_strbuf_setf (&op->esil, "a,%s,=[1]", addrbuf);
 		break;
 	// STX
@@ -865,7 +986,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0x96: // stx $ff,y
 	case 0x8e: // stx $ffff
 		op->type = R_ANAL_OP_TYPE_STORE;
-		_6502_anal_esil_get_addr_pattern2 (op, data, len, addrbuf, buffsize, 'y');
+		esil_address (data, addrbuf, buffsize);
 		r_strbuf_setf (&op->esil, "x,%s,=[1]", addrbuf);
 		break;
 	// STY
@@ -873,7 +994,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0x94: // sty $ff,x
 	case 0x8c: // sty $ffff
 		op->type = R_ANAL_OP_TYPE_STORE;
-		_6502_anal_esil_get_addr_pattern3 (op, data, len, addrbuf, buffsize, 'x');
+		esil_address (data, addrbuf, buffsize);
 		r_strbuf_setf (&op->esil, "y,%s,=[1]", addrbuf);
 		break;
 	// PHP/PHA
@@ -900,12 +1021,10 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xa8: // tay
 	case 0x98: // tya
 		op->type = R_ANAL_OP_TYPE_MOV;
-		op->cycles = 2;
 		_6502_anal_esil_mov (op, data[0]);
 		break;
 	case 0x9a: // txs
 		op->type = R_ANAL_OP_TYPE_MOV;
-		op->cycles = 2;
 		op->stackop = R_ANAL_STACK_SET;
 		// FIXME: should I get register X a place it here?
 		// op->stackptr = get_register_x();
@@ -913,11 +1032,11 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	case 0xba: // tsx
 		op->type = R_ANAL_OP_TYPE_MOV;
-		op->cycles = 2;
 		op->stackop = R_ANAL_STACK_GET;
 		_6502_anal_esil_mov (op, data[0]);
 		break;
 	}
+	memory_operand (op, insn->mode, mask);
 	return true;
 }
 
@@ -943,28 +1062,87 @@ static char *regs(RArchSession *as) {
 		"gpr	V	.1	.30	0\n"
 		"gpr	N	.1	.31	0\n"
 		"gpr	sp	.8	4	0\n"
-		"gpr	pc	.16	5	0\n";
+		"gpr	pc	.16	5	0\n"
+		"gpr	jam	.1	.56	0\n";
 	return strdup (p);
 }
 
-#if 0
-// XXX this is wrong. but maybe we must have a way to expose that info to core
-static int esil_6502_init(REsil *esil) {
-	if (esil->anal && esil->anal->reg) {		//initial values
-		r_reg_set_value (esil->anal->reg, r_reg_get (esil->anal->reg, "pc", -1), 0x0000);
-		r_reg_set_value (esil->anal->reg, r_reg_get (esil->anal->reg, "sp", -1), 0xff);
-		r_reg_set_value (esil->anal->reg, r_reg_get (esil->anal->reg, "a", -1), 0x00);
-		r_reg_set_value (esil->anal->reg, r_reg_get (esil->anal->reg, "x", -1), 0x00);
-		r_reg_set_value (esil->anal->reg, r_reg_get (esil->anal->reg, "y", -1), 0x00);
-		r_reg_set_value (esil->anal->reg, r_reg_get (esil->anal->reg, "flags", -1), 0x00);
+static bool esil_interrupt(REsil *esil, ut32 vector, void *user) {
+	ut64 flags, sp, jam;
+	if (!r_esil_reg_read (esil, "flags", &flags, NULL)
+			|| !r_esil_reg_read (esil, "jam", &jam, NULL)) {
+		return false;
 	}
-	return true;
+	if ((jam && vector != VECTOR_RESET) || (vector == VECTOR_IRQ && (flags & 4))) {
+		return true;
+	}
+	ut8 target[2];
+	if (!r_esil_mem_read (esil, vector, target, sizeof (target))
+			|| !r_esil_reg_read (esil, "sp", &sp, NULL)) {
+		return false;
+	}
+	ut8 offset = sp;
+	if (vector == VECTOR_RESET) {
+		offset -= 3;
+		if (!r_esil_reg_write (esil, "sp", offset) || !r_esil_reg_write (esil, "jam", 0)) {
+			return false;
+		}
+	} else {
+		ut64 pc;
+		if (!r_esil_reg_read (esil, "pc", &pc, NULL)) {
+			return false;
+		}
+		// Interrupts push bit 5 set and the software break bit clear.
+		const ut8 frame[] = { pc >> 8, pc, (flags & 0xcf) | 0x20 };
+		size_t i;
+		for (i = 0; i < sizeof (frame); i++) {
+			if (!r_esil_mem_write (esil, 0x100 + offset, frame + i, 1)) {
+				return false;
+			}
+			offset--;
+			if (!r_esil_reg_write (esil, "sp", offset)) {
+				return false;
+			}
+		}
+	}
+	return r_esil_reg_write (esil, "I", 1)
+		&& r_esil_reg_write (esil, "pc", r_read_le16 (target));
 }
 
-static int esil_6502_fini(REsil *esil) {
-	return true;
+static void esil_unregister(REsil *esil) {
+	r_esil_del_op (esil, "BCD6502");
+	r_esil_del_op (esil, "ARR6502");
+	r_esil_del_op (esil, "JAM6502");
+	r_esil_del_interrupt (esil, VECTOR_NMI);
+	r_esil_del_interrupt (esil, VECTOR_RESET);
+	r_esil_del_interrupt (esil, VECTOR_IRQ);
 }
-#endif
+
+static bool esil_cb(RArchSession *as, REsil *esil, RArchEsilAction action) {
+	switch (action) {
+	case R_ARCH_ESIL_ACTION_INIT:
+		if (r_esil_set_op (esil, "BCD6502", esil_bcd, 0, 2,
+				R_ESIL_OP_TYPE_MATH | R_ESIL_OP_TYPE_REG_WRITE, "NMOS decimal ADC/SBC")
+				&& r_esil_set_op (esil, "ARR6502", esil_arr, 0, 2,
+					R_ESIL_OP_TYPE_MATH | R_ESIL_OP_TYPE_REG_WRITE, "6502 AND then rotate right")
+				&& r_esil_set_op (esil, "JAM6502", esil_jam, 0, 0,
+					R_ESIL_OP_TYPE_CONTROL_FLOW | R_ESIL_OP_TYPE_REG_WRITE, "Halt the 6502 until reset")
+				&& r_esil_set_interrupt (esil, VECTOR_NMI, esil_interrupt, NULL)
+				&& r_esil_set_interrupt (esil, VECTOR_RESET, esil_interrupt, NULL)
+				&& r_esil_set_interrupt (esil, VECTOR_IRQ, esil_interrupt, NULL)) {
+			return true;
+		}
+		esil_unregister (esil);
+		return false;
+	case R_ARCH_ESIL_ACTION_RESET:
+		return esil_interrupt (esil, VECTOR_RESET, NULL);
+	case R_ARCH_ESIL_ACTION_FINI:
+		esil_unregister (esil);
+		return true;
+	default:
+		return false;
+	}
+}
 
 static int archinfo(RArchSession *a, ut32 q) {
 	switch (q) {
@@ -978,6 +1156,8 @@ static int archinfo(RArchSession *a, ut32 q) {
 		return 1;
 	case R_ARCH_INFO_DATA_ALIGN:
 		return 1;
+	case R_ARCH_INFO_ASM_RELAX:
+		return R_ARCH_INFO_ASM_RELAX;
 	case R_ARCH_INFO_ISVM:
 		return 0;
 	}
@@ -988,18 +1168,18 @@ const RArchPlugin r_arch_plugin_6502 = {
 	.meta = {
 		.name = "6502",
 		.author = "condret,riq,pancake",
-		.desc = "Disassembler for the 6502 microprocessor family (NES, c64, ..)",
+		.desc = "Assembler and disassembler for the 6502 microprocessor family (NES, C64, ..)",
 		.license = "LGPL-3.0-only",
 	},
 	.arch = "6502",
+	.cpus = "6502,6510,2a03,2a07",
 	.bits = R_SYS_BITS_PACK1 (8),
+	.endian = R_SYS_ENDIAN_LITTLE,
+	.encode = encode,
 	.decode = &_6502_op,
 	.regs = regs,
 	.info = archinfo,
-#if 0
-	.esil_init = esil_6502_init, // XXX
-	.esil_fini = esil_6502_fini, // XXX
-#endif
+	.esilcb = esil_cb,
 };
 
 #ifndef R2_PLUGIN_INCORE

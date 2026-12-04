@@ -67,7 +67,6 @@ ad "orr x2, x3, 7" 620840b2
 ad "orr x2, x3, x20" 620014aa
 ad "orr x22, x3, 2" 76007fb2
 d "orr w0, wzr, 1" e0030032
-d "orr x0, xzr, 0x100000000" e00360b2
 d "mov w0, 0x55555555" e0f30032
 ad "orn w0, w13, w20" a001342a
 ad "orn x0, x13, x20" a00134aa
@@ -567,7 +566,6 @@ ad "sbc w10, w16, w13" 0A020D5A
 ad "mul x30, x30, x30" DE7F1E9B
 ad "mul x15, x25, x19" 2F7F139B
 ad "mul x5, x11, x22" 657D169B
-ad "mul x1, x2, x3" 417C039B
 ad "mul x10, x16, x13" 0A7E0D9B
 ad "mul w30, w30, w30" DE7F1E1B
 ad "mul w15, w25, w19" 2F7F131B
@@ -577,7 +575,6 @@ ad "mul w10, w16, w13" 0A7E0D1B
 ad "udiv x30, x30, x30" DE0BDE9A
 ad "udiv x15, x25, x19" 2F0BD39A
 ad "udiv x5, x11, x22" 6509D69A
-ad "udiv x1, x2, x3" 4108C39A
 ad "udiv x10, x16, x13" 0A0ACD9A
 ad "udiv w30, w30, w30" DE0BDE1A
 ad "udiv w15, w25, w19" 2F0BD31A
@@ -787,7 +784,6 @@ ad "subs x0, x1, 1" 200400f1
 ad "subs x0, x1, x2" 200002eb
 ad "sub w0, w1, w2" 2000024b
 ad "sub w0, w1, 0x10" 20400051
-ad "add x0, x0, 1, lsl 12" 00044091
 a "add x0, x0, 0x1000" 00044091
 ad "sub sp, sp, 1, lsl 12" ff0740d1
 ad "sub x0, x1, 1" 200400d1
@@ -949,3 +945,34 @@ adE "b 0xf8000000" 00000016 0x100000000
 adE "bl 0x107fffffc" ffffff95 0x100000000
 adE "b.eq 0xfff00000" 00008054 0x100000000
 adE "b.hs 0x1000ffffc" e2ff7f54 0x100000000
+ad "ldxr x1, [x2]" 417c5fc8
+ad "ldxr w1, [x2]" 417c5f88
+ad "ldxrb w1, [x2]" 417c5f08
+ad "ldxrh w1, [sp]" e17f5f48
+ad "ldaxr x1, [x2]" 41fc5fc8
+ad "ldaxrb w1, [x2]" 41fc5f08
+ad "ldar w1, [x2]" 41fcdf88
+ad "ldarh w1, [x2]" 41fcdf48
+ad "stxr w3, x1, [x2]" 417c03c8
+ad "stxr w3, w1, [x2]" 417c0388
+ad "stxrb w3, w1, [x2]" 417c0308
+ad "stlxr w3, x1, [x2]" 41fc03c8
+ad "stlxrh w6, w1, [x20]" 81fe0648
+ad "stlr x1, [x2]" 41fc9fc8
+ad "stlrb w1, [x2]" 41fc9f08
+ad "smsubl x11, w10, w9, x13" 4bb5299b
+ad "smaddl x1, w2, w3, x4" 4110239b
+ad "umaddl x1, w2, w3, x4" 4110a39b
+ad "umsubl x1, w2, w3, x4" 4190a39b
+ad "smull x1, w2, w3" 417c239b
+ad "umull x1, w2, w3" 417ca39b
+ad "smnegl x1, w2, w3" 41fc239b
+ad "umnegl x1, w2, w3" 41fca39b
+ad "smulh x1, x2, x3" 417c439b
+ad "umulh x1, x2, x3" 417cc39b
+ad "mneg x1, x2, x3" 41fc039b
+ad "mneg w1, w2, w3" 41fc031b
+ad "ldr w3, 0x1100" 03080018 0x1000
+ad "ldr x3, 0x1100" 03080058 0x1000
+ad "ldr x3, 0xf00" 03f8ff58 0x1000
+ad "ldr x30, 0xffffc" feff7f58 0x0

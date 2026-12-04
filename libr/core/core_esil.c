@@ -2,6 +2,7 @@
 
 #define R_LOG_ORIGIN "core.esil"
 #include <r_core.h>
+#include <r_core_priv.h>
 #include <r_esil.h>
 #include <r_reg.h>
 #include <r_io.h>
@@ -518,8 +519,60 @@ R_API bool r_core_esil_run_expr_at(RCore *core, const char *expr, ut64 addr) {
 	return false;
 }
 
+R_IPI bool r_core_esil_decode_op(RCore *core, RAnalOp *op, ut64 addr, ut64 * R_NULLABLE missing_addr) {
+	r_anal_op_init (op);
+	RArchSession *session = core->anal->arch->session;
+	if (!session) {
+		return false;
+	}
+	ut8 buf[64];
+	const int arch_size = r_arch_session_info (session, R_ARCH_INFO_MAXOP_SIZE);
+	const int max_size = R_DIM (arch_size, 1, (int)sizeof (buf));
+	const int head = core_esil_at_6502_bus_end (session, addr)
+		? R_MIN (max_size, UT16_MAX - addr + 1): max_size;
+	const bool at_wrap = head < max_size;
+	int size = head;
+	if (at_wrap) {
+		size = r_io_nread_at (core->io, addr, buf, head);
+		if (size < 1) {
+			return false;
+		}
+	} else if (!r_io_read_at (core->io, addr, buf, head)) {
+		return false;
+	}
+	r_anal_op_set_bytes (op, addr, buf, size);
+	const RArchDecodeMask mask = R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_ESIL;
+	if (r_arch_session_decode (session, op, mask)) {
+		return true;
+	}
+	// The 6502 decoder reports the instruction size even when the operand is truncated.
+	const int insn_size = op->size;
+	if (!at_wrap || insn_size <= size || insn_size > max_size) {
+		return false;
+	}
+	if (size == head) {
+		const int tail_read = r_io_nread_at (core->io, 0, buf + head, insn_size - head);
+		size += R_MAX (0, tail_read);
+	}
+	if (size < insn_size) {
+		if (missing_addr) {
+			*missing_addr = (ut16)(addr + size);
+		}
+		return false;
+	}
+	r_anal_op_fini (op);
+	r_anal_op_init (op);
+	r_anal_op_set_bytes (op, addr, buf, insn_size);
+	return r_arch_session_decode (session, op, mask);
+}
+
 R_API bool r_core_esil_single_step(RCore *core) {
 	R_RETURN_VAL_IF_FAIL (core && core->anal && core->anal->arch && core->io && core->esil.reg, false);
+	return r_core_esil_step_op (core, NULL);
+}
+
+R_IPI bool r_core_esil_step_op(RCore *core, RAnalOp *decoded) {
+	RAnalOp local;
 	core->esil.esil.anal = core->anal;
 	ut64 pc;
 	if (!r_esil_reg_read_silent (&core->esil.esil, "PC", &pc, NULL)) {
@@ -530,7 +583,7 @@ R_API bool r_core_esil_single_step(RCore *core) {
 	bool trap_revert = false;
 	r_esil_set_trap (&core->esil.esil, R_ANAL_TRAP_NONE, 0);
 	ut32 trap_code = R_ANAL_TRAP_UNALIGNED;
-	const int align = R_MAX (1, r_arch_info (core->anal->arch, R_ARCH_INFO_CODE_ALIGN));
+	const int align = r_arch_info (core->anal->arch, R_ARCH_INFO_CODE_ALIGN);
 	if (pc % align) {
 		r_esil_set_fault (&core->esil.esil, R_ANAL_TRAP_UNALIGNED, pc);
 		goto trap;
@@ -552,74 +605,85 @@ R_API bool r_core_esil_single_step(RCore *core) {
 		goto trap;
 	}
 	trap_code = R_ANAL_TRAP_NONE;
-	int max_opsize = R_MIN (64,
-		r_arch_info (core->anal->arch, R_ARCH_INFO_MAXOP_SIZE));
-	if (R_UNLIKELY (max_opsize < 1)) {
-		R_LOG_WARN ("Couldn't fetch max_opsize from archplugin. Using 32");
-		max_opsize = 32;
-	}
-	ut8 buf[64];
-	if (R_UNLIKELY (!r_io_read_at (core->io, pc, buf, max_opsize))) {
-		R_LOG_ERROR ("Couldn't read data to decode from 0x%" PFMT64x, pc);
-		r_esil_set_fault (&core->esil.esil, R_ANAL_TRAP_EXEC_ERR, pc);
-		goto trap;
-	}
-	// intentionally not using r_anal_op here, because this function is a fucking fever dream
-	if (!core->anal->arch->session) {
+	RArchSession *session = core->anal->arch->session;
+	if (!session) {
 		R_LOG_ERROR ("Cannot step without an arch plugin session");
 		return false;
 	}
-	RArchSession *as = r_ref (core->anal->arch->session);
-	RAnalOp op;
-	r_anal_op_init (&op);
-	r_anal_op_set_bytes (&op, pc, buf, max_opsize);
-	if (!r_arch_session_decode (as, &op, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_ESIL)) {
-		R_LOG_ERROR ("COuldn't decode instruction at 0x%" PFMT64x, pc);
-		r_anal_op_fini (&op);
-		r_unref (as);
-		return false;
+	RAnalOp *op = decoded && decoded->addr == pc? decoded: &local;
+	ut64 missing_addr = UT64_MAX;
+	if (op == &local && !r_core_esil_decode_op (core, op, pc, &missing_addr)) {
+		const bool fetched = op->bytes != NULL;
+		r_anal_op_fini (op);
+		if (fetched && missing_addr == UT64_MAX) {
+			R_LOG_ERROR ("Couldn't decode instruction at 0x%" PFMT64x, pc);
+			return false;
+		}
+		const ut64 fault_addr = missing_addr == UT64_MAX? pc: missing_addr;
+		R_LOG_ERROR ("Couldn't read data to decode from 0x%" PFMT64x, fault_addr);
+		trap_code = R_ANAL_TRAP_EXEC_ERR;
+		r_esil_set_fault (&core->esil.esil, trap_code, fault_addr);
+		goto trap;
 	}
+	RArchSession *as = r_ref (session);
+	const int insn_size = op->size;
 	RAnalHint *hint = r_anal_hint_get (core->anal, pc);
 	if (hint) {
 		if (hint->size) {
-			op.size = hint->size;
+			op->size = hint->size;
 		}
 		if (hint->type > 0) {
-			op.type = hint->type;
+			op->type = hint->type;
 		}
 		if (hint->esil) {
-			r_strbuf_set (&op.esil, hint->esil);
+			r_strbuf_set (&op->esil, hint->esil);
 		}
 		// maybe do something about arch, bits and endian shit here
 		// difficult, because that could mean a different reg profile,
 		// which would invalidate some previous steps
 		r_anal_hint_free (hint);
 	}
-	const bool has_esil = R_STR_ISNOTEMPTY (R_STRBUF_SAFEGET (&op.esil));
-	const bool invalid_op = !has_esil && (op.type == R_ANAL_OP_TYPE_ILL || op.type == R_ANAL_OP_TYPE_TRAP || op.type == R_ANAL_OP_TYPE_UNK);
-	if (invalid_op) {
+	const bool has_esil = R_STR_ISNOTEMPTY (R_STRBUF_SAFEGET (&op->esil));
+	const bool invalid_op = !has_esil && (op->type == R_ANAL_OP_TYPE_ILL || op->type == R_ANAL_OP_TYPE_TRAP || op->type == R_ANAL_OP_TYPE_UNK);
+	if (invalid_op || op->size < 1) {
 		trap_code = R_ANAL_TRAP_INVALID;
 		goto op_trap;
 	}
-	if (op.size < 1) {
+	const int head = core_esil_at_6502_bus_end (as, pc)? R_MIN (op->size, UT16_MAX - pc + 1): op->size;
+	if (has_region && !r_itv_contain (region.itv, pc + head - 1)) {
 		trap_code = R_ANAL_TRAP_INVALID;
 		goto op_trap;
 	}
-	if (has_region && !r_itv_contain (region.itv, pc + op.size - 1)) {
-		trap_code = R_ANAL_TRAP_INVALID;
-		goto op_trap;
+	const int tail_size = op->size - head;
+	if (tail_size > 0) {
+		if (op->size > insn_size) {
+			trap_code = R_ANAL_TRAP_INVALID;
+			goto op_trap;
+		}
+		if (eperm) {
+			RIORegion tail;
+			ut64 end = 0;
+			if (r_io_get_region_at (core->io, &tail, 0) && (tail.sperm & eperm)) {
+				end = r_itv_end (tail.itv);
+			} else if (r_io_is_valid_offset (core->io, 0, eperm)) {
+				end = 1;
+			}
+			if (end < tail_size && (!end || !r_io_is_valid_offset (core->io, end, eperm))) {
+				trap_code = R_ANAL_TRAP_EXEC_ERR;
+				r_esil_set_fault (&core->esil.esil, trap_code, end);
+				goto op_trap;
+			}
+		}
 	}
 	trap_revert = core_esil_trap_revert_start (core, "PC", old_pc);
-	pc += op.size;
+	pc += op->size;
 	const ut64 ds_addr = pc;
-	const bool has_delay = op.delay > 0;
-	if (core_esil_run_pin (core, old_pc, op.size)) {
-		r_anal_op_fini (&op);
+	const bool has_delay = op->delay > 0;
+	if (core_esil_run_pin (core, old_pc, op->size)) {
 		goto skip;
 	}
-	char *expr = r_strbuf_drain_nofree (&op.esil);
+	char *expr = r_strbuf_drain_nofree (&op->esil);
 	r_esil_reg_write_silent (&core->esil.esil, "PC", pc);
-	r_anal_op_fini (&op);
 	if (R_STR_ISNOTEMPTY (core->esil.cmds.step)) {
 		if (core_esil_cmd (core, core->esil.cmds.step, old_pc, 0)) {
 			free (expr);
@@ -635,14 +699,19 @@ R_API bool r_core_esil_single_step(RCore *core) {
 	r_esil_parse (&core->esil.esil, expr);
 	free (expr);
 	bool success = !core->esil.esil.trap;
-	if (success && has_delay && core->esil.esil.delay &&
-		!core_esil_step_delay_slot (core, as, ds_addr, max_opsize)) {
-		trap_code = R_ANAL_TRAP_INVALID;
-		success = false;
+	if (success && has_delay && core->esil.esil.delay) {
+		const int arch_size = r_arch_session_info (as, R_ARCH_INFO_MAXOP_SIZE);
+		if (!core_esil_step_delay_slot (core, as, ds_addr, R_DIM (arch_size, 1, 64))) {
+			trap_code = R_ANAL_TRAP_INVALID;
+			success = false;
+		}
 	}
 	if (success) {
 		core_esil_align_pc (core);
 skip:
+		if (op == &local) {
+			r_anal_op_fini (op);
+		}
 		if (trap_revert) {
 			core_esil_record_stepback (core);
 			core->esil.cfg &= ~R_CORE_ESIL_TRAP_REVERT;
@@ -654,7 +723,11 @@ skip:
 		return true;
 	}
 	const REsilTrap fault = r_esil_get_trap (&core->esil.esil);
-	if (trap_revert) {
+	if (trap_revert && fault.type == R_ANAL_TRAP_HALT) {
+		// A halt completes the instruction and leaves its state available to step back.
+		core_esil_record_stepback (core);
+		core->esil.cfg &= ~R_CORE_ESIL_TRAP_REVERT;
+	} else if (trap_revert) {
 		const bool trap_revert_config = core->esil.cfg & R_CORE_ESIL_TRAP_REVERT_CONFIG;
 		// disable trap_revert voyeurs
 		core->esil.cfg &= ~R_CORE_ESIL_TRAP_REVERT;
@@ -666,14 +739,12 @@ skip:
 			r_esil_reg_write_silent (&core->esil.esil, "PC", pc);
 		}
 		r_esil_restore_trap (&core->esil.esil, &fault);
-		r_unref (as);
-		goto trap;
+	}
+op_trap:
+	if (op == &local) {
+		r_anal_op_fini (op);
 	}
 	r_unref (as);
-	goto trap;
-op_trap:
-	r_unref (as);
-	r_anal_op_fini (&op);
 trap:
 	if (!core->esil.esil.trap) {
 		r_esil_set_trap (&core->esil.esil, trap_code, trap_code);

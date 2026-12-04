@@ -213,8 +213,7 @@ static int disassembleOperands(disassembledInstruction *dInstruction) {
 				 * is 16 bits, and the operand data's signedness only starts at 0x80.
 				 * Therefore we must convert to the positive value and then make the entire
 				 * short negative. */
-				dInstruction->operands[i] = (~dInstruction->operands[i]+1)&0x7F;
-				dInstruction->operands[i] = -dInstruction->operands[i]+2;
+				dInstruction->operands[i] = dInstruction->operands[i] - 0x100 + 2;
 			} else {
 				dInstruction->operands[i] += 2;
 			}

@@ -15,6 +15,7 @@ include $(SHLR)/zip/deps.mk
 #FILESYSTEMS=hfsplus.mk
 FILESYSTEMS=btrfs.mk ext2.mk fat.mk ntfs.mk reiserfs.mk tar.mk ubifs.mk udf.mk ufs2.mk ufs.mk xfs.mk hfs.mk tmp.mk apfs.mk fatmacho.mk fossil.mk sep64.mk p9.mk
 FILESYSTEMS+=squashfs.mk
+FILESYSTEMS+=omflib.mk
 include $(FILESYSTEMS)
 
 ifeq ($(R2_USE_SQSH),1)

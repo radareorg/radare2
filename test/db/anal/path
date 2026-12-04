@@ -1,11 +1,22 @@
-NAME=abp
+NAME=abp finds three routes through mac-ls2 and emits JSON
 FILE=bins/mach0/mac-ls2
 CMDS=<<EOF
 e anal.vars=false
 aaa
+?e Path to 0x10000168b
 abp 0x10000168b @ 0x1000011e8
+
+?e Path to 0x1000015ac
+abp 0x1000015ac @ 0x1000011e8
+
+?e Path to 0x1000016cd
+abp 0x1000016cd @ 0x1000011e8
+
+?e JSON path to 0x10000168b
+abpj 0x10000168b @ 0x1000011e8
 EOF
 EXPECT=<<EOF
+Path to 0x10000168b
 0x1000011e8
 0x100001216
 0x100001290
@@ -14,17 +25,7 @@ EXPECT=<<EOF
 0x1000012e7
 0x100001682
 0x10000168b
-EOF
-RUN
-
-NAME=abp2
-FILE=bins/mach0/mac-ls2
-CMDS=<<EOF
-e anal.vars=false
-aaa
-abp 0x1000015ac @ 0x1000011e8
-EOF
-EXPECT=<<EOF
+Path to 0x1000015ac
 0x1000011e8
 0x100001216
 0x100001290
@@ -33,17 +34,7 @@ EXPECT=<<EOF
 0x1000012e7
 0x100001301
 0x1000015ac
-EOF
-RUN
-
-NAME=abp3
-FILE=bins/mach0/mac-ls2
-CMDS=<<EOF
-e anal.vars=false
-aaa
-abp 0x1000016cd @ 0x1000011e8
-EOF
-EXPECT=<<EOF
+Path to 0x1000016cd
 0x1000011e8
 0x100001216
 0x100001290
@@ -54,17 +45,7 @@ EXPECT=<<EOF
 0x10000168b
 0x1000016aa
 0x1000016cd
-EOF
-RUN
-
-NAME=abpj
-FILE=bins/mach0/mac-ls2
-CMDS=<<EOF
-e anal.vars=false
-aaa
-abpj 0x10000168b @ 0x1000011e8
-EOF
-EXPECT=<<EOF
+JSON path to 0x10000168b
 [4294971880,4294971926,4294972048,4294972086,4294972102,4294972135,4294973058,4294973067]
 EOF
 RUN

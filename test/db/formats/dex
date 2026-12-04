@@ -2015,17 +2015,23 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=APK baddr
+NAME=APK DEX base applies to classes, methods and exception handlers
 FILE=apk://bins/dex/14d9.apk
 CMDS=<<EOF
+?e Class and method metadata
 s method.public.Lcom_google_progress_Gps_1.Lcom_google_progress_Gps_1.method.onProviderEnabled_Ljava_lang_String__V
 pd 2
 ?e --
 ic~onProviderEnabled
 ?e --
 is~onProviderEnabled
+
+?e Rebased exception handler
+f~try.0.16914
+pi 1 @ try.0.16914.catch
 EOF
 EXPECT=<<EOF
+Class and method metadata
             ;-- method.public.Lcom_google_progress_Gps_1.Lcom_google_progress_Gps_1.method.onProviderEnabled_Ljava_lang_String__V:
             ;-- Lcom/google/progress/Gps$1.method.onProviderEnabled(Ljava/lang/String;)V:
             0x00022530      0e00           return-void
@@ -2034,6 +2040,11 @@ EXPECT=<<EOF
 0x00022530 java   method   4 p    Lcom/google/progress/Gps$1.method.onProviderEnabled(Ljava/lang/String;)V
 --
 544  0x0001b938 0x00022530 GLOBAL FUNC  2        Lcom/google/progress/Gps$1.method.onProviderEnabled(Ljava/lang/String;)V
+Rebased exception handler
+0x00016924 1 try.0.16914.from
+0x00016950 1 try.0.16914.to
+0x0001695e 1 try.0.16914.catch
+move-exception v2
 EOF
 RUN
 
@@ -2396,20 +2407,6 @@ WARN: Invalid DEX data offset
 WARN: Invalid DEX data offset
 WARN: Invalid DEX data offset
 WARN: Invalid DEX data offset
-EOF
-RUN
-
-NAME=dex inside an APK: try/catch regions follow the DEX base
-FILE=apk://bins/dex/14d9.apk
-CMDS=<<EOF
-f~try.0.16914
-pi 1 @ try.0.16914.catch
-EOF
-EXPECT=<<EOF
-0x00016924 1 try.0.16914.from
-0x00016950 1 try.0.16914.to
-0x0001695e 1 try.0.16914.catch
-move-exception v2
 EOF
 RUN
 

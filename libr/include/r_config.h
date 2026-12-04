@@ -113,7 +113,7 @@ R_API RConfigNode *r_config_node_new(const char *name, const char *value);
 R_API void r_config_node_free(void *n);
 R_API void r_config_node_value_format_i(char *buf, size_t buf_size, const ut64 i, RConfigNode * R_NULLABLE node);
 
-static inline bool r_config_node_is_bool(RConfigNode *R_NONNULL node) {
+static inline bool r_config_node_is_bool(const RConfigNode *R_NONNULL node) {
 	return node->flags & CN_BOOL;
 }
 static inline bool r_config_node_is_int(RConfigNode *R_NONNULL node) {

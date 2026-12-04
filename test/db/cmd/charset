@@ -287,7 +287,7 @@ CMDS=<<EOF
 -e asm.lines=0
 -e asm.cmt.col=50
 -e emu.str=true
--e scr.strconv=raw
+-e scr.str.conv=raw
 af
 s 0x000017f4
 pdui ret

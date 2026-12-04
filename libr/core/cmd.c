@@ -953,12 +953,16 @@ static int cmd_alias(void *data, const char *input) {
 					r_cons_newline (core->cons);
 					free (v_str);
 				}
-			} else if (q) {
-				char *out = r_str_newf ("%s %s", (char *)v->data, q + 1);
-				r_core_cmd0 (core, out);
-				free (out);
 			} else {
-				r_core_cmd0 (core, (char *)v->data);
+				// Executing the command can replace or delete the alias.
+				char *command = q? r_str_newf ("%s %s", (char *)v->data, q + 1): r_cmd_alias_val_strdup (v);
+				if (!command) {
+					r_core_return_value (core, 1);
+					free (buf);
+					return 0;
+				}
+				r_core_cmd0 (core, command);
+				free (command);
 			}
 			r_core_return_value (core, 0);
 		} else {
@@ -4993,7 +4997,7 @@ repeat:;
 		}
 		fdn = 1;
 		// note that 'x>a' is not working .. but 'x > a' or 'x >a' is valid
-		bool redirect_check = (ptr > cmd && (!ptr[-1] || !ptr[-2] || IS_WHITECHAR (ptr[-2])));
+		bool redirect_check = (ptr > cmd && (!ptr[-1] || (ptr > cmd + 1 && (!ptr[-2] || IS_WHITECHAR (ptr[-2])))));
 		if (redirect_check) { // R2R db/cmd/cmd_macros
 			R_LOG_DEBUG ("FD FROM (%s)", ptr - 1);
 			char *fdnum = ptr - 1;

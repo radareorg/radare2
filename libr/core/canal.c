@@ -5234,7 +5234,7 @@ R_API int r_core_anal_search_xrefs(RCore *core, ut64 from, ut64 to, PJ *pj, int 
 		// the whole sweep is one linear decode window
 		r_arch_session_reset (core->anal->arch->session);
 	}
-	bool uninit = true;
+	bool in_fill = true;
 	while (at < to && !r_cons_is_breaked (core->cons)) {
 		int i = 0, ret = bsz;
 		if (!r_itv_contain (region.itv, at)) {
@@ -5252,33 +5252,19 @@ R_API int r_core_anal_search_xrefs(RCore *core, ut64 from, ut64 to, PJ *pj, int 
 			break;
 		}
 		if (search_badpages) {
-			memset (block, 0xff, bsz);
-			if (!memcmp (buf, block, bsz)) {
-				if (!uninit) {
-					if (bsz != left) {
-						R_LOG_WARN ("skipping -1 uninitialized %d bytes at 0x%08"PFMT64x, bsz, at);
+			const ut8 fill = buf[0];
+			if (fill == 0xff || !fill) {
+				memset (block, fill, bsz);
+				if (!memcmp (buf, block, bsz)) {
+					if (!in_fill && bsz != left) {
+						R_LOG_DEBUG ("skipping %d bytes filled with 0x%02x at 0x%08"PFMT64x, bsz, fill, at);
 					}
+					in_fill = true;
+					at += bsz;
+					continue;
 				}
-				uninit = true;
-				at += bsz;
-				if (!r_io_is_valid_offset (core->io, at, 0)) {
-					R_LOG_ERROR ("invalid memory at 0x%08"PFMT64x, at);
-					break;
-				}
-				continue;
 			}
-			memset (block, 0, bsz);
-			if (!memcmp (buf, block, bsz)) {
-				if (!uninit) {
-					if (bsz != left) {
-						R_LOG_WARN ("skipping 0 uninitialized %d bytes at 0x%08"PFMT64x, bsz, at);
-					}
-				}
-				uninit = true;
-				at += bsz;
-				continue;
-			}
-			uninit = false;
+			in_fill = false;
 		}
 		(void) r_anal_op (core->anal, &op, at, buf, bsz, opmask);
 		const int scan_end = bsz == left? bsz: bsz - maxopsz;
@@ -5325,7 +5311,7 @@ R_API int r_core_anal_search_xrefs(RCore *core, ut64 from, ut64 to, PJ *pj, int 
 				}
 			}
 			// find references
-			if (op.ptr && op.ptr != UT64_MAX && op.ptr != UT32_MAX) {
+			if ((op.ptr || (op.refptr > 0 && op.direction)) && op.ptr != UT64_MAX && op.ptr != UT32_MAX) {
 #if 1
 				const int type = core_type_by_addr (core, op.ptr);
 				/// XXX R2_600. we need op.ptrdir . because op.ptr can be op[0] or op[1]
@@ -5664,6 +5650,7 @@ R_API RList* r_core_anal_cycles(RCore *core, int ccl) {
 				r_list_push (cf->hooks, ch);
 				ch = NULL;
 				addr = op->jump;
+				ccl -= op->cycles;
 				if (verbose) {
 					loganal (op->addr, addr, depth);
 				}

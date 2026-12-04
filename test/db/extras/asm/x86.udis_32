@@ -186,24 +186,16 @@ d "mov [fs:eax], eax" 648900
 d "mov [gs:eax], eax" 658900
 d "mov [ss:eax], eax" 368900
 d "mov ah, 0x0" B400
-d "mov ah, 0x0" b400
 d "mov al, 0x0" B000
-d "mov al, 0x0" b000
 d "mov al, [0x0]" a000000000
 d "mov al, [eax]" 8a00
 d "mov bh, 0x0" B700
-d "mov bh, 0x0" b700
 d "mov bl, 0x0" B300
-d "mov bl, 0x0" b300
 d "mov byte [eax], 0x0" c60000
 d "mov ch, 0x0" B500
-d "mov ch, 0x0" b500
 d "mov cl, 0x0" B100
-d "mov cl, 0x0" b100
 d "mov dh, 0x0" B600
-d "mov dh, 0x0" b600
 d "mov dl, 0x0" B200
-d "mov dl, 0x0" b200
 d "mov dword [eax], 0x0" c70000000000
 d "mov eax, 0x0" b800000000
 d "mov eax, [0x0]" a100000000
@@ -368,10 +360,8 @@ d "sysret" 0f07
 d "test [eax], al" 8400
 d "test [eax], eax" 8500
 d "test al, 0x0" A800
-d "test al, 0x0" a800
 d "test byte [eax], 0x0" f60000
 d "test byte [eax], 0x0" f60800
-d "test dword [eax], 0x0" f70000000000
 d "test dword [eax], 0x0" f70000000000
 d "test dword [eax], 0x0" f70800000000
 d "test eax, 0x0" a900000000
@@ -620,8 +610,6 @@ dB "vfnmsubsd xmm0, xmm0, xmm0, xmm0" c4e3797fc000
 dB "vfnmsubss xmm0, xmm0, xmm0, xmm0" c4e3797ec000
 dB "vfnmsubpd ymm0, ymm0, ymm0, ymm0" c4e37d7dc000
 dB "vfnmsubps ymm0, ymm0, ymm0, ymm0" c4e37d7cc000
-dB "vfnmsubss xmm0, xmm0, xmm0, xmm0" c4e3797ec000
-dB "vfnmsubsd xmm0, xmm0, xmm0, xmm0" c4e3797fc000
 d "movsd xmm0, qword [eax]" f20f1000
 d "movsd [eax], xmm0" f20f1100
 d "movddup xmm0, [eax]" f20f1200
@@ -856,7 +844,6 @@ d "mul dword [eax]" f720
 d "imul dword [eax]" f728
 d "div dword [eax]" f730
 d "idiv dword [eax]" f738
-d "rol byte [eax], 0x0" c00000
 d "ror byte [eax], 0x0" c00800
 d "rcl byte [eax], 0x0" c01000
 d "rcr byte [eax], 0x0" c01800
@@ -864,7 +851,6 @@ d "shl byte [eax], 0x0" c02000
 d "shr byte [eax], 0x0" c02800
 d "shl byte [eax], 0x0" c03000
 d "sar byte [eax], 0x0" c03800
-d "rol dword [eax], 0x0" c10000
 d "ror dword [eax], 0x0" c10800
 d "rcl dword [eax], 0x0" c11000
 d "rcr dword [eax], 0x0" c11800

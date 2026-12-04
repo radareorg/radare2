@@ -1,10 +1,3 @@
-NAME=PE: corkami dll-dynunicld.exe - open
-FILE=bins/pe/dll-dynunicld.exe
-CMDS=q!
-EXPECT=<<EOF
-EOF
-RUN
-
 # merged: PE: corkami dll-dynunicld.exe - pi 1
 NAME=PE: corkami dll-dynunicld.exe - entrypoint
 FILE=bins/pe/dll-dynunicld.exe

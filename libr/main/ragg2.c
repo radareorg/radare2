@@ -2,6 +2,7 @@
 
 #define R_LOG_ORIGIN "ragg2"
 
+#include <errno.h>
 #include <r_egg.h>
 #include <r_bin.h>
 #include <r_cons.h>

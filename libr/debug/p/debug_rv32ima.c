@@ -6,12 +6,13 @@
 #include <r_asm.h>
 #include <r_debug.h>
 
-static const uint32_t ram_amt = 64 * 1024 * 1024;
+// guest ram is the buffer given to MiniRV32IMAStep, size must be a multiple of 4
+#define RV32IMA_RAM_SIZE 0x10000
 
 #define MINIRV32_RAM_IMAGE_OFFSET 0
 #define MINIRV32WARN(x...) printf((x));
 #define MINIRV32_DECORATE static
-#define MINI_RV32_RAM_SIZE ram_amt
+#define MINI_RV32_RAM_SIZE RV32IMA_RAM_SIZE
 #define MINIRV32_IMPLEMENTATION
 #if 0
 #define MINIRV32_POSTEXEC(pc, ir, retval) { if (retval > 0) { if (fail_on_all_faults) { printf ("FAULT\n"); return 3; } else { retval = HandleException( ir, retval ); } } }
@@ -44,7 +45,7 @@ static bool __rv32ima_step(RDebug *dbg) {
 		return false;
 	}
 
-	ut8 buf[0xffff];
+	ut8 buf[RV32IMA_RAM_SIZE];
 
 	r_debug_reg_sync (dbg, R_REG_TYPE_GPR, false);
 	ut64 pc = r_debug_reg_get (dbg, "PC");
