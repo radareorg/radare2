@@ -113,23 +113,18 @@ static bool parse_bin_node_at_index(RBPlist *bplist, ut64 node_index);
 
 static bool parse_uint_node(RBPlist *bplist, const char **bnode, ut8 size) {
 	size = 1 << size; // make length less misleading
-#if 1
 	switch (size) {
 	case sizeof (ut8):
 	case sizeof (ut16):
 	case sizeof (ut32):
 	case sizeof (ut64):
-		// data.length = sizeof (ut64);
-		break;
-	case 16:
-		// data.length = size;
 		break;
 	default:
-		// free (data);
+		// wider integers (16 bytes and up) have no ut64 representation, reject
+		// them instead of silently reading the first eight bytes
 		R_LOG_ERROR ("Invalid byte size for integer node");
 		return false;
-	};
-#endif
+	}
 	ut64 intval = UINT_TO_HOST (*bnode, size);
 	(*bnode) += size;
 	pj_N (bplist->pj, (st64)intval);
@@ -248,17 +243,20 @@ static bool parse_array_node(RBPlist *bplist, const char** bnode, const ut64 siz
 
 static bool parse_uid_node(RBPlist *bplist, const char **bnode, ut8 size) {
 	size++;
-	long long intval = UINT_TO_HOST (*bnode, size);
+	if (size > sizeof (ut64)) {
+		R_LOG_ERROR ("Invalid byte size for UID node");
+		return false;
+	}
+	ut64 intval = UINT_TO_HOST (*bnode, size);
 	if (intval > UINT32_MAX) {
-		R_LOG_ERROR ("value %" PRIu64 " too large for UID node (must be <= %u)", (ut64)intval, UINT32_MAX);
+		R_LOG_ERROR ("value %" PRIu64 " too large for UID node (must be <= %u)", intval, UINT32_MAX);
 		return false;
 	}
 
 	(*bnode) += size;
-	pj_n (bplist->pj, (ut64)intval);
+	pj_n (bplist->pj, intval);
 	return true;
 }
-
 static bool parse_bin_node(RBPlist *bplist, const char** object) {
 	PJ *pj = bplist->pj;
 	ut64 poffset_table = (uint64_t)(uintptr_t)bplist->offset_table;
