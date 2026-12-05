@@ -435,6 +435,45 @@ afvW
 EOF
 RUN
 
+NAME=ESIL keeps distinct stack displacements for paired stores
+FILE=malloc://128
+ARGS=-a arm -b 64 -e asm.lines=false -e asm.bytes=false -e asm.comments=false
+CMDS=<<EOF
+wx fd7bbaa9e1030191e18b03a9ff830191c0035fd6
+af
+aaef
+pd 1 @ 8
+afv~sp
+EOF
+EXPECT=<<EOF
+0x00000008      stp x1, x2, [var_38h]
+var int64_t var_60h @ sp+0x0
+var int64_t var_58h @ sp+0x8
+var int64_t var_38h @ sp+0x38
+var int64_t var_40h @ sp+0x40
+EOF
+RUN
+
+NAME=ESIL separates paired stack loads from post-index writeback
+FILE=malloc://128
+ARGS=-a arm -b 64 -e asm.lines=false -e asm.bytes=false -e asm.comments=false
+CMDS=<<EOF
+wx ff8301d1e1030191e39343a9e50741f8e61fc5a8c0035fd6
+af
+aaef
+pd 1 @ 8
+afvR
+EOF
+EXPECT=<<EOF
+0x00000008      ldp x3, x4, [var_38h]
+   var_40h  0x4,0x8
+   var_38h  0x8
+    var_0h  0xc
+  var_0h_2  0x10
+    var_8h  0x10
+EOF
+RUN
+
 NAME=Variable analysis pair strides follow the register width
 FILE=malloc://512
 ARGS=-a arm -b 64 -e anal.vars.stackname=true
