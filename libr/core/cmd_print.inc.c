@@ -7453,13 +7453,8 @@ static int cmd_pd(RCore *core, const char *input, int len, int l, ut8 *block) {
 	case 'z': // "pdz" // retdec
 	case 'g': // "pdg" // r2ghidra
 	{
-		// Check for fallback command in SDB (fallbackcmd.* namespace)
 		char cmd_name[4] = { 'p', 'd', input[1], '\0' };
-		const char *fallback_cmd = sdb_const_getf (core->sdb, NULL, "fallbackcmd.%s", cmd_name);
-		if (fallback_cmd && r_str_startswith (fallback_cmd, "?e ")) {
-			// Execute safe? e (echo) command only
-			r_core_cmd0 (core, fallback_cmd);
-		} else {
+		if (!print_fallbackcmd (core, cmd_name)) {
 			R_LOG_ERROR ("Missing plugin for '%s'", cmd_name);
 		}
 		r_core_return_code (core, 1);
@@ -7473,10 +7468,9 @@ static int cmd_pd(RCore *core, const char *input, int len, int l, ut8 *block) {
 			r_core_cmd0 (core, "pd:?");
 		} else {
 			// "d:g" is the base key of pd:g, pd:gj and pd:g?
-			const char *fallback_cmd = sdb_const_getf (core->sdb, NULL, "fallbackcmd.p%.3s", input);
-			if (fallback_cmd && r_str_startswith (fallback_cmd, "?e ")) {
-				r_core_cmd0 (core, fallback_cmd);
-			} else {
+			char cmd_name[5];
+			snprintf (cmd_name, sizeof (cmd_name), "p%.3s", input);
+			if (!print_fallbackcmd (core, cmd_name)) {
 				R_LOG_ERROR ("Unknown subcommand");
 			}
 		}
