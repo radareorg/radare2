@@ -1,8 +1,8 @@
 /* radare2 - LGPL - Copyright 2026 - hakarrr */
-/* S390 (ESA/390 + z/Architecture) assembler for the capstone plugin.
- * Parses the syntax printed by the plugin's own disassembler and encodes
- * against the binutils opcode and operand tables shared with s390.gnu,
- * so both plugins always agree on mnemonics, operand order and fields. */
+/* S390 (ESA/390 + z/Architecture) assembler for the s390.gnu plugin.
+ * Parses the syntax printed by the disassembler and encodes against the
+ * binutils opcode and operand tables of this plugin, so the decoder and the
+ * encoder always agree on mnemonics, operand order and fields. */
 
 #include "../../include/opcode/s390.h"
 
@@ -181,6 +181,15 @@ static int s3_parse_operands(char *ops, S3Operand *out, int maxout) {
 		}
 		bool more = *q == ',';
 		*end = 0;
+		if (more) {
+			const char *rest = q + 1;
+			while (*rest == ' ') {
+				rest++;
+			}
+			if (!*rest) {
+				return -1; // trailing comma
+			}
+		}
 		if (!s3_parse_operand (p, &out[n])) {
 			return -1;
 		}
@@ -228,12 +237,12 @@ static void s3_putbits(ut8 *w, int shift, int bits, ut64 v) {
 	}
 }
 
-/* store an operand value, splitting the 20-bit long displacement */
-static void s3_place(ut8 *w, const struct s390_operand *od, ut64 v) {
-	if ((od->flags & S390_OPERAND_VR) && v > 15) {
-		/* v16-v31: the high bit goes to the RXB nibble at bits 36-39 */
+/* write a vector register field; v16-v31 put the high bit in the RXB nibble */
+static void s3_place_vr(ut8 *w, int shift, int bits, ut64 v) {
+	if (v > 15) {
+		/* the RXB nibble sits at bits 36-39, one bit per vector field */
 		int rxb = -1;
-		switch (od->shift) {
+		switch (shift) {
 		case 8: rxb = 36; break;
 		case 12: rxb = 37; break;
 		case 16: rxb = 38; break;
@@ -243,6 +252,19 @@ static void s3_place(ut8 *w, const struct s390_operand *od, ut64 v) {
 			s3_putbits (w, rxb, 1, 1);
 			v &= 15;
 		}
+	}
+	s3_putbits (w, shift, bits, v);
+}
+
+/* store an operand value, splitting the 20-bit long displacement */
+static void s3_place(ut8 *w, const struct s390_operand *od, ut64 v) {
+	if (od->flags & S390_OPERAND_VR) {
+		s3_place_vr (w, od->shift, od->bits, v);
+		if (od->flags & S390_OPERAND_CP16) {
+			/* the operand is also encoded a second time at bit 16 (vnot) */
+			s3_place_vr (w, 16, od->bits, v);
+		}
+		return;
 	}
 	if (od->bits == 20 && od->shift == 20) {
 		s3_putbits (w, 20, 12, v & 0xfff);
@@ -256,6 +278,11 @@ static bool s3_fits_unsigned(st64 v, int bits) {
 	return v >= 0 && v < (1LL << bits);
 }
 
+/* strict two's complement range, no zero-extended alias */
+static bool s3_fits_signed_strict(st64 v, int bits) {
+	return v >= -(1LL << (bits - 1)) && v <= (1LL << (bits - 1)) - 1;
+}
+
 static bool s3_fits_signed(st64 v, int bits) {
 	if (v >= -(1LL << (bits - 1)) && v <= (1LL << (bits - 1)) - 1) {
 		return true;
@@ -264,31 +291,51 @@ static bool s3_fits_signed(st64 v, int bits) {
 	return v >= 0 && v < (1LL << bits) && (v & (1LL << (bits - 1)));
 }
 
-/* assign base/index register slots when a memory group closes */
+/* Capstone prints the general register operand of these decimal floating
+ * point instructions with an f name; accept that text as the disassembler
+ * writes it. Nothing else takes an f register in a general register slot. */
+static bool s3_fpr_text_for_gpr(const char *name) {
+	return !strcmp (name, "rrdtr") || !strcmp (name, "rrxtr") || !strcmp (name, "iedtr");
+}
+
+/* assign base/index register slots when a memory group closes. basel and
+ * indexl are operand list positions, or -1 when the group has no such field */
 static bool s3_close_mem(ut8 *w, const struct s390_opcode *e, int basel, int indexl,
 		S3Operand *cur) {
-	bool vidx = indexl > 0 && (s390_operands[e->operands[indexl]].flags & S390_OPERAND_VR);
-	bool have1 = (cur->s1k == S3_GPR || (vidx && cur->s1k == S3_VR)) && !cur->s1used;
-	bool have2 = cur->s2k == S3_GPR && !cur->s2used;
-	if (indexl && basel) {
-		if (have1 && have2) {
+	const bool has_base = basel >= 0;
+	const bool has_index = indexl >= 0;
+	const bool vidx = has_index && (s390_operands[e->operands[indexl]].flags & S390_OPERAND_VR);
+	/* slot 1 can be an index (GPR, or VR for a vector index) or the lone base */
+	const int idxkind = vidx? S3_VR: S3_GPR;
+	if (has_index && has_base) {
+		bool s1_idx = cur->s1k == idxkind && !cur->s1used;
+		bool s1_gpr = cur->s1k == S3_GPR && !cur->s1used;
+		bool s2_gpr = cur->s2k == S3_GPR && !cur->s2used;
+		if (s1_idx && s2_gpr) {
+			/* index, base */
 			s3_place (w, &s390_operands[e->operands[indexl]], (ut64)cur->s1);
 			cur->s1used = true;
 			s3_place (w, &s390_operands[e->operands[basel]], (ut64)cur->s2);
 			cur->s2used = true;
-		} else if (have1) {
-			/* one register in the text: it is the base, index is 0 */
+		} else if (vidx && s1_idx) {
+			/* one vector register: it is the index, the base stays r0 */
+			s3_place (w, &s390_operands[e->operands[indexl]], (ut64)cur->s1);
+			cur->s1used = true;
+		} else if (!vidx && s1_gpr) {
+			/* one GPR in the text: it is the base, the index is 0 */
 			s3_place (w, &s390_operands[e->operands[basel]], (ut64)cur->s1);
 			cur->s1used = true;
-		} else if (have2) {
+		} else if (s2_gpr) {
 			s3_place (w, &s390_operands[e->operands[basel]], (ut64)cur->s2);
 			cur->s2used = true;
 		}
-	} else if (basel && (have1 || have2)) {
-		if (have1) {
+	} else if (has_base) {
+		bool s1_gpr = cur->s1k == S3_GPR && !cur->s1used;
+		bool s2_gpr = cur->s2k == S3_GPR && !cur->s2used;
+		if (s1_gpr) {
 			s3_place (w, &s390_operands[e->operands[basel]], (ut64)cur->s1);
 			cur->s1used = true;
-		} else {
+		} else if (s2_gpr) {
 			s3_place (w, &s390_operands[e->operands[basel]], (ut64)cur->s2);
 			cur->s2used = true;
 		}
@@ -396,7 +443,7 @@ static bool s3_match_entry(const struct s390_opcode *e, S3Operand *ops, int nops
 				want = S3_CR;
 			}
 			bool kind_ok = o->kind == want || (want == S3_GPR && o->kind == S3_FPR &&
-				e->opcode[0] == 0xb3);
+				s3_fpr_text_for_gpr (e->name));
 			if (!kind_ok || o->reg >= ((f & S390_OPERAND_VR) ? 32 : (1 << od->bits))) {
 				return false;
 			}
@@ -414,7 +461,7 @@ static bool s3_match_entry(const struct s390_opcode *e, S3Operand *ops, int nops
 				return false;
 			}
 			v = d >> 1;
-			if (!s3_fits_signed (v, od->bits)) {
+			if (!s3_fits_signed_strict (v, od->bits)) {
 				return false;
 			}
 		} else if (f & S390_OPERAND_SIGNED) {
