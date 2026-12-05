@@ -173,7 +173,11 @@ Ranges exclude file slack; contiguous logical and physical runs are coalesced.
 R_FS_RANGE_SPARSE marks a hole that reads as zero and has no physical backing;
 its physical offset is UT64_MAX. R_FS_RANGE_UNWRITTEN marks allocated storage
 that reads as zero; its physical offset identifies the allocated disk range.
-Unwritten ranges retain current allocation flags where available. These flags describe logical
+Unwritten ranges retain current allocation flags where available. R_FS_RANGE_SLACK selects
+byte-level file slack ranges between a live file's end and the end of its last
+allocated unit (plus any preallocated units past EOF);
+these ranges also carry R_FS_RANGE_ALLOCATED and are not guaranteed to
+be emitted in ascending address order. These flags describe logical
 file contents and do not establish that the physical bytes contain zeros.
 For FAT, allocation flags describe the current FAT state of the mapped clusters.
 For classic ext2, IDs are inode numbers. Deleted directory names are inferred
