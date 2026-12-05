@@ -115,3 +115,56 @@ d "sw zero, 0(zero)" 000000ac 0x4
 d "swc1 f0, 0(zero)" 000000e4 0x4
 d "swl zero, 0(zero)" 000000a8 0x4
 d "swr zero, 0(zero)" 000000b8 0x4
+a "lw t0, (sp)" 0000a88f
+a "sw zero, (zero)" 000000ac
+a "add.s f0, f1, f2" 00080246
+a "sub.d f4, f2, f6" 01112646
+a "mul.s f0, f1, f2" 02080246
+a "div.d f0, f2, f4" 03102446
+a "sqrt.s f0, f1" 04080046
+a "mov.d f2, f4" 86202046
+a "neg.s f0, f1" 07080046
+a "cvt.s.d f0, f2" 20102046
+a "cvt.d.w f0, f2" 21108046
+a "trunc.w.d f0, f2" 0d102046
+a "mfc1 t0, f1" 00080844
+a "mtc1 t0, f2" 00108844
+a "cfc1 t0, 31" 00f84844
+a "mfc0 t0, v0" 00100840
+a "mtc0 t0, t4" 00608840
+a "movz t0, t1, t2" 0a402a01
+a "movn t0, t1, t2" 0b402a01
+a "sync" 0f000000
+a "teq t0, t1" 34000901
+a "tne t0, t1" 36000901
+a "ld t0, 8(sp)" 0800a8df
+a "sd t0, 8(sp)" 0800a8ff
+a "lwu t1, 4(t2)" 0400499d
+a "ldl t0, 3(t1)" 03002869
+a "ldr t0, 3(t1)" 0300286d
+a "sdl t0, 3(t1)" 030028b1
+a "sdr t0, 3(t1)" 030028b5
+a "lld t0, 4(t1)" 040028d1
+a "scd t0, 4(t1)" 040028f1
+a "daddiu t0, t1, 4" 04002865
+a "daddi t0, t1, -4" fcff2861
+a "dadd t0, t1, t2" 2c402a01
+a "daddu t0, t1, t2" 2d402a01
+a "dsub t0, t1, t2" 2e402a01
+a "dsubu t0, t1, t2" 2f402a01
+a "dsll t0, t1, 4" 38410900
+a "dsrl t0, t1, 4" 3a410900
+a "dsra t0, t1, 4" 3b410900
+a "dsll32 t0, t1, 4" 3c410900
+a "dsrl32 t0, t1, 4" 3e410900
+a "dsra32 t0, t1, 4" 3f410900
+a "dsllv t0, t1, t2" 14404901
+a "dsrlv t0, t1, t2" 16404901
+a "dsrav t0, t1, t2" 17404901
+a "dmult t0, t1" 1c000901
+a "dmultu t0, t1" 1d000901
+a "ddiv t0, t1" 1e000901
+a "ddivu t0, t1" 1f000901
+a "dmfc1 t0, f2" 00102844
+a "dmtc1 t0, f2" 0010a844
+a "ctc1 t0, 31" 00f8c844
