@@ -1257,12 +1257,19 @@ static RAnalVar *get_stack_var(RAnal *anal, RAnalFunction *fcn, int delta, int a
 			continue;
 		}
 		// an exact match later in the list still wins over an enclosing variable
-		if (fuzzy && access_size > 0 && access_size < var_size && delta < var->delta + var_size) {
-			// a typed variable ends where its type does, not a word later
-			const int typed = R_STR_ISNOTEMPTY (var->type)? (int)(r_anal_type_bitsize (anal, var->type) / 8): 0;
-			const int extent = typed > 0? R_MIN (typed, var_size): var_size;
-			if (delta < var->delta + extent) {
-				enclosing = var;
+		if (fuzzy && access_size > 0 && access_size < var_size) {
+			// a typed variable ends where its type does, not a word later; an array may span words
+			const int array = (var->type && strchr (var->type, '['))? aggregate_extent (anal, var): 0;
+			if (array > 0) {
+				if (delta < var->delta + array) {
+					enclosing = var;
+				}
+			} else if (delta < var->delta + var_size) {
+				const int typed = R_STR_ISNOTEMPTY (var->type)? (int)(r_anal_type_bitsize (anal, var->type) / 8): 0;
+				const int extent = typed > 0? R_MIN (typed, var_size): var_size;
+				if (delta < var->delta + extent) {
+					enclosing = var;
+				}
 			}
 		}
 		// An address taken inside a variable the function stores to belongs to
@@ -1326,6 +1333,62 @@ static void widen_inferred_var(RAnal *anal, RAnalVar *var, int access_size) {
 	}
 	r_anal_var_set_type (anal, var, wide);
 	var->inferred = true;
+}
+
+static bool var_is_write_only(const RAnalVar *var) {
+	RAnalVarAccess *acc;
+	R_VEC_FOREACH ((RVecAnalVarAccess *)&var->accesses, acc) {
+		if (acc->type != R_PERM_W) {
+			return false;
+		}
+	}
+	return !RVecAnalVarAccess_empty (&var->accesses);
+}
+
+// Taking the address of a stored inferred scalar makes it a buffer base: the inferred slots of its
+// width stored right above it and never read directly are reachable only through that address.
+static void fold_stored_run(RAnal *anal, RAnalVar *base) {
+	const int width = inferred_width (anal, base);
+	RAnalFunction *fcn = base->fcn;
+	const size_t nvars = RVecAnalVarPtr_length (&fcn->vars);
+	if (width < 1 || nvars < 2 || !var_is_written (base)) {
+		return;
+	}
+	// slot k holds the candidate at base + (k + 1) * width; a run cannot outnumber the vars
+	RAnalVar **slots = R_NEWS0 (RAnalVar *, nvars);
+	if (!slots) {
+		return;
+	}
+	RAnalVar **it;
+	R_VEC_FOREACH (&fcn->vars, it) {
+		RAnalVar *in = *it;
+		const st64 off = (st64)in->delta - base->delta - width;
+		if (in->kind == base->kind && in->isarg == base->isarg && off >= 0 && !(off % width) && off / width < (st64)nvars) {
+			slots[off / width] = in;
+		}
+	}
+	size_t n = 0;
+	while (n < nvars && slots[n] && inferred_width (anal, slots[n]) == width && var_is_write_only (slots[n])) {
+		n++;
+	}
+	if (n > 0) {
+		size_t k;
+		for (k = 0; k < n; k++) {
+			const st64 interior = (st64)(k + 1) * width;
+			RAnalVarAccess *acc;
+			R_VEC_FOREACH (&slots[k]->accesses, acc) {
+				r_anal_var_set_access (anal, base, acc->reg, fcn->addr + acc->offset, acc->type, acc->stackptr - interior);
+			}
+		}
+		char *type = r_str_newf ("%s[%d]", int_type (width), (int)n + 1);
+		if (type) {
+			// the array type shadows the folded slots
+			r_anal_var_set_type (anal, base, type);
+			base->inferred = true;
+			free (type);
+		}
+	}
+	free (slots);
 }
 
 // True on RISC-style ISAs (ARM/MIPS/PPC/...) whose return address lives in a
@@ -1438,7 +1501,7 @@ static bool op_is_ppc_toc_save(RAnal *anal, RAnalOp *op) {
 	return toc && toc->reg && !strcmp (toc->reg, "r2");
 }
 
-static void extract_arg_at(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, const char *reg, const char *sign, char type, st64 ptr, int access_size, bool exact);
+static void extract_arg_at(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, const char *reg, const char *sign, char type, st64 ptr, int access_size, bool exact, bool addr_of);
 
 // the slots one operand side touches through reg; a paired access has two
 static int stack_slots(RAnal *anal, RVecRArchValue *values, const char *reg, const char *sign, st64 *ptrs, int *sizes) {
@@ -1476,11 +1539,13 @@ static void extract_arg(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, const char
 		slots = stack_slots (anal, &op->dsts, reg, sign, ptrs, sizes);
 	}
 	bool have_ptr = slots > 0;
+	bool addr_of = false;
 	st64 ptr = ptrs[0];
 	int access_size = sizes[0];
 
 	if (!have_ptr && extract_arg_from_immop (anal, fcn, op, reg, sign, &ptr)) {
 		have_ptr = true;
+		addr_of = true;
 		// `add fp, sp, #N` is a frame pointer setup, so it gets no var for the saved-LR/FP slot
 		if (op_is_stack_frame_setup (anal, op, reg)) {
 			return;
@@ -1513,15 +1578,16 @@ static void extract_arg(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, const char
 	if (op->stackop == R_ANAL_STACK_INC && !strcmp (anal->config->arch, "arm")) {
 		return;
 	}
-	extract_arg_at (anal, fcn, op, reg, sign, type, ptr, access_size, slots > 1);
+	extract_arg_at (anal, fcn, op, reg, sign, type, ptr, access_size, slots > 1, addr_of);
 	if (slots > 1) {
-		extract_arg_at (anal, fcn, op, reg, sign, type, ptrs[1], sizes[1], true);
+		extract_arg_at (anal, fcn, op, reg, sign, type, ptrs[1], sizes[1], true, false);
 	}
 }
 
-static void extract_arg_at(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, const char *reg, const char *sign, char type, st64 ptr, int access_size, bool exact) {
+static void extract_arg_at(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, const char *reg, const char *sign, char type, st64 ptr, int access_size, bool exact, bool addr_of) {
 	int rw = (op->direction == R_ANAL_OP_DIR_WRITE) ? R_PERM_W : R_PERM_R;
-	const bool addr_taken = op->direction == R_ANAL_OP_DIR_REF;
+	// a lea, or an add/sub of the stack register into another one, computes an address
+	const bool addr_taken = addr_of || op->direction == R_ANAL_OP_DIR_REF;
 	// fcn->stack already incorporates this op's stackptr; for stack-adjusting
 	// ops the access happens before the adjustment, so undo it locally.
 	const st64 fcn_stack = (op->stackop == R_ANAL_STACK_INC)
@@ -1561,6 +1627,8 @@ static void extract_arg_at(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, const c
 		// an access wider than the word is a register pair (strd), two slots
 		if (var->delta == frame_off && !addr_taken && access_size <= var_size && !strcmp (anal->config->arch, "arm")) {
 			widen_inferred_var (anal, var, access_size);
+		} else if (var->delta == frame_off && addr_taken && fuzzy) {
+			fold_stored_run (anal, var);
 		}
 		if (!revisit) {
 			return;

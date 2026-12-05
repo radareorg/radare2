@@ -1592,7 +1592,7 @@ EOF_EXPECT
 RUN
 
 NAME=sub with a non-sp destination keeps the stack depth
-FILE=malloc://512
+FILE=malloc://1024
 ARGS=-a arm -b 64 -e anal.vars.stackname=true
 CMDS=<<EOF
 wx ff8300d1000400d1e00300f9ff830091c0035fd6
@@ -1609,6 +1609,8 @@ wx ff8300d1e00300b9e20740b9e10300f9ff830091c0035fd6 @ 0x140
 wx ff8300d1e00300f9e14300f8e2134039ff830091c0035fd6 @ 0x180
 wx ff8300d1e00300b9e20740b91f2003d5ff830091c0035fd6 @ 0x1c0
 wx ff8300d1e00300b9e20740b91f2003d5ff830091c0035fd6 @ 0x1e0
+wx ff8300d1e0230039e1270039e22b0039e32f0039e823009100696138ff830091c0035fd6 @ 0x200
+wx ff8300d1e0230039e1270039e2274039e823009100696138ff830091c0035fd6 @ 0x240
 af @ 0x40
 af @ 0x80
 af @ 0xc0
@@ -1658,6 +1660,16 @@ afva
 afv~var
 afvR~var
 afvW~var
+?e stored bytes then their address
+af @ 0x200
+afv @ 0x200~var
+afvR @ 0x200~var
+afvW @ 0x200~var
+?e a byte read directly is no buffer element
+af @ 0x240
+afv @ 0x240~var
+afvR @ 0x240~var
+afvW @ 0x240~var
 EOF
 EXPECT=<<EOF
 arg int64_t arg1 @ x0
@@ -1706,6 +1718,17 @@ var int32_t var_saved @ sp+0x4
  var_saved  0x1e8
    var_20h  0x1e4,0x1ec
  var_saved
+stored bytes then their address
+var int8_t[4] var_18h @ sp+0x8
+   var_18h  0x214
+   var_18h  0x204,0x208,0x20c,0x210
+a byte read directly is no buffer element
+var int8_t var_18h @ sp+0x8
+var int8_t var_17h @ sp+0x9
+   var_18h  0x250
+   var_17h  0x24c
+   var_18h  0x244
+   var_17h  0x248
 EOF
 RUN
 
