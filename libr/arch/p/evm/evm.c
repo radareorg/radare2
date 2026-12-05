@@ -102,8 +102,92 @@ static R_PRINTF_CHECK(2, 3) void settxtf(EvmOp *op, const char *fmt, ...) {
 	}
 }
 
+typedef struct {
+	const char *prefix;
+	int min;
+	int max;
+	ut8 base;
+} EvmFamily;
+
+static const EvmFamily evm_families[] = {
+	{ "push", 1, 32, EVM_OP_PUSH1 },
+	{ "dup", 1, 16, EVM_OP_DUP1 },
+	{ "swap", 1, 16, EVM_OP_SWAP1 },
+	{ "log", 0, 4, EVM_OP_LOG0 },
+};
+
+// the index is one or two decimal digits without a leading zero
+static bool evm_parse_index(const char *digits, const char *end, int min, int max, int *index) {
+	const size_t len = end - digits;
+	if (len < 1 || len > 2 || (digits[0] == '0' && len > 1)) {
+		return false;
+	}
+	bool error = false;
+	const ut64 n = r_strs_tonum (r_strs_new (digits, end), 10, &error);
+	if (error || n < (ut64)min || n > (ut64)max) {
+		return false;
+	}
+	*index = (int)n;
+	return true;
+}
+
+// pushN takes a 0x hex immediate of at most N bytes, left padded with zeros
+static int evm_asm_push(const char *args, int size, ut8 *buf, int buf_len) {
+	if (buf_len < size + 1 || !IS_WHITESPACE (*args)) {
+		return -1;
+	}
+	const char *hex = r_str_trim_head_ro (args);
+	if (!r_str_startswith (hex, "0x")) {
+		return -1;
+	}
+	hex += 2;
+	const size_t digits = r_str_nlen (hex, size * 2 + 1);
+	if (digits < 1 || digits > (size_t)size * 2) {
+		return -1;
+	}
+	memset (buf + 1, 0, size);
+	size_t i;
+	for (i = 0; i < digits; i++) {
+		ut8 nibble = 0;
+		if (!r_hex_to_byte (&nibble, hex[digits - 1 - i])) {
+			return -1;
+		}
+		buf[size - i / 2] |= nibble << ((i & 1) * 4);
+	}
+	buf[0] = EVM_OP_PUSH1 + size - 1;
+	return size + 1;
+}
+
+static int evm_asm_family(const char *str, ut8 *buf, int buf_len) {
+	if (buf_len < 1) {
+		return -1;
+	}
+	size_t i;
+	for (i = 0; i < sizeof (evm_families) / sizeof (evm_families[0]); i++) {
+		const EvmFamily *family = &evm_families[i];
+		const char *digits = r_str_skip_prefix (str, family->prefix);
+		if (digits == str) {
+			continue;
+		}
+		const char *end = r_str_trim_head_digits (digits);
+		int n;
+		if (!evm_parse_index (digits, end, family->min, family->max, &n)) {
+			return -1;
+		}
+		if (family->base == EVM_OP_PUSH1) {
+			return evm_asm_push (end, n, buf, buf_len);
+		}
+		if (*end) {
+			return -1;
+		}
+		buf[0] = family->base + n - family->min;
+		return 1;
+	}
+	return -1;
+}
+
 int evm_asm(const char *str, ut8 *buf, int buf_len) {
-	int i, len = -1;
+	int i;
 	for (i = 0; i < 0xff; i++) {
 		const EvmOpDef *opdef = &opcodes[i];
 		if (opdef->txt) {
@@ -114,8 +198,7 @@ int evm_asm(const char *str, ut8 *buf, int buf_len) {
 			}
 		}
 	}
-	// TODO: add support for: push, swap, dup, log
-	return len;
+	return evm_asm_family (str, buf, buf_len);
 }
 
 int evm_dis(EvmOp *op, const unsigned char *buf, int buf_len) {
