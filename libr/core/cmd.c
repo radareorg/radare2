@@ -71,6 +71,16 @@ static void print_owned(RCore *core, R_OWNED char *s) {
 	free (s);
 }
 
+// hints are plain text, never run them as commands
+static bool print_fallbackcmd(RCore *core, const char *name) {
+	const char *hint = sdb_const_getf (core->sdb, NULL, "fallbackcmd.%s", name);
+	if (hint && r_str_startswith (hint, "?e ")) {
+		r_cons_println (core->cons, hint + 3);
+		return true;
+	}
+	return false;
+}
+
 R_API ut8 *r_core_readblock(RCore *core, ut64 size) {
 	if (size == 0) {
 		size = core->blocksize;
@@ -6690,14 +6700,7 @@ static int run_cmd_context(RCore *core, RCmdContext *context, char *cmd) {
 		}
 		ret = r_core_cmd_subst (core, context, rcmd);
 		if (R_UNLIKELY (ret == -1)) {
-			// Check for fallback command in SDB (fallbackcmd.* namespace)
-			const char *fallback_cmd = sdb_const_getf (core->sdb, NULL, "fallbackcmd.%s", rcmd);
-			if (fallback_cmd) {
-				if (r_str_startswith (fallback_cmd, "?e ")) {
-					// Execute safe ?e (echo) command only
-					core_cmd_context (core, context, fallback_cmd, false);
-				}
-			} else {
+			if (!print_fallbackcmd (core, rcmd)) {
 				R_LOG_ERROR ("Invalid command '%s' (0x%02x)", rcmd, *rcmd);
 			}
 			break;
