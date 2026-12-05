@@ -3664,16 +3664,15 @@ R_API int r_anal_str_to_fcn(RAnal *a, RAnalFunction *f, const char *sig) {
 	int ret = false;
 	char *error_msg = NULL;
 	char *out = r_anal_cparse (a, sig, &error_msg);
-	if (out) {
-		r_anal_save_parsed_type (a, out);
+	if (out && r_anal_save_parsed_type_inplace (a, out)) {
 		RAnalFunctionSignature *signature = r_anal_function_get_signature (f);
 		if (signature) {
 			function_signature_sync (f, signature);
 			r_anal_function_signature_free (signature);
 		}
-		free (out);
 		ret = true;
 	}
+	free (out);
 	if (error_msg) {
 		R_LOG_ERROR ("%s", error_msg);
 		free (error_msg);
