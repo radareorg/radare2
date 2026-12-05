@@ -1692,6 +1692,32 @@ EXPECT=<<EOF
 |        .text       ||   0x0040296f      e80cf9ffff     call sym.imp.isatty
 EOF
 RUN
+
+NAME=asm.section and asm.symbol columns narrower than the color
+FILE=malloc://32
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e scr.color=3
+e asm.addr=false
+e asm.bytes=false
+e asm.lines=false
+e asm.flags=false
+e asm.section=true
+e asm.section.perm=true
+e asm.section.col=8
+e asm.symbol=true
+e asm.symbol.col=16
+wx 90
+f sym.long_symbol_name 1 0
+ec reg white white bold dim italic underline blink
+ec num white white bold dim italic underline blink
+pd 1
+EOF
+EXPECT=<<EOF
+[48;2;204;204;204m[1;2;3;4;5;38;2;204;204;204m rwx [0m [48;2;204;204;204m[1;2;3;4;5;38;2;204;204;204m sym.long_symbo..[0m      [38;2;0;55;218mnop[0m[0m
+EOF
+RUN
+
 NAME=pd @a overwrites anal hints
 FILE=bins/elf/analysis/ls-linux64
 CMDS=<<EOF

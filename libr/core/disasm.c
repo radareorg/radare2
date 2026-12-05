@@ -3578,17 +3578,9 @@ static void ds_print_lines_right(RDisasmState *ds) {
 }
 
 static void printCol(RDisasmState *ds, char *sect, int cols, const char *color) {
-	int pre;
 	if (cols < 8) {
 		cols = 8;
 	}
-	int outsz = cols + 32;
-	char *out = malloc (outsz);
-	if (!out) {
-		return;
-	}
-	memset (out, ' ', outsz);
-	out[outsz - 1] = 0;
 	int sect_len = strlen (sect);
 
 	if (sect_len > cols) {
@@ -3597,15 +3589,10 @@ static void printCol(RDisasmState *ds, char *sect, int cols, const char *color) 
 		sect[cols] = 0;
 	}
 	if (ds->show_color) {
-		pre = strlen (color) + 1;
-		snprintf (out, outsz - pre, "%s %s"Color_RESET, color, sect);
-		out[outsz - 1] = 0;
+		r_cons_printf (ds->core->cons, "%s %s"Color_RESET" ", color, sect);
 	} else {
-		r_str_ncpy (out + 1, sect, outsz - 2);
+		r_cons_printf (ds->core->cons, " %s ", sect);
 	}
-	strcat (out, " ");
-	r_cons_print (ds->core->cons, out);
-	free (out);
 }
 
 static void ds_print_lines_left(RDisasmState *ds) {
