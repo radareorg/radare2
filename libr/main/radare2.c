@@ -900,6 +900,19 @@ static void mainr2_fini(RMainRadare2 *mr) {
 	r_core_free (mr->r);
 }
 
+static void apply_config_options(RCore *core, RList *options, bool print) {
+	RListIter *iter;
+	char *option;
+	r_list_foreach (options, iter, option) {
+		char *res = r_config_eval (core->config, option, false, NULL);
+		if (print) {
+			r_cons_print (core->cons, res);
+			r_cons_flush (core->cons);
+		}
+		free (res);
+	}
+}
+
 static char *dp_read(RCore *core) {
 	const char *dbg_profile = r_config_get (core->config, "dbg.profile");
 	if (R_STR_ISNOTEMPTY (dbg_profile)) {
@@ -1158,22 +1171,18 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 			break;
 		case 'e':
 			if (mr.json) {
-				// eval qjs script here!
 				free (mr.qjs_script);
 				mr.qjs_script = strdup (opt.arg);
+			} else if (!strcmp (opt.arg, "q")) {
+				r_core_cmd0 (r, "eq");
 			} else {
-				if (!strcmp (opt.arg, "q")) {
-					r_core_cmd0 (r, "eq");
+				if (strchr (opt.arg, '=')) {
+					char *res = r_config_eval (r->config, opt.arg, false, NULL);
+					r_cons_print (r->cons, res);
+					free (res);
+					r_list_append (mr.evals, strdup (opt.arg));
 				} else {
-					if (strchr (opt.arg, '=')) {
-						// TODO: i think r_config_eval must disapear
-						char *res = r_config_eval (r->config, opt.arg, false, NULL);
-						r_cons_print (r->cons, res);
-						free (res);
-						r_list_append (mr.evals, (void *)strdup (opt.arg));
-					} else {
-						R_LOG_ERROR ("Needed -e key=value");
-					}
+					R_LOG_ERROR ("Needed -e key=value");
 				}
 			}
 			break;
@@ -1529,11 +1538,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 	}
 	// open the project after the rc files so prj.sandbox and dir.projects are honored
 	if (mr.project_name) {
-		RListIter *iter;
-		char *cmdn;
-		r_list_foreach (mr.evals, iter, cmdn) {
-			free (r_config_eval (r->config, cmdn, false, NULL));
-		}
+		apply_config_options (r, mr.evals, false);
 		if (!r_core_project_open (r, mr.project_name)) {
 			R_LOG_ERROR ("Cannot find project");
 			mainr2_fini (&mr);
@@ -1984,14 +1989,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 		if (mr.mapaddr) {
 			r_core_seek (r, mr.mapaddr, true);
 		}
-		RListIter *iter;
-		char *cmdn;
-		r_list_foreach (mr.evals, iter, cmdn) {
-			char *res = r_config_eval (r->config, cmdn, false, NULL);
-			r_cons_print (r->cons, res);
-			free (res);
-			r_cons_flush (r->cons);
-		}
+		apply_config_options (r, mr.evals, true);
 		if (mr.asmbits) {
 			r_config_set (r->config, "asm.bits", mr.asmbits);
 		}
@@ -2056,12 +2054,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 
 		r_core_seek (r, r->addr, true); // read current block
 
-		r_list_foreach (mr.evals, iter, cmdn) {
-			char *res = r_config_eval (r->config, cmdn, false, NULL);
-			r_cons_print (r->cons, res);
-			free (res);
-			r_cons_flush (r->cons);
-		}
+		apply_config_options (r, mr.evals, true);
 
 		// no flagspace selected by default the beginning
 		r_flag_space_set (r->flags, NULL);
