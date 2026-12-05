@@ -950,20 +950,23 @@ static bool eval_known(RCore *r, const char *kv) {
 	return known;
 }
 
-// set the -e keys that plugins registered; a key still unknown is reported once and dropped
-static void eval_deferred(RCore *r, RMainRadare2 *mr) {
-	RListIter *iter;
+// set the -e keys that plugins registered; with last, report each key still unknown once and drop it
+static void eval_deferred(RCore *r, RMainRadare2 *mr, bool last) {
+	RListIter *iter, *tmp;
 	char *kv;
-	r_list_foreach (mr->deferred, iter, kv) {
+	r_list_foreach_safe (mr->deferred, iter, tmp, kv) {
 		const bool known = eval_known (r, kv);
+		if (!known && !last) {
+			continue;
+		}
 		char *res = r_config_eval (r->config, kv, false, NULL);
 		r_cons_print (r->cons, res);
 		free (res);
+		r_list_delete (mr->deferred, iter);
 		if (!known) {
 			r_list_delete_data (mr->evals, kv);
 		}
 	}
-	r_list_purge (mr->deferred);
 }
 
 static int main_radare2(int argc, const char **argv, bool standalone) {
@@ -1425,6 +1428,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 			r_core_loadlibs (r, R_LIB_LOAD_ALL, NULL);
 		}
 		run_commands (r, NULL, mr.prefiles, false, mr.do_analysis);
+		eval_deferred (r, &mr, true);
 		run_commands (r, mr.cmds, mr.files, mr.quiet, mr.do_analysis);
 		if (mr.quiet_leak) {
 			if (standalone) {
@@ -1516,7 +1520,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 	ret = run_commands (r, NULL, mr.prefiles, false, mr.do_analysis);
 	r_list_free (mr.prefiles);
 	mr.prefiles = NULL;
-	eval_deferred (r, &mr);
+	eval_deferred (r, &mr, false);
 
 	r_bin_force_plugin (r->bin, mr.forcebin);
 
@@ -1561,6 +1565,8 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 	} else {
 		r_config_set_b (r->config, "scr.utf8", false);
 	}
+	// the rc files may load the plugins that register the rest
+	eval_deferred (r, &mr, true);
 	// open the project after the rc files so prj.sandbox and dir.projects are honored
 	if (mr.project_name) {
 		RListIter *iter;

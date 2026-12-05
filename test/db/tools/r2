@@ -431,24 +431,31 @@ RUN
 
 NAME=radare2 -e reports an unknown key once
 FILE=--
-CMDS=!radare2 -N -q -e no.such.key=1 -c '?e ok' malloc://64 2>&1 | grep -c 'no.such.key'
+CMDS=!radare2 -N -q -e no.such.key=1 -c '?e ok' malloc://64
 EXPECT=<<EOF
-1
+ok
+EOF
+EXPECT_ERR=<<EOF
+ERROR: variable 'no.such.key' not found
 EOF
 RUN
 
 NAME=radare2 -e reports an unknown key once without a file
 FILE=--
-CMDS=!radare2 -NN -q -e no.such.key=1 -c '?e ok' -- 2>&1 | grep -c 'no.such.key'
+CMDS=!radare2 -NN -q -e no.such.key=1 -c '?e ok' --
 EXPECT=<<EOF
-1
+ok
+EOF
+EXPECT_ERR=<<EOF
+ERROR: variable 'no.such.key' not found
 EOF
 RUN
 
-NAME=radare2 -e sets a core key before the file loads
+NAME=radare2 -e sets a core key before the -I scripts run
 FILE=--
-CMDS=!radare2 -N -q -e asm.bits=32 -c 'e asm.bits' malloc://64
+CMDS=!radare2 -N -q -e asm.bits=32 -I scripts/eval_bits.r2 -c 'e asm.bits=64' malloc://64
 EXPECT=<<EOF
 32
 EOF
+EXPECT_ERR=
 RUN
