@@ -9269,7 +9269,7 @@ R_API int r_core_disasm_pde(RCore *core, int nb_opcodes, int mode) {
 		if (entries && !r_list_empty (entries)) {
 			RBinAddr *entry = (RBinAddr *)r_list_get_n (entries, 0);
 			RBinInfo *info = r_bin_get_info (core->bin);
-			block_start = info->has_va? entry->vaddr: entry->paddr;
+			block_start = (info && info->has_va)? entry->vaddr: entry->paddr;
 			pcv = block_start;
 			r_reg_set_value (reg, pc, pcv);
 			r_core_cmd0 (core, ".dr*");

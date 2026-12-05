@@ -2023,7 +2023,7 @@ static void ri_init(RCore *core, RelocInfo *ri) {
 	ri->reloc_xrefs = r_config_get_b (core->config, "bin.relocs.xrefs");
 	ri->lang = r_config_get (core->config, "bin.lang");
 	const RBinInfo *info = r_bin_get_info (core->bin);
-	const char *rclass = info->rclass;
+	const char *rclass = info? info->rclass: NULL;
 	ri->is32 = r_config_get_i (core->config, "asm.bits") <= 32;
 	ri->is_pe = rclass && r_str_startswith (rclass, "pe");
 }

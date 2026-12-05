@@ -723,9 +723,9 @@ static bool linkcb(void *user, void *data, ut32 id) {
 	RIODesc *desc = (RIODesc *)data;
 
 	RBinFile *bf = r_bin_file_find_by_fd (ld->bin, desc->fd);
-	if (bf) {
+	RVecRBinSymbol *symbols = bf? r_bin_file_get_symbols_vec (bf): NULL;
+	if (symbols) {
 		RBinSymbol *sym;
-		RVecRBinSymbol *symbols = r_bin_file_get_symbols_vec (bf);
 		R_VEC_FOREACH (symbols, sym) {
 			const char *sname = r_bin_name_tostring (sym->name);
 			if (!strcmp (sname, ld->name)) {
