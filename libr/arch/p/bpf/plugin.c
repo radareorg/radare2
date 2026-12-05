@@ -572,7 +572,7 @@ static RBpfDialect get_bpf_dialect(RArchSession *s) {
 	return R_BPF_DIALECT_CLASSIC;
 }
 
-#define TOKEN_MAX_LEN 15
+#define TOKEN_MAX_LEN 23
 typedef char bpf_token[TOKEN_MAX_LEN + 1];
 
 #define SWAP_JUMP_TARGETS(f) \

@@ -60,7 +60,7 @@ static char *mnemonics(RArchSession *s, int id, bool json) {
 
 /* Assembler integration (classic + extended via shared parser) */
 
-#define TOKEN_MAX_LEN 15
+#define TOKEN_MAX_LEN 23
 typedef char bpf_token[TOKEN_MAX_LEN + 1];
 
 #define TOKEN_EQ(x, s) (strcmp ((x), (s)) == 0)

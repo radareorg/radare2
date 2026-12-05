@@ -162,3 +162,40 @@ d "rsh r7, 0x20" 7407000020000000
 d "xor r8, 0x0" a408000000000000
 ad "mov r9, 0x1" b409000001000000
 ad "mov r9, 0xffffffff" b4090000ffffffff
+a "lddw r1, 0xcafebabedeadbeef" 18010000efbeadde00000000bebafeca
+a "lddw r1, -1" 18010000ffffffff00000000ffffffff
+a "lddw r10, 0x123456789a" 180a00009a7856340000000012000000
+a "callx r2" 8d00000002000000
+a "arsh r1, 3" c401000003000000
+a "arsh r1, r2" cc21000000000000
+a "arsh64 r1, 3" c701000003000000
+a "arsh64 r2, r3" cf32000000000000
+a "ldw [0x10]" 2000000010000000
+a "ldb [-4]" 30000000fcffffff
+a "ldh [r1+0x10]" 4810000010000000
+a "ldw [r1-4]" 40100000fcffffff
+a "ldb [r2+0x10]" 5020000010000000
+a "stw [r1+4], 0x10" 6201040010000000
+a "sth [r1+4], 0x10" 6a01040010000000
+a "stb [r1-2], 1" 7201feff01000000
+a "stdw [r10-8], 0" 7a0af8ff00000000
+a "stxdw [r1+8], r2" 7b21080000000000
+a "ldxdw r1, [r10-8]" 79a1f8ff00000000
+a "stxaddw [r1], r2" c321000000000000
+a "stxaddd [r1+2], r3" db31020000000000
+a "le16 r1" d401000010000000
+a "be64 r2" dc02000040000000
+REQUIRE=cs5
+d "lddw r1, 0xcafebabedeadbeef" 18010000efbeadde00000000bebafeca
+d "callx r2" 8d00000002000000
+d "arsh r1, 0x3" c401000003000000
+d "arsh64 r2, r3" cf32000000000000
+d "stw [r1+0x4], 0x10" 6201040010000000
+d "stdw [r10+0xfff8], 0x0" 7a0af8ff00000000
+d "stxdw [r1+0x8], r2" 7b21080000000000
+d "ldxdw r1, [r10+0xfff8]" 79a1f8ff00000000
+d "xadddw [r1+0x2], r3" db31020000000000
+d "le16 r1" d401000010000000
+d "be64 r2" dc02000040000000
+d "ldw [r1+0xfffffffc]" 40100000fcffffff
+REQUIRE=
