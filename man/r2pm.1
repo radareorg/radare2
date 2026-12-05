@@ -29,9 +29,14 @@ request re-running without
 .Fl b ;
 never fall back to building from source.
 .It Fl c Ar pkgname
-Clear cached sources for the given package. Use
+Clear cached sources for the named package.
+Combine with
+.Fl i
+to rebuild the named package and reuse installed dependencies that meet its
+requirements.
+Use
 .Fl cp
-to clean the user plugin directory
+to clean the user plugin directory.
 .It Fl d, Cm doc Ar pkgname
 Show documentation and source for given package script
 .It Fl e Ar pkgname
@@ -49,7 +54,8 @@ Display help message
 .It Fl H Op variable
 List all or selected r2pm environment variables
 .It Fl i Ar pkgname
-Install/update package and its dependencies
+Install or update the named package and any missing or incompatible
+dependencies.
 .It Fl I
 Information about the repository and installed packages
 .It Fl j
@@ -247,6 +253,52 @@ An OS tag such as
 .Cm linux
 alongside a triplet allows all architectures on that OS.
 Platform tags do not guarantee a binary for every release.
+.Sh PACKAGE DEPENDENCIES
+Source recipes declare dependencies as a space-separated list in
+.Ic R2PM_DEPS .
+Use a package name to require any installed version.
+A name can also carry a comparison against a version or Git commit date.
+For example:
+.Bd -literal -offset indent
+R2PM_DEPS "tool>=1.2 compiler>2026-01-01 data=latest"
+.Ed
+.Pp
+The supported comparisons are
+.Ql = ,
+.Ql < ,
+.Ql <= ,
+.Ql >
+and
+.Ql >= .
+Versions have up to three numeric components and can start with
+.Ql v .
+Missing components count as zero.
+Recipes that install a fixed source release can declare its package version
+with
+.Ic R2PM_PKG_VERSION ,
+for example
+.Ql R2PM_PKG_VERSION 1.2.0 .
+This is the version that the recipe installs.
+For binary recipes with
+.Ic R2PM_VERSION_MAP ,
+r2pm records the selected release.
+.Pp
+Recipes that build from their Git checkout can use dates in
+.Ar YYYY-MM-DD
+form to compare against the committer date of the installed commit.
+.Ql =latest
+checks the current Git checkout after updating it and reinstalls only if
+its commit differs from the recorded commit.
+With
+.Ev R2PM_OFFLINE
+set, the cached checkout is used for that comparison.
+Installations made by older versions of r2pm may lack the metadata needed to
+satisfy a comparison. A suitable recipe can repopulate it by reinstalling.
+When an installed dependency falls short, r2pm checks the source offered by
+the current recipe.
+If that source falls short, installation fails before building the dependent
+package.
+Clients that predate this syntax require plain package names.
 .Sh BINARY PACKAGES
 Packages implement
 .Ic R2PM_BINSTALL()
@@ -344,9 +396,14 @@ Override an independently versioned package release
 .Pp
   $ R2PM_VERSION=1.2.3 r2pm -bi mypackage
 .Pp
-Clean cache and then install (don't git pull on $R2PM_GITDIR/yara3)
+Rebuild vtk from fresh sources, reusing an installed V compiler that meets
+its dependency requirement.
 .Pp
-  $ r2pm -ci yara3
+  $ r2pm -ci vtk
+.Pp
+Explicitly rebuild V before rebuilding vtk.
+.Pp
+  $ r2pm -ci v && r2pm -ci vtk
 .Pp
 Avoid init/update calls (don't git pull on $R2PM_DBDIR)
 .Pp
