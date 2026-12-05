@@ -1,0 +1,22 @@
+ad "nop" 90
+ad "trap" 00
+ad "inc [ptr]" 2b
+ad "inc ptr" 3e
+ad "dec [ptr]" 2d
+ad "dec ptr" 3c
+ad "while [ptr]" 5b
+ad "loop" 5d
+ad "in [ptr]" 2c
+ad "out [ptr]" 2e
+ad "add [ptr], 3" 2b2b2b
+ad "add ptr, 2" 3e3e
+ad "sub [ptr], 2" 2d2d
+ad "sub ptr, 2" 3c3c
+a "nop 3" 909090
+a "nop, 3" 909090
+a "while [ptr], 3" 5b5b5b
+a "loop 2" 5d5d
+a "in [ptr], 2" 2c2c
+a "out [ptr], 2" 2e2e
+a "inc [ptr], 3" 2b2b2b
+a "dec ptr, 2" 3c3c
