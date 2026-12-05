@@ -334,7 +334,7 @@ static int opandn_bextr(RArchSession *a, ut8 *data, const Opcode *op) {
 
 	// Build VEX.3 prefix
 	int vreg = (vvvv_op->extended ? 8 : 0) | (vvvv_op->reg & 7);
-	l += emit_vex3_prefix_bmi2 (data + l, 0, pp, vreg, dst, rm_op);
+	l += emit_vex3_prefix_bmi2 (data + l, (dst->type & OT_QWORD)? 1: 0, pp, vreg, dst, rm_op);
 
 	// Opcode byte (map is carried by VEX)
 	data[l++] = opcode;
@@ -402,7 +402,7 @@ static int opblsi_blsmsk_blsr(RArchSession *a, ut8 *data, const Opcode *op) {
 	}
 
 	int l = 0;
-	int pp = 2; // F3 prefix
+	const int pp = 0;
 	int reg_code;
 	if (!strcmp (op->mnemonic, "blsi")) {
 		reg_code = 3;
@@ -414,9 +414,11 @@ static int opblsi_blsmsk_blsr(RArchSession *a, ut8 *data, const Opcode *op) {
 		return -1;
 	}
 
-	// Build VEX.3 prefix (LZ, so vvvv = 0)
-	int vreg = 0; // LZ
-	l += emit_vex3_prefix_bmi2 (data + l, 0, pp, vreg, dst, src);
+	if (dst->extended || ((src->type & OT_GPREG) && !(src->type & OT_MEMORY) && src->extended)) {
+		return -1;
+	}
+	// the destination goes in vvvv and the /1, /2 or /3 extension in modrm.reg
+	l += emit_vex3_prefix_bmi2 (data + l, (dst->type & OT_QWORD)? 1: 0, pp, dst->reg, dst, src);
 
 	// Opcode byte (map is carried by VEX): F3
 	data[l++] = 0xf3;
@@ -1266,12 +1268,13 @@ static int opor(RArchSession *a, ut8 *data, const Opcode *op) {
 }
 
 // r/m, reg: 0f opcode8 /r for bytes, 0f opcode8+1 /r otherwise (xadd, cmpxchg)
-static int op_0f_rm_reg(RArchSession *a, ut8 *data, const Opcode *op, ut8 opcode8) {
+static int op_0f_modrm(RArchSession *a, ut8 *data, const Opcode *op, const Operand *rm, const Operand *reg, ut8 opcode8, ut8 opcode, bool map38) {
 	is_valid_registers (op);
 	const int bits = a->config->bits;
-	const Operand *rm = &op->operands[0];
-	const Operand *reg = &op->operands[1];
-	if (op->operands_count != 2 || !(reg->type & OT_GPREG & OT_REGTYPE) || (reg->type & OT_MEMORY)) {
+	if (!(reg->type & OT_GPREG & OT_REGTYPE) || (reg->type & OT_MEMORY)) {
+		return -1;
+	}
+	if (!opcode8 && (reg->type & OT_BYTE)) {
 		return -1;
 	}
 	ut8 modrm[16];
@@ -1327,9 +1330,58 @@ static int op_0f_rm_reg(RArchSession *a, ut8 *data, const Opcode *op, ut8 opcode
 		data[l++] = 0x40 | rex;
 	}
 	data[l++] = 0x0f;
-	data[l++] = (reg->type & OT_BYTE)? opcode8: opcode8 + 1;
+	if (map38) {
+		data[l++] = 0x38;
+	}
+	data[l++] = (reg->type & OT_BYTE)? opcode8: opcode;
 	memcpy (data + l, modrm, n);
 	return l + n;
+}
+
+static int op_0f_rm_reg(RArchSession *a, ut8 *data, const Opcode *op, ut8 opcode8) {
+	if (op->operands_count != 2) {
+		return -1;
+	}
+	return op_0f_modrm (a, data, op, &op->operands[0], &op->operands[1], opcode8, opcode8 + 1, false);
+}
+
+// shld and shrd: r/m, reg, imm8 or cl (0f a4/a5 and 0f ac/ad)
+static int op_double_shift(RArchSession *a, ut8 *data, const Opcode *op) {
+	if (op->operands_count != 3) {
+		return -1;
+	}
+	const Operand *count = &op->operands[2];
+	const bool shrd = !strcmp (op->mnemonic, "shrd");
+	int l;
+	if (count->type & OT_CONSTANT) {
+		if (count->sign < 0 || count->immediate > 0xff) {
+			return -1;
+		}
+		l = op_0f_modrm (a, data, op, &op->operands[0], &op->operands[1], 0, shrd? 0xac: 0xa4, false);
+		if (l < 0) {
+			return -1;
+		}
+		data[l++] = (ut8)count->immediate;
+		return l;
+	}
+	if ((count->type & OT_MEMORY) || !(count->type & OT_GPREG) || !(count->type & OT_BYTE) || count->reg != X86R_CL) {
+		return -1;
+	}
+	return op_0f_modrm (a, data, op, &op->operands[0], &op->operands[1], 0, shrd? 0xad: 0xa5, false);
+}
+
+// movbe: reg, mem (0f 38 f0) or mem, reg (0f 38 f1)
+static int opmovbe(RArchSession *a, ut8 *data, const Opcode *op) {
+	if (op->operands_count != 2) {
+		return -1;
+	}
+	if ((op->operands[1].type & OT_MEMORY) && !(op->operands[0].type & OT_MEMORY)) {
+		return op_0f_modrm (a, data, op, &op->operands[1], &op->operands[0], 0, 0xf0, true);
+	}
+	if ((op->operands[0].type & OT_MEMORY) && !(op->operands[1].type & OT_MEMORY)) {
+		return op_0f_modrm (a, data, op, &op->operands[0], &op->operands[1], 0, 0xf1, true);
+	}
+	return -1;
 }
 
 static int opxadd(RArchSession *a, ut8 *data, const Opcode *op) {
@@ -4691,6 +4743,70 @@ static int fpu_mem(ut8 *data, int ext, const Operand *mem) {
 	return rex? -1: n;
 }
 
+// one memory operand, a fixed opcode and a modrm extension: cmpxchg8b, cmpxchg16b and invlpg
+static int op_mem_ext(RArchSession *a, ut8 *data, const Opcode *op, ut8 prefix, ut8 opc1, int opc2, int ext) {
+	if (op->operands_count != 1 || !(op->operands[0].type & OT_MEMORY)) {
+		return -1;
+	}
+	int l = 0;
+	if (prefix) {
+		data[l++] = prefix;
+	}
+	data[l++] = opc1;
+	if (opc2 >= 0) {
+		data[l++] = (ut8)opc2;
+	}
+	int n = fpu_mem (data + l, ext, &op->operands[0]);
+	return n < 0? -1: l + n;
+}
+
+static int opcmpxchg8b(RArchSession *a, ut8 *data, const Opcode *op) {
+	is_valid_registers (op);
+	const bool is16 = !strcmp (op->mnemonic, "cmpxchg16b");
+	if (is16 && a->config->bits != 64) {
+		return -1;
+	}
+	return op_mem_ext (a, data, op, is16? 0x48: 0, 0x0f, 0xc7, 1);
+}
+
+static int opinvlpg(RArchSession *a, ut8 *data, const Opcode *op) {
+	is_valid_registers (op);
+	return op_mem_ext (a, data, op, 0, 0x0f, 0x01, 7);
+}
+
+// lfs, lgs and lss: reg, far pointer in memory
+static int oplseg(RArchSession *a, ut8 *data, const Opcode *op) {
+	if (op->operands_count != 2 || !(op->operands[1].type & OT_MEMORY) || (op->operands[0].type & OT_QWORD)) {
+		return -1;
+	}
+	const char *m = op->mnemonic;
+	const ut8 opc = !strcmp (m, "lfs")? 0xb4: !strcmp (m, "lgs")? 0xb5: 0xb2;
+	return op_0f_modrm (a, data, op, &op->operands[1], &op->operands[0], 0, opc, false);
+}
+
+// lar and lsl: reg, r/m
+static int oplar_lsl(RArchSession *a, ut8 *data, const Opcode *op) {
+	if (op->operands_count != 2 || (op->operands[0].type & (OT_BYTE | OT_QWORD))) {
+		return -1;
+	}
+	return op_0f_modrm (a, data, op, &op->operands[1], &op->operands[0], 0, !strcmp (op->mnemonic, "lar")? 0x02: 0x03, false);
+}
+
+// adcx and adox: reg, r/m with a 66 or f3 prefix
+static int opadcx_adox(RArchSession *a, ut8 *data, const Opcode *op) {
+	if (op->operands_count != 2 || !(op->operands[0].type & (OT_DWORD | OT_QWORD))) {
+		return -1;
+	}
+	ut8 tmp[16];
+	int n = op_0f_modrm (a, tmp, op, &op->operands[1], &op->operands[0], 0, 0xf6, true);
+	if (n < 0) {
+		return -1;
+	}
+	data[0] = !strcmp (op->mnemonic, "adcx")? 0x66: 0xf3;
+	memcpy (data + 1, tmp, n);
+	return n + 1;
+}
+
 static int opfcmov(RArchSession *a, ut8 *data, const Opcode *op) {
 	int l = 0;
 	char* fcmov = op->mnemonic + strlen("fcmov");
@@ -6912,6 +7028,19 @@ static const LookupTable oplookup[] = {
 	{ "wbinvd", 0, NULL, 0x0f09, 2},
 	{ "wrmsr", 0, NULL, 0x0f30, 2},
 	{ "xadd", 0, &opxadd, 0},
+	{ "shld", 0, &op_double_shift, 0},
+	{ "shrd", 0, &op_double_shift, 0},
+	{ "movbe", 0, &opmovbe, 0},
+	{ "cmpxchg8b", 0, &opcmpxchg8b, 0},
+	{ "cmpxchg16b", 0, &opcmpxchg8b, 0},
+	{ "invlpg", 0, &opinvlpg, 0},
+	{ "lfs", 0, &oplseg, 0},
+	{ "lgs", 0, &oplseg, 0},
+	{ "lss", 0, &oplseg, 0},
+	{ "lar", 0, &oplar_lsl, 0},
+	{ "lsl", 0, &oplar_lsl, 0},
+	{ "adcx", 0, &opadcx_adox, 0},
+	{ "adox", 0, &opadcx_adox, 0},
 	{ "xchg", 0, &opxchg, 0},
 	{ "xgetbv", 0, NULL, 0x0f01d0, 3},
 	{ "xlatb", 0, NULL, 0xd7, 1},
