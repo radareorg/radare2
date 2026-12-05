@@ -903,8 +903,12 @@ static bool symbols_vec(RBinFile *bf) {
 			ptr->name = r_bin_name_new ((char *)symbol->name);
 			ptr->libname = *symbol->libname ? strdup ((char *)symbol->libname) : NULL;
 			ptr->forwarder = r_str_constpool_get (&bf->rbin->constpool, (char *)symbol->forwarder);
-			ptr->bind = R_BIN_BIND_GLOBAL_STR;
-			ptr->type = R_BIN_TYPE_FUNC_STR;
+			ptr->bind = symbol->is_local? R_BIN_BIND_LOCAL_STR: R_BIN_BIND_GLOBAL_STR;
+			if (!symbol->is_coff || symbol->is_func) {
+				ptr->type = R_BIN_TYPE_FUNC_STR;
+			} else {
+				ptr->type = symbol->is_exec? R_BIN_TYPE_UNKNOWN_STR: R_BIN_TYPE_OBJECT_STR;
+			}
 			ptr->vaddr = symbol->vaddr;
 			ptr->paddr = symbol->paddr;
 			ptr->ordinal = symbol->ordinal;
