@@ -30,6 +30,19 @@ static void memory_error_func(int status, bfd_vma memaddr, struct disassemble_in
 DECLARE_GENERIC_PRINT_ADDRESS_FUNC_NOGLOBALS()
 DECLARE_GENERIC_FPRINTF_FUNC_NOGLOBALS()
 
+#include "s390ass.inc.c"
+
+static bool s390_encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
+	R_RETURN_VAL_IF_FAIL (s && op, false);
+	ut8 buf[8] = {0};
+	int len = s390ass (op->mnemonic, op->addr, buf);
+	if (len < 0) {
+		return false;
+	}
+	r_anal_op_set_bytes (op, op->addr, buf, len);
+	return true;
+}
+
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	const ut64 addr = op->addr;
 	const int len = op->size;
@@ -140,6 +153,7 @@ const RArchPlugin r_arch_plugin_s390_gnu = {
 	.arch = "s390",
 	.cpus = "esa,zarch",
 	.bits = R_SYS_BITS_PACK2 (32, 64), // it's actually 31
+	.encode = s390_encode,
 	.decode = decode,
 	.info = archinfo,
 	.regs = &regs,
