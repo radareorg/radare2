@@ -3,6 +3,7 @@
 #include <r_lib.h>
 #include <r_arch.h>
 #include "../../include/disas-asm.h"
+#include "shass.inc.c"
 
 #define BUFSZ 16
 #define LONG_SIZE 4
@@ -282,6 +283,30 @@ static RArchValue *anal_regrel_jump(RArch* anal, RAnalOp* op, ut8 reg) {
 		ret->base = op->addr + 4;
 	}
 	return ret;
+}
+
+static bool encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
+	R_RETURN_VAL_IF_FAIL (s && op, false);
+	if (mask & R_ARCH_ENCODE_MASK_SIZING) {
+		/* every SH instruction is two bytes: sizing passes (forward labels) need no operand parse */
+		op->size = 2;
+		return true;
+	}
+	ut16 word = 0;
+	if (shass (op->mnemonic, op->addr, &word) < 0) {
+		return false;
+	}
+	bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (s->arch->cfg);
+	ut8 data[2];
+	if (be) {
+		data[0] = word >> 8;
+		data[1] = word & 0xff;
+	} else {
+		data[0] = word & 0xff;
+		data[1] = word >> 8;
+	}
+	r_anal_op_set_bytes (op, op->addr, data, 2);
+	return true;
 }
 
 /* 16 decoder routines, based on 1st nibble value */
@@ -1302,15 +1327,11 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		op->size = disassemble (a, op, data, len);
 		// should be always 2?
 	}
-#if 0
-	bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (a->cfg);
-	ut8 lsb = be? data[0]: data[1];
-	ut8 msb = be? data[1]: data[0];
-#else
-	ut8 lsb = data[1];
-	ut8 msb = data[0];
-#endif
-	op->size = first_nibble_decode[(msb >> 4) & 0x0F](a, op, (ut16)(((ut16)msb << 8) | lsb));
+	/* the instruction word is read in the configured endianness */
+	const bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (a->cfg);
+	const ut16 code = be? r_read_be16 (data): r_read_le16 (data);
+	const ut8 msb = code >> 8;
+	op->size = first_nibble_decode[(msb >> 4) & 0x0F](a, op, code);
 	return true;
 }
 
@@ -1325,6 +1346,7 @@ const RArchPlugin r_arch_plugin_sh = {
 	.arch = "sh",
 	.info = archinfo,
 	.bits = R_SYS_BITS_PACK (32),
+	.encode = &encode,
 	.decode = &decode,
 	.regs = regs,
 };

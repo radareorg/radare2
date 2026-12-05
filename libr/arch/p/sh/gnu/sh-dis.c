@@ -36,7 +36,6 @@ print_insn_shx (bfd_vma memaddr, struct disassemble_info *info)
   unsigned char insn[2];
   unsigned char nibs[4];
   int status;
-  bfd_vma relmask = ~ (bfd_vma) 0;
   sh_opcode_info *op;
 
   status = info->read_memory_func (memaddr, insn, 2, info);
@@ -71,8 +70,6 @@ print_insn_shx (bfd_vma memaddr, struct disassemble_info *info)
       int rn = 0;
       int rm = 0;
       int rb = 0;
-      int disp_pc = 0;
-      bfd_vma disp_pc_addr = 0;
 
       for (n = 0; n < 4; n++)
 	{
@@ -115,11 +112,9 @@ print_insn_shx (bfd_vma memaddr, struct disassemble_info *info)
 	      goto ok;
 	    case PCRELIMM_8BY2:
 	      imm = ((nibs[2] << 4) | nibs[3]) <<1;
-	      relmask = ~ (bfd_vma) 1;
 	      goto ok;
 	    case PCRELIMM_8BY4:
 	      imm = ((nibs[2] << 4) | nibs[3]) <<2;
-	      relmask = ~ (bfd_vma) 3;
 	      goto ok;
 	    case IMM_8BY2:
 	      imm = ((nibs[2] << 4) | nibs[3]) <<1;
@@ -144,6 +139,9 @@ print_insn_shx (bfd_vma memaddr, struct disassemble_info *info)
 	      rm = (nibs[n] & 0x3);
 	      break;
 	    case REG_B:
+	      if (!(nibs[n] & 0x8)) {
+		      goto fail;
+	      }
 	      rb = nibs[n] & 0x07;
 	      break;
 	    case REG_N_D:
@@ -212,8 +210,6 @@ print_insn_shx (bfd_vma memaddr, struct disassemble_info *info)
 		      fprintf_fn (stream, " r%d_bank", rb);
 		      break;
 	      case A_DISP_PC:
-		      disp_pc = 1;
-		      disp_pc_addr = imm + 4 + (memaddr & relmask);
 		      fprintf_fn (stream, " @(0x%x,pc)", imm);
 		      break;
 	      case A_IND_R0_REG_N:
@@ -338,36 +334,6 @@ print_insn_shx (bfd_vma memaddr, struct disassemble_info *info)
 	  return 4;
 	}
 #endif
-
-      if (disp_pc && strcmp (op->name, "mova") != 0)
-	{
-	  int size;
-	  bfd_byte bytes[4];
-
-	  if (relmask == ~(bfd_vma)1) {
-		  size = 2;
-	  } else {
-		  size = 4;
-	  }
-
-	  //read_memory_func() is broken on ALL GNU disassemblers ! see libr/asm/p/asm_sh.c
-	  status = info->read_memory_func (disp_pc_addr, bytes, size, info);
-	  if (status != 0) {
-			info->memory_error_func (status, memaddr, info);
-			return -1;
-	  }
-	    	uint32_t val;
-
-			if (size == 2) {
-				val=(info->flags & LITTLE_BIT)? bfd_getl16 (bytes):bfd_getb16 (bytes);
-				//(disp,PC) reads are always sign extended
-				val= (val&0x8000)? (val | 0xFFFF0000):(val & 0x0000FFFF);
-			} else {
-				val=(info->flags & LITTLE_BIT)? bfd_getl32 (bytes):bfd_getb32 (bytes);
-			}
-			// XXX this will not work until read_memory_func() is fixed.
-			//fprintf_fn (stream, " ;[0x%X] = 0x%X", (unsigned int) disp_pc_addr, val);
-	}
 
       return 2;
     fail:
