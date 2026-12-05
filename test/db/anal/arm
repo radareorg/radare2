@@ -615,7 +615,7 @@ aa
 afl~weak
 EOF
 EXPECT=<<EOF
-0x00010304    1     28 sym.call_weak_fn
+0x00010304    2     28 sym.call_weak_fn
 EOF
 RUN
 
@@ -626,7 +626,7 @@ af @@ sym*
 afl~weak
 EOF
 EXPECT=<<EOF
-0x00010304    1     28 sym.call_weak_fn
+0x00010304    2     28 sym.call_weak_fn
 EOF
 RUN
 
@@ -656,9 +656,9 @@ EXPECT=<<EOF
 0x000102a4    1     12 sym.imp.__libc_start_main
 0x000102bc    1     12 sym.imp.abort
 0x000102c8    1     44 entry0
-0x00010304    1     28 sym.call_weak_fn
-0x00010328    1     36 sym.deregister_tm_clones
-0x00010358    1     44 sym.register_tm_clones
+0x00010304    2     28 sym.call_weak_fn
+0x00010328    3     36 sym.deregister_tm_clones
+0x00010358    3     44 sym.register_tm_clones
 0x00010390    2     36 entry.fini0
 0x000103b8    4     44 entry.init0
 0x000103ec    1     28 sym.func
@@ -1519,5 +1519,178 @@ movhi r0, r1
 movls r0, r2
 ["r2","cf","zf"]
 ["r0"]
+EOF
+RUN
+
+
+NAME=bxns lr is a return
+FILE=malloc://32
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=16
+wx 7447
+ao 1~type
+EOF
+EXPECT=<<EOF
+type: ret
+EOF
+RUN
+
+NAME=blxns r0 is a call
+FILE=malloc://32
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=16
+wx 8447
+ao 1~type
+EOF
+EXPECT=<<EOF
+type: rcall
+EOF
+RUN
+
+NAME=thumb vpush and vpop count in the stack frame
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 2ded028b10b582b0019002b0bde81040bdec028b7047
+af
+afi~stackframe
+ao 1~stackptr
+ao 1 @ 0x10~stackptr
+EOF
+EXPECT=<<EOF
+stackframe: 24
+stackptr: 8
+stackptr: 18446744073709551608
+EOF
+RUN
+
+NAME=thumb addw, subw and adr from pc point to the aligned pc
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 00bf0ff20400aff2040102a2
+aoj 1 @ 2~{0.type}
+aoj 1 @ 2~{0.ptr}
+aoj 1 @ 6~{0.type}
+aoj 1 @ 6~{0.ptr}
+aoj 1 @ 0xa~{0.ptr}
+EOF
+EXPECT=<<EOF
+add
+8
+sub
+4
+20
+EOF
+RUN
+
+NAME=arm add and sub from pc point to pc plus 8
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 04008fe204104fe2042081e2
+aoj 1 @ 0~{0.type}
+aoj 1 @ 0~{0.ptr}
+aoj 1 @ 4~{0.ptr}
+aoj 1 @ 8~{0.type}
+EOF
+EXPECT=<<EOF
+add
+12
+8
+add
+EOF
+RUN
+
+NAME=arm post-indexed str moves the stack by the signed offset
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 04000de404008de4
+aoj 1 @ 0~{0.stackptr}
+aoj 1 @ 4~{0.stackptr}
+EOF
+EXPECT=<<EOF
+4
+18446744073709551612
+EOF
+RUN
+
+NAME=thumb post-indexed str moves the stack by the signed offset
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 4df804094df8040b
+aoj 1 @ 0~{0.stackptr}
+aoj 1 @ 4~{0.stackptr}
+EOF
+EXPECT=<<EOF
+4
+18446744073709551612
+EOF
+RUN
+
+NAME=arm pld from pc points to pc plus 8
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 00f020e304f0dff504f05ff5
+aoj 1 @ 4~{0.ptr}
+aoj 1 @ 8~{0.ptr}
+EOF
+EXPECT=<<EOF
+16
+12
+EOF
+RUN
+
+NAME=thumb pld from pc points to the aligned pc
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 00bf9ff804f01ff804f0
+aoj 1 @ 2~{0.ptr}
+aoj 1 @ 6~{0.ptr}
+EOF
+EXPECT=<<EOF
+8
+4
+EOF
+RUN
+
+NAME=arm stm with fp first in the list sets no frame access
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 004820e9
+aoj 1~{0.type}
+ao 1~?stackop
+ao 1~?ptr:
+EOF
+EXPECT=<<EOF
+push
+0
+0
+EOF
+RUN
+
+NAME=arm conditional bx is a conditional return or jump
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 000050e31eff2f110100a0e313ff2f011eff2fe1
+aoj 1 @ 4~{0.type}
+aoj 1 @ 0xc~{0.type}
+aoj 1 @ 0x10~{0.type}
+af
+afi~num-bbs
+EOF
+EXPECT=<<EOF
+cret
+ucjmp
+ret
+num-bbs: 3
 EOF
 RUN

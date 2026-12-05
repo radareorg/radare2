@@ -1182,3 +1182,12 @@ a "db 'ab',0,'c'" 61620063
 a "dw 1,0x1234" 01003412
 a "ds 3,0xff" ffffff
 a "jp ( hl )" e9
+a "rlc [ix+$10]" ddcb1006
+a "bit 0, [ix+$10]" ddcb1046
+a "set 1, [iy+$08]" fdcb08ce
+a "res 2, [ix+$20]" ddcb2096
+a "rl [iy-$20]" fdcbe016
+a "rlc [ix]" ddcb0006
+a "bit 0, [iy]" fdcb0046
+a "rlc [ix+0b1010]" ddcb0a06
+a "rl [iy-0b1010]" fdcbf616

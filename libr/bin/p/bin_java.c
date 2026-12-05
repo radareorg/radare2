@@ -65,6 +65,8 @@ static RList *classes(RBinFile *bf) {
 
 static bool symbols_vec(RBinFile *bf) {
 	r_bin_file_add_language (bf, R_BIN_LANG_JAVA);
+	// set_items may run again on reload, do not append duplicates
+	RVecRBinSymbol_clear (&bf->bo->symbols_vec);
 	r_bin_java_load_symbols ((RBinJavaObj *) bf->bo->bin_obj, &bf->bo->symbols_vec);
 	return true;
 }
@@ -137,6 +139,8 @@ static R_UNOWNED RList *lines(RBinFile *bf) {
 }
 
 static bool imports_vec(RBinFile *bf) {
+	// set_items may run again on reload, do not append duplicates
+	RVecRBinImport_clear (&bf->bo->imports_vec);
 	r_bin_java_load_imports (bf->bo->bin_obj, &bf->bo->imports_vec);
 	return true;
 }

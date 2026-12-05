@@ -987,6 +987,84 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=thumb tbb uses unsigned byte offsets
+FILE=malloc://0x200
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx dfe807f07c04bcfdfcfbfaf9
+aei
+aer r7=0
+aes
+aer pc
+aer PC=0
+aer r7=1
+aes
+aer pc
+aer PC=0
+aer r7=2
+aes
+aer pc
+aer PC=0
+aer r7=3
+aes
+aer pc
+aer PC=0
+aer r7=4
+aes
+aer pc
+aer PC=0
+aer r7=5
+aes
+aer pc
+aer PC=0
+aer r7=6
+aes
+aer pc
+aer PC=0
+aer r7=7
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x000000fc
+0x0000000c
+0x0000017c
+0x000001fe
+0x000001fc
+0x000001fa
+0x000001f8
+0x000001f6
+EOF
+RUN
+
+NAME=thumb tbh uses unsigned halfword offsets with PC and register table bases
+FILE=malloc://0x200
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx dfe817f000003481 @ 2
+wx d3e817f0 @ 0x20
+wx 0400ffff @ 0x30
+aei
+aer PC=2
+aer r7=0
+aes
+aer pc
+aer PC=2
+aer r7=1
+aes
+aer pc
+aer PC=0x20
+aer r3=0x30
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000006
+0x0001026e
+0x00020022
+EOF
+RUN
+
 NAME=lr correct after bl
 FILE=malloc://0x200
 CMDS=<<EOF
@@ -998,7 +1076,7 @@ aer lr
 aer pc
 EOF
 EXPECT=<<EOF
-0x00000004
+0x00000005
 0x00000008
 EOF
 RUN
@@ -1709,5 +1787,1016 @@ ar cpsr
 EOF
 EXPECT=<<EOF
 0x90000000
+EOF
+RUN
+
+
+NAME=bxns keeps the thumb decoder for both target tag values
+FILE=malloc://0x200
+CMDS=<<EOF
+e io.cache=true
+e asm.arch=arm
+e asm.bits=16
+wx 0447
+wx 0721 @ 0x40
+aei
+aeim
+aeip
+aer r0=0x41
+aes
+aer pc
+aes
+aer r1
+aer pc=0
+aer r0=0x40
+aes
+aer pc
+aer tf
+e asm.bits
+EOF
+EXPECT=<<EOF
+0x00000040
+0x00000007
+0x00000040
+0x00000001
+16
+EOF
+RUN
+
+NAME=blxns r0 emulation
+FILE=malloc://0x200
+CMDS=<<EOF
+e io.cache=true
+e asm.arch=arm
+e asm.bits=16
+wx 8447
+aei
+aeim
+aeip
+aer r0=0x41
+aes
+aer pc
+aer lr
+EOF
+EXPECT=<<EOF
+0x00000040
+0x00000003
+EOF
+RUN
+
+NAME=thumb blx reg and bx lr return after the call
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=16
+wx 98470120 @ 0
+wx 7047 @ 0x10
+aei
+aeim
+aer r3=0x11
+aer pc=0
+aes
+aer lr
+aer pc
+aes
+aer pc
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x00000003
+0x00000010
+0x00000002
+0x00000001
+EOF
+RUN
+
+NAME=thumb bl keeps the thumb bit through push lr and pop pc
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=16
+wx 00b500f001f800bd7047 @ 0x10
+aei
+aer sp=0x100
+aer lr=0x41
+aer pc=0x10
+aes
+aes
+aer lr
+aer pc
+aes
+aer pc
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000017
+0x00000018
+0x00000016
+0x00000040
+EOF
+RUN
+
+NAME=thumb bx to an even register does not step back
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=16
+wx 1847
+aei
+aer r3=0x10
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000010
+EOF
+RUN
+
+NAME=thumb clears the tag with bics and blx lr uses the old lr
+FILE=malloc://0x100
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 012188438646f0470923
+wx 0720a0e31eff2fe1 @ 0x20
+aei
+aer r0=0x21
+aer tf
+aes
+aes
+aes
+aer lr
+aes
+aer pc
+aer lr
+aer tf
+e asm.bits
+aes
+aer r2
+aes
+aer pc
+aer tf
+e asm.bits
+aes
+aer r3
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000020
+0x00000020
+0x00000009
+0x00000000
+32
+0x00000007
+0x00000008
+0x00000001
+16
+0x00000009
+EOF
+RUN
+
+NAME=thumb immediate blx toggles mode even with a clear target bit
+FILE=malloc://0x100
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 00f006e80121
+wx 0700a0e31eff2fe1 @ 0x10
+aei
+aes
+aer pc
+aer lr
+aer tf
+e asm.bits
+aes
+aer r0
+aes
+aer pc
+aer tf
+e asm.bits
+aes
+aer r1
+EOF
+EXPECT=<<EOF
+0x00000010
+0x00000005
+0x00000000
+32
+0x00000007
+0x00000004
+0x00000001
+16
+0x00000001
+EOF
+RUN
+
+NAME=thumb only cortex rejects bx with the thumb bit clear
+FILE=malloc://0x100
+ARGS=-a arm -b 16 -e asm.cpu=cortex
+CMDS=<<EOF
+e esil.breakoninvalid=true
+e esil.traprevert=true
+wx 1847
+wx 0720 @ 0x10
+aei
+aer r3=0x10
+aes
+aer pc
+aer tf
+e asm.bits
+aer r3=0x11
+aes
+aer pc
+aer tf
+e asm.bits
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000001
+16
+0x00000010
+0x00000001
+16
+0x00000007
+EOF
+EXPECT_ERR=<<EOF
+ERROR: ESIL stopped at 0x00000000: invalid instruction (invalid)
+EOF
+RUN
+
+NAME=thumb lsls by immediate takes a single carry bit
+FILE=malloc://0x200
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 0801
+aei
+aer r1=0x20000000
+aer cf=1
+aes
+aer r0
+aer cf
+aer PC=0
+aer r1=0x10000000
+aer cf=0
+aes
+aer cf
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000000
+0x00000001
+EOF
+RUN
+
+NAME=thumb parallel add and sub work per lane, set GE and keep NZCV
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 91fa02f0c1fa02f081fa42f0d1fa41f091fa42f1
+aei
+aer zf=1
+aer nf=1
+aer r1=0x00018000
+aer r2=0x00018000
+aes
+aer r0
+aer gef
+aer zf
+aer nf
+aer r1=0x7f0080ff
+aer r2=0xff017f01
+aes
+aer r0
+aer gef
+aer r1=0xff0180ff
+aer r2=0x0101800f
+aes
+aer r0
+aer gef
+aer r1=0x12345678
+aes
+aer r0
+aer gef
+aer r1=0xffff0001
+aer r2=0x00020001
+aes
+aer r1
+aer gef
+EOF
+EXPECT=<<EOF
+0x00020000
+0x0000000c
+0x00000001
+0x00000001
+0x80ff01fe
+0x00000008
+0x0002000e
+0x0000000b
+0x00000000
+0x0000000f
+0x00010002
+0x0000000c
+EOF
+RUN
+
+NAME=thumb smmul, smmla and smmls use the signed product
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 51fb023051fb123051fb02f051fb12f061fb023061fb1230
+aei
+aer r1=0xffffffff
+aer r2=2
+aer r3=5
+aes
+aer r0
+aer r1=0x80000000
+aer r2=0x80000000
+aer r3=1
+aes
+aer r0
+aer r1=0xc0000000
+aer r2=0x40000000
+aes
+aer r0
+aer r1=0x40000000
+aer r2=2
+aes
+aer r0
+aer r1=0xffffffff
+aer r2=1
+aer r3=3
+aes
+aer r0
+aer r1=0x40000000
+aer r2=2
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x00000004
+0x40000001
+0xf0000000
+0x00000001
+0x00000003
+0x00000003
+EOF
+RUN
+
+NAME=thumb msr keeps the mode and thumb bits
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 80f3008880f30084
+aei
+aer cpsr=0x30
+aer r0=0xffffffff
+aes
+aer cpsr
+aes
+aer cpsr
+aer tf
+EOF
+EXPECT=<<EOF
+0xf8000030
+0xf80f0030
+0x00000001
+EOF
+RUN
+
+NAME=thumb ldrexb, ldrexh and ldrexd load their own size
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx d1e84f0fd1e85f0fd2e87f01
+wx 8182334455667788 @ 0x200
+aei
+aer r1=0x200
+aes
+aer r0
+aes
+aer r0
+aer r2=0x200
+aes
+aer r0
+aer r1
+EOF
+EXPECT=<<EOF
+0x00000081
+0x00008281
+0x44338281
+0x88776655
+EOF
+RUN
+
+NAME=thumb ldr honours negative writeback, index shift and aligned literals
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 51f8040d51f8220051f8040931f9040d00bf0148
+wx 1122334455667788 @ 0x18
+wx 0080 @ 0x2f8
+wx 55 @ 0x1fc
+wx 22 @ 0x208
+wx 77 @ 0x200
+aei
+aer r1=0x200
+aes
+aer r0
+aer r1
+aer r1=0x200
+aer r2=2
+aes
+aer r0
+aes
+aer r0
+aer r1
+aer r1=0x2fc
+aes
+aer r0
+aer r1
+aes
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x00000055
+0x000001fc
+0x00000022
+0x00000077
+0x000001fc
+0xffff8000
+0x000002f8
+0x44332211
+EOF
+RUN
+
+NAME=thumb ldrb handles aligned literals, writeback and shifted indexes
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 11f8040d11f8220000bf9ff80400
+wx 41 @ 0x10
+wx 42 @ 0x12
+wx 11 @ 0x1fc
+wx 44 @ 0x200
+aei
+aer r1=0x200
+aer r2=1
+aes
+aer r0
+aer r1
+aes
+aer r0
+aes
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x00000011
+0x000001fc
+0x00000044
+0x00000041
+EOF
+RUN
+
+NAME=thumb ldrd writes back negative offsets
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 71e9022371e80223
+wx 1100000022000000 @ 0x1f8
+wx 3300000044000000 @ 0x200
+aei
+aer r1=0x200
+aes
+aer r1
+aer r2
+aer r3
+aer r1=0x200
+aes
+aer r1
+aer r2
+aer r3
+EOF
+EXPECT=<<EOF
+0x000001f8
+0x00000011
+0x00000022
+0x000001f8
+0x00000033
+0x00000044
+EOF
+RUN
+
+
+NAME=thumb strd stores two words and writes back negative offsets
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 61e8022361e90223
+wx ffffffffffffffffffffffff @ 0x200
+aei
+aer r1=0x200
+aer r2=0x11
+aer r3=0x22
+aes
+aer r1
+pv4 @ 0x200
+pv4 @ 0x204
+pv4 @ 0x208
+aer r1=0x200
+aes
+aer r1
+pv4 @ 0x1f8
+pv4 @ 0x1fc
+EOF
+EXPECT=<<EOF
+0x000001f8
+0x00000011
+0x00000022
+0xffffffff
+0x000001f8
+0x00000011
+0x00000022
+EOF
+RUN
+
+
+NAME=thumb str honours negative writeback and shifted indexes
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 41f8040d41f8040901f82200
+aei
+aer r0=0x41
+aer r1=0x200
+aer r2=4
+aes
+aer r1
+pv4 @ 0x1fc
+aes
+aer r1
+aer r1=0x200
+aer r0=0x42
+aes
+pv1 @ 0x210
+EOF
+EXPECT=<<EOF
+0x000001fc
+0x00000041
+0x000001f8
+0x42
+EOF
+RUN
+
+NAME=thumb addw and subw from pc align it, add from pc does not
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 00bf0ff20100aff201017a44
+aei
+aes
+aes
+aer r0
+aes
+aer r1
+aes
+aer r2
+EOF
+EXPECT=<<EOF
+0x00000005
+0x00000007
+0x0000000e
+EOF
+RUN
+
+NAME=thumb flag setting logical ops take the carry of the shifter
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 11ea021091ea520011f0004f11f0ff0f11ea320211f0ff2f
+aei
+aer r1=0xffffffff
+aer r2=0x10000001
+aer cf=0
+aes
+aer r0
+aer cf
+aer cf=0
+aes
+aer cf
+aer r1=0
+aer cf=0
+aes
+aer cf
+aes
+aer cf
+aer r1=0xffffffff
+aer r2=3
+aer cf=1
+aes
+aer r2
+aer cf
+aer r1=0xffffffff
+aer r2=0x10000001
+aer r3=4
+aer cf=0
+aes
+aer cf
+EOF
+EXPECT=<<EOF
+0x00000010
+0x00000001
+0x00000001
+0x00000001
+0x00000001
+0x80000001
+0x00000001
+0x00000000
+EOF
+RUN
+
+NAME=thumb vpush and vpop move sp and the registers
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 2ded048bbdec04ab2ded028a
+aei
+aer sp=0x300
+aer d8=0x1122334455667788
+aer d9=0x99
+aes
+aer sp
+pv8 @ 0x2f0
+pv8 @ 0x2f8
+aes
+aer sp
+aer d10
+aer d11
+aer s16=0xaabbccdd
+aes
+aer sp
+pv4 @ 0x2f8
+EOF
+EXPECT=<<EOF
+0x000002f0
+0x1122334455667788
+0x0000000000000099
+0x00000300
+0x1122334455667788
+0x00000099
+0x000002f8
+0xaabbccdd
+EOF
+RUN
+
+NAME=thumb strex stores and reports success so retry loops exit
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 51e8002f013241e80023002bf8d1c1e8434fc6e87345
+wx 29000000 @ 0x200
+aei
+aer r1=0x200
+aer r3=7
+aes
+aes
+aes
+aes
+aes
+pv4 @ 0x200
+aer r3
+aer r3=7
+aer r4=0x41
+aes
+pv1 @ 0x200
+aer r3
+aer r3=7
+aer r5=0x42
+aer r6=0x300
+aes
+pv4 @ 0x300
+pv4 @ 0x304
+aer r3
+EOF
+EXPECT=<<EOF
+0x0000002a
+0x00000000
+0x41
+0x00000000
+0x00000041
+0x00000042
+0x00000000
+EOF
+RUN
+
+NAME=thumb mrs reads the flags without the execution state bits
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx eff30080
+aei
+aer cpsr=0x900f0030
+aer r0=0x1234
+aes
+aer r0
+EOF
+EXPECT=<<EOF
+0x900f0010
+EOF
+RUN
+
+NAME=thumb ssat and usat clamp, shift and set q
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 01f3070001f3070001f3070081f3081081f3080021f39f00
+aei
+aer qf=0
+aer r1=0x7f
+aes
+aer r0
+aer qf
+aer r1=0x1000
+aes
+aer r0
+aer qf
+aer r1=0xffffff7f
+aes
+aer r0
+aer qf=0
+aer r1=0x10
+aes
+aer r0
+aer qf=0
+aer r1=0xffffffff
+aes
+aer r0
+aer qf=0
+aer r1=0x80000000
+aes
+aer r0
+aer qf
+EOF
+EXPECT=<<EOF
+0x0000007f
+0x00000000
+0x0000007f
+0x00000001
+0xffffff80
+0x000000ff
+0x00000000
+0xe0000000
+0x00000000
+EOF
+RUN
+
+NAME=thumb halfword multiplies pick the halves and set q on overflow
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 11fb12f011fb22f011fb32f011fb323031fb12f031fb0230
+aei
+aer r1=0x0003fffe
+aer r2=0xffff0005
+aer r3=0x7fffffff
+aer qf=0
+aes
+aer r0
+aes
+aer r0
+aes
+aer r0
+aes
+aer r0
+aer qf
+aes
+aer r0
+aes
+aer r0
+aer qf
+EOF
+EXPECT=<<EOF
+0x00000002
+0x0000000f
+0xfffffffd
+0x7ffffffc
+0x00000000
+0xfffffffc
+0x80000012
+0x00000001
+EOF
+RUN
+
+NAME=thumb it block conditions do not depend on the decode order
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 002808bf052000bf
+pi 1 @ 2
+pi 1 @ 0x20
+pi 1 @ 4
+pi 1 @ 4
+aoe @ 4
+aei
+aer r0=1
+aes
+aes
+pd 1 @ 0x20
+aoe @ 4
+aes
+aer r0
+aer pc
+EOF
+EXPECT=<<EOF
+it eq
+movs r0, r0
+moveq r0, 5
+moveq r0, 5
+0x00000004 zf,?{,5,r0,=,}
+            0x00000020      0000           movs r0, r0
+0x00000004 zf,?{,5,r0,=,}
+0x00000001
+0x00000006
+EOF
+RUN
+
+NAME=thumb itete runs each slot on its condition without setting flags
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 00280bbf01314ff480520231db1c00bf
+aei
+aer r0=0
+aes
+aes
+aes
+aes
+aes
+aes
+aer r1
+aer r2
+aer r3
+aer zf
+aer PC=0
+aer r0=1
+aer r1=0
+aer r3=0
+aes
+aes
+aes
+aes
+aes
+aes
+aer r1
+aer r2
+aer r3
+aer zf
+EOF
+EXPECT=<<EOF
+0x00000003
+0x00000000
+0x00000000
+0x00000001
+0x00000000
+0x00001000
+0x00000003
+0x00000000
+EOF
+RUN
+
+NAME=thumb ldm reads every word before loading a base in the list
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 03c807c9
+wx 010000000200000003000000 @ 0x100
+aei
+aer r0=0x100
+aes
+aer r0
+aer r1
+aer r1=0x100
+aes
+aer r0
+aer r1
+aer r2
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000002
+0x00000001
+0x00000002
+0x00000003
+EOF
+RUN
+
+
+NAME=thumb vfp vmov immediate, vneg, vabs and vsqrt
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx beee000ab7ee001bb1ee622ab0eec43bb1eee55a
+aei
+aer s5=0x3f800000
+aer d4=0xbff0000000000000
+aer s11=0x40800000
+aes
+aer s0
+aes
+aer d1
+aes
+aer s4
+aes
+aer d3
+aes
+aer s10
+EOF
+EXPECT=<<EOF
+0xbf000000
+0x3ff0000000000000
+0xbf800000
+0x3ff0000000000000
+0x40000000
+EOF
+RUN
+
+NAME=thumb vcvt converts, rounds and saturates
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx b8eee00abdeee11abdee622abceee33ab7eec54abeeec86a
+aei
+aer s1=0xfffffffd
+aer s3=0xc0600000
+aer s5=0x40300000
+aer s7=0xc0600000
+aer s10=0x3f800000
+aer s12=0x3fc00000
+aes
+aer s0
+aes
+aer s2
+aes
+aer s4
+aes
+aer s6
+aes
+aer d4
+aes
+aer s12
+EOF
+EXPECT=<<EOF
+0xc0400000
+0xfffffffd
+0x00000003
+0x00000000
+0x3ff0000000000000
+0x00018000
+EOF
+RUN
+
+NAME=thumb vfp multiply accumulates
+FILE=malloc://0x400
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 00ee810a40eec11a10eec12a60eec12aa0ee813ad0ee813a05ee064b
+aei
+aer s1=0x40000000
+aer s2=0x40400000
+aer s0=0x3f800000
+aer s3=0x3f800000
+aer s4=0x3f800000
+aer s6=0x3f800000
+aer s7=0x3f800000
+aer d4=0x3ff0000000000000
+aer d5=0x4000000000000000
+aer d6=0x4008000000000000
+aes
+aes
+aes
+aes
+aes
+aes
+aes
+aer s0
+aer s3
+aer s4
+aer s5
+aer s6
+aer s7
+aer d4
+EOF
+EXPECT=<<EOF
+0x40e00000
+0xc0a00000
+0xc0e00000
+0xc0c00000
+0x40e00000
+0x40a00000
+0x401c000000000000
 EOF
 RUN

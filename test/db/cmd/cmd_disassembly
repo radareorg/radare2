@@ -371,3 +371,27 @@ EXPECT=<<EOF
                  mov R0, qword [BP + 8]
 EOF
 RUN
+
+NAME=lea bracket removal with colors outside the brackets
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e asm.bytes=false
+e asm.comments=false
+wx 488d04250010000090
+f a.b @ 0x1000
+pd 1
+ahd lea `?e \x1b[36mrax\x1b[0m`, [0x1000]
+pd 1
+ahd lea rax, [`?e \x1b[33m`0x1000`?e \x1b[0m`]
+pd 1
+ahd lea `?e \x1b[36mrax\x1b[0m`, [`?e \x1b[33m`0x1000`?e \x1b[0m`]
+pd 1
+EOF
+EXPECT=<<EOF
+            0x00000000      lea rax, a.b
+            0x00000000      lea [36mrax[0m, a.b
+            0x00000000      lea rax, [33ma.b[0m
+            0x00000000      lea [36mrax[0m, [33ma.b[0m
+EOF
+RUN

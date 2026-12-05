@@ -928,10 +928,10 @@ static bool __core_anal_fcn(RCore *core, ut64 at, ut64 from, int reftype, int de
 				f = r_core_flag_get_by_spaces (core->flags, false, fcn->addr);
 				if (f && f->name && !r_str_startswith (f->name, "sect")) { /* Check if it's already flagged */
 					char *new_name = strdup (f->name);
-					if (is_entry_flag (f)) {
+					RVecRBinSymbol *syms = r_bin_get_symbols_vec (core->bin);
+					if (syms && is_entry_flag (f)) {
 						ut64 baddr = r_config_get_i (core->config, "bin.baddr");
 						RBinSymbol *sym;
-						RVecRBinSymbol *syms = r_bin_get_symbols_vec (core->bin);
 						R_VEC_FOREACH (syms, sym) {
 							if (sym->type && (sym->paddr + baddr) == fcn->addr && !strcmp (sym->type, R_BIN_TYPE_FUNC_STR)) {
 								free (new_name);
@@ -5311,7 +5311,7 @@ R_API int r_core_anal_search_xrefs(RCore *core, ut64 from, ut64 to, PJ *pj, int 
 				}
 			}
 			// find references
-			if (op.ptr && op.ptr != UT64_MAX && op.ptr != UT32_MAX) {
+			if ((op.ptr || (op.refptr > 0 && op.direction)) && op.ptr != UT64_MAX && op.ptr != UT32_MAX) {
 #if 1
 				const int type = core_type_by_addr (core, op.ptr);
 				/// XXX R2_600. we need op.ptrdir . because op.ptr can be op[0] or op[1]
@@ -5650,6 +5650,7 @@ R_API RList* r_core_anal_cycles(RCore *core, int ccl) {
 				r_list_push (cf->hooks, ch);
 				ch = NULL;
 				addr = op->jump;
+				ccl -= op->cycles;
 				if (verbose) {
 					loganal (op->addr, addr, depth);
 				}

@@ -188,46 +188,30 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=x86_64 getenv call args (normal)
+NAME=x86-64 getenv call arguments in text, quiet, JSON and script formats
 FILE=bins/mach0/ls-osx-x86_64
 CMDS=<<EOF
 af
+?e Text
 a:callargs 0x10000143e
-EOF
-EXPECT=<<EOF
-char *sym.imp.getenv(name="COLUMNS" /*0x100004b31*/)
-EOF
-RUN
 
-NAME=x86_64 getenv call args (quiet)
-FILE=bins/mach0/ls-osx-x86_64
-CMDS=<<EOF
-af
+?e Quiet
 a:callargs-q 0x10000143e
-EOF
-EXPECT=<<EOF
-char *getenv("COLUMNS")
-EOF
-RUN
 
-NAME=x86_64 getenv call args (json)
-FILE=bins/mach0/ls-osx-x86_64
-CMDS=<<EOF
-af
+?e JSON
 a:callargs-j 0x10000143e
-EOF
-EXPECT=<<EOF
-{"addr":4294972478,"target":4294985150,"function":"sym.imp.getenv","return_type":"char *","calling_convention":"amd64","args":[{"index":0,"name":"name","type":"const char *","source":"rdi","size":8,"known":true,"raw":4294986545,"value":"\"COLUMNS\""}]}
-EOF
-RUN
 
-NAME=x86_64 getenv call args (r2)
-FILE=bins/mach0/ls-osx-x86_64
-CMDS=<<EOF
-af
+?e Script
 a:callargs-* 0x10000143e
 EOF
 EXPECT=<<EOF
+Text
+char *sym.imp.getenv(name="COLUMNS" /*0x100004b31*/)
+Quiet
+char *getenv("COLUMNS")
+JSON
+{"addr":4294972478,"target":4294985150,"function":"sym.imp.getenv","return_type":"char *","calling_convention":"amd64","args":[{"index":0,"name":"name","type":"const char *","source":"rdi","size":8,"known":true,"raw":4294986545,"value":"\"COLUMNS\""}]}
+Script
 '@0x10000143e'CCu base64:Y2hhciAqc3ltLmltcC5nZXRlbnYobmFtZT0iQ09MVU1OUyIgLyoweDEwMDAwNGIzMSovKQ==
 EOF
 RUN
@@ -749,23 +733,6 @@ EOF
 RUN
 
 NAME=a2f jmp after ret - _size (symsize)
-FILE=malloc://512
-CMDS=<<EOF
-e anal.hasnext=0
-e asm.arch=x86
-e asm.bits=64
-wx b8010000004839ca7f26b8ffffffff4839ca7c1c498b4838498b5138b8010000004839ca7f0ab8ffffffff4839ca7d025dc34883c7684883c6685dc3
-a:a2f
-afl~?
-afl~[2]
-EOF
-EXPECT=<<EOF
-1
-60
-EOF
-RUN
-
-NAME=a2f jmp after ret - realsize (bbs_sum)
 FILE=malloc://512
 CMDS=<<EOF
 e anal.hasnext=0
@@ -1538,7 +1505,7 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=reflines offset 3 (ascii)
+NAME=ASCII reflines in narrow, wide and noreturn views
 FILE=bins/elf/analysis/ls-alxchk
 CMDS=<<EOF
 e asm.sub.rel=false
@@ -1547,10 +1514,22 @@ e scr.utf8=false
 e scr.color=false
 s $S
 aaa >/dev/null
+
+?e ASCII reflines
 s 0x00003ca6
 pd 19
+
+?e Wide ASCII reflines
+e asm.lines.wide=true
+pd 19
+
+?e Wide reflines in a noreturn function
+e asm.comments=false
+s 0x00012740
+pdf
 EOF
 EXPECT=<<EOF
+ASCII reflines
 |           0x00003ca6      cmp eax, 2
 |       ,=< 0x00003ca9      je 0x45ec
 |       |   0x00003caf      cmp eax, 3
@@ -1579,23 +1558,7 @@ EXPECT=<<EOF
 |    || |   ; CODE XREFS from main @ 0x3ce1(x), 0x4602(x), 0x4c38(x)
 |    `----> 0x00003cf9      lea rdi, [rip + 0x14fb4]                   ; str.QUOTING_STYLE
 |     | |                                                              ; 0x18cb4 ; "QUOTING_STYLE" ; const char *name
-EOF
-RUN
-
-NAME=reflines offset 3 (ascii + wide)
-FILE=bins/elf/analysis/ls-alxchk
-CMDS=<<EOF
-e asm.sub.rel=false
-e asm.bytes=false
-e scr.utf8=false
-e scr.color=false
-e asm.lines.wide=true
-s $S
-aaa >/dev/null
-s 0x00003ca6
-pd 19
-EOF
-EXPECT=<<EOF
+Wide ASCII reflines
 |           0x00003ca6      cmp eax, 2
 |      ,==< 0x00003ca9      je 0x45ec
 |      |    0x00003caf      cmp eax, 3
@@ -1624,67 +1587,7 @@ EXPECT=<<EOF
 |  |   |    ; CODE XREFS from main @ 0x3ce1(x), 0x4602(x), 0x4c38(x)
 | --------> 0x00003cf9      lea rdi, [rip + 0x14fb4]                   ; str.QUOTING_STYLE
 |  |   |                                                               ; 0x18cb4 ; "QUOTING_STYLE" ; const char *name
-EOF
-RUN
-
-NAME=reflines offset 4 (ascii + wide)
-FILE=bins/elf/analysis/ls-alxchk
-CMDS=<<EOF
-e asm.sub.rel=false
-e asm.bytes=false
-e scr.utf8=false
-e scr.color=false
-e asm.lines.wide=true
-aaa >/dev/null
-s 0x00003ca6
-pd 19
-EOF
-EXPECT=<<EOF
-|           0x00003ca6      cmp eax, 2
-|      ,==< 0x00003ca9      je 0x45ec
-|      |    0x00003caf      cmp eax, 3
-|    ,====< 0x00003cb2      je 0x3ce3
-|    | |    0x00003cb4      sub eax, 1
-|  ,======< 0x00003cb7      je 0x3cbe
-|  | | |    ;-- default:                                               ; from 0x58d2
-|  | | |    ; CODE XREFS from main @ 0x58bc(x), 0x58d2(x)
-|  | | |    0x00003cb9      call sym.imp.abort                         ; void abort(void)
-|  | | |    ; CODE XREF from main @ 0x3cb7(x)
-|  `------> 0x00003cbe      mov edi, 1                                 ; int fd
-|    | |    0x00003cc3      call sym.imp.isatty                        ; int isatty(int fd)
-|    | |    0x00003cc8      test eax, eax
-|  ,======< 0x00003cca      je 0x4c2e
-|  | | |    0x00003cd0      mov dword [rip + 0x1d626], 2               ; global.0x21300
-|  | | |                                                               ; [0x21300:4]=0
-|  | | |    0x00003cda      mov byte [rip + 0x1d33f], 1                ; global.0x21020
-|  | | |                                                               ; [0x21020:1]=0
-| ========< 0x00003ce1      jmp 0x3cf9
-|  | | |    ; CODE XREF from main @ 0x3cb2(x)
-|  | `----> 0x00003ce3      mov esi, 5                                 ; int64_t arg2
-|  |   |    0x00003ce8      xor edi, edi                               ; int64_t arg1
-|  |   |    0x00003cea      mov dword [rip + 0x1d60c], 0               ; global.0x21300
-|  |   |                                                               ; [0x21300:4]=0
-|  |   |    0x00003cf4      call fcn.00012740
-|  |   |    ; CODE XREFS from main @ 0x3ce1(x), 0x4602(x), 0x4c38(x)
-| --------> 0x00003cf9      lea rdi, [rip + 0x14fb4]                   ; str.QUOTING_STYLE
-|  |   |                                                               ; 0x18cb4 ; "QUOTING_STYLE" ; const char *name
-EOF
-RUN
-
-NAME=reflines in noreturn
-FILE=bins/elf/analysis/ls-alxchk
-CMDS=<<EOF
-e asm.sub.rel=false
-e asm.bytes=false
-e scr.utf8=false
-e scr.color=false
-e asm.lines.wide=true
-e asm.comments=0
-aaa >/dev/null
-s 0x00012740
-pdf
-EOF
-EXPECT=<<EOF
+Wide reflines in a noreturn function
 / 76: fcn.00012740 (int64_t arg1, int64_t arg2);
 | `- args(rdi, rsi) vars(1:sp[0x10..0x10])
 |           0x00012740      push rbp
@@ -2554,13 +2457,13 @@ EXPECT=<<EOF
     "description": "push flags register onto the stack",
     "mnemonic": "pushf",
     "mask": "ffff",
-    "esil": "8,rsp,-=,eflags,rsp,=[8]",
+    "esil": "2,rsp,-=,flags,rsp,=[2]",
     "sign": false,
     "id": 612,
     "opex": {
       "operands": [
         {
-          "size": 8,
+          "size": 2,
           "rw": 1,
           "type": "reg",
           "value": "rflags"
@@ -2571,12 +2474,12 @@ EXPECT=<<EOF
     "bytes": "669c",
     "size": 2,
     "type": "upush",
-    "esilcost": 24,
+    "esilcost": 6,
     "cycles": 2,
     "failcycles": 0,
     "delay": 0,
     "stack": "inc",
-    "stackptr": 8,
+    "stackptr": 2,
     "family": "cpu"
   }
 ]

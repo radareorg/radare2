@@ -1271,15 +1271,17 @@ R_API int r_debug_continue_kill(RDebug *dbg, int sig) {
 		RVecDebugChangeReg *vreg = ht_up_find (dbg->session->registers, ripc->offset | (ripc->arena << 16), NULL);
 		r_unref (ripc);
 		RDebugChangeReg *reg;
-		R_VEC_FOREACH_PREV (vreg, reg) {
-			if (reg->cnum <= dbg->session->cnum) {
-				continue;
-			}
-			has_bp = r_bp_get_in (dbg->bp, reg->data, R_BP_PROT_EXEC);
-			if (has_bp) {
-				R_LOG_DEBUG ("hit breakpoint at: 0x%" PFMT64x " cnum: %d", reg->data, reg->cnum);
-				r_debug_goto_cnum (dbg, reg->cnum);
-				return dbg->tid;
+		if (vreg) {
+			R_VEC_FOREACH_PREV (vreg, reg) {
+				if (reg->cnum <= dbg->session->cnum) {
+					continue;
+				}
+				has_bp = r_bp_get_in (dbg->bp, reg->data, R_BP_PROT_EXEC);
+				if (has_bp) {
+					R_LOG_DEBUG ("hit breakpoint at: 0x%" PFMT64x " cnum: %d", reg->data, reg->cnum);
+					r_debug_goto_cnum (dbg, reg->cnum);
+					return dbg->tid;
+				}
 			}
 		}
 

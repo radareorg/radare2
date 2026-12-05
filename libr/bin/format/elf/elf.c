@@ -6617,7 +6617,7 @@ ut64 Elf_(v2p)(ELFOBJ *eo, ut64 vaddr) {
 	return UT64_MAX;
 }
 
-static bool get_nt_file_maps(ELFOBJ *eo, RList *core_maps) {
+static bool get_nt_file_maps(ELFOBJ *eo, HtUP *maps_by_addr) {
 	size_t ph;
 	for (ph = 0; ph < eo->phnum; ph++) {
 		Elf_(Phdr) *p = &eo->phdr[ph];
@@ -6676,23 +6676,23 @@ static bool get_nt_file_maps(ELFOBJ *eo, RList *core_maps) {
 		int len_str = 0;
 		while (n_maps > 0) {
 			ut64 addr = R_BIN_ELF_BREADWORD (eo->b, i);
-			if (addr == UT64_MAX) {
+			if (addr == R_BIN_ELF_ADDR_MAX) {
 				break;
 			}
 			char str[512] = {0};
 			(void)r_buf_read_at (eo->b, jump + len_str, (ut8*)str, sizeof (str) - 1);
 			str[sizeof (str) - 1] = 0; // null terminate string
-			RListIter *iter;
-			RBinMap *p;
-			r_list_foreach (core_maps, iter, p) {
-				if (p->addr == addr) {
-					p->file = strdup (str);
-				}
+			RBinMap *map = ht_up_find (maps_by_addr, addr, NULL);
+			if (map) {
+				free (map->file);
+				map->file = strdup (str);
 			}
 			len_str += strlen (str) + 1;
 			n_maps--;
 			i += (size_of * 2);
 		}
+		// a core has a single NT_FILE note
+		break;
 	}
 
 	return true;
@@ -6711,6 +6711,7 @@ RList *Elf_(get_maps)(ELFOBJ *eo) {
 	}
 
 	RList *maps = r_list_newf ((RListFree)r_bin_elf_map_free);
+	HtUP *maps_by_addr = ht_up_new0 ();
 	size_t ph_num = eo->phnum; //Skip PT_NOTE
 	size_t ph;
 	for (ph = 0; ph < ph_num; ph++) {
@@ -6726,13 +6727,15 @@ RList *Elf_(get_maps)(ELFOBJ *eo) {
 		map->offset = p->p_offset;
 		map->file = NULL;
 		r_list_append (maps, map);
+		ht_up_insert (maps_by_addr, map->addr, map);
 	}
 
 	if (!r_list_empty (maps)) {
-		if (!get_nt_file_maps (eo, maps)) {
+		if (!get_nt_file_maps (eo, maps_by_addr)) {
 			R_LOG_ERROR ("Could not retrieve the names of all maps from NT_FILE");
 		}
 	}
+	ht_up_free (maps_by_addr);
 
 	return maps;
 }

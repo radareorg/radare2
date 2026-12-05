@@ -435,6 +435,45 @@ afvW
 EOF
 RUN
 
+NAME=ESIL keeps distinct stack displacements for paired stores
+FILE=malloc://128
+ARGS=-a arm -b 64 -e asm.lines=false -e asm.bytes=false -e asm.comments=false
+CMDS=<<EOF
+wx fd7bbaa9e1030191e18b03a9ff830191c0035fd6
+af
+aaef
+pd 1 @ 8
+afv~sp
+EOF
+EXPECT=<<EOF
+0x00000008      stp x1, x2, [var_38h]
+var int64_t var_60h @ sp+0x0
+var int64_t var_58h @ sp+0x8
+var int64_t var_38h @ sp+0x38
+var int64_t var_40h @ sp+0x40
+EOF
+RUN
+
+NAME=ESIL separates paired stack loads from post-index writeback
+FILE=malloc://128
+ARGS=-a arm -b 64 -e asm.lines=false -e asm.bytes=false -e asm.comments=false
+CMDS=<<EOF
+wx ff8301d1e1030191e39343a9e50741f8e61fc5a8c0035fd6
+af
+aaef
+pd 1 @ 8
+afvR
+EOF
+EXPECT=<<EOF
+0x00000008      ldp x3, x4, [var_38h]
+   var_40h  0x4,0x8
+   var_38h  0x8
+    var_0h  0xc
+  var_0h_2  0x10
+    var_8h  0x10
+EOF
+RUN
+
 NAME=Variable analysis pair strides follow the register width
 FILE=malloc://512
 ARGS=-a arm -b 64 -e anal.vars.stackname=true
@@ -532,30 +571,53 @@ val: 0x00001000
 EOF
 RUN
 
-NAME=siguzas arm64 search
+NAME=ARM64 a:six target lists calls without recording xrefs
 FILE=bins/mach0/BatteryLife.arm_64.1
 CMDS=<<EOF
 e search.in=io.map
 s $S
 b $SS
 f target=0x1000ff5a0
+ax-*
+?e Targeted island scan
 a:six target
 axq
+axtq target
+?e Single-target ref search
 /r target
+?e Multiple-target ref search
+ax-*
+a:six
+/r sym.imp.objc_autoreleasePoolPush sym.imp.objc_autoreleasePoolPop
 EOF
 EXPECT=<<EOF
+Targeted island scan
 0x100010f94: bl 0x1000ff5a0
 0x1000a03f8: bl 0x1000ff5a0
 0x1000addc4: bl 0x1000ff5a0
 0x1000adfa8: bl 0x1000ff5a0
 0x1000ae128: bl 0x1000ff5a0
 0x1000c699c: bl 0x1000ff5a0
+Single-target ref search
 (nofunc) 0x100010f94 [CALL] bl sym.imp.objc_autoreleasePoolPush
 (nofunc) 0x1000a03f8 [CALL] bl sym.imp.objc_autoreleasePoolPush
 (nofunc) 0x1000addc4 [CALL] bl sym.imp.objc_autoreleasePoolPush
 (nofunc) 0x1000adfa8 [CALL] bl sym.imp.objc_autoreleasePoolPush
 (nofunc) 0x1000ae128 [CALL] bl sym.imp.objc_autoreleasePoolPush
 (nofunc) 0x1000c699c [CALL] bl sym.imp.objc_autoreleasePoolPush
+Multiple-target ref search
+(nofunc) 0x100010f94 [CALL] bl sym.imp.objc_autoreleasePoolPush
+(nofunc) 0x1000a03f8 [CALL] bl sym.imp.objc_autoreleasePoolPush
+(nofunc) 0x1000addc4 [CALL] bl sym.imp.objc_autoreleasePoolPush
+(nofunc) 0x1000adfa8 [CALL] bl sym.imp.objc_autoreleasePoolPush
+(nofunc) 0x1000ae128 [CALL] bl sym.imp.objc_autoreleasePoolPush
+(nofunc) 0x1000c699c [CALL] bl sym.imp.objc_autoreleasePoolPush
+(nofunc) 0x100010fe4 [CALL] bl sym.imp.objc_autoreleasePoolPop
+(nofunc) 0x1000a04a8 [CALL] b sym.imp.objc_autoreleasePoolPop
+(nofunc) 0x1000adec8 [CALL] b sym.imp.objc_autoreleasePoolPop
+(nofunc) 0x1000ae0f8 [CALL] bl sym.imp.objc_autoreleasePoolPop
+(nofunc) 0x1000ae1ec [CALL] b sym.imp.objc_autoreleasePoolPop
+(nofunc) 0x1000c6a40 [CALL] bl sym.imp.objc_autoreleasePoolPop
 EOF
 RUN
 
@@ -877,7 +939,7 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=siguzas arm64 six registers after purge
+NAME=ARM64 a:six rebuilds call, code and data xrefs after a purge
 FILE=bins/mach0/BatteryLife.arm_64.1
 CMDS=<<EOF
 e search.in=io.map
@@ -886,58 +948,41 @@ b $SS
 f target=0x1000ff5a0
 ax-*
 a:six
+?e Call sites for the target
 axtq target
+?e Xref counts and representative edges
+axq~?
+axq~DATA~?
+axq~CALL~?
+axq~CODE~?
+axq~^0x10000457c
+axq~^0x100005c00
+axq~^0x100004594
+axq~^0x100004a68
+axq~^0x1000049c0
+axq~^0x10000459c
+axq~^0x100004e90
 EOF
 EXPECT=<<EOF
+Call sites for the target
 0x100010f94
 0x1000a03f8
 0x1000addc4
 0x1000adfa8
 0x1000ae128
 0x1000c699c
-EOF
-RUN
-
-# merged: siguzas arm64 multi /r
-NAME=siguzas arm64 six target filters hits
-FILE=bins/mach0/BatteryLife.arm_64.1
-CMDS=<<EOF
-e search.in=io.map
-s $S
-b $SS
-f target=0x1000ff5a0
-ax-*
-a:six target
-?e ---
-axtq target
-?e --
-e search.in=io.map
-s $S
-b $SS
-a:six
-/r    sym.imp.objc_autoreleasePoolPush  sym.imp.objc_autoreleasePoolPop
-EOF
-EXPECT=<<EOF
-0x100010f94: bl 0x1000ff5a0
-0x1000a03f8: bl 0x1000ff5a0
-0x1000addc4: bl 0x1000ff5a0
-0x1000adfa8: bl 0x1000ff5a0
-0x1000ae128: bl 0x1000ff5a0
-0x1000c699c: bl 0x1000ff5a0
----
---
-(nofunc) 0x100010f94 [CALL] bl sym.imp.objc_autoreleasePoolPush
-(nofunc) 0x1000a03f8 [CALL] bl sym.imp.objc_autoreleasePoolPush
-(nofunc) 0x1000addc4 [CALL] bl sym.imp.objc_autoreleasePoolPush
-(nofunc) 0x1000adfa8 [CALL] bl sym.imp.objc_autoreleasePoolPush
-(nofunc) 0x1000ae128 [CALL] bl sym.imp.objc_autoreleasePoolPush
-(nofunc) 0x1000c699c [CALL] bl sym.imp.objc_autoreleasePoolPush
-(nofunc) 0x100010fe4 [CALL] bl sym.imp.objc_autoreleasePoolPop
-(nofunc) 0x1000a04a8 [CALL] b sym.imp.objc_autoreleasePoolPop
-(nofunc) 0x1000adec8 [CALL] b sym.imp.objc_autoreleasePoolPop
-(nofunc) 0x1000ae0f8 [CALL] bl sym.imp.objc_autoreleasePoolPop
-(nofunc) 0x1000ae1ec [CALL] b sym.imp.objc_autoreleasePoolPop
-(nofunc) 0x1000c6a40 [CALL] bl sym.imp.objc_autoreleasePoolPop
+Xref counts and representative edges
+55819
+20166
+27496
+8157
+0x10000457c -> 0x10016ace8  DATA:r--
+0x100005c00 -> 0x100100c78  DATA:r--
+0x100004594 -> 0x1000ff690  CALL:--x
+0x100004a68 -> 0x100004b14  CODE:--x
+0x1000049c0 -> 0x100004a6c  CODE:--x
+0x10000459c -> 0x100004bf0  CODE:--x
+0x100004e90 -> 0x100004eac  CODE:--x
 EOF
 RUN
 
@@ -995,40 +1040,6 @@ EXPECT=<<EOF
 0x1000ae1ec
 0x1000c6a40
 ===
-EOF
-RUN
-
-NAME=siguzas arm64 all xrefs
-FILE=bins/mach0/BatteryLife.arm_64.1
-CMDS=<<EOF
-e search.in=io.map
-s $S
-b $SS
-a:six
-axq~?
-axq~DATA~?
-axq~CALL~?
-axq~CODE~?
-axq~^0x10000457c
-axq~^0x100005c00
-axq~^0x100004594
-axq~^0x100004a68
-axq~^0x1000049c0
-axq~^0x10000459c
-axq~^0x100004e90
-EOF
-EXPECT=<<EOF
-55819
-20166
-27496
-8157
-0x10000457c -> 0x10016ace8  DATA:r--
-0x100005c00 -> 0x100100c78  DATA:r--
-0x100004594 -> 0x1000ff690  CALL:--x
-0x100004a68 -> 0x100004b14  CODE:--x
-0x1000049c0 -> 0x100004a6c  CODE:--x
-0x10000459c -> 0x100004bf0  CODE:--x
-0x100004e90 -> 0x100004eac  CODE:--x
 EOF
 RUN
 
@@ -1720,6 +1731,31 @@ type: load
 stackop: inc
 stackptr: 18446744073709551608
 type: load
+EOF
+RUN
+
+NAME=arm64 paired loads do not reference address zero
+FILE=malloc://64
+ARGS=-a arm -b 64
+CMDS=<<EOF
+# LDP post-index, LDNP, LDPSW, RET
+wx 4310c1a8431041a840044169c0035fd6
+# A literal LDR at 0x10 has a real reference to zero.
+wx 80ffff58c0035fd6 @ 0x10
+ao 3~^type
+/aij 8
+af
+ax~?
+af @ 0x10
+ax~DATA[1-5]
+EOF
+EXPECT=<<EOF
+type: load
+type: load
+type: load
+[{"addr":8,"len":4,"code":"ldpsw x0, x1, [x2, 8]"}]
+0
+0x10 > DATA:r-- > 0x0
 EOF
 RUN
 

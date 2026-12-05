@@ -60,9 +60,12 @@ typedef struct {
 	ut64 fcn_addr; // UT64_MAX if none, commands run by the emulation can delete the function
 	char *spname;
 	ut64 initial_sp;
+	ut64 pair_base;
 	ut64 last_read;
 	ut64 last_data;
 	ut64 ntarget;
+	int target_bits;
+	REsilUtilInterface util_if;
 	bool strings_only;
 	RefSearch *listing;
 	RVecAnalRef *listed;
@@ -196,6 +199,7 @@ static void esilbreak_ctx_fini(REsil *esil, EsilBreakCtx *ctx) {
 	esil->cb.hook_reg_read = NULL;
 	esil->cb.hook_reg_write = NULL;
 	esil->user = NULL;
+	esil->util_if = ctx->util_if;
 	r_unref (esil);
 	RVecEsilRegTaint_fini (&ctx->clob.reg_taints);
 	free (ctx->clob.delayed_call_cc);
@@ -305,38 +309,27 @@ static void clob_op_begin(EsilBreakCtx *ctx, RAnalOp *op, ut64 cur) {
 	esil_delay_flow_taint_clear (ctx, op);
 }
 
-static const char *reg_name_for_access(RAnalOp* op, RPerm type) {
-	if (type == R_PERM_W) {
-		RAnalValue *dst = RVecRArchValue_at (&op->dsts, 0);
-		if (dst) {
-			return dst->reg;
-		}
-	} else {
-		RAnalValue *src = RVecRArchValue_at (&op->srcs, 0);
-		if (src) {
-			return src->reg;
-		}
-	}
-	return NULL;
+static inline const RAnalValue *esil_access_operand(RAnalOp *op, RPerm type) {
+	return RVecRArchValue_at (type == R_PERM_W? &op->dsts: &op->srcs, 0);
 }
 
-static ut64 delta_for_access(RAnalOp *op, RPerm type) {
-	RAnalValue *dst = RVecRArchValue_at (&op->dsts, 0);
-	RAnalValue *src0 = RVecRArchValue_at (&op->srcs, 0);
-	RAnalValue *src1 = RVecRArchValue_at (&op->srcs, 1);
-	if (type == R_PERM_W) {
-		if (dst) {
-			return dst->imm + dst->delta;
-		}
-	} else {
-		if (src1 && (src1->imm || src1->delta)) {
-			return src1->imm + src1->delta;
-		}
-		if (src0) {
-			return src0->imm + src0->delta;
-		}
+static inline ut64 esil_pair_base(EsilBreakCtx *ctx) {
+	RAnalOp *op = ctx->op;
+	const ut32 type = op->type & R_ANAL_OP_TYPE_MASK & ~R_ANAL_OP_TYPE_COND;
+	if (ctx->strings_only || ctx->fcn_addr == UT64_MAX
+			|| (type != R_ANAL_OP_TYPE_LOAD && type != R_ANAL_OP_TYPE_STORE)) {
+		return UT64_MAX;
 	}
-	return 0;
+	RVecRArchValue *values = type == R_ANAL_OP_TYPE_STORE? &op->dsts: &op->srcs;
+	const size_t count = RVecRArchValue_length (values);
+	if (count < 2) {
+		return UT64_MAX;
+	}
+	const RAnalValue *first = RVecRArchValue_at (values, 0);
+	const RAnalValue *last = RVecRArchValue_at (values, count - 1);
+	// Save the common base before ESIL can apply pre-indexed writeback.
+	return first->memref && last->memref && first->reg && last->reg && !strcmp (first->reg, last->reg)
+		? r_reg_getv (ctx->anal->reg, first->reg): UT64_MAX;
 }
 
 static bool esilbreak_is_default_stack_var(const char *name) {
@@ -346,9 +339,17 @@ static bool esilbreak_is_default_stack_var(const char *name) {
 static void handle_var_stack_access(REsil *esil, ut64 addr, RPerm type, int len, bool clobbered_write) {
 	R_RETURN_IF_FAIL (esil && esil->user);
 	EsilBreakCtx *ctx = esil->user;
-	const char *regname = reg_name_for_access (ctx->op, type);
-	if (ctx->strings_only || !regname) {
+	RAnalOp *op = ctx->op;
+	const RAnalValue *value = esil_access_operand (op, type);
+	if (ctx->strings_only || !value || !value->reg) {
 		return;
+	}
+	if (type == R_PERM_NONE) {
+		const ut32 op_type = op->type & R_ANAL_OP_TYPE_MASK & ~R_ANAL_OP_TYPE_COND;
+		// The memory hooks cover loads and stores, including those with writeback.
+		if (op_type == R_ANAL_OP_TYPE_LOAD || op_type == R_ANAL_OP_TYPE_STORE) {
+			return;
+		}
 	}
 	ut64 spaddr = r_reg_getv (esil->anal->reg, ctx->spname);
 	if (addr < spaddr || addr >= ctx->initial_sp) {
@@ -359,7 +360,15 @@ static void handle_var_stack_access(REsil *esil, ut64 addr, RPerm type, int len,
 		return;
 	}
 	int stack_off = addr - ctx->initial_sp;
-	ut64 delta = delta_for_access (ctx->op, type);
+	st64 delta = value->imm + value->delta;
+	if (type != R_PERM_NONE && value->memref && ctx->pair_base != UT64_MAX) {
+		delta = (st64)(addr - ctx->pair_base);
+	} else if (type != R_PERM_W && (type == R_PERM_NONE || !value->memref)) {
+		const RAnalValue *src = RVecRArchValue_at (&op->srcs, 1);
+		if (src && (src->imm || src->delta)) {
+			delta = src->imm + src->delta;
+		}
+	}
 	RAnalVar *var = r_anal_function_get_var (fcn, R_ANAL_VAR_KIND_SPV, stack_off);
 	if (!var) {
 		var = r_anal_function_get_var (fcn, R_ANAL_VAR_KIND_BPV, stack_off);
@@ -379,7 +388,7 @@ static void handle_var_stack_access(REsil *esil, ut64 addr, RPerm type, int len,
 		free (varname);
 	}
 	if (var) {
-		r_anal_var_set_access (fcn->anal, var, regname, ctx->op->addr, type, delta);
+		r_anal_var_set_access (fcn->anal, var, value->reg, op->addr, type, delta);
 	}
 }
 
@@ -399,7 +408,8 @@ static bool esilbreak_addr_tainted(REsil *esil, RPerm type) {
 	if (!ctx->clob.enabled || RVecEsilRegTaint_length (&ctx->clob.reg_taints) < 1) {
 		return false;
 	}
-	const char *regname = reg_name_for_access (ctx->op, type);
+	const RAnalValue *value = esil_access_operand (ctx->op, type);
+	const char *regname = value? value->reg: NULL;
 	if (!regname) {
 		return false;
 	}
@@ -713,27 +723,8 @@ static bool esilbreak_reg_write(REsil *esil, const char *name, ut64 *val) {
 		return false;
 	}
 	handle_var_stack_access (esil, *val, R_PERM_NONE, bits / 8, false);
-	//specific case to handle blx/bx cases in arm through emulation
-	// XXX this thing creates a lot of false positives
 	ut64 at = *val;
 	if (is_arm) {
-		if (anal->opt.armthumb) {
-			if (bits != 64 && !strcmp (name, "pc") && op) {
-				const bool is_ubranch = (op->type == R_ANAL_OP_TYPE_UCALL || op->type == R_ANAL_OP_TYPE_UJMP);
-				if (is_ubranch) {
-					if ((*val & 1)) {
-						ut64 snv = r_reg_getv (anal->reg, "pc");
-						if (snv != UT32_MAX && snv != UT64_MAX) {
-							if (r_io_is_valid_offset (anal->iob.io, *val, 1)) {
-								r_anal_hint_set_bits (anal, *val - 1, 16);
-							}
-						}
-					} else {
-						r_anal_hint_set_bits (anal, *val, 32);
-					}
-				}
-			}
-		}
 		if (bits == 32) {
 			if ((!(at & 1)) && r_io_is_valid_offset (anal->iob.io, at, 0)) { //  !core->anal->opt.noncode)) {
 				add_string_ref (anal->coreb.core, esil->addr, at);
@@ -859,6 +850,28 @@ static ut64 thumb_slot_target(RCore *core, ut64 slot, ut64 dst) {
 	RBinReloc *rel = r_core_getreloc (core, slot, 1);
 	RBinSymbol *sym = rel? rel->symbol: NULL;
 	return (sym && sym->bits == 16 && reloc_sym_vaddr (core, sym) == dst - 1)? dst - 1: dst;
+}
+
+// a linear scan keeps its decoder: a branch leaving its mode stops with the code pointer in pc
+static bool esilbreak_set_bits(void *user, int bits) {
+	EsilBreakCtx *ctx = user;
+	ctx->target_bits = bits;
+	return bits == ctx->anal->config->bits;
+}
+
+// a target is followed only in a mode that is known or may be hinted
+static bool esil_target_mode(RCore *core, ut64 entry, int bits) {
+	RAnal *anal = core->anal;
+	int known_bits = anal->config->bits;
+	r_core_arch_bits_at (core, entry, &known_bits, NULL);
+	if (!bits || bits == known_bits) {
+		return true;
+	}
+	if (!anal->opt.armthumb) {
+		return false;
+	}
+	r_anal_hint_set_bits (anal, entry, bits);
+	return true;
 }
 
 static int esil_arch_kind(const RArchConfig *cfg) {
@@ -1014,6 +1027,8 @@ static void core_anal_esil(RCore *core, const char *str, const char *target, Ref
 	ESIL->user = &ctx;
 	ESIL->cb.hook_mem_read = &esilbreak_mem_read;
 	ESIL->cb.hook_mem_write = &esilbreak_mem_write;
+	ctx.util_if = ESIL->util_if;
+	ESIL->util_if = (REsilUtilInterface){ .user = &ctx, .set_bits = esilbreak_set_bits };
 	// cmd.fcn.new runs for the functions found below and must not replace the vm
 	(void)r_ref (ESIL);
 	// r_core_cmd0 (core, "e io.cache=true;wc++");
@@ -1221,6 +1236,8 @@ static void core_anal_esil(RCore *core, const char *str, const char *target, Ref
 		}
 		RVecAnalRef_clear (&listed);
 		ctx.last_read = ctx.last_data = UT64_MAX;
+		ctx.target_bits = 0;
+		ctx.pair_base = esil_pair_base (&ctx);
 		(void)r_esil_parse (ESIL, esilstr);
 		const bool skip_ref = clob_op_end (&ctx, &op);
 		if (skip_ref && esilbreak_skip_ref_op (op.type)) {
@@ -1394,6 +1411,9 @@ static void core_anal_esil(RCore *core, const char *str, const char *target, Ref
 				if (dst == 0 || dst == UT64_MAX) {
 					dst = r_reg_getv (anal->reg, "PC");
 				}
+				const int bits = ctx.target_bits;
+				const ut64 entry = bits == 16? dst & ~1ULL: dst;
+				const bool follow = !xrefs_only && esil_target_mode (core, entry, bits);
 				// the type mask preserves the COND bit, strip it too so
 				// conditional variants like UCCALL are handled as calls
 				const int utype = op.type & R_ANAL_OP_TYPE_MASK & ~R_ANAL_OP_TYPE_COND;
@@ -1407,8 +1427,12 @@ static void core_anal_esil(RCore *core, const char *str, const char *target, Ref
 							? R_ANAL_REF_TYPE_CALL
 							: R_ANAL_REF_TYPE_CODE;
 						esil_search_ref (&ctx, cur, to, ref | R_ANAL_REF_TYPE_EXEC);
-						if (!xrefs_only) {
-							r_core_anal_fcn (core, dst, UT64_MAX, R_ANAL_REF_TYPE_NULL, 1);
+						if (follow) {
+							const int source_bits = anal->config->bits;
+							r_core_anal_fcn (core, entry, UT64_MAX, R_ANAL_REF_TYPE_NULL, 1);
+							if (anal->config->bits != source_bits) {
+								r_config_set_i (core->config, "asm.bits", source_bits);
+							}
 						}
 					}
 				}

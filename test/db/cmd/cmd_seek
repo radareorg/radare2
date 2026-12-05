@@ -735,3 +735,65 @@ ERROR: Line must be between 1 and 20
 ERROR: Line must be between 1 and 20
 EOF
 RUN
+
+NAME=seek preludes across sparse maps
+FILE=malloc://16
+ARGS=-a x86 -b 64
+TIMEOUT=10
+CMDS=<<EOF
+b 6
+oms 1 6
+om 3 6 2 6 rwx
+om 3 0x10000000000 8 8 rwx
+wx 554889e5 @ 4
+wx 554889e5 @ 0x10000000004
+snp; s
+snp; s
+s 0x10000000008
+snp; s
+spp; s
+spp; s
+om-*
+snp; s
+e io.va=false
+snp; s
+EOF
+EXPECT=<<EOF
+0x4
+0x10000000004
+0x10000000008
+0x10000000004
+0x4
+0x4
+0xc
+EOF
+RUN
+
+NAME=seek kinds and nearest adjacent prelude
+FILE=malloc://32
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 554889e5 @ 1
+f other.flag 1 0x10
+f hit.word 1 0x18
+sn hit; s
+sp flag; s
+s 0
+snp; s
+s-; s
+s 2
+spp; s
+sn typo; s
+EOF
+EXPECT=<<EOF
+0x18
+0x10
+0x1
+0x0
+0x1
+0x1
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Unknown seek kind 'typo' (see sn?)
+EOF
+RUN

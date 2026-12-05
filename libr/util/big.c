@@ -192,13 +192,27 @@ static void r_big_add_inner(RNumBig *c, RNumBig *a, RNumBig *b) {
 	}
 }
 
+// compare magnitudes only, callers pass operands of either sign
+static int r_big_cmp_mag(const RNumBig *a, const RNumBig *b) {
+	size_t i = R_BIG_ARRAY_SIZE;
+	while (i--) {
+		if (a->array[i] > b->array[i]) {
+			return 1;
+		}
+		if (a->array[i] < b->array[i]) {
+			return -1;
+		}
+	}
+	return 0;
+}
+
 static void r_big_sub_inner(RNumBig *c, RNumBig *a, RNumBig *b) {
 	R_BIG_DTYPE_TMP res;
 	RNumBig *tmp;
 	R_BIG_DTYPE_TMP tmp1;
 	R_BIG_DTYPE_TMP tmp2;
 	int borrow = 0;
-	int sign = r_big_cmp (a, b);
+	int sign = r_big_cmp_mag (a, b);
 	c->sign = (sign >= 0? 1: -1);
 	if (sign < 0) {
 		tmp = a;
@@ -320,7 +334,7 @@ R_API void r_big_div(RNumBig *c, RNumBig *a, RNumBig *b) {
 	r_big_assign (tmp, denom); // tmp = denom = b
 	_lshift_one_bit (tmp); // tmp <= 1
 
-	while (r_big_cmp (tmp, a) != 1) { // while (tmp <= a)
+	while (r_big_cmp_mag (tmp, a) != 1) { // while (|tmp| <= |a|)
 		if ((denom->array[R_BIG_ARRAY_SIZE - 1] >> (R_BIG_WORD_SIZE * 8 - 1)) == 1) {
 			break; // Reach the max value
 		}
@@ -384,17 +398,20 @@ R_API void r_big_divmod(RNumBig *c, RNumBig *d, RNumBig *a, RNumBig *b) {
 	R_RETURN_IF_FAIL (c);
 	R_RETURN_IF_FAIL (!r_big_is_zero (b));
 
+	RNumBig *q = r_big_new ();
 	RNumBig *tmp = r_big_new ();
 
-	/* c = (a / b) */
-	r_big_div (c, a, b);
+	/* q = (a / b), kept apart from c so c may alias a or b */
+	r_big_div (q, a, b);
 
-	/* tmp = (c * b) */
-	r_big_mul (tmp, c, b);
+	/* tmp = (q * b) */
+	r_big_mul (tmp, q, b);
 
-	/* d = a - tmp */
+	/* d = a - tmp, before c is written */
 	r_big_sub (d, a, tmp);
+	r_big_assign (c, q);
 
+	r_big_free (q);
 	r_big_free (tmp);
 }
 
@@ -492,18 +509,7 @@ R_API int r_big_cmp(RNumBig *a, RNumBig *b) {
 	if (a->sign != b->sign)
 		return a->sign > 0? 1: -1;
 
-	int i = R_BIG_ARRAY_SIZE;
-	do {
-		i -= 1; /* Decrement first, to start with last array element */
-		if (a->array[i] > b->array[i]) {
-			return 1 * a->sign;
-		}
-		if (a->array[i] < b->array[i]) {
-			return -1 * a->sign;
-		}
-	} while (i != 0);
-
-	return 0;
+	return r_big_cmp_mag (a, b) * a->sign;
 }
 
 R_API int r_big_is_zero(RNumBig *a) {
@@ -554,7 +560,7 @@ R_API void r_big_powm(RNumBig *c, RNumBig *a, RNumBig *b, RNumBig *m) {
 	r_big_from_int (c, 1);
 
 	while (!r_big_is_zero (bcopy)) {
-		if (r_big_to_int (bcopy) % 2 == 1) {
+		if (bcopy->array[0] & 1) {
 			r_big_mul (c, c, acopy);
 			r_big_mod (c, c, m);
 		}

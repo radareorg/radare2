@@ -267,31 +267,33 @@ static void draw_level1_boxes(RVMatrix *rvm) {
 	} else if (!strcmp (cat, "symbols")) {
 		RBinSymbol *sym;
 		RVecRBinSymbol *symbols = r_bin_get_symbols_vec (rvm->core->bin);
-		R_VEC_FOREACH (symbols, sym) {
-			if (item_count >= max_items) {
-				break;
-			}
-			char *name_str = r_bin_name_tostring (sym->name);
-			if (rvm->filter && !strstr (name_str, rvm->filter)) {
-				continue;
-			}
-			bool is_selected = (item_count == rvm->selected_item);
-			draw_highlighted_box (can, xpos, ypos, boxwidth, rvm->box_h, is_selected);
-			char item[256];
-			snprintf (item, sizeof (item), "0x%" PFMT64x, sym->vaddr);
-			char *name = r_str_ndup (name_str, boxwidth - 4 - strlen (item));
-			r_cons_canvas_write_at (can, item, xpos + 2, ypos + 1);
-			r_cons_canvas_write_at (can, name, xpos + 2, ypos + 2);
-			free (name);
+		if (symbols) {
+			R_VEC_FOREACH (symbols, sym) {
+				if (item_count >= max_items) {
+					break;
+				}
+				char *name_str = r_bin_name_tostring (sym->name);
+				if (rvm->filter && !strstr (name_str, rvm->filter)) {
+					continue;
+				}
+				bool is_selected = (item_count == rvm->selected_item);
+				draw_highlighted_box (can, xpos, ypos, boxwidth, rvm->box_h, is_selected);
+				char item[256];
+				snprintf (item, sizeof (item), "0x%" PFMT64x, sym->vaddr);
+				char *name = r_str_ndup (name_str, boxwidth - 4 - strlen (item));
+				r_cons_canvas_write_at (can, item, xpos + 2, ypos + 1);
+				r_cons_canvas_write_at (can, name, xpos + 2, ypos + 2);
+				free (name);
 
-			xpos += boxwidth + 1;
-			col++;
-			if (col >= rvm->cols) {
-				ypos += rvm->box_h;
-				xpos = 0;
-				col = 0;
+				xpos += boxwidth + 1;
+				col++;
+				if (col >= rvm->cols) {
+					ypos += rvm->box_h;
+					xpos = 0;
+					col = 0;
+				}
+				item_count++;
 			}
-			item_count++;
 		}
 	} else if (!strcmp (cat, "imports")) {
 		RBinImport *imp;
@@ -856,23 +858,27 @@ R_API void r_core_visual_matrix(RCore *core) {
 						RBinSymbol *sym;
 						RVecRBinSymbol *symbols = r_bin_get_symbols_vec (rvm.core->bin);
 						int count = 0;
-						R_VEC_FOREACH (symbols, sym) {
-							if (count == rvm.selected_item) {
-								rvm.selected_addr = sym->vaddr;
-								break;
+						if (symbols) {
+							R_VEC_FOREACH (symbols, sym) {
+								if (count == rvm.selected_item) {
+									rvm.selected_addr = sym->vaddr;
+									break;
+								}
+								count++;
 							}
-							count++;
 						}
 					} else if (!strcmp (cat, "sections")) {
 						RBinSection *section;
 						RVecRBinSection *sections = r_bin_get_sections_vec (rvm.core->bin);
 						int count = 0;
-						R_VEC_FOREACH (sections, section) {
-							if (count == rvm.selected_item) {
-								rvm.selected_addr = section->vaddr;
-								break;
+						if (sections) {
+							R_VEC_FOREACH (sections, section) {
+								if (count == rvm.selected_item) {
+									rvm.selected_addr = section->vaddr;
+									break;
+								}
+								count++;
 							}
-							count++;
 						}
 					}
 					// For imports, keep current address
@@ -947,23 +953,27 @@ R_API void r_core_visual_matrix(RCore *core) {
 						RBinSymbol *sym;
 						RVecRBinSymbol *symbols = r_bin_get_symbols_vec (rvm.core->bin);
 						int count = 0;
-						R_VEC_FOREACH (symbols, sym) {
-							if (count == rvm.selected_item) {
-								rvm.selected_addr = sym->vaddr;
-								break;
+						if (symbols) {
+							R_VEC_FOREACH (symbols, sym) {
+								if (count == rvm.selected_item) {
+									rvm.selected_addr = sym->vaddr;
+									break;
+								}
+								count++;
 							}
-							count++;
 						}
 					} else if (!strcmp (cat, "sections")) {
 						RBinSection *section;
 						RVecRBinSection *sections = r_bin_get_sections_vec (rvm.core->bin);
 						int count = 0;
-						R_VEC_FOREACH (sections, section) {
-							if (count == rvm.selected_item) {
-								rvm.selected_addr = section->vaddr;
-								break;
+						if (sections) {
+							R_VEC_FOREACH (sections, section) {
+								if (count == rvm.selected_item) {
+									rvm.selected_addr = section->vaddr;
+									break;
+								}
+								count++;
 							}
-							count++;
 						}
 					}
 					// For imports, keep current address
@@ -1261,23 +1271,27 @@ R_API void r_core_visual_matrix(RCore *core) {
 										RBinSymbol *sym;
 										RVecRBinSymbol *symbols = r_bin_get_symbols_vec (rvm.core->bin);
 										int count = 0;
-										R_VEC_FOREACH (symbols, sym) {
-											if (count == rvm.selected_item) {
-												rvm.selected_addr = sym->vaddr;
-												break;
+										if (symbols) {
+											R_VEC_FOREACH (symbols, sym) {
+												if (count == rvm.selected_item) {
+													rvm.selected_addr = sym->vaddr;
+													break;
+												}
+												count++;
 											}
-											count++;
 										}
 									} else if (!strcmp (cat, "sections")) {
 										RBinSection *section;
 										RVecRBinSection *sections = r_bin_get_sections_vec (rvm.core->bin);
 										int count = 0;
-										R_VEC_FOREACH (sections, section) {
-											if (count == rvm.selected_item) {
-												rvm.selected_addr = section->vaddr;
-												break;
+										if (sections) {
+											R_VEC_FOREACH (sections, section) {
+												if (count == rvm.selected_item) {
+													rvm.selected_addr = section->vaddr;
+													break;
+												}
+												count++;
 											}
-											count++;
 										}
 									} else if (!strcmp (cat, "comments")) {
 										RIntervalTreeIter it;

@@ -2468,9 +2468,9 @@ static int cmd_debug_map(RCore *core, const char *input) {
 				}
 			} else {
 				map = get_closest_map (core, addr);
-				if (map) {
+				RVecRBinSymbol *symbols = r_bin_get_symbols_vec (core->bin);
+				if (map && symbols) {
 					ut64 closest_addr = UT64_MAX;
-					RVecRBinSymbol *symbols = r_bin_get_symbols_vec (core->bin);
 					RBinSymbol *symbol, *closest_symbol = NULL;
 					R_VEC_FOREACH (symbols, symbol) {
 						if (symbol->vaddr > addr) {
@@ -4376,6 +4376,9 @@ static void r_core_cmd_bp(RCore *core, const char *input) {
 	case 'f':
 		{
 		RVecRBinSymbol *symbols = r_bin_get_symbols_vec (core->bin);
+		if (!symbols) {
+			break;
+		}
 		RBinSymbol *symbol;
 		R_VEC_FOREACH (symbols, symbol) {
 			if (symbol->type && !strcmp (symbol->type, R_BIN_TYPE_FUNC_STR)) {

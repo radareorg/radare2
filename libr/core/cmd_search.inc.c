@@ -437,7 +437,6 @@ next:;
 
 typedef struct {
 	RCore *core;
-	bool forward;
 	int preludecnt;
 } UserPrelude;
 
@@ -446,11 +445,18 @@ static int cmp_prelude_range(const void *a, const void *b) {
 	return (ma->itv.addr > mb->itv.addr) - (ma->itv.addr < mb->itv.addr);
 }
 
-static int __backward_prelude_cb_hit(RSearchKeyword *kw, void *user, ut64 addr) {
-	UserPrelude *up = (UserPrelude*) user;
-	r_flag_set (up->core->flags, "hit.prelude", addr, kw->keyword_length);
-	if (up->forward) {
-		return 0;
+typedef struct {
+	ut64 addr;
+	ut64 last;
+	ut32 size;
+	bool forward;
+} PreludeHit;
+
+static int prelude_nearest_hit(RSearchKeyword *kw, void *user, ut64 addr) {
+	PreludeHit *hit = user;
+	if (addr <= hit->last && (!hit->size || (hit->forward? addr < hit->addr: addr > hit->addr))) {
+		hit->addr = addr;
+		hit->size = kw->keyword_length;
 	}
 	return 1;
 }
@@ -548,7 +554,7 @@ static int search_prelude(RCore *core, RSearch *search, ut64 from, ut64 to) {
 	search->overlap = core->search->overlap;
 	search->distance = core->search->distance;
 	r_search_begin (search);
-	UserPrelude up = { core, false, 0 };
+	UserPrelude up = { core, 0 };
 	r_search_set_callback (search, &__prelude_cb_hit, &up);
 	ut64 at = from;
 	int ret = 0;
@@ -663,6 +669,15 @@ R_API int r_core_search_uds(RCore *core, int mode) {
 	return ret;
 }
 
+static void search_add_arch_preludes(RSearch *search, RAnal *anal) {
+	RList *preludes = r_anal_preludes (anal);
+	RSearchKeyword *kw;
+	while (preludes && (kw = r_list_pop_head (preludes))) {
+		r_search_kw_add (search, kw);
+	}
+	r_list_free (preludes);
+}
+
 R_API int r_core_search_preludes(RCore *core, bool log) {
 	const char *where = r_config_get (core->config, "anal.in");
 	RList *list = r_core_get_boundaries_prot (core, R_PERM_X, where, "search");
@@ -681,12 +696,7 @@ R_API int r_core_search_preludes(RCore *core, bool log) {
 		}
 		r_search_kw_add (search, kw);
 	} else {
-		RList *preds = r_anal_preludes (core->anal);
-		RSearchKeyword *kw;
-		while (preds && (kw = r_list_pop_head (preds))) {
-			r_search_kw_add (search, kw);
-		}
-		r_list_free (preds);
+		search_add_arch_preludes (search, core->anal);
 	}
 	int ret = 0;
 	size_t fc0 = r_list_length (core->anal->fcns);
@@ -3583,7 +3593,8 @@ static void do_string_search(RCore *core, RInterval search_itv, RSearchParameter
 		// REMOVE OLD FLAGS r_core_cmdf (core, "f-%s*", r_config_get (core->config, "search.prefix"));
 		r_search_set_callback (core->search, &_cb_hit, param);
 		// cmd.hit can change core->blocksize while searching
-		const ut32 bsize = core->blocksize;
+		const bool filter_noise = search->mode == R_SEARCH_STRING && search->string_noise < 100;
+		const ut32 bsize = filter_noise? R_MAX (core->blocksize, R_STR_NOISE_WINDOW): core->blocksize;
 		if (!(buf = malloc (bsize))) {
 			return;
 		}
@@ -4148,66 +4159,70 @@ static void cmd_search_xv(RCore *core, const char *input) {
 	free (s);
 }
 
-static void __core_cmd_search_backward_prelude(RCore *core, bool doseek, bool forward) {
-	RList *preds = r_anal_preludes (core->anal);
-	int bs = core->blocksize;
-	ut8 *bf = calloc (bs, 1);
-	if (preds) {
-		RListIter *iter;
-		RSearchKeyword *kw;
-		ut64 addr = core->addr;
-		if (forward) {
-			addr -= bs;
-			addr += 4;
-		}
-		r_cons_break_push (core->cons, NULL, NULL);
-		while (addr > bs) {
-			if (r_cons_is_breaked (core->cons)) {
-				break;
-			}
-			if (forward) {
-				addr += bs;
-			} else {
-				addr -= bs;
-			}
-			(void)r_io_read_at (core->io, addr, bf, bs);
-			r_flag_unset_name (core->flags, "hit.prelude");
-			// swap memory to search preludes backward
-			bool fail = false;
-			r_list_foreach (preds, iter, kw) {
-				UserPrelude up = { core, forward };
-				r_search_reset (core->search, R_SEARCH_KEYWORD);
-				r_search_kw_add (core->search, r_search_keyword_new (kw->bin_keyword, kw->keyword_length, kw->bin_binmask, kw->binmask_length, NULL));
-				r_search_begin (core->search);
-				r_search_set_callback (core->search, &__backward_prelude_cb_hit, &up);
-				if (r_search_update (core->search, addr, bf, bs) == -1) {
-					if (forward) {
-						// do nothing
-					} else {
-						R_LOG_ERROR ("search update read failed at 0x%08"PFMT64x, addr);
-						r_flag_unset_name (core->flags, "hit.prelude");
-						fail = true;
-					}
-					break;
-				}
-			}
-			if (fail) {
-				break;
-			}
-			RFlagItem *fi = r_flag_get (core->flags, "hit.prelude");
-			if (fi) {
-				if (doseek) {
-					r_core_seek (core, fi->addr, true);
-					r_flag_unset (core->flags, fi);
-				}
-				break;
-			}
-		}
-		r_cons_break_pop (core->cons);
-		r_search_kw_reset (core->search);
-		r_list_free (preds);
+static void cmd_search_adjacent_prelude(RCore *core, bool doseek, bool forward) {
+	r_flag_unset_name (core->flags, "hit.prelude");
+	const ut64 cursor = core->addr;
+	const RInterval bounds = forward? (RInterval) { cursor + 1, UT64_MAX - cursor }: (RInterval) { 0, cursor };
+	if (!bounds.size) {
+		return;
 	}
-	free (bf);
+	RSearch *search = r_search_new (R_SEARCH_KEYWORD);
+	if (!search) {
+		return;
+	}
+	search_add_arch_preludes (search, core->anal);
+	const int blocksize = R_MAX (core->blocksize, search->longest);
+	ut8 *buf = search->longest? malloc (blocksize): NULL;
+	if (!buf) {
+		r_search_free (search);
+		return;
+	}
+	const int overlap = search->longest - 1;
+	const int step = blocksize - overlap;
+	PreludeHit hit = { .forward = forward };
+	search->align = r_config_get_i (core->config, "search.align");
+	search->distance = core->search->distance;
+	search->contiguous = true;
+	search->overlap = true;
+	r_search_set_callback (search, prelude_nearest_hit, &hit);
+	RIO *io = core->io;
+	RVecRIORegion *regions = io->va? r_io_bank_get_regions (io, io->bank, bounds): NULL;
+	const RIORegion file = { .itv = { 0, io->va? 0: r_io_size (io) }, .perm = R_PERM_R };
+	const size_t count = io->va? (regions? RVecRIORegion_length (regions): 0): 1;
+	r_cons_break_push (core->cons, NULL, NULL);
+	size_t i;
+	for (i = 0; i < count && !hit.size && !r_cons_is_breaked (core->cons); i++) {
+		const RIORegion *region = regions? RVecRIORegion_at (regions, forward? i: count - i - 1): &file;
+		if (!(region->perm & R_PERM_R) || !region->itv.size || !r_itv_overlap (bounds, region->itv)) {
+			continue;
+		}
+		const RInterval range = r_itv_intersect (bounds, region->itv);
+		ut64 scanned = 0;
+		while (scanned < range.size && !hit.size && !r_cons_is_breaked (core->cons)) {
+			const int starts = R_MIN (step, range.size - scanned);
+			const ut64 addr = range.addr + (forward? scanned: range.size - scanned - starts);
+			// Read enough bytes for a prelude starting in this block, including across adjacent maps.
+			hit.last = addr + (starts - 1);
+			const int bytes = starts + R_MIN (overlap, UT64_MAX - hit.last);
+			const int n = r_io_nread_at (io, addr, buf, bytes);
+			if (n > 0 && r_search_update (search, addr, buf, n) < 0) {
+				goto done;
+			}
+			scanned += starts;
+		}
+	}
+	if (hit.size && !r_cons_is_breaked (core->cons)) {
+		if (doseek) {
+			r_core_seek (core, hit.addr, true);
+		} else {
+			r_flag_set (core->flags, "hit.prelude", hit.addr, hit.size);
+		}
+	}
+done:
+	r_cons_break_pop (core->cons);
+	RVecRIORegion_free (regions);
+	r_search_free (search);
+	free (buf);
 }
 
 static void cmd_slash_ab(RCore *core, int delta, bool infunc) {
@@ -4722,7 +4737,7 @@ reread:
 		}
 		param_offset--;
 		if (*input == 'p') { // "/bp" backward prelude
-			__core_cmd_search_backward_prelude (core, false, false);
+			cmd_search_adjacent_prelude (core, false, false);
 			goto beach;
 		}
 		search->bckwrds = true;
@@ -4814,7 +4829,7 @@ reread:
 			break;
 		}
 		RVecRefSearchAddr targets;
-		const char *args = r_str_trim_head_ro (input + 2);
+		const char *args = r_str_trim_head_ro (input[1]? input + 2: input + 1);
 		switch (input[1]) {
 		case 'a': // "/ra"
 		case 'c': // "/rc"
@@ -5374,7 +5389,7 @@ reread:
 			if (input[2] == '?') {
 				r_cons_cmd_help_match (core->cons, help_msg_slash_pattern, "/pp", 0, true);
 			} else {
-				__core_cmd_search_backward_prelude (core, false, true);
+				cmd_search_adjacent_prelude (core, false, true);
 			}
 		} else if (input[param_offset - 1]) {
 			int ps = atoi (input + param_offset);
@@ -5494,6 +5509,10 @@ reread:
 			r_cons_cmd_help (core->cons, help_msg_slash_wide_string);
 			break;
 		}
+		if (!input[1]) {
+			R_LOG_ERROR ("Missing keyword");
+			break;
+		}
 		if (input[2]) {
 			if (input[2] == '?') { // "/w?"
 				r_cons_cmd_help (core->cons, help_msg_slash_wide_string);
@@ -5547,7 +5566,11 @@ reread:
 	case ' ': // "/ " search string
 		{
 			const int distance = r_config_get_i (core->config, "search.distance");
-			inp = strdup (input + 1 + ignorecase + (param.outmode == R_MODE_JSON ? 1 : 0));
+			const char *keyword = input + 1 + ignorecase;
+			if (param.outmode == R_MODE_JSON && *keyword) {
+				keyword++;
+			}
+			inp = strdup (keyword);
 			len = r_str_unescape (inp);
 			r_search_reset (core->search, R_SEARCH_KEYWORD);
 			r_search_set_distance (core->search, distance);
@@ -5847,6 +5870,7 @@ again:
 			break;
 		}
 		r_search_reset (core->search, R_SEARCH_STRING);
+		search->string_noise = core->bin->options.strnoise;
 		r_search_set_distance (core->search, (int)
 			r_config_get_i (core->config, "search.distance"));
 		// respect bin.str.align for string alignment filtering

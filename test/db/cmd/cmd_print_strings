@@ -65,6 +65,76 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=bin.str.noise filters short matches in noisy data
+FILE=malloc://336
+CMDS=<<EOF
+e io.va=false
+e search.in=raw
+e search.show=false
+e search.flags=false
+b 256
+woe 0 255 149 1
+w Q7z!\x00 @ 0x40
+w isolated-text-in-noisy-data\x00 @ 0xa0
+w main\x00 @ 0x140
+e bin.str.noise
+et bin.str.noise
+izzq
+/zj 4 32
+e bin.str.noise=50
+izzq
+b 16
+/zj 4 32
+e bin.str.noise=0
+izzq
+/zj 4 32
+e bin.str.noise=100
+b 256
+izzq
+/zj 4 32
+EOF
+EXPECT=<<EOF
+100
+int
+0x40 5 4 Q7z!
+0xa0 28 27 isolated-text-in-noisy-data
+0x140 5 4 main
+[{"addr":64,"len":4},{"addr":160,"len":27},{"addr":320,"len":4}]
+0xa0 28 27 isolated-text-in-noisy-data
+0x140 5 4 main
+[{"addr":160,"len":27},{"addr":320,"len":4}]
+0xa0 28 27 isolated-text-in-noisy-data
+[{"addr":160,"len":27}]
+0x40 5 4 Q7z!
+0xa0 28 27 isolated-text-in-noisy-data
+0x140 5 4 main
+[{"addr":64,"len":4},{"addr":160,"len":27},{"addr":320,"len":4}]
+EOF
+RUN
+
+NAME=bin.str.noise rejects invalid values
+FILE=malloc://64
+CMDS=<<EOF
+e bin.str.noise=50
+e bin.str.noise=101
+e bin.str.noise
+e bin.str.noise=-1
+e bin.str.noise
+e bin.str.noise=true
+e bin.str.noise
+EOF
+EXPECT=<<EOF
+50
+50
+50
+EOF
+EXPECT_ERR=<<EOF
+ERROR: bin.str.noise must be an integer between 0 and 100
+ERROR: bin.str.noise must be an integer between 0 and 100
+ERROR: bin.str.noise must be an integer between 0 and 100
+EOF
+RUN
+
 NAME=psa null byte with odd block size
 FILE=malloc://512
 CMDS=<<EOF

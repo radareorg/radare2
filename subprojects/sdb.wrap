@@ -1,7 +1,7 @@
 [wrap-git]
 url = https://github.com/radareorg/sdb.git
-revision = 2.6.2
+revision = 882b5696c0340865db22b8b730cde5b0809a9bf6
 directory = sdb
 depth = 1
 patch_directory = sdb
-diff_files = sdb/archive-create.patch, sdb/fix-query-ns-dump.patch
+diff_files = sdb/fix-query-ns-dump.patch

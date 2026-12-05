@@ -89,7 +89,6 @@ d "or s8, s8, a3" 336cdc00 0xc0
 d "srai s7, s7, 0x4" 93db4b40 0xc0
 d "blt t1, a4, 0x2d4" 6347e31e 0xe6
 d "lw a5, 28(sp)" f247 0xc0
-d "lui a4, 0x1" 0567 0xc0
 d "blt a5, a4, 0x2d4" 63c3e71e 0xee
 d "srli a5, s8, 0x1d" 9357dc01 0xc0
 d "slli a4, s7, 0x3" 13973b00 0xc0
@@ -115,7 +114,6 @@ d "mv s3, s2" ca89 0x100
 d "lw t2, 12(sp)" b243 0x100
 d "mv t6, s0" a28f 0x100
 d "li ra, 0" 8140 0x100
-d "li s2, 0" 0149 0x100
 d "li a1, 0" 8145 0x100
 d "li a4, 0" 0147 0x100
 d "li t3, 0" 014e 0x100

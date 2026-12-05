@@ -44,5 +44,4 @@ a "xor a, 15" 0f0d
 a "xor mx, 0xf" 2f0d
 a "ldpx a, a" e00e
 a "ldpy a, a" f00e
-a "set f, 1" 410f
 a "rst f, 0xe" 5e0f

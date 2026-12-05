@@ -5,6 +5,7 @@
 #include <r_lib.h>
 #include <capstone/capstone.h>
 #include <capstone/x86.h>
+#include "stack_esil.inc.c"
 
 // clang-format off
 #define r_anal_value_new() R_NEW0 (RAnalValue)
@@ -100,22 +101,16 @@ struct Getarg {
 	char zext[32];
 };
 
+static int stack_slot_size(const cs_insn *insn, int bits) {
+	if (insn->detail->x86.prefix[2] == X86_PREFIX_OPSIZE) {
+		return bits == 16? 4: 2;
+	}
+	return bits / 8;
+}
+
 // TODO: get rid of this unnecessary wrapper
 static void hidden_op(cs_insn *insn, cs_x86 *x, int mode) {
 	unsigned int id = insn->id;
-	int regsz = 4;
-	switch (mode) {
-	case CS_MODE_64:
-		regsz = 8;
-		break;
-	case CS_MODE_16:
-		regsz = 2;
-		break;
-	default:
-		regsz = 4; //32 bit
-		break;
-	}
-
 	switch (id) {
 	case X86_INS_PUSHF:
 	case X86_INS_POPF:
@@ -127,7 +122,7 @@ static void hidden_op(cs_insn *insn, cs_x86 *x, int mode) {
 		cs_x86_op *op = &x->operands[0];
 		op->type = X86_OP_REG;
 		op->reg = X86_REG_EFLAGS;
-		op->size = regsz;
+		op->size = stack_slot_size (insn, mode == CS_MODE_64? 64: mode == CS_MODE_16? 16: 32);
 		if (id == X86_INS_PUSHF || id == X86_INS_PUSHFD || id == X86_INS_PUSHFQ) {
 			op->access = 1;
 		} else {
@@ -655,25 +650,22 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	RAnalValue *val = NULL;
 	const int bits = as->config->bits;
 	int rs = bits / 8;
-	const char *pc, *sp, *bp, *si;
+	const char *pc, *sp, *si;
 	switch (bits) {
 	case 16:
 		pc = "ip";
 		sp = "sp";
-		bp = "bp";
 		si = "si";
 		break;
 	case 32:
 		pc = "eip";
 		sp = "esp";
-		bp = "ebp";
 		si = "esi";
 		break;
 	// case 64:
 	default:
 		pc = "rip";
 		sp = "rsp";
-		bp = "rbp";
 		si = "rsi";
 		break;
 	}
@@ -697,8 +689,9 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	char *arg1 = NULL;
 	char *arg2 = NULL;
 
-	// counter for rep prefix
-	const char *counter = (bits == 16)?"cx": (bits == 32)? "ecx": "rcx";
+	const int addr_size = insn->detail->x86.addr_size;
+	const int addr_bits = addr_size? addr_size * 8: bits;
+	const char *counter = addr_bits == 16? "cx": addr_bits == 32? "ecx": "rcx";
 
 	bool repe = false;
 
@@ -1282,7 +1275,6 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 				int width = INSOP (0).size;
 				const char *src = cs_reg_name (handle, INSOP (1).mem.base);
 				const char *dst = cs_reg_name (handle, INSOP (0).mem.base);
-				const char *counter = (bits == 16)?"cx": (bits==32)?"ecx":"rcx";
 				esilprintf (op, "%s,!,?{,BREAK,},%s,NUM,%s,NUM,"\
 						"%s,[%d],%s,=[%d],df,?{,%d,%s,-=,%d,%s,-=,},"\
 						"df,!,?{,%d,%s,+=,%d,%s,+=,},%s,--=,%s," \
@@ -1598,16 +1590,18 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 		esilprintf (op, "eax,rax,=,31,rax,>>,?{,0xffffffff00000000,rax,|=,}");
 		break;
 	case X86_INS_AAA:
-		esilprintf (op, "0,cf,:=,0,af,:=,9,al,>,?{,10,al,-=,1,ah,+=,1,cf,:=,1,af,:=,}");	//don't
+		// adjust on (al & 0xf) > 9 or af, then mask al, like the manual says
+		esilprintf (op, "9,0x0f,al,&,>,af,|,DUP,af,:=,DUP,cf,:=,?{,6,al,+=,1,ah,+=,},0x0f,al,&,al,=");
 		break;
 	case X86_INS_AAD:
-		arg0 = "0,zf,:=,0,sf,:=,0,pf,:=,10,ah,*,al,+,ax,=";
-		arg1 = "0,al,==,?{,1,zf,:=,},2,al,%,0,==,?{,1,pf,:=,},7,al,>>,?{,1,sf,:=,}";
+		// al = (ah * 10 + al) & 0xff, ah = 0; szp from the byte result
+		arg0 = "10,ah,*,al,+,0xff,&,al,=,0,ah,=";
+		arg1 = "al,!,zf,:=,7,al,>>,sf,:=,4,al,>>,al,^,DUP,2,SWAP,>>,^,DUP,1,SWAP,>>,^,1,&,!,pf,:=";
 		esilprintf (op, "%s,%s", arg0, arg1);
 		break;
 	case X86_INS_AAM:
-		arg0 = "0,zf,:=,0,sf,:=,0,pf,:=,10,al,/,ah,=,10,al,%,al,=";
-		arg1 = "0,al,==,?{,1,zf,:=,},2,al,%,0,==,?{,1,pf,:=,},7,al,>>,?{,1,sf,:=,}";
+		arg0 = "10,al,/,ah,=,10,al,%,al,=";
+		arg1 = "al,!,zf,:=,7,al,>>,sf,:=,4,al,>>,al,^,DUP,2,SWAP,>>,^,DUP,1,SWAP,>>,^,1,&,!,pf,:=";
 		esilprintf (op, "%s,%s", arg0, arg1);
 		break;
 	// XXX: case X86_INS_AAS: too tough to implement. BCD is deprecated anyways
@@ -1686,96 +1680,47 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 		}
 		break;
 	case X86_INS_PUSHAW:
-	// pushal, popal - push/pop EAX,EBX,ECX,EDX,ESP,EBP,ESI,EDI
 	case X86_INS_PUSHAL:
-		{
-			esilprintf (op,
-				"0,%s,+,"
-				"%d,%s,-=,%s,%s,=[%d],"
-				"%d,%s,-=,%s,%s,=[%d],"
-				"%d,%s,-=,%s,%s,=[%d],"
-				"%d,%s,-=,%s,%s,=[%d],"
-				"%d,%s,-=,%s,=[%d],"
-				"%d,%s,-=,%s,%s,=[%d],"
-				"%d,%s,-=,%s,%s,=[%d],"
-				"%d,%s,-=,%s,%s,=[%d]",
-				sp,
-				rs, sp, "eax", sp, rs,
-				rs, sp, "ecx", sp, rs,
-				rs, sp, "edx", sp, rs,
-				rs, sp, "ebx", sp, rs,
-				rs, sp, "esp", rs,
-				rs, sp, "ebp", sp, rs,
-				rs, sp, "esi", sp, rs,
-				rs, sp, "edi", sp, rs
-				);
-		}
+		x86_push_pop_all_esil (op, bits, insn->id == X86_INS_PUSHAW? 16: 32, true);
+		break;
+	case X86_INS_POPAW:
+	case X86_INS_POPAL:
+		x86_push_pop_all_esil (op, bits, insn->id == X86_INS_POPAW? 16: 32, false);
 		break;
 	case X86_INS_ENTER:
-		{
-			// push bp, copy level - 1 frame pointers, push the new frame pointer
-			const ut64 size = INSOP (0).imm & UT16_MAX;
-			const int level = INSOP (1).imm & 0x1f;
-			int i;
-			esilprintf (op, "%s,%d,%s,-,=[%d],%d,%s,-=", bp, rs, sp, rs, rs, sp);
-			if (level > 0) {
-				for (i = 1; i < level; i++) {
-					r_strbuf_appendf (&op->esil, ",%d,%s,-=,%s,[%d],%d,%s,-,=[%d],%d,%s,-=",
-						rs, bp, bp, rs, rs, sp, rs, rs, sp);
-				}
-				r_strbuf_appendf (&op->esil, ",%d,%s,+,%d,%s,-,=[%d],%d,%s,-=,%d,%s,+,%s,=",
-					(level - 1) * rs, sp, rs, sp, rs, rs, sp, level * rs, sp, bp);
-			} else {
-				r_strbuf_appendf (&op->esil, ",%s,%s,=", sp, bp);
-			}
-			r_strbuf_appendf (&op->esil, ",%" PFMT64u ",%s,-=", size, sp);
-		}
+		x86_enter_esil (op, bits, stack_slot_size (insn, bits) * 8, INSOP (0).imm & UT16_MAX, INSOP (1).imm & 0x1f);
 		break;
 	case X86_INS_PUSH:
 		{
 			dst = getarg (&gop, 0, 0, NULL, NULL);
-			int oprs = INSOP(0).size;
+			const int size = stack_slot_size (insn, bits);
 			esilprintf (op, "%s,%d,%s,-,=[%d],%d,%s,-=",
-				r_str_get_fail (dst, "eax"), oprs, sp, rs, rs, sp);
+				r_str_get_fail (dst, "eax"), size, sp, size, size, sp);
 			free (dst);
 		}
 		break;
 	case X86_INS_PUSHF:
 	case X86_INS_PUSHFD:
 	case X86_INS_PUSHFQ:
-		esilprintf (op, "%d,%s,-=,eflags,%s,=[%d]", rs, sp, sp, rs);
+	case X86_INS_POPF:
+	case X86_INS_POPFD:
+	case X86_INS_POPFQ:
+		{
+			const int size = stack_slot_size (insn, bits);
+			const char *flags = size == 2? "flags": size == 4? "eflags": "rflags";
+			if (insn->id == X86_INS_PUSHF || insn->id == X86_INS_PUSHFD || insn->id == X86_INS_PUSHFQ) {
+				esilprintf (op, "%d,%s,-=,%s,%s,=[%d]", size, sp, flags, sp, size);
+			} else {
+				esilprintf (op, "%s,[%d],%s,=,%d,%s,+=", sp, size, flags, size, sp);
+			}
+		}
 		break;
 	case X86_INS_LEAVE:
-		esilprintf (op, "%s,%s,=,%s,[%d],%s,=,%d,%s,+=",
-			bp, sp, sp, rs, bp, rs, sp);
-		break;
-	case X86_INS_POPAW:
-	case X86_INS_POPAL:
-		{
-			esilprintf (op,
-				"%s,[%d],%d,%s,+=,%s,=,"
-				"%s,[%d],%d,%s,+=,%s,=,"
-				"%s,[%d],%d,%s,+=,%s,=,"
-				"%s,[%d],%d,%s,+=,"
-				"%s,[%d],%d,%s,+=,%s,=,"
-				"%s,[%d],%d,%s,+=,%s,=,"
-				"%s,[%d],%d,%s,+=,%s,=,"
-				"%s,[%d],%d,%s,+=,%s,=,"
-				"%s,=",
-				sp, rs, rs, sp, "edi",
-				sp, rs, rs, sp, "esi",
-				sp, rs, rs, sp, "ebp",
-				sp, rs, rs, sp,
-				sp, rs, rs, sp, "ebx",
-				sp, rs, rs, sp, "edx",
-				sp, rs, rs, sp, "ecx",
-				sp, rs, rs, sp, "eax",
-				sp
-				);
-		}
+		x86_leave_esil (op, bits, stack_slot_size (insn, bits) * 8);
 		break;
 	case X86_INS_POP:
 		{
+			const int size = stack_slot_size (insn, bits);
 			switch (INSOP(0).type) {
 			case X86_OP_MEM:
 				{
@@ -1792,7 +1737,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 					// of the operand after it increments the ESP register.
 					esilprintf (op,
 						"%s,[%d],%d,%s,+=,%s",
-						sp, rs, rs, sp, dst);
+						sp, size, size, sp, dst);
 					free (dst);
 				}
 				break;
@@ -1820,26 +1765,32 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 			default:
 				{
 					dst = getarg (&gop, 0, 0, NULL, NULL);
-					rs = INSOP (0).size;
-					// esilprintf (op, "%s,[%d],%s,=,%d,%s,+=", sp, rs, dst, rs, sp);
-					esilprintf (op, "%s,[%d],%d,%s,+=,%s,=", sp, rs, rs, sp, dst);
+					esilprintf (op, "%s,[%d],%d,%s,+=,%s,=", sp, size, size, sp, dst);
 					free (dst);
 					break;
 				}
 			}
 		}
 		break;
-	case X86_INS_POPF:
-	case X86_INS_POPFD:
-	case X86_INS_POPFQ:
-		esilprintf (op, "%s,[%d],eflags,=,%d,%s,+=", sp, rs, rs, sp);
-		break;
-	case X86_INS_RET:
 	case X86_INS_RETF:
 	case X86_INS_RETFQ:
 	case X86_INS_IRET:
 	case X86_INS_IRETD:
 	case X86_INS_IRETQ:
+		if (bits == 16) {
+			const int size = stack_slot_size (insn, bits);
+			const bool interrupt = insn->id == X86_INS_IRET || insn->id == X86_INS_IRETD;
+			const int cleanup = !interrupt && INSOPS > 0? INSOP (0).imm & UT16_MAX: 0;
+			esilprintf (op, "%s,[%d],%s,=,%d,%s,+=,%s,[%d],cs,=,%d,%s,+=",
+				sp, size, size == 2? "ip": "eip", size, sp, sp, size, size + cleanup, sp);
+			if (interrupt) {
+				r_strbuf_appendf (&op->esil, ",%s,[%d],%s,=,%d,%s,+=",
+					sp, size, size == 2? "flags": "eflags", size, sp);
+			}
+			break;
+		}
+		/* fall through */
+	case X86_INS_RET:
 	case X86_INS_SYSRET:
 		{
 		int cleanup = 0;
@@ -1894,7 +1845,6 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	case X86_INS_LOOPE:
 	case X86_INS_LOOPNE:
 		{
-			const char *cnt = (bits == 16)? "cx": (bits == 32)?"ecx":"rcx";
 			dst = getarg (&gop, 0, 2, NULL, NULL);
 			switch (insn->id) {
 			case X86_INS_JL:
@@ -1955,15 +1905,15 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 				esilprintf (op, "rcx,!,?{,%s,%s,=,}", dst, pc);
 				break;
 			case X86_INS_LOOP:
-				esilprintf (op, "1,%s,-=,%s,?{,%s,%s,=,}", cnt, cnt, dst, pc);
+				esilprintf (op, "1,%s,-=,%s,?{,%s,%s,=,}", counter, counter, dst, pc);
 				break;
 			case X86_INS_LOOPE:
 				esilprintf (op, "1,%s,-=,%s,?{,zf,?{,%s,%s,=,},}",
-					cnt, cnt, dst, pc);
+					counter, counter, dst, pc);
 				break;
 			case X86_INS_LOOPNE:
 				esilprintf (op, "1,%s,-=,%s,?{,zf,!,?{,%s,%s,=,},}",
-					cnt, cnt, dst, pc);
+					counter, counter, dst, pc);
 				break;
 			}
 			free (dst);
@@ -3159,7 +3109,10 @@ static void set_access_info(RArchSession *as, RAnalOp *op, csh handle, cs_insn *
 
 	switch (insn->id) {
 	case X86_INS_PUSH:
-		r_list_append (ret, newvalue (R_ANAL_VAL_MEM, R_PERM_W, cs_reg_name (handle, sp), -INSOP(0).size, INSOP(0).size));
+		{
+			const int size = stack_slot_size (insn, as->config->bits);
+			r_list_append (ret, newvalue (R_ANAL_VAL_MEM, R_PERM_W, cs_reg_name (handle, sp), -size, size));
+		}
 		break;
 	case X86_INS_PUSHAW:
 		// AX, CX, DX, BX, SP, BP, SI, DI
@@ -4090,12 +4043,11 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 		}
 		break;
 	case X86_INS_PUSHAW:
-	// pushal, popal - push/pop EAX,EBX,ECX,EDX,ESP,EBP,ESI,EDI
 	case X86_INS_PUSHAL:
 		op->ptr = UT64_MAX;
 		op->type = R_ANAL_OP_TYPE_UPUSH;
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = regsz * 8;
+		op->stackptr = insn->id == X86_INS_PUSHAW? 16: 32;
 		break;
 	case X86_INS_ENTER:
 		{
@@ -4104,7 +4056,7 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 			op->type = R_ANAL_OP_TYPE_UPUSH;
 			op->cycles = CYCLE_REG + CYCLE_MEM;
 			op->stackop = R_ANAL_STACK_INC;
-			op->stackptr = regsz * (level? level + 1: 1) + (INSOP (0).imm & UT16_MAX);
+			op->stackptr = stack_slot_size (insn, bits) * (level + 1) + (INSOP (0).imm & UT16_MAX);
 		}
 		break;
 	case X86_INS_PUSH:
@@ -4136,12 +4088,12 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 			break;
 		}
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = regsz;
+		op->stackptr = stack_slot_size (insn, bits);
 		break;
 	case X86_INS_LEAVE:
 		op->type = R_ANAL_OP_TYPE_POP;
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = -regsz;
+		op->stackptr = -stack_slot_size (insn, bits);
 		break;
 	case X86_INS_POP:
 	case X86_INS_POPF:
@@ -4149,13 +4101,13 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 	case X86_INS_POPFQ:
 		op->type = R_ANAL_OP_TYPE_POP;
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = -regsz;
+		op->stackptr = -stack_slot_size (insn, bits);
 		break;
 	case X86_INS_POPAW:
 	case X86_INS_POPAL:
 		op->type = R_ANAL_OP_TYPE_POP;
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = -regsz * 8;
+		op->stackptr = insn->id == X86_INS_POPAW? -16: -32;
 		break;
 	case X86_INS_IRET:
 	case X86_INS_IRETD:
@@ -4169,6 +4121,15 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 		op->type = R_ANAL_OP_TYPE_RET;
 		op->stackop = R_ANAL_STACK_INC;
 		op->stackptr = -regsz;
+		if (bits == 16) {
+			const int size = stack_slot_size (insn, bits);
+			if (insn->id == X86_INS_RETF) {
+				const int cleanup = INSOPS > 0? INSOP (0).imm & UT16_MAX: 0;
+				op->stackptr = -(2 * size + cleanup);
+			} else if (insn->id == X86_INS_IRET || insn->id == X86_INS_IRETD) {
+				op->stackptr = -3 * size;
+			}
+		}
 		op->cycles = CYCLE_MEM + CYCLE_JMP;
 		break;
 	case X86_INS_UD0:

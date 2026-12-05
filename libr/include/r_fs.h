@@ -340,6 +340,7 @@ extern RFSPlugin r_fs_plugin_iso9660;
 extern RFSPlugin r_fs_plugin_jfs;
 extern RFSPlugin r_fs_plugin_minix;
 extern RFSPlugin r_fs_plugin_ntfs;
+extern RFSPlugin r_fs_plugin_omflib;
 extern RFSPlugin r_fs_plugin_p9;
 extern RFSPlugin r_fs_plugin_posix;
 extern RFSPlugin r_fs_plugin_r2;

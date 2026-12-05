@@ -503,6 +503,9 @@ static void r2r_setup_environment(void) {
 	r_sys_setenv ("RABIN2_TRYLIB", "0");
 	r_sys_setenv ("R2_DEBUG_ASSERT", "1");
 	r_sys_setenv ("R2_DEBUG_EPRINT", "0");
+	// Child tools can load user startup scripts even when the outer r2 uses -NN.
+	r_sys_setenv ("R2_RCFILE", R_SYS_DEVNULL);
+	r_sys_setenv ("XDG_CONFIG_HOME", R_SYS_DEVNULL);
 	r_sys_setenv ("TZ", "UTC");
 }
 
@@ -730,8 +733,9 @@ static void print_state_counts(R2RState *state) {
 static void test_result_to_json(PJ *pj, R2RTestResultInfo *result) {
 	R_RETURN_IF_FAIL (pj && result);
 	pj_o (pj);
-	pj_k (pj, "type");
 	R2RTest *test = result->test;
+	pj_ks (pj, "path", shortpath (test->path));
+	pj_k (pj, "type");
 	switch (test->type) {
 	case R2R_TEST_TYPE_CMD:
 		pj_s (pj, "cmd");

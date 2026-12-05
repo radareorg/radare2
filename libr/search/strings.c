@@ -64,6 +64,8 @@ static int findstrings(RSearch *s, ut64 from, const ut8 *buf, int len, RSearchKe
 	bool widechar = false;
 	size_t matches = 0;
 	size_t max_matches = s->string_max + 1;
+	const ut8 noise = s->string_noise;
+	RStrNoise noise_cache = {0};
 	for (i = 0; i < len; i++) {
 		const char ch = buf[i];
 		// non-cp850 encoded
@@ -81,7 +83,8 @@ static int findstrings(RSearch *s, ut64 from, const ut8 *buf, int len, RSearchKe
 				// return 1; // widechar
 			}
 			/* check if the length fits on our request */
-			if (matches >= s->string_min && (s->string_max == 0 || matches <= s->string_max)) {
+			if (matches >= s->string_min && (s->string_max == 0 || matches <= s->string_max)
+					&& (noise >= 100 || !r_str_isnoise (buf, len, i - matches, matches, noise, &noise_cache))) {
 				size_t len = matches;
 				if (len > 2) {
 					kw->keyword_length = len;

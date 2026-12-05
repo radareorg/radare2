@@ -432,9 +432,10 @@ static inline bool is_true_or_false(const char *s) {
 }
 
 /* TODO: reduce number of strdups here */
-R_API RConfigNode* r_config_set(RConfig *cfg, const char *name, const char *value) {
-	R_RETURN_VAL_IF_FAIL (cfg && cfg->ht, NULL);
-	R_RETURN_VAL_IF_FAIL (!IS_NULLSTR (name), NULL);
+static RConfigNode *config_set(RConfig *cfg, const char *name, const char *value, bool *success) {
+	if (success) {
+		*success = false;
+	}
 	if (value && strpbrk (value, "\r\n")) {
 		R_LOG_ERROR ("Config values cannot contain newlines");
 		return NULL;
@@ -466,6 +467,9 @@ R_API RConfigNode* r_config_set(RConfig *cfg, const char *name, const char *valu
 			if (value) {
 				if (node->value == value) {
 					free (ov);
+					if (success) {
+						*success = true;
+					}
 					return node;
 				}
 				free (node->value);
@@ -516,7 +520,15 @@ R_API RConfigNode* r_config_set(RConfig *cfg, const char *name, const char *valu
 		}
 	}
 	free (ov);
+	if (success) {
+		*success = node != NULL;
+	}
 	return node;
+}
+
+R_API RConfigNode* r_config_set(RConfig *cfg, const char *name, const char *value) {
+	R_RETURN_VAL_IF_FAIL (cfg && cfg->ht && !IS_NULLSTR (name), NULL);
+	return config_set (cfg, name, value, NULL);
 }
 
 /* r_config_desc takes a RConfig and a name,
@@ -588,6 +600,7 @@ R_API RConfigNode* r_config_set_i(RConfig *cfg, const char *name, const ut64 i) 
 	char buf[128], *ov = NULL;
 	R_RETURN_VAL_IF_FAIL (cfg && name, NULL);
 	RConfigNode *node = r_config_node_get (cfg, name);
+	const ut64 oi = node? node->i_value: 0;
 	R_DIRTY_SET (cfg);
 	if (node) {
 		if (r_config_node_is_ro (node)) {
@@ -623,7 +636,6 @@ R_API RConfigNode* r_config_set_i(RConfig *cfg, const char *name, const ut64 i) 
 	}
 
 	if (node && node->setter) {
-		ut64 oi = node->i_value;
 		int ret = node->setter (cfg->user, node);
 		if (!ret) {
 			node->i_value = oi;
@@ -664,7 +676,9 @@ static bool eval_config_string(RConfig *cfg, char *name, RStrBuf *sb) {
 					return true;
 				}
 			}
-			if (!r_config_set (cfg, name, eq)) {
+			bool success;
+			config_set (cfg, name, eq, &success);
+			if (!success) {
 				return false;
 			}
 		}
@@ -697,16 +711,32 @@ R_API char *r_config_eval(RConfig *cfg, const char *str, bool many, bool *error)
 
 	char *s = r_str_trim_dup (str);
 	bool err = false;
+	if (!s) {
+		if (error) {
+			*error = true;
+		}
+		r_strbuf_free (sb);
+		return NULL;
+	}
 	if (many) {
 		// XXX i think that shouldnt exist
 		RList *list = r_str_split_list (s, ":", 0);
+		if (!list) {
+			free (s);
+			r_strbuf_free (sb);
+			if (error) {
+				*error = true;
+			}
+			return NULL;
+		}
 		RListIter *iter;
 		char *name;
 		r_list_foreach (list, iter, name) {
-			err |= eval_config_string (cfg, name, sb);
+			err |= !eval_config_string (cfg, name, sb);
 		}
+		r_list_free (list);
 	} else {
-		err |= eval_config_string (cfg, s, sb);
+		err = !eval_config_string (cfg, s, sb);
 	}
 	free (s);
 	if (error) {
