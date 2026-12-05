@@ -2549,7 +2549,7 @@ struct MACH0_(obj_t) * MACH0_(new_buf)(RBinFile *bf, RBuffer *buf, struct MACH0_
 	mo->main_addr = UT64_MAX;
 	RVecRBinReloc_init (&mo->reloc_fixups);
 	RVecRBinTrycatch_init (&mo->trycatch);
-	mo->kv = sdb_new (NULL, "bin.mach0", 0);
+	mo->kv = sdb_new0 ();
 	mo->imports_by_name = ht_pp_new0 ();
 	// probably unnecessary indirection if we pass bf or bo to the apis instead of mo
 	// RVecRBinSymbol_init (&options->bf->bo->symbols_vec);
