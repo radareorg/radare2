@@ -941,9 +941,14 @@ static int analop_esil(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 					const char *rt = two? ARG (1): ARG (2);
 					const char *rs = two? ARG (0): ARG (1);
 					const char *rd = two? "t": ARG (0);
-					r_strbuf_appendf (&op->esil, sign? "%s,%s,<,%s,=":
-						(as->config->bits == 64)? ES_U("%s")","ES_U("%s")",<,%s,=":
-						ES_W("%s")","ES_W("%s")",<,%s,=", rt, rs, rd);
+					if (sign && as->config->bits != 64) {
+						// sign extend both operands so an immediate such as -1 equals a 32 bit register holding 0xffffffff
+						r_strbuf_appendf (&op->esil, "32,%s,~,32,%s,~,<,%s,=", rt, rs, rd);
+					} else {
+						r_strbuf_appendf (&op->esil, sign? "%s,%s,<,%s,=":
+							(as->config->bits == 64)? ES_U("%s")","ES_U("%s")",<,%s,=":
+							ES_W("%s")","ES_W("%s")",<,%s,=", rt, rs, rd);
+					}
 				}
 				break;
 			case MIPS_INS_MUL:
