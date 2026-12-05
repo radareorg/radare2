@@ -33,6 +33,17 @@ static struct {
 	{ "swr", 'I', 3, 46, 0 },
 	{ "ll", 'I', 3, 48, 0 },
 	{ "sc", 'I', 3, 56, 0 },
+	{ "lwu", 'I', 3, 39, 0 },
+	{ "ld", 'I', 3, 55, 0 },
+	{ "sd", 'I', 3, 63, 0 },
+	{ "ldl", 'I', 3, 26, 0 },
+	{ "ldr", 'I', 3, 27, 0 },
+	{ "sdl", 'I', 3, 44, 0 },
+	{ "sdr", 'I', 3, 45, 0 },
+	{ "lld", 'I', 3, 52, 0 },
+	{ "scd", 'I', 3, 60, 0 },
+	{ "daddi", 'I', 3, 24, 0 },
+	{ "daddiu", 'I', 3, 25, 0 },
 	{ "lwc1", 'I', 3, 49, 0 },
 	{ "lwc2", 'I', 3, 50, 0 },
 	{ "ldc1", 'I', 3, 53, 0 },
@@ -103,6 +114,64 @@ static struct {
 	{ "mflo", 'R', -1, 18, 0 },
 	{ "mthi", 'R', 1, 17, 0 },
 	{ "mtlo", 'R', 1, 19, 0 },
+	{ "movz", 'R', 3, 10, 0 },
+	{ "movn", 'R', 3, 11, 0 },
+	{ "sync", 'R', 0, 15, 0 },
+	{ "dadd", 'R', 3, 44, 0 },
+	{ "daddu", 'R', 3, 45, 0 },
+	{ "dsub", 'R', 3, 46, 0 },
+	{ "dsubu", 'R', 3, 47, 0 },
+	{ "dsll", 'R', -3, 56, 0 },
+	{ "dsrl", 'R', -3, 58, 0 },
+	{ "dsra", 'R', -3, 59, 0 },
+	{ "dsll32", 'R', -3, 60, 0 },
+	{ "dsrl32", 'R', -3, 62, 0 },
+	{ "dsra32", 'R', -3, 63, 0 },
+	{ "dsllv", 'R', -3, -20, 0 },
+	{ "dsrlv", 'R', -3, -22, 0 },
+	{ "dsrav", 'R', -3, -23, 0 },
+	{ "dmult", 'R', 2, 28, 0 },
+	{ "dmultu", 'R', 2, 29, 0 },
+	{ "ddiv", 'R', 2, 30, 0 },
+	{ "ddivu", 'R', 2, 31, 0 },
+	{ "tge", 'R', 2, 48, 0 },
+	{ "tgeu", 'R', 2, 49, 0 },
+	{ "tlt", 'R', 2, 50, 0 },
+	{ "tltu", 'R', 2, 51, 0 },
+	{ "teq", 'R', 2, 52, 0 },
+	{ "tne", 'R', 2, 54, 0 },
+	{ "mfc0", 'M', 2, 16, 0 },
+	{ "mtc0", 'M', 2, 16, 4 },
+	{ "mfc1", 'M', 2, 17, 0 },
+	{ "dmfc1", 'M', 2, 17, 1 },
+	{ "cfc1", 'M', 2, 17, 2 },
+	{ "mtc1", 'M', 2, 17, 4 },
+	{ "dmtc1", 'M', 2, 17, 5 },
+	{ "ctc1", 'M', 2, 17, 6 },
+	{ "add.s", 'F', 3, 0, 16 },
+	{ "add.d", 'F', 3, 0, 17 },
+	{ "sub.s", 'F', 3, 1, 16 },
+	{ "sub.d", 'F', 3, 1, 17 },
+	{ "mul.s", 'F', 3, 2, 16 },
+	{ "mul.d", 'F', 3, 2, 17 },
+	{ "div.s", 'F', 3, 3, 16 },
+	{ "div.d", 'F', 3, 3, 17 },
+	{ "sqrt.s", 'G', 2, 4, 16 },
+	{ "sqrt.d", 'G', 2, 4, 17 },
+	{ "abs.s", 'G', 2, 5, 16 },
+	{ "abs.d", 'G', 2, 5, 17 },
+	{ "mov.s", 'G', 2, 6, 16 },
+	{ "mov.d", 'G', 2, 6, 17 },
+	{ "neg.s", 'G', 2, 7, 16 },
+	{ "neg.d", 'G', 2, 7, 17 },
+	{ "trunc.w.s", 'G', 2, 13, 16 },
+	{ "trunc.w.d", 'G', 2, 13, 17 },
+	{ "cvt.d.s", 'G', 2, 33, 16 },
+	{ "cvt.w.s", 'G', 2, 36, 16 },
+	{ "cvt.s.d", 'G', 2, 32, 17 },
+	{ "cvt.w.d", 'G', 2, 36, 17 },
+	{ "cvt.s.w", 'G', 2, 32, 20 },
+	{ "cvt.d.w", 'G', 2, 33, 20 },
 	{ "jalr", 'R', -2, 9, 0 },
 	{ "jr", 'R', 1, 8, 0 },
 	{ "jal", 'J', 1, 3, 0 },
@@ -234,6 +303,11 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 				case -1: sscanf (s, "%31s %31s", w0, w1); break;
 				case 0: sscanf (s, "%31s", w0); break;
 				}
+				if (hasp && ops[i].args == 3 && ops[i].type == 'I' && !*w3) {
+					// lw t0, (sp) means a zero offset
+					strcpy (w3, w2);
+					strcpy (w2, "0");
+				}
 				if (hasp) {
 					char tmp[32];
 					strcpy (tmp, w2);
@@ -352,6 +426,28 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 						return mips_i (out, op, rs, rt, imm, is_branch, pc);
 					}
 					break;
+				}
+				case 'M': {
+					// mfc1 rt, fs and friends
+					int rt = getreg (w1);
+					int rd = getreg (w2);
+					free (s);
+					return mips_r (out, ops[i].n, ops[i].x, rt, rd, 0, 0);
+				}
+				case 'F': {
+					// fd, fs, ft
+					int fd = getreg (w1);
+					int fs = getreg (w2);
+					int ft = getreg (w3);
+					free (s);
+					return mips_r (out, 17, ops[i].x, ft, fs, fd, ops[i].n);
+				}
+				case 'G': {
+					// fd, fs
+					int fd = getreg (w1);
+					int fs = getreg (w2);
+					free (s);
+					return mips_r (out, 17, ops[i].x, 0, fs, fd, ops[i].n);
 				}
 				case 'J':
 					if (ops[i].args == 1) {
