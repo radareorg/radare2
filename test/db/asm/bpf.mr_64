@@ -12,7 +12,7 @@ a "add64 r1, 0x123456789" -
 a "call 0x123456789" -
 a "mov r1, -2147483649" -
 a "ldxw r1,[r2+0x12345]" -
-a "stxw [r1+0x8000],r2" -
+a "stxw [r1+0x10000],r2" -
 a "xaddw [r1-0x8001],r2" -
 a "jeq r1,r2,+0x12345" -
 a "jeq r1,5,+0x12345" -
@@ -29,3 +29,6 @@ a "ldxw r1,[r2+3junk]" -
 a "ldxw r1,[r2] 0000000000000000" -
 a "stxw [r1],r2 extra" -
 a "xaddw [r1],r2 extra" -
+a "stxdw [r1], r2 xxxxxxxxxxxxxxxxxxxxxxx" -
+a "stxdw [r1], r2 xxxxxxxxxxxxxxxxxxxxxxxx" -
+adE "stxdw [r1+0x4], r2" 7b12000400000000

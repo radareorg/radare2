@@ -211,15 +211,15 @@ static bool is_ebpf_reg_opcode(ut8 opcode) {
 	return (opcode & 0x08) != 0;
 }
 
-static int disassemble_ebpf(RAnalOp *r_op, const ut8 *buf, int len) {
+static int disassemble_ebpf(RAnalOp *r_op, const ut8 *buf, int len, bool big_endian) {
 	if (len < 8) {
 		return 0;
 	}
 	const ut8 opcode = buf[0];
-	const ut8 dst = buf[1] & 0x0f;
-	const ut8 src = (buf[1] >> 4) & 0x0f;
-	const st16 off = (st16)r_read_le16 (buf + 2);
-	const ut32 imm32 = r_read_le32 (buf + 4);
+	const ut8 dst = big_endian? buf[1] >> 4: buf[1] & 0x0f;
+	const ut8 src = big_endian? buf[1] & 0x0f: buf[1] >> 4;
+	const st16 off = r_read_ble16 (buf + 2, big_endian);
+	const ut32 imm32 = r_read_ble32 (buf + 4, big_endian);
 	char offbuf[32];
 	const char *op = NULL;
 
@@ -227,7 +227,7 @@ static int disassemble_ebpf(RAnalOp *r_op, const ut8 *buf, int len) {
 		if (len < 16) {
 			return 0;
 		}
-		ut64 imm64 = ((ut64)r_read_le32 (buf + 12) << 32) | imm32;
+		ut64 imm64 = ((ut64)r_read_ble32 (buf + 12, big_endian) << 32) | imm32;
 		r_op->mnemonic = r_str_newf ("lddw r%u, 0x%" PFMT64x, dst, imm64);
 		return r_op->size = 16;
 	}
@@ -310,24 +310,11 @@ static int disassemble_ebpf(RAnalOp *r_op, const ut8 *buf, int len) {
 }
 
 // disassembly
-static int disassemble(RAnalOp *r_op, const ut8 *buf, int len, bool extended) {
+static int disassemble(RAnalOp *r_op, const RBpfSockFilter *f) {
 	const ut64 pc = r_op->addr;
 	const char *op, *fmt;
-	RBpfSockFilter f[1] = {{
-		r_read_le16 (buf),
-			    buf[2],
-			    buf[3],
-			    r_read_le32 (buf + 4)
-	}};
 	int val = f->k;
 	char vbuf[256];
-
-	if (extended) {
-		int size = disassemble_ebpf (r_op, buf, len);
-		if (size > 0) {
-			return size;
-		}
-	}
 
 	switch (f->code) {
 	case BPF_RET | BPF_K:
@@ -572,107 +559,12 @@ static RBpfDialect get_bpf_dialect(RArchSession *s) {
 	return R_BPF_DIALECT_CLASSIC;
 }
 
-#define TOKEN_MAX_LEN 15
-typedef char bpf_token[TOKEN_MAX_LEN + 1];
+#include "bpftoken.inc.c"
 
 #define SWAP_JUMP_TARGETS(f) \
 	temp = f->jt; \
 	f->jt = f->jf; \
 	f->jf = temp;
-
-#define TOKEN_EQ(x, s) (strcmp ((x), (s)) == 0)
-
-#define PARSE_NEED_TOKEN(x) \
-	if (x == NULL) { \
-		return false; \
-	}
-#define PARSE_NEED(x) \
-	if (!(x)) { \
-		return false; \
-	}
-#define PARSE_STR(x, s) PARSE_NEED (TOKEN_EQ (x, s))
-typedef struct bpf_asm_parser {
-	const char *str;
-	RStrBuf *token;
-	bool ext_tokens; // enable extra single-char tokens for eBPF (e.g., ',')
-} BPFAsmParser;
-
-static void token_fini(BPFAsmParser *t) {
-	if (t->token) {
-		r_strbuf_free (t->token);
-		t->token = NULL;
-	}
-}
-
-static const char *trim_input(const char *p) {
-	while (*p) {
-		switch (*p) {
-		// Skip the whitespace
-		case ' ':
-		case '\t':
-			p++;
-			continue;
-		// Skip the rest of the line is a comment is encountered
-		case ';':
-			return NULL;
-		default:
-			return p;
-		}
-	}
-	// Nothing left
-	return NULL;
-}
-
-static inline bool is_single_char_token(BPFAsmParser *t, char c) {
-	if (t && t->ext_tokens) {
-		return c == '(' || c == ')' || c == '[' || c == ']' || c == ',';
-	}
-	return c == '(' || c == ')' || c == '[' || c == ']';
-}
-
-static inline bool is_arithmetic(char c) {
-	return c == '+' || c == '-';
-}
-
-static const char *token_next(BPFAsmParser *t) {
-	token_fini (t);
-
-	// Seek to token
-	t->str = trim_input (t->str);
-	if (!t->str) {
-		return NULL;
-	}
-
-	// Allocate scratch space for token
-	RStrBuf *token = r_strbuf_new (NULL);
-	if (token == NULL) {
-		return NULL;
-	}
-	if (!r_strbuf_reserve (token, TOKEN_MAX_LEN + 1)) {
-		r_strbuf_free (token);
-		return NULL;
-	}
-	t->token = token;
-
-	if (is_single_char_token (t, t->str[0])) {
-		r_strbuf_append_n (token, t->str++, 1);
-		return r_strbuf_get (token);
-	}
-
-	// Gather a handful of chars
-	// Use isgraph instead of isprint because the latter considers ' ' printable
-	int i;
-	for (i = 0; i < TOKEN_MAX_LEN; i++) {
-		if (!isgraph (t->str[0]) || is_single_char_token (t, t->str[0]) || (is_arithmetic (t->str[0]) && i != 0)) {
-			break;
-		}
-		r_strbuf_append_n (token, t->str++, 1);
-	}
-	if (i == TOKEN_MAX_LEN) {
-		return NULL; // token too long
-	}
-	return r_strbuf_get (token);
-}
 
 static bool is_k_tok(const char *tok) {
 	return is_arithmetic (tok[0]) || R_BETWEEN ('0', tok[0], '9');
@@ -972,35 +864,8 @@ static bool parse_alu(RBpfSockFilter *f, const char *m, int opc, const bpf_token
 #include "bpfasm.inc.c"
 
 static bool encode(RArchSession *s, RAnalOp *op, ut32 mask) {
-	RBpfDialect dialect = get_bpf_dialect (s);
-	RBpfSockFilter f = {0};
-	BPFAsmParser p = { .str = op->mnemonic };
-	ut8 ebuf[16] = {0};
-	int elen = 0;
-
-	p.ext_tokens = (dialect == R_BPF_DIALECT_EXTENDED);
-	bool ret = parse_instruction (&f, &p, op->addr, dialect, ebuf, &elen);
-	token_fini (&p);
-	if (ret) {
-		if (dialect == R_BPF_DIALECT_EXTENDED) {
-			if (elen == 8 || elen == 16) {
-				r_anal_op_set_bytes (op, op->addr, ebuf, elen);
-				op->size = elen;
-				return true;
-			}
-			return false;
-		} else {
-			ut8 encoded[8];
-			r_write_le16 (encoded, f.code);
-			encoded[2] = f.jt;
-			encoded[3] = f.jf;
-			r_write_le32 (encoded + 4, f.k);
-			r_anal_op_set_bytes (op, op->addr, encoded, 8);
-			op->size = 8;
-			return true;
-		}
-	}
-	return false;
+	const RBpfDialect dialect = get_bpf_dialect (s);
+	return encode_bpf (s, op, dialect, dialect == R_BPF_DIALECT_EXTENDED);
 }
 
 /// analysis
@@ -1070,13 +935,14 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	if (len < 8) {
 		return false;
 	}
-	RBpfSockFilter filter = {
-		r_read_le16 (data),
+	const bool big_endian = R_ARCH_CONFIG_IS_BIG_ENDIAN (a->config);
+	const RBpfSockFilter filter = {
+		r_read_ble16 (data, big_endian),
 		data[2],
 		data[3],
-		r_read_le32 (data + 4)
+		r_read_ble32 (data + 4, big_endian)
 	};
-	RBpfSockFilter *f = &filter;
+	const RBpfSockFilter *f = &filter;
 	op->jump = UT64_MAX;
 	op->fail = UT64_MAX;
 	op->ptr = UT64_MAX;
@@ -1086,7 +952,9 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 
 	r_strbuf_init (&op->esil);
 	if (mask & R_ARCH_OP_MASK_DISASM) {
-		(void)disassemble (op, data, len, get_bpf_dialect (a) == R_BPF_DIALECT_EXTENDED);
+		if (get_bpf_dialect (a) != R_BPF_DIALECT_EXTENDED || !disassemble_ebpf (op, data, len, big_endian)) {
+			disassemble (op, f);
+		}
 	}
 	ut64 gp = a->config->gp; // r_reg_getv (r, "gp");
 	const char *src_reg = NULL;
@@ -1521,6 +1389,7 @@ const RArchPlugin r_arch_plugin_bpf = {
 	.arch = "bpf",
 	// Keep decode limited to classic 32-bit to avoid clobbering cs-based eBPF
 	.bits = 32,
+	.endian = R_SYS_ENDIAN_LITTLE | R_SYS_ENDIAN_BIG,
 	.info = archinfo,
 	.encode = encode,
 	.decode = decode,

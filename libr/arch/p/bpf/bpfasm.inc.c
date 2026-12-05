@@ -1,214 +1,272 @@
-static inline bool bpf_parse_range(const char *t, st64 lo, st64 hi, st64 *out) {
-	char *e;
-	const st64 v = strtoll (t, &e, 0);
-	// The operand bounds also reject strtoll saturation.
-	if (e == t || *e || v < lo || v > hi) {
+// Narrow operand bounds reject strtoll saturation as well as truncation.
+static inline bool parse_number(const char *token, st64 lo, st64 hi, st64 *out) {
+	char *end;
+	const st64 value = strtoll (token, &end, 0);
+	if (end == token || *end || value < lo || value > hi) {
 		return false;
 	}
-	*out = v;
+	*out = value;
 	return true;
 }
 
-static inline bool bpf_parse_reg(const char *t, int *out) {
-	if ((*t | 32) != 'r' || !R_BETWEEN ('0', t[1], '9')) {
+static inline bool parse_register(const char *token, int *reg) {
+	if ((token[0] | 32) != 'r' || !R_BETWEEN ('0', token[1], '9')) {
 		return false;
 	}
 	char *end;
-	const long reg = strtol (t + 1, &end, 10);
-	if (*end || reg > 10) {
+	const long value = strtol (token + 1, &end, 10);
+	if (*end || value > 10) {
 		return false;
 	}
-	*out = reg;
+	*reg = value;
 	return true;
 }
 
-// imm32 is stored as 32 bits, so it takes -0x80000000..0xffffffff
-#define PARSE_IMM(_tok, _out) do { \
-	st64 immediate; \
-	PARSE_NEED (bpf_parse_range ((_tok), ST32_MIN, UT32_MAX, &immediate)); \
-	_out = (ut32)immediate; \
-} while (0)
-// off16 is signed
-#define PARSE_OFF(_tok, _out) do { \
-	st64 offset; \
-	PARSE_NEED (bpf_parse_range ((_tok), ST16_MIN, ST16_MAX, &offset)); \
-	_out = (st32)offset; \
-} while (0)
-#define PARSE_REG(_tok, _out) PARSE_NEED (bpf_parse_reg ((_tok), &(_out)))
-#define EMIT(_opc,_dst,_src,_off,_imm) do { \
-	out[0] = (_opc); \
-	out[1] = (((_src)&0x0f) << 4) | ((_dst)&0x0f); \
-	r_write_le16 (out + 2, (st16)(_off)); \
-	r_write_le32 (out + 4, (ut32)(_imm)); \
+static int parse_mem(const bpf_token *op, int opc, int *reg, st64 *off, st64 lo, st64 hi) {
+	if (opc < 3 || !TOKEN_EQ (op[0], "[") || !parse_register (op[1], reg)) {
+		return 0;
+	}
+	*off = 0;
+	int end = 2;
+	if (is_arithmetic (op[end][0])) {
+		if (opc < 4 || !parse_number (op[end], lo, hi, off)) {
+			return 0;
+		}
+		end++;
+	}
+	return TOKEN_EQ (op[end], "]")? end + 1: 0;
+}
+
+static inline void emit_ebpf(ut8 *out, bool big_endian, ut8 opcode, int dst, int src, st64 off, ut32 imm) {
+	out[0] = opcode;
+	out[1] = big_endian? (dst << 4) | src: (src << 4) | dst;
+	r_write_ble16 (out + 2, (ut16)off, big_endian);
+	r_write_ble32 (out + 4, imm, big_endian);
+}
+
+#define PARSE_REG(tok, reg) PARSE_NEED (parse_register ((tok), &(reg)))
+#define EMIT(opcode, dst, src, off, imm) do { \
+	emit_ebpf (out, big_endian, (opcode), (dst), (src), (off), (imm)); \
 	*outlen = 8; \
 	return true; \
 } while (0)
-#define EMIT_ALU(_opk,_opx,_shift) do { \
-	PARSE_NEED (opc == 3); \
-	PARSE_REG (op[0], rd); \
-	PARSE_STR (op[1], ","); \
-	if ((op[2][0] | 32) == 'r') { \
-		PARSE_REG (op[2], rs); \
-		EMIT ((_opx), rd, rs, 0, 0); \
-	} \
-	PARSE_IMM (op[2], immv); \
-	PARSE_NEED (!(_shift) || immv < (ut32)(_shift)); \
-	EMIT ((_opk), rd, 0, 0, immv); \
-} while (0)
-#define JCC(_opk,_opx) do { \
+#define JCC(opcode) do { \
+	st64 off, imm; \
 	PARSE_NEED (opc == 5); \
 	PARSE_REG (op[0], rd); \
 	PARSE_STR (op[1], ","); \
-	if (((op[2][0]|32) == 'r')) { PARSE_REG (op[2], rs); } else { rs = -1; } \
 	PARSE_STR (op[3], ","); \
-	PARSE_OFF (op[4], offv); \
-	if (rs >= 0) { EMIT ((_opx), rd, rs, offv, 0); } \
-	PARSE_IMM (op[2], immv); \
-	EMIT ((_opk), rd, 0, offv, immv); \
+	PARSE_NEED (parse_number (op[4], ST16_MIN, UT16_MAX, &off)); \
+	if ((op[2][0] | 32) == 'r') { \
+		PARSE_REG (op[2], rs); \
+		EMIT ((opcode) | BPF_X, rd, rs, off, 0); \
+	} \
+	PARSE_NEED (parse_number (op[2], ST32_MIN, UT32_MAX, &imm)); \
+	EMIT ((opcode), rd, 0, off, imm); \
 } while (0)
 
-static inline bool parse_instruction(RBpfSockFilter *f, BPFAsmParser *p, ut64 pc, RBpfDialect dialect, ut8 *out, int *outlen) {
-	const char *mnemonic_tok = token_next (p);
-	PARSE_NEED_TOKEN (mnemonic_tok);
-	int mlen = r_str_nlen (mnemonic_tok, 8);
-	if (mlen < 2 || mlen > 7) {
-		R_LOG_ERROR ("invalid mnemonic");
+static int mem_width(const char *width) {
+	if (TOKEN_EQ (width, "dw")) {
+		return 0x18;
 	}
-
-	char mnemonic[8] = {0};
-	strncpy (mnemonic, mnemonic_tok, 7);
-
-	int opc;
-	bpf_token op[11] = {0};
-	if (dialect != R_BPF_DIALECT_EXTENDED) {
-		for (opc = 0; opc < (int)(sizeof (op) / sizeof (op[0]));) {
-			const char *t = token_next (p);
-			if (t == NULL) {
-				break;
-			}
-			strncpy (op[opc++], t, TOKEN_MAX_LEN);
-		}
-	} else {
-		opc = 0;
+	if (!*width || width[1]) {
+		return -1;
 	}
+	switch (*width) {
+	case 'w': return BPF_W;
+	case 'h': return BPF_H;
+	case 'b': return BPF_B;
+	default: return -1;
+	}
+}
 
-	if (dialect == R_BPF_DIALECT_EXTENDED) {
-		// eBPF assembler fast-path for common instructions
-		// Encoding: out[0]=opcode, out[1]=(src<<4)|dst, out[2..3]=off(le16), out[4..7]=imm(le32)
-		int opc = 0;
-		bpf_token op[12] = {0};
-		for (opc = 0; opc < (int)(sizeof (op) / sizeof (op[0])); opc++) {
-			const char *t = token_next (p);
-			if (!t) {
-				break;
+// Capstone 5 prints signed 16-bit offsets as unsigned hex.
+static bool parse_ebpf(char *mnemonic, int mlen, int opc, const bpf_token *op, ut8 *out, int *outlen, bool big_endian) {
+	int rd, rs;
+
+	// exit
+	if (TOKEN_EQ (mnemonic, "exit")) {
+		PARSE_NEED (opc == 0);
+		EMIT (0x95, 0, 0, 0, 0);
+	}
+	// call imm
+	if (TOKEN_EQ (mnemonic, "call")) {
+		PARSE_NEED (opc == 1);
+		st64 imm = 0;
+		PARSE_NEED (parse_number (op[0], ST32_MIN, UT32_MAX, &imm));
+		EMIT (0x85, 0, 0, 0, (ut32)imm);
+	}
+	// ja/jmp +off
+	if (TOKEN_EQ (mnemonic, "ja") || TOKEN_EQ (mnemonic, "jmp")) {
+		PARSE_NEED (opc == 1);
+		st64 off = 0;
+		PARSE_NEED (parse_number (op[0], ST16_MIN, UT16_MAX, &off));
+		EMIT (0x05, 0, 0, off, 0);
+	}
+	if (opc == 1 || opc == 3) {
+		const bool wide = mlen > 2 && TOKEN_EQ (mnemonic + mlen - 2, "64");
+		if (wide) {
+			mnemonic[mlen - 2] = 0;
+		}
+		static const char *const alu_names[] = {
+			"add", "sub", "mul", "div", "or", "and", "lsh", "rsh", "neg", "mod", "xor", "mov", "arsh"
+		};
+		int alu;
+		for (alu = 0; alu < R_ARRAY_SIZE (alu_names); alu++) {
+			if (TOKEN_EQ (mnemonic, alu_names[alu])) {
+				const ut8 opcode = (alu << 4) | (wide? 0x07: BPF_ALU);
+				st64 imm;
+				if (alu == (BPF_NEG >> 4)) {
+					PARSE_NEED (opc == 1);
+					PARSE_REG (op[0], rd);
+					EMIT (opcode, rd, 0, 0, 0);
+				}
+				if (opcode == BPF_ALU_ADD && opc == 1) {
+					PARSE_NEED (parse_number (op[0], ST32_MIN, UT32_MAX, &imm));
+					EMIT (opcode, 0, 0, 0, imm);
+				}
+				PARSE_NEED (opc == 3);
+				PARSE_REG (op[0], rd);
+				PARSE_STR (op[1], ",");
+				if ((op[2][0] | 32) == 'r') {
+					PARSE_REG (op[2], rs);
+					EMIT (opcode | BPF_X, rd, rs, 0, 0);
+				}
+				PARSE_NEED (parse_number (op[2], ST32_MIN, UT32_MAX, &imm));
+				if (alu == (BPF_LSH >> 4) || alu == (BPF_RSH >> 4) || alu == 0xc) {
+					PARSE_NEED (imm >= 0 && imm < (wide? 64: 32));
+				}
+				EMIT (opcode, rd, 0, 0, imm);
 			}
-			strncpy (op[opc], t, TOKEN_MAX_LEN);
 		}
-		PARSE_NEED (!p->str);
-		// helpers
-		int rd, rs; st32 offv; ut32 immv;
-
-		// exit
-		if (TOKEN_EQ (mnemonic, "exit")) {
-			PARSE_NEED (opc == 0);
-			EMIT (0x95, 0, 0, 0, 0);
+		if (wide) {
+			mnemonic[mlen - 2] = '6';
 		}
-		// call imm
-		if (TOKEN_EQ (mnemonic, "call")) {
-			PARSE_NEED (opc == 1);
-			PARSE_IMM (op[0], immv);
-			EMIT (0x85, 0, 0, 0, immv);
-		}
-		// ja/jmp +off
-		if (TOKEN_EQ (mnemonic, "ja") || TOKEN_EQ (mnemonic, "jmp")) {
-			PARSE_NEED (opc == 1);
-			PARSE_OFF (op[0], offv);
-			EMIT (0x05, 0, 0, offv, 0);
-		}
-		if (TOKEN_EQ (mnemonic, "mov64")) { EMIT_ALU (0xb7, 0xbf, 0); }
-		if (TOKEN_EQ (mnemonic, "mov")) { EMIT_ALU (0xb4, 0xbc, 0); }
-		if (TOKEN_EQ (mnemonic, "add64")) { EMIT_ALU (0x07, 0x0f, 0); }
-		if (TOKEN_EQ (mnemonic, "sub64")) { EMIT_ALU (0x17, 0x1f, 0); }
-		if (TOKEN_EQ (mnemonic, "mul64")) { EMIT_ALU (0x27, 0x2f, 0); }
-		if (TOKEN_EQ (mnemonic, "div64")) { EMIT_ALU (0x37, 0x3f, 0); }
-		if (TOKEN_EQ (mnemonic, "or64")) { EMIT_ALU (0x47, 0x4f, 0); }
-		if (TOKEN_EQ (mnemonic, "and64")) { EMIT_ALU (0x57, 0x5f, 0); }
-		if (TOKEN_EQ (mnemonic, "lsh64")) { EMIT_ALU (0x67, 0x6f, 64); }
-		if (TOKEN_EQ (mnemonic, "rsh64")) { EMIT_ALU (0x77, 0x7f, 64); }
-		if (TOKEN_EQ (mnemonic, "xor64")) { EMIT_ALU (0xa7, 0xaf, 0); }
-		if (TOKEN_EQ (mnemonic, "mod64")) { EMIT_ALU (0x97, 0x9f, 0); }
-		if (TOKEN_EQ (mnemonic, "add")) {
-			if (opc == 1) { PARSE_IMM (op[0], immv); EMIT (0x04, 0, 0, 0, immv); }
-			EMIT_ALU (0x04, 0x0c, 0);
-		}
-		if (TOKEN_EQ (mnemonic, "sub")) { EMIT_ALU (0x14, 0x1c, 0); }
-		if (TOKEN_EQ (mnemonic, "mul")) { EMIT_ALU (0x24, 0x2c, 0); }
-		if (TOKEN_EQ (mnemonic, "div")) { EMIT_ALU (0x34, 0x3c, 0); }
-		if (TOKEN_EQ (mnemonic, "or"))  { EMIT_ALU (0x44, 0x4c, 0); }
-		if (TOKEN_EQ (mnemonic, "and")) { EMIT_ALU (0x54, 0x5c, 0); }
-		if (TOKEN_EQ (mnemonic, "lsh")) { EMIT_ALU (0x64, 0x6c, 32); }
-		if (TOKEN_EQ (mnemonic, "rsh")) { EMIT_ALU (0x74, 0x7c, 32); }
-		if (TOKEN_EQ (mnemonic, "xor")) { EMIT_ALU (0xa4, 0xac, 0); }
-		if (TOKEN_EQ (mnemonic, "mod")) { EMIT_ALU (0x94, 0x9c, 0); }
-		// neg/neg64
-		if (TOKEN_EQ (mnemonic, "neg64") || TOKEN_EQ (mnemonic, "neg")) {
-			PARSE_NEED (opc == 1);
-			PARSE_REG (op[0], rd);
-			EMIT (TOKEN_EQ (mnemonic, "neg64") ? 0x87 : 0x84, rd, 0, 0, 0);
-		}
-		// loads: ldx[b|h|w] rd, [rs+off]
-		if (TOKEN_EQ (mnemonic, "ldxb") || TOKEN_EQ (mnemonic, "ldxh") || TOKEN_EQ (mnemonic, "ldxw")) {
-			ut8 base = TOKEN_EQ (mnemonic, "ldxb")? 0x71: TOKEN_EQ (mnemonic, "ldxh")? 0x69: 0x61;
-			PARSE_NEED (opc == 5 || opc == 6);
-			PARSE_REG (op[0], rd);
-			PARSE_STR (op[1], ",");
-			PARSE_STR (op[2], "[");
-			PARSE_REG (op[3], rs);
-			offv = 0;
-			if (opc == 6) {
-				PARSE_NEED (is_arithmetic (op[4][0]));
-				PARSE_OFF (op[4], offv);
-				PARSE_STR (op[5], "]");
+	}
+	if (!strncmp (mnemonic, "ldx", 3)) {
+		const int size = mem_width (mnemonic + 3);
+		st64 off;
+		PARSE_NEED (size >= 0 && opc >= 5);
+		PARSE_REG (op[0], rd);
+		PARSE_STR (op[1], ",");
+		PARSE_NEED (parse_mem (op + 2, opc - 2, &rs, &off, ST16_MIN, UT16_MAX) == opc - 2);
+		EMIT (0x60 | size | BPF_LDX, rd, rs, off, 0);
+	}
+	// Register and immediate stores share the address and comma.
+	if (!strncmp (mnemonic, "st", 2)) {
+		const bool from_reg = mnemonic[2] == 'x';
+		const char *width = mnemonic + (from_reg? 3: 2);
+		const int size = mem_width (width);
+		if (size >= 0) {
+			st64 off, imm = 0;
+			const int end = parse_mem (op, opc, &rd, &off, ST16_MIN, UT16_MAX);
+			PARSE_NEED (end && end + 2 == opc && TOKEN_EQ (op[end], ","));
+			rs = 0;
+			if (from_reg) {
+				PARSE_REG (op[end + 1], rs);
 			} else {
-				PARSE_STR (op[4], "]");
+				PARSE_NEED (parse_number (op[end + 1], ST32_MIN, UT32_MAX, &imm));
 			}
-			EMIT (base, rd, rs, offv, 0);
+			EMIT (0x60 | size | (from_reg? BPF_STX: BPF_ST), rd, rs, off, imm);
 		}
-		// stores and atomics: stx[b|h|w] or xaddw [rs+off], rd
-		const bool atomic_add = TOKEN_EQ (mnemonic, "xaddw");
-		if (atomic_add || TOKEN_EQ (mnemonic, "stxb") || TOKEN_EQ (mnemonic, "stxh") || TOKEN_EQ (mnemonic, "stxw")) {
-			const ut8 base = atomic_add? 0xc3: TOKEN_EQ (mnemonic, "stxb")? 0x73: TOKEN_EQ (mnemonic, "stxh")? 0x6b: 0x63;
-			PARSE_NEED (opc == 5 || opc == 6);
-			PARSE_STR (op[0], "[");
-			PARSE_REG (op[1], rs);
-			offv = 0;
-			int idx = 2;
-			if (opc == 6) {
-				PARSE_NEED (is_arithmetic (op[idx][0]));
-				PARSE_OFF (op[idx], offv);
-				idx++;
+	}
+	// legacy packet loads: ldw/ldh/ldb/lddw [imm] and [rs+imm], and the
+	// capstone 6 spellings ldabs{w,h,b} [skb+imm] and ldind{w,h,b} [skb+rs]
+	if (opc >= 3 && TOKEN_EQ (op[0], "[") && !strncmp (mnemonic, "ld", 2)) {
+		const int size = mem_width (mnemonic + 2);
+		if (size >= 0) {
+			st64 imm = 0;
+			if ((op[1][0] | 32) == 'r') {
+				PARSE_NEED (parse_mem (op, opc, &rs, &imm, ST32_MIN, UT32_MAX) == opc);
+				EMIT (0x40 | size, 0, rs, 0, (ut32)imm);
 			}
-			PARSE_STR (op[idx++], "]");
-			PARSE_STR (op[idx++], ",");
-			PARSE_REG (op[idx], rd);
-			EMIT (base, rs, rd, offv, 0);
+			PARSE_NEED (opc == 3 && TOKEN_EQ (op[2], "]") && parse_number (op[1], ST32_MIN, UT32_MAX, &imm));
+			EMIT (0x20 | size, 0, 0, 0, (ut32)imm);
 		}
-		// conditionals: jeq/jne/jgt/jge ... with reg or imm
-		if (TOKEN_EQ (mnemonic, "jeq")) { JCC (0x15, 0x1d); }
-		if (TOKEN_EQ (mnemonic, "jne")) { JCC (0x55, 0x5d); }
-		if (TOKEN_EQ (mnemonic, "jgt")) { JCC (0x25, 0x2d); }
-		if (TOKEN_EQ (mnemonic, "jge")) { JCC (0x35, 0x3d); }
-		if (TOKEN_EQ (mnemonic, "jset")) { JCC (0x45, 0x4d); }
-		if (TOKEN_EQ (mnemonic, "jlt")) { JCC (0xa5, 0xad); }
-		if (TOKEN_EQ (mnemonic, "jle")) { JCC (0xb5, 0xbd); }
-		if (TOKEN_EQ (mnemonic, "jsgt")) { JCC (0x65, 0x6d); }
-		if (TOKEN_EQ (mnemonic, "jsge")) { JCC (0x75, 0x7d); }
-		if (TOKEN_EQ (mnemonic, "jslt")) { JCC (0xc5, 0xcd); }
-		if (TOKEN_EQ (mnemonic, "jsle")) { JCC (0xd5, 0xdd); }
+	}
+	if (!strncmp (mnemonic, "ldabs", 5) || !strncmp (mnemonic, "ldind", 5)) {
+		const int size = mem_width (mnemonic + 5);
+		PARSE_NEED (size >= 0 && size != 0x18);
+		st64 imm = 0;
+		PARSE_NEED (opc == 4 && TOKEN_EQ (op[0], "[") && TOKEN_EQ (op[1], "skb") && TOKEN_EQ (op[3], "]"));
+		if (mnemonic[2] == 'a') {
+			PARSE_NEED (parse_number (op[2], ST32_MIN, UT32_MAX, &imm));
+			EMIT (0x20 | size, 0, 0, 0, (ut32)imm);
+		}
+		// the printer drops the immediate, only the zero one is recoverable
+		PARSE_NEED (op[2][0] == '+' && parse_register (op[2] + 1, &rs));
+		EMIT (0x40 | size, 0, rs, 0, 0);
+	}
+	// lddw rd, imm64 spans two slots
+	if (TOKEN_EQ (mnemonic, "lddw")) {
+		PARSE_NEED (opc == 3);
+		PARSE_REG (op[0], rd);
+		PARSE_STR (op[1], ",");
+		char *end;
+		errno = 0;
+		const bool neg = op[2][0] == '-';
+		ut64 v64 = neg? (ut64)strtoll (op[2], &end, 0): strtoull (op[2], &end, 0);
+		PARSE_NEED (!errno && end != op[2] && !*end);
+		emit_ebpf (out, big_endian, 0x18, rd, 0, 0, v64);
+		emit_ebpf (out + 8, big_endian, 0, 0, 0, 0, v64 >> 32);
+		*outlen = 16;
+		return true;
+	}
+	// callx rN, the register number is carried in the immediate
+	if (TOKEN_EQ (mnemonic, "callx")) {
+		PARSE_NEED (opc == 1);
+		PARSE_REG (op[0], rs);
+		EMIT (0x8d, 0, 0, 0, rs);
+	}
+	// byte swaps: le16/le32/le64/be16/be32/be64 rd
+	if ((mnemonic[0] == 'l' || mnemonic[0] == 'b') && mnemonic[1] == 'e' && isdigit ((ut8)mnemonic[2])) {
+		st64 bits = 0;
+		PARSE_NEED (parse_number (mnemonic + 2, 16, 64, &bits) && (bits == 16 || bits == 32 || bits == 64));
+		PARSE_NEED (opc == 1);
+		PARSE_REG (op[0], rd);
+		EMIT (mnemonic[0] == 'l'? 0xd4: 0xdc, rd, 0, 0, bits);
+	}
+	// conditionals: jeq/jne/jgt/jge ... with reg or imm
+	if (TOKEN_EQ (mnemonic, "jeq")) { JCC (0x15); }
+	if (TOKEN_EQ (mnemonic, "jne")) { JCC (0x55); }
+	if (TOKEN_EQ (mnemonic, "jgt")) { JCC (0x25); }
+	if (TOKEN_EQ (mnemonic, "jge")) { JCC (0x35); }
+	if (TOKEN_EQ (mnemonic, "jset")) { JCC (0x45); }
+	if (TOKEN_EQ (mnemonic, "jlt")) { JCC (0xa5); }
+	if (TOKEN_EQ (mnemonic, "jle")) { JCC (0xb5); }
+	if (TOKEN_EQ (mnemonic, "jsgt")) { JCC (0x65); }
+	if (TOKEN_EQ (mnemonic, "jsge")) { JCC (0x75); }
+	if (TOKEN_EQ (mnemonic, "jslt")) { JCC (0xc5); }
+	if (TOKEN_EQ (mnemonic, "jsle")) { JCC (0xd5); }
 
-		return false;
+	// atomics: [a|af]{add,or,and,xor}[64] plus axchg64 and acmpxchg64, and the
+	// older xaddw/xadddw/stxaddw/stxaddd spellings
+	{
+		static const struct { const char *name; ut8 op; ut32 imm; } atomics[] = {
+			{ "aadd", 0xc3, 0x00 }, { "aor", 0xc3, 0x40 }, { "aand", 0xc3, 0x50 }, { "axor", 0xc3, 0xa0 },
+			{ "afadd", 0xc3, 0x01 }, { "afor", 0xc3, 0x41 }, { "afand", 0xc3, 0x51 }, { "afxor", 0xc3, 0xa1 },
+			{ "aadd64", 0xdb, 0x00 }, { "aor64", 0xdb, 0x40 }, { "aand64", 0xdb, 0x50 }, { "axor64", 0xdb, 0xa0 },
+			{ "afadd64", 0xdb, 0x01 }, { "afor64", 0xdb, 0x41 }, { "afand64", 0xdb, 0x51 }, { "afxor64", 0xdb, 0xa1 },
+			{ "axchg64", 0xdb, 0xe1 }, { "acmpxchg64", 0xdb, 0xf1 },
+			{ "xaddw", 0xc3, 0x00 }, { "stxaddw", 0xc3, 0x00 },
+			{ "xadddw", 0xdb, 0x00 }, { "stxaddd", 0xdb, 0x00 },
+		};
+		int k;
+		for (k = 0; k < R_ARRAY_SIZE (atomics); k++) {
+			if (TOKEN_EQ (mnemonic, atomics[k].name)) {
+				st64 off;
+				const int end = parse_mem (op, opc, &rd, &off, ST16_MIN, UT16_MAX);
+				PARSE_NEED (end && end + 2 == opc && TOKEN_EQ (op[end], ","));
+				PARSE_REG (op[end + 1], rs);
+				EMIT (atomics[k].op, rd, rs, off, atomics[k].imm);
+			}
+		}
 	}
 
+	return false;
+}
+
+static bool parse_classic(RBpfSockFilter *f, const char *mnemonic, int opc, const bpf_token *op, ut64 pc) {
 	if (TOKEN_EQ (mnemonic, "txa")) {
 		f->code = BPF_MISC_TXA;
 		return true;
@@ -259,4 +317,37 @@ static inline bool parse_instruction(RBpfSockFilter *f, BPFAsmParser *p, ut64 pc
 	}
 
 	return parse_alu (f, mnemonic, opc, op);
+}
+
+static bool encode_bpf(RArchSession *s, RAnalOp *op, RBpfDialect dialect, bool split_commas) {
+	const char *cursor = op->mnemonic;
+	bpf_token mnemonic;
+	const int mlen = token_next (&cursor, split_commas, mnemonic);
+	PARSE_NEED (mlen >= 2 && mlen <= 15);
+
+	bpf_token operands[12];
+	int count = 0;
+	for (; count < R_ARRAY_SIZE (operands); count++) {
+		const int len = token_next (&cursor, split_commas, operands[count]);
+		PARSE_NEED (len >= 0);
+		if (!len) {
+			break;
+		}
+	}
+	PARSE_NEED (count < R_ARRAY_SIZE (operands));
+
+	const bool big_endian = R_ARCH_CONFIG_IS_BIG_ENDIAN (s->config);
+	ut8 bytes[16];
+	int size = 8;
+	if (dialect == R_BPF_DIALECT_EXTENDED) {
+		PARSE_NEED (parse_ebpf (mnemonic, mlen, count, operands, bytes, &size, big_endian));
+	} else {
+		RBpfSockFilter f = {0};
+		PARSE_NEED (parse_classic (&f, mnemonic, count, operands, op->addr));
+		r_write_ble16 (bytes, f.code, big_endian);
+		bytes[2] = f.jt;
+		bytes[3] = f.jf;
+		r_write_ble32 (bytes + 4, f.k, big_endian);
+	}
+	return r_anal_op_set_bytes (op, op->addr, bytes, size);
 }
