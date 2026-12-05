@@ -179,6 +179,7 @@ grub_hfs_block(struct grub_hfs_data *data, grub_hfs_datarecord_t dat, int file, 
 	}
 
 	int tree = 0;
+	int lastpos = -1;
 	static int cache_file = 0;
 	static int cache_pos = 0;
 	static grub_hfs_datarecord_t cache_dr;
@@ -219,9 +220,20 @@ grub_hfs_block(struct grub_hfs_data *data, grub_hfs_datarecord_t dat, int file, 
 		}
 
 		/* Lookup the block in the extent overflow file.  */
+		if (tree && pos <= lastpos) {
+			/* The overflow extents did not cover any new block.  */
+			grub_error (GRUB_ERR_BAD_FS, "HFS extent overflow does not advance");
+			return 0;
+		}
+		lastpos = pos;
 		key.first_block = grub_cpu_to_be16 (pos);
 		tree = 1;
-		grub_hfs_find_node (data, (char *)&key, data->ext_root, 1, (char *)&dr, sizeof (dr), depth);
+		if (!grub_hfs_find_node (data, (char *)&key, data->ext_root, 1, (char *)&dr, sizeof (dr), depth)) {
+			if (!grub_errno) {
+				grub_error (GRUB_ERR_READ_ERROR, "no block found for file id 0x%x and block offset 0x%x", file, block);
+			}
+			return 0;
+		}
 		if (grub_errno) {
 			return 0;
 		}
