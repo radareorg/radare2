@@ -492,3 +492,17 @@ EXPECT=<<EOF
  0x00005ae6  mov r9, rdx                      ! 0x00005ae3  mov ecx, edx
 EOF
 RUN
+
+NAME=ciE with missing bin object
+FILE=bins/elf/crackme
+CMDS=<<EOF
+ciE 99
+?e ok
+EOF
+EXPECT=<<EOF
+ok
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Missing bin object
+EOF
+RUN

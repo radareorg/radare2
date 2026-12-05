@@ -928,10 +928,10 @@ static bool __core_anal_fcn(RCore *core, ut64 at, ut64 from, int reftype, int de
 				f = r_core_flag_get_by_spaces (core->flags, false, fcn->addr);
 				if (f && f->name && !r_str_startswith (f->name, "sect")) { /* Check if it's already flagged */
 					char *new_name = strdup (f->name);
-					if (is_entry_flag (f)) {
+					RVecRBinSymbol *syms = r_bin_get_symbols_vec (core->bin);
+					if (syms && is_entry_flag (f)) {
 						ut64 baddr = r_config_get_i (core->config, "bin.baddr");
 						RBinSymbol *sym;
-						RVecRBinSymbol *syms = r_bin_get_symbols_vec (core->bin);
 						R_VEC_FOREACH (syms, sym) {
 							if (sym->type && (sym->paddr + baddr) == fcn->addr && !strcmp (sym->type, R_BIN_TYPE_FUNC_STR)) {
 								free (new_name);

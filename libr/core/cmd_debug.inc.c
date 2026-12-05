@@ -4376,6 +4376,9 @@ static void r_core_cmd_bp(RCore *core, const char *input) {
 	case 'f':
 		{
 		RVecRBinSymbol *symbols = r_bin_get_symbols_vec (core->bin);
+		if (!symbols) {
+			break;
+		}
 		RBinSymbol *symbol;
 		R_VEC_FOREACH (symbols, symbol) {
 			if (symbol->type && !strcmp (symbol->type, R_BIN_TYPE_FUNC_STR)) {
