@@ -768,3 +768,32 @@ EXPECT=<<EOF
 0xc
 EOF
 RUN
+
+NAME=seek kinds and nearest adjacent prelude
+FILE=malloc://32
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 554889e5 @ 1
+f other.flag 1 0x10
+f hit.word 1 0x18
+sn hit; s
+sp flag; s
+s 0
+snp; s
+s-; s
+s 2
+spp; s
+sn typo; s
+EOF
+EXPECT=<<EOF
+0x18
+0x10
+0x1
+0x0
+0x1
+0x1
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Unknown seek kind 'typo' (see sn?)
+EOF
+RUN
