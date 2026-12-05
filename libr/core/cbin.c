@@ -166,7 +166,7 @@ R_API void r_core_bin_export_info(RCore *core, int mode) {
 			}
 		}
 		free (flagname);
-		if (strstr (k, ".cparse")) {
+		if (r_str_endswith (k, ".cparse")) {
 			if (IS_MODE_RAD (mode)) {
 				if (is_single_line (v)) {
 					r_cons_printf (core->cons, "'td %s\n", v);
@@ -174,15 +174,11 @@ R_API void r_core_bin_export_info(RCore *core, int mode) {
 			} else if (IS_MODE_SET (mode)) {
 				char *code = r_str_newf ("%s;", v);
 				char *errmsg = NULL;
-				char *out = r_anal_cparse (core->anal, code, &errmsg);
+				r_anal_import_c_decls (core->anal, code, &errmsg);
 				free (code);
 				if (errmsg) {
 					R_LOG_ERROR ("%s", errmsg);
 					free (errmsg);
-				}
-				if (out) {
-					r_anal_save_parsed_type (core->anal, out);
-					free (out);
 				}
 			}
 		}

@@ -394,13 +394,14 @@ static bool parse_trailing_attributes(KVCParser *kvc) {
 static void apply_attributes(KVCParser *kvc, const char *type, const char *scope) {
 	int i;
 	for (i = 0; i < kvc->attrs.count; i++) {
-		RStrs key = kvc->attrs.keys[i];
-		RStrs val = kvc->attrs.values[i];
-		r_strbuf_appendf (kvc->sb, "%s.%s.@.", type, scope);
-		r_strbuf_append_n (kvc->sb, key.a, r_strs_len (key));
-		r_strbuf_append (kvc->sb, "=");
-		r_strbuf_append_n (kvc->sb, val.a, r_strs_len (val));
-		r_strbuf_append (kvc->sb, "\n");
+		const RStrs key = kvc->attrs.keys[i];
+		char *value = r_strs_tostring (kvc->attrs.values[i]);
+		if (value) {
+			r_str_replace_char (value, '\n', ' ');
+			r_str_replace_char (value, '\r', ' ');
+			r_strbuf_appendf (kvc->sb, "%s.%s.@.%.*s=%s\n", type, scope, (int)r_strs_len (key), key.a, value);
+			free (value);
+		}
 	}
 	kvc->attrs.count = 0; // Reset after applying
 }
