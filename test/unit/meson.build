@@ -115,6 +115,7 @@ if get_option('enable_tests')
     'crbtree',
     'visual_hints',
     'winkd',
+    'x86_nz_loop',
     'xpatch'
   ]
 

@@ -4231,15 +4231,21 @@ static int opout(RArchSession *a, ut8 *data, const Opcode *op) {
 
 static int oploop(RArchSession *a, ut8 *data, const Opcode *op) {
 	is_valid_registers (op);
+	if (op->operands_count != 1 || op->operands[0].type != OT_CONSTANT) {
+		return -1;
+	}
 	int l = 0;
-	if (!strcmp (op->mnemonic, "loope") || !strcmp (op->mnemonic, "loopz")) {
+	if (!r_str_casecmp (op->mnemonic, "loope") || !r_str_casecmp (op->mnemonic, "loopz")) {
 		data[l++] = 0xe1;
-	} else if (!strcmp (op->mnemonic, "loopne") || !strcmp (op->mnemonic, "loopnz")) {
+	} else if (!r_str_casecmp (op->mnemonic, "loopne") || !r_str_casecmp (op->mnemonic, "loopnz")) {
 		data[l++] = 0xe0;
 	} else {
 		data[l++] = 0xe2;
 	}
-	st8 delta = op->operands[0].immediate - op->addr - 2;
+	st64 delta = (st64)(op->operands[0].immediate * op->operands[0].sign) - (st64)op->addr - 2;
+	if (delta < -128 || delta > 127) {
+		return -1;
+	}
 	data[l++] = (ut8)delta;
 	return l;
 }
