@@ -731,6 +731,17 @@ static bool test_anal_base_type_to_kv(void) {
 	mu_end;
 }
 
+static bool test_anal_cparse_multiline_attribute(void) {
+	RAnal *anal = r_anal_new ();
+	mu_assert_true (r_anal_import_c_decls (anal,
+		"struct Label __attribute__((note(\t\r\n\"left\tpart\"\r\n\"right\" \t\r\n))) { int value; };", NULL),
+		"import an attribute with adjacent string literals");
+	mu_assert_streq (sdb_const_get (anal->sdb_types, "struct.Label.@.note", 0),
+		"\"left part\"  \"right\"", "trim the attribute and replace line breaks and tabs with spaces");
+	r_anal_free (anal);
+	mu_end;
+}
+
 static bool test_anal_cparse_multiline_fnptr(void) {
 	RAnal *anal = r_anal_new ();
 	char *error = NULL;
@@ -920,6 +931,7 @@ int all_tests(void) {
 	mu_run_test (test_anal_base_type_union_array_roundtrip);
 	mu_run_test (test_anal_save_base_type_union_redefine);
 	mu_run_test (test_anal_base_type_to_kv);
+	mu_run_test (test_anal_cparse_multiline_attribute);
 	mu_run_test (test_anal_cparse_multiline_fnptr);
 	mu_run_test (test_anal_cparse_line_comments_in_params);
 	mu_run_test (test_anal_cparse_comment_marker_in_literal);
