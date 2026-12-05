@@ -848,6 +848,7 @@ typedef struct {
 	RThread *th_ana;
 	RList *cmds;
 	RList *evals;
+	RList *deferred;
 	RList *files;
 	RList *prefiles;
 	bool show_version;
@@ -875,6 +876,7 @@ static void mainr2_init(RMainRadare2 *mr) {
 	mr->perms = R_PERM_RX;
 	mr->cmds = r_list_newf (free);
 	mr->evals = r_list_newf (free);
+	mr->deferred = r_list_new ();
 	mr->files = r_list_newf (free);
 	mr->prefiles = r_list_newf (free);
 }
@@ -882,6 +884,7 @@ static void mainr2_init(RMainRadare2 *mr) {
 static void mainr2_fini(RMainRadare2 *mr) {
 	r_list_free (mr->cmds);
 	r_list_free (mr->evals);
+	r_list_free (mr->deferred);
 	r_list_free (mr->files);
 	r_list_free (mr->prefiles);
 	free (mr->patchfile);
@@ -937,6 +940,30 @@ static int main_radare2_repl(int argc, const char **argv) {
 
 R_API int r_main_radare2(int argc, const char **argv) {
 	return main_radare2 (argc, argv, true);
+}
+
+static bool eval_known(RCore *r, const char *kv) {
+	char *key = r_str_ndup (kv, strchr (kv, '=') - kv);
+	r_str_trim (key);
+	const bool known = r_config_node_get (r->config, key);
+	free (key);
+	return known;
+}
+
+// set the -e keys that plugins registered; a key still unknown is reported once and dropped
+static void eval_deferred(RCore *r, RMainRadare2 *mr) {
+	RListIter *iter;
+	char *kv;
+	r_list_foreach (mr->deferred, iter, kv) {
+		const bool known = eval_known (r, kv);
+		char *res = r_config_eval (r->config, kv, false, NULL);
+		r_cons_print (r->cons, res);
+		free (res);
+		if (!known) {
+			r_list_delete_data (mr->evals, kv);
+		}
+	}
+	r_list_purge (mr->deferred);
 }
 
 static int main_radare2(int argc, const char **argv, bool standalone) {
@@ -1166,11 +1193,17 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 					r_core_cmd0 (r, "eq");
 				} else {
 					if (strchr (opt.arg, '=')) {
-						// TODO: i think r_config_eval must disapear
-						char *res = r_config_eval (r->config, opt.arg, false, NULL);
-						r_cons_print (r->cons, res);
-						free (res);
-						r_list_append (mr.evals, (void *)strdup (opt.arg));
+						char *kv = strdup (opt.arg);
+						r_list_append (mr.evals, kv);
+						if (eval_known (r, kv)) {
+							// TODO: i think r_config_eval must disapear
+							char *res = r_config_eval (r->config, kv, false, NULL);
+							r_cons_print (r->cons, res);
+							free (res);
+						} else {
+							// plugins may register it: eval_deferred sets it once they load
+							r_list_append (mr.deferred, kv);
+						}
 					} else {
 						R_LOG_ERROR ("Needed -e key=value");
 					}
@@ -1483,6 +1516,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 	ret = run_commands (r, NULL, mr.prefiles, false, mr.do_analysis);
 	r_list_free (mr.prefiles);
 	mr.prefiles = NULL;
+	eval_deferred (r, &mr);
 
 	r_bin_force_plugin (r->bin, mr.forcebin);
 
