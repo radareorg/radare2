@@ -4,6 +4,7 @@
  * (gnu/sh-dis.c) by matching operands against the same sh_table used for
  * decoding, so both directions can never disagree about the ISA. */
 
+#include <errno.h>
 #include "gnu/sh-opc.h"
 
 static bool SH_IS_DIGIT(char c) {
@@ -51,9 +52,14 @@ typedef struct {
 } ShOperand;
 
 static bool sh_parse_number(const char *s, st64 *num) {
+	/* standard SH syntax writes immediates as #imm */
+	if (s && *s == '#') {
+		s++;
+	}
 	if (R_STR_ISEMPTY (s)) {
 		return false;
 	}
+	errno = 0;
 	/* 64-bit hex (branch targets) wraps around: parse as unsigned */
 	const char *p = s;
 	bool neg = false;
@@ -64,14 +70,14 @@ static bool sh_parse_number(const char *s, st64 *num) {
 	char *end = NULL;
 	if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) {
 		ut64 v = strtoull (p, &end, 16);
-		if (end == p || (end && *end)) {
+		if (end == p || (end && *end) || errno == ERANGE) {
 			return false;
 		}
 		*num = neg? -(st64)v: (st64)v;
 		return true;
 	}
 	st64 v = (st64)strtoll (s, &end, 0);
-	if (end == s || (end && *end)) {
+	if (end == s || (end && *end) || errno == ERANGE) {
 		return false;
 	}
 	*num = v;
@@ -108,6 +114,8 @@ static bool sh_parse_paren(const char *s, ShOperand *op) {
 	first[l1] = 0;
 	memcpy (second, comma + 1, l2);
 	second[l2] = 0;
+	r_str_trim (first);
+	r_str_trim (second);
 	bool second_gbr = !strcmp (second, "gbr");
 	bool second_pc = !strcmp (second, "pc");
 	if (second_gbr) {
@@ -286,7 +294,10 @@ static bool sh_parse_operand(const char *s, ShOperand *op) {
 static int sh_parse_operands(char *ops, ShOperand *out, int maxout) {
 	int n = 0;
 	char *p = ops;
-	while (*p && n < maxout) {
+	while (*p) {
+		if (n >= maxout) {
+			return -1;
+		}
 		while (*p == ' ') {
 			p++;
 		}
@@ -314,6 +325,16 @@ static int sh_parse_operands(char *ops, ShOperand *out, int maxout) {
 		}
 		n++;
 		p = more? q + 1: q;
+		if (more) {
+			/* a trailing comma leaves an operand missing */
+			char *rest = p;
+			while (*rest == ' ') {
+				rest++;
+			}
+			if (!*rest) {
+				return -1;
+			}
+		}
 	}
 	return n;
 }
@@ -459,8 +480,11 @@ static bool sh_arg_match(sh_arg_type a, const ShOperand *o, int *rn, int *rm, in
 			break;
 		case F_REG_N:
 		case F_REG_M:
-		case FD_REG_N:
 			ok = o->kind == SH_OP_FREG;
+			break;
+		case FD_REG_N:
+			/* fabs, fneg, fsqrt, float and ftrc take frN or drN (even) */
+			ok = o->kind == SH_OP_FREG || o->kind == SH_OP_DREG;
 			break;
 		case D_REG_N:
 		case D_REG_M:
@@ -490,7 +514,9 @@ static bool sh_arg_match(sh_arg_type a, const ShOperand *o, int *rn, int *rm, in
 	return false;
 }
 
-static bool sh_imm_fits(st64 imm, int shift, int bits) {
+/* Displacements are unsigned fields: a negative value never fits. Only
+ * 8 bit immediates (mov #-1, r0) also accept the sign-extended form. */
+static bool sh_imm_fits(st64 imm, int shift, int bits, bool is_signed) {
 	if (imm & ((1 << shift) - 1)) {
 		return false;
 	}
@@ -498,12 +524,7 @@ static bool sh_imm_fits(st64 imm, int shift, int bits) {
 	if (v >= 0 && v < (1LL << bits)) {
 		return true;
 	}
-	/* immediates are also accepted in sign-extended form (mov #-1, r0) */
-	if (shift == 0) {
-		st64 s = (st8)(v & 0xff);
-		return bits == 8 && imm == s;
-	}
-	return false;
+	return is_signed && shift == 0 && bits == 8 && v >= -128 && v < 0;
 }
 
 static bool sh_branch_disp(st64 target, ut64 addr, int bits, ut32 *out) {
@@ -521,7 +542,7 @@ static bool sh_branch_disp(st64 target, ut64 addr, int bits, ut32 *out) {
 
 /* place the extracted fields into the 4 nibbles of one table entry */
 static bool sh_encode_entry(const sh_opcode_info *e, int rn, int rm, int rb,
-		st64 imm, ut64 addr, ut16 *word) {
+		st64 imm, bool imm_signed, ut64 addr, ut16 *word) {
 	ut8 nib[4] = {0};
 	int n;
 	for (n = 0; n < 4; n++) {
@@ -567,26 +588,26 @@ static bool sh_encode_entry(const sh_opcode_info *e, int rn, int rm, int rb,
 			break;
 		case IMM_4:
 		case DISP_4:
-			if (!sh_imm_fits (imm, 0, 4)) {
+			if (!sh_imm_fits (imm, 0, 4, false)) {
 				return false;
 			}
 			nib[n] = imm & 0xf;
 			break;
 		case IMM_4BY2:
-			if (!sh_imm_fits (imm, 1, 4)) {
+			if (!sh_imm_fits (imm, 1, 4, false)) {
 				return false;
 			}
 			nib[n] = (imm >> 1) & 0xf;
 			break;
 		case IMM_4BY4:
-			if (!sh_imm_fits (imm, 2, 4)) {
+			if (!sh_imm_fits (imm, 2, 4, false)) {
 				return false;
 			}
 			nib[n] = (imm >> 2) & 0xf;
 			break;
 		case IMM_8:
 		case DISP_8:
-			if (!sh_imm_fits (imm, 0, 8)) {
+			if (!sh_imm_fits (imm, 0, 8, imm_signed)) {
 				return false;
 			}
 			nib[n] = (imm >> 4) & 0xf;
@@ -595,7 +616,7 @@ static bool sh_encode_entry(const sh_opcode_info *e, int rn, int rm, int rb,
 			break;
 		case IMM_8BY2:
 		case PCRELIMM_8BY2:
-			if (!sh_imm_fits (imm, 1, 8)) {
+			if (!sh_imm_fits (imm, 1, 8, false)) {
 				return false;
 			}
 			nib[n] = (imm >> 5) & 0xf;
@@ -604,7 +625,7 @@ static bool sh_encode_entry(const sh_opcode_info *e, int rn, int rm, int rb,
 			break;
 		case IMM_8BY4:
 		case PCRELIMM_8BY4:
-			if (!sh_imm_fits (imm, 2, 8)) {
+			if (!sh_imm_fits (imm, 2, 8, false)) {
 				return false;
 			}
 			nib[n] = (imm >> 6) & 0xf;
@@ -685,8 +706,12 @@ static int shass(const char *str, ut64 addr, ut16 *word) {
 		int rn = -1, rm = -1, rb = -1;
 		st64 imm = 0;
 		bool ok = true;
+		bool imm_signed = false;
 		int i;
 		for (i = 0; i < nargs; i++) {
+			/* only a real immediate operand may be negative; the
+			 * disp fields of @(disp,...) share the nibble type */
+			imm_signed |= e->arg[i] == A_IMM;
 			if (!sh_arg_match (e->arg[i], &args[i], &rn, &rm, &rb, &imm)) {
 				ok = false;
 				break;
@@ -695,7 +720,7 @@ static int shass(const char *str, ut64 addr, ut16 *word) {
 		if (!ok) {
 			continue;
 		}
-		if (sh_encode_entry (e, rn, rm, rb, imm, addr, word)) {
+		if (sh_encode_entry (e, rn, rm, rb, imm, imm_signed, addr, word)) {
 			return 2;
 		}
 	}
