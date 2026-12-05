@@ -31,6 +31,27 @@ ad "call_indirect 1 0" 110100
 ad "get_local 300" 20ac02
 ad "f32.const 1.500000" 430000c03f
 ad "ref.null funcref" d070
+ad "ref.null externref" d06f
+ad "ref.null anyref" d06e
+ad "ref.null eqref" d06d
+ad "ref.null i31ref" d06c
+ad "ref.null structref" d06b
+ad "ref.null arrayref" d06a
+ad "ref.null noneref" d071
+ad "ref.null nofuncref" d073
+ad "ref.null noexternref" d072
+ad "ref.null exnref" d069
+ad "ref.null noexnref" d074
+ad "ref.null 0" d000
+ad "ref.null 10" d00a
+ad "ref.null 200" d0c801
+ad "ref.null 100000" d0a08d06
+d "ref.null ?" d064
+ad "block (type 0)" 0200
+ad "loop (type 3)" 0303
+ad "if (type 200)" 04c801
+ad "try (type 5)" 0605
+d "block (result ?)" 02ff7f
 d "v128.load o:4 a:2^1" fd000401
 d "i16x8.load8x8_s o:4 a:2^1" fd010401
 d "i16x8.load8x8_u o:4 a:2^1" fd020401

@@ -531,6 +531,45 @@ static bool wasm_next_index(const char **p, ut8 *buf, int *len, int buf_len) {
 	return wasm_next_num (p, &v) && v >= 0 && v <= UT32_MAX && wasm_put_uleb (buf, len, buf_len, v);
 }
 
+static const struct {
+	const char *name;
+	ut8 code;
+} wasm_heaptypes[] = {
+	{ "funcref", 0x70 }, { "externref", 0x6f }, { "anyref", 0x6e }, { "eqref", 0x6d },
+	{ "i31ref", 0x6c }, { "structref", 0x6b }, { "arrayref", 0x6a }, { "noneref", 0x71 },
+	{ "nofuncref", 0x73 }, { "noexternref", 0x72 }, { "exnref", 0x69 }, { "noexnref", 0x74 },
+	{ NULL, 0 }
+};
+
+static const char *wasm_heaptype_name(ut8 code) {
+	int i;
+	for (i = 0; wasm_heaptypes[i].name; i++) {
+		if (wasm_heaptypes[i].code == code) {
+			return wasm_heaptypes[i].name;
+		}
+	}
+	return NULL;
+}
+
+// type indices are encoded as a non-negative s33
+static bool wasm_put_type_index(ut8 *buf, int *len, int buf_len, st64 v) {
+	if (v < 0 || v > UT32_MAX) {
+		return false;
+	}
+	for (;;) {
+		ut8 b = v & 0x7f;
+		v >>= 7;
+		const bool last = !v && !(b & 0x40);
+		if (*len >= buf_len) {
+			return false;
+		}
+		buf[(*len)++] = last? b: (b | 0x80);
+		if (last) {
+			return true;
+		}
+	}
+}
+
 static bool wasm_next_blocktype(const char **p, ut8 *buf, int *len, int buf_len) {
 	const char *names[] = { "i32", "i64", "f32", "f64", "v128", NULL };
 	const ut8 types[] = {
@@ -541,6 +580,23 @@ static bool wasm_next_blocktype(const char **p, ut8 *buf, int *len, int buf_len)
 	ut8 type = R_BIN_WASM_VALUETYPE_VOID;
 	if (*s) {
 		int i;
+		if (r_str_startswith (s, "(type ")) {
+			const char *q = r_str_trim_head_ro (s + strlen ("(type "));
+			char *end = NULL;
+			if (!isdigit ((ut8)*q)) {
+				return false;
+			}
+			const ut64 idx = strtoull (q, &end, 0);
+			if (end == q || *end != ')' || idx > UT32_MAX) {
+				return false;
+			}
+			q = end;
+			if (!wasm_put_type_index (buf, len, buf_len, (st64)idx)) {
+				return false;
+			}
+			*p = q + 1;
+			return true;
+		}
 		if (!r_str_startswith (s, "(result ")) {
 			return false;
 		}
@@ -695,17 +751,22 @@ static int wasm_asm_imm(int id, const char *args, ut8 *buf, int len, int buf_len
 	case WASM_OP_REFNULL:
 		{
 			const char *s = r_str_trim_head_ro (p);
-			if (len >= buf_len) {
-				return -1;
+			int i;
+			for (i = 0; wasm_heaptypes[i].name; i++) {
+				const size_t n = strlen (wasm_heaptypes[i].name);
+				if (!strncmp (s, wasm_heaptypes[i].name, n) && (!s[n] || isspace ((ut8)s[n]))) {
+					if (len >= buf_len) {
+						return -1;
+					}
+					buf[len++] = wasm_heaptypes[i].code;
+					p = s + n;
+					break;
+				}
 			}
-			if (r_str_startswith (s, "funcref")) {
-				buf[len++] = 0x70;
-				p = s + strlen ("funcref");
-			} else if (r_str_startswith (s, "externref")) {
-				buf[len++] = 0x6f;
-				p = s + strlen ("externref");
-			} else {
-				return -1;
+			if (!wasm_heaptypes[i].name) {
+				if (!wasm_next_num (&p, &v) || !wasm_put_type_index (buf, &len, buf_len, v)) {
+					return -1;
+				}
 			}
 		}
 		break;
@@ -912,8 +973,8 @@ R_IPI int wasm_dis(WasmOp *op, const ut8 *buf, int buf_len, bool txt) {
 		case WASM_OP_IF:
 		case WASM_OP_TRY:
 			{
-				st32 val = 0;
-				size_t n = read_i32_leb128 (buf + 1, buf + buf_len, &val);
+				st64 val = 0;
+				size_t n = read_i64_leb128 (buf + 1, buf + buf_len, &val);
 				if (!(n > 0 && n < buf_len)) {
 					goto err;
 				}
@@ -939,7 +1000,11 @@ R_IPI int wasm_dis(WasmOp *op, const ut8 *buf, int buf_len, bool txt) {
 						op->txt = r_str_newf ("%s (result v128)", opdef->txt);
 						break;
 					default:
-						op->txt = r_str_newf ("%s (result ?)", opdef->txt);
+						if (val >= 0) {
+							op->txt = r_str_newf ("%s (type %"PFMT64d")", opdef->txt, val);
+						} else {
+							op->txt = r_str_newf ("%s (result ?)", opdef->txt);
+						}
 						break;
 					}
 				}
@@ -1036,15 +1101,22 @@ R_IPI int wasm_dis(WasmOp *op, const ut8 *buf, int buf_len, bool txt) {
 			break;
 		case WASM_OP_REFNULL:
 			{
-				if (op->len + 1 > buf_len) {
+				st64 ht = 0;
+				size_t n = read_i64_leb128 (buf + 1, buf + buf_len, &ht);
+				if (!(n > 0 && n < (size_t)buf_len)) {
 					goto err;
 				}
-				ut8 heaptype = buf[1];
 				if (txt && opdef->txt) {
-					const char *ht = (heaptype == 0x70)? "funcref": (heaptype == 0x6f)? "externref": "ref";
-					op->txt = r_str_newf ("%s %s", opdef->txt, ht);
+					const char *name = (ht < 0 && ht >= -128)? wasm_heaptype_name ((ut8)(ht & 0x7f)): NULL;
+					if (name) {
+						op->txt = r_str_newf ("%s %s", opdef->txt, name);
+					} else if (ht >= 0) {
+						op->txt = r_str_newf ("%s %"PFMT64d, opdef->txt, ht);
+					} else {
+						op->txt = r_str_newf ("%s ?", opdef->txt);
+					}
 				}
-				op->len += 1;
+				op->len += n;
 			}
 			break;
 		case WASM_OP_SELECTT:
