@@ -257,6 +257,7 @@ static bool parse_uid_node(RBPlist *bplist, const char **bnode, ut8 size) {
 	pj_n (bplist->pj, intval);
 	return true;
 }
+
 static bool parse_bin_node(RBPlist *bplist, const char** object) {
 	PJ *pj = bplist->pj;
 	ut64 poffset_table = (uint64_t)(uintptr_t)bplist->offset_table;
