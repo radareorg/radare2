@@ -235,6 +235,7 @@ typedef struct {
 	RVecPrjMod mods;
 	RVecPrjMap *maps;
 	bool run_cmds;
+	bool sandbox;
 } RPrjCursor;
 
 typedef struct {
