@@ -1438,7 +1438,7 @@ R_IPI int wasm_dis(WasmOp *op, const ut8 *buf, int buf_len, bool txt) {
 		ut32 simdop;
 		op->type = WASM_TYPE_OP_SIMD;
 		size_t simdop_size = read_u32_leb128 (buf + 1, buf + buf_len, &simdop);
-		if (simdop_size > buf_len) {
+		if (!simdop_size) {
 			goto err;
 		}
 		op->len = 1 + simdop_size;
@@ -1632,7 +1632,7 @@ R_IPI int wasm_dis(WasmOp *op, const ut8 *buf, int buf_len, bool txt) {
 		case WASM_OP_V128CONST:
 		case WASM_OP_V8X16SHUFFLE:
 			{
-				if (buf_len < 18) {
+				if (1 + simdop_size + 16 > buf_len) {
 					goto err;
 				}
 				op->len += 16;
@@ -1666,7 +1666,7 @@ R_IPI int wasm_dis(WasmOp *op, const ut8 *buf, int buf_len, bool txt) {
 		case WASM_OP_F64X2EXTRACTLANE:
 		case WASM_OP_F64X2REPLACELANE:
 			{
-				if (buf_len < 3) {
+				if (1 + simdop_size >= buf_len) {
 					goto err;
 				}
 				unsigned char lane = buf[1 + simdop_size];

@@ -20,6 +20,37 @@ EOF
 EXPECT_ERR=
 RUN
 
+NAME=wasm rejects SIMD subopcodes outside the opcode table
+FILE=hex://fdfb01fd8002
+ARGS=-a wasm
+CMDS=pi 2
+EXPECT=<<EOF
+f32x4.convert_i32x4_u
+invalid
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=wasm rejects SIMD v128.const past the end after a long subopcode
+FILE=hex://fd8c80808000000102030405060708090a0b0c
+ARGS=-a wasm
+CMDS=pi 1
+EXPECT=<<EOF
+invalid
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=wasm rejects SIMD lane index past the end after a long subopcode
+FILE=hex://fd9580808000
+ARGS=-a wasm
+CMDS=pi 1
+EXPECT=<<EOF
+invalid
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=wasm gc recursive types and initializer immediates
 FILE=hex://0061736d010000000110024e025e770160016300005f0164010003020101060c027f00410b0b630000d0000b070501016600000a040102000b
 CMDS=<<EOF
