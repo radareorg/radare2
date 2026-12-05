@@ -1429,14 +1429,14 @@ ad "btr dword [r8 + r9*2 - 0x20], r10d" 470fb35448e0
 ad "btc qword [rip + 0x10], 0x3f" 480fba3d100000003f
 ad "andn eax, ebx, ecx" c4e260f2c1
 ad "bextr eax, ebx, ecx" c4e270f7c3
-a "blsi eax, ebx" c4e27af3db
-a "blsmsk eax, ebx" c4e27af3d3
-a "blsr eax, ebx" c4e27af3cb
-a "andn rax, rbx, rcx" c4e260f2c1
-a "bextr rax, rbx, rcx" c4e270f7c3
-a "blsi rax, rbx" c4e27af3db
-a "blsmsk rax, rbx" c4e27af3d3
-a "blsr rax, rbx" c4e27af3cb
+ad "blsi eax, ebx" c4e278f3db
+ad "blsmsk eax, ebx" c4e278f3d3
+ad "blsr eax, ebx" c4e278f3cb
+ad "andn rax, rbx, rcx" c4e2e0f2c1
+ad "bextr rax, rbx, rcx" c4e2f0f7c3
+ad "blsi rax, rbx" c4e2f8f3db
+ad "blsmsk rax, rbx" c4e2f8f3d3
+ad "blsr rax, rbx" c4e2f8f3cb
 ad "cdqe" 4898
 ad "cwde" 98
 ad "cqo" 4899
@@ -1478,3 +1478,11 @@ ad "fsubp st(2)" deea
 ad "fdivrp st(1)" def1
 ad "fdivp st(2)" defa
 ad "ffreep st(2)" dfc2
+a "shld rax, rbx, 4" 480fa4d804
+a "shrd rax, rbx, cl" 480fadd8
+a "shld r9, r10, 1" 4d0fa4d101
+a "movbe rax, [rbx]" 480f38f003
+a "movbe [r8], r9d" 450f38f108
+a "cmpxchg16b [rax]" 480fc708
+a "adcx rax, rbx" 66480f38f6c3
+a "adox r9, [rax]" f34c0f38f608
