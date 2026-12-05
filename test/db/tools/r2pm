@@ -664,6 +664,7 @@ rmrf r2pm-deps-r2r
 %R2_LOG_LEVEL=1
 r2pm -qi depapp
 r2pm -qi depapp
+r2pm -qci depapp
 r2pm -qi depbroken
 r2pm -ql
 rmrf r2pm-deps-r2r
@@ -672,12 +673,43 @@ EXPECT=<<EOF
 install-depok-0
 install-depapp-0
 install-depapp-0
+install-depapp-0
 install-depfail-0
 depapp
 depok
 EOF
 EXPECT_ERR=<<EOF
 ERROR: Cannot install depfail, required by depbroken
+EOF
+RUN
+
+NAME=r2pm checks package versions before rebuilding dependencies
+REQUIRE=unix
+FILE=malloc://512
+CMDS=<<EOF
+rmrf r2pm-deps-version-r2r
+%R2PM_DBDIR=scripts/r2pm/radare2-pm/db
+%R2PM_GITDIR=r2pm-deps-version-r2r/git
+%XDG_DATA_HOME=r2pm-deps-version-r2r/data
+%R2PM_OFFLINE=1
+%R2_LOG_LEVEL=1
+r2pm -qi depversion
+r2pm -qci depversion
+r2pm -qi depversionfail
+?vi
+r2pm -ql
+rmrf r2pm-deps-version-r2r
+EOF
+EXPECT=<<EOF
+install-depok-0
+install-depversion
+install-depversion
+1
+depok
+depversion
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot satisfy depok>1.10, required by depversionfail (installed: 1.10.0, available: 1.10.0)
 EOF
 RUN
 
