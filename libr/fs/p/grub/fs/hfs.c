@@ -80,6 +80,9 @@ R_PACKED(
 		grub_uint8_t unused[76];
 	});
 
+/* Index levels to descend before giving up on a looping tree.  */
+#define GRUB_HFS_MAX_TREE_DEPTH 16
+
 /* The state of a mounted HFS filesystem.  */
 struct grub_hfs_data {
 	struct grub_hfs_sblock sblock;
@@ -91,6 +94,8 @@ struct grub_hfs_data {
 	int ext_size;
 	int cat_root;
 	int cat_size;
+	grub_uint32_t ext_nodes;
+	grub_uint32_t cat_nodes;
 	int blksz;
 	int log2_blksz;
 	int rootdir;
@@ -174,6 +179,7 @@ grub_hfs_block(struct grub_hfs_data *data, grub_hfs_datarecord_t dat, int file, 
 	}
 
 	int tree = 0;
+	int lastpos = -1;
 	static int cache_file = 0;
 	static int cache_pos = 0;
 	static grub_hfs_datarecord_t cache_dr;
@@ -214,9 +220,20 @@ grub_hfs_block(struct grub_hfs_data *data, grub_hfs_datarecord_t dat, int file, 
 		}
 
 		/* Lookup the block in the extent overflow file.  */
+		if (tree && pos <= lastpos) {
+			/* The overflow extents did not cover any new block.  */
+			grub_error (GRUB_ERR_BAD_FS, "HFS extent overflow does not advance");
+			return 0;
+		}
+		lastpos = pos;
 		key.first_block = grub_cpu_to_be16 (pos);
 		tree = 1;
-		grub_hfs_find_node (data, (char *)&key, data->ext_root, 1, (char *)&dr, sizeof (dr), depth);
+		if (!grub_hfs_find_node (data, (char *)&key, data->ext_root, 1, (char *)&dr, sizeof (dr), depth)) {
+			if (!grub_errno) {
+				grub_error (GRUB_ERR_READ_ERROR, "no block found for file id 0x%x and block offset 0x%x", file, block);
+			}
+			return 0;
+		}
 		if (grub_errno) {
 			return 0;
 		}
@@ -334,6 +351,7 @@ grub_hfs_mount(grub_disk_t disk) {
 	}
 	data->ext_root = grub_be_to_cpu32 (treehead.head.root_node);
 	data->ext_size = grub_be_to_cpu16 (treehead.head.node_size);
+	data->ext_nodes = grub_be_to_cpu32 (treehead.head.nodes);
 
 	/* Lookup the root node of the catalog tree.  */
 	first_block = ((grub_be_to_cpu16 (data->sblock.catalog_recs[0].first_block) * GRUB_HFS_BLKS) + grub_be_to_cpu16 (data->sblock.first_block));
@@ -342,6 +360,7 @@ grub_hfs_mount(grub_disk_t disk) {
 	}
 	data->cat_root = grub_be_to_cpu32 (treehead.head.root_node);
 	data->cat_size = grub_be_to_cpu16 (treehead.head.node_size);
+	data->cat_nodes = grub_be_to_cpu32 (treehead.head.nodes);
 
 	/* Lookup the root directory node in the catalog tree using the
 	volume name.  */
@@ -430,6 +449,8 @@ grub_hfs_iterate_records(struct grub_hfs_data *data, int type, int idx, int this
 		char rawnode[512];
 		grub_uint16_t offsets[256];
 	} node;
+	/* A sibling chain cannot visit more nodes than the tree has, stop on cycles.  */
+	st64 left = type == 0? data->cat_nodes: data->ext_nodes;
 
 	do {
 		struct grub_hfs_extent *dat = (struct grub_hfs_extent *) (type == 0
@@ -493,7 +514,7 @@ grub_hfs_iterate_records(struct grub_hfs_data *data, int type, int idx, int this
 		}
 
 		idx = grub_be_to_cpu32 (node.node.next);
-	} while (idx && this);
+	} while (idx && this && --left > 0);
 
 	return 0;
 }
@@ -560,6 +581,7 @@ static int grub_hfs_find_node(struct grub_hfs_data *data, char *key, grub_uint32
 	c.datalen = datalen;
 	c.isleaf = 0;
 	c.done = 0;
+	int level = 0;
 	do {
 		c.found = -1;
 		if (grub_hfs_iterate_records (data, type, idx, 0, grub_hfs_find_node_node_found, &c, depth)) {
@@ -569,7 +591,11 @@ static int grub_hfs_find_node(struct grub_hfs_data *data, char *key, grub_uint32
 			return 0;
 		}
 		idx = c.found;
-	} while (!c.isleaf);
+	} while (!c.isleaf && ++level < GRUB_HFS_MAX_TREE_DEPTH);
+	if (!c.isleaf) {
+		grub_error (GRUB_ERR_BAD_FS, "HFS B-tree too deep");
+		return 0;
+	}
 
 	return c.done;
 }
@@ -638,6 +664,7 @@ grub_hfs_iterate_dir(struct grub_hfs_data *data, grub_uint32_t root_idx, unsigne
 	c.closure = closure;
 	c.isleaf = 0;
 	c.next = 0;
+	int level = 0;
 	do {
 		c.found = -1;
 
@@ -650,7 +677,10 @@ grub_hfs_iterate_dir(struct grub_hfs_data *data, grub_uint32_t root_idx, unsigne
 		}
 
 		root_idx = c.found;
-	} while (!c.isleaf);
+	} while (!c.isleaf && ++level < GRUB_HFS_MAX_TREE_DEPTH);
+	if (!c.isleaf) {
+		return grub_error (GRUB_ERR_BAD_FS, "catalog tree too deep");
+	}
 
 	/* If there was a matching record in this leaf node, continue the
 	iteration until the last record was found.  */
