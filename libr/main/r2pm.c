@@ -17,6 +17,7 @@
 #define R2PM_BUNINSTALL_WINDOWS "\nR2PM_BUNINSTALL_WINDOWS() {\n"
 #define R2PM_UNINSTALL_R2 "\nR2PM_UNINSTALL_R2() {\n"
 #define R2PM_VERSION_MAP "\nR2PM_VERSION_MAP"
+#define R2PM_PKG_VERSION "\nR2PM_PKG_VERSION "
 
 #if defined(__ANDROID__)
 #define R2PM_OS "android"
@@ -46,7 +47,7 @@ static const char *helpmsg =
 	" -a [repository]   add or -delete external repository\n"
 	" -b                install only binary packages; fail if unavailable (requires -i)\n"
 	" -c <pkgname>      clear cached sources for the given package (see -cp)\n"
-	" -ci <pkgname>     clean + install\n"
+	" -ci <pkgname>     clean named packages and install\n"
 	" -cp               clean the user's home plugin directory\n"
 	" -d,doc <pkgname>  show documentation and source for given package\n"
 	" -e <pkgname>      edit using $EDITOR the given package script\n"
@@ -260,7 +261,7 @@ typedef enum {
 	TT_CODEBLOCK,
 } R2pmTokenType;
 
-static void r2pm_register(const char *pkg, bool g, bool binary) {
+static void r2pm_register(const char *pkg, bool g, bool binary, const char *version, const char *source) {
 	char *pkgdir = r2pm_pkgdir ();
 	r_sys_mkdirp (pkgdir);
 	char *f = r_str_newf ("%s/%s", pkgdir, pkg);
@@ -269,6 +270,12 @@ static void r2pm_register(const char *pkg, bool g, bool binary) {
 		RStrBuf *sb = r_strbuf_new ("");
 		r_strbuf_appendf (sb, "Global: %s\n", r_str_bool (g));
 		r_strbuf_appendf (sb, "Binary: %s\n", r_str_bool (binary));
+		if (version) {
+			r_strbuf_appendf (sb, "Version: %s\n", version);
+		}
+		if (source) {
+			r_strbuf_appendf (sb, "Source: %s\n", source);
+		}
 		char *s = r_time_secs_tostring (r_time_today ());
 		r_strbuf_appendf (sb, "InstallationDate: %s\n", s);
 		free (s);
@@ -1453,19 +1460,228 @@ static int r2pm_install_binary_pkg(const char *pkg, bool global) {
 		r_sys_setenv ("R2PM_VERSION", package_version);
 		free (package_version);
 	}
+	// Only recipes with explicit release information can certify a package version.
+	char *installed_version = strstr (data, R2PM_VERSION_MAP)? r_sys_getenv ("R2PM_VERSION"): NULL;
 	free (data);
 	int res = r2pm_run_binary_script (script);
 	r_sys_setenv ("R2PM_VERSION", version);
 	free (version);
 	if (res) {
 		R_LOG_ERROR ("Binary install failed for '%s'; re-run without -b to build from source", pkg);
-		return 1;
+	} else {
+		r2pm_register (pkg, global, true, installed_version, NULL);
 	}
-	r2pm_register (pkg, global, true);
-	return 0;
+	free (installed_version);
+	return res? 1: 0;
 }
 
-static int r2pm_install_pkg(const char *pkg, bool clean, bool global, bool binary) {
+typedef struct r2pm_install_frame_t {
+	const char *package;
+	const struct r2pm_install_frame_t *parent;
+} R2PmInstallFrame;
+
+static int r2pm_install_pkg(const char *pkg, bool global, bool binary, const R2PmInstallFrame *parent);
+
+static bool r2pm_version_parse(const char *str, ut32 version[3]) {
+	if (R_STR_ISEMPTY (str)) {
+		return false;
+	}
+	const char *p = str + (*str == 'v');
+	size_t i;
+	for (i = 0; i < 3; i++) {
+		if (*p < '0' || *p > '9') {
+			return false;
+		}
+		ut64 value = 0;
+		do {
+			value = value * 10 + (*p++ - '0');
+			if (value > UT32_MAX) {
+				return false;
+			}
+		} while (*p >= '0' && *p <= '9');
+		version[i] = value;
+		if (!*p) {
+			return true;
+		}
+		if (*p++ != '.') {
+			return false;
+		}
+	}
+	return false;
+}
+
+static bool r2pm_date_valid(const char *date) {
+	if (!date || strlen (date) != 10 || date[4] != '-' || date[7] != '-'
+			|| strspn (date, "0123456789") != 4
+			|| strspn (date + 5, "0123456789") != 2
+			|| strspn (date + 8, "0123456789") != 2) {
+		return false;
+	}
+	const int year = atoi (date);
+	const int month = atoi (date + 5);
+	const int day = atoi (date + 8);
+	static const int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+	const bool leap = !(year % 4) && (year % 100 || !(year % 400));
+	return year && month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1] + (month == 2 && leap);
+}
+
+static const char *r2pm_source_date(const char *source) {
+	const char *space = source? strchr (source, ' '): NULL;
+	return space? space + 1: NULL;
+}
+
+static char *r2pm_source_stamp(const char *pkg) {
+	char *gitdir = r2pm_gitdir ();
+	char *dir = r_file_new (gitdir, pkg, NULL);
+	free (gitdir);
+	char *gitmeta = r_file_new (dir, ".git", NULL);
+	const bool git = r_file_is_directory (gitmeta) || r_file_is_regular (gitmeta);
+	free (gitmeta);
+	char *escaped = git? r_str_escape_sh (dir): NULL;
+	free (dir);
+	char *source = escaped? r_sys_cmd_strf ("git -C \"%s\" log -1 --format=\"%%H %%cs\" --", escaped): NULL;
+	free (escaped);
+	if (source) {
+		r_str_trim (source);
+		const char *date = r2pm_source_date (source);
+		const size_t length = date? date - source - 1: 0;
+		if ((length == 40 || length == 64) && strspn (source, "0123456789abcdef") == length && r2pm_date_valid (date)) {
+			return source;
+		}
+	}
+	free (source);
+	return NULL;
+}
+
+static void r2pm_register_source(const char *pkg, bool global) {
+	char *version = r2pm_get (pkg, R2PM_PKG_VERSION, TT_VALUE);
+	ut32 parsed[3] = {0};
+	char *source = r2pm_source_stamp (pkg);
+	r2pm_register (pkg, global, false, r2pm_version_parse (version, parsed)? version: NULL, source);
+	free (source);
+	free (version);
+}
+
+typedef struct {
+	char op;
+	bool equal;
+	bool date;
+	bool latest;
+	const char *value;
+	ut32 version[3];
+} R2PmRequirement;
+
+static bool r2pm_requirement_parse(R2PmRequirement *req, const char *op) {
+	req->op = *op++;
+	req->equal = req->op == '=' || *op == '=';
+	req->value = op + (req->op != '=' && *op == '=');
+	req->latest = !strcmp (req->value, "latest");
+	req->date = r2pm_date_valid (req->value);
+	return req->latest? req->op == '=': req->date || r2pm_version_parse (req->value, req->version);
+}
+
+static bool r2pm_order_matches(const R2PmRequirement *req, int cmp) {
+	if (!cmp) {
+		return req->equal;
+	}
+	return (req->op == '<' && cmp < 0) || (req->op == '>' && cmp > 0);
+}
+
+static bool r2pm_requirement_matches(const R2PmRequirement *req, const char *value) {
+	if (req->date) {
+		return r2pm_date_valid (value) && r2pm_order_matches (req, strcmp (value, req->value));
+	}
+	ut32 version[3] = {0};
+	if (!r2pm_version_parse (value, version)) {
+		return false;
+	}
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (version); i++) {
+		if (version[i] != req->version[i]) {
+			return r2pm_order_matches (req, version[i] < req->version[i]? -1: 1);
+		}
+	}
+	return req->equal;
+}
+
+static bool r2pm_install_dep(const char *spec, const char *pkgdir, bool global, const R2PmInstallFrame *frame) {
+	const char *op = strpbrk (spec, "=<>");
+	R2PmRequirement req = {0};
+	if (op && (op == spec || !r2pm_requirement_parse (&req, op))) {
+		R_LOG_ERROR ("Invalid dependency '%s' in %s", spec, frame->package);
+		return false;
+	}
+	char *name = op? r_str_ndup (spec, op - spec): NULL;
+	if (op && !name) {
+		return false;
+	}
+	const char *dep = name? name: spec;
+	char *path = r_file_new (pkgdir, dep, NULL);
+	bool reuse = !op && r_file_exists (path);
+	char *installed = NULL;
+	char *candidate = NULL;
+	char *record = op? r_file_slurp (path, NULL): NULL;
+	free (path);
+	if (record && (!global || r_str_startswith (record, "Global: true\n"))) {
+		installed = r2pm_parse (record, (req.date || req.latest)? "\nSource: ": "\nVersion: ", TT_VALUE);
+		reuse = !req.latest && r2pm_requirement_matches (&req, req.date? r2pm_source_date (installed): installed);
+	}
+	free (record);
+	bool ok = reuse;
+	if (reuse) {
+		goto beach;
+	}
+	if (op && !req.date && !req.latest) {
+		candidate = r2pm_get (dep, R2PM_PKG_VERSION, TT_VALUE);
+		if (!r2pm_requirement_matches (&req, candidate)) {
+			goto incompatible;
+		}
+	}
+	const R2PmInstallFrame *ancestor;
+	for (ancestor = frame; ancestor; ancestor = ancestor->parent) {
+		if (!strcmp (ancestor->package, dep)) {
+			R_LOG_ERROR ("Dependency cycle through '%s'", dep);
+			goto beach;
+		}
+	}
+	if (r2pm_clone (dep) != 0) {
+		goto failed;
+	}
+	if (req.latest || req.date) {
+		candidate = r2pm_source_stamp (dep);
+		if (req.latest) {
+			if (!candidate) {
+				goto incompatible;
+			}
+			ok = installed && !strcmp (candidate, installed);
+			if (ok) {
+				goto beach;
+			}
+		} else if (!r2pm_requirement_matches (&req, r2pm_source_date (candidate))) {
+			goto incompatible;
+		}
+	}
+	if (r2pm_install_pkg (dep, global, false, frame) != 0) {
+		goto failed;
+	}
+	ok = true;
+	goto beach;
+
+failed:
+	R_LOG_ERROR ("Cannot install %s, required by %s", spec, frame->package);
+	goto beach;
+
+incompatible:
+	R_LOG_ERROR ("Cannot satisfy %s, required by %s (installed: %s, available: %s)",
+		spec, frame->package, installed? installed: "unknown", candidate? candidate: "unknown");
+beach:
+	free (candidate);
+	free (installed);
+	free (name);
+	return ok;
+}
+
+static int r2pm_install_pkg(const char *pkg, bool global, bool binary, const R2PmInstallFrame *parent) {
 	R_LOG_INFO ("Starting install for %s", pkg);
 	char *needs = binary? NULL: r2pm_get (pkg, "\nR2PM_NEEDS ", TT_VALUE);
 	if (needs) {
@@ -1492,7 +1708,7 @@ static int r2pm_install_pkg(const char *pkg, bool clean, bool global, bool binar
 					if (r_sys_cmd (cmd) == 0) {
 						const char cmd[] = "pip3 install meson --break-system-packages";
 						if (r_sys_cmd (cmd) == 0) {
-							return r2pm_install_pkg (pkg, clean, global, false);
+							return r2pm_install_pkg (pkg, global, false, parent);
 						}
 					}
 				}
@@ -1541,29 +1757,18 @@ static int r2pm_install_pkg(const char *pkg, bool clean, bool global, bool binar
 	bool have_builddir = r2pm_have_builddir (pkg);
 	char *deps = r2pm_get (pkg, "\nR2PM_DEPS ", TT_VALUE);
 	if (deps) {
-		char *dep;
-		RListIter *iter;
-		RList *l = r_str_split_list (deps, " ", 0);
+		const R2PmInstallFrame frame = { pkg, parent };
 		char *pkgdir = r2pm_pkgdir ();
+		char *save = NULL;
+		char *dep;
 		bool failed = false;
-		r_list_foreach (l, iter, dep) {
-			if (!*dep) {
-				continue;
-			}
-			char *regfile = r_file_new (pkgdir, dep, NULL);
-			const bool installed = !clean && r_file_exists (regfile);
-			free (regfile);
-			if (installed) {
-				continue;
-			}
-			if (r2pm_clone (dep) || r2pm_install_pkg (dep, clean, global, false)) {
-				R_LOG_ERROR ("Cannot install %s, required by %s", dep, pkg);
+		for (dep = r_str_tok_r (deps, " \t\r\n", &save); dep; dep = r_str_tok_r (NULL, " \t\r\n", &save)) {
+			if (!r2pm_install_dep (dep, pkgdir, global, &frame)) {
 				failed = true;
 				break;
 			}
 		}
 		free (pkgdir);
-		r_list_free (l);
 		free (deps);
 		if (failed) {
 			return 1;
@@ -1576,7 +1781,7 @@ static int r2pm_install_pkg(const char *pkg, bool clean, bool global, bool binar
 		char *pkgdir = have_builddir? r2pm_source_dir (srcdir, pkg): NULL;
 		int res = r2pm_run_r2script (r2script, pkgdir);
 		if (res == 0) {
-			r2pm_register (pkg, global, false);
+			r2pm_register_source (pkg, global);
 		}
 		free (pkgdir);
 		free (r2script);
@@ -1586,7 +1791,7 @@ static int r2pm_install_pkg(const char *pkg, bool clean, bool global, bool binar
 	char *qjs_script = r2pm_get (pkg, "\nR2PM_INSTALL_QJS() {\n", TT_CODEBLOCK);
 #if WANT_QJS && R2__UNIX__ && !defined(__wasi__)
 	if (qjs_script) {
-		int res = 0;
+		int res = 1;
 		const char *const argv[5] = {
 			"radare2", "-j", "-e", qjs_script, NULL
 		};
@@ -1599,10 +1804,15 @@ static int r2pm_install_pkg(const char *pkg, bool clean, bool global, bool binar
 		}
 		if (child) {
 			int status;
-			res = waitpid (child, &status, 0);
+			if (waitpid (child, &status, 0) == child && WIFEXITED (status)) {
+				res = WEXITSTATUS (status);
+			}
 		} else {
 			execv (argv[0], (char *const *)argv);
 			exit (1);
+		}
+		if (!res) {
+			r2pm_register_source (pkg, global);
 		}
 		free (qjs_script);
 		free (srcdir);
@@ -1650,7 +1860,7 @@ static int r2pm_install_pkg(const char *pkg, bool clean, bool global, bool binar
 #endif
 	free (pkgdir);
 	if (res == 0) {
-		r2pm_register (pkg, global, false);
+		r2pm_register_source (pkg, global);
 	}
 	free (script);
 	free (srcdir);
@@ -1737,7 +1947,7 @@ static int r2pm_install(RList *targets, bool uninstall, bool clean, bool force, 
 		}
 #endif
 		if (use_binary || r2pm_clone (t) == 0) {
-			rc |= r2pm_install_pkg (t, clean, global, use_binary);
+			rc |= r2pm_install_pkg (t, global, use_binary, NULL);
 		} else {
 			R_LOG_ERROR ("Cannot clone %s", t);
 			rc = 1;
@@ -2304,9 +2514,6 @@ R_API int r_main_r2pm(int argc, const char **argv) {
 		r_list_append (targets, strdup (argv[i]));
 	}
 	int res = -1;
-	if (r2pm.clean) {
-		res = r2pm_clean (targets);
-	}
 	if (r2pm.search) {
 		char *s = r2pm_search (argv[opt.ind], r2pm.json? 'j': 0, r2pm.all);
 		if (s) {
