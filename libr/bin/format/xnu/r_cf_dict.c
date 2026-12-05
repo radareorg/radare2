@@ -223,6 +223,7 @@ RCFValueDict *r_cf_value_dict_parse (RBuffer *file_buf, ut64 offset, ut64 size, 
 				}
 				free (next_state->key);
 				next_state->key = content;
+				content = NULL;
 			}
 
 			if (state->phase != R_CF_STATE_IN_KEY) {
@@ -276,6 +277,7 @@ RCFValueDict *r_cf_value_dict_parse (RBuffer *file_buf, ut64 offset, ut64 size, 
 							switch (state->value_type) {
 							case R_CF_STRING:
 								value = (RCFValue *)r_cf_value_string_new (content);
+								content = NULL; // the string value owns it
 								break;
 							case R_CF_INTEGER:
 								value = (RCFValue *)r_cf_value_integer_new (content);
@@ -331,9 +333,17 @@ RCFValueDict *r_cf_value_dict_parse (RBuffer *file_buf, ut64 offset, ut64 size, 
 						r_cf_value_free ((RCFValue *)value);
 						goto beach;
 					}
+				} else if (value) {
+					// a value outside a dict or array has no owner, a container is still freed through popped
+					R_LOG_ERROR ("Value outside of a dict or array");
+					if (value != (RCFValue *)state->dict && value != (RCFValue *)state->array) {
+						r_cf_value_free (value);
+					}
+					goto beach;
 				}
 			}
-			content = NULL;
+			// text that no value consumed, such as the content of a container or a bool
+			R_FREE (content);
 			r_cf_parse_state_free (state);
 			popped = NULL;
 			break;
