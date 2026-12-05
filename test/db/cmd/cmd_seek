@@ -735,3 +735,36 @@ ERROR: Line must be between 1 and 20
 ERROR: Line must be between 1 and 20
 EOF
 RUN
+
+NAME=seek preludes across sparse maps
+FILE=malloc://16
+ARGS=-a x86 -b 64
+TIMEOUT=10
+CMDS=<<EOF
+b 6
+oms 1 6
+om 3 6 2 6 rwx
+om 3 0x10000000000 8 8 rwx
+wx 554889e5 @ 4
+wx 554889e5 @ 0x10000000004
+snp; s
+snp; s
+s 0x10000000008
+snp; s
+spp; s
+spp; s
+om-*
+snp; s
+e io.va=false
+snp; s
+EOF
+EXPECT=<<EOF
+0x4
+0x10000000004
+0x10000000008
+0x10000000004
+0x4
+0x4
+0xc
+EOF
+RUN
