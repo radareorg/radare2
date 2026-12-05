@@ -6399,6 +6399,14 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 							ao->a[2] = "0";
 						}
 					}
+					if (!strcmp (ops[i].name, "strbt") || !strcmp (ops[i].name, "strt")
+						|| !strcmp (ops[i].name, "ldrbt") || !strcmp (ops[i].name, "ldrt")) {
+						/* T variants only exist with post-indexed addressing, so
+						 * reject [rn, off] instead of silently dropping the T */
+						if (ao->a[2] && !strstr (str, "],")) {
+							return 0;
+						}
+					}
 					getrange (ao->a[0]);
 					getrange (ao->a[1]);
 					getrange (ao->a[2]);
