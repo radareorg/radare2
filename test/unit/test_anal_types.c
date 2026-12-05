@@ -734,10 +734,53 @@ static bool test_anal_base_type_to_kv(void) {
 static bool test_anal_cparse_multiline_attribute(void) {
 	RAnal *anal = r_anal_new ();
 	mu_assert_true (r_anal_import_c_decls (anal,
-		"struct Label __attribute__((note(\"left\"\n\"right\"))) { int value; };", NULL),
+		"struct Label __attribute__((note(\"left)  here\"\n\"right;=value\"))) { int value; };", NULL),
 		"import an attribute with adjacent string literals");
 	mu_assert_streq (sdb_const_get (anal->sdb_types, "struct.Label.@.note", 0),
-		"\"left\" \"right\"", "keep multiline attributes on a single metadata row");
+		"\"left)  here\" \"right;=value\"", "keep multiline attributes on a single metadata row");
+	r_anal_free (anal);
+	mu_end;
+}
+
+static bool test_anal_cparse_multiline_types(void) {
+	RAnal *anal = r_anal_new ();
+	mu_assert_true (r_anal_import_c_decls (anal,
+		"typedef unsigned\r\n\tlong Word;\n"
+		"typedef unsigned\nlong\n(*Reader)(const\n char *name);\n"
+		"struct Record { unsigned\n  long word; };\n"
+		"union Choice { unsigned\n  long word; };\n"
+		"unsigned\n long read_word(const\n\tchar *name, unsigned\n long value);", NULL),
+		"import multiline types at each declaration position");
+	Sdb *types = anal->sdb_types;
+	mu_assert_streq (sdb_const_get (types, "typedef.Word", 0), "unsigned long", "typedef target");
+	mu_assert_streq (sdb_const_get (types, "typedef.Reader", 0), "func.Reader", "function pointer typedef target");
+	mu_assert_streq (sdb_const_get (types, "func.Reader.ret", 0), "unsigned long", "function pointer return type");
+	mu_assert_streq (sdb_const_get (types, "struct.Record.word", 0), "unsigned long,0,0", "struct member");
+	mu_assert_streq (sdb_const_get (types, "union.Choice.word", 0), "unsigned long,0,0", "union member");
+	mu_assert_streq (sdb_const_get (types, "func.read_word.ret", 0), "unsigned long", "return type");
+	mu_assert_streq (sdb_const_get (types, "func.read_word.arg.0", 0), "const char *,name", "pointer parameter");
+	mu_assert_streq (sdb_const_get (types, "func.read_word.arg.1", 0), "unsigned long,value", "scalar parameter");
+	r_anal_free (anal);
+	mu_end;
+}
+
+static bool test_anal_cparse_invalid_declaration(void) {
+	RAnal *anal = r_anal_new ();
+	const char *invalid[] = {
+		"typedef unsigned;",
+		"typedef int (*bad\nname)(void);",
+		"struct Broken __attribute__((note(1)) { int value; };",
+	};
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (invalid); i++) {
+		char *decls = r_str_newf ("typedef int Earlier; %s", invalid[i]);
+		char *error = NULL;
+		mu_assert_false (r_anal_import_c_decls (anal, decls, &error), "reject a malformed declaration");
+		mu_assert_notnull (error, "explain the malformed declaration");
+		mu_assert_null (sdb_const_get (anal->sdb_types, "Earlier", 0), "discard rows before the parse error");
+		free (decls);
+		free (error);
+	}
 	r_anal_free (anal);
 	mu_end;
 }
@@ -932,6 +975,8 @@ int all_tests(void) {
 	mu_run_test (test_anal_save_base_type_union_redefine);
 	mu_run_test (test_anal_base_type_to_kv);
 	mu_run_test (test_anal_cparse_multiline_attribute);
+	mu_run_test (test_anal_cparse_multiline_types);
+	mu_run_test (test_anal_cparse_invalid_declaration);
 	mu_run_test (test_anal_cparse_multiline_fnptr);
 	mu_run_test (test_anal_cparse_line_comments_in_params);
 	mu_run_test (test_anal_cparse_comment_marker_in_literal);
