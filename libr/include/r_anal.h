@@ -643,6 +643,7 @@ struct r_anal_var_t {
 	char *type; // cparse type of the variable
 	RAnalVarKind kind;
 	bool isarg;
+	bool inferred; // recovery named and typed it after an access; a rename or retype clears it
 	int delta;   /* delta offset inside stack frame */
 	char *regname; // name of the register
 	RVecAnalVarAccess accesses; // ordered by offset, touch this only through API or expect uaf

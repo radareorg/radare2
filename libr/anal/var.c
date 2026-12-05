@@ -328,6 +328,7 @@ R_API RAnalVar *r_anal_function_set_var(RAnalFunction *fcn, int delta, char kind
 	var->type = strdup (type);
 	var->kind = kind;
 	var->isarg = isarg;
+	var->inferred = false;
 	var->delta = delta;
 	shadow_interior_vars (fcn->anal, var);
 	return var;
@@ -352,6 +353,7 @@ R_API void r_anal_var_set_type(RAnal *anal, RAnalVar *var, const char * const ty
 	if (nt) {
 		free (var->type);
 		var->type = nt;
+		var->inferred = false;
 		R_LOG_DEBUG ("set type %s for %s", var->type, var->name);
 		shadow_interior_vars (anal, var);
 		{
@@ -826,6 +828,7 @@ R_API bool r_anal_var_rename(RAnal *anal, RAnalVar *var, const char *new_name) {
 	}
 	free (var->name);
 	var->name = nn;
+	var->inferred = false;
 	{
 		REventVariable event = { .fcn = var->fcn, .var = var, .name = nn };
 		r_event_send (anal->ev, R_EVENT_VARIABLE_NAME_CHANGED, &event);
@@ -1274,35 +1277,45 @@ static RAnalVar *get_stack_var(RAnal *anal, RAnalFunction *fcn, int delta, int a
 	return enclosing;
 }
 
-// Recovery names a slot <pfx>_<off>h and types it intN_t after its first access; other spellings are user edits
-static bool var_type_inferred(RAnal *anal, const RAnalVar *var) {
-	const char *t = int_type ((int)(r_anal_type_bitsize (anal, var->type) / 8));
-	return t && !strcmp (var->type, t) && r_str_startswith (var->name, var->isarg? ARGPREFIX "_": VARPREFIX "_");
+// Bytes of the intN_t recovery gave an inferred scalar, 0 for user edits and other types
+static int inferred_width(RAnal *anal, const RAnalVar *var) {
+	if (!var->inferred) {
+		return 0;
+	}
+	const int width = (int)(r_anal_type_bitsize (anal, var->type) / 8);
+	const char *t = int_type (width);
+	return (t && !strcmp (var->type, t))? width: 0;
 }
 
 // A wider access at a variable's own offset outgrows the type its first access inferred.
 // Inferred variables inside the wider extent fold into it, so the result does not depend on access order.
 static void widen_inferred_var(RAnal *anal, RAnalVar *var, int access_size) {
 	const char *wide = int_type (access_size);
-	if (!wide || !strcmp (var->type, wide) || !var_type_inferred (anal, var) || r_anal_type_bitsize (anal, var->type) / 8 >= access_size) {
+	if (!wide || !var->inferred) {
+		return;
+	}
+	const int width = inferred_width (anal, var);
+	if (width < 1 || width >= access_size) {
 		return;
 	}
 	RAnalFunction *fcn = var->fcn;
+	bool merge = false;
 	RAnalVar **it;
 	R_VEC_FOREACH (&fcn->vars, it) {
 		const RAnalVar *in = *it;
-		if (in != var && in->kind == var->kind && in->delta > var->delta && in->delta < var->delta + access_size
-			&& (in->isarg != var->isarg || !var_type_inferred (anal, in)
-			|| in->delta + (int)(r_anal_type_bitsize (anal, in->type) / 8) > var->delta + access_size)) {
+		if (in == var || in->kind != var->kind || in->delta <= var->delta || in->delta >= var->delta + access_size) {
+			continue;
+		}
+		const int in_width = in->isarg == var->isarg? inferred_width (anal, in): 0;
+		if (in_width < 1 || in->delta + in_width > var->delta + access_size) {
 			return;
 		}
+		merge = true;
 	}
-	RVecAnalVarPtr *vars = anal_var_ptr_clone (&fcn->vars);
-	if (!vars) {
-		return;
-	}
-	R_VEC_FOREACH (vars, it) {
-		RAnalVar *in = *it;
+	// walking down, a deletion only shifts the entries already visited
+	size_t i = merge? RVecAnalVarPtr_length (&fcn->vars): 0;
+	while (i > 0) {
+		RAnalVar *in = *RVecAnalVarPtr_at (&fcn->vars, --i);
 		if (in != var && in->kind == var->kind && in->delta > var->delta && in->delta < var->delta + access_size) {
 			RAnalVarAccess *acc;
 			R_VEC_FOREACH (&in->accesses, acc) {
@@ -1311,8 +1324,8 @@ static void widen_inferred_var(RAnal *anal, RAnalVar *var, int access_size) {
 			r_anal_var_delete (anal, in);
 		}
 	}
-	RVecAnalVarPtr_free (vars);
 	r_anal_var_set_type (anal, var, wide);
+	var->inferred = true;
 }
 
 // True on RISC-style ISAs (ARM/MIPS/PPC/...) whose return address lives in a
@@ -1615,6 +1628,7 @@ static void extract_arg_at(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, const c
 		const int size = inferred_var_size (access_size, var_size);
 		RAnalVar *var = r_anal_function_set_var (fcn, frame_off, type, vartype, size, isarg, varname);
 		if (var) {
+			var->inferred = !vartype;
 			r_anal_var_set_access (anal, var, reg, op->addr, rw, ptr);
 		}
 		free (varname);

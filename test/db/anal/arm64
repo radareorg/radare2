@@ -1608,6 +1608,7 @@ wx ff8300d1e10300f9e00300b9e20740b9ff830091c0035fd6 @ 0x100
 wx ff8300d1e00300b9e20740b9e10300f9ff830091c0035fd6 @ 0x140
 wx ff8300d1e00300f9e14300f8e2134039ff830091c0035fd6 @ 0x180
 wx ff8300d1e00300b9e20740b91f2003d5ff830091c0035fd6 @ 0x1c0
+wx ff8300d1e00300b9e20740b91f2003d5ff830091c0035fd6 @ 0x1e0
 af @ 0x40
 af @ 0x80
 af @ 0xc0
@@ -1643,6 +1644,16 @@ s 0x1c0
 afvt var_20h uint32_t
 afs void fcn.000001c0 (int64_t a, int64_t b)
 wx e10300f9 @ 0x1cc
+afva
+afv~var
+afvR~var
+afvW~var
+?e user name with the auto prefix
+af @ 0x1e0
+s 0x1e0
+afs void fcn.000001e0 (int64_t a, int64_t b)
+afvn var_saved var_1ch
+wx e10300f9 @ 0x1ec
 afva
 afv~var
 afvR~var
@@ -1688,6 +1699,13 @@ var int32_t var_1ch @ sp+0x4
    var_1ch  0x1c8
    var_20h  0x1c4,0x1cc
    var_1ch
+user name with the auto prefix
+var int32_t var_20h @ sp+0x0
+var int32_t var_saved @ sp+0x4
+   var_20h
+ var_saved  0x1e8
+   var_20h  0x1e4,0x1ec
+ var_saved
 EOF
 RUN
 
