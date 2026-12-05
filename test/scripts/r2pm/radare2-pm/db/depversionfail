@@ -1,0 +1,10 @@
+R2PM_BEGIN
+
+R2PM_DESC "Dependency fixture with an unsatisfied version requirement"
+R2PM_DEPS depok>1.10
+
+R2PM_INSTALL() {
+	echo install-depversionfail
+}
+
+R2PM_END
