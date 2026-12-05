@@ -1448,6 +1448,10 @@ static void rprj_breakpoint_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 			}
 		}
 		if ((mode & R_CORE_NEWPRJ_MODE_LOAD) && cur->core->dbg && cur->core->dbg->bp) {
+			if (cur->sandbox) {
+				// breakpoint commands run later on hit, outside the load policy
+				saved.data = saved.cond = NULL;
+			}
 			rprj_breakpoint_add (cur->core->dbg->bp, &saved);
 		}
 	}
@@ -1623,7 +1627,9 @@ static bool rprj_cmds_approve(RPrjCursor *cur) {
 	RStrBuf *sb = r_strbuf_new ("");
 	const int count = rprj_cmds_list (cur, sb);
 	bool run = false;
-	if (count && r_cons_is_interactive (core->cons)) {
+	if (count && cur->sandbox) {
+		R_LOG_WARN ("Skipping %d commands embedded in the project because prj.sandbox is enabled", count);
+	} else if (count && r_cons_is_interactive (core->cons)) {
 		r_cons_printf (core->cons, "This project runs %d embedded command(s):\n%s", count, r_strbuf_get (sb));
 		r_cons_flush (core->cons);
 		run = r_cons_yesno (core->cons, 'n', "Run them? (y/N)");
@@ -1677,7 +1683,7 @@ static void rprj_load_mods(RPrjCursor *cur, ut8 **out_buf) {
 	r_unref (mods);
 }
 
-static char *rprj_load(RCore *core, RBuffer *b, int mode) {
+static char *rprj_load(RCore *core, RBuffer *b, int mode, bool sandbox) {
 	R2ProjectHeader hdr;
 	if (!rprj_header_read (b, &hdr)) {
 		R_LOG_ERROR ("Invalid file type");
@@ -1694,6 +1700,7 @@ static char *rprj_load(RCore *core, RBuffer *b, int mode) {
 		.st = &st,
 		.b = b,
 		.out = out,
+		.sandbox = sandbox,
 	};
 	if (mode & R_CORE_NEWPRJ_MODE_LOG) {
 		r_strbuf_append (out, "Project {\n");
@@ -1832,24 +1839,26 @@ typedef struct {
 	RCore *core;
 	RBuffer *b;
 	int mode;
+	bool sandbox;
 } RPrjLoad;
 
 static void *rprj_load_cb(void *user) {
 	RPrjLoad *load = user;
-	return rprj_load (load->core, load->b, load->mode);
+	return rprj_load (load->core, load->b, load->mode, load->sandbox);
 }
 
-// prj.sandbox confines binary projects like the rc.r2 scripts in project.c
+// sandboxed loads skip commands and file maps, the scope also confines what remains
 static char *r_core_newprj_load(RCore *core, const char *file, int mode) {
 	RBuffer *b = r_buf_new_from_file (file);
 	if (!b) {
 		R_LOG_ERROR ("Cannot open file");
 		return NULL;
 	}
-	RPrjLoad load = { core, b, mode };
-	char *out = r_config_get_b (core->config, "prj.sandbox")
+	const bool prj_sandbox = r_config_get_b (core->config, "prj.sandbox");
+	RPrjLoad load = { core, b, mode, prj_sandbox || r_sandbox_enable (false) };
+	char *out = prj_sandbox
 		? r_sandbox_run (R_SANDBOX_GRAIN_DISK | R_SANDBOX_GRAIN_FILES, rprj_load_cb, &load)
-		: rprj_load (core, b, mode);
+		: rprj_load_cb (&load);
 	r_unref (b);
 	return out;
 }

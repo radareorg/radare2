@@ -469,6 +469,7 @@ static bool rprj_eval_name_is_saveable(const char *name) {
 		"log.",
 		"cfg.debug",
 		"cfg.prefixdump",
+		"cfg.sandbox",
 		"cmd.log",
 		"dbg.backend",
 		"dbg.btalgo",
