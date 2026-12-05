@@ -9215,8 +9215,15 @@ R_API int r_core_disasm_pdi(RCore *core, int nb_opcodes, int nb_bytes, int fmt) 
 }
 
 static bool read_ahead(RIO *io, ut8 **buf, size_t *buf_sz, ut64 address, size_t offset_into_buf, size_t bytes_to_read) {
-	if (offset_into_buf + bytes_to_read > *buf_sz) {
-		const size_t new_sz = *buf_sz * 2;
+	size_t needed_sz;
+	// the block is handed to the disassembler with an int length
+	if (r_add_overflow (offset_into_buf, bytes_to_read, &needed_sz) || needed_sz > ST32_MAX) {
+		R_LOG_ERROR ("Cannot read that much!");
+		return false;
+	}
+	if (needed_sz > *buf_sz) {
+		// a single read can be larger than the whole buffer
+		const size_t new_sz = R_MAX (*buf_sz * 2, needed_sz);
 		ut8 *tmp = realloc (*buf, new_sz);
 		if (!tmp) {
 			return false;
@@ -9287,6 +9294,11 @@ R_API int r_core_disasm_pde(RCore *core, int nb_opcodes, int mode) {
 		RAnalOp op;
 		int ret = r_anal_op (core->anal, &op, op_addr, buf + block_sz, read_len, R_ARCH_OP_MASK_ESIL);
 		const bool invalid_instr = ret < 1 || op.size < 1 || op.type == R_ANAL_OP_TYPE_ILL;
+		// the block must hold every byte of the instructions it counts
+		if (!invalid_instr && op.size > read_len && !read_ahead (core->io, &buf, &buf_sz, op_addr, block_sz, op.size)) {
+			r_anal_op_fini (&op);
+			break;
+		}
 		bool end_of_block = false;
 		switch (op.type & R_ANAL_OP_TYPE_MASK & ~R_ANAL_OP_HINT_MASK) {
 		case R_ANAL_OP_TYPE_JMP:
