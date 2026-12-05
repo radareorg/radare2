@@ -3977,97 +3977,73 @@ beach:
 	r_config_set_b (core->config, "asm.bytes", asmbytes);
 }
 
-struct seek_flag_offset_t {
-	ut64 offset;
-	ut64 *next;
-	bool is_next;
+typedef struct {
+	ut64 from;
+	ut64 addr;
+	bool forward;
 	bool found;
-};
+} AdjacentSeek;
 
-static bool seek_flag_offset(RFlagItem *fi, void *user) {
-	struct seek_flag_offset_t *u = (struct seek_flag_offset_t *)user;
-	if (u->is_next) {
-		if (fi->addr < *u->next && fi->addr > u->offset) {
-			*u->next = fi->addr;
-			u->found = true;
-		}
-	} else {
-		if (fi->addr >= *u->next && fi->addr <  u->offset) {
-			*u->next = fi->addr;
-			u->found = true;
-		}
+static void consider_seek(AdjacentSeek *seek, ut64 addr) {
+	const bool ahead = seek->forward? addr > seek->from: addr < seek->from;
+	const bool closer = seek->forward? addr < seek->addr: addr > seek->addr;
+	if (ahead && (!seek->found || closer)) {
+		seek->addr = addr;
+		seek->found = true;
 	}
+}
+
+static bool consider_flag_seek(RFlagItem *flag, void *user) {
+	consider_seek (user, flag->addr);
 	return true;
 }
 
-R_API void r_core_seek_next(RCore *core, const char *type) {
-	RListIter *iter;
-	ut64 next = UT64_MAX;
-	bool found = false;
-	if (strstr (type, "opc")) {
-		RAnalOp aop;
-		ut8 buf[sizeof (ut64)] = {0};
-		if (r_io_read_at (core->io, core->addr, buf, sizeof (ut64)) < 1) {
-			R_LOG_ERROR ("Invalid opcode (read failed)");
-			return;
-		}
-		if (r_anal_op (core->anal, &aop, core->addr, buf, sizeof (ut64), R_ARCH_OP_MASK_BASIC)) {
-			next = core->addr + aop.size;
-			found = true;
-		} else {
-			R_LOG_ERROR ("Invalid opcode");
-		}
-		r_anal_op_fini (&aop);
-	} else if (strstr (type, "fun")) {
-		RAnalFunction *fcni;
-		r_list_foreach (core->anal->fcns, iter, fcni) {
-			if (fcni->addr < next && fcni->addr > core->addr) {
-				next = fcni->addr;
-				found = true;
-			}
+static void seek_adjacent(RCore *core, const char *type, bool forward) {
+	AdjacentSeek seek = { .from = core->addr, .forward = forward };
+	if (strstr (type, "fun")) {
+		RAnalFunction *fcn;
+		RListIter *iter;
+		r_list_foreach (core->anal->fcns, iter, fcn) {
+			consider_seek (&seek, fcn->addr);
 		}
 	} else if (strstr (type, "hit")) {
-		const char *pfx = r_config_get (core->config, "search.prefix");
-		struct seek_flag_offset_t u = { .offset = core->addr, .next = &next, .is_next = true, .found = false };
-		r_flag_foreach_prefix (core->flags, pfx, -1, seek_flag_offset, &u);
-		found = u.found;
-	} else { // flags
-		struct seek_flag_offset_t u = { .offset = core->addr, .next = &next, .is_next = true, .found = false };
-		r_flag_foreach (core->flags, seek_flag_offset, &u);
-		found = u.found;
+		const char *prefix = r_config_get (core->config, "search.prefix");
+		r_flag_foreach_prefix (core->flags, prefix, -1, consider_flag_seek, &seek);
+	} else {
+		r_flag_foreach (core->flags, consider_flag_seek, &seek);
 	}
-	if (found == true) {
-		r_core_seek (core, next, true);
+	if (seek.found) {
+		r_core_seek (core, seek.addr, true);
 	}
 }
 
+R_API void r_core_seek_next(RCore *core, const char *type) {
+	if (!strstr (type, "opc")) {
+		seek_adjacent (core, type, true);
+		return;
+	}
+	RAnalOp op;
+	ut8 buf[32];
+	const int n = r_io_nread_at (core->io, core->addr, buf, sizeof (buf));
+	if (n < 1) {
+		R_LOG_ERROR ("Invalid opcode (read failed)");
+		return;
+	}
+	if (r_anal_op (core->anal, &op, core->addr, buf, n, R_ARCH_OP_MASK_BASIC) > 0
+			&& op.size > 0 && core->addr <= UT64_MAX - op.size) {
+		r_core_seek (core, core->addr + op.size, true);
+	} else {
+		R_LOG_ERROR ("Invalid opcode");
+	}
+	r_anal_op_fini (&op);
+}
+
 R_API void r_core_seek_previous(RCore *core, const char *type) {
-	RListIter *iter;
-	ut64 next = 0;
-	bool found = false;
 	if (strstr (type, "opc")) {
-		R_LOG_WARN ("TODO: r_core_seek_previous (opc)");
-	} else if (strstr (type, "fun")) {
-		RAnalFunction *fcni;
-		r_list_foreach (core->anal->fcns, iter, fcni) {
-			if (fcni->addr > next && fcni->addr < core->addr) {
-				next = fcni->addr;
-				found = true;
-			}
-		}
-	} else if (strstr (type, "hit")) {
-		const char *pfx = r_config_get (core->config, "search.prefix");
-		struct seek_flag_offset_t u = { .offset = core->addr, .next = &next, .is_next = false, .found = false };
-		r_flag_foreach_prefix (core->flags, pfx, -1, seek_flag_offset, &u);
-		found = u.found;
-	} else { // flags
-		struct seek_flag_offset_t u = { .offset = core->addr, .next = &next, .is_next = false, .found = false };
-		r_flag_foreach (core->flags, seek_flag_offset, &u);
-		found = u.found;
+		R_LOG_WARN ("Use so- to seek to the previous opcode");
+		return;
 	}
-	if (found) {
-		r_core_seek (core, next, true);
-	}
+	seek_adjacent (core, type, false);
 }
 
 // define the data at offset according to the type (byte, word...) n times
