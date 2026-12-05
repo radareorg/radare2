@@ -246,15 +246,9 @@ endif
 
 # must be deleted when anal refactor is done
 
-# the s390 assembler needs the opcode table of the GPL s390_gnu plugin
-r_arch_cflags = library_cflags
-if use_gpl
-  r_arch_cflags += ['-DR_ARCH_S390_ASM=1']
-endif
-
 r_arch = library('r_arch', r_arch_sources,
   include_directories: [incs],
-  c_args: r_arch_cflags,
+  c_args: library_cflags,
   dependencies: deps,
   link_with: links,
   install: true,
@@ -276,7 +270,7 @@ if arch_plugins.contains('x86_zydis')
 endif
 r_arch_static = static_library('r_arch_static', r_arch_sources,
   include_directories: [incs],
-  c_args: r_arch_cflags,
+  c_args: library_cflags,
   dependencies: static_deps,
   install: true,
   implicit_include_directories: false,
