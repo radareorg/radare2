@@ -46,7 +46,8 @@ enum {
 	TYPE_CLZ = 19,
 	TYPE_REV = 20,
 	TYPE_NEG = 21,
-	TYPE_MVN = 22
+	TYPE_MVN = 22,
+	TYPE_VFPMEM = 23
 };
 
 static int strcmpnull(const char *a, const char *b) {
@@ -86,7 +87,7 @@ static ArmOp ops[] = {
 	{ "cps", 0xb1, TYPE_IMM },
 	{ "nop", 0xa0e1, -1 },
 
-	{ "ldrex", 0x9f0f9000, TYPE_MEM },
+	{ "ldrex", 0x9f0f9001, TYPE_MEM },
 	{ "ldrbt", 0xf004, TYPE_MEM },
 	{ "ldrb", 0xd000, TYPE_MEM },
 	{ "ldrt", 0xb004, TYPE_MEM },
@@ -124,6 +125,7 @@ static ArmOp ops[] = {
 	{ "hlt", 0x70000001, TYPE_HLT }, // ???u
 
 	{ "mul", 0x90000000, TYPE_MUL},
+	{ "mla", 0x90002000, TYPE_MUL},
 	{ "smull", 0x9000c000, TYPE_MUL},
 	{ "umull", 0x90008000, TYPE_MUL},
 	{ "smlal", 0x9000e000, TYPE_MUL},
@@ -157,6 +159,12 @@ static ArmOp ops[] = {
 	{ "rev16", 0xb00fbf06, TYPE_REV},
 	{ "revsh", 0xb00fff06, TYPE_REV},
 	{ "rev",   0x300fbf06, TYPE_REV},
+	{ "vldr", 0x000b900d, TYPE_VFPMEM},
+	{ "vstr", 0x000b800d, TYPE_VFPMEM},
+	{ "uxtb", 0x7000ef06, TYPE_REV},
+	{ "uxth", 0x7000ff06, TYPE_REV},
+	{ "sxtb", 0x7000af06, TYPE_REV},
+	{ "sxth", 0x7000bf06, TYPE_REV},
 	{ "rbit",  0x300fff06, TYPE_REV},
 
 	{ "mrc", 0x1000100e, TYPE_COPROC},
@@ -6616,6 +6624,72 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 				}
 				}
 				break;
+			case TYPE_VFPMEM: {
+				char *vr = ao->a[0];
+				char *rnstr = ao->a[1];
+				bool dbl = false;
+				int vn, vd, rn;
+				st64 off = 0;
+				if (!vr || !rnstr || *rnstr != '[') {
+					return 0;
+				}
+				if (*vr == 'd' || *vr == 'D') {
+					dbl = true;
+				} else if (*vr != 's' && *vr != 'S') {
+					return 0;
+				}
+				vn = atoi (vr + 1);
+				if (vn < 0 || vn > 31 || !isdigit ((unsigned char)vr[1])) {
+					return 0;
+				}
+				{
+					char *rcopy = strdup (rnstr + 1);
+					char *cut = strpbrk (rcopy, "], ");
+					if (cut) {
+						*cut = 0;
+					}
+					rn = getreg (rcopy);
+					free (rcopy);
+				}
+				if (rn < 0 || rn > 15) {
+					return 0;
+				}
+				if (ao->a[2]) {
+					char *ofs = r_str_trim_dup (ao->a[2]);
+					char *rb = strchr (ofs, ']');
+					if (rb) {
+						*rb = 0;
+					}
+					off = (st64)getnum (ofs);
+					free (ofs);
+					if (err) {
+						return 0;
+					}
+				}
+				if ((off & 3) || off > 1020 || off < -1020) {
+					return 0;
+				}
+				if (dbl) {
+					vd = vn & 15;
+					if (vn & 16) {
+						ao->o |= 0x4000;
+					}
+				} else {
+					vd = vn >> 1;
+					if (vn & 1) {
+						ao->o |= 0x4000;
+					}
+					ao->o &= ~0x00010000;
+				}
+				if (off < 0) {
+					ao->o &= ~0x8000;
+					off = -off;
+				}
+				ao->o |= (ut32)rn << 8;
+				ao->o |= (ut32)vd << 20;
+				ao->o |= (ut32)(off >> 2) << 24;
+				break;
+			}
 			case TYPE_MVN:
 			case TYPE_MOV:
 				reg = getreg (ao->a[0]);
@@ -6665,7 +6739,22 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 				ao->o |= (ret & 0xf00) << 8;
 				break;
 			case TYPE_MUL:
-				if (!strcmp (ops[i].name, "mul")) {
+				if (!strcmp (ops[i].name, "mla")) {
+					ret = getreg (ao->a[0]);
+					a = getreg (ao->a[1]);
+					b = getreg (ao->a[2]);
+					low = getreg (ao->a[3]);
+					if (ret == -1 || a == -1 || b == -1 || low == -1) {
+						return 0;
+					}
+					if (ret > 14 || a > 14 || b > 14 || low > 14) {
+						return 0;
+					}
+					ao->o |= ret << 8;
+					ao->o |= a << 24;
+					ao->o |= b << 16;
+					ao->o |= low << 20;
+				} else if (!strcmp (ops[i].name, "mul")) {
 					ret = getreg (ao->a[0]);
 					a = getreg (ao->a[1]);
 					b = getreg (ao->a[2]);
@@ -6752,6 +6841,34 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 				break;
 			case TYPE_SHFT:
 				reg = getreg (ao->a[2]);
+				if (reg == -1 && ao->a[2] && !ao->a[3]) {
+					ut32 real = r_swap_ut32 (ao->o);
+					int type = (real >> 5) & 3;
+					int rd = getreg (ao->a[0]);
+					int rm = getreg (ao->a[1]);
+					st64 amount = getnum (ao->a[2]);
+					if (err || rd < 0 || rd > 15 || rm < 0 || rm > 15) {
+						return 0;
+					}
+					if (type == 0) {
+						if (amount < 0 || amount > 31) {
+							return 0;
+						}
+					} else if (type == 3) {
+						if (amount < 1 || amount > 31) {
+							return 0;
+						}
+					} else {
+						if (amount < 1 || amount > 32) {
+							return 0;
+						}
+						amount &= 31;
+					}
+					real &= ~0x10;
+					real |= ((ut32)rd << 12) | ((ut32)amount << 7) | (ut32)rm;
+					ao->o = r_swap_ut32 (real);
+					break;
+				}
 				if (reg == -1 || reg > 14) {
 					return 0;
 				}
