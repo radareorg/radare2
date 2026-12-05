@@ -169,6 +169,7 @@ struct grub_ntfs_rlst
   int flags;
   grub_disk_addr_t target_vcn, curr_vcn, next_vcn, curr_lcn;
   char *cur_run;
+  char *run_end;
   struct grub_ntfs_attr *attr;
   struct grub_ntfs_comp comp;
 };
