@@ -2706,7 +2706,7 @@ R_API bool r_core_init(RCore *core) {
 	r_event_hook (core->ev, R_EVENT_META_DEL, cb_event_handler, NULL);
 	r_event_hook (core->ev, R_EVENT_META_CLEAR, cb_event_handler, NULL);
 	core->max_cmd_depth = R_CONS_CMD_DEPTH + 1;
-	core->sdb = sdb_new (NULL, "r2kv.sdb", 0); // XXX: path must be in home?
+	core->sdb = sdb_new0 ();
 	core->lastsearch = NULL;
 	core->cmdfilter = NULL;
 	core->sessionfile = NULL;
