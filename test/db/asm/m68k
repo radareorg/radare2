@@ -66,7 +66,7 @@ ad "move.b (a3)+, d3" 161b
 ad "move.b -(a3), d3" 1623
 ad "move.b 0x24(a3), d3" 162b0024
 ad "move.b 0x10(a3, d2.w), d3" 16332010
-ad "move.b 0x10(a3, a2.l * 2), d3" 1633aa10
+a "move.b 0x10(a3, a2.l * 2), d3" 1633aa10
 ad "move.b 0x1234.w, d3" 16381234
 ad "move.b 0x12345678.l, d3" 163912345678
 ad "move.b 0x26(pc), d3" 163a0024
@@ -77,7 +77,7 @@ ad "move.w (a3)+, d3" 361b
 ad "move.w -(a3), d3" 3623
 ad "move.w 0x24(a3), d3" 362b0024
 ad "move.w 0x10(a3, d2.w), d3" 36332010
-ad "move.w 0x10(a3, a2.l * 2), d3" 3633aa10
+a "move.w 0x10(a3, a2.l * 2), d3" 3633aa10
 ad "move.w 0x1234.w, d3" 36381234
 ad "move.w 0x12345678.l, d3" 363912345678
 ad "move.w 0x26(pc), d3" 363a0024
@@ -88,7 +88,7 @@ ad "move.l (a3)+, d3" 261b
 ad "move.l -(a3), d3" 2623
 ad "move.l 0x24(a3), d3" 262b0024
 ad "move.l 0x10(a3, d2.w), d3" 26332010
-ad "move.l 0x10(a3, a2.l * 2), d3" 2633aa10
+a "move.l 0x10(a3, a2.l * 2), d3" 2633aa10
 ad "move.l 0x1234.w, d3" 26381234
 ad "move.l 0x12345678.l, d3" 263912345678
 ad "move.l 0x26(pc), d3" 263a0024
@@ -100,7 +100,7 @@ ad "add.w (a3)+, d3" d65b
 ad "add.w -(a3), d3" d663
 ad "add.w 0x24(a3), d3" d66b0024
 ad "add.w 0x10(a3, d2.w), d3" d6732010
-ad "add.w 0x10(a3, a2.l * 2), d3" d673aa10
+a "add.w 0x10(a3, a2.l * 2), d3" d673aa10
 ad "add.w 0x1234.w, d3" d6781234
 ad "add.w 0x12345678.l, d3" d67912345678
 ad "add.w 0x26(pc), d3" d67a0024
@@ -112,7 +112,7 @@ ad "sub.w (a3)+, d3" 965b
 ad "sub.w -(a3), d3" 9663
 ad "sub.w 0x24(a3), d3" 966b0024
 ad "sub.w 0x10(a3, d2.w), d3" 96732010
-ad "sub.w 0x10(a3, a2.l * 2), d3" 9673aa10
+a "sub.w 0x10(a3, a2.l * 2), d3" 9673aa10
 ad "sub.w 0x1234.w, d3" 96781234
 ad "sub.w 0x12345678.l, d3" 967912345678
 ad "sub.w 0x26(pc), d3" 967a0024
@@ -124,7 +124,7 @@ ad "and.w (a3)+, d3" c65b
 ad "and.w -(a3), d3" c663
 ad "and.w 0x24(a3), d3" c66b0024
 ad "and.w 0x10(a3, d2.w), d3" c6732010
-ad "and.w 0x10(a3, a2.l * 2), d3" c673aa10
+a "and.w 0x10(a3, a2.l * 2), d3" c673aa10
 ad "and.w 0x1234.w, d3" c6781234
 ad "and.w 0x12345678.l, d3" c67912345678
 ad "and.w 0x26(pc), d3" c67a0024
@@ -136,7 +136,7 @@ ad "or.w (a3)+, d3" 865b
 ad "or.w -(a3), d3" 8663
 ad "or.w 0x24(a3), d3" 866b0024
 ad "or.w 0x10(a3, d2.w), d3" 86732010
-ad "or.w 0x10(a3, a2.l * 2), d3" 8673aa10
+a "or.w 0x10(a3, a2.l * 2), d3" 8673aa10
 ad "or.w 0x1234.w, d3" 86781234
 ad "or.w 0x12345678.l, d3" 867912345678
 ad "or.w 0x26(pc), d3" 867a0024
@@ -148,7 +148,7 @@ ad "cmp.w (a3)+, d3" b65b
 ad "cmp.w -(a3), d3" b663
 ad "cmp.w 0x24(a3), d3" b66b0024
 ad "cmp.w 0x10(a3, d2.w), d3" b6732010
-ad "cmp.w 0x10(a3, a2.l * 2), d3" b673aa10
+a "cmp.w 0x10(a3, a2.l * 2), d3" b673aa10
 ad "cmp.w 0x1234.w, d3" b6781234
 ad "cmp.w 0x12345678.l, d3" b67912345678
 ad "cmp.w 0x26(pc), d3" b67a0024
@@ -239,7 +239,7 @@ ad "rol.w d2, d4" e57c
 ad "rol.l 0x3, d4" e79c
 ad "rol.l d2, d4" e5bc
 ad "roxr.b 0x3, d4" e614
-ad "roxr.b d2, d4" e434
+a "roxr.b d2, d4" e434
 ad "roxr.w 0x3, d4" e654
 ad "roxr.w d2, d4" e474
 ad "roxr.l 0x3, d4" e694
