@@ -1,0 +1,91 @@
+NAME=sh assembler resolves forward labels past the delay slot
+FILE=malloc://64
+ARGS=-a sh -b 32
+CMDS=<<EOF
+e cfg.bigendian=true
+"pa bra done; nop; done:; nop"
+e cfg.bigendian=false
+"pa bra done; nop; done:; nop"
+EOF
+EXPECT=<<EOF
+a00000090009
+00a009000900
+EOF
+RUN
+
+NAME=sh assembler rejects bad operands
+FILE=malloc://64
+ARGS=-a sh -b 32
+CMDS=<<EOF
+e cfg.bigendian=true
+"pa mov.b @(-1,gbr), r0"
+"pa mov.w @(-2,r1), r0"
+"pa mov #-129, r0"
+"pa mov 0x10000000000000000, r0"
+"pa mov 99999999999999999999, r0"
+"pa mov r1, r2,"
+"pa mov r1, r2, r3"
+"pa mov.b @(0x100,gbr), r0"
+"pa fabs dr3"
+EOF
+EXPECT=<<EOF
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'mov.b @(-1,gbr), r0' at line 1
+ERROR: Cannot assemble 'mov.w @(-2,r1), r0' at line 1
+ERROR: Cannot assemble 'mov #-129, r0' at line 1
+ERROR: Cannot assemble 'mov 0x10000000000000000, r0' at line 1
+ERROR: Cannot assemble 'mov 99999999999999999999, r0' at line 1
+ERROR: Cannot assemble 'mov r1, r2,' at line 1
+ERROR: Cannot assemble 'mov r1, r2, r3' at line 1
+ERROR: Cannot assemble 'mov.b @(0x100,gbr), r0' at line 1
+ERROR: Cannot assemble 'fabs dr3' at line 1
+EOF
+RUN
+
+NAME=sh assembler accepts # immediates, spaces in @(...) and double registers
+FILE=malloc://64
+ARGS=-a sh -b 32
+CMDS=<<EOF
+e cfg.bigendian=true
+"pa mov #-1, r0"
+"pa mov #0x7f, r1"
+"pa mov.l @(4, pc), r0"
+"pa mov.l @( 4 , gbr ), r0"
+"pa mov.b @(0xff,gbr), r0"
+"pa fabs dr2"
+"pa fneg dr2"
+"pa fsqrt dr4"
+"pa float fpul, dr2"
+"pa ftrc dr2, fpul"
+EOF
+EXPECT=<<EOF
+e0ff
+e17f
+d001
+c601
+c4ff
+f25d
+f24d
+f46d
+f22d
+f23d
+EOF
+RUN
+
+NAME=sh analysis reads little endian words
+FILE=malloc://64
+ARGS=-a sh -b 32
+CMDS=<<EOF
+e cfg.bigendian=false
+wx 0900
+ao~type:
+e cfg.bigendian=true
+wx 0009
+ao~type:
+EOF
+EXPECT=<<EOF
+type: nop
+type: nop
+EOF
+RUN
