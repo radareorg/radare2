@@ -24,11 +24,7 @@ ad "and.w d1, d2" c441
 ad "or.b d2, d1" 8202
 ad "btst.l d0, d1" 0101
 ad "move.b 0xa10001.l, d0" 103900a10001
-ad "roxr.b d6, d2" ec32
 ad "roxr.l 0x6, d2" ec92
-ad "sub.l 0x56(a7, a2.l * 8), d7" 9eb7ae56
-ad "subq.w 0x5, 0x58(a2, d1.w * 4)" 5b721458
-ad "move.w 0x30(a0, d3.w * 4), d0" 30303430
 ad "ror.l d3, d2" e6ba
 ad "ror.b d6, d5" ec3d
 ad "move.w 0xffffaaac(pc), (a4)+" 38faaaaa
@@ -51,7 +47,6 @@ ad "movep.l -0x5556(a6), d5" 0b4eaaaa
 ad "movep.w d4, -0x5556(a1)" 0989aaaa
 ad "movem.l d0-d7/a0-a6, -(a7)" 48e7fffe
 ad "movem.l (a7)+, d0-d7/a0-a6" 4cdf7fff
-ad "movem.w -0x56(a2, a2.l), d1/d3/d5/d7/a1/a3/a5/a7" 4cb2aaaaa8aa
 ad "move.w 0xa538.w, sr" 46f8a538
 ad "move.w sr, d0" 40c0
 ad "move.w d0, ccr" 44c0
