@@ -1843,11 +1843,14 @@ static int opmovsxd(RArchSession *a, ut8 *data, const Opcode *op) {
 	const Operand *dst = &op->operands[0];
 	const Operand *src = &op->operands[1];
 	if (a->config->bits != 64 || op->operands_count != 2 || (dst->type & OT_MEMORY)
-			|| !(dst->type & OT_GPREG & OT_REGTYPE) || !(dst->type & OT_QWORD)) {
+			|| !(dst->type & OT_GPREG & OT_REGTYPE) || !(dst->type & (OT_DWORD | OT_QWORD))) {
 		return -1;
 	}
 	ut8 modrm[16];
-	ut8 rex = dst->extended? 0xc: 8;
+	ut8 rex = (dst->type & OT_QWORD)? 8: 0;
+	if (dst->extended) {
+		rex |= 4;
+	}
 	int n;
 	int l = 0;
 	if (src->type & OT_MEMORY) {
@@ -1871,7 +1874,9 @@ static int opmovsxd(RArchSession *a, ut8 *data, const Opcode *op) {
 		modrm[0] = 0xc0 | (dst->reg & 7) << 3 | (src->reg & 7);
 		n = 1;
 	}
-	data[l++] = 0x40 | rex;
+	if (rex) {
+		data[l++] = 0x40 | rex;
+	}
 	data[l++] = 0x63;
 	memcpy (data + l, modrm, n);
 	return l + n;
@@ -2971,6 +2976,125 @@ static int encode_mem(ut8 *data, int reg, const Operand *mem, ut8 *rex) {
 	return l;
 }
 
+// Multi-byte NOP: 0f 1f /0 with a register or memory operand; a bare nop is 90
+static int opnop(RArchSession *a, ut8 *data, const Opcode *op) {
+	if (op->operands_count == 0) {
+		data[0] = 0x90;
+		return 1;
+	}
+	if (op->operands_count != 1 || !(op->operands[0].type & (OT_MEMORY | OT_GPREG))) {
+		return -1;
+	}
+	const Operand *rm = &op->operands[0];
+	ut8 modrm[16];
+	ut8 rex = 0;
+	int n;
+	int l = 0;
+	if (rm->type & OT_WORD) {
+		data[l++] = 0x66;
+	}
+	if (rm->type & OT_MEMORY) {
+		n = encode_mem (modrm, 0, rm, &rex);
+		if (n < 0) {
+			return -1;
+		}
+		if (rm->regs[0] != X86R_UNDEFINED && a->config->bits == 64 && !(rm->reg_size & OT_QWORD)) {
+			data[l++] = 0x67;
+		}
+	} else {
+		if (rm->extended) {
+			rex |= 1;
+		}
+		modrm[0] = 0xc0 | (rm->reg & 7);
+		n = 1;
+	}
+	if (rex) {
+		if (a->config->bits != 64) {
+			return -1;
+		}
+		data[l++] = 0x40 | rex;
+	}
+	data[l++] = 0x0f;
+	data[l++] = 0x1f;
+	memcpy (data + l, modrm, n);
+	return l + n;
+}
+
+// a 32 bit base or index register in 64 bit mode needs the 0x67 address-size prefix
+static bool mem_needs_addr32(RArchSession *a, const Operand *mem) {
+	return a->config->bits == 64 && mem->regs[0] != X86R_UNDEFINED && !(mem->reg_size & OT_QWORD);
+}
+
+// 3DNow! PREFETCH: 0f 0d /0 with a memory operand
+static int opprefetch3d(RArchSession *a, ut8 *data, const Opcode *op) {
+	if (op->operands_count != 1 || !(op->operands[0].type & OT_MEMORY)) {
+		return -1;
+	}
+	ut8 modrm[16];
+	ut8 rex = 0;
+	int n = encode_mem (modrm, 0, &op->operands[0], &rex);
+	if (n < 0) {
+		return -1;
+	}
+	int l = 0;
+	if (mem_needs_addr32 (a, &op->operands[0])) {
+		data[l++] = 0x67;
+	}
+	if (rex) {
+		if (a->config->bits != 64) {
+			return -1;
+		}
+		data[l++] = 0x40 | rex;
+	}
+	data[l++] = 0x0f;
+	data[l++] = 0x0d;
+	memcpy (data + l, modrm, n);
+	return l + n;
+}
+
+// MOVNTI store: 0f c3 /r with a memory destination and a general purpose source
+static int opmovnti(RArchSession *a, ut8 *data, const Opcode *op) {
+	if (op->operands_count != 2 || !(op->operands[0].type & OT_MEMORY)
+			|| !((op->operands[1].type & OT_GPREG & ~OT_REGALL) && !(op->operands[1].type & OT_MEMORY))) {
+		return -1;
+	}
+	const Operand *dst = &op->operands[0];
+	const Operand *src = &op->operands[1];
+	// movnti only has dword and qword forms
+	if (!(src->type & (OT_DWORD | OT_QWORD))) {
+		return -1;
+	}
+	if (dst->dest_size && !(dst->dest_size & src->type & ALL_SIZE)) {
+		return -1;
+	}
+	ut8 modrm[16];
+	ut8 rex = 0;
+	int l = 0;
+	if (mem_needs_addr32 (a, dst)) {
+		data[l++] = 0x67;
+	}
+	if (src->type & OT_QWORD) {
+		rex |= 8;
+	}
+	if (src->extended) {
+		rex |= 4;
+	}
+	int n = encode_mem (modrm, src->reg & 7, dst, &rex);
+	if (n < 0) {
+		return -1;
+	}
+	if (rex) {
+		if (a->config->bits != 64) {
+			return -1;
+		}
+		data[l++] = 0x40 | rex;
+	}
+	data[l++] = 0x0f;
+	data[l++] = 0xc3;
+	memcpy (data + l, modrm, n);
+	return l + n;
+}
+
 // opcode with a general purpose register and a memory operand in 32 or 64-bit mode
 static int op_reg_mem(int bits, ut8 *data, const Operand *reg, const Operand *mem, ut8 opcode) {
 	ut8 modrm[16];
@@ -3405,6 +3529,49 @@ static int opmov_to_seg(const Opcode *op, ut8 *data) {
 	return l + n + 1;
 }
 
+// MOV between a control or debug register and a general purpose register
+static int opmovcr(RArchSession *a, ut8 *data, const Opcode *op) {
+	if (op->operands_count != 2) {
+		return -1;
+	}
+	const Operand *o0 = &op->operands[0];
+	const Operand *o1 = &op->operands[1];
+	const bool first_cr = is_debug_or_control (*o0);
+	const bool second_cr = is_debug_or_control (*o1);
+	if (first_cr == second_cr) {
+		return -1;
+	}
+	const Operand *cr = first_cr? o0: o1;
+	const Operand *gp = first_cr? o1: o0;
+	const int bits = a->config->bits;
+	if (!(gp->type & OT_REGTYPE & OT_GPREG) || (gp->type & OT_MEMORY)
+			|| (bits == 64 && !(gp->type & OT_QWORD)) || (bits != 64 && !(gp->type & OT_DWORD))) {
+		return -1;
+	}
+	ut8 rex = 0;
+	if (gp->extended) {
+		rex |= 1;
+	}
+	if (cr->extended) {
+		rex |= 4;
+	}
+	int l = 0;
+	if (rex) {
+		if (bits != 64) {
+			return -1;
+		}
+		data[l++] = 0x40 | rex;
+	}
+	data[l++] = 0x0f;
+	if (first_cr) {
+		data[l++] = (o0->type & OT_REGTYPE & OT_DEBUGREG)? 0x23: 0x22;
+	} else {
+		data[l++] = (o1->type & OT_REGTYPE & OT_DEBUGREG)? 0x21: 0x20;
+	}
+	data[l++] = 0xc0 | (cr->reg & 7) << 3 | (gp->reg & 7);
+	return l;
+}
+
 static int opmov(RArchSession *a, ut8 *data, const Opcode *op) {
 	int l = 0;
 	st64 offset = 0;
@@ -3416,6 +3583,9 @@ static int opmov(RArchSession *a, ut8 *data, const Opcode *op) {
 	if (op->operands[0].type & OT_REGTYPE & OT_SEGMENTREG && !(op->operands[0].type & OT_MEMORY)
 			&& !(op->operands[1].type & OT_REGTYPE & OT_SEGMENTREG)) {
 		return opmov_to_seg (op, data);
+	}
+	if (is_debug_or_control (op->operands[0]) || is_debug_or_control (op->operands[1])) {
+		return opmovcr (a, data, op);
 	}
 	if (op->operands[1].type & OT_CONSTANT) {
 #if 0
@@ -3806,6 +3976,12 @@ static int opmov(RArchSession *a, ut8 *data, const Opcode *op) {
 				if (op->operands[0].regs[1] != X86R_UNDEFINED) {
 					data[l++] = op->operands[1].reg << 3 | 0x4;
 					data[l++] = op->operands[0].regs[1] << 3 | op->operands[0].regs[0];
+					return l;
+				}
+				if (bits == 64 && op->operands[0].regs[0] == X86R_RIP) {
+					data[l++] = op->operands[1].reg << 3 | 0x5;
+					r_write_le32 (data + l, (ut32)offset);
+					l += 4;
 					return l;
 				}
 				if (offset) {
@@ -6027,7 +6203,7 @@ static int opfnsave(RArchSession *a, ut8 *data, const Opcode *op) {
 	int l = 0;
 	switch (op->operands_count) {
 	case 1:
-		if (op->operands[0].type & OT_MEMORY && op->operands[0].type & OT_DWORD) {
+		if (op->operands[0].type & OT_MEMORY && (op->operands[0].type & OT_DWORD || !op->operands[0].explicit_size)) {
 			data[l++] = 0xdd;
 			int mlen = fpu_mem (data + l, 6, &op->operands[0]);
 			if (mlen < 0) {
@@ -6048,7 +6224,7 @@ static int opfsave(RArchSession *a, ut8 *data, const Opcode *op) {
 	int l = 0;
 	switch (op->operands_count) {
 	case 1:
-		if (op->operands[0].type & OT_MEMORY && op->operands[0].type & OT_DWORD) {
+		if (op->operands[0].type & OT_MEMORY && (op->operands[0].type & OT_DWORD || !op->operands[0].explicit_size)) {
 			data[l++] = 0x9b;
 			data[l++] = 0xdd;
 			int mlen = fpu_mem (data + l, 6, &op->operands[0]);
@@ -6507,6 +6683,52 @@ typedef struct lookup_t {
 	int size;
 } LookupTable;
 
+// -DR_X86_ASM_VECTOR=0, configure --without-asm-vector or meson -Dwant_asm_vector=false leave the SSE and MMX assembler out
+#ifndef R_X86_ASM_VECTOR
+#ifdef WANT_ASM_VECTOR
+#define R_X86_ASM_VECTOR WANT_ASM_VECTOR
+#else
+#define R_X86_ASM_VECTOR 1
+#endif
+#endif
+
+#if R_X86_ASM_VECTOR
+#include "nzasm_vec.inc.c"
+#else
+// vector support is compiled out, xmm and mm operands are rejected
+static int opsse(RArchSession *a, ut8 *data, const Opcode *op) {
+	return -1;
+}
+#endif
+
+// movsd and cmpsd are string instructions too; with xmm operands they are the SSE forms
+static bool sse_form(const Opcode *op) {
+	int i;
+	for (i = 0; i < op->operands_count; i++) {
+		if (op->operands[i].type & OT_XMMREG & ~OT_REGALL) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static int opmovsd(RArchSession *a, ut8 *data, const Opcode *op) {
+	if (sse_form (op)) {
+		return opsse (a, data, op);
+	}
+	data[0] = 0xa5;
+	return 1;
+}
+
+static int opcmpsd(RArchSession *a, ut8 *data, const Opcode *op) {
+	if (sse_form (op)) {
+		return opsse (a, data, op);
+	}
+	data[0] = 0xa7;
+	return 1;
+}
+
+
 static const LookupTable oplookup[] = {
 	{ "aaa", 0, NULL, 0x37, 1},
 	{ "aad", 0, opaam, 0},
@@ -6577,7 +6799,7 @@ static const LookupTable oplookup[] = {
 	{ "cmovnle", 0, &opcmov, 0},
 	{ "cmp", 0, &opcmp, 0},
 	{ "cmpsb", 0, NULL, 0xa6, 1},
-	{ "cmpsd", 0, NULL, 0xa7, 1},
+	{ "cmpsd", 0, &opcmpsd, 0},
 	{ "cmpsq", 0, &opstrq, 0},
 	{ "cmpsw", 0, NULL, 0x66a7, 2},
 	{ "cmpxchg", 0, &opcmpxchg, 0},
@@ -6656,6 +6878,14 @@ static const LookupTable oplookup[] = {
 	{ "fmulp", 0, &opx87arith, 0},
 	{ "fnclex", 0, NULL, 0xdbe2, 2},
 	{ "fninit", 0, NULL, 0xdbe3, 2},
+	{ "fndisi", 0, NULL, 0xdbe1, 2},
+	{ "fneni", 0, NULL, 0xdbe0, 2},
+	{ "fsetpm", 0, NULL, 0xdbe4, 2},
+#if R_X86_ASM_VECTOR
+	{ "movd", 0, &opmovdq, 0},
+	{ "movq", 0, &opmovdq, 0},
+#endif
+	{ "fcompp", 0, NULL, 0xded9, 2},
 	{ "fnop", 0, NULL, 0xd9d0, 2},
 	{ "fnsave", 0, &opfnsave, 0},
 	{ "fnstcw", 0, &opfnstcw, 0},
@@ -6764,17 +6994,18 @@ static const LookupTable oplookup[] = {
 	{ "monitor", 0, NULL, 0x0f01c8, 3},
 	{ "mov", 0, &opmov, 0},
 	{ "movsb", 0, NULL, 0xa4, 1},
-	{ "movsd", 0, NULL, 0xa5, 1},
+	{ "movsd", 0, &opmovsd, 0},
 	{ "movsq", 0, &opstrq, 0},
 	{ "movsw", 0, NULL, 0x66a5, 2},
 	{ "movzx", 0, &opmovx, 0},
 	{ "movsx", 0, &opmovx, 0},
 	{ "movsxd", 0, &opmovsxd, 0},
+	{ "movnti", 0, &opmovnti, 0},
 	{ "movabs", 0, &opmovabs, 0},
 	{ "mul", 0, &opmul, 0},
 	{ "mwait", 0, NULL, 0x0f01c9, 3},
 	{ "neg", 0, &opneg, 0},
-	{ "nop", 0, NULL, 0x90, 1},
+	{ "nop", 0, &opnop, 0},
 	{ "nop2", 0, NULL, 0x0f1a, 2},
 	{ "not", 0, &opnot, 0},
 	{ "or", 0, &opor, 0},
@@ -6790,7 +7021,7 @@ static const LookupTable oplookup[] = {
 	{ "popal", 1, NULL, 0x61, 1},
 	{ "popaw", 1, NULL, 0x6661, 2},
 	{ "popfd", 1, NULL, 0x9d, 1},
-	{ "prefetch", 0, NULL, 0x0f0d, 2},
+	{ "prefetch", 0, &opprefetch3d, 0},
 	{ "prefetchnta", 0, &opprefetch, 0},
 	{ "prefetcht0", 0, &opprefetch, 0},
 	{ "prefetcht1", 0, &opprefetch, 0},
@@ -7086,8 +7317,15 @@ static Register parseReg(RArchSession *a, const char *str, size_t *pos, ut32 *ty
 	// Control registers
 	if (length == 3 && token[0] == 'c' && token[1] == 'r') {
 		i = token[2] - '0';
-		if (i < 0 || i > 7) {
+		if (i < 0 || i > 8) {
 			return X86R_UNDEFINED;
+		}
+		if (i == 8) { // cr8 needs a REX prefix, so it only exists in 64-bit mode
+			if (a->config->bits != 64) {
+				return X86R_UNDEFINED;
+			}
+			*extended = true;
+			i = 0;
 		}
 		*type = (OT_CONTROLREG & OT_REG (i)) | OT_DWORD;
 		return i;
@@ -7739,6 +7977,21 @@ static bool is_default_segment(const Opcode *instr, int prefix) {
 	return false;
 }
 
+// scalar mnemonics are found by the linear table walk, the vector table is only consulted on a miss
+static const LookupTable *x86nz_lookup(const char *mnemonic) {
+	const LookupTable *lt_ptr;
+	for (lt_ptr = oplookup; strcmp (lt_ptr->mnemonic, "null"); lt_ptr++) {
+		if (!r_str_casecmp (mnemonic, lt_ptr->mnemonic)) {
+			return lt_ptr;
+		}
+	}
+#if R_X86_ASM_VECTOR
+	return x86nz_vector_lookup (mnemonic);
+#else
+	return NULL;
+#endif
+}
+
 R_API int x86nz_assemble(RArchSession *a, RAnalOp *ao, const char *str) {
 	ut8 __data[32] = {0};
 	ut8 *data = __data;
@@ -7754,8 +8007,8 @@ R_API int x86nz_assemble(RArchSession *a, RAnalOp *ao, const char *str) {
 	if (parseOpcode (a, op, &instr) == -1) {
 		return -1;
 	}
-	for (lt_ptr = oplookup; strcmp (lt_ptr->mnemonic, "null"); lt_ptr++) {
-		if (!r_str_casecmp (instr.mnemonic, lt_ptr->mnemonic)) {
+	for (lt_ptr = x86nz_lookup (instr.mnemonic); lt_ptr; lt_ptr = NULL) {
+		if (lt_ptr) {
 			if (instr.has_lock && !is_lockable (&instr)) {
 				break;
 			}
@@ -7791,6 +8044,7 @@ R_API int x86nz_assemble(RArchSession *a, RAnalOp *ao, const char *str) {
 						instr.has_notrack = false;
 					}
 					data = __data + pl;
+					instr.addr += pl;
 					retval = lt_ptr->opdo (a, data, &instr);
 					if (retval > 0 && instr.has_lock) {
 						retval = insert_lock_prefix (data, retval);
