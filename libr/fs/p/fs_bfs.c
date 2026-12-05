@@ -16,6 +16,7 @@
 #define BFS_BLOCK_SIZE 1024
 #define BFS_BYTEORDER_NATIVE 0x42494745
 #define BFS_CLEAN 0x434C454E
+#define BFS_MAX_TREE_DEPTH 32
 
 #define B_OS_NAME_LENGTH 32
 #define BFS_SYMLINK_LEN 144
@@ -540,6 +541,11 @@ static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_in
 	ut32 level = bfs_read32 (ctx, (ut8 *)&super.max_depth);
 	if (!level) {
 		level = 1;
+	}
+	// max_depth comes from disk, a real B+tree is only a few levels deep
+	if (level > BFS_MAX_TREE_DEPTH) {
+		R_LOG_DEBUG ("bfs: b+tree depth %u is too large", level);
+		return false;
 	}
 	ut64 node_off = bfs_read64 (ctx, (ut8 *)&super.root_node_ptr);
 	if (node_off == UT64_MAX) {
