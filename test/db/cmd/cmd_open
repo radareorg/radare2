@@ -467,6 +467,30 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=oba with cmd.load closing the opened file
+FILE=-
+CMDS=<<EOF
+e cmd.load=o-.
+oba 0 bins/other/hello.txt
+o
+EOF
+EXPECT=<<EOF
+ 3 * rwx 0x00000200 malloc://512
+EOF
+RUN
+
+NAME=oob with cmd.load closing the reopened file
+FILE=bins/other/hello.txt
+CMDS=<<EOF
+e cmd.load=o-.
+oob
+o~?
+EOF
+EXPECT=<<EOF
+0
+EOF
+RUN
+
 NAME=ob select files
 FILE=malloc://1024
 CMDS=<<EOF

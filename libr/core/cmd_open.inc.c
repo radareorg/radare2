@@ -297,13 +297,15 @@ static void cmd_oba(RCore *core, const char *input) {
 			int saved_fd = r_io_fd_get_current (core->io);
 			RIODesc *desc = r_io_open (core->io, filename, R_PERM_RX, 0);
 			if (desc) {
+				// cmd.load and the commands below can close the desc, keep the fd only
+				const int fd = desc->fd;
 				ut64 addr = r_num_math (core->num, arg);
 				RBinFileOptions opt;
-				r_bin_file_options_init (&opt, desc->fd, addr, 0, rawstr);
+				r_bin_file_options_init (&opt, fd, addr, 0, rawstr);
 				r_bin_open_io (core->bin, &opt);
 				r_core_bin_load (core, NULL, UT64_MAX);
 				r_core_cmd0 (core, ".is*");
-				r_io_desc_close (desc);
+				r_io_fd_close (core->io, fd);
 				r_io_use_fd (core->io, saved_fd);
 			} else {
 				R_LOG_ERROR ("Cannot oba open '%s'", r_str_trim_head_ro (filename));

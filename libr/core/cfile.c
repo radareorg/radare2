@@ -259,7 +259,8 @@ R_API bool r_core_file_reopen(RCore *core, const char *args, int perm, int loadb
 			origoff = r_num_math (core->num, "entry0");
 		}
 
-		if (core->bin->cur && r_io_desc_get (core->io, file->fd) && !loadbin) {
+		// r_core_bin_load runs cmd.load, which can close the new desc
+		if (!loadbin && core->bin->cur && r_io_desc_get (core->io, file->fd)) {
 			//force here NULL because is causing uaf look this better in future XXX @alvarofe
 			core->bin->cur = NULL;
 		}
