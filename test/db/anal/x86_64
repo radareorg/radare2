@@ -4584,3 +4584,57 @@ void fcn.00000040 (int64_t arg1, int64_t arg2, int64_t arg3, int64_t arg4, uint3
 |           0x00000004      mov dword [var_20h], 0                     ; uint32_t arg_28h
 EOF
 RUN
+
+NAME=x86-64 ret and retf stack effects
+FILE=malloc://32
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx c3
+wx c20800 @ 2
+wx cb @ 6
+wx ca0800 @ 8
+wx 48cb @ 12
+wx 48ca0800 @ 15
+wx 66cb @ 20
+wx 66ca0800 @ 23
+wx c2ffff @ 28
+ao 1~^esil:
+?vi `ao 1~^stackptr[1]`
+ao 1 @ 2~^esil:
+?vi `ao 1 @ 2~^stackptr[1]`
+ao 1 @ 6~^esil:
+?vi `ao 1 @ 6~^stackptr[1]`
+ao 1 @ 8~^esil:
+?vi `ao 1 @ 8~^stackptr[1]`
+ao 1 @ 12~^esil:
+?vi `ao 1 @ 12~^stackptr[1]`
+ao 1 @ 15~^esil:
+?vi `ao 1 @ 15~^stackptr[1]`
+ao 1 @ 20~^esil:
+?vi `ao 1 @ 20~^stackptr[1]`
+ao 1 @ 23~^esil:
+?vi `ao 1 @ 23~^stackptr[1]`
+ao 1 @ 28~^esil:
+?vi `ao 1 @ 28~^stackptr[1]`
+EOF
+EXPECT=<<EOF
+esil: rsp,[8],rip,=,8,rsp,+=
+-8
+esil: rsp,[8],rip,=,16,rsp,+=
+-16
+esil: rsp,[4],rip,=,4,rsp,+,[2],cs,=,8,rsp,+=
+-8
+esil: rsp,[4],rip,=,4,rsp,+,[2],cs,=,16,rsp,+=
+-16
+esil: rsp,[8],rip,=,8,rsp,+,[2],cs,=,16,rsp,+=
+-16
+esil: rsp,[8],rip,=,8,rsp,+,[2],cs,=,24,rsp,+=
+-24
+esil: rsp,[2],rip,=,2,rsp,+,[2],cs,=,4,rsp,+=
+-4
+esil: rsp,[2],rip,=,2,rsp,+,[2],cs,=,12,rsp,+=
+-12
+esil: rsp,[8],rip,=,65543,rsp,+=
+-65543
+EOF
+RUN

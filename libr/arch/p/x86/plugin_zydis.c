@@ -428,6 +428,22 @@ static const char *pc_reg(int bits) {
 	}
 }
 
+static bool is_far_ret(const ZydisDecodedInstruction *insn) {
+	return insn->mnemonic == ZYDIS_MNEMONIC_RET && insn->meta.branch_type == ZYDIS_BRANCH_TYPE_FAR;
+}
+
+static void set_ret_esil(RAnalOp *op, const ZydisDecodedInstruction *insn, ut64 cleanup) {
+	const int slot_size = insn->operand_width / 8;
+	const char *sp = sp_reg (insn->stack_width);
+	const char *pc = pc_reg (insn->stack_width);
+	if (is_far_ret (insn)) {
+		esilprintf (op, "%s,[%d],%s,=,%d,%s,+,[2],cs,=,%"PFMT64u",%s,+=",
+			sp, slot_size, pc, slot_size, sp, (ut64)2 * slot_size + cleanup, sp);
+	} else {
+		esilprintf (op, "%s,[%d],%s,=,%"PFMT64u",%s,+=", sp, slot_size, pc, (ut64)slot_size + cleanup, sp);
+	}
+}
+
 static ut64 pointer_value(RArchSession *as, const ZydisDecodedOperand *op) {
 	if (!op || op->type != ZYDIS_OPERAND_TYPE_POINTER) {
 		return UT64_MAX;
@@ -863,6 +879,9 @@ static void set_access_info(RArchSession *as, RAnalOp *op, const ZydisDecodedIns
 	size_t i;
 	for (i = 0; i < insn->operand_count; i++) {
 		const ZydisDecodedOperand *zop = &ops[i];
+		if (insn->mnemonic == ZYDIS_MNEMONIC_RET && zop->type == ZYDIS_OPERAND_TYPE_MEMORY) {
+			continue;
+		}
 		const int access = operand_access (zop);
 		if (!access) {
 			continue;
@@ -910,8 +929,17 @@ static void set_access_info(RArchSession *as, RAnalOp *op, const ZydisDecodedIns
 		}
 		break;
 	case ZYDIS_MNEMONIC_POP:
-	case ZYDIS_MNEMONIC_RET:
 		r_list_append (ret, new_access_value (R_ANAL_VAL_MEM, R_PERM_R, sp_reg (as->config->bits), 0, regsz));
+		break;
+	case ZYDIS_MNEMONIC_RET:
+		{
+			const int slot_size = insn->operand_width / 8;
+			const char *sp = sp_reg (insn->stack_width);
+			r_list_append (ret, new_access_value (R_ANAL_VAL_MEM, R_PERM_R, sp, 0, slot_size));
+			if (is_far_ret (insn)) {
+				r_list_append (ret, new_access_value (R_ANAL_VAL_MEM, R_PERM_R, sp, slot_size, 2));
+			}
+		}
 		break;
 	case ZYDIS_MNEMONIC_POPF:
 	case ZYDIS_MNEMONIC_POPFD:
@@ -1045,6 +1073,14 @@ static void set_op_type(RArchSession *as, RAnalOp *op, const ZydisDecodedInstruc
 		}
 		break;
 	case ZYDIS_MNEMONIC_RET:
+		op->type = R_ANAL_OP_TYPE_RET;
+		op->stackop = R_ANAL_STACK_INC;
+		op->stackptr = -(insn->operand_width / 8) * (is_far_ret (insn)? 2: 1);
+		if (op0 && op0->type == ZYDIS_OPERAND_TYPE_IMMEDIATE) {
+			op->stackptr -= (st64)zydis_imm_value (insn, op0, op->addr);
+		}
+		op->eob = true;
+		break;
 	case ZYDIS_MNEMONIC_IRET:
 	case ZYDIS_MNEMONIC_IRETD:
 	case ZYDIS_MNEMONIC_IRETQ:
@@ -2115,6 +2151,14 @@ static void anop_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedInstructi
 		}
 		break;
 	case ZYDIS_MNEMONIC_RET:
+		{
+			ut64 cleanup = 0;
+			if (op0 && op0->type == ZYDIS_OPERAND_TYPE_IMMEDIATE) {
+				cleanup = zydis_imm_value (insn, op0, op->addr);
+			}
+			set_ret_esil (op, insn, cleanup);
+		}
+		break;
 	case ZYDIS_MNEMONIC_IRET:
 	case ZYDIS_MNEMONIC_IRETD:
 	case ZYDIS_MNEMONIC_IRETQ:
