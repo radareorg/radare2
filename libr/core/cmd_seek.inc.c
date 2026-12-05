@@ -3,7 +3,7 @@
 #if R_INCLUDE_BEGIN
 static void __clean_lines_cache(RCore *core);
 
-static void __core_cmd_search_backward_prelude(RCore *core, bool doseek, bool forward);
+static void cmd_search_adjacent_prelude(RCore *core, bool doseek, bool forward);
 
 // clang-format off
 
@@ -29,7 +29,7 @@ static RCoreHelpMessage help_msg_s = {
 	"sd", " ([addr])", "show delta seek compared to all possible reference bases",
 	"sf", "[?] [addr]", "seek to function (f->addr+f->size)",
 	"sf.", "", "seek to the beginning of current function",
-	"sfp", "", "seek to the function prelude checking back blocksize bytes",
+	"sfp", "[pf]", "seek to previous function (see sf?)",
 	"sff", "", "seek to the nearest flag backwards (uses fd and ignored the delta)",
 	"sg/sG", "", "seek begin (sg) or end (sG) of section or file",
 	"sh", "", "open a basic shell (aims to support basic posix syntax)",
@@ -506,7 +506,7 @@ static void cmd_sf(RCore *core, const char *input) {
 			r_cons_cmd_help_match (core->cons, help_msg_sf, "sfn", 0, false);
 			break;
 		case 'p': // next prelude
-			r_core_cmd0 (core, "/pp;s hit.prelude;f-hit.prelude");
+			cmd_search_adjacent_prelude (core, true, true);
 			break;
 		case 'f': // next flag
 			{
@@ -536,7 +536,7 @@ static void cmd_sf(RCore *core, const char *input) {
 			r_cons_cmd_help_match (core->cons, help_msg_sf, "sfp", 0, false);
 			break;
 		case 'p': // previous prelude
-			r_core_cmd0 (core, "s `ap`");
+			cmd_search_adjacent_prelude (core, true, false);
 			break;
 		case 'f': // previous flag
 			{
@@ -940,7 +940,7 @@ static int cmd_seek(void *data, const char *input) {
 		if (input[1] == '?') {
 			r_cons_cmd_help (core->cons, help_msg_sn);
 		} else if (input[1] == 'p') { // "snp" - seek next prelude
-			__core_cmd_search_backward_prelude (core, true, true);
+			cmd_search_adjacent_prelude (core, true, true);
 		} else {
 			if (!silent) {
 				r_io_sundo_push (core->io, core->addr, r_print_get_cursor (core->print));
@@ -955,7 +955,7 @@ static int cmd_seek(void *data, const char *input) {
 		if (input[1] == '?') {
 			r_cons_cmd_help (core->cons, help_msg_sp);
 		} else if (input[1] == 'p') { // "spp" - seek previous prelude
-			__core_cmd_search_backward_prelude (core, true, false);
+			cmd_search_adjacent_prelude (core, true, false);
 		} else {
 			if (!silent) {
 				r_io_sundo_push (core->io, core->addr, r_print_get_cursor (core->print));
