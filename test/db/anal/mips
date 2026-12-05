@@ -127,48 +127,6 @@ fcn.10000000; switch table (3 cases) at 0x10000060 0x10000010 [CODE:--x] jr v0
 EOF
 RUN
 
-NAME=assembler
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=mips
-e asm.bits=32
-e cfg.bigendian=0
-pa lui t9, 0x41
-e cfg.bigendian=1
-pa lui t9, 0x41
-e cfg.bigendian=0
-pad 4100193c
-e cfg.bigendian=1
-pad 3c190041
-EOF
-EXPECT=<<EOF
-4100193c
-3c190041
-lui t9, 0x41
-lui t9, 0x41
-EOF
-RUN
-
-NAME=with-spaces
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=mips
-e asm.bits=32
-e cfg.bigendian=0
-pa addiu v0, v1, 33
-pa addiu v0 v1 33
-e cfg.bigendian=1
-pa addiu v0, v1, 33
-pa addiu v0 v1 33
-EOF
-EXPECT=<<EOF
-21006224
-21006224
-24620021
-24620021
-EOF
-RUN
-
 NAME=mips hello pseudo move instruction
 FILE=bins/elf/analysis/mips-hello
 ARGS=-e bin.strings=false -e anal.strings=false

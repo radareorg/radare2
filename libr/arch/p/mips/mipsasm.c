@@ -10,13 +10,15 @@ static const char *const regs[33] = {
 	NULL
 };
 
-static struct {
+typedef struct {
 	const char *name;
-	int type;
-	int args;
-	int n;
-	int x;
-} ops[] = {
+	char type;
+	st8 args;
+	st8 n;
+	ut8 x;
+} MipsOpcode;
+
+static const MipsOpcode ops[] = {
 	{ "nop", 'N', 0, 0, 0 },
 	{ "lui", 'I', 2, 15, 0 },
 	{ "sw", 'I', 3, 43, 0 },
@@ -108,30 +110,90 @@ static struct {
 	{ "jal", 'J', 1, 3, 0 },
 	{ "jalx", 'J', 1, 29, 0 },
 	{ "j", 'J', 1, 2, 0 },
+
+	{ "lwu", 'I', 3, 39, 0 },
+	{ "ld", 'I', 3, 55, 0 },
+	{ "sd", 'I', 3, 63, 0 },
+	{ "ldl", 'I', 3, 26, 0 },
+	{ "ldr", 'I', 3, 27, 0 },
+	{ "sdl", 'I', 3, 44, 0 },
+	{ "sdr", 'I', 3, 45, 0 },
+	{ "lld", 'I', 3, 52, 0 },
+	{ "scd", 'I', 3, 60, 0 },
+	{ "daddi", 'I', 3, 24, 0 },
+	{ "daddiu", 'I', 3, 25, 0 },
+	{ "movz", 'R', 3, 10, 0 },
+	{ "movn", 'R', 3, 11, 0 },
+	{ "sync", 'R', 0, 15, 0 },
+	{ "dadd", 'R', 3, 44, 0 },
+	{ "daddu", 'R', 3, 45, 0 },
+	{ "dsub", 'R', 3, 46, 0 },
+	{ "dsubu", 'R', 3, 47, 0 },
+	{ "dsll", 'R', -3, 56, 0 },
+	{ "dsrl", 'R', -3, 58, 0 },
+	{ "dsra", 'R', -3, 59, 0 },
+	{ "dsll32", 'R', -3, 60, 0 },
+	{ "dsrl32", 'R', -3, 62, 0 },
+	{ "dsra32", 'R', -3, 63, 0 },
+	{ "dsllv", 'R', -3, -20, 0 },
+	{ "dsrlv", 'R', -3, -22, 0 },
+	{ "dsrav", 'R', -3, -23, 0 },
+	{ "dmult", 'R', 2, 28, 0 },
+	{ "dmultu", 'R', 2, 29, 0 },
+	{ "ddiv", 'D', 2, 30, 0 },
+	{ "ddivu", 'D', 2, 31, 0 },
+	{ "tge", 'R', 2, 48, 0 },
+	{ "tgeu", 'R', 2, 49, 0 },
+	{ "tlt", 'R', 2, 50, 0 },
+	{ "tltu", 'R', 2, 51, 0 },
+	{ "teq", 'R', 2, 52, 0 },
+	{ "tne", 'R', 2, 54, 0 },
+	{ "mfc0", 'M', 2, 16, 0 },
+	{ "mtc0", 'M', 2, 16, 4 },
+	{ "mfc1", 'M', 2, 17, 0 },
+	{ "dmfc1", 'M', 2, 17, 1 },
+	{ "cfc1", 'M', 2, 17, 2 },
+	{ "mtc1", 'M', 2, 17, 4 },
+	{ "dmtc1", 'M', 2, 17, 5 },
+	{ "ctc1", 'M', 2, 17, 6 },
+	{ "add.s", 'F', 3, 0, 16 },
+	{ "add.d", 'F', 3, 0, 17 },
+	{ "sub.s", 'F', 3, 1, 16 },
+	{ "sub.d", 'F', 3, 1, 17 },
+	{ "mul.s", 'F', 3, 2, 16 },
+	{ "mul.d", 'F', 3, 2, 17 },
+	{ "div.s", 'F', 3, 3, 16 },
+	{ "div.d", 'F', 3, 3, 17 },
+	{ "sqrt.s", 'F', 2, 4, 16 },
+	{ "sqrt.d", 'F', 2, 4, 17 },
+	{ "abs.s", 'F', 2, 5, 16 },
+	{ "abs.d", 'F', 2, 5, 17 },
+	{ "mov.s", 'F', 2, 6, 16 },
+	{ "mov.d", 'F', 2, 6, 17 },
+	{ "neg.s", 'F', 2, 7, 16 },
+	{ "neg.d", 'F', 2, 7, 17 },
+	{ "trunc.w.s", 'F', 2, 13, 16 },
+	{ "trunc.w.d", 'F', 2, 13, 17 },
+	{ "cvt.d.s", 'F', 2, 33, 16 },
+	{ "cvt.w.s", 'F', 2, 36, 16 },
+	{ "cvt.s.d", 'F', 2, 32, 17 },
+	{ "cvt.w.d", 'F', 2, 36, 17 },
+	{ "cvt.s.w", 'F', 2, 32, 20 },
+	{ "cvt.d.w", 'F', 2, 33, 20 },
 	{ NULL }
 };
 
 static int mips_r(ut8 *b, int op, int rs, int rt, int rd, int sa, int fun) {
-//^this will keep the below mips_r fuctions working
-// diff instructions use a diff arg order (add is rd, rs, rt - sll is rd, rt, sa - sllv is rd, rt, rs
-//static int mips_r (ut8 *b, int op, int rd, int rs, int rt, int sa, int fun) {
-	if (rs < 0 || rt < 0 || rd < 0 || sa < 0) {
+	if ((ut32)rs > 31 || (ut32)rt > 31 || (ut32)rd > 31 || (ut32)sa > 31) {
 		return -1;
 	}
-	// every field is 5 bits wide: a shift amount of 32 would otherwise spill into rd
-	if (rs > 31 || rt > 31 || rd > 31 || sa > 31) {
-		return -1;
-	}
-	b[3] = ((op << 2) & 0xfc) | ((rs >> 3) & 3); // 2
-	b[2] = (rs << 5) | (rt & 0x1f); // 1
-	b[1] = ((rd << 3) & 0xff) | (sa >> 2); // 0
-	b[0] = (fun & 0x3f) | ((sa & 3) << 6);
+	r_write_le32 (b, ((ut32)op << 26) | (rs << 21) | (rt << 16) | (rd << 11) | (sa << 6) | fun);
 	return 4;
 }
 
 static int mips_i(ut8 *b, int op, int rs, int rt, ut64 imm64, int is_branch, ut64 pc, int bits) {
 	ut16 imm = (ut16)imm64;
-	if (rs < 0 || rt < 0 || rs > 31 || rt > 31) {
+	if ((ut32)rs > 31 || (ut32)rt > 31) {
 		return -1;
 	}
 	if (is_branch) {
@@ -148,10 +210,7 @@ static int mips_i(ut8 *b, int op, int rs, int rt, ut64 imm64, int is_branch, ut6
 		}
 		imm = (ut16)(sdelta / 4);
 	}
-	b[3] = ((op << 2) & 0xfc) | ((rs >> 3) & 3);
-	b[2] = (rs << 5) | (rt);
-	b[1] = (imm >> 8)  & 0xff;
-	b[0] = imm & 0xff;
+	r_write_le32 (b, ((ut32)op << 26) | (rs << 21) | (rt << 16) | imm);
 	return 4;
 }
 
@@ -161,11 +220,7 @@ static int mips_j(ut8 *b, int op, ut64 target, ut64 pc, int bits) {
 	if ((target & ~mask) || (target & 3) || (target & ~0x0fffffffULL) != (((pc + 4) & mask) & ~0x0fffffffULL)) {
 		return -1;
 	}
-	const int addr = (int)((target & 0x0fffffffULL) / 4);
-	b[3] = ((op << 2) & 0xfc) | ((addr >> 24) & 3);
-	b[2] = (addr >> 16) & 0xff;
-	b[1] = (addr >> 8)  & 0xff;
-	b[0] = addr & 0xff;
+	r_write_le32 (b, ((ut32)op << 26) | ((ut32)(target & 0x0fffffff) >> 2));
 	return 4;
 }
 
@@ -241,57 +296,78 @@ static int getreg(const char *p) {
 }
 
 R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, int bits) {
-	char *text = strdup (str);
+	char local[128];
+	const size_t len = strlen (str) + 1;
+	char *text = len <= sizeof (local)? local: malloc (len);
 	if (!text) {
 		return -1;
 	}
+	memcpy (text, str, len);
 	*out = 0;
-	const char *delimiters = " \t\r\n\v\f,()";
+	const char *delimiters = " \t\r\n\v\f,";
+	int size = -1;
 	char *save;
 	const char *mnemonic = r_str_tok_r (text, delimiters, &save);
-	int i = 0;
-	while (mnemonic && ops[i].name && strcmp (ops[i].name, mnemonic)) {
-		i++;
+	if (!mnemonic) {
+		goto beach;
 	}
-	if (!mnemonic || !ops[i].name) {
-		free (text);
-		return -1;
+	const MipsOpcode *op = ops;
+	while (op->name && (*op->name != *mnemonic || strcmp (op->name + 1, mnemonic + 1))) {
+		op++;
 	}
-	const bool implicit_ra = !strcmp (mnemonic, "jalr") && !strchr (str, ',');
-	const int expected = abs (ops[i].args) - implicit_ra;
-	const char *operands[3] = {0};
-	int count;
-	for (count = 0; count < expected; count++) {
-		operands[count] = r_str_tok_r (NULL, delimiters, &save);
-		if (!operands[count]) {
-			break;
+	if (!op->name) {
+		goto beach;
+	}
+	// Load, store, cache and prefetch opcodes start at LDL (26).
+	char *base = op->type == 'I' && op->n >= 26? strchr (save, '('): NULL;
+	if (base) {
+		*base = 0;
+		base++;
+		char *close = strchr (base, ')');
+		if (!close || *r_str_trim_head_ro (close + 1)) {
+			goto beach;
 		}
+		*close = 0;
 	}
-	if (count != expected || r_str_tok_r (NULL, delimiters, &save)) {
-		free (text);
-		return -1;
+	const char *operands[3];
+	int count = 0;
+	while (count < 3 && (operands[count] = r_str_tok_r (NULL, delimiters, &save))) {
+		count++;
+	}
+	if (count == 3 && r_str_tok_r (NULL, delimiters, &save)) {
+		goto beach;
+	}
+	if (base) {
+		const char *whitespace = " \t\r\n\v\f";
+		const char *reg = r_str_tok_r (base, whitespace, &save);
+		if (!reg || r_str_tok_r (NULL, whitespace, &save) || count < 1 || count > 2) {
+			goto beach;
+		}
+		operands[2] = count == 2? operands[1]: "0";
+		operands[1] = reg;
+		count = 3;
+	}
+	const bool implicit_ra = op->type == 'R' && op->n == 9 && !strchr (str, ',');
+	const bool optional_third = op->type == 'D' || (op->type == 'M' && op->n == 16);
+	if (count != abs (op->args) - implicit_ra && !(count == 3 && optional_third)) {
+		goto beach;
 	}
 	if (implicit_ra) {
 		operands[1] = operands[0];
 		operands[0] = "ra";
 	}
-	if (strchr (str, '(')) {
-		const char *offset = operands[1];
-		operands[1] = operands[2];
-		operands[2] = offset;
-	}
-	int size = -1;
-	switch (ops[i].type) {
+	switch (op->type) {
+	case 'D':
 	case 'R': {
 		int rs = 0, rt = 0, rd = 0, sa = 0;
-		switch (ops[i].args) {
+		switch (op->args) {
 		case 3:
 			rs = getreg (operands[1]);
 			rt = getreg (operands[2]);
 			rd = getreg (operands[0]);
 			break;
 		case -3:
-			if (ops[i].n < 0) {
+			if (op->n < 0) {
 				rs = getreg (operands[2]);
 			} else {
 				sa = getreg (operands[2]);
@@ -300,8 +376,12 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, int bits) {
 			rd = getreg (operands[0]);
 			break;
 		case 2:
-			rs = getreg (operands[0]);
-			rt = getreg (operands[1]);
+			// Capstone prints ddiv and ddivu with a leading zero.
+			if (count == 3 && getreg (operands[0]) != 0) {
+				goto beach;
+			}
+			rs = getreg (operands[count - 2]);
+			rt = getreg (operands[count - 1]);
 			break;
 		case 1:
 			rs = getreg (operands[0]);
@@ -314,22 +394,34 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, int bits) {
 			rd = getreg (operands[0]);
 			break;
 		}
-		size = mips_r (out, 0, rs, rt, rd, sa, abs (ops[i].n));
+		size = mips_r (out, 0, rs, rt, rd, sa, abs (op->n));
+		break;
+	}
+	case 'M': {
+		ut64 select = 0;
+		if (count == 2 || (getnum (operands[2], &select) && select <= 7)) {
+			size = mips_r (out, op->n, op->x, getreg (operands[0]), getreg (operands[1]), 0, (int)select);
+		}
+		break;
+	}
+	case 'F': {
+		int ft = count == 3? getreg (operands[2]): 0;
+		size = mips_r (out, 17, op->x, ft, getreg (operands[1]), getreg (operands[0]), op->n);
 		break;
 	}
 	case 'I':
 	case 'B': {
-		const bool is_branch = ops[i].type == 'B';
-		const int op = abs (ops[i].n);
-		int rs = 0, rt = ops[i].x;
-		switch (ops[i].args) {
+		const bool is_branch = op->type == 'B';
+		const int opcode = abs (op->n);
+		int rs = 0, rt = op->x;
+		switch (op->args) {
 		case 3:
 			rs = getreg (operands[is_branch? 0: 1]);
 			rt = getreg (operands[is_branch? 1: 0]);
 			break;
 		case -2:
 		case 2:
-			if (is_branch || ops[i].args < 0) {
+			if (is_branch || op->args < 0) {
 				rs = getreg (operands[0]);
 			} else {
 				rt = getreg (operands[0]);
@@ -342,16 +434,16 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, int bits) {
 			break;
 		}
 		// Logical immediates and the disassembler's trap operands can use all 16 bits.
-		const ut64 max = op == 1 || (op >= 12 && op <= 15)? UT16_MAX: ST16_MAX;
+		const ut64 max = opcode == 1 || (opcode >= 12 && opcode <= 15)? UT16_MAX: ST16_MAX;
 		if (is_branch || imm <= max || (*arg == '-' && imm >= (ut64)ST16_MIN)) {
-			size = mips_i (out, op, rs, rt, imm, is_branch, pc, bits);
+			size = mips_i (out, opcode, rs, rt, imm, is_branch, pc, bits);
 		}
 		break;
 	}
 	case 'J': {
 		ut64 target;
 		if (getval (operands[0], bits == 64? UT64_MAX: UT32_MAX, &target)) {
-			size = mips_j (out, ops[i].n, target, pc, bits);
+			size = mips_j (out, op->n, target, pc, bits);
 		}
 		break;
 	}
@@ -360,6 +452,9 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, int bits) {
 		size = 4;
 		break;
 	}
-	free (text);
+beach:
+	if (text != local) {
+		free (text);
+	}
 	return size;
 }

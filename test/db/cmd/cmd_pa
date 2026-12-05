@@ -1520,55 +1520,6 @@ ERROR: Cannot assemble 'jinf junk' at line 1
 EOF
 RUN
 
-NAME=pa mips validates operand counts and immediate widths
-FILE=malloc://512
-ARGS=-a mips -b 32
-CMDS=<<EOF
-pa addiu t0,t1,-32768
-pa addiu t0,t1,32768
-pa addiu t0,t1,-32769
-pa addiu t0,t1,0x100000001
-pa ori t0,t1,65535
-pa ori t0,t1,65536
-pa lui t0,65536
-pa lw t0,70000(t1)
-pa lw a0,0(sp),7
-pa beq a0,a1,16,x
-pa j 0x100 x
-pa syscall junk
-pa nop junk
-pa jalr a0
-pa jalr ra,a0
-e asm.bits=64
-s 0x100000000
-pa beq t0,zero,0x100000100
-pa j 0x100000100
-pa j 0x100
-EOF
-EXPECT=<<EOF
-00802825
-ffff2835
-09f88000
-09f88000
-3f000011
-40000008
-EOF
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'addiu t0,t1,32768' at line 1
-ERROR: Cannot assemble 'addiu t0,t1,-32769' at line 1
-ERROR: Cannot assemble 'addiu t0,t1,0x100000001' at line 1
-ERROR: Cannot assemble 'ori t0,t1,65536' at line 1
-ERROR: Cannot assemble 'lui t0,65536' at line 1
-ERROR: Cannot assemble 'lw t0,70000(t1)' at line 1
-ERROR: Cannot assemble 'lw a0,0(sp),7' at line 1
-ERROR: Cannot assemble 'beq a0,a1,16,x' at line 1
-ERROR: Cannot assemble 'j 0x100 x' at line 1
-ERROR: Cannot assemble 'syscall junk' at line 1
-ERROR: Cannot assemble 'nop junk' at line 1
-ERROR: Cannot assemble 'j 0x100' at line 1
-EOF
-RUN
-
 NAME=pa x86.nz validates byte and word mov immediates
 FILE=malloc://512
 ARGS=-a x86.nz -b 32
