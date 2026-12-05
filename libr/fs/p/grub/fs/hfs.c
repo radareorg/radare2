@@ -592,6 +592,10 @@ static int grub_hfs_find_node(struct grub_hfs_data *data, char *key, grub_uint32
 		}
 		idx = c.found;
 	} while (!c.isleaf && ++level < GRUB_HFS_MAX_TREE_DEPTH);
+	if (!c.isleaf) {
+		grub_error (GRUB_ERR_BAD_FS, "HFS B-tree too deep");
+		return 0;
+	}
 
 	return c.done;
 }
