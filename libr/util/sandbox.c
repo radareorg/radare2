@@ -110,6 +110,10 @@ R_API void *r_sandbox_run_path(int grain, const char *path, RSandboxCallback cal
 	return result;
 }
 
+R_API bool r_sandbox_scoped(void) {
+	return sandbox_scope_current () != NULL;
+}
+
 R_API bool r_sandbox_check_writepath(const char *path) {
 	RSandboxScope *scope = sandbox_scope_current ();
 	if (!scope || R_STR_ISEMPTY (scope->path) || R_STR_ISEMPTY (path)) {

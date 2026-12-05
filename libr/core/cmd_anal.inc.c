@@ -9906,8 +9906,8 @@ static void cmd_aep(RCore *core, const char *input) {
 			r_cons_cmd_help_match (core->cons, help_msg_aep, "aepc", 0, true);
 		}
 		break;
-	case 'k':
-		{
+	case 'k': // "aepk"
+		if (!sandbox_cannot_store ("The aepk command")) {
 			char *out = sdb_querys (core->anal->sdb_pins, NULL, 0, r_str_trim_head_ro (input + 3));
 			if (out) {
 				r_cons_printf (core->cons, "%s\n", out);
@@ -9934,7 +9934,9 @@ static void cmd_aep(RCore *core, const char *input) {
 		}
 		break;
 	case ' ':
-		r_anal_pin (core->anal, addr, input + 2);
+		if (!sandbox_cannot_store ("Setting esil pins")) {
+			r_anal_pin (core->anal, addr, input + 2);
+		}
 		break;
 	case '?':
 		r_cons_cmd_help (core->cons, help_msg_aep);
@@ -12853,7 +12855,10 @@ static void cmd_anal_hint(RCore *core, const char *input) {
 		break;
 	case 'e': // "ahe" set ESIL string
 		if (input[1] == ' ') {
-			r_anal_hint_set_esil (a, core->addr, input + 2);
+			// the #! operator runs r2 commands whenever the hinted address is emulated
+			if (!strstr (input + 2, "#!") || !sandbox_cannot_store ("Setting esil hints that run commands")) {
+				r_anal_hint_set_esil (a, core->addr, input + 2);
+			}
 		} else if (input[1] == '-') {
 			r_anal_hint_unset_esil (a, core->addr);
 		} else {

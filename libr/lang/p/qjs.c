@@ -450,6 +450,10 @@ static JSValue b64(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst
 }
 
 static JSValue r2plugin(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+	// a plugin outlives the sandbox scope that registers it
+	if (r_sandbox_scoped ()) {
+		return JS_ThrowTypeError (ctx, "r2.plugin is disabled in sandbox mode");
+	}
 	size_t plen;
 	const char *n = JS_ToCStringLen2 (ctx, &plen, argv[0], false);
 	JSValue ret = JS_UNDEFINED;

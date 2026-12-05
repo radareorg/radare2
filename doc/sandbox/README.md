@@ -131,9 +131,22 @@ HTTP policy. Queuing commands
 for later execution remains blocked, including when `exec` is permitted.
 Restrictions apply only to the executing thread for the duration of each
 command, without changing the local sandbox state, permissions, or
-operating-system sandbox. Command output is captured in memory without
+operating-system sandbox. Because the session outlives each command, a scoped
+sandbox (an HTTP request or a `prj.sandbox` project load) cannot store what
+would run later with the permissions of whoever triggers it: ESIL pins
+(`aep`, `aepk`), `Cr` metadata, `pg` gadgets, `uc` undo entries, `ahe` hints
+using `#!`, breakpoint commands (`dbc`, `dbC`, `dbic`), `=!=` routing, `<`
+keystrokes and `r2.plugin` registrations. Command output is captured in memory without
 temporary files or redirecting process-wide stdout. Platforms
 without compiler thread-local storage use operating-system thread storage.
+
+Core marks sensitive configuration entries, including command hooks, key
+bindings, and external program settings, when it defines them. Both persistent
+and scoped sandboxes protect these entries from writes and removal. Plugins
+can mark their own nodes in `core->config` with
+`r_config_node_set_sensitive (node, true)`, query the marker with
+`r_config_node_is_sensitive (node)`, and check whether a write is currently
+allowed with `r_config_node_can_write (core->config, node)`.
 
 The `script` permission covers the rlang plugins (`js`, `#!`, `.r2.js`
 files). Scripts keep state in their runtime after the command returns, so

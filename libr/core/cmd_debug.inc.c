@@ -4212,7 +4212,7 @@ static void core_cmd_dbi(RCore *core, const char *input, const ut64 idx) {
 			char *index_str = r_str_ndup (p, q - p);
 			bpi = r_bp_get_index (core->dbg->bp, r_num_math (core->num, index_str));
 			free (index_str);
-			if (bpi) {
+			if (bpi && !sandbox_cannot_store ("The dbic command")) {
 				free (bpi->data);
 				bpi->data = strdup (q + 1);
 			} else {
@@ -4680,11 +4680,11 @@ static void r_core_cmd_bp(RCore *core, const char *input) {
 				*arg++ = 0;
 				addr = r_num_math (core->num, inp);
 				bpi = r_bp_get_at (core->dbg->bp, addr);
-				if (bpi) {
+				if (!bpi) {
+					R_LOG_ERROR ("No breakpoint defined at 0x%08"PFMT64x, addr);
+				} else if (!sandbox_cannot_store ("The dbc command")) {
 					free (bpi->data);
 					bpi->data = strdup (arg);
-				} else {
-					R_LOG_ERROR ("No breakpoint defined at 0x%08"PFMT64x, addr);
 				}
 			} else {
 				R_LOG_ERROR ("Missing argument");
@@ -4704,11 +4704,11 @@ static void r_core_cmd_bp(RCore *core, const char *input) {
 				*arg++ = 0;
 				addr = r_num_math (core->num, inp);
 				bpi = r_bp_get_at (core->dbg->bp, addr);
-				if (bpi) {
+				if (!bpi) {
+					R_LOG_ERROR ("No breakpoint defined at 0x%08"PFMT64x, addr);
+				} else if (!sandbox_cannot_store ("The dbC command")) {
 					free (bpi->cond);
 					bpi->cond = strdup (arg);
-				} else {
-					R_LOG_ERROR ("No breakpoint defined at 0x%08"PFMT64x, addr);
 				}
 			} else {
 				R_LOG_ERROR ("Missing argument");

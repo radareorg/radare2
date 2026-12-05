@@ -54,6 +54,7 @@ def check_http_sandbox_in_directory(directory, sandbox, background=False, local_
     args += ["-c", start]
     if background:
         args += ["-c", "sleep 30"]
+    args += ["-c", "pd 1 @ 0", "-c", "uc-", "-c", "pg", "-c", "aei;aeim;aepc 0;aes"]
     args += ["-c", "f~HTTP_DEFERRED", "-c", "e cfg.sandbox", "-c", "e cfg.sandbox.grain"]
     if project_tests:
         input_file = Path(directory) / "input.bin"
@@ -170,6 +171,12 @@ def check_http_sandbox_in_directory(directory, sandbox, background=False, local_
                              "&t f HTTP_DEFERRED", "bg f HTTP_DEFERRED", "T=&", "T=&&"):
                     assert b"HTTP_DEFERRED" not in command(method, text)
                 assert {task["id"] for task in json.loads(command(method, "&j"))} == tasks
+                for text in ("aep soft.deferred=f HTTP_DEFERRED", "aep soft.deferred @ 0",
+                             "aepk cmd.soft.deferred=f HTTP_DEFERRED", "Cr 1 f HTTP_DEFERRED @ 0",
+                             "pg 1 1 9 9 f HTTP_DEFERRED", "uc f HTTP_DEFERRED,f HTTP_DEFERRED",
+                             "ahe f HTTP_DEFERRED,#! @ 0", "e cmd.esil.pin=f HTTP_DEFERRED",
+                             "e cmd.prompt=f HTTP_DEFERRED", "=!= HTTP_DEFERRED", "<f HTTP_DEFERRED\\n"):
+                    command(method, text)
                 assert command(method, "f~HTTP_DEFERRED") == b""
                 assert (b"HTTP_EXECUTED" in command(method, "!!echo HTTP_EXECUTED")) == exec_allowed
                 assert command(method, "%R2_HTTP_SANDBOX_PROBE~?") == (b"1\n" if environ_allowed else b"0\n")

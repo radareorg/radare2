@@ -2073,6 +2073,9 @@ static void cmd_print_gadget(RCore *core, const char *_input) {
 			free (input);
 		}
 	} else if (*_input == ' ') { // "pg "
+		if (sandbox_cannot_store ("Creating gadgets")) {
+			return;
+		}
 		char *input = strdup (_input);
 		RList *args = r_str_split_list (input, " ", 0);
 		char *x = r_list_pop_head (args);
