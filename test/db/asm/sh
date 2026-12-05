@@ -7,12 +7,12 @@ dE "bsr 0x00000002"	bfff
 dE "bsr 0x0000000e"	0xbffd 0x10
 dE "tst 0xFF, r0"	c8ff
 dE "mov.w @(0x0,pc), r0"	9000
-dEB "mov.w @(0x1fe,pc), r0"	90ff
+dE "mov.w @(0x1fe,pc), r0"	90ff
 dE "mov.l @(0x0,pc), r0"	d000
 dE "mov.w @(0x0,gbr), r0"	c500
 dE "mov.w @(0x1fe,gbr), r0"	c5ff
 dE "mov.l @(0x0,gbr), r0"	c600
-dEB "mov.l @(0x3fc,pc), r0"	d0ff
+dE "mov.l @(0x3fc,pc), r0"	d0ff
 dE "mov.l @(0x3fc,gbr), r0"	c6ff
 dE "fsca fpul, dr0"	f0fd
 dE "fsca fpul, dr2"	f2fd
@@ -38,26 +38,18 @@ ad "add 0x00, r0"	0070
 ad "add 0x55, r5"	5575
 ad "add 0xAA, r10"	aa7a
 ad "add 0xFF, r15"	ff7f
-ad "add r0, r0"	0c30
-ad "add r5, r5"	5c35
-ad "add r10, r10"	ac3a
-ad "add r15, r15"	fc3f
-ad "addc r0, r0"	0e30
-ad "addc r5, r5"	5e35
-ad "addc r10, r10"	ae3a
-ad "addc r15, r15"	fe3f
-ad "addv r0, r0"	0f30
-ad "addv r5, r5"	5f35
-ad "addv r10, r10"	af3a
-ad "addv r15, r15"	ff3f
+ad "add r5, r10"	5c3a
+ad "add r15, r0"	fc30
+ad "addc r5, r10"	5e3a
+ad "addc r15, r0"	fe30
+ad "addv r5, r10"	5f3a
+ad "addv r15, r0"	ff30
 ad "and 0x00, r0"	00c9
 ad "and 0x55, r0"	55c9
 ad "and 0xAA, r0"	aac9
 ad "and 0xFF, r0"	ffc9
-ad "and r0, r0"	0920
-ad "and r5, r5"	5925
-ad "and r10, r10"	a92a
-ad "and r15, r15"	f92f
+ad "and r5, r10"	592a
+ad "and r15, r0"	f920
 ad "and.b 0x00, @(r0,gbr)"	00cd
 ad "and.b 0x55, @(r0,gbr)"	55cd
 ad "and.b 0xAA, @(r0,gbr)"	aacd
@@ -101,26 +93,46 @@ ad "cmp/eq 0x00, r0"	0088
 ad "cmp/eq 0x55, r0"	5588
 ad "cmp/eq 0xAA, r0"	aa88
 ad "cmp/eq 0xFF, r0"	ff88
-ad "cmp/eq r0, r0"	0030
-ad "cmp/eq r5, r5"	5035
-ad "cmp/eq r10, r10"	a03a
-ad "cmp/eq r15, r15"	f03f
-ad "cmp/ge r0, r0"	0330
-ad "cmp/ge r5, r5"	5335
-ad "cmp/ge r10, r10"	a33a
-ad "cmp/ge r15, r15"	f33f
-ad "cmp/gt r0, r0"	0730
-ad "cmp/gt r5, r5"	5735
-ad "cmp/gt r10, r10"	a73a
-ad "cmp/gt r15, r15"	f73f
-ad "cmp/hi r0, r0"	0630
-ad "cmp/hi r5, r5"	5635
-ad "cmp/hi r10, r10"	a63a
-ad "cmp/hi r15, r15"	f63f
-ad "cmp/hs r0, r0"	0230
-ad "cmp/hs r5, r5"	5235
-ad "cmp/hs r10, r10"	a23a
-ad "cmp/hs r15, r15"	f23f
+ad "cmp/eq r5, r10"	503a
+ad "cmp/eq r15, r0"	f030
+ad "cmp/eq r5, r10"	503a
+ad "cmp/eq r15, r0"	f030
+ad "cmp/eq r5, r10"	503a
+ad "cmp/eq r15, r0"	f030
+ad "cmp/eq r5, r10"	503a
+ad "cmp/eq r15, r0"	f030
+ad "cmp/ge r5, r10"	533a
+ad "cmp/ge r15, r0"	f330
+ad "cmp/ge r5, r10"	533a
+ad "cmp/ge r15, r0"	f330
+ad "cmp/ge r5, r10"	533a
+ad "cmp/ge r15, r0"	f330
+ad "cmp/ge r5, r10"	533a
+ad "cmp/ge r15, r0"	f330
+ad "cmp/gt r5, r10"	573a
+ad "cmp/gt r15, r0"	f730
+ad "cmp/gt r5, r10"	573a
+ad "cmp/gt r15, r0"	f730
+ad "cmp/gt r5, r10"	573a
+ad "cmp/gt r15, r0"	f730
+ad "cmp/gt r5, r10"	573a
+ad "cmp/gt r15, r0"	f730
+ad "cmp/hi r5, r10"	563a
+ad "cmp/hi r15, r0"	f630
+ad "cmp/hi r5, r10"	563a
+ad "cmp/hi r15, r0"	f630
+ad "cmp/hi r5, r10"	563a
+ad "cmp/hi r15, r0"	f630
+ad "cmp/hi r5, r10"	563a
+ad "cmp/hi r15, r0"	f630
+ad "cmp/hs r5, r10"	523a
+ad "cmp/hs r15, r0"	f230
+ad "cmp/hs r5, r10"	523a
+ad "cmp/hs r15, r0"	f230
+ad "cmp/hs r5, r10"	523a
+ad "cmp/hs r15, r0"	f230
+ad "cmp/hs r5, r10"	523a
+ad "cmp/hs r15, r0"	f230
 ad "cmp/pl r0"	1540
 ad "cmp/pl r5"	1545
 ad "cmp/pl r10"	154a
@@ -129,10 +141,14 @@ ad "cmp/pz r0"	1140
 ad "cmp/pz r5"	1145
 ad "cmp/pz r10"	114a
 ad "cmp/pz r15"	114f
-ad "cmp/str r0, r0"	0c20
-ad "cmp/str r5, r5"	5c25
-ad "cmp/str r10, r10"	ac2a
-ad "cmp/str r15, r15"	fc2f
+ad "cmp/str r5, r10"	5c2a
+ad "cmp/str r15, r0"	fc20
+ad "cmp/str r5, r10"	5c2a
+ad "cmp/str r15, r0"	fc20
+ad "cmp/str r5, r10"	5c2a
+ad "cmp/str r15, r0"	fc20
+ad "cmp/str r5, r10"	5c2a
+ad "cmp/str r15, r0"	fc20
 ad "div0s r0, r0"	0720
 ad "div0s r5, r5"	5725
 ad "div0s r10, r10"	a72a
@@ -142,34 +158,22 @@ ad "div1 r0, r0"	0430
 ad "div1 r5, r5"	5435
 ad "div1 r10, r10"	a43a
 ad "div1 r15, r15"	f43f
-ad "dmuls.l r0, r0"	0d30
-ad "dmuls.l r5, r5"	5d35
-ad "dmuls.l r10, r10"	ad3a
-ad "dmuls.l r15, r15"	fd3f
-ad "dmulu.l r0, r0"	0530
-ad "dmulu.l r5, r5"	5535
-ad "dmulu.l r10, r10"	a53a
-ad "dmulu.l r15, r15"	f53f
+ad "dmuls.l r5, r10"	5d3a
+ad "dmuls.l r15, r0"	fd30
+ad "dmulu.l r5, r10"	553a
+ad "dmulu.l r15, r0"	f530
 ad "dt r0"	1040
 ad "dt r5"	1045
 ad "dt r10"	104a
 ad "dt r15"	104f
-ad "exts.b r0, r0"	0e60
-ad "exts.b r5, r5"	5e65
-ad "exts.b r10, r10"	ae6a
-ad "exts.b r15, r15"	fe6f
-ad "exts.w r0, r0"	0f60
-ad "exts.w r5, r5"	5f65
-ad "exts.w r10, r10"	af6a
-ad "exts.w r15, r15"	ff6f
-ad "extu.b r0, r0"	0c60
-ad "extu.b r5, r5"	5c65
-ad "extu.b r10, r10"	ac6a
-ad "extu.b r15, r15"	fc6f
-ad "extu.w r0, r0"	0d60
-ad "extu.w r5, r5"	5d65
-ad "extu.w r10, r10"	ad6a
-ad "extu.w r15, r15"	fd6f
+ad "exts.b r5, r10"	5e6a
+ad "exts.b r15, r0"	fe60
+ad "exts.w r5, r10"	5f6a
+ad "exts.w r15, r0"	ff60
+ad "extu.b r5, r10"	5c6a
+ad "extu.b r15, r0"	fc60
+ad "extu.w r5, r10"	5d6a
+ad "extu.w r15, r0"	fd60
 ad "fabs fr0"	5df0
 ad "fabs fr5"	5df5
 ad "fabs fr10"	5dfa
@@ -405,10 +409,8 @@ ad "mov 0x00, r0"	00e0
 ad "mov 0x55, r5"	55e5
 ad "mov 0xAA, r10"	aaea
 ad "mov 0xFF, r15"	ffef
-ad "mov r0, r0"	0360
-ad "mov r5, r5"	5365
-ad "mov r10, r10"	a36a
-ad "mov r15, r15"	f36f
+ad "mov r5, r10"	536a
+ad "mov r15, r0"	f360
 ad "mov.b @(0x0,gbr), r0"	00c4
 ad "mov.b @(0x52,gbr), r0"	52c4
 ad "mov.b @(0xa4,gbr), r0"	a4c4
@@ -582,31 +584,19 @@ ad "movt r0"	2900
 ad "movt r5"	2905
 ad "movt r10"	290a
 ad "movt r15"	290f
-ad "mul.l r0, r0"	0700
-ad "mul.l r5, r5"	5705
-ad "mul.l r10, r10"	a70a
-ad "mul.l r15, r15"	f70f
-ad "muls.w r0, r0"	0f20
-ad "muls.w r5, r5"	5f25
-ad "muls.w r10, r10"	af2a
-ad "muls.w r15, r15"	ff2f
-ad "mulu.w r0, r0"	0e20
-ad "mulu.w r5, r5"	5e25
-ad "mulu.w r10, r10"	ae2a
-ad "mulu.w r15, r15"	fe2f
-ad "neg r0, r0"	0b60
-ad "neg r5, r5"	5b65
-ad "neg r10, r10"	ab6a
-ad "neg r15, r15"	fb6f
-ad "negc r0, r0"	0a60
-ad "negc r5, r5"	5a65
-ad "negc r10, r10"	aa6a
-ad "negc r15, r15"	fa6f
+ad "mul.l r5, r10"	570a
+ad "mul.l r15, r0"	f700
+ad "muls.w r5, r10"	5f2a
+ad "muls.w r15, r0"	ff20
+ad "mulu.w r5, r10"	5e2a
+ad "mulu.w r15, r0"	fe20
+ad "neg r5, r10"	5b6a
+ad "neg r15, r0"	fb60
+ad "negc r5, r10"	5a6a
+ad "negc r15, r0"	fa60
 ad "nop"	0900
-ad "not r0, r0"	0760
-ad "not r5, r5"	5765
-ad "not r10, r10"	a76a
-ad "not r15, r15"	f76f
+ad "not r5, r10"	576a
+ad "not r15, r0"	f760
 ad "ocbi @r0"	9300
 ad "ocbi @r5"	9305
 ad "ocbi @r10"	930a
@@ -623,10 +613,8 @@ ad "or 0x00, r0"	00cb
 ad "or 0x55, r0"	55cb
 ad "or 0xAA, r0"	aacb
 ad "or 0xFF, r0"	ffcb
-ad "or r0, r0"	0b20
-ad "or r5, r5"	5b25
-ad "or r10, r10"	ab2a
-ad "or r15, r15"	fb2f
+ad "or r5, r10"	5b2a
+ad "or r15, r0"	fb20
 ad "or.b 0x00, @(r0,gbr)"	00cf
 ad "or.b 0x55, @(r0,gbr)"	55cf
 ad "or.b 0xAA, @(r0,gbr)"	aacf
@@ -655,10 +643,8 @@ ad "rte"	2b00
 ad "rts"	0b00
 ad "sets"	5800
 ad "sett"	1800
-ad "shad r0, r0"	0c40
-ad "shad r5, r5"	5c45
-ad "shad r10, r10"	ac4a
-ad "shad r15, r15"	fc4f
+ad "shad r5, r10"	5c4a
+ad "shad r15, r0"	fc40
 ad "shal r0"	2040
 ad "shal r5"	2045
 ad "shal r10"	204a
@@ -667,10 +653,8 @@ ad "shar r0"	2140
 ad "shar r5"	2145
 ad "shar r10"	214a
 ad "shar r15"	214f
-ad "shld r0, r0"	0d40
-ad "shld r5, r5"	5d45
-ad "shld r10, r10"	ad4a
-ad "shld r15, r15"	fd4f
+ad "shld r5, r10"	5d4a
+ad "shld r15, r0"	fd40
 ad "shll r0"	0040
 ad "shll r5"	0045
 ad "shll r10"	004a
@@ -800,26 +784,16 @@ ad "sts.l pr, @-r0"	2240
 ad "sts.l pr, @-r5"	2245
 ad "sts.l pr, @-r10"	224a
 ad "sts.l pr, @-r15"	224f
-ad "sub r0, r0"	0830
-ad "sub r5, r5"	5835
-ad "sub r10, r10"	a83a
-ad "sub r15, r15"	f83f
-ad "subc r0, r0"	0a30
-ad "subc r5, r5"	5a35
-ad "subc r10, r10"	aa3a
-ad "subc r15, r15"	fa3f
-ad "subv r0, r0"	0b30
-ad "subv r5, r5"	5b35
-ad "subv r10, r10"	ab3a
-ad "subv r15, r15"	fb3f
-ad "swap.b r0, r0"	0860
-ad "swap.b r5, r5"	5865
-ad "swap.b r10, r10"	a86a
-ad "swap.b r15, r15"	f86f
-ad "swap.w r0, r0"	0960
-ad "swap.w r5, r5"	5965
-ad "swap.w r10, r10"	a96a
-ad "swap.w r15, r15"	f96f
+ad "sub r5, r10"	583a
+ad "sub r15, r0"	f830
+ad "subc r5, r10"	5a3a
+ad "subc r15, r0"	fa30
+ad "subv r5, r10"	5b3a
+ad "subv r15, r0"	fb30
+ad "swap.b r5, r10"	586a
+ad "swap.b r15, r0"	f860
+ad "swap.w r5, r10"	596a
+ad "swap.w r15, r0"	f960
 ad "tas.b @r0"	1b40
 ad "tas.b @r5"	1b45
 ad "tas.b @r10"	1b4a
@@ -832,10 +806,8 @@ ad "tst 0x00, r0"	00c8
 ad "tst 0x55, r0"	55c8
 ad "tst 0xAA, r0"	aac8
 ad "tst 0xFF, r0"	ffc8
-ad "tst r0, r0"	0820
-ad "tst r5, r5"	5825
-ad "tst r10, r10"	a82a
-ad "tst r15, r15"	f82f
+ad "tst r5, r10"	582a
+ad "tst r15, r0"	f820
 ad "tst.b 0x00, @(r0,gbr)"	00cc
 ad "tst.b 0x55, @(r0,gbr)"	55cc
 ad "tst.b 0xAA, @(r0,gbr)"	aacc
@@ -844,18 +816,14 @@ ad "xor 0x00, r0"	00ca
 ad "xor 0x55, r0"	55ca
 ad "xor 0xAA, r0"	aaca
 ad "xor 0xFF, r0"	ffca
-ad "xor r0, r0"	0a20
-ad "xor r5, r5"	5a25
-ad "xor r10, r10"	aa2a
-ad "xor r15, r15"	fa2f
+ad "xor r5, r10"	5a2a
+ad "xor r15, r0"	fa20
 ad "xor.b 0x00, @(r0,gbr)"	00ce
 ad "xor.b 0x55, @(r0,gbr)"	55ce
 ad "xor.b 0xAA, @(r0,gbr)"	aace
 ad "xor.b 0xFF, @(r0,gbr)"	ffce
-ad "xtrct r0, r0"	0d20
-ad "xtrct r5, r5"	5d25
-ad "xtrct r10, r10"	ad2a
-ad "xtrct r15, r15"	fd2f
+ad "xtrct r5, r10"	5d2a
+ad "xtrct r15, r0"	fd20
 d ".word 0x00010502"	5201
 d ".word 0x00070502"	5207
 d ".word 0x0406050e"	5e46
