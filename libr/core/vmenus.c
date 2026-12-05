@@ -4024,14 +4024,18 @@ R_API void r_core_seek_next(RCore *core, const char *type) {
 	}
 	RAnalOp op;
 	ut8 buf[32];
-	const int n = r_io_nread_at (core->io, core->addr, buf, sizeof (buf));
+	const ut64 addr = core->addr;
+	const int n = r_io_nread_at (core->io, addr, buf, sizeof (buf));
 	if (n < 1) {
 		R_LOG_ERROR ("Invalid opcode (read failed)");
 		return;
 	}
-	if (r_anal_op (core->anal, &op, core->addr, buf, n, R_ARCH_OP_MASK_BASIC) > 0
-			&& op.size > 0 && core->addr <= UT64_MAX - op.size) {
-		r_core_seek (core, core->addr + op.size, true);
+	const int decoded_size = r_anal_op (core->anal, &op, addr, buf, n, R_ARCH_OP_MASK_BASIC);
+	const int codealign = core->anal->config->codealign;
+	// An unaligned op supplies the distance to the next aligned address.
+	if ((decoded_size > 0 || (codealign > 1 && addr % codealign))
+			&& op.size > 0 && addr <= UT64_MAX - op.size) {
+		r_core_seek (core, addr + op.size, true);
 	} else {
 		R_LOG_ERROR ("Invalid opcode");
 	}
