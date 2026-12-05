@@ -48,3 +48,103 @@ ad "bgezl v0, 0x1014" 04004304 0x1000
 ad "bltzall v1, 0x1014" 04007204 0x1000
 ad "bgezall v1, 0x1014" 04007304 0x1000
 ad "jalx 0x48d0" 34120074 0x1000
+a "sync" 0f000000
+a "sync 0x10" 0f040000
+a "ssnop" 40000000
+a "ehb" c0000000
+a "eret" 18000042
+a "deret" 1f000042
+a "mfc0 a0, t4, 0" 00600440
+a "mtc0 a0, $12, 2" 02608440
+a "mfhc0 a0, t4, 0" 00604440
+a "rdhwr a0, 29" 3be8047c
+a "clz a2, a1" 2030a670
+a "clo a2, a1" 2130a670
+a "seb a2, a0" 2034047c
+a "seh a2, a0" 2036047c
+a "wsbh a2, a0" a030047c
+a "movz a2, a1, a0" 0a30a400
+a "movn a2, a1, a0" 0b30a400
+a "movt a0, a1, fcc2" 0120a900
+a "movf a0, a1, fcc0" 0120a000
+a "mul a2, a1, a0" 0230a470
+a "madd a1, a0" 0000a470
+a "maddu a1, a0" 0100a470
+a "msub a1, a0" 0400a470
+a "msubu a1, a0" 0500a470
+a "rotr a2, a0, 3" c2302400
+a "rotrv a2, a0, a3" 4630e400
+a "ext a0, a1, 4, 3" 0011a47c
+a "ins a0, a1, 2, 5" 8430a47c
+a "teq a1, a0" 3400a400
+a "tge a1, a0" 3000a400
+a "tltu a1, a0" 3300a400
+a "tne a1, a0" 3600a400
+a "syscall" 0c000000
+a "syscall 0xad2d" 4c4b2b00
+a "break" 0d000000
+a "break 0x44, 0x22d" 4d8b4400
+a "sdbbp" 3f000070
+a "sdbbp 0x19cac" 3f2b6770
+a "add.s f8, f30, f2" 00f20246
+a "add.d f8, f30, f2" 00f22246
+a "sub.s f8, f30, f2" 01f20246
+a "mul.s f8, f30, f2" 02f20246
+a "div.d f8, f30, f2" 03f22246
+a "sqrt.s f8, f30" 04f20046
+a "abs.d f8, f30" 05f22046
+a "neg.s f8, f30" 07f20046
+a "mov.d f8, f30" 06f22046
+a "cvt.s.d f8, f30" 20f22046
+a "cvt.d.s f8, f30" 21f20046
+a "cvt.w.s f8, f30" 24f20046
+a "cvt.w.d f8, f30" 24f22046
+a "cvt.s.w f8, f30" 20f28046
+a "cvt.d.w f8, f30" 21f28046
+a "trunc.w.s f8, f30" 0df20046
+a "trunc.w.d f8, f30" 0df22046
+a "floor.w.s f8, f30" 0ff20046
+a "ceil.w.d f8, f30" 0ef22046
+a "round.w.s f8, f30" 0cf20046
+a "c.f.s f2, f4" 30100446
+a "c.eq.s f2, f4" 32100446
+a "c.lt.s f2, f4" 3c100446
+a "c.le.d f2, f4" 3e102446
+a "c.ule.s f2, f4" 37100446
+a "c.ngt.d f2, f4" 3f102446
+a "mfc1 a0, f0" 00000444
+a "mtc1 a0, f0" 00008444
+a "mfhc1 a0, f0" 00006444
+a "mthc1 a0, f0" 0000e444
+a "cfc1 a0, f31" 00f84444
+a "ctc1 a0, f31" 00f8c444
+a "bc1f 0x44" 10000045
+a "bc1t fcc2, 0x44" 10000945
+a "bc1fl 0x44" 10000245
+a "bc1tl fcc3, 0x44" 10000f45
+a "bc2f 0x44" 10000049
+a "bc2t cc5, 0x44" 10001549
+a "bc2tl cc5, 0x44" 10001749
+a "bc0f 0x44" 10000041
+a "bc0fl cc2, 0x44" 10000a41
+a "tltu at, at, 0x7d" 731f2100
+a "tge a0, a2, 0x1aa" b06a8600
+a "tne s6, t8, 0x1bf" f66fd802
+ad "break 1" 0d000100
+a "break 0x3ff, 0x3ff" cdffff03
+a "mfc0 a0, t4, 3" 03600440
+a "mthc0 a0, $12, 7" 0760c440
+ad "mtc0 a0, t4, 2" 02608440
+a "cfc1 a0, $f31" 00f84444
+a "c.eq.s fcc2, f2, f4" 32120446
+a "c.lt.d fcc7, f2, f4" 3c172446
+a "rotr a0, a1, 31" c2272500
+a "ext a0, a1, 0, 32" 00f8a47c
+a "ins a0, a1, 31, 1" c4ffa47c
+a "movf a0, a1, 7" 0120bc00
+a "bc1t 7, 0x44" 10001d45
+a "sdbbp 0x12345" 7fd14870
+aB "mtc0 a0, $12, 2" 40846002
+aB "break 1" 0001000d
+aB "c.eq.s fcc2, f2, f4" 46041232
+aB "ins a0, a1, 31, 1" 7ca4ffc4
