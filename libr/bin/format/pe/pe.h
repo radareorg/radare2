@@ -64,6 +64,10 @@ struct r_bin_pe_export_t {
 	ut64 vaddr;
 	ut64 paddr;
 	ut64 ordinal;
+	bool is_coff; // comes from the COFF symbol table, not from the export directory
+	bool is_local; // COFF static storage class
+	bool is_func; // COFF function type
+	bool is_exec; // lives in an executable section
 };
 
 R_VEC_TYPE (RVecPEExport, struct r_bin_pe_export_t);

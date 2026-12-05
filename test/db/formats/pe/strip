@@ -27,3 +27,17 @@ stripped false
 uncaps   true
 EOF
 RUN
+
+NAME=PE: COFF symbols keep storage class and type, data symbols are listed
+FILE=bins/pe/hello_world_not_stripped.exe
+CMDS=<<EOF
+is~_mingw_app_type
+is~_pre_c_init
+is~___tmainCRTStartup
+EOF
+EXPECT=<<EOF
+130 0x00000398 0x00405398 GLOBAL OBJ  0                 _mingw_app_type
+1   0x00000410 0x00401010 LOCAL  FUNC 0                 _pre_c_init
+8   0x00000560 0x00401160 LOCAL  FUNC 0                 ___tmainCRTStartup
+EOF
+RUN
