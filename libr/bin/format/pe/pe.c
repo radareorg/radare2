@@ -945,7 +945,7 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 		exp->is_coff = true;
 		exp->is_local = sclass == PE_COFF_SYM_CLASS_STATIC;
 		exp->is_func = is_func;
-		exp->is_exec = (section->perm & R_PERM_X) != 0;
+		exp->is_exec = (section->perm & PE_IMAGE_SCN_MEM_EXECUTE) != 0; // perm holds the raw section characteristics
 		symctr++;
 	}
 	free (buf);
