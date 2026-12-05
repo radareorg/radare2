@@ -3900,7 +3900,7 @@ Operand_soffsetx4_decode (uint32 *valp)
 {
   unsigned soffsetx4_0, offset_0;
   offset_0 = *valp & 0x3ffff;
-  soffsetx4_0 = 0x4 + ((((int) offset_0 << 14) >> 14) << 2);
+  soffsetx4_0 = 0x4 + (int) ((unsigned) ((int) ((unsigned) offset_0 << 14) >> 14) << 2);
   *valp = soffsetx4_0;
   return 0;
 }
@@ -3954,7 +3954,7 @@ Operand_simm4_decode (uint32 *valp)
 {
   unsigned simm4_0, mn_0;
   mn_0 = *valp & 0xf;
-  simm4_0 = ((int) mn_0 << 28) >> 28;
+  simm4_0 = ((int) ((unsigned) mn_0 << 28) >> 28);
   *valp = simm4_0;
   return 0;
 }
@@ -4086,7 +4086,7 @@ Operand_immrx4_decode (uint32 *valp)
 {
   unsigned immrx4_0, r_0;
   r_0 = *valp & 0xf;
-  immrx4_0 = (((0xfffffff) << 4) | r_0) << 2;
+  immrx4_0 = (((0xfffffffu) << 4) | r_0) << 2;
   *valp = immrx4_0;
   return 0;
 }
@@ -4374,7 +4374,7 @@ Operand_simm8_decode (uint32 *valp)
 {
   unsigned simm8_0, imm8_0;
   imm8_0 = *valp & 0xff;
-  simm8_0 = ((int) imm8_0 << 24) >> 24;
+  simm8_0 = ((int) ((unsigned) imm8_0 << 24) >> 24);
   *valp = simm8_0;
   return 0;
 }
@@ -4394,7 +4394,7 @@ Operand_simm8x256_decode (uint32 *valp)
 {
   unsigned simm8x256_0, imm8_0;
   imm8_0 = *valp & 0xff;
-  simm8x256_0 = (((int) imm8_0 << 24) >> 24) << 8;
+  simm8x256_0 = (int) ((unsigned) ((int) ((unsigned) imm8_0 << 24) >> 24) << 8);
   *valp = simm8x256_0;
   return 0;
 }
@@ -4414,7 +4414,7 @@ Operand_simm12b_decode (uint32 *valp)
 {
   unsigned simm12b_0, imm12b_0;
   imm12b_0 = *valp & 0xfff;
-  simm12b_0 = ((int) imm12b_0 << 20) >> 20;
+  simm12b_0 = ((int) ((unsigned) imm12b_0 << 20) >> 20);
   *valp = simm12b_0;
   return 0;
 }
@@ -4474,7 +4474,7 @@ Operand_label8_decode (uint32 *valp)
 {
   unsigned label8_0, imm8_0;
   imm8_0 = *valp & 0xff;
-  label8_0 = 0x4 + (((int) imm8_0 << 24) >> 24);
+  label8_0 = 0x4 + (((int) ((unsigned) imm8_0 << 24) >> 24));
   *valp = label8_0;
   return 0;
 }
@@ -4542,7 +4542,7 @@ Operand_label12_decode (uint32 *valp)
 {
   unsigned label12_0, imm12_0;
   imm12_0 = *valp & 0xfff;
-  label12_0 = 0x4 + (((int) imm12_0 << 20) >> 20);
+  label12_0 = 0x4 + (((int) ((unsigned) imm12_0 << 20) >> 20));
   *valp = label12_0;
   return 0;
 }
@@ -4576,7 +4576,7 @@ Operand_soffset_decode (uint32 *valp)
 {
   unsigned soffset_0, offset_0;
   offset_0 = *valp & 0x3ffff;
-  soffset_0 = 0x4 + (((int) offset_0 << 14) >> 14);
+  soffset_0 = 0x4 + (((int) ((unsigned) offset_0 << 14) >> 14));
   *valp = soffset_0;
   return 0;
 }
@@ -5054,7 +5054,7 @@ Operand_xt_wbr15_label_decode (uint32 *valp)
 {
   unsigned xt_wbr15_label_0, xt_wbr15_imm_0;
   xt_wbr15_imm_0 = *valp & 0x7fff;
-  xt_wbr15_label_0 = 0x4 + (((int) xt_wbr15_imm_0 << 17) >> 17);
+  xt_wbr15_label_0 = 0x4 + (((int) ((unsigned) xt_wbr15_imm_0 << 17) >> 17));
   *valp = xt_wbr15_label_0;
   return 0;
 }
@@ -5088,7 +5088,7 @@ Operand_xt_wbr18_label_decode (uint32 *valp)
 {
   unsigned xt_wbr18_label_0, xt_wbr18_imm_0;
   xt_wbr18_imm_0 = *valp & 0x3ffff;
-  xt_wbr18_label_0 = 0x4 + (((int) xt_wbr18_imm_0 << 14) >> 14);
+  xt_wbr18_label_0 = 0x4 + (((int) ((unsigned) xt_wbr18_imm_0 << 14) >> 14));
   *valp = xt_wbr18_label_0;
   return 0;
 }
