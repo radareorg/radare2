@@ -24,3 +24,15 @@ EXPECT=<<EOF
 EOF
 RUN
 
+
+NAME=aafs without bin object
+FILE=malloc://256
+ARGS=-n
+CMDS=<<EOF
+aafs
+?e ok
+EOF
+EXPECT=<<EOF
+ok
+EOF
+RUN

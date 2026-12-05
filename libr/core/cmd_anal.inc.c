@@ -1858,6 +1858,9 @@ static RList *collect_addresses(RCore *core) {
 	RList *list = r_list_newf (free);
 	RBinSymbol *sym;
 	RVecRBinSymbol *symbols = r_bin_get_symbols_vec (core->bin);
+	if (!symbols) {
+		return list;
+	}
 	R_VEC_FOREACH (symbols, sym) {
 		r_list_append (list, ut64_new (sym->vaddr));
 	}

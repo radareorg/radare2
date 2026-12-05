@@ -5988,6 +5988,9 @@ static RList *foreach3list(RCore *core, char type, const char *glob) {
 		{
 			RBinSymbol *sym;
 			RVecRBinSymbol *symbols = r_bin_get_symbols_vec (core->bin);
+			if (!symbols) {
+				break;
+			}
 			const bool va = r_config_get_b (core->config, "io.va");
 			R_VEC_FOREACH (symbols, sym) {
 				if (!isAnExport (sym)) {
@@ -6002,6 +6005,9 @@ static RList *foreach3list(RCore *core, char type, const char *glob) {
 		{
 			RBinSymbol *sym;
 			RVecRBinSymbol *symbols = r_bin_get_symbols_vec (core->bin);
+			if (!symbols) {
+				break;
+			}
 			R_VEC_FOREACH (symbols, sym) {
 				ut64 addr = va? sym->vaddr: sym->paddr;
 				append_item (list, NULL, addr, sym->attr.size);
