@@ -1716,14 +1716,17 @@ static bool reopen_in_malloc_cb(void *user, void *data, ut32 id) {
 	}
 
 	ut64 size = r_io_desc_size (desc);
+	if (size > ST32_MAX) {
+		return true;
+	}
 
 	char *uri = r_str_newf ("malloc://%"PFMT64u, size);
 	if (!uri) {
 		return false;
 	}
 
-	ut8 *buf = malloc (size);
-// if malloc fails, we can just abort the loop by returning false
+	// zeroed so short reads never leak heap contents into the new descriptor
+	ut8 *buf = calloc (1, size);
 	if (!buf) {
 		free (uri);
 		return false;
@@ -1736,7 +1739,7 @@ static bool reopen_in_malloc_cb(void *user, void *data, ut32 id) {
 		return false;
 	}
 
-	r_io_desc_read_at (desc, 0LL, buf, (int)size);	//that cast o_O
+	r_io_desc_read_at (desc, 0LL, buf, (int)size);
 	r_io_desc_write_at (ndesc, 0LL, buf, (int)size);
 	free (buf);
 	r_io_desc_exchange (io, desc->fd, ndesc->fd);

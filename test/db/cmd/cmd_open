@@ -210,6 +210,21 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=oom zeroes unreadable descriptors
+FILE=-
+ENV=MallocScribble=1;MALLOC_PERTURB_=170
+CMDS=<<EOF
+onn bins/other/hello.txt --x
+oom
+e io.va=false
+o=4
+p8 24 @ 0
+EOF
+EXPECT=<<EOF
+000000000000000000000000000000000000000000000000
+EOF
+RUN
+
 NAME=oom preserves URI descriptors
 FILE=hex://01020304
 ARGS=-nw
