@@ -1228,7 +1228,7 @@ iterate(const char *filename,
 static grub_err_t
 grub_reiserfs_dir(grub_device_t device, const char *path, int(*hook)(const char *filename, const struct grub_dirhook_info *info, void *closure), void *closure) {
 	struct grub_reiserfs_data *data = 0;
-	struct grub_fshelp_node root = { 0 }, *found;
+	struct grub_fshelp_node root = { 0 }, *found = NULL;
 	struct grub_reiserfs_key root_key;
 	struct grub_reiserfs_dir_closure c;
 
