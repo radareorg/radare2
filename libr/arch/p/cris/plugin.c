@@ -160,11 +160,11 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xbf: // bsr
 		op->type = R_ANAL_OP_TYPE_CALL;
 		if (len > 5) {
-			st32 delta = buf[2];
-			delta |= buf[3] << 8;
-			delta |= buf[4] << 16;
-			delta |= buf[5] << 24;
-			op->jump = addr + delta;
+			ut32 udelta = buf[2];
+			udelta |= buf[3] << 8;
+			udelta |= buf[4] << 16;
+			udelta |= (ut32)buf[5] << 24;
+			op->jump = addr + (st32)udelta;
 		} else {
 			op->jump = UT64_MAX;
 		}
