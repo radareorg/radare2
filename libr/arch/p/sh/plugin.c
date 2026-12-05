@@ -287,6 +287,11 @@ static RArchValue *anal_regrel_jump(RArch* anal, RAnalOp* op, ut8 reg) {
 
 static bool encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
 	R_RETURN_VAL_IF_FAIL (s && op, false);
+	if (mask & R_ARCH_ENCODE_MASK_SIZING) {
+		/* every SH instruction is two bytes: sizing passes (forward labels) need no operand parse */
+		op->size = 2;
+		return true;
+	}
 	ut16 word = 0;
 	if (shass (op->mnemonic, op->addr, &word) < 0) {
 		return false;
@@ -1313,15 +1318,11 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		op->size = disassemble (a, op, data, len);
 		// should be always 2?
 	}
-#if 0
-	bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (a->cfg);
-	ut8 lsb = be? data[0]: data[1];
-	ut8 msb = be? data[1]: data[0];
-#else
-	ut8 lsb = data[1];
-	ut8 msb = data[0];
-#endif
-	op->size = first_nibble_decode[(msb >> 4) & 0x0F](a, op, (ut16)(((ut16)msb << 8) | lsb));
+	/* the instruction word is read in the configured endianness */
+	const bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (a->cfg);
+	const ut16 code = be? r_read_be16 (data): r_read_le16 (data);
+	const ut8 msb = code >> 8;
+	op->size = first_nibble_decode[(msb >> 4) & 0x0F](a, op, code);
 	return true;
 }
 
