@@ -32,6 +32,8 @@
 #define XFS_INODE_FORMAT_INO 1
 #define XFS_INODE_FORMAT_EXT 2
 #define XFS_INODE_FORMAT_BTREE 3
+#define XFS_DIR2_LEAF_OFFSET (1ULL << 35)
+#define XFS_NO_BLOCK ((grub_uint64_t)-1)
 
 R_PACKED(
 	struct grub_xfs_sblock {
@@ -215,14 +217,20 @@ static inline bool records_fit(const void *recs, const char *end, int nrec, size
 	return nrec >= 0 && nrec <= (end - (const char *)recs) / (ptrdiff_t)recsize;
 }
 
+/* Map FILEBLOCK to a disk block, 0 for a hole.  If NEXT is set, it gets
+the first mapped file block after FILEBLOCK that the lookup saw, or
+XFS_NO_BLOCK when there is none, so callers can skip holes.  */
 static grub_disk_addr_t
-grub_xfs_read_block(grub_fshelp_node_t node, grub_disk_addr_t fileblock) {
+grub_xfs_map_block(grub_fshelp_node_t node, grub_disk_addr_t fileblock, grub_uint64_t *next) {
 	struct grub_xfs_btree_node *leaf = 0;
 	const char *end = (const char *)&node->inode + (1 << node->data->sblock.log2_inode);
 	int ex, nrec;
 	grub_xfs_extent *exts;
 	grub_uint64_t ret = 0;
 
+	if (next) {
+		*next = XFS_NO_BLOCK;
+	}
 	if (node->inode.format == XFS_INODE_FORMAT_BTREE) {
 		grub_unaligned_uint64_t *keys;
 		int level = grub_be_to_cpu16 (node->inode.data.btree.level);
@@ -249,6 +257,9 @@ grub_xfs_read_block(grub_fshelp_node_t node, grub_disk_addr_t fileblock) {
 				}
 			}
 
+			if (next && i < nrec && grub_be_to_cpu64 (keys[i]) < *next) {
+				*next = grub_be_to_cpu64 (keys[i]);
+			}
 			/* Sparse block.  */
 			if (i == 0) {
 				grub_free (leaf);
@@ -307,9 +318,22 @@ grub_xfs_read_block(grub_fshelp_node_t node, grub_disk_addr_t fileblock) {
 			break;
 		}
 	}
+	if (next && !ret) {
+		for (ex = 0; ex < nrec; ex++) {
+			grub_uint64_t offset = GRUB_XFS_EXTENT_OFFSET (exts, ex);
+			if (offset > fileblock && offset < *next) {
+				*next = offset;
+			}
+		}
+	}
 
 	grub_free (leaf);
 	return GRUB_XFS_FSB_TO_BLOCK (node->data, ret);
+}
+
+static grub_disk_addr_t
+grub_xfs_read_block(grub_fshelp_node_t node, grub_disk_addr_t fileblock) {
+	return grub_xfs_map_block (node, fileblock, NULL);
 }
 
 /* Read LEN bytes from the file described by DATA starting with byte
@@ -497,9 +521,16 @@ grub_xfs_iterate_dir(grub_fshelp_node_t dir,
 				return 0;
 			}
 
+			/* Directory data blocks all sit below the 32 GiB leaf offset.  */
+			grub_uint64_t dirblks = grub_be_to_cpu64 (dir->inode.size);
+			if (dirblks > XFS_DIR2_LEAF_OFFSET) {
+				dirblks = XFS_DIR2_LEAF_OFFSET;
+			}
+			dirblks >>= dirblk_log2;
+
 			/* Iterate over every block the directory has.  */
 			for (blk = 0;
-				blk < (grub_be_to_cpu64 (dir->inode.size) >> dirblk_log2);
+				blk < dirblks;
 				blk++) {
 				/* The header is skipped, the first direntry is stored
 				from byte 16.  */
@@ -510,8 +541,23 @@ grub_xfs_iterate_dir(grub_fshelp_node_t dir,
 				struct grub_xfs_dirblock_tail *tail;
 				tail = (struct grub_xfs_dirblock_tail *)&dirblock[tail_start];
 
+				/* Skip holes, a huge corrupt size is mostly holes and every
+				zeroed entry would be looked up as an inode.  */
+				grub_uint64_t next;
+				if (!grub_xfs_map_block (dir, blk << dir->data->sblock.log2_dirblk, &next)) {
+					if (grub_errno || next == XFS_NO_BLOCK) {
+						break;
+					}
+					/* Jump to the directory block holding the next mapped block.  */
+					grub_uint64_t nblk = next >> dir->data->sblock.log2_dirblk;
+					if (nblk > blk) {
+						blk = nblk - 1;
+					}
+					continue;
+				}
 				numread = grub_xfs_read_file (dir, 0, 0, 0, blk << dirblk_log2, dirblk_size, dirblock);
 				if (numread != dirblk_size) {
+					grub_free (dirblock);
 					return 0;
 				}
 
