@@ -1,0 +1,22 @@
+NAME=mcs96 follows backward scall and forward lcall before sjmp and ret
+FILE=hex://f02ffdef04002001f0f0f0
+ARGS=-a mcs96 -b 16 -m 0x2000
+CMDS=<<EOF
+af @ 0x2001
+afb @ 0x2001
+afb @ 0x2000
+afb @ 0x200a
+s 0x2001
+axf~[0,1]
+s 0x2003
+axf~[0,1]
+EOF
+EXPECT=<<EOF
+0x00002001 0x00002008 00:0000 7 j 0x00002009
+0x00002009 0x0000200a 00:0000 1
+0x00002000 0x00002001 00:0000 1
+0x0000200a 0x0000200b 00:0000 1
+CALL 0x2000
+CALL 0x200a
+EOF
+RUN
