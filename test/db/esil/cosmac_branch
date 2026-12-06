@@ -1,0 +1,167 @@
+NAME=cosmac bz taken
+FILE=malloc://0x400
+ARGS=-w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+wx f8003210
+aes
+aes
+ar r0
+EOF
+EXPECT=<<EOF
+0x00000010
+EOF
+RUN
+
+NAME=cosmac bnz not taken
+FILE=malloc://0x400
+ARGS=-w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+wx f8003a10
+aes
+aes
+ar r0
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN
+
+NAME=cosmac short branch keeps the operand page
+FILE=malloc://0x400
+ARGS=-w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+wx 3042 @0xff
+aer r0=0xff
+aes
+ar r0
+EOF
+EXPECT=<<EOF
+0x00000142
+EOF
+RUN
+
+NAME=cosmac lbdf taken after carry
+FILE=malloc://0x400
+ARGS=-w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+wx f8fffc01c31234
+aes
+aes
+aes
+ar r0
+EOF
+EXPECT=<<EOF
+0x00001234
+EOF
+RUN
+
+NAME=cosmac lsnz skips two bytes
+FILE=malloc://0x400
+ARGS=-w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+wx f801c6
+aes
+aes
+ar r0
+EOF
+EXPECT=<<EOF
+0x00000005
+EOF
+RUN
+
+NAME=cosmac lsz does not skip
+FILE=malloc://0x400
+ARGS=-w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+wx f801ce
+aes
+aes
+ar r0
+EOF
+EXPECT=<<EOF
+0x00000003
+EOF
+RUN
+
+NAME=cosmac mark
+FILE=malloc://0x400
+ARGS=-w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+wx 79
+wx 00 @0x20
+aer r2=0x20
+aer x=2
+aer p=0
+aes
+ar t
+ar x
+ar r2
+p8 1 @0x20
+EOF
+EXPECT=<<EOF
+0x00000020
+0x00000000
+0x0000001f
+20
+EOF
+RUN
+
+NAME=cosmac ret restores X,P and switches PC
+FILE=malloc://0x400
+ARGS=-w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+wx 70
+wx 31 @0x20
+aer r2=0x20
+aer x=2
+aes
+drn PC
+ar x
+ar p
+ar r2
+ar ie
+EOF
+EXPECT=<<EOF
+r1
+0x00000003
+0x00000001
+0x00000021
+0x00000001
+EOF
+RUN
+
+NAME=cosmac dis clears IE
+FILE=malloc://0x400
+ARGS=-w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+wx 71
+wx 31 @0x20
+aer r2=0x20
+aer x=2
+aer ie=1
+aes
+ar ie
+EOF
+EXPECT=<<EOF
+0x00000000
+EOF
+RUN
+

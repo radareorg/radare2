@@ -617,11 +617,57 @@ static bool esil_alu(RStrBuf *sb, ut8 b, const char *m) {
 	return true;
 }
 
-static void esil_op(RStrBuf *sb, const ut8 *buf, ut8 b0) {
+// condition for the short and long branches and skips, NULL when unconditional
+static const char *esil_cond(ut8 b0) {
+	switch (b0) {
+	case 0x31: case 0xc1: case 0xcd: return "q";
+	case 0x32: case 0xc2: case 0xce: return "d,!";
+	case 0x33: case 0xc3: case 0xcf: return "df";
+	case 0x34: return "ef1";
+	case 0x35: return "ef2";
+	case 0x36: return "ef3";
+	case 0x37: return "ef4";
+	case 0x39: case 0xc9: case 0xc5: return "q,!";
+	case 0x3a: case 0xca: case 0xc6: return "d";
+	case 0x3b: case 0xcb: case 0xc7: return "df,!";
+	case 0x3c: return "ef1,!";
+	case 0x3d: return "ef2,!";
+	case 0x3e: return "ef3,!";
+	case 0x3f: return "ef4,!";
+	case 0xcc: return "ie";
+	}
+	return NULL;
+}
+
+static void esil_op(RStrBuf *sb, const ut8 *buf, ut8 b0, ut64 addr) {
 	const int n = b0 & 15;
 	char imm[8];
 	snprintf (imm, sizeof (imm), "0x%02x", buf[1]);
 	switch (b0 >> 4) {
+	case 0x3:
+		if (b0 != 0x38) { // skp is a plain two byte nop
+			const char *cond = esil_cond (b0);
+			// the page of the operand byte is kept
+			const ut64 to = ((addr + 1) & ~0xffULL) | buf[1];
+			if (cond) {
+				r_strbuf_appendf (sb, "%s,?{,0x%"PFMT64x",PC,:=,}", cond, to);
+			} else {
+				r_strbuf_appendf (sb, "0x%"PFMT64x",PC,:=", to);
+			}
+		}
+		return;
+	case 0xc:
+		if (b0 != 0xc4 && b0 != 0xc8) {
+			const char *cond = esil_cond (b0);
+			if (b0 >= 0xc5 && b0 != 0xc9 && b0 != 0xca && b0 != 0xcb) { // long skip
+				r_strbuf_appendf (sb, "%s,?{,2,PC,+=,}", cond);
+			} else if (cond) {
+				r_strbuf_appendf (sb, "%s,?{,0x%02x%02x,PC,:=,}", cond, buf[1], buf[2]);
+			} else {
+				r_strbuf_appendf (sb, "0x%02x%02x,PC,:=", buf[1], buf[2]);
+			}
+		}
+		return;
 	case 0x0: // ldn
 		if (n) {
 			r_strbuf_appendf (sb, "r%x,[1],d,=", n);
@@ -673,6 +719,21 @@ static void esil_op(RStrBuf *sb, const ut8 *buf, ut8 b0) {
 	case 0x78: // sav
 		esil_rx (sb, "t,@X,=[1]");
 		return;
+	case 0x70: // ret
+	case 0x71: // dis
+		esil_rx (sb, "@X,[1],1,@X,+,@X,:=");
+		r_strbuf_append (sb, ",DUP,4,SWAP,>>,x,:=,0xf,&,p,:=,");
+		{
+			int i;
+			for (i = 0; i < 16; i++) {
+				r_strbuf_appendf (sb, "p,%d,==,$z,?{,r%x,PC,r=,},", i, i);
+			}
+		}
+		r_strbuf_appendf (sb, "%d,ie,:=", b0 == 0x70);
+		return;
+	case 0x79: // mark
+		r_strbuf_append (sb, "p,4,x,<<,|,t,=,t,r2,=[1],p,x,:=,1,r2,-,r2,:=");
+		return;
 	case 0x7a:
 		r_strbuf_append (sb, "0,q,:=");
 		return;
@@ -712,9 +773,10 @@ static void esil_op(RStrBuf *sb, const ut8 *buf, ut8 b0) {
 }
 
 static void decode_esil(RAnalOp *aop, const ut8 *buf, bool ext) {
+	const ut64 addr = aop->addr;
 	RStrBuf *sb = r_strbuf_new ("");
 	if (!ext) {
-		esil_op (sb, buf, buf[0]);
+		esil_op (sb, buf, buf[0], addr);
 	}
 	if (r_strbuf_length (sb) > 0) {
 		r_strbuf_set (&aop->esil, r_strbuf_get (sb));
@@ -740,7 +802,8 @@ static int cdp_disasm(RAnalOp *aop, RArchDecodeMask mask) {
 		case R_ANAL_OP_TYPE_JMP:
 		case R_ANAL_OP_TYPE_CJMP:
 		case R_ANAL_OP_TYPE_CALL:
-			aop->jump = buf[1];
+			// short branches keep the page of the operand byte
+			aop->jump = ((aop->addr + 1) & ~0xffULL) | buf[1];
 			aop->fail = aop->addr + size;
 			break;
 		}
@@ -752,6 +815,9 @@ static int cdp_disasm(RAnalOp *aop, RArchDecodeMask mask) {
 		case R_ANAL_OP_TYPE_CJMP:
 		case R_ANAL_OP_TYPE_CALL:
 			aop->jump = ((ut16)buf[1] << 8) | buf[2];
+			if (b0 == 0xc8) { // lskp
+				aop->jump = aop->addr + size;
+			}
 			aop->fail = aop->addr + size;
 			break;
 		}
@@ -763,9 +829,8 @@ static int cdp_disasm(RAnalOp *aop, RArchDecodeMask mask) {
 		case R_ANAL_OP_TYPE_CJMP:
 		case R_ANAL_OP_TYPE_CALL:
 			{
-				// longskip
-				struct opcode nextop = opcodes[buf[size]];
-				aop->jump = aop->addr + size + nextop.argc + 1;
+				// long skips jump over the next two bytes
+				aop->jump = aop->addr + size + 2;
 				aop->fail = aop->addr + size;
 			}
 			break;
