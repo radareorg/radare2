@@ -1568,8 +1568,12 @@ static int thumb_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 	ut64 m;
 	ao->o = UT32_MAX;
 	if (!strcmpnull (ao->op, "udf")) {
+		const ut64 imm = getnum (ao->a[0]);
+		if (imm > 255) {
+			return -1;
+		}
 		ao->o = 0xde;
-		ao->o |= getnum (ao->a[0]) << 8;
+		ao->o |= imm << 8;
 		return 2;
 	}
 	if ((m = opmask (ao->op, "add", S_BIT | W_BIT))) {
@@ -6521,7 +6525,11 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 				case TYPE_BKP:
 					ao->o |= 0x70 << 24;
 					if (ao->a[0]) {
-						int n = getnum (ao->a[0]);
+						const ut64 imm = getnum (ao->a[0]);
+						if (imm > 0xffff) {
+							return 0;
+						}
+						int n = imm;
 						ao->o |= ((n & 0xf) << 24);
 						ao->o |= (((n >> 4) & 0xff) << 16);
 					}
@@ -6545,7 +6553,12 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 					}
 					break;
 				case TYPE_HLT: {
-					ut32 o = 0, n = getnum (ao->a[0]);
+					ut32 o = 0;
+					const ut64 imm = getnum (ao->a[0]);
+					if (imm > 0xffff) {
+						return 0;
+					}
+					const ut32 n = imm;
 					o |= ((n >> 12) & 0xf) << 8;
 					o |= ((n >> 8) & 0xf) << 20;
 					o |= ((n >> 4) & 0xf) << 16;
@@ -6554,6 +6567,9 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 				}
 				break;
 			case TYPE_SWI:
+				if (getnum (ao->a[0]) > 0xffffff) {
+					return 0;
+				}
 				ao->o |= (getnum (ao->a[0]) & 0xff) << 24;
 				ao->o |= ((getnum (ao->a[0]) >> 8) & 0xff) << 16;
 				ao->o |= ((getnum (ao->a[0]) >> 16) & 0xff) << 8;
@@ -6562,7 +6578,11 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 				{
 					// e7f000f0 = udf 0
 					// e7ffffff = udf 0xffff
-					ut32 n = getnum (ao->a[0]);
+					const ut64 imm = getnum (ao->a[0]);
+					if (imm > 0xffff) {
+						return 0;
+					}
+					const ut32 n = imm;
 					ao->o |= 0xe7;
 					ao->o |= (n & 0xf) << 24;
 					ao->o |= ((n >> 4) & 0xff) << 16;

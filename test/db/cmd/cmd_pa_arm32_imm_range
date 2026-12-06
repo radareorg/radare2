@@ -1,0 +1,62 @@
+NAME=pa arm accepts svc, bkpt, hlt and udf operands that fit
+FILE=malloc://512
+ARGS=-a arm -b 32
+CMDS=<<EOF
+e log.level=0
+pa svc 0xffffff
+pa bkpt 0xffff
+pa hlt 0xffff
+pa udf 0xffff
+pa udf 0
+EOF
+EXPECT=<<EOF
+ffffffef
+7fff20e1
+7fff0fe1
+ffffffe7
+f000f0e7
+EOF
+RUN
+
+NAME=pa arm rejects svc, bkpt, hlt and udf operands that are too wide
+FILE=malloc://512
+ARGS=-a arm -b 32
+CMDS=<<EOF
+e log.level=0
+pa svc 0x1000000
+?e -
+pa svc 0x123456789
+?e -
+pa bkpt 0x10000
+?e -
+pa hlt 0x10000
+?e -
+pa udf 0x10000
+?e -
+EOF
+EXPECT=<<EOF
+-
+-
+-
+-
+-
+EOF
+RUN
+
+NAME=pa thumb udf takes a byte
+FILE=malloc://512
+ARGS=-a arm -b 16
+CMDS=<<EOF
+e log.level=0
+pa udf 255
+pa udf 256
+?e -
+pa udf 0x1234
+?e -
+EOF
+EXPECT=<<EOF
+ffde
+-
+-
+EOF
+RUN
