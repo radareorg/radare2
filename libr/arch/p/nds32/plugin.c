@@ -215,8 +215,8 @@ static const Nds32InsnDesc nds32_insns[] = {
 	NDS32_DESC ("seb33", "24,$1,<<,24,ASR,$0,:=", R_ANAL_OP_TYPE_MOV),
 	NDS32_DESC ("xlsb", "1,$1,&,$0,:=", R_ANAL_OP_TYPE_MOV),
 	NDS32_DESC ("xlsb33", "1,$1,&,$0,:=", R_ANAL_OP_TYPE_MOV),
-	NDS32_DESC ("push25", "4,sp,-,sp,:=,$0,sp,=[4]", R_ANAL_OP_TYPE_PUSH),
-	NDS32_DESC ("pop25", "sp,[4],$0,:=,sp,4,+,sp,:=", R_ANAL_OP_TYPE_POP),
+	NDS32_DESC ("push25", "@pu1", R_ANAL_OP_TYPE_PUSH),
+	NDS32_DESC ("pop25", "@po1", R_ANAL_OP_TYPE_POP),
 	NDS32_DESC ("syscall", NULL, R_ANAL_OP_TYPE_SWI),
 	NDS32_DESC ("break", NULL, R_ANAL_OP_TYPE_TRAP),
 	NDS32_DESC ("trap", NULL, R_ANAL_OP_TYPE_TRAP),
@@ -359,11 +359,66 @@ static void apply_esil_template(RAnalOp *op, const char *fmt, char **av) {
 	r_strbuf_set (&op->esil, buf);
 }
 
+// register number of an s0-s9 or rN operand name, -1 when it is neither
+static int nds32_reg_number(const char *name) {
+	if (name[0] == 's' && isdigit ((ut8)name[1]) && !name[2]) {
+		return 6 + name[1] - '0';
+	}
+	if (name[0] == 'r' && isdigit ((ut8)name[1])) {
+		return atoi (name + 1);
+	}
+	return -1;
+}
+
+// push25/pop25 save r6..Re, fp, gp and lp in ascending order below sp and then
+// adjust sp by the imm8u << 3 local area
+static void esil_push_pop25(RAnalOp *op, bool push, char **av) {
+	const int re = nds32_reg_number (av[0]);
+	char *end = NULL;
+	const ut64 imm = av[1]? strtoull (av[1], &end, 0): 0;
+	if (re < 6 || re > 15) {
+		return;
+	}
+	const char *extra[] = { "fp", "gp", "lp" };
+	const int n = re - 6 + 1 + 3;
+	int i;
+	RStrBuf *sb = r_strbuf_new ("");
+	if (push) {
+		for (i = 0; i < n; i++) {
+			const bool low = i <= re - 6;
+			if (low) {
+				r_strbuf_appendf (sb, "r%d,%d,sp,-,=[4],", 6 + i, (n - i) * 4);
+			} else {
+				r_strbuf_appendf (sb, "%s,%d,sp,-,=[4],", extra[i - (re - 6 + 1)], (n - i) * 4);
+			}
+		}
+		r_strbuf_appendf (sb, "%d,sp,-=", n * 4 + (int)imm);
+	} else {
+		if (imm) {
+			r_strbuf_appendf (sb, "%d,sp,+=,", (int)imm);
+		}
+		for (i = 0; i < n; i++) {
+			const bool low = i <= re - 6;
+			if (low) {
+				r_strbuf_appendf (sb, "sp,%d,+,[4],r%d,:=,", i * 4, 6 + i);
+			} else {
+				r_strbuf_appendf (sb, "sp,%d,+,[4],%s,:=,", i * 4, extra[i - (re - 6 + 1)]);
+			}
+		}
+		r_strbuf_appendf (sb, "%d,sp,+=", n * 4);
+	}
+	r_strbuf_set (&op->esil, r_strbuf_get (sb));
+	r_strbuf_free (sb);
+}
+
 // handle @-prefixed special ESIL cases that need address parsing
 static void apply_esil_special(RAnalOp *op, const char *tag, char **av) {
 	const int size = tag[3] - '0';
 	const bool load = tag[2] == 'l';
 	switch (tag[1]) {
+	case 'p': // @pu1 push25, @po1 pop25
+		esil_push_pop25 (op, tag[2] == 'u', av);
+		break;
 	case 'g': { // @gl1..@gl4, @gs1..@gs4: gp load/store "[+ off]"
 		char *reg, *off;
 		if (!parse_bracket (av[1], &reg, &off) || !*reg) {
