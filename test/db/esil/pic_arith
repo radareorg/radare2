@@ -1,0 +1,89 @@
+NAME=PIC midrange literal arithmetic sets carry, digit carry and zero
+FILE=hex://01300f3e0130ff3e0330053c0530033c0530053c0800
+ARGS=-a pic -b 8
+CMDS=<<EOF_CMDS
+e asm.cpu=midrange
+aei
+aer status=0x18
+aes 2
+?v wreg
+?v status
+aes 2
+?v wreg
+?v status
+aes 2
+?v wreg
+?v status
+aes 2
+?v wreg
+?v status
+aes 2
+?v wreg
+?v status
+?v pc
+EOF_CMDS
+EXPECT=<<EOF_EXPECT
+0x10
+0x1a
+0x0
+0x1f
+0x2
+0x1b
+0xfe
+0x18
+0x0
+0x1f
+0x14
+EOF_EXPECT
+RUN
+
+NAME=PIC midrange file arithmetic writes the selected destination
+FILE=hex://ff30a000013020070130a0071030a000013020020130a0021030a0020800
+ARGS=-a pic -b 8
+CMDS=<<EOF_CMDS
+e asm.cpu=midrange
+aei
+aeim 0x10000 0x100 pic_ram
+aer _sram=0x10000
+aer bsr=1
+aes 4
+?v wreg
+?v status
+p8 1 @ 0x100a0
+aes 2
+?v wreg
+?v status
+p8 1 @ 0x100a0
+aes 4
+?v wreg
+?v status
+p8 1 @ 0x100a0
+aes 2
+?v wreg
+?v status
+p8 1 @ 0x100a0
+aes 2
+?v wreg
+?v status
+p8 1 @ 0x100a0
+?v pc
+EOF_CMDS
+EXPECT=<<EOF_EXPECT
+0x0
+0x7
+ff
+0x1
+0x7
+00
+0xf
+0x1
+10
+0x1
+0x1
+0f
+0x10
+0x2
+ff
+0x1c
+EOF_EXPECT
+RUN
