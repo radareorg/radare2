@@ -1251,7 +1251,7 @@ a "jpe short 22" 7a14
 a "jnp short 64" 7b3e
 a "jpo short 88" 7b56
 ad "lahf" 9f
-aB "lar eax, word [eax]" 0f02
+a "lar eax, word [eax]" 0f0200
 # aB "lcall 0, 0" 9a
 aB "lcall [0]" ff1c2500000000
 aB "lcall [eax]" ff18
@@ -1298,7 +1298,7 @@ aB "lock mov eax, eax" f089c0
 a "lodsb al, byte [esi]" ac
 a "lodsd eax, dword [esi]" ad
 aB "loop 3" 66e200
-aB "lsl eax, word [eax]" 0f0300
+a "lsl eax, word [eax]" 0f0300
 a "lss eax, [eax]" 0fb200
 aB "ltr ax" 0f00d8
 aB "ltr word [eax]" 0f0018

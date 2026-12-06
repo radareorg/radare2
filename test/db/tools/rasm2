@@ -1566,3 +1566,17 @@ EXPECT=<<EOF
 c88593939600e69699938400c1c200414200
 EOF
 RUN
+
+NAME=rasm2 x86 rejects shld extended count and mismatched lar size
+FILE=--
+CMDS=<<EOF
+!!rasm2 -a x86 -b 64 'shld eax, ebx, r9b' 2>&1 | grep -c ERROR
+!!rasm2 -a x86 -b 64 'lar eax, dword [eax]' 2>&1 | grep -c ERROR
+!!rasm2 -a x86 -b 64 'lsl eax, dword [eax]' 2>&1 | grep -c ERROR
+EOF
+EXPECT=<<EOF
+1
+1
+1
+EOF
+RUN

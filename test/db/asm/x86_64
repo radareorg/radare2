@@ -1484,5 +1484,26 @@ a "shld r9, r10, 1" 4d0fa4d101
 a "movbe rax, [rbx]" 480f38f003
 a "movbe [r8], r9d" 450f38f108
 a "cmpxchg16b [rax]" 480fc708
+a "cmpxchg16b [r8]" 490fc708
+a "cmpxchg8b qword [rsp]" 0fc70c24
+a "lock cmpxchg16b [r8]" f0490fc708
+a "lock cmpxchg8b [rax]" f00fc708
+a "invlpg [eax]" 670f0138
+a "invlpg [r8]" 410f0138
+a "invlpg [rsp]" 0f013c24
+a "lar eax, word [eax]" 670f0200
+a "lsl eax, word [eax]" 670f0300
+a "lar eax, ebx" 0f02c3
+a "blsi rax, qword [r8]" c4c2f8f318
+a "blsi rax, qword [rsp]" c4e2f8f31c24
+a "blsi r9, r10" c4c2b0f3da
+a "blsmsk r9, qword [r8+r9*4+8]" c482b0f3548808
+a "blsr eax, dword [rbx+4]" c4e278f34b04
+a "andn r8, r9, r10" c442b0f2c2
+a "andn rax, rbx, qword [rcx]" c4e2e0f201
+a "bextr rax, qword [r8], rbx" c4c2e0f700
+a "bextr eax, dword [rsp+8], r9d" c4e230f7442408
+a "shlx rax, qword [r8], rcx" c4c2f1f700
+a "shrx r8, r9, r10" c442abf7c1
 a "adcx rax, rbx" 66480f38f6c3
 a "adox r9, [rax]" f34c0f38f608
