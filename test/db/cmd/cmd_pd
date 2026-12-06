@@ -1491,6 +1491,51 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=pd filters CODE xrefs before grouping, folding and counting
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+f source @ 0x10
+axd 0x80 0x11
+axc 0x80 0x12
+axc 0x90 0x12
+e asm.xrefs.code=false
+pd 1 @ 0x80~XREF
+e asm.xrefs.fold=1
+pd 1 @ 0x80~XREF
+e asm.xrefs.fold=0
+pdJ 1 @ 0x80
+e asm.xrefs.max=0
+pd 1 @ 0x80~XREF
+pd 1 @ 0x90~XREF
+EOF
+EXPECT=<<EOF
+            ; DATA XREF from source @ +0x1(r)
+            ; DATA XREF from source @ +0x1(r)
+[{"addr":128,"text":"            ; XREFS: DATA 0x00000011  "},{"addr":128,"text":"            0x00000080      0000           add byte [rax], al"}]
+            ; XREFS(1)
+EOF
+RUN
+
+NAME=pd separates flag-relative xrefs from function xrefs
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 90c3 @ 0x20
+af+ 0x20 named
+afb+ 0x20 0x20 2
+f- named
+f source @ 0x10
+axd 0x80 0x11
+axd 0x80 0x21
+pd 1 @ 0x80~XREF
+EOF
+EXPECT=<<EOF
+            ; DATA XREF from source @ +0x1(r)
+            ; DATA XREF from named @ 0x21(r)
+EOF
+RUN
+
 NAME=pdJ escape flagname
 FILE=bins/elf/crackme
 CMDS=pdJ 1 @ 0x0040082f
