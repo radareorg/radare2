@@ -104,10 +104,11 @@ static bool parse_mem(bpf_token *op, int opc, int *i, int *reg, st64 *off, st64 
 } while (0)
 
 // the parser writes little endian fields, big endian targets want the offset
-// and immediate of every 8 byte slot swapped the register byte stays as is
+// and immediate of every 8 byte slot swapped and the dst/src nibbles exchanged
 static void swap_ebpf_fields(ut8 *b, int len) {
 	int i;
 	for (i = 0; i + 8 <= len; i += 8) {
+		b[i + 1] = (b[i + 1] << 4) | (b[i + 1] >> 4);
 		r_write_be16 (b + i + 2, r_read_le16 (b + i + 2));
 		r_write_be32 (b + i + 4, r_read_le32 (b + i + 4));
 	}

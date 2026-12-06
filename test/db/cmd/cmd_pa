@@ -1541,3 +1541,19 @@ ERROR: Cannot assemble 'le4294967312 r1' at line 1
 ERROR: Cannot assemble 'stxdw [r1], r2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' at line 1
 EOF
 RUN
+
+NAME=pa bpf big endian jump target
+FILE=-
+CMDS=<<EOF
+e asm.arch=bpf
+e asm.bits=64
+e cfg.bigendian=true
+wx 1510000400000005
+ao~jump:
+pa jeq r1, 5, +4
+EOF
+EXPECT=<<EOF
+jump: 0x00000028
+1510000400000005
+EOF
+RUN

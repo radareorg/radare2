@@ -899,7 +899,7 @@ static bool encode(RArchSession *s, RAnalOp *op, ut32 mask) {
 			return false;
 		} else {
 			ut8 encoded[8];
-			r_write_le16 (encoded, f.code);
+			r_write_ble16 (encoded, f.code, R_ARCH_CONFIG_IS_BIG_ENDIAN (s->config));
 			encoded[2] = f.jt;
 			encoded[3] = f.jf;
 			if (R_ARCH_CONFIG_IS_BIG_ENDIAN (s->config)) {

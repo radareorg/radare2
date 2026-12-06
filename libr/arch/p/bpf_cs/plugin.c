@@ -44,8 +44,8 @@ static bool fini(RArchSession *s);
 
 static void analop_esil(RArchSession *a, RAnalOp *op, cs_insn *insn, ut64 addr);
 
-static ut64 ebpf_jump(RAnalOp *op, cs_insn *insn) {
-	const st16 off = (st16)r_read_le16 (op->bytes + 2);
+static ut64 ebpf_jump(RArchSession *a, RAnalOp *op, cs_insn *insn) {
+	const st16 off = (st16)r_read_ble16 (op->bytes + 2, R_ARCH_CONFIG_IS_BIG_ENDIAN (a->config));
 	const ut64 base = op->addr + insn->size;
 	if (off < 0) {
 		return base - (ut64)(-(st32)off) * insn->size;
@@ -282,7 +282,7 @@ static bool encode(RArchSession *s, RAnalOp *op, ut32 mask) {
 		return false;
 	} else {
 		ut8 encoded[8];
-		r_write_le16 (encoded, f.code);
+		r_write_ble16 (encoded, f.code, R_ARCH_CONFIG_IS_BIG_ENDIAN (s->config));
 		encoded[2] = f.jt;
 		encoded[3] = f.jf;
 		if (R_ARCH_CONFIG_IS_BIG_ENDIAN (s->config)) {
@@ -309,6 +309,17 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	const int len = op->size;
 	op->size = 8;
 	RArchCSInsn csi;
+	ut8 swapped[16];
+	if (R_ARCH_CONFIG_IS_BIG_ENDIAN (a->config) && (get_capstone_mode (a) & CS_MODE_BPF_EXTENDED) && len >= 8) {
+		// capstone takes the register byte as on little endian, big endian has dst in the high nibble
+		const int n = R_MIN (len, (int)sizeof (swapped));
+		memcpy (swapped, buf, n);
+		int i;
+		for (i = 1; i < n; i += 8) {
+			swapped[i] = (swapped[i] << 4) | (swapped[i] >> 4);
+		}
+		buf = swapped;
+	}
 	bool ok = r2cs_disasm_iter (handle, buf, len, op->addr, &csi);
 	cs_insn *insn = &csi.insn;
 	if (!ok) {
@@ -335,7 +346,7 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 			case BPF_INS_JMP:
 #endif
 				op->type = R_ANAL_OP_TYPE_JMP;
-				op->jump = a->config->bits == 64 ? ebpf_jump (op, insn) : JUMP (0);
+				op->jump = a->config->bits == 64 ? ebpf_jump (a, op, insn) : JUMP (0);
 				break;
 			case BPF_INS_JEQ:
 			case BPF_INS_JGT:
@@ -353,7 +364,7 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 					op->jump = JUMP (1);
 					op->fail = (insn->detail->bpf.op_count == 3) ? JUMP (2) : op->addr + insn->size;
 				} else {
-					op->jump = ebpf_jump (op, insn);
+					op->jump = ebpf_jump (a, op, insn);
 					op->fail = op->addr + insn->size;
 				}
 				break;
