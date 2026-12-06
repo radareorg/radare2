@@ -2,9 +2,9 @@ NAME=ebc jmp32 relative displacement sign
 FILE=malloc://8192
 ARGS=-a ebc
 CMDS=<<EOF
-wx 0110fcffffff @ 0x1000
-wx 011004000000 @ 0x1010
-wx 018004000000 @ 0x1020
+wx 8110fcffffff @ 0x1000
+wx 811004000000 @ 0x1010
+wx 818004000000 @ 0x1020
 ao 1 @ 0x1000~^type
 ao 1 @ 0x1000~^jump
 ao 1 @ 0x1000~^fail
@@ -21,3 +21,4 @@ type: cjmp
 jump: 0x00000004
 EOF
 RUN
+
