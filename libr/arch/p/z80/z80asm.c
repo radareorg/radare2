@@ -2081,6 +2081,16 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		return 0;
 	}
 
+	if (pd->obuflen > 0 && ptr != pd->readword && ptr != pd->readbyte) {
+		/* the operands must be used up, anything left over is an error.
+		 * An unread deferred expression (undefined label) is checked below. */
+		ptr = delspc (ptr);
+		if (*ptr && *ptr != ';') {
+			R_LOG_ERROR ("parse error before: %s", ptr);
+			free (pd->z80buffer);
+			return -1;
+		}
+	}
 	if (pd->obuflen > 0 && pd->indexed) {
 		if (pd->obuflen >= pd->obufsz) {
 			free (pd->z80buffer);

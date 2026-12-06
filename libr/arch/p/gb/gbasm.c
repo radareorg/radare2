@@ -248,6 +248,13 @@ static int gb_parse_ld(ut8 *buf, char *dst, bool high) {
 	return 3;
 }
 
+/* mnemonics without operands: nothing but spaces may follow */
+#define GB_NOARGS() \
+	if (*r_str_trim_head_ro (buf_asm + mn_len)) { \
+		len = 0; \
+		break; \
+	}
+
 static int gbAsm(const char *buf, ut8 **outbuf) {
 	int mn_len, j, len = 1;
 	ut32 mn = 0;
@@ -282,6 +289,7 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 	}
 	switch (mn) {
 	case 0x6e6f70: // nop
+		GB_NOARGS ();
 		opbuf[0] = 0x00;
 		break;
 	case 0x696e63: // inc
@@ -352,21 +360,27 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 		}
 		break;
 	case 0x726c6361: // rlca
+		GB_NOARGS ();
 		opbuf[0] = 0x07;
 		break;
 	case 0x72726361: // rrca
+		GB_NOARGS ();
 		opbuf[0] = 0x0f;
 		break;
 	case 0x726c61: // rla
+		GB_NOARGS ();
 		opbuf[0] = 0x17;
 		break;
 	case 0x727261: // rra
+		GB_NOARGS ();
 		opbuf[0] = 0x1f;
 		break;
 	case 0x646161: // daa
+		GB_NOARGS ();
 		opbuf[0] = 0x27;
 		break;
 	case 0x63706c: // cpl
+		GB_NOARGS ();
 		opbuf[0] = 0x2f;
 		break;
 	case 0x616464: // add
@@ -419,9 +433,11 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 		len = gb_parse_arith1 (opbuf, 4, buf_asm, 0xb8, 0xfe);
 		break;
 	case 0x736366: // scf
+		GB_NOARGS ();
 		opbuf[0] = 0x37;
 		break;
 	case 0x636366: // ccf
+		GB_NOARGS ();
 		opbuf[0] = 0x3f;
 		break;
 	case 0x73746f70: // stop
@@ -430,6 +446,7 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 		len = 2;
 		break;
 	case 0x68616c74: // halt
+		GB_NOARGS ();
 		opbuf[0] = 0x76;
 		break;
 	case 0x726574: // ret
@@ -464,12 +481,15 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 		}
 		break;
 	case 0x72657469: // "reti"
+		GB_NOARGS ();
 		opbuf[0] = 0xd9;
 		break;
 	case 0x6469: // "di"
+		GB_NOARGS ();
 		opbuf[0] = 0xf3;
 		break;
 	case 0x6569: // "ei"
+		GB_NOARGS ();
 		opbuf[0] = 0xfb;
 		break;
 	case 0x6c64: // ld
