@@ -28,3 +28,22 @@ bsr 0xffffffff80000010
 bsr 0xffffffffff000010
 EOF
 RUN
+
+NAME=cris v10 disassembly is not affected by an earlier v32 disassembly
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=cris
+e asm.cpu=v32
+wx 0301
+pi 1
+e asm.cpu=v10
+pi 1
+e asm.cpu=v32
+pi 1
+EOF
+EXPECT=<<EOF
+addoq 3,r0, acr
+bdap 3,r0
+addoq 3,r0, acr
+EOF
+RUN

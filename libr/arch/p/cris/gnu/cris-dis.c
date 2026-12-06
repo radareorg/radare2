@@ -172,56 +172,56 @@ get_opcode_entry (unsigned int insn,
 		  struct cris_disasm_data *disdata)
 {
   /* For non-prefixed insns, we keep a table of pointers, indexed by the
-     insn code.  Each entry is initialized when found to be NULL.  */
-  static const struct cris_opcode **opc_table = NULL;
+     insn code.  Each entry is initialized when found to be NULL.  The
+     decoding depends on the CPU family, so each family has its own tables.  */
+  static const struct cris_opcode **opc_tables[3];
 
   const struct cris_opcode *max_matchedp = NULL;
   const struct cris_opcode **prefix_opc_table = NULL;
 
   /* We hold a table for each prefix that need to be handled differently.  */
-  static const struct cris_opcode **dip_prefixes = NULL;
-  static const struct cris_opcode **bdapq_m1_prefixes = NULL;
-  static const struct cris_opcode **bdapq_m2_prefixes = NULL;
-  static const struct cris_opcode **bdapq_m4_prefixes = NULL;
-  static const struct cris_opcode **rest_prefixes = NULL;
+  static const struct cris_opcode **dip_tables[3];
+  static const struct cris_opcode **bdapq_m1_tables[3];
+  static const struct cris_opcode **bdapq_m2_tables[3];
+  static const struct cris_opcode **bdapq_m4_tables[3];
+  static const struct cris_opcode **rest_tables[3];
 
-  /* Allocate and clear the opcode-table.  */
+  const int family = (int)disdata->distype;
+  if (family < 0 || family > 2) {
+	  return NULL;
+  }
+  const struct cris_opcode **opc_table = opc_tables[family];
+  const struct cris_opcode **dip_prefixes = dip_tables[family];
+  const struct cris_opcode **bdapq_m1_prefixes = bdapq_m1_tables[family];
+  const struct cris_opcode **bdapq_m2_prefixes = bdapq_m2_tables[family];
+  const struct cris_opcode **bdapq_m4_prefixes = bdapq_m4_tables[family];
+  const struct cris_opcode **rest_prefixes = rest_tables[family];
+
+  /* Allocate and clear the opcode-tables.  */
   if (!opc_table)
     {
       opc_table = calloc (65536, sizeof (opc_table[0]));
-      if (!opc_table) {
+      dip_prefixes = calloc (65536, sizeof (dip_prefixes[0]));
+      bdapq_m1_prefixes = calloc (65536, sizeof (bdapq_m1_prefixes[0]));
+      bdapq_m2_prefixes = calloc (65536, sizeof (bdapq_m2_prefixes[0]));
+      bdapq_m4_prefixes = calloc (65536, sizeof (bdapq_m4_prefixes[0]));
+      rest_prefixes = calloc (65536, sizeof (rest_prefixes[0]));
+      if (!opc_table || !dip_prefixes || !bdapq_m1_prefixes
+	  || !bdapq_m2_prefixes || !bdapq_m4_prefixes || !rest_prefixes) {
+	      free (opc_table);
+	      free (dip_prefixes);
+	      free (bdapq_m1_prefixes);
+	      free (bdapq_m2_prefixes);
+	      free (bdapq_m4_prefixes);
+	      free (rest_prefixes);
 	      return NULL;
       }
-
-      dip_prefixes
-	= calloc (65536, sizeof (dip_prefixes[0]));
-      if (!dip_prefixes) {
-	      return NULL;
-      }
-
-      bdapq_m1_prefixes
-	= calloc (65536, sizeof (bdapq_m1_prefixes[0]));
-      if (!bdapq_m1_prefixes) {
-	      return NULL;
-      }
-
-      bdapq_m2_prefixes
-	= calloc (65536, sizeof (bdapq_m2_prefixes[0]));
-      if (!bdapq_m2_prefixes) {
-	      return NULL;
-      }
-
-      bdapq_m4_prefixes
-	= calloc (65536, sizeof (bdapq_m4_prefixes[0]));
-      if (!bdapq_m4_prefixes) {
-	      return NULL;
-      }
-
-      rest_prefixes
-	= calloc (65536, sizeof (rest_prefixes[0]));
-      if (!rest_prefixes) {
-	      return NULL;
-      }
+      opc_tables[family] = opc_table;
+      dip_tables[family] = dip_prefixes;
+      bdapq_m1_tables[family] = bdapq_m1_prefixes;
+      bdapq_m2_tables[family] = bdapq_m2_prefixes;
+      bdapq_m4_tables[family] = bdapq_m4_prefixes;
+      rest_tables[family] = rest_prefixes;
     }
 
   /* Get the right table if this is a prefix.
