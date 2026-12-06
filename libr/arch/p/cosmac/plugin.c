@@ -399,22 +399,22 @@ static const struct opcode opcodes2[256] = {
 	{ 0x5e, "invalid", 0, NONE ,"INVALID INSTRUCTION", R_ANAL_OP_TYPE_ILL},
 	{ 0x5f, "invalid", 0, NONE ,"INVALID INSTRUCTION", R_ANAL_OP_TYPE_ILL},
 
-	{ 0x60, "rlxa r0,", 2, NONE, "load memory to R0"},
-	{ 0x61, "rlxa r1,", 2, NONE, "load memory to R1"},
-	{ 0x62, "rlxa r2,", 2, NONE, "load memory to R2"},
-	{ 0x63, "rlxa r3,", 2, NONE, "load memory to R3"},
-	{ 0x64, "rlxa r4,", 2, NONE, "load memory to R4"},
-	{ 0x65, "rlxa r5,", 2, NONE, "load memory to R5"},
-	{ 0x66, "rlxa r6,", 2, NONE, "load memory to R6"},
-	{ 0x67, "rlxa r7,", 2, NONE, "load memory to R7"},
-	{ 0x68, "rlxa r8,", 2, NONE, "load memory to R8"},
-	{ 0x69, "rlxa r9,", 2, NONE, "load memory to R9"},
-	{ 0x6a, "rlxa ra,", 2, NONE, "load memory to RA"},
-	{ 0x6b, "rlxa rb,", 2, NONE, "load memory to RB"},
-	{ 0x6c, "rlxa rc,", 2, NONE, "load memory to RC"},
-	{ 0x6d, "rlxa rd,", 2, NONE, "load memory to RD"},
-	{ 0x6e, "rlxa re,", 2, NONE, "load memory to RE"},
-	{ 0x6f, "rlxa rf,", 2, NONE, "load memory to RF"},
+	{ 0x60, "rlxa r0", 0, NONE, "load memory to R0"},
+	{ 0x61, "rlxa r1", 0, NONE, "load memory to R1"},
+	{ 0x62, "rlxa r2", 0, NONE, "load memory to R2"},
+	{ 0x63, "rlxa r3", 0, NONE, "load memory to R3"},
+	{ 0x64, "rlxa r4", 0, NONE, "load memory to R4"},
+	{ 0x65, "rlxa r5", 0, NONE, "load memory to R5"},
+	{ 0x66, "rlxa r6", 0, NONE, "load memory to R6"},
+	{ 0x67, "rlxa r7", 0, NONE, "load memory to R7"},
+	{ 0x68, "rlxa r8", 0, NONE, "load memory to R8"},
+	{ 0x69, "rlxa r9", 0, NONE, "load memory to R9"},
+	{ 0x6a, "rlxa ra", 0, NONE, "load memory to RA"},
+	{ 0x6b, "rlxa rb", 0, NONE, "load memory to RB"},
+	{ 0x6c, "rlxa rc", 0, NONE, "load memory to RC"},
+	{ 0x6d, "rlxa rd", 0, NONE, "load memory to RD"},
+	{ 0x6e, "rlxa re", 0, NONE, "load memory to RE"},
+	{ 0x6f, "rlxa rf", 0, NONE, "load memory to RF"},
 
 	{ 0x70, "invalid", 0, NONE ,"INVALID INSTRUCTION", R_ANAL_OP_TYPE_ILL},
 	{ 0x71, "invalid", 0, NONE ,"INVALID INSTRUCTION", R_ANAL_OP_TYPE_ILL},
@@ -708,6 +708,7 @@ static void esil_op(RStrBuf *sb, const ut8 *buf, ut8 b0, ut64 addr) {
 	}
 	switch (b0) {
 	case 0x60: // irx
+	case 0x61: case 0x62: case 0x63: case 0x64: case 0x65: case 0x66: case 0x67: // out, the bus write is not modelled
 		esil_rx (sb, "1,@X,+,@X,:=");
 		return;
 	case 0x72: // ldxa
@@ -772,10 +773,38 @@ static void esil_op(RStrBuf *sb, const ut8 *buf, ut8 b0, ut64 addr) {
 	}
 }
 
+// the 1804/1805 extended opcodes, buf points after the 0x68 prefix
+static void esil_ext(RStrBuf *sb, const ut8 *buf) {
+	const int n = buf[0] & 15;
+	char tpl[96];
+	switch (buf[0] >> 4) {
+	case 0x2: // dbnz
+		r_strbuf_appendf (sb, "1,r%x,-,r%x,:=,r%x,?{,0x%02x%02x,PC,:=,}", n, n, n, buf[1], buf[2]);
+		return;
+	case 0x6: // rlxa
+		snprintf (tpl, sizeof (tpl), "1,@X,+,[1],8,@X,[1],<<,|,r%x,:=,2,@X,+,@X,:=", n);
+		esil_rx (sb, tpl);
+		return;
+	case 0xa: // rsxd
+		snprintf (tpl, sizeof (tpl), "r%x,@X,=[1],8,r%x,>>,1,@X,-,=[1],2,@X,-,@X,:=", n, n);
+		esil_rx (sb, tpl);
+		return;
+	case 0xb: // rnx
+		snprintf (tpl, sizeof (tpl), "r%x,@X,:=", n);
+		esil_rx (sb, tpl);
+		return;
+	case 0xc: // rldi
+		r_strbuf_appendf (sb, "0x%02x%02x,r%x,:=", buf[1], buf[2], n);
+		return;
+	}
+}
+
 static void decode_esil(RAnalOp *aop, const ut8 *buf, bool ext) {
 	const ut64 addr = aop->addr;
 	RStrBuf *sb = r_strbuf_new ("");
-	if (!ext) {
+	if (ext) {
+		esil_ext (sb, buf);
+	} else {
 		esil_op (sb, buf, buf[0], addr);
 	}
 	if (r_strbuf_length (sb) > 0) {
@@ -791,8 +820,8 @@ static int cdp_disasm(RAnalOp *aop, RArchDecodeMask mask) {
 	int size = op.argc + 1;
 	if (b0 == 0x68) {
 		buf++;
-		size = op.argc + 2;
 		op = opcodes2[buf[0]];
+		size = op.argc + 2;
 	}
 
 	switch (op.argc) {
