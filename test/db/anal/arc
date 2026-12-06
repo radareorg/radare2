@@ -1071,3 +1071,18 @@ size: 2
 size: 8
 EOF
 RUN
+
+NAME=ARCtangent A4 analysis follows a backward branch and a direct call
+FILE=hex://8000002802ffff2782ffff27
+ARGS=-a arc -b 32 -e cfg.bigendian=false
+CMDS=<<EOF
+af
+afb
+axq~CALL
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000008 00:0000 8 j 0x00000000 f 0x00000008
+0x00000008 0x0000000c 00:0000 4 j 0x00000008 f 0x0000000c
+0x00000000 -> 0x00000008  CALL:--x
+EOF
+RUN

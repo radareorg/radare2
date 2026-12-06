@@ -1,4 +1,4 @@
-/* radare - GPL - Copyright 2012-2026 - pancake */
+/* radare - GPL - Copyright 2012-2026 - pancake, hakarrr */
 
 #include <r_lib.h>
 #include <r_arch.h>
@@ -1125,11 +1125,10 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	const int len = op->size;
 	const ut8 *data = op->bytes;
 	const ut64 addr = op->addr;
-	if (len < 1) {
+	const bool compact = as->config->bits == 16;
+	if (!data || len < (compact? 1: 4)) {
 		return false;
 	}
-
-	const ut8 *b = (ut8 *)data;
 
 	op->addr = addr;
 	op->size = len;
@@ -1137,22 +1136,30 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		disassemble (as, op, data, len);
 		//op->size = disassemble (anal, op, data, len);
 	}
-	if (as->config->bits == 16) {
+	if (compact) {
 		(void)arcompact_op (as, op, addr, data, len);
 		// eprintf ("%d %d\n", r, op->size);
 		return op->size;
 	}
 
-	/* ARCtangent A4 */
-	op->fail = addr + 4;
-	ut8 basecode = (len > 3)? ((b[3] & 0xf8) >> 3): 0;
-	switch (basecode) {
-	case 0x04: /* Branch */
-	case 0x05: /* Branch with Link */
-	case 0x06: /* Loop */
+	const ut32 insn = r_read_ble32 (data, R_ARCH_CONFIG_IS_BIG_ENDIAN (as->config));
+	const ut8 opcode = insn >> 27;
+	switch (opcode) {
+	case 0x04: // b
+	case 0x05: // bl
+	case 0x06: { // lp
+		const ut8 cond = insn & 0x1f;
+		op->size = 4;
 		op->type = R_ANAL_OP_TYPE_CJMP;
-		op->jump = addr + 4 + ((r_read_le32 (&data[0]) & 0x07ffff80) >> (7 - 2));
+		if (opcode == 0x05) {
+			op->type = cond? R_ANAL_OP_TYPE_CCALL: R_ANAL_OP_TYPE_CALL;
+		}
+		op->jump = addr + 4 + sex (20, (insn >> 7) & 0xfffff) * 4;
+		if (op->jump != UT64_MAX && op->type != R_ANAL_OP_TYPE_CALL) {
+			op->fail = addr + 4;
+		}
 		break;
+	}
 	case 0x07: /* Conditional Jump and Jump with Link */
 		op->type = R_ANAL_OP_TYPE_CJMP;
 		op->jump = 0;
@@ -1173,7 +1180,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_OR;
 		break;
 	case 0x0f:
-		if ((b[0] == 0xff) && (b[1] == 0xff)) {
+		if ((insn & 0xffff) == 0xffff) {
 			op->type = R_ANAL_OP_TYPE_NOP;
 			break;
 		}
