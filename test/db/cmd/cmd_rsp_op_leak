@@ -1,0 +1,12 @@
+NAME=rsp op decode
+FILE=malloc://16
+CMDS=<<EOF
+e asm.arch=rsp
+e asm.bits=32
+wx 00000000
+pi 1 2>/dev/null
+EOF
+EXPECT=<<EOF
+nop
+EOF
+RUN
