@@ -1,0 +1,10 @@
+NAME=pa with an empty assembly result prints the usage
+FILE=malloc://16
+CMDS=<<EOF
+e asm.arch=x86
+pa .:~Usage
+EOF
+EXPECT=<<EOF
+Usage: pa[edD] [asm|hex]  Print (dis)assembly
+EOF
+RUN
