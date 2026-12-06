@@ -1689,6 +1689,40 @@ EOF
 EXPECT_ERR=
 RUN
 
+NAME=ntfs grub reader lists a root with an index allocation block
+FILE=bins/fs/ntfs.img
+ARGS=-n
+CMDS=<<EOF
+e io.cache=true
+wx 0800000000000000 @ 40
+m /mnt ntfs 0
+md /mnt/folder1
+EOF
+EXPECT=<<EOF
+f file1.txt
+f file7.txt
+f file8.txt
+d subfolder1
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=ntfs grub reader stops at an index block whose entries exceed the block
+FILE=bins/fs/ntfs.img
+ARGS=-n
+CMDS=<<EOF
+e io.cache=true
+wx 0800000000000000 @ 40
+wx ffffff7f @ 0x4501c
+m /mnt ntfs 0
+md /mnt
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Invalid path
+EOF
+RUN
+
 NAME=reiserfs preserves symlink types in directory listings
 FILE=bins/fs/reiserfs-link-root.img
 CMDS=<<EOF

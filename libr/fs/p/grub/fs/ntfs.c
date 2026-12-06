@@ -201,8 +201,16 @@ retry:
 			at->attr_nxt = at->edat_buf;
 			at->attr_end = at->edat_buf + real_size;
 		} else {
-			at->attr_nxt = at->attr_end + u16at (pa, 0x14);
-			at->attr_end = at->attr_end + u32at (pa, 4);
+			// the list is the resident value, not the whole attribute
+			const grub_uint32_t alen = u32at (pa, 4);
+			const grub_uint32_t roff = u16at (pa, 0x14);
+			const grub_uint32_t vlen = u32at (pa, 0x10);
+			if (roff > alen || vlen > alen - roff) {
+				grub_error (GRUB_ERR_BAD_FS, "resident attribute list outside of the attribute");
+				return NULL;
+			}
+			at->attr_nxt = at->attr_end + roff;
+			at->attr_end = at->attr_nxt + vlen;
 		}
 		at->flags |= AF_ALST;
 		while (alst_entry_fits (at->attr_nxt, at->attr_end)) {
@@ -292,8 +300,15 @@ grub_ntfs_read_run_list(struct grub_ntfs_rlst *ctx) {
 
 	run = ctx->cur_run;
 retry:
+	if (!run || run >= ctx->run_end) {
+		return grub_error (GRUB_ERR_BAD_FS, "run list overflown");
+	}
 	c1 = ((unsigned char) (*run) & 0xF);
 	c2 = ((unsigned char) (*run) >> 4);
+	// the header byte, the length and the offset fields must be inside the attribute
+	if (c1 && (c1 > 8 || c2 > 8 || ctx->run_end - run < 1 + c1 + c2)) {
+		return grub_error (GRUB_ERR_BAD_FS, "run list overflown");
+	}
 	if (!c1) {
 		if ((ctx->attr) && (ctx->attr->flags & AF_ALST)) {
 			void (*save_hook) (grub_disk_addr_t sector,
@@ -311,7 +326,13 @@ retry:
 						"$DATA should be non-resident");
 				}
 
-				run += u16at (run, 0x20);
+				const grub_uint32_t alen = u32at (run, 4);
+				const grub_uint16_t roff = alen < 0x40? 0: u16at (run, 0x20);
+				if (alen < 0x40 || roff < 0x40 || roff >= alen) {
+					return grub_error (GRUB_ERR_BAD_FS, "run list outside of the attribute");
+				}
+				ctx->run_end = run + alen;
+				run += roff;
 				ctx->curr_lcn = 0;
 				goto retry;
 			}
@@ -341,10 +362,9 @@ grub_ntfs_read_block(grub_fshelp_node_t node, grub_disk_addr_t block) {
 		if (grub_ntfs_read_run_list (ctx)) {
 			return -1;
 		}
-		return ctx->curr_lcn;
-	} else {
-		return (ctx->flags & RF_BLNK)? 0: (block - ctx->curr_vcn + ctx->curr_lcn);
 	}
+	// a hole is zero filled, also when it is the run that was just loaded
+	return (ctx->flags & RF_BLNK)? 0: (block - ctx->curr_vcn + ctx->curr_lcn);
 }
 
 static grub_err_t
@@ -385,7 +405,15 @@ read_data(struct grub_ntfs_attr *at, char *pa, char *dest, grub_disk_addr_t ofs,
 	} else {
 		ctx->flags &= ~RF_COMP;
 	}
-	ctx->cur_run = pa + u16at (pa, 0x20);
+	{
+		const grub_uint32_t alen = u32at (pa, 4);
+		const grub_uint16_t roff = alen < 0x40? 0: u16at (pa, 0x20);
+		if (alen < 0x40 || roff < 0x40 || roff >= alen) {
+			return grub_error (GRUB_ERR_BAD_FS, "run list outside of the attribute");
+		}
+		ctx->cur_run = pa + roff;
+		ctx->run_end = pa + alen;
+	}
 
 	if (ctx->flags & RF_COMP) {
 		if (!cached) {
