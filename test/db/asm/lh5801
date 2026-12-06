@@ -154,14 +154,14 @@ d "vej c0h" c0
 d "vej c2h" c2
 d "vhr 12h" c512
 d "vhs 12h" c712
-d "vvr 12h" cd12
+d "vmj 12h" cd12
 d "vvs 12h" cf12
 d "vzr 12h" c912
 d "vzs 12h" cb12
-dB "drl #(x)" fdd7
-dB "drl (x)" d7
-dB "drr #(x)" fdd3
-dB "drr (x)" d3
-dB "ldi s, 1234h" aa1234
-dB "rol" d8
-dB "vmj 12h" cd12
+d "drl #(x)" fdd7
+d "drl (x)" d7
+d "drr #(x)" fdd3
+d "drr (x)" d3
+d "ldi s, 1234h" aa1234
+d "rol" db
+d "vej d8h" d8
