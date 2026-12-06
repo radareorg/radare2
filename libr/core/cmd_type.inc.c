@@ -1843,7 +1843,11 @@ static bool print_link_readable_cb(void *p, const char *k, const char *v) {
 	}
 	r_cons_printf (ctx->cons, "(%s)\n", v);
 	ut64 at = (ut64)strtoull (k + strlen ("link."), NULL, 16);
-	r_core_callf_at (core, at, "pf %s", fmt);
+	if (r_str_is_r2safe (fmt)) {
+		r_core_callf_at (core, at, "pf %s", fmt);
+	} else {
+		R_LOG_ERROR ("Unsafe format string in type %s", v);
+	}
 	free (fmt);
 	return true;
 }
@@ -1854,7 +1858,7 @@ static bool print_link_readable_json_cb(void *p, const char *k, const char *v) {
 	char *fmt = r_type_format (core->anal->sdb_types, v);
 	if (fmt) {
 		ut64 at = (ut64)strtoull (k + strlen ("link."), NULL, 16);
-		char *s = r_core_cmd_strf_at (core, at, "pfj %s", fmt);
+		char *s = r_str_is_r2safe (fmt)? r_core_cmd_strf_at (core, at, "pfj %s", fmt): NULL;
 		if (s) {
 			r_str_trim (s);
 		}
@@ -3081,7 +3085,9 @@ static int cmd_type(void *data, const char *input) {
 					if (type_size > obs) {
 						r_core_block_size (core, type_size);
 					}
-					if (addr != UT64_MAX) {
+					if (!r_str_is_r2safe (fmt)) {
+						R_LOG_ERROR ("Unsafe format string in type %s", type);
+					} else if (addr != UT64_MAX) {
 						r_core_callf_at (core, addr, "pf %s", fmt);
 					} else if (original_addr == 0) {
 						r_core_callf_at (core, original_addr, "pf %s", fmt);

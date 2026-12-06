@@ -7216,8 +7216,12 @@ static int cmd_af(RCore *core, const char *input) {
 					break;
 				}
 				if (input[2] == 'i') {
-					r_core_cmdf (core, "afcl %s",
-						r_config_get (core->config, "anal.cc"));
+					const char *cc = r_config_get (core->config, "anal.cc");
+					if (r_str_is_r2safe (cc)) {
+						r_core_cmdf (core, "afcl %s", cc);
+					} else {
+						R_LOG_ERROR ("Invalid anal.cc value");
+					}
 					break;
 				}
 				R_LOG_ERROR ("afc: Cannot find function here");
@@ -7354,9 +7358,13 @@ static int cmd_af(RCore *core, const char *input) {
 			char *cc = r_core_cmd_str (core, "k anal/cc/default.cc");
 			r_str_trim (cc);
 			for (i = 0; i < 6; i++) {
+				if (!r_str_is_r2safe (cc)) {
+					R_LOG_ERROR ("Invalid default calling convention name");
+					break;
+				}
 				char *res = r_core_cmd_strf (core, "k anal/cc/cc.%s.arg%d", cc, i);
 				r_str_trim_nc (res);
-				if (*res) {
+				if (*res && r_str_is_r2safe (res)) {
 					char *row = r_core_cmd_strf (core, "drr~%s 0x", res);
 					r_str_trim (row);
 					r_cons_printf (core->cons, "arg[%d] %s\n", i, row);

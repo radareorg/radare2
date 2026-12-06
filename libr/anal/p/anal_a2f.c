@@ -380,7 +380,9 @@ static bool analyzeFunction(RCore *core, ut64 addr) {
 	}
 
 	// r_cons_printf (cons, "af+ 0x%08"PFMT64x" %s\n", loc_addr, function_label);
-	coreb.cmdf (coreb.core, "af+ 0x%08"PFMT64x" %s", loc_addr, function_label);
+	if (r_str_is_r2safe (function_label)) {
+		coreb.cmdf (coreb.core, "af+ 0x%08"PFMT64x" %s", loc_addr, function_label);
+	}
 	// r_core_cmdf (core, "af+ 0x%08"PFMT64x" %s", loc_addr, function_label);
 	{
 		char *c, *bbs = sdb_get (db, "bbs", NULL);
