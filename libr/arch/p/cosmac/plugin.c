@@ -696,6 +696,28 @@ static void esil_base(RAnalOp *op, ut8 code, ut16 value) {
 	}
 }
 
+static void esil_extended(RAnalOp *op, ut8 code, ut16 value) {
+	RStrBuf *sb = &op->esil;
+	const ut8 n = code & 0xf;
+	switch (code >> 4) {
+	case 0x2: // DBNZ
+		r_strbuf_setf (sb, "1,r%x,-=,r%x,?{,0x%04x," RP ",:=,}", n, n, value);
+		break;
+	case 0x6: // RLXA
+		r_strbuf_setf (sb, "1," RX ",+,0xffff,&,[1],8," RX ",[1],<<,|,r%x,=,2," RX ",+=", n);
+		break;
+	case 0xa: // RSXD
+		r_strbuf_setf (sb, "r%x," RX ",=[1],8,r%x,>>,1," RX ",-,0xffff,&,=[1],2," RX ",-=", n, n);
+		break;
+	case 0xb: // RNX
+		r_strbuf_setf (sb, "r%x," RX ",:=", n);
+		break;
+	case 0xc: // RLDI
+		r_strbuf_setf (sb, "0x%04x,r%x,:=", value, n);
+		break;
+	}
+}
+
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	const ut8 *buf = op->bytes;
 	if (op->size < 1) {
@@ -737,8 +759,12 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			? r_str_newf ("%s 0x%0*x", opcode->mnemonic, 2 * opcode->argc, value)
 			: strdup (opcode->mnemonic);
 	}
-	if ((mask & R_ARCH_OP_MASK_ESIL) && !extended) {
-		esil_base (op, code, value);
+	if (mask & R_ARCH_OP_MASK_ESIL) {
+		if (extended) {
+			esil_extended (op, code, value);
+		} else {
+			esil_base (op, code, value);
+		}
 	}
 	return true;
 }
