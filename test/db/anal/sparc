@@ -998,3 +998,21 @@ EXPECT=<<EOF
 type: load
 EOF
 RUN
+
+NAME=sparc.gnu jmpl indirect call typing
+FILE=malloc://4096
+ARGS=-a sparc.gnu -b 32 -e cfg.bigendian=true
+CMDS=<<EOF
+wx 9fc0400081c0400081c7e008 @ 0x100
+ao 1 @ 0x100~^type
+ao 1 @ 0x100~^fail
+ao 1 @ 0x104~^type
+ao 1 @ 0x108~^type
+EOF
+EXPECT=<<EOF
+type: ucall
+fail: 0x00000104
+type: ujmp
+type: ret
+EOF
+RUN

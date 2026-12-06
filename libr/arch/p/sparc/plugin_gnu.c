@@ -390,9 +390,10 @@ static void anal_jmpl(RArchSession *as, RAnalOp *op, const ut32 insn, const ut64
 		op->type = R_ANAL_OP_TYPE_RET;
 		op->eob = true;
 		return;
+	} else {
+		op->type = R_ANAL_OP_TYPE_UJMP;
+		op->eob = true;
 	}
-	op->type = R_ANAL_OP_TYPE_UJMP;
-	op->eob = true;
 
 	RAnalValue *val;
 	if (X_LDST_I (insn)) {
@@ -400,8 +401,10 @@ static void anal_jmpl(RArchSession *as, RAnalOp *op, const ut32 insn, const ut64
 	} else {
 		val = value_fill_addr_reg_regdelta (as, X_RS1 (insn), X_RS2 (insn));
 	}
-	RVecRArchValue_push_back (&op->dsts, val);
-	r_anal_value_free (val);
+	if (val) {
+		RVecRArchValue_push_back (&op->dsts, val);
+		r_anal_value_free (val);
+	}
 }
 
 static void anal_branch(RAnalOp *op, const ut32 insn, const ut64 addr) {
