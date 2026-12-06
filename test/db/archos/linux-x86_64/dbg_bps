@@ -149,3 +149,22 @@ EXPECT=<<EOF
 stopreason=cond-breakpoint
 EOF
 RUN
+
+NAME=dbg.wx over breakpoint warns (r2#22321)
+FILE=bins/elf/analysis/tiny-crackme-vm-x86_64
+ARGS=-d
+CMDS=<<EOF
+e scr.color=0
+db 0x4000ce
+?e before
+wx 9090 @ 0x4000ce
+?e after
+EOF
+EXPECT=<<EOF
+before
+after
+EOF
+EXPECT_ERR=<<EOF
+WARN: Patching over the breakpoint at 0x004000ce, remove it first (db-) to stay in sync
+EOF
+RUN

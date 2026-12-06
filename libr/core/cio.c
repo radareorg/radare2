@@ -449,6 +449,18 @@ R_API bool r_core_write_at(RCore *core, ut64 addr, const ut8 *buf, int size) {
 	if (size < 1) {
 		return false;
 	}
+	if (core->dbg && core->dbg->bp) {
+		// Warn when patching over an enabled breakpoint: the trap bytes get
+		// overwritten in the inferior while the saved bytes stay stale
+		RListIter *iter;
+		RBreakpointItem *b;
+		r_list_foreach (core->dbg->bp->bps, iter, b) {
+			if (b->enabled && b->size > 0 && addr < b->addr + b->size && addr + size > b->addr) {
+				R_LOG_WARN ("Patching over the breakpoint at 0x%08"PFMT64x", remove it first (db-) to stay in sync", b->addr);
+				break;
+			}
+		}
+	}
 	bool ret = false;
 	if (core->io->va && !r_config_get_b (core->config, "io.voidwrites")) {
 		ut64 vaddr = addr;
