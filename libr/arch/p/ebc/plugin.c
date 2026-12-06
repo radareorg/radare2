@@ -13,15 +13,17 @@ static void ebc_anal_jmp8(RAnalOp *op, ut64 addr, const ut8 *buf) {
 }
 
 static void ebc_anal_jmp(RAnalOp *op, ut64 addr, const ut8 *buf) {
-	op->fail = addr + 6;
-	op->jump = r_read_le32 (buf + 2);
-	if (TEST_BIT (buf[1], 4)) {
-		op->jump += addr + 6;
-	}
+	const bool conditional = TEST_BIT (buf[1], 7);
 	if (buf[1] & 0x7) {
-		op->type = R_ANAL_OP_TYPE_UJMP;
-	} else {
-		op->type = (TEST_BIT (buf[1], 7)) ? R_ANAL_OP_TYPE_CJMP: R_ANAL_OP_TYPE_JMP;
+		op->type = conditional? R_ANAL_OP_TYPE_UCJMP: R_ANAL_OP_TYPE_UJMP;
+		return;
+	}
+	const ut64 next = addr + 6;
+	const ut32 immediate = r_read_le32 (buf + 2);
+	op->jump = TEST_BIT (buf[1], 4)? next + (st32)immediate: immediate;
+	op->type = conditional? R_ANAL_OP_TYPE_CJMP: R_ANAL_OP_TYPE_JMP;
+	if (conditional && op->jump != UT64_MAX) {
+		op->fail = next;
 	}
 }
 
