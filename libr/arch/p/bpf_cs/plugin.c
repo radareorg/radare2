@@ -577,31 +577,48 @@ static char* regname(uint8_t reg) {
 #define REG(n) (regname(OP(n).reg))
 void bpf_alu(RArchSession *a, RAnalOp *op, cs_insn *insn, const char* operation, int bits) {
 	if (OPCOUNT == 2 && a->config->bits == 64) { // eBPF
+		const bool imm = OP (1).type == BPF_OP_IMM;
+		const bool shift = !strcmp (operation, "<<") || !strcmp (operation, ">>") || !strcmp (operation, "ASR");
+		const bool divmod = !strcmp (operation, "/") || !strcmp (operation, "%");
+		// the shift count is masked to the operand size, 32-bit divisors are taken as unsigned
+		char src[48];
+		if (imm) {
+			op->val = bits == 64? (ut64)(st64)(st32)IMM (1): (ut64)(ut32)IMM (1);
+			snprintf (src, sizeof (src), "%" PFMT64u, op->val);
+		} else {
+			snprintf (src, sizeof (src), "%s", REG (1));
+		}
+		const char *dst = REG (0);
 		if (bits == 64) {
-			if (OP (1).type == BPF_OP_IMM) {
-				op->val = (ut64)(st64)(st32)IMM (1);
-				esilprintf (op, "%" PFMT64u ",%s,%s=", op->val, REG (0), operation);
+			if (!strcmp (operation, "ASR")) {
+				// there is no ASR= operator, assign the result by hand
+				esilprintf (op, "63,%s,&,%s,ASR,%s,=", src, dst, dst);
+			} else if (shift) {
+				esilprintf (op, "63,%s,&,%s,%s=", src, dst, operation);
+			} else if (divmod) {
+				// division by zero gives 0, modulo by zero leaves the register alone
+				if (!strcmp (operation, "/")) {
+					esilprintf (op, "%s,?{,%s,%s,/=,}{,0,%s,=,}", src, src, dst, dst);
+				} else {
+					esilprintf (op, "%s,?{,%s,%s,%%=,}", src, src, dst);
+				}
 			} else {
-				esilprintf (op, "%s,%s,%s=", REG (1), REG (0), operation);
+				esilprintf (op, "%s,%s,%s=", src, dst, operation);
 			}
 		} else if (!strcmp (operation, "ASR")) {
-			if (OP (1).type == BPF_OP_IMM) {
-				op->val = IMM (1);
-				esilprintf (op, "%" PFMT64d ",0x1f,&,32,%s,~,ASR,0xffffffff,&,%s,=",
-					IMM (1), REG (0), REG (0));
+			esilprintf (op, "%s,0x1f,&,32,%s,~,ASR,0xffffffff,&,%s,=", src, dst, dst);
+		} else if (shift) {
+			esilprintf (op, "%s,0x1f,&,%s,0xffffffff,&,%s,0xffffffff,&,%s,=", src, dst, operation, dst);
+		} else if (divmod) {
+			if (!strcmp (operation, "/")) {
+				esilprintf (op, "0xffffffff,%s,&,?{,0xffffffff,%s,&,%s,0xffffffff,&,/,0xffffffff,&,%s,=,}{,0,%s,=,}",
+					src, src, dst, dst, dst);
 			} else {
-				esilprintf (op, "%s,0x1f,&,32,%s,~,ASR,0xffffffff,&,%s,=",
-					REG (1), REG (0), REG (0));
+				esilprintf (op, "0xffffffff,%s,&,?{,0xffffffff,%s,&,%s,0xffffffff,&,%%,0xffffffff,&,%s,=,}{,%s,0xffffffff,&,%s,=,}",
+					src, src, dst, dst, dst, dst);
 			}
 		} else {
-			if (OP (1).type == BPF_OP_IMM) {
-				op->val = IMM (1);
-				esilprintf (op, "%" PFMT64d ",%s,0xffffffff,&,%s,0xffffffff,&,%s,=",
-					IMM (1), REG (0), operation, REG (0));
-			} else {
-				esilprintf (op, "%s,%s,0xffffffff,&,%s,0xffffffff,&,%s,=",
-					REG (1), REG (0), operation, REG (0));
-			}
+			esilprintf (op, "%s,%s,0xffffffff,&,%s,0xffffffff,&,%s,=", src, dst, operation, dst);
 		}
 	} else { // cBPF
 		if (OPCOUNT > 0) {

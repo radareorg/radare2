@@ -201,3 +201,102 @@ EXPECT=<<EXPECT
 0x00000010
 EXPECT
 RUN
+
+NAME=ebpf arsh64 shifts the register and masks the count to 6 bits
+FILE=malloc://0x100
+ARGS=-a bpf -b 64
+CMDS=<<EOF
+wx cf21000000000000cf21000000000000
+aei
+aeip
+ar r1=0x8000000000000000
+ar r2=4
+aes
+ar r1
+ar r1=0x8000000000000000
+ar r2=0x44
+aes
+ar r1
+EOF
+EXPECT=<<EOF
+0xf800000000000000
+0xf800000000000000
+EOF
+RUN
+
+NAME=ebpf lsh64 and rsh64 mask the shift count to 6 bits
+FILE=malloc://0x100
+ARGS=-a bpf -b 64
+CMDS=<<EOF
+wx 6f210000000000007f21000000000000
+aei
+aeip
+ar r1=1
+ar r2=0x41
+aes
+ar r1
+ar r1=0x8000000000000000
+ar r2=0x7f
+aes
+ar r1
+EOF
+EXPECT=<<EOF
+0x00000002
+0x00000001
+EOF
+RUN
+
+NAME=ebpf div32 and mod32 use the low 32 bits of the divisor
+FILE=malloc://0x100
+ARGS=-a bpf -b 64
+CMDS=<<EOF
+wx 3c2100000000000034010000000000809c21000000000000
+aei
+aeip
+ar r1=0xffffffff
+ar r2=0x1b34ed544
+aes
+ar r1
+ar r1=0xffffffff
+aes
+ar r1
+ar r1=0xffffffff
+ar r2=0x100000003
+aes
+ar r1
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000001
+0x00000000
+EOF
+RUN
+
+NAME=ebpf div by zero gives 0 and mod by zero keeps the dividend
+FILE=malloc://0x100
+ARGS=-a bpf -b 64
+CMDS=<<EOF
+wx 3f210000000000009f210000000000003c210000000000009c21000000000000
+aei
+aeip
+ar r2=0
+ar r1=0x56
+aes
+ar r1
+ar r1=0x56
+aes
+ar r1
+ar r1=0xff00000056
+aes
+ar r1
+ar r1=0xff00000056
+aes
+ar r1
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000056
+0x00000000
+0x00000056
+EOF
+RUN
