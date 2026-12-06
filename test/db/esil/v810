@@ -184,3 +184,108 @@ EXPECT=<<EOF
 0x00000003
 EOF
 RUN
+
+NAME=v810 sub borrows with the high bit set
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 4108
+aeip
+aer r1=0x80000000
+aer r2=0
+aes
+aer cy
+EOF
+EXPECT=<<EOF
+0x00000001
+EOF
+RUN
+
+NAME=v810 cmp imm5 -1 borrows against 0x7fffffff
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 5f4c
+aeip
+aer r2=0x7fffffff
+aes
+aer cy
+EOF
+EXPECT=<<EOF
+0x00000001
+EOF
+RUN
+
+NAME=v810 div with r30 as the divisor
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 5e24
+aeip
+aer r30=3
+aer r2=10
+aes
+aer r2
+aer r30
+EOF
+EXPECT=<<EOF
+0x00000003
+0x00000001
+EOF
+RUN
+
+NAME=v810 div with r30 as the destination
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx c127
+aeip
+aer r1=3
+aer r30=10
+aes
+aer r30
+EOF
+EXPECT=<<EOF
+0x00000003
+EOF
+RUN
+
+NAME=v810 mul with r30 as the source
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 5e20
+aeip
+aer r30=0x10000
+aer r2=0x10000
+aes
+aer r30
+aer r2
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000000
+EOF
+RUN
+
+NAME=v810 mul with r30 as the destination
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx c123
+aeip
+aer r1=0x10000
+aer r30=0x10000
+aes
+aer r30
+EOF
+EXPECT=<<EOF
+0x00000000
+EOF
+RUN

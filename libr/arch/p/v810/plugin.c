@@ -26,7 +26,7 @@ static void update_flags(RAnalOp *op, int flags) {
 }
 
 static void update_flags_sub(RAnalOp *op) {
-	r_strbuf_append (&op->esil, ",31,$b,cy,:=");
+	r_strbuf_append (&op->esil, ",32,$b,cy,:=");
 	update_flags (op, V810_FLAG_OV | V810_FLAG_S | V810_FLAG_Z);
 }
 
@@ -119,9 +119,9 @@ static bool v810_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	case V810_DIVU:
 		op->type = R_ANAL_OP_TYPE_DIV;
 		if (mask & R_ARCH_OP_MASK_ESIL) {
-			r_strbuf_appendf (&op->esil, "r%u,r%u,%%,r30,=,r%u,r%u,/=",
+			r_strbuf_appendf (&op->esil, "r%u,r%u,/,r%u,r%u,%%,r30,:=,r%u,:=",
 						 REG1(word1), REG2(word1),
-						 REG1(word1), REG2(word1));
+						 REG1(word1), REG2(word1), REG2(word1));
 		}
 		update_flags (op, V810_FLAG_OV | V810_FLAG_S | V810_FLAG_Z);
 		break;
@@ -152,9 +152,9 @@ static bool v810_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	case V810_MUL:
 	case V810_MULU:
 		op->type = R_ANAL_OP_TYPE_MUL;
-		r_strbuf_appendf (&op->esil, "32,r%u,r%u,*,>>,r30,=,r%u,r%u,*=",
+		r_strbuf_appendf (&op->esil, "r%u,r%u,*,32,r%u,r%u,*,>>,r30,:=,r%u,:=",
 						 REG1(word1), REG2(word1),
-						 REG1(word1), REG2(word1));
+						 REG1(word1), REG2(word1), REG2(word1));
 		update_flags (op, V810_FLAG_OV | V810_FLAG_S | V810_FLAG_Z);
 		break;
 	case V810_XOR:
