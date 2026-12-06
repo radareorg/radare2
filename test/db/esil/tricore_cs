@@ -1,0 +1,49 @@
+NAME=tricore subs 3 operands
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=tricore.cs
+e asm.bits=32
+wx 0b21a030
+aeip
+aer d1=10
+aer d2=3
+aes
+aer d3
+EOF
+EXPECT=<<EOF
+0x00000007
+EOF
+RUN
+
+NAME=tricore subx 3 operands
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=tricore.cs
+e asm.bits=32
+wx 0b21c030
+aeip
+aer d1=10
+aer d2=3
+aes
+aer d3
+EOF
+EXPECT=<<EOF
+0x00000007
+EOF
+RUN
+
+NAME=tricore subs 2 operands
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=tricore.cs
+e asm.bits=32
+wx 6200
+aeip
+aer d0=9
+aes
+aer d0
+EOF
+EXPECT=<<EOF
+0x00000000
+EOF
+RUN

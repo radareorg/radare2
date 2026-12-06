@@ -215,8 +215,17 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 				cs_tricore_op *arg0 = x->operands + 0;
 				cs_tricore_op *arg1 = x->operands + 1;
 				const char *dr = cs_reg_name (handle, arg0->reg);
-				const char *sr = cs_reg_name (handle, arg1->reg);
-				r_strbuf_initf (&op->esil, "%s,%s,:=", sr, dr);
+				if (x->op_count > 2) {
+					cs_tricore_op *arg2 = x->operands + 2;
+					if (arg1->type == TRICORE_OP_REG && arg2->type == TRICORE_OP_REG) {
+						const char *sr = cs_reg_name (handle, arg1->reg);
+						const char *sR = cs_reg_name (handle, arg2->reg);
+						r_strbuf_initf (&op->esil, "%s,%s,-,%s,:=", sR, sr, dr);
+					}
+				} else if (arg1->type == TRICORE_OP_REG) {
+					const char *sr = cs_reg_name (handle, arg1->reg);
+					r_strbuf_initf (&op->esil, "%s,%s,-=", sr, dr);
+				}
 			}
 			break;
 		case TRICORE_INS_SYSCALL:
