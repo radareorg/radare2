@@ -1592,7 +1592,7 @@ EOF_EXPECT
 RUN
 
 NAME=sub with a non-sp destination keeps the stack depth
-FILE=malloc://512
+FILE=malloc://1024
 ARGS=-a arm -b 64 -e anal.vars.stackname=true
 CMDS=<<EOF
 wx ff8300d1000400d1e00300f9ff830091c0035fd6
@@ -1601,12 +1601,134 @@ afva
 afv
 ao 1 @ 0~stackop,stackptr
 ao 1 @ 4~stackop
+wx ff8300d1e10300f9e20740b9ff830091c0035fd6 @ 0x40
+wx ff8300d1e00300b9e10700b9ff830091c0035fd6 @ 0x80
+wx ff8300d1e00300b9e10300f9e20740b9ff830091c0035fd6 @ 0xc0
+wx ff8300d1e10300f9e00300b9e20740b9ff830091c0035fd6 @ 0x100
+wx ff8300d1e00300b9e20740b9e10300f9ff830091c0035fd6 @ 0x140
+wx ff8300d1e00300f9e14300f8e2134039ff830091c0035fd6 @ 0x180
+wx ff8300d1e00300b9e20740b91f2003d5ff830091c0035fd6 @ 0x1c0
+wx ff8300d1e00300b9e20740b91f2003d5ff830091c0035fd6 @ 0x1e0
+wx ff8300d1e0230039e1270039e22b0039e32f0039e823009100696138ff830091c0035fd6 @ 0x200
+wx ff8300d1e0230039e1270039e2274039e823009100696138ff830091c0035fd6 @ 0x240
+af @ 0x40
+af @ 0x80
+af @ 0xc0
+af @ 0x100
+af @ 0x140
+af @ 0x180
+af @ 0x1c0
+?e interior
+afv @ 0x40~var
+afvR @ 0x40~var
+afvW @ 0x40~var
+?e boundary
+afv @ 0x80~var
+afvW @ 0x80~var
+?e narrow first
+afv @ 0xc0~var
+afvR @ 0xc0~var
+afvW @ 0xc0~var
+?e wide first
+afv @ 0x100~var
+afvR @ 0x100~var
+afvW @ 0x100~var
+?e load before the wide store
+afv @ 0x140~var
+afvR @ 0x140~var
+afvW @ 0x140~var
+?e exact match first
+afv @ 0x180~var
+afvR @ 0x180~var
+afvW @ 0x180~var
+?e user type
+s 0x1c0
+afvt var_20h uint32_t
+afs void fcn.000001c0 (int64_t a, int64_t b)
+wx e10300f9 @ 0x1cc
+afva
+afv~var
+afvR~var
+afvW~var
+?e user name with the auto prefix
+af @ 0x1e0
+s 0x1e0
+afs void fcn.000001e0 (int64_t a, int64_t b)
+afvn var_saved var_1ch
+wx e10300f9 @ 0x1ec
+afva
+afv~var
+afvR~var
+afvW~var
+?e stored bytes then their address
+af @ 0x200
+afv @ 0x200~var
+afvR @ 0x200~var
+afvW @ 0x200~var
+?e a byte read directly is no buffer element
+af @ 0x240
+afv @ 0x240~var
+afvR @ 0x240~var
+afvW @ 0x240~var
 EOF
 EXPECT=<<EOF
 arg int64_t arg1 @ x0
 var int64_t var_20h @ sp+0x0
 stackop: inc
 stackptr: 32
+interior
+var int64_t var_20h @ sp+0x0
+   var_20h  0x48
+   var_20h  0x44
+boundary
+var int32_t var_20h @ sp+0x0
+var int32_t var_1ch @ sp+0x4
+   var_20h  0x84
+   var_1ch  0x88
+narrow first
+var int64_t var_20h @ sp+0x0
+   var_20h  0xcc
+   var_20h  0xc4,0xc8
+wide first
+var int64_t var_20h @ sp+0x0
+   var_20h  0x10c
+   var_20h  0x104,0x108
+load before the wide store
+var int64_t var_20h @ sp+0x0
+   var_20h  0x148
+   var_20h  0x144,0x14c
+exact match first
+var int64_t var_20h @ sp+0x0
+var int64_t var_1ch @ sp+0x4
+   var_20h
+   var_1ch  0x18c
+   var_20h  0x184
+   var_1ch  0x188
+user type
+var uint32_t var_20h @ sp+0x0
+var int32_t var_1ch @ sp+0x4
+   var_20h
+   var_1ch  0x1c8
+   var_20h  0x1c4,0x1cc
+   var_1ch
+user name with the auto prefix
+var int32_t var_20h @ sp+0x0
+var int32_t var_saved @ sp+0x4
+   var_20h
+ var_saved  0x1e8
+   var_20h  0x1e4,0x1ec
+ var_saved
+stored bytes then their address
+var int8_t[4] var_18h @ sp+0x8
+   var_18h  0x214
+   var_18h  0x204,0x208,0x20c,0x210
+a byte read directly is no buffer element
+var int8_t var_18h @ sp+0x8
+var int8_t var_17h @ sp+0x9
+   var_18h  0x250
+   var_17h  0x24c
+   var_18h  0x244
+   var_17h  0x248
 EOF
 RUN
 
