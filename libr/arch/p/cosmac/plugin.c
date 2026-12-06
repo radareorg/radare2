@@ -7,7 +7,7 @@
 #define LONGBR  2
 #define ABSVAL  3
 #define CONTVAL 4
-#define IGNORE	5
+#define SHORTSKIP 5
 #define END	6
 #define LONGSKIP 7
 
@@ -81,7 +81,7 @@ static const struct opcode opcodes[256] = {
 	{ 0x35, "b2", 1 ,SHORTBR, "Short branch on EF2=1", R_ANAL_OP_TYPE_CJMP},
 	{ 0x36, "b3", 1 ,SHORTBR, "Short branch on EF3=1", R_ANAL_OP_TYPE_CJMP},
 	{ 0x37, "b4", 1 ,SHORTBR, "Short branch on EF4=1", R_ANAL_OP_TYPE_CJMP},
-	{ 0x38, "skp", 1 ,IGNORE, "Skip next byte"},
+	{ 0x38, "skp", 0, SHORTSKIP, "Skip next byte", R_ANAL_OP_TYPE_JMP},
 	{ 0x39, "bnq", 1 ,SHORTBR, "Short branch on Q=0", R_ANAL_OP_TYPE_CJMP},
 	{ 0x3a, "bnz", 1 ,SHORTBR, "Short branch on D!=0", R_ANAL_OP_TYPE_CJMP},
 	{ 0x3b, "bnf", 1 ,SHORTBR, "Short branch on DF=0", R_ANAL_OP_TYPE_CJMP},
@@ -235,7 +235,7 @@ static const struct opcode opcodes[256] = {
 	{ 0xc5, "lsnq", 0, LONGSKIP, "Long skip on Q=0", R_ANAL_OP_TYPE_CJMP},
 	{ 0xc6, "lsnz", 0, LONGSKIP, "Long skip on D!=0", R_ANAL_OP_TYPE_CJMP},
 	{ 0xc7, "lsnf", 0, LONGSKIP, "Long skip on DF=0", R_ANAL_OP_TYPE_CJMP},
-	{ 0xc8, "lskp", 2, NONE, "Long skip", R_ANAL_OP_TYPE_JMP},
+	{ 0xc8, "lskp", 0, LONGSKIP, "Long skip", R_ANAL_OP_TYPE_JMP},
 	{ 0xc9, "lbnq", 2, LONGBR, "Long branch on Q=0", R_ANAL_OP_TYPE_CJMP},
 	{ 0xca, "lbnz", 2, LONGBR, "Long branch on D!=0", R_ANAL_OP_TYPE_CJMP},
 	{ 0xcb, "lbnf", 2, LONGBR, "Long branch on DF=0", R_ANAL_OP_TYPE_CJMP},
@@ -400,22 +400,22 @@ static const struct opcode opcodes2[256] = {
 	{ 0x5e, "invalid", 0, NONE ,"INVALID INSTRUCTION", R_ANAL_OP_TYPE_ILL},
 	{ 0x5f, "invalid", 0, NONE ,"INVALID INSTRUCTION", R_ANAL_OP_TYPE_ILL},
 
-	{ 0x60, "rlxa r0,", 2, NONE, "load memory to R0"},
-	{ 0x61, "rlxa r1,", 2, NONE, "load memory to R1"},
-	{ 0x62, "rlxa r2,", 2, NONE, "load memory to R2"},
-	{ 0x63, "rlxa r3,", 2, NONE, "load memory to R3"},
-	{ 0x64, "rlxa r4,", 2, NONE, "load memory to R4"},
-	{ 0x65, "rlxa r5,", 2, NONE, "load memory to R5"},
-	{ 0x66, "rlxa r6,", 2, NONE, "load memory to R6"},
-	{ 0x67, "rlxa r7,", 2, NONE, "load memory to R7"},
-	{ 0x68, "rlxa r8,", 2, NONE, "load memory to R8"},
-	{ 0x69, "rlxa r9,", 2, NONE, "load memory to R9"},
-	{ 0x6a, "rlxa ra,", 2, NONE, "load memory to RA"},
-	{ 0x6b, "rlxa rb,", 2, NONE, "load memory to RB"},
-	{ 0x6c, "rlxa rc,", 2, NONE, "load memory to RC"},
-	{ 0x6d, "rlxa rd,", 2, NONE, "load memory to RD"},
-	{ 0x6e, "rlxa re,", 2, NONE, "load memory to RE"},
-	{ 0x6f, "rlxa rf,", 2, NONE, "load memory to RF"},
+	{ 0x60, "rlxa r0", 0, NONE, "load memory to R0"},
+	{ 0x61, "rlxa r1", 0, NONE, "load memory to R1"},
+	{ 0x62, "rlxa r2", 0, NONE, "load memory to R2"},
+	{ 0x63, "rlxa r3", 0, NONE, "load memory to R3"},
+	{ 0x64, "rlxa r4", 0, NONE, "load memory to R4"},
+	{ 0x65, "rlxa r5", 0, NONE, "load memory to R5"},
+	{ 0x66, "rlxa r6", 0, NONE, "load memory to R6"},
+	{ 0x67, "rlxa r7", 0, NONE, "load memory to R7"},
+	{ 0x68, "rlxa r8", 0, NONE, "load memory to R8"},
+	{ 0x69, "rlxa r9", 0, NONE, "load memory to R9"},
+	{ 0x6a, "rlxa ra", 0, NONE, "load memory to RA"},
+	{ 0x6b, "rlxa rb", 0, NONE, "load memory to RB"},
+	{ 0x6c, "rlxa rc", 0, NONE, "load memory to RC"},
+	{ 0x6d, "rlxa rd", 0, NONE, "load memory to RD"},
+	{ 0x6e, "rlxa re", 0, NONE, "load memory to RE"},
+	{ 0x6f, "rlxa rf", 0, NONE, "load memory to RF"},
 
 	{ 0x70, "invalid", 0, NONE ,"INVALID INSTRUCTION", R_ANAL_OP_TYPE_ILL},
 	{ 0x71, "invalid", 0, NONE ,"INVALID INSTRUCTION", R_ANAL_OP_TYPE_ILL},
@@ -571,88 +571,51 @@ static const struct opcode opcodes2[256] = {
 	{ 0xff, "dsmi", 1, ABSVAL ,"decimal substract memory, immediate", R_ANAL_OP_TYPE_SUB}
 };
 
-static int cdp_disasm(RAnalOp *aop, RArchDecodeMask mask) {
-	const ut8 *buf = aop->bytes;
-	ut8 b0 = buf[0];
-	struct opcode op = opcodes[b0];
-	int size = op.argc + 1;
-	if (b0 == 0x68) {
-		buf++;
-		size = op.argc + 2;
-		op = opcodes2[buf[0]];
-	}
-
-	switch (op.argc) {
-	case 1:
-		aop->mnemonic = r_str_newf ("%s 0x%02x", op.mnemonic, buf[1]);
-		switch (op.type) {
-		case R_ANAL_OP_TYPE_JMP:
-		case R_ANAL_OP_TYPE_CJMP:
-		case R_ANAL_OP_TYPE_CALL:
-			aop->jump = buf[1];
-			aop->fail = aop->addr + size;
-			break;
-		}
-		break;
-	case 2:
-		aop->mnemonic = r_str_newf ("%s 0x%02x%02x", op.mnemonic, buf[1], buf[2]);
-		switch (op.type) {
-		case R_ANAL_OP_TYPE_JMP:
-		case R_ANAL_OP_TYPE_CJMP:
-		case R_ANAL_OP_TYPE_CALL:
-			aop->jump = ((ut16)buf[1] << 8) | buf[2];
-			aop->fail = aop->addr + size;
-			break;
-		}
-		break;
-	default:
-		aop->mnemonic = r_str_newf ("%s", op.mnemonic);
-		switch (op.type) {
-		case R_ANAL_OP_TYPE_JMP:
-		case R_ANAL_OP_TYPE_CJMP:
-		case R_ANAL_OP_TYPE_CALL:
-			{
-				// longskip
-				struct opcode nextop = opcodes[buf[size]];
-				aop->jump = aop->addr + size + nextop.argc + 1;
-				aop->fail = aop->addr + size;
-			}
-			break;
-		}
-		break;
-	}
-	if (mask & R_ARCH_OP_MASK_ESIL) {
-		r_strbuf_initf (&aop->esil, "%s", op.esil);
-	}
-#if 0
-	Most instructions execute in 2 machine cycles. Some in 3. The 1804 and
-	1805 also have instructions which take up to 10 machine cycles.
-	Every machine cycle requires 8 clock cycles, which obviously results in a
-	less than average performance of the processor. Most instructions take 16
-	clock cycles to execute. The 1804 and 1805 use slightly less clock cycles,
-	making them just a little bit less slow.
-#endif
-	if (buf[0] >= 0xc0 && buf[0] <= 0xcf) {
-		aop->cycles = 3;
-	} else {
-		aop->cycles = 2;
-	}
-	aop->size = size;
-	aop->type = op.type;
-	return size;
-}
-
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
-	// const char *cpu = as->config->cpu;
-	op->size = cdp_disasm (op, mask);
-	if (mask & R_ARCH_OP_MASK_DISASM) {
-	//	op->size = cdp_disasm (op);
-		if (R_STR_ISEMPTY (op->mnemonic)) {
-			op->type = R_ANAL_OP_TYPE_ILL;
-			op->mnemonic = strdup ("invalid");
-		}
+	const ut8 *buf = op->bytes;
+	if (op->size < 1) {
+		return false;
 	}
-	return op->size > 0;
+	const bool extended = buf[0] == 0x68;
+	if (extended && op->size < 2) {
+		return false;
+	}
+	const ut8 code = buf[extended];
+	const struct opcode *opcode = extended? &opcodes2[code]: &opcodes[code];
+	const int size = 1 + extended + opcode->argc;
+	if (op->size < size) {
+		return false;
+	}
+	const ut8 *operand = buf + 1 + extended;
+	const ut16 value = opcode->argc == 2? r_read_be16 (operand): opcode->argc? *operand: 0;
+	const ut16 next = (ut16)(op->addr + size);
+	op->size = size;
+	op->type = opcode->type;
+	op->cycles = !extended && (code >> 4) == 0xc? 3: 2;
+	switch (opcode->argt) {
+	case SHORTBR:
+		op->jump = ((next - 1) & 0xff00) | value;
+		break;
+	case LONGBR:
+		op->jump = value;
+		break;
+	case SHORTSKIP:
+	case LONGSKIP:
+		op->jump = (ut16)(next + (opcode->argt == SHORTSKIP? 1: 2));
+		break;
+	}
+	if (op->jump != UT64_MAX && op->type == R_ANAL_OP_TYPE_CJMP) {
+		op->fail = next;
+	}
+	if (mask & R_ARCH_OP_MASK_DISASM) {
+		op->mnemonic = opcode->argc
+			? r_str_newf ("%s 0x%0*x", opcode->mnemonic, 2 * opcode->argc, value)
+			: strdup (opcode->mnemonic);
+	}
+	if ((mask & R_ARCH_OP_MASK_ESIL) && opcode->esil) {
+		r_strbuf_set (&op->esil, opcode->esil);
+	}
+	return true;
 }
 
 static char *getregs(RArchSession *as) {
@@ -682,7 +645,14 @@ static char *getregs(RArchSession *as) {
 }
 
 static int info(RArchSession *as, ut32 q) {
-	return q == R_ARCH_INFO_WODST? 0: 1;
+	switch (q) {
+	case R_ARCH_INFO_WODST:
+		return 0;
+	case R_ARCH_INFO_MAXOP_SIZE:
+		return 4;
+	default:
+		return 1;
+	}
 }
 
 const RArchPlugin r_arch_plugin_cosmac = {
