@@ -45,3 +45,95 @@ EXPECT=<<EOF
 0xfffffffb
 EOF
 RUN
+
+NAME=nds32 push25 and pop25 save and restore stack frames
+FILE=malloc://512
+ARGS=-a nds32 -b 32
+CMDS=<<EOF
+wx fc00fc808401dd9efc7ffcff8402dd9e
+aeip
+aer sp=0x100
+aer r6=0x16
+aer fp=0x28
+aer gp=0x29
+aer lp=4
+aes
+aer sp
+p8 16 @ 0xf0
+aes
+aer sp
+aer pc
+aeip @ 8
+wx a5a5a5a5 @ 0xd8
+aer sp=0x200
+aer r6=6
+aer r7=7
+aer r14=14
+aer lp=0xc
+aes
+aer sp
+p8 4 @ 0xd8
+p8 48 @ 0x1d0
+aer r6=0
+aer r7=0
+aer r14=0
+aer fp=0
+aer gp=0
+aer lp=0
+aes
+aer r6
+aer r7
+aer r14
+aer fp
+aer gp
+aer lp
+aer sp
+aer pc
+o malloc://8 0xfffffff8
+wx fc00fc808401dd9e @ 0x20
+aeip @ 0x20
+aer sp=8
+aer lp=0x24
+aes
+aer sp
+p8 8 @ 0xfffffff8
+p8 8 @ 0
+aer r6=0
+aer fp=0
+aer gp=0
+aer lp=0
+aes
+aer r6
+aer fp
+aer gp
+aer lp
+aer sp
+aer pc
+EOF
+EXPECT=<<EOF
+0x000000f0
+16000000280000002900000004000000
+0x00000100
+0x00000004
+0x000000d8
+a5a5a5a5
+06000000070000000000000000000000000000000000000000000000000000000e00000028000000290000000c000000
+0x00000006
+0x00000007
+0x0000000e
+0x00000028
+0x00000029
+0x0000000c
+0x00000200
+0x0000000c
+0xfffffff8
+0600000028000000
+2900000024000000
+0x00000006
+0x00000028
+0x00000029
+0x00000024
+0x00000008
+0x00000024
+EOF
+RUN
