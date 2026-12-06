@@ -747,6 +747,7 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 	unsigned char *bitmap;
 	struct grub_ntfs_attr attr, *at;
 	char *cur_pos, *indx, *bmp, *root_end = NULL;
+	bool bitmap_found = false;
 	int ret = 0;
 	grub_size_t bitmap_len;
 	struct grub_ntfs_file *mft;
@@ -799,41 +800,6 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 	bitmap = NULL;
 	bitmap_len = 0;
 	free_attr (at);
-	init_attr (at, mft);
-	while ((cur_pos = find_attr (at, AT_BITMAP)) != NULL) {
-		int ofs;
-
-		ofs = (unsigned char)cur_pos[0xA];
-		/* Namelen=4, Name="$I30" */
-		if ((cur_pos[9] == 4) &&
-			(u32at (cur_pos, ofs) == 0x490024) &&
-			(u32at (cur_pos, ofs + 4) == 0x300033)) {
-			int is_resident = (cur_pos[8] == 0);
-
-			bitmap_len = ((is_resident)? u32at (cur_pos, 0x10): u32at (cur_pos, 0x28));
-
-			bmp = grub_malloc (bitmap_len);
-			if (bmp == NULL) {
-				goto done;
-			}
-
-			if (is_resident) {
-				grub_memcpy (bmp, (char *) (cur_pos + u16at (cur_pos, 0x14)), bitmap_len);
-			} else {
-				if (read_data (at, cur_pos, bmp, 0, bitmap_len, 0, 0, 0, 0)) {
-					grub_error (GRUB_ERR_BAD_FS,
-						"fails to read non-resident $BITMAP");
-					goto done;
-				}
-				bitmap_len = u32at (cur_pos, 0x30);
-			}
-
-			bitmap = (unsigned char *)bmp;
-			break;
-		}
-	}
-
-	free_attr (at);
 	cur_pos = locate_attr (at, mft, AT_INDEX_ALLOCATION);
 	while (cur_pos != NULL) {
 		/* Non-resident, Namelen=4, Offset=0x40, Flags=0, Name="$I30" */
@@ -845,7 +811,66 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 		cur_pos = find_attr (at, AT_INDEX_ALLOCATION);
 	}
 
-	if ((!cur_pos) && (bitmap)) {
+	// the index blocks that exist, which also bound the bitmap bytes worth reading
+	const grub_uint64_t blksize = (grub_uint64_t)mft->data->idx_size << BLK_SHR;
+	const grub_uint64_t nblocks = cur_pos? u64at (cur_pos, 0x30) / blksize: 0;
+	const grub_uint64_t bitmap_need = nblocks / 8 + (nblocks % 8? 1: 0);
+
+	init_attr (at, mft);
+	while ((cur_pos = find_attr (at, AT_BITMAP)) != NULL) {
+		int ofs;
+
+		ofs = (unsigned char)cur_pos[0xA];
+		/* Namelen=4, Name="$I30" */
+		if ((cur_pos[9] == 4) &&
+			(u32at (cur_pos, ofs) == 0x490024) &&
+			(u32at (cur_pos, ofs + 4) == 0x300033)) {
+			int is_resident = (cur_pos[8] == 0);
+			grub_uint64_t size;
+
+			bitmap_found = true;
+
+			if (is_resident) {
+				const grub_uint32_t alen = u32at (cur_pos, 4);
+				const grub_uint32_t roff = u16at (cur_pos, 0x14);
+				const grub_uint32_t vlen = u32at (cur_pos, 0x10);
+				if (roff > alen || vlen > alen - roff) {
+					grub_error (GRUB_ERR_BAD_FS, "resident $BITMAP outside of the attribute");
+					goto done;
+				}
+				size = vlen;
+			} else {
+				// the initialized size (0x38) is what holds data, it may not pass the allocated size (0x28)
+				size = u64at (cur_pos, 0x38);
+				if (size > u64at (cur_pos, 0x28)) {
+					grub_error (GRUB_ERR_BAD_FS, "$BITMAP initialized size past its allocation");
+					goto done;
+				}
+			}
+			bitmap_len = R_MIN (size, bitmap_need);
+			if (!bitmap_len) {
+				break;
+			}
+
+			bmp = grub_malloc (bitmap_len);
+			if (bmp == NULL) {
+				goto done;
+			}
+
+			if (is_resident) {
+				grub_memcpy (bmp, (char *) (cur_pos + u16at (cur_pos, 0x14)), bitmap_len);
+			} else if (read_data (at, cur_pos, bmp, 0, bitmap_len, 0, 0, 0, 0)) {
+				grub_error (GRUB_ERR_BAD_FS,
+					"fails to read non-resident $BITMAP");
+				goto done;
+			}
+
+			bitmap = (unsigned char *)bmp;
+			break;
+		}
+	}
+
+	if ((!cur_pos) && bitmap_found) {
 		grub_error (GRUB_ERR_BAD_FS, "$BITMAP without $INDEX_ALLOCATION");
 		goto done;
 	}
@@ -853,18 +878,18 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 	if (bitmap) {
 		grub_disk_addr_t v, i;
 
-		indx = grub_malloc (mft->data->idx_size << BLK_SHR);
+		indx = grub_malloc (blksize);
 		if (indx == NULL) {
 			goto done;
 		}
 
 		v = 1;
-		for (i = 0; i < (grub_disk_addr_t)bitmap_len * 8; i++) {
+		for (i = 0; i < (grub_disk_addr_t)bitmap_len * 8 && i < nblocks; i++) {
 			if (*bitmap & v) {
-				if ((read_attr (at, indx, i *(mft->data->idx_size << BLK_SHR), (mft->data->idx_size << BLK_SHR), 0, 0, 0, 0)) || (fixup (mft->data, indx, mft->data->idx_size, "INDX"))) {
+				if ((read_attr (at, indx, i * blksize, blksize, 0, 0, 0, 0)) || (fixup (mft->data, indx, mft->data->idx_size, "INDX"))) {
 					goto done;
 				}
-				ret = list_file (mft, &indx[0x18 + u16at (indx, 0x18)], (const char *) (indx + (mft->data->idx_size << BLK_SHR)), hook, closure);
+				ret = list_file (mft, indx + 0x18, indx + blksize, hook, closure);
 				if (ret) {
 					goto done;
 				}
