@@ -649,7 +649,12 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		h8300_anal_jmp(op, addr, buf);
 		break;
 	case H8300_BRA:
+		op->type = R_ANAL_OP_TYPE_JMP;
+		op->jump = addr + 2 + (st8)(buf[1]);
+		break;
 	case H8300_BRN:
+		op->type = R_ANAL_OP_TYPE_NOP;
+		break;
 	case H8300_BHI:
 	case H8300_BLS:
 	case H8300_BCC:

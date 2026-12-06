@@ -1,0 +1,24 @@
+NAME=h8300 bra is an unconditional jump, brn a nop
+FILE=malloc://8192
+ARGS=-a h8300 -b 16
+CMDS=<<EOF
+wx 4010 @ 0x1000
+wx 4110 @ 0x1010
+wx 47fe @ 0x1020
+ao 1 @ 0x1000~^type:
+ao 1 @ 0x1000~^jump:
+ao 1 @ 0x1000~^fail:
+ao 1 @ 0x1010~^type:
+ao 1 @ 0x1020~^type:
+ao 1 @ 0x1020~^jump:
+ao 1 @ 0x1020~^fail:
+EOF
+EXPECT=<<EOF
+type: jmp
+jump: 0x00001012
+type: nop
+type: cjmp
+jump: 0x00001020
+fail: 0x00001022
+EOF
+RUN
