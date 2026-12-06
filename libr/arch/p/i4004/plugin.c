@@ -72,15 +72,15 @@ static int i4004_get_ins_len(ut8 hex) {
 }
 
 static bool i4004_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
-	ut64 addr = op->addr;
+	const ut64 addr = op->addr;
 	const ut8 *buf = op->bytes;
-	int len = op->size;
+	const int len = op->size;
+	if (!buf || len < 1) {
+		return false;
+	}
 	char basm[64];
 	const size_t basz = sizeof (basm);
-	int rlen = i4004_get_ins_len (*buf);
-	if (!op) {
-		return 2;
-	}
+	const int rlen = i4004_get_ins_len (*buf);
 	ut8 high = (*buf & 0xf0) >> 4;
 	ut8 low = (*buf & 0xf);
 	basm[0] = 0;
@@ -109,8 +109,6 @@ static bool i4004_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		if (mask & R_ARCH_OP_MASK_DISASM) {
 			snprintf (basm, basz, "jcn 0x%x 0x%x", low, buf[1]);
 		}
-		op->jump = (addr & (~0xFF)) + buf[1];
-		op->fail = addr + rlen;
 		break;
 	case 2:
 		if (rlen == 1) {
@@ -162,8 +160,6 @@ static bool i4004_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	case 7:
 		op->type = R_ANAL_OP_TYPE_CJMP;
-		op->fail = (addr & (~0xFF)) + buf[1];
-		op->jump = addr + rlen;
 		if (mask & R_ARCH_OP_MASK_DISASM) {
 			snprintf (basm, basz, "isz r%d, 0x%x", low, buf[1]);
 		}
@@ -213,6 +209,12 @@ static bool i4004_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 			op->type = R_ANAL_OP_TYPE_SUB;
 		}
 		break;
+	}
+	if (high == 1 || high == 7) {
+		// After fetching JCN or ISZ, the new PC supplies the target page.
+		const ut16 next = (addr + rlen) & 0xfff;
+		op->jump = (next & 0xf00) | buf[1];
+		op->fail = next;
 	}
 	if (!strcmp (basm, "invalid")) {
 		op->type = R_ANAL_OP_TYPE_ILL;
