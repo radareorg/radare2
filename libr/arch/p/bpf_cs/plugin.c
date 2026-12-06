@@ -575,33 +575,37 @@ static char* regname(uint8_t reg) {
 }
 
 #define REG(n) (regname(OP(n).reg))
+
 void bpf_alu(RArchSession *a, RAnalOp *op, cs_insn *insn, const char* operation, int bits) {
 	if (OPCOUNT == 2 && a->config->bits == 64) { // eBPF
-		if (bits == 64) {
-			if (OP (1).type == BPF_OP_IMM) {
-				op->val = (ut64)(st64)(st32)IMM (1);
-				esilprintf (op, "%" PFMT64u ",%s,%s=", op->val, REG (0), operation);
-			} else {
-				esilprintf (op, "%s,%s,%s=", REG (1), REG (0), operation);
-			}
-		} else if (!strcmp (operation, "ASR")) {
-			if (OP (1).type == BPF_OP_IMM) {
-				op->val = IMM (1);
-				esilprintf (op, "%" PFMT64d ",0x1f,&,32,%s,~,ASR,0xffffffff,&,%s,=",
-					IMM (1), REG (0), REG (0));
-			} else {
-				esilprintf (op, "%s,0x1f,&,32,%s,~,ASR,0xffffffff,&,%s,=",
-					REG (1), REG (0), REG (0));
-			}
+		const bool imm = OP (1).type == BPF_OP_IMM;
+		const bool narrow = bits == 32;
+		const bool arithmetic_shift = !strcmp (operation, "ASR");
+		const bool shift = *operation == '<' || *operation == '>' || arithmetic_shift;
+		char immediate[24];
+		const char *src;
+		if (imm) {
+			op->val = narrow? (ut64)IMM (1): (ut64)(st64)(st32)IMM (1);
+			const ut64 value = shift? op->val & (bits - 1): op->val;
+			snprintf (immediate, sizeof (immediate), "%" PFMT64u, value);
+			src = immediate;
 		} else {
-			if (OP (1).type == BPF_OP_IMM) {
-				op->val = IMM (1);
-				esilprintf (op, "%" PFMT64d ",%s,0xffffffff,&,%s,0xffffffff,&,%s,=",
-					IMM (1), REG (0), operation, REG (0));
-			} else {
-				esilprintf (op, "%s,%s,0xffffffff,&,%s,0xffffffff,&,%s,=",
-					REG (1), REG (0), operation, REG (0));
-			}
+			src = REG (1);
+		}
+		const char *dst = REG (0);
+		const char *mask = narrow? ",0xffffffff,&": "";
+		const char *count_mask = shift && !imm? (narrow? ",31,&": ",63,&"): "";
+		if (*operation == '/' || *operation == '%') {
+			// Duplicate the divisor for the zero test, then consume it on either path.
+			const char *zero_result = *operation == '/'? "0": dst;
+			esilprintf (op, "%s%s,DUP,?{,%s%s,%s,}{,POP,%s,}%s,%s,=",
+				src, mask, dst, mask, operation, zero_result, mask, dst);
+		} else if (narrow || arithmetic_shift) {
+			const bool sign_extend = narrow && arithmetic_shift;
+			esilprintf (op, "%s%s,%s%s%s,%s%s,%s,=", src, count_mask,
+				sign_extend? "32,": "", dst, sign_extend? ",~": mask, operation, mask, dst);
+		} else {
+			esilprintf (op, "%s%s,%s,%s=", src, count_mask, dst, operation);
 		}
 	} else { // cBPF
 		if (OPCOUNT > 0) {

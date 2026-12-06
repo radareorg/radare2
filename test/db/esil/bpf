@@ -1,8 +1,8 @@
-NAME=ebpf arsh32 sign-fills a negative word
+NAME=eBPF shifts mask counts and ARSH preserves the sign
 FILE=malloc://0x100
 ARGS=-a bpf -b 64
 CMDS=<<EOF
-wx c401000001000000c401000001000000
+wx c401000001000000c401000001000000cf21000000000000cf210000000000006f210000000000007f210000000000006c2100000000000064010000210000007c21000000000000740100003f000000
 aei
 aeip
 ar r1=0x80000000
@@ -11,10 +11,48 @@ ar r1
 ar r1=0x7ffffffe
 aes
 ar r1
+ar r1=0x8000000000000000
+ar r2=4
+aes
+ar r1
+ar r1=0x8000000000000000
+ar r2=0x44
+aes
+ar r1
+ar r1=1
+ar r2=0x41
+aes
+ar r1
+ar r1=0x8000000000000000
+ar r2=0x7f
+aes
+ar r1
+ar r1=0x80000001
+ar r2=33
+aes
+ar r1
+ar r1=0x40000001
+aes
+ar r1
+ar r1=0x80000000
+ar r2=63
+aes
+ar r1
+ar r1=0x80000000
+aes
+ar r1
 EOF
 EXPECT=<<EOF
 0xc0000000
 0x3fffffff
+0xf800000000000000
+0xf800000000000000
+0x00000002
+0x00000001
+0x00000002
+0x80000002
+0x00000001
+0x00000001
 EOF
 RUN
 
@@ -272,5 +310,53 @@ EXPECT=<<EOF
 0x00000044
 0x00000017
 0x00000000
+EOF
+RUN
+
+NAME=eBPF division and modulo use the operand width and handle zero divisors
+FILE=malloc://0x100
+ARGS=-a bpf -b 64
+CMDS=<<EOF
+wx 3c2100000000000034010000000000809c210000000000003c210000000000009c210000000000003f210000000000009f2100000000000037010000ffffffff
+aei
+aeip
+ar r1=0xaaffffffff
+ar r2=0x1b34ed544
+aes
+ar r1
+ar r1=0xffffffff
+aes
+ar r1
+ar r1=0xffffffff
+ar r2=0x100000003
+aes
+ar r1
+ar r1=0xff00000056
+ar r2=0x100000000
+aes
+ar r1
+ar r1=0xff00000056
+aes
+ar r1
+ar r1=0x100000056
+ar r2=0
+aes
+ar r1
+ar r1=0x100000056
+aes
+ar r1
+ar r1=0xffffffffffffffff
+aes
+ar r1
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000001
+0x00000000
+0x00000000
+0x00000056
+0x00000000
+0x100000056
+0x00000001
 EOF
 RUN
