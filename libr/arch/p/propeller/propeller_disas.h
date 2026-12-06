@@ -113,6 +113,7 @@ struct propeller_cmd {
 	ut16	dst;
 	ut16	opcode;
 	ut8		immed;
+	ut8		condition;
 	char	prefix[16];
 	char	instr[PROP_INSTR_MAXLEN];
 	char	operands[PROP_INSTR_MAXLEN];

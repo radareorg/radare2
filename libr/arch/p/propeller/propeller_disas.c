@@ -209,8 +209,9 @@ int propeller_decode_command(const ut8 *instr, struct propeller_cmd *cmd)
 	in = r_read_be32 (instr);
 
 	opcode = get_opcode (in);
+	cmd->condition = get_con (in);
 
-	if (!get_con (in)) {
+	if (!cmd->condition) {
 		snprintf (cmd->instr, PROP_INSTR_MAXLEN, "nop");
 		cmd->operands[0] = '\0';
 		return 4;
@@ -292,6 +293,7 @@ int propeller_decode_command(const ut8 *instr, struct propeller_cmd *cmd)
 			}
 
 			if (is_immediate (in)) {
+				cmd->immed = 1;
 				cmd->src = get_src (in);
 				cmd->dst = get_dst (in);
 				snprintf (cmd->operands, PROP_INSTR_MAXLEN - 1, "0x%x, #%d",
