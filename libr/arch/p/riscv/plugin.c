@@ -583,11 +583,18 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 			const bool u1 = !is_any ("mulh ", "mulhsu ");
 			const bool u2 = !is_any ("mulh ");
 			if (xlen < 64) {
-				char *a1 = u1? r_str_new (ARG (1)): r_str_newf ("%d,%s,~", xlen, ARG (1));
-				char *a2 = u2? r_str_new (ARG (2)): r_str_newf ("%d,%s,~", xlen, ARG (2));
-				esilprintf (op, "%d,%s,%s,*,>>,%s,=", xlen, a2, a1, ARG (0));
-				free (a1);
-				free (a2);
+				r_strbuf_setf (&op->esil, "%d,", xlen);
+				if (u2) {
+					r_strbuf_appendf (&op->esil, "%s,", ARG (2));
+				} else {
+					r_strbuf_appendf (&op->esil, "%d,%s,~,", xlen, ARG (2));
+				}
+				if (u1) {
+					r_strbuf_appendf (&op->esil, "%s,", ARG (1));
+				} else {
+					r_strbuf_appendf (&op->esil, "%d,%s,~,", xlen, ARG (1));
+				}
+				r_strbuf_appendf (&op->esil, "*,>>,%s,=", ARG (0));
 			} else {
 				// 64x64 -> 128 bits, the signed forms subtract the sign corrections from the unsigned high half
 				r_strbuf_set (&op->esil, "");
