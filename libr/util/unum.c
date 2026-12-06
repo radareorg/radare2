@@ -157,17 +157,23 @@ R_API char *r_num_units(char *buf, size_t len, ut64 num) {
 		}
 	}
 	if (num >= EB) {
-		ui = 6; div = EB;
+		ui = 6;
+		div = EB;
 	} else if (num >= PB) {
-		ui = 5; div = PB;
+		ui = 5;
+		div = PB;
 	} else if (num >= TB) {
-		ui = 4; div = TB;
+		ui = 4;
+		div = TB;
 	} else if (num >= GB) {
-		ui = 3; div = GB;
+		ui = 3;
+		div = GB;
 	} else if (num >= MB) {
-		ui = 2; div = MB;
+		ui = 2;
+		div = MB;
 	} else if (num >= KB) {
-		ui = 1; div = KB;
+		ui = 1;
+		div = KB;
 	}
 	R_LDBL fnum = (R_LDBL)num;
 	if (div > 1) {
