@@ -4,7 +4,7 @@ aB "addeq r1, r1, r2, lsl #2" 02118100
 a "addne r1, r1, ip" 0c108110
 aB "addne r1, r1, r0, lsl #2" 00118110
 a "andeq r0, r0, 1" 01000002
-aB "andeq r3, r5 -2147483648" 02310502
+a "andeq r3, r5, -2147483648" 02310502
 a "andne r3, r3, r2" 02300310
 a "andne ip, ip, r7" 07c00c10
 aB "asreq r0, ip, 31" cc0fa001
@@ -19,7 +19,7 @@ a "blx 0xc" 010000fa
 a "bxeq Lr" 1eff2f01
 a "bxne Lr" 1eff2f11
 a "clzne r5, sl" 1a5f6f11
-aB "cmpeq sl, r4" 40005a01
+a "cmpeq sl, r4" 04005a01
 ad "cmpne r7, r6" 06005711
 a "eoreq r2, r2, 1" 01202202
 a "eorne r0, r0, r3" 03002010
@@ -30,7 +30,7 @@ a "ldmeq r3, {r0, r1, r2, r3}" 0f009308
 a "ldmeq r5, {r0, r1, r2}" 07009508
 a "ldmeq r6, {r0, r1}" 03009608
 a "ldrbeq r5, [r7, -1]" 01505705
-aB "ldrne r2, [r3, ip]" dc208311
+a "ldrne r2, [r3, ip]" 0c209317
 a "ldreq r0, [fp, -180]" b4001b05
 a "ldrheq r0, [r3, r0]" b0009301
 aB "ldrex r0, [r3]" 9f0f93e1
@@ -58,7 +58,7 @@ a "orreq r3, r3, -2147483648" 02318303
 aB "orrne r0, r0, r1, lsl ip" 110c8011
 a "orrne r1, r1, r3" 03108111
 a "orrs R2, r2" 022092e1
-aB "popeq {pc} ; (LDREQQ pc, [sp], 4)" 04f09d04
+a "popeq {pc}" 0080bd08
 a "popeq {r4, pc}" 1080bd08
 a "popeq {r4, r5, pc}" 3080bd08
 a "popeq {r3, r4, r5, pc}" 3880bd08
@@ -271,7 +271,7 @@ a "mov r0, 128" 8000a0e3
 a "cmp r3, 256" 010c53e3
 a "tst r3, 128, 0" 800013e3
 a "add r0, r1, -2147483648" 020181e2
-aB "popeq {pc}" 04f09d04
+a "popeq {pc}" 0080bd08
 aB "popeq {r3, r4, r5, r6, r7, r8, sb, sl, fp, pc}" f88fbd08
 a "strdeq r2, r3, [r4]" f020c401
 a "strdeq r4, r5, [r8, 0x50]" f045c801
