@@ -590,6 +590,10 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 			char *p = strchr (buf_asm, (int)',');
 			if (!p) {
 				num = r_num_math (NULL, &buf_asm[3]);
+				if ((st64)num < -128 || (st64)num > 255) {
+					free (buf_asm);
+					return 0;
+				}
 				len = 2;
 				opbuf[0] = 0x18;
 				opbuf[1] = (ut8)(num & 0xff);
@@ -624,6 +628,10 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 					return 0;
 				}
 				num = r_num_math (NULL, p + 1);
+				if ((st64)num < -128 || (st64)num > 255) {
+					free (buf_asm);
+					return 0;
+				}
 				opbuf[1] = (ut8)(num & 0xff);
 				len = 2;
 			}

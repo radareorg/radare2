@@ -1,0 +1,40 @@
+NAME=pa gb jr takes the byte the disassembler prints
+FILE=malloc://512
+ARGS=-a gb
+CMDS=<<EOF
+e log.level=1
+pa jr 255
+pa jr -128
+pa jr nz,0xfe
+pa jr c,-128
+EOF
+EXPECT=<<EOF
+18ff
+1880
+20fe
+3880
+EOF
+RUN
+
+NAME=pa gb jr rejects offsets that do not fit a byte
+FILE=malloc://512
+ARGS=-a gb
+CMDS=<<EOF
+e log.level=1
+pa jr 0x1000
+pa jr 256
+pa jr -129
+pa jr nz,0x500
+pa jr z,-129
+pa jr nc,256
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'jr 0x1000' at line 1
+ERROR: Cannot assemble 'jr 256' at line 1
+ERROR: Cannot assemble 'jr -129' at line 1
+ERROR: Cannot assemble 'jr nz,0x500' at line 1
+ERROR: Cannot assemble 'jr z,-129' at line 1
+ERROR: Cannot assemble 'jr nc,256' at line 1
+EOF
+RUN
