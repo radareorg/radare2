@@ -3166,6 +3166,7 @@ static void core_anal_bytes(RCore *core, const ut8 *buf, int len, int nops, int 
 				free (d);
 				free (opname);
 			}
+			free (strsub);
 
 			if (op.access) {
 				op_regs_tojson (pj, op.access, "regs_read", R_PERM_R);

@@ -1,0 +1,12 @@
+NAME=aoj json output of a nop
+FILE=malloc://16
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=32
+wx 90
+aoj~{[0].disasm}
+EOF
+EXPECT=<<EOF
+nop
+EOF
+RUN
