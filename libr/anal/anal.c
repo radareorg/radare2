@@ -113,6 +113,10 @@ static void zign_rename_for(REvent *ev, int type, void *user, void *data) {
 	RSpaces *s = (RSpaces *)ev->user;
 	RAnal *anal = container_of (s, RAnal, zign_spaces);
 	RSpaceEvent *se = (RSpaceEvent *)data;
+	if (!r_sign_space_rename_fits (anal, se->data.rename.oldname, se->data.rename.newname)) {
+		se->res = -1;
+		return;
+	}
 	r_sign_space_rename_for (anal, se->data.rename.space,
 		se->data.rename.oldname, se->data.rename.newname);
 }

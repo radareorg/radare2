@@ -2407,3 +2407,42 @@ za bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 za short b 5589e5c3
 EOF
 RUN
+
+NAME=zo keeps every copy of a long zignature name loaded three times
+FILE=--
+CMDS=<<EOF
+rm .tmp_zign_long3
+za aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa b 5589e5c3
+zos .tmp_zign_long3
+z-*
+zo .tmp_zign_long3
+zo .tmp_zign_long3
+zo .tmp_zign_long3
+z*~5589e5c3~?
+rm .tmp_zign_long3
+EOF
+EXPECT=<<EOF
+3
+EOF
+RUN
+
+NAME=zsr refuses a zignspace name too long for its zignatures
+FILE=--
+CMDS=<<EOF
+zs foo
+za bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb b 5589e5c3
+zsr foo1
+zs
+zsr fo
+zs
+z*~5589e5c3~?
+EOF
+EXPECT=<<EOF
+    1 * foo
+    1 * fo
+1
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot rename zignspace foo to foo1: a zignature name would not fit in a key
+EOF
+RUN

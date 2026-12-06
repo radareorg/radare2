@@ -377,11 +377,28 @@ out:
 }
 #undef DBL_VAL_FAIL
 
+// sdb files only load back keys up to SDB_KSZ - 2 chars
+#define ZIGN_KEY_MAXLEN (SDB_KSZ - 2)
+#define ZIGN_NAME_HASHLEN 9 // ".%08x"
+
+// a name too long for the key (C++ symbols) is shortened keeping it unique with a hash, NULL if it fits
+static char *fit_name(const char *sp, const char *name) {
+	const size_t fixed = strlen ("zign||") + strlen (sp);
+	if (fixed + strlen (name) <= ZIGN_KEY_MAXLEN || fixed + ZIGN_NAME_HASHLEN >= ZIGN_KEY_MAXLEN) {
+		return NULL;
+	}
+	const int keep = (int)(ZIGN_KEY_MAXLEN - fixed - ZIGN_NAME_HASHLEN);
+	return r_str_newf ("%.*s.%08x", keep, name, r_str_hash (name));
+}
+
 static inline char *str_serialize_key(const char *sp, const char *name) {
 	if (!sp || !name) {
 		return NULL;
 	}
-	return r_str_newf ("zign|%s|%s", sp, name);
+	char *fitted = fit_name (sp, name);
+	char *key = r_str_newf ("zign|%s|%s", sp, fitted? fitted: name);
+	free (fitted);
+	return key;
 }
 
 static inline char *space_serialize_key(const RSpace *space, const char *name) {
@@ -646,22 +663,9 @@ static RSignItem *sign_get_sdb_item(RAnal *a, const char *key) {
 	return NULL;
 }
 
-/*
- * sdb keys hold at most SDB_KSZ - 1 chars and sdb files only load back keys
- * up to SDB_KSZ - 2 chars: longer names (common for C++ symbols) were dropped
- * or corrupted the saved file. Shorten them keeping them unique with a hash,
- * the full name stays in the rawname/demangled fields.
- */
-#define ZIGN_KEY_MAXLEN (SDB_KSZ - 2)
-#define ZIGN_NAME_HASHLEN 9 // ".%08x"
+// the full name stays in the rawname field
 static void item_fit_name(RSignItem *it) {
-	const char *sp = it->space? it->space->name: "*";
-	const size_t fixed = strlen ("zign||") + strlen (sp);
-	if (fixed + strlen (it->name) <= ZIGN_KEY_MAXLEN || fixed + ZIGN_NAME_HASHLEN >= ZIGN_KEY_MAXLEN) {
-		return;
-	}
-	const int keep = (int)(ZIGN_KEY_MAXLEN - fixed - ZIGN_NAME_HASHLEN);
-	char *name = r_str_newf ("%.*s.%08x", keep, it->name, r_str_hash (it->name));
+	char *name = fit_name (it->space? it->space->name: "*", it->name);
 	if (!name) {
 		return;
 	}
@@ -2099,6 +2103,37 @@ R_API const char *r_sign_type_to_name(int type) {
 		R_WARN_IF_REACHED ();
 		return "UnknownType";
 	}
+}
+
+typedef struct {
+	const char *oprefix;
+	size_t oprefix_len;
+	size_t nprefix_len;
+	bool fits;
+} RenameFit;
+
+static bool rename_fit_cb(void *user, const char *k, const char *v) {
+	RenameFit *rf = user;
+	if (r_str_startswith (k, rf->oprefix) && strlen (k) - rf->oprefix_len + rf->nprefix_len > ZIGN_KEY_MAXLEN) {
+		rf->fits = false;
+		return false;
+	}
+	return true;
+}
+
+// checked before moving any zignature, a key over the limit would not load back
+R_IPI bool r_sign_space_rename_fits(RAnal *a, const char *oname, const char *nname) {
+	char *oprefix = str_serialize_key (oname, "");
+	if (!oprefix) {
+		return false;
+	}
+	RenameFit rf = { oprefix, strlen (oprefix), strlen ("zign||") + strlen (nname), true };
+	sdb_foreach (a->sdb_zigns, rename_fit_cb, &rf);
+	if (!rf.fits) {
+		R_LOG_ERROR ("Cannot rename zignspace %s to %s: a zignature name would not fit in a key", oname, nname);
+	}
+	free (oprefix);
+	return rf.fits;
 }
 
 // Include SHA256 implementation for standalone use
