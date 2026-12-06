@@ -1,0 +1,47 @@
+NAME=nds32 bgtz branches only when positive
+FILE=hex://4e2600048401dd9e8402dd9e
+ARGS=-a nds32 -b 32
+CMDS=<<EOF
+aeip
+aer a2=5
+aes 2
+aer a0
+aer pc
+aeip @ 0
+aer a2=-1
+aes 2
+aer a0
+aer pc
+aeip @ 0
+aer a2=0
+aes 2
+aer a0
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000002
+0x0000000a
+0x00000001
+0x00000006
+0x00000001
+0x00000006
+EOF
+RUN
+
+NAME=nds32 neg33 and subri subtract in the right order
+FILE=hex://fe1252008005dd9e
+ARGS=-a nds32 -b 32
+CMDS=<<EOF
+aeip
+aer a2=7
+aer a1=10
+aes
+aer a0
+aes
+aer a0
+EOF
+EXPECT=<<EOF
+0xfffffff9
+0xfffffffb
+EOF
+RUN
