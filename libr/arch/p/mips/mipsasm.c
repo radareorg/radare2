@@ -184,7 +184,8 @@ static int mips_r(ut8 *b, int op, int rs, int rt, int rd, int sa, int fun) {
 //^this will keep the below mips_r fuctions working
 // diff instructions use a diff arg order (add is rd, rs, rt - sll is rd, rt, sa - sllv is rd, rt, rs
 //static int mips_r (ut8 *b, int op, int rd, int rs, int rt, int sa, int fun) {
-	if (rs < 0 || rt < 0 || rd < 0 || sa < 0) {
+	// rs, rt, rd and sa are five-bit fields: a larger value would spill into its neighbour
+	if (rs < 0 || rt < 0 || rd < 0 || sa < 0 || rs > 31 || rt > 31 || rd > 31 || sa > 31) {
 		return -1;
 	}
 	b[3] = ((op << 2) & 0xfc) | ((rs >> 3) & 3); // 2
@@ -303,8 +304,19 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 				case -1: sscanf (s, "%31s %31s", w0, w1); break;
 				case 0: sscanf (s, "%31s", w0); break;
 				}
+				if (ops[i].type == 'M' || !strcmp (ops[i].name, "ddiv") || !strcmp (ops[i].name, "ddivu")) {
+					// optional third operand: cop0 select, or the leading zero of ddiv
+					sscanf (s, "%31s %31s %31s %31s", w0, w1, w2, w3);
+				}
 				if (hasp && ops[i].args == 3 && ops[i].type == 'I' && !*w3) {
-					// lw t0, (sp) means a zero offset
+					// lw t0, (sp) means a zero offset, but only for a whole "(base)" memory operand
+					const char *last = strrchr (str, ',');
+					last = last? r_str_trim_head_ro (last + 1): "";
+					const char *close = (*last == '(')? strchr (last, ')'): NULL;
+					if (!close || *r_str_trim_head_ro (close + 1) || strchr (last + 1, '(')) {
+						free (s);
+						return -1;
+					}
 					strcpy (w3, w2);
 					strcpy (w2, "0");
 				}
@@ -340,8 +352,18 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 						}
 						break;
 					case 2:
-						rs = getreg (w1);
-						rt = getreg (w2);
+						if (*w3 && (!strcmp (ops[i].name, "ddiv") || !strcmp (ops[i].name, "ddivu"))) {
+							// ddiv zero, rs, rt is what the disassembler prints
+							if (getreg (w1) != 0) {
+								invalid = true;
+								break;
+							}
+							rs = getreg (w2);
+							rt = getreg (w3);
+						} else {
+							rs = getreg (w1);
+							rt = getreg (w2);
+						}
 						fn = ops[i].n;
 						break;
 					case 1:
@@ -428,11 +450,21 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 					break;
 				}
 				case 'M': {
-					// mfc1 rt, fs and friends
+					// mfc1 rt, fs and friends; mfc0 and mtc0 take an optional select (0-7)
 					int rt = getreg (w1);
 					int rd = getreg (w2);
+					int sel = 0;
+					if (*w3) {
+						sel = (ops[i].n == 16)? getreg (w3): -1;
+						if (sel > 7) {
+							sel = -1;
+						}
+					}
 					free (s);
-					return mips_r (out, ops[i].n, ops[i].x, rt, rd, 0, 0);
+					if (sel < 0) {
+						return -1;
+					}
+					return mips_r (out, ops[i].n, ops[i].x, rt, rd, 0, sel);
 				}
 				case 'F': {
 					// fd, fs, ft

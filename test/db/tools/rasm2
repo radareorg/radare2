@@ -1566,3 +1566,27 @@ EXPECT=<<EOF
 c88593939600e69699938400c1c200414200
 EOF
 RUN
+
+NAME=rasm2 mips rejects bad selector, empty offsets, wide register fields and ddiv forms
+FILE=--
+CMDS=<<EOF
+!!rasm2 -a mips -b 32 'mtc0 t0, s0, 8' 2>&1 | grep -c ERROR
+!!rasm2 -a mips -b 32 'mfc1 t0, f1, 1' 2>&1 | grep -c ERROR
+!!rasm2 -a mips -b 32 'lw t0, 4()' 2>&1 | grep -c ERROR
+!!rasm2 -a mips -b 32 'addi t0, t1()' 2>&1 | grep -c ERROR
+!!rasm2 -a mips -b 32 'sll t0, t1, 32' 2>&1 | grep -c ERROR
+!!rasm2 -a mips -b 32 'dsll t0, t1, 32' 2>&1 | grep -c ERROR
+!!rasm2 -a mips -b 32 'add.s f0, f1, 32' 2>&1 | grep -c ERROR
+!!rasm2 -a mips -b 32 'ddiv t0, t1, t2' 2>&1 | grep -c ERROR
+EOF
+EXPECT=<<EOF
+1
+1
+1
+1
+1
+1
+1
+1
+EOF
+RUN

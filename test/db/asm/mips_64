@@ -115,28 +115,8 @@ d "sw zero, 0(zero)" 000000ac 0x4
 d "swc1 f0, 0(zero)" 000000e4 0x4
 d "swl zero, 0(zero)" 000000a8 0x4
 d "swr zero, 0(zero)" 000000b8 0x4
-a "lw t0, (sp)" 0000a88f
-a "sw zero, (zero)" 000000ac
-a "add.s f0, f1, f2" 00080246
-a "sub.d f4, f2, f6" 01112646
-a "mul.s f0, f1, f2" 02080246
-a "div.d f0, f2, f4" 03102446
-a "sqrt.s f0, f1" 04080046
-a "mov.d f2, f4" 86202046
-a "neg.s f0, f1" 07080046
-a "cvt.s.d f0, f2" 20102046
-a "cvt.d.w f0, f2" 21108046
-a "trunc.w.d f0, f2" 0d102046
-a "mfc1 t0, f1" 00080844
-a "mtc1 t0, f2" 00108844
-a "cfc1 t0, 31" 00f84844
-a "mfc0 t0, v0" 00100840
-a "mtc0 t0, t4" 00608840
-a "movz t0, t1, t2" 0a402a01
-a "movn t0, t1, t2" 0b402a01
-a "sync" 0f000000
-a "teq t0, t1" 34000901
-a "tne t0, t1" 36000901
+# assembler cases do not need a capstone, so run them with any version
+REQUIRE=
 a "ld t0, 8(sp)" 0800a8df
 a "sd t0, 8(sp)" 0800a8ff
 a "lwu t1, 4(t2)" 0400499d
@@ -168,3 +148,5 @@ a "ddivu t0, t1" 1f000901
 a "dmfc1 t0, f2" 00102844
 a "dmtc1 t0, f2" 0010a844
 a "ctc1 t0, 31" 00f8c844
+a "ddiv zero, t0, t1" 1e000901
+a "ddivu zero, t0, t1" 1f000901

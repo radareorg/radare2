@@ -70,3 +70,7 @@ a "movn t0, t1, t2" 0b402a01
 a "sync" 0f000000
 a "teq t0, t1" 34000901
 a "tne t0, t1" 36000901
+a "mfc0 t0, s0, 1" 01800840
+a "mtc0 t0, s0, 7" 07808840
+a "mfc0 t0, s0" 00800840
+a "lw t0, ( sp )" 0000a88f
