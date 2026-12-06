@@ -76,7 +76,7 @@ static void r_cf_value_free(RCFValue *value);
 #define R_CF_IDREF_VALUES_MAX (1 << 20)
 
 RCFValueDict *r_cf_value_dict_parse (RBuffer *file_buf, ut64 offset, ut64 size, int options) {
-	RList *idlist = NULL;
+	HtUP *idlist = NULL; // ID attribute -> value, IDs follow document start order, not completion order
 	RCFValueDict *result = NULL;
 	int i;
 	char *content = NULL;
@@ -107,7 +107,7 @@ RCFValueDict *r_cf_value_dict_parse (RBuffer *file_buf, ut64 offset, ut64 size, 
 	}
 
 	if (options & R_CF_OPTION_SUPPORT_IDREF) {
-		idlist = r_list_new ();
+		idlist = ht_up_new (NULL, NULL, NULL);
 		if (!idlist) {
 			goto beach;
 		}
@@ -235,7 +235,7 @@ RCFValueDict *r_cf_value_dict_parse (RBuffer *file_buf, ut64 offset, ut64 size, 
 				}
 
 				if (idlist && state->idstate == R_CF_ID_STATE_REF) {
-					value = r_list_get_n (idlist, (int)state->id);
+					value = ht_up_find (idlist, (ut64)state->id, NULL);
 					if (!value) {
 						R_LOG_ERROR ("Missing value for IDREF %u", state->id);
 						goto beach;
@@ -304,7 +304,7 @@ RCFValueDict *r_cf_value_dict_parse (RBuffer *file_buf, ut64 offset, ut64 size, 
 
 					if (idlist && state->idstate == R_CF_ID_STATE_SET) {
 						if (value) {
-							r_list_insert (idlist, state->id, value);
+							ht_up_update (idlist, (ut64)state->id, value);
 						} else {
 							R_LOG_WARN ("Missing value for ID %u", state->id);
 						}
@@ -436,7 +436,7 @@ beach:
 	}
 	r_xml_free (x);
 	r_list_free (stack);
-	r_list_free (idlist);
+	ht_up_free (idlist);
 	free (content);
 	free (buf);
 
