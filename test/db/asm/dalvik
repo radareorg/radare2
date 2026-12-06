@@ -75,6 +75,7 @@ d "double-to-int v0, v4" 8A40
 d "double-to-long v0, v4" 8B40
 d "fill-array-data v6, 0x0000004a" 260625000000
 d "fill-array-data v6, 0xffffffffffffffe0" 2606F0FFFFFF
+d "fill-array-data v6, 0x80000000" 260600000040
 d "filled-new-array {v0, v0}, class+1" 242001000000
 d "filled-new-array/range {v19..v21}, class+6" 250306001300
 d "float-to-double v0, v3" 8930

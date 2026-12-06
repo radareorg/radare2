@@ -436,6 +436,7 @@ static int dalvik_disassemble(RArchSession *as, RAnalOp *op, ut64 addr, const ut
 	R_RETURN_VAL_IF_FAIL  (as && op && buf && len > 0, -1);
 
 	int vA, vB, vC, vD, vE, vF, vG, vH, payload = 0;
+	const int buflen = len;
 	char str[1024], *strasm = NULL;
 	const char *flag_str = NULL;
 	ut64 offset;
@@ -488,7 +489,7 @@ static int dalvik_disassemble(RArchSession *as, RAnalOp *op, ut64 addr, const ut
 				ut32 array_size = buf[4] | (buf[5] << 8) | (buf[6] << 16) | ((ut32)buf[7] << 24);
 				op->mnemonic = r_str_newf ("fill-array-data-payload %d, %d", elem_width, array_size);
 				const ut64 pbytes = ((ut64)array_size * elem_width + 1) & ~1ULL;
-				payload = pbytes >= (ut64)len ? len : (int)pbytes;
+				payload = pbytes >= (ut64)buflen ? buflen : (int)pbytes;
 				size = 8;
 				len = 0;
 			} else {
@@ -938,8 +939,8 @@ static int dalvik_disassemble(RArchSession *as, RAnalOp *op, ut64 addr, const ut
 
 	if (size + payload < 0) {
 		op->size = 0;
-	} else if (size + payload >= len) {
-		op->size = len;
+	} else if (size + payload >= buflen) {
+		op->size = buflen;
 	} else {
 		op->size = size + payload;
 	}
@@ -1349,7 +1350,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 							for (i = 0; i < array_size; i++) {
 								const st32 off = (st32)r_read_le32 (targets + i * 4);
 								const ut64 cas = addr + ((st64)off * 2);
-								r_anal_switch_op_add_case (op->switch_op, cas, first_key + i, cas);
+								r_anal_switch_op_add_case (op->switch_op, cas, (ut64)((st64)first_key + i), cas);
 							}
 						}
 						free (targets);

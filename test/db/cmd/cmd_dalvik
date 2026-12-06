@@ -1,0 +1,44 @@
+NAME=dalvik fill-array-data target past INT32_MAX
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=dalvik
+wx 260600000040
+ao~ptr
+EOF
+EXPECT=<<EOF
+ptr: 0x80000000
+EOF
+RUN
+
+NAME=dalvik fill-array-data-payload size covers header and padding
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=dalvik
+e scr.color=0
+wx 000301000100000 0aa000e00
+pi 2
+EOF
+EXPECT=<<EOF
+fill-array-data-payload 1, 1
+return-void
+EOF
+RUN
+
+NAME=dalvik packed-switch payload size and negative first key
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=dalvik
+e scr.color=0
+wx 2b00040000000e0000010200ffffffff03000000030000000e00
+pi 4
+af
+afbj~value
+EOF
+EXPECT=<<EOF
+packed-switch v0, 0x00000008
+return-void
+packed-switch-payload 2, -1
+return-void
+[{"addr":0,"size":6,"fail":6,"switch_op":{"addr":0,"min_val":18446744073709551615,"def_val":6,"max_val":0,"cases":[{"addr":6,"jump":6,"value":18446744073709551615},{"addr":6,"jump":6,"value":0}]},"opaddr":0,"inputs":0,"outputs":3,"ninstr":1,"instrs":[0],"traced":0},{"addr":6,"size":2,"opaddr":18446744073709551615,"inputs":1,"outputs":0,"ninstr":1,"instrs":[6],"traced":0}]
+EOF
+RUN
