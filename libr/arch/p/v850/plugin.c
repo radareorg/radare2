@@ -27,15 +27,6 @@
 
 #define F4_RN2(instr) (V850_REG_NAMES[F4_REG2(instr)])
 
-// Format V
-#define F5_REG2(instr) F1_REG2(instr)
-#define F5_RN2(instr) (V850_REG_NAMES[F5_REG2(instr)])
-
-static inline st32 f5_disp22(ut16 word1, ut16 word2) {
-	const ut32 ret = (word2 & 0xfffe) | ((ut32)(word1 & 0x3f) << 16);
-	return (st32)((ret ^ 0x200000) - 0x200000);
-}
-
 // Format VI
 #define F6_REG1(instr) F1_REG1(instr)
 #define F6_REG2(instr) F1_REG2(instr)
@@ -307,7 +298,7 @@ static int v850e0_op(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, in
 	ut32 bitmask = 0;
 	ut16 destaddr = 0;
 	st16 destaddrs = 0;
-	struct v850_cmd cmd = {0};
+	struct v850_cmd cmd = { .addr = addr };
 
 	if (len < 1 || !memcmp (buf, "\xff\xff\xff\xff\xff\xff", R_MIN (len, 6))) {
 		return -1;
@@ -456,28 +447,15 @@ static int v850e0_op(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, in
 		update_flags (op, V850_FLAG_OV | V850_FLAG_S | V850_FLAG_Z);
 		break;
 	case V850_JMP:
-		if (F1_REG1 (word1) == 31) {
-			op->type = R_ANAL_OP_TYPE_RET;
-		} else {
-			op->type = R_ANAL_OP_TYPE_UJMP;
-		}
-		op->jump = word1; // UT64_MAX; // this is n RJMP instruction .. F1_RN1 (word1);
-		op->fail = addr + 2;
-		r_strbuf_appendf (&op->esil, "%s,pc,:=", F1_RN1(word1));
+		op->type = F1_REG1 (word1) == 31? R_ANAL_OP_TYPE_RET: R_ANAL_OP_TYPE_RJMP;
+		r_strbuf_appendf (&op->esil, "%s,pc,:=", F1_RN1 (word1));
 		break;
 	case V850_JARL2:
-		// JARL disp22, reg2 - saves return address in reg2, jumps to PC+disp
-		op->type = R_ANAL_OP_TYPE_CALL;
-		op->jump = addr + f5_disp22 (word1, word2);
-		op->fail = addr + 4;
-		r_strbuf_appendf (&op->esil, "pc,%s,:=,0x%"PFMT64x",pc,:=", F5_RN2 (word1), op->jump);
-		break;
 	case V850_JARL1:
-		// JARL disp22, reg2 - saves return address in reg2, jumps to PC+disp
 		op->type = R_ANAL_OP_TYPE_CALL;
-		op->jump = addr + f5_disp22 (word1, word2);
-		op->fail = addr + 4;
-		r_strbuf_appendf (&op->esil, "pc,lp,:=,0x%"PFMT64x",pc,:=", op->jump);
+		op->jump = cmd.target;
+		r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,:=,0x%"PFMT64x",pc,:=",
+			addr + op->size, F1_RN2 (word1), op->jump);
 		break;
 	case V850_OR:
 		op->type = R_ANAL_OP_TYPE_OR;

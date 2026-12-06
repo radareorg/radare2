@@ -1042,3 +1042,41 @@ priv
 0x0000004a
 EOF
 RUN
+
+NAME=v850 e0 forward and backward calls return through their link registers
+FILE=hex://66000000802f0c00bf37f8ff7f0000006500
+ARGS=-a v850 -m 0xfc
+CMDS=<<EOF
+e asm.cpu=e0
+pi 2 @ 0x100
+aei
+aer pc=0x100
+aes
+aer r5
+aer pc
+aes
+aer pc
+aes
+aer r6
+aer pc
+aes
+aer pc
+af @ 0x100
+afb @ 0xfc
+afb @ 0x100
+afb @ 0x10c
+EOF
+EXPECT=<<EOF
+jarl 0x0000010c, r5
+jarl 0x000000fc, r6
+0x00000104
+0x0000010c
+0x00000104
+0x00000108
+0x000000fc
+0x00000108
+0x000000fc 0x000000fe 00:0000 2
+0x00000100 0x0000010a 00:0000 10
+0x0000010c 0x0000010e 00:0000 2
+EOF
+RUN
