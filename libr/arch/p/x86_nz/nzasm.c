@@ -118,6 +118,7 @@ typedef struct operand_t {
 		};
 	};
 	bool explicit_size;
+	bool addr64;
 	ut32 dest_size;
 	ut32 reg_size;
 } Operand;
@@ -134,10 +135,24 @@ typedef struct r_x86nz_opcode_t {
 	bool has_bnd;
 	bool has_notrack;
 	bool has_lock;
+	ut8 prefix_size;
 } Opcode;
 
 static bool immediate_out_of_range(int bits, ut64 immediate) {
 	return bits == 32 && (immediate >> 32);
+}
+
+static bool fits_rel32(ut64 value) {
+	return value <= ST32_MAX || value >= (ut64)ST32_MIN;
+}
+
+static bool fits_signed32_operand(ut64 magnitude, st8 sign) {
+	return sign < 0? magnitude <= (ut64)ST32_MAX + 1: fits_rel32 (magnitude);
+}
+
+static st32 signed_low32(ut64 value) {
+	const ut32 low = (ut32)value;
+	return low <= ST32_MAX? (st32)low: -1 - (st32)(UT32_MAX - low);
 }
 
 static inline bool is_debug_or_control(Operand op) {
@@ -1581,7 +1596,6 @@ static int opbswap(RArchSession *a, ut8 *data, const Opcode *op) {
 static int opcall(RArchSession *a, ut8 *data, const Opcode *op) {
 	is_valid_registers (op);
 	int l = 0;
-	int immediate = 0;
 	int offset = 0;
 	int mod = 0;
 
@@ -1651,14 +1665,14 @@ static int opcall(RArchSession *a, ut8 *data, const Opcode *op) {
 			}
 		}
 	} else {
-		ut64 instr_offset = op->addr;
+		const ut64 target = op->operands[0].immediate * op->operands[0].sign;
+		const ut64 rel = target - (op->addr + op->prefix_size + 5);
+		if (a->config->bits == 64 && !fits_rel32 (rel)) {
+			return -1;
+		}
 		data[l++] = 0xe8;
-		immediate = op->operands[0].immediate * op->operands[0].sign;
-		immediate -= instr_offset + 5;
-		data[l++] = immediate;
-		data[l++] = immediate >> 8;
-		data[l++] = immediate >> 16;
-		data[l++] = immediate >> 24;
+		r_write_le32 (data + l, (ut32)rel);
+		l += 4;
 	}
 	return l;
 }
@@ -2893,6 +2907,15 @@ static int opjc(RArchSession *a, ut8 *data, const Opcode *op) {
 	return l;
 }
 
+static bool get_disp32(const Operand *mem, st32 *disp) {
+	const ut64 magnitude = mem->offset;
+	if (mem->addr64? !fits_signed32_operand (magnitude, mem->offset_sign): magnitude > UT32_MAX) {
+		return false;
+	}
+	*disp = signed_low32 (mem->offset_sign < 0? -magnitude: magnitude);
+	return true;
+}
+
 // ModRM, SIB and displacement for a [base + index * scale + disp] operand in 32 or 64-bit mode
 static int encode_mem(ut8 *data, int reg, const Operand *mem, ut8 *rex) {
 	int l = 0;
@@ -2928,7 +2951,10 @@ static int encode_mem(ut8 *data, int reg, const Operand *mem, ut8 *rex) {
 	if (scale != 1 && scale != 2 && scale != 4 && scale != 8) {
 		return -1;
 	}
-	st64 disp = (st64)mem->offset * mem->offset_sign;
+	st32 disp;
+	if (!get_disp32 (mem, &disp)) {
+		return -1;
+	}
 	if (index == X86R_RIP || (index == X86R_ESP && !index_ext)) {
 		return -1;
 	}
@@ -2989,19 +3015,15 @@ static int op_reg_mem(int bits, ut8 *data, const Operand *reg, const Operand *me
 		rex |= 4;
 	}
 	int n;
-	if (absolute) {
-		// [disp32]: no SIB byte in 32-bit mode, 64-bit mode needs one (without it the address is rip-relative)
-		st64 disp = (st64)(mem->offset * mem->offset_sign);
-		if (bits == 32? (disp < -(st64)UT32_MAX || disp > UT32_MAX): (disp < ST32_MIN || disp > ST32_MAX)) {
+	if (bits == 32 && absolute) {
+		// [disp32] without a SIB byte, which 64-bit mode reads as rip-relative
+		st32 disp;
+		if (!get_disp32 (mem, &disp)) {
 			return -1;
 		}
-		if (bits == 32) {
-			modrm[0] = (reg->reg & 7) << 3 | 5;
-			r_write_le32 (modrm + 1, (ut32)disp);
-			n = 5;
-		} else {
-			n = encode_mem (modrm, reg->reg, mem, &rex);
-		}
+		modrm[0] = (reg->reg & 7) << 3 | 5;
+		r_write_le32 (modrm + 1, (ut32)disp);
+		n = 5;
 	} else {
 		n = encode_mem (modrm, reg->reg, mem, &rex);
 	}
@@ -3049,28 +3071,20 @@ static int op_rm_ext(int bits, ut8 *data, const Operand *rm, int ext, ut16 opcod
 		return -1; // encode_mem only builds 32-bit addressing
 	}
 	if (rm->type & OT_MEMORY) {
-		// a 32-bit address wraps around, a 64-bit one takes a sign-extended disp32
-		const bool addr32 = bits == 32 || (rm->regs[0] != X86R_UNDEFINED && !(rm->reg_size & OT_QWORD));
-		st64 disp = (st64)(rm->offset * rm->offset_sign);
-		if (addr32? (disp < -(st64)UT32_MAX || disp > UT32_MAX): (disp < ST32_MIN || disp > ST32_MAX)) {
-			return -1;
-		}
-		Operand mem = *rm;
-		if (addr32) {
-			disp = (st32)(ut32)disp;
-			mem.offset = (disp < 0)? -disp: disp;
-			mem.offset_sign = (disp < 0)? -1: 1;
-		}
 		if (rm->dest_size) {
 			size = rm->dest_size & ALL_SIZE;
 		}
 		if (bits == 32 && rm->regs[0] == X86R_UNDEFINED && rm->regs[1] == X86R_UNDEFINED) {
 			// [disp32] without a SIB byte, which 64-bit mode reads as rip-relative
+			st32 disp;
+			if (!get_disp32 (rm, &disp)) {
+				return -1;
+			}
 			modrm[0] = ext << 3 | 5;
 			r_write_le32 (modrm + 1, (ut32)disp);
 			n = 5;
 		} else {
-			n = encode_mem (modrm, ext, &mem, &rex);
+			n = encode_mem (modrm, ext, rm, &rex);
 		}
 		if (n < 0) {
 			return -1;
@@ -3276,23 +3290,41 @@ static int oplea(RArchSession *a, ut8 *data, const Opcode *op) {
 		return op_reg_mem (a->config->bits, data, &op->operands[0], &op->operands[1], 0x8d);
 	}
 	if (op->operands[0].type & OT_REGALL && op->operands[1].type & (OT_MEMORY | OT_CONSTANT)) {
+		if (a->config->bits == 64 && op->operands[1].regs[0] == X86R_UNDEFINED) {
+			const Operand *dst = &op->operands[0];
+			const Operand *src = &op->operands[1];
+			if (!(dst->type & OT_REGTYPE & OT_GPREG) || (dst->type & (OT_BYTE | OT_MEMORY)) || dst->reg == X86R_RIP) {
+				return -1;
+			}
+			const Operand rip = {
+				.type = OT_MEMORY,
+				.regs = { X86R_RIP, X86R_UNDEFINED },
+				.reg_size = OT_QWORD,
+				.addr64 = true,
+			};
+			const int len = op_reg_mem (64, data, dst, &rip, 0x8d);
+			if (len < 0) {
+				return -1;
+			}
+			const st8 sign = (src->type & OT_MEMORY)? src->offset_sign: src->sign;
+			const ut64 target = sign < 0? -src->offset: src->offset;
+			const ut64 disp = target - (op->addr + op->prefix_size + len);
+			if (!fits_rel32 (disp)) {
+				return -1;
+			}
+			r_write_le32 (data + len - 4, (ut32)disp);
+			return len;
+		}
 		if (a->config->bits == 64) {
 			data[l++] = 0x48;
 		}
 		data[l++] = 0x8d;
 		if (op->operands[1].regs[0] == X86R_UNDEFINED) {
 			// RIP-relative LEA
-			ut64 offset = op->operands[1].offset - op->addr;
-			if (data[0] == 0x48) {
-				offset -= 7;
-			}
-			ut32 high = 0xff00 & offset;
+			const ut64 disp = op->operands[1].offset - op->addr;
 			data[l++] = op->operands[0].reg << 3 | 5;
-			data[l++] = offset;
-			data[l++] = high >> 8;
-			data[l++] = offset >> 16;
-			data[l++] = offset >> 24;
-			return l;
+			r_write_le32 (data + l, (ut32)disp);
+			return l + 4;
 		} else {
 			reg = op->operands[0].reg;
 			rm = op->operands[1].regs[0];
@@ -4112,7 +4144,6 @@ static int oppush(RArchSession *a, ut8 *data, const Opcode *op) {
 	is_valid_registers (op);
 	int l = 0;
 	int mod = 0;
-	st32 immediate = 0;
 	st32 offset = 0;
 	if (op->operands[0].type & OT_GPREG
 			&& !(op->operands[0].type & OT_MEMORY)) {
@@ -4168,16 +4199,20 @@ static int oppush(RArchSession *a, ut8 *data, const Opcode *op) {
 			}
 		}
 	} else {
-		if (immediate_out_of_range (a->config->bits, op->operands[0].immediate)) {
+		const Operand *src = &op->operands[0];
+		if (immediate_out_of_range (a->config->bits, src->immediate)) {
 			return -1;
 		}
-		immediate = op->operands[0].immediate * op->operands[0].sign;
-		if (immediate >= 128 || immediate < -128) {
+		// Accept raw imm32 patterns and their sign extensions in 64-bit mode.
+		const bool raw32 = src->sign >= 0 && src->immediate <= UT32_MAX;
+		if (a->config->bits == 64 && !raw32 && !fits_signed32_operand (src->immediate, src->sign)) {
+			return -1;
+		}
+		const st32 immediate = signed_low32 (src->immediate * src->sign);
+		if (immediate > ST8_MAX || immediate < ST8_MIN) {
 			data[l++] = 0x68;
-			data[l++] = immediate;
-			data[l++] = immediate >> 8;
-			data[l++] = immediate >> 16;
-			data[l++] = immediate >> 24;
+			r_write_le32 (data + l, (ut32)immediate);
+			l += 4;
 		} else {
 			data[l++] = 0x6a;
 			data[l++] = immediate;
@@ -4408,13 +4443,17 @@ static int op_reg_mem_either(int bits, ut8 *data, const Opcode *op, ut8 op8) {
 			if (mem->explicit_size && !(mem->dest_size & reg->type & ALL_SIZE)) {
 				return -1;
 			}
+			st32 disp;
+			if (!get_disp32 (mem, &disp)) {
+				return -1;
+			}
 			int l = 0;
 			if (reg->type & OT_WORD) {
 				data[l++] = 0x66;
 			}
 			data[l++] = opcode;
 			data[l++] = (reg->reg & 7) << 3 | 5;
-			r_write_le32 (data + l, (ut32)(mem->offset * mem->offset_sign));
+			r_write_le32 (data + l, (ut32)disp);
 			return l + 4;
 		}
 		return use_op_reg_mem (bits, mem)? op_reg_mem (bits, data, reg, mem, opcode): 0;
@@ -4425,16 +4464,21 @@ static int op_reg_mem_either(int bits, ut8 *data, const Opcode *op, ut8 op8) {
 // test r/m, imm in 32 or 64-bit mode: f6 /0 ib, f7 /0 iw/id
 static int optest_imm(int bits, ut8 *data, const Opcode *op) {
 	const Operand *rm = &op->operands[0];
+	const Operand *src = &op->operands[1];
 	ut32 size = rm->type & ALL_SIZE;
 	if ((rm->type & OT_MEMORY) && rm->dest_size) {
 		size = rm->dest_size & ALL_SIZE;
 	}
-	// byte, word and dword immediates are truncated, like mov
-	const st64 imm = (st64)op->operands[1].immediate * op->operands[1].sign;
-	if (op->operands_count != 2 || (size == OT_DWORD && (imm < -(st64)UT32_MAX || imm > UT32_MAX))
-			|| (size == OT_QWORD && (imm < ST32_MIN || imm > ST32_MAX))) {
+	const ut64 magnitude = src->immediate;
+	const bool negative = src->sign < 0;
+	if (op->operands_count != 2
+			|| (size == OT_BYTE && magnitude > (negative? ST8_MAX + 1: UT8_MAX))
+			|| (size == OT_WORD && magnitude > (negative? ST16_MAX + 1: UT16_MAX))
+			|| (size == OT_DWORD && magnitude > UT32_MAX)
+			|| (size == OT_QWORD && !fits_signed32_operand (magnitude, src->sign))) {
 		return -1;
 	}
+	const ut64 imm = negative? -magnitude: magnitude;
 	int l = op_rm_ext (bits, data, rm, 0, 0xf6, 0xf7);
 	if (l < 0) {
 		return -1;
@@ -7253,6 +7297,7 @@ static int parseOperand(RArchSession *a, const char *str, Operand *op, bool isre
 	int reg_index = 0;
 	// Reset type
 	op->type = 0;
+	op->addr64 = a->config->bits == 64;
 	// Consume tokens denoting the operand size
 	while (size_token) {
 		pos = nextpos;
@@ -7381,6 +7426,7 @@ static int parseOperand(RArchSession *a, const char *str, Operand *op, bool isre
 					op->type |= reg_type;
 				}
 				op->reg_size = reg_type;
+				op->addr64 = a->config->bits == 64 && (reg_type & OT_QWORD);
 				op->explicit_size = explicit_size;
 
 				// Addressing only via general purpose registers
@@ -7412,7 +7458,7 @@ static int parseOperand(RArchSession *a, const char *str, Operand *op, bool isre
 					*bracket = 0;
 				}
 				bool berr;
-				st64 read = getnum (a, tmp, &berr);
+				const ut64 read = getnum (a, tmp, &berr);
 				if (berr) {
 					free (tmp);
 					return -1;
@@ -7754,6 +7800,7 @@ R_API int x86nz_assemble(RArchSession *a, RAnalOp *ao, const char *str) {
 	if (parseOpcode (a, op, &instr) == -1) {
 		return -1;
 	}
+	const bool with_segment = seg && !is_default_segment (&instr, seg);
 	for (lt_ptr = oplookup; strcmp (lt_ptr->mnemonic, "null"); lt_ptr++) {
 		if (!r_str_casecmp (instr.mnemonic, lt_ptr->mnemonic)) {
 			if (instr.has_lock && !is_lockable (&instr)) {
@@ -7790,6 +7837,7 @@ R_API int x86nz_assemble(RArchSession *a, RAnalOp *ao, const char *str) {
 						__data[pl++] = 0x3e;
 						instr.has_notrack = false;
 					}
+					instr.prefix_size = pl + with_segment;
 					data = __data + pl;
 					retval = lt_ptr->opdo (a, data, &instr);
 					if (retval > 0 && instr.has_lock) {
@@ -7801,7 +7849,7 @@ R_API int x86nz_assemble(RArchSession *a, RAnalOp *ao, const char *str) {
 			break;
 		}
 	}
-	if (retval > 0 && seg && !is_default_segment (&instr, seg)) {
+	if (retval > 0 && with_segment) {
 		memmove (__data + 1, __data, retval);
 		__data[0] = seg;
 		retval++;
