@@ -16717,10 +16717,11 @@ static void cmd_anal_class_method(RCore *core, const char *input) {
 	}
 }
 
+// itanium keeps the virtual base offsets below the vtable address point, so they can be negative
 static bool acb_vbtable_offset(RCore *core, const char *str, st64 *offset) {
 	const char *err = NULL;
 	const st64 n = (st64)r_num_math_err (core->num, str, &err);
-	if (err || n < 0) {
+	if (err) {
 		return false;
 	}
 	*offset = n;

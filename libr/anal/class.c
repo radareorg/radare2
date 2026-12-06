@@ -821,6 +821,19 @@ R_API RAnalClassErr r_anal_class_base_set(RAnal *anal, const char *class_name, R
 	return err;
 }
 
+// the caller already looked for a base of the same class among the bases
+R_IPI RAnalClassErr r_anal_class_base_put(RAnal *anal, const char *class_name, RAnalBaseClass *base) {
+	char *base_class_name_sanitized = r_str_sanitize_sdb_key (base->class_name);
+	if (!base_class_name_sanitized) {
+		return R_ANAL_CLASS_ERR_OTHER;
+	}
+	RAnalClassErr err = r_anal_class_exists_raw (anal, base_class_name_sanitized)
+		? r_anal_class_base_set_raw (anal, class_name, base, base_class_name_sanitized)
+		: R_ANAL_CLASS_ERR_NONEXISTENT_CLASS;
+	free (base_class_name_sanitized);
+	return err;
+}
+
 R_API RAnalClassErr r_anal_class_base_delete(RAnal *anal, const char *class_name, const char *base_id) {
 	R_RETURN_VAL_IF_FAIL (anal && class_name && base_id, R_ANAL_CLASS_ERR_OTHER);
 	return r_anal_class_delete_attr (anal, class_name, R_ANAL_CLASS_ATTR_TYPE_BASE, base_id);
@@ -1299,8 +1312,10 @@ R_API char *r_anal_class_list_bases(RAnal *anal, const char *class_name) {
 		RAnalBaseClass *base;
 		R_VEC_FOREACH (bases, base) {
 			if (base->is_virtual) {
-				r_strbuf_appendf (sb, "  %4s %s @ virtual (vbptr +0x%"PFMT64x", vbtable +0x%"PFMT64x")",
-					base->id, base->class_name, base->vbptr_offset, base->vbtable_offset);
+				// itanium reads the displacement below the vtable address point
+				const st64 vbt = base->vbtable_offset;
+				r_strbuf_appendf (sb, "  %4s %s @ virtual (vbptr +0x%"PFMT64x", vbtable %s0x%"PFMT64x")",
+					base->id, base->class_name, base->vbptr_offset, vbt < 0? "-": "+", vbt < 0? -(ut64)vbt: (ut64)vbt);
 				if (base->offset) {
 					r_strbuf_appendf (sb, " +0x%"PFMT64x, base->offset);
 				}

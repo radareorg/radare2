@@ -691,20 +691,24 @@ ERROR: A virtual base needs its offset, vbptr offset and vbtable offset
 EOF
 RUN
 
-NAME=acb rejects invalid vbtable offsets
+NAME=acb checks the vbtable offsets and keeps negative ones
 FILE=-
 CMDS=<<EOF
 ac Animal
 ac Dog
 acb Dog Animal 0 0 typo
+acb Dog
 acb Dog Animal 0 0 -0x4
 acb Dog
+acl*~acb
 EOF
 EXPECT=<<EOF
 Dog:
+Dog:
+     0 Animal @ virtual (vbptr +0x0, vbtable -0x4)
+'acb Dog Animal 0 0 -4
 EOF
 EXPECT_ERR=<<EOF
-ERROR: Invalid vbptr or vbtable offset
 ERROR: Invalid vbptr or vbtable offset
 EOF
 RUN
