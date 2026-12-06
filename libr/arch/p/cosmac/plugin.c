@@ -1,6 +1,7 @@
 /* radare2 - MIT - Copyright 2024 - pancake */
 
 #include <r_arch.h>
+#include <r_esil.h>
 
 #define NONE	0
 #define SHORTBR 1
@@ -18,7 +19,6 @@ struct opcode {
 	int argt;
 	const char *desc;
 	ut64 type;
-	const char *esil;
 };
 
 static const struct opcode opcodes[256] = {
@@ -39,9 +39,9 @@ static const struct opcode opcodes[256] = {
 	{ 0x0e, "ldn re", 0, NONE ,"Load D with (RE)"},
 	{ 0x0f, "ldn rf", 0, NONE ,"Load D with (RF)"},
 
-	{ 0x10, "inc r0", 0, NONE ,"Increment (R0)", R_ANAL_OP_TYPE_ADD, "1,r0,+,r0,:="},
-	{ 0x11, "inc r1", 0, NONE ,"Increment (R1)", R_ANAL_OP_TYPE_ADD, "1,r1,+,r1,:="},
-	{ 0x12, "inc r2", 0, NONE ,"Increment (R2)", R_ANAL_OP_TYPE_ADD, "1,r2,+,r2,:="},
+	{ 0x10, "inc r0", 0, NONE ,"Increment (R0)", R_ANAL_OP_TYPE_ADD},
+	{ 0x11, "inc r1", 0, NONE ,"Increment (R1)", R_ANAL_OP_TYPE_ADD},
+	{ 0x12, "inc r2", 0, NONE ,"Increment (R2)", R_ANAL_OP_TYPE_ADD},
 	{ 0x13, "inc r3", 0, NONE ,"Increment (R3)", R_ANAL_OP_TYPE_ADD},
 	{ 0x14, "inc r4", 0, NONE ,"Increment (R4)", R_ANAL_OP_TYPE_ADD},
 	{ 0x15, "inc r5", 0, NONE ,"Increment (R5)", R_ANAL_OP_TYPE_ADD},
@@ -142,7 +142,7 @@ static const struct opcode opcodes[256] = {
 	{ 0x6f, "inp 7", 0, NONE, "Input to (R(X)) and D, N=111"},
 
 	{ 0x70, "ret", 0, END, "Return from interrupt, set IE=1", R_ANAL_OP_TYPE_RET},
-	{ 0x71, "dis", 0, END, "Disable. Return from interrupt, set IE=0", R_ANAL_OP_TYPE_MOV},
+	{ 0x71, "dis", 0, END, "Disable. Return from interrupt, set IE=0", R_ANAL_OP_TYPE_RET},
 	{ 0x72, "ldxa", 0, NONE, "Load via X and advance", R_ANAL_OP_TYPE_LOAD},
 	{ 0x73, "stxd", 0, NONE, "Store via X and devrement", R_ANAL_OP_TYPE_STORE},
 	{ 0x74, "adc", 0, NONE, "Add with carry", R_ANAL_OP_TYPE_ADD},
@@ -245,22 +245,22 @@ static const struct opcode opcodes[256] = {
 	{ 0xcf, "lsdf", 0, LONGSKIP, "Long skip on DF=1", R_ANAL_OP_TYPE_CJMP},
 
 
-	{ 0xd0, "sep r0", 0, NONE, "Set P=R0 as program counter", R_ANAL_OP_TYPE_RCALL, "r0,PC,r="},
-	{ 0xd1, "sep r1", 0, NONE, "Set P=R1 as program counter", R_ANAL_OP_TYPE_RCALL, "r1,PC,r="},
-	{ 0xd2, "sep r2", 0, NONE, "Set P=R2 as program counter", R_ANAL_OP_TYPE_RCALL, "r2,PC,r="},
-	{ 0xd3, "sep r3", 0, NONE, "Set P=R3 as program counter", R_ANAL_OP_TYPE_RCALL, "r3,PC,r="},
-	{ 0xd4, "sep r4", 0, NONE, "Set P=R4 as program counter", R_ANAL_OP_TYPE_RCALL, "r4,PC,r="},
-	{ 0xd5, "sep r5", 0, NONE, "Set P=R5 as program counter", R_ANAL_OP_TYPE_RCALL, "r5,PC,r="},
-	{ 0xd6, "sep r6", 0, NONE, "Set P=R6 as program counter", R_ANAL_OP_TYPE_RCALL, "r6,PC,r="},
-	{ 0xd7, "sep r7", 0, NONE, "Set P=R7 as program counter", R_ANAL_OP_TYPE_RCALL, "r7,PC,r="},
-	{ 0xd8, "sep r8", 0, NONE, "Set P=R8 as program counter", R_ANAL_OP_TYPE_RCALL, "r8,PC,r="},
-	{ 0xd9, "sep r9", 0, NONE, "Set P=R9 as program counter", R_ANAL_OP_TYPE_RCALL, "r9,PC,r="},
-	{ 0xda, "sep ra", 0, NONE, "Set P=RA as program counter", R_ANAL_OP_TYPE_RCALL, "ra,PC,r="},
-	{ 0xdb, "sep rb", 0, NONE, "Set P=RB as program counter", R_ANAL_OP_TYPE_RCALL, "rb,PC,r="},
-	{ 0xdc, "sep rc", 0, NONE, "Set P=RC as program counter", R_ANAL_OP_TYPE_RCALL, "rc,PC,r="},
-	{ 0xdd, "sep rd", 0, NONE, "Set P=RD as program counter", R_ANAL_OP_TYPE_RCALL, "rd,PC,r="},
-	{ 0xde, "sep re", 0, NONE, "Set P=RE as program counter", R_ANAL_OP_TYPE_RCALL, "re,PC,r="},
-	{ 0xdf, "sep rf", 0, NONE, "Set P=RF as program counter", R_ANAL_OP_TYPE_RCALL, "rf,PC,r="},
+	{ 0xd0, "sep r0", 0, NONE, "Set P=R0 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd1, "sep r1", 0, NONE, "Set P=R1 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd2, "sep r2", 0, NONE, "Set P=R2 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd3, "sep r3", 0, NONE, "Set P=R3 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd4, "sep r4", 0, NONE, "Set P=R4 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd5, "sep r5", 0, NONE, "Set P=R5 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd6, "sep r6", 0, NONE, "Set P=R6 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd7, "sep r7", 0, NONE, "Set P=R7 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd8, "sep r8", 0, NONE, "Set P=R8 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd9, "sep r9", 0, NONE, "Set P=R9 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xda, "sep ra", 0, NONE, "Set P=RA as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xdb, "sep rb", 0, NONE, "Set P=RB as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xdc, "sep rc", 0, NONE, "Set P=RC as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xdd, "sep rd", 0, NONE, "Set P=RD as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xde, "sep re", 0, NONE, "Set P=RE as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xdf, "sep rf", 0, NONE, "Set P=RF as program counter", R_ANAL_OP_TYPE_RCALL},
 
 	{ 0xe0, "sex r0", 0, NONE, "Set P=R0 as datapointer"},
 	{ 0xe1, "sex r1", 0, NONE, "Set P=R1 as datapointer"},
@@ -283,7 +283,7 @@ static const struct opcode opcodes[256] = {
 	{ 0xf1, "or", 0, NONE, "Logical OR  D with (R(X))", R_ANAL_OP_TYPE_OR},
 	{ 0xf2, "and", 0, NONE, "Logical AND: D with (R(X))", R_ANAL_OP_TYPE_AND},
 	{ 0xf3, "xor", 0, NONE, "Logical exclusive OR  D with (R(X))", R_ANAL_OP_TYPE_XOR},
-	{ 0xf4, "add", 0, NONE, "Add D: D,DF= D+(R(X))", R_ANAL_OP_TYPE_AND},
+	{ 0xf4, "add", 0, NONE, "Add D: D,DF= D+(R(X))", R_ANAL_OP_TYPE_ADD},
 	{ 0xf5, "sd", 0, NONE, "Substract D: D,DF=(R(X))-D", R_ANAL_OP_TYPE_SUB},
 	{ 0xf6, "shr", 0, NONE, "Shift right D", R_ANAL_OP_TYPE_SHR},
 	{ 0xf7, "sm", 0, NONE, "Substract memory: DF,D=D-(R(X))"},
@@ -571,6 +571,131 @@ static const struct opcode opcodes2[256] = {
 	{ 0xff, "dsmi", 1, ABSVAL ,"decimal substract memory, immediate", R_ANAL_OP_TYPE_SUB}
 };
 
+#define REG_AT "COSMAC.REG"
+#define RX "x," REG_AT
+#define RP "p," REG_AT
+#define SET_D_DF "DUP,8,SWAP,>>,df,:=,d,="
+
+static bool esil_reg_at(REsil *esil) {
+	ut64 index;
+	if (!r_esil_get_parm (esil, r_esil_pop (esil), &index) || index >= 16) {
+		return false;
+	}
+	const char reg[] = { 'r', "0123456789abcdef"[index], 0 };
+	return r_esil_push (esil, r_strs_from (reg));
+}
+
+static bool esil_cb(RArchSession *as, REsil *esil, RArchEsilAction action) {
+	switch (action) {
+	case R_ARCH_ESIL_ACTION_INIT:
+		return r_esil_set_op (esil, REG_AT, esil_reg_at, 1, 1,
+			R_ESIL_OP_TYPE_CUSTOM, "Select a COSMAC register by index");
+	case R_ARCH_ESIL_ACTION_FINI:
+		r_esil_del_op (esil, REG_AT);
+		return true;
+	default:
+		return false;
+	}
+}
+
+static void esil_branch(RStrBuf *sb, ut64 jump, const char *condition) {
+	if (condition) {
+		r_strbuf_appendf (sb, "%s,?{,0x%" PFMT64x "," RP ",:=,}", condition, jump);
+	} else {
+		r_strbuf_appendf (sb, "0x%" PFMT64x "," RP ",:=", jump);
+	}
+}
+
+static void esil_base(RAnalOp *op, ut8 code, ut16 value) {
+	static const char *const short_conditions[16] = {
+		NULL, "q", "d,!", "df", "ef1", "ef2", "ef3", "ef4",
+		NULL, "q,!", "d", "df,!", "ef1,!", "ef2,!", "ef3,!", "ef4,!",
+	};
+	static const char *const long_conditions[16] = {
+		NULL, "q", "d,!", "df", NULL, "q,!", "d", "df,!",
+		NULL, "q,!", "d", "df,!", "ie", "q", "d,!", "df",
+	};
+	static const char *const reg_esil[16] = {
+		[0x0] = "r%x,[1],d,=", // ldn (apart from idl)
+		[0x1] = "1,r%x,+=",
+		[0x2] = "1,r%x,-=",
+		[0x4] = "r%x,[1],d,=,1,r%x,+=",
+		[0x5] = "d,r%x,=[1]",
+		[0x8] = "r%x,d,=",
+		[0x9] = "8,r%x,>>,d,=",
+		[0xa] = "0xff00,r%x,&,d,|,r%x,=",
+		[0xb] = "0xff,r%x,&,8,d,<<,|,r%x,=",
+		[0xd] = "0x%x,p,:=,r%x,PC,r=",
+		[0xe] = "0x%x,x,:=",
+	};
+	static const char *const alu_esil[2][8] = {
+		{
+			"%s,d,=", "%s,d,|=", "%s,d,&=", "%s,d,^=",
+			"%s,d,+," SET_D_DF, "d,%s,0x100,+,-," SET_D_DF,
+			NULL, "%s,d,0x100,+,-," SET_D_DF,
+		}, {
+			[4] = "df,%s,d,+,+," SET_D_DF,
+			[5] = "df,!,d,+,%s,0x100,+,-," SET_D_DF,
+			[7] = "df,!,%s,+,d,0x100,+,-," SET_D_DF,
+		},
+	};
+	RStrBuf *sb = &op->esil;
+	const ut8 group = code >> 4;
+	const ut8 n = code & 0xf;
+	if (op->jump != UT64_MAX) {
+		const char *condition = group == 3? short_conditions[n]: long_conditions[n];
+		esil_branch (sb, op->jump, condition);
+		return;
+	}
+	if (code && reg_esil[group]) {
+		r_strbuf_setf (sb, reg_esil[group], n, n);
+		return;
+	}
+	if (code >= 0x60 && code <= 0x67) { // IRX and OUT advance R(X)
+		r_strbuf_set (sb, code == 0x60? "1," RX ",+=": RX ",[1],POP,1," RX ",+=");
+		return;
+	}
+	switch (code) {
+	case 0x70: // ret
+	case 0x71: // dis
+		r_strbuf_setf (sb, RX ",[1],1," RX ",+=,DUP,4,SWAP,>>,x,:=,0xf,&,p,:=,"
+			RP ",PC,r=,%d,ie,:=", code == 0x70);
+		return;
+	case 0x72:
+		r_strbuf_set (sb, RX ",[1],d,=,1," RX ",+=");
+		return;
+	case 0x73:
+		r_strbuf_set (sb, "d," RX ",=[1],1," RX ",-=");
+		return;
+	case 0x78:
+		r_strbuf_set (sb, "t," RX ",=[1]");
+		return;
+	case 0x79:
+		r_strbuf_set (sb, "p,4,x,<<,|,t,=,t,r2,=[1],p,x,:=,1,r2,-=");
+		return;
+	case 0x7a:
+	case 0x7b:
+		r_strbuf_setf (sb, "%d,q,:=", code & 1);
+		return;
+	case 0xf6:
+	case 0x76:
+		r_strbuf_set (sb, code == 0x76? "1,d,>>,7,df,<<,|,1,d,&,df,:=,d,=": "1,d,&,df,:=,1,d,>>=");
+		return;
+	case 0xfe:
+	case 0x7e:
+		r_strbuf_set (sb, code == 0x7e? "df,1,d,<<,|," SET_D_DF: "1,d,<<," SET_D_DF);
+		return;
+	}
+	if (group == 0xf || group == 0x7) {
+		const char *format = alu_esil[group == 0x7][n & 7];
+		if (format) {
+			char immediate[5];
+			snprintf (immediate, sizeof (immediate), "0x%02x", (ut8)value);
+			r_strbuf_setf (sb, format, n & 8? immediate: RX ",[1]");
+		}
+	}
+}
+
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	const ut8 *buf = op->bytes;
 	if (op->size < 1) {
@@ -612,8 +737,8 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			? r_str_newf ("%s 0x%0*x", opcode->mnemonic, 2 * opcode->argc, value)
 			: strdup (opcode->mnemonic);
 	}
-	if ((mask & R_ARCH_OP_MASK_ESIL) && opcode->esil) {
-		r_strbuf_set (&op->esil, opcode->esil);
+	if ((mask & R_ARCH_OP_MASK_ESIL) && !extended) {
+		esil_base (op, code, value);
 	}
 	return true;
 }
@@ -640,6 +765,17 @@ static char *getregs(RArchSession *as) {
 		"gpr	rd	.16	26	0\n"
 		"gpr	re	.16	28	0\n"
 		"gpr	rf	.16	30	0\n"
+		"gpr	d	.8	32	0\n"
+		"gpr	t	.8	33	0\n"
+		"gpr	x	.4	.272	0\n"
+		"gpr	p	.4	.276	0\n"
+		"gpr	df	.1	.280	0\n"
+		"gpr	q	.1	.281	0\n"
+		"gpr	ie	.1	.282	0\n"
+		"gpr	ef1	.1	.283	0\n"
+		"gpr	ef2	.1	.284	0\n"
+		"gpr	ef3	.1	.285	0\n"
+		"gpr	ef4	.1	.286	0\n"
 	;
 	return strdup (p);
 }
@@ -670,6 +806,7 @@ const RArchPlugin r_arch_plugin_cosmac = {
 	.bits = R_SYS_BITS_PACK2 (8, 16),
 	.decode = &decode,
 	.regs = &getregs,
+	.esilcb = esil_cb,
 };
 
 #ifndef R2_PLUGIN_INCORE
