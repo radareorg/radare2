@@ -201,3 +201,35 @@ EXPECT=<<EXPECT
 0x00000010
 EXPECT
 RUN
+
+NAME=sbpf be32 and be64 swap the bytes
+FILE=malloc://0x100
+ARGS=-a sbpf -b 64
+CMDS=<<EOF
+wx dc01000020000000dc01000040000000
+aei
+aeip
+ar r1=0x01020304
+aes
+ar r1
+ar r1=0x0102030405060708
+aes
+ar r1
+EOF
+EXPECT=<<EOF
+0x04030201
+0x807060504030201
+EOF
+RUN
+
+NAME=bpf.mr word indirect load writes the a register
+FILE=malloc://16
+ARGS=-a bpf.mr
+CMDS=<<EOF
+wx 40000000
+ao~esil:1
+EOF
+EXPECT=<<EOF
+esil: len,4,x,+,0xffffffff,&,>,?{,0,r0,=,0,$,BREAK,},0,x,+,0xffffffff,&,[4],a,=
+EOF
+RUN

@@ -1,0 +1,49 @@
+NAME=pic midrange decfsz f,w skips on the result written to w
+FILE=malloc://0x400
+ARGS=-a pic -e asm.cpu=midrange
+CMDS=<<EOF
+wx 200b0000
+wx 01 @ 0x20
+aei
+aeim
+ar pc=0
+aes
+ar wreg
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000004
+EOF
+RUN
+
+NAME=pic midrange incfsz f,w skips on the result written to w
+FILE=malloc://0x400
+ARGS=-a pic -e asm.cpu=midrange
+CMDS=<<EOF
+wx 200f0000
+wx ff @ 0x20
+aei
+aeim
+ar pc=0
+aes
+ar wreg
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000004
+EOF
+RUN
+
+NAME=pic18 iorlw is an inclusive or
+FILE=malloc://16
+ARGS=-a pic -e asm.cpu=pic18
+CMDS=<<EOF
+wx 3009
+ao~esil:1
+EOF
+EXPECT=<<EOF
+esil: 0x30,wreg,|=,$z,z,:=,7,$s,n,:=,
+EOF
+RUN

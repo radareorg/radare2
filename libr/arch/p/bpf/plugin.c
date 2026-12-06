@@ -1173,7 +1173,7 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 		dst_reg = "a";
 		esilprintf (op,
 			"len,%" PFMT64d ",x,+,0xffffffff,&,>,?{,0,r0,=,0,$,BREAK,},"
-			"%" PFMT64d ",x,+,0xffffffff,&,[4],A,=",
+			"%" PFMT64d ",x,+,0xffffffff,&,[4],a,=",
 			(st64)f->k + 4, gp + (st32)f->k);
 		break;
 	case BPF_LD_H | BPF_IND:

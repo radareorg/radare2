@@ -1629,7 +1629,8 @@ static char *regs(RArchSession *as) {
 		"gpr    r9       .64 72   0\n"
 		"gpr    r10      .64 80   0\n"
 		"gpr    sp       .64 80   0\n"
-		"gpr    pc       .64 88   0\n";
+		"gpr    pc       .64 88   0\n"
+		"gpr    tmp      .64 96   0\n";
 	return strdup (p);
 }
 
