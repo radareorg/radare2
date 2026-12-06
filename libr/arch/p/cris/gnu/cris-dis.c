@@ -1108,7 +1108,7 @@ print_with_operands (const struct cris_opcode *opcodep,
 		  where -= 65536;
 	  }
 
-	  where += addr + ((disdata->distype == cris_dis_v32) ? 0 : 4);
+	  const bfd_vma target = addr + ((disdata->distype == cris_dis_v32) ? 0 : 4) + where;
 
 	  if (insn == BA_PC_INCR_OPCODE) {
 		  info->insn_type = dis_branch;
@@ -1116,14 +1116,14 @@ print_with_operands (const struct cris_opcode *opcodep,
 		  info->insn_type = dis_condbranch;
 	  }
 
-	  info->target = (bfd_vma) where;
+	  info->target = target;
 
 	  *tp = 0;
 	  tp = temp;
 	  (*info->fprintf_func) (info->stream, "%s%s ",
 				 temp, cris_cc_strings[insn >> 12]);
 
-	  (*info->print_address_func) ((bfd_vma) where, info);
+	  (*info->print_address_func) (target, info);
 	}
       break;
 
