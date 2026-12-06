@@ -59,6 +59,8 @@ static const char *instrs[] = {
 	[PROP_SUMZ]		= "sumz",
 	[PROP_TJZ]		= "tjz",
 	[PROP_WAITCNT]	= "waitcnt",
+	[PROP_WAITPEQ]	= "waitpeq",
+	[PROP_WAITPNE]	= "waitpne",
 	[PROP_WAITVID]	= "waitvid",
 	[PROP_XOR]		= "xor",
 };
