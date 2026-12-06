@@ -3120,6 +3120,114 @@ static int op_rm_ext(int bits, ut8 *data, const Operand *rm, int ext, ut16 opcod
 	return l + n;
 }
 
+// psllw/pslld/psllq/psrlw/psrld/psrlq/psraw/psrad shift an mm or xmm register by
+// an mm/xmm register, a 64/128-bit memory operand or an immediate count; pslldq
+// and psrldq shift an xmm register by an immediate byte count
+static int oppshift(RArchSession *a, ut8 *data, const Opcode *op) {
+	if (op->operands_count != 2) {
+		return -1;
+	}
+	const Operand *dst = &op->operands[0];
+	const Operand *src = &op->operands[1];
+	if (dst->type & OT_MEMORY || dst->extended) {
+		return -1;
+	}
+	const bool xmm = (dst->type & OT_REGTYPE) == (OT_XMMREG & ~OT_REGALL);
+	if (!xmm && (dst->type & OT_REGTYPE) != (OT_MMXREG & ~OT_REGALL)) {
+		return -1;
+	}
+	ut8 opimm = 0x71;
+	ut8 opreg = 0;
+	int ext = -1;
+	const char *suffix = op->mnemonic + 2;
+	if (!strcmp (suffix, "llw")) {
+		ext = 6; opreg = 0xf1;
+	} else if (!strcmp (suffix, "lld")) {
+		opimm = 0x72; ext = 6; opreg = 0xf2;
+	} else if (!strcmp (suffix, "llq")) {
+		opimm = 0x73; ext = 6; opreg = 0xf3;
+	} else if (!strcmp (suffix, "rlw")) {
+		ext = 2; opreg = 0xd1;
+	} else if (!strcmp (suffix, "rld")) {
+		opimm = 0x72; ext = 2; opreg = 0xd2;
+	} else if (!strcmp (suffix, "rlq")) {
+		opimm = 0x73; ext = 2; opreg = 0xd3;
+	} else if (!strcmp (suffix, "raw")) {
+		ext = 4; opreg = 0xe1;
+	} else if (!strcmp (suffix, "rad")) {
+		opimm = 0x72; ext = 4; opreg = 0xe2;
+	} else if (!strcmp (suffix, "lldq")) {
+		opimm = 0x73; ext = 7;
+	} else if (!strcmp (suffix, "rldq")) {
+		opimm = 0x73; ext = 3;
+	}
+	if (ext == -1) {
+		return -1;
+	}
+	int l = 0;
+	if (src->type & OT_CONSTANT) {
+		const st64 count = (st64)src->immediate * src->sign;
+		// the pslldq/psrldq byte shifts only exist for xmm registers
+		if (count < 0 || count > 255 || (!opreg && !xmm)) {
+			return -1;
+		}
+		if (xmm) {
+			data[l++] = 0x66;
+		}
+		data[l++] = 0x0f;
+		data[l++] = opimm;
+		data[l++] = 0xc0 | (ext << 3) | (dst->reg & 7);
+		data[l++] = (ut8)count;
+		return l;
+	}
+	if (!opreg || src->extended) {
+		return -1;
+	}
+	ut8 modrm[16];
+	ut8 rex = 0;
+	int n = 1;
+	if (src->type & OT_MEMORY) {
+		// the memory operand must match the register width: qword for mm, xmmword for xmm
+		const ut32 size = src->dest_size & ALL_SIZE;
+		if (size && size != (xmm? OT_OWORD: OT_QWORD)) {
+			return -1;
+		}
+		if (a->config->bits == 16) {
+			return -1; // encode_mem only builds 32-bit addressing
+		}
+		if (a->config->bits == 32 && src->regs[0] == X86R_UNDEFINED && src->regs[1] == X86R_UNDEFINED) {
+			// [disp32] without a SIB byte, which 64-bit mode reads as rip-relative
+			modrm[0] = ((dst->reg & 7) << 3) | 5;
+			r_write_le32 (modrm + 1, (ut32)(src->offset * src->offset_sign));
+			n = 5;
+		} else {
+			n = encode_mem (modrm, dst->reg & 7, src, &rex);
+			if (n < 0) {
+				return -1;
+			}
+		}
+	} else {
+		if ((src->type & OT_REGTYPE) != (dst->type & OT_REGTYPE)) {
+			return -1;
+		}
+		modrm[0] = 0xc0 | ((dst->reg & 7) << 3) | (src->reg & 7);
+	}
+	if (rex) {
+		if (a->config->bits != 64) {
+			return -1;
+		}
+		data[l++] = 0x40 | rex;
+	}
+	if (xmm) {
+		data[l++] = 0x66;
+	}
+	data[l++] = 0x0f;
+	data[l++] = opreg;
+	memcpy (data + l, modrm, n);
+	l += n;
+	return l;
+}
+
 static int opprefetch(RArchSession *a, ut8 *data, const Opcode *op) {
 	const Operand *src = &op->operands[0];
 	if (op->operands_count != 1 || !(src->type & OT_MEMORY)
@@ -6795,6 +6903,16 @@ static const LookupTable oplookup[] = {
 	{ "prefetcht0", 0, &opprefetch, 0},
 	{ "prefetcht1", 0, &opprefetch, 0},
 	{ "prefetcht2", 0, &opprefetch, 0},
+	{ "pslld", 0, &oppshift, 0},
+	{ "pslldq", 0, &oppshift, 0},
+	{ "psllq", 0, &oppshift, 0},
+	{ "psllw", 0, &oppshift, 0},
+	{ "psrad", 0, &oppshift, 0},
+	{ "psraw", 0, &oppshift, 0},
+	{ "psrld", 0, &oppshift, 0},
+	{ "psrldq", 0, &oppshift, 0},
+	{ "psrlq", 0, &oppshift, 0},
+	{ "psrlw", 0, &oppshift, 0},
 	{ "push", 0, &oppush, 0},
 	{ "pusha", 1, NULL, 0x60, 1},
 	{ "pushad", 1, NULL, 0x60, 1},

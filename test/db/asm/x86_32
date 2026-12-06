@@ -1717,40 +1717,40 @@ aB "pshufw mm0, qword [eax], 0" 0f700000
 aB "psignb xmm0, xmm0" 660f3808c0
 aB "psignd xmm0, xmm0" 660f380ac0
 aB "psignw xmm0, xmm0" 660f3809c0
-aB "pslld mm0, 0" 0f72f000
-aB "pslld mm0, qword [eax]" 0ff200
-aB "pslldq xmm0, 0" 660f73f800
-aB "pslld xmm0, 0" 660f72f000
-aB "pslld xmm0, xmmword [eax]" 660ff200
-aB "psllq mm0, 0" 0f73f000
-aB "psllq mm0, qword [eax]" 0ff300
-aB "psllq xmm0, 0" 660f73f000
-aB "psllq xmm0, xmmword [eax]" 660ff300
-aB "psllw mm0, 0" 0f71f000
-aB "psllw mm0, qword [eax]" 0ff100
-aB "psllw xmm0, 0" 660f71f000
-aB "psllw xmm0, xmmword [eax]" 660ff100
-aB "psrad mm0, 0" 0f72e000
-aB "psrad mm0, qword [eax]" 0fe200
-aB "psrad xmm0, 0" 660f72e000
-aB "psrad xmm0, xmmword [eax]" 660fe200
-aB "psraw mm0, 0" 0f71e000
-aB "psraw mm0, qword [eax]" 0fe100
-aB "psraw xmm0, 0" 660f71e000
-aB "psraw xmm0, xmmword [eax]" 660fe100
-aB "psrld mm0, 0" 0f72d000
-aB "psrld mm0, qword [eax]" 0fd200
-aB "psrldq xmm0, 0" 660f73d800
-aB "psrld xmm0, 0" 660f72d000
-aB "psrld xmm0, xmmword [eax]" 660fd200
-aB "psrlq mm0, 0" 0f73d000
-aB "psrlq mm0, qword [eax]" 0fd300
-aB "psrlq xmm0, 0" 660f73d000
-aB "psrlq xmm0, xmmword [eax]" 660fd300
-aB "psrlw mm0, 0" 0f71d000
-aB "psrlw mm0, qword [eax]" 0fd100
-aB "psrlw xmm0, 0" 660f71d000
-aB "psrlw xmm0, xmmword [eax]" 660fd100
+a "pslld mm0, 0" 0f72f000
+a "pslld mm0, qword [eax]" 0ff200
+a "pslldq xmm0, 0" 660f73f800
+a "pslld xmm0, 0" 660f72f000
+a "pslld xmm0, xmmword [eax]" 660ff200
+a "psllq mm0, 0" 0f73f000
+a "psllq mm0, qword [eax]" 0ff300
+a "psllq xmm0, 0" 660f73f000
+a "psllq xmm0, xmmword [eax]" 660ff300
+a "psllw mm0, 0" 0f71f000
+a "psllw mm0, qword [eax]" 0ff100
+a "psllw xmm0, 0" 660f71f000
+a "psllw xmm0, xmmword [eax]" 660ff100
+a "psrad mm0, 0" 0f72e000
+a "psrad mm0, qword [eax]" 0fe200
+a "psrad xmm0, 0" 660f72e000
+a "psrad xmm0, xmmword [eax]" 660fe200
+a "psraw mm0, 0" 0f71e000
+a "psraw mm0, qword [eax]" 0fe100
+a "psraw xmm0, 0" 660f71e000
+a "psraw xmm0, xmmword [eax]" 660fe100
+a "psrld mm0, 0" 0f72d000
+a "psrld mm0, qword [eax]" 0fd200
+a "psrldq xmm0, 0" 660f73d800
+a "psrld xmm0, 0" 660f72d000
+a "psrld xmm0, xmmword [eax]" 660fd200
+a "psrlq mm0, 0" 0f73d000
+a "psrlq mm0, qword [eax]" 0fd300
+a "psrlq xmm0, 0" 660f73d000
+a "psrlq xmm0, xmmword [eax]" 660fd300
+a "psrlw mm0, 0" 0f71d000
+a "psrlw mm0, qword [eax]" 0fd100
+a "psrlw xmm0, 0" 660f71d000
+a "psrlw xmm0, xmmword [eax]" 660fd100
 aB "psubb mm0, qword [eax]" 0ff800
 aB "psubb xmm0, xmmword [eax]" 660ff800
 aB "psubd mm0, qword [eax]" 0ffa00
