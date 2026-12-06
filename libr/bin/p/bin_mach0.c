@@ -159,6 +159,10 @@ static void process_constructors(RBinFile *bf, RList *ret, int bits, int limit) 
 			if (sec->flags == S_ZEROFILL || sec->size == 0 || sec->size > ST32_MAX) {
 				continue;
 			}
+			const ut64 bufsz = r_buf_size (bf->buf);
+			if (sec->offset > bufsz || sec->size > bufsz - sec->offset) {
+				continue;
+			}
 			int ss = sec->size;
 			ut8 *buf = calloc (ss, 1);
 			if (!buf) {
