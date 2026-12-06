@@ -5,20 +5,20 @@ WRAP_wrap_git_revision:=882b5696c0340865db22b8b730cde5b0809a9bf6
 WRAP_wrap_git_directory:=sdb
 WRAP_wrap_git_depth:=1
 WRAP_wrap_git_patch_directory:=sdb
-WRAP_wrap_git_diff_files:=sdb/fix-query-ns-dump.patch
+WRAP_wrap_git_diff_files:=sdb/fix-query-ns-dump.patch,sdb/fix-dump-max-key.patch
 
 .PHONY: sdb sdb_clean sdb_all
 
 sdb:
-	if [ ! -d "sdb" ] || ! (cd "sdb" 2>/dev/null && test "$$(git rev-parse HEAD 2>/dev/null)" = "$$(git rev-parse --verify 'refs/acr-wrap/882b5696c0340865db22b8b730cde5b0809a9bf6^{commit}' 2>/dev/null || git rev-parse --verify '882b5696c0340865db22b8b730cde5b0809a9bf6^{commit}' 2>/dev/null)" && test "$$(cat .git/acr-wrap-diff-files 2>/dev/null)" = 'sdb/fix-query-ns-dump.patch'); then rm -rf "sdb"; ${MAKE} sdb_all; fi
+	if [ ! -d "sdb" ] || ! (cd "sdb" 2>/dev/null && test "$$(git rev-parse HEAD 2>/dev/null)" = "$$(git rev-parse --verify 'refs/acr-wrap/882b5696c0340865db22b8b730cde5b0809a9bf6^{commit}' 2>/dev/null || git rev-parse --verify '882b5696c0340865db22b8b730cde5b0809a9bf6^{commit}' 2>/dev/null)" && test "$$(cat .git/acr-wrap-diff-files 2>/dev/null)" = 'sdb/fix-query-ns-dump.patch,sdb/fix-dump-max-key.patch'); then rm -rf "sdb"; ${MAKE} sdb_all; fi
 
 sdb_all:
 	git clone --no-checkout --depth=1 https://github.com/radareorg/sdb.git sdb
 	cd sdb && git fetch --depth=1 origin 882b5696c0340865db22b8b730cde5b0809a9bf6:refs/acr-wrap/882b5696c0340865db22b8b730cde5b0809a9bf6
 	cd sdb && git checkout FETCH_HEAD
 	cp -rf packagefiles/sdb/* sdb
-	for a in sdb/fix-query-ns-dump.patch ; do echo "patch -d sdb -p1 < $$a" ; patch -d sdb -p1 < $$a || exit 1 ; done
-	echo 'sdb/fix-query-ns-dump.patch' > sdb/.git/acr-wrap-diff-files
+	for a in sdb/fix-query-ns-dump.patch sdb/fix-dump-max-key.patch ; do echo "patch -d sdb -p1 < $$a" ; patch -d sdb -p1 < $$a || exit 1 ; done
+	echo 'sdb/fix-query-ns-dump.patch,sdb/fix-dump-max-key.patch' > sdb/.git/acr-wrap-diff-files
 
 sdb_clean:
 	rm -rf sdb

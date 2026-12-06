@@ -377,8 +377,8 @@ out:
 }
 #undef DBL_VAL_FAIL
 
-// sdb files only load back keys up to SDB_KSZ - 2 chars
-#define ZIGN_KEY_MAXLEN (SDB_KSZ - 2)
+// sdb keys hold up to SDB_KSZ - 1 chars
+#define ZIGN_KEY_MAXLEN (SDB_KSZ - 1)
 #define ZIGN_NAME_HASHLEN 9 // ".%08x"
 
 // a name too long for the key (C++ symbols) is shortened keeping it unique with a hash, NULL if it fits
@@ -663,18 +663,23 @@ static RSignItem *sign_get_sdb_item(RAnal *a, const char *key) {
 	return NULL;
 }
 
-// the full name stays in the rawname field
+// the full name stays in the realname field
 static void item_fit_name(RSignItem *it) {
 	char *name = fit_name (it->space? it->space->name: "*", it->name);
 	if (!name) {
 		return;
 	}
-	if (!it->rawname) {
-		it->rawname = it->name;
+	if (!it->realname) {
+		it->realname = it->name;
 	} else {
 		free (it->name);
 	}
 	it->name = name;
+}
+
+// long names are shortened depending on the zignspace, so compare the full ones
+static bool same_name(RSignItem *a, RSignItem *b) {
+	return !strcmp (a->name, b->name) || (a->realname && b->realname && !strcmp (a->realname, b->realname));
 }
 
 static bool r_sign_set_item(Sdb *sdb, RSignItem *it, char *key_optional) {
@@ -1617,7 +1622,7 @@ R_API char *r_sign_diff_by_name(RAnal *a, RSignOptions *options, const char *oth
 			continue;
 		}
 		r_list_foreach (lb, itr2, si2) {
-			if (strcmp (si->name, si2->name)) {
+			if (!same_name (si, si2)) {
 				continue;
 			}
 			// TODO: add config variable for threshold

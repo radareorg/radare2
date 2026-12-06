@@ -4,4 +4,4 @@ revision = 882b5696c0340865db22b8b730cde5b0809a9bf6
 directory = sdb
 depth = 1
 patch_directory = sdb
-diff_files = sdb/fix-query-ns-dump.patch
+diff_files = sdb/fix-query-ns-dump.patch, sdb/fix-dump-max-key.patch
