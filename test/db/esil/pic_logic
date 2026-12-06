@@ -1,0 +1,30 @@
+NAME=pic midrange logic ops keep c and dc
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=pic
+e asm.cpu=midrange
+e asm.bits=8
+aei
+aeim
+wx 0039 @ 0
+aer pc=0
+aer wreg=0xf0
+aer status=0x03
+aes
+?v wreg
+?v status
+wx 0038 @ 2
+aer pc=2
+aer wreg=0
+aer status=0x03
+aes
+?v wreg
+?v status
+EOF
+EXPECT=<<EOF
+0x0
+0x7
+0x0
+0x7
+EOF
+RUN

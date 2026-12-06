@@ -42,6 +42,20 @@ typedef struct _pic_midrange_op_anal_info {
 	"7,$c,c,:=,"			\
 	"4,$c,dc,:=,"
 
+#define PIC_MIDRANGE_ESIL_UPDATE_Z "$z,z,:=,"
+
+#define PIC_MIDRANGE_ESIL_LW_LOGIC(O)				\
+	"0x%x,wreg," #O "=," PIC_MIDRANGE_ESIL_UPDATE_Z
+
+#define PIC_MIDRANGE_ESIL_FWF_LOGIC(O)			\
+	"wreg," PIC_MIDRANGE_ESIL_BSR_ADDR "," #O	\
+	"=[1]," PIC_MIDRANGE_ESIL_UPDATE_Z
+
+#define PIC_MIDRANGE_ESIL_WWF_LOGIC(O)			\
+	PIC_MIDRANGE_ESIL_BSR_ADDR			\
+	",[1],"						\
+	"wreg," #O "=," PIC_MIDRANGE_ESIL_UPDATE_Z
+
 #define PIC_MIDRANGE_ESIL_LW_OP(O)				\
 	"0x%x,wreg," #O "=," PIC_MIDRANGE_ESIL_UPDATE_FLAGS
 
@@ -227,27 +241,27 @@ INST_HANDLER (DECF) {
 INST_HANDLER (IORWF) {
 	op->type = R_ANAL_OP_TYPE_OR;
 	if (args->d) {
-		ef (PIC_MIDRANGE_ESIL_FWF_OP (|), args->f);
+		ef (PIC_MIDRANGE_ESIL_FWF_LOGIC (|), args->f);
 	} else {
-		ef (PIC_MIDRANGE_ESIL_WWF_OP (|), args->f);
+		ef (PIC_MIDRANGE_ESIL_WWF_LOGIC (|), args->f);
 	}
 }
 
 INST_HANDLER (ANDWF) {
 	op->type = R_ANAL_OP_TYPE_AND;
 	if (args->d) {
-		ef (PIC_MIDRANGE_ESIL_FWF_OP (&), args->f);
+		ef (PIC_MIDRANGE_ESIL_FWF_LOGIC (&), args->f);
 	} else {
-		ef (PIC_MIDRANGE_ESIL_WWF_OP (&), args->f);
+		ef (PIC_MIDRANGE_ESIL_WWF_LOGIC (&), args->f);
 	}
 }
 
 INST_HANDLER (XORWF) {
 	op->type = R_ANAL_OP_TYPE_XOR;
 	if (args->d) {
-		ef (PIC_MIDRANGE_ESIL_FWF_OP (^), args->f);
+		ef (PIC_MIDRANGE_ESIL_FWF_LOGIC (^), args->f);
 	} else {
-		ef (PIC_MIDRANGE_ESIL_WWF_OP (^), args->f);
+		ef (PIC_MIDRANGE_ESIL_WWF_LOGIC (^), args->f);
 	}
 }
 
@@ -272,17 +286,17 @@ INST_HANDLER (ADDLW) {
 
 INST_HANDLER (IORLW) {
 	op->type = R_ANAL_OP_TYPE_OR;
-	ef (PIC_MIDRANGE_ESIL_LW_OP (|), args->k);
+	ef (PIC_MIDRANGE_ESIL_LW_LOGIC (|), args->k);
 }
 
 INST_HANDLER (ANDLW) {
 	op->type = R_ANAL_OP_TYPE_AND;
-	ef (PIC_MIDRANGE_ESIL_LW_OP (&), args->k);
+	ef (PIC_MIDRANGE_ESIL_LW_LOGIC (&), args->k);
 }
 
 INST_HANDLER (XORLW) {
 	op->type = R_ANAL_OP_TYPE_XOR;
-	ef (PIC_MIDRANGE_ESIL_LW_OP (^), args->k);
+	ef (PIC_MIDRANGE_ESIL_LW_LOGIC (^), args->k);
 }
 
 INST_HANDLER (MOVLW) {
