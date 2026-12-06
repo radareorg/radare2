@@ -11,3 +11,5 @@ ad "tjnz 0x7fc, 0x4" e83ffe01
 ad "if_z_or_nc tjz 0x4, #3" ec6c0203
 ad "tjnz 0x4, #511 wr" e8fc03ff
 d "nop" 5c4001ff
+d "if_a waitpeq 0xd4, #490" f1446bea
+d "if_b waitpne 0x6ac, #52" f7f35634
