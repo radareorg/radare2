@@ -8938,10 +8938,11 @@ static void aea_stats_init(AeaStats *stats) {
 }
 
 static void aea_stats_fini(AeaStats *stats) {
-	R_FREE (stats->regs);
-	R_FREE (stats->regread);
-	R_FREE (stats->regwrite);
-	R_FREE (stats->inputregs);
+	r_list_free (stats->regs);
+	r_list_free (stats->regread);
+	r_list_free (stats->regwrite);
+	r_list_free (stats->regvalues);
+	r_list_free (stats->inputregs);
 }
 
 static bool contains(RList *list, const char *name) {
@@ -9133,13 +9134,14 @@ static bool cmd_aea_stuff(RCore* core, int mode, ut64 addr, int length, const ch
 	const bool cfg_r2wars = r_config_get_b (core->config, "cfg.r2wars");
 	REsil *esil = esil_new_setup (core);
 	if (!esil) {
+		r_reg_arena_pop (core->anal->reg);
 		free (buf);
 		aea_stats_fini (&stats);
 		return false;
 	}
 
-	mymemxsr = r_list_new ();
-	mymemxsw = r_list_new ();
+	mymemxsr = r_list_newf (free);
+	mymemxsw = r_list_newf (free);
 	esil->user = &stats;
 	esil->cb.hook_reg_write = myregwrite;
 	esil->cb.hook_reg_read = myregread;
@@ -9163,20 +9165,15 @@ static bool cmd_aea_stuff(RCore* core, int mode, ut64 addr, int length, const ch
 			esilstr = esilexpr;
 		} else {
 			len = r_anal_op (core->anal, &aop, addr + ptr, buf + ptr, buf_sz - ptr, opmask);
+			if (len < 1) {
+				r_anal_op_fini (&aop);
+				len = R_MAX (1, minopsz);
+				R_LOG_DEBUG ("Skip invalid instruction");
+				continue;
+			}
 			esilstr = R_STRBUF_SAFEGET (&aop.esil);
 		}
-		if (len < 1) {
-			len += minopsz;
-			R_LOG_DEBUG ("Skip invalid instruction");
-			continue;
-		}
 		if (R_STR_ISNOTEMPTY (esilstr)) {
-			if (len < 1) {
-				R_LOG_ERROR ("Invalid 0x%08"PFMT64x" instruction %02x %02x",
-					addr + ptr, buf[ptr], buf[ptr + 1]);
-				r_anal_op_fini (&aop);
-				break;
-			}
 			const char *rep_goto = (cfg_r2wars && (aop.prefix & R_ANAL_OP_PREFIX_REP))
 				? strstr (esilstr, ",0,GOTO"): NULL;
 			char *rep_esil = rep_goto? r_str_ndup (esilstr, rep_goto - esilstr): NULL;
@@ -9306,7 +9303,7 @@ static bool cmd_aea_stuff(RCore* core, int mode, ut64 addr, int length, const ch
 	mymemxsw = NULL;
 	aea_stats_fini (&stats);
 	free (buf);
-	R_FREE (regnow);
+	r_list_free (regnow);
 	return true;
 }
 
@@ -10162,6 +10159,7 @@ static void cmd_aea(RCore *core, const char *input, bool maxbytes) {
 		return;
 	}
 	ut64 newPC = core->addr + op->size;
+	r_anal_op_free (op);
 	r_reg_setv (reg, "PC", newPC);
 	switch (input[1]) {
 	case '?': // "aea?"
