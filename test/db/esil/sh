@@ -70,6 +70,21 @@ wx 0x323E
 aes
 dr? r2
 dr? sr
+
+aeip
+dr r2=5
+dr sr=0x81
+wx 0x322e
+aes
+dr? r2
+dr? sr
+
+aeip
+dr r2=0x80000000
+dr sr=0x80
+aes
+dr? r2
+dr? sr
 EOF
 EXPECT=<<EOF
 0x000000f7
@@ -79,6 +94,10 @@ EXPECT=<<EOF
 0x00000001
 0x00000000
 0x00000001
+0x0000000b
+0x00000080
+0x00000000
+0x00000081
 EOF
 RUN
 
@@ -1349,11 +1368,23 @@ aes
 dr? mach
 dr? macl
 dr? r1
+dr? r2
+wx 011f @ 2
+wx 0000000200000003 @ 0x108
+dr r1=0x108
+dr macl=0
+dr mach=0
+aes
+dr? macl
+dr? r1
 EOF
 EXPECT=<<EOF
 0x00000000
 0x00000004
 0x00000104
+0x00000114
+0x00000006
+0x00000110
 EOF
 RUN
 
@@ -1423,11 +1454,23 @@ aes
 dr? mach
 dr? macl
 dr? r1
+dr? r2
+wx 411f @ 2
+wx 00020003 @ 0x108
+dr r1=0x108
+dr macl=0
+dr mach=0
+aes
+dr? macl
+dr? r1
 EOF
 EXPECT=<<EOF
 0x00000000
 0x00000002
 0x00000102
+0x00000112
+0x00000006
+0x0000010c
 EOF
 RUN
 
@@ -1510,5 +1553,36 @@ EOF
 EXPECT=<<EOF
 0x00000002
 0x00000000
+EOF
+RUN
+
+NAME=MOV with post-increment handles aliased and distinct registers
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 6334633563366344
+wx 7f00ff800102030480 @ 0x108
+dr r3=0x108
+aes
+dr? r3
+dr r3=0x10a
+aes
+dr? r3
+dr r3=0x10c
+aes
+dr? r3
+dr r4=0x110
+aes
+dr? r3
+dr? r4
+EOF
+EXPECT=<<EOF
+0x0000007f
+0xffffff80
+0x01020304
+0xffffff80
+0x00000111
 EOF
 RUN
