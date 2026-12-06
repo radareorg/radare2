@@ -4541,6 +4541,19 @@ static bool cmd_subst_parse_dot_grep(const char *cmd) {
 	}
 }
 
+static void remove_command_temp_file(const char *path) {
+	// Clean up even if the command enabled the sandbox.
+#if R2__WINDOWS__
+	wchar_t *wpath = r_utf8_to_utf16 (path);
+	if (wpath) {
+		_wremove (wpath);
+	}
+	free (wpath);
+#else
+	remove (path);
+#endif
+}
+
 static int r_core_cmd_subst_i(RCore *core, RCmdContext *context, char *cmd, char *colon, bool *tmpseek) {
 	RCons *cons = context->cons;
 	R_CRITICAL_ENTER (core);
@@ -5064,20 +5077,38 @@ repeat:;
 		if (*str == '$' && !str[1]) {
 			R_LOG_ERROR ("No alias name given");
 		} else if (*str == '$') {
-			// pipe to alias variable
-			// register output of command as an alias
 			r_config_set_i (core->config, "scr.color", COLOR_MODE_DISABLED);
-			RBuffer *cmd_out = r_core_cmd_tobuf (core, cmd);
-			if (cmd_out) {
-				int alias_len;
-				ut8 *alias_data = r_buf_read_all (cmd_out, &alias_len);
-				const char *arg = r_str_trim_head_ro (str + 1);
-				if (!r_cmd_alias_set_raw (core->rcmd, arg, alias_data, alias_len, appendResult)) {
+			const char *arg = r_str_trim_head_ro (str + 1);
+			RBuffer *out = NULL;
+			if (fdn == 1) {
+				out = r_core_cmd_tobuf (core, cmd);
+			} else if (fdn > 1) {
+				char *path = NULL;
+				int fd = r_file_mkstemp ("cmdfd", &path);
+				if (fd == -1) {
+					R_LOG_ERROR ("Cannot create temporary file for alias '$%s'", arg);
+				} else {
+					close (fd);
+					if (r_cons_pipe_open (cons, path, fdn, false) != -1) {
+						r_core_cmd_subst (core, context, cmd);
+						r_cons_flush (cons);
+						r_cons_pipe_close_all (cons);
+						out = r_buf_new_from_file (path);
+						if (!out) {
+							R_LOG_INFO ("Cannot read output for alias '$%s'", arg);
+						}
+					}
+					remove_command_temp_file (path);
+					free (path);
+				}
+			}
+			if (out) {
+				ut64 size = 0;
+				const ut8 *bytes = r_buf_data (out, &size);
+				if (size > ST32_MAX || !r_cmd_alias_set_raw (core->rcmd, arg, bytes, (int)size, appendResult)) {
 					R_LOG_INFO ("Cannot write to alias '$%s'", arg);
 				}
-				ret = 0;
-				r_unref (cmd_out);
-				free (alias_data);
+				r_unref (out);
 			}
 		} else if (fdn > 0) {
 			// pipe to file (or append)
@@ -7089,16 +7120,7 @@ R_API char *r_core_cmd_str_pipe(RCore *core, const char *cmd) {
 	if (!out) {
 		R_LOG_ERROR ("Cannot capture command output from %s", tmp);
 	}
-	// Clean up our temporary file even if the command enabled the sandbox.
-#if R2__WINDOWS__
-	wchar_t *wtmp = r_utf8_to_utf16 (tmp);
-	if (wtmp) {
-		_wremove (wtmp);
-	}
-	free (wtmp);
-#else
-	remove (tmp);
-#endif
+	remove_command_temp_file (tmp);
 	free (tmp);
 	return out;
 }

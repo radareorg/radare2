@@ -37,3 +37,18 @@ Hello
 World
 EOF
 RUN
+
+NAME="stderr redirect to $alias (r2#22650)"
+FILE=malloc://512
+CMDS=<<EOF
+?ee errline 2> $err
+cat $err
+?ee more 2>> $err
+cat $err
+EOF
+EXPECT=<<EOF
+errline
+errlinemore
+EOF
+EXPECT_ERR=
+RUN
