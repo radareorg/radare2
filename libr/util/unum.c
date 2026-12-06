@@ -140,10 +140,15 @@ R_API void r_num_free(RNum *num) {
  * On success, returns a pointer to buf. It returns NULL if
  * insufficient memory was available.
  */
+// "\0KMGTPE" packed into an immediate, so no array is emitted
+static inline char unit_char(unsigned i) {
+	return (char)(0x00455054474D4B00ull >> (8 * i));
+}
+
 R_API char *r_num_units(char *buf, size_t len, ut64 num) {
-	static const char units[] = { '\0', 'K', 'M', 'G', 'T', 'P', 'E' };
 	const char *fmt_str;
-	size_t ui = 0;
+	ut64 div = 1;
+	unsigned ui = 0;
 	if (!buf) {
 		len = 64;
 		buf = malloc (len);
@@ -151,14 +156,25 @@ R_API char *r_num_units(char *buf, size_t len, ut64 num) {
 			return NULL;
 		}
 	}
+	if (num >= EB) {
+		ui = 6; div = EB;
+	} else if (num >= PB) {
+		ui = 5; div = PB;
+	} else if (num >= TB) {
+		ui = 4; div = TB;
+	} else if (num >= GB) {
+		ui = 3; div = GB;
+	} else if (num >= MB) {
+		ui = 2; div = MB;
+	} else if (num >= KB) {
+		ui = 1; div = KB;
+	}
 	R_LDBL fnum = (R_LDBL)num;
-	while (ui + 1 < R_ARRAY_SIZE (units) && fnum >= KB) {
-		fnum /= KB;
-		ui++;
+	if (div > 1) {
+		fnum /= div;
 	}
 	// a size that rounds up to "1024.0" belongs to the next unit
-	const ut64 tenths = (ut64)((fnum * 10) + 0.5);
-	if (ui + 1 < R_ARRAY_SIZE (units) && tenths >= KB * 10) {
+	if (ui < 6 && (ut64)((fnum * 10) + 0.5) >= KB * 10) {
 		fnum /= KB;
 		ui++;
 	}
@@ -169,7 +185,7 @@ R_API char *r_num_units(char *buf, size_t len, ut64 num) {
 	fmt_str = (dnum == (double)(ut64)dnum)
 		? "%.0" LDBLFMT "%c"
 		: "%.1" LDBLFMT "%c";
-	snprintf (buf, len, fmt_str, fnum, units[ui]);
+	snprintf (buf, len, fmt_str, fnum, unit_char (ui));
 	return buf;
 }
 
