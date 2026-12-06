@@ -8,12 +8,6 @@
 
 #define KSZ 256
 
-static bool is_type_kind(const char *value) {
-	return !strcmp (value, "type") || !strcmp (value, "struct")
-			|| !strcmp (value, "union") || !strcmp (value, "enum")
-			|| !strcmp (value, "typedef") || !strcmp (value, "func");
-}
-
 static char *get_type_data(Sdb *sdb_types, const char *type, const char *sname) {
 	const char *value = sdb_const_getf (sdb_types, NULL, "%s.%s", type, sname);
 	return value? strdup (value): NULL;
@@ -282,45 +276,81 @@ R_API void r_anal_remove_parsed_type(RAnal *anal, const char *name) {
 	r_type_del (TDB, name);
 }
 
-// RENAME TO r_anal_types_save(); // parses the string and imports the types
-R_API void r_anal_save_parsed_type(RAnal *anal, const char *parsed) {
-	R_RETURN_IF_FAIL (anal && parsed);
-	r_anal_types_prepare (anal);
+typedef struct {
+	const char *key;
+	const char *value;
+	bool append;
+	bool definition;
+} ParsedTypeRow;
 
-	char *data = strdup (parsed);
-	size_t count;
-	size_t *lines = r_str_split_lines (data, &count);
-	if (!lines) {
-		free (data);
-		return;
+R_VEC_TYPE (RVecParsedTypeRow, ParsedTypeRow);
+
+R_IPI bool r_anal_types_save(RAnal *anal, R_OWNED char *data) {
+	if (!data) {
+		return false;
 	}
-	// A definition may list its metadata before its primary key.
-	size_t i;
-	for (i = 0; i < count; i++) {
-		char *key = data + lines[i];
-		char *eq = strchr (key, '=');
-		if (eq && eq != key && *key != '[' && is_type_kind (eq + 1)) {
-			*eq = 0;
-			r_anal_remove_parsed_type (anal, key);
-			*eq = '=';
-		}
-	}
-	for (i = 0; i < count; i++) {
-		char *key = data + lines[i];
-		char *eq = strchr (key, '=');
-		if (!eq || eq == key) {
+	RVecParsedTypeRow rows = {0};
+	char *line = data;
+	while (line && *line) {
+		char *eq = line + strcspn (line, "=\r\n");
+		if (*eq != '=') {
+			line = strchr (eq, '\n');
+			line = line? line + 1: NULL;
 			continue;
 		}
 		*eq = 0;
-		if (r_str_startswith (key, "[+]")) {
-			// The TCC parser emits one array item per field or enum member.
-			sdb_array_add (anal->sdb_types, key + 3, eq + 1, 0);
-		} else {
-			sdb_set (anal->sdb_types, key, eq + 1, 0);
+		const bool append = *line == '[' && r_str_startswith (line, "[+]");
+		const char *key = line + (append? 3: 0);
+		char *value = eq + 1;
+		char *end = strchr (value, '\n');
+		line = end? end + 1: NULL;
+		if (!end) {
+			end = value + strlen (value);
+		} else if (end > value && end[-1] == '\r') {
+			end--;
+		}
+		*end = 0;
+		const size_t len = end - value;
+		if (!*key || *key == '[' || eq - key >= SDB_KSZ || len >= SDB_VSZ) {
+			continue;
+		}
+		ParsedTypeRow *row = RVecParsedTypeRow_emplace_back (&rows);
+		if (!row) {
+			RVecParsedTypeRow_fini (&rows);
+			free (data);
+			return false;
+		}
+		row->key = key;
+		row->value = value;
+		row->append = append;
+		row->definition = !append && len >= 4 && len <= 7
+			&& R_STR_CMP_ANY (value, "type", "struct", "union", "enum", "typedef", "func");
+	}
+	r_anal_types_prepare (anal);
+	// A definition may list its metadata before its primary key.
+	const ParsedTypeRow *row;
+	R_VEC_FOREACH (&rows, row) {
+		if (row->definition) {
+			r_anal_remove_parsed_type (anal, row->key);
 		}
 	}
-	free (lines);
+	Sdb *types = anal->sdb_types;
+	R_VEC_FOREACH (&rows, row) {
+		if (row->append) {
+			// The TCC parser emits one array item per field or enum member.
+			sdb_array_add (types, row->key, row->value, 0);
+		} else {
+			sdb_set (types, row->key, row->value, 0);
+		}
+	}
+	RVecParsedTypeRow_fini (&rows);
 	free (data);
+	return true;
+}
+
+R_API void r_anal_save_parsed_type(RAnal *anal, const char *parsed) {
+	R_RETURN_IF_FAIL (anal && parsed);
+	r_anal_types_save (anal, strdup (parsed));
 }
 
 R_API bool r_anal_import_c_decls(RAnal *anal, const char *decls, char **errmsg) {
@@ -336,17 +366,12 @@ R_API bool r_anal_import_c_decls(RAnal *anal, const char *decls, char **errmsg) 
 		return false;
 	}
 	char *error_msg = NULL;
-	char *out = r_anal_cparse (anal, decls, &error_msg);
-	if (out) {
-		r_anal_save_parsed_type (anal, out);
-	}
+	const bool success = r_anal_types_save (anal, r_anal_cparse (anal, decls, &error_msg));
 	if (errmsg) {
 		*errmsg = error_msg;
 	} else {
 		free (error_msg);
 	}
-	bool success = out != NULL;
-	free (out);
 	return success;
 }
 

@@ -742,6 +742,35 @@ static bool test_anal_cparse_multiline_attribute(void) {
 	mu_end;
 }
 
+static bool test_anal_save_parsed_type_rows(void) {
+	RAnal *anal = r_anal_new ();
+	mu_assert_true (r_anal_import_c_decls (anal, "struct Rows { int old; }; typedef int Alias;", NULL),
+		"seed existing definitions");
+	r_anal_save_parsed_type (anal,
+		"[+]struct.Rows=first\r\n"
+		"[+]struct.Rows=second\r\n"
+		"[+]struct.Rows=first\r\n"
+		"[+]struct.Rows=third\r\n"
+		"struct.Rows.first=char,0,0\r\n"
+		"=discard\r\n"
+		"[+]=discard\r\n"
+		"[0]struct.Rows=discard\r\n"
+		"ignored row\r\n"
+		"Rows=struct\r\n"
+		"Alias=typedef-like\r\n"
+		"struct.Rows.@.note=left;right=value");
+	Sdb *types = anal->sdb_types;
+	mu_assert_streq (sdb_const_get (types, "Rows", 0), "struct", "strip CRLF from the kind");
+	mu_assert_streq (sdb_const_get (types, "struct.Rows", 0), "first,second,third", "append unique TCC fields in order");
+	mu_assert_streq (sdb_const_get (types, "struct.Rows.first", 0), "char,0,0", "metadata may precede its definition");
+	mu_assert_null (sdb_const_get (types, "struct.Rows.old", 0), "discard old fields before applying rows");
+	mu_assert_null (sdb_const_get (types, "[0]struct.Rows", 0), "skip unsupported array operations");
+	mu_assert_streq (sdb_const_get (types, "typedef.Alias", 0), "int", "a kind prefix does not erase metadata");
+	mu_assert_streq (sdb_const_get (types, "struct.Rows.@.note", 0), "left;right=value", "preserve the last row verbatim");
+	r_anal_free (anal);
+	mu_end;
+}
+
 static bool test_anal_cparse_multiline_fnptr(void) {
 	RAnal *anal = r_anal_new ();
 	char *error = NULL;
@@ -932,6 +961,7 @@ int all_tests(void) {
 	mu_run_test (test_anal_save_base_type_union_redefine);
 	mu_run_test (test_anal_base_type_to_kv);
 	mu_run_test (test_anal_cparse_multiline_attribute);
+	mu_run_test (test_anal_save_parsed_type_rows);
 	mu_run_test (test_anal_cparse_multiline_fnptr);
 	mu_run_test (test_anal_cparse_line_comments_in_params);
 	mu_run_test (test_anal_cparse_comment_marker_in_literal);
