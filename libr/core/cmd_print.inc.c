@@ -7939,6 +7939,21 @@ beach:
 	return ret;
 }
 
+static void cmd_pa_esil(RCore *core, const ut8 *buf, int len) {
+	int printed = 0;
+	while (printed < len) {
+		RAnalOp *aop = r_anal_op_new ();
+		if (r_anal_op (core->anal, aop, core->addr, buf + printed, len - printed, R_ARCH_OP_MASK_ESIL) < 1 || aop->size < 1) {
+			R_LOG_ERROR ("Cannot decode instruction");
+			r_anal_op_free (aop);
+			break;
+		}
+		r_cons_println (core->cons, R_STRBUF_SAFEGET (&aop->esil));
+		printed += aop->size;
+		r_anal_op_free (aop);
+	}
+}
+
 static void cmd_pa(RCore *core, const char *input) {
 	const char *arg = NULL;
 	if (input[1] != '\0') {
@@ -7948,29 +7963,11 @@ static void cmd_pa(RCore *core, const char *input) {
 		if (input[2] == '?') {
 			r_cons_cmd_help_match (core->cons, help_msg_pa, "pae", 0, true);
 		} else {
-			int printed = 0;
-			int bufsz;
-			RAnalOp aop = { 0 };
 			r_asm_set_pc (core->rasm, core->addr);
 			RAsmCode *acode = r_asm_assemble (core->rasm, input + 2);
 			if (acode) {
-				bufsz = acode->len;
-				while (printed < bufsz) {
-					aop.size = 0;
-					if (r_anal_op (core->anal, &aop, core->addr, (const ut8 *)acode->bytes + printed, bufsz - printed, R_ARCH_OP_MASK_ESIL) > 0) {
-						const char *str = R_STRBUF_SAFEGET (&aop.esil);
-						r_cons_println (core->cons, str);
-					} else {
-						R_LOG_ERROR ("Cannot decode instruction");
-						break;
-					}
-					if (aop.size < 1) {
-						R_LOG_ERROR ("Cannot decode instruction");
-						break;
-					}
-					printed += aop.size;
-					r_anal_op_fini (&aop);
-				}
+				cmd_pa_esil (core, acode->bytes, acode->len);
+				r_asm_code_free (acode);
 			}
 		}
 	} else if (input[1] == 'D') { // "paD"
@@ -7985,27 +7982,11 @@ static void cmd_pa(RCore *core, const char *input) {
 			if (input[3] == '?') {
 				r_cons_cmd_help_match (core->cons, help_msg_pa, "pade", 0, true);
 			} else {
-				int printed = 0;
-				int bufsz;
-				RAnalOp aop = { 0 };
 				char *hex_arg = calloc (1, strlen (arg) + 1);
 				if (hex_arg) {
-					bufsz = r_hex_str2bin (arg + 1, (ut8 *)hex_arg);
-					while (printed < bufsz) {
-						aop.size = 0;
-						if (r_anal_op (core->anal, &aop, core->addr, (const ut8 *)hex_arg + printed, bufsz - printed, R_ARCH_OP_MASK_ESIL) > 0) {
-							const char *str = R_STRBUF_SAFEGET (&aop.esil);
-							r_cons_println (core->cons, str);
-						} else {
-							R_LOG_ERROR ("Cannot decode instruction");
-							break;
-						}
-						if (aop.size < 1) {
-							R_LOG_ERROR ("Cannot decode instruction");
-							break;
-						}
-						printed += aop.size;
-						r_anal_op_fini (&aop);
+					int bufsz = r_hex_str2bin (arg + 1, (ut8 *)hex_arg);
+					if (bufsz > 0) {
+						cmd_pa_esil (core, (const ut8 *)hex_arg, bufsz);
 					}
 					free (hex_arg);
 				}
