@@ -632,6 +632,35 @@ static ut32 getthimmed12(const char *str) {
 	}
 }
 
+// accepts only "[Rn]" or "[Rn, #0]" (exclusive loads have no offset, writeback or post-index)
+static bool exclusive_mem_operand(const char *str) {
+	const char *p = str? strchr (str, '['): NULL;
+	if (!p) {
+		return false;
+	}
+	p++;
+	const char *end = strpbrk (p, ",]");
+	if (!end) {
+		return false;
+	}
+	if (*end == ',') {
+		const char *q = r_str_trim_head_ro (end + 1);
+		while (*q == '#' || *q == '$') {
+			q++;
+		}
+		if (*q++ != '0') {
+			return false;
+		}
+		q = r_str_trim_head_ro (q);
+		if (*q != ']') {
+			return false;
+		}
+		end = q;
+	}
+	end++;
+	return !*r_str_trim_head_ro (end);
+}
+
 static char *getrange(char *s) {
 	char *p = NULL;
 	while (s && *s) {
@@ -6407,6 +6436,12 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 							ao->a[2] = "0";
 						}
 					}
+					if (!strcmp (ops[i].name, "ldrex")) {
+						if (!exclusive_mem_operand (str) || ao->a[3]) {
+							return 0;
+						}
+						ao->a[2] = NULL;
+					}
 					getrange (ao->a[0]);
 					getrange (ao->a[1]);
 					getrange (ao->a[2]);
@@ -6630,8 +6665,20 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 				bool dbl = false;
 				int vn, vd, rn;
 				st64 off = 0;
-				if (!vr || !rnstr || *rnstr != '[') {
+				if (!vr || !rnstr || *rnstr != '[' || ao->a[3]) {
 					return 0;
+				}
+				// the whole operand must be "[Rn]" or "[Rn, #imm]": no writeback, no post-index
+				if (ao->a[2]) {
+					const char *rb = strchr (ao->a[2], ']');
+					if (strchr (rnstr, ']') || !rb || *r_str_trim_head_ro (rb + 1)) {
+						return 0;
+					}
+				} else {
+					const char *rb = strchr (rnstr, ']');
+					if (!rb || strchr (rnstr, ',') || *r_str_trim_head_ro (rb + 1)) {
+						return 0;
+					}
 				}
 				if (*vr == 'd' || *vr == 'D') {
 					dbl = true;
@@ -6899,6 +6946,22 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 				}
 				ao->o |= reg << 24;
 
+				if (ao->a[2] || ao->a[3]) {
+					// only the extend ops take a rotate: "ror #0|8|16|24"
+					const char *rot = ao->a[2];
+					if (ao->a[3] || !rot || !strchr ("us", ops[i].name[0]) || !strstr (ops[i].name, "xt")) {
+						return 0;
+					}
+					rot = r_str_trim_head_ro (rot);
+					if (strncmp (rot, "ror", 3) || !isspace ((unsigned char)rot[3])) {
+						return 0;
+					}
+					st64 amount = (st64)getnum (rot + 3);
+					if (err || amount < 0 || amount > 24 || (amount & 7)) {
+						return 0;
+					}
+					ao->o |= (ut32)(amount >> 3) << 18;
+				}
 				break;
 			case TYPE_ENDIAN:
 				if (!strcmp (ao->a[0], "le")) {
