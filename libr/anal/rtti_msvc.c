@@ -845,6 +845,17 @@ static void recovery_set_base(RAnal *anal, const char *class_name, RAnalBaseClas
 	}
 }
 
+// whether the base is also reached through a fixed offset, besides a vbtable
+static bool base_has_fixed_path(RVecRecoveryBaseDescriptor *base_descs, RecoveryTypeDescriptor *td) {
+	RecoveryBaseDescriptor *base_desc;
+	R_VEC_FOREACH (base_descs, base_desc) {
+		if (base_desc->td == td && base_desc->bcd->where.pdisp == -1) {
+			return true;
+		}
+	}
+	return false;
+}
+
 static void recovery_apply_bases(RRTTIMSVCAnalContext *context, const char *class_name, RVecRecoveryBaseDescriptor *base_descs) {
 	RecoveryBaseDescriptor *base_desc;
 	R_VEC_FOREACH (base_descs, base_desc) {
@@ -876,6 +887,10 @@ static void recovery_apply_bases(RRTTIMSVCAnalContext *context, const char *clas
 		base.offset = (ut64)bcd->where.mdisp;
 		// virtual bases have a vbtable displacement and no fixed offset
 		if (bcd->where.pdisp != -1) {
+			// keep the fixed entry of a base reached both ways
+			if (base_has_fixed_path (base_descs, base_td)) {
+				continue;
+			}
 			base.is_virtual = true;
 			base.vbptr_offset = bcd->where.pdisp;
 			base.vbtable_offset = bcd->where.vdisp;

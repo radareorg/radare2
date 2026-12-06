@@ -309,6 +309,34 @@ std::basic_ostringstream_char__struct_std::char_traits_char___class_std::allocat
 EOF
 RUN
 
+NAME=avrr msvc keeps a base reached both fixed and through a vbtable
+FILE=bins/pe/msvc-mixed-vbase.exe
+CMDS=<<EOF
+aar
+avrr
+acl
+acb Mixed
+?e --
+avrr
+acb Mixed
+EOF
+EXPECT=<<EOF
+Base
+Fixed: Base
+Mixed: Fixed, Base, ViaVirtual
+ViaVirtual: virtual Base
+Mixed:
+     0 Fixed @ +0x0
+     1 Base @ +0x0
+     2 ViaVirtual @ +0xc
+--
+Mixed:
+     0 Fixed @ +0x0
+     1 Base @ +0x0
+     2 ViaVirtual @ +0xc
+EOF
+RUN
+
 NAME=avraj msvc x86
 FILE=bins/pe/cpp-msvc-x86.exe
 CMDS=<<EOF

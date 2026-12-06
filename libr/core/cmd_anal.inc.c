@@ -16717,6 +16717,16 @@ static void cmd_anal_class_method(RCore *core, const char *input) {
 	}
 }
 
+static bool acb_vbtable_offset(RCore *core, const char *str, st64 *offset) {
+	const char *err = NULL;
+	const st64 n = (st64)r_num_math_err (core->num, str, &err);
+	if (err || n < 0) {
+		return false;
+	}
+	*offset = n;
+	return true;
+}
+
 static void cmd_acb(RCore *core, const char *input) {
 	RAnalClassErr err = R_ANAL_CLASS_ERR_SUCCESS;
 	char c = input[0];
@@ -16788,8 +16798,12 @@ static void cmd_acb(RCore *core, const char *input) {
 			base.offset = args[0]? r_num_get (core->num, args[0]): 0;
 			if (nargs == 3) {
 				base.is_virtual = true;
-				base.vbptr_offset = (st64)r_num_get (core->num, args[1]);
-				base.vbtable_offset = (st64)r_num_get (core->num, args[2]);
+				if (!acb_vbtable_offset (core, args[1], &base.vbptr_offset) || !acb_vbtable_offset (core, args[2], &base.vbtable_offset)) {
+					R_LOG_ERROR ("Invalid vbptr or vbtable offset");
+					r_list_free (tokens);
+					free (cstr);
+					break;
+				}
 			}
 			r_list_free (tokens);
 		}

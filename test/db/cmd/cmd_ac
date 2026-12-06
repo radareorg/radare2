@@ -690,3 +690,21 @@ ERROR: A virtual base needs its offset, vbptr offset and vbtable offset
 ERROR: A virtual base needs its offset, vbptr offset and vbtable offset
 EOF
 RUN
+
+NAME=acb rejects invalid vbtable offsets
+FILE=-
+CMDS=<<EOF
+ac Animal
+ac Dog
+acb Dog Animal 0 0 typo
+acb Dog Animal 0 0 -0x4
+acb Dog
+EOF
+EXPECT=<<EOF
+Dog:
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid vbptr or vbtable offset
+ERROR: Invalid vbptr or vbtable offset
+EOF
+RUN
