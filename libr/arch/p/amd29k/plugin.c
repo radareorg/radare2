@@ -27,6 +27,7 @@ enum amd29k_types {
 	AMD29K_TYPE_REG,
 	AMD29K_TYPE_IMM,
 	AMD29K_TYPE_JMP,
+	AMD29K_TYPE_ABS,
 };
 
 #define CPU_ANY "*"
@@ -77,17 +78,18 @@ static void decode_ra_imm16(amd29k_instr_t *instruction, const ut8 *buffer) {
 	AMD29K_SET_INVALID (instruction, 5);
 }
 
+static void decode_branch_target(amd29k_instr_t *instruction, int operand, const ut8 *buffer) {
+	const bool absolute = AMD29K_HAS_BIT (buffer);
+	ut32 value = ((ut32)buffer[1] << 10) | ((ut32)buffer[3] << 2);
+	if (!absolute && (value & 0x20000)) {
+		value |= 0xfffc0000;
+	}
+	AMD29K_SET_VALUE (instruction, operand, value, absolute? AMD29K_TYPE_ABS: AMD29K_TYPE_JMP);
+}
+
 static void decode_ra_i16_sh2(amd29k_instr_t *instruction, const ut8 *buffer) {
-	int word = (buffer[1] << 10) + (buffer[3] << 2);
-	if (word & 0x20000) {
-		word = (int) (0xfffc0000 | word);
-	}
 	AMD29K_SET_VALUE (instruction, 0, buffer[2], AMD29K_TYPE_REG);
-	if (AMD29K_HAS_BIT (buffer)) {
-		AMD29K_SET_VALUE (instruction, 1, word, AMD29K_TYPE_IMM);
-	} else {
-		AMD29K_SET_VALUE (instruction, 1, (ut32) word, AMD29K_TYPE_JMP);
-	}
+	decode_branch_target (instruction, 1, buffer);
 	AMD29K_SET_INVALID (instruction, 2);
 	AMD29K_SET_INVALID (instruction, 3);
 	AMD29K_SET_INVALID (instruction, 4);
@@ -95,11 +97,7 @@ static void decode_ra_i16_sh2(amd29k_instr_t *instruction, const ut8 *buffer) {
 }
 
 static void decode_imm16_sh2(amd29k_instr_t *instruction, const ut8 *buffer) {
-	int word = (buffer[1] << 10) + (buffer[3] << 2);
-	if (word & 0x20000) {
-		word = (int) (0xfffc0000 | word);
-	}
-	AMD29K_SET_VALUE (instruction, 0, word, AMD29K_HAS_BIT (buffer)? AMD29K_TYPE_JMP: AMD29K_TYPE_IMM);
+	decode_branch_target (instruction, 0, buffer);
 	AMD29K_SET_INVALID (instruction, 1);
 	AMD29K_SET_INVALID (instruction, 2);
 	AMD29K_SET_INVALID (instruction, 3);
@@ -504,21 +502,16 @@ ut64 amd29k_instr_jump(ut64 address, amd29k_instr_t *instruction) {
 	if (!instruction) {
 		return UT64_MAX;
 	}
-	int t0 = AMD29K_GET_TYPE (instruction, 0);
-	int t1 = AMD29K_GET_TYPE (instruction, 1);
-	int t2 = AMD29K_GET_TYPE (instruction, 2);
-	int t3 = AMD29K_GET_TYPE (instruction, 3);
-	int t4 = AMD29K_GET_TYPE (instruction, 4);
-	int t5 = AMD29K_GET_TYPE (instruction, 5);
-
-	int v0 = AMD29K_GET_VALUE (instruction, 0);
-	int v1 = AMD29K_GET_VALUE (instruction, 1);
-	if (AMD29K_IS_1 (AMD29K_TYPE_JMP)) {
-		return address + ((int) v0);
-	} else if (AMD29K_IS_2 (AMD29K_TYPE_REG, AMD29K_TYPE_JMP)) {
-		return address + ((int) v1);
+	const int operand = AMD29K_GET_TYPE (instruction, 0) == AMD29K_TYPE_REG? 1: 0;
+	const ut32 value = AMD29K_GET_VALUE (instruction, operand);
+	switch (AMD29K_GET_TYPE (instruction, operand)) {
+	case AMD29K_TYPE_JMP:
+		return (ut32)(address + value);
+	case AMD29K_TYPE_ABS:
+		return value;
+	default:
+		return UT64_MAX;
 	}
-	return UT64_MAX;
 }
 
 void amd29k_instr_print(char *string, int string_size, ut64 address, amd29k_instr_t *instruction) {
@@ -551,8 +544,8 @@ void amd29k_instr_print(char *string, int string_size, ut64 address, amd29k_inst
 			snprintf (string, string_size, "%s -0x%x", instruction->mnemonic, v0);
 		}
 
-	} else if (AMD29K_IS_1 (AMD29K_TYPE_JMP)) {
-		ut64 ptr = address + ((int) v0);
+	} else if (AMD29K_IS_1 (AMD29K_TYPE_JMP) || AMD29K_IS_1 (AMD29K_TYPE_ABS)) {
+		const ut64 ptr = amd29k_instr_jump (address, instruction);
 		snprintf (string, string_size, "%s 0x%" PFMT64x, instruction->mnemonic, ptr);
 
 	} else if (AMD29K_IS_2 (AMD29K_TYPE_REG, AMD29K_TYPE_REG)) {
@@ -572,9 +565,9 @@ void amd29k_instr_print(char *string, int string_size, ut64 address, amd29k_inst
 				p0, AMD29K_LR (v0), v1);
 		}
 
-	} else if (AMD29K_IS_2 (AMD29K_TYPE_REG, AMD29K_TYPE_JMP)) {
+	} else if (AMD29K_IS_2 (AMD29K_TYPE_REG, AMD29K_TYPE_JMP) || AMD29K_IS_2 (AMD29K_TYPE_REG, AMD29K_TYPE_ABS)) {
 		const char *p0 = AMD29K_REGNAME (v0);
-		ut64 ptr = address + ((int) v1);
+		const ut64 ptr = amd29k_instr_jump (address, instruction);
 		snprintf (string, string_size, "%s %s%d 0x%" PFMT64x, instruction->mnemonic,
 			p0, AMD29K_LR (v0), ptr);
 
@@ -652,8 +645,6 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	op->size = 4;
 	op->eob = false;
 
-	// delayed branch is bugged as hell. disabled for now.
-
 	amd29k_instr_t instruction = {
 		0
 	};
@@ -670,13 +661,13 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = instruction.op_type;
 		switch (op->type) {
 		case R_ANAL_OP_TYPE_JMP:
-			op->jump = amd29k_instr_jump (addr, &instruction);
-			// op->delay = 1;
-			break;
 		case R_ANAL_OP_TYPE_CJMP:
+		case R_ANAL_OP_TYPE_CALL:
 			op->jump = amd29k_instr_jump (addr, &instruction);
-			op->fail = addr + 4;
-			// op->delay = 1;
+			op->delay = 1;
+			if (op->type == R_ANAL_OP_TYPE_CJMP && op->jump != UT64_MAX) {
+				op->fail = (ut32)(addr + 8);
+			}
 			break;
 		case R_ANAL_OP_TYPE_ICALL:
 			if (amd29k_instr_is_ret (&instruction)) {
