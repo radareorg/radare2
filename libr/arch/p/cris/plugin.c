@@ -112,6 +112,7 @@ static char *disassemble(RArchSession *as, RAnalOp *op, const ut8 *buf, int len)
 			break;
 		}
 	}
+	free (disasm_obj.private_data);
 	if (op->size == -1) {
 		r_strbuf_set (sb, "(data)");
 	}
