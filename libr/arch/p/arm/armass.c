@@ -46,7 +46,8 @@ enum {
 	TYPE_CLZ = 19,
 	TYPE_REV = 20,
 	TYPE_NEG = 21,
-	TYPE_MVN = 22
+	TYPE_MVN = 22,
+	TYPE_VFPLDST = 23
 };
 
 static int strcmpnull(const char *a, const char *b) {
@@ -158,6 +159,8 @@ static ArmOp ops[] = {
 	{ "revsh", 0xb00fff06, TYPE_REV},
 	{ "rev",   0x300fbf06, TYPE_REV},
 	{ "rbit",  0x300fff06, TYPE_REV},
+	{ "vldr",  0x000b900d, TYPE_VFPLDST},
+	{ "vstr",  0x000b800d, TYPE_VFPLDST},
 
 	{ "mrc", 0x1000100e, TYPE_COPROC},
 	{ "setend", 0x000001f1, TYPE_ENDIAN},
@@ -6787,6 +6790,45 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 				}
 				ao->o |= reg << 24;
 
+				break;
+			case TYPE_VFPLDST:
+				// vstr/vldr vd, [rn, #imm]: imm8 is the offset divided by 4
+				getrange (ao->a[0]);
+				getrange (ao->a[1]);
+				if (ao->a[2]) {
+					getrange (ao->a[2]);
+				}
+				if (!ao->a[0] || ao->a[0][0] != 'd' || !ao->a[0][1]) {
+					return 0;
+				}
+				reg = getnum (ao->a[0] + 1);
+				if (err || reg > 31) {
+					return 0;
+				}
+				ao->o |= ((reg & 0xf) << 20) | ((reg >> 4) << 14); // Vd and the D bit
+				reg = getreg (ao->a[1]);
+				if (reg == -1 || reg > 15) {
+					return 0;
+				}
+				ao->o |= reg << 8;
+				if (ao->a[2]) {
+					const char *offset = ao->a[2];
+					while (*offset == '#' || *offset == '$') {
+						offset++;
+					}
+					bool neg = *offset == '-';
+					if (neg) {
+						offset++;
+					}
+					ut64 imm = getnum (offset);
+					if (err || (imm & 3) || imm > 1020) {
+						return 0;
+					}
+					if (neg) { // clear the U bit and encode the magnitude
+						ao->o &= ~0x8000;
+					}
+					ao->o |= (imm >> 2) << 24;
+				}
 				break;
 			case TYPE_ENDIAN:
 				if (!strcmp (ao->a[0], "le")) {

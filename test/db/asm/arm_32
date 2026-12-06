@@ -90,7 +90,7 @@ a "svceq 0x00000000" 0000000f
 a "umlalnE r4, r5, r3, r7" 9347a510
 aB "uxtbeq r1, r0" 7010ef06
 aB "uxtheq r0, r0" 7000ff06
-aB "vstreq d0, [r0]" 000b800d
+a "vstreq d0, [r0]" 000b800d
 a "ldr r1, [r2, r3]" 031092e7
 aB "ldr r1, [r2, r3, lsl 2]" 031192e7
 aB "ldr r1, [r2, r3, lsr 5]" a31292e7
