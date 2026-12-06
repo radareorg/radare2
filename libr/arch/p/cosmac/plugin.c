@@ -18,7 +18,6 @@ struct opcode {
 	int argt;
 	const char *desc;
 	ut64 type;
-	const char *esil;
 };
 
 static const struct opcode opcodes[256] = {
@@ -39,9 +38,9 @@ static const struct opcode opcodes[256] = {
 	{ 0x0e, "ldn re", 0, NONE ,"Load D with (RE)"},
 	{ 0x0f, "ldn rf", 0, NONE ,"Load D with (RF)"},
 
-	{ 0x10, "inc r0", 0, NONE ,"Increment (R0)", R_ANAL_OP_TYPE_ADD, "1,r0,+,r0,:="},
-	{ 0x11, "inc r1", 0, NONE ,"Increment (R1)", R_ANAL_OP_TYPE_ADD, "1,r1,+,r1,:="},
-	{ 0x12, "inc r2", 0, NONE ,"Increment (R2)", R_ANAL_OP_TYPE_ADD, "1,r2,+,r2,:="},
+	{ 0x10, "inc r0", 0, NONE ,"Increment (R0)", R_ANAL_OP_TYPE_ADD},
+	{ 0x11, "inc r1", 0, NONE ,"Increment (R1)", R_ANAL_OP_TYPE_ADD},
+	{ 0x12, "inc r2", 0, NONE ,"Increment (R2)", R_ANAL_OP_TYPE_ADD},
 	{ 0x13, "inc r3", 0, NONE ,"Increment (R3)", R_ANAL_OP_TYPE_ADD},
 	{ 0x14, "inc r4", 0, NONE ,"Increment (R4)", R_ANAL_OP_TYPE_ADD},
 	{ 0x15, "inc r5", 0, NONE ,"Increment (R5)", R_ANAL_OP_TYPE_ADD},
@@ -245,22 +244,22 @@ static const struct opcode opcodes[256] = {
 	{ 0xcf, "lsdf", 0, LONGSKIP, "Long skip on DF=1", R_ANAL_OP_TYPE_CJMP},
 
 
-	{ 0xd0, "sep r0", 0, NONE, "Set P=R0 as program counter", R_ANAL_OP_TYPE_RCALL, "r0,PC,r="},
-	{ 0xd1, "sep r1", 0, NONE, "Set P=R1 as program counter", R_ANAL_OP_TYPE_RCALL, "r1,PC,r="},
-	{ 0xd2, "sep r2", 0, NONE, "Set P=R2 as program counter", R_ANAL_OP_TYPE_RCALL, "r2,PC,r="},
-	{ 0xd3, "sep r3", 0, NONE, "Set P=R3 as program counter", R_ANAL_OP_TYPE_RCALL, "r3,PC,r="},
-	{ 0xd4, "sep r4", 0, NONE, "Set P=R4 as program counter", R_ANAL_OP_TYPE_RCALL, "r4,PC,r="},
-	{ 0xd5, "sep r5", 0, NONE, "Set P=R5 as program counter", R_ANAL_OP_TYPE_RCALL, "r5,PC,r="},
-	{ 0xd6, "sep r6", 0, NONE, "Set P=R6 as program counter", R_ANAL_OP_TYPE_RCALL, "r6,PC,r="},
-	{ 0xd7, "sep r7", 0, NONE, "Set P=R7 as program counter", R_ANAL_OP_TYPE_RCALL, "r7,PC,r="},
-	{ 0xd8, "sep r8", 0, NONE, "Set P=R8 as program counter", R_ANAL_OP_TYPE_RCALL, "r8,PC,r="},
-	{ 0xd9, "sep r9", 0, NONE, "Set P=R9 as program counter", R_ANAL_OP_TYPE_RCALL, "r9,PC,r="},
-	{ 0xda, "sep ra", 0, NONE, "Set P=RA as program counter", R_ANAL_OP_TYPE_RCALL, "ra,PC,r="},
-	{ 0xdb, "sep rb", 0, NONE, "Set P=RB as program counter", R_ANAL_OP_TYPE_RCALL, "rb,PC,r="},
-	{ 0xdc, "sep rc", 0, NONE, "Set P=RC as program counter", R_ANAL_OP_TYPE_RCALL, "rc,PC,r="},
-	{ 0xdd, "sep rd", 0, NONE, "Set P=RD as program counter", R_ANAL_OP_TYPE_RCALL, "rd,PC,r="},
-	{ 0xde, "sep re", 0, NONE, "Set P=RE as program counter", R_ANAL_OP_TYPE_RCALL, "re,PC,r="},
-	{ 0xdf, "sep rf", 0, NONE, "Set P=RF as program counter", R_ANAL_OP_TYPE_RCALL, "rf,PC,r="},
+	{ 0xd0, "sep r0", 0, NONE, "Set P=R0 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd1, "sep r1", 0, NONE, "Set P=R1 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd2, "sep r2", 0, NONE, "Set P=R2 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd3, "sep r3", 0, NONE, "Set P=R3 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd4, "sep r4", 0, NONE, "Set P=R4 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd5, "sep r5", 0, NONE, "Set P=R5 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd6, "sep r6", 0, NONE, "Set P=R6 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd7, "sep r7", 0, NONE, "Set P=R7 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd8, "sep r8", 0, NONE, "Set P=R8 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd9, "sep r9", 0, NONE, "Set P=R9 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xda, "sep ra", 0, NONE, "Set P=RA as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xdb, "sep rb", 0, NONE, "Set P=RB as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xdc, "sep rc", 0, NONE, "Set P=RC as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xdd, "sep rd", 0, NONE, "Set P=RD as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xde, "sep re", 0, NONE, "Set P=RE as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xdf, "sep rf", 0, NONE, "Set P=RF as program counter", R_ANAL_OP_TYPE_RCALL},
 
 	{ 0xe0, "sex r0", 0, NONE, "Set P=R0 as datapointer"},
 	{ 0xe1, "sex r1", 0, NONE, "Set P=R1 as datapointer"},
@@ -283,7 +282,7 @@ static const struct opcode opcodes[256] = {
 	{ 0xf1, "or", 0, NONE, "Logical OR  D with (R(X))", R_ANAL_OP_TYPE_OR},
 	{ 0xf2, "and", 0, NONE, "Logical AND: D with (R(X))", R_ANAL_OP_TYPE_AND},
 	{ 0xf3, "xor", 0, NONE, "Logical exclusive OR  D with (R(X))", R_ANAL_OP_TYPE_XOR},
-	{ 0xf4, "add", 0, NONE, "Add D: D,DF= D+(R(X))", R_ANAL_OP_TYPE_AND},
+	{ 0xf4, "add", 0, NONE, "Add D: D,DF= D+(R(X))", R_ANAL_OP_TYPE_ADD},
 	{ 0xf5, "sd", 0, NONE, "Substract D: D,DF=(R(X))-D", R_ANAL_OP_TYPE_SUB},
 	{ 0xf6, "shr", 0, NONE, "Shift right D", R_ANAL_OP_TYPE_SHR},
 	{ 0xf7, "sm", 0, NONE, "Substract memory: DF,D=D-(R(X))"},
@@ -571,6 +570,158 @@ static const struct opcode opcodes2[256] = {
 	{ 0xff, "dsmi", 1, ABSVAL ,"decimal substract memory, immediate", R_ANAL_OP_TYPE_SUB}
 };
 
+
+// append tpl to sb replacing every "@X" with the register name reg
+static void append_tpl(RStrBuf *sb, const char *tpl, const char *reg) {
+	const char *at;
+	while ((at = strstr (tpl, "@X"))) {
+		r_strbuf_append_n (sb, tpl, at - tpl);
+		r_strbuf_append (sb, reg);
+		tpl = at + 2;
+	}
+	r_strbuf_append (sb, tpl);
+}
+
+// R(X) is selected at runtime by the X register, so emit one guarded copy per register
+static void esil_rx(RStrBuf *sb, const char *tpl) {
+	int i;
+	for (i = 0; i < 16; i++) {
+		char reg[4];
+		snprintf (reg, sizeof (reg), "r%x", i);
+		r_strbuf_appendf (sb, "x,%d,==,$z,?{,", i);
+		append_tpl (sb, tpl, reg);
+		r_strbuf_append (sb, ",}");
+		if (i < 15) {
+			r_strbuf_append (sb, ",");
+		}
+	}
+}
+
+#define DFSET "DUP,8,SWAP,>>,df,:=,0xff,&,d,="
+
+// D,DF update for the arithmetic opcodes, m is the operand expression
+static bool esil_alu(RStrBuf *sb, ut8 b, const char *m) {
+	switch (b) {
+	case 0xf1: case 0xf9: r_strbuf_appendf (sb, "%s,d,|=", m); break;
+	case 0xf2: case 0xfa: r_strbuf_appendf (sb, "%s,d,&=", m); break;
+	case 0xf3: case 0xfb: r_strbuf_appendf (sb, "%s,d,^=", m); break;
+	case 0xf4: case 0xfc: r_strbuf_appendf (sb, "%s,d,+," DFSET, m); break;
+	case 0x74: case 0x7c: r_strbuf_appendf (sb, "df,%s,d,+,+," DFSET, m); break;
+	// DF is the inverted borrow for the subtractions
+	case 0xf5: case 0xfd: r_strbuf_appendf (sb, "d,%s,0x100,+,-," DFSET, m); break;
+	case 0x75: case 0x7d: r_strbuf_appendf (sb, "df,!,d,+,%s,0x100,+,-," DFSET, m); break;
+	case 0xf7: case 0xff: r_strbuf_appendf (sb, "%s,d,0x100,+,-," DFSET, m); break;
+	case 0x77: case 0x7f: r_strbuf_appendf (sb, "df,!,%s,+,d,0x100,+,-," DFSET, m); break;
+	default: return false;
+	}
+	return true;
+}
+
+static void esil_op(RStrBuf *sb, const ut8 *buf, ut8 b0) {
+	const int n = b0 & 15;
+	char imm[8];
+	snprintf (imm, sizeof (imm), "0x%02x", buf[1]);
+	switch (b0 >> 4) {
+	case 0x0: // ldn
+		if (n) {
+			r_strbuf_appendf (sb, "r%x,[1],d,=", n);
+		}
+		return;
+	case 0x1:
+		r_strbuf_appendf (sb, "1,r%x,+,r%x,:=", n, n);
+		return;
+	case 0x2:
+		r_strbuf_appendf (sb, "1,r%x,-,r%x,:=", n, n);
+		return;
+	case 0x4: // lda
+		r_strbuf_appendf (sb, "r%x,[1],d,=,1,r%x,+,r%x,:=", n, n, n);
+		return;
+	case 0x5: // str
+		r_strbuf_appendf (sb, "d,r%x,=[1]", n);
+		return;
+	case 0x8: // glo
+		r_strbuf_appendf (sb, "0xff,r%x,&,d,=", n);
+		return;
+	case 0x9: // ghi
+		r_strbuf_appendf (sb, "8,r%x,>>,d,=", n);
+		return;
+	case 0xa: // plo
+		r_strbuf_appendf (sb, "0xff00,r%x,&,d,|,r%x,=", n, n);
+		return;
+	case 0xb: // phi
+		r_strbuf_appendf (sb, "0xff,r%x,&,8,d,<<,|,r%x,=", n, n);
+		return;
+	case 0xd: // sep
+		r_strbuf_appendf (sb, "%d,p,:=,r%x,PC,r=", n, n);
+		return;
+	case 0xe: // sex
+		r_strbuf_appendf (sb, "%d,x,:=", n);
+		return;
+	default:
+		break;
+	}
+	switch (b0) {
+	case 0x60: // irx
+		esil_rx (sb, "1,@X,+,@X,:=");
+		return;
+	case 0x72: // ldxa
+		esil_rx (sb, "@X,[1],d,=,1,@X,+,@X,:=");
+		return;
+	case 0x73: // stxd
+		esil_rx (sb, "d,@X,=[1],1,@X,-,@X,:=");
+		return;
+	case 0x78: // sav
+		esil_rx (sb, "t,@X,=[1]");
+		return;
+	case 0x7a:
+		r_strbuf_append (sb, "0,q,:=");
+		return;
+	case 0x7b:
+		r_strbuf_append (sb, "1,q,:=");
+		return;
+	case 0xf0: // ldx
+		esil_rx (sb, "@X,[1],d,=");
+		return;
+	case 0xf8: // ldi
+		r_strbuf_appendf (sb, "%s,d,=", imm);
+		return;
+	case 0xf6: // shr
+		r_strbuf_append (sb, "d,1,&,df,:=,1,d,>>=");
+		return;
+	case 0x76: // shrc
+		r_strbuf_append (sb, "1,d,>>,7,df,<<,|,d,1,&,df,:=,d,=");
+		return;
+	case 0xfe: // shl
+		r_strbuf_append (sb, "7,d,>>,df,:=,1,d,<<=,0xff,d,&=");
+		return;
+	case 0x7e: // shlc
+		r_strbuf_append (sb, "df,1,d,<<,|,0xff,&,7,d,>>,df,:=,d,=");
+		return;
+	default:
+		break;
+	}
+	if (b0 == 0x7c || b0 == 0x7d || b0 == 0x7f || b0 >= 0xf9) {
+		esil_alu (sb, b0, imm);
+	} else if (b0 == 0x74 || b0 == 0x75 || b0 == 0x77 || (b0 >= 0xf1 && b0 <= 0xf7)) {
+		RStrBuf *body = r_strbuf_new ("");
+		if (esil_alu (body, b0, "@X,[1]")) {
+			esil_rx (sb, r_strbuf_get (body));
+		}
+		r_strbuf_free (body);
+	}
+}
+
+static void decode_esil(RAnalOp *aop, const ut8 *buf, bool ext) {
+	RStrBuf *sb = r_strbuf_new ("");
+	if (!ext) {
+		esil_op (sb, buf, buf[0]);
+	}
+	if (r_strbuf_length (sb) > 0) {
+		r_strbuf_set (&aop->esil, r_strbuf_get (sb));
+	}
+	r_strbuf_free (sb);
+}
+
 static int cdp_disasm(RAnalOp *aop, RArchDecodeMask mask) {
 	const ut8 *buf = aop->bytes;
 	ut8 b0 = buf[0];
@@ -622,7 +773,7 @@ static int cdp_disasm(RAnalOp *aop, RArchDecodeMask mask) {
 		break;
 	}
 	if (mask & R_ARCH_OP_MASK_ESIL) {
-		r_strbuf_initf (&aop->esil, "%s", op.esil);
+		decode_esil (aop, buf, b0 == 0x68);
 	}
 #if 0
 	Most instructions execute in 2 machine cycles. Some in 3. The 1804 and
@@ -677,12 +828,30 @@ static char *getregs(RArchSession *as) {
 		"gpr	rd	.16	26	0\n"
 		"gpr	re	.16	28	0\n"
 		"gpr	rf	.16	30	0\n"
+		"gpr	d	.8	32	0\n"
+		"gpr	t	.8	33	0\n"
+		"gpr	x	.4	.272	0\n"
+		"gpr	p	.4	.276	0\n"
+		"gpr	df	.1	.280	0\n"
+		"gpr	q	.1	.281	0\n"
+		"gpr	ie	.1	.282	0\n"
+		"gpr	ef1	.1	.283	0\n"
+		"gpr	ef2	.1	.284	0\n"
+		"gpr	ef3	.1	.285	0\n"
+		"gpr	ef4	.1	.286	0\n"
 	;
 	return strdup (p);
 }
 
 static int info(RArchSession *as, ut32 q) {
-	return q == R_ARCH_INFO_WODST? 0: 1;
+	switch (q) {
+	case R_ARCH_INFO_WODST:
+		return 0;
+	case R_ARCH_INFO_MAXOP_SIZE:
+		// 0x68 prefix, opcode and a 16 bit immediate
+		return 4;
+	}
+	return 1;
 }
 
 const RArchPlugin r_arch_plugin_cosmac = {

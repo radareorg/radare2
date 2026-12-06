@@ -1,0 +1,137 @@
+NAME=cosmac adi adci carry
+FILE=malloc://0x100
+ARGS=-w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+wx f8fffc017c00
+aes
+aes
+aes
+ar d
+ar df
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000000
+EOF
+RUN
+
+NAME=cosmac sdi sdbi smi borrow
+FILE=malloc://0x100
+ARGS=-w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+wx f805fd037d01ff01
+aes
+aes
+aes
+aes
+ar d
+ar df
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000001
+EOF
+RUN
+
+NAME=cosmac shr shrc shlc shl
+FILE=malloc://0x100
+ARGS=-w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+wx f881f6767efe
+aes
+aes
+aes
+aes
+aes
+ar d
+ar df
+EOF
+EXPECT=<<EOF
+0x00000080
+0x00000000
+EOF
+RUN
+
+NAME=cosmac glo ghi plo phi inc dec
+FILE=malloc://0x100
+ARGS=-w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+wx f812a3f834b3839313132323
+aes
+aes
+aes
+aes
+aes
+aes
+aes
+aes
+aes
+aes
+ar r3
+ar d
+EOF
+EXPECT=<<EOF
+0x00003412
+0x00000034
+EOF
+RUN
+
+NAME=cosmac add adc smb through R(X)
+FILE=malloc://0x100
+ARGS=-w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+wx f820a2e2f8f052f820f47477
+aes
+aes
+aes
+aes
+aes
+aes
+aes
+aes
+aes
+ar d
+ar df
+ar x
+EOF
+EXPECT=<<EOF
+0x00000011
+0x00000000
+0x00000002
+EOF
+RUN
+
+NAME=cosmac stxd irx ldxa
+FILE=malloc://0x100
+ARGS=-w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+wx f820a2e2f8a5736072
+aes
+aes
+aes
+aes
+aes
+aes
+aes
+aes
+ar r2
+ar d
+EOF
+EXPECT=<<EOF
+0x00000021
+0x000000a5
+EOF
+RUN
+
