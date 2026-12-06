@@ -701,12 +701,14 @@ static int cr16_decode_jmp(const ut8 *instr, struct cr16_cmd *cmd, int len) {
 	case CR16_JUMP:
 		if (((c >> 5) & 0xf) == 0xE) {
 			snprintf(cmd->instr, CR16_INSTR_MAXLEN - 1, "jump");
+			cmd->type = CR16_TYPE_BR;
 		} else {
 			const char *cond = cr16_cond_name (cr16_get_dstreg (c));
 			if (!cond) {
 				return -1;
 			}
 			snprintf (cmd->instr, CR16_INSTR_MAXLEN - 1, "j%s", cond);
+			cmd->type = CR16_TYPE_JCOND;
 		}
 		snprintf(cmd->operands, CR16_INSTR_MAXLEN - 1, "%s",
 			cr16_regs_names[cr16_get_srcreg(c)]);
@@ -718,7 +720,7 @@ static int cr16_decode_jmp(const ut8 *instr, struct cr16_cmd *cmd, int len) {
 		}
 		snprintf(cmd->instr, CR16_INSTR_MAXLEN - 1, "jal");
 		cr16_print_reg_reg(cmd, cr16_get_dstreg(c), cr16_get_srcreg(c));
-		cmd->type = CR16_TYPE_JUMP_UNK;
+		cmd->type = CR16_TYPE_JAL;
 		break;
 	case 0x0B:
 		if (!(c & 1)) {
@@ -728,6 +730,7 @@ static int cr16_decode_jmp(const ut8 *instr, struct cr16_cmd *cmd, int len) {
 					cr16_regs_names[cr16_get_dstreg(c)],
 					cr16_regs_names[cr16_get_srcreg(c) + 1],
 					cr16_regs_names[cr16_get_srcreg(c)]);
+			cmd->type = CR16_TYPE_JAL;
 		} else if (cr16_get_dstreg(c) != 0xE) {
 			const char *cond = cr16_cond_name (cr16_get_dstreg (c));
 			if (!cond) {
@@ -737,18 +740,19 @@ static int cr16_decode_jmp(const ut8 *instr, struct cr16_cmd *cmd, int len) {
 			snprintf(cmd->operands, CR16_INSTR_MAXLEN - 1, "(%s, %s)",
 					cr16_regs_names[cr16_get_srcreg(c) + 1],
 					cr16_regs_names[cr16_get_srcreg(c)]);
+			cmd->type = CR16_TYPE_JCOND;
 		} else {
 			strncpy(cmd->instr, "jump", CR16_INSTR_MAXLEN - 1);
 			snprintf(cmd->operands, CR16_INSTR_MAXLEN - 1, "(%s, %s)",
 					cr16_regs_names[cr16_get_srcreg(c) + 1],
 					cr16_regs_names[cr16_get_srcreg(c)]);
+			cmd->type = CR16_TYPE_BR;
 		}
 		break;
 	default:
 		return -1;
 	}
 
-	cmd->type = CR16_TYPE_JUMP_UNK;
 	return ret;
 }
 
