@@ -1547,3 +1547,11 @@ ad "fsubp st(2)" deea
 ad "fdivrp st(1)" def1
 ad "fdivp st(2)" defa
 ad "ffreep st(2)" dfc2
+ad "pslld xmm9, 4" 66410f72f104
+ad "pslld xmm0, xmm9" 66410ff2c1
+ad "pslld xmm9, xmm10" 66450ff2ca
+ad "pslld xmm0, xmmword [r8]" 66410ff200
+ad "pslld xmm9, xmmword [r8 + r9*2]" 66470ff20c48
+ad "pslld xmm0, xmmword [r8d]" 6766410ff200
+ad "pslld mm0, qword [r8]" 410ff200
+ad "psrldq xmm9, 4" 66410f73d904
