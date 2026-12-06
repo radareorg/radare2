@@ -268,6 +268,25 @@ static int gb_parse_ld(ut8 *buf, char *dst, bool high) {
 	return 3;
 }
 
+static const struct {
+	const char *mnemonic;
+	ut8 opcode;
+} implied_opcodes[] = {
+	{ "ccf", 0x3f },
+	{ "cpl", 0x2f },
+	{ "daa", 0x27 },
+	{ "di", 0xf3 },
+	{ "ei", 0xfb },
+	{ "halt", 0x76 },
+	{ "nop", 0x00 },
+	{ "reti", 0xd9 },
+	{ "rla", 0x17 },
+	{ "rlca", 0x07 },
+	{ "rra", 0x1f },
+	{ "rrca", 0x0f },
+	{ "scf", 0x37 },
+};
+
 static int gbAsm(const char *buf, ut8 **outbuf) {
 	int mn_len, j, len = 1;
 	ut32 mn = 0;
@@ -301,9 +320,6 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 		mn = (mn << 8) | buf_asm[j];
 	}
 	switch (mn) {
-	case 0x6e6f70: // nop
-		opbuf[0] = 0x00;
-		break;
 	case 0x696e63: // inc
 		if ((i = strlen (buf_asm)) < 5) {
 			free (buf_asm);
@@ -371,24 +387,6 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 			break;
 		}
 		break;
-	case 0x726c6361: // rlca
-		opbuf[0] = 0x07;
-		break;
-	case 0x72726361: // rrca
-		opbuf[0] = 0x0f;
-		break;
-	case 0x726c61: // rla
-		opbuf[0] = 0x17;
-		break;
-	case 0x727261: // rra
-		opbuf[0] = 0x1f;
-		break;
-	case 0x646161: // daa
-		opbuf[0] = 0x27;
-		break;
-	case 0x63706c: // cpl
-		opbuf[0] = 0x2f;
-		break;
 	case 0x616464: // add
 		r_str_replace_in (buf_asm, strlen (buf_asm) + 1, ", ", ",", true);
 		if (strlen (buf_asm) < 5) {
@@ -438,19 +436,10 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 	case 0x6370:			//cp
 		len = gb_parse_arith1 (opbuf, 4, buf_asm, 0xb8, 0xfe);
 		break;
-	case 0x736366: // scf
-		opbuf[0] = 0x37;
-		break;
-	case 0x636366: // ccf
-		opbuf[0] = 0x3f;
-		break;
 	case 0x73746f70: // stop
 		opbuf[0] = 0x10;
 		opbuf[1] = 0;
 		len = 2;
-		break;
-	case 0x68616c74: // halt
-		opbuf[0] = 0x76;
 		break;
 	case 0x726574: // ret
 		if (strlen (buf_asm) < 5) {
@@ -482,15 +471,6 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 				return 0;
 			}
 		}
-		break;
-	case 0x72657469: // "reti"
-		opbuf[0] = 0xd9;
-		break;
-	case 0x6469: // "di"
-		opbuf[0] = 0xf3;
-		break;
-	case 0x6569: // "ei"
-		opbuf[0] = 0xfb;
 		break;
 	case 0x6c64: // ld
 	case 0x6c6468: // ldh
@@ -727,6 +707,14 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 		break;
 	default:
 		len = 0;
+		r_str_trim_tail (buf_asm + mn_len);
+		for (i = 0; i < R_ARRAY_SIZE (implied_opcodes); i++) {
+			if (!strcmp (buf_asm, implied_opcodes[i].mnemonic)) {
+				opbuf[0] = implied_opcodes[i].opcode;
+				len = 1;
+				break;
+			}
+		}
 		break;
 	}
 	free (buf_asm);

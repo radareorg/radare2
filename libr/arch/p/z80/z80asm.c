@@ -2117,6 +2117,11 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		return 0;
 	}
 
+	ptr = delspc (ptr);
+	if (pd->obuflen > 0 && *ptr) {
+		R_LOG_ERROR ("parse error before: %s", ptr);
+		pd->obuflen = -1;
+	}
 	if (pd->obuflen > 0 && pd->indexed) {
 		int displacement;
 		if (pd->obuflen >= pd->obufsz || !rd_index_displacement (pd, &displacement)) {

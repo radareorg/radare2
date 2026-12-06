@@ -1193,3 +1193,9 @@ a "rlc [ix]" ddcb0006
 a "bit 0, [iy]" fdcb0046
 a "rlc [ix+0b1010]" ddcb0a06
 a "rl [iy-0b1010]" fdcbf616
+a "nop junk" -
+a "add a,b,c" -
+a "ld a,b,c" -
+a "ld a,(0x1234),b" -
+a "ret z,x" -
+a "push bc,de" -
