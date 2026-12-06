@@ -1436,31 +1436,32 @@ static bool is_default_local(RAnalVar *var, const char *type) {
 	return !*p;
 }
 
-static bool is_inferred_reg_arg(RAnalVar *var) {
-	if (!var->isarg || var->kind != R_ANAL_VAR_KIND_REG || var->comment
-			|| !RVecAnalVarConstraint_empty (&var->constraints) || !r_str_startswith (var->name, "arg")) {
-		return false;
+// a register argument stays valid while the convention passes an argument or a role (self, error) in it
+static bool cc_passes_arg_in(RAnal *anal, const char *cc, const char *regname) {
+	int i;
+	for (i = 0; i < R_ANAL_CC_MAXARG * 2; i++) {
+		const char *loc = r_anal_cc_argloc (anal, cc, i, 0, 0);
+		if (loc && r_anal_cc_location_uses (anal, loc, regname)) {
+			return true;
+		}
 	}
-	const char *p = var->name + 3;
-	if (!isdigit ((ut8)*p)) {
-		return false;
-	}
-	while (isdigit ((ut8)*p)) {
-		p++;
-	}
-	return !*p;
+	const char *self = r_anal_cc_roleloc (anal, cc, "self");
+	const char *error = r_anal_cc_roleloc (anal, cc, "error");
+	return (self && r_anal_cc_location_uses (anal, self, regname))
+		|| (error && r_anal_cc_location_uses (anal, error, regname));
 }
 
-// The convention only moves the register arguments: drop the ones r2 inferred and keep the user edits
-static void refresh_inferred_args(RCore *core, RAnalFunction *fcn) {
+// the convention only moves the register arguments: drop the ones it no longer passes and recover the new ones
+static void refresh_reg_args(RCore *core, RAnalFunction *fcn) {
 	size_t i = RVecAnalVarPtr_length (&fcn->vars);
 	while (i > 0) {
 		RAnalVar *var = *RVecAnalVarPtr_at (&fcn->vars, --i);
-		if (is_inferred_reg_arg (var)) {
+		if (var->isarg && var->kind == R_ANAL_VAR_KIND_REG && var->regname
+				&& !cc_passes_arg_in (core->anal, fcn->callconv, var->regname)) {
 			r_anal_var_delete (core->anal, var);
 		}
 	}
-	r_core_recover_vars (core, fcn, false);
+	r_core_recover_vars (core, fcn, true);
 }
 
 // function argument types and names into anal/types
@@ -7259,7 +7260,7 @@ static int cmd_af(RCore *core, const char *input) {
 				const char *asmOs = r_config_get (core->config, "asm.os");
 				R_LOG_ERROR ("afc: Unknown calling convention '%s' for '%s'. See afcl for available types", cc, asmOs);
 			} else if (fcn->callconv != old_cc && core->anal->opt.vars && !RVecAnalBlockPtr_empty (&fcn->bbs)) {
-				refresh_inferred_args (core, fcn);
+				refresh_reg_args (core, fcn);
 			}
 			free (cc);
 		}

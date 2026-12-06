@@ -75,7 +75,7 @@ RUN
 
 NAME=afvn relabels the var comments even without known accesses
 FILE=malloc://64
-ARGS=-a x86 -b 32
+ARGS=-a x86 -b 32 -e anal.vars=false
 CMDS=<<EOF
 wx 5589e5518b4508c9c3
 af
