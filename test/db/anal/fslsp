@@ -1,0 +1,17 @@
+NAME=fslsp PBI jump conditional fall-through
+FILE=malloc://8192
+ARGS=-a fslsp -e cfg.bigendian=true
+CMDS=<<EOF
+wx 808500000000020000000001 @ 0x1000
+ao 1 @ 0x1000~^type
+ao 1 @ 0x1000~^size
+ao 1 @ 0x1000~^jump
+ao 1 @ 0x1000~^fail
+EOF
+EXPECT=<<EOF
+type: cjmp
+size: 12
+jump: 0x00000200
+fail: 0x0000100c
+EOF
+RUN
