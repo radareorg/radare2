@@ -30,3 +30,31 @@ EXPECT=<<EOF
 0200c1e6
 EOF
 RUN
+
+NAME=arm32 T-variants reject [rn]! and [rn, off], off
+FILE=malloc://16
+ARGS=-a arm -b 32
+CMDS=<<EOF
+pa ldrbt r0, [r1]!
+pa ldrt r0, [r1, 4], 8
+pa ldrbt r0, [r1], 4
+EOF
+EXPECT=<<EOF
+0400f1e4
+EOF
+RUN
+
+NAME=arm32 ldr post-index with a bad offset and ldrex non-[rn]
+FILE=malloc://16
+ARGS=-a arm -b 32
+CMDS=<<EOF
+pa ldr r0, [r1], nope
+pa ldrex r0, [r1, 4]
+pa ldr r0, [r1], 4
+pa ldrex r0, [r3]
+EOF
+EXPECT=<<EOF
+040091e4
+9f0f93e0
+EOF
+RUN
