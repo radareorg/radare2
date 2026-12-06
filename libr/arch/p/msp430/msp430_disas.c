@@ -321,9 +321,9 @@ static void decode_jmp(ut16 instr, struct msp430_cmd *cmd) {
 
 	ut16 addr = instr & 0x3FF;
 
-	cmd->jmp_addr = addr >= 0x300 ? (st16)((0xFE00 | addr) * 2 + 2) : (addr & 0x1FF) * 2 + 2;
-	snprintf (cmd->operands, sizeof (cmd->operands), "$%c0x%04x", addr >= 0x300 ? '-' : '+',
-			addr >= 0x300 ? 0x400 - ((addr & 0x1FF) * 2 + 2) : (addr & 0x1FF) * 2 + 2);
+	cmd->jmp_addr = addr >= 0x200 ? (st16)((0xFE00 | addr) * 2 + 2) : (addr & 0x1FF) * 2 + 2;
+	snprintf (cmd->operands, sizeof (cmd->operands), "$%c0x%04x", addr >= 0x200 ? '-' : '+',
+			addr >= 0x200 ? 0x400 - ((addr & 0x1FF) * 2 + 2) : (addr & 0x1FF) * 2 + 2);
 
 	cmd->jmp_cond = get_jmp_cond(instr);
 	cmd->opcode = get_jmp_opcode(instr);

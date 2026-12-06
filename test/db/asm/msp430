@@ -52,3 +52,6 @@ d "tst 0x3(r5)" 85930300
 d "tst r10" 0a93
 d "xor.b 0x0020, r15" 7fe02000
 d "xor.b 8, r15" 7fe2
+d "jmp $-0x0256" d43e
+d "jmp $-0x03fe" 003e
+d "jmp $-0x0000" ff3f
