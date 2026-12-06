@@ -1454,3 +1454,153 @@ EXPECT=<<EOF
 0x00000000
 EOF
 RUN
+
+NAME=mov.b @Rm+,Rn with Rm == Rn keeps the loaded value
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 7f @ 0x108
+dr r3=0x108
+wx 0x6334 @ 0
+aes
+dr? r3
+EOF
+EXPECT=<<EOF
+0x0000007f
+EOF
+RUN
+
+NAME=mov.w @Rm+,Rn with Rm == Rn keeps the sign extended value
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx ff80 @ 0x108
+dr r3=0x108
+wx 0x6335 @ 0
+aes
+dr? r3
+EOF
+EXPECT=<<EOF
+0xffffff80
+EOF
+RUN
+
+NAME=mov.l @Rm+,Rn with Rm == Rn keeps the loaded value
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 01020304 @ 0x108
+dr r3=0x108
+wx 0x6336 @ 0
+aes
+dr? r3
+EOF
+EXPECT=<<EOF
+0x01020304
+EOF
+RUN
+
+NAME=mov.b @Rm+,Rn with Rm != Rn still increments Rm
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 80 @ 0x108
+dr r4=0x108
+wx 0x6344 @ 0
+aes
+dr? r3
+dr? r4
+EOF
+EXPECT=<<EOF
+0xffffff80
+0x00000109
+EOF
+RUN
+
+NAME=addc Rm,Rn with Rm == Rn adds the old value
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+dr r2=5
+dr sr=1
+wx 0x322e @ 0
+aes
+dr? r2
+dr? sr
+EOF
+EXPECT=<<EOF
+0x0000000b
+0x00000000
+EOF
+RUN
+
+NAME=addc Rm,Rn with Rm == Rn carries out
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+dr r2=0x80000000
+dr sr=0
+wx 0x322e @ 0
+aes
+dr? r2
+dr? sr
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000001
+EOF
+RUN
+
+NAME=mac.w @Rm+,@Rn+ with Rm == Rn reads two consecutive words
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 00020003 @ 0x108
+dr r1=0x108
+dr macl=0
+dr mach=0
+wx 0x411f @ 0
+aes
+dr? macl
+dr? r1
+EOF
+EXPECT=<<EOF
+0x00000006
+0x0000010c
+EOF
+RUN
+
+NAME=mac.l @Rm+,@Rn+ with Rm == Rn reads two consecutive longs
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 0000000200000003 @ 0x108
+dr r1=0x108
+dr macl=0
+dr mach=0
+wx 0x011f @ 0
+aes
+dr? macl
+dr? r1
+EOF
+EXPECT=<<EOF
+0x00000006
+0x00000110
+EOF
+RUN
