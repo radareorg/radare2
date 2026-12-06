@@ -51,6 +51,10 @@ REQUIRE=cs6
 d "aadd [r2+0x10], r9" c392100000000000
 REQUIRE=
 ad "call 0x1" 8500000001000000
+a "mov r1, 0x" -
+a "ldxw r1,[r2+3junk]" -
+a "ldxw r1,[r2] 0000000000000000" -
+a "stxw [r1],r2 extra" -
 ad "exit" 9500000000000000
 ad "jeq r0, r1, +0x18" 1d10180000000000
 ad "jne r3, r4, +0x17" 5d43170000000000
