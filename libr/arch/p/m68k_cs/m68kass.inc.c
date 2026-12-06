@@ -253,7 +253,7 @@ static bool parse_ea(const char *tok, EA *ea) {
 
 // Implement assembler functions for each instruction
 static int assemble_reset(char tokens[][256], int num_tokens, ut8 *buf, int size, int size_code) {
-	if (size < 2) {
+	if (size < 2 || num_tokens != 1) {
 		return 0; // Cannot assemble, buffer too small
 	}
 	buf[0] = 0x4e;
@@ -262,7 +262,7 @@ static int assemble_reset(char tokens[][256], int num_tokens, ut8 *buf, int size
 }
 
 static int assemble_nop(char tokens[][256], int num_tokens, ut8 *buf, int size, int size_code) {
-	if (size < 2) {
+	if (size < 2 || num_tokens != 1) {
 		return 0; // Cannot assemble, buffer too small
 	}
 	// NOP opcode is 0x4E71

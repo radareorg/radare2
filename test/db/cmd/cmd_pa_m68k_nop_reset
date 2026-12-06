@@ -1,0 +1,19 @@
+NAME=pa m68k nop and reset take no operands
+FILE=malloc://512
+ARGS=-a m68k
+CMDS=<<EOF
+e log.level=0
+pa nop
+pa reset
+pa nop d0
+?e -
+pa reset d0
+?e -
+EOF
+EXPECT=<<EOF
+4e71
+4e70
+-
+-
+EOF
+RUN
