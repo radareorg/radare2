@@ -735,7 +735,12 @@ R_API char *r_table_tor2cmds(RTable *t) {
 		r_strbuf_appendf (sb, "%c", fmt);
 	}
 	r_list_foreach (t->cols, iter, col) {
-		r_strbuf_appendf (sb, " %s",  col->name);
+		if (r_str_is_r2safe (col->name)) {
+			r_strbuf_appendf (sb, " %s",  col->name);
+		} else {
+			R_LOG_ERROR ("Unsafe table column name skipped");
+			r_strbuf_append (sb, " col");
+		}
 	}
 	r_strbuf_append (sb, "\n");
 
@@ -746,8 +751,13 @@ R_API char *r_table_tor2cmds(RTable *t) {
 		r_list_foreach (row->items, iter2, item) {
 			RTableColumn *col = r_list_get_n (t->cols, c);
 			if (col) {
-				r_strbuf_append (sb, " ");
-				r_strbuf_append (sb, item);
+				if (r_str_is_r2safe (item)) {
+					r_strbuf_append (sb, " ");
+					r_strbuf_append (sb, item);
+				} else {
+					R_LOG_ERROR ("Unsafe table cell skipped");
+					r_strbuf_append (sb, " x");
+				}
 			}
 			c++;
 		}
