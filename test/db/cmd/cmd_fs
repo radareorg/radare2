@@ -1223,6 +1223,51 @@ ERROR: Failed to walk root directory B+tree
 EOF
 RUN
 
+NAME=BFS b+tree depth is capped at 32 levels
+FILE=bins/fs/haiku.bfs
+ARGS=-n
+CMDS=<<EOF
+e io.cache=true
+# the root node becomes an internal node whose only child is itself
+wx 0004000000000000 @ 0x101c38
+wx 20000000 @ 0x101808
+m /mnt bfs 0
+md /mnt
+m-/mnt
+wx 21000000 @ 0x101808
+m /mnt bfs 0
+md /mnt
+?e done
+EOF
+EXPECT=<<EOF
+d trash
+d radare2_test
+done
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Failed to walk root directory B+tree
+ERROR: Invalid path
+EOF
+RUN
+
+NAME=BFS internal node without keys follows its overflow child
+FILE=bins/fs/haiku.bfs
+ARGS=-n
+CMDS=<<EOF
+e io.cache=true
+# a root node with no keys and an overflow pointer to itself
+wx 02000000 @ 0x101808
+wx 0004000000000000 @ 0x101c10
+wx 0000 @ 0x101c18
+m /mnt bfs 0
+md /mnt
+?e done
+EOF
+EXPECT=<<EOF
+done
+EOF
+RUN
+
 NAME=haikufs
 FILE=bins/fs/haiku.bfs
 ARGS=-n
