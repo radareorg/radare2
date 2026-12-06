@@ -147,3 +147,39 @@ EXPECT=<<EOF
 0x7fffffff
 EOF
 RUN
+
+NAME=tricore add 16 bit two register form adds to the destination
+REQUIRE=cs5+
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=tricore.cs
+e asm.bits=32
+wx 4221
+aeip
+aer d1=5
+aer d2=3
+aes
+aer d1
+EOF
+EXPECT=<<EOF
+0x00000008
+EOF
+RUN
+
+NAME=tricore lea uses the base register
+REQUIRE=cs5+
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=tricore.cs
+e asm.bits=32
+wx d916606c
+aeip
+aer a1=0x10000
+aer a6=0
+aes
+aer a6
+EOF
+EXPECT=<<EOF
+0x0000c5a0
+EOF
+RUN

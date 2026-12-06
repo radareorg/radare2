@@ -269,7 +269,11 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 				cs_tricore_op *arg2 = x->operands + 2;
 				const char *dr = cs_reg_name (handle, arg0->reg);
 				if (arg1->type == TRICORE_OP_REG) {
-					if (arg2->type == TRICORE_OP_REG) {
+					if (x->op_count == 2) {
+						// the 16 bit SRR form is Da = Da + Db
+						const char *sr = cs_reg_name (handle, arg1->reg);
+						r_strbuf_initf (&op->esil, "%s,%s,+,%s,:=", sr, dr, dr);
+					} else if (arg2->type == TRICORE_OP_REG) {
 						const char *sr = cs_reg_name (handle, arg1->reg);
 						const char *sR = cs_reg_name (handle, arg2->reg);
 						r_strbuf_initf (&op->esil, "%s,%s,+,%s,:=", sr, sR, dr);
@@ -322,7 +326,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 				cs_tricore_op *arg0 = x->operands + 0;
 				cs_tricore_op *arg1 = x->operands + 1;
 				const char *dr = cs_reg_name (handle, arg0->reg);
-				const char *sr = cs_reg_name (handle, arg0->mem.base);
+				const char *sr = cs_reg_name (handle, arg1->mem.base);
 				ut64 sd = (ut64)arg1->mem.disp;
 				r_strbuf_initf (&op->esil, "%"PFMT64d",%s,+,%s,:=", sd, sr, dr);
 			}
