@@ -183,6 +183,10 @@ static bool ppc32_build_thunk_map(ELFOBJ *eo) {
 	if (got == R_BIN_ELF_ADDR_MAX || !nrel || nrel >= SIZE_MAX / (sizeof (PPC32Thunk) * PPC32_THUNKS_PER_SLOT)) {
 		return false;
 	}
+	// every slot needs a thunk of its own in the file, a count it cannot hold is bogus
+	if (nrel > eo->size / 4) {
+		return false;
+	}
 	const ut64 glink = read32_at (eo, got);
 	if (!glink) {
 		return false;
