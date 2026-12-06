@@ -2108,6 +2108,11 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 			free (pd->z80buffer);
 			return -1;
 		}
+		if (valid && !pd->sizing && (value < -0x8000 || value > 0xffff)) {
+			R_LOG_DEBUG ("16 bit operand out of range: %d", value);
+			free (pd->z80buffer);
+			return -1;
+		}
 		wrtb (value);
 		wrtb (value >> 8);
 	}
@@ -2126,6 +2131,10 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 				free (pd->z80buffer);
 				return -1;
 			}
+		} else if (valid && !pd->sizing && (value < -0x80 || value > 0xff)) {
+			R_LOG_DEBUG ("8 bit operand out of range: %d", value);
+			free (pd->z80buffer);
+			return -1;
 		}
 		wrtb (value);
 	}

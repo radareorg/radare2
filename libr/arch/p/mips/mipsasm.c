@@ -137,6 +137,13 @@ static int mips_i(ut8 *b, int op, int rs, int rt, int imm, int is_branch, ut64 p
 			return -1;
 		}
 		imm = delta / 4;
+	} else {
+		// andi, ori, xori and lui take an unsigned 16 bit value
+		// and the trap instructions (regimm) are printed with unsigned values
+		const bool logical = (op >= 12 && op <= 15) || op == 1;
+		if (imm < -0x8000 || imm > (logical? 0xffff: 0x7fff)) {
+			return -1;
+		}
 	}
 	b[3] = ((op << 2) & 0xfc) | ((rs >> 3) & 3);
 	b[2] = (rs << 5) | (rt);

@@ -735,13 +735,13 @@ pa ld a, 1<2<3
 EOF
 EXPECT=<<EOF
 0601
-3e00
 3e01
 3e01
 3e03
 EOF
 EXPECT_ERR=<<EOF
 ERROR: Cannot assemble 'ld b, ((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))' at line 1
+ERROR: Cannot assemble 'ld a, (0-2147483647-1)/-1' at line 1
 EOF
 RUN
 
@@ -1491,5 +1491,129 @@ ERROR: Cannot assemble 'call 1 K(2) 3' at line 1
 ERROR: Cannot assemble 'loadk 1 KPROTO(0)' at line 1
 ERROR: Cannot assemble 'gettabup 1 0 K(256)' at line 1
 ERROR: Cannot assemble 'loadk 1 Kst(262144)' at line 1
+EOF
+RUN
+
+NAME=pa z80 rejects out of range immediates
+FILE=malloc://512
+ARGS=-a z80
+CMDS=<<EOF
+pa ld a, 255
+pa ld a, -128
+pa ld a, 256
+pa ld a, -129
+pa ld b, 300
+pa ld (hl), 256
+pa ld hl, 65535
+pa ld hl, 70000
+pa ld bc, 65536
+pa add a, 256
+EOF
+EXPECT=<<EOF
+3eff
+3e80
+21ffff
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'ld a, 256' at line 1
+ERROR: Cannot assemble 'ld a, -129' at line 1
+ERROR: Cannot assemble 'ld b, 300' at line 1
+ERROR: Cannot assemble 'ld (hl), 256' at line 1
+ERROR: Cannot assemble 'ld hl, 70000' at line 1
+ERROR: Cannot assemble 'ld bc, 65536' at line 1
+ERROR: Cannot assemble 'add a, 256' at line 1
+EOF
+RUN
+
+NAME=pa gb rejects out of range immediates
+FILE=malloc://512
+ARGS=-a gb
+CMDS=<<EOF
+pa ld a, 255
+pa ld a, 256
+pa ld hl, 65535
+pa ld hl, 70000
+pa jp 65535
+pa jp 70000
+pa call 70000
+pa jr 300
+pa and 300
+pa add sp, 300
+pa add sp, -2
+pa ld hl, sp + -1
+EOF
+EXPECT=<<EOF
+3eff
+21ffff
+c3ffff
+e8fe
+f8ff
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'ld a, 256' at line 1
+ERROR: Cannot assemble 'ld hl, 70000' at line 1
+ERROR: Cannot assemble 'jp 70000' at line 1
+ERROR: Cannot assemble 'call 70000' at line 1
+ERROR: Cannot assemble 'jr 300' at line 1
+ERROR: Cannot assemble 'and 300' at line 1
+ERROR: Cannot assemble 'add sp, 300' at line 1
+EOF
+RUN
+
+NAME=pa x86.nz rejects out of range immediates
+FILE=malloc://512
+ARGS=-a x86.nz -b 32
+CMDS=<<EOF
+pa mov al, 255
+pa mov al, -128
+pa mov al, 256
+pa mov al, -129
+pa mov ax, 65535
+pa mov ax, 70000
+pa mov ax, -32769
+pa mov byte [eax], 256
+pa mov word [eax], 65536
+EOF
+EXPECT=<<EOF
+b0ff
+b080
+66b8ffff
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'mov al, 256' at line 1
+ERROR: Cannot assemble 'mov al, -129' at line 1
+ERROR: Cannot assemble 'mov ax, 70000' at line 1
+ERROR: Cannot assemble 'mov ax, -32769' at line 1
+ERROR: Cannot assemble 'mov byte [eax], 256' at line 1
+ERROR: Cannot assemble 'mov word [eax], 65536' at line 1
+EOF
+RUN
+
+NAME=pa mips rejects out of range immediates
+FILE=malloc://512
+ARGS=-a mips -b 32
+CMDS=<<EOF
+pa addiu t0, t1, 32767
+pa addiu t0, t1, -32768
+pa addiu t0, t1, 32768
+pa addiu t0, t1, 70000
+pa ori t0, t1, 65535
+pa ori t0, t1, 65536
+pa lui t0, 65535
+pa lui t0, 70000
+pa lw t0, 70000(t1)
+EOF
+EXPECT=<<EOF
+ff7f2825
+00802825
+ffff2835
+ffff083c
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'addiu t0, t1, 32768' at line 1
+ERROR: Cannot assemble 'addiu t0, t1, 70000' at line 1
+ERROR: Cannot assemble 'ori t0, t1, 65536' at line 1
+ERROR: Cannot assemble 'lui t0, 70000' at line 1
+ERROR: Cannot assemble 'lw t0, 70000(t1)' at line 1
 EOF
 RUN
