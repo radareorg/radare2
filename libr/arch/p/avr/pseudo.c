@@ -34,9 +34,9 @@ static char *replace(int argc, const char *argv[]) {
 		{ "rjmp",    "goto A" },
 		{ "ijmp",    "goto z" },
 		{ "jmp",     "goto A" },
-		{ "rcall",   "goto A" },
+		{ "rcall",   "call A" },
 		{ "icall",   "goto z" },
-		{ "call",    "goto A" },
+		{ "call",    "call A" },
 		{ "ret",     "return" },
 		{ "iret",    "return_interrupt()" },
 		{ "cp",      "var = A - B" },
@@ -47,7 +47,7 @@ static char *replace(int argc, const char *argv[]) {
 		{ "brsh",    "if (var >= 0) goto A" },
 		{ "brlo",    "if (var < 0) goto A" },
 		{ "brmi",    "if (var < 0) goto A" },
-		{ "brpl",    "if (var > 0) goto A" },
+		{ "brpl",    "if (var >= 0) goto A" },
 		{ "brge",    "if (var >= 0) goto A" },
 		{ "brlt",    "if (var < 0) goto A" },
 		{ "mov",     "A = B" },
@@ -56,7 +56,7 @@ static char *replace(int argc, const char *argv[]) {
 		{ "lds",     "A = *(B)" },
 		{ "ld",      "A = *(B)" },
 		{ "ldd",     "A = *(B)" },
-		{ "lpm",     "r0 = z" },
+		{ "lpm",     "r0 = *(z)" },
 		{ "in",      "A = B" },
 		{ "out",     "A = B" },
 		{ "push",    "push(A)" },
@@ -96,6 +96,9 @@ static char *replace(int argc, const char *argv[]) {
 	for (i = 0; ops[i].op; i++) {
 		if (!strcmp (ops[i].op, argv[0])) {
 			const char *str = ops[i].str;
+			if (!strcmp (argv[0], "lpm") && argc > 1) {
+				str = "A = *(B)";
+			}
 			for (j = 0; str[j]; j++) {
 				if (str[j] >= 'A' && str[j] <= 'J') {
 					const char *w = argv[str[j] - '@'];
