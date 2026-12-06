@@ -2129,6 +2129,17 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		}
 		wrtb (value);
 	}
+	if (pd->obuflen > 0 && pd->indexjmp && !pd->sizing) {
+		// the (ix+d) displacement is a signed byte, whichever opcode path wrote it
+		const char *expr = pd->indexjmp;
+		int valid;
+		const int value = rd_expr (pd, &expr, ')', &valid, pd->sp);
+		if (valid && (value < -0x80 || value > 0x7f)) {
+			R_LOG_DEBUG ("Index displacement out of range: %d", value);
+			free (pd->z80buffer);
+			return -1;
+		}
+	}
 	free (pd->z80buffer);
 	return pd->obuflen > pd->obufsz? -1: pd->obuflen;
 }
