@@ -109,7 +109,10 @@ static bool i4004_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		if (mask & R_ARCH_OP_MASK_DISASM) {
 			snprintf (basm, basz, "jcn 0x%x 0x%x", low, buf[1]);
 		}
-		op->jump = (addr & (~0xFF)) + buf[1];
+		/* JCN jumps within the page of the next instruction: at
+		 * words 254/255 of a page the target is on the next page
+		 * (Intel MCS-4 Users Manual, JCN/ISZ exceptions) */
+		op->jump = ((addr + rlen) & (~0xFFULL)) | buf[1];
 		op->fail = addr + rlen;
 		break;
 	case 2:
@@ -162,8 +165,11 @@ static bool i4004_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	case 7:
 		op->type = R_ANAL_OP_TYPE_CJMP;
-		op->fail = (addr & (~0xFF)) + buf[1];
-		op->jump = addr + rlen;
+		/* ISZ jumps to the target when the result is not zero and
+		 * falls through when it is zero; the target uses the page
+		 * of the next instruction */
+		op->jump = ((addr + rlen) & (~0xFFULL)) | buf[1];
+		op->fail = addr + rlen;
 		if (mask & R_ARCH_OP_MASK_DISASM) {
 			snprintf (basm, basz, "isz r%d, 0x%x", low, buf[1]);
 		}
