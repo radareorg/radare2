@@ -204,6 +204,29 @@ zmq::io_thread_t:
 EOF
 RUN
 
+NAME=avrr reuses a renamed MSVC class
+FILE=bins/pe/libzmq-v100-mt-4_0_4.dll
+CMDS=<<EOF
+aar
+avrr
+acn zmq::io_thread_t MyIoThread
+avrr
+acl~?
+acl~io_thread_t,MyIoThread
+acv MyIoThread
+f~vtable.MyIoThread
+EOF
+EXPECT=<<EOF
+69
+MyIoThread: zmq::object_t, zmq::i_poll_events
+MyIoThread:
+     0 vtable 0x10064f34 @ +0x0 size:+0x44
+     1 vtable 0x10064f7c @ +0xc size:+0x10
+0x10064f34 68 vtable.MyIoThread.0
+0x10064f7c 16 vtable.MyIoThread.1
+EOF
+RUN
+
 NAME=avrr msvc fills in a replayed acl* script
 FILE=bins/pe/cpp-msvc-x86.exe
 CMDS=<<EOF
