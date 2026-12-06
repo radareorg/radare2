@@ -1793,7 +1793,7 @@ static void ds_show_refs(RDisasmState *ds) {
 			ds_begin_comment (ds);
 			ds_comment (ds, true, "%s (%s)", ds->cmtoken, cmt);
 		}
-		if (ref->type & R_ANAL_REF_TYPE_CALL) {
+		if (R_ANAL_REF_TYPE_MASK (ref->type) == R_ANAL_REF_TYPE_CALL) {
 			RAnalOp aop;
 			ut8 buf[12];
 			r_io_read_at (ds->core->io, ref->at, buf, sizeof (buf));
