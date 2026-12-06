@@ -1071,3 +1071,28 @@ size: 2
 size: 8
 EOF
 RUN
+
+NAME=arc: [B backward branch target, BL typed as call]
+FILE=malloc://8192
+CMDS=<<EOF
+e asm.arch=arc
+e asm.bits=32
+wx 00ffff27 @ 0x1000
+wx 00020028 @ 0x1010
+wx 00010020 @ 0x1020
+ao 1 @ 0x1000~^type
+ao 1 @ 0x1000~^jump
+ao 1 @ 0x1010~^type
+ao 1 @ 0x1010~^jump
+ao 1 @ 0x1010~^fail
+ao 1 @ 0x1020~^jump
+EOF
+EXPECT=<<EOF
+type: cjmp
+jump: 0x00000ffc
+type: call
+jump: 0x00001024
+fail: 0x00001014
+jump: 0x0000102c
+EOF
+RUN

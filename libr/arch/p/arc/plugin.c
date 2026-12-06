@@ -1121,6 +1121,14 @@ static int arcompact_op(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *dat
 	return op->size;
 }
 
+/* ARCompact (A4) B/BL/LP: signed 20-bit displacement in bits 7..26,
+ * scaled by 4, relative to the next instruction */
+static st64 arc_a4_branch_disp(const ut8 *data) {
+	st32 disp = (st32)((r_read_le32 (data) & 0x07ffff80) >> 7);
+	disp = (disp << 12) >> 12; /* sign-extend the 20-bit field */
+	return ((st64)disp) << 2;
+}
+
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	const int len = op->size;
 	const ut8 *data = op->bytes;
@@ -1148,10 +1156,14 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	ut8 basecode = (len > 3)? ((b[3] & 0xf8) >> 3): 0;
 	switch (basecode) {
 	case 0x04: /* Branch */
-	case 0x05: /* Branch with Link */
 	case 0x06: /* Loop */
 		op->type = R_ANAL_OP_TYPE_CJMP;
-		op->jump = addr + 4 + ((r_read_le32 (&data[0]) & 0x07ffff80) >> (7 - 2));
+		op->jump = addr + 4 + arc_a4_branch_disp (data);
+		break;
+	case 0x05: /* Branch with Link */
+		op->type = R_ANAL_OP_TYPE_CALL;
+		op->jump = addr + 4 + arc_a4_branch_disp (data);
+		op->fail = addr + 4;
 		break;
 	case 0x07: /* Conditional Jump and Jump with Link */
 		op->type = R_ANAL_OP_TYPE_CJMP;
