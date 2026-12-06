@@ -1,0 +1,86 @@
+NAME=pic midrange add/sub flags
+FILE=malloc://0x20000
+CMDS=<<EOF
+e asm.arch=pic
+e asm.cpu=midrange
+e asm.bits=8
+aei
+aeim
+aer _sram=0x10000
+aer bsr=0
+wx 0f3e @ 0
+wx 00 @ 0x10020
+aer pc=0
+aer wreg=1
+aer status=0
+aes
+?v wreg
+?v status
+p8 1 @ 0x10020
+wx ff3e @ 0
+wx 00 @ 0x10020
+aer pc=0
+aer wreg=1
+aer status=0
+aes
+?v wreg
+?v status
+p8 1 @ 0x10020
+wx 053c @ 0
+wx 00 @ 0x10020
+aer pc=0
+aer wreg=3
+aer status=0
+aes
+?v wreg
+?v status
+p8 1 @ 0x10020
+wx 033c @ 0
+wx 00 @ 0x10020
+aer pc=0
+aer wreg=5
+aer status=0
+aes
+?v wreg
+?v status
+p8 1 @ 0x10020
+wx a002 @ 0
+wx 20 @ 0x10020
+aer pc=0
+aer wreg=1
+aer status=0
+aes
+?v wreg
+?v status
+p8 1 @ 0x10020
+wx 2007 @ 0
+wx ff @ 0x10020
+aer pc=0
+aer wreg=1
+aer status=0
+aes
+?v wreg
+?v status
+p8 1 @ 0x10020
+EOF
+EXPECT=<<EOF
+0x10
+0x2
+00
+0x0
+0x7
+00
+0x2
+0x3
+00
+0xfe
+0x0
+00
+0x1
+0x1
+1f
+0x0
+0x7
+ff
+EOF
+RUN

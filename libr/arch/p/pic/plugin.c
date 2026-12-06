@@ -42,6 +42,16 @@ typedef struct _pic_midrange_op_anal_info {
 	"7,$c,c,:=,"			\
 	"4,$c,dc,:=,"
 
+#define PIC_MIDRANGE_ESIL_FVAL PIC_MIDRANGE_ESIL_BSR_ADDR ",[1]"
+
+/* c and dc of A + B and A - B, computed before the result is stored */
+#define PIC_MIDRANGE_ESIL_ADD_FLAGS(A, B)			\
+	"4,0xf," A ",&,0xf," B ",&,+,>>,dc,:=,"	\
+	"8," A "," B ",+,>>,c,:="
+#define PIC_MIDRANGE_ESIL_SUB_FLAGS(A, B)			\
+	"4,0xf," B ",&,0xf," A ",&,-,>>,1,&,1,^,dc,:=,"	\
+	"8," B "," A ",-,>>,1,&,1,^,c,:="
+
 #define PIC_MIDRANGE_ESIL_LW_OP(O)				\
 	"0x%x,wreg," #O "=," PIC_MIDRANGE_ESIL_UPDATE_FLAGS
 
@@ -166,11 +176,13 @@ INST_HANDLER (CLR) {
 
 INST_HANDLER (SUBWF) {
 	op->type = R_ANAL_OP_TYPE_SUB;
+	ef (PIC_MIDRANGE_ESIL_SUB_FLAGS (PIC_MIDRANGE_ESIL_FVAL, "wreg") ",", args->f, args->f);
 	if (args->d) {
-		ef (PIC_MIDRANGE_ESIL_FWF_OP (-), args->f);
+		ef ("wreg," PIC_MIDRANGE_ESIL_BSR_ADDR ",-=[1],", args->f);
+		ef (PIC_MIDRANGE_ESIL_FVAL ",!,z,:=,", args->f);
 	} else {
-		ef (PIC_MIDRANGE_ESIL_WWF_OP (-), args->f);
-		e ("wreg,0x00,-,wreg,=,c,!=,dc,!=,");
+		ef ("wreg," PIC_MIDRANGE_ESIL_FVAL ",-,wreg,=,", args->f);
+		e ("wreg,!,z,:=,");
 	}
 }
 
@@ -253,21 +265,26 @@ INST_HANDLER (XORWF) {
 
 INST_HANDLER (ADDWF) {
 	op->type = R_ANAL_OP_TYPE_ADD;
+	ef (PIC_MIDRANGE_ESIL_ADD_FLAGS (PIC_MIDRANGE_ESIL_FVAL, "wreg") ",", args->f, args->f);
 	if (args->d) {
-		ef (PIC_MIDRANGE_ESIL_FWF_OP (+), args->f);
+		ef ("wreg," PIC_MIDRANGE_ESIL_BSR_ADDR ",+=[1],", args->f);
+		ef (PIC_MIDRANGE_ESIL_FVAL ",!,z,:=,", args->f);
 	} else {
-		ef (PIC_MIDRANGE_ESIL_WWF_OP (+), args->f);
+		ef ("wreg," PIC_MIDRANGE_ESIL_FVAL ",+,wreg,=,", args->f);
+		e ("wreg,!,z,:=,");
 	}
 }
 
 INST_HANDLER (SUBLW) {
 	op->type = R_ANAL_OP_TYPE_SUB;
-	ef (PIC_MIDRANGE_ESIL_LW_OP (-), args->k);
+	ef (PIC_MIDRANGE_ESIL_SUB_FLAGS ("0x%x", "wreg") ",", args->k, args->k);
+	ef ("wreg,0x%x,-,wreg,=,wreg,!,z,:=,", args->k);
 }
 
 INST_HANDLER (ADDLW) {
 	op->type = R_ANAL_OP_TYPE_ADD;
-	ef (PIC_MIDRANGE_ESIL_LW_OP (+), args->k);
+	ef (PIC_MIDRANGE_ESIL_ADD_FLAGS ("0x%x", "wreg") ",", args->k, args->k);
+	ef ("0x%x,wreg,+=,wreg,!,z,:=,", args->k);
 }
 
 INST_HANDLER (IORLW) {
