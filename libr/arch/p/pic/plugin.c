@@ -700,10 +700,11 @@ static int anal_pic_midrange_op(RArchSession *as, RAnalOp *op, ut64 addr, const 
 
 static void pic18_cond_branch(RAnalOp *op, ut64 addr, const ut8 *buf, char *flag) {
 	op->type = R_ANAL_OP_TYPE_CJMP;
-	op->jump = addr + 2 + 2 * (r_read_le16 (buf) & 0xff);
+	// the 8-bit offset is signed
+	op->jump = addr + 2 + 2 * (st64)(st8)(r_read_le16 (buf) & 0xff);
 	op->fail = addr + op->size;
 	op->cycles = 2;
-	r_strbuf_setf (&op->esil, "%s,?,{,0x%" PFMT64x ",pc,=,}", flag, op->jump);
+	r_strbuf_setf (&op->esil, "%s,?{,0x%" PFMT64x ",pc,=,}", flag, op->jump);
 }
 
 static int anal_pic_pic18_op(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len) {

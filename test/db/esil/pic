@@ -81,3 +81,37 @@ EXPECT=<<EOF
 esil: 0xe,pc,=
 EOF
 RUN
+
+NAME=pic18 conditional branches are taken with a signed offset
+FILE=malloc://0x40
+ARGS=-a pic -e asm.cpu=pic18
+CMDS=<<EOF
+wx 02e0 @ 0x10
+wx fee0 @ 0x14
+wx 02e1 @ 0x18
+aei
+aeim
+aer pc=0x10
+aer z=1
+aes
+ar pc
+aer pc=0x14
+aer z=1
+aes
+ar pc
+aer pc=0x14
+aer z=0
+aes
+ar pc
+aer pc=0x18
+aer z=0
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000016
+0x00000012
+0x00000016
+0x0000001e
+EOF
+RUN
