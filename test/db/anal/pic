@@ -57,3 +57,39 @@ CALL 0x310
 0x00000300
 EOF
 RUN
+
+NAME=pic midrange call and goto use the selected page
+FILE=hex://8831042007280800113400000000630000000000
+ARGS=-a pic -w
+CMDS=<<EOF
+e asm.cpu=midrange
+om 3 0x1008 8 8 r-x
+om 3 0x80 4 16 rw-
+af
+afb
+axf @ 2
+axf @ 4
+ao 2 @ 2~type,jump,fail
+aei
+aer _stack=0x80
+aer stkptr=0x1f
+aer pc=0
+aes
+aes
+aer pc
+aes
+aer wreg
+aer pc
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000006 00:0000 6
+type: ucall
+type: ujmp
+0x00001008
+0x00000011
+0x00000004
+0x0000100e
+EOF
+RUN

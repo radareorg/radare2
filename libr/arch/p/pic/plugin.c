@@ -86,10 +86,8 @@ INST_HANDLER (RETURN) {
 }
 
 INST_HANDLER (CALL) {
-	ut64 pclath = 0;
-	op->type = R_ANAL_OP_TYPE_RCALL;
-	// r_esil_reg_read (anal->esil, "pclath", &pclath, NULL);
-	op->jump = 2 * (((pclath & 0x78) << 8) + args->k);
+	// PCLATH supplies the upper target bits at runtime.
+	op->type = R_ANAL_OP_TYPE_UCALL;
 	ef ("8,pclath,0x78,&,<<,0x%x,+,2,*,pc,=,", args->k);
 	e ("0x1f,stkptr,==,$z,?{,0xff,stkptr,=,},");
 	e ("0x0f,stkptr,==,$z,?{,0xff,stkptr,=,},");
@@ -98,10 +96,7 @@ INST_HANDLER (CALL) {
 }
 
 INST_HANDLER (GOTO) {
-	ut64 pclath = 0;
 	op->type = R_ANAL_OP_TYPE_UJMP;
-	// r_esil_reg_read (anal->esil, "pclath", &pclath, NULL);
-	op->jump = 2 * (((pclath & 0x78) << 8) + args->k);
 	ef ("8,pclath,0x78,&,<<,0x%x,+,2,*,pc,=,", args->k);
 }
 
