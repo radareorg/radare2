@@ -98,7 +98,7 @@ make QuickJS report original source locations or remove its 64-frame limit.
 
 ### ABI stability and versioning
 
-During abi-stable seassons [x.y.0-x.y.8] it is not allowed to break the abi, this
+During abi-stable seasons [x.y.0-x.y.8] it is not allowed to break the abi, this
 is checked in the CI using the `abidiff` tool on every commit. Sometimes keeping
 the abi/api stable implies doing ugly hacks. Those must be marked with the
 corresponding to the next MAJOR.MINOR release of r2.

@@ -105,7 +105,7 @@ static void variable_free(Variable *var) {
 
 /**
  * @brief Pasted from r_strbuf_*
- *        Prepends string before a last occurence of character c
+ *        Prepends string before a last occurrence of character c
  * 	      Used to replicate proper C declaration for function pointers
  * @param sb
  * @param s
@@ -139,7 +139,7 @@ static bool strbuf_rev_prepend_char(RStrBuf *sb, const char *s, int c) {
 }
 /**
  * @brief Pasted from r_strbuf_*
- * 	      Appends string after a first occurence of character c
+ * 	      Appends string after a first occurrence of character c
  * 	      Used to replicate proper C declaration for function pointers
  * @param sb
  * @param s
