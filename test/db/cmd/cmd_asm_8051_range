@@ -1,0 +1,74 @@
+NAME=8051 asm accepts decimal and in range immediates
+FILE=-
+CMDS=<<EOF
+e asm.arch=8051
+e asm.bits=8
+"pa mov a,#255"
+"pa mov a,#1"
+"pa mov r0,#7"
+"pa cjne a,#5,0x10"
+"pa xrl 0x30,#1"
+"pa mov dptr,#4660"
+"pa ajmp 0x7ff"
+"pa acall 0x7ff"
+EOF
+EXPECT=<<EOF
+74ff
+7401
+7807
+b4050d
+633001
+901234
+e1ff
+f1ff
+EOF
+RUN
+
+NAME=8051 asm rejects out of range operands
+FILE=-
+CMDS=<<EOF
+e asm.arch=8051
+e asm.bits=8
+?e a
+"pa mov a,#0x100"
+?e b
+"pa add a,#0x1234"
+?e c
+"pa mov r0,#0x100"
+?e d
+"pa cjne a,#0x100,0x10"
+?e e
+"pa mov 0x1ff,a"
+?e f
+"pa anl a,#0x1ff"
+?e g
+"pa anl 0x30,#0x1ff"
+?e h
+"pa xrl 0x30,#0x101"
+?e i
+"pa ajmp 0x800"
+?e j
+"pa ajmp 0x1000"
+?e k
+"pa acall 0x800"
+?e l
+"pa mov dptr,#0x12345"
+?e m
+"pa mov a,#256"
+EOF
+EXPECT=<<EOF
+a
+b
+c
+d
+e
+f
+g
+h
+i
+j
+k
+l
+m
+EOF
+RUN
