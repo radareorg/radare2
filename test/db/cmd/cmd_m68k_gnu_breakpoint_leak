@@ -1,0 +1,12 @@
+NAME=m68k.gnu breakpoint decode
+FILE=malloc://16
+CMDS=<<EOF
+e asm.arch=m68k.gnu
+e asm.bits=32
+wx ffffffffffffffff
+pi 1 2>/dev/null
+EOF
+EXPECT=<<EOF
+breakpoint
+EOF
+RUN
