@@ -22,3 +22,22 @@ jump: 0x00000004
 EOF
 RUN
 
+NAME=ebc jmp64 disasm name and analysis size
+FILE=malloc://8192
+ARGS=-a ebc
+CMDS=<<EOF
+wx 41c00400000000000000 @ 0x1030
+pd 1 @ 0x1030
+ao 1 @ 0x1030~^size
+ao 1 @ 0x1030~^type
+ao 1 @ 0x1030~^jump
+ao 1 @ 0x1030~^fail
+EOF
+EXPECT=<<EOF
+        `=< 0x00001030      41c0040000..   jmp64cs 0x4
+size: 10
+type: cjmp
+jump: 0x00000004
+fail: 0x0000103a
+EOF
+RUN

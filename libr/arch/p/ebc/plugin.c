@@ -13,6 +13,11 @@ static void ebc_anal_jmp8(RAnalOp *op, ut64 addr, const ut8 *buf) {
 }
 
 static void ebc_anal_jmp(RAnalOp *op, ut64 addr, const ut8 *buf) {
+	if (TEST_BIT (buf[0], 6)) {
+		/* JMP64: 64-bit absolute immediate, 10 bytes (see decode_jmp) */
+		op->fail = addr + 10;
+		op->jump = r_read_le64 (buf + 2);
+	} else {
 	op->fail = addr + 6;
 	if (TEST_BIT (buf[1], 4)) {
 		/* relative jumps take a signed 32-bit displacement from the
@@ -20,6 +25,7 @@ static void ebc_anal_jmp(RAnalOp *op, ut64 addr, const ut8 *buf) {
 		op->jump = addr + 6 + (st64)(st32)r_read_le32 (buf + 2);
 	} else {
 		op->jump = r_read_le32 (buf + 2);
+	}
 	}
 	if (buf[1] & 0x7) {
 		op->type = R_ANAL_OP_TYPE_UJMP;
