@@ -1536,6 +1536,21 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=pd only annotates indirect call targets for CALL refs
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e asm.cmt.refs=true
+wx ffd0
+axd 0x80 0
+axC 0x90 0
+pd 1
+EOF
+EXPECT=<<EOF
+            0x00000000      ffd0           call rax                    ; 0x90
+EOF
+RUN
+
 NAME=pdJ escape flagname
 FILE=bins/elf/crackme
 CMDS=pdJ 1 @ 0x0040082f
