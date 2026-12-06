@@ -5067,17 +5067,38 @@ repeat:;
 			// pipe to alias variable
 			// register output of command as an alias
 			r_config_set_i (core->config, "scr.color", COLOR_MODE_DISABLED);
-			RBuffer *cmd_out = r_core_cmd_tobuf (core, cmd);
-			if (cmd_out) {
-				int alias_len;
-				ut8 *alias_data = r_buf_read_all (cmd_out, &alias_len);
-				const char *arg = r_str_trim_head_ro (str + 1);
-				if (!r_cmd_alias_set_raw (core->rcmd, arg, alias_data, alias_len, appendResult)) {
-					R_LOG_INFO ("Cannot write to alias '$%s'", arg);
+			const char *arg = r_str_trim_head_ro (str + 1);
+			if (fdn == 1) {
+				RBuffer *cmd_out = r_core_cmd_tobuf (core, cmd);
+				if (cmd_out) {
+					int alias_len;
+					ut8 *alias_data = r_buf_read_all (cmd_out, &alias_len);
+					if (!r_cmd_alias_set_raw (core->rcmd, arg, alias_data, alias_len, appendResult)) {
+						R_LOG_INFO ("Cannot write to alias '$%s'", arg);
+					}
+					ret = 0;
+					r_unref (cmd_out);
+					free (alias_data);
 				}
-				ret = 0;
-				r_unref (cmd_out);
-				free (alias_data);
+			} else {
+				// stderr and other fds bypass the cons buffer, so capture them through a temporary file
+				char *tfile = r_file_temp ("cmdfd");
+				if (tfile) {
+					if (r_cons_pipe_open (cons, tfile, fdn, false) != -1) {
+						r_core_cmd_subst (core, context, cmd);
+						r_cons_flush (cons);
+						r_cons_pipe_close_all (cons);
+						size_t sz = 0;
+						ut8 *alias_data = (ut8 *)r_file_slurp (tfile, &sz);
+						if (!alias_data || !r_cmd_alias_set_raw (core->rcmd, arg, alias_data, sz, appendResult)) {
+							R_LOG_INFO ("Cannot write to alias '$%s'", arg);
+						}
+						free (alias_data);
+						ret = 0;
+					}
+					r_file_rm (tfile);
+					free (tfile);
+				}
 			}
 		} else if (fdn > 0) {
 			// pipe to file (or append)
