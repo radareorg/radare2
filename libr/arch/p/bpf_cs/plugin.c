@@ -575,6 +575,23 @@ static char* regname(uint8_t reg) {
 }
 
 #define REG(n) (regname(OP(n).reg))
+// div by zero gives 0, mod by zero keeps the dividend, 32-bit forms use the low words
+static void bpf_divmod(RAnalOp *op, const char *operation, const char *src, const char *dst, int bits) {
+	char dv[64], dd[64];
+	if (bits == 32) {
+		snprintf (dv, sizeof (dv), "0xffffffff,%s,&", src);
+		snprintf (dd, sizeof (dd), "0xffffffff,%s,&", dst);
+	} else {
+		snprintf (dv, sizeof (dv), "%s", src);
+		snprintf (dd, sizeof (dd), "%s", dst);
+	}
+	if (!strcmp (operation, "/")) {
+		esilprintf (op, "%s,?{,%s,%s,/,%s,=,}{,0,%s,=,}", dv, dv, dd, dst, dst);
+	} else {
+		esilprintf (op, "%s,?{,%s,%s,%%,%s,=,}{,%s,%s,=,}", dv, dv, dd, dst, dd, dst);
+	}
+}
+
 void bpf_alu(RArchSession *a, RAnalOp *op, cs_insn *insn, const char* operation, int bits) {
 	if (OPCOUNT == 2 && a->config->bits == 64) { // eBPF
 		const bool imm = OP (1).type == BPF_OP_IMM;
@@ -596,12 +613,7 @@ void bpf_alu(RArchSession *a, RAnalOp *op, cs_insn *insn, const char* operation,
 			} else if (shift) {
 				esilprintf (op, "63,%s,&,%s,%s=", src, dst, operation);
 			} else if (divmod) {
-				// division by zero gives 0, modulo by zero leaves the register alone
-				if (!strcmp (operation, "/")) {
-					esilprintf (op, "%s,?{,%s,%s,/=,}{,0,%s,=,}", src, src, dst, dst);
-				} else {
-					esilprintf (op, "%s,?{,%s,%s,%%=,}", src, src, dst);
-				}
+				bpf_divmod (op, operation, src, dst, bits);
 			} else {
 				esilprintf (op, "%s,%s,%s=", src, dst, operation);
 			}
@@ -610,13 +622,7 @@ void bpf_alu(RArchSession *a, RAnalOp *op, cs_insn *insn, const char* operation,
 		} else if (shift) {
 			esilprintf (op, "%s,0x1f,&,%s,0xffffffff,&,%s,0xffffffff,&,%s,=", src, dst, operation, dst);
 		} else if (divmod) {
-			if (!strcmp (operation, "/")) {
-				esilprintf (op, "0xffffffff,%s,&,?{,0xffffffff,%s,&,%s,0xffffffff,&,/,0xffffffff,&,%s,=,}{,0,%s,=,}",
-					src, src, dst, dst, dst);
-			} else {
-				esilprintf (op, "0xffffffff,%s,&,?{,0xffffffff,%s,&,%s,0xffffffff,&,%%,0xffffffff,&,%s,=,}{,%s,0xffffffff,&,%s,=,}",
-					src, src, dst, dst, dst, dst);
-			}
+			bpf_divmod (op, operation, src, dst, bits);
 		} else {
 			esilprintf (op, "%s,%s,0xffffffff,&,%s,0xffffffff,&,%s,=", src, dst, operation, dst);
 		}

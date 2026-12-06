@@ -300,3 +300,33 @@ EXPECT=<<EOF
 0x00000056
 EOF
 RUN
+
+NAME=ebpf alu32 lsh by 33 and rsh by 63 mask the count to 5 bits
+FILE=malloc://0x100
+ARGS=-a bpf -b 64
+CMDS=<<EOF
+wx 6c2100000000000064010000210000007c21000000000000740100003f000000
+aei
+aeip
+ar r1=0x80000001
+ar r2=33
+aes
+ar r1
+ar r1=0x40000001
+aes
+ar r1
+ar r1=0x80000000
+ar r2=63
+aes
+ar r1
+ar r1=0x80000000
+aes
+ar r1
+EOF
+EXPECT=<<EOF
+0x00000002
+0x80000002
+0x00000001
+0x00000001
+EOF
+RUN
