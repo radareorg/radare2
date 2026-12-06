@@ -1598,6 +1598,18 @@ static void esil_integer_op(xtensa_isa isa, xtensa_opcode opcode, xtensa_format 
 		}
 		r_strbuf_appendf (&op->esil, "%s,?{,a%d,}{,a%d,},a%d,=",
 			opcode == 444 || opcode == 446 ? "<" : ">", left, right, dst);
+	} else if (opcode == 443) {
+		// clamp the signed source to -(1 << imm) .. (1 << imm) - 1
+		xtensa_operand_decode (isa, opcode, 2, &right);
+		const st64 hi = (1LL << right) - 1;
+		const st64 lo = -(1LL << right);
+		r_strbuf_appendf (&op->esil, "32,a%d,~,a%d,=,%" PFMT64d ",32,a%d,~,<,?{,%" PFMT64d ",a%d,=,},"
+			"%" PFMT64d ",32,a%d,~,>,?{,%" PFMT64d ",a%d,=,}",
+			left, dst, lo, dst, lo, dst, hi, dst, hi, dst);
+	} else if (opcode == 462) {
+		r_strbuf_appendf (&op->esil, "32,0xffffffff,a%d,&,0xffffffff,a%d,&,*,>>,a%d,=", right, left, dst);
+	} else if (opcode == 463) {
+		r_strbuf_appendf (&op->esil, "32,32,a%d,~,32,a%d,~,*,>>,a%d,=", right, left, dst);
 	} else if (opcode == 450) {
 		xtensa_operand_decode (isa, opcode, 2, &right);
 		r_strbuf_appendf (&op->esil, "%u,a%d,~,a%d,=", right + 1, left, dst);
@@ -1668,6 +1680,7 @@ static void analop_esil(xtensa_isa isa, xtensa_opcode opcode, xtensa_format form
 	case 445: /* max */
 	case 446: /* minu */
 	case 447: /* maxu */
+	case 443: /* clamps */
 	case 450: /* sext */
 	case 453: /* s32c1i */
 	case 457: /* quou */
@@ -1675,6 +1688,8 @@ static void analop_esil(xtensa_isa isa, xtensa_opcode opcode, xtensa_format form
 	case 459: /* remu */
 	case 460: /* rems */
 	case 461: /* mull */
+	case 462: /* muluh */
+	case 463: /* mulsh */
 		esil_integer_op (isa, opcode, format, i, slot_buffer, op);
 		break;
 	case 454: /* rsr.scompare1 */
