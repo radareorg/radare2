@@ -23,6 +23,11 @@
 #define TYPE_JMPI 5 // Indirect Jump
 #define TYPE_CTRL 6 // Control Registers
 
+static inline st64 mcore_branch_disp(ut32 value) {
+	st32 disp = value & 0x7ff;
+	return (disp & 0x400)? disp - 0x800: disp;
+}
+
 typedef struct {
 	const ut8* end;
 	const ut8* pos;

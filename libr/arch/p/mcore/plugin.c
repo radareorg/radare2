@@ -27,10 +27,16 @@ static bool decode(RArchSession *session, RAnalOp *op, RArchDecodeMask mask) {
 		case R_ANAL_OP_TYPE_CALL:
 		case R_ANAL_OP_TYPE_CJMP:
 			op->fail = addr + 2;
-			op->jump = addr + instr->args[0].value + 1;
+			if (instr->args[0].type == TYPE_JMP) {
+				op->jump = addr + 2 + (mcore_branch_disp (instr->args[0].value) * 2);
+			}
+			// jmpi/jsri (TYPE_JMPI) jump through a literal pool entry;
+			// the target is only known at runtime.
 			break;
 		case R_ANAL_OP_TYPE_JMP:
-			op->jump = addr + instr->args[0].value + 1;
+			if (instr->args[0].type == TYPE_JMP) {
+				op->jump = addr + 2 + (mcore_branch_disp (instr->args[0].value) * 2);
+			}
 			break;
 		case R_ANAL_OP_TYPE_ICALL:
 			// the loading address depends on the word

@@ -1,0 +1,6 @@
+d "br 0xfffffffffffffffe" fef7
+d "br 0x2" 00f0
+d "br 0x1fe" fef0
+d "bsr 0x6" 02f8
+d "jmpi [0x100]" 4070
+d "jsri [0x100]" 407f

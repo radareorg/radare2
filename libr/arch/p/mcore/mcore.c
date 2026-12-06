@@ -328,7 +328,7 @@ mcore_ops_t mcore_instructions[MCORE_INSTRS] = {
 	// 0b01101111sssssrrr, cpwcr cp
 	{ "cpwcr"   , MCORE_CPU_DFLT, 0x6fff, R_ANAL_OP_TYPE_NULL , 2, {{ 0x7, 0, TYPE_REG },{ 0xf8, 4, TYPE_IMM },{0},{0},{0}} },
 	// 0b01110000dddddddd, jmpi
-	{ "jmpi"    , MCORE_CPU_DFLT, 0x70ff, R_ANAL_OP_TYPE_JMP  , 2, {{ 0xff, 0, TYPE_JMP },{0},{0},{0},{0}} },
+	{ "jmpi"    , MCORE_CPU_DFLT, 0x70ff, R_ANAL_OP_TYPE_JMP  , 2, {{ 0xff, 0, TYPE_JMPI},{0},{0},{0},{0}} },
 	// 0b0111zzzzdddddddd, lrw
 	{ "lrw"     , MCORE_CPU_DFLT, 0x7fff, R_ANAL_OP_TYPE_LOAD , 2, {{ 0xff, 0, TYPE_MEM },{ 0xf00, 8, TYPE_REG },{0},{0},{0}} },
 	// 0b01111111dddddddd, jsri
@@ -444,10 +444,10 @@ void print_loop(char* str, int size, ut64 addr, mcore_t* instr) {
 				i++;
 			}
 		} else if (instr->args[i].type == TYPE_JMPI) {
-			ut64 jump = addr + ((instr->args[i].value << 2) & 0xfffffffc);
+			ut64 jump = (addr + 2 + (instr->args[i].value << 2)) & ~(ut64)3;
 			add += snprintf (str + add, bufsize - add, " [0x%" PFMT64x"],", jump);
 		} else if (instr->args[i].type == TYPE_JMP) {
-			ut64 jump = addr + instr->args[i].value + 1;
+			ut64 jump = addr + 2 + (mcore_branch_disp (instr->args[i].value) * 2);
 			add += snprintf (str + add, bufsize - add, " 0x%" PFMT64x ",", jump);
 		} else if (instr->args[i].type == TYPE_CTRL) {
 			ut32 pos = instr->args[i].value;
