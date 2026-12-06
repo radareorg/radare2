@@ -543,7 +543,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	}
 
 	op->addr = addr;
-	ret = op->size = h8300_decode_command(buf, &cmd);
+	ret = op->size = h8300_decode_command(buf, &cmd, addr);
 	if (ret < 0) {
 		return false;
 	}

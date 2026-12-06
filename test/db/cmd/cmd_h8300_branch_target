@@ -1,0 +1,24 @@
+NAME=h8300 disasm prints pc relative branch targets
+FILE=malloc://0x100
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 4000 @ 0x10
+wx 46fc @ 0x20
+wx 4780 @ 0x30
+wx 4a7e @ 0x40
+wx 5a000100 @ 0x50
+pi 1 @ 0x10
+pi 1 @ 0x20
+pi 1 @ 0x30
+pi 1 @ 0x40
+pi 1 @ 0x50
+EOF
+EXPECT=<<EOF
+bra 0x12
+bne 0x1e
+beq 0xffb2
+bpl 0xc0
+jmp @0x100:16
+EOF
+RUN
