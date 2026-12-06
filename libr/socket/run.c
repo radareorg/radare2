@@ -405,6 +405,33 @@ static void restore_saved_fd(int saved, bool restore, int fd) {
 #endif
 
 static int handle_redirection_proc(const char *cmd, bool in, bool out, bool err) {
+#if R2__UNIX__ && !__wasi__
+	if (in && !out && !err) {
+		// stdin=!cmd: pipe the command output into the program stdin
+		int pipefd[2] = { -1, -1 };
+		if (pipe (pipefd) == -1) {
+			return -1;
+		}
+		int pid = r_sys_fork ();
+		if (pid == -1) {
+			close (pipefd[0]);
+			close (pipefd[1]);
+			return -1;
+		}
+		if (pid == 0) {
+			close (pipefd[0]);
+			dup2 (pipefd[1], STDOUT_FILENO);
+			close (pipefd[1]);
+			exit (r_sys_cmd (cmd));
+		}
+		close (pipefd[1]);
+		if (pipefd[0] != STDIN_FILENO) {
+			dup2 (pipefd[0], STDIN_FILENO);
+			close (pipefd[0]);
+		}
+		return 0;
+	}
+#endif
 #if HAVE_PTY
 	dyn_init ();
 	if (!dyn_forkpty) {
@@ -517,6 +544,7 @@ static bool handle_redirection(const char *cmd, bool in, bool out, bool err) {
 					close (0);
 					return false;
 				}
+				close (pipes[1]);
 				close (0);
 				dup2 (pipes[0], 0);
 			} else {
@@ -532,7 +560,7 @@ static bool handle_redirection(const char *cmd, bool in, bool out, bool err) {
 #endif
 	} else if (cmd[0] == '!') {
 		// redirection to a process
-		return handle_redirection_proc (cmd + 1, in, out, err);
+		return handle_redirection_proc (cmd + 1, in, out, err) == 0;
 	} else {
 		// redirection to a file
 		int f, flag = 0, mode = 0;
@@ -650,7 +678,12 @@ R_API bool r_run_parseline(RRunProfile *p, const char *b) {
 	} else if (!strcmp (s, "stdout")) {
 		p->_stdout = getstr (e, NULL, false);
 	} else if (!strcmp (s, "stdin")) {
-		p->_stdin = getstr (e, NULL, false);
+		if (*e == '!' || *e == '"') {
+			// let handle_redirection() deal with process and string redirections
+			p->_stdin = strdup (e);
+		} else {
+			p->_stdin = getstr (e, NULL, false);
+		}
 	} else if (!strcmp (s, "stderr")) {
 		p->_stderr = strdup (e);
 	} else if (!strcmp (s, "input")) {
