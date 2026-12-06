@@ -15,3 +15,21 @@ invalid
 invalid
 EOF
 RUN
+
+NAME=v810 jal/jr esil
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=v810
+e scr.color=0
+wx 01ac4023 @ 0x100
+wx ffabf8ff @ 0x200
+ao 1 @ 0x100~esil
+ao 1 @ 0x200~esil
+EOF
+EXPECT=<<EOF
+esilcost: 0
+esil: 0x104,r31,=,0x12440,pc,:=
+esilcost: 0
+esil: 0x1f8,pc,:=
+EOF
+RUN
