@@ -283,7 +283,7 @@ static int analop_esil(RAnalOp *op, ut64 addr, const ut8 *buf) {
 			maskB(1);
 			setZ;
 		} else if ((buf[1] & 0xf0) == 0x00) { //NOT
-			r_strbuf_appendf (&op->esil, "r%u%c,!=", rdB(1));
+			r_strbuf_appendf (&op->esil, "0xff,r%u%c,^=", rdB(1));
 			//setZ
 			setV("0");
 			setN;
