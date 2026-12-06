@@ -464,7 +464,8 @@ grub_jfs_getent(struct grub_jfs_diropen *diro) {
 	/* Add the unicode string to the utf16 filename buffer.  */
 
 	for (;;) {
-		if (diro->index == diro->count) {
+		// an empty leaf page has count 0, so recheck after every page load
+		while (diro->index >= diro->count) {
 			/* If the inode contains the entry tree or if this was the last
 			node, there is nothing to read.  */
 			if ((diro->inode->file.tree.flags & GRUB_JFS_TREE_LEAF) || !grub_le_to_cpu64 (diro->dirpage->header.nextb)) {
