@@ -118,6 +118,53 @@ static char *disassemble(RArchSession *as, RAnalOp *op, const ut8 *buf, int len)
 	return r_strbuf_drain (sb);
 }
 
+static int cris_mode(RArchSession *as) {
+	const char *cpu = as->config->cpu;
+	if (R_STR_ISEMPTY (cpu)) {
+		return 2;
+	}
+	if (strstr (cpu, "v32")) {
+		return 2;
+	}
+	return strstr (cpu, "v10")? 1: 0;
+}
+
+static bool decode_branch(RArchSession *as, RAnalOp *op, const ut8 *buf, int len) {
+	const ut64 addr = op->addr;
+	const int pcincr = (cris_mode (as) == 2)? 0: 1;
+	const int cc = buf[1] >> 4;
+	if (cc == 0xf) {
+		return false;
+	}
+	const bool ba = cc == 0xe;
+	if ((buf[1] & 0x0f) == 0) {
+		// quick branch: 8 bit offset in buf[0]<7:1>, sign in buf[0]<0>
+		st64 delta = buf[0] & 0xfe;
+		if (buf[0] & 1) {
+			delta |= ~0xffLL;
+		}
+		op->size = 2;
+		op->jump = addr + (pcincr? 2: 0) + delta;
+	} else if (buf[0] == 0xff && (buf[1] & 0x0f) == 0x0d) {
+		// branch with a 16 bit offset word
+		if (len < 4) {
+			return false;
+		}
+		st64 delta = (st16)(buf[2] | (buf[3] << 8));
+		op->size = 4;
+		op->jump = addr + (pcincr? 4: 0) + delta;
+	} else {
+		return false;
+	}
+	if (ba) {
+		op->type = R_ANAL_OP_TYPE_JMP;
+	} else {
+		op->type = R_ANAL_OP_TYPE_CJMP;
+		op->fail = addr + op->size;
+	}
+	return true;
+}
+
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	const int len = op->size;
 	const ut8 *buf = op->bytes;
@@ -132,6 +179,9 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		if (!op->mnemonic) {
 			op->mnemonic = strdup ("invalid");
 		}
+	}
+	if (len > 1 && decode_branch (as, op, buf, len)) {
+		return op->size;
 	}
 	switch (buf[0]) {
 	case 0x3f:
@@ -171,20 +221,6 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->fail = addr + 6;
 		op->size = 6;
 		break;
-	case 0x00:
-		if (len < 2) {
-			break;
-		}
-		if (buf[1] == 0x00) {
-			op->type = R_ANAL_OP_TYPE_TRAP;
-		} else {
-			op->type = R_ANAL_OP_TYPE_JMP;
-			{
-				st8 delta = buf[0];
-				op->jump = addr + delta;
-			}
-		}
-		break;
 	case 0xf0:
 		if (len < 2) {
 			break;
@@ -198,9 +234,6 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			break;
 		}
 		switch (buf[1]) {
-		case 0x00:
-			op->type = R_ANAL_OP_TYPE_CJMP; // BCC
-			break;
 		case 0xf3:
 			op->type = R_ANAL_OP_TYPE_SHR;
 			break;
@@ -259,21 +292,6 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		case 0xa6:
 		case 0xb6:
 			op->type = R_ANAL_OP_TYPE_MOV;
-			break;
-		case 0xe0:
-			op->type = R_ANAL_OP_TYPE_JMP;
-			{
-				st8 delta = buf[0];
-				op->jump = addr + delta;
-			}
-			break;
-		case 0x10:
-		case 0x30:
-		case 0x20:
-		case 0x2d:
-			op->type = R_ANAL_OP_TYPE_CJMP;
-			op->jump = addr + buf[0];
-			op->fail = addr + 2; // delay slot here?
 			break;
 		case 0xbf:
 			op->type = R_ANAL_OP_TYPE_CALL; // bsr

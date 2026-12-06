@@ -28,3 +28,81 @@ bsr 0xffffffff80000010
 bsr 0xffffffffff000010
 EOF
 RUN
+
+NAME=cris v10 quick branch targets
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=cris
+e asm.cpu=v10
+s 0x100
+wx 0610
+ao~type,jump,fail
+wx 0710
+ao~type,jump,fail
+wx 0000
+ao~type,jump,fail
+wx 06d0
+ao~type,jump,fail
+wx 06e0
+ao~type,jump,fail
+EOF
+EXPECT=<<EOF
+type: cjmp
+jump: 0x00000108
+fail: 0x00000102
+type: cjmp
+jump: 0x00000008
+fail: 0x00000102
+type: cjmp
+jump: 0x00000102
+fail: 0x00000102
+type: cjmp
+jump: 0x00000108
+fail: 0x00000102
+type: jmp
+jump: 0x00000108
+EOF
+RUN
+
+NAME=cris v32 quick branch has no pc increment
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=cris
+e asm.cpu=v32
+s 0x100
+wx 0610
+ao~type,jump,fail
+wx 3f10
+ao~type,jump,fail
+EOF
+EXPECT=<<EOF
+type: cjmp
+jump: 0x00000106
+fail: 0x00000102
+type: cjmp
+jump: 0x0000003e
+fail: 0x00000102
+EOF
+RUN
+
+NAME=cris branch with a 16 bit offset
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=cris
+e asm.cpu=v10
+s 0x100
+wx ff2d1000
+ao~size,type,jump,fail
+wx ffed00f0
+ao~size,type,jump,fail
+EOF
+EXPECT=<<EOF
+size: 4
+type: cjmp
+jump: 0x00000114
+fail: 0x00000104
+size: 4
+type: jmp
+jump: 0xfffffffffffff104
+EOF
+RUN
