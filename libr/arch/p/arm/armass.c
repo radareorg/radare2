@@ -1389,10 +1389,15 @@ static int arm_extra_ldst(ArmOpcode *ao) {
 		return 0;
 	}
 	if (dual) {
-		if (rt & 1 || rt == 14 || getreg (a[1]) != rt + 1) {
+		if (rt & 1 || rt == 14 || !a[1]) {
 			return 0;
 		}
-		n = 2;
+		if (*a[1] != '[') {
+			if (getreg (a[1]) != rt + 1) {
+				return 0;
+			}
+			n = 2;
+		}
 	}
 	if (!a[n] || *a[n] != '[' || (a[n + 1] && a[n + 2])) {
 		return 0;

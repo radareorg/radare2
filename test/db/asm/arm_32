@@ -75,8 +75,8 @@ a "stmeq ip, {r0, r1, r2}" 07008c08
 a "stmeq ip, {r0, r1, r2, r3}" 0f008c08
 a "strbeq ip, [r2, -1]" 01c04205
 a "strbeq r3, [r5]" 0030c505
-aB "strdeq r2, [r4]" f020c401
-aB "strdeq r4, [r8, 80]" f045c801
+a "strdeq r2, [r4]" f020c401
+a "strdeq r4, [r8, 80]" f045c801
 a "streq r3, [r5, -4]" 04300505
 a "streq r1, [fp, -304]" 30110b05
 a "strhne r3, [fp, -50]" b2334b11
@@ -296,6 +296,10 @@ ad "ldrh r0, [r1, -r2]" b20011e1
 ad "strd r0, r1, [r2, -8]" f80042e1
 ad "ldrd r0, r1, [r2, 8]" d800c2e1
 ad "ldrd r2, r3, [r4, -r5]!" d52024e1
+a "ldrd r2, [r4, -r5]!" d52024e1
+a "ldrd r3, [r4]" -
+a "strd r14, [r4]" -
+a "strd r2, r4, [r5]" -
 ad "ldrsbeq r0, [r1], r2" d2009100
 a "strh r0, [r1]!" b000e1e1
 a "ldrh r0, [r1]!" b000f1e1
