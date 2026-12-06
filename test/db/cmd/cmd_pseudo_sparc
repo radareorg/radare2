@@ -1,0 +1,11 @@
+NAME=sparc pseudo sethi shifts imm22 by 10
+FILE=malloc://64
+ARGS=-a sparc -b 32 -e asm.pseudo=true
+CMDS=<<EOF
+wx 20200011
+pi 1
+EOF
+EXPECT=<<EOF
+o0 = 0x2020 << 10
+EOF
+RUN

@@ -9,7 +9,7 @@ static int can_replace(const char *str, int idx, int max_operands) {
 	if (str[idx] > '9' || str[idx] < '1') {
 		return false;
 	}
-	if (str[idx + 1] != '\x00' && str[idx + 1] <= '9' && str[idx + 1] >= '1') {
+	if (str[idx + 1] != '\x00' && str[idx + 1] <= '9' && str[idx + 1] >= '0') {
 		return false;
 	}
 	if ((int)((int)str[idx] - 0x30) > max_operands) {
@@ -25,7 +25,7 @@ static char *replace(int argc, const char *argv[]) {
 		const char *str;
 		int max_operands;
 	} ops[] = {
-		{ "sethi", "2 = 1 << 16", 2},
+		{ "sethi", "2 = 1 << 10", 2},
 		{ "mov", "2 = 1", 2},
 		{ "add", "3 = 1 + 2", 3},
 		{ "sub", "3 = 1 - 2", 3},
