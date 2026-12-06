@@ -1493,3 +1493,29 @@ ERROR: Cannot assemble 'gettabup 1 0 K(256)' at line 1
 ERROR: Cannot assemble 'loadk 1 Kst(262144)' at line 1
 EOF
 RUN
+
+NAME=asm/bpf rejects bad operands
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=bpf
+e asm.bits=64
+pa stw [r1], nope
+pa ldxdw r1, [r10+0x10000]
+pa stxdw [r1], r2 junk
+pa stb [r1], 0x100000000
+pa ldxdw r1x, [r2]
+pa stw [r1], 5
+pa ldxdw r1, [r10+0xffff]
+EOF
+EXPECT=<<EOF
+6201000005000000
+79a1ffff00000000
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'stw [r1], nope' at line 1
+ERROR: Cannot assemble 'ldxdw r1, [r10+0x10000]' at line 1
+ERROR: Cannot assemble 'stxdw [r1], r2 junk' at line 1
+ERROR: Cannot assemble 'stb [r1], 0x100000000' at line 1
+ERROR: Cannot assemble 'ldxdw r1x, [r2]' at line 1
+EOF
+RUN

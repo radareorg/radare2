@@ -342,6 +342,9 @@ static bool encode(RArchSession *s, RAnalOp *op, ut32 mask) {
 	}
 	if (dialect == R_BPF_DIALECT_EXTENDED) {
 		if (elen == 8 || elen == 16) {
+			if (R_ARCH_CONFIG_IS_BIG_ENDIAN (s->config)) {
+				swap_ebpf_fields (ebuf, elen);
+			}
 			r_anal_op_set_bytes (op, op->addr, ebuf, elen);
 			op->size = elen;
 			return true;
@@ -352,7 +355,11 @@ static bool encode(RArchSession *s, RAnalOp *op, ut32 mask) {
 		r_write_le16 (encoded, f.code);
 		encoded[2] = f.jt;
 		encoded[3] = f.jf;
-		r_write_le32 (encoded + 4, f.k);
+		if (R_ARCH_CONFIG_IS_BIG_ENDIAN (s->config)) {
+			r_write_be32 (encoded + 4, f.k);
+		} else {
+			r_write_le32 (encoded + 4, f.k);
+		}
 		r_anal_op_set_bytes (op, op->addr, encoded, 8);
 		op->size = 8;
 		return true;

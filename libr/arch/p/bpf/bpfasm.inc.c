@@ -1,37 +1,71 @@
-// parses "[rN+off]" starting at op[i], returns the index past "]" or -1
-static int parse_mem_operand(bpf_token *op, int opc, int i, int *reg, st32 *off) {
-	if (i + 2 >= opc || !TOKEN_EQ (op[i], "[")) {
-		return -1;
+// strict number: whole token must be consumed and fit in [lo, hi]
+static bool parse_number(const char *t, st64 lo, st64 hi, st64 *out) {
+	const char *d = t + (*t == '-' || *t == '+');
+	if (!isdigit ((ut8)*d)) {
+		return false;
 	}
-	i++;
-	if ((op[i][0] | 32) != 'r') {
-		return -1;
-	}
-	const int v = atoi (op[i] + 1);
-	if (v < 0 || v > 10) {
-		return -1;
-	}
-	*reg = v;
-	*off = 0;
-	i++;
-	if (i < opc && (op[i][0] == '+' || op[i][0] == '-')) {
-		char *end = NULL;
-		*off = (st32)strtol (op[i], &end, 0);
-		if (end == op[i] + 1 || *end) {
-			return -1;
+	char *end = NULL;
+	errno = 0;
+	st64 v;
+	if (*t == '-') {
+		v = strtoll (t, &end, 0);
+	} else {
+		const ut64 u = strtoull (d, &end, 0);
+		if (u > (ut64)INT64_MAX) {
+			return false;
 		}
-		i++;
+		v = (st64)u;
 	}
-	if (i >= opc || !TOKEN_EQ (op[i], "]")) {
-		return -1;
+	if (errno || !end || *end || v < lo || v > hi) {
+		return false;
 	}
-	return i + 1;
+	*out = v;
+	return true;
 }
+
+static bool parse_register(const char *t, int *reg) {
+	if ((t[0] | 32) != 'r' || !isdigit ((ut8)t[1])) {
+		return false;
+	}
+	char *end = NULL;
+	const long v = strtol (t + 1, &end, 10);
+	if (*end || v < 0 || v > 10) {
+		return false;
+	}
+	*reg = (int)v;
+	return true;
+}
+
+// parses "[rN]" or "[rN+off]" at op[*i], moves *i past the closing bracket.
+// The offset is signed, or the raw hex bits (up to 0xffff) that capstone prints
+static bool parse_mem(bpf_token *op, int opc, int *i, int *reg, st64 *off, st64 lo, st64 hi) {
+	int n = *i;
+	if (n + 2 >= opc || !TOKEN_EQ (op[n], "[") || !parse_register (op[n + 1], reg)) {
+		return false;
+	}
+	n += 2;
+	*off = 0;
+	if (n < opc && (op[n][0] == '+' || op[n][0] == '-')) {
+		if (!parse_number (op[n], lo, hi, off)) {
+			return false;
+		}
+		n++;
+	}
+	if (n >= opc || !TOKEN_EQ (op[n], "]")) {
+		return false;
+	}
+	*i = n + 1;
+	return true;
+}
+
+#define OFF_MIN (-0x8000)
+#define OFF_MAX 0xffff
+#define IMM_MIN (-0x80000000LL)
+#define IMM_MAX 0xffffffffLL
 
 #define PARSE_REG(_tok, _out) do { \
 	int __v = -1; \
-	if ((_tok) && (((_tok)[0]|32) == 'r')) { __v = atoi ((_tok) + 1); } \
-	PARSE_NEED (__v >= 0 && __v <= 10); \
+	PARSE_NEED (parse_register ((_tok), &__v)); \
 	_out = __v; \
 } while (0)
 #define EMIT(_opc,_dst,_src,_off,_imm) do { \
@@ -70,16 +104,27 @@ static int parse_mem_operand(bpf_token *op, int opc, int i, int *reg, st32 *off)
 	EMIT ((_opk), rd, 0, offv, immv); \
 } while (0)
 
+// the parser writes little endian fields, big endian targets want the offset
+// and immediate of every 8 byte slot swapped, the register byte stays as is
+static void swap_ebpf_fields(ut8 *b, int len) {
+	int i;
+	for (i = 0; i + 8 <= len; i += 8) {
+		r_write_be16 (b + i + 2, r_read_le16 (b + i + 2));
+		r_write_be32 (b + i + 4, r_read_le32 (b + i + 4));
+	}
+}
+
 static inline bool parse_instruction(RBpfSockFilter *f, BPFAsmParser *p, ut64 pc, RBpfDialect dialect, ut8 *out, int *outlen) {
 	const char *mnemonic_tok = token_next (p);
 	PARSE_NEED_TOKEN (mnemonic_tok);
-	int mlen = r_str_nlen (mnemonic_tok, 8);
-	if (mlen < 2 || mlen > 7) {
+	int mlen = r_str_nlen (mnemonic_tok, 16);
+	if (mlen < 2 || mlen > 15) {
 		R_LOG_ERROR ("invalid mnemonic");
+		return false;
 	}
 
-	char mnemonic[8] = {0};
-	strncpy (mnemonic, mnemonic_tok, 7);
+	char mnemonic[16] = {0};
+	strncpy (mnemonic, mnemonic_tok, 15);
 
 	int opc;
 	bpf_token op[11] = {0};
@@ -158,66 +203,85 @@ static inline bool parse_instruction(RBpfSockFilter *f, BPFAsmParser *p, ut64 pc
 			PARSE_REG (op[0], rd);
 			EMIT (TOKEN_EQ (mnemonic, "neg64") ? 0x87 : 0x84, rd, 0, 0, 0);
 		}
-		// loads: ldx[b|h|w] rd, [rs+off]
+		// loads: ldx[b|h|w|dw] rd, [rs+off]
 		if (TOKEN_EQ (mnemonic, "ldxb") || TOKEN_EQ (mnemonic, "ldxh") || TOKEN_EQ (mnemonic, "ldxw") || TOKEN_EQ (mnemonic, "ldxdw")) {
 			ut8 base = TOKEN_EQ (mnemonic, "ldxb")? 0x71: TOKEN_EQ (mnemonic, "ldxh")? 0x69: TOKEN_EQ (mnemonic, "ldxw")? 0x61: 0x79;
-			PARSE_NEED (opc >= 5);
-			PARSE_REG (op[0], rd);
-			PARSE_STR (op[1], ","); PARSE_STR (op[2], "[");
-			PARSE_REG (op[3], rs);
-			offv = 0;
-			if (opc >= 6 && (op[4][0] == '+' || op[4][0] == '-')) {
-				offv = (st32)strtol (op[4], NULL, 0);
-				PARSE_STR (op[5], "]");
-			} else {
-				PARSE_STR (op[4], "]");
-			}
-			EMIT (base, rd, rs, offv, 0);
+			int i = 0;
+			st64 off = 0;
+			PARSE_NEED (opc >= 2 && parse_register (op[0], &rd) && TOKEN_EQ (op[1], ","));
+			i = 2;
+			PARSE_NEED (parse_mem (op, opc, &i, &rs, &off, OFF_MIN, OFF_MAX) && i == opc);
+			EMIT (base, rd, rs, off, 0);
 		}
-		// stores: stx[b|h|w] [rs+off], rd
+		// stores: stx[b|h|w|dw] [rd+off], rs
 		if (TOKEN_EQ (mnemonic, "stxb") || TOKEN_EQ (mnemonic, "stxh") || TOKEN_EQ (mnemonic, "stxw") || TOKEN_EQ (mnemonic, "stxdw")) {
 			ut8 base = TOKEN_EQ (mnemonic, "stxb")? 0x73: TOKEN_EQ (mnemonic, "stxh")? 0x6b: TOKEN_EQ (mnemonic, "stxw")? 0x63: 0x7b;
-			PARSE_NEED (opc >= 5);
-			PARSE_STR (op[0], "[");
-			PARSE_REG (op[1], rs);
-			offv = 0; int idx = 2;
-			if (opc >= 6 && (op[2][0] == '+' || op[2][0] == '-')) { offv = (st32)strtol (op[2], NULL, 0); idx = 3; }
-			PARSE_STR (op[idx++], "]");
-			PARSE_STR (op[idx++], ",");
-			PARSE_REG (op[idx], rd);
-			EMIT (base, rs, rd, offv, 0);
-		}
-		// atomics: xaddw/xadddw [rd+off], rs
-		if (TOKEN_EQ (mnemonic, "xaddw") || TOKEN_EQ (mnemonic, "xadddw") || TOKEN_EQ (mnemonic, "stxaddw") || TOKEN_EQ (mnemonic, "stxaddd")) {
-			const bool dw = mnemonic[strlen (mnemonic) - 1] == 'd' || !strcmp (mnemonic, "xadddw");
-			int next = parse_mem_operand (op, opc, 0, &rs, &offv);
-			PARSE_NEED (next > 0 && next + 1 < opc);
-			PARSE_STR (op[next], ",");
-			PARSE_REG (op[next + 1], rd);
-			PARSE_NEED (next + 2 == opc);
-			EMIT (dw? 0xdb: 0xc3, rs, rd, offv, 0);
+			int i = 0;
+			st64 off = 0;
+			PARSE_NEED (parse_mem (op, opc, &i, &rd, &off, OFF_MIN, OFF_MAX));
+			PARSE_NEED (i + 2 == opc && TOKEN_EQ (op[i], ",") && parse_register (op[i + 1], &rs));
+			EMIT (base, rd, rs, off, 0);
 		}
 		// stores of an immediate: stb/sth/stw/stdw [rd+off], imm
 		if (TOKEN_EQ (mnemonic, "stb") || TOKEN_EQ (mnemonic, "sth") || TOKEN_EQ (mnemonic, "stw") || TOKEN_EQ (mnemonic, "stdw")) {
 			ut8 base = TOKEN_EQ (mnemonic, "stb")? 0x72: TOKEN_EQ (mnemonic, "sth")? 0x6a: TOKEN_EQ (mnemonic, "stw")? 0x62: 0x7a;
-			int next = parse_mem_operand (op, opc, 0, &rd, &offv);
-			PARSE_NEED (next > 0 && next + 1 < opc);
-			PARSE_STR (op[next], ",");
-			PARSE_NEED (next + 2 == opc);
-			immv = (ut32)strtoll (op[next + 1], NULL, 0);
-			EMIT (base, rd, 0, offv, immv);
+			int i = 0;
+			st64 off = 0, imm = 0;
+			PARSE_NEED (parse_mem (op, opc, &i, &rd, &off, OFF_MIN, OFF_MAX));
+			PARSE_NEED (i + 2 == opc && TOKEN_EQ (op[i], ",") && parse_number (op[i + 1], IMM_MIN, IMM_MAX, &imm));
+			EMIT (base, rd, 0, off, (ut32)imm);
 		}
-		// legacy packet loads: ldw/ldh/ldb/lddw [imm] and [rs+imm]
+		// atomics: [a|af]{add,or,and,xor}[64] plus axchg64 and acmpxchg64, and the
+		// older xaddw/xadddw/stxaddw/stxaddd spellings
+		{
+			static const struct { const char *name; ut8 op; ut32 imm; } atomics[] = {
+				{ "aadd", 0xc3, 0x00 }, { "aor", 0xc3, 0x40 }, { "aand", 0xc3, 0x50 }, { "axor", 0xc3, 0xa0 },
+				{ "afadd", 0xc3, 0x01 }, { "afor", 0xc3, 0x41 }, { "afand", 0xc3, 0x51 }, { "afxor", 0xc3, 0xa1 },
+				{ "aadd64", 0xdb, 0x00 }, { "aor64", 0xdb, 0x40 }, { "aand64", 0xdb, 0x50 }, { "axor64", 0xdb, 0xa0 },
+				{ "afadd64", 0xdb, 0x01 }, { "afor64", 0xdb, 0x41 }, { "afand64", 0xdb, 0x51 }, { "afxor64", 0xdb, 0xa1 },
+				{ "axchg64", 0xdb, 0xe1 }, { "acmpxchg64", 0xdb, 0xf1 },
+				{ "xaddw", 0xc3, 0x00 }, { "stxaddw", 0xc3, 0x00 },
+				{ "xadddw", 0xdb, 0x00 }, { "stxaddd", 0xdb, 0x00 },
+				{ NULL, 0, 0 }
+			};
+			int k;
+			for (k = 0; atomics[k].name; k++) {
+				if (TOKEN_EQ (mnemonic, atomics[k].name)) {
+					int i = 0;
+					st64 off = 0;
+					PARSE_NEED (parse_mem (op, opc, &i, &rd, &off, OFF_MIN, OFF_MAX));
+					PARSE_NEED (i + 2 == opc && TOKEN_EQ (op[i], ",") && parse_register (op[i + 1], &rs));
+					EMIT (atomics[k].op, rd, rs, off, atomics[k].imm);
+				}
+			}
+		}
+		// legacy packet loads: ldw/ldh/ldb/lddw [imm] and [rs+imm], and the
+		// capstone 6 spellings ldabs{w,h,b} [skb+imm] and ldind{w,h,b} [skb+rs]
 		if (TOKEN_EQ (mnemonic, "ldw") || TOKEN_EQ (mnemonic, "ldh") || TOKEN_EQ (mnemonic, "ldb") || (TOKEN_EQ (mnemonic, "lddw") && opc > 0 && TOKEN_EQ (op[0], "["))) {
 			ut8 base = TOKEN_EQ (mnemonic, "ldw")? 0x00: TOKEN_EQ (mnemonic, "ldh")? 0x08: TOKEN_EQ (mnemonic, "ldb")? 0x10: 0x18;
+			st64 imm = 0;
+			int i = 0;
 			PARSE_NEED (opc >= 3 && TOKEN_EQ (op[0], "["));
 			if ((op[1][0] | 32) == 'r') {
-				int next = parse_mem_operand (op, opc, 0, &rs, &offv);
-				PARSE_NEED (next == opc);
-				EMIT (0x40 | base, 0, rs, 0, (ut32)offv);
+				PARSE_NEED (parse_mem (op, opc, &i, &rs, &imm, IMM_MIN, IMM_MAX) && i == opc);
+				EMIT (0x40 | base, 0, rs, 0, (ut32)imm);
 			}
-			PARSE_NEED (opc == 3 && TOKEN_EQ (op[2], "]"));
-			EMIT (0x20 | base, 0, 0, 0, (ut32)strtoll (op[1], NULL, 0));
+			PARSE_NEED (opc == 3 && TOKEN_EQ (op[2], "]") && parse_number (op[1], IMM_MIN, IMM_MAX, &imm));
+			EMIT (0x20 | base, 0, 0, 0, (ut32)imm);
+		}
+		if (!strncmp (mnemonic, "ldabs", 5) || !strncmp (mnemonic, "ldind", 5)) {
+			const char sz = mnemonic[5];
+			PARSE_NEED (sz && !mnemonic[6] && strchr ("whb", sz));
+			ut8 base = sz == 'w'? 0x00: sz == 'h'? 0x08: 0x10;
+			st64 imm = 0;
+			PARSE_NEED (opc == 4 && TOKEN_EQ (op[0], "[") && TOKEN_EQ (op[1], "skb") && TOKEN_EQ (op[3], "]"));
+			if (mnemonic[2] == 'a') {
+				PARSE_NEED (parse_number (op[2], IMM_MIN, IMM_MAX, &imm));
+				EMIT (0x20 | base, 0, 0, 0, (ut32)imm);
+			}
+			// the printer drops the immediate, only the zero one is recoverable
+			PARSE_NEED (op[2][0] == '+' && parse_register (op[2] + 1, &rs));
+			EMIT (0x40 | base, 0, rs, 0, 0);
 		}
 		// lddw rd, imm64 spans two slots
 		if (TOKEN_EQ (mnemonic, "lddw")) {
