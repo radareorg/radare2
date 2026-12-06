@@ -12,3 +12,19 @@ jump: 0xffffffff80000010
 jump: 0xffffffffff000010
 EOF
 RUN
+
+NAME=cris v32 disassembly of a negative 32 bit displacement
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=cris
+e asm.cpu=v32
+wx bfbe10000080
+pi 1
+wx bfbe100000ff
+pi 1
+EOF
+EXPECT=<<EOF
+bsr 0xffffffff80000010
+bsr 0xffffffffff000010
+EOF
+RUN
