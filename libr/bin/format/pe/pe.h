@@ -26,6 +26,7 @@ struct r_bin_pe_section_t {
 	ut64 paddr;
 	ut64 perm;
 	ut32 flags;
+	ut16 index; // 1-based number in the section table, which empty sections still count in (0 for none)
 };
 
 R_VEC_TYPE (RVecPESection, struct r_bin_pe_section_t);

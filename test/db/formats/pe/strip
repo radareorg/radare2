@@ -36,8 +36,25 @@ is~_pre_c_init
 is~___tmainCRTStartup
 EOF
 EXPECT=<<EOF
-130 0x00000398 0x00405398 GLOBAL OBJ  0                 _mingw_app_type
+130 ---------- 0x00405398 GLOBAL OBJ  0                 _mingw_app_type
 1   0x00000410 0x00401010 LOCAL  FUNC 0                 _pre_c_init
 8   0x00000560 0x00401160 LOCAL  FUNC 0                 ___tmainCRTStartup
+EOF
+RUN
+
+NAME=PE: COFF symbols resolve by section number when an earlier section is empty
+FILE=malloc://0x60000
+CMDS=<<EOF
+wff bins/pe/hello_world_not_stripped.exe
+# empty the .data section header (size and raw size), so pe->sections skips it
+wx 00000000 @ 0x1a8
+wx 00000000 @ 0x1b0
+obf
+is~_mingw_app_type
+is~_pre_c_init
+EOF
+EXPECT=<<EOF
+123 ---------- 0x00405398 GLOBAL OBJ  0                 _mingw_app_type
+1   0x00000410 0x00401010 LOCAL  FUNC 0                 _pre_c_init
 EOF
 RUN

@@ -894,7 +894,6 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 		free (buf);
 		return;
 	}
-	const size_t nsections = RVecPESection_length (&pe->sections);
 	int symctr = 0;
 	ut64 i = 0;
 	while (i + COFF_SYMBOL_SIZE <= bufsz64) {
@@ -906,7 +905,7 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 		const ut8 naux = (ut8)sym[17];
 		// the auxiliary records that follow are not symbols, never parse them as such
 		i += (ut64)COFF_SYMBOL_SIZE * (1 + naux);
-		if (secnum < 1 || secnum > nsections) {
+		if (secnum < 1) {
 			continue; // undefined, absolute or debug symbol
 		}
 		if (sclass != PE_COFF_SYM_CLASS_EXTERNAL && sclass != PE_COFF_SYM_CLASS_STATIC) {
@@ -928,7 +927,19 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 		if (!is_func && (!strncmp (name, "__imp_", 6) || !strncmp (name, "_imp__", 6))) {
 			continue; // import address table slot, already reported as an import
 		}
-		struct r_bin_pe_section_t *section = RVecPESection_at (&pe->sections, secnum - 1);
+		// secnum counts the section table entries, but pe->sections skips the empty ones: look the
+		// section up by its original number. A symbol in a skipped (empty) section has no address.
+		struct r_bin_pe_section_t *section = NULL;
+		struct r_bin_pe_section_t *cur;
+		R_VEC_FOREACH (&pe->sections, cur) {
+			if (cur->index == secnum) {
+				section = cur;
+				break;
+			}
+		}
+		if (!section) {
+			continue;
+		}
 		struct r_bin_pe_export_t *exp = RVecPEExport_emplace_back (exports);
 		if (!exp) {
 			break;
@@ -940,7 +951,8 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 			snprintf ((char *)exp->name, sizeof (exp->name), "unk_%d", symctr);
 		}
 		exp->vaddr = bin_pe_rva_to_va (pe, section->vaddr + value);
-		exp->paddr = section->paddr + value;
+		// no file backing (no raw data, or the zero-filled tail past it, like .bss): UT64_MAX
+		exp->paddr = (value < section->size && section->paddr + value < (ut64)pe->size)? section->paddr + value: UT64_MAX;
 		exp->ordinal = symctr;
 		exp->is_coff = true;
 		exp->is_local = sclass == PE_COFF_SYM_CLASS_STATIC;
@@ -4467,6 +4479,7 @@ void PE_(r_bin_pe_check_sections)(RBinPEObj *pe) {
 	if (!section) {
 		goto out_function;
 	}
+	section->index = 0;
 	r_str_ncpy ((char *)section->name, "blob", sizeof (section->name));
 	section->paddr = entry->paddr;
 	section->vaddr = entry->vaddr - base_addr;
@@ -4571,6 +4584,7 @@ static bool PE_(r_bin_pe_load_sections)(RBinPEObj *pe) {
 		}
 		section.flags = shdr[i].Characteristics;
 		section.perm = shdr[i].Characteristics;
+		section.index = (ut16)(i + 1);
 		RVecPESection_push_back (&pe->sections, &section);
 		j++;
 	}
