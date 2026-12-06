@@ -30,6 +30,10 @@ static void update_flags_sub(RAnalOp *op) {
 	update_flags (op, V810_FLAG_OV | V810_FLAG_S | V810_FLAG_Z);
 }
 
+static void sz_flags(RAnalOp *op, ut8 reg) {
+	r_strbuf_appendf (&op->esil, ",r%u,0x80000000,&,!,!,s,:=,r%u,!,z,:=", reg, reg);
+}
+
 static void clear_flags(RAnalOp *op, int flags) {
 	if (flags & V810_FLAG_CY) {
 		r_strbuf_append (&op->esil, ",0,cy,:=");
@@ -49,7 +53,7 @@ static bool v810_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	ut64 addr = op->addr;
 	int len = op->size;
 	const ut8 *buf = op->bytes;
-	ut8 opcode, reg1, reg2, imm5, cond;
+	ut8 opcode, cond;
 	ut16 word2 = 0;
 	st32 jumpdisp;
 	struct v810_cmd cmd;
@@ -116,14 +120,25 @@ static bool v810_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		clear_flags (op, V810_FLAG_OV);
 		break;
 	case V810_DIV:
+		op->type = R_ANAL_OP_TYPE_DIV;
+		if (mask & R_ARCH_OP_MASK_ESIL) {
+			const ut8 r1 = REG1 (word1), r2 = REG2 (word1);
+			r_strbuf_appendf (&op->esil, "r%u,?{,32,r%u,~,32,r%u,~,~/,DUP,0x80000000,^,!,ov,:=,"
+					"32,r%u,~,32,r%u,~,~%%,0xffffffff,&,r30,:=,0xffffffff,&,r%u,:=",
+					r1, r1, r2, r1, r2, r2);
+			sz_flags (op, r2);
+			r_strbuf_append (&op->esil, ",}");
+		}
+		break;
 	case V810_DIVU:
 		op->type = R_ANAL_OP_TYPE_DIV;
 		if (mask & R_ARCH_OP_MASK_ESIL) {
-			r_strbuf_appendf (&op->esil, "r%u,r%u,/,r%u,r%u,%%,r30,:=,r%u,:=",
-						 REG1(word1), REG2(word1),
-						 REG1(word1), REG2(word1), REG2(word1));
+			const ut8 r1 = REG1 (word1), r2 = REG2 (word1);
+			r_strbuf_appendf (&op->esil, "r%u,?{,r%u,r%u,/,0,ov,:=,r%u,r%u,%%,r30,:=,r%u,:=",
+					r1, r1, r2, r1, r2, r2);
+			sz_flags (op, r2);
+			r_strbuf_append (&op->esil, ",}");
 		}
-		update_flags (op, V810_FLAG_OV | V810_FLAG_S | V810_FLAG_Z);
 		break;
 	case V810_JMP:
 		if (REG1 (word1) == 31) {
@@ -152,10 +167,16 @@ static bool v810_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	case V810_MUL:
 	case V810_MULU:
 		op->type = R_ANAL_OP_TYPE_MUL;
-		r_strbuf_appendf (&op->esil, "r%u,r%u,*,32,r%u,r%u,*,>>,r30,:=,r%u,:=",
-						 REG1(word1), REG2(word1),
-						 REG1(word1), REG2(word1), REG2(word1));
-		update_flags (op, V810_FLAG_OV | V810_FLAG_S | V810_FLAG_Z);
+		if (mask & R_ARCH_OP_MASK_ESIL) {
+			const ut8 r1 = REG1 (word1), r2 = REG2 (word1);
+			if (opcode == V810_MUL) {
+				r_strbuf_appendf (&op->esil, "32,r%u,~,32,r%u,~,*,DUP,0x80000000,+,32,SWAP,>>,!,!,ov,:=,", r1, r2);
+			} else {
+				r_strbuf_appendf (&op->esil, "r%u,r%u,*,DUP,32,SWAP,>>,!,!,ov,:=,", r1, r2);
+			}
+			r_strbuf_appendf (&op->esil, "DUP,32,SWAP,>>,r30,:=,0xffffffff,&,r%u,:=", r2);
+			sz_flags (op, r2);
+		}
 		break;
 	case V810_XOR:
 		op->type = R_ANAL_OP_TYPE_XOR;
@@ -222,50 +243,39 @@ static bool v810_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		update_flags(op, -1);
 		break;
 	case V810_SHR:
-		op->type = R_ANAL_OP_TYPE_SHR;
-		r_strbuf_appendf (&op->esil, "r%u,r%u,>>=",
-						 REG1(word1), REG2(word1));
-		update_flags (op, V810_FLAG_CY | V810_FLAG_S | V810_FLAG_Z);
-		clear_flags (op, V810_FLAG_OV);
-		break;
 	case V810_SHR_IMM5:
-		op->type = R_ANAL_OP_TYPE_SHR;
-		r_strbuf_appendf (&op->esil, "%u,r%u,>>=",
-						  (ut8)IMM5(word1), REG2(word1));
-		update_flags (op, V810_FLAG_CY | V810_FLAG_S | V810_FLAG_Z);
-		clear_flags (op, V810_FLAG_OV);
-		break;
 	case V810_SAR:
-		op->type = R_ANAL_OP_TYPE_SAR;
-		reg1 = REG1(word1);
-		reg2 = REG2(word1);
-		r_strbuf_appendf (&op->esil, "31,r%u,>>,?{,r%u,32,-,r%u,1,<<,--,<<,}{,0,},r%u,r%u,>>,|,r%u,=",
-						 reg2, reg1, reg1, reg1, reg2, reg2);
-		update_flags (op, V810_FLAG_CY | V810_FLAG_S | V810_FLAG_Z);
-		clear_flags (op, V810_FLAG_OV);
-		break;
 	case V810_SAR_IMM5:
-		op->type = R_ANAL_OP_TYPE_SAR;
-		imm5 = IMM5(word1);
-		reg2 = REG2(word1);
-		r_strbuf_appendf (&op->esil, "31,r%u,>>,?{,%u,32,-,%u,1,<<,--,<<,}{,0,},%u,r%u,>>,|,r%u,=",
-						  reg2, (ut8)imm5, (ut8)imm5, (ut8)imm5, reg2, reg2);
-		update_flags (op, V810_FLAG_CY | V810_FLAG_S | V810_FLAG_Z);
-		clear_flags (op, V810_FLAG_OV);
-		break;
 	case V810_SHL:
-		op->type = R_ANAL_OP_TYPE_SHL;
-		r_strbuf_appendf (&op->esil, "r%u,r%u,<<=",
-						 REG1(word1), REG2(word1));
-		update_flags (op, V810_FLAG_CY | V810_FLAG_S | V810_FLAG_Z);
-		clear_flags (op, V810_FLAG_OV);
-		break;
 	case V810_SHL_IMM5:
-		op->type = R_ANAL_OP_TYPE_SHL;
-		r_strbuf_appendf (&op->esil, "%u,r%u,<<=",
-						  (ut8)IMM5(word1), REG2(word1));
-		update_flags (op, V810_FLAG_CY | V810_FLAG_S | V810_FLAG_Z);
-		clear_flags (op, V810_FLAG_OV);
+		{
+			const bool imm = opcode == V810_SHR_IMM5 || opcode == V810_SAR_IMM5 || opcode == V810_SHL_IMM5;
+			const bool left = opcode == V810_SHL || opcode == V810_SHL_IMM5;
+			const bool sar = opcode == V810_SAR || opcode == V810_SAR_IMM5;
+			op->type = left? R_ANAL_OP_TYPE_SHL: sar? R_ANAL_OP_TYPE_SAR: R_ANAL_OP_TYPE_SHR;
+			if (mask & R_ARCH_OP_MASK_ESIL) {
+				const ut8 r2 = REG2 (word1);
+				char cnt[32];
+				if (imm) {
+					snprintf (cnt, sizeof (cnt), "%u", (ut32)(IMM5 (word1) & 0x1f));
+				} else {
+					snprintf (cnt, sizeof (cnt), "r%u,0x1f,&", REG1 (word1));
+				}
+				if (left) {
+					r_strbuf_appendf (&op->esil, "%s,r%u,<<,32,SWAP,>>,1,&,cy,:=,", cnt, r2);
+					r_strbuf_appendf (&op->esil, "%s,r%u,<<,0xffffffff,&,r%u,:=", cnt, r2, r2);
+				} else {
+					r_strbuf_appendf (&op->esil, "%s,1,r%u,<<,>>,1,&,cy,:=,", cnt, r2);
+					if (sar) {
+						r_strbuf_appendf (&op->esil, "%s,32,r%u,~,>>,0xffffffff,&,r%u,:=", cnt, r2, r2);
+					} else {
+						r_strbuf_appendf (&op->esil, "%s,r%u,>>,r%u,:=", cnt, r2, r2);
+					}
+				}
+				sz_flags (op, r2);
+			}
+			clear_flags (op, V810_FLAG_OV);
+		}
 		break;
 	case V810_LDB:
 		op->type = R_ANAL_OP_TYPE_LOAD;
@@ -441,14 +451,14 @@ static char *v810_regs(RArchSession *s) {
 		"gpr	pc	.32	128 0\n"
 
 		"gpr	psw .32 132 0\n"
-		"gpr	np  .1 132.16 0\n"
-		"gpr	ep  .1 132.17 0\n"
-		"gpr	ae  .1 132.18 0\n"
-		"gpr	id  .1 132.19 0\n"
-		"flg	cy  .1 132.28 0\n"
-		"flg	ov  .1 132.29 0\n"
-		"flg	s   .1 132.30 0\n"
-		"flg	z   .1 132.31 0\n";
+		"gpr	np  .1 132.15 0\n"
+		"gpr	ep  .1 132.14 0\n"
+		"gpr	ae  .1 132.13 0\n"
+		"gpr	id  .1 132.12 0\n"
+		"flg	cy  .1 132.3 0\n"
+		"flg	ov  .1 132.2 0\n"
+		"flg	s   .1 132.1 0\n"
+		"flg	z   .1 132.0 0\n";
 	return strdup (p);
 }
 

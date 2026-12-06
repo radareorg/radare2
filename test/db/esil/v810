@@ -289,3 +289,289 @@ EXPECT=<<EOF
 0x00000000
 EOF
 RUN
+
+NAME=v810 mul is signed, high word in r30
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 6220
+aeip
+aer r2=0xffffffff
+aer r3=2
+aes
+aer r3
+aer r30
+EOF
+EXPECT=<<EOF
+0xfffffffe
+0xffffffff
+EOF
+RUN
+
+NAME=v810 mul sets ov when the product does not fit in 32 bits
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 6220
+aeip
+aer r2=0x10000
+aer r3=0x10000
+aes
+aer ov
+EOF
+EXPECT=<<EOF
+0x00000001
+EOF
+RUN
+
+NAME=v810 mul clears ov for a signed product that fits
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 6220
+aeip
+aer r2=0xffffffff
+aer r3=2
+aer ov=1
+aes
+aer ov
+EOF
+EXPECT=<<EOF
+0x00000000
+EOF
+RUN
+
+NAME=v810 mulu sets ov on the unsigned high word
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 6228
+aeip
+aer r2=0xffffffff
+aer r3=0xffffffff
+aes
+aer r3
+aer r30
+aer ov
+EOF
+EXPECT=<<EOF
+0x00000001
+0xfffffffe
+0x00000001
+EOF
+RUN
+
+NAME=v810 mul leaves cy alone
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 6220
+aeip
+aer r2=3
+aer r3=4
+aer cy=1
+aes
+aer cy
+EOF
+EXPECT=<<EOF
+0x00000001
+EOF
+RUN
+
+NAME=v810 div is signed, remainder takes the dividend sign
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 6224
+aeip
+aer r2=2
+aer r3=0xfffffff9
+aes
+aer r3
+aer r30
+EOF
+EXPECT=<<EOF
+0xfffffffd
+0xffffffff
+EOF
+RUN
+
+NAME=v810 div of the most negative value by -1 sets ov
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 6224
+aeip
+aer r2=0xffffffff
+aer r3=0x80000000
+aes
+aer r3
+aer r30
+aer ov
+EOF
+EXPECT=<<EOF
+0x80000000
+0x00000000
+0x00000001
+EOF
+RUN
+
+NAME=v810 div by zero leaves registers and flags alone
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 6224
+aeip
+aer r2=0
+aer r3=5
+aer r30=0x77
+aer cy=1
+aer ov=1
+aes
+aer r3
+aer r30
+aer cy
+aer ov
+aer z
+EOF
+EXPECT=<<EOF
+0x00000005
+0x00000077
+0x00000001
+0x00000001
+0x00000000
+EOF
+RUN
+
+NAME=v810 divu is unsigned and clears ov
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 622c
+aeip
+aer r2=3
+aer r3=0xfffffff9
+aer ov=1
+aes
+aer r3
+aer r30
+aer ov
+EOF
+EXPECT=<<EOF
+0x55555553
+0x00000000
+0x00000000
+EOF
+RUN
+
+NAME=v810 shl cy is the last bit shifted out
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 6210
+aeip
+aer r2=1
+aer r3=0x80000001
+aes
+aer r3
+aer cy
+EOF
+EXPECT=<<EOF
+0x00000002
+0x00000001
+EOF
+RUN
+
+NAME=v810 shl by zero clears cy
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 6210
+aeip
+aer r2=0
+aer r3=0x80000001
+aer cy=1
+aes
+aer r3
+aer cy
+EOF
+EXPECT=<<EOF
+0x80000001
+0x00000000
+EOF
+RUN
+
+NAME=v810 sar cy is the last bit shifted out
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 621c
+aeip
+aer r2=4
+aer r3=0xf0000008
+aes
+aer r3
+aer cy
+EOF
+EXPECT=<<EOF
+0xff000000
+0x00000001
+EOF
+RUN
+
+NAME=v810 sar by 31 of the sign bit leaves cy clear
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 621c
+aeip
+aer r2=31
+aer r3=0x80000000
+aes
+aer r3
+aer cy
+EOF
+EXPECT=<<EOF
+0xffffffff
+0x00000000
+EOF
+RUN
+
+NAME=v810 shr cy follows each single shift
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 6214621462146214
+aeip
+aer r2=1
+aer r3=0xa
+aes
+aer cy
+aes
+aer cy
+aes
+aer cy
+aes
+aer cy
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000001
+0x00000000
+0x00000001
+EOF
+RUN
