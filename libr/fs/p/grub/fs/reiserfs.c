@@ -1200,7 +1200,7 @@ return read_length;
 
 fail:
 	grub_free (indirect_block_ptr);
-	return 0;
+	return -1;
 }
 
 /* Close the file FILE.  */
@@ -1266,8 +1266,12 @@ grub_reiserfs_dir(grub_device_t device, const char *path, int(*hook)(const char 
 	c.hook = hook;
 	c.closure = closure;
 	grub_reiserfs_iterate_dir (found, iterate, &c);
+	/* A directory that is not the root is malloc'ed by find_file.  */
+	if (found != &root) {
+		grub_free (found);
+	}
 	grub_free (data);
-	return GRUB_ERR_NONE;
+	return grub_errno;
 
 fail:
 	grub_free (data);
