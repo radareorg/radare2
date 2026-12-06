@@ -149,16 +149,23 @@ static bool fslsp_ancmd(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		op->jump = r_read_ble32 (op->bytes + 4, be);
 		break;
 
-	case 0x85:
-		if (disasm)
+	case 0x85: {
+		if (op->size < 12) {
+			return false;
+		}
+		const ut32 offset = r_read_ble32 (op->bytes + 4, be);
+		if (disasm) {
 			buf_asm = r_strbuf_newf ("Jump Conditional offset 0x%x, condition %x",
-				r_read_ble32 (op->bytes + 4, be),
-				r_read_ble32 (op->bytes + 8, be));
+				offset, r_read_ble32 (op->bytes + 8, be));
+		}
 		op->type = R_ANAL_OP_TYPE_CJMP;
 		op->size = 12;
-		op->jump = r_read_ble32 (op->bytes + 4, be);
-		op->fail = op->addr + 12;
+		if (offset >= 12 && !(offset & 3) && offset < UT64_MAX - op->addr) {
+			op->jump = op->addr + offset;
+			op->fail = op->addr + op->size;
+		}
 		break;
+	}
 
 	case 0x8F:
 		if (disasm)
