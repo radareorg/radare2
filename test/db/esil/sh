@@ -1454,3 +1454,56 @@ EXPECT=<<EOF
 0x00000000
 EOF
 RUN
+
+NAME=add Rm,Rn on little endian
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=false
+aei
+dr r1=0xF2
+dr r2=0x2
+wx 2c31
+aes
+dr? r1
+EOF
+EXPECT=<<EOF
+0x000000f4
+EOF
+RUN
+
+NAME=mov.b @Rm+,Rn on little endian
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=false
+wx 7f @ 0x40
+wx 3464
+aei
+dr r3=0x40
+aes
+dr? r4
+dr? r3
+EOF
+EXPECT=<<EOF
+0x0000007f
+0x00000041
+EOF
+RUN
+
+NAME=sh analysis decodes the same instruction on both byte orders
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=false
+wx 3464
+aoj~{[0].type}
+e cfg.bigendian=true
+wx 6434
+aoj~{[0].type}
+EOF
+EXPECT=<<EOF
+pop
+pop
+EOF
+RUN
