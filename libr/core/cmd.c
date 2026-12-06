@@ -2040,15 +2040,21 @@ static void load_table_csv(RCore *core, RTable *t, RList *lines) {
 				{
 				RStrBuf *b = r_strbuf_new (",h ");
 				RStrBuf *args = r_strbuf_new ("");
+				bool safe = true;
 				r_list_foreach (words, iter2, word) {
 					const char *type = get_type_string (word);
 					r_strbuf_append (b, type);
 				}
 				r_list_foreach (cols, iter2, word) {
+					safe = safe && r_str_is_r2safe (word);
 					r_strbuf_append (b , " ");
 					r_strbuf_append (b, word);
 				}
-				r_core_cmd0 (core, r_strbuf_get (b));
+				if (safe) {
+					r_core_cmd0 (core, r_strbuf_get (b));
+				} else {
+					R_LOG_ERROR ("Unsafe characters in CSV heading; row skipped");
+				}
 				r_strbuf_free (args);
 				r_strbuf_free (b);
 				}
@@ -2056,11 +2062,17 @@ static void load_table_csv(RCore *core, RTable *t, RList *lines) {
 			default:
 				{
 				RStrBuf *b = r_strbuf_new (",r ");
+				bool safe = true;
 				r_list_foreach (words, iter2, word) {
+					safe = safe && r_str_is_r2safe (word);
 					r_strbuf_append (b, " ");
 					r_strbuf_append (b, word);
 				}
-				r_core_cmd0 (core, r_strbuf_get (b));
+				if (safe) {
+					r_core_cmd0 (core, r_strbuf_get (b));
+				} else {
+					R_LOG_ERROR ("Unsafe characters in CSV row; row skipped");
+				}
 				r_strbuf_free (b);
 				}
 				break;
