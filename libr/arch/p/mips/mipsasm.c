@@ -118,6 +118,10 @@ static int mips_r(ut8 *b, int op, int rs, int rt, int rd, int sa, int fun) {
 	if (rs < 0 || rt < 0 || rd < 0 || sa < 0) {
 		return -1;
 	}
+	// every field is 5 bits wide: a shift amount of 32 would otherwise spill into rd
+	if (rs > 31 || rt > 31 || rd > 31 || sa > 31) {
+		return -1;
+	}
 	b[3] = ((op << 2) & 0xfc) | ((rs >> 3) & 3); // 2
 	b[2] = (rs << 5) | (rt & 0x1f); // 1
 	b[1] = ((rd << 3) & 0xff) | (sa >> 2); // 0
@@ -145,7 +149,11 @@ static int mips_i(ut8 *b, int op, int rs, int rt, int imm, int is_branch, ut64 p
 	return 4;
 }
 
-static int mips_j(ut8 *b, int op, int addr) {
+static int mips_j(ut8 *b, int op, int addr, ut64 pc) {
+	// the target is a word address inside the 256MB region of the delay slot
+	if (addr < 0 || (addr & 3) || ((ut64)addr & ~0x0fffffffULL) != ((pc + 4) & ~0x0fffffffULL)) {
+		return -1;
+	}
 	addr /= 4;
 	b[3] = ((op << 2) & 0xfc) | ((addr >> 24) & 3);
 	b[2] = (addr >> 16) & 0xff;
@@ -356,7 +364,7 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 				case 'J':
 					if (ops[i].args == 1) {
 						free (s);
-						return mips_j (out, ops[i].n, getreg (w1));
+						return mips_j (out, ops[i].n, getreg (w1), pc);
 					}
 					break;
 				case 'N': // nop

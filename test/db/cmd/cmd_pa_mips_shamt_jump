@@ -1,0 +1,45 @@
+NAME=pa mips accepts boundary shift amounts and jump targets
+FILE=malloc://512
+ARGS=-a mips -b 32
+CMDS=<<EOF
+e log.level=0
+pa sll t0,t1,31
+pa j 0x4
+pa j 0x0ffffffc
+pa jal 0x100
+EOF
+EXPECT=<<EOF
+c0470900
+01000008
+ffffff0b
+4000000c
+EOF
+RUN
+
+NAME=pa mips rejects wide shift amounts and unreachable jump targets
+FILE=malloc://512
+ARGS=-a mips -b 32
+CMDS=<<EOF
+e log.level=0
+pa sll t0,t1,32
+?e -
+pa srl t0,t1,32
+?e -
+pa sra t0,t1,-1
+?e -
+pa j 0x10000000
+?e -
+pa jal 0x10000000
+?e -
+pa j 0x6
+?e -
+EOF
+EXPECT=<<EOF
+-
+-
+-
+-
+-
+-
+EOF
+RUN
