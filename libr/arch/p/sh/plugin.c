@@ -1046,6 +1046,7 @@ static int bsr(RArch* anal, RAnalOp* op, ut16 code) {
 	/* Subroutine call, relative to PC */
 	op->type = R_ANAL_OP_TYPE_CALL;
 	op->jump = disarm_12bit_offset (op, GET_BRA_OFFSET (code));
+	op->fail = op->addr + 2;
 	op->delay = 1;
 	r_strbuf_setf (&op->esil, "1,SETD,pc,2,+,pr,=,0x%" PFMT64x ",pc,=", op->jump);
 	return op->size;
@@ -1302,14 +1303,9 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		op->size = disassemble (a, op, data, len);
 		// should be always 2?
 	}
-#if 0
-	bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (a->cfg);
-	ut8 lsb = be? data[0]: data[1];
-	ut8 msb = be? data[1]: data[0];
-#else
-	ut8 lsb = data[1];
-	ut8 msb = data[0];
-#endif
+	const bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (a->cfg);
+	const ut8 msb = be? data[0]: data[1];
+	const ut8 lsb = be? data[1]: data[0];
 	op->size = first_nibble_decode[(msb >> 4) & 0x0F](a, op, (ut16)(((ut16)msb << 8) | lsb));
 	return true;
 }
