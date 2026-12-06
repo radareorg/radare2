@@ -599,7 +599,7 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 				r_strbuf_appendf (&op->esil, ",32,%s,~=", ARG (0));
 			}
 		} else if (is_any ("srlw", "srliw")) {
-			esilprintf (op, "0x1f,%s,&,0xffffffff,%s,&,>>,%s,=", ARG (2), ARG (1), ARG (0));
+			esilprintf (op, "0x1f,%s,&,0xffffffff,%s,&,>>,%s,=,32,%s,~=", ARG (2), ARG (1), ARG (0), ARG (0));
 		} else if (r_str_startswith (name, "srl")) {
 			esilprintf (op, "0x%x,%s,&,%s,>>,%s,=", s->config->bits - 1, ARG (2), ARG (1), ARG (0));
 		} else if (is_any ("sraw", "sraiw")) {
@@ -774,17 +774,17 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 			esilprintf (op, "%s,0,>=,?{,%s,pc,:=,},", ARG (0), ARG (1));
 		} else if (is_any ("bgtz ")) {
 			esilprintf (op, "%s,0,>,?{,%s,pc,:=,},", ARG (0), ARG (1));
-		} else if (is_any ("sltu ", "sltiu ")) {
+		} else if (!strcmp (o->name, "sltu") || !strcmp (o->name, "sltiu")) {
 			// unsigned compare: flip the sign bit so the signed ESIL compare orders the values
 			const int xlen = s->config->bits;
 			const char *msb = (xlen == 64)? "0x8000000000000000": "0x80000000";
 			const char *mask = (xlen == 64)? "0xffffffffffffffff": "0xffffffff";
-			if (name[3] == 'i') {
+			if (o->name[3] == 'i') {
 				esilprintf (op, "%d,%s,%s,&,%s,^,~,%d,%s,%s,^,~,<,%s,=", xlen, mask, ARG (2), msb, xlen, msb, ARG (1), ARG (0));
 			} else {
 				esilprintf (op, "%d,%s,%s,^,~,%d,%s,%s,^,~,<,%s,=", xlen, msb, ARG (2), xlen, msb, ARG (1), ARG (0));
 			}
-		} else if (is_any ("slti ")) {
+		} else if (!strcmp (o->name, "slti")) {
 			esilprintf (op, "%s,%s,<,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (is_any ("seq ")) {
 			esilprintf (op, "%s,%s,==,%s,=", ARG (2), ARG (1), ARG (0));
