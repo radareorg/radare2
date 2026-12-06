@@ -2258,6 +2258,7 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 		}
 		r_print_printf (p, "digraph g { graph [ rank=same; rankdir=LR; ];\n");
 		r_print_printf (p, "root [ rank=1; shape=record\nlabel=\"%s", fmtname);
+		free (fmtname);
 	}
 
 	/* go format */

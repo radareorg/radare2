@@ -1,0 +1,13 @@
+NAME=pfd dot output frees its label name
+FILE=malloc://16
+CMDS=<<EOF
+wx 0102030405060708
+pfd xx
+EOF
+EXPECT=<<EOF
+digraph g { graph [ rank=same; rankdir=LR; ];
+root [ rank=1; shape=record
+label="xx|{0x0|x|0x04030201}|{0x4|x|0x08070605}"];
+}
+EOF
+RUN
