@@ -1,0 +1,34 @@
+NAME=pa wasm i64.const accepts the 64 bit boundaries
+FILE=malloc://512
+ARGS=-a wasm
+CMDS=<<EOF
+e log.level=1
+pa i64.const 18446744073709551615
+pa i64.const -9223372036854775808
+pa i64.const 9223372036854775807
+pa i64.const 0xffffffffffffffff
+EOF
+EXPECT=<<EOF
+427f
+428080808080808080807f
+42ffffffffffffffffff00
+427f
+EOF
+RUN
+
+NAME=pa wasm i64.const rejects values wider than 64 bits
+FILE=malloc://512
+ARGS=-a wasm
+CMDS=<<EOF
+e log.level=1
+pa i64.const 0x123456789abcdef01
+pa i64.const 18446744073709551616
+pa i64.const -9223372036854775809
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'i64.const 0x123456789abcdef01' at line 1
+ERROR: Cannot assemble 'i64.const 18446744073709551616' at line 1
+ERROR: Cannot assemble 'i64.const -9223372036854775809' at line 1
+EOF
+RUN

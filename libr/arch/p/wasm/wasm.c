@@ -517,11 +517,16 @@ static bool wasm_next_num(const char **p, st64 *out) {
 	if (!isdigit ((ut8)*digits)) {
 		return false;
 	}
+	errno = 0;
 	const ut64 v = strtoull (digits, &end, 0);
-	if (end == digits || (*end && !isspace ((ut8)*end))) {
+	if (errno == ERANGE || end == digits || (*end && !isspace ((ut8)*end))) {
 		return false;
 	}
-	*out = neg? -(st64)v: (st64)v;
+	// -2^63 is the lowest value that fits in 64 bits
+	if (neg && v > (ut64)ST64_MAX + 1) {
+		return false;
+	}
+	*out = neg? (st64)(0 - v): (st64)v;
 	*p = end;
 	return true;
 }
