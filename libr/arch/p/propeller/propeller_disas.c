@@ -292,6 +292,7 @@ int propeller_decode_command(const ut8 *instr, struct propeller_cmd *cmd)
 			}
 
 			if (is_immediate (in)) {
+				cmd->immed = 1;
 				cmd->src = get_src (in);
 				cmd->dst = get_dst (in);
 				snprintf (cmd->operands, PROP_INSTR_MAXLEN - 1, "0x%x, #%d",

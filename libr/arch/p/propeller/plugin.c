@@ -106,14 +106,18 @@ static bool propeller_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_SUB;
 		break;
 	case PROP_JMP:
-	case PROP_DJNZ:
-		if (cmd.immed == 0) {
-			op->type = R_ANAL_OP_TYPE_CJMP;
-			op->jump = 0x20 + cmd.src;
-			op->fail = op->addr + 2;
+		if (cmd.immed) {
+			op->type = R_ANAL_OP_TYPE_JMP;
+			op->jump = cmd.src;
 		} else {
 			op->type = R_ANAL_OP_TYPE_UJMP;
-			op->fail = op->addr + 2;
+		}
+		break;
+	case PROP_DJNZ:
+		op->type = R_ANAL_OP_TYPE_CJMP;
+		op->fail = op->addr + 4;
+		if (cmd.immed) {
+			op->jump = cmd.src << 2;
 		}
 		break;
 	default:

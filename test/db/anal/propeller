@@ -1,0 +1,33 @@
+NAME=propeller jmp djnz analysis
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=propeller
+e scr.color=0
+wx 5c7c0010 @ 0x0
+wx 5c3c0010 @ 0x4
+wx e47c0220 @ 0x8
+wx e43c0220 @ 0xc
+ao 1 @ 0x0~^type:
+ao 1 @ 0x0~^jump:
+ao 1 @ 0x0~^fail:
+ao 1 @ 0x4~^type:
+ao 1 @ 0x4~^jump:
+ao 1 @ 0x4~^fail:
+ao 1 @ 0x8~^type:
+ao 1 @ 0x8~^jump:
+ao 1 @ 0x8~^fail:
+ao 1 @ 0xc~^type:
+ao 1 @ 0xc~^jump:
+ao 1 @ 0xc~^fail:
+EOF
+EXPECT=<<EOF
+type: jmp
+jump: 0x00000040
+type: ujmp
+type: cjmp
+jump: 0x00000080
+fail: 0x0000000c
+type: cjmp
+fail: 0x00000010
+EOF
+RUN
