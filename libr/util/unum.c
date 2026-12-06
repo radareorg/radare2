@@ -141,9 +141,6 @@ R_API void r_num_free(RNum *num) {
  * insufficient memory was available.
  */
 R_API char *r_num_units(char *buf, size_t len, ut64 num) {
-	R_LDBL fnum;
-	char unit;
-	const char *fmt_str;
 	if (!buf) {
 		len = 64;
 		buf = malloc (len);
@@ -151,30 +148,26 @@ R_API char *r_num_units(char *buf, size_t len, ut64 num) {
 			return NULL;
 		}
 	}
-	fnum = (R_LDBL)num;
-	if (num >= EB) {
-		unit = 'E'; fnum /= EB;
-	} else if (num >= PB) {
-		unit = 'P'; fnum /= PB;
-	} else if (num >= TB) {
-		unit = 'T'; fnum /= TB;
-	} else if (num >= GB) {
-		unit = 'G'; fnum /= GB;
-	} else if (num >= MB) {
-		unit = 'M'; fnum /= MB;
-	} else if (num >= KB) {
-		unit = 'K'; fnum /= KB;
-	} else {
-		unit = '\0';
+	if (num < KB) {
+		snprintf (buf, len, "%u%c", (unsigned)num, '\0');
+		return buf;
 	}
-	// compare at double precision: an 80-bit x87 long double can hold a value
-	// infinitesimally below an integer (UT64_MAX / EB == 16 - 2^-60) that
-	// must still print as "16E" and not "16.0E"
+	static const R_LDBL scales[] = {
+		1.0 / KB, 1.0 / MB, 1.0 / GB, 1.0 / TB, 1.0 / PB, 1.0 / EB
+	};
+	unsigned unit = (63 - r_bits_clz64 (num)) / 10 - 1;
+	R_LDBL fnum = (R_LDBL)num * scales[unit];
+	// Compare the gap to 1024 so the carry check avoids rounding the mantissa again.
+	if (unit + 1 < R_ARRAY_SIZE (scales) && KB - fnum <= (R_LDBL)0.05L) {
+		fnum /= KB;
+		unit++;
+	}
+	// Keep UT64_MAX at "16E" even when long double retains the fractional part.
 	const double dnum = (double)fnum;
-	fmt_str = (dnum == (double)(ut64)dnum)
+	const char *fmt_str = (dnum == (double)(ut64)dnum)
 		? "%.0" LDBLFMT "%c"
 		: "%.1" LDBLFMT "%c";
-	snprintf (buf, len, fmt_str, fnum, unit);
+	snprintf (buf, len, fmt_str, fnum, "KMGTPE"[unit]);
 	return buf;
 }
 
