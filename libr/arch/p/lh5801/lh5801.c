@@ -113,6 +113,7 @@ enum lh5801_insn_format {
 	LH5801_IFMT_AREG = 2 << 4, /* accumulator */
 	LH5801_IFMT_SREG = 3 << 4, /* stack pointer */
 	LH5801_IFMT_PREG = 4 << 4, /* program counter */
+	LH5801_IFMT_XREG = 5 << 4, /* fixed X register */
 	LH5801_IFMT_REG_MASK = 7 << 4,
 
 	/* Branch and vector jump instructions may have a three-bit condition
@@ -547,14 +548,14 @@ const struct lh5801_insn_desc lh5801_insn_descs[] = {
 		.opcode = 0xf7
 	},
 	{ /* rol */
-		/* FIXME:
-		 * In the technical reference manual rol is encoded as 0xd8
-		 * (vej d8h) in one table and 0xdd (inc a) in another. The
-		 * actual encoding of rol should be used instead.
+		/* The technical reference manual lists rol as 0xd8 in one
+		 * table and as 0xdd in another, but 0xdd is the encoding of
+		 * inc a (see its entry), so 0xd8 is used here. This shadows
+		 * the vej d8h decoding of 0xd8.
 		 */
 		.iclass = LH5801_INSNC_ROL,
 		.format = 0,
-		.opcode = 0xdd
+		.opcode = 0xd8
 	},
 	{ /* ror */
 		.iclass = LH5801_INSNC_ROR,
@@ -573,12 +574,12 @@ const struct lh5801_insn_desc lh5801_insn_descs[] = {
 	},
 	{ /* drl (x) */
 		.iclass = LH5801_INSNC_DRL,
-		.format = 0, //LH5801_IFMT_XREG|LH5801_IFMT_RMEM|LH5801_IFMT_FD_MOD,
+		.format = LH5801_IFMT_XREG|LH5801_IFMT_RMEM|LH5801_IFMT_FD_MOD,
 		.opcode = 0xd7
 	},
 	{ /* drr (x) */
 		.iclass = LH5801_INSNC_DRR,
-		.format = 0, //LH5801_IFMT_XREG|LH5801_IFMT_RMEM|LH5801_IFMT_FD_MOD,
+		.format = LH5801_IFMT_XREG|LH5801_IFMT_RMEM|LH5801_IFMT_FD_MOD,
 		.opcode = 0xd3
 	},
 	{ /* aex */
@@ -902,6 +903,9 @@ void lh5801_print_insn(char *out, int size, const struct lh5801_insn *insn) {
 	case LH5801_IFMT_IMM0|LH5801_IFMT_PREG:
 		snprintf(out, size, "%s %s", mnem, print_reg(regbuf, insn));
 		break;
+	case LH5801_IFMT_IMM0|LH5801_IFMT_XREG:
+		snprintf(out, size, "%s %s(x)", mnem, insn->fd? "#":"");
+		break;
 	case LH5801_IFMT_IMM1:
 		snprintf(out, size, "%s %02xh", mnem, insn->imm[0]);
 		break;
@@ -915,6 +919,10 @@ void lh5801_print_insn(char *out, int size, const struct lh5801_insn *insn) {
 	case LH5801_IFMT_IMM1|LH5801_IFMT_BCH:
 		snprintf(out, size, "%s %c%02xh", mnem,
 			(insn->opcode & 0x10)? '-':'+', insn->imm[0]);
+		break;
+	case LH5801_IFMT_IMM2|LH5801_IFMT_SREG:
+		snprintf(out, size, "%s %s, %02x%02xh", mnem,
+			print_reg(regbuf, insn), insn->imm[0], insn->imm[1]);
 		break;
 	case LH5801_IFMT_IMM2:
 		if (desc.format & LH5801_IFMT_FD_MOD) {
