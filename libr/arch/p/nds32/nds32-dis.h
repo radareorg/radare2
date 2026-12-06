@@ -440,8 +440,11 @@ print_insn16 (bfd_vma pc, disassemble_info *info, uint32_t insn)
 	    gpr_map[rt3], gpr_map[ra3]);
       return;
     case 0xb:			/* ...  */
-      func (stream, "%s\t%s, %s", mnemonic_0xb[rb3],
-	   gpr_map[rt3], gpr_map[ra3]);
+      if (rb3 == 6 || rb3 == 7)	/* bmski33 and fexti33 take an immediate */
+        func (stream, "%s\t%s, %d", mnemonic_0xb[rb3], gpr_map[rt3], ra3);
+      else
+        func (stream, "%s\t%s, %s", mnemonic_0xb[rb3],
+	     gpr_map[rt3], gpr_map[ra3]);
       return;
     }
 

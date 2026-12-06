@@ -160,3 +160,131 @@ EXPECT=<<EOF
 0x00000044
 EOF
 RUN
+
+NAME=nds32 slt compares unsigned
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=nds32
+e asm.bits=32
+wx 40219006
+aeip
+aer a3=0xffffffff
+aer a4=1
+aes
+aer a2
+EOF
+EXPECT=<<EOF
+0x00000000
+EOF
+RUN
+
+NAME=nds32 slt is true when the first is smaller unsigned
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=nds32
+e asm.bits=32
+wx 40219006
+aeip
+aer a3=1
+aer a4=0xffffffff
+aes
+aer a2
+EOF
+EXPECT=<<EOF
+0x00000001
+EOF
+RUN
+
+NAME=nds32 slts compares signed
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=nds32
+e asm.bits=32
+wx 40219007
+aeip
+aer a3=0xffffffff
+aer a4=1
+aes
+aer a2
+EOF
+EXPECT=<<EOF
+0x00000001
+EOF
+RUN
+
+NAME=nds32 slti compares unsigned
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=nds32
+e asm.bits=32
+wx 5c218001
+aeip
+aer a3=0xffffffff
+aes
+aer a2
+EOF
+EXPECT=<<EOF
+0x00000000
+EOF
+RUN
+
+NAME=nds32 slti sign extends the immediate before the unsigned compare
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=nds32
+e asm.bits=32
+wx 5c21ffff
+aeip
+aer a3=5
+aes
+aer a2
+EOF
+EXPECT=<<EOF
+0x00000001
+EOF
+RUN
+
+NAME=nds32 sltsi compares signed
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=nds32
+e asm.bits=32
+wx 5e21ffff
+aeip
+aer a3=0xfffffffe
+aes
+aer a2
+EOF
+EXPECT=<<EOF
+0x00000001
+EOF
+RUN
+
+NAME=nds32 fexti33 keeps imm3u plus one low bits
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=nds32
+e asm.bits=32
+wx 969f
+aeip
+aer a2=0xff
+aes
+aer a2
+EOF
+EXPECT=<<EOF
+0x0000000f
+EOF
+RUN
+
+NAME=nds32 fexti33 prints its immediate
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=nds32
+e asm.bits=32
+wx 969f
+pi 1
+EOF
+EXPECT=<<EOF
+fexti33 a2, 3
+EOF
+RUN
