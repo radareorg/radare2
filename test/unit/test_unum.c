@@ -41,6 +41,12 @@ bool test_r_num_units(void) {
 		{ "2.0M",     "M", 2099 * (1ULL << 10) },
 		{ "2.1M",     "M", 2100 * (1ULL << 10) },
 		{ "9.9G",     "G", 10188 * (1ULL << 20) },
+		/* Sizes that round up to the next unit */
+		{ "1023.9K",  "K", (1ULL << 20) - 52 },
+		{ "1.0M",     "M", (1ULL << 20) - 1 },
+		{ "1.0G",     "G", (1ULL << 30) - 1 },
+		{ "1.0T",     "T", (1ULL << 40) - 1 },
+		{ "1.0P",     "P", (1ULL << 50) - 1 },
 		/* Biggest units */
 		{ "82P",      "P", 82 * (1ULL << 50) },
 		{ "16E",    "E", UT64_MAX }

@@ -141,9 +141,9 @@ R_API void r_num_free(RNum *num) {
  * insufficient memory was available.
  */
 R_API char *r_num_units(char *buf, size_t len, ut64 num) {
-	R_LDBL fnum;
-	char unit;
+	static const char units[] = { '\0', 'K', 'M', 'G', 'T', 'P', 'E' };
 	const char *fmt_str;
+	size_t ui = 0;
 	if (!buf) {
 		len = 64;
 		buf = malloc (len);
@@ -151,21 +151,16 @@ R_API char *r_num_units(char *buf, size_t len, ut64 num) {
 			return NULL;
 		}
 	}
-	fnum = (R_LDBL)num;
-	if (num >= EB) {
-		unit = 'E'; fnum /= EB;
-	} else if (num >= PB) {
-		unit = 'P'; fnum /= PB;
-	} else if (num >= TB) {
-		unit = 'T'; fnum /= TB;
-	} else if (num >= GB) {
-		unit = 'G'; fnum /= GB;
-	} else if (num >= MB) {
-		unit = 'M'; fnum /= MB;
-	} else if (num >= KB) {
-		unit = 'K'; fnum /= KB;
-	} else {
-		unit = '\0';
+	R_LDBL fnum = (R_LDBL)num;
+	while (ui + 1 < R_ARRAY_SIZE (units) && fnum >= KB) {
+		fnum /= KB;
+		ui++;
+	}
+	// a size that rounds up to "1024.0" belongs to the next unit
+	const ut64 tenths = (ut64)((fnum * 10) + 0.5);
+	if (ui + 1 < R_ARRAY_SIZE (units) && tenths >= KB * 10) {
+		fnum /= KB;
+		ui++;
 	}
 	// compare at double precision: an 80-bit x87 long double can hold a value
 	// infinitesimally below an integer (UT64_MAX / EB == 16 - 2^-60) that
@@ -174,7 +169,7 @@ R_API char *r_num_units(char *buf, size_t len, ut64 num) {
 	fmt_str = (dnum == (double)(ut64)dnum)
 		? "%.0" LDBLFMT "%c"
 		: "%.1" LDBLFMT "%c";
-	snprintf (buf, len, fmt_str, fnum, unit);
+	snprintf (buf, len, fmt_str, fnum, units[ui]);
 	return buf;
 }
 
