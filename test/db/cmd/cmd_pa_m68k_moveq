@@ -1,0 +1,41 @@
+NAME=pa m68k moveq takes a byte
+FILE=malloc://512
+ARGS=-a m68k
+CMDS=<<EOF
+e log.level=0
+"pa moveq #127,d1"
+"pa moveq #128,d0"
+"pa moveq #255,d0"
+"pa moveq #-128,d0"
+"pa moveq #0xff,d2"
+EOF
+EXPECT=<<EOF
+727f
+7080
+70ff
+7080
+74ff
+EOF
+RUN
+
+NAME=pa m68k moveq rejects what does not fit a byte
+FILE=malloc://512
+ARGS=-a m68k
+CMDS=<<EOF
+e log.level=0
+"pa moveq #256,d0"
+?e -
+"pa moveq #-129,d0"
+?e -
+"pa moveq #0x100,d0"
+?e -
+"pa moveq #4294967297,d0"
+?e -
+EOF
+EXPECT=<<EOF
+-
+-
+-
+-
+EOF
+RUN

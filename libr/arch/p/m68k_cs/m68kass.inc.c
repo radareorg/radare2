@@ -49,6 +49,10 @@ static int parse_immediate_token(const char *token, int *out_val) {
 	if (endptr == p) {
 		return 0;
 	}
+	// the value ends up in an int, a wider one would be silently cut
+	if (val < INT32_MIN || val > (long)UINT32_MAX) {
+		return 0;
+	}
 	*out_val = (int)val;
 	return 1;
 }
@@ -287,6 +291,10 @@ static int assemble_moveq(char tokens[][256], int num_tokens, ut8 *buf, int size
 		return 0; // Immediate parse failed
 	}
 
+	if (imm_value < -128 || imm_value > 255) {
+		R_LOG_ERROR ("moveq immediate %d does not fit a byte", imm_value);
+		return 0;
+	}
 	int8_t byte_value = (int8_t) (imm_value & 0xff);
 	imm_value = byte_value;
 
