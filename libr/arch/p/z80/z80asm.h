@@ -180,6 +180,7 @@ typedef struct plugin_data_t {
 	/* use readbyte instead of (hl) if writebyte is true */
 	int writebyte;
 	bool sizing;
+	bool index_expr;
 	const char *readbyte;
 	/* variables which are filled by rd_* functions and used later,
 	 * like readbyte */
