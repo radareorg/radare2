@@ -78,14 +78,16 @@ static void decode_ra_imm16(amd29k_instr_t *instruction, const ut8 *buffer) {
 }
 
 static void decode_ra_i16_sh2(amd29k_instr_t *instruction, const ut8 *buffer) {
+	// even opcodes are PC-relative branches (sign-extended word offset),
+	// odd opcodes are absolute branches (zero-extended word address)
 	int word = (buffer[1] << 10) + (buffer[3] << 2);
-	if (word & 0x20000) {
-		word = (int) (0xfffc0000 | word);
-	}
 	AMD29K_SET_VALUE (instruction, 0, buffer[2], AMD29K_TYPE_REG);
 	if (AMD29K_HAS_BIT (buffer)) {
-		AMD29K_SET_VALUE (instruction, 1, word, AMD29K_TYPE_IMM);
+		AMD29K_SET_VALUE (instruction, 1, (ut32) word, AMD29K_TYPE_IMM);
 	} else {
+		if (word & 0x20000) {
+			word = (int) (0xfffc0000 | word);
+		}
 		AMD29K_SET_VALUE (instruction, 1, (ut32) word, AMD29K_TYPE_JMP);
 	}
 	AMD29K_SET_INVALID (instruction, 2);
@@ -95,11 +97,16 @@ static void decode_ra_i16_sh2(amd29k_instr_t *instruction, const ut8 *buffer) {
 }
 
 static void decode_imm16_sh2(amd29k_instr_t *instruction, const ut8 *buffer) {
+	// even opcode (0xa0) is the PC-relative jmp, odd (0xa1) is absolute
 	int word = (buffer[1] << 10) + (buffer[3] << 2);
-	if (word & 0x20000) {
-		word = (int) (0xfffc0000 | word);
+	if (AMD29K_HAS_BIT (buffer)) {
+		AMD29K_SET_VALUE (instruction, 0, (ut32) word, AMD29K_TYPE_IMM);
+	} else {
+		if (word & 0x20000) {
+			word = (int) (0xfffc0000 | word);
+		}
+		AMD29K_SET_VALUE (instruction, 0, word, AMD29K_TYPE_JMP);
 	}
-	AMD29K_SET_VALUE (instruction, 0, word, AMD29K_HAS_BIT (buffer)? AMD29K_TYPE_JMP: AMD29K_TYPE_IMM);
 	AMD29K_SET_INVALID (instruction, 1);
 	AMD29K_SET_INVALID (instruction, 2);
 	AMD29K_SET_INVALID (instruction, 3);
@@ -515,8 +522,12 @@ ut64 amd29k_instr_jump(ut64 address, amd29k_instr_t *instruction) {
 	int v1 = AMD29K_GET_VALUE (instruction, 1);
 	if (AMD29K_IS_1 (AMD29K_TYPE_JMP)) {
 		return address + ((int) v0);
+	} else if (AMD29K_IS_1 (AMD29K_TYPE_IMM)) {
+		return (ut32) v0;
 	} else if (AMD29K_IS_2 (AMD29K_TYPE_REG, AMD29K_TYPE_JMP)) {
 		return address + ((int) v1);
+	} else if (AMD29K_IS_2 (AMD29K_TYPE_REG, AMD29K_TYPE_IMM)) {
+		return (ut32) v1;
 	}
 	return UT64_MAX;
 }
@@ -677,6 +688,10 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 			op->jump = amd29k_instr_jump (addr, &instruction);
 			op->fail = addr + 4;
 			// op->delay = 1;
+			break;
+		case R_ANAL_OP_TYPE_CALL:
+			op->jump = amd29k_instr_jump (addr, &instruction);
+			op->fail = addr + 4;
 			break;
 		case R_ANAL_OP_TYPE_ICALL:
 			if (amd29k_instr_is_ret (&instruction)) {
