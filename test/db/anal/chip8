@@ -149,3 +149,25 @@ disasm: call w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12
 done
 EOF
 RUN
+
+NAME=skip instructions are conditional jumps
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=chip8
+s 0x200
+wx 3a00
+ao~^type:
+wx 4a00 @ 0x200
+ao~^type:
+wx 5ab0 @ 0x200
+ao~^type:
+wx 9ab0 @ 0x200
+ao~^type:
+EOF
+EXPECT=<<EOF
+type: cjmp
+type: cjmp
+type: cjmp
+type: cjmp
+EOF
+RUN
