@@ -95,7 +95,11 @@ ad "uxtb r0, r1, ror 24" 710cefe6
 a "uxtheq r0, r0" 7000ff06
 ad "uxthne r3, r4, ror 16" 7438ff16
 a "uxth r0, r1, ror #0" 7100ffe6
-aB "vstreq d0, [r0]" 000b800d
+ad "vldreq d31, [pc, -0x3fc]" fffb5f0d
+ad "vldr d1, [r2, -0]" 001b12ed
+a "vldr d17 , [ pc , #+ 8 ]" 021bdfed
+a "vstreq d0, [r0]" 000b800d
+ad "vstrne d16, [sp, 0x3fc]" ff0bcd1d
 a "ldr r1, [r2, r3]" 031092e7
 aB "ldr r1, [r2, r3, lsl 2]" 031192e7
 aB "ldr r1, [r2, r3, lsr 5]" a31292e7

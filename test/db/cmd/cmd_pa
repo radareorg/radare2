@@ -1151,6 +1151,41 @@ ERROR: Cannot assemble 'uxth r0, r1, ror 8, r2' at line 1
 EOF
 RUN
 
+NAME=pa arm32 rejects invalid VFP load and store operands
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=32
+pa vldr
+pa vstr d0, r0
+pa vldr d0, [r0
+pa vstr d0, [r0, 4]!
+pa vstr d0, [r0], 4
+pa vldr d0, [r0, 4], 8
+pa vldr d0, [r0, r1]
+pa vstr d0, [r0, -2]
+pa vldr d0, [r0, 1024]
+pa vstr d32, [r0]
+pa vstr d4294967296, [r0]
+pa vldrnv d0, [r0]
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'vldr' at line 1
+ERROR: Cannot assemble 'vstr d0, r0' at line 1
+ERROR: Cannot assemble 'vldr d0, [r0' at line 1
+ERROR: Cannot assemble 'vstr d0, [r0, 4]!' at line 1
+ERROR: Cannot assemble 'vstr d0, [r0], 4' at line 1
+ERROR: Cannot assemble 'vldr d0, [r0, 4], 8' at line 1
+ERROR: Cannot assemble 'vldr d0, [r0, r1]' at line 1
+ERROR: Cannot assemble 'vstr d0, [r0, -2]' at line 1
+ERROR: Cannot assemble 'vldr d0, [r0, 1024]' at line 1
+ERROR: Cannot assemble 'vstr d32, [r0]' at line 1
+ERROR: Cannot assemble 'vstr d4294967296, [r0]' at line 1
+ERROR: Cannot assemble 'vldrnv d0, [r0]' at line 1
+EOF
+RUN
+
 NAME=pa avr rejects malformed and invalid register pairs
 FILE=malloc://512
 CMDS=<<EOF

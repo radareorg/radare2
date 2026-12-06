@@ -660,10 +660,15 @@ static char *getrange(char *s) {
 	return p;
 }
 
+static int getregnum(const char *str, int max) {
+	char *end;
+	const long reg = strtol (str, &end, 10);
+	return end != str && !*end && reg >= 0 && reg <= max? (int)reg: -1;
+}
+
 //ret register #; -1 if failed
 static int getreg(const char *str) {
 	int i;
-	char *ep;
 	const char *aliases[] = { "sl", "fp", "ip", "sp", "lr", "pc", NULL };
 	if (!str || !*str) {
 		return -1;
@@ -672,13 +677,7 @@ static int getreg(const char *str) {
 		return 9;
 	}
 	if (*str == 'r') {
-		const long reg = strtol (str + 1, &ep, 10);
-		if ((ep[0] != '\0') || (str[1] == '\0')) {
-			return -1;
-		}
-		if (reg < 16 && reg >= 0) {
-			return reg;
-		}
+		return getregnum (str + 1, 15);
 	}
 	for (i = 0; aliases[i]; i++) {
 		if (!strcmpnull (str, aliases[i])) {
@@ -1346,15 +1345,17 @@ static int arm_extra_ldst(ArmOpcode *ao) {
 	const struct {
 		const char *name;
 		ut32 bits;
-		bool dual;
+		enum { LDST_REG, LDST_PAIR, LDST_VFP } kind;
 	} xops[] = {
-		{ "ldrsh", 0x1000f0, false },
-		{ "ldrsb", 0x1000d0, false },
-		{ "ldrh", 0x1000b0, false },
-		{ "strh", 0xb0, false },
-		{ "ldrd", 0xd0, true },
-		{ "strd", 0xf0, true },
-		{ NULL, 0, false }
+		{ "ldrsh", 0x1000f0, LDST_REG },
+		{ "ldrsb", 0x1000d0, LDST_REG },
+		{ "ldrh", 0x1000b0, LDST_REG },
+		{ "strh", 0xb0, LDST_REG },
+		{ "ldrd", 0xd0, LDST_PAIR },
+		{ "strd", 0xf0, LDST_PAIR },
+		{ "vldr", 0x0d100b00, LDST_VFP },
+		{ "vstr", 0x0d000b00, LDST_VFP },
+		{ NULL }
 	};
 	int i, cond = -1;
 	for (i = 0; xops[i].name; i++) {
@@ -1373,12 +1374,21 @@ static int arm_extra_ldst(ArmOpcode *ao) {
 		return 0;
 	}
 	char **a = ao->a;
-	const int rt = getreg (a[0]);
+	const bool dual = xops[i].kind == LDST_PAIR;
+	const bool vfp = xops[i].kind == LDST_VFP;
+	char *data = a[0];
+	int rt;
+	if (vfp && data) {
+		r_str_trim (data);
+		rt = *data == 'd' && isdigit ((ut8)data[1])? getregnum (data + 1, 31): -1;
+	} else {
+		rt = getreg (data);
+	}
 	int n = 1;
 	if (rt < 0) {
 		return 0;
 	}
-	if (xops[i].dual) {
+	if (dual) {
 		if (rt & 1 || rt == 14 || getreg (a[1]) != rt + 1) {
 			return 0;
 		}
@@ -1418,15 +1428,18 @@ static int arm_extra_ldst(ArmOpcode *ao) {
 	}
 	r_str_trim (base);
 	const int rn = getreg (base);
-	if (rn < 0) {
+	if (rn < 0 || (vfp && (wback || !pre))) {
 		return 0;
 	}
 	// writing back into a register that is also loaded or stored is unpredictable
-	if ((wback || !pre) && (rn == rt || (xops[i].dual && rn == rt + 1))) {
+	if ((wback || !pre) && (rn == rt || (dual && rn == rt + 1))) {
 		return 0;
 	}
-	ut32 o = ((ut32)cond << 28) | xops[i].bits | (rn << 16) | (rt << 12);
+	ut32 o = ((ut32)cond << 28) | xops[i].bits | (rn << 16) | ((rt & 0xf) << 12);
 	const char *off = offset? r_str_trim_head_ro (offset): "";
+	if (vfp) {
+		off = r_str_trim_head_ro (off + strspn (off, "#$"));
+	}
 	if (*off == '-') {
 		off++;
 	} else {
@@ -1438,6 +1451,14 @@ static int arm_extra_ldst(ArmOpcode *ao) {
 	off = r_str_trim_head_ro (off);
 	if (offset && (!*off || *off == '+' || *off == '-')) {
 		return 0;
+	}
+	if (vfp) {
+		ut32 imm = 0;
+		if (offset && (!isdigit ((ut8)*off) || !get_unsigned_immediate (off, 1020, &imm) || (imm & 3))) {
+			return 0;
+		}
+		ao->o = r_swap_ut32 (o | ((rt & 16) << 18) | (imm >> 2));
+		return 1;
 	}
 	const int rm = getreg (off);
 	if (rm >= 0) {
