@@ -1835,9 +1835,19 @@ static void ds_begin_xref_line(RDisasmState *ds, bool at_entry) {
 	ds_pre_xrefs (ds, at_entry);
 }
 
+typedef struct {
+	ut64 addr;
+	char perm;
+} RDisasmXref;
+
+R_VEC_TYPE (RVecDisasmXref, RDisasmXref);
+
+static void ds_xref_group_append(RVecDisasmXref *group, RAnalRef *ref, ut64 addr) {
+	const RDisasmXref xref = { .addr = addr, .perm = r_anal_ref_perm_tochar (ref) };
+	RVecDisasmXref_push_back (group, &xref);
+}
+
 static void ds_show_xrefs(RDisasmState *ds) {
-	char xrefs_char[32] = {0}; // no more than 32 xrefs meh
-	int xci = 0;
 	RCore *core = ds->core;
 	char *name, *realname;
 	int count = 0;
@@ -1908,10 +1918,14 @@ static void ds_show_xrefs(RDisasmState *ds) {
 		return;
 	}
 
-	RList *addrs = r_list_newf (free);
+	const size_t length = RVecAnalRef_length (xrefs);
+	RVecDisasmXref group = {0};
+	if (!RVecDisasmXref_reserve (&group, length)) {
+		RVecAnalRef_free (xrefs);
+		return;
+	}
 	RAnalFunction *fun, *next_fun;
-	ut64 i = 0;
-	const ut64 length = RVecAnalRef_length (xrefs);
+	size_t i = 0;
 	RFlagItem *f, *next_f;
 	RAnalRef *refi;
 	R_VEC_FOREACH (xrefs, refi) {
@@ -1930,10 +1944,7 @@ static void ds_show_xrefs(RDisasmState *ds) {
 					ut64 next_addr = next->addr;
 					next_fun = r_anal_get_fcn_in (core->anal, next_addr, -1);
 					if (next_fun && next_fun->addr == fun->addr) {
-						if (xci < 32) {
-							xrefs_char[xci++] = r_anal_ref_perm_tochar (refi);
-						}
-						r_list_append (addrs, r_num_dup (refi->addr));
+						ds_xref_group_append (&group, refi, refi->addr);
 						i++;
 						continue;
 					}
@@ -1945,10 +1956,7 @@ static void ds_show_xrefs(RDisasmState *ds) {
 					}
 				}
 				name = strdup (fun->name);
-				if (xci < 32) {
-					xrefs_char[xci++] = r_anal_ref_perm_tochar (refi);
-				}
-				r_list_append (addrs, r_num_dup (refi->addr));
+				ds_xref_group_append (&group, refi, refi->addr);
 			} else {
 				f = closest_named_flag (core, refi->addr);
 				if (f) {
@@ -1957,10 +1965,7 @@ static void ds_show_xrefs(RDisasmState *ds) {
 						ut64 next_addr = next->addr;
 						next_f = closest_named_flag (core, next_addr);
 						if (next_f && f->addr == next_f->addr) {
-							if (xci < 32) {
-								xrefs_char[xci++] = r_anal_ref_perm_tochar (refi);
-							}
-							r_list_append (addrs, r_num_dup (refi->addr - f->addr));
+							ds_xref_group_append (&group, refi, refi->addr - f->addr);
 							i++;
 							continue;
 						}
@@ -1977,30 +1982,21 @@ static void ds_show_xrefs(RDisasmState *ds) {
 						}
 					}
 					name = strdup (f->name);
-					if (xci < 32) {
-						xrefs_char[xci++] = r_anal_ref_perm_tochar (refi);
-					}
-					r_list_append (addrs, r_num_dup (refi->addr - f->addr));
+					ds_xref_group_append (&group, refi, refi->addr - f->addr);
 				} else {
 					name = strdup ("unk");
 				}
 			}
 			ds_begin_xref_line (ds, at_entry);
-			const char* plural = r_list_length (addrs) > 1 ? "S" : "";
+			const char *plural = RVecDisasmXref_length (&group) > 1? "S": "";
 			const char* plus = fun ? "" : "+";
 			ds_comment (ds, false, "%s%s%s%s XREF%s from %s%s",
 				COLOR (ds, pal_comment), ds->cmtoken, keyhint, r_anal_ref_type_tostring (refi->type), plural,
-				realname ? realname : name, r_list_empty (addrs)? "": " @ ");
-			ut64 *addrptr;
-
-			int i = 0;
-			RListIter *it;
-			r_list_foreach (addrs, it, addrptr) {
-				if (addrptr) {
-					char ch = xrefs_char [i++];
-					ds_comment (ds, false, "%s%s0x%"PFMT64x"(%c)",
-						it == addrs->head ? "" : ", ", plus, *addrptr, ch);
-				}
+				realname ? realname : name, RVecDisasmXref_empty (&group)? "": " @ ");
+			const RDisasmXref *xref;
+			R_VEC_FOREACH (&group, xref) {
+				ds_comment (ds, false, "%s%s0x%"PFMT64x"(%c)",
+					xref == R_VEC_START_ITER (&group)? "": ", ", plus, xref->addr, xref->perm);
 			}
 			if (realname && (!fun || r_anal_get_function_at (core->anal, ds->at))) {
 				const char *pad = ds->show_cmt_right ? "" : " ";
@@ -2012,8 +2008,7 @@ static void ds_show_xrefs(RDisasmState *ds) {
 			}
 			ds_comment (ds, false, "%s", COLOR_RESET (ds));
 			ds_newline (ds);
-			r_list_purge (addrs);
-			xci = 0;
+			RVecDisasmXref_clear (&group);
 			R_FREE (name);
 			free (realname);
 		} else {
@@ -2021,7 +2016,7 @@ static void ds_show_xrefs(RDisasmState *ds) {
 		}
 		i++;
 	}
-	r_list_free (addrs);
+	RVecDisasmXref_fini (&group);
 	RVecAnalRef_free (xrefs);
 }
 
