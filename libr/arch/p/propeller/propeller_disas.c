@@ -60,6 +60,8 @@ static const char *const instrs[64] = {
 	[PROP_TJNZ]		= "tjnz",
 	[PROP_TJZ]		= "tjz",
 	[PROP_WAITCNT]	= "waitcnt",
+	[PROP_WAITPEQ]	= "waitpeq",
+	[PROP_WAITPNE]	= "waitpne",
 	[PROP_WAITVID]	= "waitvid",
 	[PROP_XOR]		= "xor",
 };
