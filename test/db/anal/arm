@@ -1525,6 +1525,7 @@ RUN
 
 NAME=bxns lr is a return
 FILE=malloc://32
+REQUIRE=cs5+
 CMDS=<<EOF
 e asm.arch=arm
 e asm.bits=16
@@ -1538,6 +1539,7 @@ RUN
 
 NAME=blxns r0 is a call
 FILE=malloc://32
+REQUIRE=cs5+
 CMDS=<<EOF
 e asm.arch=arm
 e asm.bits=16
