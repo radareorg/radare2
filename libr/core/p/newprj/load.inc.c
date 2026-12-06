@@ -145,6 +145,9 @@ static void rprj_eval_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 		}
 		if (mode & R_CORE_NEWPRJ_MODE_LOAD) {
 			const RConfigNode *node = r_config_node_get (core->config, name);
+			if (cur->sandbox && node && (node->flags & CN_SENSITIVE)) {
+				continue;
+			}
 			if (!rprj_eval_needs_approval (node, name, value)
 					|| (cur->run_cmds && (!node || strcmp (node->value, value)))) {
 				r_config_set (core->config, name, value);
