@@ -745,9 +745,8 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 		void *closure),
 	void *closure) {
 	unsigned char *bitmap;
-	struct grub_ntfs_attr attr, *at;
+	struct grub_ntfs_attr attr, battr, *at;
 	char *cur_pos, *indx, *bmp, *root_end = NULL;
-	bool bitmap_found = false;
 	int ret = 0;
 	grub_size_t bitmap_len;
 	struct grub_ntfs_file *mft;
@@ -765,6 +764,8 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 
 	at = &attr;
 	init_attr (at, mft);
+	// the second walk, over $BITMAP, keeps its own attribute list state
+	init_attr (&battr, mft);
 	while (1) {
 		if ((cur_pos = find_attr (at, AT_INDEX_ROOT)) == NULL) {
 			grub_error (GRUB_ERR_BAD_FS, "no $INDEX_ROOT");
@@ -816,24 +817,25 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 	const grub_uint64_t nblocks = cur_pos? u64at (cur_pos, 0x30) / blksize: 0;
 	const grub_uint64_t bitmap_need = nblocks / 8 + (nblocks % 8? 1: 0);
 
-	init_attr (at, mft);
-	while ((cur_pos = find_attr (at, AT_BITMAP)) != NULL) {
+	char *bpos;
+	bool bitmap_found = false;
+	while ((bpos = find_attr (&battr, AT_BITMAP)) != NULL) {
 		int ofs;
 
-		ofs = (unsigned char)cur_pos[0xA];
+		ofs = (unsigned char)bpos[0xA];
 		/* Namelen=4, Name="$I30" */
-		if ((cur_pos[9] == 4) &&
-			(u32at (cur_pos, ofs) == 0x490024) &&
-			(u32at (cur_pos, ofs + 4) == 0x300033)) {
-			int is_resident = (cur_pos[8] == 0);
+		if ((bpos[9] == 4) &&
+			(u32at (bpos, ofs) == 0x490024) &&
+			(u32at (bpos, ofs + 4) == 0x300033)) {
+			int is_resident = (bpos[8] == 0);
 			grub_uint64_t size;
 
 			bitmap_found = true;
 
 			if (is_resident) {
-				const grub_uint32_t alen = u32at (cur_pos, 4);
-				const grub_uint32_t roff = u16at (cur_pos, 0x14);
-				const grub_uint32_t vlen = u32at (cur_pos, 0x10);
+				const grub_uint32_t alen = u32at (bpos, 4);
+				const grub_uint32_t roff = u16at (bpos, 0x14);
+				const grub_uint32_t vlen = u32at (bpos, 0x10);
 				if (roff > alen || vlen > alen - roff) {
 					grub_error (GRUB_ERR_BAD_FS, "resident $BITMAP outside of the attribute");
 					goto done;
@@ -841,8 +843,8 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 				size = vlen;
 			} else {
 				// the initialized size (0x38) is what holds data, it may not pass the allocated size (0x28)
-				size = u64at (cur_pos, 0x38);
-				if (size > u64at (cur_pos, 0x28)) {
+				size = u64at (bpos, 0x38);
+				if (size > u64at (bpos, 0x28)) {
 					grub_error (GRUB_ERR_BAD_FS, "$BITMAP initialized size past its allocation");
 					goto done;
 				}
@@ -858,8 +860,8 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 			}
 
 			if (is_resident) {
-				grub_memcpy (bmp, (char *) (cur_pos + u16at (cur_pos, 0x14)), bitmap_len);
-			} else if (read_data (at, cur_pos, bmp, 0, bitmap_len, 0, 0, 0, 0)) {
+				grub_memcpy (bmp, (char *) (bpos + u16at (bpos, 0x14)), bitmap_len);
+			} else if (read_data (&battr, bpos, bmp, 0, bitmap_len, 0, 0, 0, 0)) {
 				grub_error (GRUB_ERR_BAD_FS,
 					"fails to read non-resident $BITMAP");
 				goto done;
@@ -904,6 +906,7 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 
 done:
 	free_attr (at);
+	free_attr (&battr);
 	grub_free (indx);
 	grub_free (bmp);
 
