@@ -1519,3 +1519,25 @@ ERROR: Cannot assemble 'stb [r1], 0x100000000' at line 1
 ERROR: Cannot assemble 'ldxdw r1x, [r2]' at line 1
 EOF
 RUN
+
+NAME=pa bpf rejects bad numbers and overlong tokens
+FILE=-
+CMDS=<<EOF
+e asm.arch=bpf
+e asm.bits=64
+pa arsh64 r1, nope
+pa arsh64 r1, 0x100000000
+pa le4294967312 r1
+pa stxdw [r1], r2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+pa mov64 r1, 5
+EOF
+EXPECT=<<EOF
+b701000005000000
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'arsh64 r1, nope' at line 1
+ERROR: Cannot assemble 'arsh64 r1, 0x100000000' at line 1
+ERROR: Cannot assemble 'le4294967312 r1' at line 1
+ERROR: Cannot assemble 'stxdw [r1], r2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' at line 1
+EOF
+RUN

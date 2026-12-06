@@ -60,77 +60,7 @@ static char *mnemonics(RArchSession *s, int id, bool json) {
 
 /* Assembler integration (classic + extended via shared parser) */
 
-#define TOKEN_MAX_LEN 23
-typedef char bpf_token[TOKEN_MAX_LEN + 1];
-
-#define TOKEN_EQ(x, s) (strcmp ((x), (s)) == 0)
-
-#define PARSE_NEED_TOKEN(x) \
-	if (x == NULL) { \
-		return false; \
-	}
-#define PARSE_NEED(x) \
-	if (!(x)) { \
-		return false; \
-	}
-#define PARSE_STR(x, s) PARSE_NEED (TOKEN_EQ (x, s))
-
-typedef struct bpf_asm_parser {
-	const char *str;
-	RStrBuf *token;
-} BPFAsmParser;
-
-static void token_fini(BPFAsmParser *t) {
-	if (t->token) {
-		r_strbuf_free (t->token);
-		t->token = NULL;
-	}
-}
-
-static const char *trim_input(const char *p) {
-	while (*p) {
-		switch (*p) {
-			case ' ': case '\t': p++; continue;
-			case ';': return NULL;
-			default: return p;
-		}
-	}
-	return NULL;
-}
-
-static inline bool is_single_char_token(char c) {
-	return c == '(' || c == ')' || c == '[' || c == ']' || c == ',';
-}
-
-static inline bool is_arithmetic(char c) {
-	return c == '+' || c == '-';
-}
-
-static const char *token_next(BPFAsmParser *t) {
-	token_fini (t);
-	t->str = trim_input (t->str);
-	if (!t->str) {
-		return NULL;
-	}
-	RStrBuf *token = r_strbuf_new (NULL);
-	if (!r_strbuf_reserve (token, TOKEN_MAX_LEN + 1)) {
-		r_strbuf_free (token);
-		return NULL;
-	}
-	t->token = token;
-	if (is_single_char_token (t->str[0])) {
-		r_strbuf_append_n (token, t->str++, 1);
-		return r_strbuf_get (token);
-	}
-	int i;
-	for (i = 0; i < TOKEN_MAX_LEN; i++) {
-		if (!isgraph (t->str[0]) || is_single_char_token (t->str[0]) || (is_arithmetic (t->str[0]) && i != 0)) {
-			break;
-		}
-		r_strbuf_append_n (token, t->str++, 1);
-	}
-	return r_strbuf_get (token);
-}
+#include "../bpf/bpftoken.inc.c"
 
 static bool is_k_tok(const char *tok) {
 	return is_arithmetic (tok[0]) || R_BETWEEN ('0', tok[0], '9');
@@ -332,7 +262,7 @@ static RBpfDialect get_bpf_dialect2(RArchSession *s) {
 static bool encode(RArchSession *s, RAnalOp *op, ut32 mask) {
 	RBpfDialect dialect = get_bpf_dialect2 (s);
 	RBpfSockFilter f = {0};
-	BPFAsmParser p = { .str = op->mnemonic };
+	BPFAsmParser p = { .str = op->mnemonic, .ext_tokens = true };
 	ut8 ebuf[16] = {0};
 	int elen = 0;
 	bool ret = parse_instruction (&f, &p, op->addr, dialect, ebuf, &elen);
