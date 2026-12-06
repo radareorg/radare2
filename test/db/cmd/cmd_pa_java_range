@@ -1,0 +1,77 @@
+NAME=pa java accepts operands that fit their slot
+FILE=malloc://512
+ARGS=-a java
+CMDS=<<EOF
+e log.level=0
+pa bipush 255
+pa bipush -128
+pa sipush 0xffff
+pa ldc 255
+pa iinc 1 255
+pa goto 0x7fff
+pa invokevirtual 0xffff
+pa nop
+pa return
+s 0x100
+pa goto 0x110
+pa invokevirtual 0x10
+pa jsr 0x110
+EOF
+EXPECT=<<EOF
+10ff
+1080
+11ffff
+12ff
+8401ff
+a77fff
+b6ffff
+00
+b1
+a70010
+b60010
+a80010
+EOF
+RUN
+
+NAME=pa java rejects operands that do not fit their slot
+FILE=malloc://512
+ARGS=-a java
+CMDS=<<EOF
+e log.level=0
+pa bipush 256
+?e -
+pa sipush 0x12345
+?e -
+pa ldc 256
+?e -
+pa ldc_w 0x12345
+?e -
+pa goto 0x8000
+?e -
+pa iload 256
+?e -
+pa iinc 1 256
+?e -
+pa invokevirtual 0x12345
+?e -
+pa nop 5
+?e -
+pa return 1
+?e -
+pa iconst_0 3
+?e -
+EOF
+EXPECT=<<EOF
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+EOF
+RUN

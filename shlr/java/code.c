@@ -42,8 +42,11 @@ static CurrentTableSwitch enter_switch_op(ut64 addr, const ut8 *bytes, int len) 
 	return sw;
 }
 
-static bool isRelative(ut32 type) {
-	return (type & (ut32)R_ANAL_JAVA_CODEOP_CJMP) || (type & (ut32)R_ANAL_JAVA_CODEOP_JMP);
+static bool isRelative(ut32 type, ut8 byte) {
+	// every code op carries R_ANAL_JAVA_CODE_OP, so test the jump bit alone:
+	// invoke* and the like take a constant pool index, not an offset.
+	// jsr is a branch that is only flagged as a call.
+	return (type & (1 << 1)) != 0 || byte == 0xa8;
 }
 
 R_API int java_print_opcode(RBinJavaObj *obj, ut64 addr, int idx, const ut8 *bytes, int len, char *output, int outlen) {
@@ -268,6 +271,11 @@ static int parseJavaArgs(char *str, ut64 *args, int args_sz) {
 	return nargs;
 }
 
+// an operand of the given bit width, signed or unsigned
+static bool java_arg_fits(st64 v, int bits) {
+	return v >= -(1LL << (bits - 1)) && v < (1LL << bits);
+}
+
 R_API int r_java_assemble(ut64 addr, ut8 *bytes, const char *string) {
 	char *name = strdup (string);
 
@@ -279,6 +287,46 @@ R_API int r_java_assemble(ut64 addr, ut8 *bytes, const char *string) {
 	int d = args[3];
 	for (i = 0; JAVA_OPS[i].name != NULL; i++) {
 		if (!strcmp (name, JAVA_OPS[i].name)) {
+			// operands are checked against the width of the slot they fill
+			if (JAVA_OPS[i].size == 1 && nargs != -1) {
+				free (name);
+				return 0;
+			}
+			if (JAVA_OPS[i].size == 2 && !java_arg_fits ((st64)args[0], 8)) {
+				free (name);
+				return 0;
+			}
+			if (JAVA_OPS[i].size == 3) {
+				bool ok;
+				if (nargs == 2) {
+					ok = java_arg_fits ((st64)args[0], 8) && java_arg_fits ((st64)args[1], 8);
+				} else if (isRelative (JAVA_OPS[i].op_type, JAVA_OPS[i].byte)) {
+					const st64 delta = (st64)(args[0] - addr);
+					ok = delta >= -0x8000 && delta <= 0x7fff;
+				} else {
+					ok = java_arg_fits ((st64)args[0], 16);
+				}
+				if (!ok) {
+					free (name);
+					return 0;
+				}
+			}
+			if (JAVA_OPS[i].size == 5) {
+				int k;
+				bool ok = true;
+				if (nargs == 1 && isRelative (JAVA_OPS[i].op_type, JAVA_OPS[i].byte)) {
+					const st64 delta = (st64)(args[0] - addr);
+					ok = delta >= INT32_MIN && delta <= INT32_MAX;
+				} else {
+					for (k = 0; k < 4; k++) {
+						ok &= java_arg_fits ((st64)args[k], 8);
+					}
+				}
+				if (!ok) {
+					free (name);
+					return 0;
+				}
+			}
 			bytes[0] = JAVA_OPS[i].byte;
 			switch (JAVA_OPS[i].size) {
 			case 2:
@@ -289,7 +337,7 @@ R_API int r_java_assemble(ut64 addr, ut8 *bytes, const char *string) {
 					bytes[1] = a;
 					bytes[2] = b;
 				} else {
-					if (isRelative (JAVA_OPS[i].op_type)) {
+					if (isRelative (JAVA_OPS[i].op_type, JAVA_OPS[i].byte)) {
 						// relative jmp
 						a -= addr;
 					}
@@ -298,7 +346,7 @@ R_API int r_java_assemble(ut64 addr, ut8 *bytes, const char *string) {
 				}
 				break;
 			case 5:
-				if (nargs == 1 && isRelative (JAVA_OPS[i].op_type)) {
+				if (nargs == 1 && isRelative (JAVA_OPS[i].op_type, JAVA_OPS[i].byte)) {
 					// goto_w and jsr_w take a 32 bit branch offset
 					const ut32 delta = (ut32) (args[0] - addr);
 					bytes[1] = (delta >> 24) & 0xff;
