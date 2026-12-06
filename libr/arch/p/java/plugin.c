@@ -242,9 +242,8 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	//eprintf ("op_byte @ 0: 0x%02x op_byte @ 0x%04x: 0x%02x.\n", data[0], addr, data[addr]);
 #endif
 
-	if (len < 4) {
-		// incomplete analysis here
-		return op->size > 0; // XXX false
+	if (len < sz || len < 3) {
+		return op->size > 0;
 	}
 	if (op->type == R_ANAL_OP_TYPE_POP) {
 		op->stackop = R_ANAL_STACK_INC;
@@ -255,13 +254,17 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->stackop = R_ANAL_STACK_INC;
 		op->stackptr = -8;
 	}
-	if (op->type == R_ANAL_OP_TYPE_CJMP) {
-		op->jump = addr + (short)(USHORT (data, 1));
-		op->fail = addr + sz;
-		R_LOG_DEBUG ("%s jmpto 0x%04"PFMT64x"  failto 0x%04"PFMT64x,
-			JAVA_OPS[op_byte].name, op->jump, op->fail);
-	} else if (op->type  == R_ANAL_OP_TYPE_JMP) {
-		op->jump = addr + (short)(USHORT (data, 1));
+	const bool subroutine = op_byte == 0xa8 || op_byte == 0xc9;
+	if (subroutine || op->type == R_ANAL_OP_TYPE_JMP || op->type == R_ANAL_OP_TYPE_CJMP) {
+		const st64 delta = sz == 5? (st32)r_read_be32 (data + 1): (st16)r_read_be16 (data + 1);
+		op->jump = addr + delta;
+		if (subroutine) {
+			op->type = R_ANAL_OP_TYPE_CALL;
+			op->eob = false;
+		}
+		if (subroutine || op->type == R_ANAL_OP_TYPE_CJMP) {
+			op->fail = addr + sz;
+		}
 		R_LOG_DEBUG ("%s jmpto 0x%04"PFMT64x, JAVA_OPS[op_byte].name, op->jump);
 	} else if ((op->type & R_ANAL_OP_TYPE_CALL) == R_ANAL_OP_TYPE_CALL ) {
 		op->jump = (int)(short)(USHORT (data, 1));
