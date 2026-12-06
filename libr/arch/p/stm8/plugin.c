@@ -32,6 +32,193 @@ static const char *stm8_jump_cond(const char *mn) {
 	return NULL;
 }
 
+
+typedef struct {
+	char rd[96];   // expression that reads the byte operand
+	char addr[64]; // address expression, empty for registers and immediates
+	bool ok;
+} Stm8Operand;
+
+static bool stm8_is_num(const char *s) {
+	return s[0] == '0' && s[1] == 'x' && s[2] && strspn (s + 2, "0123456789abcdefABCDEF") == strlen (s + 2);
+}
+
+// byte operands only: a, an immediate, [addr], [x], [y], [x + off], [sp + off]
+static void stm8_operand(Stm8Operand *o, const char *s) {
+	memset (o, 0, sizeof (*o));
+	if (!strcmp (s, "a")) {
+		strcpy (o->rd, "a");
+		o->ok = true;
+	} else if (stm8_is_num (s)) {
+		snprintf (o->rd, sizeof (o->rd), "%s", s);
+		o->ok = true;
+	} else if (*s == '[' && s[strlen (s) - 1] == ']') {
+		char in[48];
+		snprintf (in, sizeof (in), "%.*s", (int)strlen (s) - 2, s + 1);
+		char reg[8], num[24];
+		if (stm8_is_num (in)) {
+			snprintf (o->addr, sizeof (o->addr), "%s", in);
+			o->ok = true;
+		} else if (!strcmp (in, "x") || !strcmp (in, "y")) {
+			snprintf (o->addr, sizeof (o->addr), "%s", in);
+			o->ok = true;
+		} else if (sscanf (in, "%7s + %23s", reg, num) == 2 && stm8_is_num (num)
+				&& (!strcmp (reg, "x") || !strcmp (reg, "y") || !strcmp (reg, "sp"))) {
+			snprintf (o->addr, sizeof (o->addr), "%s,%s,+", num, reg);
+			o->ok = true;
+		}
+		if (o->ok) {
+			snprintf (o->rd, sizeof (o->rd), "%s,[1]", o->addr);
+		}
+	}
+}
+
+// push one flag, bit is the cc position and e an expression that leaves 0 or 1
+static void stm8_flag(RStrBuf *sb, int bit, const char *e) {
+	r_strbuf_appendf (sb, "%d,%s,<<,", bit, e);
+}
+
+// ESIL of the byte ALU opcodes, R is the result expression. Flags are all
+// computed from the old operands, then merged into cc once
+static bool stm8_alu_esil(RStrBuf *sb, const char *mn) {
+	char op[8] = {0}, a1[64] = {0}, a2[64] = {0};
+	const char *sp = strchr (mn, ' ');
+	if (!sp || sp - mn >= (int)sizeof (op)) {
+		return false;
+	}
+	memcpy (op, mn, sp - mn);
+	const int nops = sscanf (sp + 1, "%63[^,], %63[^\n]", a1, a2);
+	Stm8Operand d, m;
+	char R[192], e[768];
+	const char *store = NULL;
+	int mask = 0;
+	bool wr = true;
+	stm8_operand (&d, a1);
+	if (nops < 1 || !d.ok) {
+		return false;
+	}
+	RStrBuf *fl = r_strbuf_new ("");
+	int nflags = 0;
+#define FLAG(bit, ex) do { stm8_flag (fl, bit, ex); nflags++; } while (0)
+#define NZ() do { \
+		snprintf (e, sizeof (e), "7,%s,>>,1,&", R); FLAG (2, e); \
+		snprintf (e, sizeof (e), "0xff,%s,&,!", R); FLAG (1, e); mask |= 6; } while (0)
+	if (nops == 2) {
+		stm8_operand (&m, a2);
+		if (!m.ok) {
+			goto fail;
+		}
+		const bool dst_a = !strcmp (a1, "a");
+		if (!strcmp (op, "ld")) {
+			if (dst_a) {
+				snprintf (R, sizeof (R), "%s", m.rd);
+				store = "a";
+			} else if (!strcmp (a2, "a") && *d.addr) {
+				snprintf (R, sizeof (R), "a");
+				store = d.addr;
+			} else {
+				goto fail;
+			}
+			NZ ();
+		} else if (!dst_a) {
+			goto fail;
+		} else if (!strcmp (op, "and") || !strcmp (op, "or") || !strcmp (op, "xor") || !strcmp (op, "bcp")) {
+			const char *c = !strcmp (op, "and") || !strcmp (op, "bcp")? "&": !strcmp (op, "or")? "|": "^";
+			snprintf (R, sizeof (R), "%s,a,%s", m.rd, c);
+			wr = strcmp (op, "bcp") != 0;
+			store = "a";
+			NZ ();
+		} else if (!strcmp (op, "add") || !strcmp (op, "adc")) {
+			const bool c = op[2] == 'c';
+			snprintf (R, sizeof (R), c? "1,cc,&,%s,+,a,+": "%s,a,+", m.rd);
+			store = "a";
+			snprintf (e, sizeof (e), "8,%s,>>,1,&", R);
+			FLAG (0, e);
+			snprintf (e, sizeof (e), c? "4,1,cc,&,0xf,%s,&,+,0xf,a,&,+,>>,1,&": "4,0xf,%s,&,0xf,a,&,+,>>,1,&", m.rd);
+			FLAG (4, e);
+			snprintf (e, sizeof (e), "7,%s,%s,^,a,%s,^,&,>>,1,&", m.rd, R, R);
+			FLAG (7, e);
+			mask |= 0x91;
+			NZ ();
+		} else if (!strcmp (op, "sub") || !strcmp (op, "sbc") || !strcmp (op, "cp")) {
+			const bool c = op[1] == 'b';
+			snprintf (R, sizeof (R), c? "1,cc,&,%s,+,a,-": "%s,a,-", m.rd);
+			wr = strcmp (op, "cp") != 0;
+			store = "a";
+			snprintf (e, sizeof (e), "8,%s,>>,1,&", R);
+			FLAG (0, e);
+			snprintf (e, sizeof (e), "7,%s,a,^,%s,a,^,&,>>,1,&", m.rd, R);
+			FLAG (7, e);
+			mask |= 0x81;
+			NZ ();
+		} else {
+			goto fail;
+		}
+	} else {
+		const char *O = d.rd;
+		store = *d.addr? d.addr: "a";
+		if (!strcmp (op, "inc")) {
+			snprintf (R, sizeof (R), "1,%s,+", O);
+			snprintf (e, sizeof (e), "0x80,0xff,%s,&,^,!", R);
+			FLAG (7, e);
+			mask |= 0x80;
+			NZ ();
+		} else if (!strcmp (op, "dec")) {
+			snprintf (R, sizeof (R), "1,%s,-", O);
+			snprintf (e, sizeof (e), "0x7f,0xff,%s,&,^,!", R);
+			FLAG (7, e);
+			mask |= 0x80;
+			NZ ();
+		} else if (!strcmp (op, "neg")) {
+			snprintf (R, sizeof (R), "%s,0,-", O);
+			snprintf (e, sizeof (e), "0x80,0xff,%s,&,^,!", R);
+			FLAG (7, e);
+			snprintf (e, sizeof (e), "%s,!,!", O);
+			FLAG (0, e);
+			mask |= 0x81;
+			NZ ();
+		} else if (!strcmp (op, "tnz")) {
+			snprintf (R, sizeof (R), "%s", O);
+			wr = false;
+			NZ ();
+		} else if (!strcmp (op, "clr")) {
+			if (*d.addr) {
+				r_strbuf_appendf (sb, "0,%s,=[1],", d.addr);
+			} else {
+				r_strbuf_append (sb, "0,a,=,");
+			}
+			r_strbuf_append (sb, "0xf9,cc,&=,2,cc,|=");
+			r_strbuf_free (fl);
+			return true;
+		} else {
+			goto fail;
+		}
+	}
+	if (wr) {
+		r_strbuf_appendf (sb, "%s,", R);
+	}
+	r_strbuf_append (sb, r_strbuf_get (fl));
+	{
+		int i;
+		for (i = 1; i < nflags; i++) {
+			r_strbuf_append (sb, "|,");
+		}
+	}
+	r_strbuf_appendf (sb, "0x%02x,cc,&=,cc,|=", 0xff ^ mask);
+	if (wr) {
+		if (!strcmp (store, "a")) {
+			r_strbuf_append (sb, ",a,=");
+		} else {
+			r_strbuf_appendf (sb, ",%s,=[1]", store);
+		}
+	}
+	r_strbuf_free (fl);
+	return true;
+fail:
+	r_strbuf_free (fl);
+	return false;
+}
+
 static bool stm8_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	int len = 0;
 	ut64 jump = UT64_MAX;
@@ -112,6 +299,12 @@ static bool stm8_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			r_strbuf_setf (&op->esil, "2,sp,+,[1],8,1,sp,+,[1],<<,|,%c,=,2,sp,+,sp,:=", op->mnemonic[5]);
 		} else if (len == 1 && op->bytes[0] == 0x81) {
 			r_strbuf_set (&op->esil, "2,sp,+,[1],8,1,sp,+,[1],<<,|,pc,:=,2,sp,+,sp,:=");
+		} else if (op->mnemonic) {
+			RStrBuf *sb = r_strbuf_new ("");
+			if (stm8_alu_esil (sb, op->mnemonic)) {
+				r_strbuf_set (&op->esil, r_strbuf_get (sb));
+			}
+			r_strbuf_free (sb);
 		}
 	}
 	op->size = len;

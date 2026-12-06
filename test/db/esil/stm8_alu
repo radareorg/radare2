@@ -1,0 +1,271 @@
+NAME=stm8 add a imm sets C H Z
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx ab01
+aer a=0xff
+aer cc=0
+aes
+ar a
+ar cc
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000013
+EOF
+RUN
+
+NAME=stm8 add a imm sets V and N
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx ab01
+aer a=0x7f
+aer cc=0
+aes
+ar a
+ar cc
+EOF
+EXPECT=<<EOF
+0x00000080
+0x00000094
+EOF
+RUN
+
+NAME=stm8 adc uses the old carry
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx a900
+aer a=0x0f
+aer cc=1
+aes
+ar a
+ar cc
+EOF
+EXPECT=<<EOF
+0x00000010
+0x00000010
+EOF
+RUN
+
+NAME=stm8 sub a imm sets C N
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx a002
+aer a=1
+aer cc=0
+aes
+ar a
+ar cc
+EOF
+EXPECT=<<EOF
+0x000000ff
+0x00000005
+EOF
+RUN
+
+NAME=stm8 sub a imm sets V
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx a001
+aer a=0x80
+aer cc=0
+aes
+ar a
+ar cc
+EOF
+EXPECT=<<EOF
+0x0000007f
+0x00000080
+EOF
+RUN
+
+NAME=stm8 sbc uses the old carry
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx a200
+aer a=0
+aer cc=1
+aes
+ar a
+ar cc
+EOF
+EXPECT=<<EOF
+0x000000ff
+0x00000005
+EOF
+RUN
+
+NAME=stm8 cp does not write a
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx a105
+aer a=5
+aer cc=0
+aes
+ar a
+ar cc
+EOF
+EXPECT=<<EOF
+0x00000005
+0x00000002
+EOF
+RUN
+
+NAME=stm8 and or xor set N Z only
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx a4f0
+aer a=0x0f
+aer cc=0x81
+aes
+ar a
+ar cc
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000083
+EOF
+RUN
+
+NAME=stm8 inc a sets V at 0x80
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx 4c
+aer a=0x7f
+aer cc=1
+aes
+ar a
+ar cc
+EOF
+EXPECT=<<EOF
+0x00000080
+0x00000085
+EOF
+RUN
+
+NAME=stm8 dec a sets V at 0x7f
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx 4a
+aer a=0x80
+aer cc=0
+aes
+ar a
+ar cc
+EOF
+EXPECT=<<EOF
+0x0000007f
+0x00000080
+EOF
+RUN
+
+NAME=stm8 neg a
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx 40
+aer a=1
+aer cc=0
+aes
+ar a
+ar cc
+EOF
+EXPECT=<<EOF
+0x000000ff
+0x00000005
+EOF
+RUN
+
+NAME=stm8 clr a
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx 4f
+aer a=0x55
+aer cc=0x81
+aes
+ar a
+ar cc
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000083
+EOF
+RUN
+
+NAME=stm8 ld a from memory through x
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx f6
+wx 80 @0x200
+aer x=0x200
+aer cc=0
+aes
+ar a
+ar cc
+EOF
+EXPECT=<<EOF
+0x00000080
+0x00000004
+EOF
+RUN
+
+NAME=stm8 ld to memory and dec through x with offset
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx f76a05
+aer x=0x200
+aer a=1
+aer cc=0
+aes
+aes
+p8 1 @0x200
+p8 1 @0x205
+ar cc
+EOF
+EXPECT=<<EOF
+01
+ff
+0x00000004
+EOF
+RUN
+
