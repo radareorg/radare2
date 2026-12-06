@@ -5,6 +5,9 @@ dE "bra 0x00000006"	a001
 dE "bsr 0x00000004"	b000
 dE "bsr 0x00000002"	bfff
 dE "bsr 0x0000000e"	0xbffd 0x10
+d "bf 0x0000000c"	048b
+d "bsr 0x00000010"	04b0 4
+d "rts"	0b00
 dE "tst 0xFF, r0"	c8ff
 dE "mov.w @(0x0,pc), r0"	9000
 dEB "mov.w @(0x1fe,pc), r0"	90ff
