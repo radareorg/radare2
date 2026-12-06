@@ -86,7 +86,7 @@ static ArmOp ops[] = {
 	{ "cps", 0xb1, TYPE_IMM },
 	{ "nop", 0xa0e1, -1 },
 
-	{ "ldrex", 0x9f0f9000, TYPE_MEM },
+	{ "ldrex", 0x9f0f9001, TYPE_MEM },
 	{ "ldrbt", 0xf004, TYPE_MEM },
 	{ "ldrb", 0xd000, TYPE_MEM },
 	{ "ldrt", 0xb004, TYPE_MEM },
@@ -123,6 +123,7 @@ static ArmOp ops[] = {
 	{ "svc", 0xf, TYPE_SWI }, // ???
 	{ "hlt", 0x70000001, TYPE_HLT }, // ???u
 
+	{ "mla", 0x90002000, TYPE_MUL},
 	{ "mul", 0x90000000, TYPE_MUL},
 	{ "smull", 0x9000c000, TYPE_MUL},
 	{ "umull", 0x90008000, TYPE_MUL},
@@ -158,6 +159,8 @@ static ArmOp ops[] = {
 	{ "revsh", 0xb00fff06, TYPE_REV},
 	{ "rev",   0x300fbf06, TYPE_REV},
 	{ "rbit",  0x300fff06, TYPE_REV},
+	{ "uxtb",  0x7000ef06, TYPE_REV},
+	{ "uxth",  0x7000ff06, TYPE_REV},
 
 	{ "mrc", 0x1000100e, TYPE_COPROC},
 	{ "setend", 0x000001f1, TYPE_ENDIAN},
@@ -6670,7 +6673,19 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 				ao->o |= (ret & 0xf00) << 8;
 				break;
 			case TYPE_MUL:
-				if (!strcmp (ops[i].name, "mul")) {
+				if (!strcmp (ops[i].name, "mla")) {
+					ret = getreg (ao->a[0]);
+					a = getreg (ao->a[1]);
+					b = getreg (ao->a[2]);
+					low = getreg (ao->a[3]);
+					if (ret == -1 || a == -1 || b == -1 || low == -1) {
+						return 0;
+					}
+					ao->o |= ret << 8;  // Rd
+					ao->o |= a << 24;   // Rm
+					ao->o |= b << 16;   // Rs
+					ao->o |= low << 20; // Rn (accumulate)
+				} else if (!strcmp (ops[i].name, "mul")) {
 					ret = getreg (ao->a[0]);
 					a = getreg (ao->a[1]);
 					b = getreg (ao->a[2]);

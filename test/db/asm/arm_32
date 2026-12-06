@@ -33,12 +33,12 @@ a "ldrbeq r5, [r7, -1]" 01505705
 aB "ldrne r2, [r3, ip]" dc208311
 a "ldreq r0, [fp, -180]" b4001b05
 a "ldrheq r0, [r3, r0]" b0009301
-aB "ldrex r0, [r3]" 9f0f93e1
+a "ldrex r0, [r3]" 9f0f93e1
 aB "lslne r1, r1, 2" 0111a011
 aB "lsreq r0, r0, 16" 2008a001
 aB "lsrne r0, r0, 9" a004a011
-aB "mlaeq r7, r5, r7, r0" 95072700
-aB "mlane r3, r1, r3, r2" 91232310
+a "mlaeq r7, r5, r7, r0" 95072700
+a "mlane r3, r1, r3, r2" 91232310
 a "moveq r0, sl" 0a00a001
 a "movne r0, r9" 0900a011
 a "mulne r3, r3, r0" 93000310
@@ -88,8 +88,8 @@ aB "subne r6, r3, r6, asr 1" c6604310
 a "subne r5, r5, r3" 03504510
 a "svceq 0x00000000" 0000000f
 a "umlalnE r4, r5, r3, r7" 9347a510
-aB "uxtbeq r1, r0" 7010ef06
-aB "uxtheq r0, r0" 7000ff06
+a "uxtbeq r1, r0" 7010ef06
+a "uxtheq r0, r0" 7000ff06
 aB "vstreq d0, [r0]" 000b800d
 a "ldr r1, [r2, r3]" 031092e7
 aB "ldr r1, [r2, r3, lsl 2]" 031192e7
