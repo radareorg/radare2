@@ -2,7 +2,7 @@
 
 #include <r_arch.h>
 
-static size_t countChar(const ut8 *buf, int len, char ch) {
+static size_t countChar(const ut8 *buf, int len, ut8 ch) {
 	size_t i;
 	for (i = 0; i < len; i++) {
 		if (buf[i] != ch) {
@@ -18,16 +18,23 @@ static int getid(char ch) {
 	return cidx? cidx - keys + 1: 0;
 }
 
-static int disassemble(RAnalOp *op, const ut8 *buf, int len) {
-	const ut8 *b;
-	size_t rep = 1;
-
-	/* Count repetitions of the current instruction, unless it's a trap. */
-	if (*buf != 0x00 && *buf != 0xff) {
-		for (b = &buf[1]; b < buf + len && *b == *buf; b++) {
-			rep++;
-		}
+/* Bytes that fold into one counted instruction: the pointer and cell arithmetic and the nops.
+ * Brackets, I/O and traps stay one byte each, so every one of them keeps its own ESIL. */
+static size_t run_length(const ut8 *buf, int len) {
+	switch (*buf) {
+	case '[':
+	case ']':
+	case ',':
+	case '.':
+	case 0x00:
+	case 0xff:
+		return 1;
 	}
+	return countChar (buf, len, *buf);
+}
+
+static int disassemble(RAnalOp *op, const ut8 *buf, int len) {
+	const size_t rep = run_length (buf, len);
 	const char *buf_asm = "invalid";
 	switch (*buf) {
 	case '[':
@@ -67,7 +74,7 @@ static int disassemble(RAnalOp *op, const ut8 *buf, int len) {
 	if (rep > 1) {
 		/* Note: snprintf's source and destination buffers may not overlap. */
 		const char *fmt = strchr (buf_asm, ' ')? "%s, %d": "%s %d";
-		snprintf (buf_asm_local, sizeof (buf_asm_local), fmt, buf_asm, rep);
+		snprintf (buf_asm_local, sizeof (buf_asm_local), fmt, buf_asm, (int)rep);
 		buf_asm = buf_asm_local;
 	}
 	op->mnemonic = strdup (buf_asm);
@@ -79,59 +86,92 @@ static void _write_asm(ut8 *outbuf, size_t outbufsz, int value, int n) {
 	memset (outbuf, value, R_MIN (n, outbufsz));
 }
 
+#define BF_MAX_COUNT 0xffff
+
+/* The repeat count: nothing (one), or a plain decimal number from 1 to BF_MAX_COUNT.
+ * Anything else ("-1", "2junk", "0") is an error. */
+static bool parse_count(const char *s, int *n) {
+	s = r_str_trim_head_ro (s);
+	if (!*s) {
+		*n = 1;
+		return true;
+	}
+	if (!isdigit ((ut8)*s)) {
+		return false;
+	}
+	char *end = NULL;
+	const long v = strtol (s, &end, 10);
+	if (v < 1 || v > BF_MAX_COUNT || *r_str_trim_head_ro (end)) {
+		return false;
+	}
+	*n = (int)v;
+	return true;
+}
+
 static int assemble(const char *buf, ut8 **outbuf) {
-	int n = 0;
+	*outbuf = NULL;
 	if (buf[0] && buf[1] == ' ') {
 		buf += 2;
 	}
-	const char *arg = strchr (buf, ',');
-	const char *ref = strchr (buf, '[');
-	if (arg) {
-		n = atoi (arg + 1);
-	} else {
-		/* the disassembler prints the count space-separated ("nop 3") */
-		const char *sp = strrchr (buf, ' ');
-		if (sp && sp > buf && isdigit ((ut8)sp[1])) {
-			n = atoi (sp + 1);
-		} else {
-			n = 1;
+	buf = r_str_trim_head_ro (buf);
+	/* mnemonic, then the optional "ptr" or "[ptr]" operand, then the count after a comma or a space */
+	const char *end = buf;
+	while (*end && *end != ' ' && *end != ',') {
+		end++;
+	}
+	const size_t mlen = end - buf;
+	static const struct {
+		const char *name;
+		char plain; // byte without the [ptr] operand
+		char ref; // byte with it
+		bool operand; // takes ptr or [ptr]
+	} insns[] = {
+		{ "trap", 0x00, 0x00, false },
+		{ "nop", 0x90, 0x90, false },
+		{ "inc", '>', '+', true },
+		{ "add", '>', '+', true },
+		{ "dec", '<', '-', true },
+		{ "sub", '<', '-', true },
+		{ "while", '[', '[', true },
+		{ "loop", ']', ']', false },
+		{ "in", ',', ',', true },
+		{ "out", '.', '.', true },
+		{ NULL }
+	};
+	int i;
+	for (i = 0; insns[i].name; i++) {
+		if (strlen (insns[i].name) == mlen && !strncmp (buf, insns[i].name, mlen)) {
+			break;
 		}
 	}
-
-	size_t outbufsz = n;
-	*outbuf = malloc (outbufsz);
-	if (!(*outbuf)) {
+	if (!insns[i].name) {
 		return 0;
 	}
-
-	if (r_str_startswith (buf, "trap")) {
-		_write_asm (*outbuf, outbufsz, 0x00, n);
-	} else if (r_str_startswith (buf, "nop")) {
-		_write_asm (*outbuf, outbufsz, 0x90, n);
-	} else if (r_str_startswith (buf, "inc")) {
-		char ch = ref? '+': '>';
-		_write_asm (*outbuf, outbufsz, ch, n);
-	} else if (r_str_startswith (buf, "dec")) {
-		char ch = ref? '-': '<';
-		_write_asm (*outbuf, outbufsz, ch, n);
-	} else if (r_str_startswith (buf, "sub")) {
-		char ch = ref? '-': '<';
-		_write_asm (*outbuf, outbufsz, ch, n);
-	} else if (r_str_startswith (buf, "add")) {
-		char ch = ref? '+': '>';
-		_write_asm (*outbuf, outbufsz, ch, n);
-	} else if (r_str_startswith (buf, "while")) {
-		_write_asm (*outbuf, outbufsz, '[', n);
-	} else if (r_str_startswith (buf, "loop")) {
-		_write_asm (*outbuf, outbufsz, ']', n);
-	} else if (r_str_startswith (buf, "in")) {
-		_write_asm (*outbuf, outbufsz, ',', n);
-	} else if (r_str_startswith (buf, "out")) {
-		_write_asm (*outbuf, outbufsz, '.', n);
-	} else {
-		R_FREE (*outbuf);
-		n = 0;
+	const char *rest = r_str_trim_head_ro (end);
+	bool ref = false;
+	if (insns[i].operand) {
+		if (r_str_startswith (rest, "[ptr]")) {
+			ref = true;
+			rest += 5;
+		} else if (r_str_startswith (rest, "ptr")) {
+			rest += 3;
+		} else if (*rest == '[') {
+			return 0;
+		}
+		rest = r_str_trim_head_ro (rest);
 	}
+	if (*rest == ',') {
+		rest++;
+	}
+	int n = 1;
+	if (!parse_count (rest, &n)) {
+		return 0;
+	}
+	*outbuf = malloc (n);
+	if (!*outbuf) {
+		return 0;
+	}
+	_write_asm (*outbuf, n, ref? insns[i].ref: insns[i].plain, n);
 	return n;
 }
 
@@ -178,7 +218,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 #if 1
 		if (len > 1) {
 			const ut8 *p = buf + 1;
-			int lev = 0, i = 1;
+			int lev = 1, i = 1;
 			len--;
 			while (i < len && *p) {
 				switch (*p) {
@@ -263,7 +303,9 @@ beach:
 		op->type = R_ANAL_OP_TYPE_TRAP;
 		break;
 	default:
+		// a run of the same nop byte is one instruction, sized like the disassembly says
 		op->type = R_ANAL_OP_TYPE_NOP;
+		op->size = run_length (buf, len);
 		r_strbuf_set (&op->esil, ",");
 		break;
 	}

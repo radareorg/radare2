@@ -87,3 +87,36 @@ EXPECT=<<EOF
 Hello World!
 EOF
 RUN
+
+NAME=bf nested loop jump targets
+FILE=malloc://32
+ARGS=-a bf
+CMDS=<<EOF
+wx 5b5b5d5d2b
+ao@0~jump
+ao@1~jump
+EOF
+EXPECT=<<EOF
+jump: 0x00000004
+jump: 0x00000003
+EOF
+RUN
+
+NAME=bf repeated io and nop runs decode as one op
+FILE=malloc://32
+ARGS=-a bf
+CMDS=<<EOF
+wx 2c2c2e2e909090
+e scr.color=0
+pi 5
+ao@4~size
+EOF
+EXPECT=<<EOF
+in [ptr]
+in [ptr]
+out [ptr]
+out [ptr]
+nop 3
+size: 3
+EOF
+RUN
