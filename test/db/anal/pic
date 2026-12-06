@@ -1,0 +1,24 @@
+NAME=pic18 function analysis follows conditional paths and relative calls
+FILE=hex://120002e104d81200fbdf12000000420c
+ARGS=-a pic -m 0x100
+CMDS=<<EOF
+e asm.cpu=pic18
+af @ 0x102
+afb @ 0x102
+afb @ 0x100
+afb @ 0x10e
+s 0x104
+axf~[0,1]
+s 0x108
+axf~[0,1]
+EOF
+EXPECT=<<EOF
+0x00000102 0x00000104 00:0000 2 j 0x00000108 f 0x00000104
+0x00000104 0x00000108 00:0000 4
+0x00000108 0x0000010c 00:0000 4
+0x00000100 0x00000102 00:0000 2
+0x0000010e 0x00000110 00:0000 2
+CALL 0x10e
+CALL 0x100
+EOF
+RUN

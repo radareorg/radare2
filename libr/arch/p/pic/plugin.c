@@ -696,6 +696,8 @@ static int anal_pic_midrange_op(RArchSession *as, RAnalOp *op, ut64 addr, const 
 	return op->size;
 }
 
+#define PIC18_PC_MASK 0x1ffffe
+
 static void pic18_cond_branch(RAnalOp *op, ut64 addr, const ut8 *buf, char *flag) {
 	op->type = R_ANAL_OP_TYPE_CJMP;
 	op->jump = addr + 2 + 2 * (r_read_le16 (buf) & 0xff);
@@ -727,9 +729,13 @@ static int anal_pic_pic18_op(RArchSession *as, RAnalOp *op, ut64 addr, const ut8
 		return op->size;
 	};
 	switch (b >> 11) { //NEX_T
-	case 0x1b: //rcall
+	case 0x1b: { // rcall
+		const st32 offset = ((b & 0x7ff) ^ 0x400) - 0x400;
 		op->type = R_ANAL_OP_TYPE_CALL;
+		op->cycles = 2;
+		op->jump = (addr + 2 + 2 * offset) & PIC18_PC_MASK;
 		return op->size;
+	}
 	case 0x1a: //bra
 		op->type = R_ANAL_OP_TYPE_JMP;
 		op->cycles = 2;
