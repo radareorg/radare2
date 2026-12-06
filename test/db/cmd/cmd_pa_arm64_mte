@@ -1,0 +1,54 @@
+NAME=pa arm64 MTE tag stores and ldg encode offsets
+FILE=malloc://512
+ARGS=-a arm -b 64
+CMDS=<<EOF
+e log.level=1
+pa stg x0,[x1]
+pa stg x0,[x1,16]
+pa stg x5,[x1,-16]
+pa stg x0,[x1,4080]
+pa stg x0,[x1,-4096]
+pa stg x0,[x1],-32
+pa stg x0,[x1,48]!
+pa stzg x0,[x1,32]
+pa st2g x3,[x4,-64]!
+pa stz2g x0,[x1],16
+pa stzgm x0,[x1]
+pa ldg x0,[x1,-16]
+pa ldg x2,[x1,4080]
+EOF
+EXPECT=<<EOF
+200820d9
+201820d9
+25f83fd9
+20f82fd9
+200830d9
+20e43fd9
+203c20d9
+202860d9
+83ccbfd9
+2014e0d9
+200020d9
+20f07fd9
+22f06fd9
+EOF
+RUN
+
+NAME=pa arm64 MTE rejects stgp and bad tag offsets
+FILE=malloc://512
+ARGS=-a arm -b 64
+CMDS=<<EOF
+e log.level=1
+pa stgp x0,x1,[x2]
+pa stg x0,[x1,4096]
+pa stg x0,[x1,8]
+pa ldg x0,[x1,5000]
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'stgp x0,x1,[x2]' at line 1
+ERROR: Cannot assemble 'stg x0,[x1,4096]' at line 1
+ERROR: Cannot assemble 'stg x0,[x1,8]' at line 1
+ERROR: Cannot assemble 'ldg x0,[x1,5000]' at line 1
+EOF
+RUN

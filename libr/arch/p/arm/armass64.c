@@ -246,6 +246,16 @@ static inline ut32 encodeImm9(ut32 n) {
 	return (n & 0x1f0) << 4 | (n & 0xf) << 20;
 }
 
+// imm9 field of the MTE tag instructions: a byte offset in multiples of 16
+static bool mte_imm9(ut64 immediate, ut32 *out) {
+	const st64 off = (st64)immediate;
+	if (off % 16 || off < -4096 || off > 4080) {
+		return false;
+	}
+	*out = encodeImm9 ((ut32)(off / 16) & 0x1ff);
+	return true;
+}
+
 static ut32 mov(ArmOp *op) {
 	ut32 k = 0;
 	ut32 data = UT32_MAX;
@@ -2111,17 +2121,22 @@ static ut32 subp(ArmOp *op) {
 	return data;
 }
 
-static ut32 stg(ArmOp *op) {
+// stg, stzg, st2g and stz2g only differ in the base opcode
+static ut32 stg_base(ArmOp *op, ut32 base) {
 	if (!is_valid_mte (op)) {
 		return UT32_MAX;
 	}
 
-	ut32 data = 0x0020d9;
+	ut32 data = base;
 	data |= encode2regs (op);
 
 	// if there are three operands, then then normally this is imm9
 	if (op->operands_count == 3) {
-		data |= encodeImm9 (op->operands[2].immediate) << 12;
+		ut32 imm9;
+		if (!mte_imm9 (op->operands[2].immediate, &imm9)) {
+			return UT32_MAX;
+		}
+		data |= imm9;
 		if (!op->operands[2].preindex && !op->writeback) {
 			data |= 0x040000;
 		} else if (op->operands[2].preindex && op->writeback) {
@@ -2140,21 +2155,22 @@ static ut32 stg(ArmOp *op) {
 	return data;
 }
 
-static ut32 stzg(ArmOp *op) {
-	ut32 data = UT32_MAX;
-
-	if (!is_valid_mte (op)) {
-		return data;
-	}
-
-	data = 0x0060d9;
-
-	// detect address encoding style
-	// check if it is either pre or post indexed
-	if (op->operands[2].preindex) {
-	}
-	return data;
+static ut32 stg(ArmOp *op) {
+	return stg_base (op, 0x0020d9);
 }
+
+static ut32 stzg(ArmOp *op) {
+	return stg_base (op, 0x0060d9);
+}
+
+static ut32 st2g(ArmOp *op) {
+	return stg_base (op, 0x00a0d9);
+}
+
+static ut32 stz2g(ArmOp *op) {
+	return stg_base (op, 0x00e0d9);
+}
+
 
 static ut32 stgm(ArmOp *op) {
 	ut32 data = UT32_MAX;
@@ -2195,7 +2211,11 @@ static ut32 ldg(ArmOp *op) {
 	data |= encode2regs (op);
 
 	if (op->operands_count == 3) {
-		data |= encodeImm9 (op->operands[2].immediate) << 12;
+		ut32 imm9;
+		if (!mte_imm9 (op->operands[2].immediate, &imm9)) {
+			return UT32_MAX;
+		}
+		data |= imm9;
 	}
 
 	return data;
@@ -2407,12 +2427,21 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		 * do this check first otherwise i2 will follow the stg branch and not stgm as they start the same
 		 * you could also merge these into one function and just check for the presence of the 'm', but this is quicker for now :p
 		 */
-	} else if (r_str_startswith (str, "stgm")) {
+	} else if (r_str_startswith (str, "stgm ")) {
 		*op = stgm (&ops);
-	} else if (r_str_startswith (str, "stg")) {
+	} else if (r_str_startswith (str, "stzgm ")) {
+		*op = is_valid_mte (&ops)? (0x0020d9 | encode2regs (&ops)): UT32_MAX;
+	} else if (r_str_startswith (str, "stgp ")) {
+		// not supported, do not let it fall into stg
+		*op = UT32_MAX;
+	} else if (r_str_startswith (str, "stg ")) {
 		*op = stg (&ops);
-	} else if (r_str_startswith (str, "stzg")) {
+	} else if (r_str_startswith (str, "stzg ")) {
 		*op = stzg (&ops);
+	} else if (r_str_startswith (str, "st2g ")) {
+		*op = st2g (&ops);
+	} else if (r_str_startswith (str, "stz2g ")) {
+		*op = stz2g (&ops);
 	} else if (r_str_startswith (str, "gmi")) {
 		*op = gmi (&ops);
 	} else if (r_str_startswith (str, "subp")) {
