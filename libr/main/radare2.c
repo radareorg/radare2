@@ -939,6 +939,50 @@ R_API int r_main_radare2(int argc, const char **argv) {
 	return main_radare2 (argc, argv, true);
 }
 
+typedef struct {
+	const char *arg;
+	bool pending; // not applied yet
+	char key[];
+} RMainEval;
+
+typedef enum {
+	EVAL_RETRY, EVAL_PROJECT, EVAL_REPLAY, EVAL_FINAL, EVAL_FAILED
+} EvalPass;
+
+static void eval_apply(RCore *r, RMainEval *entry, EvalPass pass) {
+	const bool replay = pass == EVAL_PROJECT || pass == EVAL_REPLAY;
+	if (!replay && !entry->pending) {
+		return;
+	}
+	const bool known = r_config_node_get (r->config, entry->key);
+	if (!known && (pass == EVAL_FINAL || pass == EVAL_FAILED)) {
+		if (*entry->key) {
+			R_LOG_ERROR ("variable '%s' not found", entry->key);
+		}
+		entry->pending = false;
+	}
+	if (!known || pass == EVAL_FAILED) {
+		return;
+	}
+	entry->pending = false;
+	char *res = r_config_eval (r->config, entry->arg, false, NULL);
+	if (pass != EVAL_PROJECT) {
+		r_cons_print (r->cons, res);
+	}
+	free (res);
+	if (pass == EVAL_REPLAY) {
+		r_cons_flush (r->cons);
+	}
+}
+
+static void eval_all(RCore *r, RList *evals, EvalPass pass) {
+	RListIter *iter;
+	RMainEval *entry;
+	r_list_foreach (evals, iter, entry) {
+		eval_apply (r, entry, pass);
+	}
+}
+
 static int main_radare2(int argc, const char **argv, bool standalone) {
 	int c, ret;
 	RMainRadare2 mr;
@@ -1165,12 +1209,24 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 				if (!strcmp (opt.arg, "q")) {
 					r_core_cmd0 (r, "eq");
 				} else {
-					if (strchr (opt.arg, '=')) {
-						// TODO: i think r_config_eval must disapear
-						char *res = r_config_eval (r->config, opt.arg, false, NULL);
-						r_cons_print (r->cons, res);
-						free (res);
-						r_list_append (mr.evals, (void *)strdup (opt.arg));
+					const char *eq = strchr (opt.arg, '=');
+					if (eq) {
+						const size_t len = eq - opt.arg;
+						RMainEval *entry = NULL;
+						if (len < SIZE_MAX - sizeof (*entry)) {
+							entry = malloc (sizeof (*entry) + len + 1);
+						}
+						if (!entry) {
+							ret = 1;
+							goto beach;
+						}
+						entry->arg = opt.arg;
+						entry->pending = true;
+						memcpy (entry->key, opt.arg, len);
+						entry->key[len] = 0;
+						r_str_trim (entry->key);
+						r_list_append (mr.evals, entry);
+						eval_apply (r, entry, EVAL_RETRY);
 					} else {
 						R_LOG_ERROR ("Needed -e key=value");
 					}
@@ -1382,6 +1438,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 	}
 
 	if (mr.do_list_core_plugins) { // "-LL"
+		eval_all (r, mr.evals, EVAL_FINAL);
 		r_core_cmd0 (r, mr.json? "Lcj": "Lc");
 		r_cons_flush (r->cons);
 		mainr2_fini (&mr);
@@ -1392,6 +1449,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 			r_core_loadlibs (r, R_LIB_LOAD_ALL, NULL);
 		}
 		run_commands (r, NULL, mr.prefiles, false, mr.do_analysis);
+		eval_all (r, mr.evals, EVAL_FINAL);
 		run_commands (r, mr.cmds, mr.files, mr.quiet, mr.do_analysis);
 		if (mr.quiet_leak) {
 			if (standalone) {
@@ -1483,6 +1541,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 	ret = run_commands (r, NULL, mr.prefiles, false, mr.do_analysis);
 	r_list_free (mr.prefiles);
 	mr.prefiles = NULL;
+	eval_all (r, mr.evals, EVAL_RETRY);
 
 	r_bin_force_plugin (r->bin, mr.forcebin);
 
@@ -1527,14 +1586,12 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 	} else {
 		r_config_set_b (r->config, "scr.utf8", false);
 	}
+	eval_all (r, mr.evals, EVAL_RETRY);
 	// open the project after the rc files so prj.sandbox and dir.projects are honored
 	if (mr.project_name) {
-		RListIter *iter;
-		char *cmdn;
-		r_list_foreach (mr.evals, iter, cmdn) {
-			free (r_config_eval (r->config, cmdn, false, NULL));
-		}
+		eval_all (r, mr.evals, EVAL_PROJECT);
 		if (!r_core_project_open (r, mr.project_name)) {
+			eval_all (r, mr.evals, EVAL_FAILED);
 			R_LOG_ERROR ("Cannot find project");
 			mainr2_fini (&mr);
 			return 1;
@@ -1955,6 +2012,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 			mr.pfile = mr.file;
 		}
 		if (!mr.fh) {
+			eval_all (r, mr.evals, EVAL_FAILED);
 			if (R_STR_ISNOTEMPTY (mr.pfile)) {
 				r_cons_flush (r->cons);
 				if (mr.perms & R_PERM_W) {
@@ -1984,14 +2042,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 		if (mr.mapaddr) {
 			r_core_seek (r, mr.mapaddr, true);
 		}
-		RListIter *iter;
-		char *cmdn;
-		r_list_foreach (mr.evals, iter, cmdn) {
-			char *res = r_config_eval (r->config, cmdn, false, NULL);
-			r_cons_print (r->cons, res);
-			free (res);
-			r_cons_flush (r->cons);
-		}
+		eval_all (r, mr.evals, EVAL_REPLAY);
 		if (mr.asmbits) {
 			r_config_set (r->config, "asm.bits", mr.asmbits);
 		}
@@ -2056,12 +2107,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 
 		r_core_seek (r, r->addr, true); // read current block
 
-		r_list_foreach (mr.evals, iter, cmdn) {
-			char *res = r_config_eval (r->config, cmdn, false, NULL);
-			r_cons_print (r->cons, res);
-			free (res);
-			r_cons_flush (r->cons);
-		}
+		eval_all (r, mr.evals, EVAL_REPLAY);
 
 		// no flagspace selected by default the beginning
 		r_flag_space_set (r->flags, NULL);
@@ -2099,6 +2145,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 		}
 		free (global_rc);
 	}
+	eval_all (r, mr.evals, EVAL_FINAL);
 
 	// only analyze if file contains entrypoint
 	{
