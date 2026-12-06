@@ -1566,3 +1566,17 @@ EXPECT=<<EOF
 c88593939600e69699938400c1c200414200
 EOF
 RUN
+
+NAME=rasm2 bf rejects bad nop counts
+FILE=-
+CMDS=<<EOF
+!!rasm2 -a bf 'nop -1' 2>&1 | grep -c ERROR
+!!rasm2 -a bf 'nop 2junk' 2>&1 | grep -c ERROR
+!!rasm2 -a bf 'nop 0' 2>&1 | grep -c ERROR
+EOF
+EXPECT=<<EOF
+1
+1
+1
+EOF
+RUN
