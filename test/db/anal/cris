@@ -28,3 +28,29 @@ bsr 0xffffffff80000010
 bsr 0xffffffffff000010
 EOF
 RUN
+
+NAME=cris disassembly of a dword address in a dip prefix with the high bit set
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=cris
+e asm.cpu=v10
+wx 7f0d4b80e2802598
+pi 1
+EOF
+EXPECT=<<EOF
+adds.b [0xffffffff80e2804b], r9, r5
+EOF
+RUN
+
+NAME=cris disassembly of a dword bdap prefix displacement with the high bit set
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=cris
+e asm.cpu=v10
+wx 6f9d9a404c80042b
+pi 1
+EOF
+EXPECT=<<EOF
+and.b [r9+0xffffffff804c409a], r2, r4
+EOF
+RUN

@@ -1021,9 +1021,10 @@ print_with_operands (const struct cris_opcode *opcodep,
 			/* It's [pc+].  This cannot possibly be anything
 			   but an address.  */
 			unsigned long number
-			  = prefix_buffer[2] + prefix_buffer[3] * 256
-			  + prefix_buffer[4] * 65536
-			  + prefix_buffer[5] * 0x1000000;
+			  = (int)((unsigned int)prefix_buffer[2]
+			  | ((unsigned int)prefix_buffer[3] << 8)
+			  | ((unsigned int)prefix_buffer[4] << 16)
+			  | ((unsigned int)prefix_buffer[5] << 24));
 
 			info->target = (bfd_vma) number;
 
@@ -1143,10 +1144,10 @@ print_with_operands (const struct cris_opcode *opcodep,
 			    break;
 
 			  case 4:
-			    number
-			      = prefix_buffer[2] + prefix_buffer[3] * 256
-			      + prefix_buffer[4] * 65536
-			      + prefix_buffer[5] * 0x1000000;
+			    number = (int)((unsigned int)prefix_buffer[2]
+				| ((unsigned int)prefix_buffer[3] << 8)
+				| ((unsigned int)prefix_buffer[4] << 16)
+				| ((unsigned int)prefix_buffer[5] << 24));
 			    break;
 
 			  default:
