@@ -716,16 +716,18 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=loongarch div.wu zero extends
+NAME=loongarch div.wu sign extends
 FILE=malloc://32
 ARGS=-a loongarch -b 64
 CMDS=<<EOF
 wx a4182100
 aei
 ar pc=0; ar a1=0xfffffff0; ar a2=4; aes; ar a0
+ar pc=0; ar a1=0xffffffff; ar a2=1; aes; ar a0
 EOF
 EXPECT=<<EOF
 0x3ffffffc
+0xffffffffffffffff
 EOF
 RUN
 
@@ -872,5 +874,108 @@ EXPECT=<<EOF
 0x00000040
 0x00000004
 0x00000040
+EOF
+RUN
+
+NAME=loongarch blt keeps its own condition in aoj
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx a4400060
+aoj~{[0].cond}
+EOF
+EXPECT=<<EOF
+lt
+EOF
+RUN
+
+NAME=loongarch jirl ra, ra, -4 jumps through the old ra and links pc+4
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx 21fcff4f
+aei
+ar pc=0; ar ra=0x20; aes; ar pc
+ar ra
+EOF
+EXPECT=<<EOF
+0x0000001c
+0x00000004
+EOF
+RUN
+
+NAME=loongarch jirl types
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+wx 2000004c
+aoj~{[0].type}
+wx 21fcff4f
+aoj~{[0].type}
+EOF
+EXPECT=<<EOF
+ret
+rcall
+EOF
+RUN
+
+NAME=loongarch div and mod by zero do not stop esil
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+wx a4182000
+ar pc=0; ar a1=7; ar a2=0; ar a0=0x5a; aes; ar a0; ar pc
+wx a4182100
+ar pc=0; ar a1=7; ar a2=0; ar a0=0x5a; aes; ar a0; ar pc
+wx a4182200
+ar pc=0; ar a1=7; ar a2=0; ar a0=0x5a; aes; ar a0; ar pc
+wx a4182300
+ar pc=0; ar a1=7; ar a2=0; ar a0=0x5a; aes; ar a0; ar pc
+wx a4982000
+ar pc=0; ar a1=7; ar a2=0; ar a0=0x5a; aes; ar a0; ar pc
+wx a4982100
+ar pc=0; ar a1=7; ar a2=0; ar a0=0x5a; aes; ar a0; ar pc
+wx a4982200
+ar pc=0; ar a1=7; ar a2=0; ar a0=0x5a; aes; ar a0; ar pc
+wx a4982300
+ar pc=0; ar a1=7; ar a2=0; ar a0=0x5a; aes; ar a0; ar pc
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000004
+0x00000000
+0x00000004
+0x00000000
+0x00000004
+0x00000000
+0x00000004
+0x00000000
+0x00000004
+0x00000000
+0x00000004
+0x00000000
+0x00000004
+0x00000000
+0x00000004
+EOF
+RUN
+
+NAME=loongarch alsl shifts by sa2 plus one and alsl.w sign extends
+FILE=malloc://32
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+wx a4180400
+ar pc=0; ar a1=0x40000001; ar a2=0x10; aes; ar a0
+wx a4182c00
+ar pc=0; ar a1=0x40000001; ar a2=0x10; aes; ar a0
+wx a4180600
+ar pc=0; ar a1=0x40000001; ar a2=0x10; aes; ar a0
+EOF
+EXPECT=<<EOF
+0xffffffff80000012
+0x80000012
+0x80000012
 EOF
 RUN
