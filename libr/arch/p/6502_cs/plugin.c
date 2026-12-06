@@ -67,21 +67,23 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		case MOS65XX_INS_ASL:
 			op->type = R_ANAL_OP_TYPE_SHL;
 			break;
+		case MOS65XX_INS_BIT:
+			op->type = R_ANAL_OP_TYPE_CMP;
+			break;
 		case MOS65XX_INS_BCC:
 		case MOS65XX_INS_BCS:
 		case MOS65XX_INS_BEQ:
-		case MOS65XX_INS_BIT:
 		case MOS65XX_INS_BMI:
 		case MOS65XX_INS_BNE:
 		case MOS65XX_INS_BPL:
+		case MOS65XX_INS_BVC:
+		case MOS65XX_INS_BVS:
 			op->type = R_ANAL_OP_TYPE_CJMP;
+			op->jump = insn->detail->mos65xx.operands[0].mem;
+			op->fail = addr + insn->size;
 			break;
 		case MOS65XX_INS_BRK:
 			op->type = R_ANAL_OP_TYPE_TRAP;
-			break;
-		case MOS65XX_INS_BVC:
-		case MOS65XX_INS_BVS:
-			op->type = R_ANAL_OP_TYPE_RCJMP;
 			break;
 		case MOS65XX_INS_CLC:
 		case MOS65XX_INS_CLD:
@@ -108,10 +110,17 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			op->type = R_ANAL_OP_TYPE_ADD;
 			break;
 		case MOS65XX_INS_JMP:
-			op->type = R_ANAL_OP_TYPE_JMP;
+			if (insn->detail->mos65xx.am == MOS65XX_AM_ABS) {
+				op->type = R_ANAL_OP_TYPE_JMP;
+				op->jump = insn->detail->mos65xx.operands[0].mem;
+			} else {
+				op->type = R_ANAL_OP_TYPE_UJMP;
+			}
 			break;
 		case MOS65XX_INS_JSR:
-			op->type = R_ANAL_OP_TYPE_RJMP;
+			op->type = R_ANAL_OP_TYPE_CALL;
+			op->jump = insn->detail->mos65xx.operands[0].mem;
+			op->fail = addr + insn->size;
 			break;
 		case MOS65XX_INS_LDA:
 		case MOS65XX_INS_LDX:
