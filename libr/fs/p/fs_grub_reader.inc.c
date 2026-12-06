@@ -78,7 +78,12 @@ static RList *FSP(_dir)(RFSRoot *root, const char *path, R_UNUSED ut64 id, int v
 	list = r_list_newf ((RListFree)r_fs_file_free);
 	//gfs->file->device->data = &root->iob;
 	grubfs_bind_io (&root->iob, root->delta);
-	gfs->file->fs->dir (gfs->file->device, path, dirhook, 0);
+	grub_errno = GRUB_ERR_NONE;
+	if (gfs->file->fs->dir (gfs->file->device, path, dirhook, 0)) {
+		// Keep the entries read so far (corrupt images are the use case), but say why the list may be short.
+		R_LOG_WARN ("Directory listing stopped early: %s", grub_errmsg);
+		grub_errno = GRUB_ERR_NONE;
+	}
 	grubfs_bind_io (NULL, root->delta);
 	return list;
 }
