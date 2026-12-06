@@ -1493,3 +1493,85 @@ ERROR: Cannot assemble 'gettabup 1 0 K(256)' at line 1
 ERROR: Cannot assemble 'loadk 1 Kst(262144)' at line 1
 EOF
 RUN
+
+NAME=pa arm32 reject operands after the last one an instruction takes
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=32
+pa add r0, r1, r2, lsl 3, r4
+pa str r0, [r1], 4, r7
+pa ldr r0, [r1, 4]!, r5
+pa ldr r0, [r1], r2, lsl 2, r3
+pa mov r0, r1, lsl 2, r5
+pa cmp r0, r1, lsl 2, r5
+pa mul r0, r1, r2, r3
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'add r0, r1, r2, lsl 3, r4' at line 1
+ERROR: Cannot assemble 'str r0, [r1], 4, r7' at line 1
+ERROR: Cannot assemble 'ldr r0, [r1, 4]!, r5' at line 1
+ERROR: Cannot assemble 'ldr r0, [r1], r2, lsl 2, r3' at line 1
+ERROR: Cannot assemble 'mov r0, r1, lsl 2, r5' at line 1
+ERROR: Cannot assemble 'cmp r0, r1, lsl 2, r5' at line 1
+ERROR: Cannot assemble 'mul r0, r1, r2, r3' at line 1
+EOF
+RUN
+
+NAME=pa arm32 keep shifted and writeback operands
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=32
+pa add r0, r1, r2, lsl 3
+pa str r0, [r1], 4
+pa ldr r0, [r1], r2, lsl 2
+pa mov r0, r1, lsl 2
+pa mul r0, r1, r2
+EOF
+EXPECT=<<EOF
+820181e0
+040081e4
+020191e6
+0101a0e1
+910200e0
+EOF
+RUN
+
+NAME=pa arm64 reject operands after a load store offset
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=64
+pa ldr x0, [x1], 8, 9
+pa ldr x0, [x1, 8]!, 9
+pa ldr x0, [x1, x2, lsl 3, x4]
+pa str w0, [x1], 4, 5
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'ldr x0, [x1], 8, 9' at line 1
+ERROR: Cannot assemble 'ldr x0, [x1, 8]!, 9' at line 1
+ERROR: Cannot assemble 'ldr x0, [x1, x2, lsl 3, x4]' at line 1
+ERROR: Cannot assemble 'str w0, [x1], 4, 5' at line 1
+EOF
+RUN
+
+NAME=pa arm64 keep load store offset forms
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=64
+pa ldr x0, [x1], 8
+pa ldr x0, [x1, 8]!
+pa ldr x0, [x1, x2, lsl 3]
+pa str w0, [x1], 4
+EOF
+EXPECT=<<EOF
+208440f8
+208c40f8
+206862f8
+204400b8
+EOF
+RUN
