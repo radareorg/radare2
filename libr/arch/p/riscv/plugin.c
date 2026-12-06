@@ -35,6 +35,18 @@ static bool riscv_encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
 	return false;
 }
 
+// ESIL compares are signed. For unsigned branches, make the operand a plain
+// number: zero-extended on rv32, sign bit flipped on rv64.
+static void riscv_cmp_operand(char *buf, size_t size, const char *reg, bool uns, int xlen) {
+	if (!uns) {
+		snprintf (buf, size, "%s", reg);
+	} else if (xlen == 64) {
+		snprintf (buf, size, "0x8000000000000000,%s,^", reg);
+	} else {
+		snprintf (buf, size, "0,%s,+", reg);
+	}
+}
+
 #define is_any(...) _is_any (name, __VA_ARGS__, NULL)
 static bool _is_any(const char *str, ...) {
 	char *cur;
@@ -748,30 +760,21 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 			esilprintf (op, "TRAP");
 		}
 		// Branches & cmps
-		else if (is_any ("beq ")) {
+		else if (!strcmp (o->name, "beq")) {
 			esilprintf (op, "%s,%s,==,$z,?{,%s,pc,:=,},", ARG (1), ARG (0), ARG (2));
-		} else if (is_any ("bne ")) {
+		} else if (!strcmp (o->name, "bne")) {
 			esilprintf (op, "%s,%s,==,$z,!,?{,%s,pc,:=,},", ARG (1), ARG (0), ARG (2));
-		} else if (is_any ("ble ", "bleu")) {
-			esilprintf (op, "%s,%s,<=,?{,%s,pc,:=,},", ARG (1), ARG (0), ARG (2));
-		} else if (is_any ("blt ", "bltu")) {
-			esilprintf (op, "%s,%s,<,?{,%s,pc,:=,},", ARG (1), ARG (0), ARG (2));
-		} else if (is_any ("bge ", "bgeu")) {
-			esilprintf (op, "%s,%s,>=,?{,%s,pc,:=,},", ARG (1), ARG (0), ARG (2));
-		} else if (is_any ("bgt ", "bgtu")) {
-			esilprintf (op, "%s,%s,>,?{,%s,pc,:=,},", ARG (1), ARG (0), ARG (2));
-		} else if (is_any ("beqz ")) {
-			esilprintf (op, "%s,0,==,$z,?{,%s,pc,:=,},", ARG (0), ARG (1));
-		} else if (is_any ("bnez ")) {
-			esilprintf (op, "%s,0,==,$z,!,?{,%s,pc,:=,},", ARG (0), ARG (1));
-		} else if (is_any ("bjez ")) {
-			esilprintf (op, "%s,0,<=,?{,%s,pc,:=,},", ARG (0), ARG (1));
-		} else if (is_any ("bjtz ")) {
-			esilprintf (op, "%s,0,<,?{,%s,pc,:=,},", ARG (0), ARG (1));
-		} else if (is_any ("bjez ")) {
-			esilprintf (op, "%s,0,>=,?{,%s,pc,:=,},", ARG (0), ARG (1));
-		} else if (is_any ("bgtz ")) {
-			esilprintf (op, "%s,0,>,?{,%s,pc,:=,},", ARG (0), ARG (1));
+		} else if (!strcmp (o->name, "blt") || !strcmp (o->name, "bltu") || !strcmp (o->name, "bge") || !strcmp (o->name, "bgeu")) {
+			const bool uns = o->name[strlen (o->name) - 1] == 'u';
+			const char *cmp = (o->name[1] == 'l')? "<": ">=";
+			char lhs[64], rhs[64];
+			riscv_cmp_operand (lhs, sizeof (lhs), ARG (0), uns, xlen);
+			riscv_cmp_operand (rhs, sizeof (rhs), ARG (1), uns, xlen);
+			esilprintf (op, "%s,%s,%s,?{,%s,pc,:=,},", rhs, lhs, cmp, ARG (2));
+		} else if (!strcmp (o->name, "c.beqz")) {
+			esilprintf (op, "0,%s,==,$z,?{,%s,pc,:=,},", ARG (0), ARG (1));
+		} else if (!strcmp (o->name, "c.bnez")) {
+			esilprintf (op, "0,%s,==,$z,!,?{,%s,pc,:=,},", ARG (0), ARG (1));
 		} else if (is_any ("seq ")) {
 			esilprintf (op, "%s,%s,==,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (is_any ("sne ")) {

@@ -108,3 +108,399 @@ EXPECT=<<EOF
 ffffffff
 EOF
 RUN
+
+NAME=RISC-V ESIL beqz taken when the register is zero
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 63080500
+aei
+aeim
+aeip
+aer a0=0
+aer a1=0
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000010
+EOF
+RUN
+
+NAME=RISC-V ESIL beqz falls through when nonzero
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 63080500
+aei
+aeim
+aeip
+aer a0=5
+aer a1=0
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN
+
+NAME=RISC-V ESIL bnez taken when nonzero
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 63180500
+aei
+aeim
+aeip
+aer a0=5
+aer a1=0
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000010
+EOF
+RUN
+
+NAME=RISC-V ESIL bgez taken for zero
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 63580500
+aei
+aeim
+aeip
+aer a0=0
+aer a1=0
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000010
+EOF
+RUN
+
+NAME=RISC-V ESIL bgez falls through for negative
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 63580500
+aei
+aeim
+aeip
+aer a0=0xffffffff
+aer a1=0
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN
+
+NAME=RISC-V ESIL blez taken for negative
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 6358a000
+aei
+aeim
+aeip
+aer a0=0xffffffff
+aer a1=0
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000010
+EOF
+RUN
+
+NAME=RISC-V ESIL blez falls through for positive
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 6358a000
+aei
+aeim
+aeip
+aer a0=3
+aer a1=0
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN
+
+NAME=RISC-V ESIL bltz taken for negative
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 63480500
+aei
+aeim
+aeip
+aer a0=0xffffffff
+aer a1=0
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000010
+EOF
+RUN
+
+NAME=RISC-V ESIL bltz falls through for zero
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 63480500
+aei
+aeim
+aeip
+aer a0=0
+aer a1=0
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN
+
+NAME=RISC-V ESIL bgtz taken for positive
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 6348a000
+aei
+aeim
+aeip
+aer a0=3
+aer a1=0
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000010
+EOF
+RUN
+
+NAME=RISC-V ESIL bgtz falls through for zero
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 6348a000
+aei
+aeim
+aeip
+aer a0=0
+aer a1=0
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN
+
+NAME=RISC-V ESIL bge is signed
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 6358b500
+aei
+aeim
+aeip
+aer a0=0xffffffff
+aer a1=1
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN
+
+NAME=RISC-V ESIL bge taken when greater
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 6358b500
+aei
+aeim
+aeip
+aer a0=7
+aer a1=2
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000010
+EOF
+RUN
+
+NAME=RISC-V ESIL bltu is unsigned
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 6368b500
+aei
+aeim
+aeip
+aer a0=0xffffffff
+aer a1=1
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN
+
+NAME=RISC-V ESIL bltu taken when smaller
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 6368b500
+aei
+aeim
+aeip
+aer a0=1
+aer a1=0xffffffff
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000010
+EOF
+RUN
+
+NAME=RISC-V ESIL bgeu is unsigned
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 6378b500
+aei
+aeim
+aeip
+aer a0=2
+aer a1=7
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN
+
+NAME=RISC-V ESIL bgeu taken when larger
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 6378b500
+aei
+aeim
+aeip
+aer a0=0xffffffff
+aer a1=1
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000010
+EOF
+RUN
+
+NAME=RISC-V ESIL ble alias takes its operands swapped
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 63d8a500
+aei
+aeim
+aeip
+aer a0=2
+aer a1=7
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000010
+EOF
+RUN
+
+NAME=RISC-V ESIL c.beqz taken when zero
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 0dc1
+aei
+aeim
+aeip
+aer a0=0
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000022
+EOF
+RUN
+
+NAME=RISC-V ESIL c.beqz falls through when nonzero
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 0dc1
+aei
+aeim
+aeip
+aer a0=5
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000002
+EOF
+RUN
+
+NAME=RISC-V ESIL c.bnez taken when nonzero
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 0de1
+aei
+aeim
+aeip
+aer a0=5
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000022
+EOF
+RUN

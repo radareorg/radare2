@@ -151,3 +151,79 @@ ffffff7f
 0500000000000000
 EOF
 RUN
+
+NAME=RISC-V ESIL rv64 bltu is unsigned
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 6368b500
+aei
+aeim
+aeip
+aer a0=0xffffffffffffffff
+aer a1=1
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN
+
+NAME=RISC-V ESIL rv64 bltu taken when smaller
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 6368b500
+aei
+aeim
+aeip
+aer a0=1
+aer a1=0xffffffffffffffff
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000010
+EOF
+RUN
+
+NAME=RISC-V ESIL rv64 bltu with the top bit set
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 6368b500
+aei
+aeim
+aeip
+aer a0=0x8000000000000000
+aer a1=1
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN
+
+NAME=RISC-V ESIL rv64 bge is signed
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 6358b500
+aei
+aeim
+aeip
+aer a0=0xffffffffffffffff
+aer a1=1
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN
