@@ -1,4 +1,5 @@
 NAME=tricore subs 3 operands
+REQUIRE=cs5+
 FILE=malloc://512
 CMDS=<<EOF
 e asm.arch=tricore.cs
@@ -15,7 +16,98 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=tricore subx 3 operands
+NAME=tricore subs saturates high
+REQUIRE=cs5+
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=tricore.cs
+e asm.bits=32
+wx 0b21a030
+aeip
+aer d1=0x7fffffff
+aer d2=0xffffffff
+aes
+aer d3
+EOF
+EXPECT=<<EOF
+0x7fffffff
+EOF
+RUN
+
+NAME=tricore subs saturates low
+REQUIRE=cs5+
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=tricore.cs
+e asm.bits=32
+wx 0b21a030
+aeip
+aer d1=0x80000000
+aer d2=1
+aes
+aer d3
+EOF
+EXPECT=<<EOF
+0x80000000
+EOF
+RUN
+
+NAME=tricore subs 2 operands
+REQUIRE=cs5+
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=tricore.cs
+e asm.bits=32
+wx 6212
+aeip
+aer d1=3
+aer d2=10
+aes
+aer d2
+EOF
+EXPECT=<<EOF
+0x00000007
+EOF
+RUN
+
+NAME=tricore subs 2 operands saturates high
+REQUIRE=cs5+
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=tricore.cs
+e asm.bits=32
+wx 6212
+aeip
+aer d1=0xffffffff
+aer d2=0x7fffffff
+aes
+aer d2
+EOF
+EXPECT=<<EOF
+0x7fffffff
+EOF
+RUN
+
+NAME=tricore subs 2 operands saturates low
+REQUIRE=cs5+
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=tricore.cs
+e asm.bits=32
+wx 6212
+aeip
+aer d1=1
+aer d2=0x80000000
+aes
+aer d2
+EOF
+EXPECT=<<EOF
+0x80000000
+EOF
+RUN
+
+NAME=tricore subx sets PSW.C without borrow
+REQUIRE=cs5+
 FILE=malloc://512
 CMDS=<<EOF
 e asm.arch=tricore.cs
@@ -24,26 +116,34 @@ wx 0b21c030
 aeip
 aer d1=10
 aer d2=3
+aer PSW=0
 aes
 aer d3
+aer PSW
 EOF
 EXPECT=<<EOF
 0x00000007
+0x80000000
 EOF
 RUN
 
-NAME=tricore subs 2 operands
+NAME=tricore subx clears PSW.C on borrow
+REQUIRE=cs5+
 FILE=malloc://512
 CMDS=<<EOF
 e asm.arch=tricore.cs
 e asm.bits=32
-wx 6200
+wx 0b21c030
 aeip
-aer d0=9
+aer d1=3
+aer d2=10
+aer PSW=0xffffffff
 aes
-aer d0
+aer d3
+aer PSW
 EOF
 EXPECT=<<EOF
-0x00000000
+0xfffffff9
+0x7fffffff
 EOF
 RUN

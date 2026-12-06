@@ -214,17 +214,28 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 				cs_tricore *x = &insn->detail->tricore;
 				cs_tricore_op *arg0 = x->operands + 0;
 				cs_tricore_op *arg1 = x->operands + 1;
+				cs_tricore_op *src = arg1;
+				cs_tricore_op *sub = arg1;
 				const char *dr = cs_reg_name (handle, arg0->reg);
 				if (x->op_count > 2) {
-					cs_tricore_op *arg2 = x->operands + 2;
-					if (arg1->type == TRICORE_OP_REG && arg2->type == TRICORE_OP_REG) {
-						const char *sr = cs_reg_name (handle, arg1->reg);
-						const char *sR = cs_reg_name (handle, arg2->reg);
-						r_strbuf_initf (&op->esil, "%s,%s,-,%s,:=", sR, sr, dr);
-					}
-				} else if (arg1->type == TRICORE_OP_REG) {
-					const char *sr = cs_reg_name (handle, arg1->reg);
-					r_strbuf_initf (&op->esil, "%s,%s,-=", sr, dr);
+					sub = x->operands + 2;
+				} else {
+					src = arg0;
+				}
+				if (src->type != TRICORE_OP_REG || sub->type != TRICORE_OP_REG) {
+					break;
+				}
+				const char *sr = cs_reg_name (handle, src->reg);
+				const char *sR = cs_reg_name (handle, sub->reg);
+				if (insn->id == TRICORE_INS_SUBX) {
+					// PSW.C (bit 31) is set when there is no borrow
+					r_strbuf_initf (&op->esil, "31,%s,%s,>=,<<,0x7fffffff,PSW,&,|,PSW,=,%s,%s,-,%s,:=",
+						sR, sr, sR, sr, dr);
+				} else {
+					// signed saturating: the sign of a - b overflows when a and b differ in sign
+					// and the result sign differs from a
+					r_strbuf_initf (&op->esil, "31,%s,%s,^,%s,%s,%s,-,^,&,>>,1,&,?{,31,%s,>>,0x7fffffff,+,%s,:=,}{,%s,%s,-,%s,:=,}",
+						sR, sr, sr, sR, sr, sr, dr, sR, sr, dr);
 				}
 			}
 			break;
