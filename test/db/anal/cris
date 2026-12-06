@@ -1,0 +1,14 @@
+NAME=cris bsr with a negative 32 bit displacement
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=cris
+wx bfbe10000080
+ao 1~jump
+wx bfbe100000ff
+ao 1~jump
+EOF
+EXPECT=<<EOF
+jump: 0xffffffff80000010
+jump: 0xffffffffff000010
+EOF
+RUN

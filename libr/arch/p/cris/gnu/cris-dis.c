@@ -927,8 +927,8 @@ print_with_operands (const struct cris_opcode *opcodep,
 
 	      case 4:
 		number
-		  = buffer[2] + buffer[3] * 256 + buffer[4] * 65536
-		  + buffer[5] * 0x1000000;
+		  = (int)((unsigned int)buffer[2] + ((unsigned int)buffer[3] << 8) + ((unsigned int)buffer[4] << 16)
+		  + ((unsigned int)buffer[5] << 24));
 		break;
 
 	      default:
