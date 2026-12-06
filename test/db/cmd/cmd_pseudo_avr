@@ -1,0 +1,19 @@
+NAME=avr pseudo call, rcall, lpm and brpl
+FILE=malloc://32
+ARGS=-a avr -b 8 -e asm.pseudo=true
+CMDS=<<EOF
+wx 0e941000 07d0 c895 0491 3af4
+pi 1
+pi 1 @ 4
+pi 1 @ 6
+pi 1 @ 8
+pi 1 @ 10
+EOF
+EXPECT=<<EOF
+call 0x20
+call 0x14
+r0 = *(z)
+r16 = *(z)
+if (var >= 0) goto 0x1a
+EOF
+RUN

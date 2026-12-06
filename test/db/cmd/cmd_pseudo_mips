@@ -11,3 +11,16 @@ ins a0, a1, 4, 6
 nmsub.s f8, f23, f21, f24
 EOF
 RUN
+
+NAME=MIPS pseudo negu is a negation and bgezal has a rule
+FILE=malloc://32
+ARGS=-a mips -b 32 -e cfg.bigendian=true -e asm.pseudo=true
+CMDS=<<EOF
+wx 0002082307310002
+pi 2
+EOF
+EXPECT=<<EOF
+at = -v0
+if (t9 >= 0) call 0x10
+EOF
+RUN
