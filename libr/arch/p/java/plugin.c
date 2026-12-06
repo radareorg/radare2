@@ -275,8 +275,7 @@ static bool encode(RArchSession *as, RAnalOp *op, ut32 mask) {
 	ut8 bytes[8] = {0};
 	int size = r_java_assemble (op->addr, bytes, op->mnemonic);
 	if (size > 0) {
-		op->bytes = r_mem_dup (bytes, size);
-		op->size = size;
+		r_anal_op_set_bytes (op, op->addr, bytes, size);
 		return true;
 	}
 	return false;
