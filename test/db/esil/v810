@@ -1,0 +1,186 @@
+NAME=v810 sub borrows when the subtrahend is larger
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 4108
+aeip
+aer r1=5
+aer r2=3
+aes
+aer cy
+EOF
+EXPECT=<<EOF
+0x00000001
+EOF
+RUN
+
+NAME=v810 sub does not borrow when it fits
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 4108
+aeip
+aer r1=3
+aer r2=5
+aes
+aer cy
+EOF
+EXPECT=<<EOF
+0x00000000
+EOF
+RUN
+
+NAME=v810 sub result
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 4108
+aeip
+aer r1=3
+aer r2=5
+aes
+aer r2
+EOF
+EXPECT=<<EOF
+0x00000002
+EOF
+RUN
+
+NAME=v810 cmp borrows when r1 is larger than r2
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 410c
+aeip
+aer r1=5
+aer r2=3
+aes
+aer cy
+EOF
+EXPECT=<<EOF
+0x00000001
+EOF
+RUN
+
+NAME=v810 cmp does not borrow when r2 is larger
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 410c
+aeip
+aer r1=3
+aer r2=5
+aes
+aer cy
+EOF
+EXPECT=<<EOF
+0x00000000
+EOF
+RUN
+
+NAME=v810 cmp does not borrow when equal
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 410c
+aeip
+aer r1=5
+aer r2=5
+aes
+aer cy
+EOF
+EXPECT=<<EOF
+0x00000000
+EOF
+RUN
+
+NAME=v810 cmp sets zero when equal
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 410c
+aeip
+aer r1=5
+aer r2=5
+aes
+aer z
+EOF
+EXPECT=<<EOF
+0x00000001
+EOF
+RUN
+
+NAME=v810 mul high word goes to r30
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 4120
+aeip
+aer r1=0x10000
+aer r2=0x10000
+aes
+aer r30
+EOF
+EXPECT=<<EOF
+0x00000001
+EOF
+RUN
+
+NAME=v810 mul low word
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 4120
+aeip
+aer r1=3
+aer r2=5
+aes
+aer r2
+EOF
+EXPECT=<<EOF
+0x0000000f
+EOF
+RUN
+
+NAME=v810 div remainder goes to r30
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 4124
+aeip
+aer r1=3
+aer r2=10
+aes
+aer r30
+EOF
+EXPECT=<<EOF
+0x00000001
+EOF
+RUN
+
+NAME=v810 div quotient
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=v810
+e asm.bits=32
+wx 4124
+aeip
+aer r1=3
+aer r2=10
+aes
+aer r2
+EOF
+EXPECT=<<EOF
+0x00000003
+EOF
+RUN
