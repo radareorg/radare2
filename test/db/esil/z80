@@ -364,3 +364,39 @@ EXPECT=<<EOF2
 0x00000090
 EOF2
 RUN
+
+NAME=Z80 DAA after a subtraction applies both corrections
+FILE=malloc://0x10000
+CMDS=<<EOF2
+e asm.arch=z80
+aei
+wx 27
+ar a=0x3b
+ar f=0xa3
+aes
+ar a
+ar f
+EOF2
+EXPECT=<<EOF2
+0x000000d5
+0x00000083
+EOF2
+RUN
+
+NAME=Z80 DAA after a subtraction corrects a high nibble above 9
+FILE=malloc://0x10000
+CMDS=<<EOF2
+e asm.arch=z80
+aei
+wx 27
+ar a=0x9f
+ar f=0x02
+aes
+ar a
+ar f
+EOF2
+EXPECT=<<EOF2
+0x00000039
+0x0000002f
+EOF2
+RUN
