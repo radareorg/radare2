@@ -173,11 +173,13 @@ static int decode_jarl(const ut8 *instr, int len, struct v850_cmd *cmd) {
 	ut16 word2 = r_read_at_le16 (instr, 2);
 
 	ut8 reg = get_reg2 (word1);
-	ut32 disp = (word2 << 6) | get_reg1 (word1);
+	// Format V: disp22 = (word1 & 0x3f) << 16 | (word2 & 0xfffe), sign extended
+	const ut32 d = ((ut32)(word1 & 0x3f) << 16) | (word2 & 0xfffe);
+	const st32 disp22 = (st32)((d ^ 0x200000) - 0x200000);
 
 	snprintf (cmd->instr, V850_INSTR_MAXLEN - 1, "%s", instrs[get_opcode (word1)]);
-	snprintf (cmd->operands, V850_INSTR_MAXLEN - 1, "0x%08x, r%d",
-			disp << 1, reg);
+	snprintf (cmd->operands, V850_INSTR_MAXLEN - 1, "0x%08"PFMT64x", r%d",
+			cmd->addr + disp22, reg);
 
 	return 4;
 }
