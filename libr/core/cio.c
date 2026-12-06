@@ -449,30 +449,21 @@ R_API bool r_core_write_at(RCore *core, ut64 addr, const ut8 *buf, int size) {
 	if (size < 1) {
 		return false;
 	}
-	bool ret = false;
 	if (core->io->va && !r_config_get_b (core->config, "io.voidwrites")) {
 		ut64 vaddr = addr;
 		if ((UT64_MAX - (size - 1)) < addr) {
 			int len = UT64_MAX - addr + 1;
-			if (!r_io_map_locate (core->io, &vaddr, len, 1) || vaddr != addr) {
-				ret = r_io_write_at (core->io, addr, buf, size);
-				goto beach;
+			if (r_io_map_locate (core->io, &vaddr, len, 1) && vaddr == addr) {
+				vaddr = 0;
+				if (r_io_map_locate (core->io, &vaddr, size - len, 1) && !vaddr) {
+					return false;
+				}
 			}
-			vaddr = 0;
-			if (!r_io_map_locate (core->io, &vaddr, size - len, 1) || vaddr != 0ULL) {
-				ret = r_io_write_at (core->io, addr, buf, size);
-			} else {
-				return false;
-			}
-		} else if (!r_io_map_locate (core->io, &vaddr, size, 1) || vaddr != addr) {
-			ret = r_io_write_at (core->io, addr, buf, size);
-		} else {
+		} else if (r_io_map_locate (core->io, &vaddr, size, 1) && vaddr == addr) {
 			return false;
 		}
-	} else {
-		ret = r_io_write_at (core->io, addr, buf, size);
 	}
-beach:
+	const bool ret = r_io_write_at (core->io, addr, buf, size);
 	if (addr >= core->addr && addr <= core->addr + core->blocksize - 1) {
 		r_core_block_read (core);
 	}
