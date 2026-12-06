@@ -90,6 +90,19 @@ static bool analop(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_CJMP;
 		op->jump = addrfrom (text);
 		op->fail = op->addr + op->size;
+	} else if (r_str_startswith (text, "jl ") || r_str_startswith (text, "jla ")) {
+		op->type = R_ANAL_OP_TYPE_CALL;
+		op->jump = addrfrom (text);
+		if (op->jump != UT64_MAX && (mask & R_ARCH_OP_MASK_ESIL)) {
+			r_strbuf_setf (&op->esil, "0x%08x,a11,:=,0x%08x,pc,:=",
+				(ut32)(op->addr + op->size), (ut32)op->jump);
+		}
+	} else if (r_str_startswith (text, "jli ")) {
+		op->type = R_ANAL_OP_TYPE_RCALL;
+		if (mask & R_ARCH_OP_MASK_ESIL) {
+			r_strbuf_setf (&op->esil, "0xfffffffe,%s,&,0x%08x,a11,:=,pc,:=",
+				text + 4, (ut32)(op->addr + op->size));
+		}
 	} else if (r_str_startswith (text, "j ")) {
 		op->type = R_ANAL_OP_TYPE_JMP;
 		op->jump = addrfrom (text);
@@ -110,7 +123,6 @@ static bool analop(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	} else if (r_str_startswith (text, "call")) {
 		op->type = R_ANAL_OP_TYPE_CALL;
 		op->jump = addrfrom (text);
-		op->fail = op->addr + op->size;
 	} else if (r_str_startswith (text, "rfe")) {
 		op->type = R_ANAL_OP_TYPE_RET;
 	} else if (r_str_startswith (text, "ret")) {

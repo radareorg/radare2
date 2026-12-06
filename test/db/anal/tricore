@@ -49,26 +49,26 @@ arch     tricore
             0x80000012      0000           nop                         ; nop operation
             0x80000014      85f12000       ld.w d1, 0xf0000020         ; load word
         ,=< 0x80000018      6f010400       jz.t d1, 0, 0x80000020      ; jump if zero bit
-       ,==< 0x8000001c      5d006800       jl 0x800000ec               ; jump and link
-       |`-> 0x80000020      910000ad       movh.a sp, 0xd000           ; move high to address
-       |    0x80000024      d9aa6000       lea sp, [sp]0x420           ; load effective address
-       |    0x80000028      7b00000d       movh d0, 0xd000             ; move high
-       |    0x8000002c      1b008200       addi d0, d0, 0x820          ; add immediate
-       |    0x80000030      cd80e20f       mtcr #0xfe28, d0            ; move to core register
-       |    0x80000034      0d00c004       isync                       ; synchronize instructions
-       |    0x80000038      7b000008       movh d0, 0x8000             ; move high
-       |    0x8000003c      1b003000       addi d0, d0, 0x300          ; add immediate
-       |    0x80000040      cd40e20f       mtcr #0xfe24, d0            ; move to core register
-       |    0x80000044      0d00c004       isync                       ; synchronize instructions
-       |    0x80000048      4d40e00f       mfcr d0, #0xfe04            ; move from core register
-       |    0x8000004c      8ff04701       or d0, d0, 127              ; bitwise or
-       |    0x80000050      8f00c801       andn d0, d0, 128
-       |    0x80000054      cd40e00f       mtcr #0xfe04, d0            ; move to core register
-       |    0x80000058      0d00c004       isync                       ; synchronize instructions
-       |    0x8000005c      4d40e00f       mfcr d0, #0xfe04            ; move from core register
-       |    0x80000060      8f005001       or d0, d0, 0x100            ; bitwise or
-       |    0x80000064      cd40e00f       mtcr #0xfe04, d0            ; move to core register
-       |    0x80000068      0d00c004       isync                       ; synchronize instructions
+        |   0x8000001c      5d006800       jl 0x800000ec               ; jump and link
+        `-> 0x80000020      910000ad       movh.a sp, 0xd000           ; move high to address
+            0x80000024      d9aa6000       lea sp, [sp]0x420           ; load effective address
+            0x80000028      7b00000d       movh d0, 0xd000             ; move high
+            0x8000002c      1b008200       addi d0, d0, 0x820          ; add immediate
+            0x80000030      cd80e20f       mtcr #0xfe28, d0            ; move to core register
+            0x80000034      0d00c004       isync                       ; synchronize instructions
+            0x80000038      7b000008       movh d0, 0x8000             ; move high
+            0x8000003c      1b003000       addi d0, d0, 0x300          ; add immediate
+            0x80000040      cd40e20f       mtcr #0xfe24, d0            ; move to core register
+            0x80000044      0d00c004       isync                       ; synchronize instructions
+            0x80000048      4d40e00f       mfcr d0, #0xfe04            ; move from core register
+            0x8000004c      8ff04701       or d0, d0, 127              ; bitwise or
+            0x80000050      8f00c801       andn d0, d0, 128
+            0x80000054      cd40e00f       mtcr #0xfe04, d0            ; move to core register
+            0x80000058      0d00c004       isync                       ; synchronize instructions
+            0x8000005c      4d40e00f       mfcr d0, #0xfe04            ; move from core register
+            0x80000060      8f005001       or d0, d0, 0x100            ; bitwise or
+            0x80000064      cd40e00f       mtcr #0xfe04, d0            ; move to core register
+            0x80000068      0d00c004       isync                       ; synchronize instructions
 EOF
 RUN
 
@@ -178,5 +178,51 @@ FILE=malloc://512
 CMDS=!rasm2 -a tricore -d be22
 EXPECT=<<EOF
 jeq d15, d2, 0x00000024
+EOF
+RUN
+
+NAME=TriCore analysis finds the jl call target
+FILE=bins/tricore/return_0.elf
+CMDS=<<EOF
+af @ 0x8000001c
+axf @ 0x8000001c
+EOF
+EXPECT=<<EOF
+CALL 0x800000ec ld.w d0, 0xf0000020
+EOF
+RUN
+
+NAME=TriCore jump and link calls preserve the caller block and save return addresses
+FILE=hex://5d000700dd0088002d0b20000090dc0bdc0bdc0b
+ARGS=-a tricore -m 0x100
+CMDS=<<EOF
+af @ 0x100
+afb @ 0x100
+axq
+aei
+aer pc=0x100
+aes
+aer pc
+aer a11
+aer pc=0x104
+aes
+aer pc
+aer a11
+aer pc=0x108
+aer a11=0x113
+aes
+aer pc
+aer a11
+EOF
+EXPECT=<<EOF
+0x00000100 0x0000010e 00:0000 14
+0x00000100 -> 0x0000010e  CALL:--x
+0x00000104 -> 0x00000110  CALL:--x
+0x0000010e
+0x00000104
+0x00000110
+0x00000108
+0x00000112
+0x0000010c
 EOF
 RUN
