@@ -201,3 +201,76 @@ EXPECT=<<EXPECT
 0x00000010
 EXPECT
 RUN
+
+NAME=sbpf endian conversions swap and zero-extend each width
+FILE=malloc://0x100
+ARGS=-a sbpf -b 64
+CMDS=<<EOF
+wx dc01000010000000dc01000020000000dc01000040000000
+aei
+aeip
+ar r1=0x8877665544331234
+aes
+ar r1
+ar r1=0xaabbccdd01020304
+aes
+ar r1
+ar r1=0x0102030405060708
+aes
+ar r1
+EOF
+EXPECT=<<EOF
+0x00003412
+0x04030201
+0x807060504030201
+EOF
+RUN
+
+NAME=classic BPF loads packet data and length
+FILE=malloc://0x100
+ARGS=-a bpf.mr
+CMDS=<<EOF
+wx 40000000020000004800000002000000500000000200000020000000400000002800000040000000300000004000000080000000000000008100000000000000
+wx 01020304 @ 0x40
+aei
+aeim
+ar pc=0
+ar x=0x3e
+ar len=0x44
+aes
+ar a
+aes
+ar a
+aes
+ar a
+aes
+ar a
+aes
+ar a
+aes
+ar a
+aes
+ar a
+aes
+ar x
+ar pc=0x18
+ar len=0x43
+ar a=0x17
+ar r0=1
+aes
+ar a
+ar r0
+EOF
+EXPECT=<<EOF
+0x01020304
+0x00000102
+0x00000001
+0x01020304
+0x00000102
+0x00000001
+0x00000044
+0x00000044
+0x00000017
+0x00000000
+EOF
+RUN

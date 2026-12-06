@@ -1010,11 +1010,6 @@ static bool encode(RArchSession *s, RAnalOp *op, ut32 mask) {
 	(op)->jump = (addr) + 8 + (f)->jt * 8; \
 	(op)->fail = (addr) + 8 + (f)->jf * 8;
 
-#define EMIT_LOAD(op, addr, size) \
-	(op)->type = R_ANAL_OP_TYPE_LOAD; \
-	(op)->ptr = (addr); \
-	(op)->ptrsize = (size);
-
 static void set_operands(RAnalOp *op, const char *src_reg, const char *dst_reg) {
 	RArchValue *dst = RVecRArchValue_emplace_back (&op->dsts);
 	if (!dst) {
@@ -1057,6 +1052,17 @@ static const char *const M[] = {
 	"m[14]",
 	"m[15]"
 };
+
+// The stack holds the current packet address under the accumulated bytes.
+static void bpf_packet_load(RAnalOp *op, int size) {
+	r_strbuf_append (&op->esil, size == 1? "[1],": "DUP,[1],");
+	int i;
+	for (i = 1; i < size; i++) {
+		r_strbuf_append (&op->esil, "8,SWAP,<<,SWAP,1,+,");
+		r_strbuf_append (&op->esil, i + 1 == size? "[1],|,": "DUP,[1],ROT,|,");
+	}
+	r_strbuf_append (&op->esil, "a,=");
+}
 
 static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	const ut8 *data = op->bytes;
@@ -1136,64 +1142,38 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_MOV;
 		src_reg = "len";
 		dst_reg = "a";
-		esilprintf (op, "%" PFMT64d ",a,=", (ut64)f->k);
+		esilprintf (op, "len,a,=");
 		break;
 	case BPF_LDX | BPF_LEN:
 		op->type = R_ANAL_OP_TYPE_MOV;
 		src_reg = "len";
 		dst_reg = "x";
-		esilprintf (op, "%" PFMT64d ",x,=", (ut64)f->k);
+		esilprintf (op, "len,x,=");
 		break;
 	case BPF_LD_W | BPF_ABS:
-		EMIT_LOAD (op, gp + f->k, 4);
-		dst_reg = "a";
-		esilprintf (op,
-			"len,%" PFMT64d ",>,?{,0,r0,=,0,$,BREAK,},%" PFMT64d ",[4],a,=",
-			(ut64)f->k + 4, op->ptr);
-		break;
 	case BPF_LD_H | BPF_ABS:
-		EMIT_LOAD (op, gp + f->k, 2);
-		dst_reg = "a";
-		esilprintf (op,
-			"len,%" PFMT64d ",>,?{,0,r0,=,0,$,BREAK,},"
-			"%" PFMT64d ",[2],a,=",
-			(ut64)f->k + 2, op->ptr);
-		break;
 	case BPF_LD_B | BPF_ABS:
-		EMIT_LOAD (op, gp + f->k, 1);
-		dst_reg = "a";
-		esilprintf (op,
-			"len,%" PFMT64d ",>,?{,0,r0,=,0,$,BREAK,},"
-			"%" PFMT64d ",[1],a,=",
-			(ut64)f->k + 1, op->ptr);
-		break;
 	case BPF_LD_W | BPF_IND:
-		op->type = R_ANAL_OP_TYPE_LOAD;
-		op->ptrsize = 4;
-		dst_reg = "a";
-		esilprintf (op,
-			"len,%" PFMT64d ",x,+,0xffffffff,&,>,?{,0,r0,=,0,$,BREAK,},"
-			"%" PFMT64d ",x,+,0xffffffff,&,[4],A,=",
-			(st64)f->k + 4, gp + (st32)f->k);
-		break;
 	case BPF_LD_H | BPF_IND:
+	case BPF_LD_B | BPF_IND: {
+		const int width = 4 >> ((f->code & 0x18) >> 3);
 		op->type = R_ANAL_OP_TYPE_LOAD;
-		op->ptrsize = 2;
+		op->ptrsize = width;
 		dst_reg = "a";
-		esilprintf (op,
-			"len,%" PFMT64d ",x,+,0xffffffff,&,>,?{,0,r0,=,0,$,BREAK,},"
-			"%" PFMT64d ",x,+,0xffffffff,&,[2],a,=",
-			(st64)f->k + 2, gp + (st32)f->k);
+		if (f->code & BPF_IND) {
+			// Widen X + K before checking the packet length.
+			esilprintf (op, "0x%x,x,NUM,+,DUP,%d,+,len,NUM,SWAP,>,?{,POP,0,r0,=,0,$,BREAK,},", f->k, width);
+			if (gp) {
+				r_strbuf_appendf (&op->esil, "0x%" PFMT64x ",+,", gp);
+			}
+		} else {
+			op->ptr = gp + f->k;
+			esilprintf (op, "len,NUM,0x%" PFMT64x ",>,?{,0,r0,=,0,$,BREAK,},0x%" PFMT64x ",",
+				(ut64)f->k + width, op->ptr);
+		}
+		bpf_packet_load (op, width);
 		break;
-	case BPF_LD_B | BPF_IND:
-		op->type = R_ANAL_OP_TYPE_LOAD;
-		op->ptrsize = 1;
-		dst_reg = "a";
-		esilprintf (op,
-			"len,%" PFMT64d ",x,+,0xffffffff,&,>,?{,0,r0,=,0,$,BREAK,},"
-			"%" PFMT64d ",x,+,0xffffffff,&,[1],a,=",
-			(st64)f->k + 1, gp + (st32)f->k);
-		break;
+	}
 	case BPF_LD | BPF_IMM:
 		op->type = R_ANAL_OP_TYPE_MOV;
 		op->val = f->k;
