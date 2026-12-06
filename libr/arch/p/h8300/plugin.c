@@ -357,52 +357,52 @@ static int analop_esil(RAnalOp *op, ut64 addr, const ut8 *buf) {
 	case H8300_DAS: /*TODO*/
 		return 0;
 	case H8300_BRA:
-		r_strbuf_appendf (&op->esil, "0x%02x,pc,+=", buf[1]);
+		r_strbuf_appendf (&op->esil, "%"PFMT64d",pc,=", op->jump);
 		return 0;
 	case H8300_BRN:
 		r_strbuf_append (&op->esil,",");
 		return 0;
 	case H8300_BHI:
-		r_strbuf_appendf (&op->esil, "C,Z,|,!,?{0x%02x,pc,+=}", buf[1]);
+		r_strbuf_appendf (&op->esil, "C,Z,|,!,?{,%"PFMT64d",pc,=,}", op->jump);
 		return 0;
 	case H8300_BLS:
-		r_strbuf_appendf (&op->esil, "C,Z,|,?{0x%02x,pc,+=}", buf[1]);
+		r_strbuf_appendf (&op->esil, "C,Z,|,?{,%"PFMT64d",pc,=,}", op->jump);
 		return 0;
 	case H8300_BCC:
-		r_strbuf_appendf (&op->esil, "C,!,?{0x%02x,pc,+=}", buf[1]);
+		r_strbuf_appendf (&op->esil, "C,!,?{,%"PFMT64d",pc,=,}", op->jump);
 		return 0;
 	case H8300_BCS:
-		r_strbuf_appendf (&op->esil, "C,?{0x%02x,pc,+=}", buf[1]);
+		r_strbuf_appendf (&op->esil, "C,?{,%"PFMT64d",pc,=,}", op->jump);
 		return 0;
 	case H8300_BNE:
-		r_strbuf_appendf (&op->esil, "Z,!,?{0x%02x,pc,+=}", buf[1]);
+		r_strbuf_appendf (&op->esil, "Z,!,?{,%"PFMT64d",pc,=,}", op->jump);
 		return 0;
 	case H8300_BEQ:
-		r_strbuf_appendf (&op->esil, "Z,?{0x%02x,pc,+=}", buf[1]);
+		r_strbuf_appendf (&op->esil, "Z,?{,%"PFMT64d",pc,=,}", op->jump);
 		return 0;
 	case H8300_BVC:
-		r_strbuf_appendf (&op->esil, "V,!,?{0x%02x,pc,+=}", buf[1]);
+		r_strbuf_appendf (&op->esil, "V,!,?{,%"PFMT64d",pc,=,}", op->jump);
 		return 0;
 	case H8300_BVS:
-		r_strbuf_appendf (&op->esil, "V,?{0x%02x,pc,+=}", buf[1]);
+		r_strbuf_appendf (&op->esil, "V,?{,%"PFMT64d",pc,=,}", op->jump);
 		return 0;
 	case H8300_BPL:
-		r_strbuf_appendf (&op->esil, "N,!,?{0x%02x,pc,+=}", buf[1]);
+		r_strbuf_appendf (&op->esil, "N,!,?{,%"PFMT64d",pc,=,}", op->jump);
 		return 0;
 	case H8300_BMI:
-		r_strbuf_appendf (&op->esil, "N,?{0x%02x,pc,+=}", buf[1]);
+		r_strbuf_appendf (&op->esil, "N,?{,%"PFMT64d",pc,=,}", op->jump);
 		return 0;
 	case H8300_BGE:
-		r_strbuf_appendf (&op->esil, "N,V,^,!,?{0x%02x,pc,+=}", buf[1]);
+		r_strbuf_appendf (&op->esil, "N,V,^,!,?{,%"PFMT64d",pc,=,}", op->jump);
 		return 0;
 	case H8300_BLT:
-		r_strbuf_appendf (&op->esil, "N,V,^,?{0x%02x,pc,+=}", buf[1]);
+		r_strbuf_appendf (&op->esil, "N,V,^,?{,%"PFMT64d",pc,=,}", op->jump);
 		return 0;
 	case H8300_BGT:
-		r_strbuf_appendf (&op->esil, "Z,N,V,^,|,!,?{0x%02x,pc,+=}", buf[1]);
+		r_strbuf_appendf (&op->esil, "Z,N,V,^,|,!,?{,%"PFMT64d",pc,=,}", op->jump);
 		return 0;
 	case H8300_BLE:
-		r_strbuf_appendf (&op->esil, "Z,N,V,^,|,?{0x%02x,pc,+=}", buf[1]);
+		r_strbuf_appendf (&op->esil, "Z,N,V,^,|,?{,%"PFMT64d",pc,=,}", op->jump);
 		return 0;
 	case H8300_MULXU:
 		//Refer to pg. 100 of the manual linked at the beginning

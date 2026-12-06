@@ -1,0 +1,70 @@
+NAME=h8300 bra jumps backward with a signed offset
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 40fc @ 0x10
+aei
+aeim
+dr pc=0x10
+aes
+dr? pc
+EOF
+EXPECT=<<EOF
+0x0000000e
+EOF
+RUN
+
+NAME=h8300 bne takes a backward branch when Z is clear
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 46fc @ 0x10
+aei
+aeim
+dr pc=0x10
+dr Z=0
+aes
+dr? pc
+EOF
+EXPECT=<<EOF
+0x0000000e
+EOF
+RUN
+
+NAME=h8300 beq falls through when Z is clear
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 47fc @ 0x10
+aei
+aeim
+dr pc=0x10
+dr Z=0
+aes
+dr? pc
+EOF
+EXPECT=<<EOF
+0x00000012
+EOF
+RUN
+
+NAME=h8300 beq takes a forward branch when Z is set
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 4706 @ 0x10
+aei
+aeim
+dr pc=0x10
+dr Z=1
+aes
+dr? pc
+EOF
+EXPECT=<<EOF
+0x00000018
+EOF
+RUN
