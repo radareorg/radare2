@@ -1,0 +1,15 @@
+NAME=aea register and memory summary
+FILE=hex://4889d84801d890c3
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+aea 3
+EOF
+EXPECT=<<EOF
+ I: rbx
+ A: rbx rax of sf zf cf pf af
+ R: rbx rax
+ W: rax of sf zf cf pf af
+ V: 0 1
+ N: rbx
+EOF
+RUN

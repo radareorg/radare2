@@ -8935,10 +8935,11 @@ static void aea_stats_init(AeaStats *stats) {
 }
 
 static void aea_stats_fini(AeaStats *stats) {
-	R_FREE (stats->regs);
-	R_FREE (stats->regread);
-	R_FREE (stats->regwrite);
-	R_FREE (stats->inputregs);
+	r_list_free (stats->regs);
+	r_list_free (stats->regread);
+	r_list_free (stats->regwrite);
+	r_list_free (stats->regvalues);
+	r_list_free (stats->inputregs);
 }
 
 static bool contains(RList *list, const char *name) {
@@ -9135,8 +9136,8 @@ static bool cmd_aea_stuff(RCore* core, int mode, ut64 addr, int length, const ch
 		return false;
 	}
 
-	mymemxsr = r_list_new ();
-	mymemxsw = r_list_new ();
+	mymemxsr = r_list_newf (free);
+	mymemxsw = r_list_newf (free);
 	esil->user = &stats;
 	esil->cb.hook_reg_write = myregwrite;
 	esil->cb.hook_reg_read = myregread;
@@ -9303,7 +9304,7 @@ static bool cmd_aea_stuff(RCore* core, int mode, ut64 addr, int length, const ch
 	mymemxsw = NULL;
 	aea_stats_fini (&stats);
 	free (buf);
-	R_FREE (regnow);
+	r_list_free (regnow);
 	return true;
 }
 
@@ -10159,6 +10160,7 @@ static void cmd_aea(RCore *core, const char *input, bool maxbytes) {
 		return;
 	}
 	ut64 newPC = core->addr + op->size;
+	r_anal_op_free (op);
 	r_reg_setv (reg, "PC", newPC);
 	switch (input[1]) {
 	case '?': // "aea?"
