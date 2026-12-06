@@ -46,6 +46,8 @@ ad "ref.null 0" d000
 ad "ref.null 10" d00a
 ad "ref.null 200" d0c801
 ad "ref.null 100000" d0a08d06
+ad "ref.null 4294967295" d0ffffffff0f
+ad "block (type 4294967295)" 02ffffffff0f
 d "ref.null ?" d064
 ad "block (type 0)" 0200
 ad "loop (type 3)" 0303

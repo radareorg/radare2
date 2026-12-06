@@ -551,23 +551,33 @@ static const char *wasm_heaptype_name(ut8 code) {
 	return NULL;
 }
 
-// type indices are encoded as a non-negative s33
+// block types, heap types and type indices are s33 values: at most five
+// bytes, and the decoded value has to fit in 33 signed bits
+static size_t wasm_read_s33(const ut8 *buf, const ut8 *end, st64 *out) {
+	st64 v = 0;
+	int shift = 0;
+	size_t n = 0;
+	while (buf + n < end && n < 5) {
+		const ut8 b = buf[n++];
+		v |= (st64)(b & 0x7f) << shift;
+		shift += 7;
+		if (!(b & 0x80)) {
+			if (shift < 64 && (b & 0x40)) {
+				v |= -((st64)1 << shift);
+			}
+			if (v < -((st64)1 << 32) || v >= ((st64)1 << 32)) {
+				return 0;
+			}
+			*out = v;
+			return n;
+		}
+	}
+	return 0;
+}
+
+// type indices are non-negative, so check them unsigned before the s33 encoding
 static bool wasm_put_type_index(ut8 *buf, int *len, int buf_len, st64 v) {
-	if (v < 0 || v > UT32_MAX) {
-		return false;
-	}
-	for (;;) {
-		ut8 b = v & 0x7f;
-		v >>= 7;
-		const bool last = !v && !(b & 0x40);
-		if (*len >= buf_len) {
-			return false;
-		}
-		buf[(*len)++] = last? b: (b | 0x80);
-		if (last) {
-			return true;
-		}
-	}
+	return v >= 0 && (ut64)v <= UT32_MAX && wasm_put_sleb (buf, len, buf_len, v);
 }
 
 static bool wasm_next_blocktype(const char **p, ut8 *buf, int *len, int buf_len) {
@@ -974,13 +984,13 @@ R_IPI int wasm_dis(WasmOp *op, const ut8 *buf, int buf_len, bool txt) {
 		case WASM_OP_TRY:
 			{
 				st64 val = 0;
-				size_t n = read_i64_leb128 (buf + 1, buf + buf_len, &val);
+				size_t n = wasm_read_s33 (buf + 1, buf + buf_len, &val);
 				if (!(n > 0 && n < buf_len)) {
 					goto err;
 				}
 				if (txt && opdef->txt) {
 					// Single-byte block types use their raw value-type encoding.
-					switch (buf[1]) {
+					switch (n == 1? buf[1]: 0xff) {
 					case R_BIN_WASM_VALUETYPE_VOID:
 						op->txt = strdup (opdef->txt);
 						break;
@@ -1102,7 +1112,7 @@ R_IPI int wasm_dis(WasmOp *op, const ut8 *buf, int buf_len, bool txt) {
 		case WASM_OP_REFNULL:
 			{
 				st64 ht = 0;
-				size_t n = read_i64_leb128 (buf + 1, buf + buf_len, &ht);
+				size_t n = wasm_read_s33 (buf + 1, buf + buf_len, &ht);
 				if (!(n > 0 && n < (size_t)buf_len)) {
 					goto err;
 				}
@@ -1134,9 +1144,8 @@ R_IPI int wasm_dis(WasmOp *op, const ut8 *buf, int buf_len, bool txt) {
 			break;
 		case WASM_OP_TRYTABLE:
 			{
-				// blocktype (s33 leb, single-byte common case)
-				st32 bt = 0;
-				size_t n = read_i32_leb128 (buf + 1, buf + buf_len, &bt);
+				st64 bt = 0;
+				size_t n = wasm_read_s33 (buf + 1, buf + buf_len, &bt);
 				if (!(n > 0 && op->len + n < buf_len)) {
 					goto err;
 				}
@@ -1262,7 +1271,7 @@ R_IPI int wasm_dis(WasmOp *op, const ut8 *buf, int buf_len, bool txt) {
 		case WASM_OP_I64CONST:
 			{
 				st64 val = 0;
-				size_t n = read_i64_leb128 (buf + 1, buf + buf_len, &val);
+				size_t n = wasm_read_s33 (buf + 1, buf + buf_len, &val);
 				if (!(n > 0 && n < buf_len)) {
 					goto err;
 				}
