@@ -1,6 +1,7 @@
 /* radare - LGPL - Copyright 2009-2026 - pancake, maijin, thestr4ng3r */
 
 #include <r_anal.h>
+#include <r_anal_priv.h>
 #include <r_vec.h>
 
 #define NAME_BUF_SIZE 64
@@ -817,7 +818,57 @@ static void recovery_apply_vtable(RAnal *anal, const char *class_name, RecoveryC
 	RVecAnalMethod_free (methods);
 }
 
+// a reused class may hold the base already: an older script or project lacks the vbtable displacements
+// bases holds the bases of the class, decoded once per class and kept in sync with what is added
+static void recovery_set_base(RAnal *anal, const char *class_name, RVecAnalBaseClass *bases, RAnalBaseClass *base) {
+	char *base_name = r_str_sanitize_sdb_key (base->class_name);
+	if (!base_name) {
+		return;
+	}
+	RAnalBaseClass *existing = NULL;
+	RAnalBaseClass *it;
+	R_VEC_FOREACH (bases, it) {
+		if (!strcmp (it->class_name, base_name)) {
+			existing = it;
+			break;
+		}
+	}
+	if (existing) {
+		if (base->is_virtual && !existing->is_virtual) {
+			base->id = strdup (existing->id);
+			if (r_anal_class_base_put (anal, class_name, base) == R_ANAL_CLASS_ERR_SUCCESS) {
+				existing->is_virtual = true;
+			}
+		}
+		free (base_name);
+		return;
+	}
+	if (r_anal_class_base_put (anal, class_name, base) == R_ANAL_CLASS_ERR_SUCCESS) {
+		RAnalBaseClass added = *base;
+		added.id = strdup (base->id);
+		added.class_name = base_name;
+		RVecAnalBaseClass_push_back (bases, &added);
+		return;
+	}
+	free (base_name);
+}
+
+// whether the base is also reached through a fixed offset, besides a vbtable
+static bool base_has_fixed_path(RVecRecoveryBaseDescriptor *base_descs, RecoveryTypeDescriptor *td) {
+	RecoveryBaseDescriptor *base_desc;
+	R_VEC_FOREACH (base_descs, base_desc) {
+		if (base_desc->td == td && base_desc->bcd->where.pdisp == -1) {
+			return true;
+		}
+	}
+	return false;
+}
+
 static void recovery_apply_bases(RRTTIMSVCAnalContext *context, const char *class_name, RVecRecoveryBaseDescriptor *base_descs) {
+	RVecAnalBaseClass *bases = r_anal_class_base_get_all (context->vt_context->anal, class_name);
+	if (!bases) {
+		return;
+	}
 	RecoveryBaseDescriptor *base_desc;
 	R_VEC_FOREACH (base_descs, base_desc) {
 		RecoveryTypeDescriptor *base_td = base_desc->td;
@@ -843,13 +894,24 @@ static void recovery_apply_bases(RRTTIMSVCAnalContext *context, const char *clas
 			continue;
 		}
 
-		RAnalBaseClass base;
-		base.id = NULL;
-		base.offset = (ut64)base_desc->bcd->where.mdisp;
+		const rtti_base_class_descriptor *bcd = base_desc->bcd;
+		RAnalBaseClass base = {0};
+		base.offset = (ut64)bcd->where.mdisp;
+		// virtual bases have a vbtable displacement and no fixed offset
+		if (bcd->where.pdisp != -1) {
+			// keep the fixed entry of a base reached both ways
+			if (base_has_fixed_path (base_descs, base_td)) {
+				continue;
+			}
+			base.is_virtual = true;
+			base.vbptr_offset = bcd->where.pdisp;
+			base.vbtable_offset = bcd->where.vdisp;
+		}
 		base.class_name = strdup (base_class_name);
-		r_anal_class_base_set (context->vt_context->anal, class_name, &base);
+		recovery_set_base (context->vt_context->anal, class_name, bases, &base);
 		r_anal_class_base_fini (&base);
 	}
+	RVecAnalBaseClass_free (bases);
 }
 
 static const char *recovery_apply_complete_object_locator(RRTTIMSVCAnalContext *context, RecoveryCompleteObjectLocator *col) {
