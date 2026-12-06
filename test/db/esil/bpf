@@ -230,6 +230,54 @@ wx 40000000
 ao~esil:1
 EOF
 EXPECT=<<EOF
-esil: len,4,x,+,0xffffffff,&,>,?{,0,r0,=,0,$,BREAK,},0,x,+,0xffffffff,&,[4],a,=
+esil: len,4,x,+,0xffffffff,&,>,?{,0,r0,=,0,$,BREAK,},0,x,+,0xffffffff,&,[1],24,SWAP,<<,0,x,+,0xffffffff,&,1,+,[1],16,SWAP,<<,|,0,x,+,0xffffffff,&,2,+,[1],8,SWAP,<<,|,0,x,+,0xffffffff,&,3,+,[1],|,a,=
+EOF
+RUN
+
+NAME=classic bpf packet loads are big-endian with nonzero X and K
+FILE=malloc://0x100
+ARGS=-a bpf.mr
+CMDS=<<EOF
+wx 4000000002000000480000000200000020000000400000002800000040000000
+wx 0102030405060708 @ 0x40
+aei
+aeim
+ar pc=0
+ar x=0x3e
+ar len=0x44
+aes
+ar a
+aes
+ar a
+aes
+ar a
+aes
+ar a
+EOF
+EXPECT=<<EOF
+0x01020304
+0x00000102
+0x01020304
+0x00000102
+EOF
+RUN
+
+NAME=classic bpf ld len and ldx len copy the packet length
+FILE=malloc://0x100
+ARGS=-a bpf.mr
+CMDS=<<EOF
+wx 80000000000000008100000000000000
+aei
+aeim
+ar pc=0
+ar len=0x44
+aes
+ar a
+aes
+ar x
+EOF
+EXPECT=<<EOF
+0x00000044
+0x00000044
 EOF
 RUN

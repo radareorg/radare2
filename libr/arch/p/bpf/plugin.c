@@ -1058,6 +1058,30 @@ static const char *const M[] = {
 	"m[15]"
 };
 
+// packet data is in network byte order, so build the value from big-endian bytes
+static void bpf_packet_load(RAnalOp *op, const char *limit, const char *addr, int size) {
+	RStrBuf *sb = r_strbuf_new ("");
+	r_strbuf_appendf (sb, "len,%s,>,?{,0,r0,=,0,$,BREAK,},", limit);
+	int i;
+	for (i = 0; i < size; i++) {
+		const int shift = (size - 1 - i) * 8;
+		if (i > 0) {
+			r_strbuf_appendf (sb, "%s,%d,+,[1],", addr, i);
+		} else {
+			r_strbuf_appendf (sb, "%s,[1],", addr);
+		}
+		if (shift) {
+			r_strbuf_appendf (sb, "%d,SWAP,<<,", shift);
+		}
+		if (i > 0) {
+			r_strbuf_append (sb, "|,");
+		}
+	}
+	r_strbuf_append (sb, "a,=");
+	esilprintf (op, "%s", r_strbuf_get (sb));
+	r_strbuf_free (sb);
+}
+
 static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	const ut8 *data = op->bytes;
 	const int len = op->size;
@@ -1136,64 +1160,39 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_MOV;
 		src_reg = "len";
 		dst_reg = "a";
-		esilprintf (op, "%" PFMT64d ",a,=", (ut64)f->k);
+		esilprintf (op, "len,a,=");
 		break;
 	case BPF_LDX | BPF_LEN:
 		op->type = R_ANAL_OP_TYPE_MOV;
 		src_reg = "len";
 		dst_reg = "x";
-		esilprintf (op, "%" PFMT64d ",x,=", (ut64)f->k);
+		esilprintf (op, "len,x,=");
 		break;
 	case BPF_LD_W | BPF_ABS:
-		EMIT_LOAD (op, gp + f->k, 4);
-		dst_reg = "a";
-		esilprintf (op,
-			"len,%" PFMT64d ",>,?{,0,r0,=,0,$,BREAK,},%" PFMT64d ",[4],a,=",
-			(ut64)f->k + 4, op->ptr);
-		break;
 	case BPF_LD_H | BPF_ABS:
-		EMIT_LOAD (op, gp + f->k, 2);
+	case BPF_LD_B | BPF_ABS: {
+		const int size = (f->code & 0x18) == BPF_W? 4: (f->code & 0x18) == BPF_H? 2: 1;
+		EMIT_LOAD (op, gp + f->k, size);
 		dst_reg = "a";
-		esilprintf (op,
-			"len,%" PFMT64d ",>,?{,0,r0,=,0,$,BREAK,},"
-			"%" PFMT64d ",[2],a,=",
-			(ut64)f->k + 2, op->ptr);
+		char limit[32], addr[32];
+		snprintf (limit, sizeof (limit), "%" PFMT64d, (ut64)f->k + size);
+		snprintf (addr, sizeof (addr), "%" PFMT64d, op->ptr);
+		bpf_packet_load (op, limit, addr, size);
 		break;
-	case BPF_LD_B | BPF_ABS:
-		EMIT_LOAD (op, gp + f->k, 1);
-		dst_reg = "a";
-		esilprintf (op,
-			"len,%" PFMT64d ",>,?{,0,r0,=,0,$,BREAK,},"
-			"%" PFMT64d ",[1],a,=",
-			(ut64)f->k + 1, op->ptr);
-		break;
+	}
 	case BPF_LD_W | BPF_IND:
-		op->type = R_ANAL_OP_TYPE_LOAD;
-		op->ptrsize = 4;
-		dst_reg = "a";
-		esilprintf (op,
-			"len,%" PFMT64d ",x,+,0xffffffff,&,>,?{,0,r0,=,0,$,BREAK,},"
-			"%" PFMT64d ",x,+,0xffffffff,&,[4],a,=",
-			(st64)f->k + 4, gp + (st32)f->k);
-		break;
 	case BPF_LD_H | BPF_IND:
+	case BPF_LD_B | BPF_IND: {
+		const int size = (f->code & 0x18) == BPF_W? 4: (f->code & 0x18) == BPF_H? 2: 1;
 		op->type = R_ANAL_OP_TYPE_LOAD;
-		op->ptrsize = 2;
+		op->ptrsize = size;
 		dst_reg = "a";
-		esilprintf (op,
-			"len,%" PFMT64d ",x,+,0xffffffff,&,>,?{,0,r0,=,0,$,BREAK,},"
-			"%" PFMT64d ",x,+,0xffffffff,&,[2],a,=",
-			(st64)f->k + 2, gp + (st32)f->k);
+		char limit[64], addr[64];
+		snprintf (limit, sizeof (limit), "%" PFMT64d ",x,+,0xffffffff,&", (st64)f->k + size);
+		snprintf (addr, sizeof (addr), "%" PFMT64d ",x,+,0xffffffff,&", gp + (st32)f->k);
+		bpf_packet_load (op, limit, addr, size);
 		break;
-	case BPF_LD_B | BPF_IND:
-		op->type = R_ANAL_OP_TYPE_LOAD;
-		op->ptrsize = 1;
-		dst_reg = "a";
-		esilprintf (op,
-			"len,%" PFMT64d ",x,+,0xffffffff,&,>,?{,0,r0,=,0,$,BREAK,},"
-			"%" PFMT64d ",x,+,0xffffffff,&,[1],a,=",
-			(st64)f->k + 1, gp + (st32)f->k);
-		break;
+	}
 	case BPF_LD | BPF_IMM:
 		op->type = R_ANAL_OP_TYPE_MOV;
 		op->val = f->k;

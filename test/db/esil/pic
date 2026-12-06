@@ -47,3 +47,37 @@ EXPECT=<<EOF
 esil: 0x30,wreg,|=,$z,z,:=,7,$s,n,:=,
 EOF
 RUN
+
+NAME=pic18 iorlw ors the literal into W and sets N
+FILE=malloc://16
+ARGS=-a pic -e asm.cpu=pic18
+CMDS=<<EOF
+wx 9009
+aei
+aeim
+ar pc=0
+ar wreg=0
+aes
+ar wreg
+ar n
+ar z
+EOF
+EXPECT=<<EOF
+0x00000090
+0x00000001
+0x00000000
+EOF
+RUN
+
+NAME=pic18 bra sign-extends its 11-bit offset
+FILE=malloc://0x40
+ARGS=-a pic -e asm.cpu=pic18
+CMDS=<<EOF
+wx fed7 @ 0x10
+s 0x10
+ao~esil:1
+EOF
+EXPECT=<<EOF
+esil: 0xe,pc,=
+EOF
+RUN

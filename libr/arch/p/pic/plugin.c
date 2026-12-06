@@ -178,30 +178,30 @@ INST_HANDLER (DECFSZ) {
 	op->type = R_ANAL_OP_TYPE_CJMP;
 	op->jump = addr + 4;
 	op->fail = addr + 2;
+	// skip when the result is zero, wherever it was written
 	if (args->d) {
 		ef ("0x01," PIC_MIDRANGE_ESIL_BSR_ADDR ",-=[1],", args->f);
-		ef (PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],!,?{,0x%" PFMT64x ",pc,=,},", args->f,
-		    op->jump);
+		ef (PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],", args->f);
 	} else {
-		ef ("0x01," PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],-,wreg,=,",
-		    args->f);
-		ef ("wreg,!,?{,0x%" PFMT64x ",pc,=,},", op->jump);
+		ef ("0x01," PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],-,wreg,=,", args->f);
+		e ("wreg,");
 	}
+	ef ("!,?{,0x%" PFMT64x ",pc,=,},", op->jump);
 }
 
 INST_HANDLER (INCFSZ) {
 	op->type = R_ANAL_OP_TYPE_CJMP;
 	op->jump = addr + 4;
 	op->fail = addr + 2;
+	// skip when the result is zero, wherever it was written
 	if (args->d) {
 		ef ("0x01," PIC_MIDRANGE_ESIL_BSR_ADDR ",+=[1],", args->f);
-		ef (PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],!,?{,0x%" PFMT64x ",pc,=,},", args->f,
-		    op->jump);
+		ef (PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],", args->f);
 	} else {
-		ef ("0x01," PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],+,wreg,=,",
-		    args->f);
-		ef ("wreg,!,?{,0x%" PFMT64x ",pc,=,},", op->jump);
+		ef ("0x01," PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],+,wreg,=,", args->f);
+		e ("wreg,");
 	}
+	ef ("!,?{,0x%" PFMT64x ",pc,=,},", op->jump);
 }
 
 INST_HANDLER (INCF) {
@@ -735,7 +735,8 @@ static int anal_pic_pic18_op(RArchSession *as, RAnalOp *op, ut64 addr, const ut8
 	case 0x1a: //bra
 		op->type = R_ANAL_OP_TYPE_JMP;
 		op->cycles = 2;
-		op->jump = addr + 2 + 2 * (b & 0x7ff);
+		// the 11-bit offset is signed
+		op->jump = addr + 2 + 2 * (st64)(((b & 0x7ff) ^ 0x400) - 0x400);
 		r_strbuf_setf (&op->esil, "0x%" PFMT64x ",pc,=", op->jump);
 		return op->size;
 	}
@@ -1016,7 +1017,7 @@ static char *anal_pic_midrange_set_reg_profile(void) {
 
 static char *anal_pic_pic18_set_reg_profile(void) {
 	const char * const p =
-		"#pc lives in nowhere actually"
+		"#pc lives in nowhere actually\n"
 		"=PC	pc\n"
 		"=SP	tos\n"
 		"=A0	porta\n"
