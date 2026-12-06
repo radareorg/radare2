@@ -97,7 +97,12 @@ static int mcs96_len(const ut8 *buf, int len, RAnalOp *op) {
 				ut16 rela = ((buf[0] & 0x7) << 8) | buf[1];
 				ut64 dst = op->addr + 2 - (rela & 0x400) + (rela & 0x3ff);
 				op->mnemonic = r_str_newf ("%s 0x%04"PFMT64x, opstr, dst);
-				op->type = R_ANAL_OP_TYPE_JMP;
+				if (buf[0] >= 0x28 && buf[0] < 0x30) { // scall
+					op->type = R_ANAL_OP_TYPE_CALL;
+					op->fail = op->addr + 2;
+				} else {
+					op->type = R_ANAL_OP_TYPE_JMP;
+				}
 				op->jump = dst;
 			} else if (mcs96_op[buf[0]].type & MCS96_1B_RELJMP) {
 				ut64 dst = op->addr + 2 - (buf[1] & 0x80) + (buf[1] & 0x7f);
@@ -113,7 +118,12 @@ static int mcs96_len(const ut8 *buf, int len, RAnalOp *op) {
 				ut16 rela = (buf[2]<< 8) | buf[1];
 				ut64 dst = op->addr + 3 - (rela & 0x8000) + (rela & 0x7fff);
 				op->mnemonic = r_str_newf ("%s 0x%04"PFMT64x, opstr, dst);
-				op->type = (buf[0] == 0xef)? R_ANAL_OP_TYPE_CALL: R_ANAL_OP_TYPE_JMP;
+				if (buf[0] == 0xef) { // lcall
+					op->type = R_ANAL_OP_TYPE_CALL;
+					op->fail = op->addr + 3;
+				} else {
+					op->type = R_ANAL_OP_TYPE_JMP;
+				}
 				op->jump = dst;
 			} else {
 				op->mnemonic = strdup (opstr);
