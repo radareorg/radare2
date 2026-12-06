@@ -42,3 +42,32 @@ jump: 0x00000100
 fail: 0x00000108
 EOF
 RUN
+
+NAME=pic midrange call is a direct call with fail
+FILE=malloc://0x400
+ARGS=-a pic -e anal.cpu=midrange -e asm.cpu=midrange
+CMDS=<<EOF
+wx 2321 @ 0x100
+ao 1 @ 0x100~jump,fail,type,opcode
+EOF
+EXPECT=<<EOF
+opcode: call 0x123
+type: call
+jump: 0x00000246
+fail: 0x00000102
+EOF
+RUN
+
+NAME=pic midrange goto is a direct jump
+FILE=malloc://0x400
+ARGS=-a pic -e anal.cpu=midrange -e asm.cpu=midrange
+CMDS=<<EOF
+wx 4528 @ 0x102
+ao 1 @ 0x102~jump,fail,type,opcode
+EOF
+EXPECT=<<EOF
+opcode: goto 0x45
+type: jmp
+jump: 0x0000008a
+EOF
+RUN
