@@ -201,8 +201,16 @@ retry:
 			at->attr_nxt = at->edat_buf;
 			at->attr_end = at->edat_buf + real_size;
 		} else {
-			at->attr_nxt = at->attr_end + u16at (pa, 0x14);
-			at->attr_end = at->attr_end + u32at (pa, 4);
+			// the list is the resident value, not the whole attribute
+			const grub_uint32_t alen = u32at (pa, 4);
+			const grub_uint32_t roff = u16at (pa, 0x14);
+			const grub_uint32_t vlen = u32at (pa, 0x10);
+			if (roff > alen || vlen > alen - roff) {
+				grub_error (GRUB_ERR_BAD_FS, "resident attribute list outside of the attribute");
+				return NULL;
+			}
+			at->attr_nxt = at->attr_end + roff;
+			at->attr_end = at->attr_nxt + vlen;
 		}
 		at->flags |= AF_ALST;
 		while (alst_entry_fits (at->attr_nxt, at->attr_end)) {
@@ -354,10 +362,9 @@ grub_ntfs_read_block(grub_fshelp_node_t node, grub_disk_addr_t block) {
 		if (grub_ntfs_read_run_list (ctx)) {
 			return -1;
 		}
-		return ctx->curr_lcn;
-	} else {
-		return (ctx->flags & RF_BLNK)? 0: (block - ctx->curr_vcn + ctx->curr_lcn);
 	}
+	// a hole is zero filled, also when it is the run that was just loaded
+	return (ctx->flags & RF_BLNK)? 0: (block - ctx->curr_vcn + ctx->curr_lcn);
 }
 
 static grub_err_t
@@ -627,15 +634,29 @@ utf16le_to_utf8(const char *src, int len) {
 }
 
 static int
-list_file(struct grub_ntfs_file *diro, char *pos, const char *end, int(*hook)(const char *filename, enum grub_fshelp_filetype filetype, grub_fshelp_node_t node, void *closure), void *closure) {
+list_file(struct grub_ntfs_file *diro, char *hdr, const char *limit, int(*hook)(const char *filename, enum grub_fshelp_filetype filetype, grub_fshelp_node_t node, void *closure), void *closure) {
 	char *np;
 	int ns;
 
 	if (hook) {
+		// HDR is the index header (first entry offset at 0, used length at 4) and
+		// LIMIT the end of the buffer that holds it: the $INDEX_ROOT value or an INDX block
+		if (limit - hdr < 0x10) {
+			grub_error (GRUB_ERR_BAD_FS, "index header outside of the buffer");
+			return 0;
+		}
+		const grub_uint32_t first = u32at (hdr, 0);
+		const grub_uint32_t used = u32at (hdr, 4);
+		if (first < 0x10 || first > used || used > (grub_uint64_t) (limit - hdr)) {
+			grub_error (GRUB_ERR_BAD_FS, "bad index header");
+			return 0;
+		}
+		char *pos = hdr + first;
+		const char *end = hdr + used;
 		for (;;) {
 			char *ustr, namespace;
 
-			// every index entry has a 0x10 byte header (length at 8, flags at 0xC)
+			// every index entry has a 0x10 byte header (length at 8, key length at 0xA, flags at 0xC)
 			if (pos >= end || end - pos < 0x10) {
 				grub_error (GRUB_ERR_BAD_FS, "index entry outside of the buffer");
 				return 0;
@@ -644,16 +665,22 @@ list_file(struct grub_ntfs_file *diro, char *pos, const char *end, int(*hook)(co
 				break;
 			}
 			const grub_uint16_t elen = u16at (pos, 8);
-			if (elen < 0x10 || elen > end - pos || end - pos < 0x52) {
+			if (elen < 0x10 || elen > end - pos) {
 				grub_error (GRUB_ERR_BAD_FS, "bad index entry length");
+				return 0;
+			}
+			// the key is a $FILE_NAME: 0x40 bytes, the name length and the namespace, then the name
+			const grub_uint16_t keylen = u16at (pos, 0xA);
+			if (keylen < 0x42 || keylen > elen - 0x10) {
+				grub_error (GRUB_ERR_BAD_FS, "bad index entry key length");
 				return 0;
 			}
 
 			np = pos + 0x50;
 			ns = (unsigned char)*(np++);
 			namespace = *(np++);
-			if (end - np < 2 * ns) {
-				grub_error (GRUB_ERR_BAD_FS, "file name outside of the index entry");
+			if (0x42 + 2 * ns > keylen) {
+				grub_error (GRUB_ERR_BAD_FS, "file name outside of the index entry key");
 				return 0;
 			}
 
@@ -718,7 +745,7 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 		void *closure),
 	void *closure) {
 	unsigned char *bitmap;
-	struct grub_ntfs_attr attr, *at;
+	struct grub_ntfs_attr attr, battr, *at;
 	char *cur_pos, *indx, *bmp, *root_end = NULL;
 	int ret = 0;
 	grub_size_t bitmap_len;
@@ -737,6 +764,8 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 
 	at = &attr;
 	init_attr (at, mft);
+	// the second walk, over $BITMAP, keeps its own attribute list state
+	init_attr (&battr, mft);
 	while (1) {
 		if ((cur_pos = find_attr (at, AT_INDEX_ROOT)) == NULL) {
 			grub_error (GRUB_ERR_BAD_FS, "no $INDEX_ROOT");
@@ -749,64 +778,28 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 			(u32at (cur_pos, 0x1C) != 0x300033)) {
 			continue;
 		}
-		root_end = cur_pos + u32at (cur_pos, 4);
-		cur_pos += u16at (cur_pos, 0x14);
-		if (root_end - cur_pos < 0x20 || *cur_pos != 0x30) { /* Not filename index */
+		// the root is the resident value: an index root header and an index header
+		const grub_uint32_t alen = u32at (cur_pos, 4);
+		const grub_uint32_t roff = u16at (cur_pos, 0x14);
+		const grub_uint32_t vlen = u32at (cur_pos, 0x10);
+		if (roff > alen || vlen > alen - roff || vlen < 0x20) {
+			continue;
+		}
+		root_end = cur_pos + roff + vlen;
+		cur_pos += roff;
+		if (*cur_pos != 0x30) { /* Not filename index */
 			continue;
 		}
 		break;
 	}
 
-	cur_pos += 0x10; /* Skip index root */
-	ret = list_file (mft, cur_pos + u16at (cur_pos, 0), root_end, hook, closure);
+	ret = list_file (mft, cur_pos + 0x10, root_end, hook, closure);
 	if (ret) {
 		goto done;
 	}
 
 	bitmap = NULL;
 	bitmap_len = 0;
-	free_attr (at);
-	init_attr (at, mft);
-	while ((cur_pos = find_attr (at, AT_BITMAP)) != NULL) {
-		int ofs;
-
-		ofs = (unsigned char)cur_pos[0xA];
-		/* Namelen=4, Name="$I30" */
-		if ((cur_pos[9] == 4) &&
-			(u32at (cur_pos, ofs) == 0x490024) &&
-			(u32at (cur_pos, ofs + 4) == 0x300033)) {
-			int is_resident = (cur_pos[8] == 0);
-
-			bitmap_len = ((is_resident)? u32at (cur_pos, 0x10): u32at (cur_pos, 0x28));
-			if (bitmap_len > 16 * 1024 * 1024) {
-				grub_error (GRUB_ERR_BAD_FS, "$BITMAP too large");
-				goto done;
-			}
-
-			bmp = grub_malloc (bitmap_len);
-			if (bmp == NULL) {
-				goto done;
-			}
-
-			if (is_resident) {
-				grub_memcpy (bmp, (char *) (cur_pos + u16at (cur_pos, 0x14)), bitmap_len);
-			} else {
-				if (read_data (at, cur_pos, bmp, 0, bitmap_len, 0, 0, 0, 0)) {
-					grub_error (GRUB_ERR_BAD_FS,
-						"fails to read non-resident $BITMAP");
-					goto done;
-				}
-				// the initialized size must not exceed what was allocated and read
-				if (u32at (cur_pos, 0x30) < bitmap_len) {
-					bitmap_len = u32at (cur_pos, 0x30);
-				}
-			}
-
-			bitmap = (unsigned char *)bmp;
-			break;
-		}
-	}
-
 	free_attr (at);
 	cur_pos = locate_attr (at, mft, AT_INDEX_ALLOCATION);
 	while (cur_pos != NULL) {
@@ -819,7 +812,67 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 		cur_pos = find_attr (at, AT_INDEX_ALLOCATION);
 	}
 
-	if ((!cur_pos) && (bitmap)) {
+	// the index blocks that exist, which also bound the bitmap bytes worth reading
+	const grub_uint64_t blksize = (grub_uint64_t)mft->data->idx_size << BLK_SHR;
+	const grub_uint64_t nblocks = cur_pos? u64at (cur_pos, 0x30) / blksize: 0;
+	const grub_uint64_t bitmap_need = nblocks / 8 + (nblocks % 8? 1: 0);
+
+	char *bpos;
+	bool bitmap_found = false;
+	while ((bpos = find_attr (&battr, AT_BITMAP)) != NULL) {
+		int ofs;
+
+		ofs = (unsigned char)bpos[0xA];
+		/* Namelen=4, Name="$I30" */
+		if ((bpos[9] == 4) &&
+			(u32at (bpos, ofs) == 0x490024) &&
+			(u32at (bpos, ofs + 4) == 0x300033)) {
+			int is_resident = (bpos[8] == 0);
+			grub_uint64_t size;
+
+			bitmap_found = true;
+
+			if (is_resident) {
+				const grub_uint32_t alen = u32at (bpos, 4);
+				const grub_uint32_t roff = u16at (bpos, 0x14);
+				const grub_uint32_t vlen = u32at (bpos, 0x10);
+				if (roff > alen || vlen > alen - roff) {
+					grub_error (GRUB_ERR_BAD_FS, "resident $BITMAP outside of the attribute");
+					goto done;
+				}
+				size = vlen;
+			} else {
+				// the initialized size (0x38) is what holds data, it may not pass the allocated size (0x28)
+				size = u64at (bpos, 0x38);
+				if (size > u64at (bpos, 0x28)) {
+					grub_error (GRUB_ERR_BAD_FS, "$BITMAP initialized size past its allocation");
+					goto done;
+				}
+			}
+			bitmap_len = R_MIN (size, bitmap_need);
+			if (!bitmap_len) {
+				break;
+			}
+
+			bmp = grub_malloc (bitmap_len);
+			if (bmp == NULL) {
+				goto done;
+			}
+
+			if (is_resident) {
+				grub_memcpy (bmp, (char *) (bpos + u16at (bpos, 0x14)), bitmap_len);
+			} else if (read_data (&battr, bpos, bmp, 0, bitmap_len, 0, 0, 0, 0)) {
+				grub_error (GRUB_ERR_BAD_FS,
+					"fails to read non-resident $BITMAP");
+				goto done;
+			}
+
+			bitmap = (unsigned char *)bmp;
+			break;
+		}
+	}
+
+	if ((!cur_pos) && bitmap_found) {
 		grub_error (GRUB_ERR_BAD_FS, "$BITMAP without $INDEX_ALLOCATION");
 		goto done;
 	}
@@ -827,18 +880,18 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 	if (bitmap) {
 		grub_disk_addr_t v, i;
 
-		indx = grub_malloc (mft->data->idx_size << BLK_SHR);
+		indx = grub_malloc (blksize);
 		if (indx == NULL) {
 			goto done;
 		}
 
 		v = 1;
-		for (i = 0; i < (grub_disk_addr_t)bitmap_len * 8; i++) {
+		for (i = 0; i < (grub_disk_addr_t)bitmap_len * 8 && i < nblocks; i++) {
 			if (*bitmap & v) {
-				if ((read_attr (at, indx, i *(mft->data->idx_size << BLK_SHR), (mft->data->idx_size << BLK_SHR), 0, 0, 0, 0)) || (fixup (mft->data, indx, mft->data->idx_size, "INDX"))) {
+				if ((read_attr (at, indx, i * blksize, blksize, 0, 0, 0, 0)) || (fixup (mft->data, indx, mft->data->idx_size, "INDX"))) {
 					goto done;
 				}
-				ret = list_file (mft, &indx[0x18 + u16at (indx, 0x18)], indx + (mft->data->idx_size << BLK_SHR), hook, closure);
+				ret = list_file (mft, indx + 0x18, indx + blksize, hook, closure);
 				if (ret) {
 					goto done;
 				}
@@ -853,6 +906,7 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 
 done:
 	free_attr (at);
+	free_attr (&battr);
 	grub_free (indx);
 	grub_free (bmp);
 
