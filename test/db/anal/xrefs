@@ -112,7 +112,7 @@ EXPECT=<<EOF
 0x100000460             ff8300d1  sub sp, sp, 0x20
 0x100000464             fd7b01a9  stp x29, x30, [sp, 0x10]
 0x100000468             fd430091  add x29, sp, 0x10
-0x10000046c             08008052  mov w8, 0
+0x10000046c             08008052  mov w8, 0x0
 0x100000470             e80b00b9  str w8, [sp, 8]
 0x100000474             bfc31fb8  stur wzr, [x29, -4]
 0x100000478             00000090  adrp x0, loc.__mh_execute_header
@@ -131,7 +131,7 @@ EXPECT=<<EOF
 0x100000460             ff8300d1  sub sp, sp, 0x20
 0x100000464             fd7b01a9  stp x29, x30, [sp, 0x10]
 0x100000468             fd430091  add x29, sp, 0x10
-0x10000046c             08008052  mov w8, 0
+0x10000046c             08008052  mov w8, 0x0
 0x100000470             e80b00b9  str w8, [sp, 8]
 0x100000474             bfc31fb8  stur wzr, [x29, -4]
 0x100000478             00000090  adrp x0, loc.__mh_execute_header

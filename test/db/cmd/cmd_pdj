@@ -58,7 +58,7 @@ pdj -2~{[1].opcode}
 EOF
 EXPECT=<<EOF
 0
-mov x30, 0
+mov x30, 0x0
 4
 mov x5, x0
 EOF
