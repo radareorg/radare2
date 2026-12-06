@@ -8009,8 +8009,8 @@ static void cmd_pa(RCore *core, const char *input) {
 				char *hex = r_hex_bin2strdup (acode->bytes, acode->len);
 				r_cons_println (core->cons, hex);
 				free (hex);
-				r_asm_code_free (acode);
 			}
+			r_asm_code_free (acode);
 		}
 	}
 }
