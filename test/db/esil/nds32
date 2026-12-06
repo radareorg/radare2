@@ -1,0 +1,95 @@
+NAME=nds32 bgtz taken when positive
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=nds32
+e asm.bits=32
+wx 4e260008
+aeip
+aer a2=5
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000010
+EOF
+RUN
+
+NAME=nds32 bgtz not taken when negative
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=nds32
+e asm.bits=32
+wx 4e260008
+aeip
+aer a2=-1
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN
+
+NAME=nds32 bgtz not taken when zero
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=nds32
+e asm.bits=32
+wx 4e260008
+aeip
+aer a2=0
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN
+
+NAME=nds32 push25 moves sp down by 4
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=nds32
+e asm.bits=32
+wx fc00
+aeip
+aer sp=0x100
+aes
+aer sp
+EOF
+EXPECT=<<EOF
+0x000000fc
+EOF
+RUN
+
+NAME=nds32 neg33 negates
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=nds32
+e asm.bits=32
+wx fe12
+aeip
+aer a2=7
+aes
+aer a0
+EOF
+EXPECT=<<EOF
+0xfffffff9
+EOF
+RUN
+
+NAME=nds32 subri subtracts the register from the immediate
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=nds32
+e asm.bits=32
+wx 52008005
+aeip
+aer a1=10
+aes
+aer a0
+EOF
+EXPECT=<<EOF
+0xfffffffb
+EOF
+RUN
