@@ -1,5 +1,12 @@
 ad "ori.b 0xaa, (a1)" 001100aa
 ad "bchg.b 0x18, 0x1234.w" 087800181234
+ad "bchg.b 0x0, (a0)" 08500000
+a "bchg #7,(a0)" 08500007
+ad "bchg.b 0xff, (a0)" 085000ff
+a "bchg #-1,(a0)" -
+a "bchg #256,(a0)" -
+a "bchg #0x100000000,(a0)" -
+a "bchg #7junk,(a0)" -
 ad "move.b d1, (a5)" 1a81
 ad "move.w 0x30(a0, d3.w), d0" 30303030
 ad "move.b 0x31ef(pc), (a7)+" 1efa31ed

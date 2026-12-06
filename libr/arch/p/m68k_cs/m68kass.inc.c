@@ -708,8 +708,16 @@ static int assemble_bchg(char tokens[][256], int num_tokens, ut8 *buf, int size,
 	}
 	// BCHG #imm,<ea>  or BCHG Dn,<ea> (including Dn)
 
-	int imm_val = 0;
-	if (parse_immediate_token (tokens[1], &imm_val)) {
+	const char *bit_number = tokens[1];
+	if (*bit_number == '#') {
+		bit_number++;
+	}
+	char *end;
+	const long immediate = strtol (bit_number, &end, 0);
+	if (end != bit_number) {
+		if (*end || immediate < 0 || immediate > UT8_MAX) {
+			return 0;
+		}
 		// Immediate bit number form: only valid with memory EAs
 		EA ea;
 		if (!parse_ea (tokens[2], &ea)) {
@@ -727,10 +735,8 @@ static int assemble_bchg(char tokens[][256], int num_tokens, ut8 *buf, int size,
 		}
 		buf[0] = (opcode >> 8) & 0xFF;
 		buf[1] = opcode & 0xFF;
-		// immediate extension word (only low 8 bits used)
-		ut16 w = (ut16) (imm_val & 0xFF);
-		buf[2] = (w >> 8) & 0xFF;
-		buf[3] = w & 0xFF;
+		buf[2] = 0;
+		buf[3] = (ut8)immediate;
 		int off = 4;
 		if (ea.ext_len == 2) {
 			buf[off++] = (ea.ext[0] >> 8) & 0xFF;
