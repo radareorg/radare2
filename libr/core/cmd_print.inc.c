@@ -7977,15 +7977,18 @@ static void cmd_pa(RCore *core, const char *input) {
 						r_cons_println (core->cons, str);
 					} else {
 						R_LOG_ERROR ("Cannot decode instruction");
+						r_anal_op_fini (&aop);
 						break;
 					}
 					if (aop.size < 1) {
 						R_LOG_ERROR ("Cannot decode instruction");
+						r_anal_op_fini (&aop);
 						break;
 					}
 					printed += aop.size;
 					r_anal_op_fini (&aop);
 				}
+				r_asm_code_free (acode);
 			}
 		}
 	} else if (input[1] == 'D') { // "paD"

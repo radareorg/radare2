@@ -1,0 +1,11 @@
+NAME=pae prints the esil of the assembled bytes
+FILE=malloc://16
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=32
+pae mov eax,1
+EOF
+EXPECT=<<EOF
+1,eax,=
+EOF
+RUN
