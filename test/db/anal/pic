@@ -1,0 +1,44 @@
+NAME=pic18 forward conditional branch target
+FILE=malloc://0x400
+ARGS=-a pic -e anal.cpu=pic18 -e asm.cpu=pic18
+CMDS=<<EOF
+wx 06e1 @ 0x102
+ao 1 @ 0x102~jump,fail,type,opcode
+EOF
+EXPECT=<<EOF
+opcode: bnz 0x6
+type: cjmp
+jump: 0x00000110
+fail: 0x00000104
+EOF
+RUN
+
+NAME=pic18 forward rcall target and fail
+FILE=malloc://0x400
+ARGS=-a pic -e anal.cpu=pic18 -e asm.cpu=pic18
+CMDS=<<EOF
+wx fcd8 @ 0x106
+ao 1 @ 0x106~jump,fail,type,opcode
+EOF
+EXPECT=<<EOF
+opcode: rcall 0xfc
+type: call
+jump: 0x00000300
+fail: 0x00000108
+EOF
+RUN
+
+NAME=pic18 backward rcall target and fail
+FILE=malloc://0x400
+ARGS=-a pic -e anal.cpu=pic18 -e asm.cpu=pic18
+CMDS=<<EOF
+wx fcdf @ 0x106
+ao 1 @ 0x106~jump,fail,type,opcode
+EOF
+EXPECT=<<EOF
+opcode: rcall 0x7fc
+type: call
+jump: 0x00000100
+fail: 0x00000108
+EOF
+RUN

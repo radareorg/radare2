@@ -729,6 +729,9 @@ static int anal_pic_pic18_op(RArchSession *as, RAnalOp *op, ut64 addr, const ut8
 	switch (b >> 11) { //NEX_T
 	case 0x1b: //rcall
 		op->type = R_ANAL_OP_TYPE_CALL;
+		// the 11-bit offset is signed
+		op->jump = addr + 2 + 2 * (st64)(((b & 0x7ff) ^ 0x400) - 0x400);
+		op->fail = addr + op->size;
 		return op->size;
 	case 0x1a: //bra
 		op->type = R_ANAL_OP_TYPE_JMP;
