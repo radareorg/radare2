@@ -198,3 +198,39 @@ EXPECT=<<EOF
 0xfffc0000
 EOF
 RUN
+
+NAME=RISC-V ESIL bltu orders 1 below 0xffffffff on RV32
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 6364b500
+aei
+ar a0=1
+ar a1=0xffffffff
+aeip
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000008
+EOF
+RUN
+
+NAME=RISC-V ESIL bltu does not branch when the left side is the larger unsigned value on RV32
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=32
+wx 6364b500
+aei
+ar a0=0xffffffff
+ar a1=1
+aeip
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN

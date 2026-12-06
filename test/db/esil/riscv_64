@@ -256,3 +256,157 @@ EXPECT=<<EOF
 0xffffffff80000000
 EOF
 RUN
+
+NAME=RISC-V ESIL beqz jumps to the target when the register is zero
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 63040500
+aei
+ar a0=0
+aeip
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000008
+EOF
+RUN
+
+NAME=RISC-V ESIL beqz falls through when the register is nonzero
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 63040500
+aei
+ar a0=1
+aeip
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN
+
+NAME=RISC-V ESIL bgtz is taken for a positive register
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 6344a000
+aei
+ar a0=5
+aeip
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000008
+EOF
+RUN
+
+NAME=RISC-V ESIL bgtz is not taken for a negative register
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 6344a000
+aei
+ar a0=-1
+aeip
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN
+
+NAME=RISC-V ESIL bltz is taken for a negative register
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 63440500
+aei
+ar a0=-1
+aeip
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000008
+EOF
+RUN
+
+NAME=RISC-V ESIL bgez is taken for zero
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 63540500
+aei
+ar a0=0
+aeip
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000008
+EOF
+RUN
+
+NAME=RISC-V ESIL blez is taken for zero
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 6354a000
+aei
+ar a0=0
+aeip
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000008
+EOF
+RUN
+
+NAME=RISC-V ESIL blez is not taken for a positive register
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 6354a000
+aei
+ar a0=1
+aeip
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000004
+EOF
+RUN
+
+NAME=RISC-V ESIL bltu orders unsigned on RV64
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=riscv
+e asm.bits=64
+wx 6364b500
+aei
+ar a0=1
+ar a1=-1
+aeip
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000008
+EOF
+RUN
