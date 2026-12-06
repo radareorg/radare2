@@ -634,21 +634,55 @@ utf16le_to_utf8(const char *src, int len) {
 }
 
 static int
-list_file(struct grub_ntfs_file *diro, char *pos, int(*hook)(const char *filename, enum grub_fshelp_filetype filetype, grub_fshelp_node_t node, void *closure), void *closure) {
+list_file(struct grub_ntfs_file *diro, char *hdr, const char *limit, int(*hook)(const char *filename, enum grub_fshelp_filetype filetype, grub_fshelp_node_t node, void *closure), void *closure) {
 	char *np;
 	int ns;
 
 	if (hook) {
+		// HDR is the index header (first entry offset at 0, used length at 4) and
+		// LIMIT the end of the buffer that holds it: the $INDEX_ROOT value or an INDX block
+		if (limit - hdr < 0x10) {
+			grub_error (GRUB_ERR_BAD_FS, "index header outside of the buffer");
+			return 0;
+		}
+		const grub_uint32_t first = u32at (hdr, 0);
+		const grub_uint32_t used = u32at (hdr, 4);
+		if (first < 0x10 || first > used || used > (grub_uint64_t) (limit - hdr)) {
+			grub_error (GRUB_ERR_BAD_FS, "bad index header");
+			return 0;
+		}
+		char *pos = hdr + first;
+		const char *end = hdr + used;
 		for (;;) {
 			char *ustr, namespace;
 
+			// every index entry has a 0x10 byte header (length at 8, key length at 0xA, flags at 0xC)
+			if (pos >= end || end - pos < 0x10) {
+				grub_error (GRUB_ERR_BAD_FS, "index entry outside of the buffer");
+				return 0;
+			}
 			if (pos[0xC] & 2) { /* end signature */
 				break;
+			}
+			const grub_uint16_t elen = u16at (pos, 8);
+			if (elen < 0x10 || elen > end - pos) {
+				grub_error (GRUB_ERR_BAD_FS, "bad index entry length");
+				return 0;
+			}
+			// the key is a $FILE_NAME: 0x40 bytes, the name length and the namespace, then the name
+			const grub_uint16_t keylen = u16at (pos, 0xA);
+			if (keylen < 0x42 || keylen > elen - 0x10) {
+				grub_error (GRUB_ERR_BAD_FS, "bad index entry key length");
+				return 0;
 			}
 
 			np = pos + 0x50;
 			ns = (unsigned char)*(np++);
 			namespace = *(np++);
+			if (0x42 + 2 * ns > keylen) {
+				grub_error (GRUB_ERR_BAD_FS, "file name outside of the index entry key");
+				return 0;
+			}
 
 			/*
 			 *  Ignore files in DOS namespace, as they will reappear as Win32
@@ -697,7 +731,7 @@ list_file(struct grub_ntfs_file *diro, char *pos, int(*hook)(const char *filenam
 
 				grub_free (ustr);
 			}
-			pos += u16at (pos, 8);
+			pos += elen;
 		}
 	}
 	return 0;
@@ -712,7 +746,7 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 	void *closure) {
 	unsigned char *bitmap;
 	struct grub_ntfs_attr attr, *at;
-	char *cur_pos, *indx, *bmp;
+	char *cur_pos, *indx, *bmp, *root_end = NULL;
 	int ret = 0;
 	grub_size_t bitmap_len;
 	struct grub_ntfs_file *mft;
@@ -742,15 +776,22 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 			(u32at (cur_pos, 0x1C) != 0x300033)) {
 			continue;
 		}
-		cur_pos += u16at (cur_pos, 0x14);
+		// the root is the resident value: an index root header and an index header
+		const grub_uint32_t alen = u32at (cur_pos, 4);
+		const grub_uint32_t roff = u16at (cur_pos, 0x14);
+		const grub_uint32_t vlen = u32at (cur_pos, 0x10);
+		if (roff > alen || vlen > alen - roff || vlen < 0x20) {
+			continue;
+		}
+		root_end = cur_pos + roff + vlen;
+		cur_pos += roff;
 		if (*cur_pos != 0x30) { /* Not filename index */
 			continue;
 		}
 		break;
 	}
 
-	cur_pos += 0x10; /* Skip index root */
-	ret = list_file (mft, cur_pos + u16at (cur_pos, 0), hook, closure);
+	ret = list_file (mft, cur_pos + 0x10, root_end, hook, closure);
 	if (ret) {
 		goto done;
 	}
@@ -823,7 +864,7 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 				if ((read_attr (at, indx, i *(mft->data->idx_size << BLK_SHR), (mft->data->idx_size << BLK_SHR), 0, 0, 0, 0)) || (fixup (mft->data, indx, mft->data->idx_size, "INDX"))) {
 					goto done;
 				}
-				ret = list_file (mft, &indx[0x18 + u16at (indx, 0x18)], hook, closure);
+				ret = list_file (mft, &indx[0x18 + u16at (indx, 0x18)], (const char *) (indx + (mft->data->idx_size << BLK_SHR)), hook, closure);
 				if (ret) {
 					goto done;
 				}
