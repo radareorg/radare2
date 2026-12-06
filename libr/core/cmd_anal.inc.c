@@ -4002,10 +4002,12 @@ static bool anal_fcn_list_bb(RCore *core, const char *input, bool one) {
 			pj_end (pj);
 			r_cons_println (core->cons, pj_string (pj));
 			pj_free (pj);
+			pj = NULL;
 		}
 		if (mode == 'i' && input && *input == 'j') {
 			r_cons_println (core->cons, "{}");
 		}
+		pj_free (pj);
 		R_LOG_ERROR ("Cannot find function in 0x%08"PFMT64x, addr);
 		return false;
 	}

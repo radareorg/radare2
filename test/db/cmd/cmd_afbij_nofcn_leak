@@ -1,0 +1,9 @@
+NAME=afbij without a function
+FILE=malloc://16
+CMDS=<<EOF
+afbij
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot find function in 0x00000000
+EOF
+RUN
