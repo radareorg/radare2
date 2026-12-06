@@ -1,0 +1,288 @@
+NAME=h8300 add.b sets Z, C and H on 0xff + 1
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 0801 @ 0
+aei
+aeim
+dr pc=0
+dr r0h=1
+dr r1h=0xff
+aes
+dr? r1h
+dr? Z
+dr? C
+dr? H
+dr? V
+dr? N
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000001
+0x00000001
+0x00000001
+0x00000000
+0x00000000
+EOF
+RUN
+
+NAME=h8300 add.b sets V, N and H on 0x7f + 1
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 0801 @ 0
+aei
+aeim
+dr pc=0
+dr r0h=0x7f
+dr r1h=1
+aes
+dr? r1h
+dr? Z
+dr? C
+dr? H
+dr? V
+dr? N
+EOF
+EXPECT=<<EOF
+0x00000080
+0x00000000
+0x00000000
+0x00000001
+0x00000001
+0x00000001
+EOF
+RUN
+
+NAME=h8300 add.w sets Z and C on 0xffff + 1
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 0901 @ 0
+aei
+aeim
+dr pc=0
+dr r0=1
+dr r1=0xffff
+aes
+dr? r1
+dr? Z
+dr? C
+dr? H
+dr? V
+dr? N
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000001
+0x00000001
+0x00000001
+0x00000000
+0x00000000
+EOF
+RUN
+
+NAME=h8300 sub.b clears C and sets V on 0x80 - 1
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 1801 @ 0
+aei
+aeim
+dr pc=0
+dr r0h=1
+dr r1h=0x80
+aes
+dr? r1h
+dr? Z
+dr? C
+dr? H
+dr? V
+dr? N
+EOF
+EXPECT=<<EOF
+0x0000007f
+0x00000000
+0x00000000
+0x00000001
+0x00000001
+0x00000000
+EOF
+RUN
+
+NAME=h8300 sub.b sets C, H and N on 0 - 1
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 1801 @ 0
+aei
+aeim
+dr pc=0
+dr r0h=1
+dr r1h=0
+aes
+dr? r1h
+dr? Z
+dr? C
+dr? H
+dr? V
+dr? N
+EOF
+EXPECT=<<EOF
+0x000000ff
+0x00000000
+0x00000001
+0x00000001
+0x00000000
+0x00000001
+EOF
+RUN
+
+NAME=h8300 sub.b leaves H clear on 0x18 - 1
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 1801 @ 0
+aei
+aeim
+dr pc=0
+dr r0h=1
+dr r1h=0x18
+aes
+dr? r1h
+dr? Z
+dr? C
+dr? H
+dr? V
+dr? N
+EOF
+EXPECT=<<EOF
+0x00000017
+0x00000000
+0x00000000
+0x00000000
+0x00000000
+0x00000000
+EOF
+RUN
+
+NAME=h8300 cmp.b sets C, H and N on 1 - 2
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 1c01 @ 0
+aei
+aeim
+dr pc=0
+dr r0h=2
+dr r1h=1
+aes
+dr? r1h
+dr? Z
+dr? C
+dr? H
+dr? V
+dr? N
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000000
+0x00000001
+0x00000001
+0x00000000
+0x00000001
+EOF
+RUN
+
+NAME=h8300 cmp.b sets Z on equal operands
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 1c01 @ 0
+aei
+aeim
+dr pc=0
+dr r0h=1
+dr r1h=1
+aes
+dr? r1h
+dr? Z
+dr? C
+dr? H
+dr? V
+dr? N
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000001
+0x00000000
+0x00000000
+0x00000000
+0x00000000
+EOF
+RUN
+
+NAME=h8300 cmp.w sets V on 0x8000 - 1
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 1d01 @ 0
+aei
+aeim
+dr pc=0
+dr r0=1
+dr r1=0x8000
+aes
+dr? r1
+dr? Z
+dr? C
+dr? H
+dr? V
+dr? N
+EOF
+EXPECT=<<EOF
+0x00008000
+0x00000000
+0x00000000
+0x00000001
+0x00000001
+0x00000000
+EOF
+RUN
+
+NAME=h8300 cmp.b #imm sets Z on equal operands
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx a105 @ 0
+aei
+aeim
+dr pc=0
+dr r1h=5
+aes
+dr? r1h
+dr? Z
+dr? C
+dr? H
+dr? V
+dr? N
+EOF
+EXPECT=<<EOF
+0x00000005
+0x00000001
+0x00000000
+0x00000000
+0x00000000
+0x00000000
+EOF
+RUN
