@@ -211,7 +211,7 @@ R_API char *r_config_list(RConfig *cfg, const char *str, int rad) {
 				if (r_str_startswith (node->name, "bin.laddr")) {
 					continue;
 				}
-				if (r_str_startswith (node->name, "dir.")) {
+				if (r_str_startswith (node->name, "dir.") || r_str_startswith (node->name, "cfg.sandbox")) {
 					continue;
 				}
 				if (!strcmp (node->name, "scr.theme")) {
