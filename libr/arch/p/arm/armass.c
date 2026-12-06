@@ -6756,11 +6756,39 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 				}
 				break;
 			case TYPE_SHFT:
-				reg = getreg (ao->a[2]);
-				if (reg == -1 || reg > 14) {
+				if (!ao->a[2]) {
 					return 0;
 				}
-				ao->o |= reg << 16;
+				reg = getreg (ao->a[2]);
+				if (reg == -1) {
+					// immediate shift: "lsl r0, r1, #3" == "mov r0, r1, lsl #3"
+					ut32 imm = (ut32)getnum (ao->a[2]);
+					if (err) {
+						return 0;
+					}
+					ut32 shift_type = (ao->o >> 29) & 3;
+					if (shift_type == 0) { // lsl
+						if (imm > 31) {
+							return 0;
+						}
+					} else if (shift_type == 3) { // ror
+						if (imm < 1 || imm > 31) {
+							return 0;
+						}
+					} else { // lsr, asr: a shift of 32 encodes as 0
+						if (imm < 1 || imm > 32) {
+							return 0;
+						}
+						imm &= 0x1f;
+					}
+					ao->o &= 0xefffffff; // clear the register-shift bit
+					ao->o |= ((imm & 1) << 31) | ((imm >> 1) << 16);
+				} else {
+					if (reg > 14) {
+						return 0;
+					}
+					ao->o |= reg << 16;
+				}
 
 				reg = getreg (ao->a[0]);
 				if (reg == -1 || reg > 14) {
