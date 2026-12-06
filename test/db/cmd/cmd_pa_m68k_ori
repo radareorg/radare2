@@ -1,0 +1,39 @@
+NAME=pa m68k ori accepts immediates that fit the size
+FILE=malloc://512
+ARGS=-a m68k
+CMDS=<<EOF
+e log.level=0
+"pa ori.b #255,d0"
+"pa ori.w #65535,d0"
+"pa ori.l #0xffffffff,d0"
+"pa ori #5,d0"
+EOF
+EXPECT=<<EOF
+000000ff
+0040ffff
+0080ffffffff
+00400005
+EOF
+RUN
+
+NAME=pa m68k ori rejects immediates wider than the size
+FILE=malloc://512
+ARGS=-a m68k
+CMDS=<<EOF
+e log.level=0
+"pa ori.b #256,d0"
+?e -
+"pa ori.b #-129,d0"
+?e -
+"pa ori.w #0x10000,d0"
+?e -
+"pa ori #0x12345,d0"
+?e -
+EOF
+EXPECT=<<EOF
+-
+-
+-
+-
+EOF
+RUN
