@@ -17,7 +17,6 @@
 */
 
 #define BIT_32(x)	x",0x80000000,&"
-#define S16_EXT(x)	x",0xFFFF,&,DUP,0x8000,&,?{,0xFFFFFFFFFFFF0000,|,}"
 #define S32_EXT(x)	x",DUP,0x80000000,&,?{,0xFFFFFFFF00000000,|,}"
 #define IS_T	"sr,0x1,&,"
 #define SET_T	"0x1,sr,|="
@@ -524,7 +523,7 @@ static int first_nibble_is_2(RArch* anal, RAnalOp* op, ut16 code) {
 		op->type = R_ANAL_OP_TYPE_MUL;
 		src0 = anal_fill_ai_rg(anal, GET_SOURCE_REG (code));
 		src1 = anal_fill_ai_rg(anal, GET_TARGET_REG (code));
-		r_strbuf_setf (&op->esil, S16_EXT("r%d") "," S16_EXT("r%d") ",*,macl,=", GET_SOURCE_REG (code), GET_TARGET_REG (code));
+		r_strbuf_setf (&op->esil, "16,r%d,~,16,r%d,~,*,macl,=", GET_SOURCE_REG (code), GET_TARGET_REG (code));
 	}
 
 	if (dst) {
