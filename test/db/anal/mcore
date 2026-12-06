@@ -1,0 +1,49 @@
+# Save the link register, call a worker while the count is nonzero, and return.
+NAME=MCore follows a loop, its empty path, and a direct call
+FILE=hex://f612220e05e807f80224220efce701f003606f12cf000320cf00
+ARGS=-n -a mcore -m 0x100
+CMDS=<<EOF
+af
+afb
+af @ 0x116
+afb @ 0x116
+axq~CALL
+ao 1 @ 0x106~type:,jump:,fail:
+EOF
+EXPECT=<<EOF
+0x00000100 0x00000106 00:0000 6 j 0x00000110 f 0x00000106
+0x00000106 0x0000010e 00:0000 8 j 0x00000106 f 0x0000010e
+0x0000010e 0x00000110 00:0000 2 j 0x00000112
+0x00000110 0x00000112 00:0000 2 j 0x00000112
+0x00000112 0x00000116 00:0000 4
+0x00000116 0x0000011a 00:0000 4
+0x00000106 -> 0x00000116  CALL:--x
+type: call
+jump: 0x00000116
+EOF
+RUN
+
+# Call through a pool entry and a callback register, then tail-jump through the pool.
+NAME=MCore indirect calls continue and indirect jumps end the block
+FILE=hex://f612037fd4006f120370c5001360cf000c0200000a020000
+ARGS=-n -a mcore -m 0x200
+CMDS=<<EOF
+af
+afb
+af @ 0x20a
+afb @ 0x20a
+axq~CALL
+ao 5~type:,jump:,fail:
+ao 1 @ 0x20a~type:,jump:,fail:
+EOF
+EXPECT=<<EOF
+0x00000200 0x0000020a 00:0000 10
+0x0000020a 0x0000020c 00:0000 2
+type: null
+type: icall
+type: rcall
+type: null
+type: ijmp
+type: rjmp
+EOF
+RUN
