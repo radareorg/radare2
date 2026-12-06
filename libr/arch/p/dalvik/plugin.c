@@ -487,7 +487,8 @@ static int dalvik_disassemble(RArchSession *as, RAnalOp *op, ut64 addr, const ut
 				ut16 elem_width = buf[2] | (buf[3] << 8);
 				ut32 array_size = buf[4] | (buf[5] << 8) | (buf[6] << 16) | ((ut32)buf[7] << 24);
 				op->mnemonic = r_str_newf ("fill-array-data-payload %d, %d", elem_width, array_size);
-				payload = array_size * elem_width;
+				const ut64 pbytes = ((ut64)array_size * elem_width + 1) & ~1ULL;
+				payload = pbytes >= (ut64)len ? len : (int)pbytes;
 				size = 8;
 				len = 0;
 			} else {
@@ -629,7 +630,7 @@ static int dalvik_disassemble(RArchSession *as, RAnalOp *op, ut64 addr, const ut
 		case fmtopvAApBBBBBBBB:
 			vA = buf[1];
 			vB = r_read_le32 (buf + 2);
-			snprintf (str, sizeof (str), " v%i, 0x%08"PFMT64x, vA, addr + ((st64)vB * 2) + 8);
+			snprintf (str, sizeof (str), " v%i, 0x%08"PFMT64x, vA, addr + ((st64)vB * 2));
 			strasm = r_str_append (strasm, str);
 			break;
 		case fmtoptinlineI:
@@ -1343,7 +1344,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 						const ut32 tbytes = (ut32)array_size * 4;
 						ut8 *targets = malloc (tbytes);
 						if (targets && bin->iob.read_at (bin->iob.io, payload_addr + 8, targets, tbytes) == tbytes) {
-							op->switch_op = r_anal_switch_op_new (addr, first_key, first_key + array_size - 1, addr + sz);
+							op->switch_op = r_anal_switch_op_new (addr, first_key, (ut64)((st64)first_key + array_size - 1), addr + sz);
 							ut32 i;
 							for (i = 0; i < array_size; i++) {
 								const st32 off = (st32)r_read_le32 (targets + i * 4);
