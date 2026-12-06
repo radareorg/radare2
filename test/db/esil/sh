@@ -1512,3 +1512,22 @@ EXPECT=<<EOF
 0x00000000
 EOF
 RUN
+
+NAME=NEGC Rm,Rn in place wraps to zero and keeps T
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+dr r2=0xffffffff
+dr sr=0x101
+wx 0x622a
+aes
+dr? r2
+dr? sr
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000101
+EOF
+RUN
