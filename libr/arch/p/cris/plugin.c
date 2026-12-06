@@ -163,7 +163,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			st32 delta = buf[2];
 			delta |= buf[3] << 8;
 			delta |= buf[4] << 16;
-			delta |= buf[5] << 24;
+			delta |= (ut32)buf[5] << 24;
 			op->jump = addr + delta;
 		} else {
 			op->jump = UT64_MAX;

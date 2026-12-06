@@ -1229,8 +1229,13 @@ static RVecRBinTrycatch *trycatch(RBinFile *bf) {
 	if (!section || section->size < 28 || section->size > ST32_MAX) {
 		return result;
 	}
+	// the section size comes from the header, make sure the file holds it before allocating
+	const ut64 offset = r_bin_file_get_buffer_offset (bf, section->paddr);
+	const ut64 bufsz = r_buf_size (bf->buf);
+	if (offset > bufsz || section->size > bufsz - offset) {
+		return result;
+	}
 	ut8 *bytes = malloc (section->size);
-	ut64 offset = r_bin_file_get_buffer_offset (bf, section->paddr);
 	if (!bytes || r_buf_read_at (bf->buf, offset, bytes, section->size) != section->size) {
 		free (bytes);
 		return result;
