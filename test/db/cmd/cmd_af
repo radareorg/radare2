@@ -860,6 +860,27 @@ arg int count @ ecx
 EOF
 RUN
 
+NAME=afc drops the var comments and register hints of the args it drops
+FILE=malloc://64
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx 5589e5518b4508c9c3
+af
+afc thiscall
+Ct.@3
+ah*
+?e --
+afc cdecl
+Ct.@3
+ah*
+EOF
+EXPECT=<<EOF
+arg1
+'@0x3'ahR ecx is arg0
+--
+EOF
+RUN
+
 NAME=function naming
 FILE=malloc://512
 CMDS=<<EOF

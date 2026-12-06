@@ -1451,6 +1451,62 @@ static bool cc_passes_arg_in(RAnal *anal, const char *cc, const char *regname) {
 		|| (error && r_anal_cc_location_uses (anal, error, regname));
 }
 
+static bool same_reg(RRegItem *a, RRegItem *b) {
+	return a && b && a->type == b->type && a->offset < b->offset + b->size && b->offset < a->offset + a->size;
+}
+
+// the reguse hint without the "<reg> is <roles>" clauses of reg, empty when nothing is left
+static char *reguse_without(RAnal *anal, const char *reguse, RRegItem *reg) {
+	RStrBuf *sb = r_strbuf_new ("");
+	RList *clauses = r_str_split_duplist (reguse, "; ", false);
+	RListIter *iter;
+	char *clause;
+	r_list_foreach (clauses, iter, clause) {
+		const char *is = strstr (clause, " is ");
+		char *name = is? r_str_ndup (clause, is - clause): NULL;
+		RRegItem *ri = name? r_reg_get (anal->reg, name, -1): NULL;
+		if (!same_reg (ri, reg)) {
+			if (r_strbuf_length (sb) > 0) {
+				r_strbuf_append (sb, "; ");
+			}
+			r_strbuf_append (sb, clause);
+		}
+		r_unref (ri);
+		free (name);
+	}
+	r_list_free (clauses);
+	return r_strbuf_drain (sb);
+}
+
+// the recovery tagged the accesses of an arg: drop its var type comment and its register use hint
+static void clear_reg_arg_annotations(RAnal *anal, RAnalVar *var) {
+	RRegItem *reg = r_reg_get (anal->reg, var->regname, -1);
+	RAnalVarAccess *acc;
+	R_VEC_FOREACH (&var->accesses, acc) {
+		const ut64 addr = var->fcn->addr + acc->offset;
+		const char *vartype = r_meta_get_string (anal, R_META_TYPE_VARTYPE, addr);
+		if (vartype && !strcmp (vartype, var->name)) {
+			r_meta_del (anal, R_META_TYPE_VARTYPE, addr, 1);
+		}
+		const RVecAnalAddrHintRecord *records = reg? r_anal_addr_hints_at (anal, addr): NULL;
+		char *reguse = NULL;
+		const RAnalAddrHintRecord *record;
+		if (records) {
+			R_VEC_FOREACH (records, record) {
+				if (record->type == R_ANAL_ADDR_HINT_TYPE_REGUSE && record->reguse) {
+					reguse = reguse_without (anal, record->reguse, reg);
+					break;
+				}
+			}
+		}
+		if (reguse) {
+			r_anal_hint_set_reguse (anal, addr, reguse);
+			free (reguse);
+		}
+	}
+	r_unref (reg);
+}
+
 // the convention only moves the register arguments: drop the ones it no longer passes and recover the new ones
 static void refresh_reg_args(RCore *core, RAnalFunction *fcn) {
 	size_t i = RVecAnalVarPtr_length (&fcn->vars);
@@ -1458,6 +1514,7 @@ static void refresh_reg_args(RCore *core, RAnalFunction *fcn) {
 		RAnalVar *var = *RVecAnalVarPtr_at (&fcn->vars, --i);
 		if (var->isarg && var->kind == R_ANAL_VAR_KIND_REG && var->regname
 				&& !cc_passes_arg_in (core->anal, fcn->callconv, var->regname)) {
+			clear_reg_arg_annotations (core->anal, var);
 			r_anal_var_delete (core->anal, var);
 		}
 	}
