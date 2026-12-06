@@ -114,18 +114,22 @@ static bool v810_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	case V810_DIVU:
 		op->type = R_ANAL_OP_TYPE_DIV;
 		if (mask & R_ARCH_OP_MASK_ESIL) {
-			const ut8 r1 = REG1 (word1), r2 = REG2 (word1);
+			const ut8 divisor = REG1 (word1);
+			const ut8 dst = REG2 (word1);
 			const bool is_signed = opcode == V810_DIV;
 			// Division sets the ESIL trap itself. Only commit results for a nonzero divisor.
-			r_strbuf_appendf (&op->esil, is_signed? "32,r%u,~,32,r%u,~,~/": "r%u,r%u,/", r1, r2);
-			r_strbuf_appendf (&op->esil, ",r%u,?{,", r1);
+			r_strbuf_appendf (&op->esil, is_signed? "32,r%u,~,32,r%u,~,~/": "r%u,r%u,/", divisor, dst);
+			r_strbuf_appendf (&op->esil, ",r%u,?{", divisor);
 			if (is_signed) {
-				r_strbuf_appendf (&op->esil, "DUP,0x80000000,^,!,ov,:=,"
-					"32,r%u,~,32,r%u,~,~%%", r1, r2);
+				r_strbuf_append (&op->esil, ",DUP,0x80000000,^,!,ov,:=");
 			} else {
-				r_strbuf_appendf (&op->esil, "0,ov,:=,r%u,r%u,%%", r1, r2);
+				clear_flags (op, V810_FLAG_OV);
 			}
-			r_strbuf_appendf (&op->esil, ",r30,:=,r%u,=", r2);
+			if (dst != 30) {
+				r_strbuf_appendf (&op->esil, is_signed? ",32,r%u,~,32,r%u,~,~%%": ",r%u,r%u,%%", divisor, dst);
+				r_strbuf_append (&op->esil, ",r30,:=");
+			}
+			r_strbuf_appendf (&op->esil, ",r%u,=", dst);
 			update_flags (op, V810_FLAG_S | V810_FLAG_Z);
 			r_strbuf_append (&op->esil, ",}{,POP,}");
 		}
@@ -158,12 +162,16 @@ static bool v810_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	case V810_MULU:
 		op->type = R_ANAL_OP_TYPE_MUL;
 		if (mask & R_ARCH_OP_MASK_ESIL) {
-			const ut8 r1 = REG1 (word1), r2 = REG2 (word1);
+			const ut8 src = REG1 (word1);
+			const ut8 dst = REG2 (word1);
 			const bool is_signed = opcode == V810_MUL;
-			r_strbuf_appendf (&op->esil, is_signed? "32,r%u,~,32,r%u,~,*": "r%u,r%u,*", r1, r2);
+			r_strbuf_appendf (&op->esil, is_signed? "32,r%u,~,32,r%u,~,*": "r%u,r%u,*", src, dst);
 			// Overflow if extending the low word changes the product.
-			r_strbuf_appendf (&op->esil, ",DUP,DUP,%s,^,!,!,ov,:=,DUP,32,SWAP,>>,r30,:=,r%u,=",
-				is_signed? "32,SWAP,~": "0xffffffff,&", r2);
+			r_strbuf_appendf (&op->esil, ",DUP,DUP,%s,^,!,!,ov,:=", is_signed? "32,SWAP,~": "0xffffffff,&");
+			if (dst != 30) {
+				r_strbuf_append (&op->esil, ",DUP,32,SWAP,>>,r30,:=");
+			}
+			r_strbuf_appendf (&op->esil, ",r%u,=", dst);
 			update_flags (op, V810_FLAG_S | V810_FLAG_Z);
 		}
 		break;

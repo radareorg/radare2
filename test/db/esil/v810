@@ -1,8 +1,7 @@
 NAME=V810 SUB and CMP set borrow and signed overflow
-FILE=malloc://64
+FILE=hex://41084108410c410c5f4c
 ARGS=-a v810 -b 32
 CMDS=<<EOF
-wx 41084108410c410c5f4c
 aeip
 aer r1=0x80000000
 aer r2=0
@@ -41,10 +40,9 @@ EOF
 RUN
 
 NAME=V810 MUL and MULU set both result words and handle r30 aliasing
-FILE=malloc://64
+FILE=hex://5e20c12341284120
 ARGS=-a v810 -b 32
 CMDS=<<EOF
-wx 5e20c12341284120
 aeip
 aer psw=0xc
 aer r30=0xffffffff
@@ -86,11 +84,10 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=V810 DIV and DIVU set quotient and remainder and handle r30 aliasing
-FILE=malloc://64
+NAME=V810 DIV and DIVU results, r30 aliasing and zero traps
+FILE=hex://5e24c127412c4124412c
 ARGS=-a v810 -b 32
 CMDS=<<EOF
-wx 5e24c127412c
 aeip
 aer psw=0xc
 aer r30=2
@@ -110,6 +107,21 @@ aes
 aer r2
 aer r30
 aer psw
+aer r1=0
+aer psw=0xf
+aer ae=1
+aer np=1
+aes
+ae*
+aer r2
+aer r30
+aer psw
+aer pc=8
+aes
+ae*
+aer r2
+aer r30
+aer psw
 EOF
 EXPECT=<<EOF
 0xfffffffd
@@ -120,50 +132,23 @@ EXPECT=<<EOF
 0x55555552
 0x00000002
 0x00000008
-EOF
-RUN
-
-NAME=V810 division by zero traps and preserves operands and flags
-FILE=malloc://64
-ARGS=-a v810 -b 32
-CMDS=<<EOF
-wx 4124412c
-aeip
-aer r1=0
-aer r2=5
-aer r30=0x77
-aer psw=0xa00f
-aes
-ae*
-aer r2
-aer r30
-aer psw
-aer pc=2
-aes
-ae*
-aer r2
-aer r30
-aer psw
-EOF
-EXPECT=<<EOF
 trap: 3
 trap-code: 0
-0x00000005
-0x00000077
+0x55555552
+0x00000002
 0x0000a00f
 trap: 3
 trap-code: 0
-0x00000005
-0x00000077
+0x55555552
+0x00000002
 0x0000a00f
 EOF
 RUN
 
 NAME=V810 shifts use five bits of the count and set carry from the outgoing bit
-FILE=malloc://64
+FILE=hex://4110415042144254411c445c
 ARGS=-a v810 -b 32
 CMDS=<<EOF
-wx 4110415042144154411c445c
 aeip
 aer r1=33
 aer r2=0x80000001
@@ -179,7 +164,7 @@ aer r2=32
 aes
 aer r2
 aer psw
-aer r2=2
+aer r2=3
 aes
 aer r2
 aer psw
@@ -200,8 +185,8 @@ EXPECT=<<EOF
 0x00000009
 0x00000020
 0x00000000
-0x00000001
 0x00000000
+0x00000009
 0xffffffff
 0x00000002
 0xff000000
