@@ -1,0 +1,60 @@
+NAME=pa bpf.mr accepts boundary immediates, offsets and shifts
+FILE=malloc://512
+ARGS=-a bpf.mr -e asm.cpu=ebpf
+CMDS=<<EOF
+e log.level=1
+pa mov r1, 0xffffffff
+pa mov r1, -2147483648
+pa stxw [r1+0x7fff],r2
+pa xaddw [r1-0x8000],r2
+pa ja +0x7fff
+pa lsh r1, 31
+pa lsh64 r1, 63
+EOF
+EXPECT=<<EOF
+b4010000ffffffff
+b401000000000080
+6321ff7f00000000
+c321008000000000
+0500ff7f00000000
+640100001f000000
+670100003f000000
+EOF
+RUN
+
+NAME=pa bpf.mr rejects out of range immediates, offsets and shifts
+FILE=malloc://512
+ARGS=-a bpf.mr -e asm.cpu=ebpf
+CMDS=<<EOF
+e log.level=1
+pa add r1, 0x123456789
+pa add64 r1, 0x123456789
+pa call 0x123456789
+pa mov r1, -2147483649
+pa ldxw r1,[r2+0x12345]
+pa stxw [r1+0x8000],r2
+pa xaddw [r1-0x8001],r2
+pa jeq r1,r2,+0x12345
+pa jeq r1,5,+0x12345
+pa ja +0x12345
+pa lsh r1, 32
+pa lsh64 r1, 64
+pa rsh r1, -1
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'add r1, 0x123456789' at line 1
+ERROR: Cannot assemble 'add64 r1, 0x123456789' at line 1
+ERROR: Cannot assemble 'call 0x123456789' at line 1
+ERROR: Cannot assemble 'mov r1, -2147483649' at line 1
+ERROR: Cannot assemble 'ldxw r1,[r2+0x12345]' at line 1
+ERROR: Cannot assemble 'stxw [r1+0x8000],r2' at line 1
+ERROR: Cannot assemble 'xaddw [r1-0x8001],r2' at line 1
+ERROR: Cannot assemble 'jeq r1,r2,+0x12345' at line 1
+ERROR: Cannot assemble 'jeq r1,5,+0x12345' at line 1
+ERROR: Cannot assemble 'ja +0x12345' at line 1
+ERROR: Cannot assemble 'lsh r1, 32' at line 1
+ERROR: Cannot assemble 'lsh64 r1, 64' at line 1
+ERROR: Cannot assemble 'rsh r1, -1' at line 1
+EOF
+RUN
