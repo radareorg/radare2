@@ -1,0 +1,147 @@
+NAME=stm8 jreq taken
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx 2705
+aer cc=2
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000007
+EOF
+RUN
+
+NAME=stm8 jreq not taken
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx 2705
+aer cc=0
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000002
+EOF
+RUN
+
+NAME=stm8 jrslt follows N xor V
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx 2f05
+aer cc=0x04
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000007
+EOF
+RUN
+
+NAME=stm8 jrsge when N equals V
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx 2e05
+aer cc=0x84
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000007
+EOF
+RUN
+
+NAME=stm8 jrugt needs C and Z clear
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx 2205
+aer cc=1
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000002
+EOF
+RUN
+
+NAME=stm8 call and ret
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx cd0010
+wx 81 @0x10
+aer sp=0x1ff
+aes
+ar pc
+ar sp
+p8 2 @0x1fe
+aes
+ar pc
+ar sp
+EOF
+EXPECT=<<EOF
+0x00000010
+0x000001fd
+0003
+0x00000003
+0x000001ff
+EOF
+RUN
+
+NAME=stm8 push a and pop cc
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx 888a
+aer a=0x5a
+aer sp=0x1ff
+aes
+ar sp
+p8 1 @0x1ff
+EOF
+EXPECT=<<EOF
+0x000001fe
+5a
+EOF
+RUN
+
+NAME=stm8 pushw x popw y
+FILE=malloc://0x400
+ARGS=-w -a stm8 -b 8
+CMDS=<<EOF
+aei
+aeim
+wx 899085
+aer x=0x1234
+aer sp=0x1ff
+aes
+p8 2 @0x1fe
+aes
+ar y
+ar sp
+EOF
+EXPECT=<<EOF
+1234
+0x00001234
+0x000001ff
+EOF
+RUN
+
