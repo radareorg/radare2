@@ -711,6 +711,9 @@ static int assemble_bchg(char tokens[][256], int num_tokens, ut8 *buf, int size,
 	int imm_val = 0;
 	if (parse_immediate_token (tokens[1], &imm_val)) {
 		// Immediate bit number form: only valid with memory EAs
+		if (imm_val < 0 || imm_val > 255) {
+			return 0; // the bit number is one byte
+		}
 		EA ea;
 		if (!parse_ea (tokens[2], &ea)) {
 			return 0;

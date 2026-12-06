@@ -1,0 +1,31 @@
+NAME=pa m68k bchg takes a one byte bit number
+FILE=malloc://512
+ARGS=-a m68k
+CMDS=<<EOF
+e log.level=0
+"pa bchg #7,(a0)"
+"pa bchg #255,(a0)"
+"pa bchg.b 0x18, 0x1234.w"
+EOF
+EXPECT=<<EOF
+08500007
+085000ff
+087800181234
+EOF
+RUN
+
+NAME=pa m68k bchg rejects a bit number that does not fit a byte
+FILE=malloc://512
+ARGS=-a m68k
+CMDS=<<EOF
+e log.level=0
+"pa bchg #256,(a0)"
+?e -
+"pa bchg #-1,(a0)"
+?e -
+EOF
+EXPECT=<<EOF
+-
+-
+EOF
+RUN
