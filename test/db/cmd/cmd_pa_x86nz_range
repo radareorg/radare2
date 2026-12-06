@@ -1,0 +1,56 @@
+NAME=pa x86.nz accepts boundary call, push, test and displacement operands
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e log.level=1
+pa call 0x7fffffff
+pa push 0x12345678
+pa push -0x80000000
+pa test al, 255
+pa test al, -128
+pa lea rax, [rbx+0x7fffffff]
+pa lea rax, [rbx-0x80000000]
+EOF
+EXPECT=<<EOF
+e8faffff7f
+6878563412
+6800000080
+f6c0ff
+f6c080
+488d83ffffff7f
+488d8300000080
+EOF
+RUN
+
+NAME=pa x86.nz rejects out of range call, push, test and displacement operands
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e log.level=1
+pa call 0x123456789
+pa call 0x80000005
+pa push 0x123456789
+pa push -0x80000001
+pa test al, 256
+pa test ax, 0x10000
+pa test byte [rax], 256
+pa lea rax, [rbx+0x123456789]
+pa lea rax, [rbx-0x80000001]
+pa mov rax, [rbx+0x123456789]
+pa mov [rbx+0x123456789], al
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'call 0x123456789' at line 1
+ERROR: Cannot assemble 'call 0x80000005' at line 1
+ERROR: Cannot assemble 'push 0x123456789' at line 1
+ERROR: Cannot assemble 'push -0x80000001' at line 1
+ERROR: Cannot assemble 'test al, 256' at line 1
+ERROR: Cannot assemble 'test ax, 0x10000' at line 1
+ERROR: Cannot assemble 'test byte [rax], 256' at line 1
+ERROR: Cannot assemble 'lea rax, [rbx+0x123456789]' at line 1
+ERROR: Cannot assemble 'lea rax, [rbx-0x80000001]' at line 1
+ERROR: Cannot assemble 'mov rax, [rbx+0x123456789]' at line 1
+ERROR: Cannot assemble 'mov [rbx+0x123456789], al' at line 1
+EOF
+RUN

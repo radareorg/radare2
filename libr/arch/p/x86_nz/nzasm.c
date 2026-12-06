@@ -1652,6 +1652,11 @@ static int opcall(RArchSession *a, ut8 *data, const Opcode *op) {
 		}
 	} else {
 		ut64 instr_offset = op->addr;
+		// like jmp: the displacement is a rel32
+		const st64 rel = (st64)(op->operands[0].immediate * op->operands[0].sign) - (st64)(instr_offset + 5);
+		if (a->config->bits == 64 && (rel > ST32_MAX || rel < ST32_MIN)) {
+			return -1;
+		}
 		data[l++] = 0xe8;
 		immediate = op->operands[0].immediate * op->operands[0].sign;
 		immediate -= instr_offset + 5;
@@ -2929,6 +2934,10 @@ static int encode_mem(ut8 *data, int reg, const Operand *mem, ut8 *rex) {
 		return -1;
 	}
 	st64 disp = (st64)mem->offset * mem->offset_sign;
+	// disp32 is the widest displacement, a 32-bit absolute address may use all 32 bits
+	if (disp > (st64)UT32_MAX || disp < ST32_MIN) {
+		return -1;
+	}
 	if (index == X86R_RIP || (index == X86R_ESP && !index_ext)) {
 		return -1;
 	}
@@ -4171,6 +4180,11 @@ static int oppush(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (immediate_out_of_range (a->config->bits, op->operands[0].immediate)) {
 			return -1;
 		}
+		// push imm32 is sign extended to 64 bits
+		const st64 wide = (st64)(op->operands[0].immediate * op->operands[0].sign);
+		if (a->config->bits == 64 && (wide > (st64)UT32_MAX || wide < ST32_MIN)) {
+			return -1;
+		}
 		immediate = op->operands[0].immediate * op->operands[0].sign;
 		if (immediate >= 128 || immediate < -128) {
 			data[l++] = 0x68;
@@ -4429,9 +4443,10 @@ static int optest_imm(int bits, ut8 *data, const Opcode *op) {
 	if ((rm->type & OT_MEMORY) && rm->dest_size) {
 		size = rm->dest_size & ALL_SIZE;
 	}
-	// byte, word and dword immediates are truncated, like mov
 	const st64 imm = (st64)op->operands[1].immediate * op->operands[1].sign;
-	if (op->operands_count != 2 || (size == OT_DWORD && (imm < -(st64)UT32_MAX || imm > UT32_MAX))
+	if (op->operands_count != 2
+			|| (size == OT_BYTE && (imm < ST8_MIN || imm > UT8_MAX))
+			|| (size == OT_WORD && (imm < ST16_MIN || imm > UT16_MAX)) || (size == OT_DWORD && (imm < -(st64)UT32_MAX || imm > UT32_MAX))
 			|| (size == OT_QWORD && (imm < ST32_MIN || imm > ST32_MAX))) {
 		return -1;
 	}
