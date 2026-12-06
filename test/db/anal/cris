@@ -54,3 +54,41 @@ EXPECT=<<EOF
 and.b [r9+0xffffffff804c409a], r2, r4
 EOF
 RUN
+
+NAME=cris disassembly switches between v32 opcodes and v10 prefixes
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=cris
+e asm.cpu=v32
+wx 03012598
+pi 1
+e asm.cpu=v10
+pi 1
+e asm.cpu=v32
+pi 1
+EOF
+EXPECT=<<EOF
+addoq 3,r0, acr
+adds.b [r0+3], r9, r5
+addoq 3,r0, acr
+EOF
+RUN
+
+NAME=cris recognizes push only with the matching BDAP displacement
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=cris
+e asm.cpu=v10
+wx fce1ee0f
+pi 1
+wx fde1ee0f
+pi 1
+wx fce1ee0f
+pi 1
+EOF
+EXPECT=<<EOF
+push r0
+move.d r0, [sp=sp-3]
+push r0
+EOF
+RUN
