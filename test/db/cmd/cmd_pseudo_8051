@@ -1,0 +1,13 @@
+NAME=8051 pseudo subb and carry rotations
+FILE=malloc://64
+ARGS=-a 8051 -e asm.pseudo=true
+CMDS=<<EOF
+wx 983313
+pi 3
+EOF
+EXPECT=<<EOF
+a -= r0 + c
+a = (a << 1) | c
+a = (a >> 1) | (c << 7)
+EOF
+RUN
