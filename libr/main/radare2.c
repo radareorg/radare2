@@ -848,6 +848,7 @@ typedef struct {
 	RThread *th_ana;
 	RList *cmds;
 	RList *evals;
+	RList *pending; // -e options of keys not registered yet
 	RList *files;
 	RList *prefiles;
 	bool show_version;
@@ -875,6 +876,7 @@ static void mainr2_init(RMainRadare2 *mr) {
 	mr->perms = R_PERM_RX;
 	mr->cmds = r_list_newf (free);
 	mr->evals = r_list_newf (free);
+	mr->pending = r_list_newf (free);
 	mr->files = r_list_newf (free);
 	mr->prefiles = r_list_newf (free);
 }
@@ -882,6 +884,7 @@ static void mainr2_init(RMainRadare2 *mr) {
 static void mainr2_fini(RMainRadare2 *mr) {
 	r_list_free (mr->cmds);
 	r_list_free (mr->evals);
+	r_list_free (mr->pending);
 	r_list_free (mr->files);
 	r_list_free (mr->prefiles);
 	free (mr->patchfile);
@@ -937,6 +940,47 @@ static int main_radare2_repl(int argc, const char **argv) {
 
 R_API int r_main_radare2(int argc, const char **argv) {
 	return main_radare2 (argc, argv, true);
+}
+
+// same as the e command, but the key may not exist until a plugin registers it
+static RConfigNode *eval_option(RCore *r, const char *arg, bool report) {
+	const char *eq = strchr (arg, '=');
+	char *key = r_str_ndup (arg, eq - arg);
+	r_str_trim (key);
+	RConfigNode *node = r_config_node_get (r->config, key);
+	if (node) {
+		char *res = r_config_eval (r->config, arg, false, NULL);
+		r_cons_print (r->cons, res);
+		free (res);
+	} else if (report && *key) {
+		R_LOG_ERROR ("variable '%s' not found", key);
+	}
+	free (key);
+	return node;
+}
+
+static void eval_list(RCore *r, RList *evals) {
+	RListIter *iter;
+	const char *arg;
+	r_list_foreach (evals, iter, arg) {
+		eval_option (r, arg, false);
+	}
+}
+
+static void eval_pending(RCore *r, RMainRadare2 *mr, bool report) {
+	RListIter *iter, *tmp;
+	const char *arg;
+	r_list_foreach_safe (mr->pending, iter, tmp, arg) {
+		if (eval_option (r, arg, report)) {
+			if (!strstr (arg, "=?")) { // queries run once
+				r_list_append (mr->evals, strdup (arg));
+			}
+			r_list_delete (mr->pending, iter);
+		}
+	}
+	if (report) {
+		r_list_purge (mr->pending);
+	}
 }
 
 static int main_radare2(int argc, const char **argv, bool standalone) {
@@ -1166,11 +1210,8 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 					r_core_cmd0 (r, "eq");
 				} else {
 					if (strchr (opt.arg, '=')) {
-						// TODO: i think r_config_eval must disapear
-						char *res = r_config_eval (r->config, opt.arg, false, NULL);
-						r_cons_print (r->cons, res);
-						free (res);
-						r_list_append (mr.evals, (void *)strdup (opt.arg));
+						r_list_append (mr.pending, strdup (opt.arg));
+						eval_pending (r, &mr, false);
 					} else {
 						R_LOG_ERROR ("Needed -e key=value");
 					}
@@ -1382,6 +1423,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 	}
 
 	if (mr.do_list_core_plugins) { // "-LL"
+		eval_pending (r, &mr, true);
 		r_core_cmd0 (r, mr.json? "Lcj": "Lc");
 		r_cons_flush (r->cons);
 		mainr2_fini (&mr);
@@ -1392,6 +1434,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 			r_core_loadlibs (r, R_LIB_LOAD_ALL, NULL);
 		}
 		run_commands (r, NULL, mr.prefiles, false, mr.do_analysis);
+		eval_pending (r, &mr, true);
 		run_commands (r, mr.cmds, mr.files, mr.quiet, mr.do_analysis);
 		if (mr.quiet_leak) {
 			if (standalone) {
@@ -1483,6 +1526,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 	ret = run_commands (r, NULL, mr.prefiles, false, mr.do_analysis);
 	r_list_free (mr.prefiles);
 	mr.prefiles = NULL;
+	eval_pending (r, &mr, false);
 
 	r_bin_force_plugin (r->bin, mr.forcebin);
 
@@ -1527,14 +1571,12 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 	} else {
 		r_config_set_b (r->config, "scr.utf8", false);
 	}
+	eval_pending (r, &mr, false);
 	// open the project after the rc files so prj.sandbox and dir.projects are honored
 	if (mr.project_name) {
-		RListIter *iter;
-		char *cmdn;
-		r_list_foreach (mr.evals, iter, cmdn) {
-			free (r_config_eval (r->config, cmdn, false, NULL));
-		}
+		eval_list (r, mr.evals);
 		if (!r_core_project_open (r, mr.project_name)) {
+			eval_pending (r, &mr, true);
 			R_LOG_ERROR ("Cannot find project");
 			mainr2_fini (&mr);
 			return 1;
@@ -1955,6 +1997,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 			mr.pfile = mr.file;
 		}
 		if (!mr.fh) {
+			eval_pending (r, &mr, true);
 			if (R_STR_ISNOTEMPTY (mr.pfile)) {
 				r_cons_flush (r->cons);
 				if (mr.perms & R_PERM_W) {
@@ -1984,14 +2027,8 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 		if (mr.mapaddr) {
 			r_core_seek (r, mr.mapaddr, true);
 		}
-		RListIter *iter;
-		char *cmdn;
-		r_list_foreach (mr.evals, iter, cmdn) {
-			char *res = r_config_eval (r->config, cmdn, false, NULL);
-			r_cons_print (r->cons, res);
-			free (res);
-			r_cons_flush (r->cons);
-		}
+		eval_list (r, mr.evals);
+		eval_pending (r, &mr, false);
 		if (mr.asmbits) {
 			r_config_set (r->config, "asm.bits", mr.asmbits);
 		}
@@ -2056,12 +2093,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 
 		r_core_seek (r, r->addr, true); // read current block
 
-		r_list_foreach (mr.evals, iter, cmdn) {
-			char *res = r_config_eval (r->config, cmdn, false, NULL);
-			r_cons_print (r->cons, res);
-			free (res);
-			r_cons_flush (r->cons);
-		}
+		eval_list (r, mr.evals);
 
 		// no flagspace selected by default the beginning
 		r_flag_space_set (r->flags, NULL);
@@ -2099,6 +2131,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 		}
 		free (global_rc);
 	}
+	eval_pending (r, &mr, true);
 
 	// only analyze if file contains entrypoint
 	{

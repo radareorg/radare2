@@ -138,6 +138,7 @@ positive rules see [MUST.md](MUST.md).
   (~30 hits). (#21632, #20333, #24284)
 - **Don't use `strtok` or `strtok_r`.** They are non-portable and mutate their
   input. (#19022, #19358, #25377)
+- **Don't use `strrchr`.** Use `r_str_rchr` for portability.
 - **Don't use `sscanf` scansets, the GNU-only `%*s`, or `PFMT64x` inside
   scanf formats.** Use `r_str_scanf`. (#22562)
 - **Don't use `strndup`, `strcasecmp`, `bzero`, `mkstemp`, `getenv ("EDITOR")`

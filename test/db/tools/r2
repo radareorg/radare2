@@ -428,3 +428,114 @@ EXPECT=<<EOF
 notfound
 EOF
 RUN
+
+NAME=radare2 -e reports an unknown key once
+FILE=--
+CMDS=!radare2 -N -q -e no.such.key=1 -c '?e ok' malloc://64
+EXPECT=<<EOF
+ok
+EOF
+EXPECT_ERR=<<EOF
+ERROR: variable 'no.such.key' not found
+EOF
+RUN
+
+NAME=radare2 -e reports an unknown key once without a file
+FILE=--
+CMDS=!radare2 -NN -q -e no.such.key=1 -c '?e ok' --
+EXPECT=<<EOF
+ok
+EOF
+EXPECT_ERR=<<EOF
+ERROR: variable 'no.such.key' not found
+EOF
+RUN
+
+NAME=radare2 -e reports an unknown key once with -p
+FILE=--
+ENV=R2_RCFILE=scripts/prjrc/radare2rc;HOME=scripts/no-nl-at-eof.r2;USERPROFILE=scripts/no-nl-at-eof.r2
+CMDS=!radare2 -q -e no.such.key=1 -p sandboxed -c '?e ok' malloc://512 2>&1 | grep -c no.such.key
+EXPECT=<<EOF
+1
+EOF
+RUN
+
+NAME=radare2 -LL -e reports an unknown key once
+FILE=--
+CMDS=!radare2 -LL -e no.such.key=1 > /dev/null
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: variable 'no.such.key' not found
+EOF
+RUN
+
+NAME=radare2 -e sets a core key before the -I scripts run
+FILE=--
+CMDS=!radare2 -N -q -e asm.bits=32 -I scripts/eval_bits.r2 -c 'e asm.bits=64' malloc://64
+EXPECT=<<EOF
+32
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=radare2 -p -e prints the help of a key once
+FILE=--
+ENV=R2_RCFILE=scripts/prjrc/radare2rc;HOME=scripts/no-nl-at-eof.r2;USERPROFILE=scripts/no-nl-at-eof.r2
+CMDS=!radare2 -q -e 'asm.comments=?' -p sandboxed -c '?e ok' malloc://512 2>/dev/null | grep -c '^show comments'
+EXPECT=<<EOF
+1
+EOF
+RUN
+
+NAME=radare2 -e reports an unknown key when the file does not open
+FILE=--
+CMDS=!radare2 -NNq -e no.such.key=1 scripts/no/such/file
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: variable 'no.such.key' not found
+ERROR: Cannot open 'scripts/no/such/file'
+EOF
+RUN
+
+NAME=radare2 -e reports an unknown key when the project does not open
+FILE=--
+ENV=HOME=scripts/no-nl-at-eof.r2;USERPROFILE=scripts/no-nl-at-eof.r2
+CMDS=!radare2 -NNq -e no.such.key=1 -p no_such_project_zz 2>&1 | grep -c no.such.key
+EXPECT=<<EOF
+1
+EOF
+RUN
+
+NAME=radare2 -e reports each unknown key once and applies the rest
+FILE=--
+CMDS=!radare2 -NN -q -e no.such.key=1 -e asm.bits=16 -e other.key=2 -c 'e asm.bits' malloc://64
+EXPECT=<<EOF
+16
+EOF
+EXPECT_ERR=<<EOF
+ERROR: variable 'no.such.key' not found
+ERROR: variable 'other.key' not found
+EOF
+RUN
+
+NAME=radare2 -e prints the help of a key once and keeps its value
+FILE=--
+CMDS=!radare2 -q -e 'asm.comments=?' -c 'e asm.comments' malloc://512
+EXPECT=<<EOF
+show comments in disassembly view (see 'e asm.cmt.')
+true
+EOF
+RUN
+
+NAME=radare2 -e lists the values of a key once
+FILE=--
+CMDS=!radare2 -a x86 -q -e 'asm.syntax=?' -c 'e asm.syntax' malloc://512
+EXPECT=<<EOF
+att
+intel
+masm
+jz
+regnum
+intel
+EOF
+RUN
