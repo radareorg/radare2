@@ -6792,11 +6792,28 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 				}
 				break;
 			case TYPE_SHFT:
-				reg = getreg (ao->a[2]);
-				if (reg == -1 || reg > 14) {
+				if (!ao->a[2] || ao->a[3]) {
 					return 0;
 				}
-				ao->o |= reg << 16;
+				reg = getreg (ao->a[2]);
+				if (reg == -1) {
+					const ut32 shift_type = (ao->o >> 29) & 3;
+					ut32 imm;
+					if (!get_unsigned_immediate (ao->a[2], 32, &imm) || (!imm && shift_type == ARM_SHIFT_ROR)) {
+						return 0;
+					}
+					const ut32 encoded = arm_immshift (shift_type, imm);
+					if (encoded == UT32_MAX) {
+						return 0;
+					}
+					ao->o &= ~(1U << 28); // clear the register-shift bit
+					ao->o |= encoded;
+				} else {
+					if (reg > 14) {
+						return 0;
+					}
+					ao->o |= reg << 16;
+				}
 
 				reg = getreg (ao->a[0]);
 				if (reg == -1 || reg > 14) {

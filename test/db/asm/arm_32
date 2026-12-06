@@ -7,8 +7,8 @@ a "andeq r0, r0, 1" 01000002
 a "andeq r3, r5, -2147483648" 02310502
 a "andne r3, r3, r2" 02300310
 a "andne ip, ip, r7" 07c00c10
-aB "asreq r0, ip, 31" cc0fa001
-aB "asrne r0, r4, 31" c40fa011
+a "asreq r0, ip, 31" cc0fa001
+a "asrne r0, r4, 31" c40fa011
 a "beq 8" 0000000a
 a "biceq r3, r3, 7" 0730c303
 a "blne 0x1900" 3e06001b
@@ -34,9 +34,9 @@ a "ldrne r2, [r3, ip]" 0c209317
 a "ldreq r0, [fp, -180]" b4001b05
 a "ldrheq r0, [r3, r0]" b0009301
 a "ldrex r0, [r3]" 9f0f93e1
-aB "lslne r1, r1, 2" 0111a011
-aB "lsreq r0, r0, 16" 2008a001
-aB "lsrne r0, r0, 9" a004a011
+a "lslne r1, r1, 2" 0111a011
+a "lsreq r0, r0, 16" 2008a001
+a "lsrne r0, r0, 9" a004a011
 a "mlaeq r7, r5, r7, r0" 95072700
 a "mlane r3, r1, r3, r2" 91232310
 ad "mla lr, sp, ip, fp" 9dbc2ee0
@@ -251,8 +251,8 @@ d "blne 0x1900" 8374211b 0xff7a46ec
 a "addeq r1, r1, r2, lsl 2" 02118100
 a "addne r1, r1, r0, lsl 2" 00118110
 a "andeq r3, r5, 0x80000000" 02310502
-aB "asreq r0, ip, 0x1f" cc0fa001
-aB "asrne r0, r4, 0x1f" c40fa011
+a "asreq r0, ip, 0x1f" cc0fa001
+a "asrne r0, r4, 0x1f" c40fa011
 a "bl 0x1900" 3e0600eb
 a "b 0x1900" 3e0600ea
 a "bxeq lr" 1eff2f01
@@ -262,7 +262,7 @@ a "eorne r0, r0, r3, lsr 24" 230c2010
 a "ldmdbeq r2, {r0, r1}" 03001209
 a "ldrdne r2, r3, [r3, ip]" dc208311
 a "ldreq r0, [fp, -0xb4]" b4001b05
-aB "lsreq r0, r0, 0x10" 2008a001
+a "lsreq r0, r0, 0x10" 2008a001
 a "movne r0, sb" 0900a011
 a "mvneq r0, 0x15" 1500e003
 a "mvneq r0, 0x80000000" 0201e003
@@ -314,6 +314,23 @@ a "lsr r0, r1, r3" 3103a0e1
 a "lsl r2, r8, r5" 1825a0e1
 a "asr r4, r5, r0" 5540a0e1
 a "ror r7, r6, r1" 7671a0e1
+a "lsl r0, r1, #0" 0100a0e1
+a "lsl r0, r1, #31" 810fa0e1
+a "lsr r0, r1, #32" 2100a0e1
+a "asr r0, r1, #32" 4100a0e1
+a "ror r0, r1, #1" e100a0e1
+a "ror r0, r1, #31" e10fa0e1
+a "lsl r0, r1, #32" -
+a "lsr r0, r1, #0" -
+a "asr r0, r1, #33" -
+a "ror r0, r1, #0" -
+a "ror r0, r1, #32" -
+a "lsl r0, r1, #0x100000000" -
+a "asr r0, r1, #-4294967295" -
+a "lsl r0, r1, #2junk" -
+a "lsl r0, r1" -
+a "lsl r0, r1, #2, r3" -
+a "ror r0, r1, r2, r3" -
 a "ldr r0, [r0]" 000090e5
 a "ldr r1, [r2]" 001092e5
 a "str r0, [r0]" 000080e5
