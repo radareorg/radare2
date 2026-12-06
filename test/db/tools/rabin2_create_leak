@@ -1,0 +1,16 @@
+NAME=rabin2 -C rejects a missing code part
+FILE=malloc://1
+CMDS=!!rabin2 -C elf out.bin 2>&1
+EXPECT=<<EOF
+ERROR: Invalid format for -C flag. Use 'format:code:data (in hexpairs)
+EOF
+RUN
+
+NAME=rabin2 -C rejects an unknown format
+FILE=malloc://1
+CMDS=!!rabin2 -C nofmt:90 out.bin 2>&1
+EXPECT=<<EOF
+WARN: Cannot find RBin plugin named 'nofmt'
+ERROR: Cannot create binary for this format 'nofmt'
+EOF
+RUN
