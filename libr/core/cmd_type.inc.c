@@ -1829,7 +1829,11 @@ static bool print_link_json_cb(void *p, const char *k, const char *v) {
 }
 
 static bool print_link_r_cb(void *p, const char *k, const char *v) {
-	r_cons_printf (((TypePrintCtx *)p)->cons, "tl %s = 0x%s\n", v, k + strlen ("link."));
+	if (r_str_is_r2safe (v)) {
+		r_cons_printf (((TypePrintCtx *)p)->cons, "tl %s = 0x%s\n", v, k + strlen ("link."));
+	} else {
+		R_LOG_ERROR ("Unsafe type link name skipped");
+	}
 	return true;
 }
 
