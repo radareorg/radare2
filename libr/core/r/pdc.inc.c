@@ -70,7 +70,7 @@ static RCmdResult pdc_router_callback(RCmdContext *ctx) {
 	RCore *core = ctx->user;
 	const char *rest = ctx->subcmd.a;
 	const char *configured = r_str_trim_head_ro (r_config_get (core->config, "cmd.pdc"));
-	if (R_STR_ISEMPTY (configured) || R_STR_CMP_ANY (configured, "pdc", "pd:c")) {
+	if (R_STR_ISEMPTY (configured) || R_STR_CMP_ANY (configured, "pdc", "pd:c") || r_cmd_handler_is_recursive ()) {
 		return (RCmdResult) { .status = r_core_cmdf (core, "pd:c%s", rest) != 0 };
 	}
 	if (!strcmp (rest, "jb")) {
@@ -78,11 +78,9 @@ static RCmdResult pdc_router_callback(RCmdContext *ctx) {
 	}
 	char *decompiler = strdup (configured);
 	RConfigHold *hc = r_config_hold_new (core->config);
-	r_config_hold (hc, "asm.addr.relto", "asm.addr.base", "cmd.pdc", NULL);
+	r_config_hold (hc, "asm.addr.relto", "asm.addr.base", NULL);
 	r_config_set (core->config, "asm.addr.relto", "");
 	r_config_set_i (core->config, "asm.addr.base", 16);
-	// a pdc reached from the configured command must land on pseudo, not back here
-	r_config_set (core->config, "cmd.pdc", "");
 	if (strstr (decompiler, "!*") || strstr (decompiler, "#!")) {
 		if (!strcmp (rest, "*")) {
 			rest = " -r2";

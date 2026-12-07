@@ -118,3 +118,43 @@ EXPECT=<<EOF
 0x100
 EOF
 RUN
+
+NAME=panels custom commands follow an active hex cursor
+FILE=malloc://128
+CMDS=<<EOF
+e scr.cols=120
+e scr.rows=24
+e scr.utf8=false
+e scr.demo=false
+e hex.cols=8
+"$capture=v @e:scr.interactive=true > $panel"
+<exc 16\n\te?v $$$c+0xabc00000\nZcllQQ
+$capture > /dev/null
+cat $panel~0xabc00002~?
+EOF
+EXPECT=<<EOF
+1
+EOF
+RUN
+
+NAME=panels click an address of zero to seek
+FILE=malloc://128
+CMDS=<<EOF
+e scr.cols=120
+e scr.rows=24
+e scr.utf8=false
+e scr.demo=false
+s 0x20
+"$capture=v @e:scr.interactive=true > $panel"
+"<e?e 0x00000000 field;?v $$+0xabc00000\nQ"
+v @e:scr.interactive=true > /dev/null
+"<\x1b[<0;7;4M\x1b[<0;7;4mQ"
+$capture > /dev/null
+cat $panel~0xabc00000~?
+cat $panel~0xabc00020~?
+EOF
+EXPECT=<<EOF
+1
+1
+EOF
+RUN

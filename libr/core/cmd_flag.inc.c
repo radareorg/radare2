@@ -1063,7 +1063,7 @@ static bool print_function_labels_cb(void *user, const ut64 addr, const void *v)
 }
 
 static void print_flag_color(RCore *core, RFlagItem *fi, bool rad) {
-	RFlagItemMeta *fim = r_flag_get_meta (core->flags, fi->id);
+	const RFlagItemMeta *fim = r_flag_get_meta (core->flags, fi->id);
 	if (!fim || !fim->color) {
 		return;
 	}
@@ -2125,7 +2125,7 @@ static int cmd_flag(void *data, const char *input) {
 			RFlagItem *fi;
 			RVecFlagItemPtr *list = r_flag_all_list (core->flags, false);
 			r_flag_item_vec_foreach (list, iter, fi) {
-				RFlagItemMeta *fim = r_flag_get_meta (core->flags, fi->id);
+				const RFlagItemMeta *fim = r_flag_get_meta (core->flags, fi->id);
 				if (fim && fim->color) {
 					char *fname = strdup (fi->name);
 					if (fname) {

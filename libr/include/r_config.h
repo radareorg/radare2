@@ -15,6 +15,7 @@ R_LIB_VERSION_HEADER(r_config);
 #define CN_STR   0x000008
 #define CN_RO    0x000010
 #define CN_RW    0x000020
+#define CN_SENSITIVE 0x000040
 
 #if LEFTOVER_FOR_MY_FUTURE_SELF
 // type != attrib
@@ -119,8 +120,14 @@ static inline bool r_config_node_is_bool(const RConfigNode *R_NONNULL node) {
 static inline bool r_config_node_is_int(RConfigNode *R_NONNULL node) {
 	return node->flags & CN_INT;
 }
-static inline bool r_config_node_is_ro(RConfigNode * R_NONNULL node) {
+static inline bool r_config_node_is_ro(const RConfigNode *R_NONNULL node) {
 	return node->flags & CN_RO;
+}
+static inline RConfigNode *r_config_node_set_sensitive(RConfigNode *R_NULLABLE node, bool sensitive) {
+	if (node) {
+		node->flags = sensitive? node->flags | CN_SENSITIVE: node->flags & ~CN_SENSITIVE;
+	}
+	return node;
 }
 static inline bool r_config_node_is_str(RConfigNode * R_NONNULL node) {
 	return node->flags & CN_STR;
