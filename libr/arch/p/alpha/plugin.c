@@ -87,7 +87,6 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 				op->type = R_ANAL_OP_TYPE_JMP;
 			} else if (opc == 0x34) { // bsr
 				op->type = R_ANAL_OP_TYPE_CALL;
-				op->fail = op->addr + 4;
 			} else {
 				op->type = R_ANAL_OP_TYPE_CJMP;
 				op->fail = op->addr + 4;
@@ -100,14 +99,12 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 				break;
 			case 1: // jsr
 				op->type = R_ANAL_OP_TYPE_RCALL;
-				op->fail = op->addr + 4;
 				break;
 			case 2: // ret
 				op->type = R_ANAL_OP_TYPE_RET;
 				break;
 			case 3: // jsr_coroutine
 				op->type = R_ANAL_OP_TYPE_RCALL;
-				op->fail = op->addr + 4;
 				break;
 			}
 		} else if (opc == 0x00) { // call_pal

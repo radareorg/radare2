@@ -11,25 +11,21 @@ ao 1 @ 0x1000~^type:
 ao 1 @ 0x1000~^jump:
 ao 1 @ 0x1010~^type:
 ao 1 @ 0x1010~^jump:
-ao 1 @ 0x1010~^fail:
 ao 1 @ 0x1020~^type:
 ao 1 @ 0x1020~^jump:
 ao 1 @ 0x1020~^fail:
 ao 1 @ 0x1030~^type:
 ao 1 @ 0x1040~^type:
-ao 1 @ 0x1040~^fail:
 EOF
 EXPECT=<<EOF
 type: jmp
 jump: 0x00001014
 type: call
 jump: 0x00001024
-fail: 0x00001014
 type: cjmp
 jump: 0x00001034
 fail: 0x00001024
 type: ret
 type: rcall
-fail: 0x00001044
 EOF
 RUN
