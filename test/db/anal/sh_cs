@@ -26,3 +26,29 @@ fail: 0x00001024
 type: ret
 EOF
 RUN
+
+NAME=sh_cs conditional branches and rte
+FILE=malloc://8192
+ARGS=-a sh.cs
+CMDS=<<EOF
+wx 058b @ 0x1000
+wx 0589 @ 0x1020
+wx 2b00 @ 0x1040
+ao 1 @ 0x1000~^type
+ao 1 @ 0x1000~^jump
+ao 1 @ 0x1000~^fail
+ao 1 @ 0x1020~^type
+ao 1 @ 0x1020~^jump
+ao 1 @ 0x1020~^fail
+ao 1 @ 0x1040~^type
+EOF
+EXPECT=<<EOF
+type: cjmp
+jump: 0x0000100e
+fail: 0x00001002
+type: cjmp
+jump: 0x0000102e
+fail: 0x00001022
+type: ret
+EOF
+RUN

@@ -167,12 +167,24 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			break;
 		case SH_INS_BANDNOT:
 		case SH_INS_BCLR:
+			op->type = R_ANAL_OP_TYPE_AND;
+			break;
 		case SH_INS_BF:
-		case SH_INS_BF_S:
+		case SH_INS_BT:
+			op->type = R_ANAL_OP_TYPE_CJMP;
+			if (INSOP (0).type == SH_OP_MEM && INSOP (0).mem.address == SH_OP_MEM_PCR) {
+				op->jump = INSOP (0).mem.disp;
+			}
+			op->fail = op->addr + op->size;
+			break;
 		case SH_INS_BLD:
 		case SH_INS_BLDNOT:
+		case SH_INS_BST:
+			op->type = R_ANAL_OP_TYPE_MOV;
+			break;
 		case SH_INS_BOR:
 		case SH_INS_BORNOT:
+			op->type = R_ANAL_OP_TYPE_OR;
 			break;
 		case SH_INS_BRA:
 			op->type = R_ANAL_OP_TYPE_JMP;
@@ -184,6 +196,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			op->type = R_ANAL_OP_TYPE_UJMP;
 			break;
 		case SH_INS_BSET:
+			op->type = R_ANAL_OP_TYPE_OR;
 			break;
 		case SH_INS_BSR:
 			op->type = R_ANAL_OP_TYPE_CALL;
@@ -197,9 +210,6 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			op->type = R_ANAL_OP_TYPE_UCALL;
 			op->fail = op->addr + 4;
 			break;
-		case SH_INS_BST:
-		case SH_INS_BT:
-		case SH_INS_BT_S:
 		case SH_INS_BXOR:
 		case SH_INS_CLIPS:
 		case SH_INS_CLIPU:
@@ -321,10 +331,9 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		case SH_INS_ROTCR:
 		case SH_INS_ROTL:
 		case SH_INS_ROTR:
+		case SH_INS_RTS:
 		case SH_INS_RTE:
 		case SH_INS_RTV_N:
-			break;
-		case SH_INS_RTS:
 		case SH_INS_RTS_N:
 			op->type = R_ANAL_OP_TYPE_RET;
 			break;
