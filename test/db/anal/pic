@@ -43,18 +43,17 @@ fail: 0x00000108
 EOF
 RUN
 
-NAME=pic midrange call is a direct call with fail
+NAME=pic midrange call is a direct call
 FILE=malloc://0x400
 ARGS=-a pic -e anal.cpu=midrange -e asm.cpu=midrange
 CMDS=<<EOF
 wx 2321 @ 0x100
-ao 1 @ 0x100~jump,fail,type,opcode
+ao 1 @ 0x100~jump,type,opcode
 EOF
 EXPECT=<<EOF
 opcode: call 0x123
 type: call
 jump: 0x00000246
-fail: 0x00000102
 EOF
 RUN
 

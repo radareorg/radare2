@@ -88,7 +88,6 @@ INST_HANDLER (RETURN) {
 INST_HANDLER (CALL) {
 	ut64 pclath = 0;
 	op->type = R_ANAL_OP_TYPE_CALL;
-	op->fail = addr + 2;
 	// r_esil_reg_read (anal->esil, "pclath", &pclath, NULL);
 	op->jump = 2 * (((pclath & 0x78) << 8) + args->k);
 	ef ("8,pclath,0x78,&,<<,0x%x,+,2,*,pc,=,", args->k);
