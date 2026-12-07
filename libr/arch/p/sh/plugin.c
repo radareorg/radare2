@@ -291,6 +291,7 @@ static int first_nibble_is_0(RArch* anal, RAnalOp* op, ut16 code) { //STOP
 		/* Call 'far' subroutine Rn+PC+4 */
 		op->type = R_ANAL_OP_TYPE_UCALL;
 		op->delay = 1;
+		op->fail = op->addr + 4;
 		dst = anal_regrel_jump (anal, op, GET_TARGET_REG (code));
 		r_strbuf_setf (&op->esil, "1,SETD,pc,2,+,pr,=,r%d,2,+,pc,+=", GET_TARGET_REG (code));
 	} else if (IS_BRAF (code)) {
@@ -714,6 +715,7 @@ static int first_nibble_is_4(RArch* anal, RAnalOp* op, ut16 code) {
 		// op->type = R_ANAL_OP_TYPE_UCALL; //call to reg
 		op->type = R_ANAL_OP_TYPE_RCALL; //call to reg
 		op->delay = 1;
+		op->fail = op->addr + 4;
 		dst = anal_fill_ai_rg (anal, GET_TARGET_REG (code));
 		r_strbuf_setf (&op->esil, "1,SETD,pc,2,+,pr,=,r%d,pc,=", GET_TARGET_REG (code));
 	} else if (IS_JMP (code)) {
