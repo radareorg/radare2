@@ -1007,6 +1007,7 @@ wx 10800010 @ 0x1000
 wx 02800008 @ 0x1004
 ao 1 @ 0x1000~^type:
 ao 1 @ 0x1000~^jump:
+ao 1 @ 0x1000~^fail:
 ao 1 @ 0x1004~^type:
 ao 1 @ 0x1004~^jump:
 ao 1 @ 0x1004~^fail:

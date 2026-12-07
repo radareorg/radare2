@@ -418,11 +418,12 @@ static void anal_branch(RAnalOp *op, const ut32 insn, const ut64 addr) {
 		r_cond = R_ANAL_CONDTYPE_UNKNOWN;
 	}
 
-	if (r_cond == R_ANAL_CONDTYPE_ALWAYS) {
-		op->type = R_ANAL_OP_TYPE_JMP;
-	} else if (r_cond == R_ANAL_CONDTYPE_NEVER) {
+	if (r_cond == R_ANAL_CONDTYPE_NEVER) {
 		op->type = R_ANAL_OP_TYPE_NOP;
 		return;
+	}
+	if (r_cond == R_ANAL_CONDTYPE_ALWAYS) {
+		op->type = R_ANAL_OP_TYPE_JMP;
 	} else {
 		op->type = R_ANAL_OP_TYPE_CJMP;
 		op->fail = addr + 4;
