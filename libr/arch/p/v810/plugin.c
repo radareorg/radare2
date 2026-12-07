@@ -318,8 +318,7 @@ static bool v810_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 
 		if (opcode == V810_JAL) {
 			op->type = R_ANAL_OP_TYPE_CALL;
-			op->fail = addr + 4;
-			r_strbuf_appendf (&op->esil, "0x%"PFMT64x",r31,=,", op->fail);
+			r_strbuf_appendf (&op->esil, "0x%"PFMT64x",r31,=,", addr + 4);
 		} else {
 			op->type = R_ANAL_OP_TYPE_JMP;
 		}
