@@ -126,3 +126,6 @@ d "subx r7h,r2l" 1E7A
 d "xor #0x99:8,r5h" D599
 d "xor r0l,r0l" 1588
 d "xorc #0x66:8,ccr" 0566
+d "bne 0xfffe" 46fc
+d "beq 0xff82" 4780
+d "bpl 0x80" 4a7e
