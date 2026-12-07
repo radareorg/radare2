@@ -10,19 +10,9 @@ static char *i4004_regs(RArchSession *a) {
 	return strdup (p);
 }
 
-/* That 3 is a hack */
-static const int i4004_ins_len[16] = {
-	1, 2, 3, 1, 2, 2, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1
+static const ut8 i4004_ins_len[16] = {
+	1, 2, 2, 1, 2, 2, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1
 };
-
-
-static bool is_valid_input_num_value(RNum * R_NULLABLE num, const char *input_value) {
-	if (!input_value) {
-		return false;
-	}
-	ut64 value = r_num_math (num, input_value);
-	return !(value == 0 && *input_value != '0');
-}
 
 static const char *i4004_e[16] = {
 	"wrm",
@@ -62,13 +52,27 @@ static const char *i4004_f[16] = {
 	"invalid"
 };
 
-static int i4004_get_ins_len(ut8 hex) {
-	ut8 high = (hex & 0xf0) >> 4;
-	int ret = i4004_ins_len[high];
-	if (ret == 3) {
-		ret = (hex & 1) ? 1 : 2;
+static int i4004_get_ins_len(ut8 opcode) {
+	return (opcode & 0xf1) == 0x21? 1: i4004_ins_len[opcode >> 4];
+}
+
+static int i4004_info(RArchSession *s, ut32 query) {
+	return query == R_ARCH_INFO_MAXOP_SIZE? 2: -1;
+}
+
+static void jcn_esil(RAnalOp *op, ut8 condition) {
+	static const char *const flags[] = { ",test,!,|", ",cy,|", ",acc,!,|" };
+	r_strbuf_setf (&op->esil, "0x%03"PFMT64x",PC,:=,0", op->fail);
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (flags); i++) {
+		if (condition & (1 << i)) {
+			r_strbuf_append (&op->esil, flags[i]);
+		}
 	}
-	return ret;
+	if (condition & 8) {
+		r_strbuf_append (&op->esil, ",!");
+	}
+	r_strbuf_appendf (&op->esil, ",?{,0x%03"PFMT64x",PC,:=,}", op->jump);
 }
 
 static bool i4004_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
@@ -81,8 +85,10 @@ static bool i4004_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	char basm[64];
 	const size_t basz = sizeof (basm);
 	const int rlen = i4004_get_ins_len (*buf);
-	ut8 high = (*buf & 0xf0) >> 4;
-	ut8 low = (*buf & 0xf);
+	const ut8 high = *buf >> 4;
+	const ut8 low = *buf & 0xf;
+	const ut16 next = (addr + rlen) & 0xfff;
+	const bool esil = mask & R_ARCH_OP_MASK_ESIL;
 	basm[0] = 0;
 
 	if (rlen > len) {
@@ -105,7 +111,10 @@ static bool i4004_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		}
 		break;
 	case 1:
-		op->type = R_ANAL_OP_TYPE_CJMP;
+		op->type = !low? R_ANAL_OP_TYPE_NOP: low == 8? R_ANAL_OP_TYPE_JMP: R_ANAL_OP_TYPE_CJMP;
+		if (esil && !low) {
+			r_strbuf_setf (&op->esil, "0x%03x,PC,:=", next);
+		}
 		if (mask & R_ARCH_OP_MASK_DISASM) {
 			snprintf (basm, basz, "jcn 0x%x 0x%x", low, buf[1]);
 		}
@@ -127,6 +136,10 @@ static bool i4004_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	case 3:
 		if (low & 1) {
 			op->type = R_ANAL_OP_TYPE_RJMP;
+			if (esil) {
+				r_strbuf_setf (&op->esil, "4,r%d,<<,r%d,|,0x%03x,|,PC,:=",
+					low & 0xe, (low & 0xe) + 1, next & 0xf00);
+			}
 			if (mask & R_ARCH_OP_MASK_DISASM) {
 				snprintf (basm, basz, "jin r%dr%d", low & 0xe, (low & 0xe) + 1);
 			}
@@ -147,7 +160,6 @@ static bool i4004_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	case 5:
 		op->type = R_ANAL_OP_TYPE_CALL;
 		op->jump = (ut16) (low << 8) | buf[1];
-		op->fail = addr + rlen;
 		if (mask & R_ARCH_OP_MASK_DISASM) {
 			snprintf (basm, basz, "jms 0x%x", (ut16)op->jump);
 		}
@@ -210,11 +222,23 @@ static bool i4004_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		}
 		break;
 	}
-	if (high == 1 || high == 7) {
+	if ((high == 1 && low) || high == 7) {
 		// After fetching JCN or ISZ, the new PC supplies the target page.
-		const ut16 next = (addr + rlen) & 0xfff;
 		op->jump = (next & 0xf00) | buf[1];
-		op->fail = next;
+		if (op->type == R_ANAL_OP_TYPE_CJMP) {
+			op->fail = next;
+			if (esil) {
+				if (high == 1) {
+					jcn_esil (op, low);
+				} else {
+					r_strbuf_setf (&op->esil, "0x%03x,PC,:=,1,r%d,+,0xf,&,DUP,r%d,:=,?{,0x%03"PFMT64x",PC,:=,}",
+						next, low, low, op->jump);
+				}
+			}
+		}
+	}
+	if (esil && op->type == R_ANAL_OP_TYPE_JMP) {
+		r_strbuf_setf (&op->esil, "0x%03"PFMT64x",PC,:=", op->jump);
 	}
 	if (!strcmp (basm, "invalid")) {
 		op->type = R_ANAL_OP_TYPE_ILL;
@@ -230,138 +254,117 @@ static bool i4004_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	return true;
 }
 
-static bool i4004_encode(RArchSession *se, RAnalOp *op, RArchEncodeMask mask) {
-	ut8 outbuf[32];
-	// r_anal_op_set_bytes (op, addr, outbuf, outsize);
-	char *s = strdup (op->mnemonic);
-	r_str_case (s, false);
-	s = r_str_replace (s, "_", "?", false);	// mitigate a bug in sdb -C
-	s = r_str_replace (s, ",", " _ ", false);
-	int i, nelems;
-	char **elems = r_str_argv (s, &nelems);
-	RStrBuf *sbuf = r_strbuf_new (elems[0]);
-	for (i = 1; i < nelems; i++) {
-		if (is_valid_input_num_value (NULL, elems[i])) {
-			r_strbuf_appendf (sbuf, " 0x%"PFMT64x, r_num_get (NULL, elems[i]));
-		} else {
-			r_strbuf_appendf (sbuf, " %s", elems[i]);
+static int i4004_number(const char *operand, ut16 max) {
+	if (!isdigit ((ut8)*operand)) {
+		return -1;
+	}
+	int base = 0;
+	if (r_str_startswith (operand, "0b") || r_str_startswith (operand, "0o")) {
+		base = operand[1] == 'b'? 2: 8;
+		operand += 2;
+		if (!isdigit ((ut8)*operand)) {
+			return -1;
 		}
 	}
-	// this db should be instantiated once on plugin session
-#if 1
-	Sdb *asm_db = sdb_new0 ();
-	sdb_open_gperf (asm_db, (SdbGperf *)&gperf_i4004);
-	char *hex_output = sdb_get (asm_db, r_strbuf_get (sbuf), NULL);
-	sdb_free (asm_db);
-	r_strbuf_free (sbuf);
-	if (hex_output) {
-		r_str_argv_free (elems);
-		free (s);
-		int hexlen = r_hex_str2bin (hex_output, outbuf);
-		op->size = hexlen;
-		free (op->bytes);
-		op->bytes = r_mem_dup (outbuf, hexlen);
-		free (hex_output);
-		return true;
+	char *end;
+	unsigned long value = strtoul (operand, &end, base);
+	return end != operand && !*end && value <= max? (int)value: -1;
+}
+
+static int i4004_pair(const char *operand) {
+	int reg;
+	for (reg = 0; reg < 16; reg += 2) {
+		char pair[8];
+		snprintf (pair, sizeof (pair), "r%dr%d", reg, reg + 1);
+		if (!strcmp (operand, pair)) {
+			return reg;
+		}
 	}
-#endif
-	if (strlen (elems[0]) != 3) {
-		r_str_argv_free (elems);
+	return -1;
+}
+
+static int i4004_assemble(char *mnemonic, ut8 *bytes) {
+	char *first = strpbrk (mnemonic, " 	");
+	char *second = NULL;
+	if (first) {
+		*first++ = 0;
+		r_str_trim_head (first);
+		second = strpbrk (first, ", 	");
+		if (second) {
+			bool comma = *second == ',';
+			*second++ = 0;
+			r_str_trim_head (second);
+			if (!comma && *second == ',') {
+				second++;
+				r_str_trim_head (second);
+			}
+		}
+	}
+	const bool jun = !strcmp (mnemonic, "jun");
+	const bool jms = !strcmp (mnemonic, "jms");
+	if (jun || jms) {
+		int address = first && !second? i4004_number (first, 0xfff): -1;
+		if (address < 0) {
+			return 0;
+		}
+		bytes[0] = (jun? 0x40: 0x50) | (address >> 8);
+		bytes[1] = address & 0xff;
+		return 2;
+	}
+	if (second) {
+		int operand = -1;
+		ut8 opcode = 0;
+		int immediate = i4004_number (second, 0xff);
+		if (immediate < 0) {
+			return 0;
+		}
+		if (!strcmp (mnemonic, "jcn")) {
+			opcode = 0x10;
+			operand = i4004_number (first, 0xf);
+		} else if (!strcmp (mnemonic, "fim")) {
+			opcode = 0x20;
+			operand = i4004_pair (first);
+		} else if (!strcmp (mnemonic, "isz") && *first == 'r') {
+			opcode = 0x70;
+			operand = i4004_number (first + 1, 0xf);
+		}
+		if (operand < 0) {
+			return 0;
+		}
+		bytes[0] = opcode | operand;
+		bytes[1] = immediate;
+		return 2;
+	}
+	char *key = NULL;
+	if (first) {
+		int immediate = i4004_number (first, 0xf);
+		key = immediate >= 0
+			? r_str_newf ("%s 0x%x", mnemonic, immediate)
+			: r_str_newf ("%s %s", mnemonic, first);
+		if (!key) {
+			return 0;
+		}
+	}
+	const char *hex = gperf_i4004_get (key? key: mnemonic);
+	free (key);
+	int byte = hex && strlen (hex) == 2? r_hex_pair2bin (hex): -1;
+	if (byte < 0) {
 		return 0;
 	}
-	int ret = 0;
-	switch (elems[0][0] << 16 | elems[0][1] << 8 | elems[0][2]) {
-	case 0x6a636e: // jcn
-		if (nelems > 2 && is_valid_input_num_value (NULL, elems[1])
-			&& is_valid_input_num_value (NULL, elems[2])) {
-			ut64 v = r_num_get (NULL, elems[1]);
-			if (v < 0x10) {
-				outbuf[0] = 0x10 | (ut8)v;
-				v = r_num_get (NULL, elems[2]);
-				if (v < 0x100) {
-					outbuf[1] = (ut8)v;
-					ret = 2;
-				}
-			}
-		}
-		break;
-	case 0x66696d: // fim
-		if (nelems > 3 && !strcmp (elems[2], "_") && is_valid_input_num_value (NULL, elems[3])) {
-			const ut64 v = r_num_get (NULL, elems[3]);
-			if (v < 0x100) {
-				ret = 2;
-				if (!strcmp (elems[1], "r0r1")) {
-					outbuf[0] = 0x20;
-					outbuf[1] = (ut8)v;
-				} else if (!strcmp (elems[1], "r2r3")) {
-					outbuf[0] = 0x22;
-					outbuf[1] = (ut8)v;
-				} else if (!strcmp (elems[1], "r4r5")) {
-					outbuf[0] = 0x24;
-					outbuf[1] = (ut8)v;
-				} else if (!strcmp (elems[1], "r6r7")) {
-					outbuf[0] = 0x26;
-					outbuf[1] = (ut8)v;
-				} else if (!strcmp (elems[1], "r8r9")) {
-					outbuf[0] = 0x28;
-					outbuf[1] = (ut8)v;
-				} else if (!strcmp (elems[1], "r10r11")) {
-					outbuf[0] = 0x2a;
-					outbuf[1] = (ut8)v;
-				} else if (!strcmp (elems[1], "r12r13")) {
-					outbuf[0] = 0x2c;
-					outbuf[1] = (ut8)v;
-				} else if (!strcmp (elems[1], "r14r15")) {
-					outbuf[0] = 0x2e;
-					outbuf[1] = (ut8)v;
-				} else {
-					ret = 0;
-				}
-			}
-		}
-		break;
-	case 0x6a756e: // jun
-		if (nelems > 1 && is_valid_input_num_value (NULL, elems[1])) {
-			const ut64 v = r_num_get (NULL, elems[1]);
-			if (v < 0x1000) {
-				outbuf[0] = 0x40 | (v & 0xf00) >> 8;
-				outbuf[1] = v & 0xff;
-				ret = 2;
-			}
-		}
-		break;
-	case 0x6a6d73: // jms
-		if (nelems > 1 && is_valid_input_num_value (NULL, elems[1])) {
-			const ut64 v = r_num_get (NULL, elems[1]);
-			if (v < 0x1000) {
-				outbuf[0] = 0x50 | (v & 0xf00) >> 8;
-				outbuf[1] = v & 0xff;
-				ret = 2;
-			}
-		}
-		break;
-	case 0x69737a: // isz
-		if (nelems > 3 && elems[1][0] == 'r' && is_valid_input_num_value (NULL, &elems[1][1])
-			&& !strcmp (elems[2], "_") && is_valid_input_num_value (NULL, elems[3])) {
-			ut64 v = r_num_get (NULL, &elems[1][1]);
-			if (v < 0x10) {
-				outbuf[0] = 0x70 | (ut8)v;
-				v = r_num_get (NULL, elems[3]);
-				if (v < 0x100) {
-					outbuf[1] = (ut8)v;
-					ret = 2;
-				}
-			}
-		}
-		break;
-	default:
-		break;
+	bytes[0] = byte;
+	return 1;
+}
+
+static bool i4004_encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
+	char *mnemonic = r_str_trim_dup (op->mnemonic);
+	if (!mnemonic) {
+		return false;
 	}
-	free (op->bytes);
-	op->bytes = r_mem_dup (outbuf, ret);
-	op->size = ret;
-	r_str_argv_free (elems);
-	return true;
+	r_str_case (mnemonic, false);
+	ut8 bytes[2];
+	int size = i4004_assemble (mnemonic, bytes);
+	free (mnemonic);
+	return size > 0 && r_anal_op_set_bytes (op, op->addr, bytes, size);
 }
 
 const RArchPlugin r_arch_plugin_i4004 = {
@@ -377,6 +380,7 @@ const RArchPlugin r_arch_plugin_i4004 = {
 	.addr_bits = R_SYS_BITS_PACK1 (12),
 	.decode = &i4004_decode,
 	.encode = &i4004_encode,
+	.info = i4004_info,
 	.regs = &i4004_regs,
 };
 

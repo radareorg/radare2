@@ -1,9 +1,27 @@
-NAME=i4004 function graph follows JCN into the next page and both ISZ paths
+NAME=i4004 graph and ESIL follow JCN and both ISZ paths across a page boundary
 FILE=hex://14087006c1000000c200c3
 ARGS=-a i4004 -m 0x1fe
 CMDS=<<EOF
 af @ 0x1fe
 afb @ 0x1fe
+aei
+aer PC=0x1fe
+aer acc=0
+aes
+aer PC
+aer PC=0x1fe
+aer acc=1
+aes
+aer PC
+aer r0=15
+aes
+aer r0
+aer PC
+aer PC=0x200
+aer r0=0
+aes
+aer r0
+aer PC
 EOF
 EXPECT=<<EOF
 0x000001fe 0x00000200 00:0000 2 j 0x00000208 f 0x00000200
@@ -11,5 +29,59 @@ EXPECT=<<EOF
 0x00000202 0x00000203 00:0000 1
 0x00000206 0x00000207 00:0000 1
 0x00000208 0x00000209 00:0000 1
+0x00000208
+0x00000200
+0x00000000
+0x00000202
+0x00000001
+0x00000206
+EOF
+RUN
+
+NAME=i4004 function graph follows JMS and ESIL jumps through the last register pair
+FILE=hex://52093f000000000000000000c3000000000000000000000000c4
+ARGS=-a i4004 -m 0x1fd
+CMDS=<<EOF
+af @ 0x1fd
+afb @ 0x1fd
+axq~CALL
+aei
+aer PC=0x1ff
+aer r14=1
+aer r15=6
+aes
+aer PC
+EOF
+EXPECT=<<EOF
+0x000001fd 0x00000200 00:0000 3
+0x000001fd -> 0x00000209  CALL:--x
+0x00000216
+EOF
+RUN
+
+NAME=i4004 inverted JCN checks both carry and test at the end of ROM
+FILE=hex://1b04
+ARGS=-a i4004 -m 0xffe
+CMDS=<<EOF
+aei
+aer PC=0xffe
+aer test=1
+aer cy=0
+aes
+aer PC
+aer PC=0xffe
+aer cy=1
+aes
+aer PC
+aer PC=0xffe
+aer test=0
+aer cy=0
+aes
+aer PC
+EOF
+EXPECT=<<EOF
+0x00000004
+0x00000000
+0x00000000
 EOF
 RUN
