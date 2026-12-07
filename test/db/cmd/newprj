@@ -1569,15 +1569,18 @@ rm .tmp/newprj-sandbox-eval.prj
 e cmd.exit=?e EXIT
 prj save .tmp/newprj-sandbox-eval.prj > /dev/null
 e cmd.exit=
+e cmd.pdc=pdc
 e scr.interactive=true
 e prj.sandbox=true
 prj load .tmp/newprj-sandbox-eval.prj
 e scr.interactive=false
 e cmd.exit
+e cmd.pdc
 rm .tmp/newprj-sandbox-eval.prj
 EOF
 EXPECT=<<EOF
 
+pdc
 EOF
 EXPECT_ERR=<<EOF
 EOF

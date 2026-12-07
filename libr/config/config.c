@@ -352,8 +352,7 @@ R_API bool r_config_toggle(RConfig *cfg, const char *name) {
 		R_LOG_ERROR ("Key is readonly '%s'", name);
 		return false;
 	}
-	(void)r_config_set_b (cfg, name, !node->i_value);
-	return true;
+	return r_config_set_b (cfg, name, !node->i_value) != NULL;
 }
 
 R_API bool r_config_get_b(RConfig *cfg, const char *name) {
@@ -431,6 +430,10 @@ static inline bool is_true_or_false(const char *s) {
 	return s && (!r_str_casecmp (s, "true") || !r_str_casecmp (s, "false"));
 }
 
+static inline bool config_write_blocked(const RConfigNode *node) {
+	return (node->flags & CN_SENSITIVE) && r_sandbox_enable (false);
+}
+
 /* TODO: reduce number of strdups here */
 static RConfigNode *config_set(RConfig *cfg, const char *name, const char *value, bool *success) {
 	if (success) {
@@ -444,9 +447,19 @@ static RConfigNode *config_set(RConfig *cfg, const char *name, const char *value
 	ut64 oi;
 	RConfigNode *node = r_config_node_get (cfg, name);
 	if (node) {
-		if (r_config_node_is_ro (node)) {
-			R_LOG_ERROR ("Key '%s' is readonly", name);
-			return node;
+		if (R_UNLIKELY (node->flags & (CN_RO | CN_SENSITIVE))) {
+			if (config_write_blocked (node)) {
+				if (success && !r_config_node_is_ro (node) && value && r_str_eq (node->value, value)) {
+					*success = true;
+					return node;
+				}
+				R_LOG_ERROR ("Key '%s' is protected", name);
+				return NULL;
+			}
+			if (r_config_node_is_ro (node)) {
+				R_LOG_ERROR ("Key '%s' is readonly", name);
+				return node;
+			}
 		}
 		oi = node->i_value;
 		if (node->value) {
@@ -551,6 +564,10 @@ R_API RConfigNode* r_config_node_desc(RConfigNode *node, const char *desc) {
 R_API bool r_config_rm(RConfig *cfg, const char *name) {
 	RConfigNode *node = r_config_node_get (cfg, name);
 	if (node) {
+		if (config_write_blocked (node)) {
+			R_LOG_ERROR ("Key '%s' is protected", name);
+			return false;
+		}
 		R_DIRTY_SET (cfg);
 		ht_pp_delete (cfg->ht, node->name);
 		r_list_delete_data (cfg->nodes, node);
@@ -601,12 +618,18 @@ R_API RConfigNode* r_config_set_i(RConfig *cfg, const char *name, const ut64 i) 
 	R_RETURN_VAL_IF_FAIL (cfg && name, NULL);
 	RConfigNode *node = r_config_node_get (cfg, name);
 	const ut64 oi = node? node->i_value: 0;
-	R_DIRTY_SET (cfg);
 	if (node) {
-		if (r_config_node_is_ro (node)) {
-			node = NULL;
-			goto beach;
+		if (R_UNLIKELY (node->flags & (CN_RO | CN_SENSITIVE))) {
+			if (config_write_blocked (node)) {
+				R_LOG_ERROR ("Key '%s' is protected", name);
+				return NULL;
+			}
+			if (r_config_node_is_ro (node)) {
+				R_DIRTY_SET (cfg);
+				return NULL;
+			}
 		}
+		R_DIRTY_SET (cfg);
 		ov = node->value;
 		r_config_node_value_format_i (buf, sizeof (buf), i, node);
 		node->value = strdup (buf);
@@ -616,6 +639,7 @@ R_API RConfigNode* r_config_set_i(RConfig *cfg, const char *name, const ut64 i) 
 		}
 		node->i_value = i;
 	} else {
+		R_DIRTY_SET (cfg);
 		if (!cfg->lock) {
 			r_config_node_value_format_i (buf, sizeof (buf), i, NULL);
 			node = r_config_node_new (name, buf);
@@ -660,7 +684,15 @@ static bool eval_config_string(RConfig *cfg, char *name, RStrBuf *sb) {
 		r_str_trim (eq);
 		if (*name) {
 			RConfigNode *node = r_config_node_get (cfg, name);
-			if (node && (
+			if (node && *eq == '?' && !eq[1] && node->options && config_write_blocked (node)) {
+				RListIter *iter;
+				const char *option;
+				r_list_foreach (node->options, iter, option) {
+					r_strbuf_appendf (sb, "%s\n", option);
+				}
+				return true;
+			}
+			if (node && *eq == '?' && (
 				r_config_node_is_bool (node) ||
 				(!r_config_node_is_str (node) && r_config_node_is_int (node) &&
 				(!node->setter || !node->options || r_list_empty (node->options))))) {
