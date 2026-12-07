@@ -180,3 +180,17 @@ EXPECT=<<EOF
 jeq d15, d2, 0x00000024
 EOF
 RUN
+
+NAME=tricore calli carries a fail edge to the next instruction
+FILE=malloc://8192
+ARGS=-a tricore
+CMDS=<<EOF
+wx 2d0f0000 @ 0x1000
+ao 1 @ 0x1000~^type:
+ao 1 @ 0x1000~^fail:
+EOF
+EXPECT=<<EOF
+type: rcall
+fail: 0x00001004
+EOF
+RUN
