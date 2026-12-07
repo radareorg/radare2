@@ -304,7 +304,7 @@ performed in big-endian byte order.
 				if (INSCC != SPARC_CC_ICC_N) { // never
 					op->jump = INSOP (1).imm;
 				}
-				if (INSCC == SPARC_CC_ICC_A) { // always
+				if (INSCC == SPARC_CC_ICC_A || (INSCC == SPARC_CC_INVALID && !strcmp (insn->mnemonic, "ba"))) { // always
 					op->type = R_ANAL_OP_TYPE_JMP;
 					op->delay = (insn->detail->sparc.hint & SPARC_HINT_A)? 0: 1;
 				} else {
@@ -317,7 +317,8 @@ performed in big-endian byte order.
 				op->jump = INSOP (0).imm;
 				// this never thing is incorrectly handled in capstone < v5.0.2
 				// if (INSCC != SPARC_CC_ICC_N) { /* never */ }
-				if (INSCC == SPARC_CC_ICC_A) { // always
+				// capstone v5 leaves cc unset for the hintless "ba" alias
+				if (INSCC == SPARC_CC_ICC_A || (INSCC == SPARC_CC_INVALID && !strcmp (insn->mnemonic, "ba"))) { // always
 					op->type = R_ANAL_OP_TYPE_JMP;
 					op->delay = (insn->detail->sparc.hint & SPARC_HINT_A)? 0: 1;
 				} else {
