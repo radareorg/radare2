@@ -1043,33 +1043,24 @@ priv
 EOF
 RUN
 
-NAME=v850 e0 jmp/jarl analysis
+NAME=v850 e0 jarl emulation saves the return address and jumps
 FILE=malloc://1024
 CMDS=<<EOF
 e asm.arch=v850
 e asm.cpu=e0
-e scr.color=0
-wx 6100 @ 0x100
-wx 7f00 @ 0x102
-wx bf07feff @ 0x104
 wx 802f4000 @ 0x108
-ao 1 @ 0x100~type:,jump:,fail:
-ao 1 @ 0x102~type:,jump:,fail:
-ao 1 @ 0x104~type:,jump:,fail:,esil:
-ao 1 @ 0x108~type:,jump:,fail:,esil:
+wx 7f00 @ 0x148
+aei
+ar pc=0x108
+aes
+ar r5
+ar pc
+af @ 0x108
+afb @ 0x108
 EOF
 EXPECT=<<EOF
-type: ujmp
-fail: 0x00000102
-type: ret
-fail: 0x00000104
-type: call
-esil: 0x108,zero,=,0x102,pc,:=,0,r0,:=
-jump: 0x00000102
-fail: 0x00000108
-type: call
-esil: 0x10c,r5,=,0x148,pc,:=,0,r0,:=
-jump: 0x00000148
-fail: 0x0000010c
+0x0000010c
+0x00000148
+0x00000108 0x0000014a 00:0000 66
 EOF
 RUN
