@@ -53,6 +53,7 @@ typedef struct r_core_priv_t {
 	char *section;
 	const RCorePanels *panels;
 	RCoreGraphCapture *graph_capture; // borrowed while capturing graph output
+	const ut64 *panel_cursor; // borrowed while rendering a panels frame
 } RCorePriv;
 
 // Function-scoped map of block addresses to owned RStrBuf values; release with ht_up_free.
