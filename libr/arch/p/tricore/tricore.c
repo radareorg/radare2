@@ -93,7 +93,6 @@ static bool analop(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	} else if (r_str_startswith (text, "jl ") || r_str_startswith (text, "jla ")) {
 		op->type = R_ANAL_OP_TYPE_CALL;
 		op->jump = addrfrom (text);
-		op->fail = op->addr + op->size;
 	} else if (r_str_startswith (text, "jli ")) {
 		op->type = R_ANAL_OP_TYPE_RCALL;
 	} else if (r_str_startswith (text, "j ")) {
@@ -116,7 +115,6 @@ static bool analop(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	} else if (r_str_startswith (text, "call")) {
 		op->type = R_ANAL_OP_TYPE_CALL;
 		op->jump = addrfrom (text);
-		op->fail = op->addr + op->size;
 	} else if (r_str_startswith (text, "rfe")) {
 		op->type = R_ANAL_OP_TYPE_RET;
 	} else if (r_str_startswith (text, "ret")) {

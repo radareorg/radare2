@@ -186,12 +186,10 @@ FILE=bins/tricore/return_0.elf
 CMDS=<<EOF
 ao 1 @ 0x8000001c~^type
 ao 1 @ 0x8000001c~^jump
-ao 1 @ 0x8000001c~^fail
 EOF
 EXPECT=<<EOF
 type: call
 jump: 0x800000ec
-fail: 0x80000020
 EOF
 RUN
 
@@ -202,12 +200,11 @@ CMDS=<<EOF
 wx dd000000 @ 0x1000
 wx 2d002000 @ 0x1004
 ao 1 @ 0x1000~^type
-ao 1 @ 0x1000~^fail
+ao 1 @ 0x1000~^type
 ao 1 @ 0x1004~^type
 EOF
 EXPECT=<<EOF
 type: call
-fail: 0x00001004
 type: rcall
 EOF
 RUN
