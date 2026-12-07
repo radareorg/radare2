@@ -739,7 +739,7 @@ void decode_addresses(tms320_dasm_t *dasm) {
 	// program address label
 
 	if (field_valid (dasm, l1) && field_valid (dasm, l3)) {
-		substitute (dasm->syntax, "l4", "0x%01X", (field_value (dasm, l3) << 1) | field_value (dasm, l1));
+		substitute (dasm->syntax, "l4", "0x%01X", (field_value (dasm, l1) << 3) | field_value (dasm, l3));
 	}
 
 	// program memory address

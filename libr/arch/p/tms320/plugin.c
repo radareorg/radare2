@@ -407,7 +407,7 @@ static void c55x_branch_target(tms320_dasm_t *engine, RAnalOp *op, ut64 addr) {
 		const int offset = field_value (engine, L7);
 		op->jump = next + ((offset & 0x40)? offset - 0x80: offset);
 	} else if (field_valid (engine, l1) && field_valid (engine, l3)) {
-		op->jump = next + ((field_value (engine, l3) << 1) | field_value (engine, l1));
+		op->jump = next + ((field_value (engine, l1) << 3) | field_value (engine, l3));
 	} else {
 		return;
 	}
