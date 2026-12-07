@@ -1,15 +1,5 @@
 /* radare2 - LGPL - Copyright 2014-2026 - pancake, vane11ope */
 
-static void r_panels_set_rcb(RPanels *ps, RPanel *p) {
-	int i;
-	for (i = 0; i < n_rotate_entries; i++) {
-		if (r_panels_check_panel_type (p, rotate_entries[i].cmd)) {
-			p->model->rotateCb = rotate_entries[i].cb;
-			return;
-		}
-	}
-}
-
 static int add_cmdf_panel(RCore *core, char *input, char *str) {
 	RPanels *panels = core->panels;
 	if (!r_panels_check_panel_num (core)) {
@@ -62,7 +52,7 @@ static void replace_cmd(RCore *core, const char *title, const char *cmd) {
 	cur->model->type = PANEL_TYPE_DEFAULT;
 	set_dcb (core, cur);
 	set_pcb (cur);
-	r_panels_set_rcb (panels, cur);
+	r_panels_set_rcb (cur);
 	r_panels_set_refresh_all (core, false, true);
 }
 
@@ -84,16 +74,6 @@ static void create_panel(RCore *core, RPanel *panel, const RPanelLayout dir, con
 		replace_cmd (core, title, cmd);
 		break;
 	}
-}
-
-static void create_panel_db(void *user, RPanel *panel, const RPanelLayout dir, const char * R_NULLABLE title) {
-	RCore *core = (RCore *)user;
-	char *cmd = r_panels_search_db (core, title);
-	if (!cmd) {
-		return;
-	}
-	create_panel (core, panel, dir, title, cmd);
-	free (cmd);
 }
 
 static void create_panel_input(void *user, RPanel *panel, const RPanelLayout dir, const char * R_NULLABLE title) {
@@ -196,19 +176,6 @@ static char *r_panels_search_db(RCore *core, const char *title) {
 		}
 	}
 	return NULL;
-}
-
-static void init_modal_db(RCore *core) {
-	free (modal_entries);
-	modal_entries = R_NEWS0 (ModalEntry, R_ARRAY_SIZE (modal_entries_db));
-	n_modal_entries = 0;
-	size_t i;
-	for (i = 0; i < R_ARRAY_SIZE (modal_entries_db); i++) {
-		const ModalEntryDef *entry = &modal_entries_db[i];
-		modal_entries[n_modal_entries].name = strdup (entry->name);
-		modal_entries[n_modal_entries].cb = entry->cb? entry->cb: create_panel_db;
-		n_modal_entries++;
-	}
 }
 
 static void rotate_panel_cmds(RCore *core, const char **cmds, const int cmdslen, const char *prefix, bool rev) {
@@ -316,20 +283,26 @@ static void rotate_disasm_cb(void *user, bool rev) {
 	rotate_asmemu (core, p);
 }
 
-static void init_rotate_db(RCore *core) {
-	n_rotate_entries = 0;
-	rotate_entries[n_rotate_entries++] = (RotateEntry){ "pd", rotate_disasm_cb };
-	rotate_entries[n_rotate_entries++] = (RotateEntry){ "p==", rotate_entropy_h_cb };
-	rotate_entries[n_rotate_entries++] = (RotateEntry){ "p=", rotate_entropy_v_cb };
-	rotate_entries[n_rotate_entries++] = (RotateEntry){ "px", rotate_hexdump_cb };
-	rotate_entries[n_rotate_entries++] = (RotateEntry){ "dr", rotate_register_cb };
-	rotate_entries[n_rotate_entries++] = (RotateEntry){ "af", rotate_function_cb };
-	rotate_entries[n_rotate_entries++] = (RotateEntry){ "xc", rotate_hexdump_cb };
-}
-
-static void init_all_dbs(RCore *core) {
-	init_modal_db (core);
-	init_rotate_db (core);
+static void r_panels_set_rcb(RPanel *p) {
+	static const struct {
+		const char *cmd;
+		RPanelRotateCallback cb;
+	} entries[] = {
+		{ "pd", rotate_disasm_cb },
+		{ "p==", rotate_entropy_h_cb },
+		{ "p=", rotate_entropy_v_cb },
+		{ "px", rotate_hexdump_cb },
+		{ "dr", rotate_register_cb },
+		{ "af", rotate_function_cb },
+		{ "xc", rotate_hexdump_cb },
+	};
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (entries); i++) {
+		if (r_panels_check_panel_type (p, entries[i].cmd)) {
+			p->model->rotateCb = entries[i].cb;
+			return;
+		}
+	}
 }
 
 static bool check_func_diff(RCore *core, RPanel *p) {

@@ -10,12 +10,6 @@ extern "C" {
 #endif
 
 typedef struct {
-	bool (*root)(RCore *core, RPanelsRoot *root);
-	void (*save)(RCore *core, const char *name);
-	bool (*load)(RCore *core, const char *name);
-} RCorePanels;
-
-typedef struct {
 	void (*cb)(const RAGraph *graph, void *user);
 	void *user;
 } RCoreGraphCapture;
@@ -51,7 +45,7 @@ typedef struct r_core_priv_t {
 	// disasm cache
 	ut64 goaddr;
 	char *section;
-	const RCorePanels *panels;
+	void (*panels_open)(RCore *core);
 	RCoreGraphCapture *graph_capture; // borrowed while capturing graph output
 	const ut64 *panel_cursor; // borrowed while rendering a panels frame
 } RCorePriv;

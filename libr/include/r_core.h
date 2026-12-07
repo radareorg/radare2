@@ -654,12 +654,6 @@ R_API ut64 r_core_get_asmqjmps(RCore *core, const char *str);
 R_API void r_core_set_asmqjmps(RCore *core, char *str, size_t len, int i);
 R_API char* r_core_add_asmqjmp(RCore *core, ut64 addr);
 
-// core/panels.c
-R_API bool r_core_panels_root(RCore *core, RPanelsRoot *panels_root);
-R_API void r_panels_root_free(RPanelsRoot *panels_root);
-R_API void r_core_panels_save(RCore *core, const char *_name);
-R_API bool r_core_panels_load(RCore *core, const char *_name);
-
 R_API void r_core_anal_type_init(RCore *core);
 R_API char *r_core_anal_hasrefs_to_depth(RCore *core, ut64 value, PJ *pj, int depth);
 R_API void r_core_link_stroff(RCore *core, RAnalFunction *fcn);

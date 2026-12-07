@@ -10,7 +10,7 @@ OBJS=core.o cmd.o cfile.o cconfig.o visual.o cio.o yank.o libs.o agraph.o xpatch
 OBJS+=fortune.o vasm.o patch.o cbin.o corelog.o rtr.o cmd_api.o cundo.o cproject.o
 OBJS+=carg.o canal.o project.o gdiff.o casm.o disasm.o cplugin.o cmd_print_list.o
 OBJS+=vmenus.o vmenus_graph.o vmenus_zigns.o zdiff.o citem.o vslides.o clist.o
-OBJS+=task.o panels.o vmarks.o anal_objc.o core_esil.o
+OBJS+=task.o vmarks.o anal_objc.o core_esil.o
 OBJS+=vmatrix.o prompt.o
 
 CFLAGS+=-DR2_PLUGIN_INCORE -I../../shlr
@@ -54,11 +54,9 @@ cmd.o: cmd_hash.inc.c cmd_debug.inc.c cmd_zign.inc.c cmd_project.inc.c \
 
 visual.o: visual_tabs.inc.c visual_modes.h
 
-agraph.o: visual_modes.h
+agraph.o vmatrix.o: visual_modes.h
 
-panels.o: p/panels/free.h
-
-$(LTOP)/core/p/panels/plugin.o: $(wildcard p/panels/*.inc.c) p/panels/panels.h visual_modes.h
+$(LTOP)/core/p/panels/plugin.o: $(wildcard p/panels/*.inc.c) p/panels/panels.h p/panels/free.h visual_modes.h
 
 disasm.o: disasm_stackptr.inc.c
 
