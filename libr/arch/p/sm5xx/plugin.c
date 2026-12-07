@@ -12,9 +12,11 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	switch (type) {
 	case STEP_COND:
 		op->type = R_ANAL_OP_TYPE_CJMP;
+		op->fail = op->addr + size;
 		break;
 	case STEP_OVER:
 		op->type = R_ANAL_OP_TYPE_CALL;
+		op->fail = op->addr + size;
 		break;
 	case STEP_OUT:
 		op->type = R_ANAL_OP_TYPE_RET;
