@@ -691,10 +691,10 @@ static void anal_YIELD_VALUE(RAnalOp *op, pyc_opcode_object *op_obj, ut32 oparg)
 }
 
 static void anal_FOR_ITER(RAnalOp *op, pyc_opcode_object *op_obj, ut32 oparg) {
+	// The edges from the main decoder are already correct: FOR_ITER
+	// falls through into the loop body and jumps to the target when
+	// the iterator is exhausted.
 	op->type = R_ANAL_OP_TYPE_CJMP;
-	ut64 mid = op->jump;
-	op->jump = op->fail;
-	op->fail = mid;
 }
 
 static void anal_SETUP_LOOP(RAnalOp *op, pyc_opcode_object *op_obj, ut32 oparg) {
