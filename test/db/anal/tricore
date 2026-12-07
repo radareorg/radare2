@@ -200,7 +200,6 @@ CMDS=<<EOF
 wx dd000000 @ 0x1000
 wx 2d002000 @ 0x1004
 ao 1 @ 0x1000~^type
-ao 1 @ 0x1000~^type
 ao 1 @ 0x1004~^type
 EOF
 EXPECT=<<EOF
