@@ -1,30 +1,40 @@
-NAME=vax brw signed little-endian word displacement (op->jump)
-FILE=malloc://0x2000
+NAME=VAX function analysis follows signed branches and subroutine calls
+FILE=hex://101e1204110a0501310d000505010101e950f9050101010131f1ff050101010105
+ARGS=-a vax
 CMDS=<<EOF
-e asm.arch=vax
-e asm.bits=32
-s 0x1000
-wx 31f0ff
-ao~jump:
-wx 310401
-ao~jump:
+af
+afb
+afl
 EOF
 EXPECT=<<EOF
-jump: 0x00000ff3
-jump: 0x00001107
+0x00000000 0x00000004 00:0000 4 j 0x00000008 f 0x00000004
+0x00000004 0x00000006 00:0000 2 j 0x00000010
+0x00000008 0x0000000b 00:0000 3 j 0x00000018
+0x0000000c 0x0000000d 00:0000 1
+0x00000010 0x00000013 00:0000 3 j 0x0000000c f 0x00000013
+0x00000013 0x00000014 00:0000 1
+0x00000018 0x0000001b 00:0000 3 j 0x0000000c
+0x00000000    7     17 fcn.00000000
+0x00000020    1      1 fcn.00000020
 EOF
 RUN
 
-NAME=vax blbc signed byte displacement (op->jump)
-FILE=malloc://0x2000
+NAME=VAX function analysis resolves direct addresses and follows indirect calls
+FILE=hex://1660fb0061fa6263fb8f00000000ef1100000016af1617af0305010117df080005010101000004010501010105
+ARGS=-a vax
 CMDS=<<EOF
-e asm.arch=vax
-e asm.bits=32
-s 0x1000
-wx e950f0
-ao~jump:
+af
+afb
+axq~CALL
+afl
 EOF
 EXPECT=<<EOF
-jump: 0x00000ff3
+0x00000000 0x00000019 00:0000 25 j 0x0000001c
+0x0000001c 0x00000020 00:0000 4
+0x00000008 -> 0x00000026  CALL:--x
+0x00000013 -> 0x0000002c  CALL:--x
+0x00000000    2     29 fcn.00000000
+0x00000026    1      1 fcn.00000026
+0x0000002c    1      1 fcn.0000002c
 EOF
 RUN
