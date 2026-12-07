@@ -1,3 +1,30 @@
+NAME=visual variable deletion clears recovered operand comments
+FILE=malloc://64
+ARGS=-a x86 -b 64 -e anal.cc=amd64
+TIMEOUT=10
+CMDS=<<EOF
+e scr.wheel=false
+e scr.feedback=0
+e scr.cols=80
+e scr.rows=12
+wx 89f8c3
+af
+CCu user-note @ 0
+Ct. @ 0
+<v-qqq
+Vv @e:scr.interactive=true > /dev/null
+afvr
+Ct. @ 0
+pd 1~arg1~?
+pd 1~user-note~?
+EOF
+EXPECT=<<EOF
+arg1
+0
+1
+EOF
+RUN
+
 NAME=visual variables page and delete within the selected function
 FILE=malloc://256
 ARGS=-a x86 -b 64
