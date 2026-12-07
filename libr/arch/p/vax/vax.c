@@ -97,19 +97,44 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xac:
 		op->type = R_ANAL_OP_TYPE_XOR;
 		break;
-	case 0x11:
-	case 0x12:
-	case 0x13:
-	case 0x14:
-	case 0x15:
-	case 0x16:
-	case 0x17:
-	case 0x18:
-	case 0x19:
-	case 0x1e:
+	case 0x10: // bsbb: signed byte displacement at buf[1]
+		op->type = R_ANAL_OP_TYPE_CALL;
+		if (len > 1) {
+			op->jump = op->addr + op->size + (st8)buf[1];
+		}
+		op->fail = op->addr + op->size;
+		break;
+	case 0x11: // brb: unconditional byte branch
+		op->type = R_ANAL_OP_TYPE_JMP;
+		if (len > 1) {
+			op->jump = op->addr + op->size + (st8)buf[1];
+		}
+		break;
+	case 0x16: // jsb: call through an address operand, no static target
+		op->type = R_ANAL_OP_TYPE_UCALL;
+		op->fail = op->addr + op->size;
+		break;
+	case 0x17: // jmp: unconditional jump through an address operand
+		op->type = R_ANAL_OP_TYPE_UJMP;
+		break;
+	case 0x12: // bneq
+	case 0x13: // beql
+	case 0x14: // bgtr
+	case 0x15: // bleq
+	case 0x18: // bgeq
+	case 0x19: // blss
+	case 0x1a: // bgtru
+	case 0x1b: // blequ
+	case 0x1c: // bvc
+	case 0x1d: // bvs
+	case 0x1e: // bcc / bgequ
+	case 0x1f: // bcs / blssu
 		op->type = R_ANAL_OP_TYPE_CJMP;
 		op->jump = op->addr + op->size + ((len > 1) ? ((st8)buf[1]) : 0);
 		op->fail = op->addr + op->size;
+		break;
+	case 0x05: // rsb
+		op->type = R_ANAL_OP_TYPE_RET;
 		break;
 	case 0xd0: // mcoml
 		op->type = R_ANAL_OP_TYPE_MOV;
@@ -123,12 +148,22 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xca: // bicl
 		op->type = R_ANAL_OP_TYPE_SUB;
 		break;
-	case 0x31: // brw: signed 16-bit little-endian word displacement at buf[1]
-		op->type = R_ANAL_OP_TYPE_CJMP;
+	case 0x30: // bsbw: call with signed 16-bit word displacement at buf[1]
+		op->type = R_ANAL_OP_TYPE_CALL;
 		if (len > 2) {
 			op->jump = op->addr + op->size + (st16)(buf[1] | (buf[2] << 8));
-			op->fail = op->addr + op->size;
 		}
+		op->fail = op->addr + op->size;
+		break;
+	case 0x31: // brw: unconditional branch, word displacement at buf[1]
+		op->type = R_ANAL_OP_TYPE_JMP;
+		if (len > 2) {
+			op->jump = op->addr + op->size + (st16)(buf[1] | (buf[2] << 8));
+		}
+		break;
+	case 0xfa: // callg: call through a descriptor address operand, no static target
+		op->type = R_ANAL_OP_TYPE_UCALL;
+		op->fail = op->addr + op->size;
 		break;
 	case 0xe9: // blbc: signed byte displacement in the last instruction byte
 		op->type = R_ANAL_OP_TYPE_CJMP;
