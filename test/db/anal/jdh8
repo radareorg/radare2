@@ -1,0 +1,30 @@
+NAME=JDH-8 branches test their operand and jump through HL
+FILE=hex://502c016860006001600060006000
+ARGS=-a jdh8 -m 0x120
+CMDS=<<EOF
+aei
+aer pc=0x120
+aes
+aer hl
+aer pc
+aer a=0
+aes
+aer pc
+aes
+aer pc
+aes
+aer pc
+aer a=1
+aer pc=0x123
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x0000012c
+0x00000123
+0x00000124
+0x00000126
+0x0000012c
+0x0000012c
+EOF
+RUN

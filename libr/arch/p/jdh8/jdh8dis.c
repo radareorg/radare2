@@ -23,14 +23,11 @@ static int jdh_get_ins_len(ut8 hex) {
 	return ret;
 }
 
-static char *jdh8Disass(const ut8 *buf, int len, int *dlen) {
+static char *jdh8_disassemble(const ut8 *buf, int ilen) {
 	char *dis = NULL;
-	int ilen = jdh_get_ins_len (*buf);
 	const ut8 high = (*buf & 0xf0) >> 4;
 	const ut8 low = (*buf & 0xf);
-	if (ilen > len) {
-		ilen = 0;
-	} else switch (high) {
+	switch (high) {
 	case 0:
 		if (low & 8) {
 			dis = r_str_newf ("mw %c, %c", jdh_reg (low & 7), jdh_reg (buf[1]));
@@ -63,7 +60,7 @@ static char *jdh8Disass(const ut8 *buf, int len, int *dlen) {
 		dis = r_str_newf ("pop %c", jdh_reg (low & 7));
 		break;
 	case 5:
-		dis = r_str_newf ("lda 0x%03x", ((ut16)(buf[1] << 8) | buf[2]));
+		dis = r_str_newf ("lda 0x%03x", r_read_at_le16 (buf, 1));
 		break;
 	case 6:
 		if (ilen == 1) {
@@ -138,9 +135,6 @@ static char *jdh8Disass(const ut8 *buf, int len, int *dlen) {
 	default:
 		dis = strdup ("invalid");
 		break;
-	}
-	if (dlen) {
-		*dlen = len;
 	}
 	return dis;
 }
