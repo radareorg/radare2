@@ -30,10 +30,8 @@ DECLARE_GENERIC_FPRINTF_FUNC_NOGLOBALS()
 static bool pdp11_op(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	ut8 bytes[6] = {0};
 	struct disassemble_info disasm_obj = {0};
-	RStrBuf *sb = NULL;
-	if (mask & R_ARCH_OP_MASK_DISASM) {
-		sb = r_strbuf_new (NULL);
-	}
+	// the analysis types come from the decoded text, so it is always produced
+	RStrBuf *sb = r_strbuf_new (NULL);
 	size_t left = R_MIN (sizeof (bytes), op->size);
 	memcpy (bytes, op->bytes, left);
 	op->size = sizeof (bytes);
@@ -50,12 +48,10 @@ static bool pdp11_op(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	disasm_obj.fprintf_func = &generic_fprintf_func;
 	disasm_obj.stream = sb;
 	op->size = print_insn_pdp11 ((bfd_vma)op->addr, &disasm_obj);
-	if (mask & R_ARCH_OP_MASK_DISASM) {
-		free (op->mnemonic);
-		op->mnemonic = r_strbuf_drain (sb);
-		r_str_replace_ch (op->mnemonic, '\t', ' ', true);
+	if (op->size > 0) {
+		char *text = r_strbuf_drain (sb);
 		sb = NULL;
-		const char *text = op->mnemonic;
+		r_str_replace_ch (text, '\t', ' ', true);
 		const ut16 w = r_read_le16 (bytes);
 		const ut64 addr = op->addr;
 		/* branch offsets are signed bytes scaled by two from the next pc */
@@ -105,6 +101,12 @@ static bool pdp11_op(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 			op->type = R_ANAL_OP_TYPE_CJMP;
 			op->jump = brdest;
 			op->fail = addr + 2;
+		}
+		if (mask & R_ARCH_OP_MASK_DISASM) {
+			free (op->mnemonic);
+			op->mnemonic = text;
+		} else {
+			free (text);
 		}
 	}
 	r_strbuf_free (sb);
