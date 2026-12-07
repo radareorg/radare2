@@ -46,7 +46,7 @@ invalid
 EOF
 RUN
 
-NAME=cr16 branch types and fail addresses
+NAME=cr16 branch types and the conditional fail address
 FILE=malloc://8192
 ARGS=-a cr16
 CMDS=<<EOF
@@ -60,12 +60,9 @@ ao 1 @ 0x1000~^jump
 ao 1 @ 0x1000~^fail
 ao 1 @ 0x1010~^type
 ao 1 @ 0x1010~^jump
-ao 1 @ 0x1010~^fail
 ao 1 @ 0x1020~^type
-ao 1 @ 0x1020~^fail
 ao 1 @ 0x1030~^type
 ao 1 @ 0x1040~^type
-ao 1 @ 0x1040~^fail
 EOF
 EXPECT=<<EOF
 type: cjmp
@@ -73,11 +70,8 @@ jump: 0x00000f42
 fail: 0x00001002
 type: jmp
 jump: 0x00002244
-fail: 0x00001014
 type: rcall
-fail: 0x00001022
 type: rjmp
 type: rcjmp
-fail: 0x00001042
 EOF
 RUN

@@ -71,15 +71,12 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	case CR16_TYPE_JCOND:
 		op->type = R_ANAL_OP_TYPE_RCJMP;
-		op->fail = addr + oplen;
 		break;
 	case CR16_TYPE_JAL:
 		op->type = R_ANAL_OP_TYPE_RCALL;
-		op->fail = addr + oplen;
 		break;
 	case CR16_TYPE_JUMP:
 		op->jump = addr + cmd.reladdr;
-		op->fail = addr + oplen;
 		op->type = R_ANAL_OP_TYPE_JMP;
 		break;
 	case CR16_TYPE_RETX:
