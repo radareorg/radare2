@@ -113,6 +113,8 @@ R_IPI int uxn_disassemble(const uint8_t* code, size_t code_size, char *text, siz
 	}
 
 	size_t len = 1;
+	// plain mnemonic first, so a truncated immediate still leaves valid text
+	snprintf (text, text_size, "%s", op);
 	switch (instr.opcode) {
 	case 0x80: // LIT
 	case 0xc0: // LITr
