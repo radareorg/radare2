@@ -24,10 +24,14 @@ static void memory_error_func(int status, bfd_vma memaddr, struct disassemble_in
 DECLARE_GENERIC_PRINT_ADDRESS_FUNC_NOGLOBALS()
 DECLARE_GENERIC_FPRINTF_FUNC_NOGLOBALS()
 
+static void pdp11_print_address(bfd_vma address, struct disassemble_info *info) {
+	generic_print_address_func ((ut16)address, info);
+}
+
 static void pdp11_analyze_control_flow(RAnalOp *op) {
 	const ut16 word = r_read_le16 (op->bytes);
 	const ut8 opcode = word >> 8;
-	const ut64 next = op->addr + op->size;
+	const ut16 next = (ut16)(op->addr + op->size);
 	const bool call = (word & 0xfe00) == 0x0800;
 	if (call || (word & 0xffc0) == 0x0040) {
 		const ut8 dst = word & 0x3f;
@@ -35,7 +39,10 @@ static void pdp11_analyze_control_flow(RAnalOp *op) {
 		if (op->size == 4 && (dst == 0x1f || dst == 0x37)) { // absolute or PC-relative
 			const ut16 ext = r_read_le16 (op->bytes + 2);
 			op->type = call? R_ANAL_OP_TYPE_CALL: R_ANAL_OP_TYPE_JMP;
-			op->jump = dst == 0x1f? ext: next + (st16)ext;
+			op->jump = dst == 0x1f? ext: (ut16)(next + ext);
+		} else if (dst == 0x0f) { // (pc)
+			op->type = call? R_ANAL_OP_TYPE_CALL: R_ANAL_OP_TYPE_JMP;
+			op->jump = next;
 		} else if (mode == 0) {
 			op->type = R_ANAL_OP_TYPE_ILL;
 		} else if (mode == 1) { // register deferred
@@ -43,19 +50,20 @@ static void pdp11_analyze_control_flow(RAnalOp *op) {
 		} else {
 			op->type = call? R_ANAL_OP_TYPE_UCALL: R_ANAL_OP_TYPE_UJMP;
 		}
-	} else if ((word & 0xfff8) == 0x0080 || word == 0x0002 || word == 0x0006) { // rts, rti, rtt
+	} else if ((word & 0xfff8) == 0x0080 || (word & 0xffc0) == 0x0d00 || word == 0x0002 || word == 0x0006) { // rts, mark, rti, rtt
 		op->type = R_ANAL_OP_TYPE_RET;
 	} else if ((word & 0xfe00) == 0x7e00) { // sob counts backward in words
 		op->type = R_ANAL_OP_TYPE_CJMP;
-		op->jump = next - 2 * (word & 0x3f);
+		op->jump = (ut16)(next - 2 * (word & 0x3f));
 		op->fail = next;
-	} else if (opcode == 0x01) { // br
-		op->type = R_ANAL_OP_TYPE_JMP;
-		op->jump = next + 2 * (st8)(word & 0xff);
-	} else if ((opcode >= 0x02 && opcode <= 0x07) || (opcode >= 0x80 && opcode <= 0x87)) {
-		op->type = R_ANAL_OP_TYPE_CJMP;
-		op->jump = next + 2 * (st8)(word & 0xff);
-		op->fail = next;
+	} else if ((opcode >= 0x01 && opcode <= 0x07) || (opcode >= 0x80 && opcode <= 0x87)) {
+		op->jump = (ut16)(next + 2 * (st8)(word & 0xff));
+		if (opcode == 0x01) { // br
+			op->type = R_ANAL_OP_TYPE_JMP;
+		} else {
+			op->type = R_ANAL_OP_TYPE_CJMP;
+			op->fail = next;
+		}
 	}
 }
 
@@ -77,7 +85,7 @@ static bool pdp11_op(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	disasm_obj.read_memory_func = &pdp11_buffer_read_memory;
 	disasm_obj.symbol_at_address_func = &symbol_at_address;
 	disasm_obj.memory_error_func = &memory_error_func;
-	disasm_obj.print_address_func = &generic_print_address_func;
+	disasm_obj.print_address_func = &pdp11_print_address;
 	disasm_obj.endian = !R_ARCH_CONFIG_IS_BIG_ENDIAN (a->config);
 	disasm_obj.fprintf_func = &generic_fprintf_func;
 	disasm_obj.stream = sb;

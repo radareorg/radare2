@@ -17,3 +17,25 @@ EXPECT=<<EOF
 0x0000001a -> 0x00000006  CALL:--x
 EOF
 RUN
+
+NAME=PDP-11 control flow wraps at 64 KiB and returns through mark
+FILE=hex://000d0000f709f4ff4f00870087000202
+ARGS=-a pdp11 -b 16
+CMDS=<<EOF
+om 3 0xfffc 4 12 r-x
+pi 1 @ 0xfffe
+pi 1 @ 4
+af @ 0xfffe
+afb @ 0xfffe
+axq~CALL
+EOF
+EXPECT=<<EOF
+bne 0x00000004
+jsr pc, 0x0000fffc
+0x00000000 0x00000002 00:0000 2
+0x00000004 0x0000000a 00:0000 6 j 0x0000000a
+0x0000000a 0x0000000c 00:0000 2
+0x0000fffe 0x00010000 00:0000 2 j 0x00000004 f 0x00000000
+0x00000004 -> 0x0000fffc  CALL:--x
+EOF
+RUN
