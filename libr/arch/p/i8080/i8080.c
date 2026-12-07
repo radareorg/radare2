@@ -64,7 +64,6 @@ void i8080_disasm (RAnalOp *op, RStrBuf *sb) {
 	if ((instr & 0xc7) == 0xc7) {
 		// rst n calls the vector at n * 8
 		op->jump = instr & 0x38;
-		op->fail = op->addr + op->size;
 	} else {
 		switch (op->type) {
 		case R_ANAL_OP_TYPE_JMP:

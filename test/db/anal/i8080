@@ -1,35 +1,21 @@
-NAME=i8080 jz, rst vectors and pchl analysis
+NAME=i8080 analysis follows jz, rst and ret
 FILE=malloc://8192
 ARGS=-a i8080
 CMDS=<<EOF
-wx ca3412 @ 0x1000
-wx c33412 @ 0x1010
-wx d7 @ 0x1020
-wx ff @ 0x1028
-wx e9 @ 0x1030
-ao 1 @ 0x1000~^type:
-ao 1 @ 0x1000~^jump:
-ao 1 @ 0x1000~^fail:
-ao 1 @ 0x1010~^type:
-ao 1 @ 0x1010~^jump:
-ao 1 @ 0x1020~^type:
-ao 1 @ 0x1020~^jump:
-ao 1 @ 0x1020~^fail:
-ao 1 @ 0x1028~^type:
-ao 1 @ 0x1028~^jump:
-ao 1 @ 0x1030~^type:
+wx ca1010 @ 0x1000
+wx d7 @ 0x1003
+wx c9 @ 0x1004
+wx c9 @ 0x1010
+wx c9 @ 0x10
+af @ 0x1000
+afb @ 0x1000
+afl
 EOF
 EXPECT=<<EOF
-type: cjmp
-jump: 0x00001234
-fail: 0x00001003
-type: jmp
-jump: 0x00001234
-type: call
-jump: 0x00000010
-fail: 0x00001021
-type: call
-jump: 0x00000038
-type: rjmp
+0x00001000 0x00001003 00:0000 3 j 0x00001010 f 0x00001003
+0x00001003 0x00001005 00:0000 2
+0x00001010 0x00001011 00:0000 1
+0x00001000    3      6 fcn.00001000
+0x00000010    1      1 fcn.00000010
 EOF
 RUN
