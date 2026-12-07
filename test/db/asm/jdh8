@@ -1,18 +1,31 @@
-d "mw A, C" 0802
-d "mw A, 0x02" 0002
-d "lw A, C" 1802
-d "sw C, B" 2a01
-d "sw 0x0102, A" 200102
-d "push C" 3a
-d "push 0x05" 3005
-d "pop C" 4a
-d "lda 0x102" 500201
-d "jnz C" 6a
-d "jnz 0x05" 6005
-d "inb A, B" 7801
-d "add A, H" 9805
-d "sbb A, B" f801
-d "mw A, ?" 0806
-d "mw A, ?" 08ff
-d "mw ?, A" 0e00
-d "pop ?" 4e
+ad "mw A, C" 0802
+ad "mw A, 0x02" 0002
+ad "mw A, Z" 0806
+ad "mw Z, A" 0e00
+ad "lw A, [HL]" 18
+ad "lw F, [0xffff]" 17ffff
+ad "sw [HL], C" 2a
+ad "sw [0x0102], A" 200201
+ad "push C" 3a
+ad "push 0x05" 3005
+ad "pop C" 4a
+ad "pop Z" 4e
+ad "lda 0x102" 500201
+ad "jnz C" 6a
+ad "jnz 0x05" 6005
+ad "inb A, B" 7801
+ad "inb F, 0x7f" 777f
+ad "outb B, A" 8801
+ad "outb 0x7f, Z" 867f
+ad "add A, H" 9805
+ad "adc B, 0x01" a101
+ad "and C, F" ba07
+ad "or D, 0x55" c355
+ad "nor L, Z" dc06
+ad "cmp H, 0xff" e5ff
+ad "sbb A, B" f801
+a "lw z" 1e
+a "sw f" 2f
+a "LDA [0x1234]" 503412
+d "mw A, F" 08ff
+d "pop Z" 46

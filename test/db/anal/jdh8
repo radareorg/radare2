@@ -28,3 +28,37 @@ EXPECT=<<EOF
 0x0000012c
 EOF
 RUN
+
+NAME=JDH-8 memory and stack operations feed a register branch
+FILE=hex://029d501802182a111802211902394e5015026e60006000005a0000
+ARGS=-a jdh8 -m 0x200 -w
+CMDS=<<EOF
+aei
+aer pc=0x200
+aer sp=0x21a
+aes 3
+aer a
+aer pc
+aes 3
+aer b
+p8 1 @ 0x219
+aer pc
+aes 2
+aer z
+aer sp
+aer pc
+aes 2
+aer pc
+EOF
+EXPECT=<<EOF
+0x0000005a
+0x00000206
+0x0000009d
+9d
+0x0000020d
+0x0000009d
+0x0000021a
+0x0000020f
+0x00000215
+EOF
+RUN

@@ -1,140 +1,71 @@
-/* radare - LGPL3 - Copyright 2021-2022 - condret, slowhand99 */
+/* radare - LGPL3 - Copyright 2021-2026 - condret, slowhand99, pancake */
 
 #include <r_util.h>
 
-static const int jdh_len[16] = {
-	2, 3, 3, 1, 1, 3, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2
+enum {
+	JDH8_MW,
+	JDH8_LW,
+	JDH8_SW,
+	JDH8_PUSH,
+	JDH8_POP,
+	JDH8_LDA,
+	JDH8_JNZ,
+	JDH8_INB,
+	JDH8_OUTB,
 };
 
-static const char reg[6] = { 'A', 'B', 'C', 'D', 'L', 'H' };
+static const char jdh8_regs[] = "abcdlhzf";
+static const char *const jdh8_mnemonics[] = {
+	"mw", "lw", "sw", "push", "pop", "lda", "jnz", "inb",
+	"outb", "add", "adc", "and", "or", "nor", "cmp", "sbb",
+};
 
-static char jdh_reg(ut8 r) {
-	return r < R_ARRAY_SIZE (reg)? reg[r]: '?';
-}
-
-static int jdh_get_ins_len(ut8 hex) {
-	ut8 high = (hex & 0xf0) >> 4;
-	int ret = jdh_len[high];
-	if (ret == 3) {
-		ret = (hex & 8) ? 2 : 3;
-	} else if (ret == 1) {
-		ret = (hex & 8) ? 1 : 2;
-	}
-	return ret;
-}
-
-static char *jdh8_disassemble(const ut8 *buf, int ilen) {
-	char *dis = NULL;
-	const ut8 high = (*buf & 0xf0) >> 4;
-	const ut8 low = (*buf & 0xf);
-	switch (high) {
-	case 0:
-		if (low & 8) {
-			dis = r_str_newf ("mw %c, %c", jdh_reg (low & 7), jdh_reg (buf[1]));
-		} else {
-			dis = r_str_newf ("mw %c, 0x%02x", jdh_reg (low & 7), buf[1]);
-		}
-		break;
-	case 1:
-		if (ilen == 2) {
-			dis = r_str_newf ("lw %c, %c", jdh_reg (low & 7), jdh_reg (buf[1]));
-		} else {
-			dis = r_str_newf ("lw %c, 0x%02x", jdh_reg (low & 7), buf[1]);
-		}
-		break;
-	case 2:
-		if (ilen == 2) {
-			dis = r_str_newf ("sw %c, %c", jdh_reg (low & 7), jdh_reg (buf[1]));
-		} else {
-			dis = r_str_newf ("sw 0x%04x, %c", ((ut16)(buf[1] << 8) | buf[2]), jdh_reg (low & 7));
-		}
-		break;
-	case 3:
-		if (ilen == 1) {
-			dis = r_str_newf ("push %c", jdh_reg (low & 7));
-		} else {
-			dis = r_str_newf ("push 0x%02x", buf[1]);
-		}
-		break;
-	case 4:
-		dis = r_str_newf ("pop %c", jdh_reg (low & 7));
-		break;
-	case 5:
-		dis = r_str_newf ("lda 0x%03x", r_read_at_le16 (buf, 1));
-		break;
-	case 6:
-		if (ilen == 1) {
-			dis = r_str_newf ("jnz %c", jdh_reg (low & 7));
-		} else {
-			dis = r_str_newf ("jnz 0x%02x", buf[1]);
-		}
-		break;
-	case 7:
-		if (low & 8) {
-			dis = r_str_newf ("inb %c, %c", jdh_reg (low & 7), jdh_reg (buf[1]));
-		} else {
-			dis = r_str_newf ("inb %c, 0x%02x", jdh_reg (low & 7), buf[1]);
-		}
-		break;
-	case 8:
-		if (low & 8) {
-			dis = r_str_newf ("outb %c, %c", jdh_reg (low & 7), jdh_reg (buf[1]));
-		} else {
-			dis = r_str_newf ("outb %c, 0x%02x", jdh_reg (low & 7), buf[1]);
-		}
-		break;
-	case 9:
-		if (low & 8) {
-			dis = r_str_newf ("add %c, %c", jdh_reg (low & 7), jdh_reg (buf[1]));
-		} else {
-			dis = r_str_newf ("add %c, 0x%02x", jdh_reg (low & 7), buf[1]);
-		}
-		break;
-	case 10:
-		if (low & 8) {
-			dis = r_str_newf ("adc %c, %c", jdh_reg (low & 7), jdh_reg (buf[1]));
-		} else {
-			dis = r_str_newf ("adc %c, 0x%02x", jdh_reg (low & 7), buf[1]);
-		}
-		break;
-	case 11:
-		if (low & 8) {
-			dis = r_str_newf ("and %c, %c", jdh_reg (low & 7), jdh_reg (buf[1]));
-		} else {
-			dis = r_str_newf ("and %c, 0x%02x", jdh_reg (low & 7), buf[1]);
-		}
-		break;
-	case 12:
-		if (low & 8) {
-			dis = r_str_newf ("or %c, %c", jdh_reg (low & 7), jdh_reg (buf[1]));
-		} else {
-			dis = r_str_newf ("or %c, 0x%02x", jdh_reg (low & 7), buf[1]);
-		}
-		break;
-	case 13:
-		if (low & 8) {
-			dis = r_str_newf ("nor %c, %c", jdh_reg (low & 7), jdh_reg (buf[1]));
-		} else {
-			dis = r_str_newf ("nor %c, 0x%02x", jdh_reg (low & 7), buf[1]);
-		}
-		break;
-	case 14:
-		if (low & 8) {
-			dis = r_str_newf ("cmp %c, %c", jdh_reg (low & 7), jdh_reg (buf[1]));
-		} else {
-			dis = r_str_newf ("cmp %c, 0x%02x", jdh_reg (low & 7), buf[1]);
-		}
-		break;
-	case 15:
-		if (low & 8) {
-			dis = r_str_newf ("sbb %c, %c", jdh_reg (low & 7), jdh_reg (buf[1]));
-		} else {
-			dis = r_str_newf ("sbb %c, 0x%02x", jdh_reg (low & 7), buf[1]);
-		}
-		break;
+static int jdh8_instruction_size(ut8 byte) {
+	const bool reg = byte & 8;
+	switch (byte >> 4) {
+	case JDH8_LW:
+	case JDH8_SW:
+		return reg? 1: 3;
+	case JDH8_POP:
+		return 1;
+	case JDH8_PUSH:
+	case JDH8_JNZ:
+		return reg? 1: 2;
+	case JDH8_LDA:
+		return 3;
 	default:
-		dis = strdup ("invalid");
-		break;
+		return 2;
 	}
-	return dis;
+}
+
+static char jdh8_reg(ut8 byte) {
+	return toupper ((ut8)jdh8_regs[byte & 7]);
+}
+
+static char *jdh8_disassemble(const ut8 *buf) {
+	const ut8 opcode = buf[0] >> 4;
+	const bool reg = buf[0] & 8;
+	const char dst = jdh8_reg (buf[0]);
+	const char *name = jdh8_mnemonics[opcode];
+	switch (opcode) {
+	case JDH8_LW:
+		return reg? r_str_newf ("lw %c, [HL]", dst)
+			: r_str_newf ("lw %c, [0x%04x]", dst, r_read_at_le16 (buf, 1));
+	case JDH8_SW:
+		return reg? r_str_newf ("sw [HL], %c", dst)
+			: r_str_newf ("sw [0x%04x], %c", r_read_at_le16 (buf, 1), dst);
+	case JDH8_POP:
+		return r_str_newf ("pop %c", dst);
+	case JDH8_PUSH:
+	case JDH8_JNZ:
+		return reg? r_str_newf ("%s %c", name, dst): r_str_newf ("%s 0x%02x", name, buf[1]);
+	case JDH8_LDA:
+		return r_str_newf ("lda 0x%03x", r_read_at_le16 (buf, 1));
+	case JDH8_OUTB:
+		return reg? r_str_newf ("outb %c, %c", jdh8_reg (buf[1]), dst)
+			: r_str_newf ("outb 0x%02x, %c", buf[1], dst);
+	default:
+		return reg? r_str_newf ("%s %c, %c", name, dst, jdh8_reg (buf[1]))
+			: r_str_newf ("%s %c, 0x%02x", name, dst, buf[1]);
+	}
 }
