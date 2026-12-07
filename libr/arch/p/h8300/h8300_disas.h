@@ -126,5 +126,6 @@ struct h8300_cmd {
 };
 
 int h8300_decode_command(const ut8 *instr, struct h8300_cmd *cmd);
+bool h8300_encode_branch(char *text, ut8 *bytes);
 
 #endif /* H8300_DISAS_H */

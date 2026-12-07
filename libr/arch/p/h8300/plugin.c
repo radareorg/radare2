@@ -1,7 +1,5 @@
 /* radare - LGPL - Copyright 2012-2025 pancake, Fedor Sakharov, Bhootravi */
 
-#include <string.h>
-#include <r_types.h>
 #include <r_arch.h>
 #include "./h8300_disas.h"
 
@@ -39,39 +37,6 @@
  *
 https://www.classes.cs.uchicago.edu/archive/2006/winter/23000-1/docs/h8300.pdf
  */
-
-static void h8300_anal_jmp(RAnalOp *op, ut64 addr, const ut8 *buf) {
-	switch (buf[0]) {
-	case H8300_JMP_1:
-		op->type = R_ANAL_OP_TYPE_UJMP;
-		break;
-	case H8300_JMP_2:
-		op->type = R_ANAL_OP_TYPE_JMP;
-		op->jump = r_read_at_be16 (buf, 2);
-		break;
-	case H8300_JMP_3:
-		op->type = R_ANAL_OP_TYPE_UJMP;
-		op->jump = buf[1];
-		break;
-	}
-}
-
-static void h8300_anal_jsr(RAnalOp *op, ut64 addr, const ut8 *buf) {
-	switch (buf[0]) {
-	case H8300_JSR_1:
-		op->type = R_ANAL_OP_TYPE_UCALL;
-		break;
-	case H8300_JSR_2:
-		op->type = R_ANAL_OP_TYPE_CALL;
-		op->jump = r_read_at_be16 (buf, 2);
-		op->fail = addr + 4;
-		break;
-	case H8300_JSR_3:
-		op->type = R_ANAL_OP_TYPE_UCALL;
-		op->jump = buf[1];
-		break;
-	}
-}
 
 static int analop_esil(RAnalOp *op, ut64 addr, const ut8 *buf) {
 	int ret = -1;
@@ -357,70 +322,74 @@ static int analop_esil(RAnalOp *op, ut64 addr, const ut8 *buf) {
 	case H8300_DAS: /*TODO*/
 		return 0;
 	case H8300_BRA:
-		r_strbuf_appendf (&op->esil, "0x%02x,pc,+=", buf[1]);
+		r_strbuf_setf (&op->esil, "0x%04x,pc,:=", (ut16)op->jump);
 		return 0;
 	case H8300_BRN:
-		r_strbuf_append (&op->esil,",");
 		return 0;
 	case H8300_BHI:
-		r_strbuf_appendf (&op->esil, "C,Z,|,!,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BLS:
-		r_strbuf_appendf (&op->esil, "C,Z,|,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BCC:
-		r_strbuf_appendf (&op->esil, "C,!,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BCS:
-		r_strbuf_appendf (&op->esil, "C,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BNE:
-		r_strbuf_appendf (&op->esil, "Z,!,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BEQ:
-		r_strbuf_appendf (&op->esil, "Z,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BVC:
-		r_strbuf_appendf (&op->esil, "V,!,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BVS:
-		r_strbuf_appendf (&op->esil, "V,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BPL:
-		r_strbuf_appendf (&op->esil, "N,!,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BMI:
-		r_strbuf_appendf (&op->esil, "N,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BGE:
-		r_strbuf_appendf (&op->esil, "N,V,^,!,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BLT:
-		r_strbuf_appendf (&op->esil, "N,V,^,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BGT:
-		r_strbuf_appendf (&op->esil, "Z,N,V,^,|,!,?{0x%02x,pc,+=}", buf[1]);
+	case H8300_BLE: {
+		static const char *const conditions[] = {
+			[H8300_BHI - H8300_BRA] = "C,Z,|,!",
+			[H8300_BLS - H8300_BRA] = "C,Z,|",
+			[H8300_BCC - H8300_BRA] = "C,!",
+			[H8300_BCS - H8300_BRA] = "C",
+			[H8300_BNE - H8300_BRA] = "Z,!",
+			[H8300_BEQ - H8300_BRA] = "Z",
+			[H8300_BVC - H8300_BRA] = "V,!",
+			[H8300_BVS - H8300_BRA] = "V",
+			[H8300_BPL - H8300_BRA] = "N,!",
+			[H8300_BMI - H8300_BRA] = "N",
+			[H8300_BGE - H8300_BRA] = "N,V,^,!",
+			[H8300_BLT - H8300_BRA] = "N,V,^",
+			[H8300_BGT - H8300_BRA] = "Z,N,V,^,|,!",
+			[H8300_BLE - H8300_BRA] = "Z,N,V,^,|",
+		};
+		r_strbuf_setf (&op->esil, "%s,?{,0x%04x,pc,:=,}", conditions[opcode - H8300_BRA], (ut16)op->jump);
 		return 0;
-	case H8300_BLE:
-		r_strbuf_appendf (&op->esil, "Z,N,V,^,|,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
+	}
 	case H8300_MULXU:
 		//Refer to pg. 100 of the manual linked at the beginning
 		r_strbuf_appendf (&op->esil, "r%u%c,r%ul,*,r%u,=",
 				rsB(), rd(), rd());
 		return 0;
 	case H8300_DIVXU: /*TODO*/ return 0;
-	case H8300_RTS: /*TODO*/ return 0;
-	case H8300_BSR: /*TODO*/ return 0;
-	case H8300_RTE: /*TODO*/ return 0;
-	case H8300_JMP_1: /*TODO*/ return 0;
-	case H8300_JMP_2: /*TODO*/ return 0;
-	case H8300_JMP_3: /*TODO*/ return 0;
-	case H8300_JSR_1: /*TODO*/ return 0;
-	case H8300_JSR_2: /*TODO*/ return 0;
-	case H8300_JSR_3: /*TODO*/
+	case H8300_RTS:
+		r_strbuf_set (&op->esil, "1,r7,+,[1],8,r7,[1],<<,|,2,r7,+=,pc,:=");
 		return 0;
-		//NOTE - cases marked with TODO have mem. access also(not impl.)
+	case H8300_RTE:
+		return 0;
+	case H8300_BSR:
+	case H8300_JMP_1:
+	case H8300_JMP_2:
+	case H8300_JMP_3:
+	case H8300_JSR_1:
+	case H8300_JSR_2:
+	case H8300_JSR_3:
+		if (op->jump != UT64_MAX) {
+			r_strbuf_setf (&op->esil, "0x%04x", (ut16)op->jump);
+		} else if (opcode == H8300_JMP_1 || opcode == H8300_JSR_1) {
+			r_strbuf_setf (&op->esil, "0xffff,r%u,&", rs ());
+		} else {
+			r_strbuf_setf (&op->esil, "0x%02x,[1],8,0x%02x,[1],<<,|", buf[1] + 1, buf[1]);
+		}
+		if (op->type == R_ANAL_OP_TYPE_CALL || op->type == R_ANAL_OP_TYPE_UCALL) {
+			const ut16 next = addr + op->size;
+			r_strbuf_appendf (&op->esil, ",2,r7,-=,0x%02x,r7,=[1],0x%02x,1,r7,+,=[1]", next >> 8, next & 0xff);
+		}
+		r_strbuf_append (&op->esil, ",pc,:=");
+		return 0;
 	case H8300_BSET_1: /*TODO*/
 		//set rs&0x7th bit of rd. expr.- rd|= 1<<(rs&0x07)
 		r_strbuf_appendf (&op->esil, "0x7,r%u%c,&,1,<<,r%u%c,|=", rsB(), rdB(1));
@@ -530,24 +499,24 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	const ut64 addr = op->addr;
 	const ut8 *buf = op->bytes;
 	const int len = op->size;
-	if (len < 2) {
+	if (!buf || len < 2) {
+		op->size = 0;
+		op->type = R_ANAL_OP_TYPE_ILL;
 		return false;
 	}
-
-	int ret;
-	ut8 opcode = buf[0];
+	ut8 padded[4] = {0};
+	if (len < sizeof (padded)) {
+		memcpy (padded, buf, len);
+	}
 	struct h8300_cmd cmd;
-
-	if (!op) {
+	const int size = h8300_decode_command (len < sizeof (padded)? padded: buf, &cmd);
+	if (size <= 0 || size > len) {
+		op->size = 0;
+		op->type = R_ANAL_OP_TYPE_ILL;
 		return false;
 	}
-
-	op->addr = addr;
-	ret = op->size = h8300_decode_command(buf, &cmd);
-	if (ret < 0) {
-		return false;
-	}
-
+	op->size = size;
+	const ut8 opcode = buf[0];
 	if (mask & R_ARCH_OP_MASK_DISASM) {
 		op->mnemonic = r_str_newf ("%s %s", cmd.instr, cmd.operands);
 	}
@@ -580,8 +549,10 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	};
 
 	if (op->type != R_ANAL_OP_TYPE_UNK) {
-		analop_esil (op, addr, buf);
-		return ret > 0;
+		if (mask & R_ARCH_OP_MASK_ESIL) {
+			analop_esil (op, addr, buf);
+		}
+		return true;
 	}
 	switch (opcode) {
 	case H8300_MOV_R82IND16:
@@ -599,6 +570,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_MOV;
 		break;
 	case H8300_RTS:
+	case H8300_RTE:
 		op->type = R_ANAL_OP_TYPE_RET;
 		break;
 	case H8300_CMP_1:
@@ -638,15 +610,25 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case H8300_NOP:
 		op->type = R_ANAL_OP_TYPE_NOP;
 		break;
-	case H8300_JSR_1:
+	case H8300_BSR:
+		op->type = R_ANAL_OP_TYPE_CALL;
+		op->jump = (ut16)(addr + size + (st8)buf[1]);
+		break;
 	case H8300_JSR_2:
+		op->type = R_ANAL_OP_TYPE_CALL;
+		op->jump = r_read_be16 (buf + 2);
+		break;
+	case H8300_JSR_1:
 	case H8300_JSR_3:
-		h8300_anal_jsr(op, addr, buf);
+		op->type = R_ANAL_OP_TYPE_UCALL;
+		break;
+	case H8300_JMP_2:
+		op->type = R_ANAL_OP_TYPE_JMP;
+		op->jump = r_read_be16 (buf + 2);
 		break;
 	case H8300_JMP_1:
-	case H8300_JMP_2:
 	case H8300_JMP_3:
-		h8300_anal_jmp(op, addr, buf);
+		op->type = R_ANAL_OP_TYPE_UJMP;
 		break;
 	case H8300_BRA:
 		op->type = R_ANAL_OP_TYPE_JMP;
@@ -678,9 +660,9 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	};
 	if (mask & R_ARCH_OP_MASK_ESIL) {
-		analop_esil(op, addr, buf);
+		analop_esil (op, addr, buf);
 	}
-	return ret > 0;
+	return true;
 }
 
 static char* regs(RArchSession *as) {
@@ -740,6 +722,18 @@ static int archinfo(RArchSession *as, ut32 q) {
 	return 2;
 }
 
+static bool encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask) {
+	char *text = r_str_trim_dup (op->mnemonic);
+	if (!text) {
+		return false;
+	}
+	r_str_case (text, false);
+	ut8 bytes[2];
+	const bool encoded = h8300_encode_branch (text, bytes);
+	free (text);
+	return encoded && r_anal_op_set_bytes (op, op->addr, bytes, sizeof (bytes));
+}
+
 const RArchPlugin r_arch_plugin_h8300 = {
 	.meta = {
 		.name = "h8300",
@@ -749,7 +743,9 @@ const RArchPlugin r_arch_plugin_h8300 = {
 	},
 	.arch = "h8300",
 	.bits = R_SYS_BITS_PACK2 (8, 16),
+	.endian = R_SYS_ENDIAN_BIG,
 	.decode = decode,
+	.encode = encode,
 	.regs = regs,
 	.info = archinfo,
 };

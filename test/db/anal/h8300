@@ -4,6 +4,15 @@ ARGS=-a h8300 -b 16 -m 0x1000
 CMDS=<<EOF
 af @ 0x1000
 afb @ 0x1000
+aei
+aer pc=0x1000
+aer Z=0
+3aes
+aer pc
+aer pc=0x1000
+aer Z=1
+2aes
+aer pc
 EOF
 EXPECT=<<EOF
 0x00001000 0x00001002 00:0000 2 j 0x0000100a f 0x00001002
@@ -11,5 +20,52 @@ EXPECT=<<EOF
 0x00001006 0x00001008 00:0000 2
 0x0000100a 0x0000100c 00:0000 2 j 0x00001006
 0x0000100c 0x0000100e 00:0000 2
+0x0000100c
+0x00001006
+EOF
+RUN
+
+NAME=H8/300 BSR and indirect JSR save return addresses for nested RTS
+FILE=hex://550254705f20547054700208
+ARGS=-a h8300 -b 16 -m 0x200
+CMDS=<<EOF
+om 3 0x20 2 10 r--
+af @ 0x200
+afb @ 0x200
+axq
+aei
+aeim 0x300 0x100
+aer pc=0x200
+aer r7=0x380
+aes
+aer pc
+aer r7
+aes
+aer pc
+aer r7
+p8 4 @ 0x37c
+2aes
+aer pc
+aer r7
+EOF
+EXPECT=<<EOF
+0x00000200 0x00000204 00:0000 4
+0x00000200 -> 0x00000204  CALL:--x
+0x00000204
+0x0000037e
+0x00000208
+0x0000037c
+02060202
+0x00000202
+0x00000380
+EOF
+RUN
+
+NAME=H8/300 rejects an absolute JSR without its address
+FILE=hex://5e00
+ARGS=-a h8300 -b 16
+CMDS=pD 2
+EXPECT=<<EOF
+            0x00000000      5e00           invalid
 EOF
 RUN
