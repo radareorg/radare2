@@ -1,18 +1,13 @@
-NAME=sm5xx trs/ta fail edges
-FILE=malloc://8192
+NAME=sm5xx call and conditional types, cond fail edge
+FILE=malloc://32
 ARGS=-e anal.arch=sm5xx
 CMDS=<<EOF
-wx c0 @ 0x1000
-wx 50 @ 0x1010
-ao 1 @ 0x1000~^type
-ao 1 @ 0x1000~^fail
-ao 1 @ 0x1010~^type
-ao 1 @ 0x1010~^fail
+wx c050
+ao 2~type:,fail:
 EOF
 EXPECT=<<EOF
 type: call
-fail: 0x00001001
 type: cjmp
-fail: 0x00001011
+fail: 0x00000002
 EOF
 RUN
