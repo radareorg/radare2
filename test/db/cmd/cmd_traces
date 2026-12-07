@@ -21,7 +21,7 @@ EXPECT=<<EOF
 |           ; var int32_t var_ch @ sp+0xc
 |           0x100003f84 01:0001      sub sp, sp, 0x10
 |           0x100003f88 01:0002      str wzr, [var_ch]
-|           0x100003f8c 01:0003      mov w8, 0x3
+|           0x100003f8c 01:0003      mov w8, 3
 |           0x100003f90 01:0004      str w8, [var_8h]
 |       ,=< 0x100003f94 01:0005      b 0x100003f98
 |      .`-> 0x100003f98 07:001e      ldr w8, [var_8h]

@@ -83,11 +83,11 @@ machine  ARM aarch64
 lsl w0, w0, 1
 ret
 --
-mov w0, 0x8
+mov w0, 8
 ret
 --
 stp x29, x30, [sp, -0x10]!
-mov w0, 0x8
+mov w0, 8
 mov x29, sp
 bl sym.mul.constprop.0
 sub w0, w0, 3

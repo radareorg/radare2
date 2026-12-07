@@ -322,7 +322,7 @@ EXPECT=<<EOF
 0x00001850      add x0, x0, 0xa20                 ; 0x1a20 ; "\n修改成功\n" ; const char *s ; str._n_n
 0x00001854      bl sym.imp.puts                   ; int puts(const char *s)
                                                   ; int puts("修改成功")
-0x00001858      mov w0, 0x0
+0x00001858      mov w0, 0
 0x0000185c      ldp x29, x30, [sp], 0x90
 0x00001860      ret
 EOF
@@ -370,7 +370,7 @@ EXPECT=<<EOF
 0x00001850      add x0, x0, 0xa20                 ; 0x1a20 ; "\n修改成功\n" ; const char *s ; str._n_n
 0x00001854      bl sym.imp.puts                   ; int puts(const char *s)
                                                   ; int puts("\n\xe4\xbf\xae\xe6\x94\xb9\xe6\x88\x90\xe5\x8a\x9f\n")
-0x00001858      mov w0, 0x0
+0x00001858      mov w0, 0
 0x0000185c      ldp x29, x30, [sp], 0x90
 0x00001860      ret
 EOF

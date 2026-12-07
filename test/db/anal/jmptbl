@@ -26,7 +26,7 @@ EXPECT=<<EOF
 0x100004030      mov x26, x5                                           ; arg5
 0x100004034      mov x22, x1                                           ; arg2
 0x100004038      mov x23, x0                                           ; arg1
-0x10000403c      mov x25, 0x0
+0x10000403c      mov x25, 0
 0x100004040      adrp x9, sym.func.100004000                           ; 0x100004000
 0x100004044      add x9, x9, 0x114
 0x100004048      adr x10, 0x100004048
@@ -68,9 +68,9 @@ EXPECT=<<EOF
 0x100004090      str x28, [x26]
 0x100004094      tbnz w0, 0, 0x1000040b0
 | // true: 0x1000040b0  false: 0x100004098
-0x100004098      mov w0, 0x0
+0x100004098      mov w0, 0
 0x10000409c      mov x1, x27
-0x1000040a0      mov w2, 0x0
+0x1000040a0      mov w2, 0
 0x1000040a4      mov x3, x28
 0x1000040a8      bl sym.func.1000045dc
 0x1000040ac      mov x28, x0
@@ -79,12 +79,12 @@ EXPECT=<<EOF
 0x1000040b4      add x8, x28, 0x20
 0x1000040b8      stp x27, x24, [var_8h]
 0x1000040bc      str x8, [sp]
-0x1000040c0      mov w0, 0x0
-0x1000040c4      mov w1, 0x2
-0x1000040c8      mov w2, 0x1
+0x1000040c0      mov w0, 0
+0x1000040c4      mov w1, 2
+0x1000040c8      mov w2, 1
 0x1000040cc      mov x3, x23
 0x1000040d0      mov w4, 0x18
-0x1000040d4      mov x5, 0x0
+0x1000040d4      mov x5, 0
 0x1000040d8      mov x6, x22
 0x1000040dc      mov x7, x25
 0x1000040e0      bl sym.imp.CCCrypt
@@ -362,12 +362,12 @@ pd 10
 EOF
 EXPECT=<<EOF
 ;-- pc:
-0x1000040c0      mov w0, 0x0                                           ; CCOperation op
-0x1000040c4      mov w1, 0x2                                           ; CCAlgorithm alg
-0x1000040c8      mov w2, 0x1                                           ; int32_t options
+0x1000040c0      mov w0, 0                                             ; CCOperation op
+0x1000040c4      mov w1, 2                                             ; CCAlgorithm alg
+0x1000040c8      mov w2, 1                                             ; int32_t options
 0x1000040cc      mov x3, x23
 0x1000040d0      mov w4, 0x18
-0x1000040d4      mov x5, 0x0
+0x1000040d4      mov x5, 0
 0x1000040d8      mov x6, x22
 0x1000040dc      mov x7, x25
 0x1000040e0      bl sym.imp.CCCrypt                                    ; CCCryptorStatus CCCrypt(CCOperation op, CCAlgorithm alg, int32_t options, const void *key, uint32_t keyLength, const void *iv, const void *dataIn, uint32_t dataInLength, void *dataOut, uint32_t dataOutAvailable, uint32_t *dataOutMoved)
@@ -448,8 +448,8 @@ EXPECT=<<EOF
 0x1000041c0      csel x1, x26, xzr, gt
 0x1000041c4      str x0, [var_88h]                                     ; arg1
 0x1000041c8      sub x20, x29, 0x68
-0x1000041cc      mov w0, 0x0
-0x1000041d0      mov w2, 0x0
+0x1000041cc      mov w0, 0
+0x1000041d0      mov w2, 0
 0x1000041d4      bl sym.func.1000044bc
 0x1000041d8      ldr x22, [var_88h]
 0x1000041dc      sxtw x8, w22
@@ -587,7 +587,7 @@ EXPECT=<<EOF
 0x100004384      add x0, x0, 0xc0
 0x100004388      bl sym.func.10000524c
 0x10000438c      mov w1, 0x48                                          ; 'H'
-0x100004390      mov w2, 0x7
+0x100004390      mov w2, 7
 0x100004394      bl sym.imp.swift_allocObject
 0x100004398      mov x2, x0
 0x10000439c      ldr q0, [var_90h]
@@ -627,7 +627,7 @@ EXPECT=<<EOF
 0x100004414      cset w0, hi
 0x100004418      sub x20, x29, 0x68
 0x10000441c      mov x1, x19
-0x100004420      mov w2, 0x1
+0x100004420      mov w2, 1
 0x100004424      bl sym.func.1000044bc
 0x100004428      ldr x22, [var_88h]
 0x10000442c      ldur x24, [var_68h]

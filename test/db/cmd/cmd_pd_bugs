@@ -454,7 +454,7 @@ s 8
 pdi -2
 EOF
 EXPECT=<<EOF
-0x00000000             1e0080d2  mov x30, 0x0
+0x00000000             1e0080d2  mov x30, 0
 0x00000004             e50300aa  mov x5, x0
 EOF
 RUN

@@ -50,10 +50,10 @@ dr?x29
 EOF
 EXPECT=<<EOF
             0x00000000      9f2403d5       bti j
-            0x00000004      1d0080d2       mov x29, 0x0
+            0x00000004      1d0080d2       mov x29, 0
 ==
-            0x00000000      9f2403d5       mov x29, 0x0
-            0x00000004      1d0080d2       mov x29, 0x0
+            0x00000000      9f2403d5       mov x29, 0
+            0x00000004      1d0080d2       mov x29, 0
 0x00000000
 EOF
 RUN

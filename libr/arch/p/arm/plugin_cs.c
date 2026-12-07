@@ -6730,35 +6730,16 @@ static int analop(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int 
 					insn->op_str[0]? " ": "",
 					insn->op_str);
 			r_str_replace_char (op->mnemonic, '#', '\x00');
-			if (as->config->bits == 64 && !strcmp (insn->mnemonic, "mov") && insn->id == ARM64_INS_MOV &&
-					insn->detail->arm64.op_count == 2 &&
+			if (as->config->bits == 64 && insn->id == ARM64_INS_MOV && insn->detail->arm64.op_count == 2 &&
 					insn->detail->arm64.operands[0].type == ARM64_OP_REG &&
-					insn->detail->arm64.operands[1].type == ARM64_OP_IMM) {
-				/* Capstone prints the MOV alias immediate sign-extended
-				 * (e.g. "mov w15, #-0x10000"). Print the canonical
-				 * unsigned value instead, padded to the register width
-				 * for the logical (bitmask immediate) form. */
-				ut32 w0 = r_read_le32 (buf);
-				int width = (w0 & 0x80000000)? 64: 32;
-				ut64 mask = (width == 32)? 0xffffffffULL: ~0ULL;
-				ut8 opc = (w0 >> 24) & 0x7f; /* sf bit masked out */
-				bool logical = opc == 0x32; /* ORR (bitmask immediate) */
-				ut64 v;
-				if (logical) {
-					v = (ut64)insn->detail->arm64.operands[1].imm & mask;
-				} else {
-					ut64 imm16 = (w0 >> 5) & 0xffff;
-					int shift = ((w0 >> 21) & 3) * 16;
-					v = (opc == 0x12) /* MOVN */
-						? ~(imm16 << shift) & mask
-						: (imm16 << shift) & mask; /* MOVZ */
-				}
-				char rn[8];
-				snprintf (rn, sizeof (rn), "%c%d", (width == 32)? 'w': 'x', (int)(w0 & 0x1f));
+					insn->detail->arm64.operands[1].type == ARM64_OP_IMM && insn->detail->arm64.operands[1].imm < 0) {
+				// show negative MOV immediates as unsigned hex, masked to the register width
+				const bool w = insn->op_str[0] == 'w';
+				const ut64 v = (ut64)insn->detail->arm64.operands[1].imm & (w? 0xffffffffULL: UT64_MAX);
+				char *reg = r_str_ndup (insn->op_str, strcspn (insn->op_str, ","));
 				free (op->mnemonic);
-				op->mnemonic = logical
-					? r_str_newf ("mov %s, 0x%0*"PFMT64x, rn, width / 4, v)
-					: r_str_newf ("mov %s, 0x%"PFMT64x, rn, v);
+				op->mnemonic = r_str_newf ("mov %s, 0x%"PFMT64x, reg, v);
+				free (reg);
 			}
 		}
 		// bool thumb = cs_insn_group (cs_handle, insn, ARM_GRP_THUMB);
