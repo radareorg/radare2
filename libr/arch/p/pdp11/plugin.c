@@ -67,7 +67,6 @@ static bool pdp11_op(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 			op->type = R_ANAL_OP_TYPE_MOV;
 		} else if (r_str_startswith (text, "jsr")) {
 			op->type = R_ANAL_OP_TYPE_CALL;
-			op->fail = addr + op->size;
 			if (op->size >= 4) {
 				const st16 ext = (st16) r_read_le16 (bytes + 2);
 				if (dd == 0x1f) { // @#addr: absolute address
