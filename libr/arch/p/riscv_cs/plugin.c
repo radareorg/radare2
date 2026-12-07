@@ -220,8 +220,10 @@ static bool riscv_decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 				// register rd in the encoding decides what it really is
 				const ut32 word = r_read_ble32 (insn->bytes, R_ARCH_CONFIG_IS_BIG_ENDIAN (a->config));
 				const int rd = (word >> 7) & 0x1f;
+				const int rs1 = (word >> 15) & 0x1f;
 				if (rd == 0) {
-					op->type = R_ANAL_OP_TYPE_RET;
+					// no link: a return only through ra (x1) or t0 (x5), else a plain jump
+					op->type = (rs1 == 1 || rs1 == 5)? R_ANAL_OP_TYPE_RET: R_ANAL_OP_TYPE_UJMP;
 				} else {
 					op->type = R_ANAL_OP_TYPE_UCALL;
 					op->fail = op->addr + op->size;
