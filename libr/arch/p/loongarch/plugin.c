@@ -554,17 +554,9 @@ static const struct loongarch_anal_opcode la_jmp_opcodes[] = {
 	{ 0x58000000, 0xfc000000, "beq", LA_INS_BEQ, R_ANAL_OP_TYPE_CJMP },
 	{ 0x5c000000, 0xfc000000, "bne", LA_INS_BNE, R_ANAL_OP_TYPE_CJMP },
 	{ 0x60000000, 0xfc000000, "blt", LA_INS_BLT, R_ANAL_OP_TYPE_CJMP },
-	{ 0x60000000, 0xfc000000, "bgt", LA_INS_BGT, R_ANAL_OP_TYPE_CJMP },
-	{ 0x60000000, 0xfc00001f, "bltz", LA_INS_BLTZ, R_ANAL_OP_TYPE_CJMP },
-	{ 0x60000000, 0xfc0003e0, "bgtz", LA_INS_BGTZ, R_ANAL_OP_TYPE_CJMP },
 	{ 0x64000000, 0xfc000000, "bge", LA_INS_BGE, R_ANAL_OP_TYPE_CJMP },
-	{ 0x64000000, 0xfc000000, "ble", LA_INS_BLE, R_ANAL_OP_TYPE_CJMP },
-	{ 0x64000000, 0xfc00001f, "bgez", LA_INS_BGEZ, R_ANAL_OP_TYPE_CJMP },
-	{ 0x64000000, 0xfc0003e0, "blez", LA_INS_BLEZ, R_ANAL_OP_TYPE_CJMP },
 	{ 0x68000000, 0xfc000000, "bltu", LA_INS_BLTU, R_ANAL_OP_TYPE_CJMP },
-	{ 0x68000000, 0xfc000000, "bgtu", LA_INS_BGTU, R_ANAL_OP_TYPE_CJMP },
 	{ 0x6c000000, 0xfc000000, "bgeu", LA_INS_BGEU, R_ANAL_OP_TYPE_CJMP },
-	{ 0x6c000000, 0xfc000000, "bleu", LA_INS_BLEU, R_ANAL_OP_TYPE_CJMP },
 	{0}
 };
 
@@ -926,6 +918,7 @@ static const struct loongarch_ASE la_ases_initial[] = {
 
 static int analop_esil(RArchSession *as, RAnalOp *op, ut32 opcode) {
 	ut32 insn_id = op->id;
+	const ut64 a4 = op->addr + 4;
 
 	switch (insn_id) {
 	case LA_INS_PCADDU12I:
@@ -995,13 +988,17 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut32 opcode) {
 	case LA_INS_STPTR_D:
 		r_strbuf_appendf (&op->esil, "%s,%s,0x%"LA_PFM",+,=[8]", LA_RD(), LA_RJ(), I14s2_SX(opcode));
 		break;
-	case LA_INS_SLTU:
 	case LA_INS_SLT:
-		r_strbuf_appendf (&op->esil, "0,%s,=,%s,%s,<,?{,1,%s,=,}", LA_RD(), LA_RK(), LA_RJ(),LA_RD());
+		r_strbuf_appendf (&op->esil, "%s,%s,<,%s,=", LA_RK(), LA_RJ(), LA_RD());
+		break;
+	case LA_INS_SLTU:
+		r_strbuf_appendf (&op->esil, "0x8000000000000000,%s,^,0x8000000000000000,%s,^,<,%s,=", LA_RK(), LA_RJ(), LA_RD());
+		break;
+	case LA_INS_SLTI:
+		r_strbuf_appendf (&op->esil, "0x%"LA_PFM",%s,<,%s,=", I12_SX(opcode), LA_RJ(), LA_RD());
 		break;
 	case LA_INS_SLTUI:
-	case LA_INS_SLTI:
-		r_strbuf_appendf (&op->esil, "0,%s,=,0x%"LA_PFM",%s,<,?{,1,%s,=,}", LA_RD(), I12_SX(opcode), LA_RJ(),LA_RD());
+		r_strbuf_appendf (&op->esil, "0x%"LA_PFM",0x8000000000000000,%s,^,<,%s,=", (ut64)(I12_SX(opcode) ^ 0x8000000000000000ULL), LA_RJ(), LA_RD());
 		break;
 		//FIXME maybe Lack of signed expansion
 	case LA_INS_ADD_W:
@@ -1027,7 +1024,11 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut32 opcode) {
 		break;
 	case LA_INS_MULH_WU:
 	case LA_INS_MULH_W:
-		r_strbuf_appendf (&op->esil, ES_WH(ES_W("%s")","ES_W("%s")",*")",%s,=", LA_RJ(), LA_RK(), LA_RD());
+		if (insn_id == LA_INS_MULH_W) {
+			r_strbuf_appendf (&op->esil, "32,32,%s,~,32,%s,~,*,ASR,%s,=", LA_RK(), LA_RJ(), LA_RD());
+		} else {
+			r_strbuf_appendf (&op->esil, "32,32," ES_W("%s")"," ES_W("%s")",*,>>,~,%s,=", LA_RK(), LA_RJ(), LA_RD());
+		}
 		break;
 	case LA_INS_MUL_D:
 		r_strbuf_appendf (&op->esil, "%s,%s,*,%s,=", LA_RJ(), LA_RK(), LA_RD());
@@ -1036,21 +1037,37 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut32 opcode) {
 	case LA_INS_MULH_DU:
 	case LA_INS_MULH_D:
 		break;
-	case LA_INS_DIV_WU:
 	case LA_INS_DIV_W:
-		r_strbuf_appendf (&op->esil, ES_W("%s")","ES_W("%s")",/,%s,=", LA_RJ(), LA_RK(), LA_RD());
-		break;
-	case LA_INS_MOD_WU:
-		r_strbuf_appendf (&op->esil, ES_SX32(ES_W("%s")","ES_W("%s")",%%")",%s,=", LA_RK(), LA_RJ(), LA_RD());
-		break;
+	case LA_INS_DIV_WU:
 	case LA_INS_MOD_W:
-		r_strbuf_appendf (&op->esil, ES_SX32(ES_SX32("%s")","ES_SX32("%s")",~%%")",%s,=", LA_RK(), LA_RJ(), LA_RD());
+	case LA_INS_MOD_WU:
+		// a zero divisor leaves the result unspecified and does not trap
+		r_strbuf_appendf (&op->esil, ES_W("%s")",!,?{,0,%s,=,}{,", LA_RK(), LA_RD());
+		switch (insn_id) {
+		case LA_INS_DIV_W:
+			r_strbuf_appendf (&op->esil, "32,32,%s,~,32,%s,~,~/,~,%s,=", LA_RK(), LA_RJ(), LA_RD());
+			break;
+		case LA_INS_DIV_WU:
+			r_strbuf_appendf (&op->esil, "32," ES_W("%s")"," ES_W("%s")",/,~,%s,=", LA_RK(), LA_RJ(), LA_RD());
+			break;
+		case LA_INS_MOD_WU:
+			r_strbuf_appendf (&op->esil, ES_SX32(ES_W("%s")","ES_W("%s")",%%")",%s,=", LA_RK(), LA_RJ(), LA_RD());
+			break;
+		default:
+			r_strbuf_appendf (&op->esil, ES_SX32(ES_SX32("%s")","ES_SX32("%s")",~%%")",%s,=", LA_RK(), LA_RJ(), LA_RD());
+			break;
+		}
+		r_strbuf_append (&op->esil, ",}");
 		break;
-	case LA_INS_MOD_DU:
-		r_strbuf_appendf (&op->esil, "%s,%s,%%,%s,=", LA_RK(), LA_RJ(), LA_RD());
-		break;
+	case LA_INS_DIV_D:
+	case LA_INS_DIV_DU:
 	case LA_INS_MOD_D:
-		r_strbuf_appendf (&op->esil, "%s,%s,~%%,%s,=", LA_RK(), LA_RJ(), LA_RD());
+	case LA_INS_MOD_DU:
+		r_strbuf_appendf (&op->esil, "%s,!,?{,0,%s,=,}{,", LA_RK(), LA_RD());
+		{
+			const char *o = (insn_id == LA_INS_DIV_D)? "~/": (insn_id == LA_INS_DIV_DU)? "/": (insn_id == LA_INS_MOD_D)? "~%": "%";
+			r_strbuf_appendf (&op->esil, "%s,%s,%s,%s,=,}", LA_RK(), LA_RJ(), o, LA_RD());
+		}
 		break;
 	case LA_INS_SLL_W:
 		r_strbuf_appendf (&op->esil, ES_SX32("0x1f,%s,&,"ES_W("%s")",<<")",%s,=", LA_RK(), LA_RJ(), LA_RD());
@@ -1077,21 +1094,23 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut32 opcode) {
 		r_strbuf_appendf (&op->esil,ES_SX32(ES_W("%d,"ES_W("%s")",<<,%d,"ES_W("%s")",>>,|"))",%s,=", 32 - I_I5 (opcode), LA_RJ(), I_I5(opcode), LA_RJ(), LA_RD());
 		break;
 	case LA_INS_ALSL_WU:
-	case LA_INS_ALSL_W:
 		r_strbuf_appendf (&op->esil,ES_W(ES_W("%s")",%d,"ES_W("%s")",<<,+")",%s,=",LA_RK() ,I_SA2(opcode)+1, LA_RJ(), LA_RD());
 		break;
+	case LA_INS_ALSL_W:
+		r_strbuf_appendf (&op->esil,ES_SX32(ES_W("%s")",%d,"ES_W("%s")",<<,+")",%s,=",LA_RK() ,I_SA2(opcode)+1, LA_RJ(), LA_RD());
+		break;
 	case LA_INS_ALSL_D:
-		r_strbuf_appendf (&op->esil,"%s,%d,%s,<<,+,%s,=", LA_RK(), I_SA2(opcode), LA_RJ(), LA_RD());
+		r_strbuf_appendf (&op->esil,"%s,%d,%s,<<,+,%s,=", LA_RK(), I_SA2(opcode)+1, LA_RJ(), LA_RD());
 		break;
 		/* FIXME rk only bits 0~5 are used*/
 	case LA_INS_SLL_D:
-		r_strbuf_appendf (&op->esil,"%s,%s,<<,%s,=", LA_RK(), LA_RJ(), LA_RD());
+		r_strbuf_appendf (&op->esil,"63,%s,&,%s,<<,%s,=", LA_RK(), LA_RJ(), LA_RD());
 		break;
 	case LA_INS_SRL_D:
-		r_strbuf_appendf (&op->esil,"%s,%s,>>,%s,=", LA_RK(), LA_RJ(), LA_RD());
+		r_strbuf_appendf (&op->esil,"63,%s,&,%s,>>,%s,=", LA_RK(), LA_RJ(), LA_RD());
 		break;
 	case LA_INS_SRA_D:
-		r_strbuf_appendf (&op->esil,"%s,%s,ASR,%s,=", LA_RK(), LA_RJ(), LA_RD());
+		r_strbuf_appendf (&op->esil,"63,%s,&,%s,ASR,%s,=", LA_RK(), LA_RJ(), LA_RD());
 		break;
 	case LA_INS_ROTR_D:
 		r_strbuf_appendf (&op->esil,"%s,%s,ROR,%s,=", LA_RK(), LA_RJ(), LA_RD());
@@ -1121,13 +1140,13 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut32 opcode) {
 		r_strbuf_appendf (&op->esil,"%s,%s,^,%s,=", LA_RJ(), LA_RK(),LA_RD());
 		break;
 	case LA_INS_NOR:
-		r_strbuf_appendf (&op->esil,"%s,%s,|,0xffffffff,^,%s,=", LA_RJ(), LA_RK(),LA_RD());
+		r_strbuf_appendf (&op->esil,"%s,%s,|,0xffffffffffffffff,^,%s,=", LA_RJ(), LA_RK(),LA_RD());
 		break;
 	case LA_INS_ANDN:
-		r_strbuf_appendf (&op->esil,"%s,^,0xffffffff,%s,&,%s,=", LA_RK(), LA_RJ(),LA_RD());
+		r_strbuf_appendf (&op->esil,"%s,0xffffffffffffffff,^,%s,&,%s,=", LA_RK(), LA_RJ(),LA_RD());
 		break;
 	case LA_INS_ORN:
-		r_strbuf_appendf (&op->esil,"%s,^,0xffffffff,%s,|,%s,=", LA_RK(), LA_RJ(),LA_RD());
+		r_strbuf_appendf (&op->esil,"%s,0xffffffffffffffff,^,%s,|,%s,=", LA_RK(), LA_RJ(),LA_RD());
 		break;
 	case LA_INS_ANDI:
 		r_strbuf_appendf (&op->esil,"%d,%s,&,%s,=", I_I12(opcode), LA_RJ(),LA_RD());
@@ -1139,34 +1158,41 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut32 opcode) {
 		r_strbuf_appendf (&op->esil,"%d,%s,^,%s,=", I_I12(opcode), LA_RJ(), LA_RD());
 		break;
 	case LA_INS_B:
-		r_strbuf_appendf (&op->esil,"0x%"LA_PFM",pc,+,pc,=", I26s2_SX(opcode));
+		r_strbuf_appendf (&op->esil, "0x%"LA_PFM",pc,=", op->addr + I26s2_SX(opcode));
 		break;
 	case LA_INS_BL:
-		r_strbuf_appendf (&op->esil,"4,pc,+,ra,=,0x%"LA_PFM",pc,+,pc,=", I26s2_SX(opcode));
+		r_strbuf_appendf (&op->esil, "0x%"LA_PFM",ra,=,0x%"LA_PFM",pc,=", a4, op->addr + I26s2_SX(opcode));
 		break;
 	case LA_INS_JIRL:
-		r_strbuf_appendf (&op->esil,"4,pc,+,%s,=,0x%"LA_PFM",pc,+,pc,=",LA_RD(), I16s2_SX(opcode));
+		if (GET_BIT (opcode, 4, 0)) {
+			r_strbuf_appendf (&op->esil, "%s,0x%"LA_PFM",+,0x%"LA_PFM",%s,=,pc,=", LA_RJ(), I16s2_SX(opcode), a4, LA_RD());
+		} else {
+			r_strbuf_appendf (&op->esil, "%s,0x%"LA_PFM",+,pc,=", LA_RJ(), I16s2_SX(opcode));
+		}
 		break;
 	case LA_INS_BEQ:
-		r_strbuf_appendf (&op->esil,"%s,%s,==,$z,?{,0x%"LA_PFM",pc,+,pc,=,}",LA_RJ(), LA_RD(), I16s2_SX(opcode));
+		r_strbuf_appendf (&op->esil,"%s,%s,==,$z,?{,0x%"LA_PFM",pc,=,}",LA_RJ(), LA_RD(), op->addr + I16s2_SX(opcode));
 		break;
 	case LA_INS_BEQZ:
-		r_strbuf_appendf (&op->esil,"%s,0,==,$z,?{,0x%"LA_PFM",pc,+,pc,=,}",LA_RJ(),  I21s2_SX(opcode));
+		r_strbuf_appendf (&op->esil,"%s,0,==,$z,?{,0x%"LA_PFM",pc,=,}",LA_RJ(), op->addr + I21s2_SX(opcode));
 		break;
 	case LA_INS_BNEZ:
-		r_strbuf_appendf (&op->esil,"%s,0,==,$z,!,?{,0x%"LA_PFM",pc,+,pc,=,}",LA_RJ(),  I21s2_SX(opcode));
+		r_strbuf_appendf (&op->esil,"%s,0,==,$z,!,?{,0x%"LA_PFM",pc,=,}",LA_RJ(), op->addr + I21s2_SX(opcode));
 		break;
 	case LA_INS_BNE:
-		r_strbuf_appendf (&op->esil,"%s,%s,==,$z,!,?{,0x%"LA_PFM",pc,+,pc,=,}",LA_RJ(), LA_RD(), I16s2_SX(opcode));
+		r_strbuf_appendf (&op->esil,"%s,%s,==,$z,!,?{,0x%"LA_PFM",pc,=,}",LA_RJ(), LA_RD(), op->addr + I16s2_SX(opcode));
 		break;
-		/* FIXME U means unsigned comparison*/
-	case LA_INS_BLTU:
 	case LA_INS_BLT:
-		r_strbuf_appendf (&op->esil, "%s,%s,<,?{,0x%"LA_PFM",pc,+,pc,=,}",LA_RD(), LA_RJ(), I16s2_SX(opcode));
+		r_strbuf_appendf (&op->esil, "%s,%s,<,?{,0x%"LA_PFM",pc,=,}", LA_RD(), LA_RJ(), op->addr + I16s2_SX(opcode));
+		break;
+	case LA_INS_BGE:
+		r_strbuf_appendf (&op->esil, "%s,%s,>=,?{,0x%"LA_PFM",pc,=,}", LA_RD(), LA_RJ(), op->addr + I16s2_SX(opcode));
+		break;
+	case LA_INS_BLTU:
+		r_strbuf_appendf (&op->esil, "0x8000000000000000,%s,^,0x8000000000000000,%s,^,<,?{,0x%"LA_PFM",pc,=,}", LA_RD(), LA_RJ(), op->addr + I16s2_SX(opcode));
 		break;
 	case LA_INS_BGEU:
-	case LA_INS_BGE:
-		r_strbuf_appendf (&op->esil, "%s,%s,>,?{,0x%"LA_PFM",pc,+,pc,=,}",LA_RD(), LA_RJ(), I16s2_SX(opcode));
+		r_strbuf_appendf (&op->esil, "0x8000000000000000,%s,^,0x8000000000000000,%s,^,>=,?{,0x%"LA_PFM",pc,=,}", LA_RD(), LA_RJ(), op->addr + I16s2_SX(opcode));
 		break;
 	default:
 		break;
@@ -1286,53 +1312,11 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->val = I16s2_SX(opcode);
 		op->cond = R_ANAL_CONDTYPE_GE;
 		break;
-	case LA_INS_BGT:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_GT;
-		break;
-	case LA_INS_BGTU:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_GT;
-		break;
-	case LA_INS_BGEZ:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_GE;
-		break;
 	case LA_INS_BLTU:
 		op->jump = addr + I16s2_SX(opcode);
 		op->fail = addr + INSNLEN;
 		op->val = I16s2_SX(opcode);
 		op->cond = R_ANAL_CONDTYPE_LT;
-		break;
-	case LA_INS_BLTZ:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_LT;
-		break;
-	case LA_INS_BLE:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_LE;
-		break;
-	case LA_INS_BLEZ:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_LE;
-		break;
-	case LA_INS_BLEU:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_LE;
 		break;
 	case LA_INS_BEQZ:
 		op->jump = addr + I21s2_SX(opcode);
@@ -1370,6 +1354,13 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case LA_INS_JIRL:
 		op->reg = LA_RJ();
 		op->val = I16s2_SX(opcode);
+		if (GET_BIT (opcode, 4, 0)) {
+			op->type = R_ANAL_OP_TYPE_RCALL;
+		} else if (GET_BIT (opcode, 9, 5) == 1 && !I16s2_SX(opcode)) {
+			op->type = R_ANAL_OP_TYPE_RET;
+		} else {
+			op->type = R_ANAL_OP_TYPE_RJMP;
+		}
 		break;
 	case LA_INS_LD_B:
 		break;
