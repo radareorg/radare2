@@ -225,17 +225,22 @@ static void *project_run_script(void *user) {
 	return r_core_cmd_lines (script->core, script->data)? user: NULL;
 }
 
+// sandboxed projects keep the current binary and skip vcs, history and o lines
+static bool project_sandboxed(RCore *core) {
+	return r_sandbox_enable (false) || r_config_get_b (core->config, "prj.sandbox");
+}
+
 static bool r_core_project_load(RCore *core, const char *prj_name, const char *rcpath) {
 	if (!core || R_STR_ISEMPTY (prj_name) || !rcpath) {
 		return false;
 	}
-	const bool sandbox = r_sandbox_enable (false);
+	const bool sandbox = project_sandboxed (core);
 	const bool cfg_fortunes = r_config_get_b (core->config, "cfg.fortunes");
 	const bool scr_interactive = r_cons_is_interactive (core->cons);
 	const bool scr_prompt = r_config_get_b (core->config, "scr.prompt");
 	char *prj_path = r_file_dirname (rcpath);
 	bool ret = false;
-	if (!sandbox && r_config_get_b (core->config, "prj.new")) {
+	if (!r_sandbox_enable (false) && r_config_get_b (core->config, "prj.new")) {
 		char *prj_bin = prj_path? r_file_new (prj_path, "prj.bin", NULL): NULL;
 		bool exists = prj_bin && r_file_exists (prj_bin);
 		if (exists) {
@@ -358,8 +363,8 @@ R_API RThread *r_core_project_load_bg(RCore *core, const char *prj_name, const c
 
 R_API bool r_core_project_open(RCore *core, const char *prj_path) {
 	R_RETURN_VAL_IF_FAIL (core && !R_STR_ISEMPTY (prj_path), false);
-	const bool sandbox = r_sandbox_enable (false);
-	if (sandbox && !core->io->desc) {
+	const bool sandbox = project_sandboxed (core);
+	if (r_sandbox_enable (false) && !core->io->desc) {
 		R_LOG_ERROR ("Open a binary before loading a sandboxed project");
 		return false;
 	}
@@ -710,7 +715,7 @@ R_API bool r_core_project_save(RCore *core, const char *prj_name) {
 		free (cur_filename);
 		free (bin_file);
 	}
-	if (core->prj->rvc || r_config_get_b (core->config, "prj.vc")) {
+	if (!r_config_get_b (core->config, "prj.sandbox") && (core->prj->rvc || r_config_get_b (core->config, "prj.vc"))) {
 		// version control is a secondary step, a failure here must not
 		// discard the project script that was already saved on disk
 		// assume that if the repo is not loaded, the repo doesn't exist

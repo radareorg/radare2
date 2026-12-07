@@ -356,7 +356,7 @@ static RCoreHelpMessage help_msg_question_v = {
 	"$$", "", "here (current virtual seek)",
 	"$$c", "", "cursor position relative to current offset (previously $O)",
 	"$$$", "", "current non-temporary virtual seek",
-	"$$$c", "", "cursor + current non-temporary virtual seek",
+	"$$$c", "", "active cursor address in visual panels, otherwise cursor + non-temporary seek",
 	"$?", "", "last comparison value",
 	"$b", "", "block size (see b command and the @! operator)",
 	"$k", "{kv}", "get value of an sdb query value",

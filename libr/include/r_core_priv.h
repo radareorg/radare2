@@ -53,6 +53,7 @@ typedef struct r_core_priv_t {
 	char *section;
 	const RCorePanels *panels;
 	RCoreGraphCapture *graph_capture; // borrowed while capturing graph output
+	const ut64 *panel_cursor; // borrowed while rendering a panels frame
 } RCorePriv;
 
 // Function-scoped map of block addresses to owned RStrBuf values; release with ht_up_free.
@@ -71,6 +72,7 @@ R_IPI int r_core_vmark_select(RCore *core, bool delete_mark);
 typedef int (*RCoreVisualDefineReadCallback)(RCore *core, const char **lines);
 R_IPI void r_core_visual_define_input(RCore *core, const char *args, int distance, RCoreVisualDefineReadCallback readchar);
 R_IPI R_OWNED char * R_NULLABLE r_core_get_radare2rc(void);
+R_IPI void r_core_list_decompilers(RCore *core, PJ *R_NULLABLE pj, RConfigNode *R_NULLABLE node);
 typedef enum {
 	R_CMD_ARGS_DEFAULT = 0,
 	R_CMD_ARGS_ATTACHED = 1, // Parse arguments immediately after the registered prefix.
@@ -100,6 +102,7 @@ typedef struct r_cmd_table_t {
 	const RCmdRow *rows;
 	size_t count;
 } RCmdTable;
+R_IPI bool r_cmd_handler_is_recursive(void);
 
 // One trie entry dispatches every row starting with key; rows are matched by longest name
 R_IPI bool r_cmd_register_table(RCmd *cmd, const char *key, const RCmdTable *table);

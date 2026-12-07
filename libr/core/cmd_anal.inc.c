@@ -16496,7 +16496,7 @@ typedef struct {
 
 static bool list_global_variable(RFlagItem *global, void *user) {
 	GlobalListContext *ctx = user;
-	RFlagItemMeta *meta = r_flag_get_meta (ctx->core->flags, global->id);
+	const RFlagItemMeta *meta = r_flag_get_meta (ctx->core->flags, global->id);
 	const char *type = meta? meta->type: NULL;
 	if (ctx->pj) {
 		pj_o (ctx->pj);

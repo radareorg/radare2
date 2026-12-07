@@ -403,10 +403,11 @@ static void rprj_maps_write(RPrjCursor *cur) {
 	}
 }
 
-static RIOPlugin *rprj_map_plugin(RIO *io, const char *uri) {
+// sandboxed projects only restore maps that do not touch the filesystem
+static RIOPlugin *rprj_map_plugin(RIO *io, const char *uri, bool sandbox) {
 	const bool has_scheme = strstr (uri, "://") != NULL;
-	if (has_scheme && !R_STR_STARTSWITH_ANY (uri,
-			"malloc://", "hex://", "null://", "sparse://", "ihex://", "xalz://", "zip://")) {
+	const bool in_memory = R_STR_STARTSWITH_ANY (uri, "malloc://", "hex://", "null://", "sparse://");
+	if (!in_memory && (sandbox || (has_scheme && !R_STR_STARTSWITH_ANY (uri, "ihex://", "xalz://", "zip://")))) {
 		return NULL;
 	}
 	RIOPlugin *plugin = r_io_plugin_resolve (io, uri, false);
@@ -434,7 +435,7 @@ static void rprj_maps_restore(RPrjCursor *cur) {
 		if (!uri) {
 			continue;
 		}
-		RIOPlugin *plugin = rprj_map_plugin (core->io, uri);
+		RIOPlugin *plugin = rprj_map_plugin (core->io, uri, cur->sandbox);
 		if (!plugin) {
 			R_LOG_WARN ("Skipping project map with disallowed URI handler");
 			continue;

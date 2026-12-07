@@ -1,0 +1,14 @@
+NAME=v850 pseudo bit instructions shift by the bit number
+FILE=malloc://64
+ARGS=-a v850 -e asm.pseudo=true
+CMDS=<<EOF
+wx ca1f0400ca5f0400ca9f0400cadf0400
+pi 4
+EOF
+EXPECT=<<EOF
+4[r10] |= (1 << 3)
+4[r10] ^= (1 << 3)
+4[r10] &= ~(1 << 3)
+z = !(4[r10] & (1 << 3))
+EOF
+RUN

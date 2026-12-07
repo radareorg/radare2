@@ -1475,6 +1475,82 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=pd preserves permissions in an unfolded group of 34 xrefs
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e asm.xrefs.fold=64
+e asm.xrefs.max=64
+f source @ 0x10
+axd 0x80 @@s:0x10 0x30 2
+axC 0x80 @@s:0x11 0x31 2
+pd 1 @ 0x80~XREF
+EOF
+EXPECT=<<EOF
+            ; CALL XREFS from source @ +0x0(r), +0x1(x), +0x2(r), +0x3(x), +0x4(r), +0x5(x), +0x6(r), +0x7(x), +0x8(r), +0x9(x), +0xa(r), +0xb(x), +0xc(r), +0xd(x), +0xe(r), +0xf(x), +0x10(r), +0x11(x), +0x12(r), +0x13(x), +0x14(r), +0x15(x), +0x16(r), +0x17(x), +0x18(r), +0x19(x), +0x1a(r), +0x1b(x), +0x1c(r), +0x1d(x), +0x1e(r), +0x1f(x), +0x20(r), +0x21(x)
+EOF
+RUN
+
+NAME=pd filters CODE xrefs before grouping, folding and counting
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+f source @ 0x10
+axd 0x80 0x11
+axc 0x80 0x12
+axc 0x90 0x12
+e asm.xrefs.code=false
+pd 1 @ 0x80~XREF
+e asm.xrefs.fold=1
+pd 1 @ 0x80~XREF
+e asm.xrefs.fold=0
+pdJ 1 @ 0x80
+e asm.xrefs.max=0
+pd 1 @ 0x80~XREF
+pd 1 @ 0x90~XREF
+EOF
+EXPECT=<<EOF
+            ; DATA XREF from source @ +0x1(r)
+            ; DATA XREF from source @ +0x1(r)
+[{"addr":128,"text":"            ; XREFS: DATA 0x00000011  "},{"addr":128,"text":"            0x00000080      0000           add byte [rax], al"}]
+            ; XREFS(1)
+EOF
+RUN
+
+NAME=pd separates flag-relative xrefs from function xrefs
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 90c3 @ 0x20
+af+ 0x20 named
+afb+ 0x20 0x20 2
+f- named
+f source @ 0x10
+axd 0x80 0x11
+axd 0x80 0x21
+pd 1 @ 0x80~XREF
+EOF
+EXPECT=<<EOF
+            ; DATA XREF from source @ +0x1(r)
+            ; DATA XREF from named @ 0x21(r)
+EOF
+RUN
+
+NAME=pd only annotates indirect call targets for CALL refs
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e asm.cmt.refs=true
+wx ffd0
+axd 0x80 0
+axC 0x90 0
+pd 1
+EOF
+EXPECT=<<EOF
+            0x00000000      ffd0           call rax                    ; 0x90
+EOF
+RUN
+
 NAME=pdJ escape flagname
 FILE=bins/elf/crackme
 CMDS=pdJ 1 @ 0x0040082f

@@ -145,6 +145,9 @@ static void rprj_eval_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 		}
 		if (mode & R_CORE_NEWPRJ_MODE_LOAD) {
 			const RConfigNode *node = r_config_node_get (core->config, name);
+			if (cur->sandbox && node && (node->flags & CN_SENSITIVE)) {
+				continue;
+			}
 			if (!rprj_eval_needs_approval (node, name, value)
 					|| (cur->run_cmds && (!node || strcmp (node->value, value)))) {
 				r_config_set (core->config, name, value);
@@ -546,7 +549,7 @@ static void rprj_print_flag_script(RPrjCursor *cur, RFlagItem *fi) {
 		free (rn);
 		free (rw);
 	}
-	RFlagItemMeta *fim = r_flag_get_meta (cur->core->flags, fi->id);
+	const RFlagItemMeta *fim = r_flag_get_meta (cur->core->flags, fi->id);
 	if (!fim) {
 		return;
 	}
@@ -584,7 +587,7 @@ static bool rprj_flag_differs(RFlag *flags, RFlagItem *fi, ut64 addr, ut64 size,
 	if (strcmp (r_str_get (rawname), r_str_get (fe->rawname))) {
 		return true;
 	}
-	RFlagItemMeta *fim = r_flag_get_meta (flags, fi->id);
+	const RFlagItemMeta *fim = r_flag_get_meta (flags, fi->id);
 	return strcmp (r_str_get (fim? fim->type: NULL), r_str_get (fe->type))
 		|| strcmp (r_str_get (fim? fim->color: NULL), r_str_get (fe->color))
 		|| strcmp (r_str_get (fim? fim->comment: NULL), r_str_get (fe->comment))
@@ -1448,6 +1451,10 @@ static void rprj_breakpoint_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 			}
 		}
 		if ((mode & R_CORE_NEWPRJ_MODE_LOAD) && cur->core->dbg && cur->core->dbg->bp) {
+			if (cur->sandbox) {
+				// breakpoint commands run later on hit, outside the load policy
+				saved.data = saved.cond = NULL;
+			}
 			rprj_breakpoint_add (cur->core->dbg->bp, &saved);
 		}
 	}
@@ -1619,6 +1626,9 @@ static int rprj_cmds_list(RPrjCursor *cur, RStrBuf *sb) {
 
 // embedded commands only run after the user reviews and accepts them
 static bool rprj_cmds_approve(RPrjCursor *cur) {
+	if (cur->sandbox) {
+		return false;
+	}
 	RCore *core = cur->core;
 	RStrBuf *sb = r_strbuf_new ("");
 	const int count = rprj_cmds_list (cur, sb);
@@ -1677,7 +1687,7 @@ static void rprj_load_mods(RPrjCursor *cur, ut8 **out_buf) {
 	r_unref (mods);
 }
 
-static char *rprj_load(RCore *core, RBuffer *b, int mode) {
+static char *rprj_load(RCore *core, RBuffer *b, int mode, bool sandbox) {
 	R2ProjectHeader hdr;
 	if (!rprj_header_read (b, &hdr)) {
 		R_LOG_ERROR ("Invalid file type");
@@ -1694,6 +1704,7 @@ static char *rprj_load(RCore *core, RBuffer *b, int mode) {
 		.st = &st,
 		.b = b,
 		.out = out,
+		.sandbox = sandbox,
 	};
 	if (mode & R_CORE_NEWPRJ_MODE_LOG) {
 		r_strbuf_append (out, "Project {\n");
@@ -1832,24 +1843,26 @@ typedef struct {
 	RCore *core;
 	RBuffer *b;
 	int mode;
+	bool sandbox;
 } RPrjLoad;
 
 static void *rprj_load_cb(void *user) {
 	RPrjLoad *load = user;
-	return rprj_load (load->core, load->b, load->mode);
+	return rprj_load (load->core, load->b, load->mode, load->sandbox);
 }
 
-// prj.sandbox confines binary projects like the rc.r2 scripts in project.c
+// sandboxed loads skip commands and file maps, the scope also confines what remains
 static char *r_core_newprj_load(RCore *core, const char *file, int mode) {
 	RBuffer *b = r_buf_new_from_file (file);
 	if (!b) {
 		R_LOG_ERROR ("Cannot open file");
 		return NULL;
 	}
-	RPrjLoad load = { core, b, mode };
-	char *out = r_config_get_b (core->config, "prj.sandbox")
+	const bool prj_sandbox = r_config_get_b (core->config, "prj.sandbox");
+	RPrjLoad load = { core, b, mode, prj_sandbox || r_sandbox_enable (false) };
+	char *out = prj_sandbox
 		? r_sandbox_run (R_SANDBOX_GRAIN_DISK | R_SANDBOX_GRAIN_FILES, rprj_load_cb, &load)
-		: rprj_load (core, b, mode);
+		: rprj_load_cb (&load);
 	r_unref (b);
 	return out;
 }

@@ -1689,6 +1689,40 @@ EOF
 EXPECT_ERR=
 RUN
 
+NAME=ntfs grub reader lists a root with an index allocation block
+FILE=bins/fs/ntfs.img
+ARGS=-n
+CMDS=<<EOF
+e io.cache=true
+wx 0800000000000000 @ 40
+m /mnt ntfs 0
+md /mnt/folder1
+EOF
+EXPECT=<<EOF
+f file1.txt
+f file7.txt
+f file8.txt
+d subfolder1
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=ntfs grub reader stops at an index block whose entries exceed the block
+FILE=bins/fs/ntfs.img
+ARGS=-n
+CMDS=<<EOF
+e io.cache=true
+wx 0800000000000000 @ 40
+wx ffffff7f @ 0x4501c
+m /mnt ntfs 0
+md /mnt
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Invalid path
+EOF
+RUN
+
 NAME=reiserfs preserves symlink types in directory listings
 FILE=bins/fs/reiserfs-link-root.img
 CMDS=<<EOF
@@ -1714,6 +1748,48 @@ d .
 l link
 EOF
 EXPECT_ERR=
+RUN
+
+NAME=reiserfs lists a directory that spans two items
+FILE=gzip://bins/fs/reiserfs-dir-items.img.gz
+CMDS=<<EOF
+m /mnt reiserfs 0
+md /mnt
+mc /mnt/hello.txt
+EOF
+EXPECT=<<EOF
+d .
+f hello.txt
+l link
+hello from reiserfs
+
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=reiserfs refuses a directory whose items loop
+FILE=gzip://bins/fs/reiserfs-dir-loop.img.gz
+CMDS=<<EOF
+m /mnt reiserfs 0
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot mount /root
+EOF
+RUN
+
+NAME=reiserfs read fails when the file items end before the file size
+FILE=bins/fs/reiserfs-link-root.img
+CMDS=<<EOF
+e io.cache=true
+wx 28000000 @ 0x11f48
+m /mnt reiserfs 0
+mc /mnt/hello.txt
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot read /mnt/hello.txt
+EOF
 RUN
 
 NAME=ubifs reads file data when the volume size is unknown

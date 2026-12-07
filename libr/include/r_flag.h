@@ -91,6 +91,7 @@ typedef struct r_flag_t {
 	RSkipList *by_addr; /* flags sorted by addr, value=RFlagsAtOffset */
 	HtPP *ht_name; /* hashmap key=item name, value=RFlagItem */
 	HtUP *ht_meta; // hashtable for the flags metadata
+	RVecFlagItemPtr colored; // borrowed items with a color
 	RVecFlagZoneItem zones;
 	ut64 mask;
 	RThreadLock *lock;
@@ -133,9 +134,7 @@ typedef struct r_flag_bind_t {
 #ifdef R_API
 
 /* flag */
-R_API RFlagItemMeta * R_NULLABLE r_flag_get_meta(RFlag *f, ut32 id);
-R_API RFlagItemMeta *r_flag_get_meta2(RFlag *f, ut32 id);
-R_API void r_flag_del_meta(RFlag *f, ut32 id);
+R_API const RFlagItemMeta * R_NULLABLE r_flag_get_meta(RFlag *f, ut32 id);
 
 #define r_flag_bind_init(x) memset (&x, 0, sizeof (x))
 R_API void r_flag_bind(RFlag *io, RFlagBind *bnd);
@@ -151,6 +150,7 @@ R_API RFlagItem *r_flag_get(RFlag *f, const char *name);
 R_API RFlagItem *r_flag_get_in(RFlag *f, ut64 addr);
 R_API RFlagItem *r_flag_get_by_spaces(RFlag *f, bool prionospace, ut64 addr, ...);
 R_API RFlagItem *r_flag_get_at(RFlag *f, ut64 addr, bool closest);
+R_API const char * R_NULLABLE r_flag_color_at(RFlag *f, ut64 addr);
 R_API RFlagItem *r_flag_closest_in_space(RFlag *f, const char *space, ut64 addr, ut64 radius);
 R_API RFlagItem *r_flag_closest_with_prefix(RFlag *f, const char *pfx, ut64 addr, ut64 radius);
 R_API RVecFlagItemPtr *r_flag_all_list(RFlag *f, bool by_space);
