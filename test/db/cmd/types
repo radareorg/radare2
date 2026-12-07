@@ -6338,3 +6338,31 @@ EXPECT=<<EOF
 'tl char * = 0x00000010
 EOF
 RUN
+
+NAME=Type link is listed in text and JSON
+FILE=malloc://64
+CMDS=<<EOF
+wx 04000000 @ 0x0
+tl int = 0x0
+tll
+tllj
+EOF
+EXPECT=<<EOF
+(int)
+0x00000000 = 0x00000004
+{"types":[{"int":[{"type":"d","offset":0,"value":4}]}]}
+EOF
+RUN
+
+NAME=Noreturn address is replayed as a numeric tna line
+FILE=--
+CMDS=<<EOF
+tna 0x1234
+tn*~tna
+tn-*
+tn*~tna
+EOF
+EXPECT=<<EOF
+'tna 0x1234
+EOF
+RUN
