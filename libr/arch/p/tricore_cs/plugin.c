@@ -206,6 +206,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			break;
 		case TRICORE_INS_CALLI:
 			op->type = R_ANAL_OP_TYPE_RCALL;
+			op->fail = op->addr + op->size;
 			break;
 		case TRICORE_INS_SUBS:
 		case TRICORE_INS_SUBX:
