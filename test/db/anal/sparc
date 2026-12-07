@@ -999,20 +999,15 @@ type: load
 EOF
 RUN
 
-NAME=sparc.gnu jmpl indirect call typing
+NAME=sparc.gnu analysis continues after a jmpl call and ends at a jmpl jump
 FILE=malloc://4096
 ARGS=-a sparc.gnu -b 32 -e cfg.bigendian=true
 CMDS=<<EOF
 wx 9fc0400081c0400081c7e008 @ 0x100
-ao 1 @ 0x100~^type
-ao 1 @ 0x100~^fail
-ao 1 @ 0x104~^type
-ao 1 @ 0x108~^type
+af @ 0x100
+afb @ 0x100
 EOF
 EXPECT=<<EOF
-type: ucall
-fail: 0x00000104
-type: ujmp
-type: ret
+0x00000100 0x00000108 00:0000 8
 EOF
 RUN
