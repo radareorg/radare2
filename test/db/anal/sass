@@ -1,0 +1,31 @@
+NAME=sass sm_110 register call is an rcall
+FILE=malloc://8192
+ARGS=-a ptx -b 64
+CMDS=<<EOF
+e asm.cpu=sm_110
+wx 43730500000000000000000000000000 @ 0x1000
+ao 1 @ 0x1000~^opcode
+ao 1 @ 0x1000~^type
+EOF
+EXPECT=<<EOF
+opcode: call r0
+type: rcall
+EOF
+RUN
+
+NAME=sass sm_110 register call does not end the function
+FILE=malloc://8192
+ARGS=-a ptx -b 64
+CMDS=<<EOF
+e asm.cpu=sm_110
+wx 43730500000000000000000000000000 4d790000000000000000000000000000 @ 0x1000
+af @ 0x1000
+afb @ 0x1000
+pi 2 @ 0x1000
+EOF
+EXPECT=<<EOF
+0x00001000 0x00001020 00:0000 32
+call r0
+exit
+EOF
+RUN
