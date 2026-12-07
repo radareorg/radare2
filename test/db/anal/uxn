@@ -1,0 +1,49 @@
+NAME=uxn control flow types and immediate jump targets
+FILE=malloc://8192
+ARGS=-a uxn
+CMDS=<<EOF
+wx 200010 @ 0x1000
+wx 400020 @ 0x1010
+wx 600030 @ 0x1020
+wx 0c @ 0x1030
+wx 0d @ 0x1040
+wx 0e @ 0x1050
+wx 2c @ 0x1060
+wx a1a2 @ 0x1070
+wx e01234 @ 0x1080
+ao 1 @ 0x1000~^type:
+ao 1 @ 0x1000~^jump:
+ao 1 @ 0x1000~^fail:
+ao 1 @ 0x1010~^type:
+ao 1 @ 0x1010~^jump:
+ao 1 @ 0x1020~^type:
+ao 1 @ 0x1020~^jump:
+ao 1 @ 0x1020~^fail:
+ao 1 @ 0x1030~^type:
+ao 1 @ 0x1040~^type:
+ao 1 @ 0x1040~^fail:
+ao 1 @ 0x1050~^type:
+ao 1 @ 0x1050~^fail:
+ao 1 @ 0x1060~^type:
+ao 1 @ 0x1070~^size:
+ao 1 @ 0x1080~^size:
+EOF
+EXPECT=<<EOF
+type: cjmp
+jump: 0x00001013
+fail: 0x00001003
+type: jmp
+jump: 0x00001033
+type: call
+jump: 0x00001053
+fail: 0x00001023
+type: ujmp
+type: ucjmp
+fail: 0x00001041
+type: ucall
+fail: 0x00001051
+type: ujmp
+size: 1
+size: 3
+EOF
+RUN

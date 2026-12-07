@@ -113,22 +113,34 @@ R_IPI int uxn_disassemble(const uint8_t* code, size_t code_size, char *text, siz
 	}
 
 	size_t len = 1;
-	if (instr.opcode == 0x80 || (instr.opcode >= 0xA0 && instr.opcode <= 0xBF) ||
-			instr.opcode == 0x2C || instr.opcode == 0x2D || instr.opcode == 0x2E) {
-		// LIT2, JMP2, JCN2, JSR2, and their variations
+	switch (instr.opcode) {
+	case 0x80: // LIT
+	case 0xc0: // LITr
+		// one immediate byte
+		if (code_size < 2) {
+			break;
+		}
+		instr.operand = code[1];
+		snprintf (text, text_size, "%s 0x%02x", op, instr.operand);
+		len = 2;
+		break;
+	case 0xa0: // LIT2
+	case 0xe0: // LIT2r
+	case 0x20: // JCI
+	case 0x40: // JMI
+	case 0x60: // JSI
+		// two immediate bytes
+		if (code_size < 3) {
+			break;
+		}
 		instr.operand = (code[1] << 8) | code[2];
-		snprintf(text, text_size, "%s 0x%04x", op, instr.operand);
+		snprintf (text, text_size, "%s 0x%04x", op, instr.operand);
 		len = 3;
-	} else if (instr.opcode == 0x60) { // JSI
-		instr.operand = code[1];
-		snprintf(text, text_size, "%s 0x%02x", op, instr.operand);
-		len = 2;
-	} else if (instr.opcode >= 0x80) {
-		instr.operand = code[1];
-		snprintf(text, text_size, "%s 0x%02x", op, instr.operand);
-		len = 2;
-	} else {
-		snprintf(text, text_size, "%s", op);
+		break;
+	default:
+		// every other instruction takes its operands from the stack
+		snprintf (text, text_size, "%s", op);
+		break;
 	}
 
 	return len;
