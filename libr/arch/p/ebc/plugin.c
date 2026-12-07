@@ -1,77 +1,63 @@
 /* radare - LGPL - Copyright 2012-2021 - pancake, fedor.sakharov */
 
-#include <string.h>
 #include <r_arch.h>
 #include "./ebc_disas.h"
 
-static void ebc_anal_jmp8(RAnalOp *op, ut64 addr, const ut8 *buf) {
-	int jmpadr = (int8_t)buf[1];
-	op->addr = addr;
-	op->fail = addr + 2;
-	op->jump = op->fail + (jmpadr * 2);
-	op->type = TEST_BIT (buf[0], 7) ? R_ANAL_OP_TYPE_CJMP: R_ANAL_OP_TYPE_JMP;
-}
-
-static void ebc_anal_jmp(RAnalOp *op, ut64 addr, const ut8 *buf) {
-	const bool conditional = TEST_BIT (buf[1], 7);
-	if (buf[1] & 0x7) {
-		op->type = conditional? R_ANAL_OP_TYPE_UCJMP: R_ANAL_OP_TYPE_UJMP;
+static void ebc_anal_branch(RAnalOp *op, ut8 opcode, int bits) {
+	const ut8 *buf = op->bytes;
+	const bool call = opcode == EBC_CALL;
+	const bool short_jump = opcode == EBC_JMP8;
+	const bool conditional = !call && TEST_BIT (buf[short_jump? 0: 1], 7);
+	const bool wide = op->size == 10;
+	const ut64 next = op->addr + op->size;
+	ut64 target = UT64_MAX;
+	if (short_jump) {
+		target = next + (st8)buf[1] * 2;
+	} else if (wide || !(buf[1] & (EBC_OPERAND1_MASK | EBC_OPERAND1_INDIRECT))) {
+		ut64 value = 0;
+		if (wide) {
+			value = r_read_le64 (buf + 2);
+		} else if (op->size == 6) {
+			value = (st32)r_read_le32 (buf + 2);
+		}
+		const bool relative = !(wide && call) && TEST_BIT (buf[1], 4);
+		target = relative? next + value: value;
+	}
+	if (target == UT64_MAX) {
+		op->type = call? R_ANAL_OP_TYPE_UCALL: conditional? R_ANAL_OP_TYPE_UCJMP: R_ANAL_OP_TYPE_UJMP;
 		return;
 	}
-	const ut64 next = addr + 6;
-	const ut32 immediate = r_read_le32 (buf + 2);
-	op->jump = TEST_BIT (buf[1], 4)? next + (st32)immediate: immediate;
-	op->type = conditional? R_ANAL_OP_TYPE_CJMP: R_ANAL_OP_TYPE_JMP;
-	if (conditional && op->jump != UT64_MAX) {
-		op->fail = next;
-	}
-}
-
-static void ebc_anal_call(RAnalOp *op, ut64 addr, const ut8 *buf) {
-	op->fail = addr + 6;
-	if ((buf[1] & 0x7) == 0 && TEST_BIT (buf[0], 6) == 0 && TEST_BIT (buf[0], 7)) {
-		int addr_call = r_read_le32 (buf + 2);
-		if (TEST_BIT(buf[1], 4)) {
-			op->jump = (addr + 6 + addr_call);
-		} else {
-			op->jump = addr_call;
-		}
-		op->type = R_ANAL_OP_TYPE_CALL;
+	op->jump = bits == 32? (ut32)target: target;
+	if (conditional) {
+		op->type = R_ANAL_OP_TYPE_CJMP;
+		op->fail = bits == 32? (ut32)next: next;
 	} else {
-		op->type = R_ANAL_OP_TYPE_UCALL;
+		op->type = call? R_ANAL_OP_TYPE_CALL: R_ANAL_OP_TYPE_JMP;
 	}
 }
 
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
-	const ut64 addr = op->addr;
 	const ut8 *buf = op->bytes;
-	const int len = op->size;
-	if (len < 1) {
-		return false;
-	}
-
 	ebc_command_t cmd;
-	ut8 opcode = buf[0] & EBC_OPCODE_MASK;
-	op->addr = addr;
-
-	int ret = op->size = ebc_decode_command (buf, &cmd);
-	if (ret < 0) {
+	const int size = ebc_decode_command (buf, op->size, &cmd);
+	if (size < 0) {
+		op->size = 0;
 		op->type = R_ANAL_OP_TYPE_ILL;
 		return false;
 	}
+	op->size = size;
 	if (mask & R_ARCH_OP_MASK_DISASM) {
-		char *inststr = cmd.operands[0]
+		op->mnemonic = cmd.operands[0]
 			? r_str_newf ("%s %s", cmd.instr, cmd.operands)
 			: strdup (cmd.instr);
-		op->mnemonic = inststr;
 	}
 
+	const ut8 opcode = buf[0] & EBC_OPCODE_MASK;
 	switch (opcode) {
 	case EBC_JMP8:
-		ebc_anal_jmp8 (op, addr, buf);
-		break;
 	case EBC_JMP:
-		ebc_anal_jmp (op, addr, buf);
+	case EBC_CALL:
+		ebc_anal_branch (op, opcode, as->config->bits);
 		break;
 	case EBC_MOVBW:
 	case EBC_MOVWW:
@@ -139,9 +125,6 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case EBC_NEG:
 		op->type = R_ANAL_OP_TYPE_SUB;
 		break;
-	case EBC_CALL:
-		ebc_anal_call(op, addr, buf);
-		break;
 	case EBC_BREAK:
 		op->type = R_ANAL_OP_TYPE_SWI;
 		break;
@@ -149,14 +132,21 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_UNK;
 		break;
 	}
-	return ret > 0;
+	return true;
 }
 
 static int archinfo(RArchSession *as, ut32 q) {
-	if (q == R_ARCH_INFO_WODST) {
+	switch (q) {
+	case R_ARCH_INFO_WODST:
 		return 0;
+	case R_ARCH_INFO_MAXOP_SIZE:
+		return EBC_MAX_INSN_SIZE;
+	case R_ARCH_INFO_CODE_ALIGN:
+	case R_ARCH_INFO_MINOP_SIZE:
+	case R_ARCH_INFO_INVOP_SIZE:
+		return 2;
 	}
-	return (q == R_ARCH_INFO_MAXOP_SIZE)? 18: 1;
+	return 1;
 }
 
 const RArchPlugin r_arch_plugin_ebc = {

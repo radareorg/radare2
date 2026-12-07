@@ -3,6 +3,7 @@ d "add64 r7, r4" 4c47
 d "and64 r7, r4" 5447
 d "ashr32 r4, r6(1)" 99640100
 d "break 6" 0006
+d "call64a 0x100002020" c3102020000001000000
 d "call32 r0(0xffff5d9a)" 83109a5dffff
 d "call32 r0(0xfffff47c)" 83107cf4ffff
 d "call32a r7" 0307
@@ -13,7 +14,10 @@ d "cmpi32weq r7 (+2, +144), 1" 2d1742120100
 d "cmpi64wugte r7, 2" 71070200
 d "divu64 r7, r6(2)" d1670200
 d "extndd64 r4, r4" 5c44
+d "jmp32 r0" 0110
 d "jmp32cc 0x28a" 81908a020000
+d "jmp32cc @r0 (+0, +12304)" 818810300000
+d "jmp64cs 0x10000201c" c1c01c20000001000000
 d "jmp8 0x3" 0203
 d "jmp8cc 0xdf" 82df
 d "jmp8cs 0xd" c20d
