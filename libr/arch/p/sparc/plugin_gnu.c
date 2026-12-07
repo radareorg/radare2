@@ -423,9 +423,10 @@ static void anal_branch(RAnalOp *op, const ut32 insn, const ut64 addr) {
 	} else if (r_cond == R_ANAL_CONDTYPE_NEVER) {
 		op->type = R_ANAL_OP_TYPE_NOP;
 		return;
+	} else {
+		op->type = R_ANAL_OP_TYPE_CJMP;
+		op->fail = addr + 4;
 	}
-	op->type = R_ANAL_OP_TYPE_CJMP;
-	op->fail = addr + 4;
 
 	/* handle displacement */
 	if (X_OP2 (insn) == OP2_Bicc || X_OP2 (insn) == OP2_FBfcc) {
