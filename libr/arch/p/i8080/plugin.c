@@ -6,21 +6,6 @@
 #include <r_arch.h>
 #include "i8080.h"
 
-static bool decode (RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
-//	if (op->size < 3) {
-//		op->mnemonic = strdup ("invalid");
-//		return false;
-//	}
-	RStrBuf *sb = r_strbuf_new ("");
-	i8080_disasm (op, sb);
-	if (mask & R_ARCH_OP_MASK_DISASM) {
-		op->mnemonic = r_strbuf_drain (sb);
-	} else {
-		r_strbuf_free (sb);
-	}
-	return op->size > 0;
-}
-
 static char *get_reg_profile (RArchSession *as) {
 	const char p[] =
 		"=PC	pc\n"
@@ -70,7 +55,7 @@ const RArchPlugin r_arch_plugin_i8080 = {
 	.arch = "i8080",
 	.bits = R_SYS_BITS_PACK1 (16),
 	.endian = R_SYS_ENDIAN_LITTLE,
-	.decode = &decode,
+	.decode = &i8080_decode,
 	.info = archinfo,
 	.regs = get_reg_profile
 };

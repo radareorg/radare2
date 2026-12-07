@@ -253,7 +253,7 @@ static i8080_opcode_t i8080_opcodes[] = {
 	{ R_ANAL_OP_TYPE_CALL, 1, "rst", { 3, 3, 7, rst } }, //0xc7
 	{ R_ANAL_OP_TYPE_CRET, 1, "rz" },                    //0xc8
 	{ R_ANAL_OP_TYPE_RET, 1, "ret" },                    //0xc9
-	{ R_ANAL_OP_TYPE_CMP, 3, "jz", { 2 } },              //0xca
+	{ R_ANAL_OP_TYPE_CJMP, 3, "jz", { 2 } },             //0xca
 	{ R_ANAL_OP_TYPE_UNK, 1, "invalid" },                //0xcb ilegal opcode
 	{ R_ANAL_OP_TYPE_CCALL, 3, "cz", { 2 } },            //0xcc
 	{ R_ANAL_OP_TYPE_CALL, 3, "call", { 2 } },           //0xcd
@@ -267,7 +267,7 @@ static i8080_opcode_t i8080_opcodes[] = {
 	{ R_ANAL_OP_TYPE_CCALL, 3, "cnc", { 2 } },               //0xd4
 	{ R_ANAL_OP_TYPE_PUSH, 1, "push", { 3, 4, 3, push_rp } },//0xd5
 	{ R_ANAL_OP_TYPE_SUB, 2, "sui", { 1 } },                 //0xd6
-	{ R_ANAL_OP_TYPE_JMP, 1, "rst", { 3, 3, 7, rst }},       //0xd7
+	{ R_ANAL_OP_TYPE_CALL, 1, "rst", { 3, 3, 7, rst }},      //0xd7
 	{ R_ANAL_OP_TYPE_CRET, 1, "rc" },                        //0xd8
 	{ R_ANAL_OP_TYPE_UNK, 1, "invalid" },                    //0xd9 ilegal opcode
 	{ R_ANAL_OP_TYPE_CJMP, 3, "jc", { 2 } },                 //0xda
@@ -284,9 +284,9 @@ static i8080_opcode_t i8080_opcodes[] = {
 	{ R_ANAL_OP_TYPE_CCALL, 3, "cpo", { 2 } },               //0xe4
 	{ R_ANAL_OP_TYPE_PUSH, 1, "push", { 3, 4, 3, push_rp } },//0xe5
 	{ R_ANAL_OP_TYPE_AND, 2, "ani", { 1 } },                 //0xe6
-	{ R_ANAL_OP_TYPE_JMP, 1, "rst", { 3, 3, 7, rst }},       //0xe7
+	{ R_ANAL_OP_TYPE_CALL, 1, "rst", { 3, 3, 7, rst }},      //0xe7
 	{ R_ANAL_OP_TYPE_CRET, 1, "rpe" },                       //0xe8
-	{ R_ANAL_OP_TYPE_UNK, 1, "pchl" },                       //0xe9
+	{ R_ANAL_OP_TYPE_RJMP, 1, "pchl" },                      //0xe9
 	{ R_ANAL_OP_TYPE_CJMP, 3, "jpe", { 2 } },                //0xea
 	{ R_ANAL_OP_TYPE_MOV, 1, "xchg" },                       //0xeb
 	{ R_ANAL_OP_TYPE_CCALL, 3, "cpe", { 2 } },               //0xec
@@ -301,7 +301,7 @@ static i8080_opcode_t i8080_opcodes[] = {
 	{ R_ANAL_OP_TYPE_CCALL, 3, "cp", { 2 } },                 //0xf4
 	{ R_ANAL_OP_TYPE_PUSH, 1, "push", { 3, 4, 3, push_rp } }, //0xf5
 	{ R_ANAL_OP_TYPE_OR, 2, "ori", { 1 } },                   //0xf6
-	{ R_ANAL_OP_TYPE_JMP, 1, "rst", { 3, 3, 7, rst }},        //0xf7
+	{ R_ANAL_OP_TYPE_CALL, 1, "rst", { 3, 3, 7, rst }},       //0xf7
 	{ R_ANAL_OP_TYPE_CRET, 1, "rm" },                         //0xf8
 	{ R_ANAL_OP_TYPE_LOAD, 1, "sphl" },                       //0xf9
 	{ R_ANAL_OP_TYPE_CJMP, 3, "jm", { 2 } },                  //0xfa
