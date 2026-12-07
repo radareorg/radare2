@@ -155,3 +155,49 @@ foo bar cow
 EOF
 RUN
 
+
+NAME=table csv import keeps cells as data
+FILE=--
+CMDS=<<EOF
+$csv=base64:bmFtZSxub3RlCmEgYixoZWxsbzsgd29ybGQKInEiLHhgeQo=
+,. $csv
+,
+EOF
+EXPECT=<<EOF
+name note
+---------
+a b  hello; world
+"q"  x`y
+
+EOF
+RUN
+
+NAME=table export encodes cells with spaces and punctuation
+FILE=--
+CMDS=<<EOF
+$csv=base64:bmFtZSxub3RlCmEgYixoZWxsbzsgd29ybGQKInEiLHhgeQo=
+,. $csv
+,*
+EOF
+EXPECT=<<EOF
+,h ss name note
+,r base64:YSBi base64:aGVsbG87IHdvcmxk
+,r base64:InEi base64:eGB5
+
+EOF
+RUN
+
+NAME=table script replay decodes base64 cells
+FILE=--
+CMDS=<<EOF
+,h ss name note
+,r base64:YSBi base64:aGVsbG87IHdvcmxk
+,
+EOF
+EXPECT=<<EOF
+name note
+---------
+a b  hello; world
+
+EOF
+RUN

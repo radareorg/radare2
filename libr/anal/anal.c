@@ -568,19 +568,21 @@ static bool __nonreturn_print_commands(void *p, const char *k, const char *v) {
 	if (!strcmp (v, "func")) {
 		char *query = r_str_newf ("func.%s.noreturn", k);
 		if (sdb_bool_get (ctx->anal->sdb_types, query, NULL)) {
-			if (r_str_is_r2safe (k)) {
-				r_strbuf_appendf (ctx->sb, "tnn %s\n", k);
+			if (strpbrk (k, "\r\n")) {
+				R_LOG_ERROR ("Invalid noreturn name skipped");
 			} else {
-				R_LOG_ERROR ("Unsafe noreturn name skipped");
+				r_strbuf_appendf (ctx->sb, "'tnn %s\n", k);
 			}
 		}
 		free (query);
 	}
 	if (r_str_startswith (k, "addr.")) {
-		if (r_str_is_r2safe (v)) {
-			r_strbuf_appendf (ctx->sb, "tna 0x%s %s\n", k + 5, v);
+		char *end = NULL;
+		const ut64 at = strtoull (k + 5, &end, 16);
+		if (*end && strcmp (end, ".noreturn")) {
+			R_LOG_ERROR ("Invalid noreturn address skipped");
 		} else {
-			R_LOG_ERROR ("Unsafe noreturn value skipped");
+			r_strbuf_appendf (ctx->sb, "'tna 0x%"PFMT64x"\n", at);
 		}
 	}
 	return true;

@@ -7216,11 +7216,10 @@ static int cmd_af(RCore *core, const char *input) {
 					break;
 				}
 				if (input[2] == 'i') {
-					const char *cc = r_config_get (core->config, "anal.cc");
-					if (r_str_is_r2safe (cc)) {
-						r_core_cmdf (core, "afcl %s", cc);
-					} else {
-						R_LOG_ERROR ("Invalid anal.cc value");
+					char *sig = r_anal_cc_get (core->anal, r_config_get (core->config, "anal.cc"));
+					if (sig) {
+						r_cons_println (core->cons, sig);
+						free (sig);
 					}
 					break;
 				}
@@ -7353,26 +7352,19 @@ static int cmd_af(RCore *core, const char *input) {
 			break;
 		}
 		case 'R': { // "afcR"
-			/* very slow, but im tired of waiting for having this, so this is the quickest implementation */
+			const char *cc = r_anal_cc_default (core->anal);
 			int i;
-			char *cc = r_core_cmd_str (core, "k anal/cc/default.cc");
-			r_str_trim (cc);
-			for (i = 0; i < 6; i++) {
-				if (!r_str_is_r2safe (cc)) {
-					R_LOG_ERROR ("Invalid default calling convention name");
-					break;
+			for (i = 0; cc && i < 6; i++) {
+				RAnalCCArgSlot slot;
+				if (!r_anal_cc_argslot (core->anal, cc, i, 6, false, &slot) || !slot.reg) {
+					continue;
 				}
-				char *res = r_core_cmd_strf (core, "k anal/cc/cc.%s.arg%d", cc, i);
-				r_str_trim_nc (res);
-				if (*res && r_str_is_r2safe (res)) {
-					char *row = r_core_cmd_strf (core, "drr~%s 0x", res);
-					r_str_trim (row);
-					r_cons_printf (core->cons, "arg[%d] %s\n", i, row);
-					free (row);
+				RRegItem *ri = r_reg_get (core->anal->reg, slot.reg, -1);
+				if (ri) {
+					const ut64 v = r_reg_get_value (core->anal->reg, ri);
+					r_cons_printf (core->cons, "arg[%d] %s 0x%"PFMT64x"\n", i, ri->name, v);
 				}
-				free (res);
 			}
-			free (cc);
 			break;
 		}
 		case '?': // "afc?"

@@ -1829,11 +1829,14 @@ static bool print_link_json_cb(void *p, const char *k, const char *v) {
 }
 
 static bool print_link_r_cb(void *p, const char *k, const char *v) {
-	if (r_str_is_r2safe (v)) {
-		r_cons_printf (((TypePrintCtx *)p)->cons, "tl %s = 0x%s\n", v, k + strlen ("link."));
-	} else {
-		R_LOG_ERROR ("Unsafe type link name skipped");
+	// the address is parsed and printed as a number, the name is a literal script line
+	char *end = NULL;
+	const ut64 at = strtoull (k + strlen ("link."), &end, 16);
+	if (*end || strpbrk (v, "\r\n")) {
+		R_LOG_ERROR ("Invalid type link entry skipped");
+		return true;
 	}
+	r_cons_printf (((TypePrintCtx *)p)->cons, "'tl %s = 0x%08"PFMT64x"\n", v, at);
 	return true;
 }
 
@@ -1847,11 +1850,7 @@ static bool print_link_readable_cb(void *p, const char *k, const char *v) {
 	}
 	r_cons_printf (ctx->cons, "(%s)\n", v);
 	ut64 at = (ut64)strtoull (k + strlen ("link."), NULL, 16);
-	if (r_str_is_r2safe (fmt)) {
-		r_core_callf_at (core, at, "pf %s", fmt);
-	} else {
-		R_LOG_ERROR ("Unsafe format string in type %s", v);
-	}
+	r_core_callf_at (core, at, "pf %s", fmt);
 	free (fmt);
 	return true;
 }
@@ -1862,7 +1861,9 @@ static bool print_link_readable_json_cb(void *p, const char *k, const char *v) {
 	char *fmt = r_type_format (core->anal->sdb_types, v);
 	if (fmt) {
 		ut64 at = (ut64)strtoull (k + strlen ("link."), NULL, 16);
-		char *s = r_str_is_r2safe (fmt)? r_core_cmd_strf_at (core, at, "pfj %s", fmt): NULL;
+		char *cmd = r_str_newf ("pfj %s", fmt);
+		char *s = r_core_call_str_at (core, at, cmd);
+		free (cmd);
 		if (s) {
 			r_str_trim (s);
 		}
@@ -3089,9 +3090,7 @@ static int cmd_type(void *data, const char *input) {
 					if (type_size > obs) {
 						r_core_block_size (core, type_size);
 					}
-					if (!r_str_is_r2safe (fmt)) {
-						R_LOG_ERROR ("Unsafe format string in type %s", type);
-					} else if (addr != UT64_MAX) {
+					if (addr != UT64_MAX) {
 						r_core_callf_at (core, addr, "pf %s", fmt);
 					} else if (original_addr == 0) {
 						r_core_callf_at (core, original_addr, "pf %s", fmt);

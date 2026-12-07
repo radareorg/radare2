@@ -723,6 +723,17 @@ R_API char *r_table_tosimplestring(RTable *t) {
 	return r_strbuf_drain (sb);
 }
 
+// a word of a ,h or ,r line: plain when it is a single safe token, base64: otherwise
+static char *tor2cmds_arg(const char *s) {
+	if (*s && !strpbrk (s, " \t")) {
+		return r_str_r2arg (s);
+	}
+	char *b64 = r_base64_encode_dyn ((const ut8 *)s, -1);
+	char *res = r_str_newf ("base64:%s", r_str_get (b64));
+	free (b64);
+	return res;
+}
+
 R_API char *r_table_tor2cmds(RTable *t) {
 	RStrBuf *sb = r_strbuf_new ("");
 	RTableRow *row;
@@ -735,12 +746,9 @@ R_API char *r_table_tor2cmds(RTable *t) {
 		r_strbuf_appendf (sb, "%c", fmt);
 	}
 	r_list_foreach (t->cols, iter, col) {
-		if (r_str_is_r2safe (col->name)) {
-			r_strbuf_appendf (sb, " %s",  col->name);
-		} else {
-			R_LOG_ERROR ("Unsafe table column name skipped");
-			r_strbuf_append (sb, " col");
-		}
+		char *name = tor2cmds_arg (col->name);
+		r_strbuf_appendf (sb, " %s", name);
+		free (name);
 	}
 	r_strbuf_append (sb, "\n");
 
@@ -751,13 +759,10 @@ R_API char *r_table_tor2cmds(RTable *t) {
 		r_list_foreach (row->items, iter2, item) {
 			RTableColumn *col = r_list_get_n (t->cols, c);
 			if (col) {
-				if (r_str_is_r2safe (item)) {
-					r_strbuf_append (sb, " ");
-					r_strbuf_append (sb, item);
-				} else {
-					R_LOG_ERROR ("Unsafe table cell skipped");
-					r_strbuf_append (sb, " x");
-				}
+				char *arg = tor2cmds_arg (item);
+				r_strbuf_append (sb, " ");
+				r_strbuf_append (sb, arg);
+				free (arg);
 			}
 			c++;
 		}

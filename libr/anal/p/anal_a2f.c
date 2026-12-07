@@ -380,8 +380,12 @@ static bool analyzeFunction(RCore *core, ut64 addr) {
 	}
 
 	// r_cons_printf (cons, "af+ 0x%08"PFMT64x" %s\n", loc_addr, function_label);
-	if (r_str_is_r2safe (function_label)) {
-		coreb.cmdf (coreb.core, "af+ 0x%08"PFMT64x" %s", loc_addr, function_label);
+	RAnalFunction *newfcn = r_anal_create_function (core->anal, function_label, loc_addr, R_ANAL_FCN_TYPE_FCN, NULL);
+	if (!newfcn) {
+		R_LOG_ERROR ("Cannot create function at 0x%08"PFMT64x, loc_addr);
+		free (function_label);
+		r_list_free (delayed_commands);
+		return false;
 	}
 	// r_core_cmdf (core, "af+ 0x%08"PFMT64x" %s", loc_addr, function_label);
 	{
@@ -398,8 +402,7 @@ static bool analyzeFunction(RCore *core, ut64 addr) {
 
 				// r_cons_printf (cons, "afb+ 0x%"PFMT64x" 0x%"PFMT64x" %d 0x%"PFMT64x" 0x%"PFMT64x"\n",
 				// 	loc_addr, addr, (int)(addr_end - addr), jump, fail);
-				coreb.cmdf (coreb.core, "afb+ 0x%"PFMT64x" 0x%"PFMT64x" %d 0x%"PFMT64x" 0x%"PFMT64x,
-				  	loc_addr, addr, (int)(addr_end - addr), jump, fail);
+				r_anal_function_add_bb (core->anal, newfcn, addr, addr_end - addr, jump, fail, NULL);
 				if (!next) {
 					break;
 				}
