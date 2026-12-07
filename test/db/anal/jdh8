@@ -1,37 +1,21 @@
-NAME=jdh8 instruction sizes and jnz analysis
-FILE=malloc://8192
+NAME=jdh8 analysis follows jnz and the variable instruction sizes
+FILE=malloc://256
 ARGS=-a jdh8
 CMDS=<<EOF
-wx 6105 @ 0x1000
-wx 69 @ 0x1010
-wx 0010 @ 0x1020
-wx 104008 @ 0x1030
-wx e0 @ 0x1040
-ao 1 @ 0x1000~^type:
-ao 1 @ 0x1000~^jump:
-ao 1 @ 0x1000~^fail:
-ao 1 @ 0x1000~^size:
-ao 1 @ 0x1010~^type:
-ao 1 @ 0x1010~^fail:
-ao 1 @ 0x1010~^size:
-ao 1 @ 0x1020~^type:
-ao 1 @ 0x1020~^size:
-ao 1 @ 0x1030~^type:
-ao 1 @ 0x1030~^size:
-ao 1 @ 0x1040~^type:
+wx 6120 @ 0x10
+wx 104008 @ 0x12
+wx 6122 @ 0x15
+wx 6122 @ 0x20
+wx 6122 @ 0x22
+af @ 0x10
+afb @ 0x10
 EOF
 EXPECT=<<EOF
-type: cjmp
-jump: 0x00000005
-fail: 0x00001002
-size: 2
-type: rcjmp
-fail: 0x00001011
-size: 1
-type: mov
-size: 2
-type: load
-size: 3
-type: cmp
+0x00000010 0x00000012 00:0000 2 j 0x00000020 f 0x00000012
+0x00000012 0x00000017 00:0000 5 j 0x00000022 f 0x00000017
+0x00000017 0x00000024 00:0000 13 j 0x00000024
+0x00000020 0x00000022 00:0000 2 j 0x00000022 f 0x00000022
+0x00000022 0x00000024 00:0000 2 j 0x00000022 f 0x00000024
+0x00000024 0x00000100 00:0000 220
 EOF
 RUN

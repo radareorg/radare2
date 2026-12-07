@@ -39,8 +39,8 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 			} else {
 				op->type = R_ANAL_OP_TYPE_CJMP;
 				op->jump = op->bytes[1];
+				op->fail = op->addr + op->size;
 			}
-			op->fail = op->addr + op->size;
 			break;
 		case 7: // inb
 		case 8: // outb
