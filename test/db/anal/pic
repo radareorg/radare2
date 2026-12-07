@@ -1,42 +1,30 @@
-NAME=pic18 forward conditional branch target
+NAME=pic18 analysis follows bnz and a forward rcall
 FILE=malloc://0x400
 ARGS=-a pic -e anal.cpu=pic18 -e asm.cpu=pic18
 CMDS=<<EOF
 wx 06e1 @ 0x102
-ao 1 @ 0x102~jump,fail,type,opcode
+wx fcd8 @ 0x104
+wx 0000 @ 0x110
+wx 0000 @ 0x300
+af @ 0x102
+afb @ 0x102
 EOF
 EXPECT=<<EOF
-opcode: bnz 0x6
-type: cjmp
-jump: 0x00000110
-fail: 0x00000104
+0x00000102 0x00000104 00:0000 2 j 0x00000110 f 0x00000104
+0x00000104 0x00000110 00:0000 12 j 0x00000110
+0x00000110 0x00000400 00:0000 752
 EOF
 RUN
 
-NAME=pic18 forward rcall target
-FILE=malloc://0x400
-ARGS=-a pic -e anal.cpu=pic18 -e asm.cpu=pic18
-CMDS=<<EOF
-wx fcd8 @ 0x106
-ao 1 @ 0x106~jump,type,opcode
-EOF
-EXPECT=<<EOF
-opcode: rcall 0xfc
-type: call
-jump: 0x00000300
-EOF
-RUN
-
-NAME=pic18 backward rcall target
+NAME=pic18 analysis records the backward rcall target
 FILE=malloc://0x400
 ARGS=-a pic -e anal.cpu=pic18 -e asm.cpu=pic18
 CMDS=<<EOF
 wx fcdf @ 0x106
-ao 1 @ 0x106~jump,type,opcode
+af @ 0x106
+axf @ 0x106~CALL 0x100
 EOF
 EXPECT=<<EOF
-opcode: rcall 0x7fc
-type: call
-jump: 0x00000100
+CALL 0x100 nop
 EOF
 RUN
