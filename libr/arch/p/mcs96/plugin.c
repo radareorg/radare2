@@ -108,6 +108,7 @@ static int mcs96_len(const ut8 *buf, int len, RAnalOp *op) {
 				op->mnemonic = r_str_newf ("%s 0x%04"PFMT64x, opstr, dst);
 				op->type = R_ANAL_OP_TYPE_CJMP;
 				op->jump = dst;
+				op->fail = op->addr + 2;
 			} else {
 				op->mnemonic = strdup (opstr);
 			}
