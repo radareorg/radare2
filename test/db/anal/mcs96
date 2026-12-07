@@ -6,18 +6,16 @@ e scr.color=0
 wx 2010 @ 0x100
 wx 2810 @ 0x104
 wx ef0040 @ 0x108
-ao 1 @ 0x100~type,jump,fail
-ao 1 @ 0x104~type,jump,fail
-ao 1 @ 0x108~type,jump,fail
+ao 1 @ 0x100~type,jump
+ao 1 @ 0x104~type,jump
+ao 1 @ 0x108~type,jump
 EOF
 EXPECT=<<EOF
 type: jmp
 jump: 0x00000112
 type: call
 jump: 0x00000116
-fail: 0x00000106
 type: call
 jump: 0x0000410b
-fail: 0x0000010b
 EOF
 RUN
