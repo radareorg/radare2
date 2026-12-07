@@ -76,6 +76,44 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	} else {
 		free (instr);
 	}
+	if (op->size > 0) {
+		const ut32 w = r_read_le32 (op->bytes);
+		const ut32 opc = w >> 26;
+		if (opc >= 0x30 && opc <= 0x3f) {
+			/* branch format: signed 21 bit displacement scaled by 4, relative to the next pc */
+			const st32 disp = 4 * ((st32) (((w & 0x1fffff) ^ 0x100000) - 0x100000));
+			op->jump = op->addr + 4 + disp;
+			if (opc == 0x30) { // br
+				op->type = R_ANAL_OP_TYPE_JMP;
+			} else if (opc == 0x34) { // bsr
+				op->type = R_ANAL_OP_TYPE_CALL;
+				op->fail = op->addr + 4;
+			} else {
+				op->type = R_ANAL_OP_TYPE_CJMP;
+				op->fail = op->addr + 4;
+			}
+		} else if (opc == 0x1a) {
+			/* jump format: the hint bits select jmp, jsr, ret or jsr_coroutine */
+			switch ((w >> 14) & 3) {
+			case 0: // jmp
+				op->type = R_ANAL_OP_TYPE_RJMP;
+				break;
+			case 1: // jsr
+				op->type = R_ANAL_OP_TYPE_RCALL;
+				op->fail = op->addr + 4;
+				break;
+			case 2: // ret
+				op->type = R_ANAL_OP_TYPE_RET;
+				break;
+			case 3: // jsr_coroutine
+				op->type = R_ANAL_OP_TYPE_RCALL;
+				op->fail = op->addr + 4;
+				break;
+			}
+		} else if (opc == 0x00) { // call_pal
+			op->type = R_ANAL_OP_TYPE_SWI;
+		}
+	}
 	return true;
 }
 
