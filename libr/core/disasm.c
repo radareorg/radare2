@@ -1793,7 +1793,7 @@ static void ds_show_refs(RDisasmState *ds) {
 			ds_begin_comment (ds);
 			ds_comment (ds, true, "%s (%s)", ds->cmtoken, cmt);
 		}
-		if (ref->type & R_ANAL_REF_TYPE_CALL) {
+		if (R_ANAL_REF_TYPE_MASK (ref->type) == R_ANAL_REF_TYPE_CALL) {
 			RAnalOp aop;
 			ut8 buf[12];
 			r_io_read_at (ds->core->io, ref->at, buf, sizeof (buf));
@@ -1835,12 +1835,21 @@ static void ds_begin_xref_line(RDisasmState *ds, bool at_entry) {
 	ds_pre_xrefs (ds, at_entry);
 }
 
+typedef struct {
+	ut64 addr;
+	char perm;
+} RDisasmXref;
+
+R_VEC_TYPE (RVecDisasmXref, RDisasmXref);
+
+static void ds_xref_group_append(RVecDisasmXref *group, RAnalRef *ref, ut64 addr) {
+	const RDisasmXref xref = { .addr = addr, .perm = r_anal_ref_perm_tochar (ref) };
+	RVecDisasmXref_push_back (group, &xref);
+}
+
 static void ds_show_xrefs(RDisasmState *ds) {
-	char xrefs_char[32] = {0}; // no more than 32 xrefs meh
-	int xci = 0;
 	RCore *core = ds->core;
 	char *name, *realname;
-	int count = 0;
 	if (!ds->show_xrefs || !ds->show_comments) {
 		return;
 	}
@@ -1857,13 +1866,31 @@ static void ds_show_xrefs(RDisasmState *ds) {
 	if (!xrefs) {
 		return;
 	}
+	RAnalRef *refi;
+	if (!ds->asm_xrefs_code) {
+		RAnalRef *visible = R_VEC_START_ITER (xrefs);
+		R_VEC_FOREACH (xrefs, refi) {
+			if (R_ANAL_REF_TYPE_MASK (refi->type) == R_ANAL_REF_TYPE_CODE) {
+				continue;
+			}
+			if (visible != refi) {
+				*visible = *refi;
+			}
+			visible++;
+		}
+		RVecAnalRef_erase_back (xrefs, visible);
+	}
+	const size_t length = RVecAnalRef_length (xrefs);
+	if (!length) {
+		RVecAnalRef_free (xrefs);
+		return;
+	}
 	// only show fcnline in xrefs when addr is not the beginning of a function
 	const bool at_entry = ds->fcn && ds->fcn->addr == ds->at;
-	if (RVecAnalRef_length (xrefs) > ds->maxrefs) {
+	if (length > ds->maxrefs) {
 		ds_begin_xref_line (ds, at_entry);
-		ds_comment (ds, false, "%s;%sXREFS(%lu)",
-			ds->show_color? ds->pal_comment: "",
-			keyhint, RVecAnalRef_length (xrefs));
+		ds_comment (ds, false, "%s;%sXREFS(%zu)",
+			ds->show_color? ds->pal_comment: "", keyhint, length);
 		if (ds->show_color) {
 			ds_print_color_reset (ds);
 		}
@@ -1871,18 +1898,16 @@ static void ds_show_xrefs(RDisasmState *ds) {
 		RVecAnalRef_free (xrefs);
 		return;
 	}
-	if (RVecAnalRef_length (xrefs) > ds->foldxrefs) {
+	const RAnalRef *end = R_VEC_END_ITER (xrefs);
+	if (length > ds->foldxrefs) {
 		int cols = r_cons_get_size (ds->core->cons, NULL);
 		cols -= 15;
 		cols /= 23;
 		cols = cols > 5 ? 5 : cols;
 		ds_begin_xref_line (ds, at_entry);
 		ds_comment (ds, false, "%s;%sXREFS: ", ds->show_color? ds->pal_comment: "", keyhint);
-		const ut64 length = RVecAnalRef_length (xrefs);
-		ut64 i = 0;
-		RAnalRef *refi;
+		int count = 0;
 		R_VEC_FOREACH (xrefs, refi) {
-			const bool is_at_second_last = (i + 1 == length);
 			const char *t = r_anal_ref_type_tostring (refi->type);
 			if (t && strcmp (t, "NULL")) {
 				ds_comment (ds, false, "%s 0x%08"PFMT64x"  ", t, refi->addr);
@@ -1890,7 +1915,7 @@ static void ds_show_xrefs(RDisasmState *ds) {
 				ds_comment (ds, false, "0x%08"PFMT64x"  ", refi->addr);
 			}
 			if (count == cols) {
-				if (!is_at_second_last) {
+				if (refi + 1 != end) {
 					ds_print_color_reset (ds);
 					ds_newline (ds);
 					ds_begin_xref_line (ds, at_entry);
@@ -1900,7 +1925,6 @@ static void ds_show_xrefs(RDisasmState *ds) {
 			} else {
 				count++;
 			}
-			i++;
 		}
 		ds_print_color_reset (ds);
 		ds_newline (ds);
@@ -1908,62 +1932,38 @@ static void ds_show_xrefs(RDisasmState *ds) {
 		return;
 	}
 
-	RList *addrs = r_list_newf (free);
-	RAnalFunction *fun, *next_fun;
-	ut64 i = 0;
-	const ut64 length = RVecAnalRef_length (xrefs);
-	RFlagItem *f, *next_f;
-	RAnalRef *refi;
+	RVecDisasmXref group = {0};
+	if (!RVecDisasmXref_reserve (&group, length)) {
+		RVecAnalRef_free (xrefs);
+		return;
+	}
+	RAnalFunction *next_fun = fcnIn (ds, R_VEC_START_ITER (xrefs)->addr, -1);
 	R_VEC_FOREACH (xrefs, refi) {
-		int rt = R_ANAL_REF_TYPE_MASK (refi->type);
-		if (!ds->asm_xrefs_code && rt == R_ANAL_REF_TYPE_CODE) {
-			i++;
-			continue;
-		}
+		RAnalFunction *fun = next_fun;
+		const RAnalRef *next = refi + 1;
+		const bool has_next = next != end && next->at == ds->at;
+		next_fun = has_next ? fcnIn (ds, next->addr, -1) : NULL;
 		if (refi->at == ds->at) {
 			realname = NULL;
-			fun = fcnIn (ds, refi->addr, -1);
-			const bool is_at_second_last = (i + 1 == length);
 			if (fun) {
-				if (!is_at_second_last) {
-					const RAnalRef *next = RVecAnalRef_at (xrefs, i + 1);
-					ut64 next_addr = next->addr;
-					next_fun = r_anal_get_fcn_in (core->anal, next_addr, -1);
-					if (next_fun && next_fun->addr == fun->addr) {
-						if (xci < 32) {
-							xrefs_char[xci++] = r_anal_ref_perm_tochar (refi);
-						}
-						r_list_append (addrs, r_num_dup (refi->addr));
-						i++;
-						continue;
-					}
+				ds_xref_group_append (&group, refi, refi->addr);
+				if (next_fun && next_fun->addr == fun->addr) {
+					continue;
 				}
 				if (ds->asm_demangle) {
-					f = r_flag_get_by_spaces (core->flags, false, fun->addr, R_FLAGS_FS_SYMBOLS, R_FLAGS_FS_IMPORTS, NULL);
+					RFlagItem *f = r_flag_get_by_spaces (core->flags, false, fun->addr, R_FLAGS_FS_SYMBOLS, R_FLAGS_FS_IMPORTS, NULL);
 					if (f && f->demangled && f->realname) {
 						realname = strdup (f->realname);
 					}
 				}
 				name = strdup (fun->name);
-				if (xci < 32) {
-					xrefs_char[xci++] = r_anal_ref_perm_tochar (refi);
-				}
-				r_list_append (addrs, r_num_dup (refi->addr));
 			} else {
-				f = closest_named_flag (core, refi->addr);
+				RFlagItem *f = closest_named_flag (core, refi->addr);
 				if (f) {
-					if (!is_at_second_last) {
-						const RAnalRef *next = RVecAnalRef_at (xrefs, i + 1);
-						ut64 next_addr = next->addr;
-						next_f = closest_named_flag (core, next_addr);
-						if (next_f && f->addr == next_f->addr) {
-							if (xci < 32) {
-								xrefs_char[xci++] = r_anal_ref_perm_tochar (refi);
-							}
-							r_list_append (addrs, r_num_dup (refi->addr - f->addr));
-							i++;
-							continue;
-						}
+					ds_xref_group_append (&group, refi, refi->addr - f->addr);
+					const RFlagItem *next_f = has_next && !next_fun ? closest_named_flag (core, next->addr) : NULL;
+					if (next_f && f->addr == next_f->addr) {
+						continue;
 					}
 					if (ds->asm_demangle) {
 						RFlagItem *f_sym = f;
@@ -1977,30 +1977,20 @@ static void ds_show_xrefs(RDisasmState *ds) {
 						}
 					}
 					name = strdup (f->name);
-					if (xci < 32) {
-						xrefs_char[xci++] = r_anal_ref_perm_tochar (refi);
-					}
-					r_list_append (addrs, r_num_dup (refi->addr - f->addr));
 				} else {
 					name = strdup ("unk");
 				}
 			}
 			ds_begin_xref_line (ds, at_entry);
-			const char* plural = r_list_length (addrs) > 1 ? "S" : "";
+			const char *plural = RVecDisasmXref_length (&group) > 1 ? "S" : "";
 			const char* plus = fun ? "" : "+";
 			ds_comment (ds, false, "%s%s%s%s XREF%s from %s%s",
 				COLOR (ds, pal_comment), ds->cmtoken, keyhint, r_anal_ref_type_tostring (refi->type), plural,
-				realname ? realname : name, r_list_empty (addrs)? "": " @ ");
-			ut64 *addrptr;
-
-			int i = 0;
-			RListIter *it;
-			r_list_foreach (addrs, it, addrptr) {
-				if (addrptr) {
-					char ch = xrefs_char [i++];
-					ds_comment (ds, false, "%s%s0x%"PFMT64x"(%c)",
-						it == addrs->head ? "" : ", ", plus, *addrptr, ch);
-				}
+				realname ? realname : name, RVecDisasmXref_empty (&group)? "": " @ ");
+			const RDisasmXref *xref;
+			R_VEC_FOREACH (&group, xref) {
+				ds_comment (ds, false, "%s%s0x%"PFMT64x"(%c)",
+					xref == R_VEC_START_ITER (&group)? "": ", ", plus, xref->addr, xref->perm);
 			}
 			if (realname && (!fun || r_anal_get_function_at (core->anal, ds->at))) {
 				const char *pad = ds->show_cmt_right ? "" : " ";
@@ -2012,16 +2002,14 @@ static void ds_show_xrefs(RDisasmState *ds) {
 			}
 			ds_comment (ds, false, "%s", COLOR_RESET (ds));
 			ds_newline (ds);
-			r_list_purge (addrs);
-			xci = 0;
+			RVecDisasmXref_clear (&group);
 			R_FREE (name);
 			free (realname);
 		} else {
 			R_LOG_ERROR ("Corrupted database?");
 		}
-		i++;
 	}
-	r_list_free (addrs);
+	RVecDisasmXref_fini (&group);
 	RVecAnalRef_free (xrefs);
 }
 
@@ -2971,7 +2959,7 @@ static void __preline_flag(RDisasmState *ds, RFlagItem *fi) {
 	RCons *cons = ds->core->cons;
 	if (ds->show_color) {
 		bool hasColor = false;
-		RFlagItemMeta *fim = r_flag_get_meta (ds->core->flags, fi->id);
+		const RFlagItemMeta *fim = r_flag_get_meta (ds->core->flags, fi->id);
 		if (fim && fim->color) {
 			char *color = r_cons_pal_parse (cons, fim->color, NULL);
 			if (color) {

@@ -149,7 +149,7 @@ af
 pd 3~x29
 EOF
 EXPECT=<<EOF
-|           0x00000004      fd7b02a9       [var_20h] = (x29, 2)
+|           0x00000004      fd7b02a9       [var_20h] = (x29, x30)
 \           0x00000008      fd830091       x29 = sp + 0x20
 EOF
 RUN
@@ -194,5 +194,22 @@ EXPECT=<<EOF
 v = x0 - (x1 << 2)
 v = x0 - (w1 sxtw)
 v = w0 & (w2 << 2)
+EOF
+RUN
+
+NAME=arm64 pseudo stp and ldp show both registers
+FILE=malloc://64
+ARGS=-a arm -b 64 -e asm.pseudo=true
+CMDS=<<EOF
+wx e00700a9e00701a9e087bfa9e00740a9e00741a9e087c1a9
+pi 6
+EOF
+EXPECT=<<EOF
+[sp] = (x0, x1)
+[sp + 0x10] = (x0, x1)
+[sp - 8]! = (x0, x1)
+(x0, x1) = [sp]
+(x0, x1) = [sp + 0x10]
+(x0, x1) = [sp + 0x18]!
 EOF
 RUN

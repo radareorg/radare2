@@ -3083,6 +3083,24 @@ struct.bar.val.@.aligned=8
 EXPECT
 RUN
 
+NAME=Type redefinition keeps literal attribute values and drops old fields
+FILE=--
+CMDS=<<EOF
+'td struct Label __attribute__((note("left;right=value"))) { int old; };
+tk ~struct.Label
+'td struct Label __attribute__((note("second;label=value"))) { char current; };
+tk ~struct.Label
+EOF
+EXPECT=<<EOF
+struct.Label=old
+struct.Label.@.note="left;right=value"
+struct.Label.old=int,0,0
+struct.Label=current
+struct.Label.@.note="second;label=value"
+struct.Label.current=char,0,0
+EOF
+RUN
+
 NAME=packed struct type print
 FILE=malloc://32
 CMDS=<<CMDS

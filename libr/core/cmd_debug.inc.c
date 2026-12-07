@@ -2908,7 +2908,8 @@ static void cmd_reg_profile(RCore *core, char from, const char *str) { // "arp" 
 			ut64 n = r_num_math (core->num, str+2);
 			// TODO: move this thing into the r_reg API
 			RRegSet *rs = r_reg_regset_get (core->dbg->reg, R_REG_TYPE_GPR);
-			if (rs && n>0) {
+			// the arena size is an int and register offsets are counted in bits
+			if (rs && n > 0 && n <= INT_MAX / 8) {
 				RListIter *iter;
 				RRegArena *arena;
 				r_list_foreach (rs->pool, iter, arena) {

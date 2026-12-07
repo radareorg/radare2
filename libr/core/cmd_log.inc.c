@@ -31,7 +31,7 @@ static RCoreHelpMessage help_msg_L = {
 	"Lc", "[j]", "list core plugins",
 	"Lcc", " [prefix]", "list commands registered with the new command API",
 	"Ld", "[j]", "list debug plugins (dL)",
-	"LD", "[j]", "list supported decompilers (e cmd.pdc=?)",
+	"LD", "[j]", "list supported decompilers",
 	"Le", "[j]", "list esil plugins",
 	"Lg", "[j]", "list egg plugins",
 	"Lh", "", "list hash plugins (ph)",
@@ -602,27 +602,16 @@ static int cmd_plugins(void *data, const char *input) {
 		if (input[1] == ' ') {
 			r_core_cmdf (core, "e cmd.pdc=%s", r_str_trim_head_ro (input + 2));
 		} else if (input[1] == 'j') {
-			char *deco;
-			RListIter *iter;
-			char *decos = r_core_cmd_str (core, "e cmd.pdc=?");
-			RList *list = r_str_split_list (decos, "\n", 0);
 			PJ *pj = r_core_pj_new (core);
 			pj_o (pj);
 			pj_ka (pj, "decompilers");
-			r_list_foreach (list, iter, deco) {
-				if (*deco) {
-					pj_s (pj, deco);
-				}
-			}
+			r_core_list_decompilers (core, pj, NULL);
 			pj_end (pj);
 			pj_end (pj);
-			char *s = pj_drain (pj);
-			r_cons_printf (core->cons, "%s\n", s);
-			free (s);
-			r_list_free (list);
-			free (decos);
+			r_cons_println (core->cons, pj_string (pj));
+			pj_free (pj);
 		} else {
-			r_core_call (core, "e cmd.pdc=?");
+			r_core_list_decompilers (core, NULL, NULL);
 		}
 		break;
 	case 'l': // "Ll"

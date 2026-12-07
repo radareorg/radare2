@@ -260,6 +260,26 @@ none
 EOF
 RUN
 
+NAME=sandbox config protects the decompiler setting while allowing queries
+FILE=malloc://512
+CMDS=<<EOF
+e cmd.pdc=pdc
+e cfg.sandbox=true
+e cmd.pdc=other
+e cmd.pdc
+e cmd.pdc=?~?pdc
+LDj~{decompilers[0]}
+EOF
+EXPECT=<<EOF
+pdc
+1
+pdc
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Key 'cmd.pdc' is protected
+EOF
+RUN
+
 NAME=sandbox grain exclusions block environment access
 FILE=malloc://512
 CMDS=<<EOF

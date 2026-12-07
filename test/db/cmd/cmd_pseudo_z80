@@ -1,0 +1,66 @@
+NAME=z80 pseudo cp compares a with the operand
+FILE=malloc://32
+ARGS=-a z80 -e asm.pseudo=true
+CMDS=<<EOF
+wx b8fe10
+pi 2
+EOF
+EXPECT=<<EOF
+if (a == b)
+if (a == 0x10)
+EOF
+RUN
+
+NAME=z80 pseudo rotates, with and without carry
+FILE=malloc://32
+ARGS=-a z80 -e asm.pseudo=true
+CMDS=<<EOF
+wx cb00cb10cb08cb1807170f1fddcb0000ddcb0010
+pi 10
+EOF
+EXPECT=<<EOF
+b = rotate_left(b, 1)
+b = rotate_left_carry(b)
+b = rotate_right(b, 1)
+b = rotate_right_carry(b)
+a = rotate_left(a, 1)
+a = rotate_left_carry(a)
+a = rotate_right(a, 1)
+a = rotate_right_carry(a)
+[ix+0x00] = b = rotate_left([ix+0x00], 1)
+[ix+0x00] = b = rotate_left_carry([ix+0x00])
+EOF
+RUN
+
+NAME=z80 pseudo push, pop, exx and bit
+FILE=malloc://32
+ARGS=-a z80 -e asm.pseudo=true
+CMDS=<<EOF
+wx c5e1d9cb46cb7f
+pi 5
+EOF
+EXPECT=<<EOF
+stack[--sp] = bc
+hl = stack[sp++]
+swap(bc, bc'), swap(de, de'), swap(hl, hl')
+z = (([hl] & (1 << 0)) == 0)
+z = ((a & (1 << 7)) == 0)
+EOF
+RUN
+
+NAME=gb pseudo cp, rl, push and pop
+FILE=malloc://32
+ARGS=-a gb -e asm.pseudo=true
+CMDS=<<EOF
+wx b8cb00cb10c5e1cb46
+pi 6
+EOF
+EXPECT=<<EOF
+if (a == b)
+b = rotate_left(b, 1)
+b = rotate_left_carry(b)
+stack[--sp] = bc
+hl = stack[sp++]
+z = (([hl] & (1 << 0)) == 0)
+EOF
+RUN

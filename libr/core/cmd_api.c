@@ -23,14 +23,18 @@ typedef struct r_cmd_handler_frame_t {
 
 static R_TH_LOCAL RCmdHandlerFrame *current_handler_frame;
 
-static bool cmd_handler_is_current(const RCmdHandler *handler) {
-	RCmdHandlerFrame *frame;
-	for (frame = current_handler_frame; frame; frame = frame->parent) {
+static bool cmd_handler_in_frames(const RCmdHandler *handler, const RCmdHandlerFrame *frame) {
+	for (; frame; frame = frame->parent) {
 		if (frame->handler == handler) {
 			return true;
 		}
 	}
 	return false;
+}
+
+R_IPI bool r_cmd_handler_is_recursive(void) {
+	const RCmdHandlerFrame *frame = current_handler_frame;
+	return frame && cmd_handler_in_frames (frame->handler, frame->parent);
 }
 
 static void cmd_handler_call_end(RCmd *cmd, RCmdHandler *handler) {
@@ -420,7 +424,7 @@ R_API bool r_cmd_unregister(RCmd *cmd, const char *name) {
 	r_th_lock_enter (cmd->handlers_lock);
 	const RStrs key = r_strs_from (name);
 	RCmdHandler *handler = r_trie_find (cmd->handlers, key);
-	if (!handler || cmd_handler_is_current (handler)) {
+	if (!handler || cmd_handler_in_frames (handler, current_handler_frame)) {
 		r_th_lock_leave (cmd->handlers_lock);
 		return false;
 	}
@@ -440,7 +444,7 @@ typedef struct {
 
 static bool cmd_handler_collect_key(RStrs name, void *value, void *user) {
 	RCmdHandlerKeys *result = user;
-	if (cmd_handler_is_current (value)) {
+	if (cmd_handler_in_frames (value, current_handler_frame)) {
 		result->valid = false;
 		return false;
 	}
