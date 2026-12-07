@@ -530,6 +530,11 @@ static JSValue r2http(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
 	if (!method || !url || !fields || (argc > 3 && !data)) {
 		goto beach;
 	}
+	const bool post = !strcmp (method, "POST");
+	if (!post && strcmp (method, "GET")) {
+		JS_ThrowTypeError (ctx, "Expected GET or POST");
+		goto beach;
+	}
 	buffer = strdup (fields);
 	if (!buffer) {
 		JS_ThrowOutOfMemory (ctx);
@@ -547,13 +552,16 @@ static JSValue r2http(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
 		headers[i] = field;
 		field += strlen (field) + 1;
 	}
-	if (!strcmp (method, "GET")) {
-		body = r_socket_http_get (url, (const char **)headers, &code, &length);
-	} else if (!strcmp (method, "POST")) {
-		body = r_socket_http_post (url, (const char **)headers, data? data: "", &code, &length);
-	} else {
-		JS_ThrowTypeError (ctx, "Expected GET or POST");
-		goto beach;
+	QjsPluginManager *pm = JS_GetRuntimeOpaque (JS_GetRuntime (ctx));
+	const RBreakBind brk = r_cons_break_bind (pm->core->cons);
+	const RSocketHTTPClientOptions options = {
+		.timeout_ms = 120000,
+		.cancel = brk.check,
+		.user = brk.user
+	};
+	if (r_break_begin (&brk)) {
+		body = r_socket_http_fetch (url, headers, post? r_str_get (data): NULL, &options, &code, &length);
+		r_break_end (&brk);
 	}
 	if (!body) {
 		JS_ThrowInternalError (ctx, "HTTP request failed or denied");

@@ -168,6 +168,8 @@ typedef struct {
 // The deadline covers connect, TLS, I/O and redirects. System DNS lookup is synchronous.
 // Returns an owned body on success, or NULL with code and length cleared on failure.
 R_API R_OWNED char *r_socket_http_request(const char *url, const char **headers, const char *data, const RSocketHTTPClientOptions *options, int *code, int *rlen);
+// Use the configured transport for GET (NULL data) or POST. Only native sockets honor options.
+R_API R_OWNED char *r_socket_http_fetch(const char *url, const char **headers, const char *data, const RSocketHTTPClientOptions *options, int *code, int *rlen);
 R_API char *r_socket_http_get(const char *url, const char **headers, int *code, int *rlen);
 R_API char *r_socket_http_post(const char *url, const char **headers, const char *data, int *code, int *rlen);
 R_API bool r_socket_http_download(const char *url, const char **headers, const char *filepath);
