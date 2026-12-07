@@ -804,7 +804,8 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 	cur_pos = locate_attr (at, mft, AT_INDEX_ALLOCATION);
 	while (cur_pos != NULL) {
 		/* Non-resident, Namelen=4, Offset=0x40, Flags=0, Name="$I30" */
-		if ((u32at (cur_pos, 8) == 0x400401) &&
+		if (u32at (cur_pos, 4) >= 0x44 + sizeof (grub_uint32_t) &&
+			(u32at (cur_pos, 8) == 0x400401) &&
 			(u32at (cur_pos, 0x40) == 0x490024) &&
 			(u32at (cur_pos, 0x44) == 0x300033)) {
 			break;
