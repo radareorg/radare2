@@ -137,9 +137,9 @@ call sym.imp.atexit
 nop
 sethi 0xb0, o0
 --
-0x00018c08  387   8340 main
+0x00018c08  301   6464 main
 --
-0x00018c08  387   8340 main
+0x00018c08  301   6464 main
 0x0001b334    7    136 sym.set_program_name
 0x0003fa34    1      8 sym.imp.strrchr
 0x0003fa04    1      8 sym.imp.strncmp
@@ -155,14 +155,12 @@ sethi 0xb0, o0
 0x0003fc50    1      8 sym.imp.memcmp
 0x00021a50   26    416 sym.human_options
 0x00021a14    1     60 sym.default_block_size
-0x00025e38   53    804 sym.xstrtoumax
+0x00025e38   37    512 sym.xstrtoumax
 0x0003fb90    1      8 sym.imp.ioctl
-0x00025948   53    796 sym.xstrtoul
+0x00025948   37    504 sym.xstrtoul
 0x0003fe54    1      8 sym.imp.strtoul
 0x0003fbe4    1      8 sym.imp.strchr
 0x0003fa64    1      8 sym.imp.__assert_c99
-0x000258c0    4     76 sym.bkm_scale
-0x0002590c    3     60 sym.bkm_scale_by_power
 0x0001f7c4    1     44 sym.rpl_getopt_long
 0x0001f720    1    116 sym._getopt_internal
 0x0001eb64  189   3004 sym._getopt_internal_r
@@ -186,7 +184,7 @@ sethi 0xb0, o0
 0x00015f6c  140   2740 sym.gobble_file
 0x0003fa88    1      8 sym.imp.memset
 0x0003fa94    1      8 sym.imp.lstat64
-0x00020bfc  131   2340 sym.human_readable
+0x00020bfc  128   2208 sym.human_readable
 0x0001b318    1     28 sym.gnu_mbswidth
 0x0001b158   36    448 sym.mbsnwidth
 0x00015ee0    4     80 sym.format_user_or_group_width
@@ -253,15 +251,6 @@ sethi 0xb0, o0
 0x0003fbd8    1      8 sym.imp.isatty
 0x000237dc    1     24 sym.quotearg
 0x000237a8    1     28 sym.quotearg_n
-0x0001b7e4    3     88 sym.__xargmatch_internal
-0x0001b694    3     88 sym.argmatch_invalid
-0x00023810    1     28 sym.quotearg_n_style
-0x00022afc    1    112 sym.quoting_options_from_style
-0x00022750    1     24 sym.quote_n
-0x0001b6ec    9    248 sym.argmatch_valid
-0x00013920    1     40 sym.add_ignore_pattern
-0x0001b528    1     48 sym.version_etc
-0x0001b3e4   16    316 sym.version_etc_va
 0x00013d80   30    476 sym.extract_dirs_from_files
 0x00013c38    5    104 sym.queue_directory
 0x00013d5c    1     36 sym.is_directory
@@ -276,6 +265,9 @@ sethi 0xb0, o0
 0x0003fd10    1      8 sym.imp.strdup
 0x0003fa28    1      8 sym.imp.strcmp
 0x00022768    1     28 sym.quote
+0x00022750    1     24 sym.quote_n
+0x00023810    1     28 sym.quotearg_n_style
+0x00022afc    1    112 sym.quoting_options_from_style
 0x0003fbf0    1      8 sym.imp.tcgetpgrp
 0x0003fbfc    1      8 sym.imp.sigemptyset
 0x0003fc08    1      8 sym.imp.sigaction
@@ -285,7 +277,9 @@ sethi 0xb0, o0
 0x0003fd1c    1      8 sym.imp.calloc
 0x00022250   10    224 sym._obstack_begin
 0x00013620   12    240 sym.dired_dump_obstack
-0x00025758   12    148 sym.xstrtol_fatal
+0x0001b7e4    3     88 sym.__xargmatch_internal
+0x0001b694    3     88 sym.argmatch_invalid
+0x0001b6ec    9    248 sym.argmatch_valid
 0x00013948    1     64 sym.get_funky_string
 EOF
 RUN
@@ -777,9 +771,9 @@ EXPECT=<<EOF
 0x0001bc70 0x0001bc98 00:0000 40 j 0x0001bcf8
 0x0001bc98 0x0001bca8 00:0000 16 j 0x0001bcf8 f 0x0001bca8
 0x0001bca8 0x0001bcbc 00:0000 20 j 0x0001bcf8 f 0x0001bcbc
-0x0001bcbc 0x0001bcc4 00:0000 8 j 0x0001bc34 f 0x0001bcc4
+0x0001bcbc 0x0001bcc4 00:0000 8 j 0x0001bc34
 0x0001bcc4 0x0001bcec 00:0000 40 j 0x0001bc70 f 0x0001bcec
-0x0001bcec 0x0001bcf8 00:0000 12 j 0x0001bc70 f 0x0001bcf8
+0x0001bcec 0x0001bcf8 00:0000 12 j 0x0001bc70
 0x0001bcf8 0x0001bd00 00:0000 8
 EOF
 RUN
@@ -996,5 +990,20 @@ ao 1~^type
 EOF
 EXPECT=<<EOF
 type: load
+EOF
+RUN
+
+NAME=SPARC branch-always graphs respect delay slots and omit fall-through
+FILE=hex://0280000690102001108000089010200281c3e00801000000318000049010200381c3e0080100000081c3e00801000000
+ARGS=-a sparc -b 32 -e cfg.bigendian=true
+CMDS=<<EOF
+af
+afb
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000008 00:0000 8 j 0x00000018 f 0x00000008
+0x00000008 0x00000010 00:0000 8 j 0x00000028
+0x00000018 0x0000001c 00:0000 4 j 0x00000028
+0x00000028 0x00000030 00:0000 8
 EOF
 RUN
