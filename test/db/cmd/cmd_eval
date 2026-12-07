@@ -43,6 +43,19 @@ false
 EOF
 RUN
 
+NAME=-e preserves equals in values and applies multiple options
+FILE=malloc://512
+ARGS=-e cmd.prompt=foo=bar -e rap.reverse=false
+CMDS=<<EOF
+e cmd.prompt
+e rap.reverse
+EOF
+EXPECT=<<EOF
+foo=bar
+false
+EOF
+RUN
+
 NAME=e,
 FILE=malloc://512
 CMDS=<<EOF
