@@ -299,13 +299,16 @@ static bool snes_anop(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	case 0x20: // jsr addr
 		op->jump = (addr & 0xFF0000) | r_read_le16 (data+1);
+		op->fail = addr + 3;
 		op->type = R_ANAL_OP_TYPE_CALL;
 		break;
 	case 0x22: // jsr long
 		op->jump = data[1] | data[2] << 8 | data[3] << 16;
+		op->fail = addr + 4;
 		op->type = R_ANAL_OP_TYPE_CALL;
 		break;
 	case 0xfc: // jsr (addr,X)
+		op->fail = addr + 3;
 		op->type = R_ANAL_OP_TYPE_UCALL;
 		break;
 	case 0x40: // rti

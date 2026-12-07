@@ -94,3 +94,27 @@ EXPECT=<<EOF
 0x00018000 0x00008200  0x8000 ROM_01
 EOF
 RUN
+
+NAME=snes jsr/jsl/jsr(x) call fail edges
+FILE=malloc://8192
+ARGS=-e anal.arch=snes
+CMDS=<<EOF
+wx 200010 @ 0x1000
+wx 22001000 @ 0x1010
+wx fc0010 @ 0x1020
+ao 1 @ 0x1000~^type
+ao 1 @ 0x1000~^fail
+ao 1 @ 0x1010~^type
+ao 1 @ 0x1010~^fail
+ao 1 @ 0x1020~^type
+ao 1 @ 0x1020~^fail
+EOF
+EXPECT=<<EOF
+type: call
+fail: 0x00001003
+type: call
+fail: 0x00001014
+type: ucall
+fail: 0x00001023
+EOF
+RUN
