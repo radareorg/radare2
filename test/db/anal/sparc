@@ -999,24 +999,23 @@ type: load
 EOF
 RUN
 
-NAME=sparc branch-always is an unconditional jump without a fail edge
+NAME=sparc.gnu analysis follows ba without a fall-through edge
 FILE=malloc://8192
 ARGS=-e asm.arch=sparc.gnu -e anal.arch=sparc.gnu -e cfg.bigendian=true
 CMDS=<<EOF
 wx 10800010 @ 0x1000
-wx 02800008 @ 0x1004
-ao 1 @ 0x1000~^type:
-ao 1 @ 0x1000~^jump:
-ao 1 @ 0x1000~^fail:
-ao 1 @ 0x1004~^type:
-ao 1 @ 0x1004~^jump:
-ao 1 @ 0x1004~^fail:
+wx 02800008 @ 0x1040
+wx 81c3e008 @ 0x1044
+wx 01000000 @ 0x1048
+wx 81c3e008 @ 0x1060
+wx 01000000 @ 0x1064
+af @ 0x1000
+afb @ 0x1000
 EOF
 EXPECT=<<EOF
-type: jmp
-jump: 0x00001040
-type: cjmp
-jump: 0x00001024
-fail: 0x00001008
+0x00001000 0x00001004 00:0000 4 j 0x00001040
+0x00001040 0x00001044 00:0000 4 j 0x00001060 f 0x00001044
+0x00001044 0x00001048 00:0000 4
+0x00001060 0x00001064 00:0000 4
 EOF
 RUN
