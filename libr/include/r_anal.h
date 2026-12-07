@@ -1519,6 +1519,7 @@ R_API bool r_anal_cc_exist(RAnal *anal, const char *convention);
 R_API void r_anal_cc_reset(RAnal *anal);
 R_API void r_anal_cc_del(RAnal *anal, const char *name);
 R_API bool r_anal_cc_set(RAnal *anal, const char *expr);
+R_API bool r_anal_cc_name_valid(const char *name);
 R_API char *r_anal_cc_get(RAnal *anal, const char *name);
 R_API bool r_anal_cc_once(RAnal *anal);
 R_API const char *r_anal_cc_argloc(RAnal *anal, const char *convention, int n, int home, int argc);

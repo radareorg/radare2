@@ -776,6 +776,21 @@ R_API void r_anal_cc_del(RAnal *anal, const char *name) {
 	cc_unset_slots (DB, name);
 }
 
+// calling convention names become sdb keys and script words, so keep them to plain identifiers
+R_API bool r_anal_cc_name_valid(const char *name) {
+	R_RETURN_VAL_IF_FAIL (name, false);
+	if (!*name) {
+		return false;
+	}
+	const char *p;
+	for (p = name; *p; p++) {
+		if (!isalnum ((ut8)*p) && *p != '_' && *p != '-') {
+			return false;
+		}
+	}
+	return true;
+}
+
 R_API bool r_anal_cc_set(RAnal *anal, const char *expr) {
 	R_RETURN_VAL_IF_FAIL (anal && expr, false);
 	bool ret = false;
@@ -801,7 +816,7 @@ R_API bool r_anal_cc_set(RAnal *anal, const char *expr) {
 		goto beach;
 	}
 	RAnalDynCC d;
-	if (dyncc_parse (ccname, &d)) {
+	if (dyncc_parse (ccname, &d) || !r_anal_cc_name_valid (ccname)) {
 		goto beach;
 	}
 	sdb_set (DB, ccname, "cc", 0);

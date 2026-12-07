@@ -192,3 +192,21 @@ EXPECT=<<EOF
 {d0,s0,v0,q0}
 EOF
 RUN
+
+NAME=tcc rejects names that are not plain identifiers
+FILE=--
+CMDS=<<EOF
+tcc r0 my.cc (r1)
+tcc r0 my=cc (r1)
+tcc r0 ok-cc_1 (r1)
+tcc~ok-cc_1
+tcc~my
+EOF
+EXPECT=<<EOF
+ok-cc_1
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid syntax in cc signature
+ERROR: Invalid syntax in cc signature
+EOF
+RUN
