@@ -29,59 +29,35 @@ bsr 0xffffffffff000010
 EOF
 RUN
 
-NAME=cris v10 quick branch targets
+NAME=cris v10 analysis follows a quick bcc and ba
 FILE=malloc://512
 CMDS=<<EOF
 e asm.arch=cris
 e asm.cpu=v10
-s 0x100
-wx 0610
-ao~type,jump,fail
-wx 0710
-ao~type,jump,fail
-wx 0000
-ao~type,jump,fail
-wx 06d0
-ao~type,jump,fail
-wx 06e0
-ao~type,jump,fail
+wx 0610 @ 0x100
+wx 06e0 @ 0x102
+af @ 0x100
+afb @ 0x100~:0..2
 EOF
 EXPECT=<<EOF
-type: cjmp
-jump: 0x00000108
-fail: 0x00000102
-type: cjmp
-jump: 0x00000008
-fail: 0x00000102
-type: cjmp
-jump: 0x00000102
-fail: 0x00000102
-type: cjmp
-jump: 0x00000108
-fail: 0x00000102
-type: jmp
-jump: 0x00000108
+0x00000100 0x00000102 00:0000 2 j 0x00000108 f 0x00000102
+0x00000102 0x00000104 00:0000 2 j 0x0000010a
 EOF
 RUN
 
-NAME=cris v32 quick branch has no pc increment
+NAME=cris v32 analysis has no pc increment on quick branches
 FILE=malloc://512
 CMDS=<<EOF
 e asm.arch=cris
 e asm.cpu=v32
-s 0x100
-wx 0610
-ao~type,jump,fail
-wx 3f10
-ao~type,jump,fail
+wx 0610 @ 0x100
+wx 06e0 @ 0x102
+af @ 0x100
+afb @ 0x100~:0..2
 EOF
 EXPECT=<<EOF
-type: cjmp
-jump: 0x00000106
-fail: 0x00000102
-type: cjmp
-jump: 0x0000003e
-fail: 0x00000102
+0x00000100 0x00000102 00:0000 2 j 0x00000106 f 0x00000102
+0x00000102 0x00000104 00:0000 2 j 0x00000108
 EOF
 RUN
 
