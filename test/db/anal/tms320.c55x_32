@@ -95,26 +95,19 @@ type: ret
 EOF
 RUN
 
-NAME=bcc l4 split field offset
+NAME=bcc l4 analysis follows the split field offset
 FILE=malloc://8192
 CMDS=<<EOF
 e asm.arch=tms320
 e asm.cpu=c55x
 wx 6380 @ 0x1000
-wx 6182 @ 0x1010
-ao 1 @ 0x1000~^opcode
-ao 1 @ 0x1000~^type
-ao 1 @ 0x1000~^jump
-ao 1 @ 0x1000~^fail
-ao 1 @ 0x1010~^opcode
-ao 1 @ 0x1010~^jump
+wx 6182 @ 0x1002
+wx 6182 @ 0x100d
+af @ 0x1000
+afb @ 0x1000~ f 0x
 EOF
 EXPECT=<<EOF
-opcode: bcc 0xB, ac0 == 0
-type: cjmp
-jump: 0x0000100d
-fail: 0x00001002
-opcode: bcc 0x9, ac2 == 0
-jump: 0x0000101b
+0x00001000 0x00001002 00:0000 2 j 0x0000100d f 0x00001002
+0x00001002 0x00001004 00:0000 2 j 0x0000100d f 0x00001004
 EOF
 RUN
