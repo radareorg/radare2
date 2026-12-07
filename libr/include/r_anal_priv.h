@@ -165,6 +165,7 @@ R_IPI const char *r_anal_cc_regset(RAnal *anal, const char *convention, bool pre
 R_IPI bool r_anal_cc_location_in_regset(RAnal *anal, const char *loc, const char *regset, bool all);
 R_IPI const char *r_anal_call_type_at(RAnal *anal, ut64 addr);
 R_IPI void r_anal_call_type_set(RAnal *anal, ut64 addr, const char *type);
+R_IPI bool r_anal_types_save(RAnal *anal, R_OWNED char *data);
 
 // Bump the recorded leaddr of the most recent entry that matches `reg` by
 // `delta`. Used on arm64 to finalise `adrp Rd, page; add Rd, Rd, #imm`

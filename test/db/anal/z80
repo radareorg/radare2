@@ -50,7 +50,7 @@ EXPECT=<<EOF
         :   ;-- _start:
         :   0x08048360      31ed5e         sp = 0x5eed                 ; [13] -r-x section size 484 named .text
         :   0x08048363      89             a += c + carry
-        :   0x08048364      e1             hl = stack[--sp]
+        :   0x08048364      e1             hl = stack[sp++]
         :   0x08048365      83             a += e
         :   0x08048366      e4f050         if (po) 0x50f0()
         :   0x08048369      54             d = h

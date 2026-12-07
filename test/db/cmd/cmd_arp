@@ -707,6 +707,34 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=arps rejects sizes that do not fit the register arena
+FILE=-
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+arps 0xfff00000
+arps
+arps 0x80000000
+arps 0x100000010
+arps
+arw 0102030405060708
+ar r15
+arps 4096
+arps
+EOF
+EXPECT=<<EOF
+160
+160
+0x807060504030201
+4096
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid arena size
+ERROR: Invalid arena size
+ERROR: Invalid arena size
+EOF
+RUN
+
 NAME=arp rejects offsets and sizes that do not fit the register arena
 FILE=malloc://512
 CMDS=<<EOF
