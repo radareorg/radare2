@@ -1,43 +1,30 @@
-NAME=ebc jmp32 relative displacement sign
+NAME=ebc analysis follows jmp32 forward and backward displacements
 FILE=malloc://8192
 ARGS=-a ebc
 CMDS=<<EOF
-wx 8110fcffffff @ 0x1000
-wx 811004000000 @ 0x1010
-wx 818004000000 @ 0x1020
-ao 1 @ 0x1000~^type
-ao 1 @ 0x1000~^jump
-ao 1 @ 0x1000~^fail
-ao 1 @ 0x1010~^jump
-ao 1 @ 0x1020~^type
-ao 1 @ 0x1020~^jump
+wx 811004000000 @ 0x1000
+wx 8110fcffffff @ 0x100a
+af @ 0x1000
+afb @ 0x1000
 EOF
 EXPECT=<<EOF
-type: jmp
-jump: 0x00001002
-fail: 0x00001006
-jump: 0x0000101a
-type: cjmp
-jump: 0x00000004
+0x00001000 0x00001006 00:0000 6 j 0x0000100a
+0x0000100a 0x00001010 00:0000 6 j 0x0000100c
 EOF
 RUN
 
-NAME=ebc jmp64 disasm name and analysis size
+NAME=ebc jmp64cs name and conditional edges in analysis
 FILE=malloc://8192
 ARGS=-a ebc
 CMDS=<<EOF
 wx 41c00400000000000000 @ 0x1030
+af @ 0x1030
+afb @ 0x1030~j 0x00000004
 pd 1 @ 0x1030
-ao 1 @ 0x1030~^size
-ao 1 @ 0x1030~^type
-ao 1 @ 0x1030~^jump
-ao 1 @ 0x1030~^fail
 EOF
 EXPECT=<<EOF
-        `=< 0x00001030      41c0040000..   jmp64cs 0x4
-size: 10
-type: cjmp
-jump: 0x00000004
-fail: 0x0000103a
+0x00001030 0x0000103a 00:0000 10 j 0x00000004 f 0x0000103a
+/ 8188: fcn.00001030 ();
+|       `=< 0x00001030      41c0040000..   jmp64cs 0x4
 EOF
 RUN
