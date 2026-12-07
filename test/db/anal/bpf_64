@@ -310,3 +310,19 @@ esil: 0xfffffffffff80010,pc,=
 jump: 0xfffffffffff80010
 EOF
 RUN
+
+NAME=bpf.cs call has a fail edge
+FILE=malloc://8192
+ARGS=-e anal.arch=bpf -e asm.arch=bpf -e asm.bits=64
+CMDS=<<EOF
+wx 8510000002000000 @ 0x1000
+ao 1 @ 0x1000~^type
+ao 1 @ 0x1000~^jump
+ao 1 @ 0x1000~^fail
+EOF
+EXPECT=<<EOF
+type: call
+jump: 0x00001018
+fail: 0x00001008
+EOF
+RUN

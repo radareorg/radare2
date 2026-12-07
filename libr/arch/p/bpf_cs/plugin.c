@@ -425,6 +425,7 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 				if ((op->bytes[1] >> 4) == 1) {
 					op->jump = op->addr + insn->size + (st64)(st32)IMM (0) * 8;
 				}
+				op->fail = op->addr + insn->size;
 				break;
 			case BPF_INS_EXIT: ///< eBPF only
 				//op->type = R_ANAL_OP_TYPE_TRAP;
