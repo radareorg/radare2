@@ -1,21 +1,21 @@
-NAME=mcs96 sjmp scall lcall analysis
+NAME=mcs96 analysis creates functions for scall and lcall targets
 FILE=malloc://512
 CMDS=<<EOF
 e asm.arch=mcs96
 e scr.color=0
-wx 2010 @ 0x100
-wx 2810 @ 0x104
-wx ef0040 @ 0x108
-ao 1 @ 0x100~type,jump
-ao 1 @ 0x104~type,jump
-ao 1 @ 0x108~type,jump
+wx 2810 @ 0x100
+wx ef1000 @ 0x102
+wx f0 @ 0x105
+wx f0 @ 0x112
+wx f0 @ 0x115
+af @ 0x100
+afb @ 0x100
+afl
 EOF
 EXPECT=<<EOF
-type: jmp
-jump: 0x00000112
-type: call
-jump: 0x00000116
-type: call
-jump: 0x0000410b
+0x00000100 0x00000106 00:0000 6
+0x00000100    1      6 fcn.00000100
+0x00000112    1      1 fcn.00000112
+0x00000115    1      1 fcn.00000115
 EOF
 RUN
