@@ -1,31 +1,21 @@
-NAME=alpha branch, call and return analysis
+NAME=alpha analysis follows bsr, beq and ret
 FILE=malloc://8192
 ARGS=-a alpha -b 64
 CMDS=<<EOF
-wx 040000c0 @ 0x1000
-wx 040000d0 @ 0x1010
-wx 040000e4 @ 0x1020
-wx 0180fa6b @ 0x1030
-wx 00407b6b @ 0x1040
-ao 1 @ 0x1000~^type:
-ao 1 @ 0x1000~^jump:
-ao 1 @ 0x1010~^type:
-ao 1 @ 0x1010~^jump:
-ao 1 @ 0x1020~^type:
-ao 1 @ 0x1020~^jump:
-ao 1 @ 0x1020~^fail:
-ao 1 @ 0x1030~^type:
-ao 1 @ 0x1040~^type:
+wx 030000d0 @ 0x1000
+wx 030000e4 @ 0x1004
+wx 0180fa6b @ 0x1008
+wx 0180fa6b @ 0x1010
+wx 0180fa6b @ 0x1014
+af @ 0x1000
+afb @ 0x1000
+afl
 EOF
 EXPECT=<<EOF
-type: jmp
-jump: 0x00001014
-type: call
-jump: 0x00001024
-type: cjmp
-jump: 0x00001034
-fail: 0x00001024
-type: ret
-type: rcall
+0x00001000 0x00001008 00:0000 8 j 0x00001014 f 0x00001008
+0x00001008 0x0000100c 00:0000 4
+0x00001014 0x00001018 00:0000 4
+0x00001000    3     16 fcn.00001000
+0x00001010    1      4 fcn.00001010
 EOF
 RUN
