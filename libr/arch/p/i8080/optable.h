@@ -38,7 +38,7 @@ typedef struct i8080_opcode_t {
 ///https://pastraiser.com/cpu/i8080/i8080_opcodes.html
 ///https://www.emulator101.com/8080-by-opcode.html
 
-static i8080_opcode_t i8080_opcodes[] = {
+static const i8080_opcode_t i8080_opcodes[] = {
 	{ R_ANAL_OP_TYPE_NOP, 1, "nop" }, 				//0x00
 	{ R_ANAL_OP_TYPE_LOAD, 3, "lxi", { 3, 4, 3, rp }, { 2 } },	//0x01
 	{ R_ANAL_OP_TYPE_STORE, 1, "stax", { 3, 4, 3, rp }},		//0x02
@@ -164,7 +164,7 @@ static i8080_opcode_t i8080_opcodes[] = {
 	{ R_ANAL_OP_TYPE_MOV, 1, "mov", { 3, 3, 7, reg }, { 3, 0, 7, reg } }, //0x73
 	{ R_ANAL_OP_TYPE_MOV, 1, "mov", { 3, 3, 7, reg }, { 3, 0, 7, reg } }, //0x74
 	{ R_ANAL_OP_TYPE_MOV, 1, "mov", { 3, 3, 7, reg }, { 3, 0, 7, reg } }, //0x75
-	{ R_ANAL_OP_TYPE_NOP, 1, "hlt" }, 				      //0x76
+	{ R_ANAL_OP_TYPE_TRAP, 1, "hlt" }, 				      //0x76
 	{ R_ANAL_OP_TYPE_MOV, 1, "mov", { 3, 3, 7, reg }, { 3, 0, 7, reg } }, //0x77
 	{ R_ANAL_OP_TYPE_MOV, 1, "mov", { 3, 3, 7, reg }, { 3, 0, 7, reg } }, //0x78
 	{ R_ANAL_OP_TYPE_MOV, 1, "mov", { 3, 3, 7, reg }, { 3, 0, 7, reg } }, //0x79

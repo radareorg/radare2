@@ -31,6 +31,7 @@
 #include <r_anal.h>
 
 bool i8080_decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask);
+bool i8080_encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask);
 
 #endif
 

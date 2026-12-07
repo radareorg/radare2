@@ -16,3 +16,67 @@ EXPECT=<<EOF
 0x00000046 -> 0x00000038  CALL:--x
 EOF
 RUN
+
+NAME=8080 branch fall-through wraps at 64 KiB and hlt stops the graph
+FILE=hex://3e01763e94c9e9c9c9ca0600
+ARGS=-a i8080
+CMDS=<<EOF
+om 3 0xfffd 3 9 r-x
+af @ 0xfffd
+afb @ 0xfffd
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000003 00:0000 3
+0x00000006 0x00000007 00:0000 1
+0x0000fffd 0x00010000 00:0000 3 j 0x00000006 f 0x00000000
+EOF
+RUN
+
+NAME=8080 conditional calls, returns and restart preserve PC and SP
+FILE=hex://c9cc0b00c7e93e99760000c8c900000000000000000000000000000000000000
+ARGS=-a i8080 -w
+CMDS=<<EOF
+om 3 0x108 1 8 r-x
+aei
+aer pc=1
+aer sp=0x1e
+aer flags=0x40
+aes
+aer pc
+aer sp
+p8 2 @ 0x1c
+aes
+aer pc
+aer sp
+aes 2
+aer pc
+aer sp
+aer h=1
+aer l=8
+aes
+aer pc
+aer flags=0
+aer pc=1
+aes
+aer pc
+aer sp
+aer pc=0xb
+aes
+aer pc
+aer sp
+EOF
+EXPECT=<<EOF
+0x0000000b
+0x0000001c
+0400
+0x00000004
+0x0000001e
+0x00000005
+0x0000001e
+0x00000108
+0x00000004
+0x0000001e
+0x0000000c
+0x0000001e
+EOF
+RUN
