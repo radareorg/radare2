@@ -84,9 +84,9 @@ ret paths
          | sub sp, sp, 0x20                |
          | stp x29, x30, [var_10h]         |
          | add x29, sp, 0x10               |
-         | mov w8, 1                       |
+         | mov w8, 0x1                     |
          | mov x0, x8                      |
-         | mov w9, 0                       |
+         | mov w9, 0x0                     |
          | mov x1, x9                      |
          | mov x2, x8                      |
          | bl sym.imp.write;[oa]           |
@@ -99,7 +99,7 @@ ret paths
     |                            |
 .-----------------------.    .-----------------------.
 |  0x100007f00          |    |  0x100007f10          |
-| mov w8, 1             |    | mov w8, 0             |
+| mov w8, 0x1           |    | mov w8, 0x0           |
 | and w8, w8, 1         |    | and w8, w8, 1         |
 | sturb w8, [var_1h]    |    | sturb w8, [var_1h]    |
 | b 0x100007f1c         |    `-----------------------'

@@ -16,8 +16,8 @@ afb+ 0 0x4 8
 af+ 0x20 helper
 afb+ 0x20 0x20 8
 pdc~?chop
-pdc~?x0 = 1
-pdc~?x0 = 2
+pdc~?x0 = 0x1
+pdc~?x0 = 0x2
 pdc~?loc_0x00000020
 EOF
 EXPECT=<<EOF
@@ -44,8 +44,8 @@ afb+ 0 0 4 0x20 0x4
 afb+ 0 0x4 8
 af+ 0x20 helper
 afb+ 0x20 0x20 8
-pdc~?x0 = 1
-pdc~?x0 = 2
+pdc~?x0 = 0x1
+pdc~?x0 = 0x2
 EOF
 EXPECT=<<EOF
 1

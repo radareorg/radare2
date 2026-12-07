@@ -51,7 +51,7 @@ pdc~=
 EOF
 EXPECT=<<EOF
     x0 = ferror ([[reloc.fixup.color + 0x520]])
-    x19 = 0
+    x19 = 0x0
 EOF
 RUN
 
@@ -83,7 +83,7 @@ EOF
 EXPECT=<<EOF
     x8 = x1
     x0 = x8 + x8
-    x8 = 0
+    x8 = 0x0
 EOF
 RUN
 
@@ -99,7 +99,7 @@ EXPECT=<<EOF
     x8 = [x1]
     x0 = x8
     w2 = w8
-    x8 = 0
+    x8 = 0x0
 EOF
 RUN
 
@@ -115,7 +115,7 @@ EXPECT=<<EOF
     x8 = [x1]
     [x2] = x8
     x0 = x8
-    x8 = 0
+    x8 = 0x0
 EOF
 RUN
 
@@ -130,7 +130,7 @@ EOF
 EXPECT=<<EOF
     x8 = [x1] + 8
     x0 = x8
-    x8 = 0
+    x8 = 0x0
 EOF
 RUN
 
@@ -145,8 +145,8 @@ EOF
 EXPECT=<<EOF
     x8 = [x1]
     x0 = x8 + [x2]
-    x9 = 0
-    x8 = 0
+    x9 = 0x0
+    x8 = 0x0
 EOF
 RUN
 
@@ -324,7 +324,7 @@ af
 pdc~=
 EOF2
 EXPECT=<<EOF2
-    x8 = 2
+    x8 = 0x2
 EOF2
 RUN
 
@@ -337,7 +337,7 @@ af
 pdc~=
 EOF2
 EXPECT=<<EOF2
-    x8 = 1
+    x8 = 0x1
     x0 = x8
 EOF2
 RUN
@@ -411,7 +411,7 @@ pdc~=
 EOF2
 EXPECT=<<EOF2
         x0 = ferror ([[reloc.fixup.color + 0x520]])
-        x19 = 0
+        x19 = 0x0
 EOF2
 RUN
 
@@ -443,7 +443,7 @@ f sym.imp.ferror=0x80
 pdc~=
 EOF2
 EXPECT=<<EOF2
-    x8 = 5
+    x8 = 0x5
     x0 = ferror (x0)
     x1 = x8 + 1
 EOF2
@@ -460,7 +460,7 @@ f sym.imp.ferror=0x80
 pdc~=
 EOF2
 EXPECT=<<EOF2
-    x8 = 5
+    x8 = 0x5
     x0 = ferror (x0)
     w1 = w8 + 1
 EOF2
@@ -477,7 +477,7 @@ f sym.imp.ferror=0x80
 pdc~=
 EOF2
 EXPECT=<<EOF2
-    x8 = 5
+    x8 = 0x5
     x0 = ferror (x0)
     v = x8 - 0
 EOF2
@@ -495,7 +495,7 @@ pdc~=
 EOF2
 EXPECT=<<EOF2
     x0 = ferror (x0)
-    x8 = 7
+    x8 = 0x7
     x1 = x8 + 1
 EOF2
 RUN
@@ -582,7 +582,7 @@ pdc~=
 EOF2
 EXPECT=<<EOF2
     x0 = x1 + 1
-    x8 = 0
+    x8 = 0x0
 EOF2
 RUN
 
@@ -609,8 +609,8 @@ af
 pdc~=
 EOF2
 EXPECT=<<EOF2
-    x0 = 2
-    x8 = 0
+    x0 = 0x2
+    x8 = 0x0
 EOF2
 RUN
 
@@ -626,9 +626,9 @@ pdc~=
 EOF2
 EXPECT=<<EOF2
  0x00000010 |     x0 = ((x1 & x2) ^ x3) * x4
- 0x00000014 |     x8 = 0
+ 0x00000014 |     x8 = 0x0
         x0 = ((x1 & x2) ^ x3) * x4
-        x8 = 0
+        x8 = 0x0
 EOF2
 RUN
 
@@ -673,7 +673,7 @@ EXPECT=<<EOF2
     x8 = x1
     x8 &= x2
     x0 = x8
-    x8 = 0
+    x8 = 0x0
 EOF2
 RUN
 
@@ -689,6 +689,6 @@ EXPECT=<<EOF2
     w8 = w1
     w8 *= w2
     x0 = x8
-    x8 = 0
+    x8 = 0x0
 EOF2
 RUN
