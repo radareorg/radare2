@@ -1046,7 +1046,7 @@ static int bsr(RArch* anal, RAnalOp* op, ut16 code) {
 	/* Subroutine call, relative to PC */
 	op->type = R_ANAL_OP_TYPE_CALL;
 	op->jump = disarm_12bit_offset (op, GET_BRA_OFFSET (code));
-	op->fail = op->addr + 2;
+	op->fail = op->addr + 4;
 	op->delay = 1;
 	r_strbuf_setf (&op->esil, "1,SETD,pc,2,+,pr,=,0x%" PFMT64x ",pc,=", op->jump);
 	return op->size;

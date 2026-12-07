@@ -101,7 +101,7 @@ fail: 0x00001004
 opcode: bsr 0x00001014
 type: call
 jump: 0x00001014
-fail: 0x00001006
+fail: 0x00001008
 EOF
 RUN
 
@@ -115,5 +115,21 @@ EOF
 EXPECT=<<EOF
 opcode: mov 0x05, r0
 type: mov
+EOF
+RUN
+
+NAME=sh bsr fail edge is the address after the delay slot
+FILE=malloc://0x2000
+ARGS=-a sh -e cfg.bigendian=true
+CMDS=<<EOF
+wx b00e @ 0x1000
+ao 1 @ 0x1000~^type:
+ao 1 @ 0x1000~^jump:
+ao 1 @ 0x1000~^fail:
+EOF
+EXPECT=<<EOF
+type: call
+jump: 0x00001020
+fail: 0x00001004
 EOF
 RUN
