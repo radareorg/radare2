@@ -167,8 +167,8 @@ static bool parse_ea(const char *tok, EA *ea) {
 	if (r >= 0) {
 		ea->mode = 4; ea->reg = r; ea->ext_len = 0; return true; // - (An)
 	}
-	// PC-relative displaced: <disp> (PC)
-	if (strstr (tok, " (PC)") || strstr (tok, " (pc)")) {
+	// PC-relative displaced: <disp>(PC) (as printed by the disassembler, no space)
+	if ((strstr (tok, "(PC)") || strstr (tok, "(pc)")) && !strchr (tok, ',')) {
 		int disp;
 		if (!parse_number_before_paren (tok, &disp)) {
 			return false;
