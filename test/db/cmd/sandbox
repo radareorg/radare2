@@ -119,6 +119,32 @@ true
 EOF
 RUN
 
+NAME=sandbox grain=none blocks exec in the threads of radiff2 -T
+FILE=-
+CMDS=<<EOF
+e cfg.sandbox.grain=none
+e cfg.sandbox=true
+'radiff2 -T -C -c "!echo hello" malloc://8 malloc://8
+e cfg.sandbox
+EOF
+EXPECT=<<EOF
+true
+EOF
+RUN
+
+NAME=sandbox grain=none blocks exec in the binload thread of r2 -t
+FILE=-
+CMDS=<<EOF
+e cfg.sandbox.grain=none
+e cfg.sandbox=true
+'r2 -NNq -t -e cmd.load="!echo hello" -c q -
+e cfg.sandbox
+EOF
+EXPECT=<<EOF
+true
+EOF
+RUN
+
 NAME=sandbox grain=exec allows exec
 FILE=malloc://512
 CMDS=<<EOF

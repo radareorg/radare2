@@ -184,6 +184,8 @@ typedef struct r_th_t {
 	int breaked;   // thread aims to be interrupted
 	ut32 delay;    // delay the startup of the thread for at least N seconds
 	int ready;     // thread is properly setup
+	bool sandboxed; // the creator was sandboxed
+	int grain;     // sandbox permissions of the creator
 } RThread;
 
 typedef struct r_th_pool_t {

@@ -359,6 +359,13 @@ R_API bool r_sandbox_check(int mask) {
 	return !G_enabled || (G_graintype & mask) != 0;
 }
 
+R_API bool r_sandbox_policy(int *R_NONNULL grain) {
+	R_RETURN_VAL_IF_FAIL (grain, false);
+	RSandboxScope *scope = sandbox_scope_current ();
+	*grain = scope? scope->grain: G_enabled? G_graintype: R_SANDBOX_GRAIN_ALL;
+	return scope || G_enabled;
+}
+
 // only the dotted quad form of 127.0.0.0/8, "127.example.com" is a name that resolves anywhere
 static bool is_ipv4_loopback(const char *host) {
 	ut32 b, c, d;
