@@ -1,0 +1,59 @@
+NAME=pdp11 branch and call targets with fail edges
+FILE=malloc://8192
+ARGS=-a pdp11 -b 16
+CMDS=<<EOF
+wx 1001 @ 0x1000
+wx fe02 @ 0x1010
+wx df093412 @ 0x1020
+wx f7091000 @ 0x1030
+wx 8700 @ 0x1040
+wx 107e @ 0x1050
+wx 5f000020 @ 0x1060
+wx df1700100020 @ 0x1070
+wx df4f00100020 @ 0x1080
+ao 1 @ 0x1000~^type:
+ao 1 @ 0x1000~^jump:
+ao 1 @ 0x1010~^type:
+ao 1 @ 0x1010~^jump:
+ao 1 @ 0x1010~^fail:
+ao 1 @ 0x1020~^type:
+ao 1 @ 0x1020~^jump:
+ao 1 @ 0x1020~^fail:
+ao 1 @ 0x1030~^type:
+ao 1 @ 0x1030~^jump:
+ao 1 @ 0x1030~^fail:
+ao 1 @ 0x1040~^type:
+ao 1 @ 0x1050~^type:
+ao 1 @ 0x1050~^jump:
+ao 1 @ 0x1050~^fail:
+ao 1 @ 0x1060~^type:
+ao 1 @ 0x1060~^jump:
+ao 1 @ 0x1070~^type:
+ao 1 @ 0x1070~^size:
+ao 1 @ 0x1080~^type:
+ao 1 @ 0x1080~^size:
+EOF
+EXPECT=<<EOF
+type: jmp
+jump: 0x00001022
+type: cjmp
+jump: 0x0000100e
+fail: 0x00001012
+type: call
+jump: 0x00001234
+fail: 0x00001024
+type: call
+jump: 0x00001044
+fail: 0x00001034
+type: ret
+type: cjmp
+jump: 0x00001032
+fail: 0x00001052
+type: jmp
+jump: 0x00002000
+type: mov
+size: 6
+type: null
+size: 6
+EOF
+RUN

@@ -8,7 +8,7 @@ static int pdp11_buffer_read_memory(bfd_vma memaddr, bfd_byte *myaddr, ut32 leng
 	if (delta < 0) {
 		return -1;      // disable backward reads
 	}
-	if ((delta + length) > 4) {
+	if ((delta + length) > info->buffer_length) {
 		return -1;
 	}
 	const ut8 *bytes = info->buffer;
@@ -28,7 +28,7 @@ DECLARE_GENERIC_PRINT_ADDRESS_FUNC_NOGLOBALS()
 DECLARE_GENERIC_FPRINTF_FUNC_NOGLOBALS()
 
 static bool pdp11_op(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
-	ut8 bytes[4] = {0};
+	ut8 bytes[6] = {0};
 	struct disassemble_info disasm_obj = {0};
 	RStrBuf *sb = NULL;
 	if (mask & R_ARCH_OP_MASK_DISASM) {
@@ -40,6 +40,7 @@ static bool pdp11_op(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 
 	/* prepare disassembler */
 	disasm_obj.buffer = bytes;
+	disasm_obj.buffer_length = left;
 	disasm_obj.buffer_vma = op->addr;
 	disasm_obj.read_memory_func = &pdp11_buffer_read_memory;
 	disasm_obj.symbol_at_address_func = &symbol_at_address;
@@ -55,20 +56,56 @@ static bool pdp11_op(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 		r_str_replace_ch (op->mnemonic, '\t', ' ', true);
 		sb = NULL;
 		const char *text = op->mnemonic;
+		const ut16 w = r_read_le16 (bytes);
+		const ut64 addr = op->addr;
+		/* branch offsets are signed bytes scaled by two from the next pc */
+		const ut64 brdest = addr + 2 + 2 * (st8) (w & 0xff);
+		const int dd = w & 0x3f;
 		if (strstr (text, ".word")) {
 			op->type = R_ANAL_OP_TYPE_ILL;
 		} else if (r_str_startswith (text, "mov")) {
 			op->type = R_ANAL_OP_TYPE_MOV;
-		} else if (r_str_startswith (text, "j")) {
+		} else if (r_str_startswith (text, "jsr")) {
+			op->type = R_ANAL_OP_TYPE_CALL;
+			op->fail = addr + op->size;
+			if (op->size >= 4) {
+				const st16 ext = (st16) r_read_le16 (bytes + 2);
+				if (dd == 0x1f) { // @#addr: absolute address
+					op->jump = (ut16) ext;
+				} else if (dd == 0x37) { // disp(pc)
+					op->jump = addr + 4 + ext;
+				}
+			}
+		} else if (r_str_startswith (text, "jmp")) {
 			op->type = R_ANAL_OP_TYPE_JMP;
+			if (dd == 0x1f || dd == 0x37) {
+				if (op->size >= 4) {
+					const st16 ext = (st16) r_read_le16 (bytes + 2);
+					op->jump = dd == 0x1f? (ut16) ext: addr + 4 + ext;
+				}
+			} else if (((dd >> 3) & 7) == 0) {
+				op->type = R_ANAL_OP_TYPE_RJMP;
+			} else {
+				op->type = R_ANAL_OP_TYPE_UJMP;
+			}
 		} else if (r_str_startswith (text, "cmp")) {
 			op->type = R_ANAL_OP_TYPE_CMP;
 		} else if (r_str_startswith (text, "ld")) {
 			op->type = R_ANAL_OP_TYPE_LOAD;
-		} else if (r_str_startswith (text, "br")) {
-			op->type = R_ANAL_OP_TYPE_RJMP;
-		} else if (r_str_startswith (text, "b")) {
+		} else if (r_str_startswith (text, "rts") || r_str_startswith (text, "rti") || r_str_startswith (text, "rtt")) {
+			op->type = R_ANAL_OP_TYPE_RET;
+		} else if (r_str_startswith (text, "sob")) {
 			op->type = R_ANAL_OP_TYPE_CJMP;
+			op->jump = addr + 2 - 2 * (w & 0x3f);
+			op->fail = addr + 2;
+		} else if (r_str_startswith (text, "br") && (w >> 8) == 0x01) {
+			op->type = R_ANAL_OP_TYPE_JMP;
+			op->jump = brdest;
+		} else if (((w >> 8) >= 0x02 && (w >> 8) <= 0x07) || ((w >> 8) >= 0x80 && (w >> 8) <= 0x87)) {
+			// bne..ble, bpl..bcs are the only opcodes in these ranges
+			op->type = R_ANAL_OP_TYPE_CJMP;
+			op->jump = brdest;
+			op->fail = addr + 2;
 		}
 	}
 	r_strbuf_free (sb);
@@ -80,7 +117,7 @@ static int info(RArchSession *as, ut32 q) {
 	case R_ARCH_INFO_MINOP_SIZE:
 		return 2;
 	case R_ARCH_INFO_MAXOP_SIZE:
-		return 4;
+		return 6;
 	case R_ARCH_INFO_INVOP_SIZE:
 		return 2;
 	case R_ARCH_INFO_CODE_ALIGN:
