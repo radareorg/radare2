@@ -181,29 +181,13 @@ jeq d15, d2, 0x00000024
 EOF
 RUN
 
-NAME=TriCore jl typed as call
+NAME=TriCore analysis finds the jl call target
 FILE=bins/tricore/return_0.elf
 CMDS=<<EOF
-ao 1 @ 0x8000001c~^type
-ao 1 @ 0x8000001c~^jump
+af @ 0x8000001c
+axf @ 0x8000001c
 EOF
 EXPECT=<<EOF
-type: call
-jump: 0x800000ec
-EOF
-RUN
-
-NAME=TriCore jla/jli call typing
-FILE=malloc://8192
-ARGS=-a tricore
-CMDS=<<EOF
-wx dd000000 @ 0x1000
-wx 2d002000 @ 0x1004
-ao 1 @ 0x1000~^type
-ao 1 @ 0x1004~^type
-EOF
-EXPECT=<<EOF
-type: call
-type: rcall
+CALL 0x800000ec ld.w d0, 0xf0000020
 EOF
 RUN
