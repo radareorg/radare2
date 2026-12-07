@@ -676,6 +676,7 @@ static void _inst__eijmp(RArchSession *as, RAnalOp *op, const ut8 *buf, int len,
 
 static void _inst__eicall(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
 	// EICALL
+	op->fail = op->addr + 2;
 	// push pc in stack
 	r_strbuf_set (&op->esil, "pc,");
 	__generic_push (op, CPU_PC_SIZE (cpu));	// push @ret in stack
@@ -768,6 +769,7 @@ static void _inst__ijmp(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, 
 
 static void _inst__icall(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
 	// ICALL k
+	op->fail = op->addr + 2;
 	// push pc in stack
 	r_strbuf_set (&op->esil, "pc,");
 	__generic_push (op, CPU_PC_SIZE (cpu)); // push @ret in stack

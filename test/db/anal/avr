@@ -800,3 +800,22 @@ r0,r18,r19,r20,r21,r22,r23,r24,r25,r26,r27,r30,r31
 r1,r2,r3,r4,r5,r6,r7,r8,r9,r10,r11,r12,r13,r14,r15,r16,r17,r28,r29
 EOF
 RUN
+
+NAME=avr icall and eicall have a fail edge
+FILE=malloc://4096
+CMDS=<<EOF
+e asm.arch=avr
+wx 0995 @ 0x100
+wx 1995 @ 0x102
+ao 1 @ 0x100~^type
+ao 1 @ 0x100~^fail
+ao 1 @ 0x102~^type
+ao 1 @ 0x102~^fail
+EOF
+EXPECT=<<EOF
+type: ucall
+fail: 0x00000102
+type: ucall
+fail: 0x00000104
+EOF
+RUN
