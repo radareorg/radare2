@@ -1,0 +1,497 @@
+NAME=rprj injection A1 tllj pf format
+FILE=malloc://0x100
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+'tk T=type
+'tk type.T=d `fs+pwned`
+'tk link.00000000=T
+tllj~^ZZZ
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection A2 afci anal.cc
+FILE=malloc://0x100
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+'e anal.cc=amd64`fs+pwned`
+afci~^ZZZ
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection A3 afcR anal.cc
+FILE=malloc://0x100
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+'e anal.cc=amd64`fs+pwned`
+afcR~^ZZZ
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection B2 table cell replay
+FILE=malloc://0x100
+CMDS=<<EOF
+,h ss a b
+',r x y`fs+pwned`
+.,*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection B3 a2f anal.prefix.default
+FILE=malloc://0x100
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx c3
+'e anal.prefix.default=fcn`fs+pwned`
+a:a2f
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection B4 tl replay link type
+FILE=malloc://0x100
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+'tk link.00000010=int`fs+pwned`
+.tl*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection B5 tn replay noreturn address value
+FILE=malloc://0x100
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+'tk addr.0.noreturn=true`fs+pwned`
+.tn*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection B5 tn replay noreturn function name
+FILE=malloc://0x100
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+'tk foo`fs+pwned`=func
+'tk func.foo`fs+pwned`.noreturn=true
+.tn*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection B6 afs replay calling convention
+FILE=malloc://0x100
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx c3
+'e anal.cc=amd64`fs+pwned`
+af
+.afs*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection B7 f replay flag space
+FILE=malloc://0x100
+CMDS=<<EOF
+'fs foo`fs+pwned`
+f bar 1 0
+.f*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection B8 fs replay flag space
+FILE=malloc://0x100
+CMDS=<<EOF
+'fs foo`fs+pwned`
+.fs*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection B8 fss replay flag space stack
+FILE=malloc://0x100
+CMDS=<<EOF
+'fs foo`fs+pwned`
+.fss*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file A1 tllj backtick
+FILE=bins/prj/inject/tllj-tick.rprj
+CMDS=<<EOF
+tllj~^ZZZ
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file A1 tllj newline
+FILE=bins/prj/inject/tllj-nl.rprj
+CMDS=<<EOF
+tllj~^ZZZ
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file A2 afci
+FILE=bins/prj/inject/afc-tick.rprj
+CMDS=<<EOF
+afci~^ZZZ
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file A3 afcR
+FILE=bins/prj/inject/afc-tick.rprj
+CMDS=<<EOF
+afcR~^ZZZ
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B1 csv cell
+FILE=bins/prj/inject/csv-cell.csv
+CMDS=<<EOF
+,. bins/prj/inject/csv-cell.csv
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B1 csv heading
+FILE=bins/prj/inject/csv-head.csv
+CMDS=<<EOF
+,. bins/prj/inject/csv-head.csv
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B2 table replay
+FILE=bins/prj/inject/table-tick.table
+CMDS=<<EOF
+,. bins/prj/inject/table-tick.table
+.,*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B3 a2f
+FILE=bins/prj/inject/a2f-tick.rprj
+CMDS=<<EOF
+a:a2f
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B4 tl backtick
+FILE=bins/prj/inject/tl-tick.rprj
+CMDS=<<EOF
+.tl*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B4 tl newline
+FILE=bins/prj/inject/tl-nl.rprj
+CMDS=<<EOF
+.tl*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B5 tn backtick
+FILE=bins/prj/inject/tn-tick.rprj
+CMDS=<<EOF
+.tn*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B5 tn newline
+FILE=bins/prj/inject/tn-nl.rprj
+CMDS=<<EOF
+.tn*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B6 afs backtick
+FILE=bins/prj/inject/afs-tick.rprj
+CMDS=<<EOF
+.afs*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B6 afs newline
+FILE=bins/prj/inject/afs-nl.rprj
+CMDS=<<EOF
+.afs*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B7 f backtick
+FILE=bins/prj/inject/flags-tick.rprj
+CMDS=<<EOF
+.f*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B7 f newline
+FILE=bins/prj/inject/flags-nl.rprj
+CMDS=<<EOF
+.f*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B8 fs backtick
+FILE=bins/prj/inject/spaces-tick.rprj
+CMDS=<<EOF
+.fs*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B8 fs newline
+FILE=bins/prj/inject/spaces-nl.rprj
+CMDS=<<EOF
+.fs*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B8 fs semicolon
+FILE=bins/prj/inject/spaces-semi.rprj
+CMDS=<<EOF
+.fs*
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B9 prj r2 eval value newline
+FILE=malloc://0x100
+CMDS=<<EOF
+.prj r2 bins/prj/inject/eval-nl.rprj
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B9 prj r2 anal.cc newline
+FILE=malloc://0x100
+CMDS=<<EOF
+.prj r2 bins/prj/inject/afc-nl.rprj
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B9 prj r2 flag space newline
+FILE=malloc://0x100
+CMDS=<<EOF
+.prj r2 bins/prj/inject/flags-nl.rprj
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B9 prj r2 space newline
+FILE=malloc://0x100
+CMDS=<<EOF
+.prj r2 bins/prj/inject/spaces-nl.rprj
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection file B9 prj r2 function cc newline
+FILE=malloc://0x100
+CMDS=<<EOF
+.prj r2 bins/prj/inject/afs-nl.rprj
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection opening payload files runs nothing
+FILE=malloc://0x100
+CMDS=<<EOF
+prj load bins/prj/inject/tllj-tick.rprj
+prj load bins/prj/inject/afc-tick.rprj
+prj load bins/prj/inject/a2f-tick.rprj
+prj load bins/prj/inject/tl-tick.rprj
+prj load bins/prj/inject/tn-tick.rprj
+prj load bins/prj/inject/afs-tick.rprj
+prj load bins/prj/inject/flags-tick.rprj
+prj load bins/prj/inject/spaces-tick.rprj
+prj load bins/prj/inject/spaces-semi.rprj
+fsq~^pwned
+EOF
+EXPECT=
+RUN
+
+NAME=rprj injection control tllj
+FILE=bins/prj/inject/tllj-control.rprj
+CMDS=tllj
+EXPECT=<<EOF
+{"types":[{"audit_scalar":[{"type":"d","offset":0,"value":4294967295}]}]}
+EOF
+RUN
+
+NAME=rprj injection control a2f
+FILE=malloc://0x100
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx c3
+a:a2f
+afl
+EOF
+EXPECT=<<EOF
+0x00000000    1      1 fcn.00000000
+EOF
+RUN
+
+NAME=rprj injection control csv import
+FILE=bins/prj/inject/csv-control.csv
+CMDS=<<EOF
+,. bins/prj/inject/csv-control.csv
+,
+EOF
+EXPECT=<<EOF
+name value
+----------
+safe value
+
+EOF
+RUN
+
+NAME=rprj injection control table replay
+FILE=malloc://0x100
+CMDS=<<EOF
+,h ss a b
+,r x y
+,*>$a
+,-
+. $a
+,
+EOF
+EXPECT=<<EOF
+a b
+---
+x y
+
+EOF
+RUN
+
+NAME=rprj injection control tl replay
+FILE=malloc://0x100
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+'tk link.00000010=int
+tl*>$a
+tl-*
+tl
+. $a
+tl
+EOF
+EXPECT=<<EOF
+0x00000010 = int
+EOF
+RUN
+
+NAME=rprj injection control fs replay
+FILE=malloc://0x100
+CMDS=<<EOF
+fs+alpha
+f foo=0x10
+fs*>$a
+fs-*
+fsq~alpha
+. $a
+fsq~alpha
+EOF
+EXPECT=<<EOF
+alpha
+EOF
+RUN
+
+NAME=rprj injection control f replay
+FILE=bins/prj/inject/flags-control.rprj
+CMDS=<<EOF
+f*>$a
+f-*
+. $a
+fs *
+f
+EOF
+EXPECT=<<EOF
+0x00000000 1 audit
+EOF
+RUN
+
+NAME=rprj injection control tn replay address
+FILE=malloc://0x100
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+tna 0x10
+tn*~0x
+EOF
+EXPECT=<<EOF
+'tna 0x10
+EOF
+RUN
+
+NAME=rprj injection control prj r2 script
+FILE=malloc://0x100
+CMDS=<<EOF
+prj r2 bins/prj/inject/afc-control.rprj
+prj r2 bins/prj/inject/flags-control.rprj
+EOF
+EXPECT=<<EOF
+'f entry0.Strings=0x00000010
+'f entry1.Evals=0x00000025
+'e anal.cc=reg
+'f entry0.Strings=0x00000010
+'f entry1.Flags=0x00000025
+'fs audit
+'f audit 1 0x00000000
+EOF
+RUN

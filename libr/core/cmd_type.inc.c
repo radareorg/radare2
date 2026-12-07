@@ -1829,7 +1829,7 @@ static bool print_link_json_cb(void *p, const char *k, const char *v) {
 }
 
 static bool print_link_r_cb(void *p, const char *k, const char *v) {
-	r_cons_printf (((TypePrintCtx *)p)->cons, "tl %s = 0x%s\n", v, k + strlen ("link."));
+	r_cons_print_cmdf (((TypePrintCtx *)p)->cons, "'tl %s = 0x%s", v, k + strlen ("link."));
 	return true;
 }
 
@@ -1854,7 +1854,9 @@ static bool print_link_readable_json_cb(void *p, const char *k, const char *v) {
 	char *fmt = r_type_format (core->anal->sdb_types, v);
 	if (fmt) {
 		ut64 at = (ut64)strtoull (k + strlen ("link."), NULL, 16);
-		char *s = r_core_cmd_strf_at (core, at, "pfj %s", fmt);
+		char *cmd = r_str_newf ("pfj %s", fmt);
+		char *s = r_core_call_str_at (core, at, cmd);
+		free (cmd);
 		if (s) {
 			r_str_trim (s);
 		}

@@ -278,6 +278,16 @@ bool test_r_strbuf_initf(void) {
 	mu_end;
 }
 
+bool test_r_strbuf_append_cmdf(void) {
+	RStrBuf sb;
+	r_strbuf_init (&sb);
+	r_strbuf_append_cmdf (&sb, "'fs %s", "a\nfs+b\r;c");
+	r_strbuf_append_cmdf (&sb, "'f %s %d", "x", 1);
+	mu_assert_streq (r_strbuf_get (&sb), "'fs a fs+b ;c\n'f x 1\n", "cmdf keeps data on one line");
+	r_strbuf_fini (&sb);
+	mu_end;
+}
+
 bool all_tests(void) {
 	mu_run_test (test_r_strbuf_pad);
 	mu_run_test (test_r_strbuf_append);
@@ -292,6 +302,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_strbuf_set);
 	mu_run_test (test_r_strbuf_setf);
 	mu_run_test (test_r_strbuf_initf);
+	mu_run_test (test_r_strbuf_append_cmdf);
 	return tests_passed != tests_run;
 }
 

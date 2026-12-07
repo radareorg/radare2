@@ -5310,10 +5310,10 @@ R_API char *fcnshowr(RAnalFunction *function) {
 
 	const bool no_return = r_anal_noreturn_at_addr (a, function->addr);
 	if (no_return) {
-		r_strbuf_appendf (sb, "tn %s\n", function->name);
+		r_strbuf_append_cmdf (sb, "'tn %s", function->name);
 	}
 	if (function->callconv) {
-		r_strbuf_appendf (sb, "afc %s\n", function->callconv);
+		r_strbuf_append_cmdf (sb, "'afc %s", function->callconv);
 	}
 	int i;
 	for (i = 0; i < argc; i++) {
@@ -5324,7 +5324,7 @@ R_API char *fcnshowr(RAnalFunction *function) {
 		}
 		if (argname) {
 			const char *cc_arg = r_reg_alias_getname (a->reg, R_REG_ALIAS_A0 + i);
-			r_strbuf_appendf (sb, "afvr %s %s %s\n", cc_arg, argname, type);
+			r_strbuf_append_cmdf (sb, "'afvr %s %s %s", cc_arg, argname, type);
 		}
 		free (type);
 	}
@@ -7213,7 +7213,7 @@ static int cmd_af(RCore *core, const char *input) {
 					break;
 				}
 				if (input[2] == 'i') {
-					r_core_cmdf (core, "afcl %s",
+					r_core_callf (core, "afcl %s",
 						r_config_get (core->config, "anal.cc"));
 					break;
 				}
@@ -7346,22 +7346,17 @@ static int cmd_af(RCore *core, const char *input) {
 			break;
 		}
 		case 'R': { // "afcR"
-			/* very slow, but im tired of waiting for having this, so this is the quickest implementation */
 			int i;
-			char *cc = r_core_cmd_str (core, "k anal/cc/default.cc");
-			r_str_trim (cc);
+			const char *cc = r_str_get (r_anal_cc_default (core->anal));
 			for (i = 0; i < 6; i++) {
-				char *res = r_core_cmd_strf (core, "k anal/cc/cc.%s.arg%d", cc, i);
-				r_str_trim_nc (res);
-				if (*res) {
-					char *row = r_core_cmd_strf (core, "drr~%s 0x", res);
+				const char *reg = sdb_const_getf (core->anal->sdb_cc, NULL, "cc.%s.arg%d", cc, i);
+				if (R_STR_ISNOTEMPTY (reg) && r_str_is_r2safe (reg)) {
+					char *row = r_core_cmd_strf (core, "drr~%s 0x", reg);
 					r_str_trim (row);
 					r_cons_printf (core->cons, "arg[%d] %s\n", i, row);
 					free (row);
 				}
-				free (res);
 			}
-			free (cc);
 			break;
 		}
 		case '?': // "afc?"

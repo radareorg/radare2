@@ -728,31 +728,34 @@ R_API char *r_table_tor2cmds(RTable *t) {
 	RTableRow *row;
 	RTableColumn *col;
 	RListIter *iter, *iter2;
+	RStrBuf line;
 
-	r_strbuf_append (sb, ",h ");
+	r_strbuf_init (&line);
+	r_strbuf_append (&line, ",h ");
 	r_list_foreach (t->cols, iter, col) {
 		char fmt = col->type == &r_table_type_string? 's': 'x';
-		r_strbuf_appendf (sb, "%c", fmt);
+		r_strbuf_appendf (&line, "%c", fmt);
 	}
 	r_list_foreach (t->cols, iter, col) {
-		r_strbuf_appendf (sb, " %s",  col->name);
+		r_strbuf_appendf (&line, " %s",  col->name);
 	}
-	r_strbuf_append (sb, "\n");
+	r_strbuf_append_cmdf (sb, "'%s", r_strbuf_get (&line));
 
 	r_list_foreach (t->rows, iter, row) {
 		char *item;
 		int c = 0;
-		r_strbuf_append (sb, ",r");
+		r_strbuf_set (&line, ",r");
 		r_list_foreach (row->items, iter2, item) {
 			RTableColumn *col = r_list_get_n (t->cols, c);
 			if (col) {
-				r_strbuf_append (sb, " ");
-				r_strbuf_append (sb, item);
+				r_strbuf_append (&line, " ");
+				r_strbuf_append (&line, item);
 			}
 			c++;
 		}
-		r_strbuf_append (sb, "\n");
+		r_strbuf_append_cmdf (sb, "'%s", r_strbuf_get (&line));
 	}
+	r_strbuf_fini (&line);
 	return r_strbuf_drain (sb);
 }
 

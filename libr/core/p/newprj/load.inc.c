@@ -135,12 +135,12 @@ static void rprj_eval_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 			r_strbuf_appendf (cur->out, "      %s = %s\n", name, value);
 		}
 		if (mode & R_CORE_NEWPRJ_MODE_SCRIPT) {
-			r_strbuf_appendf (cur->out, "'e %s=%s\n", name, value);
+			r_strbuf_append_cmdf (cur->out, "'e %s=%s", name, value);
 		}
 		if (mode & R_CORE_NEWPRJ_MODE_DIFF) {
 			const char *curval = r_config_get (core->config, name);
 			if (curval && strcmp (curval, value)) {
-				r_strbuf_appendf (cur->out, "'e %s=%s\n", name, curval);
+				r_strbuf_append_cmdf (cur->out, "'e %s=%s", name, curval);
 			}
 		}
 		if (mode & R_CORE_NEWPRJ_MODE_LOAD) {
@@ -276,8 +276,8 @@ static void rprj_flag_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 			// flag names are sanitized by r_flag_set; meta fields may contain
 			// arbitrary bytes and are intentionally skipped here until the
 			// flag subcommands support a base64 form (like CCu).
-			r_strbuf_appendf (cur->out, fe.space? "'fs %s\n": "'fs *\n", fe.space);
-			r_strbuf_appendf (cur->out, "'f %s %"PFMT64u" 0x%08"PFMT64x"\n",
+			r_strbuf_append_cmdf (cur->out, fe.space? "'fs %s": "'fs *", fe.space);
+			r_strbuf_append_cmdf (cur->out, "'f %s %"PFMT64u" 0x%08"PFMT64x,
 				flag_name, flag.size, va);
 		}
 		if (mode & R_CORE_NEWPRJ_MODE_DIFF) {
@@ -288,7 +288,7 @@ static void rprj_flag_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 					rprj_print_flag_script (cur, fi);
 				}
 			} else {
-				r_strbuf_appendf (cur->out, "'f- %s\n", flag_name);
+				r_strbuf_append_cmdf (cur->out, "'f- %s", flag_name);
 			}
 		}
 		if (mode & R_CORE_NEWPRJ_MODE_LOAD) {
@@ -381,7 +381,7 @@ static void rprj_block_load(RPrjCursor *cur, RAnalFunction *fcn, R2ProjectBlock 
 static void rprj_print_attrs(RPrjCursor *cur, ut64 va, char op, ut32 attrs) {
 	char *letters = r_anal_function_attrs_tostring (attrs & ~(R_ANAL_FCN_ATTR_NORETURN | R_ANAL_FCN_ATTR_COMPUTED), false);
 	if (*letters) {
-		r_strbuf_appendf (cur->out, "'0x%08"PFMT64x"'afia%c %s\n", va, op, letters);
+		r_strbuf_append_cmdf (cur->out, "'0x%08"PFMT64x"'afia%c %s", va, op, letters);
 	}
 	free (letters);
 }
@@ -393,7 +393,7 @@ static void rprj_function_attr_load(RPrjCursor *cur, RAnalFunction *fcn, R2Proje
 	const char *cc = attr->cc != UT32_MAX? rprj_st_get (cur->st, attr->cc): NULL;
 	if (mode & R_CORE_NEWPRJ_MODE_SCRIPT) {
 		if (R_STR_ISNOTEMPTY (cc)) {
-			r_strbuf_appendf (cur->out, "'0x%08"PFMT64x"'afc %s\n", va, cc);
+			r_strbuf_append_cmdf (cur->out, "'0x%08"PFMT64x"'afc %s", va, cc);
 		}
 		if (attr->attrs & R_ANAL_FCN_ATTR_NORETURN) {
 			r_strbuf_appendf (cur->out, "'tn 0x%08"PFMT64x"\n", va);
@@ -432,19 +432,19 @@ static void rprj_var_load(RPrjCursor *cur, RAnalFunction *fcn, R2ProjectVar *pva
 					? r_reg_index_get (cur->core->anal->reg, R_ABS (pvar->delta))
 					: NULL;
 				if (reg) {
-					r_strbuf_appendf (cur->out, "'0x%08"PFMT64x"'afvr %s %s %s\n",
+					r_strbuf_append_cmdf (cur->out, "'0x%08"PFMT64x"'afvr %s %s %s",
 						fcn_addr, reg->name, name, typ);
 				}
 			}
 			break;
 		case R_ANAL_VAR_KIND_BPV:
-			r_strbuf_appendf (cur->out, "'0x%08"PFMT64x"'afvb %d %s %s\n",
+			r_strbuf_append_cmdf (cur->out, "'0x%08"PFMT64x"'afvb %d %s %s",
 				fcn_addr, pvar->delta, name, typ);
 			break;
 		case R_ANAL_VAR_KIND_SPV:
 			{
 				const st64 delta = cur->core->anal->opt.var_newstack? pvar->delta: stack + pvar->delta;
-				r_strbuf_appendf (cur->out, "'0x%08"PFMT64x"'afvs %"PFMT64d" %s %s\n",
+				r_strbuf_append_cmdf (cur->out, "'0x%08"PFMT64x"'afvs %"PFMT64d" %s %s",
 					fcn_addr, delta, name, typ);
 			}
 			break;
@@ -519,12 +519,12 @@ static void rprj_diff_seen_addr(RList *seen, ut64 addr) {
 static void rprj_print_meta_script(RPrjCursor *cur, RAnalMetaType type, ut64 addr, const char *text) {
 	const bool vartype = type == R_META_TYPE_VARTYPE;
 	if (R_STR_ISEMPTY (text)) {
-		r_strbuf_appendf (cur->out, "'0x%08"PFMT64x"'%s-\n", addr, vartype? "Ct": "CC");
+		r_strbuf_append_cmdf (cur->out, "'0x%08"PFMT64x"'%s-", addr, vartype? "Ct": "CC");
 		return;
 	}
 	char *b64 = sdb_encode ((const ut8 *)text, strlen (text));
 	if (b64) {
-		r_strbuf_appendf (cur->out, "'@0x%08"PFMT64x"'%s base64:%s\n",
+		r_strbuf_append_cmdf (cur->out, "'@0x%08"PFMT64x"'%s base64:%s",
 			addr, vartype? "Ct=": "CCu", b64);
 		free (b64);
 	}
@@ -535,15 +535,15 @@ static void rprj_print_flag_script(RPrjCursor *cur, RFlagItem *fi) {
 		return;
 	}
 	const char *space = fi->space? fi->space->name: NULL;
-	r_strbuf_appendf (cur->out, space? "'fs %s\n": "'fs *\n", space);
-	r_strbuf_appendf (cur->out, "'f %s %"PFMT64u" 0x%08"PFMT64x"\n",
+	r_strbuf_append_cmdf (cur->out, space? "'fs %s": "'fs *", space);
+	r_strbuf_append_cmdf (cur->out, "'f %s %"PFMT64u" 0x%08"PFMT64x,
 		fi->name, fi->size, fi->addr);
 	if (fi->realname && strcmp (fi->realname, fi->name)) {
 		char *rn = sdb_encode ((const ut8 *)fi->realname, strlen (fi->realname));
 		const char *raw = R_STR_ISNOTEMPTY (fi->rawname)? fi->rawname: fi->name;
 		char *rw = sdb_encode ((const ut8 *)raw, strlen (raw));
 		if (rn && rw) {
-			r_strbuf_appendf (cur->out, "'@0x%08"PFMT64x"'fu= 1 %s %s %s\n",
+			r_strbuf_append_cmdf (cur->out, "'@0x%08"PFMT64x"'fu= 1 %s %s %s",
 				fi->addr, fi->name, rw, rn);
 		}
 		free (rn);
@@ -554,17 +554,17 @@ static void rprj_print_flag_script(RPrjCursor *cur, RFlagItem *fi) {
 		return;
 	}
 	if (R_STR_ISNOTEMPTY (fim->color)) {
-		r_strbuf_appendf (cur->out, "'fc %s=%s\n", fi->name, fim->color);
+		r_strbuf_append_cmdf (cur->out, "'fc %s=%s", fi->name, fim->color);
 	}
 	if (R_STR_ISNOTEMPTY (fim->comment)) {
 		char *b64 = sdb_encode ((const ut8 *)fim->comment, strlen (fim->comment));
 		if (b64) {
-			r_strbuf_appendf (cur->out, "'fC %s base64:%s\n", fi->name, b64);
+			r_strbuf_append_cmdf (cur->out, "'fC %s base64:%s", fi->name, b64);
 			free (b64);
 		}
 	}
 	if (R_STR_ISNOTEMPTY (fim->alias)) {
-		r_strbuf_appendf (cur->out, "'fa %s %s\n", fi->name, fim->alias);
+		r_strbuf_append_cmdf (cur->out, "'fa %s %s", fi->name, fim->alias);
 	}
 }
 
@@ -601,7 +601,7 @@ static void rprj_print_xref_script(RPrjCursor *cur, RAnalRef *ref) {
 
 static void rprj_print_hint_script(RPrjCursor *cur, ut64 addr, RAnalAddrHintType ht, int value) {
 	const char *cmd = (ht == R_ANAL_ADDR_HINT_TYPE_IMMBASE)? "ahi": "ahb";
-	r_strbuf_appendf (cur->out, "'0x%08"PFMT64x"'%s %d\n", addr, cmd, value);
+	r_strbuf_append_cmdf (cur->out, "'0x%08"PFMT64x"'%s %d", addr, cmd, value);
 }
 
 static bool rprj_diff_flag_foreach_cb(RFlagItem *fi, void *user) {
@@ -657,18 +657,18 @@ static void rprj_print_var_script(RPrjCursor *cur, RAnalFunction *fcn, RAnalVar 
 	switch (var->kind) {
 	case R_ANAL_VAR_KIND_REG:
 		if (R_STR_ISNOTEMPTY (var->regname)) {
-			r_strbuf_appendf (cur->out, "'0x%08"PFMT64x"'afvr %s %s %s\n",
+			r_strbuf_append_cmdf (cur->out, "'0x%08"PFMT64x"'afvr %s %s %s",
 				fcn->addr, var->regname, var->name, type);
 		}
 		break;
 	case R_ANAL_VAR_KIND_BPV:
 		// nothing restores bp_off on replay (af+ and the loader both leave it 0), so bp deltas stay raw
-		r_strbuf_appendf (cur->out, "'0x%08"PFMT64x"'afvb %d %s %s\n",
+		r_strbuf_append_cmdf (cur->out, "'0x%08"PFMT64x"'afvb %d %s %s",
 			fcn->addr, var->delta, var->name, type);
 		break;
 	case R_ANAL_VAR_KIND_SPV:
 		// the afS emitted above restores the frame these offsets are relative to
-		r_strbuf_appendf (cur->out, "'0x%08"PFMT64x"'afvs %"PFMT64d" %s %s\n",
+		r_strbuf_append_cmdf (cur->out, "'0x%08"PFMT64x"'afvs %"PFMT64d" %s %s",
 			fcn->addr,
 			r_anal_var_frame_delta (cur->core->anal, fcn, var->kind, var->delta),
 			var->name, type);
@@ -680,7 +680,7 @@ static void rprj_print_var_script(RPrjCursor *cur, RAnalFunction *fcn, RAnalVar 
 
 static void rprj_print_function_attrs(RPrjCursor *cur, RAnalFunction *fcn) {
 	if (R_STR_ISNOTEMPTY (fcn->callconv)) {
-		r_strbuf_appendf (cur->out, "'0x%08"PFMT64x"'afc %s\n", fcn->addr, fcn->callconv);
+		r_strbuf_append_cmdf (cur->out, "'0x%08"PFMT64x"'afc %s", fcn->addr, fcn->callconv);
 	}
 	// always emitted, even for an empty frame, because the afv[bs] offsets are relative to it
 	r_strbuf_appendf (cur->out, "'0x%08"PFMT64x"'afS %d\n", fcn->addr, fcn->maxstack);
@@ -694,7 +694,7 @@ static void rprj_print_function_script(RPrjCursor *cur, RAnalFunction *fcn) {
 	if (!fcn || R_STR_ISEMPTY (fcn->name)) {
 		return;
 	}
-	r_strbuf_appendf (cur->out, "'af+ 0x%08"PFMT64x" %s\n", fcn->addr, fcn->name);
+	r_strbuf_append_cmdf (cur->out, "'af+ 0x%08"PFMT64x" %s", fcn->addr, fcn->name);
 	RAnalBlock **iter;
 	RAnalBlock *bb;
 	R_VEC_FOREACH (&fcn->bbs, iter) {
@@ -753,7 +753,7 @@ static void rprj_diff_function_attrs(RPrjCursor *cur, RAnalFunction *fcn, R2Proj
 	const st64 stack = attr? (st64)attr->stack: 0;
 	if (strcmp (r_str_get (cc), r_str_get (fcn->callconv))) {
 		if (R_STR_ISNOTEMPTY (fcn->callconv)) {
-			r_strbuf_appendf (cur->out, "'0x%08"PFMT64x"'afc %s\n", fcn->addr, fcn->callconv);
+			r_strbuf_append_cmdf (cur->out, "'0x%08"PFMT64x"'afc %s", fcn->addr, fcn->callconv);
 		}
 	}
 	if (stack != fcn->maxstack) {
@@ -786,7 +786,7 @@ static void rprj_diff_function_vars(RPrjCursor *cur, RAnalFunction *fcn, RList *
 	R2ProjectDiffVar *pvar;
 	r_list_foreach (pvars, iter, pvar) {
 		if (!pvar->seen && R_STR_ISNOTEMPTY (pvar->name)) {
-			r_strbuf_appendf (cur->out, "'0x%08"PFMT64x"'afv- %s\n", fcn->addr, pvar->name);
+			r_strbuf_append_cmdf (cur->out, "'0x%08"PFMT64x"'afv- %s", fcn->addr, pvar->name);
 		}
 	}
 }
@@ -809,7 +809,7 @@ static bool rprj_function_resolve(RPrjCursor *cur, int mode, R2ProjectFunction *
 		fcn = r_anal_get_function_at (core->anal, va);
 	}
 	if (mode & R_CORE_NEWPRJ_MODE_SCRIPT) {
-		r_strbuf_appendf (cur->out, "'af+ 0x%08"PFMT64x" %s\n", va, name? name: "");
+		r_strbuf_append_cmdf (cur->out, "'af+ 0x%08"PFMT64x" %s", va, name? name: "");
 	}
 	if (mode & R_CORE_NEWPRJ_MODE_LOAD) {
 		fcn = r_anal_get_function_at (core->anal, va);
@@ -994,7 +994,7 @@ static void rprj_function_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 				r_strbuf_appendf (cur->out, "'af- 0x%08"PFMT64x"\n", va);
 			} else {
 				if (name && strcmp (name, r_str_get (fcn->name))) {
-					r_strbuf_appendf (cur->out, "'afn %s 0x%08"PFMT64x"\n", fcn->name, va);
+					r_strbuf_append_cmdf (cur->out, "'afn %s 0x%08"PFMT64x, fcn->name, va);
 				}
 				rprj_diff_function_attrs (cur, fcn, pfcn.attr < nattrs? attrs + pfcn.attr: NULL);
 				rprj_diff_function_blocks (cur, fcn, pbbs);
@@ -1052,10 +1052,10 @@ static void rprj_info_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 		const char *cur_name = r_config_get (core->config, "prj.name");
 		const char *cur_user = r_config_get (core->config, "cfg.user");
 		if (strcmp (r_str_get (cur_name), name)) {
-			r_strbuf_appendf (cur->out, "'e prj.name=%s\n", r_str_get (cur_name));
+			r_strbuf_append_cmdf (cur->out, "'e prj.name=%s", r_str_get (cur_name));
 		}
 		if (strcmp (r_str_get (cur_user), user)) {
-			r_strbuf_appendf (cur->out, "'e cfg.user=%s\n", r_str_get (cur_user));
+			r_strbuf_append_cmdf (cur->out, "'e cfg.user=%s", r_str_get (cur_user));
 		}
 	}
 }
@@ -1089,7 +1089,7 @@ static void rprj_meta_load(RPrjCursor *cur, int mode, ut64 next_entry, RAnalMeta
 		if (b64) {
 			char *cmd = r_str_newf (vartype? "Ct= base64:%s": "CCu base64:%s", b64);
 			if (mode & R_CORE_NEWPRJ_MODE_SCRIPT) {
-				r_strbuf_appendf (cur->out, "'@0x%08"PFMT64x"'%s\n", va, cmd);
+				r_strbuf_append_cmdf (cur->out, "'@0x%08"PFMT64x"'%s", va, cmd);
 			}
 			if (mode & R_CORE_NEWPRJ_MODE_LOAD) {
 				r_core_call_at (core, va, cmd);
@@ -1298,7 +1298,7 @@ static void rprj_print_breakpoint(RPrjCursor *cur, const RBreakpointItem *bp) {
 		const int rw = R_BP_PROT_READ | R_BP_PROT_WRITE;
 		const char *perm = (bp->perm & R_BP_PROT_ACCESS) || (bp->perm & rw) == rw? "rw"
 			: bp->perm & R_BP_PROT_WRITE? "w": "r";
-		r_strbuf_appendf (cur->out, "'dbw 0x%08"PFMT64x" %s\n", bp->addr, perm);
+		r_strbuf_append_cmdf (cur->out, "'dbw 0x%08"PFMT64x" %s", bp->addr, perm);
 	} else if (bp->hw == R_BP_TYPE_HW) {
 		r_strbuf_appendf (cur->out, "'dbH 0x%08"PFMT64x"\n", bp->addr);
 	} else {
@@ -1312,16 +1312,16 @@ static void rprj_print_breakpoint(RPrjCursor *cur, const RBreakpointItem *bp) {
 			bp->enabled? 'e': 'd', bp->addr, bp->togglehits);
 	}
 	if (R_STR_ISNOTEMPTY (bp->data)) {
-		r_strbuf_appendf (cur->out, "'dbc 0x%08"PFMT64x" %s\n", bp->addr, bp->data);
+		r_strbuf_append_cmdf (cur->out, "'dbc 0x%08"PFMT64x" %s", bp->addr, bp->data);
 	}
 	if (R_STR_ISNOTEMPTY (bp->cond)) {
-		r_strbuf_appendf (cur->out, "'dbC 0x%08"PFMT64x" %s\n", bp->addr, bp->cond);
+		r_strbuf_append_cmdf (cur->out, "'dbC 0x%08"PFMT64x" %s", bp->addr, bp->cond);
 	}
 	if (R_STR_ISNOTEMPTY (bp->name)) {
-		r_strbuf_appendf (cur->out, "'@0x%08"PFMT64x"'dbn %s\n", bp->addr, bp->name);
+		r_strbuf_append_cmdf (cur->out, "'@0x%08"PFMT64x"'dbn %s", bp->addr, bp->name);
 	}
 	if (R_STR_ISNOTEMPTY (bp->expr)) {
-		r_strbuf_appendf (cur->out, "'@0x%08"PFMT64x"'dbx %s\n", bp->addr, bp->expr);
+		r_strbuf_append_cmdf (cur->out, "'@0x%08"PFMT64x"'dbx %s", bp->addr, bp->expr);
 	}
 	if (cur->core->dbg && cur->core->dbg->bp->delta) {
 		r_strbuf_appendf (cur->out, "'dbb %"PFMT64d"\n", cur->core->dbg->bp->delta);
