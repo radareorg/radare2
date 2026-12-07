@@ -334,7 +334,6 @@ static bool decode_sm110(RAnalOp *op, RArchDecodeMask mask) {
 	case 0x43:
 		mnemonic = "call";
 		op->type = R_ANAL_OP_TYPE_UCALL;
-		op->fail = op->addr + 16;
 		op->mnemonic = r_str_newf ("call r%u", buf[3]);
 		break;
 	case 0x47:
