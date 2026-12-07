@@ -3191,7 +3191,7 @@ static int fcn_print_json(RCore *core, RAnalFunction *fcn, bool dorefs, bool det
 	{
 		RFlagItem *fi = r_flag_get_in (core->flags, fcn->addr);
 		if (fi) {
-			RFlagItemMeta *fim = r_flag_get_meta (core->flags, fi->id);
+			const RFlagItemMeta *fim = r_flag_get_meta (core->flags, fi->id);
 			if (fim && fim->color) {
 				pj_ks (pj, "color", fim->color);
 			}
@@ -3924,7 +3924,7 @@ R_API int r_core_anal_fcn_list(RCore *core, const char *input, const char *rad) 
 			}
 			RFlagItem *fi = r_flag_get_in (core->flags, fcn->addr);
 			if (fi) {
-				RFlagItemMeta *fim = r_flag_get_meta (core->flags, fi->id);
+				const RFlagItemMeta *fim = r_flag_get_meta (core->flags, fi->id);
 				if (fim && fim->color) {
 					info->color = r_cons_pal_parse (core->cons, fim->color, NULL);
 				}
@@ -5477,7 +5477,7 @@ static bool block_flags_stat(RFlagItem *fi, void *user) {
 	u->as->block[piece].flags++;
 	// cheap: only look up color for this piece if we don't already have one
 	if (!u->as->block[piece].color && u->f) {
-		RFlagItemMeta *fim = r_flag_get_meta (u->f, fi->id);
+		const RFlagItemMeta *fim = r_flag_get_meta (u->f, fi->id);
 		if (fim && fim->color) {
 			u->as->block[piece].color = fim->color;
 		}

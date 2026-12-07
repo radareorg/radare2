@@ -706,3 +706,65 @@ EXPECT=<<EOF
 0x00000000 0x0000000044434241
 EOF
 RUN
+
+NAME=px and pxa color exact overlapping flag ranges
+FILE=malloc://32
+ENV=COLORTERM=truecolor
+CMDS=<<EOF
+e scr.color=3
+e scr.color.grep=true
+e hex.header=false
+e hex.cols=16
+e hex.comments=false
+ec addr rgb:606060
+ec btext rgb:202020
+wx 4142434445464748494a4b4c4d4e4f505152
+fs structure
+f outer 6 @ 0
+fc outer=rgb:2255dd
+f inner 2 @ 0
+fc inner=rgb:dd2244
+f marker 1 @ 1
+f leaf 2 @ 3
+fc leaf=rgb:228844
+fs other
+f foreign 1 @ 1
+fc foreign=rgb:aa77dd
+fs structure
+px 8 @ 0
+px 7 @ 1
+pxa 16 @ 0~:2
+pxa 16 @ 1~:2
+EOF
+EXPECT=<<EOF
+rgb:2255dd
+rgb:dd2244
+rgb:228844
+rgb:aa77dd
+[38;2;96;96;96m0x00000000[0m  [38;2;221;34;68m41[0m[38;2;221;34;68m42[0m [38;2;34;85;221m43[0m[38;2;34;136;68m44[0m [38;2;34;136;68m45[0m[38;2;34;85;221m46[0m [38;2;32;32;32m47[0m[38;2;32;32;32m48[0m                      [38;2;221;34;68mA[0m[38;2;221;34;68mB[0m[38;2;34;85;221mC[0m[38;2;34;136;68mD[0m[38;2;34;136;68mE[0m[38;2;34;85;221mF[0m[38;2;32;32;32mG[0m[38;2;32;32;32mH[0m
+[38;2;96;96;96m0x00000001[0m  [38;2;221;34;68m42[0m[38;2;34;85;221m43[0m [38;2;34;136;68m44[0m[38;2;34;136;68m45[0m [38;2;34;85;221m46[0m[38;2;32;32;32m47[0m [38;2;32;32;32m48[0m                        [38;2;221;34;68mB[0m[38;2;34;85;221mC[0m[38;2;34;136;68mD[0m[38;2;34;136;68mE[0m[38;2;34;85;221mF[0m[38;2;32;32;32mG[0m[38;2;32;32;32mH[0m
+[38;2;96;96;96m0x00000000[0m  [7m[38;2;221;34;68m41[27m[7m[38;2;221;34;68m42[27m [38;2;34;85;221m43[7m[38;2;34;136;68m44[27m [38;2;34;136;68m45[38;2;34;85;221m46 [38;2;32;32;32m47[38;2;32;32;32m48 [38;2;32;32;32m49[38;2;32;32;32m4a [38;2;32;32;32m4b[38;2;32;32;32m4c [38;2;32;32;32m4d[38;2;32;32;32m4e [38;2;32;32;32m4f[38;2;32;32;32m50[0m  [7m[38;2;221;34;68m[27mA[7m[38;2;221;34;68m[27mB[38;2;34;85;221mC[7m[38;2;34;136;68m[27mD[38;2;34;136;68mE[38;2;34;85;221mF[38;2;32;32;32mG[38;2;32;32;32mH[38;2;32;32;32mI[38;2;32;32;32mJ[38;2;32;32;32mK[38;2;32;32;32mL[38;2;32;32;32mM[38;2;32;32;32mN[38;2;32;32;32mO[38;2;32;32;32mP[0m
+[38;2;96;96;96m0x00000001[0m  [7m[38;2;221;34;68m42[27m[0m[38;2;34;85;221m43 [7m[38;2;34;136;68m44[27m[38;2;34;136;68m45 [38;2;34;85;221m46[38;2;32;32;32m47 [38;2;32;32;32m48[38;2;32;32;32m49 [38;2;32;32;32m4a[38;2;32;32;32m4b [38;2;32;32;32m4c[38;2;32;32;32m4d [38;2;32;32;32m4e[38;2;32;32;32m4f [38;2;32;32;32m50[38;2;32;32;32m51[0m  [7m[38;2;221;34;68m[27mB[0m[38;2;34;85;221mC[7m[38;2;34;136;68m[27mD[38;2;34;136;68mE[38;2;34;85;221mF[38;2;32;32;32mG[38;2;32;32;32mH[38;2;32;32;32mI[38;2;32;32;32mJ[38;2;32;32;32mK[38;2;32;32;32mL[38;2;32;32;32mM[38;2;32;32;32mN[38;2;32;32;32mO[38;2;32;32;32mP[38;2;32;32;32mQ[0m
+EOF
+RUN
+
+NAME=pxa html closes flag colors
+FILE=malloc://32
+CMDS=<<EOF
+e scr.color=true
+e scr.html=true
+e hex.header=false
+f outer 2 @ 0
+fc outer=red
+pxa 16
+EOF
+EXPECT=<<EOF
+red
+<span style='color:#0f0'>-&nbsp;offset&nbsp;-&nbsp;&nbsp;&nbsp;0&nbsp;1&nbsp;&nbsp;2&nbsp;3&nbsp;&nbsp;4&nbsp;5&nbsp;&nbsp;6&nbsp;7&nbsp;&nbsp;8&nbsp;9&nbsp;&nbsp;A&nbsp;B&nbsp;&nbsp;C&nbsp;D&nbsp;&nbsp;E&nbsp;F&nbsp;&nbsp;0123456789ABCDEF</span><br />
+
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/outer&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<br />
+
+<span style='color:#0f0'>0x00000000</span>&nbsp;&nbsp;<span style='color:#f00;text-decoration:underline overline'>00</span><span style='color:#f00'>00&nbsp;</span>0000&nbsp;0000&nbsp;0000&nbsp;0000&nbsp;0000&nbsp;0000&nbsp;0000&nbsp;&nbsp;<span style='color:#f00'>.</span><span style='color:#f00'>.</span>..............<br />
+
+EOF
+RUN

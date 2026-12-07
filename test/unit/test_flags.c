@@ -213,6 +213,34 @@ bool test_r_flag_metadata_lifetime(void) {
 	mu_end;
 }
 
+bool test_r_flag_color_at(void) {
+	RFlag *flags = r_flag_new ();
+	mu_assert_null (r_flag_color_at (flags, 0x10), "no colored flags");
+	RFlagItem *outer = r_flag_set (flags, "outer", 0x10, 8);
+	RFlagItem *inner = r_flag_set (flags, "inner", 0x12, 2);
+	RFlagItem *plain = r_flag_set (flags, "plain", 0x10, 1);
+	r_flag_item_set_color (flags, outer, "red");
+	r_flag_item_set_color (flags, inner, "blue");
+	r_flag_item_set_comment (flags, plain, "no color");
+	mu_assert_streq (r_flag_color_at (flags, 0x10), "red", "outer covers start");
+	mu_assert_streq (r_flag_color_at (flags, 0x13), "blue", "innermost range wins");
+	mu_assert_null (r_flag_color_at (flags, 0x18), "end is exclusive");
+	inner->size = 8;
+	mu_assert_streq (r_flag_color_at (flags, 0x13), "red", "follows direct resizes");
+	r_flag_item_set_color (flags, outer, "");
+	mu_assert_streq (r_flag_color_at (flags, 0x13), "blue", "cleared color is skipped");
+	r_flag_space_set (flags, "other");
+	mu_assert_null (r_flag_color_at (flags, 0x13), "other flagspaces are ignored");
+	r_flag_space_set (flags, NULL);
+	r_flag_unset (flags, inner);
+	mu_assert_null (r_flag_color_at (flags, 0x13), "unset flags are dropped");
+	r_flag_item_set_color (flags, outer, "green");
+	r_flag_unset_all (flags);
+	mu_assert_null (r_flag_color_at (flags, 0x10), "unset_all drops colored flags");
+	r_flag_free (flags);
+	mu_end;
+}
+
 bool test_r_flag_utf8(void) {
 	RFlag *flags = r_flag_new ();
 	mu_assert_false (flags->utf8, "ASCII names by default");
@@ -277,6 +305,7 @@ int all_tests(void) {
 	mu_run_test (test_r_flag_rename_unset_all);
 	mu_run_test (test_r_flag_metadata_lifetime);
 	mu_run_test (test_r_flag_utf8);
+	mu_run_test (test_r_flag_color_at);
 	return tests_passed != tests_run;
 }
 

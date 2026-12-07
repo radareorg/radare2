@@ -1567,6 +1567,25 @@ c88593939600e69699938400c1c200414200
 EOF
 RUN
 
+NAME=rasm2 arm32 rejects lsr and asr by zero
+FILE=--
+CMDS=<<EOF
+!!rasm2 -a arm -b 32 'mov r0, r1, lsr #0' 2>&1 | grep -c ERROR
+!!rasm2 -a arm -b 32 'mov r0, r1, asr 0' 2>&1 | grep -c ERROR
+!!rasm2 -a arm -b 32 'add r0, r1, r2, lsr #0' 2>&1 | grep -c ERROR
+!!rasm2 -a arm -b 32 'mov r0, r1, lsr #32'
+!!rasm2 -a arm -b 32 'mov r0, r1, lsl #0'
+EOF
+EXPECT=<<EOF
+1
+1
+1
+2100a0e1
+0100a0e1
+EOF
+RUN
+
+
 NAME=rasm2 arm32 rejects unsupported extend rotate, vldr writeback and ldrex offsets
 FILE=--
 CMDS=<<EOF

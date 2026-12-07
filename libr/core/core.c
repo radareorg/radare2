@@ -2215,15 +2215,11 @@ R_API const char *r_core_anal_optype_colorfor(RCore *core, ut64 addr, ut8 ch, bo
 		return NULL;
 	}
 	if (!verbose) {
-		// check for flag colors
-		RFlagItem *fi = r_flag_get_at (core->flags, addr, true);
-		if (fi && fi->addr + fi->size >= addr) {
-			const char *ficolor = r_flag_item_set_color (core->flags, fi, NULL);
-			if (ficolor) {
-				free (const_color);
-				const_color = r_cons_pal_parse (core->cons, ficolor, NULL);
-				return const_color;
-			}
+		const char *ficolor = r_flag_color_at (core->flags, addr);
+		if (ficolor) {
+			free (const_color);
+			const_color = r_cons_pal_parse (core->cons, ficolor, NULL);
+			return const_color;
 		}
 		return NULL;
 	}
@@ -2706,7 +2702,7 @@ R_API bool r_core_init(RCore *core) {
 	r_event_hook (core->ev, R_EVENT_META_DEL, cb_event_handler, NULL);
 	r_event_hook (core->ev, R_EVENT_META_CLEAR, cb_event_handler, NULL);
 	core->max_cmd_depth = R_CONS_CMD_DEPTH + 1;
-	core->sdb = sdb_new (NULL, "r2kv.sdb", 0); // XXX: path must be in home?
+	core->sdb = sdb_new0 ();
 	core->lastsearch = NULL;
 	core->cmdfilter = NULL;
 	core->sessionfile = NULL;

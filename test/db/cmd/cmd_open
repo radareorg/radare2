@@ -210,6 +210,21 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=oom zeroes unreadable descriptors
+FILE=-
+ENV=MallocScribble=1;MALLOC_PERTURB_=170
+CMDS=<<EOF
+onn bins/other/hello.txt --x
+oom
+e io.va=false
+o=4
+p8 24 @ 0
+EOF
+EXPECT=<<EOF
+000000000000000000000000000000000000000000000000
+EOF
+RUN
+
 NAME=oom preserves URI descriptors
 FILE=hex://01020304
 ARGS=-nw
@@ -464,6 +479,30 @@ ic~MyClass?
 EOF
 EXPECT=<<EOF
 2
+EOF
+RUN
+
+NAME=oba with cmd.load closing the opened file
+FILE=-
+CMDS=<<EOF
+e cmd.load=o-.
+oba 0 bins/other/hello.txt
+o
+EOF
+EXPECT=<<EOF
+ 3 * rwx 0x00000200 malloc://512
+EOF
+RUN
+
+NAME=oob with cmd.load closing the reopened file
+FILE=bins/other/hello.txt
+CMDS=<<EOF
+e cmd.load=o-.
+oob
+o~?
+EOF
+EXPECT=<<EOF
+0
 EOF
 RUN
 

@@ -1600,7 +1600,8 @@ static void _patch_reloc(RBinFile *bf, ELFOBJ *bo, ut16 e_machine, RIOBind *iob,
 		case R_AARCH64_ADR_GOT_PAGE:
 		case R_AARCH64_ADR_PREL_PG_HI21:
 		case R_AARCH64_ADR_PREL_PG_HI21_NC: {
-			const st64 imm = (((st64)(S + A) & ~(st64)0xfff) - ((st64)P & ~(st64)0xfff)) >> 12;
+			// a crafted addend or address must wrap, not overflow a signed value
+			const st64 imm = (st64)(((S + A) & ~(ut64)0xfff) - (P & ~(ut64)0xfff)) >> 12;
 			// the _NC variant is defined to wrap, so only the checked ones are refused
 			if (rel->type != R_AARCH64_ADR_PREL_PG_HI21_NC && !disp_fits (imm, 21)) {
 				R_LOG_DEBUG ("unencodable aarch64 reloc %d at 0x%"PFMT64x, rel->type, rel->rva);
@@ -1639,18 +1640,18 @@ static void _patch_reloc(RBinFile *bf, ELFOBJ *bo, ut16 e_machine, RIOBind *iob,
 		}
 		case R_AARCH64_JUMP26:
 		case R_AARCH64_CALL26:
-			aarch64_patch_branch (iob, rel, P, (st64)(S + A) - (st64)P, 26, 0);
+			aarch64_patch_branch (iob, rel, P, (st64)((S + A) - P), 26, 0);
 			break;
 		case R_AARCH64_CONDBR19:
 		case R_AARCH64_LD_PREL_LO19:
 		case R_AARCH64_GOT_LD_PREL19:
-			aarch64_patch_branch (iob, rel, P, (st64)(S + A) - (st64)P, 19, 5);
+			aarch64_patch_branch (iob, rel, P, (st64)((S + A) - P), 19, 5);
 			break;
 		case R_AARCH64_TSTBR14:
-			aarch64_patch_branch (iob, rel, P, (st64)(S + A) - (st64)P, 14, 5);
+			aarch64_patch_branch (iob, rel, P, (st64)((S + A) - P), 14, 5);
 			break;
 		case R_AARCH64_ADR_PREL_LO21: {
-			const st64 disp = (st64)(S + A) - (st64)P;
+			const st64 disp = (st64)((S + A) - P);
 			if (disp_fits (disp, 21)) {
 				aarch64_patch_adr (iob, P, disp);
 			} else {

@@ -1181,7 +1181,12 @@ static ut32 arm_immshift(ut32 shift_type, ut32 imm) {
 		return -1;
 	}
 
-	/* Anything other than rrx defaults to lsl 0 (no shift) when imm == 0 */
+	/* lsr #0 and asr #0 are not valid (lsr #32 and asr #32 are written with 32) */
+	if (imm == 0 && (shift_type == ARM_SHIFT_LSR || shift_type == ARM_SHIFT_ASR)) {
+		return -1;
+	}
+
+	/* The others default to lsl 0 (no shift) when imm == 0 */
 	if (imm == 0) {
 		shift_type = ARM_SHIFT_LSL;
 		imm = 0;
