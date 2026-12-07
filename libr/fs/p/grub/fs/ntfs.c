@@ -820,11 +820,10 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 	char *bpos;
 	bool bitmap_found = false;
 	while ((bpos = find_attr (&battr, AT_BITMAP)) != NULL) {
-		int ofs;
-
-		ofs = (unsigned char)bpos[0xA];
+		const grub_uint32_t alen = u32at (bpos, 4);
+		const grub_uint32_t ofs = u16at (bpos, 0xA);
 		/* Namelen=4, Name="$I30" */
-		if ((bpos[9] == 4) &&
+		if ((bpos[9] == 4) && ofs <= alen && alen - ofs >= 8 &&
 			(u32at (bpos, ofs) == 0x490024) &&
 			(u32at (bpos, ofs + 4) == 0x300033)) {
 			int is_resident = (bpos[8] == 0);
@@ -833,7 +832,6 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 			bitmap_found = true;
 
 			if (is_resident) {
-				const grub_uint32_t alen = u32at (bpos, 4);
 				const grub_uint32_t roff = u16at (bpos, 0x14);
 				const grub_uint32_t vlen = u32at (bpos, 0x10);
 				if (roff > alen || vlen > alen - roff) {
@@ -842,6 +840,10 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 				}
 				size = vlen;
 			} else {
+				if (alen < 0x40) {
+					grub_error (GRUB_ERR_BAD_FS, "non-resident $BITMAP header outside of the attribute");
+					goto done;
+				}
 				// the initialized size (0x38) is what holds data, it may not pass the allocated size (0x28)
 				size = u64at (bpos, 0x38);
 				if (size > u64at (bpos, 0x28)) {
