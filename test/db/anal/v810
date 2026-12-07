@@ -34,27 +34,19 @@ esil: 0x1f8,pc,:=
 EOF
 RUN
 
-NAME=v810 jr and jal have no fall-through edge
+NAME=v810 analysis follows jr and jal without fall-through blocks
 FILE=malloc://8192
 ARGS=-a v810 -b 32
 CMDS=<<EOF
 wx 00a81000 @ 0x1000
 wx 00ac0800 @ 0x1010
 wx ffabfcff @ 0x1020
-ao 1 @ 0x1000~^type:
-ao 1 @ 0x1000~^jump:
-ao 1 @ 0x1000~^fail:
-ao 1 @ 0x1010~^type:
-ao 1 @ 0x1010~^jump:
-ao 1 @ 0x1020~^type:
-ao 1 @ 0x1020~^jump:
+af @ 0x1000
+afb @ 0x1000
 EOF
 EXPECT=<<EOF
-type: jmp
-jump: 0x00001010
-type: call
-jump: 0x00001018
-type: jmp
-jump: 0x0000101c
+0x00001000 0x00001004 00:0000 4 j 0x00001010
+0x00001010 0x0000101c 00:0000 12 j 0x0000101c
+0x0000101c 0x00001024 00:0000 8 j 0x0000101c
 EOF
 RUN
