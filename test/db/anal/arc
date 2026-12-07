@@ -1,18 +1,3 @@
-NAME=arc: [B]
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=arc
-e asm.bits=32
-e cfg.bigendian=false
-s 0x40
-wx 00e80320
-ao~jump
-EOF
-EXPECT=<<EOF
-jump: 0x00001f84
-EOF
-RUN
-
 NAME=arcompact: [Bcc]
 FILE=malloc://512
 CMDS=<<EOF
@@ -945,144 +930,39 @@ size: 2
 EOF
 RUN
 
-NAME=arc4: [B.D] - jump check
-FILE=malloc://16384
-CMDS=<<EOF
-e asm.arch=arc
-e asm.bits=32
-wx 20040020 @ 0x207c
-s 0x207c
-ao 1~jump
-EOF
-EXPECT=<<EOF
-jump: 0x000020a0
-EOF
-RUN
-
-NAME=arc4: [BNZ.D] - jump check
-FILE=malloc://16384
-CMDS=<<EOF
-e asm.arch=arc
-e asm.bits=32
-wx 22030020 @ 0x2100
-s 0x2100
-ao 1~jump
-EOF
-EXPECT=<<EOF
-jump: 0x0000211c
-EOF
-RUN
-
-NAME=arc4: [BNZ.JD] - jump check
-FILE=malloc://16384
-CMDS=<<EOF
-e asm.arch=arc
-e asm.bits=32
-wx c2100020 @ 0x1f68
-s 0x1f68
-ao 1~jump
-EOF
-EXPECT=<<EOF
-jump: 0x00001ff0
-EOF
-RUN
-
-NAME=arc4: [BGT] - jump check
-FILE=malloc://16384
-CMDS=<<EOF
-e asm.arch=arc
-e asm.bits=32
-wx 89040020 @ 0x1b18
-s 0x1b18
-ao 1~jump
-EOF
-EXPECT=<<EOF
-jump: 0x00001b40
-EOF
-RUN
-
-NAME=arc4: [BL.D] - jump check
-FILE=malloc://16384
-CMDS=<<EOF
-e asm.arch=arc
-e asm.bits=32
-wx a0270228 @ 0x208c
-s 0x208c
-ao 1~jump
-EOF
-EXPECT=<<EOF
-jump: 0x000031cc
-EOF
-RUN
-
-NAME=arc4: [BLHI] - jump check
-FILE=malloc://16384
-CMDS=<<EOF
-e asm.arch=arc
-e asm.bits=32
-wx ad130628 @ 0x1148
-s 0x1148
-ao 1~jump
-EOF
-EXPECT=<<EOF
-jump: 0x000041e8
-EOF
-RUN
-
-NAME=arc4: [LP] - jump check
-FILE=malloc://16384
-CMDS=<<EOF
-e asm.arch=arc
-e asm.bits=32
-wx 00020030 @ 0x1558
-s 0x1558
-ao 1~jump
-EOF
-EXPECT=<<EOF
-jump: 0x0000156c
-EOF
-RUN
-
-NAME=arc4: [LPNZ] - jump check
-FILE=malloc://16384
-CMDS=<<EOF
-e asm.arch=arc
-e asm.bits=32
-wx 02020030 @ 0x1580
-s 0x1580
-ao 1~jump
-EOF
-EXPECT=<<EOF
-jump: 0x00001594
-EOF
-RUN
-
-NAME=ARC4 ISA instruction length
-FILE=malloc://64
-CMDS=<<EOF
-e asm.arch=arc
-e asm.bits=32
-wx 017e1f102f420401 @ 0
-wx 0afe5f60 @ 8
-ao 2~size
-EOF
-EXPECT=<<EOF
-size: 2
-size: 8
-EOF
-RUN
-
-NAME=ARCtangent A4 analysis follows a backward branch and a direct call
-FILE=hex://8000002802ffff2782ffff27
+NAME=ARCtangent A4 function analysis follows signed branches and delayed calls
+FILE=hex://80000020ffffff7fa004002800062140a2feff27ffffff7f8201003000010030007c004000800f388d00002800800f3800800f38
 ARGS=-a arc -b 32 -e cfg.bigendian=false
+CMDS=<<EOF
+af
+afb
+axq~CALL
+afl
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000004 00:0000 4 j 0x00000008
+0x00000008 0x00000018 00:0000 16 j 0x00000008 f 0x00000018
+0x00000018 0x0000001c 00:0000 4 j 0x00000028 f 0x0000001c
+0x0000001c 0x00000028 00:0000 12 j 0x00000028
+0x00000028 0x00000030 00:0000 8
+0x00000008 -> 0x00000030  CALL:--x
+0x00000028 -> 0x00000030  CALL:--x
+0x00000000    5     44 fcn.00000000
+0x00000030    1      4 fcn.00000030
+EOF
+RUN
+
+NAME=ARCtangent A4 function analysis follows direct jumps and register calls
+FILE=hex://381f00020000000638048200380180007fffffff7fffffff380f8000
+ARGS=-a arc -b 32 -e cfg.bigendian=true
 CMDS=<<EOF
 af
 afb
 axq~CALL
 EOF
 EXPECT=<<EOF
-0x00000000 0x00000008 00:0000 8 j 0x00000000 f 0x00000008
-0x00000008 0x0000000c 00:0000 4 j 0x00000008 f 0x0000000c
-0x00000000 -> 0x00000008  CALL:--x
+0x00000000 0x00000008 00:0000 8 j 0x00000018 f 0x00000008
+0x00000008 0x00000010 00:0000 8
+0x00000018 0x0000001c 00:0000 4
 EOF
 RUN
