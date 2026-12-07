@@ -1,0 +1,16 @@
+NAME=sass sm_110 register call is an indirect call with a fail edge
+FILE=malloc://8192
+ARGS=-a ptx -b 64
+CMDS=<<EOF
+e asm.cpu=sm_110
+wx 43000500000000000000000000000000 @ 0x1000
+ao 1 @ 0x1000~^opcode
+ao 1 @ 0x1000~^type
+ao 1 @ 0x1000~^fail
+EOF
+EXPECT=<<EOF
+opcode: call r0
+type: ucall
+fail: 0x00001010
+EOF
+RUN
