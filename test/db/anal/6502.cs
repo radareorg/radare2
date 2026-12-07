@@ -16,3 +16,38 @@ EXPECT=<<EOF
 0x00001004 -> 0x0000100c  CALL:--x
 EOF
 RUN
+
+NAME=6502.cs indirect jmp reads its pointer with NMOS page wrap
+FILE=hex://4808682848684a2a6cff12346012
+ARGS=-a 6502.cs
+CMDS=<<EOF
+om 3 0x12ff 2 11 r-x
+om 3 0x1200 1 13 r-x
+om 3 0x1234 1 12 r-x
+af
+afb
+axq~DATA
+afij~{[0].stackframe}
+aei
+aer pc=8
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000000 0x0000000b 00:0000 11
+0x00000008 -> 0x000012ff  DATA:r--
+2
+0x00001234
+EOF
+RUN
+
+NAME=6502.cs disassembly advances one byte past an invalid opcode
+FILE=hex://02a90160
+ARGS=-a 6502.cs
+CMDS=pi 3
+EXPECT=<<EOF
+invalid
+lda #0x01
+rts
+EOF
+RUN
