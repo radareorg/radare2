@@ -479,12 +479,10 @@ EOF
 RUN
 
 NAME=v850 stack adjustments
-FILE=malloc://512
+FILE=hex://031ee0ff03360024061e1000a619581a631e10007f00
 ARGS=-a v850 -e asm.bytes=false -e asm.stackptr=true
 CMDS=<<EOF
-wx 031ee0ff03360024061e1000a619581a631e10007f00
 pd 7
-ao 1 @ 0xc~stackop
 EOF
 EXPECT=<<EOF
             0x00000000     0      addi -32, sp, sp
@@ -1078,5 +1076,40 @@ jarl 0x000000fc, r6
 0x000000fc 0x000000fe 00:0000 2
 0x00000100 0x0000010a 00:0000 10
 0x0000010c 0x0000010e 00:0000 2
+EOF
+RUN
+
+NAME=v850 e0 relative and register jumps follow overflow control flow
+FILE=hex://800706007f00f0fda505000067000000
+ARGS=-a v850 -m 0x100
+CMDS=<<EOF
+e asm.cpu=e0
+af
+afb
+pi 1 @ 0x100
+pi 1 @ 0x106
+aei
+aer r7=0x04000105
+aer pc=0x100
+aes 2
+aer pc
+aes 2
+aer pc
+aer pc=0x100
+aer ov=1
+aes 2
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000100 0x00000104 00:0000 4 j 0x00000106
+0x00000104 0x00000106 00:0000 2
+0x00000106 0x00000108 00:0000 2 j 0x00000104 f 0x00000108
+0x00000108 0x0000010a 00:0000 2 j 0x0000010c
+0x0000010c 0x0000010e 00:0000 2
+jr 0x00000106
+bv 0x00000104
+0x00000108
+0x00000104
+0x00000104
 EOF
 RUN

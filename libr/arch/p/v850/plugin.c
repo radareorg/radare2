@@ -19,7 +19,6 @@
 
 // Format III
 #define F3_COND(instr) ((instr) & 0xF)
-#define F3_DISP(instr) ((((instr) & 0x70) >> 4) | (((instr) & 0xF800) >> 7))
 
 // Format IV
 #define F4_DISP(instr) ((instr) & 0x3F)
@@ -90,7 +89,7 @@
 #define	SEXT_IMM16_32(imm16)	(((imm16) & 0x8000)? ((imm16) | 0xffff0000): (imm16))
 
 static const char* V850_REG_NAMES[] = {
-	"zero",
+	"r0",
 	"r1",
 	"r2",
 	"r3",
@@ -125,7 +124,7 @@ static const char* V850_REG_NAMES[] = {
 };
 
 static const char * const esil_conds[] = {
-	[V850_COND_V]	= "v",
+	[V850_COND_V]	= "ov",
 	[V850_COND_CL]	= "cy",
 	[V850_COND_ZE]	= "z",
 	[V850_COND_NH]	= "cy,z,|",
@@ -141,6 +140,13 @@ static const char * const esil_conds[] = {
 	[V850_COND_SA]	= "sat",
 	[V850_COND_GE]	= "s,ov,^,!",
 	[V850_COND_GT]	= "s,ov,^,z,|,!",
+};
+
+static const int conditions[] = {
+	R_ANAL_CONDTYPE_VS, R_ANAL_CONDTYPE_LO, R_ANAL_CONDTYPE_EQ, R_ANAL_CONDTYPE_LS,
+	R_ANAL_CONDTYPE_MI, R_ANAL_CONDTYPE_AL, R_ANAL_CONDTYPE_LT, R_ANAL_CONDTYPE_LE,
+	R_ANAL_CONDTYPE_VC, R_ANAL_CONDTYPE_HS, R_ANAL_CONDTYPE_NE, R_ANAL_CONDTYPE_HI,
+	R_ANAL_CONDTYPE_PL, R_ANAL_CONDTYPE_AL, R_ANAL_CONDTYPE_GE, R_ANAL_CONDTYPE_GT,
 };
 
 static char *get_sysreg(ut32 regid) {
@@ -296,8 +302,6 @@ static int v850e0_op(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, in
 	const char *reg1 = NULL;
 	const char *reg2 = NULL;
 	ut32 bitmask = 0;
-	ut16 destaddr = 0;
-	st16 destaddrs = 0;
 	struct v850_cmd cmd = { .addr = addr };
 
 	if (len < 1 || !memcmp (buf, "\xff\xff\xff\xff\xff\xff", R_MIN (len, 6))) {
@@ -318,6 +322,7 @@ static int v850e0_op(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, in
 
 	op->addr = addr;
 
+	const ut32 pc_mask = v850_pc_mask (V850_CPU_E0) & ~1U;
 	ut16 word1 = r_read_le16 (buf);
 	ut16 word2 = (ret == 4)? r_read_le16 (buf + 2): 0;
 	opcode = get_opcode (word1);
@@ -448,14 +453,17 @@ static int v850e0_op(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, in
 		break;
 	case V850_JMP:
 		op->type = F1_REG1 (word1) == 31? R_ANAL_OP_TYPE_RET: R_ANAL_OP_TYPE_RJMP;
-		r_strbuf_appendf (&op->esil, "%s,pc,:=", F1_RN1 (word1));
+		r_strbuf_appendf (&op->esil, "%s,0x%x,&,pc,:=", F1_RN1 (word1), pc_mask);
 		break;
 	case V850_JARL2:
 	case V850_JARL1:
-		op->type = R_ANAL_OP_TYPE_CALL;
+		op->type = R_ANAL_OP_TYPE_JMP;
+		if (F1_REG2 (word1)) {
+			op->type = R_ANAL_OP_TYPE_CALL;
+			r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,:=,", (addr + op->size) & pc_mask, F1_RN2 (word1));
+		}
 		op->jump = cmd.target;
-		r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,:=,0x%"PFMT64x",pc,:=",
-			addr + op->size, F1_RN2 (word1), op->jump);
+		r_strbuf_appendf (&op->esil, "0x%"PFMT64x",pc,:=", op->jump);
 		break;
 	case V850_OR:
 		op->type = R_ANAL_OP_TYPE_OR;
@@ -641,25 +649,21 @@ static int v850e0_op(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, in
 	case V850_BCOND:
 	case V850_BCOND2:
 	case V850_BCOND3:
-	case V850_BCOND4:
-		destaddr = ((((word1 >> 4) & 0x7) |
-			((word1 >> 11) << 3)) << 1);
-		if (destaddr & 0x100) {
-			destaddrs = destaddr | 0xfe00;
-		} else {
-			destaddrs = destaddr;
-		}
-		op->jump = addr + destaddrs;
-		op->fail = addr + 2;
-		if (F3_COND (word1) == V850_COND_AL) {
+	case V850_BCOND4: {
+		const ut8 cond = F3_COND (word1);
+		op->jump = cmd.target;
+		if (cond == V850_COND_AL) {
 			op->type = R_ANAL_OP_TYPE_JMP;
 			r_strbuf_appendf (&op->esil, "0x%"PFMT64x",pc,:=", op->jump);
 		} else {
 			op->type = R_ANAL_OP_TYPE_CJMP;
-			r_strbuf_appendf (&op->esil, "%s,?{,0x%"PFMT64x",pc,:=,}",
-				esil_conds[F3_COND (word1)], op->jump);
+			op->cond = conditions[cond];
+			op->fail = (addr + op->size) & pc_mask;
+			r_strbuf_appendf (&op->esil, "%s,?{,0x%"PFMT64x",pc,:=,}{,0x%"PFMT64x",pc,:=,}",
+				esil_conds[cond], op->jump, op->fail);
 		}
 		break;
+	}
 	case V850_BIT_MANIP:
 		{
 			ut8 bitop = word1 >> 14;
@@ -878,18 +882,11 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case R_ANAL_OP_TYPE_JMP:
 		op->jump = (addr + inst.value) & (v850_pc_mask (cpumodel));
 		break;
-	case R_ANAL_OP_TYPE_CJMP: {
-		static const int conditions[] = {
-			R_ANAL_CONDTYPE_VS, R_ANAL_CONDTYPE_LO, R_ANAL_CONDTYPE_EQ, R_ANAL_CONDTYPE_LS,
-			R_ANAL_CONDTYPE_MI, R_ANAL_CONDTYPE_AL, R_ANAL_CONDTYPE_LT, R_ANAL_CONDTYPE_LE,
-			R_ANAL_CONDTYPE_VC, R_ANAL_CONDTYPE_HS, R_ANAL_CONDTYPE_NE, R_ANAL_CONDTYPE_HI,
-			R_ANAL_CONDTYPE_PL, R_ANAL_CONDTYPE_AL, R_ANAL_CONDTYPE_GE, R_ANAL_CONDTYPE_GT,
-		};
+	case R_ANAL_OP_TYPE_CJMP:
 		op->cond = conditions[inst.op->opcode & 15];
 		op->jump = (addr + inst.value) & (v850_pc_mask (cpumodel));
 		op->fail = (addr + inst.size) & (v850_pc_mask (cpumodel));
 		break;
-	}
 	case R_ANAL_OP_TYPE_PUSH:
 	case R_ANAL_OP_TYPE_POP:
 		if (inst.op && (!strcmp (inst.op->name, "prepare") || !strcmp (inst.op->name, "dispose"))) {
