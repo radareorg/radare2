@@ -120,7 +120,6 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		case MOS65XX_INS_JSR:
 			op->type = R_ANAL_OP_TYPE_CALL;
 			op->jump = insn->detail->mos65xx.operands[0].mem;
-			op->fail = addr + insn->size;
 			break;
 		case MOS65XX_INS_LDA:
 		case MOS65XX_INS_LDX:

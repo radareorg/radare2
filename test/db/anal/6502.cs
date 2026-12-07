@@ -15,7 +15,6 @@ ao 1 @ 0x1010~^jump
 ao 1 @ 0x1020~^type
 ao 1 @ 0x1030~^type
 ao 1 @ 0x1030~^jump
-ao 1 @ 0x1030~^fail
 ao 1 @ 0x1040~^type
 ao 1 @ 0x1040~^jump
 ao 1 @ 0x1040~^fail
@@ -29,7 +28,6 @@ jump: 0x00001234
 type: ujmp
 type: call
 jump: 0x00001234
-fail: 0x00001033
 type: cjmp
 jump: 0x00001044
 fail: 0x00001042
