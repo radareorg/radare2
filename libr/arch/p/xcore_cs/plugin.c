@@ -104,7 +104,9 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			op->type = R_ANAL_OP_TYPE_CALL;
 			op->jump = addr + insn->size * INSOP(0).imm;
 			break;
-		case XCORE_INS_BLA:
+		case XCORE_INS_BLA: // call through a register
+			op->type = R_ANAL_OP_TYPE_RCALL;
+			break;
 		case XCORE_INS_BLAT:
 			op->type = R_ANAL_OP_TYPE_UCALL;
 			break;

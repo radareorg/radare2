@@ -35,7 +35,7 @@ fail: 0x00001022
 type: call
 jump: 0x00001034
 type: ujmp
-type: ucall
+type: rcall
 type: call
 EOF
 RUN
