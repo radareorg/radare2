@@ -1,23 +1,16 @@
-NAME=i4004 jcn page boundary and isz jump/fail
+NAME=i4004 analysis follows jcn across a page and isz
 FILE=malloc://8192
 ARGS=-a i4004
 CMDS=<<EOF
 wx 1442 @ 0x1fe
-wx 7055 @ 0x300
-wx 1433 @ 0x100
-ao 1 @ 0x1fe~^jump
-ao 1 @ 0x1fe~^fail
-ao 1 @ 0x300~^jump
-ao 1 @ 0x300~^fail
-ao 1 @ 0x100~^jump
-ao 1 @ 0x100~^fail
+wx 1433 @ 0x200
+wx 7055 @ 0x242
+af @ 0x1fe
+afb @ 0x1fe~ f 0x
 EOF
 EXPECT=<<EOF
-jump: 0x00000242
-fail: 0x00000200
-jump: 0x00000355
-fail: 0x00000302
-jump: 0x00000133
-fail: 0x00000102
+0x000001fe 0x00000200 00:0000 2 j 0x00000242 f 0x00000200
+0x00000200 0x00000202 00:0000 2 j 0x00000233 f 0x00000202
+0x00000242 0x00000244 00:0000 2 j 0x00000255 f 0x00000244
 EOF
 RUN
