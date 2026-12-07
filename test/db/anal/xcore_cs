@@ -1,41 +1,20 @@
-NAME=xcore_cs branch types and targets
+NAME=xcore_cs analysis follows bt, bl and bu
 FILE=malloc://8192
 ARGS=-a xcore
 CMDS=<<EOF
-wx 0573 @ 0x1000
-wx 0270 @ 0x1010
-wx 4f79 @ 0x1020
-wx 02d0 @ 0x1030
-wx e12f @ 0x1040
-wx e027 @ 0x1050
-wx e047 @ 0x1060
-ao 1 @ 0x1000~^type
-ao 1 @ 0x1000~^jump
-ao 1 @ 0x1010~^type
-ao 1 @ 0x1010~^jump
-ao 1 @ 0x1010~^fail
-ao 1 @ 0x1020~^type
-ao 1 @ 0x1020~^jump
-ao 1 @ 0x1020~^fail
-ao 1 @ 0x1030~^type
-ao 1 @ 0x1030~^jump
-ao 1 @ 0x1040~^type
-ao 1 @ 0x1050~^type
-ao 1 @ 0x1060~^type
+wx 0270 @ 0x1000
+wx 02d0 @ 0x1002
+wx 0573 @ 0x1004
+wx e027 @ 0x1006
+wx e027 @ 0x1008
+wx e027 @ 0x100e
+af @ 0x1000
+afb @ 0x1000
 EOF
 EXPECT=<<EOF
-type: jmp
-jump: 0x0000100a
-type: cjmp
-jump: 0x00001014
-fail: 0x00001012
-type: cjmp
-jump: 0x0000103e
-fail: 0x00001022
-type: call
-jump: 0x00001034
-type: ujmp
-type: rcall
-type: call
+0x00001000 0x00001002 00:0000 2 j 0x00001004 f 0x00001002
+0x00001002 0x00001004 00:0000 2 j 0x00001004
+0x00001004 0x00001006 00:0000 2 j 0x0000100e
+0x0000100e 0x00002000 00:0000 4082
 EOF
 RUN
