@@ -9,6 +9,6 @@ ao 1 @ 0x1000~^type
 EOF
 EXPECT=<<EOF
 opcode: call r0
-type: ucall
+type: rcall
 EOF
 RUN
