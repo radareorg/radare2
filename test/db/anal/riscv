@@ -94,31 +94,17 @@ if (a0 <= 0) goto 0x14
 EOF
 RUN
 
-NAME=riscv.cs jalr, ret and c.jalr types and fail edges
-FILE=malloc://8192
+NAME=riscv.cs jalr, ret and c.jalr types
+FILE=malloc://32
 CMDS=<<EOF
 e asm.arch=riscv.cs
-wx e7000500 @ 0x1000
-wx 67800000 @ 0x1010
-wx 0295 @ 0x1020
-wx 0285 @ 0x1030
-wx 67800200 @ 0x1040
-wx 67000500 @ 0x1050
-ao 1 @ 0x1000~^type
-ao 1 @ 0x1000~^fail
-ao 1 @ 0x1010~^type
-ao 1 @ 0x1020~^type
-ao 1 @ 0x1020~^fail
-ao 1 @ 0x1030~^type
-ao 1 @ 0x1040~^type
-ao 1 @ 0x1050~^type
+wx e700050067800000029502856780020067000500
+ao 6~type:
 EOF
 EXPECT=<<EOF
 type: ucall
-fail: 0x00001004
 type: ret
 type: ucall
-fail: 0x00001022
 type: ujmp
 type: ret
 type: ujmp

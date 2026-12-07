@@ -210,7 +210,6 @@ static bool riscv_decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 				break;
 			case RISCV_INS_C_JALR:
 				op->type = R_ANAL_OP_TYPE_UCALL;
-				op->fail = op->addr + op->size;
 				break;
 			case RISCV_INS_C_JR:
 				op->type = R_ANAL_OP_TYPE_UJMP;
@@ -226,7 +225,6 @@ static bool riscv_decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 					op->type = (rs1 == 1 || rs1 == 5)? R_ANAL_OP_TYPE_RET: R_ANAL_OP_TYPE_UJMP;
 				} else {
 					op->type = R_ANAL_OP_TYPE_UCALL;
-					op->fail = op->addr + op->size;
 				}
 				break;
 			}
