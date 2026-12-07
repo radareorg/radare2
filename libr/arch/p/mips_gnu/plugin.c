@@ -1557,6 +1557,11 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			// eprintf ("%llx jalr\n", addr);
 			op->delay = 1;
 			insn.id = MIPS_INS_JALR;
+			if (rd == 0) {
+				// jalr $zero, rs discards the link, so it is a plain register jump
+				op->type = R_ANAL_OP_TYPE_RJMP;
+				break;
+			}
 			// calls return past the delay slot
 			op->fail = addr + 8;
 			if (rs == 25) {
