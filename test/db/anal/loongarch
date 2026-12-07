@@ -33,14 +33,21 @@ main 0x9f98 [CALL:--x] bl  -sym.imp.signal #
 EOF
 RUN
 
-NAME=loongarch ldptr.d negative offset esil
+NAME=loongarch ldptr.d emulation with a negative offset
 FILE=malloc://8192
 ARGS=-a loongarch -b 64
 CMDS=<<EOF
 wx 64f8ff26 @ 0x1000
-ao 1 @ 0x1000~^esil:
+wx 8877665544332211 @ 0x800
+aei
+ar pc=0x1000
+ar sp=0x808
+aes
+ar a0
+ar pc
 EOF
 EXPECT=<<EOF
-esil: sp,0xfffffffffffffff8,+,[8],a0,=
+0x1122334455667788
+0x00001004
 EOF
 RUN
