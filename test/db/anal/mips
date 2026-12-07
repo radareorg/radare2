@@ -1940,3 +1940,22 @@ EXPECT=<<EOF
 stackop: align
 EOF
 RUN
+
+NAME=mips.gnu jalr carries a fail edge past the delay slot
+FILE=malloc://8192
+ARGS=-e asm.arch=mips.gnu -e anal.arch=mips.gnu -e cfg.bigendian=true
+CMDS=<<EOF
+wx 0040f809 @ 0x1000
+wx 0320f809 @ 0x1010
+ao 1 @ 0x1000~^type:
+ao 1 @ 0x1000~^fail:
+ao 1 @ 0x1010~^type:
+ao 1 @ 0x1010~^fail:
+EOF
+EXPECT=<<EOF
+type: ucall
+fail: 0x00001008
+type: rcall
+fail: 0x00001018
+EOF
+RUN

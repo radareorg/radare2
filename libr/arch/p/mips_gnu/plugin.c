@@ -1557,6 +1557,8 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			// eprintf ("%llx jalr\n", addr);
 			op->delay = 1;
 			insn.id = MIPS_INS_JALR;
+			// calls return past the delay slot
+			op->fail = addr + 8;
 			if (rs == 25) {
 				op->type = R_ANAL_OP_TYPE_RCALL;
 				break;
