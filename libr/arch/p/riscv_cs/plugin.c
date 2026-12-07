@@ -210,10 +210,24 @@ static bool riscv_decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 				break;
 			case RISCV_INS_C_JALR:
 				op->type = R_ANAL_OP_TYPE_UCALL;
+				op->fail = op->addr + op->size;
 				break;
 			case RISCV_INS_C_JR:
 				op->type = R_ANAL_OP_TYPE_UJMP;
 				break;
+			case RISCV_INS_JALR: {
+				// capstone reports jalr, jr and ret all as JALR; the link
+				// register rd in the encoding decides what it really is
+				const ut32 word = r_read_ble32 (insn->bytes, R_ARCH_CONFIG_IS_BIG_ENDIAN (a->config));
+				const int rd = (word >> 7) & 0x1f;
+				if (rd == 0) {
+					op->type = R_ANAL_OP_TYPE_RET;
+				} else {
+					op->type = R_ANAL_OP_TYPE_UCALL;
+					op->fail = op->addr + op->size;
+				}
+				break;
+			}
 			case RISCV_INS_C_MV:
 				op->type = R_ANAL_OP_TYPE_MOV;
 				break;
