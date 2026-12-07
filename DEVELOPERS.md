@@ -166,6 +166,9 @@ will not apply to copy-paste external code that will not be touched.
 * Tabs are used for indentation. In a switch statement, the cases are indented
   at the switch level.
 
+* Omit `else` when the preceding branch always exits with `return`,
+  `continue`, `break`, or `goto`.
+
 * Switch-cases where local variables are needed should be refactored into
   separate functions instead of using braces. If braced scope syntax is used,
   put `break;` statements inside the scope.
