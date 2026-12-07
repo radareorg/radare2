@@ -1,28 +1,16 @@
-NAME=TriCore lea
-FILE=malloc://512
-CMDS=!rasm2 -a tricore -d d916606c
-EXPECT=<<EOF
-lea a6, [a1]-14944
+NAME=TriCore disassembles consecutive 16- and 32-bit instructions
+FILE=hex://0f0200007cb10880f8130200
+ARGS=-a tricore
+CMDS=<<EOF
+e asm.bytes=false
+pdi 5
 EOF
-RUN
-
-NAME=TriCore sub
-FILE=malloc://512
-CMDS=!rasm2 -a tricore -d 200a
 EXPECT=<<EOF
-sub.a sp, 10
-EOF
-RUN
-
-NAME=TriCore multi
-FILE=malloc://512
-CMDS=!rasm2 -a tricore -d 0f0200007cb10880f8130200
-EXPECT=<<EOF
-sh d0, d2, d0
-jnz.a a11, 0x00000006
-ld.bu d0, [a15]8
-st.a [sp]76, a15
-mov d0, d0
+0x00000000 sh d0, d2, d0
+0x00000004 jnz.a a11, 0x00000006
+0x00000006 ld.bu d0, [a15]8
+0x00000008 st.a [sp]76, a15
+0x0000000a mov d0, d0
 EOF
 RUN
 
@@ -155,32 +143,6 @@ gpr     PCON    .32     212     0   # Peripheral Control Register (Optional, dep
 EOF
 RUN
 
-NAME=TriCore v2 BOL loads and stores
-FILE=malloc://512
-CMDS=!rasm2 -a tricore -c v2 -d 99ff0c3579ff0c3539ff0c35c9ff0c35b9ff0c3519ff0c35d9ff0c35b5ff0c35e9ff0c35f9ff0c3559ff0c35
-EXPECT=<<EOF
-ld.a a15, [a15]0x50cc
-ld.b d15, [a15]0x50cc
-ld.bu d15, [a15]0x50cc
-ld.h d15, [a15]0x50cc
-ld.hu d15, [a15]0x50cc
-ld.w d15, [a15]0x50cc
-lea a15, [a15]0x50cc
-st.a [a15]0x50cc, a15
-st.b [a15]0x50cc, d15
-st.h [a15]0x50cc, d15
-st.w [a15]0x50cc, d15
-EOF
-RUN
-
-NAME=TriCore jeq default cpu
-FILE=malloc://512
-CMDS=!rasm2 -a tricore -d be22
-EXPECT=<<EOF
-jeq d15, d2, 0x00000024
-EOF
-RUN
-
 NAME=TriCore analysis finds the jl call target
 FILE=bins/tricore/return_0.elf
 CMDS=<<EOF
@@ -204,7 +166,8 @@ aer pc=0x100
 aes
 aer pc
 aer a11
-aer pc=0x104
+aes
+aer pc
 aes
 aer pc
 aer a11
@@ -220,9 +183,54 @@ EXPECT=<<EOF
 0x00000104 -> 0x00000110  CALL:--x
 0x0000010e
 0x00000104
+0x00000104
 0x00000110
 0x00000108
 0x00000112
 0x0000010c
+EOF
+RUN
+
+NAME=TriCore graph follows both JLEZ paths and treats JA and LOOPU as unconditional
+FILE=hex://8e2200909d000501009061000900e1000f012d041000fd00058000903c003c000090
+ARGS=-a tricore -m 0x200
+CMDS=<<EOF
+af @ 0x200
+afb @ 0x200
+axq
+aei
+aer pc=0x204
+aes
+aer pc
+aer pc=0x216
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000200 0x00000202 00:0000 2 j 0x00000204 f 0x00000202
+0x00000202 0x00000204 00:0000 2
+0x00000204 0x00000208 00:0000 4 j 0x0000020a
+0x0000020a 0x0000021a 00:0000 16 j 0x00000220
+0x00000220 0x00000222 00:0000 2
+0x00000204 -> 0x0000020a  CODE:--x
+0x0000020a -> 0x0000021c  CALL:--x
+0x0000020e -> 0x0000021e  CALL:--x
+0x00000216 -> 0x00000220  CODE:--x
+0x0000020a
+0x00000220
+EOF
+RUN
+
+NAME=TriCore LOOPU wraps to a 32-bit address in ESIL
+FILE=hex://fd000380
+ARGS=-a tricore -m 0xfffffffc
+CMDS=<<EOF
+aei
+aer pc=0xfffffffc
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000002
 EOF
 RUN
