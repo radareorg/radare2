@@ -2959,7 +2959,7 @@ static void __preline_flag(RDisasmState *ds, RFlagItem *fi) {
 	RCons *cons = ds->core->cons;
 	if (ds->show_color) {
 		bool hasColor = false;
-		RFlagItemMeta *fim = r_flag_get_meta (ds->core->flags, fi->id);
+		const RFlagItemMeta *fim = r_flag_get_meta (ds->core->flags, fi->id);
 		if (fim && fim->color) {
 			char *color = r_cons_pal_parse (cons, fim->color, NULL);
 			if (color) {

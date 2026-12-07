@@ -549,7 +549,7 @@ static void rprj_print_flag_script(RPrjCursor *cur, RFlagItem *fi) {
 		free (rn);
 		free (rw);
 	}
-	RFlagItemMeta *fim = r_flag_get_meta (cur->core->flags, fi->id);
+	const RFlagItemMeta *fim = r_flag_get_meta (cur->core->flags, fi->id);
 	if (!fim) {
 		return;
 	}
@@ -587,7 +587,7 @@ static bool rprj_flag_differs(RFlag *flags, RFlagItem *fi, ut64 addr, ut64 size,
 	if (strcmp (r_str_get (rawname), r_str_get (fe->rawname))) {
 		return true;
 	}
-	RFlagItemMeta *fim = r_flag_get_meta (flags, fi->id);
+	const RFlagItemMeta *fim = r_flag_get_meta (flags, fi->id);
 	return strcmp (r_str_get (fim? fim->type: NULL), r_str_get (fe->type))
 		|| strcmp (r_str_get (fim? fim->color: NULL), r_str_get (fe->color))
 		|| strcmp (r_str_get (fim? fim->comment: NULL), r_str_get (fe->comment))

@@ -2866,8 +2866,7 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 	RStrBuf *schars = r_strbuf_new ("");
 	ut64 fend = UT64_MAX;
 	int i, j, low, max, here, rows;
-	bool marks = false, setcolor = true, hascolor = false;
-	ut8 ch = 0;
+	bool marks = false, setcolor = true;
 	char *colors[10] = { NULL };
 	for (i = 0; i < 10; i++) {
 		colors[i] = r_cons_rainbow_get (core->cons, i, 10, false);
@@ -2965,7 +2964,7 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 			r_strbuf_append (sbytes, Color_RESET);
 		}
 		r_strbuf_append (sbytes, (col == 1)? " |": "  ");
-		bool hadflag = false;
+		bool hadflag = false, colored = false;
 		for (j = 0; j < nb_cols; j++) {
 			setcolor = true;
 			R_FREE (note[j]);
@@ -3008,8 +3007,8 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 			ut64 flagsize = 0;
 			ut64 flagaddr = 0;
 			bool found = false;
-			char *flagname = NULL;
-			ut64 at = addr + j;
+			const char *flagname = NULL;
+			const ut64 at = addr + j;
 			if (!list || RVecFlagItemPtr_empty (list)) {
 				// get flag fnear and check for size
 				RFlagItem *fnear = r_flag_get_at (core->flags, at, true);
@@ -3022,13 +3021,11 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 					if (found) {
 						flagaddr = fnear->addr;
 						if (fnear->addr == at) {
-							free (flagname);
 							flagname = fnear->name;
 						}
 						if (!curflag) {
 							curflag = fnear;
 						}
-						hascolor = false;
 					}
 				}
 			} else {
@@ -3041,8 +3038,7 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 					if (!flagaddr || fi_color) {
 						flagaddr = fi->addr;
 						if (fi->addr == at) {
-							free (flagname);
-							flagname = strdup (fi->name);
+							flagname = fi->name;
 						}
 						if (!fi_color) {
 							curflag = fi;
@@ -3050,7 +3046,6 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 					}
 				}
 				if (curflag) {
-					hascolor = false;
 					found = true;
 				}
 			}
@@ -3097,33 +3092,25 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 					setcolor = false;
 				}
 			}
-			R_FREE (flagname);
-			hascolor = false;
+			here = (i * nb_cols) + j;
+			const ut8 ch = here < core->blocksize? buf[here]: core->io->Oxff;
 			if (usecolor) {
-				if (!setcolor) {
-					const char *bytecolor = r_print_byte_color (core->print, addr + j, ch);
-					if (bytecolor) {
-						append_both (bytecolor);
-						hascolor = true;
-					}
-				} else if (!hascolor) {
-					hascolor = true;
-					const char *curcolor = curflag
-						? r_flag_item_set_color (core->flags, curflag, NULL)
-						: NULL;
-					if (curcolor) {
-						char *ansicolor = r_cons_pal_parse (core->cons, curcolor, NULL);
-						if (ansicolor) {
-							append_both (ansicolor);
-							free (ansicolor);
-						}
-					} else {
-						append_both (colors[color_idx]);
-					}
+				const char *flag_color = r_flag_color_at (core->flags, at);
+				char *flag_ansi = flag_color? r_cons_pal_parse (core->cons, flag_color, NULL): NULL;
+				const char *bytecolor = flag_ansi;
+				if (!bytecolor) {
+					const RFlagItemMeta *flag_meta = curflag? r_flag_get_meta (core->flags, curflag->id): NULL;
+					bytecolor = setcolor && (!flag_meta || !flag_meta->color)
+						? colors[color_idx]: r_print_byte_color (core->print, at, ch);
 				}
+				if (bytecolor) {
+					append_both (bytecolor);
+				} else if (colored) {
+					append_both (Color_RESET);
+				}
+				colored = bytecolor;
+				free (flag_ansi);
 			}
-			here = R_MIN ((i * nb_cols) + j, core->blocksize);
-			ch = buf[here];
 			if (core->print->ocur != -1) {
 				low = R_MIN (core->print->cur, core->print->ocur);
 				max = R_MAX (core->print->cur, core->print->ocur);
@@ -3147,24 +3134,22 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 			}
 			const char pch = IS_PRINTABLE (ch)? ch: '.';
 			r_strbuf_append_n (schars, &pch, 1);
-			if (core->print->cur_enabled && max == here) {
-				if (!html && usecolor) {
-					append_both (Color_RESET);
-				}
-				hascolor = false;
+			if (!html && usecolor && core->print->cur_enabled && max == here) {
+				append_both (Color_RESET);
+				colored = false;
 			}
 			if (j < (nb_cols - 1) && (j % 2) && !compact) {
 				r_strbuf_append_n (sbytes, " ", 1);
 			}
 			if (fend != UT64_MAX && fend == addr + j + 1) {
-				if (!html && usecolor) {
+				if (usecolor) {
 					append_both (Color_RESET);
+					colored = false;
 				}
 				fend = UT64_MAX;
-				hascolor = false;
 			}
 		}
-		if (!html && usecolor) {
+		if (usecolor) {
 			append_both (Color_RESET);
 		}
 		r_strbuf_append (sbytes, (col == 1)? "| ": (col == 2)? " |": "  ");

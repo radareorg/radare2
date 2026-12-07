@@ -27,7 +27,7 @@ static ut8 emit_str(RPrjCursor *cur, ut8 bit, const char *s) {
 static void rprj_flag_write_one(RPrjCursor *cur, RFlagItem *fi) {
 	R2ProjectAddr addr = rprj_mod_addr (cur, fi->addr);
 	const ut32 space_idx = fi->space? fi->space->privtag: UT32_MAX;
-	RFlagItemMeta *fim = r_flag_get_meta (cur->core->flags, fi->id);
+	const RFlagItemMeta *fim = r_flag_get_meta (cur->core->flags, fi->id);
 	const char *rn = (fi->realname && fi->realname != fi->name
 			&& strcmp (fi->realname, fi->name))? fi->realname: NULL;
 	const char *rw = (R_STR_ISNOTEMPTY (fi->rawname)
