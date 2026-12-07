@@ -7281,7 +7281,22 @@ static int cmd_af(RCore *core, const char *input) {
 				  if (R_STR_ISNOTEMPTY (dbpath) && r_file_exists (dbpath)) {
 					  Sdb *db = sdb_new (0, dbpath, 0);
 					  if (db) {
-						  sdb_merge (core->anal->sdb_cc, db);
+						  bool valid = true;
+						  SdbList *l = sdb_foreach_list (db, false);
+						  SdbListIter *it;
+						  SdbKv *kv;
+						  ls_foreach (l, it, kv) {
+							  if (!strcmp (sdbkv_value (kv), "cc") && !r_anal_cc_name_valid (sdbkv_key (kv))) {
+								  valid = false;
+								  break;
+							  }
+						  }
+						  ls_free (l);
+						  if (valid) {
+							  sdb_merge (core->anal->sdb_cc, db);
+						  } else {
+							  R_LOG_ERROR ("afco: Invalid calling convention name in %s", dbpath);
+						  }
 						  sdb_close (db);
 						  sdb_free (db);
 					  }
