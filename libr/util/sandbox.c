@@ -24,10 +24,10 @@
 
 static R_TH_LOCAL bool G_enabled = false;
 static R_TH_LOCAL bool G_disabled = false;
-static R_TH_LOCAL int G_graintype = R_SANDBOX_GRAIN_ALL;
+static R_TH_LOCAL ut32 G_graintype = R_SANDBOX_GRAIN_ALL;
 
 typedef struct {
-	int grain;
+	ut32 grain;
 	const char *path;
 } RSandboxScope;
 
@@ -86,14 +86,14 @@ static bool sandbox_scope_set(RSandboxScope *scope) {
 
 #define R_SANDBOX_GUARD(x,y) if (!r_sandbox_check (x)) { return (y); }
 
-R_API void *r_sandbox_run(int grain, RSandboxCallback callback, void *user) {
+R_API void *r_sandbox_run(ut32 grain, RSandboxCallback callback, void *user) {
 	return r_sandbox_run_path (grain, NULL, callback, user);
 }
 
-R_API void *r_sandbox_run_path(int grain, const char *path, RSandboxCallback callback, void *user) {
+R_API void *r_sandbox_run_path(ut32 grain, const char *path, RSandboxCallback callback, void *user) {
 	R_RETURN_VAL_IF_FAIL (callback, NULL);
 	RSandboxScope *previous = sandbox_scope_current ();
-	int allowed = previous? previous->grain: G_enabled? G_graintype: R_SANDBOX_GRAIN_ALL;
+	ut32 allowed = previous? previous->grain: G_enabled? G_graintype: R_SANDBOX_GRAIN_ALL;
 	RSandboxScope scope = {
 		.grain = grain & allowed,
 		.path = previous? previous->path: G_enabled? NULL: path
@@ -286,21 +286,21 @@ R_API bool r_sandbox_disable(bool e) {
 	return G_enabled;
 }
 
-R_API int r_sandbox_grain(int mask) {
+R_API ut32 r_sandbox_grain(ut32 mask) {
 	RSandboxScope *scope = sandbox_scope_current ();
 	if (scope) {
 		return scope->grain;
 	}
-	int old_grain = G_graintype;
-	G_graintype = (mask & R_SANDBOX_GRAIN_ALL);
+	ut32 old_grain = G_graintype;
+	G_graintype = mask;
 	return old_grain;
 }
 
-R_API bool r_sandbox_grain_parse(const char *R_NONNULL expr, int *R_NONNULL mask) {
+R_API bool r_sandbox_grain_parse(const char *R_NONNULL expr, ut32 *R_NONNULL mask) {
 	R_RETURN_VAL_IF_FAIL (expr && mask, false);
 	static const struct {
 		const char *name;
-		int mask;
+		ut32 mask;
 	} grains[] = {
 		{ "all", R_SANDBOX_GRAIN_ALL },
 		{ "none", R_SANDBOX_GRAIN_NONE },
@@ -315,7 +315,7 @@ R_API bool r_sandbox_grain_parse(const char *R_NONNULL expr, int *R_NONNULL mask
 		{ "script", R_SANDBOX_GRAIN_SCRIPT }
 	};
 	expr = r_str_trim_head_ro (expr);
-	int result = *expr == '!'? R_SANDBOX_GRAIN_ALL: R_SANDBOX_GRAIN_NONE;
+	ut32 result = *expr == '!'? R_SANDBOX_GRAIN_ALL: R_SANDBOX_GRAIN_NONE;
 	for (;;) {
 		bool remove = *expr == '!';
 		if (remove) {
@@ -351,7 +351,7 @@ R_API bool r_sandbox_grain_parse(const char *R_NONNULL expr, int *R_NONNULL mask
 	return true;
 }
 
-R_API bool r_sandbox_check(int mask) {
+R_API bool r_sandbox_check(ut32 mask) {
 	RSandboxScope *scope = sandbox_scope_current ();
 	if (scope) {
 		return (scope->grain & mask) != 0;
@@ -359,7 +359,7 @@ R_API bool r_sandbox_check(int mask) {
 	return !G_enabled || (G_graintype & mask) != 0;
 }
 
-R_API bool r_sandbox_policy(int *R_NONNULL grain) {
+R_API bool r_sandbox_policy(ut32 *R_NONNULL grain) {
 	R_RETURN_VAL_IF_FAIL (grain, false);
 	RSandboxScope *scope = sandbox_scope_current ();
 	*grain = scope? scope->grain: G_enabled? G_graintype: R_SANDBOX_GRAIN_ALL;

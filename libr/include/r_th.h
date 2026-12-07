@@ -185,7 +185,7 @@ typedef struct r_th_t {
 	ut32 delay;    // delay the startup of the thread for at least N seconds
 	int ready;     // thread is properly setup
 	bool sandboxed; // the creator was sandboxed
-	int grain;     // sandbox permissions of the creator
+	ut32 grain;     // sandbox permissions of the creator
 } RThread;
 
 typedef struct r_th_pool_t {

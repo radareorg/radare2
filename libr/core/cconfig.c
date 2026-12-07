@@ -1721,16 +1721,16 @@ static bool cb_cfgsanbox_grain(void *user, void *data) {
 		r_cons_cmd_help (core->cons, help_msg_grain);
 		return false;
 	}
-	int gt;
-	if (!r_sandbox_grain_parse (node->value, &gt)) {
+	ut32 grain;
+	if (!r_sandbox_grain_parse (node->value, &grain)) {
 		R_LOG_ERROR ("Invalid sandbox grain expression '%s'", node->value);
 		return false;
 	}
 	if (!strcmp (node->name, "http.sandbox.grain")) {
 		return true;
 	}
-	int old_grain = r_sandbox_grain (gt);
-	if (r_sandbox_enable (false) && (gt & old_grain) != gt) {
+	ut32 old_grain = r_sandbox_grain (grain);
+	if (r_sandbox_enable (false) && (grain & old_grain) != grain) {
 		r_sandbox_grain (old_grain);
 		R_LOG_ERROR ("Cannot increase sandbox permissions");
 		return false;

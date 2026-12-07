@@ -359,7 +359,7 @@ bool test_endian_roundtrip(void) {
 bool test_sandbox_grain_parse(void) {
 	const struct {
 		const char *expression;
-		int mask;
+		ut32 mask;
 	} cases[] = {
 		{ "all", R_SANDBOX_GRAIN_ALL },
 		{ "none", R_SANDBOX_GRAIN_NONE },
@@ -398,7 +398,7 @@ bool test_sandbox_grain_parse(void) {
 	};
 	size_t i;
 	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
-		int mask = 0x12345678;
+		ut32 mask = 0x12345678;
 		mu_assert_true (r_sandbox_grain_parse (cases[i].expression, &mask), cases[i].expression);
 		mu_assert_eq (mask, cases[i].mask, cases[i].expression);
 	}
@@ -414,7 +414,7 @@ bool test_sandbox_grain_parse_invalid(void) {
 	};
 	size_t i;
 	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
-		int mask = 0x12345678;
+		ut32 mask = 0x12345678;
 		mu_assert_false (r_sandbox_grain_parse (cases[i], &mask), cases[i]);
 		mu_assert_eq (mask, 0x12345678, "invalid expression preserves output mask");
 	}
@@ -607,7 +607,7 @@ bool test_sys_executable_path(void) {
 
 bool test_sandbox_hidden_path(void) {
 	bool was_enabled = r_sandbox_enable (false);
-	int old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_FILES);
+	ut32 old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_FILES);
 	r_sandbox_enable (true);
 
 	mu_assert_false (r_sandbox_check_path (".gitignore"), "hidden file should require hidden grain");
@@ -643,7 +643,7 @@ bool test_sandbox_symlink_path(void) {
 	mu_assert_eq (symlink ("/etc", "sbx_real/inner"), 0, "cannot create nested symlink");
 
 	bool was_enabled = r_sandbox_enable (false);
-	int old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_FILES);
+	ut32 old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_FILES);
 	r_sandbox_enable (true);
 	const bool real_dir = r_sandbox_check_path ("sbx_real");
 	const bool real_file = r_sandbox_check_path ("sbx_real/file");

@@ -193,6 +193,7 @@ typedef struct {
 	bool sandboxed;
 	bool exec;
 	bool disk;
+	ut32 grain;
 } SandboxProbe;
 
 static RThreadFunctionRet test_thread_sandbox_function(RThread *th) {
@@ -200,7 +201,7 @@ static RThreadFunctionRet test_thread_sandbox_function(RThread *th) {
 	// a sandboxed thread must not be able to drop or widen its policy
 	r_sandbox_disable (true);
 	r_sandbox_grain (R_SANDBOX_GRAIN_ALL);
-	probe->sandboxed = r_sandbox_enable (false);
+	probe->sandboxed = r_sandbox_policy (&probe->grain);
 	probe->exec = r_sandbox_check (R_SANDBOX_GRAIN_EXEC);
 	probe->disk = r_sandbox_check (R_SANDBOX_GRAIN_DISK);
 	return R_TH_STOP;
@@ -235,7 +236,12 @@ bool test_thread_sandbox(void) {
 	mu_assert_false (probe.exec || probe.disk, "Thread of a creator without permissions has none");
 
 	memset (&probe, 0, sizeof (probe));
-	int old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_DISK);
+	mu_assert_notnull (r_sandbox_run (R_SANDBOX_GRAIN_ALL, test_thread_sandbox_spawn, &probe), "Thread creation failed");
+	mu_assert_true (probe.sandboxed, "Thread inherits a sandbox scope with all permissions");
+	mu_assert_eq (probe.grain, R_SANDBOX_GRAIN_ALL, "Thread inherits the full 32-bit mask");
+
+	memset (&probe, 0, sizeof (probe));
+	ut32 old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_DISK);
 	r_sandbox_enable (true);
 	void *spawned = test_thread_sandbox_spawn (&probe);
 	r_sandbox_grain (old_grain);

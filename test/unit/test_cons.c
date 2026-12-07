@@ -1102,7 +1102,7 @@ bool test_cons_less_write_sandbox(void) {
 	mu_assert ("create sandbox output fixture", fd >= 0);
 	close (fd);
 	mu_assert_true (r_file_dump (path, (const ut8 *)"untouched", -1, false), "initialize sandbox output");
-	const int grains[] = { R_SANDBOX_GRAIN_NONE, R_SANDBOX_GRAIN_DISK, R_SANDBOX_GRAIN_ALL };
+	const ut32 grains[] = { R_SANDBOX_GRAIN_NONE, R_SANDBOX_GRAIN_DISK, R_SANDBOX_GRAIN_ALL };
 	size_t i;
 	for (i = 0; i < R_ARRAY_SIZE (grains); i++) {
 		RCons *cons = cons_less_test_new ();
