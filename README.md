@@ -178,3 +178,7 @@ Mount in userland several filesystems like NTFS, FAT, HFS+, EXT, APFS, BeosFS, B
 * [![Fedora 42](https://repology.org/badge/version-for-repo/fedora_42/radare2.svg)](https://repology.org/project/radare2/versions) [![Fedora 41](https://repology.org/badge/version-for-repo/fedora_41/radare2.svg)](https://repology.org/project/radare2/versions)
 * [![Homebrew package](https://repology.org/badge/version-for-repo/homebrew/radare2.svg)](https://repology.org/project/radare2/versions) [![MacPorts package](https://repology.org/badge/version-for-repo/macports/radare2.svg)](https://repology.org/project/radare2/versions)
 * [![Haiku Ports](https://repology.org/badge/version-for-repo/haikuports_master/radare2.svg)](https://repology.org/project/radare2/versions) [![Void Linux](https://repology.org/badge/version-for-repo/void_x86_64/radare2.svg)](https://repology.org/project/radare2/versions)
+
+## Related MCP resources
+
+- [Shodan InternetDB IP Intel MCP](https://mcpstamp.com/free-servers/shodan-internetdb-ip-intel-mcp/) exposes open ports, hostnames, CPEs, and CVE tags for any IP address with no API key required.
