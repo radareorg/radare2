@@ -46,9 +46,7 @@ ao 1 @ 0x1000~^type:
 ao 1 @ 0x1000~^jump:
 ao 1 @ 0x1002~^type:
 ao 1 @ 0x1002~^jump:
-ao 1 @ 0x1002~^fail:
 ao 1 @ 0x1005~^type:
-ao 1 @ 0x1005~^fail:
 ao 1 @ 0x1007~^type:
 ao 1 @ 0x1009~^type:
 ao 1 @ 0x100a~^type:
@@ -56,9 +54,7 @@ ao 1 @ 0x100a~^jump:
 ao 1 @ 0x100a~^fail:
 ao 1 @ 0x100c~^type:
 ao 1 @ 0x100c~^jump:
-ao 1 @ 0x100c~^fail:
 ao 1 @ 0x100e~^type:
-ao 1 @ 0x100e~^fail:
 ao 1 @ 0x1011~^type:
 ao 1 @ 0x1011~^jump:
 EOF
@@ -67,9 +63,7 @@ type: jmp
 jump: 0x00001007
 type: call
 jump: 0x00004417
-fail: 0x00001005
 type: ucall
-fail: 0x00001007
 type: ujmp
 type: ret
 type: cjmp
@@ -77,9 +71,7 @@ jump: 0x0000100a
 fail: 0x0000100c
 type: call
 jump: 0x00001010
-fail: 0x0000100e
 type: ucall
-fail: 0x00001011
 type: jmp
 jump: 0x00001012
 EOF

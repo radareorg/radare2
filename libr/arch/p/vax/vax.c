@@ -102,7 +102,6 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		if (len > 1) {
 			op->jump = op->addr + op->size + (st8)buf[1];
 		}
-		op->fail = op->addr + op->size;
 		break;
 	case 0x11: // brb: unconditional byte branch
 		op->type = R_ANAL_OP_TYPE_JMP;
@@ -112,7 +111,6 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	case 0x16: // jsb: call through an address operand, no static target
 		op->type = R_ANAL_OP_TYPE_UCALL;
-		op->fail = op->addr + op->size;
 		break;
 	case 0x17: // jmp: unconditional jump through an address operand
 		op->type = R_ANAL_OP_TYPE_UJMP;
@@ -153,7 +151,6 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		if (len > 2) {
 			op->jump = op->addr + op->size + (st16)(buf[1] | (buf[2] << 8));
 		}
-		op->fail = op->addr + op->size;
 		break;
 	case 0x31: // brw: unconditional branch, word displacement at buf[1]
 		op->type = R_ANAL_OP_TYPE_JMP;
@@ -163,7 +160,6 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	case 0xfa: // callg: call through a descriptor address operand, no static target
 		op->type = R_ANAL_OP_TYPE_UCALL;
-		op->fail = op->addr + op->size;
 		break;
 	case 0xe9: // blbc: signed byte displacement in the last instruction byte
 		op->type = R_ANAL_OP_TYPE_CJMP;
