@@ -698,70 +698,94 @@ static int anal_pic_midrange_op(RArchSession *as, RAnalOp *op, ut64 addr, const 
 
 #define PIC18_PC_MASK 0x1ffffe
 
-static void pic18_cond_branch(RAnalOp *op, ut64 addr, const ut8 *buf, char *flag) {
-	op->type = R_ANAL_OP_TYPE_CJMP;
-	op->jump = addr + 2 + 2 * (r_read_le16 (buf) & 0xff);
-	op->fail = addr + op->size;
-	op->cycles = 2;
-	r_strbuf_setf (&op->esil, "%s,?,{,0x%" PFMT64x ",pc,=,}", flag, op->jump);
+static inline ut64 pic18_relative_target(ut64 addr, ut16 word, st32 sign_bit) {
+	const st32 offset = ((word & (2 * sign_bit - 1)) ^ sign_bit) - sign_bit;
+	return (addr + 2 + 2 * offset) & PIC18_PC_MASK;
 }
 
-static int anal_pic_pic18_op(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len) {
-	//TODO code should be refactored and broken into smaller chunks!!
-	//TODO complete the esil emitter
+static inline bool pic18_two_word(ut16 word) {
+	return (word >> 12) == 0xc || (word >> 9) == 0x76
+		|| (word >> 8) == 0xef || (word >> 6) == 0x3b8;
+}
+
+static void pic18_cond_branch(RAnalOp *op, ut64 addr, ut16 word) {
+	static const char *const flags[] = { "z", "z,!", "c", "c,!", "ov", "ov,!", "n", "n,!" };
+	static const int conditions[] = {
+		R_ANAL_CONDTYPE_EQ, R_ANAL_CONDTYPE_NE, R_ANAL_CONDTYPE_HS, R_ANAL_CONDTYPE_LO,
+		R_ANAL_CONDTYPE_VS, R_ANAL_CONDTYPE_VC, R_ANAL_CONDTYPE_MI, R_ANAL_CONDTYPE_PL,
+	};
+	const ut8 cond = (word >> 8) & 7;
+	op->type = R_ANAL_OP_TYPE_CJMP;
+	op->cond = conditions[cond];
+	op->jump = pic18_relative_target (addr, word, 0x80);
+	op->fail = (addr + 2) & PIC18_PC_MASK;
+	op->cycles = 2;
+	r_strbuf_setf (&op->esil, "%s,?{,0x%"PFMT64x",pc,:=,}{,0x%"PFMT64x",pc,:=,}",
+		flags[cond], op->jump, op->fail);
+}
+
+static void pic18_skip(RAnalOp *op, ut64 addr, const ut8 *buf, int len) {
+	op->type = R_ANAL_OP_TYPE_CJMP;
+	if (len >= 4) {
+		const bool wide = pic18_two_word (r_read_at_le16 (buf, 2)) && (len < 6 || (buf[5] >> 4) == 0xf);
+		op->jump = (addr + (wide? 6: 4)) & PIC18_PC_MASK;
+		op->fail = (addr + 2) & PIC18_PC_MASK;
+	}
+}
+
+static int anal_pic_pic18_op(RAnalOp *op, ut64 addr, const ut8 *buf, int len) {
 	if (len < 2) {
 		op->size = len;
-		goto beach; //pancake style :P
+		goto beach;
 	}
 	op->size = 2;
-	ut16 b = r_read_le16 (buf);
-	ut32 dword_instr = (len >= 4)? r_read_le32 (buf): 0;
-	switch (b >> 9) {
-	case 0x76: //call
-		if (len < 4) {
-			goto beach;
-		}
-		if (dword_instr >> 28 != 0xf) {
+	const ut16 b = r_read_le16 (buf);
+	if (pic18_two_word (b)) {
+		if (len < 4 || (buf[3] >> 4) != 0xf) {
 			goto beach;
 		}
 		op->size = 4;
-		op->type = R_ANAL_OP_TYPE_CALL;
-		return op->size;
-	};
-	switch (b >> 11) { //NEX_T
-	case 0x1b: { // rcall
-		const st32 offset = ((b & 0x7ff) ^ 0x400) - 0x400;
-		op->type = R_ANAL_OP_TYPE_CALL;
-		op->cycles = 2;
-		op->jump = (addr + 2 + 2 * offset) & PIC18_PC_MASK;
+		if ((b >> 12) == 0xc) { // movff
+			op->type = R_ANAL_OP_TYPE_MOV;
+		} else if ((b >> 6) == 0x3b8) { // lfsr
+			op->type = R_ANAL_OP_TYPE_LOAD;
+		} else { // call or goto
+			op->jump = 2 * (((r_read_at_le16 (buf, 2) & 0xfff) << 8) | (b & 0xff));
+			op->cycles = 2;
+			if ((b >> 8) == 0xef) {
+				op->type = R_ANAL_OP_TYPE_JMP;
+				r_strbuf_setf (&op->esil, "0x%"PFMT64x",pc,:=", op->jump);
+			} else {
+				op->type = R_ANAL_OP_TYPE_CALL;
+			}
+		}
 		return op->size;
 	}
-	case 0x1a: //bra
+	switch (b >> 11) {
+	case 0x1b: // rcall
+		op->type = R_ANAL_OP_TYPE_CALL;
+		op->cycles = 2;
+		op->jump = pic18_relative_target (addr, b, 0x400);
+		return op->size;
+	case 0x1a: // bra
 		op->type = R_ANAL_OP_TYPE_JMP;
 		op->cycles = 2;
-		op->jump = addr + 2 + 2 * (b & 0x7ff);
-		r_strbuf_setf (&op->esil, "0x%" PFMT64x ",pc,=", op->jump);
+		op->jump = pic18_relative_target (addr, b, 0x400);
+		r_strbuf_setf (&op->esil, "0x%"PFMT64x",pc,:=", op->jump);
+		return op->size;
+	case 0x1c: // bz, bnz, bc, bnc, bov, bnov, bn, bnn
+		pic18_cond_branch (op, addr, b);
 		return op->size;
 	}
-	switch (b >> 12) { //NOP,movff,BAF_T
+	switch (b >> 12) { // NOP, BAF_T
 	case 0xf: //nop
 		op->type = R_ANAL_OP_TYPE_NOP;
 		op->cycles = 1;
 		r_strbuf_set (&op->esil, ",");
 		return op->size;
-	case 0xc: //movff
-		if (len < 4) {
-			goto beach;
-		}
-		if (dword_instr >> 28 != 0xf) {
-			goto beach;
-		}
-		op->size = 4;
-		op->type = R_ANAL_OP_TYPE_MOV;
-		return op->size;
 	case 0xb: //btfsc
 	case 0xa: //btfss
-		op->type = R_ANAL_OP_TYPE_CJMP;
+		pic18_skip (op, addr, buf, len);
 		return op->size;
 	case 0x9: //bcf
 	case 0x8: //bsf
@@ -770,44 +794,7 @@ static int anal_pic_pic18_op(RArchSession *as, RAnalOp *op, ut64 addr, const ut8
 		return op->size;
 	};
 
-	switch (b >> 8) { //GOTO_T,N_T,K_T
-	case 0xe0: //bz
-		pic18_cond_branch (op, addr, buf, "z");
-		return op->size;
-	case 0xe1: //bnz
-		pic18_cond_branch (op, addr, buf, "z,!");
-		return op->size;
-	case 0xe3: //bnc
-		pic18_cond_branch (op, addr, buf, "c,!");
-		return op->size;
-	case 0xe4: //bov
-		pic18_cond_branch (op, addr, buf, "ov");
-		return op->size;
-	case 0xe5: //bnov
-		pic18_cond_branch (op, addr, buf, "ov,!");
-		return op->size;
-	case 0xe6: //bn
-		pic18_cond_branch (op, addr, buf, "n");
-		return op->size;
-	case 0xe7: //bnn
-		pic18_cond_branch (op, addr, buf, "n,!");
-		return op->size;
-	case 0xe2: //bc
-		pic18_cond_branch (op, addr, buf, "c");
-		return op->size;
-	case 0xef: //goto
-		if (len < 4) {
-			goto beach;
-		}
-		if (dword_instr >> 28 != 0xf) {
-			goto beach;
-		}
-		op->size = 4;
-		op->cycles = 2;
-		op->jump = ((dword_instr & 0xff) | ((dword_instr & 0xfff0000) >> 8)) * 2;
-		r_strbuf_setf (&op->esil, "0x%" PFMT64x ",pc,=", op->jump);
-		op->type = R_ANAL_OP_TYPE_JMP;
-		return op->size;
+	switch (b >> 8) { // K_T
 	case 0xf: //addlw
 		op->type = R_ANAL_OP_TYPE_ADD;
 		op->cycles = 1;
@@ -852,32 +839,22 @@ static int anal_pic_pic18_op(RArchSession *as, RAnalOp *op, ut64 addr, const ut8
 		return op->size;
 	};
 
-	switch (b >> 6) { //LFSR
-	case 0x3b8:       //lfsr
-		if (len < 4) {
-			goto beach;
-		}
-		if (dword_instr >> 28 != 0xf) {
-			goto beach;
-		}
-		op->size = 4;
-		op->type = R_ANAL_OP_TYPE_LOAD;
-		return op->size;
-	};
 	switch (b >> 10) { //DAF_T
 	case 0x17: //subwf
 	case 0x16: //subwfb
 	case 0x15: //subfwb
-	case 0x13: //dcfsnz
-	case 0xb: //decfsz
 	case 0x1: //decf
 		op->type = R_ANAL_OP_TYPE_SUB;
+		return op->size;
+	case 0x13: // dcfsnz
+	case 0xb: // decfsz
+	case 0x12: // infsnz
+	case 0xf: // incfsz
+		pic18_skip (op, addr, buf, len);
 		return op->size;
 	case 0x14: //movf
 		op->type = R_ANAL_OP_TYPE_MOV;
 		return op->size;
-	case 0x12: //infsnz
-	case 0xf: //incfsz
 	case 0xa: //incf
 	case 0x8: //addwfc
 		op->type = R_ANAL_OP_TYPE_ADD;
@@ -920,12 +897,10 @@ static int anal_pic_pic18_op(RArchSession *as, RAnalOp *op, ut64 addr, const ut8
 		op->type = R_ANAL_OP_TYPE_UNK;
 		return op->size;
 	case 0x33: //tstfsz
-		op->type = R_ANAL_OP_TYPE_CJMP;
-		return op->size;
 	case 0x32: //cpfsgt
 	case 0x31: //cpfseq
 	case 0x30: //cpfslt
-		op->type = R_ANAL_OP_TYPE_CMP;
+		pic18_skip (op, addr, buf, len);
 		return op->size;
 	case 0x1: //mulwf
 		op->type = R_ANAL_OP_TYPE_MUL;
@@ -1161,7 +1136,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->size = opsz;
 	}
 	if (cpu && !r_str_casecmp (cpu, "pic18")) {
-		op->size = anal_pic_pic18_op (as, op, op->addr, op->bytes, op->size);
+		op->size = anal_pic_pic18_op (op, op->addr, buf, len);
 	} else {
 		op->size = anal_pic_midrange_op (as, op, op->addr, op->bytes, op->size);
 	}
@@ -1186,6 +1161,10 @@ static char *getregs(RArchSession *as) {
 }
 
 static int info(RArchSession *as, ut32 q) {
+	const char *cpu = as->config->cpu;
+	if (q == R_ARCH_INFO_MAXOP_SIZE && cpu && !r_str_casecmp (cpu, "pic18")) {
+		return 4;
+	}
 	return 2;
 }
 
