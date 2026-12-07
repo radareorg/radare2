@@ -99,17 +99,14 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		case XCORE_INS_ECALLF:
 		case XCORE_INS_ECALLT:
 			op->type = R_ANAL_OP_TYPE_CALL;
-			op->fail = addr + insn->size;
 			break;
 		case XCORE_INS_BL:
 			op->type = R_ANAL_OP_TYPE_CALL;
 			op->jump = addr + insn->size * INSOP(0).imm;
-			op->fail = addr + insn->size;
 			break;
 		case XCORE_INS_BLA:
 		case XCORE_INS_BLAT:
 			op->type = R_ANAL_OP_TYPE_UCALL;
-			op->fail = addr + insn->size;
 			break;
 		case XCORE_INS_BT:
 		case XCORE_INS_BF:

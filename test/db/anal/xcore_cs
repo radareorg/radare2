@@ -19,12 +19,9 @@ ao 1 @ 0x1020~^jump
 ao 1 @ 0x1020~^fail
 ao 1 @ 0x1030~^type
 ao 1 @ 0x1030~^jump
-ao 1 @ 0x1030~^fail
 ao 1 @ 0x1040~^type
 ao 1 @ 0x1050~^type
-ao 1 @ 0x1050~^fail
 ao 1 @ 0x1060~^type
-ao 1 @ 0x1060~^fail
 EOF
 EXPECT=<<EOF
 type: jmp
@@ -37,11 +34,8 @@ jump: 0x0000103e
 fail: 0x00001022
 type: call
 jump: 0x00001034
-fail: 0x00001032
 type: ujmp
 type: ucall
-fail: 0x00001052
 type: call
-fail: 0x00001062
 EOF
 RUN
