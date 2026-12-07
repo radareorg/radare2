@@ -150,24 +150,23 @@ done
 EOF
 RUN
 
-NAME=skip instructions are conditional jumps
+NAME=chip8 analysis follows the skip instructions
 FILE=malloc://1024
 CMDS=<<EOF
 e asm.arch=chip8
-s 0x200
-wx 3a00
-ao~^type:
-wx 4a00 @ 0x200
-ao~^type:
-wx 5ab0 @ 0x200
-ao~^type:
-wx 9ab0 @ 0x200
-ao~^type:
+wx 3a00 @ 0x200
+wx 6101 @ 0x202
+wx 4a00 @ 0x204
+wx 6102 @ 0x206
+wx 00ee @ 0x208
+af @ 0x200
+afb @ 0x200
 EOF
 EXPECT=<<EOF
-type: cjmp
-type: cjmp
-type: cjmp
-type: cjmp
+0x00000200 0x00000202 00:0000 2 j 0x00000204 f 0x00000202
+0x00000202 0x00000204 00:0000 2 j 0x00000204
+0x00000204 0x00000206 00:0000 2 j 0x00000208 f 0x00000206
+0x00000206 0x00000208 00:0000 2 j 0x00000208
+0x00000208 0x0000020a 00:0000 2
 EOF
 RUN
