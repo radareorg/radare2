@@ -357,10 +357,20 @@ static bool decode_sm110(RAnalOp *op, RArchDecodeMask mask) {
 		}
 		break;
 	case 0x43:
+	case 0x44:
+		// 0x43 is the absolute form and 0x44 the relative one. Byte 1 is 0x79 for a direct
+		// target and 0x73 for a register target (nvdisasm CALL.ABS.NOINC and CALL.REL.NOINC).
 		mnemonic = "call";
-		op->type = R_ANAL_OP_TYPE_RCALL;
+		op->type = buf[1] == 0x73? R_ANAL_OP_TYPE_RCALL: R_ANAL_OP_TYPE_CALL;
 		if (disasm) {
-			op->mnemonic = r_str_newf ("call r%u", buf[3]);
+			op->mnemonic = buf[1] == 0x73? r_str_newf ("call r%u", buf[3]): strdup ("call");
+		}
+		break;
+	case 0x50:
+		mnemonic = "ret";
+		op->type = R_ANAL_OP_TYPE_RET;
+		if (disasm) {
+			op->mnemonic = strdup (mnemonic);
 		}
 		break;
 	case 0x47:
