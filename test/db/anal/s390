@@ -301,3 +301,52 @@ r0,r1,r2,r3,r4,r5,r14,f0,f1,f2,f3,f4,f5,f6,f7
 r6,r7,r8,r9,r10,r11,r12,r13,r15,f8,f9,f10,f11,f12,f13,f14,f15
 EOF
 RUN
+
+NAME=s390 brcl/jg/brasl branch and call analysis
+FILE=malloc://8192
+ARGS=-e anal.arch=s390 -e asm.bits=64
+CMDS=<<EOF
+wx c00400000010 @ 0x1000
+wx c0f400000010 @ 0x1010
+wx c04500000010 @ 0x1020
+wx 0d12 @ 0x1030
+ao 1 @ 0x1000~^type
+ao 1 @ 0x1000~^jump
+ao 1 @ 0x1000~^fail
+ao 1 @ 0x1010~^type
+ao 1 @ 0x1010~^jump
+ao 1 @ 0x1020~^type
+ao 1 @ 0x1020~^fail
+ao 1 @ 0x1030~^type
+ao 1 @ 0x1030~^fail
+
+NAME=s390 brcl/jg/brasl branch and call analysis
+FILE=malloc://8192
+ARGS=-e anal.arch=s390 -e asm.bits=64
+CMDS=<<EOF
+wx c00400000010 @ 0x1000
+wx c0f400000010 @ 0x1010
+wx c04500000010 @ 0x1020
+wx 0d12 @ 0x1030
+ao 1 @ 0x1000~^type
+ao 1 @ 0x1000~^jump
+ao 1 @ 0x1000~^fail
+ao 1 @ 0x1010~^type
+ao 1 @ 0x1010~^jump
+ao 1 @ 0x1020~^type
+ao 1 @ 0x1020~^fail
+ao 1 @ 0x1030~^type
+ao 1 @ 0x1030~^fail
+EOF
+EXPECT=<<EOF
+type: cjmp
+jump: 0x00001020
+fail: 0x00001006
+type: jmp
+jump: 0x00001030
+type: call
+fail: 0x00001026
+type: rcall
+fail: 0x00001032
+EOF
+RUN
