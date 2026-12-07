@@ -1,11 +1,11 @@
 # DOES — patterns radare2 reviewers ask for
 
 These rules come from about 5,100 human inline review comments on
-radareorg/radare2 pull requests (Dec 2020 to Nov 2026). Rules inside each
-section are ordered roughly by how often reviewers asked for them, and the
-`#NNNNN` numbers are PRs where the comment appears. For the inverse rules see
-[DONT.md](DONT.md). For the baseline rules see `AGENTS.md`, `DEVELOPERS.md`
-and `doc/indent-example.c`.
+radareorg/radare2 pull requests (Dec 2020 to Nov 2026), with later review
+follow-ups. Rules inside each section are ordered roughly by how often
+reviewers asked for them. The `#NNNNN` numbers point to related PRs. For the
+inverse rules see [DONT.md](DONT.md). For the baseline rules see `AGENTS.md`,
+`DEVELOPERS.md` and `doc/indent-example.c`.
 
 ## Style and formatting
 
@@ -315,6 +315,18 @@ and `doc/indent-example.c`.
   implementing `RArchPlugin` with `info` and `regs`. Honor
   `R_ARCH_OP_MASK_DISASM`, read bytes from `op->bytes`, never do I/O, and read
   the cpu from `RArchConfig`. (#19515, #21532, #22436, #24753)
+- **Decode instruction size and analysis metadata independently of disassembly.**
+  Check the available bytes before reading operands. Set `op->size` to the
+  decoded instruction length and keep types and targets available when
+  `R_ARCH_OP_MASK_DISASM` is absent. (#27874, #27876, #27877)
+- **Set `op->fail` only when `op->jump` has a concrete target.** Use the
+  actual fall-through address, including instruction length, address wrapping
+  and delay slots where applicable. Ordinary direct calls and unconditional
+  jumps need only `op->jump`. (#27858, #27862, #27863, #27876)
+- **Check control flow against the ISA or reference emulator.** Verify
+  operand roles, displacement sign and scaling, the PC base, and the width
+  of computed addresses. Share opcode tables between encoding and decoding
+  when the same table can describe both. (#27862, #27877, #27876)
 - **Register new plugins everywhere they apply**: `plugins.def.cfg`, the
   static cfgs, the Makefile and `meson.build`. Also update plugin-list goldens
   such as `test/db/cmd/cmd_list`. (#26741, #21344, #21702)
@@ -331,6 +343,19 @@ and `doc/indent-example.c`.
 - **Add an r2r test in `test/db/` for every fix or behavior change**, with
   edge cases (~60 hits). Prefer r2r over unit tests when behavior is
   reachable through commands. (#19627, #26676, #27392)
+- **Test control flow at function or execution level.** Use `af` and `afb`
+  to assert taken and fall-through blocks, loop edges and termination. Add
+  call xrefs when targets change. For ESIL fixes, step through a short sequence
+  and check the resulting PC, registers or memory. Pick a fixture that fails
+  before the fix, such as a four-byte branch when the bug is a hardcoded
+  two-byte fall-through. (#27850, #27862, #27874, #27877)
+- **Use compact `hex://` fixtures for fixed instruction sequences.** Place
+  real instructions on each tested path and give the paths explicit ends.
+  (#27849, #27850, #27876)
+- **Use `ad` round-trip cases in `test/db/asm/` when the assembler supports
+  the encoding.** Check the exact bytes and disassembly, including operand
+  forms and boundary values. Use `d` for display-only cases and encodings
+  that assemble to a different canonical byte sequence. (#27876, #27877)
 - **Add unit tests for pure parsing logic** such as regexes and scanf formats.
   (#22517, #22562)
 - **Keep r2r tests lean and portable.** Merge tests that share a fixture,
@@ -353,6 +378,9 @@ and `doc/indent-example.c`.
   author: `/* radare - LGPL - Copyright 2026 - name */`. (#25275, #18499)
 - **Apply review suggestions** instead of marking them resolved, and rebase
   cleanly onto master. (#19022, #20944)
+- **Preserve author and co-author credit when squashing a PR and its review
+  fixes.** Give separately discovered fixes their own commit under their
+  author. (#27862, #27876, #27877)
 - **Send fixes to vendored code (`shlr/sdb`) upstream** first.
   (#18574, #18120)
 
