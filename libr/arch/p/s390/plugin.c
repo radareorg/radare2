@@ -300,11 +300,13 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 #if CS_NEXT_VERSION < 6
 	case SYSZ_INS_JG:
+#else
+	case SYSTEMZ_INS_J_G_LU_: // capstone 6 name of jg
+#endif
 		// unconditional long jump (brcl with mask 15)
 		op->type = R_ANAL_OP_TYPE_JMP;
 		op->jump = INSOP (0).imm;
 		break;
-#endif
 	case SYSZ_INS_J:
 		op->type = R_ANAL_OP_TYPE_JMP;
 		op->jump = INSOP (0).imm;
