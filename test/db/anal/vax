@@ -29,50 +29,26 @@ jump: 0x00000ff3
 EOF
 RUN
 
-NAME=vax branch, call and return op types and edges
+NAME=vax analysis follows bsbb, bneq, brw and rsb
 FILE=malloc://8192
 ARGS=-a vax
 CMDS=<<EOF
-wx 1105 @ 0x1000
-wx 301234 @ 0x1002
-wx 1655 @ 0x1005
-wx 1755 @ 0x1007
+wx 1020 @ 0x1000
+wx 1202 @ 0x1002
+wx 05 @ 0x1004
+wx 310000 @ 0x1006
 wx 05 @ 0x1009
-wx 1dfe @ 0x100a
-wx 1002 @ 0x100c
-wx fa5050 @ 0x100e
-wx 31feff @ 0x1011
-ao 1 @ 0x1000~^type:
-ao 1 @ 0x1000~^jump:
-ao 1 @ 0x1002~^type:
-ao 1 @ 0x1002~^jump:
-ao 1 @ 0x1005~^type:
-ao 1 @ 0x1007~^type:
-ao 1 @ 0x1009~^type:
-ao 1 @ 0x100a~^type:
-ao 1 @ 0x100a~^jump:
-ao 1 @ 0x100a~^fail:
-ao 1 @ 0x100c~^type:
-ao 1 @ 0x100c~^jump:
-ao 1 @ 0x100e~^type:
-ao 1 @ 0x1011~^type:
-ao 1 @ 0x1011~^jump:
+wx 05 @ 0x1022
+af @ 0x1000
+afb @ 0x1000
+afl
 EOF
 EXPECT=<<EOF
-type: jmp
-jump: 0x00001007
-type: call
-jump: 0x00004417
-type: ucall
-type: ujmp
-type: ret
-type: cjmp
-jump: 0x0000100a
-fail: 0x0000100c
-type: call
-jump: 0x00001010
-type: ucall
-type: jmp
-jump: 0x00001012
+0x00001000 0x00001004 00:0000 4 j 0x00001006 f 0x00001004
+0x00001004 0x00001005 00:0000 1
+0x00001006 0x00001009 00:0000 3 j 0x00001009
+0x00001009 0x0000100a 00:0000 1
+0x00001000    4      9 fcn.00001000
+0x00001022    1      1 fcn.00001022
 EOF
 RUN
