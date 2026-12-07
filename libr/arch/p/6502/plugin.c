@@ -879,6 +879,7 @@ static bool _6502_op(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->cycles = 6;
 		op->type = R_ANAL_OP_TYPE_CALL;
 		op->jump = r_read_le16 (data + 1);
+		op->fail = addr + op->size;
 		op->stackop = R_ANAL_STACK_INC;
 		op->stackptr = 2;
 		r_strbuf_setf (&op->esil, "1,pc,-," PUSH_PC ",0x%04" PFMT64x ",pc,=", op->jump);

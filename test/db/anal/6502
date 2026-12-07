@@ -424,3 +424,26 @@ cycles: 6
 0
 EOF
 RUN
+
+NAME=6502 jsr has a fail edge to the next instruction
+FILE=malloc://8192
+ARGS=-a 6502
+CMDS=<<EOF
+wx 203412 @ 0x1000
+wx d0fe @ 0x1010
+ao 1 @ 0x1000~^type:
+ao 1 @ 0x1000~^jump:
+ao 1 @ 0x1000~^fail:
+ao 1 @ 0x1010~^type:
+ao 1 @ 0x1010~^jump:
+ao 1 @ 0x1010~^fail:
+EOF
+EXPECT=<<EOF
+type: call
+jump: 0x00001234
+fail: 0x00001003
+type: cjmp
+jump: 0x00001010
+fail: 0x00001012
+EOF
+RUN
