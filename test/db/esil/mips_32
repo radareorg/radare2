@@ -2762,35 +2762,70 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=mips.gnu rotr and rotrv rotate instead of shifting
-FILE=malloc://32
-ARGS=-a mips.gnu -b 32
+NAME=mips.gnu little-endian word rotates and shifts mask the variable count
+FILE=hex://0241290002590900466049010668490102702900c27f0900
+ARGS=-a mips.gnu -b 32 -m 0x1000
 CMDS=<<EOF
 aei
-wx 02412900
-ar t1=0x12345678
-ar pc=0
-s 0
-aes
-ar t0
-wx 46404901
-ar t1=0x12345678
-ar t2=4
-ar pc=0
-s 0
-aes
-ar t0
-wx 02410900
-ar t1=0x12345678
-ar pc=0
-s 0
-aes
-ar t0
+aer t1=0x81234567
+aer t2=36
+6aes
+aer t0
+aer t3
+aer t4
+aer t5
+aer t6
+aer t7
+aer t2=32
+aer pc=0x1008
+2aes
+aer t4
+aer t5
 EOF
 EXPECT=<<EOF
+0x78123456
+0x08123456
+0x78123456
+0x08123456
+0x81234567
+0x00000001
 0x81234567
 0x81234567
-0x01234567
+EOF
+RUN
+
+NAME=mips.gnu big-endian word rotates and shifts select both paths through delay slots
+FILE=hex://0029410200095902150b00030149104603e000080149180603e0000800091fc20000000d
+ARGS=-a mips.gnu -b 32 -e cfg.bigendian=true -m 0x1000
+CMDS=<<EOF
+af @ 0x1000
+afb @ 0x1000
+aei
+aer t1=0x81234567
+aer t2=36
+aer ra=0x1020
+aesu 0x1020
+aer pc
+aer v0
+aer v1
+aer t1=0x81234560
+aer t2=33
+aer pc=0x1000
+aesu 0x1020
+aer pc
+aer v0
+aer v1
+EOF
+EXPECT=<<EOF
+0x00001000 0x00001010 00:0000 16 j 0x00001018 f 0x00001010
+0x00001010 0x00001018 00:0000 8
+0x00001018 0x00001020 00:0000 8
+0x00001020
+0x78123456
+0x00000001
+0x00001020
+0x4091a2b0
+0x4091a2b0
 EOF
 RUN
 
