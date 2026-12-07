@@ -14,6 +14,59 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	}
 	op->size = R_MAX (0, dlen);
 	free (o);
+	if (is_valid && op->size > 0) {
+		const ut8 b = op->bytes[0];
+		switch ((b & 0xf0) >> 4) {
+		case 0: // mw
+			op->type = R_ANAL_OP_TYPE_MOV;
+			break;
+		case 1: // lw
+		case 5: // lda
+			op->type = R_ANAL_OP_TYPE_LOAD;
+			break;
+		case 2: // sw
+			op->type = R_ANAL_OP_TYPE_STORE;
+			break;
+		case 3:
+			op->type = R_ANAL_OP_TYPE_PUSH;
+			break;
+		case 4:
+			op->type = R_ANAL_OP_TYPE_POP;
+			break;
+		case 6: // jnz
+			if (b & 8) {
+				op->type = R_ANAL_OP_TYPE_RCJMP;
+			} else {
+				op->type = R_ANAL_OP_TYPE_CJMP;
+				op->jump = op->bytes[1];
+			}
+			op->fail = op->addr + op->size;
+			break;
+		case 7: // inb
+		case 8: // outb
+			op->type = R_ANAL_OP_TYPE_IO;
+			break;
+		case 9: // add
+		case 10: // adc
+			op->type = R_ANAL_OP_TYPE_ADD;
+			break;
+		case 11:
+			op->type = R_ANAL_OP_TYPE_AND;
+			break;
+		case 12:
+			op->type = R_ANAL_OP_TYPE_OR;
+			break;
+		case 13:
+			op->type = R_ANAL_OP_TYPE_NOR;
+			break;
+		case 14:
+			op->type = R_ANAL_OP_TYPE_CMP;
+			break;
+		case 15: // sbb
+			op->type = R_ANAL_OP_TYPE_SUB;
+			break;
+		}
+	}
 	return is_valid;
 }
 

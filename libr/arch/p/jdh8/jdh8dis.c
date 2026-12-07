@@ -140,7 +140,7 @@ static char *jdh8Disass(const ut8 *buf, int len, int *dlen) {
 		break;
 	}
 	if (dlen) {
-		*dlen = len;
+		*dlen = ilen;
 	}
 	return dis;
 }
