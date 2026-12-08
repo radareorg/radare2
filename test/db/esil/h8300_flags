@@ -1,0 +1,122 @@
+NAME=h8300 ESIL add flags
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 08010801090109018101
+aei
+aeim
+dr pc=0
+dr ccr=0x2f
+# add.b r0h, r1h
+dr r0h=1
+dr r1h=0xff
+aes; dr? r1h; dr? ccr
+dr r1h=0x7f
+aes; dr? r1h; dr? ccr
+# add.w r0, r1
+dr r0=1
+dr r1=0xffff
+aes; dr? r1; dr? ccr
+dr r1=0x7fff
+aes; dr? r1; dr? ccr
+# add.b #1, r1h
+dr r1h=0xff
+aes; dr? r1h; dr? ccr
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000025
+0x00000080
+0x0000002a
+0x00000000
+0x00000025
+0x00008000
+0x0000002a
+0x00000000
+0x00000025
+EOF
+RUN
+
+NAME=h8300 ESIL sub flags
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 180118011801190119011901
+aei
+aeim
+dr pc=0
+dr ccr=0x2f
+# sub.b r0h, r1h
+dr r0h=1
+dr r1h=0x80
+aes; dr? r1h; dr? ccr
+dr r1h=0
+aes; dr? r1h; dr? ccr
+dr r1h=0x18
+aes; dr? r1h; dr? ccr
+# sub.w r0, r1
+dr r0=1
+dr r1=0x8000
+aes; dr? r1; dr? ccr
+dr r1=0
+aes; dr? r1; dr? ccr
+dr r1=0x1800
+aes; dr? r1; dr? ccr
+EOF
+EXPECT=<<EOF
+0x0000007f
+0x00000022
+0x000000ff
+0x00000029
+0x00000017
+0x00000000
+0x00007fff
+0x00000022
+0x0000ffff
+0x00000029
+0x000017ff
+0x00000000
+EOF
+RUN
+
+NAME=h8300 ESIL cmp flags
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 1c011c011d01a105a105
+aei
+aeim
+dr pc=0
+dr ccr=0x2f
+# cmp.b r0h, r1h
+dr r0h=2
+dr r1h=1
+aes; dr? r1h; dr? ccr
+dr r0h=1
+aes; dr? r1h; dr? ccr
+# cmp.w r0, r1
+dr r0=1
+dr r1=0x8000
+aes; dr? r1; dr? ccr
+# cmp.b #5, r1h
+dr r1h=5
+aes; dr? r1h; dr? ccr
+dr r1h=4
+aes; dr? r1h; dr? ccr
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000029
+0x00000001
+0x00000004
+0x00008000
+0x00000022
+0x00000005
+0x00000004
+0x00000004
+0x00000029
+EOF
+RUN
