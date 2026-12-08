@@ -471,8 +471,8 @@ typedef struct r_cons_context_t {
 	int color_limit; // maximum mode based TERM envvar
 	RConsPalette cpal;
 	RConsPrintablePalette pal;
-	bool pal_dirty; // cpal was modified, needs refresh
-	bool pal_batch; // batch mode: skip auto-reload after pal_set
+	bool pal_dirty; // propagate palette changes when popping the context
+	bool pal_batch; // defer printable palette updates until the batch ends
 
 	bool demo;
 	bool is_html;

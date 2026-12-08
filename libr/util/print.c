@@ -2623,10 +2623,31 @@ static bool is_flag(const char *p) {
 	return (e - p) > 3;
 }
 
+#define IMM_COLOR(field) { r_offsetof (RConsPalette, field), r_offsetof (RConsPrintablePalette, field) }
+static const char *immediate_color(const RConsContext *ctx, ut64 value, const char *fallback) {
+	static const struct {
+		size_t raw;
+		size_t printable;
+	} colors[] = {
+		IMM_COLOR (b0x00),
+		IMM_COLOR (b0x7f),
+		IMM_COLOR (b0xff),
+		IMM_COLOR (fname),
+		IMM_COLOR (nop),
+		IMM_COLOR (push),
+		IMM_COLOR (diff_match),
+	};
+	const size_t index = value % R_ARRAY_SIZE (colors);
+	const RColor *raw = (const RColor *) ((const ut8 *)&ctx->cpal + colors[index].raw);
+	const char *color = *(char *const *) ((const ut8 *)&ctx->pal + colors[index].printable);
+	return raw->a == ALPHA_FG && R_STR_ISNOTEMPTY (color)? color: fallback;
+}
+#undef IMM_COLOR
+
 R_IPI bool r_print_reg_rainbow_enabled (RPrint *print);
 R_IPI char *r_print_reg_rainbow_color (RPrint *print, const char *p);
 
-R_API char* r_print_colorize_opcode(RPrint *print, char *p, const char *reg, const char *num, bool partial_reset, ut64 func_addr) {
+R_API char *r_print_colorize_opcode(RPrint *print, char *p, const char *reg, const char *num, bool partial_reset, ut64 func_addr) {
 	R_RETURN_VAL_IF_FAIL (print && reg && num, NULL);
 	bool expect_reg = true;
 	int i, k, is_mod, is_float = 0, is_arg = 0;
@@ -2640,6 +2661,8 @@ R_API char* r_print_colorize_opcode(RPrint *print, char *p, const char *reg, con
 	RCons *cons = print->consb.cons;
 	const char *color_flag = cons? cons->context->pal.flag: NULL;
 	const char *var_type = cons? cons->context->pal.var_type: NULL;
+	const RConsContext *imm_context = cons && (print->flags & R_PRINT_FLAGS_UNIQIMM) && cons->context->color_mode
+		? cons->context: NULL;
 	RStrBuf sb;
 
 	if (R_STR_ISEMPTY (p)) {
@@ -2661,12 +2684,16 @@ R_API char* r_print_colorize_opcode(RPrint *print, char *p, const char *reg, con
 		was_ansi = false;
 		was_ansi_reset = false;
 		if (i > 0 && p[i - 1] == ' ' && (p[i] == '0' && p[i + 1] == 0)) {
-			colorize_append (&sb, num, '0');
+			colorize_append (&sb, imm_context? immediate_color (imm_context, 0, num): num, '0');
 			i++;
 			break;
 		}
-		if (p[i] == '-' && isdigit (p[i + 1])) {
-			colorize_append (&sb, num, '-');
+		const bool negative = p[i] == '-' && isdigit ((ut8)p[i + 1]);
+		const bool color_sign = negative && imm_context && !prev_was_ansi && issymbol (previous);
+		if (negative) {
+			if (!color_sign) {
+				colorize_append (&sb, num, '-');
+			}
 			i++;
 		}
 		/* colorize numbers */
@@ -2678,8 +2705,13 @@ R_API char* r_print_colorize_opcode(RPrint *print, char *p, const char *reg, con
 			const char *name = (print->offname && color_flag && print->offname (print->user, n))? color_flag: NULL;
 			if (name) {
 				num2 = name;
+			} else if (imm_context) {
+				num2 = immediate_color (imm_context, negative? -n: n, num);
 			}
 			r_strbuf_append (&sb, num2);
+			if (color_sign) {
+				r_strbuf_append_n (&sb, "-", 1);
+			}
 		}
 		previous = p[i];
 		if (is_arg && r_print_reg_rainbow_enabled (print) && (i < 1 || issymbol (p[i - 1]))

@@ -2853,8 +2853,10 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 	int i, j, low, max, here, rows;
 	bool marks = false, setcolor = true;
 	char *colors[10] = { NULL };
-	for (i = 0; i < 10; i++) {
-		colors[i] = r_cons_rainbow_get (core->cons, i, 10, false);
+	if (usecolor) {
+		for (i = 0; i < R_ARRAY_SIZE (colors); i++) {
+			colors[i] = r_cons_rainbow_get (core->cons, i, R_ARRAY_SIZE (colors), false);
+		}
 	}
 	const int col = core->print->col;
 	RFlagItem *curflag = NULL;

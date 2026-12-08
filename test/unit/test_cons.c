@@ -1156,6 +1156,47 @@ bool test_cons_string_palette_alias(void) {
 	mu_end;
 }
 
+static bool test_cons_palette_refresh(void) {
+	RCons *cons = r_cons_new ();
+	RConsContext *ctx = cons->context;
+	ctx->color_mode = COLOR_MODE_16M;
+	r_cons_pal_reload (cons);
+	const char *number = ctx->pal.num;
+	mu_assert_true (r_cons_pal_set (cons, "comment", "rgb:000001"), "set comment color");
+	mu_assert_streq (ctx->pal.comment, "\x1b[38;2;0;0;1m", "only edited color is refreshed");
+	mu_assert_ptreq (ctx->pal.num, number, "preserve unrelated color after edit");
+	char *color = r_cons_rainbow_get (cons, 0, -1, false);
+	mu_assert_streq_free (color, "\x1b[38;2;0;0;1m", "rainbow includes the new RGB color");
+	char **rainbow = ctx->pal.rainbow;
+	const char *comment = ctx->pal.comment;
+	mu_assert_ptreq (ctx->pal.num, number, "rainbow lookup preserves printable colors");
+	mu_assert_true (r_cons_pal_set (cons, "comment", "rgb:000001"), "repeat color edit");
+	mu_assert_ptreq (ctx->pal.rainbow, rainbow, "preserve cached rainbow for the same color");
+	mu_assert_ptreq (ctx->pal.comment, comment, "preserve ANSI string for the same color");
+
+	r_cons_push (cons);
+	r_cons_pop (cons);
+	mu_assert_ptreq (ctx->pal.rainbow, rainbow, "a capture without palette edits keeps the rainbow");
+	mu_assert_ptreq (ctx->pal.comment, comment, "a capture without palette edits keeps ANSI strings");
+	r_cons_push (cons);
+	mu_assert_true (r_cons_pal_set (cons, "comment", "rgb:000002"), "edit color during capture");
+	r_cons_pop (cons);
+	mu_assert_streq (ctx->pal.comment, "\x1b[38;2;0;0;2m", "apply captured color edit");
+	color = r_cons_rainbow_get (cons, 0, -1, false);
+	mu_assert_streq_free (color, "\x1b[38;2;0;0;2m", "a captured edit invalidates the old rainbow");
+	rainbow = ctx->pal.rainbow;
+	r_cons_push (cons);
+	cons->context->color_mode = COLOR_MODE_256;
+	r_cons_pal_reload (cons);
+	r_cons_pop (cons);
+	mu_assert_true (r_str_startswith (ctx->pal.comment, "\x1b[38;5;"), "apply captured color mode");
+	mu_assert_ptreq (ctx->pal.rainbow, rainbow, "color mode changes preserve the RGB cache");
+	r_cons_pal_init (cons);
+	mu_assert_null (ctx->pal.rainbow, "reset invalidates the old rainbow");
+	r_cons_free (cons);
+	mu_end;
+}
+
 bool test_cons_image_pixel_rows(void) {
 	const ut8 pixels[] = {
 		255, 0, 0, 0, 255, 0,
@@ -1352,6 +1393,7 @@ bool all_tests(void) {
 	mu_run_test (test_cons_less_write);
 	mu_run_test (test_cons_less_write_sandbox);
 	mu_run_test (test_cons_string_palette_alias);
+	mu_run_test (test_cons_palette_refresh);
 	return tests_passed != tests_run;
 }
 

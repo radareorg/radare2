@@ -285,7 +285,8 @@ typedef struct r_disasm_state_t {
 	const char *font_asm;
 	const char *font_cmt;
 	const char *font_flag;
-	bool pal_batch_save; // saved pal_batch to restore on ds_free
+	bool pal_batch_save;
+	bool pal_dirty_save;
 
 	RFlagItem *lastflag;
 	RFlagItem *colorflag;
@@ -1075,8 +1076,11 @@ static RDisasmState *ds_init(RCore *core, bool for_json) {
 		}
 	}
 	// Prevent palette reload during disassembly to avoid UAF of cached color pointers
-	ds->pal_batch_save = core->cons->context->pal_batch;
-	core->cons->context->pal_batch = true;
+	RConsContext *ctx = core->cons->context;
+	ds->pal_batch_save = ctx->pal_batch;
+	ds->pal_dirty_save = ctx->pal_dirty;
+	ctx->pal_batch = true;
+	ctx->pal_dirty = false;
 	// Compute the decode mask once based on display settings to avoid unnecessary work.
 	ds->decode_mask = R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_HINT | R_ARCH_OP_MASK_VAL | R_ARCH_OP_MASK_DISASM;
 	if (for_json || ds->use_esil || ds->show_emu || ds->show_cmt_esil || ds->show_emu_bb || (ds->asm_hints && ds->asm_hint_cdiv)) {
@@ -1157,8 +1161,13 @@ static void ds_free(RDisasmState *ds) {
 	free (ds->sl);
 	free (ds->_tabsbuf);
 	free (ds->flagcolor);
-	// Restore pal_batch and reload palette if needed
-	ds->core->cons->context->pal_batch = ds->pal_batch_save;
+	RCons *cons = ds->core->cons;
+	RConsContext *ctx = cons->context;
+	ctx->pal_batch = ds->pal_batch_save;
+	if (ctx->pal_dirty && !ctx->pal_batch) {
+		r_cons_pal_reload (cons);
+	}
+	ctx->pal_dirty |= ds->pal_dirty_save;
 	if (ds->saved_block) {
 		RCore *core = ds->core;
 		free (core->block);

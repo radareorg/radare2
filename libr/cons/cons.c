@@ -1667,6 +1667,7 @@ R_API RConsContext *r_cons_context_clone(RConsContext *ctx) {
 		c->lastLength = c->lastOutput? ctx->lastLength: 0;
 	}
 	c->noflush = true;
+	c->pal_dirty = false;
 	c->pal.rainbow = NULL;
 	c->pal.rainbow_sz = 0;
 	pal_clone (c);
@@ -1822,8 +1823,23 @@ static void cons_pop_frame(RCons *cons, RListIter *iter) {
 	RConsContext *child = frame->child;
 	RConsContext *parent = frame->parent;
 	// Propagate child presentation changes before freeing it.
+	const bool mode_changed = parent->color_mode != child->color_mode;
 	if (child->pal_dirty) {
 		memcpy (&parent->cpal, &child->cpal, sizeof (parent->cpal));
+		parent->pal_dirty = true;
+		r_cons_context_rainbow_free (parent);
+	}
+	if ((mode_changed || child->pal_dirty) && !parent->pal_batch) {
+		if (parent->pal.rainbow && !child->pal.rainbow) {
+			child->pal.rainbow = parent->pal.rainbow;
+			child->pal.rainbow_sz = parent->pal.rainbow_sz;
+			parent->pal.rainbow = NULL;
+			parent->pal.rainbow_sz = 0;
+		}
+		RConsPrintablePalette previous = parent->pal;
+		parent->pal = child->pal;
+		child->pal = previous;
+	} else if (mode_changed) {
 		parent->pal_dirty = true;
 	}
 	parent->color_mode = child->color_mode;
