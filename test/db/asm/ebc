@@ -45,3 +45,4 @@ d "shl64 r7, r4" 5747
 d "shr64 r7, r4" 5847
 d "storesp r7, FLAGS" 2a07
 d "xor32 r7, r4" 1647
+d "movqq @r1(-11731135, -986812111), r7" 6879bf00b3cf8ed13abf

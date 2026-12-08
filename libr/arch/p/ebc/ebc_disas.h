@@ -19,7 +19,7 @@
 #define EBC_MAX_INSN_SIZE	18
 
 #define EBC_NTH_BIT(n)		(1ULL << n)
-#define EBC_N_BIT_MASK(n)	(~(~0U << (n)))
+#define EBC_N_BIT_MASK(n)	(~(~0ULL << (n)))
 #define EBC_GET_BIT(v,n)	((v >> n) & 1)
 
 #define TEST_BIT(x,n)		(x & (1 << n))
