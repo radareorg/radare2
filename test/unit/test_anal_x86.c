@@ -151,10 +151,44 @@ static bool test_x86_delta_jmptbl_guard(void) {
 	mu_end;
 }
 
+static bool test_unsigned_condition_eval(void) {
+	const struct {
+		RAnalCondType type;
+		bool below;
+		bool equal;
+		bool above;
+	} cases[] = {
+		{ R_ANAL_CONDTYPE_LO, true, false, false },
+		{ R_ANAL_CONDTYPE_LS, true, true, false },
+		{ R_ANAL_CONDTYPE_HI, false, false, true },
+		{ R_ANAL_CONDTYPE_HS, false, true, true },
+	};
+	RAnal *anal = r_anal_new ();
+	RAnalValue left = { 0 };
+	RAnalValue right = { .base = 1 };
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		RAnalCond cond = { .type = cases[i].type, .left = &left, .right = &right };
+		left.base = 0;
+		mu_assert_eq (r_anal_cond_eval (anal, &cond), cases[i].below, "unsigned below");
+		left.base = 1;
+		mu_assert_eq (r_anal_cond_eval (anal, &cond), cases[i].equal, "unsigned equal");
+		left.base = 1ULL << 63;
+		mu_assert_eq (r_anal_cond_eval (anal, &cond), cases[i].above, "unsigned high bit");
+		cond.right = NULL;
+		mu_assert_eq (r_anal_cond_eval (anal, &cond), cases[i].above, "unsigned above implicit zero");
+		left.base = 0;
+		mu_assert_eq (r_anal_cond_eval (anal, &cond), cases[i].equal, "unsigned equal to implicit zero");
+	}
+	r_anal_free (anal);
+	mu_end;
+}
+
 int all_tests(void) {
 	mu_run_test (test_x86_stack_access);
 	mu_run_test (test_x86_cs_frame_pointer);
 	mu_run_test (test_x86_delta_jmptbl_guard);
+	mu_run_test (test_unsigned_condition_eval);
 	return tests_passed != tests_run;
 }
 
