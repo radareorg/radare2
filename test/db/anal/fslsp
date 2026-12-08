@@ -1,0 +1,13 @@
+NAME=fslsp analysis keeps the PBI jump and fall-through blocks
+FILE=malloc://8192
+ARGS=-a fslsp -e cfg.bigendian=true
+CMDS=<<EOF
+wx 808500000000020000000001 @ 0x1000
+wx 808500000000020000000001 @ 0x200
+af @ 0x1000
+afb @ 0x1000~f 0x0000100c
+EOF
+EXPECT=<<EOF
+0x00001000 0x0000100c 00:0000 12 j 0x00000200 f 0x0000100c
+EOF
+RUN

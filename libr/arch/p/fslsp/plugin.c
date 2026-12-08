@@ -157,6 +157,7 @@ static bool fslsp_ancmd(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_CJMP;
 		op->size = 12;
 		op->jump = r_read_ble32 (op->bytes + 4, be);
+		op->fail = op->addr + 12;
 		break;
 
 	case 0x8F:
