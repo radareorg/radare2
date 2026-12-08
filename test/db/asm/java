@@ -36,3 +36,6 @@ d "iadd" 60
 d "bipush -1" 10ff
 ad "goto_w 0x0010" c800000007 0x00000009
 ad "jsr_w 0x0004" c9fffffffb 0x00000009
+ad "bipush 42" 102a
+ad "aload_0" 2a
+ad "areturn" b0
