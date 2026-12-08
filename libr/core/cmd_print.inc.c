@@ -2243,6 +2243,9 @@ static void pfb(RCore *core, const char *arg, int mode) {
 		int maxpos = whatbpos (arg);
 		if (maxpos < 0 || maxpos > 63) {
 			R_LOG_ERROR ("invalid bit position");
+			lart_free (lart);
+			r_bitmap_free (bm);
+			r_list_free (lnames);
 			return;
 		}
 		for (i = 0; i < maxpos; i++) {
@@ -2261,6 +2264,7 @@ static void pfb(RCore *core, const char *arg, int mode) {
 		R_LOG_ERROR ("pfb format requires at least one 'b'");
 		r_list_free (lart);
 		r_bitmap_free (bm);
+		r_list_free (lnames);
 		pj_free (pj);
 		return;
 	}
@@ -2271,6 +2275,7 @@ static void pfb(RCore *core, const char *arg, int mode) {
 				R_LOG_ERROR ("Too large. Max is 64");
 				lart_free (lart);
 				r_bitmap_free (bm);
+				r_list_free (lnames);
 				pj_free (pj);
 				return;
 			}
@@ -2296,6 +2301,7 @@ static void pfb(RCore *core, const char *arg, int mode) {
 				R_LOG_ERROR ("Invalid bitformat string");
 				lart_free (lart);
 				r_bitmap_free (bm);
+				r_list_free (lnames);
 				pj_free (pj);
 				return;
 			}
