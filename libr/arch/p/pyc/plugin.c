@@ -1,4 +1,4 @@
-/* radare - LGPL-3.0-only - Copyright 2016-2024 - FXTi, pancake */
+/* radare - LGPL-3.0-only - Copyright 2016-2026 - FXTi, pancake */
 
 #include <r_arch.h>
 #include "pyc_dis.h"
@@ -70,12 +70,12 @@ static int archinfo(RArchSession *as, ut32 query) {
 	case R_ARCH_INFO_MINOP_SIZE:
 		{
 			int pyversion = pyversion_toi (as->config->cpu);
-			return (pyversion < 370)? 1: 2;
+			return (pyversion < 360)? 1: 2;
 		}
 	case R_ARCH_INFO_MAXOP_SIZE:
 		{
 			int pyversion = pyversion_toi (as->config->cpu);
-			return (pyversion < 370)? 3: 2;
+			return (pyversion < 360)? 3: 2;
 		}
 	default:
 		return -1;
@@ -180,8 +180,8 @@ static bool pyc_decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	}
 
 	py_simple_op so = { 0 };
-	// python <= 3.6 has opcode len 1 or 3 see https://docs.python.org/3/library/dis.html#opcode-HAVE_ARGUMENT
-	so.argsize = pyversion <= 360? 2: 1;
+	// python < 3.6 has opcode len 1 or 3, 3.6 and later use two-byte wordcode, see https://docs.python.org/3/library/dis.html#opcode-HAVE_ARGUMENT
+	so.argsize = pyversion < 360? 2: 1;
 	so.have_arg = ops->have_argument;
 	so.extop = ops->extended_arg;
 	int size = parse_op (op, &so);
