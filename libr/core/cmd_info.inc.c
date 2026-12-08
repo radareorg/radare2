@@ -3998,6 +3998,7 @@ static int cmd_info(void *data, const char *input) {
 			r_cons_cmd_help_match (core->cons, help_msg_i, cmd, 0, false);
 			break;
 		}
+		pj_free (pj);
 		return 0;
 	}
 	switch (input[0]) {
@@ -4028,6 +4029,7 @@ static int cmd_info(void *data, const char *input) {
 	break;
 	case 'i': // "ii"
 		if (input[1] == 'c') { // "iic"
+			pj_free (pj);
 			return cmd_iic (core, input);
 		} else if (input[1] == '+') { // "ii+"
 			cmd_ii_add (core, r_str_trim_head_ro (input + 2));
@@ -4346,6 +4348,7 @@ static int cmd_info(void *data, const char *input) {
 		switch (input[1]) {
 		case 'e': // "ise"
 			r_core_cmdf (core, "ies%s", input + 1);
+			pj_free (pj);
 			return 0;
 		case '*':
 			mode = R_MODE_RADARE;
