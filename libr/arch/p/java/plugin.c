@@ -261,7 +261,15 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		R_LOG_DEBUG ("%s jmpto 0x%04"PFMT64x"  failto 0x%04"PFMT64x,
 			JAVA_OPS[op_byte].name, op->jump, op->fail);
 	} else if (op->type  == R_ANAL_OP_TYPE_JMP) {
-		op->jump = addr + (short)(USHORT (data, 1));
+		if (op_byte == 0xc8 || op_byte == 0xc9) {
+			// goto_w and jsr_w carry a 32 bit offset
+			if (len < 5) {
+				return op->size > 0;
+			}
+			op->jump = addr + (st64)(st32)UINT (data, 1);
+		} else {
+			op->jump = addr + (short)(USHORT (data, 1));
+		}
 		R_LOG_DEBUG ("%s jmpto 0x%04"PFMT64x, JAVA_OPS[op_byte].name, op->jump);
 	} else if ((op->type & R_ANAL_OP_TYPE_CALL) == R_ANAL_OP_TYPE_CALL ) {
 		op->jump = (int)(short)(USHORT (data, 1));
@@ -275,8 +283,7 @@ static bool encode(RArchSession *as, RAnalOp *op, ut32 mask) {
 	ut8 bytes[8] = {0};
 	int size = r_java_assemble (op->addr, bytes, op->mnemonic);
 	if (size > 0) {
-		op->bytes = r_mem_dup (bytes, size);
-		op->size = size;
+		r_anal_op_set_bytes (op, op->addr, bytes, size);
 		return true;
 	}
 	return false;

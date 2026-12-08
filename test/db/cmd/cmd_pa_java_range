@@ -75,3 +75,65 @@ EXPECT=<<EOF
 -
 EOF
 RUN
+
+NAME=pa java keeps constant pool indexes out of the branch offset math
+FILE=malloc://512
+ARGS=-a java
+CMDS=<<EOF
+e log.level=0
+s 0x100
+pa getstatic 0x10
+pa getfield 0x10
+pa checkcast 0x10
+pa instanceof 0x10
+s 0
+pa getstatic 0xffff
+pa jsr 0x10
+EOF
+EXPECT=<<EOF
+b20010
+b40010
+c00010
+c10010
+b2ffff
+a80010
+EOF
+RUN
+
+NAME=pa java picks the operand shape by opcode
+FILE=malloc://512
+ARGS=-a java
+CMDS=<<EOF
+e log.level=0
+pa goto 0x80 0
+?e -
+pa iinc 1
+?e -
+pa iinc 1 5
+pa multianewarray 0x1234 2
+pa multianewarray 0x1234
+?e -
+pa goto_w 0x20000
+EOF
+EXPECT=<<EOF
+-
+-
+840105
+c5123402
+-
+c800020000
+EOF
+RUN
+
+NAME=ao java goto_w reads the 32 bit offset
+FILE=malloc://512
+ARGS=-a java
+CMDS=<<EOF
+e log.level=0
+wx c800010000
+ao~jump
+EOF
+EXPECT=<<EOF
+jump: 0x00010000
+EOF
+RUN
