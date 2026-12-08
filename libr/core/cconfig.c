@@ -1922,6 +1922,17 @@ static bool cb_scr_color_ophex(void *user, void *data) {
 	return true;
 }
 
+static bool cb_color_operands(void *user, void *data) {
+	RCore *core = (RCore *)user;
+	boolify_var_cb (user, data);
+	if (r_config_get_b (core->config, "scr.color.ops") && r_config_get_b (core->config, "scr.color.uniqimm")) {
+		core->print->flags |= R_PRINT_FLAGS_UNIQIMM;
+	} else {
+		core->print->flags &= ~R_PRINT_FLAGS_UNIQIMM;
+	}
+	return true;
+}
+
 static bool cb_color(void *user, void *data) {
 	RCore *core = (RCore *)user;
 	const int limit = core->cons->context->color_limit;
@@ -1951,10 +1962,10 @@ static bool cb_color(void *user, void *data) {
 		R_LOG_WARN ("Color mode %d requested but terminal only supports %d", requested_mode, limit);
 		// core->cons->context->color_mode = R_MIN (requested_mode, limit);
 	}
-	core->cons->context->color_mode = requested_mode;
-
-	// Regenerate palette strings for new color mode (escape sequences differ per mode)
-	r_cons_pal_reload (core->cons);
+	if (core->cons->context->color_mode != requested_mode) {
+		core->cons->context->color_mode = requested_mode;
+		r_cons_pal_reload (core->cons);
+	}
 	r_print_set_flags (core->print, core->print->flags);
 	r_log_set_colors (node->i_value);
 	return true;
@@ -5095,7 +5106,8 @@ R_API int r_core_config_init(RCore *core) {
 	r_config_set_getter (cfg, "scr.color", (RConfigCallback)cb_color_getter);
 	SETCB ("scr.color.grep", "false", &cb_scr_color_grep, "enable colors when using ~grep");
 	SETB ("scr.color.pipe", "false", "enable colors when using pipes");
-	SETB ("scr.color.ops", "true", "colorize numbers and registers in opcodes");
+	SETCB ("scr.color.ops", "true", &cb_color_operands, "colorize numbers and registers in opcodes");
+	SETCB ("scr.color.uniqimm", "false", &cb_color_operands, "color opcode immediates by value using theme colors (requires scr.color.ops)");
 	SETB ("scr.color.mnemonics", "true", "colorize instruction mnemonics by opcode type");
 	SETB ("scr.color.regs", "false", "colorize each register differently");
 	SETB ("scr.rainbow.regs", "false", "use static rainbow color palette for registers (requires scr.color.regs to be enabled, overrides theme colors)");
