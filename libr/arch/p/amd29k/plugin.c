@@ -669,16 +669,19 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 				op->fail = (ut32)(addr + 8);
 			}
 			break;
+		case R_ANAL_OP_TYPE_RJMP:
+		case R_ANAL_OP_TYPE_RCJMP:
+			op->delay = 1;
+			break;
 		case R_ANAL_OP_TYPE_ICALL:
+			op->delay = 1;
 			if (amd29k_instr_is_ret (&instruction)) {
 				op->type = R_ANAL_OP_TYPE_RET;
 				op->eob = true;
 			}
-			// op->delay = 1;
 			break;
 		case R_ANAL_OP_TYPE_RET:
 			op->eob = true;
-			// op->delay = 1;
 			break;
 		default:
 			op->delay = 0;
