@@ -43,6 +43,13 @@ static bool decode(RArchSession *session, RAnalOp *op, RArchDecodeMask mask) {
 		case R_ANAL_OP_TYPE_ILL:
 			op->eob = true;
 			break;
+		case R_ANAL_OP_TYPE_LOAD:
+			if (instr->args[1].type == TYPE_LITERAL) {
+				op->ptr = mcore_pool_addr (addr, instr->args[1].value);
+				op->refptr = 4;
+				op->direction = R_ANAL_OP_DIR_READ;
+			}
+			break;
 		default:
 			break;
 		}

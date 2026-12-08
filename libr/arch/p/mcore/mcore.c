@@ -330,7 +330,7 @@ mcore_ops_t mcore_instructions[MCORE_INSTRS] = {
 	// 0b01110000dddddddd, jmpi
 	{ "jmpi"    , MCORE_CPU_DFLT, 0x70ff, R_ANAL_OP_TYPE_IJMP , 1, {{ 0xff, 0, TYPE_LITERAL },{0},{0},{0},{0}} },
 	// 0b0111zzzzdddddddd, lrw
-	{ "lrw"     , MCORE_CPU_DFLT, 0x7fff, R_ANAL_OP_TYPE_LOAD , 2, {{ 0xff, 0, TYPE_MEM },{ 0xf00, 8, TYPE_REG },{0},{0},{0}} },
+	{ "lrw"     , MCORE_CPU_DFLT, 0x7fff, R_ANAL_OP_TYPE_LOAD , 2, {{ 0xf00, 8, TYPE_REG },{ 0xff, 0, TYPE_LITERAL },{0},{0},{0}} },
 	// 0b01111111dddddddd, jsri
 	{ "jsri"    , MCORE_CPU_DFLT, 0x7fff, R_ANAL_OP_TYPE_ICALL, 1, {{ 0xff, 0, TYPE_LITERAL },{0},{0},{0},{0}} },
 	// 0b1000zzzziiiirrrr, ld.w
@@ -437,12 +437,6 @@ void print_loop(char* str, int size, ut64 addr, mcore_t* instr) {
 			add += snprintf (str + add, bufsize - add, " r%u,", instr->args[i].value);
 		} else if (instr->args[i].type == TYPE_IMM) {
 			add += snprintf (str + add, bufsize - add, " 0x%x,", instr->args[i].value);
-		} else if (instr->args[i].type == TYPE_MEM) {
-			if (i + 1 < instr->n_args) {
-				add += snprintf (str + add, bufsize - add, " 0x%x(r%d),",
-					instr->args[i + 1].value, instr->args[i].value);
-				i++;
-			}
 		} else if (instr->args[i].type == TYPE_LITERAL) {
 			const ut32 pool_addr = mcore_pool_addr (addr, instr->args[i].value);
 			add += snprintf (str + add, bufsize - add, " [0x%" PFMT32x "],", pool_addr);
@@ -464,19 +458,15 @@ void print_loop(char* str, int size, ut64 addr, mcore_t* instr) {
 }
 
 void mcore_snprint(char* str, int size, ut64 addr, mcore_t* instr) {
-	ut32 imm;
 	if (!instr || !str) {
 		return;
 	}
-	switch (instr->type) {
-	case R_ANAL_OP_TYPE_LOAD:
-	case R_ANAL_OP_TYPE_STORE:
-		imm = instr->args[1].value << load_shift[instr->args[3].value];
+	if ((instr->type == R_ANAL_OP_TYPE_LOAD || instr->type == R_ANAL_OP_TYPE_STORE)
+			&& instr->args[1].type != TYPE_LITERAL) {
+		const ut32 imm = instr->args[1].value << load_shift[instr->args[3].value];
 		snprintf (str, size, "%s r%u, (r%u, 0x%x)",
 			instr->name, instr->args[2].value, instr->args[0].value, imm);
-		break;
-	default:
+	} else {
 		print_loop (str, size, addr, instr);
-		break;
 	}
 }

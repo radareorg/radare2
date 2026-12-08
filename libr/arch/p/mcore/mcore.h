@@ -18,7 +18,6 @@
 #define TYPE_NONE 0
 #define TYPE_REG  1 // Register
 #define TYPE_IMM  2 // Immediate
-#define TYPE_MEM  3 // Memory
 #define TYPE_JMP  4 // Jump
 #define TYPE_LITERAL 5 // PC-relative literal pool entry
 #define TYPE_CTRL 6 // Control Registers

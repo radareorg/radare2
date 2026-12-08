@@ -47,3 +47,21 @@ type: ijmp
 type: rjmp
 EOF
 RUN
+
+NAME=MCore literal load references the aligned pool slot
+FILE=hex://12600173231ccf0078563412
+ARGS=-n -a mcore -m 0x100
+CMDS=<<EOF
+af
+afb
+axq~DATA
+ao 1 @ 0x102~type:,ptr:,refptr:
+EOF
+EXPECT=<<EOF
+0x00000100 0x00000108 00:0000 8
+0x00000102 -> 0x00000108  DATA:r--
+ptr: 0x00000108
+refptr: 4
+type: load
+EOF
+RUN
