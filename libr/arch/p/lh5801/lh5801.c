@@ -724,6 +724,9 @@ const struct lh5801_insn_desc lh5801_insn_descs[] = {
 	}
 };
 
+static bool lh5801_is_vej(ut8 opcode) {
+	return !(opcode & 1) && opcode >= 0xc0 && opcode <= 0xf6;
+}
 
 /* Decodes one instruction.
  * returns -1 on invalid instructions, the length on valid instructions,
@@ -777,11 +780,9 @@ int lh5801_decode(struct lh5801_insn *insn, const ut8 *buf, int len) {
 
 		/* The short vector subroutine jump instructions require
 		 * special treatment. */
-		if (fmt & LH5801_IFMT_VEJ) {
-			if (!(byte & 1) && byte >= 0xc0 && byte <= 0xf6) {
-				type = i;
-				break;
-			}
+		if ((fmt & LH5801_IFMT_VEJ) && lh5801_is_vej (byte)) {
+			type = i;
+			break;
 		}
 	}
 	if (type == -1)

@@ -822,11 +822,11 @@ R_API int r_asm_disassemble(RAsm *a, RAnalOp *op, const ut8 *buf, int len) {
 
 typedef int(*Ase)(RAsm *a, RAnalOp *op, const char *buf);
 
-static bool is_hash_comment(const char *line, const char *hash) {
+static bool is_hash_comment(const char *line, const char *hash, bool hash_indirect) {
 	if (R_BETWEEN ('0', hash[1], '9') || hash[1] == '-') {
 		return false;
 	}
-	if (hash[1] == '$' || hash[1] == '%') {
+	if (hash[1] == '$' || hash[1] == '%' || (hash_indirect && hash[1] == '(')) {
 		return r_str_trim_head_ro (line) == hash;
 	}
 	const char *comma = memchr (line, ',', hash - line);
@@ -863,6 +863,7 @@ static char *asm_prepare_source(RAsm *a, char *source) {
 	}
 	char *nl = strchr (source, '\n');
 	const bool semicolon_comments = nl && strchr (nl + 1, '\n');
+	const bool hash_indirect = !r_str_casecmp (r_str_get (R_UNWRAP3 (a, config, arch)), "lh5801");
 	char *line = source;
 	p = source;
 	while ((p = asm_find_unquoted (p, ";#\n/"))) {
@@ -870,7 +871,7 @@ static char *asm_prepare_source(RAsm *a, char *source) {
 		if (*p == '/' && p[1] == '*') {
 			end = strstr (p + 2, "*/");
 			end = end? end + 2: p + strlen (p);
-		} else if ((*p == ';' && semicolon_comments) || (*p == '#' && is_hash_comment (line, p))) {
+		} else if ((*p == ';' && semicolon_comments) || (*p == '#' && is_hash_comment (line, p, hash_indirect))) {
 			end = p + strcspn (p, "\r\n");
 		}
 		if (end) {
@@ -952,7 +953,7 @@ static char *replace_directives(const char *str) {
 				}
 				continue;
 			}
-			if (*p == ';' || (*p == '#' && is_hash_comment (line, p))) {
+			if (*p == ';' || (*p == '#' && is_hash_comment (line, p, false))) {
 				comment = p;
 				break;
 			}
