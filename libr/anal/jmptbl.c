@@ -1469,6 +1469,25 @@ R_API int walkthrough_arm_jmptbl_style(RAnal *anal, RAnalFunction *fcn, RAnalBlo
 	return switch_cursor_run (c, sink);
 }
 
+// Whether the conditional branch that guards the table sends a value equal to its bound to the
+// default case, as jae/jb (and jge/jl) do after a cmp against the bound.
+static bool jmptbl_guard_excludes_equal(RAnalBlock *guard, RAnalBlock *table_bb) {
+	if (!guard->cond) {
+		return false;
+	}
+	const bool table_on_jump = guard->jump == table_bb->addr;
+	switch (guard->cond->type) {
+	case R_ANAL_CONDTYPE_LO:
+	case R_ANAL_CONDTYPE_LT:
+		return table_on_jump;
+	case R_ANAL_CONDTYPE_HS:
+	case R_ANAL_CONDTYPE_GE:
+		return !table_on_jump;
+	default:
+		return false;
+	}
+}
+
 R_API bool try_get_jmptbl_info(RAnal *anal, RAnalFunction *fcn, ut64 addr, RAnalBlock *my_bb, ut64 *table_size, ut64 *default_case, st64 *start_casenum_shift) {
 	bool isValid = false;
 	int i;
@@ -1566,7 +1585,11 @@ R_API bool try_get_jmptbl_info(RAnal *anal, RAnalFunction *fcn, ut64 addr, RAnal
 			break;
 		}
 		r_anal_op_fini (&tmp_aop);
-		// TODO: check the jmp for whether val is included in valid range or not (ja vs jae)
+		// The bound is a case count of val + 1 when the guard lets val into the table
+		// (ja, jbe) and val when it sends val to the default case (jae, jb).
+		if (isValid && *table_size == cmp_val + 1 && cmp_val > 0 && jmptbl_guard_excludes_equal (prev_bb, my_bb)) {
+			(*table_size)--;
+		}
 		break;
 	}
 	if (isValid) {

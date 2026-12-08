@@ -1173,3 +1173,157 @@ EXPECT=<<EOF
 num-bbs: 3
 EOF
 RUN
+
+NAME=x86 jump table size, ja guard on cmp 3, lea after cmp
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e asm.bytes=false
+e asm.lines=false
+wx 89f883f8037740488d1542000000486304824801d0ffe0b80a000000c3b80b000000c3b80c000000c3b80d000000c3b80e000000c3b80f000000c3b810000000c3b811000000c3b863000000c30f1f00c7ffffffcdffffffd3ffffffd9ffffffdfffffffe5ffffffebfffffff1ffffff
+af @ 0
+pdr~switch table
+EOF
+EXPECT=<<EOF
+0x00000015      jmp rax                                                ; switch table (4 cases) at 0x50
+EOF
+RUN
+
+NAME=x86 jump table size, jae guard on cmp 3, lea after cmp
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e asm.bytes=false
+e asm.lines=false
+wx 89f883f8037340488d1542000000486304824801d0ffe0b80a000000c3b80b000000c3b80c000000c3b80d000000c3b80e000000c3b80f000000c3b810000000c3b811000000c3b863000000c30f1f00c7ffffffcdffffffd3ffffffd9ffffffdfffffffe5ffffffebfffffff1ffffff
+af @ 0
+pdr~switch table
+EOF
+EXPECT=<<EOF
+0x00000015      jmp rax                                                ; switch table (3 cases) at 0x50
+EOF
+RUN
+
+NAME=x86 jump table size, jbe guard on cmp 3, lea after cmp
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e asm.bytes=false
+e asm.lines=false
+wx 89f883f8037602eb40488d1540000000486304824801d0ffe0b80a000000c3b80b000000c3b80c000000c3b80d000000c3b80e000000c3b80f000000c3b810000000c3b811000000c3b863000000c390c9ffffffcfffffffd5ffffffdbffffffe1ffffffe7ffffffedfffffff3ffffff
+af @ 0
+pdr~switch table
+EOF
+EXPECT=<<EOF
+0x00000017      jmp rax                                                ; switch table (4 cases) at 0x50
+EOF
+RUN
+
+NAME=x86 jump table size, jb guard on cmp 3, lea after cmp
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e asm.bytes=false
+e asm.lines=false
+wx 89f883f8037202eb40488d1540000000486304824801d0ffe0b80a000000c3b80b000000c3b80c000000c3b80d000000c3b80e000000c3b80f000000c3b810000000c3b811000000c3b863000000c390c9ffffffcfffffffd5ffffffdbffffffe1ffffffe7ffffffedfffffff3ffffff
+af @ 0
+pdr~switch table
+EOF
+EXPECT=<<EOF
+0x00000017      jmp rax                                                ; switch table (3 cases) at 0x50
+EOF
+RUN
+
+NAME=x86 jump table size, ja guard on cmp 3, lea before cmp
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e asm.bytes=false
+e asm.lines=false
+wx 89f8488d154700000083f8037739486304824801d0ffe0b80a000000c3b80b000000c3b80c000000c3b80d000000c3b80e000000c3b80f000000c3b810000000c3b811000000c3b863000000c30f1f00c7ffffffcdffffffd3ffffffd9ffffffdfffffffe5ffffffebfffffff1ffffff
+af @ 0
+pdr~switch table
+EOF
+EXPECT=<<EOF
+0x00000015      jmp rax                                                ; switch table (4 cases) at 0x50
+EOF
+RUN
+
+NAME=x86 jump table size, jae guard on cmp 3, lea before cmp
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e asm.bytes=false
+e asm.lines=false
+wx 89f8488d154700000083f8037339486304824801d0ffe0b80a000000c3b80b000000c3b80c000000c3b80d000000c3b80e000000c3b80f000000c3b810000000c3b811000000c3b863000000c30f1f00c7ffffffcdffffffd3ffffffd9ffffffdfffffffe5ffffffebfffffff1ffffff
+af @ 0
+pdr~switch table
+EOF
+EXPECT=<<EOF
+0x00000015      jmp rax                                                ; switch table (3 cases) at 0x50
+EOF
+RUN
+
+NAME=x86 jump table size, jbe guard on cmp 3, lea before cmp
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e asm.bytes=false
+e asm.lines=false
+wx 89f8488d154700000083f8037602eb39486304824801d0ffe0b80a000000c3b80b000000c3b80c000000c3b80d000000c3b80e000000c3b80f000000c3b810000000c3b811000000c3b863000000c390c9ffffffcfffffffd5ffffffdbffffffe1ffffffe7ffffffedfffffff3ffffff
+af @ 0
+pdr~switch table
+EOF
+EXPECT=<<EOF
+0x00000017      jmp rax                                                ; switch table (4 cases) at 0x50
+EOF
+RUN
+
+NAME=x86 jump table size, jb guard on cmp 3, lea before cmp
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e asm.bytes=false
+e asm.lines=false
+wx 89f8488d154700000083f8037202eb39486304824801d0ffe0b80a000000c3b80b000000c3b80c000000c3b80d000000c3b80e000000c3b80f000000c3b810000000c3b811000000c3b863000000c390c9ffffffcfffffffd5ffffffdbffffffe1ffffffe7ffffffedfffffff3ffffff
+af @ 0
+pdr~switch table
+EOF
+EXPECT=<<EOF
+0x00000017      jmp rax                                                ; switch table (3 cases) at 0x50
+EOF
+RUN
+
+NAME=x86 conditional jumps keep the unsigned and signed condition apart
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 72027302760277027c027d027e027f02780279027002710274027502
+aoj 14~{}~cond
+EOF
+EXPECT=<<EOF
+    "cond": "lo",
+    "cond": "hs",
+    "cond": "ls",
+    "cond": "hi",
+    "cond": "lt",
+    "cond": "ge",
+    "cond": "le",
+    "cond": "gt",
+    "cond": "mi",
+    "cond": "pl",
+    "cond": "vs",
+    "cond": "vc",
+    "cond": "eq",
+    "cond": "ne",
+EOF
+RUN
