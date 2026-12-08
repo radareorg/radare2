@@ -32,6 +32,7 @@ typedef struct _pic_midrange_op_anal_info {
 
 #define PIC_MIDRANGE_ESIL_SRAM_START (1 << 16)
 #define PIC_MIDRANGE_ESIL_CSTACK_TOP ((1 << 16) + (1 << 12))
+#define PIC_MIDRANGE_PC_MASK 0xfffe
 
 #define PIC_MIDRANGE_ESIL_BSR_ADDR "bsr,0x80,*,0x%x,+,_sram,+"
 
@@ -85,14 +86,18 @@ INST_HANDLER (RETURN) {
 	e ("0xff,stkptr,==,$z,?{,0x1f,stkptr,=,},");
 }
 
+static void pic_midrange_push_return(RAnalOp *op, ut64 addr) {
+	e ("0x1f,stkptr,==,$z,?{,0xff,stkptr,=,},");
+	e ("0x0f,stkptr,==,$z,?{,0xff,stkptr,=,},");
+	e ("0x01,stkptr,+=,");
+	ef ("0x%" PFMT64x ",_stack,stkptr,2,*,+,=[2],", ((addr + 2) & PIC_MIDRANGE_PC_MASK) / 2);
+}
+
 INST_HANDLER (CALL) {
 	// PCLATH supplies the upper target bits at runtime.
 	op->type = R_ANAL_OP_TYPE_UCALL;
 	ef ("8,pclath,0x78,&,<<,0x%x,+,2,*,pc,=,", args->k);
-	e ("0x1f,stkptr,==,$z,?{,0xff,stkptr,=,},");
-	e ("0x0f,stkptr,==,$z,?{,0xff,stkptr,=,},");
-	e ("0x01,stkptr,+=,");
-	ef ("0x%" PFMT64x ",_stack,stkptr,2,*,+,=[2],", (addr + 2) / 2);
+	pic_midrange_push_return (op, addr);
 }
 
 INST_HANDLER (GOTO) {
@@ -133,21 +138,15 @@ INST_HANDLER (BTFSS) {
 }
 
 INST_HANDLER (BRA) {
-	st16 branch = args->k;
+	const st32 offset = (args->k ^ 0x100) - 0x100;
 	op->type = R_ANAL_OP_TYPE_JMP;
-	branch |= ((branch & 0x100) ? 0xfe00 : 0);
-	op->jump = addr + 2 * (branch + 1);
-	ef ("%s0x%x,1,+,2,*,pc,+=,", branch < 0 ? "-" : "",
-	    branch < 0 ? -branch : branch);
+	op->jump = (addr + 2 + 2 * offset) & PIC_MIDRANGE_PC_MASK;
+	ef ("0x%" PFMT64x ",pc,=,", op->jump);
 }
 
 INST_HANDLER (BRW) {
-	ut64 wreg = 0;
 	op->type = R_ANAL_OP_TYPE_UJMP;
-	// TODO: just use esil for this . we cant compute the jump statically
-	// r_esil_reg_read (anal->esil, "wreg", &wreg, NULL);
-	op->jump = addr + 2 * (wreg + 1);
-	e ("wreg,1,+,2,*,pc,+=,");
+	e ("wreg,2,*,pc,+=,");
 }
 
 INST_HANDLER (CLR) {
@@ -306,11 +305,8 @@ INST_HANDLER (MOVLB) {
 
 INST_HANDLER (CALLW) {
 	op->type = R_ANAL_OP_TYPE_UCALL;
-	e ("8,pclath,<<,0x%x,+,wreg,2,*,pc,=,");
-	e ("0x1f,stkptr,==,$z,?{,0xff,stkptr,=,},");
-	e ("0x0f,stkptr,==,$z,?{,0xff,stkptr,=,},");
-	e ("0x01,stkptr,+=,");
-	ef ("0x%" PFMT64x ",_stack,stkptr,2,*,+,=[2],", (addr + 2) / 2);
+	e ("8,pclath,0x7f,&,<<,wreg,|,2,*,pc,=,");
+	pic_midrange_push_return (op, addr);
 }
 
 INST_HANDLER (MOVWF) {

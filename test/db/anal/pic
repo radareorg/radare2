@@ -93,3 +93,72 @@ type: ujmp
 0x0000100e
 EOF
 RUN
+
+NAME=pic midrange callw combines pclath and wreg and returns to the caller
+FILE=hex://893108300a0008005a3400000000
+ARGS=-a pic -w
+CMDS=<<EOF
+e asm.cpu=midrange
+om 3 0x1210 2 8 r-x
+om 3 0x80 4 10 rw-
+om 3 0xfffe 2 4 r-x
+af
+afb
+axf @ 4
+aei
+aer _stack=0x80
+aer stkptr=0x1f
+aer pc=0
+aes
+aes
+aes
+aer pc
+aes
+aer pc
+aer wreg
+aer pc=0xfffe
+aer wreg=8
+aes
+aer pc
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000008 00:0000 8
+0x00001210
+0x00000006
+0x0000005a
+0x00001210
+0x00000000
+EOF
+RUN
+
+NAME=pic midrange relative branches wrap and brw uses the next pc
+FILE=hex://fd330800080002300b00
+ARGS=-a pic
+CMDS=<<EOF
+e asm.cpu=midrange
+om 3 0xfffc 4 6 r-x
+af
+afb
+axf~[0,1]
+af @ 0xfffc
+afb @ 0xfffc
+ao 1 @ 0xfffe~type,jump,fail
+aei
+aer pc=0
+aes
+aer pc
+aes
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000002 00:0000 2
+CODE 0xfffc
+0x0000fffc 0x00010000 00:0000 4
+type: ujmp
+0x0000fffc
+0x00000004
+EOF
+RUN
