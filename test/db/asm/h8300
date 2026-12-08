@@ -44,13 +44,14 @@ d "bnot r7h,r0l" 6178
 d "bor #0x4:3,@r4" 7C407440
 d "bor #0x4:3,r1l" 7449
 d "bor #0x5:3,@0x13:8" 7E137450
-d "bra .119" 4077
-ad "bra .-128" 4080
-ad "bra .126" 407e
-ad "brn .-2" 41fe
-ad "beq .0" 4700
-ad "bhi .-4" 42fc
-ad "ble .6" 4f06
+d "bra 0x79" 4077
+ad "bra 0xff82" 4080
+ad "bra 0x80" 407e
+ad "brn 0x0" 41fe
+ad "beq 0x2" 4700
+ad "bhi 0xfffe" 42fc
+ad "ble 0x8" 4f06
+ad "bra 0x100" 40fe 0x100
 d "bset #0x4:3,@0x88:8" 7F887040
 d "bset #0x4:3,r7h" 7047
 d "bset #0x6:3,@r4" 7D407060
@@ -132,3 +133,6 @@ d "subx r7h,r2l" 1E7A
 d "xor #0x99:8,r5h" D599
 d "xor r0l,r0l" 1588
 d "xorc #0x66:8,ccr" 0566
+ad "bne 0xfffe" 46fc
+ad "beq 0xff82" 4780
+ad "bpl 0x80" 4a7e

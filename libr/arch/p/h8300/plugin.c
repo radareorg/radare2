@@ -509,7 +509,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		memcpy (padded, buf, len);
 	}
 	struct h8300_cmd cmd;
-	const int size = h8300_decode_command (len < sizeof (padded)? padded: buf, &cmd);
+	const int size = h8300_decode_command (len < sizeof (padded)? padded: buf, &cmd, addr);
 	if (size <= 0 || size > len) {
 		op->size = 0;
 		op->type = R_ANAL_OP_TYPE_ILL;
@@ -729,7 +729,7 @@ static bool encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask) {
 	}
 	r_str_case (text, false);
 	ut8 bytes[2];
-	const bool encoded = h8300_encode_branch (text, bytes);
+	const bool encoded = h8300_encode_branch (text, bytes, op->addr);
 	free (text);
 	return encoded && r_anal_op_set_bytes (op, op->addr, bytes, sizeof (bytes));
 }
