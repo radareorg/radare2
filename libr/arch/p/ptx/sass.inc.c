@@ -265,6 +265,14 @@ static ut64 sm110_target(const ut8 *buf, ut64 addr, bool relative) {
 	return (words & (sign - 1)) * 4;
 }
 
+static const char *sm110_pred_name(ut8 pred) {
+	static const char *const names[] = {
+		"p0", "p1", "p2", "p3", "p4", "p5", "p6", "pt",
+		"!p0", "!p1", "!p2", "!p3", "!p4", "!p5", "!p6", "!pt",
+	};
+	return names[pred];
+}
+
 static bool decode_sm110(RAnalOp *op, RArchDecodeMask mask) {
 	const ut8 *buf = op->bytes;
 	const ut8 dst = buf[2];
@@ -415,14 +423,40 @@ static bool decode_sm110(RAnalOp *op, RArchDecodeMask mask) {
 			op->mnemonic = strdup (mnemonic);
 		}
 		break;
-	case 0x47:
+	case 0x47: {
+		const ut32 control = r_read_le32 (buf + 8);
+		const ut8 exec_pred = buf[1] >> 4;
+		const ut8 branch_pred = (control >> 23) & 0xf;
+		const bool conditional = exec_pred != 7 || branch_pred != 7;
+		const bool direct = (buf[1] & 0xf) == 9 && !(control & (1U << 27));
+		const ut64 target = direct? sm110_target (buf, op->addr, true): UT64_MAX;
 		mnemonic = "bra";
-		op->type = R_ANAL_OP_TYPE_JMP;
-		op->jump = op->addr;
+		if (exec_pred == 0xf || branch_pred == 0xf) {
+			op->type = R_ANAL_OP_TYPE_NOP;
+		} else if (direct) {
+			op->type = conditional? R_ANAL_OP_TYPE_CJMP: R_ANAL_OP_TYPE_JMP;
+			op->jump = target;
+			if (conditional) {
+				op->fail = op->addr + 16;
+			}
+		} else {
+			op->type = conditional? R_ANAL_OP_TYPE_UCJMP: R_ANAL_OP_TYPE_UJMP;
+		}
 		if (disasm) {
-			op->mnemonic = r_str_newf ("bra 0x%" PFMT64x, op->jump);
+			char prefix[8] = "";
+			char predicate[8] = "";
+			if (exec_pred != 7) {
+				snprintf (prefix, sizeof (prefix), "@%s ", sm110_pred_name (exec_pred));
+			}
+			if (branch_pred != 7) {
+				snprintf (predicate, sizeof (predicate), "%s, ", sm110_pred_name (branch_pred));
+			}
+			op->mnemonic = direct
+				? r_str_newf ("%sbra %s0x%" PFMT64x, prefix, predicate, target)
+				: r_str_newf ("%sbra", prefix);
 		}
 		break;
+	}
 	case 0x4d:
 		mnemonic = "exit";
 		op->type = R_ANAL_OP_TYPE_TRAP;
