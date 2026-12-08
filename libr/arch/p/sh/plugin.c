@@ -3,6 +3,7 @@
 #include <r_lib.h>
 #include <r_arch.h>
 #include "../../include/disas-asm.h"
+#include "shass.inc.c"
 
 #define BUFSZ 16
 #define LONG_SIZE 4
@@ -1288,6 +1289,26 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	return true;
 }
 
+static bool encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
+	if (mask & R_ARCH_ENCODE_MASK_SIZING) {
+		op->size = 2;
+		return true;
+	}
+	char *text = op->mnemonic? strdup (op->mnemonic): NULL;
+	if (!text) {
+		return false;
+	}
+	ut16 word;
+	const bool ok = sh_assemble (text, op->addr, &word);
+	free (text);
+	if (!ok) {
+		return false;
+	}
+	ut8 data[2];
+	r_write_ble16 (data, word, R_ARCH_CONFIG_IS_BIG_ENDIAN (s->arch->cfg));
+	return r_anal_op_set_bytes (op, op->addr, data, sizeof (data));
+}
+
 const RArchPlugin r_arch_plugin_sh = {
 	.meta = {
 		.name = "sh",
@@ -1299,6 +1320,7 @@ const RArchPlugin r_arch_plugin_sh = {
 	.arch = "sh",
 	.info = archinfo,
 	.bits = R_SYS_BITS_PACK (32),
+	.encode = &encode,
 	.decode = &decode,
 	.regs = regs,
 };

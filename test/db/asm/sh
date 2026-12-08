@@ -41,3 +41,249 @@ dE "fcnvsd fpul, dr14"	fead
 d "fcnvsd fpul, dr2"	adf2
 dE ".word 0x0f0f0a0d"	ffad
 d ".word 0x0f0f0a0d"	adff
+
+# Round trips for the opcode and operand forms
+ad "add 0xFF, r15"	ff7f
+ad "add r15, r0"	fc30
+ad "addc r15, r0"	fe30
+ad "addv r15, r0"	ff30
+ad "and 0xFF, r0"	ffc9
+ad "and r15, r0"	f920
+ad "and.b 0xFF, @(r0,gbr)"	ffcd
+ad "bf 0x000000ae"	558b
+ad "bf.s 0x000000ae"	558f
+ad "bra 0x00000aae"	55a5
+ad "braf r15"	230f
+ad "bsr 0x00000aae"	55b5
+ad "bsrf r15"	030f
+ad "bt 0x000000ae"	5589
+ad "bt.s 0x000000ae"	558d
+ad "clrmac"	2800
+ad "clrs"	4800
+ad "clrt"	0800
+ad "cmp/eq 0xFF, r0"	ff88
+ad "cmp/eq r15, r0"	f030
+ad "cmp/ge r15, r0"	f330
+ad "cmp/gt r15, r0"	f730
+ad "cmp/hi r15, r0"	f630
+ad "cmp/hs r15, r0"	f230
+ad "cmp/pl r15"	154f
+ad "cmp/pz r15"	114f
+ad "cmp/str r15, r0"	fc20
+ad "div0s r15, r15"	f72f
+ad "div0u"	1900
+ad "div1 r15, r15"	f43f
+ad "dmuls.l r15, r0"	fd30
+ad "dmulu.l r15, r0"	f530
+ad "dt r15"	104f
+ad "exts.b r15, r0"	fe60
+ad "exts.w r15, r0"	ff60
+ad "extu.b r15, r0"	fc60
+ad "extu.w r15, r0"	fd60
+ad "fabs fr15"	5dff
+ad "fadd fr15, fr15"	f0ff
+ad "fcmp/eq fr15, fr15"	f4ff
+ad "fcmp/gt fr15, fr15"	f5ff
+ad "fcnvds dr14, fpul"	bdfe
+ad "fcnvsd fpul, dr14"	adfe
+ad "fdiv fr15, fr15"	f3ff
+ad "fipr fv4, fv12"	edfd
+ad "fldi0 fr15"	8dff
+ad "fldi1 fr15"	9dff
+ad "flds fr15, fpul"	1dff
+ad "float fpul, fr15"	2dff
+ad "fmac fr0, fr15, fr15"	feff
+ad "fmov @(r0,r5), fr10"	56fa
+ad "fmov @r15+, fr15"	f9ff
+ad "fmov @r15, fr15"	f8ff
+ad "fmov fr15, @(r0,r15)"	f7ff
+ad "fmov fr15, @-r15"	fbff
+ad "fmov fr15, @r15"	faff
+ad "fmov fr5, fr10"	5cfa
+ad "fmul fr15, fr15"	f2ff
+ad "fneg fr15"	4dff
+ad "frchg"	fdfb
+ad "fsca fpul, dr14"	fdfe
+ad "fschg"	fdf3
+ad "fsqrt fr15"	6dff
+ad "fsrra fr15"	7dff
+ad "fsts fpul, fr15"	0dff
+ad "fsub fr15, fr15"	f1ff
+ad "ftrc fr15, fpul"	3dff
+ad "ftrv xmtrx, fv12"	fdfd
+ad "jmp @r15"	2b4f
+ad "jsr @r15"	0b4f
+ad "ldc r15, dbr"	7e4f
+ad "ldc r15, gbr"	1e4f
+ad "ldc r15, r7_bank"	fe4f
+ad "ldc r15, spc"	4e4f
+ad "ldc r15, sr"	0e4f
+ad "ldc r15, ssr"	3e4f
+ad "ldc r15, vbr"	2e4f
+ad "ldc.l @r15+, dbr"	774f
+ad "ldc.l @r15+, gbr"	174f
+ad "ldc.l @r15+, r7_bank"	f74f
+ad "ldc.l @r15+, spc"	474f
+ad "ldc.l @r15+, sr"	074f
+ad "ldc.l @r15+, ssr"	374f
+ad "ldc.l @r15+, vbr"	274f
+ad "lds r15, fpscr"	6a4f
+ad "lds r15, fpul"	5a4f
+ad "lds r15, mach"	0a4f
+ad "lds r15, macl"	1a4f
+ad "lds r15, pr"	2a4f
+ad "lds.l @r15+, fpscr"	664f
+ad "lds.l @r15+, fpul"	564f
+ad "lds.l @r15+, mach"	064f
+ad "lds.l @r15+, macl"	164f
+ad "lds.l @r15+, pr"	264f
+ad "ldtlb"	3800
+ad "mac.l @r15+, @r15+"	ff0f
+ad "mac.w @r15+, @r15+"	ff4f
+ad "mov 0xFF, r15"	ffef
+ad "mov r15, r0"	f360
+ad "mov.b @(0xd9,gbr), r0"	d9c4
+ad "mov.b @(0xf,r15), r0"	ff84
+ad "mov.b @(r0,r15), r15"	fc0f
+ad "mov.b @r5+, r10"	546a
+ad "mov.b @r15, r15"	f06f
+ad "mov.b r0, @(0xd9,gbr)"	d9c0
+ad "mov.b r0, @(0xf,r15)"	ff80
+ad "mov.b r15, @(r0,r15)"	f40f
+ad "mov.b r15, @-r15"	f42f
+ad "mov.b r15, @r15"	f02f
+ad "mov.l @(0xd8,gbr), r0"	36c6
+ad "mov.l @(0xd8,pc), r15"	36df
+ad "mov.l @(0x3c,r5), r10"	5f5a
+ad "mov.l @(r0,r15), r15"	fe0f
+ad "mov.l @r15+, r15"	f66f
+ad "mov.l @r15, r15"	f26f
+ad "mov.l r0, @(0xd8,gbr)"	36c2
+ad "mov.l r5, @(0x3c,r10)"	5f1a
+ad "mov.l r15, @(r0,r15)"	f60f
+ad "mov.l r15, @-r15"	f62f
+ad "mov.l r15, @r15"	f22f
+ad "mov.w @(0xd8,gbr), r0"	6cc5
+ad "mov.w @(0xd8,pc), r15"	6c9f
+ad "mov.w @(0x1e,r15), r0"	ff85
+ad "mov.w @(r0,r15), r15"	fd0f
+ad "mov.w @r15+, r15"	f56f
+ad "mov.w @r15, r15"	f16f
+ad "mov.w r0, @(0xd8,gbr)"	6cc1
+ad "mov.w r0, @(0x1e,r15)"	ff81
+ad "mov.w r15, @(r0,r15)"	f50f
+ad "mov.w r5, @-r10"	552a
+ad "mov.w r15, @r15"	f12f
+ad "mova @(0xd8,pc), r0"	36c7
+ad "movca.l r0, @r15"	c30f
+ad "movt r15"	290f
+ad "mul.l r15, r0"	f700
+ad "muls.w r15, r0"	ff20
+ad "mulu.w r15, r0"	fe20
+ad "neg r15, r0"	fb60
+ad "negc r15, r0"	fa60
+ad "nop"	0900
+ad "not r15, r0"	f760
+ad "ocbi @r15"	930f
+ad "ocbp @r15"	a30f
+ad "ocbwb @r15"	b30f
+ad "or 0xFF, r0"	ffcb
+ad "or r15, r0"	fb20
+ad "or.b 0xFF, @(r0,gbr)"	ffcf
+ad "pref @r15"	830f
+ad "rotcl r15"	244f
+ad "rotcr r15"	254f
+ad "rotl r15"	044f
+ad "rotr r15"	054f
+ad "rte"	2b00
+ad "rts"	0b00
+ad "sets"	5800
+ad "sett"	1800
+ad "shad r15, r0"	fc40
+ad "shal r15"	204f
+ad "shar r15"	214f
+ad "shld r15, r0"	fd40
+ad "shll r15"	004f
+ad "shll16 r15"	284f
+ad "shll2 r15"	084f
+ad "shll8 r15"	184f
+ad "shlr r15"	014f
+ad "shlr2 r0"	0940
+ad "shlr8 r5"	1945
+ad "shlr16 r15"	294f
+ad "sleep"	1b00
+ad "stc dbr, r15"	720f
+ad "stc gbr, r15"	120f
+ad "stc r7_bank, r15"	f20f
+ad "stc sgr, r15"	620f
+ad "stc spc, r15"	420f
+ad "stc sr, r15"	020f
+ad "stc ssr, r15"	320f
+ad "stc vbr, r15"	220f
+ad "stc.l dbr, @-r15"	734f
+ad "stc.l gbr, @-r15"	134f
+ad "stc.l r7_bank, @-r15"	f34f
+ad "stc.l sgr, @-r15"	634f
+ad "stc.l spc, @-r15"	434f
+ad "stc.l sr, @-r15"	034f
+ad "stc.l ssr, @-r15"	334f
+ad "stc.l vbr, @-r15"	234f
+ad "sts fpscr, r15"	6a0f
+ad "sts fpul, r15"	5a0f
+ad "sts mach, r15"	0a0f
+ad "sts macl, r15"	1a0f
+ad "sts pr, r15"	2a0f
+ad "sts.l fpscr, @-r15"	624f
+ad "sts.l fpul, @-r15"	524f
+ad "sts.l mach, @-r15"	024f
+ad "sts.l macl, @-r15"	124f
+ad "sts.l pr, @-r15"	224f
+ad "sub r15, r0"	f830
+ad "subc r15, r0"	fa30
+ad "subv r15, r0"	fb30
+ad "swap.b r15, r0"	f860
+ad "swap.w r15, r0"	f960
+ad "tas.b @r15"	1b4f
+ad "trapa 0xFF"	ffc3
+ad "tst 0xFF, r0"	ffc8
+ad "tst r15, r0"	f820
+ad "tst.b 0xFF, @(r0,gbr)"	ffcc
+ad "xor 0xFF, r0"	ffca
+ad "xor r15, r0"	fa20
+ad "xor.b 0xFF, @(r0,gbr)"	ffce
+ad "xtrct r15, r0"	fd20
+
+# Byte order, labels, and operand variants
+aE "bra done; nop; done:; nop"	a00000090009
+a "bra done; nop; done:; nop"	00a009000900
+aE "mov #-1, r0"	e0ff
+aE "mov #0x7f, r1"	e17f
+aE "mov #-128, r0"	e080
+aE "mov.l @(4, pc), r0"	d001
+aE "mov.l @( 4 , gbr ), r0"	c601
+aE "fabs dr2"	f25d
+aE "fneg dr2"	f24d
+aE "fsqrt dr4"	f46d
+aE "float fpul, dr2"	f22d
+aE "ftrc dr2, fpul"	f23d
+aE "fmov dr2, xd4"	f52c
+ad "bt 0x00000102"	7f89
+ad "bt 0xffffff04"	8089
+ad "bra 0x00001002"	ffa7
+ad "bra 0xfffff004"	00a8
+
+# Invalid, misaligned, and out-of-range operands
+a "mov.b @(-1,gbr), r0"	-
+a "mov.w @(-2,r1), r0"	-
+a "mov #-129, r0"	-
+a "mov 0x10000000000000000, r0"	-
+a "mov 99999999999999999999, r0"	-
+a "mov 0xffffffffffffffff, r0"	-
+a "mov r1, r2,"	-
+a "mov r1, r2, r3"	-
+a "mov.b @(0x100,gbr), r0"	-
+a "mov.l @(2,pc), r0"	-
+a "fabs dr3"	-
+a "bt 0x104"	-
+a "bra 0x1004"	-
+a "bra 5"	-
