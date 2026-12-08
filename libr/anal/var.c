@@ -1024,6 +1024,7 @@ R_API char *r_anal_var_get_constraints_readable(RAnalVar *var) {
 		RAnalVarConstraint *constr = RVecAnalVarConstraint_at (&var->constraints, i);
 		switch (constr->cond) {
 		case R_ANAL_CONDTYPE_LE:
+		case R_ANAL_CONDTYPE_LS:
 			if (high) {
 				r_strbuf_append (&sb, " && ");
 			}
@@ -1031,6 +1032,7 @@ R_API char *r_anal_var_get_constraints_readable(RAnalVar *var) {
 			low = true;
 			break;
 		case R_ANAL_CONDTYPE_LT:
+		case R_ANAL_CONDTYPE_LO:
 			if (high) {
 				r_strbuf_append (&sb, " && ");
 			}
@@ -1038,10 +1040,12 @@ R_API char *r_anal_var_get_constraints_readable(RAnalVar *var) {
 			low = true;
 			break;
 		case R_ANAL_CONDTYPE_GE:
+		case R_ANAL_CONDTYPE_HS:
 			r_strbuf_appendf (&sb, ">= 0x%"PFMT64x, constr->val);
 			high = true;
 			break;
 		case R_ANAL_CONDTYPE_GT:
+		case R_ANAL_CONDTYPE_HI:
 			r_strbuf_appendf (&sb, "> 0x%"PFMT64x, constr->val);
 			high = true;
 			break;
