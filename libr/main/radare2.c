@@ -943,20 +943,15 @@ R_API int r_main_radare2(int argc, const char **argv) {
 }
 
 // same as the e command, but the key may not exist until a plugin registers it
-static RConfigNode *eval_option(RCore *r, const char *arg, bool report) {
-	const char *eq = strchr (arg, '=');
-	char *key = r_str_ndup (arg, eq - arg);
-	r_str_trim (key);
-	RConfigNode *node = r_config_node_get (r->config, key);
-	if (node) {
-		char *res = r_config_eval (r->config, arg, false, NULL);
-		r_cons_print (r->cons, res);
-		free (res);
-	} else if (report && *key) {
-		R_LOG_ERROR ("variable '%s' not found", key);
+static bool eval_option(RCore *r, const char *arg, bool report) {
+	bool error;
+	char *res = r_config_eval (r->config, arg, false, report? NULL: &error);
+	if (!res) {
+		return false;
 	}
-	free (key);
-	return node;
+	r_cons_print (r->cons, res);
+	free (res);
+	return true;
 }
 
 static void eval_list(RCore *r, RList *evals) {

@@ -1,4 +1,4 @@
-/* radare - LGPL - Copyright 2009-2025 - pancake */
+/* radare - LGPL - Copyright 2009-2026 - pancake */
 
 #define R_LOG_ORIGIN "radiff2"
 
@@ -107,8 +107,10 @@ static RCore *opencore(RadiffOptions *ro, const char *f) {
 	r_config_set_b (c->config, "scr.interactive", false);
 	r_list_foreach (ro->evals, iter, e) {
 		char *res = r_config_eval (c->config, e, false, NULL);
-		r_cons_print (c->cons, res);
-		free (res);
+		if (res) {
+			r_cons_print (c->cons, res);
+			free (res);
+		}
 	}
 	if (ro->arch) {
 		r_config_set (c->config, "asm.arch", ro->arch);

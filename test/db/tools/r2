@@ -436,7 +436,7 @@ EXPECT=<<EOF
 ok
 EOF
 EXPECT_ERR=<<EOF
-ERROR: variable 'no.such.key' not found
+ERROR: Invalid config key no.such.key
 EOF
 RUN
 
@@ -447,7 +447,7 @@ EXPECT=<<EOF
 ok
 EOF
 EXPECT_ERR=<<EOF
-ERROR: variable 'no.such.key' not found
+ERROR: Invalid config key no.such.key
 EOF
 RUN
 
@@ -465,7 +465,7 @@ FILE=--
 CMDS=!radare2 -LL -e no.such.key=1 > /dev/null
 EXPECT=
 EXPECT_ERR=<<EOF
-ERROR: variable 'no.such.key' not found
+ERROR: Invalid config key no.such.key
 EOF
 RUN
 
@@ -492,7 +492,7 @@ FILE=--
 CMDS=!radare2 -NNq -e no.such.key=1 scripts/no/such/file
 EXPECT=
 EXPECT_ERR=<<EOF
-ERROR: variable 'no.such.key' not found
+ERROR: Invalid config key no.such.key
 ERROR: Cannot open 'scripts/no/such/file'
 EOF
 RUN
@@ -513,8 +513,8 @@ EXPECT=<<EOF
 16
 EOF
 EXPECT_ERR=<<EOF
-ERROR: variable 'no.such.key' not found
-ERROR: variable 'other.key' not found
+ERROR: Invalid config key no.such.key
+ERROR: Invalid config key other.key
 EOF
 RUN
 

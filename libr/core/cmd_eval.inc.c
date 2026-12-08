@@ -625,7 +625,7 @@ static bool core_config_list(RCore *core, const char *str, int rad) {
 
 static void core_config_eval(RCore *core, const char *input, bool uhm) {
 	char *res = r_config_eval (core->config, input, uhm, NULL);
-	r_cons_print (core->cons, res);
+	r_cons_print (core->cons, r_str_get (res));
 	free (res);
 }
 
