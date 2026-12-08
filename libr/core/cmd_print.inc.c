@@ -8985,6 +8985,7 @@ static int cmd_print(void *data, const char *input) {
 							r_cons_printf (core->cons, "wx+");
 							print_bytes (core, obuf + i, left, "%02x", 0);
 						}
+						free (obuf);
 					} else {
 						R_LOG_ERROR ("Invalid input size %d", olen);
 					}
