@@ -15,3 +15,38 @@ invalid
 invalid
 EOF
 RUN
+
+NAME=v810 jal/jr esil
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=v810
+e scr.color=0
+wx 01ac4023 @ 0x100
+wx ffabf8ff @ 0x200
+ao 1 @ 0x100~esil
+ao 1 @ 0x200~esil
+EOF
+EXPECT=<<EOF
+esilcost: 0
+esil: 0x104,r31,=,0x12440,pc,:=
+esilcost: 0
+esil: 0x1f8,pc,:=
+EOF
+RUN
+
+NAME=v810 analysis follows jr and jal without fall-through blocks
+FILE=malloc://8192
+ARGS=-a v810 -b 32
+CMDS=<<EOF
+wx 00a81000 @ 0x1000
+wx 00ac0800 @ 0x1010
+wx ffabfcff @ 0x1020
+af @ 0x1000
+afb @ 0x1000
+EOF
+EXPECT=<<EOF
+0x00001000 0x00001004 00:0000 4 j 0x00001010
+0x00001010 0x0000101c 00:0000 12 j 0x0000101c
+0x0000101c 0x00001024 00:0000 8 j 0x0000101c
+EOF
+RUN

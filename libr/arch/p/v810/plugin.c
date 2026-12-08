@@ -315,16 +315,15 @@ static bool v810_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	case V810_JR:
 		jumpdisp = DISP26 (word1, word2);
 		op->jump = addr + jumpdisp;
-		op->fail = addr + 4;
 
 		if (opcode == V810_JAL) {
 			op->type = R_ANAL_OP_TYPE_CALL;
-			r_strbuf_appendf (&op->esil, "0x%"PFMT64x",+,r31,=,", op->fail);
+			r_strbuf_appendf (&op->esil, "0x%"PFMT64x",r31,=,", addr + 4);
 		} else {
 			op->type = R_ANAL_OP_TYPE_JMP;
 		}
 
-		r_strbuf_appendf (&op->esil, "0x%"PFMT64x",+,pc,:=", op->jump);
+		r_strbuf_appendf (&op->esil, "0x%"PFMT64x",pc,:=", op->jump);
 		break;
 	case V810_BCOND:
 		cond = COND(word1);
