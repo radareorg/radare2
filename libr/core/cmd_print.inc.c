@@ -3839,8 +3839,12 @@ static void print_encrypted_block(RCore *core, const char *algo, const char *key
 			}
 			if (!r_muta_session_set_iv (cj, biniv, ivlen)) {
 				R_LOG_ERROR ("Invalid IV");
+				free (biniv);
+				r_muta_session_free (cj);
+				free (binkey);
 				return;
 			}
+			free (biniv);
 		}
 		r_muta_session_update (cj, (const ut8 *)core->block, core->blocksize);
 
