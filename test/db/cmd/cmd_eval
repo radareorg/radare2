@@ -82,6 +82,7 @@ scr.color.ophex     false
 scr.color.ops       true
 scr.color.pipe      false
 scr.color.regs      false
+scr.color.uniqimm   false
 
 EOF
 RUN
