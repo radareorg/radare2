@@ -2983,6 +2983,7 @@ R_API void r_core_fini(RCore *c) {
 		c->cons->cb_sleep_end = NULL;
 	}
 	r_muta_free (c->muta);
+	r_magic_free (c->magic);
 	r_th_lock_free (c->lock);
 	// update_sdb (c);
 	//  clear namespace references before freeing components that own the child sdbs
