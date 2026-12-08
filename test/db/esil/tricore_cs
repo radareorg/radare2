@@ -1,185 +1,78 @@
-NAME=tricore subs 3 operands
+NAME=TriCore ESIL SUBS, SUBX, ADD and LEA
 REQUIRE=cs5+
-FILE=malloc://512
+FILE=hex://0b21a03062210b21c0304221d916606c
+ARGS=-a tricore.cs -b 32
 CMDS=<<EOF
-e asm.arch=tricore.cs
-e asm.bits=32
-wx 0b21a030
-aeip
+aei
+# SUBS d3, d1, d2 and SUBS d1, d2 share the same source operands.
 aer d1=10
 aer d2=3
-aes
+aes 2
 aer d3
-EOF
-EXPECT=<<EOF
-0x00000007
-EOF
-RUN
-
-NAME=tricore subs saturates high
-REQUIRE=cs5+
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=tricore.cs
-e asm.bits=32
-wx 0b21a030
-aeip
+aer d1
+aer pc=0
 aer d1=0x7fffffff
 aer d2=0xffffffff
-aes
+aes 2
 aer d3
-EOF
-EXPECT=<<EOF
-0x7fffffff
-EOF
-RUN
-
-NAME=tricore subs saturates low
-REQUIRE=cs5+
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=tricore.cs
-e asm.bits=32
-wx 0b21a030
-aeip
+aer d1
+aer pc=0
 aer d1=0x80000000
 aer d2=1
-aes
+aes 2
 aer d3
-EOF
-EXPECT=<<EOF
-0x80000000
-EOF
-RUN
-
-NAME=tricore subs 2 operands
-REQUIRE=cs5+
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=tricore.cs
-e asm.bits=32
-wx 6212
-aeip
-aer d1=3
-aer d2=10
-aes
-aer d2
-EOF
-EXPECT=<<EOF
-0x00000007
-EOF
-RUN
-
-NAME=tricore subs 2 operands saturates high
-REQUIRE=cs5+
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=tricore.cs
-e asm.bits=32
-wx 6212
-aeip
-aer d1=0xffffffff
-aer d2=0x7fffffff
-aes
-aer d2
-EOF
-EXPECT=<<EOF
-0x7fffffff
-EOF
-RUN
-
-NAME=tricore subs 2 operands saturates low
-REQUIRE=cs5+
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=tricore.cs
-e asm.bits=32
-wx 6212
-aeip
-aer d1=1
-aer d2=0x80000000
-aes
-aer d2
-EOF
-EXPECT=<<EOF
-0x80000000
-EOF
-RUN
-
-NAME=tricore subx sets PSW.C without borrow
-REQUIRE=cs5+
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=tricore.cs
-e asm.bits=32
-wx 0b21c030
-aeip
+aer d1
+# SUBX updates PSW.C and preserves the other PSW bits.
 aer d1=10
 aer d2=3
-aer PSW=0
 aes
 aer d3
 aer PSW
-EOF
-EXPECT=<<EOF
-0x00000007
-0x80000000
-EOF
-RUN
-
-NAME=tricore subx clears PSW.C on borrow
-REQUIRE=cs5+
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=tricore.cs
-e asm.bits=32
-wx 0b21c030
-aeip
+aer pc=6
 aer d1=3
 aer d2=10
 aer PSW=0xffffffff
 aes
 aer d3
 aer PSW
-EOF
-EXPECT=<<EOF
-0xfffffff9
-0x7fffffff
-EOF
-RUN
-
-NAME=tricore add 16 bit two register form adds to the destination
-REQUIRE=cs5+
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=tricore.cs
-e asm.bits=32
-wx 4221
-aeip
+# The sign bit must not affect unsigned borrow.
+aer pc=6
+aer d1=0x80000000
+aer d2=1
+aes
+aer d3
+aer PSW
+aer pc=6
+aer d1=1
+aer d2=0x80000000
+aes
+aer d3
+aer PSW
+# ADD writes back to d1 and LEA reads the base from a1.
 aer d1=5
 aer d2=3
 aes
 aer d1
-EOF
-EXPECT=<<EOF
-0x00000008
-EOF
-RUN
-
-NAME=tricore lea uses the base register
-REQUIRE=cs5+
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=tricore.cs
-e asm.bits=32
-wx d916606c
-aeip
 aer a1=0x10000
-aer a6=0
 aes
 aer a6
 EOF
 EXPECT=<<EOF
+0x00000007
+0x00000007
+0x7fffffff
+0x7fffffff
+0x80000000
+0x80000000
+0x00000007
+0x80000000
+0xfffffff9
+0x7fffffff
+0x7fffffff
+0xffffffff
+0x80000001
+0x7fffffff
+0x00000008
 0x0000c5a0
 EOF
 RUN

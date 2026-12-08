@@ -211,31 +211,24 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		case TRICORE_INS_SUBX:
 			op->type = R_ANAL_OP_TYPE_SUB;
 			if (esil) {
-				cs_tricore *x = &insn->detail->tricore;
-				cs_tricore_op *arg0 = x->operands + 0;
-				cs_tricore_op *arg1 = x->operands + 1;
-				cs_tricore_op *src = arg1;
-				cs_tricore_op *sub = arg1;
-				const char *dr = cs_reg_name (handle, arg0->reg);
-				if (x->op_count > 2) {
-					sub = x->operands + 2;
-				} else {
-					src = arg0;
-				}
-				if (src->type != TRICORE_OP_REG || sub->type != TRICORE_OP_REG) {
+				const cs_tricore *x = &insn->detail->tricore;
+				const bool short_form = x->op_count == 2;
+				const cs_tricore_op *lhs = &x->operands[short_form? 0: 1];
+				const cs_tricore_op *rhs = &x->operands[short_form? 1: 2];
+				if (lhs->type != TRICORE_OP_REG || rhs->type != TRICORE_OP_REG) {
 					break;
 				}
-				const char *sr = cs_reg_name (handle, src->reg);
-				const char *sR = cs_reg_name (handle, sub->reg);
+				const char *dst = cs_reg_name (handle, x->operands[0].reg);
+				const char *left = cs_reg_name (handle, lhs->reg);
+				const char *right = cs_reg_name (handle, rhs->reg);
 				if (insn->id == TRICORE_INS_SUBX) {
-					// PSW.C (bit 31) is set when there is no borrow
-					r_strbuf_initf (&op->esil, "31,%s,%s,>=,<<,0x7fffffff,PSW,&,|,PSW,=,%s,%s,-,%s,:=",
-						sR, sr, sR, sr, dr);
+					// PSW.C (bit 31) is set when there is no unsigned borrow
+					r_strbuf_initf (&op->esil, "%s,%s,==,31,32,$b,!,<<,0x7fffffff,PSW,&,|,PSW,:=,%s,%s,-,%s,:=",
+						right, left, right, left, dst);
 				} else {
-					// signed saturating: the sign of a - b overflows when a and b differ in sign
-					// and the result sign differs from a
-					r_strbuf_initf (&op->esil, "31,%s,%s,^,%s,%s,%s,-,^,&,>>,1,&,?{,31,%s,>>,0x7fffffff,+,%s,:=,}{,%s,%s,-,%s,:=,}",
-						sR, sr, sr, sR, sr, sr, dr, sR, sr, dr);
+					// Overflow if the operands differ in sign and the result differs from the left operand
+					r_strbuf_initf (&op->esil, "%s,%s,-,DUP,%s,^,%s,%s,^,&,0x80000000,&,?{,POP,31,%s,>>,0x7fffffff,+,},%s,:=",
+						right, left, left, right, left, left, dst);
 				}
 			}
 			break;
@@ -269,16 +262,12 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 				cs_tricore_op *arg2 = x->operands + 2;
 				const char *dr = cs_reg_name (handle, arg0->reg);
 				if (arg1->type == TRICORE_OP_REG) {
-					if (x->op_count == 2) {
-						// the 16 bit SRR form is Da = Da + Db
-						const char *sr = cs_reg_name (handle, arg1->reg);
-						r_strbuf_initf (&op->esil, "%s,%s,+,%s,:=", sr, dr, dr);
-					} else if (arg2->type == TRICORE_OP_REG) {
-						const char *sr = cs_reg_name (handle, arg1->reg);
-						const char *sR = cs_reg_name (handle, arg2->reg);
-						r_strbuf_initf (&op->esil, "%s,%s,+,%s,:=", sr, sR, dr);
+					const char *sr = cs_reg_name (handle, arg1->reg);
+					const bool short_form = x->op_count == 2;
+					if (short_form || arg2->type == TRICORE_OP_REG) {
+						const char *other = short_form? dr: cs_reg_name (handle, arg2->reg);
+						r_strbuf_initf (&op->esil, "%s,%s,+,%s,:=", sr, other, dr);
 					} else {
-						const char *sr = cs_reg_name (handle, arg1->reg);
 						r_strbuf_initf (&op->esil, "%d,%s,+,%s,:=", arg2->imm, sr, dr);
 					}
 				} else {
