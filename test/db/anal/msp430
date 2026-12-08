@@ -17,17 +17,17 @@ call loc.get_password
 mov sp, r15
 call loc.check_password
 tst r15
-jnz $+0x000c
+jnz 0x445e
 mov 0x44c7, r15
 call loc.puts
-jmp $+0x000e
+jmp 0x446a
 mov 0x44e4, r15
 call loc.puts
 call loc.unlock_door
 clr r15
 add 0x0064, sp
 bis 0x00f0, sr
-jmp $-0x0004
+jmp 0x4470
 #
 addr: 0x00004438
 name: main
@@ -125,5 +125,33 @@ EXPECT=<<EOF
 ; CODE XREF from main @ 0x4474(x)
 0x00004470      sr |= 0x00f0
 0x00004474      goto $2
+EOF
+RUN
+
+NAME=msp430 direct jumps show the resolved target, same as the jump address
+ARGS=-m 0x1000
+FILE=malloc://64
+CMDS=<<EOF
+e scr.color=0
+e asm.arch=msp430
+e asm.bytes=true
+s 0x1000
+wx d43eff3fff23
+pd 3
+aoj 3~{}~jump,type
+EOF
+EXPECT=<<EOF
+        └─< 0x00001000      d43e           jmp 0x0daa
+         ─> 0x00001002      ff3f           jmp 0x1002
+         ─> 0x00001004      ff23           jnz 0x1004
+    "description": "jump",
+    "jump": 3498,
+    "type": "jmp",
+    "description": "jump",
+    "jump": 4098,
+    "type": "jmp",
+    "description": "jump if not equal/zero",
+    "jump": 4100,
+    "type": "cjmp",
 EOF
 RUN

@@ -76,6 +76,7 @@ struct msp430_cmd {
 	ut8 type;
 	ut8	opcode;
 	st16	jmp_addr;
+	ut16	jmp_target; // absolute target, wrapped to 16 bits
 	ut16	call_addr;
 	ut8	jmp_cond;
 
@@ -90,5 +91,5 @@ struct msp430_cmd {
 	char	operands[2 * (2 + 4 + 2 + 3) + 2 + 1];
 };
 
-int msp430_decode_command(const ut8 *instr, int len, struct msp430_cmd *cmd);
+int msp430_decode_command(const ut8 *instr, int len, ut64 pc, struct msp430_cmd *cmd);
 #endif /* MSP430_DISAS_H */

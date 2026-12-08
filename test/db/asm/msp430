@@ -23,8 +23,6 @@ d "inc r11" 1b53
 d "inv 0x0003" b0e30300
 d "inv 0x3(r5)" b5e30300
 d "inv r10" 3ae3
-d "jeq $+0x0014" 0924
-d "jmp $+0x0010" 073c
 d "mov 0x0003, 0x5(r9)" b94003000500
 d "mov 0x000a, 0x002a" b0400a002a00
 d "mov 0x0021, 0x6(r11)" bb4021000600
@@ -52,6 +50,13 @@ d "tst 0x3(r5)" 85930300
 d "tst r10" 0a93
 d "xor.b 0x0020, r15" 7fe02000
 d "xor.b 8, r15" 7fe2
-d "jmp $-0x0256" d43e
-d "jmp $-0x03fe" 003e
-d "jmp $-0x0000" ff3f
+d "jeq 0x0014" 0924
+d "jmp 0x0010" 073c
+d "jmp 0x0daa" d43e 0x1000
+d "jmp 0x0c02" 003e 0x1000
+d "jmp 0x1000" ff3f 0x1000
+d "jmp 0xfdaa" d43e
+d "jnz 0x1000" ff23 0x1000
+d "jl 0x03f0" ff39 0xfff0
+d "jc 0x2300" ff2d 0x1f00
+d "jn 0x0042" 2030 0x0000

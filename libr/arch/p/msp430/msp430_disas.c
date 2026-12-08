@@ -316,14 +316,17 @@ static inline ut8 get_jmp_cond(ut16 instr) {
 	return (instr >> 10 ) & 7;
 }
 
-static void decode_jmp(ut16 instr, struct msp430_cmd *cmd) {
+static void decode_jmp(ut16 instr, ut64 pc, struct msp430_cmd *cmd) {
 	snprintf (cmd->instr, sizeof (cmd->instr), "%s", jmp_instrs[get_jmp_cond(instr)]);
 
 	ut16 addr = instr & 0x3FF;
 
-	cmd->jmp_addr = addr >= 0x200 ? (st16)((0xFE00 | addr) * 2 + 2) : (addr & 0x1FF) * 2 + 2;
-	snprintf (cmd->operands, sizeof (cmd->operands), "$%c0x%04x", addr >= 0x200 ? '-' : '+',
-			addr >= 0x200 ? 0x400 - ((addr & 0x1FF) * 2 + 2) : (addr & 0x1FF) * 2 + 2);
+	// 10 bit signed word offset, relative to the next instruction
+	st16 off = (addr & 0x200)? (st16)(addr | 0xfc00): (st16)addr;
+	cmd->jmp_addr = off * 2 + 2;
+	// MSP430 addresses are 16 bit, so the target wraps around
+	cmd->jmp_target = (ut16)(pc + cmd->jmp_addr);
+	snprintf (cmd->operands, sizeof (cmd->operands), "0x%04x", cmd->jmp_target);
 
 	cmd->jmp_cond = get_jmp_cond(instr);
 	cmd->opcode = get_jmp_opcode(instr);
@@ -427,7 +430,7 @@ enum {
 	MSP430_TWOOP_OPCODE_JUMP3,
 };
 
-int msp430_decode_command(const ut8 *in, int len, struct msp430_cmd *cmd) {
+int msp430_decode_command(const ut8 *in, int len, ut64 pc, struct msp430_cmd *cmd) {
 	int ret = -1;
 	ut16 operand1 = 0, operand2 = 0;
 	if (len < 2) {
@@ -453,7 +456,7 @@ int msp430_decode_command(const ut8 *in, int len, struct msp430_cmd *cmd) {
 	case MSP430_TWOOP_OPCODE_JUMP2:
 	case MSP430_TWOOP_OPCODE_JUMP3:
 		// Jumps.
-		decode_jmp (instr, cmd);
+		decode_jmp (instr, pc, cmd);
 		ret = 2;
 		break;
 	default:

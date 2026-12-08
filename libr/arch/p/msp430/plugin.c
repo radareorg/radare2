@@ -17,7 +17,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	op->type = R_ANAL_OP_TYPE_UNK;
 	op->family = R_ANAL_OP_FAMILY_CPU;
 
-	int ret = op->size = msp430_decode_command (buf, len, &cmd);
+	int ret = op->size = msp430_decode_command (buf, len, addr, &cmd);
 	if (mask & R_ARCH_OP_MASK_DISASM) {
 		if (ret < 1) {
 			op->mnemonic = strdup ("invalid");
@@ -93,7 +93,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		} else {
 			op->type = R_ANAL_OP_TYPE_CJMP;
 		}
-		op->jump = addr + cmd.jmp_addr;
+		op->jump = cmd.jmp_target;
 		op->fail = addr + 2;
 		break;
 	case MSP430_INV:
