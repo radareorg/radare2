@@ -27,7 +27,7 @@ call loc.unlock_door
 clr r15
 add 0x0064, sp
 bis 0x00f0, sr
-jmp 0x4470
+jmp loc.__stop_progExec__
 #
 addr: 0x00004438
 name: main
@@ -135,15 +135,16 @@ CMDS=<<EOF
 e scr.color=0
 e asm.arch=msp430
 e asm.bytes=true
+e asm.lines=false
 s 0x1000
 wx d43eff3fff23
 pd 3
 aoj 3~{}~jump,type
 EOF
 EXPECT=<<EOF
-        └─< 0x00001000      d43e           jmp 0x0daa
-         ─> 0x00001002      ff3f           jmp 0x1002
-         ─> 0x00001004      ff23           jnz 0x1004
+0x00001000      d43e           jmp 0x0daa
+0x00001002      ff3f           jmp 0x1002
+0x00001004      ff23           jnz 0x1004
     "description": "jump",
     "jump": 3498,
     "type": "jmp",
