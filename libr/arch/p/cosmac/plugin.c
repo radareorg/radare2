@@ -434,22 +434,22 @@ static const struct opcode opcodes2[256] = {
 	{ 0x7e, "invalid", 0, NONE ,"INVALID INSTRUCTION", R_ANAL_OP_TYPE_ILL},
 	{ 0x7f, "dsbi", 1, ABSVAL ,"decimal substract memory with borrow, immediate", R_ANAL_OP_TYPE_SUB},
 
-	{ 0x80, "scal r0", 0, NONE, "standard call to (R0)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x81, "scal r1", 0, NONE, "standard call to (R1)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x82, "scal r2", 0, NONE, "standard call to (R2)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x83, "scal r3", 0, NONE, "standard call to (R3)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x84, "scal r4", 0, NONE, "standard call to (R4)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x85, "scal r5", 0, NONE, "standard call to (R5)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x86, "scal r6", 0, NONE, "standard call to (R6)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x87, "scal r7", 0, NONE, "standard call to (R7)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x88, "scal r8", 0, NONE, "standard call to (R8)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x89, "scal r9", 0, NONE, "standard call to (R9)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x8a, "scal ra", 0, NONE, "standard call to (RA)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x8b, "scal rb", 0, NONE, "standard call to (RB)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x8c, "scal rc", 0, NONE, "standard call to (RC)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x8d, "scal rd", 0, NONE, "standard call to (RD)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x8e, "scal re", 0, NONE, "standard call to (RE)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x8f, "scal rf", 0, NONE, "standard call to (RF)", R_ANAL_OP_TYPE_RCALL},
+	{ 0x80, "scal r0,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x81, "scal r1,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x82, "scal r2,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x83, "scal r3,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x84, "scal r4,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x85, "scal r5,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x86, "scal r6,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x87, "scal r7,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x88, "scal r8,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x89, "scal r9,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x8a, "scal ra,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x8b, "scal rb,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x8c, "scal rc,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x8d, "scal rd,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x8e, "scal re,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x8f, "scal rf,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
 
 	{ 0x90, "sret r0", 0, NONE, "standard return to (R0)", R_ANAL_OP_TYPE_RET},
 	{ 0x91, "sret r1", 0, NONE, "standard return to (R1)", R_ANAL_OP_TYPE_RET},
@@ -575,6 +575,10 @@ static const struct opcode opcodes2[256] = {
 #define RX "x," REG_AT
 #define RP "p," REG_AT
 #define SET_D_DF "DUP,8,SWAP,>>,df,:=,d,="
+#define SHIFT_RIGHT_CARRY "1,d,>>,7,df,<<,|,1,d,&,df,:=,d,="
+#define RX_PLUS_1 "1," RX ",+,0xffff,&"
+#define LOAD_WORD(high, low) low ",[1],8," high ",[1],<<,|"
+#define PUSH_WORD "r%x," RX ",=[1],8,r%x,>>,1," RX ",-,0xffff,&,=[1],2," RX ",-="
 
 static bool esil_reg_at(REsil *esil) {
 	ut64 index;
@@ -679,7 +683,7 @@ static void esil_base(RAnalOp *op, ut8 code, ut16 value) {
 		return;
 	case 0xf6:
 	case 0x76:
-		r_strbuf_set (sb, code == 0x76? "1,d,>>,7,df,<<,|,1,d,&,df,:=,d,=": "1,d,&,df,:=,1,d,>>=");
+		r_strbuf_set (sb, code == 0x76? SHIFT_RIGHT_CARRY: "1,d,&,df,:=,1,d,>>=");
 		return;
 	case 0xfe:
 	case 0x7e:
@@ -699,15 +703,27 @@ static void esil_base(RAnalOp *op, ut8 code, ut16 value) {
 static void esil_extended(RAnalOp *op, ut8 code, ut16 value) {
 	RStrBuf *sb = &op->esil;
 	const ut8 n = code & 0xf;
+	if (code == 0x76) { // DSAV
+		r_strbuf_set (sb, "1," RX ",-=,t," RX ",=[1],1," RX ",-=,d," RX ",=[1],1," RX ",-=,"
+			SHIFT_RIGHT_CARRY ",d," RX ",=[1]");
+		return;
+	}
 	switch (code >> 4) {
 	case 0x2: // DBNZ
 		r_strbuf_setf (sb, "1,r%x,-=,r%x,?{,0x%04x," RP ",:=,}", n, n, value);
 		break;
 	case 0x6: // RLXA
-		r_strbuf_setf (sb, "1," RX ",+,0xffff,&,[1],8," RX ",[1],<<,|,r%x,=,2," RX ",+=", n);
+		r_strbuf_setf (sb, LOAD_WORD (RX, RX_PLUS_1) ",r%x,=,2," RX ",+=", n);
+		break;
+	case 0x8: // SCAL
+		r_strbuf_setf (sb, PUSH_WORD ",0x%04x,r%x,:=,0x%04x," RP ",:=",
+			n, n, (ut16)(op->addr + op->size), n, value);
+		break;
+	case 0x9: // SRET
+		r_strbuf_setf (sb, "r%x," RP ",:=," LOAD_WORD (RX_PLUS_1, "2," RX ",+,0xffff,&") ",r%x,=,2," RX ",+=", n, n);
 		break;
 	case 0xa: // RSXD
-		r_strbuf_setf (sb, "r%x," RX ",=[1],8,r%x,>>,1," RX ",-,0xffff,&,=[1],2," RX ",-=", n, n);
+		r_strbuf_setf (sb, PUSH_WORD, n, n);
 		break;
 	case 0xb: // RNX
 		r_strbuf_setf (sb, "r%x," RX ",:=", n);

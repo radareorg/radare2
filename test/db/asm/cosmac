@@ -5,3 +5,5 @@ d "invalid" 68
 d "rlxa r3" 6863
 d "rldi r5, 0x1234" 68c51234
 d "dbnz r5, 0x0040" 68250040
+d "scal r5, 0x0008" 68850008
+d "sret r5" 6895
