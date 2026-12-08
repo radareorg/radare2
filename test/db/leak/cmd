@@ -67,3 +67,45 @@ EXPECT=<<EOF
 ok
 EOF
 RUN
+
+NAME=leak print and info commands
+FILE=malloc://512
+CMDS=<<EOF
+e log.level=0
+is?j > /dev/null
+iicj
+isej > /dev/null
+pfbq 40b40b
+pfb 4.. x y
+pfb b x
+pfb 65b x
+b 16
+poE aes-cbc 000102030405060708090a0b0c0d0e0f 000102030405060708090a0b0c0d0e0f
+poD aes-cbc 000102030405060708090a0b0c0d0e0f 000102030405060708090a0b0c0d0e0f
+poE aes-cbc 000102030405060708090a0b0c0d0e0f 0011
+b 0x100
+wx 5068656c6c6f
+prgl 6
+wx 7b2261223a7b2262223a5b312c322c335d7d7d
+s 12
+pj..
+s 0
+e io.va=false
+o--
+psn 16
+ia
+iaj
+?e ok
+EOF
+EXPECT=<<EOF
+{}
+0a940bb5416ef045f1c39458c653ea5a
+7b1c2ba268fdcaac8cf9b2ae94e921a9
+wx+68656c6c6f
+0x00000001  0  a
+0x00000006  1  b
+
+{}
+ok
+EOF
+RUN
