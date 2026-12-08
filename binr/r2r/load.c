@@ -288,7 +288,7 @@ static bool parse_asm_path(const char *path, RStrConstPool *strpool, const char 
 	if (second) {
 		*second = '\0';
 		second++;
-		char *third = strchr (second, '_');
+		char *third = (char *)r_str_rchr (second, NULL, '_');
 		if (third) {
 			*third = '\0';
 			third++;
