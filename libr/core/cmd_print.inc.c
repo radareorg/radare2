@@ -8609,6 +8609,7 @@ static int cmd_print(void *data, const char *input) {
 				}
 				if (r_io_read_at (core->io, core->addr, (ut8 *)buf, len) < 1) {
 					R_LOG_ERROR ("cannot read");
+					free (buf);
 					break;
 				}
 
