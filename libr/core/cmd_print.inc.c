@@ -7943,7 +7943,7 @@ static void cmd_pa_esil(RCore *core, const ut8 *buf, int len) {
 	int printed = 0;
 	while (printed < len) {
 		RAnalOp *aop = r_anal_op_new ();
-		if (r_anal_op (core->anal, aop, core->addr, buf + printed, len - printed, R_ARCH_OP_MASK_ESIL) < 1 || aop->size < 1) {
+		if (r_anal_op (core->anal, aop, core->addr + printed, buf + printed, len - printed, R_ARCH_OP_MASK_ESIL) < 1 || aop->size < 1) {
 			R_LOG_ERROR ("Cannot decode instruction");
 			r_anal_op_free (aop);
 			break;
