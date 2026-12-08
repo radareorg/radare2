@@ -1,4 +1,4 @@
-/* radare - LGPL - Copyright 2010-2025 - pancake */
+/* radare - LGPL - Copyright 2010-2026 - pancake, hakarrr, GeneralTony007 */
 
 #include <stdio.h>
 #include <string.h>
@@ -66,7 +66,7 @@ static ArmOp ops[] = {
 	{ "adcs", 0xb000, TYPE_ARI },
 	{ "adds", 0x9000, TYPE_ARI },
 	{ "add", 0x8000, TYPE_ARI },
-	{ "bkpt", 0x2001, TYPE_BKP },
+	{ "bkpt", 0x70002001, TYPE_BKP },
 	{ "subs", 0x5000, TYPE_ARI },
 	{ "sub", 0x4000, TYPE_ARI },
 	{ "sbcs", 0xd000, TYPE_ARI },
@@ -478,6 +478,15 @@ static ut64 getnum(const char *str) {
 	}
 	err = true;
 	return 0;
+}
+
+static inline bool get_unsigned_immediate(const char *operand, ut32 max, ut32 *imm) {
+	const ut64 value = getnum (operand);
+	if (err || value > max) {
+		return false;
+	}
+	*imm = value;
+	return true;
 }
 
 static ut64 getnumbang(const char *str) {
@@ -1568,8 +1577,11 @@ static int thumb_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 	ut64 m;
 	ao->o = UT32_MAX;
 	if (!strcmpnull (ao->op, "udf")) {
-		ao->o = 0xde;
-		ao->o |= getnum (ao->a[0]) << 8;
+		ut32 imm;
+		if (!get_unsigned_immediate (ao->a[0], UT8_MAX, &imm)) {
+			return -1;
+		}
+		ao->o = 0xde | (imm << 8);
 		return 2;
 	}
 	if ((m = opmask (ao->op, "add", S_BIT | W_BIT))) {
@@ -6392,7 +6404,7 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 			ao->o = ops[i].code;
 			ao->o |= cond << 4;
 
-			if (ao->a[0] || ops[i].type == TYPE_BKP) {
+			if (ao->a[0]) {
 				switch (ops[i].type) {
 				case TYPE_MEM:
 					if (r_str_startswith (ops[i].name, "strex")) {
@@ -6518,14 +6530,6 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 						return 0;
 					}
 					break;
-				case TYPE_BKP:
-					ao->o |= 0x70 << 24;
-					if (ao->a[0]) {
-						int n = getnum (ao->a[0]);
-						ao->o |= ((n & 0xf) << 24);
-						ao->o |= (((n >> 4) & 0xff) << 16);
-					}
-					break;
 				case TYPE_BRR:
 					if ((ret = getreg (ao->a[0])) == -1) {
 						ut32 dst = getnum (ao->a[0]);
@@ -6544,31 +6548,26 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 						ao->o |= (getreg (ao->a[0]) << 24);
 					}
 					break;
-				case TYPE_HLT: {
-					ut32 o = 0, n = getnum (ao->a[0]);
-					o |= ((n >> 12) & 0xf) << 8;
-					o |= ((n >> 8) & 0xf) << 20;
-					o |= ((n >> 4) & 0xf) << 16;
-					o |= ((n) & 0xf) << 24;
-					ao->o |=o;
-				}
-				break;
-			case TYPE_SWI:
-				ao->o |= (getnum (ao->a[0]) & 0xff) << 24;
-				ao->o |= ((getnum (ao->a[0]) >> 8) & 0xff) << 16;
-				ao->o |= ((getnum (ao->a[0]) >> 16) & 0xff) << 8;
-				break;
 			case TYPE_UDF:
-				{
-					// e7f000f0 = udf 0
-					// e7ffffff = udf 0xffff
-					ut32 n = getnum (ao->a[0]);
-					ao->o |= 0xe7;
-					ao->o |= (n & 0xf) << 24;
-					ao->o |= ((n >> 4) & 0xff) << 16;
-					ao->o |= ((n >> 12) & 0xf) << 8;
+				ao->o |= 0xe7;
+				// fall through
+			case TYPE_BKP:
+			case TYPE_HLT: {
+				ut32 imm;
+				if (!get_unsigned_immediate (ao->a[0], UT16_MAX, &imm)) {
+					return 0;
 				}
+				ao->o |= r_swap_ut32 (((imm >> 4) << 8) | (imm & 0xf));
 				break;
+			}
+			case TYPE_SWI: {
+				ut32 imm;
+				if (!get_unsigned_immediate (ao->a[0], UT24_MAX, &imm)) {
+					return 0;
+				}
+				ao->o |= r_swap_ut32 (imm);
+				break;
+			}
 			case TYPE_ARI:
 				if (!ao->a[2]) {
 					ao->a[2] = ao->a[1];

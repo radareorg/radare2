@@ -426,3 +426,22 @@ ad "strb r3, [fp, -0xfff]" ff3f4be5
 ad "ldr r0, [fp, -0x10]" 10001be5
 ad "ldr r0, [r1, -r2]" 020011e7
 ad "str lr, [r0, -r6, lsl 31]" 86ef00e7
+ad "svc 0" 000000ef
+ad "svc 0x123456" 563412ef
+ad "svc 0xffffff" ffffffef
+a "svc -1" -
+a "svc 0x1000000" -
+a "svc 0x123456789" -
+a "svc 12junk" -
+ad "bkpt 0" 700020e1
+ad "bkpt 0xabcd" 7dbc2ae1
+aE "bkpt 0xabcd" e12abc7d
+ad "bkpt 0xffff" 7fff2fe1
+a "bkpt" 700020e1
+a "bkpt -1" -
+a "bkpt 0x10000" -
+a "bkpt 0x100000000" -
+ad "udf 0" f000f0e7
+ad "udf 0xffff" ffffffe7
+a "udf -1" -
+a "udf 0x10000" -
