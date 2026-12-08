@@ -854,6 +854,9 @@ static int assemble_ori(char tokens[][256], int num_tokens, ut8 *buf, int size, 
 	if (!parse_immediate_token (tokens[1], &imm)) {
 		return 0;
 	}
+	if ((sc == 0 && (imm < -128 || imm > 255)) || (sc == 1 && (imm < -32768 || imm > 65535))) {
+		return 0; // the immediate does not fit the operand size
+	}
 
 	int mode = -1, reg = -1;
 	int dreg = parse_register (tokens[2]);
