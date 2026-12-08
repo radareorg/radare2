@@ -7,6 +7,7 @@
 #include "../../libr/bin/format/pdb/types.h"
 #include "../../libr/bin/format/pdb/tpi.h"
 #include "../../libr/bin/format/pdb/stream_file.h"
+#include "../../libr/bin/format/pdb/pdb_downloader.h"
 
 #define MODE 2
 
@@ -803,6 +804,129 @@ bool test_pdb_duplicate_thunks(void) {
 	mu_end;
 }
 
+typedef struct {
+	const char *expected;
+	int count;
+} PdbLogCapture;
+
+static bool capture_pdb_error(void *user, int type, const char *origin, const char *message) {
+	(void)origin;
+	PdbLogCapture *cap = user;
+	if (type == R_LOG_LEVEL_ERROR && message && !strcmp (message, cap->expected)) {
+		cap->count++;
+	}
+	return true;
+}
+
+static bool dir_has_only_entry(const char *path, const char *allowed) {
+	RList *files = r_sys_dir (path);
+	if (!files) {
+		return false;
+	}
+	bool ok = true;
+	RListIter *it;
+	char *name;
+	r_list_foreach (files, it, name) {
+		if (!strcmp (name, ".") || !strcmp (name, "..")) {
+			continue;
+		}
+		if (!allowed || strcmp (name, allowed)) {
+			ok = false;
+			break;
+		}
+	}
+	r_list_free (files);
+	return ok;
+}
+
+static bool test_pdb_basename(void) {
+	mu_assert_streq (r_bin_pdb_basename ("home/user/user32.dll"), "user32.dll", "unix basename");
+	mu_assert_streq (r_bin_pdb_basename ("C:\\Windows\\user32.dll"), "user32.dll", "windows basename");
+	mu_assert_streq (r_bin_pdb_basename ("/..\\..\\..\\escaped.pdb"), "escaped.pdb", "mixed forward then backslash");
+	mu_assert_streq (r_bin_pdb_basename ("C:\\foo\\bar/baz.pdb"), "baz.pdb", "mixed backslash then forward");
+	mu_assert_streq (r_bin_pdb_basename ("foo/"), "", "trailing forward slash");
+	mu_assert_streq (r_bin_pdb_basename ("foo\\"), "", "trailing backslash");
+	mu_assert_streq (r_bin_pdb_basename ("foo\\.."), "..", "windows dotdot");
+	mu_assert_streq (r_file_basename ("/tmp/notes\\draft.pdb"), "notes\\draft.pdb", "r_file_basename preserves unix backslash");
+	mu_end;
+}
+
+static bool test_pdb_download_validation(void) {
+	RCore *core = r_core_new ();
+	mu_assert_notnull (core, "core");
+	RIODesc *desc = r_core_file_open (core, "bins/pdb/SimplePDB.exe", R_PERM_R, 0);
+	mu_assert_notnull (desc, "open SimplePDB.exe");
+	mu_assert_true (r_core_bin_load (core, "bins/pdb/SimplePDB.exe", UT64_MAX), "load SimplePDB.exe");
+	RBinInfo *info = r_bin_get_info (core->bin);
+	mu_assert_notnull (info, "bin info");
+	mu_assert_notnull (info->guid, "bin guid");
+
+	char *base = r_file_temp ("r2_pdb_validation");
+	mu_assert_notnull (base, "temp base");
+	r_file_rm (base);
+	char *store = r_str_newf ("%s" R_SYS_DIR "store", base);
+	mu_assert_true (r_sys_mkdirp (store), "mkdirp store");
+
+	SPDBOptions opts = {
+		.user_agent = "r2-test",
+		.symbol_server = "http://127.0.0.1:1",
+		.symbol_store_path = store,
+		.extract = 0,
+	};
+
+	const struct {
+		const char *dbg_file;
+		const char *guid;
+		bool use_opts;
+		const char *err;
+	} cases[] = {
+		{ NULL, NULL, true, "Can't find debug filename" },
+		{ "valid.pdb", "invalid", true, "Invalid GUID for file" },
+		{ "valid.pdb", NULL, false, "Can't retrieve pdb configurations" },
+		{ "", NULL, true, "Invalid debug filename" },
+		{ ".", NULL, true, "Invalid debug filename" },
+		{ "..", NULL, true, "Invalid debug filename" },
+		{ "foo/", NULL, true, "Invalid debug filename" },
+		{ "foo\\", NULL, true, "Invalid debug filename" },
+		{ "/..\\..", NULL, true, "Invalid debug filename" },
+		{ "C:evil.pdb", NULL, true, "Invalid debug filename" },
+		{ "foo.pdb:stream", NULL, true, "Invalid debug filename" },
+	};
+
+	char *orig_name = info->debug_file_name;
+	char *orig_guid = info->guid;
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		PdbLogCapture cap = { cases[i].err, 0 };
+		PJ *pj = pj_new ();
+		mu_assert_notnull (pj, "pj");
+		pj_o (pj);
+		pj_k (pj, "pdb");
+		info->debug_file_name = (char *)cases[i].dbg_file;
+		info->guid = cases[i].guid? (char *)cases[i].guid: orig_guid;
+		r_log_add_callback (capture_pdb_error, &cap);
+		int rc = r_bin_pdb_download (core, pj, cases[i].use_opts? &opts: NULL);
+		r_log_del_callback (capture_pdb_error);
+		info->debug_file_name = orig_name;
+		info->guid = orig_guid;
+		pj_kb (pj, "after", true);
+		pj_end (pj);
+		char *json = pj_drain (pj);
+		mu_assert_eq (rc, 1, "reject invalid download request");
+		mu_assert_eq (cap.count, 1, "expected validation error logged");
+		mu_assert_streq (json, "{\"pdb\":{\"download\":false},\"after\":true}", "valid json on error");
+		free (json);
+		mu_assert_true (dir_has_only_entry (store, NULL), "store remains empty");
+		mu_assert_true (dir_has_only_entry (base, "store"), "nothing created outside symstore");
+	}
+
+	r_file_rm_rf (base);
+	free (store);
+	free (base);
+	r_core_free (core);
+	mu_end;
+}
+
 bool all_tests(void) {
 #if R_SYS_ENDIAN == 0
 	mu_run_test (test_pdb_tpi_cpp);
@@ -816,6 +940,8 @@ bool all_tests(void) {
 	mu_run_test (test_pdb_fieldlist_invalid_continuation);
 	mu_run_test (test_pdb_base_class_layout);
 	mu_run_test (test_pdb_duplicate_thunks);
+	mu_run_test (test_pdb_basename);
+	mu_run_test (test_pdb_download_validation);
 #endif
 	return tests_passed != tests_run;
 }

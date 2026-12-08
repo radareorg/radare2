@@ -22,7 +22,7 @@ static bool download_and_write(SPDBDownloaderOpt *opt, const char *file) {
 		free (dir);
 		return false;
 	}
-	char *path = r_str_newf ("%s%s%s", dir, R_SYS_DIR, opt->dbg_file);
+	char *path = r_str_newf ("%s%s%s", dir, R_SYS_DIR, file);
 #if R2__WINDOWS__
 	if (r_str_startswith (opt->symbol_server, "\\\\")) { // Network path
 		char *unc = r_str_newf ("%s/%s/%s/%s", opt->symbol_server, opt->dbg_file, opt->guid, file);
@@ -84,8 +84,7 @@ static int download(struct SPDBDownloader *pd) {
 		return 1;
 	}
 
-	if (checkExtract () || opt->extract == 0) {
-		char *extractor_cmd = NULL;
+	if (opt->extract == 0 || checkExtract ()) {
 		char *archive_name = strdup (opt->dbg_file);
 		archive_name[strlen (archive_name) - 1] = '_';
 		char *abspath_to_archive = r_str_newf ("%s%s%s%s%s%s%s",
@@ -98,38 +97,39 @@ static int download(struct SPDBDownloader *pd) {
 			archive_name);
 
 		R_LOG_INFO ("Attempting to download compressed pdb in %s", abspath_to_archive);
-		char *abs_arch_esc = r_str_escape_sh (abspath_to_archive);
-#if R2__WINDOWS__
-		char *abs_file_esc = r_str_escape_sh (abspath_to_file);
-		// expand %1 %2
-		// %1 - absolute path to archive
-		// %2 - absolute path to file that will be dearchive
-		extractor_cmd = r_str_newf ("expand \"%s\" \"%s\"", abs_arch_esc, abs_file_esc);
-		free (abs_file_esc);
-#else
-		char *abspath_to_dir = r_file_dirname (abspath_to_archive);
-		char *abs_dir_esc = r_str_escape_sh (abspath_to_dir);
-		// cabextract -d %1 %2
-		// %1 - path to directory where to extract all files from cab archive
-		// %2 - absolute path to cab archive
-		extractor_cmd = r_str_newf ("cabextract -d \"%s\" \"%s\"", abs_dir_esc, abs_arch_esc);
-		free (abs_dir_esc);
-		free (abspath_to_dir);
-#endif
-		free (abs_arch_esc);
 		res = download_and_write (opt, archive_name);
 
 		if (opt->extract > 0 && res) {
+			char *extractor_cmd = NULL;
+			char *abs_arch_esc = r_str_escape_sh (abspath_to_archive);
+#if R2__WINDOWS__
+			char *abs_file_esc = r_str_escape_sh (abspath_to_file);
+			// expand %1 %2
+			// %1 - absolute path to archive
+			// %2 - absolute path to file that will be dearchive
+			extractor_cmd = r_str_newf ("expand \"%s\" \"%s\"", abs_arch_esc, abs_file_esc);
+			free (abs_file_esc);
+#else
+			char *abspath_to_dir = r_file_dirname (abspath_to_archive);
+			char *abs_dir_esc = r_str_escape_sh (abspath_to_dir);
+			// cabextract -d %1 %2
+			// %1 - path to directory where to extract all files from cab archive
+			// %2 - absolute path to cab archive
+			extractor_cmd = r_str_newf ("cabextract -d \"%s\" \"%s\"", abs_dir_esc, abs_arch_esc);
+			free (abs_dir_esc);
+			free (abspath_to_dir);
+#endif
+			free (abs_arch_esc);
 			R_LOG_INFO ("Attempting to decompress pdb");
-			if (res && ((cmd_ret = r_sys_cmd (extractor_cmd)) != 0)) {
+			if ((cmd_ret = r_sys_cmd (extractor_cmd)) != 0) {
 				R_LOG_ERROR ("cab extractor exited with error %d", cmd_ret);
 				res = 0;
 			}
+			free (extractor_cmd);
 			r_file_rm (abspath_to_archive);
 		}
 		free (archive_name);
 		free (abspath_to_archive);
-		free (extractor_cmd);
 	}
 	if (res == 0) {
 		R_LOG_INFO ("Falling back to uncompressed pdb download: %s", abspath_to_file);
@@ -173,6 +173,35 @@ static bool is_valid_guid(const char *guid) {
 	return i >= 33; // len of GUID and age
 }
 
+R_API const char *r_bin_pdb_basename(const char *path) {
+	R_RETURN_VAL_IF_FAIL (path, NULL);
+	const char *p;
+	for (p = path; *p; p++) {
+		if (*p == '/' || *p == '\\') {
+			path = p + 1;
+		}
+	}
+	return path;
+}
+
+static bool is_valid_pdb_name(const char *name) {
+	if (R_STR_ISEMPTY (name) || !strcmp (name, ".") || !strcmp (name, "..")) {
+		return false;
+	}
+	return !strchr (name, '/') && !strchr (name, '\\') && !strchr (name, ':');
+}
+
+static void pdb_download_json(PJ *pj, const char *file, bool ok) {
+	if (pj) {
+		pj_o (pj);
+		if (file) {
+			pj_ks (pj, "file", file);
+		}
+		pj_kb (pj, "download", ok);
+		pj_end (pj);
+	}
+}
+
 int r_bin_pdb_download(RCore *core, PJ *pj, SPDBOptions *options) {
 	SPDBDownloaderOpt opt;
 	SPDBDownloader pdb_downloader;
@@ -180,20 +209,28 @@ int r_bin_pdb_download(RCore *core, PJ *pj, SPDBOptions *options) {
 
 	if (!info || !info->debug_file_name) {
 		R_LOG_ERROR ("Can't find debug filename");
+		pdb_download_json (pj, NULL, false);
 		return 1;
 	}
 
 	if (!is_valid_guid (info->guid)) {
 		R_LOG_ERROR ("Invalid GUID for file");
+		pdb_download_json (pj, NULL, false);
 		return 1;
 	}
 
 	if (!options || !options->symbol_server || !options->user_agent) {
 		R_LOG_ERROR ("Can't retrieve pdb configurations");
+		pdb_download_json (pj, NULL, false);
 		return 1;
 	}
 
-	opt.dbg_file = (char *)r_file_basename (info->debug_file_name);
+	opt.dbg_file = (char *)r_bin_pdb_basename (info->debug_file_name);
+	if (!is_valid_pdb_name (opt.dbg_file)) {
+		R_LOG_ERROR ("Invalid debug filename");
+		pdb_download_json (pj, NULL, false);
+		return 1;
+	}
 	opt.guid = info->guid;
 	opt.symbol_server = options->symbol_server;
 	opt.user_agent = options->user_agent;
@@ -203,11 +240,7 @@ int r_bin_pdb_download(RCore *core, PJ *pj, SPDBOptions *options) {
 	init_pdb_downloader (&opt, &pdb_downloader);
 	int ret = pdb_downloader.download? pdb_downloader.download (&pdb_downloader): 0;
 	if (pj) {
-		// pj_ko (pj, "pdb");
-		pj_o (pj);
-		pj_ks (pj, "file", opt.dbg_file);
-		pj_kb (pj, "download", (bool)ret);
-		pj_end (pj);
+		pdb_download_json (pj, opt.dbg_file, (bool)ret);
 	} else {
 		r_cons_printf (core->cons, "PDB \"%s\" download %s\n", opt.dbg_file, ret? "success": "failed");
 	}

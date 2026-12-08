@@ -1419,9 +1419,6 @@ static int rabin2_main(RCons *cons, int argc, const char **argv) {
 			pj_k (pj, "pdb");
 		}
 		r_bin_pdb_download (&core, pj, &pdbopts);
-		if (pj) {
-			pj_end (pj);
-		}
 	}
 
 	if ((tmp = r_sys_getenv ("RABIN2_PREFIX"))) {
