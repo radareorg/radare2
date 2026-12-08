@@ -686,8 +686,8 @@ R_API const char *r_sub_str_rchr(const char *str, int start, int end, char chr) 
 
 R_API const char *r_str_nchr(const char *str, char chr, int maxlen) {
 	int count = 0;
-	while (*str) {
-		if (maxlen > 0 && count++ >= maxlen) {
+	while (maxlen <= 0 || count++ < maxlen) {
+		if (!*str) {
 			return NULL;
 		}
 		if (*str == chr) {
@@ -695,7 +695,7 @@ R_API const char *r_str_nchr(const char *str, char chr, int maxlen) {
 		}
 		str++;
 	}
-	return *str? str: NULL;
+	return NULL;
 }
 
 R_API const char *r_str_sep(const char *base, const char *sep) {

@@ -115,3 +115,17 @@ hello
 {"string":"hello","offset":0,"section":"unknown","length":5,"type":"wide"}
 EOF
 RUN
+
+NAME=psnl without a newline in the block
+FILE=malloc://16
+CMDS=<<EOF
+wx 414141410a
+psnl
+b 4
+psnl
+EOF
+EXPECT=<<EOF
+4
+0
+EOF
+RUN
