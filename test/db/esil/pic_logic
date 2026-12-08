@@ -85,3 +85,41 @@ f0
 0x14
 EOF
 RUN
+
+NAME=PIC midrange COMF complements the file byte for both destinations
+FILE=hex://ff30a000353020095a30a009a0090800
+ARGS=-a pic -b 8
+CMDS=<<EOF
+e asm.cpu=midrange
+aei
+aeim 0x10000 0x100 pic_ram
+aer _sram=0x10000
+aer bsr=1
+aer status=0x1b
+aes 4
+?v wreg
+?v status
+p8 1 @ 0x100a0
+aes 2
+?v wreg
+?v status
+p8 1 @ 0x100a0
+aes
+?v wreg
+?v status
+p8 1 @ 0x100a0
+?v pc
+EOF
+EXPECT=<<EOF
+0x0
+0x1f
+ff
+0x5a
+0x1f
+00
+0x5a
+0x1b
+ff
+0xe
+EOF
+RUN

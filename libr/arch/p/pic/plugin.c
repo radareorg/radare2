@@ -382,12 +382,8 @@ INST_HANDLER (RLF) {
 }
 
 INST_HANDLER (COMF) {
-	if (args->d) {
-		ef ("0xff," PIC_MIDRANGE_ESIL_BSR_ADDR ",^=[1],", args->f);
-	} else {
-		ef ("0xff," PIC_MIDRANGE_ESIL_BSR_ADDR ",^,wreg,=,", args->f);
-	}
-	e ("$z,z,:=,");
+	ef ("0xff," PIC_MIDRANGE_ESIL_FVAL ",^,", args->f);
+	pic_midrange_store_result (op, args);
 }
 
 INST_HANDLER (RESET) {
