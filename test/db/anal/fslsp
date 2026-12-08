@@ -35,3 +35,19 @@ EXPECT=<<EOF
 type: cjmp
 EOF
 RUN
+
+NAME=fslsp relative jump skips commands and CRC and Stop ends the path
+FILE=hex://000084801000000003008280040082800200828000008f8099fd331b
+ARGS=-n -a fslsp -m 0x404
+CMDS=<<EOF
+af
+afb
+ao @ 0x418~opcode,type,jump,fail
+EOF
+EXPECT=<<EOF
+0x00000404 0x0000040c 00:0000 8 j 0x00000414
+0x00000414 0x00000420 00:0000 12
+opcode: CRC and Stop crc 0x1b33fd99
+type: trap
+EOF
+RUN
