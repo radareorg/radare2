@@ -303,7 +303,7 @@ static int first_nibble_is_0(RArch* anal, RAnalOp* op, ut16 code) { //STOP
 		op->type = R_ANAL_OP_TYPE_RET;
 		op->delay = 1;
 		op->eob = true;
-		r_strbuf_set (&op->esil, "pr,pc,=");
+		r_strbuf_set (&op->esil, "1,SETD,pr,pc,=");
 	} else if (IS_RTE (code)) {
 		op->type = R_ANAL_OP_TYPE_RET;
 		op->delay = 1;
@@ -959,20 +959,18 @@ static int add_imm(RArch* anal, RAnalOp* op, ut16 code) {
 static int first_nibble_is_8(RArch* anal, RAnalOp* op, ut16 code) {
 	RArchValue *dst = NULL, *src = NULL;
 	if (IS_BT_OR_BF (code)) {
+		const bool delayed = IS_BTS (code) || IS_BFS (code);
+		const char *invert = (IS_BF (code) || IS_BFS (code))? "!,": "";
 		op->type = R_ANAL_OP_TYPE_CJMP; //Jump if true or jump if false insns
 		op->jump = disarm_8bit_offset (op->addr, GET_BTF_OFFSET (code));
-		op->fail = op->addr + 2 ;
+		op->fail = op->addr + (delayed? 4: 2);
+		op->delay = delayed? 1: 0;
 		op->eob = true;
-		if (IS_BT (code)) {
-			r_strbuf_setf (&op->esil, "sr,1,&,?{,0x%" PFMT64x ",pc,=,}", op->jump);
-		} else if (IS_BTS (code)) {
-			r_strbuf_setf (&op->esil, "1,SETD,sr,1,&,?{,0x%" PFMT64x ",pc,=,}", op->jump);
-			op->delay = 1; //Only /S versions have a delay slot
-		} else if (IS_BFS (code)) {
-			r_strbuf_setf (&op->esil, "1,SETD,sr,1,&,!,?{,0x%" PFMT64x ",pc,=,}",op->jump);
-			op->delay = 1; //Only /S versions have a delay slot
-		} else if (IS_BF (code)) {
-			r_strbuf_setf (&op->esil, "sr,1,&,!,?{,0x%" PFMT64x ",pc,=,}", op->jump);
+		if (delayed) {
+			r_strbuf_setf (&op->esil, "1,SETD,sr,1,&,%s?{,0x%" PFMT64x ",pc,=,}{,0x%" PFMT64x ",pc,=,}",
+				invert, op->jump, op->fail);
+		} else {
+			r_strbuf_setf (&op->esil, "sr,1,&,%s?{,0x%" PFMT64x ",pc,=,}", invert, op->jump);
 		}
 	} else if (IS_MOVB_REGDISP_R0 (code)) {
 		// 10000100mmmmi4*1 mov.b @(<disp>,<REG_M>),R0

@@ -213,17 +213,20 @@ aes
 dr? pc
 dr? r1
 dr sr=1
+dr r1=0
 s 0x10
 aeip
 aes
 dr? pc
+dr? r1
 EOF
 EXPECT=<<EOF
 0x00000060
 0x00000002
 0x0000000c
 0x00000002
-0x00000012
+0x00000014
+0x00000002
 EOF
 RUN
 
@@ -374,17 +377,47 @@ aes
 dr? pc
 dr? r1
 dr sr=0
+dr r1=0
 s 0x10
 aeip
 aes
 dr? pc
+dr? r1
 EOF
 EXPECT=<<EOF
 0x00000060
 0x00000002
 0x0000000c
 0x00000002
-0x00000012
+0x00000014
+0x00000002
+EOF
+RUN
+
+NAME=sh runs the delay slots of RTS and a BRA targeting its own slot
+FILE=hex://0b0001e1ffaf01720900
+ARGS=-a sh
+CMDS=<<EOF
+aei
+aeip
+dr pr=4
+aes
+dr? pc
+dr? r1
+aes
+dr? pc
+dr? r2
+aes
+dr? pc
+dr? r2
+EOF
+EXPECT=<<EOF
+0x00000004
+0x00000001
+0x00000006
+0x00000001
+0x00000008
+0x00000002
 EOF
 RUN
 

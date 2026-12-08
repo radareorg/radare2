@@ -309,12 +309,13 @@ static bool core_esil_step_delay_slot(RCore *core, RArchSession *as, ut64 ds_add
 	const char *arch = r_config_get (core->config, "asm.arch");
 	const bool is_mips = r_str_startswith (arch, "mips");
 	const bool is_sh = r_str_startswith (arch, "sh");
-	if ((is_mips && pc_after_op == ds_addr + 4) || (is_sh && pc_after_op == ds_addr)) {
+	if (is_mips && pc_after_op == ds_addr + 4) {
 		esil->delay = 0;
 		return true;
 	}
 	ut64 saved_pc = UT64_MAX;
-	if (!esil->jump_target_set && pc_after_op != ds_addr) {
+	// SH executes the slot even when the branch targets that instruction.
+	if (!esil->jump_target_set && (is_sh || pc_after_op != ds_addr)) {
 		saved_pc = pc_after_op;
 	}
 	ut8 buf[64];
