@@ -254,6 +254,17 @@ static char *regs(RArchSession *as) {
 	return r_strbuf_drain (sb);
 }
 
+static ut64 sm110_target(const ut8 *buf, ut64 addr, bool relative) {
+	// The word offset uses bits 16..23 and 34..81 of the instruction.
+	const ut64 words = (((r_read_le64 (buf + 4) >> 2) & ((1ULL << 48) - 1)) << 8) | buf[2];
+	const ut64 sign = 1ULL << 55;
+	if (relative) {
+		const st64 offset = (st64) (words ^ sign) - (st64) sign;
+		return addr + 16 + offset * 4;
+	}
+	return (words & (sign - 1)) * 4;
+}
+
 static bool decode_sm110(RAnalOp *op, RArchDecodeMask mask) {
 	const ut8 *buf = op->bytes;
 	const ut8 dst = buf[2];
@@ -357,15 +368,46 @@ static bool decode_sm110(RAnalOp *op, RArchDecodeMask mask) {
 		}
 		break;
 	case 0x43:
-	case 0x44:
-		// 0x43 is the absolute form and 0x44 the relative one. Byte 1 is 0x79 for a direct
-		// target and 0x73 for a register target (nvdisasm CALL.ABS.NOINC and CALL.REL.NOINC).
+	case 0x44: {
+		const ut8 form = buf[1] & 0xf;
+		const ut32 control = r_read_le32 (buf + 8);
+		const bool uniform = (control >> 27) & 1;
+		const ut8 exec_pred = buf[1] >> 4;
+		const ut8 call_pred = (control >> 23) & 0xf;
 		mnemonic = "call";
-		op->type = buf[1] == 0x73? R_ANAL_OP_TYPE_RCALL: R_ANAL_OP_TYPE_CALL;
-		if (disasm) {
-			op->mnemonic = buf[1] == 0x73? r_str_newf ("call r%u", buf[3]): strdup ("call");
+		if (exec_pred == 0xf || call_pred == 0xf) {
+			op->type = R_ANAL_OP_TYPE_NOP;
+			if (disasm) {
+				op->mnemonic = strdup ("nop");
+			}
+		} else if (form == 3 || uniform) {
+			op->type = R_ANAL_OP_TYPE_RCALL;
+			if (disasm) {
+				if (uniform) {
+					fmt_ureg (ru, sizeof (ru), buf[3]);
+				} else {
+					fmt_reg (ru, sizeof (ru), buf[3]);
+				}
+				op->mnemonic = r_str_newf ("call %s", ru);
+			}
+		} else if (form == 9) {
+			op->type = R_ANAL_OP_TYPE_CALL;
+			op->jump = sm110_target (buf, op->addr, buf[0] == 0x44);
+			if (exec_pred != 7 || call_pred != 7) {
+				op->type = R_ANAL_OP_TYPE_CCALL;
+				op->fail = op->addr + 16;
+			}
+			if (disasm) {
+				op->mnemonic = r_str_newf ("call 0x%" PFMT64x, op->jump);
+			}
+		} else {
+			op->type = R_ANAL_OP_TYPE_UCALL;
+			if (disasm) {
+				op->mnemonic = strdup (mnemonic);
+			}
 		}
 		break;
+	}
 	case 0x50:
 		mnemonic = "ret";
 		op->type = R_ANAL_OP_TYPE_RET;
@@ -435,12 +477,6 @@ static bool decode_sm110(RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	default:
 		return false;
-	}
-	if (!(mask & R_ARCH_OP_MASK_DISASM)) {
-		free (op->mnemonic);
-		if (disasm) {
-			op->mnemonic = NULL;
-		}
 	}
 	op->size = 16;
 	return mnemonic != NULL;
