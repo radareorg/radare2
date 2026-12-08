@@ -706,7 +706,10 @@ static int assemble_bchg(char tokens[][256], int num_tokens, ut8 *buf, int size,
 	if (size < 2 || num_tokens != 3) {
 		return 0;
 	}
-	// BCHG #imm,<ea>  or BCHG Dn,<ea> (including Dn)
+	EA ea;
+	if (!parse_ea (tokens[2], &ea) || (ea.mode == 7 && ea.reg > 1)) {
+		return 0;
+	}
 
 	const char *bit_number = tokens[1];
 	if (*bit_number == '#') {
@@ -714,71 +717,33 @@ static int assemble_bchg(char tokens[][256], int num_tokens, ut8 *buf, int size,
 	}
 	char *end;
 	const long immediate = strtol (bit_number, &end, 0);
-	if (end != bit_number) {
+	const bool immediate_form = end != bit_number;
+	ut16 opcode;
+	if (immediate_form) {
 		if (*end || immediate < 0 || immediate > UT8_MAX) {
 			return 0;
 		}
-		// Immediate bit number form: only valid with memory EAs
-		EA ea;
-		if (!parse_ea (tokens[2], &ea)) {
+		opcode = 0x0840;
+	} else {
+		const int src_reg = parse_register (tokens[1]);
+		if (src_reg < 0) {
 			return 0;
 		}
-		if (ea.mode == 0) { // data register direct not allowed with immediate form
-			return 0;
-		}
-		ut16 opcode = 0x0840; // 0000 1000 01 mmm rrr
-		opcode |= (ea.mode & 7) << 3;
-		opcode |= (ea.reg & 7);
-		int total = 2 + 2 + ea.ext_len; // opcode + imm word + EA ext
-		if (size < total) {
-			return 0;
-		}
-		buf[0] = (opcode >> 8) & 0xFF;
-		buf[1] = opcode & 0xFF;
-		buf[2] = 0;
-		buf[3] = (ut8)immediate;
-		int off = 4;
-		if (ea.ext_len == 2) {
-			buf[off++] = (ea.ext[0] >> 8) & 0xFF;
-			buf[off++] = ea.ext[0] & 0xFF;
-		} else if (ea.ext_len == 4) {
-			buf[off++] = (ea.ext[0] >> 8) & 0xFF;
-			buf[off++] = ea.ext[0] & 0xFF;
-			buf[off++] = (ea.ext[1] >> 8) & 0xFF;
-			buf[off++] = ea.ext[1] & 0xFF;
-		}
-		return total;
+		opcode = 0x0140 | (src_reg << 9);
 	}
 
-	// Register-specified bit number form: BCHG Dn,<ea>
-	int src_reg = parse_register (tokens[1]);
-	if (src_reg < 0) {
-		return 0;
-	}
-	EA ea;
-	if (!parse_ea (tokens[2], &ea)) {
-		return 0;
-	}
-
-	ut16 opcode = 0x0140; // 0000 0001 01 mmm rrr with reg in bits 11..9
-	opcode |= (src_reg & 7) << 9;
-	opcode |= (ea.mode & 7) << 3;
-	opcode |= (ea.reg & 7);
-
-	int total = 2 + ea.ext_len;
+	const int ea_offset = immediate_form? 4: 2;
+	const int total = ea_offset + ea.ext_len;
 	if (size < total) {
 		return 0;
 	}
-	buf[0] = (opcode >> 8) & 0xFF;
-	buf[1] = opcode & 0xFF;
-	if (ea.ext_len == 2) {
-		buf[2] = (ea.ext[0] >> 8) & 0xFF;
-		buf[3] = ea.ext[0] & 0xFF;
-	} else if (ea.ext_len == 4) {
-		buf[2] = (ea.ext[0] >> 8) & 0xFF;
-		buf[3] = ea.ext[0] & 0xFF;
-		buf[4] = (ea.ext[1] >> 8) & 0xFF;
-		buf[5] = ea.ext[1] & 0xFF;
+	r_write_be16 (buf, opcode | (ea.mode << 3) | ea.reg);
+	if (immediate_form) {
+		r_write_be16 (buf + 2, (ut16)immediate);
+	}
+	int offset;
+	for (offset = 0; offset < ea.ext_len; offset += 2) {
+		r_write_be16 (buf + ea_offset + offset, ea.ext[offset / 2]);
 	}
 	return total;
 }
