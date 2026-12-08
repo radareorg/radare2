@@ -43,3 +43,73 @@ EXPECT=<<EOF
 -
 EOF
 RUN
+
+NAME=pa mips32 jump targets are checked at full width
+FILE=malloc://512
+ARGS=-a mips -b 32
+CMDS=<<EOF
+e log.level=0
+s 0x80000000
+pa j 0x80000004
+?e -
+s 0x0ffffffc
+pa j 0x10000000
+?e -
+pa j 0x0ffffffc
+?e -
+s 0
+pa j 0x100000004
+?e -
+pa sll t0,t1,0x100000000
+?e -
+pa ori 32,zero,1
+?e -
+EOF
+EXPECT=<<EOF
+01000008
+-
+00000008
+-
+-
+-
+-
+-
+EOF
+RUN
+
+NAME=pa mips64 jump and branch targets keep the full address
+FILE=malloc://512
+ARGS=-a mips -b 64
+CMDS=<<EOF
+e log.level=0
+s 0x100000000
+pa j 0x100000004
+?e -
+pa j 0x200000000
+?e -
+pa beq t0,zero,0x100000004
+?e -
+pa beq t0,zero,0x4
+?e -
+s 0
+pa j 0x100000004
+?e -
+s 0x0ffffffc
+pa j 0x10000000
+?e -
+pa j 0x0ffffffc
+?e -
+EOF
+EXPECT=<<EOF
+01000008
+-
+-
+00000011
+-
+-
+-
+00000008
+-
+-
+EOF
+RUN
