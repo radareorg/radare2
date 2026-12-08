@@ -242,6 +242,9 @@ positive rules see [MUST.md](MUST.md).
 - **Don't shell out in r2r tests** (`!python`, `!sh -c`, `!rm`, `mktemp`,
   `| grep`) or create temp files. Run `rax2` and `rahash2` inside r2 without
   `!`. (#25830, #26474, #27131)
+- **Don't add a standalone leak test when an existing `test/db/leak` case can
+  exercise the same path.** Each block is another process, and leak tests pay
+  the valgrind cost on top; extend the nearest case instead.
 - **Don't write tests that only cover the happy path or help text.**
   (#26115, #18064)
 - **Don't use `wx` followed by `ao` as the sole regression for a control-flow

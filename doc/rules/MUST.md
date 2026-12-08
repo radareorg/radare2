@@ -343,6 +343,14 @@ inverse rules see [DONT.md](DONT.md). For the baseline rules see `AGENTS.md`,
 - **Add an r2r test in `test/db/` for every fix or behavior change**, with
   edge cases (~60 hits). Prefer r2r over unit tests when behavior is
   reachable through commands. (#19627, #26676, #27392)
+- **Add the reproducer to `test/db/leak/` when fixing a memory leak.** These
+  cases run under valgrind, so they prove the allocation is gone. Keep the
+  commands minimal, silence logs with `e log.level=0` and end with `?e ok`.
+- **Fold leak coverage into an existing case whenever possible.** Every `RUN`
+  block spawns a fresh radare2 process, and in `test/db/leak/` that means
+  another valgrind run, which dominates CI time. Append the repro to a nearby
+  case that shares the fixture and setup, and only add a new block when nothing
+  fits.
 - **Test control flow at function or execution level.** Use `af` and `afb`
   to assert taken and fall-through blocks, loop edges and termination. Add
   call xrefs when targets change. For ESIL fixes, step through a short sequence
