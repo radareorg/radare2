@@ -5,15 +5,12 @@
 #include <r_arch.h>
 
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
-	struct lh5801_insn insn = {0};
-	const int len = op->size;
-	const ut8 *buf = op->bytes;
-	if (!op || len < 1) {
+	if (!op || op->size < 1) {
 		return false;
 	}
-
-	int consumed = lh5801_decode (&insn, buf, len);
-	if (consumed == -1 || consumed == 0) {
+	struct lh5801_insn insn = {0};
+	const int consumed = lh5801_decode (&insn, op->bytes, op->size);
+	if (consumed < 1) {
 		if (mask & R_ARCH_OP_MASK_DISASM) {
 			op->mnemonic = strdup ("invalid");
 		}
