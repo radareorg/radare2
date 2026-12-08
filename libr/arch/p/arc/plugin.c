@@ -1176,7 +1176,17 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	const int len = op->size;
 	const ut8 *data = op->bytes;
 	const bool compact = as->config->bits == 16;
-	if (!data || len < (compact? 1: 4)) {
+	if (!data || len < 2) {
+		return false;
+	}
+	if (!compact && len < 4) {
+		// The GNU disassembler also accepts 16-bit ARCv2 encodings.
+		if (mask & R_ARCH_OP_MASK_DISASM) {
+			if (disassemble (as, op, data, len) == 2) {
+				return true;
+			}
+			R_FREE (op->mnemonic);
+		}
 		return false;
 	}
 
