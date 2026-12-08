@@ -667,6 +667,13 @@ static RAnalEnumCase *parse_enumerator(Context *ctx, ut64 idx, RAnalEnumCase *re
 			break;
 		case DW_AT_const_value:
 			// ?? can be block, sdata, data, string w/e
+			if (value->attr_form == DW_FORM_data16) {
+				// 16 bytes in the target byte order, the low half is what an int can hold
+				const bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (ctx->anal->config);
+				val = (value->block.length == 16 && value->block.data)
+					? r_read_ble64 (value->block.data + (be? 8: 0), be): 0;
+				break;
+			}
 			val = value->uconstant; // TODO solve the encoding, I don't know in which union member is it store
 			break;
 		default:

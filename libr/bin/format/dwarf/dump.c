@@ -403,6 +403,7 @@ static void print_attr_value(const RBinDwarfAttrValue *val, RStrBuf *sb) {
 	case DW_FORM_block1:
 	case DW_FORM_block2:
 	case DW_FORM_block4:
+	case DW_FORM_data16:
 	case DW_FORM_exprloc:
 		if (val->kind == DW_AT_KIND_ADDRESS) {
 			r_strbuf_appendf (sb, "0x%" PFMT64x, val->address);
@@ -417,7 +418,6 @@ static void print_attr_value(const RBinDwarfAttrValue *val, RStrBuf *sb) {
 	case DW_FORM_data2:
 	case DW_FORM_data4:
 	case DW_FORM_data8:
-	case DW_FORM_data16:
 		r_strbuf_appendf (sb, "%" PFMT64u, val->uconstant);
 		if (val->attr_name == DW_AT_language) {
 			if (is_printable_lang (val->uconstant)) {
