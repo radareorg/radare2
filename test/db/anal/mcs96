@@ -20,3 +20,18 @@ CALL 0x2000
 CALL 0x200a
 EOF
 RUN
+
+NAME=mcs96 conditional branch wraps both edges in 16-bit mode
+FILE=hex://f0f0d701
+ARGS=-a mcs96 -b 16
+CMDS=<<EOF
+om 3 0xfffe 2 2 r-x
+af @ 0xfffe
+afb @ 0xfffe
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000001 00:0000 1
+0x00000001 0x00000002 00:0000 1
+0x0000fffe 0x00010000 00:0000 2 j 0x00000001 f 0x00000000
+EOF
+RUN

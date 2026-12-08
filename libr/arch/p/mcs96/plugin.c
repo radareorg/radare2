@@ -3,7 +3,15 @@
 #include <r_asm.h>
 #include "mcs96.h"
 
-static int mcs96_len(const ut8 *buf, int len, RAnalOp *op) {
+static inline ut64 pc_address(ut64 addr, int bits) {
+	return bits == 16? (ut16) addr: addr;
+}
+
+static inline ut64 relative_target(ut64 next, ut16 displacement, ut16 sign, int bits) {
+	return pc_address (next + (displacement & (sign - 1)) - (displacement & sign), bits);
+}
+
+static int mcs96_len(const ut8 *buf, int len, RAnalOp *op, int bits) {
 	int ret = 1;
 	if (buf[0] == 0xfe) {
 		if (len < 2) {
@@ -86,6 +94,7 @@ static int mcs96_len(const ut8 *buf, int len, RAnalOp *op) {
 	}
 	if (ret <= len) {
 		const char *opstr = mcs96_op[buf[0]].ins;
+		const ut64 next = op->addr + ret;
 		if (buf[0] == 0xf0) {
 			op->type = R_ANAL_OP_TYPE_RET;
 			op->mnemonic = strdup (opstr);
@@ -94,24 +103,23 @@ static int mcs96_len(const ut8 *buf, int len, RAnalOp *op) {
 			op->mnemonic = r_str_newf ("%s rb%02x, rb%02x", opstr, buf[1] - 0x1a, buf[2] - 0x1a);
 		} else if (mcs96_op[buf[0]].type & MCS96_2B) {
 			if (mcs96_op[buf[0]].type & MCS96_11B_RELA) {
-				ut16 rela = ((buf[0] & 0x7) << 8) | buf[1];
-				ut64 dst = op->addr + 2 - (rela & 0x400) + (rela & 0x3ff);
+				const ut16 displacement = ((buf[0] & 7) << 8) | buf[1];
+				const ut64 dst = relative_target (next, displacement, 0x400, bits);
 				op->mnemonic = r_str_newf ("%s 0x%04"PFMT64x, opstr, dst);
 				op->type = (buf[0] & 8)? R_ANAL_OP_TYPE_CALL: R_ANAL_OP_TYPE_JMP;
 				op->jump = dst;
 			} else if (mcs96_op[buf[0]].type & MCS96_1B_RELJMP) {
-				ut64 dst = op->addr + 2 - (buf[1] & 0x80) + (buf[1] & 0x7f);
+				const ut64 dst = relative_target (next, buf[1], 0x80, bits);
 				op->mnemonic = r_str_newf ("%s 0x%04"PFMT64x, opstr, dst);
 				op->type = R_ANAL_OP_TYPE_CJMP;
 				op->jump = dst;
-				op->fail = op->addr + 2;
+				op->fail = pc_address (next, bits);
 			} else {
 				op->mnemonic = strdup (opstr);
 			}
 		} else if (mcs96_op[buf[0]].type & MCS96_3B) {
 			if (mcs96_op[buf[0]].type & MCS96_2B_RELJMP) {
-				ut16 rela = (buf[2]<< 8) | buf[1];
-				ut64 dst = op->addr + 3 - (rela & 0x8000) + (rela & 0x7fff);
+				const ut64 dst = relative_target (next, r_read_le16 (buf + 1), 0x8000, bits);
 				op->mnemonic = r_str_newf ("%s 0x%04"PFMT64x, opstr, dst);
 				op->type = (buf[0] == 0xef)? R_ANAL_OP_TYPE_CALL: R_ANAL_OP_TYPE_JMP;
 				op->jump = dst;
@@ -127,21 +135,12 @@ static int mcs96_len(const ut8 *buf, int len, RAnalOp *op) {
 	return ret;
 }
 
-static int disassemble(RArchSession *a, RAnalOp *op, const ut8 *buf, int len) {
-	op->size = mcs96_len (buf, len, op);
-	return op->size;
-}
-
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
-	int ilen = disassemble (as, op, op->bytes, op->size);
-	op->size = ilen;
-	if (mask & R_ARCH_OP_MASK_DISASM) {
-		// do nothing
-	}
-	if (r_str_startswith (op->mnemonic, "invalid")) {
+	if (!op->bytes || op->size < 1) {
 		return false;
 	}
-	return ilen > 0;
+	op->size = mcs96_len (op->bytes, op->size, op, as->config->bits);
+	return op->size > 0 && !r_str_startswith (op->mnemonic, "invalid");
 }
 
 // WORDs must be aligned at even byte boundaries in the address space
