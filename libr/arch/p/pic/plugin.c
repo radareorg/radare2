@@ -45,12 +45,13 @@ typedef struct _pic_midrange_op_anal_info {
 
 #define PIC_MIDRANGE_ESIL_FVAL PIC_MIDRANGE_ESIL_BSR_ADDR ",[1]"
 
-#define PIC_MIDRANGE_ESIL_ADD(A, B)				\
-	"4,0xf," A ",&,0xf," B ",&,+,>>,dc,:=,"		\
-	B "," A ",+,DUP,8,SWAP,>>,c,:=,"
-#define PIC_MIDRANGE_ESIL_SUB(A, B)				\
-	"4,0xf," B ",&,0xf," A ",&,-,>>,1,&,!,dc,:=,"	\
-	B "," A ",-,DUP,8,SWAP,>>,1,&,!,c,:=,"
+// Read the incoming carry for both sums before updating c.
+#define PIC_MIDRANGE_ESIL_ADD(A, B, CARRY)				\
+	"4,0xf," A ",&,0xf," B ",&,+," CARRY ">>,dc,:=,"		\
+	B "," A ",+," CARRY "DUP,8,SWAP,>>,c,:=,"
+#define PIC_MIDRANGE_ESIL_SUB(A, B, BORROW)				\
+	"4,0xf," B ",&,0xf," A ",&,-," BORROW ">>,1,&,!,dc,:=,"	\
+	B "," A ",-," BORROW "DUP,8,SWAP,>>,1,&,!,c,:=,"
 #define PIC_MIDRANGE_ESIL_RESULT "0xff,&,DUP,!,z,:=,"
 
 #define PIC_MIDRANGE_ESIL_LW_OP(O)				\
@@ -63,15 +64,6 @@ typedef struct _pic_midrange_op_anal_info {
 #define PIC_MIDRANGE_ESIL_WWF_OP(O)			\
 	PIC_MIDRANGE_ESIL_BSR_ADDR			\
 	",[1],"						\
-	"wreg," #O "=," PIC_MIDRANGE_ESIL_UPDATE_FLAGS
-
-#define PIC_MIDRANGE_ESIL_FWF_OP_C(O)		\
-	"c,wreg,"				\
-	"+," PIC_MIDRANGE_ESIL_BSR_ADDR "," #O	\
-	"=[1]," PIC_MIDRANGE_ESIL_UPDATE_FLAGS
-
-#define PIC_MIDRANGE_ESIL_WWF_OP_C(O)			\
-	"c," PIC_MIDRANGE_ESIL_BSR_ADDR ",[1]," #O ","	\
 	"wreg," #O "=," PIC_MIDRANGE_ESIL_UPDATE_FLAGS
 
 INST_HANDLER (NOP) {}
@@ -179,7 +171,7 @@ static void pic_midrange_store_arith(RAnalOp *op, PicMidrangeOpArgsVal *args) {
 
 INST_HANDLER (SUBWF) {
 	op->type = R_ANAL_OP_TYPE_SUB;
-	ef (PIC_MIDRANGE_ESIL_SUB (PIC_MIDRANGE_ESIL_FVAL, "wreg"), args->f, args->f);
+	ef (PIC_MIDRANGE_ESIL_SUB (PIC_MIDRANGE_ESIL_FVAL, "wreg", ""), args->f, args->f);
 	pic_midrange_store_arith (op, args);
 }
 
@@ -262,18 +254,18 @@ INST_HANDLER (XORWF) {
 
 INST_HANDLER (ADDWF) {
 	op->type = R_ANAL_OP_TYPE_ADD;
-	ef (PIC_MIDRANGE_ESIL_ADD (PIC_MIDRANGE_ESIL_FVAL, "wreg"), args->f, args->f);
+	ef (PIC_MIDRANGE_ESIL_ADD (PIC_MIDRANGE_ESIL_FVAL, "wreg", ""), args->f, args->f);
 	pic_midrange_store_arith (op, args);
 }
 
 INST_HANDLER (SUBLW) {
 	op->type = R_ANAL_OP_TYPE_SUB;
-	ef (PIC_MIDRANGE_ESIL_SUB ("0x%x", "wreg") PIC_MIDRANGE_ESIL_RESULT "wreg,=,", args->k, args->k);
+	ef (PIC_MIDRANGE_ESIL_SUB ("0x%x", "wreg", "") PIC_MIDRANGE_ESIL_RESULT "wreg,=,", args->k, args->k);
 }
 
 INST_HANDLER (ADDLW) {
 	op->type = R_ANAL_OP_TYPE_ADD;
-	ef (PIC_MIDRANGE_ESIL_ADD ("0x%x", "wreg") PIC_MIDRANGE_ESIL_RESULT "wreg,=,", args->k, args->k);
+	ef (PIC_MIDRANGE_ESIL_ADD ("0x%x", "wreg", "") PIC_MIDRANGE_ESIL_RESULT "wreg,=,", args->k, args->k);
 }
 
 INST_HANDLER (IORLW) {
@@ -451,22 +443,14 @@ INST_HANDLER (SLEEP) {
 
 INST_HANDLER (SUBWFB) {
 	op->type = R_ANAL_OP_TYPE_SUB;
-	e ("c,!=,");
-	if (args->d) {
-		ef (PIC_MIDRANGE_ESIL_FWF_OP_C (-), args->f);
-	} else {
-		ef (PIC_MIDRANGE_ESIL_WWF_OP_C (-), args->f);
-		e ("wreg,0x00,-,wreg,=,c,!=,dc,!=,");
-	}
+	ef (PIC_MIDRANGE_ESIL_SUB (PIC_MIDRANGE_ESIL_FVAL, "wreg", "c,!,SWAP,-,"), args->f, args->f);
+	pic_midrange_store_arith (op, args);
 }
 
 INST_HANDLER (ADDWFC) {
 	op->type = R_ANAL_OP_TYPE_ADD;
-	if (args->d) {
-		ef (PIC_MIDRANGE_ESIL_FWF_OP_C (+), args->f);
-	} else {
-		ef (PIC_MIDRANGE_ESIL_WWF_OP_C (+), args->f);
-	}
+	ef (PIC_MIDRANGE_ESIL_ADD (PIC_MIDRANGE_ESIL_FVAL, "wreg", "c,+,"), args->f, args->f);
+	pic_midrange_store_arith (op, args);
 }
 
 INST_HANDLER (MOVIW_1) {
