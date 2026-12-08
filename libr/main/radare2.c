@@ -945,7 +945,7 @@ R_API int r_main_radare2(int argc, const char **argv) {
 // same as the e command, but the key may not exist until a plugin registers it
 static bool eval_option(RCore *r, const char *arg, bool report) {
 	bool error;
-	char *res = r_config_eval (r->config, arg, false, report? NULL: &error);
+	char *res = r_config_eval (r->config, arg, 0, report? NULL: &error);
 	if (!res) {
 		return false;
 	}

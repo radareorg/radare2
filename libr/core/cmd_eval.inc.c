@@ -32,7 +32,7 @@ static RCoreHelpMessage help_msg_e = {
 #endif
 	"e.", "a=b", "same as 'e a=b' but without using a space",
 	"e,", "[table-query]", "show the output in table format",
-	"e:", "k=v:k=v:k=v", "comma or colon separated k[=v]",
+	"e:", "k=v:k=v:k=v", "colon-separated k[=v] expressions",
 	"e-", "", "reset config vars",
 	"e*", "", "dump config vars in r commands",
 	"e!", "a", "invert the boolean value of 'a' var",
@@ -623,8 +623,8 @@ static bool core_config_list(RCore *core, const char *str, int rad) {
 	return found;
 }
 
-static void core_config_eval(RCore *core, const char *input, bool uhm) {
-	char *res = r_config_eval (core->config, input, uhm, NULL);
+static void core_config_eval(RCore *core, const char *input, char separator) {
+	char *res = r_config_eval (core->config, input, separator, NULL);
 	r_cons_print (core->cons, r_str_get (res));
 	free (res);
 }
@@ -877,30 +877,29 @@ static int cmd_eval(void *data, const char *input) {
 		}
 		break;
 	case ':': // "e:"
-		core_config_eval (core, input + 1, true);
+		core_config_eval (core, input + 1, ':');
 		break;
 	case ',': // "e,"
 		cmd_eval_table (core, input + 1);
 		break;
 	case '.': // "e "
 	case ' ': // "e "
-		if (strchr (input, '=')) {
-			core_config_eval (core, r_str_trim_head_ro (input + 1), false);
-		} else {
+		if (!strchr (input, '=')) {
 			if (r_str_endswith (input, ".") && !r_str_endswith (input, "..")) {
 				const char *key = r_str_trim_head_ro (input + 1);
 				if (!core_config_list (core, key, 0)) {
 					R_LOG_ERROR ("Invalid config key %s", key);
 				}
-			} else if (r_str_endswith (input, ".?")) {
+				break;
+			}
+			if (r_str_endswith (input, ".?")) {
 				char *w = r_str_ndup (input, strlen (input) - 1);
 				core_config_list (core, w, 2);
 				free (w);
-			} else {
-				// XXX we cant do "e cmd.gprompt=dr=", because the '=' is a token, and quotes dont affect him
-				core_config_eval (core, r_str_trim_head_ro (input + 1), false);
+				break;
 			}
 		}
+		core_config_eval (core, input + 1, 0);
 		break;
 	default:
 		r_core_return_invalid_command (core, "e", *input);

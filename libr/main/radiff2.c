@@ -106,7 +106,7 @@ static RCore *opencore(RadiffOptions *ro, const char *f) {
 	r_config_set_b (c->config, "io.va", ro->useva);
 	r_config_set_b (c->config, "scr.interactive", false);
 	r_list_foreach (ro->evals, iter, e) {
-		char *res = r_config_eval (c->config, e, false, NULL);
+		char *res = r_config_eval (c->config, e, 0, NULL);
 		if (res) {
 			r_cons_print (c->cons, res);
 			free (res);

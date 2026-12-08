@@ -43,6 +43,25 @@ false
 EOF
 RUN
 
+NAME=Config expressions use colons literally unless called with e:
+FILE=malloc://512
+ARGS=-e dir.depth=1 -e dir.types=/include:/local/include:dir.depth=2;dir.depth=3
+CMDS=<<EOF
+e dir.types
+e dir.depth
+e.dir.types=/opt/include:/local/include;e dir.types
+e:dir.types=/include::dir.depth=4: dir.depth : dir.types :
+EOF
+EXPECT=<<EOF
+/include:/local/include:dir.depth=2;dir.depth=3
+1
+/opt/include:/local/include
+4
+/include
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=e,
 FILE=malloc://512
 CMDS=<<EOF

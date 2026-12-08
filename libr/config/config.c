@@ -746,33 +746,34 @@ invalid:
 	return false;
 }
 
-R_API char *r_config_eval(RConfig *cfg, const char *str, bool many, bool *error) {
+R_API char *r_config_eval(RConfig *cfg, const char *str, char separator, bool *error) {
 	R_RETURN_VAL_IF_FAIL (cfg && str, NULL);
 	if (error) {
 		*error = false;
 	}
 	RStrBuf sb = {0};
-	char *s = r_str_trim_dup (str);
+	char *s = strdup (str);
 	if (!s) {
 		goto fail;
 	}
-	if (many) {
-		// XXX i think that shouldnt exist
-		RList *list = r_str_split_list (s, ":", 0);
-		if (!list) {
-			goto fail;
+	char *name = s;
+	do {
+		char *next = separator? strchr (name, separator): NULL;
+		if (next) {
+			*next = 0;
+			next++;
 		}
-		RListIter *iter;
-		char *name;
-		r_list_foreach (list, iter, name) {
-			if (!eval_config_string (cfg, name, &sb, error) && error) {
+		r_str_trim (name);
+		if (!eval_config_string (cfg, name, &sb, error)) {
+			if (!separator) {
+				goto fail;
+			}
+			if (error) {
 				*error = true;
 			}
 		}
-		r_list_free (list);
-	} else if (!eval_config_string (cfg, s, &sb, error)) {
-		goto fail;
-	}
+		name = next;
+	} while (name);
 	if (r_strbuf_is_empty (&sb)) {
 		r_strbuf_fini (&sb);
 		*s = 0;
