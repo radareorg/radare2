@@ -179,7 +179,7 @@ typedef struct entry_descriptor {
 	ut64 form;
 } entry_descriptor;
 
-#define MAX_V5_DESCRIPTORS 7
+#define MAX_V5_DESCRIPTORS 16
 
 typedef struct entry_formatv5 {
 	int ndesc;
@@ -234,6 +234,83 @@ static bool ut64_form_value(RBin *bin, entry_descriptor desc, RBuffer *buf, ut64
 		return false;
 	}
 	return line_read_uint (buf, r_bin_is_big_endian (bin), size, val);
+}
+
+// Skip a value of an entry content type we do not use (vendor extensions
+// like DW_LNCT_LLVM_source, or fields the directory table does not store).
+static bool skip_form_value(RBuffer *buf, ut64 form, bool is_64bit) {
+	ut64 len = 0;
+	switch (form) {
+	case DW_FORM_flag:
+	case DW_FORM_data1:
+	case DW_FORM_strx1:
+		len = 1;
+		break;
+	case DW_FORM_data2:
+	case DW_FORM_strx2:
+		len = 2;
+		break;
+	case DW_FORM_strx3:
+		len = 3;
+		break;
+	case DW_FORM_data4:
+	case DW_FORM_strx4:
+		len = 4;
+		break;
+	case DW_FORM_data8:
+		len = 8;
+		break;
+	case DW_FORM_data16:
+		len = 16;
+		break;
+	case DW_FORM_strp:
+	case DW_FORM_line_strp:
+	case DW_FORM_strp_sup:
+	case DW_FORM_sec_offset:
+		len = is_64bit? 8: 4;
+		break;
+	case DW_FORM_udata:
+	case DW_FORM_sdata:
+	case DW_FORM_strx: {
+		ut64 tmp;
+		return r_buf_uleb128 (buf, &tmp) > 0;
+	}
+	case DW_FORM_string: {
+		ut64 offset = r_buf_tell (buf);
+		RBuffer *string = r_buf_new_slice (buf, offset, DWARF_STRING_MAX);
+		char *str = string? r_buf_get_string (string, 0): NULL;
+		size_t n = str? strlen (str): 0;
+		r_unref (string);
+		if (!str) {
+			return false;
+		}
+		free (str);
+		return r_buf_seek (buf, offset + n + 1, R_BUF_SET) >= 0;
+	}
+	case DW_FORM_block: {
+		if (r_buf_uleb128 (buf, &len) < 1) {
+			return false;
+		}
+		break;
+	}
+	case DW_FORM_block1:
+	case DW_FORM_block2:
+	case DW_FORM_block4: {
+		int n = form == DW_FORM_block1? 1: form == DW_FORM_block2? 2: 4;
+		if (!line_read_uint (buf, false, n, &len)) {
+			return false;
+		}
+		break;
+	}
+	default:
+		R_LOG_DEBUG ("Cannot skip unknown form %#" PFMT64x, form);
+		return false;
+	}
+	ut64 pos = r_buf_tell (buf);
+	if (len > r_buf_size (buf) - pos) {
+		return false;
+	}
+	return r_buf_seek (buf, pos + len, R_BUF_SET) >= 0;
 }
 
 static char *str_form_value(RBinFile *bf, entry_descriptor desc, RBuffer *buf, bool is_64bit) {
@@ -306,9 +383,12 @@ static bool parse_line_header_source_dwarf5(RBinFile *bf, RBuffer *buf, RBinDwar
 				free (name);
 				break;
 			default:
-				R_LOG_DEBUG ("Invalid description type (%#" PFMT64x ")", desc.type);
-				// TODO: Skip this value instead of failing?
-				return false;
+				// unknown or unused content type: skip its value, keep the table
+				if (!skip_form_value (buf, desc.form, hdr->is_64bit)) {
+					R_LOG_DEBUG ("Cannot skip directory content type %#" PFMT64x " form %#" PFMT64x, desc.type, desc.form);
+					return false;
+				}
+				break;
 			}
 		}
 		if (sb && mode == R_MODE_PRINT) {
@@ -428,8 +508,11 @@ static bool parse_line_header_source_dwarf5(RBinFile *bf, RBuffer *buf, RBinDwar
 				file->has_checksum = true;
 				break;
 			default:
-				R_LOG_DEBUG ("Invalid or unsupported DW line number content type %#" PFMT64x, desc.type);
-				return false;
+				if (!skip_form_value (buf, desc.form, hdr->is_64bit)) {
+					R_LOG_DEBUG ("Cannot skip file content type %#" PFMT64x " form %#" PFMT64x, desc.type, desc.form);
+					return false;
+				}
+				break;
 			}
 		}
 		if (sb && mode == R_MODE_PRINT) {
