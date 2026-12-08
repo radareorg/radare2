@@ -5107,7 +5107,7 @@ R_API int r_core_config_init(RCore *core) {
 	SETCB ("scr.color.grep", "false", &cb_scr_color_grep, "enable colors when using ~grep");
 	SETB ("scr.color.pipe", "false", "enable colors when using pipes");
 	SETCB ("scr.color.ops", "true", &cb_color_operands, "colorize numbers and registers in opcodes");
-	SETCB ("scr.color.uniqimm", "false", &cb_color_operands, "color opcode immediates by value using theme colors (requires scr.color.ops)");
+	SETCB ("scr.color.uniqimm", "false", &cb_color_operands, "assign theme colors to distinct immediates within each disassembly (requires scr.color.ops)");
 	SETB ("scr.color.mnemonics", "true", "colorize instruction mnemonics by opcode type");
 	SETB ("scr.color.regs", "false", "colorize each register differently");
 	SETB ("scr.rainbow.regs", "false", "use static rainbow color palette for registers (requires scr.color.regs to be enabled, overrides theme colors)");

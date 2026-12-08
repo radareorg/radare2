@@ -4,6 +4,7 @@
 
 #include <r_core.h>
 #include <r_vec.h>
+#include "../util/print_priv.h"
 #include "switch.h"
 
 #define HASRETRY 1
@@ -287,6 +288,7 @@ typedef struct r_disasm_state_t {
 	const char *font_flag;
 	bool pal_batch_save;
 	bool pal_dirty_save;
+	RPrintImmColors immediate_colors;
 
 	RFlagItem *lastflag;
 	RFlagItem *colorflag;
@@ -1161,6 +1163,7 @@ static void ds_free(RDisasmState *ds) {
 	free (ds->sl);
 	free (ds->_tabsbuf);
 	free (ds->flagcolor);
+	ht_uu_free (ds->immediate_colors.assignments);
 	RCons *cons = ds->core->cons;
 	RConsContext *ctx = cons->context;
 	ctx->pal_batch = ds->pal_batch_save;
@@ -1208,9 +1211,9 @@ static char *colorize_asm_string(RCore *core, RDisasmState *ds, bool print_color
 		char *scol1, *s1 = r_str_ndup (source, spacer - source);
 		char *scol2, *s2 = strdup (spacer + 2);
 
-		scol1 = r_print_colorize_opcode (ds->core->print, s1, color_reg, color_num, partial_reset, f ? f->addr : 0);
+		scol1 = r_print_colorize_opcode_scoped (core->print, s1, color_reg, color_num, partial_reset, f? f->addr: 0, &ds->immediate_colors);
 		free (s1);
-		scol2 = r_print_colorize_opcode (ds->core->print, s2, color_reg, color_num, partial_reset, f ? f->addr : 0);
+		scol2 = r_print_colorize_opcode_scoped (core->print, s2, color_reg, color_num, partial_reset, f? f->addr: 0, &ds->immediate_colors);
 		free (s2);
 		if (!scol1) {
 			scol1 = strdup ("");
@@ -1223,7 +1226,7 @@ static char *colorize_asm_string(RCore *core, RDisasmState *ds, bool print_color
 		free (scol2);
 		return source;
 	}
-	return r_print_colorize_opcode (ds->core->print, source, color_reg, color_num, partial_reset, f ? f->addr : 0);
+	return r_print_colorize_opcode_scoped (core->print, source, color_reg, color_num, partial_reset, f? f->addr: 0, &ds->immediate_colors);
 }
 
 static bool ds_must_strip(RDisasmState *ds) {
@@ -8859,8 +8862,8 @@ R_API int r_core_print_disasm_all(RCore *core, ut64 addr, int l, int len, int mo
 						RAnalFunction *f = fcnIn (ds, ds->vat, R_ANAL_FCN_TYPE_NULL);
 						r_anal_op_init (&aop);
 						r_anal_op (core->anal, &aop, addr, buf + i, l - i, R_ARCH_OP_MASK_BASIC);
-						char *buf_asm = r_print_colorize_opcode (core->print, res? res: asmop.mnemonic,
-								core->cons->context->pal.reg, core->cons->context->pal.num, false, f ? f->addr : 0);
+						char *buf_asm = r_print_colorize_opcode_scoped (core->print, res? res: asmop.mnemonic,
+							core->cons->context->pal.reg, core->cons->context->pal.num, false, f? f->addr: 0, &ds->immediate_colors);
 						if (buf_asm) {
 							const char *opcolor = ds->color_mnemonics? r_print_color_op_type (core->print, aop.type): Color_RESET;
 							r_cons_printf (core->cons, "%s%s\n", opcolor, buf_asm);
@@ -8977,6 +8980,7 @@ R_API int r_core_disasm_pdi_with_buf(RCore *core, ut64 address, ut8 *buf, ut32 n
 	j = 0;
 	RAnalMetaItem *meta = NULL;
 	RAnalOp asmop = {0};
+	RPrintImmColors immediate_colors = {0};
 toro:
 	if (!check_end (nb_opcodes, nb_bytes, addrbytes * i, j)) {
 		// fix infinite loop
@@ -9159,10 +9163,11 @@ toro:
 					r_anal_op_init (&aop);
 					r_anal_op (core->anal, &aop, addr + i,
 						buf + addrbytes * i, nb_bytes - addrbytes * i, R_ARCH_OP_MASK_BASIC);
-					asm_str = r_print_colorize_opcode (core->print, asm_str, color_reg, color_num, false, f ? f->addr : 0);
+					char *colored = r_print_colorize_opcode_scoped (core->print, asm_str, color_reg, color_num, false, f? f->addr: 0, &immediate_colors);
 					const char *opcolor = color_mnemonics? r_print_color_op_type (core->print, aop.type): Color_RESET;
-					r_cons_printf (core->cons, "%s%s"Color_RESET "\n", opcolor, asm_str);
+					r_cons_printf (core->cons, "%s%s"Color_RESET "\n", opcolor, colored? colored: asm_str);
 					r_anal_op_fini (&aop);
+					free (colored);
 					free (asm_str);
 				} else {
 					r_cons_println (core->cons, asm_str);
@@ -9183,6 +9188,7 @@ toro:
 	if (mybuf) {
 		free (buf);
 	}
+	ht_uu_free (immediate_colors.assignments);
 	r_config_set_b (core->config, "asm.marks", asmmarks);
 	r_cons_break_pop (core->cons);
 	return err;
