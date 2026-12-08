@@ -231,7 +231,7 @@ print_insn_shx (bfd_vma memaddr, struct disassemble_info *info)
 	      case A_BDISP12:
 	      case A_BDISP8:
 		      fprintf_fn (stream, " ");
-		      (*info->print_address_func) (imm + memaddr, info);
+		      (*info->print_address_func) ((imm + memaddr) & UINT32_MAX, info);
 		      break;
 	      case A_SR:
 		      fprintf_fn (stream, " sr");

@@ -122,3 +122,18 @@ EXPECT=<<EOF
 0x0000000a 0x0000000e 00:0000 4
 EOF
 RUN
+
+NAME=sh conditional branch wraps to the low address block
+FILE=hex://0b000900028b0b0001e10900
+ARGS=-a sh
+CMDS=<<EOF
+om 3 0xfffffff8 8 4 r-x
+af @ 0xfffffff8
+afb @ 0xfffffff8
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000004 00:0000 4
+0xfffffff8 0xfffffffa 00:0000 2 j 0x00000000 f 0xfffffffa
+0xfffffffa 0xfffffffe 00:0000 4
+EOF
+RUN

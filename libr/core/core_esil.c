@@ -309,6 +309,9 @@ static bool core_esil_step_delay_slot(RCore *core, RArchSession *as, ut64 ds_add
 	const char *arch = r_config_get (core->config, "asm.arch");
 	const bool is_mips = r_str_startswith (arch, "mips");
 	const bool is_sh = r_str_startswith (arch, "sh");
+	if (is_sh) {
+		ds_addr = (ut32) ds_addr;
+	}
 	if (is_mips && pc_after_op == ds_addr + 4) {
 		esil->delay = 0;
 		return true;

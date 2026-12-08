@@ -176,26 +176,9 @@
 /* index of PC reg in regs[] array*/
 #define PC_IDX 16
 
-/* for {bra,bsr} only: (sign-extend 12bit offset)<<1 + PC +4 */
-static ut64 disarm_12bit_offset(RAnalOp *op, unsigned int insoff) {
-	ut64 off = insoff;
-	/* sign extend if higher bit is 1 (0x0800) */
-	if ((off & 0x0800) == 0x0800) {
-		off |= ~0xFFF;
-	}
-	return (op->addr) + (off << 1) + 4;
-}
-
-/* for bt,bf sign-extended offsets : return PC+4+ (exts.b offset)<<1 */
-static ut64 disarm_8bit_offset(ut64 pc, ut32 offs) {
-	/* pc (really, op->addr) is 64 bits, so we need to sign-extend
-	 * to 64 bits instead of the 32 the actual CPU does */
-	ut64 off = offs;
-	/* sign extend if higher bit is 1 (0x08) */
-	if ((off & 0x80) == 0x80) {
-		off |= ~0xFF;
-	}
-	return (off << 1) + pc + 4;
+static ut32 branch_target(ut64 addr, ut32 disp, ut32 sign_bit) {
+	const st32 offset = (st32) (disp ^ sign_bit) - (st32) sign_bit;
+	return (ut32) addr + 4 + offset * 2;
 }
 
 #if USE_REG_NAMES
@@ -279,7 +262,7 @@ static RArchValue *anal_regrel_jump(RArch* anal, RAnalOp* op, ut8 reg) {
 #else
 		// ret->reg = r_reg_get (anal->reg, regs[reg], R_REG_TYPE_GPR);
 #endif
-		ret->base = op->addr + 4;
+		ret->base = (ut32) (op->addr + 4);
 	}
 	return ret;
 }
@@ -962,8 +945,8 @@ static int first_nibble_is_8(RArch* anal, RAnalOp* op, ut16 code) {
 		const bool delayed = IS_BTS (code) || IS_BFS (code);
 		const char *invert = (IS_BF (code) || IS_BFS (code))? "!,": "";
 		op->type = R_ANAL_OP_TYPE_CJMP; //Jump if true or jump if false insns
-		op->jump = disarm_8bit_offset (op->addr, GET_BTF_OFFSET (code));
-		op->fail = op->addr + (delayed? 4: 2);
+		op->jump = branch_target (op->addr, GET_BTF_OFFSET (code), 0x80);
+		op->fail = (ut32) (op->addr + (delayed? 4: 2));
 		op->delay = delayed? 1: 0;
 		op->eob = true;
 		if (delayed) {
@@ -1033,7 +1016,7 @@ static int bra(RArch* anal, RAnalOp* op, ut16 code) {
 	/* Unconditional branch, relative to PC */
 	op->type = R_ANAL_OP_TYPE_JMP;
 	op->delay = 1;
-	op->jump = disarm_12bit_offset (op, GET_BRA_OFFSET (code));
+	op->jump = branch_target (op->addr, GET_BRA_OFFSET (code), 0x800);
 	op->eob = true;
 	r_strbuf_setf (&op->esil, "1,SETD,0x%" PFMT64x ",pc,=", op->jump);
 	return op->size;
@@ -1043,7 +1026,7 @@ static int bra(RArch* anal, RAnalOp* op, ut16 code) {
 static int bsr(RArch* anal, RAnalOp* op, ut16 code) {
 	/* Subroutine call, relative to PC */
 	op->type = R_ANAL_OP_TYPE_CALL;
-	op->jump = disarm_12bit_offset (op, GET_BRA_OFFSET (code));
+	op->jump = branch_target (op->addr, GET_BRA_OFFSET (code), 0x800);
 	op->delay = 1;
 	r_strbuf_setf (&op->esil, "1,SETD,pc,2,+,pr,=,0x%" PFMT64x ",pc,=", op->jump);
 	return op->size;

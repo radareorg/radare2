@@ -421,6 +421,31 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=sh BSR executes the wrapped delay slot and saves the wrapped return address
+FILE=hex://01e109000b0002e201b0
+ARGS=-a sh
+CMDS=<<EOF
+om 3 0xfffffffe 2 8 r-x
+aei
+s 0xfffffffe
+aeip
+aes
+dr? pc
+dr? pr
+dr? r1
+aes
+dr? pc
+dr? r2
+EOF
+EXPECT=<<EOF
+0x00000004
+0x00000002
+0x00000001
+0x00000002
+0x00000002
+EOF
+RUN
+
 NAME=CLRMAC
 FILE=malloc://0x200
 CMDS=<<EOF

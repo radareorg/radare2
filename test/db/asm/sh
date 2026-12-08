@@ -6,6 +6,8 @@ dE "bsr 0x00000004"	b000
 dE "bsr 0x00000002"	bfff
 dE "bsr 0x0000000e"	0xbffd 0x10
 d "bf 0x0000000c"	048b
+d "bf 0x00000000"	028b 0xfffffff8
+d "bra 0xfffffffc"	fcaf
 d "bsr 0x00000010"	04b0 4
 d "rts"	0b00
 dE "tst 0xFF, r0"	c8ff
