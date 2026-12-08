@@ -1260,6 +1260,50 @@ bool test_cons_image_braille_colors(void) {
 }
 
 #if R2__UNIX__ && !__wasi__
+static void record_fkey(void *user, int fkey) {
+	int *last_fkey = user;
+	*last_fkey = fkey;
+}
+
+static bool test_cons_modified_arrows(void) {
+	static const struct {
+		const char *keys;
+		const char *expected;
+	} cases[] = {
+		{ "one  two.three\x1b[1;5D^\n", "one  two.^three" },
+		{ "one  two.three\x01\x1b[1;5C^\n", "one  ^two.three" },
+		{ "one  two.three\x1b" "b^\n", "one  two.^three" },
+		{ "one  two.three\x01\x1b" "f^\n", "one  ^two.three" },
+		{ "\x1b[1;5D\x1b[1;5C^\n", "^" },
+		{ "abc\x1b[1~\x1b[1;5D^\x05\x1b[1;5C?\n", "^abc?" },
+		{ "abc\x1b[D_\x1b[1;3D!\n", "ab_!c" },
+	};
+	RCons *cons = r_cons_new ();
+	RLine *line = cons->line;
+	int fkey = -1;
+	line->echo = false;
+	line->user = &fkey;
+	line->state.cb_fkey = record_fkey;
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		mu_assert_true (r_cons_readpush (cons, cases[i].keys, strlen (cases[i].keys)), "queue prompt keys");
+		mu_assert_nullable_streq (r_line_readline (cons), cases[i].expected, "prompt moves the insertion point");
+		mu_assert_eq (fkey, -1, "arrows do not call the function-key handler");
+	}
+	const char function_keys[] = "\x1b[15~ok\n";
+	mu_assert_true (r_cons_readpush (cons, function_keys, sizeof (function_keys) - 1), "queue F5 and text");
+	mu_assert_nullable_streq (r_line_readline (cons), "ok", "F5 consumes its entire sequence");
+	mu_assert_eq (fkey, 5, "F5 calls the function-key handler");
+	const char visual_keys[] = "[1;5D\x1b[1;2C\x1b[11~q";
+	mu_assert_true (r_cons_readpush (cons, visual_keys, sizeof (visual_keys) - 1), "queue visual keys");
+	mu_assert_eq (r_cons_arrow_to_hjkl (cons, R_CONS_KEY_ESC), 'H', "visual Ctrl+Left");
+	mu_assert_eq (r_cons_arrow_to_hjkl (cons, r_cons_readchar (cons)), 'L', "visual Shift+Right");
+	mu_assert_eq (r_cons_arrow_to_hjkl (cons, r_cons_readchar (cons)), R_CONS_KEY_F1, "visual F1");
+	mu_assert_eq (r_cons_readchar (cons), 'q', "visual sequences leave the next key intact");
+	r_cons_free (cons);
+	mu_end;
+}
+
 static int completion_use_matches(R_UNUSED RLineCompletion *completion, R_UNUSED RLineBuffer *buffer, R_UNUSED RLinePromptType prompt_type, R_UNUSED void *user) {
 	return true;
 }
@@ -1354,6 +1398,7 @@ bool all_tests(void) {
 	mu_run_test (test_cons_suspend_raw);
 #endif
 #if R2__UNIX__ && !__wasi__
+	mu_run_test (test_cons_modified_arrows);
 	mu_run_test (test_cons_completion_preserves_tail);
 	mu_run_test (test_cons_fgets_bounds);
 	mu_run_test (test_cons_pipe_restores_source);

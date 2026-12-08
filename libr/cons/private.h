@@ -13,6 +13,15 @@ R_IPI void pal_clone(RConsContext *ctx);
 R_IPI st8 r_cons_rgb_ansi16(ut8 r, ut8 g, ut8 b);
 R_IPI void cons_buffer_set(RConsContext *ctx, R_OWNED char * R_NULLABLE s);
 
+enum {
+	CONS_KEY_CTRL_UP = 0x100,
+	CONS_KEY_CTRL_DOWN,
+	CONS_KEY_CTRL_RIGHT,
+	CONS_KEY_CTRL_LEFT,
+};
+
+R_IPI int cons_read_csi1(RCons *cons, const char *suffix);
+
 typedef struct r_cons_canvas_attrs_t RConsCanvasAttrs;
 R_IPI void canvas_attrs_set(RConsCanvasAttrs *a, ut64 loc, const char *style);
 
