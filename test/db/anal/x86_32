@@ -4001,6 +4001,73 @@ stackptr: 28
 EOF
 RUN
 
+NAME=x86-32 ret and retf stack effects
+FILE=malloc://32
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx c3
+wx c20800 @ 2
+wx cb @ 6
+wx ca0800 @ 8
+wx 66c20800 @ 12
+wx 66ca0800 @ 16
+wx c2ffff @ 20
+ao 1~^esil:
+?vi `ao 1~^stackptr[1]`
+ao 1 @ 2~^esil:
+?vi `ao 1 @ 2~^stackptr[1]`
+ao 1 @ 6~^esil:
+?vi `ao 1 @ 6~^stackptr[1]`
+ao 1 @ 8~^esil:
+?vi `ao 1 @ 8~^stackptr[1]`
+ao 1 @ 12~^esil:
+?vi `ao 1 @ 12~^stackptr[1]`
+ao 1 @ 16~^esil:
+?vi `ao 1 @ 16~^stackptr[1]`
+ao 1 @ 20~^esil:
+?vi `ao 1 @ 20~^stackptr[1]`
+EOF
+EXPECT=<<EOF
+esil: esp,[4],eip,=,4,esp,+=
+-4
+esil: esp,[4],eip,=,12,esp,+=
+-12
+esil: esp,[4],eip,=,4,esp,+,[2],cs,=,8,esp,+=
+-8
+esil: esp,[4],eip,=,4,esp,+,[2],cs,=,16,esp,+=
+-16
+esil: esp,[2],eip,=,10,esp,+=
+-10
+esil: esp,[2],eip,=,2,esp,+,[2],cs,=,12,esp,+=
+-12
+esil: esp,[4],eip,=,65539,esp,+=
+-65539
+EOF
+RUN
+
+NAME=x86-32 retf override esil execution
+FILE=malloc://512
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx 66ca0800
+wx 3412 @ 0x100
+wx 7856 @ 0x102
+aei
+aer esp=0x100
+aer cs=0
+s 0
+aes
+aer eip
+aer cs
+aer esp
+EOF
+EXPECT=<<EOF
+0x00001234
+0x00005678
+0x0000010c
+EOF
+RUN
+
 NAME=x86_32 scalar sse and x87 memory operands are stack variables
 FILE=malloc://128
 ARGS=-a x86 -b 32

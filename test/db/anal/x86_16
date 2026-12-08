@@ -391,3 +391,47 @@ EXPECT=<<EOF
 1
 EOF
 RUN
+
+NAME=x86-16 ret and retf stack effects
+FILE=malloc://32
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx c3
+wx c20800 @ 2
+wx cb @ 6
+wx ca0800 @ 8
+wx 66c20800 @ 12
+wx 66ca0800 @ 16
+wx c2ffff @ 20
+ao 1~^esil:
+?vi `ao 1~^stackptr[1]`
+ao 1 @ 2~^esil:
+?vi `ao 1 @ 2~^stackptr[1]`
+ao 1 @ 6~^esil:
+?vi `ao 1 @ 6~^stackptr[1]`
+ao 1 @ 8~^esil:
+?vi `ao 1 @ 8~^stackptr[1]`
+ao 1 @ 12~^esil:
+?vi `ao 1 @ 12~^stackptr[1]`
+ao 1 @ 16~^esil:
+?vi `ao 1 @ 16~^stackptr[1]`
+ao 1 @ 20~^esil:
+?vi `ao 1 @ 20~^stackptr[1]`
+EOF
+EXPECT=<<EOF
+esil: sp,[2],ip,=,2,sp,+=
+-2
+esil: sp,[2],ip,=,10,sp,+=
+-10
+esil: sp,[2],ip,=,2,sp,+,[2],cs,=,4,sp,+=
+-4
+esil: sp,[2],ip,=,2,sp,+,[2],cs,=,12,sp,+=
+-12
+esil: sp,[4],ip,=,12,sp,+=
+-12
+esil: sp,[4],ip,=,4,sp,+,[2],cs,=,16,sp,+=
+-16
+esil: sp,[2],ip,=,65537,sp,+=
+-65537
+EOF
+RUN
