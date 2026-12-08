@@ -8429,7 +8429,9 @@ static int cmd_print(void *data, const char *input) {
 					char *res = r_print_json_path ((const char *)data, core->addr);
 					if (res) {
 						r_cons_println (core->cons, res);
+						free (res);
 					}
+					free (data);
 				} else {
 					R_LOG_ERROR ("Cannot allocate %d", (int) (core->addr));
 				}
