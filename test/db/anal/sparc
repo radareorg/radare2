@@ -1030,3 +1030,49 @@ EXPECT=<<EOF
 0x00000000 -> 0x00000028  CALL:--x
 EOF
 RUN
+
+NAME=sparc.gnu analysis continues after a jmpl call and ends at a jmpl jump
+FILE=hex://9fc040009010200181c200099010200281c7e00801000000
+ARGS=-a sparc.gnu -b 32 -e cfg.bigendian=true
+CMDS=<<EOF
+af
+afb
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000010 00:0000 16
+EOF
+RUN
+
+NAME=sparc.gnu resolves absolute jmpl calls and jumps
+FILE=hex://9fc020209010200181c020189010200281c3e0080100000081c7e0080100000081c3e00801000000
+ARGS=-a sparc.gnu -b 32 -e cfg.bigendian=true
+CMDS=<<EOF
+af
+afb
+axq~CALL
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000010 00:0000 16 j 0x00000018
+0x00000018 0x00000020 00:0000 8
+0x00000000 -> 0x00000020  CALL:--x
+EOF
+RUN
+
+NAME=sparc.gnu sign extends absolute jmpl targets and rejects unaligned targets
+FILE=hex://81c03ffc81c0000081c02001
+ARGS=-a sparc.gnu -b 32 -e cfg.bigendian=true
+CMDS=<<EOF
+ao 1 @ 0~^jump
+ao 1 @ 4~^jump
+ao 1 @ 8~^type
+ao 1 @ 8~^jump
+e asm.bits=64
+ao 1 @ 0~^jump
+EOF
+EXPECT=<<EOF
+jump: 0xfffffffc
+jump: 0x00000000
+type: trap
+jump: 0xfffffffffffffffc
+EOF
+RUN

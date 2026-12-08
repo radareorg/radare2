@@ -12,6 +12,7 @@ if get_option('enable_tests')
     'anal_meta',
     'anal_riscv',
     'anal_rtti',
+    'anal_sparc',
     'anal_types',
     'anal_var',
     'anal_xrefs',
