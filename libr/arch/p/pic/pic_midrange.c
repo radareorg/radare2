@@ -157,6 +157,9 @@ bool pic_midrange_assemble(RAnalOp *op) {
 		ut16 word;
 		ut16 operand_mask;
 	} encodings[] = {
+		{ PIC_MIDRANGE_OPCODE_ADDLW, 0x3e00, PIC_MIDRANGE_OP_ARGS_8K_MASK_K },
+		{ PIC_MIDRANGE_OPCODE_ADDWF, 0x0700, PIC_MIDRANGE_OP_ARGS_1D_7F_MASK_F },
+		{ PIC_MIDRANGE_OPCODE_ADDWFC, 0x3d00, PIC_MIDRANGE_OP_ARGS_1D_7F_MASK_F },
 		{ PIC_MIDRANGE_OPCODE_BRA, 0x3200, PIC_MIDRANGE_OP_ARGS_9K_MASK_K },
 		{ PIC_MIDRANGE_OPCODE_BRW, 0x000b, 0 },
 		{ PIC_MIDRANGE_OPCODE_CALL, 0x2000, PIC_MIDRANGE_OP_ARGS_11K_MASK_K },
@@ -166,6 +169,9 @@ bool pic_midrange_assemble(RAnalOp *op) {
 		{ PIC_MIDRANGE_OPCODE_MOVLW, 0x3000, PIC_MIDRANGE_OP_ARGS_8K_MASK_K },
 		{ PIC_MIDRANGE_OPCODE_RETLW, 0x3400, PIC_MIDRANGE_OP_ARGS_8K_MASK_K },
 		{ PIC_MIDRANGE_OPCODE_RETURN, 0x0008, 0 },
+		{ PIC_MIDRANGE_OPCODE_SUBLW, 0x3c00, PIC_MIDRANGE_OP_ARGS_8K_MASK_K },
+		{ PIC_MIDRANGE_OPCODE_SUBWF, 0x0200, PIC_MIDRANGE_OP_ARGS_1D_7F_MASK_F },
+		{ PIC_MIDRANGE_OPCODE_SUBWFB, 0x3b00, PIC_MIDRANGE_OP_ARGS_1D_7F_MASK_F },
 	};
 	const char *text = r_str_trim_head_ro (r_str_get (op->mnemonic));
 	const char *operand = text;
@@ -177,7 +183,8 @@ bool pic_midrange_assemble(RAnalOp *op) {
 	size_t i;
 	for (i = 0; i < R_ARRAY_SIZE (encodings); i++) {
 		const PicMidrangeOpcode opcode = encodings[i].opcode;
-		const char *name = pic_midrange_op_info[opcode].mnemonic;
+		const PicMidrangeOpInfo *info = &pic_midrange_op_info[opcode];
+		const char *name = info->mnemonic;
 		if (strlen (name) != length || r_str_ncasecmp (text, name, length)) {
 			continue;
 		}
@@ -189,7 +196,30 @@ bool pic_midrange_assemble(RAnalOp *op) {
 			const st64 max = relative? 0xff: operand_mask;
 			char *end;
 			const st64 value = strtoll (operand, &end, 0);
-			if (end == operand || *r_str_trim_head_ro (end) || value < min || value > max) {
+			if (end == operand || value < min || value > max) {
+				return false;
+			}
+			const char *tail = r_str_trim_head_ro (end);
+			if (info->args == PIC_MIDRANGE_OP_ARGS_1D_7F) {
+				if (*tail != ',') {
+					return false;
+				}
+				tail = r_str_trim_head_ro (tail + 1);
+				const int destination = tolower ((ut8)*tail);
+				switch (destination) {
+				case 'f':
+				case '1':
+					word |= PIC_MIDRANGE_OP_ARGS_1D_7F_MASK_D;
+					break;
+				case 'w':
+				case '0':
+					break;
+				default:
+					return false;
+				}
+				tail = r_str_trim_head_ro (tail + 1);
+			}
+			if (*tail) {
 				return false;
 			}
 			word |= (ut16) value & operand_mask;

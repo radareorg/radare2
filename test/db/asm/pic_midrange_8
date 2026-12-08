@@ -18,3 +18,15 @@ ad "bra 0xff" ff32
 ad "movlw 0x8" 0830
 ad "retlw 0x5a" 5a34
 ad "return" 0800
+ad "addlw 0x0" 003e
+ad "addlw 0xff" ff3e
+ad "sublw 0x0" 003c
+ad "sublw 0xff" ff3c
+ad "addwf 0x20, w" 2007
+ad "addwf 0x7f, f" ff07
+ad "subwf 0x20, w" 2002
+ad "subwf 0x7f, f" ff02
+ad "addwfc 0x20, w" 203d
+ad "addwfc 0x7f, f" ff3d
+ad "subwfb 0x20, w" 203b
+ad "subwfb 0x7f, f" ff3b
