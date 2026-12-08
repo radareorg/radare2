@@ -16,7 +16,7 @@ invalid
 EOF
 RUN
 
-NAME=v810 jal/jr esil
+NAME=v810 jal/jr ESIL and fail addresses
 FILE=malloc://1024
 CMDS=<<EOF
 e asm.arch=v810
@@ -25,12 +25,16 @@ wx 01ac4023 @ 0x100
 wx ffabf8ff @ 0x200
 ao 1 @ 0x100~esil
 ao 1 @ 0x200~esil
+?v $if @ 0x100
+?v $if @ 0x200
 EOF
 EXPECT=<<EOF
 esilcost: 0
 esil: 0x104,r31,=,0x12440,pc,:=
 esilcost: 0
 esil: 0x1f8,pc,:=
+0x104
+0xffffffffffffffff
 EOF
 RUN
 
