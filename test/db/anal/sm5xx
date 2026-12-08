@@ -1,3 +1,22 @@
+NAME=SM500 pseudo syntax
+FILE=malloc://256
+ARGS=-a sm5xx -b 4
+CMDS=<<EOF2
+e asm.pseudo=true
+wx 00155a6f8162
+pi 6
+EOF2
+EXPECT=<<EOF2
+nop ()
+swap (acc, ram[(bm << 4) | bl]); bm ^= 1; bl = (bl + 1) & 0xf; skip = bl == 8
+skip = !acc
+skip = 1; return
+goto (sub ? (pc & ~0x3f) : ((cb << 10) | (sp & 0x3c0))) | 0x01
+wr
+EOF2
+EXPECT_ERR=
+RUN
+
 NAME=SM500 TA executes or skips a two-byte LBL in LFSR order
 FILE=malloc://256
 ARGS=-a sm5xx -b 4
