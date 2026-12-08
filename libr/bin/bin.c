@@ -1517,19 +1517,23 @@ R_API R_OWNED char *r_bin_list_archs(RBin *bin, PJ *pj, RTable *t, int mode) {
 	// xtr format, or native multi-slice (fat Mach-O) with xtr_data list
 	if (binfile && (binfile->curxtr || !r_list_empty (binfile->xtr_data))) {
 		list_xtr_archs (bin, pj, &output, mode);
+		r_table_free (t);
 		return r_strbuf_drain_nofree (&output);
 	}
 	Sdb *binfile_sdb = binfile? binfile->sdb: NULL;
 	if (!binfile_sdb) {
 		//	R_LOG_ERROR ("Cannot find SDB!");
+		r_table_free (t);
 		return r_strbuf_drain_nofree (&output);
 	}
 	if (!binfile) {
 		//	R_LOG_ERROR ("Binary format not currently loaded!");
+		r_table_free (t);
 		return r_strbuf_drain_nofree (&output);
 	}
 	RBinFile *nbinfile = r_bin_file_find_by_name (bin, name);
 	if (!nbinfile) {
+		r_table_free (t);
 		return r_strbuf_drain_nofree (&output);
 	}
 	RTable *table = t? t: r_table_new ("bins", NULL);
