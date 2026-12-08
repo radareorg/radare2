@@ -1151,6 +1151,10 @@ static char *getregs(RArchSession *as) {
 	return anal_pic_midrange_set_reg_profile ();
 }
 
+static bool encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask) {
+	return !r_str_casecmp (r_str_get (as->config->cpu), "midrange") && pic_midrange_assemble (op);
+}
+
 static int info(RArchSession *as, ut32 q) {
 	const char *cpu = as->config->cpu;
 	if (q == R_ARCH_INFO_MAXOP_SIZE && cpu && !r_str_casecmp (cpu, "pic18")) {
@@ -1171,6 +1175,7 @@ const RArchPlugin r_arch_plugin_pic = {
 	.info = info,
 	.bits = R_SYS_BITS_PACK1 (8),
 	.decode = &decode,
+	.encode = &encode,
 	.regs = &getregs,
 };
 

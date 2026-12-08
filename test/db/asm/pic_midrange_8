@@ -4,6 +4,17 @@ d "moviw FSR0++" 1200
 d "moviw FSR0--" 1300
 d "movwi ++FSR1" 1c00
 d "movwi FSR1--" 1f00
-d "movlp 0x8" 8831
-d "call 0x4" 0420
-d "goto 0x7" 0728
+ad "movlp 0x8" 8831
+ad "movlp 0x7f" ff31
+ad "call 0x4" 0420
+ad "call 0x7ff" ff27
+ad "goto 0x7" 0728
+ad "goto 0x7ff" ff2f
+ad "callw" 0a00
+ad "brw" 0b00
+ad "bra -0x3" fd33
+ad "bra -0x100" 0033
+ad "bra 0xff" ff32
+ad "movlw 0x8" 0830
+ad "retlw 0x5a" 5a34
+ad "return" 0800
