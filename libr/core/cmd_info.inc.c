@@ -3892,6 +3892,7 @@ static bool cmd_info_bin_plugin(RCore *core, const char *cmd) {
 
 static int cmd_info(void *data, const char *input) {
 	RCore *core = (RCore *)data;
+	int ret = 0;
 	if (!strcmp (input, "qqc") || !strcmp (input, "qcq")) {
 		input = "cqq";
 	}
@@ -3998,7 +3999,7 @@ static int cmd_info(void *data, const char *input) {
 			r_cons_cmd_help_match (core->cons, help_msg_i, cmd, 0, false);
 			break;
 		}
-		return 0;
+		goto beach;
 	}
 	switch (input[0]) {
 	case 'O': // "iO"
@@ -4028,7 +4029,8 @@ static int cmd_info(void *data, const char *input) {
 	break;
 	case 'i': // "ii"
 		if (input[1] == 'c') { // "iic"
-			return cmd_iic (core, input);
+			ret = cmd_iic (core, input);
+			goto beach;
 		} else if (input[1] == '+') { // "ii+"
 			cmd_ii_add (core, r_str_trim_head_ro (input + 2));
 		} else if (input[1] == '-') { // "ii-"
@@ -4229,7 +4231,7 @@ static int cmd_info(void *data, const char *input) {
 			}
 		} else {
 			R_LOG_ERROR ("Core file not open");
-			return 0;
+			goto beach;
 		}
 		break;
 	case 'h': // "ih"
@@ -4346,7 +4348,7 @@ static int cmd_info(void *data, const char *input) {
 		switch (input[1]) {
 		case 'e': // "ise"
 			r_core_cmdf (core, "ies%s", input + 1);
-			return 0;
+			goto beach;
 		case '*':
 			mode = R_MODE_RADARE;
 			break;
@@ -4479,9 +4481,10 @@ static int cmd_info(void *data, const char *input) {
 	R_FREE (core->table_query);
 	if (pj) {
 		r_cons_println (core->cons, pj_string (pj));
-		pj_free (pj);
 	}
-	return 0;
+beach:
+	pj_free (pj);
+	return ret;
 }
 
 #endif

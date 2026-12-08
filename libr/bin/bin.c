@@ -1509,30 +1509,26 @@ R_API R_OWNED char *r_bin_list_archs(RBin *bin, PJ *pj, RTable *t, int mode) {
 	RStrBuf output = {0};
 	char unk[128];
 	char archline[256];
+	RTable *table = t;
 	RBinFile *binfile = r_bin_cur (bin);
-	const char *name = binfile? binfile->file: NULL;
-	int narch = binfile? binfile->narch: 0;
 
 	// r_bin_select (bin, "arm", 64, "arm");
 	// xtr format, or native multi-slice (fat Mach-O) with xtr_data list
 	if (binfile && (binfile->curxtr || !r_list_empty (binfile->xtr_data))) {
 		list_xtr_archs (bin, pj, &output, mode);
-		return r_strbuf_drain_nofree (&output);
+		goto beach;
 	}
 	Sdb *binfile_sdb = binfile? binfile->sdb: NULL;
 	if (!binfile_sdb) {
-		//	R_LOG_ERROR ("Cannot find SDB!");
-		return r_strbuf_drain_nofree (&output);
+		goto beach;
 	}
-	if (!binfile) {
-		//	R_LOG_ERROR ("Binary format not currently loaded!");
-		return r_strbuf_drain_nofree (&output);
-	}
-	RBinFile *nbinfile = r_bin_file_find_by_name (bin, name);
+	RBinFile *nbinfile = r_bin_file_find_by_name (bin, binfile->file);
 	if (!nbinfile) {
-		return r_strbuf_drain_nofree (&output);
+		goto beach;
 	}
-	RTable *table = t? t: r_table_new ("bins", NULL);
+	if (!table) {
+		table = r_table_new ("bins", NULL);
+	}
 	const char *fmt = "dXnss";
 	if (mode == 'j') {
 		pj_ka (pj, "bins");
@@ -1552,7 +1548,7 @@ R_API R_OWNED char *r_bin_list_archs(RBin *bin, PJ *pj, RTable *t, int mode) {
 	r_table_hide_header (table);
 	r_table_set_columnsf (table, fmt, "num", "offset", "size", "arch", "machine", NULL);
 
-	if (info && narch > 1) {
+	if (info && binfile->narch > 1) {
 		switch (mode) {
 		case 'q':
 			r_strbuf_appendf (&output, "%s\n", arch);
@@ -1647,6 +1643,7 @@ R_API R_OWNED char *r_bin_list_archs(RBin *bin, PJ *pj, RTable *t, int mode) {
 	if (mode == 'j') {
 		pj_end (pj);
 	}
+beach:
 	r_table_free (table);
 	return r_strbuf_drain_nofree (&output);
 }

@@ -2243,36 +2243,27 @@ static void pfb(RCore *core, const char *arg, int mode) {
 		int maxpos = whatbpos (arg);
 		if (maxpos < 0 || maxpos > 63) {
 			R_LOG_ERROR ("invalid bit position");
-			return;
+			goto beach;
 		}
-		for (i = 0; i < maxpos; i++) {
-			bool v = read_val (bm, i, 1, false);
+		int bit;
+		for (bit = 0; bit < maxpos; bit++) {
+			bool v = read_val (bm, bit, 1, false);
 			if (v) {
-				if (be) {
-					bv |= (1 << i);
-				} else {
-					bv |= (1 << (maxpos - i - 1));
-				}
+				bv |= 1ULL << (be? bit: maxpos - bit - 1);
 			}
 		}
 		r_cons_printf (core->cons, "0x%08" PFMT64x ":", bv);
 	}
 	if (!strchr (arg, 'b')) {
 		R_LOG_ERROR ("pfb format requires at least one 'b'");
-		r_list_free (lart);
-		r_bitmap_free (bm);
-		pj_free (pj);
-		return;
+		goto beach;
 	}
 	while (*arg && *arg != ' ') {
 		if (isdigit (*arg)) {
 			n = atoi (arg);
 			if (n > 64) {
 				R_LOG_ERROR ("Too large. Max is 64");
-				lart_free (lart);
-				r_bitmap_free (bm);
-				pj_free (pj);
-				return;
+				goto beach;
 			}
 			arg = r_str_trim_head_digits (arg) - 1;
 		} else if (*arg == '.') {
@@ -2294,10 +2285,7 @@ static void pfb(RCore *core, const char *arg, int mode) {
 		} else if (*arg == 'b') {
 			if (n < 1) {
 				R_LOG_ERROR ("Invalid bitformat string");
-				lart_free (lart);
-				r_bitmap_free (bm);
-				pj_free (pj);
-				return;
+				goto beach;
 			}
 			const char *name = lnames? r_list_get_n (lnames, i): NULL;
 			const bool be = r_config_get_b (core->config, "cfg.bigendian");
@@ -2352,9 +2340,7 @@ static void pfb(RCore *core, const char *arg, int mode) {
 		r_cons_newline (core->cons);
 	} else if (mode == PFB_JSN) {
 		pj_end (pj);
-		char *s = pj_drain (pj);
-		r_cons_printf (core->cons, "%s\n", s);
-		free (s);
+		r_cons_println (core->cons, pj_string (pj));
 	} else if (mode == PFB_ART) {
 		ut64 bv = 0;
 		for (i = 0; i < bpos; i++) {
@@ -2373,10 +2359,7 @@ static void pfb(RCore *core, const char *arg, int mode) {
 		// one column per bit, the connector of the last field sits at most at bpos
 		char *firstline = r_str_pad (NULL, 0, ' ', bpos + 2);
 		if (!firstline) {
-			r_bitmap_free (bm);
-			lart_free (lart);
-			r_list_free (lnames);
-			return;
+			goto beach;
 		}
 		int padsz = 0;
 		r_list_foreach (lart, iter, la) {
@@ -2425,9 +2408,11 @@ static void pfb(RCore *core, const char *arg, int mode) {
 		}
 		free (firstline);
 	}
+beach:
 	r_bitmap_free (bm);
 	lart_free (lart);
 	r_list_free (lnames);
+	pj_free (pj);
 }
 
 static void cmd_pfb(RCore *core, const char *_input) {
@@ -3823,17 +3808,22 @@ static void print_encrypted_block(RCore *core, const char *algo, const char *key
 		return;
 	}
 	RMutaSession *cj = r_muta_use (core->muta, algo);
+	ut8 *biniv = NULL;
 	if (r_muta_session_set_key (cj, binkey, keylen, 0, direction)) {
 		if (iv) {
-			ut8 *biniv = malloc (strlen (iv) + 1);
+			size_t ivsize = strlen (iv) + 1;
+			biniv = malloc (ivsize);
+			if (!biniv) {
+				goto beach;
+			}
 			int ivlen = r_hex_str2bin (iv, biniv);
 			if (ivlen < 1) {
-				ivlen = strlen (iv);
-				strcpy ((char *)biniv, iv);
+				ivlen = ivsize - 1;
+				memcpy (biniv, iv, ivsize);
 			}
 			if (!r_muta_session_set_iv (cj, biniv, ivlen)) {
 				R_LOG_ERROR ("Invalid IV");
-				return;
+				goto beach;
 			}
 		}
 		r_muta_session_update (cj, (const ut8 *)core->block, core->blocksize);
@@ -3845,9 +3835,10 @@ static void print_encrypted_block(RCore *core, const char *algo, const char *key
 			free (result);
 		}
 	}
+beach:
 	r_muta_session_free (cj);
+	free (biniv);
 	free (binkey);
-	return;
 }
 
 static void cmd_print_op(RCore *core, const char *input) {
@@ -8400,7 +8391,9 @@ static int cmd_print(void *data, const char *input) {
 					char *res = r_print_json_path ((const char *)data, core->addr);
 					if (res) {
 						r_cons_println (core->cons, res);
+						free (res);
 					}
+					free (data);
 				} else {
 					R_LOG_ERROR ("Cannot allocate %d", (int) (core->addr));
 				}
@@ -8577,43 +8570,37 @@ static int cmd_print(void *data, const char *input) {
 			}
 			break;
 		case 'n': // "psn"
-			if (input[1] == '?') {
+		{
+			bool length_only = input[2] == 'l';
+			if (input[2] == '?' || (length_only && input[3] == '?')) {
 				r_cons_printf (core->cons, "Usage: psn[l] [len] - print string until newline or maxlen\n");
-			} else {
-				int len = core->blocksize;
-				if (input[2] == ' ') {
-					len = r_num_math (core->num, input + 2);
-				}
-				char *buf = malloc (len);
-				if (!buf) {
-					break;
-				}
-				if (r_io_read_at (core->io, core->addr, (ut8 *)buf, len) < 1) {
-					R_LOG_ERROR ("cannot read");
-					break;
-				}
-
-				char *nl = (char *)r_str_nchr ((const char *)buf, '\n', len);
-				if (nl) {
-					size_t len = nl - (char *)buf;
-					if (input[2] == 'l') { // "psnl"
-						r_cons_printf (core->cons, "%d\n", (int)len);
-					} else {
-						r_cons_write (core->cons, (const char *)buf, len);
-						r_cons_newline (core->cons);
-					}
-				} else {
-					if (input[2] == 'l') { // "psnl"
-						r_cons_print (core->cons, "0\n");
-					} else {
-						// cant find newline, print block
-						r_cons_write (core->cons, (const char *)core->block, core->blocksize);
-						r_cons_newline (core->cons);
-					}
-				}
-				free (buf);
+				break;
 			}
+			if (!len) {
+				if (length_only) {
+					r_cons_println (core->cons, "0");
+				}
+				break;
+			}
+			char *buf = calloc (1, len);
+			if (!buf) {
+				break;
+			}
+			if (!r_io_read_at (core->io, core->addr, (ut8 *)buf, len)) {
+				R_LOG_ERROR ("cannot read");
+				free (buf);
+				break;
+			}
+			const char *nl = r_str_nchr (buf, '\n', len);
+			if (length_only) {
+				r_cons_printf (core->cons, "%d\n", nl? (int)(nl - buf): 0);
+			} else {
+				r_cons_write (core->cons, buf, nl? (int)(nl - buf): len);
+				r_cons_newline (core->cons);
+			}
+			free (buf);
 			break;
+		}
 		case 'x': // "psx"
 			if (input[2] == '?') {
 				r_cons_cmd_help_match (core->cons, help_msg_ps, "psx", 0, true);
@@ -8884,7 +8871,8 @@ static int cmd_print(void *data, const char *input) {
 				r_cons_write (core->cons, out, (int)strlen (out));
 				free (out);
 			}
-			return true;
+			ret = true;
+			goto beach;
 		}
 		switch (input[1]) {
 		case 'i':
@@ -8941,22 +8929,18 @@ static int cmd_print(void *data, const char *input) {
 			break;
 			case 'l': // "prgl" // lz4
 			{
-				ut8 *dst = calloc (len, 4);
-				if (dst) {
-					// TODO. hack into lz4 to make it work without knowing the input
-					int consumed = 0;
-					int olen = 0;
-					ut8 *obuf = r_inflate_lz4 (core->block, len, &consumed, &olen);
-					if (obuf) {
-						for (i = 0; i < olen; i += 32) {
-							int left = R_MIN (olen - i, 32);
-							r_cons_printf (core->cons, "wx+");
-							print_bytes (core, obuf + i, left, "%02x", 0);
-						}
-					} else {
-						R_LOG_ERROR ("Invalid input size %d", olen);
+				int consumed = 0;
+				int olen = 0;
+				ut8 *obuf = r_inflate_lz4 (block, len, &consumed, &olen);
+				if (obuf) {
+					for (i = 0; i < olen; i += 32) {
+						int left = R_MIN (olen - i, 32);
+						r_cons_printf (core->cons, "wx+");
+						print_bytes (core, obuf + i, left, "%02x", 0);
 					}
-					free (dst);
+					free (obuf);
+				} else {
+					R_LOG_ERROR ("Invalid input size %d", olen);
 				}
 			}
 			break;
