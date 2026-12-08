@@ -143,6 +143,57 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	return op->size > 0 && !r_str_startswith (op->mnemonic, "invalid");
 }
 
+static bool encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask) {
+	static const ut8 opcodes[] = {
+		0x20, 0x28,
+		0xd0, 0xd1, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7,
+		0xd8, 0xd9, 0xda, 0xdb, 0xdc, 0xdd, 0xde, 0xdf,
+		0xe7, 0xef, 0xf0, 0xfd,
+	};
+	const char *text = r_str_trim_head_ro (r_str_get (op->mnemonic));
+	const size_t length = strcspn (text, " \t\r\n");
+	const char *operand = r_str_trim_head_ro (text + length);
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (opcodes); i++) {
+		const ut8 opcode = opcodes[i];
+		const Mcs96Op *desc = &mcs96_op[opcode];
+		if (strlen (desc->ins) != length || r_str_ncasecmp (text, desc->ins, length)) {
+			continue;
+		}
+		ut8 bytes[3] = { opcode };
+		const int size = (desc->type & MCS96_1B)? 1: (desc->type & MCS96_2B)? 2: 3;
+		if (mask & R_ARCH_ENCODE_MASK_SIZING) {
+			return r_anal_op_set_bytes (op, op->addr, bytes, size);
+		}
+		if (size == 1) {
+			return !*operand && r_anal_op_set_bytes (op, op->addr, bytes, size);
+		}
+		if (!isdigit ((ut8) *operand)) {
+			return false;
+		}
+		char *end;
+		errno = 0;
+		const ut64 target = strtoull (operand, &end, 0);
+		const int bits = as->config->bits;
+		if (errno == ERANGE || *r_str_trim_head_ro (end) || target != pc_address (target, bits)) {
+			return false;
+		}
+		const bool split_offset = desc->type & MCS96_11B_RELA;
+		const ut64 sign = split_offset? 0x400: (size == 3? 0x8000: 0x80);
+		const ut64 displacement = pc_address (target - (op->addr + size), bits);
+		const ut64 negative_limit = pc_address (-sign, bits);
+		if (displacement >= sign && displacement < negative_limit) {
+			return false;
+		}
+		if (split_offset) {
+			bytes[0] |= (displacement >> 8) & 7;
+		}
+		r_write_le16 (bytes + 1, (ut16) displacement);
+		return r_anal_op_set_bytes (op, op->addr, bytes, size);
+	}
+	return false;
+}
+
 // WORDs must be aligned at even byte boundaries in the address space
 static int archinfo(RArchSession *as, ut32 q) {
 	switch (q) {
@@ -193,6 +244,7 @@ const RArchPlugin r_arch_plugin_mcs96 = {
 	},
 	.arch = "mcs96",
 	.decode = &decode,
+	.encode = &encode,
 	.regs = regs,
 	.info = archinfo,
 	.bits = R_SYS_BITS_PACK3 (16, 32, 64), // can work with 64bit registers too
