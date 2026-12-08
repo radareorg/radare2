@@ -17,11 +17,11 @@ machine  Hitachi SH
 --
 mov.l r14, @-r15
 mov r15, r14
-invalid
+mov.l @(0x14,pc), r1
 mov.l @r1, r1
 mov r1, r2
 add 0x01, r2
-invalid
+mov.l @(0xc,pc), r1
 mov.l r2, @r1
 nop
 mov r14, r15
@@ -54,11 +54,11 @@ EXPECT=<<EOF
 / 26: entry0 ();
 |           0x00001000      2fe6           mov.l r14, @-r15            ; [01] -r-x section size 116 named .text
 |           0x00001002      6ef3           mov r15, r14
-|           0x00001004      d105           invalid
+|           0x00001004      d105           mov.l @(0x14,pc), r1
 |           0x00001006      6112           mov.l @r1, r1
 |           0x00001008      6213           mov r1, r2
 |           0x0000100a      7201           add 0x01, r2
-|           0x0000100c      d103           invalid
+|           0x0000100c      d103           mov.l @(0xc,pc), r1
 |           0x0000100e      2122           mov.l r2, @r1
 |           0x00001010      0009           nop
 |           0x00001012      6fe3           mov r14, r15

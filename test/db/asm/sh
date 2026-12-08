@@ -12,12 +12,14 @@ d "bsr 0x00000010"	04b0 4
 d "rts"	0b00
 dE "tst 0xFF, r0"	c8ff
 dE "mov.w @(0x0,pc), r0"	9000
-dEB "mov.w @(0x1fe,pc), r0"	90ff
+dE "mov.w @(0x1fe,pc), r0"	90ff
+d "mov.w @(0x1fe,pc), r3"	ff93
 dE "mov.l @(0x0,pc), r0"	d000
 dE "mov.w @(0x0,gbr), r0"	c500
 dE "mov.w @(0x1fe,gbr), r0"	c5ff
 dE "mov.l @(0x0,gbr), r0"	c600
-dEB "mov.l @(0x3fc,pc), r0"	d0ff
+dE "mov.l @(0x3fc,pc), r0"	d0ff
+d "mov.l @(0x3fc,pc), r3"	ffd3
 dE "mov.l @(0x3fc,gbr), r0"	c6ff
 dE "fsca fpul, dr0"	f0fd
 dE "fsca fpul, dr2"	f2fd
