@@ -781,6 +781,8 @@ static void type_match_op_cb(void *user, RAnalOp *aop, RAnalOp *next_op, ut64 ad
 			case R_ANAL_CONDTYPE_LS:
 				sign = "unsigned";
 				break;
+			default:
+				break;
 			}
 		}
 		if (sign) {

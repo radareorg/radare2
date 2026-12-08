@@ -751,15 +751,15 @@ static int cr16_decode_bcond_br(const ut8 *instr, struct cr16_cmd *cmd, int len)
 	if ((opcode & 1) || !cond) {
 		return -1;
 	}
-	const bool small = (opcode >> 9) == CR16_BCOND_2 && (opcode & 0xe) == 0xe;
+	const bool small_disp = (opcode >> 9) == CR16_BCOND_2 && (opcode & 0xe) == 0xe;
 	const bool large = (opcode >> 9) == CR16_JAL;
-	const bool extended = small || large;
+	const bool extended = small_disp || large;
 	if (extended? len < 4: (opcode >> 13) != 2) {
 		return -1;
 	}
 
 	ut32 display;
-	if (small) {
+	if (small_disp) {
 		display = r_read_at_le16 (instr, 2) | ((opcode & 0x10) << 12);
 		cmd->reladdr = cr16_sign_extend (display, 0x10000);
 	} else if (large) {
@@ -770,9 +770,9 @@ static int cr16_decode_bcond_br(const ut8 *instr, struct cr16_cmd *cmd, int len)
 		display = (ut16)cmd->reladdr;
 	}
 	cmd->type = unconditional? CR16_TYPE_JUMP: CR16_TYPE_BCOND;
-	cmd->addr_mask = small? CR16_SMALL_PC_MASK: CR16_LARGE_PC_MASK;
+	cmd->addr_mask = small_disp? CR16_SMALL_PC_MASK: CR16_LARGE_PC_MASK;
 	snprintf (cmd->instr, sizeof (cmd->instr), "b%s", unconditional? "r": cond);
-	snprintf (cmd->operands, sizeof (cmd->operands), "0x%0*x", large || (small && unconditional)? 8: 4, display);
+	snprintf (cmd->operands, sizeof (cmd->operands), "0x%0*x", large || (small_disp && unconditional)? 8: 4, display);
 	return extended? 4: 2;
 }
 
