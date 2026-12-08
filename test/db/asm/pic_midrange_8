@@ -30,3 +30,14 @@ ad "addwfc 0x20, w" 203d
 ad "addwfc 0x7f, f" ff3d
 ad "subwfb 0x20, w" 203b
 ad "subwfb 0x7f, f" ff3b
+ad "andlw 0xf" 0f39
+ad "iorlw 0x80" 8038
+ad "xorlw 0xff" ff3a
+ad "andwf 0x20, w" 2005
+ad "andwf 0x7f, f" ff05
+ad "iorwf 0x20, w" 2004
+ad "iorwf 0x7f, f" ff04
+ad "xorwf 0x20, w" 2006
+ad "xorwf 0x7f, f" ff06
+ad "comf 0x20, w" 2009
+ad "comf 0x7f, f" ff09
