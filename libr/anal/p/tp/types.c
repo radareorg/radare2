@@ -156,7 +156,9 @@ static char *tp_built_type(RAnalVar *var, const char *vname, const char *type, i
 	RStrBuf sb;
 	r_strbuf_init (&sb);
 	if (pfx) {
-		if (tmp && !r_str_startswith (var->type, "signed")) {
+		const char *scalar = r_str_skip_prefix (var->type, "const ");
+		if (tmp && tp_prim_scalar (scalar) && !strpbrk (scalar, "*[")
+				&& !r_str_startswith (var->type, "signed")) {
 			if (isdigit ((ut8)tmp[3])) {
 				// intN_t spells its signedness with a leading u, so
 				// prefixing a word here would build "unsigned int64_t"

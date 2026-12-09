@@ -2145,7 +2145,7 @@ EOF
 RUN
 
 NAME=aaft infers signedness from ordered comparisons
-FILE=malloc://128
+FILE=malloc://192
 ARGS=-a x86 -b 64
 CMDS=<<EOF
 # cmp then nop, je, jb and jl, respectively
@@ -2153,10 +2153,18 @@ wx 554889e54883ec10c745fc01000000837dfc0090c9c3
 wx 554889e54883ec10c745fc01000000837dfc007402c9c3c9c3 @ 0x20
 wx 554889e54883ec10c745fc01000000837dfc007202c9c3c9c3 @ 0x40
 wx 554889e54883ec10c745fc01000000837dfc007c02c9c3c9c3 @ 0x60
+# bt dword [rbp-4], 3 then jb
+wx 554889e54883ec10c745fc010000000fba65fc037202c9c3c9c3 @ 0x80
+# cmp qword [rbp-8], 0 then ja
+wx 554889e54883ec1048c745f80000000048837df8007702c9c3c9c3 @ 0xa0
 af @ 0
 af @ 0x20
 af @ 0x40
 af @ 0x60
+af @ 0x80
+af @ 0xa0
+afvt var_8h "int *" @ 0xa0
+e types.constraint=true
 aei
 aeim
 aaft
@@ -2164,12 +2172,18 @@ afv @ 0
 afv @ 0x20
 afv @ 0x40
 afv @ 0x60
+afv @ 0xa0
+e asm.var.summary=0
+s 0x80
+pd 1~var_4h
 EOF
 EXPECT=<<EOF
 var int32_t var_4h @ rbp-0x4
 var int32_t var_4h @ rbp-0x4
 var uint32_t var_4h @ rbp-0x4
 var signed int var_4h @ rbp-0x4
+var int * var_8h @ rbp-0x8
+|           ; var int32_t var_4h @ rbp-0x4
 EOF
 RUN
 

@@ -3622,6 +3622,7 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 	case X86_INS_BTR:
 	case X86_INS_BTS:
 		op->type = R_ANAL_OP_TYPE_CMP;
+		op->type2 = R_ANAL_OP_TYPE_ACMP;
 		op0_memimmhandle (op, insn, addr, regsz);
 		break;
 	case X86_INS_FABS:

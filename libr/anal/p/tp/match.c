@@ -766,8 +766,11 @@ static void type_match_op_cb(void *user, RAnalOp *aop, RAnalOp *next_op, ut64 ad
 	}
 	// Type propagation using instruction access pattern
 	if (var) {
+		// x86 switch recovery uses CMP for bit-test guards too.
+		const bool cmp_branch = type == R_ANAL_OP_TYPE_CMP && next_op && next_op->type == R_ANAL_OP_TYPE_CJMP
+			&& (aop->type2 != R_ANAL_OP_TYPE_ACMP || !r_str_startswith (r_str_get (anal->config->arch), "x86"));
 		const char *sign = aop->sign? "signed": NULL;
-		if (!sign && type == R_ANAL_OP_TYPE_CMP && next_op && next_op->type == R_ANAL_OP_TYPE_CJMP) {
+		if (!sign && cmp_branch) {
 			switch (next_op->cond) {
 			case R_ANAL_CONDTYPE_GE:
 			case R_ANAL_CONDTYPE_GT:
@@ -801,7 +804,7 @@ static void type_match_op_cb(void *user, RAnalOp *aop, RAnalOp *next_op, ut64 ad
 				tp_var_retype (tps, bb_addr, var, NULL, c->tp.prev_type, false, false);
 			}
 		}
-		if (tps->cfg_chk_constraint && var && (type == R_ANAL_OP_TYPE_CMP && aop->disp != UT64_MAX) && next_op && next_op->type == R_ANAL_OP_TYPE_CJMP) {
+		if (tps->cfg_chk_constraint && cmp_branch && aop->disp != UT64_MAX) {
 			bool jmp = false;
 			RAnalOp *jmp_op = NULL;
 			ut64 jmp_addr = next_op->jump;
