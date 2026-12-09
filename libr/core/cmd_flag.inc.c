@@ -144,14 +144,13 @@ static RCoreHelpMessage help_msg_fs = {
 	"fs", "+foo", "push previous flagspace and set",
 	"fs", "-", "pop to the previous flagspace",
 	"fs", "-.", "remove the current flagspace",
-	"fsr", "[old] [new]", "rename a flagspace",
+	"fsr", " [old] new", "rename a flagspace (selected space if old is omitted)",
 	"fsq", "", "list flagspaces in quiet mode",
 	"fsm", " [addr]", "move flags at given address to the current flagspace",
 	"fsp", " <space> <prefix>", "associate flag name prefix with given flagspace",
 	"fss", "", "display flagspaces stack",
 	"fss*", "", "display flagspaces stack in r2 commands",
 	"fssj", "", "display flagspaces stack in JSON",
-	"fsr", " newname", "rename selected flagspace",
 	NULL
 };
 
@@ -1476,9 +1475,24 @@ static void cmd_flag_spaces(RCore *core, const char *input) {
 		if (input[2] == '?') {
 			r_cons_cmd_help_match (core->cons, help_msg_fs, "fsr", 0, true);
 		} else if (input[2] == ' ') {
-			char *newname = r_str_trim_dup (input + 3);
-			r_flag_space_rename (core->flags, NULL, newname);
-			free (newname);
+			char *name = r_str_trim_dup (input + 3);
+			if (!name) {
+				flag_command_failed (core);
+				break;
+			}
+			const char *oldname = NULL;
+			const char *newname = name;
+			char *sep = strpbrk (name, " \t");
+			if (sep) {
+				*sep = 0;
+				oldname = name;
+				newname = r_str_trim_head_ro (sep + 1);
+			}
+			if (!*newname || !r_flag_space_rename (core->flags, oldname, newname)) {
+				R_LOG_ERROR ("Cannot rename flagspace to '%s'", newname);
+				flag_command_failed (core);
+			}
+			free (name);
 		} else {
 			r_core_return_invalid_command (core, "fsr", input[2]);
 		}
