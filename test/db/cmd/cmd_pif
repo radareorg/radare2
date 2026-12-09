@@ -56,3 +56,15 @@ EXPECT=<<EOF
 11
 EOF
 RUN
+
+NAME=pifcj when a call target cannot be decoded
+FILE=bins/mach0/r2_hang_test
+CMDS=<<EOF
+aa
+e arch.codealign=16
+pifcj @ main
+EOF
+EXPECT=<<EOF
+[{"dest":"sym.imp.objc_autoreleasePoolPush","addr":4294971032,"at":4294970881},{"dest":"sym.imp.objc_alloc_init","addr":4294971020,"at":4294970896},{"dest":"sym.imp.NSLog","addr":4294971008,"at":4294970973},{"dest":"objc_release","addr":4294971400,"at":4294970981},{"dest":"sym.imp.objc_autoreleasePoolPop","addr":4294971026,"at":4294970990}]
+EOF
+RUN

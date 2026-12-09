@@ -6691,7 +6691,7 @@ static bool cmd_pi(RCore *core, const char *input, int len, int l, ut8 *block) {
 						char *dst = f? strdup (f->name): r_str_newf ("0x%08" PFMT64x, refi->addr);
 						char *dst2 = NULL;
 						RAnalOp *op = r_core_anal_op (core, refi->addr, R_ARCH_OP_MASK_BASIC);
-						RBinReloc *rel = r_core_getreloc (core, refi->addr, op->size);
+						RBinReloc *rel = r_core_getreloc (core, refi->addr, op? op->size: 1);
 						if (rel) {
 							if (rel && rel->import) {
 								dst2 = r_bin_name_tostring (rel->import->name);
