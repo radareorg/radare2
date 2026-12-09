@@ -346,6 +346,29 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=pdc decompiles after a function's calling convention is removed
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+%R2_DEBUG_ASSERT=1
+wx c3
+af
+tcc rax pdc_test (rdi);
+afc pdc_test
+pdc~callconv
+tcc-pdc_test
+pdc~callconv,fcn.,return
+EOF
+EXPECT=<<EOF
+// callconv: rax pdc_test (rdi);
+void fcn.00000000 (void) {
+    return
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot find return type for pdc_test
+EOF
+RUN
+
 NAME=pdc keeps both lines when a call hint follows the line of its symbol
 FILE=malloc://64
 ARGS=-a x86 -b 64

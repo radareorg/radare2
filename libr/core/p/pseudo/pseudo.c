@@ -2539,22 +2539,19 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 			PRINTF ("static inline int pop() {int r = stack[%s]; %s += %d; return r; }\n", S0, S0, (int)sizeof (int));
 			PRINTF ("\n");
 		}
-
-		char *fs = r_anal_function_get_signature_string (state.fcn);
-		{
-			char *cc = fcncc? r_anal_cc_get (core->anal, fcncc): NULL;
+		char *cc = fcncc? r_anal_cc_get (core->anal, fcncc): NULL;
+		if (R_STR_ISNOTEMPTY (cc)) {
 			r_str_trim (cc);
-			if (R_STR_ISNOTEMPTY (cc)) {
-				if (state.show_addr || state.show_asm) {
-					print_pipe_header (&state, state.fcn->addr);
-				}
-				PRINTF ("// callconv: %s\n", cc);
+			if (state.show_addr || state.show_asm) {
+				print_pipe_header (&state, state.fcn->addr);
 			}
-			free (cc);
+			PRINTF ("// callconv: %s\n", cc);
 		}
+		free (cc);
 		if (state.show_addr || state.show_asm) {
 			print_pipe_header (&state, state.fcn->addr);
 		}
+		char *fs = r_anal_function_get_signature_string (state.fcn);
 		if (R_STR_ISNOTEMPTY (fs)) {
 			fs = r_str_replace (fs, " ()", " (void)", false);
 			r_str_replace_char (fs, ';', ' ');
