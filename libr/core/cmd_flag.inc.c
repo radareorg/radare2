@@ -2179,8 +2179,8 @@ static int cmd_flag(void *data, const char *input) {
 			RVecFlagItemPtr_free (list_to_free);
 		} else if (input[1] == '-') {
 			RFlagItem *fi;
-			ut64 addr = (input[1] && input[2] != '*' && input[2]) ? r_num_math (core->num, input + 2): core->addr;
-			if (input[1] && input[2] == '*') {
+			const char *arg = r_str_trim_head_ro (input + 2);
+			if (!strcmp (arg, "*")) {
 				RFlagItem **iter;
 				RVecFlagItemPtr *list = r_flag_all_list (core->flags, false);
 				r_flag_item_vec_foreach (list, iter, fi) {
@@ -2188,6 +2188,17 @@ static int cmd_flag(void *data, const char *input) {
 				}
 				RVecFlagItemPtr_free (list);
 			} else {
+				ut64 addr = core->addr;
+				if (*arg) {
+					fi = r_flag_get (core->flags, arg);
+					if (fi) {
+						r_flag_item_set_color (core->flags, fi, "");
+						break;
+					}
+					if (!flag_parse_num (core, arg, &addr)) {
+						break;
+					}
+				}
 				RFlagItem **iter;
 				const RVecFlagItemPtr *list = r_flag_get_vec (core->flags, addr);
 				r_flag_item_vec_foreach (list, iter, fi) {

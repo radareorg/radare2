@@ -716,6 +716,26 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=fc- removes only the named flag's color
+FILE=malloc://512
+CMDS=<<EOF
+f first=0x10
+f second=0x10
+fc first=red
+fc second=blue
+fc-first
+fc*
+fc-0x10
+fc*
+EOF
+EXPECT=<<EOF
+red
+blue
+'fc second=blue
+EOF
+EXPECT_ERR=
+RUN
+
 # merged: flag color
 NAME=dup flags with filter
 FILE=bins/elf/ifunc_rel64
