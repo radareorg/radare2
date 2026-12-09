@@ -644,6 +644,71 @@ bool test_pdb_page_bounds(void) {
 	mu_end;
 }
 
+static bool test_pdb_optional_debug_header(void) {
+	const ut32 sizes[] = { 0, 2, 24 };
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (sizes); i++) {
+		ut8 data[2560] = "Microsoft C/C++ MSF 7.00\r\n\x1a" "DS\0\0\0";
+		r_write_le32 (data + 32, 512);
+		r_write_le32 (data + 40, 5);
+		r_write_le32 (data + 44, 32);
+		r_write_le32 (data + 52, 1);
+		r_write_le32 (data + 512, 2);
+		ut8 *directory = data + 1024;
+		r_write_le32 (directory, 5);
+		r_write_le32 (directory + 16, 64 + sizes[i]);
+		r_write_le32 (directory + 20, 16);
+		r_write_le32 (directory + 24, 3);
+		r_write_le32 (directory + 28, 4);
+		ut8 *dbi = data + 1536;
+		r_write_le32 (dbi, UT32_MAX);
+		r_write_le32 (dbi + 4, 19990903);
+		r_write_le32 (dbi + 8, 1);
+		r_write_le16 (dbi + 12, UT16_MAX);
+		r_write_le16 (dbi + 16, UT16_MAX);
+		r_write_le16 (dbi + 20, UT16_MAX);
+		r_write_le32 (dbi + 48, sizes[i]);
+		memset (dbi + 64, 0xff, sizes[i]);
+		if (sizes[i]) {
+			r_write_le16 (dbi + 64, 4);
+		}
+		RBinPdb pdb = {0};
+		mu_assert_true (r_bin_pdb_parser_with_buf (&pdb, r_buf_new_with_bytes (data, sizeof (data))), "PDB header");
+		bool parsed = pdb.pdb_parse (&pdb);
+		const SDbiStream *stream = pdb_stream_at (pdb.pdb_streams, ePDB_STREAM_DBI);
+		const int fpo = stream? stream->dbg_header.sn_fpo: 0;
+		const int sections = stream? stream->dbg_header.sn_section_hdr_orig: 0;
+		pdb.finish_pdb_parse (&pdb);
+		mu_assert_true (parsed, "parse the optional debug header");
+		mu_assert_eq (fpo, sizes[i]? 4: -1, "read the FPO index when present");
+		mu_assert_eq (sections, -1, "missing original section stream");
+	}
+	mu_end;
+}
+
+static bool test_pdb_omap_range(void) {
+	size_t size;
+	ut8 *data = (ut8 *)r_file_slurp ("bins/pdb/omap-symbol-addresses.pdb", &size);
+	mu_assert_notnull (data, "read OMAP fixture");
+	const size_t public_offset = 0x2008;
+	mu_assert_true (size >= public_offset + 4, "public record offset fits in fixture");
+	mu_assert_eq (r_read_le32 (data + public_offset), 0, "original symbol offset");
+	r_write_le32 (data + public_offset, 4);
+	RBuffer *buf = r_buf_new_with_bytes (data, size);
+	free (data);
+	RBinPdb pdb = {0};
+	mu_assert_true (r_bin_pdb_parser_with_buf (&pdb, buf), "PDB header");
+	bool parsed = pdb.pdb_parse (&pdb);
+	char *script = parsed? pdb.print_gvars (&pdb, 0x400000, NULL, 'r'): NULL;
+	pdb.finish_pdb_parse (&pdb);
+	mu_assert_true (parsed, "parse OMAP fixture");
+	mu_assert_notnull (script, "render symbols");
+	mu_assert_notnull (strstr (script, "'@0x402004'f pdb.valid\n"), "map a symbol within an OMAP range");
+	mu_assert_null (strstr (script, "pdb.missing"), "a symbol within a removed OMAP range stays absent");
+	free (script);
+	mu_end;
+}
+
 static bool pdb_info_tpi(RBinPdb *pdb, const char *records, ut32 count, ut32 continuation) {
 	ut8 data[3072] = "Microsoft C/C++ MSF 7.00\r\n\x1a" "DS\0\0\0";
 	if (strlen (records) > 2 * (512 - 56)) {
@@ -655,16 +720,16 @@ static bool pdb_info_tpi(RBinPdb *pdb, const char *records, ut32 count, ut32 con
 	}
 	r_write_le32 (data + 32, 512);
 	r_write_le32 (data + 40, 6);
-	r_write_le32 (data + 44, 28);
+	r_write_le32 (data + 44, 24);
 	r_write_le32 (data + 52, 1);
 	r_write_le32 (data + 512, 2);
 	r_write_le32 (data + 1024, 3);
-	r_write_le32 (data + 1028, 4);
 	r_write_le32 (data + 1032, 32);
 	r_write_le32 (data + 1036, 56 + size);
-	r_write_le32 (data + 1040, 3);
-	r_write_le32 (data + 1044, 4);
-	r_write_le32 (data + 1048, 5);
+	r_write_le32 (data + 1040, 4);
+	r_write_le32 (data + 1044, 5);
+	r_write_le32 (data + 2048 + 8, 1);
+	r_write_le32 (data + 2048 + 12, 0x12345678);
 	r_write_le32 (data + 2560, 20040203);
 	r_write_le32 (data + 2564, 56);
 	r_write_le32 (data + 2568, 0x1000);
@@ -687,7 +752,7 @@ bool test_pdb_fieldlist_continuation(void) {
 	for (i = 0; i < R_ARRAY_SIZE (indices); i++) {
 		RBinPdb pdb = {0};
 		mu_assert_true (pdb_info_tpi (&pdb, records, 3, indices[i]), "parse chained field list");
-		STpiStream *ss = r_list_get_n (pdb.pdb_streams, ePDB_STREAM_TPI);
+		STpiStream *ss = pdb_stream_at (pdb.pdb_streams, ePDB_STREAM_TPI);
 		mu_assert_notnull (ss, "TPI stream present");
 		SType *type = r_list_get_n (ss->types, 2);
 		RList *members = NULL;
@@ -697,9 +762,12 @@ bool test_pdb_fieldlist_continuation(void) {
 		type->type_data.get_members (ss, &type->type_data, &cached);
 		mu_assert_ptreq (members, cached, "member list is cached");
 		char *format = pdb.print_types (&pdb, NULL, 'r');
-		mu_assert_streq (format, i? "": "pf.Chain n4n4 a b \n", "complete layouts only");
+		mu_assert_nullable_streq (format, i? "": "pf.Chain n4n4 a b \n", "complete layouts only");
 		free (format);
 		if (!i) {
+			char *guid = r_bin_pdb_guid (&pdb);
+			mu_assert_nullable_streq (guid, "123456780000000000000000000000001", "GUID is readable after an absent stream");
+			free (guid);
 			RAnal *anal = r_anal_new ();
 			r_parse_pdb_types (anal, &pdb);
 			check_kv ("struct.Chain.b", "int32_t,4,0");
@@ -723,7 +791,7 @@ bool test_pdb_fieldlist_invalid_continuation(void) {
 	for (i = 0; i < R_ARRAY_SIZE (records); i++) {
 		RBinPdb pdb = {0};
 		mu_assert_true (pdb_info_tpi (&pdb, records[i], 3, UT32_MAX), "parse cyclic or truncated continuation");
-		STpiStream *ss = r_list_get_n (pdb.pdb_streams, ePDB_STREAM_TPI);
+		STpiStream *ss = pdb_stream_at (pdb.pdb_streams, ePDB_STREAM_TPI);
 		mu_assert_notnull (ss, "TPI stream present");
 		SType *type = r_list_get_n (ss->types, 2);
 		RList *members = NULL;
@@ -964,6 +1032,8 @@ bool all_tests(void) {
 	mu_run_test (test_pdb_enum_modified_utype);
 	mu_run_test (test_pdb_stream_file_size);
 	mu_run_test (test_pdb_page_bounds);
+	mu_run_test (test_pdb_optional_debug_header);
+	mu_run_test (test_pdb_omap_range);
 	mu_run_test (test_pdb_fieldlist_continuation);
 	mu_run_test (test_pdb_fieldlist_invalid_continuation);
 	mu_run_test (test_pdb_base_class_layout);
