@@ -181,6 +181,18 @@ static void flag_command_failed(RCore *core) {
 	r_core_return_code (core, R_CMD_RC_FAILURE);
 }
 
+static bool flag_parse_num(RCore *core, const char *expr, ut64 *value) {
+	const char *arg = r_str_trim_head_ro (expr);
+	const char *err = NULL;
+	*value = r_num_math_err (core->num, arg, &err);
+	if (!*arg || err || core->num->dbz) {
+		R_LOG_ERROR ("Invalid flag expression '%s'", arg);
+		flag_command_failed (core);
+		return false;
+	}
+	return true;
+}
+
 static int strcmp_cb(const void *a, const void *b) {
 	const RFlagItem *fa = *(const RFlagItem **)a;
 	const RFlagItem *fb = *(const RFlagItem **)b;
@@ -966,8 +978,7 @@ static int cmpflag(RFlagItem * const *a, RFlagItem * const *b) {
 }
 
 static bool adjust_offset(RFlagItem *flag, void *user) {
-	st64 base = *(st64 *)user;
-	flag->addr += base;
+	flag->addr += *(const ut64 *)user;
 	return true;
 }
 
@@ -1386,10 +1397,14 @@ static void cmd_fR(RCore *core, char *str) {
 				*p = 0;
 				if (q) {
 					*q++ = 0;
-					mask = r_num_math (core->num, q);
+					if (!flag_parse_num (core, q, &mask)) {
+						return;
+					}
 				}
-				from = r_num_math (core->num, str + 1);
-				to = r_num_math (core->num, p + 1);
+				if (!flag_parse_num (core, str + 1, &from)
+						|| !flag_parse_num (core, p + 1, &to)) {
+					return;
+				}
 				ret = r_flag_relocate (core->flags, from, mask, to);
 				R_LOG_INFO ("Relocated %d flags", ret);
 			} else {
@@ -1728,7 +1743,6 @@ static int cmd_flag(void *data, const char *input) {
 	char *ptr;
 	RFlagItem *item;
 	char *name = NULL;
-	st64 base;
 
 	char *str = (*input)? strdup (input + 1): NULL;
 	switch (*input) {
@@ -1861,12 +1875,8 @@ static int cmd_flag(void *data, const char *input) {
 		if (input[1] == '?') {
 			r_cons_cmd_help_match (core->cons, help_msg_f, "fm", 0, false);
 		} else if (input[1] == ' ') {
-			const char *errstr = NULL;
-			ut64 n = r_num_math_err (core->num, input + 1, &errstr);
-			if (errstr) {
-				R_LOG_ERROR ("Invalid number for fm");
-				flag_command_failed (core);
-			} else if (!r_flag_move (core->flags, core->addr, n)) {
+			ut64 addr;
+			if (flag_parse_num (core, input + 1, &addr) && !r_flag_move (core->flags, core->addr, addr)) {
 				R_LOG_ERROR ("Cannot find flag at 0x%08"PFMT64x, core->addr);
 				flag_command_failed (core);
 			}
@@ -1883,20 +1893,27 @@ static int cmd_flag(void *data, const char *input) {
 		break;
 	case 'b': // "fb"
 		switch (input[1]) {
-		case ' ':
-			free (str);
-			str = strdup (input + 2);
-			ptr = strchr (str, ' ');
-			if (ptr) {
-				RFlag *f = core->flags;
-				*ptr = 0;
-				base = r_num_math (core->num, str);
-				r_flag_foreach_glob (f, ptr + 1, adjust_offset, &base);
-			} else {
-				core->flags->base = r_num_math (core->num, input+1);
+		case ' ': {
+			if (!str) {
+				flag_command_failed (core);
+				break;
 			}
-			R_FREE (str);
+			char *arg = str + 1;
+			ptr = strchr (arg, ' ');
+			if (ptr) {
+				*ptr = 0;
+				ut64 delta;
+				if (flag_parse_num (core, arg, &delta)) {
+					r_flag_foreach_glob (core->flags, ptr + 1, adjust_offset, &delta);
+				}
+			} else {
+				ut64 base;
+				if (flag_parse_num (core, arg, &base)) {
+					core->flags->base = base;
+				}
+			}
 			break;
+		}
 		case '\0':
 			r_cons_printf (core->cons, "%"PFMT64d" 0x%"PFMT64x"\n",
 				core->flags->base, core->flags->base);
@@ -1926,8 +1943,10 @@ static int cmd_flag(void *data, const char *input) {
 			if (*flagname == '?') {
 				r_cons_cmd_help_match (core->cons, help_msg_f, "f-", 0, false);
 			} else if (isdigit (*flagname)) {
-				ut64 addr = r_num_math (core->num, flagname);
-				r_flag_unset_addr (core->flags, addr);
+				ut64 addr;
+				if (flag_parse_num (core, flagname, &addr)) {
+					r_flag_unset_addr (core->flags, addr);
+				}
 			} else if (!strcmp (flagname, "$$")) {
 				r_flag_unset_addr (core->flags, core->addr);
 			} else if (*flagname == '.') {
@@ -2028,29 +2047,36 @@ static int cmd_flag(void *data, const char *input) {
 			}
 			RVecFlagItemPtr_free (all_flags);
 		} else if (input[1] == ' ') { // "fl ..."
-			char *p, *arg = strdup (input + 2);
-			r_str_trim (arg);
-			p = strchr (arg, ' ');
-			if (p) {
-				*p++ = 0;
-				item = r_flag_get_in (core->flags,
-					r_num_math (core->num, arg));
-				if (item)
-					item->size = r_num_math (core->num, p);
+			if (!str) {
+				flag_command_failed (core);
+				break;
+			}
+			r_str_trim (str);
+			ut64 addr = core->addr;
+			char *size_expr = strchr (str, ' ');
+			if (size_expr) {
+				*size_expr++ = 0;
+				if (!flag_parse_num (core, str, &addr)) {
+					break;
+				}
 			} else {
-				if (*arg) {
-					item = r_flag_get_in (core->flags, core->addr);
+				size_expr = str;
+			}
+			ut64 size;
+			const bool set_size = *size_expr;
+			if (!set_size || flag_parse_num (core, size_expr, &size)) {
+				item = r_flag_get_in (core->flags, addr);
+				if (set_size) {
 					if (item) {
-						item->size = r_num_math (core->num, arg);
+						item->size = size;
+					} else {
+						R_LOG_ERROR ("Cannot find flag at 0x%08"PFMT64x, addr);
+						flag_command_failed (core);
 					}
-				} else {
-					item = r_flag_get_in (core->flags, r_num_math (core->num, arg));
-					if (item) {
-						r_cons_printf (core->cons, "0x%08"PFMT64x"\n", item->size);
-					}
+				} else if (item) {
+					r_cons_printf (core->cons, "0x%08"PFMT64x"\n", item->size);
 				}
 			}
-			free (arg);
 		} else { // "fl"
 			item = r_flag_get_in (core->flags, core->addr);
 			if (item) {

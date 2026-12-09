@@ -301,6 +301,40 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=Invalid flag expressions leave addresses and sizes alone
+FILE=malloc://512
+CMDS=<<EOF
+f zero 4 0
+f here 6 0x10
+f remote=0x10010
+s 0x10
+{"cmd":"fm 8/0"}~{code}
+{"cmd":"fl missing_flag"}~{code}
+{"cmd":"fl missing_flag 3"}~{code}
+{"cmd":"f-0xzz"}~{code}
+{"cmd":"fR 0x10000 missing_flag"}~{code}
+fb 0x100
+{"cmd":"fb missing_flag"}~{code}
+{"cmd":"fb missing_flag here"}~{code}
+fb
+f
+EOF
+EXPECT=<<EOF
+1
+1
+1
+1
+1
+1
+1
+256 0x100
+0x00000000 4 zero
+0x00000010 6 here
+0x00010010 1 remote
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=fl
 FILE=malloc://1024
 CMDS=<<EOF
