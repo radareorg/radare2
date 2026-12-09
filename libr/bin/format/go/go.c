@@ -2,6 +2,7 @@
 // Based on AsherDLL's original gopclntab parser.
 
 #include "go.h"
+#include <sdb/ht_su.h>
 #include <sdb/ht_uu.h>
 
 #define GO_BUILDINFO_MAGIC "\xff Go buildinf:"
@@ -452,12 +453,12 @@ R_IPI bool r_bin_go_load_buildinfo(RBinGoLoader *ld, RBinInfo *info) {
 #define GO_PCLNTAB_MAX_NAME  4096
 #define GO_PCLNTAB_MIN_HDR   16
 #define GO_PCLNTAB_MAX_HDR   72
+#define GO_PCLNTAB_OFFSET "go.pclntab.offset"
+#define GO_PCLNTAB_SIZE "go.pclntab.size"
 
 typedef struct {
-	ut32 magic;
-	ut8 min_lc;
-	ut8 ptr_size;
 	ut64 nfunc;
+	ut64 nfiles;
 	ut64 text_start;
 	ut64 funcname_offset;
 	ut64 cu_offset;
@@ -465,7 +466,49 @@ typedef struct {
 	ut64 pctab_offset;
 	ut64 pcln_offset;
 	ut64 functab_offset;
+	ut32 magic;
+	ut8 min_lc;
+	ut8 ptr_size;
 } GoPcHdr;
+
+typedef struct {
+	GoPcHdr header;
+	ut8 *buf;
+	ut64 paddr;
+	ut64 size;
+	ut64 text_base;
+	bool big_endian;
+} GoPclnTable;
+
+typedef struct {
+	ut64 addr;
+	ut64 size;
+	const char *name;
+	const char *source_file;
+	st32 args;
+	st32 start_line;
+} GoPclnFunc;
+
+typedef bool (*GoPclnFuncCallback)(const GoPclnFunc *func, void *user);
+
+static const char *pcln_version(ut32 magic) {
+	switch (magic) {
+	case GO_PCLNTAB_MAGIC_12:
+		return "1.2";
+	case GO_PCLNTAB_MAGIC_116:
+		return "1.16";
+	case GO_PCLNTAB_MAGIC_118:
+		return "1.18";
+	case GO_PCLNTAB_MAGIC_120:
+		return "1.20+";
+	default:
+		return NULL;
+	}
+}
+
+static bool pcln_has_relative_pc(ut32 magic) {
+	return magic == GO_PCLNTAB_MAGIC_118 || magic == GO_PCLNTAB_MAGIC_120;
+}
 
 static bool pcln_u32(const ut8 *buf, ut64 size, ut64 off, bool be, ut32 *out) {
 	if (off > size || size - off < 4) {
@@ -531,8 +574,7 @@ static bool pcln_valid_header_bytes(const ut8 *buf, ut64 size, ut64 off, bool be
 	if (!pcln_u32 (buf, size, off, be, &magic)) {
 		return false;
 	}
-	if (magic != GO_PCLNTAB_MAGIC_120 && magic != GO_PCLNTAB_MAGIC_118
-			&& magic != GO_PCLNTAB_MAGIC_116 && magic != GO_PCLNTAB_MAGIC_12) {
+	if (!pcln_version (magic)) {
 		return false;
 	}
 	if (off > size || size - off < 8) {
@@ -562,17 +604,14 @@ static bool pcln_parse_header(const ut8 *buf, ut64 buf_size, ut64 total_size, bo
 		return false;
 	}
 	off += h->ptr_size;
-	const bool is_118_plus = (h->magic == GO_PCLNTAB_MAGIC_118 || h->magic == GO_PCLNTAB_MAGIC_120);
-	const ut64 entry_sz = is_118_plus ? 8 : (ut64)h->ptr_size * 2;
+	const ut64 entry_sz = pcln_has_relative_pc (h->magic)? 8: (ut64)h->ptr_size * 2;
 	if (h->magic == GO_PCLNTAB_MAGIC_12) {
 		h->functab_offset = off;
 		return h->functab_offset < total_size && h->nfunc <= (total_size - h->functab_offset) / entry_sz;
 	}
-	ut64 nfiles = 0;
-	if (!pcln_ptr (buf, buf_size, off, h->ptr_size, be, &nfiles)) {
+	if (!pcln_ptr (buf, buf_size, off, h->ptr_size, be, &h->nfiles)) {
 		return false;
 	}
-	(void)nfiles;
 	off += h->ptr_size;
 	if (h->magic != GO_PCLNTAB_MAGIC_116) {
 		if (!pcln_ptr (buf, buf_size, off, h->ptr_size, be, &h->text_start)) {
@@ -607,156 +646,96 @@ static ut64 pcln_text_vaddr(const RVecRBinSection *sections) {
 	return 0;
 }
 
-static bool pcln_load_from_slice(RBinGoLoader *ld, ut64 paddr, ut64 size, RVecRBinSymbol *symbols) {
-	if (size < GO_PCLNTAB_MIN_HDR || size > GO_PCLNTAB_MAX_SIZE) {
+static bool pcln_read_table(RBinGoLoader *ld, ut64 paddr, ut64 size, GoPclnTable *table) {
+	const ut64 fsize = r_buf_size (ld->bf->buf);
+	if (fsize == UT64_MAX || size < GO_PCLNTAB_MIN_HDR || size > GO_PCLNTAB_MAX_SIZE
+			|| paddr >= fsize || size > fsize - paddr) {
 		return false;
 	}
 	ut8 *buf = malloc ((size_t)size);
 	if (!buf) {
 		return false;
 	}
-	if (r_buf_read_at (ld->bf->buf, paddr, buf, (int)size) != (int)size) {
+	if (r_buf_read_at (ld->bf->buf, paddr, buf, (int)size) != (int)size
+			|| !pcln_parse_header (buf, size, size, ld->big_endian, &table->header)) {
 		free (buf);
 		return false;
 	}
-	const bool be = ld->big_endian;
-	GoPcHdr h;
-	if (!pcln_parse_header (buf, size, size, be, &h)) {
-		free (buf);
-		return false;
-	}
-	const bool is_118_plus = (h.magic == GO_PCLNTAB_MAGIC_118 || h.magic == GO_PCLNTAB_MAGIC_120);
-	const ut64 entry_sz = is_118_plus ? 8 : (ut64)h.ptr_size * 2;
-	const ut64 max_entries = (size - h.functab_offset) / entry_sz;
-	ut64 nfunc = R_MIN (h.nfunc, max_entries);
-	const int limit = ld->bf->rbin ? ld->bf->rbin->options.limit : 0;
-	if (limit > 0 && nfunc > (ut64)limit) {
-		nfunc = (ut64)limit;
-	}
-	const ut64 text_base = is_118_plus
-		? (h.text_start ? h.text_start : pcln_text_vaddr (ld->sections))
+	table->buf = buf;
+	table->paddr = paddr;
+	table->size = size;
+	table->big_endian = ld->big_endian;
+	const GoPcHdr *h = &table->header;
+	table->text_base = pcln_has_relative_pc (h->magic)
+		? (h->text_start? h->text_start: pcln_text_vaddr (ld->sections))
 		: 0;
+	return true;
+}
 
-	HtUU *seen = ht_uu_new0 ();
-	ut64 existing_idx = 0;
-	RBinSymbol *existing;
-	R_VEC_FOREACH (symbols, existing) {
-		if (existing->vaddr && existing->vaddr != UT64_MAX && seen) {
-			ht_uu_insert (seen, existing->vaddr, existing_idx);
-		}
-		existing_idx++;
-	}
-
-	RBinAddrLineStore *als = &ld->bf->addrline;
+static bool pcln_walk(const GoPclnTable *table, ut64 nfunc, bool details, GoPclnFuncCallback callback, void *user) {
+	const GoPcHdr *h = &table->header;
+	const ut8 *buf = table->buf;
+	const ut64 size = table->size;
+	const bool be = table->big_endian;
+	const bool relative = pcln_has_relative_pc (h->magic);
+	const ut8 pc_size = relative? 4: h->ptr_size;
+	const ut64 entry_size = pc_size * 2;
 	ut64 copied_bytes = 0;
 	ut64 i;
 	for (i = 0; i < nfunc; i++) {
-		const ut64 eoff = h.functab_offset + i * entry_sz;
-		ut64 addr = 0, funcoff = 0, next_addr = 0;
-		if (is_118_plus) {
-			ut32 e32 = 0, f32 = 0;
-			if (!pcln_u32 (buf, size, eoff, be, &e32) || !pcln_u32 (buf, size, eoff + 4, be, &f32)) {
-				break;
-			}
-			addr = text_base + e32;
-			funcoff = h.pcln_offset + f32;
-			ut32 n32 = 0;
-			if (i + 1 < max_entries && pcln_u32 (buf, size, eoff + entry_sz, be, &n32)) {
-				next_addr = text_base + n32;
-			}
-		} else {
-			if (!pcln_ptr (buf, size, eoff, h.ptr_size, be, &addr)
-					|| !pcln_ptr (buf, size, eoff + h.ptr_size, h.ptr_size, be, &funcoff)) {
-				break;
-			}
-			if (h.magic == GO_PCLNTAB_MAGIC_116) {
-				funcoff += h.pcln_offset;
-			}
-			if (i + 1 < max_entries) {
-				(void)pcln_ptr (buf, size, eoff + entry_sz, h.ptr_size, be, &next_addr);
-			}
-		}
-		if (!addr || funcoff >= size) {
+		const ut64 off = h->functab_offset + (i * entry_size);
+		ut64 pc, funcoff;
+		if (!pcln_ptr (buf, size, off, pc_size, be, &pc)
+				|| !pcln_ptr (buf, size, off + pc_size, pc_size, be, &funcoff)
+				|| r_add_overflow (funcoff, h->pcln_offset, &funcoff)) {
 			continue;
 		}
-		ut32 nameoff_u = 0;
-		const ut64 name_field = is_118_plus ? (funcoff + 4) : (funcoff + h.ptr_size);
-		if (!pcln_u32 (buf, size, name_field, be, &nameoff_u)) {
+		GoPclnFunc func = {0};
+		ut32 nameoff;
+		if (funcoff >= size || r_add_overflow (table->text_base, pc, &func.addr) || !func.addr
+				|| !pcln_u32 (buf, size, funcoff + pc_size, be, &nameoff) || (st32)nameoff < 0) {
 			continue;
 		}
-		const st32 nameoff = (st32)nameoff_u;
-		if (nameoff < 0) {
-			continue;
-		}
-		const ut64 name_abs = (h.magic == GO_PCLNTAB_MAGIC_12)
-			? (ut64)nameoff
-			: (h.funcname_offset + (ut64)nameoff);
-		char *name = pcln_cstr (buf, size, name_abs);
+		char *name = pcln_cstr (buf, size, h->funcname_offset + nameoff);
 		if (R_STR_ISEMPTY (name)) {
 			free (name);
 			continue;
 		}
-		// Shared nameoff entries must not amplify allocations beyond bounded table size.
-		copied_bytes += strlen (name);
-		if (copied_bytes > size * 2) {
-			R_LOG_WARN ("gopclntab function names exceed table size");
-			free (name);
-			break;
+		func.name = name;
+		ut64 next_pc;
+		if (pcln_ptr (buf, size, off + entry_size, pc_size, be, &next_pc) && next_pc > pc) {
+			func.size = next_pc - pc;
 		}
-		const ut64 fsize = (next_addr > addr) ? (next_addr - addr) : 0;
-		if (is_118_plus && als && als->al_add) {
-			ut32 pcfile = 0, cu_off = 0, sline_u = 0;
+		ut32 value;
+		if (details && h->magic != GO_PCLNTAB_MAGIC_12
+				&& pcln_u32 (buf, size, funcoff + pc_size + 4, be, &value)) {
+			func.args = (st32)value;
+		}
+		char *src = NULL;
+		if (relative) {
+			ut32 pcfile, cu_off;
 			if (pcln_u32 (buf, size, funcoff + 20, be, &pcfile)
 					&& pcln_u32 (buf, size, funcoff + 32, be, &cu_off)) {
-				char *src = pcln_first_source_file (buf, size, &h, be, pcfile, cu_off);
-				if (R_STR_ISNOTEMPTY (src)) {
-					copied_bytes += strlen (src);
-					if (copied_bytes > size * 2) {
-						R_LOG_WARN ("gopclntab source names exceed table size");
-						free (src);
-						free (name);
-						break;
-					}
-					st32 sline = 0;
-					if (h.magic == GO_PCLNTAB_MAGIC_120 && pcln_u32 (buf, size, funcoff + 36, be, &sline_u)) {
-						sline = (st32)sline_u;
-					}
-					als->al_add (als, addr, src, NULL, sline > 0 ? (ut32)sline : 0, 0);
-				}
-				free (src);
+				src = pcln_first_source_file (buf, size, h, be, pcfile, cu_off);
+			}
+			if (h->magic == GO_PCLNTAB_MAGIC_120 && pcln_u32 (buf, size, funcoff + 36, be, &value)) {
+				func.start_line = (st32)value;
 			}
 		}
-		bool found_dup = false;
-		const ut64 dup_idx = seen ? ht_uu_find (seen, addr, &found_dup) : 0;
-		if (found_dup) {
-			RBinSymbol *dup = RVecRBinSymbol_at (symbols, (size_t)dup_idx);
-			if (dup && !dup->attr.size && fsize) {
-				dup->attr.size = fsize;
-			}
-			free (name);
-			continue;
-		}
-		const ut64 new_idx = (ut64)RVecRBinSymbol_length (symbols);
-		RBinSymbol *sym = RVecRBinSymbol_emplace_back (symbols);
-		if (!sym) {
-			free (name);
-			break;
-		}
-		memset (sym, 0, sizeof (*sym));
-		sym->name = r_bin_name_new (name);
+		func.source_file = src;
+		// Shared string offsets can amplify the size of recovered metadata.
+		copied_bytes += strlen (name) + (src? strlen (src): 0);
+		const bool within_budget = copied_bytes <= size * 2;
+		const bool ok = within_budget && callback (&func, user);
 		free (name);
-		sym->vaddr = addr;
-		sym->paddr = resolve_v2p (ld, addr);
-		sym->attr.size = fsize;
-		sym->attr.lang = R_BIN_LANG_GO;
-		sym->type = R_BIN_TYPE_FUNC_STR;
-		sym->bind = R_BIN_BIND_LOCAL_STR;
-		if (seen) {
-			ht_uu_insert (seen, addr, new_idx);
+		free (src);
+		if (!ok) {
+			if (!within_budget) {
+				R_LOG_WARN ("gopclntab function names or source files exceed table size");
+			}
+			return false;
 		}
 	}
-	ht_uu_free (seen);
-	free (buf);
 	return true;
 }
 
@@ -776,35 +755,334 @@ static bool pcln_match_cb(RBinGoLoader *ld, const ut8 *chunk, ut64 want, ut64 of
 		hdr_len = need;
 	}
 	GoPcHdr h;
-	if (!pcln_parse_header (hdr_buf, hdr_len, avail, ld->big_endian, &h)) {
+	return pcln_parse_header (hdr_buf, hdr_len, avail, ld->big_endian, &h)
+		&& pcln_read_table (ld, paddr, avail, user);
+}
+
+static bool pcln_find(RBinGoLoader *ld, GoPclnTable *table) {
+	RBinSection *sec;
+	R_VEC_FOREACH (ld->sections, sec) {
+		if (sec->name && (strstr (sec->name, ".gopclntab") || strstr (sec->name, "__gopclntab"))
+				&& pcln_read_table (ld, sec->paddr, sec->size, table)) {
+			return true;
+		}
+	}
+	RBinInfo *info = ld->bf->bo? ld->bf->bo->info: NULL;
+	if ((!info || !info->lang || strcmp (info->lang, "go")) && !has_go_section (ld->sections)) {
 		return false;
 	}
-	return pcln_load_from_slice (ld, paddr, avail, (RVecRBinSymbol *)user);
+	return scan_sections_chunked (ld, is_pclntab_fallback_section, GO_PCLNTAB_MIN_HDR, 8,
+		GO_PCLNTAB_MAX_SIZE, 0, pcln_match_cb, table);
+}
+
+typedef struct {
+	RBinGoLoader *loader;
+	RVecRBinSymbol *symbols;
+	HtUU *seen;
+	bool mach0;
+} GoPclnSymbols;
+
+static bool pcln_add_symbol(const GoPclnFunc *func, void *user) {
+	GoPclnSymbols *ctx = user;
+	RBinAddrLineStore *als = &ctx->loader->bf->addrline;
+	if (als->al_add && R_STR_ISNOTEMPTY (func->source_file)) {
+		const ut32 line = func->start_line > 0? (ut32)func->start_line: 0;
+		als->al_add (als, func->addr, func->source_file, NULL, line, 0);
+	}
+	bool found = false;
+	const ut64 index = ht_uu_find (ctx->seen, func->addr, &found);
+	if (found) {
+		RBinSymbol *sym = RVecRBinSymbol_at (ctx->symbols, (size_t)index);
+		if (!sym->attr.size) {
+			sym->attr.size = func->size;
+		}
+		const char *name = r_bin_name_tostring2 (sym->name, 'o');
+		if (name && !sym->is_imported && sym->type && !strcmp (sym->type, R_BIN_TYPE_FUNC_STR)) {
+			if (!strcmp (name, func->name)) {
+				sym->attr.lang = R_BIN_LANG_GO;
+				return true;
+			}
+			if (ctx->mach0 && *name == '_' && !strcmp (name + 1, func->name)) {
+				r_bin_name_demangled (sym->name, func->name);
+				sym->attr.lang = R_BIN_LANG_GO;
+				return true;
+			}
+		}
+	}
+	RBinName *name = r_bin_name_new (func->name);
+	if (!name) {
+		return false;
+	}
+	const size_t new_index = RVecRBinSymbol_length (ctx->symbols);
+	RBinSymbol *sym = RVecRBinSymbol_emplace_back (ctx->symbols);
+	if (!sym) {
+		r_bin_name_free (name);
+		return false;
+	}
+	*sym = (RBinSymbol) {
+		.name = name,
+		.vaddr = func->addr,
+		.paddr = resolve_v2p (ctx->loader, func->addr),
+		.attr.size = func->size,
+		.attr.lang = R_BIN_LANG_GO,
+		.type = R_BIN_TYPE_FUNC_STR,
+		.bind = R_BIN_BIND_LOCAL_STR,
+	};
+	ht_uu_update (ctx->seen, func->addr, new_index);
+	return true;
 }
 
 R_IPI bool r_bin_go_load_symbols(RBinGoLoader *ld, RVecRBinSymbol *symbols) {
 	if (!ld || !ld->bf || !ld->bf->buf || !ld->sections || !symbols) {
 		return false;
 	}
-	const ut64 fsize = r_buf_size (ld->bf->buf);
-	if (fsize == UT64_MAX) {
+	GoPclnTable table;
+	Sdb *db = ld->bf->sdb;
+	if (!pcln_find (ld, &table)) {
+		if (db && sdb_exists (db, GO_PCLNTAB_SIZE)) {
+			sdb_unset (db, GO_PCLNTAB_SIZE, 0);
+			sdb_unset (db, GO_PCLNTAB_OFFSET, 0);
+		}
 		return false;
 	}
-	RBinSection *sec;
-	R_VEC_FOREACH (ld->sections, sec) {
-		if (sec->name && (strstr (sec->name, ".gopclntab") || strstr (sec->name, "__gopclntab"))) {
-			if (sec->paddr < fsize && sec->size <= fsize - sec->paddr) {
-				if (pcln_load_from_slice (ld, sec->paddr, sec->size, symbols)) {
-					return true;
-				}
+	if (db) {
+		sdb_num_set (db, GO_PCLNTAB_OFFSET, table.paddr, 0);
+		sdb_num_set (db, GO_PCLNTAB_SIZE, table.size, 0);
+	}
+	HtUU *seen = ht_uu_new0 ();
+	if (seen) {
+		ut64 index = 0;
+		RBinSymbol *sym;
+		R_VEC_FOREACH (symbols, sym) {
+			if (sym->vaddr && sym->vaddr != UT64_MAX) {
+				ht_uu_insert (seen, sym->vaddr, index);
+			}
+			index++;
+		}
+		const int limit = ld->bf->rbin? ld->bf->rbin->options.limit: 0;
+		const ut64 nfunc = limit > 0? R_MIN (table.header.nfunc, (ut64)limit): table.header.nfunc;
+		const RBinInfo *info = ld->bf->bo? ld->bf->bo->info: NULL;
+		GoPclnSymbols ctx = {
+			.loader = ld,
+			.symbols = symbols,
+			.seen = seen,
+			.mach0 = info && info->rclass && !strcmp (info->rclass, "mach0"),
+		};
+		pcln_walk (&table, nfunc, false, pcln_add_symbol, &ctx);
+		ht_uu_free (seen);
+	}
+	free (table.buf);
+	return true;
+}
+
+static void pcln_append_header(RStrBuf *sb, const GoPcHdr *h) {
+	r_strbuf_append (sb, "============================================================\n");
+	r_strbuf_append (sb, "  Go pclntab Header\n");
+	r_strbuf_append (sb, "============================================================\n");
+	r_strbuf_appendf (sb, "  Magic:           0x%08x\n", h->magic);
+	r_strbuf_appendf (sb, "  Go version:      %s\n", pcln_version (h->magic));
+	r_strbuf_appendf (sb, "  Pointer size:    %u\n", h->ptr_size);
+	r_strbuf_appendf (sb, "  Min LC (quantum):%u\n", h->min_lc);
+	r_strbuf_appendf (sb, "  Num functions:   %"PFMT64u"\n", h->nfunc);
+	r_strbuf_appendf (sb, "  Num files:       %"PFMT64u"\n", h->nfiles);
+	if (h->text_start) {
+		r_strbuf_appendf (sb, "  textStart:       0x%"PFMT64x"\n", h->text_start);
+	}
+	if (h->funcname_offset) {
+		r_strbuf_appendf (sb, "  funcnameOffset:  0x%"PFMT64x"\n", h->funcname_offset);
+	}
+	if (h->cu_offset) {
+		r_strbuf_appendf (sb, "  cuOffset:        0x%"PFMT64x"\n", h->cu_offset);
+	}
+	if (h->filetab_offset) {
+		r_strbuf_appendf (sb, "  filetabOffset:   0x%"PFMT64x"\n", h->filetab_offset);
+	}
+	if (h->pctab_offset) {
+		r_strbuf_appendf (sb, "  pctabOffset:     0x%"PFMT64x"\n", h->pctab_offset);
+	}
+	if (h->pcln_offset) {
+		r_strbuf_appendf (sb, "  pclnOffset:      0x%"PFMT64x"\n", h->pcln_offset);
+	}
+	r_strbuf_append (sb, "============================================================\n");
+}
+
+static size_t pcln_source_files(const GoPclnTable *table, RStrBuf *names) {
+	const GoPcHdr *h = &table->header;
+	if (!h->filetab_offset || h->filetab_offset >= h->pctab_offset) {
+		return 0;
+	}
+	HtSU *seen = ht_su_new0 ();
+	if (!seen) {
+		return 0;
+	}
+	size_t count = 0;
+	const char *file = (const char *)table->buf + h->filetab_offset;
+	const char *end = (const char *)table->buf + h->pctab_offset;
+	while (file < end && count < h->nfiles) {
+		const char *nul = memchr (file, 0, end - file);
+		if (!nul) {
+			break;
+		}
+		if (*file && ht_su_insert (seen, file, 1)) {
+			count++;
+			if (names) {
+				r_strbuf_appendf (names, "%s\n", file);
 			}
 		}
+		file = nul + 1;
 	}
-	RBinInfo *info = ld->bf->bo ? ld->bf->bo->info : NULL;
-	const bool is_go = (info && info->lang && !strcmp (info->lang, "go"))
-		|| has_go_section (ld->sections);
-	if (!is_go) {
-		return false;
+	ht_su_free (seen);
+	return count;
+}
+
+static char *pcln_report_files(const GoPclnTable *table) {
+	RStrBuf names;
+	r_strbuf_init (&names);
+	const size_t count = pcln_source_files (table, &names);
+	char *out = count? r_str_newf ("Source files (%"PFMT64u"):\n"
+		"------------------------------------------------------------\n%s", (ut64)count, r_strbuf_get (&names))
+		: strdup ("[-] No source files found\n");
+	r_strbuf_fini (&names);
+	return out;
+}
+
+typedef struct {
+	RStrBuf *text;
+	PJ *json;
+	const char *filter;
+	ut64 total;
+	ut64 shown;
+} GoPclnReport;
+
+static bool pcln_report_func(const GoPclnFunc *func, void *user) {
+	GoPclnReport *report = user;
+	report->total++;
+	if (R_STR_ISNOTEMPTY (report->filter) && !strstr (func->name, report->filter)) {
+		return true;
 	}
-	return scan_sections_chunked (ld, is_pclntab_fallback_section, GO_PCLNTAB_MIN_HDR, 8, GO_PCLNTAB_MAX_SIZE, 0, pcln_match_cb, symbols);
+	report->shown++;
+	if (report->json) {
+		PJ *pj = report->json;
+		r_strf_buffer (32);
+		pj_o (pj);
+		pj_ks (pj, "name", func->name);
+		pj_ks (pj, "addr", r_strf ("0x%"PFMT64x, func->addr));
+		pj_kN (pj, "args", func->args);
+		pj_ks (pj, "source_file", r_str_get (func->source_file));
+		pj_kN (pj, "start_line", func->start_line);
+		pj_end (pj);
+		return true;
+	}
+	RStrBuf *sb = report->text;
+	r_strbuf_appendf (sb, "0x%"PFMT64x"   %s", func->addr, func->name);
+	if (R_STR_ISNOTEMPTY (func->source_file)) {
+		r_strbuf_appendf (sb, "  (%s", func->source_file);
+		if (func->start_line > 0) {
+			r_strbuf_appendf (sb, ":%d", func->start_line);
+		}
+		r_strbuf_append (sb, ")");
+	}
+	r_strbuf_append (sb, "\n");
+	return true;
+}
+
+static char *pcln_report_json(const GoPclnTable *table) {
+	PJ *pj = pj_new ();
+	if (!pj) {
+		return NULL;
+	}
+	const GoPcHdr *h = &table->header;
+	r_strf_buffer (32);
+	pj_o (pj);
+	pj_ko (pj, "header");
+	pj_ks (pj, "magic", r_strf ("0x%x", h->magic));
+	pj_ks (pj, "version", pcln_version (h->magic));
+	pj_kn (pj, "ptrSize", h->ptr_size);
+	pj_kn (pj, "minLC", h->min_lc);
+	pj_kn (pj, "nfunc", h->nfunc);
+	pj_kn (pj, "nfiles", h->nfiles);
+	pj_ks (pj, "textStart", r_strf ("0x%"PFMT64x, h->text_start));
+	pj_end (pj);
+	pj_ka (pj, "functions");
+	GoPclnReport report = { .json = pj };
+	if (!pcln_walk (table, h->nfunc, true, pcln_report_func, &report)) {
+		pj_free (pj);
+		return NULL;
+	}
+	pj_end (pj);
+	pj_kn (pj, "num_source_files", pcln_source_files (table, NULL));
+	pj_end (pj);
+	return r_str_append (pj_drain (pj), "\n");
+}
+
+static char *pcln_report_text(const GoPclnTable *table, bool header, const char *filter) {
+	RStrBuf *sb = r_strbuf_new ("");
+	if (!sb) {
+		return NULL;
+	}
+	if (header) {
+		pcln_append_header (sb, &table->header);
+		r_strbuf_append (sb, "\n");
+	}
+	r_strbuf_append (sb, "ADDRESS       FUNCTION NAME\n----------------------------------------------------------------------\n");
+	GoPclnReport report = { .text = sb, .filter = filter };
+	if (!pcln_walk (table, table->header.nfunc, false, pcln_report_func, &report)) {
+		r_strbuf_free (sb);
+		return NULL;
+	}
+	if (!report.shown) {
+		r_strbuf_appendf (sb, "\n[-] No functions%s\n", R_STR_ISNOTEMPTY (filter)? " matching filter": " found");
+	} else if (R_STR_ISNOTEMPTY (filter)) {
+		r_strbuf_appendf (sb, "\n[+] %"PFMT64u" function(s) shown (filtered from %"PFMT64u" total)\n", report.shown, report.total);
+	} else {
+		r_strbuf_appendf (sb, "\n[+] %"PFMT64u" function(s) shown\n", report.shown);
+	}
+	return r_strbuf_drain (sb);
+}
+
+R_IPI char *r_bin_go_cmd(RBinFile *bf, const char *input) {
+	if (!r_str_startswith (input, "go")) {
+		return NULL;
+	}
+	const char *args = input + strlen ("go");
+	if (*args && *args != '?' && !IS_WHITESPACE (*args)) {
+		return NULL;
+	}
+	args = r_str_trim_head_ro (args);
+	if (*args == '?') {
+		return strdup ("| i:go            show the Go pclntab header and functions\n"
+			"| i:go list       list recovered functions\n"
+			"| i:go files      list table source files\n"
+			"| i:go json       show table metadata and functions as JSON\n"
+			"| i:go name <s>   filter recovered functions by substring\n");
+	}
+	const bool header = R_STR_ISEMPTY (args);
+	const bool files = !strcmp (args, "files");
+	const bool json = !strcmp (args, "json");
+	const bool list = !strcmp (args, "list");
+	const char *filter = r_str_startswith (args, "name ")? r_str_trim_head_ro (args + 5): NULL;
+	if (!header && !files && !json && !list && !filter) {
+		R_LOG_ERROR ("Unknown subcommand. See 'i:go?' for help");
+		return strdup ("");
+	}
+	RBinObject *bo = bf->bo;
+	if (!bo || !bo->info || !bf->buf) {
+		return strdup ("");
+	}
+	RBinGoLoader ld = {
+		.bf = bf,
+		.sections = &bo->sections_vec,
+		.big_endian = bo->info->big_endian,
+	};
+	const ut64 offset = sdb_num_get (bf->sdb, GO_PCLNTAB_OFFSET, 0);
+	const ut64 size = sdb_num_get (bf->sdb, GO_PCLNTAB_SIZE, 0);
+	GoPclnTable table;
+	if (!pcln_read_table (&ld, offset, size, &table) && !pcln_find (&ld, &table)) {
+		R_LOG_ERROR ("Could not find valid gopclntab data");
+		return strdup ("");
+	}
+	char *out = files? pcln_report_files (&table)
+		: json? pcln_report_json (&table): pcln_report_text (&table, header, filter);
+	free (table.buf);
+	return out? out: strdup ("");
 }

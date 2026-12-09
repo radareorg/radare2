@@ -253,6 +253,7 @@ static RCoreHelpMessage help_msg_i = {
 	"Usage: i", "", "Get info from opened file (see rabin2's manpage)",
 	"i", "[*jq]", "show info of current file (in JSON)",
 	"i:", "[?]", "run rbinplugin specific commands",
+	"i:go", "[?]", "inspect Go pclntab metadata or apply recovered names",
 	"ia", "", "list archs found in current binary (same as rabin2 -A)",
 	"ib", "", "reload the current buffer for setting of the bin (use once only)",
 	"ic", "[?]", "List classes, methods and fields (icj for json)",
@@ -4339,11 +4340,23 @@ static int cmd_info(void *data, const char *input) {
 	case 'D': // "iD"
 		cmd_info_demangle (core, input, pj, mode);
 		break;
-	case ':': // "i:"
-		if (!cmd_info_bin_plugin (core, input + 1)) {
+	case ':': { // "i:"
+		const char *cmd = input + 1;
+		const bool go = r_str_startswith (cmd, "go") && (IS_WHITESPACE (cmd[2]) || cmd[2] == '?');
+		const char *args = go? r_str_trim_head_ro (cmd + 2): "";
+		if (!strcmp (args, "apply")) {
+			char *res = r_core_anal_golang_apply (core);
+			if (R_STR_ISNOTEMPTY (res)) {
+				r_cons_println (core->cons, res);
+			}
+			free (res);
+		} else if (!cmd_info_bin_plugin (core, cmd)) {
 			R_LOG_ERROR ("Unhandled RBinPlugin.cmd");
+		} else if (*args == '?') {
+			r_cons_print (core->cons, "| i:go apply      create or rename functions and add Go flags and comments\n");
 		}
 		break;
+	}
 	case 's': // "is"
 		switch (input[1]) {
 		case 'e': // "ise"

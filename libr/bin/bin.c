@@ -7,6 +7,7 @@
 #include <r_muta.h>
 #include <config.h>
 #include "i/private.h"
+#include "format/go/go.h"
 #include <r2plugins.h>
 
 R_LIB_VERSION(r_bin);
@@ -2264,8 +2265,12 @@ R_API char *r_bin_cmd(RBin *bin, const char *input) {
 	if (a) {
 		RBinPlugin *plugin = r_bin_file_cur_plugin (a);
 		if (plugin && plugin->cmd) {
-			return plugin->cmd (a, input);
+			char *out = plugin->cmd (a, input);
+			if (out) {
+				return out;
+			}
 		}
+		return r_bin_go_cmd (a, input);
 	}
 	return NULL;
 }

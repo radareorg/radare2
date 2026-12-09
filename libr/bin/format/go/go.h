@@ -17,5 +17,6 @@ typedef struct r_bin_go_loader_t {
 
 R_IPI bool r_bin_go_load_buildinfo(RBinGoLoader *ld, RBinInfo *info);
 R_IPI bool r_bin_go_load_symbols(RBinGoLoader *ld, RVecRBinSymbol *symbols);
+R_IPI R_OWNED char *r_bin_go_cmd(RBinFile *bf, const char *input);
 
 #endif
