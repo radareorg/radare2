@@ -3,6 +3,7 @@
 #define R_LOG_ORIGIN "disasm"
 
 #include <r_core.h>
+#include <r_core_priv.h>
 #include <r_vec.h>
 #include "../util/print_priv.h"
 #include "switch.h"
@@ -7398,11 +7399,88 @@ static void ds_end_line_highlight(RDisasmState *ds) {
 	}
 }
 
+static void ds_instruction_text(RDisasmState *ds, bool decoded) {
+	RCore *core = ds->core;
+	char *text;
+	if (ds->hint && ds->hint->opcode) {
+		text = strdup (ds->hint->opcode);
+	} else if (ds->immtrim) {
+		text = r_asm_parse_immtrim (core->rasm, ds->analop.mnemonic);
+	} else if (ds->decode) {
+		char *opstr = r_anal_op_tostring (core->anal, &ds->analop);
+		text = opstr? opstr: strdup (ds->asmop.mnemonic);
+	} else if (ds->use_esil) {
+		const char *esil = r_strbuf_get (&ds->analop.esil);
+		if (!*esil) {
+			return;
+		}
+		text = strdup (esil);
+	} else if (ds->subnames) {
+		RParse *parse = core->rasm->parse;
+		RSpace *ofs = parse->flagspace;
+		RSpace *fs = ds->flagspace_ports;
+		parse->notin_flagspace = ds->analop.type == R_ANAL_OP_TYPE_IO? NULL: fs;
+		parse->flagspace = fs;
+		ds_build_op_str (ds, true);
+		if (!decoded) {
+			free (ds->opstr);
+			ds->opstr = strdup (ds->analop.mnemonic);
+		}
+		text = colorize_asm_string (core, ds, true);
+		if (!text) {
+			return;
+		}
+		parse->flagspace = ofs;
+	} else {
+		text = strdup (r_str_get (ds->analop.mnemonic));
+	}
+	free (ds->opstr);
+	ds->opstr = text;
+}
+
+static void ds_capture_op(RDisasmState *ds, RVecDisasmOp *ops, bool assembly) {
+	RArchSession *session = ds->core->anal->arch->session;
+	const bool stateful = (ds->decode_mask & R_ARCH_OP_MASK_STATEFUL) && R_UNWRAP3 (session, plugin, reset);
+	if (ds->hint || stateful) {
+		return;
+	}
+	RAnalOp *op = &ds->analop;
+	RAnalOp *entry = RVecDisasmOp_emplace_back (ops);
+	if (!entry) {
+		return;
+	}
+	*entry = (RAnalOp) {
+		.addr = op->addr, .type = op->type, .stackop = op->stackop,
+		.size = op->size, .delay = op->delay,
+	};
+	// A referenced value can change during the emulation pass.
+	if (assembly && ds->asm_instr && op->mnemonic && !op->refptr) {
+		RAsm *rasm = ds->core->rasm;
+		const RParse parse = *rasm->parse;
+		const bool pseudo = rasm->pseudo;
+		RDisasmState plain = *ds;
+		plain.fcn = NULL;
+		plain.pseudo = false;
+		plain.opstr = strdup (op->mnemonic);
+		rasm->pseudo = false;
+		ds_instruction_text (&plain, true);
+		rasm->pseudo = pseudo;
+		*rasm->parse = parse;
+		entry->mnemonic = plain.opstr;
+		if (entry->mnemonic) {
+			r_str_trim (entry->mnemonic);
+		}
+	}
+	if (!r_strbuf_copy (&entry->esil, &op->esil)) {
+		RVecDisasmOp_pop_back (ops);
+	}
+}
+
 /* Disassemble `count` instructions, or bytes if `count_bytes` is enabled
  *
  * pdu_condition_type is only used if pdu_condition is not NULL
  */
-R_API int r_core_print_disasm(RCore *core, ut64 addr, ut8 *buf, int len, int count, enum r_pdu_condition_t pdu_condition_type, const void *pdu_condition, bool count_bytes, bool json, PJ *pj, RAnalFunction *pdf) {
+R_IPI int r_core_print_disasm_with_ops(RCore *core, ut64 addr, ut8 *buf, int len, int count, enum r_pdu_condition_t pdu_condition_type, const void *pdu_condition, bool count_bytes, bool json, PJ *pj, RAnalFunction *pdf, RVecDisasmOp *ops, bool assembly) {
 	RPrint *p = core->print;
 	RCons *cons = core->cons;
 	RAnalFunction *of = NULL;
@@ -7617,7 +7695,8 @@ toro:
 		ds_update_ref_lines (ds);
 		r_anal_op_fini (&ds->analop);
 		ret = r_anal_op (core->anal, &ds->analop, ds->at, ds_bufat (ds), ds_left (ds), ds->decode_mask);
-		if (ret < 1) {
+		const bool decoded = ret > 0;
+		if (!decoded) {
 			ret = ds->analop.size;
 			inc = minopsz;
 		}
@@ -7626,6 +7705,9 @@ toro:
 			inc = ds->analop.size;
 			// inc = ds->asmop.payload + (ds->asmop.payload % ds->core->rasm->dataalign);
 			continue;
+		}
+		if (ops && decoded) {
+			ds_capture_op (ds, ops, assembly);
 		}
 		if (!ds->show_cmt_right) {
 			if (ds->show_cmt_pseudo) {
@@ -8124,6 +8206,10 @@ toro:
 	return res;
 }
 
+R_API int r_core_print_disasm(RCore *core, ut64 addr, ut8 *buf, int len, int count, enum r_pdu_condition_t pdu_condition_type, const void *pdu_condition, bool count_bytes, bool json, PJ *pj, RAnalFunction *pdf) {
+	return r_core_print_disasm_with_ops (core, addr, buf, len, count, pdu_condition_type, pdu_condition, count_bytes, json, pj, pdf, NULL, false);
+}
+
 static inline bool check_end(int nb_opcodes, int nb_bytes, int i, int j) {
 	if (nb_opcodes > 0) {
 		if (nb_bytes > 0) {
@@ -8233,67 +8319,7 @@ toro:
 		if (unaligned) {
 			ds->analop.type = R_ANAL_OP_TYPE_ILL;
 		}
-		if (ds->hint && ds->hint->opcode) {
-			free (ds->opstr);
-			ds->opstr = strdup (ds->hint->opcode);
-		} else {
-			if (ds->decode && !ds->immtrim) {
-				R_FREE (ds->opstr);
-				char *tmpopstr = r_anal_op_tostring (core->anal, &ds->analop);
-#if 0
-				ds->opstr = tmpopstr? tmpopstr: strdup (ds->analop.mnemonic);
-#else
-				ds->opstr = (tmpopstr)? tmpopstr: strdup (ds->asmop.mnemonic);
-#endif
-
-			} else if (ds->immtrim) {
-				free (ds->opstr);
-				ds->opstr = strdup (ds->analop.mnemonic ? ds->analop.mnemonic : "");
-				char *res = r_asm_parse_immtrim (core->rasm, ds->opstr);
-				if (res) {
-					free (ds->opstr);
-					ds->opstr = res;
-				}
-			} else if (ds->use_esil) {
-				if (*R_STRBUF_SAFEGET (&ds->analop.esil)) {
-					free (ds->opstr);
-					ds->opstr = strdup (R_STRBUF_SAFEGET (&ds->analop.esil));
-				}
-			} else if (ds->subnames) {
-				char *asm_str;
-				RSpace *ofs = core->rasm->parse->flagspace;
-				RSpace *fs = ds->flagspace_ports;
-				if (ds->analop.type == R_ANAL_OP_TYPE_IO) {
-					core->rasm->parse->notin_flagspace = NULL;
-					core->rasm->parse->flagspace = fs;
-				} else {
-					if (fs) {
-						core->rasm->parse->notin_flagspace = fs;
-						core->rasm->parse->flagspace = fs;
-					} else {
-						core->rasm->parse->notin_flagspace = NULL;
-						core->rasm->parse->flagspace = NULL;
-					}
-				}
-				ds_build_op_str (ds, true);
-				if (oret < 1) {
-					free (ds->opstr);
-					ds->opstr = strdup (ds->analop.mnemonic);
-				}
-				asm_str = colorize_asm_string (core, ds, true);
-				if (asm_str) {
-					core->rasm->parse->flagspace = ofs;
-					free (ds->opstr);
-					ds->opstr = asm_str;
-				}
-			} else {
-				ds->opstr = strdup (ds->analop.mnemonic ? ds->analop.mnemonic : "");
-			}
-			if (ds->immtrim) {
-				free (ds->opstr);
-				ds->opstr = r_asm_parse_immtrim (core->rasm, ds->analop.mnemonic);
-			}
-		}
+		ds_instruction_text (ds, oret > 0);
 		if (ds->asm_instr) {
 			const char *opcolor = NULL;
 			if (R_STR_ISEMPTY (ds->opstr)) {

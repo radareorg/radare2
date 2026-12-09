@@ -52,6 +52,13 @@ typedef struct r_core_priv_t {
 
 // Function-scoped map of block addresses to owned RStrBuf values; release with ht_up_free.
 R_IPI HtUP *r_core_pdc_blocks(RCore *core, RAnalFunction *fcn);
+R_VEC_TYPE_WITH_FINI (RVecDisasmOp, RAnalOp, r_anal_op_fini);
+
+static inline int r_core_disasm_op_cmp(const RAnalOp *op, const void *value) {
+	const ut64 addr = *(const ut64 *)value;
+	return (op->addr > addr) - (op->addr < addr);
+}
+
 R_IPI R_OWNED char *r_core_anal_golang_apply(RCore *core);
 // Writes missing_addr only when a partial 6502 instruction fetch fails.
 R_IPI bool r_core_esil_decode_op(RCore *core, RAnalOp *op, ut64 addr, ut64 * R_NULLABLE missing_addr);
