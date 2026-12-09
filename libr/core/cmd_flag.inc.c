@@ -176,6 +176,11 @@ static bool listFlag(RFlagItem *fi, void *user) {
 	return true;
 }
 
+static void flag_command_failed(RCore *core) {
+	r_core_return_value (core, 1);
+	r_core_return_code (core, R_CMD_RC_FAILURE);
+}
+
 static int strcmp_cb(const void *a, const void *b) {
 	const RFlagItem *fa = *(const RFlagItem **)a;
 	const RFlagItem *fb = *(const RFlagItem **)b;
@@ -557,7 +562,7 @@ static void cmd_fzs(RCore *core, const char *input) {
 				r_core_seek (core, fz->from, true);
 			} else {
 				R_LOG_ERROR ("There is no flag zone with this name");
-				r_core_return_value (core, 1);
+				flag_command_failed (core);
 			}
 		}
 		break;
@@ -1284,7 +1289,7 @@ static int cmd_flag(void *data, const char *input);
 static bool cmd_flag_add(RCore * R_NONNULL core, char *str, bool addsign) {
 	r_str_trim_head (str);
 	if (*str == '.') {
-		return cmd_flag (core, str);
+		return cmd_flag (core, str) == R_CMD_RC_SUCCESS;
 	}
 	char *eq = strchr (str, '=');
 	const char *b64 = strstr (str, "base64:");
@@ -1359,7 +1364,7 @@ static bool cmd_flag_add(RCore * R_NONNULL core, char *str, bool addsign) {
 	if (comment_needs_free) {
 		free (comment);
 	}
-	return true;
+	return item != NULL;
 }
 
 static void cmd_fR(RCore *core, char *str) {
@@ -1860,8 +1865,10 @@ static int cmd_flag(void *data, const char *input) {
 			ut64 n = r_num_math_err (core->num, input + 1, &errstr);
 			if (errstr) {
 				R_LOG_ERROR ("Invalid number for fm");
-			} else {
-				r_flag_move (core->flags, core->addr, n);
+				flag_command_failed (core);
+			} else if (!r_flag_move (core->flags, core->addr, n)) {
+				R_LOG_ERROR ("Cannot find flag at 0x%08"PFMT64x, core->addr);
+				flag_command_failed (core);
 			}
 		} else {
 			r_core_return_invalid_command (core, "fm", input[1]);
@@ -1902,12 +1909,14 @@ static int cmd_flag(void *data, const char *input) {
 	case '+': // "f+'
 		if (input[1] == '?') {
 			r_cons_cmd_help_match (core->cons, help_msg_f, "f+", 0, false);
-		} else {
-			cmd_flag_add (core, str, 1);
+		} else if (!cmd_flag_add (core, str, true)) {
+			flag_command_failed (core);
 		}
 		break;
 	case ' ': // "f "
-		cmd_flag_add (core, str, 0);
+		if (!cmd_flag_add (core, str, false)) {
+			flag_command_failed (core);
+		}
 		break;
 	case '-': // "f-"
 		if (input[1] == '-') {
@@ -2278,10 +2287,11 @@ static int cmd_flag(void *data, const char *input) {
 			if (item) {
 				if (!r_flag_rename (core->flags, item, new)) {
 					R_LOG_ERROR ("Invalid name");
+					flag_command_failed (core);
 				}
 			} else {
 				R_LOG_ERROR ("Cannot find flag with given name");
-				// r_cons_cmd_help_match (core->cons, help_msg_f, "fr", 0, false);
+				flag_command_failed (core);
 			}
 		} else {
 			r_core_return_invalid_command (core, "fr", input[1]);
@@ -2471,6 +2481,6 @@ static int cmd_flag(void *data, const char *input) {
 		break;
 	}
 	free (str);
-	return 0;
+	return core->rc;
 }
 #endif
