@@ -52,7 +52,7 @@ static RCoreHelpMessage help_msg_f = {
 	"fe", " [name]", "create flag name.#num# enumerated flag. (f.ex: fe foo @@= 1 2 3 4)",
 	"fe-", "", "resets the enumerator counter",
 	"ff", " ([glob])", "distance in bytes to reach the next flag (see sn/sp)",
-	"fi", " [size] | [from] [to]", "show flags in current block or range",
+	"fi", "[?jn*] [size] | [from] [to]", "show flags in current block or range",
 	"fg", "", "bring coretasks jobs to the foreground (see '&' command)",
 	"fh", " [prefix]", "show the flag name hierarchy with addresses",
 	"fhq", " [prefix]", "show only the names in the flag hierarchy",
@@ -1680,6 +1680,42 @@ static bool cmd_fv(RCore *core, const char *input) {
 	return ok;
 }
 
+static int cmd_fi(RCore *core, const char *input) {
+	char mode = *input;
+	if (mode == '?' && !input[1]) {
+		r_cons_cmd_help_match (core->cons, help_msg_f, "fi", 0, false);
+		return R_CMD_RC_SUCCESS;
+	}
+	if (mode && !IS_WHITESPACE (mode)) {
+		if (!strchr ("jn*", mode) || (input[1] && !IS_WHITESPACE (input[1]))) {
+			r_core_return_invalid_command (core, "fi", mode);
+			return R_CMD_RC_FAILURE;
+		}
+		input++;
+	} else {
+		mode = ' ';
+	}
+	const char *arg = r_str_trim_head_ro (input);
+	char *range;
+	if (!*arg) {
+		range = r_str_newf ("%c0x%"PFMT64x" 0x%"PFMT64x, mode, core->addr, core->addr + core->blocksize);
+	} else if (strchr (arg, ' ')) {
+		range = r_str_newf ("%c%s", mode, arg);
+	} else {
+		range = r_str_newf ("%c0x%"PFMT64x" %s+0x%"PFMT64x, mode, core->addr, arg, core->addr);
+	}
+	if (!range) {
+		r_core_return_value (core, 1);
+		r_core_return_code (core, R_CMD_RC_FAILURE);
+		return R_CMD_RC_FAILURE;
+	}
+	char *s = r_flag_list (core->flags, 'i', range);
+	r_cons_print (core->cons, s);
+	free (s);
+	free (range);
+	return R_CMD_RC_SUCCESS;
+}
+
 static int cmd_flag(void *data, const char *input) {
 	static R_TH_LOCAL int flagenum = 0;
 	RCore *core = (RCore *)data;
@@ -2363,41 +2399,8 @@ static int cmd_flag(void *data, const char *input) {
 		}
 		break;
 	case 'i': // "fi"
-		if (input[1] == '?') {
-			r_cons_cmd_help_match (core->cons, help_msg_f, "fi", 0, false);
-		} else if (input[1] == ' ' || (input[1] && input[2] == ' ')) {
-			char *arg = strdup (r_str_trim_head_ro (input + 2));
-			if (*arg) {
-				char *sp = strchr (arg, ' ');
-				if (!sp) {
-					char *newarg = r_str_newf ("%c0x%"PFMT64x" %s+0x%"PFMT64x,
-						input[1], core->addr, arg, core->addr);
-					free (arg);
-					arg = newarg;
-				} else {
-					char *newarg = r_str_newf ("%c%s", input[1], arg);
-					free (arg);
-					arg = newarg;
-				}
-			} else {
-				free (arg);
-				arg = r_str_newf (" 0x%"PFMT64x" 0x%"PFMT64x,
-					core->addr, core->addr + core->blocksize);
-			}
-			char *s = r_flag_list (core->flags, 'i', arg);
-			r_cons_print (core->cons, s);
-			free (s);
-			free (arg);
-		} else {
-			// XXX dupe for prev case
-			char *arg = r_str_newf (" 0x%"PFMT64x" 0x%"PFMT64x,
-				core->addr, core->addr + core->blocksize);
-			char *s = r_flag_list (core->flags, 'i', arg);
-			r_cons_print (core->cons, s);
-			free (s);
-			free (arg);
-		}
-		break;
+		free (str);
+		return cmd_fi (core, input + 1);
 	case 'D': // "fD"
 		switch (input[1]) {
 		case ' ':

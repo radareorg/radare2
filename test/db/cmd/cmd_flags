@@ -84,6 +84,47 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=fi ranges and invalid subcommands
+FILE=malloc://512
+CMDS=<<EOF
+f first=0x10
+f last=0x13
+f outside=0x14
+s 0x10
+b 4
+?e block
+fi
+?e size
+fi 1
+?e range
+fi 0x13 0x14
+fij~{[1].name}
+fij 1~{[0].name}
+file
+?vi $?
+fil 4
+fijunk
+q 0
+EOF
+EXPECT=<<EOF
+block
+0x00000010 1 first
+0x00000013 1 last
+size
+0x00000010 1 first
+range
+0x00000013 1 last
+last
+first
+1
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid `l` subcommand, try `fi?`
+ERROR: Invalid `l` subcommand, try `fi?`
+ERROR: Invalid `j` subcommand, try `fi?`
+EOF
+RUN
+
 # merged: fs test_flagspace; fs-test_flagspace; fs-test_flagspace
 NAME=1: fs *
 FILE=bins/elf/analysis/main
