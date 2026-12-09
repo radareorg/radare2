@@ -756,7 +756,7 @@ static bool flag_to_flag_foreach(RFlagItem *fi, void *user) {
 	return true;
 }
 
-static int flag_to_flag(RCore *core, const char *glob) {
+static ut64 flag_to_flag(RCore *core, const char *glob) {
 	glob = r_str_trim_head_ro (glob);
 	struct flag_to_flag_t u = { .next = UT64_MAX, .addr = core->addr };
 	r_flag_foreach_glob (core->flags, glob, flag_to_flag_foreach, &u);
@@ -1764,12 +1764,12 @@ static int cmd_flag(void *data, const char *input) {
 		if (input[1] == '?') { // "ff?"
 			r_cons_cmd_help_match (core->cons, help_msg_f, "ff", 0, false);
 		} else if (input[1] == 's') { // "ffs"
-			const int delta = flag_to_flag (core, input + 2);
-			if (delta > 0) {
+			const ut64 delta = flag_to_flag (core, input + 2);
+			if (delta) {
 				r_cons_printf (core->cons, "0x%08"PFMT64x"\n", core->addr + delta);
 			}
 		} else {
-			r_cons_printf (core->cons, "%d\n", flag_to_flag (core, input + 1));
+			r_cons_printf (core->cons, "%"PFMT64u"\n", flag_to_flag (core, input + 1));
 		}
 		break;
 	case 'e': // "fe"

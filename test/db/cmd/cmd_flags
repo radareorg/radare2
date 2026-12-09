@@ -433,6 +433,23 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=ff and ffs handle distances above INT_MAX
+FILE=malloc://512
+CMDS=<<EOF
+f distant=0x80000010
+ff distant
+ffs distant
+ff missing
+ffs missing
+EOF
+EXPECT=<<EOF
+2147483664
+0x80000010
+0
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=fd
 FILE=malloc://1024
 CMDS=<<EOF
