@@ -18,8 +18,8 @@
  */
 
 #ifndef GRUB_NTFS_H
-#include <r_types.h>
 #define GRUB_NTFS_H	1
+#include <r_endian.h>
 
 #define FILE_MFT      0
 #define FILE_MFTMIRR  1
@@ -85,15 +85,9 @@
 #define RF_CBLK		2
 #define RF_BLNK		4
 
-#define valueat(buf,ofs,type)	*((type*)(((char*)buf)+ofs))
-
-#define u16at(buf,ofs)	grub_le_to_cpu16(valueat(buf,ofs,grub_uint16_t))
-#define u32at(buf,ofs)	grub_le_to_cpu32(valueat(buf,ofs,grub_uint32_t))
-#define u64at(buf,ofs)	grub_le_to_cpu64(valueat(buf,ofs,grub_uint64_t))
-
-#define v16at(buf,ofs)	valueat(buf,ofs,grub_uint16_t)
-#define v32at(buf,ofs)	valueat(buf,ofs,grub_uint32_t)
-#define v64at(buf,ofs)	valueat(buf,ofs,grub_uint64_t)
+#define u16at r_read_at_le16
+#define u32at r_read_at_le32
+#define u64at r_read_at_le64
 R_PACKED (
 struct grub_ntfs_bpb
 {
