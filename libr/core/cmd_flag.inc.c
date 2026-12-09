@@ -1310,8 +1310,8 @@ static bool cmd_flag_add(RCore * R_NONNULL core, char *str, bool addsign) {
 		s2 = strchr (s + 1, ' ');
 		if (s2) {
 			*s2 = '\0';
-			if (s2[1] && s2[2]) {
-				const char *arg = r_str_trim_head_ro (s2 + 1);
+			const char *arg = r_str_trim_head_ro (s2 + 1);
+			if (*arg) {
 				off = r_num_math (core->num, arg);
 				if (core->num->nc.errors) {
 					R_LOG_ERROR ("Invalid s2 number (%s)", arg);

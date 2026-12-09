@@ -70,6 +70,23 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=f and f+ accept single-digit addresses
+FILE=malloc://512
+CMDS=<<EOF
+s 0x20
+f first 1 5
+f+ second 2 6
+f current 3
+f
+EOF
+EXPECT=<<EOF
+0x00000005 1 first
+0x00000006 2 second
+0x00000020 3 current
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=no flags
 FILE=malloc://512
 CMDS=f
