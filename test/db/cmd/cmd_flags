@@ -354,6 +354,26 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=fla rejects trailing letters before resizing flags
+FILE=malloc://512
+CMDS=<<EOF
+f first 0 0x10
+f second=0x20
+{"cmd":"flawed"}~{code}
+{"cmd":"flunk"}~{code}
+fl @ 0x10
+fla first
+fl @ 0x10
+EOF
+EXPECT=<<EOF
+1
+1
+0x00000000
+0x00000010
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=fj
 FILE=malloc://1024
 CMDS=<<EOF

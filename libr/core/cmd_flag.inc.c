@@ -2018,14 +2018,15 @@ static int cmd_flag(void *data, const char *input) {
 		if (input[1] == '?') { // "fl?"
 			r_cons_cmd_help_match (core->cons, help_msg_f, "fl", 0, false);
 		} else if (input[1] == 'a') { // "fla"
-			if (input[2] == '?') { // "fla?"
+			if (input[2] == '?' && !input[3]) { // "fla?"
 				r_cons_cmd_help_match (core->cons, help_msg_f, "fla", 0, true);
 				break;
 			}
-			const char *glob = strchr (input, ' ');
-			if (glob) {
-				glob++;
+			if (input[2] && !IS_WHITESPACE (input[2])) {
+				r_core_return_invalid_command (core, "fla", input[2]);
+				break;
 			}
+			const char *glob = r_str_trim_head_ro (input + 2);
 			RVecFlagItemPtr *all_flags = r_flag_all_list (core->flags, false);
 			size_t i;
 			for (i = 0; i < r_flag_item_vec_length (all_flags); i++) {
@@ -2033,7 +2034,7 @@ static int cmd_flag(void *data, const char *input) {
 				if (fi->size != 0) {
 					continue;
 				}
-				if (glob && !r_str_glob (fi->name, glob)) {
+				if (*glob && !r_str_glob (fi->name, glob)) {
 					continue;
 				}
 				size_t n;
@@ -2077,11 +2078,13 @@ static int cmd_flag(void *data, const char *input) {
 					r_cons_printf (core->cons, "0x%08"PFMT64x"\n", item->size);
 				}
 			}
-		} else { // "fl"
+		} else if (!input[1]) { // "fl"
 			item = r_flag_get_in (core->flags, core->addr);
 			if (item) {
 				r_cons_printf (core->cons, "0x%08"PFMT64x"\n", item->size);
 			}
+		} else {
+			r_core_return_invalid_command (core, "fl", input[1]);
 		}
 		break;
 	case 'z': // "fz" or "fzs"
