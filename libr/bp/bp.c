@@ -440,3 +440,33 @@ R_API bool r_bp_is_valid(RBreakpoint *bp, RBreakpointItem *b) {
 	}
 	return true;
 }
+
+/* Replace the original bytes that the enabled software breakpoints keep for
+ * the range [addr, addr+size) with the bytes just written there. A breakpoint
+ * writes its original bytes back when it is removed or when the target stops,
+ * so a patch that leaves them stale is silently rolled back later. */
+R_API bool r_bp_sync_obytes(RBreakpoint *bp, ut64 addr, const ut8 *buf, int size) {
+	R_RETURN_VAL_IF_FAIL (bp && buf, false);
+	if (size < 1) {
+		return false;
+	}
+	const ut64 wend = (addr > UT64_MAX - (ut64)size)? UT64_MAX: addr + (ut64)size;
+	bool synced = false;
+	RListIter *iter;
+	RBreakpointItem *b;
+	r_list_foreach (bp->bps, iter, b) {
+		if (!b->enabled || b->hw || !b->obytes || b->size < 1) {
+			continue;
+		}
+		const ut64 bend = (b->addr > UT64_MAX - (ut64)b->size)? UT64_MAX: b->addr + (ut64)b->size;
+		const ut64 start = b->addr > addr? b->addr: addr;
+		const ut64 end = bend < wend? bend: wend;
+		if (start >= end) {
+			continue;
+		}
+		memcpy (b->obytes + (start - b->addr), buf + (start - addr), (size_t)(end - start));
+		R_LOG_INFO ("Breakpoint at 0x%08"PFMT64x": saved bytes updated with the write", b->addr);
+		synced = true;
+	}
+	return synced;
+}

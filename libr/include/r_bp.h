@@ -147,6 +147,7 @@ R_API RBreakpointItem *r_bp_add_hw(RBreakpoint *bp, ut64 addr, int size, int per
 R_API void r_bp_restore_one(RBreakpoint *bp, RBreakpointItem *b, bool set);
 R_API int r_bp_restore(RBreakpoint *bp, bool set);
 R_API bool r_bp_restore_except(RBreakpoint *bp, bool set, ut64 addr);
+R_API bool r_bp_sync_obytes(RBreakpoint *bp, ut64 addr, const ut8 *buf, int size);
 
 /* traptrace */
 R_API void r_bp_traptrace_free(void *ptr);

@@ -33,6 +33,7 @@ if get_option('enable_tests')
     'bitmap',
     'bitset',
     'bloom',
+    'bp',
     'bplist',
     'buf',
     'cmd_str',
