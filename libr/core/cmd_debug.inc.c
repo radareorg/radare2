@@ -6491,7 +6491,8 @@ static int cmd_debug(void *data, const char *input) {
 				R_VEC_FOREACH (core->dbg->trace->traces, trace) {
 					op = r_core_anal_op (core, trace->addr, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_DISASM);
 					if (n >= min) {
-						r_cons_printf (core->cons, "%d %s\n", trace->count, op->mnemonic);
+						const char *opstr = op? op->mnemonic: "?";
+						r_cons_printf (core->cons, "%d %s\n", trace->count, opstr);
 					}
 					n++;
 					r_anal_op_free (op);
