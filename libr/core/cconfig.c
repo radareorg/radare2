@@ -1802,6 +1802,8 @@ R_IPI void r_core_list_decompilers(RCore *core, PJ *pj, RConfigNode *node) {
 			list_decompiler (core, pj, node, "r2jadx");
 		} else if (!strcmp (name, "r2ghidra")) {
 			list_decompiler (core, pj, node, "pdg");
+		} else if (!strcmp (name, "r2zword")) {
+			list_decompiler (core, pj, node, "pdw");
 		} else if (!strcmp (name, "r2sleigh")) {
 			list_decompiler (core, pj, node, "pd:s");
 		}

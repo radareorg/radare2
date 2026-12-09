@@ -2754,6 +2754,22 @@ ERROR: Unknown subcommand
 EOF
 RUN
 
+NAME=pdw and pd:w print the r2zword install hint
+FILE=malloc://512
+CMDS=<<EOF
+pdw
+pd:w
+pd:wj
+pd:w?
+EOF
+EXPECT=<<EOF
+You need to install the plugin with r2pm -ci r2zword
+You need to install the plugin with r2pm -ci r2zword
+You need to install the plugin with r2pm -ci r2zword
+You need to install the plugin with r2pm -ci r2zword
+EOF
+RUN
+
 NAME=pdc routes to the cmd.pdc command, pd:g and its modes print the install hint
 FILE=malloc://512
 CMDS=<<EOF
