@@ -332,8 +332,8 @@ void tp_selfsize_var(TPState *tps, ut64 baddr, RAnalVar *var, ut64 n) {
 		if (fact && fact->rank > 2) {
 			return; // pointer facts are stronger evidence than a size
 		}
-		if (!tp_prim_scalar (cur)) {
-			return; // named and debug-provided types stay
+		if (strpbrk (cur, "*[") || !tp_prim_scalar (cur)) {
+			return;
 		}
 		if (n * 8 < r_anal_type_bitsize (anal, cur)) {
 			return; // a partial copy or clear cannot shrink the var below its own width

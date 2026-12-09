@@ -4856,7 +4856,7 @@ var struct mys var_88h @ rbp-0x88
 EOF
 RUN
 
-NAME=aft does not shrink a local below its width on a partial clear
+NAME=aft preserves local types on partial clears and clears of pointers and arrays
 FILE=malloc://256
 ARGS=-a x86 -b 64 -e types.sizes=true
 CMDS=<<EOF
@@ -4868,9 +4868,18 @@ afn memset @ 0x30
 af @ 0
 aft
 afv
+wx 08 @ 0x13
+'afvt var_8h int *
+aft
+afv
+'afvt var_8h int [2]
+aft
+afv
 EOF
 EXPECT=<<EOF
 var int64_t var_8h @ rbp-0x8
+var int * var_8h @ rbp-0x8
+var int [2] var_8h @ rbp-0x8
 EOF
 RUN
 
