@@ -862,30 +862,27 @@ static int sys_cmd_str_full(const char *cmd, const char *input, int ilen, char *
 		r_sys_signal (SIGPIPE, SIG_IGN);
 		size_t err_len = 0, out_len = 0;
 		size_t written = 0;
-		for (;;) {
+		// keep reading until both streams reach EOF, one may close long before the other
+		bool out_open = output != NULL;
+		bool err_open = true;
+		while (out_open || err_open) {
 			fd_set rfds, wfds;
-			int nfd;
-			int maxfd = sh_err[0];
+			int maxfd = -1;
 			FD_ZERO (&rfds);
 			FD_ZERO (&wfds);
-			if (output) {
+			if (out_open) {
 				FD_SET (sh_out[0], &rfds);
-				if (sh_out[0] > maxfd) {
-					maxfd = sh_out[0];
-				}
+				maxfd = R_MAX (maxfd, sh_out[0]);
 			}
-			if (sterr) {
+			if (err_open) {
 				FD_SET (sh_err[0], &rfds);
+				maxfd = R_MAX (maxfd, sh_err[0]);
 			}
 			if (sh_in[1] >= 0) {
 				FD_SET (sh_in[1], &wfds);
-				if (sh_in[1] > maxfd) {
-					maxfd = sh_in[1];
-				}
+				maxfd = R_MAX (maxfd, sh_in[1]);
 			}
-			memset (buffer, 0, sizeof (buffer));
-
-			nfd = select (maxfd + 1, &rfds, &wfds, NULL, NULL);
+			int nfd = select (maxfd + 1, &rfds, &wfds, NULL, NULL);
 			if (nfd < 0) {
 				if (errno == EINTR) {
 					continue;
@@ -893,47 +890,53 @@ static int sys_cmd_str_full(const char *cmd, const char *input, int ilen, char *
 				R_LOG_ERROR ("select failed: %s", strerror (errno));
 				break;
 			}
-
-			if (output && FD_ISSET (sh_out[0], &rfds)) {
-				if ((bytes = read (sh_out[0], buffer, sizeof (buffer))) < 1) {
-					break;
+			if (out_open && FD_ISSET (sh_out[0], &rfds)) {
+				bytes = read (sh_out[0], buffer, sizeof (buffer));
+				if (bytes < 1) {
+					out_open = bytes < 0 && errno == EINTR;
+				} else {
+					if (maxlen && out_len + bytes > maxlen) {
+						R_LOG_ERROR ("Command output exceeds %" PFMTSZu " bytes", maxlen);
+						r_sandbox_kill (pid, SIGKILL);
+						R_FREE (outputptr);
+						out_len = 0;
+						break;
+					}
+					char *tmp = realloc (outputptr, out_len + bytes + 1);
+					if (!tmp) {
+						R_FREE (outputptr);
+						break;
+					}
+					outputptr = tmp;
+					memcpy (outputptr + out_len, buffer, bytes);
+					out_len += bytes;
 				}
-				if (maxlen && out_len + bytes > maxlen) {
-					R_LOG_ERROR ("Command output exceeds %" PFMTSZu " bytes", maxlen);
-					r_sandbox_kill (pid, SIGKILL);
-					R_FREE (outputptr);
-					out_len = 0;
-					break;
+			}
+			if (err_open && FD_ISSET (sh_err[0], &rfds)) {
+				bytes = read (sh_err[0], buffer, sizeof (buffer));
+				if (bytes < 1) {
+					err_open = bytes < 0 && errno == EINTR;
+				} else {
+					char *tmp = realloc (*sterr, err_len + bytes + 1);
+					if (!tmp) {
+						R_FREE (*sterr);
+						break;
+					}
+					*sterr = tmp;
+					memcpy (*sterr + err_len, buffer, bytes);
+					err_len += bytes;
 				}
-				char *tmp = realloc (outputptr, out_len + bytes + 1);
-				if (!tmp) {
-					R_FREE (outputptr);
-					break;
-				}
-				outputptr = tmp;
-				memcpy (outputptr + out_len, buffer, bytes);
-				out_len += bytes;
-			} else if (FD_ISSET (sh_err[0], &rfds) && sterr) {
-				if ((bytes = read (sh_err[0], buffer, sizeof (buffer))) < 1) {
-					break;
-				}
-				char *tmp = realloc (*sterr, err_len + bytes + 1);
-				if (!tmp) {
-					R_FREE (*sterr);
-					break;
-				}
-				*sterr = tmp;
-				memcpy (*sterr + err_len, buffer, bytes);
-				err_len += bytes;
-			} else if (sh_in[1] >= 0 && FD_ISSET (sh_in[1], &wfds) && written < ilen) {
-				int inputptr_len = ilen >= 0? ilen - written: strlen (inputptr + written);
-				inputptr_len = R_MIN (inputptr_len, sizeof (buffer));
+			}
+			if (sh_in[1] >= 0 && FD_ISSET (sh_in[1], &wfds)) {
+				// stdin stays open only while written < ilen
+				size_t inputptr_len = R_MIN ((size_t)ilen - written, sizeof (buffer));
 				bytes = write (sh_in[1], inputptr + written, inputptr_len);
-				written += bytes;
-				if (written >= ilen) {
+				if (bytes > 0) {
+					written += bytes;
+				}
+				if ((bytes < 0 && errno != EINTR) || written >= (size_t)ilen) {
 					close (sh_in[1]);
 					sh_in[1] = -1;
-					// break;
 				}
 			}
 		}
