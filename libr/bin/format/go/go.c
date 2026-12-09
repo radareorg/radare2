@@ -1,4 +1,5 @@
-/* radare2 - MIT - Copyright 2026 - codebyangelo */
+/* radare2 - MIT - Copyright 2026 - AsherDLL, codebyangelo */
+// Based on AsherDLL's original gopclntab parser.
 
 #include "go.h"
 #include <sdb/ht_uu.h>
