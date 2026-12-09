@@ -444,6 +444,24 @@ a.0 + 256
 EOF
 RUN
 
+NAME=fd selects JSON only from the command suffix
+FILE=malloc://512
+CMDS=<<EOF
+f justhere=0x10
+fd justhere
+fd. justhere
+fdj justhere~{name}
+fd.j justhere~{[0].name}
+EOF
+EXPECT=<<EOF
+justhere
+justhere
+justhere
+justhere
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=fd. with flags
 FILE=malloc://1024
 CMDS=<<EOF

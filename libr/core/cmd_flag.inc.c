@@ -1104,13 +1104,13 @@ static void cmd_fd_dot(RCore *core, const char *input) {
 		addr = r_num_math (core->num, arg + 1);
 	}
 	const RVecFlagItemPtr *flaglist = r_flag_get_vec (core->flags, addr);
-	bool isJson = strchr (input, 'j') != NULL;
-	PJ *pj = isJson? r_core_pj_new (core): NULL;
+	const bool json = input[2] == 'j';
+	PJ *pj = json? r_core_pj_new (core): NULL;
 	if (pj) {
 		pj_a (pj);
 	}
 	r_flag_item_vec_foreach (flaglist, iter, flag) {
-		if (isJson) {
+		if (json) {
 			pj_o (pj);
 			pj_ks (pj, "name", flag->name);
 			if (flag->realname) {
@@ -1246,11 +1246,11 @@ static void cmd_fd(RCore *core, const char *input) {
 		  }
 		  break;
 	}
+	const bool json = input[1] == 'j';
 	f = r_flag_get_at (core->flags, addr, !strict_offset);
 	if (f) {
 		if (f->addr != addr) {
-			// if input contains 'j' print json
-			if (strchr (input, 'j')) {
+			if (json) {
 				PJ *pj = r_core_pj_new (core);
 				pj_o (pj);
 				pj_kn (pj, "addr", f->addr);
@@ -1269,7 +1269,7 @@ static void cmd_fd(RCore *core, const char *input) {
 				r_cons_printf (core->cons, "%s + %d\n", name, (int)(addr - f->addr));
 			}
 		} else {
-			if (strchr (input, 'j')) {
+			if (json) {
 				PJ *pj = r_core_pj_new (core);
 				pj_o (pj);
 				pj_ks (pj, "name", f->name);
@@ -1289,7 +1289,7 @@ static void cmd_fd(RCore *core, const char *input) {
 				}
 			}
 		}
-	} else if (input[1] == 'j') {
+	} else if (json) {
 		r_cons_println (core->cons, "{}");
 	}
 }
