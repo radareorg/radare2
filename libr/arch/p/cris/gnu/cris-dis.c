@@ -23,6 +23,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <r_endian.h>
 #include "../../../include/disas-asm.h"
 #include "../../../include/sysdep.h"
 #include "../../../include/opcode/cris.h"
@@ -1020,10 +1021,7 @@ print_with_operands (const struct cris_opcode *opcodep,
 		      {
 			/* It's [pc+].  This cannot possibly be anything
 			   but an address.  */
-			unsigned long number
-			  = prefix_buffer[2] + prefix_buffer[3] * 256
-			  + prefix_buffer[4] * 65536
-			  + prefix_buffer[5] * 0x1000000;
+			unsigned long number = r_read_le32 (prefix_buffer + 2);
 
 			info->target = (bfd_vma) number;
 
@@ -1143,10 +1141,7 @@ print_with_operands (const struct cris_opcode *opcodep,
 			    break;
 
 			  case 4:
-			    number
-			      = prefix_buffer[2] + prefix_buffer[3] * 256
-			      + prefix_buffer[4] * 65536
-			      + prefix_buffer[5] * 0x1000000;
+			    number = (int) r_read_le32 (prefix_buffer + 2);
 			    break;
 
 			  default:
