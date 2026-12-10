@@ -362,21 +362,17 @@ static void _inst__add(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, i
 	r_strbuf_append (&op->esil, "vf,nf,^,sf,:=");
 }
 
-static void _inst__adiw(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
-	// ADIW Rd+1:Rd, K
-	if (len < 1) {
+static void _inst__adiw_sbiw(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
+	if (len < 2) {
 		return;
 	}
+	const bool subtract = buf[1] & 1;
 	const ut32 d = ((buf[0] & 0x30) >> 3) + 24;
-	const ut32 k = (buf[0] & 0x0f) | ((buf[0] >> 2) & 0x30);
+	const ut32 k = (buf[0] & 0xf) | ((buf[0] >> 2) & 0x30);
 	op->val = k;
-	r_strbuf_appendf (&op->esil, "%d,r%d_r%d,+=,", k, d + 1, d); // Rd+1_Rd + k
-								     // FLAGS:
-	r_strbuf_append (&op->esil, "7,$o,vf,:=,"); // V
-	r_strbuf_appendf (&op->esil, "r%d_r%d,0x8000,&,!,!,nf,:=,", d + 1, d); // N
-	r_strbuf_append (&op->esil, "$z,zf,:=,"); // Z
-	r_strbuf_append (&op->esil, "15,$c,cf,:=,"); // C
-	r_strbuf_append (&op->esil, "vf,nf,^,sf,:="); // S
+	r_strbuf_setf (&op->esil, "%u,r%u_r%u,%s,"
+		"$z,zf,:=,%s,cf,:=,15,$o,vf,:=,15,$s,nf,:=,vf,nf,^,sf,:=",
+		k, d + 1, d, subtract? "-=": "+=", subtract? "16,$b": "15,$c");
 }
 
 static void _inst__and(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
@@ -715,49 +711,18 @@ static void _inst__eor(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, i
 }
 
 static void _inst__fmul(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
-	// FMUL Rd, Rr
 	if (len < 1) {
 		return;
 	}
-	const ut32 d = ((buf[0] >> 4) & 0x7) + 16;
-	const ut32 r = (buf[0] & 0x7) + 16;
-
-	r_strbuf_appendf (&op->esil, "0xffff,1,r%d,r%d,*,<<,&,r1_r0,=,", r, d); // 0: r1_r0 = (rd * rr) << 1
-	r_strbuf_append (&op->esil, "r1_r0,0x8000,&,!,!,cf,:=,"); // C = R/15
-	r_strbuf_append (&op->esil, "$z,zf,:="); // Z = !R
-}
-
-static void _inst__fmuls(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
-	// FMULS Rd, Rr
-	if (len < 1) {
-		return;
-	}
-	const ut32 d = ((buf[0] >> 4) & 0x7) + 16;
-	const ut32 r = (buf[0] & 0x7) + 16;
-
-	r_strbuf_append (&op->esil, "1,");
-	r_strbuf_appendf (&op->esil, "r%d,DUP,0x80,&,?{,0xff00,|,},", d); // sign extension Rd
-	r_strbuf_appendf (&op->esil, "r%d,DUP,0x80,&,?{,0xff00,|,},", r); // sign extension Rr
-	r_strbuf_append (&op->esil, "*,<<,r1_r0,=,"); // 0: (Rd*Rr)<<1
-
-	r_strbuf_append (&op->esil, "r1_r0,0x8000,&,!,!,cf,:=,"); // C = R/16
-	r_strbuf_append (&op->esil, "$z,zf,:="); // Z = !R
-}
-
-static void _inst__fmulsu(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
-	// FMULSU Rd, Rr
-	if (len < 1) {
-		return;
-	}
-	const ut32 d = ((buf[0] >> 4) & 0x7) + 16;
-	const ut32 r = (buf[0] & 0x7) + 16;
-
-	r_strbuf_append (&op->esil, "1,");
-	r_strbuf_appendf (&op->esil, "r%d,DUP,0x80,&,?{,0xff00,|,},", d); // sign extension Rd
-	r_strbuf_appendf (&op->esil, "r%d,*,<<,r1_r0,=,", r); // 0: (Rd*Rr)<<1
-
-	r_strbuf_append (&op->esil, "r1_r0,0x8000,&,!,!,cf,:=,"); // C = R/16
-	r_strbuf_append (&op->esil, "$z,zf,:="); // Z = !R
+	const ut32 d = ((buf[0] >> 4) & 7) + 16;
+	const ut32 r = (buf[0] & 7) + 16;
+	const bool signed_d = buf[0] & 0x80;
+	const bool signed_r = signed_d && !(buf[0] & 8);
+	// C takes bit 15 of the product before it is shifted.
+	r_strbuf_setf (&op->esil, "1,%sr%u,%s%sr%u,%s*,"
+		"DUP,0x8000,&,!,!,cf,:=,<<,r1_r0,=,$z,zf,:=",
+		signed_d? "8,": "", d, signed_d? "~,": "",
+		signed_r? "8,": "", r, signed_r? "~,": "");
 }
 
 static void _inst__ijmp(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
@@ -1359,7 +1324,6 @@ static void _inst__sbix(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, 
 	int a = (buf[0] >> 3) & 0x1f;
 	int b = buf[0] & 0x07;
 	RAnalOp next_op = { 0 };
-	RStrBuf *io_port;
 
 	op->type2 = 0;
 	op->val = a;
@@ -1383,29 +1347,11 @@ static void _inst__sbix(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, 
 			// In case of evaluating to false, this instruction
 			// needs 2/3 cycles, elsewhere it needs only 1 cycle.
 
-	// read port a and clear bit b
-	io_port = __generic_io_dest (a, 0, cpu);
-	r_strbuf_appendf (&op->esil, "%d,1,<<,%s,&,", b, r_strbuf_get (io_port)); // IO(A,b)
-	r_strbuf_append (&op->esil, (buf[1] & 0xe) == 0xc ? "!," // SBIC => branch if 0
-							   : "!,!,"); // SBIS => branch if 1
-	r_strbuf_appendf (&op->esil, "?{,0x%"PFMT64x",pc,:=,},", op->jump); // ?true => jmp
+	const bool skip_if_set = buf[1] & 2;
+	RStrBuf *io_port = __generic_io_dest (a, 0, cpu);
+	r_strbuf_setf (&op->esil, "%d,1,<<,%s,&,%s?{,0x%" PFMT64x ",pc,:=,}",
+		b, r_strbuf_get (io_port), skip_if_set? "": "!,", op->jump);
 	r_strbuf_free (io_port);
-}
-
-static void _inst__sbiw(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
-	// SBIW Rd+1:Rd, K
-	if (len < 1) {
-		return;
-	}
-	int d = ((buf[0] & 0x30) >> 3) + 24;
-	int k = (buf[0] & 0xf) | ((buf[0] >> 2) & 0x30);
-	op->val = k;
-	r_strbuf_appendf (&op->esil, "%d,r%d_r%d,-=,", k, d + 1, d); // 0(Rd+1:Rd - Rr)
-	r_strbuf_append (&op->esil, "$z,zf,:=,");
-	r_strbuf_append (&op->esil, "15,$c,cf,:=,"); // C
-	r_strbuf_appendf (&op->esil, "r%d_r%d,0x8000,&,!,!,nf,:=,", d + 1, d); // N
-	r_strbuf_appendf (&op->esil, "r%d_r%d,0x8080,&,0x8080,!,vf,:=,", d + 1, d); // V
-	r_strbuf_append (&op->esil, "vf,nf,^,sf,:="); // S
 }
 
 static void _inst__sbrx(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
@@ -1548,7 +1494,7 @@ static void _inst__swap(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, 
 }
 
 OPCODE_DESC opcodes[] = {
-	{ "break", (0xffff), (0x9698), _inst__break, (1), (2), R_ANAL_OP_TYPE_TRAP },
+	{ "break", (0xffff), (0x9598), _inst__break, (1), (2), R_ANAL_OP_TYPE_TRAP },
 	{ "eicall", (0xffff), (0x9519), _inst__eicall, (0), (2), R_ANAL_OP_TYPE_UCALL },
 	{ "eijmp", (0xffff), (0x9419), _inst__eijmp, (0), (2), R_ANAL_OP_TYPE_UJMP },
 	{ "icall", (0xffff), (0x9509), _inst__icall, (0), (2), R_ANAL_OP_TYPE_UCALL },
@@ -1562,16 +1508,16 @@ OPCODE_DESC opcodes[] = {
 	{ "bclr", (0xff8f), (0x9488), _inst__bclr, (1), (2), R_ANAL_OP_TYPE_MOV },
 	{ "bset", (0xff8f), (0x9408), _inst__bset, (1), (2), R_ANAL_OP_TYPE_MOV },
 	{ "fmul", (0xff88), (0x0308), _inst__fmul, (2), (2), R_ANAL_OP_TYPE_MUL },
-	{ "fmuls", (0xff88), (0x0380), _inst__fmuls, (2), (2), R_ANAL_OP_TYPE_MUL },
-	{ "fmulsu", (0xff88), (0x0388), _inst__fmulsu, (2), (2), R_ANAL_OP_TYPE_MUL },
-	{ "mulsu", (0xff88), (0x0300), _inst__mulsu, (2), (2), R_ANAL_OP_TYPE_AND },
+	{ "fmuls", (0xff88), (0x0380), _inst__fmul, (2), (2), R_ANAL_OP_TYPE_MUL },
+	{ "fmulsu", (0xff88), (0x0388), _inst__fmul, (2), (2), R_ANAL_OP_TYPE_MUL },
+	{ "mulsu", (0xff88), (0x0300), _inst__mulsu, (2), (2), R_ANAL_OP_TYPE_MUL },
 	{ "des", (0xff0f), (0x940b), _inst__des, (0), (2), R_ANAL_OP_TYPE_CRYPTO },
-	{ "adiw", (0xff00), (0x9600), _inst__adiw, (2), (2), R_ANAL_OP_TYPE_ADD },
-	{ "sbiw", (0xff00), (0x9700), _inst__sbiw, (2), (2), R_ANAL_OP_TYPE_SUB },
+	{ "adiw", (0xff00), (0x9600), _inst__adiw_sbiw, (2), (2), R_ANAL_OP_TYPE_ADD },
+	{ "sbiw", (0xff00), (0x9700), _inst__adiw_sbiw, (2), (2), R_ANAL_OP_TYPE_SUB },
 	{ "cbi", (0xff00), (0x9800), _inst__cbi, (1), (2), R_ANAL_OP_TYPE_IO },
 	{ "sbi", (0xff00), (0x9a00), _inst__sbi, (1), (2), R_ANAL_OP_TYPE_IO },
 	{ "movw", (0xff00), (0x0100), _inst__movw, (1), (2), R_ANAL_OP_TYPE_MOV },
-	{ "muls", (0xff00), (0x0200), _inst__muls, (2), (2), R_ANAL_OP_TYPE_AND },
+	{ "muls", (0xff00), (0x0200), _inst__muls, (2), (2), R_ANAL_OP_TYPE_MUL },
 	{ "asr", (0xfe0f), (0x9405), _inst__asr, (1), (2), R_ANAL_OP_TYPE_SAR },
 	{ "com", (0xfe0f), (0x9400), _inst__com, (1), (2), R_ANAL_OP_TYPE_NOT },
 	{ "dec", (0xfe0f), (0x940a), _inst__dec, (1), (2), R_ANAL_OP_TYPE_SUB },
@@ -1619,7 +1565,7 @@ OPCODE_DESC opcodes[] = {
 	{ "cpse", (0xfc00), (0x1000), _inst__cpse, (0), (2), R_ANAL_OP_TYPE_CJMP },
 	{ "eor", (0xfc00), (0x2400), _inst__eor, (1), (2), R_ANAL_OP_TYPE_XOR },
 	{ "mov", (0xfc00), (0x2c00), _inst__mov, (1), (2), R_ANAL_OP_TYPE_MOV },
-	{ "mul", (0xfc00), (0x9c00), _inst__mul, (2), (2), R_ANAL_OP_TYPE_AND },
+	{ "mul", (0xfc00), (0x9c00), _inst__mul, (2), (2), R_ANAL_OP_TYPE_MUL },
 	{ "or", (0xfc00), (0x2800), _inst__or, (1), (2), R_ANAL_OP_TYPE_OR },
 	{ "sbc", (0xfc00), (0x0800), _inst__sbc, (1), (2), R_ANAL_OP_TYPE_SUB },
 	{ "sub", (0xfc00), (0x1800), _inst__sub, (1), (2), R_ANAL_OP_TYPE_SUB },
