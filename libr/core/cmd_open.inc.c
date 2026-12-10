@@ -300,11 +300,23 @@ static void cmd_oba(RCore *core, const char *input) {
 				// cmd.load and the commands below can close the desc, keep the fd only
 				const int fd = desc->fd;
 				ut64 addr = r_num_math (core->num, arg);
+				RBinFile *prev_bf = r_bin_cur (core->bin);
+				const ut32 prev_id = prev_bf? prev_bf->id: UT32_MAX;
 				RBinFileOptions opt;
 				r_bin_file_options_init (&opt, fd, addr, 0, rawstr);
-				r_bin_open_io (core->bin, &opt);
-				r_core_bin_load (core, NULL, UT64_MAX);
-				r_core_cmd0 (core, ".is*");
+				RBinFile *bf = r_bin_open_io (core->bin, &opt)? r_bin_cur (core->bin): NULL;
+				RBinPlugin *plugin = r_bin_file_cur_plugin (bf);
+				if (plugin && !strcmp (plugin->meta.name, "prj")) {
+					// loading a project replaces the session and reuses fd numbers
+					R_LOG_ERROR ("Cannot oba a project file, use 'prj open' instead");
+					r_bin_file_delete (core->bin, bf->id);
+					if (prev_id != UT32_MAX) {
+						r_bin_file_set_cur_by_id (core->bin, prev_id);
+					}
+				} else {
+					r_core_bin_load (core, NULL, UT64_MAX);
+					r_core_cmd0 (core, ".is*");
+				}
 				r_io_fd_close (core->io, fd);
 				r_io_use_fd (core->io, saved_fd);
 			} else {
