@@ -197,6 +197,24 @@ static int getreg(const char *p) {
 	return -1;
 }
 
+/* number of whitespace separated tokens: anything past mnemonic + args is junk */
+static int count_tokens(const char *s) {
+	int n = 0;
+	while (*s) {
+		while (isspace ((ut8)*s)) {
+			s++;
+		}
+		if (!*s) {
+			break;
+		}
+		n++;
+		while (*s && !isspace ((ut8)*s)) {
+			s++;
+		}
+	}
+	return n;
+}
+
 R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 	int i, hasp;
 	char w0[32], w1[32], w2[32], w3[32];
@@ -240,6 +258,11 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 				case 1: sscanf (s, "%31s %31s", w0, w1); break;
 				case -1: sscanf (s, "%31s %31s", w0, w1); break;
 				case 0: sscanf (s, "%31s", w0); break;
+				}
+				if (count_tokens (s) > abs (ops[i].args) + 1) {
+					R_LOG_ERROR ("Too many operands for %s", ops[i].name);
+					free (s);
+					return -1;
 				}
 				if (hasp) {
 					char tmp[32];
@@ -378,4 +401,4 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 	}
 	free (s);
 	return -1;
-}
+		}
