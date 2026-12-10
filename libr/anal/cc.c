@@ -815,11 +815,29 @@ R_API bool r_anal_cc_set(RAnal *anal, const char *expr) {
 	} else {
 		goto beach;
 	}
+	char *self = NULL;
+	char *dot = strchr (ccname, '.');
+	if (dot) {
+		*dot = 0;
+		self = ccname;
+		ccname = dot + 1;
+		if (!r_anal_cc_name_valid (self)) {
+			goto beach;
+		}
+		RRegItem *self_reg = r_reg_get (anal->reg, self, R_REG_TYPE_ALL);
+		if (!self_reg) {
+			goto beach;
+		}
+		r_unref (self_reg);
+	}
 	RAnalDynCC d;
 	if (dyncc_parse (ccname, &d) || !r_anal_cc_name_valid (ccname)) {
 		goto beach;
 	}
 	sdb_set (DB, ccname, "cc", 0);
+	if (self) {
+		r_anal_cc_set_self (anal, ccname, self);
+	}
 	// a redefined cc keeps nothing of the old layout: argn and revarg steer arg lookups as much as arg0
 	cc_unset_keys (DB, ccname, cc_layout_keys);
 	cc_unset_slots (DB, ccname);
