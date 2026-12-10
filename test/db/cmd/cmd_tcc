@@ -211,6 +211,22 @@ ERROR: Invalid syntax in cc signature
 EOF
 RUN
 
+NAME=tcc script replay restores the self register
+FILE=--
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+tcc rax r13.member (rdi)
+tcc*~member>$cc
+tcc- member
+. $cc
+tcc member
+EOF
+EXPECT=<<EOF
+rax r13.member (rdi);
+EOF
+RUN
+
 NAME=afcR telescopes registers in calling convention order
 FILE=malloc://256
 CMDS=<<EOF
