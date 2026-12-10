@@ -6540,18 +6540,17 @@ static int cmd_debug(void *data, const char *input) {
 				r_list_free (args);
 				free (s);
 			} else {
-				ptr = input + 2;
+				ptr = r_str_trim_head_ro (input + 2);
 				addr = r_num_math (core->num, ptr);
 				ptr = strchr (ptr, ' ');
-				int count = 1;
-				if (ptr) {
-					count = r_num_math (core->num, ptr + 1);
-				}
+				int times = ptr? r_num_math (core->num, ptr + 1): 0;
 				RAnalOp *op = r_core_op_anal (core, addr, R_ARCH_OP_MASK_HINT);
 				if (op) {
 					RDebugTracepointItem *tp = r_debug_trace_add (core->dbg, addr, op->size);
 					if (tp) {
-						tp->count = count;
+						if (times > 0) {
+							tp->times = times;
+						}
 						r_anal_trace_bb (core->anal, addr);
 					}
 					r_anal_op_free (op);
