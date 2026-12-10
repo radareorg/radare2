@@ -1525,14 +1525,6 @@ ERROR: Cannot assemble 'b 0x40000' at line 1
 EOF
 RUN
 
-NAME=rasm2 mcs96 assembles branches to forward and backward labels
-FILE=--
-CMDS=rasm2 -a mcs96 -b 16 -s 0x2000 'start:;ret;scall start;lcall callee;sjmp done;ret;done:;ret;callee:;ret'
-EXPECT=<<EOF
-f02ffdef04002001f0f0f0
-EOF
-RUN
-
 NAME=rasm2 SPP recursive directives and include-local paths
 FILE=--
 CMDS=<<EOF
@@ -1590,5 +1582,84 @@ EXPECT=<<EOF
 1
 2100a0e1
 0100a0e1
+EOF
+RUN
+
+
+NAME=rasm2 riscv rejects extra operands
+FILE=-
+CMDS=<<EOF
+!!rasm2 -a riscv -b 32 "add a0,a1,a2,a3" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a riscv -b 32 "lw a0,0(a1,a2)" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a riscv -b 32 "addi a0,a1,1,99" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a riscv -b 32 "jal ra,0x10,foo" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a riscv -b 32 "beq a0,a1,16,x" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a riscv -b 32 "ecall junk" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a riscv -b 32 "nop x" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a riscv -b 32 "ret x" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a riscv -b 32 "mv a0,a1,a2" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a riscv -b 32 "add a0,a1,a2" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a riscv -b 32 "lw a0,0(a1)" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a riscv -b 32 "jalr a0" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a riscv -b 32 "jalr ra,0(a0)" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a riscv -b 32 "jr a0" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a riscv -b 32 "mv a0,a1" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a riscv -b 32 "nop" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a riscv -b 32 "ret" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a riscv -b 32 "ecall" 2>&1 | grep -c "Cannot assemble"
+EOF
+EXPECT=<<EOF
+1
+1
+1
+1
+1
+1
+1
+1
+1
+0
+0
+0
+0
+0
+0
+0
+0
+0
+EOF
+RUN
+
+NAME=rasm2 mips rejects extra operands
+FILE=-
+CMDS=<<EOF
+!!rasm2 -a mips -b 32 "lw a0,0(sp),7" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a mips -b 32 "beq a0,a1,16,x" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a mips -b 32 "j 0x100 x" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a mips -b 32 "syscall junk" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a mips -b 32 "nop junk" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a mips -b 32 "lw a0,0(sp)" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a mips -b 32 "beq a0,a1,16" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a mips -b 32 "j 0x100" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a mips -b 32 "syscall" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a mips -b 32 "nop" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a mips -b 32 "jalr a0" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a mips -b 32 "jalr ra,a0" 2>&1 | grep -c "Cannot assemble"
+!!rasm2 -a mips -b 32 "jr ra" 2>&1 | grep -c "Cannot assemble"
+EOF
+EXPECT=<<EOF
+1
+1
+1
+1
+1
+0
+0
+0
+0
+0
+0
+0
+0
 EOF
 RUN

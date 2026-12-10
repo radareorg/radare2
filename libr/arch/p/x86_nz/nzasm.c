@@ -171,6 +171,16 @@ static bool use_op_reg_mem(int bits, const Operand *mem);
 static int encode_mem(ut8 *data, int reg, const Operand *mem, ut8 *rex);
 static int op_rm_ext(int bits, ut8 *data, const Operand *rm, int ext, ut16 opcode8, ut16 opcode);
 static int op_rm_near(int bits, ut8 *data, const Operand *rm, int ext, ut8 opcode);
+static bool immediate_fits_size(ut32 size, st64 imm) {
+	if (size == OT_BYTE) {
+		return imm >= ST8_MIN && imm <= UT8_MAX;
+	}
+	if (size == OT_WORD) {
+		return imm >= ST16_MIN && imm <= UT16_MAX;
+	}
+	return true;
+}
+
 static int op_alu_imm(int bits, ut8 *data, const Opcode *op, int ext);
 
 // 0x66 selects the operand size the mode does not default to: dword in 16-bit mode, word otherwise
@@ -3436,6 +3446,9 @@ static int opmov(RArchSession *a, ut8 *data, const Opcode *op) {
 					&& immediate < 0xffffffff80000000ULL /* -0x80000000 */) {
 				return -1;
 			}
+			if (!immediate_fits_size (op->operands[0].type & ALL_SIZE, (st64)immediate)) {
+				return -1;
+			}
 			bool imm32in64 = false;
 			if (opsize_prefix (bits, op->operands[0].type & ALL_SIZE)) {
 				data[l++] = 0x66;
@@ -3485,9 +3498,8 @@ static int opmov(RArchSession *a, ut8 *data, const Opcode *op) {
 			if (bits == 64 || (bits == 32 && (use_op_reg_mem (bits, dst) || dst->regs[0] == X86R_UNDEFINED))) {
 				// c6 /0 ib, c7 /0 iw/id; a qword takes a sign-extended imm32
 				const ut32 size = dst->dest_size? (dst->dest_size & ALL_SIZE): (dst->type & ALL_SIZE);
-				// byte, word and dword immediates are truncated, like the old memory path
-				const st64 imm = (st64)immediate;
-				if (op->operands_count != 2 || (size == OT_DWORD && (imm < -(st64)UT32_MAX || imm > UT32_MAX))
+								const st64 imm = (st64)immediate;
+				if (op->operands_count != 2 || !immediate_fits_size (size, imm) || (size == OT_DWORD && (imm < -(st64)UT32_MAX || imm > UT32_MAX))
 						|| (size == OT_QWORD && (imm < ST32_MIN || imm > ST32_MAX))) {
 					return -1;
 				}

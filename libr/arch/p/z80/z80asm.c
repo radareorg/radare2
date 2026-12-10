@@ -37,33 +37,15 @@ static void write_byte(PluginData *pd, int b) {
 #define Z80_SLA_HL 0x26 /* SLA [hl] opcode */
 #define Z80_SLL_HL 0x36 /* SLL [hl] opcode */
 
-static bool rd_index_displacement(PluginData *pd, int *displacement) {
-	*displacement = 0;
-	if (!pd->indexjmp) {
-		return true;
-	}
-	const char *expr = pd->indexjmp;
-	int valid;
-	pd->index_expr = true;
-	*displacement = rd_expr (pd, &expr, ')', &valid, pd->sp);
-	pd->index_expr = false;
-	if (pd->sizing) {
-		return true;
-	}
-	if (!valid) {
-		return false;
-	}
-	if (*displacement < ST8_MIN || *displacement > ST8_MAX) {
-		R_LOG_DEBUG ("Index displacement out of range: %d", *displacement);
-		return false;
-	}
-	return true;
-}
-
 static void emit_indexed_cb(PluginData *pd, int opcode) {
-	int displacement;
-	if (!rd_index_displacement (pd, &displacement)) {
-		return;
+	int displacement = 0;
+	if (pd->indexjmp) {
+		const char *expr = pd->indexjmp;
+		int valid;
+		displacement = rd_expr (pd, &expr, ')', &valid, pd->sp);
+		if (!valid && !pd->sizing) {
+			return;
+		}
 	}
 	wrtb (pd->indexed);
 	wrtb (Z80_INDEXED_PREFIX_CB);
@@ -98,13 +80,6 @@ static inline int set_invalid(int *valid) {
 		*valid = 0;
 	}
 	return 0;
-}
-
-static int narrow_expr(PluginData *pd, st64 value, int *valid) {
-	if (pd->index_expr && !R_BETWEEN (ST32_MIN, value, ST32_MAX)) {
-		return set_invalid (valid);
-	}
-	return (st32)(ut32)value;
 }
 
 /* Helper function to set index register (IX or IY) */
@@ -172,28 +147,21 @@ static const char *mnemonics[] = {
 static int do_rd_expr(PluginData *pd, const char **p, char delimiter, int *valid, int level,
 	int *check);
 
-static int rd_number(PluginData *pd, const char **p, const char **endp, int base, int *valid) {
+static int rd_number(PluginData *pd, const char **p, const char **endp, int base) {
 	ut32 result = 0;
 	char num[] = "0123456789abcdefghijklmnopqrstuvwxyz";
 	num[base] = '\0';
 	char *c;
 	*p = delspc (*p);
-	const char *start = *p;
-	bool overflow = false;
 	while (**p && (c = strchr (num, tolower ((const unsigned char)**p)))) {
-		const ut32 digit = c - num;
-		if (pd->index_expr && valid && result > (ST32_MAX - digit) / base) {
-			overflow = true;
-		}
-		result = result * base + digit;
+		result = result * base + (c - num);
 		(*p)++;
 	}
 	if (endp) {
 		*endp = *p;
 	}
-	const bool missing_digits = pd->index_expr && !endp && *p == start;
 	*p = delspc (*p);
-	return overflow || missing_digits? set_invalid (valid): (int)result;
+	return (int)result;
 }
 
 static int rd_otherbasenumber(PluginData *pd, const char **p, int *valid) {
@@ -211,7 +179,7 @@ static int rd_otherbasenumber(PluginData *pd, const char **p, int *valid) {
 	if (base < 2) {
 		return set_invalid (valid);
 	}
-	return rd_number (pd, p, NULL, base, valid);
+	return rd_number (pd, p, NULL, base);
 }
 
 static int rd_character(PluginData *pd, const char **p, int *valid) {
@@ -324,7 +292,7 @@ static int rd_label(PluginData *pd, const char **p, bool *exists, struct label *
 	}
 	for (s = level; s >= 0; s--) {
 		if (check_label (pd, pd->stack[s].labels, p, &l,
-			(**p == '.' && s == pd->sp)? previous: NULL, s == 0)) {
+			(**p == '.' && s == pd->sp)? previous: NULL, 0)) {
 			break;
 		}
 	}
@@ -342,7 +310,7 @@ static inline int rd_suffixed_number(PluginData *pd, const char **p, int base, i
 	const char *p0 = *p, *p2;
 	const char *p1;
 	int v;
-	rd_number (pd, p, &p1, 36, NULL); /* Advance to end of numeric string */
+	rd_number (pd, p, &p1, 36); /* Advance to end of numeric string */
 	p1--; /* Last character in numeric string */
 	switch (*p1) {
 	case 'h':
@@ -367,7 +335,7 @@ static inline int rd_suffixed_number(PluginData *pd, const char **p, int base, i
 		p1++;
 		break;
 	}
-	v = rd_number (pd, &p0, &p2, base, valid);
+	v = rd_number (pd, &p0, &p2, base);
 	if (p1 != p2) {
 		if (valid) {
 			*valid = 0;
@@ -396,7 +364,7 @@ static inline int rd_ampersand_number(PluginData *pd, const char **p, int *valid
 		return set_invalid (valid);
 	}
 	(*p)++;
-	return rd_number (pd, p, NULL, base, valid);
+	return rd_number (pd, p, NULL, base);
 }
 
 static int rd_value(PluginData *pd, const char **p, int *valid, int level, int *check) {
@@ -427,20 +395,20 @@ static int rd_value(PluginData *pd, const char **p, int *valid, int level, int *
 	case '(':
 		(*p)++;
 		dummy_check = 0;
-		v = do_rd_expr (pd, p, ')', valid, level, &dummy_check);
+		retval = not ^ (sign *do_rd_expr (pd, p, ')', valid, level, &dummy_check));
 		if (**p != ')') {
 			return set_invalid (valid);
 		}
 		++*p;
-		return not ^ narrow_expr (pd, (st64)sign * v, valid);
+		return retval;
 	case '0':
 		if ((*p)[1] == 'x') {
 			(*p) += 2;
-			return not ^ narrow_expr (pd, (st64)sign * rd_number (pd, p, NULL, 0x10, valid), valid);
+			return not ^ (sign *rd_number (pd, p, NULL, 0x10));
 		}
 		if ((*p)[1] == 'b' && isdigit ((ut8)(*p)[2])) {
 			(*p) += 2;
-			return not ^ narrow_expr (pd, (st64)sign * rd_number (pd, p, NULL, 2, valid), valid);
+			return not ^ (sign *rd_number (pd, p, NULL, 2));
 		}
 		base = 8; /* If first digit it 0, assume octal unless suffix */
 		/* fall through */
@@ -453,21 +421,21 @@ static int rd_value(PluginData *pd, const char **p, int *valid, int level, int *
 	case '7':
 	case '8':
 	case '9':
-		return not ^ narrow_expr (pd, (st64)sign * rd_suffixed_number (pd, p, base, valid), valid);
+		return not ^ (sign *rd_suffixed_number (pd, p, base, valid));
 	case '$':
 		++*p;
 		*p = delspc (*p);
 		p0 = *p;
-		v = rd_number (pd, &p0, &p2, 0x10, valid);
+		v = rd_number (pd, &p0, &p2, 0x10);
 		if (p2 == *p) {
 			v = pd->baseaddr;
 		} else {
 			*p = p2;
 		}
-		return not ^ narrow_expr (pd, (st64)sign * v, valid);
+		return not ^ (sign *v);
 	case '%':
 		(*p)++;
-		return not ^ narrow_expr (pd, (st64)sign * rd_number (pd, p, NULL, 2, valid), valid);
+		return not ^ (sign *rd_number (pd, p, NULL, 2));
 	case '\'':
 	case '"':
 		{
@@ -484,12 +452,12 @@ static int rd_value(PluginData *pd, const char **p, int *valid, int level, int *
 			return retval;
 		}
 	case '@':
-		return not ^ narrow_expr (pd, (st64)sign * rd_otherbasenumber (pd, p, valid), valid);
+		return not ^ (sign *rd_otherbasenumber (pd, p, valid));
 	case '?':
 		rd_label (pd, p, &exist, NULL, level);
 		return not ^ (sign *exist);
 	case '&':
-		return not ^ narrow_expr (pd, (st64)sign * rd_ampersand_number (pd, p, valid), valid);
+		return not ^ (sign *rd_ampersand_number (pd, p, valid));
 	default:
 		exist = 1;
 		{
@@ -497,7 +465,7 @@ static int rd_value(PluginData *pd, const char **p, int *valid, int level, int *
 			if (!exist) {
 				*valid = 0;
 			}
-			return not ^ narrow_expr (pd, (st64)sign * value, valid);
+			return not ^ (sign *value);
 		}
 	}
 }
@@ -511,14 +479,15 @@ rd_factor(PluginData *pd, const char **p, int *valid, int level, int *check) {
 		*check = 0;
 		if (**p == '*') {
 			(*p)++;
-			result = narrow_expr (pd, (st64)result * rd_value (pd, p, valid, level, check), valid);
+			result *= rd_value (pd, p, valid, level, check);
 		} else if (**p == '/') {
 			(*p)++;
 			const int value = rd_value (pd, p, valid, level, check);
 			if (value == 0) {
-				return set_invalid (valid);
+				return -1;
 			}
-			result = narrow_expr (pd, (st64)result / value, valid);
+			// INT_MIN / -1 traps on x86
+			result = (value == -1)? (int)(0U - (ut32)result): result / value;
 		}
 		*p = delspc (*p);
 	}
@@ -531,10 +500,13 @@ static int rd_term(PluginData *pd, const char **p, int *valid, int level, int *c
 	*p = delspc (*p);
 	while (**p == '+' || **p == '-') {
 		*check = 0;
-		const bool add = **p == '+';
-		(*p)++;
-		const st64 rhs = rd_factor (pd, p, valid, level, check);
-		result = narrow_expr (pd, (st64)result + (add? rhs: -rhs), valid);
+		if (**p == '+') {
+			(*p)++;
+			result += rd_factor (pd, p, valid, level, check);
+		} else if (**p == '-') {
+			(*p)++;
+			result -= rd_factor (pd, p, valid, level, check);
+		}
 		*p = delspc (*p);
 	}
 	return result;
@@ -545,15 +517,12 @@ static int rd_expr_shift(PluginData *pd, const char **p, int *valid, int level, 
 	*p = delspc (*p);
 	while ((**p == '<' || **p == '>') && (*p)[1] == **p) {
 		*check = 0;
-		const bool left = **p == '<';
-		*p += 2;
-		const int shift = rd_term (pd, p, valid, level, check);
-		if (shift < 0 || shift >= 32) {
-			result = set_invalid (valid);
-		} else if (left) {
-			result = narrow_expr (pd, (st64)result * (1LL << shift), valid);
-		} else {
-			result >>= shift;
+		if (**p == '<') {
+			(*p) += 2;
+			result <<= rd_term (pd, p, valid, level, check);
+		} else if (**p == '>') {
+			(*p) += 2;
+			result >>= rd_term (pd, p, valid, level, check);
 		}
 		*p = delspc (*p);
 	}
@@ -731,7 +700,6 @@ static int indx(PluginData *pd, const char **ptr, const char **list, int error, 
 	for (i = 0; list[i]; i++) {
 		const char *input = *ptr;
 		const char *check = list[i];
-		const char *operand_expr = NULL;
 		int had_expr = 0;
 		if (!list[i][0]) {
 			continue;
@@ -740,14 +708,13 @@ static int indx(PluginData *pd, const char **ptr, const char **list, int error, 
 			if (*check == ' ') {
 				input = delspc (input);
 			} else if (*check == '*') {
-				operand_expr = input;
+				*expr = input;
 				pd->mem_delimiter = check[1];
 				rd_expr (pd, &input, pd->mem_delimiter, NULL, pd->sp);
 				had_expr = 1;
 			} else if (*check == '+') {
-				operand_expr = "0";
 				if (*input == '+' || *input == '-') {
-					operand_expr = input;
+					*expr = input;
 					pd->mem_delimiter = check[1];
 					rd_expr (pd, &input, pd->mem_delimiter, NULL, pd->sp);
 				}
@@ -766,9 +733,6 @@ static int indx(PluginData *pd, const char **ptr, const char **list, int error, 
 			if (*input && *input != ',') {
 				continue;
 			}
-		}
-		if (expr) {
-			*expr = operand_expr;
 		}
 		*ptr = input;
 		pd->comma++;
@@ -2118,8 +2082,7 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 	}
 
 	if (pd->obuflen > 0 && pd->indexed) {
-		int displacement;
-		if (pd->obuflen >= pd->obufsz || !rd_index_displacement (pd, &displacement)) {
+		if (pd->obuflen >= pd->obufsz) {
 			free (pd->z80buffer);
 			return -1;
 		}
@@ -2127,7 +2090,14 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		pd->obuf[0] = pd->indexed;
 		pd->obuflen++;
 		if (pd->indexjmp) {
-			wrtb (displacement);
+			const char *expr = pd->indexjmp;
+			int valid;
+			const int value = rd_expr (pd, &expr, ')', &valid, pd->sp);
+			if (!valid && !pd->sizing) {
+				free (pd->z80buffer);
+				return -1;
+			}
+			wrtb (value);
 		}
 	}
 	if (pd->obuflen > 0 && pd->readword) {
@@ -2135,6 +2105,11 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		int valid;
 		const int value = rd_expr (pd, &expr, pd->mem_delimiter, &valid, pd->sp);
 		if (!valid && !pd->sizing) {
+			free (pd->z80buffer);
+			return -1;
+		}
+		if (valid && !pd->sizing && (value < -0x8000 || value > 0xffff)) {
+			R_LOG_DEBUG ("16 bit operand out of range: %d", value);
 			free (pd->z80buffer);
 			return -1;
 		}
@@ -2156,6 +2131,10 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 				free (pd->z80buffer);
 				return -1;
 			}
+		} else if (valid && !pd->sizing && (value < -0x80 || value > 0xff)) {
+			R_LOG_DEBUG ("8 bit operand out of range: %d", value);
+			free (pd->z80buffer);
+			return -1;
 		}
 		wrtb (value);
 	}
