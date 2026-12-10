@@ -3,16 +3,20 @@ FILE=malloc://512
 ARGS=-a mips -b 32
 CMDS=<<EOF
 e log.level=0
+pa sll t0,t1,-0
 pa sll t0,t1,31
 pa j 0x4
 pa j 0x0ffffffc
 pa jal 0x100
+pa ori t0,zero,0badh
 EOF
 EXPECT=<<EOF
+00400900
 c0470900
 01000008
 ffffff0b
 4000000c
+ad0b0834
 EOF
 RUN
 
@@ -33,8 +37,38 @@ pa jal 0x10000000
 ?e -
 pa j 0x6
 ?e -
+pa add t0,t1,4294967297
+?e -
+pa ori 4294967297,zero,1
+?e -
+pa lwc1 f4294967297,4(fp)
+?e -
+pa sll t0,t1,-0xffffffffffffffff
+?e -
+pa sll t0,t1,-bogus
+?e -
+pa j 0xjunk
+?e -
+pa j 0abc
+?e -
+pa j 0b2
+?e -
+pa j 0t9
+?e -
+pa j 0o4x
+?e -
 EOF
 EXPECT=<<EOF
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
 -
 -
 -
@@ -64,6 +98,17 @@ pa sll t0,t1,0x100000000
 ?e -
 pa ori 32,zero,1
 ?e -
+pa j -0x100000000
+?e -
+pa b -0x100000000
+?e -
+s 0xfffffff8
+pa j -4
+s 0xfffffffc
+pa b -4
+s 0
+pa addiu t0,t0,-1
+pa lwc1 f31,4(fp)
 EOF
 EXPECT=<<EOF
 01000008
@@ -74,6 +119,12 @@ EXPECT=<<EOF
 -
 -
 -
+-
+-
+ffffff0b
+ffff0010
+ffff0825
+0400dfc7
 EOF
 RUN
 
@@ -99,6 +150,10 @@ pa j 0x10000000
 ?e -
 pa j 0x0ffffffc
 ?e -
+s 0xf000000080000000
+pa j f000000080000004h
+s 0x8000000000000000
+pa j -0x8000000000000000
 EOF
 EXPECT=<<EOF
 01000008
@@ -111,5 +166,7 @@ EXPECT=<<EOF
 00000008
 -
 -
+01000008
+00000008
 EOF
 RUN

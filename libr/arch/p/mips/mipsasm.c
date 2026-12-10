@@ -129,24 +129,24 @@ static int mips_r(ut8 *b, int op, int rs, int rt, int rd, int sa, int fun) {
 	return 4;
 }
 
-static int mips_i(ut8 *b, int op, int rs, int rt, st64 imm64, int is_branch, ut64 pc, int bits) {
-	int imm = (int)imm64;
+static int mips_i(ut8 *b, int op, int rs, int rt, ut64 imm64, int is_branch, ut64 pc, int bits) {
+	ut16 imm = (ut16)imm64;
 	if (rs < 0 || rt < 0 || rs > 31 || rt > 31) {
 		return -1;
 	}
 	if (is_branch) {
 		// the offset counts instructions from the one after the branch, keep the full width target
 		const ut64 mask = bits == 64? UT64_MAX: 0xffffffffULL;
-		if ((ut64)imm64 & ~mask) {
+		if (imm64 & ~mask) {
 			return -1;
 		}
-		const st64 delta = (st64)(((ut64)imm64 - (pc + 4)) & mask);
+		const st64 delta = (st64)((imm64 - (pc + 4)) & mask);
 		const st64 sdelta = bits == 64? delta: (st64)(st32)delta;
 		if (sdelta % 4 || sdelta < -0x20000 || sdelta > 0x1fffc) {
 			// misaligned or out of range
 			return -1;
 		}
-		imm = (int)(sdelta / 4);
+		imm = (ut16)(sdelta / 4);
 	}
 	b[3] = ((op << 2) & 0xfc) | ((rs >> 3) & 3);
 	b[2] = (rs << 5) | (rt);
@@ -155,17 +155,13 @@ static int mips_i(ut8 *b, int op, int rs, int rt, st64 imm64, int is_branch, ut6
 	return 4;
 }
 
-static int mips_j(ut8 *b, int op, st64 target, ut64 pc, int bits) {
+static int mips_j(ut8 *b, int op, ut64 target, ut64 pc, int bits) {
 	// the target is a word address inside the 256MB region of the delay slot
 	const ut64 mask = bits == 64? UT64_MAX: 0xffffffffULL;
-	const ut64 addr64 = (ut64)target;
-	if (target < 0 && bits != 64) {
+	if ((target & ~mask) || (target & 3) || (target & ~0x0fffffffULL) != (((pc + 4) & mask) & ~0x0fffffffULL)) {
 		return -1;
 	}
-	if ((addr64 & ~mask) || (addr64 & 3) || (addr64 & ~0x0fffffffULL) != (((pc + 4) & mask) & ~0x0fffffffULL)) {
-		return -1;
-	}
-	const int addr = (int)((addr64 & 0x0fffffffULL) / 4);
+	const int addr = (int)((target & 0x0fffffffULL) / 4);
 	b[3] = ((op << 2) & 0xfc) | ((addr >> 24) & 3);
 	b[2] = (addr >> 16) & 0xff;
 	b[1] = (addr >> 8)  & 0xff;
@@ -173,53 +169,75 @@ static int mips_j(ut8 *b, int op, st64 target, ut64 pc, int bits) {
 	return 4;
 }
 
-static int getreg(const char *p);
-
-// numeric operand at full width, register names still resolve like getreg()
-static st64 getval(const char *p) {
-	if (p && (isdigit ((ut8)*p) || (*p == '-' && p[1]))) {
-		if (*p == '-') {
-			return -(st64)r_num_get (NULL, p + 1);
-		}
-		return (st64)r_num_get (NULL, p);
+static bool getnum(const char *p, ut64 *value) {
+	if (!*p || *p == '-' || *p == '+') {
+		return false;
 	}
-	return getreg (p);
+	const char suffix = p[strlen (p) - 1];
+	if (*p == '0' && p[1] && p[2]) {
+		const char *digits = NULL;
+		switch (p[1]) {
+		case 'b': digits = suffix == 'h'? NULL: "01_"; break;
+		case 't': digits = "012"; break;
+		case 'o': digits = "01234567"; break;
+		}
+		if (digits && p[2 + strspn (p + 2, digits)]) {
+			return false;
+		}
+	}
+	const char *error = NULL;
+	const ut64 number = r_num_get_err (NULL, p, &error);
+	if (error) {
+		return false;
+	}
+	if (isdigit ((ut8)*p)) {
+		// The decimal fallback in r_num_get_err can stop at trailing characters.
+		const char *tail = p + strspn (p, "0123456789");
+		if (*tail && !(*p == '0' && strchr ("xXbot_", p[1]))
+				&& !r_str_startswith (p, "1u") && !strchr (p, ':')
+				&& !strchr ("hobtKkMmGg", suffix)) {
+			return false;
+		}
+	}
+	*value = number;
+	return true;
+}
+
+static bool getval(const char *p, ut64 signed_mask, ut64 *value) {
+	if (R_STR_ISEMPTY (p)) {
+		R_LOG_ERROR ("Missing argument");
+		return false;
+	}
+	if (!isdigit ((ut8)*p) && *p != '-') {
+		int n;
+		for (n = 0; regs[n]; n++) {
+			if (!strcmp (p, regs[n])) {
+				*value = n;
+				return true;
+			}
+		}
+		if (!strcmp (p, "fp")) {
+			*value = 30;
+			return true;
+		}
+		if (*p == 'f' && isdigit ((ut8)p[1]) && getnum (p + 1, value) && *value < 32) {
+			return true;
+		}
+	}
+	const bool negative = *p == '-';
+	const ut64 negative_limit = signed_mask? (signed_mask >> 1) + 1: 0;
+	ut64 magnitude;
+	if (!getnum (p + negative, &magnitude) || (negative && magnitude > negative_limit)) {
+		R_LOG_ERROR ("Invalid operand (%s)", p);
+		return false;
+	}
+	*value = negative? (-magnitude & signed_mask): magnitude;
+	return true;
 }
 
 static int getreg(const char *p) {
-	int n;
-	if (!p || !*p) {
-		R_LOG_ERROR ("Missing argument");
-		return -1;
-	}
-	/* check if it's a register */
-	for (n = 0; regs[n]; n++) {
-		if (!strcmp (p, regs[n])) {
-			return n;
-		}
-	}
-	if (!strcmp (p, "fp")) {
-		return 30;
-	}
-	if (p[0] == 'f' && isdigit ((ut8)p[1])) {
-		// coprocessor 1 register
-		n = (int) r_num_get (NULL, &p[1]);
-		if (n >= 0 && n < 32) {
-			return n;
-		}
-	}
-	/* try to convert it into a number */
-	if (p[0] == '-') {
-		n = (int) r_num_get (NULL, &p[1]);
-		n = -n;
-	} else {
-		n = (int) r_num_get (NULL, p);
-	}
-	if (n != 0 || p[0] == '0') {
-		return n;
-	}
-	R_LOG_ERROR ("Invalid reg name (%s) at pos %d", p, n);
-	return -1;
+	ut64 value;
+	return getval (p, 0, &value) && value < 32? (int)value: -1;
 }
 
 R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, int bits) {
@@ -288,11 +306,7 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, int bits) {
 						if (ops[i].n > -1) {
 							rt = getreg (w2);
 							rd = getreg (w1);
-							{
-								// check the original value before narrowing it
-								const st64 sa64 = getval (w3);
-								sa = (sa64 < 0 || sa64 > 31)? -1: (int)sa64;
-							}
+							sa = getreg (w3);
 							fn = ops[i].n;
 						} else {
 							rs = getreg (w3);
@@ -334,9 +348,9 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, int bits) {
 				}
 				case 'I':
 				case 'B': {
-					bool invalid = false;
-					st64 imm = 0;
-					int op = 0, rs = 0, rt = 0, is_branch = ops[i].type == 'B';
+					const bool is_branch = ops[i].type == 'B';
+					const char *arg = NULL;
+					int op = 0, rs = 0, rt = 0;
 					switch (ops[i].args) {
 					case 2:
 						op = ops[i].n;
@@ -345,7 +359,7 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, int bits) {
 						} else {
 							rt = getreg (w1);
 						}
-						imm = getval (w2);
+						arg = w2;
 						break;
 					case 3:
 						op = ops[i].n;
@@ -356,46 +370,44 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, int bits) {
 							rs = getreg (w2);
 							rt = getreg (w1);
 						}
-						imm = getval (w3);
+						arg = w3;
 						break;
 					case -2:
 						if (ops[i].n > 0) {
 							op = ops[i].n;
 							rs = getreg (w1);
-							imm = getval (w2);
 						} else {
 							op = (-1 * ops[i].n);
 							rs = getreg (w1);
 							rt = ops[i].x;
-							imm = getval (w2);
 						}
+						arg = w2;
 						break;
 					case -1:
 						if (ops[i].n > 0) {
 							op = ops[i].n;
-							imm = getval (w1);
 						} else {
 							op = (-1 * ops[i].n);
 							rt = ops[i].x;
-							imm = getval (w1);
 						}
-						break;
-					default:
-						invalid = true;
+						arg = w1;
 						break;
 					}
-					if (!invalid) {
+					ut64 imm;
+					if (arg && getval (arg, is_branch && bits != 64? UT32_MAX: UT64_MAX, &imm)) {
 						free (s);
 						return mips_i (out, op, rs, rt, imm, is_branch, pc, bits);
 					}
 					break;
 				}
-				case 'J':
-					if (ops[i].args == 1) {
+				case 'J': {
+					ut64 target;
+					if (ops[i].args == 1 && getval (w1, bits == 64? UT64_MAX: UT32_MAX, &target)) {
 						free (s);
-						return mips_j (out, ops[i].n, getval (w1), pc, bits);
+						return mips_j (out, ops[i].n, target, pc, bits);
 					}
 					break;
+				}
 				case 'N': // nop
 					memset (out, 0, 4);
 					free (s);
