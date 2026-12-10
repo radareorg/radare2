@@ -58,9 +58,24 @@ EOF
 RUN
 
 NAME=pifcj when a call target cannot be decoded
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx e80e000000c3 @ 0
+wx c3 @ 0x13
+af
+e arch.codealign=4
+pifcj
+EOF
+EXPECT=<<EOF
+[{"dest":"fcn.00000013","addr":19,"at":0}]
+EOF
+RUN
+
+NAME=pifcj import name when the import slot cannot be decoded
 FILE=bins/mach0/r2_hang_test
 CMDS=<<EOF
-aa
+af @ main
 e arch.codealign=16
 pifcj @ main
 EOF
