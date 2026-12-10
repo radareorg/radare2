@@ -577,6 +577,39 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 			r_strbuf_appendf (&op->esil, "0xffffffff,%s,&,", ARG (1));
 			r_strbuf_appendf (&op->esil, "*,%s,=,", ARG (0));
 			r_strbuf_appendf (&op->esil, "32,%s,~=", ARG (0));
+		} else if (is_any ("mulh ", "mulhu ", "mulhsu ")) {
+			// high half of the product: signed*signed, unsigned*unsigned or signed*unsigned
+			const int xlen = s->config->bits;
+			const bool u1 = !is_any ("mulh ", "mulhsu ");
+			const bool u2 = !is_any ("mulh ");
+			if (xlen < 64) {
+				r_strbuf_setf (&op->esil, "%d,", xlen);
+				if (u2) {
+					r_strbuf_appendf (&op->esil, "%s,", ARG (2));
+				} else {
+					r_strbuf_appendf (&op->esil, "%d,%s,~,", xlen, ARG (2));
+				}
+				if (u1) {
+					r_strbuf_appendf (&op->esil, "%s,", ARG (1));
+				} else {
+					r_strbuf_appendf (&op->esil, "%d,%s,~,", xlen, ARG (1));
+				}
+				r_strbuf_appendf (&op->esil, "*,>>,%s,=", ARG (0));
+			} else {
+				// 64x64 -> 128 bits, the signed forms subtract the sign corrections from the unsigned high half
+				r_strbuf_set (&op->esil, "");
+				if (!u1) {
+					r_strbuf_appendf (&op->esil, "63,%s,>>,%s,*,", ARG (1), ARG (2));
+				}
+				if (!u2) {
+					r_strbuf_appendf (&op->esil, "63,%s,>>,%s,*,", ARG (2), ARG (1));
+				}
+				if (!u1 && !u2) {
+					r_strbuf_append (&op->esil, "+,");
+				}
+				r_strbuf_appendf (&op->esil, "%s,%s,L*,POP,", ARG (2), ARG (1));
+				r_strbuf_appendf (&op->esil, "%s%s,=", (u1 && u2)? "": "-,", ARG (0));
+			}
 		} else if (r_str_startswith (name, "mul")) {
 			esilprintf (op, "%s,%s,*,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (r_str_startswith (name, "div")) {
