@@ -49,13 +49,33 @@ dt
 EOF
 EXPECT=<<EOF
 {"tag":0,"traces":[]}
-{"tag":0,"traces":[{"addr":16,"tag":0,"times":1,"count":16,"size":1},{"addr":32,"tag":0,"times":1,"count":32,"size":1}]}
+{"tag":0,"traces":[{"addr":16,"tag":0,"times":1,"count":1,"size":1},{"addr":32,"tag":0,"times":1,"count":2,"size":1}]}
 dt+ 0x10 1
 dt+ 0x20 1
 0x10
 0x20
-0x00000010 size=1 count=16 times=1 tag=0
-0x00000020 size=1 count=32 times=1 tag=0
+0x00000010 size=1 count=1 times=1 tag=0
+0x00000020 size=1 count=2 times=1 tag=0
+EOF
+RUN
+
+NAME=dt+ with times
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 90 @ 0x10
+wx 90 @ 0x20
+dt+ 0x10
+dt+ 0x20 3
+dt*
+dt
+EOF
+EXPECT=<<EOF
+dt+ 0x10 1
+dt+ 0x20 3
+0x00000010 size=1 count=1 times=1 tag=0
+0x00000020 size=1 count=2 times=3 tag=0
 EOF
 RUN
 
@@ -74,8 +94,8 @@ dtd
 EOF
 EXPECT=<<EOF
 1 ?
-16 add byte [rax], al
-16 add byte [rax], al
+2 add byte [rax], al
+2 add byte [rax], al
 0x00000001 ?
 0x00000010 add byte [rax], al
 0x00000001 ?
