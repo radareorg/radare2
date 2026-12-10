@@ -198,3 +198,17 @@ noreturn: true
 0x00002103 0x0000210a 00:0000 7
 EOF
 RUN
+
+NAME=noreturn propagates through an import's GOT slot after a rebase
+FILE=bins/elf/true
+ARGS=-B 0x400000
+CMDS=<<EOF
+aaa
+afi @ 0x402210~^noreturn
+afb @ 0x402050~^0x00402103
+EOF
+EXPECT=<<EOF
+noreturn: true
+0x00402103 0x0040210a 00:0000 7
+EOF
+RUN
