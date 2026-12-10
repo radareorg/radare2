@@ -723,51 +723,54 @@ R_API char *r_table_tosimplestring(RTable *t) {
 	return r_strbuf_drain (sb);
 }
 
-// a word of a ,h or ,r line: plain when it is a single safe token, base64: otherwise
-static char *tor2cmds_arg(const char *s) {
+static void tor2cmds_append_arg(RStrBuf *line, const char *s, bool *encoded) {
+	char *arg;
 	if (*s && !strpbrk (s, " \t")) {
-		return r_str_r2arg (s);
+		arg = r_str_r2arg (s);
+		*encoded |= r_str_startswith (arg, "base64:");
+	} else {
+		char *b64 = r_base64_encode_dyn ((const ut8 *)s, -1);
+		arg = r_str_newf ("base64:%s", r_str_get (b64));
+		free (b64);
+		*encoded = true;
 	}
-	char *b64 = r_base64_encode_dyn ((const ut8 *)s, -1);
-	char *res = r_str_newf ("base64:%s", r_str_get (b64));
-	free (b64);
-	return res;
+	r_strbuf_appendf (line, " %s", arg);
+	free (arg);
 }
 
 R_API char *r_table_tor2cmds(RTable *t) {
 	RStrBuf *sb = r_strbuf_new ("");
+	RStrBuf line;
+	r_strbuf_init (&line);
 	RTableRow *row;
 	RTableColumn *col;
 	RListIter *iter, *iter2;
 
-	r_strbuf_append (sb, ",h ");
 	r_list_foreach (t->cols, iter, col) {
 		char fmt = col->type == &r_table_type_string? 's': 'x';
-		r_strbuf_appendf (sb, "%c", fmt);
+		r_strbuf_appendf (&line, "%c", fmt);
 	}
+	bool encoded = false;
 	r_list_foreach (t->cols, iter, col) {
-		char *name = tor2cmds_arg (col->name);
-		r_strbuf_appendf (sb, " %s", name);
-		free (name);
+		tor2cmds_append_arg (&line, col->name, &encoded);
 	}
-	r_strbuf_append (sb, "\n");
+	r_strbuf_appendf (sb, ",h%s %s\n", encoded? "*": "", r_strbuf_get (&line));
 
+	const int columns = r_list_length (t->cols);
 	r_list_foreach (t->rows, iter, row) {
 		char *item;
 		int c = 0;
-		r_strbuf_append (sb, ",r");
+		encoded = false;
+		r_strbuf_set (&line, "");
 		r_list_foreach (row->items, iter2, item) {
-			RTableColumn *col = r_list_get_n (t->cols, c);
-			if (col) {
-				char *arg = tor2cmds_arg (item);
-				r_strbuf_append (sb, " ");
-				r_strbuf_append (sb, arg);
-				free (arg);
+			if (c++ >= columns) {
+				break;
 			}
-			c++;
+			tor2cmds_append_arg (&line, item, &encoded);
 		}
-		r_strbuf_append (sb, "\n");
+		r_strbuf_appendf (sb, ",r%s%s\n", encoded? "*": "", r_strbuf_get (&line));
 	}
+	r_strbuf_fini (&line);
 	return r_strbuf_drain (sb);
 }
 

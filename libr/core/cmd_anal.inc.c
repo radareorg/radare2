@@ -7368,16 +7368,23 @@ static int cmd_af(RCore *core, const char *input) {
 		}
 		case 'R': { // "afcR"
 			const char *cc = r_anal_cc_default (core->anal);
+			RReg *reg = core->dbg->reg;
 			int i;
 			for (i = 0; cc && i < 6; i++) {
 				RAnalCCArgSlot slot;
 				if (!r_anal_cc_argslot (core->anal, cc, i, 6, false, &slot) || !slot.reg) {
 					continue;
 				}
-				RRegItem *ri = r_reg_get (core->anal->reg, slot.reg, -1);
+				RRegItem *ri = r_reg_get (reg, slot.reg, R_REG_TYPE_ALL);
 				if (ri) {
-					const ut64 v = r_reg_get_value (core->anal->reg, ri);
-					r_cons_printf (core->cons, "arg[%d] %s 0x%"PFMT64x"\n", i, ri->name, v);
+					const ut64 value = r_reg_get_value (reg, ri);
+					const ut64 addr = core->addr;
+					char *refs = r_core_anal_hasrefs (core, value, true);
+					core->addr = addr;
+					r_cons_printf (core->cons, "arg[%d] %s 0x%"PFMT64x"%s%s\n",
+						i, ri->name, value, R_STR_ISEMPTY (refs)? "": " ", r_str_get (refs));
+					free (refs);
+					r_unref (ri);
 				}
 			}
 			break;

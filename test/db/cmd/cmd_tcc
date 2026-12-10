@@ -210,3 +210,18 @@ ERROR: Invalid syntax in cc signature
 ERROR: Invalid syntax in cc signature
 EOF
 RUN
+
+NAME=afcR telescopes registers in calling convention order
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e asm.os=linux
+f arg_target 1 0x40
+dr rdi=0x40
+afcR~arg_target[0]
+EOF
+EXPECT=<<EOF
+arg[0]
+EOF
+RUN

@@ -6366,3 +6366,27 @@ EXPECT=<<EOF
 'tna 0x1234
 EOF
 RUN
+
+NAME=type link and noreturn scripts replay every line from aliases
+FILE=malloc://64
+CMDS=<<EOF
+tl int = 0x4
+tl int = 0x20
+tl*>$links
+tl-*
+. $links
+tlj
+tna 0x1234
+tna 0x4321
+tn*>$noreturn
+tn-*
+. $noreturn
+tn*~0x1234
+tn*~0x4321
+EOF
+EXPECT=<<EOF
+{"types":[{"0x00000004":"int"},{"0x00000020":"int"}]}
+'tna 0x1234
+'tna 0x4321
+EOF
+RUN
