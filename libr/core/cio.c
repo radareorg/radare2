@@ -443,6 +443,41 @@ R_API int r_core_seek_delta(RCore *core, st64 addr) {
 	return r_core_seek (core, addr, true);
 }
 
+static void update_breakpoint_bytes(RCore *core, ut64 addr, const ut8 *buf, int size) {
+	const RIO *io = core->io;
+	if ((io->cache.mode & R_PERM_X) || (io->p_cache & R_PERM_W)) {
+		return;
+	}
+	RListIter *iter;
+	RBreakpointItem *b;
+	r_list_foreach (core->dbg->bp->bps, iter, b) {
+		if (b->hw || !b->obytes || b->size < 1) {
+			continue;
+		}
+		// Use offsets so the patch can wrap at the end of the address space.
+		const ut64 start = b->addr - addr < size? b->addr: addr;
+		const ut64 patch_offset = start - addr;
+		const ut64 bp_offset = start - b->addr;
+		if (bp_offset >= b->size) {
+			continue;
+		}
+		const int len = R_MIN (size - patch_offset, b->size - bp_offset);
+		ut8 *saved = b->obytes + bp_offset;
+		const ut8 *patch = buf + patch_offset;
+		if (io->write_mask) {
+			int i;
+			for (i = 0; i < len; i++) {
+				saved[i] = patch[i] & io->write_mask[(patch_offset + i) % io->write_mask_len];
+			}
+		} else {
+			memcpy (saved, patch, len);
+		}
+		if (b->enabled) {
+			R_LOG_WARN ("Memory patch overlaps software breakpoint at 0x%08"PFMT64x, b->addr);
+		}
+	}
+}
+
 // TODO: R2_610 deprecate this wrapper
 R_API bool r_core_write_at(RCore *core, ut64 addr, const ut8 *buf, int size) {
 	R_RETURN_VAL_IF_FAIL (core && buf, false);
@@ -464,18 +499,8 @@ R_API bool r_core_write_at(RCore *core, ut64 addr, const ut8 *buf, int size) {
 		}
 	}
 	const bool ret = r_io_write_at (core->io, addr, buf, size);
-	if (ret && !(core->io->cache.mode & R_PERM_X) && !(core->io->p_cache & R_PERM_W)) {
-		const RInterval patch = { addr, size };
-		RListIter *iter;
-		RBreakpointItem *b;
-		r_list_foreach (core->dbg->bp->bps, iter, b) {
-			if (b->enabled && !b->hw && b->size > 0) {
-				const RInterval breakpoint = { b->addr, b->size };
-				if (r_itv_contain (patch, b->addr) || r_itv_contain (breakpoint, addr)) {
-					R_LOG_WARN ("Memory patch overlaps software breakpoint at 0x%08"PFMT64x, b->addr);
-				}
-			}
-		}
+	if (ret) {
+		update_breakpoint_bytes (core, addr, buf, size);
 	}
 	if (addr >= core->addr && addr <= core->addr + core->blocksize - 1) {
 		r_core_block_read (core);
