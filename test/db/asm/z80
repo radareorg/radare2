@@ -183,11 +183,11 @@ ad "dec e" 1d
 ad "dec h" 25
 ad "dec hl" 2b
 ad "dec ix" dd2b
-d "dec ixh" dd25
-d "dec ixl" dd2d
+ad "dec ixh" dd25
+ad "dec ixl" dd2d
 ad "dec iy" fd2b
-d "dec iyh" fd25
-d "dec iyl" fd2d
+ad "dec iyh" fd25
+ad "dec iyl" fd2d
 ad "dec l" 2d
 ad "dec sp" 3b
 d "di" f3
@@ -203,7 +203,7 @@ d "halt" 76
 d "im 0" ed46
 d "im 1" ed56
 d "im 2" ed5e
-d "in [c]" ed70
+ad "in [c]" ed70
 ad "in a, [0x00]" db00
 ad "in a, [c]" ed78
 ad "in b, [c]" ed40
@@ -225,11 +225,11 @@ d "inc e" 1c
 d "inc h" 24
 d "inc hl" 23
 d "inc ix" dd23
-d "inc ixh" dd24
-d "inc ixl" dd2c
+ad "inc ixh" dd24
+ad "inc ixl" dd2c
 d "inc iy" fd23
-d "inc iyh" fd24
-d "inc iyl" fd2c
+ad "inc iyh" fd24
+ad "inc iyl" fd2c
 d "inc l" 2c
 d "inc sp" 33
 d "ind" edaa
@@ -485,21 +485,21 @@ d "push ix" dde5
 d "push iy" fde5
 d "res 0, [hl]" cb86
 d "res 0, [ix+0x00]" ddcb0086
-d "res 0, [ix+0x00], a" ddcb0087
-d "res 0, [ix+0x00], b" ddcb0080
-d "res 0, [ix+0x00], c" ddcb0081
-d "res 0, [ix+0x00], d" ddcb0082
-d "res 0, [ix+0x00], e" ddcb0083
-d "res 0, [ix+0x00], h" ddcb0084
-d "res 0, [ix+0x00], l" ddcb0085
+ad "res 0, [ix+0x00], a" ddcb0087
+ad "res 0, [ix+0x00], b" ddcb0080
+ad "res 0, [ix+0x00], c" ddcb0081
+ad "res 0, [ix+0x00], d" ddcb0082
+ad "res 0, [ix+0x00], e" ddcb0083
+ad "res 0, [ix+0x00], h" ddcb0084
+ad "res 0, [ix+0x00], l" ddcb0085
 d "res 0, [iy+0x00]" fdcb0086
-d "res 0, [iy+0x00], a" fdcb0087
-d "res 0, [iy+0x00], b" fdcb0080
-d "res 0, [iy+0x00], c" fdcb0081
-d "res 0, [iy+0x00], d" fdcb0082
-d "res 0, [iy+0x00], e" fdcb0083
-d "res 0, [iy+0x00], h" fdcb0084
-d "res 0, [iy+0x00], l" fdcb0085
+ad "res 0, [iy+0x00], a" fdcb0087
+ad "res 0, [iy+0x00], b" fdcb0080
+ad "res 0, [iy+0x00], c" fdcb0081
+ad "res 0, [iy+0x00], d" fdcb0082
+ad "res 0, [iy+0x00], e" fdcb0083
+ad "res 0, [iy+0x00], h" fdcb0084
+ad "res 0, [iy+0x00], l" fdcb0085
 d "res 0, a" cb87
 d "res 0, b" cb80
 d "res 0, c" cb81
@@ -509,21 +509,21 @@ d "res 0, h" cb84
 d "res 0, l" cb85
 d "res 1, [hl]" cb8e
 d "res 1, [ix+0x00]" ddcb008e
-d "res 1, [ix+0x00], a" ddcb008f
-d "res 1, [ix+0x00], b" ddcb0088
-d "res 1, [ix+0x00], c" ddcb0089
-d "res 1, [ix+0x00], d" ddcb008a
-d "res 1, [ix+0x00], e" ddcb008b
-d "res 1, [ix+0x00], h" ddcb008c
-d "res 1, [ix+0x00], l" ddcb008d
+ad "res 1, [ix+0x00], a" ddcb008f
+ad "res 1, [ix+0x00], b" ddcb0088
+ad "res 1, [ix+0x00], c" ddcb0089
+ad "res 1, [ix+0x00], d" ddcb008a
+ad "res 1, [ix+0x00], e" ddcb008b
+ad "res 1, [ix+0x00], h" ddcb008c
+ad "res 1, [ix+0x00], l" ddcb008d
 d "res 1, [iy+0x00]" fdcb008e
-d "res 1, [iy+0x00], a" fdcb008f
-d "res 1, [iy+0x00], b" fdcb0088
-d "res 1, [iy+0x00], c" fdcb0089
-d "res 1, [iy+0x00], d" fdcb008a
-d "res 1, [iy+0x00], e" fdcb008b
-d "res 1, [iy+0x00], h" fdcb008c
-d "res 1, [iy+0x00], l" fdcb008d
+ad "res 1, [iy+0x00], a" fdcb008f
+ad "res 1, [iy+0x00], b" fdcb0088
+ad "res 1, [iy+0x00], c" fdcb0089
+ad "res 1, [iy+0x00], d" fdcb008a
+ad "res 1, [iy+0x00], e" fdcb008b
+ad "res 1, [iy+0x00], h" fdcb008c
+ad "res 1, [iy+0x00], l" fdcb008d
 d "res 1, a" cb8f
 d "res 1, b" cb88
 d "res 1, c" cb89
@@ -533,21 +533,21 @@ d "res 1, h" cb8c
 d "res 1, l" cb8d
 d "res 2, [hl]" cb96
 d "res 2, [ix+0x00]" ddcb0096
-d "res 2, [ix+0x00], a" ddcb0097
-d "res 2, [ix+0x00], b" ddcb0090
-d "res 2, [ix+0x00], c" ddcb0091
-d "res 2, [ix+0x00], d" ddcb0092
-d "res 2, [ix+0x00], e" ddcb0093
-d "res 2, [ix+0x00], h" ddcb0094
-d "res 2, [ix+0x00], l" ddcb0095
+ad "res 2, [ix+0x00], a" ddcb0097
+ad "res 2, [ix+0x00], b" ddcb0090
+ad "res 2, [ix+0x00], c" ddcb0091
+ad "res 2, [ix+0x00], d" ddcb0092
+ad "res 2, [ix+0x00], e" ddcb0093
+ad "res 2, [ix+0x00], h" ddcb0094
+ad "res 2, [ix+0x00], l" ddcb0095
 d "res 2, [iy+0x00]" fdcb0096
-d "res 2, [iy+0x00], a" fdcb0097
-d "res 2, [iy+0x00], b" fdcb0090
-d "res 2, [iy+0x00], c" fdcb0091
-d "res 2, [iy+0x00], d" fdcb0092
-d "res 2, [iy+0x00], e" fdcb0093
-d "res 2, [iy+0x00], h" fdcb0094
-d "res 2, [iy+0x00], l" fdcb0095
+ad "res 2, [iy+0x00], a" fdcb0097
+ad "res 2, [iy+0x00], b" fdcb0090
+ad "res 2, [iy+0x00], c" fdcb0091
+ad "res 2, [iy+0x00], d" fdcb0092
+ad "res 2, [iy+0x00], e" fdcb0093
+ad "res 2, [iy+0x00], h" fdcb0094
+ad "res 2, [iy+0x00], l" fdcb0095
 d "res 2, a" cb97
 d "res 2, b" cb90
 d "res 2, c" cb91
@@ -557,21 +557,21 @@ d "res 2, h" cb94
 d "res 2, l" cb95
 d "res 3, [hl]" cb9e
 d "res 3, [ix+0x00]" ddcb009e
-d "res 3, [ix+0x00], a" ddcb009f
-d "res 3, [ix+0x00], b" ddcb0098
-d "res 3, [ix+0x00], c" ddcb0099
-d "res 3, [ix+0x00], d" ddcb009a
-d "res 3, [ix+0x00], e" ddcb009b
-d "res 3, [ix+0x00], h" ddcb009c
-d "res 3, [ix+0x00], l" ddcb009d
+ad "res 3, [ix+0x00], a" ddcb009f
+ad "res 3, [ix+0x00], b" ddcb0098
+ad "res 3, [ix+0x00], c" ddcb0099
+ad "res 3, [ix+0x00], d" ddcb009a
+ad "res 3, [ix+0x00], e" ddcb009b
+ad "res 3, [ix+0x00], h" ddcb009c
+ad "res 3, [ix+0x00], l" ddcb009d
 d "res 3, [iy+0x00]" fdcb009e
-d "res 3, [iy+0x00], a" fdcb009f
-d "res 3, [iy+0x00], b" fdcb0098
-d "res 3, [iy+0x00], c" fdcb0099
-d "res 3, [iy+0x00], d" fdcb009a
-d "res 3, [iy+0x00], e" fdcb009b
-d "res 3, [iy+0x00], h" fdcb009c
-d "res 3, [iy+0x00], l" fdcb009d
+ad "res 3, [iy+0x00], a" fdcb009f
+ad "res 3, [iy+0x00], b" fdcb0098
+ad "res 3, [iy+0x00], c" fdcb0099
+ad "res 3, [iy+0x00], d" fdcb009a
+ad "res 3, [iy+0x00], e" fdcb009b
+ad "res 3, [iy+0x00], h" fdcb009c
+ad "res 3, [iy+0x00], l" fdcb009d
 d "res 3, a" cb9f
 d "res 3, b" cb98
 d "res 3, c" cb99
@@ -581,21 +581,21 @@ d "res 3, h" cb9c
 d "res 3, l" cb9d
 d "res 4, [hl]" cba6
 d "res 4, [ix+0x00]" ddcb00a6
-d "res 4, [ix+0x00], a" ddcb00a7
-d "res 4, [ix+0x00], b" ddcb00a0
-d "res 4, [ix+0x00], c" ddcb00a1
-d "res 4, [ix+0x00], d" ddcb00a2
-d "res 4, [ix+0x00], e" ddcb00a3
-d "res 4, [ix+0x00], h" ddcb00a4
-d "res 4, [ix+0x00], l" ddcb00a5
+ad "res 4, [ix+0x00], a" ddcb00a7
+ad "res 4, [ix+0x00], b" ddcb00a0
+ad "res 4, [ix+0x00], c" ddcb00a1
+ad "res 4, [ix+0x00], d" ddcb00a2
+ad "res 4, [ix+0x00], e" ddcb00a3
+ad "res 4, [ix+0x00], h" ddcb00a4
+ad "res 4, [ix+0x00], l" ddcb00a5
 d "res 4, [iy+0x00]" fdcb00a6
-d "res 4, [iy+0x00], a" fdcb00a7
-d "res 4, [iy+0x00], b" fdcb00a0
-d "res 4, [iy+0x00], c" fdcb00a1
-d "res 4, [iy+0x00], d" fdcb00a2
-d "res 4, [iy+0x00], e" fdcb00a3
-d "res 4, [iy+0x00], h" fdcb00a4
-d "res 4, [iy+0x00], l" fdcb00a5
+ad "res 4, [iy+0x00], a" fdcb00a7
+ad "res 4, [iy+0x00], b" fdcb00a0
+ad "res 4, [iy+0x00], c" fdcb00a1
+ad "res 4, [iy+0x00], d" fdcb00a2
+ad "res 4, [iy+0x00], e" fdcb00a3
+ad "res 4, [iy+0x00], h" fdcb00a4
+ad "res 4, [iy+0x00], l" fdcb00a5
 d "res 4, a" cba7
 d "res 4, b" cba0
 d "res 4, c" cba1
@@ -605,21 +605,21 @@ d "res 4, h" cba4
 d "res 4, l" cba5
 d "res 5, [hl]" cbae
 d "res 5, [ix+0x00]" ddcb00ae
-d "res 5, [ix+0x00], a" ddcb00af
-d "res 5, [ix+0x00], b" ddcb00a8
-d "res 5, [ix+0x00], c" ddcb00a9
-d "res 5, [ix+0x00], d" ddcb00aa
-d "res 5, [ix+0x00], e" ddcb00ab
-d "res 5, [ix+0x00], h" ddcb00ac
-d "res 5, [ix+0x00], l" ddcb00ad
+ad "res 5, [ix+0x00], a" ddcb00af
+ad "res 5, [ix+0x00], b" ddcb00a8
+ad "res 5, [ix+0x00], c" ddcb00a9
+ad "res 5, [ix+0x00], d" ddcb00aa
+ad "res 5, [ix+0x00], e" ddcb00ab
+ad "res 5, [ix+0x00], h" ddcb00ac
+ad "res 5, [ix+0x00], l" ddcb00ad
 d "res 5, [iy+0x00]" fdcb00ae
-d "res 5, [iy+0x00], a" fdcb00af
-d "res 5, [iy+0x00], b" fdcb00a8
-d "res 5, [iy+0x00], c" fdcb00a9
-d "res 5, [iy+0x00], d" fdcb00aa
-d "res 5, [iy+0x00], e" fdcb00ab
-d "res 5, [iy+0x00], h" fdcb00ac
-d "res 5, [iy+0x00], l" fdcb00ad
+ad "res 5, [iy+0x00], a" fdcb00af
+ad "res 5, [iy+0x00], b" fdcb00a8
+ad "res 5, [iy+0x00], c" fdcb00a9
+ad "res 5, [iy+0x00], d" fdcb00aa
+ad "res 5, [iy+0x00], e" fdcb00ab
+ad "res 5, [iy+0x00], h" fdcb00ac
+ad "res 5, [iy+0x00], l" fdcb00ad
 d "res 5, a" cbaf
 d "res 5, b" cba8
 d "res 5, c" cba9
@@ -629,21 +629,21 @@ d "res 5, h" cbac
 d "res 5, l" cbad
 d "res 6, [hl]" cbb6
 d "res 6, [ix+0x00]" ddcb00b6
-d "res 6, [ix+0x00], a" ddcb00b7
-d "res 6, [ix+0x00], b" ddcb00b0
-d "res 6, [ix+0x00], c" ddcb00b1
-d "res 6, [ix+0x00], d" ddcb00b2
-d "res 6, [ix+0x00], e" ddcb00b3
-d "res 6, [ix+0x00], h" ddcb00b4
-d "res 6, [ix+0x00], l" ddcb00b5
+ad "res 6, [ix+0x00], a" ddcb00b7
+ad "res 6, [ix+0x00], b" ddcb00b0
+ad "res 6, [ix+0x00], c" ddcb00b1
+ad "res 6, [ix+0x00], d" ddcb00b2
+ad "res 6, [ix+0x00], e" ddcb00b3
+ad "res 6, [ix+0x00], h" ddcb00b4
+ad "res 6, [ix+0x00], l" ddcb00b5
 d "res 6, [iy+0x00]" fdcb00b6
-d "res 6, [iy+0x00], a" fdcb00b7
-d "res 6, [iy+0x00], b" fdcb00b0
-d "res 6, [iy+0x00], c" fdcb00b1
-d "res 6, [iy+0x00], d" fdcb00b2
-d "res 6, [iy+0x00], e" fdcb00b3
-d "res 6, [iy+0x00], h" fdcb00b4
-d "res 6, [iy+0x00], l" fdcb00b5
+ad "res 6, [iy+0x00], a" fdcb00b7
+ad "res 6, [iy+0x00], b" fdcb00b0
+ad "res 6, [iy+0x00], c" fdcb00b1
+ad "res 6, [iy+0x00], d" fdcb00b2
+ad "res 6, [iy+0x00], e" fdcb00b3
+ad "res 6, [iy+0x00], h" fdcb00b4
+ad "res 6, [iy+0x00], l" fdcb00b5
 d "res 6, a" cbb7
 d "res 6, b" cbb0
 d "res 6, c" cbb1
@@ -653,21 +653,21 @@ d "res 6, h" cbb4
 d "res 6, l" cbb5
 d "res 7, [hl]" cbbe
 d "res 7, [ix+0x00]" ddcb00be
-d "res 7, [ix+0x00], a" ddcb00bf
-d "res 7, [ix+0x00], b" ddcb00b8
-d "res 7, [ix+0x00], c" ddcb00b9
-d "res 7, [ix+0x00], d" ddcb00ba
-d "res 7, [ix+0x00], e" ddcb00bb
-d "res 7, [ix+0x00], h" ddcb00bc
-d "res 7, [ix+0x00], l" ddcb00bd
+ad "res 7, [ix+0x00], a" ddcb00bf
+ad "res 7, [ix+0x00], b" ddcb00b8
+ad "res 7, [ix+0x00], c" ddcb00b9
+ad "res 7, [ix+0x00], d" ddcb00ba
+ad "res 7, [ix+0x00], e" ddcb00bb
+ad "res 7, [ix+0x00], h" ddcb00bc
+ad "res 7, [ix+0x00], l" ddcb00bd
 d "res 7, [iy+0x00]" fdcb00be
-d "res 7, [iy+0x00], a" fdcb00bf
-d "res 7, [iy+0x00], b" fdcb00b8
-d "res 7, [iy+0x00], c" fdcb00b9
-d "res 7, [iy+0x00], d" fdcb00ba
-d "res 7, [iy+0x00], e" fdcb00bb
-d "res 7, [iy+0x00], h" fdcb00bc
-d "res 7, [iy+0x00], l" fdcb00bd
+ad "res 7, [iy+0x00], a" fdcb00bf
+ad "res 7, [iy+0x00], b" fdcb00b8
+ad "res 7, [iy+0x00], c" fdcb00b9
+ad "res 7, [iy+0x00], d" fdcb00ba
+ad "res 7, [iy+0x00], e" fdcb00bb
+ad "res 7, [iy+0x00], h" fdcb00bc
+ad "res 7, [iy+0x00], l" fdcb00bd
 d "res 7, a" cbbf
 d "res 7, b" cbb8
 d "res 7, c" cbb9
@@ -688,104 +688,104 @@ d "reti" ed4d
 d "retn" ed45
 d "rl [hl]" cb16
 d "rl [ix+0x00]" ddcb0016
-d "rl [ix+0x00], a" ddcb0017
-d "rl [ix+0x00], b" ddcb0010
-d "rl [ix+0x00], c" ddcb0011
-d "rl [ix+0x00], d" ddcb0012
-d "rl [ix+0x00], e" ddcb0013
-d "rl [ix+0x00], h" ddcb0014
-d "rl [ix+0x00], l" ddcb0015
+ad "rl [ix+0x00], a" ddcb0017
+ad "rl [ix+0x00], b" ddcb0010
+ad "rl [ix+0x00], c" ddcb0011
+ad "rl [ix+0x00], d" ddcb0012
+ad "rl [ix+0x00], e" ddcb0013
+ad "rl [ix+0x00], h" ddcb0014
+ad "rl [ix+0x00], l" ddcb0015
 d "rl [iy+0x00]" fdcb0016
 d "rl a" cb17
-d "rl a, [iy+0x00]" fdcb0017
+ad "rl a, [iy+0x00]" fdcb0017
 d "rl b" cb10
-d "rl b, [iy+0x00]" fdcb0010
+ad "rl b, [iy+0x00]" fdcb0010
 d "rl c" cb11
-d "rl c, [iy+0x00]" fdcb0011
+ad "rl c, [iy+0x00]" fdcb0011
 d "rl d" cb12
-d "rl d, [iy+0x00]" fdcb0012
+ad "rl d, [iy+0x00]" fdcb0012
 d "rl e" cb13
-d "rl e, [iy+0x00]" fdcb0013
+ad "rl e, [iy+0x00]" fdcb0013
 d "rl h" cb14
-d "rl h, [iy+0x00]" fdcb0014
+ad "rl h, [iy+0x00]" fdcb0014
 d "rl l" cb15
-d "rl l, [iy+0x00]" fdcb0015
+ad "rl l, [iy+0x00]" fdcb0015
 d "rla" 17
 d "rlc [hl]" cb06
 d "rlc [ix+0x00]" ddcb0006
-d "rlc [ix+0x00], a" ddcb0007
-d "rlc [ix+0x00], b" ddcb0000
-d "rlc [ix+0x00], c" ddcb0001
-d "rlc [ix+0x00], d" ddcb0002
-d "rlc [ix+0x00], e" ddcb0003
-d "rlc [ix+0x00], h" ddcb0004
-d "rlc [ix+0x00], l" ddcb0005
+ad "rlc [ix+0x00], a" ddcb0007
+ad "rlc [ix+0x00], b" ddcb0000
+ad "rlc [ix+0x00], c" ddcb0001
+ad "rlc [ix+0x00], d" ddcb0002
+ad "rlc [ix+0x00], e" ddcb0003
+ad "rlc [ix+0x00], h" ddcb0004
+ad "rlc [ix+0x00], l" ddcb0005
 d "rlc [iy+0x00]" fdcb0006
 d "rlc a" cb07
-d "rlc a, [iy+0x00]" fdcb0007
+ad "rlc a, [iy+0x00]" fdcb0007
 d "rlc b" cb00
-d "rlc b, [iy+0x00]" fdcb0000
+ad "rlc b, [iy+0x00]" fdcb0000
 d "rlc c" cb01
-d "rlc c, [iy+0x00]" fdcb0001
+ad "rlc c, [iy+0x00]" fdcb0001
 d "rlc d" cb02
-d "rlc d, [iy+0x00]" fdcb0002
+ad "rlc d, [iy+0x00]" fdcb0002
 d "rlc e" cb03
-d "rlc e, [iy+0x00]" fdcb0003
+ad "rlc e, [iy+0x00]" fdcb0003
 d "rlc h" cb04
-d "rlc h, [iy+0x00]" fdcb0004
+ad "rlc h, [iy+0x00]" fdcb0004
 d "rlc l" cb05
-d "rlc l, [iy+0x00]" fdcb0005
+ad "rlc l, [iy+0x00]" fdcb0005
 d "rlca" 07
 d "rld" ed6f
 d "rr [hl]" cb1e
 d "rr [ix+0x00]" ddcb001e
-d "rr [ix+0x00], a" ddcb001f
-d "rr [ix+0x00], b" ddcb0018
-d "rr [ix+0x00], c" ddcb0019
-d "rr [ix+0x00], d" ddcb001a
-d "rr [ix+0x00], e" ddcb001b
-d "rr [ix+0x00], h" ddcb001c
-d "rr [ix+0x00], l" ddcb001d
+ad "rr [ix+0x00], a" ddcb001f
+ad "rr [ix+0x00], b" ddcb0018
+ad "rr [ix+0x00], c" ddcb0019
+ad "rr [ix+0x00], d" ddcb001a
+ad "rr [ix+0x00], e" ddcb001b
+ad "rr [ix+0x00], h" ddcb001c
+ad "rr [ix+0x00], l" ddcb001d
 d "rr [iy+0x00]" fdcb001e
 d "rr a" cb1f
-d "rr a, [iy+0x00]" fdcb001f
+ad "rr a, [iy+0x00]" fdcb001f
 d "rr b" cb18
-d "rr b, [iy+0x00]" fdcb0018
+ad "rr b, [iy+0x00]" fdcb0018
 d "rr c" cb19
-d "rr c, [iy+0x00]" fdcb0019
+ad "rr c, [iy+0x00]" fdcb0019
 d "rr d" cb1a
-d "rr d, [iy+0x00]" fdcb001a
+ad "rr d, [iy+0x00]" fdcb001a
 d "rr e" cb1b
-d "rr e, [iy+0x00]" fdcb001b
+ad "rr e, [iy+0x00]" fdcb001b
 d "rr h" cb1c
-d "rr h, [iy+0x00]" fdcb001c
+ad "rr h, [iy+0x00]" fdcb001c
 d "rr l" cb1d
-d "rr l, [iy+0x00]" fdcb001d
+ad "rr l, [iy+0x00]" fdcb001d
 d "rra" 1f
 d "rrc [hl]" cb0e
 d "rrc [ix+0x00]" ddcb000e
-d "rrc [ix+0x00], a" ddcb000f
-d "rrc [ix+0x00], b" ddcb0008
-d "rrc [ix+0x00], c" ddcb0009
-d "rrc [ix+0x00], d" ddcb000a
-d "rrc [ix+0x00], e" ddcb000b
-d "rrc [ix+0x00], h" ddcb000c
-d "rrc [ix+0x00], l" ddcb000d
+ad "rrc [ix+0x00], a" ddcb000f
+ad "rrc [ix+0x00], b" ddcb0008
+ad "rrc [ix+0x00], c" ddcb0009
+ad "rrc [ix+0x00], d" ddcb000a
+ad "rrc [ix+0x00], e" ddcb000b
+ad "rrc [ix+0x00], h" ddcb000c
+ad "rrc [ix+0x00], l" ddcb000d
 d "rrc [iy+0x00]" fdcb000e
 d "rrc a" cb0f
-d "rrc a, [iy+0x00]" fdcb000f
+ad "rrc a, [iy+0x00]" fdcb000f
 d "rrc b" cb08
-d "rrc b, [iy+0x00]" fdcb0008
+ad "rrc b, [iy+0x00]" fdcb0008
 d "rrc c" cb09
-d "rrc c, [iy+0x00]" fdcb0009
+ad "rrc c, [iy+0x00]" fdcb0009
 d "rrc d" cb0a
-d "rrc d, [iy+0x00]" fdcb000a
+ad "rrc d, [iy+0x00]" fdcb000a
 d "rrc e" cb0b
-d "rrc e, [iy+0x00]" fdcb000b
+ad "rrc e, [iy+0x00]" fdcb000b
 d "rrc h" cb0c
-d "rrc h, [iy+0x00]" fdcb000c
+ad "rrc h, [iy+0x00]" fdcb000c
 d "rrc l" cb0d
-d "rrc l, [iy+0x00]" fdcb000d
+ad "rrc l, [iy+0x00]" fdcb000d
 d "rrca" 0f
 d "rrd" ed67
 ad "rst 0x00" c7
@@ -818,21 +818,21 @@ d "sbc hl, sp" ed72
 d "scf" 37
 d "set 0, [hl]" cbc6
 d "set 0, [ix+0x00]" ddcb00c6
-d "set 0, [ix+0x00], a" ddcb00c7
-d "set 0, [ix+0x00], b" ddcb00c0
-d "set 0, [ix+0x00], c" ddcb00c1
-d "set 0, [ix+0x00], d" ddcb00c2
-d "set 0, [ix+0x00], e" ddcb00c3
-d "set 0, [ix+0x00], h" ddcb00c4
-d "set 0, [ix+0x00], l" ddcb00c5
+ad "set 0, [ix+0x00], a" ddcb00c7
+ad "set 0, [ix+0x00], b" ddcb00c0
+ad "set 0, [ix+0x00], c" ddcb00c1
+ad "set 0, [ix+0x00], d" ddcb00c2
+ad "set 0, [ix+0x00], e" ddcb00c3
+ad "set 0, [ix+0x00], h" ddcb00c4
+ad "set 0, [ix+0x00], l" ddcb00c5
 d "set 0, [iy+0x00]" fdcb00c6
-d "set 0, [iy+0x00], a" fdcb00c7
-d "set 0, [iy+0x00], b" fdcb00c0
-d "set 0, [iy+0x00], c" fdcb00c1
-d "set 0, [iy+0x00], d" fdcb00c2
-d "set 0, [iy+0x00], e" fdcb00c3
-d "set 0, [iy+0x00], h" fdcb00c4
-d "set 0, [iy+0x00], l" fdcb00c5
+ad "set 0, [iy+0x00], a" fdcb00c7
+ad "set 0, [iy+0x00], b" fdcb00c0
+ad "set 0, [iy+0x00], c" fdcb00c1
+ad "set 0, [iy+0x00], d" fdcb00c2
+ad "set 0, [iy+0x00], e" fdcb00c3
+ad "set 0, [iy+0x00], h" fdcb00c4
+ad "set 0, [iy+0x00], l" fdcb00c5
 d "set 0, a" cbc7
 d "set 0, b" cbc0
 d "set 0, c" cbc1
@@ -842,21 +842,21 @@ d "set 0, h" cbc4
 d "set 0, l" cbc5
 d "set 1, [hl]" cbce
 d "set 1, [ix+0x00]" ddcb00ce
-d "set 1, [ix+0x00], a" ddcb00cf
-d "set 1, [ix+0x00], b" ddcb00c8
-d "set 1, [ix+0x00], c" ddcb00c9
-d "set 1, [ix+0x00], d" ddcb00ca
-d "set 1, [ix+0x00], e" ddcb00cb
-d "set 1, [ix+0x00], h" ddcb00cc
-d "set 1, [ix+0x00], l" ddcb00cd
+ad "set 1, [ix+0x00], a" ddcb00cf
+ad "set 1, [ix+0x00], b" ddcb00c8
+ad "set 1, [ix+0x00], c" ddcb00c9
+ad "set 1, [ix+0x00], d" ddcb00ca
+ad "set 1, [ix+0x00], e" ddcb00cb
+ad "set 1, [ix+0x00], h" ddcb00cc
+ad "set 1, [ix+0x00], l" ddcb00cd
 d "set 1, [iy+0x00]" fdcb00ce
-d "set 1, [iy+0x00], a" fdcb00cf
-d "set 1, [iy+0x00], b" fdcb00c8
-d "set 1, [iy+0x00], c" fdcb00c9
-d "set 1, [iy+0x00], d" fdcb00ca
-d "set 1, [iy+0x00], e" fdcb00cb
-d "set 1, [iy+0x00], h" fdcb00cc
-d "set 1, [iy+0x00], l" fdcb00cd
+ad "set 1, [iy+0x00], a" fdcb00cf
+ad "set 1, [iy+0x00], b" fdcb00c8
+ad "set 1, [iy+0x00], c" fdcb00c9
+ad "set 1, [iy+0x00], d" fdcb00ca
+ad "set 1, [iy+0x00], e" fdcb00cb
+ad "set 1, [iy+0x00], h" fdcb00cc
+ad "set 1, [iy+0x00], l" fdcb00cd
 d "set 1, a" cbcf
 d "set 1, b" cbc8
 d "set 1, c" cbc9
@@ -866,21 +866,21 @@ d "set 1, h" cbcc
 d "set 1, l" cbcd
 d "set 2, [hl]" cbd6
 d "set 2, [ix+0x00]" ddcb00d6
-d "set 2, [ix+0x00], a" ddcb00d7
-d "set 2, [ix+0x00], b" ddcb00d0
-d "set 2, [ix+0x00], c" ddcb00d1
-d "set 2, [ix+0x00], d" ddcb00d2
-d "set 2, [ix+0x00], e" ddcb00d3
-d "set 2, [ix+0x00], h" ddcb00d4
-d "set 2, [ix+0x00], l" ddcb00d5
+ad "set 2, [ix+0x00], a" ddcb00d7
+ad "set 2, [ix+0x00], b" ddcb00d0
+ad "set 2, [ix+0x00], c" ddcb00d1
+ad "set 2, [ix+0x00], d" ddcb00d2
+ad "set 2, [ix+0x00], e" ddcb00d3
+ad "set 2, [ix+0x00], h" ddcb00d4
+ad "set 2, [ix+0x00], l" ddcb00d5
 d "set 2, [iy+0x00]" fdcb00d6
-d "set 2, [iy+0x00], a" fdcb00d7
-d "set 2, [iy+0x00], b" fdcb00d0
-d "set 2, [iy+0x00], c" fdcb00d1
-d "set 2, [iy+0x00], d" fdcb00d2
-d "set 2, [iy+0x00], e" fdcb00d3
-d "set 2, [iy+0x00], h" fdcb00d4
-d "set 2, [iy+0x00], l" fdcb00d5
+ad "set 2, [iy+0x00], a" fdcb00d7
+ad "set 2, [iy+0x00], b" fdcb00d0
+ad "set 2, [iy+0x00], c" fdcb00d1
+ad "set 2, [iy+0x00], d" fdcb00d2
+ad "set 2, [iy+0x00], e" fdcb00d3
+ad "set 2, [iy+0x00], h" fdcb00d4
+ad "set 2, [iy+0x00], l" fdcb00d5
 d "set 2, a" cbd7
 d "set 2, b" cbd0
 d "set 2, c" cbd1
@@ -890,21 +890,21 @@ d "set 2, h" cbd4
 d "set 2, l" cbd5
 d "set 3, [hl]" cbde
 d "set 3, [ix+0x00]" ddcb00de
-d "set 3, [ix+0x00], a" ddcb00df
-d "set 3, [ix+0x00], b" ddcb00d8
-d "set 3, [ix+0x00], c" ddcb00d9
-d "set 3, [ix+0x00], d" ddcb00da
-d "set 3, [ix+0x00], e" ddcb00db
-d "set 3, [ix+0x00], h" ddcb00dc
-d "set 3, [ix+0x00], l" ddcb00dd
+ad "set 3, [ix+0x00], a" ddcb00df
+ad "set 3, [ix+0x00], b" ddcb00d8
+ad "set 3, [ix+0x00], c" ddcb00d9
+ad "set 3, [ix+0x00], d" ddcb00da
+ad "set 3, [ix+0x00], e" ddcb00db
+ad "set 3, [ix+0x00], h" ddcb00dc
+ad "set 3, [ix+0x00], l" ddcb00dd
 d "set 3, [iy+0x00]" fdcb00de
-d "set 3, [iy+0x00], a" fdcb00df
-d "set 3, [iy+0x00], b" fdcb00d8
-d "set 3, [iy+0x00], c" fdcb00d9
-d "set 3, [iy+0x00], d" fdcb00da
-d "set 3, [iy+0x00], e" fdcb00db
-d "set 3, [iy+0x00], h" fdcb00dc
-d "set 3, [iy+0x00], l" fdcb00dd
+ad "set 3, [iy+0x00], a" fdcb00df
+ad "set 3, [iy+0x00], b" fdcb00d8
+ad "set 3, [iy+0x00], c" fdcb00d9
+ad "set 3, [iy+0x00], d" fdcb00da
+ad "set 3, [iy+0x00], e" fdcb00db
+ad "set 3, [iy+0x00], h" fdcb00dc
+ad "set 3, [iy+0x00], l" fdcb00dd
 d "set 3, a" cbdf
 d "set 3, b" cbd8
 d "set 3, c" cbd9
@@ -914,21 +914,21 @@ d "set 3, h" cbdc
 d "set 3, l" cbdd
 d "set 4, [hl]" cbe6
 d "set 4, [ix+0x00]" ddcb00e6
-d "set 4, [ix+0x00], a" ddcb00e7
-d "set 4, [ix+0x00], b" ddcb00e0
-d "set 4, [ix+0x00], c" ddcb00e1
-d "set 4, [ix+0x00], d" ddcb00e2
-d "set 4, [ix+0x00], e" ddcb00e3
-d "set 4, [ix+0x00], h" ddcb00e4
-d "set 4, [ix+0x00], l" ddcb00e5
+ad "set 4, [ix+0x00], a" ddcb00e7
+ad "set 4, [ix+0x00], b" ddcb00e0
+ad "set 4, [ix+0x00], c" ddcb00e1
+ad "set 4, [ix+0x00], d" ddcb00e2
+ad "set 4, [ix+0x00], e" ddcb00e3
+ad "set 4, [ix+0x00], h" ddcb00e4
+ad "set 4, [ix+0x00], l" ddcb00e5
 d "set 4, [iy+0x00]" fdcb00e6
-d "set 4, [iy+0x00], a" fdcb00e7
-d "set 4, [iy+0x00], b" fdcb00e0
-d "set 4, [iy+0x00], c" fdcb00e1
-d "set 4, [iy+0x00], d" fdcb00e2
-d "set 4, [iy+0x00], e" fdcb00e3
-d "set 4, [iy+0x00], h" fdcb00e4
-d "set 4, [iy+0x00], l" fdcb00e5
+ad "set 4, [iy+0x00], a" fdcb00e7
+ad "set 4, [iy+0x00], b" fdcb00e0
+ad "set 4, [iy+0x00], c" fdcb00e1
+ad "set 4, [iy+0x00], d" fdcb00e2
+ad "set 4, [iy+0x00], e" fdcb00e3
+ad "set 4, [iy+0x00], h" fdcb00e4
+ad "set 4, [iy+0x00], l" fdcb00e5
 d "set 4, a" cbe7
 d "set 4, b" cbe0
 d "set 4, c" cbe1
@@ -938,21 +938,21 @@ d "set 4, h" cbe4
 d "set 4, l" cbe5
 d "set 5, [hl]" cbee
 d "set 5, [ix+0x00]" ddcb00ee
-d "set 5, [ix+0x00], a" ddcb00ef
-d "set 5, [ix+0x00], b" ddcb00e8
-d "set 5, [ix+0x00], c" ddcb00e9
-d "set 5, [ix+0x00], d" ddcb00ea
-d "set 5, [ix+0x00], e" ddcb00eb
-d "set 5, [ix+0x00], h" ddcb00ec
-d "set 5, [ix+0x00], l" ddcb00ed
+ad "set 5, [ix+0x00], a" ddcb00ef
+ad "set 5, [ix+0x00], b" ddcb00e8
+ad "set 5, [ix+0x00], c" ddcb00e9
+ad "set 5, [ix+0x00], d" ddcb00ea
+ad "set 5, [ix+0x00], e" ddcb00eb
+ad "set 5, [ix+0x00], h" ddcb00ec
+ad "set 5, [ix+0x00], l" ddcb00ed
 d "set 5, [iy+0x00]" fdcb00ee
-d "set 5, [iy+0x00], a" fdcb00ef
-d "set 5, [iy+0x00], b" fdcb00e8
-d "set 5, [iy+0x00], c" fdcb00e9
-d "set 5, [iy+0x00], d" fdcb00ea
-d "set 5, [iy+0x00], e" fdcb00eb
-d "set 5, [iy+0x00], h" fdcb00ec
-d "set 5, [iy+0x00], l" fdcb00ed
+ad "set 5, [iy+0x00], a" fdcb00ef
+ad "set 5, [iy+0x00], b" fdcb00e8
+ad "set 5, [iy+0x00], c" fdcb00e9
+ad "set 5, [iy+0x00], d" fdcb00ea
+ad "set 5, [iy+0x00], e" fdcb00eb
+ad "set 5, [iy+0x00], h" fdcb00ec
+ad "set 5, [iy+0x00], l" fdcb00ed
 d "set 5, a" cbef
 d "set 5, b" cbe8
 d "set 5, c" cbe9
@@ -962,21 +962,21 @@ d "set 5, h" cbec
 d "set 5, l" cbed
 d "set 6, [hl]" cbf6
 d "set 6, [ix+0x00]" ddcb00f6
-d "set 6, [ix+0x00], a" ddcb00f7
-d "set 6, [ix+0x00], b" ddcb00f0
-d "set 6, [ix+0x00], c" ddcb00f1
-d "set 6, [ix+0x00], d" ddcb00f2
-d "set 6, [ix+0x00], e" ddcb00f3
-d "set 6, [ix+0x00], h" ddcb00f4
-d "set 6, [ix+0x00], l" ddcb00f5
+ad "set 6, [ix+0x00], a" ddcb00f7
+ad "set 6, [ix+0x00], b" ddcb00f0
+ad "set 6, [ix+0x00], c" ddcb00f1
+ad "set 6, [ix+0x00], d" ddcb00f2
+ad "set 6, [ix+0x00], e" ddcb00f3
+ad "set 6, [ix+0x00], h" ddcb00f4
+ad "set 6, [ix+0x00], l" ddcb00f5
 d "set 6, [iy+0x00]" fdcb00f6
-d "set 6, [iy+0x00], a" fdcb00f7
-d "set 6, [iy+0x00], b" fdcb00f0
-d "set 6, [iy+0x00], c" fdcb00f1
-d "set 6, [iy+0x00], d" fdcb00f2
-d "set 6, [iy+0x00], e" fdcb00f3
-d "set 6, [iy+0x00], h" fdcb00f4
-d "set 6, [iy+0x00], l" fdcb00f5
+ad "set 6, [iy+0x00], a" fdcb00f7
+ad "set 6, [iy+0x00], b" fdcb00f0
+ad "set 6, [iy+0x00], c" fdcb00f1
+ad "set 6, [iy+0x00], d" fdcb00f2
+ad "set 6, [iy+0x00], e" fdcb00f3
+ad "set 6, [iy+0x00], h" fdcb00f4
+ad "set 6, [iy+0x00], l" fdcb00f5
 d "set 6, a" cbf7
 d "set 6, b" cbf0
 d "set 6, c" cbf1
@@ -986,21 +986,21 @@ d "set 6, h" cbf4
 d "set 6, l" cbf5
 d "set 7, [hl]" cbfe
 d "set 7, [ix+0x00]" ddcb00fe
-d "set 7, [ix+0x00], a" ddcb00ff
-d "set 7, [ix+0x00], b" ddcb00f8
-d "set 7, [ix+0x00], c" ddcb00f9
-d "set 7, [ix+0x00], d" ddcb00fa
-d "set 7, [ix+0x00], e" ddcb00fb
-d "set 7, [ix+0x00], h" ddcb00fc
-d "set 7, [ix+0x00], l" ddcb00fd
+ad "set 7, [ix+0x00], a" ddcb00ff
+ad "set 7, [ix+0x00], b" ddcb00f8
+ad "set 7, [ix+0x00], c" ddcb00f9
+ad "set 7, [ix+0x00], d" ddcb00fa
+ad "set 7, [ix+0x00], e" ddcb00fb
+ad "set 7, [ix+0x00], h" ddcb00fc
+ad "set 7, [ix+0x00], l" ddcb00fd
 d "set 7, [iy+0x00]" fdcb00fe
-d "set 7, [iy+0x00], a" fdcb00ff
-d "set 7, [iy+0x00], b" fdcb00f8
-d "set 7, [iy+0x00], c" fdcb00f9
-d "set 7, [iy+0x00], d" fdcb00fa
-d "set 7, [iy+0x00], e" fdcb00fb
-d "set 7, [iy+0x00], h" fdcb00fc
-d "set 7, [iy+0x00], l" fdcb00fd
+ad "set 7, [iy+0x00], a" fdcb00ff
+ad "set 7, [iy+0x00], b" fdcb00f8
+ad "set 7, [iy+0x00], c" fdcb00f9
+ad "set 7, [iy+0x00], d" fdcb00fa
+ad "set 7, [iy+0x00], e" fdcb00fb
+ad "set 7, [iy+0x00], h" fdcb00fc
+ad "set 7, [iy+0x00], l" fdcb00fd
 d "set 7, a" cbff
 d "set 7, b" cbf8
 d "set 7, c" cbf9
@@ -1010,100 +1010,100 @@ d "set 7, h" cbfc
 d "set 7, l" cbfd
 d "sla [hl]" cb26
 d "sla [ix+0x00]" ddcb0026
-d "sla [ix+0x00], a" ddcb0027
-d "sla [ix+0x00], b" ddcb0020
-d "sla [ix+0x00], c" ddcb0021
-d "sla [ix+0x00], d" ddcb0022
-d "sla [ix+0x00], e" ddcb0023
-d "sla [ix+0x00], h" ddcb0024
-d "sla [ix+0x00], l" ddcb0025
+ad "sla [ix+0x00], a" ddcb0027
+ad "sla [ix+0x00], b" ddcb0020
+ad "sla [ix+0x00], c" ddcb0021
+ad "sla [ix+0x00], d" ddcb0022
+ad "sla [ix+0x00], e" ddcb0023
+ad "sla [ix+0x00], h" ddcb0024
+ad "sla [ix+0x00], l" ddcb0025
 d "sla [iy+0x00]" fdcb0026
 d "sla a" cb27
-d "sla a, [iy+0x00]" fdcb0027
+ad "sla a, [iy+0x00]" fdcb0027
 d "sla b" cb20
-d "sla b, [iy+0x00]" fdcb0020
+ad "sla b, [iy+0x00]" fdcb0020
 d "sla c" cb21
-d "sla c, [iy+0x00]" fdcb0021
+ad "sla c, [iy+0x00]" fdcb0021
 d "sla d" cb22
-d "sla d, [iy+0x00]" fdcb0022
+ad "sla d, [iy+0x00]" fdcb0022
 d "sla e" cb23
-d "sla e, [iy+0x00]" fdcb0023
+ad "sla e, [iy+0x00]" fdcb0023
 d "sla h" cb24
-d "sla h, [iy+0x00]" fdcb0024
+ad "sla h, [iy+0x00]" fdcb0024
 d "sla l" cb25
-d "sla l, [iy+0x00]" fdcb0025
+ad "sla l, [iy+0x00]" fdcb0025
 d "sll [hl]" cb36
 d "sll [ix+0x00]" ddcb0036
-d "sll [ix+0x00], a" ddcb0037
-d "sll [ix+0x00], b" ddcb0030
-d "sll [ix+0x00], c" ddcb0031
-d "sll [ix+0x00], d" ddcb0032
-d "sll [ix+0x00], e" ddcb0033
-d "sll [ix+0x00], h" ddcb0034
-d "sll [ix+0x00], l" ddcb0035
+ad "sll [ix+0x00], a" ddcb0037
+ad "sll [ix+0x00], b" ddcb0030
+ad "sll [ix+0x00], c" ddcb0031
+ad "sll [ix+0x00], d" ddcb0032
+ad "sll [ix+0x00], e" ddcb0033
+ad "sll [ix+0x00], h" ddcb0034
+ad "sll [ix+0x00], l" ddcb0035
 d "sll [iy+0x00]" fdcb0036
 d "sll a" cb37
-d "sll a, [iy+0x00]" fdcb0037
+ad "sll a, [iy+0x00]" fdcb0037
 d "sll b" cb30
-d "sll b, [iy+0x00]" fdcb0030
+ad "sll b, [iy+0x00]" fdcb0030
 d "sll c" cb31
-d "sll c, [iy+0x00]" fdcb0031
+ad "sll c, [iy+0x00]" fdcb0031
 d "sll d" cb32
-d "sll d, [iy+0x00]" fdcb0032
+ad "sll d, [iy+0x00]" fdcb0032
 d "sll e" cb33
-d "sll e, [iy+0x00]" fdcb0033
+ad "sll e, [iy+0x00]" fdcb0033
 d "sll h" cb34
-d "sll h, [iy+0x00]" fdcb0034
+ad "sll h, [iy+0x00]" fdcb0034
 d "sll l" cb35
-d "sll l, [iy+0x00]" fdcb0035
+ad "sll l, [iy+0x00]" fdcb0035
 d "sra [hl]" cb2e
 d "sra [ix+0x00]" ddcb002e
-d "sra [ix+0x00], a" ddcb002f
-d "sra [ix+0x00], b" ddcb0028
-d "sra [ix+0x00], c" ddcb0029
-d "sra [ix+0x00], d" ddcb002a
-d "sra [ix+0x00], e" ddcb002b
-d "sra [ix+0x00], h" ddcb002c
-d "sra [ix+0x00], l" ddcb002d
+ad "sra [ix+0x00], a" ddcb002f
+ad "sra [ix+0x00], b" ddcb0028
+ad "sra [ix+0x00], c" ddcb0029
+ad "sra [ix+0x00], d" ddcb002a
+ad "sra [ix+0x00], e" ddcb002b
+ad "sra [ix+0x00], h" ddcb002c
+ad "sra [ix+0x00], l" ddcb002d
 d "sra [iy+0x00]" fdcb002e
 d "sra a" cb2f
-d "sra a, [iy+0x00]" fdcb002f
+ad "sra a, [iy+0x00]" fdcb002f
 d "sra b" cb28
-d "sra b, [iy+0x00]" fdcb0028
+ad "sra b, [iy+0x00]" fdcb0028
 d "sra c" cb29
-d "sra c, [iy+0x00]" fdcb0029
+ad "sra c, [iy+0x00]" fdcb0029
 d "sra d" cb2a
-d "sra d, [iy+0x00]" fdcb002a
+ad "sra d, [iy+0x00]" fdcb002a
 d "sra e" cb2b
-d "sra e, [iy+0x00]" fdcb002b
+ad "sra e, [iy+0x00]" fdcb002b
 d "sra h" cb2c
-d "sra h, [iy+0x00]" fdcb002c
+ad "sra h, [iy+0x00]" fdcb002c
 d "sra l" cb2d
-d "sra l, [iy+0x00]" fdcb002d
+ad "sra l, [iy+0x00]" fdcb002d
 d "srl [hl]" cb3e
 d "srl [ix+0x00]" ddcb003e
-d "srl [ix+0x00], a" ddcb003f
-d "srl [ix+0x00], b" ddcb0038
-d "srl [ix+0x00], c" ddcb0039
-d "srl [ix+0x00], d" ddcb003a
-d "srl [ix+0x00], e" ddcb003b
-d "srl [ix+0x00], h" ddcb003c
-d "srl [ix+0x00], l" ddcb003d
+ad "srl [ix+0x00], a" ddcb003f
+ad "srl [ix+0x00], b" ddcb0038
+ad "srl [ix+0x00], c" ddcb0039
+ad "srl [ix+0x00], d" ddcb003a
+ad "srl [ix+0x00], e" ddcb003b
+ad "srl [ix+0x00], h" ddcb003c
+ad "srl [ix+0x00], l" ddcb003d
 d "srl [iy+0x00]" fdcb003e
 d "srl a" cb3f
-d "srl a, [iy+0x00]" fdcb003f
+ad "srl a, [iy+0x00]" fdcb003f
 d "srl b" cb38
-d "srl b, [iy+0x00]" fdcb0038
+ad "srl b, [iy+0x00]" fdcb0038
 d "srl c" cb39
-d "srl c, [iy+0x00]" fdcb0039
+ad "srl c, [iy+0x00]" fdcb0039
 d "srl d" cb3a
-d "srl d, [iy+0x00]" fdcb003a
+ad "srl d, [iy+0x00]" fdcb003a
 d "srl e" cb3b
-d "srl e, [iy+0x00]" fdcb003b
+ad "srl e, [iy+0x00]" fdcb003b
 d "srl h" cb3c
-d "srl h, [iy+0x00]" fdcb003c
+ad "srl h, [iy+0x00]" fdcb003c
 d "srl l" cb3d
-d "srl l, [iy+0x00]" fdcb003d
+ad "srl l, [iy+0x00]" fdcb003d
 ad "sub 0x00" d600
 d "sub [hl]" 96
 d "sub [ix+0x00]" dd9600
@@ -1191,3 +1191,6 @@ a "rlc [ix]" ddcb0006
 a "bit 0, [iy]" fdcb0046
 a "rlc [ix+0b1010]" ddcb0a06
 a "rl [iy-0b1010]" fdcbf616
+a "res 2, [ix+$10], c" ddcb1091
+a "rlc b, [iy+0b1010]" fdcb0a00
+a "rlc [ix+$10]" ddcb1006

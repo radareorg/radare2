@@ -1559,3 +1559,24 @@ ERROR: Cannot assemble 'gettabup 1 0 K(256)' at line 1
 ERROR: Cannot assemble 'loadk 1 Kst(262144)' at line 1
 EOF
 RUN
+
+NAME=pa z80 copy forms reject stray operands
+FILE=malloc://512
+ARGS=-a z80
+CMDS=<<EOF
+pa rlc [ix+1], b
+pa rlc [ix+1] b
+pa rlc [ix+1], b, c
+pa in [c], a
+pa in [c]
+EOF
+EXPECT=<<EOF
+ddcb0100
+ed70
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'rlc [ix+1] b' at line 1
+ERROR: Cannot assemble 'rlc [ix+1], b, c' at line 1
+ERROR: Cannot assemble 'in [c], a' at line 1
+EOF
+RUN
