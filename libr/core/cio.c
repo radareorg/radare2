@@ -464,6 +464,19 @@ R_API bool r_core_write_at(RCore *core, ut64 addr, const ut8 *buf, int size) {
 		}
 	}
 	const bool ret = r_io_write_at (core->io, addr, buf, size);
+	if (ret && !(core->io->cache.mode & R_PERM_X) && !(core->io->p_cache & R_PERM_W)) {
+		const RInterval patch = { addr, size };
+		RListIter *iter;
+		RBreakpointItem *b;
+		r_list_foreach (core->dbg->bp->bps, iter, b) {
+			if (b->enabled && !b->hw && b->size > 0) {
+				const RInterval breakpoint = { b->addr, b->size };
+				if (r_itv_contain (patch, b->addr) || r_itv_contain (breakpoint, addr)) {
+					R_LOG_WARN ("Memory patch overlaps software breakpoint at 0x%08"PFMT64x, b->addr);
+				}
+			}
+		}
+	}
 	if (addr >= core->addr && addr <= core->addr + core->blocksize - 1) {
 		r_core_block_read (core);
 	}
