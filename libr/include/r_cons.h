@@ -1220,6 +1220,7 @@ R_API bool r_cons_write(RCons *cons, const void *str, size_t len);
 R_API void r_cons_memset(RCons *cons, char ch, int len);
 R_API void r_cons_printf_list(RCons *cons, const char *format, R_NOALIAS va_list ap) R_PRINTF_CHECK(2, 0);
 R_API int r_cons_printf(RCons *cons, const char *format, R_NOALIAS ...) R_PRINTF_CHECK(2, 3);
+R_API void r_cons_print_cmdf(RCons *cons, const char *fmt, ...) R_PRINTF_CHECK(2, 3);
 R_API void r_cons_gotoxy(RCons * R_NONNULL cons, int x, int y);
 R_API void r_cons_set_interactive(RCons *cons, bool x);
 R_API void r_cons_set_last_interactive(RCons *cons);

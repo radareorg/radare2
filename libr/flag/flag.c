@@ -590,7 +590,7 @@ static bool print_flag_rad(RFlagItem *flag, void *user) {
 	}
 	if (!u->fs || flag->space != u->fs) {
 		u->fs = flag->space;
-		r_strbuf_appendf (u->sb, "fs %s\n", u->fs? u->fs->name: "*");
+		r_strbuf_append_cmdf (u->sb, "'fs %s", u->fs? u->fs->name: "*");
 	}
 	const char *cmt = r_flag_item_set_comment (u->f, flag, NULL);
 	const char *alias = r_flag_item_set_alias (u->f, flag, NULL);
@@ -604,7 +604,7 @@ static bool print_flag_rad(RFlagItem *flag, void *user) {
 		}
 	}
 	if (alias) {
-		r_strbuf_appendf (u->sb, "'fa %s %s\n", flag->name, alias);
+		r_strbuf_append_cmdf (u->sb, "'fa %s %s", flag->name, alias);
 		if (comment_b64) {
 			r_strbuf_appendf (u->sb, "'fC %s %s\n",
 				flag->name, r_str_get (comment_b64));

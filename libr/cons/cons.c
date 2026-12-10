@@ -2273,6 +2273,19 @@ R_API int r_cons_printf(RCons *cons, const char *format, ...) {
 	return 0;
 }
 
+// print one command line for '*' modes, see r_strbuf_append_cmdf
+R_API void r_cons_print_cmdf(RCons *cons, const char *fmt, ...) {
+	RStrBuf sb;
+	va_list ap;
+	r_strbuf_init (&sb);
+	va_start (ap, fmt);
+	if (r_strbuf_vappend_cmdf (&sb, fmt, ap)) {
+		r_cons_print (cons, r_strbuf_get (&sb));
+	}
+	va_end (ap);
+	r_strbuf_fini (&sb);
+}
+
 R_API void r_cons_break(RCons *cons) {
 	if (!cons) {
 		cons = cons_current ();

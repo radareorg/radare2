@@ -270,8 +270,8 @@ avg. @ 0x20
 EOF
 EXPECT=<<EOF
 {"types":[{"0x00000020":"int"},{"0x00000030":"uint16_t[2]"}]}
-tl int = 0x00000020
-tl uint16_t[2] = 0x00000030
+'tl int = 0x00000020
+'tl uint16_t[2] = 0x00000030
 (int)
 0x00000020 = 0x00000000
 {"types":[{"0x00000030":"uint16_t[2]"}]}
@@ -830,11 +830,11 @@ afv~arg
 EOF
 EXPECT=<<EOF
 int main (int argc, char **argv, char **envp);
-tn main
-afc amd64
-afvr rdi argc int
-afvr rsi argv char **
-afvr rdx envp char **
+'tn main
+'afc amd64
+'afvr rdi argc int
+'afvr rsi argv char **
+'afvr rdx envp char **
 
 original
 arg int argc @ rdi

@@ -568,12 +568,13 @@ static bool __nonreturn_print_commands(void *p, const char *k, const char *v) {
 	if (!strcmp (v, "func")) {
 		char *query = r_str_newf ("func.%s.noreturn", k);
 		if (sdb_bool_get (ctx->anal->sdb_types, query, NULL)) {
-			r_strbuf_appendf (ctx->sb, "tnn %s\n", k);
+			r_strbuf_append_cmdf (ctx->sb, "'tnn %s", k);
 		}
 		free (query);
 	}
-	if (r_str_startswith (k, "addr.")) {
-		r_strbuf_appendf (ctx->sb, "tna 0x%s %s\n", k + 5, v);
+	if (r_str_startswith (k, "addr.") && r_str_endswith (k, ".noreturn") && r_str_is_true (v)) {
+		const int len = strlen (k) - strlen ("addr..noreturn");
+		r_strbuf_append_cmdf (ctx->sb, "'tna 0x%.*s", len, k + strlen ("addr."));
 	}
 	return true;
 }

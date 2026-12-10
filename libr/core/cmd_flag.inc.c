@@ -547,14 +547,14 @@ static void spaces_list(RCore *core, RSpaces *sp, int mode) {
 		} else if (mode == 'q') {
 			r_cons_printf (core->cons, "%s\n", s->name);
 		} else if (mode == '*') {
-			r_cons_printf (core->cons, "%s %s\n", sp->name, s->name);
+			r_cons_print_cmdf (core->cons, "'%s %s", sp->name, s->name);
 		} else {
 			r_cons_printf (core->cons, "%5d %c %s\n", count, (!cur || cur == s)? '*': '.',
 				s->name);
 		}
 	}
-	if (mode == '*' && r_spaces_current (sp)) {
-		r_cons_printf (core->cons, "%s %s # current\n", sp->name, r_spaces_current_name (sp));
+	if (mode == '*' && cur) {
+		r_cons_print_cmdf (core->cons, "'%s %s", sp->name, cur->name);
 	}
 	if (mode == 'j') {
 		pj_end (pj);
@@ -999,8 +999,7 @@ static void print_space_stack(RCore *core, int ordinal, const char *name, bool s
 		break;
 	}
 	case '*': {
-		const char *fmt = first? "fs %s\n": "fs+%s\n";
-		r_cons_printf (core->cons, fmt, name);
+		r_cons_print_cmdf (core->cons, first? "'fs %s": "'fs+%s", name);
 		break;
 	}
 	default:
