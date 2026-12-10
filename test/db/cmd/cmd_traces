@@ -59,7 +59,7 @@ dt+ 0x20 1
 EOF
 RUN
 
-NAME=dtdi when a trace address cannot be decoded
+NAME=dtd and dtdi when a trace address cannot be decoded
 FILE=malloc://64
 CMDS=<<EOF
 e asm.arch=x86
@@ -68,9 +68,17 @@ e arch.codealign=4
 dt+ 1
 dt+ 0x10
 dtdi 0
+dtdi 1
+dtd 0
+dtd
 EOF
 EXPECT=<<EOF
 1 ?
 16 add byte [rax], al
+16 add byte [rax], al
+0x00000001 ?
+0x00000010 add byte [rax], al
+0x00000001 ?
+0x00000010 add byte [rax], al
 EOF
 RUN
