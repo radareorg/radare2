@@ -401,4 +401,4 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 	}
 	free (s);
 	return -1;
-		}
+}
