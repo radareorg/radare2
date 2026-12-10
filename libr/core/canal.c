@@ -6625,6 +6625,12 @@ R_API void r_core_anal_propagate_noreturn(RCore *core, ut64 addr) {
 					R_LOG_ERROR ("Cannot analyze opcode at 0x%08" PFMT64x, xref->addr);
 					continue;
 				}
+				// a register-selected call (call [table + rax*8]) need not load this slot
+				const ut32 optype = xrefop->type & R_ANAL_OP_TYPE_MASK & ~R_ANAL_OP_TYPE_COND;
+				if (optype == R_ANAL_OP_TYPE_UCALL && r_anal_op_call_slot (core->anal, xrefop) != noret_addr) {
+					r_anal_op_free (xrefop);
+					continue;
+				}
 				ut64 call_addr = xref->addr;
 				ut64 chop_addr = call_addr + xrefop->size;
 				int delay = xrefop->delay;

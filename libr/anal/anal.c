@@ -535,6 +535,21 @@ R_API bool r_anal_op_is_eob(RAnalOp *op) {
 	}
 }
 
+// the slot an indirect call loads its target from, or UT64_MAX when a register selects it
+R_API ut64 r_anal_op_call_slot(RAnal *anal, RAnalOp *op) {
+	R_RETURN_VAL_IF_FAIL (anal && op, UT64_MAX);
+	if (op->ptr == (st64)UT64_MAX || op->ireg) {
+		return UT64_MAX;
+	}
+	if (op->reg) {
+		const char *pc = r_reg_alias_getname (anal->reg, R_REG_ALIAS_PC);
+		if (!pc || strcmp (op->reg, pc)) {
+			return UT64_MAX;
+		}
+	}
+	return op->ptr;
+}
+
 R_API void r_anal_purge(RAnal *anal) {
 	R_RETURN_IF_FAIL (anal);
 	r_anal_hint_clear (anal, R_ANAL_ADDR_HINT_TYPE_ALL);
