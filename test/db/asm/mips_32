@@ -48,3 +48,29 @@ ad "bgezl v0, 0x1014" 04004304 0x1000
 ad "bltzall v1, 0x1014" 04007204 0x1000
 ad "bgezall v1, 0x1014" 04007304 0x1000
 ad "jalx 0x48d0" 34120074 0x1000
+a "lw t0, (sp)" 0000a88f
+a "sw zero, (zero)" 000000ac
+a "add.s f0, f1, f2" 00080246
+a "sub.d f4, f2, f6" 01112646
+a "mul.s f0, f1, f2" 02080246
+a "div.d f0, f2, f4" 03102446
+a "sqrt.s f0, f1" 04080046
+a "mov.d f2, f4" 86202046
+a "neg.s f0, f1" 07080046
+a "cvt.s.d f0, f2" 20102046
+a "cvt.d.w f0, f2" 21108046
+a "trunc.w.d f0, f2" 0d102046
+a "mfc1 t0, f1" 00080844
+a "mtc1 t0, f2" 00108844
+a "cfc1 t0, 31" 00f84844
+a "mfc0 t0, v0" 00100840
+a "mtc0 t0, t4" 00608840
+a "movz t0, t1, t2" 0a402a01
+a "movn t0, t1, t2" 0b402a01
+a "sync" 0f000000
+a "teq t0, t1" 34000901
+a "tne t0, t1" 36000901
+a "mfc0 t0, s0, 1" 01800840
+a "mtc0 t0, s0, 7" 07808840
+a "mfc0 t0, s0" 00800840
+a "lw t0, ( sp )" 0000a88f
