@@ -241,183 +241,125 @@ static int getreg(const char *p) {
 }
 
 R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, int bits) {
-	int i, hasp;
-	char w0[32], w1[32], w2[32], w3[32];
-	char *s = strdup (str);
-	if (!s) {
+	char *text = strdup (str);
+	if (!text) {
 		return -1;
 	}
-
-	r_str_replace_char (s, ',', ' ');
-	hasp = r_str_replace_char (s, '(', ' ');
-	r_str_replace_char (s, ')', ' ');
-
 	*out = 0;
-	*w0 = 0;
-	*w1 = 0;
-	*w2 = 0;
-	*w3 = 0;
-
-	if (!strncmp (s, "jalr", 4) && !strchr (str, ',')) {
-		char opstr[32];
-		const char *arg = strchr (s, ' ');
-		if (arg) {
-			snprintf (opstr, sizeof (opstr), "jalr ra %s", arg + 1);
-			free (s);
-			s = strdup (opstr);
-			if (!s) {
-				return -1;
-			}
+	const char *delimiters = " \t\r\n\v\f,()";
+	char *save;
+	const char *mnemonic = r_str_tok_r (text, delimiters, &save);
+	int i = 0;
+	while (mnemonic && ops[i].name && strcmp (ops[i].name, mnemonic)) {
+		i++;
+	}
+	if (!mnemonic || !ops[i].name) {
+		free (text);
+		return -1;
+	}
+	const bool implicit_ra = !strcmp (mnemonic, "jalr") && !strchr (str, ',');
+	const int expected = abs (ops[i].args) - implicit_ra;
+	const char *operands[3] = {0};
+	int count;
+	for (count = 0; count < expected; count++) {
+		operands[count] = r_str_tok_r (NULL, delimiters, &save);
+		if (!operands[count]) {
+			break;
 		}
 	}
-
-	sscanf (s, "%31s", w0);
-	if (*w0) {
-		for (i = 0; ops[i].name; i++) {
-			if (!strcmp (ops[i].name, w0)) {
-				switch (ops[i].args) {
-				case 3: sscanf (s, "%31s %31s %31s %31s", w0, w1, w2, w3); break;
-				case -3: sscanf (s, "%31s %31s %31s %31s", w0, w1, w2, w3); break;
-				case 2: sscanf (s, "%31s %31s %31s", w0, w1, w2); break;
-				case -2: sscanf (s, "%31s %31s %31s", w0, w1, w2); break;
-				case 1: sscanf (s, "%31s %31s", w0, w1); break;
-				case -1: sscanf (s, "%31s %31s", w0, w1); break;
-				case 0: sscanf (s, "%31s", w0); break;
-				}
-				if (hasp) {
-					char tmp[32];
-					strcpy (tmp, w2);
-					strcpy (w2, w3);
-					strcpy (w3, tmp);
-				}
-				switch (ops[i].type) {
-				case 'R': {
-					// reg order diff per instruction 'group' - ordered to number of likelyhood to call (add > mfhi)
-					int op = 0, rs = 0, rt = 0, rd = 0, sa = 0, fn = 0;
-					bool invalid = false;
-					switch (ops[i].args) {
-					case 3:
-						rs = getreg (w2);
-						rt = getreg (w3);
-						rd = getreg (w1);
-						fn = ops[i].n;
-						break;
-					case -3:
-						if (ops[i].n > -1) {
-							rt = getreg (w2);
-							rd = getreg (w1);
-							sa = getreg (w3);
-							fn = ops[i].n;
-						} else {
-							rs = getreg (w3);
-							rt = getreg (w2);
-							rd = getreg (w1);
-							fn = (-1 * ops[i].n);
-						}
-						break;
-					case 2:
-						rs = getreg (w1);
-						rt = getreg (w2);
-						fn = ops[i].n;
-						break;
-					case 1:
-						rs = getreg (w1);
-						fn = ops[i].n;
-						break;
-					case -2:
-						rs = getreg (w2);
-						rd = getreg (w1);
-						fn = ops[i].n;
-						break;
-					case -1:
-						rd = getreg (w1);
-						fn = ops[i].n;
-						break;
-					case 0:
-						fn = ops[i].n;
-						break;
-					default:
-						invalid = true;
-						break;
-					}
-					if (!invalid) {
-						free (s);
-						return mips_r (out, op, rs, rt, rd, sa, fn);
-					}
-					break;
-				}
-				case 'I':
-				case 'B': {
-					const bool is_branch = ops[i].type == 'B';
-					const char *arg = NULL;
-					int op = 0, rs = 0, rt = 0;
-					switch (ops[i].args) {
-					case 2:
-						op = ops[i].n;
-						if (is_branch) {
-							rs = getreg (w1);
-						} else {
-							rt = getreg (w1);
-						}
-						arg = w2;
-						break;
-					case 3:
-						op = ops[i].n;
-						if (is_branch) {
-							rs = getreg (w1);
-							rt = getreg (w2);
-						} else {
-							rs = getreg (w2);
-							rt = getreg (w1);
-						}
-						arg = w3;
-						break;
-					case -2:
-						if (ops[i].n > 0) {
-							op = ops[i].n;
-							rs = getreg (w1);
-						} else {
-							op = (-1 * ops[i].n);
-							rs = getreg (w1);
-							rt = ops[i].x;
-						}
-						arg = w2;
-						break;
-					case -1:
-						if (ops[i].n > 0) {
-							op = ops[i].n;
-						} else {
-							op = (-1 * ops[i].n);
-							rt = ops[i].x;
-						}
-						arg = w1;
-						break;
-					}
-					ut64 imm;
-					if (arg && getval (arg, is_branch && bits != 64? UT32_MAX: UT64_MAX, &imm)) {
-						free (s);
-						return mips_i (out, op, rs, rt, imm, is_branch, pc, bits);
-					}
-					break;
-				}
-				case 'J': {
-					ut64 target;
-					if (ops[i].args == 1 && getval (w1, bits == 64? UT64_MAX: UT32_MAX, &target)) {
-						free (s);
-						return mips_j (out, ops[i].n, target, pc, bits);
-					}
-					break;
-				}
-				case 'N': // nop
-					memset (out, 0, 4);
-					free (s);
-					return 4;
-				}
-				free (s);
-				return -1;
-			}
-		}
+	if (count != expected || r_str_tok_r (NULL, delimiters, &save)) {
+		free (text);
+		return -1;
 	}
-	free (s);
-	return -1;
+	if (implicit_ra) {
+		operands[1] = operands[0];
+		operands[0] = "ra";
+	}
+	if (strchr (str, '(')) {
+		const char *offset = operands[1];
+		operands[1] = operands[2];
+		operands[2] = offset;
+	}
+	int size = -1;
+	switch (ops[i].type) {
+	case 'R': {
+		int rs = 0, rt = 0, rd = 0, sa = 0;
+		switch (ops[i].args) {
+		case 3:
+			rs = getreg (operands[1]);
+			rt = getreg (operands[2]);
+			rd = getreg (operands[0]);
+			break;
+		case -3:
+			if (ops[i].n < 0) {
+				rs = getreg (operands[2]);
+			} else {
+				sa = getreg (operands[2]);
+			}
+			rt = getreg (operands[1]);
+			rd = getreg (operands[0]);
+			break;
+		case 2:
+			rs = getreg (operands[0]);
+			rt = getreg (operands[1]);
+			break;
+		case 1:
+			rs = getreg (operands[0]);
+			break;
+		case -2:
+			rs = getreg (operands[1]);
+			rd = getreg (operands[0]);
+			break;
+		case -1:
+			rd = getreg (operands[0]);
+			break;
+		}
+		size = mips_r (out, 0, rs, rt, rd, sa, abs (ops[i].n));
+		break;
+	}
+	case 'I':
+	case 'B': {
+		const bool is_branch = ops[i].type == 'B';
+		const int op = abs (ops[i].n);
+		int rs = 0, rt = ops[i].x;
+		switch (ops[i].args) {
+		case 3:
+			rs = getreg (operands[is_branch? 0: 1]);
+			rt = getreg (operands[is_branch? 1: 0]);
+			break;
+		case -2:
+		case 2:
+			if (is_branch || ops[i].args < 0) {
+				rs = getreg (operands[0]);
+			} else {
+				rt = getreg (operands[0]);
+			}
+			break;
+		}
+		const char *arg = operands[count - 1];
+		ut64 imm;
+		if (!getval (arg, is_branch && bits != 64? UT32_MAX: UT64_MAX, &imm)) {
+			break;
+		}
+		// Logical immediates and the disassembler's trap operands can use all 16 bits.
+		const ut64 max = op == 1 || (op >= 12 && op <= 15)? UT16_MAX: ST16_MAX;
+		if (is_branch || imm <= max || (*arg == '-' && imm >= (ut64)ST16_MIN)) {
+			size = mips_i (out, op, rs, rt, imm, is_branch, pc, bits);
+		}
+		break;
+	}
+	case 'J': {
+		ut64 target;
+		if (getval (operands[0], bits == 64? UT64_MAX: UT32_MAX, &target)) {
+			size = mips_j (out, ops[i].n, target, pc, bits);
+		}
+		break;
+	}
+	case 'N':
+		memset (out, 0, 4);
+		size = 4;
+		break;
+	}
+	free (text);
+	return size;
 }

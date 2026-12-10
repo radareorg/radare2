@@ -37,27 +37,27 @@ static void write_byte(PluginData *pd, int b) {
 #define Z80_SLA_HL 0x26 /* SLA [hl] opcode */
 #define Z80_SLL_HL 0x36 /* SLL [hl] opcode */
 
-static bool rd_index_displacement(PluginData *pd, int *displacement) {
-	*displacement = 0;
-	if (!pd->indexjmp) {
-		return true;
-	}
-	const char *expr = pd->indexjmp;
+static bool rd_bounded_expr(PluginData *pd, const char *expr, char delimiter, int min, int max, ut32 literal_max, int *value) {
 	int valid;
-	pd->index_expr = true;
-	*displacement = rd_expr (pd, &expr, ')', &valid, pd->sp);
-	pd->index_expr = false;
+	pd->literal_max = literal_max;
+	*value = rd_expr (pd, &expr, delimiter, &valid, pd->sp);
+	pd->literal_max = 0;
 	if (pd->sizing) {
 		return true;
 	}
 	if (!valid) {
 		return false;
 	}
-	if (*displacement < ST8_MIN || *displacement > ST8_MAX) {
-		R_LOG_DEBUG ("Index displacement out of range: %d", *displacement);
+	if (!R_BETWEEN (min, *value, max)) {
+		R_LOG_DEBUG ("Operand out of range: %d", *value);
 		return false;
 	}
 	return true;
+}
+
+static bool rd_index_displacement(PluginData *pd, int *displacement) {
+	*displacement = 0;
+	return !pd->indexjmp || rd_bounded_expr (pd, pd->indexjmp, ')', ST8_MIN, ST8_MAX, ST32_MAX, displacement);
 }
 
 static void emit_indexed_cb(PluginData *pd, int opcode) {
@@ -101,7 +101,7 @@ static inline int set_invalid(int *valid) {
 }
 
 static int narrow_expr(PluginData *pd, st64 value, int *valid) {
-	if (pd->index_expr && !R_BETWEEN (ST32_MIN, value, ST32_MAX)) {
+	if (pd->literal_max && !R_BETWEEN (ST32_MIN, value, ST32_MAX)) {
 		return set_invalid (valid);
 	}
 	return (st32)(ut32)value;
@@ -182,7 +182,7 @@ static int rd_number(PluginData *pd, const char **p, const char **endp, int base
 	bool overflow = false;
 	while (**p && (c = strchr (num, tolower ((const unsigned char)**p)))) {
 		const ut32 digit = c - num;
-		if (pd->index_expr && valid && result > (ST32_MAX - digit) / base) {
+		if (pd->literal_max && valid && result > (pd->literal_max - digit) / base) {
 			overflow = true;
 		}
 		result = result * base + digit;
@@ -191,7 +191,7 @@ static int rd_number(PluginData *pd, const char **p, const char **endp, int base
 	if (endp) {
 		*endp = *p;
 	}
-	const bool missing_digits = pd->index_expr && !endp && *p == start;
+	const bool missing_digits = pd->literal_max && !endp && *p == start;
 	*p = delspc (*p);
 	return overflow || missing_digits? set_invalid (valid): (int)result;
 }
@@ -647,19 +647,18 @@ static int do_rd_expr(PluginData *pd, const char **p, char delimiter, int *valid
 	if (**p == '?') {
 		*check = 0;
 		(*p)++;
-		if (result) {
-			result = do_rd_expr (pd, p, ':', valid, level, check);
-			if (**p) {
-				(*p)++;
-			}
-			do_rd_expr (pd, p, delimiter, valid, level, check);
-		} else {
-			do_rd_expr (pd, p, ':', valid, level, check);
-			if (**p) {
-				(*p)++;
-			}
-			result = do_rd_expr (pd, p, delimiter, valid, level, check);
+		const ut32 literal_max = pd->literal_max;
+		// Inactive branches of an immediate still need syntax checks.
+		const ut32 inactive_max = literal_max == UT32_MAX? 0: literal_max;
+		pd->literal_max = result? literal_max: inactive_max;
+		const int then_value = do_rd_expr (pd, p, ':', valid, level, check);
+		if (**p) {
+			(*p)++;
 		}
+		pd->literal_max = result? inactive_max: literal_max;
+		const int else_value = do_rd_expr (pd, p, delimiter, valid, level, check);
+		pd->literal_max = literal_max;
+		result = result? then_value: else_value;
 	}
 	*p = delspc (*p);
 	if (**p && **p != delimiter) {
@@ -2136,10 +2135,8 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		}
 	}
 	if (pd->obuflen > 0 && pd->readword) {
-		const char *expr = pd->readword;
-		int valid;
-		const int value = rd_expr (pd, &expr, pd->mem_delimiter, &valid, pd->sp);
-		if (!valid && !pd->sizing) {
+		int value;
+		if (!rd_bounded_expr (pd, pd->readword, pd->mem_delimiter, ST16_MIN, UT16_MAX, UT32_MAX, &value)) {
 			free (pd->z80buffer);
 			return -1;
 		}
@@ -2147,20 +2144,19 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		wrtb (value >> 8);
 	}
 	if (pd->obuflen > 0 && pd->readbyte) {
-		const char *expr = pd->readbyte;
-		int valid;
-		int value = rd_expr (pd, &expr, pd->mem_delimiter, &valid, pd->sp);
-		if (!valid && !pd->sizing) {
-			free (pd->z80buffer);
-			return -1;
-		}
+		int value;
 		if (cmd == Z80_JR || cmd == Z80_DJNZ) {
-			value = (ut16)(value - pd->addr - 2);
-			if (!pd->sizing && value > 127 && value < 0xff80) {
+			const char *expr = pd->readbyte;
+			int valid;
+			value = (ut16)((ut32)rd_expr (pd, &expr, pd->mem_delimiter, &valid, pd->sp) - pd->addr - 2);
+			if (!pd->sizing && (!valid || (value > ST8_MAX && value < 0xff80))) {
 				R_LOG_DEBUG ("Relative branch target out of range at 0x%x: %s", pd->addr, str);
 				free (pd->z80buffer);
 				return -1;
 			}
+		} else if (!rd_bounded_expr (pd, pd->readbyte, pd->mem_delimiter, ST8_MIN, UT8_MAX, UT32_MAX, &value)) {
+			free (pd->z80buffer);
+			return -1;
 		}
 		wrtb (value);
 	}

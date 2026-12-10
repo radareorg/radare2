@@ -289,46 +289,47 @@ static int getreg(const char *p) {
 }
 
 R_IPI int riscv_assemble(const char *str, ut64 pc, ut8 *out) {
-	int i, hasp;
-	char w0[32], w1[32], w2[32], w3[32];
 	char *s = strdup (str);
 	if (!s) {
 		return -1;
 	}
 
-	r_str_replace_char (s, ',', ' ');
-	hasp = r_str_replace_char (s, '(', ' ');
-	r_str_replace_char (s, ')', ' ');
-
+	const bool hasp = strchr (s, '(') != NULL;
+	const char *delimiters = " \t\n\r\v\f,()";
+	char *next = NULL;
+	char *w0 = r_str_tok_r (s, delimiters, &next);
 	*out = 0;
-	*w0 = 0;
-	*w1 = 0;
-	*w2 = 0;
-	*w3 = 0;
-	sscanf (s, "%31s", w0);
-	if (*w0) {
+	if (w0) {
+		const char *operands[] = { "", "", "" };
+		int n = 0;
+		const char *word;
+		while ((word = r_str_tok_r (NULL, delimiters, &next))) {
+			if (n == R_ARRAY_SIZE (operands)) {
+				free (s);
+				return -1;
+			}
+			operands[n++] = word;
+		}
+		const char *w1 = operands[0], *w2 = operands[1], *w3 = operands[2];
 		r_str_case (w0, false);
 		// alias for 'j $$' which is an alias for 'addi pc, pc, -2
-		if (!strcmp (w0, "jinf")) {
+		if (!n && !strcmp (w0, "jinf")) {
 			out[0] = 0x01;
 			out[1] = 0xa0;
 			free (s);
 			return 2;
 		}
+		int i;
 		for (i = 0; ops[i].name; i++) {
 			if (strcmp (ops[i].name, w0)) {
 				continue;
 			}
-			switch (ops[i].args) {
-			case 3: sscanf (s, "%31s %31s %31s %31s", w0, w1, w2, w3); break;
-			case 2: sscanf (s, "%31s %31s %31s", w0, w1, w2); break;
-			case 1: sscanf (s, "%31s %31s", w0, w1); break;
-			case 0: sscanf (s, "%31s", w0); break;
+			if (n > ops[i].args) {
+				break;
 			}
 			if (ops[i].type == 'R') {
 				// jalr rs, jalr rd, rs, jalr rd, imm(rs), jr rs or jr imm(rs)
 				const bool jr = !strcmp (ops[i].name, "jr");
-				const int n = (*w1 != 0) + (*w2 != 0) + (*w3 != 0);
 				int rd = jr? 0: 1;
 				int rs = -1;
 				int imm = 0;
@@ -349,10 +350,9 @@ R_IPI int riscv_assemble(const char *str, ut64 pc, ut8 *out) {
 				return riscv_rri (out, ops[i].op, rs, rd, imm);
 			}
 			if (hasp) {
-				char tmp[32];
-				strcpy (tmp, w2);
-				strcpy (w2, w3);
-				strcpy (w3, tmp);
+				const char *tmp = w2;
+				w2 = w3;
+				w3 = tmp;
 			}
 			switch (ops[i].type) {
 			case 'I':

@@ -3437,6 +3437,14 @@ static int opmov_to_seg(const Opcode *op, ut8 *data) {
 	return l + n + 1;
 }
 
+static bool mov_immediate_fits(ut32 size, const Operand *src) {
+	switch (size) {
+	case OT_BYTE: return src->immediate <= (src->sign < 0? -ST8_MIN: UT8_MAX);
+	case OT_WORD: return src->immediate <= (src->sign < 0? -ST16_MIN: UT16_MAX);
+	default: return true;
+	}
+}
+
 static int opmov(RArchSession *a, ut8 *data, const Opcode *op) {
 	int l = 0;
 	st64 offset = 0;
@@ -3461,15 +3469,20 @@ static int opmov(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (immediate_out_of_range (bits, op->operands[1].immediate)) {
 			return -1;
 		}
-		immediate = op->operands[1].immediate * op->operands[1].sign;
+		const Operand *src = &op->operands[1];
+		immediate = src->immediate * src->sign;
 		if (op->operands[0].type & OT_GPREG && !(op->operands[0].type & OT_MEMORY)) {
+			const ut32 size = op->operands[0].type & ALL_SIZE;
+			if (!mov_immediate_fits (size, src)) {
+				return -1;
+			}
 			if ((op->operands[0].type & OT_DWORD)
 					&& immediate > UT32_MAX
 					&& immediate < 0xffffffff80000000ULL /* -0x80000000 */) {
 				return -1;
 			}
 			bool imm32in64 = false;
-			if (opsize_prefix (bits, op->operands[0].type & ALL_SIZE)) {
+			if (opsize_prefix (bits, size)) {
 				data[l++] = 0x66;
 			}
 			if (bits == 64 && (op->operands[0].type & OT_QWORD)) {
@@ -3517,9 +3530,9 @@ static int opmov(RArchSession *a, ut8 *data, const Opcode *op) {
 			if (bits == 64 || (bits == 32 && (use_op_reg_mem (bits, dst) || dst->regs[0] == X86R_UNDEFINED))) {
 				// c6 /0 ib, c7 /0 iw/id; a qword takes a sign-extended imm32
 				const ut32 size = dst->dest_size? (dst->dest_size & ALL_SIZE): (dst->type & ALL_SIZE);
-				// byte, word and dword immediates are truncated, like the old memory path
 				const st64 imm = (st64)immediate;
-				if (op->operands_count != 2 || (size == OT_DWORD && (imm < -(st64)UT32_MAX || imm > UT32_MAX))
+				if (op->operands_count != 2 || !mov_immediate_fits (size, src)
+						|| (size == OT_DWORD && (imm < -(st64)UT32_MAX || imm > UT32_MAX))
 						|| (size == OT_QWORD && (imm < ST32_MIN || imm > ST32_MAX))) {
 					return -1;
 				}
@@ -3538,15 +3551,14 @@ static int opmov(RArchSession *a, ut8 *data, const Opcode *op) {
 				}
 				return l;
 			}
-			if (!op->operands[0].explicit_size) {
-				if (op->operands[0].type & OT_GPREG) {
-					((Opcode *)op)->operands[0].dest_size = op->operands[0].reg_size;
-				} else {
-					return -1;
-				}
+			if (!dst->explicit_size && !(dst->type & OT_GPREG)) {
+				return -1;
 			}
-
-			int dest_bits = 8 * ((op->operands[0].dest_size & ALL_SIZE) >> OPSIZE_SHIFT);
+			const ut32 size = (dst->explicit_size? dst->dest_size: dst->reg_size) & ALL_SIZE;
+			if (!mov_immediate_fits (size, src)) {
+				return -1;
+			}
+			int dest_bits = 8 * (size >> OPSIZE_SHIFT);
 			int reg_bits = 8 * ((op->operands[0].reg_size & ALL_SIZE) >> OPSIZE_SHIFT);
 			int offset = op->operands[0].offset * op->operands[0].offset_sign;
 
