@@ -861,6 +861,15 @@ bool test_sys_cmd_str_full_drains_both_pipes(void) {
 	mu_assert_streq (err, "err", "stderr is kept when it closes first");
 	free (out);
 	free (err);
+#elif R2__WINDOWS__
+	// stderr outgrows the pipe buffer while stdout is still open
+	char *out = NULL;
+	char *err = NULL;
+	r_sys_cmd_str_full ("powershell -NoProfile -Command \"[Console]::Error.Write('e' * 100000); [Console]::Out.Write('out')\"", NULL, 0, &out, NULL, &err);
+	mu_assert_streq (out, "out", "stdout is read after stderr fills its pipe");
+	mu_assert_eq (err? strlen (err): 0, 100000, "stderr is drained while stdout is open");
+	free (out);
+	free (err);
 #endif
 	mu_end;
 }
