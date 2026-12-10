@@ -6600,7 +6600,7 @@ R_API void r_core_anal_propagate_noreturn(RCore *core, ut64 addr) {
 				continue;
 			}
 			const ut64 slot = r_core_bin_reloc_vaddr (core, reloc);
-			if (r_anal_noreturn_at (core->anal, slot)) {
+			if (r_anal_xrefs_has_xrefs_at (core->anal, slot) && r_anal_noreturn_at (core->anal, slot)) {
 				r_list_append (todo, ut64_new (slot));
 			}
 		}
