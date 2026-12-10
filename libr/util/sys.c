@@ -783,10 +783,6 @@ static int sys_cmd_str_full(const char *cmd, const char *input, int ilen, char *
 		return false;
 	}
 
-	char *mysterr = NULL;
-	if (!sterr) {
-		sterr = &mysterr;
-	}
 	ut8 buffer[1024];
 	char *outputptr = NULL;
 	char *inputptr = (char *)input;
@@ -829,11 +825,7 @@ static int sys_cmd_str_full(const char *cmd, const char *input, int ilen, char *
 			close (sh_out[0]);
 			close (sh_out[1]);
 		}
-		if (sterr) {
-			dup2 (sh_err[1], 2);
-		} else {
-			close (2);
-		}
+		dup2 (sh_err[1], 2);
 		close (sh_err[0]);
 		close (sh_err[1]);
 		exit (r_sandbox_system (cmd, 0));
@@ -862,10 +854,10 @@ static int sys_cmd_str_full(const char *cmd, const char *input, int ilen, char *
 		r_sys_signal (SIGPIPE, SIG_IGN);
 		size_t err_len = 0, out_len = 0;
 		size_t written = 0;
-		// keep reading until both streams reach EOF, one may close long before the other
+		// keep going until both streams reach EOF and all input is written
 		bool out_open = output != NULL;
 		bool err_open = true;
-		while (out_open || err_open) {
+		while (out_open || err_open || sh_in[1] >= 0) {
 			fd_set rfds, wfds;
 			int maxfd = -1;
 			FD_ZERO (&rfds);
@@ -916,7 +908,7 @@ static int sys_cmd_str_full(const char *cmd, const char *input, int ilen, char *
 				bytes = read (sh_err[0], buffer, sizeof (buffer));
 				if (bytes < 1) {
 					err_open = bytes < 0 && errno == EINTR;
-				} else {
+				} else if (sterr) {
 					char *tmp = realloc (*sterr, err_len + bytes + 1);
 					if (!tmp) {
 						R_FREE (*sterr);
@@ -965,7 +957,7 @@ static int sys_cmd_str_full(const char *cmd, const char *input, int ilen, char *
 		if (len) {
 			*len = out_len;
 		}
-		if (*sterr) {
+		if (sterr && *sterr) {
 			(*sterr)[err_len] = 0;
 		}
 		if (outputptr) {
@@ -976,7 +968,6 @@ static int sys_cmd_str_full(const char *cmd, const char *input, int ilen, char *
 		} else {
 			free (outputptr);
 		}
-		free (mysterr);
 		return ret;
 	}
 	return false;
