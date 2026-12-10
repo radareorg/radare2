@@ -79,6 +79,32 @@ dt+ 0x20 3
 EOF
 RUN
 
+NAME=dt+ parses address expressions and bounds repeat counts
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+dt+ (0x8 << 1) + 3 1 + 1
+dt+ 0x18 + 1
+f target 1 0x1c
+dt+ target 3
+dt+ 0x20 0x100000003
+dt+ 0x20 0x7fffffff
+dt++ 0x10 0x20
+dt*
+EOF
+EXPECT=<<EOF
+dt+ 0x13 2
+dt+ 0x19 1
+dt+ 0x1c 3
+dt+ 0x20 2147483647
+dt+ 0x10 1
+dt+ 0x20 2147483647
+EOF
+EXPECT_ERR=<<EOF
+ERROR: invalid trace repeat count
+EOF
+RUN
+
 NAME=dtd and dtdi when a trace address cannot be decoded
 FILE=malloc://64
 CMDS=<<EOF
@@ -100,5 +126,21 @@ EXPECT=<<EOF
 0x00000010 add byte [rax], al
 0x00000001 ?
 0x00000010 add byte [rax], al
+EOF
+RUN
+
+NAME=dtd and dtdi preserve Thumb IT context from skipped entries
+FILE=hex://8cbf084610468cbf08461046
+ARGS=-a arm -b 16
+CMDS=<<EOF
+dt++ 0x0 0x2
+dtdi 1
+dt-
+dt++ 0x6 0x8
+dtd 1
+EOF
+EXPECT=<<EOF
+2 movhi r0, r1
+0x00000008 movhi r0, r1
 EOF
 RUN
