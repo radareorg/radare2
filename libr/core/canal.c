@@ -6596,8 +6596,12 @@ R_API void r_core_anal_propagate_noreturn(RCore *core, ut64 addr) {
 	if (relocs) {
 		RBinReloc *reloc;
 		R_VEC_FOREACH (relocs, reloc) {
-			if ((reloc->import || reloc->symbol) && r_anal_noreturn_at (core->anal, reloc->vaddr)) {
-				r_list_append (todo, ut64_new (reloc->vaddr));
+			if (!reloc->import && !reloc->symbol) {
+				continue;
+			}
+			const ut64 slot = r_core_bin_reloc_vaddr (core, reloc);
+			if (r_anal_noreturn_at (core->anal, slot)) {
+				r_list_append (todo, ut64_new (slot));
 			}
 		}
 	}

@@ -857,6 +857,7 @@ R_API void r_core_bin_export_info(RCore *core, int mode);
 R_API bool r_core_bin_list(RCore *core, int mode);
 R_API bool r_core_bin_delete(RCore *core, ut32 binfile_idx);
 R_API ut64 r_core_bin_impaddr(RBin *bin, int va, const char *name);
+R_API ut64 r_core_bin_reloc_vaddr(RCore *core, RBinReloc *reloc);
 
 // XXX - this is kinda hacky, maybe there should be a way to
 // refresh the bin environment without specific calls?
