@@ -226,23 +226,33 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=stm8 ld a from memory through x
+NAME=stm8 byte loads and indirect read-modify-write
 FILE=malloc://0x400
 ARGS=-w -a stm8 -b 8
 CMDS=<<EOF
 aei
 aeim
-wx f6
+wx f692c620923c20
+wx 0200 @0x20
 wx 80 @0x200
 aer x=0x200
 aer cc=0
 aes
 ar a
 ar cc
+aer a=0
+aes
+ar a
+aes
+p8 1 @0x200
+p8 2 @0x20
 EOF
 EXPECT=<<EOF
 0x00000080
 0x00000004
+0x00000080
+81
+0200
 EOF
 RUN
 

@@ -78,29 +78,33 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=stm8 call and ret
-FILE=malloc://0x400
+NAME=stm8 near call and ret preserve the bank and wrap SP
+FILE=malloc://0x10100
 ARGS=-w -a stm8 -b 8
 CMDS=<<EOF
 aei
 aeim
-wx cd0010
-wx 81 @0x10
-aer sp=0x1ff
+wx cd0010 @0x10000
+wx 81 @0x10010
+wx ff @0xffff
+aer pc=0x10000
+aer sp=0
 aes
 ar pc
 ar sp
-p8 2 @0x1fe
+p8 1 @0xffff
+p8 1 @0
 aes
 ar pc
 ar sp
 EOF
 EXPECT=<<EOF
-0x00000010
-0x000001fd
-0003
-0x00000003
-0x000001ff
+0x00010010
+0x0000fffe
+00
+03
+0x00010003
+0x00000000
 EOF
 RUN
 
@@ -110,16 +114,21 @@ ARGS=-w -a stm8 -b 8
 CMDS=<<EOF
 aei
 aeim
-wx 888a
+wx 8886
 aer a=0x5a
 aer sp=0x1ff
 aes
 ar sp
 p8 1 @0x1ff
+aes
+ar sp
+ar cc
 EOF
 EXPECT=<<EOF
 0x000001fe
 5a
+0x000001ff
+0x0000005a
 EOF
 RUN
 
