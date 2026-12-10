@@ -6693,9 +6693,9 @@ static bool cmd_pi(RCore *core, const char *input, int len, int l, ut8 *block) {
 						RAnalOp *op = r_core_anal_op (core, refi->addr, R_ARCH_OP_MASK_BASIC);
 						RBinReloc *rel = r_core_getreloc (core, refi->addr, op? op->size: 1);
 						if (rel) {
-							if (rel && rel->import) {
+							if (rel->import) {
 								dst2 = r_bin_name_tostring (rel->import->name);
-							} else if (rel && rel->symbol) {
+							} else if (rel->symbol) {
 								dst2 = r_bin_name_tostring (rel->symbol->name);
 							}
 						} else {
