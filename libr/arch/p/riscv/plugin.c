@@ -430,6 +430,15 @@ static char *riscv_disassemble(RArchSession *s, ut64 addr, const ut8 *buf, int l
 	return NULL;
 }
 
+// appends an operand sign extended from xlen bits, plain on RV64
+static void riscv_append_sext(RStrBuf *sb, int xlen, const char *reg) {
+	if (xlen < 64) {
+		r_strbuf_appendf (sb, "%d,%s,~,", xlen, reg);
+	} else {
+		r_strbuf_appendf (sb, "%s,", reg);
+	}
+}
+
 static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	ut64 addr = op->addr;
 	const ut8 *buf = op->bytes;
@@ -579,10 +588,35 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 			r_strbuf_appendf (&op->esil, "32,%s,~=", ARG (0));
 		} else if (r_str_startswith (name, "mul")) {
 			esilprintf (op, "%s,%s,*,%s,=", ARG (2), ARG (1), ARG (0));
-		} else if (r_str_startswith (name, "div")) {
-			esilprintf (op, "%s,%s,/,%s,=", ARG (2), ARG (1), ARG (0));
-		} else if (r_str_startswith (name, "rm")) {
-			esilprintf (op, "%s,%s,%%,%s,=", ARG (2), ARG (1), ARG (0));
+		} else if (is_any ("div ", "divu ", "rem ", "remu ", "divw ", "remw ", "divuw ", "remuw ") && !strcmp (ARG (0), "0")) {
+			// the result goes to x0, nothing to write
+			esilprintf (op, ",");
+		} else if (is_any ("div ", "rem ")) {
+			// signed: x/0 is -1, x%0 is x, MIN/-1 is MIN and MIN%-1 is 0, no trap
+			const int xlen = s->config->bits;
+			const bool isdiv = is_any ("div ");
+			r_strbuf_setf (&op->esil, "%s,?{,", ARG (2));
+			riscv_append_sext (&op->esil, xlen, ARG (2));
+			riscv_append_sext (&op->esil, xlen, ARG (1));
+			r_strbuf_appendf (&op->esil, "%s,%s,=,}{,%s,%s,=,}", isdiv? "~/": "~%", ARG (0), isdiv? "0xffffffffffffffff": ARG (1), ARG (0));
+		} else if (is_any ("divu ", "remu ")) {
+			const bool isdiv = is_any ("divu ");
+			esilprintf (op, "%s,?{,%s,%s,%s,%s,=,}{,%s,%s,=,}", ARG (2), ARG (2), ARG (1), isdiv? "/": "%", ARG (0), isdiv? "0xffffffffffffffff": ARG (1), ARG (0));
+		} else if (is_any ("divw ", "remw ")) {
+			// 32 bit signed division on RV64: x/0 is -1 and x%0 is x, the result is sign extended
+			const bool isdiv = is_any ("divw ");
+			r_strbuf_setf (&op->esil, "0xffffffff,%s,&,?{,32,%s,~,32,%s,~,%s,%s,=,}{,", ARG (2), ARG (2), ARG (1), isdiv? "~/": "~%", ARG (0));
+			if (isdiv) {
+				r_strbuf_append (&op->esil, "-1");
+			} else {
+				r_strbuf_appendf (&op->esil, "32,%s,~", ARG (1));
+			}
+			r_strbuf_appendf (&op->esil, ",%s,=,},32,%s,~=", ARG (0), ARG (0));
+		} else if (is_any ("divuw ", "remuw ")) {
+			// 32 bit unsigned division on RV64: x/0 is -1 and x%0 is x, the result is sign extended
+			const bool isdiv = is_any ("divuw ");
+			esilprintf (op, "0xffffffff,%s,&,?{,0xffffffff,%s,&,0xffffffff,%s,&,%s,%s,=,}{,%s,%s,=,},32,%s,~=",
+				ARG (2), ARG (2), ARG (1), isdiv? "/": "%", ARG (0), isdiv? "-1": ARG (1), ARG (0), ARG (0));
 		} else if (r_str_startswith (name, "xor")) {
 			esilprintf (op, "%s,%s,^,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (r_str_startswith (name, "or")) {
@@ -866,6 +900,8 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_MUL;
 	} else if (is_any ("div", "divu", "divw", "divuw")) {
 		op->type = R_ANAL_OP_TYPE_DIV;
+	} else if (is_any ("rem", "remu", "remw", "remuw")) {
+		op->type = R_ANAL_OP_TYPE_MOD;
 	} else if (is_any ("sll", "slli", "sllw", "slliw", "c.slli")) {
 		op->type = R_ANAL_OP_TYPE_SHL;
 	} else if (is_any ("srl", "srlw", "srliw", "c.srli")) {
