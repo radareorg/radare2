@@ -1,0 +1,29 @@
+ad "nop" 00
+ad "ldc.i4.s 5" 1f05
+ad "ldc.i4.s -3" 1ffd
+ad "ldarg.s 4" 0e04
+ad "ldarg 3" fe090300
+ad "ldloc 300" fe0c2c01
+ad "ldc.i4 0x12345678" 2078563412
+ad "ldc.i8 0x1122334455667788" 218877665544332211
+a "br.s 0x12" 2b10
+ad "br.s 0x00000012" 2b10
+ad "brfalse.s 0xffffffffffffff8a" 2c88
+ad "br 0x00001000" 38fb0f0000
+ad "call 0x0a000001" 280100000a
+ad "ldftn 0x06000001" fe0601000006
+ad "ldc.i8 0xffffffffffffffff" 21ffffffffffffffff
+a "ldc.i8 -9223372036854775808" 210000000000000080
+a "ldc.i8 -9223372036854775809" -
+a "ldc.i4.s -129" -
+a "ldarg -1" -
+a "ldloc 65536" -
+a "ldc.i4 1junk" -
+a "ldc.i4" -
+a "nop 1" -
+a "ldarg	3" fe090300
+ad "leave 0x00000100" dd2bfeffff 0x2d0
+ad "leave.s 0xffffffffffffff82" de80
+a "br.s 0x00000181" 2b7f 0x100
+a "br.s 0x00000182" - 0x100
+a "br.s -1" -

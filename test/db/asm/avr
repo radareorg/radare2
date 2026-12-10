@@ -165,3 +165,10 @@ a "sbiw y, 2" 2297
 a "sbiw z, 2" 3297
 ad "brcc 0x82" 00f6 0x100
 ad "brcs 0x82" 00f2 0x100
+ad "rjmp 0xfffff640" 1fcb
+ad "brmi 0xffffffa4" 8af2
+ad "rcall 0xfffffc5a" 2cde
+ad "rjmp 0x0" 01c0 0xfffffffc
+a "rjmp 0x100000004" 01c0 0x100000000
+a "rjmp 0x100000004" -
+a "rjmp 0xffffffff" -

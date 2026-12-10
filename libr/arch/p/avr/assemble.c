@@ -244,7 +244,13 @@ int assemble_operand(ut64 pc, const char *operand, int type, st64 *res) {
 			if (value < 0 || pc > ST64_MAX - 2) {
 				return -1;
 			}
+			const bool wrap = pc <= UT32_MAX && value <= UT32_MAX;
 			value -= (st64)pc + 2;
+			if (wrap) {
+				// The disassembler prints branch targets modulo 2^32.
+				const ut32 delta = (ut32)value;
+				value = delta > ST32_MAX? (st64)delta - ((st64)UT32_MAX + 1): delta;
+			}
 		}
 		if (value & 1) {
 			return -1;

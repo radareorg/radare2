@@ -1,5 +1,6 @@
 /* radare2 - LGPL - Copyright 2025 - pancake */
 
+#include <errno.h>
 #include <r_anal.h>
 #include <r_arch.h>
 #include <r_lib.h>
@@ -646,43 +647,86 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	return true;
 }
 
+static bool parse_operand(CilOperandType operand, ut64 next, const char *arg, ut64 *value) {
+	const bool negative = *arg == '-';
+	const char *number = arg + negative;
+	if (negative && !isdigit ((ut8)*number)) {
+		return false;
+	}
+	char *end;
+	errno = 0;
+	ut64 magnitude = strtoull (number, &end, 0);
+	if (end == number || errno == ERANGE || *r_str_trim_head_ro (end)) {
+		return false;
+	}
+
+	*value = negative? -magnitude: magnitude;
+	switch (operand) {
+	case CIL_OP_I1:
+		return magnitude <= (negative? -ST8_MIN: UT8_MAX);
+	case CIL_OP_I4:
+		return magnitude <= (negative? -(st64)ST32_MIN: UT32_MAX);
+	case CIL_OP_I8:
+		return !negative || magnitude <= (ut64)ST64_MAX + 1;
+	case CIL_OP_VAR_S:
+		return !negative && magnitude <= UT8_MAX;
+	case CIL_OP_VAR_L:
+		return !negative && magnitude <= UT16_MAX;
+	case CIL_OP_TOKEN:
+		return !negative && magnitude <= UT32_MAX;
+	case CIL_OP_BR_S:
+	case CIL_OP_BR_L: {
+		const st64 min = operand == CIL_OP_BR_S? ST8_MIN: ST32_MIN;
+		const st64 max = operand == CIL_OP_BR_S? ST8_MAX: ST32_MAX;
+		ut64 delta = magnitude - next;
+		*value = delta;
+		return !negative && (delta <= (ut64)max || delta >= (ut64)min);
+	}
+	default:
+		return false;
+	}
+}
+
 static bool encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask) {
 	if (!op->mnemonic) {
 		return false;
 	}
-	// Simple assembler for basic instructions
+	const char *name = r_str_trim_head_ro (op->mnemonic);
+	const char *name_end = r_str_trim_head_wp (name);
+	const size_t name_len = name_end - name;
+	const char *arg = r_str_trim_head_ro (name_end);
 	int i;
-	for (i = 0; i < 256; i++) {
-		if (cil_instructions[i].mnemonic && !strcmp (cil_instructions[i].mnemonic, op->mnemonic)) {
-			op->size = cil_instructions[i].size;
-			free (op->bytes);
-			op->bytes = malloc (op->size);
-			if (!op->bytes) {
+	for (i = 0; i < 0x200; i++) {
+		const bool extended = i >= 0x100;
+		const ut8 opcode = i & 0xff;
+		const CilInstruction *ci = extended? &cil_fe_instructions[opcode]: &cil_instructions[opcode];
+		if (!ci->mnemonic || strncmp (ci->mnemonic, name, name_len) || ci->mnemonic[name_len]) {
+			continue;
+		}
+		ut8 bytes[9] = {0};
+		if (ci->size <= 0 || ci->size > sizeof (bytes)) {
+			return false;
+		}
+		bytes[0] = extended? 0xfe: opcode;
+		if (extended) {
+			bytes[1] = opcode;
+		}
+		if (ci->operand == CIL_OP_NONE) {
+			if (*arg) {
 				return false;
 			}
-			op->bytes[0] = i;
-			return true;
-		}
-	}
-	for (i = 0; i < 256; i++) {
-		if (cil_fe_instructions[i].mnemonic && !strcmp (cil_fe_instructions[i].mnemonic, op->mnemonic)) {
-			op->size = cil_fe_instructions[i].size;
-			free (op->bytes);
-			op->bytes = malloc (op->size);
-			if (!op->bytes) {
+		} else {
+			const int prefix_size = extended? 2: 1;
+			ut64 value;
+			if (!parse_operand (ci->operand, op->addr + ci->size, arg, &value)) {
 				return false;
 			}
-			op->bytes[0] = 0xfe;
-			op->bytes[1] = i;
-			return true;
+			r_write_ble (bytes + prefix_size, value, false, (ci->size - prefix_size) * 8);
 		}
+		return r_anal_op_set_bytes (op, op->addr, bytes, ci->size);
 	}
 	return false;
 }
-
-// static int info (RArchSession *as, ut32 q) {
-// 	return -1;
-// }
 
 // CIL methods address arguments by slot (ldarg.N) and locals by slot (ldloc.N).
 // Expose a0..a31 and l0..l31 as synthetic regs so per-method arg recovery,

@@ -213,8 +213,8 @@ static const CilInstruction cil_instructions[256] = {
 	[0xda] = { "sub.ovf", R_ANAL_OP_TYPE_SUB, 1 },
 	[0xdb] = { "sub.ovf.un", R_ANAL_OP_TYPE_SUB, 1 },
 	[0xdc] = { "endfinally", R_ANAL_OP_TYPE_RET, 1 },
-	[0xdd] = { "leave", R_ANAL_OP_TYPE_JMP, 5 },
-	[0xde] = { "leave.s", R_ANAL_OP_TYPE_JMP, 2 },
+	[0xdd] = { "leave", R_ANAL_OP_TYPE_JMP, 5, CIL_OP_BR_L },
+	[0xde] = { "leave.s", R_ANAL_OP_TYPE_JMP, 2, CIL_OP_BR_S },
 	[0xdf] = { "stind.i", R_ANAL_OP_TYPE_STORE, 1 },
 	[0xe0] = { "conv.u", R_ANAL_OP_TYPE_CAST, 1 },
 };
