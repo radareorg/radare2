@@ -98,6 +98,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	}
 	int left = R_MIN (len, op->size);
 	if (left < 1 || (left > 0 && !memcmp (buf, "\xff\xff\xff\xff\xff\xff\xff\xff", left))) {
+		free (op->mnemonic);
 		op->mnemonic = strdup ("breakpoint");
 		r_strbuf_free (sb);
 		return true;
