@@ -4218,9 +4218,10 @@ static int cmd_info(void *data, const char *input) {
 	case 'o': // "io"
 		if (desc) {
 			int oldfd = -1;
-			const char *fn = (input[1] == ' ')
+			// loading an RPRJ file can free desc, keep our own copy of the name
+			char *fn = strdup ((input[1] == ' ')
 				? r_str_trim_head_ro (input + 2)
-				: desc->name;
+				: desc->name);
 			struct fdof_t fof = { core, fn, -1 };
 			r_id_storage_foreach (&core->io->files, fdof_cb, &fof);
 			if (fof.fd != -1) {
@@ -4230,9 +4231,10 @@ static int cmd_info(void *data, const char *input) {
 			fof.fd = -1;
 			r_core_bin_load (core, fn, baddr);
 			r_id_storage_foreach (&core->io->files, fdof_cb, &fof);
-			if (fof.fd != oldfd) {
+			if (fof.fd != -1 && fof.fd != oldfd) {
 				r_core_cmdf (core, "o-%d", fof.fd);
 			}
+			free (fn);
 		} else {
 			R_LOG_ERROR ("Core file not open");
 			goto beach;

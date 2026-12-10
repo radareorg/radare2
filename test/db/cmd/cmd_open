@@ -494,6 +494,35 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=oba refuses project files
+FILE=bins/other/hello.txt
+CMDS=<<EOF
+oba 0 bins/prj/mallocmap.rprj
+obf bins/prj/mallocmap.rprj
+o
+ob~?
+EOF
+EXPECT=<<EOF
+ 3 * r-x 0x00000018 bins/other/hello.txt
+1
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot oba a project file, use 'prj open' instead
+ERROR: Cannot oba a project file, use 'prj open' instead
+EOF
+RUN
+
+NAME=io on a project file
+FILE=bins/prj/mallocmap.rprj
+CMDS=<<EOF
+io
+o
+EOF
+EXPECT=<<EOF
+ 3 * rwx 0x00000010 malloc://16
+EOF
+RUN
+
 NAME=oob with cmd.load closing the reopened file
 FILE=bins/other/hello.txt
 CMDS=<<EOF
