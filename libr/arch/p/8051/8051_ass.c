@@ -365,7 +365,7 @@ static bool relative_address(ut16 pc, ut16 address, ut8 *out)
 	}
 }
 
-// parses "#imm" where imm is hex or plain decimal
+// parses "#imm" where imm is hex or plain decimal without leading zeroes
 static bool resolve_immediate(char const* imm_str, ut16* imm_out) {
 	// rasm2 resolves symbols, so this only parses hex and plain decimal
 	if (!imm_str || *imm_str != '#') {
@@ -375,18 +375,23 @@ static bool resolve_immediate(char const* imm_str, ut16* imm_out) {
 	if (parse_hexadecimal (imm_str, imm_out)) {
 		return true;
 	}
-	char const *p;
-	if (!imm_str || !*imm_str || strlen (imm_str) > 5) {
+	if (!*imm_str) {
 		return false;
 	}
+	// reject ambiguous leading zeroes (0x was handled above)
+	if (imm_str[0] == '0' && imm_str[1]) {
+		return false;
+	}
+	ut32 n = 0;
+	char const *p;
 	for (p = imm_str; *p; p++) {
 		if (!isdigit ((ut8)*p)) {
 			return false;
 		}
-	}
-	ut64 n = r_num_get (NULL, imm_str);
-	if (n > 0xffff) {
-		return false;
+		n = (n * 10) + (*p - '0');
+		if (n > 0xffff) {
+			return false;
+		}
 	}
 	*imm_out = n;
 	return true;
@@ -1228,7 +1233,7 @@ static bool mnem_jmp(char const*const*arg, ut16 pc, ut8**out) {
 
 	if (reladdr < 0x100 ) {
 		return mnem_sjmp (arg, pc, out);
-	} else if (reladdr < 0x08FF ) {
+	} else if (reladdr < 0x08FF && !((address ^ (pc + 2)) & 0xf800)) {
 		return mnem_ajmp (arg, pc, out);
 	} else {
 		return mnem_ljmp (arg, pc, out);
