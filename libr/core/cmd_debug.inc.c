@@ -6489,31 +6489,31 @@ static int cmd_debug(void *data, const char *input) {
 			} else if (input[2] == 'i') {
 				int n = 0;
 				R_VEC_FOREACH (core->dbg->trace->traces, trace) {
-					op = r_core_anal_op (core, trace->addr, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_DISASM);
 					if (n >= min) {
-						const char *opstr = op? op->mnemonic: "?";
+						op = r_core_anal_op (core, trace->addr, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_DISASM);
+						const char *opstr = r_str_get_fail (op? op->mnemonic: NULL, "?");
 						r_cons_printf (core->cons, "%d %s\n", trace->count, opstr);
+						r_anal_op_free (op);
 					}
 					n++;
-					r_anal_op_free (op);
 				}
 			} else if (input[2] == ' ') {
 				int n = 0;
 				R_VEC_FOREACH (core->dbg->trace->traces, trace) {
-					op = r_core_anal_op (core, trace->addr, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_DISASM);
 					if (n >= min) {
-						const char *opstr = op? op->mnemonic: "?";
+						op = r_core_anal_op (core, trace->addr, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_DISASM);
+						const char *opstr = r_str_get_fail (op? op->mnemonic: NULL, "?");
 						r_cons_printf (core->cons, "0x%08"PFMT64x" %s\n", trace->addr, opstr);
+						r_anal_op_free (op);
 					}
 					n++;
-					r_anal_op_free (op);
 				}
 			} else {
 				// TODO: reimplement using the api
 				//r_core_cmd0 (core, "pd 1 @@= `dtq`");
 				R_VEC_FOREACH (core->dbg->trace->traces, trace) {
 					op = r_core_anal_op (core, trace->addr, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_DISASM);
-					const char *opstr = op? op->mnemonic: "?";
+					const char *opstr = r_str_get_fail (op? op->mnemonic: NULL, "?");
 					r_cons_printf (core->cons, "0x%08"PFMT64x" %s\n", trace->addr, opstr);
 					r_anal_op_free (op);
 				}
