@@ -832,9 +832,8 @@ print_with_operands (const struct cris_opcode *opcodep,
       case 'n':
 	{
 	  /* Like N but pc-relative to the start of the insn.  */
-	  const unsigned int raw = (unsigned int)buffer[2] | ((unsigned int)buffer[3] << 8)
-	    | ((unsigned int)buffer[4] << 16) | ((unsigned int)buffer[5] << 24);
-	  unsigned long long number = addr + (long long)(int)raw;
+	  const ut32 raw = r_read_le32 (buffer + 2);
+	  unsigned long long number = addr + (long long)(st32)raw;
 
 	  /* Finish off and output previous formatted bytes.  */
 	  *tp = 0;
@@ -927,9 +926,7 @@ print_with_operands (const struct cris_opcode *opcodep,
 		break;
 
 	      case 4:
-		number
-		  = (int)((unsigned int)buffer[2] + ((unsigned int)buffer[3] << 8) + ((unsigned int)buffer[4] << 16)
-		  + ((unsigned int)buffer[5] << 24));
+		number = (int)r_read_le32 (buffer + 2);
 		break;
 
 	      default:
