@@ -15962,9 +15962,11 @@ static void cmd_aaa(RCore *core, const char *input) {
 		}
 		r_core_task_yield (&core->tasks);
 
-		logline (core, 93, "Propagate noreturn information (aanr)");
-		r_core_anal_propagate_noreturn (core, UT64_MAX);
-		r_core_task_yield (&core->tasks);
+		if (core->anal->opt.propagate_noreturn) {
+			logline (core, 93, "Propagate noreturn information (aanr)");
+			r_core_anal_propagate_noreturn (core, UT64_MAX);
+			r_core_task_yield (&core->tasks);
+		}
 
 		// Ensure DWARF metadata is loaded before integration.
 		Sdb *dwarf_sdb = sdb_ns (core->anal->sdb, "dwarf", 0);
@@ -16024,7 +16026,9 @@ static void cmd_aaa(RCore *core, const char *input) {
 jacuzzi:
 	// XXX this shouldnt be called. flags muts be created wheen the function is registered
 	flag_every_function (core);
-	r_core_anal_propagate_noreturn (core, UT64_MAX);
+	if (core->anal->opt.propagate_noreturn) {
+		r_core_anal_propagate_noreturn (core, UT64_MAX);
+	}
 	r_cons_break_pop (core->cons);
 	R_FREE (dh_orig);
 }

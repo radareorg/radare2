@@ -213,6 +213,20 @@ noreturn: true
 EOF
 RUN
 
+NAME=anal.noret=false keeps the fallthrough after aaa
+FILE=bins/elf/true
+CMDS=<<EOF
+e anal.noret=false
+aaa
+afi @ 0x2210~^noreturn
+afb @ 0x2050~^0x00002103
+EOF
+EXPECT=<<EOF
+noreturn: false
+0x00002103 0x00002110 00:0000 13 j 0x00002110
+EOF
+RUN
+
 NAME=an indexed call does not end the block at a noreturn slot
 FILE=malloc://0x2000
 ARGS=-a x86 -b 64
