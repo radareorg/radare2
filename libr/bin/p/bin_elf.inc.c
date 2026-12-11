@@ -2262,13 +2262,18 @@ static bool place_slot(ut64 at, ut64 size, ut64 align, ut64 lead, ut64 limit, ut
 	return !r_add_overflow (*slot, size, end) && *end <= limit && *end - at <= room;
 }
 
+// the slot area a previous load mapped, which a reload (ooi) reuses
+static bool is_got_r2(RIOMap *map) {
+	return map && map->name && !strcmp (map->name, ".got.r2");
+}
+
 static ut64 slot_limit(RBin *b, RIOBank *bank, ut64 base) {
 	ut64 limit = UT64_MAX;
 	RListIter *iter;
 	RIOMapRef *mapref;
 	r_list_foreach (bank->maprefs, iter, mapref) {
 		RIOMap *map = b->iob.map_get (b->iob.io, mapref->id);
-		if (map && r_io_map_from (map) >= base) {
+		if (map && !is_got_r2 (map) && r_io_map_from (map) >= base) {
 			limit = R_MIN (limit, r_io_map_from (map));
 		}
 	}
@@ -2308,6 +2313,10 @@ static RVecRBinReloc *patch_relocs(RBinFile *bf) {
 	ut64 offset = 0;
 	r_list_foreach (bank->maprefs, iter, mapref) {
 		RIOMap *map = b->iob.map_get (io, mapref->id);
+		// a reload (ooi) must not stack a new slot area past the old one
+		if (is_got_r2 (map)) {
+			continue;
+		}
 		if (r_io_map_from (map) > offset) {
 			offset = r_io_map_from (map);
 			g = map;
@@ -2540,9 +2549,11 @@ static RVecRBinReloc *patch_relocs(RBinFile *bf) {
 	ht_uu_free (tail_by_sym);
 	ht_uu_free (slot_flags);
 	if (vaddr > n_vaddr) {
-		char *muri = r_str_newf ("malloc://%" PFMT64u, vaddr - n_vaddr);
-		if (muri && b->iob.open_at (io, muri, R_PERM_R, 0664, n_vaddr)) {
-			RIOMap *gotr2map = b->iob.map_get_at (io, n_vaddr);
+		RIOMap *old = b->iob.map_get_at (io, n_vaddr);
+		const bool reuse = is_got_r2 (old) && r_io_map_from (old) == n_vaddr && r_io_map_size (old) == vaddr - n_vaddr;
+		char *muri = reuse? NULL: r_str_newf ("malloc://%" PFMT64u, vaddr - n_vaddr);
+		if (reuse || (muri && b->iob.open_at (io, muri, R_PERM_R, 0664, n_vaddr))) {
+			RIOMap *gotr2map = reuse? NULL: b->iob.map_get_at (io, n_vaddr);
 			if (gotr2map) {
 				gotr2map->name = strdup (".got.r2");
 			}
