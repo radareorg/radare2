@@ -43,6 +43,13 @@ static RIOZipConstURI ZIP_ALL_URIS[] = {
 	{ NULL, 0 }
 };
 
+// the archive a *all:// open lists, kept for the lazy loads of its entries:
+// reopening it per entry validates every local header each time (quadratic)
+typedef struct r_io_zip_archive_t {
+	struct zip *za;
+	int refs;
+} RIOZipArchive;
+
 typedef struct r_io_zfo_t {
 	char *name;
 	char *archivename;
@@ -57,6 +64,7 @@ typedef struct r_io_zfo_t {
 	char *password;
 	ut8 encryption_value;
 	RIO *io_backref;
+	RIOZipArchive *archive;
 } RIOZipFileObj;
 
 static bool r_io_zip_has_uri_substr(const char *file) {
@@ -197,12 +205,14 @@ static bool r_io_zip_load(RIOZipFileObj *zfo) {
 		return true;
 	}
 	zfo->opened = true;
-	struct zip *za = r_io_zip_open_archive (zfo->archivename, zfo->perm, zfo->mode, zfo->rw);
+	struct zip *za = zfo->archive? zfo->archive->za: r_io_zip_open_archive (zfo->archivename, zfo->perm, zfo->mode, zfo->rw);
 	if (!za) {
 		return false;
 	}
 	const bool ok = r_io_zip_slurp_entry (za, zfo);
-	zip_close (za);
+	if (!zfo->archive) {
+		zip_close (za);
+	}
 	if (!ok) {
 		R_LOG_WARN ("Cannot inflate '%s'", zfo->name);
 	}
@@ -268,6 +278,10 @@ static void r_io_zip_free_zipfileobj(RIOZipFileObj *zfo) {
 	}
 	if (zfo->modified) {
 		r_io_zip_flush_file (zfo);
+	}
+	if (zfo->archive && --zfo->archive->refs < 1) {
+		zip_close (zfo->archive->za);
+		free (zfo->archive);
 	}
 	free (zfo->archivename);
 	free (zfo->name);
@@ -371,6 +385,7 @@ static RList *r_io_zip_open_many(RIO *io, const char *file, int rw, int mode) {
 		free (zip_uri);
 		return NULL;
 	}
+	RIOZipArchive *archive = NULL;
 	RList *list_fds = r_list_new ();
 	if (!list_fds) {
 		zip_close (za);
@@ -417,6 +432,12 @@ static RList *r_io_zip_open_many(RIO *io, const char *file, int rw, int mode) {
 				r_io_zip_free_zipfileobj (zfo);
 				continue;
 			}
+			if (!archive) {
+				archive = R_NEW0 (RIOZipArchive);
+				archive->za = za;
+			}
+			zfo->archive = archive;
+			archive->refs++;
 			r_list_append (list_fds, res);
 			if (r_str_startswith (file, "zip0://")) {
 				break;
@@ -424,7 +445,9 @@ static RList *r_io_zip_open_many(RIO *io, const char *file, int rw, int mode) {
 		}
 	}
 
-	zip_close (za);
+	if (!archive) {
+		zip_close (za);
+	}
 	free (zip_uri);
 	return list_fds;
 }
