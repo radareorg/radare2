@@ -23,7 +23,6 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include <r_endian.h>
 #include "../../../include/disas-asm.h"
 #include "../../../include/sysdep.h"
 #include "../../../include/opcode/cris.h"
@@ -832,8 +831,9 @@ print_with_operands (const struct cris_opcode *opcodep,
       case 'n':
 	{
 	  /* Like N but pc-relative to the start of the insn.  */
-	  const ut32 raw = r_read_le32 (buffer + 2);
-	  unsigned long long number = addr + (long long)(st32)raw;
+	  const unsigned int raw = (unsigned int)buffer[2] | ((unsigned int)buffer[3] << 8)
+	    | ((unsigned int)buffer[4] << 16) | ((unsigned int)buffer[5] << 24);
+	  unsigned long long number = addr + (long long)(int)raw;
 
 	  /* Finish off and output previous formatted bytes.  */
 	  *tp = 0;
@@ -926,7 +926,9 @@ print_with_operands (const struct cris_opcode *opcodep,
 		break;
 
 	      case 4:
-		number = (int)r_read_le32 (buffer + 2);
+		number
+		  = (int)((unsigned int)buffer[2] + ((unsigned int)buffer[3] << 8) + ((unsigned int)buffer[4] << 16)
+		  + ((unsigned int)buffer[5] << 24));
 		break;
 
 	      default:
@@ -1018,7 +1020,10 @@ print_with_operands (const struct cris_opcode *opcodep,
 		      {
 			/* It's [pc+].  This cannot possibly be anything
 			   but an address.  */
-			unsigned long number = r_read_le32 (prefix_buffer + 2);
+			unsigned long number
+			  = (unsigned int)prefix_buffer[2] + (unsigned int)prefix_buffer[3] * 256
+			  + (unsigned int)prefix_buffer[4] * 65536
+			  + (unsigned int)prefix_buffer[5] * 0x1000000;
 
 			info->target = (bfd_vma) number;
 
@@ -1138,7 +1143,9 @@ print_with_operands (const struct cris_opcode *opcodep,
 			    break;
 
 			  case 4:
-			    number = (int) r_read_le32 (prefix_buffer + 2);
+			    number
+			      = (int)((unsigned int)prefix_buffer[2] + (unsigned int)prefix_buffer[3] * 256
+			      + (unsigned int)prefix_buffer[4] * 65536 + (unsigned int)prefix_buffer[5] * 0x1000000);
 			    break;
 
 			  default:
