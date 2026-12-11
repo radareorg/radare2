@@ -78,7 +78,10 @@ static RRBNode *_find_entry_ci_node(RRBTree *cache_tree, RInterval *itv) {
 static st64 buf_cache_seek(RBuffer *b, st64 addr, int whence);
 
 static st64 buf_cache_read(RBuffer *b, ut8 *buf, ut64 len) {
-	R_RETURN_VAL_IF_FAIL (b && buf && (len > 0), false);
+	R_RETURN_VAL_IF_FAIL (b && buf, -1);
+	if (len == 0) {
+		return 0;
+	}
 	R_WARN_IF_FAIL (b->rb_cache);
 	ut64 addr = b->rb_cache->offset;
 	if ((UT64_MAX - len + 1) < addr) {
