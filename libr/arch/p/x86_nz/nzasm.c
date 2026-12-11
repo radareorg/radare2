@@ -4265,18 +4265,24 @@ static int opout(RArchSession *a, ut8 *data, const Opcode *op) {
 }
 
 static int oploop(RArchSession *a, ut8 *data, const Opcode *op) {
-	is_valid_registers (op);
-	int l = 0;
-	if (!strcmp (op->mnemonic, "loope") || !strcmp (op->mnemonic, "loopz")) {
-		data[l++] = 0xe1;
-	} else if (!strcmp (op->mnemonic, "loopne") || !strcmp (op->mnemonic, "loopnz")) {
-		data[l++] = 0xe0;
-	} else {
-		data[l++] = 0xe2;
+	const Operand *operand = &op->operands[0];
+	if (op->operands_count != 1 || operand->type != OT_CONSTANT) {
+		return -1;
 	}
-	st8 delta = op->operands[0].immediate - op->addr - 2;
-	data[l++] = (ut8)delta;
-	return l;
+	const ut64 target = operand->immediate * operand->sign;
+	const ut64 delta = target - (op->addr + op->prefix_size + 2);
+	if (delta > ST8_MAX && delta < (ut64)ST8_MIN) {
+		return -1;
+	}
+	if (!strcmp (op->mnemonic, "loope") || !strcmp (op->mnemonic, "loopz")) {
+		data[0] = 0xe1;
+	} else if (!strcmp (op->mnemonic, "loopne") || !strcmp (op->mnemonic, "loopnz")) {
+		data[0] = 0xe0;
+	} else {
+		data[0] = 0xe2;
+	}
+	data[1] = (ut8)delta;
+	return 2;
 }
 
 static int opret(RArchSession *a, ut8 *data, const Opcode *op) {
@@ -4321,7 +4327,7 @@ static int opstrq(RArchSession *a, ut8 *data, const Opcode *op) {
 	}
 	size_t i;
 	for (i = 0; i < R_ARRAY_SIZE (ops); i++) {
-		if (!r_str_casecmp (op->mnemonic, ops[i].mnemonic)) {
+		if (!strcmp (op->mnemonic, ops[i].mnemonic)) {
 			data[0] = 0x48;
 			data[1] = ops[i].opcode;
 			return 2;
@@ -7594,6 +7600,10 @@ static int parseOpcode(RArchSession *a, const char *op, Opcode *out) {
 	}
 	const char *args = strchr (op, ' ');
 	out->mnemonic = args? r_str_ndup (op, args - op): strdup (op);
+	if (!out->mnemonic) {
+		return -1;
+	}
+	r_str_case (out->mnemonic, false);
 	out->operands[0].type = out->operands[1].type = out->operands[2].type = 0;
 	out->operands[0].extended = out->operands[1].extended = out->operands[2].extended = false;
 	out->operands[0].rex_prefixed = out->operands[1].rex_prefixed = out->operands[2].rex_prefixed = false;
@@ -7649,7 +7659,7 @@ static bool is_lockable(const Opcode *op) {
 	}
 	int i;
 	for (i = 0; lockable[i]; i++) {
-		if (!r_str_casecmp (op->mnemonic, lockable[i])) {
+		if (!strcmp (op->mnemonic, lockable[i])) {
 			return true;
 		}
 	}
@@ -7686,7 +7696,7 @@ static int oprep(RArchSession *a, ut8 *data, const Opcode *op) {
 	}
 
 	for (lt_ptr = oplookup; strcmp (lt_ptr->mnemonic, "null"); lt_ptr++) {
-		if (!r_str_casecmp (instr.mnemonic, lt_ptr->mnemonic)) {
+		if (!strcmp (instr.mnemonic, lt_ptr->mnemonic)) {
 			if (lt_ptr->opcode > 0) {
 				if (lt_ptr->only_x32 && a->config->bits == 64) {
 					free (instr.mnemonic);
@@ -7802,7 +7812,7 @@ R_API int x86nz_assemble(RArchSession *a, RAnalOp *ao, const char *str) {
 	}
 	const bool with_segment = seg && !is_default_segment (&instr, seg);
 	for (lt_ptr = oplookup; strcmp (lt_ptr->mnemonic, "null"); lt_ptr++) {
-		if (!r_str_casecmp (instr.mnemonic, lt_ptr->mnemonic)) {
+		if (!strcmp (instr.mnemonic, lt_ptr->mnemonic)) {
 			if (instr.has_lock && !is_lockable (&instr)) {
 				break;
 			}
