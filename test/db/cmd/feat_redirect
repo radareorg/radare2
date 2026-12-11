@@ -38,17 +38,55 @@ World
 EOF
 RUN
 
-NAME="stderr redirect to $alias (r2#22650)"
+NAME="stdout and stderr redirect to aliases (r2#22650)"
 FILE=malloc://512
 CMDS=<<EOF
-?ee errline 2> $err
+(streams;?e stdout;?ee errline)
+.(streams) 2> $err
 cat $err
 ?ee more 2>> $err
+?e passthrough 2>> $err
 cat $err
+.(streams) 1> $out
+cat $out
+?ee restored
 EOF
 EXPECT=<<EOF
+stdout
 errline
+passthrough
 errlinemore
+stdout
 EOF
-EXPECT_ERR=
+EXPECT_ERR=<<EOF
+errline
+restored
+EOF
+RUN
+
+NAME=reject stdin as an output descriptor
+CMDS=<<EOF
+$out=$unchanged
+?e skipped 0> $out || ?e rejected
+cat $out
+EOF
+EXPECT=<<EOF
+rejected
+unchanged
+EOF
+EXPECT_ERR=<<EOF
+WARN: Invalid output file descriptor 0
+EOF
+RUN
+
+NAME=reject shell file descriptor duplication
+CMDS=<<EOF
+?ee skipped 2>&1 || ?e rejected
+EOF
+EXPECT=<<EOF
+rejected
+EOF
+EXPECT_ERR=<<EOF
+WARN: File descriptor duplication is unsupported
+EOF
 RUN

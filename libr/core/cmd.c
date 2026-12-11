@@ -5037,6 +5037,12 @@ repeat:;
 			}
 		}
 		R_LOG_DEBUG ("FD %d", fdn);
+		if (fdn < 1) {
+			R_LOG_WARN ("Invalid output file descriptor %d", fdn);
+			ret = R_CMD_RC_FAILURE;
+			r_core_return_code (core, ret);
+			goto redirect_done;
+		}
 		const char *pipe_file = str;
 		if (!strcmp (str, "-")) {
 			if (!editor_file) {
@@ -5072,6 +5078,12 @@ repeat:;
 		} else {
 			next_redirect = NULL;
 		}
+		if (*str == '&' && r_str_isnumber (str + 1)) {
+			R_LOG_WARN ("File descriptor duplication is unsupported");
+			ret = R_CMD_RC_FAILURE;
+			r_core_return_code (core, ret);
+			goto redirect_done;
+		}
 		// eprintf ("next (%s)\n", next_redirect);
 		const bool appendResult = (ptr[1] == '>');
 		if (*str == '$' && !str[1]) {
@@ -5082,14 +5094,17 @@ repeat:;
 			RBuffer *out = NULL;
 			if (fdn == 1) {
 				out = r_core_cmd_tobuf (core, cmd);
-			} else if (fdn > 1) {
+			} else {
 				char *path = NULL;
 				int fd = r_file_mkstemp ("cmdfd", &path);
 				if (fd == -1) {
 					R_LOG_ERROR ("Cannot create temporary file for alias '$%s'", arg);
+					ret = R_CMD_RC_FAILURE;
 				} else {
 					close (fd);
-					if (r_cons_pipe_open (cons, path, fdn, false) != -1) {
+					if (r_cons_pipe_open (cons, path, fdn, false) == -1) {
+						ret = R_CMD_RC_FAILURE;
+					} else {
 						r_core_cmd_subst (core, context, cmd);
 						r_cons_flush (cons);
 						r_cons_pipe_close_all (cons);
@@ -5110,12 +5125,12 @@ repeat:;
 				}
 				r_unref (out);
 			}
-		} else if (fdn > 0) {
+		} else {
 			// pipe to file (or append)
 			pipefd = r_cons_pipe_open (cons, pipe_file, fdn, appendResult);
 			if (pipefd == -1) {
-				// R_LOG_ERROR ("Cannot open pipe with fd %d", fdn);
-				// goto errorout;
+				ret = R_CMD_RC_FAILURE;
+				goto redirect_done;
 			}
 			*str = 0;
 			if (next_redirect) {
@@ -5130,6 +5145,7 @@ repeat:;
 			ret = r_core_cmd_subst (core, context, cmd);
 			r_cons_flush (cons);
 		}
+redirect_done:
 		if (!pipecolor) {
 			r_config_set_i (core->config, "scr.color", ocolor);
 		}
