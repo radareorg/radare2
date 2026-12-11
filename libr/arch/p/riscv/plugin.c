@@ -22,10 +22,10 @@ typedef struct riscv_args {
 static bool riscv_encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
 	const char *str = op->mnemonic;
 	ut8 outbuf[4] = { 0 };
-	int size = riscv_assemble (str, op->addr, outbuf);
+	int size = riscv_assemble (str, op->addr, s->config->bits, outbuf);
 	if (size > 0) {
 		if (R_ARCH_CONFIG_IS_BIG_ENDIAN (s->config)) {
-			r_mem_swapendian (outbuf, outbuf, 4);
+			r_mem_swapendian (outbuf, outbuf, size);
 		}
 		op->size = size;
 		free (op->bytes);
