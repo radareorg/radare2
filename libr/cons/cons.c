@@ -795,7 +795,9 @@ R_API bool r_cons_enable_mouse(RCons *cons, const bool enable) {
 		cons->mouse = enable;
 	}
 #else
-	if (cons->vtmode == 2) {
+	// the line editor restores the mouse state on every line it reads: only
+	// a change is written, or each command printed escapes into pipes and logs
+	if (cons->vtmode == 2 && enable != cons->mouse) {
 		// 1002 reports motion events while a button is pressed (click+drag)
 		const char *click = enable
 			? (cons->drag_enabled? "\x1b[?1000;1002;1006h": "\x1b[?1000;1006h")
