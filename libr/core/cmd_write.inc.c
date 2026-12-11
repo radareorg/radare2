@@ -224,8 +224,13 @@ static void cmd_write_fail(RCore *core) {
 static bool write_num(RCore *core, const char *s, ut64 *n, ut64 max) {
 	const char *err = NULL;
 	*n = r_num_math_err (core->num, s, &err);
-	if (err || *n > max) {
-		R_LOG_ERROR ("Invalid expression '%s'%s%s", s, err? ": ": "", err? err: "");
+	if (err) {
+		R_LOG_ERROR ("Invalid expression '%s': %s", s, err);
+		r_core_return_value (core, R_CMD_RC_FAILURE);
+		return false;
+	}
+	if (*n > max) {
+		R_LOG_ERROR ("'%s' is larger than the limit 0x%" PFMT64x, s, max);
 		r_core_return_value (core, R_CMD_RC_FAILURE);
 		return false;
 	}
