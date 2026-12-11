@@ -35,22 +35,28 @@ static int tokenize(const char *str, char tokens[][256], int max_tokens) {
 	return num_tokens;
 }
 
-// Parse an immediate value. Accept optional leading '#' and hex (0x) or decimal.
-static int parse_immediate_token(const char *token, int *out_val) {
+static bool parse_immediate_value(const char *token, st64 *out_val) {
 	const char *p = token;
 	if (*p == '#') {
 		p++;
 	}
-	if (*p == '\0') {
-		return 0;
+	char *end;
+	const st64 val = strtoll (p, &end, 0);
+	if (end == p || *end || val < ST32_MIN || val > UT32_MAX) {
+		return false;
 	}
-	char *endptr = NULL;
-	long val = strtol (p, &endptr, 0);
-	if (endptr == p) {
-		return 0;
+	*out_val = val;
+	return true;
+}
+
+static bool parse_immediate_token(const char *token, int *out_val) {
+	st64 val;
+	if (!parse_immediate_value (token, &val)) {
+		return false;
 	}
-	*out_val = (int)val;
-	return 1;
+	// Preserve sign-extended 32-bit operands from the disassembler.
+	*out_val = (int)(val > ST32_MAX? val - ((st64)UT32_MAX + 1): val);
+	return true;
 }
 
 // Function to map register name to register number
@@ -281,14 +287,16 @@ static int assemble_moveq(char tokens[][256], int num_tokens, ut8 *buf, int size
 	// tokens[1] = "#<data>" or "<data>"
 	// tokens[2] = "D<reg>"
 
-	int imm_value = 0;
-	if (!parse_immediate_token (tokens[1], &imm_value)) {
+	st64 imm_value;
+	if (!parse_immediate_value (tokens[1], &imm_value)) {
 		R_LOG_ERROR ("Cannot parse immediate %s", tokens[1]);
 		return 0; // Immediate parse failed
 	}
 
-	int8_t byte_value = (int8_t) (imm_value & 0xff);
-	imm_value = byte_value;
+	if (imm_value < ST8_MIN || imm_value > UT8_MAX) {
+		R_LOG_ERROR ("moveq immediate %s does not fit a byte", tokens[1]);
+		return 0;
+	}
 
 	int register_number = parse_register (tokens[2]);
 	if (register_number < 0) {
@@ -299,7 +307,7 @@ static int assemble_moveq(char tokens[][256], int num_tokens, ut8 *buf, int size
 	// Opcode: 0x7000 | (Dn << 9) | (imm_value & 0xFF)
 	ut16 opcode = 0x7000;
 	opcode |= (register_number << 9);
-	opcode |= (imm_value & 0xFF);
+	opcode |= (ut8)imm_value;
 
 	buf[0] = (opcode >> 8) & 0xFF;
 	buf[1] = opcode & 0xFF;

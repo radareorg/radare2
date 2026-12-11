@@ -864,45 +864,36 @@ R_API bool r_num_is_op(const char c) {
 		c == '%' || c == '&' || c == '^' || c == '|';
 }
 
-// Assumed *str is parsed as an expression correctly
+static bool num_str_infix_op(const char *str) {
+	return r_num_is_op (*str) || *str == '<' || *str == '>' || *str == '='
+		|| (*str == '!' && str[1] == '=');
+}
+
 R_API int r_num_str_len(const char *str) {
-	int i = 0, len = 0, st;
-	st = 0; // 0: number, 1: op
-	if (str[0] == '(') {
-		i++;
-	}
-	while (str[i] != '\0') {
-		switch (st) {
-		case 0: // number
-			while (!r_num_is_op (str[i]) && str[i] != ' '
-			  && str[i] != '\0') {
-				i++;
-				if (str[i] == '(') {
-				  i += r_num_str_len (str+i);
-				}
+	const char *p = str;
+	const char *end = str;
+	int depth = 0;
+	bool needs_operand = false;
+	while (*p) {
+		if (IS_WHITECHAR (*p)) {
+			p = r_str_trim_head_ro (p);
+			if (!*p || end == str || (!depth && !needs_operand && !num_str_infix_op (p))) {
+				break;
 			}
-			len = i;
-			st = 1;
-			break;
-		case 1: // op
-			while (str[i] != '\0' && str[i] == ' ') {
-				i++;
-			}
-			if (!r_num_is_op (str[i])) {
-				return len;
-			}
-			if (str[i] == ')') {
-				return i + 1;
-			}
-			i++;
-			while (str[i] != '\0' && str[i] == ' ') {
-				i++;
-			}
-			st = 0;
-			break;
+			continue;
 		}
+		needs_operand = num_str_infix_op (p) || *p == '!' || *p == '~';
+		const char ch = *p++;
+		if (ch == '\'' && *p && p[1] == '\'') {
+			p += 2;
+		} else if (ch == '(' || ch == '[' || ch == '{') {
+			depth++;
+		} else if (depth && (ch == ')' || ch == ']' || ch == '}')) {
+			depth--;
+		}
+		end = p;
 	}
-	return len;
+	return end - str;
 }
 
 R_API int r_num_str_split(char *str) {

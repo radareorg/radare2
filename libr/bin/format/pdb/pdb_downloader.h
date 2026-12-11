@@ -43,6 +43,8 @@ void init_pdb_downloader(SPDBDownloaderOpt *opt, SPDBDownloader *pdb_downloader)
 ///
 void deinit_pdb_downloader(SPDBDownloader *pdb_downloader);
 
+R_API const char *r_bin_pdb_basename(const char *path);
+
 ///
 /// \brief download PDB file
 R_API int r_bin_pdb_download(RCore *core, PJ *pj, SPDBOptions *options);

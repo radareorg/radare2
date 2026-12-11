@@ -2692,6 +2692,9 @@ static void cmd_idp(RCore *core, PJ *pj, const char *input, bool is_array, int m
 		int r = 1;
 		r_list_foreach (server_l, it, server) {
 			pdbopts.symbol_server = server;
+			if (pj) {
+				pj_reset (pj);
+			}
 			r = r_bin_pdb_download (core, pj, &pdbopts);
 			if (!r) {
 				break;
@@ -2719,7 +2722,7 @@ static void cmd_idp(RCore *core, PJ *pj, const char *input, bool is_array, int m
 				R_LOG_ERROR ("Cannot get file's debug information");
 				break;
 			}
-			const char *basename = r_file_basename (info->debug_file_name);
+			const char *basename = r_bin_pdb_basename (info->debug_file_name);
 			char *dir = r_file_dirname (core->bin->cur->file);
 			const char *symstore = r_config_get (core->config, "pdb.symstore");
 			char *candidates[] = {
@@ -2742,7 +2745,7 @@ static void cmd_idp(RCore *core, PJ *pj, const char *input, bool is_array, int m
 		}
 		if (!file_found) {
 			if (info && info->debug_file_name) {
-				const char *fn = r_file_basename (info->debug_file_name);
+				const char *fn = r_bin_pdb_basename (info->debug_file_name);
 				R_LOG_ERROR ("File '%s' not found in file directory or symbol store", fn);
 			} else {
 				R_LOG_ERROR ("Cannot open file");

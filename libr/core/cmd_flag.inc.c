@@ -52,7 +52,7 @@ static RCoreHelpMessage help_msg_f = {
 	"fe", " [name]", "create flag name.#num# enumerated flag. (f.ex: fe foo @@= 1 2 3 4)",
 	"fe-", "", "resets the enumerator counter",
 	"ff", " ([glob])", "distance in bytes to reach the next flag (see sn/sp)",
-	"fi", " [size] | [from] [to]", "show flags in current block or range",
+	"fi", "[?jn*] [size] | [from] [to]", "show flags in current block or range",
 	"fg", "", "bring coretasks jobs to the foreground (see '&' command)",
 	"fh", " [prefix]", "show the flag name hierarchy with addresses",
 	"fhq", " [prefix]", "show only the names in the flag hierarchy",
@@ -144,14 +144,13 @@ static RCoreHelpMessage help_msg_fs = {
 	"fs", "+foo", "push previous flagspace and set",
 	"fs", "-", "pop to the previous flagspace",
 	"fs", "-.", "remove the current flagspace",
-	"fsr", "[old] [new]", "rename a flagspace",
+	"fsr", " [old] new", "rename a flagspace (selected space if old is omitted)",
 	"fsq", "", "list flagspaces in quiet mode",
 	"fsm", " [addr]", "move flags at given address to the current flagspace",
 	"fsp", " <space> <prefix>", "associate flag name prefix with given flagspace",
 	"fss", "", "display flagspaces stack",
 	"fss*", "", "display flagspaces stack in r2 commands",
 	"fssj", "", "display flagspaces stack in JSON",
-	"fsr", " newname", "rename selected flagspace",
 	NULL
 };
 
@@ -173,6 +172,23 @@ static RCoreHelpMessage help_msg_fz = {
 
 static bool listFlag(RFlagItem *fi, void *user) {
 	r_list_append ((RList *)user, fi);
+	return true;
+}
+
+static void flag_command_failed(RCore *core) {
+	r_core_return_value (core, 1);
+	r_core_return_code (core, R_CMD_RC_FAILURE);
+}
+
+static bool flag_parse_num(RCore *core, const char *expr, ut64 *value) {
+	const char *arg = r_str_trim_head_ro (expr);
+	const char *err = NULL;
+	*value = r_num_math_err (core->num, arg, &err);
+	if (!*arg || err || core->num->dbz) {
+		R_LOG_ERROR ("Invalid flag expression '%s'", arg);
+		flag_command_failed (core);
+		return false;
+	}
 	return true;
 }
 
@@ -557,7 +573,7 @@ static void cmd_fzs(RCore *core, const char *input) {
 				r_core_seek (core, fz->from, true);
 			} else {
 				R_LOG_ERROR ("There is no flag zone with this name");
-				r_core_return_value (core, 1);
+				flag_command_failed (core);
 			}
 		}
 		break;
@@ -740,7 +756,7 @@ static bool flag_to_flag_foreach(RFlagItem *fi, void *user) {
 	return true;
 }
 
-static int flag_to_flag(RCore *core, const char *glob) {
+static ut64 flag_to_flag(RCore *core, const char *glob) {
 	glob = r_str_trim_head_ro (glob);
 	struct flag_to_flag_t u = { .next = UT64_MAX, .addr = core->addr };
 	r_flag_foreach_glob (core->flags, glob, flag_to_flag_foreach, &u);
@@ -961,8 +977,7 @@ static int cmpflag(RFlagItem * const *a, RFlagItem * const *b) {
 }
 
 static bool adjust_offset(RFlagItem *flag, void *user) {
-	st64 base = *(st64 *)user;
-	flag->addr += base;
+	flag->addr += *(const ut64 *)user;
 	return true;
 }
 
@@ -1089,13 +1104,13 @@ static void cmd_fd_dot(RCore *core, const char *input) {
 		addr = r_num_math (core->num, arg + 1);
 	}
 	const RVecFlagItemPtr *flaglist = r_flag_get_vec (core->flags, addr);
-	bool isJson = strchr (input, 'j') != NULL;
-	PJ *pj = isJson? r_core_pj_new (core): NULL;
+	const bool json = input[2] == 'j';
+	PJ *pj = json? r_core_pj_new (core): NULL;
 	if (pj) {
 		pj_a (pj);
 	}
 	r_flag_item_vec_foreach (flaglist, iter, flag) {
-		if (isJson) {
+		if (json) {
 			pj_o (pj);
 			pj_ks (pj, "name", flag->name);
 			if (flag->realname) {
@@ -1231,11 +1246,11 @@ static void cmd_fd(RCore *core, const char *input) {
 		  }
 		  break;
 	}
+	const bool json = input[1] == 'j';
 	f = r_flag_get_at (core->flags, addr, !strict_offset);
 	if (f) {
 		if (f->addr != addr) {
-			// if input contains 'j' print json
-			if (strchr (input, 'j')) {
+			if (json) {
 				PJ *pj = r_core_pj_new (core);
 				pj_o (pj);
 				pj_kn (pj, "addr", f->addr);
@@ -1254,7 +1269,7 @@ static void cmd_fd(RCore *core, const char *input) {
 				r_cons_printf (core->cons, "%s + %d\n", name, (int)(addr - f->addr));
 			}
 		} else {
-			if (strchr (input, 'j')) {
+			if (json) {
 				PJ *pj = r_core_pj_new (core);
 				pj_o (pj);
 				pj_ks (pj, "name", f->name);
@@ -1274,7 +1289,7 @@ static void cmd_fd(RCore *core, const char *input) {
 				}
 			}
 		}
-	} else if (input[1] == 'j') {
+	} else if (json) {
 		r_cons_println (core->cons, "{}");
 	}
 }
@@ -1284,7 +1299,7 @@ static int cmd_flag(void *data, const char *input);
 static bool cmd_flag_add(RCore * R_NONNULL core, char *str, bool addsign) {
 	r_str_trim_head (str);
 	if (*str == '.') {
-		return cmd_flag (core, str);
+		return cmd_flag (core, str) == R_CMD_RC_SUCCESS;
 	}
 	char *eq = strchr (str, '=');
 	const char *b64 = strstr (str, "base64:");
@@ -1310,8 +1325,8 @@ static bool cmd_flag_add(RCore * R_NONNULL core, char *str, bool addsign) {
 		s2 = strchr (s + 1, ' ');
 		if (s2) {
 			*s2 = '\0';
-			if (s2[1] && s2[2]) {
-				const char *arg = r_str_trim_head_ro (s2 + 1);
+			const char *arg = r_str_trim_head_ro (s2 + 1);
+			if (*arg) {
 				off = r_num_math (core->num, arg);
 				if (core->num->nc.errors) {
 					R_LOG_ERROR ("Invalid s2 number (%s)", arg);
@@ -1359,7 +1374,7 @@ static bool cmd_flag_add(RCore * R_NONNULL core, char *str, bool addsign) {
 	if (comment_needs_free) {
 		free (comment);
 	}
-	return true;
+	return item != NULL;
 }
 
 static void cmd_fR(RCore *core, char *str) {
@@ -1381,10 +1396,14 @@ static void cmd_fR(RCore *core, char *str) {
 				*p = 0;
 				if (q) {
 					*q++ = 0;
-					mask = r_num_math (core->num, q);
+					if (!flag_parse_num (core, q, &mask)) {
+						return;
+					}
 				}
-				from = r_num_math (core->num, str + 1);
-				to = r_num_math (core->num, p + 1);
+				if (!flag_parse_num (core, str + 1, &from)
+						|| !flag_parse_num (core, p + 1, &to)) {
+					return;
+				}
 				ret = r_flag_relocate (core->flags, from, mask, to);
 				R_LOG_INFO ("Relocated %d flags", ret);
 			} else {
@@ -1456,9 +1475,24 @@ static void cmd_flag_spaces(RCore *core, const char *input) {
 		if (input[2] == '?') {
 			r_cons_cmd_help_match (core->cons, help_msg_fs, "fsr", 0, true);
 		} else if (input[2] == ' ') {
-			char *newname = r_str_trim_dup (input + 3);
-			r_flag_space_rename (core->flags, NULL, newname);
-			free (newname);
+			char *name = r_str_trim_dup (input + 3);
+			if (!name) {
+				flag_command_failed (core);
+				break;
+			}
+			const char *oldname = NULL;
+			const char *newname = name;
+			char *sep = strpbrk (name, " \t");
+			if (sep) {
+				*sep = 0;
+				oldname = name;
+				newname = r_str_trim_head_ro (sep + 1);
+			}
+			if (!*newname || !r_flag_space_rename (core->flags, oldname, newname)) {
+				R_LOG_ERROR ("Cannot rename flagspace to '%s'", newname);
+				flag_command_failed (core);
+			}
+			free (name);
 		} else {
 			r_core_return_invalid_command (core, "fsr", input[2]);
 		}
@@ -1680,6 +1714,42 @@ static bool cmd_fv(RCore *core, const char *input) {
 	return ok;
 }
 
+static int cmd_fi(RCore *core, const char *input) {
+	char mode = *input;
+	if (mode == '?' && !input[1]) {
+		r_cons_cmd_help_match (core->cons, help_msg_f, "fi", 0, false);
+		return R_CMD_RC_SUCCESS;
+	}
+	if (mode && !IS_WHITESPACE (mode)) {
+		if (!strchr ("jn*", mode) || (input[1] && !IS_WHITESPACE (input[1]))) {
+			r_core_return_invalid_command (core, "fi", mode);
+			return R_CMD_RC_FAILURE;
+		}
+		input++;
+	} else {
+		mode = ' ';
+	}
+	const char *arg = r_str_trim_head_ro (input);
+	char *range;
+	if (!*arg) {
+		range = r_str_newf ("%c0x%"PFMT64x" 0x%"PFMT64x, mode, core->addr, core->addr + core->blocksize);
+	} else if (strchr (arg, ' ')) {
+		range = r_str_newf ("%c%s", mode, arg);
+	} else {
+		range = r_str_newf ("%c0x%"PFMT64x" %s+0x%"PFMT64x, mode, core->addr, arg, core->addr);
+	}
+	if (!range) {
+		r_core_return_value (core, 1);
+		r_core_return_code (core, R_CMD_RC_FAILURE);
+		return R_CMD_RC_FAILURE;
+	}
+	char *s = r_flag_list (core->flags, 'i', range);
+	r_cons_print (core->cons, s);
+	free (s);
+	free (range);
+	return R_CMD_RC_SUCCESS;
+}
+
 static int cmd_flag(void *data, const char *input) {
 	static R_TH_LOCAL int flagenum = 0;
 	RCore *core = (RCore *)data;
@@ -1687,7 +1757,6 @@ static int cmd_flag(void *data, const char *input) {
 	char *ptr;
 	RFlagItem *item;
 	char *name = NULL;
-	st64 base;
 
 	char *str = (*input)? strdup (input + 1): NULL;
 	switch (*input) {
@@ -1695,12 +1764,12 @@ static int cmd_flag(void *data, const char *input) {
 		if (input[1] == '?') { // "ff?"
 			r_cons_cmd_help_match (core->cons, help_msg_f, "ff", 0, false);
 		} else if (input[1] == 's') { // "ffs"
-			const int delta = flag_to_flag (core, input + 2);
-			if (delta > 0) {
+			const ut64 delta = flag_to_flag (core, input + 2);
+			if (delta) {
 				r_cons_printf (core->cons, "0x%08"PFMT64x"\n", core->addr + delta);
 			}
 		} else {
-			r_cons_printf (core->cons, "%d\n", flag_to_flag (core, input + 1));
+			r_cons_printf (core->cons, "%"PFMT64u"\n", flag_to_flag (core, input + 1));
 		}
 		break;
 	case 'e': // "fe"
@@ -1820,12 +1889,10 @@ static int cmd_flag(void *data, const char *input) {
 		if (input[1] == '?') {
 			r_cons_cmd_help_match (core->cons, help_msg_f, "fm", 0, false);
 		} else if (input[1] == ' ') {
-			const char *errstr = NULL;
-			ut64 n = r_num_math_err (core->num, input + 1, &errstr);
-			if (errstr) {
-				R_LOG_ERROR ("Invalid number for fm");
-			} else {
-				r_flag_move (core->flags, core->addr, n);
+			ut64 addr;
+			if (flag_parse_num (core, input + 1, &addr) && !r_flag_move (core->flags, core->addr, addr)) {
+				R_LOG_ERROR ("Cannot find flag at 0x%08"PFMT64x, core->addr);
+				flag_command_failed (core);
 			}
 		} else {
 			r_core_return_invalid_command (core, "fm", input[1]);
@@ -1840,20 +1907,27 @@ static int cmd_flag(void *data, const char *input) {
 		break;
 	case 'b': // "fb"
 		switch (input[1]) {
-		case ' ':
-			free (str);
-			str = strdup (input + 2);
-			ptr = strchr (str, ' ');
-			if (ptr) {
-				RFlag *f = core->flags;
-				*ptr = 0;
-				base = r_num_math (core->num, str);
-				r_flag_foreach_glob (f, ptr + 1, adjust_offset, &base);
-			} else {
-				core->flags->base = r_num_math (core->num, input+1);
+		case ' ': {
+			if (!str) {
+				flag_command_failed (core);
+				break;
 			}
-			R_FREE (str);
+			char *arg = str + 1;
+			ptr = strchr (arg, ' ');
+			if (ptr) {
+				*ptr = 0;
+				ut64 delta;
+				if (flag_parse_num (core, arg, &delta)) {
+					r_flag_foreach_glob (core->flags, ptr + 1, adjust_offset, &delta);
+				}
+			} else {
+				ut64 base;
+				if (flag_parse_num (core, arg, &base)) {
+					core->flags->base = base;
+				}
+			}
 			break;
+		}
 		case '\0':
 			r_cons_printf (core->cons, "%"PFMT64d" 0x%"PFMT64x"\n",
 				core->flags->base, core->flags->base);
@@ -1866,12 +1940,14 @@ static int cmd_flag(void *data, const char *input) {
 	case '+': // "f+'
 		if (input[1] == '?') {
 			r_cons_cmd_help_match (core->cons, help_msg_f, "f+", 0, false);
-		} else {
-			cmd_flag_add (core, str, 1);
+		} else if (!cmd_flag_add (core, str, true)) {
+			flag_command_failed (core);
 		}
 		break;
 	case ' ': // "f "
-		cmd_flag_add (core, str, 0);
+		if (!cmd_flag_add (core, str, false)) {
+			flag_command_failed (core);
+		}
 		break;
 	case '-': // "f-"
 		if (input[1] == '-') {
@@ -1881,8 +1957,10 @@ static int cmd_flag(void *data, const char *input) {
 			if (*flagname == '?') {
 				r_cons_cmd_help_match (core->cons, help_msg_f, "f-", 0, false);
 			} else if (isdigit (*flagname)) {
-				ut64 addr = r_num_math (core->num, flagname);
-				r_flag_unset_addr (core->flags, addr);
+				ut64 addr;
+				if (flag_parse_num (core, flagname, &addr)) {
+					r_flag_unset_addr (core->flags, addr);
+				}
 			} else if (!strcmp (flagname, "$$")) {
 				r_flag_unset_addr (core->flags, core->addr);
 			} else if (*flagname == '.') {
@@ -1954,14 +2032,15 @@ static int cmd_flag(void *data, const char *input) {
 		if (input[1] == '?') { // "fl?"
 			r_cons_cmd_help_match (core->cons, help_msg_f, "fl", 0, false);
 		} else if (input[1] == 'a') { // "fla"
-			if (input[2] == '?') { // "fla?"
+			if (input[2] == '?' && !input[3]) { // "fla?"
 				r_cons_cmd_help_match (core->cons, help_msg_f, "fla", 0, true);
 				break;
 			}
-			const char *glob = strchr (input, ' ');
-			if (glob) {
-				glob++;
+			if (input[2] && !IS_WHITESPACE (input[2])) {
+				r_core_return_invalid_command (core, "fla", input[2]);
+				break;
 			}
+			const char *glob = r_str_trim_head_ro (input + 2);
 			RVecFlagItemPtr *all_flags = r_flag_all_list (core->flags, false);
 			size_t i;
 			for (i = 0; i < r_flag_item_vec_length (all_flags); i++) {
@@ -1969,7 +2048,7 @@ static int cmd_flag(void *data, const char *input) {
 				if (fi->size != 0) {
 					continue;
 				}
-				if (glob && !r_str_glob (fi->name, glob)) {
+				if (*glob && !r_str_glob (fi->name, glob)) {
 					continue;
 				}
 				size_t n;
@@ -1983,34 +2062,43 @@ static int cmd_flag(void *data, const char *input) {
 			}
 			RVecFlagItemPtr_free (all_flags);
 		} else if (input[1] == ' ') { // "fl ..."
-			char *p, *arg = strdup (input + 2);
-			r_str_trim (arg);
-			p = strchr (arg, ' ');
-			if (p) {
-				*p++ = 0;
-				item = r_flag_get_in (core->flags,
-					r_num_math (core->num, arg));
-				if (item)
-					item->size = r_num_math (core->num, p);
+			if (!str) {
+				flag_command_failed (core);
+				break;
+			}
+			r_str_trim (str);
+			ut64 addr = core->addr;
+			char *size_expr = strchr (str, ' ');
+			if (size_expr) {
+				*size_expr++ = 0;
+				if (!flag_parse_num (core, str, &addr)) {
+					break;
+				}
 			} else {
-				if (*arg) {
-					item = r_flag_get_in (core->flags, core->addr);
+				size_expr = str;
+			}
+			ut64 size;
+			const bool set_size = *size_expr;
+			if (!set_size || flag_parse_num (core, size_expr, &size)) {
+				item = r_flag_get_in (core->flags, addr);
+				if (set_size) {
 					if (item) {
-						item->size = r_num_math (core->num, arg);
+						item->size = size;
+					} else {
+						R_LOG_ERROR ("Cannot find flag at 0x%08"PFMT64x, addr);
+						flag_command_failed (core);
 					}
-				} else {
-					item = r_flag_get_in (core->flags, r_num_math (core->num, arg));
-					if (item) {
-						r_cons_printf (core->cons, "0x%08"PFMT64x"\n", item->size);
-					}
+				} else if (item) {
+					r_cons_printf (core->cons, "0x%08"PFMT64x"\n", item->size);
 				}
 			}
-			free (arg);
-		} else { // "fl"
+		} else if (!input[1]) { // "fl"
 			item = r_flag_get_in (core->flags, core->addr);
 			if (item) {
 				r_cons_printf (core->cons, "0x%08"PFMT64x"\n", item->size);
 			}
+		} else {
+			r_core_return_invalid_command (core, "fl", input[1]);
 		}
 		break;
 	case 'z': // "fz" or "fzs"
@@ -2105,8 +2193,8 @@ static int cmd_flag(void *data, const char *input) {
 			RVecFlagItemPtr_free (list_to_free);
 		} else if (input[1] == '-') {
 			RFlagItem *fi;
-			ut64 addr = (input[1] && input[2] != '*' && input[2]) ? r_num_math (core->num, input + 2): core->addr;
-			if (input[1] && input[2] == '*') {
+			const char *arg = r_str_trim_head_ro (input + 2);
+			if (!strcmp (arg, "*")) {
 				RFlagItem **iter;
 				RVecFlagItemPtr *list = r_flag_all_list (core->flags, false);
 				r_flag_item_vec_foreach (list, iter, fi) {
@@ -2114,6 +2202,17 @@ static int cmd_flag(void *data, const char *input) {
 				}
 				RVecFlagItemPtr_free (list);
 			} else {
+				ut64 addr = core->addr;
+				if (*arg) {
+					fi = r_flag_get (core->flags, arg);
+					if (fi) {
+						r_flag_item_set_color (core->flags, fi, "");
+						break;
+					}
+					if (!flag_parse_num (core, arg, &addr)) {
+						break;
+					}
+				}
 				RFlagItem **iter;
 				const RVecFlagItemPtr *list = r_flag_get_vec (core->flags, addr);
 				r_flag_item_vec_foreach (list, iter, fi) {
@@ -2242,10 +2341,11 @@ static int cmd_flag(void *data, const char *input) {
 			if (item) {
 				if (!r_flag_rename (core->flags, item, new)) {
 					R_LOG_ERROR ("Invalid name");
+					flag_command_failed (core);
 				}
 			} else {
 				R_LOG_ERROR ("Cannot find flag with given name");
-				// r_cons_cmd_help_match (core->cons, help_msg_f, "fr", 0, false);
+				flag_command_failed (core);
 			}
 		} else {
 			r_core_return_invalid_command (core, "fr", input[1]);
@@ -2363,41 +2463,8 @@ static int cmd_flag(void *data, const char *input) {
 		}
 		break;
 	case 'i': // "fi"
-		if (input[1] == '?') {
-			r_cons_cmd_help_match (core->cons, help_msg_f, "fi", 0, false);
-		} else if (input[1] == ' ' || (input[1] && input[2] == ' ')) {
-			char *arg = strdup (r_str_trim_head_ro (input + 2));
-			if (*arg) {
-				char *sp = strchr (arg, ' ');
-				if (!sp) {
-					char *newarg = r_str_newf ("%c0x%"PFMT64x" %s+0x%"PFMT64x,
-						input[1], core->addr, arg, core->addr);
-					free (arg);
-					arg = newarg;
-				} else {
-					char *newarg = r_str_newf ("%c%s", input[1], arg);
-					free (arg);
-					arg = newarg;
-				}
-			} else {
-				free (arg);
-				arg = r_str_newf (" 0x%"PFMT64x" 0x%"PFMT64x,
-					core->addr, core->addr + core->blocksize);
-			}
-			char *s = r_flag_list (core->flags, 'i', arg);
-			r_cons_print (core->cons, s);
-			free (s);
-			free (arg);
-		} else {
-			// XXX dupe for prev case
-			char *arg = r_str_newf (" 0x%"PFMT64x" 0x%"PFMT64x,
-				core->addr, core->addr + core->blocksize);
-			char *s = r_flag_list (core->flags, 'i', arg);
-			r_cons_print (core->cons, s);
-			free (s);
-			free (arg);
-		}
-		break;
+		free (str);
+		return cmd_fi (core, input + 1);
 	case 'D': // "fD"
 		switch (input[1]) {
 		case ' ':
@@ -2468,6 +2535,6 @@ static int cmd_flag(void *data, const char *input) {
 		break;
 	}
 	free (str);
-	return 0;
+	return core->rc;
 }
 #endif

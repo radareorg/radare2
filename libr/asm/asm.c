@@ -826,6 +826,13 @@ static bool is_hash_comment(const char *line, const char *hash, bool hash_indire
 	if (R_BETWEEN ('0', hash[1], '9') || hash[1] == '-') {
 		return false;
 	}
+	if (hash[1] == '+') {
+		const char *number = hash + 2;
+		number += strspn (number, " \t");
+		if (isdigit ((ut8)*number)) {
+			return r_str_trim_head_ro (line) == hash;
+		}
+	}
 	if (hash[1] == '$' || hash[1] == '%' || (hash_indirect && hash[1] == '(')) {
 		return r_str_trim_head_ro (line) == hash;
 	}

@@ -6391,12 +6391,10 @@ static int cmd_debug(void *data, const char *input) {
 	bool do_follow = false;
 	const char *ptr;
 	ut64 addr;
-	int min;
 	RListIter *iter;
 	RList *list;
 	RDebugPid *p;
 	RDebugTracepointItem *trace;
-	RAnalOp *op;
 	int ret = 0;
 	ut64 old_seek = core->addr;
 
@@ -6474,50 +6472,37 @@ static int cmd_debug(void *data, const char *input) {
 				debug_trace_calls (core, input + 2);
 			}
 			break;
-		case 'd': // "dtd"
-			min = r_num_math (core->num, input[2]? input + 3: input + 2);
+		case 'd': { // "dtd"
+			const bool has_start = input[2] == 'q' || input[2] == 'i' || input[2] == ' ';
+			const int min = has_start? r_num_math (core->num, input + 3): 0;
+			int n = 0;
 			if (input[2] == 'q') { // "dtdq"
-				int n = 0;
 				R_VEC_FOREACH (core->dbg->trace->traces, trace) {
-					if (n >= min) {
+					if (n++ >= min) {
 						r_cons_printf (core->cons, "%d  ", trace->count);
 						r_cons_printf (core->cons, "0x%08"PFMT64x"\n", trace->addr);
 						break;
 					}
-					n++;
-				}
-			} else if (input[2] == 'i') {
-				int n = 0;
-				R_VEC_FOREACH (core->dbg->trace->traces, trace) {
-					op = r_core_anal_op (core, trace->addr, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_DISASM);
-					if (n >= min) {
-						r_cons_printf (core->cons, "%d %s\n", trace->count, op->mnemonic);
-					}
-					n++;
-					r_anal_op_free (op);
-				}
-			} else if (input[2] == ' ') {
-				int n = 0;
-				R_VEC_FOREACH (core->dbg->trace->traces, trace) {
-					op = r_core_anal_op (core, trace->addr, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_DISASM);
-					if (n >= min) {
-						const char *opstr = op? op->mnemonic: "?";
-						r_cons_printf (core->cons, "0x%08"PFMT64x" %s\n", trace->addr, opstr);
-					}
-					n++;
-					r_anal_op_free (op);
 				}
 			} else {
-				// TODO: reimplement using the api
-				//r_core_cmd0 (core, "pd 1 @@= `dtq`");
 				R_VEC_FOREACH (core->dbg->trace->traces, trace) {
-					op = r_core_anal_op (core, trace->addr, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_DISASM);
-					const char *opstr = op? op->mnemonic: "?";
-					r_cons_printf (core->cons, "0x%08"PFMT64x" %s\n", trace->addr, opstr);
+					const bool show = n++ >= min;
+					// Skipped instructions can establish decoder state, such as a Thumb IT block.
+					const RAnalOpMask mask = R_ARCH_OP_MASK_BASIC | (show? R_ARCH_OP_MASK_DISASM: 0);
+					RAnalOp *op = r_core_anal_op (core, trace->addr, mask);
+					if (show) {
+						const char *opstr = r_str_get_fail (op? op->mnemonic: NULL, "?");
+						if (input[2] == 'i') {
+							r_cons_printf (core->cons, "%d %s\n", trace->count, opstr);
+						} else {
+							r_cons_printf (core->cons, "0x%08"PFMT64x" %s\n", trace->addr, opstr);
+						}
+					}
 					r_anal_op_free (op);
 				}
 			}
 			break;
+		}
 		case 'g': // "dtg"
 			dot_trace_traverse (core, core->dbg->tree, input[2]);
 			break;
@@ -6539,18 +6524,30 @@ static int cmd_debug(void *data, const char *input) {
 				r_list_free (args);
 				free (s);
 			} else {
-				ptr = input + 2;
-				addr = r_num_math (core->num, ptr);
-				ptr = strchr (ptr, ' ');
-				int count = 1;
-				if (ptr) {
-					count = r_num_math (core->num, ptr + 1);
+				char *args = strdup (r_str_trim_head_ro (input + 2));
+				if (!args) {
+					break;
+				}
+				char *addr_end = args + r_num_str_len (args);
+				const char *times_expr = r_str_trim_head_ro (addr_end);
+				*addr_end = '\0';
+				addr = r_num_math (core->num, args);
+				const char *err = NULL;
+				const bool has_times = *times_expr;
+				const ut64 times = has_times? r_num_math_err (core->num, times_expr, &err): 0;
+				const bool invalid_times = has_times && (err || core->num->dbz || times > INT_MAX);
+				free (args);
+				if (invalid_times) {
+					R_LOG_ERROR ("invalid trace repeat count");
+					break;
 				}
 				RAnalOp *op = r_core_op_anal (core, addr, R_ARCH_OP_MASK_HINT);
 				if (op) {
 					RDebugTracepointItem *tp = r_debug_trace_add (core->dbg, addr, op->size);
 					if (tp) {
-						tp->count = count;
+						if (times > 0) {
+							tp->times = (int)times;
+						}
 						r_anal_trace_bb (core->anal, addr);
 					}
 					r_anal_op_free (op);

@@ -331,7 +331,7 @@ static RCoreHelpMessage help_msg_pd = {
 	"pD", " N", "disassemble N bytes",
 	"pd", " -N", "disassemble N instructions backwards",
 	"pd", " N", "disassemble N instructions",
-	"pd:", "[cmd]", "run a decompiler plugin (pd:c pseudo, pd:g r2ghidra, ..)",
+	"pd:", "[cmd]", "run a decompiler plugin (pd:c pseudo, pd:g r2ghidra, pd:w r2zword, ..)",
 	"pd--", " N", "context disassembly of N instructions",
 	"pda", "", "disassemble all possible opcodes (byte per byte)",
 	"pdaj", "", "disassemble all possible opcodes (byte per byte) in JSON",
@@ -6691,11 +6691,11 @@ static bool cmd_pi(RCore *core, const char *input, int len, int l, ut8 *block) {
 						char *dst = f? strdup (f->name): r_str_newf ("0x%08" PFMT64x, refi->addr);
 						char *dst2 = NULL;
 						RAnalOp *op = r_core_anal_op (core, refi->addr, R_ARCH_OP_MASK_BASIC);
-						RBinReloc *rel = r_core_getreloc (core, refi->addr, op->size);
+						RBinReloc *rel = r_core_getreloc (core, refi->addr, op? op->size: 1);
 						if (rel) {
-							if (rel && rel->import) {
+							if (rel->import) {
 								dst2 = r_bin_name_tostring (rel->import->name);
-							} else if (rel && rel->symbol) {
+							} else if (rel->symbol) {
 								dst2 = r_bin_name_tostring (rel->symbol->name);
 							}
 						} else {
@@ -7430,6 +7430,7 @@ static int cmd_pd(RCore *core, const char *input, int len, int l, ut8 *block) {
 	case 'd': // "pdd" // r2dec
 	case 'z': // "pdz" // retdec
 	case 'g': // "pdg" // r2ghidra
+	case 'w': // "pdw" // r2zword
 	{
 		char cmd_name[4] = { 'p', 'd', input[1], '\0' };
 		if (!print_fallbackcmd (core, cmd_name)) {

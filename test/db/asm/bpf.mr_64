@@ -1,0 +1,31 @@
+a "mov r1, 0xffffffff" b4010000ffffffff
+a "mov r1, -2147483648" b401000000000080
+a "stxw [r1+0x7fff],r2" 6321ff7f00000000
+a "xaddw [r1-0x8000],r2" c321008000000000
+a "ja +0x7fff" 0500ff7f00000000
+a "lsh r1, 31" 640100001f000000
+a "lsh64 r1, 63" 670100003f000000
+a "rsh64 r1, r2" 7f21000000000000
+a "mov64 r1, r10" bfa1000000000000
+a "add r1, 0x123456789" -
+a "add64 r1, 0x123456789" -
+a "call 0x123456789" -
+a "mov r1, -2147483649" -
+a "ldxw r1,[r2+0x12345]" -
+a "stxw [r1+0x8000],r2" -
+a "xaddw [r1-0x8001],r2" -
+a "jeq r1,r2,+0x12345" -
+a "jeq r1,5,+0x12345" -
+a "ja +0x12345" -
+a "lsh r1, 32" -
+a "lsh64 r1, 64" -
+a "rsh r1, -1" -
+a "mov r1, 0x" -
+a "mov r, 1" -
+a "mov r1junk, 1" -
+a "mov r1, r11" -
+a "lsh64 r1, 1junk" -
+a "ldxw r1,[r2+3junk]" -
+a "ldxw r1,[r2] 0000000000000000" -
+a "stxw [r1],r2 extra" -
+a "xaddw [r1],r2 extra" -

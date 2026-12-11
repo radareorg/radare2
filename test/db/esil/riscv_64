@@ -151,3 +151,48 @@ ffffff7f
 0500000000000000
 EOF
 RUN
+
+NAME=RISC-V ESIL signed and unsigned 64-bit branches
+FILE=malloc://64
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+wx 6368b500 6378b500 6358b500
+aei
+aer a0=0x8000000000000000
+aer a1=1
+aes
+aer pc
+aes
+aer pc
+aer pc=8
+aes
+aer pc
+aer a0=1
+aer a1=0xffffffffffffffff
+aer pc=0
+aes
+aer pc
+aer a1=1
+aer pc=8
+aes
+aer pc
+e cfg.bigendian=true
+wx 1300000000050863 @ 0x20
+s 0x20
+aoj 1~{[0].type}
+wx 63080500 @ 0x24
+aer a0=0
+aer pc=0x24
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000004
+0x00000014
+0x0000000c
+0x00000010
+0x00000018
+nop
+0x00000034
+EOF
+RUN

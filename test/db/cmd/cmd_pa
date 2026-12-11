@@ -1120,6 +1120,72 @@ ERROR: Cannot assemble 'ldrd r0, r1, [r1]!' at line 1
 EOF
 RUN
 
+NAME=pa arm32 rejects invalid multiply-accumulate and extend operands
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=32
+pa mla
+pa mla r0, r1, r2
+pa mla r0, r1, r2, pc
+pa mla r4294967296, r1, r2, r3
+pa mla r0, r1, r2, r3, r4
+pa uxtb r0, r1, ror
+pa uxtb r0, r1, ror 4
+pa uxth r0, r1, ror 32
+pa uxth r0, r1, lsl 8
+pa uxth r0, r1, ror 8, r2
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'mla' at line 1
+ERROR: Cannot assemble 'mla r0, r1, r2' at line 1
+ERROR: Cannot assemble 'mla r0, r1, r2, pc' at line 1
+ERROR: Cannot assemble 'mla r4294967296, r1, r2, r3' at line 1
+ERROR: Cannot assemble 'mla r0, r1, r2, r3, r4' at line 1
+ERROR: Cannot assemble 'uxtb r0, r1, ror' at line 1
+ERROR: Cannot assemble 'uxtb r0, r1, ror 4' at line 1
+ERROR: Cannot assemble 'uxth r0, r1, ror 32' at line 1
+ERROR: Cannot assemble 'uxth r0, r1, lsl 8' at line 1
+ERROR: Cannot assemble 'uxth r0, r1, ror 8, r2' at line 1
+EOF
+RUN
+
+NAME=pa arm32 rejects invalid VFP load and store operands
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=32
+pa vldr
+pa vstr d0, r0
+pa vldr d0, [r0
+pa vstr d0, [r0, 4]!
+pa vstr d0, [r0], 4
+pa vldr d0, [r0, 4], 8
+pa vldr d0, [r0, r1]
+pa vstr d0, [r0, -2]
+pa vldr d0, [r0, 1024]
+pa vstr d32, [r0]
+pa vstr d4294967296, [r0]
+pa vldrnv d0, [r0]
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'vldr' at line 1
+ERROR: Cannot assemble 'vstr d0, r0' at line 1
+ERROR: Cannot assemble 'vldr d0, [r0' at line 1
+ERROR: Cannot assemble 'vstr d0, [r0, 4]!' at line 1
+ERROR: Cannot assemble 'vstr d0, [r0], 4' at line 1
+ERROR: Cannot assemble 'vldr d0, [r0, 4], 8' at line 1
+ERROR: Cannot assemble 'vldr d0, [r0, r1]' at line 1
+ERROR: Cannot assemble 'vstr d0, [r0, -2]' at line 1
+ERROR: Cannot assemble 'vldr d0, [r0, 1024]' at line 1
+ERROR: Cannot assemble 'vstr d32, [r0]' at line 1
+ERROR: Cannot assemble 'vstr d4294967296, [r0]' at line 1
+ERROR: Cannot assemble 'vldrnv d0, [r0]' at line 1
+EOF
+RUN
+
 NAME=pa avr rejects malformed and invalid register pairs
 FILE=malloc://512
 CMDS=<<EOF

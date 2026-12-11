@@ -214,6 +214,16 @@ a "jmp qword ptr [rax+0x12345678]" ffa078563412
 a "jmp rbx" ffe3
 a "notrack jmp rax" 3effe0
 a "notrack call rax" 3effd0
+a "call 0x80000004" e8ffffff7f
+a "call 0x80000005" -
+a "call 5" e800000080 0x80000000
+a "call 4" - 0x80000000
+a "call 0x8000000000000000" e80b000000 0x7ffffffffffffff0
+a "call 0x7fffffffffffffff" e8faffffff 0x8000000000000000
+a "call 0x8000000000000000" -
+a "call 0x123456789" -
+a "bnd call 0x80000005" f2e8ffffff7f
+a "bnd call 0x80000006" -
 a "lea rax, [rax+0]" 488d00
 a "lea rax, [rax+1]" 488d4001
 a "lea rax, [rax-0]" 488d00
@@ -227,6 +237,24 @@ a "lea rax,[rip+10]" 488d050a000000
 a "lea rax,[rip-0]" 488d0500000000
 a "lea rax,[rip-10]" 488d05f6ffffff
 a "lea rax,[rip]" 488d0500000000
+a "lea rax, [rbx+0x7fffffff]" 488d83ffffff7f
+a "lea rax, [rbx-0x80000000]" 488d8300000080
+a "lea rax, [rbx+0x80000000]" -
+a "lea rax, [rbx+0x123456789]" -
+a "lea rax, [rbx-0x80000001]" -
+a "lea rax, [rbx-0xffffffffffffffff]" -
+a "lea rax, [rip+0x80000000]" -
+a "lea rax, [0x123456789]" -
+a "lea rax, [0xfffffffffff01020]" 488d0519000000 0xfffffffffff01000
+a "lea eax, [0x80000005]" 8d05ffffff7f
+a "lea eax, [0x80000006]" -
+a "lea r8, [0x20]" 4c8d0519000000
+a "lea r8w, [0x80000007]" 66448d05ffffff7f
+a "lea rax, fs:[0x20]" 64488d0518000000
+a "mov rax, [rbx+0x123456789]" -
+a "mov [rbx+0x123456789], al" -
+a "mov rax, [rbx+0xffffffffffffffff]" 488b43ff
+a "mov rax, [ebx+0x80000000]" 67488b8300000080
 a "lea rdi,[rip+0x1011]" 488d3d11100000
 a "lea rax, [rsp + 8]" 488d442408
 a "lea rax, [r12]" 498d0424
@@ -387,6 +415,13 @@ a "pop qword[rax+0x12345678]" 8f8078563412
 ad "pop r8" 4158
 ad "pop r15" 415f
 a "push rax" 50
+a "push 0x12345678" 6878563412
+a "push -0x80000000" 6800000080
+a "push 0xffffffff" 6aff
+a "push 0xffffffffffffffff" 6aff
+a "push 0x123456789" -
+a "push -0x80000001" -
+a "push -0xffffffffffffffff" -
 a "push qword[rax]" ff30
 a "push qword[rsi]" ff36
 a "push qword[rdi]" ff37
@@ -434,6 +469,17 @@ a "sub r9, rbx" 4929d9
 a "sub rcx, r10" 4c29d1
 a "sub r12, r11" 4d29dc
 a "test ebx, 0x12345678" f7c378563412
+a "test al, 255" f6c0ff
+a "test al, -128" f6c080
+a "test al, 256" -
+a "test al, 0xffffffffffffffff" -
+a "test ax, -0x8000" 66f7c00080
+a "test ax, 0x10000" -
+a "test byte [rax], 256" -
+a "test byte [rax-0xffffffffffffffff], 1" -
+a "test eax, -0xffffffff" f7c001000000
+a "test rax, 0xffffffffffffffff" 48f7c0ffffffff
+a "test al, -0x8000000000000000" -
 a "test rbx, 0x12345678" 48f7c378563412
 a "test dword [eax], 0x12345678" 67f70078563412
 a "test dword [rax], 0x12345678" f70078563412
