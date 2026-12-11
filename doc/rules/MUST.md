@@ -340,17 +340,21 @@ inverse rules see [DONT.md](DONT.md). For the baseline rules see `AGENTS.md`,
 
 ## Tests
 
-- **Add an r2r test in `test/db/` for every fix or behavior change**, with
-  edge cases (~60 hits). Prefer r2r over unit tests when behavior is
-  reachable through commands. (#19627, #26676, #27392)
-- **Add the reproducer to `test/db/leak/` when fixing a memory leak.** These
-  cases run under valgrind, so they prove the allocation is gone. Keep the
-  commands minimal, silence logs with `e log.level=0` and end with `?e ok`.
-- **Fold leak coverage into an existing case whenever possible.** Every `RUN`
-  block spawns a fresh radare2 process, and in `test/db/leak/` that means
-  another valgrind run, which dominates CI time. Append the repro to a nearby
-  case that shares the fixture and setup, and only add a new block when nothing
-  fits.
+- **Use `test/db/asm/` for instruction encoding and decoding.** Use `ad`
+  for round trips with identical assembly and disassembly, `a` for encoding,
+  `a "instruction" -` for rejected input, and `d` for display-only cases
+  or encodings that assemble to different canonical bytes. Cover operand
+  forms and boundary values. (#27876, #27877)
+- **Default to `test/db/cmd/` for command-visible behavior.** Cover the
+  reported behavior and relevant edge cases. Reuse an existing test and
+  fixture when they fit. (#19627, #26676, #27392)
+- **Reserve `test/unit/` for core library API behavior** that needs direct
+  coverage of contracts such as ownership or return values.
+- **Treat dedicated leak coverage as optional.** When a leak needs a
+  regression test, extend a `test/db/leak/` case with compatible setup
+  whenever possible. Each `RUN` block starts a fresh radare2 process under
+  valgrind. Keep the commands minimal, silence logs with `e log.level=0`
+  and end with `?e ok`.
 - **Test control flow at function or execution level.** Use `af` and `afb`
   to assert taken and fall-through blocks, loop edges and termination. Add
   call xrefs when targets change. For ESIL fixes, step through a short sequence
@@ -360,12 +364,6 @@ inverse rules see [DONT.md](DONT.md). For the baseline rules see `AGENTS.md`,
 - **Use compact `hex://` fixtures for fixed instruction sequences.** Place
   real instructions on each tested path and give the paths explicit ends.
   (#27849, #27850, #27876)
-- **Use `ad` round-trip cases in `test/db/asm/` when the assembler supports
-  the encoding.** Check the exact bytes and disassembly, including operand
-  forms and boundary values. Use `d` for display-only cases and encodings
-  that assemble to a different canonical byte sequence. (#27876, #27877)
-- **Add unit tests for pure parsing logic** such as regexes and scanf formats.
-  (#22517, #22562)
 - **Keep r2r tests lean and portable.** Merge tests that share a fixture,
   terminate expectations with `EOF`, use `FILE=malloc://N` when no file is
   needed, put options in `ARGS=`, separate command output with `?e`, and give
