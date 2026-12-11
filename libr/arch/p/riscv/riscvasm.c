@@ -258,16 +258,20 @@ static int getreg(const char *p) {
 		R_LOG_ERROR ("Missing argument");
 		return -1;
 	}
-	/* check if it's a register */
-	for (n = 0; regs[n]; n++) {
-		if (!strcmp (p, regs[n])) {
-			return n;
+	char register_name[sizeof ("zero")];
+	const size_t length = strlen (p);
+	if (length < sizeof (register_name)) {
+		memcpy (register_name, p, length + 1);
+		r_str_case (register_name, false);
+		for (n = 0; regs[n]; n++) {
+			if (!strcmp (register_name, regs[n])) {
+				return n;
+			}
 		}
-	}
-	/* check if it's a register alias */
-	for (n = 0; aregs[n]; n++) {
-		if (!strcmp (p, aregs[n])) {
-			return n;
+		for (n = 0; aregs[n]; n++) {
+			if (!strcmp (register_name, aregs[n])) {
+				return n;
+			}
 		}
 	}
 	/* try to convert it into a number */
@@ -303,10 +307,12 @@ R_IPI int riscv_assemble(const char *str, ut64 pc, ut8 *out) {
 	*w3 = 0;
 	sscanf (s, "%31s", w0);
 	if (*w0) {
+		r_str_case (w0, false);
 		// alias for 'j $$' which is an alias for 'addi pc, pc, -2
 		if (!strcmp (w0, "jinf")) {
 			out[0] = 0x01;
 			out[1] = 0xa0;
+			free (s);
 			return 2;
 		}
 		for (i = 0; ops[i].name; i++) {
@@ -321,7 +327,7 @@ R_IPI int riscv_assemble(const char *str, ut64 pc, ut8 *out) {
 			}
 			if (ops[i].type == 'R') {
 				// jalr rs, jalr rd, rs, jalr rd, imm(rs), jr rs or jr imm(rs)
-				const bool jr = !strcmp (w0, "jr");
+				const bool jr = !strcmp (ops[i].name, "jr");
 				const int n = (*w1 != 0) + (*w2 != 0) + (*w3 != 0);
 				int rd = jr? 0: 1;
 				int rs = -1;
