@@ -361,7 +361,21 @@ R_API bool r_bin_reload(RBin *bin, ut32 bf_id, ut64 baseaddr) {
 		r_bin_file_delete (bin, bf->id);
 		return false;
 	}
-	bool res = r_bin_open_buf (bin, bf->buf, &opt);
+	// a slice of a fat binary keeps its buffer but not where it starts in
+	// the file: reload it at the same offset or every paddr shifts
+	const ut64 boffset = bf->bo? bf->bo->boffset: 0;
+	bool res;
+	if (boffset) {
+		bin->file = opt.filename;
+		opt.sz = r_buf_size (bf->buf);
+		RBinFile *nbf = r_bin_file_new_from_buffer (bin, bf->file? bf->file: "?", bf->buf, &opt, boffset);
+		res = nbf && r_bin_file_set_cur_binfile (bin, nbf);
+		if (res) {
+			bin->cur = nbf;
+		}
+	} else {
+		res = r_bin_open_buf (bin, bf->buf, &opt);
+	}
 	r_bin_file_delete (bin, bf->id);
 	return res;
 }
@@ -506,7 +520,7 @@ R_API bool r_bin_open_buf(RBin *bin, RBuffer *buf, RBinFileOptions *opt) {
 	if (!bf) {
 		const char *bfile = bin->file? bin->file: "?";
 		opt->rawstr = bin->options.rawstr;
-		bf = r_bin_file_new_from_buffer (bin, bfile, buf, opt);
+		bf = r_bin_file_new_from_buffer (bin, bfile, buf, opt, 0);
 		if (!bf) {
 			return false;
 		}

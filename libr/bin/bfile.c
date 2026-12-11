@@ -938,8 +938,8 @@ static RBinFile *find_arch_in_file(RBin *bin, RBinFile *bf, const char *arch, in
 	return NULL;
 }
 
-R_IPI RBinFile *r_bin_file_new_from_buffer(RBin *bin, const char *file, RBuffer *buf, RBinFileOptions *opt) {
-	// int rawstr, ut64 baseaddr, ut64 loadaddr, int fd, const char *pluginname) {
+// offset is where buf starts in the file, as for a slice of a fat binary
+R_IPI RBinFile *r_bin_file_new_from_buffer(RBin *bin, const char *file, RBuffer *buf, RBinFileOptions *opt, ut64 offset) {
 	R_RETURN_VAL_IF_FAIL (bin && file && buf, NULL);
 
 	RBinFile *bf = r_bin_file_new (bin, file, r_buf_size (buf), opt, NULL, false);
@@ -948,7 +948,7 @@ R_IPI RBinFile *r_bin_file_new_from_buffer(RBin *bin, const char *file, RBuffer 
 		bf->buf = r_ref (buf);
 		bf->user_baddr = opt->baseaddr;
 		RBinPlugin *plugin = get_plugin_from_buffer (bin, bf, opt->pluginname, bf->buf);
-		RBinObject *o = r_bin_object_new (bf, plugin, opt->baseaddr, opt->loadaddr, 0, r_buf_size (bf->buf));
+		RBinObject *o = r_bin_object_new (bf, plugin, opt->baseaddr, opt->loadaddr, offset, r_buf_size (bf->buf));
 		if (!o) {
 			r_list_delete (bin->binfiles, item);
 			return NULL;

@@ -308,6 +308,23 @@ EOF
 RUN
 
 # merged: oo+ 10
+NAME=ooi keeps the file offset of a fat slice
+FILE=bins/mach0/ls-m1
+CMDS=<<EOF
+iS~__text[1]
+ooi
+iS~__text[1]
+oom
+ooi
+iS~__text[1]
+EOF
+EXPECT=<<EOF
+0x0001b830
+0x0001b830
+0x0001b830
+EOF
+RUN
+
 NAME=oob 10
 FILE=bins/elf/analysis/hello-linux-x86_64
 CMDS=<<EOF
