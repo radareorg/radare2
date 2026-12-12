@@ -3555,7 +3555,7 @@ static int bin_pe_init_security(RBinPEObj *pe) {
 			R_FREE (cert);
 			return false;
 		}
-		if (! (cert->bCertificate = malloc (cert->dwLength - 6))) {
+		if (! (cert->bCertificate = calloc (1, cert->dwLength - 6))) {
 			R_FREE (cert);
 			return false;
 		}

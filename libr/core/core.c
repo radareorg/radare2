@@ -3736,40 +3736,9 @@ reaccept:
 				}
 				break;
 			default:
-				if (cmd == 'G') {
-					// silly http emulation over rap://
-					char line[256] = { 0 };
-					r_socket_read_block (c, (ut8 *)line, sizeof (line));
-					if (!r_str_ncpy (line, "ET /cmd/", 8)) {
-						char *cmd = line + 8;
-						char *http = strstr (cmd, "HTTP");
-						if (http && http > cmd) {
-							*http = 0;
-							http--;
-							if (*http == ' ') {
-								*http = 0;
-							}
-						}
-						r_str_uri_decode (cmd);
-						char *res = r_core_cmd_str (core, cmd);
-						if (res) {
-							r_socket_printf (c, "HTTP/1.0 %d %s\r\n%s"
-									"Connection: close\r\nContent-Length: %d\r\n\r\n",
-								200,
-								"OK",
-								"",
-								-1); // strlen (res));
-							r_socket_write (c, res, strlen (res));
-							free (res);
-						}
-						r_socket_flush (c);
-						r_socket_close (c);
-					}
-				} else {
-					R_LOG_ERROR ("[rap] unknown command 0x%02x", cmd);
-					r_socket_close (c);
-					R_FREE (ptr);
-				}
+				R_LOG_ERROR ("[rap] unknown command 0x%02x", cmd);
+				r_socket_close (c);
+				R_FREE (ptr);
 				if (r_config_get_i (core->config, "rap.loop")) {
 					R_LOG_INFO ("rap: waiting for new connection");
 					r_socket_free (c);
