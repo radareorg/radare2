@@ -1,6 +1,7 @@
 [wrap-git]
 url = https://github.com/trufae/otezip.git
 revision = 0.6.2
-# patch_directory = otezip
+patch_directory = otezip
+diff_files = otezip/wasi-append.patch
 directory = otezip
 depth = 1
