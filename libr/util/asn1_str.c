@@ -148,7 +148,16 @@ R_API RASN1String *r_asn1_stringify_bits(const ut8 *buffer, ut32 length) {
 	if (!buffer || !length) {
 		return NULL;
 	}
-	size = 1 + ((length - 1)* 8) - buffer[0];
+	// buffer[0] holds the count of unused trailing bits, it cannot exceed
+	// what the remaining octets carry or the size below wraps around
+	const ut64 bits = (ut64)(length - 1) * 8;
+	if (buffer[0] > bits) {
+		return NULL;
+	}
+	size = 1 + bits - buffer[0];
+	if (size > UT32_MAX) {
+		return NULL;
+	}
 	str = (char*) malloc (size);
 	if (!str) {
 		return NULL;
@@ -182,7 +191,10 @@ R_API RASN1String *r_asn1_stringify_integer(const ut8 *buffer, ut32 length) {
 	if (!buffer || !length) {
 		return NULL;
 	}
-	size = 3 * length;
+	size = (ut64)length * 3;
+	if (size > UT32_MAX) {
+		return NULL;
+	}
 	str = (char*) malloc (size);
 	if (!str) {
 		return NULL;
@@ -208,8 +220,11 @@ R_API RASN1String* r_asn1_stringify_bytes(const ut8 *buffer, ut32 length) {
 	if (!buffer || !length) {
 		return NULL;
 	}
-	size = (4 * length);
+	size = (ut64)length * 4;
 	size += (64 - (size % 64));
+	if (size > UT32_MAX) {
+		return NULL;
+	}
 	str = (char*) malloc (size);
 	if (!str) {
 		return NULL;
@@ -222,7 +237,10 @@ R_API RASN1String* r_asn1_stringify_bytes(const ut8 *buffer, ut32 length) {
 		str[j + 2] = ' ';
 		str[k] = (c >= ' ' && c <= '~') ? c : '.';
 		if (i % 16 == 15) {
-			str[j + 19] = '\n';
+			const ut64 nl = (ut64)j + 19;
+			if (nl < size) {
+				str[nl] = '\n';
+			}
 			j += 17;
 			k += 49;
 		}
