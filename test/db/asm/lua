@@ -63,3 +63,12 @@ ad "setlist 1 2 3" 6bc00001
 ad "closure 1 KPROTO(7)" 6cc00100
 ad "vararg 1 2" 6d000001
 ad "extraarg Kst(9)" 6e020000
+
+!a "move 256 0"
+!a "loadk 1 262144"
+!a "jmp 0 131073"
+!a "move 0 99999999999999999999"
+!a "call 1 K(2) 3"
+!a "loadk 1 KPROTO(0)"
+!a "gettabup 1 0 K(256)"
+!a "loadk 1 Kst(262144)"

@@ -5,3 +5,5 @@ REQUIRE=cs6
 d "nop" 90
 REQUIRE=
 d "nop" 90
+B!aE "invalidopcode" 0x1000 # Optional instruction address
+!dE 0f 0x2000 # Optional instruction address for a decode failure

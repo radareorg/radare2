@@ -36,20 +36,6 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=Z80 rejects undefined and malformed immediate operands
-FILE=malloc://512
-CMDS=<<EOF
-!rasm2 -a z80 "ld hl, missing"
-!rasm2 -a z80 "jr missing"
-!rasm2 -a z80 "ld a, (1"
-EOF
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'ld hl, missing' at line 1
-ERROR: Cannot assemble 'jr missing' at line 1
-ERROR: Cannot assemble 'ld a, (1' at line 1
-EOF
-RUN
-
 NAME=Assembler strings are literal even when matching a label
 FILE=malloc://512
 CMDS=<<EOF

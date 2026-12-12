@@ -131,3 +131,20 @@ a  "xrl a, [r0]" 66 0x1200
 ad "xrl a, r7" 6f 0x1200
 ad "xrl 0x34, a" 6234 0x1200
 ad "xrl 0x34, #0xff" 6334ff 0x1200
+
+!a "mov a,#0x100"
+!a "add a,#0x1234"
+!a "mov r0,#0x100"
+!a "cjne a,#0x100,0x10"
+!a "mov 0x1ff,a"
+!a "anl a,#0x1ff"
+!a "anl 0x30,#0x1ff"
+!a "xrl 0x30,#0x101"
+!a "ajmp 0x800"
+!a "ajmp 0x1000"
+!a "acall 0x800"
+!a "mov dptr,#65536"
+!a "mov a,#256"
+!a "mov a,#010"
+!a "mov a,#08"
+!a "mov a,#000255"

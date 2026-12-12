@@ -5,6 +5,8 @@ if get_option('enable_r2r')
     dependencies: [
       r_util_dep,
       r_cons_dep,
+      r_asm_dep,
+      r_arch_dep,
       lrt,
     ],
     install: true,

@@ -1,5 +1,5 @@
 BIN=r2r
-BINDEPS=r_util r_cons
+BINDEPS=r_util r_cons r_asm r_arch
 OBJ=load.o run.o
 #CFLAGS+=-DALLINC=1
 

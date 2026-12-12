@@ -1,4 +1,4 @@
-/* radare - LGPL - Copyright 2020-2025 - pancake, thestr4ng3r */
+/* radare - LGPL - Copyright 2020-2026 - pancake, thestr4ng3r */
 
 #ifndef RADARE2_R2R_H
 #define RADARE2_R2R_H
@@ -86,7 +86,10 @@ typedef enum r2r_asm_test_mode_t {
 	R2R_ASM_TEST_MODE_ASSEMBLE = 1,
 	R2R_ASM_TEST_MODE_DISASSEMBLE = (1 << 1),
 	R2R_ASM_TEST_MODE_BIG_ENDIAN = (1 << 2),
-	R2R_ASM_TEST_MODE_BROKEN = (1 << 3)
+	R2R_ASM_TEST_MODE_BROKEN = (1 << 3),
+	R2R_ASM_TEST_MODE_REJECT_ASSEMBLE = (1 << 4),
+	R2R_ASM_TEST_MODE_REJECT_DISASSEMBLE = (1 << 5),
+	R2R_ASM_TEST_MODE_REJECT = R2R_ASM_TEST_MODE_REJECT_ASSEMBLE | R2R_ASM_TEST_MODE_REJECT_DISASSEMBLE
 } R2RAsmTestMode;
 
 typedef struct r2r_asm_test_t {
@@ -147,6 +150,7 @@ typedef struct r2r_run_config_t {
 	char *r2_cmd;
 	char *rasm2_cmd;
 	char *rasm2_archs;
+	RThreadLock *asm_lock;
 	const char *json_test_file;
 	ut64 timeout_ms;
 	int shallow;
@@ -173,6 +177,8 @@ typedef struct r2r_asm_test_output_t {
 	char *disas_cmd;
 	R2RProcessOutput *as;
 	R2RProcessOutput *disas;
+	bool rejected;
+	bool skipped;
 } R2RAsmTestOutput;
 
 typedef enum r2r_test_result_t {

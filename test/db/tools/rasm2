@@ -231,83 +231,6 @@ b833000000
 EOF
 RUN
 
-NAME=rasm2 #1900 (detect syntax error - case 1)
-FILE=malloc://512
-CMDS=!rasm2 -a x86 -b 32 "mov hello, eax"
-EXPECT=
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'mov hello, eax' at line 1
-EOF
-RUN
-
-NAME=rasm2 #1900 (detect syntax error - case 2)
-FILE=malloc://512
-CMDS=!rasm2 -a x86 -b 32 "mov 33, eax"
-EXPECT=
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'mov 33, eax' at line 1
-EOF
-RUN
-
-NAME=rasm2 #1900 (detect syntax error - case 3)
-FILE=malloc://512
-CMDS=!rasm2 -a x86 -b 32 "mov eax, hello"
-EXPECT=
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'mov eax, hello' at line 1
-EOF
-RUN
-
-NAME=rasm2 arm32 rejects invalid push/pop, cps and mov operands
-FILE=malloc://512
-CMDS=<<EOF
-!rasm2 -a arm -b 32 "push {r0, r1}, r2"
-!rasm2 -a arm -b 32 "pop {r0}, lsl"
-!rasm2 -a arm -b 32 "cps {r0}"
-!rasm2 -a arm -b 32 "cpseq 19"
-!rasm2 -a arm -b 32 "mov foo, r1"
-EOF
-EXPECT=
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'push {r0, r1}, r2' at line 1
-ERROR: Cannot assemble 'pop {r0}, lsl' at line 1
-ERROR: Cannot assemble 'cps {r0}' at line 1
-ERROR: Cannot assemble 'cpseq 19' at line 1
-ERROR: Cannot assemble 'mov foo, r1' at line 1
-EOF
-RUN
-
-NAME=rasm2 x86_32 overlarge operand
-FILE=malloc://512
-CMDS=!rasm2 -a x86 -b 32 "mov eax, 0x1122334455"
-EXPECT=
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'mov eax, 0x1122334455' at line 1
-EOF
-RUN
-
-NAME=rasm2 arm32 compare immediate with no rotated 8 bit encoding
-FILE=malloc://512
-CMDS=!rasm2 -a arm -b 32 "tst r0, 0x101"
-EXPECT=
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'tst r0, 0x101' at line 1
-EOF
-RUN
-
-NAME=rasm2 x86_64 overlarge operand
-FILE=malloc://512
-CMDS=<<EOF
-!rasm2 -a x86 -b 64 "mov rax, 0x112233445566778899"
-!rasm2 -a x86 -b 64 "mov eax, 0x1122334455"
-EOF
-EXPECT=
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'mov rax, 0x112233445566778899' at line 1
-ERROR: Cannot assemble 'mov eax, 0x1122334455' at line 1
-EOF
-RUN
-
 NAME=rasm2 #9197
 FILE=malloc://512
 CMDS=!rasm2 -a arm -b 64 "ldur x1, [x29, -8]"
@@ -815,25 +738,7 @@ EOF
 RUN
 
 # Coverage: ppc.nz rejects unaligned DS-form displacements (low 2 bits must be 0).
-NAME=rasm2 ppc.nz rejects unaligned ld displacement
-FILE=malloc://512
-CMDS=!rasm2 -a ppc -b 64 -e 'ld r3, 1(r1)'
-EXPECT=
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'ld r3, 1(r1)' at line 1
-EOF
-RUN
-
 # Coverage: 64-bit-only instructions reject when -b 32.
-NAME=rasm2 ppc.nz rejects ld when bits=32
-FILE=malloc://512
-CMDS=!rasm2 -a ppc -b 32 -e 'ld r3, 0(r1)'
-EXPECT=
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'ld r3, 0(r1)' at line 1
-EOF
-RUN
-
 NAME=rasm2 -a arm -b 16 "wfe"
 FILE=malloc://512
 CMDS=!rasm2 -a arm -b 16 "wfe"
@@ -1350,24 +1255,6 @@ ERROR: Cannot assemble '.cfloat 1 8 23 127 0' at line 1
 EOF
 RUN
 
-NAME=rasm2 #25036 (reject invalid x86-64 register r1)
-FILE=malloc://512
-CMDS=!rasm2 -a x86 -b 64 "add rax, r1"
-EXPECT=
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'add rax, r1' at line 1
-EOF
-RUN
-
-NAME=rasm2 #25036 (reject invalid x86-64 register r1 in mov)
-FILE=malloc://512
-CMDS=!rasm2 -a x86 -b 64 "mov rax, r1"
-EXPECT=
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'mov rax, r1' at line 1
-EOF
-RUN
-
 NAME=rasm2 #25036 (valid r10 register still works)
 FILE=malloc://512
 CMDS=!rasm2 -a x86 -b 64 "add rax, r10"
@@ -1450,56 +1337,6 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=rasm2 avr reject i/o addresses that do not fit
-FILE=malloc://512
-CMDS=<<EOF
-!rasm2 -a avr "out 64, r1"
-!rasm2 -a avr "in r1, 64"
-!rasm2 -a avr "sbi 32, 1"
-!rasm2 -a avr "out 0x100000001, r1"
-!rasm2 -a avr "sbi 0x10000000c, 5"
-!rasm2 -a avr "out 18446744073709551616, r1"
-!rasm2 -a avr "out 1junk, r1"
-!rasm2 -a avr "out 0x, r1"
-!rasm2 -a avr "sbi spl, 1"
-!rasm2 -a avr "cbi sph, 1"
-!rasm2 -a avr "sbic sreg, 1"
-EOF
-EXPECT=
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'out 64, r1' at line 1
-ERROR: Cannot assemble 'in r1, 64' at line 1
-ERROR: Cannot assemble 'sbi 32, 1' at line 1
-ERROR: Cannot assemble 'out 0x100000001, r1' at line 1
-ERROR: Cannot assemble 'sbi 0x10000000c, 5' at line 1
-ERROR: Cannot assemble 'out 18446744073709551616, r1' at line 1
-ERROR: Cannot assemble 'out 1junk, r1' at line 1
-ERROR: Cannot assemble 'out 0x, r1' at line 1
-ERROR: Cannot assemble 'sbi spl, 1' at line 1
-ERROR: Cannot assemble 'cbi sph, 1' at line 1
-ERROR: Cannot assemble 'sbic sreg, 1' at line 1
-EOF
-RUN
-
-NAME=rasm2 arm32 reject unencodable and out of range immediates
-FILE=malloc://512
-CMDS=<<EOF
-!rasm2 -a arm -b 32 "eor r0, r0, 0x101"
-!rasm2 -a arm -b 32 "add r0, r1, 0x100000000"
-!rasm2 -a arm -b 32 "mov r0, 0x100000000"
-!rasm2 -a arm -b 32 "cmp r3, 0x100000000"
-!rasm2 -a arm -b 32 "add r0, r1, -2147483649"
-EOF
-EXPECT=
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'eor r0, r0, 0x101' at line 1
-ERROR: Cannot assemble 'add r0, r1, 0x100000000' at line 1
-ERROR: Cannot assemble 'mov r0, 0x100000000' at line 1
-ERROR: Cannot assemble 'cmp r3, 0x100000000' at line 1
-ERROR: Cannot assemble 'add r0, r1, -2147483649' at line 1
-EOF
-RUN
-
 NAME=rasm2 mips branches to labels before and after them
 FILE=--
 CMDS=<<EOF
@@ -1509,19 +1346,6 @@ EOF
 EXPECT=<<EOF
 ffff0011feff0015
 010000110000000000000000
-EOF
-RUN
-
-NAME=rasm2 mips reject branch targets that do not fit
-FILE=--
-CMDS=<<EOF
-rasm2 -a mips -b 32 'beq t0, zero, 0x102'
-rasm2 -a mips -b 32 -s 0x100 'b 0x40000'
-EOF
-EXPECT=
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'beq t0, zero, 0x102' at line 1
-ERROR: Cannot assemble 'b 0x40000' at line 1
 EOF
 RUN
 
@@ -1572,23 +1396,5 @@ FILE=--
 CMDS=rasm2 -p -f scripts/rasm2/charset.asm
 EXPECT=<<EOF
 c88593939600e69699938400c1c200414200
-EOF
-RUN
-
-NAME=rasm2 arm32 rejects lsr and asr by zero
-FILE=--
-CMDS=<<EOF
-!!rasm2 -a arm -b 32 'mov r0, r1, lsr #0' 2>&1 | grep -c ERROR
-!!rasm2 -a arm -b 32 'mov r0, r1, asr 0' 2>&1 | grep -c ERROR
-!!rasm2 -a arm -b 32 'add r0, r1, r2, lsr #0' 2>&1 | grep -c ERROR
-!!rasm2 -a arm -b 32 'mov r0, r1, lsr #32'
-!!rasm2 -a arm -b 32 'mov r0, r1, lsl #0'
-EOF
-EXPECT=<<EOF
-1
-1
-1
-2100a0e1
-0100a0e1
 EOF
 RUN

@@ -1011,3 +1011,201 @@ ad "ldr w3, 0x1100" 03080018 0x1000
 ad "ldr x3, 0x1100" 03080058 0x1000
 ad "ldr x3, 0xf00" 03f8ff58 0x1000
 ad "ldr x30, 0xffffc" feff7f58 0x0
+
+!a "add x0, x1, 0x8000000000000000"
+!a "sub x0, x1, 0x8000000000000000"
+!a "subs x0, x1, 0x8000000000000000"
+!a "cmp x0, 0x8000000000000000"
+!a "add x0, x1, w2, uxtw 0xffffffff"
+!a "add x0, x1, w2, uxtw 5"
+!a "add x0, x1, sp"
+!a "add w0, w1, wsp"
+!a "subs x0, x1, sp"
+!a "cmp x0, sp"
+!a "cmp w0, wsp"
+!a "neg w0, x1"
+!a "negs x0, w1"
+!a "neg x0, #1"
+!a "negs w0, #1"
+!a "neg x0, sp"
+!a "negs w0, wsp"
+!a "neg sp, x1"
+!a "negs wsp, w1"
+!a "neg w0, w1, lsl 32"
+!a "neg w0, w1, lsr 32"
+!a "neg w0, w1, asr 32"
+!a "negs w0, w1, lsl 32"
+!a "negs w0, w1, lsr 32"
+!a "negs w0, w1, asr 32"
+!a "neg x0, x1, lsl 64"
+!a "neg x0, x1, lsr 64"
+!a "neg x0, x1, asr 64"
+!a "negs x0, x1, lsl 64"
+!a "negs x0, x1, lsr 64"
+!a "negs x0, x1, asr 64"
+!a "neg x0, x1, ror 1"
+!a "negs w0, w1, ror 1"
+!a "neg x0, w1, uxtw"
+!a "negs w0, w1, uxtw"
+!a "neg x0"
+!a "negs x0, x1, lsl 1, x2"
+!a "bfxil x0, x1, 5, 0"
+!a "bfxil x0, x1, 60, 8"
+!a "bfxil w0, w1, 30, 4"
+!a "bfxil x0, x1, 64, 1"
+!a "bfi x0, x1, 5, 0"
+!a "bfi x0, x1, 60, 8"
+!a "ubfx x0, x1, 5, 0"
+!a "sbfx w0, w1, 30, 4"
+!a "lsl x0, w1, #1"
+!a "lsr w0, x1, #1"
+!a "lsr d0, d1, #1"
+!a "lsl s0, s1, #1"
+!a "lsr x0, sp, #1"
+!a "lsl sp, x1, #1"
+!a "lsl w0, wsp, #1"
+!a "lsr wsp, w1, #1"
+!a "lsl x0, x1, #1, x2"
+!a "lsr x0, x1, #1, nop"
+!a "lsl x0, x1, #1,"
+!a "lsr x0, x1, #bogus"
+!a "lsr x0, x1, bogus"
+!a "lsl w0, w1, #1+bogus"
+!a "lsl x0, x1,"
+!a "lsr x0, x1, #"
+!a "lsl x0, x1"
+!a "lsr x0, x1, nop"
+!a "lsl x0, x1, #64"
+!a "lsr x0, x1, #64"
+!a "lsl w0, w1, #32"
+!a "lsr w0, w1, #32"
+!a "lsl x0, x1, #-1"
+!a "lsr w0, w1, #-1"
+!a "lsl x0, x1, w2"
+!a "lsr w0, w1, x2"
+!a "lsl x0, x1, sp"
+!a "lsr w0, w1, wsp"
+!a "lsl x0, x1, x2, nop"
+!a "asr w0, w1, #32"
+!a "ror w0, w1, #32"
+!a "asr x0, x1, #64"
+!a "ror x0, x1, #64"
+!a "asr w0, w1, #-1"
+!a "ror x0, x1, #-1"
+!a "asr x0, w1, #1"
+!a "ror d0, d1, #1"
+!a "ubfm sp, sp, #1, #63"
+!a "ubfm wsp, wsp, #1, #31"
+!a "ubfm x0, sp, #1, #63"
+!a "ubfm sp, x1, #1, #63"
+!a "sbfm sp, sp, #1, #63"
+!a "bfm wsp, wsp, #1, #31"
+!a "ldpsw w0, w1, [x2]"
+!a "ldpsw s0, s1, [x2]"
+!a "ldpsw x0, x1, [x2, 6]"
+!a "hint"
+!a "hint -1"
+!a "hint 128"
+!a "hint 0x100000000"
+!a "hint 0x10000000000000000"
+!a "hint 1 junk"
+!a "hint 1 2"
+!a "hint garbage"
+!a "hint x0"
+!a "hint 1, 2"
+!a "hint 1, lsl 0"
+!a "hint 1, sy"
+!a "hint [1]"
+!a "hint 1!"
+!a "bti x0"
+!a "bti c, j"
+!a "bti cz"
+!a "wfi x0"
+!a "paciasp x0"
+!a "psb"
+!a "psb dsync"
+!a "gcsb csync"
+!a "chkfeat x0"
+!a "chkfeat w16"
+!a "cbz x0, 0x200000" 0x100000
+!a "cbnz w0, -4" 0x100000
+!a "cbz w0, 0x100001" 0x100000
+!a "cbnz x0, 0x100002" 0x100000
+!a "cbz x0" 0x100000
+!a "cbnz w0," 0x100000
+!a "cbz x0, 0x100000, 4" 0x100000
+!a "cbnz 0, 0x100000" 0x100000
+!a "cbz sp, 0x100000" 0x100000
+!a "cbnz wsp, 0x100000" 0x100000
+!a "cbz x0, x1" 0x100000
+!a "cbnz x0, garbage" 0x100000
+!a "cbz xzrfoo, 0x100000" 0x100000
+!a "cbnz wspfoo, 0x100000" 0x100000
+!a "cbz xfoo, 0x100000" 0x100000
+!a "cbnz wgarbage, 0x100000" 0x100000
+!a "cbz x, 0x100000" 0x100000
+!a "cbnz w-1, 0x100000" 0x100000
+!a "cbz x4294967296, 0x100000" 0x100000
+!a "cbzfoo x0, 0x100000" 0x100000
+!a "cbnzfoo w0, 0x100000" 0x100000
+!a "tbz w0, 0, 0x18000" 0x10000
+!a "tbnz x0, 32, 0x7ffc" 0x10000
+!a "tbz w0, 0, 0x10001" 0x10000
+!a "tbnz x0, 32, 0x10002" 0x10000
+!a "tbz w0, 32, 0x10000" 0x10000
+!a "tbnz w0, 32, 0x10000" 0x10000
+!a "tbz x0, 64, 0x10000" 0x10000
+!a "tbnz x0, 64, 0x10000" 0x10000
+!a "tbz x0, -1, 0x10000" 0x10000
+!a "tbnz w0, -1, 0x10000" 0x10000
+!a "tbz x1, 0x1f, 3" 0x10000
+!a "tbnz x1, 0x1f, 3" 0x10000
+!a "tbz w1, 0x1f, 3" 0x10000
+!a "tbnz w1, 0x1f, 3" 0x10000
+!a "tbz x0" 0x10000
+!a "tbnz x0, 1" 0x10000
+!a "tbz w0, 1," 0x10000
+!a "tbnz w0, 1, 0x10000, 4" 0x10000
+!a "tbz sp, 1, 0x10000" 0x10000
+!a "tbnz wsp, 1, 0x10000" 0x10000
+!a "tbz 0, 1, 0x10000" 0x10000
+!a "tbnz x0, x1, 0x10000" 0x10000
+!a "tbz x0, garbage, 0x10000" 0x10000
+!a "tbnz x0, 1, garbage" 0x10000
+!a "tbz xgarbage, 32, 0x10000" 0x10000
+!a "tbnz w-1, 1, 0x10000" 0x10000
+!a "tbz x0, 32, 0x8000000000010000" 0x10000
+!a "tbzfoo w0, 1, 0x10000" 0x10000
+!a "tbnzfoo x0, 1, 0x10000" 0x10000
+!a "b 0x18000000" 0x10000000
+!a "bl 0x7fffffc" 0x10000000
+!a "b 0x10000001" 0x10000000
+!a "bl 0x10000002" 0x10000000
+!a "b x0" 0x10000000
+!a "bl x0" 0x10000000
+!a "b garbage" 0x10000000
+!a "bl garbage" 0x10000000
+!a "b 0x10000000, 4" 0x10000000
+!a "bl 0x10000000, 4" 0x10000000
+!a "br x-1" 0x10000000
+!a "blr x-2" 0x10000000
+!a "br xfoo" 0x10000000
+!a "blr x4294967296" 0x10000000
+!a "br x0, x1" 0x10000000
+!a "blr x0, x1" 0x10000000
+!a "b.eq 0x200000" 0x100000
+!a "b.ne -4" 0x100000
+!a "b.hs 0x100001" 0x100000
+!a "b.lo 0x100002" 0x100000
+!a "b.eq x0" 0x100000
+!a "b.hs garbage" 0x100000
+!a "b.ne 0x100000, 4" 0x100000
+!a "b.lo 0x100000, 4" 0x100000
+!a "cbz x0, 0" 0x100000000
+!a "cbnz w0, 0x100100000" 0x100000000
+!a "tbz x0, 32, 0" 0x100000000
+!a "tbnz w0, 1, 0x100008000" 0x100000000
+!a "b 0" 0x100000000
+!a "bl 0x108000000" 0x100000000
+!a "b.eq 0" 0x100000000
+!a "b.ne 0x100100000" 0x100000000

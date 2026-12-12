@@ -342,9 +342,10 @@ inverse rules see [DONT.md](DONT.md). For the baseline rules see `AGENTS.md`,
 
 - **Use `test/db/asm/` for instruction encoding and decoding.** Use `ad`
   for round trips with identical assembly and disassembly, `a` for encoding,
-  `a "instruction" -` for rejected input, and `d` for display-only cases
-  or encodings that assemble to different canonical bytes. Cover operand
-  forms and boundary values. (#27876, #27877)
+  `!a "instruction"` for rejected assembly, and `!d hexbytes` for rejected
+  encodings. Use `d` for display-only cases or encodings that assemble to
+  different canonical bytes. Cover operand forms and boundary values.
+  (#27876, #27877)
 - **Default to `test/db/cmd/` for command-visible behavior.** Cover the
   reported behavior and relevant edge cases. Reuse an existing test and
   fixture when they fit. (#19627, #26676, #27392)

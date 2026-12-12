@@ -129,3 +129,6 @@ REQUIRE=cs6
 dE "bt eq, 0x10" 41820010
 dE "bf lt, 0x10" 40800010
 dE "bf gt, 0x10" 40810010
+
+REQUIRE=
+!aE "ld r3, 0(r1)"

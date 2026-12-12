@@ -181,3 +181,12 @@ d "addi ra, ra, 1" 8500 0x1c0
 d "andi s2, s2, 255" 1379f90f 0x1c0
 d "mv t2, a4" ba83 0x1c0
 d "add t6, t6, a3" b69f 0x1c0
+
+!a "add a0,a1,a2,a3"
+!a "lw a0,0(a1,a2)"
+!a "jalr ra,0(a0),a1"
+!a "ecall junk"
+!a "nop x"
+!a "ret x"
+!a "mv a0,a1,a2"
+!a "jinf junk"

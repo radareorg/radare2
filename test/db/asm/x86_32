@@ -2274,3 +2274,26 @@ a "fild dword [esp + 8]" db442408
 a "fsubr dword [edx - 0x2c]" d86ad4
 a "fistp qword [esi + 0x41]" df7e41
 a "fadd qword [eax + ecx*4 + 8]" dc448808
+
+!a "out 256,AL"
+!a "push 0x3311223311222222"
+!a "mov eax, 0x3311223311222222"
+!a "mov eax, [eax+ebx+ecx+es:0x10]"
+!a "a al,al,[al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+al+es:0x41414141"
+!a "bt eax, 1, ecx"
+!a "bt eax, cr0"
+!a "bt cr0, 1"
+!a "bts eax, eip"
+!a "btr dword [ax], 1"
+!a "bt dword [eip], 1"
+!a "mov al, 256"
+!a "mov al, -129"
+!a "mov ax, -32769"
+!a "mov byte [eax], 256"
+!a "mov word [eax], 65536"
+!a "mov word [bx+si], 65536"
+!a "mov hello, eax"
+!a "mov 33, eax"
+!a "mov eax, hello"
+!a "mov eax, 0x1122334455"
+!d 0f

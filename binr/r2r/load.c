@@ -333,6 +333,7 @@ R_API RVecR2RAsmTestPtr *r2r_load_asm_test_file(RStrConstPool *strpool, const ch
 	char *line = contents;
 	size_t linesz;
 	char *nextline;
+	R2RAsmTest **parsed;
 	do {
 		nextline = readline (line, &linesz);
 		linenum++;
@@ -349,10 +350,21 @@ R_API RVecR2RAsmTestPtr *r2r_load_asm_test_file(RStrConstPool *strpool, const ch
 		}
 
 		int mode = 0;
-		while (*line && *line != ' ') {
+		while (*line && !isspace ((ut8)*line)) {
 			switch (*line) {
 			case 'a':
 				mode |= R2R_ASM_TEST_MODE_ASSEMBLE;
+				break;
+			case '!':
+				if (line[1] == 'a') {
+					mode |= R2R_ASM_TEST_MODE_REJECT_ASSEMBLE;
+				} else if (line[1] == 'd') {
+					mode |= R2R_ASM_TEST_MODE_REJECT_DISASSEMBLE;
+				} else {
+					R_LOG_ERROR (LINEFMT "Expected a or d after !", file, linenum);
+					goto fail;
+				}
+				line++;
 				break;
 			case 'd':
 				mode |= R2R_ASM_TEST_MODE_DISASSEMBLE;
@@ -369,40 +381,67 @@ R_API RVecR2RAsmTestPtr *r2r_load_asm_test_file(RStrConstPool *strpool, const ch
 			}
 			line++;
 		}
-		if (! (mode & R2R_ASM_TEST_MODE_ASSEMBLE) && ! (mode & R2R_ASM_TEST_MODE_DISASSEMBLE)) {
+		const int encode_decode = mode & (R2R_ASM_TEST_MODE_ASSEMBLE | R2R_ASM_TEST_MODE_DISASSEMBLE);
+		const int reject = mode & R2R_ASM_TEST_MODE_REJECT;
+		if (reject && (encode_decode || reject == R2R_ASM_TEST_MODE_REJECT)) {
+			R_LOG_ERROR (LINEFMT "Use !a or !d as the only test mode", file, linenum);
+			goto fail;
+		}
+		if (!reject && !encode_decode) {
 			R_LOG_WARN (LINEFMT "Mode specifies neither assemble nor disassemble", file, linenum);
 			continue;
 		}
 
-		char *disasm = strchr (line, '"');
-		if (!disasm) {
-			R_LOG_ERROR (LINEFMT ": Expected \" to begin disassembly", file, linenum);
-			goto fail;
-		}
-		disasm++;
-		char *hex = strchr (disasm, '"');
-		if (!hex) {
-			R_LOG_ERROR (LINEFMT ": Expected \" to end disassembly", file, linenum);
-			goto fail;
-		}
-		*hex = '\0';
-		hex = (char *)r_str_trim_head_ro (hex + 1);
-		r_str_trim (disasm);
-
-		char *offset = strchr (hex, ' ');
-		if (offset) {
-			*offset = '\0';
-			offset++;
-		}
-
-		ut8 *bytes = NULL;
-		int bytesz = 0;
-		if (!strcmp (hex, "-")) {
-			if (mode & R2R_ASM_TEST_MODE_DISASSEMBLE) {
-				R_LOG_ERROR (LINEFMT ": Assembly rejection tests require assemble-only mode", file, linenum);
+		char *disasm = NULL;
+		char *hex = line;
+		if (reject != R2R_ASM_TEST_MODE_REJECT_DISASSEMBLE) {
+			disasm = strchr (line, '"');
+			if (!disasm) {
+				R_LOG_ERROR (LINEFMT "Expected \" to begin the instruction", file, linenum);
 				goto fail;
 			}
-		} else {
+			disasm++;
+			hex = strchr (disasm, '"');
+			if (!hex) {
+				R_LOG_ERROR (LINEFMT "Expected \" to end the instruction", file, linenum);
+				goto fail;
+			}
+			*hex++ = '\0';
+			r_str_trim (disasm);
+		}
+		hex = (char *)r_str_trim_head_ro (hex);
+
+		const bool reject_asm = reject == R2R_ASM_TEST_MODE_REJECT_ASSEMBLE;
+		char *offset = hex;
+		if (!reject_asm) {
+			offset = reject? strpbrk (hex, " \t"): strchr (hex, ' ');
+			if (offset) {
+				*offset++ = '\0';
+			}
+		}
+		ut64 address = 0;
+		if (offset) {
+			offset = (char *)r_str_trim_head_ro (offset);
+			// A negative test may have a trailing comment in place of its address.
+			if (*offset && *offset != '#') {
+				char *end;
+				errno = 0;
+				address = strtoull (offset, &end, 0);
+				const char *suffix = r_str_trim_head_ro (end);
+				if (reject && (*offset == '-' || end == offset || errno == ERANGE || (*suffix && *suffix != '#'))) {
+					R_LOG_ERROR (LINEFMT "Invalid instruction address", file, linenum);
+					goto fail;
+				}
+			}
+		}
+		ut8 *bytes = NULL;
+		int bytesz = 0;
+		if (!reject_asm && !strcmp (hex, "-")) {
+			if (mode & (R2R_ASM_TEST_MODE_DISASSEMBLE | R2R_ASM_TEST_MODE_REJECT_DISASSEMBLE)) {
+				R_LOG_ERROR (LINEFMT "Disassembly tests require hex bytes", file, linenum);
+				goto fail;
+			}
+		} else if (!reject_asm) {
 			size_t hexlen = strlen (hex);
 			if (!hexlen) {
 				R_LOG_ERROR (LINEFMT ": Expected hex chars", file, linenum);
@@ -410,7 +449,7 @@ R_API RVecR2RAsmTestPtr *r2r_load_asm_test_file(RStrConstPool *strpool, const ch
 			}
 			bytes = malloc (hexlen);
 			if (!bytes) {
-				break;
+				goto fail;
 			}
 			bytesz = r_hex_str2bin (hex, bytes);
 			if (bytesz <= 0) {
@@ -431,16 +470,23 @@ R_API RVecR2RAsmTestPtr *r2r_load_asm_test_file(RStrConstPool *strpool, const ch
 		test->cpu = cpu;
 		test->require = require;
 		test->mode = mode;
-		test->offset = offset? (ut64)strtoull (offset, NULL, 0): 0;
-		test->disasm = strdup (disasm);
+		test->offset = address;
+		test->disasm = disasm? strdup (disasm): NULL;
 		test->bytes = bytes;
 		test->bytes_size = (size_t)bytesz;
+		if (disasm && !test->disasm) {
+			r2r_asm_test_free (test);
+			goto fail;
+		}
 		RVecR2RAsmTestPtr_push_back (ret, &test);
 	} while ((line = nextline));
 beach:
 	free (contents);
 	return ret;
 fail:
+	R_VEC_FOREACH (ret, parsed) {
+		r2r_asm_test_free (*parsed);
+	}
 	RVecR2RAsmTestPtr_free (ret);
 	ret = NULL;
 	goto beach;
