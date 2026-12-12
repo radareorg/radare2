@@ -1157,7 +1157,7 @@ static int parse_thread(struct MACH0_(obj_t) * mo, struct load_command *lc, ut64
 			if (ptr_thread + sizeof (struct x86_thread_state64) > mo->size) {
 				return false;
 			}
-			if (r_buf_fread_at (mo->b, ptr_thread, (ut8 *)&mo->thread_state.x86_64, "32l", 1) == -1) {
+			if (r_buf_fread_at (mo->b, ptr_thread, (ut8 *)&mo->thread_state.x86_64, "21l", 1) == -1) {
 				R_LOG_ERROR ("read (thread state x86_64)");
 				return false;
 			}
@@ -1214,11 +1214,11 @@ static int parse_thread(struct MACH0_(obj_t) * mo, struct load_command *lc, ut64
 		if (ptr_thread + sizeof (struct arm_thread_state64) > mo->size) {
 			return false;
 		}
-		if (r_buf_fread_at (mo->b, ptr_thread, (ut8 *)&mo->thread_state.arm_64, be? "34LI1I": "34Li1i", 1) == -1) {
+		if (r_buf_fread_at (mo->b, ptr_thread, (ut8 *)&mo->thread_state.arm_64, be? "33LI1I": "33li1i", 1) == -1) {
 			R_LOG_ERROR ("read (thread state arm)");
 			return false;
 		}
-		pc = r_read_be64 (&mo->thread_state.arm_64.pc);
+		pc = mo->thread_state.arm_64.pc;
 		pc_offset = ptr_thread + r_offsetof (struct arm_thread_state64, pc);
 		arw_ptr = (ut8 *)&mo->thread_state.arm_64;
 		arw_sz = sizeof (struct arm_thread_state64);
