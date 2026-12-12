@@ -4662,7 +4662,11 @@ static int opinvlpg(RArchSession *a, ut8 *data, const Opcode *op) {
 
 // lfs, lgs and lss: reg, far pointer in memory
 static int oplseg(RArchSession *a, ut8 *data, const Opcode *op) {
-	if (op->operands_count != 2 || !(op->operands[1].type & OT_MEMORY) || (op->operands[0].type & OT_QWORD)) {
+	if (op->operands_count != 2 || !(op->operands[1].type & OT_MEMORY)) {
+		return -1;
+	}
+	// the 64-bit form is only encodable with a REX.W prefix
+	if ((op->operands[0].type & OT_QWORD) && a->config->bits != 64) {
 		return -1;
 	}
 	const char *m = op->mnemonic;
@@ -4672,7 +4676,10 @@ static int oplseg(RArchSession *a, ut8 *data, const Opcode *op) {
 
 // lar and lsl: reg, r/m
 static int oplar_lsl(RArchSession *a, ut8 *data, const Opcode *op) {
-	if (op->operands_count != 2 || (op->operands[0].type & (OT_BYTE | OT_QWORD))) {
+	if (op->operands_count != 2 || (op->operands[0].type & OT_BYTE)) {
+		return -1;
+	}
+	if ((op->operands[0].type & OT_QWORD) && a->config->bits != 64) {
 		return -1;
 	}
 	Operand src = op->operands[1];
@@ -4681,7 +4688,10 @@ static int oplar_lsl(RArchSession *a, ut8 *data, const Opcode *op) {
 		if (src.dest_size && src.dest_size != OT_WORD) {
 			return -1;
 		}
-		src.dest_size = op->operands[0].type & ALL_SIZE;
+		// the selector width is not the destination width, so leave the shared
+		// size check out of it
+		src.dest_size = 0;
+		src.explicit_size = false;
 	}
 	return op_0f_modrm (a, data, op, &src, &op->operands[0], 0, !strcmp (op->mnemonic, "lar")? 0x02: 0x03, false);
 }
@@ -4697,8 +4707,11 @@ static int opadcx_adox(RArchSession *a, ut8 *data, const Opcode *op) {
 		return -1;
 	}
 	data[0] = !strcmp (op->mnemonic, "adcx")? 0x66: 0xf3;
-	memcpy (data + 1, tmp, n);
-	return n + 1;
+	// the mandatory 66 prefix is also the operand-size override, so drop the one
+	// op_0f_modrm emitted for a 32-bit operand in 16-bit mode
+	const int off = (data[0] == 0x66 && tmp[0] == 0x66)? 1: 0;
+	memcpy (data + 1, tmp + off, n - off);
+	return n + 1 - off;
 }
 
 static int opfcmov(RArchSession *a, ut8 *data, const Opcode *op) {

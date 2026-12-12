@@ -66,3 +66,5 @@ a "xchg ax, bx" 93
 a "xchg eax, ebx" 6693
 ad "test ax, 1" f7c00100
 ad "ret 4" c20400
+a "adcx eax, ebx" 660f38f6c3
+ad "adox eax, ebx" f3660f38f6c3

@@ -1507,3 +1507,8 @@ a "shlx rax, qword [r8], rcx" c4c2f1f700
 a "shrx r8, r9, r10" c442abf7c1
 a "adcx rax, rbx" 66480f38f6c3
 a "adox r9, [rax]" f34c0f38f608
+ad "lar rax, word [rax]" 480f0200
+ad "lsl rax, word [rax]" 480f0300
+ad "lfs rax, [rax]" 480fb400
+ad "lgs rax, [rax]" 480fb500
+ad "lss rax, [rax]" 480fb200
