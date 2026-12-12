@@ -82,11 +82,38 @@ bool test_asn1_empty_boolean_tostring(void) {
 	mu_end;
 }
 
+// the unused-bit count of a bitstring is attacker controlled: when it matches
+// the bits the remaining octets carry the computed output size reached zero and
+// the terminator was written one byte before the allocation.
+bool test_asn1_stringify_bits_size_underflow(void) {
+	const ut8 buf[] = { 1 };
+	RASN1String *s = r_asn1_stringify_bits (buf, sizeof (buf));
+	mu_assert_null (s, "a bitstring claiming more unused bits than it carries must be rejected");
+	r_asn1_string_free (s);
+	mu_end;
+}
+
+// the hexdump writer emits a row separator at an index one past the last byte
+// the loop guard allows, so a 1040 byte octetstring wrote past the allocation.
+bool test_asn1_stringify_bytes_row_overflow(void) {
+	const ut32 length = 1040;
+	ut8 *buf = calloc (1, length);
+	mu_assert_notnull (buf, "allocate octetstring content");
+	RASN1String *s = r_asn1_stringify_bytes (buf, length);
+	mu_assert_notnull (s, "stringify octetstring");
+	mu_assert_eq (s->string[s->length - 1], 0, "the output must be terminated inside the allocation");
+	r_asn1_string_free (s);
+	free (buf);
+	mu_end;
+}
+
 int all_tests(void) {
 	mu_run_test (test_asn1_longform_length_oob);
 	mu_run_test (test_asn1_bitstring_sector_oob);
 	mu_run_test (test_asn1_bitstring_tostring);
 	mu_run_test (test_asn1_empty_boolean_tostring);
+	mu_run_test (test_asn1_stringify_bits_size_underflow);
+	mu_run_test (test_asn1_stringify_bytes_row_overflow);
 	return tests_passed != tests_run;
 }
 
