@@ -188,3 +188,14 @@ ad "mtc0 t0, 16, 7" 07808840
 ad "mfc0 t0, 16, 0" 00800840
 # Capstone 6 decodes this boundary jump as j 0.
 a "j 0x10000000" 00000008 0x0ffffffc
+a "mtc0 a0, $12, 2" 02608440
+a "mtc0 a0, 12, 2" 02608440
+a "mfc0 a0, $12" 00600440
+a "add $a0, $a1, $a2" 2020a600
+a "add $fp, $a1, $a2" 20f0a600
+REQUIRE=
+a "mtc0 a0, $12, 2" 02608440
+a "mtc0 a0, 12, 2" 02608440
+a "mfc0 a0, $12" 00600440
+a "add $a0, $a1, $a2" 2020a600
+a "add $fp, $a1, $a2" 20f0a600

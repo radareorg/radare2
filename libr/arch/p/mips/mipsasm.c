@@ -183,8 +183,15 @@ static const MipsOpcode ops[] = {
 	{ NULL }
 };
 
+// every field of the encoded word has a fixed width, so check the value against
+// it before it is shifted into place
+static bool mips_field(ut64 v, int bits) {
+	return v <= ((1ULL << bits) - 1);
+}
+
 static int mips_r(ut8 *b, int op, int rs, int rt, int rd, int sa, int fun) {
-	if ((ut32)rs > 31 || (ut32)rt > 31 || (ut32)rd > 31 || (ut32)sa > 31) {
+	if (!mips_field (op, 6) || !mips_field (rs, 5) || !mips_field (rt, 5)
+			|| !mips_field (rd, 5) || !mips_field (sa, 5) || !mips_field (fun, 6)) {
 		return -1;
 	}
 	r_write_le32 (b, ((ut32)op << 26) | (rs << 21) | (rt << 16) | (rd << 11) | (sa << 6) | fun);
@@ -193,7 +200,11 @@ static int mips_r(ut8 *b, int op, int rs, int rt, int rd, int sa, int fun) {
 
 static int mips_i(ut8 *b, int op, int rs, int rt, ut64 imm64, int is_branch, ut64 pc, int bits) {
 	ut16 imm = (ut16)imm64;
-	if ((ut32)rs > 31 || (ut32)rt > 31) {
+	if (!mips_field (op, 6) || !mips_field (rs, 5) || !mips_field (rt, 5)) {
+		return -1;
+	}
+	// the immediate is a 16-bit field, signed or unsigned depending on the opcode
+	if (!is_branch && ((st64)imm64 < -32768 || (st64)imm64 > 65535)) {
 		return -1;
 	}
 	if (is_branch) {
@@ -217,7 +228,7 @@ static int mips_i(ut8 *b, int op, int rs, int rt, ut64 imm64, int is_branch, ut6
 static int mips_j(ut8 *b, int op, ut64 target, ut64 pc, int bits) {
 	// the target is a word address inside the 256MB region of the delay slot
 	const ut64 mask = bits == 64? UT64_MAX: 0xffffffffULL;
-	if ((target & ~mask) || (target & 3) || (target & ~0x0fffffffULL) != (((pc + 4) & mask) & ~0x0fffffffULL)) {
+	if (!mips_field (op, 6) || (target & ~mask) || (target & 3) || (target & ~0x0fffffffULL) != (((pc + 4) & mask) & ~0x0fffffffULL)) {
 		return -1;
 	}
 	r_write_le32 (b, ((ut32)op << 26) | ((ut32)(target & 0x0fffffff) >> 2));
@@ -262,6 +273,10 @@ static bool getval(const char *p, ut64 signed_mask, ut64 *value) {
 	if (R_STR_ISEMPTY (p)) {
 		R_LOG_ERROR ("Missing argument");
 		return false;
+	}
+	// the "$" prefix on register names and numbers is optional
+	if (*p == '$' && p[1]) {
+		p++;
 	}
 	if (!isdigit ((ut8)*p) && *p != '-') {
 		int n;
