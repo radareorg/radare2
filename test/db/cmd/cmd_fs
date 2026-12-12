@@ -1265,12 +1265,12 @@ wv8 0x600 @ 0x101bf0
 wv8 0x620 @ 0x101e10
 wv8 -1 @ 0x101e28
 m /mnt bfs 0
-md /mnt
-?e done
+m
 EOF
 EXPECT=<<EOF
-done
+bfs	0x0	/mnt
 EOF
+EXPECT_ERR=
 RUN
 
 NAME=BFS b+tree depth is capped at 32 levels
@@ -1337,6 +1337,7 @@ e io.cache=true
 wv4 0x200 @ 0x101804
 wv4 2 @ 0x101808
 wv8 0x200 @ 0x101810
+wv8 -1 @ 0x101a08
 wv8 0x200 @ 0x101a10
 m /mnt bfs 0
 md /mnt

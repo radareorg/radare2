@@ -708,9 +708,13 @@ static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_in
 			}
 			mode = bfs_read32 (ctx, (ut8 *)&cache->inode->mode);
 			if (bfs_is_directory (mode) && !cache->parsed) {
-				cache->parsed = true;
 				// queued, not recursed into, so nesting cannot exhaust the C stack
-				RVecBfsInodeNum_push_back (pending, &cache->inode_num);
+				ut64 *pending_inode = RVecBfsInodeNum_emplace_back (pending);
+				if (!pending_inode) {
+					goto fail;
+				}
+				*pending_inode = cache->inode_num;
+				cache->parsed = true;
 			}
 		}
 		node_off = bfs_read64 (ctx, (ut8 *)&node_head->right);
