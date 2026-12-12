@@ -16,6 +16,8 @@ d "extb_s r2, r2" 4f7a
 d "flag 1" 69204000
 d "ld.as r1, [gp, 0]" 00120136 0x148
 d "lpnz 0x00000144" e820a201 0x138
+d "lp 0x00000136" a820ff3f 0x138
+d "lp 0xfffff244" a820a201 0x138
 d "mov gp, 0x3928" 0a22803f00002839 0x144
 d "mov_s r0, r4" 8870 0x100
 d "neg_s r1, r1" 3379

@@ -685,3 +685,6 @@ a "bit (1+1), [ HL ]" cb56
 a "res 0, B" cb80
 a "set 0, B" cbc0
 a "rlc B" cb00
+a "nop junk" -
+a "halt x" -
+a "reti x" -

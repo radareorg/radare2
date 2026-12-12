@@ -6624,8 +6624,8 @@ static void access32(RAnalOp *op, csh handle, cs_insn *insn) {
 	}
 }
 
-static inline bool is_valid_mnemonic(const char *m) {
-	return !r_str_startswith (m, "hint") && !r_str_startswith (m, "udf");
+static inline bool is_valid_mnemonic(const char *m, bool arm64_mode) {
+	return !r_str_startswith (m, "hint") && !(arm64_mode && r_str_startswith (m, "udf"));
 }
 
 // capstone applies its it state to the next decodes: nops drain it, replaying the it primes a slot
@@ -6700,6 +6700,7 @@ static void arm_it_after(PluginData *pd, ut64 addr, const ut8 *buf, int len, cs_
 
 static int analop(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len, RAnalOpMask mask) {
 	csh *cs_handle = cs_handle_for_session (as);
+	const bool arm64_mode = as->config->bits == 64;
 	op->size = (as->config->bits == 16)? 2: 4;
 	op->addr = addr;
 	if (!buf) {
@@ -6707,7 +6708,7 @@ static int analop(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int 
 		len = op->size;
 	}
 #if CS_API_MAJOR < 6
-	if (as->config->bits == 64 && len >= 4 && hack_decode_cpa (op, r_read_le32 (buf), mask)) {
+	if (arm64_mode && len >= 4 && hack_decode_cpa (op, r_read_le32 (buf), mask)) {
 		return op->size;
 	}
 #endif
@@ -6722,7 +6723,7 @@ static int analop(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int 
 	if (thumb_mode) {
 		arm_it_after (pd, addr, buf, len, ok? insn: NULL);
 	}
-	if (ok && is_valid_mnemonic (insn->mnemonic)) {
+	if (ok && is_valid_mnemonic (insn->mnemonic, arm64_mode)) {
 		if (mask & R_ARCH_OP_MASK_DISASM) {
 			free (op->mnemonic);
 			op->mnemonic = r_str_newf ("%s%s%s",
@@ -6735,7 +6736,7 @@ static int analop(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int 
 		bool thumb = as->config->bits == 16;
 		op->size = insn->size;
 		op->id = insn->id;
-		if (as->config->bits == 64) {
+		if (arm64_mode) {
 			anop64 (*cs_handle, op, insn);
 			if (mask & R_ARCH_OP_MASK_OPEX) {
 				opex64 (&op->opex, *cs_handle, insn);

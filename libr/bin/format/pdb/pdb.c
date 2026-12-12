@@ -51,11 +51,11 @@ static void free_stream_page(void *ptr) {
 	free (page);
 }
 
-static STpiStream *get_tpi_stream(RBinPdb *pdb) {
+static STpiStream *get_tpi_stream(const RBinPdb *pdb) {
 	if (!pdb || !pdb->pdb_streams) {
 		return NULL;
 	}
-	return r_list_get_n (pdb->pdb_streams, ePDB_STREAM_TPI);
+	return pdb_stream_at (pdb->pdb_streams, ePDB_STREAM_TPI);
 }
 
 static void free_stream_parse_func(SStreamParseFunc *stream_parse_func) {
@@ -1254,8 +1254,7 @@ static void print_types_format(STpiStream *ss, const RList *types, RStrBuf *sb) 
 }
 
 static char *print_types(const RBinPdb *pdb, PJ *pj, const int mode) {
-	RList *plist = pdb->pdb_streams;
-	STpiStream *ss = r_list_get_n (plist, ePDB_STREAM_TPI);
+	STpiStream *ss = get_tpi_stream (pdb);
 	if (R_LIKELY (ss)) {
 		switch (mode) {
 		case 'd': {
@@ -1388,7 +1387,7 @@ static bool pdb_symbol_address(const SIMAGE_SECTION_HEADER *section, SOmapStream
 		return false;
 	}
 	if (omap) {
-		rva = (ut32)omap_remap (omap, rva);
+		rva = omap_remap (omap, rva);
 		if (!rva || rva == UT32_MAX) {
 			return false;
 		}
@@ -1633,7 +1632,7 @@ R_API bool r_bin_pdb_parser(RBinPdb *pdb, const char *filename) {
 // Same GUID and hexadecimal age format as RBinInfo.guid.
 R_API char *r_bin_pdb_guid(const RBinPdb *pdb) {
 	R_RETURN_VAL_IF_FAIL (pdb, NULL);
-	const SPDBInfoStream *info = r_list_get_n (pdb->pdb_streams, ePDB_STREAM_PDB);
+	const SPDBInfoStream *info = pdb_stream_at (pdb->pdb_streams, ePDB_STREAM_PDB);
 	if (!info) {
 		return NULL;
 	}

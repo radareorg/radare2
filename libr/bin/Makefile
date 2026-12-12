@@ -27,6 +27,7 @@ OBJS+=mangling/java.o
 OBJS+=${STATIC_OBJS}
 OBJS+=mangling/swift.o
 OBJS+=format/swift/swift.o
+OBJS+=format/go/go.o
 OBJS+=$(EXTERNAL_STATIC_OBJS)
 
 include $(TOP)/libr/bin/format/pdb/deps.mk

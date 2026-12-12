@@ -106,4 +106,19 @@ static inline void r_panels_free_partial(RPanels *panels) {
 	free (panels);
 }
 
+static inline void panels_root_free(RPanelsRoot *root) {
+	if (!root) {
+		return;
+	}
+	if (root->panels) {
+		int i;
+		for (i = 0; i < root->n_panels; i++) {
+			r_panels_free_partial (root->panels[i]);
+		}
+		free (root->panels);
+	}
+	sdb_free (root->pdc_caches);
+	free (root);
+}
+
 #endif

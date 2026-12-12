@@ -9,15 +9,12 @@ dr*
 EOF
 EXPECT=<<EOF
     acc 0x00000000       bl 0x00000000       bm 0x00000000    bmask 0x00000000
-      c 0x00000000     skip 0x00000000        w 0x00000000        r 0x00000000
-     sp 0x00000000       pc 0x00000000  
+      w 0x00000000        r 0x00000000       sp 0x00000000       pc 0x00000000
 fs+registers
 f acc 0 0x00000000
 f bl 0 0x00000000
 f bm 0 0x00000000
 f bmask 0 0x00000000
-f c 0 0x00000000
-f skip 0 0x00000000
 f w 0 0x00000000
 f r 0 0x00000000
 f sp 8 0x00000000
@@ -28,8 +25,6 @@ f acc 0 0x00000000
 f bl 0 0x00000000
 f bm 0 0x00000000
 f bmask 0 0x00000000
-f c 0 0x00000000
-f skip 0 0x00000000
 f w 0 0x00000000
 f r 0 0x00000000
 f sp 8 0x00000000
@@ -704,6 +699,34 @@ EOF
 EXPECT=<<EOF
 0x00000000
 0x00000005
+EOF
+RUN
+
+NAME=arps rejects sizes that do not fit the register arena
+FILE=-
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+arps 0xfff00000
+arps
+arps 0x80000000
+arps 0x100000010
+arps
+arw 0102030405060708
+ar r15
+arps 4096
+arps
+EOF
+EXPECT=<<EOF
+160
+160
+0x807060504030201
+4096
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid arena size
+ERROR: Invalid arena size
+ERROR: Invalid arena size
 EOF
 RUN
 

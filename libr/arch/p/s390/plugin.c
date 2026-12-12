@@ -127,7 +127,7 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_PUSH;
 		break;
 	case SYSZ_INS_BASR:
-		op->type = R_ANAL_OP_TYPE_CALL;
+		op->type = R_ANAL_OP_TYPE_RCALL;
 		break;
 	case SYSZ_INS_BALR:
 		op->type = R_ANAL_OP_TYPE_RCALL;
@@ -140,6 +140,12 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 #endif
 	case SYSZ_INS_BRCL:
+		// branch relative on condition long; mask 15 is the jg alias,
+		// which capstone reports as SYSZ_INS_JG instead
+		op->type = R_ANAL_OP_TYPE_CJMP;
+		op->jump = INSOP (1).imm;
+		op->fail = addr + op->size;
+		break;
 	case SYSZ_INS_BRASL:
 		op->type = R_ANAL_OP_TYPE_CALL;
 		op->jump = INSOP (1).imm;
@@ -268,7 +274,6 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	case SYSZ_INS_JGNL:
 	case SYSZ_INS_JGNO:
 	case SYSZ_INS_JGO:
-	case SYSZ_INS_JG:
 #endif
 	case SYSZ_INS_JHE:
 	case SYSZ_INS_JH:
@@ -292,6 +297,15 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	case SYSZ_INS_OI:
 		op->type = R_ANAL_OP_TYPE_OR;
+		break;
+#if CS_NEXT_VERSION < 6
+	case SYSZ_INS_JG:
+#else
+	case SYSTEMZ_INS_J_G_LU_: // capstone 6 name of jg
+#endif
+		// unconditional long jump (brcl with mask 15)
+		op->type = R_ANAL_OP_TYPE_JMP;
+		op->jump = INSOP (0).imm;
 		break;
 	case SYSZ_INS_J:
 		op->type = R_ANAL_OP_TYPE_JMP;

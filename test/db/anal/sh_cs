@@ -1,0 +1,36 @@
+NAME=sh_cs branch and call types, targets and fail edges
+FILE=malloc://32
+ARGS=-a sh.cs
+CMDS=<<EOF
+wx 1eb01ea00b4b0b00
+ao 4~type:,jump:,fail:
+EOF
+EXPECT=<<EOF
+type: call
+jump: 0x00000040
+fail: 0x00000004
+type: jmp
+jump: 0x00000042
+type: ucall
+fail: 0x00000008
+type: ret
+EOF
+RUN
+
+NAME=sh_cs conditional branches and rte
+FILE=malloc://32
+ARGS=-a sh.cs
+CMDS=<<EOF
+wx 058b05892b00
+ao 3~type:,jump:,fail:
+EOF
+EXPECT=<<EOF
+type: cjmp
+jump: 0x0000000e
+fail: 0x00000002
+type: cjmp
+jump: 0x00000010
+fail: 0x00000004
+type: ret
+EOF
+RUN

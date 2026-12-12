@@ -43,6 +43,13 @@ static RIOZipConstURI ZIP_ALL_URIS[] = {
 	{ NULL, 0 }
 };
 
+// the archive a *all:// open lists, kept for the lazy loads of its entries:
+// reopening it per entry validates every local header each time (quadratic)
+typedef struct r_io_zip_archive_t {
+	struct zip *za;
+	int refs;
+} RIOZipArchive;
+
 typedef struct r_io_zfo_t {
 	char *name;
 	char *archivename;
@@ -57,6 +64,7 @@ typedef struct r_io_zfo_t {
 	char *password;
 	ut8 encryption_value;
 	RIO *io_backref;
+	RIOZipArchive *archive;
 } RIOZipFileObj;
 
 static bool r_io_zip_has_uri_substr(const char *file) {
@@ -191,6 +199,26 @@ static bool r_io_zip_slurp_entry(struct zip *za, RIOZipFileObj *zfo) {
 	return true;
 }
 
+// entries opened via *all:// are inflated on first access to keep memory bounded
+static bool r_io_zip_load(RIOZipFileObj *zfo) {
+	if (zfo->opened || zfo->entry == -1) {
+		return true;
+	}
+	zfo->opened = true;
+	struct zip *za = zfo->archive? zfo->archive->za: r_io_zip_open_archive (zfo->archivename, zfo->perm, zfo->mode, zfo->rw);
+	if (!za) {
+		return false;
+	}
+	const bool ok = r_io_zip_slurp_entry (za, zfo);
+	if (!zfo->archive) {
+		zip_close (za);
+	}
+	if (!ok) {
+		R_LOG_WARN ("Cannot inflate '%s'", zfo->name);
+	}
+	return ok;
+}
+
 static RList *r_io_zip_get_files(char *archivename, ut32 perm, int mode, int rw) {
 	struct zip *za = r_io_zip_open_archive (archivename, perm, mode, rw);
 	if (!za) {
@@ -250,6 +278,10 @@ static void r_io_zip_free_zipfileobj(RIOZipFileObj *zfo) {
 	}
 	if (zfo->modified) {
 		r_io_zip_flush_file (zfo);
+	}
+	if (zfo->archive && --zfo->archive->refs < 1) {
+		zip_close (zfo->archive->za);
+		free (zfo->archive);
 	}
 	free (zfo->archivename);
 	free (zfo->name);
@@ -353,6 +385,7 @@ static RList *r_io_zip_open_many(RIO *io, const char *file, int rw, int mode) {
 		free (zip_uri);
 		return NULL;
 	}
+	RIOZipArchive *archive = NULL;
 	RList *list_fds = r_list_new ();
 	if (!list_fds) {
 		zip_close (za);
@@ -385,12 +418,11 @@ static RList *r_io_zip_open_many(RIO *io, const char *file, int rw, int mode) {
 				R_LOG_WARN ("Archive contents exceed the %" PFMT64u " bytes budget, stopping at '%s'", (ut64)R_IO_ZIP_MAX_TOTAL_SIZE, sb.name);
 				break;
 			}
-			RIOZipFileObj *zfo = r_io_zip_create_new_file (zip_filename, sb.name, &sb, perm, mode, rw);
-			if (!r_io_zip_slurp_entry (za, zfo)) {
-				r_io_zip_free_zipfileobj (zfo);
+			if (!r_io_zip_entry_size_ok (&sb)) {
 				continue;
 			}
-			total += r_buf_size (zfo->b);
+			RIOZipFileObj *zfo = r_io_zip_create_new_file (zip_filename, sb.name, &sb, perm, mode, rw);
+			total += sb.size;
 			zfo->io_backref = io;
 			char *name = r_str_newf ("zip://%s//%s", zip_filename, sb.name);
 			int perms = perms_for_file (sb.name);
@@ -400,6 +432,12 @@ static RList *r_io_zip_open_many(RIO *io, const char *file, int rw, int mode) {
 				r_io_zip_free_zipfileobj (zfo);
 				continue;
 			}
+			if (!archive) {
+				archive = R_NEW0 (RIOZipArchive);
+				archive->za = za;
+			}
+			zfo->archive = archive;
+			archive->refs++;
 			r_list_append (list_fds, res);
 			if (r_str_startswith (file, "zip0://")) {
 				break;
@@ -407,7 +445,9 @@ static RList *r_io_zip_open_many(RIO *io, const char *file, int rw, int mode) {
 		}
 	}
 
-	zip_close (za);
+	if (!archive) {
+		zip_close (za);
+	}
 	free (zip_uri);
 	return list_fds;
 }
@@ -566,6 +606,9 @@ static ut64 r_io_zip_lseek(RIO *io, RIODesc *fd, ut64 offset, int whence) {
 	}
 
 	RIOZipFileObj *zfo = fd->data;
+	if (!r_io_zip_load (zfo)) {
+		return -1;
+	}
 	ut64 seek_val = r_buf_tell (zfo->b);
 	switch (whence) {
 	case R_IO_SEEK_SET:
@@ -587,6 +630,9 @@ static int r_io_zip_read(RIO *io, RIODesc *fd, ut8 *buf, int count) {
 		return -1;
 	}
 	RIOZipFileObj *zfo = fd->data;
+	if (!r_io_zip_load (zfo)) {
+		return -1;
+	}
 	if (r_buf_size (zfo->b) < io->off) {
 		io->off = r_buf_size (zfo->b);
 	}
@@ -617,7 +663,7 @@ static bool r_io_zip_resize(RIO *io, RIODesc *fd, ut64 size) {
 		return false;
 	}
 	zfo = fd->data;
-	if (r_io_zip_truncate_buf (zfo, size)) {
+	if (r_io_zip_load (zfo) && r_io_zip_truncate_buf (zfo, size)) {
 		zfo->modified = 1;
 		r_io_zip_flush_file (zfo);
 		return true;
@@ -630,7 +676,7 @@ static int r_io_zip_write(RIO *io, RIODesc *fd, const ut8 *buf, int count) {
 		return -1;
 	}
 	RIOZipFileObj *zfo = fd->data;
-	if (!(zfo->rw & R_PERM_W)) {
+	if (!(zfo->rw & R_PERM_W) || !r_io_zip_load (zfo)) {
 		return -1;
 	}
 	if (r_buf_tell (zfo->b) + count >= r_buf_size (zfo->b)) {

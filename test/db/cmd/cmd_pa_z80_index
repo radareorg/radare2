@@ -1,0 +1,64 @@
+NAME=pa z80 accepts index displacements in -128..127
+FILE=malloc://512
+ARGS=-a z80
+CMDS=<<EOF
+e log.level=1
+pa ld a,(ix+127)
+pa ld a,(ix-128)
+pa ld (ix+127),5
+pa bit 7,(ix+127)
+pa rlc (iy-128)
+pa ld a,(ix)
+pa inc (iy)
+pa ld a,(ix+30-31)
+EOF
+EXPECT=<<EOF
+dd7e7f
+dd7e80
+dd367f05
+ddcb7f7e
+fdcb8006
+dd7e00
+fd3400
+dd7eff
+EOF
+RUN
+
+NAME=pa z80 rejects out of range index displacements
+FILE=malloc://512
+ARGS=-a z80
+CMDS=<<EOF
+e log.level=1
+pa ld a,(ix+200)
+pa ld a,(ix-129)
+pa ld (iy+300),a
+pa inc (ix+256)
+pa ld (ix+200),5
+pa bit 7,(ix+130)
+pa rlc (iy-129)
+pa add a,(ix+128)
+pa ld a,(ix+4294967296)
+pa rlc (iy+0xffffffff)
+pa ld a,(ix+0x)
+pa bit 0,(iy+1/0)
+pa ld a,(ix+0x40000000*4)
+pa inc (iy+0x7fffffff+0x7fffffff)
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'ld a,(ix+200)' at line 1
+ERROR: Cannot assemble 'ld a,(ix-129)' at line 1
+ERROR: Cannot assemble 'ld (iy+300),a' at line 1
+ERROR: Cannot assemble 'inc (ix+256)' at line 1
+ERROR: Cannot assemble 'ld (ix+200),5' at line 1
+ERROR: Cannot assemble 'bit 7,(ix+130)' at line 1
+ERROR: Cannot assemble 'rlc (iy-129)' at line 1
+ERROR: Cannot assemble 'add a,(ix+128)' at line 1
+ERROR: Cannot assemble 'ld a,(ix+4294967296)' at line 1
+ERROR: Cannot assemble 'rlc (iy+0xffffffff)' at line 1
+ERROR: Cannot assemble 'ld a,(ix+0x)' at line 1
+ERROR: Cannot assemble 'bit 0,(iy+1/0)' at line 1
+ERROR: Cannot assemble 'ld a,(ix+0x40000000*4)' at line 1
+ERROR: Cannot assemble 'inc (iy+0x7fffffff+0x7fffffff)' at line 1
+EOF
+RUN

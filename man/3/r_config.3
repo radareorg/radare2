@@ -94,7 +94,7 @@ the hold/restore pattern which captures values to restore them later.
 .Bd -literal -offset indent
 /* prototypes */
 void r_config_lock(RConfig *cfg, bool lock);
-char *r_config_eval(RConfig *cfg, const char *str, bool many, bool *error);
+char *r_config_eval(RConfig *cfg, const char *str, char separator, bool *error);
 RConfigHold *r_config_hold_new(RConfig *cfg);
 bool r_config_hold(RConfigHold *h, ...);
 void r_config_hold_restore(RConfigHold *h);
@@ -107,9 +107,11 @@ Behavior and tips:
 - `r_config_lock(cfg, true)` sorts nodes by name and prevents new keys.
   Existing values can still be changed and keys removed.
   `r_config_lock(cfg, false)` allows new keys without sorting.
-- `r_config_eval` understands `key=value` to set keys, `key.` to list
-  matching keys, and colon-separated lists when `many` is true; this
-  mirrors how CLI handlers parse compact config expressions.
+- `r_config_eval` understands `key=value` to set a key, `key` to read it,
+  and `key.` to list matching keys.
+  Pass 0 for one expression, or pass the character that separates expressions.
+  The `e:` command passes ':', while plain `e` and the `-e` option pass 0.
+  Free the returned string with `free`.
 - `r_config_hold_new` + `r_config_hold` capture current values for a list
   of keys; `r_config_hold_restore` restores them.  This mirrors patterns
   used when temporarily switching architectures or analysis depth.
@@ -196,7 +198,7 @@ int main(void) {
     r_config_hold_free (hold);
 
     /* evaluate a compact CLI expression (used in CLI parsing code): */
-    char *res = r_config_eval (cfg, "asm.arch=arm:asm.bits=32", true, NULL);
+    char *res = r_config_eval (cfg, "asm.arch=arm:asm.bits=32", ':', NULL);
     free (res);
 
     r_config_free (cfg);

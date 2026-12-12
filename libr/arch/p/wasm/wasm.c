@@ -2,6 +2,7 @@
 
 // https://webassembly.org/docs/binary-encoding/#module-structure
 
+#include <errno.h>
 #include <r_arch.h>
 #include "wasm.h"
 #include "../../../bin/format/wasm/wasm.h"
@@ -509,7 +510,7 @@ static bool wasm_put_sleb(ut8 *buf, int *len, int buf_len, st64 v) {
 }
 
 // reads the next number of the operand list
-static bool wasm_next_num(const char **p, st64 *out) {
+static bool wasm_next_num(const char **p, ut64 max_positive, ut64 max_negative_magnitude, ut64 *out) {
 	const char *s = r_str_trim_head_ro (*p);
 	const bool neg = *s == '-';
 	const char *digits = neg? s + 1: s;
@@ -517,18 +518,22 @@ static bool wasm_next_num(const char **p, st64 *out) {
 	if (!isdigit ((ut8)*digits)) {
 		return false;
 	}
-	const ut64 v = strtoull (digits, &end, 0);
-	if (end == digits || (*end && !isspace ((ut8)*end))) {
+	errno = 0;
+	const ut64 magnitude = strtoull (digits, &end, 0);
+	if (errno == ERANGE || end == digits || (*end && !isspace ((ut8)*end))) {
 		return false;
 	}
-	*out = neg? -(st64)v: (st64)v;
+	if (magnitude > (neg? max_negative_magnitude: max_positive)) {
+		return false;
+	}
+	*out = neg? -magnitude: magnitude;
 	*p = end;
 	return true;
 }
 
 static bool wasm_next_index(const char **p, ut8 *buf, int *len, int buf_len) {
-	st64 v = 0;
-	return wasm_next_num (p, &v) && v >= 0 && v <= UT32_MAX && wasm_put_uleb (buf, len, buf_len, v);
+	ut64 index;
+	return wasm_next_num (p, UT32_MAX, 0, &index) && wasm_put_uleb (buf, len, buf_len, index);
 }
 
 static const struct {
@@ -711,7 +716,6 @@ static bool wasm_next_blocktype(const char **p, ut8 *buf, int *len, int buf_len)
 // encodes the immediates that follow the opcode, the same way wasm_dis reads them
 static int wasm_asm_imm(int id, const char *args, ut8 *buf, int len, int buf_len) {
 	const char *p = args;
-	st64 v = 0;
 	switch (id) {
 	case WASM_OP_BLOCK:
 	case WASM_OP_LOOP:
@@ -746,7 +750,8 @@ static int wasm_asm_imm(int id, const char *args, ut8 *buf, int len, int buf_len
 	case WASM_OP_CURRENTMEMORY:
 	case WASM_OP_GROWMEMORY:
 		if (*r_str_trim_head_ro (p)) {
-			if (!wasm_next_num (&p, &v) || v != 0) {
+			ut64 index;
+			if (!wasm_next_num (&p, 0, 0, &index)) {
 				return -1;
 			}
 		}
@@ -756,12 +761,13 @@ static int wasm_asm_imm(int id, const char *args, ut8 *buf, int len, int buf_len
 		break;
 	case WASM_OP_BRTABLE:
 		{
-			st64 count = 0;
-			if (!wasm_next_num (&p, &count) || count < 0 || count >= 0xffff || !wasm_put_uleb (buf, &len, buf_len, count)) {
+			ut64 count;
+			if (!wasm_next_num (&p, 0xfffe, 0, &count) || !wasm_put_uleb (buf, &len, buf_len, count)) {
 				return -1;
 			}
 			// the targets and then the default one
-			for (v = 0; v <= count; v++) {
+			ut64 i;
+			for (i = 0; i <= count; i++) {
 				if (!wasm_next_index (&p, buf, &len, buf_len)) {
 					return -1;
 				}
@@ -799,15 +805,21 @@ static int wasm_asm_imm(int id, const char *args, ut8 *buf, int len, int buf_len
 		}
 		break;
 	case WASM_OP_I32CONST:
-		if (!wasm_next_num (&p, &v) || v < ST32_MIN || v > UT32_MAX || !wasm_put_sleb (buf, &len, buf_len, (st32)(ut32)v)) {
+	case WASM_OP_I64CONST: {
+		const ut64 max = id == WASM_OP_I32CONST? UT32_MAX: UT64_MAX;
+		const ut64 signed_max = max >> 1;
+		ut64 bits;
+		if (!wasm_next_num (&p, max, signed_max + 1, &bits)) {
+			return -1;
+		}
+		bits &= max;
+		// Interpret the bits without an out-of-range signed cast.
+		const st64 value = bits <= signed_max? (st64)bits: -1 - (st64)(max - bits);
+		if (!wasm_put_sleb (buf, &len, buf_len, value)) {
 			return -1;
 		}
 		break;
-	case WASM_OP_I64CONST:
-		if (!wasm_next_num (&p, &v) || !wasm_put_sleb (buf, &len, buf_len, v)) {
-			return -1;
-		}
-		break;
+	}
 	case WASM_OP_F32CONST:
 	case WASM_OP_F64CONST:
 		{

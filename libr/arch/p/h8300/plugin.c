@@ -1,7 +1,5 @@
 /* radare - LGPL - Copyright 2012-2025 pancake, Fedor Sakharov, Bhootravi */
 
-#include <string.h>
-#include <r_types.h>
 #include <r_arch.h>
 #include "./h8300_disas.h"
 
@@ -9,16 +7,21 @@
 #define emitf(...) r_strbuf_appendf (&op->esil, __VA_ARGS__)
 //setting the appropriate flags, NOTE: semicolon included
 #define setZ r_strbuf_append (&op->esil, ",$z,Z,:=") //zero flag
-#define setN r_strbuf_append (&op->esil, ",15,$s,N,=") //negative(sign) flag
-#define setV(val) r_strbuf_appendf (&op->esil, ",%s,V,=", val) //overflow flag
+#define setN_B r_strbuf_append (&op->esil, ",7,$s,N,:=") //negative flag for byte op
+#define setN_W r_strbuf_append (&op->esil, ",15,$s,N,:=") //negative flag for word op
+#define setV_B r_strbuf_append (&op->esil, ",7,$o,V,:=") //overflow flag for byte op
+#define setV_W r_strbuf_append (&op->esil, ",15,$o,V,:=") //overflow flag for word op
+#define setVb_B r_strbuf_append (&op->esil, ",8,$b,7,$b,^,V,:=") //overflow flag for byte subtraction
+#define setVb_W r_strbuf_append (&op->esil, ",16,$b,15,$b,^,V,:=") //overflow flag for word subtraction
+#define setV0 r_strbuf_append (&op->esil, ",0,V,:=") //operations that clear the overflow flag
 #define setC_B r_strbuf_append (&op->esil, ",7,$c,C,:=") //carry flag for byte op
 #define setC_W r_strbuf_append (&op->esil, ",15,$c,C,:=") //carryflag for word op
-#define setCb_B r_strbuf_append (&op->esil, ",7,$b,C,:=") //borrow flag for byte
-#define setCb_W r_strbuf_append (&op->esil, ",15,$b,C,:=") //borrow flag for word
+#define setCb_B r_strbuf_append (&op->esil, ",8,$b,C,:=") //borrow flag for byte
+#define setCb_W r_strbuf_append (&op->esil, ",16,$b,C,:=") //borrow flag for word
 #define setH_B r_strbuf_append (&op->esil, ",3,$c,H,:=") //half carry(byte)-bcd
 #define setH_W r_strbuf_append (&op->esil, ",11,$c,H,:=") //half carry(word)-bcd
-#define setHb_B r_strbuf_append (&op->esil, ",3,$b,H,:=") //half borrow(byte)-bcd
-#define setHb_W r_strbuf_append (&op->esil, ",11,$b,H,:=") //halfborrow(word)-bcd
+#define setHb_B r_strbuf_append (&op->esil, ",4,$b,H,:=") //half borrow(byte)-bcd
+#define setHb_W r_strbuf_append (&op->esil, ",12,$b,H,:=") //halfborrow(word)-bcd
 
 //get reg. from opcodes
 #define rs() ((buf[1] & 0x70) >> 4) //upper nibble used as source generally
@@ -40,36 +43,30 @@
 https://www.classes.cs.uchicago.edu/archive/2006/winter/23000-1/docs/h8300.pdf
  */
 
-static void h8300_anal_jmp(RAnalOp *op, ut64 addr, const ut8 *buf) {
-	switch (buf[0]) {
-	case H8300_JMP_1:
-		op->type = R_ANAL_OP_TYPE_UJMP;
-		break;
-	case H8300_JMP_2:
-		op->type = R_ANAL_OP_TYPE_JMP;
-		op->jump = r_read_at_be16 (buf, 2);
-		break;
-	case H8300_JMP_3:
-		op->type = R_ANAL_OP_TYPE_UJMP;
-		op->jump = buf[1];
-		break;
-	}
-}
+static void emit_addsubx(RAnalOp *op, const ut8 *buf, bool immediate, bool subtract) {
+	RStrBuf src_buf;
+	const char *src = immediate
+		? r_strbuf_initf (&src_buf, "0x%02x", imm)
+		: r_strbuf_initf (&src_buf, "r%u%c", rsB());
+	RStrBuf dst_buf;
+	const char *dst = r_strbuf_initf (&dst_buf, "r%u%c", rdB(immediate? 0: 1));
 
-static void h8300_anal_jsr(RAnalOp *op, ut64 addr, const ut8 *buf) {
-	switch (buf[0]) {
-	case H8300_JSR_1:
-		op->type = R_ANAL_OP_TYPE_UCALL;
-		break;
-	case H8300_JSR_2:
-		op->type = R_ANAL_OP_TYPE_CALL;
-		op->jump = r_read_at_be16 (buf, 2);
-		op->fail = addr + 4;
-		break;
-	case H8300_JSR_3:
-		op->type = R_ANAL_OP_TYPE_UCALL;
-		op->jump = buf[1];
-		break;
+	// Bit 8 of the wide result is the carry or borrow out.
+	// XOR with the operands gives the carry or borrow into each bit.
+	r_strbuf_appendf (&op->esil, "C,%s,+,%s,%c"
+		",DUP,0x100,&,!,!,C,:="
+		",DUP,%s,^,%s,^,DUP,0x10,&,!,!,H,:="
+		",0x80,&,!,!,C,^,V,:="
+		",0xff,&,%s,=",
+		src, dst, subtract? '-': '+', src, dst, dst);
+	r_strbuf_fini (&src_buf);
+	r_strbuf_fini (&dst_buf);
+	setN_B;
+	if (subtract) {
+		// SUBX only clears Z, so a sequence can test the whole result.
+		r_strbuf_append (&op->esil, ",$z,Z,&,Z,:=");
+	} else {
+		setZ;
 	}
 }
 
@@ -84,69 +81,51 @@ static int analop_esil(RAnalOp *op, ut64 addr, const ut8 *buf) {
 	switch (opcode >> 4) {
 	case H8300_CMP_4BIT:
 		//acc. to manual this is how it's done, could use == in esil
-		r_strbuf_appendf (&op->esil, "0x%02x,r%u%c,-", imm, rdB(0));
+		r_strbuf_appendf (&op->esil, "0x%02x,r%u%c,==", imm, rdB(0));
 		//setZ
-		setV("%o");
-		setN;
+		setVb_B;
+		setN_B;
 		setHb_B;
 		setCb_B;
-		maskB(0);
 		setZ;
 		return 0;
 	case H8300_OR_4BIT:
 		r_strbuf_appendf (&op->esil, "0x%02x,r%u%c,|=", imm, rdB(0));
 		//setZ
-		setV("0");
-		setN;
+		setV0;
+		setN_B;
 		maskB(0);
 		setZ;
 		return 0;
 	case H8300_XOR_4BIT:
 		r_strbuf_appendf (&op->esil, "0x%02x,r%u%c,^=", imm, rdB(0));
 		//setZ
-		setN;
-		setV("0");
+		setN_B;
+		setV0;
 		maskB(0);
 		setZ;
 		return 0;
 	case H8300_AND_4BIT:
 		r_strbuf_appendf (&op->esil, "0x%02x,r%u%c,&=", imm, rdB(0));
 		//setZ
-		setN;
-		setV("0");
+		setN_B;
+		setV0;
 		maskB(0);
 		setZ;
 		return 0;
 	case H8300_ADD_4BIT:
 		r_strbuf_appendf (&op->esil, "0x%02x,r%u%c,+=", imm, rdB(0));
 		//setZ
-		setV("%o");
-		setN;
+		setV_B;
+		setN_B;
 		setH_B;
 		setC_B;
 		maskB(0);
 		setZ;
 		return 0;
 	case H8300_ADDX_4BIT:
-		r_strbuf_appendf (&op->esil, "0x%02x,C,+,r%u%c,+= ", imm, rdB(0));
-		//setZ
-		setV("%o");
-		setN;
-		setH_B;
-		setC_B;
-		maskB(0);
-		setZ;
-		return 0;
 	case H8300_SUBX_4BIT:
-		//Rd – imm – C → Rd
-		r_strbuf_appendf (&op->esil, "0x%02x,r%u%c,-=,C,r%u%c,-=", imm, rdB(0), rdB(0));
-		//setZ
-		setV("%o");
-		setN;
-		setHb_B;
-		setCb_B;
-		maskB(0);
-		setZ;
+		emit_addsubx (op, buf, true, (opcode >> 4) == H8300_SUBX_4BIT);
 		return 0;
 	case H8300_MOV_4BIT_2: /*TODO*/
 	case H8300_MOV_4BIT_3: /*TODO*/
@@ -183,9 +162,9 @@ static int analop_esil(RAnalOp *op, ut64 addr, const ut8 *buf) {
 	case H8300_ADDB_DIRECT:
 		r_strbuf_appendf (&op->esil, "r%u%c,r%u%c,+=", rsB(), rdB(1));
 		setH_B;
-		setV("%o");
+		setV_B;
 		setC_B ;
-		setN;
+		setN_B;
 		//setZ;
 		maskB(1);
 		setZ;
@@ -193,17 +172,17 @@ static int analop_esil(RAnalOp *op, ut64 addr, const ut8 *buf) {
 	case H8300_ADDW_DIRECT:
 		r_strbuf_appendf (&op->esil, "r%u,r%u,+=", rs(), rd());
 		setH_W;
-		setV("%o");
+		setV_W;
 		setC_W;
-		setN;
+		setN_W;
 		mask();
 		setZ;
 		return 0;
 	case H8300_INC:
 		r_strbuf_appendf (&op->esil, "1,r%u%c,+=", rdB(1));
 		//setZ
-		setV("%o") ;
-		setN;
+		setV_B;
+		setN_B;
 		maskB(1);
 		setZ;
 		return 0;
@@ -212,31 +191,20 @@ static int analop_esil(RAnalOp *op, ut64 addr, const ut8 *buf) {
 			((buf[1] & 0xf0) == 0x80) ? 2 : 1, rd());
 		return 0;
 	case H8300_MOV_1:
-		/*TODO check if flags are set internally or not*/
 		r_strbuf_appendf (&op->esil, "r%u%c,r%u%c,=", rsB(), rdB(1));
-		//setZ
-		setN;
-		maskB(1);
+		setV0;
+		setN_B;
 		setZ;
 		return 0;
 	case H8300_MOV_2:
 		r_strbuf_appendf (&op->esil, "r%u,r%u,=", rs(), rd());
-		//setZ
-		setN;
-		mask();
+		setV0;
+		setN_W;
 		setZ;
 		return 0;
 	case H8300_ADDX:
-		//Rd + (Rs) + C → Rd
-		r_strbuf_appendf (&op->esil, "r%u%c,C,+,r%u%c,+=",
-				rsB(), rdB(1));
-		//setZ
-		setV("%o");
-		setN;
-		setH_B ;
-		setC_B;
-		maskB(1);
-		setZ;
+	case H8300_SUBX:
+		emit_addsubx (op, buf, false, opcode == H8300_SUBX);
 		return 0;
 	case H8300_DAA: /*TODO*/
 		return 0;
@@ -251,43 +219,40 @@ static int analop_esil(RAnalOp *op, ut64 addr, const ut8 *buf) {
 	case H8300_OR:
 		r_strbuf_appendf (&op->esil, "r%u%c,r%u%c,|=", rsB(), rdB(1));
 		//setZ
-		setV("0");
-		setN;
+		setV0;
+		setN_B;
 		maskB(1);
 		setZ;
 		return 0;
 	case H8300_XOR:
 		r_strbuf_appendf (&op->esil, "r%u%c,r%u%c,^=", rsB(), rdB(1));
 		//setZ
-		setV("0") ;
-		setN;
+		setV0;
+		setN_B;
 		maskB(1);
 		setZ;
 		return 0;
 	case H8300_AND:
 		r_strbuf_appendf (&op->esil, "r%u%c,r%u%c,&=", rsB(), rdB(1));
 		//setZ
-		setV("0");
-		setN;
+		setV0;
+		setN_B;
 		maskB(1);
 		setZ;
 		return 0;
 	case H8300_NOT_NEG:
-		if ((buf[1] & 0xf0) == 0x80) { //NEG
-			r_strbuf_appendf (&op->esil, "r%u%c,0,-,r%u%c,=", rdB(1), rdB(1));
-			//setZ
+		if ((buf[1] & 0xf0) == 0x80) { // NEG
+			r_strbuf_appendf (&op->esil, "r%u%c,0,==", rdB(1));
 			setHb_B;
-			setV("%o") ;
-			setCb_B ;
-			setN;
-			maskB(1);
+			setVb_B;
+			setCb_B;
+			setN_B;
 			setZ;
-		} else if ((buf[1] & 0xf0) == 0x00) { //NOT
-			r_strbuf_appendf (&op->esil, "r%u%c,!=", rdB(1));
-			//setZ
-			setV("0");
-			setN;
-			maskB(1);
+			r_strbuf_appendf (&op->esil, ",r%u%c,0,-,0xff,&,r%u%c,:=", rdB(1), rdB(1));
+		} else if ((buf[1] & 0xf0) == 0x00) { // NOT
+			r_strbuf_appendf (&op->esil, "0xff,r%u%c,^=", rdB(1));
+			setV0;
+			setN_B;
 			setZ;
 		}
 		return 0;
@@ -295,26 +260,26 @@ static int analop_esil(RAnalOp *op, ut64 addr, const ut8 *buf) {
 		r_strbuf_appendf (&op->esil, "r%u%c,r%u%c,-=", rsB(), rdB(1));
 		//setZ
 		setHb_B;
-		setV("%o");
+		setVb_B;
 		setCb_B;
-		setN;
+		setN_B;
 		maskB(1);
 		setZ;
 		return 0;
 	case H8300_SUBW:
 		r_strbuf_appendf (&op->esil, "r%u,r%u,-=", rs(), rd());
 		setHb_W;
-		setV ("%o");
+		setVb_W;
 		setCb_W;
-		setN;
+		setN_W;
 		mask();
 		setZ;
 		return 0;
 	case H8300_DEC:
 		r_strbuf_appendf (&op->esil, "1,r%u%c,-=", rdB(1));
 		//setZ
-		setV("%o");
-		setN;
+		setVb_B;
+		setN_B;
 		maskB(1);
 		setZ;
 		return 0;
@@ -323,104 +288,94 @@ static int analop_esil(RAnalOp *op, ut64 addr, const ut8 *buf) {
 			( (buf[1] & 0xf0) == 0x80) ? 2 : 1, rd());
 		return 0;
 	case H8300_CMP_1:
-		r_strbuf_appendf (&op->esil, "r%u%c,r%u%c,-", rsB(), rdB(1));
+		r_strbuf_appendf (&op->esil, "r%u%c,r%u%c,==", rsB(), rdB(1));
 		//setZ
 		setHb_B;
-		setV("%o");
+		setVb_B;
 		setCb_B;
-		setN;
-		maskB(1);
+		setN_B;
 		setZ;
 		return 0;
 	case H8300_CMP_2:
-		r_strbuf_appendf (&op->esil, "r%u,r%u,-", rs(), rd());
+		r_strbuf_appendf (&op->esil, "r%u,r%u,==", rs(), rd());
 		//setZ
 		setHb_W;
-		setV("%o");
+		setVb_W;
 		setCb_W;
-		setN;
-		mask();
-		setZ;
-		return 0;
-	case H8300_SUBX:
-		//Rd – (Rs) – C → Rd
-		r_strbuf_appendf (&op->esil, "r%u%c,r%u%c,-=,C,r%u%c,-=",
-			rsB(), rdB(1), rdB(1));
-		//setZ
-		setHb_B;
-		setV("%o");
-		setCb_B;
-		setN;
-		maskB(1);
+		setN_W;
 		setZ;
 		return 0;
 	case H8300_DAS: /*TODO*/
 		return 0;
 	case H8300_BRA:
-		r_strbuf_appendf (&op->esil, "0x%02x,pc,+=", buf[1]);
+		r_strbuf_setf (&op->esil, "0x%04x,pc,:=", (ut16)op->jump);
 		return 0;
 	case H8300_BRN:
-		r_strbuf_append (&op->esil,",");
 		return 0;
 	case H8300_BHI:
-		r_strbuf_appendf (&op->esil, "C,Z,|,!,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BLS:
-		r_strbuf_appendf (&op->esil, "C,Z,|,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BCC:
-		r_strbuf_appendf (&op->esil, "C,!,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BCS:
-		r_strbuf_appendf (&op->esil, "C,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BNE:
-		r_strbuf_appendf (&op->esil, "Z,!,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BEQ:
-		r_strbuf_appendf (&op->esil, "Z,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BVC:
-		r_strbuf_appendf (&op->esil, "V,!,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BVS:
-		r_strbuf_appendf (&op->esil, "V,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BPL:
-		r_strbuf_appendf (&op->esil, "N,!,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BMI:
-		r_strbuf_appendf (&op->esil, "N,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BGE:
-		r_strbuf_appendf (&op->esil, "N,V,^,!,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BLT:
-		r_strbuf_appendf (&op->esil, "N,V,^,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
 	case H8300_BGT:
-		r_strbuf_appendf (&op->esil, "Z,N,V,^,|,!,?{0x%02x,pc,+=}", buf[1]);
+	case H8300_BLE: {
+		static const char *const conditions[] = {
+			[H8300_BHI - H8300_BRA] = "C,Z,|,!",
+			[H8300_BLS - H8300_BRA] = "C,Z,|",
+			[H8300_BCC - H8300_BRA] = "C,!",
+			[H8300_BCS - H8300_BRA] = "C",
+			[H8300_BNE - H8300_BRA] = "Z,!",
+			[H8300_BEQ - H8300_BRA] = "Z",
+			[H8300_BVC - H8300_BRA] = "V,!",
+			[H8300_BVS - H8300_BRA] = "V",
+			[H8300_BPL - H8300_BRA] = "N,!",
+			[H8300_BMI - H8300_BRA] = "N",
+			[H8300_BGE - H8300_BRA] = "N,V,^,!",
+			[H8300_BLT - H8300_BRA] = "N,V,^",
+			[H8300_BGT - H8300_BRA] = "Z,N,V,^,|,!",
+			[H8300_BLE - H8300_BRA] = "Z,N,V,^,|",
+		};
+		r_strbuf_setf (&op->esil, "%s,?{,0x%04x,pc,:=,}", conditions[opcode - H8300_BRA], (ut16)op->jump);
 		return 0;
-	case H8300_BLE:
-		r_strbuf_appendf (&op->esil, "Z,N,V,^,|,?{0x%02x,pc,+=}", buf[1]);
-		return 0;
+	}
 	case H8300_MULXU:
 		//Refer to pg. 100 of the manual linked at the beginning
 		r_strbuf_appendf (&op->esil, "r%u%c,r%ul,*,r%u,=",
 				rsB(), rd(), rd());
 		return 0;
 	case H8300_DIVXU: /*TODO*/ return 0;
-	case H8300_RTS: /*TODO*/ return 0;
-	case H8300_BSR: /*TODO*/ return 0;
-	case H8300_RTE: /*TODO*/ return 0;
-	case H8300_JMP_1: /*TODO*/ return 0;
-	case H8300_JMP_2: /*TODO*/ return 0;
-	case H8300_JMP_3: /*TODO*/ return 0;
-	case H8300_JSR_1: /*TODO*/ return 0;
-	case H8300_JSR_2: /*TODO*/ return 0;
-	case H8300_JSR_3: /*TODO*/
+	case H8300_RTS:
+		r_strbuf_set (&op->esil, "1,r7,+,[1],8,r7,[1],<<,|,2,r7,+=,pc,:=");
 		return 0;
-		//NOTE - cases marked with TODO have mem. access also(not impl.)
+	case H8300_RTE:
+		return 0;
+	case H8300_BSR:
+	case H8300_JMP_1:
+	case H8300_JMP_2:
+	case H8300_JMP_3:
+	case H8300_JSR_1:
+	case H8300_JSR_2:
+	case H8300_JSR_3:
+		if (op->jump != UT64_MAX) {
+			r_strbuf_setf (&op->esil, "0x%04x", (ut16)op->jump);
+		} else if (opcode == H8300_JMP_1 || opcode == H8300_JSR_1) {
+			r_strbuf_setf (&op->esil, "0xffff,r%u,&", rs ());
+		} else {
+			r_strbuf_setf (&op->esil, "0x%02x,[1],8,0x%02x,[1],<<,|", buf[1] + 1, buf[1]);
+		}
+		if (op->type == R_ANAL_OP_TYPE_CALL || op->type == R_ANAL_OP_TYPE_UCALL) {
+			const ut16 next = addr + op->size;
+			r_strbuf_appendf (&op->esil, ",2,r7,-=,0x%02x,r7,=[1],0x%02x,1,r7,+,=[1]", next >> 8, next & 0xff);
+		}
+		r_strbuf_append (&op->esil, ",pc,:=");
+		return 0;
 	case H8300_BSET_1: /*TODO*/
 		//set rs&0x7th bit of rd. expr.- rd|= 1<<(rs&0x07)
 		r_strbuf_appendf (&op->esil, "0x7,r%u%c,&,1,<<,r%u%c,|=", rsB(), rdB(1));
@@ -530,24 +485,24 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	const ut64 addr = op->addr;
 	const ut8 *buf = op->bytes;
 	const int len = op->size;
-	if (len < 2) {
+	if (!buf || len < 2) {
+		op->size = 0;
+		op->type = R_ANAL_OP_TYPE_ILL;
 		return false;
 	}
-
-	int ret;
-	ut8 opcode = buf[0];
+	ut8 padded[4] = {0};
+	if (len < sizeof (padded)) {
+		memcpy (padded, buf, len);
+	}
 	struct h8300_cmd cmd;
-
-	if (!op) {
+	const int size = h8300_decode_command (len < sizeof (padded)? padded: buf, &cmd, addr);
+	if (size <= 0 || size > len) {
+		op->size = 0;
+		op->type = R_ANAL_OP_TYPE_ILL;
 		return false;
 	}
-
-	op->addr = addr;
-	ret = op->size = h8300_decode_command(buf, &cmd);
-	if (ret < 0) {
-		return false;
-	}
-
+	op->size = size;
+	const ut8 opcode = buf[0];
 	if (mask & R_ARCH_OP_MASK_DISASM) {
 		op->mnemonic = r_str_newf ("%s %s", cmd.instr, cmd.operands);
 	}
@@ -580,8 +535,10 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	};
 
 	if (op->type != R_ANAL_OP_TYPE_UNK) {
-		analop_esil (op, addr, buf);
-		return ret > 0;
+		if (mask & R_ARCH_OP_MASK_ESIL) {
+			analop_esil (op, addr, buf);
+		}
+		return true;
 	}
 	switch (opcode) {
 	case H8300_MOV_R82IND16:
@@ -599,6 +556,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_MOV;
 		break;
 	case H8300_RTS:
+	case H8300_RTE:
 		op->type = R_ANAL_OP_TYPE_RET;
 		break;
 	case H8300_CMP_1:
@@ -638,18 +596,33 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case H8300_NOP:
 		op->type = R_ANAL_OP_TYPE_NOP;
 		break;
-	case H8300_JSR_1:
+	case H8300_BSR:
+		op->type = R_ANAL_OP_TYPE_CALL;
+		op->jump = (ut16)(addr + size + (st8)buf[1]);
+		break;
 	case H8300_JSR_2:
+		op->type = R_ANAL_OP_TYPE_CALL;
+		op->jump = r_read_be16 (buf + 2);
+		break;
+	case H8300_JSR_1:
 	case H8300_JSR_3:
-		h8300_anal_jsr(op, addr, buf);
+		op->type = R_ANAL_OP_TYPE_UCALL;
+		break;
+	case H8300_JMP_2:
+		op->type = R_ANAL_OP_TYPE_JMP;
+		op->jump = r_read_be16 (buf + 2);
 		break;
 	case H8300_JMP_1:
-	case H8300_JMP_2:
 	case H8300_JMP_3:
-		h8300_anal_jmp(op, addr, buf);
+		op->type = R_ANAL_OP_TYPE_UJMP;
 		break;
 	case H8300_BRA:
+		op->type = R_ANAL_OP_TYPE_JMP;
+		op->jump = (ut16)(addr + 2 + (st8)buf[1]);
+		break;
 	case H8300_BRN:
+		op->type = R_ANAL_OP_TYPE_NOP;
+		break;
 	case H8300_BHI:
 	case H8300_BLS:
 	case H8300_BCC:
@@ -665,17 +638,17 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case H8300_BGT:
 	case H8300_BLE:
 		op->type = R_ANAL_OP_TYPE_CJMP;
-		op->jump = addr + 2 + (st8)(buf[1]);
-		op->fail = addr + 2;
+		op->jump = (ut16)(addr + 2 + (st8)buf[1]);
+		op->fail = (ut16)(addr + 2);
 		break;
 	default:
 		op->type = R_ANAL_OP_TYPE_UNK;
 		break;
 	};
 	if (mask & R_ARCH_OP_MASK_ESIL) {
-		analop_esil(op, addr, buf);
+		analop_esil (op, addr, buf);
 	}
-	return ret > 0;
+	return true;
 }
 
 static char* regs(RArchSession *as) {
@@ -735,6 +708,18 @@ static int archinfo(RArchSession *as, ut32 q) {
 	return 2;
 }
 
+static bool encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask) {
+	char *text = r_str_trim_dup (op->mnemonic);
+	if (!text) {
+		return false;
+	}
+	r_str_case (text, false);
+	ut8 bytes[2];
+	const bool encoded = h8300_encode_branch (text, bytes, op->addr);
+	free (text);
+	return encoded && r_anal_op_set_bytes (op, op->addr, bytes, sizeof (bytes));
+}
+
 const RArchPlugin r_arch_plugin_h8300 = {
 	.meta = {
 		.name = "h8300",
@@ -744,7 +729,9 @@ const RArchPlugin r_arch_plugin_h8300 = {
 	},
 	.arch = "h8300",
 	.bits = R_SYS_BITS_PACK2 (8, 16),
+	.endian = R_SYS_ENDIAN_BIG,
 	.decode = decode,
+	.encode = encode,
 	.regs = regs,
 	.info = archinfo,
 };

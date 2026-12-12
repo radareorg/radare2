@@ -70,7 +70,7 @@ static char *regname(int reg) {
 }
 
 static inline int get_num(int num, int shift) {
-	return ((signed char) ((num >> shift) & 0xff)) << shift;
+	return ((signed char) ((num >> shift) & 0xff)) * (1 << shift);
 }
 
 static int get_operand(struct state *s, struct directive *d) {

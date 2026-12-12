@@ -951,7 +951,14 @@ static void print_asm_test_diff(R2RTestResultInfo *result) {
 	R2RAsmTest *test = result->test->asm_test;
 	R2RAsmTestOutput *out = result->asm_out;
 	printf ("-- %s:%" PFMT64u "\n", shortpath (result->test->path), test->line);
-	if ((test->mode & R2R_ASM_TEST_MODE_ASSEMBLE)
+	if ((test->mode & R2R_ASM_TEST_MODE_ASSEMBLE) && !test->bytes_size) {
+		printf ("-- assembly\n%s\n", r_str_get (out->as_cmd));
+		printf (Color_RED "- expected assembly rejection" Color_RESET "\n");
+		if (out->as && R_STR_ISNOTEMPTY (out->as->out)) {
+			printf ("-- stdout\n%s%s", out->as->out, r_str_endswith (out->as->out, "\n")? "": "\n");
+		}
+		print_asm_process (out->as);
+	} else if ((test->mode & R2R_ASM_TEST_MODE_ASSEMBLE)
 			&& (!out->bytes || out->bytes_size != test->bytes_size
 				|| memcmp (out->bytes, test->bytes, test->bytes_size))) {
 		char *expected = r_hex_bin2strdup (test->bytes, test->bytes_size);

@@ -1288,6 +1288,7 @@ wx 4a46533101 @ 0x8000
 wx 1000000c @ 0x8011
 wx 010000000c @ 0xbc00
 wx 40 @ 0xc435
+wx 01 @ 0xc4f1
 wx 0100000000000000010000000e @ 0xc4f8
 wx 80 @ 0xc835
 wx 80 @ 0xd035
@@ -1305,6 +1306,85 @@ wx 00 @ 0xe045
 wx 00 @ 0xe065
 m /b jfs 0
 md /b
+?e done
+EOF2
+EXPECT=<<EOF2
+f he
+f wo
+done
+EOF2
+RUN
+
+NAME=jfs listing continues past empty leaf pages
+FILE=malloc://131072
+CMDS=<<EOF2
+wx 4a46533101 @ 0x8000
+wx 1000000c @ 0x8011
+wx 010000000c @ 0xbc00
+wx 40 @ 0xc435
+wx 0100000000000000010000000e @ 0xc4f8
+wx 01 @ 0xc4f1
+wx 80 @ 0xc835
+wx 80 @ 0xd035
+wx 0200030012 @ 0xd0f0
+wx 01000000010000000b @ 0xd104
+# two empty leaf pages chained before the one with entries
+wx 0f00000000000000 @ 0xe000
+wx 0200 @ 0xe010
+wx 01 @ 0xe015
+wx 1000000000000000 @ 0xf000
+wx 02 @ 0xf010
+wx 01 @ 0xf015
+wx 020200000001 @ 0x10010
+wx 0203 @ 0x10020
+wx 04000000ff0268006500 @ 0x10040
+wx 04000000ff0277006f00 @ 0x10060
+m /a jfs 0
+md /a
+?e done
+EOF2
+EXPECT=<<EOF2
+f he
+f wo
+done
+EOF2
+RUN
+
+NAME=jfs internal nodes without entries have no child to open
+FILE=malloc://131072
+CMDS=<<EOF2
+wx 4a46533101 @ 0x8000
+wx 1000000c @ 0x8011
+wx 010000000c @ 0xbc00
+wx 40 @ 0xc435
+wx 0100000000000000010000000e @ 0xc4f8
+wx 01 @ 0xc4f1
+wx 80 @ 0xc835
+wx 80 @ 0xd035
+wx 0200030012 @ 0xd0f0
+wx 01000000010000000b @ 0xd104
+# internal page whose only child slot leads to a leaf page with two entries
+wx 01 @ 0xe011
+wx 01 @ 0xe015
+wx 02 @ 0xe020
+wx 010000000f @ 0xe040
+wx 02 @ 0xf010
+wx 02 @ 0xf011
+wx 01 @ 0xf015
+wx 0203 @ 0xf020
+wx 04000000ff0268006500 @ 0xf040
+wx 04000000ff0277006f00 @ 0xf060
+m /a jfs 0
+md /a
+# the internal page no longer counts any entries, so the stale slot must not be followed
+wx 00 @ 0xe011
+m /b jfs 0
+md /b
+# neither may the entry-less root, whose stale slot leads to the same pages
+wx 01 @ 0xe011
+wx 00 @ 0xc4f1
+m /c jfs 0
+md /c
 ?e done
 EOF2
 EXPECT=<<EOF2

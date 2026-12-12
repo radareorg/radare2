@@ -33,34 +33,27 @@ ntfscomp_func_t grub_ntfscomp_func;
 
 static grub_err_t
 fixup(struct grub_ntfs_data *data, char *buf, int len, char *magic) {
-	int ss;
-	char *pu;
-	grub_uint16_t us;
-
 	if (len < 1 || memcmp (buf, magic, 4)) {
 		return grub_error (GRUB_ERR_BAD_FS, "%s label not found", magic);
 	}
 
-	ss = u16at (buf, 6) - 1;
-	if (ss *(int)data->blocksize != len * GRUB_DISK_SECTOR_SIZE) {
-		return grub_error (GRUB_ERR_BAD_FS, "size not match", ss *(int)data->blocksize, len * GRUB_DISK_SECTOR_SIZE);
+	const int ss = u16at (buf, 6) - 1;
+	if (ss < 1 || ss * data->blocksize != len * GRUB_DISK_SECTOR_SIZE) {
+		return grub_error (GRUB_ERR_BAD_FS, "invalid fixup sector count");
 	}
 	// the update sequence number and its ss fixup values must be inside the record
 	const int usa = u16at (buf, 4);
-	if (usa + 2 * (ss + 1) > len * GRUB_DISK_SECTOR_SIZE) {
+	if (usa < 8 || usa + 2 * (ss + 1) > data->blocksize - 2) {
 		return grub_error (GRUB_ERR_BAD_FS, "fixup array outside of the record");
 	}
-	pu = buf + usa;
-	us = u16at (pu, 0);
-	buf -= 2;
-	while (ss > 0) {
-		buf += data->blocksize;
-		pu += 2;
-		if (u16at (buf, 0) != us) {
+	const grub_uint16_t us = u16at (buf, usa);
+	int i;
+	for (i = 1; i <= ss; i++) {
+		const grub_size_t trailer = i * data->blocksize - 2;
+		if (u16at (buf, trailer) != us) {
 			return grub_error (GRUB_ERR_BAD_FS, "fixup signature not match");
 		}
-		v16at (buf, 0) = v16at (pu, 0);
-		ss--;
+		r_write_at_le16 (buf, u16at (buf, usa + i * 2), trailer);
 	}
 
 	return 0;
@@ -71,12 +64,17 @@ static grub_err_t read_attr(struct grub_ntfs_attr *at, char *dest, grub_disk_add
 
 static grub_err_t read_data(struct grub_ntfs_attr *at, char *pa, char *dest, grub_disk_addr_t ofs, grub_size_t len, int cached, void(*read_hook)(grub_disk_addr_t sector, unsigned offset, unsigned length, void *closure), void *closure, int flags);
 
+static char *first_attr(char *record, grub_size_t bytes) {
+	const grub_uint16_t offset = u16at (record, 0x14);
+	return offset >= 0x2a && offset < bytes? record + offset: NULL;
+}
+
 static void
 init_attr(struct grub_ntfs_attr *at, struct grub_ntfs_file *mft) {
 	at->mft = mft;
 	at->flags = (mft == &mft->data->mmft)? AF_MMFT: 0;
-	at->attr_nxt = mft->buf + u16at (mft->buf, 0x14);
-	at->attr_end = at->emft_buf = at->edat_buf = at->sbuf = NULL;
+	at->attr_nxt = first_attr (mft->buf, mft->data->mft_size << BLK_SHR);
+	at->attr_cur = at->attr_end = at->emft_buf = at->edat_buf = at->sbuf = NULL;
 }
 
 static void
@@ -84,18 +82,30 @@ free_attr(struct grub_ntfs_attr *at) {
 	grub_free (at->emft_buf);
 	grub_free (at->edat_buf);
 	grub_free (at->sbuf);
+	at->emft_buf = at->edat_buf = at->sbuf = NULL;
 }
 
-// the attribute header and its resident value must be inside [pa, end)
+// Validate the header and the name, value or run-list offsets in one place.
 static bool attr_fits(const char *pa, const char *end) {
-	if (pa >= end || end - pa < 0x18) {
+	if (end - pa < 0x18 || (unsigned char)pa[8] > 1) {
 		return false;
 	}
 	const grub_uint32_t alen = u32at (pa, 4);
-	if (alen < 0x18 || alen > end - pa) {
+	const grub_uint32_t header = pa[8]? 0x40: 0x18;
+	if (alen < header || alen > end - pa) {
 		return false;
 	}
-	return pa[8] || (grub_uint64_t)u16at (pa, 0x14) + u32at (pa, 0x10) <= alen;
+	const grub_uint16_t offset = u16at (pa, pa[8]? 0x20: 0x14);
+	if (offset < header || offset > alen) {
+		return false;
+	}
+	if (pa[9]) {
+		const grub_uint16_t name = u16at (pa, 0xA);
+		if (name < header || name + 2 * (unsigned char)pa[9] > offset) {
+			return false;
+		}
+	}
+	return pa[8]? offset < alen: u32at (pa, 0x10) <= alen - offset;
 }
 
 // an $ATTRIBUTE_LIST entry is used up to offset 0x1a and must advance the walk
@@ -119,8 +129,8 @@ retry:
 				char *new_pos;
 
 				if (at->flags & AF_MMFT) {
-					if ((grub_disk_read (at->mft->data->disk, v32at (at->attr_cur, 0x10), 0, 512, at->emft_buf)) ||
-						(grub_disk_read (at->mft->data->disk, v32at (at->attr_cur, 0x14), 0, 512, at->emft_buf + 512))) {
+					if (grub_disk_read (at->mft->data->disk, u32at (at->attr_cur, 0x10), 0, GRUB_DISK_SECTOR_SIZE, at->emft_buf) ||
+						(mft_bytes > GRUB_DISK_SECTOR_SIZE && grub_disk_read (at->mft->data->disk, u32at (at->attr_cur, 0x14), 0, GRUB_DISK_SECTOR_SIZE, at->emft_buf + GRUB_DISK_SECTOR_SIZE))) {
 						return NULL;
 					}
 
@@ -133,8 +143,8 @@ retry:
 					}
 				}
 
-				new_pos = &at->emft_buf[u16at (at->emft_buf, 0x14)];
-				while (new_pos < at->emft_buf + mft_bytes && (unsigned char)*new_pos != 0xFF) {
+				new_pos = first_attr (at->emft_buf, mft_bytes);
+				while (new_pos && new_pos < at->emft_buf + mft_bytes && (unsigned char)*new_pos != 0xFF) {
 					if (!attr_fits (new_pos, at->emft_buf + mft_bytes)) {
 						break;
 					}
@@ -143,7 +153,7 @@ retry:
 						(u16at (new_pos, 0xE) == u16at (at->attr_cur, 0x18))) {
 						return new_pos;
 					}
-					new_pos += u16at (new_pos, 4);
+					new_pos += u32at (new_pos, 4);
 				}
 				grub_error (GRUB_ERR_BAD_FS,
 					"can\'t find 0x%X in attribute list",
@@ -153,13 +163,17 @@ retry:
 		}
 		return NULL;
 	}
+	if (!at->attr_nxt) {
+		grub_error (GRUB_ERR_BAD_FS, "invalid first MFT attribute offset");
+		return NULL;
+	}
 	at->attr_cur = at->attr_nxt;
 	while (at->attr_cur < at->mft->buf + mft_bytes && (unsigned char)*at->attr_cur != 0xFF) {
 		if (!attr_fits (at->attr_cur, at->mft->buf + mft_bytes)) {
 			grub_error (GRUB_ERR_BAD_FS, "attribute outside of the MFT record");
 			return NULL;
 		}
-		at->attr_nxt += u16at (at->attr_cur, 4);
+		at->attr_nxt += u32at (at->attr_cur, 4);
 		if ((unsigned char)*at->attr_cur == AT_ATTRIBUTE_LIST) {
 			at->attr_end = at->attr_cur;
 		}
@@ -169,41 +183,38 @@ retry:
 		at->attr_cur = at->attr_nxt;
 	}
 	if (at->attr_end) {
-		char *pa;
-
-		at->emft_buf = grub_malloc (at->mft->data->mft_size << BLK_SHR);
-		if (at->emft_buf == NULL) {
-			return NULL;
-		}
-
-		pa = at->attr_end;
+		char *pa = at->attr_end;
+		char *list;
+		grub_uint64_t size;
 		if (pa[8]) {
-			int n;
-			grub_uint64_t real_size = u32at (pa, 0x30);
-			grub_uint64_t n64 = (real_size + GRUB_DISK_SECTOR_SIZE - 1) &
-				~(grub_uint64_t) (GRUB_DISK_SECTOR_SIZE - 1);
-			if (n64 > 16 * 1024 * 1024) {
+			size = u64at (pa, 0x30);
+			if (!size || size > 16 * 1024 * 1024 || size > u64at (pa, 0x38)) {
 				grub_error (GRUB_ERR_BAD_FS,
-					"non-resident attribute list too large");
+					"invalid non-resident attribute list size");
 				return NULL;
 			}
-			n = (int) n64;
-			at->attr_cur = at->attr_end;
-			at->edat_buf = grub_malloc (n);
+			at->edat_buf = grub_malloc (size);
 			if (!at->edat_buf) {
 				return NULL;
 			}
-			if (read_data (at, pa, at->edat_buf, 0, n, 0, 0, 0, 0)) {
+			if (read_data (at, pa, at->edat_buf, 0, size, 0, 0, 0, 0)) {
+				free_attr (at);
 				grub_error (GRUB_ERR_BAD_FS,
 					"fail to read non-resident attribute list");
 				return NULL;
 			}
-			at->attr_nxt = at->edat_buf;
-			at->attr_end = at->edat_buf + real_size;
+			list = at->edat_buf;
 		} else {
-			at->attr_nxt = at->attr_end + u16at (pa, 0x14);
-			at->attr_end = at->attr_end + u32at (pa, 4);
+			list = pa + u16at (pa, 0x14);
+			size = u32at (pa, 0x10);
 		}
+		at->emft_buf = grub_malloc (mft_bytes);
+		if (!at->emft_buf) {
+			free_attr (at);
+			return NULL;
+		}
+		at->attr_nxt = list;
+		at->attr_end = list + size;
 		at->flags |= AF_ALST;
 		while (alst_entry_fits (at->attr_nxt, at->attr_end)) {
 			if (((unsigned char)*at->attr_nxt == attr) || (attr == 0)) {
@@ -219,14 +230,15 @@ retry:
 			at->flags |= AF_GPOS;
 			at->attr_cur = at->attr_nxt;
 			pa = at->attr_cur;
-			v32at (pa, 0x10) = at->mft->data->mft_start;
-			v32at (pa, 0x14) = at->mft->data->mft_start + 1;
+			r_write_at_le32 (pa, at->mft->data->mft_start, 0x10);
+			r_write_at_le32 (pa, at->mft->data->mft_start + 1, 0x14);
 			pa = at->attr_nxt + u16at (pa, 4);
 			while (alst_entry_fits (pa, at->attr_end)) {
 				if ((unsigned char)*pa != attr) {
 					break;
 				}
-				if (read_attr (at, pa + 0x10, u32at (pa, 0x10) *(at->mft->data->mft_size << BLK_SHR), at->mft->data->mft_size << BLK_SHR, 0, 0, 0, 0)) {
+				if (read_attr (at, pa + 0x10, (grub_disk_addr_t)u32at (pa, 0x10) * mft_bytes, mft_bytes, 0, 0, 0, 0)) {
+					at->flags &= ~AF_GPOS;
 					return NULL;
 				}
 				pa += u16at (pa, 4);
@@ -256,7 +268,9 @@ locate_attr(struct grub_ntfs_attr *at, struct grub_ntfs_file *mft, unsigned char
 				return pa;
 			}
 		}
-		grub_errno = GRUB_ERR_NONE;
+		if (grub_errno) {
+			return NULL;
+		}
 		free_attr (at);
 		init_attr (at, mft);
 		pa = find_attr (at, attr);
@@ -264,36 +278,31 @@ locate_attr(struct grub_ntfs_attr *at, struct grub_ntfs_file *mft, unsigned char
 	return pa;
 }
 
-static char *
-read_run_data(char *run, int nn, grub_disk_addr_t *val, int sig) {
-	grub_disk_addr_t r, v;
-
-	r = 0;
-	v = 1;
-
-	while (nn--) {
-		r += v *(*(unsigned char *) (run++));
-		v <<= 8;
+static grub_disk_addr_t read_run_data(const char *run, int size) {
+	grub_disk_addr_t value = 0;
+	int i;
+	for (i = 0; i < size; i++) {
+		value |= (grub_disk_addr_t)(unsigned char)run[i] << (i * 8);
 	}
-
-	if ((sig) && (r &(v >> 1))) {
-		r -= v;
-	}
-
-	*val = r;
-	return run;
+	return value;
 }
 
 grub_err_t
 grub_ntfs_read_run_list(struct grub_ntfs_rlst *ctx) {
 	int c1, c2;
-	grub_disk_addr_t val;
 	char *run;
 
 	run = ctx->cur_run;
 retry:
+	if (!run || run >= ctx->run_end) {
+		return grub_error (GRUB_ERR_BAD_FS, "run list overflown");
+	}
 	c1 = ((unsigned char) (*run) & 0xF);
 	c2 = ((unsigned char) (*run) >> 4);
+	// the header byte, the length and the offset fields must be inside the attribute
+	if (c1 > 8 || c2 > 8 || ctx->run_end - run < 1 + c1 + c2 || (!c1 && c2)) {
+		return grub_error (GRUB_ERR_BAD_FS, "run list overflown");
+	}
 	if (!c1) {
 		if ((ctx->attr) && (ctx->attr->flags & AF_ALST)) {
 			void (*save_hook) (grub_disk_addr_t sector,
@@ -306,11 +315,10 @@ retry:
 			run = find_attr (ctx->attr, (unsigned char)*ctx->attr->attr_cur);
 			ctx->comp.disk->read_hook = save_hook;
 			if (run) {
-				if (run[8] == 0) {
-					return grub_error (GRUB_ERR_BAD_FS,
-						"$DATA should be non-resident");
+				if (!run[8] || u64at (run, 0x10) != ctx->next_vcn) {
+					return grub_error (GRUB_ERR_BAD_FS, "invalid non-resident attribute continuation");
 				}
-
+				ctx->run_end = run + u32at (run, 4);
 				run += u16at (run, 0x20);
 				ctx->curr_lcn = 0;
 				goto retry;
@@ -318,17 +326,29 @@ retry:
 		}
 		return grub_error (GRUB_ERR_BAD_FS, "run list overflown");
 	}
-	run = read_run_data (run + 1, c1, &val, 0); /* length of current VCN */
-	ctx->curr_vcn = ctx->next_vcn;
-	ctx->next_vcn += val;
-	run = read_run_data (run, c2, &val, 1); /* offset to previous LCN */
-	ctx->curr_lcn += val;
-	if (val == 0) {
-		ctx->flags |= RF_BLNK;
-	} else {
-		ctx->flags &= ~RF_BLNK;
+	const grub_disk_addr_t count = read_run_data (run + 1, c1);
+	if (!count || count > UT64_MAX - ctx->next_vcn) {
+		return grub_error (GRUB_ERR_BAD_FS, "invalid run length");
 	}
-	ctx->cur_run = run;
+	if (c2) {
+		const char *delta = run + 1 + c1;
+		grub_disk_addr_t offset = read_run_data (delta, c2);
+		if (c2 < 8 && ((unsigned char)delta[c2 - 1] & 0x80)) {
+			offset |= UT64_MAX << (c2 * 8);
+		}
+		const grub_disk_addr_t max_lcn = (UT64_MAX >> BLK_SHR) / ctx->comp.spc;
+		const grub_disk_addr_t lcn = ctx->curr_lcn + offset;
+		if (lcn > max_lcn || count - 1 > max_lcn - lcn) {
+			return grub_error (GRUB_ERR_BAD_FS, "invalid run location");
+		}
+		ctx->curr_lcn = lcn;
+		ctx->flags &= ~RF_BLNK;
+	} else {
+		ctx->flags |= RF_BLNK;
+	}
+	ctx->curr_vcn = ctx->next_vcn;
+	ctx->next_vcn += count;
+	ctx->cur_run = run + 1 + c1 + c2;
 	return 0;
 }
 
@@ -337,14 +357,13 @@ grub_ntfs_read_block(grub_fshelp_node_t node, grub_disk_addr_t block) {
 	struct grub_ntfs_rlst *ctx;
 
 	ctx = (struct grub_ntfs_rlst *)node;
-	if (block >= ctx->next_vcn) {
+	while (block >= ctx->next_vcn) {
 		if (grub_ntfs_read_run_list (ctx)) {
 			return -1;
 		}
-		return ctx->curr_lcn;
-	} else {
-		return (ctx->flags & RF_BLNK)? 0: (block - ctx->curr_vcn + ctx->curr_lcn);
 	}
+	// a hole is zero filled, also when it is the run that was just loaded
+	return (ctx->flags & RF_BLNK)? 0: (block - ctx->curr_vcn + ctx->curr_lcn);
 }
 
 static grub_err_t
@@ -363,14 +382,15 @@ read_data(struct grub_ntfs_attr *at, char *pa, char *dest, grub_disk_addr_t ofs,
 	ctx->comp.disk = at->mft->data->disk;
 
 	if (pa[8] == 0) {
-		if (ofs + len > u32at (pa, 0x10)) {
+		const grub_uint32_t size = u32at (pa, 0x10);
+		if ((at->flags & AF_GPOS) || ofs > size || len > size - ofs) {
 			return grub_error (GRUB_ERR_BAD_FS, "read out of range");
 		}
 		pa += u16at (pa, 0x14) + ofs;
 		if (dest) {
 			grub_memcpy (dest, pa, len);
 		}
-		if (read_hook) {
+		if (read_hook && !(at->flags & AF_ALST)) {
 			if ((pa >= at->mft->buf) && (pa < at->mft->buf + 512)) {
 				read_hook (at->mft->sector, pa - at->mft->buf, len, closure);
 			} else if ((pa >= at->mft->buf + 512) && (pa < at->mft->buf + 1024)) {
@@ -380,12 +400,17 @@ read_data(struct grub_ntfs_attr *at, char *pa, char *dest, grub_disk_addr_t ofs,
 		return 0;
 	}
 
+	const grub_disk_addr_t cluster_mask = ((grub_disk_addr_t)ctx->comp.spc << BLK_SHR) - 1;
+	if (len > UT64_MAX - cluster_mask || ofs > UT64_MAX - cluster_mask - len) {
+		return grub_error (GRUB_ERR_BAD_FS, "read out of range");
+	}
 	if (u16at (pa, 0xC) & FLAG_COMPRESSED) {
 		ctx->flags |= RF_COMP;
 	} else {
 		ctx->flags &= ~RF_COMP;
 	}
 	ctx->cur_run = pa + u16at (pa, 0x20);
+	ctx->run_end = pa + u32at (pa, 4);
 
 	if (ctx->flags & RF_COMP) {
 		if (!cached) {
@@ -428,8 +453,10 @@ read_data(struct grub_ntfs_attr *at, char *pa, char *dest, grub_disk_addr_t ofs,
 		vcn = ctx->target_vcn = grub_divmod64 (ofs >> BLK_SHR, ctx->comp.spc, 0);
 	}
 
-	ctx->next_vcn = u32at (pa, 0x10);
-	ctx->curr_lcn = 0;
+	ctx->next_vcn = u64at (pa, 0x10);
+	if (ctx->target_vcn < ctx->next_vcn) {
+		return grub_error (GRUB_ERR_BAD_FS, "read before the start of attribute extent");
+	}
 	while (ctx->next_vcn <= ctx->target_vcn) {
 		if (grub_ntfs_read_run_list (ctx)) {
 			return grub_errno;
@@ -437,23 +464,17 @@ read_data(struct grub_ntfs_attr *at, char *pa, char *dest, grub_disk_addr_t ofs,
 	}
 
 	if (at->flags & AF_GPOS) {
-		grub_disk_addr_t st0, st1;
-		grub_uint32_t m;
-
-		grub_divmod64 (ofs >> BLK_SHR, ctx->comp.spc, &m);
-
-		st0 =
-			(ctx->target_vcn - ctx->curr_vcn + ctx->curr_lcn) * ctx->comp.spc + m;
-		st1 = st0 + 1;
-		if (st1 ==
-			(ctx->next_vcn - ctx->curr_vcn + ctx->curr_lcn) * ctx->comp.spc) {
-			if (grub_ntfs_read_run_list (ctx)) {
-				return grub_errno;
+		grub_size_t i;
+		for (i = 0; i < (len >> BLK_SHR); i++) {
+			grub_uint32_t offset;
+			const grub_disk_addr_t vcn = grub_divmod64 ((ofs >> BLK_SHR) + i, ctx->comp.spc, &offset);
+			const grub_disk_addr_t lcn = grub_ntfs_read_block ((grub_fshelp_node_t)ctx, vcn);
+			const grub_disk_addr_t sector = lcn * ctx->comp.spc + offset;
+			if (grub_errno || !lcn || sector > UT32_MAX) {
+				return grub_error (GRUB_ERR_BAD_FS, "invalid MFT extent location");
 			}
-			st1 = ctx->curr_lcn * ctx->comp.spc;
+			r_write_at_le32 (dest, sector, i * 4);
 		}
-		v32at (dest, 0) = st0;
-		v32at (dest, 4) = st1;
 		return 0;
 	}
 
@@ -489,7 +510,7 @@ read_attr(struct grub_ntfs_attr *at, char *dest, grub_disk_addr_t ofs, grub_size
 			if ((unsigned char)*pa != attr) {
 				break;
 			}
-			if (u32at (pa, 8) > vcn) {
+			if (u64at (pa, 8) > vcn) {
 				break;
 			}
 			at->attr_nxt = pa;
@@ -606,21 +627,55 @@ utf16le_to_utf8(const char *src, int len) {
 }
 
 static int
-list_file(struct grub_ntfs_file *diro, char *pos, int(*hook)(const char *filename, enum grub_fshelp_filetype filetype, grub_fshelp_node_t node, void *closure), void *closure) {
+list_file(struct grub_ntfs_file *diro, char *hdr, const char *limit, int(*hook)(const char *filename, enum grub_fshelp_filetype filetype, grub_fshelp_node_t node, void *closure), void *closure) {
 	char *np;
 	int ns;
 
 	if (hook) {
+		// HDR is the index header (first entry offset at 0, used length at 4) and
+		// LIMIT the end of the buffer that holds it: the $INDEX_ROOT value or an INDX block
+		if (limit - hdr < 0x10) {
+			grub_error (GRUB_ERR_BAD_FS, "index header outside of the buffer");
+			return 0;
+		}
+		const grub_uint32_t first = u32at (hdr, 0);
+		const grub_uint32_t used = u32at (hdr, 4);
+		if (first < 0x10 || first > used || used > (grub_uint64_t) (limit - hdr)) {
+			grub_error (GRUB_ERR_BAD_FS, "bad index header");
+			return 0;
+		}
+		char *pos = hdr + first;
+		const char *end = hdr + used;
 		for (;;) {
 			char *ustr, namespace;
 
+			// every index entry has a 0x10 byte header (length at 8, key length at 0xA, flags at 0xC)
+			if (pos >= end || end - pos < 0x10) {
+				grub_error (GRUB_ERR_BAD_FS, "index entry outside of the buffer");
+				return 0;
+			}
 			if (pos[0xC] & 2) { /* end signature */
 				break;
+			}
+			const grub_uint16_t elen = u16at (pos, 8);
+			if (elen < 0x10 || elen > end - pos) {
+				grub_error (GRUB_ERR_BAD_FS, "bad index entry length");
+				return 0;
+			}
+			// the key is a $FILE_NAME: 0x40 bytes, the name length and the namespace, then the name
+			const grub_uint16_t keylen = u16at (pos, 0xA);
+			if (keylen < 0x42 || keylen > elen - 0x10) {
+				grub_error (GRUB_ERR_BAD_FS, "bad index entry key length");
+				return 0;
 			}
 
 			np = pos + 0x50;
 			ns = (unsigned char)*(np++);
 			namespace = *(np++);
+			if (0x42 + 2 * ns > keylen) {
+				grub_error (GRUB_ERR_BAD_FS, "file name outside of the index entry key");
+				return 0;
+			}
 
 			/*
 			 *  Ignore files in DOS namespace, as they will reappear as Win32
@@ -669,10 +724,18 @@ list_file(struct grub_ntfs_file *diro, char *pos, int(*hook)(const char *filenam
 
 				grub_free (ustr);
 			}
-			pos += u16at (pos, 8);
+			pos += elen;
 		}
 	}
 	return 0;
+}
+
+static bool is_i30(const char *attr) {
+	if (attr[9] != 4) {
+		return false;
+	}
+	const grub_uint16_t offset = u16at (attr, 0xA);
+	return u64at (attr, offset) == 0x0030003300490024ULL;
 }
 
 static int
@@ -683,8 +746,8 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 		void *closure),
 	void *closure) {
 	unsigned char *bitmap;
-	struct grub_ntfs_attr attr, *at;
-	char *cur_pos, *indx, *bmp;
+	struct grub_ntfs_attr attr, battr, *at;
+	char *cur_pos, *indx, *bmp, *root_end = NULL;
 	int ret = 0;
 	grub_size_t bitmap_len;
 	struct grub_ntfs_file *mft;
@@ -702,46 +765,70 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 
 	at = &attr;
 	init_attr (at, mft);
+	// the second walk, over $BITMAP, keeps its own attribute list state
+	init_attr (&battr, mft);
 	while (1) {
 		if ((cur_pos = find_attr (at, AT_INDEX_ROOT)) == NULL) {
 			grub_error (GRUB_ERR_BAD_FS, "no $INDEX_ROOT");
 			goto done;
 		}
 
-		/* Resident, Namelen=4, Offset=0x18, Flags=0x00, Name="$I30" */
-		if ((u32at (cur_pos, 8) != 0x180400) ||
-			(u32at (cur_pos, 0x18) != 0x490024) ||
-			(u32at (cur_pos, 0x1C) != 0x300033)) {
+		if (cur_pos[8] || !is_i30 (cur_pos)) {
 			continue;
 		}
-		cur_pos += u16at (cur_pos, 0x14);
+		const grub_uint32_t roff = u16at (cur_pos, 0x14);
+		const grub_uint32_t vlen = u32at (cur_pos, 0x10);
+		if (vlen < 0x20) {
+			continue;
+		}
+		root_end = cur_pos + roff + vlen;
+		cur_pos += roff;
 		if (*cur_pos != 0x30) { /* Not filename index */
 			continue;
 		}
 		break;
 	}
 
-	cur_pos += 0x10; /* Skip index root */
-	ret = list_file (mft, cur_pos + u16at (cur_pos, 0), hook, closure);
-	if (ret) {
+	ret = list_file (mft, cur_pos + 0x10, root_end, hook, closure);
+	if (ret || grub_errno) {
 		goto done;
 	}
 
 	bitmap = NULL;
 	bitmap_len = 0;
 	free_attr (at);
-	init_attr (at, mft);
-	while ((cur_pos = find_attr (at, AT_BITMAP)) != NULL) {
-		int ofs;
+	cur_pos = locate_attr (at, mft, AT_INDEX_ALLOCATION);
+	while (cur_pos != NULL) {
+		if (cur_pos[8] && is_i30 (cur_pos)) {
+			break;
+		}
+		cur_pos = find_attr (at, AT_INDEX_ALLOCATION);
+	}
 
-		ofs = (unsigned char)cur_pos[0xA];
-		/* Namelen=4, Name="$I30" */
-		if ((cur_pos[9] == 4) &&
-			(u32at (cur_pos, ofs) == 0x490024) &&
-			(u32at (cur_pos, ofs + 4) == 0x300033)) {
-			int is_resident = (cur_pos[8] == 0);
+	if (grub_errno) {
+		goto done;
+	}
 
-			bitmap_len = ((is_resident)? u32at (cur_pos, 0x10): u32at (cur_pos, 0x28));
+	// the index blocks that exist, which also bound the bitmap bytes worth reading
+	const grub_uint64_t blksize = (grub_uint64_t)mft->data->idx_size << BLK_SHR;
+	const grub_uint64_t nblocks = cur_pos? u64at (cur_pos, 0x30) / blksize: 0;
+	const grub_uint64_t bitmap_need = nblocks / 8 + (nblocks % 8? 1: 0);
+
+	char *bpos;
+	bool bitmap_found = false;
+	while ((bpos = find_attr (&battr, AT_BITMAP)) != NULL) {
+		if (is_i30 (bpos)) {
+			const bool is_resident = !bpos[8];
+			const grub_uint64_t size = is_resident? u32at (bpos, 0x10): u64at (bpos, 0x38);
+			if (!is_resident && size > u64at (bpos, 0x28)) {
+				grub_error (GRUB_ERR_BAD_FS, "$BITMAP initialized size past its allocation");
+				goto done;
+			}
+			bitmap_found = true;
+			bitmap_len = R_MIN (size, bitmap_need);
+			if (!bitmap_len) {
+				break;
+			}
 
 			bmp = grub_malloc (bitmap_len);
 			if (bmp == NULL) {
@@ -749,14 +836,11 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 			}
 
 			if (is_resident) {
-				grub_memcpy (bmp, (char *) (cur_pos + u16at (cur_pos, 0x14)), bitmap_len);
-			} else {
-				if (read_data (at, cur_pos, bmp, 0, bitmap_len, 0, 0, 0, 0)) {
-					grub_error (GRUB_ERR_BAD_FS,
-						"fails to read non-resident $BITMAP");
-					goto done;
-				}
-				bitmap_len = u32at (cur_pos, 0x30);
+				grub_memcpy (bmp, (char *) (bpos + u16at (bpos, 0x14)), bitmap_len);
+			} else if (read_data (&battr, bpos, bmp, 0, bitmap_len, 0, 0, 0, 0)) {
+				grub_error (GRUB_ERR_BAD_FS,
+					"fails to read non-resident $BITMAP");
+				goto done;
 			}
 
 			bitmap = (unsigned char *)bmp;
@@ -764,19 +848,10 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 		}
 	}
 
-	free_attr (at);
-	cur_pos = locate_attr (at, mft, AT_INDEX_ALLOCATION);
-	while (cur_pos != NULL) {
-		/* Non-resident, Namelen=4, Offset=0x40, Flags=0, Name="$I30" */
-		if ((u32at (cur_pos, 8) == 0x400401) &&
-			(u32at (cur_pos, 0x40) == 0x490024) &&
-			(u32at (cur_pos, 0x44) == 0x300033)) {
-			break;
-		}
-		cur_pos = find_attr (at, AT_INDEX_ALLOCATION);
+	if (grub_errno) {
+		goto done;
 	}
-
-	if ((!cur_pos) && (bitmap)) {
+	if (!cur_pos && bitmap_found) {
 		grub_error (GRUB_ERR_BAD_FS, "$BITMAP without $INDEX_ALLOCATION");
 		goto done;
 	}
@@ -784,19 +859,19 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 	if (bitmap) {
 		grub_disk_addr_t v, i;
 
-		indx = grub_malloc (mft->data->idx_size << BLK_SHR);
+		indx = grub_malloc (blksize);
 		if (indx == NULL) {
 			goto done;
 		}
 
 		v = 1;
-		for (i = 0; i < (grub_disk_addr_t)bitmap_len * 8; i++) {
+		for (i = 0; i < (grub_disk_addr_t)bitmap_len * 8 && i < nblocks; i++) {
 			if (*bitmap & v) {
-				if ((read_attr (at, indx, i *(mft->data->idx_size << BLK_SHR), (mft->data->idx_size << BLK_SHR), 0, 0, 0, 0)) || (fixup (mft->data, indx, mft->data->idx_size, "INDX"))) {
+				if ((read_attr (at, indx, i * blksize, blksize, 0, 0, 0, 0)) || (fixup (mft->data, indx, mft->data->idx_size, "INDX"))) {
 					goto done;
 				}
-				ret = list_file (mft, &indx[0x18 + u16at (indx, 0x18)], hook, closure);
-				if (ret) {
+				ret = list_file (mft, indx + 0x18, indx + blksize, hook, closure);
+				if (ret || grub_errno) {
 					goto done;
 				}
 			}
@@ -810,10 +885,19 @@ grub_ntfs_iterate_dir(grub_fshelp_node_t dir,
 
 done:
 	free_attr (at);
+	free_attr (&battr);
 	grub_free (indx);
 	grub_free (bmp);
 
 	return ret;
+}
+
+static grub_uint32_t record_sectors(grub_int8_t code, grub_uint32_t spc) {
+	if (code > 0) {
+		return spc * code;
+	}
+	const int shift = -(int)code - BLK_SHR;
+	return shift >= 0 && shift < 32? 1U << shift: 0;
 }
 
 static struct grub_ntfs_data *
@@ -821,6 +905,7 @@ grub_ntfs_mount(grub_disk_t disk) {
 	struct grub_ntfs_bpb bpb;
 	struct grub_ntfs_data *data = 0;
 
+	grub_errno = GRUB_ERR_NONE;
 	if (!disk) {
 		goto fail;
 	}
@@ -842,25 +927,27 @@ grub_ntfs_mount(grub_disk_t disk) {
 	}
 
 	data->blocksize = grub_le_to_cpu16 (bpb.bytes_per_sector);
-	data->spc = bpb.sectors_per_cluster *(data->blocksize >> BLK_SHR);
-
-	if (bpb.clusters_per_mft > 0) {
-		data->mft_size = data->spc * bpb.clusters_per_mft;
-	} else {
-		data->mft_size = 1 << (-bpb.clusters_per_mft - BLK_SHR);
-	}
-
-	if (bpb.clusters_per_index > 0) {
-		data->idx_size = data->spc * bpb.clusters_per_index;
-	} else {
-		data->idx_size = 1 << (-bpb.clusters_per_index - BLK_SHR);
-	}
-
-	data->mft_start = grub_le_to_cpu64 (bpb.mft_lcn) * data->spc;
-
-	if ((data->mft_size > MAX_MFT) || (data->idx_size > MAX_IDX)) {
+	if (data->blocksize < GRUB_DISK_SECTOR_SIZE || (data->blocksize & (data->blocksize - 1))) {
 		goto fail;
 	}
+	const grub_uint32_t sectors = data->blocksize >> BLK_SHR;
+	data->spc = bpb.sectors_per_cluster * sectors;
+	if (!data->spc || (data->spc & (data->spc - 1))) {
+		goto fail;
+	}
+
+	data->mft_size = record_sectors (bpb.clusters_per_mft, data->spc);
+	data->idx_size = record_sectors (bpb.clusters_per_index, data->spc);
+	if (data->mft_size < sectors || data->mft_size > MAX_MFT
+		|| data->idx_size < sectors || data->idx_size > MAX_IDX) {
+		goto fail;
+	}
+
+	const grub_uint64_t mft_lcn = grub_le_to_cpu64 (bpb.mft_lcn);
+	if (mft_lcn > (UT32_MAX - (data->mft_size - 1)) / data->spc) {
+		goto fail;
+	}
+	data->mft_start = mft_lcn * data->spc;
 
 	data->mmft.data = data;
 	data->cmft.data = data;
@@ -1011,8 +1098,8 @@ grub_ntfs_read(grub_file_t file, char *buf, grub_size_t len) {
 		mft->attr.save_pos = 1;
 	}
 
-	read_attr (&mft->attr, buf, file->offset, len, 1, file->read_hook, file->closure, file->flags);
-	return (grub_errno)? 0: len;
+	grub_errno = GRUB_ERR_NONE;
+	return read_attr (&mft->attr, buf, file->offset, len, 1, file->read_hook, file->closure, file->flags)? 0: len;
 }
 
 static grub_err_t

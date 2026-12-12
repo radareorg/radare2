@@ -98,7 +98,7 @@ make QuickJS report original source locations or remove its 64-frame limit.
 
 ### ABI stability and versioning
 
-During abi-stable seassons [x.y.0-x.y.8] it is not allowed to break the abi, this
+During abi-stable seasons [x.y.0-x.y.8] it is not allowed to break the abi, this
 is checked in the CI using the `abidiff` tool on every commit. Sometimes keeping
 the abi/api stable implies doing ugly hacks. Those must be marked with the
 corresponding to the next MAJOR.MINOR release of r2.
@@ -165,6 +165,9 @@ will not apply to copy-paste external code that will not be touched.
 
 * Tabs are used for indentation. In a switch statement, the cases are indented
   at the switch level.
+
+* Omit `else` when the preceding branch always exits with `return`,
+  `continue`, `break`, or `goto`.
 
 * Switch-cases where local variables are needed should be refactored into
   separate functions instead of using braces. If braced scope syntax is used,
@@ -804,10 +807,13 @@ libraries or plugins may be loaded silently.
 On Linux, set `LD_LIBRARY_PATH` to the absolute `libr/*/` library directories
 and `R2_LIBR_PLUGINS` to the checkout's absolute `libr` path.
 
-C unit tests live in `test/unit/`; `make -C test unit-tests` uses the configured
-installation prefix too. For new regressions exposed through `r2`, add command
-tests in `test/db/`, reusing existing test files and fixtures when appropriate.
-Use C unit tests for behavior that needs direct API coverage.
+Use `test/db/asm/` for instruction encoding and decoding. Use `test/db/cmd/`
+for most other regressions exposed through `r2`. Extend a compatible case in
+`test/db/leak/` when dedicated leak coverage is worthwhile, since each `RUN`
+starts a fresh process under valgrind. Reserve C unit tests in `test/unit/`
+for core API behavior that needs direct coverage. `make -C test unit-tests`
+uses the configured installation prefix.
+See the [review rules](doc/rules/MUST.md#tests).
 
 r2r's source can be found in the `binr/r2r/` directory, while binaries used for
 tests are located in the following GitHub repository:
@@ -821,9 +827,9 @@ These can be found in `test/bins/` after being downloaded by r2r.
 For more information, see [r2r's
 README](https://github.com/radareorg/radare2-testbins/blob/master/README).
 
-The test files can be found in `test/db/`. Each test consists of a unique name,
-an input file, a list of input commands, and the expected output. The test must
-be terminated with a line consisting only of `RUN`.
+Each command test has a unique name, an input file, a list of commands, and
+the expected output. End it with a line consisting only of `RUN`. See the
+[test formats](test/README.md#test-types) for assembly and other suites.
 
 Testing can always be improved. If you can contribute additional tests or fix
 existing tests, it is greatly appreciated.

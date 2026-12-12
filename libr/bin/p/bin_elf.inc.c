@@ -5,6 +5,7 @@
 #include <r_lib.h>
 #include <r_bin.h>
 #include "../i/private.h"
+#include "../format/go/go.h"
 #include "elf/elf.h"
 #include <sdb/ht_uu.h>
 
@@ -469,6 +470,10 @@ static RList* entries(RBinFile *bf) {
 	return ret;
 }
 
+static ut64 go_elf_v2p(void *user, ut64 va) {
+	return Elf_(v2p) ((ELFOBJ *)user, va);
+}
+
 // fill bf->bo->symbols_vec (RBinSymbol) with the processed contents of eo->g_symbols_vec (RBinElfSymbol)
 static bool symbols_vec(RBinFile *bf) {
 	R_RETURN_VAL_IF_FAIL (bf && bf->bo && bf->bo->bin_obj, false);
@@ -477,26 +482,36 @@ static bool symbols_vec(RBinFile *bf) {
 	}
 	ELFOBJ *eo = bf->bo->bin_obj;
 	RVecRBinSymbol *symbols = Elf_(load_symbols_vec) (bf, eo);
-	if (!symbols) {
-		return false;
-	}
-	// Transfer ownership: swap vectors and reset source
-	bf->bo->symbols_vec = eo->symbols_cache;
-	RVecRBinSymbol_init (&eo->symbols_cache);
-	eo->symbols_cached = false;
+	if (symbols) {
+		// Transfer ownership: swap vectors and reset source
+		bf->bo->symbols_vec = eo->symbols_cache;
+		RVecRBinSymbol_init (&eo->symbols_cache);
+		eo->symbols_cached = false;
 
-	// Also add PLT entries from imports
-	RVecRBinSymbol *plt_symbols = Elf_(load_plt_symbols_vec) (bf, eo);
-	if (plt_symbols && !RVecRBinSymbol_empty (plt_symbols)) {
-		RBinSymbol *sym;
-		R_VEC_FOREACH (plt_symbols, sym) {
-			RVecRBinSymbol_push_back (&bf->bo->symbols_vec, sym);
+		// Also add PLT entries from imports
+		RVecRBinSymbol *plt_symbols = Elf_(load_plt_symbols_vec) (bf, eo);
+		if (plt_symbols && !RVecRBinSymbol_empty (plt_symbols)) {
+			RBinSymbol *sym;
+			R_VEC_FOREACH (plt_symbols, sym) {
+				RVecRBinSymbol_push_back (&bf->bo->symbols_vec, sym);
+			}
+			free (eo->plt_symbols_cache._start);
+			RVecRBinSymbol_init (&eo->plt_symbols_cache);
+			eo->plt_symbols_cached = false;
 		}
-		free (eo->plt_symbols_cache._start);
-		RVecRBinSymbol_init (&eo->plt_symbols_cache);
-		eo->plt_symbols_cached = false;
 	}
-	return true;
+	const RVecRBinSection *sections = Elf_(load_sections) (bf, eo);
+	if (sections) {
+		RBinGoLoader ld = {
+			.bf = bf,
+			.sections = sections,
+			.user = eo,
+			.big_endian = eo->endian,
+			.v2p = go_elf_v2p,
+		};
+		r_bin_go_load_symbols (&ld, &bf->bo->symbols_vec);
+	}
+	return symbols != NULL || !RVecRBinSymbol_empty (&bf->bo->symbols_vec);
 }
 
 static bool imports_vec(RBinFile *bf) {
@@ -1600,7 +1615,8 @@ static void _patch_reloc(RBinFile *bf, ELFOBJ *bo, ut16 e_machine, RIOBind *iob,
 		case R_AARCH64_ADR_GOT_PAGE:
 		case R_AARCH64_ADR_PREL_PG_HI21:
 		case R_AARCH64_ADR_PREL_PG_HI21_NC: {
-			const st64 imm = (((st64)(S + A) & ~(st64)0xfff) - ((st64)P & ~(st64)0xfff)) >> 12;
+			// a crafted addend or address must wrap, not overflow a signed value
+			const st64 imm = (st64)(((S + A) & ~(ut64)0xfff) - (P & ~(ut64)0xfff)) >> 12;
 			// the _NC variant is defined to wrap, so only the checked ones are refused
 			if (rel->type != R_AARCH64_ADR_PREL_PG_HI21_NC && !disp_fits (imm, 21)) {
 				R_LOG_DEBUG ("unencodable aarch64 reloc %d at 0x%"PFMT64x, rel->type, rel->rva);
@@ -1639,18 +1655,18 @@ static void _patch_reloc(RBinFile *bf, ELFOBJ *bo, ut16 e_machine, RIOBind *iob,
 		}
 		case R_AARCH64_JUMP26:
 		case R_AARCH64_CALL26:
-			aarch64_patch_branch (iob, rel, P, (st64)(S + A) - (st64)P, 26, 0);
+			aarch64_patch_branch (iob, rel, P, (st64)((S + A) - P), 26, 0);
 			break;
 		case R_AARCH64_CONDBR19:
 		case R_AARCH64_LD_PREL_LO19:
 		case R_AARCH64_GOT_LD_PREL19:
-			aarch64_patch_branch (iob, rel, P, (st64)(S + A) - (st64)P, 19, 5);
+			aarch64_patch_branch (iob, rel, P, (st64)((S + A) - P), 19, 5);
 			break;
 		case R_AARCH64_TSTBR14:
-			aarch64_patch_branch (iob, rel, P, (st64)(S + A) - (st64)P, 14, 5);
+			aarch64_patch_branch (iob, rel, P, (st64)((S + A) - P), 14, 5);
 			break;
 		case R_AARCH64_ADR_PREL_LO21: {
-			const st64 disp = (st64)(S + A) - (st64)P;
+			const st64 disp = (st64)((S + A) - P);
 			if (disp_fits (disp, 21)) {
 				aarch64_patch_adr (iob, P, disp);
 			} else {
@@ -2246,13 +2262,18 @@ static bool place_slot(ut64 at, ut64 size, ut64 align, ut64 lead, ut64 limit, ut
 	return !r_add_overflow (*slot, size, end) && *end <= limit && *end - at <= room;
 }
 
+// the slot area a previous load mapped, which a reload (ooi) reuses
+static bool is_got_r2(RIOMap *map) {
+	return map && map->name && !strcmp (map->name, ".got.r2");
+}
+
 static ut64 slot_limit(RBin *b, RIOBank *bank, ut64 base) {
 	ut64 limit = UT64_MAX;
 	RListIter *iter;
 	RIOMapRef *mapref;
 	r_list_foreach (bank->maprefs, iter, mapref) {
 		RIOMap *map = b->iob.map_get (b->iob.io, mapref->id);
-		if (map && r_io_map_from (map) >= base) {
+		if (map && !is_got_r2 (map) && r_io_map_from (map) >= base) {
 			limit = R_MIN (limit, r_io_map_from (map));
 		}
 	}
@@ -2292,6 +2313,10 @@ static RVecRBinReloc *patch_relocs(RBinFile *bf) {
 	ut64 offset = 0;
 	r_list_foreach (bank->maprefs, iter, mapref) {
 		RIOMap *map = b->iob.map_get (io, mapref->id);
+		// a reload (ooi) must not stack a new slot area past the old one
+		if (is_got_r2 (map)) {
+			continue;
+		}
 		if (r_io_map_from (map) > offset) {
 			offset = r_io_map_from (map);
 			g = map;
@@ -2524,9 +2549,11 @@ static RVecRBinReloc *patch_relocs(RBinFile *bf) {
 	ht_uu_free (tail_by_sym);
 	ht_uu_free (slot_flags);
 	if (vaddr > n_vaddr) {
-		char *muri = r_str_newf ("malloc://%" PFMT64u, vaddr - n_vaddr);
-		if (muri && b->iob.open_at (io, muri, R_PERM_R, 0664, n_vaddr)) {
-			RIOMap *gotr2map = b->iob.map_get_at (io, n_vaddr);
+		RIOMap *old = b->iob.map_get_at (io, n_vaddr);
+		const bool reuse = is_got_r2 (old) && r_io_map_from (old) == n_vaddr && r_io_map_size (old) == vaddr - n_vaddr;
+		char *muri = reuse? NULL: r_str_newf ("malloc://%" PFMT64u, vaddr - n_vaddr);
+		if (reuse || (muri && b->iob.open_at (io, muri, R_PERM_R, 0664, n_vaddr))) {
+			RIOMap *gotr2map = reuse? NULL: b->iob.map_get_at (io, n_vaddr);
 			if (gotr2map) {
 				gotr2map->name = strdup (".got.r2");
 			}
@@ -2589,6 +2616,7 @@ static void lookup_sections(RBinFile *bf, RBinInfo *ret) {
 		}
 		if (strstr (section->name, "note.go.buildid") ||
 		    strstr (section->name, ".gopclntab") ||
+		    strstr (section->name, ".go.buildinfo") ||
 		    strstr (section->name, ".go_export")) {
 			ret->lang = "go";
 			is_go = true;
@@ -2608,9 +2636,15 @@ static void lookup_sections(RBinFile *bf, RBinInfo *ret) {
 		if (!strcmp (section->name, ".openbsd.randomdata")) {
 			// The retguard cookie adds 8 per return function inst.
 			ret->has_retguard = (section->size >= R_BIN_RANDOMDATA_RETGUARD_SZ);
-			break;
 		}
 	}
+	RBinGoLoader ld = {
+		.bf = bf,
+		.sections = sections,
+		.user = bf->bo->bin_obj,
+		.v2p = go_elf_v2p,
+	};
+	r_bin_go_load_buildinfo (&ld, ret);
 }
 
 static bool has_sanitizers(RBinFile *bf) {

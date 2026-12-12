@@ -367,7 +367,7 @@ R_API RDebugTracepointItem *r_debug_trace_add(RDebug *dbg, ut64 addr, int size) 
 			// avoid tracing the same instruction twice
 			return NULL;
 		}
-		last_times = last->times + 1;
+		last_times = last->times < INT_MAX? last->times + 1: INT_MAX;
 	}
 	int pos = RVecDebugTracepoint_length (dbg->trace->traces) + 1;
 	// emplacedback pointers are not constant, so we may rely on the index instead of ptr

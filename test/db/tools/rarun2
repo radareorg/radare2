@@ -64,6 +64,7 @@ CMDS=!rarun2 input='`printf ABCD' -- cat
 EXPECT_ERR=<<EOF
 ERROR: Unterminated backtick expr in input
 ERROR: Invalid input
+ERROR: cannot setup the environment
 EOF
 RUN
 
@@ -85,6 +86,7 @@ CMDS=!rarun2 input="'AAAA" -- cat
 EXPECT_ERR=<<EOF
 ERROR: Unterminated string literal in input: ' expected
 ERROR: Invalid input
+ERROR: cannot setup the environment
 EOF
 RUN
 
@@ -100,6 +102,7 @@ CMDS=!rarun2 input='"AAAA' -- cat
 EXPECT_ERR=<<EOF
 ERROR: Unterminated string literal in input: " expected
 ERROR: Invalid input
+ERROR: cannot setup the environment
 EOF
 RUN
 
@@ -107,6 +110,15 @@ NAME=rarun2 double quotes escape
 FILE=malloc://512
 CMDS=!rarun2 input='"\x41"' -- cat
 EXPECT=A
+RUN
+
+NAME=rarun2 double quotes preserve binary input
+REQUIRE=unix
+FILE=malloc://512
+CMDS=!rarun2 input='"A\x00B"' -- rax2 -S
+EXPECT=<<EOF
+410042
+EOF
 RUN
 
 NAME=rarun2 colon expr
@@ -139,5 +151,50 @@ CMDS=!rarun2 input=':!printf sogga' -- cat
 EXPECT_ERR=<<EOF
 ERROR: Invalid hexpair string
 ERROR: Invalid input
+ERROR: cannot setup the environment
+EOF
+RUN
+
+NAME=rarun2 stdin redirect from program
+REQUIRE=unix
+FILE=malloc://512
+CMDS=!rarun2 stdin='!printf ABCD' -- cat
+EXPECT=ABCD
+RUN
+
+NAME=rarun2 stdin redirect from quoted filename
+REQUIRE=unix
+FILE=malloc://512
+CMDS=!rarun2 stdin='"/dev/null"' -- cat
+EXPECT=
+RUN
+
+NAME=rarun2 stdin redirect legacy quoted literal
+REQUIRE=unix
+FILE=malloc://512
+CMDS=!rarun2 stdin="'\"ABCD\"'" -- cat
+EXPECT=<<EOF
+ABCD
+EOF
+RUN
+
+NAME=rarun2 rejects an unterminated stdin quote
+REQUIRE=unix
+FILE=malloc://512
+CMDS=!rarun2 stdin='"ABCD' -- echo launched
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Unterminated string literal in input: " expected
+WARN: cannot handle stdin redirection
+ERROR: cannot setup the environment
+EOF
+RUN
+
+NAME=rarun2 sends input larger than a pipe buffer
+REQUIRE=linux
+FILE=malloc://512
+CMDS=!rarun2 input='@1048577@A' -- wc -c
+EXPECT=<<EOF
+1048577
 EOF
 RUN

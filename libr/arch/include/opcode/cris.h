@@ -23,11 +23,6 @@ Foundation, Inc., 51 Franklin Street - Fifth Floor, Boston, MA 02110-1301, USA. 
 #ifndef __CRIS_H_INCLUDED_
 #define __CRIS_H_INCLUDED_
 
-#if !defined(__STDC__) && !defined(const)
-#define const
-#endif
-
-
 /* Registers.  */
 #define MAX_REG (15)
 #define REG_SP (14)

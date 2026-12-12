@@ -218,6 +218,10 @@ typedef struct {
 #define field_value(d, name)		\
 	(d)->f.bf_##name##_value
 
+static inline unsigned int tms320_c55x_l4(const tms320_dasm_t *dasm) {
+	return (field_value (dasm, l1) << 3) | field_value (dasm, l3);
+}
+
 #ifdef _MSC_VER
 #define set_field_value(d, name, value)	\
 {					\

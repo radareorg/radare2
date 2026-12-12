@@ -80,6 +80,7 @@ d "swl zero, (zero)" 000000a8 0x4
 d "swr zero, (zero)" 000000b8 0x4
 dB "beqzl zero, 8" 00000050 0x4
 dB "bnezl t0, 8" 00000055 0x4
+ad "j 0x10000000" 00000008 0x0ffffffc
 REQUIRE=cs6
 d "beqzl zero, 8" 00000050 0x4
 d "bnezl t0, 8" 00000055 0x4
@@ -115,3 +116,60 @@ d "sw zero, 0(zero)" 000000ac 0x4
 d "swc1 f0, 0(zero)" 000000e4 0x4
 d "swl zero, 0(zero)" 000000a8 0x4
 d "swr zero, 0(zero)" 000000b8 0x4
+# Capstone 6 decodes this boundary jump as j 0.
+a "j 0x10000000" 00000008 0x0ffffffc
+
+REQUIRE=
+ad "ld t0, 8(sp)" 0800a8df
+ad "sd t0, 8(sp)" 0800a8ff
+ad "lwu t1, 4(t2)" 0400499d
+ad "ldl t0, 3(t1)" 03002869
+ad "ldr t0, 3(t1)" 0300286d
+ad "sdl t0, 3(t1)" 030028b1
+ad "sdr t0, 3(t1)" 030028b5
+ad "lld t0, 4(t1)" 040028d1
+ad "scd t0, 4(t1)" 040028f1
+ad "daddiu t0, t1, 4" 04002865
+ad "daddi t0, t1, -4" fcff2861
+ad "dadd t0, t1, t2" 2c402a01
+ad "daddu t0, t1, t2" 2d402a01
+ad "dsub t0, t1, t2" 2e402a01
+ad "dsubu t0, t1, t2" 2f402a01
+ad "dsll t0, t1, 4" 38410900
+ad "dsrl t0, t1, 4" 3a410900
+ad "dsra t0, t1, 4" 3b410900
+ad "dsll32 t0, t1, 4" 3c410900
+ad "dsrl32 t0, t1, 4" 3e410900
+ad "dsra32 t0, t1, 4" 3f410900
+ad "dsllv t0, t1, t2" 14404901
+ad "dsrlv t0, t1, t2" 16404901
+ad "dsrav t0, t1, t2" 17404901
+ad "dmult t0, t1" 1c000901
+ad "dmultu t0, t1" 1d000901
+ad "ddiv zero, t0, t1" 1e000901
+ad "ddivu zero, t0, t1" 1f000901
+ad "dmfc1 t0, f2" 00102844
+ad "dmtc1 t0, f2" 0010a844
+ad "ctc1 t0, 31" 00f8c844
+ad "j 0x100000004" 01000008 0x100000000
+ad "beqz t0, 0x100000004" 00000011 0x100000000
+ad "j -0xfffffff7ffffffc" 01000008 0xf000000080000000
+ad "j -0x8000000000000000" 00000008 0x8000000000000000
+ad "beqz t0, 0x100000100" 3f000011 0x100000000
+ad "j 0x100000100" 40000008 0x100000000
+
+# Alternate assembler spellings.
+a "ddiv t0, t1" 1e000901
+a "ddivu t0, t1" 1f000901
+a "j f000000080000004h" 01000008 0xf000000080000000
+a "beq t0, zero, 0x100000004" 00000011 0x100000000
+a "beq t0, zero, 0x100000100" 3f000011 0x100000000
+
+# Invalid operands.
+a "dsll t0, t1, 32" -
+a "ddiv t0, t1, t2" -
+a "j 0x200000000" - 0x100000000
+a "beq t0, zero, 0x4" - 0x100000000
+a "j 0x100000004" -
+a "j 0x0ffffffc" - 0x0ffffffc
+a "j 0x100" - 0x100000000

@@ -178,7 +178,7 @@ static char *types(RBinFile *bf) {
 	}
 
 	// Get the TPI stream from the streams list
-	STpiStream *tpi_stream = r_list_get_n (obj->pdb.pdb_streams, ePDB_STREAM_TPI);
+	STpiStream *tpi_stream = pdb_stream_at (obj->pdb.pdb_streams, ePDB_STREAM_TPI);
 	if (!tpi_stream || !tpi_stream->types) {
 		r_strbuf_free (sb);
 		return NULL;

@@ -18,6 +18,7 @@ fuzz/targets:
 r2r-tests: bins
 	$(MAKE) unit-tests
 	${RUNTEST}
+	$(MAKE) eval-plugin
 
 fuzz-tests: bins
 	r2r -LF bins/fuzzed @fuzz
@@ -27,6 +28,14 @@ scripts/r2k_mock.so: scripts/r2k_mock.c ../libr/io/p/io_r2k_linux.h
 
 r2k: scripts/r2k_mock.so
 	cd .. && LD_PRELOAD=$(CURDIR)/scripts/r2k_mock.so r2r -u -L -C test db/extras/io/r2k
+
+EXT_SO=$(shell r2 -H R2_LIBEXT)
+
+scripts/eval_plugin.$(EXT_SO): scripts/eval_plugin.c
+	$(CC) -shared -fPIC -o $@ $< `PKG_CONFIG_PATH=$(PREFIX)/lib/pkgconfig pkg-config --cflags --libs r_core`
+
+eval-plugin: scripts/eval_plugin.$(EXT_SO)
+	r2r -L db/extras/tools/eval_plugin
 
 http-sandbox:
 	python3 scripts/test-http-sandbox.py
@@ -61,7 +70,7 @@ vc4: bins
 clean:
 	$(MAKE) -C unit clean
 	rm -rf tmp
-	rm -f scripts/r2k_mock.so
+	rm -f scripts/r2k_mock.so scripts/eval_plugin.$(EXT_SO)
 	$(MAKE) -C indent clean
 
 indent-check:
@@ -93,4 +102,4 @@ unit unit-tests: bins
 	PATH="$(BINDIR):$(PATH)" \
 		$(MAKE) -C unit run
 
-.PHONY: all clean unit install uninstall r2r-tests r2k fuzz-tests keystone swf dwarf yara unit-tests indent-check
+.PHONY: all clean unit install uninstall r2r-tests r2k eval-plugin fuzz-tests keystone swf dwarf yara unit-tests indent-check

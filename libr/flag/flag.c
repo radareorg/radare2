@@ -374,6 +374,28 @@ static HtPP *flag_ht_name_new(void) {
 	return ht_pp_new_opt (&opt);
 }
 
+static RFlagItemMeta *flag_meta(RFlag *f, ut32 id) {
+	return (RFlagItemMeta *)ht_up_find (f->ht_meta, id, NULL);
+}
+
+static RFlagItemMeta *flag_meta_new(RFlag *f, ut32 id) {
+	RFlagItemMeta *fim = flag_meta (f, id);
+	if (!fim) {
+		fim = R_NEW0 (RFlagItemMeta);
+		ht_up_insert (f->ht_meta, id, fim);
+	}
+	return fim;
+}
+
+static void flag_uncolor(RFlag *f, RFlagItem *fi) {
+	R_VEC_FOREACH_I (&f->colored, i) {
+		if (*RVecFlagItemPtr_at (&f->colored, i) == fi) {
+			RVecFlagItemPtr_remove (&f->colored, i);
+			break;
+		}
+	}
+}
+
 static void ht_free_meta(HtUPKv *kv) {
 	if (kv) {
 		RFlagItemMeta *fim = (RFlagItemMeta *)kv->value;
@@ -429,6 +451,7 @@ R_API RFlag *r_flag_new(void) {
 	f->names->default_alignment = 1;
 	f->ht_name = flag_ht_name_new ();
 	f->ht_meta = ht_up_new (NULL, ht_free_meta, NULL);
+	RVecFlagItemPtr_init (&f->colored);
 	f->by_addr = r_skiplist_new_with_key (flag_skiplist_free, flag_skiplist_cmp, flag_skiplist_key);
 	new_spaces (f);
 	R_DIRTY_SET (f);
@@ -501,6 +524,7 @@ R_API void r_flag_free(RFlag *f) {
 		r_skiplist_free (f->by_addr);
 		ht_pp_free (f->ht_name);
 		ht_up_free (f->ht_meta);
+		RVecFlagItemPtr_fini (&f->colored);
 		sdb_free (f->tags);
 		r_spaces_fini (&f->spaces);
 		r_num_free (f->num);
@@ -539,7 +563,7 @@ static bool print_flag_json(RFlagItem *fi, void *user) {
 		pj_ks (u->pj, "realname", fi->realname);
 	}
 	pj_ki (u->pj, "size", fi->size);
-	RFlagItemMeta *fim = r_flag_get_meta (u->f, fi->id);
+	const RFlagItemMeta *fim = r_flag_get_meta (u->f, fi->id);
 	if (fim) {
 		if (fim->comment) {
 			pj_ks (u->pj, "comment", fim->comment);
@@ -1135,11 +1159,11 @@ R_API const char *r_flag_item_set_alias(RFlag *f, RFlagItem *fi, const char *ali
 	RFlagItemMeta *fim;
 	if (alias) {
 		if (*alias) {
-			fim = r_flag_get_meta2 (f, fi->id);
+			fim = flag_meta_new (f, fi->id);
 			free (fim->alias);
 			fim->alias = strdup (alias);
 		} else {
-			fim = r_flag_get_meta (f, fi->id);
+			fim = flag_meta (f, fi->id);
 			if (fim && fim->alias) {
 				R_FREE (fim->alias);
 				purgeifempty (f, fi, fim);
@@ -1147,7 +1171,7 @@ R_API const char *r_flag_item_set_alias(RFlag *f, RFlagItem *fi, const char *ali
 			return NULL;
 		}
 	} else {
-		fim = r_flag_get_meta (f, fi->id);
+		fim = flag_meta (f, fi->id);
 	}
 	// TODO: remove the meta if empty
 	return fim? fim->alias: NULL;
@@ -1158,18 +1182,18 @@ R_API const char *r_flag_item_set_comment(RFlag *f, RFlagItem *fi, const char *c
 	R_RETURN_VAL_IF_FAIL (f && fi, NULL);
 	if (comment) {
 		if (*comment) {
-			RFlagItemMeta *fim = r_flag_get_meta2 (f, fi->id);
+			RFlagItemMeta *fim = flag_meta_new (f, fi->id);
 			free (fim->comment);
 			fim->comment = strdup (comment);
 		} else {
-			RFlagItemMeta *fim = r_flag_get_meta (f, fi->id);
+			RFlagItemMeta *fim = flag_meta (f, fi->id);
 			if (fim) {
 				R_FREE (fim->comment);
 				purgeifempty (f, fi, fim);
 			}
 		}
 	} else {
-		RFlagItemMeta *fim = r_flag_get_meta (f, fi->id);
+		RFlagItemMeta *fim = flag_meta (f, fi->id);
 		return fim? fim->comment: NULL;
 	}
 	return NULL;
@@ -1221,19 +1245,25 @@ R_API const char *r_flag_item_set_color(RFlag *f, RFlagItem *fi, const char * R_
 	R_RETURN_VAL_IF_FAIL (f && fi, NULL);
 	RFlagItemMeta *fim;
 	if (color) {
-		fim = r_flag_get_meta2 (f, fi->id);
+		fim = flag_meta_new (f, fi->id);
 		if (fim) {
 			if (*color) {
+				if (!fim->color) {
+					RVecFlagItemPtr_push_back (&f->colored, &fi);
+				}
 				free (fim->color);
 				fim->color = strdup (color);
 				return fim->color;
 			}
-			R_FREE (fim->color);
+			if (fim->color) {
+				flag_uncolor (f, fi);
+				R_FREE (fim->color);
+			}
 			purgeifempty (f, fi, fim);
 			return NULL;
 		}
 	} else {
-		fim = r_flag_get_meta (f, fi->id);
+		fim = flag_meta (f, fi->id);
 		if (fim) {
 			return fim->color;
 		}
@@ -1250,28 +1280,15 @@ R_API bool r_flag_rename(RFlag *f, RFlagItem *item, const char *name) {
 
 R_API const char *r_flag_item_set_type(RFlag *f, RFlagItem *fi, const char * R_NULLABLE type) {
 	R_RETURN_VAL_IF_FAIL (fi && type, NULL);
-	RFlagItemMeta *fim = r_flag_get_meta2 (f, fi->id);
+	RFlagItemMeta *fim = flag_meta_new (f, fi->id);
 	free (fim->type);
 	fim->type = strdup (type);
 	return fim->type;
 }
 
-R_API RFlagItemMeta * R_NULLABLE r_flag_get_meta(RFlag *f, ut32 id) {
+R_API const RFlagItemMeta * R_NULLABLE r_flag_get_meta(RFlag *f, ut32 id) {
 	R_RETURN_VAL_IF_FAIL (f, NULL);
-	return (RFlagItemMeta *)ht_up_find (f->ht_meta, id, NULL);
-}
-
-R_API RFlagItemMeta *r_flag_get_meta2(RFlag *f, ut32 id) {
-	RFlagItemMeta *fim = r_flag_get_meta (f, id);
-	if (!fim) {
-		fim = R_NEW0 (RFlagItemMeta);
-		ht_up_insert (f->ht_meta, id, fim);
-	}
-	return fim;
-}
-
-R_API void r_flag_del_meta(RFlag *f, ut32 id) {
-	ht_up_delete (f->ht_meta, id);
+	return flag_meta (f, id);
 }
 
 /* unset the given flag item.
@@ -1280,7 +1297,8 @@ R_API void r_flag_del_meta(RFlag *f, ut32 id) {
  * NOTE: the item is freed. */
 R_API bool r_flag_unset(RFlag *f, RFlagItem *item) {
 	R_RETURN_VAL_IF_FAIL (f && item, false);
-	r_flag_del_meta (f, item->id);
+	flag_uncolor (f, item);
+	ht_up_delete (f->ht_meta, item->id);
 	remove_addrmap (f, item);
 	ht_pp_delete (f->ht_name, item->name);
 	R_DIRTY_SET (f);
@@ -1344,6 +1362,9 @@ R_API void r_flag_unset_all(RFlag *f) {
 	f->ht_name = flag_ht_name_new ();
 	r_arena_reset (f->names);
 	r_skiplist_purge (f->by_addr);
+	RVecFlagItemPtr_clear (&f->colored);
+	ht_up_free (f->ht_meta);
+	f->ht_meta = ht_up_new (NULL, ht_free_meta, NULL);
 	r_spaces_fini (&f->spaces);
 	new_spaces (f);
 	R_DIRTY_SET (f);
@@ -1466,6 +1487,29 @@ R_API void r_flag_foreach_prefix(RFlag *f, const char *pfx, int pfx_len, RFlagIt
 
 R_API void r_flag_foreach_range(RFlag *f, ut64 from, ut64 to, RFlagItemCb cb, void *user) {
 	FOREACH_BODY (fi->addr >= from && fi->addr < to);
+}
+
+// color of the innermost colored flag covering addr in the current flagspace
+R_API const char *r_flag_color_at(RFlag *f, ut64 addr) {
+	R_RETURN_VAL_IF_FAIL (f, NULL);
+	if (RVecFlagItemPtr_empty (&f->colored)) {
+		return NULL;
+	}
+	if (f->mask) {
+		addr &= f->mask;
+	}
+	const RSpace *space = r_flag_space_cur (f);
+	RFlagItem *best = NULL;
+	RFlagItem **it;
+	R_VEC_FOREACH (&f->colored, it) {
+		RFlagItem *fi = *it;
+		if ((!space || fi->space == space) && addr >= fi->addr && addr - fi->addr < fi->size
+				&& (!best || fi->size < best->size)) {
+			best = fi;
+		}
+	}
+	const RFlagItemMeta *fim = best? flag_meta (f, best->id): NULL;
+	return fim? fim->color: NULL;
 }
 
 R_API void r_flag_foreach_glob(RFlag *f, const char *glob, RFlagItemCb cb, void *user) {

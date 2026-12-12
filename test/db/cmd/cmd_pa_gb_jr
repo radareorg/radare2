@@ -1,0 +1,76 @@
+NAME=pa gb jr takes the byte the disassembler prints
+FILE=malloc://512
+ARGS=-a gb
+CMDS=<<EOF
+e log.level=1
+pa jr 255
+pa jr -128
+pa jr nz,0xfe
+pa jr c,-128
+pa jr Z, +4
+pa jr nC, (0x100 - 2)
+pa jr (1 - 129)
+EOF
+EXPECT=<<EOF
+18ff
+1880
+20fe
+3880
+2804
+30fe
+1880
+EOF
+RUN
+
+NAME=pa gb jr rejects offsets that do not fit a byte
+FILE=malloc://512
+ARGS=-a gb
+CMDS=<<EOF
+e log.level=1
+pa jr 0x1000
+pa jr 256
+pa jr -129
+pa jr nz,0x500
+pa jr z,-129
+pa jr nc,256
+pa jr (0xffffffffffffffff)
+pa jr nc, -(0xffffffffffffffff)
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'jr 0x1000' at line 1
+ERROR: Cannot assemble 'jr 256' at line 1
+ERROR: Cannot assemble 'jr -129' at line 1
+ERROR: Cannot assemble 'jr nz,0x500' at line 1
+ERROR: Cannot assemble 'jr z,-129' at line 1
+ERROR: Cannot assemble 'jr nc,256' at line 1
+ERROR: Cannot assemble 'jr (0xffffffffffffffff)' at line 1
+ERROR: Cannot assemble 'jr nc, -(0xffffffffffffffff)' at line 1
+EOF
+RUN
+
+NAME=pa gb jr rejects malformed offsets and conditions
+FILE=malloc://512
+ARGS=-a gb
+CMDS=<<EOF
+pa jr junk
+pa jr 0+
+pa jr nz,1junk
+pa jr z,1/0
+pa jr c,(0) 1
+pa jr brokenNZ,7
+pa jr old c,7
+pa jr nc,
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'jr junk' at line 1
+ERROR: Cannot assemble 'jr 0+' at line 1
+ERROR: Cannot assemble 'jr nz,1junk' at line 1
+ERROR: Cannot assemble 'jr z,1/0' at line 1
+ERROR: Cannot assemble 'jr c,(0) 1' at line 1
+ERROR: Cannot assemble 'jr brokenNZ,7' at line 1
+ERROR: Cannot assemble 'jr old c,7' at line 1
+ERROR: Cannot assemble 'jr nc,' at line 1
+EOF
+RUN
