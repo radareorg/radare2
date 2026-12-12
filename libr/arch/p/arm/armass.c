@@ -6215,6 +6215,41 @@ static int thumb_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 	return 0;
 }
 
+// the operand splitter hands every comma separated field over, so a field
+// after the last one an instruction can take must make the assembly fail
+static bool arm_has_extra_operands(const ArmOpcode *ao, int type, const char *name) {
+	int limit;
+	switch (type) {
+	case TYPE_ARI:
+		limit = 4;
+		break;
+	case TYPE_MOV:
+	case TYPE_MVN:
+	case TYPE_TST:
+		limit = 3;
+		break;
+	case TYPE_MUL:
+		limit = strcmp (name, "mul")? 4: 3;
+		break;
+	case TYPE_MEM:
+		if (r_str_startswith (name, "strex") || !ao->a[2]) {
+			limit = 3;
+			break;
+		}
+		{
+			const char *off = ao->a[2];
+			while (*off == '#' || *off == '$' || *off == '-') {
+				off++;
+			}
+			limit = (getreg (off) != -1)? 4: 3;
+		}
+		break;
+	default:
+		return false;
+	}
+	return limit < 16 && ao->a[limit] != NULL;
+}
+
 static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 	int cond, ret, reg, a, b, i;
 	int coproc, opc;
@@ -6947,6 +6982,9 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 				arm_assemble (ao, off, str); // rsbs reg0, reg1, #0
 				break;
 			}
+			}
+			if (arm_has_extra_operands (ao, ops[i].type, ops[i].name)) {
+				return 0;
 			}
 			return 1;
 		}

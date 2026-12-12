@@ -1016,6 +1016,9 @@ static ut32 reglsop(ArmOp *op, int k) {
 	if (op->operands[0].reg_type & ARM_REG32) {
 		k -= 0x40;
 	}
+	if (op->operands_count > ((op->operands[2].type & ARM_GPR)? 4: 3)) {
+		return data;
+	}
 	if (op->operands[2].type & ARM_GPR) {
 		k += 0x00682000;
 		data = k | encode2regs (op);
@@ -1073,6 +1076,7 @@ static ut32 lsop(ArmOp *op, int k, ut64 addr) {
 	}
 	if (k == 0x00000098 || ldr_literal) { // ldrsw, ldr (literal)
 		if (op->operands[0].type & ARM_GPR && op->operands[1].type & ARM_CONSTANT) {
+			check_cond (op_count == 2);
 			st64 offset = op->operands[1].immediate - addr;
 			check_cond (ldr_literal || op->operands[0].reg_type & ARM_REG64);
 			check_cond (!(offset & 0x3));
@@ -1104,6 +1108,7 @@ static ut32 lsop(ArmOp *op, int k, ut64 addr) {
 	}
 	char width = op->mnemonic[strlen (op->mnemonic) - 1];
 	if (op->operands[2].type & ARM_GPR) {
+		check_cond (op_count <= 4);
 		k |= 0x00482000;
 		if (op->operands[3].type == ARM_EXTEND) {
 			switch (op->operands[3].shift) {
@@ -1159,7 +1164,7 @@ static ut32 lsop(ArmOp *op, int k, ut64 addr) {
 		data = k | op->operands[2].reg << 8;
 		return data;
 	}
-	check_cond (op_count == 2 || op->operands[2].type == ARM_CONSTANT);
+	check_cond (op_count == 2 || (op_count == 3 && op->operands[2].type == ARM_CONSTANT));
 	check_cond (!op->writeback || op->operands[2].preindex);
 	int n = op_count == 2? 0: op->operands[2].immediate;
 	if (!op->writeback && (op_count == 2 || op->operands[2].preindex)) { // unsigned offset
