@@ -1,5 +1,6 @@
 /* radare - LGPL - Copyright 2009-2024 - pancake */
 
+#include <errno.h>
 #include <r_cons.h>
 
 #ifndef O_BINARY
