@@ -1,0 +1,22 @@
+--- a/src/sdb.c
++++ b/src/sdb.c
+@@ -1155,12 +1155,17 @@ SDB_API bool sdb_dump_dupnext(Sdb* s, char *key, char **value, int *_vlen) {
+ 	}
+ 	if (key) {
+ 		key[0] = 0;
+-		if (klen > SDB_MIN_KEY && klen < SDB_MAX_KEY) {
++		// klen counts the trailing nul, so the longest key fills the SDB_MAX_KEY buffer
++		if (klen > SDB_MIN_KEY && klen <= SDB_MAX_KEY) {
+ 			if (getbytes (s, key, klen) == -1) {
+ 				return 0;
+ 			}
+-			key[klen] = 0;
++			key[klen - 1] = 0;
++		} else {
++			s->pos += klen;
+ 		}
++	} else {
++		s->pos += klen;
+ 	}
+ 	if (value) {
+ 		*value = 0;

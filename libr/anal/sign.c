@@ -377,11 +377,28 @@ out:
 }
 #undef DBL_VAL_FAIL
 
+// sdb keys hold up to SDB_KSZ - 1 chars
+#define ZIGN_KEY_MAXLEN (SDB_KSZ - 1)
+#define ZIGN_NAME_HASHLEN 9 // ".%08x"
+
+// a name too long for the key (C++ symbols) is shortened keeping it unique with a hash, NULL if it fits
+static char *fit_name(const char *sp, const char *name) {
+	const size_t fixed = strlen ("zign||") + strlen (sp);
+	if (fixed + strlen (name) <= ZIGN_KEY_MAXLEN || fixed + ZIGN_NAME_HASHLEN >= ZIGN_KEY_MAXLEN) {
+		return NULL;
+	}
+	const int keep = (int)(ZIGN_KEY_MAXLEN - fixed - ZIGN_NAME_HASHLEN);
+	return r_str_newf ("%.*s.%08x", keep, name, r_str_hash (name));
+}
+
 static inline char *str_serialize_key(const char *sp, const char *name) {
 	if (!sp || !name) {
 		return NULL;
 	}
-	return r_str_newf ("zign|%s|%s", sp, name);
+	char *fitted = fit_name (sp, name);
+	char *key = r_str_newf ("zign|%s|%s", sp, fitted? fitted: name);
+	free (fitted);
+	return key;
 }
 
 static inline char *space_serialize_key(const RSpace *space, const char *name) {
@@ -646,16 +663,38 @@ static RSignItem *sign_get_sdb_item(RAnal *a, const char *key) {
 	return NULL;
 }
 
+// the full name stays in the realname field
+static void item_fit_name(RSignItem *it) {
+	char *name = fit_name (it->space? it->space->name: "*", it->name);
+	if (!name) {
+		return;
+	}
+	if (!it->realname) {
+		it->realname = it->name;
+	} else {
+		free (it->name);
+	}
+	it->name = name;
+}
+
+// long names are shortened depending on the zignspace, so compare the full ones
+static bool same_name(RSignItem *a, RSignItem *b) {
+	return !strcmp (a->name, b->name) || (a->realname && b->realname && !strcmp (a->realname, b->realname));
+}
+
 static bool r_sign_set_item(Sdb *sdb, RSignItem *it, char *key_optional) {
 	bool retval = false;
 	char *key = NULL, *mykey = key_optional;
 	if (!mykey) {
+		item_fit_name (it);
 		key = mykey = item_serialize_key (it);
 	}
 	char *value = serialize_value (it);
 	if (mykey && value) {
-		sdb_set (sdb, mykey, value, 0);
-		retval = true;
+		retval = sdb_set (sdb, mykey, value, 0);
+		if (!retval) {
+			R_LOG_WARN ("Cannot store signature %s", it->name);
+		}
 	}
 	free (key);
 	free (value);
@@ -702,6 +741,7 @@ static bool validate_item(RSignItem *it) {
 R_API bool r_sign_add_item(RAnal *a, RSignItem *it) {
 	R_RETURN_VAL_IF_FAIL (a && it, false);
 	r_name_filter (it->name, -1);
+	item_fit_name (it);
 	if (!validate_item (it)) {
 		return false;
 	}
@@ -1022,8 +1062,9 @@ R_API int r_sign_all_functions(RAnal *a, bool merge) {
 			if (prev_name) {
 				it->next = prev_name;
 			}
-			prev_name = strdup (it->name);
 			r_sign_add_item (a, it);
+			// after r_sign_add_item, which may shorten the name
+			prev_name = strdup (it->name);
 			r_sign_item_free (it);
 			count++;
 		} else {
@@ -1581,7 +1622,7 @@ R_API char *r_sign_diff_by_name(RAnal *a, RSignOptions *options, const char *oth
 			continue;
 		}
 		r_list_foreach (lb, itr2, si2) {
-			if (strcmp (si->name, si2->name)) {
+			if (!same_name (si, si2)) {
 				continue;
 			}
 			// TODO: add config variable for threshold
@@ -2067,6 +2108,37 @@ R_API const char *r_sign_type_to_name(int type) {
 		R_WARN_IF_REACHED ();
 		return "UnknownType";
 	}
+}
+
+typedef struct {
+	const char *oprefix;
+	size_t oprefix_len;
+	size_t nprefix_len;
+	bool fits;
+} RenameFit;
+
+static bool rename_fit_cb(void *user, const char *k, const char *v) {
+	RenameFit *rf = user;
+	if (r_str_startswith (k, rf->oprefix) && strlen (k) - rf->oprefix_len + rf->nprefix_len > ZIGN_KEY_MAXLEN) {
+		rf->fits = false;
+		return false;
+	}
+	return true;
+}
+
+// checked before moving any zignature, a key over the limit would not load back
+R_IPI bool r_sign_space_rename_fits(RAnal *a, const char *oname, const char *nname) {
+	char *oprefix = str_serialize_key (oname, "");
+	if (!oprefix) {
+		return false;
+	}
+	RenameFit rf = { oprefix, strlen (oprefix), strlen ("zign||") + strlen (nname), true };
+	sdb_foreach (a->sdb_zigns, rename_fit_cb, &rf);
+	if (!rf.fits) {
+		R_LOG_ERROR ("Cannot rename zignspace %s to %s: a zignature name would not fit in a key", oname, nname);
+	}
+	free (oprefix);
+	return rf.fits;
 }
 
 // Include SHA256 implementation for standalone use

@@ -214,6 +214,10 @@ R_API bool r_spaces_rename(RSpaces *sp, const char *oname, const char *nname) {
 		.data.rename.space = s
 	};
 	r_event_send (sp->event, R_SPACE_EVENT_RENAME, &ev);
+	// a listener refused the rename
+	if (ev.res) {
+		return false;
+	}
 
 	r_crbtree_take (sp->spaces, s->name, name_space_cmp, NULL);
 	free (s->name);

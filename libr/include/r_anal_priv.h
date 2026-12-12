@@ -150,6 +150,7 @@ R_IPI void r_anal_function_scan_switch_case(RAnal *anal, RAnalFunction *fcn, ut6
 R_IPI void r_anal_function_vars_fini(RAnalFunction *fcn);
 R_IPI void r_meta_update_var_name(RAnal *anal, const RAnalVar *var, const char * R_NULLABLE new_name);
 R_IPI void r_anal_function_unregister(void *data);
+R_IPI bool r_sign_space_rename_fits(RAnal *a, const char *oname, const char *nname);
 typedef struct r_anal_switch_cursor_t RAnalSwitchCursor;
 /* Apply cases until one needs scanning: true with `*target` set. False once the
  * table is finished, after which only r_anal_switch_cursor_finish may follow. */
