@@ -1062,6 +1062,18 @@ R_API void r_print_printf(const RPrint *p, const char *fmt, ...) {
 	va_end (ap);
 }
 
+// flag and byte colors first, so a word is colored like the byte at its address
+static const char *print_word_color(RPrint *p, ut64 at, ut64 value) {
+	const char *color = p->colorfor (p->user, at, value, false);
+	if (color) {
+		return color;
+	}
+	if (!p->iob.addr_is_mapped (p->iob.io, at)) {
+		return p->consb.cons->context->pal.ai_unmap;
+	}
+	return p->colorfor (p->user, at, value, true);
+}
+
 // THREAD-SAFETY: r_print_hexdump reads p->flags, p->consb.cons->context->pal,
 // and various callbacks (colorfor, offname, offsize, iob) without locking.
 // Concurrent mutation of RPrint or its callbacks during hexdump is unsafe.
@@ -1464,11 +1476,7 @@ R_API void r_print_hexdump(RPrint *p, ut64 addr, const ut8 *buf, int len, int ba
 					r_print_cursor (p, j, sz_n, 1);
 					// stub for colors
 					if (p && p->colorfor) {
-						if (!p->iob.addr_is_mapped (p->iob.io, addr + j)) {
-							a = p->consb.cons->context->pal.ai_unmap;
-						} else {
-							a = p->colorfor (p->user, addr, n, true);
-						}
+						a = print_word_color (p, addr + j, n);
 						if (a && *a) {
 							b = Color_RESET;
 						} else {
