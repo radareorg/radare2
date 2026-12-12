@@ -33,6 +33,8 @@ a "i32.const -2147483649" -
 a "i32.const 4294967296" -
 a "i32.const 0xffffffffffffffff" -
 ad "i64.const -129" 42ff7e
+ad "i64.const 81985529216486895" 42ef9bafcdf8acd19101
+ad "i64.const -1" 427f
 a "i64.const 18446744073709551615" 427f
 a "i64.const 0xffffffffffffffff" 427f
 a "i64.const -9223372036854775808" 428080808080808080807f
@@ -46,6 +48,29 @@ ad "call_indirect 1 0" 110100
 ad "get_local 300" 20ac02
 ad "f32.const 1.500000" 430000c03f
 ad "ref.null funcref" d070
+ad "ref.null externref" d06f
+ad "ref.null anyref" d06e
+ad "ref.null eqref" d06d
+ad "ref.null i31ref" d06c
+ad "ref.null structref" d06b
+ad "ref.null arrayref" d06a
+ad "ref.null noneref" d071
+ad "ref.null nofuncref" d073
+ad "ref.null noexternref" d072
+ad "ref.null exnref" d069
+ad "ref.null noexnref" d074
+ad "ref.null 0" d000
+ad "ref.null 10" d00a
+ad "ref.null 200" d0c801
+ad "ref.null 100000" d0a08d06
+ad "ref.null 4294967295" d0ffffffff0f
+ad "block (type 4294967295)" 02ffffffff0f
+d "ref.null ?" d064
+ad "block (type 0)" 0200
+ad "loop (type 3)" 0303
+ad "if (type 200)" 04c801
+ad "try (type 5)" 0605
+d "block (result ?)" 02ff7f
 d "v128.load o:4 a:2^1" fd000401
 d "i16x8.load8x8_s o:4 a:2^1" fd010401
 d "i16x8.load8x8_u o:4 a:2^1" fd020401
@@ -163,3 +188,10 @@ d "brtable 0 0" 0e0000
 ad "i64.eq" 51
 ad "i64.ne" 52
 ad "f32.copysign" 98
+ad "block (result (ref null 3))" 026303
+ad "block (result (ref 3))" 026403
+ad "block (result (ref null funcref))" 026370
+ad "loop (result (ref null 3))" 036303
+ad "if (result (ref 3))" 046403
+d "block (result (ref null 0))" 026300
+d "select (2 typed)" 1c02637f7f
