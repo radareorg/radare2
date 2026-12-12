@@ -1,6 +1,5 @@
 NAME=iH
 FILE=bins/mdt/bin-mdt/load-test.mdt
-BROKEN=1
 CMDS=<<EOF
 iH
 EOF
@@ -79,6 +78,26 @@ EXPECT=<<EOF
 0x00000032  ShStrndx    1
  --- ELF HEADER END --- 
 
+EOF
+RUN
+
+# MDT is opt-in. The b01 fixture contains a complete zeroed MBN header.
+NAME=MDT decodes the complete MBN signature header
+FILE=bins/mdt/bin-mdt/load-test.mdt
+CMDS=<<EOF
+iH~image_id:,version:,paddr:,vaddr:,psize:,code_pa:,sign_va:,sign_sz:,cert_va:,cert_sz:
+EOF
+EXPECT=<<EOF
+0x00 image_id:   kMbnImageNone (0x0)
+0x04 version:    0x0
+0x08 paddr:      0x0
+0x0c vaddr:      0x0
+0x10 psize:      0x0
+0x14 code_pa:    0x0
+0x18 sign_va:    0x0
+0x1c sign_sz:    0x0
+0x20 cert_va:    0x0
+0x24 cert_sz:    0x0
 EOF
 RUN
 

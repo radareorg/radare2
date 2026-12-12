@@ -266,6 +266,7 @@ if get_option('plugins') == ''
     'mach0',
     'mach064',
     'mbn',
+    'mdt',
     'mdmp',
     'mclf',
     'menuet',
