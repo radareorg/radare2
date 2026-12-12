@@ -185,3 +185,85 @@ addiu a0, zero, -1
 0
 EOF
 RUN
+
+NAME=noreturn propagates from a call through an import's GOT slot
+FILE=bins/elf/true
+CMDS=<<EOF
+aaa
+afi @ 0x2210~^noreturn
+afb @ 0x2050~^0x00002103
+EOF
+EXPECT=<<EOF
+noreturn: true
+0x00002103 0x0000210a 00:0000 7
+EOF
+RUN
+
+NAME=noreturn propagates through an import's GOT slot after a rebase
+FILE=bins/elf/true
+ARGS=-B 0x400000
+CMDS=<<EOF
+aaa
+afi @ 0x402210~^noreturn
+afb @ 0x402050~^0x00402103
+EOF
+EXPECT=<<EOF
+noreturn: true
+0x00402103 0x0040210a 00:0000 7
+EOF
+RUN
+
+NAME=anal.noret=false keeps the fallthrough after aaa
+FILE=bins/elf/true
+CMDS=<<EOF
+e anal.noret=false
+aaa
+afi @ 0x2210~^noreturn
+afb @ 0x2050~^0x00002103
+EOF
+EXPECT=<<EOF
+noreturn: false
+0x00002103 0x00002110 00:0000 13 j 0x00002110
+EOF
+RUN
+
+NAME=an indexed call does not end the block at a noreturn slot
+FILE=malloc://0x2000
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e asm.os=linux
+f reloc.exit @ 0x1000
+wx ff14c500100000b801000000c3
+wx ff15da0f0000b801000000c3 @ 0x20
+af @ 0
+af @ 0x20
+afb @ 0
+afb @ 0x20
+EOF
+EXPECT=<<EOF
+0x00000000 0x0000000d 00:0000 13
+0x00000020 0x00000026 00:0000 6
+EOF
+RUN
+
+NAME=aanr does not cut an indexed call into a noreturn slot
+FILE=malloc://0x2000
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx ebfe @ 0x1000
+af+ 0x1000 die
+afb+ 0x1000 0x1000 2
+afia+noreturn @ 0x1000
+wx ff14c500100000b801000000c3
+wx ff15da0f0000b801000000c3 @ 0x20
+af @ 0
+af @ 0x20
+aanr
+afb @ 0
+afb @ 0x20
+EOF
+EXPECT=<<EOF
+0x00000000 0x0000000d 00:0000 13
+0x00000020 0x00000026 00:0000 6
+EOF
+RUN

@@ -6591,6 +6591,20 @@ R_API void r_core_anal_propagate_noreturn(RCore *core, ut64 addr) {
 			r_list_append (todo, n);
 		}
 	}
+	// a call through an import's slot (call [reloc.exit]) has no function to carry the attribute
+	RVecRBinReloc *relocs = r_bin_get_relocs (core->bin);
+	if (relocs) {
+		RBinReloc *reloc;
+		R_VEC_FOREACH (relocs, reloc) {
+			if (!reloc->import && !reloc->symbol) {
+				continue;
+			}
+			const ut64 slot = r_core_bin_reloc_vaddr (core, reloc);
+			if (r_anal_xrefs_has_xrefs_at (core->anal, slot) && r_anal_noreturn_at (core->anal, slot)) {
+				r_list_append (todo, ut64_new (slot));
+			}
+		}
+	}
 
 	while (!r_list_empty (todo)) {
 		ut64 *paddr = (ut64*)r_list_pop (todo);
@@ -6609,6 +6623,12 @@ R_API void r_core_anal_propagate_noreturn(RCore *core, ut64 addr) {
 				RAnalOp *xrefop = r_core_op_anal (core, xref->addr, R_ARCH_OP_MASK_ALL);
 				if (!xrefop) {
 					R_LOG_ERROR ("Cannot analyze opcode at 0x%08" PFMT64x, xref->addr);
+					continue;
+				}
+				// a register-selected call (call [table + rax*8]) need not load this slot
+				const ut32 optype = xrefop->type & R_ANAL_OP_TYPE_MASK & ~R_ANAL_OP_TYPE_COND;
+				if (optype == R_ANAL_OP_TYPE_UCALL && r_anal_op_call_slot (core->anal, xrefop) != noret_addr) {
+					r_anal_op_free (xrefop);
 					continue;
 				}
 				ut64 call_addr = xref->addr;

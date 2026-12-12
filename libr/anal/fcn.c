@@ -2288,8 +2288,9 @@ noskip:
 			// XXX: this is TYPE_MCALL or indirect-call
 			(void) r_anal_xrefs_setf (anal, fcn, op->addr, op->ptr, R_ANAL_REF_TYPE_CALL);
 
-			if (propagate_noreturn && r_anal_noreturn_at (anal, op->ptr)) {
-				RAnalFunction *f = r_anal_get_function_at (anal, op->ptr);
+			const ut64 slot = r_anal_op_call_slot (anal, op);
+			if (propagate_noreturn && slot != UT64_MAX && r_anal_noreturn_at (anal, slot)) {
+				RAnalFunction *f = r_anal_get_function_at (anal, slot);
 				if (f) {
 					f->attrs |= R_ANAL_FCN_ATTR_NORETURN;
 				}

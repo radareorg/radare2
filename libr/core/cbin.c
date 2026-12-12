@@ -2176,6 +2176,12 @@ static ut64 symbol_addr(RBin *bin, RBinSymbol *symbol, int va) {
 	return compute_addr (bin, symbol->paddr, symbol->vaddr, va);
 }
 
+// relocations always flag at their mapped address, which follows a rebase (-B)
+R_API ut64 r_core_bin_reloc_vaddr(RCore *core, RBinReloc *reloc) {
+	R_RETURN_VAL_IF_FAIL (core && reloc, UT64_MAX);
+	return rva (core->bin, reloc->paddr, reloc->vaddr, VA_TRUE);
+}
+
 static bool bin_relocs(RCore *core, PJ *pj, int mode, int va) {
 	bool bin_demangle = r_config_get_b (core->config, "bin.demangle");
 	bool keep_lib = r_config_get_i (core->config, "bin.demangle.pfxlib");
@@ -2246,7 +2252,7 @@ static bool bin_relocs(RCore *core, PJ *pj, int mode, int va) {
 	RelocInfo ri = { 0 };
 	ri_init (core, &ri);
 	R_VEC_FOREACH (relocs, reloc) {
-		ut64 addr = rva (core->bin, reloc->paddr, reloc->vaddr, va);
+		ut64 addr = r_core_bin_reloc_vaddr (core, reloc);
 		if (IS_MODE_SET (mode) && (is_section_reloc (reloc) || is_file_reloc (reloc))) {
 			/*
 			 * Skip section reloc because they will have their own flag.
