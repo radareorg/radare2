@@ -580,6 +580,17 @@ static bool wasm_put_type_index(ut8 *buf, int *len, int buf_len, st64 v) {
 	return v >= 0 && (ut64)v <= UT32_MAX && wasm_put_sleb (buf, len, buf_len, v);
 }
 
+// reads a type index operand, rejecting the sign before the conversion so a
+// value such as -18446744073709551615 cannot wrap around to 1
+static bool wasm_next_type_index(const char **p, ut8 *buf, int *len, int buf_len) {
+	const char *s = r_str_trim_head_ro (*p);
+	st64 v = 0;
+	if (*s == '-' || !wasm_next_num (p, &v)) {
+		return false;
+	}
+	return wasm_put_type_index (buf, len, buf_len, v);
+}
+
 static bool wasm_next_blocktype(const char **p, ut8 *buf, int *len, int buf_len) {
 	const char *names[] = { "i32", "i64", "f32", "f64", "v128", NULL };
 	const ut8 types[] = {
@@ -774,7 +785,7 @@ static int wasm_asm_imm(int id, const char *args, ut8 *buf, int len, int buf_len
 				}
 			}
 			if (!wasm_heaptypes[i].name) {
-				if (!wasm_next_num (&p, &v) || !wasm_put_type_index (buf, &len, buf_len, v)) {
+				if (!wasm_next_type_index (&p, buf, &len, buf_len)) {
 					return -1;
 				}
 			}
@@ -1271,7 +1282,7 @@ R_IPI int wasm_dis(WasmOp *op, const ut8 *buf, int buf_len, bool txt) {
 		case WASM_OP_I64CONST:
 			{
 				st64 val = 0;
-				size_t n = wasm_read_s33 (buf + 1, buf + buf_len, &val);
+				size_t n = read_i64_leb128 (buf + 1, buf + buf_len, &val);
 				if (!(n > 0 && n < buf_len)) {
 					goto err;
 				}

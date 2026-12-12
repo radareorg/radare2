@@ -779,6 +779,7 @@ pa block (result x)
 pa i32.const 0x100000000
 pa ref.null 4294967296
 pa ref.null -1
+pa ref.null -18446744073709551615
 pa block (type 4294967296)
 pa brtable 2 0 1
 pa i32.load 2
@@ -792,6 +793,7 @@ ERROR: Cannot assemble 'block (result x)' at line 1
 ERROR: Cannot assemble 'i32.const 0x100000000' at line 1
 ERROR: Cannot assemble 'ref.null 4294967296' at line 1
 ERROR: Cannot assemble 'ref.null -1' at line 1
+ERROR: Cannot assemble 'ref.null -18446744073709551615' at line 1
 ERROR: Cannot assemble 'block (type 4294967296)' at line 1
 ERROR: Cannot assemble 'brtable 2 0 1' at line 1
 ERROR: Cannot assemble 'i32.load 2' at line 1

@@ -25,6 +25,9 @@ ad "i32.const -1" 417f
 a "i32.const 0xffffffff" 417f
 ad "i32.const 64" 41c000
 ad "i64.const -129" 42ff7e
+ad "i64.const 81985529216486895" 42ef9bafcdf8acd19101
+ad "i64.const -1" 427f
+ad "i64.const 9223372036854775807" 42ffffffffffffffffff00
 a "brtable 2 0 1 2" 0e02000102
 ad "i64.load 3 256" 29038002
 ad "call_indirect 1 0" 110100
