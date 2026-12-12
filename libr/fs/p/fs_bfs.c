@@ -16,6 +16,12 @@
 #define BFS_BLOCK_SIZE 1024
 #define BFS_BYTEORDER_NATIVE 0x42494745
 #define BFS_CLEAN 0x434C454E
+// A B+tree level needs at least two children per internal node, and the walk
+// reads every node from the directory stream, so a tree this deep would need
+// 2^31 nodes (2 TiB of 1 KiB nodes) before the stream even holds it. Real
+// trees stay within a handful of levels.
+#define BFS_MAX_TREE_DEPTH 32
+R_VEC_TYPE (RVecBfsInodeNum, ut64);
 
 #define B_OS_NAME_LENGTH 32
 #define BFS_SYMLINK_LEN 144
@@ -310,7 +316,7 @@ static bool bfs_free_inode_cb(void *user, const ut64 key, const void *value) {
 	return true;
 }
 
-static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_inode_num);
+static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_inode_num, RVecBfsInodeNum *pending);
 
 typedef struct {
 	RList *list;
@@ -482,7 +488,17 @@ static bool fs_bfs_mount(RFSRoot *root) {
 		root_cache->name = NULL;
 		root_cache->inode = root_inode;
 		ht_up_insert (ctx->inodes, root_block, root_cache);
-		if (!bfs_walk_directory (ctx, root_inode, root_block)) {
+		RVecBfsInodeNum pending;
+		RVecBfsInodeNum_init (&pending);
+		bool ok = bfs_walk_directory (ctx, root_inode, root_block, &pending);
+		while (ok && !RVecBfsInodeNum_empty (&pending)) {
+			ut64 num = *RVecBfsInodeNum_last (&pending);
+			RVecBfsInodeNum_pop_back (&pending);
+			BeosInodeCache *dir = bfs_get_inode (ctx, num);
+			ok = dir && dir->inode && bfs_walk_directory (ctx, dir->inode, num, &pending);
+		}
+		RVecBfsInodeNum_fini (&pending);
+		if (!ok) {
 			R_LOG_ERROR ("Failed to walk root directory B+tree");
 			goto fail;
 		}
@@ -519,7 +535,7 @@ static void fs_bfs_umount(RFSRoot *root) {
 	root->ptr = NULL;
 }
 
-static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_inode_num) {
+static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_inode_num, RVecBfsInodeNum *pending) {
 	R_RETURN_VAL_IF_FAIL (ctx && dir_inode, false);
 
 	BeosTreeSuper super;
@@ -541,6 +557,11 @@ static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_in
 	if (!level) {
 		level = 1;
 	}
+	// max_depth comes from disk, a real B+tree is only a few levels deep
+	if (level > BFS_MAX_TREE_DEPTH) {
+		R_LOG_DEBUG ("bfs: b+tree depth %u is too large", level);
+		return false;
+	}
 	ut64 node_off = bfs_read64 (ctx, (ut8 *)&super.root_node_ptr);
 	if (node_off == UT64_MAX) {
 		return true;
@@ -548,6 +569,11 @@ static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_in
 
 	ut8 *node_buf = calloc (1, node_size);
 	if (!node_buf) {
+		return false;
+	}
+	HtUU *visited = ht_uu_new0 ();
+	if (!visited) {
+		free (node_buf);
 		return false;
 	}
 
@@ -562,42 +588,41 @@ static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_in
 			size_t key_section;
 			size_t align_pad;
 
+			// a node reached twice means the tree loops back on itself
+			bool seen = false;
+			ht_uu_find (visited, node_off, &seen);
+			if (seen || !ht_uu_insert (visited, node_off, 1)) {
+				goto fail;
+			}
 			if (!bfs_read_stream (ctx, dir_inode, node_off, node_buf, node_size)) {
-				free (node_buf);
-				return false;
+				goto fail;
 			}
 			node_head = (BeosTreeNodeHead *)node_buf;
 			key_count = bfs_read16 (ctx, (ut8 *)&node_head->all_key_count);
 			key_length = bfs_read16 (ctx, (ut8 *)&node_head->all_key_length);
-			if (!key_count) {
-				free (node_buf);
-				return false;
-			}
 			key_section = sizeof (BeosTreeNodeHead) + key_length;
 			if (key_section > node_size) {
-				free (node_buf);
-				return false;
+				goto fail;
 			}
 			align_pad = (BTREE_ALIGN - (key_section % BTREE_ALIGN)) % BTREE_ALIGN;
 			// Bounds check: ensure key_offsets and values fit in node_buf
 			size_t required_size = sizeof (BeosTreeNodeHead) + key_length + align_pad + key_count * sizeof (ut16) + key_count * sizeof (ut64);
 			if (required_size > node_size) {
-				free (node_buf);
-				return false;
+				goto fail;
 			}
 			key_offsets = (ut16 *) (node_buf + sizeof (BeosTreeNodeHead) + key_length + align_pad);
 			values = (ut64 *) ((ut8 *)key_offsets + key_count * sizeof (ut16));
-			node_off = bfs_read64 (ctx, (ut8 *)&values[0]);
+			if (key_count) {
+				node_off = bfs_read64 (ctx, (ut8 *)&values[0]);
+			} else {
+				// an internal node without keys only has the overflow child
+				node_off = bfs_read64 (ctx, (ut8 *)&node_head->overflow);
+			}
 		}
 	}
 
 	ut64 stream_size = bfs_read64 (ctx, (ut8 *)&dir_inode->data.datastream.size);
 	ut64 remaining = R_MIN (stream_size / node_size, 1ULL << 20);
-	HtUU *visited = ht_uu_new0 ();
-	if (!visited) {
-		free (node_buf);
-		return false;
-	}
 	while (1) {
 		ut16 prev_end = 0;
 		ut16 i;
@@ -684,9 +709,8 @@ static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_in
 			mode = bfs_read32 (ctx, (ut8 *)&cache->inode->mode);
 			if (bfs_is_directory (mode) && !cache->parsed) {
 				cache->parsed = true;
-				if (!bfs_walk_directory (ctx, cache->inode, cache->inode_num)) {
-					goto fail;
-				}
+				// queued, not recursed into, so nesting cannot exhaust the C stack
+				RVecBfsInodeNum_push_back (pending, &cache->inode_num);
 			}
 		}
 		node_off = bfs_read64 (ctx, (ut8 *)&node_head->right);

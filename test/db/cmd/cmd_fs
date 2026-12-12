@@ -1223,6 +1223,155 @@ ERROR: Failed to walk root directory B+tree
 EOF
 RUN
 
+NAME=BFS b+tree of 32 levels is read
+FILE=bins/fs/haiku.bfs
+ARGS=-n
+CMDS=<<EOF
+e io.cache=true
+# node size 0x20, a chain of 31 distinct keyless internal nodes ending in an empty leaf
+wv4 0x20 @ 0x101804
+wv4 32 @ 0x101808
+wv8 0x40 @ 0x101810
+wv8 0x60 @ 0x101850
+wv8 0x80 @ 0x101870
+wv8 0xa0 @ 0x101890
+wv8 0xc0 @ 0x1018b0
+wv8 0xe0 @ 0x1018d0
+wv8 0x100 @ 0x1018f0
+wv8 0x120 @ 0x101910
+wv8 0x140 @ 0x101930
+wv8 0x160 @ 0x101950
+wv8 0x180 @ 0x101970
+wv8 0x1a0 @ 0x101990
+wv8 0x1c0 @ 0x1019b0
+wv8 0x1e0 @ 0x1019d0
+wv8 0x200 @ 0x1019f0
+wv8 0x220 @ 0x101a10
+wv8 0x240 @ 0x101a30
+wv8 0x260 @ 0x101a50
+wv8 0x280 @ 0x101a70
+wv8 0x2a0 @ 0x101a90
+wv8 0x2c0 @ 0x101ab0
+wv8 0x2e0 @ 0x101ad0
+wv8 0x300 @ 0x101af0
+wv8 0x320 @ 0x101b10
+wv8 0x340 @ 0x101b30
+wv8 0x360 @ 0x101b50
+wv8 0x380 @ 0x101b70
+wv8 0x3a0 @ 0x101b90
+wv8 0x3c0 @ 0x101bb0
+wv8 0x3e0 @ 0x101bd0
+wv8 0x600 @ 0x101bf0
+wv8 0x620 @ 0x101e10
+wv8 -1 @ 0x101e28
+m /mnt bfs 0
+md /mnt
+?e done
+EOF
+EXPECT=<<EOF
+done
+EOF
+RUN
+
+NAME=BFS b+tree depth is capped at 32 levels
+FILE=bins/fs/haiku.bfs
+ARGS=-n
+CMDS=<<EOF
+e io.cache=true
+# node size 0x20, a chain of 32 distinct keyless internal nodes ending in an empty leaf
+wv4 0x20 @ 0x101804
+wv4 33 @ 0x101808
+wv8 0x40 @ 0x101810
+wv8 0x60 @ 0x101850
+wv8 0x80 @ 0x101870
+wv8 0xa0 @ 0x101890
+wv8 0xc0 @ 0x1018b0
+wv8 0xe0 @ 0x1018d0
+wv8 0x100 @ 0x1018f0
+wv8 0x120 @ 0x101910
+wv8 0x140 @ 0x101930
+wv8 0x160 @ 0x101950
+wv8 0x180 @ 0x101970
+wv8 0x1a0 @ 0x101990
+wv8 0x1c0 @ 0x1019b0
+wv8 0x1e0 @ 0x1019d0
+wv8 0x200 @ 0x1019f0
+wv8 0x220 @ 0x101a10
+wv8 0x240 @ 0x101a30
+wv8 0x260 @ 0x101a50
+wv8 0x280 @ 0x101a70
+wv8 0x2a0 @ 0x101a90
+wv8 0x2c0 @ 0x101ab0
+wv8 0x2e0 @ 0x101ad0
+wv8 0x300 @ 0x101af0
+wv8 0x320 @ 0x101b10
+wv8 0x340 @ 0x101b30
+wv8 0x360 @ 0x101b50
+wv8 0x380 @ 0x101b70
+wv8 0x3a0 @ 0x101b90
+wv8 0x3c0 @ 0x101bb0
+wv8 0x3e0 @ 0x101bd0
+wv8 0x600 @ 0x101bf0
+wv8 0x620 @ 0x101e10
+wv8 0x640 @ 0x101e30
+wv8 -1 @ 0x101e48
+m /mnt bfs 0
+md /mnt
+?e done
+EOF
+EXPECT=<<EOF
+done
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Failed to walk root directory B+tree
+ERROR: Invalid path
+EOF
+RUN
+
+NAME=BFS b+tree that loops back on itself is rejected
+FILE=bins/fs/haiku.bfs
+ARGS=-n
+CMDS=<<EOF
+e io.cache=true
+# a root node with no keys whose overflow child is the node itself
+wv4 0x200 @ 0x101804
+wv4 2 @ 0x101808
+wv8 0x200 @ 0x101810
+wv8 0x200 @ 0x101a10
+m /mnt bfs 0
+md /mnt
+?e done
+EOF
+EXPECT=<<EOF
+done
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Failed to walk root directory B+tree
+ERROR: Invalid path
+EOF
+RUN
+
+NAME=BFS internal node without keys follows its overflow child
+FILE=bins/fs/haiku.bfs
+ARGS=-n
+CMDS=<<EOF
+e io.cache=true
+# a root node with no keys whose overflow child is the leaf with the entries
+wv4 0x200 @ 0x101804
+wv4 2 @ 0x101808
+wv8 0x200 @ 0x101810
+wv8 0x400 @ 0x101a10
+m /mnt bfs 0
+md /mnt
+?e done
+EOF
+EXPECT=<<EOF
+d trash
+d radare2_test
+done
+EOF
+RUN
+
 NAME=haikufs
 FILE=bins/fs/haiku.bfs
 ARGS=-n
