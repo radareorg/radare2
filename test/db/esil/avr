@@ -370,3 +370,75 @@ EXPECT=<<EOF
 0x00000000
 EOF
 RUN
+
+NAME=AVR: word arithmetic flags and BREAK decode
+FILE=hex://98961196019701979895
+ARGS=-a avr -b 8
+CMDS=<<EOF
+aei
+aeim
+ar r27_r26=0xffd8; aes; ar r27_r26; ar sreg
+ar r27_r26=0x7fff; aes; ar r27_r26; ar sreg
+ar r25_r24=0; aes; ar r25_r24; ar sreg
+ar r25_r24=0x8000; aes; ar r25_r24; ar sreg
+ao 1 @ 8~^type
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000003
+0x00008000
+0x0000000c
+0x0000ffff
+0x00000015
+0x00007fff
+0x00000018
+type: trap
+EOF
+RUN
+
+NAME=AVR: fractional multiply results and flags
+FILE=hex://6e03810389036e03019c01020103
+ARGS=-a avr -b 8
+CMDS=<<EOF
+aei
+aeim
+ar r22=0xc0; aes; ar r1_r0; ar sreg
+ar r16=0xfe; ar r17=0xfd; aes; ar r1_r0; ar sreg
+aes; ar r1_r0; ar sreg
+ar r22=0; aes; ar r1_r0; ar sreg
+ao 3 @ 8~^type
+EOF
+EXPECT=<<EOF
+0x00002000
+0x00000001
+0x0000000c
+0x00000000
+0x0000fc0c
+0x00000001
+0x00000000
+0x00000002
+type: mul
+type: mul
+type: mul
+EOF
+RUN
+
+NAME=AVR: SBIC and SBIS skip on opposite I/O bit values
+FILE=hex://0a9901e00a9b0c94070012e098959895
+ARGS=-a avr -b 8
+CMDS=<<EOF
+aei
+aeim 0x100 0x100 avr_ram
+ar _io=0x100
+ae 0,_io,1,+,=[1]; ar pc=0; aes; ar pc
+ae 4,_io,1,+,=[1]; ar pc=0; aes; ar pc
+ar pc=4; aes; ar pc
+ae 0,_io,1,+,=[1]; ar pc=4; aes; ar pc
+EOF
+EXPECT=<<EOF
+0x00000004
+0x00000002
+0x0000000a
+0x00000006
+EOF
+RUN
