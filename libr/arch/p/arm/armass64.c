@@ -3283,6 +3283,704 @@ static ut32 cmpp(ArmOp *op) {
 #include "./armass64_vector.inc.c"
 #endif
 
+/* mnemonic dispatch: one row per assembler entry, kept in the original match order */
+typedef void (*Arm64AsmRuleFn)(ArmOp *ops, const char *str, ut64 addr, ut32 *out);
+
+typedef struct {
+	const char *prefix; /* required prefix, or NULL for rules that match on their own */
+	const char *not1; /* optional prefix that disqualifies the rule */
+	const char *not2;
+	Arm64AsmRuleFn fn;
+	bool exact; /* the whole instruction must equal prefix */
+	bool try_next; /* an unencodable result lets the following rules run */
+} Arm64AsmRule;
+
+#if R_ARM64_ASM_VECTOR
+#define ARM64_ASM_VECTOR_FN(fn) fn
+#else
+#define ARM64_ASM_VECTOR_FN(fn) NULL
+#endif
+
+static void asm_mov (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = mov (ops); }
+static void asm_cb (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = cb (ops); }
+static void asm_cmp (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = cmp (ops); }
+static void asm_cmn (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = cmn (ops); }
+static void asm_mul (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = r_n_math (ops, 0x007c009b, 0x007c001b, has64reg (str));
+}
+static void asm_udiv (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = r_n_math (ops, 0x0008c09a, 0x0008c01a, has64reg (str));
+}
+static void asm_sdiv (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = r_n_math (ops, 0x000cc09a, 0x000cc01a, has64reg (str));
+}
+static void asm_lsl (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = logical_shift (ops, true); }
+static void asm_lsr (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = logical_shift (ops, false); }
+static void asm_adc (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = r_n_math (ops, 0x0000009a, 0x0000001a, has64reg (str));
+}
+static void asm_adcs (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = r_n_math (ops, 0x000000ba, 0x0000003a, has64reg (str));
+}
+static void asm_sbc (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = r_n_math (ops, 0x000000da, 0x0000005a, has64reg (str));
+}
+static void asm_asr (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = asr (ops); }
+static void asm_ror (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = ror (ops); }
+static void asm_adds (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = addsub (ops, false, true); }
+static void asm_ngc (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = ngc (ops); }
+static void asm_rev (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = rev (ops); }
+#if R_ARM64_ASM_VECTOR
+static void asm_abs (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { *out = v2misc_op (ops); }
+#endif
+static void asm_mvn (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = op_mvn (ops); }
+static void asm_rbit (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = rbit (ops); }
+static void asm_tst (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	// tst is ands with the zero register as destination
+	ops->operands[3] = ops->operands[2];
+	ops->operands[2] = ops->operands[1];
+	ops->operands[1] = ops->operands[0];
+	ops->operands_count++;
+	ops->operands[0].type = ARM_GPR;
+	ops->operands[0].reg = 31;
+	ops->operands[0].reg_type = ops->operands[1].reg_type & (ARM_REG32 | ARM_REG64);
+	ops->operands[0].sp_val = 0;
+	*out = logical (ops, false, ARM_ANDS);
+}
+static void asm_cls (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = cl (ops); }
+static void asm_ccmp (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = ccmn (ops, str); }
+static void asm_csel (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = csel (ops, str); }
+static void asm_csinc (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = csop (ops, str, 0x0004801a, 0x0004809a);
+}
+static void asm_csinv (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = csop (ops, str, 0x0000805a, 0x000080da);
+}
+static void asm_csneg (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = csop (ops, str, 0x0004805a, 0x000480da);
+}
+static void asm_cinc (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = csalias (ops, str, 0x0004801a, 0x0004809a);
+}
+static void asm_cinv (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = csalias (ops, str, 0x0000805a, 0x000080da);
+}
+static void asm_cneg (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = csalias (ops, str, 0x0004805a, 0x000480da);
+}
+static void asm_extr (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = extr (ops); }
+static void asm_csetm (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = csetm (ops, str); }
+static void asm_cset (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = cset (ops, str); }
+static void asm_sxt (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = sxt (ops); }
+static void asm_tb (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = tb (ops); }
+static void asm_stlxp (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = exclp (ops); }
+static void asm_ldxr (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = excl (ops); }
+static void asm_ldrb (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = lsop (ops, 0x00004038, -1); }
+static void asm_ldrh (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = lsop (ops, 0x00004078, -1); }
+static void asm_ldrsh (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = lsop (ops, 0x00008078, -1); }
+static void asm_ldraa (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = ldra (ops); }
+static void asm_ldrsw (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = lsop (ops, 0x00000098, addr); }
+static void asm_ldrsb (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = lsop (ops, 0x00008038, -1); }
+static void asm_strb (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = lsop (ops, 0x00000038, -1); }
+static void asm_strh (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = lsop (ops, 0x00000078, -1); }
+static void asm_ldr (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = lsop (ops, 0x000040f8, addr);
+	if (*out == UT32_MAX && !(ops->operands[1].type & ARM_CONSTANT)) {
+		*out = reglsop (ops, 0x000040f8);
+	}
+	if (*out == UT32_MAX) {
+		*out = fpsop (ops, true);
+	}
+}
+static void asm_stlur (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = lur (ops, false); }
+static void asm_ldapr (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = ldapr_op (ops); }
+static void asm_ldlur (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	// ldapur, ldapurb and ldapurh are the official names of the ldlur forms
+	*out = lur (ops, true);
+}
+static void asm_prfum (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = prfm (ops); }
+static void asm_stur (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = regsluop (ops, 0x000000f8);
+	if (*out == UT32_MAX) {
+		*out = fpsop (ops, false);
+	}
+}
+static void asm_ldur (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = regsluop (ops, 0x000040f8);
+	if (*out == UT32_MAX) {
+		*out = fpsop (ops, true);
+	}
+}
+static void asm_str (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = UT32_MAX;
+	*out = lsop (ops, 0x000000f8, -1);
+	if (*out == UT32_MAX) {
+		*out = reglsop (ops, 0x000000f8);
+	}
+	if (*out == UT32_MAX) {
+		*out = fpsop (ops, false);
+	}
+}
+static void asm_stnp (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = stp (ops, false, true); }
+static void asm_ldnp (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = stp (ops, true, true); }
+static void asm_stp (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = stp (ops, false, false); }
+static void asm_ldp (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = stp (ops, true, false); }
+static void asm_sub (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+ // w, skip this for mte versions of sub, e.g. subg, subp ins
+	*out = addsub (ops, true, r_str_startswith (str, "subs"));
+}
+static void asm_madd (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = math3src (ops, 0x1b000000); }
+static void asm_msub (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = math3src (ops, 0x1b008000); }
+static void asm_mneg (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = math3src (ops, 0x1b008000); // alias of msub with Ra=xzr
+}
+static void asm_smulh (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = math3src (ops, 0x1b400000); }
+static void asm_umulh (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = math3src (ops, 0x1bc00000); }
+static void asm_smaddl (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = math3src (ops, 0x1b200000); }
+static void asm_smsubl (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = math3src (ops, 0x1b208000); }
+static void asm_smnegl (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = math3src (ops, 0x1b208000); // alias of smsubl with Ra=xzr
+}
+static void asm_smull (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = math3src (ops, 0x1b200000); // alias of smaddl with Ra=xzr
+}
+static void asm_umaddl (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = math3src (ops, 0x1ba00000); }
+static void asm_umsubl (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = math3src (ops, 0x1ba08000); }
+static void asm_umnegl (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = math3src (ops, 0x1ba08000); // alias of umsubl with Ra=xzr
+}
+static void asm_umull (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = math3src (ops, 0x1ba00000); // alias of umaddl with Ra=xzr
+}
+static void asm_add_x (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = addsub (ops, false, false); }
+static void asm_udiv_w (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = math (ops, 0x8c09a, false); }
+static void asm_udiv_x (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = math (ops, 0x8c09a, true); }
+static void asm_adc_x (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = math (ops, 0x9a, true); }
+static void asm_mul_w (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = math (ops, 0x007c001b, false); }
+static void asm_mul_x (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = math (ops, 0x007c001b, true); }
+static void asm_adr_x (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+ // w
+	*out = adr (ops, addr);
+}
+static void asm_adrp (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = adrp (ops, addr); }
+static void asm_neg (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = neg (ops); }
+static void asm_isb (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = 0xdf3f03d5; }
+static void asm_hint (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { *out = hint (str); }
+static void asm_cmpp (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = cmpp (ops); }
+static void asm_irg (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = irg (ops); }
+static void asm_addg (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = addg (ops); }
+static void asm_subg (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = subg (ops);
+	/*
+	 * do this check first otherwise i2 will follow the stg branch and not stgm as they start the same
+	 * you could also merge these into one function and just check for the presence of the 'm', but this is quicker for now :p
+	 */
+}
+static void asm_stgm (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = mte_vec (ops, 0xd9a00000); }
+static void asm_stzgm (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = mte_vec (ops, 0xd9200000); }
+static void asm_stgp (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = stgp (ops); }
+static void asm_swp (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = swp_op (ops); }
+static void asm_ldadd (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = lse_atomic_op (ops); }
+static void asm_casp (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = casp_op (ops); }
+static void asm_cas (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = cas_op (ops); }
+static void asm_fcvtzs_2 (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = fcvtint_op (ops); }
+static void asm_ldtr (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = ldtr_op (ops); }
+static void asm_cpy (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = mops_op (ops); }
+static void asm_scvtf_2 (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = fcvtfix_op (ops); }
+static void asm_stz2g (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = mte_ls (ops, 0xd9e00000, false); }
+static void asm_st2g (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = mte_ls (ops, 0xd9a00000, false); }
+static void asm_stzg (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = mte_ls (ops, 0xd9600000, false); }
+static void asm_stg (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = mte_ls (ops, 0xd9200000, false); }
+static void asm_gmi (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = gmi (ops); }
+static void asm_subp (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = subp (ops); }
+static void asm_ldgm (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = mte_vec (ops, 0xd9e00000); }
+static void asm_ldg (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = mte_ls (ops, 0xd9600000, true); }
+static void asm_retab (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = 0xff0f5fd6; }
+static void asm_ret (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = 0xc0035fd6; }
+static void asm_msr (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = msr (ops, 0); }
+static void asm_mrs (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = msr (ops, 1); }
+static void asm_ands (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = logical (ops, false, ARM_ANDS); }
+static void asm_and (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = logical (ops, false, ARM_AND); }
+static void asm_bics (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = logical (ops, true, ARM_ANDS); }
+static void asm_bic (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = logical (ops, true, ARM_AND); }
+static void asm_eon (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = logical (ops, true, ARM_EOR); }
+static void asm_eor (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = logical (ops, false, ARM_EOR); }
+static void asm_orn (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = logical (ops, true, ARM_ORR); }
+static void asm_orr (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = logical (ops, false, ARM_ORR); }
+#if R_ARM64_ASM_VECTOR
+static void asm_sqxtn (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { *out = vnarrow_op (ops); }
+#endif
+static void asm_sys (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = sys_op (ops); }
+static void asm_tcancel (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = tcancel_op (ops); }
+static void asm_crc32 (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = crc32_op (ops); }
+static void asm_dcps (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = dcps_op (ops); }
+static void asm_svc (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+ // system level exception
+	*out = exception (ops, 0x010000d4);
+}
+static void asm_hvc (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+ // hypervisor level exception
+	*out = exception (ops, 0x020000d4);
+}
+static void asm_smc (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+ // secure monitor exception
+	*out = exception (ops, 0x030000d4);
+}
+static void asm_brk (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+ // breakpoint
+	*out = exception (ops, 0x000020d4);
+}
+static void asm_hlt (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+ // halt
+	*out = exception (ops, 0x000040d4);
+}
+static void asm_b (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = branch (ops, 0x14); }
+static void asm_b_eq (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x00000054); }
+static void asm_b_ne (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x01000054); }
+static void asm_b_hs (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x02000054); }
+static void asm_b_lo (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x03000054); }
+static void asm_b_mi (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x04000054); }
+static void asm_b_pl (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x05000054); }
+static void asm_b_vs (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x06000054); }
+static void asm_b_vc (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x07000054); }
+static void asm_b_hi (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x08000054); }
+static void asm_b_ls (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x09000054); }
+static void asm_b_al (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x0e000054); }
+static void asm_b_nv (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x0f000054); }
+static void asm_bc_eq (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x10000054); }
+static void asm_bc_ne (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x11000054); }
+static void asm_bc_hs (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x12000054); }
+static void asm_bc_lo (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x13000054); }
+static void asm_bc_mi (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x14000054); }
+static void asm_bc_pl (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x15000054); }
+static void asm_bc_vs (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x16000054); }
+static void asm_bc_vc (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x17000054); }
+static void asm_bc_hi (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x18000054); }
+static void asm_bc_ls (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x19000054); }
+static void asm_bc_ge (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x1a000054); }
+static void asm_bc_lt (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x1b000054); }
+static void asm_bc_gt (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x1c000054); }
+static void asm_bc_le (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x1d000054); }
+static void asm_bc_al (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x1e000054); }
+static void asm_bc_nv (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x1f000054); }
+static void asm_b_ge (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x0a000054); }
+static void asm_b_le (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x0d000054); }
+static void asm_b_gt (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x0c000054); }
+static void asm_b_lt (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bdot (ops, 0x0b000054); }
+static void asm_bl (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = branch (ops, 0x94); }
+static void asm_br_x (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = branch (ops, 0x1fd6); }
+static void asm_blr_x (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = branch (ops, 0x3fd6); }
+static void asm_dmb (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = mem_barrier (ops, addr, 0xbf3003d5);
+}
+static void asm_dsb (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = mem_barrier (ops, addr, 0x9f3003d5);
+}
+static void asm_isb_2 (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	*out = mem_barrier (ops, addr, 0xdf3f03d5);
+}
+static void asm_sbfiz (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bitfield (ops, 0x00000013); }
+static void asm_ubfiz (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bitfield (ops, 0x00000053); }
+static void asm_bfi (ArmOp *ops, const char *str, ut64 addr, ut32 *out) { 		*out = bitfield (ops, 0x00000033); }
+
+static const Arm64AsmRule arm64_asm_rules[] = {
+	{ "mov", NULL, NULL, asm_mov, 0, 0 },
+	{ "cb", NULL, NULL, asm_cb, 0, 0 },
+	{ "cmp", "cmpp", NULL, asm_cmp, 0, 0 },
+	{ "cmn ", NULL, NULL, asm_cmn, 0, 0 },
+	{ "mul ", NULL, NULL, asm_mul, 0, 0 },
+	{ "udiv", NULL, NULL, asm_udiv, 0, 0 },
+	{ "sdiv", NULL, NULL, asm_sdiv, 0, 0 },
+	{ "lsl ", NULL, NULL, asm_lsl, 0, 0 },
+	{ "lsr ", NULL, NULL, asm_lsr, 0, 0 },
+	{ "adc ", NULL, NULL, asm_adc, 0, 0 },
+	{ "adcs", NULL, NULL, asm_adcs, 0, 0 },
+	{ "sbc ", NULL, NULL, asm_sbc, 0, 0 },
+	{ "asr ", NULL, NULL, asm_asr, 0, 0 },
+	{ "ror ", NULL, NULL, asm_ror, 0, 0 },
+	{ "adds", NULL, NULL, asm_adds, 0, 0 },
+	{ "ngc ", NULL, NULL, asm_ngc, 0, 0 },
+	{ "rev", NULL, NULL, asm_rev, 0, 0 },
+	{ "abs ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "neg v", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "neg d", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "cls v", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "clz v", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "cnt v", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "not v", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "mvn v", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "rbit v", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "urecpe ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "ursqrte ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "suqadd ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "usqadd ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "frecpe ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "frsqrte ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "fcvtas ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "fcvtau ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "fcvtms ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "fcvtmu ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "fcvtns ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "fcvtnu ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "fcvtps ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "fcvtpu ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "fcvtzs ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "fcvtzu ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "scvtf ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "ucvtf ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_abs), 0, 1 },
+	{ "mvn", NULL, NULL, asm_mvn, 0, 0 },
+	{ "rbit", NULL, NULL, asm_rbit, 0, 0 },
+	{ "tst ", NULL, NULL, asm_tst, 0, 0 },
+	{ "cls", NULL, NULL, asm_cls, 0, 0 },
+	{ "clz", NULL, NULL, asm_cls, 0, 0 },
+	{ "ccmp", NULL, NULL, asm_ccmp, 0, 0 },
+	{ "ccmn", NULL, NULL, asm_ccmp, 0, 0 },
+	{ "csel", NULL, NULL, asm_csel, 0, 0 },
+	{ "csinc", NULL, NULL, asm_csinc, 0, 0 },
+	{ "csinv", NULL, NULL, asm_csinv, 0, 0 },
+	{ "csneg", NULL, NULL, asm_csneg, 0, 0 },
+	{ "cinc", NULL, NULL, asm_cinc, 0, 0 },
+	{ "cinv", NULL, NULL, asm_cinv, 0, 0 },
+	{ "cneg", NULL, NULL, asm_cneg, 0, 0 },
+	{ "extr ", NULL, NULL, asm_extr, 0, 0 },
+	{ "ror ", NULL, NULL, asm_extr, 0, 0 },
+	{ "csetm", NULL, NULL, asm_csetm, 0, 0 },
+	{ "cset", NULL, NULL, asm_cset, 0, 0 },
+	{ "sxt", NULL, NULL, asm_sxt, 0, 0 },
+	{ "uxtb", NULL, NULL, asm_sxt, 0, 0 },
+	{ "uxth", NULL, NULL, asm_sxt, 0, 0 },
+	{ "tb", NULL, NULL, asm_tb, 0, 0 },
+	{ "stlxp", NULL, NULL, asm_stlxp, 0, 0 },
+	{ "stxp", NULL, NULL, asm_stlxp, 0, 0 },
+	{ "ldaxp", NULL, NULL, asm_stlxp, 0, 0 },
+	{ "ldxp", NULL, NULL, asm_stlxp, 0, 0 },
+	{ "ldxr", NULL, NULL, asm_ldxr, 0, 0 },
+	{ "ldaxr", NULL, NULL, asm_ldxr, 0, 0 },
+	{ "ldar", NULL, NULL, asm_ldxr, 0, 0 },
+	{ "stxr", NULL, NULL, asm_ldxr, 0, 0 },
+	{ "stlxr", NULL, NULL, asm_ldxr, 0, 0 },
+	{ "stlr", NULL, NULL, asm_ldxr, 0, 0 },
+	{ "ldrb", NULL, NULL, asm_ldrb, 0, 0 },
+	{ "ldrh", NULL, NULL, asm_ldrh, 0, 0 },
+	{ "ldrsh", NULL, NULL, asm_ldrsh, 0, 0 },
+	{ "ldraa", NULL, NULL, asm_ldraa, 0, 0 },
+	{ "ldrab", NULL, NULL, asm_ldraa, 0, 0 },
+	{ "ldrsw", NULL, NULL, asm_ldrsw, 0, 0 },
+	{ "ldrsb", NULL, NULL, asm_ldrsb, 0, 0 },
+	{ "strb", NULL, NULL, asm_strb, 0, 0 },
+	{ "strh", NULL, NULL, asm_strh, 0, 0 },
+	{ "ldr", NULL, NULL, asm_ldr, 0, 0 },
+	{ "stlur", NULL, NULL, asm_stlur, 0, 0 },
+	{ "ldapr", NULL, NULL, asm_ldapr, 0, 0 },
+	{ "ldlur", NULL, NULL, asm_ldlur, 0, 0 },
+	{ "ldapur", NULL, NULL, asm_ldlur, 0, 0 },
+	{ "prfum", NULL, NULL, asm_prfum, 0, 0 },
+	{ "prfm", NULL, NULL, asm_prfum, 0, 0 },
+	{ "stur", NULL, NULL, asm_stur, 0, 0 },
+	{ "ldur", NULL, NULL, asm_ldur, 0, 0 },
+	{ "str", NULL, NULL, asm_str, 0, 0 },
+	{ "stnp", NULL, NULL, asm_stnp, 0, 0 },
+	{ "ldnp", NULL, NULL, asm_ldnp, 0, 0 },
+	{ "stp", NULL, NULL, asm_stp, 0, 0 },
+	{ "ldp", NULL, NULL, asm_ldp, 0, 0 },
+	{ "sub", "subg", "subp", asm_sub, 0, 0 },
+	{ "madd ", NULL, NULL, asm_madd, 0, 0 },
+	{ "msub ", NULL, NULL, asm_msub, 0, 0 },
+	{ "mneg ", NULL, NULL, asm_mneg, 0, 0 },
+	{ "smulh ", NULL, NULL, asm_smulh, 0, 0 },
+	{ "umulh ", NULL, NULL, asm_umulh, 0, 0 },
+	{ "smaddl ", NULL, NULL, asm_smaddl, 0, 0 },
+	{ "smsubl ", NULL, NULL, asm_smsubl, 0, 0 },
+	{ "smnegl ", NULL, NULL, asm_smnegl, 0, 0 },
+	{ "smull ", NULL, NULL, asm_smull, 0, 0 },
+	{ "umaddl ", NULL, NULL, asm_umaddl, 0, 0 },
+	{ "umsubl ", NULL, NULL, asm_umsubl, 0, 0 },
+	{ "umnegl ", NULL, NULL, asm_umnegl, 0, 0 },
+	{ "umull ", NULL, NULL, asm_umull, 0, 0 },
+	{ "add x", NULL, NULL, asm_add_x, 0, 0 },
+	{ "add sp", NULL, NULL, asm_add_x, 0, 0 },
+	{ "add wsp", NULL, NULL, asm_add_x, 0, 0 },
+	{ "udiv w", NULL, NULL, asm_udiv_w, 0, 0 },
+	{ "div w", NULL, NULL, asm_udiv_w, 0, 0 },
+	{ "udiv x", NULL, NULL, asm_udiv_x, 0, 0 },
+	{ "div x", NULL, NULL, asm_udiv_x, 0, 0 },
+	{ "adc x", NULL, NULL, asm_adc_x, 0, 0 },
+	{ "mul w", NULL, NULL, asm_mul_w, 0, 0 },
+	{ "mul x", NULL, NULL, asm_mul_x, 0, 0 },
+	{ "add w", NULL, NULL, asm_add_x, 0, 0 },
+	{ "adr x", NULL, NULL, asm_adr_x, 0, 0 },
+	{ "adrp ", NULL, NULL, asm_adrp, 0, 0 },
+	{ "neg", NULL, NULL, asm_neg, 0, 0 },
+	{ "isb", NULL, NULL, asm_isb, 1, 0 },
+	{ NULL, NULL, NULL, asm_hint, 0, 1 },
+	{ "cmpp", NULL, NULL, asm_cmpp, 0, 0 },
+	{ "subps", NULL, NULL, asm_cmpp, 0, 0 },
+	{ "irg", NULL, NULL, asm_irg, 0, 0 },
+	{ "addg", NULL, NULL, asm_addg, 0, 0 },
+	{ "subg", NULL, NULL, asm_subg, 0, 0 },
+	{ "stgm", NULL, NULL, asm_stgm, 0, 0 },
+	{ "stzgm", NULL, NULL, asm_stzgm, 0, 0 },
+	{ "stgp", NULL, NULL, asm_stgp, 0, 0 },
+	{ "swp", NULL, NULL, asm_swp, 0, 0 },
+	{ "ldadd", NULL, NULL, asm_ldadd, 0, 0 },
+	{ "ldclr", NULL, NULL, asm_ldadd, 0, 0 },
+	{ "ldeor", NULL, NULL, asm_ldadd, 0, 0 },
+	{ "ldset", NULL, NULL, asm_ldadd, 0, 0 },
+	{ "ldsmax", NULL, NULL, asm_ldadd, 0, 0 },
+	{ "ldsmin", NULL, NULL, asm_ldadd, 0, 0 },
+	{ "ldumax", NULL, NULL, asm_ldadd, 0, 0 },
+	{ "ldumin", NULL, NULL, asm_ldadd, 0, 0 },
+	{ "stadd", NULL, NULL, asm_ldadd, 0, 0 },
+	{ "stclr", NULL, NULL, asm_ldadd, 0, 0 },
+	{ "steor", NULL, NULL, asm_ldadd, 0, 0 },
+	{ "stset", NULL, NULL, asm_ldadd, 0, 0 },
+	{ "stsmax", NULL, NULL, asm_ldadd, 0, 0 },
+	{ "stsmin", NULL, NULL, asm_ldadd, 0, 0 },
+	{ "stumax", NULL, NULL, asm_ldadd, 0, 0 },
+	{ "stumin", NULL, NULL, asm_ldadd, 0, 0 },
+	{ "casp", NULL, NULL, asm_casp, 0, 0 },
+	{ "cas", NULL, NULL, asm_cas, 0, 0 },
+	{ "fcvtzs ", NULL, NULL, asm_fcvtzs_2, 0, 0 },
+	{ "fcvtzu ", NULL, NULL, asm_fcvtzs_2, 0, 0 },
+	{ "fcvtns ", NULL, NULL, asm_fcvtzs_2, 0, 0 },
+	{ "fcvtnu ", NULL, NULL, asm_fcvtzs_2, 0, 0 },
+	{ "fcvtps ", NULL, NULL, asm_fcvtzs_2, 0, 0 },
+	{ "fcvtpu ", NULL, NULL, asm_fcvtzs_2, 0, 0 },
+	{ "fcvtms ", NULL, NULL, asm_fcvtzs_2, 0, 0 },
+	{ "fcvtmu ", NULL, NULL, asm_fcvtzs_2, 0, 0 },
+	{ "fcvtas ", NULL, NULL, asm_fcvtzs_2, 0, 0 },
+	{ "fcvtau ", NULL, NULL, asm_fcvtzs_2, 0, 0 },
+	{ "ldtr", NULL, NULL, asm_ldtr, 0, 0 },
+	{ "sttr", NULL, NULL, asm_ldtr, 0, 0 },
+	{ "cpy", NULL, NULL, asm_cpy, 0, 0 },
+	{ "set", NULL, NULL, asm_cpy, 0, 0 },
+	{ "scvtf ", NULL, NULL, asm_scvtf_2, 0, 0 },
+	{ "ucvtf ", NULL, NULL, asm_scvtf_2, 0, 0 },
+	{ "stz2g", NULL, NULL, asm_stz2g, 0, 0 },
+	{ "st2g", NULL, NULL, asm_st2g, 0, 0 },
+	{ "stzg", NULL, NULL, asm_stzg, 0, 0 },
+	{ "stg", NULL, NULL, asm_stg, 0, 0 },
+	{ "gmi", NULL, NULL, asm_gmi, 0, 0 },
+	{ "subp", NULL, NULL, asm_subp, 0, 0 },
+	{ "ldgm", NULL, NULL, asm_ldgm, 0, 0 },
+	{ "ldg", NULL, NULL, asm_ldg, 0, 0 },
+	{ "retab", NULL, NULL, asm_retab, 1, 0 },
+	{ "ret", NULL, NULL, asm_ret, 1, 0 },
+	{ "msr ", NULL, NULL, asm_msr, 0, 0 },
+	{ "mrs ", NULL, NULL, asm_mrs, 0, 0 },
+	{ "ands ", NULL, NULL, asm_ands, 0, 0 },
+	{ "and ", NULL, NULL, asm_and, 0, 0 },
+	{ "bics ", NULL, NULL, asm_bics, 0, 0 },
+	{ "bic ", NULL, NULL, asm_bic, 0, 0 },
+	{ "eon ", NULL, NULL, asm_eon, 0, 0 },
+	{ "eor ", NULL, NULL, asm_eor, 0, 0 },
+	{ "orn ", NULL, NULL, asm_orn, 0, 0 },
+	{ "orr ", NULL, NULL, asm_orr, 0, 0 },
+	{ "sqxtn ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_sqxtn), 0, 1 },
+	{ "uqxtn ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_sqxtn), 0, 1 },
+	{ "sqxtun ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_sqxtn), 0, 1 },
+	{ "fcvtxn ", NULL, NULL, ARM64_ASM_VECTOR_FN (asm_sqxtn), 0, 1 },
+	{ "sys ", NULL, NULL, asm_sys, 0, 0 },
+	{ "sysl ", NULL, NULL, asm_sys, 0, 0 },
+	{ "tcancel ", NULL, NULL, asm_tcancel, 0, 0 },
+	{ "crc32", NULL, NULL, asm_crc32, 0, 0 },
+	{ "dcps", NULL, NULL, asm_dcps, 0, 0 },
+	{ "svc ", NULL, NULL, asm_svc, 0, 0 },
+	{ "hvc ", NULL, NULL, asm_hvc, 0, 0 },
+	{ "smc ", NULL, NULL, asm_smc, 0, 0 },
+	{ "brk ", NULL, NULL, asm_brk, 0, 0 },
+	{ "hlt ", NULL, NULL, asm_hlt, 0, 0 },
+	{ "b ", NULL, NULL, asm_b, 0, 0 },
+	{ "b.eq ", NULL, NULL, asm_b_eq, 0, 0 },
+	{ "beq ", NULL, NULL, asm_b_eq, 0, 0 },
+	{ "b.ne ", NULL, NULL, asm_b_ne, 0, 0 },
+	{ "bne ", NULL, NULL, asm_b_ne, 0, 0 },
+	{ "b.hs ", NULL, NULL, asm_b_hs, 0, 0 },
+	{ "bhs ", NULL, NULL, asm_b_hs, 0, 0 },
+	{ "b.cs ", NULL, NULL, asm_b_hs, 0, 0 },
+	{ "bcs ", NULL, NULL, asm_b_hs, 0, 0 },
+	{ "b.lo ", NULL, NULL, asm_b_lo, 0, 0 },
+	{ "blo ", NULL, NULL, asm_b_lo, 0, 0 },
+	{ "b.cc ", NULL, NULL, asm_b_lo, 0, 0 },
+	{ "bcc ", NULL, NULL, asm_b_lo, 0, 0 },
+	{ "b.mi ", NULL, NULL, asm_b_mi, 0, 0 },
+	{ "bmi ", NULL, NULL, asm_b_mi, 0, 0 },
+	{ "b.pl ", NULL, NULL, asm_b_pl, 0, 0 },
+	{ "bpl ", NULL, NULL, asm_b_pl, 0, 0 },
+	{ "b.vs ", NULL, NULL, asm_b_vs, 0, 0 },
+	{ "bvs ", NULL, NULL, asm_b_vs, 0, 0 },
+	{ "b.vc ", NULL, NULL, asm_b_vc, 0, 0 },
+	{ "bvc ", NULL, NULL, asm_b_vc, 0, 0 },
+	{ "b.hi ", NULL, NULL, asm_b_hi, 0, 0 },
+	{ "bhi ", NULL, NULL, asm_b_hi, 0, 0 },
+	{ "b.ls ", NULL, NULL, asm_b_ls, 0, 0 },
+	{ "bls ", NULL, NULL, asm_b_ls, 0, 0 },
+	{ "b.al ", NULL, NULL, asm_b_al, 0, 0 },
+	{ "b.nv ", NULL, NULL, asm_b_nv, 0, 0 },
+	{ "bc.eq ", NULL, NULL, asm_bc_eq, 0, 0 },
+	{ "bc.ne ", NULL, NULL, asm_bc_ne, 0, 0 },
+	{ "bc.hs ", NULL, NULL, asm_bc_hs, 0, 0 },
+	{ "bc.cs ", NULL, NULL, asm_bc_hs, 0, 0 },
+	{ "bc.lo ", NULL, NULL, asm_bc_lo, 0, 0 },
+	{ "bc.cc ", NULL, NULL, asm_bc_lo, 0, 0 },
+	{ "bc.mi ", NULL, NULL, asm_bc_mi, 0, 0 },
+	{ "bc.pl ", NULL, NULL, asm_bc_pl, 0, 0 },
+	{ "bc.vs ", NULL, NULL, asm_bc_vs, 0, 0 },
+	{ "bc.vc ", NULL, NULL, asm_bc_vc, 0, 0 },
+	{ "bc.hi ", NULL, NULL, asm_bc_hi, 0, 0 },
+	{ "bc.ls ", NULL, NULL, asm_bc_ls, 0, 0 },
+	{ "bc.ge ", NULL, NULL, asm_bc_ge, 0, 0 },
+	{ "bc.lt ", NULL, NULL, asm_bc_lt, 0, 0 },
+	{ "bc.gt ", NULL, NULL, asm_bc_gt, 0, 0 },
+	{ "bc.le ", NULL, NULL, asm_bc_le, 0, 0 },
+	{ "bc.al ", NULL, NULL, asm_bc_al, 0, 0 },
+	{ "bc.nv ", NULL, NULL, asm_bc_nv, 0, 0 },
+	{ "b.ge ", NULL, NULL, asm_b_ge, 0, 0 },
+	{ "bge ", NULL, NULL, asm_b_ge, 0, 0 },
+	{ "b.le ", NULL, NULL, asm_b_le, 0, 0 },
+	{ "ble ", NULL, NULL, asm_b_le, 0, 0 },
+	{ "b.gt ", NULL, NULL, asm_b_gt, 0, 0 },
+	{ "bgt ", NULL, NULL, asm_b_gt, 0, 0 },
+	{ "b.lt ", NULL, NULL, asm_b_lt, 0, 0 },
+	{ "blt ", NULL, NULL, asm_b_lt, 0, 0 },
+	{ "bl ", NULL, NULL, asm_bl, 0, 0 },
+	{ "br x", NULL, NULL, asm_br_x, 0, 0 },
+	{ "blr x", NULL, NULL, asm_blr_x, 0, 0 },
+	{ "dmb ", NULL, NULL, asm_dmb, 0, 0 },
+	{ "dsb ", NULL, NULL, asm_dsb, 0, 0 },
+	{ "isb", NULL, NULL, asm_isb_2, 0, 0 },
+	{ "sbfiz ", NULL, NULL, asm_sbfiz, 0, 0 },
+	{ "sbfm ", NULL, NULL, asm_sbfiz, 0, 0 },
+	{ "sbfx ", NULL, NULL, asm_sbfiz, 0, 0 },
+	{ "ubfiz ", NULL, NULL, asm_ubfiz, 0, 0 },
+	{ "ubfm ", NULL, NULL, asm_ubfiz, 0, 0 },
+	{ "ubfx ", NULL, NULL, asm_ubfiz, 0, 0 },
+	{ "bfi ", NULL, NULL, asm_bfi, 0, 0 },
+	{ "bfxil ", NULL, NULL, asm_bfi, 0, 0 },
+	{ "bfm ", NULL, NULL, asm_bfi, 0, 0 },
+	{ "bfc ", NULL, NULL, asm_bfi, 0, 0 },
+};
+
+/* two byte prefix of the mnemonic, so one table entry is looked up instead of the whole chain */
+static const ut16 arm64_asm_keys[] = {
+	8290, 11874, 24931, 24941, 25185, 25187, 25202, 25203, 25204, 25205,
+	25442, 25443, 25444, 25446, 25459, 25460, 25461, 25697, 25708, 25715,
+	25717, 25954, 25966, 25970, 25971, 26210, 26466, 26478, 26722, 26978,
+	26979, 26980, 27746, 27747, 27752, 28002, 28003, 28004, 28007, 28019,
+	28021, 28257, 28258, 28259, 28269, 28517, 28525, 28526, 28530, 28770,
+	28771, 29043, 29045, 29282, 29283, 29286, 29289, 29293, 29295, 29296,
+	29301, 29537, 29539, 29540, 29545, 29548, 29549, 29556, 29557, 29811,
+	30061, 30067, 30306, 30312, 30317, 30323, 30579, 30821, 30835, 30837,
+	31091,
+};
+
+/* start and count in arm64_asm_order for each key, then the globals-only fallback */
+static const ut16 arm64_asm_spans[] = {
+	0, 2, 2, 19, 21, 3, 24, 2, 26, 2, 28, 2,
+	30, 3, 33, 5, 38, 2, 40, 4, 44, 21, 65, 3,
+	68, 2, 70, 22, 92, 3, 95, 2, 97, 3, 100, 12,
+	112, 31, 143, 2, 145, 4, 149, 2, 151, 4, 155, 4,
+	159, 2, 161, 5, 166, 3, 169, 2, 171, 3, 174, 3,
+	177, 3, 180, 3, 183, 7, 190, 5, 195, 2, 197, 2,
+	199, 4, 203, 2, 205, 2, 207, 7, 214, 6, 220, 3,
+	223, 2, 225, 3, 228, 2, 230, 3, 233, 2, 235, 2,
+	237, 3, 240, 2, 242, 2, 244, 3, 247, 2, 249, 3,
+	252, 2, 254, 3, 257, 2, 259, 2, 261, 3, 264, 3,
+	267, 3, 270, 2, 272, 7, 279, 2, 281, 3, 284, 3,
+	287, 3, 290, 2, 292, 2, 294, 29, 323, 4, 327, 6,
+	333, 3, 336, 2, 338, 3, 341, 2, 343, 2, 345, 2,
+	347, 2, 349, 3, 352, 3, 355, 1,
+};
+
+static const ut16 arm64_asm_order[] = {
+	128, 206, 128, 207, 209, 211, 213, 215, 217, 219, 221, 223, 225, 227, 229, 231,
+	232, 251, 253, 255, 257, 128, 154, 155, 100, 128, 17, 128, 1, 128, 25, 45,
+	128, 11, 128, 265, 266, 267, 65, 128, 128, 268, 269, 270, 128, 214, 218, 233,
+	234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249,
+	250, 49, 50, 128, 128, 200, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41,
+	128, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 195, 42, 128, 170, 128,
+	198, 43, 128, 171, 9, 10, 14, 113, 114, 115, 120, 123, 124, 125, 128, 132,
+	68, 69, 70, 71, 72, 76, 77, 78, 79, 80, 81, 82, 85, 87, 88, 89,
+	93, 96, 98, 128, 138, 139, 140, 141, 142, 143, 144, 145, 166, 178, 179, 6,
+	128, 5, 116, 118, 128, 128, 208, 18, 19, 126, 128, 16, 128, 180, 181, 128,
+	169, 128, 271, 272, 273, 274, 128, 252, 256, 15, 128, 128, 212, 228, 128, 186,
+	187, 55, 56, 128, 117, 119, 128, 128, 216, 230, 254, 258, 259, 261, 20, 21,
+	47, 48, 128, 128, 205, 128, 220, 2, 3, 128, 129, 128, 262, 128, 176, 103,
+	105, 106, 107, 108, 128, 203, 104, 109, 110, 111, 112, 128, 128, 184, 185, 128,
+	210, 22, 57, 128, 102, 128, 128, 188, 189, 0, 128, 23, 128, 13, 59, 128,
+	128, 222, 128, 168, 128, 192, 194, 128, 193, 128, 204, 260, 128, 199, 30, 31,
+	128, 128, 131, 128, 183, 128, 190, 191, 90, 91, 128, 26, 27, 128, 12, 128,
+	51, 52, 53, 54, 60, 61, 128, 128, 263, 127, 128, 264, 7, 8, 128, 101,
+	128, 182, 46, 128, 29, 128, 66, 67, 73, 74, 75, 83, 84, 86, 92, 94,
+	95, 97, 128, 134, 135, 136, 146, 147, 148, 149, 150, 151, 152, 153, 167, 172,
+	173, 174, 175, 4, 121, 122, 128, 28, 99, 128, 130, 133, 177, 128, 224, 226,
+	128, 202, 24, 44, 128, 128, 201, 128, 137, 58, 128, 62, 128, 63, 64, 128,
+	128, 196, 197, 128,
+};
+
+static ut32 arm64_asm_apply (ArmOp *ops, const char *str, ut64 addr, ut32 *out, const Arm64AsmRule *rule, bool *matched) {
+	if (!rule->fn) {
+		return UT32_MAX;
+	}
+	if (rule->not1 && r_str_startswith (str, rule->not1)) {
+		return UT32_MAX;
+	}
+	if (rule->not2 && r_str_startswith (str, rule->not2)) {
+		return UT32_MAX;
+	}
+	if (rule->prefix) {
+		if (rule->exact) {
+			if (strcmp (str, rule->prefix)) {
+				return UT32_MAX;
+			}
+		} else if (!r_str_startswith (str, rule->prefix)) {
+			return UT32_MAX;
+		}
+	}
+	rule->fn (ops, str, addr, out);
+	if (rule->try_next && *out == UT32_MAX) {
+		return UT32_MAX;
+	}
+	*matched = true;
+	return *out;
+}
+
+/* Look the mnemonic up by its first two bytes. Every rule starts with a two byte
+ * prefix, so the rules of one key are the only ones that can match, and they are
+ * tried in the same order the if/else chain used to have. */
+static ut32 arm64_asm_dispatch (ArmOp *ops, const char *str, ut64 addr, ut32 *out) {
+	int lo = 0;
+	int hi = (int)(sizeof (arm64_asm_keys) / sizeof (arm64_asm_keys[0])) - 1;
+	const ut16 key = (str[0] && str[1])? (ut16)(((ut8)str[0]) | (((ut8)str[1]) << 8)): 0xffff;
+	while (lo <= hi) {
+		const int mid = (lo + hi) / 2;
+		if (arm64_asm_keys[mid] == key) {
+			lo = mid;
+			break;
+		}
+		if (arm64_asm_keys[mid] < key) {
+			lo = mid + 1;
+		} else {
+			hi = mid - 1;
+		}
+	}
+	int span = (int)(sizeof (arm64_asm_spans) / sizeof (arm64_asm_spans[0])) / 2 - 1;
+	if (lo < (int)(sizeof (arm64_asm_keys) / sizeof (arm64_asm_keys[0])) && arm64_asm_keys[lo] == key) {
+		span = lo;
+	}
+	bool matched = false;
+	int i;
+	for (i = 0; i < arm64_asm_spans[span * 2 + 1]; i++) {
+		const Arm64AsmRule *rule = &arm64_asm_rules[arm64_asm_order[arm64_asm_spans[span * 2] + i]];
+		const ut32 res = arm64_asm_apply (ops, str, addr, out, rule, &matched);
+		if (matched) {
+			return res;
+		}
+	}
+	return UT32_MAX;
+}
+
+
 bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 	ArmOp ops = { .addr = addr };
 	if (!parseOpcode (str, &ops)) {
@@ -3311,416 +4009,8 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		}
 	}
 #endif
-	/* TODO: write tests for this and move out the regsize logic into the mov */
-	if (r_str_startswith (str, "mov")) {
-		*op = mov (&ops);
-	} else if (r_str_startswith (str, "cb")) {
-		*op = cb (&ops);
-	} else if (r_str_startswith (str, "cmp") && !r_str_startswith (str, "cmpp")) {
-		*op = cmp (&ops);
-	} else if (r_str_startswith (str, "cmn ")) {
-		*op = cmn (&ops);
-	} else if (r_str_startswith (str, "mul ")) {
-		*op = r_n_math (&ops, 0x007c009b, 0x007c001b, has64reg (str));
-	} else if (r_str_startswith (str, "udiv")) {
-		*op = r_n_math (&ops, 0x0008c09a, 0x0008c01a, has64reg (str));
-	} else if (r_str_startswith (str, "sdiv")) {
-		*op = r_n_math (&ops, 0x000cc09a, 0x000cc01a, has64reg (str));
-	} else if (r_str_startswith (str, "lsl ")) {
-		*op = logical_shift (&ops, true);
-	} else if (r_str_startswith (str, "lsr ")) {
-		*op = logical_shift (&ops, false);
-	} else if (r_str_startswith (str, "adc ")) {
-		*op = r_n_math (&ops, 0x0000009a, 0x0000001a, has64reg (str));
-	} else if (r_str_startswith (str, "adcs")) {
-		*op = r_n_math (&ops, 0x000000ba, 0x0000003a, has64reg (str));
-	} else if (r_str_startswith (str, "sbc ")) {
-		*op = r_n_math (&ops, 0x000000da, 0x0000005a, has64reg (str));
-	} else if (r_str_startswith (str, "asr ")) {
-		*op = asr (&ops);
-	} else if (r_str_startswith (str, "ror ")) {
-		*op = ror (&ops);
-	} else if (r_str_startswith (str, "adds")) {
-		*op = addsub (&ops, false, true);
-	} else if (r_str_startswith (str, "ngc ")) {
-		*op = ngc (&ops);
-	} else if (r_str_startswith (str, "rev")) {
-		*op = rev (&ops);
-#if R_ARM64_ASM_VECTOR
-	} else if (R_STR_STARTSWITH_ANY (str, "abs ", "neg v", "neg d", "cls v", "clz v", "cnt v", "not v", "mvn v", "rbit v", "urecpe ", "ursqrte ", "suqadd ", "usqadd ", "frecpe ", "frsqrte ", "fcvtas ", "fcvtau ", "fcvtms ", "fcvtmu ", "fcvtns ", "fcvtnu ", "fcvtps ", "fcvtpu ", "fcvtzs ", "fcvtzu ", "scvtf ", "ucvtf ") && (*op = v2misc_op (&ops)) != UT32_MAX) {
-#endif
-	} else if (r_str_startswith (str, "mvn")) {
-		*op = op_mvn (&ops);
-	} else if (r_str_startswith (str, "rbit")) {
-		*op = rbit (&ops);
-	} else if (r_str_startswith (str, "tst ")) {
-		// tst is ands with the zero register as destination
-		ops.operands[3] = ops.operands[2];
-		ops.operands[2] = ops.operands[1];
-		ops.operands[1] = ops.operands[0];
-		ops.operands_count++;
-		ops.operands[0].type = ARM_GPR;
-		ops.operands[0].reg = 31;
-		ops.operands[0].reg_type = ops.operands[1].reg_type & (ARM_REG32 | ARM_REG64);
-		ops.operands[0].sp_val = 0;
-		*op = logical (&ops, false, ARM_ANDS);
-	} else if (r_str_startswith (str, "cls")) {
-		*op = cl (&ops);
-	} else if (r_str_startswith (str, "clz")) {
-		*op = cl (&ops);
-	} else if (r_str_startswith (str, "ccmp")) {
-		*op = ccmn (&ops, str);
-	} else if (r_str_startswith (str, "ccmn")) {
-		*op = ccmn (&ops, str);
-	} else if (r_str_startswith (str, "csel")) {
-		*op = csel (&ops, str);
-	} else if (r_str_startswith (str, "csinc")) {
-		*op = csop (&ops, str, 0x0004801a, 0x0004809a);
-	} else if (r_str_startswith (str, "csinv")) {
-		*op = csop (&ops, str, 0x0000805a, 0x000080da);
-	} else if (r_str_startswith (str, "csneg")) {
-		*op = csop (&ops, str, 0x0004805a, 0x000480da);
-	} else if (r_str_startswith (str, "cinc")) {
-		*op = csalias (&ops, str, 0x0004801a, 0x0004809a);
-	} else if (r_str_startswith (str, "cinv")) {
-		*op = csalias (&ops, str, 0x0000805a, 0x000080da);
-	} else if (r_str_startswith (str, "cneg")) {
-		*op = csalias (&ops, str, 0x0004805a, 0x000480da);
-	} else if (r_str_startswith (str, "extr ") || r_str_startswith (str, "ror ")) {
-		*op = extr (&ops);
-	} else if (r_str_startswith (str, "csetm")) {
-		*op = csetm (&ops, str);
-	} else if (r_str_startswith (str, "cset")) {
-		*op = cset (&ops, str);
-	} else if (R_STR_STARTSWITH_ANY (str, "sxt", "uxtb", "uxth")) {
-		*op = sxt (&ops);
-	} else if (r_str_startswith (str, "tb")) {
-		*op = tb (&ops);
-	} else if (r_str_startswith (str, "stlxp") || r_str_startswith (str, "stxp")
-			|| r_str_startswith (str, "ldaxp") || r_str_startswith (str, "ldxp")) {
-		*op = exclp (&ops);
-	} else if (r_str_startswith (str, "ldxr") || r_str_startswith (str, "ldaxr") || r_str_startswith (str, "ldar")
-			|| r_str_startswith (str, "stxr") || r_str_startswith (str, "stlxr") || r_str_startswith (str, "stlr")) {
-		*op = excl (&ops);
-	} else if (r_str_startswith (str, "ldrb")) {
-		*op = lsop (&ops, 0x00004038, -1);
-	} else if (r_str_startswith (str, "ldrh")) {
-		*op = lsop (&ops, 0x00004078, -1);
-	} else if (r_str_startswith (str, "ldrsh")) {
-		*op = lsop (&ops, 0x00008078, -1);
-	} else if (r_str_startswith (str, "ldraa") || r_str_startswith (str, "ldrab")) {
-		*op = ldra (&ops);
-	} else if (r_str_startswith (str, "ldrsw")) {
-		*op = lsop (&ops, 0x00000098, addr);
-	} else if (r_str_startswith (str, "ldrsb")) {
-		*op = lsop (&ops, 0x00008038, -1);
-	} else if (r_str_startswith (str, "strb")) {
-		*op = lsop (&ops, 0x00000038, -1);
-	} else if (r_str_startswith (str, "strh")) {
-		*op = lsop (&ops, 0x00000078, -1);
-	} else if (r_str_startswith (str, "ldr")) {
-		*op = lsop (&ops, 0x000040f8, addr);
-		if (*op == UT32_MAX && !(ops.operands[1].type & ARM_CONSTANT)) {
-			*op = reglsop (&ops, 0x000040f8);
-		}
-		if (*op == UT32_MAX) {
-			*op = fpsop (&ops, true);
-		}
-	} else if (r_str_startswith (str, "stlur")) {
-		*op = lur (&ops, false);
-	} else if (r_str_startswith (str, "ldapr")) {
-		*op = ldapr_op (&ops);
-	} else if (r_str_startswith (str, "ldlur") || r_str_startswith (str, "ldapur")) {
-		// ldapur, ldapurb and ldapurh are the official names of the ldlur forms
-		*op = lur (&ops, true);
-	} else if (r_str_startswith (str, "prfum") || r_str_startswith (str, "prfm")) {
-		*op = prfm (&ops);
-	} else if (r_str_startswith (str, "stur")) {
-		*op = regsluop (&ops, 0x000000f8);
-		if (*op == UT32_MAX) {
-			*op = fpsop (&ops, false);
-		}
-	} else if (r_str_startswith (str, "ldur")) {
-		*op = regsluop (&ops, 0x000040f8);
-		if (*op == UT32_MAX) {
-			*op = fpsop (&ops, true);
-		}
-	} else if (r_str_startswith (str, "str")) {
-		*op = UT32_MAX;
-		*op = lsop (&ops, 0x000000f8, -1);
-		if (*op == UT32_MAX) {
-			*op = reglsop (&ops, 0x000000f8);
-		}
-		if (*op == UT32_MAX) {
-			*op = fpsop (&ops, false);
-		}
-	} else if (r_str_startswith (str, "stnp")) {
-		*op = stp (&ops, false, true);
-	} else if (r_str_startswith (str, "ldnp")) {
-		*op = stp (&ops, true, true);
-	} else if (r_str_startswith (str, "stp")) {
-		*op = stp (&ops, false, false);
-	} else if (r_str_startswith (str, "ldp")) {
-		*op = stp (&ops, true, false);
-	} else if (r_str_startswith (str, "sub") && !r_str_startswith (str, "subg") && !r_str_startswith (str, "subp")) { // w, skip this for mte versions of sub, e.g. subg, subp ins
-		*op = addsub (&ops, true, r_str_startswith (str, "subs"));
-	} else if (r_str_startswith (str, "madd ")) {
-		*op = math3src (&ops, 0x1b000000);
-	} else if (r_str_startswith (str, "msub ")) {
-		*op = math3src (&ops, 0x1b008000);
-	} else if (r_str_startswith (str, "mneg ")) {
-		*op = math3src (&ops, 0x1b008000); // alias of msub with Ra=xzr
-	} else if (r_str_startswith (str, "smulh ")) {
-		*op = math3src (&ops, 0x1b400000);
-	} else if (r_str_startswith (str, "umulh ")) {
-		*op = math3src (&ops, 0x1bc00000);
-	} else if (r_str_startswith (str, "smaddl ")) {
-		*op = math3src (&ops, 0x1b200000);
-	} else if (r_str_startswith (str, "smsubl ")) {
-		*op = math3src (&ops, 0x1b208000);
-	} else if (r_str_startswith (str, "smnegl ")) {
-		*op = math3src (&ops, 0x1b208000); // alias of smsubl with Ra=xzr
-	} else if (r_str_startswith (str, "smull ")) {
-		*op = math3src (&ops, 0x1b200000); // alias of smaddl with Ra=xzr
-	} else if (r_str_startswith (str, "umaddl ")) {
-		*op = math3src (&ops, 0x1ba00000);
-	} else if (r_str_startswith (str, "umsubl ")) {
-		*op = math3src (&ops, 0x1ba08000);
-	} else if (r_str_startswith (str, "umnegl ")) {
-		*op = math3src (&ops, 0x1ba08000); // alias of umsubl with Ra=xzr
-	} else if (r_str_startswith (str, "umull ")) {
-		*op = math3src (&ops, 0x1ba00000); // alias of umaddl with Ra=xzr
-	} else if (r_str_startswith (str, "add x") || r_str_startswith (str, "add sp") || r_str_startswith (str, "add wsp")) {
-		*op = addsub (&ops, false, false);
-	} else if (r_str_startswith (str, "udiv w") || r_str_startswith (str, "div w")) {
-		*op = math (&ops, 0x8c09a, false);
-	} else if (r_str_startswith (str, "udiv x") || r_str_startswith (str, "div x")) {
-		*op = math (&ops, 0x8c09a, true);
-	} else if (r_str_startswith (str, "adc x")) {
-		*op = math (&ops, 0x9a, true);
-	} else if (r_str_startswith (str, "mul w")) {
-		*op = math (&ops, 0x007c001b, false);
-	} else if (r_str_startswith (str, "mul x")) {
-		*op = math (&ops, 0x007c001b, true);
-	} else if (r_str_startswith (str, "add w")) {
-		*op = addsub (&ops, false, false);
-#if 0
-	} else if (r_str_startswith (str, "eor x")) {
-		*op = math (&ops, 0x4a, true);
-	} else if (r_str_startswith (str, "eor w")) {
-		*op = math (&ops, 0x4a, false);
-	} else if (r_str_startswith (str, "and x")) {
-		*op = math (&ops, 0xa, true);
-	} else if (r_str_startswith (str, "and w")) {
-		*op = math (&ops, 0xa, false);
-#endif
-	} else if (r_str_startswith (str, "adr x")) { // w
-		*op = adr (&ops, addr);
-	} else if (r_str_startswith (str, "adrp ")) {
-		*op = adrp (&ops, addr);
-	} else if (r_str_startswith (str, "neg")) {
-		*op = neg (&ops);
-	} else if (!strcmp (str, "isb")) {
-		*op = 0xdf3f03d5;
-	} else if ((*op = hint (str)) != UT32_MAX) {
-		free (ops.mnemonic);
-		return true;
-	}
-	// mte
-	// cmpp is an alias for subps
-	else if (r_str_startswith (str, "cmpp") || r_str_startswith (str, "subps")) {
-		*op = cmpp (&ops);
-	} else if (r_str_startswith (str, "irg")) {
-		*op = irg (&ops);
-	} else if (r_str_startswith (str, "addg")) {
-		*op = addg (&ops);
-	} else if (r_str_startswith (str, "subg")) {
-		*op = subg (&ops);
-		/*
-		 * do this check first otherwise i2 will follow the stg branch and not stgm as they start the same
-		 * you could also merge these into one function and just check for the presence of the 'm', but this is quicker for now :p
-		 */
-	} else if (r_str_startswith (str, "stgm")) {
-		*op = mte_vec (&ops, 0xd9a00000);
-	} else if (r_str_startswith (str, "stzgm")) {
-		*op = mte_vec (&ops, 0xd9200000);
-	} else if (r_str_startswith (str, "stgp")) {
-		*op = stgp (&ops);
-	} else if (r_str_startswith (str, "swp")) {
-		*op = swp_op (&ops);
-	} else if (r_str_startswith (str, "ldadd") || r_str_startswith (str, "ldclr")
-			|| r_str_startswith (str, "ldeor") || r_str_startswith (str, "ldset")
-			|| r_str_startswith (str, "ldsmax") || r_str_startswith (str, "ldsmin")
-			|| r_str_startswith (str, "ldumax") || r_str_startswith (str, "ldumin")
-			|| r_str_startswith (str, "stadd") || r_str_startswith (str, "stclr")
-			|| r_str_startswith (str, "steor") || r_str_startswith (str, "stset")
-			|| r_str_startswith (str, "stsmax") || r_str_startswith (str, "stsmin")
-			|| r_str_startswith (str, "stumax") || r_str_startswith (str, "stumin")) {
-		*op = lse_atomic_op (&ops);
-	} else if (r_str_startswith (str, "casp")) {
-		*op = casp_op (&ops);
-	} else if (r_str_startswith (str, "cas")) {
-		*op = cas_op (&ops);
-	} else if (r_str_startswith (str, "fcvtzs ") || r_str_startswith (str, "fcvtzu ")
-			|| r_str_startswith (str, "fcvtns ") || r_str_startswith (str, "fcvtnu ")
-			|| r_str_startswith (str, "fcvtps ") || r_str_startswith (str, "fcvtpu ")
-			|| r_str_startswith (str, "fcvtms ") || r_str_startswith (str, "fcvtmu ")
-			|| r_str_startswith (str, "fcvtas ") || r_str_startswith (str, "fcvtau ")) {
-		*op = fcvtint_op (&ops);
-	} else if (r_str_startswith (str, "ldtr") || r_str_startswith (str, "sttr")) {
-		*op = ldtr_op (&ops);
-	} else if (r_str_startswith (str, "cpy") || r_str_startswith (str, "set")) {
-		*op = mops_op (&ops);
-	} else if (r_str_startswith (str, "scvtf ") || r_str_startswith (str, "ucvtf ")) {
-		*op = fcvtfix_op (&ops);
-	} else if (r_str_startswith (str, "stz2g")) {
-		*op = mte_ls (&ops, 0xd9e00000, false);
-	} else if (r_str_startswith (str, "st2g")) {
-		*op = mte_ls (&ops, 0xd9a00000, false);
-	} else if (r_str_startswith (str, "stzg")) {
-		*op = mte_ls (&ops, 0xd9600000, false);
-	} else if (r_str_startswith (str, "stg")) {
-		*op = mte_ls (&ops, 0xd9200000, false);
-	} else if (r_str_startswith (str, "gmi")) {
-		*op = gmi (&ops);
-	} else if (r_str_startswith (str, "subp")) {
-		*op = subp (&ops);
-	} else if (r_str_startswith (str, "ldgm")) {
-		*op = mte_vec (&ops, 0xd9e00000);
-	} else if (r_str_startswith (str, "ldg")) {
-		*op = mte_ls (&ops, 0xd9600000, true);
-	} else if (!strcmp (str, "retab")) {
-		*op = 0xff0f5fd6;
-	} else if (!strcmp (str, "ret")) {
-		*op = 0xc0035fd6;
-	} else if (r_str_startswith (str, "msr ")) {
-		*op = msr (&ops, 0);
-	} else if (r_str_startswith (str, "mrs ")) {
-		*op = msr (&ops, 1);
-	} else if (r_str_startswith (str, "ands ")) {
-		*op = logical (&ops, false, ARM_ANDS);
-	} else if (r_str_startswith (str, "and ")) {
-		*op = logical (&ops, false, ARM_AND);
-	} else if (r_str_startswith (str, "bics ")) {
-		*op = logical (&ops, true, ARM_ANDS);
-	} else if (r_str_startswith (str, "bic ")) {
-		*op = logical (&ops, true, ARM_AND);
-	} else if (r_str_startswith (str, "eon ")) {
-		*op = logical (&ops, true, ARM_EOR);
-	} else if (r_str_startswith (str, "eor ")) {
-		*op = logical (&ops, false, ARM_EOR);
-	} else if (r_str_startswith (str, "orn ")) {
-		*op = logical (&ops, true, ARM_ORR);
-	} else if (r_str_startswith (str, "orr ")) {
-		*op = logical (&ops, false, ARM_ORR);
-#if R_ARM64_ASM_VECTOR
-	} else if (R_STR_STARTSWITH_ANY (str, "sqxtn ", "uqxtn ", "sqxtun ", "fcvtxn ") && (*op = vnarrow_op (&ops)) != UT32_MAX) {
-#endif
-	} else if (r_str_startswith (str, "sys ") || r_str_startswith (str, "sysl ")) {
-		*op = sys_op (&ops);
-	} else if (r_str_startswith (str, "tcancel ")) {
-		*op = tcancel_op (&ops);
-	} else if (r_str_startswith (str, "crc32")) {
-		*op = crc32_op (&ops);
-	} else if (r_str_startswith (str, "dcps")) {
-		*op = dcps_op (&ops);
-	} else if (r_str_startswith (str, "svc ")) { // system level exception
-		*op = exception (&ops, 0x010000d4);
-	} else if (r_str_startswith (str, "hvc ")) { // hypervisor level exception
-		*op = exception (&ops, 0x020000d4);
-	} else if (r_str_startswith (str, "smc ")) { // secure monitor exception
-		*op = exception (&ops, 0x030000d4);
-	} else if (r_str_startswith (str, "brk ")) { // breakpoint
-		*op = exception (&ops, 0x000020d4);
-	} else if (r_str_startswith (str, "hlt ")) { // halt
-		*op = exception (&ops, 0x000040d4);
-	} else if (r_str_startswith (str, "b ")) {
-		*op = branch (&ops, 0x14);
-	} else if (r_str_startswith (str, "b.eq ") || r_str_startswith (str, "beq ")) {
-		*op = bdot (&ops, 0x00000054);
-	} else if (r_str_startswith (str, "b.ne ") || r_str_startswith (str, "bne ")) {
-		*op = bdot (&ops, 0x01000054);
-	} else if (R_STR_STARTSWITH_ANY (str, "b.hs ", "bhs ", "b.cs ", "bcs ")) {
-		*op = bdot (&ops, 0x02000054);
-	} else if (R_STR_STARTSWITH_ANY (str, "b.lo ", "blo ", "b.cc ", "bcc ")) {
-		*op = bdot (&ops, 0x03000054);
-	} else if (r_str_startswith (str, "b.mi ") || r_str_startswith (str, "bmi ")) {
-		*op = bdot (&ops, 0x04000054);
-	} else if (r_str_startswith (str, "b.pl ") || r_str_startswith (str, "bpl ")) {
-		*op = bdot (&ops, 0x05000054);
-	} else if (r_str_startswith (str, "b.vs ") || r_str_startswith (str, "bvs ")) {
-		*op = bdot (&ops, 0x06000054);
-	} else if (r_str_startswith (str, "b.vc ") || r_str_startswith (str, "bvc ")) {
-		*op = bdot (&ops, 0x07000054);
-	} else if (r_str_startswith (str, "b.hi ") || r_str_startswith (str, "bhi ")) {
-		*op = bdot (&ops, 0x08000054);
-	} else if (r_str_startswith (str, "b.ls ") || r_str_startswith (str, "bls ")) {
-		*op = bdot (&ops, 0x09000054);
-	} else if (r_str_startswith (str, "b.al ")) {
-		*op = bdot (&ops, 0x0e000054);
-	} else if (r_str_startswith (str, "b.nv ")) {
-		*op = bdot (&ops, 0x0f000054);
-	} else if (r_str_startswith (str, "bc.eq ")) {
-		*op = bdot (&ops, 0x10000054);
-	} else if (r_str_startswith (str, "bc.ne ")) {
-		*op = bdot (&ops, 0x11000054);
-	} else if (R_STR_STARTSWITH_ANY (str, "bc.hs ", "bc.cs ")) {
-		*op = bdot (&ops, 0x12000054);
-	} else if (R_STR_STARTSWITH_ANY (str, "bc.lo ", "bc.cc ")) {
-		*op = bdot (&ops, 0x13000054);
-	} else if (r_str_startswith (str, "bc.mi ")) {
-		*op = bdot (&ops, 0x14000054);
-	} else if (r_str_startswith (str, "bc.pl ")) {
-		*op = bdot (&ops, 0x15000054);
-	} else if (r_str_startswith (str, "bc.vs ")) {
-		*op = bdot (&ops, 0x16000054);
-	} else if (r_str_startswith (str, "bc.vc ")) {
-		*op = bdot (&ops, 0x17000054);
-	} else if (r_str_startswith (str, "bc.hi ")) {
-		*op = bdot (&ops, 0x18000054);
-	} else if (r_str_startswith (str, "bc.ls ")) {
-		*op = bdot (&ops, 0x19000054);
-	} else if (r_str_startswith (str, "bc.ge ")) {
-		*op = bdot (&ops, 0x1a000054);
-	} else if (r_str_startswith (str, "bc.lt ")) {
-		*op = bdot (&ops, 0x1b000054);
-	} else if (r_str_startswith (str, "bc.gt ")) {
-		*op = bdot (&ops, 0x1c000054);
-	} else if (r_str_startswith (str, "bc.le ")) {
-		*op = bdot (&ops, 0x1d000054);
-	} else if (r_str_startswith (str, "bc.al ")) {
-		*op = bdot (&ops, 0x1e000054);
-	} else if (r_str_startswith (str, "bc.nv ")) {
-		*op = bdot (&ops, 0x1f000054);
-	} else if (r_str_startswith (str, "b.ge ") || r_str_startswith (str, "bge ")) {
-		*op = bdot (&ops, 0x0a000054);
-	} else if (r_str_startswith (str, "b.le ") || r_str_startswith (str, "ble ")) {
-		*op = bdot (&ops, 0x0d000054);
-	} else if (r_str_startswith (str, "b.gt ") || r_str_startswith (str, "bgt ")) {
-		*op = bdot (&ops, 0x0c000054);
-	} else if (r_str_startswith (str, "b.lt ") || r_str_startswith (str, "blt ")) {
-		*op = bdot (&ops, 0x0b000054);
-	} else if (r_str_startswith (str, "bl ")) {
-		*op = branch (&ops, 0x94);
-	} else if (r_str_startswith (str, "br x")) {
-		*op = branch (&ops, 0x1fd6);
-	} else if (r_str_startswith (str, "blr x")) {
-		*op = branch (&ops, 0x3fd6);
-	} else if (r_str_startswith (str, "dmb ")) {
-		*op = mem_barrier (&ops, addr, 0xbf3003d5);
-	} else if (r_str_startswith (str, "dsb ")) {
-		*op = mem_barrier (&ops, addr, 0x9f3003d5);
-	} else if (r_str_startswith (str, "isb")) {
-		*op = mem_barrier (&ops, addr, 0xdf3f03d5);
-	} else if (R_STR_STARTSWITH_ANY (str, "sbfiz ", "sbfm ", "sbfx ")) {
-		*op = bitfield (&ops, 0x00000013);
-	} else if (R_STR_STARTSWITH_ANY (str, "ubfiz ", "ubfm ", "ubfx ")) {
-		*op = bitfield (&ops, 0x00000053);
-	} else if (R_STR_STARTSWITH_ANY (str, "bfi ", "bfxil ", "bfm ", "bfc ")) {
-		*op = bitfield (&ops, 0x00000033);
-	} else {
-		*op = UT32_MAX;
-	}
+	*op = UT32_MAX;
+	arm64_asm_dispatch (&ops, str, addr, op);
 	free (ops.mnemonic);
 	return *op != UT32_MAX;
 }
