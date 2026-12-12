@@ -2826,6 +2826,15 @@ err_args:
 	r_core_block_size (core, o_blocksize);
 }
 
+// flag and byte colors first, so a word is colored like the byte at its address
+static const char *hexword_color(RPrint *p, ut64 at, ut64 value) {
+	if (!p->colorfor) {
+		return NULL;
+	}
+	const char *color = p->colorfor (p->user, at, value, false);
+	return color? color: p->colorfor (p->user, at, value, true);
+}
+
 // > pxa
 /* In this function, most of the buffers have 4 times
  * the required length. This is because we supports colours,
@@ -9279,16 +9288,9 @@ static int cmd_print(void *data, const char *input) {
 					RPrint *p = core->print;
 					RFlagItem *f;
 					ut32 v = r_read_ble32 (core->block + i, be);
-					if (p && p->colorfor) {
-						a = p->colorfor (p->user, core->addr + i, v, true);
-						if (a && *a) {
-							b = Color_RESET;
-						} else {
-							a = b = "";
-						}
-					} else {
-						a = b = "";
-					}
+					a = hexword_color (p, core->addr + i, v);
+					b = R_STR_ISNOTEMPTY (a)? Color_RESET: "";
+					a = r_str_get (a);
 					f = r_flag_get_at (core->flags, v, true);
 					fn = NULL;
 					if (f) {
@@ -9360,16 +9362,9 @@ static int cmd_print(void *data, const char *input) {
 					RPrint *p = core->print;
 					RFlagItem *f;
 					ut64 v = (ut64)r_read_ble16 (core->block + i, be);
-					if (p && p->colorfor) {
-						a = p->colorfor (p->user, core->addr + i, v, true);
-						if (a && *a) {
-							b = Color_RESET;
-						} else {
-							a = b = "";
-						}
-					} else {
-						a = b = "";
-					}
+					a = hexword_color (p, core->addr + i, v);
+					b = R_STR_ISNOTEMPTY (a)? Color_RESET: "";
+					a = r_str_get (a);
 					f = r_flag_get_at (core->flags, v, true);
 					fn = NULL;
 					if (f) {
@@ -9417,16 +9412,9 @@ static int cmd_print(void *data, const char *input) {
 					RPrint *p = core->print;
 					RFlagItem *f;
 					ut64 v = r_read_ble64 (core->block + i, be);
-					if (p && p->colorfor) {
-						a = p->colorfor (p->user, core->addr + i, v, true);
-						if (a && *a) {
-							b = Color_RESET;
-						} else {
-							a = b = "";
-						}
-					} else {
-						a = b = "";
-					}
+					a = hexword_color (p, core->addr + i, v);
+					b = R_STR_ISNOTEMPTY (a)? Color_RESET: "";
+					a = r_str_get (a);
 					f = r_flag_get_at (core->flags, v, true);
 					fn = NULL;
 					if (f) {
