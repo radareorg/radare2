@@ -261,9 +261,11 @@ static bool dyncc_parse_loc(const char *s, const char *end, RAnalDynCCLoc *out) 
 }
 
 static bool dyncc_set_indexed_seq(RAnalDynCCSeq *seq, char prefix, int base, int count, int delta) {
-	if (count <= 0 || count > R_ANAL_CC_MAXARG || (delta < 0 && base < count - 1)) {
+	if (count <= 0 || (delta < 0 && base < count - 1)) {
 		return false;
 	}
+	// dalvik, java and wasm methods can take more args than a cc tracks: keep the first ones
+	count = R_MIN (count, R_ANAL_CC_MAXARG);
 	int i;
 	for (i = 0; i < count; i++) {
 		seq->locs[i] = (RAnalDynCCLoc) {

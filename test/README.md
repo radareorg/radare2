@@ -110,6 +110,9 @@ There are different types of tests, `asm`, `json` and `cmd`. Those files are loc
 
 The `asm` are used to verify that the assembler and disassembler for an instruction + arch works properly.
 
+Use `-` in place of the opcode to expect assembly to fail and emit no bytes.
+This is available in assemble-only tests, such as `a "invalidopcode" -`.
+
 Example tests for `db/asm/*`:
 
 	General format:

@@ -41,6 +41,16 @@ bool test_r_num_units(void) {
 		{ "2.0M",     "M", 2099 * (1ULL << 10) },
 		{ "2.1M",     "M", 2100 * (1ULL << 10) },
 		{ "9.9G",     "G", 10188 * (1ULL << 20) },
+		/* Sizes that round up to the next unit */
+		{ "1023.9K",  "K", (1ULL << 20) - 52 },
+		{ "1.0M",     "M", (1ULL << 20) - 51 },
+		{ "1.0M",     "M", (1ULL << 20) - 1 },
+		{ "1.0G",     "G", (1ULL << 30) - 1 },
+		{ "1.0T",     "T", (1ULL << 40) - 1 },
+		{ "1.0P",     "P", (1ULL << 50) - 1 },
+		{ "1023.9P",  "P", 1152865209611504705ULL },
+		{ "1.0E",     "E", 1152865209611504845ULL },
+		{ "1E",       "E", (1ULL << 60) - 1 },
 		/* Biggest units */
 		{ "82P",      "P", 82 * (1ULL << 50) },
 		{ "16E",    "E", UT64_MAX }
@@ -114,6 +124,9 @@ bool test_r_num_str_len(void) {
 	mu_assert_eq (r_num_str_len ("1+(1+(1+1)) 1"), 11, "\"1+(1+(1+1)) 1\"");
 	mu_assert_eq (r_num_str_len ("(1 + 1) + (1 + 1) 1"), 17, "\"(1 + 1) + (1 + 1) 1\"");
 	mu_assert_eq (r_num_str_len ("(1+1)+(1+1) 1"), 11, "\"(1+1)+(1+1) 1\"");
+	mu_assert_eq (r_num_str_len ("1 << 2\t3"), 6, "shift followed by a tab separator");
+	mu_assert_eq (r_num_str_len ("[4: 1 + 2] 3"), 10, "spaces within a memory reference");
+	mu_assert_eq (r_num_str_len ("' ' + 1 2"), 7, "quoted space in an expression");
     mu_end;
 }
 

@@ -154,7 +154,7 @@ static int insn_to_op(struct or1k_regs *regs, RAnalOp *op, ut64 addr, insn_t *de
 	case 0x11: /* l.jr */
 		o.rb = get_operand_value (insn, type_descr, INSN_OPER_B);
 		op->eob = true;
-		if (regs->cpu_enable &(1 << o.rb)) {
+		if (regs->cpu_enable &(1U << o.rb)) {
 			op->jump = regs->cpu[o.rb];
 		}
 		op->delay = 1;
@@ -162,7 +162,7 @@ static int insn_to_op(struct or1k_regs *regs, RAnalOp *op, ut64 addr, insn_t *de
 	case 0x12: /* l.jalr */
 		o.rb = get_operand_value (insn, type_descr, INSN_OPER_B);
 		op->eob = true;
-		if (regs->cpu_enable &(1 << o.rb)) {
+		if (regs->cpu_enable &(1U << o.rb)) {
 			op->jump = regs->cpu[o.rb];
 		}
 		op->delay = 1;
@@ -173,7 +173,7 @@ static int insn_to_op(struct or1k_regs *regs, RAnalOp *op, ut64 addr, insn_t *de
 			o.rd = get_operand_value (insn, type_descr, INSN_OPER_D);
 			o.k = get_operand_value (insn, type_descr, INSN_OPER_K);
 			regs->cpu[o.rd] = o.k << 16;
-			regs->cpu_enable |= (1 << o.rd);
+			regs->cpu_enable |= (1U << o.rd);
 			break;
 		case 1: /* l.macrc */
 			break;
@@ -183,9 +183,9 @@ static int insn_to_op(struct or1k_regs *regs, RAnalOp *op, ut64 addr, insn_t *de
 		o.rd = get_operand_value (insn, type_descr, INSN_OPER_D);
 		o.ra = get_operand_value (insn, type_descr, INSN_OPER_A);
 		o.i = get_operand_value (insn, type_descr, INSN_OPER_I);
-		if (regs->cpu_enable &(1 << o.ra) && regs->cpu_enable &(1 << o.rd)) {
+		if (regs->cpu_enable &(1U << o.ra) && regs->cpu_enable &(1U << o.rd)) {
 			regs->cpu[o.rd] = regs->cpu[o.ra] | o.i;
-			regs->cpu_enable |= (1 << o.rd);
+			regs->cpu_enable |= (1U << o.rd);
 			op->ptr = regs->cpu[o.rd];
 			op->direction = 8; /* reference */
 		}
@@ -194,9 +194,9 @@ static int insn_to_op(struct or1k_regs *regs, RAnalOp *op, ut64 addr, insn_t *de
 		o.rd = get_operand_value (insn, type_descr, INSN_OPER_D);
 		o.ra = get_operand_value (insn, type_descr, INSN_OPER_A);
 		o.i = get_operand_value (insn, type_descr, INSN_OPER_I);
-		if (regs->cpu_enable &(1 << o.ra)) {
+		if (regs->cpu_enable &(1U << o.ra)) {
 			regs->cpu[o.rd] = regs->cpu[o.ra] | o.i;
-			regs->cpu_enable |= (1 << o.rd);
+			regs->cpu_enable |= (1U << o.rd);
 			op->ptr = regs->cpu[o.rd];
 			op->direction = 8; /* reference */
 		}

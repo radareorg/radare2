@@ -7,6 +7,7 @@
 #include "../../libr/bin/format/pdb/types.h"
 #include "../../libr/bin/format/pdb/tpi.h"
 #include "../../libr/bin/format/pdb/stream_file.h"
+#include "../../libr/bin/format/pdb/pdb_downloader.h"
 
 #define MODE 2
 
@@ -643,6 +644,71 @@ bool test_pdb_page_bounds(void) {
 	mu_end;
 }
 
+static bool test_pdb_optional_debug_header(void) {
+	const ut32 sizes[] = { 0, 2, 24 };
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (sizes); i++) {
+		ut8 data[2560] = "Microsoft C/C++ MSF 7.00\r\n\x1a" "DS\0\0\0";
+		r_write_le32 (data + 32, 512);
+		r_write_le32 (data + 40, 5);
+		r_write_le32 (data + 44, 32);
+		r_write_le32 (data + 52, 1);
+		r_write_le32 (data + 512, 2);
+		ut8 *directory = data + 1024;
+		r_write_le32 (directory, 5);
+		r_write_le32 (directory + 16, 64 + sizes[i]);
+		r_write_le32 (directory + 20, 16);
+		r_write_le32 (directory + 24, 3);
+		r_write_le32 (directory + 28, 4);
+		ut8 *dbi = data + 1536;
+		r_write_le32 (dbi, UT32_MAX);
+		r_write_le32 (dbi + 4, 19990903);
+		r_write_le32 (dbi + 8, 1);
+		r_write_le16 (dbi + 12, UT16_MAX);
+		r_write_le16 (dbi + 16, UT16_MAX);
+		r_write_le16 (dbi + 20, UT16_MAX);
+		r_write_le32 (dbi + 48, sizes[i]);
+		memset (dbi + 64, 0xff, sizes[i]);
+		if (sizes[i]) {
+			r_write_le16 (dbi + 64, 4);
+		}
+		RBinPdb pdb = {0};
+		mu_assert_true (r_bin_pdb_parser_with_buf (&pdb, r_buf_new_with_bytes (data, sizeof (data))), "PDB header");
+		bool parsed = pdb.pdb_parse (&pdb);
+		const SDbiStream *stream = pdb_stream_at (pdb.pdb_streams, ePDB_STREAM_DBI);
+		const int fpo = stream? stream->dbg_header.sn_fpo: 0;
+		const int sections = stream? stream->dbg_header.sn_section_hdr_orig: 0;
+		pdb.finish_pdb_parse (&pdb);
+		mu_assert_true (parsed, "parse the optional debug header");
+		mu_assert_eq (fpo, sizes[i]? 4: -1, "read the FPO index when present");
+		mu_assert_eq (sections, -1, "missing original section stream");
+	}
+	mu_end;
+}
+
+static bool test_pdb_omap_range(void) {
+	size_t size;
+	ut8 *data = (ut8 *)r_file_slurp ("bins/pdb/omap-symbol-addresses.pdb", &size);
+	mu_assert_notnull (data, "read OMAP fixture");
+	const size_t public_offset = 0x2008;
+	mu_assert_true (size >= public_offset + 4, "public record offset fits in fixture");
+	mu_assert_eq (r_read_le32 (data + public_offset), 0, "original symbol offset");
+	r_write_le32 (data + public_offset, 4);
+	RBuffer *buf = r_buf_new_with_bytes (data, size);
+	free (data);
+	RBinPdb pdb = {0};
+	mu_assert_true (r_bin_pdb_parser_with_buf (&pdb, buf), "PDB header");
+	bool parsed = pdb.pdb_parse (&pdb);
+	char *script = parsed? pdb.print_gvars (&pdb, 0x400000, NULL, 'r'): NULL;
+	pdb.finish_pdb_parse (&pdb);
+	mu_assert_true (parsed, "parse OMAP fixture");
+	mu_assert_notnull (script, "render symbols");
+	mu_assert_notnull (strstr (script, "'@0x402004'f pdb.valid\n"), "map a symbol within an OMAP range");
+	mu_assert_null (strstr (script, "pdb.missing"), "a symbol within a removed OMAP range stays absent");
+	free (script);
+	mu_end;
+}
+
 static bool pdb_info_tpi(RBinPdb *pdb, const char *records, ut32 count, ut32 continuation) {
 	ut8 data[3072] = "Microsoft C/C++ MSF 7.00\r\n\x1a" "DS\0\0\0";
 	if (strlen (records) > 2 * (512 - 56)) {
@@ -654,16 +720,16 @@ static bool pdb_info_tpi(RBinPdb *pdb, const char *records, ut32 count, ut32 con
 	}
 	r_write_le32 (data + 32, 512);
 	r_write_le32 (data + 40, 6);
-	r_write_le32 (data + 44, 28);
+	r_write_le32 (data + 44, 24);
 	r_write_le32 (data + 52, 1);
 	r_write_le32 (data + 512, 2);
 	r_write_le32 (data + 1024, 3);
-	r_write_le32 (data + 1028, 4);
 	r_write_le32 (data + 1032, 32);
 	r_write_le32 (data + 1036, 56 + size);
-	r_write_le32 (data + 1040, 3);
-	r_write_le32 (data + 1044, 4);
-	r_write_le32 (data + 1048, 5);
+	r_write_le32 (data + 1040, 4);
+	r_write_le32 (data + 1044, 5);
+	r_write_le32 (data + 2048 + 8, 1);
+	r_write_le32 (data + 2048 + 12, 0x12345678);
 	r_write_le32 (data + 2560, 20040203);
 	r_write_le32 (data + 2564, 56);
 	r_write_le32 (data + 2568, 0x1000);
@@ -686,7 +752,7 @@ bool test_pdb_fieldlist_continuation(void) {
 	for (i = 0; i < R_ARRAY_SIZE (indices); i++) {
 		RBinPdb pdb = {0};
 		mu_assert_true (pdb_info_tpi (&pdb, records, 3, indices[i]), "parse chained field list");
-		STpiStream *ss = r_list_get_n (pdb.pdb_streams, ePDB_STREAM_TPI);
+		STpiStream *ss = pdb_stream_at (pdb.pdb_streams, ePDB_STREAM_TPI);
 		mu_assert_notnull (ss, "TPI stream present");
 		SType *type = r_list_get_n (ss->types, 2);
 		RList *members = NULL;
@@ -696,9 +762,12 @@ bool test_pdb_fieldlist_continuation(void) {
 		type->type_data.get_members (ss, &type->type_data, &cached);
 		mu_assert_ptreq (members, cached, "member list is cached");
 		char *format = pdb.print_types (&pdb, NULL, 'r');
-		mu_assert_streq (format, i? "": "pf.Chain n4n4 a b \n", "complete layouts only");
+		mu_assert_nullable_streq (format, i? "": "pf.Chain n4n4 a b \n", "complete layouts only");
 		free (format);
 		if (!i) {
+			char *guid = r_bin_pdb_guid (&pdb);
+			mu_assert_nullable_streq (guid, "123456780000000000000000000000001", "GUID is readable after an absent stream");
+			free (guid);
 			RAnal *anal = r_anal_new ();
 			r_parse_pdb_types (anal, &pdb);
 			check_kv ("struct.Chain.b", "int32_t,4,0");
@@ -722,7 +791,7 @@ bool test_pdb_fieldlist_invalid_continuation(void) {
 	for (i = 0; i < R_ARRAY_SIZE (records); i++) {
 		RBinPdb pdb = {0};
 		mu_assert_true (pdb_info_tpi (&pdb, records[i], 3, UT32_MAX), "parse cyclic or truncated continuation");
-		STpiStream *ss = r_list_get_n (pdb.pdb_streams, ePDB_STREAM_TPI);
+		STpiStream *ss = pdb_stream_at (pdb.pdb_streams, ePDB_STREAM_TPI);
 		mu_assert_notnull (ss, "TPI stream present");
 		SType *type = r_list_get_n (ss->types, 2);
 		RList *members = NULL;
@@ -803,6 +872,157 @@ bool test_pdb_duplicate_thunks(void) {
 	mu_end;
 }
 
+typedef struct {
+	const char *expected;
+	int count;
+} PdbLogCapture;
+
+static bool capture_pdb_error(void *user, int type, const char *origin, const char *message) {
+	(void)origin;
+	PdbLogCapture *cap = user;
+	if (type == R_LOG_LEVEL_ERROR && message && !strcmp (message, cap->expected)) {
+		cap->count++;
+	}
+	return true;
+}
+
+static bool dir_has_only_entry(const char *path, const char *allowed) {
+	RList *files = r_sys_dir (path);
+	if (!files) {
+		return false;
+	}
+	bool ok = true;
+	RListIter *it;
+	char *name;
+	r_list_foreach (files, it, name) {
+		if (!strcmp (name, ".") || !strcmp (name, "..")) {
+			continue;
+		}
+		if (!allowed || strcmp (name, allowed)) {
+			ok = false;
+			break;
+		}
+	}
+	r_list_free (files);
+	return ok;
+}
+
+static bool test_pdb_basename(void) {
+	mu_assert_streq (r_bin_pdb_basename ("home/user/user32.dll"), "user32.dll", "unix basename");
+	mu_assert_streq (r_bin_pdb_basename ("C:\\Windows\\user32.dll"), "user32.dll", "windows basename");
+	mu_assert_streq (r_bin_pdb_basename ("/..\\..\\..\\escaped.pdb"), "escaped.pdb", "mixed forward then backslash");
+	mu_assert_streq (r_bin_pdb_basename ("C:\\foo\\bar/baz.pdb"), "baz.pdb", "mixed backslash then forward");
+	mu_assert_streq (r_bin_pdb_basename ("foo/"), "", "trailing forward slash");
+	mu_assert_streq (r_bin_pdb_basename ("foo\\"), "", "trailing backslash");
+	mu_assert_streq (r_bin_pdb_basename ("foo\\.."), "..", "windows dotdot");
+	mu_assert_streq (r_file_basename ("/tmp/notes\\draft.pdb"), "notes\\draft.pdb", "r_file_basename preserves unix backslash");
+	mu_end;
+}
+
+static bool test_pdb_download_validation(void) {
+	RCore *core = r_core_new ();
+	mu_assert_notnull (core, "core");
+	RIODesc *desc = r_core_file_open (core, "bins/pdb/SimplePDB.exe", R_PERM_R, 0);
+	mu_assert_notnull (desc, "open SimplePDB.exe");
+	mu_assert_true (r_core_bin_load (core, "bins/pdb/SimplePDB.exe", UT64_MAX), "load SimplePDB.exe");
+	RBinInfo *info = r_bin_get_info (core->bin);
+	mu_assert_notnull (info, "bin info");
+	mu_assert_notnull (info->guid, "bin guid");
+
+	char *base = r_file_temp ("r2_pdb_validation");
+	mu_assert_notnull (base, "temp base");
+	r_file_rm (base);
+	char *store = r_str_newf ("%s" R_SYS_DIR "store", base);
+	mu_assert_true (r_sys_mkdirp (store), "mkdirp store");
+
+	SPDBOptions opts = {
+		.user_agent = "r2-test",
+		.symbol_server = "invalid://unused",
+		.symbol_store_path = store,
+		.extract = 0,
+	};
+
+	const struct {
+		const char *dbg_file;
+		const char *guid;
+		bool use_opts;
+		const char *err;
+	} cases[] = {
+		{ NULL, NULL, true, "Can't find debug filename" },
+		{ "valid.pdb", "invalid", true, "Invalid GUID for file" },
+		{ "valid.pdb", NULL, false, "Can't retrieve pdb configurations" },
+		{ "", NULL, true, "Invalid debug filename" },
+		{ ".", NULL, true, "Invalid debug filename" },
+		{ "..", NULL, true, "Invalid debug filename" },
+		{ "foo/", NULL, true, "Invalid debug filename" },
+		{ "foo\\", NULL, true, "Invalid debug filename" },
+		{ "/..\\..", NULL, true, "Invalid debug filename" },
+		{ "C:evil.pdb", NULL, true, "Invalid debug filename" },
+		{ "foo.pdb:stream", NULL, true, "Invalid debug filename" },
+#if R2__WINDOWS__
+		{ "example.pdb.", NULL, true, "Invalid debug filename" },
+		{ "example.pdb ", NULL, true, "Invalid debug filename" },
+		{ "example?.pdb", NULL, true, "Invalid debug filename" },
+		{ "example\t.pdb", NULL, true, "Invalid debug filename" },
+		{ "nul.pdb", NULL, true, "Invalid debug filename" },
+		{ "Com1 .pdb", NULL, true, "Invalid debug filename" },
+		{ "Lpt\xc2\xb2.pdb", NULL, true, "Invalid debug filename" },
+#endif
+	};
+
+	char *orig_name = info->debug_file_name;
+	char *orig_guid = info->guid;
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		PdbLogCapture cap = { cases[i].err, 0 };
+		PJ *pj = pj_new ();
+		mu_assert_notnull (pj, "pj");
+		pj_o (pj);
+		pj_k (pj, "pdb");
+		info->debug_file_name = (char *)cases[i].dbg_file;
+		info->guid = cases[i].guid? (char *)cases[i].guid: orig_guid;
+		r_log_add_callback (capture_pdb_error, &cap);
+		int rc = r_bin_pdb_download (core, pj, cases[i].use_opts? &opts: NULL);
+		r_log_del_callback (capture_pdb_error);
+		info->debug_file_name = orig_name;
+		info->guid = orig_guid;
+		pj_kb (pj, "after", true);
+		pj_end (pj);
+		char *json = pj_drain (pj);
+		mu_assert_eq (rc, 1, "reject invalid download request");
+		mu_assert_eq (cap.count, 1, "expected validation error logged");
+		mu_assert_streq (json, "{\"pdb\":{\"download\":false},\"after\":true}", "valid json on error");
+		free (json);
+		mu_assert_true (dir_has_only_entry (store, NULL), "store remains empty");
+		mu_assert_true (dir_has_only_entry (base, "store"), "nothing created outside symstore");
+	}
+
+	char *cache_dir = r_file_new (store, "cached.pdb", orig_guid, NULL);
+	mu_assert_notnull (cache_dir, "cache directory");
+	mu_assert_true (r_sys_mkdirp (cache_dir), "create cache directory");
+	char *archive = r_file_new (cache_dir, "cached.pd_", NULL);
+	mu_assert_notnull (archive, "archive path");
+	mu_assert_true (r_file_dump (archive, (const ut8 *)"archive", 7, false), "seed compressed cache");
+	PJ *pj = pj_new ();
+	info->debug_file_name = "cached.pdb";
+	int rc = r_bin_pdb_download (core, pj, &opts);
+	info->debug_file_name = orig_name;
+	char *json = pj_drain (pj);
+	bool archive_exists = r_file_exists (archive);
+
+	free (archive);
+	free (cache_dir);
+	r_file_rm_rf (base);
+	free (store);
+	free (base);
+	r_core_free (core);
+	mu_assert_eq (rc, 0, "reuse the compressed archive with extraction disabled");
+	mu_assert_true (archive_exists, "cached archive is preserved");
+	mu_assert_streq (json, "{\"file\":\"cached.pdb\",\"download\":true}", "report the cache hit as success");
+	free (json);
+	mu_end;
+}
+
 bool all_tests(void) {
 #if R_SYS_ENDIAN == 0
 	mu_run_test (test_pdb_tpi_cpp);
@@ -812,10 +1032,14 @@ bool all_tests(void) {
 	mu_run_test (test_pdb_enum_modified_utype);
 	mu_run_test (test_pdb_stream_file_size);
 	mu_run_test (test_pdb_page_bounds);
+	mu_run_test (test_pdb_optional_debug_header);
+	mu_run_test (test_pdb_omap_range);
 	mu_run_test (test_pdb_fieldlist_continuation);
 	mu_run_test (test_pdb_fieldlist_invalid_continuation);
 	mu_run_test (test_pdb_base_class_layout);
 	mu_run_test (test_pdb_duplicate_thunks);
+	mu_run_test (test_pdb_basename);
+	mu_run_test (test_pdb_download_validation);
 #endif
 	return tests_passed != tests_run;
 }

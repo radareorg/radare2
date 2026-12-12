@@ -236,6 +236,89 @@ static bool ut64_form_value(RBin *bin, entry_descriptor desc, RBuffer *buf, ut64
 	return line_read_uint (buf, r_bin_is_big_endian (bin), size, val);
 }
 
+// Skip a value of an entry content type we do not use (vendor extensions
+// like DW_LNCT_LLVM_source, or fields the directory table does not store).
+static bool skip_form_value(RBuffer *buf, ut64 form, bool is_64bit, bool be) {
+	ut64 len = 0;
+	switch (form) {
+	case DW_FORM_flag:
+	case DW_FORM_data1:
+	case DW_FORM_strx1:
+		len = 1;
+		break;
+	case DW_FORM_data2:
+	case DW_FORM_strx2:
+		len = 2;
+		break;
+	case DW_FORM_strx3:
+		len = 3;
+		break;
+	case DW_FORM_data4:
+	case DW_FORM_strx4:
+		len = 4;
+		break;
+	case DW_FORM_data8:
+		len = 8;
+		break;
+	case DW_FORM_data16:
+		len = 16;
+		break;
+	case DW_FORM_strp:
+	case DW_FORM_line_strp:
+	case DW_FORM_strp_sup:
+	case DW_FORM_sec_offset:
+		len = is_64bit? 8: 4;
+		break;
+	case DW_FORM_udata:
+	case DW_FORM_sdata:
+	case DW_FORM_strx: {
+		ut64 tmp;
+		return r_buf_uleb128 (buf, &tmp) > 0;
+	}
+	case DW_FORM_string: {
+		// look for the NUL inside the buffer, no copy and no length limit
+		const ut64 size = r_buf_size (buf);
+		ut64 pos = r_buf_tell (buf);
+		ut8 chunk[256];
+		while (pos < size) {
+			const int want = (int)R_MIN (sizeof (chunk), size - pos);
+			if (r_buf_read_at (buf, pos, chunk, want) != want) {
+				return false;
+			}
+			const ut8 *nul = memchr (chunk, 0, want);
+			if (nul) {
+				return r_buf_seek (buf, pos + (nul - chunk) + 1, R_BUF_SET) >= 0;
+			}
+			pos += want;
+		}
+		return false;
+	}
+	case DW_FORM_block: {
+		if (r_buf_uleb128 (buf, &len) < 1) {
+			return false;
+		}
+		break;
+	}
+	case DW_FORM_block1:
+	case DW_FORM_block2:
+	case DW_FORM_block4: {
+		int n = form == DW_FORM_block1? 1: form == DW_FORM_block2? 2: 4;
+		if (!line_read_uint (buf, be, n, &len)) {
+			return false;
+		}
+		break;
+	}
+	default:
+		R_LOG_DEBUG ("Cannot skip unknown form %#" PFMT64x, form);
+		return false;
+	}
+	ut64 pos = r_buf_tell (buf);
+	if (len > r_buf_size (buf) - pos) {
+		return false;
+	}
+	return r_buf_seek (buf, pos + len, R_BUF_SET) >= 0;
+}
+
 static char *str_form_value(RBinFile *bf, entry_descriptor desc, RBuffer *buf, bool is_64bit) {
 	if (desc.form == DW_FORM_string) {
 		ut64 offset = r_buf_tell (buf);
@@ -266,6 +349,33 @@ static char *str_form_value(RBinFile *bf, entry_descriptor desc, RBuffer *buf, b
 	RBinSection *section = dwarf_get_section (bf, section_name);
 	const char *name = section? dwarf_get_section_string (bf, section, offset): NULL;
 	return name? strdup (name): NULL;
+}
+
+// Prepend the directory to the file name. It runs once all the fields of the
+// entry are read, because directory_index can come before path.
+static void file_prepend_dir(file_entry *file, RVecIncludeDir *dirs) {
+	char *dir = include_dir_dup (dirs, file->id_idx);
+	const char *filename = file->name;
+	if (dir == NULL || !strcmp (filename, dir)) {
+		free (dir);
+		return;
+	}
+	bool isabs = r_file_is_abspath (dir);
+	if (file->id_idx == 0 || isabs) {
+		file->name = r_str_newf ("%s/%s", dir, filename);
+		free ((char *)filename);
+	} else {
+		char *comp_unit_dir = include_dir_dup (dirs, 0);
+		if (comp_unit_dir == NULL || !strcmp (filename, comp_unit_dir)) {
+			free (comp_unit_dir);
+			free (dir);
+			return;
+		}
+		file->name = r_str_newf ("%s/%s/%s", comp_unit_dir, dir, filename);
+		free ((char *)filename);
+		free (comp_unit_dir);
+	}
+	free (dir);
 }
 
 static bool parse_line_header_source_dwarf5(RBinFile *bf, RBuffer *buf, RBinDwarfLineHeader *hdr, RVecIncludeDir *dirs, int mode, RStrBuf *sb) {
@@ -306,9 +416,12 @@ static bool parse_line_header_source_dwarf5(RBinFile *bf, RBuffer *buf, RBinDwar
 				free (name);
 				break;
 			default:
-				R_LOG_DEBUG ("Invalid description type (%#" PFMT64x ")", desc.type);
-				// TODO: Skip this value instead of failing?
-				return false;
+				// unknown or unused content type: skip its value, keep the table
+				if (!skip_form_value (buf, desc.form, hdr->is_64bit, r_bin_is_big_endian (bin))) {
+					R_LOG_DEBUG ("Cannot skip directory content type %#" PFMT64x " form %#" PFMT64x, desc.type, desc.form);
+					return false;
+				}
+				break;
 			}
 		}
 		if (sb && mode == R_MODE_PRINT) {
@@ -352,6 +465,7 @@ static bool parse_line_header_source_dwarf5(RBinFile *bf, RBuffer *buf, RBinDwar
 
 	for (i = 0; i < nfile_entry; i++) {
 		file_entry *file = &hdr->file_names[i];
+		bool have_dir = false;
 		for (j = 0; j < file_form.ndesc; j++) {
 			entry_descriptor desc = file_form.descs[j];
 			char *name = NULL;
@@ -368,6 +482,14 @@ static bool parse_line_header_source_dwarf5(RBinFile *bf, RBuffer *buf, RBinDwar
 				file->name = name;
 				break;
 			case DW_LNCT_timestamp:
+				if (desc.form == DW_FORM_block) {
+					// the timestamp can be a block, there is nothing to keep from it
+					if (!skip_form_value (buf, desc.form, hdr->is_64bit, r_bin_is_big_endian (bin))) {
+						R_LOG_DEBUG ("Invalid description (%#" PFMT64x ",%#" PFMT64x ") for file timestamp", desc.type, desc.form);
+						return false;
+					}
+					break;
+				}
 				if (!ut64_form_value (bin, desc, buf, &data)) {
 					R_LOG_DEBUG ("Invalid description (%#" PFMT64x ",%#" PFMT64x ") for file timestamp", desc.type, desc.form);
 					return false;
@@ -379,39 +501,8 @@ static bool parse_line_header_source_dwarf5(RBinFile *bf, RBuffer *buf, RBinDwar
 					R_LOG_DEBUG ("Invalid description (%#" PFMT64x ",%#" PFMT64x ") for file dir index", desc.type, desc.form);
 					return false;
 				}
-				if (file->name == NULL) {
-					break;
-				}
 				file->id_idx = data;
-
-				// prepend directory to the file name
-				char *dir = include_dir_dup (dirs, file->id_idx);
-				const char *filename = file->name;
-				if (dir == NULL || !strcmp (filename, dir)) {
-					free (dir);
-					break;
-				}
-
-				bool isabs = r_file_is_abspath (dir);
-				if (file->id_idx == 0 || isabs) {
-					file->name = r_str_newf ("%s/%s", dir, filename);
-					free ((char *)filename);
-				} else {
-					char *comp_unit_dir = include_dir_dup (dirs, 0);
-					if (comp_unit_dir == NULL || !strcmp (filename, comp_unit_dir)) {
-						free (comp_unit_dir);
-						free (dir);
-						break;
-					}
-					char *tmp = r_str_newf ("%s/%s/%s",
-						comp_unit_dir,
-						dir,
-						filename);
-					file->name = tmp;
-					free ((char *)filename);
-					free (comp_unit_dir);
-				}
-				free (dir);
+				have_dir = true;
 				break;
 			case DW_LNCT_size:
 				if (!ut64_form_value (bin, desc, buf, &data)) {
@@ -428,9 +519,15 @@ static bool parse_line_header_source_dwarf5(RBinFile *bf, RBuffer *buf, RBinDwar
 				file->has_checksum = true;
 				break;
 			default:
-				R_LOG_DEBUG ("Invalid or unsupported DW line number content type %#" PFMT64x, desc.type);
-				return false;
+				if (!skip_form_value (buf, desc.form, hdr->is_64bit, r_bin_is_big_endian (bin))) {
+					R_LOG_DEBUG ("Cannot skip file content type %#" PFMT64x " form %#" PFMT64x, desc.type, desc.form);
+					return false;
+				}
+				break;
 			}
+		}
+		if (have_dir && file->name) {
+			file_prepend_dir (file, dirs);
 		}
 		if (sb && mode == R_MODE_PRINT) {
 			// number of hexes chars in a md5 checksum plus NULL

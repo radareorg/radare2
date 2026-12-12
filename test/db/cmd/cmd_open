@@ -99,7 +99,49 @@ oon
 o
 EOF
 EXPECT=<<EOF
- 5 * r-- 0x00009730 bins/mach0/mac-ls2
+ 5 * r-x 0x00009730 bins/mach0/mac-ls2
+EOF
+RUN
+
+NAME=ooi keeps the maps
+FILE=bins/mach0/mac-ls2
+CMDS=<<EOF
+ooi
+ooi
+om
+EOF
+EXPECT=<<EOF
+* 4 fd: 3 +0x00000000 0x100000000 - 0x100004fff r-x r-x fmap.__TEXT
+- 3 fd: 3 +0x00005000 0x100005000 - 0x100005fff r-- rw- fmap.__DATA
+- 2 fd: 3 +0x00006000 0x100006000 - 0x10000972f r-- r-- fmap.__LINKEDIT
+- 1 fd: 4 +0x00000000 0x100009730 - 0x100009fff r-- r-- mmap.__LINKEDIT
+EOF
+RUN
+
+NAME=oob keeps the zero-filled tail and the x bit
+FILE=bins/mach0/mac-ls2
+CMDS=<<EOF
+oob
+om
+EOF
+EXPECT=<<EOF
+* 4 fd: 5 +0x00000000 0x100000000 - 0x100004fff r-x r-x fmap.__TEXT
+- 3 fd: 5 +0x00005000 0x100005000 - 0x100005fff r-- rw- fmap.__DATA
+- 2 fd: 5 +0x00006000 0x100006000 - 0x10000972f r-- r-- fmap.__LINKEDIT
+- 1 fd: 3 +0x00000000 0x100009730 - 0x100009fff r-- r-- mmap.__LINKEDIT
+EOF
+RUN
+
+NAME=ooi reuses the .got.r2 slots
+FILE=bins/elf/aarch64-common-got.o
+ARGS=-e bin.relocs.apply=true
+CMDS=<<EOF
+ooi
+ooi
+om~got.r2
+EOF
+EXPECT=<<EOF
+- 6 fd: 4 +0x00000000 0x08000158 - 0x0800016f rw- rw- .got.r2
 EOF
 RUN
 
@@ -210,6 +252,21 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=oom zeroes unreadable descriptors
+FILE=-
+ENV=MallocScribble=1;MALLOC_PERTURB_=170
+CMDS=<<EOF
+onn bins/other/hello.txt --x
+oom
+e io.va=false
+o=4
+p8 24 @ 0
+EOF
+EXPECT=<<EOF
+000000000000000000000000000000000000000000000000
+EOF
+RUN
+
 NAME=oom preserves URI descriptors
 FILE=hex://01020304
 ARGS=-nw
@@ -293,6 +350,24 @@ EOF
 RUN
 
 # merged: oo+ 10
+NAME=ooi keeps the file offset of a fat slice
+ARGS=-a arm -b 64
+FILE=bins/mach0/ls-m1
+CMDS=<<EOF
+iS~__text[1]
+ooi
+iS~__text[1]
+oom
+ooi
+iS~__text[1]
+EOF
+EXPECT=<<EOF
+0x0001b830
+0x0001b830
+0x0001b830
+EOF
+RUN
+
 NAME=oob 10
 FILE=bins/elf/analysis/hello-linux-x86_64
 CMDS=<<EOF
@@ -464,6 +539,30 @@ ic~MyClass?
 EOF
 EXPECT=<<EOF
 2
+EOF
+RUN
+
+NAME=oba with cmd.load closing the opened file
+FILE=-
+CMDS=<<EOF
+e cmd.load=o-.
+oba 0 bins/other/hello.txt
+o
+EOF
+EXPECT=<<EOF
+ 3 * rwx 0x00000200 malloc://512
+EOF
+RUN
+
+NAME=oob with cmd.load closing the reopened file
+FILE=bins/other/hello.txt
+CMDS=<<EOF
+e cmd.load=o-.
+oob
+o~?
+EOF
+EXPECT=<<EOF
+0
 EOF
 RUN
 

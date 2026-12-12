@@ -6,12 +6,13 @@
 #include <r_asm.h>
 #include <r_debug.h>
 
-static const uint32_t ram_amt = 64 * 1024 * 1024;
+// guest ram is the buffer given to MiniRV32IMAStep, size must be a multiple of 4
+#define RV32IMA_RAM_SIZE 0x10000
 
 #define MINIRV32_RAM_IMAGE_OFFSET 0
 #define MINIRV32WARN(x...) printf((x));
 #define MINIRV32_DECORATE static
-#define MINI_RV32_RAM_SIZE ram_amt
+#define MINI_RV32_RAM_SIZE RV32IMA_RAM_SIZE
 #define MINIRV32_IMPLEMENTATION
 #if 0
 #define MINIRV32_POSTEXEC(pc, ir, retval) { if (retval > 0) { if (fail_on_all_faults) { printf ("FAULT\n"); return 3; } else { retval = HandleException( ir, retval ); } } }
@@ -44,7 +45,7 @@ static bool __rv32ima_step(RDebug *dbg) {
 		return false;
 	}
 
-	ut8 buf[0xffff];
+	ut8 buf[RV32IMA_RAM_SIZE];
 
 	r_debug_reg_sync (dbg, R_REG_TYPE_GPR, false);
 	ut64 pc = r_debug_reg_get (dbg, "PC");
@@ -192,41 +193,31 @@ static bool __rv32ima_stop(RDebug *dbg) {
 	return true;
 }
 
-// static bool __reg_write(RDebug *dbg, int type, ut8 *buf, int size) {
-static bool __reg_write(RDebug *dbg, int type, const ut8* buf, int size) {
+// The register profile puts pc in the slot normally occupied by x0.
+static bool __reg_write(RDebug *dbg, int type, const ut8 *buf, int size) {
 	PluginData *pd = R_UNWRAP3 (dbg, current, plugin_data);
-	if (!pd) {
+	const int pc_size = sizeof (pd->rv32state.pc);
+	if (!pd || type != R_REG_TYPE_GPR || size < pc_size) {
 		return false;
 	}
-	if (type != R_REG_TYPE_GPR || size < 4) {
-		return false;
-	}
-	int sz = 128; // sizeof (pd->rv32state.regs);
-	/* do nothing */
-	ut8 *bytes = r_reg_get_bytes (dbg->reg, type, &sz);
-	sz = sizeof (pd->rv32state.regs);
-	memcpy (&(pd->rv32state.pc), buf, 4);
-	memcpy (&(pd->rv32state.regs), buf + 4, R_MIN (size, sz));
-	// memcpy (buf, &pd->rv32state.regs, R_MIN (size, sz));
-	free (bytes);
+	struct MiniRV32IMAState *state = &pd->rv32state;
+	const int regs_size = R_MIN (size, (int)sizeof (state->regs)) - pc_size;
+	memcpy (&state->pc, buf, pc_size);
+	memcpy (state->regs + 1, buf + pc_size, regs_size);
 	return true;
 }
 
 static bool __reg_read(RDebug *dbg, int type, ut8 *buf, int size) {
 	PluginData *pd = R_UNWRAP3 (dbg, current, plugin_data);
-	if (!pd) {
-		return false;
-	}
-	if (type != R_REG_TYPE_GPR || size < 1) {
+	const int pc_size = sizeof (pd->rv32state.pc);
+	if (!pd || type != R_REG_TYPE_GPR || size < pc_size) {
 		return false;
 	}
 	dbg->options.swstep = false;
-	int sz = sizeof (pd->rv32state.regs);
-	/* do nothing */
-	ut8 *bytes = r_reg_get_bytes (dbg->reg, type, &sz);
-	memcpy (buf, &pd->rv32state.pc, 4);
-	memcpy (buf + 4, &pd->rv32state.regs, R_MIN (size, sz));
-	free (bytes);
+	const struct MiniRV32IMAState *state = &pd->rv32state;
+	const int regs_size = R_MIN (size, (int)sizeof (state->regs)) - pc_size;
+	memcpy (buf, &state->pc, pc_size);
+	memcpy (buf + pc_size, state->regs + 1, regs_size);
 	return true;
 }
 

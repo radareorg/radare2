@@ -55,7 +55,7 @@ static const Nds32InsnDesc nds32_insns[] = {
 	NDS32_JDESC ("bnez", "$0,0,==,$z,!,?{,$1,pc,:=,}", R_ANAL_OP_TYPE_CJMP, 1, true),
 	NDS32_JDESC ("bnezs8", "ta,0,==,$z,!,?{,$0,pc,:=,}", R_ANAL_OP_TYPE_CJMP, 0, true),
 	NDS32_JDESC ("beqzs8", "ta,!,?{,$0,pc,:=,}", R_ANAL_OP_TYPE_CJMP, 0, true),
-	NDS32_JDESC ("bgtz", "$0,0,>,?{,$1,pc,:=,}", R_ANAL_OP_TYPE_CJMP, 1, true),
+	NDS32_JDESC ("bgtz", "0,$0,>,?{,$1,pc,:=,}", R_ANAL_OP_TYPE_CJMP, 1, true),
 	NDS32_JDESC ("bgez", "31,$0,>>,!,?{,$1,pc,:=,}", R_ANAL_OP_TYPE_CJMP, 1, true),
 	NDS32_JDESC ("bltz", "31,$0,>>,?{,$1,pc,:=,}", R_ANAL_OP_TYPE_CJMP, 1, true),
 	NDS32_JDESC ("blez", "$0,!,31,$0,>>,|,?{,$1,pc,:=,}", R_ANAL_OP_TYPE_CJMP, 1, true),
@@ -215,15 +215,15 @@ static const Nds32InsnDesc nds32_insns[] = {
 	NDS32_DESC ("seb33", "24,$1,<<,24,ASR,$0,:=", R_ANAL_OP_TYPE_MOV),
 	NDS32_DESC ("xlsb", "1,$1,&,$0,:=", R_ANAL_OP_TYPE_MOV),
 	NDS32_DESC ("xlsb33", "1,$1,&,$0,:=", R_ANAL_OP_TYPE_MOV),
-	NDS32_DESC ("push25", "sp,4,-,sp,:=,$0,sp,=[4]", R_ANAL_OP_TYPE_PUSH),
-	NDS32_DESC ("pop25", "sp,[4],$0,:=,sp,4,+,sp,:=", R_ANAL_OP_TYPE_POP),
+	NDS32_DESC ("push25", "@push25", R_ANAL_OP_TYPE_PUSH),
+	NDS32_DESC ("pop25", "@pop25", R_ANAL_OP_TYPE_RET),
 	NDS32_DESC ("syscall", NULL, R_ANAL_OP_TYPE_SWI),
 	NDS32_DESC ("break", NULL, R_ANAL_OP_TYPE_TRAP),
 	NDS32_DESC ("trap", NULL, R_ANAL_OP_TYPE_TRAP),
 	NDS32_DESC ("teqz", NULL, R_ANAL_OP_TYPE_TRAP),
 	NDS32_DESC ("tnez", NULL, R_ANAL_OP_TYPE_TRAP),
 	NDS32_DESC ("nop", "", R_ANAL_OP_TYPE_NOP),
-	NDS32_DESC ("neg33", "0,$1,-,$0,:=", R_ANAL_OP_TYPE_SUB),
+	NDS32_DESC ("neg33", "$1,0,-,$0,:=", R_ANAL_OP_TYPE_SUB),
 	NDS32_DESC ("abs", NULL, R_ANAL_OP_TYPE_ABS),
 	NDS32_DESC ("dsb", "", R_ANAL_OP_TYPE_NOP),
 	NDS32_DESC ("isb", "", R_ANAL_OP_TYPE_NOP),
@@ -359,8 +359,39 @@ static void apply_esil_template(RAnalOp *op, const char *fmt, char **av) {
 	r_strbuf_set (&op->esil, buf);
 }
 
-// handle @-prefixed special ESIL cases that need address parsing
-static void apply_esil_special(RAnalOp *op, const char *tag, char **av) {
+static void apply_pushpop_esil(RStrBuf *esil, ut8 operands, bool pop) {
+	const int first_reg = 6;
+	const int last_reg = pushpop_last_reg[(operands >> 5) & 3];
+	const int gpr_count = last_reg - first_reg + 1;
+	const int saved_count = gpr_count + 3;
+	const int local_size = (operands & 31) << 3;
+	const int saved_size = 4 * saved_count;
+	if (pop && local_size) {
+		r_strbuf_setf (esil, "%d,sp,+,sp,:=,", local_size);
+	} else {
+		r_strbuf_set (esil, "");
+	}
+	int i;
+	for (i = 0; i < saved_count; i++) {
+		const int reg = i < gpr_count? first_reg + i: NDS32_REG_FP + i - gpr_count;
+		const char *name = gpr_map[reg] + 1;
+		const bool ok = pop
+			? r_strbuf_appendf (esil, "%d,sp,+,0xffffffff,&,[4],%s,:=,", 4 * i, name)
+			: r_strbuf_appendf (esil, "%s,%d,sp,-,0xffffffff,&,=[4],", name, saved_size - 4 * i);
+		if (!ok) {
+			r_strbuf_set (esil, "");
+			return;
+		}
+	}
+	const bool ok = pop
+		? r_strbuf_appendf (esil, "%d,sp,+,sp,:=,lp,pc,:=", saved_size)
+		: r_strbuf_appendf (esil, "%d,sp,-,sp,:=", saved_size + local_size);
+	if (!ok) {
+		r_strbuf_set (esil, "");
+	}
+}
+
+static void apply_esil_special(RAnalOp *op, const char *tag, char **av, int len) {
 	const int size = tag[3] - '0';
 	const bool load = tag[2] == 'l';
 	switch (tag[1]) {
@@ -398,6 +429,11 @@ static void apply_esil_special(RAnalOp *op, const char *tag, char **av) {
 	}
 	case 'i': // @ifcall
 		r_strbuf_setf (&op->esil, "pc,%d,+,ifc_lp,:=,1,ifc_on,:=,%s,pc,:=", op->size, av[0]);
+		break;
+	case 'p': // @push25, @pop25
+		if (len >= 2) {
+			apply_pushpop_esil (&op->esil, op->bytes[1], tag[2] == 'o');
+		}
 		break;
 	}
 }
@@ -470,14 +506,14 @@ static bool fini(RArchSession *as) {
 	return true;
 }
 
-static void decode_esil(RAnalOp *op, const Nds32InsnDesc *desc, char **av) {
+static void decode_esil(RAnalOp *op, const Nds32InsnDesc *desc, char **av, int len) {
 	if (!desc || !desc->esil) {
 		return;
 	}
 	if (!*desc->esil) {
 		r_strbuf_set (&op->esil, "");
 	} else if (desc->esil[0] == '@') {
-		apply_esil_special (op, desc->esil, av);
+		apply_esil_special (op, desc->esil, av, len);
 	} else {
 		apply_esil_template (op, desc->esil, av);
 	}
@@ -541,7 +577,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	nds32_parse_insn (&insn, op->mnemonic);
 	const Nds32InsnDesc *desc = nds32_lookup_insn (as, insn.name);
 	if (mask & R_ARCH_OP_MASK_ESIL) {
-		decode_esil (op, desc, insn.av);
+		decode_esil (op, desc, insn.av, left);
 	}
 	if (desc) {
 		if (desc->type != NDS32_OP_NONE) {
@@ -678,8 +714,18 @@ static bool nds32_encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask) {
 	}
 	if (r_str_startswith (str, "ex9.it ")) {
 		char *arg = (char *)str + 7; // skip "ex9.it "
-		ut8 val = (ut8) r_num_get (NULL, arg);
-		ut8 bytes[2] = { 0xea, val };
+		st64 val = r_num_get (NULL, arg);
+		ut8 bytes[2];
+		if (val >= 0 && val < 32) { // imm5 form: 0xdd40 | imm
+			bytes[0] = 0xdd;
+			bytes[1] = 0x40 | (ut8)val;
+		} else if (val < 512) { // imm9 form: 0xea00 | imm
+			bytes[0] = 0xea | ((ut8) (val >> 8) & 1);
+			bytes[1] = (ut8) (val & 0xff);
+		} else {
+			R_LOG_ERROR ("Out of range");
+			return false;
+		}
 		op->size = 2;
 		free (op->bytes);
 		op->bytes = r_mem_dup (bytes, 2);

@@ -71,6 +71,16 @@ static void print_owned(RCore *core, R_OWNED char *s) {
 	free (s);
 }
 
+// hints are plain text, never run them as commands
+static bool print_fallbackcmd(RCore *core, const char *name) {
+	const char *hint = sdb_const_getf (core->sdb, NULL, "fallbackcmd.%s", name);
+	if (hint && r_str_startswith (hint, "?e ")) {
+		r_cons_println (core->cons, hint + 3);
+		return true;
+	}
+	return false;
+}
+
 R_API ut8 *r_core_readblock(RCore *core, ut64 size) {
 	if (size == 0) {
 		size = core->blocksize;
@@ -4531,6 +4541,19 @@ static bool cmd_subst_parse_dot_grep(const char *cmd) {
 	}
 }
 
+static void remove_command_temp_file(const char *path) {
+	// Clean up even if the command enabled the sandbox.
+#if R2__WINDOWS__
+	wchar_t *wpath = r_utf8_to_utf16 (path);
+	if (wpath) {
+		_wremove (wpath);
+	}
+	free (wpath);
+#else
+	remove (path);
+#endif
+}
+
 static int r_core_cmd_subst_i(RCore *core, RCmdContext *context, char *cmd, char *colon, bool *tmpseek) {
 	RCons *cons = context->cons;
 	R_CRITICAL_ENTER (core);
@@ -5014,6 +5037,12 @@ repeat:;
 			}
 		}
 		R_LOG_DEBUG ("FD %d", fdn);
+		if (fdn < 1) {
+			R_LOG_WARN ("Invalid output file descriptor %d", fdn);
+			ret = R_CMD_RC_FAILURE;
+			r_core_return_code (core, ret);
+			goto redirect_done;
+		}
 		const char *pipe_file = str;
 		if (!strcmp (str, "-")) {
 			if (!editor_file) {
@@ -5049,32 +5078,59 @@ repeat:;
 		} else {
 			next_redirect = NULL;
 		}
+		if (*str == '&' && r_str_isnumber (str + 1)) {
+			R_LOG_WARN ("File descriptor duplication is unsupported");
+			ret = R_CMD_RC_FAILURE;
+			r_core_return_code (core, ret);
+			goto redirect_done;
+		}
 		// eprintf ("next (%s)\n", next_redirect);
 		const bool appendResult = (ptr[1] == '>');
 		if (*str == '$' && !str[1]) {
 			R_LOG_ERROR ("No alias name given");
 		} else if (*str == '$') {
-			// pipe to alias variable
-			// register output of command as an alias
 			r_config_set_i (core->config, "scr.color", COLOR_MODE_DISABLED);
-			RBuffer *cmd_out = r_core_cmd_tobuf (core, cmd);
-			if (cmd_out) {
-				int alias_len;
-				ut8 *alias_data = r_buf_read_all (cmd_out, &alias_len);
-				const char *arg = r_str_trim_head_ro (str + 1);
-				if (!r_cmd_alias_set_raw (core->rcmd, arg, alias_data, alias_len, appendResult)) {
+			const char *arg = r_str_trim_head_ro (str + 1);
+			RBuffer *out = NULL;
+			if (fdn == 1) {
+				out = r_core_cmd_tobuf (core, cmd);
+			} else {
+				char *path = NULL;
+				int fd = r_file_mkstemp ("cmdfd", &path);
+				if (fd == -1) {
+					R_LOG_ERROR ("Cannot create temporary file for alias '$%s'", arg);
+					ret = R_CMD_RC_FAILURE;
+				} else {
+					close (fd);
+					if (r_cons_pipe_open (cons, path, fdn, false) == -1) {
+						ret = R_CMD_RC_FAILURE;
+					} else {
+						r_core_cmd_subst (core, context, cmd);
+						r_cons_flush (cons);
+						r_cons_pipe_close_all (cons);
+						out = r_buf_new_from_file (path);
+						if (!out) {
+							R_LOG_INFO ("Cannot read output for alias '$%s'", arg);
+						}
+					}
+					remove_command_temp_file (path);
+					free (path);
+				}
+			}
+			if (out) {
+				ut64 size = 0;
+				const ut8 *bytes = r_buf_data (out, &size);
+				if (size > ST32_MAX || !r_cmd_alias_set_raw (core->rcmd, arg, bytes, (int)size, appendResult)) {
 					R_LOG_INFO ("Cannot write to alias '$%s'", arg);
 				}
-				ret = 0;
-				r_unref (cmd_out);
-				free (alias_data);
+				r_unref (out);
 			}
-		} else if (fdn > 0) {
+		} else {
 			// pipe to file (or append)
 			pipefd = r_cons_pipe_open (cons, pipe_file, fdn, appendResult);
 			if (pipefd == -1) {
-				// R_LOG_ERROR ("Cannot open pipe with fd %d", fdn);
-				// goto errorout;
+				ret = R_CMD_RC_FAILURE;
+				goto redirect_done;
 			}
 			*str = 0;
 			if (next_redirect) {
@@ -5089,6 +5145,7 @@ repeat:;
 			ret = r_core_cmd_subst (core, context, cmd);
 			r_cons_flush (cons);
 		}
+redirect_done:
 		if (!pipecolor) {
 			r_config_set_i (core->config, "scr.color", ocolor);
 		}
@@ -5988,6 +6045,9 @@ static RList *foreach3list(RCore *core, char type, const char *glob) {
 		{
 			RBinSymbol *sym;
 			RVecRBinSymbol *symbols = r_bin_get_symbols_vec (core->bin);
+			if (!symbols) {
+				break;
+			}
 			const bool va = r_config_get_b (core->config, "io.va");
 			R_VEC_FOREACH (symbols, sym) {
 				if (!isAnExport (sym)) {
@@ -6002,6 +6062,9 @@ static RList *foreach3list(RCore *core, char type, const char *glob) {
 		{
 			RBinSymbol *sym;
 			RVecRBinSymbol *symbols = r_bin_get_symbols_vec (core->bin);
+			if (!symbols) {
+				break;
+			}
 			R_VEC_FOREACH (symbols, sym) {
 				ut64 addr = va? sym->vaddr: sym->paddr;
 				append_item (list, NULL, addr, sym->attr.size);
@@ -6684,14 +6747,7 @@ static int run_cmd_context(RCore *core, RCmdContext *context, char *cmd) {
 		}
 		ret = r_core_cmd_subst (core, context, rcmd);
 		if (R_UNLIKELY (ret == -1)) {
-			// Check for fallback command in SDB (fallbackcmd.* namespace)
-			const char *fallback_cmd = sdb_const_getf (core->sdb, NULL, "fallbackcmd.%s", rcmd);
-			if (fallback_cmd) {
-				if (r_str_startswith (fallback_cmd, "?e ")) {
-					// Execute safe ?e (echo) command only
-					core_cmd_context (core, context, fallback_cmd, false);
-				}
-			} else {
+			if (!print_fallbackcmd (core, rcmd)) {
 				R_LOG_ERROR ("Invalid command '%s' (0x%02x)", rcmd, *rcmd);
 			}
 			break;
@@ -7080,16 +7136,7 @@ R_API char *r_core_cmd_str_pipe(RCore *core, const char *cmd) {
 	if (!out) {
 		R_LOG_ERROR ("Cannot capture command output from %s", tmp);
 	}
-	// Clean up our temporary file even if the command enabled the sandbox.
-#if R2__WINDOWS__
-	wchar_t *wtmp = r_utf8_to_utf16 (tmp);
-	if (wtmp) {
-		_wremove (wtmp);
-	}
-	free (wtmp);
-#else
-	remove (tmp);
-#endif
+	remove_command_temp_file (tmp);
 	free (tmp);
 	return out;
 }

@@ -297,13 +297,15 @@ static void cmd_oba(RCore *core, const char *input) {
 			int saved_fd = r_io_fd_get_current (core->io);
 			RIODesc *desc = r_io_open (core->io, filename, R_PERM_RX, 0);
 			if (desc) {
+				// cmd.load and the commands below can close the desc, keep the fd only
+				const int fd = desc->fd;
 				ut64 addr = r_num_math (core->num, arg);
 				RBinFileOptions opt;
-				r_bin_file_options_init (&opt, desc->fd, addr, 0, rawstr);
+				r_bin_file_options_init (&opt, fd, addr, 0, rawstr);
 				r_bin_open_io (core->bin, &opt);
 				r_core_bin_load (core, NULL, UT64_MAX);
 				r_core_cmd0 (core, ".is*");
-				r_io_desc_close (desc);
+				r_io_fd_close (core->io, fd);
 				r_io_use_fd (core->io, saved_fd);
 			} else {
 				R_LOG_ERROR ("Cannot oba open '%s'", r_str_trim_head_ro (filename));
@@ -1714,14 +1716,17 @@ static bool reopen_in_malloc_cb(void *user, void *data, ut32 id) {
 	}
 
 	ut64 size = r_io_desc_size (desc);
+	if (size > ST32_MAX) {
+		return true;
+	}
 
 	char *uri = r_str_newf ("malloc://%"PFMT64u, size);
 	if (!uri) {
 		return false;
 	}
 
-	ut8 *buf = malloc (size);
-// if malloc fails, we can just abort the loop by returning false
+	// zeroed so short reads never leak heap contents into the new descriptor
+	ut8 *buf = calloc (1, size);
 	if (!buf) {
 		free (uri);
 		return false;
@@ -1734,7 +1739,7 @@ static bool reopen_in_malloc_cb(void *user, void *data, ut32 id) {
 		return false;
 	}
 
-	r_io_desc_read_at (desc, 0LL, buf, (int)size);	//that cast o_O
+	r_io_desc_read_at (desc, 0LL, buf, (int)size);
 	r_io_desc_write_at (ndesc, 0LL, buf, (int)size);
 	free (buf);
 	r_io_desc_exchange (io, desc->fd, ndesc->fd);

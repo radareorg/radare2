@@ -16,6 +16,13 @@
 #include "arm64_sve.inc.c"
 #include "arm64_crypto.inc.c"
 
+// branch to the code pointer on the stack: bit 0 selects thumb, which M profile cores cannot leave
+static const char *arm_bx(RArchSession *as) {
+	return strstr (r_str_get (as->config->cpu), "cortex")
+		? "DUP,pc,:=,DUP,1,&,?{,16,BITS,1,tf,:=,0xfffffffe,&,pc,:=,}{,7,TRAP,}"
+		: "DUP,pc,:=,DUP,1,&,?{,16,BITS,1,tf,:=,0xfffffffe,&,pc,:=,}{,2,&,?{,0,8,TRAP,},32,BITS,0,tf,:=,}";
+}
+
 static bool esilcb(RArchSession *as, REsil *esil, RArchEsilAction action) {
 	if (!esil) {
 		return false;
@@ -23,7 +30,7 @@ static bool esilcb(RArchSession *as, REsil *esil, RArchEsilAction action) {
 	switch (action) {
 	case R_ARCH_ESIL_ACTION_INIT:
 		if (as->config->bits != 64) {
-			return true;
+			return !esil->reg_if.reg_write || r_esil_reg_write_silent (esil, "tf", as->config->bits == 16);
 		}
 		return r_esil_set_op (esil, "ARM64_SHA256SU0", arm64_sha256su0, 0, 2, R_ESIL_OP_TYPE_CUSTOM | R_ESIL_OP_TYPE_CRYPTO, NULL)
 			&& r_esil_set_op (esil, "ARM64_SHA256SU1", arm64_sha256su1, 0, 3, R_ESIL_OP_TYPE_CUSTOM | R_ESIL_OP_TYPE_CRYPTO, NULL)
@@ -53,8 +60,12 @@ typedef struct plugin_data_t {
 	unsigned sve_vl;
 	char *cpu;
 	csh cs_handle;
-	HtUU *ht_itblock;
-	HtUU *ht_it;
+	HtUU *ht_itblock; // it address -> slot count << 16 | encoding
+	HtUU *ht_it; // address -> it address << 3 | slot
+	ut64 it_addr; // the it whose block capstone is decoding
+	ut64 it_next;
+	int it_count;
+	int it_pending;
 	int last_syntax;
 } PluginData;
 
@@ -62,18 +73,6 @@ static inline csh *cs_handle_for_session(RArchSession *as) {
 	R_RETURN_VAL_IF_FAIL (as && as->data, NULL);
 	PluginData *pd = (PluginData*) as->data;
 	return &(pd->cs_handle);
-}
-
-static inline HtUU *ht_itblock_for_session (RArchSession *as) {
-	R_RETURN_VAL_IF_FAIL (as && as->data, NULL);
-	PluginData *pd = (PluginData*) as->data;
-	return pd->ht_itblock;
-}
-
-static inline HtUU *ht_it_for_session (RArchSession *as) {
-	R_RETURN_VAL_IF_FAIL (as && as->data, NULL);
-	PluginData *pd = (PluginData*) as->data;
-	return pd->ht_it;
 }
 
 /* arm64 */
@@ -157,6 +156,8 @@ static inline HtUU *ht_it_for_session (RArchSession *as) {
 #if CS_API_MAJOR == 6
 
 #define ARM_INS_NOP ARM_INS_ALIAS_NOP
+#define ARM_INS_VPUSH ARM_INS_ALIAS_VPUSH
+#define ARM_INS_VPOP ARM_INS_ALIAS_VPOP
 
 #define ARM64_INS_MNEG ARM64_INS_ALIAS_MNEG
 #define ARM64_INS_NOP ARM64_INS_ALIAS_NOP
@@ -3499,7 +3500,6 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 
 #define MATH32(opchar) arm32math(as, op, addr, buf, len, handle, insn, pcdelta, str, opchar, 0)
 #define MATH32_NEG(opchar) arm32math(as, op, addr, buf, len, handle, insn, pcdelta, str, opchar, 1)
-#define MATH32AS(opchar) arm32mathaddsub(as, op, addr, buf, len, handle, insn, pcdelta, str, opchar)
 
 // adc = rn + op2 + c, sbc = rn + ~op2 + c, rsc = op2 + ~rn + c
 static void arm32carry(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn, RStringShort str[32]) {
@@ -3627,7 +3627,9 @@ static void arm32math(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 		r_strbuf_append (&op->esil, ",-1,^");
 	}
 	if (!strcmp (op1, "pc")) {
-		r_strbuf_appendf (&op->esil, ",0x%"PFMT64x",%s,0xffffffff,&,%s,=", addr + pcdelta, opchar, dest);
+		// pc plus an immediate is an adr, which aligns pc
+		const ut64 pc = (addr + pcdelta) & (ISIMM (OPCOUNT () - 1)? ~3ULL: UT64_MAX);
+		r_strbuf_appendf (&op->esil, ",0x%"PFMT64x",%s,0xffffffff,&,%s,=", pc, opchar, dest);
 	} else {
 		if (ISSHIFTED(1)) {
 			r_strbuf_appendf (&op->esil, ",0xffffffff,&,%s,=", dest);
@@ -3635,6 +3637,29 @@ static void arm32math(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 			r_strbuf_appendf (&op->esil, ",%s,%s,0xffffffff,&,%s,=", op1, opchar, dest);
 		}
 	}
+}
+
+// cf after shifting src by cnt[7:0], unchanged for a zero count
+static void arm32_regshift_carry(RStrBuf *sb, int type, const char *cnt, const char *src) {
+	const char *fmt;
+	switch (type) {
+	case ARM_SFT_LSL:
+	case ARM_SFT_LSL_REG:
+		fmt = "0xff,%s,&,!,!,?{,1,0xff,%s,&,32,-,%s,>>,&,cf,:=,},";
+		break;
+	case ARM_SFT_LSR:
+	case ARM_SFT_LSR_REG:
+		fmt = "0xff,%s,&,!,!,?{,1,1,0xff,%s,&,-,%s,>>,&,cf,:=,},";
+		break;
+	case ARM_SFT_ASR:
+	case ARM_SFT_ASR_REG:
+		fmt = "0xff,%s,&,!,!,?{,1,1,0xff,%s,&,-,%s,ASR,&,cf,:=,},";
+		break;
+	default:
+		fmt = "0xff,%s,&,!,!,?{,1,0x1f,1,0xff,%s,&,-,&,%s,>>,&,cf,:=,},";
+		break;
+	}
+	r_strbuf_appendf (sb, fmt, cnt, cnt, src);
 }
 
 // a register shift count is Rs[7:0] and saturates, unlike the esil shift ops
@@ -3647,75 +3672,412 @@ static bool arm32shiftreg(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *i
 	}
 	const char *src = three? ARG (1): ARG (0);
 	const char *cnt = ARG (ci);
-	const char *cf, *res;
+	const char *res;
+	int type;
 	switch (insn->id) {
 	case ARM_INS_LSL:
-		cf = "0xff,%s,&,!,!,?{,1,0xff,%s,&,32,-,%s,>>,&,cf,:=,},";
+		type = ARM_SFT_LSL;
 		// a count of 32 or more shifts every bit out
 		res = "0xff,%s,&,DUP,5,SWAP,>>,!,SWAP,0x1f,&,%s,<<,0xffffffff,&,*,%s,=";
 		break;
 	case ARM_INS_LSR:
-		cf = "0xff,%s,&,!,!,?{,1,1,0xff,%s,&,-,%s,>>,&,cf,:=,},";
+		type = ARM_SFT_LSR;
 		res = "0xff,%s,&,%s,>>,0xffffffff,&,%s,=";
 		break;
 	case ARM_INS_ASR:
-		cf = "0xff,%s,&,!,!,?{,1,1,0xff,%s,&,-,%s,ASR,&,cf,:=,},";
+		type = ARM_SFT_ASR;
 		res = "0xff,%s,&,%s,ASR,%s,=";
 		break;
 	default:
-		cf = "0xff,%s,&,!,!,?{,1,0x1f,1,0xff,%s,&,-,&,%s,>>,&,cf,:=,},";
+		type = ARM_SFT_ROR;
 		res = "0xff,%s,&,%s,ROR,0xffffffff,&,%s,=";
 		break;
 	}
 	if (insn->detail->arm.update_flags) {
-		r_strbuf_appendf (&op->esil, cf, cnt, cnt, src);
+		arm32_regshift_carry (&op->esil, type, cnt, src);
 	}
 	r_strbuf_appendf (&op->esil, res, cnt, src, ARG (0));
 	return true;
 }
 
-static void arm32mathaddsub(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len,
-	csh *handle, cs_insn *insn, int pcdelta, RStringShort str[32], const char *opchar) {
-	const char *dst = ARG (0);
-	const char *src;
-	bool noflags = false;
-	if (!strcmp (dst, "pc")) {	//this is because strbuf_prepend doesn't exist and E_TOO_LAZY
-		//		r_strbuf_append (&op->esil, "$$,pc,:=,");
-		noflags = true;
+static bool arm32_logical(cs_insn *insn) {
+	switch (insn->id) {
+	case ARM_INS_AND:
+	case ARM_INS_ORR:
+	case ARM_INS_ORN:
+	case ARM_INS_EOR:
+	case ARM_INS_BIC:
+	case ARM_INS_MVN:
+	case ARM_INS_MOV:
+#if CS_API_MAJOR > 4
+	case ARM_INS_MOVS:
+#endif
+		return insn->detail->arm.update_flags;
+	case ARM_INS_TST:
+	case ARM_INS_TEQ:
+		return true;
 	}
-	if (OPCOUNT () == 3) {
-		r_strbuf_appendf (&op->esil, "%s,0xffffffff,&,%s,=,", ARG (1), dst);
-		src = ARG (2);
+	return false;
+}
+
+// sets cf to the shifter carry out, or leaves it on the stack for rrx, which reads the old cf
+static bool arm32_shifter_carry(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn, const ut8 *buf, int len, bool thumb) {
+	int n = OPCOUNT () - 1;
+	if (n >= 2 && ISIMM (n) && ISIMM (n - 1)) {
+		n--;
+	}
+	if (ISIMM (n)) {
+		ut32 imm = IMM (n);
+		bool rotated = false;
+		if (n + 1 < OPCOUNT ()) {
+			const ut32 rot = IMM (n + 1) & 31;
+			imm = rot? (imm >> rot) | (imm << (32 - rot)): imm;
+			rotated = rot != 0;
+		} else if (insn->size == 4 && len >= 4) {
+			// only a rotated modified immediate sets the carry, a plain or replicated one leaves it
+			const bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (as->config);
+			if (thumb) {
+				rotated = (r_read_ble16 (buf, be) & 0x400) || (r_read_ble16 (buf + 2, be) & 0x4000);
+			} else {
+				rotated = r_read_ble32 (buf, be) & 0xf00;
+			}
+		}
+		if (rotated) {
+			r_strbuf_appendf (&op->esil, "%u,cf,:=,", imm >> 31);
+		}
+		return false;
+	}
+	if (!ISREG (n) || SHIFTTYPE (n) == ARM_SFT_INVALID) {
+		return false;
+	}
+	const char *rm = REG (n);
+	const int amount = SHIFTVALUE (n);
+	if (SHIFTTYPEREG (n)) {
+		arm32_regshift_carry (&op->esil, SHIFTTYPE (n), r_str_getf (cs_reg_name (*handle, amount)), rm);
+		return false;
+	}
+	if (SHIFTTYPE (n) == ARM_SFT_RRX) {
+		r_strbuf_appendf (&op->esil, "1,%s,&,", rm);
+		return true;
+	}
+	if (SHIFTTYPE (n) == ARM_SFT_LSL && !amount) {
+		return false;
+	}
+	const int bit = (SHIFTTYPE (n) == ARM_SFT_LSL)? 32 - amount: amount - 1;
+	r_strbuf_appendf (&op->esil, "1,%d,%s,>>,&,cf,:=,", bit, rm);
+	return false;
+}
+
+static void arm32_lane(RStrBuf *sb, const char *reg, int width, int shift, bool sign) {
+	if (sign) {
+		r_strbuf_appendf (sb, "%d,0x%x,%d,%s,>>,&,~,", width, (1U << width) - 1, shift, reg);
 	} else {
-		//		src = (!strcmp (ARG(1), "pc"))? "$$": ARG(1);
-		src = ARG (1);
+		r_strbuf_appendf (sb, "0x%x,%d,%s,>>,&,", (1U << width) - 1, shift, reg);
 	}
-	r_strbuf_appendf (&op->esil, "%s,%s,%s,0xffffffff,&,%s,=", src, dst, opchar, dst);
-	if (noflags) {
+}
+
+// each lane sums or subtracts on its own and sets its GE bits, NZCV are untouched
+static void arm32_parallel_addsub(RAnalOp *op, const char *rd, const char *rn, const char *rm, int width, bool sign, bool sub) {
+	RStrBuf *sb = &op->esil;
+	const int lanes = 32 / width;
+	int i;
+	// GE is computed first because rd may alias rn or rm
+	for (i = 0; i < lanes; i++) {
+		const ut32 ge = (width == 16)? 3U << (i * 2): 1U << i;
+		if (sign || sub) {
+			r_strbuf_append (sb, "63,");
+		} else {
+			r_strbuf_appendf (sb, "%d,", width);
+		}
+		arm32_lane (sb, rm, width, i * width, sign);
+		arm32_lane (sb, rn, width, i * width, sign);
+		// signed lanes and unsigned subtractions test the sign, unsigned additions the carry
+		r_strbuf_appendf (sb, "%s,>>,%s,0x%x,*,%s", sub? "-": "+", (sign || sub)? "!": "!,!", ge, i? "|,": "");
+	}
+	for (i = 0; i < lanes; i++) {
+		r_strbuf_appendf (sb, "%d,0x%x,", i * width, (1U << width) - 1);
+		arm32_lane (sb, rm, width, i * width, sign);
+		arm32_lane (sb, rn, width, i * width, sign);
+		r_strbuf_appendf (sb, "%s,&,<<,%s", sub? "-": "+", i? "|,": "");
+	}
+	r_strbuf_appendf (sb, "%s,=,gef,:=", rd);
+}
+
+// the cpsr bits an msr writes; the execution state bits (IT, J and T) are never written
+static ut32 arm32_msr_mask(int sysreg) {
+	ut32 mask = 0;
+#if CS_API_MAJOR < 6
+	switch (sysreg) {
+	case ARM_SYSREG_APSR:
+	case ARM_SYSREG_APSR_NZCVQ:
+		return 0xf8000000;
+	case ARM_SYSREG_APSR_G:
+		return 0x000f0000;
+	case ARM_SYSREG_APSR_NZCVQG:
+		return 0xf80f0000;
+	}
+	if (sysreg & ARM_SYSREG_CPSR_C) {
+		mask |= 0xff;
+	}
+	if (sysreg & ARM_SYSREG_CPSR_X) {
+		mask |= 0xff00;
+	}
+	if (sysreg & ARM_SYSREG_CPSR_S) {
+		mask |= 0xff0000;
+	}
+	if (sysreg & ARM_SYSREG_CPSR_F) {
+		mask |= 0xff000000;
+	}
+	if (sysreg >= ARM_SYSREG_APSR) {
+		mask = 0;
+	}
+#endif
+	return mask & ~0x0700fc20;
+}
+
+static void arm32_mem_index(RStrBuf *sb, csh *handle, cs_insn *insn, int n) {
+	const char *idx = MEMINDEX (n);
+	const int amount = SHIFTVALUE (n);
+	switch (SHIFTTYPE (n)) {
+	case ARM_SFT_LSL:
+		r_strbuf_appendf (sb, "%d,%s,<<", amount, idx);
+		break;
+	case ARM_SFT_LSR:
+		r_strbuf_appendf (sb, "%d,%s,>>", amount, idx);
+		break;
+	case ARM_SFT_ASR:
+		r_strbuf_appendf (sb, "%d,%s,ASR", amount, idx);
+		break;
+	case ARM_SFT_ROR:
+		r_strbuf_appendf (sb, "%d,%s,ROR", amount, idx);
+		break;
+	case ARM_SFT_RRX:
+		r_strbuf_appendf (sb, "1,%s,>>,31,cf,<<,|", idx);
+		break;
+	default:
+		r_strbuf_append (sb, idx);
+		break;
+	}
+}
+
+static bool arm32_postindexed(cs_insn *insn, int n) {
+	return ISWRITEBACK32 () && OPCOUNT () > n + 1 && (ISIMM (n + 1) || ISREG (n + 1));
+}
+
+// pushes the address the memory operand n accesses, a pc base reads as Align (pc, 4)
+static void arm32_mem_addr(RStrBuf *sb, csh *handle, cs_insn *insn, int n, ut64 addr, int pcdelta) {
+	char base[32];
+	if (REGBASE (n) == ARM_REG_PC) {
+		snprintf (base, sizeof (base), "0x%"PFMT64x, (addr + pcdelta) & ~(ut64)3);
+	} else {
+		r_str_ncpy (base, MEMBASE (n), sizeof (base));
+	}
+	if (arm32_postindexed (insn, n)) {
+		r_strbuf_append (sb, base);
 		return;
 	}
-	r_strbuf_appendf (&op->esil, ",$z,zf,:=,%s,cf,:=,vf,=,0,nf,=",
-		(!strcmp (opchar, "+")? "30,$c,31,$c,^,31,$c": "30,$c,31,$c,^,32,$b"));
+	if (HASMEMINDEX (n)) {
+		arm32_mem_index (sb, handle, insn, n);
+		r_strbuf_appendf (sb, ",%s,%c", base, ISMEMINDEXSUB (n)? '-': '+');
+	} else {
+		const int disp = MEMDISP (n);
+		r_strbuf_appendf (sb, "%d,%s,%c", R_ABS (disp), base, disp < 0? '-': '+');
+	}
+	r_strbuf_append (sb, ",0xffffffff,&");
+}
+
+// moves the base of the memory operand n after a pre- or post-indexed access
+static void arm32_mem_writeback(RArchSession *as, RStrBuf *sb, csh *handle, cs_insn *insn, RStringShort str[32], int n) {
+	if (!ISWRITEBACK32 () || REGBASE (n) == ARM_REG_PC) {
+		return;
+	}
+	const char *base = MEMBASE (n);
+	r_strbuf_append (sb, ",");
+	if (!arm32_postindexed (insn, n)) {
+		arm32_mem_addr (sb, handle, insn, n, 0, 0);
+	} else if (ISIMM (n + 1)) {
+		// capstone gives either a negative immediate or a positive one flagged as subtracted
+		const st64 imm = (int)INSOP (n + 1).imm;
+		const bool sub = imm < 0 || (ISMEMINDEXSUB (n + 1) && imm > 0);
+		r_strbuf_appendf (sb, "%"PFMT64d",%s,%c,0xffffffff,&", R_ABS (imm), base, sub? '-': '+');
+	} else {
+		r_strbuf_appendf (sb, "%s,%s,%c,0xffffffff,&", ARG (n + 1), base, ISMEMINDEXSUB (n + 1)? '-': '+');
+	}
+	r_strbuf_appendf (sb, ",%s,=", base);
+}
+
+// smulxy, smlaxy, smulwy and smlawy: halfword multiplies, the accumulating ones set q on overflow
+static void arm32_halfmul(RAnalOp *op, csh *handle, cs_insn *insn) {
+	const char *n_top, *m_top;
+	bool wide = false;
+	bool acc = false;
+	switch (insn->id) {
+	case ARM_INS_SMULBB: n_top = ""; m_top = ""; break;
+	case ARM_INS_SMULBT: n_top = ""; m_top = "16,"; break;
+	case ARM_INS_SMULTB: n_top = "16,"; m_top = ""; break;
+	case ARM_INS_SMULTT: n_top = "16,"; m_top = "16,"; break;
+	case ARM_INS_SMLABB: n_top = ""; m_top = ""; acc = true; break;
+	case ARM_INS_SMLABT: n_top = ""; m_top = "16,"; acc = true; break;
+	case ARM_INS_SMLATB: n_top = "16,"; m_top = ""; acc = true; break;
+	case ARM_INS_SMLATT: n_top = "16,"; m_top = "16,"; acc = true; break;
+	case ARM_INS_SMULWB: n_top = ""; m_top = ""; wide = true; break;
+	case ARM_INS_SMULWT: n_top = ""; m_top = "16,"; wide = true; break;
+	case ARM_INS_SMLAWB: n_top = ""; m_top = ""; wide = true; acc = true; break;
+	default: n_top = ""; m_top = "16,"; wide = true; acc = true; break;
+	}
+	RStrBuf *val = r_strbuf_new ("");
+	r_strbuf_appendf (val, "16,0xffff,%s%s%s,&,~,", m_top, REG (2), *m_top? ",>>": "");
+	if (wide) {
+		// the top 32 bits of the 48-bit product
+		r_strbuf_appendf (val, "32,%s,~,*,16,SWAP,>>,0xffffffff,&,32,SWAP,~", REG (1));
+	} else {
+		r_strbuf_appendf (val, "16,0xffff,%s%s%s,&,~,*", n_top, REG (1), *n_top? ",>>": "");
+	}
+	if (acc) {
+		r_strbuf_appendf (val, ",32,%s,~,+", REG (3));
+	}
+	const char *v = r_strbuf_get (val);
+	if (acc) {
+		r_strbuf_appendf (&op->esil, "32,0x80000000,%s,+,>>,?{,1,qf,:=,},", v);
+	}
+	r_strbuf_appendf (&op->esil, "%s,0xffffffff,&,%s,=", v, REG (0));
+	r_strbuf_free (val);
+}
+
+static bool arm32_vfp_reg(cs_insn *insn, int n, int bits) {
+	if (!ISREG (n)) {
+		return false;
+	}
+	const int reg = REGID (n);
+	return (bits == 32)? reg >= ARM_REG_S0 && reg <= ARM_REG_S31: reg >= ARM_REG_D0 && reg <= ARM_REG_D31;
+}
+
+// the width of a scalar vfp operation on s (f32) or d (f64) registers, 0 for neon vectors
+static int arm32_vfp_bits(cs_insn *insn) {
+	const int vd = insn->detail->arm.vector_data;
+	const int bits = (vd == ARM_VECTORDATA_F32)? 32: (vd == ARM_VECTORDATA_F64)? 64: 0;
+	int i;
+	for (i = 0; bits && i < OPCOUNT (); i++) {
+		if (ISREG (i) && !arm32_vfp_reg (insn, i, bits)) {
+			return 0;
+		}
+	}
+	return bits;
+}
+
+// scalar vcvt; float to integer saturates and rounds toward zero, or to nearest for vcvtr
+static void arm32_vcvt(RAnalOp *op, csh *handle, cs_insn *insn) {
+	int to = 0, from = 0; // float widths, 0 for the integer side
+	bool sign = false;
+	switch (insn->detail->arm.vector_data) {
+	case ARM_VECTORDATA_F64F32: to = 64; from = 32; break;
+	case ARM_VECTORDATA_F32F64: to = 32; from = 64; break;
+	case ARM_VECTORDATA_F32S32: to = 32; sign = true; break;
+	case ARM_VECTORDATA_F32U32: to = 32; break;
+	case ARM_VECTORDATA_F64S32: to = 64; sign = true; break;
+	case ARM_VECTORDATA_F64U32: to = 64; break;
+	case ARM_VECTORDATA_S32F32: from = 32; sign = true; break;
+	case ARM_VECTORDATA_U32F32: from = 32; break;
+	case ARM_VECTORDATA_S32F64: from = 64; sign = true; break;
+	case ARM_VECTORDATA_U32F64: from = 64; break;
+	default:
+		return;
+	}
+	if (!ISREG (0) || !ISREG (1) || !arm32_vfp_reg (insn, 0, to? to: 32) || !arm32_vfp_reg (insn, 1, from? from: 32)) {
+		return;
+	}
+	// a third operand gives the fraction bits of a fixed point integer side
+	const int fbits = (OPCOUNT () > 2 && ISIMM (2))? IMM (2): 0;
+	const ut64 scale = ((ut64)1023 + fbits) << 52;
+	RStrBuf *sb = &op->esil;
+	if (to && from) {
+		r_strbuf_appendf (sb, "%d,%d,%s,F2D,D2F,%s,=", to, from, REG (1), REG (0));
+	} else if (to) {
+		r_strbuf_appendf (sb, "%d,", to);
+		if (sign) {
+			r_strbuf_appendf (sb, "32,%s,~,I2D", REG (1));
+		} else {
+			r_strbuf_appendf (sb, "%s,U2D", REG (1));
+		}
+		if (fbits) {
+			r_strbuf_appendf (sb, ",0x%"PFMT64x",SWAP,F/", scale);
+		}
+		r_strbuf_appendf (sb, ",D2F,%s,=", REG (0));
+	} else {
+		r_strbuf_appendf (sb, "%d,%s,F2D", from, REG (1));
+		if (fbits) {
+			r_strbuf_appendf (sb, ",0x%"PFMT64x",F*", scale);
+		}
+		if (insn->id == ARM_INS_VCVTR) {
+			r_strbuf_append (sb, ",ROUND");
+		}
+		r_strbuf_appendf (sb, ",32,D2%cS,0xffffffff,&,%s,=", sign? 'I': 'U', REG (0));
+	}
+}
+
+// scalar vfp multiply accumulates: vml* round the product first, vf* are fused
+static void arm32_vfp_muladd(RAnalOp *op, csh *handle, cs_insn *insn) {
+	const int bits = arm32_vfp_bits (insn);
+	if (!bits || OPCOUNT () != 3) {
+		return;
+	}
+	const char *d = REG (0);
+	const char *n = REG (1);
+	const char *m = REG (2);
+	RStrBuf *sb = &op->esil;
+	const int id = insn->id;
+	if (id == ARM_INS_VFMA || id == ARM_INS_VFMS || id == ARM_INS_VFNMA || id == ARM_INS_VFNMS) {
+		const bool negd = id == ARM_INS_VFNMA || id == ARM_INS_VFNMS;
+		const bool negn = id == ARM_INS_VFMS || id == ARM_INS_VFNMA;
+		r_strbuf_appendf (sb, "%d,DUP,%s,F2D%s,%d,%s,F2D,%d,%s,F2D%s,F*+,D2F,%s,=",
+			bits, d, negd? ",-F": "", bits, m, bits, n, negn? ",-F": "", d);
+		return;
+	}
+	r_strbuf_appendf (sb, "%d,%d,%s,F2D,%d,%s,F2D,F*", bits, bits, n, bits, m);
+	if (bits == 32) {
+		r_strbuf_append (sb, ",32,SWAP,D2F,32,SWAP,F2D");
+	}
+	if (id != ARM_INS_VNMUL) {
+		const bool sub = id == ARM_INS_VMLS || id == ARM_INS_VNMLS;
+		r_strbuf_appendf (sb, ",%d,%s,F2D,F%c", bits, d, sub? '-': '+');
+	}
+	if (id == ARM_INS_VNMLA || id == ARM_INS_VNMLS || id == ARM_INS_VNMUL) {
+		r_strbuf_append (sb, ",-F");
+	}
+	r_strbuf_appendf (sb, ",D2F,%s,=", d);
 }
 
 static int arm_memref_size(RAnalOp *op, cs_insn *insn, int x, int bits);
+
+static inline unsigned int arm32_insn_id(const cs_insn *insn) {
+#if CS_API_MAJOR == 6
+	if (insn->is_alias && insn->usesAliasDetails) {
+		if (insn->id == ARM_INS_VSTMDB) {
+			return ARM_INS_VPUSH;
+		}
+		if (insn->id == ARM_INS_VLDMIA) {
+			return ARM_INS_VPOP;
+		}
+	}
+#endif
+	return insn->id;
+}
 
 static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len, csh *handle, cs_insn *insn, bool thumb) {
 	int i;
 	const char *postfix = NULL;
 	RStringShort str[32] = {{0}};
-	int msr_flags;
 	int pcdelta = (thumb? 4: 8);
 	const char *ldext = "0xffffffff,&";
 	int ldsz = 4;
-	int str_ldr_bytes = 4;
 	unsigned int width = 0;
 
 	r_strbuf_init (&op->esil);
 	r_strbuf_set (&op->esil, "");
 	postfix = arm_prefix_cond (op, insn->detail->arm.cc);
+	const bool carry_on_stack = arm32_logical (insn) && arm32_shifter_carry (as, op, handle, insn, buf, len, thumb);
 
-	switch (insn->id) {
+	switch (arm32_insn_id (insn)) {
 	case ARM_INS_VLDR:
 	case ARM_INS_VSTR:
 		if (OPCOUNT () == 2 && ISREG (0) && ISMEM (1) && REGSIZE32 (0) <= 8) {
@@ -3766,6 +4128,38 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf,
 				bits, right, bits, REG (0), bits, right, bits, REG (0));
 		}
 		break;
+	case ARM_INS_VCVT:
+	case ARM_INS_VCVTR:
+		arm32_vcvt (op, handle, insn);
+		break;
+	case ARM_INS_VMLA:
+	case ARM_INS_VMLS:
+	case ARM_INS_VNMLA:
+	case ARM_INS_VNMLS:
+	case ARM_INS_VNMUL:
+	case ARM_INS_VFMA:
+	case ARM_INS_VFMS:
+	case ARM_INS_VFNMA:
+	case ARM_INS_VFNMS:
+		arm32_vfp_muladd (op, handle, insn);
+		break;
+	case ARM_INS_VNEG:
+	case ARM_INS_VABS:
+	case ARM_INS_VSQRT: {
+		const int bits = arm32_vfp_bits (insn);
+		if (!bits || OPCOUNT () != 2) {
+			break;
+		}
+		const ut64 sign = 1ULL << (bits - 1);
+		if (insn->id == ARM_INS_VSQRT) {
+			r_strbuf_appendf (&op->esil, "%d,DUP,%s,F2D,SQRT,D2F,%s,=", bits, REG (1), REG (0));
+		} else if (insn->id == ARM_INS_VNEG) {
+			r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,^,%s,=", sign, REG (1), REG (0));
+		} else {
+			r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,&,%s,=", sign - 1, REG (1), REG (0));
+		}
+		break;
+	}
 #if CS_API_MAJOR == 5
 	case ARM_INS_FMSTAT:
 #endif
@@ -3797,35 +4191,51 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf,
 		break;
 	case ARM_INS_BL:
 	case ARM_INS_BLX:
-#if CS_API_MAJOR > 4
-	case ARM_INS_BLXNS:
-#endif
-		r_strbuf_append (&op->esil, "pc,lr,:=,");
-		/* fallthrough */
 	case ARM_INS_BX:
 #if CS_API_MAJOR > 4
+	case ARM_INS_BLXNS:
 	case ARM_INS_BXNS:
 #endif
 	case ARM_INS_BXJ:
-	case ARM_INS_B:
+	case ARM_INS_B: {
+		const bool direct = ISIMM (0) && insn->id != ARM_INS_BLX;
+		// an immediate blx always changes mode and the ns variants never do
+		int tag = ISIMM (0) && !thumb;
+#if CS_API_MAJOR > 4
+		tag |= insn->id == ARM_INS_BLXNS || insn->id == ARM_INS_BXNS;
+#endif
 		if (ISREG (0) && REGID (0) == ARM_REG_PC) {
-			r_strbuf_appendf (&op->esil, "0x%" PFMT64x ",pc,:=",
-				(ut64)((addr & ~3LL) + pcdelta));
+			r_strbuf_appendf (&op->esil, "0x%" PFMT64x ",", (ut64)((addr & ~3LL) + pcdelta));
 		} else {
-			if (ISIMM (0)) {
-				r_strbuf_appendf (&op->esil, "%s,pc,:=", ARG (0));
-			} else {
-				r_strbuf_appendf (&op->esil, "%d,%s,-,pc,:=", thumb, ARG (0));
-			}
+			// a register target is read before linking
+			r_strbuf_appendf (&op->esil, direct? "%s,": "%s,%d,|,", ARG (0), tag);
 		}
+		const int type = op->type & ~R_ANAL_OP_TYPE_COND;
+		if (type == R_ANAL_OP_TYPE_CALL || type == R_ANAL_OP_TYPE_RCALL) {
+			r_strbuf_append (&op->esil, thumb? "pc,1,|,lr,:=,": "pc,lr,:=,");
+		}
+		r_strbuf_append (&op->esil, direct? "pc,:=": arm_bx (as));
 		break;
+	}
 	case ARM_INS_UDF:
 		r_strbuf_appendf (&op->esil, "%s,TRAP", ARG (0));
 		break;
 	case ARM_INS_SADD16:
 	case ARM_INS_SADD8:
-		MATH32AS ("+");
+	case ARM_INS_SSUB16:
+	case ARM_INS_SSUB8:
+	case ARM_INS_UADD16:
+	case ARM_INS_UADD8:
+	case ARM_INS_USUB16:
+	case ARM_INS_USUB8: {
+		const int id = insn->id;
+		const int width = (id == ARM_INS_SADD16 || id == ARM_INS_SSUB16 || id == ARM_INS_UADD16 || id == ARM_INS_USUB16)? 16: 8;
+		const bool sign = id == ARM_INS_SADD16 || id == ARM_INS_SADD8 || id == ARM_INS_SSUB16 || id == ARM_INS_SSUB8;
+		const bool sub = id == ARM_INS_SSUB16 || id == ARM_INS_SSUB8 || id == ARM_INS_USUB16 || id == ARM_INS_USUB8;
+		const bool three = OPCOUNT () > 2;
+		arm32_parallel_addsub (op, REG (0), three? REG (1): REG (0), REG (three? 2: 1), width, sign, sub);
 		break;
+	}
 	case ARM_INS_ADDW:
 	case ARM_INS_ADD:
 		arm32addsub_flags (as, op, addr, handle, insn, pcdelta, str);
@@ -3836,10 +4246,6 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf,
 	case ARM_INS_RSC:
 		arm32addsub_flags (as, op, addr, handle, insn, pcdelta, str);
 		arm32carry (as, op, handle, insn, str);
-		break;
-	case ARM_INS_SSUB16:
-	case ARM_INS_SSUB8:
-		MATH32AS ("-");
 		break;
 	case ARM_INS_SUBW:
 	case ARM_INS_SUB:
@@ -3893,9 +4299,9 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf,
 			if (OPCOUNT () == 2 && ISSHIFTED (1)) {
 				r_strbuf_appendf (&op->esil, "%s,%u,32,-,0x1,<<,&,!,!,cf,:=,", REG (1), LSHIFT2 (1));
 			} else if (OPCOUNT () == 2) {
-				r_strbuf_appendf (&op->esil, "%s,!,!,?{,%s,32,-,%s,>>,cf,:=,},", ARG (1), ARG (1), ARG (0));
+				r_strbuf_appendf (&op->esil, "%s,!,!,?{,%s,32,-,%s,>>,1,&,cf,:=,},", ARG (1), ARG (1), ARG (0));
 			} else {
-				r_strbuf_appendf (&op->esil, "%s,!,!,?{,%s,32,-,%s,>>,cf,:=,},", ARG (2), ARG (2), ARG (1));
+				r_strbuf_appendf (&op->esil, "%s,!,!,?{,%s,32,-,%s,>>,1,&,cf,:=,},", ARG (2), ARG (2), ARG (1));
 			}
 		}
 		MATH32 ("<<");
@@ -3961,6 +4367,26 @@ PUSH { r4, r5, r6, r7, lr }
 		}
 		break;
 	}
+	case ARM_INS_VPUSH:
+		width = 0;
+		for (i = 0; i < OPCOUNT (); i++) {
+			width += REGSIZE32 (i);
+		}
+		r_strbuf_appendf (&op->esil, "%u,sp,-=", width);
+		width = 0;
+		for (i = 0; i < OPCOUNT (); i++) {
+			r_strbuf_appendf (&op->esil, ",%s,%u,sp,+,=[%u]", REG (i), width, REGSIZE32 (i));
+			width += REGSIZE32 (i);
+		}
+		break;
+	case ARM_INS_VPOP:
+		width = 0;
+		for (i = 0; i < OPCOUNT (); i++) {
+			r_strbuf_appendf (&op->esil, "%u,sp,+,[%u],%s,=,", width, REGSIZE32 (i), REG (i));
+			width += REGSIZE32 (i);
+		}
+		r_strbuf_appendf (&op->esil, "%u,sp,+=", width);
+		break;
 	case ARM_INS_VSTMIA:
 		width = 0;
 		for (i = 1; i < insn->detail->arm.op_count; i++) {
@@ -4029,19 +4455,19 @@ PUSH { r4, r5, r6, r7, lr }
 			r_strbuf_appendf (&op->esil, "%s,%s,ASR,%s,=", ARG (2), ARG (1), ARG (0));
 		}
 		break;
-	case ARM_INS_POP:
-#if 0
-POP { r4,r5, r6}
-r6,r5,r4,3,sp,[*],12,sp,+=
-#endif
-		for (i = insn->detail->arm.op_count; i > 0; i--) {
+	case ARM_INS_POP: {
+		// pc is loaded last and apart, through the interworking branch
+		const int count = OPCOUNT () - (REGID (OPCOUNT () - 1) == ARM_REG_PC);
+		for (i = count; i > 0; i--) {
 			r_strbuf_appendf (&op->esil, "%s,", REG (i - 1));
 		}
-		r_strbuf_appendf (&op->esil, "%d,sp,[*],",
-			insn->detail->arm.op_count);
-		r_strbuf_appendf (&op->esil, "%d,sp,+=",
-			4 * insn->detail->arm.op_count);
+		r_strbuf_appendf (&op->esil, "%d,sp,[*],", count);
+		if (count < OPCOUNT ()) {
+			r_strbuf_appendf (&op->esil, "%d,sp,+,[4],%s,", 4 * count, arm_bx (as));
+		}
+		r_strbuf_appendf (&op->esil, "%d,sp,+=", 4 * OPCOUNT ());
 		break;
+	}
 	case ARM_INS_LDMDA:
 	case ARM_INS_LDMDB:
 	case ARM_INS_LDM:
@@ -4051,12 +4477,19 @@ r6,r5,r4,3,sp,[*],12,sp,+=
 		if (insn->id == ARM_INS_LDMDA || insn->id == ARM_INS_LDMIB) {
 			offset++;
 		}
+		// every word is read before any register is written, as the base may be in the list
 		for (i = 1; i < insn->detail->arm.op_count; i++) {
-			r_strbuf_appendf (&op->esil, "%s,%d,+,[4],%s,=,", ARG (0), (i + offset) * 4, REG (i));
+			r_strbuf_appendf (&op->esil, "%s,%d,+,[4],", ARG (0), (i + offset) * 4);
+		}
+		for (i = insn->detail->arm.op_count - 1; i > 0; i--) {
+			r_strbuf_appendf (&op->esil, "%s,=,", REG (i));
 		}
 		if (ISWRITEBACK32 ()) {
 			r_strbuf_appendf (&op->esil, "%d,%s,+=,",
 				direction * (insn->detail->arm.op_count - 1) * 4, ARG (0));
+		}
+		if (!insn->detail->arm.usermode) {
+			r_strbuf_replacef (&op->esil, ",pc,=", ",%s", arm_bx (as));
 		}
 		break;
 	}
@@ -4073,14 +4506,31 @@ r6,r5,r4,3,sp,[*],12,sp,+=
 		r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,+,0xfffffffc,&,%s,=",
 			addr + pcdelta, ARG (1), REG (0));
 		break;
+	case ARM_INS_VMOV:
+#if CS_API_MAJOR == 5
+	case ARM_INS_FCONSTS:
+	case ARM_INS_FCONSTD:
+#endif
+		if (OPCOUNT () == 2 && INSOP (1).type == ARM_OP_FP) {
+			const int bits = arm32_vfp_bits (insn);
+			RNumFloat value;
+			if (bits == 32) {
+				value.f32 = (float)INSOP (1).fp;
+				r_strbuf_appendf (&op->esil, "0x%x,%s,=", value.u32, REG (0));
+			} else if (bits == 64) {
+				value.f64 = INSOP (1).fp;
+				r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,=", value.u64, REG (0));
+			}
+			break;
+		}
+		// fall through
 	case ARM_INS_MOV:
 #if CS_API_MAJOR > 4
 	case ARM_INS_MOVS: // capstone's id for thumb's 16-bit movs rd, rm and t2 movs.w with a shift
 #endif
-	case ARM_INS_VMOV:
 	case ARM_INS_MOVW:
 		// MATH32 ("=") left nothing for its mask, which aborted the esil before the flags
-		if (as->config->bits == 16 && !strcmp (ARG (1), "pc")) {
+		if (ISREG (1) && REGID (1) == ARM_REG_PC) {
 			r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,=", addr + pcdelta, REG (0));
 		} else {
 			r_strbuf_appendf (&op->esil, "%s,%s,=", ARG (1), REG (0));
@@ -4094,170 +4544,48 @@ r6,r5,r4,3,sp,[*],12,sp,+=
 		r_strbuf_appendf (&op->esil, "%s,?{,%" PFMT32u ",pc,:=,}",
 			REG (0), IMM (1));
 		break;
-		// Encapsulated STR/H/B into a code section
 	case ARM_INS_STRT:
 	case ARM_INS_STR:
 	case ARM_INS_STRHT:
 	case ARM_INS_STRH:
 	case ARM_INS_STRBT:
-	case ARM_INS_STRB:
+	case ARM_INS_STRB: {
+		const int id = insn->id;
+		const int size = (id == ARM_INS_STRH || id == ARM_INS_STRHT)? 2: (id == ARM_INS_STRB || id == ARM_INS_STRBT)? 1: 4;
+		if (REGID (0) == ARM_REG_PC) {
+			r_strbuf_appendf (&op->esil, "0x%"PFMT64x",", addr + pcdelta);
+		} else {
+			r_strbuf_appendf (&op->esil, "%s,", REG (0));
+		}
+		arm32_mem_addr (&op->esil, handle, insn, 1, addr, pcdelta);
+		r_strbuf_appendf (&op->esil, ",=[%d]", size);
+		arm32_mem_writeback (as, &op->esil, handle, insn, str, 1);
+		break;
+	}
+	case ARM_INS_STREX:
+	case ARM_INS_STREXB:
+	case ARM_INS_STREXH: {
+		// there is no exclusive monitor to lose, so the store always succeeds
+		const int size = insn->id == ARM_INS_STREXB? 1: insn->id == ARM_INS_STREXH? 2: 4;
+		r_strbuf_appendf (&op->esil, "%s,", REG (1));
+		arm32_mem_addr (&op->esil, handle, insn, 2, addr, pcdelta);
+		r_strbuf_appendf (&op->esil, ",=[%d],0,%s,=", size, REG (0));
+		break;
+	}
+	case ARM_INS_STREXD:
+		r_strbuf_appendf (&op->esil, "%s,", REG (1));
+		arm32_mem_addr (&op->esil, handle, insn, 3, addr, pcdelta);
+		r_strbuf_appendf (&op->esil, ",=[4],%s,4,", REG (2));
+		arm32_mem_addr (&op->esil, handle, insn, 3, addr, pcdelta);
+		r_strbuf_appendf (&op->esil, ",+,0xffffffff,&,=[4],0,%s,=", REG (0));
+		break;
 	case ARM_INS_STRD:
-	//case ARM_INS_STLXRB: // capstone has no STLXR?
-		switch (insn->id) {
-		case ARM_INS_STRD:
-			str_ldr_bytes = 8; // just an indication, won't be used in esil code
-			break;
-		case ARM_INS_STRHT:
-		case ARM_INS_STRH:
-			str_ldr_bytes = 2;
-			break;
-		case ARM_INS_STRBT:
-		case ARM_INS_STRB:
-			str_ldr_bytes = 1;
-			break;
-		default:
-			str_ldr_bytes = 4;
-		}
-		if (OPCOUNT() == 2) {
-			if (ISMEM(1) && !HASMEMINDEX(1)) {
-				int disp = MEMDISP (1);
-				char sign = (disp >= 0)?'+':'-';
-				disp = (disp >= 0)? disp: -disp;
-				r_strbuf_appendf (&op->esil, "%s,0x%x,%s,%c,0xffffffff,&,=[%d]",
-						  REG(0), disp, MEMBASE(1), sign, str_ldr_bytes);
-				if (ISWRITEBACK32 ()) {
-					r_strbuf_appendf (&op->esil, ",%d,%s,%c,%s,=",
-							  disp, MEMBASE(1), sign, MEMBASE(1));
-				}
-			}
-			if (HASMEMINDEX (1)) {	// e.g. 'str r2, [r3, r1]'
-				if (ISSHIFTED (1)) { // e.g. 'str r2, [r3, r1, lsl 4]'
-					switch (SHIFTTYPE (1)) {
-					case ARM_SFT_LSL:
-						r_strbuf_appendf (&op->esil, "%s,%s,%d,%s,<<,+,0xffffffff,&,=[%d]",
-								  REG(0), MEMBASE(1), SHIFTVALUE(1), MEMINDEX(1), str_ldr_bytes);
-						if (ISWRITEBACK32 ()) { // e.g. 'str r2, [r3, r1, lsl 4]!'
-							r_strbuf_appendf (&op->esil, ",%s,%d,%s,<<,+,%s,=",
-									  MEMBASE(1), SHIFTVALUE(1), MEMINDEX(1), MEMBASE(1));
-						}
-						break;
-					case ARM_SFT_LSR:
-						r_strbuf_appendf (&op->esil, "%s,%s,%d,%s,>>,+,0xffffffff,&,=[%d]",
-								  REG(0), MEMBASE(1), SHIFTVALUE(1), MEMINDEX(1), str_ldr_bytes);
-						if (ISWRITEBACK32 ()) {
-							r_strbuf_appendf (&op->esil, ",%s,%d,%s,>>,+,%s,=",
-									  MEMBASE(1), SHIFTVALUE(1), MEMINDEX(1), MEMBASE(1));
-						}
-						break;
-					case ARM_SFT_ASR:
-						r_strbuf_appendf (&op->esil, "%s,%s,%d,%s,ASR,+,0xffffffff,&,=[%d]",
-								  REG(0), MEMBASE(1), SHIFTVALUE(1), MEMINDEX(1), str_ldr_bytes);
-						if (ISWRITEBACK32 ()) {
-							r_strbuf_appendf (&op->esil, ",%s,%d,%s,ASR,+,%s,=",
-										MEMBASE(1), SHIFTVALUE(1), MEMINDEX(1), MEMBASE(1));
-						}
-						break;
-					case ARM_SFT_ROR:
-						r_strbuf_appendf (&op->esil, "%s,%s,%d,%s,ROR,+,0xffffffff,&,=[%d]",
-								  REG(0), MEMBASE(1), SHIFTVALUE(1), MEMINDEX(1), str_ldr_bytes);
-						if (ISWRITEBACK32 ()) {
-							r_strbuf_appendf (&op->esil, ",%s,%d,%s,ROR,+,%s,=",
-										MEMBASE(1), SHIFTVALUE(1), MEMINDEX(1), MEMBASE(1));
-						}
-						break;
-					case ARM_SFT_RRX: // ROR with single bit shift, using previous cf rather than new cf
-						//TODO: r2 doesn't mark this as a shift, it falls through to no shift
-						break;
-					default:
-						// Hopefully nothing here
-						break;
-					}
-				} else { // No shift
-					r_strbuf_appendf (&op->esil, "%s,%s,%s,+,0xffffffff,&,=[%d]",
-							  REG(0), MEMINDEX(1), MEMBASE(1), str_ldr_bytes);
-					if (ISWRITEBACK32 ()) {
-						r_strbuf_appendf (&op->esil, ",%s,%s,+,%s,=",
-								  MEMINDEX(1), MEMBASE(1), MEMBASE(1));
-					}
-				}
-			}
-		}
-		if (OPCOUNT() == 3) { // e.g. 'str r2, [r3], 4
-			if (ISIMM (2) && str_ldr_bytes != 8) { // e.g. 'str r2, [r3], 4
-				r_strbuf_appendf (&op->esil, "%s,%s,0xffffffff,&,=[%d],%d,%s,+=",
-					       REG(0), MEMBASE(1), str_ldr_bytes, IMM(2), MEMBASE(1));
-			} else if (str_ldr_bytes != 8) {
-				// if (ISREG(2)) // e.g. 'str r2, [r3], r1
-				if (ISSHIFTED (2)) { // e.g. 'str r2, [r3], r1, lsl 4'
-					switch (SHIFTTYPE (2)) {
-					case ARM_SFT_LSL:
-						r_strbuf_appendf (&op->esil, "%s,%s,0xffffffff,&,=[%d],%s,%d,%s,<<,+,%s,=",
-							       REG(0), MEMBASE(1), str_ldr_bytes, MEMBASE(1), SHIFTVALUE(2), REG(2), MEMBASE(1));
-						break;
-					case ARM_SFT_LSR:
-						r_strbuf_appendf (&op->esil, "%s,%s,0xffffffff,&,=[%d],%s,%d,%s,>>,+,%s,=",
-							       REG(0), MEMBASE(1), str_ldr_bytes, MEMBASE(1), SHIFTVALUE(2), REG(2), MEMBASE(1));
-						break;
-					case ARM_SFT_ASR:
-						r_strbuf_appendf (&op->esil, "%s,%s,0xffffffff,&,=[%d],%s,%d,%s,ASR,+,%s,=",
-								      REG(0), MEMBASE(1), str_ldr_bytes, MEMBASE(1), SHIFTVALUE(2), REG(2), MEMBASE(1));
-						break;
-					case ARM_SFT_ROR:
-						r_strbuf_appendf (&op->esil, "%s,%s,0xffffffff,&,=[%d],%s,%d,%s,ROR,+,%s,=",
-								      REG(0), MEMBASE(1), str_ldr_bytes, MEMBASE(1), SHIFTVALUE(2), REG(2), MEMBASE(1));
-						break;
-					case ARM_SFT_RRX:
-						//TODO
-						break;
-					default:
-						// Hopefully nothing here
-						break;
-					}
-				} else { // No shift
-					r_strbuf_appendf (&op->esil, "%s,%s,0xffffffff,&,=[%d],%s,%s,+=",
-						       REG(0), MEMBASE(1), str_ldr_bytes, REG(2), MEMBASE(1));
-				}
-			}
-			if (ISREG (1) && str_ldr_bytes == 8) { // e.g. 'strd r2, r3, [r4]', normally should be the only case for ISREG(1).
-				if (!HASMEMINDEX(2)) {
-					int disp = MEMDISP (2);
-					char sign = (disp >= 0)?'+':'-';
-					disp = (disp >= 0)? disp: -disp;
-					r_strbuf_appendf (&op->esil, "%s,%d,%s,%c,0xffffffff,&,=[4],%s,4,%d,+,%s,%c,0xffffffff,&,=[4]",
-							  REG(0), disp, MEMBASE(2), sign, REG(1), disp, MEMBASE(2), sign);
-					if (ISWRITEBACK32 ()) {
-						r_strbuf_appendf (&op->esil, ",%d,%s,%c,%s,=",
-								  disp, MEMBASE(2), sign, MEMBASE(2));
-					}
-				} else {
-					if (ISSHIFTED (2)) {
-						// it seems strd does not support SHIFT which is good, but have a check nonetheless
-					} else {
-						r_strbuf_appendf (&op->esil, "%s,%s,+,0xffffffff,&,=[4],%s,4,%s,+,0xffffffff,&,=[4]",
-								  REG(0), MEMBASE(2), REG(1), MEMBASE(2));
-						if (ISWRITEBACK32 ()) {
-							const char sign = ISMEMINDEXSUB(2) ? '-' : '+';
-							r_strbuf_appendf (&op->esil, ",%s,%s,%c=",
-									  MEMINDEX(2), MEMBASE(2), sign);
-						}
-					}
-				}
-			}
-		}
-		if (OPCOUNT() == 4) { // e.g. 'strd r2, r3, [r4], 4' or 'strd r2, r3, [r4], r5'
-			if (ISIMM (3)) { // e.g. 'strd r2, r3, [r4], 4'
-				r_strbuf_appendf (&op->esil, "%s,%s,0xffffffff,&,=[%d],%s,4,%s,+,0xffffffff,&,=[%d],%d,%s,+=,",
-					       REG(0), MEMBASE(2), str_ldr_bytes, REG(1), MEMBASE(2), str_ldr_bytes, IMM(3), MEMBASE(2));
-			}
-			if (ISREG(3)) { // e.g. 'strd r2, r3, [r4], r5'
-				if (ISSHIFTED(3)) {
-					// same as above
-				} else {
-					r_strbuf_appendf (&op->esil, "%s,%s,0xffffffff,&,=[%d],%s,4,%s,+,0xffffffff,&,=[%d],%s,%s,+=",
-						       REG(0), MEMBASE(2), str_ldr_bytes, REG(1), MEMBASE(2), str_ldr_bytes, REG(3), MEMBASE(2));
-				}
-			}
-		}
+		r_strbuf_appendf (&op->esil, "%s,", REG (0));
+		arm32_mem_addr (&op->esil, handle, insn, 2, addr, pcdelta);
+		r_strbuf_appendf (&op->esil, ",=[4],%s,4,", REG (1));
+		arm32_mem_addr (&op->esil, handle, insn, 2, addr, pcdelta);
+		r_strbuf_append (&op->esil, ",+,0xffffffff,&,=[4]");
+		arm32_mem_writeback (as, &op->esil, handle, insn, str, 2);
 		break;
 	case ARM_INS_TST:
 		r_strbuf_appendf (&op->esil, "0,%s,%s,&,==", ARG(1), ARG(0));
@@ -4265,103 +4593,17 @@ r6,r5,r4,3,sp,[*],12,sp,+=
 	case ARM_INS_TEQ:
 		r_strbuf_appendf (&op->esil, "0,%s,%s,^,==", ARG (1), ARG (0));
 		break;
+	case ARM_INS_LDREXD:
+		op->family = R_ANAL_OP_FAMILY_THREAD;
+		// intentional fallthrough
 	case ARM_INS_LDRD:
-		addr &= ~3LL;
-		if (MEMDISP (2) < 0) {
-			if (REGBASE (2) == ARM_REG_PC) {
-				op->refptr = 8;
-				op->ptr = addr + pcdelta + MEMDISP (2);
-				r_strbuf_appendf (&op->esil, "0x%"PFMT64x",2,2,0x%"PFMT64x
-					",>>,<<,+,0xffffffff,&,DUP,[4],%s,=,4,+,[4],%s,=",
-					(ut64)MEMDISP (2), addr + pcdelta, REG (0), REG (1));
-			} else {
-				int disp = MEMDISP (2);
-				// not refptr, because we can't grab the reg value statically op->refptr = 4;
-				if (disp < 0) {
-					r_strbuf_appendf (&op->esil, "0x%"PFMT64x
-						",%s,-,0xffffffff,&,DUP,[4],%s,=,4,+,[4],%s,=",
-						(ut64)-disp, MEMBASE (2), REG (0), REG (1));
-				} else {
-					r_strbuf_appendf (&op->esil, "0x%"PFMT64x
-						",%s,+,0xffffffff,&,DUP,[4],%s,=,4,+,[4],%s,=",
-						(ut64)disp, MEMBASE (2), REG (0), REG (1));
-				}
-			}
-		} else {
-			if (REGBASE (2) == ARM_REG_PC) {
-				op->refptr = 8;
-				op->ptr = addr + pcdelta + MEMDISP (2);
-				if (HASMEMINDEX (2) || ISREG (2)) {
-					const char op_index = ISMEMINDEXSUB (2)? '-': '+';
-					r_strbuf_appendf (&op->esil, "%s,2,2,0x%"PFMT64x
-						",>>,<<,%c,0xffffffff,&,DUP,[4],%s,=,4,+,[4],%s,=",
-						MEMINDEX (2), addr + pcdelta, op_index, REG (0), REG (1));
-				} else {
-					r_strbuf_appendf (&op->esil, "2,2,0x%"PFMT64x
-						",>>,<<,%d,+,0xffffffff,&,DUP,[4],%s,=,4,+,[4],%s,=",
-						addr + pcdelta, MEMDISP (2), REG (0), REG (1));
-				}
-			} else {
-				if (HASMEMINDEX (2)) { // e.g. `ldrd r2, r3 [r4, r1]`
-					const char op_index = ISMEMINDEXSUB (2)? '-': '+';
-					r_strbuf_appendf (&op->esil, "%s,%s,%c,0xffffffff,&,DUP,[4],%s,=,4,+,[4],%s,=",
-						MEMINDEX (2), MEMBASE (2), op_index, REG (0), REG (1));
-				} else {
-					r_strbuf_appendf (&op->esil, "%d,%s,+,0xffffffff,&,DUP,[4],%s,=,4,+,[4],%s,=",
-						MEMDISP (2), MEMBASE (2), REG (0), REG (1));
-				}
-				if (ISWRITEBACK32 ()) {
-					if (ISPOSTINDEX32 ()) {
-						if (ISIMM (3)) {
-							r_strbuf_appendf (&op->esil, ",%s,%d,+,%s,=",
-								MEMBASE (2), IMM (3), MEMBASE (2));
-						} else {
-							const char op_index = ISMEMINDEXSUB (3)? '-': '+';
-							r_strbuf_appendf (&op->esil, ",%s,%s,%c,%s,=",
-								REG (3), MEMBASE (2), op_index, MEMBASE (2));
-						}
-					} else if (ISPREINDEX32 ()) {
-						if (HASMEMINDEX (2)) {
-							const char op_index = ISMEMINDEXSUB (2)? '-': '+';
-							r_strbuf_appendf (&op->esil, ",%s,%s,%c,%s,=",
-								MEMINDEX (2), MEMBASE (2), op_index, MEMBASE (2));
-						} else {
-							r_strbuf_appendf (&op->esil, ",%s,%d,+,%s,=",
-								MEMBASE (2), MEMDISP (2), MEMBASE (2));
-						}
-					}
-				}
-			}
+		if (REGBASE (2) == ARM_REG_PC && !HASMEMINDEX (2)) {
+			op->refptr = 8;
+			op->ptr = ((addr + pcdelta) & ~3ULL) + MEMDISP (2);
 		}
-		break;
-	case ARM_INS_LDRB:
-		if (ISMEM(1) && LSHIFT2(1)) {
-			r_strbuf_appendf (&op->esil, "%s,%d,%s,<<,+,0xffffffff,&,[1],%s,=",
-				MEMBASE (1), LSHIFT2 (1), MEMINDEX (1), REG (0));
-		} else if (HASMEMINDEX (1)) {
-			r_strbuf_appendf (&op->esil, "%s,%s,+,0xffffffff,&,[1],%s,=",
-				MEMINDEX (1), MEMBASE (1), REG (0));
-		} else {
-			r_strbuf_appendf (&op->esil, "%s,%d,+,[1],%s,=",
-				MEMBASE (1), MEMDISP (1), REG (0));
-		}
-		if (ISWRITEBACK32 ()) {
-			if (ISIMM(2)) {
-				r_strbuf_appendf (&op->esil, ",%s,%d,+,%s,=",
-					MEMBASE (1), IMM (2), MEMBASE (1));
-			} else {
-				r_strbuf_appendf (&op->esil, ",%s,%d,+,%s,=",
-					MEMBASE (1), MEMDISP (1), MEMBASE (1));
-			}
-		}
-		break;
-	case ARM_INS_UADD8:
-		for (i = 0; i < 4; i++) {
-			const ut32 bm = 0xffU << (i * 8);
-			r_strbuf_appendf (&op->esil, "0x%x,%s,&,0x%x,%s,&,+,0x%x,&,%s",
-				bm, REG (1), bm, REG (2), bm, i? "|,": "");
-		}
-		r_strbuf_appendf (&op->esil, "%s,=", REG (0));
+		arm32_mem_addr (&op->esil, handle, insn, 2, addr, pcdelta);
+		r_strbuf_appendf (&op->esil, ",DUP,[4],%s,=,4,+,[4],%s,=", REG (0), REG (1));
+		arm32_mem_writeback (as, &op->esil, handle, insn, str, 2);
 		break;
 	case ARM_INS_SXTB:
 	case ARM_INS_SXTH:
@@ -4370,13 +4612,13 @@ r6,r5,r4,3,sp,[*],12,sp,+=
 		break;
 	case ARM_INS_LDREX:
 	case ARM_INS_LDREXB:
-	case ARM_INS_LDREXD:
 	case ARM_INS_LDREXH:
 		op->family = R_ANAL_OP_FAMILY_THREAD;
 		// intentional fallthrough
 	case ARM_INS_LDRHT:
 	case ARM_INS_LDRH:
 	case ARM_INS_LDRT:
+	case ARM_INS_LDRB:
 	case ARM_INS_LDRBT:
 	case ARM_INS_LDRSB:
 	case ARM_INS_LDRSBT:
@@ -4391,6 +4633,7 @@ r6,r5,r4,3,sp,[*],12,sp,+=
 			break;
 		case ARM_INS_LDRHT:
 		case ARM_INS_LDRH:
+		case ARM_INS_LDREXH:
 			ldext = "0xffff,&";
 			ldsz = 2;
 			break;
@@ -4399,107 +4642,65 @@ r6,r5,r4,3,sp,[*],12,sp,+=
 			ldext = "8,SWAP,~";
 			ldsz = 1;
 			break;
+		case ARM_INS_LDRB:
 		case ARM_INS_LDRBT:
+		case ARM_INS_LDREXB:
 			ldext = "0xff,&";
 			ldsz = 1;
 			break;
 		}
-		addr &= ~3LL;
-		if (MEMDISP (1) < 0) {
-			if (REGBASE (1) == ARM_REG_PC) {
-				op->refptr = arm_memref_size (op, insn, 1, 32);
-				op->ptr = addr + pcdelta + MEMDISP(1);
-				r_strbuf_appendf (&op->esil, "0x%"PFMT64x",2,2,0x%"PFMT64x
-					",>>,<<,+,0xffffffff,&,[%d],%s,%s,=",
-					(ut64)MEMDISP(1), addr + pcdelta, ldsz, ldext, REG(0));
-			} else {
-				int disp = MEMDISP(1);
-				// not refptr, because we can't grab the reg value statically op->refptr = 4;
-				if (disp < 0) {
-					r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,-,0xffffffff,&,[%d],%s,%s,=",
-							(ut64)-disp, MEMBASE(1), ldsz, ldext, REG(0));
-				} else {
-					r_strbuf_appendf (&op->esil, "0x%"PFMT64x",%s,+,0xffffffff,&,[%d],%s,%s,=",
-							(ut64)disp, MEMBASE(1), ldsz, ldext, REG(0));
-				}
-			}
-		} else {
-			if (REGBASE(1) == ARM_REG_PC) {
-				op->refptr = arm_memref_size (op, insn, 1, 32);
-				op->ptr = addr + pcdelta + MEMDISP(1);
-				if (ISMEM(1) && LSHIFT2(1)) {
-					r_strbuf_appendf (&op->esil, "2,2,0x%"PFMT64x
-						",>>,<<,%d,%s,<<,+,0xffffffff,&,[%d],%s,%s,=",
-						addr + pcdelta, LSHIFT2(1), MEMINDEX(1), ldsz, ldext, REG(0));
-				} else {
-					if (HASMEMINDEX (1)) {
-						const char op_index = ISMEMINDEXSUB (1)? '-': '+';
-						r_strbuf_appendf (&op->esil, "%s,2,2,0x%"PFMT64x
-							",>>,<<,%c,0xffffffff,&,[%d],%s,%s,=",
-							MEMINDEX (1), addr + pcdelta, op_index, ldsz, ldext, REG (0));
-					} else {
-						r_strbuf_appendf (&op->esil, "2,2,0x%"PFMT64x
-							",>>,<<,%d,+,0xffffffff,&,[%d],%s,%s,=",
-							addr + pcdelta, MEMDISP(1), ldsz, ldext, REG(0));
-					}
-				}
-			} else {
-				if (ISMEM(1) && LSHIFT2(1)) {
-					r_strbuf_appendf (&op->esil, "%s,%d,%s,<<,+,0xffffffff,&,[%d],%s,%s,=",
-						MEMBASE (1), LSHIFT2 (1), MEMINDEX (1), ldsz, ldext, REG (0));
-				} else if (HASMEMINDEX(1)) {	// e.g. `ldr r2, [r3, r1]`
-					const char op_index = ISMEMINDEXSUB (1)? '-': '+';
-					r_strbuf_appendf (&op->esil, "%s,%s,%c,0xffffffff,&,[%d],%s,%s,=",
-						MEMINDEX (1), MEMBASE (1), op_index, ldsz, ldext, REG (0));
-				} else {
-					r_strbuf_appendf (&op->esil, "%d,%s,+,0xffffffff,&,[%d],%s,%s,=",
-						MEMDISP (1), MEMBASE (1), ldsz, ldext, REG (0));
-				}
-				if (ISWRITEBACK32 ()) {
-					if (ISPOSTINDEX32 ()) {
-						if (ISIMM (2)) {
-							const char op_index = ISMEMINDEXSUB (2)? '-': '+';
-							r_strbuf_appendf (&op->esil, ",%d,%s,%c,%s,=",
-								IMM (2), MEMBASE (1), op_index, MEMBASE (1));
-						} else {
-							const char op_index = ISMEMINDEXSUB (2)? '-': '+';
-							r_strbuf_appendf (&op->esil, ",%d,%s,<<,%s,%c,%s,=",
-								LSHIFT2 (2), REG (2), MEMBASE (1), op_index, MEMBASE (1));
-						}
-					} else if (ISPREINDEX32 ()) {
-						if (HASMEMINDEX (1)) {
-							const char op_index = ISMEMINDEXSUB (1)? '-': '+';
-							r_strbuf_appendf (&op->esil, ",%d,%s,<<,%s,%c,%s,=",
-								LSHIFT2 (1), MEMINDEX (1), MEMBASE (1), op_index, MEMBASE (1));
-						} else {
-							r_strbuf_appendf (&op->esil, ",%s,%d,+,%s,=",
-								MEMBASE (1), MEMDISP (1), MEMBASE (1));
-						}
-					}
-				}
-			}
+		if (REGBASE (1) == ARM_REG_PC && !HASMEMINDEX (1)) {
+			op->refptr = arm_memref_size (op, insn, 1, 32);
+			op->ptr = ((addr + pcdelta) & ~3ULL) + MEMDISP (1);
+		}
+		arm32_mem_addr (&op->esil, handle, insn, 1, addr, pcdelta);
+		r_strbuf_appendf (&op->esil, ",[%d],%s,%s,=", ldsz, ldext, REG (0));
+		arm32_mem_writeback (as, &op->esil, handle, insn, str, 1);
+		if (insn->id == ARM_INS_LDR && REGID (0) == ARM_REG_PC) {
+			r_strbuf_replacef (&op->esil, ",pc,=", ",%s", arm_bx (as));
+		}
+		break;
+	case ARM_INS_SMULBB:
+	case ARM_INS_SMULBT:
+	case ARM_INS_SMULTB:
+	case ARM_INS_SMULTT:
+	case ARM_INS_SMLABB:
+	case ARM_INS_SMLABT:
+	case ARM_INS_SMLATB:
+	case ARM_INS_SMLATT:
+	case ARM_INS_SMULWB:
+	case ARM_INS_SMULWT:
+	case ARM_INS_SMLAWB:
+	case ARM_INS_SMLAWT:
+		arm32_halfmul (op, handle, insn);
+		break;
+	case ARM_INS_SSAT:
+	case ARM_INS_USAT:
+		if (OPCOUNT () >= 3 && ISIMM (1) && IMM (1) <= 32) {
+			// out of range when the value biased by the lowest one does not fit in n bits; q records it
+			const bool sign = insn->id == ARM_INS_SSAT;
+			const ut32 n = IMM (1);
+			const ut64 lo = sign? (UT64_MAX << (n - 1)): 0;
+			const ut64 hi = sign? (1ULL << (n - 1)) - 1: (1ULL << n) - 1;
+			char *val = r_str_newf ("32,0xffffffff,%s,&,~", ARG (2));
+			r_strbuf_appendf (&op->esil, "%u,0x%"PFMT64x",%s,-,>>,?{,63,%s,>>,?{,0x%"PFMT64x",}{,0x%"PFMT64x",},%s,=,1,qf,:=,}{,%s,0xffffffff,&,%s,=,}",
+				n, lo, val, val, lo & UT32_MAX, hi, REG (0), val, REG (0));
+			free (val);
 		}
 		break;
 	case ARM_INS_MRS:
-		// TODO: esil for MRS
+		// the execution state bits (IT, J and T) read as zero
+		if (OPCOUNT () == 2 && ISREG (1) && (REGID (1) == ARM_REG_APSR || REGID (1) == ARM_REG_CPSR)) {
+			r_strbuf_appendf (&op->esil, "0xf8ff03df,cpsr,&,%s,=", REG (0));
+		}
 		break;
-	case ARM_INS_MSR:
-		msr_flags = insn->detail->arm.operands[0].reg >> 4;
-		r_strbuf_append (&op->esil, "0,");
-		if (msr_flags & 1) {
-			r_strbuf_append (&op->esil, "0xff,|,");
+	case ARM_INS_MSR: {
+		const ut32 mask = arm32_msr_mask (INSOP (0).reg);
+		if (mask) {
+			r_strbuf_appendf (&op->esil, "0x%x,%s,&,0x%x,cpsr,&,|,cpsr,=", mask, ARG (1), ~mask);
 		}
-		if (msr_flags & 2) {
-			r_strbuf_append (&op->esil, "0xff00,|,");
-		}
-		if (msr_flags & 4) {
-			r_strbuf_append (&op->esil, "0xff0000,|,");
-		}
-		if (msr_flags & 8) {
-			r_strbuf_append (&op->esil, "0xff000000,|,");
-		}
-		r_strbuf_appendf (&op->esil, "DUP,!,SWAP,&,%s,SWAP,cpsr,&,|,cpsr,=", REG(1));
 		break;
+	}
 	case ARM_INS_RBIT:
 		// swap adjacent bits, then pairs, nibbles, bytes and halfwords
 		r_strbuf_appendf (&op->esil, "%s,DUP,1,SWAP,>>,0x55555555,&,SWAP,0x55555555,&,1,SWAP,<<,|,DUP,2,SWAP,>>,0x33333333,&,SWAP,0x33333333,&,2,SWAP,<<,|,DUP,4,SWAP,>>,0x0f0f0f0f,&,SWAP,0x0f0f0f0f,&,4,SWAP,<<,|,DUP,8,SWAP,>>,0x00ff00ff,&,SWAP,0x00ff00ff,&,8,SWAP,<<,|,DUP,16,SWAP,>>,SWAP,16,SWAP,<<,0xffffffff,&,|,%s,=", REG (1), REG (0));
@@ -4576,14 +4777,24 @@ r6,r5,r4,3,sp,[*],12,sp,+=
 			r_strbuf_appendf (&op->esil, "%s,0xffffffff,^,%s,&,%s,=", ARG(2), ARG(1), ARG(0));
 		}
 		break;
+	case ARM_INS_SMMUL:
+	case ARM_INS_SMMULR:
 	case ARM_INS_SMMLA:
-		r_strbuf_appendf (&op->esil, "32,%s,%s,*,>>,%s,+,0xffffffff,&,%s,=",
-			REG(1), REG(2), REG(3), REG(0));
-		break;
 	case ARM_INS_SMMLAR:
-		r_strbuf_appendf (&op->esil, "32,0x80000000,%s,%s,*,+,>>,%s,+,0xffffffff,&,%s,=",
-			REG(1), REG(2), REG(3), REG(0));
+	case ARM_INS_SMMLS:
+	case ARM_INS_SMMLSR: {
+		// the top word of the signed 64-bit product, accumulated into ra:0 and optionally rounded
+		const int id = insn->id;
+		const bool round = id == ARM_INS_SMMULR || id == ARM_INS_SMMLAR || id == ARM_INS_SMMLSR;
+		r_strbuf_appendf (&op->esil, "32,32,%s,~,32,%s,~,*", REG (2), REG (1));
+		if (id == ARM_INS_SMMLA || id == ARM_INS_SMMLAR) {
+			r_strbuf_appendf (&op->esil, ",32,%s,<<,+", REG (3));
+		} else if (id == ARM_INS_SMMLS || id == ARM_INS_SMMLSR) {
+			r_strbuf_appendf (&op->esil, ",32,%s,<<,-", REG (3));
+		}
+		r_strbuf_appendf (&op->esil, "%s,>>,0xffffffff,&,%s,=", round? ",0x80000000,+": "", REG (0));
 		break;
+	}
 	case ARM_INS_UMULL:
 	case ARM_INS_SMULL:
 	case ARM_INS_UMLAL:
@@ -4690,13 +4901,13 @@ r6,r5,r4,3,sp,[*],12,sp,+=
 		break;
 	}
 	case ARM_INS_TBB:
-		r_strbuf_appendf (&op->esil, "%s,%s,+,0xffffffff,&,DUP,[1],1,SWAP,<<,+,pc,+=",
-			MEMBASE (0), MEMINDEX (0));
-		break;
 	case ARM_INS_TBH:
-		r_strbuf_appendf (&op->esil, "%s,%d,%s,<<,+,0xffffffff,&,[2],1,SWAP,<<,pc,+=",
-			MEMBASE (0), LSHIFT2 (0), MEMINDEX (0));
+	{
+		const bool halfword = insn->id == ARM_INS_TBH;
+		r_strbuf_appendf (&op->esil, "%s,%s%s,+,0xffffffff,&,[%d],2,*,pc,+,pc,:=",
+			MEMBASE (0), MEMINDEX (0), halfword? ",2,*": "", halfword? 2: 1);
 		break;
+	}
 	default:
 		break;
 	}
@@ -4712,7 +4923,14 @@ r6,r5,r4,3,sp,[*],12,sp,+=
 		case ARM_INS_VCMP:
 		case ARM_INS_VCMPE:
 			break;
+		case ARM_INS_SADD16:
+		case ARM_INS_SADD8:
+		case ARM_INS_SSUB16:
+		case ARM_INS_SSUB8:
+		case ARM_INS_UADD16:
 		case ARM_INS_UADD8:
+		case ARM_INS_USUB16:
+		case ARM_INS_USUB8:
 			// the parallel add/sub family writes GE, never NZCV
 			break;
 		case ARM_INS_CMP:
@@ -4732,6 +4950,9 @@ r6,r5,r4,3,sp,[*],12,sp,+=
 			break;
 		default:
 			r_strbuf_append (&op->esil, ",$z,zf,:=,31,$s,nf,:=");
+			if (carry_on_stack) {
+				r_strbuf_append (&op->esil, ",cf,:=");
+			}
 		}
 	}
 
@@ -5356,40 +5577,6 @@ static void anop64(csh handle, RAnalOp *op, cs_insn *insn) {
 	}
 }
 
-static void anal_itblock(RArchSession *as, cs_insn *insn) {
-	size_t i, size =  r_str_nlen (insn->mnemonic, 5);
-	HtUU *ht_itblock = ht_itblock_for_session (as);
-	HtUU *ht_it = ht_it_for_session (as);
-	ht_uu_update (ht_itblock, insn->address,  size);
-	for (i = 1; i < size; i++) {
-		switch (insn->mnemonic[i]) {
-		case 0x74: //'t'
-			ht_uu_update (ht_it, insn->address + (i * insn->size), insn->detail->arm.cc);
-			break;
-		case 0x65: //'e'
-			ht_uu_update (ht_it, insn->address + (i * insn->size), (insn->detail->arm.cc % 2)?
-				insn->detail->arm.cc + 1: insn->detail->arm.cc - 1);
-			break;
-		default:
-			break;
-		}
-	}
-}
-
-static void check_itblock(RArchSession *as, cs_insn *insn) {
-	HtUU *ht_itblock = ht_itblock_for_session (as);
-	HtUU *ht_it = ht_it_for_session (as);
-	bool found;
-	ut64 itlen = ht_uu_find (ht_itblock, insn->address, &found);
-	if (found) {
-		size_t x;
-		for (x = 1; x < itlen; x++) {
-			ht_uu_delete (ht_it, insn->address + (x*insn->size));
-		}
-		ht_uu_delete (ht_itblock, insn->address);
-	}
-}
-
 // a pre- or post-indexed access through sp moves the stack like a push or pop
 static void sp_writeback32(RAnalOp *op, cs_insn *insn) {
 	const int last = OPCOUNT () - 1;
@@ -5400,10 +5587,26 @@ static void sp_writeback32(RAnalOp *op, cs_insn *insn) {
 		}
 	} else if (ISPOSTINDEX32 ()) {
 		if (REGBASE (last - 1) == ARM_REG_SP && ISIMM (last)) {
+			// capstone gives either a negative immediate or a positive one flagged as subtracted
+			const st64 imm = (int)INSOP (last).imm;
 			op->stackop = R_ANAL_STACK_INC;
-			op->stackptr = -(st64)insn->detail->arm.operands[last].imm;
+			op->stackptr = (ISMEMINDEXSUB (last) && imm > 0)? imm: -imm;
 		}
 	}
+}
+
+// add, addw, sub and subw of pc and an immediate compute an address like adr, from the aligned pc
+static void arm32_pcrel_ptr(RAnalOp *op, cs_insn *insn, int pcdelta) {
+	const int id = insn->id;
+	if (id != ARM_INS_ADD && id != ARM_INS_ADDW && id != ARM_INS_SUB && id != ARM_INS_SUBW) {
+		return;
+	}
+	if (OPCOUNT () != 3 || !ISREG (1) || REGID (1) != ARM_REG_PC || !ISIMM (2) || REGID (0) == ARM_REG_PC) {
+		return;
+	}
+	const ut64 pc = (op->addr + pcdelta) & ~3ULL;
+	const bool sub = id == ARM_INS_SUB || id == ARM_INS_SUBW;
+	op->ptr = (sub? pc - IMM (2): pc + IMM (2)) & UT32_MAX;
 }
 
 static void anop32(RArchSession *as, csh handle, RAnalOp *op, cs_insn *insn, bool thumb, const ut8 *buf, int len) {
@@ -5445,11 +5648,9 @@ static void anop32(RArchSession *as, csh handle, RAnalOp *op, cs_insn *insn, boo
 		op->family = R_ANAL_OP_FAMILY_CPU;
 	}
 
-	if (insn->id != ARM_INS_IT) {
-		check_itblock (as, insn);
-	}
 
-	switch (insn->id) {
+	const unsigned int id = arm32_insn_id (insn);
+	switch (id) {
 #if 0
 
 If PC is specified for Rn, the value used is the address of the instruction plus 4.
@@ -5477,7 +5678,7 @@ jmp $$ + 4 + ( [delta] * 2 )
 			int regBase = REGBASE(0);
 			int delta = MEMDISP(0);
 			if (regBase == ARM_REG_PC) {
-				op->ptr = addr + 4 + delta;
+				op->ptr = ((addr + pcdelta) & ~3ULL) + delta;
 			} else {
 				// exotic pld
 			}
@@ -5514,10 +5715,27 @@ jmp $$ + 4 + ( [delta] * 2 )
 		break;
 	case ARM_INS_MLA:
 	case ARM_INS_MLS:
+	case ARM_INS_SMMUL:
+	case ARM_INS_SMMULR:
+	case ARM_INS_SMMLA:
+	case ARM_INS_SMMLAR:
+	case ARM_INS_SMMLS:
+	case ARM_INS_SMMLSR:
+	case ARM_INS_SMULBB:
+	case ARM_INS_SMULBT:
+	case ARM_INS_SMULTB:
+	case ARM_INS_SMULTT:
+	case ARM_INS_SMLABB:
+	case ARM_INS_SMLABT:
+	case ARM_INS_SMLATB:
+	case ARM_INS_SMLATT:
+	case ARM_INS_SMULWB:
+	case ARM_INS_SMULWT:
+	case ARM_INS_SMLAWB:
+	case ARM_INS_SMLAWT:
 		op->type = R_ANAL_OP_TYPE_MUL;
 		break;
 	case ARM_INS_IT:
-		anal_itblock (as, insn);
 		op->cycles = 2;
 		break;
 	case ARM_INS_BKPT:
@@ -5573,6 +5791,8 @@ jmp $$ + 4 + ( [delta] * 2 )
 	case ARM_INS_SUBW:
 	case ARM_INS_SSUB8:
 	case ARM_INS_SSUB16:
+	case ARM_INS_USUB8:
+	case ARM_INS_USUB16:
 		op->type = R_ANAL_OP_TYPE_SUB;
 		break;
 	case ARM_INS_ADD:
@@ -5613,6 +5833,8 @@ jmp $$ + 4 + ( [delta] * 2 )
 	case ARM_INS_ADDW:
 	case ARM_INS_SADD8:
 	case ARM_INS_SADD16:
+	case ARM_INS_UADD8:
+	case ARM_INS_UADD16:
 		op->type = R_ANAL_OP_TYPE_ADD;
 		break;
 	case ARM_INS_SDIV:
@@ -5733,17 +5955,22 @@ jmp $$ + 4 + ( [delta] * 2 )
 		op->stackptr = 4LL * insn->detail->arm.op_count;
 		op->type = R_ANAL_OP_TYPE_PUSH;
 		break;
+	case ARM_INS_VPUSH:
+	case ARM_INS_VPOP: {
+		st64 width = 0;
+		for (i = 0; i < OPCOUNT (); i++) {
+			width += REGSIZE32 (i);
+		}
+		op->stackop = R_ANAL_STACK_INC;
+		op->stackptr = id == ARM_INS_VPUSH? width: -width;
+		op->type = id == ARM_INS_VPUSH? R_ANAL_OP_TYPE_PUSH: R_ANAL_OP_TYPE_POP;
+		op->family = R_ANAL_OP_FAMILY_FPU;
+		break;
+	}
 	case ARM_INS_STM:
 	case ARM_INS_STMDA:
 	case ARM_INS_STMDB:
 		op->type = R_ANAL_OP_TYPE_PUSH;
-// 0x00008160    04202de5     str r2, [sp, -4]!
-// 0x000082a0    28000be5     str r0, [fp, -0x28]
-		if (REGBASE(1) == ARM_REG_FP) {
-			op->stackop = R_ANAL_STACK_SET;
-			op->stackptr = 0;
-			op->ptr = MEMDISP(1);
-		}
 		break;
 	case ARM_INS_STREX:
 	case ARM_INS_STREXB:
@@ -5900,10 +6127,10 @@ jmp $$ + 4 + ( [delta] * 2 )
 		op->cycles = 4;
 		switch (REGID(0)) {
 		case ARM_REG_LR:
-			op->type = R_ANAL_OP_TYPE_RET;
+			op->type = op->cond == R_ANAL_CONDTYPE_AL? R_ANAL_OP_TYPE_RET: R_ANAL_OP_TYPE_CRET;
 			break;
 		case ARM_REG_IP:
-			op->type = R_ANAL_OP_TYPE_UJMP;
+			op->type = op->cond == R_ANAL_CONDTYPE_AL? R_ANAL_OP_TYPE_UJMP: R_ANAL_OP_TYPE_UCJMP;
 			break;
 		case ARM_REG_PC:
 			// bx pc is well known without ESIL
@@ -5912,7 +6139,7 @@ jmp $$ + 4 + ( [delta] * 2 )
 			op->hint.new_bits = 32;
 			break;
 		default:
-			op->type = R_ANAL_OP_TYPE_UJMP;
+			op->type = op->cond == R_ANAL_CONDTYPE_AL? R_ANAL_OP_TYPE_UJMP: R_ANAL_OP_TYPE_UCJMP;
 			op->eob = true;
 			break;
 		}
@@ -5920,8 +6147,7 @@ jmp $$ + 4 + ( [delta] * 2 )
 	case ARM_INS_ADR:
 		op->cycles = 2;
 		op->type = R_ANAL_OP_TYPE_LEA;
-		// Set the pointer address and align it
-		op->ptr = IMM(1) + addr + 4 - (addr%4);
+		op->ptr = (((addr + pcdelta) & ~3ULL) + IMM (1)) & UT32_MAX;
 		op->refptr = 1;
 		break;
 	case ARM_INS_UXTAB:
@@ -5950,24 +6176,7 @@ jmp $$ + 4 + ( [delta] * 2 )
 		R_LOG_DEBUG ("ARM analysis: Op type %d at 0x%" PFMT64x " not handled", insn->id, op->addr);
 		break;
 	}
-#if 0
-	// TODO needs rewrite
-	bool found = 0;
-	ut64 itcond;
-	HtUU *ht_it = ht_it_for_session (as);
-	itcond = ht_uu_find (ht_it,  addr, &found);
-	if (found) {
-		insn->detail->arm.cc = itcond;
-		insn->detail->arm.update_flags = 0;
-		free (op->mnemonic);
-		op->mnemonic = r_str_newf ("%s%s%s%s",
-			r_arch_optype_tostring (op->type),
-			cc_name (itcond),
-			insn->op_str[0]? " ": "",
-			insn->op_str);
-		op->cond = itcond;
-	}
-#endif
+	arm32_pcrel_ptr (op, insn, pcdelta);
 }
 
 #if 1
@@ -6415,12 +6624,83 @@ static void access32(RAnalOp *op, csh handle, cs_insn *insn) {
 	}
 }
 
-static inline bool is_valid_mnemonic(const char *m) {
-	return !r_str_startswith (m, "hint") && !r_str_startswith (m, "udf");
+static inline bool is_valid_mnemonic(const char *m, bool arm64_mode) {
+	return !r_str_startswith (m, "hint") && !(arm64_mode && r_str_startswith (m, "udf"));
+}
+
+// capstone applies its it state to the next decodes: nops drain it, replaying the it primes a slot
+static void arm_it_feed(PluginData *pd, const ut8 *code, int count) {
+	RArchCSInsn csi;
+	int i;
+	for (i = 0; i < count; i++) {
+		r2cs_disasm_iter (pd->cs_handle, code, 2, 0, &csi);
+	}
+}
+
+static void arm_it_before(PluginData *pd, ut64 addr) {
+	const ut8 *nop = pd->code_bigendian? (const ut8 *)"\xbf\x00": (const ut8 *)"\x00\xbf";
+	if (pd->it_pending > 0) {
+		if (addr == pd->it_next) {
+			return;
+		}
+		arm_it_feed (pd, nop, pd->it_pending);
+		pd->it_pending = 0;
+	}
+	bool found;
+	const ut64 slot = ht_uu_find (pd->ht_it, addr, &found);
+	if (!found) {
+		return;
+	}
+	const ut64 it = slot >> 3;
+	const ut64 block = ht_uu_find (pd->ht_itblock, it, &found);
+	if (!found) {
+		return;
+	}
+	ut8 code[2];
+	r_write_ble16 (code, block & 0xffff, pd->code_bigendian);
+	arm_it_feed (pd, code, 1);
+	arm_it_feed (pd, nop, (slot & 7) - 1);
+	pd->it_addr = it;
+	pd->it_count = block >> 16;
+	pd->it_pending = pd->it_count - (slot & 7) + 1;
+	pd->it_next = addr;
+}
+
+static void arm_it_after(PluginData *pd, ut64 addr, const ut8 *buf, int len, cs_insn *insn) {
+	const ut8 *nop = pd->code_bigendian? (const ut8 *)"\xbf\x00": (const ut8 *)"\x00\xbf";
+	if (!insn) {
+		// a failed decode takes no slot, so the next address is unknown
+		arm_it_feed (pd, nop, pd->it_pending);
+		pd->it_pending = 0;
+		return;
+	}
+	if (insn->id == ARM_INS_IT) {
+		const int count = R_MIN (strlen (insn->mnemonic) - 1, 4);
+		ht_uu_update (pd->ht_itblock, addr, ((ut64)count << 16) | r_read_ble16 (buf, pd->code_bigendian));
+		pd->it_addr = addr;
+		pd->it_count = count;
+		pd->it_pending = count;
+		pd->it_next = addr + insn->size;
+		// map the slots right away when their bytes are at hand
+		ut64 pos = addr + insn->size;
+		int k;
+		for (k = 1; k <= count && pos - addr + 2 <= len; k++) {
+			ht_uu_update (pd->ht_it, pos, (addr << 3) | k);
+			const ut16 hw = r_read_ble16 (buf + (pos - addr), pd->code_bigendian);
+			pos += ((hw >> 11) >= 0x1d)? 4: 2;
+		}
+		return;
+	}
+	if (pd->it_pending > 0) {
+		ht_uu_update (pd->ht_it, addr, (pd->it_addr << 3) | (pd->it_count - pd->it_pending + 1));
+		pd->it_pending--;
+		pd->it_next = addr + insn->size;
+	}
 }
 
 static int analop(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len, RAnalOpMask mask) {
 	csh *cs_handle = cs_handle_for_session (as);
+	const bool arm64_mode = as->config->bits == 64;
 	op->size = (as->config->bits == 16)? 2: 4;
 	op->addr = addr;
 	if (!buf) {
@@ -6428,14 +6708,22 @@ static int analop(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int 
 		len = op->size;
 	}
 #if CS_API_MAJOR < 6
-	if (as->config->bits == 64 && len >= 4 && hack_decode_cpa (op, r_read_le32 (buf), mask)) {
+	if (arm64_mode && len >= 4 && hack_decode_cpa (op, r_read_le32 (buf), mask)) {
 		return op->size;
 	}
 #endif
 	RArchCSInsn csi;
+	PluginData *pd = as->data;
+	const bool thumb_mode = as->config->bits == 16;
+	if (thumb_mode) {
+		arm_it_before (pd, addr);
+	}
 	bool ok = r2cs_disasm_iter (*cs_handle, buf, len, addr, &csi);
 	cs_insn *insn = &csi.insn;
-	if (ok && is_valid_mnemonic (insn->mnemonic)) {
+	if (thumb_mode) {
+		arm_it_after (pd, addr, buf, len, ok? insn: NULL);
+	}
+	if (ok && is_valid_mnemonic (insn->mnemonic, arm64_mode)) {
 		if (mask & R_ARCH_OP_MASK_DISASM) {
 			free (op->mnemonic);
 			op->mnemonic = r_str_newf ("%s%s%s",
@@ -6448,7 +6736,7 @@ static int analop(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int 
 		bool thumb = as->config->bits == 16;
 		op->size = insn->size;
 		op->id = insn->id;
-		if (as->config->bits == 64) {
+		if (arm64_mode) {
 			anop64 (*cs_handle, op, insn);
 			if (mask & R_ARCH_OP_MASK_OPEX) {
 				opex64 (&op->opex, *cs_handle, insn);

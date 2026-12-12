@@ -670,32 +670,38 @@ R_API char *r_str_lstr(const char *s, const char *sub) {
 
 /* find the last char chr in the substring str[start:end] with end not included */
 R_API const char *r_sub_str_lchr(const char *str, int start, int end, char chr) {
-	do {
+	while (end > start) {
 		end--;
-	} while (str[end] != chr && end >= start);
-	return str[end] == chr? &str[end]: NULL;
+		if (str[end] == chr) {
+			return str + end;
+		}
+	}
+	return NULL;
 }
 
 /* find the first char chr in the substring str[start:end] with end not included */
 R_API const char *r_sub_str_rchr(const char *str, int start, int end, char chr) {
-	while (str[start] != chr && start < end) {
+	while (start < end) {
+		if (str[start] == chr) {
+			return str + start;
+		}
 		start++;
 	}
-	return str[start] == chr? str + start: NULL;
+	return NULL;
 }
 
 R_API const char *r_str_nchr(const char *str, char chr, int maxlen) {
 	int count = 0;
-	while (*str) {
-		if (maxlen > 0 && count++ >= maxlen) {
-			return NULL;
-		}
+	while ((maxlen <= 0 || count < maxlen) && *str) {
 		if (*str == chr) {
 			return str;
 		}
 		str++;
+		if (maxlen > 0) {
+			count++;
+		}
 	}
-	return *str? str: NULL;
+	return NULL;
 }
 
 R_API const char *r_str_sep(const char *base, const char *sep) {
@@ -3629,6 +3635,41 @@ R_API bool r_str_isnumber(const char *str) {
 		}
 	}
 	return true;
+}
+
+R_API bool r_str_isnoise(const ut8 *buf, size_t len, size_t offset, size_t text_length, ut8 tolerance, RStrNoise *cache) {
+	R_RETURN_VAL_IF_FAIL (buf && offset < len, false);
+	if (tolerance >= 100 || text_length >= 24) {
+		return false;
+	}
+	const size_t start = offset - offset % R_STR_NOISE_WINDOW;
+	const size_t size = R_MIN (len - start, R_STR_NOISE_WINDOW);
+	const size_t end = start + size;
+	if (cache && cache->end == end) {
+		return cache->noisy;
+	}
+	// Text and padding usually reuse far fewer bytes than noise.
+	const size_t max_distinct = R_MAX (size, 64) * tolerance / 100;
+	bool seen[256] = {0};
+	size_t distinct = 0;
+	bool noisy = false;
+	size_t i;
+	for (i = start; i < end; i++) {
+		const ut8 ch = buf[i];
+		if (!seen[ch]) {
+			seen[ch] = true;
+			distinct++;
+			if (distinct > max_distinct) {
+				noisy = true;
+				break;
+			}
+		}
+	}
+	if (cache) {
+		cache->end = end;
+		cache->noisy = noisy;
+	}
+	return noisy;
 }
 
 R_API const char *r_str_last(const char *str, const char *ch) {

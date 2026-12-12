@@ -15,38 +15,43 @@
 #define CSINC MOS65XX
 #include "../capstone.inc.c"
 
-typedef struct plugin_data_t {
-	CapstonePluginData cpd;
-} PluginData;
-
-static inline csh cs_handle_for_session(RArchSession *as) {
-	R_RETURN_VAL_IF_FAIL (as, 0);
-	CapstonePluginData *cpd = as->data;
-	return r2cs_handle (as, cpd);
+static void indirect_jump(RAnalOp *op, ut16 pointer, RArchDecodeMask mask) {
+	// The NMOS 6502 fetches both bytes of the pointer from the same page.
+	const ut16 high = (pointer & 0xff00) | ((pointer + 1) & 0xff);
+	op->type = R_ANAL_OP_TYPE_IJMP;
+	op->eob = true;
+	op->ptr = pointer;
+	op->refptr = high == pointer + 1? 2: 1;
+	op->direction = R_ANAL_OP_DIR_READ;
+	if (mask & R_ARCH_OP_MASK_ESIL) {
+		r_strbuf_setf (&op->esil, "0x%04x,[1],8,0x%04x,[1],<<,|,pc,:=", pointer, high);
+	}
 }
 
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	const ut64 addr = op->addr;
 	const ut8 *buf = op->bytes;
 	const int len = op->size;
-	csh handle = cs_handle_for_session (as);
+	csh handle = r2cs_handle (as, as->data);
 	if (!handle) {
 		return false;
 	}
 
-	op->cycles = 1; // aprox
+	op->cycles = 1;
 	RArchCSInsn csi;
 	bool ok = r2cs_disasm_iter (handle, buf, len, addr, &csi);
 	cs_insn *insn = &csi.insn;
 	if (!ok) {
 		if (mask & R_ARCH_OP_MASK_DISASM) {
-			op->mnemonic = strdup ("invalid");
+			R_FREE (op->mnemonic);
 		}
 		op->type = R_ANAL_OP_TYPE_ILL;
+		op->size = 1;
+		return false;
 	} else {
 		if (mask & R_ARCH_OP_MASK_DISASM) {
-			char *str = r_str_newf ("%s%s%s", insn->mnemonic, insn->op_str[0]? " ": "", insn->op_str);
-			op->mnemonic = str;
+			free (op->mnemonic);
+			op->mnemonic = r_str_newf ("%s%s%s", insn->mnemonic, insn->op_str[0]? " ": "", insn->op_str);
 		}
 		op->nopcode = 1;
 		op->size = insn->size;
@@ -54,6 +59,8 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->family = R_ANAL_OP_FAMILY_CPU; // almost everything is CPU
 		op->prefix = 0;
 		op->cond = 0;
+		const cs_mos65xx *detail = &insn->detail->mos65xx;
+		const bool has_address = detail->op_count && detail->operands[0].type == MOS65XX_OP_MEM;
 		switch (insn->id) {
 		case MOS65XX_INS_INVALID:
 			op->type = R_ANAL_OP_TYPE_ILL;
@@ -70,18 +77,19 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		case MOS65XX_INS_BCC:
 		case MOS65XX_INS_BCS:
 		case MOS65XX_INS_BEQ:
-		case MOS65XX_INS_BIT:
 		case MOS65XX_INS_BMI:
 		case MOS65XX_INS_BNE:
 		case MOS65XX_INS_BPL:
+		case MOS65XX_INS_BVC:
+		case MOS65XX_INS_BVS:
 			op->type = R_ANAL_OP_TYPE_CJMP;
+			if (has_address) {
+				op->jump = detail->operands[0].mem;
+				op->fail = (ut16)(addr + op->size);
+			}
 			break;
 		case MOS65XX_INS_BRK:
 			op->type = R_ANAL_OP_TYPE_TRAP;
-			break;
-		case MOS65XX_INS_BVC:
-		case MOS65XX_INS_BVS:
-			op->type = R_ANAL_OP_TYPE_RCJMP;
 			break;
 		case MOS65XX_INS_CLC:
 		case MOS65XX_INS_CLD:
@@ -89,6 +97,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		case MOS65XX_INS_CLV:
 			op->type = R_ANAL_OP_TYPE_MOV;
 			break;
+		case MOS65XX_INS_BIT:
 		case MOS65XX_INS_CPX:
 		case MOS65XX_INS_CPY:
 		case MOS65XX_INS_CMP:
@@ -108,10 +117,20 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			op->type = R_ANAL_OP_TYPE_ADD;
 			break;
 		case MOS65XX_INS_JMP:
-			op->type = R_ANAL_OP_TYPE_JMP;
+			if (has_address && detail->am == MOS65XX_AM_ABS) {
+				op->type = R_ANAL_OP_TYPE_JMP;
+				op->jump = detail->operands[0].mem;
+			} else if (has_address && detail->am == MOS65XX_AM_ABS_IND) {
+				indirect_jump (op, detail->operands[0].mem, mask);
+			} else {
+				op->type = R_ANAL_OP_TYPE_UJMP;
+			}
 			break;
 		case MOS65XX_INS_JSR:
-			op->type = R_ANAL_OP_TYPE_RJMP;
+			op->type = has_address? R_ANAL_OP_TYPE_CALL: R_ANAL_OP_TYPE_UCALL;
+			if (has_address) {
+				op->jump = detail->operands[0].mem;
+			}
 			break;
 		case MOS65XX_INS_LDA:
 		case MOS65XX_INS_LDX:
@@ -119,6 +138,8 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			op->type = R_ANAL_OP_TYPE_LOAD;
 			break;
 		case MOS65XX_INS_LSR:
+			op->type = R_ANAL_OP_TYPE_SHR;
+			break;
 		case MOS65XX_INS_NOP:
 			op->type = R_ANAL_OP_TYPE_NOP;
 			break;
@@ -126,13 +147,19 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			op->type = R_ANAL_OP_TYPE_OR;
 			break;
 		case MOS65XX_INS_PHA:
-		case MOS65XX_INS_PLA:
 		case MOS65XX_INS_PHP:
-		case MOS65XX_INS_PLP:
 			op->type = R_ANAL_OP_TYPE_PUSH;
+			op->stackop = R_ANAL_STACK_INC;
+			op->stackptr = 1;
+			break;
+		case MOS65XX_INS_PLA:
+		case MOS65XX_INS_PLP:
+			op->type = R_ANAL_OP_TYPE_POP;
+			op->stackop = R_ANAL_STACK_INC;
+			op->stackptr = -1;
 			break;
 		case MOS65XX_INS_ROL:
-			op->type = R_ANAL_OP_TYPE_SHR;
+			op->type = R_ANAL_OP_TYPE_ROL;
 			break;
 		case MOS65XX_INS_ROR:
 			op->type = R_ANAL_OP_TYPE_ROR;
@@ -193,8 +220,7 @@ static char *regs(RArchSession *as) {
 }
 
 static char *mnemonics(RArchSession *as, int id, bool json) {
-	CapstonePluginData *cpd = as->data;
-	return r2cs_mnemonics (as, r2cs_handle (as, cpd), id, json);
+	return r2cs_mnemonics (as, r2cs_handle (as, as->data), id, json);
 }
 
 static bool init(RArchSession *s) {
@@ -203,9 +229,8 @@ static bool init(RArchSession *s) {
 		R_LOG_WARN ("Already initialized");
 		return false;
 	}
-	s->data = R_NEW0 (PluginData);
-	PluginData *pd = s->data;
-	if (!r2cs_handle (s, &pd->cpd)) {
+	s->data = R_NEW0 (CapstonePluginData);
+	if (!r2cs_handle (s, s->data)) {
 		R_FREE (s->data);
 		return false;
 	}
@@ -214,10 +239,13 @@ static bool init(RArchSession *s) {
 
 static bool fini(RArchSession *s) {
 	R_RETURN_VAL_IF_FAIL (s, false);
-	PluginData *pd = s->data;
-	r2cs_fini (pd? &pd->cpd: NULL);
+	r2cs_fini (s->data);
 	R_FREE (s->data);
 	return true;
+}
+
+static int info(RArchSession *as, ut32 q) {
+	return q == R_ARCH_INFO_MAXOP_SIZE? 3: -1;
 }
 
 const RArchPlugin r_arch_plugin_6502_cs = {
@@ -230,6 +258,7 @@ const RArchPlugin r_arch_plugin_6502_cs = {
 	.arch = "6502",
 	.bits = R_SYS_BITS_PACK1 (8),
 	.decode = decode,
+	.info = info,
 	.regs = regs,
 	.mnemonics = mnemonics,
 	.init = init,

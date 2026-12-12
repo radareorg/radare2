@@ -211,7 +211,7 @@ R_API char *r_config_list(RConfig *cfg, const char *str, int rad) {
 				if (r_str_startswith (node->name, "bin.laddr")) {
 					continue;
 				}
-				if (r_str_startswith (node->name, "dir.")) {
+				if (r_str_startswith (node->name, "dir.") || r_str_startswith (node->name, "cfg.sandbox")) {
 					continue;
 				}
 				if (!strcmp (node->name, "scr.theme")) {
@@ -323,20 +323,21 @@ R_API RConfigNode* r_config_node_get(RConfig *cfg, const char *name) {
 	return ht_pp_find (cfg->ht, name, NULL);
 }
 
+static const char *config_node_value(RConfig *cfg, RConfigNode *node) {
+	if (node->getter) {
+		node->getter (cfg->user, node);
+	}
+	return r_config_node_is_bool (node)? r_str_bool (r_str_is_true (node->value)): node->value;
+}
+
 R_API const char* r_config_get(RConfig *cfg, const char *name) {
 	R_RETURN_VAL_IF_FAIL (cfg && name, NULL);
 	RConfigNode *node = r_config_node_get (cfg, name);
-	if (node) {
-		if (node->getter) {
-			node->getter (cfg->user, node);
-		}
-		if (r_config_node_is_bool (node)) {
-			return r_str_bool (r_str_is_true (node->value));
-		}
-		return node->value;
+	if (!node) {
+		R_LOG_WARN ("Variable '%s' not found", name);
+		return NULL;
 	}
-	R_LOG_WARN ("Variable '%s' not found", name);
-	return NULL;
+	return config_node_value (cfg, node);
 }
 
 R_API bool r_config_toggle(RConfig *cfg, const char *name) {
@@ -352,8 +353,7 @@ R_API bool r_config_toggle(RConfig *cfg, const char *name) {
 		R_LOG_ERROR ("Key is readonly '%s'", name);
 		return false;
 	}
-	(void)r_config_set_b (cfg, name, !node->i_value);
-	return true;
+	return r_config_set_b (cfg, name, !node->i_value) != NULL;
 }
 
 R_API bool r_config_get_b(RConfig *cfg, const char *name) {
@@ -431,10 +431,15 @@ static inline bool is_true_or_false(const char *s) {
 	return s && (!r_str_casecmp (s, "true") || !r_str_casecmp (s, "false"));
 }
 
+static inline bool config_write_blocked(const RConfigNode *node) {
+	return (node->flags & CN_SENSITIVE) && r_sandbox_enable (false);
+}
+
 /* TODO: reduce number of strdups here */
-R_API RConfigNode* r_config_set(RConfig *cfg, const char *name, const char *value) {
-	R_RETURN_VAL_IF_FAIL (cfg && cfg->ht, NULL);
-	R_RETURN_VAL_IF_FAIL (!IS_NULLSTR (name), NULL);
+static RConfigNode *config_set(RConfig *cfg, const char *name, const char *value, bool *success) {
+	if (success) {
+		*success = false;
+	}
 	if (value && strpbrk (value, "\r\n")) {
 		R_LOG_ERROR ("Config values cannot contain newlines");
 		return NULL;
@@ -443,9 +448,19 @@ R_API RConfigNode* r_config_set(RConfig *cfg, const char *name, const char *valu
 	ut64 oi;
 	RConfigNode *node = r_config_node_get (cfg, name);
 	if (node) {
-		if (r_config_node_is_ro (node)) {
-			R_LOG_ERROR ("Key '%s' is readonly", name);
-			return node;
+		if (R_UNLIKELY (node->flags & (CN_RO | CN_SENSITIVE))) {
+			if (config_write_blocked (node)) {
+				if (success && !r_config_node_is_ro (node) && value && r_str_eq (node->value, value)) {
+					*success = true;
+					return node;
+				}
+				R_LOG_ERROR ("Key '%s' is protected", name);
+				return NULL;
+			}
+			if (r_config_node_is_ro (node)) {
+				R_LOG_ERROR ("Key '%s' is readonly", name);
+				return node;
+			}
 		}
 		oi = node->i_value;
 		if (node->value) {
@@ -466,6 +481,9 @@ R_API RConfigNode* r_config_set(RConfig *cfg, const char *name, const char *valu
 			if (value) {
 				if (node->value == value) {
 					free (ov);
+					if (success) {
+						*success = true;
+					}
 					return node;
 				}
 				free (node->value);
@@ -516,7 +534,15 @@ R_API RConfigNode* r_config_set(RConfig *cfg, const char *name, const char *valu
 		}
 	}
 	free (ov);
+	if (success) {
+		*success = node != NULL;
+	}
 	return node;
+}
+
+R_API RConfigNode* r_config_set(RConfig *cfg, const char *name, const char *value) {
+	R_RETURN_VAL_IF_FAIL (cfg && cfg->ht && !IS_NULLSTR (name), NULL);
+	return config_set (cfg, name, value, NULL);
 }
 
 /* r_config_desc takes a RConfig and a name,
@@ -539,6 +565,10 @@ R_API RConfigNode* r_config_node_desc(RConfigNode *node, const char *desc) {
 R_API bool r_config_rm(RConfig *cfg, const char *name) {
 	RConfigNode *node = r_config_node_get (cfg, name);
 	if (node) {
+		if (config_write_blocked (node)) {
+			R_LOG_ERROR ("Key '%s' is protected", name);
+			return false;
+		}
 		R_DIRTY_SET (cfg);
 		ht_pp_delete (cfg->ht, node->name);
 		r_list_delete_data (cfg->nodes, node);
@@ -588,12 +618,19 @@ R_API RConfigNode* r_config_set_i(RConfig *cfg, const char *name, const ut64 i) 
 	char buf[128], *ov = NULL;
 	R_RETURN_VAL_IF_FAIL (cfg && name, NULL);
 	RConfigNode *node = r_config_node_get (cfg, name);
-	R_DIRTY_SET (cfg);
+	const ut64 oi = node? node->i_value: 0;
 	if (node) {
-		if (r_config_node_is_ro (node)) {
-			node = NULL;
-			goto beach;
+		if (R_UNLIKELY (node->flags & (CN_RO | CN_SENSITIVE))) {
+			if (config_write_blocked (node)) {
+				R_LOG_ERROR ("Key '%s' is protected", name);
+				return NULL;
+			}
+			if (r_config_node_is_ro (node)) {
+				R_DIRTY_SET (cfg);
+				return NULL;
+			}
 		}
+		R_DIRTY_SET (cfg);
 		ov = node->value;
 		r_config_node_value_format_i (buf, sizeof (buf), i, node);
 		node->value = strdup (buf);
@@ -603,6 +640,7 @@ R_API RConfigNode* r_config_set_i(RConfig *cfg, const char *name, const ut64 i) 
 		}
 		node->i_value = i;
 	} else {
+		R_DIRTY_SET (cfg);
 		if (!cfg->lock) {
 			r_config_node_value_format_i (buf, sizeof (buf), i, NULL);
 			node = r_config_node_new (name, buf);
@@ -623,7 +661,6 @@ R_API RConfigNode* r_config_set_i(RConfig *cfg, const char *name, const ut64 i) 
 	}
 
 	if (node && node->setter) {
-		ut64 oi = node->i_value;
 		int ret = node->setter (cfg->user, node);
 		if (!ret) {
 			node->i_value = oi;
@@ -637,7 +674,8 @@ beach:
 	return node;
 }
 
-static bool eval_config_string(RConfig *cfg, char *name, RStrBuf *sb) {
+// Return false for unresolved keys so -e can retry them after loading plugins.
+static bool eval_config_string(RConfig *cfg, char *name, RStrBuf *sb, bool *error) {
 	if (!*name) {
 		return true;
 	}
@@ -648,7 +686,18 @@ static bool eval_config_string(RConfig *cfg, char *name, RStrBuf *sb) {
 		r_str_trim (eq);
 		if (*name) {
 			RConfigNode *node = r_config_node_get (cfg, name);
-			if (node && (
+			if (!node && cfg->lock) {
+				goto invalid;
+			}
+			if (node && *eq == '?' && !eq[1] && node->options && config_write_blocked (node)) {
+				RListIter *iter;
+				const char *option;
+				r_list_foreach (node->options, iter, option) {
+					r_strbuf_appendf (sb, "%s\n", option);
+				}
+				return true;
+			}
+			if (node && *eq == '?' && (
 				r_config_node_is_bool (node) ||
 				(!r_config_node_is_str (node) && r_config_node_is_int (node) &&
 				(!node->setter || !node->options || r_list_empty (node->options))))) {
@@ -664,55 +713,81 @@ static bool eval_config_string(RConfig *cfg, char *name, RStrBuf *sb) {
 					return true;
 				}
 			}
-			if (!r_config_set (cfg, name, eq)) {
-				return false;
+			bool success;
+			config_set (cfg, name, eq, &success);
+			if (!success && error) {
+				*error = true;
 			}
 		}
 	} else {
 		if (r_str_endswith (name, ".") && !r_str_endswith (name, "..")) {
 			char *res = r_config_list (cfg, name, 0);
 			if (R_STR_ISEMPTY (res)) {
-				R_LOG_ERROR ("Invalid config key %s", name);
 				free (res);
-				return false;
+				goto invalid;
 			}
 			r_strbuf_appendf (sb, "%s\n", res);
 			free (res);
 		} else {
-			const char *v = r_config_get (cfg, name);
+			RConfigNode *node = r_config_node_get (cfg, name);
+			const char *v = node? config_node_value (cfg, node): NULL;
 			if (v) {
 				r_strbuf_appendf (sb, "%s\n", v);
 			} else {
-				R_LOG_ERROR ("Invalid config key %s", name);
-				return false;
+				goto invalid;
 			}
 		}
 	}
 	return true;
+invalid:
+	if (!error) {
+		R_LOG_ERROR ("Invalid config key %s", name);
+	}
+	return false;
 }
 
-R_API char *r_config_eval(RConfig *cfg, const char *str, bool many, bool *error) {
-	R_RETURN_VAL_IF_FAIL (cfg && str, false);
-	RStrBuf *sb = r_strbuf_new ("");
-
-	char *s = r_str_trim_dup (str);
-	bool err = false;
-	if (many) {
-		// XXX i think that shouldnt exist
-		RList *list = r_str_split_list (s, ":", 0);
-		RListIter *iter;
-		char *name;
-		r_list_foreach (list, iter, name) {
-			err |= eval_config_string (cfg, name, sb);
+R_API char *r_config_eval(RConfig *cfg, const char *str, char separator, bool *error) {
+	R_RETURN_VAL_IF_FAIL (cfg && str, NULL);
+	if (error) {
+		*error = false;
+	}
+	RStrBuf sb = {0};
+	char *s = strdup (str);
+	if (!s) {
+		goto fail;
+	}
+	char *name = s;
+	do {
+		char *next = separator? strchr (name, separator): NULL;
+		if (next) {
+			*next = 0;
+			next++;
 		}
-	} else {
-		err |= eval_config_string (cfg, s, sb);
+		r_str_trim (name);
+		if (!eval_config_string (cfg, name, &sb, error)) {
+			if (!separator) {
+				goto fail;
+			}
+			if (error) {
+				*error = true;
+			}
+		}
+		name = next;
+	} while (name);
+	if (r_strbuf_is_empty (&sb)) {
+		r_strbuf_fini (&sb);
+		*s = 0;
+		return s;
 	}
 	free (s);
+	return r_strbuf_drain_nofree (&sb);
+fail:
+	free (s);
+	r_strbuf_fini (&sb);
 	if (error) {
-		*error = err;
+		*error = true;
 	}
-	return r_strbuf_drain (sb);
+	return NULL;
 }
 
 static int cmp(RConfigNode *a, RConfigNode *b) {

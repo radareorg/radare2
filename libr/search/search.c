@@ -34,6 +34,7 @@ R_API RSearch *r_search_new(int mode) {
 	s->longest = -1;
 	s->string_max = 1024;
 	s->string_min = 3;
+	s->string_noise = 100;
 	s->hits = r_list_newf (free);
 	s->maxhits = 0;
 	s->kws = r_list_newf (free);

@@ -2258,6 +2258,7 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 		}
 		r_print_printf (p, "digraph g { graph [ rank=same; rankdir=LR; ];\n");
 		r_print_printf (p, "root [ rank=1; shape=record\nlabel=\"%s", fmtname);
+		free (fmtname);
 	}
 
 	/* go format */
@@ -2857,6 +2858,12 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 							pf->slide += STRUCTFLAG;
 						}
 						if (!fmtname) {
+							if (MUSTSEEJSON) {
+								pj_end (pf->pj); // close the "value" array opened above
+							}
+							if (ident_inc && pf->ident >= 4) {
+								pf->ident -= 4;
+							}
 							break;
 						}
 						format = strchr (fmtname, ' ');

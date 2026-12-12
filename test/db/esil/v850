@@ -718,3 +718,66 @@ EXPECT=<<EOF
 0x00000035
 EOF
 RUN
+
+NAME=V850 SUB sets ov when the signed result overflows
+FILE=malloc://0x1000
+CMDS=<<EOF
+e asm.arch=v850
+e asm.cpu=e1
+wx a111
+aei
+aer r1=0x80000000
+aer r2=1
+aes
+ar ov
+ar cy
+ar s
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000001
+0x00000001
+EOF
+RUN
+
+NAME=V850 SUB clears ov without signed overflow
+FILE=malloc://0x1000
+CMDS=<<EOF
+e asm.arch=v850
+e asm.cpu=e1
+wx a111
+aei
+aer r1=1
+aer r2=2
+aes
+ar ov
+ar cy
+ar s
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000000
+0x00000000
+EOF
+RUN
+
+NAME=V850 CMP sets ov when the signed result overflows
+FILE=malloc://0x1000
+CMDS=<<EOF
+e asm.arch=v850
+e asm.cpu=e1
+wx e111
+aei
+aer r1=0x80000000
+aer r2=1
+aes
+ar ov
+ar cy
+ar s
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000001
+0x00000001
+EOF
+RUN

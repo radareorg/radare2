@@ -1,0 +1,48 @@
+NAME=rv32ima store to last word of guest ram
+FILE=malloc://0x20000
+ARGS=-a riscv -b 32 -D rv32ima
+CMDS=<<EOF
+wx 1383120023ae62fe @ 0x100 # addi t1, t0, 1; sw t1, -4(t0)
+dr t0=0x10000
+dr PC=0x100
+ds 2
+dr PC
+dr t1
+EOF
+EXPECT=<<EOF
+0x00000000 -> 0x00010000
+0x00000000 -> 0x00000100
+0x00000108
+0x00010001
+EOF
+RUN
+
+NAME=rv32ima store beyond guest ram traps
+FILE=malloc://0x20000
+ARGS=-a riscv -b 32 -D rv32ima
+CMDS=<<EOF
+wx b7020100374341411303131423ac6202 @ 0x100 # lui t0, 0x10; lui t1, 0x41414; addi t1, t1, 0x141; sw t1, 0x38(t0)
+dr PC=0x100
+ds 4
+dr PC
+EOF
+EXPECT=<<EOF
+0x00000000 -> 0x00000100
+0x00000000
+EOF
+RUN
+
+NAME=rv32ima load beyond guest ram traps
+FILE=malloc://0x20000
+ARGS=-a riscv -b 32 -D rv32ima
+CMDS=<<EOF
+wx b702010003a30200 @ 0x100 # lui t0, 0x10; lw t1, 0(t0)
+dr PC=0x100
+ds 2
+dr PC
+EOF
+EXPECT=<<EOF
+0x00000000 -> 0x00000100
+0x00000000
+EOF
+RUN

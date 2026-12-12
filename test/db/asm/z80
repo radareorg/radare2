@@ -1137,15 +1137,15 @@ ad "xor iyl" fdad
 d "xor l" ad
 d "bit 0, [ix+0x01]" ddcb0146
 d "bit 3, [ix+0x7f]" ddcb7f5e
-d "bit 7, [iy+0xff]" fdcbff7e
+ad "bit 7, [iy-0x01]" fdcbff7e
 d "res 2, [ix+0x10]" ddcb1096
 d "res 6, [iy+0x20]" fdcb20b6
 d "set 1, [ix+0x3f]" ddcb3fce
-d "set 6, [iy+0x81]" fdcb81f6
+ad "set 6, [iy-0x7f]" fdcb81f6
 d "rl [ix+0x05]" ddcb0516
 d "rlc [iy+0x0a]" fdcb0a06
-d "rr [ix+0xf0]" ddcbf01e
-d "rrc [iy+0xff]" fdcbff0e
+ad "rr [ix-0x10]" ddcbf01e
+ad "rrc [iy-0x01]" fdcbff0e
 d "sla [ix+0x15]" ddcb1526
 d "sll [iy+0x2a]" fdcb2a36
 d "sra [ix+0x40]" ddcb402e
@@ -1166,7 +1166,9 @@ ad "ld [0xc0f0], hl" 22f0c0
 ad "out [0xbf], a" d3bf
 ad "in a, [0x04]" db04
 ad "ld [ix+0x02], 0x01" dd360201
+ad "ld [iy-0x01], 0xff" fd36ffff
 ad "ld b, [ix+0x03]" dd4603
+ad "ld a, [ix-0x80]" dd7e80
 a "ld a, [iy-1]" fd7eff
 ad "dec [ix+0x02]" dd3502
 ad "add a, 0x7f" c67f
@@ -1182,3 +1184,18 @@ a "db 'ab',0,'c'" 61620063
 a "dw 1,0x1234" 01003412
 a "ds 3,0xff" ffffff
 a "jp ( hl )" e9
+a "rlc [ix+$10]" ddcb1006
+a "bit 0, [ix+$10]" ddcb1046
+a "set 1, [iy+$08]" fdcb08ce
+a "res 2, [ix+$20]" ddcb2096
+a "rl [iy-$20]" fdcbe016
+a "rlc [ix]" ddcb0006
+a "bit 0, [iy]" fdcb0046
+a "rlc [ix+0b1010]" ddcb0a06
+a "rl [iy-0b1010]" fdcbf616
+a "nop junk" -
+a "add a,b,c" -
+a "ld a,b,c" -
+a "ld a,(0x1234),b" -
+a "ret z,x" -
+a "push bc,de" -

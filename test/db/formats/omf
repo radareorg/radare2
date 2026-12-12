@@ -75,12 +75,20 @@ RUN
 
 NAME=multiple symbols omf
 FILE=bins/omf/multi_pubdef
-CMDS=is
+CMDS=<<EOF
+is
+obr 0x2000
+is~?_start
+obr 0x3000
+is~?_start
+EOF
 EXPECT=<<EOF
 nth paddr      vaddr      bind type size lib name          demangled
 --------------------------------------------------------------------
 1   0x00000084 0x00001000 NONE NONE 0        _start
 2   0x00000097 0x00001013 NONE NONE 0        second_symbol
+1
+1
 EOF
 RUN
 
@@ -92,6 +100,29 @@ nth paddr      vaddr      bind type size lib name   demangled
 -------------------------------------------------------------
 1   0x00000073 0x00001000 NONE NONE 0        _start
 EOF
+RUN
+
+NAME=OMF detects a header with padding after the name
+FILE=hex://8004000161001a8a02000074
+CMDS=iI~class
+EXPECT=<<EOF
+class    OMF
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=OMF rejects a header name overlapping the checksum
+FILE=hex://80030002611a8a02000074
+CMDS=iI~class
+EXPECT=
+EXPECT_ERR=
+RUN
+
+NAME=OMF rejects a header missing its checksum
+FILE=hex://8003000161
+CMDS=iI~class
+EXPECT=
+EXPECT_ERR=
 RUN
 
 NAME=invalide index segment omf

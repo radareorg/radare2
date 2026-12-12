@@ -26,15 +26,6 @@
 #include "../../include/disas-asm.h"
 #include "vax.h"
 
-#if _MSC_VER || _WIN32
-#define OPCODES_SIGJMP_BUF void*
-static inline int OPCODES_SIGSETJMP(void *x) { return 0; }
-static inline void OPCODES_SIGLONGJMP(void *buf, int val) { /* nothing */ }
-#else
-#define OPCODES_SIGSETJMP(buf) sigsetjmp((buf), 0)
-#define OPCODES_SIGJMP_BUF sigjmp_buf
-#define OPCODES_SIGLONGJMP(buf,val) siglongjmp((buf), (val))
-#endif
 #define BSF_SYNTHETIC           (1 << 21)
 
 static const char *reg_names[] = {
@@ -76,16 +67,13 @@ static const char *entry_mask_bit[] = {
   (p += 4, FETCH_DATA (info, p), \
    (COERCE32 (((((((unsigned) p[-1] << 8) + p[-2]) << 8) + p[-3]) << 8) + p[-4])))
 
-/* Maximum length of an instruction.  */
-#define MAXLEN 25
-
 struct private
 {
   /* Points to first byte not fetched.  */
   bfd_byte * max_fetched;
-  bfd_byte   the_buffer[MAXLEN];
+  bfd_byte   the_buffer[VAX_MAX_INSN_SIZE];
   bfd_vma    insn_start;
-  OPCODES_SIGJMP_BUF    bailout;
+  jmp_buf bailout;
 };
 
 /* Make sure that bytes from INFO->PRIVATE_DATA->BUFFER (inclusive)
@@ -109,7 +97,7 @@ fetch_data (struct disassemble_info *info, bfd_byte *addr)
   if (status != 0)
     {
       (*info->memory_error_func) (status, start, info);
-      OPCODES_SIGLONGJMP (priv->bailout, 1);
+      longjmp (priv->bailout, 1);
     }
   else
     priv->max_fetched = addr;
@@ -378,10 +366,11 @@ print_insn_arg (const char *d,
     {
       unsigned char *p = p0;
 
-      if (arg_len == 1)
-	(*info->print_address_func) (addr + 1 + NEXTBYTE (p), info);
-      else
-	(*info->print_address_func) (addr + 2 + NEXTWORD (p), info);
+      int displacement = arg_len == 1 ? NEXTBYTE (p) : NEXTWORD (p);
+      info->insn_info_valid = 1;
+      info->insn_type = dis_condbranch;
+      info->target = addr + arg_len + displacement;
+      (*info->print_address_func) (info->target, info);
 
       return p - p0;
     }
@@ -415,7 +404,7 @@ print_insn_vax (bfd_vma memaddr, disassemble_info *info)
       parsed_disassembler_options = TRUE;
     }
 
-  if (OPCODES_SIGSETJMP (priv.bailout) != 0)
+  if (setjmp (priv.bailout) != 0)
     /* Error return.  */
     return -1;
 
@@ -497,6 +486,8 @@ print_insn_vax (bfd_vma memaddr, disassemble_info *info)
 
   while (*argp)
     {
+      if (info->application_data)
+        *(int *) info->application_data = arg - buffer;
       arg += print_insn_arg (argp, arg, memaddr + arg - buffer, info);
       argp += 2;
       if (*argp)

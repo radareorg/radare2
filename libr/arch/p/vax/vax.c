@@ -1,4 +1,4 @@
-/* radare - GPL - Copyright 2015-2023 - pancake, condret */
+/* radare - GPL - Copyright 2015-2026 - pancake, condret, hakarrr */
 
 #include <r_arch.h>
 #include "../../include/disas-asm.h"
@@ -9,17 +9,11 @@
 // http://hotkosc.ru:8080/method-vax.doc
 
 static int vax_buffer_read_memory(bfd_vma memaddr, bfd_byte *myaddr, ut32 length, struct disassemble_info *info) {
-	const size_t bytes_size = 8;
-	int delta = (memaddr - info->buffer_vma);
-	if (delta < 0) {
-		return -1; // disable backward reads
-	}
-	if (delta >= bytes_size) {
+	const bfd_vma offset = memaddr - info->buffer_vma;
+	if (offset > info->buffer_length || length > info->buffer_length - offset) {
 		return -1;
 	}
-	const int left = bytes_size - delta;
-	ut8 *bytes = info->buffer;
-	memcpy (myaddr, bytes + delta, R_MIN (length, left));
+	memcpy (myaddr, info->buffer + offset, length);
 	return 0;
 }
 
@@ -34,45 +28,59 @@ static void memory_error_func(int status, bfd_vma memaddr, struct disassemble_in
 DECLARE_GENERIC_PRINT_ADDRESS_FUNC_NOGLOBALS()
 DECLARE_GENERIC_FPRINTF_FUNC_NOGLOBALS()
 
+static ut64 address_target(const ut8 *operand, int size, ut64 next) {
+	switch (*operand) {
+	case 0x9f:
+		return size == 5? r_read_le32 (operand + 1): UT64_MAX;
+	case 0xaf:
+		return size == 2? next + (st8)operand[1]: UT64_MAX;
+	case 0xcf:
+		return size == 3? next + (st16)r_read_le16 (operand + 1): UT64_MAX;
+	case 0xef:
+		return size == 5? next + (st32)r_read_le32 (operand + 1): UT64_MAX;
+	}
+	return UT64_MAX;
+}
+
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
-	ut8 bytes[8] = {0};
-	struct disassemble_info disasm_obj;
-	RStrBuf *sb = r_strbuf_new (NULL);
 	const int len = op->size;
 	const ut8 *buf = op->bytes;
 	const ut64 addr = op->addr;
-
-	if (len < 1) {
+	if (!buf || len < 1) {
+		return false;
+	}
+	RStrBuf *sb = (mask & R_ARCH_OP_MASK_DISASM)? r_strbuf_new (NULL): NULL;
+	int last_operand = 0;
+	struct disassemble_info disasm_obj = {
+		.application_data = &last_operand,
+		.buffer = (ut8 *)buf,
+		.buffer_length = R_MIN (len, VAX_MAX_INSN_SIZE),
+		.buffer_vma = addr,
+		.read_memory_func = vax_buffer_read_memory,
+		.symbol_at_address_func = symbol_at_address,
+		.memory_error_func = memory_error_func,
+		.print_address_func = generic_print_address_func,
+		.endian = BFD_ENDIAN_LITTLE,
+		.fprintf_func = generic_fprintf_func,
+		.stream = sb,
+	};
+	op->size = print_insn_vax ((bfd_vma)addr, &disasm_obj);
+	if (sb) {
+		op->mnemonic = r_strbuf_drain (sb);
+	}
+	if (op->size < 1 || op->size > len) {
 		return false;
 	}
 
-	memcpy (bytes, buf, R_MIN (len, sizeof (bytes)));
-
-	/* prepare disassembler */
-	memset (&disasm_obj, '\0', sizeof (struct disassemble_info));
-	disasm_obj.buffer = (ut8*)bytes;
-	disasm_obj.buffer_vma = addr;
-	disasm_obj.read_memory_func = &vax_buffer_read_memory;
-	disasm_obj.symbol_at_address_func = &symbol_at_address;
-	disasm_obj.memory_error_func = &memory_error_func;
-	disasm_obj.print_address_func = &generic_print_address_func;
-	disasm_obj.endian = BFD_ENDIAN_LITTLE;
-	disasm_obj.fprintf_func = &generic_fprintf_func;
-	disasm_obj.stream = sb;
-	op->size = print_insn_vax ((bfd_vma)addr, &disasm_obj);
-
-	op->addr = addr;
-	op->type = R_ANAL_OP_TYPE_UNK;
-	if (mask & R_ARCH_OP_MASK_DISASM) {
-		op->mnemonic = r_strbuf_drain (sb);
-	} else {
-		r_strbuf_free (sb);
-	}
-	if (op->size == -1) {
-		return op->size;
+	const ut64 next = addr + op->size;
+	const bool relative = disasm_obj.insn_type == dis_condbranch;
+	op->type = relative? R_ANAL_OP_TYPE_CJMP: R_ANAL_OP_TYPE_UNK;
+	if (relative) {
+		op->jump = disasm_obj.target;
 	}
 	switch (buf[0]) {
-	case 0x04:
+	case 0x04: // ret
+	case 0x05: // rsb
 		op->type = R_ANAL_OP_TYPE_RET;
 		break;
 	case 0x2e:
@@ -97,19 +105,31 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0xac:
 		op->type = R_ANAL_OP_TYPE_XOR;
 		break;
-	case 0x11:
-	case 0x12:
-	case 0x13:
-	case 0x14:
-	case 0x15:
-	case 0x16:
-	case 0x17:
-	case 0x18:
-	case 0x19:
-	case 0x1e:
-		op->type = R_ANAL_OP_TYPE_CJMP;
-		op->jump = op->addr + op->size + ((len > 1) ? ((st8)buf[1]) : 0);
-		op->fail = op->addr + op->size;
+	case 0x10: // bsbb
+	case 0x30: // bsbw
+		op->type = R_ANAL_OP_TYPE_CALL;
+		break;
+	case 0x11: // brb
+	case 0x31: // brw
+		op->type = R_ANAL_OP_TYPE_JMP;
+		break;
+	case 0x16: // jsb
+	case 0x17: // jmp
+	case 0xfa: // callg
+	case 0xfb: // calls
+		if (last_operand > 0 && last_operand < op->size) {
+			op->jump = address_target (buf + last_operand, op->size - last_operand, next);
+		}
+		if (buf[0] == 0x17) {
+			op->type = op->jump == UT64_MAX? R_ANAL_OP_TYPE_UJMP: R_ANAL_OP_TYPE_JMP;
+		} else if (op->jump == UT64_MAX) {
+			op->type = R_ANAL_OP_TYPE_UCALL;
+		} else {
+			op->type = R_ANAL_OP_TYPE_CALL;
+			if (buf[0] >= 0xfa) {
+				op->jump += 2; // The procedure entry mask precedes the first instruction.
+			}
+		}
 		break;
 	case 0xd0: // mcoml
 		op->type = R_ANAL_OP_TYPE_MOV;
@@ -122,20 +142,6 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	case 0xca: // bicl
 		op->type = R_ANAL_OP_TYPE_SUB;
-		break;
-	case 0x31: // brw: signed 16-bit little-endian word displacement at buf[1]
-		op->type = R_ANAL_OP_TYPE_CJMP;
-		if (len > 2) {
-			op->jump = op->addr + op->size + (st16)(buf[1] | (buf[2] << 8));
-			op->fail = op->addr + op->size;
-		}
-		break;
-	case 0xe9: // blbc: signed byte displacement in the last instruction byte
-		op->type = R_ANAL_OP_TYPE_CJMP;
-		if (op->size > 1 && op->size <= len) {
-			op->jump = op->addr + op->size + (st8)buf[op->size - 1];
-			op->fail = op->addr + op->size;
-		}
 		break;
 	case 0xc6:
 	case 0xc7:
@@ -181,26 +187,11 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0x62:
 		op->type = R_ANAL_OP_TYPE_SUB;
 		break;
-	case 0xfb: // calls
-		op->type = R_ANAL_OP_TYPE_CALL;
-		if (len > 6 && op->size <= len) {
-			const int oa = 3;
-			ut32 delta = buf[oa];
-			delta |= (ut32)(buf[oa + 1]) << 8;
-			delta |= (ut32)(buf[oa + 2]) << 16;
-			delta |= (ut32)(buf[oa + 3]) << 24;
-			delta += op->size;
-			op->jump = op->addr + delta;
-		}
-		op->fail = op->addr + op->size;
-		break;
-	case 0xff:
-		break;
 	}
-	if (op->size > len) {
-		return -1;
+	if (op->type == R_ANAL_OP_TYPE_CJMP && op->jump != UT64_MAX) {
+		op->fail = next;
 	}
-	return op->size;
+	return true;
 }
 
 // TODO: add the V vector instructions
@@ -254,7 +245,7 @@ static int archinfo(RArchSession *as, ut32 q) {
 		return 1;
 	}
 	if (q == R_ARCH_INFO_MAXOP_SIZE) {
-		return 56;
+		return VAX_MAX_INSN_SIZE;
 	}
 	if (q == R_ARCH_INFO_MINOP_SIZE) {
 		return 1;

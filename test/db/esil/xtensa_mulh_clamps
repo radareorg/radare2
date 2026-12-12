@@ -1,0 +1,45 @@
+NAME=xtensa muluh, mulsh and clamps
+FILE=malloc://0x100
+ARGS=-a xtensa -b 32
+CMDS=<<EOF
+wx 4023a24023b24033b2002333002333f03333f03333
+aei
+aeim
+ar pc=0
+ar a3=0xffffffff
+ar a4=0xffffffff
+aes
+ar a2
+ar a3=0x80000000
+ar a4=2
+aes
+ar a2
+ar a3=0x80000000
+ar a4=0x80000000
+aes
+ar a3
+ar a3=0x1000
+aear 1 @ 9
+aes
+ar a2
+ar a3=0xfffff000
+aes
+ar a2
+ar a3=0x00400000
+aes
+ar a3
+ar a3=0xffc00001
+aes
+ar a3
+EOF
+EXPECT=<<EOF
+0xfffffffe
+0xffffffff
+0x40000000
+a3
+0x0000007f
+0xffffff80
+0x003fffff
+0xffc00001
+EOF
+RUN

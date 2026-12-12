@@ -127,9 +127,9 @@ mcore_ops_t mcore_instructions[MCORE_INSTRS] = {
 	// 0b000000001011rrrr, incf
 	{ "incf"    , MCORE_CPU_DFLT, 0xbf, R_ANAL_OP_TYPE_NULL , 1, {{ 0xf, 0, TYPE_REG },{0},{0},{0},{0}} },
 	// 0b000000001100rrrr, jmp
-	{ "jmp"     , MCORE_CPU_DFLT, 0xcf, R_ANAL_OP_TYPE_CALL , 1, {{ 0xf, 0, TYPE_REG },{0},{0},{0},{0}} },
+	{ "jmp"     , MCORE_CPU_DFLT, 0xcf, R_ANAL_OP_TYPE_RJMP , 1, {{ 0xf, 0, TYPE_REG },{0},{0},{0},{0}} },
 	// 0b000000001101rrrr, jsr
-	{ "jsr"     , MCORE_CPU_DFLT, 0xdf, R_ANAL_OP_TYPE_RET  , 1, {{ 0xf, 0, TYPE_REG },{0},{0},{0},{0}} },
+	{ "jsr"     , MCORE_CPU_DFLT, 0xdf, R_ANAL_OP_TYPE_RCALL, 1, {{ 0xf, 0, TYPE_REG },{0},{0},{0},{0}} },
 	// 0b000000001110rrrr, ff1
 	{ "ff1"     , MCORE_CPU_DFLT, 0xef, R_ANAL_OP_TYPE_NULL , 1, {{ 0xf, 0, TYPE_REG },{0},{0},{0},{0}} },
 	// 0b000000001111rrrr, brev
@@ -328,11 +328,11 @@ mcore_ops_t mcore_instructions[MCORE_INSTRS] = {
 	// 0b01101111sssssrrr, cpwcr cp
 	{ "cpwcr"   , MCORE_CPU_DFLT, 0x6fff, R_ANAL_OP_TYPE_NULL , 2, {{ 0x7, 0, TYPE_REG },{ 0xf8, 4, TYPE_IMM },{0},{0},{0}} },
 	// 0b01110000dddddddd, jmpi
-	{ "jmpi"    , MCORE_CPU_DFLT, 0x70ff, R_ANAL_OP_TYPE_JMP  , 2, {{ 0xff, 0, TYPE_JMP },{0},{0},{0},{0}} },
+	{ "jmpi"    , MCORE_CPU_DFLT, 0x70ff, R_ANAL_OP_TYPE_IJMP , 1, {{ 0xff, 0, TYPE_LITERAL },{0},{0},{0},{0}} },
 	// 0b0111zzzzdddddddd, lrw
-	{ "lrw"     , MCORE_CPU_DFLT, 0x7fff, R_ANAL_OP_TYPE_LOAD , 2, {{ 0xff, 0, TYPE_MEM },{ 0xf00, 8, TYPE_REG },{0},{0},{0}} },
+	{ "lrw"     , MCORE_CPU_DFLT, 0x7fff, R_ANAL_OP_TYPE_LOAD , 2, {{ 0xf00, 8, TYPE_REG },{ 0xff, 0, TYPE_LITERAL },{0},{0},{0}} },
 	// 0b01111111dddddddd, jsri
-	{ "jsri"    , MCORE_CPU_DFLT, 0x7fff, R_ANAL_OP_TYPE_CALL , 1, {{ 0xff, 0, TYPE_JMPI},{0},{0},{0},{0}} },
+	{ "jsri"    , MCORE_CPU_DFLT, 0x7fff, R_ANAL_OP_TYPE_ICALL, 1, {{ 0xff, 0, TYPE_LITERAL },{0},{0},{0},{0}} },
 	// 0b1000zzzziiiirrrr, ld.w
 	{ "ld.w"    , MCORE_CPU_DFLT, 0x8fff, R_ANAL_OP_TYPE_LOAD , 4, {{ 0xf, 0, TYPE_NONE},{ 0xf0, 4, TYPE_NONE},{ 0xf00, 8, TYPE_NONE},{ 0x6000, 13, TYPE_NONE},{0}} },
 	// 0b1001zzzziiiirrrr, st.w
@@ -350,7 +350,7 @@ mcore_ops_t mcore_instructions[MCORE_INSTRS] = {
 	// 0b11101ddddddddddd, bf
 	{ "bf"      , MCORE_CPU_DFLT, 0xefff, R_ANAL_OP_TYPE_CJMP , 1, {{ 0x7ff, 0, TYPE_JMP},{0},{0},{0},{0}} },
 	// 0b11110ddddddddddd, br
-	{ "br"      , MCORE_CPU_DFLT, 0xf7ff, R_ANAL_OP_TYPE_CJMP , 1, {{ 0x7ff, 0, TYPE_JMP},{0},{0},{0},{0}} },
+	{ "br"      , MCORE_CPU_DFLT, 0xf7ff, R_ANAL_OP_TYPE_JMP  , 1, {{ 0x7ff, 0, TYPE_JMP},{0},{0},{0},{0}} },
 	// 0b11111ddddddddddd, bsr
 	{ "bsr"     , MCORE_CPU_DFLT, 0xffff, R_ANAL_OP_TYPE_CALL , 1, {{ 0x7ff, 0, TYPE_JMP},{0},{0},{0},{0}} },
 };
@@ -437,18 +437,12 @@ void print_loop(char* str, int size, ut64 addr, mcore_t* instr) {
 			add += snprintf (str + add, bufsize - add, " r%u,", instr->args[i].value);
 		} else if (instr->args[i].type == TYPE_IMM) {
 			add += snprintf (str + add, bufsize - add, " 0x%x,", instr->args[i].value);
-		} else if (instr->args[i].type == TYPE_MEM) {
-			if (i + 1 < instr->n_args) {
-				add += snprintf (str + add, bufsize - add, " 0x%x(r%d),",
-					instr->args[i + 1].value, instr->args[i].value);
-				i++;
-			}
-		} else if (instr->args[i].type == TYPE_JMPI) {
-			ut64 jump = addr + ((instr->args[i].value << 2) & 0xfffffffc);
-			add += snprintf (str + add, bufsize - add, " [0x%" PFMT64x"],", jump);
+		} else if (instr->args[i].type == TYPE_LITERAL) {
+			const ut32 pool_addr = mcore_pool_addr (addr, instr->args[i].value);
+			add += snprintf (str + add, bufsize - add, " [0x%" PFMT32x "],", pool_addr);
 		} else if (instr->args[i].type == TYPE_JMP) {
-			ut64 jump = addr + instr->args[i].value + 1;
-			add += snprintf (str + add, bufsize - add, " 0x%" PFMT64x ",", jump);
+			const ut32 jump = mcore_branch_target (addr, instr->args[i].value);
+			add += snprintf (str + add, bufsize - add, " 0x%" PFMT32x ",", jump);
 		} else if (instr->args[i].type == TYPE_CTRL) {
 			ut32 pos = instr->args[i].value;
 			if (pos >= 32) {
@@ -464,19 +458,15 @@ void print_loop(char* str, int size, ut64 addr, mcore_t* instr) {
 }
 
 void mcore_snprint(char* str, int size, ut64 addr, mcore_t* instr) {
-	ut32 imm;
 	if (!instr || !str) {
 		return;
 	}
-	switch (instr->type) {
-	case R_ANAL_OP_TYPE_LOAD:
-	case R_ANAL_OP_TYPE_STORE:
-		imm = instr->args[1].value << load_shift[instr->args[3].value];
+	if ((instr->type == R_ANAL_OP_TYPE_LOAD || instr->type == R_ANAL_OP_TYPE_STORE)
+			&& instr->args[1].type != TYPE_LITERAL) {
+		const ut32 imm = instr->args[1].value << load_shift[instr->args[3].value];
 		snprintf (str, size, "%s r%u, (r%u, 0x%x)",
 			instr->name, instr->args[2].value, instr->args[0].value, imm);
-		break;
-	default:
+	} else {
 		print_loop (str, size, addr, instr);
-		break;
 	}
 }

@@ -5,7 +5,6 @@
 
 #include "../../include/disas-asm.h"
 
-#define BUFSZ 8
 enum {
 	TRICORE_GENERIC = 0x00000000,
 	TRICORE_RIDER_A = 0x00000001,
@@ -44,115 +43,116 @@ static int cpu_to_mach(char *cpu_type) {
 }
 
 static int tricore_buffer_read_memory(bfd_vma memaddr, bfd_byte *myaddr, ut32 length, struct disassemble_info *info) {
-	int delta = memaddr - info->buffer_vma;
-	if (delta >= 0 && length + delta < BUFSZ) {
-		ut8 *bytes = info->buffer;
-		memcpy (myaddr, bytes + delta, length);
+	bfd_vma delta = memaddr - info->buffer_vma;
+	if (delta > info->buffer_length || length > info->buffer_length - delta) {
+		return -1;
 	}
-	return 0;
-}
-
-static int symbol_at_address(bfd_vma addr, struct disassemble_info *info) {
+	memcpy (myaddr, info->buffer + delta, length);
 	return 0;
 }
 
 static void memory_error_func(int status, bfd_vma memaddr, struct disassemble_info *info) {
-	//--
 }
 
-DECLARE_GENERIC_PRINT_ADDRESS_FUNC_NOGLOBALS()
 DECLARE_GENERIC_FPRINTF_FUNC_NOGLOBALS()
 
-static ut64 addrfrom(const char *s) {
-	const char *ox = strstr (s, "0x");
-	if (ox) {
-		return r_num_get (NULL, ox);
-	}
-	return UT64_MAX;
+static void tricore_print_address(bfd_vma address, struct disassemble_info *info) {
+	ut64 *target = info->application_data;
+	*target = (ut32)address;
+	r_strbuf_appendf (info->stream, "0x%08x", (ut32)address);
 }
 
-static bool analop(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
-	const char *text = op->mnemonic;
-	if (*text == '.') {
-		free (op->mnemonic);
-		op->mnemonic = strdup ("invalid");
-		op->size = 2;
-		op->type = R_ANAL_OP_TYPE_ILL;
-	} else if (r_str_startswith (text, "nop")) {
+static void analop(RAnalOp *op, const char *text, ut64 target, RArchDecodeMask mask) {
+	const bool esil = mask & R_ARCH_OP_MASK_ESIL;
+	const ut32 next = (ut32)(op->addr + op->size);
+	if (r_str_startswith (text, "nop")) {
 		op->type = R_ANAL_OP_TYPE_NOP;
 	} else if (r_str_startswith (text, "ld")) {
 		op->type = R_ANAL_OP_TYPE_LOAD;
-		op->ptr = addrfrom (text);
+		op->ptr = target;
 	} else if (r_str_startswith (text, "st")) {
 		op->type = R_ANAL_OP_TYPE_STORE;
-		op->ptr = addrfrom (text);
-	} else if (r_str_startswith (text, "loop")) {
-		op->type = R_ANAL_OP_TYPE_CJMP;
-		op->jump = addrfrom (text);
-		op->fail = op->addr + op->size;
-	} else if (r_str_startswith (text, "j ")) {
+		op->ptr = target;
+	} else if (r_str_startswith (text, "jl ") || r_str_startswith (text, "jla ")) {
+		op->type = R_ANAL_OP_TYPE_CALL;
+		op->jump = target;
+		if (esil && target != UT64_MAX) {
+			r_strbuf_setf (&op->esil, "0x%08x,a11,:=,0x%08x,pc,:=", next, (ut32)target);
+		}
+	} else if (r_str_startswith (text, "jli ")) {
+		op->type = R_ANAL_OP_TYPE_RCALL;
+		if (esil) {
+			// Resolve the target before replacing a11, which may be the source.
+			r_strbuf_setf (&op->esil, "0xfffffffe,%s,&,0x%08x,a11,:=,pc,:=", text + 4, next);
+		}
+	} else if (r_str_startswith (text, "j ") || r_str_startswith (text, "ja ") || r_str_startswith (text, "loopu ")) {
 		op->type = R_ANAL_OP_TYPE_JMP;
-		op->jump = addrfrom (text);
-	} else if (r_str_startswith (text, "ji")) {
+		op->jump = target;
+		if (esil && target != UT64_MAX) {
+			r_strbuf_setf (&op->esil, "0x%08x,pc,:=", (ut32)target);
+		}
+	} else if (r_str_startswith (text, "ji ")) {
 		op->type = R_ANAL_OP_TYPE_RJMP;
-	} else if (r_str_startswith (text, "j")) {
+		if (esil) {
+			r_strbuf_setf (&op->esil, "0xfffffffe,%s,&,pc,:=", text + 3);
+		}
+	} else if (*text == 'j' || r_str_startswith (text, "loop ")) {
 		op->type = R_ANAL_OP_TYPE_CJMP;
-		op->jump = addrfrom (text);
-		op->fail = op->addr + op->size;
+		if (target != UT64_MAX) {
+			op->jump = target;
+			op->fail = next;
+		}
+	} else if (r_str_startswith (text, "call") || r_str_startswith (text, "fcall")) {
+		op->type = target == UT64_MAX? R_ANAL_OP_TYPE_RCALL: R_ANAL_OP_TYPE_CALL;
+		op->jump = target;
 	} else if (r_str_startswith (text, "mov")) {
 		op->type = R_ANAL_OP_TYPE_MOV;
 	} else if (r_str_startswith (text, "lea")) {
 		op->type = R_ANAL_OP_TYPE_LEA;
 	} else if (r_str_startswith (text, "add")) {
 		op->type = R_ANAL_OP_TYPE_ADD;
-	} else if (r_str_startswith (text, "calli")) {
-		op->type = R_ANAL_OP_TYPE_RCALL;
-	} else if (r_str_startswith (text, "call")) {
-		op->type = R_ANAL_OP_TYPE_CALL;
-		op->jump = addrfrom (text);
-		op->fail = op->addr + op->size;
-	} else if (r_str_startswith (text, "rfe")) {
-		op->type = R_ANAL_OP_TYPE_RET;
-	} else if (r_str_startswith (text, "ret")) {
+	} else if (r_str_startswith (text, "rfe") || r_str_startswith (text, "ret")) {
 		op->type = R_ANAL_OP_TYPE_RET;
 	}
-	return true;
 }
 
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
-	const int len = op->size;
-	const ut8 *buf = op->bytes;
-	const ut64 addr = op->addr;
-	ut8 bytes[BUFSZ] = {0};
-	struct disassemble_info disasm_obj;
-	RStrBuf *sb = r_strbuf_new ("");
-	memcpy (bytes, buf, R_MIN (len, sizeof (bytes)));
-
-	/* prepare disassembler */
-	memset (&disasm_obj, '\0', sizeof (struct disassemble_info));
-	disasm_obj.disassembler_options = (as->config->bits == 64)?"64":"";
-	disasm_obj.buffer = bytes;
-	disasm_obj.buffer_vma = addr;
-	disasm_obj.read_memory_func = &tricore_buffer_read_memory;
-	disasm_obj.symbol_at_address_func = &symbol_at_address;
-	disasm_obj.memory_error_func = &memory_error_func;
-	disasm_obj.print_address_func = &generic_print_address_func;
-	disasm_obj.endian = BFD_ENDIAN_LITTLE;
-	disasm_obj.fprintf_func = &generic_fprintf_func;
-	disasm_obj.stream = sb;
-
-	// cpu type
-	disasm_obj.mach = cpu_to_mach (as->config->cpu);
-
-	int ret = print_insn_tricore ((bfd_vma)addr, &disasm_obj);
-	op->size = ret;
-	if (op->size == -1) {
-		r_strbuf_set (sb, "(data)");
-		op->size = 2;
+	if (!op->bytes || op->size < 2) {
+		op->type = R_ANAL_OP_TYPE_ILL;
+		return false;
 	}
-	op->mnemonic = r_strbuf_drain (sb);
-	analop (as, op, mask);
-	return op->size;
+	ut64 target = UT64_MAX;
+	RStrBuf sb = {0};
+	struct disassemble_info disasm = {
+		.buffer = (bfd_byte *)op->bytes,
+		.buffer_vma = op->addr,
+		.buffer_length = op->size,
+		.read_memory_func = tricore_buffer_read_memory,
+		.memory_error_func = memory_error_func,
+		.print_address_func = tricore_print_address,
+		.fprintf_func = generic_fprintf_func,
+		.stream = &sb,
+		.application_data = &target,
+		.endian = BFD_ENDIAN_LITTLE,
+		.mach = cpu_to_mach (as->config->cpu),
+	};
+	int size = print_insn_tricore (op->addr, &disasm);
+	const char *text = r_strbuf_get (&sb);
+	if (size < 2 || *text == '.') {
+		op->type = R_ANAL_OP_TYPE_ILL;
+		op->size = 2;
+		if (mask & R_ARCH_OP_MASK_DISASM) {
+			op->mnemonic = strdup ("invalid");
+		}
+	} else {
+		op->size = size;
+		analop (op, text, target, mask);
+		if (mask & R_ARCH_OP_MASK_DISASM) {
+			op->mnemonic = r_strbuf_drain_nofree (&sb);
+		}
+	}
+	r_strbuf_fini (&sb);
+	return true;
 }
 
 static char *get_reg_profile(RArchSession *as) {

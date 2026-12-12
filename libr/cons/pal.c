@@ -109,6 +109,7 @@ struct {
 	{ "magenta",  RColor_MAGENTA,  Color_MAGENTA,  Color_BGMAGENTA },
 	{ "yellow",   RColor_YELLOW,   Color_YELLOW,   Color_BGYELLOW },
 	{ "orange",   RColor_ORANGE,   Color_ORANGE,   Color_BGORANGE },
+	{ "brown",    RColor_BROWN,    Color_YELLOW,   Color_BGYELLOW },
 	{ "cyan",     RColor_CYAN,     Color_CYAN,     Color_BGCYAN },
 	{ "blue",     RColor_BLUE,     Color_BLUE,     Color_BGBLUE },
 	{ "gray",     RColor_GRAY,     Color_GRAY,     Color_BGGRAY },
@@ -140,60 +141,27 @@ R_IPI void pal_clone(RConsContext *ctx) {
 			*color = strdup (*color);
 		}
 	}
-	if (ctx->pal.rainbow) {
-		int sz = ctx->pal.rainbow_sz;
-		for (i = 0; i < sz; i++) {
-			if (ctx->pal.rainbow[i]) {
-				ctx->pal.rainbow[i] = strdup (ctx->pal.rainbow[i]);
-			}
-		}
-	}
 }
 
-static bool is_valid_color(RColor c) {
-	if (c.r == 0 && c.g == 0 && c.b == 0) {
-		// no black
-		return false;
-	}
-	if (c.r == 255 && c.g == 255 && c.b == 255) {
-		// no white
-		return false;
+static bool pal_refresh_color(RCons *cons, size_t index, RColor *raw) {
+	char ansi[64];
+	r_cons_rgb_str_mode (cons, ansi, sizeof (ansi), raw);
+	char **color = COLOR_AT (index);
+	if (!*color || strcmp (*color, ansi)) {
+		char *next = strdup (ansi);
+		if (!next) {
+			return false;
+		}
+		free (*color);
+		*color = next;
 	}
 	return true;
 }
 
-static void pal_refresh(RCons *cons, bool rain) {
-	RConsContext *ctx = cons->context;
-	int i;
-	Sdb *db = rain? sdb_new0 (): NULL;
-	/* Compute cons->pal values */
+static void pal_refresh(RCons *cons) {
+	size_t i;
 	for (i = 0; keys[i].name; i++) {
-		RColor *rcolor = (RColor *) (((ut8 *) &(ctx->cpal)) + keys[i].coff);
-		char **color = (char **) (((ut8 *) &(ctx->pal)) + keys[i].off);
-		// Color is dynamically allocated, needs to be freed
-		R_FREE (*color);
-		*color = r_cons_rgb_str_mode (cons, NULL, 0, rcolor);
-		if (db && is_valid_color (*rcolor)) {
-			sdb_setf (db, "1", 0, "rgb:%02x%02x%02x", rcolor->r, rcolor->g, rcolor->b);
-		}
-	}
-	if (rain && db) {
-		SdbList *list = sdb_foreach_list (db, true);
-		SdbListIter *iter;
-		SdbKv *kv;
-		r_cons_context_rainbow_free (cons->context);
-		r_cons_rainbow_new (cons, list->length); // allocate here
-		int n = 0;
-		if (ctx->pal.rainbow) {
-			ls_foreach (list, iter, kv) {
-				if (n < (int)list->length) {
-					ctx->pal.rainbow[n++] = strdup (sdbkv_key (kv));
-				}
-			}
-		}
-		ctx->pal.rainbow_sz = n;
-		ls_free (list);
-		sdb_free (db);
+		pal_refresh_color (cons, i, RCOLOR_AT (i));
 	}
 }
 
@@ -223,15 +191,9 @@ R_API void r_cons_permstr(RCons *cons, int perm, bool color_enabled, char *buf, 
 
 R_API void r_cons_pal_init(RCons *cons) {
 	RConsContext *ctx = cons->context;
-	size_t i;
 	r_th_lock_enter (cons->lock);
+	RConsPalette previous = ctx->cpal;
 	memset (&ctx->cpal, 0, sizeof (ctx->cpal));
-	for (i = 0; keys[i].name; i++) {
-		char **color = (char **) (((ut8 *) &(ctx->pal)) + keys[i].off);
-		if (R_STR_ISNOTEMPTY (color)) {
-			R_FREE (*color);
-		}
-	}
 
 	ctx->cpal.b0x00         = (RColor) RColor_GREEN;
 	ctx->cpal.b0x7f         = (RColor) RColor_CYAN;
@@ -321,7 +283,13 @@ R_API void r_cons_pal_init(RCons *cons) {
 	ctx->cpal.diff_match    = (RColor) RColor_GRAY;
 	ctx->cpal.diff_unmatch  = (RColor) RColor_YELLOW;
 	ctx->pal.reset          = Color_RESET; // reset is not user accessible, const char* is ok
-	pal_refresh (cons, false);
+	if (memcmp (&previous, &ctx->cpal, sizeof (previous))) {
+		r_cons_context_rainbow_free (ctx);
+		ctx->pal_dirty = true;
+	}
+	if (!ctx->pal_batch) {
+		pal_refresh (cons);
+	}
 	r_th_lock_leave (cons->lock);
 }
 
@@ -361,22 +329,26 @@ R_API void r_cons_pal_random(RCons *cons) {
 		RColor *rcolor = RCOLOR_AT (i);
 		*rcolor = r_cons_color_random (cons, rcolor == &cons->context->cpal.fcn_bg? ALPHA_BG: ALPHA_FG);
 	}
-	r_cons_pal_reload (cons);
+	r_cons_rainbow_free (cons);
+	cons->context->pal_dirty = true;
+	if (!cons->context->pal_batch) {
+		r_cons_pal_reload (cons);
+	}
 }
 
-R_API char *r_cons_pal_parse(RCons *cons, const char *str, RColor * R_NULLABLE outcol) {
-	R_RETURN_VAL_IF_FAIL (str, NULL);
+static bool pal_parse(RCons *cons, const char *str, RColor *outcol, char *out, size_t outsz) {
 	RColor rcolor = (RColor) RColor_BLACK;
 	rcolor.id16 = -1;
 	char *attr = NULL;
-	char out[128];
 	char *fgcolor = strdup (str);
 	if (!fgcolor) {
-		return NULL;
+		return false;
 	}
 	bool ok = false;
 	char *bgcolor = strchr (fgcolor + 1, ' ');
-	out[0] = 0;
+	if (out) {
+		out[0] = 0;
+	}
 	if (bgcolor) {
 		*bgcolor++ = '\0';
 		attr = strchr (bgcolor, ' ');
@@ -387,7 +359,9 @@ R_API char *r_cons_pal_parse(RCons *cons, const char *str, RColor * R_NULLABLE o
 	// Handle first color (fgcolor)
 	if (!strcmp (fgcolor, "random")) {
 		rcolor = r_cons_color_random (cons, ALPHA_FG);
-		r_cons_rgb_str (cons, out, sizeof (out), &rcolor);
+		if (out) {
+			r_cons_rgb_str (cons, out, outsz, &rcolor);
+		}
 		ok = true;
 	} else if (fgcolor[0] == '#') { // "#00ff00" HTML format
 		if (strlen (fgcolor + 1) == 6) {
@@ -395,7 +369,9 @@ R_API char *r_cons_pal_parse(RCons *cons, const char *str, RColor * R_NULLABLE o
 			rcolor.r = rgbnum (kule[0], kule[1]);
 			rcolor.g = rgbnum (kule[2], kule[3]);
 			rcolor.b = rgbnum (kule[4], kule[5]);
-			r_cons_rgb_str (cons, out, sizeof (out), &rcolor);
+			if (out) {
+				r_cons_rgb_str (cons, out, outsz, &rcolor);
+			}
 			ok = true;
 		} else {
 			R_LOG_WARN ("Invalid html color code");
@@ -405,13 +381,17 @@ R_API char *r_cons_pal_parse(RCons *cons, const char *str, RColor * R_NULLABLE o
 			rcolor.r = rgbnum (fgcolor[4], '0');
 			rcolor.g = rgbnum (fgcolor[5], '0');
 			rcolor.b = rgbnum (fgcolor[6], '0');
-			r_cons_rgb_str (cons, out, sizeof (out), &rcolor);
+			if (out) {
+				r_cons_rgb_str (cons, out, outsz, &rcolor);
+			}
 			ok = true;
 		} else if (strlen (fgcolor + 4) == 6) { // rgb:RRGGBB
 			rcolor.r = rgbnum (fgcolor[4], fgcolor[5]);
 			rcolor.g = rgbnum (fgcolor[6], fgcolor[7]);
 			rcolor.b = rgbnum (fgcolor[8], fgcolor[9]);
-			r_cons_rgb_str (cons, out, sizeof (out), &rcolor);
+			if (out) {
+				r_cons_rgb_str (cons, out, outsz, &rcolor);
+			}
 			ok = true;
 		}
 	}
@@ -427,11 +407,11 @@ R_API char *r_cons_pal_parse(RCons *cons, const char *str, RColor * R_NULLABLE o
 			rcolor.g2 = rgbnum (bgcolor[6], bgcolor[7]);
 			rcolor.b2 = rgbnum (bgcolor[8], bgcolor[9]);
 		}
-		// if (!outcol) {
+		if (out) {
 			size_t len = strlen (out);
-			r_cons_rgb_str (cons, out + len, sizeof (out) - len, &rcolor);
-			ok = true;
-		//}
+			r_cons_rgb_str (cons, out + len, outsz - len, &rcolor);
+		}
+		ok = true;
 	}
 	// No suitable format, checking if colors are named
 	int i;
@@ -442,10 +422,10 @@ R_API char *r_cons_pal_parse(RCons *cons, const char *str, RColor * R_NULLABLE o
 			rcolor.g = colors[i].rcolor.g;
 			rcolor.b = colors[i].rcolor.b;
 			rcolor.id16 = colors[i].rcolor.id16;
-	//		if (!outcol) {
+			if (out) {
 				size_t n = strlen (out);
-				snprintf (out + n, sizeof (out) - n, "%s", colors[i].code);
-	//		}
+				snprintf (out + n, outsz - n, "%s", colors[i].code);
+			}
 		}
 		if (bgcolor && !strcmp (bgcolor, colors[i].name)) {
 			ok = true;
@@ -454,10 +434,10 @@ R_API char *r_cons_pal_parse(RCons *cons, const char *str, RColor * R_NULLABLE o
 			rcolor.g2 = colors[i].rcolor.g; // have r2, g2, b2
 			rcolor.b2 = colors[i].rcolor.b;
 			rcolor.id16 = colors[i].rcolor.id16;
-	//		if (!outcol) {
+			if (out) {
 				size_t n = strlen (out);
-				snprintf (out + n, sizeof (out) - n, "%s", colors[i].bgcode);
-	//		}
+				snprintf (out + n, outsz - n, "%s", colors[i].bgcode);
+			}
 		}
 	}
 	if (attr) {
@@ -494,9 +474,14 @@ R_API char *r_cons_pal_parse(RCons *cons, const char *str, RColor * R_NULLABLE o
 	free (fgcolor);
 	if (!ok) {
 		R_LOG_ERROR ("Invalid color code (%s)", str);
-		return NULL;
 	}
-	return *out ? strdup (out) : strdup ("");
+	return ok;
+}
+
+R_API char *r_cons_pal_parse(RCons *cons, const char *str, RColor * R_NULLABLE outcol) {
+	R_RETURN_VAL_IF_FAIL (str, NULL);
+	char out[128];
+	return pal_parse (cons, str, outcol, out, sizeof (out))? strdup (out): NULL;
 }
 
 static void r_cons_pal_show_gs(RCons *cons) {
@@ -698,9 +683,23 @@ R_API void r_cons_pal_list(RCons *cons, int rad, const char *arg) {
 	}
 }
 
-/* Modify the palette to set a color value.
- * r_cons_pal_reload () must be called after this function
- * so the changes take effect. */
+static bool pal_set_color(RCons *cons, size_t index, RColor *color) {
+	RColor *current = RCOLOR_AT (index);
+	if (!memcmp (current, color, sizeof (*color))) {
+		return true;
+	}
+	RConsContext *ctx = cons->context;
+	if (!ctx->pal_batch && !pal_refresh_color (cons, index, color)) {
+		return false;
+	}
+	if (current->r != color->r || current->g != color->g || current->b != color->b) {
+		r_cons_context_rainbow_free (ctx);
+	}
+	*current = *color;
+	ctx->pal_dirty = true;
+	return true;
+}
+
 R_API bool r_cons_pal_set(RCons *cons, const char *key, const char *val) {
 	if (!strcmp (key, "ai.ascii")) {
 		key = "str";
@@ -713,13 +712,12 @@ R_API bool r_cons_pal_set(RCons *cons, const char *key, const char *val) {
 			const bool background = rcolor == &cons->context->cpal.fcn_bg;
 			if (background) {
 				if (!strcmp (val, "none")) {
-					*rcolor = (RColor) RColor_NULL;
-					return true;
+					rrcolor = (RColor) RColor_NULL;
+					return pal_set_color (cons, i, &rrcolor);
 				}
 				rrcolor.a = ALPHA_BG;
 			}
-			char *res = r_cons_pal_parse (cons, val, &rrcolor);
-			if (res) {
+			if (pal_parse (cons, val, &rrcolor, NULL, 0)) {
 				if (background && rrcolor.a == ALPHA_FGBG) {
 					rrcolor.a = ALPHA_BG;
 					rrcolor.r = rrcolor.r2;
@@ -729,9 +727,7 @@ R_API bool r_cons_pal_set(RCons *cons, const char *key, const char *val) {
 				if (background && rrcolor.id16 < 0) {
 					rrcolor.id16 = r_cons_rgb_ansi16 (rrcolor.r, rrcolor.g, rrcolor.b);
 				}
-				*rcolor = rrcolor;
-				free (res);
-				return true;
+				return pal_set_color (cons, i, &rrcolor);
 			}
 			R_LOG_ERROR ("Parsing color fail %s", val);
 			return false;
@@ -774,8 +770,7 @@ R_API int r_cons_pal_len(void) {
 }
 
 R_API void r_cons_pal_reload(RCons *cons) {
-	// This is slowly executed on every change of scr.color
-	pal_refresh (cons, false);
+	pal_refresh (cons);
 }
 
 R_API void r_cons_rainbow_new(RCons *cons, size_t sz) {
@@ -783,9 +778,10 @@ R_API void r_cons_rainbow_new(RCons *cons, size_t sz) {
 		R_LOG_ERROR ("Negative rainbow");
 		return;
 	}
-	r_cons_context_rainbow_free (cons->context);
-	cons->context->pal.rainbow = (char **)calloc (sizeof (char *), sz);
-	cons->context->pal.rainbow_sz = sz;
+	RConsContext *ctx = cons->context;
+	r_cons_context_rainbow_free (ctx);
+	ctx->pal.rainbow = calloc (sz, sizeof (char *));
+	ctx->pal.rainbow_sz = ctx->pal.rainbow? sz: 0;
 }
 
 R_API void r_cons_rainbow_free(RCons *cons) {
@@ -793,31 +789,72 @@ R_API void r_cons_rainbow_free(RCons *cons) {
 }
 
 R_API void r_cons_context_rainbow_free(RConsContext *ctx) {
-	int i, sz = ctx->pal.rainbow_sz;
-	if (sz > 0 && ctx->pal.rainbow) {
-		for (i = 0; i < sz; i++) {
-			R_FREE (ctx->pal.rainbow[i]);
+	if (ctx->pal.rainbow) {
+		size_t i;
+		for (i = 0; i < ctx->pal.rainbow_sz; i++) {
+			free (ctx->pal.rainbow[i]);
 		}
 		R_FREE (ctx->pal.rainbow);
 	}
 	ctx->pal.rainbow_sz = 0;
 }
 
+static int rainbow_color_cmp(const void *a, const void *b) {
+	const ut32 lhs = *(const ut32 *)a;
+	const ut32 rhs = *(const ut32 *)b;
+	return (lhs > rhs) - (lhs < rhs);
+}
+
+static void rainbow_build(RCons *cons) {
+	ut32 colors[R_ARRAY_SIZE (keys) - 1];
+	size_t i, count = 0;
+	for (i = 0; keys[i].name; i++) {
+		const RColor *color = RCOLOR_AT (i);
+		const ut32 rgb = (color->r << 16) | (color->g << 8) | color->b;
+		if (rgb && rgb != 0xffffff) {
+			colors[count++] = rgb;
+		}
+	}
+	qsort (colors, count, sizeof (*colors), rainbow_color_cmp);
+	RConsPrintablePalette *pal = &cons->context->pal;
+	// Retain an empty cache as well, so monochrome themes are scanned only once.
+	r_cons_rainbow_new (cons, count + 1);
+	if (pal->rainbow) {
+		pal->rainbow_sz = 0;
+		for (i = 0; i < count; i++) {
+			if (!i || colors[i] != colors[i - 1]) {
+				char *color = r_str_newf ("rgb:%06" PFMT32x, colors[i]);
+				if (color) {
+					pal->rainbow[pal->rainbow_sz++] = color;
+				}
+			}
+		}
+	}
+}
+
 R_API char *r_cons_rainbow_get(RCons *cons, int idx, int last, bool bg) {
-	if (!cons->context->pal.rainbow) {
-		pal_refresh (cons, true);
-	}
-	if (last < 0) {
-		last = cons->context->pal.rainbow_sz;
-	}
-	if (idx < 0 || idx >= last || !cons->context->pal.rainbow) {
+	if (idx < 0 || (last >= 0 && idx >= last)) {
 		return NULL;
 	}
-	int x = (last == cons->context->pal.rainbow_sz)
-		? idx : (cons->context->pal.rainbow_sz * idx) / (last + 1);
-	const char *a = cons->context->pal.rainbow[x];
+	RConsPrintablePalette *pal = &cons->context->pal;
+	if (!pal->rainbow) {
+		rainbow_build (cons);
+	}
+	const size_t size = pal->rainbow_sz;
+	const size_t range = last < 0? size: (size_t)last;
+	if (!size || (size_t)idx >= range) {
+		return NULL;
+	}
+	const size_t index = range == size? (size_t)idx: ((ut64)size * idx) / (range + 1);
+	const char *a = pal->rainbow[index];
+	if (!a) {
+		return NULL;
+	}
 	if (bg) {
 		char *dup = r_str_newf ("%s %s", a, a);
+		if (!dup) {
+			return NULL;
+		}
 		char *res = r_cons_pal_parse (cons, dup, NULL);
 		free (dup);
 		return res;

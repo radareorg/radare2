@@ -1,0 +1,51 @@
+diff --git a/src/lib/append.inc.c b/src/lib/append.inc.c
+index b33302c..fa44f9c 100644
+--- a/src/lib/append.inc.c
++++ b/src/lib/append.inc.c
+@@ -167,6 +167,12 @@ static FILE *otezip_open_append(const char *path) {
+ 	return otezip_append_stream (CreateFileA (path, GENERIC_READ | GENERIC_WRITE,
+ 		FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL), "r+b");
+ }
++#elif defined(__wasi__)
++static FILE *otezip_open_append(const char *path) {
++	/* Atomic append needs file ownership and descriptor operations. */
++	(void)path;
++	return NULL;
++}
+ #else
+ static FILE *otezip_open_append(const char *path) {
+ 	int fd = open (path, O_RDWR | O_CLOEXEC);
+@@ -388,7 +394,7 @@ static FILE *otezip_append_temp(otezip_append *append) {
+ 		}
+ 		CloseHandle (handle);
+ 	}
+-#else
++#elif !defined(__wasi__)
+ #if defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)
+ 	int fd = mkostemp (stage, O_CLOEXEC);
+ #else
+@@ -558,6 +564,7 @@ static int otezip_stage_append(zip_t *za, uint32_t offset) {
+ 	return 0;
+ }
+ 
++#ifndef __wasi__
+ /* Open readers own a reference to the staged bytes. Give them a duplicate
+  * descriptor so the writer's fclose can be checked before publishing. */
+ static int otezip_close_append_writer(zip_t *za) {
+@@ -593,6 +600,7 @@ static int otezip_close_append_writer(zip_t *za) {
+ 	za->input->fp = reader;
+ 	return fclose (writer);
+ }
++#endif
+ 
+ static int otezip_publish_append(zip_t *za) {
+ 	otezip_append *append = za->input->append;
+@@ -611,6 +619,8 @@ static int otezip_publish_append(zip_t *za) {
+ 		!MoveFileExA (append->stage, append->path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+ 		return -1;
+ 	}
++#elif defined(__wasi__)
++	return -1;
+ #else
+ 	int fd = fileno (za->fp);
+ 	struct stat stage;

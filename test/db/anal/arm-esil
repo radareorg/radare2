@@ -64,7 +64,7 @@ EOF
 EXPECT=<<EOF
 8,r0,+,0xffffffff,&,[2],0xffff,&,r2,=
 0,r0,+,0xffffffff,&,[2],16,SWAP,~,r2,=
-r0,12,+,[1],r1,=
+12,r0,+,0xffffffff,&,[1],0xff,&,r1,=
 EOF
 RUN
 
@@ -190,7 +190,7 @@ EXPECT=<<EOF
                           fcn.0003e150+8 0x3e158 > CODE:--x > 0x2d588 sym.std::__ndk1::to_string_int_
 0
 203
-926
+945
 EOF
 RUN
 

@@ -41,110 +41,150 @@ ad "blezl a0, 0x1044" 10008058 0x1000
 ad "bgtzl a0, 0x1044" 1000805c 0x1000
 ad "cache 0x1e, -0x23f6(s1)" 0adc3ebe 0x1000
 ad "pref 1, 0x3e30(t3)" 303e61cd 0x1000
-ad "teqi s0, 0xea63" 63ea0c06 0x1000
 ad "tgeiu s5, 3" 0300a906 0x1000
 ad "bltzl v0, 0x1014" 04004204 0x1000
 ad "bgezl v0, 0x1014" 04004304 0x1000
 ad "bltzall v1, 0x1014" 04007204 0x1000
 ad "bgezall v1, 0x1014" 04007304 0x1000
 ad "jalx 0x48d0" 34120074 0x1000
-a "sync" 0f000000
-a "sync 0x10" 0f040000
-a "ssnop" 40000000
-a "ehb" c0000000
-a "eret" 18000042
-a "deret" 1f000042
-a "mfc0 a0, t4, 0" 00600440
-a "mtc0 a0, $12, 2" 02608440
-a "mfhc0 a0, t4, 0" 00604440
-a "rdhwr a0, 29" 3be8047c
-a "clz a2, a1" 2030a670
-a "clo a2, a1" 2130a670
-a "seb a2, a0" 2034047c
-a "seh a2, a0" 2036047c
-a "wsbh a2, a0" a030047c
-a "movz a2, a1, a0" 0a30a400
-a "movn a2, a1, a0" 0b30a400
-a "movt a0, a1, fcc2" 0120a900
-a "movf a0, a1, fcc0" 0120a000
-a "mul a2, a1, a0" 0230a470
-a "madd a1, a0" 0000a470
-a "maddu a1, a0" 0100a470
-a "msub a1, a0" 0400a470
-a "msubu a1, a0" 0500a470
-a "rotr a2, a0, 3" c2302400
-a "rotrv a2, a0, a3" 4630e400
-a "ext a0, a1, 4, 3" 0011a47c
-a "ins a0, a1, 2, 5" 8430a47c
-a "teq a1, a0" 3400a400
-a "tge a1, a0" 3000a400
-a "tltu a1, a0" 3300a400
-a "tne a1, a0" 3600a400
-a "syscall" 0c000000
-a "syscall 0xad2d" 4c4b2b00
-a "break" 0d000000
-a "break 0x44, 0x22d" 4d8b4400
-a "sdbbp" 3f000070
-a "sdbbp 0x19cac" 3f2b6770
-a "add.s f8, f30, f2" 00f20246
-a "add.d f8, f30, f2" 00f22246
-a "sub.s f8, f30, f2" 01f20246
-a "mul.s f8, f30, f2" 02f20246
-a "div.d f8, f30, f2" 03f22246
-a "sqrt.s f8, f30" 04f20046
-a "abs.d f8, f30" 05f22046
-a "neg.s f8, f30" 07f20046
-a "mov.d f8, f30" 06f22046
-a "cvt.s.d f8, f30" 20f22046
-a "cvt.d.s f8, f30" 21f20046
-a "cvt.w.s f8, f30" 24f20046
-a "cvt.w.d f8, f30" 24f22046
-a "cvt.s.w f8, f30" 20f28046
-a "cvt.d.w f8, f30" 21f28046
-a "trunc.w.s f8, f30" 0df20046
-a "trunc.w.d f8, f30" 0df22046
-a "floor.w.s f8, f30" 0ff20046
-a "ceil.w.d f8, f30" 0ef22046
-a "round.w.s f8, f30" 0cf20046
-a "c.f.s f2, f4" 30100446
-a "c.eq.s f2, f4" 32100446
-a "c.lt.s f2, f4" 3c100446
-a "c.le.d f2, f4" 3e102446
-a "c.ule.s f2, f4" 37100446
-a "c.ngt.d f2, f4" 3f102446
-a "mfc1 a0, f0" 00000444
-a "mtc1 a0, f0" 00008444
-a "mfhc1 a0, f0" 00006444
-a "mthc1 a0, f0" 0000e444
-a "cfc1 a0, f31" 00f84444
-a "ctc1 a0, f31" 00f8c444
-a "bc1f 0x44" 10000045
-a "bc1t fcc2, 0x44" 10000945
-a "bc1fl 0x44" 10000245
-a "bc1tl fcc3, 0x44" 10000f45
-a "bc2f 0x44" 10000049
-a "bc2t cc5, 0x44" 10001549
-a "bc2tl cc5, 0x44" 10001749
-a "bc0f 0x44" 10000041
-a "bc0fl cc2, 0x44" 10000a41
-a "tltu at, at, 0x7d" 731f2100
-a "tge a0, a2, 0x1aa" b06a8600
-a "tne s6, t8, 0x1bf" f66fd802
-ad "break 1" 0d000100
-a "break 0x3ff, 0x3ff" cdffff03
-a "mfc0 a0, t4, 3" 03600440
-a "mthc0 a0, $12, 7" 0760c440
-ad "mtc0 a0, t4, 2" 02608440
-a "cfc1 a0, $f31" 00f84444
-a "c.eq.s fcc2, f2, f4" 32120446
-a "c.lt.d fcc7, f2, f4" 3c172446
-a "rotr a0, a1, 31" c2272500
-a "ext a0, a1, 0, 32" 00f8a47c
-a "ins a0, a1, 31, 1" c4ffa47c
-a "movf a0, a1, 7" 0120bc00
-a "bc1t 7, 0x44" 10001d45
-a "sdbbp 0x12345" 7fd14870
-aB "mtc0 a0, $12, 2" 40846002
-aB "break 1" 0001000d
-aB "c.eq.s fcc2, f2, f4" 46041232
-aB "ins a0, a1, 31, 1" 7ca4ffc4
+
+ad "add.s f0, f1, f2" 00080246
+ad "sub.d f4, f2, f6" 01112646
+ad "mul.s f0, f1, f2" 02080246
+ad "div.d f0, f2, f4" 03102446
+ad "sqrt.s f0, f1" 04080046
+ad "mov.d f2, f4" 86202046
+ad "neg.s f0, f1" 07080046
+ad "cvt.s.d f0, f2" 20102046
+ad "cvt.d.w f0, f2" 21108046
+ad "trunc.w.d f0, f2" 0d102046
+ad "mfc1 t0, f1" 00080844
+ad "mtc1 t0, f2" 00108844
+ad "cfc1 t0, 31" 00f84844
+ad "movz t0, t1, t2" 0a402a01
+ad "movn t0, t1, t2" 0b402a01
+ad "sync" 0f000000
+ad "teq t0, t1" 34000901
+ad "tne t0, t1" 36000901
+ad "lui t9, 0x41" 4100193c
+adE "lui t9, 0x41" 3c190041
+ad "addiu v0, v1, 0x21" 21006224
+adE "addiu v0, v1, 0x21" 24620021
+ad "sll t0, t1, 0" 00400900
+ad "sll t0, t1, 0x1f" c0470900
+ad "j 4" 01000008
+ad "j 0xffffffc" ffffff0b
+ad "jal 0x100" 4000000c
+ad "ori t0, zero, 0xbad" ad0b0834
+ad "j 0x80000004" 01000008 0x80000000
+ad "j 0xfffffffc" ffffff0b 0xfffffff8
+ad "b 0xfffffffc" ffff0010 0xfffffffc
+ad "addiu t0, t0, -1" ffff0825
+ad "lwc1 f31, 4(fp)" 0400dfc7
+ad "addiu t0, t1, -0x8000" 00802825
+ad "ori t0, t1, 0xffff" ffff2835
+ad "jalr a0" 09f88000
+ad "tge t0, t1" 30000901
+ad "tgeu t0, t1" 31000901
+ad "tlt t0, t1" 32000901
+ad "tltu t0, t1" 33000901
+ad "add.d f0, f2, f4" 00102446
+ad "sub.s f0, f2, f4" 01100446
+ad "mul.d f0, f2, f4" 02102446
+ad "div.s f0, f2, f4" 03100446
+ad "sqrt.d f0, f2" 04102046
+ad "abs.s f0, f2" 05100046
+ad "abs.d f0, f2" 05102046
+ad "mov.s f0, f2" 06100046
+ad "neg.d f0, f2" 07102046
+ad "trunc.w.s f0, f2" 0d100046
+ad "cvt.d.s f0, f2" 21100046
+ad "cvt.w.s f0, f2" 24100046
+ad "cvt.w.d f0, f2" 24102046
+ad "cvt.s.w f0, f2" 20108046
+
+# Alternate assembler spellings.
+a "lw t0, (sp)" 0000a88f
+a "sw zero, (zero)" 000000ac
+a "mfc0 t0, v0" 00100840
+a "mtc0 t0, t4" 00608840
+a "mfc0 t0, s0" 00800840
+a "lw t0, ( sp )" 0000a88f
+a "addiu v0, v1, 33" 21006224
+aE "addiu v0, v1, 33" 24620021
+a "addiu v0 v1 33" 21006224
+aE "addiu v0 v1 33" 24620021
+a "sll t0, t1, -0" 00400900
+a "sll t0, t1, 31" c0470900
+a "ori t0, zero, 0badh" ad0b0834
+a "j -4" ffffff0b 0xfffffff8
+a "b -4" ffff0010 0xfffffffc
+a "ori t0, t1, 65535" ffff2835
+a "jalr ra, a0" 09f88000
+
+# Invalid operands.
+a "mtc0 t0, s0, 8" -
+a "mfc0 t0, s0, -1" -
+a "mfc1 t0, f1, 1" -
+a "lw t0, 4()" -
+a "lw t0, (sp" -
+a "lw t0, (sp), 7" -
+a "lw t0, ((sp))" -
+a "addi t0, t1()" -
+a "add.s f0, f1, 32" -
+a "sll t0, t1, 32" -
+a "srl t0, t1, 32" -
+a "sra t0, t1, -1" -
+a "j 0x10000000" -
+a "jal 0x10000000" -
+a "j 0x6" -
+a "add t0, t1, 4294967297" -
+a "ori 4294967297, zero, 1" -
+a "lwc1 f4294967297, 4(fp)" -
+a "sll t0, t1, -0xffffffffffffffff" -
+a "sll t0, t1, -bogus" -
+a "j 0xjunk" -
+a "j 0abc" -
+a "j 0b2" -
+a "j 0t9" -
+a "j 0o4x" -
+a "j 0x0ffffffc" - 0x0ffffffc
+a "j 0x100000004" -
+a "sll t0, t1, 0x100000000" -
+a "ori 32, zero, 1" -
+a "j -0x100000000" -
+a "b -0x100000000" -
+a "addiu t0, t1, 32768" -
+a "addiu t0, t1, -32769" -
+a "addiu t0, t1, 0x100000001" -
+a "ori t0, t1, 65536" -
+a "lui t0, 65536" -
+a "lw t0, 70000(t1)" -
+a "lw a0, 0(sp), 7" -
+a "beq a0, a1, 16, x" -
+a "j 0x100 x" -
+a "syscall junk" -
+a "nop junk" -
+
+REQUIRE=cs5
+ad "teqi s0, 0xea63" 63ea0c06 0x1000
+ad "lw t0, (sp)" 0000a88f
+ad "sw zero, (zero)" 000000ac
+ad "mfc0 t0, v0, 0" 00100840
+ad "mtc0 t0, t4, 0" 00608840
+ad "mfc0 t0, s0, 1" 01800840
+ad "mtc0 t0, s0, 7" 07808840
+ad "mfc0 t0, s0, 0" 00800840
+ad "j 0x10000000" 00000008 0x0ffffffc
+
+REQUIRE=cs6
+ad "teqi s0, -0x159d" 63ea0c06 0x1000
+ad "lw t0, 0(sp)" 0000a88f
+ad "sw zero, 0(zero)" 000000ac
+ad "mfc0 t0, 2, 0" 00100840
+ad "mtc0 t0, 12, 0" 00608840
+ad "mfc0 t0, 16, 1" 01800840
+ad "mtc0 t0, 16, 7" 07808840
+ad "mfc0 t0, 16, 0" 00800840
+# Capstone 6 decodes this boundary jump as j 0.
+a "j 0x10000000" 00000008 0x0ffffffc

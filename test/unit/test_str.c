@@ -887,6 +887,10 @@ bool test_r_sub_str_lchr(void) {
 	const char* test = "raddddare2d";
 	const char* out = r_sub_str_lchr (test, 1, 8, 'd');
 	mu_assert_streq (out, "dare2d", "pointer to last d in range in radddddare2d");
+	mu_assert_null (r_sub_str_lchr (test, 0, 0, 'r'), "empty range at start");
+	mu_assert_null (r_sub_str_lchr (test, 3, 3, 'd'), "empty range within string");
+	mu_assert_null (r_sub_str_lchr (test, 3, 5, 'a'), "match before start excluded");
+	mu_assert_null (r_sub_str_lchr (test, 1, 2, 'd'), "match at end excluded");
 	mu_end;
 }
 
@@ -894,6 +898,9 @@ bool test_r_sub_str_rchr(void) {
 	const char* test = "raddddare2d";
 	const char* out = r_sub_str_rchr (test, 1, 8, 'd');
 	mu_assert_streq (out, "ddddare2d", "pointer to first d in range in radddddare2d");
+	mu_assert_null (r_sub_str_rchr (test, 0, 0, 'r'), "empty range at start");
+	mu_assert_null (r_sub_str_rchr (test, 3, 3, 'd'), "empty range within string");
+	mu_assert_null (r_sub_str_rchr (test, 1, 2, 'd'), "match at end excluded");
 	mu_end;
 }
 
@@ -1079,6 +1086,23 @@ bool test_r_str_is_printable_limited_utf8(void) {
 	mu_assert_true (r_str_is_printable_limited ("\xc3\xa9\x01", 2), "bytes after the limit are ignored");
 	mu_assert_false (r_str_is_printable_limited ("\xc3\xa9\x01", 3), "non printable byte within the limit");
 	mu_assert_false (r_str_is_printable_limited ("\xc3", 1), "truncated utf8 char");
+	mu_end;
+}
+
+bool test_r_str_isnoise(void) {
+	ut8 buf[R_STR_NOISE_WINDOW + 1];
+	size_t i;
+	for (i = 0; i < R_STR_NOISE_WINDOW; i++) {
+		buf[i] = i;
+	}
+	buf[i] = 'a';
+	RStrNoise cache = {0};
+	mu_assert_true (r_str_isnoise (buf, sizeof (buf), 0, 4, 50, &cache), "diverse window is noisy");
+	mu_assert_true (r_str_isnoise (buf, sizeof (buf), 4, 4, 50, &cache), "reuse the window classification");
+	mu_assert_false (r_str_isnoise (buf, sizeof (buf), 4, 24, 50, &cache), "keep a long decoded string");
+	mu_assert_false (r_str_isnoise (buf, sizeof (buf), i, 1, 50, &cache), "classify the short final window");
+	mu_assert_true (r_str_isnoise (buf, sizeof (buf), 0, 4, 50, NULL), "classify without a cache");
+	mu_assert_false (r_str_isnoise (buf, sizeof (buf), 0, 4, 100, NULL), "maximum tolerance disables filtering");
 	mu_end;
 }
 
@@ -1831,6 +1855,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_str_len_utf8_ansi);
 	mu_run_test (test_r_str_len_utf8_ansi_truncated_utf8_tail);
 	mu_run_test (test_r_str_is_printable_limited_utf8);
+	mu_run_test (test_r_str_isnoise);
 	mu_run_test (test_r_str_unicode_width);
 	mu_run_test (test_r_str_utf16_to_utf8);
 	mu_run_test (test_r_str_uri_decode);

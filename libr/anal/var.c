@@ -412,6 +412,7 @@ R_API bool r_anal_var_delete(RAnal *anal, RAnalVar *var) {
 		}
 	}
 	if (found) {
+		r_meta_update_var_name (anal, var, NULL);
 		REventVariable event = { .fcn = fcn, .var = var };
 		r_event_send (anal->ev, R_EVENT_VARIABLE_DELETED, &event);
 		var_free (var);
@@ -797,33 +798,7 @@ R_API bool r_anal_var_rename(RAnal *anal, RAnalVar *var, const char *new_name) {
 	if (!nn) {
 		return false;
 	}
-	RAnalVarAccess *acc;
-	R_VEC_FOREACH (&var->accesses, acc) {
-		ut64 addr = var->fcn->addr + acc->offset;
-		const char *vartype = r_meta_get_string (anal, R_META_TYPE_VARTYPE, addr);
-		if (vartype && !strcmp (vartype, var->name)) {
-			r_meta_set_string (anal, R_META_TYPE_VARTYPE, addr, new_name);
-		}
-	}
-	if (RVecAnalVarAccess_empty (&var->accesses)) {
-		// no accesses known (e.g. not restored by a project), look the comments up in the blocks
-		RAnalBlock **bbit;
-		R_VEC_FOREACH (&var->fcn->bbs, bbit) {
-			RAnalBlock *bb = *bbit;
-			RVecIntervalNodePtr *metas = r_meta_get_all_intersect (anal, bb->addr, bb->size, R_META_TYPE_VARTYPE);
-			if (!metas) {
-				continue;
-			}
-			RIntervalNode **it;
-			R_VEC_FOREACH (metas, it) {
-				RAnalMetaItem *mi = (*it)->data;
-				if (mi->str && !strcmp (mi->str, var->name)) {
-					r_meta_set_string (anal, R_META_TYPE_VARTYPE, (*it)->start, new_name);
-				}
-			}
-			RVecIntervalNodePtr_free (metas);
-		}
-	}
+	r_meta_update_var_name (anal, var, new_name);
 	free (var->name);
 	var->name = nn;
 	{
@@ -1049,6 +1024,7 @@ R_API char *r_anal_var_get_constraints_readable(RAnalVar *var) {
 		RAnalVarConstraint *constr = RVecAnalVarConstraint_at (&var->constraints, i);
 		switch (constr->cond) {
 		case R_ANAL_CONDTYPE_LE:
+		case R_ANAL_CONDTYPE_LS:
 			if (high) {
 				r_strbuf_append (&sb, " && ");
 			}
@@ -1056,6 +1032,7 @@ R_API char *r_anal_var_get_constraints_readable(RAnalVar *var) {
 			low = true;
 			break;
 		case R_ANAL_CONDTYPE_LT:
+		case R_ANAL_CONDTYPE_LO:
 			if (high) {
 				r_strbuf_append (&sb, " && ");
 			}
@@ -1063,10 +1040,12 @@ R_API char *r_anal_var_get_constraints_readable(RAnalVar *var) {
 			low = true;
 			break;
 		case R_ANAL_CONDTYPE_GE:
+		case R_ANAL_CONDTYPE_HS:
 			r_strbuf_appendf (&sb, ">= 0x%"PFMT64x, constr->val);
 			high = true;
 			break;
 		case R_ANAL_CONDTYPE_GT:
+		case R_ANAL_CONDTYPE_HI:
 			r_strbuf_appendf (&sb, "> 0x%"PFMT64x, constr->val);
 			high = true;
 			break;

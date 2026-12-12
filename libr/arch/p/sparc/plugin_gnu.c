@@ -1,4 +1,4 @@
-/* radare - LGPL - Copyright 2011-2024 -- pancake */
+/* radare - LGPL - Copyright 2011-2026 -- pancake, hakarrr */
 
 #include <r_arch.h>
 #include "../../include/disas-asm.h"
@@ -105,14 +105,12 @@ enum {
 	GPR_I7 = 31,
 };
 
-#if 0
-static const char * gpr_regs[] = {
+static const char *const gpr_regs[] = {
 	"g0", "g1", "g2", "g3", "g4", "g5", "g6", "g7",
 	"o0", "o1", "o2", "o3", "o4", "o5", "o6", "o7",
 	"l0", "l1", "l2", "l3", "l4", "l5", "l6", "l7",
 	"i0", "i1", "i2", "i3", "i4", "i5", "i6","i7"
 };
-#endif
 
 enum {
 	ICC_A = 0x8,
@@ -210,13 +208,14 @@ static int fcc_to_r_cond(const int cond) {
 #define X_OP(i) (((i) >> 30) & 0x3)
 #define X_OP2(i) (((i) >> 22) & 0x7)
 #define X_OP3(i) (((i) >> 19) & 0x3f)
-#define X_COND(i) (((i) >> 25) & 0x1f)
+#define X_COND(i) (((i) >> 25) & 0xf)
+#define X_ANNUL(i) (((i) >> 29) & 1)
 
 #define X_RD(i)      (((i) >> 25) & 0x1f)
 #define X_RS1(i)     (((i) >> 14) & 0x1f)
+#define X_RS2(i)     ((i) & 0x1f)
 #define X_LDST_I(i)  (((i) >> 13) & 1)
 #define X_ASI(i)     (((i) >> 5) & 0xff)
-#define X_RS2(i)     (((i) >> 0) & 0x1f)
 #define X_IMM(i,n)   (((i) >> 0) & ((1 << (n)) - 1))
 #define X_SIMM(i,n)  SEX (X_IMM ((i), (n)), (n))
 #define X_DISP22(i)  (((i) >> 0) & 0x3fffff)
@@ -342,103 +341,97 @@ static st64 get_immed_sgnext(const ut64 insn, const ut8 nbit) {
 		| (((insn & ((ut64)1 << nbit)) >> nbit) * mask));
 }
 
-static RAnalValue *value_fill_addr_pc_disp(const ut64 addr, const st64 disp) {
-	RAnalValue *val = r_arch_value_new();
-	val->base = addr + disp;
-	return val;
-}
-
-static RAnalValue * value_fill_addr_reg_regdelta(RArchSession *as, const int ireg, const int iregdelta) {
-	return NULL;
-/*
-	RAnalValue *val = r_anal_value_new ();
-	val->reg = r_reg_get (anal->reg, gpr_regs[ireg], R_REG_TYPE_GPR);
-	val->reg = r_reg_get (anal->reg, gpr_regs[iregdelta], R_REG_TYPE_GPR);
-	return val;
-*/
-}
-
-static RAnalValue * value_fill_addr_reg_disp(RArchSession *as, const int ireg, const st64 disp) {
-	return NULL;
-/*
-	RAnalValue *val = r_anal_value_new();
-	val->reg = r_reg_get(anal->reg, gpr_regs[ireg], R_REG_TYPE_GPR);
-	val->delta = disp;
-	return val;
-*/
+static void set_direct_target(RAnalOp *op, ut64 target, ut64 fail) {
+	if (target == UT64_MAX) {
+		return;
+	}
+	op->jump = target;
+	op->fail = fail;
+	const RAnalValue dst = { .base = target };
+	RVecRArchValue_push_back (&op->dsts, &dst);
 }
 
 static void anal_call(RAnalOp *op, const ut32 insn, const ut64 addr) {
-	const st64 disp = (get_immed_sgnext(insn, 29) * 4);
+	const st64 disp = get_immed_sgnext (insn, 29) * 4;
 	op->type = R_ANAL_OP_TYPE_CALL;
-	RAnalValue *val = value_fill_addr_pc_disp (addr, disp);
-	RVecRArchValue_push_back (&op->dsts, val);
-	r_anal_value_free (val);
-	op->jump = addr + disp;
-	op->fail = addr + 4;
+	op->delay = 1;
+	set_direct_target (op, addr + disp, addr + 8);
 }
 
-static void anal_jmpl(RArchSession *as, RAnalOp *op, const ut32 insn, const ut64 addr) {
-	st64 disp = 0;
-	if (X_LDST_I (insn)) {
-		disp = get_immed_sgnext (insn, 12);
-	}
-	if (X_RD (insn) == GPR_O7) {
-		op->type = R_ANAL_OP_TYPE_UCALL;
-		op->fail = addr + 4;
-	} else if (X_RD (insn) == GPR_G0 && X_LDST_I (insn) == 1 && (X_RS1 (insn) == GPR_I7 || X_RS1 (insn) == GPR_O7) && disp == 8) {
-		op->type = R_ANAL_OP_TYPE_RET;
-		op->eob = true;
+static void anal_jmpl(RAnalOp *op, const ut32 insn, int bits, RArchDecodeMask mask) {
+	const ut32 rd = X_RD (insn);
+	const ut32 rs1 = X_RS1 (insn);
+	const bool immediate = X_LDST_I (insn);
+	const ut32 rs2 = immediate? GPR_G0: X_RS2 (insn);
+	const st64 disp = immediate? get_immed_sgnext (insn, 12): 0;
+	const bool call = rd == GPR_O7;
+	op->delay = 1;
+	op->eob = !call;
+	if (rs1 == GPR_G0 && rs2 == GPR_G0) {
+		if (disp & 3) {
+			op->type = R_ANAL_OP_TYPE_TRAP;
+			op->delay = 0;
+			op->eob = true;
+			return;
+		}
+		const ut64 target = bits == 32? (ut32)disp: (ut64)disp;
+		const ut64 next = op->addr + 8;
+		const ut64 fail = bits == 32? (ut32)next: next;
+		op->type = call? R_ANAL_OP_TYPE_CALL: R_ANAL_OP_TYPE_JMP;
+		set_direct_target (op, target, call? fail: UT64_MAX);
 		return;
 	}
-	op->type = R_ANAL_OP_TYPE_UJMP;
-	op->eob = true;
-
-	RAnalValue *val;
-	if (X_LDST_I (insn)) {
-		val = value_fill_addr_reg_disp (as, X_RS1 (insn), disp);
+	if (call) {
+		op->type = R_ANAL_OP_TYPE_UCALL;
+	} else if (rd == GPR_G0 && (rs1 == GPR_I7 || rs1 == GPR_O7) && disp == 8) {
+		op->type = R_ANAL_OP_TYPE_RET;
 	} else {
-		val = value_fill_addr_reg_regdelta (as, X_RS1 (insn), X_RS2 (insn));
+		op->type = R_ANAL_OP_TYPE_UJMP;
 	}
-	RVecRArchValue_push_back (&op->dsts, val);
-	r_anal_value_free (val);
+	if (mask & R_ARCH_OP_MASK_VAL) {
+		const RAnalValue dst = {
+			.reg = gpr_regs[rs1 == GPR_G0? rs2: rs1],
+			.regdelta = rs1 != GPR_G0 && rs2 != GPR_G0? gpr_regs[rs2]: NULL,
+			.delta = disp,
+			.mul = 1,
+		};
+		RVecRArchValue_push_back (&op->dsts, &dst);
+	}
 }
 
 static void anal_branch(RAnalOp *op, const ut32 insn, const ut64 addr) {
-	st64 disp = 0;
-	int r_cond = 0;
-	op->eob = true;
-
-	/* handle the conditions */
-	if (X_OP2(insn) == OP2_Bicc || X_OP2(insn) == OP2_BPcc) {
-		r_cond = icc_to_r_cond (X_COND(insn));
-	} else if (X_OP2(insn) == OP2_FBfcc || X_OP2(insn) == OP2_FBPfcc) {
-		r_cond = fcc_to_r_cond (X_COND(insn));
-	} else if (X_OP2(insn) == OP2_BPr) {
-		r_cond = R_ANAL_CONDTYPE_UNKNOWN;
+	const ut32 op2 = X_OP2 (insn);
+	const bool annul = X_ANNUL (insn);
+	int r_cond = R_ANAL_CONDTYPE_UNKNOWN;
+	if (op2 == OP2_Bicc || op2 == OP2_BPcc) {
+		r_cond = icc_to_r_cond (X_COND (insn));
+	} else if (op2 == OP2_FBfcc || op2 == OP2_FBPfcc) {
+		r_cond = fcc_to_r_cond (X_COND (insn));
 	}
 
-	if (r_cond == R_ANAL_CONDTYPE_ALWAYS) {
-		op->type = R_ANAL_OP_TYPE_JMP;
-	} else if (r_cond == R_ANAL_CONDTYPE_NEVER) {
+	if (r_cond == R_ANAL_CONDTYPE_NEVER) {
 		op->type = R_ANAL_OP_TYPE_NOP;
+		if (annul) {
+			op->type = R_ANAL_OP_TYPE_JMP;
+			op->jump = addr + 8;
+			op->eob = true;
+		}
 		return;
 	}
-	op->type = R_ANAL_OP_TYPE_CJMP;
-	op->fail = addr + 4;
 
-	/* handle displacement */
-	if (X_OP2 (insn) == OP2_Bicc || X_OP2 (insn) == OP2_FBfcc) {
-		disp = get_immed_sgnext(insn, 21) * 4;
-	} else if (X_OP2(insn) == OP2_BPcc || X_OP2 (insn) == OP2_FBPfcc) {
+	st64 disp = 0;
+	if (op2 == OP2_Bicc || op2 == OP2_FBfcc) {
+		disp = get_immed_sgnext (insn, 21) * 4;
+	} else if (op2 == OP2_BPcc || op2 == OP2_FBPfcc) {
 		disp = get_immed_sgnext (insn, 18) * 4;
-	} else if (X_OP2(insn) == OP2_BPr) {
+	} else if (op2 == OP2_BPr) {
 		disp = get_immed_sgnext (X_DISP16 (insn), 15) * 4;
 	}
-	RAnalValue *val = value_fill_addr_pc_disp (addr, disp);
-	RVecRArchValue_push_back (&op->dsts, val);
-	r_anal_value_free (val);
-	op->jump = addr + disp;
+	const bool always = r_cond == R_ANAL_CONDTYPE_ALWAYS;
+	op->type = always? R_ANAL_OP_TYPE_JMP: R_ANAL_OP_TYPE_CJMP;
+	op->delay = !(always && annul);
+	op->eob = true;
+	set_direct_target (op, addr + disp, always? UT64_MAX: addr + 8);
 }
 
 // TODO: this implementation is just a fast hack. needs to be rewritten and completed
@@ -505,7 +498,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			}
 			break;
 		case OP32_JMPL:
-			anal_jmpl (as, op, insn, addr);
+			anal_jmpl (op, insn, as->config->bits, mask);
 			break;
 		}
 	} else if (X_OP (insn) == OP_3) {
