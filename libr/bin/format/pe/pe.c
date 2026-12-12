@@ -3517,7 +3517,7 @@ static int bin_pe_init_security(RBinPEObj *pe) {
 		return false;
 	}
 	PE_(image_data_directory) *data_dir_security = &pe->data_directory[PE_IMAGE_DIRECTORY_ENTRY_SECURITY];
-	PE_DWord paddr = data_dir_security->VirtualAddress;
+	ut64 paddr = data_dir_security->VirtualAddress;
 	ut32 size = data_dir_security->Size;
 	if (size == 0) {
 		return true;
@@ -3531,36 +3531,46 @@ static int bin_pe_init_security(RBinPEObj *pe) {
 	Pe_image_security_directory *security_directory = R_NEW0 (Pe_image_security_directory);
 	pe->security_directory = security_directory;
 
-	PE_DWord offset = paddr;
-	while (offset < paddr + size) {
-		Pe_certificate **tmp = (Pe_certificate **)r_array_resize (security_directory->certificates, security_directory->length + 1, sizeof (Pe_certificate *));
+	ut64 end = paddr + size;
+	ut64 offset = paddr;
+	while (offset < end) {
+		ut8 header[8];
+		ut64 remaining = end - offset;
+		if (remaining < sizeof (header) || r_buf_read_at (pe->b, offset, header, sizeof (header)) != sizeof (header)) {
+			R_LOG_WARN ("Invalid certificate entry");
+			return false;
+		}
+		ut32 length = r_read_le32 (header);
+		ut64 aligned_length = ((ut64)length + 7) & ~(ut64)7;
+		if (length < sizeof (header) || aligned_length > remaining) {
+			R_LOG_WARN ("Invalid certificate entry");
+			return false;
+		}
+		Pe_certificate **tmp = r_array_resize (security_directory->certificates, security_directory->length + 1, sizeof (Pe_certificate *));
 		if (!tmp) {
 			return false;
 		}
 		security_directory->certificates = tmp;
 		Pe_certificate *cert = R_NEW0 (Pe_certificate);
-		cert->dwLength = r_buf_read_le32_at (pe->b, offset);
-		cert->dwLength += (8 - (cert->dwLength & 7)) & 7; // align32
-		if (cert->dwLength > paddr + size - offset) {
-			R_LOG_WARN ("Invalid certificate entry");
-			R_FREE (cert);
-			return false;
+		cert->dwLength = length;
+		cert->wRevision = r_read_le16 (header + 4);
+		cert->wCertificateType = r_read_le16 (header + 6);
+		ut32 payload_size = length - sizeof (header);
+		if (payload_size) {
+			cert->bCertificate = malloc (payload_size);
+			if (!cert->bCertificate) {
+				free (cert);
+				return false;
+			}
+			if (r_buf_read_at (pe->b, offset + sizeof (header), cert->bCertificate, payload_size) != payload_size) {
+				free (cert->bCertificate);
+				free (cert);
+				return false;
+			}
 		}
-		cert->wRevision = r_buf_read_le16_at (pe->b, offset + 4);
-		cert->wCertificateType = r_buf_read_le16_at (pe->b, offset + 6);
-		if (cert->dwLength < 6) {
-			R_LOG_ERROR ("Cert.dwLength must be > 6");
-			R_FREE (cert);
-			return false;
-		}
-		if (! (cert->bCertificate = malloc (cert->dwLength - 6))) {
-			R_FREE (cert);
-			return false;
-		}
-		r_buf_read_at (pe->b, offset + 8, cert->bCertificate, cert->dwLength - 6);
 
-		if (!pe->cms && cert->wCertificateType == PE_WIN_CERT_TYPE_PKCS_SIGNED_DATA) {
-			pe->cms = r_pkcs7_cms_parse (cert->bCertificate, cert->dwLength - 6);
+		if (payload_size && !pe->cms && cert->wCertificateType == PE_WIN_CERT_TYPE_PKCS_SIGNED_DATA) {
+			pe->cms = r_pkcs7_cms_parse (cert->bCertificate, payload_size);
 			if (pe->cms) {
 				pe->spcinfo = r_pkcs7_spcinfo_parse (pe->cms);
 			}
@@ -3568,7 +3578,7 @@ static int bin_pe_init_security(RBinPEObj *pe) {
 
 		security_directory->certificates[security_directory->length] = cert;
 		security_directory->length++;
-		offset += cert->dwLength;
+		offset += aligned_length;
 	}
 
 	if (pe->cms && pe->spcinfo && pe->mb) {

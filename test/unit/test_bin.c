@@ -4,6 +4,7 @@
 #include <r_bin.h>
 #include <r_muta.h>
 #include "../../libr/bin/format/mach0/coresymbolication.h"
+#include "../../libr/bin/format/pe/pe.h"
 
 //TODO test r_str_chop_path
 
@@ -1287,6 +1288,71 @@ bool test_r_bin_pe_characteristics_offset(void) {
 	mu_end;
 }
 
+static bool test_r_bin_pe_certificate_entries(void) {
+	const struct {
+		ut32 table_size;
+		ut32 second_length;
+		ut32 expected_count;
+	} cases[] = {
+		{ 32, 10, 2 },
+		{ 24, 8, 2 },
+		{ 32, 0, 1 },
+		{ 32, 7, 1 },
+		{ 20, 10, 1 },
+	};
+	RBuffer *buf = r_buf_new_from_file ("bins/pe/signature.exe");
+	mu_assert_notnull (buf, "PE fixture buffer");
+	ut64 optional = r_buf_read_le32_at (buf, 0x3c) + 24;
+	ut64 directory = optional + offsetof (Pe32_image_optional_header, DataDirectory)
+		+ PE_IMAGE_DIRECTORY_ENTRY_SECURITY * sizeof (Pe32_image_data_directory);
+	ut32 cert_offset = r_buf_read_le32_at (buf, directory);
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		ut8 table[32] = {0};
+		r_write_le32 (table, 9);
+		r_write_le16 (table + 4, PE_WIN_CERT_REVISION_1_0);
+		r_write_le16 (table + 6, PE_WIN_CERT_TYPE_X509);
+		table[8] = 0x41;
+		r_write_le32 (table + 16, cases[i].second_length);
+		r_write_le16 (table + 20, PE_WIN_CERT_REVISION_2_0);
+		r_write_le16 (table + 22, PE_WIN_CERT_TYPE_X509);
+		table[24] = 0x42;
+		table[25] = 0x43;
+		ut8 table_size[4];
+		r_write_le32 (table_size, cases[i].table_size);
+		mu_assert_eq (r_buf_write_at (buf, directory + 4, table_size, sizeof (table_size)), sizeof (table_size), "set certificate table size");
+		mu_assert_eq (r_buf_write_at (buf, cert_offset, table, sizeof (table)), sizeof (table), "write certificate entries");
+
+		RBin *bin = r_bin_new ();
+		RBinFileOptions opt = {0};
+		r_bin_file_options_init (&opt, -1, 0, 0, 0);
+		opt.filename = "certificates.exe";
+		opt.pluginname = "pe";
+		mu_assert_true (r_bin_open_buf (bin, buf, &opt), "load PE with certificate table");
+		RBinPEObj *pe = r_bin_cur (bin)->bo->bin_obj;
+		Pe_image_security_directory *security = pe->security_directory;
+		mu_assert_notnull (security, "parsed certificate table");
+		mu_assert_eq (security->length, cases[i].expected_count, "accepted certificate count");
+		Pe_certificate *first = security->certificates[0];
+		mu_assert_eq (first->dwLength, 9, "first certificate keeps its unaligned length");
+		mu_assert_eq (first->bCertificate[0], 0x41, "first certificate payload");
+		if (security->length == 2) {
+			Pe_certificate *second = security->certificates[1];
+			mu_assert_eq (second->dwLength, cases[i].second_length, "second certificate keeps its length");
+			mu_assert_eq (second->wRevision, PE_WIN_CERT_REVISION_2_0, "second certificate starts after padding");
+			if (cases[i].second_length > 8) {
+				mu_assert_eq (second->bCertificate[0], 0x42, "second certificate payload starts after its header");
+				mu_assert_eq (second->bCertificate[1], 0x43, "second certificate payload ends at its declared length");
+			} else {
+				mu_assert_null (second->bCertificate, "header-only certificate has no payload");
+			}
+		}
+		r_bin_free (bin);
+	}
+	r_unref (buf);
+	mu_end;
+}
+
 bool test_r_bin_pe_lfanew_checks(void) {
 	RBin *bin = r_bin_new ();
 	r_libstore_load (bin->libstore);
@@ -1445,6 +1511,7 @@ bool all_tests(void) {
 	mu_run_test(test_r_bin_te_bounds);
 	mu_run_test(test_r_bin_te_truncated);
 	mu_run_test (test_r_bin_pe_characteristics_offset);
+	mu_run_test (test_r_bin_pe_certificate_entries);
 	mu_run_test (test_r_bin_pe_lfanew_checks);
 	mu_run_test (test_r_bin_mach064_create_arm64);
 	mu_run_test (test_r_bin_create_linked_elf);
