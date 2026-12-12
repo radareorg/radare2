@@ -120,7 +120,7 @@ static int info(RArchSession *as, ut32 q) {
 static bool encode(RArchSession *s, RAnalOp *op, ut32 mask) {
 	R_RETURN_VAL_IF_FAIL (s && op, false);
 	ut8 data[32] = {0};
-	const int len = m68kass (op->mnemonic, data, sizeof (data));
+	const int len = m68kass (op->mnemonic, op->addr, data, sizeof (data));
 	if (len > 0) {
 		r_anal_op_set_bytes (op, op->addr, data, len);
 		return true;
