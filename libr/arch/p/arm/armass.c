@@ -1287,6 +1287,11 @@ static ut32 arm_getshift(const char *str, bool allow_regshift) {
 			reg = getreg (arg);
 			if (reg == -1) {
 				imm = getnum (arg);
+				// getnum leaves err set on a bad operand, so "lsl xyz" cannot
+				// silently assemble as an unshifted operand
+				if (err) {
+					return -1;
+				}
 				return arm_immshift (type, imm);
 			} else {
 				/* Load/Store instruction doesn't allow for register-based shift */

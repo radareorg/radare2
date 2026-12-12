@@ -74,8 +74,8 @@ a "stmeq ip, {r0, r1, r2}" 07008c08
 a "stmeq ip, {r0, r1, r2, r3}" 0f008c08
 a "strbeq ip, [r2, -1]" 01c04205
 a "strbeq r3, [r5]" 0030c505
-aB "strdeq r2, [r4]" f020c401
-aB "strdeq r4, [r8, 80]" f045c801
+aB "strdeq r2, r3, [r4]" f020c401
+aB "strdeq r4, r5, [r8, 80]" f045c801
 a "streq r3, [r5, -4]" 04300505
 a "streq r1, [fp, -304]" 30110b05
 a "strhne r3, [fp, -50]" b2334b11
