@@ -655,6 +655,8 @@ static bool r_bin_coff_init(RBinCoffObj *obj, RBuffer *buf, bool verbose) {
 
 	if (!r_bin_coff_init_scn_hdr (obj)) {
 		R_LOG_WARN ("failed to init section header");
+		obj->hdr.f_nscns = 0;
+		obj->bigobj_hdr.f_nscns = 0;
 		return false;
 	}
 	if (obj->type != COFF_TYPE_XCOFF) {
