@@ -226,14 +226,18 @@ static struct {
 	{ NULL }
 };
 
+// every field of the encoded word has a fixed width, so check the value against
+// it before it is shifted into place
+static bool mips_field(int v, int bits) {
+	return v >= 0 && v <= ((1 << bits) - 1);
+}
+
 static int mips_r(ut8 *b, int op, int rs, int rt, int rd, int sa, int fun) {
 //^this will keep the below mips_r fuctions working
 // diff instructions use a diff arg order (add is rd, rs, rt - sll is rd, rt, sa - sllv is rd, rt, rs
 //static int mips_r (ut8 *b, int op, int rd, int rs, int rt, int sa, int fun) {
-	if (rs < 0 || rt < 0 || rd < 0 || sa < 0 || fun < 0) {
-		return -1;
-	}
-	if (rs > 31 || rt > 31 || rd > 31 || sa > 31 || fun > 63) {
+	if (!mips_field (op, 6) || !mips_field (rs, 5) || !mips_field (rt, 5)
+			|| !mips_field (rd, 5) || !mips_field (sa, 5) || !mips_field (fun, 6)) {
 		return -1;
 	}
 	b[3] = ((op << 2) & 0xfc) | ((rs >> 3) & 3); // 2
@@ -244,7 +248,11 @@ static int mips_r(ut8 *b, int op, int rs, int rt, int rd, int sa, int fun) {
 }
 
 static int mips_i(ut8 *b, int op, int rs, int rt, int imm, int is_branch, ut64 pc) {
-	if (rs < 0 || rt < 0 || rs > 31 || rt > 31) {
+	if (!mips_field (op, 6) || !mips_field (rs, 5) || !mips_field (rt, 5)) {
+		return -1;
+	}
+	// the immediate is a 16-bit field, signed or unsigned depending on the opcode
+	if (!is_branch && (imm < -32768 || imm > 65535)) {
 		return -1;
 	}
 	if (is_branch) {
@@ -264,6 +272,9 @@ static int mips_i(ut8 *b, int op, int rs, int rt, int imm, int is_branch, ut64 p
 }
 
 static int mips_j(ut8 *b, int op, int addr) {
+	if (!mips_field (op, 6) || (addr & 3)) {
+		return -1;
+	}
 	addr /= 4;
 	b[3] = ((op << 2) & 0xfc) | ((addr >> 24) & 3);
 	b[2] = (addr >> 16) & 0xff;
