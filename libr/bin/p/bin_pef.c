@@ -541,18 +541,18 @@ static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
 			sec->unpack = sec->lenUnpack > 0 ? malloc (sec->lenUnpack) : NULL;
 			if (!pac || (sec->lenUnpack > 0 && !sec->unpack)) {
 				free (pac);
-				free (sec->unpack);
+				R_FREE (sec->unpack);
 				return false;
 			}
 			st64 n = r_buf_read_at (bf->buf, sec->offset, pac, paclen);
 			if (n != paclen) {
 				free (pac);
-				free (sec->unpack);
+				R_FREE (sec->unpack);
 				return false;
 			}
 			if (unpack_pidata (sec->unpack, sec->lenUnpack, pac, paclen)) {
 				free (pac);
-				free (sec->unpack);
+				R_FREE (sec->unpack);
 				return false;
 			}
 			free (pac);
