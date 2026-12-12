@@ -214,6 +214,7 @@ extern RAsmPlugin r_asm_plugin_s1c88;
 extern RAsmPlugin r_asm_plugin_s390;
 extern RAsmPlugin r_asm_plugin_xtensa;
 extern RAsmPlugin r_asm_plugin_sh;
+extern RAsmPlugin r_asm_plugin_sm5xx;
 extern RAsmPlugin r_asm_plugin_sparc;
 extern RAsmPlugin r_asm_plugin_stm8;
 extern RAsmPlugin r_asm_plugin_tms320;

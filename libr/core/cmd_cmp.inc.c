@@ -916,6 +916,9 @@ static bool its_an_export(RBinSymbol *s) {
 
 static RList *exports_of(RCore *core, int id0) {
 	RVecRBinSymbol *vec = symbols_of (core, id0);
+	if (!vec) {
+		return NULL;
+	}
 	RList *nlist = r_list_newf (NULL);
 	RBinSymbol *sym;
 	R_VEC_FOREACH (vec, sym) {

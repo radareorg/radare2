@@ -375,8 +375,10 @@ static void swift_parse_fields(RBinSwiftLoader *ld, RBinClass *klass, ut64 fd, u
 		}
 		field->name = r_bin_name_new (field_name);
 		char *fname = r_name_filter_dup (field_name);
-		r_bin_name_filtered (field->name, fname);
-		free (fname);
+		if (fname) {
+			r_bin_name_filtered (field->name, fname);
+			free (fname);
+		}
 		free (field_name);
 		field->vaddr = rec;
 		field->attr.kind = R_BIN_FIELD_KIND_PROPERTY;
@@ -471,8 +473,10 @@ static void swift_parse_type(RBinSwiftLoader *ld, RList *list, SwiftType st) {
 	}
 	RBinClass *klass = r_bin_class_new (otypename, NULL, false);
 	char *typename = r_name_filter_dup (otypename);
-	r_bin_name_filtered (klass->name, typename);
-	free (typename);
+	if (typename) {
+		r_bin_name_filtered (klass->name, typename);
+		free (typename);
+	}
 	klass->origin = R_BIN_CLASS_ORIGIN_BIN;
 	switch (st.kind) {
 	case SWIFT_CDK_ENUM:

@@ -310,3 +310,16 @@ esil: 0xfffffffffff80010,pc,=
 jump: 0xfffffffffff80010
 EOF
 RUN
+
+NAME=BPF big-endian jump target
+FILE=malloc://32
+ARGS=-a bpf -b 64
+CMDS=<<EOF
+e cfg.bigendian=true
+wx 1510000400000005
+ao~jump:
+EOF
+EXPECT=<<EOF
+jump: 0x00000028
+EOF
+RUN

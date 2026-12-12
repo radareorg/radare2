@@ -18,38 +18,37 @@ static void destroy(RBinFile *bf) {
 }
 
 static bool check(RBinFile *bf, RBuffer *b) {
-	int i;
-	ut8 ch;
-	if (r_buf_read_at (b, 0, &ch, 1) != 1) {
+	ut8 header[4];
+	if (r_buf_read_at (b, 0, header, sizeof (header)) != sizeof (header)) {
 		return false;
 	}
-	if (ch != 0x80 && ch != 0x82) {
+	if (header[0] != OMF_THEADR && header[0] != OMF_LHEADR) {
 		return false;
 	}
-	ut16 rec_size = r_buf_read_le16_at (b, 1);
-	ut8 str_size; (void)r_buf_read_at (b, 3, &str_size, 1);
-	ut64 length = r_buf_size (b);
-	if (str_size + 2 != rec_size || length < rec_size + 3) {
+	const ut16 rec_size = r_read_le16 (header + 1);
+	const ut8 str_size = header[3];
+	const ut32 size = (ut32)rec_size + 3;
+	if (str_size + 2 > rec_size || r_buf_size (b) < size) {
 		return false;
 	}
-	// check that the string is ASCII
-	for (i = 4; i < str_size + 4; i++) {
-		if (r_buf_read_at (b, i, &ch, 1) != 1) {
-			break;
-		}
-		if (ch > 0x7f) {
-			return false;
-		}
+	ut8 *record = R_NEWS (ut8, size);
+	if (!record) {
+		return false;
 	}
-	const ut8 *buf = r_buf_data (b, NULL);
-	if (buf == NULL) {
-		// hackaround until we make this plugin not use RBuf.data
-		ut8 buf[1024] = {0};
-		r_buf_read_at (b, 0, buf, sizeof (buf));
-		return r_bin_checksum_omf_ok (buf, sizeof (buf));
+	memcpy (record, header, sizeof (header));
+	ut8 *name = record + sizeof (header);
+	const ut32 remaining = size - sizeof (header);
+	if (r_buf_read_at (b, sizeof (header), name, remaining) != remaining) {
+		free (record);
+		return false;
 	}
-	R_RETURN_VAL_IF_FAIL (buf, false);
-	return r_bin_checksum_omf_ok (buf, length);
+	ut32 i = 0;
+	while (i < str_size && name[i] <= 0x7f) {
+		i++;
+	}
+	const bool valid = i == str_size && r_bin_checksum_omf_ok (record, size);
+	free (record);
+	return valid;
 }
 
 static ut64 baddr(RBinFile *bf) {
@@ -75,13 +74,19 @@ static RList *entries(RBinFile *bf) {
 static bool append_omf_sections(RBinFile *bf, OMF_segment *section, r_bin_omf_obj *obj) {
 	OMF_data *data = section->data;
 	ut32 ct_name = 1;
+	const char *name = NULL;
+	if (section->name_idx && section->name_idx <= obj->nb_name) {
+		name = obj->names[section->name_idx - 1];
+	}
 
 	while (data) {
 		RBinSection *new = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
-		if (section->name_idx && section->name_idx - 1 < obj->nb_name) {
-			new->name = r_str_newf ("%s_%d", obj->names[section->name_idx - 1], ct_name++);
-		} else {
-			new->name = r_str_newf ("no_name_%d", ct_name++);
+		if (!new) {
+			return false;
+		}
+		new->name = r_str_newf ("%s_%" PFMT32u, R_STR_ISEMPTY (name)? "no_name": name, ct_name++);
+		if (!new->name) {
+			return false;
 		}
 		new->size = data->size;
 		new->vsize = data->size;
@@ -105,6 +110,7 @@ static bool sections_vec(RBinFile *bf) {
 	RVecRBinSection_clear (&bf->bo->sections_vec);
 	while (ct_omf_sect < obj->nb_section) {
 		if (!append_omf_sections (bf, obj->sections[ct_omf_sect++], obj)) {
+			RVecRBinSection_clear (&bf->bo->sections_vec);
 			return false;
 		}
 	}
@@ -112,21 +118,26 @@ static bool sections_vec(RBinFile *bf) {
 }
 
 static bool symbols_vec(RBinFile *bf) {
-	OMF_symbol *sym_omf;
-	int ct_sym = 0;
 	if (!bf || !bf->bo || !bf->bo->bin_obj) {
 		return false;
 	}
+	r_bin_omf_obj *obj = bf->bo->bin_obj;
 	RVecRBinSymbol *ret = &bf->bo->symbols_vec;
+	RVecRBinSymbol_clear (ret);
 
-	while (ct_sym < ((r_bin_omf_obj *) bf->bo->bin_obj)->nb_symbol) {
+	ut32 ct_sym;
+	for (ct_sym = 0; ct_sym < obj->nb_symbol; ct_sym++) {
 		RBinSymbol *sym = RVecRBinSymbol_emplace_back (ret);
-		sym_omf = ((r_bin_omf_obj *) bf->bo->bin_obj)->symbols[ct_sym++];
+		if (!sym) {
+			RVecRBinSymbol_clear (ret);
+			return false;
+		}
+		OMF_symbol *sym_omf = obj->symbols[ct_sym];
 		sym->name = r_bin_name_new (sym_omf->name);
 		sym->forwarder = "NONE";
-		sym->paddr = r_bin_omf_get_paddr_sym (bf->bo->bin_obj, sym_omf);
-		sym->vaddr = r_bin_omf_get_vaddr_sym (bf->bo->bin_obj, sym_omf);
-		sym->ordinal = ct_sym;
+		sym->paddr = r_bin_omf_get_paddr_sym (obj, sym_omf);
+		sym->vaddr = r_bin_omf_get_vaddr_sym (obj, sym_omf);
+		sym->ordinal = ct_sym + 1;
 	}
 	return true;
 }

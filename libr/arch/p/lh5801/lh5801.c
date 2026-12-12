@@ -113,6 +113,7 @@ enum lh5801_insn_format {
 	LH5801_IFMT_AREG = 2 << 4, /* accumulator */
 	LH5801_IFMT_SREG = 3 << 4, /* stack pointer */
 	LH5801_IFMT_PREG = 4 << 4, /* program counter */
+	LH5801_IFMT_XREG = 5 << 4, /* fixed X register */
 	LH5801_IFMT_REG_MASK = 7 << 4,
 
 	/* Branch and vector jump instructions may have a three-bit condition
@@ -547,14 +548,9 @@ const struct lh5801_insn_desc lh5801_insn_descs[] = {
 		.opcode = 0xf7
 	},
 	{ /* rol */
-		/* FIXME:
-		 * In the technical reference manual rol is encoded as 0xd8
-		 * (vej d8h) in one table and 0xdd (inc a) in another. The
-		 * actual encoding of rol should be used instead.
-		 */
 		.iclass = LH5801_INSNC_ROL,
 		.format = 0,
-		.opcode = 0xdd
+		.opcode = 0xdb
 	},
 	{ /* ror */
 		.iclass = LH5801_INSNC_ROR,
@@ -573,12 +569,12 @@ const struct lh5801_insn_desc lh5801_insn_descs[] = {
 	},
 	{ /* drl (x) */
 		.iclass = LH5801_INSNC_DRL,
-		.format = 0, //LH5801_IFMT_XREG|LH5801_IFMT_RMEM|LH5801_IFMT_FD_MOD,
+		.format = LH5801_IFMT_XREG | LH5801_IFMT_RMEM | LH5801_IFMT_FD_MOD,
 		.opcode = 0xd7
 	},
 	{ /* drr (x) */
 		.iclass = LH5801_INSNC_DRR,
-		.format = 0, //LH5801_IFMT_XREG|LH5801_IFMT_RMEM|LH5801_IFMT_FD_MOD,
+		.format = LH5801_IFMT_XREG | LH5801_IFMT_RMEM | LH5801_IFMT_FD_MOD,
 		.opcode = 0xd3
 	},
 	{ /* aex */
@@ -706,22 +702,15 @@ const struct lh5801_insn_desc lh5801_insn_descs[] = {
 		.format = LH5801_IFMT_VEJ,
 		.opcode = 0xc0
 	},
+	{ /* vmj 00h */
+		.iclass = LH5801_INSNC_VMJ,
+		.format = LH5801_IFMT_IMM1,
+		.opcode = 0xcd
+	},
 	{ /* vcc 00h */
 		.iclass = LH5801_INSNC_VCC,
 		.format = LH5801_IFMT_IMM1|LH5801_IFMT_COND,
 		.opcode = 0xc1
-	},
-	{ /* vmj 00h */
-		/* FIXME:
-		 * This instruction is documented in the technical reference
-		 * manual, but when decoded in the same way as bcc, it looks
-		 * like vvr (vector jump if overflow is reset).
-		 * It should be tested what the hardware does on vmj with the
-		 * overflow bit set.
-		 */
-		.iclass = LH5801_INSNC_VMJ,
-		.format = LH5801_IFMT_IMM1,
-		.opcode = 0xcd
 	},
 	{ /* rtn */
 		.iclass = LH5801_INSNC_RTN,
@@ -735,11 +724,17 @@ const struct lh5801_insn_desc lh5801_insn_descs[] = {
 	}
 };
 
+static bool lh5801_is_vej(ut8 opcode) {
+	return !(opcode & 1) && opcode >= 0xc0 && opcode <= 0xf6;
+}
 
 /* Decodes one instruction.
  * returns -1 on invalid instructions, the length on valid instructions,
  * and 0 when decoding wasn't possible due to a too small length */
 int lh5801_decode(struct lh5801_insn *insn, const ut8 *buf, int len) {
+	if (!buf || len < 1) {
+		return 0;
+	}
 	int fd = (buf[0] == 0xfd);
 	int type = -1;
 	unsigned i;
@@ -785,41 +780,40 @@ int lh5801_decode(struct lh5801_insn *insn, const ut8 *buf, int len) {
 
 		/* The short vector subroutine jump instructions require
 		 * special treatment. */
-		if (fmt & LH5801_IFMT_VEJ) {
-			if (!(byte & 1) && byte >= 0xc0 && byte <= 0xf6) {
-				type = i;
-				break;
-			}
+		if ((fmt & LH5801_IFMT_VEJ) && lh5801_is_vej (byte)) {
+			type = i;
+			break;
 		}
 	}
 	if (type == -1)
 		return -1;
+	const int immediate_size = LH5801_IFMT_IMMS (desc.format);
+	if (len <= immediate_size) {
+		return 0;
+	}
 
 	/* fill the insn structure. */
 	insn->iclass = desc.iclass;
 	insn->type = type;
 	insn->fd = fd;
 	insn->opcode = buf[0];
-	switch (LH5801_IFMT_IMMS(desc.format)) {
-	case 3: insn->imm[2] = buf[3];
-	case 2: insn->imm[1] = buf[2];
-	case 1: insn->imm[0] = buf[1];
-	}
+	memcpy (insn->imm, buf + 1, immediate_size);
 
 	/* return the instruction length */
-	return fd + 1 + LH5801_IFMT_IMMS(desc.format);
+	return fd + 1 + immediate_size;
 }
 
 /* Print the accessed register. Buf must point to a buffer of at least eight
  * bytes. Only the return value should be used. */
 static char *print_reg(char *buf, const struct lh5801_insn *insn) {
 	const struct lh5801_insn_desc desc = lh5801_insn_descs[insn->type];
-	unsigned regnr = (insn->opcode >> 4) & 3;
+	const unsigned reg = desc.format & LH5801_IFMT_REG_MASK;
+	const unsigned regnr = reg == LH5801_IFMT_XREG? 0: (insn->opcode >> 4) & 3;
 	const char names[] = "xyu";
 	char *saved_buf = buf;
 
 	/* Handle A, S, and P, before handling R */
-	switch(desc.format & LH5801_IFMT_REG_MASK) {
+	switch (reg) {
 		case LH5801_IFMT_AREG: return "a";
 		case LH5801_IFMT_SREG: return "s";
 		case LH5801_IFMT_PREG: return "p";
@@ -900,6 +894,7 @@ void lh5801_print_insn(char *out, int size, const struct lh5801_insn *insn) {
 	case LH5801_IFMT_IMM0|LH5801_IFMT_AREG:
 	case LH5801_IFMT_IMM0|LH5801_IFMT_SREG:
 	case LH5801_IFMT_IMM0|LH5801_IFMT_PREG:
+	case LH5801_IFMT_IMM0|LH5801_IFMT_XREG:
 		snprintf(out, size, "%s %s", mnem, print_reg(regbuf, insn));
 		break;
 	case LH5801_IFMT_IMM1:
@@ -915,6 +910,9 @@ void lh5801_print_insn(char *out, int size, const struct lh5801_insn *insn) {
 	case LH5801_IFMT_IMM1|LH5801_IFMT_BCH:
 		snprintf(out, size, "%s %c%02xh", mnem,
 			(insn->opcode & 0x10)? '-':'+', insn->imm[0]);
+		break;
+	case LH5801_IFMT_IMM2|LH5801_IFMT_SREG:
+		snprintf (out, size, "%s s, %02x%02xh", mnem, insn->imm[0], insn->imm[1]);
 		break;
 	case LH5801_IFMT_IMM2:
 		if (desc.format & LH5801_IFMT_FD_MOD) {

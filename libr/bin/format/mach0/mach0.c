@@ -1250,16 +1250,15 @@ static bool parse_function_starts(struct MACH0_(obj_t) * mo, ut64 off) {
 	fc.datasize = r_read_ble32 (&sfc[12], be);
 
 	if ((int)fc.datasize > 0) {
-		ut8 *buf = calloc (1, fc.datasize + 1);
+		if (fc.dataoff > mo->size || (ut64)fc.dataoff + fc.datasize > mo->size) {
+			R_LOG_WARN ("Likely overflow while parsing LC_FUNCTION_STARTS command");
+			return false;
+		}
+		ut8 *buf = calloc (1, (size_t)fc.datasize + 1);
 		if (!buf) {
 			return false;
 		}
 		mo->func_size = fc.datasize;
-		if (fc.dataoff > mo->size || fc.dataoff + fc.datasize > mo->size) {
-			free (buf);
-			R_LOG_WARN ("Likely overflow while parsing LC_FUNCTION_STARTS command");
-			return false;
-		}
 		len = r_buf_read_at (mo->b, fc.dataoff, buf, fc.datasize);
 		if (len != fc.datasize) {
 			free (buf);
@@ -2549,7 +2548,7 @@ struct MACH0_(obj_t) * MACH0_(new_buf)(RBinFile *bf, RBuffer *buf, struct MACH0_
 	mo->main_addr = UT64_MAX;
 	RVecRBinReloc_init (&mo->reloc_fixups);
 	RVecRBinTrycatch_init (&mo->trycatch);
-	mo->kv = sdb_new (NULL, "bin.mach0", 0);
+	mo->kv = sdb_new0 ();
 	mo->imports_by_name = ht_pp_new0 ();
 	// probably unnecessary indirection if we pass bf or bo to the apis instead of mo
 	// RVecRBinSymbol_init (&options->bf->bo->symbols_vec);

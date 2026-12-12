@@ -3,7 +3,7 @@
 #if R_INCLUDE_BEGIN
 static void __clean_lines_cache(RCore *core);
 
-static void __core_cmd_search_backward_prelude(RCore *core, bool doseek, bool forward);
+static void cmd_search_adjacent_prelude(RCore *core, bool doseek, bool forward);
 
 // clang-format off
 
@@ -29,12 +29,12 @@ static RCoreHelpMessage help_msg_s = {
 	"sd", " ([addr])", "show delta seek compared to all possible reference bases",
 	"sf", "[?] [addr]", "seek to function (f->addr+f->size)",
 	"sf.", "", "seek to the beginning of current function",
-	"sfp", "", "seek to the function prelude checking back blocksize bytes",
+	"sfp", "[pf]", "seek to previous function (see sf?)",
 	"sff", "", "seek to the nearest flag backwards (uses fd and ignored the delta)",
 	"sg/sG", "", "seek begin (sg) or end (sG) of section or file",
 	"sh", "", "open a basic shell (aims to support basic posix syntax)",
 	"sl", "[?] [+-]line", "seek to line",
-	"sn/sp", " ([nkey])", "seek to next/prev location, as specified by scr.nkey",
+	"sn/sp", " [kind]", "seek to next/previous flag, function or hit (see sn?)",
 	"snp", "", "seek to next function prelude",
 	"spp", "", "seek to prev function prelude",
 	"so", " ([[-]N])", "seek to N opcode(s) forward (or backward when N is negative), N=1 by default",
@@ -79,16 +79,13 @@ static RCoreHelpMessage help_msg_sC = {
 };
 
 static RCoreHelpMessage help_msg_sn = {
-	"Usage:", "sn[p]", "",
-	"sn", " [line]", "seek to next address",
-	"snp", "", "seek to next prelude",
-	NULL
-};
-
-static RCoreHelpMessage help_msg_sp = {
-	"Usage:", "sp[p]", "",
-	"sp", " [line]", "seek to previous address",
-	"spp", "", "seek to previous prelude",
+	"Usage:", "sn/sp [flag|fun|hit]", "seek to the next/previous match",
+	"sn/sp", "", "use scr.nkey (default: flag)",
+	"sn/sp", " flag", "seek by flag address",
+	"sn/sp", " fun", "seek by analyzed function address",
+	"sn/sp", " hit", "seek by search hit flag (search.prefix)",
+	"sn", " opc", "seek to the next instruction (use so- for the previous one)",
+	"snp/spp", "", "seek to the next/previous architecture function prelude",
 	NULL
 };
 
@@ -506,7 +503,7 @@ static void cmd_sf(RCore *core, const char *input) {
 			r_cons_cmd_help_match (core->cons, help_msg_sf, "sfn", 0, false);
 			break;
 		case 'p': // next prelude
-			r_core_cmd0 (core, "/pp;s hit.prelude;f-hit.prelude");
+			cmd_search_adjacent_prelude (core, true, true);
 			break;
 		case 'f': // next flag
 			{
@@ -536,7 +533,7 @@ static void cmd_sf(RCore *core, const char *input) {
 			r_cons_cmd_help_match (core->cons, help_msg_sf, "sfp", 0, false);
 			break;
 		case 'p': // previous prelude
-			r_core_cmd0 (core, "s `ap`");
+			cmd_search_adjacent_prelude (core, true, false);
 			break;
 		case 'f': // previous flag
 			{
@@ -937,33 +934,35 @@ static int cmd_seek(void *data, const char *input) {
 		}
 		break;
 	case 'n': // "sn"
-		if (input[1] == '?') {
-			r_cons_cmd_help (core->cons, help_msg_sn);
-		} else if (input[1] == 'p') { // "snp" - seek next prelude
-			__core_cmd_search_backward_prelude (core, true, true);
-		} else {
-			if (!silent) {
-				r_io_sundo_push (core->io, core->addr, r_print_get_cursor (core->print));
-			}
-			const char *nkey = (input[1] == ' ')
-				? input + 2
-				: r_config_get (core->config, "scr.nkey");
-			r_core_seek_next (core, nkey);
-		}
-		break;
 	case 'p': // "sp"
-		if (input[1] == '?') {
-			r_cons_cmd_help (core->cons, help_msg_sp);
-		} else if (input[1] == 'p') { // "spp" - seek previous prelude
-			__core_cmd_search_backward_prelude (core, true, false);
-		} else {
-			if (!silent) {
-				r_io_sundo_push (core->io, core->addr, r_print_get_cursor (core->print));
+		{
+			const bool forward = *input == 'n';
+			const bool prelude = input[1] == 'p';
+			if (input[1] == '?' || (prelude && input[2] == '?')) {
+				r_cons_cmd_help (core->cons, help_msg_sn);
+				break;
 			}
-			const char *nkey = (input[1] == ' ')
-				? input + 2
-				: r_config_get (core->config, "scr.nkey");
-			r_core_seek_previous (core, nkey);
+			const ut64 previous = core->addr;
+			const int cursor = r_print_get_cursor (core->print);
+			if (prelude && !input[2]) {
+				cmd_search_adjacent_prelude (core, true, forward);
+			} else if (!input[1] || input[1] == ' ') {
+				const char *kind = input[1]? r_str_trim_head_ro (input + 2): "";
+				if (R_STR_ISEMPTY (kind)) {
+					kind = r_config_get (core->config, "scr.nkey");
+				} else if (strcmp (kind, "flag") && strcmp (kind, "fun") && strcmp (kind, "hit")
+						&& !(forward && !strcmp (kind, "opc"))) {
+					R_LOG_ERROR ("Unknown seek kind '%s' (see %s?)", kind, forward? "sn": "sp");
+					r_core_return_value (core, R_CMD_RC_FAILURE);
+					break;
+				}
+				(forward? r_core_seek_next: r_core_seek_previous) (core, kind);
+			} else {
+				r_core_return_invalid_command (core, forward? "sn": "sp", input[1]);
+			}
+			if (!silent && previous != core->addr) {
+				r_io_sundo_push (core->io, previous, cursor);
+			}
 		}
 		break;
 	case 'a': // "sa"

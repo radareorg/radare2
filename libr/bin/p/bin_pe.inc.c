@@ -3,6 +3,7 @@
 #include <limits.h>
 #include <r_bin.h>
 #include "../i/private.h"
+#include "../format/go/go.h"
 #include "pe/pe.h"
 #include "../format/pe/dotnet.h"
 
@@ -883,6 +884,22 @@ static char* types(RBinFile *bf) {
 	return r_strbuf_drain (sb);
 }
 
+static ut64 go_pe_v2p(void *user, ut64 va) {
+	RBinPEObj *pe = (RBinPEObj *)user;
+	const ut64 base = PE_(r_bin_pe_get_image_base) (pe);
+	if (va < base || va - base > UT32_MAX) {
+		return UT64_MAX;
+	}
+	const PE_DWord rva = (PE_DWord)(va - base);
+	struct r_bin_pe_section_t *s;
+	R_VEC_FOREACH (&pe->sections, s) {
+		if (rva >= s->vaddr && rva - s->vaddr < s->vsize) {
+			return s->paddr + (rva - s->vaddr);
+		}
+	}
+	return UT64_MAX;
+}
+
 static bool symbols_vec(RBinFile *bf) {
 	RBinSymbol *ptr = NULL;
 	RVecPEExport *symbols = NULL;
@@ -991,6 +1008,17 @@ static bool symbols_vec(RBinFile *bf) {
 		}
 	}
 
+	if (!RVecRBinSection_empty (&bf->bo->sections_vec) || sections_vec (bf)) {
+		RBinGoLoader ld = {
+			.bf = bf,
+			.sections = &bf->bo->sections_vec,
+			.user = pe,
+			.scan_data_sections = true,
+			.big_endian = PE_(r_bin_pe_is_big_endian) (pe),
+			.v2p = go_pe_v2p,
+		};
+		r_bin_go_load_symbols (&ld, ret);
+	}
 	find_pe_overlay (bf);
 	return true;
 }
@@ -1338,6 +1366,16 @@ static RBinInfo* info(RBinFile *bf) {
 	}
 	if (is_vb6 (bf)) {
 		ret->lang = "vb";
+	}
+	if (!ret->lang && (!RVecRBinSection_empty (&bf->bo->sections_vec) || sections_vec (bf))) {
+		RBinGoLoader ld = {
+			.bf = bf,
+			.sections = &bf->bo->sections_vec,
+			.user = pe,
+			.scan_data_sections = true,
+			.v2p = go_pe_v2p,
+		};
+		r_bin_go_load_buildinfo (&ld, ret);
 	}
 	const char *typestr = PE_(r_bin_pe_is_dll) (pe)? "DLL (Dynamic Link Library)": "EXEC (Executable file)";
 	ret->type = strdup (typestr);

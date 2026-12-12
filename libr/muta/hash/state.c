@@ -79,7 +79,7 @@ R_API ut8 *r_hash_do_sha1(RHash *ctx, const ut8 *input, int len) {
 		r_sha1_init (&ctx->sha1);
 	}
 	r_sha1_update (&ctx->sha1, input, len);
-	if (ctx->rst || len < 1) {
+	if (ctx->rst) {
 		r_sha1_final (ctx->digest, &ctx->sha1);
 	}
 	return ctx->digest;
@@ -94,7 +94,7 @@ R_API ut8 *r_hash_do_sha256(RHash *ctx, const ut8 *input, int len) {
 		r_sha256_init (&ctx->sha256);
 	}
 	r_sha256_update (&ctx->sha256, input, len);
-	if (ctx->rst || len == 0) {
+	if (ctx->rst) {
 		r_sha256_final (ctx->digest, &ctx->sha256);
 	}
 	return ctx->digest;
@@ -108,7 +108,7 @@ R_API ut8 *r_hash_do_sha384(RHash *ctx, const ut8 *input, int len) {
 		r_sha384_init (&ctx->sha384);
 	}
 	r_sha384_update (&ctx->sha384, input, len);
-	if (ctx->rst || len == 0) {
+	if (ctx->rst) {
 		r_sha384_final (ctx->digest, &ctx->sha384);
 	}
 	return ctx->digest;
@@ -123,7 +123,7 @@ R_API ut8 *r_hash_do_sha512(RHash *ctx, const ut8 *input, int len) {
 		r_sha512_init (&ctx->sha512);
 	}
 	r_sha512_update (&ctx->sha512, input, len);
-	if (ctx->rst || len == 0) {
+	if (ctx->rst) {
 		r_sha512_final (ctx->digest, &ctx->sha512);
 	}
 	return ctx->digest;

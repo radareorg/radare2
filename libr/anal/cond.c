@@ -76,29 +76,21 @@ R_API RAnalCond *r_anal_cond_clone(RAnalCond *cond) {
 
 R_API int r_anal_cond_eval(RAnal *anal, RAnalCond *cond) {
 	R_RETURN_VAL_IF_FAIL (anal && cond, false);
-	// XXX: sign issue here?
-	st64 arg0 = (st64) r_anal_value_to_ut64 (anal, cond->left);
-	if (cond->right) {
-		st64 arg1 = (st64) r_anal_value_to_ut64 (anal, cond->right);
-		switch (cond->type) {
-		case R_ANAL_CONDTYPE_EQ: return arg0 == arg1;
-		case R_ANAL_CONDTYPE_NE: return arg0 != arg1;
-		case R_ANAL_CONDTYPE_GE: return arg0 >= arg1;
-		case R_ANAL_CONDTYPE_GT: return arg0 > arg1;
-		case R_ANAL_CONDTYPE_LE: return arg0 <= arg1;
-		case R_ANAL_CONDTYPE_LT: return arg0 < arg1;
-		}
-	} else {
-		switch (cond->type) {
-		case R_ANAL_CONDTYPE_EQ: return !arg0;
-		case R_ANAL_CONDTYPE_NE: return arg0;
-		case R_ANAL_CONDTYPE_GT: return arg0 > 0;
-		case R_ANAL_CONDTYPE_GE: return arg0 >= 0;
-		case R_ANAL_CONDTYPE_LT: return arg0 < 0;
-		case R_ANAL_CONDTYPE_LE: return arg0 <= 0;
-		}
+	const ut64 left = r_anal_value_to_ut64 (anal, cond->left);
+	const ut64 right = cond->right? r_anal_value_to_ut64 (anal, cond->right): 0;
+	switch (cond->type) {
+	case R_ANAL_CONDTYPE_EQ: return left == right;
+	case R_ANAL_CONDTYPE_NE: return cond->right? left != right: (st64)left;
+	case R_ANAL_CONDTYPE_GE: return (st64)left >= (st64)right;
+	case R_ANAL_CONDTYPE_GT: return (st64)left > (st64)right;
+	case R_ANAL_CONDTYPE_LE: return (st64)left <= (st64)right;
+	case R_ANAL_CONDTYPE_LT: return (st64)left < (st64)right;
+	case R_ANAL_CONDTYPE_HS: return left >= right;
+	case R_ANAL_CONDTYPE_HI: return left > right;
+	case R_ANAL_CONDTYPE_LS: return left <= right;
+	case R_ANAL_CONDTYPE_LO: return left < right;
+	default: return false;
 	}
-	return false;
 }
 
 R_API char *r_anal_cond_tostring(RAnalCond *cond) {

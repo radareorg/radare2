@@ -1,5 +1,14 @@
 # MIPS32 Vol. II (MD00086): ROTR rs=00001 funct=000010, ROTRV sa=00001 funct=000110
-dB "rotr t0, t1, 0x4" 00294102 0x0
-dB "rotrv t0, t1, t2" 01494046 0x0
-dB "srl t0, t1, 0x4" 00094102 0x0
-dB "srlv t0, t1, t2" 01494006 0x0
+dE "rotr t0, t1, 0x4" 00294102
+dE "rotrv t0, t1, t2" 01494046
+adE "srl t0, t1, 0x4" 00094102
+adE "srlv t0, t1, t2" 01494006
+dE "rotr t6, t1, 0x0" 00297002
+adE "srl t7, t1, 0x1f" 00097fc2
+
+d "rotr t0, t1, 0x4" 02412900
+d "rotrv t0, t1, t2" 46404901
+ad "srl t0, t1, 0x4" 02410900
+ad "srlv t0, t1, t2" 06404901
+d "rotr v0, t1, 0x1f" c2172900
+ad "srl v0, t1, 0x0" 02100900

@@ -43,28 +43,30 @@ R_API bool r_sandbox_check_path(const char *path);
 R_API int r_sandbox_kill(int pid, int sig);
 
 /* management */
-#define R_SANDBOX_GRAIN_NONE (0)
-#define R_SANDBOX_GRAIN_SOCKET (1)
-#define R_SANDBOX_GRAIN_DISK (2)
-#define R_SANDBOX_GRAIN_FILES (4)
-#define R_SANDBOX_GRAIN_EXEC (8)
-#define R_SANDBOX_GRAIN_ENVIRON (16)
-#define R_SANDBOX_GRAIN_NETWORK (32)
-#define R_SANDBOX_GRAIN_HIDDEN (64)
-#define R_SANDBOX_GRAIN_SCRIPT (128)
+#define R_SANDBOX_GRAIN_NONE (0U)
+#define R_SANDBOX_GRAIN_SOCKET (1U)
+#define R_SANDBOX_GRAIN_DISK (2U)
+#define R_SANDBOX_GRAIN_FILES (4U)
+#define R_SANDBOX_GRAIN_EXEC (8U)
+#define R_SANDBOX_GRAIN_ENVIRON (16U)
+#define R_SANDBOX_GRAIN_NETWORK (32U)
+#define R_SANDBOX_GRAIN_HIDDEN (64U)
+#define R_SANDBOX_GRAIN_SCRIPT (128U)
 #define R_SANDBOX_GRAIN_ALL UT32_MAX
 
 R_API bool r_sandbox_enable(bool e);
 R_API bool r_sandbox_disable(bool e);
-R_API int r_sandbox_grain(int mask);
+R_API ut32 r_sandbox_grain(ut32 mask);
 // Parse without changing sandbox state; leave mask unchanged on failure.
-R_API bool r_sandbox_grain_parse(const char *R_NONNULL expr, int *R_NONNULL mask);
-R_API bool r_sandbox_check(int mask);
+R_API bool r_sandbox_grain_parse(const char *R_NONNULL expr, ut32 *R_NONNULL mask);
+R_API bool r_sandbox_check(ut32 mask);
+// Tell if this thread is sandboxed and which permissions it holds.
+R_API bool r_sandbox_policy(ut32 *R_NONNULL grain);
 R_API bool r_sandbox_check_localhost(const char *str);
 R_API bool r_sandbox_check_connect(const char *str);
 typedef void *(*RSandboxCallback)(void *user);
-R_API void *r_sandbox_run(int grain, RSandboxCallback callback, void *user);
-R_API void *r_sandbox_run_path(int grain, R_UNOWNED const char *path, RSandboxCallback callback, void *user);
+R_API void *r_sandbox_run(ut32 grain, RSandboxCallback callback, void *user);
+R_API void *r_sandbox_run_path(ut32 grain, R_UNOWNED const char *path, RSandboxCallback callback, void *user);
 R_API bool r_sandbox_check_writepath(const char *path);
 
 #ifdef __cplusplus

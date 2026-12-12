@@ -16,7 +16,7 @@ EXPECT=<<EOF
 |           0x00010b2d      01             nop
 |           0x00010b2e      dd59           pushl r9
 |           0x00010b30      dd57           pushl r7
-|           0x00010b32      fb02ef3d00..   calls $0x2, sym.___start
+|           0x00010b32      fb02ef3d00..   calls $0x2, sym.___start    ; fcn.00010b78
 |           0x00010b39      01             nop
 |           0x00010b3a      c000c2045e     addl2 $0x0, 0x5e04(r2)
 |           0x00010b3f      9eef739501..   movab loc.__init_array_end, r6

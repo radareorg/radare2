@@ -1633,11 +1633,11 @@ s sym.funcarg
 pd 1
 EOF
 EXPECT=<<EOF
-154: sym.funcarg (char *arg1, uint32_t arg2);
+154: sym.funcarg (char *arg1, int64_t arg2);
 ; arg char *arg1 @ rdi
-; arg uint32_t arg2 @ rsi
+; arg int64_t arg2 @ rsi
 ; var char *var_8h @ rbp-0x8
-; var uint32_t var_ch @ rbp-0xc
+; var int32_t var_ch @ rbp-0xc
 0x0000068a      55             push rbp
 EOF
 RUN
@@ -1654,9 +1654,9 @@ s sym.funcarg
 pd 1
 EOF
 EXPECT=<<EOF
-147: sym.funcarg (char *arg_8h, uint32_t arg_ch);
+147: sym.funcarg (char *arg_8h, int32_t arg_ch);
 ; arg char *arg_8h @ ebp+0x8
-; arg uint32_t arg_ch @ ebp+0xc
+; arg int32_t arg_ch @ ebp+0xc
 ; var int32_t var_4h @ ebp-0x4
 0x0000054d      55             push ebp
 EOF
@@ -1903,7 +1903,7 @@ aaft
 afv
 EOF
 EXPECT=<<EOF
-var uint64_t canary @ rbp-0x8
+var int64_t canary @ rbp-0x8
 EOF
 RUN
 
@@ -1970,8 +1970,8 @@ var char * var_1498h @ rbp-0x1498
 var char * s @ rbp-0x14a0
 var char * var_14a8h @ rbp-0x14a8
 var int32_t var_14ach @ rbp-0x14ac
-var uint32_t var_14b0h @ rbp-0x14b0
-var uint32_t var_14b4h @ rbp-0x14b4
+var int32_t var_14b0h @ rbp-0x14b0
+var int32_t var_14b4h @ rbp-0x14b4
 var pid_t pid @ rbp-0x14b8
 var int32_t var_14bch @ rbp-0x14bc
 var signed int var_14c0h @ rbp-0x14c0
@@ -2007,7 +2007,7 @@ var int32_t var_8ch @ rbp-0x8c
 var int32_t var_90h @ rbp-0x90
 var int32_t var_94h @ rbp-0x94
 var int32_t var_98h @ rbp-0x98
-var uint32_t var_9ch @ rbp-0x9c
+var int32_t var_9ch @ rbp-0x9c
 var signed int var_a0h @ rbp-0xa0
 var signed int var_a4h @ rbp-0xa4
 var char ** str @ rbp-0xb0
@@ -2533,24 +2533,20 @@ txt mbstate_t *
 EOF
 EXPECT=<<EOF
 int64_t
-uint8_t
+int8_t
 char *
 int16_t
-int8_t
 int
 char **
 =
 int64_t
 char *
-uint32_t
 int32_t
-uint64_t
-uint8_t
+int8_t
 size_t
 void *
 mbstate_t *
 wint_t
-int8_t
 =
 fcn.0000f770
 fcn.00011b90
@@ -2854,7 +2850,7 @@ a:tp
 afv~var_18h
 EOF
 EXPECT=<<EOF
-var uint64_t var_18h @ rbp-0x18
+var int64_t var_18h @ rbp-0x18
 EOF
 RUN
 
@@ -3081,6 +3077,24 @@ struct.bar.gap=char,0,0
 struct.bar.val=int,8,0
 struct.bar.val.@.aligned=8
 EXPECT
+RUN
+
+NAME=Type redefinition keeps literal attribute values and drops old fields
+FILE=--
+CMDS=<<EOF
+'td struct Label __attribute__((note("left;right=value"))) { int old; };
+tk ~struct.Label
+'td struct Label __attribute__((note("second;label=value"))) { char current; };
+tk ~struct.Label
+EOF
+EXPECT=<<EOF
+struct.Label=old
+struct.Label.@.note="left;right=value"
+struct.Label.old=int,0,0
+struct.Label=current
+struct.Label.@.note="second;label=value"
+struct.Label.current=char,0,0
+EOF
 RUN
 
 NAME=packed struct type print
@@ -3680,7 +3694,7 @@ aaft
 afv @ 0
 EOF2
 EXPECT=<<EOF2
-arg uint64_t arg1 @ rdi
+arg int64_t arg1 @ rdi
 var void * p @ rbp-0x8
 EOF2
 RUN
@@ -3707,7 +3721,7 @@ aaft
 afv @ 0
 EOF2
 EXPECT=<<EOF2
-arg uint64_t arg1 @ rdi
+arg int64_t arg1 @ rdi
 var void * f @ rbp-0x8
 EOF2
 RUN
@@ -4842,7 +4856,7 @@ var struct mys var_88h @ rbp-0x88
 EOF
 RUN
 
-NAME=aft does not shrink a local below its width on a partial clear
+NAME=aft preserves local types on partial clears and clears of pointers and arrays
 FILE=malloc://256
 ARGS=-a x86 -b 64 -e types.sizes=true
 CMDS=<<EOF
@@ -4854,9 +4868,18 @@ afn memset @ 0x30
 af @ 0
 aft
 afv
+wx 08 @ 0x13
+'afvt var_8h int *
+aft
+afv
+'afvt var_8h int [2]
+aft
+afv
 EOF
 EXPECT=<<EOF
 var int64_t var_8h @ rbp-0x8
+var int * var_8h @ rbp-0x8
+var int [2] var_8h @ rbp-0x8
 EOF
 RUN
 

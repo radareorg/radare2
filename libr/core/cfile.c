@@ -187,10 +187,9 @@ R_API bool r_core_file_reopen(RCore *core, const char *args, int perm, int loadb
 		} while (!r_debug_is_dead (core->dbg));
 		r_debug_detach (core->dbg, core->dbg->pid);
 		perm = R_PERM_RWX;
-	} else {
-		if (!perm) {
-			perm = R_PERM_R; // 4
-		}
+	} else if (!perm) {
+		// read-only, but sections keep the x bit the file was opened with
+		perm = R_PERM_R | (odesc->perm & R_PERM_X);
 	}
 	if (!ofilepath) {
 		R_LOG_ERROR ("Unknown file path");
@@ -236,6 +235,12 @@ R_API bool r_core_file_reopen(RCore *core, const char *args, int perm, int loadb
 			}
 		}
 		r_io_fd_close (core->io, odesc->fd);
+		// close the rest before rbin maps the new file: its zero-filled
+		// tails reuse null:// descs that closing them later would unmap
+		if (core->io->desc && core->io->desc->fd >= 0) {
+			r_core_cmd0 (core, "o-!");
+		}
+		r_core_file_close_all_but (core);
 		R_LOG_INFO ("File %s reopened in %s mode", path, (perm & R_PERM_W)? "read-write": "read-only");
 		if (loadbin && (loadbin == 2 || had_rbin_info)) {
 			ut64 baddr;
@@ -259,7 +264,8 @@ R_API bool r_core_file_reopen(RCore *core, const char *args, int perm, int loadb
 			origoff = r_num_math (core->num, "entry0");
 		}
 
-		if (core->bin->cur && r_io_desc_get (core->io, file->fd) && !loadbin) {
+		// r_core_bin_load runs cmd.load, which can close the new desc
+		if (!loadbin && core->bin->cur && r_io_desc_get (core->io, file->fd)) {
 			//force here NULL because is causing uaf look this better in future XXX @alvarofe
 			core->bin->cur = NULL;
 		}
@@ -287,10 +293,6 @@ R_API bool r_core_file_reopen(RCore *core, const char *args, int perm, int loadb
 	}
 	// update anal io bind
 	r_io_bind (core->io, &(core->anal->iob));
-	if (core->io->desc && core->io->desc->fd >= 0) {
-		r_core_cmd0 (core, "o-!");
-	}
-	r_core_file_close_all_but (core);
 	// This is done to ensure that the file is correctly
 	// loaded into the view
 	free (obinfilepath);
@@ -723,9 +725,9 @@ static bool linkcb(void *user, void *data, ut32 id) {
 	RIODesc *desc = (RIODesc *)data;
 
 	RBinFile *bf = r_bin_file_find_by_fd (ld->bin, desc->fd);
-	if (bf) {
+	RVecRBinSymbol *symbols = bf? r_bin_file_get_symbols_vec (bf): NULL;
+	if (symbols) {
 		RBinSymbol *sym;
-		RVecRBinSymbol *symbols = r_bin_file_get_symbols_vec (bf);
 		R_VEC_FOREACH (symbols, sym) {
 			const char *sname = r_bin_name_tostring (sym->name);
 			if (!strcmp (sname, ld->name)) {

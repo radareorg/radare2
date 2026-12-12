@@ -201,6 +201,7 @@ R_API char *r_cons_rgb_str(RCons *cons, char *outstr, size_t sz, RColor *rcolor)
 }
 
 R_API char *r_cons_rgb_tostring(ut8 r, ut8 g, ut8 b) {
+	const RColor brown = RColor_BROWN;
 	const char *str = NULL;
 	if (r == 0x00 && g == b && g == 0) {
 		str = "black";
@@ -210,6 +211,8 @@ R_API char *r_cons_rgb_tostring(ut8 r, ut8 g, ut8 b) {
 		str = "red";
 	} else if (g == 0xff && r == 0x80 && b == 0) {
 		str = "orange";
+	} else if (r == brown.r && g == brown.g && b == brown.b) {
+		str = "brown";
 	} else if (g == 0xff && r == b && r == 0) {
 		str = "green";
 	} else if (b == 0xff && r == g && r == 0) {

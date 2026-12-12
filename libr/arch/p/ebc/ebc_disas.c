@@ -129,119 +129,56 @@ static int decode_break(const ut8 *bytes, ebc_command_t *cmd) {
 	return 2;
 }
 
-// TODO: what is the difference between relative and absolute jump in disas?
-static int decode_jmp(const ut8 *bytes, ebc_command_t *cmd) {
-	int ret;
-	int bits = 32;
-	char op1[32] = {0};
-	int32_t immed32;
-	ebc_index_t idx32;
-	char sign;
-	unsigned long immed;
-
-	snprintf(cmd->instr, EBC_INSTR_MAXLEN, "%s%d%s", instr_names[EBC_JMP], bits,
-			TEST_BIT(bytes[1], 7) ? TEST_BIT(bytes[1], 6) ? "cs" : "cc" : "");
-
-	if (TEST_BIT(bytes[0], 6)) {
-		immed = r_read_le64 (bytes + 2);
-		bits = 64;
-		ret = 10;
-		snprintf(cmd->operands, EBC_OPERANDS_MAXLEN, "0x%lx", immed);
-	} else {
-		if ((bytes[1] & 0x7) != 0) {
-			{
-				snprintf (op1, sizeof (op1), "%sr%u ",
-					TEST_BIT (bytes[1], 3) ? "@" : "", bytes[1] & 0x7);
-			}
+static int decode_branch(const ut8 *bytes, ebc_command_t *cmd) {
+	const ut8 opcode = bytes[0] & EBC_OPCODE_MASK;
+	const bool call = opcode == EBC_CALL;
+	const bool wide = TEST_BIT (bytes[0], 6);
+	const bool has_immediate = TEST_BIT (bytes[0], 7);
+	const char *suffix = "";
+	if (call) {
+		suffix = wide || !TEST_BIT (bytes[1], 4)? "a": "";
+	} else if (TEST_BIT (bytes[1], 7)) {
+		suffix = TEST_BIT (bytes[1], 6)? "cs": "cc";
+	}
+	CHK_SNPRINTF (cmd->instr, EBC_INSTR_MAXLEN, "%s%d%s%s",
+		instr_names[opcode], wide? 64: 32, call && TEST_BIT (bytes[1], 5)? "ex": "", suffix);
+	if (wide) {
+		if (!has_immediate) {
+			return -1;
 		}
-		if (TEST_BIT (bytes[0], 7)) {
-			if (TEST_BIT (bytes[1], 3)) {
-				decode_index32 (bytes + 2, &idx32);
-				sign = idx32.sign ? '+' : '-';
-
-				CHK_SNPRINTF (cmd->operands, EBC_OPERANDS_MAXLEN,
-					"%s(%c%u, %c%u)",
-					op1, sign, idx32.n, sign, idx32.c);
-			} else {
-				immed32 = (st32)r_read_le32 (bytes + 2);
-				CHK_SNPRINTF (cmd->operands, EBC_OPERANDS_MAXLEN,
-					"%s0x%x", op1, immed32);
-			}
-			ret = 6;
+		CHK_SNPRINTF (cmd->operands, EBC_OPERANDS_MAXLEN, "0x%" PFMT64x, r_read_le64 (bytes + 2));
+		return 10;
+	}
+	const unsigned reg = bytes[1] & EBC_OPERAND1_MASK;
+	const bool indirect = bytes[1] & EBC_OPERAND1_INDIRECT;
+	if (!has_immediate) {
+		CHK_SNPRINTF (cmd->operands, EBC_OPERANDS_MAXLEN, "%sr%u", indirect? "@": "", reg);
+		return 2;
+	}
+	if (indirect) {
+		ebc_index_t index;
+		decode_index32 (bytes + 2, &index);
+		char sign = index.sign? '+': '-';
+		CHK_SNPRINTF (cmd->operands, EBC_OPERANDS_MAXLEN, "@r%u%s(%c%u, %c%u)",
+			reg, call? "": " ", sign, index.n, sign, index.c);
+	} else {
+		ut32 immediate = r_read_le32 (bytes + 2);
+		if (call) {
+			CHK_SNPRINTF (cmd->operands, EBC_OPERANDS_MAXLEN, "r%u(0x%x)", reg, immediate);
+		} else if (reg) {
+			CHK_SNPRINTF (cmd->operands, EBC_OPERANDS_MAXLEN, "r%u 0x%x", reg, immediate);
 		} else {
-			snprintf (cmd->operands, EBC_OPERANDS_MAXLEN, "%s", op1);
-			ret = 2;
+			CHK_SNPRINTF (cmd->operands, EBC_OPERANDS_MAXLEN, "0x%x", immediate);
 		}
 	}
-
-	return ret;
+	return 6;
 }
 
 static int decode_jmp8(const ut8 *bytes, ebc_command_t *cmd) {
-	char suff[3] = {0};
-	if (TEST_BIT (bytes[0], 7)) {
-		const char *str = (TEST_BIT(bytes[0], 6))? "cs": "cc";
-		snprintf (suff, 3, "%s", str);
-	}
-	snprintf(cmd->instr, EBC_INSTR_MAXLEN, "%s%s",
-			instr_names[bytes[0] & EBC_OPCODE_MASK], suff);
-	snprintf(cmd->operands, EBC_OPERANDS_MAXLEN, "0x%x", bytes[1]);
+	const char *suffix = !TEST_BIT (bytes[0], 7)? "": TEST_BIT (bytes[0], 6)? "cs": "cc";
+	snprintf (cmd->instr, EBC_INSTR_MAXLEN, "%s%s", instr_names[EBC_JMP8], suffix);
+	snprintf (cmd->operands, EBC_OPERANDS_MAXLEN, "0x%x", bytes[1]);
 	return 2;
-}
-
-static int decode_call(const ut8 *bytes, ebc_command_t *cmd) {
-	int ret;
-	short bits = 32;
-	ut8 op1 = bytes[1] & 0x7;
-	ut32 i1;
-	unsigned long i2;
-	ebc_index_t idx32;
-	char sign;
-
-	if (!TEST_BIT (bytes[0], 6)) {
-		//CALL32
-		bits = 32;
-		ret = 2;
-		if (TEST_BIT (bytes[1], 3)) {
-			//operand 1 indirect
-			if (TEST_BIT (bytes[0], 7)) {
-				// immediate data is present
-				decode_index32 (bytes + 2, &idx32);
-				sign = idx32.sign ? '+' : '-';
-
-				CHK_SNPRINTF (cmd->operands, EBC_OPERANDS_MAXLEN,
-					"@r%d(%c%u, %c%u)",
-					op1, sign, idx32.n, sign, idx32.c);
-				ret = 6;
-			} else {
-				snprintf (cmd->operands, EBC_OPERANDS_MAXLEN,
-					"@r%d", op1);
-			}
-		} else {
-			//operand 1 direct
-			if (TEST_BIT (bytes[0], 7)) {
-				// immediate data present
-				i1 = r_read_le32 (bytes + 2);
-				CHK_SNPRINTF (cmd->operands, EBC_OPERANDS_MAXLEN,
-					"r%d(0x%x)", op1, i1);
-				ret = 6;
-			} else {
-				// no immediate data present
-				CHK_SNPRINTF (cmd->operands, EBC_OPERANDS_MAXLEN,
-					"r%d", op1);
-			}
-		}
-	} else {
-		bits = 64;
-		ret = 10;
-		i2 = r_read_le64 (bytes + 2);
-		CHK_SNPRINTF (cmd->operands, EBC_OPERANDS_MAXLEN, "0x%lx", i2);
-	}
-	CHK_SNPRINTF (cmd->instr, EBC_INSTR_MAXLEN, "%s%d%s%s",
-		instr_names[EBC_CALL], bits,
-		TEST_BIT (bytes[1], 5) ? "ex" : "",
-		TEST_BIT (bytes[1], 4) ? "" : "a");
-	return ret;
 }
 
 static int decode_ret(const ut8 *bytes, ebc_command_t *cmd) {
@@ -919,11 +856,11 @@ static int decode_invalid(const ut8 *bytes, ebc_command_t *cmd) {
 	return -1;
 }
 
-static decode decodes[EBC_COMMAND_NUM] = {
+static const decode decodes[] = {
 	decode_break,
-	decode_jmp,
+	decode_branch,
 	decode_jmp8,
-	decode_call,
+	decode_branch,
 	decode_ret,
 	decode_cmpeq,
 	decode_cmplte,
@@ -980,11 +917,21 @@ static decode decodes[EBC_COMMAND_NUM] = {
 	decode_movrel
 };
 
-int ebc_decode_command(const ut8 *instr, ebc_command_t *cmd) {
-	if ((instr[0] & EBC_OPCODE_MASK) > 0x39) {
-		{
-			return -1;
-		}
+int ebc_decode_command(const ut8 *instr, int len, ebc_command_t *cmd) {
+	if (!instr || len < 2) {
+		return -1;
 	}
-	return decodes[instr[0] & EBC_OPCODE_MASK](instr, cmd);
+	const ut8 opcode = instr[0] & EBC_OPCODE_MASK;
+	if (opcode >= R_ARRAY_SIZE (decodes)) {
+		return -1;
+	}
+	// The operand decoders read fixed-width fields before reporting the consumed size.
+	ut8 padded[EBC_MAX_INSN_SIZE];
+	if (len < sizeof (padded)) {
+		memcpy (padded, instr, len);
+		memset (padded + len, 0, sizeof (padded) - len);
+		instr = padded;
+	}
+	int size = decodes[opcode] (instr, cmd);
+	return size <= len? size: -1;
 }

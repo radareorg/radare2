@@ -182,6 +182,8 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 	RBin *bin = bf->rbin;
 	const int min = options->min;
 	const bool strings_nofp = bin->strings_nofp;
+	const ut8 noise = bin->options.strnoise;
+	RStrNoise noise_cache = {0};
 	ut8 tmp[64]; // temporal buffer to encode characters in utf8 form
 	ut64 str_start, needle = from;
 	int i, rc, runes;
@@ -388,7 +390,9 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 			// back up past the \0 to the last char just in case it starts a wide string
 			needle -= 2;
 		}
-		if (runes >= min) {
+		const bool wide = str_type == R_STRING_TYPE_WIDE || str_type == R_STRING_TYPE_WIDE32;
+		if (runes >= min && (noise >= 100 || !r_str_isnoise (buf, len,
+				str_start - from, !wide || terminated? runes: 0, noise, &noise_cache))) {
 			// discard unaligned strings
 			const int str_align = bin->options.str_align;
 			if (str_align > 0 && (str_start % str_align)) {
@@ -934,8 +938,8 @@ static RBinFile *find_arch_in_file(RBin *bin, RBinFile *bf, const char *arch, in
 	return NULL;
 }
 
-R_IPI RBinFile *r_bin_file_new_from_buffer(RBin *bin, const char *file, RBuffer *buf, RBinFileOptions *opt) {
-	// int rawstr, ut64 baseaddr, ut64 loadaddr, int fd, const char *pluginname) {
+// offset is where buf starts in the file, as for a slice of a fat binary
+R_IPI RBinFile *r_bin_file_new_from_buffer(RBin *bin, const char *file, RBuffer *buf, RBinFileOptions *opt, ut64 offset) {
 	R_RETURN_VAL_IF_FAIL (bin && file && buf, NULL);
 
 	RBinFile *bf = r_bin_file_new (bin, file, r_buf_size (buf), opt, NULL, false);
@@ -944,7 +948,7 @@ R_IPI RBinFile *r_bin_file_new_from_buffer(RBin *bin, const char *file, RBuffer 
 		bf->buf = r_ref (buf);
 		bf->user_baddr = opt->baseaddr;
 		RBinPlugin *plugin = get_plugin_from_buffer (bin, bf, opt->pluginname, bf->buf);
-		RBinObject *o = r_bin_object_new (bf, plugin, opt->baseaddr, opt->loadaddr, 0, r_buf_size (bf->buf));
+		RBinObject *o = r_bin_object_new (bf, plugin, opt->baseaddr, opt->loadaddr, offset, r_buf_size (bf->buf));
 		if (!o) {
 			r_list_delete (bin->binfiles, item);
 			return NULL;

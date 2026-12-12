@@ -78,8 +78,13 @@ static RList *FSP(_dir)(RFSRoot *root, const char *path, R_UNUSED ut64 id, int v
 	list = r_list_newf ((RListFree)r_fs_file_free);
 	//gfs->file->device->data = &root->iob;
 	grubfs_bind_io (&root->iob, root->delta);
-	gfs->file->fs->dir (gfs->file->device, path, dirhook, 0);
+	grub_err_t err = gfs->file->fs->dir (gfs->file->device, path, dirhook, 0);
 	grubfs_bind_io (NULL, root->delta);
+	if (err) {
+		r_list_free (list);
+		list = NULL;
+		return NULL;
+	}
 	return list;
 }
 

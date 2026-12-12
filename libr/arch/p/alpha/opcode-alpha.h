@@ -76,6 +76,10 @@ extern const unsigned alpha_num_opcodes;
 /* The total number of major opcodes. */
 #define AXP_NOPS	0x40
 
+static inline int alpha_branch_disp(unsigned int insn) {
+	return 4 * ((int) ((insn & 0x1fffff) ^ 0x100000) - 0x100000);
+}
+
 
 /* The operands table is an array of struct alpha_operand.  */
 

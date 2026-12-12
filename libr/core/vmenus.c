@@ -3225,338 +3225,219 @@ R_API void r_core_visual_mounts(RCore *core) {
 	free (root);
 }
 
-// helper
-static void variable_rename(RCore *core, ut64 addr, int vindex, const char *name) {
-	RAnalFunction* fcn = r_anal_get_fcn_in (core->anal, addr, R_ANAL_FCN_TYPE_NULL);
-	if (!fcn) {
-		return;
+#define VISUAL_ANAL_LIST_PADDING 6
+
+static int visual_anal_page(RCore *core) {
+	int rows;
+	r_cons_get_size (core->cons, &rows);
+	return R_MAX (1, rows - VISUAL_ANAL_LIST_PADDING);
+}
+
+static void visual_anal_print_row(RCons *cons, const char *row, int cols) {
+	if (r_str_ansi_len (row) > cols) {
+		char *part = r_str_ansi_crop (row, 0, 0, cols, 1);
+		r_cons_println (cons, part);
+		free (part);
+	} else {
+		r_cons_println (cons, row);
 	}
+}
+
+static void var_functions_show(RCore *core, int page, int cols) {
+	const int idx = core->visual.option;
+	const int first = R_MAX (0, idx - page + 1);
+	const bool color = r_config_get_i (core->config, "scr.color");
 	int i = 0;
-
-	RVecAnalVarPtr *vars = r_anal_function_vars (core->anal, fcn);
-	RAnalVar **it;
-	R_VEC_FOREACH (vars, it) {
-		if (i == vindex) {
-			r_anal_var_rename (core->anal, *it, name);
-			break;
-		}
-		i++;
-	}
-	RVecAnalVarPtr_free (vars);
-}
-
-static void variable_set_type(RCore *core, ut64 addr, int vindex, const char *type) {
-	RAnalFunction* fcn = r_anal_get_fcn_in (core->anal, addr, R_ANAL_FCN_TYPE_NULL);
-	if (!fcn) {
-		return;
-	}
-
-	RVecAnalVarPtr *vars = r_anal_function_vars (core->anal, fcn);
-	RAnalVar **it;
-	R_VEC_FOREACH (vars, it) {
-		RAnalVar *var = *it;
-		if (vindex == 0) {
-			r_anal_var_set_type (core->anal, var, type);
-			break;
-		}
-		vindex--;
-	}
-	RVecAnalVarPtr_free (vars);
-}
-
-// In visual mode, display function list
-static ut64 var_functions_show(RCore *core, int idx, int show, int cols) {
-	int wdelta = (idx > 5)? idx - 5: 0;
-	char *var_functions;
-	ut64 seek = core->addr;
-	ut64 addr = core->addr;
-	RAnalFunction *fcn;
-	int window, i = 0, print_full_func;
 	RListIter *iter;
-
-	// Adjust the windows size automaticaly
-	(void)r_cons_get_size (core->cons, &window);
-	window -= 8; // Size of printed things
-	bool color = r_config_get_i (core->config, "scr.color");
-	const char *color_addr = core->cons->context->pal.addr;
-	const char *color_fcn = core->cons->context->pal.fname;
-	r_cons_newline (core->cons);
-
+	RAnalFunction *fcn;
 	r_list_foreach (core->anal->fcns, iter, fcn) {
-		print_full_func = true;
-		if (i >= wdelta) {
-			if (i > window + wdelta - 1) {
-				break;
-			}
-			if (idx == i) {
-				addr = fcn->addr;
-			}
-			if (show) {
-				char *tmp;
-				if (color) {
-					var_functions = r_str_newf ("%c%c %s0x%08"PFMT64x Color_RESET" %4"PFMT64d" %s%s"Color_RESET"",
-							(seek == fcn->addr)?'>':' ',
-							(idx==i)?'*':' ',
-							color_addr, fcn->addr, r_anal_function_realsize (fcn),
-							color_fcn, fcn->name);
-				} else {
-					var_functions = r_str_newf ("%c%c 0x%08"PFMT64x" %4"PFMT64d" %s",
-							(seek == fcn->addr)?'>':' ',
-							(idx==i)?'*':' ',
-							fcn->addr, r_anal_function_realsize (fcn), fcn->name);
-				}
-				if (var_functions) {
-					if (!core->cons->show_vals) {
-						int fun_len = r_str_ansi_len (var_functions);
-						int columns = fun_len > cols ? cols - 2 : cols;
-						tmp = r_str_ansi_crop (var_functions, 0, 0, columns, window);
-						if (r_str_ansi_len (tmp) < fun_len) {
-							r_cons_printf (core->cons, "%s..%s\n", tmp, Color_RESET);
-							print_full_func = false;
-						}
-						r_free (tmp);
-					}
-					if (print_full_func) {
-						r_cons_println (core->cons, var_functions);
-					}
-					r_free (var_functions);
-				}
-			}
-		}
-		i++;
-	}
-	return addr;
-}
-
-// In visual mode, display the variables.
-static ut64 var_variables_show(RCore* core, int idx, int *vindex, int show, int cols) {
-	int i = 0;
-	int window, wdelta = (idx > 5) ? idx - 5 : 0;
-	const ut64 addr = var_functions_show (core, idx, 0, cols);
-	RAnalFunction* fcn = r_anal_get_fcn_in (core->anal, addr, R_ANAL_FCN_TYPE_NULL);
-	if (!fcn) {
-		return UT64_MAX;
-	}
-	// Adjust the window size automatically.
-	(void)r_cons_get_size (core->cons, &window);
-	window -= 8;  // Size of printed things.
-
-	// A new line so this looks reasonable.
-	r_cons_newline (core->cons);
-
-	RVecAnalVarPtr *vars = r_anal_function_vars (core->anal, fcn);
-	int llen = (int)RVecAnalVarPtr_length (vars);
-	if (*vindex >= llen) {
-		*vindex = llen - 1;
-	}
-
-	RAnalVar **it;
-	R_VEC_FOREACH (vars, it) {
-		RAnalVar *var = *it;
-		if (i > window + wdelta) {
-			r_cons_printf (core->cons, "...\n");
+		if (i >= first + page) {
 			break;
 		}
-		if (show) {
-			switch (var->kind & 0xff) {
-			case 'r':
-				{
-					RRegItem *r = r_reg_index_get (core->anal->reg, var->delta);
-					if (r) {
-						r_cons_printf (core->cons, "%sarg %s %s @ %s\n",
-							i == *vindex ? "* ":"  ",
-							var->type, var->name, r->name);
-					} else {
-						R_LOG_ERROR ("Register not found for %d var delta", var->delta);
-					}
-				}
-				break;
-			case 'b':
-				r_cons_printf (core->cons, "%s%s %s %s @ %s%s0x%x\n",
-						i == *vindex ? "* ":"  ",
-						var->delta < 0? "var": "arg",
-						var->type, var->name,
-						r_reg_alias_getname (core->anal->reg, R_REG_ALIAS_BP),
-						(var->kind == 'v')?"-":"+",
-						var->delta);
-				break;
-			case 's':
-				r_cons_printf (core->cons, "%s%s %s %s @ %s%s0x%x\n",
-						i == *vindex ? "* ":"  ",
-						var->delta < 0? "var": "arg",
-						var->type, var->name,
-						r_reg_alias_getname (core->anal->reg, R_REG_ALIAS_SP),
-						(var->kind == 'v')?"-":"+",
-						var->delta + fcn->maxstack);
-				break;
-			}
+		if (i >= first) {
+			char *row = r_str_newf ("%c%c %s0x%08"PFMT64x"%s %4"PFMT64d" %s%s%s",
+				core->addr == fcn->addr? '>': ' ', i == idx? '*': ' ',
+				color? core->cons->context->pal.addr: "", fcn->addr, color? Color_RESET: "",
+				r_anal_function_realsize (fcn), color? core->cons->context->pal.fname: "",
+				fcn->name, color? Color_RESET: "");
+			visual_anal_print_row (core->cons, row, cols);
+			free (row);
 		}
 		i++;
 	}
-	RVecAnalVarPtr_free (vars);
-	return addr;
 }
 
-// Visual menu state variables moved to RCoreVisual struct
-#define lastPrintMode 6
-static const char *printCmds[lastPrintMode] = {
-	"pdr", "pd $r", "afi", "pdsf", "pdc", "pdr"
+static void var_variables_show(RCore *core, RAnalFunction *fcn, int page, int cols) {
+	if (!fcn) {
+		r_cons_println (core->cons, "No function selected");
+		return;
+	}
+	RVecAnalVarPtr *vars = r_anal_function_vars (core->anal, fcn);
+	const int count = (int)RVecAnalVarPtr_length (vars);
+	if (!count) {
+		core->visual.variable_option = 0;
+		r_cons_println (core->cons, "No variables. Press 'a' to add one.");
+		RVecAnalVarPtr_free (vars);
+		return;
+	}
+	const int idx = R_CLAMP (core->visual.variable_option, 0, count - 1);
+	core->visual.variable_option = idx;
+	const int first = R_MAX (0, idx - page + 1);
+	const int end = R_MIN (count, first + page);
+	int i;
+	for (i = first; i < end; i++) {
+		RAnalVar *var = *RVecAnalVarPtr_at (vars, i);
+		char *row;
+		if (var->kind == R_ANAL_VAR_KIND_REG) {
+			const RRegItem *item = var->regname? NULL: r_reg_index_get (core->anal->reg, var->delta);
+			const char *reg = item? item->name: var->regname;
+			row = r_str_newf ("%c %s %s %s @ %s", i == idx? '*': ' ',
+				var->isarg? "arg": "var", var->type, var->name, reg? reg: "?");
+		} else {
+			const bool bp = var->kind == R_ANAL_VAR_KIND_BPV;
+			const char *reg = r_reg_alias_getname (core->anal->reg, bp? R_REG_ALIAS_BP: R_REG_ALIAS_SP);
+			const st64 base = r_anal_var_frame_delta (core->anal, fcn, var->kind, 0);
+			st64 delta;
+			const bool overflow = r_add_overflow_st64 (base, var->delta, &delta);
+			char *location = overflow? strdup ("?"): r_str_newf ("%s%c0x%"PFMT64x,
+				reg? reg: bp? "BP": "SP", delta < 0? '-': '+',
+				delta < 0? -(ut64)delta: (ut64)delta);
+			row = r_str_newf ("%c %s %s %s @ %s", i == idx? '*': ' ',
+				var->isarg? "arg": "var", var->type, var->name,
+				location);
+			free (location);
+		}
+		visual_anal_print_row (core->cons, row, cols);
+		free (row);
+	}
+	RVecAnalVarPtr_free (vars);
+}
+
+static const char *const visual_anal_print_cmds[] = {
+	"pdr", "pd $r", "afi", "pdsf", "pdc"
 };
 
-static void r_core_visual_anal_refresh_column(RCore *core, int colpos) {
-	const ut64 addr = (core->visual.level != 0 && core->visual.level != 1)
-		? core->addr : var_functions_show (core, core->visual.option, 0, colpos);
-	const char *cmd;
-	if (core->visual.printMode > 0 && core->visual.printMode < lastPrintMode) {
-		cmd = printCmds[core->visual.printMode];
-	} else {
-		cmd = printCmds[core->visual.printMode = 0];
-	}
-	char *cmdf = r_str_newf ("%s @ 0x%"PFMT64x, cmd, addr + core->visual.delta);
-	char *output = r_core_cmd_str (core, cmdf);
+static void visual_anal_refresh_preview(RCore *core, ut64 addr, int cols, int rows) {
+	const char *cmd = visual_anal_print_cmds[core->visual.printMode];
+	char *output = r_core_cmd_strf (core, "%s @ 0x%"PFMT64x, cmd, addr + core->visual.delta);
 	if (output) {
-		int h, w = r_cons_get_size (core->cons, &h);
-		if (w > 1 && h > 1) {
-			// 'h - 2' because we have two new lines in r_cons_printf
-			int crop_w = w - colpos;
-			if (crop_w < 0) {
-				crop_w = 0;
-			}
-			int crop_h = h - 2;
-			char *out = r_str_ansi_crop (output, 0, 0, crop_w, crop_h);
-			r_cons_printf (core->cons, "\n%s\n", out);
-			free (out);
-		}
+		char *out = r_str_ansi_crop (output, 0, 0, cols, rows);
+		r_cons_println (core->cons, out);
+		free (out);
 		free (output);
 	}
-	free (cmdf);
 }
 
-static RCoreHelpMessage help_visual_anal_actions = {
-	"functions:", "Add, Modify, Delete, Xrefs Calls Vars",
-	"variables:", "Add, Modify, Delete",
+static RCoreHelpMessage help_visual_anal_vars = {
+	"a", "add a register, stack-pointer or base-pointer variable",
+	"-", "delete the selected variable",
+	"r/t", "rename or change the type of the selected variable",
+	"x/X", "browse variable accesses (Enter to seek, Ctrl-C to cancel)",
+	"s", "edit the selected function's signature",
+	"g", "go to an offset and select its function",
 	NULL
 };
 
 static RCoreHelpMessage help_visual_anal_keys = {
-	"j/k",	"select next/prev item; scroll disasm column",
-	"J/K",	"scroll next/prev by page",
-	"b/h",	"functions analysis (level 0)",
-	"v/l",	"variables analysis (level 1)",
-	"c",	"calls/xref analysis (level 2)",
-	"q/Q",	"go back one level or quit",
-	"Space/Enter",	"quit",
-	"p/P",	"switch next/prev print mode",
-	"x/X",	"see xrefs to the selected function",
-	"Tab",	"disasm column scrolling",
-	"!",	"run `afls` to sort all functions by address",
-	".",	"seek to current function address",
-	":",	"run r2 commands",
-	"_",	"hud mode, same as `s $(afl~...)`",
+	"j/k", "select next/previous item or scroll the preview",
+	"J/K", "move by a page",
+	"b/h", "show functions",
+	"v/l", "show variables",
+	"c", "show function info",
+	"q/Q", "go back one level or quit",
+	"Space/Enter/G", "seek to the selected function and quit",
+	"p/P", "switch to the next/previous preview",
+	"Tab", "switch focus between the list and the preview",
+	"!", "cycle function sort order",
+	".", "reset preview scroll",
+	":", "run r2 commands at the selected function",
+	"_", "find a function in the HUD",
 	NULL
 };
 
-// coldelta moved to RCoreVisual struct
 static ut64 r_core_visual_anal_refresh(RCore *core) {
-	R_RETURN_VAL_IF_FAIL (core, UT64_MAX);
 	RCons *cons = core->cons;
-	ut64 addr;
-	RStrBuf *buf;
-	bool color = r_config_get_i (core->config, "scr.color");
-	int h, cols = r_cons_get_size (cons, &h);
-	addr = core->addr;
-	cols -= 50;
-	int maxcols = 60 + core->visual.coldelta;
-	if (cols > maxcols) {
-		cols = maxcols;
+	int rows;
+	const int width = r_cons_get_size (cons, &rows);
+	const int page = R_MAX (1, rows - VISUAL_ANAL_LIST_PADDING);
+	const int count = r_list_length (core->anal->fcns);
+	core->visual.option = R_CLAMP (core->visual.option, 0, R_MAX (0, count - 1));
+	RAnalFunction *fcn = r_list_get_n (core->anal->fcns, core->visual.option);
+	const ut64 addr = fcn? fcn->addr: UT64_MAX;
+	const bool split = fcn && width >= 80 && rows > 2 && core->visual.level < 2;
+	const int left = R_CLAMP (width - 50, 46, 60);
+	const int cols = split? R_CLAMP (left + core->visual.coldelta, 46, width - 30): width;
+	if (!fcn) {
+		core->visual.selectPanel = false;
 	}
-
-	r_cons_clear00 (core->cons);
-	r_core_visual_anal_refresh_column (core, cols);
-	if (cols > 30) {
-		r_cons_column (core->cons, cols);
+	r_cons_clear00 (cons);
+	if (split) {
+		if (core->visual.selectPanel) {
+			r_cons_printf (cons, "[ preview: %s ]\n", visual_anal_print_cmds[core->visual.printMode]);
+		} else {
+			r_cons_newline (cons);
+		}
+		visual_anal_refresh_preview (core, addr, width - cols, rows - 2);
+		r_cons_column (cons, cols);
+		fcn = r_anal_get_function_at (core->anal, addr);
+	} else if (core->visual.selectPanel) {
+		r_cons_printf (cons, "[ preview: %s ]  Tab list\n", visual_anal_print_cmds[core->visual.printMode]);
+		visual_anal_refresh_preview (core, addr, cols, R_MAX (1, rows - 2));
+		r_cons_flush (cons);
+		return addr;
 	}
 	switch (core->visual.level) {
-	// Show functions list help in visual mode
 	case 0:
-		buf = r_strbuf_new ("");
-		if (color) {
-			r_cons_print (core->cons, core->cons->context->pal.prompt);
+		r_cons_printf (cons, "[ functions ]%s%s%s\n",
+			core->visual.selectPanel? " [": " ",
+			split? visual_anal_print_cmds[core->visual.printMode]: "",
+			core->visual.selectPanel? "]": "");
+		if (rows > VISUAL_ANAL_LIST_PADDING && cols >= 38) {
+			r_cons_print (cons, "a analyze  - delete  xX refs  jk select\n"
+				"r rename  c info  d define  Tab preview\n"
+				"v vars  ? help  : command  ; comment\n"
+				"s signature  _ find  q quit\n");
+		} else if (rows > 3) {
+			visual_anal_print_row (cons, "v vars  ? help  q quit", cols);
 		}
-		r_cons_gotoxy (cons, 0, 0);
-		r_cons_print (cons, ".-- functions -------------------------------.");
-		r_cons_gotoxy (cons, 20, 0);
-		if (core->visual.selectPanel) {
-			r_cons_printf (cons, "[%s]", printCmds[core->visual.printMode]);
-		} else {
-			r_cons_printf (cons, " %s ", printCmds[core->visual.printMode]);
-		}
-		if (color) {
-			r_cons_print (cons, Color_RESET);
-		}
-		r_cons_newline (cons);
-		r_cons_print (cons, "| (a)nalyze   (-)delete (xX)refs (jk)scroll  |\n");
-		r_cons_print (cons, "| (r)ename    (c)alls   (d)efine (tab)disasm |\n");
-		r_cons_print (cons, "| (d)efine    (v)ars    (?)help  (:)shell    |\n");
-		r_cons_print (cons, "| (s)ignature (_)hud    (q)quit  (;)comment  |\n");
-		r_cons_printf (cons, "'-------------------------------------------'");
-		addr = var_functions_show (core, core->visual.option, 1, cols);
+		var_functions_show (core, page, cols);
 		break;
-	case 1:
-		buf = r_strbuf_new ("");
-		if (color) {
-			r_cons_print (cons, core->cons->context->pal.prompt);
+	case 1: {
+		char *title = fcn
+			? r_str_newf ("[ variables ] 0x%"PFMT64x" %s", addr, fcn->name)
+			: strdup ("[ variables ]");
+		visual_anal_print_row (cons, title, cols);
+		free (title);
+		if (rows > VISUAL_ANAL_LIST_PADDING && cols >= 35) {
+			r_cons_print (cons, "a add  - delete  r rename  t type\n"
+				"x refs  s signature  g go to offset\n"
+				"jk select  JK page  Tab preview\n"
+				"Enter seek function  q back  ? help\n");
+		} else if (rows > 3) {
+			visual_anal_print_row (cons, "? help  q back", cols);
 		}
-		r_cons_print (cons, ".-[ variables ]---------------------------.");
-		if (color) {
-			r_cons_print (cons, "\n" Color_RESET);
-		}
-		r_cons_gotoxy (cons, 22, 0);
-		r_cons_printf (core->cons, " 0x%08"PFMT64x" \n", addr);
-		r_cons_print (core->cons, "| (a)dd     (x)refs       (r)rename       |\n");
-		r_cons_print (core->cons, "| (t)ype    (g)o          (-)delete       |\n");
-		r_cons_print (core->cons, "| (q)uit    (s)signature  (q)uit          |\n");
-		r_cons_printf (core->cons, "'-----------------------------------------'");
-		char *drained = r_strbuf_drain (buf);
-		r_cons_printf (core->cons, "%s", drained);
-		addr = var_variables_show (core, core->visual.option, &core->visual.variable_option, 1, cols);
-		free (drained);
-		// var_index_show (core->anal, fcn, addr, option);
+		var_variables_show (core, fcn, page, cols);
 		break;
+	}
 	case 2:
-		r_cons_printf (core->cons, "Press 'q' to quit call refs\n");
-		if (color) {
-			r_cons_print (core->cons, core->cons->context->pal.prompt);
-		}
-		r_cons_printf (core->cons, "-[ calls ]----------------------- 0x%08"PFMT64x" (TODO)\n", addr);
-		if (color) {
-			r_cons_print (core->cons, "\n" Color_RESET);
-		}
-		// TODO: filter only the callrefs. but we cant grep here
-		char *output = r_core_cmd_strf (core, "afi @ 0x%08"PFMT64x, addr);
-		if (output) {
-			// 'h - 2' because we have two new lines in r_cons_printf
-			if (core->cons->show_vals) {
-				r_cons_printf (core->cons, "\n%s\n", output);
-				R_FREE (output);
-			} else {
-				char *out = r_str_ansi_crop (output, 0, 0, cols, h - 2);
-				r_cons_printf (core->cons, "\n%s\n", out);
+		r_cons_println (cons, "[ function info ]  q back");
+		if (fcn) {
+			char *output = r_core_cmd_strf (core, "afi @ 0x%"PFMT64x, addr);
+			if (output) {
+				char *out = r_str_ansi_crop (output, 0, 0, width, R_MAX (1, rows - 2));
+				r_cons_println (cons, out);
 				free (out);
-				R_FREE (output);
+				free (output);
 			}
 		}
 		break;
-	default:
-		// assert
-		break;
 	}
-	r_cons_flush (core->cons);
+	r_cons_flush (cons);
 	return addr;
 }
 
-static void r_core_visual_anal_refresh_queued(RCore *core) {
-	r_core_visual_anal_refresh (core);
+static void r_core_visual_anal_refresh_queued(void *user) {
+	r_core_visual_anal_refresh (user);
 }
 
 static void r_core_visual_debugtraces_help(RCore *core) {
@@ -3648,426 +3529,486 @@ R_API void r_core_visual_debugtraces(RCore *core, const char *input) {
 	}
 }
 
-static void addVar(RCore *core, int ch, const char *msg) {
-	const char *src = r_cons_visual_readln (core->cons, msg, NULL);
-	if (R_STR_ISNOTEMPTY (src)) {
-		char *src_dup = strdup (src);
-		const char *name = r_cons_visual_readln (core->cons, "Variable Name: ", NULL);
-		if (R_STR_ISNOTEMPTY (name)) {
-			char *name_dup = strdup (name);
-			const char *type = r_cons_visual_readln (core->cons, "Type of Variable (int32_t): ", NULL);
-			if (R_STR_ISNOTEMPTY (type)) {
-				r_core_cmdf (core, "afv%c %s %s %s", ch, src_dup, name_dup, type);
-			}
-			free (src_dup);
-			free (name_dup);
+static RAnalVar *visual_anal_selected_var(RCore *core, RAnalFunction *fcn) {
+	RVecAnalVarPtr *vars = r_anal_function_vars (core->anal, fcn);
+	RAnalVar **entry = RVecAnalVarPtr_at (vars, core->visual.variable_option);
+	RAnalVar *var = entry? *entry: NULL;
+	RVecAnalVarPtr_free (vars);
+	return var;
+}
+
+static void visual_anal_add_var(RCore *core, RAnalFunction *fcn) {
+	RCons *cons = core->cons;
+	r_cons_println (cons, "Variable storage: (r) register, (s) stack pointer, (b) base pointer");
+	r_cons_flush (cons);
+	const int kind = r_cons_readchar (cons);
+	const char *prompt;
+	switch (kind) {
+	case R_ANAL_VAR_KIND_BPV:
+		prompt = "BP-relative offset: ";
+		break;
+	case R_ANAL_VAR_KIND_REG:
+		prompt = "Register name: ";
+		break;
+	case R_ANAL_VAR_KIND_SPV:
+		prompt = "SP-relative offset: ";
+		break;
+	default:
+		return;
+	}
+	const char *source = r_cons_visual_readln (cons, prompt, NULL);
+	if (R_STR_ISEMPTY (source)) {
+		return;
+	}
+	st64 delta;
+	const bool reg = kind == R_ANAL_VAR_KIND_REG;
+	if (reg) {
+		RRegItem *item = r_reg_get (core->anal->reg, source, -1);
+		if (!item) {
+			r_cons_any_key (cons, "Unknown register");
+			return;
 		}
+		delta = item->index;
+		r_unref (item);
+	} else {
+		const char *err = NULL;
+		const st64 offset = (st64)r_num_math_err (core->num, source, &err);
+		const st64 base = r_anal_var_frame_delta (core->anal, fcn, kind, 0);
+		if (err || r_sub_overflow_st64 (offset, base, &delta) || delta < ST32_MIN || delta > ST32_MAX) {
+			r_cons_any_key (cons, "Invalid frame offset");
+			return;
+		}
+	}
+	if (r_anal_function_get_var (fcn, kind, delta)) {
+		r_cons_any_key (cons, "A variable already uses this location");
+		return;
+	}
+	const char *name = r_cons_visual_readln (cons, "Variable name: ", NULL);
+	if (R_STR_ISEMPTY (name)) {
+		return;
+	}
+	if (!r_name_check_utf8 (name, true) || r_anal_function_get_var_byname (fcn, name)) {
+		r_cons_any_key (cons, "Invalid or duplicate variable name");
+		return;
+	}
+	char *newname = strdup (name);
+	if (!newname) {
+		return;
+	}
+	const char *type = r_cons_visual_readln (cons, "Variable type: ", "int32_t");
+	if (R_STR_ISNOTEMPTY (type)) {
+		RAnalVar *var = r_anal_function_set_var (fcn, delta, kind, type, 4, reg || delta >= 0, newname);
+		if (var) {
+			RVecAnalVarPtr *vars = r_anal_function_vars (core->anal, fcn);
+			RAnalVar **entry;
+			int i = 0;
+			R_VEC_FOREACH (vars, entry) {
+				if (*entry == var) {
+					core->visual.variable_option = i;
+					break;
+				}
+				i++;
+			}
+			RVecAnalVarPtr_free (vars);
+		} else {
+			r_cons_any_key (cons, "Could not add variable");
+		}
+	}
+	free (newname);
+}
+
+static ut64 visual_anal_var_refs(RCore *core, RAnalVar *var) {
+	if (RVecAnalVarAccess_empty (&var->accesses)) {
+		r_cons_any_key (core->cons, "No recorded accesses. Press any key to return.");
+		return UT64_MAX;
+	}
+	RList *refs = r_list_newf (free);
+	RAnalVarAccess *access;
+	R_VEC_FOREACH (&var->accesses, access) {
+		const char *mode = r_str_perm (access->type & (R_PERM_R | R_PERM_W), true);
+		r_list_append (refs, r_str_newf ("0x%08"PFMT64x" %s %s",
+			var->fcn->addr + access->offset, mode, var->name));
+	}
+	char *selected = r_cons_hud (core->cons, refs, NULL);
+	const ut64 addr = selected? r_num_get (NULL, selected): UT64_MAX;
+	free (selected);
+	r_list_free (refs);
+	return addr;
+}
+
+static ut64 visual_anal_var_action(RCore *core, RAnalFunction *fcn, int key) {
+	RAnalVar *var = visual_anal_selected_var (core, fcn);
+	if (!var) {
+		return UT64_MAX;
+	}
+	switch (key) {
+	case '-':
+		r_anal_var_delete (core->anal, var);
+		break;
+	case 'r': {
+		const char *name = r_cons_visual_readln (core->cons, "Variable name: ", var->name);
+		if (R_STR_ISNOTEMPTY (name) && strcmp (name, var->name) && !r_anal_var_rename (core->anal, var, name)) {
+			r_cons_any_key (core->cons, "Invalid or duplicate variable name");
+		}
+		break;
+	}
+	case 't': {
+		const char *type = r_cons_visual_readln (core->cons, "Variable type: ", var->type);
+		if (R_STR_ISNOTEMPTY (type) && strcmp (type, var->type)) {
+			r_anal_var_set_type (core->anal, var, type);
+		}
+		break;
+	}
+	case 'X':
+	case 'x':
+		return visual_anal_var_refs (core, var);
+	}
+	return UT64_MAX;
+}
+
+static void visual_anal_select_function(RCore *core, ut64 addr) {
+	RAnalFunction *selected = r_anal_get_function_at (core->anal, addr);
+	if (!selected) {
+		selected = r_anal_get_fcn_in (core->anal, addr, R_ANAL_FCN_TYPE_NULL);
+	}
+	if (!selected) {
+		return;
+	}
+	RListIter *iter;
+	RAnalFunction *fcn;
+	int i = 0;
+	r_list_foreach (core->anal->fcns, iter, fcn) {
+		if (fcn == selected) {
+			core->visual.option = i;
+			core->visual.variable_option = 0;
+			core->visual.delta = 0;
+			break;
+		}
+		i++;
 	}
 }
 
-/* Like emenu but for real */
 R_API void r_core_visual_anal(RCore *core, const char *input) {
-	int nfcns, ch, _option = 0;
-
-	RConsEvent olde = core->cons->event_resize;
-	void *olde_user = core->cons->event_data;
-	ut64 addr = core->addr;
-
-	core->cons->event_resize = NULL; // avoid running old event with new data
-	core->cons->event_data = core;
-	core->cons->event_resize = (RConsEvent) r_core_visual_anal_refresh_queued;
+	RCons *cons = core->cons;
+	RConsEvent olde = cons->event_resize;
+	void *olde_user = cons->event_data;
+	cons->event_resize = NULL;
+	cons->event_data = core;
+	cons->event_resize = r_core_visual_anal_refresh_queued;
 
 	core->visual.level = 0;
+	core->visual.option = 0;
+	core->visual.variable_option = 0;
+	core->visual.selectPanel = false;
 	core->visual.delta = 0;
-	bool asmbytes = r_config_get_b (core->config, "asm.bytes");
+	core->visual.printMode = 0;
+	visual_anal_select_function (core, core->addr);
+	const bool asmbytes = r_config_get_b (core->config, "asm.bytes");
 	r_config_set_b (core->config, "asm.bytes", false);
 	for (;;) {
-		nfcns = r_list_length (core->anal->fcns);
-		addr = r_core_visual_anal_refresh (core);
+		const ut64 addr = r_core_visual_anal_refresh (core);
+		int ch;
 		if (input && *input) {
 			ch = *input;
 			input++;
 		} else {
-			r_cons_set_raw (core->cons, true);
-			ch = r_cons_readchar (core->cons);
+			r_cons_set_raw (cons, true);
+			ch = r_cons_readchar (cons);
 		}
-		if (ch == 4 || ch == -1) {
-			if (core->visual.level == 0) {
-				goto beach;
+		if (ch == -1 || ch == 4) {
+			break;
+		}
+		ch = r_cons_arrow_to_hjkl (cons, ch);
+		const bool vars = core->visual.level == 1;
+		RAnalFunction *fcn = addr != UT64_MAX? r_anal_get_function_at (core->anal, addr): NULL;
+		if (vars && ch > 0 && strchr ("-rtxX", ch)) {
+			const ut64 target = fcn? visual_anal_var_action (core, fcn, ch): UT64_MAX;
+			if (target != UT64_MAX) {
+				r_io_sundo_push (core->io, core->addr, r_print_get_cursor (core->print));
+				r_core_seek (core, target, true);
+				break;
 			}
-			core->visual.level--;
 			continue;
 		}
-		ch = r_cons_arrow_to_hjkl (core->cons, ch); // get ESC+char, return 'hjkl' char
 		switch (ch) {
 		case '[':
 			core->visual.coldelta--;
-			// core->cons->show_vals = true;
 			break;
 		case ']':
 			core->visual.coldelta++;
-			core->cons->show_vals = false;
 			break;
 		case ';':
-			visual_add_comment (core, addr);
+			visual_add_comment (core, fcn? addr: core->addr);
 			break;
-		case '?':
-			r_cons_clear00 (core->cons);
+		case '?': {
+			r_cons_clear00 (cons);
 			RStrBuf *rsb = r_strbuf_new ("");
-			r_core_visual_append_help (core, rsb, "Funcs/Vars Visual Analysis Mode (Vv) Help", (const char *[]){ NULL });
-			r_core_visual_append_help (core, rsb, "Actions Supported", help_visual_anal_actions);
-			r_core_visual_append_help (core, rsb, "Keys", help_visual_anal_keys);
-			r_cons_less_str (core->cons, r_strbuf_get (rsb), "?");
+			r_core_visual_append_help (core, rsb, "Functions and Variables (Vv)", (const char *[]){ NULL });
+			r_core_visual_append_help (core, rsb, "Variable actions", help_visual_anal_vars);
+			r_core_visual_append_help (core, rsb, "Navigation", help_visual_anal_keys);
+			r_cons_less_str (cons, r_strbuf_get (rsb), "?");
 			r_strbuf_free (rsb);
 			break;
-		case 9:
-			core->visual.selectPanel = !core->visual.selectPanel;
-			if (!core->visual.selectPanel) {
-				core->visual.delta = 0;
-				core->visual.printMode = 0;
+		}
+		case '\t':
+			if (fcn && core->visual.level < 2) {
+				core->visual.selectPanel = !core->visual.selectPanel;
+				if (!core->visual.selectPanel) {
+					core->visual.delta = 0;
+					core->visual.printMode = 0;
+				}
 			}
 			break;
-		case ':':
-			{
-				ut64 orig = core->addr;
-				r_core_seek (core, addr, false);
-				while (r_core_visual_prompt (core));
-				r_core_seek (core, orig, false);
+		case ':': {
+			const ut64 orig = core->addr;
+			if (fcn) {
+				r_core_seek (core, addr, true);
 			}
-			continue;
+			while (r_core_visual_prompt (core)) {
+			}
+			r_core_seek (core, orig, true);
+			break;
+		}
 		case '/':
 			r_core_cmd0 (core, "?i highlight;e scr.highlight=`yp`");
 			break;
 		case 'a':
-			switch (core->visual.level) {
-			case 0:
-				r_core_cmd0 (core, "af-$$;af"); // reanalize
-				break;
-			case 1:
-				{
-					eprintf ("Select variable source ('r'egister, 's'tackptr or 'b'aseptr): ");
-					int type = r_cons_readchar (core->cons);
-					switch (type) {
-					case 'r':
-						addVar (core, type, "Source Register Name: ");
-						break;
-					case 's':
-						addVar (core, type, "BP Relative Delta: ");
-						break;
-					case 'b':
-						addVar (core, type, "SP Relative Delta: ");
-						break;
-					}
+			if (vars && fcn) {
+				visual_anal_add_var (core, fcn);
+			} else if (core->visual.level == 0) {
+				const ut64 target = fcn? addr: core->addr;
+				if (fcn) {
+					r_core_callf (core, "af-0x%"PFMT64x, target);
 				}
-				break;
+				r_core_call_at (core, target, "af");
+				visual_anal_select_function (core, target);
 			}
 			break;
 		case 'r':
-			{
-				RAnalFunction *f = r_anal_get_fcn_in (core->anal, core->addr, 0);
-				if (!f) {
-					r_cons_any_key (core->cons, "No function found in the current offset");
-					break;
-				}
-				switch (core->visual.level) {
-				case 1:
-					{
-					const char *newname = r_cons_visual_readln (core->cons, "New name: ", NULL);
-					if (*newname) {
-						variable_rename (core, addr, core->visual.variable_option, newname);
-					}
-					}
-					break;
-				default:
-					{
-					const char *newname = r_cons_visual_readln (core->cons, "New name: ", NULL);
-					if (*newname) {
-						r_anal_function_rename (f, newname);
-					}
-					}
-					break;
+			if (fcn) {
+				const char *name = r_cons_visual_readln (cons, "Function name: ", fcn->name);
+				if (R_STR_ISNOTEMPTY (name) && strcmp (name, fcn->name)) {
+					r_anal_function_rename (fcn, name);
 				}
 			}
 			break;
-		case 'R': // "VvR"
+		case 'R':
 			r_core_cmd0 (core, "ecn");
-			break;
-		case 't':
-			if (core->visual.level == 1) {
-				const char *newtype = r_cons_visual_readln (core->cons, "New type: ", NULL);
-				if (*newtype) {
-					variable_set_type (core, addr, core->visual.variable_option, newtype);
-				}
-			}
 			break;
 		case '.':
 			core->visual.delta = 0;
 			break;
-		case 'p':
-			core->visual.printMode ++;
-			break;
 		case 'P':
-			if (core->visual.printMode == 0) {
-				core->visual.printMode = lastPrintMode;
-			} else {
-				core->visual.printMode --;
-			}
+		case 'p': {
+			const int modes = R_ARRAY_SIZE (visual_anal_print_cmds);
+			core->visual.printMode = (core->visual.printMode + (ch == 'p'? 1: modes - 1)) % modes;
 			break;
-		case 'd': // "Vvd"
-			r_core_visual_define (core, "", 0);
-			break;
-		case '-': // "Vv-"
-			if (core->visual.level == 0) {
-				r_core_cmdf (core, "af-0x%"PFMT64x, addr);
-			}
-			break;
-		case 'x': // "Vvx"
-			r_core_visual_refs (core, false, true);
-			break;
-		case 'X': // "VvX"
-			r_core_visual_refs (core, true, true);
-			break;
-		case 's': // "Vvs"
-			{
-				RAnalFunction *f = r_anal_get_fcn_in (core->anal, core->addr, 0);
-				if (f) {
-					r_core_cmdf (core, "afs!@0x%08"PFMT64x, addr);
-				} else {
-					r_cons_any_key (core->cons, "No function found in the current offset");
+		}
+		case 'd':
+			if (!vars) {
+				const ut64 orig = core->addr;
+				if (fcn) {
+					r_core_seek (core, addr, true);
 				}
+				r_core_visual_define (core, "", 0);
+				r_core_seek (core, orig, true);
+			}
+			break;
+		case '-':
+			if (core->visual.level == 0 && fcn) {
+				r_core_callf (core, "af-0x%"PFMT64x, addr);
+			}
+			break;
+		case 'X':
+		case 'x':
+			if (fcn) {
+				const ut64 orig = core->addr;
+				const bool cursor = core->print->cur_enabled;
+				core->print->cur_enabled = false;
+				r_core_seek (core, addr, true);
+				const int followed = r_core_visual_refs (core, ch == 'X', true);
+				core->print->cur_enabled = cursor;
+				if (followed) {
+					goto beach;
+				}
+				r_core_seek (core, orig, true);
+			}
+			break;
+		case 's':
+			if (fcn && vars) {
+				char *signature = r_anal_function_get_signature_string (fcn);
+				const char *updated = r_cons_visual_readln (cons, "Function signature: ", signature);
+				if (R_STR_ISNOTEMPTY (updated) && (!signature || strcmp (updated, signature))) {
+					r_core_callf_at (core, addr, "afs %s", updated);
+				}
+				free (signature);
+			} else if (fcn) {
+				r_core_cmdf (core, "afs! @ 0x%"PFMT64x, addr);
 			}
 			break;
 		case 'c':
-			core->visual.level = 2;
+			if (core->visual.level == 0 && fcn) {
+				core->visual.level = 2;
+				core->visual.selectPanel = false;
+			}
 			break;
+		case 'l':
 		case 'v':
-			core->visual.level = 1;
-			core->visual.variable_option = 0;
+			if (!vars) {
+				core->visual.level = 1;
+				core->visual.variable_option = 0;
+				core->visual.selectPanel = false;
+				core->visual.delta = 0;
+			}
 			break;
 		case '_':
-			{
-				r_core_cmd0 (core, "s $(afl~...)");
-				int n = 0;
-				RListIter *iter;
-				RAnalFunction *fcn;
-				r_list_foreach (core->anal->fcns, iter, fcn) {
-					if (fcn->addr == core->addr) {
-						core->visual.option = n;
-						break;
-					}
-					n ++;
-				}
+			r_core_cmd0 (core, "s $(afl~...)");
+			visual_anal_select_function (core, core->addr);
+			break;
+		case '!': {
+			const char *sort_modes[] = { "aflsa", "aflss", "aflsb", "aflsn" };
+			r_core_cmd0 (core, sort_modes[core->visual.sortMode]);
+			core->visual.sortMode = (core->visual.sortMode + 1) % R_ARRAY_SIZE (sort_modes);
+			if (fcn) {
+				const int selected = core->visual.variable_option;
+				visual_anal_select_function (core, addr);
+				core->visual.variable_option = selected;
 			}
 			break;
-		case 'j':
-			if (core->visual.selectPanel) {
-				core->visual.printMode = 1;
-				core->visual.delta += 16;
-			} else {
-				core->visual.delta = 0;
-				if (core->visual.level == 1) {
-					core->visual.variable_option++;
-				} else {
-					core->visual.option++;
-					if (core->visual.option >= nfcns) {
-						core->visual.option--;
-					}
-				}
-			}
-			break;
-		case '!':
-			// TODO: use aflsn/aflsb/aflss/...
-			{
-			const char *sortModes[4] = { "aflsa", "aflss", "aflsb", "aflsn" };
-			r_core_cmd0 (core, sortModes[core->visual.sortMode%4]);
-			core->visual.sortMode++;
-			}
-			break;
-		case 'k':
-			if (core->visual.selectPanel) {
-				core->visual.printMode = 1;
-				core->visual.delta -= 16;
-			} else {
-				core->visual.delta = 0;
-				switch (core->visual.level) {
-				case 1:
-					core->visual.variable_option = (core->visual.variable_option <= 0)? 0: core->visual.variable_option-1;
-					break;
-				default:
-					core->visual.option = (core->visual.option <= 0)? 0: core->visual.option-1;
-					break;
-				}
-			}
-
-			break;
+		}
 		case 'J':
-			if (core->visual.selectPanel) {
-				core->visual.printMode = 1;
-				core->visual.delta += 40;
-			} else {
-				int rows = 0;
-				r_cons_get_size (core->cons, &rows);
-				core->visual.option += (rows - 5);
-				if (core->visual.option >= nfcns) {
-					core->visual.option = nfcns - 1;
-				}
-			}
-			break;
 		case 'K':
+		case 'j':
+		case 'k': {
+			const bool page = ch == 'J' || ch == 'K';
+			const int direction = ch == 'j' || ch == 'J'? 1: -1;
 			if (core->visual.selectPanel) {
 				core->visual.printMode = 1;
-				core->visual.delta -= 40;
-			} else {
-				int rows = 0;
-				r_cons_get_size (core->cons, &rows);
-				core->visual.option -= (rows - 5);
-				if (core->visual.option < 0) {
-					core->visual.option = 0;
+				core->visual.delta += direction * (page? 40: 16);
+			} else if (core->visual.level < 2) {
+				int *idx = vars? &core->visual.variable_option: &core->visual.option;
+				*idx = R_MAX (0, *idx + direction * (page? visual_anal_page (core): 1));
+				core->visual.delta = 0;
+			}
+			break;
+		}
+		case 'g': {
+			const char *expr = r_cons_visual_readln (cons, "Go to offset: ", NULL);
+			if (R_STR_ISNOTEMPTY (expr)) {
+				const char *err = NULL;
+				const ut64 target = r_num_math_err (core->num, expr, &err);
+				if (err || target == UT64_MAX) {
+					r_cons_any_key (cons, "Invalid offset");
+				} else {
+					r_io_sundo_push (core->io, core->addr, r_print_get_cursor (core->print));
+					r_core_seek (core, target, true);
+					visual_anal_select_function (core, target);
 				}
 			}
 			break;
-		case 'g':
-			{
-			r_core_visual_showcursor (core, true);
-			r_core_visual_offset (core);        // change the seek to selected offset
-			RListIter *iter;		   // change the current option to selected seek
-			RAnalFunction *fcn;
-			int i = 0;
-			r_list_foreach (core->anal->fcns, iter, fcn) {
-				if (core->addr == fcn->addr) {
-					core->visual.option = i;
-				}
-				i++;
-			}
-			r_core_visual_showcursor (core, false);
-			}
-			break;
+		}
 		case 'G':
-			r_core_seek (core, addr, SEEK_SET);
-			goto beach;
 		case ' ':
 		case '\r':
 		case '\n':
-			core->visual.level = 0;
-			r_core_seek (core, addr, SEEK_SET);
+			if (fcn) {
+				r_io_sundo_push (core->io, core->addr, r_print_get_cursor (core->print));
+				r_core_seek (core, addr, true);
+			}
 			goto beach;
-		case 'l':
-			core->visual.level = 1;
-			_option = core->visual.option;
-			break;
-		case 'h':
-		case 'b': // back
-			core->visual.level = 0;
-			core->visual.option = _option;
-			break;
 		case 'Q':
 		case 'q':
-			if (core->visual.level == 0) {
+			if (!core->visual.level) {
 				goto beach;
 			}
-			core->visual.level--;
+			// fall through
+		case 'b':
+		case 'h':
+			core->visual.level = 0;
+			core->visual.selectPanel = false;
+			core->visual.delta = 0;
 			break;
 		}
 	}
 beach:
-	core->cons->event_resize = NULL; // avoid running old event with new data
-	core->cons->event_data = olde_user;
-	core->cons->event_resize = olde;
+	cons->event_resize = NULL;
+	cons->event_data = olde_user;
+	cons->event_resize = olde;
 	core->visual.level = 0;
 	r_config_set_b (core->config, "asm.bytes", asmbytes);
 }
 
-struct seek_flag_offset_t {
-	ut64 offset;
-	ut64 *next;
-	bool is_next;
+typedef struct {
+	ut64 from;
+	ut64 addr;
+	bool forward;
 	bool found;
-};
+} AdjacentSeek;
 
-static bool seek_flag_offset(RFlagItem *fi, void *user) {
-	struct seek_flag_offset_t *u = (struct seek_flag_offset_t *)user;
-	if (u->is_next) {
-		if (fi->addr < *u->next && fi->addr > u->offset) {
-			*u->next = fi->addr;
-			u->found = true;
-		}
-	} else {
-		if (fi->addr >= *u->next && fi->addr <  u->offset) {
-			*u->next = fi->addr;
-			u->found = true;
-		}
+static void consider_seek(AdjacentSeek *seek, ut64 addr) {
+	const bool ahead = seek->forward? addr > seek->from: addr < seek->from;
+	const bool closer = seek->forward? addr < seek->addr: addr > seek->addr;
+	if (ahead && (!seek->found || closer)) {
+		seek->addr = addr;
+		seek->found = true;
 	}
+}
+
+static bool consider_flag_seek(RFlagItem *flag, void *user) {
+	consider_seek (user, flag->addr);
 	return true;
 }
 
-R_API void r_core_seek_next(RCore *core, const char *type) {
-	RListIter *iter;
-	ut64 next = UT64_MAX;
-	bool found = false;
-	if (strstr (type, "opc")) {
-		RAnalOp aop;
-		ut8 buf[sizeof (ut64)] = {0};
-		if (r_io_read_at (core->io, core->addr, buf, sizeof (ut64)) < 1) {
-			R_LOG_ERROR ("Invalid opcode (read failed)");
-			return;
-		}
-		if (r_anal_op (core->anal, &aop, core->addr, buf, sizeof (ut64), R_ARCH_OP_MASK_BASIC)) {
-			next = core->addr + aop.size;
-			found = true;
-		} else {
-			R_LOG_ERROR ("Invalid opcode");
-		}
-		r_anal_op_fini (&aop);
-	} else if (strstr (type, "fun")) {
-		RAnalFunction *fcni;
-		r_list_foreach (core->anal->fcns, iter, fcni) {
-			if (fcni->addr < next && fcni->addr > core->addr) {
-				next = fcni->addr;
-				found = true;
-			}
+static void seek_adjacent(RCore *core, const char *type, bool forward) {
+	AdjacentSeek seek = { .from = core->addr, .forward = forward };
+	if (strstr (type, "fun")) {
+		RAnalFunction *fcn;
+		RListIter *iter;
+		r_list_foreach (core->anal->fcns, iter, fcn) {
+			consider_seek (&seek, fcn->addr);
 		}
 	} else if (strstr (type, "hit")) {
-		const char *pfx = r_config_get (core->config, "search.prefix");
-		struct seek_flag_offset_t u = { .offset = core->addr, .next = &next, .is_next = true, .found = false };
-		r_flag_foreach_prefix (core->flags, pfx, -1, seek_flag_offset, &u);
-		found = u.found;
-	} else { // flags
-		struct seek_flag_offset_t u = { .offset = core->addr, .next = &next, .is_next = true, .found = false };
-		r_flag_foreach (core->flags, seek_flag_offset, &u);
-		found = u.found;
+		const char *prefix = r_config_get (core->config, "search.prefix");
+		r_flag_foreach_prefix (core->flags, prefix, -1, consider_flag_seek, &seek);
+	} else {
+		r_flag_foreach (core->flags, consider_flag_seek, &seek);
 	}
-	if (found == true) {
-		r_core_seek (core, next, true);
+	if (seek.found) {
+		r_core_seek (core, seek.addr, true);
 	}
 }
 
+R_API void r_core_seek_next(RCore *core, const char *type) {
+	if (!strstr (type, "opc")) {
+		seek_adjacent (core, type, true);
+		return;
+	}
+	RAnalOp op;
+	ut8 buf[32];
+	const ut64 addr = core->addr;
+	const int n = r_io_nread_at (core->io, addr, buf, sizeof (buf));
+	if (n < 1) {
+		R_LOG_ERROR ("Invalid opcode (read failed)");
+		return;
+	}
+	const int decoded_size = r_anal_op (core->anal, &op, addr, buf, n, R_ARCH_OP_MASK_BASIC);
+	const int codealign = core->anal->config->codealign;
+	// An unaligned op supplies the distance to the next aligned address.
+	if ((decoded_size > 0 || (codealign > 1 && addr % codealign))
+			&& op.size > 0 && addr <= UT64_MAX - op.size) {
+		r_core_seek (core, addr + op.size, true);
+	} else {
+		R_LOG_ERROR ("Invalid opcode");
+	}
+	r_anal_op_fini (&op);
+}
+
 R_API void r_core_seek_previous(RCore *core, const char *type) {
-	RListIter *iter;
-	ut64 next = 0;
-	bool found = false;
 	if (strstr (type, "opc")) {
-		R_LOG_WARN ("TODO: r_core_seek_previous (opc)");
-	} else if (strstr (type, "fun")) {
-		RAnalFunction *fcni;
-		r_list_foreach (core->anal->fcns, iter, fcni) {
-			if (fcni->addr > next && fcni->addr < core->addr) {
-				next = fcni->addr;
-				found = true;
-			}
-		}
-	} else if (strstr (type, "hit")) {
-		const char *pfx = r_config_get (core->config, "search.prefix");
-		struct seek_flag_offset_t u = { .offset = core->addr, .next = &next, .is_next = false, .found = false };
-		r_flag_foreach_prefix (core->flags, pfx, -1, seek_flag_offset, &u);
-		found = u.found;
-	} else { // flags
-		struct seek_flag_offset_t u = { .offset = core->addr, .next = &next, .is_next = false, .found = false };
-		r_flag_foreach (core->flags, seek_flag_offset, &u);
-		found = u.found;
+		R_LOG_WARN ("Use so- to seek to the previous opcode");
+		return;
 	}
-	if (found) {
-		r_core_seek (core, next, true);
-	}
+	seek_adjacent (core, type, false);
 }
 
 // define the data at offset according to the type (byte, word...) n times

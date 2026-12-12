@@ -30,7 +30,8 @@
 
 #include <r_anal.h>
 
-void i8080_disasm(RAnalOp *op, RStrBuf *sb);
+bool i8080_decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask);
+bool i8080_encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask);
 
 #endif
 

@@ -1,0 +1,67 @@
+NAME=pria renders RGB as ASCII even with color enabled
+FILE=malloc://12
+ENV=COLORTERM=truecolor
+CMDS=<<EOF
+b 12
+e hex.cols=2
+e scr.color=3
+wx ffffff808080ffffff808080
+pria
+EOF
+EXPECT=<<EOF
+#:
+EOF
+RUN
+
+NAME=pric respects disabled colors
+FILE=malloc://12
+ENV=COLORTERM=truecolor
+CMDS=<<EOF
+b 12
+e hex.cols=2
+e scr.color=0
+wx ffffff808080ffffff808080
+pric
+EOF
+EXPECT=<<EOF
+#:
+EOF
+RUN
+
+NAME=pric renders literal ASCII characters
+FILE=malloc://12
+ENV=COLORTERM=truecolor
+CMDS=<<EOF
+b 12
+e hex.cols=2
+e scr.color=3
+wx ff000000ff00ff000000ff00
+pric
+EOF
+EXPECT=<<EOF
+[0m[38;2;255;0;0m,[38;2;0;255;0m,[0m
+EOF
+RUN
+
+NAME=pric4 uses RGBA pixels and preserves odd height
+FILE=malloc://8
+ENV=COLORTERM=truecolor
+CMDS=<<EOF
+b 8
+e hex.cols=2
+e scr.color=3
+wx ffffff00808080ff
+pric4
+EOF
+EXPECT=<<EOF
+[0m[38;2;255;255;255m#[38;2;128;128;128m:[0m
+EOF
+RUN
+
+NAME=pric help
+FILE=-
+CMDS=pric?
+EXPECT=<<EOF
+| pric[4]  RGB/RGBA image as truecolor ASCII (plain ASCII with scr.color=0)
+EOF
+RUN

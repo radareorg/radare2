@@ -508,6 +508,140 @@ static bool test_r_big_isqrt(void) {
 }
 #endif
 
+// compare the whole value against an expected RNumBig, independent of how a
+// backend formats negative hex strings
+static bool big_is(RNumBig *x, const char *hex) {
+	RNumBig *e = r_big_new ();
+	r_big_from_hexstr (e, hex);
+	const bool same = r_big_cmp (x, e) == 0;
+	r_big_free (e);
+	return same;
+}
+
+static bool test_r_big_div_negative(void) {
+	RNumBig *a = r_big_new ();
+	RNumBig *b = r_big_new ();
+	RNumBig *c = r_big_new ();
+
+	r_big_from_int (a, -20);
+	r_big_from_int (b, 3);
+	r_big_div (c, a, b);
+	mu_assert_eq (-6, r_big_to_int (c), "Failed r_big_div with negative dividend");
+	r_big_mod (c, a, b);
+	mu_assert_eq (-2, r_big_to_int (c), "Failed r_big_mod with negative dividend");
+
+	r_big_from_int (a, 20);
+	r_big_from_int (b, -3);
+	r_big_div (c, a, b);
+	mu_assert_eq (-6, r_big_to_int (c), "Failed r_big_div with negative divisor");
+	r_big_mod (c, a, b);
+	mu_assert_eq (2, r_big_to_int (c), "Failed r_big_mod with negative divisor");
+
+	r_big_from_int (a, -20);
+	r_big_from_int (b, -3);
+	r_big_div (c, a, b);
+	mu_assert_eq (6, r_big_to_int (c), "Failed r_big_div with negative dividend and divisor");
+	r_big_mod (c, a, b);
+	mu_assert_eq (-2, r_big_to_int (c), "Failed r_big_mod with negative dividend and divisor");
+
+	r_big_free (a);
+	r_big_free (b);
+	r_big_free (c);
+	mu_end;
+}
+
+static bool test_r_big_addsub_negative(void) {
+	RNumBig *a = r_big_new ();
+	RNumBig *b = r_big_new ();
+	RNumBig *c = r_big_new ();
+
+	// compare the full value, r_big_to_int only keeps the low 64 bits
+	r_big_from_int (a, 3);
+	r_big_from_int (b, -5);
+	r_big_add (c, a, b);
+	mu_assert_true (big_is (c, "-0x2"), "Failed r_big_add 3 + -5");
+	r_big_add (c, b, a);
+	mu_assert_true (big_is (c, "-0x2"), "Failed r_big_add -5 + 3");
+
+	r_big_from_int (a, -18);
+	r_big_from_int (b, -20);
+	r_big_sub (c, a, b);
+	mu_assert_true (big_is (c, "0x2"), "Failed r_big_sub -18 - -20");
+	r_big_sub (c, b, a);
+	mu_assert_true (big_is (c, "-0x2"), "Failed r_big_sub -20 - -18");
+
+	r_big_free (a);
+	r_big_free (b);
+	r_big_free (c);
+	mu_end;
+}
+
+static bool test_r_big_div_negative_wide(void) {
+	RNumBig *a = r_big_new ();
+	RNumBig *b = r_big_new ();
+	RNumBig *c = r_big_new ();
+	RNumBig *d = r_big_new ();
+
+	// dividend wider than 64 bits, -2^64 / 4 and -2^64 / 3
+	r_big_from_hexstr (a, "-0x10000000000000000");
+	r_big_from_int (b, 4);
+	r_big_div (c, a, b);
+	mu_assert_true (big_is (c, "-0x4000000000000000"), "Failed r_big_div wide negative dividend");
+	r_big_from_int (b, 3);
+	r_big_divmod (c, d, a, b);
+	mu_assert_true (big_is (c, "-0x5555555555555555"), "Failed r_big_divmod wide quotient");
+	mu_assert_true (big_is (d, "-0x1"), "Failed r_big_divmod wide remainder");
+
+	// exact negative multiple
+	r_big_from_int (a, -6);
+	r_big_divmod (c, d, a, b);
+	mu_assert_true (big_is (c, "-0x2"), "Failed r_big_divmod -6 / 3");
+	mu_assert_true (r_big_is_zero (d), "Failed r_big_divmod -6 % 3");
+
+	r_big_free (a);
+	r_big_free (b);
+	r_big_free (c);
+	r_big_free (d);
+	mu_end;
+}
+
+static bool test_r_big_divmod_alias(void) {
+	RNumBig *a = r_big_new ();
+	RNumBig *b = r_big_new ();
+	RNumBig *r = r_big_new ();
+
+	r_big_from_int (a, 20);
+	r_big_from_int (b, 3);
+	r_big_divmod (a, r, a, b);
+	mu_assert_true (big_is (a, "0x6"), "Failed aliased r_big_divmod quotient");
+	mu_assert_true (big_is (r, "0x2"), "Failed aliased r_big_divmod remainder");
+
+	r_big_free (a);
+	r_big_free (b);
+	r_big_free (r);
+	mu_end;
+}
+
+static bool test_r_big_powm_odd_high_bit(void) {
+	RNumBig *a = r_big_new ();
+	RNumBig *b = r_big_new ();
+	RNumBig *m = r_big_new ();
+	RNumBig *c = r_big_new ();
+
+	// the exponent is odd but its low 64 bits read as a negative number
+	r_big_from_int (a, 2);
+	r_big_from_hexstr (b, "0x8000000000000001");
+	r_big_from_int (m, 7);
+	r_big_powm (c, a, b, m);
+	mu_assert_true (big_is (c, "0x1"), "Failed r_big_powm with an odd exponent above 2^63");
+
+	r_big_free (a);
+	r_big_free (b);
+	r_big_free (m);
+	r_big_free (c);
+	mu_end;
+}
+
 static int all_tests(void) {
 	mu_run_test (test_r_big_from_to_int);
 	mu_run_test (test_r_big_from_to_hexstr);
@@ -518,6 +652,11 @@ static int all_tests(void) {
 	mu_run_test (test_r_big_mul);
 	mu_run_test (test_r_big_div);
 	mu_run_test (test_r_big_divmod);
+	mu_run_test (test_r_big_div_negative);
+	mu_run_test (test_r_big_addsub_negative);
+	mu_run_test (test_r_big_div_negative_wide);
+	mu_run_test (test_r_big_divmod_alias);
+	mu_run_test (test_r_big_powm_odd_high_bit);
 	mu_run_test (test_r_big_mod);
 	mu_run_test (test_r_big_and);
 	mu_run_test (test_r_big_or);

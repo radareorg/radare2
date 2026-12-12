@@ -156,3 +156,28 @@ add ip, ip, 0x11000
 ldr pc, [ip, 0x148]!
 EOF
 RUN
+
+NAME=aa thumb without bin object
+FILE=malloc://256
+ARGS=-n -a arm -b 16
+CMDS=<<EOF
+a:thumb
+aa
+?e ok
+EOF
+EXPECT=<<EOF
+ok
+EOF
+RUN
+
+NAME=aa arm32 without bin object
+FILE=malloc://256
+ARGS=-n -a arm -b 32
+CMDS=<<EOF
+aa
+?e ok
+EOF
+EXPECT=<<EOF
+ok
+EOF
+RUN

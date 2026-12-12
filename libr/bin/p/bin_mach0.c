@@ -2,6 +2,7 @@
 
 #include <r_core.h>
 #include "../i/private.h"
+#include "../format/go/go.h"
 #include "mach0/mach0.h"
 #include "objc/mach0_classes.h"
 #include <sdb/ht_uu.h>
@@ -159,6 +160,10 @@ static void process_constructors(RBinFile *bf, RList *ret, int bits, int limit) 
 			if (sec->flags == S_ZEROFILL || sec->size == 0 || sec->size > ST32_MAX) {
 				continue;
 			}
+			const ut64 bufsz = r_buf_size (bf->buf);
+			if (sec->offset > bufsz || sec->size > bufsz - sec->offset) {
+				continue;
+			}
 			int ss = sec->size;
 			ut8 *buf = calloc (ss, 1);
 			if (!buf) {
@@ -241,9 +246,18 @@ static RList *entries(RBinFile *bf) {
 static bool symbols_vec(RBinFile *bf) {
 	struct MACH0_(obj_t) *mo = R_UNWRAP3 (bf, bo, bin_obj);
 	if (R_LIKELY (mo)) {
-		if (MACH0_(load_symbols) (mo)) {
-			return !RVecRBinSymbol_empty (&bf->bo->symbols_vec);
+		bool ok = MACH0_(load_symbols) (mo);
+		if (!RVecRBinSection_empty (&bf->bo->sections_vec) || MACH0_(load_sections_vec) (bf)) {
+			RBinGoLoader ld = {
+				.bf = bf,
+				.sections = &bf->bo->sections_vec,
+				.big_endian = mo->big_endian,
+			};
+			if (r_bin_go_load_symbols (&ld, &bf->bo->symbols_vec)) {
+				ok = true;
+			}
 		}
+		return ok && !RVecRBinSymbol_empty (&bf->bo->symbols_vec);
 	}
 	return false;
 }
@@ -430,6 +444,13 @@ static RBinInfo *info(RBinFile *bf) {
 	ret->has_va = true;
 	ret->has_pi = MACH0_(is_pie) (mo);
 	ret->has_nx = MACH0_(has_nx) (mo);
+	if (!RVecRBinSection_empty (&bf->bo->sections_vec) || MACH0_(load_sections_vec) (bf)) {
+		RBinGoLoader ld = {
+			.bf = bf,
+			.sections = &bf->bo->sections_vec,
+		};
+		r_bin_go_load_buildinfo (&ld, ret);
+	}
 	return ret;
 }
 
@@ -1229,8 +1250,13 @@ static RVecRBinTrycatch *trycatch(RBinFile *bf) {
 	if (!section || section->size < 28 || section->size > ST32_MAX) {
 		return result;
 	}
+	// the section size comes from the header, make sure the file holds it before allocating
+	const ut64 offset = r_bin_file_get_buffer_offset (bf, section->paddr);
+	const ut64 bufsz = r_buf_size (bf->buf);
+	if (offset > bufsz || section->size > bufsz - offset) {
+		return result;
+	}
 	ut8 *bytes = malloc (section->size);
-	ut64 offset = r_bin_file_get_buffer_offset (bf, section->paddr);
 	if (!bytes || r_buf_read_at (bf->buf, offset, bytes, section->size) != section->size) {
 		free (bytes);
 		return result;

@@ -356,7 +356,7 @@ static RCoreHelpMessage help_msg_question_v = {
 	"$$", "", "here (current virtual seek)",
 	"$$c", "", "cursor position relative to current offset (previously $O)",
 	"$$$", "", "current non-temporary virtual seek",
-	"$$$c", "", "cursor + current non-temporary virtual seek",
+	"$$$c", "", "active cursor address in visual panels, otherwise cursor + non-temporary seek",
 	"$?", "", "last comparison value",
 	"$b", "", "block size (see b command and the @! operator)",
 	"$k", "{kv}", "get value of an sdb query value",
@@ -447,6 +447,7 @@ static RCoreHelpMessage help_msg_greater_sign = {
 	"[cmd] > $alias", "", "save the output of the command as an alias (see $?)",
 	"[cmd] H> [file]", "", "redirect html output of 'cmd' to 'file'",
 	"[cmd] 2> [file]", "", "redirect STDERR of 'cmd' to 'file'",
+	"[cmd] 2> $alias", "", "save STDERR of 'cmd' as an alias (see $?)",
 	"[cmd] 2> "R_SYS_DEVNULL, "", "omit the STDERR output of 'cmd'",
 	NULL
 };

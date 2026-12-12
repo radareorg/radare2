@@ -1,6 +1,7 @@
 /* radare - LGPL - Copyright 2014-2022 - Fedor Sakharov */
 
 #include <r_util.h>
+#include "v850dis.h"
 #include "v850e0.h"
 
 static const char * const instrs[] = {
@@ -47,8 +48,6 @@ static const char * const instrs[] = {
 	[V850_LDHW]	= "ld",
 	[V850_STB]	= "st",
 	[V850_STHW]	= "st",
-	[V850_JARL1]	= "jarl",
-	[V850_JARL2]	= "jarl",
 	[V850_BIT_MANIP] = "",
 	[V850_EXT1]	= "",
 };
@@ -147,24 +146,16 @@ static int decode_imm_reg(const ut16 instr, struct v850_cmd *cmd) {
 	return 2;
 }
 
-static int decode_bcond(const ut16 instr, int len, struct v850_cmd *cmd) {
-#if 0
-	ut16 disp = ((instr >> 4) & 0x7) | (instr >> 11);
-	disp <<= 1;
-	snprintf (cmd->instr, V850_INSTR_MAXLEN - 1, "b%s", conds[instr & 0xF]);
-	snprintf (cmd->operands, V850_INSTR_MAXLEN - 1, "0x%x", disp);
-#else
-	ut64 delta = ((((instr >> 4) & 0x7) | ((instr >> 11) << 3)) << 1);
-	if (delta & 0x100) {
-		delta |= 0xFE00;
-	}
-	snprintf (cmd->instr, V850_INSTR_MAXLEN - 1, "b%s", conds[instr & 0xF]);
-	snprintf (cmd->operands, V850_INSTR_MAXLEN - 1, "0x%08"PFMT64x, cmd->addr + delta);
-#endif
+static int decode_bcond(ut16 instr, struct v850_cmd *cmd) {
+	const ut16 disp = ((instr & 0x70) >> 3) | ((instr & 0xf800) >> 7);
+	const st32 delta = (disp ^ 0x100) - 0x100;
+	cmd->target = (cmd->addr + delta) & (v850_pc_mask (V850_CPU_E0) & ~1U);
+	snprintf (cmd->instr, sizeof (cmd->instr), "b%s", conds[instr & 0xf]);
+	snprintf (cmd->operands, sizeof (cmd->operands), "0x%08"PFMT64x, cmd->target);
 	return 2;
 }
 
-static int decode_jarl(const ut8 *instr, int len, struct v850_cmd *cmd) {
+static int decode_jr_jarl(const ut8 *instr, int len, struct v850_cmd *cmd) {
 	if (len < 4) {
 		return -1;
 	}
@@ -173,11 +164,16 @@ static int decode_jarl(const ut8 *instr, int len, struct v850_cmd *cmd) {
 	ut16 word2 = r_read_at_le16 (instr, 2);
 
 	ut8 reg = get_reg2 (word1);
-	ut32 disp = (word2 << 6) | get_reg1 (word1);
-
-	snprintf (cmd->instr, V850_INSTR_MAXLEN - 1, "%s", instrs[get_opcode (word1)]);
-	snprintf (cmd->operands, V850_INSTR_MAXLEN - 1, "0x%08x, r%d",
-			disp << 1, reg);
+	const ut32 disp = ((ut32)(word1 & 0x3f) << 16) | (word2 & 0xfffe);
+	const st32 delta = (st32)(disp ^ 0x200000) - 0x200000;
+	cmd->target = (cmd->addr + delta) & (v850_pc_mask (V850_CPU_E0) & ~1U);
+	if (reg) {
+		r_str_cpy (cmd->instr, "jarl");
+		snprintf (cmd->operands, sizeof (cmd->operands), "0x%08"PFMT64x", r%u", cmd->target, reg);
+	} else {
+		r_str_cpy (cmd->instr, "jr");
+		snprintf (cmd->operands, sizeof (cmd->operands), "0x%08"PFMT64x, cmd->target);
+	}
 
 	return 4;
 }
@@ -344,7 +340,7 @@ int v850_decode_command (const ut8 *instr, int len, struct v850_cmd *cmd) {
 		break;
 	case V850_JARL1:
 	case V850_JARL2:
-		ret = decode_jarl (instr, len, cmd);
+		ret = decode_jr_jarl (instr, len, cmd);
 		break;
 	case V850_STB:
 	case V850_LDB:
@@ -360,7 +356,7 @@ int v850_decode_command (const ut8 *instr, int len, struct v850_cmd *cmd) {
 		break;
 	default:
 		if ((get_opcode (in) >> 2) == 0xB) {
-			ret = decode_bcond (in, len, cmd);
+			ret = decode_bcond (in, cmd);
 		} else {
 			ret = -1;
 		}

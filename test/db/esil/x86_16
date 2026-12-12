@@ -102,3 +102,254 @@ c0
 ff
 EOF
 RUN
+
+NAME=16-bit PUSHA saves the original SP and POPA skips its slot
+FILE=malloc://0x200
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 6061
+aei
+aeim
+ar ax=0x1111
+ar cx=0x2222
+ar dx=0x3333
+ar bx=0x4444
+ar bp=0x5555
+ar si=0x6666
+ar di=0x7777
+ar esp=0x10000200
+aes
+ar sp
+p8 16 @ 0x1f0
+wv2 0xbeef @ 0x1f6
+ar ax=0
+ar cx=0
+ar dx=0
+ar bx=0
+ar bp=0
+ar si=0
+ar di=0
+aes
+ar ax
+ar cx
+ar dx
+ar bx
+ar bp
+ar si
+ar di
+ar esp
+EOF
+EXPECT=<<EOF
+0x000001f0
+77776666555500024444333322221111
+0x00001111
+0x00002222
+0x00003333
+0x00004444
+0x00005555
+0x00006666
+0x00007777
+0x10000200
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=PUSHAD and POPAD use dwords with a 16-bit stack pointer
+FILE=malloc://0x200
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 66606661
+aei
+aeim
+ar eax=0x12345678
+ar esp=0x10000200
+aes
+ar esp
+p8 4 @ 0x1ec
+p8 4 @ 0x1fc
+ar eax=0
+aes
+ar eax
+ar esp
+EOF
+EXPECT=<<EOF
+0x100001e0
+00020010
+78563412
+0x12345678
+0x10000200
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=PUSH and memory POP use the overridden stack slot size
+FILE=malloc://0x200
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 6650668f07
+aei
+ar eax=0x12345678
+ar bx=0x100
+ar sp=0x200
+aes
+ar sp
+p8 4 @ 0x1fc
+aes
+ar sp
+p8 4 @ 0x100
+EOF
+EXPECT=<<EOF
+0x000001fc
+78563412
+0x00000200
+78563412
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=16-bit FLAGS and individual flags share the architectural bits
+FILE=malloc://1
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+aei
+ar flags=0x40
+ar zf
+ar if
+ar zf=0
+ar if=1
+ar flags
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000000
+0x00000200
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=PUSHF and POPF use FLAGS and honor dword overrides
+FILE=malloc://0x200
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 9c9d669c669d
+aei
+ar sp=0x200
+ar eflags=0x00100243
+aes
+ar sp
+p8 2 @ 0x1fe
+ar flags=0x2
+aes
+ar eflags
+aes
+ar sp
+p8 4 @ 0x1fc
+ar eflags=0x2
+aes
+ar eflags
+ar sp
+EOF
+EXPECT=<<EOF
+0x000001fe
+4302
+0x00100243
+0x000001fc
+43021000
+0x00100243
+0x00000200
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=ENTER and LEAVE use dword frame slots on a 16-bit stack
+FILE=malloc://0x200
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 66c810000266c9
+aei
+ar esp=0x20180
+ar ebp=0x101c0
+wv4 0x1234 @ 0x1bc
+aes
+ar ebp
+ar esp
+p8 12 @ 0x174
+aes
+ar ebp
+ar esp
+EOF
+EXPECT=<<EOF
+0x0002017c
+0x00020164
+7c01020034120000c0010100
+0x000101c0
+0x00020180
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=16-bit far and interrupt returns restore the complete frame
+FILE=malloc://0x200
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx ca0400cf66cf
+aei
+ar sp=0x100
+wv2 0x20 @ 0x100
+wv2 0x34 @ 0x102
+aes
+ar ip
+ar cs
+ar sp
+ar ip=3
+ar sp=0x100
+wv2 0x241 @ 0x104
+aes
+ar ip
+ar cs
+ar flags
+ar sp
+ar ip=4
+ar sp=0x100
+wv4 0x38 @ 0x100
+wv4 0x42 @ 0x104
+wv4 0x00100243 @ 0x108
+aes
+ar eip
+ar cs
+ar eflags
+ar sp
+EOF
+EXPECT=<<EOF
+0x00000020
+0x00000034
+0x00000108
+0x00000020
+0x00000034
+0x00000241
+0x00000106
+0x00000038
+0x00000042
+0x00100243
+0x0000010c
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=16-bit LOOP selects ECX with a 32-bit address-size override
+FILE=malloc://8
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 67e202
+aei
+ar ecx=0x10001
+aes
+ar ecx
+ar ip
+EOF
+EXPECT=<<EOF
+0x00010000
+0x00000005
+EOF
+EXPECT_ERR=
+RUN

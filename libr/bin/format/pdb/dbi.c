@@ -93,18 +93,31 @@ static int parse_dbi_ex_header(ut8 *data, ut32 max_len, SDBIExHeader *dbi_ex_hea
 	return read_bytes;
 }
 
-static void parse_dbg_header(SDbiDbgHeader *dbg_header, R_STREAM_FILE *stream_file) {
-	dbg_header->sn_fpo = stream_file_read_sle16 (stream_file);
-	dbg_header->sn_exception = stream_file_read_sle16 (stream_file);
-	dbg_header->sn_fixup = stream_file_read_sle16 (stream_file);
-	dbg_header->sn_omap_to_src = stream_file_read_sle16 (stream_file);
-	dbg_header->sn_omap_from_src = stream_file_read_sle16 (stream_file);
-	dbg_header->sn_section_hdr = stream_file_read_sle16 (stream_file);
-	dbg_header->sn_token_rid_map = stream_file_read_sle16 (stream_file);
-	dbg_header->sn_xdata = stream_file_read_sle16 (stream_file);
-	dbg_header->sn_pdata = stream_file_read_sle16 (stream_file);
-	dbg_header->sn_new_fpo = stream_file_read_sle16 (stream_file);
-	dbg_header->sn_section_hdr_orig = stream_file_read_sle16 (stream_file);
+static void parse_dbg_header(SDbiDbgHeader *dbg_header, R_STREAM_FILE *stream_file, ut32 size) {
+	if (size % 2 || size > stream_file->end - stream_file->pos) {
+		stream_file->error = READ_PAGE_FAIL;
+		return;
+	}
+	ut8 indices[sizeof (SDbiDbgHeader)];
+	// Missing optional indices are encoded as 0xffff.
+	memset (indices, 0xff, sizeof (indices));
+	if (size) {
+		stream_file_read (stream_file, R_MIN (size, sizeof (indices)), (char *)indices);
+		if (stream_file->error) {
+			return;
+		}
+	}
+	dbg_header->sn_fpo = (st16)r_read_le16 (indices);
+	dbg_header->sn_exception = (st16)r_read_le16 (indices + 2);
+	dbg_header->sn_fixup = (st16)r_read_le16 (indices + 4);
+	dbg_header->sn_omap_to_src = (st16)r_read_le16 (indices + 6);
+	dbg_header->sn_omap_from_src = (st16)r_read_le16 (indices + 8);
+	dbg_header->sn_section_hdr = (st16)r_read_le16 (indices + 10);
+	dbg_header->sn_token_rid_map = (st16)r_read_le16 (indices + 12);
+	dbg_header->sn_xdata = (st16)r_read_le16 (indices + 14);
+	dbg_header->sn_pdata = (st16)r_read_le16 (indices + 16);
+	dbg_header->sn_new_fpo = (st16)r_read_le16 (indices + 18);
+	dbg_header->sn_section_hdr_orig = (st16)r_read_le16 (indices + 20);
 }
 
 void init_dbi_stream(SDbiStream *dbi_stream) {
@@ -115,9 +128,9 @@ void parse_dbi_stream(void *parsed_pdb_stream, R_STREAM_FILE *stream_file) {
 	SDbiStream *dbi_stream = (SDbiStream *)parsed_pdb_stream;
 
 	parse_dbi_header (&dbi_stream->dbi_header, stream_file);
-	// 2 because enum in C is 4 bytes, but we only read 2
-	int pos = sizeof (SDBIHeader) - 2;
-	stream_file_seek (stream_file, pos, 0);
+	if (stream_file->error) {
+		return;
+	}
 
 	dbi_stream->dbiexhdrs = r_list_new ();
 	const int size = dbi_stream->dbi_header.module_size;
@@ -126,14 +139,18 @@ void parse_dbi_stream(void *parsed_pdb_stream, R_STREAM_FILE *stream_file) {
 		stream_file->error = READ_PAGE_FAIL;
 		return;
 	}
-	ut8 *dbiexhdr_data = malloc (size);
-	if (!dbiexhdr_data) {
-		return;
-	}
-	stream_file_read (stream_file, size, (char *)dbiexhdr_data);
-	if (stream_file->error) {
-		free (dbiexhdr_data);
-		return;
+	ut8 *dbiexhdr_data = NULL;
+	if (size) {
+		dbiexhdr_data = malloc (size);
+		if (!dbiexhdr_data) {
+			stream_file->error = READ_PAGE_FAIL;
+			return;
+		}
+		stream_file_read (stream_file, size, (char *)dbiexhdr_data);
+		if (stream_file->error) {
+			free (dbiexhdr_data);
+			return;
+		}
 	}
 	ut8 *p_tmp = dbiexhdr_data;
 	int i = 0;
@@ -169,5 +186,5 @@ void parse_dbi_stream(void *parsed_pdb_stream, R_STREAM_FILE *stream_file) {
 	}
 	stream_file_seek (stream_file, (int)skip_size, 1);
 
-	parse_dbg_header (&dbi_stream->dbg_header, stream_file);
+	parse_dbg_header (&dbi_stream->dbg_header, stream_file, dbi_stream->dbi_header.dbghdr_size);
 }

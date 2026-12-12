@@ -331,7 +331,7 @@ static RCoreHelpMessage help_msg_pd = {
 	"pD", " N", "disassemble N bytes",
 	"pd", " -N", "disassemble N instructions backwards",
 	"pd", " N", "disassemble N instructions",
-	"pd:", "[cmd]", "run a decompiler plugin (pd:c pseudo, pd:g r2ghidra, ..)",
+	"pd:", "[cmd]", "run a decompiler plugin (pd:c pseudo, pd:g r2ghidra, pd:w r2zword, ..)",
 	"pd--", " N", "context disassembly of N instructions",
 	"pda", "", "disassemble all possible opcodes (byte per byte)",
 	"pdaj", "", "disassemble all possible opcodes (byte per byte) in JSON",
@@ -2243,36 +2243,27 @@ static void pfb(RCore *core, const char *arg, int mode) {
 		int maxpos = whatbpos (arg);
 		if (maxpos < 0 || maxpos > 63) {
 			R_LOG_ERROR ("invalid bit position");
-			return;
+			goto beach;
 		}
-		for (i = 0; i < maxpos; i++) {
-			bool v = read_val (bm, i, 1, false);
+		int bit;
+		for (bit = 0; bit < maxpos; bit++) {
+			bool v = read_val (bm, bit, 1, false);
 			if (v) {
-				if (be) {
-					bv |= (1 << i);
-				} else {
-					bv |= (1 << (maxpos - i - 1));
-				}
+				bv |= 1ULL << (be? bit: maxpos - bit - 1);
 			}
 		}
 		r_cons_printf (core->cons, "0x%08" PFMT64x ":", bv);
 	}
 	if (!strchr (arg, 'b')) {
 		R_LOG_ERROR ("pfb format requires at least one 'b'");
-		r_list_free (lart);
-		r_bitmap_free (bm);
-		pj_free (pj);
-		return;
+		goto beach;
 	}
 	while (*arg && *arg != ' ') {
 		if (isdigit (*arg)) {
 			n = atoi (arg);
 			if (n > 64) {
 				R_LOG_ERROR ("Too large. Max is 64");
-				lart_free (lart);
-				r_bitmap_free (bm);
-				pj_free (pj);
-				return;
+				goto beach;
 			}
 			arg = r_str_trim_head_digits (arg) - 1;
 		} else if (*arg == '.') {
@@ -2294,10 +2285,7 @@ static void pfb(RCore *core, const char *arg, int mode) {
 		} else if (*arg == 'b') {
 			if (n < 1) {
 				R_LOG_ERROR ("Invalid bitformat string");
-				lart_free (lart);
-				r_bitmap_free (bm);
-				pj_free (pj);
-				return;
+				goto beach;
 			}
 			const char *name = lnames? r_list_get_n (lnames, i): NULL;
 			const bool be = r_config_get_b (core->config, "cfg.bigendian");
@@ -2352,9 +2340,7 @@ static void pfb(RCore *core, const char *arg, int mode) {
 		r_cons_newline (core->cons);
 	} else if (mode == PFB_JSN) {
 		pj_end (pj);
-		char *s = pj_drain (pj);
-		r_cons_printf (core->cons, "%s\n", s);
-		free (s);
+		r_cons_println (core->cons, pj_string (pj));
 	} else if (mode == PFB_ART) {
 		ut64 bv = 0;
 		for (i = 0; i < bpos; i++) {
@@ -2373,10 +2359,7 @@ static void pfb(RCore *core, const char *arg, int mode) {
 		// one column per bit, the connector of the last field sits at most at bpos
 		char *firstline = r_str_pad (NULL, 0, ' ', bpos + 2);
 		if (!firstline) {
-			r_bitmap_free (bm);
-			lart_free (lart);
-			r_list_free (lnames);
-			return;
+			goto beach;
 		}
 		int padsz = 0;
 		r_list_foreach (lart, iter, la) {
@@ -2425,9 +2408,11 @@ static void pfb(RCore *core, const char *arg, int mode) {
 		}
 		free (firstline);
 	}
+beach:
 	r_bitmap_free (bm);
 	lart_free (lart);
 	r_list_free (lnames);
+	pj_free (pj);
 }
 
 static void cmd_pfb(RCore *core, const char *_input) {
@@ -2866,11 +2851,12 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 	RStrBuf *schars = r_strbuf_new ("");
 	ut64 fend = UT64_MAX;
 	int i, j, low, max, here, rows;
-	bool marks = false, setcolor = true, hascolor = false;
-	ut8 ch = 0;
+	bool marks = false, setcolor = true;
 	char *colors[10] = { NULL };
-	for (i = 0; i < 10; i++) {
-		colors[i] = r_cons_rainbow_get (core->cons, i, 10, false);
+	if (usecolor) {
+		for (i = 0; i < R_ARRAY_SIZE (colors); i++) {
+			colors[i] = r_cons_rainbow_get (core->cons, i, R_ARRAY_SIZE (colors), false);
+		}
 	}
 	const int col = core->print->col;
 	RFlagItem *curflag = NULL;
@@ -2965,7 +2951,7 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 			r_strbuf_append (sbytes, Color_RESET);
 		}
 		r_strbuf_append (sbytes, (col == 1)? " |": "  ");
-		bool hadflag = false;
+		bool hadflag = false, colored = false;
 		for (j = 0; j < nb_cols; j++) {
 			setcolor = true;
 			R_FREE (note[j]);
@@ -3008,8 +2994,8 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 			ut64 flagsize = 0;
 			ut64 flagaddr = 0;
 			bool found = false;
-			char *flagname = NULL;
-			ut64 at = addr + j;
+			const char *flagname = NULL;
+			const ut64 at = addr + j;
 			if (!list || RVecFlagItemPtr_empty (list)) {
 				// get flag fnear and check for size
 				RFlagItem *fnear = r_flag_get_at (core->flags, at, true);
@@ -3022,13 +3008,11 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 					if (found) {
 						flagaddr = fnear->addr;
 						if (fnear->addr == at) {
-							free (flagname);
 							flagname = fnear->name;
 						}
 						if (!curflag) {
 							curflag = fnear;
 						}
-						hascolor = false;
 					}
 				}
 			} else {
@@ -3041,8 +3025,7 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 					if (!flagaddr || fi_color) {
 						flagaddr = fi->addr;
 						if (fi->addr == at) {
-							free (flagname);
-							flagname = strdup (fi->name);
+							flagname = fi->name;
 						}
 						if (!fi_color) {
 							curflag = fi;
@@ -3050,7 +3033,6 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 					}
 				}
 				if (curflag) {
-					hascolor = false;
 					found = true;
 				}
 			}
@@ -3097,33 +3079,25 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 					setcolor = false;
 				}
 			}
-			R_FREE (flagname);
-			hascolor = false;
+			here = (i * nb_cols) + j;
+			const ut8 ch = here < core->blocksize? buf[here]: core->io->Oxff;
 			if (usecolor) {
-				if (!setcolor) {
-					const char *bytecolor = r_print_byte_color (core->print, addr + j, ch);
-					if (bytecolor) {
-						append_both (bytecolor);
-						hascolor = true;
-					}
-				} else if (!hascolor) {
-					hascolor = true;
-					const char *curcolor = curflag
-						? r_flag_item_set_color (core->flags, curflag, NULL)
-						: NULL;
-					if (curcolor) {
-						char *ansicolor = r_cons_pal_parse (core->cons, curcolor, NULL);
-						if (ansicolor) {
-							append_both (ansicolor);
-							free (ansicolor);
-						}
-					} else {
-						append_both (colors[color_idx]);
-					}
+				const char *flag_color = r_flag_color_at (core->flags, at);
+				char *flag_ansi = flag_color? r_cons_pal_parse (core->cons, flag_color, NULL): NULL;
+				const char *bytecolor = flag_ansi;
+				if (!bytecolor) {
+					const RFlagItemMeta *flag_meta = curflag? r_flag_get_meta (core->flags, curflag->id): NULL;
+					bytecolor = setcolor && (!flag_meta || !flag_meta->color)
+						? colors[color_idx]: r_print_byte_color (core->print, at, ch);
 				}
+				if (bytecolor) {
+					append_both (bytecolor);
+				} else if (colored) {
+					append_both (Color_RESET);
+				}
+				colored = bytecolor;
+				free (flag_ansi);
 			}
-			here = R_MIN ((i * nb_cols) + j, core->blocksize);
-			ch = buf[here];
 			if (core->print->ocur != -1) {
 				low = R_MIN (core->print->cur, core->print->ocur);
 				max = R_MAX (core->print->cur, core->print->ocur);
@@ -3147,24 +3121,22 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 			}
 			const char pch = IS_PRINTABLE (ch)? ch: '.';
 			r_strbuf_append_n (schars, &pch, 1);
-			if (core->print->cur_enabled && max == here) {
-				if (!html && usecolor) {
-					append_both (Color_RESET);
-				}
-				hascolor = false;
+			if (!html && usecolor && core->print->cur_enabled && max == here) {
+				append_both (Color_RESET);
+				colored = false;
 			}
 			if (j < (nb_cols - 1) && (j % 2) && !compact) {
 				r_strbuf_append_n (sbytes, " ", 1);
 			}
 			if (fend != UT64_MAX && fend == addr + j + 1) {
-				if (!html && usecolor) {
+				if (usecolor) {
 					append_both (Color_RESET);
+					colored = false;
 				}
 				fend = UT64_MAX;
-				hascolor = false;
 			}
 		}
-		if (!html && usecolor) {
+		if (usecolor) {
 			append_both (Color_RESET);
 		}
 		r_strbuf_append (sbytes, (col == 1)? "| ": (col == 2)? " |": "  ");
@@ -3838,17 +3810,22 @@ static void print_encrypted_block(RCore *core, const char *algo, const char *key
 		return;
 	}
 	RMutaSession *cj = r_muta_use (core->muta, algo);
+	ut8 *biniv = NULL;
 	if (r_muta_session_set_key (cj, binkey, keylen, 0, direction)) {
 		if (iv) {
-			ut8 *biniv = malloc (strlen (iv) + 1);
+			size_t ivsize = strlen (iv) + 1;
+			biniv = malloc (ivsize);
+			if (!biniv) {
+				goto beach;
+			}
 			int ivlen = r_hex_str2bin (iv, biniv);
 			if (ivlen < 1) {
-				ivlen = strlen (iv);
-				strcpy ((char *)biniv, iv);
+				ivlen = ivsize - 1;
+				memcpy (biniv, iv, ivsize);
 			}
 			if (!r_muta_session_set_iv (cj, biniv, ivlen)) {
 				R_LOG_ERROR ("Invalid IV");
-				return;
+				goto beach;
 			}
 		}
 		r_muta_session_update (cj, (const ut8 *)core->block, core->blocksize);
@@ -3860,9 +3837,10 @@ static void print_encrypted_block(RCore *core, const char *algo, const char *key
 			free (result);
 		}
 	}
+beach:
 	r_muta_session_free (cj);
+	free (biniv);
 	free (binkey);
-	return;
 }
 
 static void cmd_print_op(RCore *core, const char *input) {
@@ -6713,11 +6691,11 @@ static bool cmd_pi(RCore *core, const char *input, int len, int l, ut8 *block) {
 						char *dst = f? strdup (f->name): r_str_newf ("0x%08" PFMT64x, refi->addr);
 						char *dst2 = NULL;
 						RAnalOp *op = r_core_anal_op (core, refi->addr, R_ARCH_OP_MASK_BASIC);
-						RBinReloc *rel = r_core_getreloc (core, refi->addr, op->size);
+						RBinReloc *rel = r_core_getreloc (core, refi->addr, op? op->size: 1);
 						if (rel) {
-							if (rel && rel->import) {
+							if (rel->import) {
 								dst2 = r_bin_name_tostring (rel->import->name);
-							} else if (rel && rel->symbol) {
+							} else if (rel->symbol) {
 								dst2 = r_bin_name_tostring (rel->symbol->name);
 							}
 						} else {
@@ -7452,14 +7430,10 @@ static int cmd_pd(RCore *core, const char *input, int len, int l, ut8 *block) {
 	case 'd': // "pdd" // r2dec
 	case 'z': // "pdz" // retdec
 	case 'g': // "pdg" // r2ghidra
+	case 'w': // "pdw" // r2zword
 	{
-		// Check for fallback command in SDB (fallbackcmd.* namespace)
 		char cmd_name[4] = { 'p', 'd', input[1], '\0' };
-		const char *fallback_cmd = sdb_const_getf (core->sdb, NULL, "fallbackcmd.%s", cmd_name);
-		if (fallback_cmd && r_str_startswith (fallback_cmd, "?e ")) {
-			// Execute safe? e (echo) command only
-			r_core_cmd0 (core, fallback_cmd);
-		} else {
+		if (!print_fallbackcmd (core, cmd_name)) {
 			R_LOG_ERROR ("Missing plugin for '%s'", cmd_name);
 		}
 		r_core_return_code (core, 1);
@@ -7473,10 +7447,9 @@ static int cmd_pd(RCore *core, const char *input, int len, int l, ut8 *block) {
 			r_core_cmd0 (core, "pd:?");
 		} else {
 			// "d:g" is the base key of pd:g, pd:gj and pd:g?
-			const char *fallback_cmd = sdb_const_getf (core->sdb, NULL, "fallbackcmd.p%.3s", input);
-			if (fallback_cmd && r_str_startswith (fallback_cmd, "?e ")) {
-				r_core_cmd0 (core, fallback_cmd);
-			} else {
+			char cmd_name[5];
+			snprintf (cmd_name, sizeof (cmd_name), "p%.3s", input);
+			if (!print_fallbackcmd (core, cmd_name)) {
 				R_LOG_ERROR ("Unknown subcommand");
 			}
 		}
@@ -7960,6 +7933,21 @@ beach:
 	return ret;
 }
 
+static void cmd_pa_esil(RCore *core, const ut8 *buf, int len) {
+	int printed = 0;
+	while (printed < len) {
+		RAnalOp *aop = r_anal_op_new ();
+		if (r_anal_op (core->anal, aop, core->addr + printed, buf + printed, len - printed, R_ARCH_OP_MASK_ESIL) < 1 || aop->size < 1) {
+			R_LOG_ERROR ("Cannot decode instruction");
+			r_anal_op_free (aop);
+			break;
+		}
+		r_cons_println (core->cons, R_STRBUF_SAFEGET (&aop->esil));
+		printed += aop->size;
+		r_anal_op_free (aop);
+	}
+}
+
 static void cmd_pa(RCore *core, const char *input) {
 	const char *arg = NULL;
 	if (input[1] != '\0') {
@@ -7969,29 +7957,11 @@ static void cmd_pa(RCore *core, const char *input) {
 		if (input[2] == '?') {
 			r_cons_cmd_help_match (core->cons, help_msg_pa, "pae", 0, true);
 		} else {
-			int printed = 0;
-			int bufsz;
-			RAnalOp aop = { 0 };
 			r_asm_set_pc (core->rasm, core->addr);
 			RAsmCode *acode = r_asm_assemble (core->rasm, input + 2);
 			if (acode) {
-				bufsz = acode->len;
-				while (printed < bufsz) {
-					aop.size = 0;
-					if (r_anal_op (core->anal, &aop, core->addr, (const ut8 *)acode->bytes + printed, bufsz - printed, R_ARCH_OP_MASK_ESIL) > 0) {
-						const char *str = R_STRBUF_SAFEGET (&aop.esil);
-						r_cons_println (core->cons, str);
-					} else {
-						R_LOG_ERROR ("Cannot decode instruction");
-						break;
-					}
-					if (aop.size < 1) {
-						R_LOG_ERROR ("Cannot decode instruction");
-						break;
-					}
-					printed += aop.size;
-					r_anal_op_fini (&aop);
-				}
+				cmd_pa_esil (core, acode->bytes, acode->len);
+				r_asm_code_free (acode);
 			}
 		}
 	} else if (input[1] == 'D') { // "paD"
@@ -8006,27 +7976,11 @@ static void cmd_pa(RCore *core, const char *input) {
 			if (input[3] == '?') {
 				r_cons_cmd_help_match (core->cons, help_msg_pa, "pade", 0, true);
 			} else {
-				int printed = 0;
-				int bufsz;
-				RAnalOp aop = { 0 };
 				char *hex_arg = calloc (1, strlen (arg) + 1);
 				if (hex_arg) {
-					bufsz = r_hex_str2bin (arg + 1, (ut8 *)hex_arg);
-					while (printed < bufsz) {
-						aop.size = 0;
-						if (r_anal_op (core->anal, &aop, core->addr, (const ut8 *)hex_arg + printed, bufsz - printed, R_ARCH_OP_MASK_ESIL) > 0) {
-							const char *str = R_STRBUF_SAFEGET (&aop.esil);
-							r_cons_println (core->cons, str);
-						} else {
-							R_LOG_ERROR ("Cannot decode instruction");
-							break;
-						}
-						if (aop.size < 1) {
-							R_LOG_ERROR ("Cannot decode instruction");
-							break;
-						}
-						printed += aop.size;
-						r_anal_op_fini (&aop);
+					int bufsz = r_hex_str2bin (arg + 1, (ut8 *)hex_arg);
+					if (bufsz > 0) {
+						cmd_pa_esil (core, (const ut8 *)hex_arg, bufsz);
 					}
 					free (hex_arg);
 				}
@@ -8058,8 +8012,8 @@ static void cmd_pa(RCore *core, const char *input) {
 				char *hex = r_hex_bin2strdup (acode->bytes, acode->len);
 				r_cons_println (core->cons, hex);
 				free (hex);
-				r_asm_code_free (acode);
 			}
+			r_asm_code_free (acode);
 		}
 	}
 }
@@ -8440,7 +8394,9 @@ static int cmd_print(void *data, const char *input) {
 					char *res = r_print_json_path ((const char *)data, core->addr);
 					if (res) {
 						r_cons_println (core->cons, res);
+						free (res);
 					}
+					free (data);
 				} else {
 					R_LOG_ERROR ("Cannot allocate %d", (int) (core->addr));
 				}
@@ -8617,43 +8573,37 @@ static int cmd_print(void *data, const char *input) {
 			}
 			break;
 		case 'n': // "psn"
-			if (input[1] == '?') {
+		{
+			bool length_only = input[2] == 'l';
+			if (input[2] == '?' || (length_only && input[3] == '?')) {
 				r_cons_printf (core->cons, "Usage: psn[l] [len] - print string until newline or maxlen\n");
-			} else {
-				int len = core->blocksize;
-				if (input[2] == ' ') {
-					len = r_num_math (core->num, input + 2);
-				}
-				char *buf = malloc (len);
-				if (!buf) {
-					break;
-				}
-				if (r_io_read_at (core->io, core->addr, (ut8 *)buf, len) < 1) {
-					R_LOG_ERROR ("cannot read");
-					break;
-				}
-
-				char *nl = (char *)r_str_nchr ((const char *)buf, '\n', len);
-				if (nl) {
-					size_t len = nl - (char *)buf;
-					if (input[2] == 'l') { // "psnl"
-						r_cons_printf (core->cons, "%d\n", (int)len);
-					} else {
-						r_cons_write (core->cons, (const char *)buf, len);
-						r_cons_newline (core->cons);
-					}
-				} else {
-					if (input[2] == 'l') { // "psnl"
-						r_cons_print (core->cons, "0\n");
-					} else {
-						// cant find newline, print block
-						r_cons_write (core->cons, (const char *)core->block, core->blocksize);
-						r_cons_newline (core->cons);
-					}
-				}
-				free (buf);
+				break;
 			}
+			if (!len) {
+				if (length_only) {
+					r_cons_println (core->cons, "0");
+				}
+				break;
+			}
+			char *buf = calloc (1, len);
+			if (!buf) {
+				break;
+			}
+			if (!r_io_read_at (core->io, core->addr, (ut8 *)buf, len)) {
+				R_LOG_ERROR ("cannot read");
+				free (buf);
+				break;
+			}
+			const char *nl = r_str_nchr (buf, '\n', len);
+			if (length_only) {
+				r_cons_printf (core->cons, "%d\n", nl? (int)(nl - buf): 0);
+			} else {
+				r_cons_write (core->cons, buf, nl? (int)(nl - buf): len);
+				r_cons_newline (core->cons);
+			}
+			free (buf);
 			break;
+		}
 		case 'x': // "psx"
 			if (input[2] == '?') {
 				r_cons_cmd_help_match (core->cons, help_msg_ps, "psx", 0, true);
@@ -8924,7 +8874,8 @@ static int cmd_print(void *data, const char *input) {
 				r_cons_write (core->cons, out, (int)strlen (out));
 				free (out);
 			}
-			return true;
+			ret = true;
+			goto beach;
 		}
 		switch (input[1]) {
 		case 'i':
@@ -8981,22 +8932,18 @@ static int cmd_print(void *data, const char *input) {
 			break;
 			case 'l': // "prgl" // lz4
 			{
-				ut8 *dst = calloc (len, 4);
-				if (dst) {
-					// TODO. hack into lz4 to make it work without knowing the input
-					int consumed = 0;
-					int olen = 0;
-					ut8 *obuf = r_inflate_lz4 (core->block, len, &consumed, &olen);
-					if (obuf) {
-						for (i = 0; i < olen; i += 32) {
-							int left = R_MIN (olen - i, 32);
-							r_cons_printf (core->cons, "wx+");
-							print_bytes (core, obuf + i, left, "%02x", 0);
-						}
-					} else {
-						R_LOG_ERROR ("Invalid input size %d", olen);
+				int consumed = 0;
+				int olen = 0;
+				ut8 *obuf = r_inflate_lz4 (block, len, &consumed, &olen);
+				if (obuf) {
+					for (i = 0; i < olen; i += 32) {
+						int left = R_MIN (olen - i, 32);
+						r_cons_printf (core->cons, "wx+");
+						print_bytes (core, obuf + i, left, "%02x", 0);
 					}
-					free (dst);
+					free (obuf);
+				} else {
+					R_LOG_ERROR ("Invalid input size %d", olen);
 				}
 			}
 			break;

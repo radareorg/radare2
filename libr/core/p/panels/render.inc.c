@@ -583,7 +583,9 @@ static void r_panels_panel_print(RCore *core, RConsCanvas *can, RPanel *panel, b
 		return;
 	}
 	RPanelsModel *model = (RPanelsModel *)panel->model;
-	if (r_panels_sync_seek (panel) && model->refresh_addr != core->addr) {
+	const char *cmd = panel->model->cmd;
+	const bool follow_cursor = !panel->model->cache && cmd && strstr (cmd, "$$$c");
+	if (follow_cursor || (r_panels_sync_seek (panel) && model->refresh_addr != core->addr)) {
 		panel->view->refresh = true;
 	}
 	model->refresh_addr = core->addr;
@@ -672,6 +674,13 @@ static void r_panels_refresh(RCore *core) {
 	}
 
 	refresh_core_offset (core);
+	RPanel *active = r_panels_get_cur_panel (panels);
+	const bool cursor = core->print->cur_enabled && (r_panels_check_panel_type (active, "px")
+		|| r_panels_check_panel_type (active, "xc") || r_panels_check_panel_type (active, "pd"));
+	const ut64 cursor_addr = cursor? active->model->addr + R_MAX (0, core->print->cur): core->addr;
+	RCorePriv *priv = core->priv;
+	const ut64 *saved_cursor = priv->panel_cursor;
+	priv->panel_cursor = &cursor_addr;
 
 	const bool frame_menu = r_panels_frame_menu_is_open (panels);
 	const bool menubar_open = panels->mode == PANEL_MODE_MENU && !frame_menu;
@@ -718,6 +727,7 @@ static void r_panels_refresh(RCore *core) {
 	for (i = 0; i < panels->panels_menu->n_refresh; i++) {
 		r_panels_panel_print (core, can, panels->panels_menu->refreshPanels[i], 0);
 	}
+	priv->panel_cursor = saved_cursor;
 	r_strbuf_free (title);
 
 	if (panels->fun == PANEL_FUN_SNOW || panels->fun == PANEL_FUN_SAKURA) {

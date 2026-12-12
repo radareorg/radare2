@@ -211,12 +211,25 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		case TRICORE_INS_SUBX:
 			op->type = R_ANAL_OP_TYPE_SUB;
 			if (esil) {
-				cs_tricore *x = &insn->detail->tricore;
-				cs_tricore_op *arg0 = x->operands + 0;
-				cs_tricore_op *arg1 = x->operands + 1;
-				const char *dr = cs_reg_name (handle, arg0->reg);
-				const char *sr = cs_reg_name (handle, arg1->reg);
-				r_strbuf_initf (&op->esil, "%s,%s,:=", sr, dr);
+				const cs_tricore *x = &insn->detail->tricore;
+				const bool short_form = x->op_count == 2;
+				const cs_tricore_op *lhs = &x->operands[short_form? 0: 1];
+				const cs_tricore_op *rhs = &x->operands[short_form? 1: 2];
+				if (lhs->type != TRICORE_OP_REG || rhs->type != TRICORE_OP_REG) {
+					break;
+				}
+				const char *dst = cs_reg_name (handle, x->operands[0].reg);
+				const char *left = cs_reg_name (handle, lhs->reg);
+				const char *right = cs_reg_name (handle, rhs->reg);
+				if (insn->id == TRICORE_INS_SUBX) {
+					// PSW.C (bit 31) is set when there is no unsigned borrow
+					r_strbuf_initf (&op->esil, "%s,%s,==,31,32,$b,!,<<,0x7fffffff,PSW,&,|,PSW,:=,%s,%s,-,%s,:=",
+						right, left, right, left, dst);
+				} else {
+					// Overflow if the operands differ in sign and the result differs from the left operand
+					r_strbuf_initf (&op->esil, "%s,%s,-,DUP,%s,^,%s,%s,^,&,0x80000000,&,?{,POP,31,%s,>>,0x7fffffff,+,},%s,:=",
+						right, left, left, right, left, left, dst);
+				}
 			}
 			break;
 		case TRICORE_INS_SYSCALL:
@@ -249,12 +262,12 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 				cs_tricore_op *arg2 = x->operands + 2;
 				const char *dr = cs_reg_name (handle, arg0->reg);
 				if (arg1->type == TRICORE_OP_REG) {
-					if (arg2->type == TRICORE_OP_REG) {
-						const char *sr = cs_reg_name (handle, arg1->reg);
-						const char *sR = cs_reg_name (handle, arg2->reg);
-						r_strbuf_initf (&op->esil, "%s,%s,+,%s,:=", sr, sR, dr);
+					const char *sr = cs_reg_name (handle, arg1->reg);
+					const bool short_form = x->op_count == 2;
+					if (short_form || arg2->type == TRICORE_OP_REG) {
+						const char *other = short_form? dr: cs_reg_name (handle, arg2->reg);
+						r_strbuf_initf (&op->esil, "%s,%s,+,%s,:=", sr, other, dr);
 					} else {
-						const char *sr = cs_reg_name (handle, arg1->reg);
 						r_strbuf_initf (&op->esil, "%d,%s,+,%s,:=", arg2->imm, sr, dr);
 					}
 				} else {
@@ -302,7 +315,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 				cs_tricore_op *arg0 = x->operands + 0;
 				cs_tricore_op *arg1 = x->operands + 1;
 				const char *dr = cs_reg_name (handle, arg0->reg);
-				const char *sr = cs_reg_name (handle, arg0->mem.base);
+				const char *sr = cs_reg_name (handle, arg1->mem.base);
 				ut64 sd = (ut64)arg1->mem.disp;
 				r_strbuf_initf (&op->esil, "%"PFMT64d",%s,+,%s,:=", sd, sr, dr);
 			}

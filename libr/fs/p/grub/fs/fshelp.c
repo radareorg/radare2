@@ -157,7 +157,8 @@ find_file(const char *currpath, grub_fshelp_node_t currroot, grub_fshelp_node_t 
 			if (!symlink) {
 				free_node (oldnode, c, currroot);
 				grub_free (fpath);
-				return grub_errno;
+				/* Never report success without a found node.  */
+				return grub_errno? grub_errno: grub_error (GRUB_ERR_BAD_FS, "cannot read symlink");
 			}
 
 			/* The symlink is an absolute path, go back to the root inode.  */

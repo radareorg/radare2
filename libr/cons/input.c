@@ -1,6 +1,7 @@
 /* radare - LGPL - Copyright 2009-2026 - pancake */
 
 #include <r_cons.h>
+#include "private.h"
 
 // Keep the read head private without changing InputState's layout.
 typedef struct {
@@ -253,15 +254,72 @@ static int r_cons_sgr_mouse_event(RCons *cons) {
 	return 0;
 }
 
-#if __APPLE__
-static void skipchars(RCons *cons, char ech, int nch) {
-	while (nch-- > 0) {
-		if (r_cons_readchar (cons) == ech) {
+R_IPI int cons_read_csi1(RCons *cons, const char *suffix) {
+	char params[3] = {0};
+	size_t len = 0;
+	int ch;
+	for (;;) {
+		if (*suffix) {
+			ch = *suffix;
+			suffix++;
+		} else {
+			ch = r_cons_readchar_timeout (cons, 50);
+		}
+		if (ch < ' ' || ch > '~') {
+			return 0;
+		}
+		if (ch >= '@') {
 			break;
 		}
+		if (len < sizeof (params)) {
+			params[len++] = ch;
+		}
 	}
-}
+#if __APPLE__
+	// Terminal.app reports horizontal scrolling with mouse buttons 112 and 113.
+	if (ch == 'M' && params[0] == '1' && (len == 2 || params[2] == ';')) {
+		if (params[1] == '2' || params[1] == '3') {
+			return params[1] == '2'? 'l': 'h';
+		}
+	}
 #endif
+	if (ch == '~') {
+		if (!len) {
+			return ch;
+		}
+		if (len == 1 && params[0] >= '1' && params[0] <= '9') {
+			const int digit = params[0] - '1';
+			return R_CONS_KEY_F1 + digit - (params[0] >= '6');
+		}
+	}
+	if (ch >= 'A' && ch <= 'D') {
+		if (!len) {
+			return ch;
+		}
+		if (len == 2) {
+			if (params[0] == ';' && (params[1] == '5' || params[1] == '6')) {
+				return CONS_KEY_CTRL_UP + ch - 'A';
+			}
+			if (params[0] == ':' || (params[0] == ';' && params[1] == '2')) {
+				return 'a' + ch - 'A';
+			}
+		}
+	}
+	return 0;
+}
+
+static inline int arrow_key(int ch) {
+	if (ch >= 'A' && ch <= 'D') {
+		return "kjlh"[ch - 'A'];
+	}
+	if (ch >= 'a' && ch <= 'd') {
+		return "KJLH"[ch - 'a'];
+	}
+	if (ch >= CONS_KEY_CTRL_UP && ch <= CONS_KEY_CTRL_LEFT) {
+		return "KJLH"[ch - CONS_KEY_CTRL_UP];
+	}
+	return ch;
+}
 
 R_API int r_cons_arrow_to_hjkl(RCons *cons, int ch) {
 #if R2__WINDOWS__
@@ -339,14 +397,10 @@ R_API int r_cons_arrow_to_hjkl(RCons *cons, int ch) {
 			ch = r_cons_readchar (cons);
 		}
 #else
-		switch (ch) { // Arrow keys
-		case 'A': ch = 'k'; break;
-		case 'B': ch = 'j'; break;
-		case 'C': ch = 'l'; break;
-		case 'D': ch = 'h'; break;
-		default: ch = 0xf1 + (ch & 0xf); break;
+		if (ch >= 'A' && ch <= 'D') {
+			return arrow_key (ch);
 		}
-		break;
+		return R_CONS_KEY_F1 + (ch & 0xf);
 	case '[': // function keys (2)
 		ch = r_cons_readchar (cons);
 #endif
@@ -408,95 +462,11 @@ R_API int r_cons_arrow_to_hjkl(RCons *cons, int ch) {
 			}
 			break;
 		case '1':
-			ch = r_cons_readchar (cons);
-#if __APPLE__
-			if (ch == '1') {
-				// horizontal scroll on macOS (works on Therm and Terminal apps)
-				ch = r_cons_readchar (cons);
-				if (ch == '2') {
-					skipchars (cons, 'M', 12);
-					return 'l';
-				}
-				if (ch == '3') {
-					skipchars (cons, 'M', 12);
-					return 'h';
-				}
-			}
-#endif
-			switch (ch) {
-			case '1': ch = R_CONS_KEY_F1; break;
-			case '2': ch = R_CONS_KEY_F2; break;
-			case '3': ch = R_CONS_KEY_F3; break;
-			case '4': ch = R_CONS_KEY_F4; break;
-			case '5': ch = R_CONS_KEY_F5; break;
-			// case '6': ch = R_CONS_KEY_F5; break;
-			case '7': ch = R_CONS_KEY_F6; break;
-			case '8': ch = R_CONS_KEY_F7; break;
-			case '9': ch = R_CONS_KEY_F8; break;
-#if 0
-			case '5':
-				r_cons_readchar (cons);
-				ch = 0xf5;
-				break;
-			case '6':
-				r_cons_readchar (cons);
-				ch = 0xf7;
-				break;
-			case '7':
-				r_cons_readchar (cons);
-				ch = 0xf6;
-				break;
-			case '8':
-				r_cons_readchar (cons);
-				ch = 0xf7;
-				break;
-			case '9':
-				r_cons_readchar (cons);
-				ch = 0xf8;
-				break;
-#endif
-			// Support st/st-256color term and others
-			// for shift+arrows
-			case ';': // arrow+mod
-				ch = r_cons_readchar (cons);
-				switch (ch) {
-				case '2': // arrow+shift
-					ch = r_cons_readchar (cons);
-					switch (ch) {
-					case 'A': ch = 'K'; break;
-					case 'B': ch = 'J'; break;
-					case 'C': ch = 'L'; break;
-					case 'D': ch = 'H'; break;
-					}
-					break;
-				// add other modifiers
-				}
-				break;
-			case ':': // arrow+shift
-				ch = r_cons_readchar (cons);
-				ch = r_cons_readchar (cons);
-				switch (ch) {
-				case 'A': ch = 'K'; break;
-				case 'B': ch = 'J'; break;
-				case 'C': ch = 'L'; break;
-				case 'D': ch = 'H'; break;
-				}
-				break;
-			} // F9-F12 not yet supported!!
-			break;
+			return arrow_key (cons_read_csi1 (cons, ""));
 		case '5': ch = 'K'; r_cons_readchar (cons); break; // repag
 		case '6': ch = 'J'; r_cons_readchar (cons); break; // avpag
-		/* arrow keys */
-		case 'A': ch = 'k'; break; // up
-		case 'B': ch = 'j'; break; // down
-		case 'C': ch = 'l'; break; // right
-		case 'D': ch = 'h'; break; // left
-		// Support rxvt-unicode term for shift+arrows
-		case 'a': ch = 'K'; break; // shift+up
-		case 'b': ch = 'J'; break; // shift+down
-		case 'c': ch = 'L'; break; // shift+right
-		case 'd': ch = 'H'; break; // shift+left
-		case 'M': ch = r_cons_mouse_event (cons); break; // mouse up
+		case 'M': return r_cons_mouse_event (cons); // mouse up
+		default: return arrow_key (ch);
 		}
 		break;
 	}
@@ -723,6 +693,9 @@ static int readchar_w32(RCons *cons, ut32 usec) {
 #endif
 
 R_API int r_cons_readchar_timeout(RCons *cons, ut32 msec) {
+	if (cons->input_state.readbuffer_length > 0) {
+		return r_cons_readchar (cons);
+	}
 #if R2__UNIX__
 	struct timeval tv;
 	fd_set fdset, errset;

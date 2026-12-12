@@ -471,8 +471,8 @@ typedef struct r_cons_context_t {
 	int color_limit; // maximum mode based TERM envvar
 	RConsPalette cpal;
 	RConsPrintablePalette pal;
-	bool pal_dirty; // cpal was modified, needs refresh
-	bool pal_batch; // batch mode: skip auto-reload after pal_set
+	bool pal_dirty; // propagate palette changes when popping the context
+	bool pal_batch; // defer printable palette updates until the batch ends
 
 	bool demo;
 	bool is_html;
@@ -767,6 +767,7 @@ See 'man 4 console_codes' for details:
 #define RColor_BBLUE      RCOLOR(ALPHA_FG,  59, 120, 255, 0x00, 0x00, 0x00, 12)
 #define RColor_BBGBLUE    RCOLOR(ALPHA_BG,  59, 120, 255, 0x00, 0x00, 0x00, 12)
 #endif
+#define RColor_BROWN      RCOLOR(ALPHA_FG, 0xa5, 0x2a, 0x2a, 0x00, 0x00, 0x00,  3)
 #define RColor_GRAY       RColor_BBLACK
 #define RColor_BGGRAY     RColor_BBGBLACK
 

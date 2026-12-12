@@ -14,3 +14,45 @@ EXPECT=<<EOF_TEST
 0x00000020 0x10
 EOF_TEST
 RUN
+
+NAME=dbf without bin object
+FILE=malloc://0x100
+ARGS=-n
+CMDS=<<EOF
+dbf
+?e ok
+EOF
+EXPECT=<<EOF
+ok
+EOF
+RUN
+
+NAME=wx warns when a memory patch overlaps an enabled software breakpoint
+FILE=malloc://0x100
+ARGS=-a mips -b 32
+CMDS=<<EOF
+db 0x10
+wx aabb @ 0xf
+wx cc @ 0x13
+wx dd @ 0x14
+p8 6 @ 0xf
+e io.cache=true
+wx ee @ 0x10
+e io.cache=false
+e io.cache.read=false
+e io.pcache=true
+wx ee @ 0x10
+e io.pcache=false
+dbd 0x10
+wx ff @ 0x10
+p8 1 @ 0x10
+EOF
+EXPECT=<<EOF
+aabb0000ccdd
+ff
+EOF
+EXPECT_ERR=<<EOF
+WARN: Memory patch overlaps software breakpoint at 0x00000010
+WARN: Memory patch overlaps software breakpoint at 0x00000010
+EOF
+RUN

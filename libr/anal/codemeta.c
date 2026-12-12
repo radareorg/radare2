@@ -39,10 +39,8 @@ R_API RCodeMeta *r_codemeta_clone(RCodeMeta *code) {
 R_API RCodeMeta *R_NONNULL r_codemeta_new(const char *code) {
 	R_RETURN_VAL_IF_FAIL (code, NULL);
 	RCodeMeta *r = R_NEW0 (RCodeMeta);
-#if R_CODEMETA_USE_RBTREE
 	r->tree = r_crbtree_new (NULL);
 	r->tree_dirty = true;
-#endif
 	r->code = strdup (code);
 	RVecCodeMetaItem_init (&r->annotations);
 	return r;
@@ -90,80 +88,36 @@ R_API bool r_codemeta_item_is_variable(RCodeMetaItem *mi) {
 R_API void r_codemeta_free(RCodeMeta *code) {
 	if (R_LIKELY (code)) {
 		RVecCodeMetaItem_fini (&code->annotations);
-#if R_CODEMETA_USE_RBTREE
 		r_crbtree_free (code->tree);
-#endif
 		r_free (code->code);
 		r_free (code);
 	}
 }
 
-#if R_CODEMETA_USE_RBTREE
-static int cmp_ins(void *incoming, void *in, void *user) {
-	RCodeMetaItem *mi = in;
-	RCodeMetaItem *mi2 = incoming;
-	const size_t mid = mi->start + (mi->end - mi->start) / 2; // this is buggy since 2/2 = 1/2 in C
-	const size_t mid2 = mi2->start + (mi2->end - mi2->start) / 2;
-	if (mid > mid2) {
-		return -1;
-	}
-	if (mid < mid2) {
-		return 1;
-	}
-	const ut32 mod = (mi->end - mi->start) & 0x1;
-	const ut32 mod2 = (mi2->end - mi2->start) & 0x1;
-	if (mod > mod2) {
-		return -1;
-	}
-	if (mod < mod2) {
-		return 1;
-	}
-	return ((int)mi2->type) - ((int)mi->type);
+static inline size_t annotation_mid(const RCodeMetaItem *mi) {
+	return mi->start + ((mi->end - mi->start) / 2);
 }
 
-// cmp to find the lowest mid, that is bigger than or equal to search_mid
-// consider adding mod-bit to search_mid
-static int cmp_find_min_mid(void *incoming, void *in, void *user) {
-	RCodeMetaItem **min = (RCodeMetaItem **)user;
-	RCodeMetaItem *mi = (RCodeMetaItem *)in;
-	size_t *search_mid = (size_t *)incoming;
-	const size_t mid = mi->start + (mi->end - mi->start) / 2;
-	if (mid > search_mid[0]) {
-		if (!min[0]) {
-			min[0] = mi;
-			return -1;
-		}
-		const size_t min_mid = min[0]->start + (min[0]->end - min[0]->start) / 2;
-		if (mid < min_mid) {
-			min[0] = mi;
-		} else if (mid == min_mid) {
-			const ut32 mod = (mi->end - mi->start) & 0x1;
-			const ut32 min_mod = (min[0]->end - min[0]->start) & 0x1;
-			if (mod < min_mod) {
-				min[0] = mi;
-			}
-		}
-		return -1;
+static int cmp_ins(void *incoming, void *in, void *user) {
+	const RCodeMetaItem *a = incoming;
+	const RCodeMetaItem *b = in;
+	const size_t am = annotation_mid (a);
+	const size_t bm = annotation_mid (b);
+	if (am != bm) {
+		return am < bm? -1: 1;
 	}
-	if (mid == search_mid[0]) {
-		min[0] = mi;
-		return 0;
-	}
-	return 1;
+	const int parity = (int)((a->end - a->start) & 1) - (int)((b->end - b->start) & 1);
+	return parity? parity: (int)a->type - (int)b->type;
 }
-#endif
 
 R_API void r_codemeta_add_item(RCodeMeta *code, RCodeMetaItem *mi) {
 	R_RETURN_IF_FAIL (code && mi);
 	RCodeMetaItem item;
 	r_codemeta_item_copy (&item, mi);
 	RVecCodeMetaItem_push_back (&code->annotations, &item);
-#if R_CODEMETA_USE_RBTREE
 	code->tree_dirty = true;
-#endif
 }
 
-#if R_CODEMETA_USE_RBTREE
 static void codemeta_build_tree(RCodeMeta *code) {
 	if (!code->tree_dirty) {
 		return;
@@ -175,7 +129,6 @@ static void codemeta_build_tree(RCodeMeta *code) {
 	}
 	code->tree_dirty = false;
 }
-#endif
 
 R_API RVecCodeMetaItemPtr *r_codemeta_at(RCodeMeta *code, size_t offset) {
 	R_RETURN_VAL_IF_FAIL (code, NULL);
@@ -188,39 +141,29 @@ R_API RVecCodeMetaItemPtr *r_codemeta_in(RCodeMeta *code, size_t start, size_t e
 	if (!r) {
 		return NULL;
 	}
-#if R_CODEMETA_USE_RBTREE
 	codemeta_build_tree (code);
-	size_t search_start = start / 2;
-	RCodeMetaItem *min = NULL;
-	r_crbtree_find (code->tree, &search_start, cmp_find_min_mid, &min);
-	if (min) {
-		RRBNode *node = r_crbtree_find_node (code->tree, min, cmp_ins, NULL);
-		RRBNode *prev = r_rbnode_prev (node);
-		while (prev) {
-			RCodeMetaItem *mi = (RCodeMetaItem *)prev->data;
-			if (mi->end <= start) {
-				break;
-			}
-			node = prev;
-			prev = r_rbnode_prev (node);
+	// Any annotation that reaches start has a midpoint of at least start / 2.
+	const size_t min_mid = start / 2;
+	RRBNode *first = NULL;
+	RRBNode *node = code->tree->root;
+	while (node) {
+		const bool before = annotation_mid (node->data) < min_mid;
+		if (!before) {
+			first = node;
 		}
-		while (node) {
-			RCodeMetaItem *mi = (RCodeMetaItem *)node->data;
-			if (start < mi->end && mi->start < end) {
-				RVecCodeMetaItemPtr_push_back (r, &mi);
-			}
-			node = r_rbnode_next (node);
-		}
+		node = node->link[before];
 	}
-#else
-	RCodeMetaItem *mi;
-	R_VEC_FOREACH (&code->annotations, mi) {
+	for (node = first; node; node = r_rbnode_next (node)) {
+		RCodeMetaItem *mi = node->data;
 		if (start < mi->end && mi->start < end) {
 			RVecCodeMetaItemPtr_push_back (r, &mi);
 		}
 	}
-#endif
 	return r;
+}
+
+static int line_end_cmp(const ut64 *a, const ut64 *b) {
+	return (*a > *b) - (*a < *b);
 }
 
 R_API RVecCodeMetaOffset *r_codemeta_line_offsets(RCodeMeta *code) {
@@ -229,26 +172,46 @@ R_API RVecCodeMetaOffset *r_codemeta_line_offsets(RCodeMeta *code) {
 	if (!r) {
 		return NULL;
 	}
+	RVecCodeMetaOffset ends;
+	RVecCodeMetaOffset_init (&ends);
+	RBitset *unmapped = r_bitset_new ();
 	size_t cur = 0;
-	size_t len = strlen (code->code);
+	const size_t len = strlen (code->code);
 	do {
-		char *next = strchr (code->code + cur, '\n');
-		size_t next_i = next? (next - code->code) + 1: len;
-		RVecCodeMetaItemPtr *annotations = r_codemeta_in (code, cur, next_i);
-		ut64 offset = UT64_MAX;
-		RCodeMetaItem **it;
-		R_VEC_FOREACH (annotations, it) {
-			RCodeMetaItem *mi = *it;
-			if (mi->type != R_CODEMETA_TYPE_OFFSET) {
-				continue;
-			}
-			offset = mi->offset.offset;
-			break;
+		const char *next = strchr (code->code + cur, '\n');
+		const size_t line = RVecCodeMetaOffset_length (r);
+		ut64 *end = RVecCodeMetaOffset_emplace_back (&ends);
+		ut64 *offset = RVecCodeMetaOffset_emplace_back (r);
+		if (!end || !offset || !r_bitset_set (unmapped, line)) {
+			RVecCodeMetaOffset_free (r);
+			r = NULL;
+			goto beach;
 		}
-		RVecCodeMetaOffset_push_back (r, &offset);
-		cur = next_i;
-		RVecCodeMetaItemPtr_free (annotations);
+		cur = next? (next - code->code) + 1: len;
+		*end = cur;
+		*offset = UT64_MAX;
 	} while (cur < len);
+	codemeta_build_tree (code);
+	RRBNode *node;
+	RCodeMetaItem *mi;
+	// The first offset annotation in tree order wins each line.
+	r_crbtree_foreach (code->tree, node, RCodeMetaItem, mi) {
+		if (mi->type != R_CODEMETA_TYPE_OFFSET) {
+			continue;
+		}
+		ut64 start = mi->start;
+		const size_t first = RVecCodeMetaOffset_upper_bound (&ends, &start, line_end_cmp);
+		ut64 line = r_bitset_find_next (unmapped, first);
+		while (line != UT64_MAX
+				&& (line? *RVecCodeMetaOffset_at (&ends, line - 1): 0) < mi->end) {
+			*RVecCodeMetaOffset_at (r, line) = mi->offset.offset;
+			r_bitset_unset (unmapped, line);
+			line = r_bitset_find_next (unmapped, line);
+		}
+	}
+beach:
+	RVecCodeMetaOffset_fini (&ends);
+	r_bitset_free (unmapped);
 	return r;
 }
 

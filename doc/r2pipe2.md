@@ -1,6 +1,6 @@
 # r2pipe2
 
-This document is a draft for the RFC to redesign the r2pipe protocol to cope with all the current limitations. This new protocol must fullfil the following requirements:
+This document is a draft for the RFC to redesign the r2pipe protocol to cope with all the current limitations. This new protocol must fulfill the following requirements:
 
 * non-blocking command execution
 * capture stderr messages

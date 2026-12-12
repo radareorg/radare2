@@ -5,6 +5,7 @@
 #include <r_core.h>
 #include <r_lib.h>
 #include "getpc.inc.c"
+#include "stack_esil.inc.c"
 
 #if USE_SYS_ZYDIS
 #include <Zydis/Zydis.h>
@@ -424,28 +425,6 @@ static const char *pc_reg(int bits) {
 		return "eip";
 	default:
 		return "rip";
-	}
-}
-
-static const char *sp_reg(int bits) {
-	switch (bits) {
-	case 16:
-		return "sp";
-	case 32:
-		return "esp";
-	default:
-		return "rsp";
-	}
-}
-
-static const char *bp_reg(int bits) {
-	switch (bits) {
-	case 16:
-		return "bp";
-	case 32:
-		return "ebp";
-	default:
-		return "rbp";
 	}
 }
 
@@ -919,18 +898,25 @@ static void set_access_info(RArchSession *as, RAnalOp *op, const ZydisDecodedIns
 	}
 	switch (insn->mnemonic) {
 	case ZYDIS_MNEMONIC_PUSH:
-	case ZYDIS_MNEMONIC_PUSHF:
-	case ZYDIS_MNEMONIC_PUSHFD:
-	case ZYDIS_MNEMONIC_PUSHFQ:
 	case ZYDIS_MNEMONIC_CALL:
 		r_list_append (ret, new_access_value (R_ANAL_VAL_MEM, R_PERM_W, sp_reg (as->config->bits), -regsz, regsz));
 		break;
+	case ZYDIS_MNEMONIC_PUSHF:
+	case ZYDIS_MNEMONIC_PUSHFD:
+	case ZYDIS_MNEMONIC_PUSHFQ:
+		{
+			const int size = insn->operand_width / 8;
+			r_list_append (ret, new_access_value (R_ANAL_VAL_MEM, R_PERM_W, sp_reg (insn->stack_width), -size, size));
+		}
+		break;
 	case ZYDIS_MNEMONIC_POP:
+	case ZYDIS_MNEMONIC_RET:
+		r_list_append (ret, new_access_value (R_ANAL_VAL_MEM, R_PERM_R, sp_reg (as->config->bits), 0, regsz));
+		break;
 	case ZYDIS_MNEMONIC_POPF:
 	case ZYDIS_MNEMONIC_POPFD:
 	case ZYDIS_MNEMONIC_POPFQ:
-	case ZYDIS_MNEMONIC_RET:
-		r_list_append (ret, new_access_value (R_ANAL_VAL_MEM, R_PERM_R, sp_reg (as->config->bits), 0, regsz));
+		r_list_append (ret, new_access_value (R_ANAL_VAL_MEM, R_PERM_R, sp_reg (insn->stack_width), 0, insn->operand_width / 8));
 		break;
 	default:
 		break;
@@ -1092,10 +1078,14 @@ static void set_op_type(RArchSession *as, RAnalOp *op, const ZydisDecodedInstruc
 		op->type = R_ANAL_OP_TYPE_SWI;
 		op->family = R_ANAL_OP_FAMILY_PRIV;
 		break;
-	case ZYDIS_MNEMONIC_PUSH:
 	case ZYDIS_MNEMONIC_PUSHF:
 	case ZYDIS_MNEMONIC_PUSHFD:
 	case ZYDIS_MNEMONIC_PUSHFQ:
+		op->type = R_ANAL_OP_TYPE_PUSH;
+		op->stackop = R_ANAL_STACK_INC;
+		op->stackptr = insn->operand_width / 8;
+		break;
+	case ZYDIS_MNEMONIC_PUSH:
 	case ZYDIS_MNEMONIC_PUSHA:
 	case ZYDIS_MNEMONIC_PUSHAD:
 		op->type = (op0 && op0->type == ZYDIS_OPERAND_TYPE_REGISTER)? R_ANAL_OP_TYPE_RPUSH: R_ANAL_OP_TYPE_PUSH;
@@ -1103,17 +1093,21 @@ static void set_op_type(RArchSession *as, RAnalOp *op, const ZydisDecodedInstruc
 			op->val = op->ptr = zydis_imm_value (insn, op0, op->addr);
 		}
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = (insn->mnemonic == ZYDIS_MNEMONIC_PUSHAD || insn->mnemonic == ZYDIS_MNEMONIC_PUSHA)? regsz * 8: regsz;
+		op->stackptr = (insn->mnemonic == ZYDIS_MNEMONIC_PUSHAD || insn->mnemonic == ZYDIS_MNEMONIC_PUSHA)? insn->operand_width: regsz;
 		break;
-	case ZYDIS_MNEMONIC_POP:
 	case ZYDIS_MNEMONIC_POPF:
 	case ZYDIS_MNEMONIC_POPFD:
 	case ZYDIS_MNEMONIC_POPFQ:
+		op->type = R_ANAL_OP_TYPE_POP;
+		op->stackop = R_ANAL_STACK_INC;
+		op->stackptr = -(insn->operand_width / 8);
+		break;
+	case ZYDIS_MNEMONIC_POP:
 	case ZYDIS_MNEMONIC_POPA:
 	case ZYDIS_MNEMONIC_POPAD:
 		op->type = R_ANAL_OP_TYPE_POP;
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = (insn->mnemonic == ZYDIS_MNEMONIC_POPAD || insn->mnemonic == ZYDIS_MNEMONIC_POPA)? -regsz * 8: -regsz;
+		op->stackptr = (insn->mnemonic == ZYDIS_MNEMONIC_POPAD || insn->mnemonic == ZYDIS_MNEMONIC_POPA)? -insn->operand_width: -regsz;
 		break;
 	case ZYDIS_MNEMONIC_ENTER:
 		{
@@ -1210,11 +1204,13 @@ static void set_op_type(RArchSession *as, RAnalOp *op, const ZydisDecodedInstruc
 	case ZYDIS_MNEMONIC_SETZ:
 		op->type = R_ANAL_OP_TYPE_CMOV;
 		break;
-	case ZYDIS_MNEMONIC_CMP:
 	case ZYDIS_MNEMONIC_BT:
 	case ZYDIS_MNEMONIC_BTC:
 	case ZYDIS_MNEMONIC_BTR:
 	case ZYDIS_MNEMONIC_BTS:
+		op->type2 = R_ANAL_OP_TYPE_ACMP;
+		// fall through
+	case ZYDIS_MNEMONIC_CMP:
 	case ZYDIS_MNEMONIC_CMPSB:
 	case ZYDIS_MNEMONIC_CMPSD:
 	case ZYDIS_MNEMONIC_CMPSQ:
@@ -1797,36 +1793,6 @@ static void set_string_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedIns
 	free (dst);
 }
 
-static void set_enter_esil(RAnalOp *op, const ZydisDecodedInstruction *insn, const ZydisDecodedOperand *ops) {
-	const int slot_size = insn->operand_width / 8;
-	const int level = ops[1].imm.value.u & 0x1f;
-	const char *sp = sp_reg (insn->stack_width);
-	const char *frame_bp = bp_reg (insn->operand_width);
-	const char *frame_sp = sp_reg (insn->operand_width);
-	const char *stack_bp = bp_reg (insn->stack_width);
-	const ut64 stack_mask = UT64_MAX >> (64 - insn->stack_width);
-	const bool snapshot = level > 0;
-	int i;
-	esilprintf (op, "%d,%s,-=,%s,%s,=[%d],%s%s",
-		slot_size, sp, frame_bp, sp, slot_size, frame_sp, snapshot? ",NUM": "");
-	for (i = 1; i < level; i++) {
-		r_strbuf_appendf (&op->esil, ",%d,%s,-,0x%" PFMT64x ",&,[%d]", i * slot_size, stack_bp, stack_mask, slot_size);
-		r_strbuf_appendf (&op->esil, ",%d,%s,-=,%s,=[%d]", slot_size, sp, sp, slot_size);
-	}
-	if (snapshot) {
-		r_strbuf_appendf (&op->esil, ",%d,%s,-=,DUP,%s,=[%d]", slot_size, sp, sp, slot_size);
-	}
-	r_strbuf_appendf (&op->esil, ",%s,=,%" PFMT64u ",%s,-=", frame_bp, ops[0].imm.value.u, sp);
-}
-
-static void set_leave_esil(RAnalOp *op, const ZydisDecodedInstruction *insn) {
-	const int slot_size = insn->operand_width / 8;
-	const char *sp = sp_reg (insn->stack_width);
-	const char *stack_bp = bp_reg (insn->stack_width);
-	const char *frame_bp = bp_reg (insn->operand_width);
-	esilprintf (op, "%s,%s,=,%s,[%d],%s,=,%d,%s,+=", stack_bp, sp, sp, slot_size, frame_bp, slot_size, sp);
-}
-
 static void anop_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedInstruction *insn, const ZydisDecodedOperand *ops) {
 	const ZydisDecodedOperand *op0 = visible_op (insn, ops, 0);
 	const ZydisDecodedOperand *op1 = visible_op (insn, ops, 1);
@@ -2091,32 +2057,23 @@ static void anop_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedInstructi
 		break;
 	case ZYDIS_MNEMONIC_PUSHA:
 	case ZYDIS_MNEMONIC_PUSHAD:
-		if (regsz == 4) {
-			esilprintf (op,
-				"0,%s,+,"
-				"%d,%s,-=,eax,%s,=[%d],"
-				"%d,%s,-=,ecx,%s,=[%d],"
-				"%d,%s,-=,edx,%s,=[%d],"
-				"%d,%s,-=,ebx,%s,=[%d],"
-				"%d,%s,-=,%s,=[%d],"
-				"%d,%s,-=,ebp,%s,=[%d],"
-				"%d,%s,-=,esi,%s,=[%d],"
-				"%d,%s,-=,edi,%s,=[%d]",
-				sp,
-				regsz, sp, sp, regsz,
-				regsz, sp, sp, regsz,
-				regsz, sp, sp, regsz,
-				regsz, sp, sp, regsz,
-				regsz, sp, sp, regsz,
-				regsz, sp, sp, regsz,
-				regsz, sp, sp, regsz,
-				regsz, sp, sp, regsz);
-		}
+		x86_push_pop_all_esil (op, insn->stack_width, insn->operand_width, true);
 		break;
 	case ZYDIS_MNEMONIC_PUSHF:
 	case ZYDIS_MNEMONIC_PUSHFD:
 	case ZYDIS_MNEMONIC_PUSHFQ:
-		esilprintf (op, "%d,%s,-=,eflags,%s,=[%d]", regsz, sp, sp, regsz);
+	case ZYDIS_MNEMONIC_POPF:
+	case ZYDIS_MNEMONIC_POPFD:
+	case ZYDIS_MNEMONIC_POPFQ:
+		{
+			const int size = insn->operand_width / 8;
+			const char *flags = size == 2? "flags": size == 4? "eflags": "rflags";
+			if (insn->mnemonic == ZYDIS_MNEMONIC_PUSHF || insn->mnemonic == ZYDIS_MNEMONIC_PUSHFD || insn->mnemonic == ZYDIS_MNEMONIC_PUSHFQ) {
+				esilprintf (op, "%d,%s,-=,%s,%s,=[%d]", size, sp, flags, sp, size);
+			} else {
+				esilprintf (op, "%s,[%d],%s,=,%d,%s,+=", sp, size, flags, size, sp);
+			}
+		}
 		break;
 	case ZYDIS_MNEMONIC_POP:
 		dst = operand_esil (insn, op0, op->addr, 1, NULL, NULL);
@@ -2126,38 +2083,13 @@ static void anop_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedInstructi
 		break;
 	case ZYDIS_MNEMONIC_POPA:
 	case ZYDIS_MNEMONIC_POPAD:
-		if (regsz == 4) {
-			esilprintf (op,
-				"%s,[%d],%d,%s,+=,edi,=,"
-				"%s,[%d],%d,%s,+=,esi,=,"
-				"%s,[%d],%d,%s,+=,ebp,=,"
-				"%s,[%d],%d,%s,+=,"
-				"%s,[%d],%d,%s,+=,ebx,=,"
-				"%s,[%d],%d,%s,+=,edx,=,"
-				"%s,[%d],%d,%s,+=,ecx,=,"
-				"%s,[%d],%d,%s,+=,eax,=,"
-				"%s,=",
-				sp, regsz, regsz, sp,
-				sp, regsz, regsz, sp,
-				sp, regsz, regsz, sp,
-				sp, regsz, regsz, sp,
-				sp, regsz, regsz, sp,
-				sp, regsz, regsz, sp,
-				sp, regsz, regsz, sp,
-				sp, regsz, regsz, sp,
-				sp);
-		}
-		break;
-	case ZYDIS_MNEMONIC_POPF:
-	case ZYDIS_MNEMONIC_POPFD:
-	case ZYDIS_MNEMONIC_POPFQ:
-		esilprintf (op, "%s,[%d],eflags,=,%d,%s,+=", sp, regsz, regsz, sp);
+		x86_push_pop_all_esil (op, insn->stack_width, insn->operand_width, false);
 		break;
 	case ZYDIS_MNEMONIC_ENTER:
-		set_enter_esil (op, insn, ops);
+		x86_enter_esil (op, insn->stack_width, insn->operand_width, ops[0].imm.value.u, ops[1].imm.value.u & 0x1f);
 		break;
 	case ZYDIS_MNEMONIC_LEAVE:
-		set_leave_esil (op, insn);
+		x86_leave_esil (op, insn->stack_width, insn->operand_width);
 		break;
 	case ZYDIS_MNEMONIC_CALL:
 		if (bits == 32 && op0 && op0->type == ZYDIS_OPERAND_TYPE_IMMEDIATE) {

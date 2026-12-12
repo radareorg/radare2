@@ -24,6 +24,7 @@ typedef enum sm5xx_cpu {
 } sm5xx_cpu;
 
 int sm5xx_disassemble(enum sm5xx_cpu cpu, RStrBuf *stream, ut64 pc, const ut8 *opcodes, int *type);
+ut64 sm5xx_increment_pc(ut64 pc, ut8 pclen);
 
 enum e_mnemonics {
 	// SM510 common

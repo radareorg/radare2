@@ -411,6 +411,12 @@ grub_jfs_opendir(struct grub_jfs_data *data, struct grub_jfs_inode *inode) {
 	}
 
 	/* Read in the nodes until we are on the leaf node level.  */
+	// an internal node without entries has no child to descend into
+	if (inode->dir.header.count < 1) {
+		grub_free (diro->dirpage);
+		grub_free (diro);
+		return 0;
+	}
 	int index = inode->dir.header.sorted[0];
 	int slots = R_ARRAY_SIZE (inode->dir.dirents);
 	int depth;
@@ -423,6 +429,9 @@ grub_jfs_opendir(struct grub_jfs_data *data, struct grub_jfs_inode *inode) {
 			diro->pages = set_u_new ();
 			set_u_add (diro->pages, blk);
 			return diro;
+		}
+		if (diro->count < 1) {
+			break;
 		}
 		de = (struct grub_jfs_internal_dirent *)diro->dirpage->dirent;
 		index = diro->sorted[0];
@@ -464,7 +473,8 @@ grub_jfs_getent(struct grub_jfs_diropen *diro) {
 	/* Add the unicode string to the utf16 filename buffer.  */
 
 	for (;;) {
-		if (diro->index == diro->count) {
+		// an empty leaf page has count 0, so recheck after every page load
+		while (diro->index >= diro->count) {
 			/* If the inode contains the entry tree or if this was the last
 			node, there is nothing to read.  */
 			if ((diro->inode->file.tree.flags & GRUB_JFS_TREE_LEAF) || !grub_le_to_cpu64 (diro->dirpage->header.nextb)) {

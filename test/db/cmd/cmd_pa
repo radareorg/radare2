@@ -732,16 +732,20 @@ pa ld a, (0-2147483647-1)/-1
 pa ld a, 1==1==1
 pa ld a, 1<2<3
 'pa ld a, 1|2^3&1
+pa ld a, 1?42:0x100000000
+'pa ld a, 0xffffffff&0xff
 EOF
 EXPECT=<<EOF
 0601
-3e00
 3e01
 3e01
 3e03
+3e2a
+3eff
 EOF
 EXPECT_ERR=<<EOF
 ERROR: Cannot assemble 'ld b, ((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))' at line 1
+ERROR: Cannot assemble 'ld a, (0-2147483647-1)/-1' at line 1
 EOF
 RUN
 
@@ -753,16 +757,34 @@ pa ld a, (1 n
 pa ld a, (sp)
 pa ld a, foo bar
 pa bit 10, a
+pa bit 7, [ix+09]
 pa bit 7, a
+pa ld a, 255
+pa ld a, -128
+pa ld a, 256
+pa add a, -129
+pa ld [hl], 256
+pa ld hl, 65535
+pa ld hl, 65536
+pa ld a, 0x100000000
 EOF
 EXPECT=<<EOF
 cb7f
+3eff
+3e80
+21ffff
 EOF
 EXPECT_ERR=<<EOF
 ERROR: Cannot assemble 'ld a, (1 n' at line 1
 ERROR: Cannot assemble 'ld a, (sp)' at line 1
 ERROR: Cannot assemble 'ld a, foo bar' at line 1
 ERROR: Cannot assemble 'bit 10, a' at line 1
+ERROR: Cannot assemble 'bit 7, [ix+09]' at line 1
+ERROR: Cannot assemble 'ld a, 256' at line 1
+ERROR: Cannot assemble 'add a, -129' at line 1
+ERROR: Cannot assemble 'ld [hl], 256' at line 1
+ERROR: Cannot assemble 'ld hl, 65536' at line 1
+ERROR: Cannot assemble 'ld a, 0x100000000' at line 1
 EOF
 RUN
 
@@ -1118,6 +1140,72 @@ ERROR: Cannot assemble 'ldrd r0, r1, [r1]!' at line 1
 EOF
 RUN
 
+NAME=pa arm32 rejects invalid multiply-accumulate and extend operands
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=32
+pa mla
+pa mla r0, r1, r2
+pa mla r0, r1, r2, pc
+pa mla r4294967296, r1, r2, r3
+pa mla r0, r1, r2, r3, r4
+pa uxtb r0, r1, ror
+pa uxtb r0, r1, ror 4
+pa uxth r0, r1, ror 32
+pa uxth r0, r1, lsl 8
+pa uxth r0, r1, ror 8, r2
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'mla' at line 1
+ERROR: Cannot assemble 'mla r0, r1, r2' at line 1
+ERROR: Cannot assemble 'mla r0, r1, r2, pc' at line 1
+ERROR: Cannot assemble 'mla r4294967296, r1, r2, r3' at line 1
+ERROR: Cannot assemble 'mla r0, r1, r2, r3, r4' at line 1
+ERROR: Cannot assemble 'uxtb r0, r1, ror' at line 1
+ERROR: Cannot assemble 'uxtb r0, r1, ror 4' at line 1
+ERROR: Cannot assemble 'uxth r0, r1, ror 32' at line 1
+ERROR: Cannot assemble 'uxth r0, r1, lsl 8' at line 1
+ERROR: Cannot assemble 'uxth r0, r1, ror 8, r2' at line 1
+EOF
+RUN
+
+NAME=pa arm32 rejects invalid VFP load and store operands
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=arm
+e asm.bits=32
+pa vldr
+pa vstr d0, r0
+pa vldr d0, [r0
+pa vstr d0, [r0, 4]!
+pa vstr d0, [r0], 4
+pa vldr d0, [r0, 4], 8
+pa vldr d0, [r0, r1]
+pa vstr d0, [r0, -2]
+pa vldr d0, [r0, 1024]
+pa vstr d32, [r0]
+pa vstr d4294967296, [r0]
+pa vldrnv d0, [r0]
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'vldr' at line 1
+ERROR: Cannot assemble 'vstr d0, r0' at line 1
+ERROR: Cannot assemble 'vldr d0, [r0' at line 1
+ERROR: Cannot assemble 'vstr d0, [r0, 4]!' at line 1
+ERROR: Cannot assemble 'vstr d0, [r0], 4' at line 1
+ERROR: Cannot assemble 'vldr d0, [r0, 4], 8' at line 1
+ERROR: Cannot assemble 'vldr d0, [r0, r1]' at line 1
+ERROR: Cannot assemble 'vstr d0, [r0, -2]' at line 1
+ERROR: Cannot assemble 'vldr d0, [r0, 1024]' at line 1
+ERROR: Cannot assemble 'vstr d32, [r0]' at line 1
+ERROR: Cannot assemble 'vstr d4294967296, [r0]' at line 1
+ERROR: Cannot assemble 'vldrnv d0, [r0]' at line 1
+EOF
+RUN
+
 NAME=pa avr rejects malformed and invalid register pairs
 FILE=malloc://512
 CMDS=<<EOF
@@ -1254,8 +1342,35 @@ pa ldh
 pa ld a,
 pa ld ,a
 pa ld a, b, c
+pa ld a, 255
+pa ld a, 256
+pa and 300
+pa add sp, -2
+pa add sp, 256
+pa ld hl, sp + -1
+pa ld hl, 65536
+pa ld a, [65536]
+pa jp 65535
+pa jp nz, 65535
+pa jp nz, 65536
+pa call z, 65535
+pa call z, 65536
+pa jp 0abcdh
+pa call 00100000b
+pa jp 0x0_1234u
+pa jr 300
 EOF
-EXPECT=
+EXPECT=<<EOF
+3eff
+e8fe
+f8ff
+c3ffff
+c2ffff
+ccffff
+c3cdab
+cd2000
+c33412
+EOF
 EXPECT_ERR=<<EOF
 ERROR: Cannot assemble 'ld a, [0xff01+c]' at line 1
 ERROR: Cannot assemble 'ld [0xff01+c], a' at line 1
@@ -1319,6 +1434,14 @@ ERROR: Cannot assemble 'ldh' at line 1
 ERROR: Cannot assemble 'ld a,' at line 1
 ERROR: Cannot assemble 'ld ,a' at line 1
 ERROR: Cannot assemble 'ld a, b, c' at line 1
+ERROR: Cannot assemble 'ld a, 256' at line 1
+ERROR: Cannot assemble 'and 300' at line 1
+ERROR: Cannot assemble 'add sp, 256' at line 1
+ERROR: Cannot assemble 'ld hl, 65536' at line 1
+ERROR: Cannot assemble 'ld a, [65536]' at line 1
+ERROR: Cannot assemble 'jp nz, 65536' at line 1
+ERROR: Cannot assemble 'call z, 65536' at line 1
+ERROR: Cannot assemble 'jr 300' at line 1
 EOF
 RUN
 
@@ -1359,6 +1482,77 @@ ERROR: Cannot assemble 'auipc a0, 0x100000' at line 1
 ERROR: Cannot assemble 'lui 40, 1' at line 1
 ERROR: Cannot assemble 'addi a0, 40, 1' at line 1
 ERROR: Cannot assemble 'sw 40, 0(a0)' at line 1
+EOF
+RUN
+
+NAME=pa riscv rejects extra operands
+FILE=malloc://512
+ARGS=-a riscv -b 32
+CMDS=<<EOF
+pa add a0,a1,a2
+pa lw a0,0(a1)
+pa jalr ra,0(a0)
+pa jalr a0
+pa add a0,a1,a2,a3
+pa lw a0,0(a1,a2)
+pa jalr ra,0(a0),a1
+pa ecall junk
+pa nop x
+pa ret x
+pa mv a0,a1,a2
+pa jinf junk
+EOF
+EXPECT=<<EOF
+3385c500
+03a50500
+e7000500
+e7000500
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'add a0,a1,a2,a3' at line 1
+ERROR: Cannot assemble 'lw a0,0(a1,a2)' at line 1
+ERROR: Cannot assemble 'jalr ra,0(a0),a1' at line 1
+ERROR: Cannot assemble 'ecall junk' at line 1
+ERROR: Cannot assemble 'nop x' at line 1
+ERROR: Cannot assemble 'ret x' at line 1
+ERROR: Cannot assemble 'mv a0,a1,a2' at line 1
+ERROR: Cannot assemble 'jinf junk' at line 1
+EOF
+RUN
+
+NAME=pa x86.nz validates byte and word mov immediates
+FILE=malloc://512
+ARGS=-a x86.nz -b 32
+CMDS=<<EOF
+pa mov al, 255
+pa mov al, -128
+pa mov al, 256
+pa mov al, -129
+pa mov ax, 65535
+pa mov ax, -32769
+pa mov byte [eax], 256
+pa mov word [eax], 65536
+pa mov word [bx+si], 65536
+e asm.bits=64
+pa mov byte [rax], 255
+pa mov al, 0xffffffffffffffff
+pa mov al, -0xffffffffffffffff
+EOF
+EXPECT=<<EOF
+b0ff
+b080
+66b8ffff
+c600ff
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'mov al, 256' at line 1
+ERROR: Cannot assemble 'mov al, -129' at line 1
+ERROR: Cannot assemble 'mov ax, -32769' at line 1
+ERROR: Cannot assemble 'mov byte [eax], 256' at line 1
+ERROR: Cannot assemble 'mov word [eax], 65536' at line 1
+ERROR: Cannot assemble 'mov word [bx+si], 65536' at line 1
+ERROR: Cannot assemble 'mov al, 0xffffffffffffffff' at line 1
+ERROR: Cannot assemble 'mov al, -0xffffffffffffffff' at line 1
 EOF
 RUN
 

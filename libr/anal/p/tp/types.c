@@ -156,7 +156,9 @@ static char *tp_built_type(RAnalVar *var, const char *vname, const char *type, i
 	RStrBuf sb;
 	r_strbuf_init (&sb);
 	if (pfx) {
-		if (tmp && !r_str_startswith (var->type, "signed")) {
+		const char *scalar = r_str_skip_prefix (var->type, "const ");
+		if (tmp && tp_prim_scalar (scalar) && !strpbrk (scalar, "*[")
+				&& !r_str_startswith (var->type, "signed")) {
 			if (isdigit ((ut8)tmp[3])) {
 				// intN_t spells its signedness with a leading u, so
 				// prefixing a word here would build "unsigned int64_t"
@@ -332,8 +334,8 @@ void tp_selfsize_var(TPState *tps, ut64 baddr, RAnalVar *var, ut64 n) {
 		if (fact && fact->rank > 2) {
 			return; // pointer facts are stronger evidence than a size
 		}
-		if (!tp_prim_scalar (cur)) {
-			return; // named and debug-provided types stay
+		if (strpbrk (cur, "*[") || !tp_prim_scalar (cur)) {
+			return;
 		}
 		if (n * 8 < r_anal_type_bitsize (anal, cur)) {
 			return; // a partial copy or clear cannot shrink the var below its own width
@@ -493,6 +495,22 @@ RAnalCondType cond_invert(RAnal *anal, RAnalCondType cond) {
 		return R_ANAL_CONDTYPE_NE;
 	case R_ANAL_CONDTYPE_NE:
 		return R_ANAL_CONDTYPE_EQ;
+	case R_ANAL_CONDTYPE_HS:
+		return R_ANAL_CONDTYPE_LO;
+	case R_ANAL_CONDTYPE_LO:
+		return R_ANAL_CONDTYPE_HS;
+	case R_ANAL_CONDTYPE_HI:
+		return R_ANAL_CONDTYPE_LS;
+	case R_ANAL_CONDTYPE_LS:
+		return R_ANAL_CONDTYPE_HI;
+	case R_ANAL_CONDTYPE_MI:
+		return R_ANAL_CONDTYPE_PL;
+	case R_ANAL_CONDTYPE_PL:
+		return R_ANAL_CONDTYPE_MI;
+	case R_ANAL_CONDTYPE_VS:
+		return R_ANAL_CONDTYPE_VC;
+	case R_ANAL_CONDTYPE_VC:
+		return R_ANAL_CONDTYPE_VS;
 	default:
 		R_LOG_WARN ("unhandled condition for swapping %d", cond);
 		break;

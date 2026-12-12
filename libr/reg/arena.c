@@ -426,6 +426,10 @@ R_API int r_reg_arena_set_bytes(RReg *reg, const char *str) {
 			break;
 		}
 		r_reg_set_bytes (reg, i, bin_str + n, bin_str_len - n);
+		if (sz >= bl) {
+			// input consumed, keep n inside bin_str
+			break;
+		}
 		n += sz;
 	}
 	free (bin_str);

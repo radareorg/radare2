@@ -49,12 +49,98 @@ dt
 EOF
 EXPECT=<<EOF
 {"tag":0,"traces":[]}
-{"tag":0,"traces":[{"addr":16,"tag":0,"times":1,"count":16,"size":1},{"addr":32,"tag":0,"times":1,"count":32,"size":1}]}
+{"tag":0,"traces":[{"addr":16,"tag":0,"times":1,"count":1,"size":1},{"addr":32,"tag":0,"times":1,"count":2,"size":1}]}
 dt+ 0x10 1
 dt+ 0x20 1
 0x10
 0x20
-0x00000010 size=1 count=16 times=1 tag=0
-0x00000020 size=1 count=32 times=1 tag=0
+0x00000010 size=1 count=1 times=1 tag=0
+0x00000020 size=1 count=2 times=1 tag=0
+EOF
+RUN
+
+NAME=dt+ with times
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 90 @ 0x10
+wx 90 @ 0x20
+dt+ 0x10
+dt+ 0x20 3
+dt*
+dt
+EOF
+EXPECT=<<EOF
+dt+ 0x10 1
+dt+ 0x20 3
+0x00000010 size=1 count=1 times=1 tag=0
+0x00000020 size=1 count=2 times=3 tag=0
+EOF
+RUN
+
+NAME=dt+ parses address expressions and bounds repeat counts
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+dt+ (0x8 << 1) + 3 1 + 1
+dt+ 0x18 + 1
+f target 1 0x1c
+dt+ target 3
+dt+ 0x20 0x100000003
+dt+ 0x20 0x7fffffff
+dt++ 0x10 0x20
+dt*
+EOF
+EXPECT=<<EOF
+dt+ 0x13 2
+dt+ 0x19 1
+dt+ 0x1c 3
+dt+ 0x20 2147483647
+dt+ 0x10 1
+dt+ 0x20 2147483647
+EOF
+EXPECT_ERR=<<EOF
+ERROR: invalid trace repeat count
+EOF
+RUN
+
+NAME=dtd and dtdi when a trace address cannot be decoded
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e arch.codealign=4
+dt+ 1
+dt+ 0x10
+dtdi 0
+dtdi 1
+dtd 0
+dtd
+EOF
+EXPECT=<<EOF
+1 ?
+2 add byte [rax], al
+2 add byte [rax], al
+0x00000001 ?
+0x00000010 add byte [rax], al
+0x00000001 ?
+0x00000010 add byte [rax], al
+EOF
+RUN
+
+NAME=dtd and dtdi preserve Thumb IT context from skipped entries
+FILE=hex://8cbf084610468cbf08461046
+ARGS=-a arm -b 16
+CMDS=<<EOF
+dt++ 0x0 0x2
+dtdi 1
+dt-
+dt++ 0x6 0x8
+dtd 1
+EOF
+EXPECT=<<EOF
+2 movhi r0, r1
+0x00000008 movhi r0, r1
 EOF
 RUN

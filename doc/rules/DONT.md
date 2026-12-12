@@ -1,10 +1,10 @@
 # DONTS — what radare2 reviewers reject
 
 These rules come from about 5,100 human inline review comments on
-radareorg/radare2 pull requests (Dec 2020 to Nov 2026). Rules inside each
-section are ordered roughly by how often reviewers flagged them, and the
-`#NNNNN` numbers are PRs where the comment appears. For the positive rules see
-[MUST.md](MUST.md).
+radareorg/radare2 pull requests (Dec 2020 to Nov 2026), with later review
+follow-ups. Rules inside each section are ordered roughly by how often
+reviewers flagged them. The `#NNNNN` numbers point to related PRs. For the
+positive rules see [MUST.md](MUST.md).
 
 ## Style and formatting
 
@@ -138,6 +138,7 @@ section are ordered roughly by how often reviewers flagged them, and the
   (~30 hits). (#21632, #20333, #24284)
 - **Don't use `strtok` or `strtok_r`.** They are non-portable and mutate their
   input. (#19022, #19358, #25377)
+- **Don't use `strrchr`.** Use `r_str_rchr` for portability.
 - **Don't use `sscanf` scansets, the GNU-only `%*s`, or `PFMT64x` inside
   scanf formats.** Use `r_str_scanf`. (#22562)
 - **Don't use `strndup`, `strcasecmp`, `bzero`, `mkstemp`, `getenv ("EDITOR")`
@@ -216,6 +217,10 @@ section are ordered roughly by how often reviewers flagged them, and the
   (#21889, #24927)
 - **Don't silently change ESIL semantics** that downstream tools rely on.
   (#26543, #20662)
+- **Don't invent control-flow edges.** Leave `op->jump` and `op->fail` unset
+  when the target is unresolved. A register-held destination, a pointer slot,
+  or an immediate branch condition does not supply a concrete target.
+  (#27849, #27862, #27877)
 - **Don't remove `R_TH_LOCAL` or `R_CRITICAL_*` pairs** while refactoring.
   (#20447, #20813)
 
@@ -237,8 +242,22 @@ section are ordered roughly by how often reviewers flagged them, and the
 - **Don't shell out in r2r tests** (`!python`, `!sh -c`, `!rm`, `mktemp`,
   `| grep`) or create temp files. Run `rax2` and `rahash2` inside r2 without
   `!`. (#25830, #26474, #27131)
+- **Don't wrap instruction encoding or decoding tests in `pa` or `pad`.**
+  Reserve those commands in `test/db/cmd/` for testing command behavior.
+- **Don't add C unit tests for plugin-specific behavior.** Exercise plugins
+  through the matching r2r suite.
+- **Don't add a standalone `RUN` block for a few leak-check commands when
+  they fit an existing case.** Each block starts a radare2 process under
+  valgrind.
 - **Don't write tests that only cover the happy path or help text.**
   (#26115, #18064)
+- **Don't use `wx` followed by `ao` as the sole regression for a control-flow
+  fix.** Checking an isolated opcode type or target leaves graph traversal,
+  call xrefs and execution untested. Keep decoder-only cases for decoder
+  behavior such as truncation or invalid encodings. (#27849, #27850, #27874)
+- **Don't let padding stand in for a tested path.** A block that runs to the
+  end of a zero-filled buffer can hide a missing target or a missing block
+  terminator. (#27850, #27877)
 - **Don't pin `ARGS` that already match the default**, or add unneeded
   flags. (#27223, #19042)
 - **Don't let parallel tests share scratch paths.** (#26103, #26372)

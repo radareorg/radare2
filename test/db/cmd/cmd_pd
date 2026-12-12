@@ -261,6 +261,71 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=pd colors immediate values with the active theme
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e scr.color=3
+e asm.addr=false
+e asm.bytes=false
+e asm.comments=false
+e asm.lines=false
+e asm.sub.names=false
+e asm.flags=false
+e scr.color.mnemonics=false
+ec reg rgb:111111
+ec fname rgb:222222
+ec nop rgb:333333
+ec num rgb:444444
+ec input rgb:555555
+ec flag rgb:666666
+wx 48b8efcdab907856341248b9eecdab907856341248baefcdab9078563412
+e scr.color.uniqimm=true
+pd 3
+e scr.color.ops=false
+pd 1
+e scr.color.ops=true
+ec nop rgb:123456
+pd 1
+e scr.color.uniqimm=false
+pd 1
+e scr.color.uniqimm=true
+e scr.color=0
+pd 1
+e scr.color=3
+ec b0x00 rgb:112233
+ec b0x7f rgb:112233
+ec b0xff rgb:112233 . bold
+ec fname rgb:aabbcc
+ec nop rgb:aabbcc
+ec push rgb:aabbcc
+ec diff.match rgb:aabbcc
+wx 48b8efcdab907856341248b9f1cdab907856341248baf3cdab907856341248bbf1cdab9078563412
+pd 4
+pdi 4
+pd 1 @ 0xa
+EOF
+EXPECT=<<EOF
+     movabs[38;2;17;17;17m rax[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;51;51;51m0x1234567890abcdef[0m
+     movabs[38;2;17;17;17m rcx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;34;34;34m0x1234567890abcdee[0m
+     movabs[38;2;17;17;17m rdx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;51;51;51m0x1234567890abcdef[0m
+     movabs[38;2;85;85;85m rax[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;85;85;85m0x1234567890abcdef[0m
+     movabs[38;2;17;17;17m rax[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;18;52;86m0x1234567890abcdef[0m
+     movabs[38;2;17;17;17m rax[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;68;68;68m0x1234567890abcdef[0m
+     movabs rax, 0x1234567890abcdef
+     movabs[38;2;17;17;17m rax[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;170;187;204m0x1234567890abcdef[0m
+     movabs[38;2;17;17;17m rcx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;17;34;51m0x1234567890abcdf1[0m
+     movabs[38;2;17;17;17m rdx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;170;187;204m0x1234567890abcdf3[0m
+     movabs[38;2;17;17;17m rbx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;17;34;51m0x1234567890abcdf1[0m
+[0mmovabs[38;2;17;17;17m rax[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;170;187;204m0x1234567890abcdef[0m[0m
+[0mmovabs[38;2;17;17;17m rcx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;17;34;51m0x1234567890abcdf1[0m[0m
+[0mmovabs[38;2;17;17;17m rdx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;170;187;204m0x1234567890abcdf3[0m[0m
+[0mmovabs[38;2;17;17;17m rbx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;17;34;51m0x1234567890abcdf1[0m[0m
+     movabs[38;2;17;17;17m rcx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;170;187;204m0x1234567890abcdf1[0m
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=pd bits hint
 FILE=malloc://512
 ARGS=-a snes
@@ -1475,6 +1540,82 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=pd preserves permissions in an unfolded group of 34 xrefs
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e asm.xrefs.fold=64
+e asm.xrefs.max=64
+f source @ 0x10
+axd 0x80 @@s:0x10 0x30 2
+axC 0x80 @@s:0x11 0x31 2
+pd 1 @ 0x80~XREF
+EOF
+EXPECT=<<EOF
+            ; CALL XREFS from source @ +0x0(r), +0x1(x), +0x2(r), +0x3(x), +0x4(r), +0x5(x), +0x6(r), +0x7(x), +0x8(r), +0x9(x), +0xa(r), +0xb(x), +0xc(r), +0xd(x), +0xe(r), +0xf(x), +0x10(r), +0x11(x), +0x12(r), +0x13(x), +0x14(r), +0x15(x), +0x16(r), +0x17(x), +0x18(r), +0x19(x), +0x1a(r), +0x1b(x), +0x1c(r), +0x1d(x), +0x1e(r), +0x1f(x), +0x20(r), +0x21(x)
+EOF
+RUN
+
+NAME=pd filters CODE xrefs before grouping, folding and counting
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+f source @ 0x10
+axd 0x80 0x11
+axc 0x80 0x12
+axc 0x90 0x12
+e asm.xrefs.code=false
+pd 1 @ 0x80~XREF
+e asm.xrefs.fold=1
+pd 1 @ 0x80~XREF
+e asm.xrefs.fold=0
+pdJ 1 @ 0x80
+e asm.xrefs.max=0
+pd 1 @ 0x80~XREF
+pd 1 @ 0x90~XREF
+EOF
+EXPECT=<<EOF
+            ; DATA XREF from source @ +0x1(r)
+            ; DATA XREF from source @ +0x1(r)
+[{"addr":128,"text":"            ; XREFS: DATA 0x00000011  "},{"addr":128,"text":"            0x00000080      0000           add byte [rax], al"}]
+            ; XREFS(1)
+EOF
+RUN
+
+NAME=pd separates flag-relative xrefs from function xrefs
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 90c3 @ 0x20
+af+ 0x20 named
+afb+ 0x20 0x20 2
+f- named
+f source @ 0x10
+axd 0x80 0x11
+axd 0x80 0x21
+pd 1 @ 0x80~XREF
+EOF
+EXPECT=<<EOF
+            ; DATA XREF from source @ +0x1(r)
+            ; DATA XREF from named @ 0x21(r)
+EOF
+RUN
+
+NAME=pd only annotates indirect call targets for CALL refs
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e asm.cmt.refs=true
+wx ffd0
+axd 0x80 0
+axC 0x90 0
+pd 1
+EOF
+EXPECT=<<EOF
+            0x00000000      ffd0           call rax                    ; 0x90
+EOF
+RUN
+
 NAME=pdJ escape flagname
 FILE=bins/elf/crackme
 CMDS=pdJ 1 @ 0x0040082f
@@ -1692,6 +1833,32 @@ EXPECT=<<EOF
 |        .text       ||   0x0040296f      e80cf9ffff     call sym.imp.isatty
 EOF
 RUN
+
+NAME=asm.section and asm.symbol columns narrower than the color
+FILE=malloc://32
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e scr.color=3
+e asm.addr=false
+e asm.bytes=false
+e asm.lines=false
+e asm.flags=false
+e asm.section=true
+e asm.section.perm=true
+e asm.section.col=8
+e asm.symbol=true
+e asm.symbol.col=16
+wx 90
+f sym.long_symbol_name 1 0
+ec reg white white bold dim italic underline blink
+ec num white white bold dim italic underline blink
+pd 1
+EOF
+EXPECT=<<EOF
+[48;2;204;204;204m[1;2;3;4;5;38;2;204;204;204m rwx [0m [48;2;204;204;204m[1;2;3;4;5;38;2;204;204;204m sym.long_symbo..[0m      [38;2;0;55;218mnop[0m[0m
+EOF
+RUN
+
 NAME=pd @a overwrites anal hints
 FILE=bins/elf/analysis/ls-linux64
 CMDS=<<EOF

@@ -311,3 +311,39 @@ xor cx, ax
 ret
 EOF
 RUN
+
+NAME=pde instruction larger than the block buffer
+FILE=malloc://2048
+ARGS=-a pickle
+CMDS=<<EOF
+e asm.bytes=false
+e scr.color=false
+wx 8bfb030000
+wx 4e2e @ 0x400
+pde 3
+pdej 1~{[0].size}
+EOF
+EXPECT=<<EOF
+0x00000000      long4 <1019 bytes long int too big>
+0x00000400      none
+0x00000401      stop
+1024
+EOF
+RUN
+
+NAME=pde read larger than twice the block buffer
+FILE=malloc://0x9000
+ARGS=-a pickle
+CMDS=<<EOF
+e asm.bytes=false
+e scr.color=false
+wx 4200800000
+wx 4e2e @ 0x8005
+pde 1~?
+pde 3~0x00008005
+EOF
+EXPECT=<<EOF
+1
+0x00008005      none
+EOF
+RUN
