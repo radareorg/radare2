@@ -64,15 +64,23 @@ typedef struct {
 	JSValue func;
 	R_TH_TID tid; // thread owning the JS runtime
 } Hack;
-Hack *hack = NULL;
 
+// each session gets its own Hack from the plugin manager entry: a global one
+// was shared, and freed twice, by cores that load the same script in parallel
 static bool qjs_core_init(RCorePluginSession *cps) {
 	RCore *core = cps->core;
 	QjsPluginManager *pm = R_UNWRAP4 (core, lang, session, plugin_data);
-	if (pm == NULL) {
+	if (pm == NULL || !cps->plugin) {
 		return false;
 	}
-	// QjsContext *qc = &plugin->ctx;
+	QjsCorePlugin *cp = plugin_manager_find_core_plugin (pm, cps->plugin->meta.name);
+	if (!cp) {
+		return false;
+	}
+	Hack *hack = R_NEW0 (Hack);
+	hack->ctx = cp->qctx.ctx;
+	hack->func = cp->qctx.call_func;
+	hack->tid = r_th_self ();
 	cps->data = hack;
 	return true;
 }
@@ -215,7 +223,6 @@ static JSValue r2plugin_core_load(JSContext *ctx, JSValueConst this_val, int arg
 
 	const char *plugin_name = cl.plugin->meta.name;
 	RCorePlugin *plugin = cl.plugin;
-	JSValue func = cl.func;
 	plugin_manager_add_core_plugin (pm, plugin_name, ctx, cl.func, plugin);
 	cl.plugin = NULL;
 	cl.func = JS_UNDEFINED;
@@ -224,16 +231,8 @@ static JSValue r2plugin_core_load(JSContext *ctx, JSValueConst this_val, int arg
 	lib->type = R_LIB_TYPE_CORE;
 	lib->data = plugin;
 	lib->version = R2_VERSION;
-	hack = R_NEW0 (Hack);
-	hack->ctx = ctx;
-	hack->func = func;
-	hack->tid = r_th_self ();
 	int opened = r_lib_open_ptr (pm->core->lib, plugin_name, NULL, lib);
 	free (lib);
-	if (opened != 1) {
-		free (hack);
-		hack = NULL;
-	}
 	ret = JS_NewBool (ctx, opened == 1);
 
 beach:

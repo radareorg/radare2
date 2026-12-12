@@ -213,23 +213,12 @@ static int decode_opcode(const ut8 *bytes, struct h8300_cmd *cmd)
 	return 0;
 }
 
-static int decode_eepmov(const ut8 *bytes, struct h8300_cmd *cmd)
-{
-	int ret = 4;
-
-	if (decode_opcode(bytes, cmd)) {
+static int decode_eepmov(const ut8 *bytes, struct h8300_cmd *cmd) {
+	if (decode_opcode (bytes, cmd)) {
 		return -1;
 	}
 	cmd->operands[0] = '\0';
-
-	switch (bytes[0]) {
-	case H8300_RTS:
-	case H8300_RTE:
-		ret = 2;
-		break;
-	}
-
-	return ret;
+	return bytes[0] == H8300_EEPMOV? 4: 2;
 }
 
 static int decode_ldc(const ut8 *bytes, struct h8300_cmd *cmd)
@@ -307,7 +296,7 @@ static int decode_adds(const ut8 *bytes, struct h8300_cmd *cmd)
 	return ret;
 }
 
-static int decode_bsr(const ut8 *bytes, struct h8300_cmd *cmd)
+static int decode_rel8(const ut8 *bytes, struct h8300_cmd *cmd)
 {
 	int ret = 2;
 
@@ -601,6 +590,19 @@ int decode_jmp_abs16(const ut8 *bytes, struct h8300_cmd *cmd)
 	return ret;
 }
 
+/* [opcode] [  disp   ] target = addr + 2 + disp */
+static int decode_bcc(const ut8 *bytes, struct h8300_cmd *cmd, ut64 addr)
+{
+	if (decode_opcode(bytes, cmd)) {
+		return -1;
+	}
+
+	snprintf(cmd->operands, H8300_INSTR_MAXLEN, "0x%x",
+			(ut16)(addr + 2 + (st8)bytes[1]));
+
+	return 2;
+}
+
 /* [opcode] [  abs    ] */
 int decode_jmp_abs8(const ut8 *bytes, struct h8300_cmd *cmd)
 {
@@ -810,7 +812,7 @@ static int decode_imm2r_short(const ut8 *bytes, struct h8300_cmd *cmd)
 	return ret;
 }
 
-int h8300_decode_command(const ut8 *instr, struct h8300_cmd *cmd)
+int h8300_decode_command(const ut8 *instr, struct h8300_cmd *cmd, ut64 addr)
 {
 	int ret = 0;
 
@@ -920,7 +922,7 @@ int h8300_decode_command(const ut8 *instr, struct h8300_cmd *cmd)
 		ret = decode_imm2abs8(instr, cmd);
 		break;
 	case H8300_BSR:
-		ret = decode_bsr(instr, cmd);
+		ret = decode_rel8 (instr, cmd);
 		break;
 	case H8300_NOP:
 		ret = decode_nop(instr, cmd);
@@ -956,6 +958,8 @@ int h8300_decode_command(const ut8 *instr, struct h8300_cmd *cmd)
 		break;
 	case H8300_JMP_3:
 	case H8300_JSR_3:
+		ret = decode_jmp_abs8 (instr, cmd);
+		break;
 	case H8300_BRA:
 	case H8300_BRN:
 	case H8300_BHI:
@@ -972,7 +976,7 @@ int h8300_decode_command(const ut8 *instr, struct h8300_cmd *cmd)
 	case H8300_BLT:
 	case H8300_BGT:
 	case H8300_BLE:
-		ret = decode_jmp_abs8(instr, cmd);
+		ret = decode_bcc (instr, cmd, addr);
 		break;
 	case H8300_ORC:
 	case H8300_LDC:
@@ -1020,4 +1024,45 @@ int h8300_decode_command(const ut8 *instr, struct h8300_cmd *cmd)
 	}
 
 	return ret;
+}
+
+bool h8300_encode_branch(char *text, ut8 *bytes, ut64 addr) {
+	char *operand = strpbrk (text, " \t");
+	if (!operand) {
+		return false;
+	}
+	*operand = 0;
+	operand++;
+	r_str_trim_head (operand);
+	char *end;
+	long disp;
+	if (*operand == '.') {
+		disp = strtol (operand + 1, &end, 10);
+		if (end == operand + 1) {
+			return false;
+		}
+	} else {
+		const long target = strtol (operand, &end, 0);
+		if (target < 0 || target > 0xffff) {
+			return false;
+		}
+		disp = (st16)((ut16)target - (ut16)(addr + 2));
+	}
+	if (*end || disp < -128 || disp > 127 || (disp % 2)) {
+		return false;
+	}
+	int opcode = H8300_BSR;
+	if (strcmp (text, commands[opcode])) {
+		for (opcode = H8300_BRA; opcode <= H8300_BLE; opcode++) {
+			if (!strcmp (text, commands[opcode])) {
+				break;
+			}
+		}
+		if (opcode > H8300_BLE) {
+			return false;
+		}
+	}
+	bytes[0] = opcode;
+	bytes[1] = (ut8)disp;
+	return true;
 }

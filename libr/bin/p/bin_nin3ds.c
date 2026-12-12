@@ -15,7 +15,12 @@ static bool load(RBinFile *bf, RBuffer *b, ut64 loadaddr) {
 		bf->bo->bin_obj = loaded_header;
 		return true;
 	}
+	free (loaded_header);
 	return false;
+}
+
+static void destroy(RBinFile *bf) {
+	free (bf->bo->bin_obj);
 }
 
 static bool sections_vec(RBinFile *bf) {
@@ -86,6 +91,7 @@ RBinPlugin r_bin_plugin_nin3ds = {
 		.license = "LGPL-3.0-only",
 	},
 	.load = &load,
+	.destroy = &destroy,
 	.check = &check,
 	.entries = &entries,
 	.sections_vec = &sections_vec,

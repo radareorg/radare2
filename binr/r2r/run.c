@@ -1623,6 +1623,10 @@ R_API bool r2r_check_asm_test(R2RAsmTestOutput *out, R2RAsmTest *test) {
 		return false;
 	}
 	if (test->mode & R2R_ASM_TEST_MODE_ASSEMBLE) {
+		if (!test->bytes_size) {
+			return out->as && !out->as->timeout && out->as->ret == 1 && R_STR_ISEMPTY (out->as->out)
+				&& strstr (r_str_get (out->as->err), "Cannot assemble ");
+		}
 		if (!out->bytes || !test->bytes || out->bytes_size != test->bytes_size) {
 			return false;
 		}

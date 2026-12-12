@@ -1416,8 +1416,6 @@ R_API bool r_esil_setup(REsil *esil, RAnal *anal, bool romem, bool stats, bool n
 	esil->anal = anal;
 	esil->parse_goto_count = anal->esil_goto_limit;
 	r_esil_set_trap (esil, 0, 0);
-	// esil->user = NULL;
-	// esil->debug = 0;
 	esil->cb.reg_read = internal_esil_reg_read;
 	if (nonull) {
 		// Disallow writing 0 to PC/SP/BP — treats it as NULL deref.
@@ -1454,7 +1452,6 @@ R_API bool r_esil_setup(REsil *esil, RAnal *anal, bool romem, bool stats, bool n
 		};
 	}
 	r_esil_mem_ro (esil, romem);
-	r_esil_setup_ops (esil);
 
 	// Try arch esil init cb first, then anal as fallback
 	RArch *arch = anal->arch;

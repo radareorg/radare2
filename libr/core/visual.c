@@ -580,7 +580,7 @@ repeat:
 		r_strbuf_free (q);
 		return ret;
 	case '!':
-		r_core_panels_root (core, core->panels_root);
+		visual_panels_open (core);
 		break;
 	case '?':
 		r_core_visual_append_help (core, p, "Visual Mode Help (full)", help_msg_visual);
@@ -3261,7 +3261,7 @@ R_API int r_core_visual_cmd(RCore *core, const char *arg) {
 		}
 		break;
 		case '!':
-			r_core_panels_root (core, core->panels_root);
+			visual_panels_open (core);
 			setcursor (core, false);
 			return false;
 		case 'g':

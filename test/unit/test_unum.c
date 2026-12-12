@@ -124,6 +124,9 @@ bool test_r_num_str_len(void) {
 	mu_assert_eq (r_num_str_len ("1+(1+(1+1)) 1"), 11, "\"1+(1+(1+1)) 1\"");
 	mu_assert_eq (r_num_str_len ("(1 + 1) + (1 + 1) 1"), 17, "\"(1 + 1) + (1 + 1) 1\"");
 	mu_assert_eq (r_num_str_len ("(1+1)+(1+1) 1"), 11, "\"(1+1)+(1+1) 1\"");
+	mu_assert_eq (r_num_str_len ("1 << 2\t3"), 6, "shift followed by a tab separator");
+	mu_assert_eq (r_num_str_len ("[4: 1 + 2] 3"), 10, "spaces within a memory reference");
+	mu_assert_eq (r_num_str_len ("' ' + 1 2"), 7, "quoted space in an expression");
     mu_end;
 }
 

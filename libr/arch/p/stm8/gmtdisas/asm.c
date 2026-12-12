@@ -3,385 +3,145 @@
 #include <r_util.h>
 #include "ins.inc.c"
 
-typedef struct {
-	uint32_t start_add;
-	uint32_t ext_offset;
-	uint32_t size;
-	uint32_t line_index;
-	const ut8 *data;
-} datablock;
-
-char *stm8_disasm(ut64 pc, const ut8 *data, int size, unsigned int *type, ut64 *jump, int *len) {
-	datablock _block = {
-		.start_add = pc,
-		.ext_offset = 0,
-		.size = size,
-		.line_index = 0,
-		.data = data
-	};
-	datablock *block = &_block;
-	RStrBuf *sb = r_strbuf_new ("");
-	int n, err, oc[6];
-	instruction ins;
-
-	int cnt = 0;
-	int add = block->start_add;
-
-	while (cnt < block->size) {
-		oc[0] = *(block->data + cnt);
-		oc[1] = -1;
-		oc[2] = -1;
-		oc[3] = -1;
-		oc[4] = -1;
-		oc[5] = -1;
-
-		err  = 0;
-		n    = 1;
-
-		switch (oc[0]) {
-		case 0x72:
-			oc[1] = *(block->data + cnt + 1);
-			ins = ins_table_72[oc[1]];
-			n = 2;
-			break;
-		case 0x90:
-			oc[1] = *(block->data + cnt + 1);
-			ins = ins_table_90[oc[1]];
-			n = 2;
-			break;
-		case 0x91:
-			oc[1] = *(block->data + cnt + 1);
-			if ((oc[1] >= 0x60) && (oc[1] <= 0xDF)) {
-				ins = ins_table_91_0x60[oc[1] - 0x60];
-			} else {
-				err = 1;
-			}
-			n = 2;
-			break;
-		case 0x92:
-			oc[1] = *(block->data + cnt + 1);
-			if ((oc[1] >= 0x30) && (oc[1] <= 0xDF)) {
-				ins = ins_table_92_0x30[oc[1] - 0x30];
-			} else {
-				err = 1;
-			}
-			n = 2;
-			break;
-		default:
-			oc[1] = oc[0];
-			oc[0] = -1;
-			ins = ins_table[oc[1]];
-		}
-
-		if (err || !ins.size) {
-			*len = 0;
-			ins.size = 1;
+static const instruction *stm8_instruction(const ut8 **args, int size, ut16 *opcode) {
+	if (size < 1 || !*args) {
+		return NULL;
+	}
+	const ut8 *bytes = *args;
+	const ut8 first = bytes[0];
+	const bool prefixed = first == 0x72 || first == 0x90 || first == 0x91 || first == 0x92;
+	if (prefixed && size < 2) {
+		return NULL;
+	}
+	const ut8 code = bytes[prefixed];
+	const instruction *ins;
+	switch (first) {
+	case 0x72:
+		ins = &ins_table_72[code];
+		break;
+	case 0x90:
+		ins = &ins_table_90[code];
+		break;
+	case 0x91:
+		if (code < 0x60 || code > 0xdf) {
 			return NULL;
-		} else {
-			if (ins.type) {
-				*type = ins.type;
-			}
-			r_strbuf_appendf (sb, "%s", ins.text);
-
-			if (n == 1) {
-				for (; n < ins.size; n++) {
-					oc[n + 1] = *(block->data + cnt + n);
-				}
-			} else {
-				for (; n < ins.size; n++) {
-					oc[n] = *(block->data + cnt + n);
-				}
-			}
-			const bool noderef = ins.des & NODEREF;
-			int des = ins.des;
-			if (noderef) {
-				des &= 0xff;
-			}
-			switch (des) {
-			case STM8_NONE:
-				break;
-			case STM8_REG_A:
-				r_strbuf_append (sb, " a");
-				break;
-			case STM8_REG_XL:
-				r_strbuf_append (sb, " xl");
-				break;
-			case STM8_REG_YL:
-				r_strbuf_append (sb, " yl");
-				break;
-			case STM8_REG_XH:
-				r_strbuf_append (sb, " xh");
-				break;
-			case STM8_REG_YH:
-				r_strbuf_append (sb, " yh");
-				break;
-			case STM8_REG_CC:
-				r_strbuf_append (sb, " cc");
-				break;
-			case STM8_REG_X:
-				r_strbuf_append (sb, " x");
-				break;
-			case STM8_REG_Y:
-				r_strbuf_append (sb, " y");
-				break;
-			case STM8_REG_SP:
-				r_strbuf_append (sb, " sp");
-				break;
-			case STM8_IMM_BYTE_2:
-				r_strbuf_appendf (sb, " 0x%02x", oc[2]);
-				break;
-			case STM8_IMM_WORD_23:
-				r_strbuf_appendf (sb, " 0x%02x%02x", oc[2], oc[3]);
-				break;
-			case STM8_PTR_X:
-				r_strbuf_append (sb, " [x]");
-				break;
-			case STM8_PTR_Y:
-				r_strbuf_append (sb, " [y]");
-				break;
-			case SHORTMEM_2:
-				if (noderef) {
-					r_strbuf_appendf (sb, " 0x%02x", oc[2]);
-				} else {
-					r_strbuf_appendf (sb, " [0x%02x]", oc[2]);
-				}
-				break;
-			case SHORTMEM_3:
-				if (noderef) {
-					r_strbuf_appendf (sb, " 0x%02x", oc[3]);
-				} else {
-					r_strbuf_appendf (sb, " [0x%02x]", oc[3]);
-				}
-				break;
-			case LONGMEM_23: // ioreg
-				if (noderef) {
-					r_strbuf_appendf (sb, " 0x%02x%02x", oc[2], oc[3]);
-				} else {
-					r_strbuf_appendf (sb, " [0x%02x%02x]", oc[2], oc[3]);
-				}
-				*jump = (oc[2] <<8) | oc[3];
-				break;
-			case LONGMEM_34: // ioreg
-				if (noderef) {
-					r_strbuf_appendf (sb, " 0x%02x%02x", oc[3], oc[4]);
-				} else {
-					r_strbuf_appendf (sb, " [0x%02x%02x]", oc[3], oc[4]);
-				}
-				break;
-			case LONGMEM_45: // ioreg
-				if (noderef) {
-					r_strbuf_appendf (sb, " 0x%02x%02x", oc[4], oc[5]);
-				} else {
-					r_strbuf_appendf (sb, " [0x%02x%02x]", oc[4], oc[5]);
-				}
-				break;
-			case EXTMEM_234:
-				r_strbuf_appendf (sb, " [0x%02x%02x%02x]", oc[2], oc[3], oc[4]);
-				if (*type == R_ANAL_OP_TYPE_SWI
-					|| *type == R_ANAL_OP_TYPE_CALL
-					|| *type == R_ANAL_OP_TYPE_JMP) {
-					*jump = (oc[2] << 16) | (oc[3] << 8) | oc[4];
-				}
-				break;
-			case SHORTOFF_2:
-				(oc[2] & 0x80) ? (n = oc[2] - 0x100) : (n = oc[2]);
-				if (noderef) {
-					r_strbuf_appendf (sb, " 0x%08x", add + ins.size + n);
-				} else {
-					r_strbuf_appendf (sb, " [0x%08x]", add + ins.size + n);
-				}
-				*jump = add + ins.size + n;
-				break;
-			case SHORTOFF_4:
-				(oc[4] & 0x80) ? (n = oc[4] - 0x100) : (n = oc[4]);
-				r_strbuf_appendf (sb, " [0x%08x]", add + ins.size + n);
-				*jump = add + ins.size + n;
-				break;
-			case SHORTOFF_X_2:
-				r_strbuf_appendf (sb, " [x + 0x%02x]", oc[2]);
-				break;
-			case SHORTOFF_Y_2:
-				r_strbuf_appendf (sb, " [y + 0x%02x]", oc[2]);
-				break;
-			case SHORTOFF_SP_2:
-				r_strbuf_appendf (sb, " [sp + 0x%02x]", oc[2]);
-				break;
-			case LONGOFF_X_23:
-				r_strbuf_appendf (sb, " [x + 0x%02x%02x]", oc[2], oc[3]);
-				break;
-			case LONGOFF_Y_23:
-				r_strbuf_appendf (sb, " [y + 0x%02x%02x]", oc[2], oc[3]);
-				break;
-			case EXTOFF_X_234:
-				r_strbuf_appendf (sb, " [x + 0x%02x%02x%02x]", oc[2], oc[3], oc[4]);
-				break;
-			case EXTOFF_Y_234:
-				r_strbuf_appendf (sb, " [y + 0x%02x%02x%02x]", oc[2], oc[3], oc[4]);
-				break;
-			case SHORTPTR_2:
-				if (noderef) {
-					r_strbuf_appendf (sb, " 0x%02x", oc[2]);
-				} else {
-					r_strbuf_appendf (sb, " [0x%02x]", oc[2]);
-				}
-				break;
-			case LONGPTR_23:
-				r_strbuf_appendf (sb, " [0x%02x%02x]", oc[2], oc[3]);
-				break;
-			case SHORTPTR_OFF_X_2:
-				r_strbuf_appendf (sb, " [(0x%02x) + x]", oc[2]);
-				break;
-			case SHORTPTR_OFF_Y_2:
-				r_strbuf_appendf (sb, " [(0x%02x) + y]", oc[2]);
-				break;
-			case LONGPTR_OFF_X_23:
-				r_strbuf_appendf (sb, " [(0x%02x%02x) + x]", oc[2], oc[3]);
-				break;
-			case LONGPTR_OFF_Y_23:
-				r_strbuf_appendf (sb, " [(0x%02x%02x) + y]", oc[2], oc[3]);
-				break;
-			case LONGMEM_BIT_123:
-				// ioreg
-				r_strbuf_appendf (sb, " [0x%02x%02x]", oc[2], oc[3]);
-				r_strbuf_appendf (sb, ", %d", (oc[1] & 0x0F)>>1);
-				break;
-			}
-			int src = ins.src;
-			if (src & NODEREF) {
-				src &= 0xff;
-			}
-			switch (src) {
-			case STM8_NONE:
-				break;
-			case STM8_REG_A:
-				r_strbuf_append (sb, ", a");
-				break;
-			case STM8_REG_XL:
-				r_strbuf_append (sb, ", xl");
-				break;
-			case STM8_REG_YL:
-				r_strbuf_append (sb, ", yl");
-				break;
-			case STM8_REG_XH:
-				r_strbuf_append (sb, ", xh");
-				break;
-			case STM8_REG_YH:
-				r_strbuf_append (sb, ", yh");
-				break;
-			case STM8_REG_CC:
-				r_strbuf_append (sb, ", cc");
-				break;
-			case STM8_REG_X:
-				r_strbuf_append (sb, ", x");
-				break;
-			case STM8_REG_Y:
-				r_strbuf_append (sb, ", y");
-				break;
-			case STM8_REG_SP:
-				r_strbuf_append (sb, ", sp");
-				break;
-			case STM8_IMM_BYTE_2:
-				r_strbuf_appendf (sb, ", 0x%02x", oc[2]);
-				break;
-			case STM8_IMM_WORD_23:
-				r_strbuf_appendf (sb, ", 0x%02x%02x", oc[2], oc[3]);
-				break;
-			case STM8_PTR_X:
-				r_strbuf_append (sb, ", [x]");
-				break;
-			case STM8_PTR_Y:
-				r_strbuf_append (sb, ", [y]");
-				break;
-			case SHORTMEM_2:
-				r_strbuf_appendf (sb, ", [0x%02x]", oc[2]);
-				break;
-			case SHORTMEM_3:
-				r_strbuf_appendf (sb, ", [0x%02x]", oc[3]);
-				break;
-			case LONGMEM_23:
-				r_strbuf_appendf (sb, ", [0x%02x%02x]", oc[2], oc[3]);
-				break;
-			case LONGMEM_34:
-				// ioreg
-				r_strbuf_appendf (sb, ", [0x%02x%02x]", oc[3], oc[4]);
-				break;
-			case LONGMEM_45:
-				// ioreg
-				r_strbuf_appendf (sb, ", [0x%02x%02x]", oc[4], oc[5]);
-				break;
-			case EXTMEM_234:
-				r_strbuf_appendf (sb, ", [0x%02x%02x%02x]", oc[2], oc[3], oc[4]);
-				break;
-			case SHORTOFF_2:
-				(oc[2] & 0x80) ? (n = oc[2] - 0x100) : (n = oc[2]);
-				r_strbuf_appendf (sb, ", 0x%08x", add + ins.size + n);
-				*jump = add + ins.size + n;
-				break;
-			case SHORTOFF_4:
-				(oc[4] & 0x80) ? (n = oc[4] - 0x100) : (n = oc[4]);
-#if 0
-				r_strbuf_appendf (sb, ", .%+-4i ;(0x%06X)",
-						(prog_mode & PROG_MODE_REL0) ? (n+ins.size) : n,
-						add + ins.size + n);
-#else
-				r_strbuf_appendf (sb, ", 0x%08x", add + ins.size + n);
-#endif
-				*jump = add + ins.size + n;
-				break;
-			case SHORTOFF_X_2:
-				r_strbuf_appendf (sb, ", [x + 0x%02x]", oc[2]);
-				break;
-			case SHORTOFF_Y_2:
-				r_strbuf_appendf (sb, ", [y + 0x%02x]", oc[2]);
-				break;
-			case SHORTOFF_SP_2:
-				r_strbuf_appendf (sb, ", [sp + 0x%02x]", oc[2]);
-				break;
-			case LONGOFF_X_23:
-				r_strbuf_appendf (sb, ", [x + 0x%02x%02x]", oc[2], oc[3]);
-				break;
-			case LONGOFF_Y_23:
-				r_strbuf_appendf (sb, ", [y + 0x%02x%02x]", oc[2], oc[3]);
-				break;
-			case EXTOFF_X_234:
-				r_strbuf_appendf (sb, ", [x + 0x%02x%02x%02x]", oc[2], oc[3], oc[4]);
-				break;
-			case EXTOFF_Y_234:
-				r_strbuf_appendf (sb, ", [y + 0x%02x%02x%02x]", oc[2], oc[3], oc[4]);
-				break;
-			case SHORTPTR_2:
-				r_strbuf_appendf (sb, ", [0x%02x]", oc[2]);
-				break;
-			case LONGPTR_23:
-				if (noderef) {
-					r_strbuf_appendf (sb, ", 0x%02x%02x", oc[2], oc[3]);
-				} else {
-					r_strbuf_appendf (sb, ", [0x%02x%02x]", oc[2], oc[3]);
-				}
-				break;
-			case SHORTPTR_OFF_X_2:
-				r_strbuf_appendf (sb, ", [(0x%02x) + x]", oc[2]);
-				break;
-			case SHORTPTR_OFF_Y_2:
-				r_strbuf_appendf (sb, ", [(0x%02x) + y]", oc[2]);
-				break;
-			case LONGPTR_OFF_X_23:
-				r_strbuf_appendf (sb, ", [(0x%02x%02x) + x]", oc[2], oc[3]);
-				break;
-			case LONGPTR_OFF_Y_23:
-				r_strbuf_appendf (sb, ", [(0x%02x%02x) + y]", oc[2], oc[3]);
-				break;
-			case LONGMEM_BIT_123:
-				// ioreg
-				r_strbuf_appendf (sb, ", 0x%02x%02x", oc[2], oc[3]);
-				r_strbuf_appendf (sb, ", %d", (oc[1] & 0x0F)>>1);
-				break;
-			}
 		}
-		cnt += ins.size;
-		add += ins.size;
+		ins = &ins_table_91_0x60[code - 0x60];
+		break;
+	case 0x92:
+		if (code < 0x30 || code > 0xdf) {
+			return NULL;
+		}
+		ins = &ins_table_92_0x30[code - 0x30];
+		break;
+	default:
+		ins = &ins_table[code];
 		break;
 	}
-	*len = cnt;
-	return r_strbuf_drain (sb);
+	if (!ins->size || ins->size > size) {
+		return NULL;
+	}
+	*opcode = prefixed? ((ut16)first << 8) | code: code;
+	*args += 1 + prefixed;
+	return ins;
+}
+
+typedef struct {
+	const char *index;
+	ut8 width;
+	ut8 offset;
+	bool indirect;
+} Stm8MemoryOperand;
+
+static const Stm8MemoryOperand stm8_memory_operands[] = {
+	[STM8_PTR_X] = { "x" }, [STM8_PTR_Y] = { "y" },
+	[SHORTMEM_2] = { NULL, 1 }, [SHORTMEM_3] = { NULL, 1, 1 },
+	[LONGMEM_23] = { NULL, 2 }, [LONGMEM_34] = { NULL, 2, 1 }, [LONGMEM_45] = { NULL, 2, 2 },
+	[EXTMEM_234] = { NULL, 3 },
+	[SHORTOFF_X_2] = { "x", 1 }, [LONGOFF_X_23] = { "x", 2 }, [EXTOFF_X_234] = { "x", 3 },
+	[SHORTOFF_Y_2] = { "y", 1 }, [LONGOFF_Y_23] = { "y", 2 }, [EXTOFF_Y_234] = { "y", 3 },
+	[SHORTOFF_SP_2] = { "sp", 1 },
+	[SHORTPTR_2] = { NULL, 1, 0, true }, [LONGPTR_23] = { NULL, 2, 0, true },
+	[SHORTPTR_OFF_X_2] = { "x", 1, 0, true }, [LONGPTR_OFF_X_23] = { "x", 2, 0, true },
+	[SHORTPTR_OFF_Y_2] = { "y", 1, 0, true }, [LONGPTR_OFF_Y_23] = { "y", 2, 0, true },
+};
+
+static unsigned stm8_operand_value(const ut8 *args, ut8 width) {
+	return width == 3? r_read_be24 (args): width == 2? r_read_be16 (args): args[0];
+}
+
+typedef struct {
+	ut64 jump;
+	ut64 ptr;
+	ut64 val;
+} Stm8References;
+
+static void stm8_disasm_number(RStrBuf *sb, Stm8References *refs, unsigned value, int digits, bool deref) {
+	r_strbuf_appendf (sb, deref? "[0x%0*x]": "0x%0*x", digits, value);
+	ut64 *ref = deref? &refs->ptr: &refs->val;
+	if (*ref == UT64_MAX) {
+		*ref = value;
+	}
+}
+
+static void stm8_disasm_operand(RStrBuf *sb, ut32 operand, const ut8 *args, ut16 opcode, ut64 next, Stm8References *refs, bool source) {
+	static const char *const regs[] = { NULL, "a", "xl", "yl", "xh", "yh", "cc", "x", "y", "sp" };
+	if (!operand) {
+		return;
+	}
+	const ut32 mode = operand & ~NODEREF;
+	const bool noderef = operand & NODEREF;
+	r_strbuf_append (sb, source? ", ": " ");
+	if (mode < R_ARRAY_SIZE (regs)) {
+		r_strbuf_append (sb, regs[mode]);
+		return;
+	}
+	switch (mode) {
+	case STM8_IMM_BYTE_2:
+		stm8_disasm_number (sb, refs, args[0], 2, false);
+		return;
+	case STM8_IMM_WORD_23:
+		stm8_disasm_number (sb, refs, r_read_be16 (args), 4, false);
+		return;
+	case SHORTOFF_2:
+	case SHORTOFF_4:
+		refs->jump = (next + (st8)args[mode == SHORTOFF_4? 2: 0]) & 0xffffff;
+		stm8_disasm_number (sb, refs, refs->jump, 8, !source && !(noderef && mode == SHORTOFF_2));
+		return;
+	case LONGMEM_BIT_123:
+		stm8_disasm_number (sb, refs, r_read_be16 (args), 4, !source);
+		r_strbuf_appendf (sb, ", %d", (opcode & 0xf) >> 1);
+		return;
+	}
+	const Stm8MemoryOperand *mem = &stm8_memory_operands[mode];
+	if (!mem->width) {
+		r_strbuf_appendf (sb, "[%s]", mem->index);
+		return;
+	}
+	const unsigned value = stm8_operand_value (args + mem->offset, mem->width);
+	const int digits = 2 * mem->width;
+	if (mem->index) {
+		if (mem->indirect) {
+			r_strbuf_appendf (sb, "[(0x%0*x) + %s]", digits, value, mem->index);
+		} else {
+			r_strbuf_appendf (sb, "[%s + 0x%0*x]", mem->index, digits, value);
+			if (refs->val == UT64_MAX) {
+				refs->val = value;
+			}
+		}
+	} else {
+		const bool direct = noderef && (mode == SHORTMEM_2 || mode == SHORTMEM_3 || mode == LONGMEM_23 || mode == SHORTPTR_2);
+		stm8_disasm_number (sb, refs, value, digits, !direct);
+		if ((!source && mode == LONGMEM_23) || (mode == EXTMEM_234 && (opcode == 0x82 || opcode == 0x8d || opcode == 0xac))) {
+			refs->jump = value;
+		}
+	}
+}
+
+static char *stm8_disasm(const instruction *ins, const ut8 *args, ut16 opcode, ut64 next, Stm8References *refs) {
+	RStrBuf sb = {0};
+	r_strbuf_set (&sb, ins->text);
+	stm8_disasm_operand (&sb, ins->des, args, opcode, next, refs, false);
+	stm8_disasm_operand (&sb, ins->src, args, opcode, next, refs, true);
+	return r_strbuf_drain_nofree (&sb);
 }

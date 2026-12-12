@@ -140,6 +140,10 @@ def check_http_sandbox_in_directory(directory, sandbox, background=False, local_
                 assert command(method, "?e after-nested-r2") == b"after-nested-r2\n"
             if not exec_allowed:
                 assert command(method, "o r2pipe://x; ?e alive") == b"alive\n"
+                for threaded in ("'radiff2 -T -C -c \"!echo HTTP_EXECUTED\" malloc://8 malloc://8",
+                                 "'r2 -NNq -t -e cmd.load=\"!echo HTTP_EXECUTED\" -c q -"):
+                    command(method, threaded)
+                    assert command(method, "?e after-threaded-tool") == b"after-threaded-tool\n"
             assert command(method, "echo $(echo nested)") == b"nested\n"
             assert command(method, "wx 90c3; p8 2") == b"90c3\n"
             assert (b"HTTP_EXECUTED" in command(method, "!echo HTTP_EXECUTED")) == (not scoped)

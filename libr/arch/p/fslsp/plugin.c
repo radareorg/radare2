@@ -141,31 +141,40 @@ static bool fslsp_ancmd(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 
 	case 0x84:
-		if (disasm)
-			buf_asm = r_strbuf_newf ("Jump offset 0x%x",
-				r_read_ble32 (op->bytes + 4, be));
-		op->type = R_ANAL_OP_TYPE_JMP;
-		op->size = 8;
-		op->jump = r_read_ble32 (op->bytes + 4, be);
+	case 0x85: {
+		const bool conditional = cmd == 0x85;
+		const int size = conditional? 12: 8;
+		if (op->size < size) {
+			return false;
+		}
+		const ut32 offset = r_read_ble32 (op->bytes + 4, be);
+		if (disasm) {
+			buf_asm = conditional
+				? r_strbuf_newf ("Jump Conditional offset 0x%x, condition %x",
+					offset, r_read_ble32 (op->bytes + 8, be))
+				: r_strbuf_newf ("Jump offset 0x%x", offset);
+		}
+		op->type = conditional? R_ANAL_OP_TYPE_CJMP: R_ANAL_OP_TYPE_JMP;
+		op->size = size;
+		if (offset >= (ut32)size && !(offset & 3) && offset < UT64_MAX - op->addr) {
+			op->jump = op->addr + offset;
+			if (conditional) {
+				op->fail = op->addr + size;
+			}
+		}
 		break;
-
-	case 0x85:
-		if (disasm)
-			buf_asm = r_strbuf_newf ("Jump Conditional offset 0x%x, condition %x",
-				r_read_ble32 (op->bytes + 4, be),
-				r_read_ble32 (op->bytes + 8, be));
-		op->type = R_ANAL_OP_TYPE_CJMP;
-		op->size = 12;
-		op->jump = r_read_ble32 (op->bytes + 4, be);
-		break;
+	}
 
 	case 0x8F:
-		if (disasm)
+		if (op->size < 8) {
+			return false;
+		}
+		if (disasm) {
 			buf_asm = r_strbuf_newf ("CRC and Stop crc 0x%x",
 				r_read_ble32 (op->bytes + 4, be));
+		}
 		op->type = R_ANAL_OP_TYPE_TRAP;
 		op->size = 8;
-		op->jump = r_read_ble32 (op->bytes + 4, be);
 		break;
 
 	case 0xFF:

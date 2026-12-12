@@ -423,3 +423,15 @@ EXPECT=<<EOF
 VOID sym.imp.Sleep (DWORD dwMilliseconds);
 EOF
 RUN
+
+NAME=dyncc keeps the first args of a long register range
+FILE=--
+CMDS=<<EOF
+tcc dyncc:v3+18:!T0
+tcc dyncc:p0+40:result
+EOF
+EXPECT=<<EOF
+void v3.dyncc:v3+18:!T0 (v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18);
+result dyncc:p0+40:result (p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15);
+EOF
+RUN

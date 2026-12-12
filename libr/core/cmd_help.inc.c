@@ -447,6 +447,7 @@ static RCoreHelpMessage help_msg_greater_sign = {
 	"[cmd] > $alias", "", "save the output of the command as an alias (see $?)",
 	"[cmd] H> [file]", "", "redirect html output of 'cmd' to 'file'",
 	"[cmd] 2> [file]", "", "redirect STDERR of 'cmd' to 'file'",
+	"[cmd] 2> $alias", "", "save STDERR of 'cmd' as an alias (see $?)",
 	"[cmd] 2> "R_SYS_DEVNULL, "", "omit the STDERR output of 'cmd'",
 	NULL
 };

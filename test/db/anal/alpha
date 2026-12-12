@@ -1,0 +1,38 @@
+NAME=alpha function flow through calls and forward and backward branches
+FILE=hex://040040d3010000e40180fa6bfdff1fc40100e0c30180fa6b0180fa6b
+ARGS=-a alpha
+CMDS=<<EOF
+af
+afb
+afb @ 0x14
+axf~[0,1]
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000004 00:0000 4 j 0x00000004
+0x00000004 0x00000008 00:0000 4 j 0x0000000c f 0x00000008
+0x00000008 0x0000000c 00:0000 4
+0x0000000c 0x00000010 00:0000 4 j 0x00000004 f 0x00000010
+0x00000010 0x00000014 00:0000 4 j 0x00000018
+0x00000018 0x0000001c 00:0000 4
+0x00000014 0x00000018 00:0000 4
+CALL 0x14
+EOF
+RUN
+
+NAME=alpha register transfers leave branch hints unresolved
+FILE=hex://03405b6b01c05b6b0200fb6b0180fa6b83000000
+ARGS=-a alpha
+CMDS=<<EOF
+af
+afb
+ao 5~type,jump,fail
+EOF
+EXPECT=<<EOF
+0x00000000 0x0000000c 00:0000 12
+type: rcall
+type: rcall
+type: rjmp
+type: ret
+type: swi
+EOF
+RUN

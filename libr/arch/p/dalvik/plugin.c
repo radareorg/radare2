@@ -615,7 +615,7 @@ static int dalvik_disassemble(RArchSession *as, RAnalOp *op, ut64 addr, const ut
 		case fmtoppAAAAAAAA:
 			vA = (st32)r_read_le32 (buf + 2);
 			//snprintf (str, sizeof (str), " %#08x", vA*2); // vA: word -> byte
-			snprintf (str, sizeof (str), " 0x%08"PFMT64x, addr + (vA*2)); // vA : word -> byte
+			snprintf (str, sizeof (str), " 0x%08"PFMT64x, addr + ((st64)vA * 2)); // vA : word -> byte
 			strasm = r_str_append (strasm, str);
 			break;
 		case fmtopvAvBpCCCC: // if-*
@@ -629,7 +629,7 @@ static int dalvik_disassemble(RArchSession *as, RAnalOp *op, ut64 addr, const ut
 		case fmtopvAApBBBBBBBB:
 			vA = buf[1];
 			vB = r_read_le32 (buf + 2);
-			snprintf (str, sizeof (str), " v%i, 0x%08"PFMT64x, vA, addr + (vB * 2) + 8);
+			snprintf (str, sizeof (str), " v%i, 0x%08"PFMT64x, vA, addr + ((st64)vB * 2) + 8);
 			strasm = r_str_append (strasm, str);
 			break;
 		case fmtoptinlineI:
@@ -1278,7 +1278,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_STORE;
 		op->direction = R_ANAL_OP_DIR_WRITE;
 		if (len > 5) {
-			st32 delta = (st32)r_read_le32 (data + 2) * 2;
+			st64 delta = (st64)(st32)r_read_le32 (data + 2) * 2;
 			op->ptr = addr + delta;
 		}
 		if (mask & R_ARCH_OP_MASK_ESIL) {

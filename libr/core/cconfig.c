@@ -1721,16 +1721,16 @@ static bool cb_cfgsanbox_grain(void *user, void *data) {
 		r_cons_cmd_help (core->cons, help_msg_grain);
 		return false;
 	}
-	int gt;
-	if (!r_sandbox_grain_parse (node->value, &gt)) {
+	ut32 grain;
+	if (!r_sandbox_grain_parse (node->value, &grain)) {
 		R_LOG_ERROR ("Invalid sandbox grain expression '%s'", node->value);
 		return false;
 	}
 	if (!strcmp (node->name, "http.sandbox.grain")) {
 		return true;
 	}
-	int old_grain = r_sandbox_grain (gt);
-	if (r_sandbox_enable (false) && (gt & old_grain) != gt) {
+	ut32 old_grain = r_sandbox_grain (grain);
+	if (r_sandbox_enable (false) && (grain & old_grain) != grain) {
 		r_sandbox_grain (old_grain);
 		R_LOG_ERROR ("Cannot increase sandbox permissions");
 		return false;
@@ -1802,6 +1802,8 @@ R_IPI void r_core_list_decompilers(RCore *core, PJ *pj, RConfigNode *node) {
 			list_decompiler (core, pj, node, "r2jadx");
 		} else if (!strcmp (name, "r2ghidra")) {
 			list_decompiler (core, pj, node, "pdg");
+		} else if (!strcmp (name, "r2zword")) {
+			list_decompiler (core, pj, node, "pdw");
 		} else if (!strcmp (name, "r2sleigh")) {
 			list_decompiler (core, pj, node, "pd:s");
 		}
@@ -1922,6 +1924,17 @@ static bool cb_scr_color_ophex(void *user, void *data) {
 	return true;
 }
 
+static bool cb_color_operands(void *user, void *data) {
+	RCore *core = (RCore *)user;
+	boolify_var_cb (user, data);
+	if (r_config_get_b (core->config, "scr.color.ops") && r_config_get_b (core->config, "scr.color.uniqimm")) {
+		core->print->flags |= R_PRINT_FLAGS_UNIQIMM;
+	} else {
+		core->print->flags &= ~R_PRINT_FLAGS_UNIQIMM;
+	}
+	return true;
+}
+
 static bool cb_color(void *user, void *data) {
 	RCore *core = (RCore *)user;
 	const int limit = core->cons->context->color_limit;
@@ -1951,10 +1964,10 @@ static bool cb_color(void *user, void *data) {
 		R_LOG_WARN ("Color mode %d requested but terminal only supports %d", requested_mode, limit);
 		// core->cons->context->color_mode = R_MIN (requested_mode, limit);
 	}
-	core->cons->context->color_mode = requested_mode;
-
-	// Regenerate palette strings for new color mode (escape sequences differ per mode)
-	r_cons_pal_reload (core->cons);
+	if (core->cons->context->color_mode != requested_mode) {
+		core->cons->context->color_mode = requested_mode;
+		r_cons_pal_reload (core->cons);
+	}
 	r_print_set_flags (core->print, core->print->flags);
 	r_log_set_colors (node->i_value);
 	return true;
@@ -3537,6 +3550,7 @@ static bool cb_searchin(void *user, void *data) {
 						"fs.unknown         search filesystem ranges with unknown allocation state (fs.cwd)\n"
 						"fs.unwritten       search stale bytes in preallocated but unwritten extents (fs.cwd)\n"
 						"fs.deleted         search recoverable data of deleted entries (fs.cwd)\n"
+						"fs.slack           search allocated file bytes past EOF (fs.cwd)\n"
 						"flag               find boundaries in ranges defined by flags larger than 1 byte\n"
 						"flag:[glob]        find boundaries in flags matching given glob and larger than 1 byte\n"
 						"block              search in the current block\n"
@@ -5095,7 +5109,8 @@ R_API int r_core_config_init(RCore *core) {
 	r_config_set_getter (cfg, "scr.color", (RConfigCallback)cb_color_getter);
 	SETCB ("scr.color.grep", "false", &cb_scr_color_grep, "enable colors when using ~grep");
 	SETB ("scr.color.pipe", "false", "enable colors when using pipes");
-	SETB ("scr.color.ops", "true", "colorize numbers and registers in opcodes");
+	SETCB ("scr.color.ops", "true", &cb_color_operands, "colorize numbers and registers in opcodes");
+	SETCB ("scr.color.uniqimm", "false", &cb_color_operands, "assign theme colors to distinct immediates within each disassembly (requires scr.color.ops)");
 	SETB ("scr.color.mnemonics", "true", "colorize instruction mnemonics by opcode type");
 	SETB ("scr.color.regs", "false", "colorize each register differently");
 	SETB ("scr.rainbow.regs", "false", "use static rainbow color palette for registers (requires scr.color.regs to be enabled, overrides theme colors)");
@@ -5141,7 +5156,7 @@ R_API int r_core_config_init(RCore *core) {
 	SETI ("search.from", -1, "search start address");
 	n = NODECB ("search.in", "io.maps", &cb_searchin);
 	SETDESC (n, "specify search boundaries");
-	SETOPTIONS (n, "fs.free", "fs.lost", "fs.allocated", "fs.bad", "fs.unknown", "fs.unwritten", "fs.deleted", "raw", "flag", "flag:", "block",
+	SETOPTIONS (n, "fs.free", "fs.lost", "fs.allocated", "fs.bad", "fs.unknown", "fs.unwritten", "fs.deleted", "fs.slack", "raw", "flag", "flag:", "block",
 		"bin.section", "bin.sections", "bin.sections.rwx", "bin.sections.r", "bin.sections.rw", "bin.sections.rx", "bin.sections.wx", "bin.sections.x",
 		"io.map", "io.maps", "io.maps.rwx", "io.maps.r", "io.maps.rw", "io.maps.rx", "io.maps.wx", "io.maps.x",
 		"dbg.stack", "dbg.heap", "dbg.map", "dbg.maps", "dbg.maps.rwx", "dbg.maps.r", "dbg.maps.rw", "dbg.maps.rx", "dbg.maps.wx", "dbg.maps.x",

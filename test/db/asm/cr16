@@ -2,7 +2,7 @@ d "andb $0xefce, r8" 1111ceef
 d "andb r7, r4" 8F50
 d "andw $0xefce, r8" 1131ceef
 d "andw r7, r4" 8F70
-d "bal (r1, r0), 0x0005dede" 0A76DEDE
+d "bal (r1, r0), 0x000adede" 0A76DEDE
 d "bal r0, 0xedde" 0E34DEED
 d "beq0b r8, 0xc" 1915
 d "beq0w r8, 0xc" 1935
@@ -15,7 +15,7 @@ d "bne1b sp, 0x3" E715
 d "bne1w sp, 0x3" E735
 d "br 0x0001eedd" DE15DDEE
 d "br 0xff4a" CA55
-d "br 0xfffa15cc" CA75CC15
+d "br 0x000a15cc" CA75CC15
 d "cmpb r0, r8" 014F
 d "cmpw r0, r8" 016F
 d "di " DE7D

@@ -13,8 +13,8 @@
 #include "input.inc.c"
 #include "mouse.inc.c"
 #include "tabs.inc.c"
-#include "modal.inc.c"
 #include "views.inc.c"
+#include "modal.inc.c"
 #include "config.inc.c"
 #include "session.inc.c"
 
@@ -49,9 +49,7 @@ static int panels_command(RCore *core, const char *input) {
 		return false;
 	}
 	if (*input == ' ') {
-		if (core->panels) {
-			r_core_panels_load (core, input + 1);
-		}
+		panels_load (core, input + 1);
 		r_config_set (core->config, "scr.layout", input + 1);
 		return true;
 	}
@@ -75,7 +73,7 @@ static int panels_command(RCore *core, const char *input) {
 	}
 	if (*input == '=') {
 		if (input[1]) {
-			r_core_panels_save (core, input + 1);
+			panels_save (core, input + 1);
 			r_config_set (core->config, "scr.layout", input + 1);
 		} else {
 			r_cons_cmd_help_match (core->cons, help_msg_v, "v=", 0, true);
@@ -98,7 +96,7 @@ static int panels_command(RCore *core, const char *input) {
 	if (*input) {
 		r_cons_cmd_help (core->cons, help_msg_v);
 	} else {
-		r_core_panels_root (core, core->panels_root);
+		panels_open (core);
 	}
 	return true;
 }
@@ -107,26 +105,20 @@ static RCmdResult panels_callback(RCmdContext *ctx) {
 	return (RCmdResult) { .status = panels_command (ctx->user, ctx->subcmd.a) };
 }
 
-static const RCorePanels panels_api = {
-	.root = panels_root,
-	.save = panels_save,
-	.load = panels_load,
-};
-
 static bool panels_plugin_init(RCorePluginSession *session) {
 	RCorePriv *priv = session->core->priv;
-	if (priv->panels) {
+	if (priv->panels_open) {
 		return false;
 	}
-	priv->panels = &panels_api;
+	priv->panels_open = panels_open;
 	return true;
 }
 
 static bool panels_plugin_fini(RCorePluginSession *session) {
 	RCore *core = session->core;
 	RCorePriv *priv = core->priv;
-	priv->panels = NULL;
-	r_panels_root_free (core->panels_root);
+	priv->panels_open = NULL;
+	panels_root_free (core->panels_root);
 	core->panels_root = NULL;
 	core->panels = NULL;
 	return true;

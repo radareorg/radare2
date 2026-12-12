@@ -34,6 +34,18 @@ static DWORD WINAPI stdin_writer_thread(LPVOID arg) {
 	return ok? 0: 1;
 }
 
+// drains stderr while the main thread reads stdout so a full stderr pipe cannot block the child
+typedef struct {
+	HANDLE handle;
+	char *data;
+} PipeReader;
+
+static DWORD WINAPI pipe_reader_thread(LPVOID arg) {
+	PipeReader *r = (PipeReader *)arg;
+	r->data = ReadFromPipe (r->handle, NULL);
+	return 0;
+}
+
 R_API bool r_sys_cmd_str_full_w32(const char *cmd, const char *input, int ilen, char **output, int *outlen, char **sterr) {
 	if (!r_sandbox_check (R_SANDBOX_GRAIN_EXEC)) {
 		return false;
@@ -140,11 +152,22 @@ R_API bool r_sys_cmd_str_full_w32(const char *cmd, const char *input, int ilen, 
 		in = NULL; // the writer thread owns and closes the handle
 	}
 
+	PipeReader errw = { fe, NULL };
+	HANDLE reader = NULL;
+	if (output && sterr) {
+		reader = CreateThread (NULL, 0, pipe_reader_thread, &errw, 0, NULL);
+		if (!reader) {
+			r_sys_perror ("CreateThread");
+		}
+	}
 	if (output) {
 		*output = ReadFromPipe (fo, outlen);
 	}
-
-	if (sterr) {
+	if (reader) {
+		WaitForSingleObject (reader, INFINITE);
+		CloseHandle (reader);
+		*sterr = errw.data;
+	} else if (sterr) {
 		*sterr = ReadFromPipe (fe, NULL);
 	}
 	if (writer) {
@@ -233,7 +256,8 @@ char *ReadFromPipe(HANDLE fh, int *outlen) {
 		if (!bSuccess || dwRead == 0) {
 			break;
 		}
-		if (strl+dwRead>strsz) {
+		// keep room for the trailing nul byte
+		if (strl + dwRead >= strsz) {
 			char *str_tmp = str;
 			strsz += 4096;
 			str = realloc (str, strsz);

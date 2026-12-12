@@ -288,7 +288,7 @@ static bool parse_asm_path(const char *path, RStrConstPool *strpool, const char 
 	if (second) {
 		*second = '\0';
 		second++;
-		char *third = strchr (second, '_');
+		char *third = (char *)r_str_rchr (second, NULL, '_');
 		if (third) {
 			*third = '\0';
 			third++;
@@ -395,25 +395,33 @@ R_API RVecR2RAsmTestPtr *r2r_load_asm_test_file(RStrConstPool *strpool, const ch
 			offset++;
 		}
 
-		size_t hexlen = strlen (hex);
-		if (!hexlen) {
-			R_LOG_ERROR (LINEFMT ": Expected hex chars", file, linenum);
-			goto fail;
-		}
-		ut8 *bytes = malloc (hexlen);
-		if (!bytes) {
-			break;
-		}
-		int bytesz = r_hex_str2bin (hex, bytes);
-		if (bytesz == 0) {
-			free (bytes);
-			R_LOG_ERROR (LINEFMT "Expected hex chars", file, linenum);
-			goto fail;
-		}
-		if (bytesz < 0) {
-			free (bytes);
-			R_LOG_ERROR (LINEFMT ": Odd number of hex chars: %s", file, linenum, hex);
-			goto fail;
+		ut8 *bytes = NULL;
+		int bytesz = 0;
+		if (!strcmp (hex, "-")) {
+			if (mode & R2R_ASM_TEST_MODE_DISASSEMBLE) {
+				R_LOG_ERROR (LINEFMT ": Assembly rejection tests require assemble-only mode", file, linenum);
+				goto fail;
+			}
+		} else {
+			size_t hexlen = strlen (hex);
+			if (!hexlen) {
+				R_LOG_ERROR (LINEFMT ": Expected hex chars", file, linenum);
+				goto fail;
+			}
+			bytes = malloc (hexlen);
+			if (!bytes) {
+				break;
+			}
+			bytesz = r_hex_str2bin (hex, bytes);
+			if (bytesz <= 0) {
+				free (bytes);
+				if (bytesz < 0) {
+					R_LOG_ERROR (LINEFMT ": Odd number of hex chars: %s", file, linenum, hex);
+				} else {
+					R_LOG_ERROR (LINEFMT ": Expected hex chars", file, linenum);
+				}
+				goto fail;
+			}
 		}
 
 		R2RAsmTest *test = R_NEW0 (R2RAsmTest);

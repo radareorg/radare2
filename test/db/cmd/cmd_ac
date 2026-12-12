@@ -627,3 +627,23 @@ EXPECT=<<EOF
 'acv Gadget 0x10 0 8
 EOF
 RUN
+
+NAME=acn and acmn keep the flag comments
+FILE=malloc://0x100
+CMDS=<<EOF
+ac Widget
+acv Widget 0x10 0 0x8
+acm Widget draw 0x20 0
+fC vtable.Widget.0 widget vtable
+fC method.Widget.draw draws it
+acn Widget Gadget
+acmn Gadget draw paint
+fs classes
+f*
+EOF
+EXPECT=<<EOF
+fs classes
+'f vtable.Gadget.0 8 0x00000010 base64:d2lkZ2V0IHZ0YWJsZQ==
+'f method.Gadget.paint 0 0x00000020 base64:ZHJhd3MgaXQ=
+EOF
+RUN

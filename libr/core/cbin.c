@@ -3568,6 +3568,13 @@ static void add_section(RCore *core, RBinSection *sec, ut64 addr, int fd) {
 		return;
 	}
 	r_name_filter (map_name, -1);
+	// unless a reload (ooi) finds the same map already there
+	RIOMap *cur = r_io_map_get_at (core->io, addr);
+	if (cur && cur->fd == fd && cur->delta == sec->paddr && r_io_map_begin (cur) == addr
+			&& r_io_map_size (cur) == size && cur->name && !strcmp (cur->name, map_name)) {
+		free (map_name);
+		return;
+	}
 	int perm = sec->perm;
 	// workaround to force exec bit in text section
 	if (sec->name && strstr (sec->name, "text")) {

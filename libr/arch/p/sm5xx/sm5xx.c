@@ -17,7 +17,7 @@ sm510_common_disassembler_sm510_common_disassembler() {
 	{
 		m_l2r6[i] = pc;
 		m_r2l6[pc] = i;
-		pc = increment_pc(pc, 6);
+		pc = sm5xx_increment_pc (pc, 6);
 	}
 
 	m_l2r6[0x3f] = 0x3f;
@@ -28,7 +28,7 @@ sm510_common_disassembler_sm510_common_disassembler() {
 	{
 		m_l2r7[i] = pc;
 		m_r2l7[pc] = i;
-		pc = increment_pc(pc, 7);
+		pc = sm5xx_increment_pc (pc, 7);
 	}
 
 	m_l2r7[0x7f] = 0x7f;
@@ -36,7 +36,7 @@ sm510_common_disassembler_sm510_common_disassembler() {
 }
 #endif
 
-static ut64 increment_pc(ut64 pc, ut8 pclen) {
+ut64 sm5xx_increment_pc(ut64 pc, ut8 pclen) {
 	ut32 feed = ((pc >> 1 ^ pc) & 1) ? 0 : (1 << (pclen - 1));
 	ut32 mask = (1 << pclen) - 1;
 	return feed | (pc >> 1 & (mask >> 1)) | (pc & ~(ut64)mask);
@@ -151,7 +151,7 @@ static ut64 common_disasm(const ut8 *lut_mnemonic, const ut8 *lut_extended, RStr
 	ut8 mask = op & ((1 << (bits & 7)) - 1);
 	ut16 param = mask;
 	if (bits >= 8) {
-		pc = increment_pc (pc, 6); // could be 7 for sm590 // page_address_bits());
+		pc = sm5xx_increment_pc (pc, 6); // could be 7 for sm590 // page_address_bits());
 	//	param = params.r8 (pc);
 		len++;
 	}

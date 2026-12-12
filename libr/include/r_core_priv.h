@@ -10,12 +10,6 @@ extern "C" {
 #endif
 
 typedef struct {
-	bool (*root)(RCore *core, RPanelsRoot *root);
-	void (*save)(RCore *core, const char *name);
-	bool (*load)(RCore *core, const char *name);
-} RCorePanels;
-
-typedef struct {
 	void (*cb)(const RAGraph *graph, void *user);
 	void *user;
 } RCoreGraphCapture;
@@ -51,13 +45,21 @@ typedef struct r_core_priv_t {
 	// disasm cache
 	ut64 goaddr;
 	char *section;
-	const RCorePanels *panels;
+	void (*panels_open)(RCore *core);
 	RCoreGraphCapture *graph_capture; // borrowed while capturing graph output
 	const ut64 *panel_cursor; // borrowed while rendering a panels frame
 } RCorePriv;
 
 // Function-scoped map of block addresses to owned RStrBuf values; release with ht_up_free.
 R_IPI HtUP *r_core_pdc_blocks(RCore *core, RAnalFunction *fcn);
+R_VEC_TYPE_WITH_FINI (RVecDisasmOp, RAnalOp, r_anal_op_fini);
+
+static inline int r_core_disasm_op_cmp(const RAnalOp *op, const void *value) {
+	const ut64 addr = *(const ut64 *)value;
+	return (op->addr > addr) - (op->addr < addr);
+}
+
+R_IPI R_OWNED char *r_core_anal_golang_apply(RCore *core);
 // Writes missing_addr only when a partial 6502 instruction fetch fails.
 R_IPI bool r_core_esil_decode_op(RCore *core, RAnalOp *op, ut64 addr, ut64 * R_NULLABLE missing_addr);
 R_IPI bool r_core_esil_step_op(RCore *core, RAnalOp * R_NULLABLE decoded);

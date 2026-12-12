@@ -84,6 +84,7 @@ typedef struct Opcode_t {
 	ut32 op[3];
 	size_t op_len;
 	ut8 opcode[3];
+	bool memory_base;
 	bool writeback;
 	int operands_count;
 	Operand operands[MAX_OPERANDS];
@@ -244,6 +245,19 @@ static inline ut32 encodeUimm6(ArmOp *op) {
 
 static inline ut32 encodeImm9(ut32 n) {
 	return (n & 0x1f0) << 4 | (n & 0xf) << 20;
+}
+
+// imm9 field of the MTE tag instructions: a byte offset in multiples of 16
+static bool mte_imm9(const Operand *operand, ut32 *out) {
+	if (operand->type != ARM_CONSTANT || !operand->immediate_valid) {
+		return false;
+	}
+	const st64 off = (st64)operand->immediate;
+	if (off % 16 || off < -4096 || off > 4080) {
+		return false;
+	}
+	*out = encodeImm9 ((ut32)(off / 16) & 0x1ff);
+	return true;
 }
 
 static ut32 mov(ArmOp *op) {
@@ -1693,6 +1707,7 @@ static bool parseOperands(char *str, ArmOp *op) {
 	int mem_opt = 0;
 	int msr_op_index = 0;
 	size_t index_bound = strcspn (t, "]");
+	const bool has_closing_bracket = t[index_bound] == ']';
 
 	while (token) {
 		char *next = strchr (token, ',');
@@ -1711,6 +1726,9 @@ static bool parseOperands(char *str, ArmOp *op) {
 		}
 		op->operands[operand].type = ARM_NOTYPE;
 		op->operands[operand].reg_type = ARM_UNDEFINED;
+		if (operand == 1) {
+			op->memory_base = *token == '[' && token - t < index_bound && has_closing_bracket;
+		}
 
 		// parse MSR (immediate) operand 1
 		if (strcmp (op->mnemonic, "msr") == 0 && operand == 1) {
@@ -1924,23 +1942,21 @@ static bool parseOperands(char *str, ArmOp *op) {
 			}
 			break;
 		case '#':
-			if (token[1] == '-') {
+		default:
+			if (*token == '#') {
+				token++;
+			}
+			if (*token == '-') {
 				op->operands[operand].sign = -1;
 			}
 			op->operands_count++;
 			op->operands[operand].type = ARM_CONSTANT;
-			parse_constant (&op->operands[operand], token + 1, op->addr);
-			op->operands[operand].preindex = token - t < index_bound;
-			// imm_count++;
-			break;
-		case '-':
-			op->operands[operand].sign = -1;
-			// falthru
-		default:
-			op->operands_count++;
-			op->operands[operand].type = ARM_CONSTANT;
+			const bool preindex = token - t < index_bound;
+			if (op->memory_base && preindex) {
+				token[strcspn (token, "]")] = '\0';
+			}
 			parse_constant (&op->operands[operand], token, op->addr);
-			op->operands[operand].preindex = token - t < index_bound;
+			op->operands[operand].preindex = preindex;
 			// imm_count++;
 			break;
 		}
@@ -1967,7 +1983,8 @@ static bool parseOpcode(const char *str, ArmOp *op) {
 	space[0] = '\0';
 	op->mnemonic = in;
 	space++;
-	op->writeback = strstr (space, "]!");
+	const char *closing_bracket = strchr (space, ']');
+	op->writeback = closing_bracket && *r_str_trim_head_ro (closing_bracket + 1) == '!';
 	return parseOperands (space, op);
 }
 
@@ -2111,49 +2128,64 @@ static ut32 subp(ArmOp *op) {
 	return data;
 }
 
-static ut32 stg(ArmOp *op) {
-	if (!is_valid_mte (op)) {
+static bool is_valid_mte_address(const ArmOp *op, bool rt_allows_sp) {
+	const int count = op->operands_count;
+	if (!op->memory_base || count < 2 || count > 3) {
+		return false;
+	}
+	const Operand *rt = &op->operands[0];
+	const Operand *rn = &op->operands[1];
+	// An unknown token can fill a slot without increasing the operand count.
+	return !op->operands[count].type
+		&& rt->type == ARM_GPR && (rt->reg_type & ARM_REG64)
+		&& rn->type == ARM_GPR && (rn->reg_type & ARM_REG64)
+		&& (rt->reg != 31 || !!(rt->reg_type & ARM_SP) == rt_allows_sp)
+		&& (rn->reg != 31 || (rn->reg_type & ARM_SP));
+}
+
+static ut32 stg_base(ArmOp *op, ut32 base) {
+	if (!is_valid_mte_address (op, true)) {
 		return UT32_MAX;
 	}
-
-	ut32 data = 0x0020d9;
-	data |= encode2regs (op);
-
-	// if there are three operands, then then normally this is imm9
-	if (op->operands_count == 3) {
-		data |= encodeImm9 (op->operands[2].immediate) << 12;
-		if (!op->operands[2].preindex && !op->writeback) {
-			data |= 0x040000;
-		} else if (op->operands[2].preindex && op->writeback) {
-			data |= 0x0c0000;
-		} else {
-			// not totally happy with this being an else branch, but it was the only way to make sure it was trigged in the case of the optinion third param for signed offset address mode
-			data |= 0x080000;
-		}
-	} else if (op->operands_count == 2) {
-		// signed offset is the only addressing mode that does not require a third imm parameter
-		if (!op->writeback) {
-			data |= 0x080000;
-		}
+	const ut32 data = base | encode2regs (op);
+	if (op->operands_count == 2) {
+		return op->writeback? UT32_MAX: data | 0x080000;
 	}
+	const Operand *offset = &op->operands[2];
+	ut32 imm9;
+	if (!mte_imm9 (offset, &imm9) || (op->writeback && !offset->preindex)) {
+		return UT32_MAX;
+	}
+	const ut32 mode = op->writeback? 0x0c0000: offset->preindex? 0x080000: 0x040000;
+	return data | mode | imm9;
+}
 
-	return data;
+static ut32 stg(ArmOp *op) {
+	return stg_base (op, 0x0020d9);
 }
 
 static ut32 stzg(ArmOp *op) {
-	ut32 data = UT32_MAX;
+	return stg_base (op, 0x0060d9);
+}
 
-	if (!is_valid_mte (op)) {
-		return data;
+static ut32 st2g(ArmOp *op) {
+	return stg_base (op, 0x00a0d9);
+}
+
+static ut32 stz2g(ArmOp *op) {
+	return stg_base (op, 0x00e0d9);
+}
+
+static ut32 stzgm(ArmOp *op) {
+	if (!is_valid_mte_address (op, false) || op->writeback) {
+		return UT32_MAX;
 	}
-
-	data = 0x0060d9;
-
-	// detect address encoding style
-	// check if it is either pre or post indexed
-	if (op->operands[2].preindex) {
+	const Operand *offset = &op->operands[2];
+	if (op->operands_count == 3 && (offset->type != ARM_CONSTANT || !offset->immediate_valid
+			|| !offset->preindex || offset->immediate)) {
+		return UT32_MAX;
 	}
-	return data;
+	return 0x0020d9 | encode2regs (op);
 }
 
 static ut32 stgm(ArmOp *op) {
@@ -2184,21 +2216,16 @@ static ut32 gmi(ArmOp *op) {
 }
 
 static ut32 ldg(ArmOp *op) {
-	ut32 data = UT32_MAX;
-
-	if (!is_valid_mte (op)) {
-		R_LOG_ERROR ("Not a valid ARMv8.5 instruction");
+	if (!is_valid_mte_address (op, false) || op->writeback) {
+		return UT32_MAX;
+	}
+	const ut32 data = 0x0060d9 | encode2regs (op);
+	if (op->operands_count == 2) {
 		return data;
 	}
-
-	data = 0x0060d9;
-	data |= encode2regs (op);
-
-	if (op->operands_count == 3) {
-		data |= encodeImm9 (op->operands[2].immediate) << 12;
-	}
-
-	return data;
+	const Operand *offset = &op->operands[2];
+	ut32 imm9;
+	return mte_imm9 (offset, &imm9) && offset->preindex? data | imm9: UT32_MAX;
 }
 
 static ut32 ldgm(ArmOp *op) {
@@ -2403,23 +2430,25 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = addg (&ops);
 	} else if (r_str_startswith (str, "subg")) {
 		*op = subg (&ops);
-		/*
-		 * do this check first otherwise i2 will follow the stg branch and not stgm as they start the same
-		 * you could also merge these into one function and just check for the presence of the 'm', but this is quicker for now :p
-		 */
-	} else if (r_str_startswith (str, "stgm")) {
+	} else if (r_str_startswith (str, "stgm ")) {
 		*op = stgm (&ops);
-	} else if (r_str_startswith (str, "stg")) {
+	} else if (r_str_startswith (str, "stzgm ")) {
+		*op = stzgm (&ops);
+	} else if (r_str_startswith (str, "stg ")) {
 		*op = stg (&ops);
-	} else if (r_str_startswith (str, "stzg")) {
+	} else if (r_str_startswith (str, "stzg ")) {
 		*op = stzg (&ops);
+	} else if (r_str_startswith (str, "st2g ")) {
+		*op = st2g (&ops);
+	} else if (r_str_startswith (str, "stz2g ")) {
+		*op = stz2g (&ops);
 	} else if (r_str_startswith (str, "gmi")) {
 		*op = gmi (&ops);
 	} else if (r_str_startswith (str, "subp")) {
 		*op = subp (&ops);
 	} else if (r_str_startswith (str, "ldgm")) {
 		*op = ldgm (&ops);
-	} else if (r_str_startswith (str, "ldg")) {
+	} else if (r_str_startswith (str, "ldg ")) {
 		*op = ldg (&ops);
 	} else if (!strcmp (str, "retab")) {
 		*op = 0xff0f5fd6;
