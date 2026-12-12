@@ -6389,7 +6389,6 @@ static int cmd_debug(void *data, const char *input) {
 	RCore *core = (RCore *)data;
 	RDebugTracepointItem *t;
 	bool do_follow = false;
-	const char *ptr;
 	ut64 addr;
 	RListIter *iter;
 	RList *list;

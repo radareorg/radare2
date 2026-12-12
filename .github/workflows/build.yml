@@ -397,8 +397,12 @@ jobs:
     runs-on: macos-15-intel
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-    - name: Install ldid2 with Homebrew
-      run: brew install ldid
+    - name: Install ldid with Homebrew
+      run: |
+        if brew list --versions openssl@1.1 >/dev/null 2>&1; then
+          brew unlink openssl@1.1
+        fi
+        brew install ldid
     - name: Extract r2 version
       shell: bash
       run: echo "branch=`./configure -qV`" >> $GITHUB_OUTPUT
