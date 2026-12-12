@@ -90,6 +90,7 @@ if get_option('enable_tests')
     'rbtree',
     'native_reg',
     'reg',
+    's390_asm',
     'search',
     'seek_history',
     'sign',
