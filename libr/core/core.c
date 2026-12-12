@@ -2209,10 +2209,6 @@ R_API const char *r_core_anal_optype_colorfor(RCore *core, ut64 addr, ut8 ch, bo
 	if (! (core->print->flags & R_PRINT_FLAGS_COLOR)) {
 		return NULL;
 	}
-	if (!verbose && (core->print->flags & R_PRINT_FLAGS_COLOROP)) {
-		// if function in place check optype for given offset
-		return colorforop (core, addr);
-	}
 	if (r_config_get_i (core->config, "scr.color") == 0) {
 		return NULL;
 	}
@@ -2221,9 +2217,12 @@ R_API const char *r_core_anal_optype_colorfor(RCore *core, ut64 addr, ut8 ch, bo
 		if (ficolor) {
 			free (const_color);
 			const_color = r_cons_pal_parse (core->cons, ficolor, NULL);
-			return const_color;
+			if (const_color) {
+				return const_color;
+			}
 		}
-		return NULL;
+		// if function in place check optype for given offset
+		return (core->print->flags & R_PRINT_FLAGS_COLOROP)? colorforop (core, addr): NULL;
 	}
 	ut64 type = r_core_anal_address (core, addr);
 	if (type & R_ANAL_ADDR_TYPE_EXEC) {

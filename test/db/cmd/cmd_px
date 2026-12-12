@@ -768,3 +768,248 @@ red
 
 EOF
 RUN
+
+NAME=hexdump words use the innermost flag color
+FILE=malloc://32
+CMDS=<<EOF
+. scripts/palette.r2
+e scr.color=3
+e hex.header=false
+f outer 8 @ 0
+fc outer=red
+f inner 2 @ 0
+fc inner=blue
+pxw 16
+pxh 16
+pxq 16
+EOF
+EXPECT=<<EOF
+red
+blue
+[38;2;19;161;14m0x00000000[0m  [34m0x00000000[0m [31m0x00000000[0m [38;2;197;15;31m0x00000000[0m [38;2;197;15;31m0x00000000[0m  [34m.[0m[34m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m
+[38;2;19;161;14m0x00000000[0m  [34m0x0000[0m [31m0x0000[0m [31m0x0000[0m [31m0x0000[0m [38;2;197;15;31m0x0000[0m [38;2;197;15;31m0x0000[0m [38;2;197;15;31m0x0000[0m [38;2;197;15;31m0x0000[0m  [34m.[0m[34m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m
+[38;2;19;161;14m0x00000000[0m  [34m0x0000000000000000[0m  [38;2;197;15;31m0x0000000000000000[0m   [34m.[0m[34m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m[38;2;19;161;14m.[0m
+EOF
+RUN
+
+NAME=pxW pxH and pxQ use the innermost flag color
+FILE=malloc://32
+CMDS=<<EOF
+. scripts/palette.r2
+e scr.color=3
+f outer 8 @ 0
+fc outer=red
+f inner 2 @ 0
+fc inner=blue
+pxW 16
+pxH 8
+pxQ 16
+EOF
+EXPECT=<<EOF
+red
+blue
+0x00000000 [34m0x00000000[0m outer
+0x00000004 [31m0x00000000[0m outer
+0x00000008 [38;2;197;15;31m0x00000000[0m outer
+0x0000000c [38;2;197;15;31m0x00000000[0m outer
+0x00000000 [34m0x0000[0m outer
+0x00000002 [31m0x0000[0m outer
+0x00000004 [31m0x0000[0m outer
+0x00000006 [31m0x0000[0m outer
+0x00000000 [34m0x0000000000000000[0m outer
+0x00000008 [38;2;197;15;31m0x0000000000000000[0m outer
+EOF
+RUN
+
+NAME=hexdump words follow flag boundaries inside a row
+FILE=malloc://32
+CMDS=<<EOF
+. scripts/palette.r2
+e scr.color=3
+e hex.header=false
+f outer 16 @ 0
+fc outer=red
+f inner 4 @ 4
+fc inner=blue
+pxw 16
+pxh 16
+pxq 16
+EOF
+EXPECT=<<EOF
+red
+blue
+[38;2;19;161;14m0x00000000[0m  [31m0x00000000[0m [34m0x00000000[0m [31m0x00000000[0m [31m0x00000000[0m  [31m.[0m[31m.[0m[31m.[0m[31m.[0m[34m.[0m[34m.[0m[34m.[0m[34m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m
+[38;2;19;161;14m0x00000000[0m  [31m0x0000[0m [31m0x0000[0m [34m0x0000[0m [34m0x0000[0m [31m0x0000[0m [31m0x0000[0m [31m0x0000[0m [31m0x0000[0m  [31m.[0m[31m.[0m[31m.[0m[31m.[0m[34m.[0m[34m.[0m[34m.[0m[34m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m
+[38;2;19;161;14m0x00000000[0m  [31m0x0000000000000000[0m  [31m0x0000000000000000[0m   [31m.[0m[31m.[0m[31m.[0m[31m.[0m[34m.[0m[34m.[0m[34m.[0m[34m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m
+EOF
+RUN
+
+NAME=hexdump words ignore zero sized and uncolored inner flags
+FILE=malloc://32
+CMDS=<<EOF
+. scripts/palette.r2
+e scr.color=3
+e hex.header=false
+f outer 8 @ 0
+fc outer=red
+f zero 0 @ 4
+fc zero=blue
+f plain 2 @ 4
+pxw 8
+px 8
+EOF
+EXPECT=<<EOF
+red
+blue
+[38;2;19;161;14m0x00000000[0m  [31m0x00000000[0m [31m0x00000000[0m                        [31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m
+[38;2;19;161;14m0x00000000[0m  [31m00[0m[31m00[0m [31m00[0m[31m00[0m [31m00[0m[31m00[0m [31m00[0m[31m00[0m                      [31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m
+EOF
+RUN
+
+NAME=hexdump words with scr.color levels
+FILE=malloc://32
+CMDS=<<EOF
+. scripts/palette.r2
+e hex.header=false
+f outer 8 @ 0
+fc outer=red
+f inner 2 @ 0
+fc inner=blue
+e scr.color=0
+pxw 8
+pxW 8
+e scr.color=1
+pxw 8
+pxW 8
+e scr.color=2
+pxw 8
+e scr.color=3
+pxw 8
+EOF
+EXPECT=<<EOF
+red
+blue
+0x00000000  0x00000000 0x00000000                        ........
+0x00000000 0x00000000 outer
+0x00000004 0x00000000 outer
+[32m0x00000000[0m  [34m0x00000000[0m [31m0x00000000[0m                        [34m.[0m[34m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m
+0x00000000 [34m0x00000000[0m outer
+0x00000004 [31m0x00000000[0m outer
+[38;5;34m0x00000000[0m  [34m0x00000000[0m [31m0x00000000[0m                        [34m.[0m[34m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m
+[38;2;19;161;14m0x00000000[0m  [34m0x00000000[0m [31m0x00000000[0m                        [34m.[0m[34m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m
+EOF
+RUN
+
+NAME=hexdump words prefer flag colors over scr.color.ophex
+FILE=malloc://32
+CMDS=<<EOF
+. scripts/palette.r2
+e scr.color=3
+e hex.header=false
+e scr.color.ophex=true
+f outer 8 @ 0
+fc outer=red
+f inner 2 @ 0
+fc inner=blue
+pxw 8
+px 8
+EOF
+EXPECT=<<EOF
+red
+blue
+[38;2;19;161;14m0x00000000[0m  [34m0x00000000[0m [31m0x00000000[0m                        [34m.[0m[34m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m
+[38;2;19;161;14m0x00000000[0m  [34m00[0m[34m00[0m [31m00[0m[31m00[0m [31m00[0m[31m00[0m [31m00[0m[31m00[0m                      [34m.[0m[34m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m
+EOF
+RUN
+
+NAME=hexdump words only use the flags of the current flagspace
+FILE=malloc://32
+CMDS=<<EOF
+. scripts/palette.r2
+e scr.color=3
+e hex.header=false
+fs a
+f fa 8 @ 0
+fc fa=red
+fs b
+f fb 2 @ 0
+fc fb=blue
+fs a
+pxw 8
+fs *
+pxw 8
+EOF
+EXPECT=<<EOF
+red
+blue
+[38;2;19;161;14m0x00000000[0m  [31m0x00000000[0m [31m0x00000000[0m                        [31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m
+[38;2;19;161;14m0x00000000[0m  [34m0x00000000[0m [31m0x00000000[0m                        [34m.[0m[34m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m
+EOF
+RUN
+
+NAME=hexdump words with unmapped addresses use flag colors
+FILE=malloc://8
+CMDS=<<EOF
+. scripts/palette.r2
+e scr.color=3
+e hex.header=false
+f far 8 @ 0x100
+fc far=red
+pxw 8 @ 0x100
+EOF
+EXPECT=<<EOF
+red
+[38;2;19;161;14m0x00000100[0m  [31m0xffffffff[0m [31m0xffffffff[0m                        [31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m
+EOF
+RUN
+
+NAME=hexdump words honour io.mask for flag colors
+FILE=malloc://0x20000
+CMDS=<<EOF
+. scripts/palette.r2
+e scr.color=3
+e hex.header=false
+e io.mask=0xffff
+f f1 8 @ 0x11000
+fc f1=red
+pxw 8 @ 0x11000
+px 8 @ 0x1000
+EOF
+EXPECT=<<EOF
+red
+[38;2;19;161;14m0x00011000[0m  [31m0x00000000[0m [31m0x00000000[0m                        [31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m
+[38;2;19;161;14m0x00001000[0m  [31m00[0m[31m00[0m [31m00[0m[31m00[0m [31m00[0m[31m00[0m [31m00[0m[31m00[0m                      [31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m
+EOF
+RUN
+
+NAME=pxr words use the innermost flag color
+FILE=malloc://32
+CMDS=<<EOF
+. scripts/palette.r2
+e scr.color=3
+e hex.header=false
+e asm.arch=x86
+e asm.bits=64
+wx 0100000000000000 @ 0
+wx 0200000000000000 @ 8
+f outer 16 @ 0
+fc outer=red
+f inner 8 @ 8
+fc inner=blue
+pxr 16
+e asm.bits=32
+pxr4 4
+pxr4 4 @ 8
+pxr2 4
+EOF
+EXPECT=<<EOF
+red
+blue
+[38;2;19;161;14m0x00000000[0m [31m0x0000000000000001[0m   [31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m[31m.[0m @ outer 1 [38;2;197;15;31mR[0m [38;2;197;15;31mW[0m [38;2;197;15;31mX[0m 'add byte [rax], al'
+[38;2;19;161;14m0x00000008[0m [34m0x0000000000000002[0m   [34m.[0m[34m.[0m[34m.[0m[34m.[0m[34m.[0m[34m.[0m[34m.[0m[34m.[0m @ inner 2 [38;2;197;15;31mR[0m [38;2;197;15;31mW[0m [38;2;197;15;31mX[0m 'add byte [rax], al'
+[38;2;19;161;14m0x00000000[0m [31m0x00000001[0m  [31m.[0m[31m.[0m[31m.[0m[31m.[0m @ outer 1 [38;2;197;15;31mR[0m [38;2;197;15;31mW[0m [38;2;197;15;31mX[0m 'add byte [eax], al'
+[38;2;19;161;14m0x00000008[0m [34m0x00000002[0m  [34m.[0m[34m.[0m[34m.[0m[34m.[0m @ inner 2 [38;2;197;15;31mR[0m [38;2;197;15;31mW[0m [38;2;197;15;31mX[0m 'add byte [eax], al'
+[38;2;19;161;14m0x00000000[0m [31m01[0m[31m00[0m  [31m.[0m[31m.[0m @ outer 1 [38;2;197;15;31mR[0m [38;2;197;15;31mW[0m [38;2;197;15;31mX[0m 'add byte [eax], al'
+[38;2;19;161;14m0x00000002[0m [31m00[0m[31m00[0m  [31m.[0m[31m.[0m
+EOF
+RUN
