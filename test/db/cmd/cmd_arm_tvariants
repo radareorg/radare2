@@ -1,0 +1,60 @@
+NAME=arm32 T-variant loads/stores reject pre-indexed addressing
+FILE=malloc://16
+ARGS=-a arm -b 32
+CMDS=<<EOF
+pa ldrbt r0, [r1, 4]
+pa ldrbt r0, [r1, 4]!
+pa ldrbt r0, [r1, r2]
+pa ldrt r0, [r1, 4]!
+pa strt r0, [r1, 4]
+pa strbt r0, [r1, 4]
+pa ldrbt r0, [r1], 4
+pa ldrbt r0, [r1], -4
+pa ldrbteq r0, [r1], 4
+pa ldrt r0, [r1], r2
+pa strt r0, [r1], 4
+pa strbt r3, [r7]
+pa ldrt r0, [r1]
+pa ldrb r0, [r1, 4]!
+pa strb r0, [r1], r2
+EOF
+EXPECT=<<EOF
+0400f1e4
+040071e4
+0400f104
+0200b1e6
+0400a1e4
+0030e7e4
+0000b1e4
+0400f1e5
+0200c1e6
+EOF
+RUN
+
+NAME=arm32 T-variants reject [rn]! and [rn, off], off
+FILE=malloc://16
+ARGS=-a arm -b 32
+CMDS=<<EOF
+pa ldrbt r0, [r1]!
+pa ldrt r0, [r1, 4], 8
+pa ldrbt r0, [r1], 4
+EOF
+EXPECT=<<EOF
+0400f1e4
+EOF
+RUN
+
+NAME=arm32 ldr post-index with a bad offset and ldrex non-[rn]
+FILE=malloc://16
+ARGS=-a arm -b 32
+CMDS=<<EOF
+pa ldr r0, [r1], nope
+pa ldrex r0, [r1, 4]
+pa ldr r0, [r1], 4
+pa ldrex r0, [r3]
+EOF
+EXPECT=<<EOF
+040091e4
+9f0f93e0
+EOF
+RUN

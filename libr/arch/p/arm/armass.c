@@ -1340,6 +1340,34 @@ static int arm_ldm_mode(const char *s, bool is_ldm) {
 	return -1;
 }
 
+/* "[rn], off": the base operand is a bare [rn] and the offset follows the bracket */
+static bool arm_mem_bare_base(const char *str) {
+	const char *lb = strchr (str, '[');
+	const char *rb = lb? strchr (lb, ']'): NULL;
+	if (!rb) {
+		return false;
+	}
+	const char *c = lb + 1;
+	for (; c < rb; c++) {
+		if (*c == ',') {
+			return false;
+		}
+	}
+	return true;
+}
+
+/* T variants: bare [rn] then either nothing or ", off". [rn]! and [rn, off] are pre-indexed */
+static bool arm_mem_postindexed(const char *str, bool has_off) {
+	if (!arm_mem_bare_base (str)) {
+		return false;
+	}
+	const char *rb = strchr (strchr (str, '['), ']') + 1;
+	while (*rb == ' ') {
+		rb++;
+	}
+	return has_off? *rb == ',': (*rb != '!');
+}
+
 // Extra load/store encoding: cond 000 P U I W L rn rt imm4h 1 S H 1 imm4l.
 static int arm_extra_ldst(ArmOpcode *ao) {
 	const struct {
@@ -6447,6 +6475,18 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 							ao->a[2] = "0";
 						}
 					}
+					if (!strcmp (ops[i].name, "strbt") || !strcmp (ops[i].name, "strt")
+						|| !strcmp (ops[i].name, "ldrbt") || !strcmp (ops[i].name, "ldrt")) {
+						/* T variants only exist with post-indexed addressing, so
+						 * reject [rn, off] instead of silently dropping the T */
+						if (!arm_mem_postindexed (str, ao->a[2] != NULL)) {
+							return 0;
+						}
+					}
+					if (!strcmp (ops[i].name, "ldrex") && !arm_mem_bare_base (str)) {
+						/* A32 ldrex only takes [rn] */
+						return 0;
+					}
 					getrange (ao->a[0]);
 					getrange (ao->a[1]);
 					getrange (ao->a[2]);
@@ -6504,9 +6544,13 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 							ao->o |= shift;
 						}
 					} else {
+						if (!offset) {
+							/* no offset operand: nothing more to encode (ldrex [rn]) */
+							break;
+						}
 						ut64 value = getnum (offset);
 						if (err) {
-							break;
+							return 0;
 						}
 						if (!rex && value > 0xfff) {
 							return 0;
