@@ -475,3 +475,6 @@ ad "udf 0" f000f0e7
 ad "udf 0xffff" ffffffe7
 a "udf -1" -
 a "udf 0x10000" -
+ad "ldrex r0, [r3]" 9f0f93e1
+a "ldrex r5, [r7, #0]" 9f5f97e1
+ad "ldrex r1, [sp]" 9f1f9de1

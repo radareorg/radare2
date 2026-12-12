@@ -6443,6 +6443,47 @@ static int arm_assemble(ArmOpcode *ao, ut64 off, const char *str) {
 			if (ao->a[0] || ops[i].type == TYPE_MLA || ops[i].type == TYPE_UXT) {
 				switch (ops[i].type) {
 				case TYPE_MEM:
+					if (!strcmp (ops[i].name, "ldrex")) {
+						// ldrex takes [Rn] or [Rn, #0] only, and both encode the same;
+						// the generic load path would turn the offset form into a plain ldr
+						const char *lb = strchr (str, '[');
+						const char *rb = lb? strchr (lb, ']'): NULL;
+						if (!lb || !rb || rb[1]) {
+							return 0;
+						}
+						char base[8] = {0};
+						if ((size_t)(rb - lb - 1) >= sizeof (base)) {
+							return 0;
+						}
+						memcpy (base, lb + 1, rb - lb - 1);
+						char *basecomma = strchr (base, ',');
+						if (basecomma) {
+							*basecomma = 0;
+						}
+						const int rt = getreg (ao->a[0]);
+						const int rn = getreg (base);
+						if (rt < 0 || rt > 15 || rn < 0 || rn > 15) {
+							return 0;
+						}
+						const char *comma = strchr (lb, ',');
+						if (comma && comma < rb) {
+							char off[16] = {0};
+							if ((size_t)(rb - comma - 1) >= sizeof (off)) {
+								return 0;
+							}
+							memcpy (off, comma + 1, rb - comma - 1);
+							const char *q = off;
+							while (*q == ' ' || *q == '#' || *q == '$') {
+								q++;
+							}
+							if (strcmp (q, "0")) {
+								return 0;
+							}
+						}
+						ao->o |= (ut32)rn << 8;
+						ao->o |= (ut32)rt << 20;
+						break;
+					}
 					if (r_str_startswith (ops[i].name, "strex")) {
 						rex = 1;
 					}

@@ -1594,15 +1594,19 @@ EOF
 RUN
 
 
-NAME=rasm2 arm32 rejects unsupported extend rotate and vldr writeback
+NAME=rasm2 arm32 rejects unsupported extend rotate, vldr writeback and ldrex offsets
 FILE=--
 CMDS=<<EOF
 !!rasm2 -a arm -b 32 'uxtb r2, r3, ror #3' 2>&1 | grep -c ERROR
 !!rasm2 -a arm -b 32 'uxtb r2, r3, lsl #8' 2>&1 | grep -c ERROR
 !!rasm2 -a arm -b 32 'vldr d1, [r2, #8]!' 2>&1 | grep -c ERROR
 !!rasm2 -a arm -b 32 'vldr d1, [r2], #8' 2>&1 | grep -c ERROR
+!!rasm2 -a arm -b 32 'ldrex r0, [r3, #4]' 2>&1 | grep -c ERROR
+!!rasm2 -a arm -b 32 'ldrex r0, [r3], #0' 2>&1 | grep -c ERROR
 EOF
 EXPECT=<<EOF
+1
+1
 1
 1
 1
