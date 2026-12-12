@@ -274,6 +274,10 @@ static bool getval(const char *p, ut64 signed_mask, ut64 *value) {
 		R_LOG_ERROR ("Missing argument");
 		return false;
 	}
+	// the "$" prefix on register names and numbers is optional
+	if (*p == '$' && p[1]) {
+		p++;
+	}
 	if (!isdigit ((ut8)*p) && *p != '-') {
 		int n;
 		for (n = 0; regs[n]; n++) {
