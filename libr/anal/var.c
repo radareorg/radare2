@@ -1987,6 +1987,12 @@ static int positional_reg_args(RAnalFunction *f) {
 	return n;
 }
 
+// a role register keeps the var it already has, even if it was renamed
+static RAnalVar *role_var(RAnalFunction *fcn, int delta, int size, const char *role) {
+	RAnalVar *var = r_anal_function_get_var (fcn, R_ANAL_VAR_KIND_REG, delta);
+	return var? var: r_anal_function_set_var (fcn, delta, R_ANAL_VAR_KIND_REG, 0, size, true, role);
+}
+
 R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int *reg_set, int *count) {
 	int i = 0, argc = 0;
 	R_RETURN_IF_FAIL (anal && op && fcn);
@@ -2225,8 +2231,7 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 		const bool spill = (roles & R_BIN_SWIFT_ROLE_SELF_UNKNOWN) && !in_dst && is_stack_traffic (anal, op);
 		bool is_arg = !spill && is_used_like_arg (op, op_dst_writeonly, in_src, in_dst);
 		if (is_arg && reg_set[i] != 2) {
-			int delta = cc_loc_delta (anal, selfreg);
-			RAnalVar *newvar = r_anal_function_set_var (fcn, delta, R_ANAL_VAR_KIND_REG, 0, size, true, "self");
+			RAnalVar *newvar = role_var (fcn, cc_loc_delta (anal, selfreg), size, "self");
 			if (newvar) {
 				r_anal_var_set_access (anal, newvar, newvar->regname, op->addr, R_PERM_R, 0);
 			}
@@ -2234,7 +2239,7 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 				const char *hintreg = reguse_regname_for_loc (anal, op, selfreg, opdreg);
 				reguse_append_hint (anal, op->addr, hintreg, "self");
 			}
-			r_meta_set_string (anal, R_META_TYPE_VARTYPE, op->addr, "self");
+			r_meta_set_string (anal, R_META_TYPE_VARTYPE, op->addr, newvar? newvar->name: "self");
 			*count += is_dyncc;
 		} else if (!spill && (in_src || STR_EQUAL (opdreg, selfreg))) {
 			reg_set[i] = 2;
@@ -2252,12 +2257,11 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 	if (err_kept) {
 		reg_set[i] = 2;
 	} else if (errorreg && (roles & R_BIN_SWIFT_ROLE_ERROR) && reg_set[i] == 0 && STR_EQUAL (opdreg, errorreg)) {
-		int delta = cc_loc_delta (anal, errorreg);
-		RAnalVar *newvar = r_anal_function_set_var (fcn, delta, R_ANAL_VAR_KIND_REG, 0, size, true, "error");
+		RAnalVar *newvar = role_var (fcn, cc_loc_delta (anal, errorreg), size, "error");
 		if (newvar) {
 			r_anal_var_set_access (anal, newvar, newvar->regname, op->addr, R_PERM_R, 0);
 		}
-		r_meta_set_string (anal, R_META_TYPE_VARTYPE, op->addr, "error");
+		r_meta_set_string (anal, R_META_TYPE_VARTYPE, op->addr, newvar? newvar->name: "error");
 		*count += is_dyncc;
 		reg_set[i] = 2;
 		if (!is_dyncc) {

@@ -85,3 +85,30 @@ EXPECT=<<EOF
 0x0000000c -> 0x00000100  DATA:r--
 EOF
 RUN
+
+NAME=afc drops self with its annotations and the recovery keeps a renamed self
+FILE=malloc://64
+ARGS=-a arm -b 64 -e anal.cc=swift
+CMDS=<<EOF
+wx e00314aac0035fd6
+af
+afc arm64
+afv
+Ct.@0
+ah*
+?e --
+afc swift
+afv
+afs void fcn.00000000(void)
+afvn me self
+afva
+afv
+Ct.@0
+EOF
+EXPECT=<<EOF
+--
+arg int64_t self @ x20
+arg int64_t me @ x20
+me
+EOF
+RUN
