@@ -7921,7 +7921,11 @@ void cmd_anal_reg(RCore *core, const char *str) {
 			}
 			ut8 *buf = r_reg_get_bytes (core->dbg->reg, type, &len);
 			if (buf) {
+				// the register bytes are not memory, so the flags at 0 do not color them
+				const RPrintColorSpans colorspans = core->print->colorspans;
+				core->print->colorspans = NULL;
 				r_print_hexdump (core->print, 0LL, buf, len, 32, 4, 1);
+				core->print->colorspans = colorspans;
 				free (buf);
 			}
 		}

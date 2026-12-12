@@ -1062,16 +1062,51 @@ R_API void r_print_printf(const RPrint *p, const char *fmt, ...) {
 	va_end (ap);
 }
 
-// flag and byte colors first, so a word is colored like the byte at its address
-static const char *print_word_color(RPrint *p, ut64 at, ut64 value) {
-	const char *color = p->colorfor (p->user, at, value, false);
+// NULL unless a flag color is in the range; release the spans with RVecPrintColorSpan_free
+R_API RVecPrintColorSpan *r_print_color_spans(RPrint *p, ut64 addr, size_t len) {
+	R_RETURN_VAL_IF_FAIL (p, NULL);
+	if (!p->colorspans || !len || !(p->flags & R_PRINT_FLAGS_COLOR)) {
+		return NULL;
+	}
+	const ut64 last = (len - 1 > UT64_MAX - addr)? UT64_MAX: addr + len - 1;
+	RVecPrintColorSpan *spans = p->colorspans (p->user, addr, last);
+	if (spans && RVecPrintColorSpan_empty (spans)) {
+		RVecPrintColorSpan_free (spans);
+		return NULL;
+	}
+	return spans;
+}
+
+R_API const char *r_print_color_spans_at(const RVecPrintColorSpan *spans, ut64 addr) {
+	if (!spans) {
+		return NULL;
+	}
+	size_t lo = 0;
+	size_t hi = RVecPrintColorSpan_length (spans);
+	while (lo < hi) {
+		const size_t mid = lo + (hi - lo) / 2;
+		const RPrintColorSpan *span = RVecPrintColorSpan_at (spans, mid);
+		if (addr < span->from) {
+			hi = mid;
+		} else if (addr > span->last) {
+			lo = mid + 1;
+		} else {
+			return span->color;
+		}
+	}
+	return NULL;
+}
+
+// the flag color at the word comes first, the rest is colored as it was before the flags
+static const char *print_word_color(RPrint *p, const RVecPrintColorSpan *flag_colors, ut64 addr, ut64 at, ut64 value) {
+	const char *color = r_print_color_spans_at (flag_colors, at);
 	if (color) {
 		return color;
 	}
 	if (!p->iob.addr_is_mapped (p->iob.io, at)) {
 		return p->consb.cons->context->pal.ai_unmap;
 	}
-	return p->colorfor (p->user, at, value, true);
+	return p->colorfor (p->user, addr, value, true);
 }
 
 // THREAD-SAFETY: r_print_hexdump reads p->flags, p->consb.cons->context->pal,
@@ -1198,6 +1233,7 @@ R_API void r_print_hexdump(RPrint *p, ut64 addr, const ut8 *buf, int len, int ba
 		}
 		break;
 	}
+	RVecPrintColorSpan *flag_colors = (c && (base == 32 || base == 64))? r_print_color_spans (p, addr, len): NULL;
 	ut64 gap_size;
 	if (r_mul_overflow_ut64 (gap_lines, inc, &gap_size)) {
 		gap_size = UT64_MAX;
@@ -1476,7 +1512,7 @@ R_API void r_print_hexdump(RPrint *p, ut64 addr, const ut8 *buf, int len, int ba
 					r_print_cursor (p, j, sz_n, 1);
 					// stub for colors
 					if (p && p->colorfor) {
-						a = print_word_color (p, addr + j, n);
+						a = print_word_color (p, flag_colors, addr, addr + j, n);
 						if (a && *a) {
 							b = Color_RESET;
 						} else {
@@ -1821,6 +1857,7 @@ R_API void r_print_hexdump(RPrint *p, ut64 addr, const ut8 *buf, int len, int ba
 			}
 		}
 	}
+	RVecPrintColorSpan_free (flag_colors);
 }
 
 static int print_strbuf_printf(RCons *cons, const char *fmt, ...) {

@@ -2826,13 +2826,13 @@ err_args:
 	r_core_block_size (core, o_blocksize);
 }
 
-// flag and byte colors first, so a word is colored like the byte at its address
-static const char *hexword_color(RPrint *p, ut64 at, ut64 value) {
-	if (!p->colorfor) {
-		return NULL;
+// the flag color at the word comes first, the rest is colored as it was before the flags
+static const char *hexword_color(RPrint *p, const RVecPrintColorSpan *flag_colors, ut64 at, ut64 value) {
+	const char *color = r_print_color_spans_at (flag_colors, at);
+	if (color) {
+		return color;
 	}
-	const char *color = p->colorfor (p->user, at, value, false);
-	return color? color: p->colorfor (p->user, at, value, true);
+	return p->colorfor? p->colorfor (p->user, at, value, true): NULL;
 }
 
 // > pxa
@@ -9282,13 +9282,14 @@ static int cmd_print(void *data, const char *input) {
 				len = len - (len % 4);
 				RStrBuf sb;
 				r_strbuf_init (&sb);
+				RVecPrintColorSpan *flag_colors = r_print_color_spans (core->print, core->addr, len);
 				for (i = 0; i < len; i += 4) {
 					const char *a, *b;
 					char *fn;
 					RPrint *p = core->print;
 					RFlagItem *f;
 					ut32 v = r_read_ble32 (core->block + i, be);
-					a = hexword_color (p, core->addr + i, v);
+					a = hexword_color (p, flag_colors, core->addr + i, v);
 					b = R_STR_ISNOTEMPTY (a)? Color_RESET: "";
 					a = r_str_get (a);
 					f = r_flag_get_at (core->flags, v, true);
@@ -9315,6 +9316,7 @@ static int cmd_print(void *data, const char *input) {
 				}
 				r_cons_print (core->cons, r_strbuf_get (&sb));
 				r_strbuf_fini (&sb);
+				RVecPrintColorSpan_free (flag_colors);
 			}
 			break;
 		case 'r': // "pxr"
@@ -9356,13 +9358,14 @@ static int cmd_print(void *data, const char *input) {
 			if (l != 0) {
 				const bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (core->rasm->config);
 				len = len - (len % 2);
+				RVecPrintColorSpan *flag_colors = r_print_color_spans (core->print, core->addr, len);
 				for (i = 0; i < len; i += 2) {
 					const char *a, *b;
 					char *fn;
 					RPrint *p = core->print;
 					RFlagItem *f;
 					ut64 v = (ut64)r_read_ble16 (core->block + i, be);
-					a = hexword_color (p, core->addr + i, v);
+					a = hexword_color (p, flag_colors, core->addr + i, v);
 					b = R_STR_ISNOTEMPTY (a)? Color_RESET: "";
 					a = r_str_get (a);
 					f = r_flag_get_at (core->flags, v, true);
@@ -9380,6 +9383,7 @@ static int cmd_print(void *data, const char *input) {
 					r_cons_printf (core->cons, "0x%08" PFMT64x " %s0x%04" PFMT64x "%s %s\n", (ut64)core->addr + i, a, v, b, r_str_get (fn));
 					free (fn);
 				}
+				RVecPrintColorSpan_free (flag_colors);
 			}
 			break;
 		case 'q': // "pxq"
@@ -9406,13 +9410,14 @@ static int cmd_print(void *data, const char *input) {
 				len = len - (len % 8);
 				RStrBuf sb;
 				r_strbuf_init (&sb);
+				RVecPrintColorSpan *flag_colors = r_print_color_spans (core->print, core->addr, len);
 				for (i = 0; i < len; i += 8) {
 					const char *a, *b;
 					char *fn;
 					RPrint *p = core->print;
 					RFlagItem *f;
 					ut64 v = r_read_ble64 (core->block + i, be);
-					a = hexword_color (p, core->addr + i, v);
+					a = hexword_color (p, flag_colors, core->addr + i, v);
 					b = R_STR_ISNOTEMPTY (a)? Color_RESET: "";
 					a = r_str_get (a);
 					f = r_flag_get_at (core->flags, v, true);
@@ -9437,6 +9442,7 @@ static int cmd_print(void *data, const char *input) {
 				}
 				r_cons_print (core->cons, r_strbuf_get (&sb));
 				r_strbuf_fini (&sb);
+				RVecPrintColorSpan_free (flag_colors);
 			}
 			break;
 		case 's': // "pxs"

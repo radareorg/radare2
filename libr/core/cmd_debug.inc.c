@@ -1069,6 +1069,9 @@ static void cmd_drb(RCore *core, const char *str) {
 			free (bytes);
 		}
 	} else {
+		// the register bytes are not memory, so the flags at 0 do not color them
+		const RPrintColorSpans colorspans = core->print->colorspans;
+		core->print->colorspans = NULL;
 		switch (str[1]) {
 		case '1':
 			r_print_hexdump (core->print, 0, buf, len, 8, 1, 1);
@@ -1090,6 +1093,7 @@ static void cmd_drb(RCore *core, const char *str) {
 			}
 			break;
 		}
+		core->print->colorspans = colorspans;
 	}
 	free (buf);
 }
