@@ -1592,3 +1592,35 @@ EXPECT=<<EOF
 0100a0e1
 EOF
 RUN
+
+
+NAME=rasm2 x86 rejects shld extended count and mismatched lar size
+FILE=--
+CMDS=<<EOF
+!!rasm2 -a x86 -b 64 'shld eax, ebx, r9b' 2>&1 | grep -c ERROR
+!!rasm2 -a x86 -b 64 'lar eax, dword [eax]' 2>&1 | grep -c ERROR
+!!rasm2 -a x86 -b 64 'lsl eax, dword [eax]' 2>&1 | grep -c ERROR
+EOF
+EXPECT=<<EOF
+1
+1
+1
+EOF
+RUN
+
+
+NAME=rasm2 x86 rejects a byte selector for lar and lsl
+FILE=--
+CMDS=<<EOF
+!!rasm2 -a x86.nz -b 64 'lar rax, byte [rax]' 2>&1 | grep -c ERROR
+!!rasm2 -a x86.nz -b 64 'lsl rax, byte [rax]' 2>&1 | grep -c ERROR
+!!rasm2 -a x86.nz -b 64 'lar rax, word [rax]'
+!!rasm2 -a x86.nz -b 64 'lsl rax, word [rax]'
+EOF
+EXPECT=<<EOF
+1
+1
+480f0200
+480f0300
+EOF
+RUN

@@ -1487,14 +1487,14 @@ ad "btr dword [r8 + r9*2 - 0x20], r10d" 470fb35448e0
 ad "btc qword [rip + 0x10], 0x3f" 480fba3d100000003f
 ad "andn eax, ebx, ecx" c4e260f2c1
 ad "bextr eax, ebx, ecx" c4e270f7c3
-a "blsi eax, ebx" c4e27af3db
-a "blsmsk eax, ebx" c4e27af3d3
-a "blsr eax, ebx" c4e27af3cb
-a "andn rax, rbx, rcx" c4e260f2c1
-a "bextr rax, rbx, rcx" c4e270f7c3
-a "blsi rax, rbx" c4e27af3db
-a "blsmsk rax, rbx" c4e27af3d3
-a "blsr rax, rbx" c4e27af3cb
+ad "blsi eax, ebx" c4e278f3db
+ad "blsmsk eax, ebx" c4e278f3d3
+ad "blsr eax, ebx" c4e278f3cb
+ad "andn rax, rbx, rcx" c4e2e0f2c1
+ad "bextr rax, rbx, rcx" c4e2f0f7c3
+ad "blsi rax, rbx" c4e2f8f3db
+ad "blsmsk rax, rbx" c4e2f8f3d3
+ad "blsr rax, rbx" c4e2f8f3cb
 ad "cdqe" 4898
 ad "cwde" 98
 ad "cqo" 4899
@@ -1547,6 +1547,40 @@ ad "fsubp st(2)" deea
 ad "fdivrp st(1)" def1
 ad "fdivp st(2)" defa
 ad "ffreep st(2)" dfc2
+a "shld rax, rbx, 4" 480fa4d804
+a "shrd rax, rbx, cl" 480fadd8
+a "shld r9, r10, 1" 4d0fa4d101
+a "movbe rax, [rbx]" 480f38f003
+a "movbe [r8], r9d" 450f38f108
+a "cmpxchg16b [rax]" 480fc708
+a "cmpxchg16b [r8]" 490fc708
+a "cmpxchg8b qword [rsp]" 0fc70c24
+a "lock cmpxchg16b [r8]" f0490fc708
+a "lock cmpxchg8b [rax]" f00fc708
+a "invlpg [eax]" 670f0138
+a "invlpg [r8]" 410f0138
+a "invlpg [rsp]" 0f013c24
+a "lar eax, word [eax]" 670f0200
+a "lsl eax, word [eax]" 670f0300
+a "lar eax, ebx" 0f02c3
+a "blsi rax, qword [r8]" c4c2f8f318
+a "blsi rax, qword [rsp]" c4e2f8f31c24
+a "blsi r9, r10" c4c2b0f3da
+a "blsmsk r9, qword [r8+r9*4+8]" c482b0f3548808
+a "blsr eax, dword [rbx+4]" c4e278f34b04
+a "andn r8, r9, r10" c442b0f2c2
+a "andn rax, rbx, qword [rcx]" c4e2e0f201
+a "bextr rax, qword [r8], rbx" c4c2e0f700
+a "bextr eax, dword [rsp+8], r9d" c4e230f7442408
+a "shlx rax, qword [r8], rcx" c4c2f1f700
+a "shrx r8, r9, r10" c442abf7c1
+a "adcx rax, rbx" 66480f38f6c3
+a "adox r9, [rax]" f34c0f38f608
+ad "lar rax, word [rax]" 480f0200
+ad "lsl rax, word [rax]" 480f0300
+ad "lfs rax, [rax]" 480fb400
+ad "lgs rax, [rax]" 480fb500
+ad "lss rax, [rax]" 480fb200
 ad "pslld xmm9, 4" 66410f72f104
 ad "pslld xmm0, xmm9" 66410ff2c1
 ad "pslld xmm9, xmm10" 66450ff2ca
