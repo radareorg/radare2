@@ -26,6 +26,7 @@ struct r_bin_pe_section_t {
 	ut64 paddr;
 	ut64 perm;
 	ut32 flags;
+	ut16 index; // 1-based number in the section table, which empty sections still count in (0 for none)
 };
 
 R_VEC_TYPE (RVecPESection, struct r_bin_pe_section_t);
@@ -64,6 +65,10 @@ struct r_bin_pe_export_t {
 	ut64 vaddr;
 	ut64 paddr;
 	ut64 ordinal;
+	bool is_coff; // comes from the COFF symbol table, not from the export directory
+	bool is_local; // COFF static storage class
+	bool is_func; // COFF function type
+	bool is_exec; // lives in an executable section
 };
 
 R_VEC_TYPE (RVecPEExport, struct r_bin_pe_export_t);

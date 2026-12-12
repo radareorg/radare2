@@ -860,6 +860,14 @@ static int bin_pe_init_hdr(RBinPEObj *pe) {
 	return true;
 }
 
+#define PE_COFF_SYM_CLASS_EXTERNAL 2
+#define PE_COFF_SYM_CLASS_STATIC 3
+#define PE_COFF_DTYPE_FUNCTION 2
+#define PE_COFF_IS_FUNCTION(t) ((((t) >> 4) & 3) == PE_COFF_DTYPE_FUNCTION)
+
+// COFF symbol table of a (non stripped) PE: record every symbol that lives in a section, with
+// its storage class and type, so that data symbols and static symbols are not lost and local
+// symbols are not reported as global exports
 static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 	if (!pe || !pe->nt_headers || !exports) {
 		return;
@@ -882,65 +890,76 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 		return;
 	}
 	const int bufsz = (int)bufsz64;
-	const int shsz = bufsz;
-	ut64 text_off = 0LL;
-	ut64 text_rva = 0LL;
-	int textn = 0;
-	int symctr = 0;
-
-	struct r_bin_pe_section_t *section;
-	size_t sec_idx = 0;
-	R_VEC_FOREACH (&pe->sections, section) {
-		// XXX search by section with +x permission since the section can be left blank
-		if (!strcmp ((char *)section->name, ".text")) {
-			text_rva = section->vaddr;
-			text_off = section->paddr;
-			textn = (int)sec_idx + 1;
-		}
-		sec_idx++;
+	if (r_buf_read_at (pe->b, sym_tbl_off, (ut8 *)buf, bufsz) < bufsz) {
+		free (buf);
+		return;
 	}
-	symctr = 0;
-	if (r_buf_read_at (pe->b, sym_tbl_off, (ut8 *)buf, bufsz) > 0) {
-		int i;
-		for (i = 0; i < shsz; i += COFF_SYMBOL_SIZE) {
-			if (i + COFF_SYMBOL_SIZE > bufsz) {
+	int symctr = 0;
+	ut64 i = 0;
+	while (i + COFF_SYMBOL_SIZE <= bufsz64) {
+		const char *sym = buf + i;
+		const ut32 value = r_read_le32 (sym + 8);
+		const ut16 secnum = r_read_le16 (sym + 12);
+		const ut16 symtype = r_read_le16 (sym + 14);
+		const ut8 sclass = (ut8)sym[16];
+		const ut8 naux = (ut8)sym[17];
+		// the auxiliary records that follow are not symbols, never parse them as such
+		i += (ut64)COFF_SYMBOL_SIZE * (1 + naux);
+		if (secnum < 1) {
+			continue; // undefined, absolute or debug symbol
+		}
+		if (sclass != PE_COFF_SYM_CLASS_EXTERNAL && sclass != PE_COFF_SYM_CLASS_STATIC) {
+			continue;
+		}
+		const bool is_func = PE_COFF_IS_FUNCTION (symtype);
+		// short names are inline, long ones live in the string table that follows the symbols
+		char name[128];
+		if (*sym) {
+			r_str_ncpy (name, sym, 9);
+		} else {
+			const ut32 idx = r_read_le32 (sym + 4);
+			const int nr = r_buf_read_at (pe->b, sym_tbl_off + bufsz64 + idx, (ut8 *)name, sizeof (name) - 1);
+			name[nr > 0? nr: 0] = 0;
+		}
+		if (sclass == PE_COFF_SYM_CLASS_STATIC && !is_func && (naux || *name == '.')) {
+			continue; // section definition record such as .text, .bss or .idata$5, not a symbol
+		}
+		if (!is_func && (!strncmp (name, "__imp_", 6) || !strncmp (name, "_imp__", 6))) {
+			continue; // import address table slot, already reported as an import
+		}
+		// secnum counts the section table entries, but pe->sections skips the empty ones: look the
+		// section up by its original number. A symbol in a skipped (empty) section has no address.
+		struct r_bin_pe_section_t *section = NULL;
+		struct r_bin_pe_section_t *cur;
+		R_VEC_FOREACH (&pe->sections, cur) {
+			if (cur->index == secnum) {
+				section = cur;
 				break;
 			}
-			ut32 value = r_read_le32 (buf + i + 8);
-			ut16 secnum = r_read_le16 (buf + i + 12);
-			ut16 symtype = r_read_le16 (buf + i + 14);
-			if (secnum == textn) {
-				if (symtype == 32) {
-					struct r_bin_pe_export_t *exp = RVecPEExport_emplace_back (exports);
-					if (!exp) {
-						break;
-					}
-					char shortname[9];
-					memcpy (shortname, buf + i, 8);
-					shortname[8] = 0;
-					if (*shortname) {
-						r_str_ncpy ((char *)exp->name, shortname, sizeof (exp->name));
-					} else {
-						char name[128];
-						ut32 idx = r_read_le32 (buf + i + 4);
-						int nr = r_buf_read_at (pe->b, sym_tbl_off + idx + shsz, (ut8 *)name, sizeof (name));
-						if (nr > 0) {
-							name[R_MIN (nr, (int)sizeof (name)) - 1] = 0;
-							r_str_ncpy ((char *)exp->name, name, sizeof (exp->name));
-						} else {
-							snprintf ((char *)exp->name, sizeof (exp->name), "unk_%d", symctr);
-						}
-					}
-					exp->libname[0] = '\0';
-					exp->vaddr = bin_pe_rva_to_va (pe, text_rva + value);
-					exp->paddr = text_off + value;
-					exp->ordinal = symctr;
-					exp->forwarder[0] = 0;
-					symctr++;
-				}
-			}
-		} // for
-	} // if read ok
+		}
+		if (!section) {
+			continue;
+		}
+		struct r_bin_pe_export_t *exp = RVecPEExport_emplace_back (exports);
+		if (!exp) {
+			break;
+		}
+		memset (exp, 0, sizeof (*exp));
+		if (*name) {
+			r_str_ncpy ((char *)exp->name, name, sizeof (exp->name));
+		} else {
+			snprintf ((char *)exp->name, sizeof (exp->name), "unk_%d", symctr);
+		}
+		exp->vaddr = bin_pe_rva_to_va (pe, section->vaddr + value);
+		// no file backing (no raw data, or the zero-filled tail past it, like .bss): UT64_MAX
+		exp->paddr = (value < section->size && section->paddr + value < (ut64)pe->size)? section->paddr + value: UT64_MAX;
+		exp->ordinal = symctr;
+		exp->is_coff = true;
+		exp->is_local = sclass == PE_COFF_SYM_CLASS_STATIC;
+		exp->is_func = is_func;
+		exp->is_exec = (section->perm & PE_IMAGE_SCN_MEM_EXECUTE) != 0; // perm holds the raw section characteristics
+		symctr++;
+	}
 	free (buf);
 }
 
@@ -3876,6 +3895,7 @@ RVecPEExport *PE_(r_bin_pe_get_exports)(RBinPEObj *pe) {
 			if (!exp) {
 				break;
 			}
+			memset (exp, 0, sizeof (*exp));
 			exp->vaddr = bin_pe_rva_to_va (pe, function_rva);
 			exp->paddr = PE_(va2pa) (pe, function_rva);
 			exp->ordinal = function_ordinal + pe->export_directory->Base;
@@ -4459,6 +4479,7 @@ void PE_(r_bin_pe_check_sections)(RBinPEObj *pe) {
 	if (!section) {
 		goto out_function;
 	}
+	section->index = 0;
 	r_str_ncpy ((char *)section->name, "blob", sizeof (section->name));
 	section->paddr = entry->paddr;
 	section->vaddr = entry->vaddr - base_addr;
@@ -4563,6 +4584,7 @@ static bool PE_(r_bin_pe_load_sections)(RBinPEObj *pe) {
 		}
 		section.flags = shdr[i].Characteristics;
 		section.perm = shdr[i].Characteristics;
+		section.index = (ut16)(i + 1);
 		RVecPESection_push_back (&pe->sections, &section);
 		j++;
 	}

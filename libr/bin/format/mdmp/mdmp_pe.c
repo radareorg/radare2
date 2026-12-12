@@ -187,11 +187,16 @@ void PE_(r_bin_mdmp_pe_load_symbols) (RBin *rbin, struct PE_(r_bin_mdmp_pe_bin) 
 			ptr->name = r_bin_name_new ((const char *)symbol->name);
 			ptr->libname = *symbol->libname ? strdup ((char *)symbol->libname) : NULL;
 			ptr->forwarder = r_str_constpool_get (&rbin->constpool, (char *)symbol->forwarder);
-			ptr->bind = R_BIN_BIND_GLOBAL_STR;
-			ptr->type = R_BIN_TYPE_FUNC_STR;
+			ptr->bind = symbol->is_local? R_BIN_BIND_LOCAL_STR: R_BIN_BIND_GLOBAL_STR;
+			if (!symbol->is_coff || symbol->is_func) {
+				ptr->type = R_BIN_TYPE_FUNC_STR;
+			} else {
+				ptr->type = symbol->is_exec? R_BIN_TYPE_UNKNOWN_STR: R_BIN_TYPE_OBJECT_STR;
+			}
 			ptr->attr.size = 0;
 			ptr->vaddr = offset + pe_bin->vaddr;
-			ptr->paddr = symbol->paddr + pe_bin->paddr;
+			// keep the "no file backing" sentinel instead of rebasing it
+			ptr->paddr = (symbol->is_coff && symbol->paddr == UT64_MAX)? UT64_MAX: symbol->paddr + pe_bin->paddr;
 			ptr->ordinal = symbol->ordinal;
 		}
 		RVecPEExport_free (symbols);
