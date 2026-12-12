@@ -114,6 +114,8 @@ typedef bool (*RFlagPopSpace)(RFlag *f);
 typedef bool (*RFlagPushSpace)(RFlag *f, const char *name);
 
 typedef bool (*RFlagItemCb)(RFlagItem *fi, void *user);
+// an address range [from, last] colored by the innermost flag; return false to stop
+typedef bool (*RFlagColorSpanCb)(ut64 from, ut64 last, const char *color, void *user);
 
 typedef struct r_flag_bind_t {
 	int init;
@@ -151,6 +153,7 @@ R_API RFlagItem *r_flag_get_in(RFlag *f, ut64 addr);
 R_API RFlagItem *r_flag_get_by_spaces(RFlag *f, bool prionospace, ut64 addr, ...);
 R_API RFlagItem *r_flag_get_at(RFlag *f, ut64 addr, bool closest);
 R_API const char * R_NULLABLE r_flag_color_at(RFlag *f, ut64 addr);
+R_API void r_flag_color_spans(RFlag *f, ut64 from, ut64 last, RFlagColorSpanCb cb, void *user);
 R_API RFlagItem *r_flag_closest_in_space(RFlag *f, const char *space, ut64 addr, ut64 radius);
 R_API RFlagItem *r_flag_closest_with_prefix(RFlag *f, const char *pfx, ut64 addr, ut64 radius);
 R_API RVecFlagItemPtr *r_flag_all_list(RFlag *f, bool by_space);
