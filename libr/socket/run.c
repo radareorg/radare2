@@ -462,6 +462,8 @@ static bool pipe_stdin(const char *command, const char *data, size_t length, boo
 static bool redirect_stdin_data(const char *data, size_t length, bool newline) {
 #if LIBC_HAVE_FORK
 	return pipe_stdin (NULL, data, length, newline);
+#elif R2_UEFI
+	return false;
 #else
 	if (r_sandbox_enable (false) || !r_sandbox_check (R_SANDBOX_GRAIN_DISK)) {
 		return false;
