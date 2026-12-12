@@ -166,10 +166,12 @@ a "beq t0, zero, 0x100000004" 00000011 0x100000000
 a "beq t0, zero, 0x100000100" 3f000011 0x100000000
 
 # Invalid operands.
-a "dsll t0, t1, 32" -
-a "ddiv t0, t1, t2" -
-a "j 0x200000000" - 0x100000000
-a "beq t0, zero, 0x4" - 0x100000000
-a "j 0x100000004" -
-a "j 0x0ffffffc" - 0x0ffffffc
-a "j 0x100" - 0x100000000
+!a "dsll t0, t1, 32"
+!a "ddiv t0, t1, t2"
+!a "daddiu t0, t1"
+!a "daddiu t0, t1, 4, 5"
+!a "j 0x200000000" 0x100000000
+!a "beq t0, zero, 0x4" 0x100000000
+!a "j 0x100000004"
+!a "j 0x0ffffffc" 0x0ffffffc
+!a "j 0x100" 0x100000000

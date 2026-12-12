@@ -64,7 +64,12 @@ ad "cfc1 t0, 31" 00f84844
 ad "movz t0, t1, t2" 0a402a01
 ad "movn t0, t1, t2" 0b402a01
 ad "sync" 0f000000
+ad "sync 4" 0f010000
 ad "teq t0, t1" 34000901
+ad "teq t0, t1, 1" 74000901
+ad "teq t0, t1, 0x3ff" f4ff0901
+ad "div zero, t0, t1" 1a000901
+ad "divu zero, t0, t1" 1b000901
 ad "tne t0, t1" 36000901
 ad "lui t9, 0x41" 4100193c
 adE "lui t9, 0x41" 3c190041
@@ -110,6 +115,8 @@ a "mfc0 t0, v0" 00100840
 a "mtc0 t0, t4" 00608840
 a "mfc0 t0, s0" 00800840
 a "lw t0, ( sp )" 0000a88f
+a "div t0, t1" 1a000901
+a "divu t0, t1" 1b000901
 a "addiu v0, v1, 33" 21006224
 aE "addiu v0, v1, 33" 24620021
 a "addiu v0 v1 33" 21006224
@@ -123,48 +130,66 @@ a "ori t0, t1, 65535" ffff2835
 a "jalr ra, a0" 09f88000
 
 # Invalid operands.
-a "mtc0 t0, s0, 8" -
-a "mfc0 t0, s0, -1" -
-a "mfc1 t0, f1, 1" -
-a "lw t0, 4()" -
-a "lw t0, (sp" -
-a "lw t0, (sp), 7" -
-a "lw t0, ((sp))" -
-a "addi t0, t1()" -
-a "add.s f0, f1, 32" -
-a "sll t0, t1, 32" -
-a "srl t0, t1, 32" -
-a "sra t0, t1, -1" -
-a "j 0x10000000" -
-a "jal 0x10000000" -
-a "j 0x6" -
-a "add t0, t1, 4294967297" -
-a "ori 4294967297, zero, 1" -
-a "lwc1 f4294967297, 4(fp)" -
-a "sll t0, t1, -0xffffffffffffffff" -
-a "sll t0, t1, -bogus" -
-a "j 0xjunk" -
-a "j 0abc" -
-a "j 0b2" -
-a "j 0t9" -
-a "j 0o4x" -
-a "j 0x0ffffffc" - 0x0ffffffc
-a "j 0x100000004" -
-a "sll t0, t1, 0x100000000" -
-a "ori 32, zero, 1" -
-a "j -0x100000000" -
-a "b -0x100000000" -
-a "addiu t0, t1, 32768" -
-a "addiu t0, t1, -32769" -
-a "addiu t0, t1, 0x100000001" -
-a "ori t0, t1, 65536" -
-a "lui t0, 65536" -
-a "lw t0, 70000(t1)" -
-a "lw a0, 0(sp), 7" -
-a "beq a0, a1, 16, x" -
-a "j 0x100 x" -
-a "syscall junk" -
-a "nop junk" -
+!a "mtc0 t0, s0, 8"
+!a "mfc0 t0, s0, -1"
+!a "mfc1 t0, f1, 1"
+!a "lw t0, 4()"
+!a "lw t0, (sp"
+!a "lw t0, (sp), 7"
+!a "lw t0, ((sp))"
+!a "addi t0, t1()"
+!a "add.s f0, f1, 32"
+!a "sll t0, t1, 32"
+!a "srl t0, t1, 32"
+!a "sra t0, t1, -1"
+!a "j 0x10000000"
+!a "jal 0x10000000"
+!a "j 0x6"
+!a "add t0, t1, 4294967297"
+!a "ori 4294967297, zero, 1"
+!a "lwc1 f4294967297, 4(fp)"
+!a "sll t0, t1, -0xffffffffffffffff"
+!a "sll t0, t1, -bogus"
+!a "j 0xjunk"
+!a "j 0abc"
+!a "j 0b2"
+!a "j 0t9"
+!a "j 0o4x"
+!a "j 0x0ffffffc" 0x0ffffffc
+!a "j 0x100000004"
+!a "sll t0, t1, 0x100000000"
+!a "ori 32, zero, 1"
+!a "j -0x100000000"
+!a "b -0x100000000"
+!a "addiu t0, t1, 32768"
+!a "addiu t0, t1, -32769"
+!a "addiu t0, t1, 0x100000001"
+!a "ori t0, t1, 65536"
+!a "lui t0, 65536"
+!a "lw t0, 70000(t1)"
+!a "lw a0, 0(sp), 7"
+!a "beq a0, a1, 16, x"
+!a "j 0x100 x"
+!a "syscall junk"
+!a "nop junk"
+!a "div t0, t1, t2"
+!a "divu zero, t0, t1, t2"
+!a "sync 32"
+!a "sync 4, 0"
+!a "teq t0, t1, 0x400"
+!a "teq t0, t1, -1"
+!a "teq t0, t1, 1, 2"
+!a "beq t0, zero, 0x102"
+!a "b 0x40000" 0x100
+!a "ld t0, 8(sp)"
+!a "sd t0, 8(sp)"
+!a "lwu t1, 4(t2)"
+!a "daddiu t0, t1, 4"
+!a "dadd t0, t1, t2"
+!a "dsll t0, t1, 4"
+!a "ddiv zero, t0, t1"
+!a "dmfc1 t0, f2"
+!d 0800a8df
 
 REQUIRE=cs5
 ad "teqi s0, 0xea63" 63ea0c06 0x1000
@@ -188,7 +213,3 @@ ad "mtc0 t0, 16, 7" 07808840
 ad "mfc0 t0, 16, 0" 00800840
 # Capstone 6 decodes this boundary jump as j 0.
 a "j 0x10000000" 00000008 0x0ffffffc
-
-REQUIRE=
-!a "beq t0, zero, 0x102"
-!a "b 0x40000" 0x100

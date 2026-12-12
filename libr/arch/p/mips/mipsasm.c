@@ -1,4 +1,4 @@
-/* radare - Copyright 2012-2022 - pancake */
+/* radare - LGPL - Copyright 2012-2026 - pancake, hakarrr, GeneralTony007 */
 
 #include <r_util.h>
 
@@ -17,6 +17,10 @@ typedef struct {
 	st8 n;
 	ut8 x;
 } MipsOpcode;
+
+enum { MIPS_OP_LDL = 26 };
+
+static const char operand_delimiters[] = " \t\r\n\v\f,";
 
 static const MipsOpcode ops[] = {
 	{ "nop", 'N', 0, 0, 0 },
@@ -99,8 +103,8 @@ static const MipsOpcode ops[] = {
 	{ "subu", 'R', 3, 35, 0 },
 	{ "mult", 'R', 2, 24, 0 },
 	{ "multu", 'R', 2, 25, 0 },
-	{ "div", 'R', 2, 26, 0 },
-	{ "divu", 'R', 2, 27, 0 },
+	{ "div", 'D', 2, 26, 0 },
+	{ "divu", 'D', 2, 27, 0 },
 	{ "mfhi", 'R', -1, 16, 0 },
 	{ "mflo", 'R', -1, 18, 0 },
 	{ "mthi", 'R', 1, 17, 0 },
@@ -111,50 +115,20 @@ static const MipsOpcode ops[] = {
 	{ "jalx", 'J', 1, 29, 0 },
 	{ "j", 'J', 1, 2, 0 },
 
-	{ "lwu", 'I', 3, 39, 0 },
-	{ "ld", 'I', 3, 55, 0 },
-	{ "sd", 'I', 3, 63, 0 },
-	{ "ldl", 'I', 3, 26, 0 },
-	{ "ldr", 'I', 3, 27, 0 },
-	{ "sdl", 'I', 3, 44, 0 },
-	{ "sdr", 'I', 3, 45, 0 },
-	{ "lld", 'I', 3, 52, 0 },
-	{ "scd", 'I', 3, 60, 0 },
-	{ "daddi", 'I', 3, 24, 0 },
-	{ "daddiu", 'I', 3, 25, 0 },
 	{ "movz", 'R', 3, 10, 0 },
 	{ "movn", 'R', 3, 11, 0 },
-	{ "sync", 'R', 0, 15, 0 },
-	{ "dadd", 'R', 3, 44, 0 },
-	{ "daddu", 'R', 3, 45, 0 },
-	{ "dsub", 'R', 3, 46, 0 },
-	{ "dsubu", 'R', 3, 47, 0 },
-	{ "dsll", 'R', -3, 56, 0 },
-	{ "dsrl", 'R', -3, 58, 0 },
-	{ "dsra", 'R', -3, 59, 0 },
-	{ "dsll32", 'R', -3, 60, 0 },
-	{ "dsrl32", 'R', -3, 62, 0 },
-	{ "dsra32", 'R', -3, 63, 0 },
-	{ "dsllv", 'R', -3, -20, 0 },
-	{ "dsrlv", 'R', -3, -22, 0 },
-	{ "dsrav", 'R', -3, -23, 0 },
-	{ "dmult", 'R', 2, 28, 0 },
-	{ "dmultu", 'R', 2, 29, 0 },
-	{ "ddiv", 'D', 2, 30, 0 },
-	{ "ddivu", 'D', 2, 31, 0 },
-	{ "tge", 'R', 2, 48, 0 },
-	{ "tgeu", 'R', 2, 49, 0 },
-	{ "tlt", 'R', 2, 50, 0 },
-	{ "tltu", 'R', 2, 51, 0 },
-	{ "teq", 'R', 2, 52, 0 },
-	{ "tne", 'R', 2, 54, 0 },
+	{ "sync", 'S', 0, 15, 0 },
+	{ "tge", 'T', 2, 48, 0 },
+	{ "tgeu", 'T', 2, 49, 0 },
+	{ "tlt", 'T', 2, 50, 0 },
+	{ "tltu", 'T', 2, 51, 0 },
+	{ "teq", 'T', 2, 52, 0 },
+	{ "tne", 'T', 2, 54, 0 },
 	{ "mfc0", 'M', 2, 16, 0 },
 	{ "mtc0", 'M', 2, 16, 4 },
 	{ "mfc1", 'M', 2, 17, 0 },
-	{ "dmfc1", 'M', 2, 17, 1 },
 	{ "cfc1", 'M', 2, 17, 2 },
 	{ "mtc1", 'M', 2, 17, 4 },
-	{ "dmtc1", 'M', 2, 17, 5 },
 	{ "ctc1", 'M', 2, 17, 6 },
 	{ "add.s", 'F', 3, 0, 16 },
 	{ "add.d", 'F', 3, 0, 17 },
@@ -183,6 +157,50 @@ static const MipsOpcode ops[] = {
 	{ NULL }
 };
 
+static const MipsOpcode mips64_ops[] = {
+	{ "lwu", 'I', 3, 39, 0 },
+	{ "ld", 'I', 3, 55, 0 },
+	{ "sd", 'I', 3, 63, 0 },
+	{ "ldl", 'I', 3, MIPS_OP_LDL, 0 },
+	{ "ldr", 'I', 3, 27, 0 },
+	{ "sdl", 'I', 3, 44, 0 },
+	{ "sdr", 'I', 3, 45, 0 },
+	{ "lld", 'I', 3, 52, 0 },
+	{ "scd", 'I', 3, 60, 0 },
+	{ "daddi", 'I', 3, 24, 0 },
+	{ "daddiu", 'I', 3, 25, 0 },
+	{ "dadd", 'R', 3, 44, 0 },
+	{ "daddu", 'R', 3, 45, 0 },
+	{ "dsub", 'R', 3, 46, 0 },
+	{ "dsubu", 'R', 3, 47, 0 },
+	{ "dsll", 'R', -3, 56, 0 },
+	{ "dsrl", 'R', -3, 58, 0 },
+	{ "dsra", 'R', -3, 59, 0 },
+	{ "dsll32", 'R', -3, 60, 0 },
+	{ "dsrl32", 'R', -3, 62, 0 },
+	{ "dsra32", 'R', -3, 63, 0 },
+	{ "dsllv", 'R', -3, -20, 0 },
+	{ "dsrlv", 'R', -3, -22, 0 },
+	{ "dsrav", 'R', -3, -23, 0 },
+	{ "dmult", 'R', 2, 28, 0 },
+	{ "dmultu", 'R', 2, 29, 0 },
+	{ "ddiv", 'D', 2, 30, 0 },
+	{ "ddivu", 'D', 2, 31, 0 },
+	{ "dmfc1", 'M', 2, 17, 1 },
+	{ "dmtc1", 'M', 2, 17, 5 },
+	{ NULL }
+};
+
+static const MipsOpcode *find_opcode(const MipsOpcode *op, const char *mnemonic) {
+	while (op->name) {
+		if (*op->name == *mnemonic && !strcmp (op->name + 1, mnemonic + 1)) {
+			return op;
+		}
+		op++;
+	}
+	return NULL;
+}
+
 static int mips_r(ut8 *b, int op, int rs, int rt, int rd, int sa, int fun) {
 	if ((ut32)rs > 31 || (ut32)rt > 31 || (ut32)rd > 31 || (ut32)sa > 31) {
 		return -1;
@@ -205,7 +223,6 @@ static int mips_i(ut8 *b, int op, int rs, int rt, ut64 imm64, int is_branch, ut6
 		const st64 delta = (st64)((imm64 - (pc + 4)) & mask);
 		const st64 sdelta = bits == 64? delta: (st64)(st32)delta;
 		if (sdelta % 4 || sdelta < -0x20000 || sdelta > 0x1fffc) {
-			// misaligned or out of range
 			return -1;
 		}
 		imm = (ut16)(sdelta / 4);
@@ -295,6 +312,157 @@ static int getreg(const char *p) {
 	return getval (p, 0, &value) && value < 32? (int)value: -1;
 }
 
+static int get_field(const char *operand, ut32 max) {
+	ut64 value;
+	return getnum (operand, &value) && value <= max? (int)value: -1;
+}
+
+static int parse_operands(const MipsOpcode *op, char *text, const char **operands) {
+	char *base = op->type == 'I' && op->n >= MIPS_OP_LDL? strchr (text, '('): NULL;
+	if (base) {
+		*base++ = 0;
+		char *close = strchr (base, ')');
+		if (!close || *r_str_trim_head_ro (close + 1)) {
+			return -1;
+		}
+		*close = 0;
+	}
+	char *save = text;
+	int count = 0;
+	while (count < 3 && (operands[count] = r_str_tok_r (NULL, operand_delimiters, &save))) {
+		count++;
+	}
+	if (count == 3 && r_str_tok_r (NULL, operand_delimiters, &save)) {
+		return -1;
+	}
+	if (base) {
+		const char *whitespace = " \t\r\n\v\f";
+		const char *reg = r_str_tok_r (base, whitespace, &save);
+		if (!reg || r_str_tok_r (NULL, whitespace, &save) || count < 1 || count > 2) {
+			return -1;
+		}
+		operands[2] = count == 2? operands[1]: "0";
+		operands[1] = reg;
+		return 3;
+	}
+	return count;
+}
+
+static int encode_register(ut8 *out, const MipsOpcode *op, const char **operands) {
+	int rs = 0, rt = 0, rd = 0, sa = 0;
+	switch (op->args) {
+	case 3:
+		rs = getreg (operands[1]);
+		rt = getreg (operands[2]);
+		rd = getreg (operands[0]);
+		break;
+	case -3:
+		if (op->n < 0) {
+			rs = getreg (operands[2]);
+		} else {
+			sa = getreg (operands[2]);
+		}
+		rt = getreg (operands[1]);
+		rd = getreg (operands[0]);
+		break;
+	case 2:
+		rs = getreg (operands[0]);
+		rt = getreg (operands[1]);
+		break;
+	case 1:
+		rs = getreg (operands[0]);
+		break;
+	case -2:
+		rs = getreg (operands[1]);
+		rd = getreg (operands[0]);
+		break;
+	case -1:
+		rd = getreg (operands[0]);
+		break;
+	}
+	return mips_r (out, 0, rs, rt, rd, sa, abs (op->n));
+}
+
+static int encode_immediate(ut8 *out, const MipsOpcode *op, const char **operands, int count, ut64 pc, int bits) {
+	const bool is_branch = op->type == 'B';
+	const int opcode = abs (op->n);
+	int rs = 0, rt = op->x;
+	switch (op->args) {
+	case 3:
+		rs = getreg (operands[is_branch? 0: 1]);
+		rt = getreg (operands[is_branch? 1: 0]);
+		break;
+	case -2:
+	case 2:
+		if (is_branch || op->args < 0) {
+			rs = getreg (operands[0]);
+		} else {
+			rt = getreg (operands[0]);
+		}
+		break;
+	}
+	const char *arg = operands[count - 1];
+	ut64 imm;
+	if (!getval (arg, is_branch && bits != 64? UT32_MAX: UT64_MAX, &imm)) {
+		return -1;
+	}
+	// Logical immediates and the disassembler's trap operands can use all 16 bits.
+	const ut64 max = opcode == 1 || (opcode >= 12 && opcode <= 15)? UT16_MAX: ST16_MAX;
+	if (is_branch || imm <= max || (*arg == '-' && imm >= (ut64)ST16_MIN)) {
+		return mips_i (out, opcode, rs, rt, imm, is_branch, pc, bits);
+	}
+	return -1;
+}
+
+static int encode_instruction(ut8 *out, const MipsOpcode *op, const char **operands, int count, ut64 pc, int bits) {
+	switch (op->type) {
+	case 'D':
+		if (count == 3 && getreg (operands[0]) != 0) {
+			return -1;
+		}
+		return mips_r (out, 0, getreg (operands[count - 2]), getreg (operands[count - 1]), 0, 0, op->n);
+	case 'R':
+		return encode_register (out, op, operands);
+	case 'S': {
+		const int stype = count? get_field (operands[0], 31): 0;
+		return mips_r (out, 0, 0, 0, 0, stype, op->n);
+	}
+	case 'T': {
+		const int code = count == 3? get_field (operands[2], 0x3ff): 0;
+		if (code < 0) {
+			return -1;
+		}
+		return mips_r (out, 0, getreg (operands[0]), getreg (operands[1]), code >> 5, code & 31, op->n);
+	}
+	case 'M': {
+		const int select = count == 3? get_field (operands[2], 7): 0;
+		if (select < 0) {
+			return -1;
+		}
+		return mips_r (out, op->n, op->x, getreg (operands[0]), getreg (operands[1]), 0, select);
+	}
+	case 'F': {
+		const int ft = count == 3? getreg (operands[2]): 0;
+		return mips_r (out, 17, op->x, ft, getreg (operands[1]), getreg (operands[0]), op->n);
+	}
+	case 'I':
+	case 'B':
+		return encode_immediate (out, op, operands, count, pc, bits);
+	case 'J': {
+		ut64 target;
+		if (!getval (operands[0], bits == 64? UT64_MAX: UT32_MAX, &target)) {
+			return -1;
+		}
+		return mips_j (out, op->n, target, pc, bits);
+	}
+	case 'N':
+		memset (out, 0, 4);
+		return 4;
+	default:
+		return -1;
+	}
+}
+
 R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, int bits) {
 	char local[128];
 	const size_t len = strlen (str) + 1;
@@ -304,154 +472,32 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, int bits) {
 	}
 	memcpy (text, str, len);
 	*out = 0;
-	const char *delimiters = " \t\r\n\v\f,";
 	int size = -1;
 	char *save;
-	const char *mnemonic = r_str_tok_r (text, delimiters, &save);
+	const char *mnemonic = r_str_tok_r (text, operand_delimiters, &save);
 	if (!mnemonic) {
 		goto beach;
 	}
-	const MipsOpcode *op = ops;
-	while (op->name && (*op->name != *mnemonic || strcmp (op->name + 1, mnemonic + 1))) {
-		op++;
+	const MipsOpcode *op = find_opcode (ops, mnemonic);
+	if (!op && bits == 64) {
+		op = find_opcode (mips64_ops, mnemonic);
 	}
-	if (!op->name) {
+	if (!op) {
 		goto beach;
-	}
-	// Load, store, cache and prefetch opcodes start at LDL (26).
-	char *base = op->type == 'I' && op->n >= 26? strchr (save, '('): NULL;
-	if (base) {
-		*base = 0;
-		base++;
-		char *close = strchr (base, ')');
-		if (!close || *r_str_trim_head_ro (close + 1)) {
-			goto beach;
-		}
-		*close = 0;
 	}
 	const char *operands[3];
-	int count = 0;
-	while (count < 3 && (operands[count] = r_str_tok_r (NULL, delimiters, &save))) {
-		count++;
-	}
-	if (count == 3 && r_str_tok_r (NULL, delimiters, &save)) {
-		goto beach;
-	}
-	if (base) {
-		const char *whitespace = " \t\r\n\v\f";
-		const char *reg = r_str_tok_r (base, whitespace, &save);
-		if (!reg || r_str_tok_r (NULL, whitespace, &save) || count < 1 || count > 2) {
-			goto beach;
-		}
-		operands[2] = count == 2? operands[1]: "0";
-		operands[1] = reg;
-		count = 3;
-	}
+	const int count = parse_operands (op, save, operands);
 	const bool implicit_ra = op->type == 'R' && op->n == 9 && !strchr (str, ',');
-	const bool optional_third = op->type == 'D' || (op->type == 'M' && op->n == 16);
-	if (count != abs (op->args) - implicit_ra && !(count == 3 && optional_third)) {
+	const bool optional = op->type == 'D' || op->type == 'S' || op->type == 'T' || (op->type == 'M' && op->n == 16);
+	const int required = abs (op->args) - implicit_ra;
+	if (count < required || count > required + optional) {
 		goto beach;
 	}
 	if (implicit_ra) {
 		operands[1] = operands[0];
 		operands[0] = "ra";
 	}
-	switch (op->type) {
-	case 'D':
-	case 'R': {
-		int rs = 0, rt = 0, rd = 0, sa = 0;
-		switch (op->args) {
-		case 3:
-			rs = getreg (operands[1]);
-			rt = getreg (operands[2]);
-			rd = getreg (operands[0]);
-			break;
-		case -3:
-			if (op->n < 0) {
-				rs = getreg (operands[2]);
-			} else {
-				sa = getreg (operands[2]);
-			}
-			rt = getreg (operands[1]);
-			rd = getreg (operands[0]);
-			break;
-		case 2:
-			// Capstone prints ddiv and ddivu with a leading zero.
-			if (count == 3 && getreg (operands[0]) != 0) {
-				goto beach;
-			}
-			rs = getreg (operands[count - 2]);
-			rt = getreg (operands[count - 1]);
-			break;
-		case 1:
-			rs = getreg (operands[0]);
-			break;
-		case -2:
-			rs = getreg (operands[1]);
-			rd = getreg (operands[0]);
-			break;
-		case -1:
-			rd = getreg (operands[0]);
-			break;
-		}
-		size = mips_r (out, 0, rs, rt, rd, sa, abs (op->n));
-		break;
-	}
-	case 'M': {
-		ut64 select = 0;
-		if (count == 2 || (getnum (operands[2], &select) && select <= 7)) {
-			size = mips_r (out, op->n, op->x, getreg (operands[0]), getreg (operands[1]), 0, (int)select);
-		}
-		break;
-	}
-	case 'F': {
-		int ft = count == 3? getreg (operands[2]): 0;
-		size = mips_r (out, 17, op->x, ft, getreg (operands[1]), getreg (operands[0]), op->n);
-		break;
-	}
-	case 'I':
-	case 'B': {
-		const bool is_branch = op->type == 'B';
-		const int opcode = abs (op->n);
-		int rs = 0, rt = op->x;
-		switch (op->args) {
-		case 3:
-			rs = getreg (operands[is_branch? 0: 1]);
-			rt = getreg (operands[is_branch? 1: 0]);
-			break;
-		case -2:
-		case 2:
-			if (is_branch || op->args < 0) {
-				rs = getreg (operands[0]);
-			} else {
-				rt = getreg (operands[0]);
-			}
-			break;
-		}
-		const char *arg = operands[count - 1];
-		ut64 imm;
-		if (!getval (arg, is_branch && bits != 64? UT32_MAX: UT64_MAX, &imm)) {
-			break;
-		}
-		// Logical immediates and the disassembler's trap operands can use all 16 bits.
-		const ut64 max = opcode == 1 || (opcode >= 12 && opcode <= 15)? UT16_MAX: ST16_MAX;
-		if (is_branch || imm <= max || (*arg == '-' && imm >= (ut64)ST16_MIN)) {
-			size = mips_i (out, opcode, rs, rt, imm, is_branch, pc, bits);
-		}
-		break;
-	}
-	case 'J': {
-		ut64 target;
-		if (getval (operands[0], bits == 64? UT64_MAX: UT32_MAX, &target)) {
-			size = mips_j (out, op->n, target, pc, bits);
-		}
-		break;
-	}
-	case 'N':
-		memset (out, 0, 4);
-		size = 4;
-		break;
-	}
+	size = encode_instruction (out, op, operands, count, pc, bits);
 beach:
 	if (text != local) {
 		free (text);
