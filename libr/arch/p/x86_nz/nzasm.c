@@ -8234,7 +8234,9 @@ R_API int x86nz_assemble(RArchSession *a, RAnalOp *ao, const char *str) {
 						__data[pl++] = 0x3e;
 						instr.has_notrack = false;
 					}
-					instr.prefix_size = pl + with_segment;
+					// addr is advanced by the prefix bytes below, so only the
+					// segment override still has to be counted for the offsets
+					instr.prefix_size = with_segment;
 					data = __data + pl;
 					instr.addr += pl;
 					retval = lt_ptr->opdo (a, data, &instr);
