@@ -192,3 +192,52 @@ EXPECT=<<EOF
 {d0,s0,v0,q0}
 EOF
 RUN
+
+NAME=tcc rejects names that are not plain identifiers
+FILE=--
+CMDS=<<EOF
+tcc r0 my.cc (r1)
+tcc r0 my=cc (r1)
+tcc r0 ok-cc_1 (r1)
+tcc~ok-cc_1
+tcc~my
+EOF
+EXPECT=<<EOF
+ok-cc_1
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid syntax in cc signature
+ERROR: Invalid syntax in cc signature
+EOF
+RUN
+
+NAME=tcc script replay restores the self register
+FILE=--
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+tcc rax r13.member (rdi)
+tcc*~member>$cc
+tcc- member
+. $cc
+tcc member
+EOF
+EXPECT=<<EOF
+rax r13.member (rdi);
+EOF
+RUN
+
+NAME=afcR telescopes registers in calling convention order
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e asm.os=linux
+f arg_target 1 0x40
+dr rdi=0x40
+afcR~arg_target[0]
+EOF
+EXPECT=<<EOF
+arg[0]
+EOF
+RUN

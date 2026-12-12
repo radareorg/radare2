@@ -270,8 +270,8 @@ avg. @ 0x20
 EOF
 EXPECT=<<EOF
 {"types":[{"0x00000020":"int"},{"0x00000030":"uint16_t[2]"}]}
-tl int = 0x00000020
-tl uint16_t[2] = 0x00000030
+'tl int = 0x00000020
+'tl uint16_t[2] = 0x00000030
 (int)
 0x00000020 = 0x00000000
 {"types":[{"0x00000030":"uint16_t[2]"}]}
@@ -6324,5 +6324,69 @@ EOF
 EXPECT=<<EOF
 void
 void srandom (uint32_t seed);
+EOF
+RUN
+
+NAME=Type link script lines are literal with numeric addresses
+CMDS=<<EOF
+tl int = 0x4
+tl char * = 0x10
+tl*
+EOF
+EXPECT=<<EOF
+'tl int = 0x00000004
+'tl char * = 0x00000010
+EOF
+RUN
+
+NAME=Type link is listed in text and JSON
+FILE=malloc://64
+CMDS=<<EOF
+wx 04000000 @ 0x0
+tl int = 0x0
+tll
+tllj
+EOF
+EXPECT=<<EOF
+(int)
+0x00000000 = 0x00000004
+{"types":[{"int":[{"type":"d","offset":0,"value":4}]}]}
+EOF
+RUN
+
+NAME=Noreturn address is replayed as a numeric tna line
+FILE=--
+CMDS=<<EOF
+tna 0x1234
+tn*~tna
+tn-*
+tn*~tna
+EOF
+EXPECT=<<EOF
+'tna 0x1234
+EOF
+RUN
+
+NAME=type link and noreturn scripts replay every line from aliases
+FILE=malloc://64
+CMDS=<<EOF
+tl int = 0x4
+tl int = 0x20
+tl*>$links
+tl-*
+. $links
+tlj
+tna 0x1234
+tna 0x4321
+tn*>$noreturn
+tn-*
+. $noreturn
+tn*~0x1234
+tn*~0x4321
+EOF
+EXPECT=<<EOF
+{"types":[{"0x00000004":"int"},{"0x00000020":"int"}]}
+'tna 0x1234
+'tna 0x4321
 EOF
 RUN

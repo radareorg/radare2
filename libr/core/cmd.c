@@ -250,7 +250,9 @@ static RCoreHelpMessage help_msg_comma = {
 	",*", ">$foo", "print table as r2 commands",
 	",j", "", "print table in json format",
 	",h", " xxd foo bar cow", "define header column names and types",
+	",h*", " s base64:Zm9v", "define headers with base64: argument decoding",
 	",r", " 1 2 foo", "adds a row using the given format string",
+	",r*", " base64:Zm9v", "add a row with base64: argument decoding",
 	NULL
 };
 
@@ -2014,7 +2016,7 @@ static const char *get_type_string(const char *s) {
 	if (r_str_startswith (s, "0x")) {
 		return "x";
 	}
-	if (*s == '0' || isdigit (s[1])) {
+	if (*s == '0' || (*s && isdigit ((ut8)s[1]))) {
 		return "d";
 	}
 	return "s";
@@ -2027,48 +2029,43 @@ static void load_table_csv(RCore *core, RTable *t, RList *lines) {
 
 	RList *cols = NULL;
 	r_list_foreach (lines, iter, line) {
-		char *word;
-		RListIter *iter2;
-		RList *words = r_str_split_list (line, ",", 0);
-		if (r_list_length (words) > 0) {
-			switch (row) {
-			case 0:
-				cols = words;
-				words = NULL;
-				break;
-			case 1:
-				{
-				RStrBuf *b = r_strbuf_new (",h ");
-				RStrBuf *args = r_strbuf_new ("");
-				r_list_foreach (words, iter2, word) {
-					const char *type = get_type_string (word);
-					r_strbuf_append (b, type);
-				}
-				r_list_foreach (cols, iter2, word) {
-					r_strbuf_append (b , " ");
-					r_strbuf_append (b, word);
-				}
-				r_core_cmd0 (core, r_strbuf_get (b));
-				r_strbuf_free (args);
-				r_strbuf_free (b);
-				}
-				/* fallthrough */
-			default:
-				{
-				RStrBuf *b = r_strbuf_new (",r ");
-				r_list_foreach (words, iter2, word) {
-					r_strbuf_append (b, " ");
-					r_strbuf_append (b, word);
-				}
-				r_core_cmd0 (core, r_strbuf_get (b));
-				r_strbuf_free (b);
-				}
-				break;
+		RList *words = *line? r_str_split_list (line, ",", 0): NULL;
+		if (r_list_empty (words)) {
+			r_list_free (words);
+			row++;
+			continue;
+		}
+		if (row == 0) {
+			cols = words;
+			row++;
+			continue;
+		}
+		if (row == 1) {
+			// the first data row decides the column types
+			RListIter *iter2;
+			char *word;
+			const char *type;
+			RListIter *witer = r_list_iterator (words);
+			r_list_foreach (cols, iter2, word) {
+				const char *cell = witer? r_list_iter_get_data (witer): "";
+				type = get_type_string (cell);
+				RTableColumnType *ct = r_table_type (*type == 's'? "string": "number");
+				r_table_add_column (t, ct, word, 0);
+				witer = witer? witer->n: NULL;
 			}
 		}
+		// the words point into the line, so the row gets its own copies
+		RList *items = r_list_newf (free);
+		char *word;
+		RListIter *iter3;
+		r_list_foreach (words, iter3, word) {
+			r_list_append (items, strdup (word));
+		}
 		r_list_free (words);
+		r_table_add_row_list (t, items);
 		row++;
 	}
+	r_list_free (cols);
 }
 
 static void load_table_asciiart(RCore *core, RTable *t, RList *lines) {
@@ -2180,18 +2177,24 @@ static void display_table(RCore *core, char *ts) {
 	}
 }
 
-static void cmd_table_header(RCore *core, char *s) {
-	RList *list = r_str_split_list (s, " ", 0); // owns *s
+static char *table_arg(const char *arg, bool decode) {
+	if (decode && r_str_startswith (arg, "base64:")) {
+		char *res = (char *)r_base64_decode_dyn (arg + 7, -1, NULL, false);
+		return res? res: strdup ("");
+	}
+	return strdup (arg);
+}
+
+static void cmd_table_header(RCore *core, char *args, bool decode) {
+	RList *list = r_str_split_list (args, " ", 0);
 	RListIter *iter;
 	char *format = r_list_pop_head (list);
-	if (!format) {
-		return;
-	}
+	char *name;
 	if (!core->table) {
 		core->table = r_core_table_new (core, "header");
 	}
 	size_t i = 0;
-	r_list_foreach (list, iter, s) {
+	r_list_foreach (list, iter, name) {
 		const char type_char = format[i];
 		if (!type_char) {
 			break;
@@ -2199,11 +2202,13 @@ static void cmd_table_header(RCore *core, char *s) {
 		const char *type_name = (type_char == 's')
 			? "string": "number";
 		RTableColumnType *typeString = r_table_type (type_name);
-		r_table_add_column (core->table, typeString, s, 0);
+		char *label = table_arg (name, decode);
+		r_table_add_column (core->table, typeString, label, 0);
+		free (label);
 		i++;
 	}
 	r_list_free (list);
-	free (format);
+	free (args);
 }
 
 static bool display_table_filter(RCore *core, const char *input) {
@@ -2226,20 +2231,30 @@ static int cmd_table(void *data, const char *input) {
 	}
 	switch (*input) {
 	case 'h': // table header columns
-	case 'c': // table columns
-		cmd_table_header (core, r_str_trim_dup (input + 1));
+	case 'c': { // table columns
+		const bool decode = *input == 'h' && input[1] == '*';
+		cmd_table_header (core, r_str_trim_dup (input + 1 + decode), decode);
 		break;
-	case 'r': // add row
-		{
-			char *args = r_str_trim_dup (input + 1);
-			if (*args) {
-				RList *list = r_str_split_list (args, " ", 0);
-				if (list) {
-					r_table_add_row_list (core->table, list);
+	}
+	case 'r': { // add row
+		const bool decode = input[1] == '*';
+		char *args = r_str_trim_dup (input + 1 + decode);
+		if (R_STR_ISNOTEMPTY (args)) {
+			RList *list = r_str_split_list (args, " ", 0);
+			if (list) {
+				RListIter *it;
+				char *cell;
+				RList *row = r_list_newf (free);
+				r_list_foreach (list, it, cell) {
+					r_list_append (row, table_arg (cell, decode));
 				}
+				r_list_free (list);
+				r_table_add_row_list (core->table, row);
 			}
 		}
+		free (args);
 		break;
+	}
 	case '-':
 		r_table_free (core->table);
 		core->table = r_core_table_new (core, "table");
@@ -2415,7 +2430,7 @@ static int cmd_interpret(void *data, const char *input) {
 				RCmdAliasVal *v = r_cmd_alias_get (core->rcmd, script_file + 1);
 				if (v) {
 					char *cmd_text = r_cmd_alias_val_strdup (v);
-					r_core_cmd0 (core, cmd_text);
+					r_core_cmd_lines (core, cmd_text);
 					free (cmd_text);
 				} else {
 					R_LOG_ERROR ("No such alias \"$%s\"", script_file+1);

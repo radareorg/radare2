@@ -7216,8 +7216,11 @@ static int cmd_af(RCore *core, const char *input) {
 					break;
 				}
 				if (input[2] == 'i') {
-					r_core_cmdf (core, "afcl %s",
-						r_config_get (core->config, "anal.cc"));
+					char *sig = r_anal_cc_get (core->anal, r_config_get (core->config, "anal.cc"));
+					if (sig) {
+						r_cons_println (core->cons, sig);
+						free (sig);
+					}
 					break;
 				}
 				R_LOG_ERROR ("afc: Cannot find function here");
@@ -7278,7 +7281,22 @@ static int cmd_af(RCore *core, const char *input) {
 				  if (R_STR_ISNOTEMPTY (dbpath) && r_file_exists (dbpath)) {
 					  Sdb *db = sdb_new (0, dbpath, 0);
 					  if (db) {
-						  sdb_merge (core->anal->sdb_cc, db);
+						  bool valid = true;
+						  SdbList *l = sdb_foreach_list (db, false);
+						  SdbListIter *it;
+						  SdbKv *kv;
+						  ls_foreach (l, it, kv) {
+							  if (!strcmp (sdbkv_value (kv), "cc") && !r_anal_cc_name_valid (sdbkv_key (kv))) {
+								  valid = false;
+								  break;
+							  }
+						  }
+						  ls_free (l);
+						  if (valid) {
+							  sdb_merge (core->anal->sdb_cc, db);
+						  } else {
+							  R_LOG_ERROR ("afco: Invalid calling convention name in %s", dbpath);
+						  }
 						  sdb_close (db);
 						  sdb_free (db);
 					  }
@@ -7349,22 +7367,26 @@ static int cmd_af(RCore *core, const char *input) {
 			break;
 		}
 		case 'R': { // "afcR"
-			/* very slow, but im tired of waiting for having this, so this is the quickest implementation */
+			const char *cc = r_anal_cc_default (core->anal);
+			RReg *reg = core->dbg->reg;
 			int i;
-			char *cc = r_core_cmd_str (core, "k anal/cc/default.cc");
-			r_str_trim (cc);
-			for (i = 0; i < 6; i++) {
-				char *res = r_core_cmd_strf (core, "k anal/cc/cc.%s.arg%d", cc, i);
-				r_str_trim_nc (res);
-				if (*res) {
-					char *row = r_core_cmd_strf (core, "drr~%s 0x", res);
-					r_str_trim (row);
-					r_cons_printf (core->cons, "arg[%d] %s\n", i, row);
-					free (row);
+			for (i = 0; cc && i < 6; i++) {
+				RAnalCCArgSlot slot;
+				if (!r_anal_cc_argslot (core->anal, cc, i, 6, false, &slot) || !slot.reg) {
+					continue;
 				}
-				free (res);
+				RRegItem *ri = r_reg_get (reg, slot.reg, R_REG_TYPE_ALL);
+				if (ri) {
+					const ut64 value = r_reg_get_value (reg, ri);
+					const ut64 addr = core->addr;
+					char *refs = r_core_anal_hasrefs (core, value, true);
+					core->addr = addr;
+					r_cons_printf (core->cons, "arg[%d] %s 0x%"PFMT64x"%s%s\n",
+						i, ri->name, value, R_STR_ISEMPTY (refs)? "": " ", r_str_get (refs));
+					free (refs);
+					r_unref (ri);
+				}
 			}
-			free (cc);
 			break;
 		}
 		case '?': // "afc?"
