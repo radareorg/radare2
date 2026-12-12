@@ -575,6 +575,25 @@ static size_t wasm_read_s33(const ut8 *buf, const ut8 *end, st64 *out) {
 	return 0;
 }
 
+// a value type is one byte, except for the 0x63 and 0x64 reference forms that
+// carry a heap type after it
+static size_t wasm_read_valtype(const ut8 *buf, const ut8 *end, st64 *out) {
+	if (buf >= end) {
+		return 0;
+	}
+	if (buf[0] != 0x63 && buf[0] != 0x64) {
+		*out = (st64)(st8)buf[0];
+		return 1;
+	}
+	st64 ht = 0;
+	const size_t n = wasm_read_s33 (buf + 1, end, &ht);
+	if (!n) {
+		return 0;
+	}
+	*out = ht;
+	return n + 1;
+}
+
 // type indices are non-negative, so check them unsigned before the s33 encoding
 static bool wasm_put_type_index(ut8 *buf, int *len, int buf_len, st64 v) {
 	return v >= 0 && (ut64)v <= UT32_MAX && wasm_put_sleb (buf, len, buf_len, v);
@@ -616,6 +635,53 @@ static bool wasm_next_blocktype(const char **p, ut8 *buf, int *len, int buf_len)
 				return false;
 			}
 			*p = q + 1;
+			return true;
+		}
+		if (r_str_startswith (s, "(result (ref")) {
+			const char *q = s + strlen ("(result (ref");
+			ut8 code = 0x64;
+			if (r_str_startswith (q, " null")) {
+				code = 0x63;
+				q += strlen (" null");
+			}
+			if (*q != ' ') {
+				return false;
+			}
+			q = r_str_trim_head_ro (q);
+			st64 ht = 0;
+			size_t hn = 0;
+			for (i = 0; wasm_heaptypes[i].name; i++) {
+				const size_t l = strlen (wasm_heaptypes[i].name);
+				if (!strncmp (q, wasm_heaptypes[i].name, l) && q[l] == ')') {
+					// the shorthand heap types are the negative single-byte s33 values
+					ht = (st64)(ut8)wasm_heaptypes[i].code - 0x80;
+					hn = l;
+					break;
+				}
+			}
+			if (!wasm_heaptypes[i].name) {
+				char *end = NULL;
+				if (!isdigit ((ut8)*q)) {
+					return false;
+				}
+				const ut64 v = strtoull (q, &end, 0);
+				if (end == q || *end != ')' || v > UT32_MAX) {
+					return false;
+				}
+				ht = (st64)v;
+				hn = end - q;
+			}
+			if (q[hn] != ')' || q[hn + 1] != ')') {
+				return false;
+			}
+			if (*len + 1 >= buf_len) {
+				return false;
+			}
+			buf[(*len)++] = code;
+			if (!wasm_put_sleb (buf, len, buf_len, ht)) {
+				return false;
+			}
+			*p = q + hn + 2;
 			return true;
 		}
 		if (!r_str_startswith (s, "(result ")) {
@@ -999,7 +1065,28 @@ R_IPI int wasm_dis(WasmOp *op, const ut8 *buf, int buf_len, bool txt) {
 				if (!(n > 0 && n < buf_len)) {
 					goto err;
 				}
-				if (txt && opdef->txt) {
+				// (ref null N) and (ref N) carry a heap type after the byte, so the
+				// block type is longer than the one byte read above
+				const bool refblock = n == 1 && (buf[1] == 0x63 || buf[1] == 0x64);
+				st64 ht = 0;
+				if (refblock) {
+					const size_t hn = wasm_read_s33 (buf + 2, buf + buf_len, &ht);
+					if (!hn || 1 + hn >= (size_t)buf_len) {
+						goto err;
+					}
+					n += hn;
+				}
+				if (txt && opdef->txt && refblock) {
+					const char *name = (ht < 0 && ht >= -128)? wasm_heaptype_name ((ut8)(ht & 0x7f)): NULL;
+					const char *form = (buf[1] == 0x63)? "ref null": "ref";
+					if (name) {
+						op->txt = r_str_newf ("%s (result (%s %s))", opdef->txt, form, name);
+					} else if (ht >= 0) {
+						op->txt = r_str_newf ("%s (result (%s %"PFMT64d"))", opdef->txt, form, ht);
+					} else {
+						op->txt = r_str_newf ("%s (result ?)", opdef->txt);
+					}
+				} else if (txt && opdef->txt) {
 					// Single-byte block types use their raw value-type encoding.
 					switch (n == 1? buf[1]: 0xff) {
 					case R_BIN_WASM_VALUETYPE_VOID:
@@ -1144,10 +1231,20 @@ R_IPI int wasm_dis(WasmOp *op, const ut8 *buf, int buf_len, bool txt) {
 			{
 				ut32 count = 0;
 				size_t n = read_u32_leb128 (buf + 1, buf + buf_len, &count);
-				if (!(n > 0 && op->len + n + count <= (size_t)buf_len)) {
+				if (!(n > 0 && op->len + n < (size_t)buf_len)) {
 					goto err;
 				}
-				op->len += n + count; // count one-byte valtypes
+				op->len += n;
+				// the vector holds value types, and the reference forms take two bytes
+				ut32 i;
+				for (i = 0; i < count; i++) {
+					st64 vt = 0;
+					const size_t vn = wasm_read_valtype (buf + op->len, buf + buf_len, &vt);
+					if (!vn || op->len + vn > (size_t)buf_len) {
+						goto err;
+					}
+					op->len += vn;
+				}
 				if (txt && opdef->txt) {
 					op->txt = r_str_newf ("%s (%u typed)", opdef->txt, count);
 				}

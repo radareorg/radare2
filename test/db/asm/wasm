@@ -174,3 +174,10 @@ d "brtable 0 0" 0e0000
 ad "i64.eq" 51
 ad "i64.ne" 52
 ad "f32.copysign" 98
+ad "block (result (ref null 3))" 026303
+ad "block (result (ref 3))" 026403
+ad "block (result (ref null funcref))" 026370
+ad "loop (result (ref null 3))" 036303
+ad "if (result (ref 3))" 046403
+d "block (result (ref null 0))" 026300
+d "select (2 typed)" 1c02637f7f
