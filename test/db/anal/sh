@@ -17,11 +17,11 @@ machine  Hitachi SH
 --
 mov.l r14, @-r15
 mov r15, r14
-invalid
+mov.l @(0x14,pc), r1
 mov.l @r1, r1
 mov r1, r2
 add 0x01, r2
-invalid
+mov.l @(0xc,pc), r1
 mov.l r2, @r1
 nop
 mov r14, r15
@@ -54,11 +54,11 @@ EXPECT=<<EOF
 / 26: entry0 ();
 |           0x00001000      2fe6           mov.l r14, @-r15            ; [01] -r-x section size 116 named .text
 |           0x00001002      6ef3           mov r15, r14
-|           0x00001004      d105           invalid
+|           0x00001004      d105           mov.l @(0x14,pc), r1
 |           0x00001006      6112           mov.l @r1, r1
 |           0x00001008      6213           mov r1, r2
 |           0x0000100a      7201           add 0x01, r2
-|           0x0000100c      d103           invalid
+|           0x0000100c      d103           mov.l @(0xc,pc), r1
 |           0x0000100e      2122           mov.l r2, @r1
 |           0x00001010      0009           nop
 |           0x00001012      6fe3           mov r14, r15
@@ -78,5 +78,62 @@ EOF
 EXPECT=<<EOF
 r0,r1,r2,r3,r4,r5,r6,r7,pr,mach,macl,fr0,fr1,fr2,fr3,fr4,fr5,fr6,fr7,fr8,fr9,fr10,fr11
 r8,r9,r10,r11,r12,r13,r14,r15,fr12,fr13,fr14,fr15
+EOF
+RUN
+
+NAME=sh little-endian function follows bf, bsr and rts
+FILE=hex://048b2a0504b001e102e22a450b0003e30b0004e4
+ARGS=-a sh
+CMDS=<<EOF
+af
+afb
+afb @ 0x10
+s 4
+axf~[0,1]
+aei
+aeip
+aes
+dr? pc
+dr? pr
+dr? r1
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000002 00:0000 2 j 0x0000000c f 0x00000002
+0x00000002 0x0000000c 00:0000 10 j 0x0000000c
+0x0000000c 0x00000010 00:0000 4
+0x00000010 0x00000014 00:0000 4
+CALL 0x10
+0x00000010
+0x00000008
+0x00000001
+EOF
+RUN
+
+NAME=sh bf/s fall-through starts after the delay slot
+FILE=hex://038f01e10b0002e100e00b0003e1
+ARGS=-a sh
+CMDS=<<EOF
+af
+afb
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000004 00:0000 4 j 0x0000000a f 0x00000004
+0x00000004 0x00000008 00:0000 4
+0x0000000a 0x0000000e 00:0000 4
+EOF
+RUN
+
+NAME=sh conditional branch wraps to the low address block
+FILE=hex://0b000900028b0b0001e10900
+ARGS=-a sh
+CMDS=<<EOF
+om 3 0xfffffff8 8 4 r-x
+af @ 0xfffffff8
+afb @ 0xfffffff8
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000004 00:0000 4
+0xfffffff8 0xfffffffa 00:0000 2 j 0x00000000 f 0xfffffffa
+0xfffffffa 0xfffffffe 00:0000 4
 EOF
 RUN

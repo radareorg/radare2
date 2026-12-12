@@ -2,6 +2,7 @@
 
 #include <r_asm.h>
 #include "../../include/disas-asm.h"
+#include "../../include/opcode/cris.h"
 
 #if 0
 
@@ -13,11 +14,11 @@ http://developer.axis.com/old/documentation/hw/etraxfs/iop_howto/iop_howto.pdf
 #endif
 
 static int cris_buffer_read_memory(bfd_vma memaddr, bfd_byte *myaddr, ut32 length, struct disassemble_info *info) {
-	int delta = (memaddr - info->buffer_vma);
-	if (delta < 0) {
-		return -1;      // disable backward reads
+	if (memaddr < info->buffer_vma) {
+		return -1;
 	}
-	if ((delta + length) > 8) {
+	const bfd_vma delta = memaddr - info->buffer_vma;
+	if (delta > info->buffer_length || length > info->buffer_length - delta) {
 		return -1;
 	}
 	const ut8 *bytes = info->buffer;
@@ -46,21 +47,27 @@ int print_insn_cris_without_register_prefix(bfd_vma vma, disassemble_info *info)
 int print_insn_crisv32_with_register_prefix(bfd_vma vma, disassemble_info *info);
 int print_insn_crisv32_without_register_prefix(bfd_vma vma, disassemble_info *info);
 
-static char *disassemble(RArchSession *as, RAnalOp *op, const ut8 *buf, int len) {
-	ut8 bytes[8] = { 0 };
-	struct disassemble_info disasm_obj;
-	int mode = 2;
-	if (len < 4) {
-		return NULL;
+static int cris_mode(RArchSession *as) {
+	const char *cpu = as->config->cpu;
+	if (R_STR_ISEMPTY (cpu) || strstr (cpu, "v32")) {
+		return 2;
 	}
+	return strstr (cpu, "v10")? 1: 0;
+}
+
+static char *disassemble(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int mode) {
+	ut8 bytes[8];
+	struct disassemble_info disasm_obj;
 	RStrBuf *sb = r_strbuf_new ("");
 	const ut64 addr = op->addr;
-	memcpy (bytes, buf, R_MIN (len, 8)); // TODO handle thumb
+	const int available = R_MIN (len, (int)sizeof (bytes));
+	memcpy (bytes, buf, available);
 
 	/* prepare disassembler */
 	memset (&disasm_obj, '\0', sizeof (struct disassemble_info));
 	disasm_obj.disassembler_options = (as->config->bits == 64)?"64":"";
 	disasm_obj.buffer = bytes;
+	disasm_obj.buffer_length = available;
 	disasm_obj.read_memory_func = &cris_buffer_read_memory;
 	disasm_obj.symbol_at_address_func = &symbol_at_address;
 	disasm_obj.memory_error_func = &memory_error_func;
@@ -70,22 +77,6 @@ static char *disassemble(RArchSession *as, RAnalOp *op, const ut8 *buf, int len)
 	disasm_obj.stream = sb;
 	disasm_obj.buffer_vma = op->addr;
 
-	const char *cpu = as->config->cpu;
-	if (R_STR_ISNOTEMPTY (cpu)) {
-		// enum cris_disass_family { cris_dis_v0_v10, cris_dis_common_v10_v32, cris_dis_v32 };
-		// 0: v0-v10
-		// 1: v10-v32
-		// 2: v32
-		mode = 0;
-		if (strstr (cpu,  "v10")) {
-			mode = 1;
-		}
-		if (strstr (cpu,  "v32")) {
-			mode = 2;
-		}
-	} else {
-		mode = 2;
-	}
 	(void)cris_parse_disassembler_options (&disasm_obj, mode);
 	if (as->config->syntax == R_ARCH_SYNTAX_ATT) {
 		switch (mode) {
@@ -112,6 +103,7 @@ static char *disassemble(RArchSession *as, RAnalOp *op, const ut8 *buf, int len)
 			break;
 		}
 	}
+	free (disasm_obj.private_data);
 	if (op->size == -1) {
 		r_strbuf_set (sb, "(data)");
 	}
@@ -124,14 +116,40 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	const ut64 addr = op->addr;
 	op->size = 2;
 	op->type = -1;
-	if (len < 1) {
-		return -1;
+	if (len < 2) {
+		return false;
 	}
-	if (mask & R_ARCH_OP_MASK_DISASM) {
-		op->mnemonic = disassemble (as, op, buf, len);
+	const ut16 word = r_read_le16 (buf);
+	const int cc = word >> 12;
+	const bool quick = (word & BRANCH_QUICK_Z_BITS) == BRANCH_QUICK_OPCODE;
+	const bool branch = cc != CC_EXT && (quick || (word & 0x0fff) == ((BRANCH_INCR_HIGH << 8) | BRANCH_PC_LOW));
+	const int branch_size = quick? 2: 4;
+	if (branch && len < branch_size) {
+		op->type = R_ANAL_OP_TYPE_ILL;
+		return false;
+	}
+	const bool want_disasm = mask & R_ARCH_OP_MASK_DISASM;
+	const int mode = branch || want_disasm? cris_mode (as): 0;
+	if (want_disasm) {
+		op->mnemonic = disassemble (as, op, buf, len, mode);
 		if (!op->mnemonic) {
 			op->mnemonic = strdup ("invalid");
 		}
+	}
+	if (branch) {
+		st32 delta;
+		if (quick) {
+			// Bit zero encodes the sign of the even byte displacement.
+			delta = (word & 0xfe) - ((word & 1)? 0x100: 0);
+		} else {
+			delta = (r_read_at_le16 (buf, 2) ^ 0x8000) - 0x8000;
+		}
+		op->size = branch_size;
+		op->jump = addr + (mode == 2? 0: branch_size) + delta;
+		op->delay = 1;
+		op->type = cc == CC_A? R_ANAL_OP_TYPE_JMP: R_ANAL_OP_TYPE_CJMP;
+		op->fail = cc == CC_A? UT64_MAX: addr + branch_size + 2;
+		return true;
 	}
 	switch (buf[0]) {
 	case 0x3f:
@@ -171,36 +189,13 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->fail = addr + 6;
 		op->size = 6;
 		break;
-	case 0x00:
-		if (len < 2) {
-			break;
-		}
-		if (buf[1] == 0x00) {
-			op->type = R_ANAL_OP_TYPE_TRAP;
-		} else {
-			op->type = R_ANAL_OP_TYPE_JMP;
-			{
-				st8 delta = buf[0];
-				op->jump = addr + delta;
-			}
-		}
-		break;
 	case 0xf0:
-		if (len < 2) {
-			break;
-		}
 		if (buf[1] == 0xb9) {
 			op->type = R_ANAL_OP_TYPE_RET;
 		}
 		break;
 	default:
-		if (len < 2) {
-			break;
-		}
 		switch (buf[1]) {
-		case 0x00:
-			op->type = R_ANAL_OP_TYPE_CJMP; // BCC
-			break;
 		case 0xf3:
 			op->type = R_ANAL_OP_TYPE_SHR;
 			break;
@@ -260,21 +255,6 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		case 0xb6:
 			op->type = R_ANAL_OP_TYPE_MOV;
 			break;
-		case 0xe0:
-			op->type = R_ANAL_OP_TYPE_JMP;
-			{
-				st8 delta = buf[0];
-				op->jump = addr + delta;
-			}
-			break;
-		case 0x10:
-		case 0x30:
-		case 0x20:
-		case 0x2d:
-			op->type = R_ANAL_OP_TYPE_CJMP;
-			op->jump = addr + buf[0];
-			op->fail = addr + 2; // delay slot here?
-			break;
 		case 0xbf:
 			op->type = R_ANAL_OP_TYPE_CALL; // bsr
 			break;
@@ -283,7 +263,6 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			break;
 		}
 	}
-	//op->delay = 1;
 	return op->size;
 }
 

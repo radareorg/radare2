@@ -18,6 +18,11 @@
 #endif
 
 #if HAVE_PTHREAD || R2__WINDOWS__
+static void *sandboxed_fun(void *user) {
+	RThread *th = user;
+	return (void *)(size_t)th->fun (th);
+}
+
 #if R2__WINDOWS__
 static DWORD WINAPI _r_th_launcher(void *_th) {
 #else
@@ -62,7 +67,12 @@ static void *_r_th_launcher(void *_th) {
 			r_th_lock_leave (th->lock);
 			return 0;
 		}
-		ret = th->fun (th);
+		if (th->sandboxed) {
+			// the sandbox policy is per thread, run under the one of the creator
+			ret = (int)(size_t)r_sandbox_run (th->grain, sandboxed_fun, th);
+		} else {
+			ret = th->fun (th);
+		}
 		switch (ret) {
 		case R_TH_STOP:
 			repeat = false;
@@ -202,6 +212,7 @@ R_API RThread *r_th_new(RThreadFunction fun, void *user, ut32 delay) {
 	th->delay = delay;
 	th->breaked = false;
 	th->ready = false;
+	th->sandboxed = r_sandbox_policy (&th->grain);
 #if HAVE_PTHREAD
 	const size_t THREAD_STACK_SIZE = 8 * 1024 * 1024; // 8MB
 	pthread_attr_t *pattr = NULL;

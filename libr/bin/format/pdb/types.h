@@ -715,6 +715,18 @@ typedef enum EStream_{
 	ePDB_STREAM_MAX
 } EStream;
 
+static inline void *pdb_stream_at(const RList *streams, EStream index) {
+	RListIter *it;
+	ut32 i = 0;
+	// Absent streams occupy slots in the MSF directory.
+	r_list_foreach_iter (streams, it) {
+		if (i++ == index) {
+			return r_list_iter_get (it);
+		}
+	}
+	return NULL;
+}
+
 typedef void (*f_load)(void *parsed_pdb_stream, R_STREAM_FILE *stream);
 
 typedef struct {

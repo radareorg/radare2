@@ -161,7 +161,7 @@ static bool interact_can_fix(R2RTestResultInfo *result) {
 		return false;
 	}
 	if ((test->mode & R2R_ASM_TEST_MODE_ASSEMBLE)
-			&& (!out->as || out->as->ret || out->as->timeout || !out->bytes || !out->bytes_size)) {
+			&& (!test->bytes_size || !out->as || out->as->ret || out->as->timeout || !out->bytes || !out->bytes_size)) {
 		return false;
 	}
 	if ((test->mode & R2R_ASM_TEST_MODE_DISASSEMBLE)

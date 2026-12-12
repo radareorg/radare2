@@ -235,3 +235,4 @@ d "xor-int/lit16 v1, v0, 0x4d2" D701D204
 d "xor-int/lit8 v0, v2, 0x3" DF000203
 d "xor-long v6, v0, v2" A2060002
 d "xor-long/2addr v0, v2" C220
+d "goto/32 0xffffffff6b808ed8" 2afb6c47c0b5

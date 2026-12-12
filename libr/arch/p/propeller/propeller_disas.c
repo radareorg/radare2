@@ -3,7 +3,7 @@
 
 #include "propeller_disas.h"
 
-static const char *instrs[] = {
+static const char *const instrs[64] = {
 	[PROP_ABS]		= "abs",
 	[PROP_ABSNEG]	= "absneg",
 	[PROP_ADD]		= "add",
@@ -13,7 +13,7 @@ static const char *instrs[] = {
 	[PROP_ADDX]		= "addx",
 	[PROP_AND]		= "and", // or TEST
 	[PROP_ANDN]		= "andn", // or TESTN
-	[PROP_CALL]		= "call", // or JMP JMPRET RET
+	[PROP_JMP]		= "jmp",
 	[PROP_CMP]		= "cmp",
 	[PROP_CMPS]		= "cmps",
 	[PROP_CMPSUB]	= "cmpsub",
@@ -57,13 +57,16 @@ static const char *instrs[] = {
 	[PROP_SUMNC]	= "sumnc",
 	[PROP_SUMNZ]	= "sumnz",
 	[PROP_SUMZ]		= "sumz",
+	[PROP_TJNZ]		= "tjnz",
 	[PROP_TJZ]		= "tjz",
 	[PROP_WAITCNT]	= "waitcnt",
+	[PROP_WAITPEQ]	= "waitpeq",
+	[PROP_WAITPNE]	= "waitpne",
 	[PROP_WAITVID]	= "waitvid",
 	[PROP_XOR]		= "xor",
 };
 
-static const char *ext_instrs[] = {
+static const char *const ext_instrs[] = {
 	[PROP_CLKSET]	= "clkset",
 	[PROP_COGID]	= "cogid",
 	[PROP_COGINIT]	= "coginit",
@@ -74,7 +77,7 @@ static const char *ext_instrs[] = {
 	[PROP_LOCKSET]	= "lockset",
 };
 
-static const char *conditions[] = {
+static const char *const conditions[] = {
 	[PROP_IF_ALWAYS]	= "",
 	[PROP_IF_NEVER]		= "",
 	[PROP_IF_E]			= "if_e",
@@ -90,254 +93,177 @@ static const char *conditions[] = {
 	[PROP_IF_NC_AND_Z]	= "if_nc_and_z",
 	[PROP_IF_NZ_OR_NC]	= "if_nc_or_nz",
 	[PROP_IF_NZ_OR_C]	= "if_nz_or_c",
-	[PROP_IF_Z_OR_NC]	= "if_z_or_c",
+	[PROP_IF_Z_OR_NC]	= "if_z_or_nc",
 };
 
-static ut16 get_opcode(ut32 instr) {
-	return instr >> 26;
+static bool is_test_branch(ut16 opcode) {
+	return opcode == PROP_DJNZ || opcode == PROP_TJZ || opcode == PROP_TJNZ;
 }
 
-static ut16 get_opcode_ext(ut32 instr) {
-	return (instr & 0x7) | (instr >> 23);
-}
-
-static ut16 get_src(ut32 instr) {
-	return instr & 0x1FF;
-}
-
-static ut16 get_dst(ut32 instr) {
-	return ((instr >> 9) & 0x1FF) << 2;
-}
-
-static int is_immediate(ut32 instr) {
-	return instr & 0x00400000;
-}
-
-static int decode_ext_cmd(struct propeller_cmd *cmd, ut32 instr) {
-	ut16 opcode;
-
-	opcode = get_opcode_ext (instr);
-
-	switch (opcode) {
-		case PROP_CLKSET:
-		case PROP_COGID:
-		case PROP_COGINIT:
-		case PROP_COGSTOP:
-		case PROP_LOCKCLR:
-		case PROP_LOCKNEW:
-		case PROP_LOCKRET:
-		case PROP_LOCKSET:
-			snprintf (cmd->instr, PROP_INSTR_MAXLEN - 1,
-					"%s", ext_instrs[PROP_CLKSET]);
-			snprintf (cmd->operands, PROP_INSTR_MAXLEN - 1,
-					"%d", get_dst (instr));
-			return 4;
-			break;
+bool propeller_decode_command(const ut8 *instr, struct propeller_cmd *cmd) {
+	const ut32 word = r_read_be32 (instr);
+	cmd->opcode = word >> 26;
+	cmd->modifiers = (word >> 22) & 0xf;
+	cmd->condition = (word >> 18) & 0xf;
+	cmd->dst = (word >> 9) & PROP_COG_WORD_MASK;
+	cmd->src = word & PROP_COG_WORD_MASK;
+	cmd->prefix = conditions[cmd->condition];
+	cmd->operands[0] = 0;
+	if (cmd->condition == PROP_IF_NEVER) {
+		r_str_cpy (cmd->instr, "nop");
+		return true;
 	}
-
-	return -1;
-}
-
-static ut8 get_zcri(ut32 instr) {
-	return (instr >> 22) & 0xf;
-}
-
-static ut8 get_con(ut32 instr) {
-	return (instr >> 18) & 0xf;
-}
-
-static void decode_prefix(struct propeller_cmd *cmd, ut32 instr) {
-	ut8 prefix = (instr >> 18) & 0xF;
-
-	snprintf (cmd->prefix, 15, "%s", conditions[prefix]);
-	cmd->prefix[15] = '\0';
-}
-
-static int decode_jmp(struct propeller_cmd *cmd, ut32 instr) {
-	ut16 opcode;
-	ut8 zcri;
-	int ret = 1;
-	opcode = get_opcode (instr);
-	switch (opcode) {
-		case PROP_JMP:
-			zcri = get_zcri (instr);
-			if (zcri & 0x2) {
-				snprintf (cmd->instr, PROP_INSTR_MAXLEN - 1,
-						"%s", "jmpret");
-				if (zcri & 1) {
-					cmd->dst = get_dst (instr) << 2;
-					cmd->src = get_src (instr) << 2;
-
-					snprintf (cmd->operands, PROP_INSTR_MAXLEN - 1,
-							"0x%x, #0x%x", get_dst (instr), get_src (instr) << 2);
-				} else {
-					cmd->src = get_src (instr) << 2;
-					cmd->dst = get_dst (instr) << 2;
-					snprintf (cmd->operands, PROP_INSTR_MAXLEN - 1,
-							"0x%x, 0x%x", get_dst (instr), get_src (instr) << 2);
-				}
-			} else {
-				snprintf (cmd->instr, PROP_INSTR_MAXLEN - 1,
-						"%s", "jmp");
-				if (zcri & 1) {
-					cmd->src = get_src (instr) << 2;
-					cmd->immed = 1;
-					snprintf (cmd->operands, PROP_INSTR_MAXLEN - 1,
-							"#0x%x", get_src (instr) << 2);
-				} else {
-					cmd->immed = 0;
-					cmd->src = get_src (instr) << 2;
-					snprintf (cmd->operands, PROP_INSTR_MAXLEN - 1,
-							"0x%x", get_src (instr) << 2);
-				}
-			}
-
-			ret = 4;
-			break;
+	const char *name = instrs[cmd->opcode];
+	if (!name) {
+		return false;
 	}
-
-
-	return ret;
+	const bool immed = cmd->modifiers & PROP_IMMEDIATE;
+	const bool writes = cmd->modifiers & PROP_WRITE_RESULT;
+	const bool test_branch = is_test_branch (cmd->opcode);
+	const bool jump = cmd->opcode == PROP_JMP;
+	const char *wz = cmd->modifiers & PROP_WRITE_ZERO? " wz": "";
+	const char *wc = cmd->modifiers & PROP_WRITE_CARRY? " wc": "";
+	if (jump) {
+		if (writes) {
+			name = "jmpret";
+			snprintf (cmd->operands, sizeof (cmd->operands), "0x%x, %s0x%x%s%s",
+				cmd->dst << 2, immed? "#": "", cmd->src << 2, wz, wc);
+		} else {
+			snprintf (cmd->operands, sizeof (cmd->operands), "%s0x%x%s%s",
+				immed? "#": "", cmd->src << 2, wz, wc);
+		}
+	} else if (cmd->opcode == PROP_HUBOP && immed && cmd->src < 8) {
+		name = ext_instrs[PROP_CLKSET + cmd->src];
+		snprintf (cmd->operands, sizeof (cmd->operands), "%u", cmd->dst << 2);
+	} else {
+		if (cmd->opcode == PROP_SUB && writes) {
+			name = "sub";
+		} else if (cmd->opcode == PROP_SUBX && writes) {
+			name = "subx";
+		} else if (!writes && cmd->opcode <= PROP_RDLONG) {
+			static const char *const stores[] = { "wrbyte", "wrword", "wrlong" };
+			name = stores[cmd->opcode];
+		}
+		const char *result = cmd->opcode == PROP_DJNZ? (writes? "": " nr"): (test_branch && writes? " wr": "");
+		if (immed) {
+			snprintf (cmd->operands, sizeof (cmd->operands), "0x%x, #%u%s%s%s",
+				cmd->dst << 2, cmd->src, result, test_branch? wz: "", test_branch? wc: "");
+		} else {
+			snprintf (cmd->operands, sizeof (cmd->operands), "0x%x, 0x%x%s%s%s",
+				cmd->dst << 2, cmd->src << 2, result, test_branch? wz: "", test_branch? wc: "");
+		}
+	}
+	r_str_cpy (cmd->instr, name);
+	return true;
 }
 
-int propeller_decode_command(const ut8 *instr, struct propeller_cmd *cmd)
-{
-	int ret = -1;
-	ut32 in;
-	ut16 opcode;
-
-	in = r_read_be32 (instr);
-
-	opcode = get_opcode (in);
-
-	if (!get_con (in)) {
-		snprintf (cmd->instr, PROP_INSTR_MAXLEN, "nop");
-		cmd->operands[0] = '\0';
-		return 4;
+static char *next_word(char **text) {
+	char *word = *text;
+	char *end = strpbrk (word, " \t");
+	if (end) {
+		*end++ = 0;
+		r_str_trim_head (end);
+	} else {
+		end = word + strlen (word);
 	}
+	*text = end;
+	return word;
+}
 
-	switch (opcode) {
-		case PROP_ABS:
-		case PROP_ABSNEG:
-		case PROP_ADD:
-		case PROP_ADDABS:
-		case PROP_ADDS:
-		case PROP_ADDSX:
-		case PROP_ADDX:
-		case PROP_AND:
-		case PROP_ANDN:
-		case PROP_CMP:
-		case PROP_CMPS:
-		case PROP_CMPSUB:
-		case PROP_CMPSX:
-		case PROP_CMPX:
-		case PROP_DJNZ:
-		case PROP_MAX:
-		case PROP_MAXS:
-		case PROP_MIN:
-		case PROP_MINS:
-		case PROP_MOV:
-		case PROP_MOVD:
-		case PROP_MOVI:
-		case PROP_MOVS:
-		case PROP_MUXC:
-		case PROP_MUXNC:
-		case PROP_MUXNZ:
-		case PROP_MUXZ:
-		case PROP_NEG:
-		case PROP_NEGC:
-		case PROP_NEGNC:
-		case PROP_NEGNZ:
-		case PROP_NEGZ:
-		case PROP_OR:
-		case PROP_RCL:
-		case PROP_RCR:
-		case PROP_RDBYTE:
-		case PROP_RDLONG:
-		case PROP_RDWORD:
-			//case PROP_RET:
-		case PROP_REV:
-		case PROP_ROL:
-		case PROP_ROR:
-		case PROP_SAR:
-		case PROP_SHL:
-		case PROP_SHR:
-		case PROP_SUBABS:
-		case PROP_SUBS:
-		case PROP_SUBSX:
-			//case PROP_SUBX:
-		case PROP_SUMC:
-		case PROP_SUMNC:
-		case PROP_SUMNZ:
-		case PROP_SUMZ:
-			//case PROP_TEST:
-		case PROP_TJZ:
-		case PROP_WAITCNT:
-		case PROP_WAITPEQ:
-		case PROP_WAITPNE:
-		case PROP_WAITVID:
-		case PROP_XOR:
-			snprintf (cmd->instr, sizeof cmd->instr, "%s", instrs[opcode]);
-
-			if ((opcode == PROP_RDBYTE || opcode == PROP_RDLONG ||
-						opcode == PROP_RDWORD) && (!(get_zcri (in) & 0x2))) {
-				cmd->instr[0] = 'w';
-				cmd->instr[1] = 'r';
-			}
-
-			if (opcode == PROP_SUB && in & 0x08000000) {
-				snprintf (cmd->instr, PROP_INSTR_MAXLEN - 1, "sub");
-			} else if (opcode == PROP_SUBX && in & 0x08000000) {
-				snprintf (cmd->instr, PROP_INSTR_MAXLEN - 1, "subx");
-			}
-
-			if (is_immediate (in)) {
-				cmd->src = get_src (in);
-				cmd->dst = get_dst (in);
-				snprintf (cmd->operands, PROP_INSTR_MAXLEN - 1, "0x%x, #%d",
-						get_dst (in), get_src (in));
-			} else {
-				cmd->src = get_src (in) << 2;
-				cmd->dst = get_dst (in);
-				snprintf (cmd->operands, PROP_INSTR_MAXLEN - 1, "0x%x, 0x%x",
-						get_dst (in), get_src (in) << 2);
-			}
-
-			ret = 4;
-			break;
-		case PROP_HUBOP:
-			ret = decode_ext_cmd (cmd, in);
-			if (ret == -1) {
-				snprintf (cmd->instr, PROP_INSTR_MAXLEN - 1, "%s",
-						instrs[opcode]);
-
-				if (is_immediate (in)) {
-					cmd->src = get_src (in);
-					cmd->dst = get_dst (in);
-
-					snprintf (cmd->operands, PROP_INSTR_MAXLEN - 1, "0x%x, #%d",
-							get_dst (in) << 2, get_src (in));
-				} else {
-					cmd->src = get_src (in);
-					cmd->dst = get_dst (in);
-
-					snprintf (cmd->operands, PROP_INSTR_MAXLEN - 1, "0x%x, 0x%x",
-							get_dst (in), get_src (in));
-				}
-
-				ret = 4;
-			}
-			break;
-		case PROP_JMP:
-			ret = decode_jmp (cmd, in);
-			break;
+static bool parse_field(char **text, bool address, ut32 *field) {
+	if (!isdigit ((ut8)**text)) {
+		return false;
 	}
-
-	cmd->opcode = opcode;
-
-	if (ret > 0) {
-		decode_prefix (cmd, in);
+	char *end;
+	unsigned long value = strtoul (*text, &end, 0);
+	if (address) {
+		if (value % PROP_INSN_SIZE) {
+			return false;
+		}
+		value /= PROP_INSN_SIZE;
 	}
+	if (value > PROP_COG_WORD_MASK) {
+		return false;
+	}
+	*field = value;
+	*text = end;
+	return true;
+}
 
-	return ret;
+bool propeller_encode_command(char *text, ut8 *bytes) {
+	ut32 condition = PROP_IF_ALWAYS;
+	const char *mnemonic = next_word (&text);
+	if (r_str_startswith (mnemonic, "if_")) {
+		for (condition = 1; condition < PROP_IF_ALWAYS; condition++) {
+			if (!strcmp (mnemonic, conditions[condition])) {
+				break;
+			}
+		}
+		if (condition == PROP_IF_ALWAYS) {
+			return false;
+		}
+		mnemonic = next_word (&text);
+	}
+	if (!strcmp (mnemonic, "nop") && condition == PROP_IF_ALWAYS && !*text) {
+		r_write_be32 (bytes, 0);
+		return true;
+	}
+	ut32 opcode = PROP_JMP;
+	const bool link = !strcmp (mnemonic, "jmpret");
+	if (!link && strcmp (mnemonic, instrs[PROP_JMP])) {
+		static const ut8 branches[] = { PROP_DJNZ, PROP_TJNZ, PROP_TJZ };
+		size_t i;
+		for (i = 0; i < R_ARRAY_SIZE (branches); i++) {
+			if (!strcmp (mnemonic, instrs[branches[i]])) {
+				opcode = branches[i];
+				break;
+			}
+		}
+		if (opcode == PROP_JMP) {
+			return false;
+		}
+	}
+	const bool jump = opcode == PROP_JMP;
+	ut32 dst = 0;
+	if (!jump || link) {
+		if (!parse_field (&text, true, &dst)) {
+			return false;
+		}
+		r_str_trim_head (text);
+		if (*text != ',') {
+			return false;
+		}
+		text++;
+		r_str_trim_head (text);
+	}
+	const bool immed = *text == '#';
+	if (immed) {
+		text++;
+	}
+	ut32 src;
+	if (!parse_field (&text, jump || !immed, &src) || (*text && !isspace ((ut8)*text))) {
+		return false;
+	}
+	ut32 modifiers = immed? PROP_IMMEDIATE: 0;
+	if (link || opcode == PROP_DJNZ) {
+		modifiers |= PROP_WRITE_RESULT;
+	}
+	r_str_trim_head (text);
+	while (*text) {
+		const char *modifier = next_word (&text);
+		if (!strcmp (modifier, "nr") && opcode == PROP_DJNZ && (modifiers & PROP_WRITE_RESULT)) {
+			modifiers &= ~PROP_WRITE_RESULT;
+		} else if (!strcmp (modifier, "wr") && (opcode == PROP_TJZ || opcode == PROP_TJNZ)
+				&& !(modifiers & PROP_WRITE_RESULT)) {
+			modifiers |= PROP_WRITE_RESULT;
+		} else if (!strcmp (modifier, "wc") && !(modifiers & PROP_WRITE_CARRY)) {
+			modifiers |= PROP_WRITE_CARRY;
+		} else if (!strcmp (modifier, "wz") && !(modifiers & PROP_WRITE_ZERO)) {
+			modifiers |= PROP_WRITE_ZERO;
+		} else {
+			return false;
+		}
+	}
+	r_write_be32 (bytes, (opcode << 26) | (modifiers << 22) | (condition << 18) | (dst << 9) | src);
+	return true;
 }

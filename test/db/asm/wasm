@@ -16,6 +16,9 @@ d "drop" 1a
 d "select" 1b
 d "get_local 7" 2007
 ad "call 1881" 10d90e
+a "call 4294967295" 10ffffffff0f
+a "call 4294967296" -
+a "call -18446744073709551615" -
 d "get_local 0" 2000
 d "get_local 1" 2001
 d "get_local 2" 2002
@@ -24,7 +27,19 @@ a "i64.const 32" 4220
 ad "i32.const -1" 417f
 a "i32.const 0xffffffff" 417f
 ad "i32.const 64" 41c000
+a "i32.const -2147483648" 418080808078
+a "i32.const 2147483647" 41ffffffff07
+a "i32.const -2147483649" -
+a "i32.const 4294967296" -
+a "i32.const 0xffffffffffffffff" -
 ad "i64.const -129" 42ff7e
+a "i64.const 18446744073709551615" 427f
+a "i64.const 0xffffffffffffffff" 427f
+a "i64.const -9223372036854775808" 428080808080808080807f
+a "i64.const 9223372036854775807" 42ffffffffffffffffff00
+a "i64.const 0x123456789abcdef01" -
+a "i64.const 18446744073709551616" -
+a "i64.const -9223372036854775809" -
 a "brtable 2 0 1 2" 0e02000102
 ad "i64.load 3 256" 29038002
 ad "call_indirect 1 0" 110100

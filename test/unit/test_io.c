@@ -237,6 +237,9 @@ bool test_r_io_nread_at(void) {
 	mu_assert_true (r_io_cache_write_at (io, 8, (const ut8 *)"cache", 5), "cache write should succeed");
 	mu_assert_eq (r_io_nread_at (io, 8, buf, sizeof (buf)), 5, "cached data should form a read prefix past the descriptor");
 	mu_assert_memeq (buf, (const ut8 *)"cache", 5, "cached data should be returned");
+	mu_assert_true (r_io_cache_write_at (io, 1, (const ut8 *)"B", 1), "overlay a complete read");
+	mu_assert_eq (r_io_nread_at (io, 0, buf, 3), 3, "overlay keeps the complete read count");
+	mu_assert_memeq (buf, (const ut8 *)"aBc", 3, "complete read includes cached bytes");
 	r_io_free (io);
 	free (uri);
 	r_file_rm (filename);

@@ -26,20 +26,29 @@ static bool decode(RArchSession *session, RAnalOp *op, RArchDecodeMask mask) {
 		switch (instr->type) {
 		case R_ANAL_OP_TYPE_CALL:
 		case R_ANAL_OP_TYPE_CJMP:
-			op->fail = addr + 2;
-			op->jump = addr + instr->args[0].value + 1;
-			break;
 		case R_ANAL_OP_TYPE_JMP:
-			op->jump = addr + instr->args[0].value + 1;
+			op->jump = mcore_branch_target (addr, instr->args[0].value);
+			if (instr->type == R_ANAL_OP_TYPE_CJMP) {
+				op->fail = (ut32)(addr + 2);
+			}
 			break;
-		case R_ANAL_OP_TYPE_ICALL:
-			// the loading address depends on the word
-			// that this pointer points to.
-			// op->jump = addr + ((instr->args[i].value << 2) & 0xfffffffc);
+		case R_ANAL_OP_TYPE_RJMP:
+			if (instr->args[0].value == 15) {
+				op->type = R_ANAL_OP_TYPE_RET;
+			}
+			op->eob = true;
 			break;
+		case R_ANAL_OP_TYPE_IJMP:
 		case R_ANAL_OP_TYPE_RET:
 		case R_ANAL_OP_TYPE_ILL:
 			op->eob = true;
+			break;
+		case R_ANAL_OP_TYPE_LOAD:
+			if (instr->args[1].type == TYPE_LITERAL) {
+				op->ptr = mcore_pool_addr (addr, instr->args[1].value);
+				op->refptr = 4;
+				op->direction = R_ANAL_OP_DIR_READ;
+			}
 			break;
 		default:
 			break;

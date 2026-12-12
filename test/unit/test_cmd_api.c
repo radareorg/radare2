@@ -524,6 +524,35 @@ static bool test_graph_block_decompiler(void) {
 	mu_end;
 }
 
+static bool test_flag_command_status(void) {
+	static const char *invalid[] = {
+		"file",
+		"f=bad",
+		"fZ",
+		"fvjj",
+		"f 123",
+		"f+ 123",
+		"fm 0x40",
+		"fr absent newname",
+		"fzs absent",
+	};
+	RCore *core = r_core_new ();
+	mu_assert_notnull (core, "create core");
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (invalid); i++) {
+		mu_assert_eq (r_core_cmd0 (core, invalid[i]), R_CMD_RC_FAILURE, invalid[i]);
+		mu_assert_eq (core->rc, R_CMD_RC_FAILURE, invalid[i]);
+	}
+	mu_assert_eq (r_core_cmd0 (core, "f present"), R_CMD_RC_SUCCESS, "create flag");
+	mu_assert_eq (r_core_cmd0 (core, "f?present"), R_CMD_RC_SUCCESS, "query existing flag");
+	mu_assert_eq (core->num->value, 1, "flag exists");
+	mu_assert_eq (core->rc, R_CMD_RC_SUCCESS, "query exit code");
+	mu_assert_eq (r_core_cmd0 (core, "f?absent"), R_CMD_RC_SUCCESS, "query missing flag");
+	mu_assert_eq (core->num->value, 0, "flag does not exist");
+	r_core_free (core);
+	mu_end;
+}
+
 static int all_tests(void) {
 	mu_run_test (test_r_cmd_register);
 	mu_run_test (test_r_cmd_unregister);
@@ -538,6 +567,7 @@ static int all_tests(void) {
 	mu_run_test (test_r_core_plugin_context_callback);
 	mu_run_test (test_r_core_plugin_fini);
 	mu_run_test (test_graph_block_decompiler);
+	mu_run_test (test_flag_command_status);
 	return tests_passed != tests_run;
 }
 

@@ -392,9 +392,170 @@ R_API void r_core_anal_autoname_all_fcns(RCore *core) {
 	free (r_anal_cmd (core->anal, "autoname all"));
 }
 
-// Delegate to gopclntab plugin for go binary function recovery
+// Go function application, MIT, Copyright 2026 - AsherDLL.
+static bool go_comment_contains_line(const char *comment, const char *line) {
+	R_RETURN_VAL_IF_FAIL (line, false);
+	if (R_STR_ISEMPTY (comment) || R_STR_ISEMPTY (line)) {
+		return false;
+	}
+	const char *p = strstr (comment, line);
+	while (p) {
+		const bool start_ok = (p == comment) || p[-1] == '\n';
+		const char after = p[strlen (line)];
+		const bool end_ok = !after || after == '\n';
+		if (start_ok && end_ok) {
+			return true;
+		}
+		p = strstr (p + 1, line);
+	}
+	return false;
+}
+
+static void go_append_unique_comment(RAnal *anal, ut64 addr, const char *line) {
+	R_RETURN_IF_FAIL (anal && R_STR_ISNOTEMPTY (line));
+	const char *comment = r_meta_get_string (anal, R_META_TYPE_COMMENT, addr);
+	if (go_comment_contains_line (comment, line)) {
+		return;
+	}
+	char *next = comment && *comment? r_str_newf ("%s\n%s", comment, line): strdup (line);
+	if (!next) {
+		return;
+	}
+	r_meta_set_string (anal, R_META_TYPE_COMMENT, addr, next);
+	free (next);
+}
+
+static char *go_unique_name_for_addr(RAnal *anal, const char *base, ut64 addr) {
+	R_RETURN_VAL_IF_FAIL (anal && R_STR_ISNOTEMPTY (base), NULL);
+	RAnalFunction *f = r_anal_get_function_at (anal, addr);
+	if (f && !strcmp (f->name, base)) {
+		return strdup (base);
+	}
+	return r_str_newf ("%s.%"PFMT64x, base, addr);
+}
+
+static char *go_function_name_for_apply(RAnal *anal, ut64 addr, const char *safe_name) {
+	R_RETURN_VAL_IF_FAIL (anal && R_STR_ISNOTEMPTY (safe_name), NULL);
+	RAnalFunction *f = r_anal_get_function_at (anal, addr);
+	if (!f) {
+		return strdup (safe_name);
+	}
+	if (!strcmp (f->name, safe_name)) {
+		return strdup (safe_name);
+	}
+	(void)r_ref (f);
+	if (r_anal_function_rename (f, safe_name)) {
+		char *name = r_anal_function_is_registered (f)? strdup (f->name): NULL;
+		r_unref (f);
+		return name;
+	}
+	char *alt = go_unique_name_for_addr (anal, safe_name, addr);
+	if (alt && r_anal_function_rename (f, alt)) {
+		char *name = r_anal_function_is_registered (f)? strdup (f->name): NULL;
+		r_unref (f);
+		free (alt);
+		return name;
+	}
+	r_unref (f);
+	free (alt);
+	return NULL;
+}
+
+static char *go_create_function_name(RAnal *anal, ut64 addr, const char *safe_name) {
+	R_RETURN_VAL_IF_FAIL (anal && R_STR_ISNOTEMPTY (safe_name), NULL);
+	RAnalFunction *f = r_anal_create_function (anal, safe_name, addr, R_ANAL_FCN_TYPE_FCN, NULL);
+	if (f) {
+		return strdup (safe_name);
+	}
+	char *alt = go_unique_name_for_addr (anal, safe_name, addr);
+	if (!alt) {
+		return NULL;
+	}
+	f = r_anal_create_function (anal, alt, addr, R_ANAL_FCN_TYPE_FCN, NULL);
+	if (f) {
+		return alt;
+	}
+	free (alt);
+	return NULL;
+}
+
+R_IPI char *r_core_anal_golang_apply(RCore *core) {
+	RAnal *anal = core->anal;
+	RBinFile *bf = r_bin_cur (core->bin);
+	RVecRBinSymbol *symbols = bf? r_bin_file_get_symbols_vec (bf): NULL;
+	if (!symbols) {
+		return strdup ("");
+	}
+	HtUU *applied_addrs = ht_uu_new0 ();
+	int applied = 0;
+	int skipped = 0;
+	RBinSymbol *sym;
+	R_VEC_FOREACH (symbols, sym) {
+		if (sym->attr.lang != R_BIN_LANG_GO || sym->is_imported
+				|| !sym->type || strcmp (sym->type, R_BIN_TYPE_FUNC_STR)) {
+			continue;
+		}
+		const ut64 addr = core->io->va? r_bin_file_get_symbol_vaddr (bf, sym): sym->paddr;
+		const char *name = r_bin_name_tostring2 (sym->name, 'd');
+		if (!addr || addr == UT64_MAX || R_STR_ISEMPTY (name)) {
+			skipped++;
+			continue;
+		}
+		if (applied_addrs && ht_uu_find (applied_addrs, addr, NULL)) {
+			continue;
+		}
+		char *safe_name = r_name_filter_dup (name);
+		if (!safe_name) {
+			safe_name = r_str_newf ("go.%"PFMT64x, addr);
+		}
+		char *applied_name = NULL;
+		if (safe_name) {
+			applied_name = r_anal_get_function_at (anal, addr)
+				? go_function_name_for_apply (anal, addr, safe_name)
+				: go_create_function_name (anal, addr, safe_name);
+			free (safe_name);
+		}
+		if (!applied_name) {
+			skipped++;
+			continue;
+		}
+		if (r_flag_space_push (core->flags, "go")) {
+			char *flag_name = r_str_newf ("go.%s", applied_name);
+			if (flag_name) {
+				r_flag_set (core->flags, flag_name, addr, 1);
+				free (flag_name);
+			}
+			r_flag_space_pop (core->flags);
+		}
+		if (strcmp (applied_name, name)) {
+			char *orig = r_str_newf ("orig: %s", name);
+			if (orig) {
+				go_append_unique_comment (anal, addr, orig);
+				free (orig);
+			}
+		}
+		const RBinAddrline *line = r_bin_addrline_get (core->bin, sym->vaddr);
+		const char *file = line? r_bin_addrline_str (core->bin, line->file): NULL;
+		if (R_STR_ISNOTEMPTY (file)) {
+			char *src = line->line? r_str_newf ("src: %s:%u", file, line->line): r_str_newf ("src: %s", file);
+			if (src) {
+				go_append_unique_comment (anal, addr, src);
+				free (src);
+			}
+		}
+		free (applied_name);
+		if (applied_addrs) {
+			ht_uu_insert (applied_addrs, addr, 1);
+		}
+		applied++;
+	}
+	ht_uu_free (applied_addrs);
+	return r_str_newf ("[+] Applied %d function names to radare2 (%d skipped)", applied, skipped);
+}
+
 R_API void r_core_anal_autoname_all_golang_fcns(RCore *core) {
-	free (r_anal_cmd (core->anal, "gopclntab apply"));
+	R_RETURN_IF_FAIL (core);
+	free (r_core_anal_golang_apply (core));
 }
 
 static bool check_string_at(RCore *core, ut64 addr) {

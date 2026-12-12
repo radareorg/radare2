@@ -504,7 +504,7 @@ typedef struct {
 	char *nested;
 	char *descriptor;
 	bool enabled;
-	int grain;
+	ut32 grain;
 } SandboxCaptureProbe;
 
 static void *sandbox_capture_probe(void *user) {
@@ -531,11 +531,11 @@ bool test_cmd_str_pipe_sandbox(void) {
 	mu_assert_streq_free (output, "true\n", "unsandboxed capture permits execution");
 	mu_assert_false (r_sandbox_enable (false), "capture preserves disabled sandbox");
 
-	int old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_ENVIRON);
+	ut32 old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_ENVIRON);
 	SandboxCaptureProbe probe = { .core = core };
 	void *result = r_sandbox_run (R_SANDBOX_GRAIN_NONE, sandbox_capture_probe, &probe);
 	bool restored_enabled = r_sandbox_enable (false);
-	int restored_grain = r_sandbox_grain (old_grain);
+	ut32 restored_grain = r_sandbox_grain (old_grain);
 	r_core_free (core);
 	mu_assert_ptreq (result, &probe, "scope returns the callback result");
 	mu_assert_streq_free (probe.output, "false\n", "capture preserves execution restriction");
@@ -559,7 +559,7 @@ bool test_cmd_str_pipe_sandbox_exec(const char *command, const char *expected) {
 	mu_assert_true (r_core_write_at (core, 0, bytes, sizeof (bytes)), "write binary pipeline input");
 	char *input = r_core_cmd_str (core, "p8 4");
 	mu_assert_streq_free (input, "00610062\n", "pipeline fixture contains leading and embedded NULs");
-	int old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_ALL);
+	ut32 old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_ALL);
 	r_sandbox_enable (true);
 	char *output = r_core_cmd_str_pipe (core, command);
 	bool enabled = r_sandbox_enable (false);
@@ -588,13 +588,13 @@ bool test_cmd_str_pipe_capture_failure(void) {
 #if !LIBC_HAVE_PLEDGE && !HAVE_CAPSICUM && !LIBC_HAVE_PRIV_SET
 	RCore *core = r_core_new ();
 	r_cmd_add (core->rcmd, "!", sandbox_enable_probe);
-	int old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_ALL);
+	ut32 old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_ALL);
 	sandbox_capture_calls = 0;
 	char *output = r_core_cmd_str_pipe (core, "!enable");
 	bool capture_failed = !output;
 	free (output);
 	bool enabled = r_sandbox_enable (false);
-	int resulting_grain = r_sandbox_grain (old_grain);
+	ut32 resulting_grain = r_sandbox_grain (old_grain);
 	r_sandbox_disable (true);
 	r_sandbox_disable (true);
 	r_core_free (core);
@@ -607,7 +607,7 @@ bool test_cmd_str_pipe_capture_failure(void) {
 }
 
 static void *sandbox_mutation_probe(void *user) {
-	int *grain = user;
+	ut32 *grain = user;
 	r_sandbox_disable (true);
 	r_sandbox_enable (true);
 	r_sandbox_grain (R_SANDBOX_GRAIN_NONE);
@@ -617,10 +617,10 @@ static void *sandbox_mutation_probe(void *user) {
 }
 
 typedef struct {
-	int before;
-	int narrower;
-	int broader;
-	int after;
+	ut32 before;
+	ut32 narrower;
+	ut32 broader;
+	ut32 after;
 	bool exec;
 	bool environ_allowed;
 } SandboxPolicyProbe;
@@ -647,23 +647,23 @@ static void *sandbox_disjoint_probe(void *user) {
 }
 
 bool test_sandbox_scope_policy(void) {
-	int old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_FILES);
-	int requested = R_SANDBOX_GRAIN_EXEC | R_SANDBOX_GRAIN_ENVIRON;
+	ut32 old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_FILES);
+	ut32 requested = R_SANDBOX_GRAIN_EXEC | R_SANDBOX_GRAIN_ENVIRON;
 	SandboxPolicyProbe probe = { 0 };
 	void *result = r_sandbox_run (requested, sandbox_policy_probe, &probe);
-	int all = R_SANDBOX_GRAIN_NONE;
+	ut32 all = R_SANDBOX_GRAIN_NONE;
 	r_sandbox_run (R_SANDBOX_GRAIN_ALL, sandbox_mutation_probe, &all);
 	bool disjoint_denied = false;
 	r_sandbox_run (R_SANDBOX_GRAIN_FILES, sandbox_disjoint_probe, &disjoint_denied);
 	bool restored_enabled = r_sandbox_enable (false);
-	int restored_grain = r_sandbox_grain (old_grain);
+	ut32 restored_grain = r_sandbox_grain (old_grain);
 	mu_assert_ptreq (result, &probe, "scope returns callback result");
 	mu_assert_eq (probe.before, requested, "disabled base grain does not restrict scope");
 	mu_assert_eq (probe.narrower, R_SANDBOX_GRAIN_ENVIRON, "nested partial scopes intersect permissions");
 	mu_assert_eq (probe.broader, requested, "nested all cannot grant permissions");
 	mu_assert_eq (probe.after, requested, "nested scope restores outer policy");
 	mu_assert_true (probe.exec && probe.environ_allowed, "granted permissions remain usable");
-	mu_assert_eq (all, (int)R_SANDBOX_GRAIN_ALL, "all-permissions scope remains immutable");
+	mu_assert_eq (all, R_SANDBOX_GRAIN_ALL, "all-permissions scope remains immutable");
 	mu_assert_true (disjoint_denied, "disjoint scopes deny combined alternative permissions");
 	mu_assert_false (restored_enabled, "scope mutations do not enable the base sandbox");
 	mu_assert_eq (restored_grain, R_SANDBOX_GRAIN_FILES, "scope mutations preserve disabled base grain");
@@ -672,7 +672,7 @@ bool test_sandbox_scope_policy(void) {
 
 bool test_sandbox_scope_restoration(void) {
 #if !LIBC_HAVE_PLEDGE && !HAVE_CAPSICUM && !LIBC_HAVE_PRIV_SET
-	int old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_ENVIRON);
+	ut32 old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_ENVIRON);
 	r_sandbox_enable (true);
 	SandboxPolicyProbe probe = { 0 };
 	r_sandbox_run (R_SANDBOX_GRAIN_EXEC | R_SANDBOX_GRAIN_ENVIRON, sandbox_policy_probe, &probe);
@@ -680,11 +680,11 @@ bool test_sandbox_scope_restoration(void) {
 	bool grain_restored = r_sandbox_check (R_SANDBOX_GRAIN_ENVIRON)
 		&& !r_sandbox_check (R_SANDBOX_GRAIN_EXEC);
 	r_sandbox_disable (true);
-	int disabled_grain = R_SANDBOX_GRAIN_NONE;
+	ut32 disabled_grain = R_SANDBOX_GRAIN_NONE;
 	r_sandbox_run (R_SANDBOX_GRAIN_EXEC, sandbox_mutation_probe, &disabled_grain);
 	bool disabled_restored = !r_sandbox_enable (false);
 	bool restore_slot_preserved = r_sandbox_disable (false);
-	int restored_grain = r_sandbox_grain (old_grain);
+	ut32 restored_grain = r_sandbox_grain (old_grain);
 	r_sandbox_disable (true);
 	r_sandbox_disable (true);
 	mu_assert_eq (probe.before, R_SANDBOX_GRAIN_ENVIRON, "scope intersects enabled base permissions");
@@ -737,7 +737,7 @@ bool test_sandbox_scope_threads(void) {
 	r_th_start (thread);
 	r_th_sem_wait (probe.ready);
 	bool unaffected = !r_sandbox_enable (false) && r_sandbox_check (R_SANDBOX_GRAIN_EXEC);
-	int main_grain = R_SANDBOX_GRAIN_ALL;
+	ut32 main_grain = R_SANDBOX_GRAIN_ALL;
 	r_sandbox_run (R_SANDBOX_GRAIN_NONE, sandbox_mutation_probe, &main_grain);
 	r_th_sem_post (probe.resume);
 	r_th_wait (thread);

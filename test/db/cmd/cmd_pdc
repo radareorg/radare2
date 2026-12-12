@@ -346,6 +346,29 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=pdc decompiles after a function's calling convention is removed
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+%R2_DEBUG_ASSERT=1
+wx c3
+af
+tcc rax pdc_test (rdi);
+afc pdc_test
+pdc~callconv
+tcc-pdc_test
+pdc~callconv,fcn.,return
+EOF
+EXPECT=<<EOF
+// callconv: rax pdc_test (rdi);
+void fcn.00000000 (void) {
+    return
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot find return type for pdc_test
+EOF
+RUN
+
 NAME=pdc keeps both lines when a call hint follows the line of its symbol
 FILE=malloc://64
 ARGS=-a x86 -b 64
@@ -1366,6 +1389,20 @@ void fcn.00000000 (void) {
 
 }
 
+EOF
+RUN
+
+NAME=pdca keeps the assembly hint alongside cached instruction rows
+FILE=hex://b801000000c3
+ARGS=-a x86 -b64 -e pdc.optimize=true
+CMDS=<<EOF
+af
+ahd mov eax, 42 @ 0
+pdca~mov,ret
+EOF
+EXPECT=<<EOF
+ 0x00000000 | mov eax, 42                    |     mov eax, 42
+ 0x00000005 | ret                            |     return 42
 EOF
 RUN
 
@@ -2714,6 +2751,22 @@ void entry0 (int64_t arg1) {
 EOF
 EXPECT_ERR=<<EOF
 ERROR: Unknown subcommand
+EOF
+RUN
+
+NAME=pdw and pd:w print the r2zword install hint
+FILE=malloc://512
+CMDS=<<EOF
+pdw
+pd:w
+pd:wj
+pd:w?
+EOF
+EXPECT=<<EOF
+You need to install the plugin with r2pm -ci r2zword
+You need to install the plugin with r2pm -ci r2zword
+You need to install the plugin with r2pm -ci r2zword
+You need to install the plugin with r2pm -ci r2zword
 EOF
 RUN
 

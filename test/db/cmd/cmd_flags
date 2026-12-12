@@ -59,6 +59,31 @@ visible
 EOF
 RUN
 
+NAME=fsr accepts an explicit source flagspace
+FILE=malloc://512
+CMDS=<<EOF
+fs-*
+fs old
+fs current
+fsr old new
+fs*
+fsr selected
+fs*
+{"cmd":"fsr missing unused"}~{code}
+q 0
+EOF
+EXPECT=<<EOF
+fs current
+fs new
+fs current # current
+fs new
+fs selected
+fs selected # current
+1
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=f command with space
 FILE=malloc://512
 CMDS=<<EOF
@@ -68,6 +93,23 @@ EOF
 EXPECT=<<EOF
 0x00001000 1 foobar
 EOF
+RUN
+
+NAME=f and f+ accept single-digit addresses
+FILE=malloc://512
+CMDS=<<EOF
+s 0x20
+f first 1 5
+f+ second 2 6
+f current 3
+f
+EOF
+EXPECT=<<EOF
+0x00000005 1 first
+0x00000006 2 second
+0x00000020 3 current
+EOF
+EXPECT_ERR=
 RUN
 
 NAME=no flags
@@ -81,6 +123,47 @@ NAME=no flags*
 FILE=malloc://512
 CMDS=f*
 EXPECT=<<EOF
+EOF
+RUN
+
+NAME=fi ranges and invalid subcommands
+FILE=malloc://512
+CMDS=<<EOF
+f first=0x10
+f last=0x13
+f outside=0x14
+s 0x10
+b 4
+?e block
+fi
+?e size
+fi 1
+?e range
+fi 0x13 0x14
+fij~{[1].name}
+fij 1~{[0].name}
+file
+?vi $?
+fil 4
+fijunk
+q 0
+EOF
+EXPECT=<<EOF
+block
+0x00000010 1 first
+0x00000013 1 last
+size
+0x00000010 1 first
+range
+0x00000013 1 last
+last
+first
+1
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid `l` subcommand, try `fi?`
+ERROR: Invalid `l` subcommand, try `fi?`
+ERROR: Invalid `j` subcommand, try `fi?`
 EOF
 RUN
 
@@ -243,6 +326,40 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=Invalid flag expressions leave addresses and sizes alone
+FILE=malloc://512
+CMDS=<<EOF
+f zero 4 0
+f here 6 0x10
+f remote=0x10010
+s 0x10
+{"cmd":"fm 8/0"}~{code}
+{"cmd":"fl missing_flag"}~{code}
+{"cmd":"fl missing_flag 3"}~{code}
+{"cmd":"f-0xzz"}~{code}
+{"cmd":"fR 0x10000 missing_flag"}~{code}
+fb 0x100
+{"cmd":"fb missing_flag"}~{code}
+{"cmd":"fb missing_flag here"}~{code}
+fb
+f
+EOF
+EXPECT=<<EOF
+1
+1
+1
+1
+1
+1
+1
+256 0x100
+0x00000000 4 zero
+0x00000010 6 here
+0x00010010 1 remote
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=fl
 FILE=malloc://1024
 CMDS=<<EOF
@@ -260,6 +377,26 @@ EXPECT=<<EOF
 0x00000021 12 test
 0x00000021 333 test
 EOF
+RUN
+
+NAME=fla rejects trailing letters before resizing flags
+FILE=malloc://512
+CMDS=<<EOF
+f first 0 0x10
+f second=0x20
+{"cmd":"flawed"}~{code}
+{"cmd":"flunk"}~{code}
+fl @ 0x10
+fla first
+fl @ 0x10
+EOF
+EXPECT=<<EOF
+1
+1
+0x00000000
+0x00000010
+EOF
+EXPECT_ERR=
 RUN
 
 NAME=fj
@@ -296,6 +433,23 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=ff and ffs handle distances above INT_MAX
+FILE=malloc://512
+CMDS=<<EOF
+f distant=0x80000010
+ff distant
+ffs distant
+ff missing
+ffs missing
+EOF
+EXPECT=<<EOF
+2147483664
+0x80000010
+0
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=fd
 FILE=malloc://1024
 CMDS=<<EOF
@@ -305,6 +459,24 @@ EOF
 EXPECT=<<EOF
 a.0 + 256
 EOF
+RUN
+
+NAME=fd selects JSON only from the command suffix
+FILE=malloc://512
+CMDS=<<EOF
+f justhere=0x10
+fd justhere
+fd. justhere
+fdj justhere~{name}
+fd.j justhere~{[0].name}
+EOF
+EXPECT=<<EOF
+justhere
+justhere
+justhere
+justhere
+EOF
+EXPECT_ERR=
 RUN
 
 NAME=fd. with flags
@@ -602,6 +774,26 @@ EOF
 EXPECT=<<EOF
 2
 EOF
+RUN
+
+NAME=fc- removes only the named flag's color
+FILE=malloc://512
+CMDS=<<EOF
+f first=0x10
+f second=0x10
+fc first=red
+fc second=blue
+fc-first
+fc*
+fc-0x10
+fc*
+EOF
+EXPECT=<<EOF
+red
+blue
+'fc second=blue
+EOF
+EXPECT_ERR=
 RUN
 
 # merged: flag color

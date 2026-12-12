@@ -1,7 +1,7 @@
 #!/bin/sh
 cp -f dist/plugins-cfg/plugins.mingw.cfg plugins.cfg
 export CC=x86_64-w64-mingw32-gcc
-export CFLAGS="-pthread"
+export CFLAGS="-pthread -D_WIN32_WINNT=0x0600"
 
 ./configure --with-ostype=windows --with-compiler=x86_64-w64-mingw32-gcc --prefix=/ || exit 1
 make -j4 || exit 1

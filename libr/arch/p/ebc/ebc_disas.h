@@ -1,13 +1,13 @@
 #ifndef R2_EBC_DISAS_H
 #define R2_EBC_DISAS_H
 
-#include <stdint.h>
+#include <r_types.h>
 
 #define EBC_OPCODE_MASK		0x3F
 #define EBC_MODIFIER_MASK	0xC0
 #define EBC_OPERAND1_MASK       0x07
 #define EBC_OPERAND2_MASK       (0x07 << 4)
-#define EBC_OPERAND1_DIRECT     0x08
+#define EBC_OPERAND1_INDIRECT   0x08
 #define EBC_OPERAND2_DIRECT     0xA0
 #define EBC_OPERAND1_INDX	0x01
 #define EBC_OPERAND2_INDX	0x02
@@ -16,9 +16,10 @@
 
 #define EBC_INSTR_MAXLEN	32
 #define EBC_OPERANDS_MAXLEN	32
+#define EBC_MAX_INSN_SIZE	18
 
 #define EBC_NTH_BIT(n)		(1ULL << n)
-#define EBC_N_BIT_MASK(n)	(~(~0U << (n)))
+#define EBC_N_BIT_MASK(n)	(~(~0ULL << (n)))
 #define EBC_GET_BIT(v,n)	((v >> n) & 1)
 
 #define TEST_BIT(x,n)		(x & (1 << n))
@@ -91,6 +92,6 @@ typedef struct ebc_command {
 	char operands[EBC_OPERANDS_MAXLEN];
 } ebc_command_t;
 
-int ebc_decode_command(const uint8_t *instr, ebc_command_t *cmd);
+int ebc_decode_command(const ut8 *instr, int len, ebc_command_t *cmd);
 
 #endif /* EBC_DISAS_H */

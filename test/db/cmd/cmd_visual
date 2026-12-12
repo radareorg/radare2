@@ -1,3 +1,140 @@
+NAME=visual variable deletion clears recovered operand comments
+FILE=malloc://64
+ARGS=-a x86 -b 64 -e anal.cc=amd64
+TIMEOUT=10
+CMDS=<<EOF
+e scr.wheel=false
+e scr.feedback=0
+e scr.cols=80
+e scr.rows=12
+wx 89f8c3
+af
+CCu user-note @ 0
+Ct. @ 0
+<v-qqq
+Vv @e:scr.interactive=true > /dev/null
+afvr
+Ct. @ 0
+pd 1~arg1~?
+pd 1~user-note~?
+EOF
+EXPECT=<<EOF
+arg1
+0
+1
+EOF
+RUN
+
+NAME=visual variables page and delete within the selected function
+FILE=malloc://256
+ARGS=-a x86 -b 64
+TIMEOUT=10
+CMDS=<<EOF
+e scr.wheel=false
+e scr.feedback=0
+e scr.cols=100
+e scr.rows=8
+af+ 0x20 fcn.first
+afb+ 0x20 0x20 8
+af+ 0x40 fcn.second
+afb+ 0x40 0x40 8
+afvb -8 keep int @ 0x20
+afvb -8 one int @ 0x40
+afvb -16 two int @ 0x40
+afvb -24 three int @ 0x40
+afvs -32 four int @ 0x40
+s 0x20
+<jvJ-qqq
+Vv @e:scr.interactive=true > /dev/null
+afv* @ 0x40
+<jvJK-j--jkr-tqqq
+Vv @e:scr.interactive=true > /dev/null
+afv* @ 0x40
+afv* @ 0x20
+aflc
+s
+EOF
+EXPECT=<<EOF
+'afvb -8 one int
+'afvb -16 two int
+'afvs -32 four int
+'afvb -8 keep int
+2
+0x20
+EOF
+RUN
+
+NAME=visual variables add edit and sign the selected function away from the seek
+FILE=malloc://256
+ARGS=-a x86 -b 64
+TIMEOUT=10
+CMDS=<<EOF
+e scr.wheel=false
+e scr.feedback=0
+e scr.cols=60
+e scr.rows=14
+af+ 0x20 fcn.first
+afb+ 0x20 0x20 8
+af+ 0x40 fcn.second
+afb+ 0x40 0x40 8
+afvb -8 keep int @ 0x20
+s 0x20
+"<jvarno_such_register\n.ab-8\nnew_bp\n\nas-16\nnew_sp\n\narrax\nnew_reg\n\n\tj\tr\x15renamed\nt\x15unsigned long\nr\x15\nqqq"
+Vv @e:scr.interactive=true > /dev/null
+afv* @ 0x20
+afv* @ 0x40
+"<jvs\x15long fcn.second(void)\nqqq"
+Vv @e:scr.interactive=true > /dev/null
+afs @ 0x20
+afs @ 0x40
+EOF
+EXPECT=<<EOF
+'afvb -8 keep int
+'afvr rax renamed unsigned long
+'afvb -8 new_bp int32_t
+'afvs -16 new_sp int32_t
+void fcn.first ();
+long fcn.second ();
+EOF
+RUN
+
+NAME=visual variables follow selected accesses and go to a containing function
+FILE=malloc://256
+ARGS=-a x86 -b 64
+TIMEOUT=10
+CMDS=<<EOF
+e scr.wheel=false
+e scr.feedback=0
+e scr.cols=100
+e scr.rows=14
+af+ 0x20 fcn.first
+afb+ 0x20 0x20 8
+af+ 0x40 fcn.second
+afb+ 0x40 0x40 8
+afvb -8 a_var int @ 0x40
+afvb -16 b_var int @ 0x40
+afvb -24 no_access int @ 0x40
+afvbg -8 0x42 @ 0x40
+afvbs -16 0x45 @ 0x40
+e cmd.vprompt=f picked=$$
+s 0x20
+"<jvx\x03qqq"
+Vv @e:scr.interactive=true > /dev/null
+?v picked
+"<jvjjx.kx\nq"
+Vv @e:scr.interactive=true > /dev/null
+?v picked
+"<vg0x42\n\nq"
+Vv @e:scr.interactive=true > /dev/null
+?v picked
+EOF
+EXPECT=<<EOF
+0x20
+0x45
+0x40
+EOF
+RUN
+
 NAME=visual marks scroll with arrows page keys and mouse wheel before deletion
 FILE=malloc://512
 CMDS=<<EOF

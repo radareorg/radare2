@@ -142,6 +142,35 @@ static const ut8 *parse_attr_value(DwarfStrSections *sections, const ut8 *obuf, 
 
 	const bool be = r_bin_is_big_endian (bin);
 
+	// DW_FORM_indirect: the actual form is a ULEB128 at the start of the value
+	RBinDwarfAttrDef indirect_def;
+	if (def->attr_form == DW_FORM_indirect) {
+		ut64 form = DW_FORM_indirect;
+		int depth = 0;
+		while (form == DW_FORM_indirect) {
+			if (depth++ > 8) {
+				return NULL;
+			}
+			buf = dwarf_read_uleb_index (buf, buf_end, &form);
+			if (!buf || form > UT16_MAX) {
+				return NULL;
+			}
+		}
+		indirect_def = *def;
+		indirect_def.attr_form = form;
+		if (form == DW_FORM_implicit_const) {
+			// the constant is stored inline, not in the abbrev
+			st64 sc = 0;
+			buf = dwarf_read_sleb (buf, buf_end, &sc);
+			if (!buf) {
+				return NULL;
+			}
+			indirect_def.special = sc;
+		}
+		def = &indirect_def;
+		value->attr_form = form;
+	}
+
 	// https://www.dwarfstd.org/doc/DWARF4.pdf#page=161http://www.dwarfstd.org/doc/DWARF4.pdf#page=161&zoom=100,0,560zoom=100,0,560
 	switch (def->attr_form) {
 	case DW_FORM_addr:
@@ -171,12 +200,14 @@ static const ut8 *parse_attr_value(DwarfStrSections *sections, const ut8 *obuf, 
 		value->kind = DW_AT_KIND_CONSTANT;
 		buf = dwarf_read_index (buf, buf_end, be, 8, &value->uconstant);
 		break;
-	case DW_FORM_data16: // TODO Fix this, right now I just read the data, but I need to make storage for it
-		value->kind = DW_AT_KIND_CONSTANT;
+	case DW_FORM_data16:
+		// 16 bytes (an MD5 or a UUID), keep them whole as a block
+		value->kind = DW_AT_KIND_BLOCK;
 		if ((size_t)(buf_end - buf) < 16) {
 			return NULL;
 		}
-		value->uconstant = r_read_ble64 (buf + 8, be);
+		value->block.length = 16;
+		value->block.data = buf;
 		buf += 16;
 		break;
 	case DW_FORM_sdata:
@@ -446,7 +477,6 @@ static const ut8 *parse_attr_value(DwarfStrSections *sections, const ut8 *obuf, 
 	case 0:
 		value->uconstant = 0;
 		return NULL;
-		// TODO: handle DW_FORM_indirect
 	default:
 		R_LOG_WARN ("Unknown DW_FORM 0x%02" PFMT64x, def->attr_form);
 		value->uconstant = 0;

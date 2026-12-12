@@ -32,7 +32,7 @@ static RCoreHelpMessage help_msg_e = {
 #endif
 	"e.", "a=b", "same as 'e a=b' but without using a space",
 	"e,", "[table-query]", "show the output in table format",
-	"e:", "k=v:k=v:k=v", "comma or colon separated k[=v]",
+	"e:", "k=v:k=v:k=v", "colon-separated k[=v] expressions",
 	"e-", "", "reset config vars",
 	"e*", "", "dump config vars in r commands",
 	"e!", "a", "invert the boolean value of 'a' var",
@@ -185,14 +185,17 @@ static bool cmd_load_theme(RCore *core, const char *_arg) {
 	char *theme_script = get_theme_script (core, _arg);
 	if (R_STR_ISNOTEMPTY (theme_script)) {
 		core->cmdfilter = "ec ";
-		// Enable batch mode to skip individual pal_reload calls
-		core->cons->context->pal_batch = true;
+		RConsContext *ctx = core->cons->context;
+		const bool was_batch = ctx->pal_batch;
+		const bool was_dirty = ctx->pal_dirty;
+		ctx->pal_batch = true;
+		ctx->pal_dirty = false;
 		r_core_cmd_lines (core, theme_script);
-		core->cons->context->pal_batch = false;
-		// Single reload after all color changes
-		r_cons_pal_reload (core->cons);
-		// Note: Do NOT clear pal_dirty here - it needs to remain set so that
-		// r_cons_pop() will propagate the cpal changes to the parent context
+		ctx->pal_batch = was_batch;
+		if (ctx->pal_dirty && !was_batch) {
+			r_cons_pal_reload (core->cons);
+		}
+		ctx->pal_dirty |= was_dirty;
 		core->cmdfilter = NULL;
 		ret = true; // maybe the script fails?
 	} else {
@@ -519,14 +522,7 @@ static bool cmd_ec(RCore *core, const char *input) {
 			if (q) {
 				// Set color
 				*q++ = 0;
-				if (r_cons_pal_set (core->cons, p, q)) {
-					core->cons->context->pal_dirty = true;
-					if (!core->cons->context->pal_batch) {
-						r_cons_pal_reload (core->cons);
-						// if we uncomment this changing color theme doesnt work from rcore_cmd_str
-						// core->cons->context->pal_dirty = false;
-					}
-				}
+				r_cons_pal_set (core->cons, p, q);
 			} else {
 				char color[32] = { 0 };
 				RColor rcolor = r_cons_pal_get (core->cons, p);
@@ -623,9 +619,9 @@ static bool core_config_list(RCore *core, const char *str, int rad) {
 	return found;
 }
 
-static void core_config_eval(RCore *core, const char *input, bool uhm) {
-	char *res = r_config_eval (core->config, input, uhm, NULL);
-	r_cons_print (core->cons, res);
+static void core_config_eval(RCore *core, const char *input, char separator) {
+	char *res = r_config_eval (core->config, input, separator, NULL);
+	r_cons_print (core->cons, r_str_get (res));
 	free (res);
 }
 
@@ -877,30 +873,29 @@ static int cmd_eval(void *data, const char *input) {
 		}
 		break;
 	case ':': // "e:"
-		core_config_eval (core, input + 1, true);
+		core_config_eval (core, input + 1, ':');
 		break;
 	case ',': // "e,"
 		cmd_eval_table (core, input + 1);
 		break;
 	case '.': // "e "
 	case ' ': // "e "
-		if (strchr (input, '=')) {
-			core_config_eval (core, r_str_trim_head_ro (input + 1), false);
-		} else {
+		if (!strchr (input, '=')) {
 			if (r_str_endswith (input, ".") && !r_str_endswith (input, "..")) {
 				const char *key = r_str_trim_head_ro (input + 1);
 				if (!core_config_list (core, key, 0)) {
 					R_LOG_ERROR ("Invalid config key %s", key);
 				}
-			} else if (r_str_endswith (input, ".?")) {
+				break;
+			}
+			if (r_str_endswith (input, ".?")) {
 				char *w = r_str_ndup (input, strlen (input) - 1);
 				core_config_list (core, w, 2);
 				free (w);
-			} else {
-				// XXX we cant do "e cmd.gprompt=dr=", because the '=' is a token, and quotes dont affect him
-				core_config_eval (core, r_str_trim_head_ro (input + 1), false);
+				break;
 			}
 		}
+		core_config_eval (core, input + 1, 0);
 		break;
 	default:
 		r_core_return_invalid_command (core, "e", *input);

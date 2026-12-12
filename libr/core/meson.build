@@ -30,7 +30,6 @@ r_core_sources += [
   #'dmh_macos.c',
   #'dmh_windows.c',
   'corelog.c',
-  'panels.c',
   'patch.c',
   'xpatch.c',
   'cplugin.c',

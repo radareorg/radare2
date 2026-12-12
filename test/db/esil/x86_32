@@ -2029,7 +2029,7 @@ EXPECT=<<EOF
     "type": "cmp",
     "reloc": false,
     "type_num": 15,
-    "type2_num": 0
+    "type2_num": 16
   }
 ]
 EOF

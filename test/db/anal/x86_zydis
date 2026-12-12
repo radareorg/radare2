@@ -600,3 +600,21 @@ stackptr: 18446744073709551612
 EOF
 EXPECT_ERR=
 RUN
+
+NAME=Zydis aaft keeps the local type after bts and jb
+REQUIRE=zydis
+FILE=malloc://32
+ARGS=-a x86.zydis -b 64
+CMDS=<<EOF
+# bts dword [rbp-4], 3 then jb
+wx 554889e54883ec10c745fc010000000fba6dfc037202c9c3c9c3
+af
+aei
+aeim
+aaft
+afv
+EOF
+EXPECT=<<EOF
+var int32_t var_4h @ rbp-0x4
+EOF
+RUN

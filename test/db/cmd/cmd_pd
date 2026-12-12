@@ -261,6 +261,71 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=pd colors immediate values with the active theme
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e scr.color=3
+e asm.addr=false
+e asm.bytes=false
+e asm.comments=false
+e asm.lines=false
+e asm.sub.names=false
+e asm.flags=false
+e scr.color.mnemonics=false
+ec reg rgb:111111
+ec fname rgb:222222
+ec nop rgb:333333
+ec num rgb:444444
+ec input rgb:555555
+ec flag rgb:666666
+wx 48b8efcdab907856341248b9eecdab907856341248baefcdab9078563412
+e scr.color.uniqimm=true
+pd 3
+e scr.color.ops=false
+pd 1
+e scr.color.ops=true
+ec nop rgb:123456
+pd 1
+e scr.color.uniqimm=false
+pd 1
+e scr.color.uniqimm=true
+e scr.color=0
+pd 1
+e scr.color=3
+ec b0x00 rgb:112233
+ec b0x7f rgb:112233
+ec b0xff rgb:112233 . bold
+ec fname rgb:aabbcc
+ec nop rgb:aabbcc
+ec push rgb:aabbcc
+ec diff.match rgb:aabbcc
+wx 48b8efcdab907856341248b9f1cdab907856341248baf3cdab907856341248bbf1cdab9078563412
+pd 4
+pdi 4
+pd 1 @ 0xa
+EOF
+EXPECT=<<EOF
+     movabs[38;2;17;17;17m rax[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;51;51;51m0x1234567890abcdef[0m
+     movabs[38;2;17;17;17m rcx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;34;34;34m0x1234567890abcdee[0m
+     movabs[38;2;17;17;17m rdx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;51;51;51m0x1234567890abcdef[0m
+     movabs[38;2;85;85;85m rax[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;85;85;85m0x1234567890abcdef[0m
+     movabs[38;2;17;17;17m rax[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;18;52;86m0x1234567890abcdef[0m
+     movabs[38;2;17;17;17m rax[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;68;68;68m0x1234567890abcdef[0m
+     movabs rax, 0x1234567890abcdef
+     movabs[38;2;17;17;17m rax[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;170;187;204m0x1234567890abcdef[0m
+     movabs[38;2;17;17;17m rcx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;17;34;51m0x1234567890abcdf1[0m
+     movabs[38;2;17;17;17m rdx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;170;187;204m0x1234567890abcdf3[0m
+     movabs[38;2;17;17;17m rbx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;17;34;51m0x1234567890abcdf1[0m
+[0mmovabs[38;2;17;17;17m rax[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;170;187;204m0x1234567890abcdef[0m[0m
+[0mmovabs[38;2;17;17;17m rcx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;17;34;51m0x1234567890abcdf1[0m[0m
+[0mmovabs[38;2;17;17;17m rdx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;170;187;204m0x1234567890abcdf3[0m[0m
+[0mmovabs[38;2;17;17;17m rbx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;17;34;51m0x1234567890abcdf1[0m[0m
+     movabs[38;2;17;17;17m rcx[0m,[38;2;102;102;102m[38;2;102;102;102m [38;2;170;187;204m0x1234567890abcdf1[0m
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=pd bits hint
 FILE=malloc://512
 ARGS=-a snes

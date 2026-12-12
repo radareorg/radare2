@@ -35,6 +35,9 @@
 #include <sys/ioctl.h>
 #ifndef __wasi__
 #include <sys/resource.h>
+#if LIBC_HAVE_FORK && !__APPLE__
+#include <sys/wait.h>
+#endif
 #include <grp.h>
 #endif
 #include <errno.h>
@@ -239,8 +242,13 @@ static char *getstr(const char *src, size_t *R_NULLABLE out_len, bool escape) {
 				len--;
 				if (ret[len] == '"') {
 					ret[len] = 0;
-					r_str_unescape (ret);
-					goto beach;
+					int unescaped = r_str_unescape (ret);
+					if (unescaped || !len) {
+						len = unescaped;
+						goto beach;
+					}
+					free (ret);
+					return NULL;
 				}
 				R_LOG_ERROR ("Unterminated string literal in input: \" expected");
 			}
@@ -390,8 +398,96 @@ static void setASLR(RRunProfile *r, int enabled) {
 #endif
 }
 
-#if __APPLE__ && !__POWERPC__
+#if R2__UNIX__ && !__wasi__
+#if LIBC_HAVE_FORK
+static bool write_stdin_data(const char *data, size_t length) {
+	while (length) {
+		ssize_t written = write (STDOUT_FILENO, data, R_MIN (length, ST32_MAX));
+		if (written < 0 && errno == EINTR) {
+			continue;
+		}
+		if (written <= 0) {
+			return false;
+		}
+		data += written;
+		length -= written;
+	}
+	return true;
+}
+
+static bool pipe_stdin(const char *command, const char *data, size_t length, bool newline) {
+	int fds[2];
+	if (pipe (fds) < 0) {
+		return false;
+	}
+	pid_t launcher = r_sys_fork ();
+	if (!launcher) {
+		close (fds[0]);
+		if (fds[1] != STDOUT_FILENO) {
+			if (dup2 (fds[1], STDOUT_FILENO) < 0) {
+				_exit (1);
+			}
+			close (fds[1]);
+		}
+		// The producer must not become a child of the target program.
+		pid_t producer = r_sys_fork ();
+		if (producer) {
+			_exit (producer < 0? 1: 0);
+		}
+		if (command) {
+			_exit (r_sys_cmd (command));
+		}
+		bool written = write_stdin_data (data, length) && (!newline || write_stdin_data ("\n", 1));
+		_exit (written? 0: 1);
+	}
+	close (fds[1]);
+	int status;
+	pid_t waited = -1;
+	if (launcher > 0) {
+		do {
+			waited = waitpid (launcher, &status, 0);
+		} while (waited < 0 && errno == EINTR);
+	}
+	bool ok = waited > 0 && WIFEXITED (status) && !WEXITSTATUS (status);
+	if (fds[0] != STDIN_FILENO) {
+		ok = ok && dup2 (fds[0], STDIN_FILENO) >= 0;
+		close (fds[0]);
+	} else if (!ok) {
+		close (fds[0]);
+	}
+	return ok;
+}
+#endif
+
+static bool redirect_stdin_data(const char *data, size_t length, bool newline) {
+#if LIBC_HAVE_FORK
+	return pipe_stdin (NULL, data, length, newline);
+#elif R2_UEFI
+	return false;
 #else
+	if (r_sandbox_enable (false) || !r_sandbox_check (R_SANDBOX_GRAIN_DISK)) {
+		return false;
+	}
+	FILE *file = tmpfile ();
+	if (!file) {
+		return false;
+	}
+	bool ok = fwrite (data, 1, length, file) == length
+		&& (!newline || fputc ('\n', file) != EOF)
+		&& fseek (file, 0, SEEK_SET) == 0;
+	int fd = ok? dup (fileno (file)): -1;
+	fclose (file);
+	if (fd < 0) {
+		return false;
+	}
+	ok = dup2 (fd, STDIN_FILENO) >= 0;
+	close (fd);
+	return ok;
+#endif
+}
+#endif
+
+#if !__APPLE__ || __POWERPC__
 #if HAVE_PTY
 static void restore_saved_fd(int saved, bool restore, int fd) {
 	if (saved == -1) {
@@ -491,82 +587,61 @@ static int handle_redirection_proc(const char *cmd, bool in, bool out, bool err)
 #endif
 
 static bool handle_redirection(const char *cmd, bool in, bool out, bool err) {
-#if __APPLE__ && !__POWERPC__
-	// XXX handle this in other layer since things changes a little bit
-	// this seems like a really good place to refactor stuff
-	return true;
-#else
 	if (R_STR_ISEMPTY (cmd)) {
 		return true;
 	}
-	if (cmd[0] == '"') {
-#ifdef __wasi__
-		R_LOG_ERROR ("Cannot create pipe");
-#elif R2__UNIX__
-		if (in) {
-			int pipes[2] = { -1, -1 };
-			if (pipe (pipes) != -1) {
-				size_t cmdl = strlen (cmd) - 2;
-				if (write (pipes[1], cmd + 1, cmdl) != cmdl) {
-					R_LOG_ERROR ("Cannot write to the pipe");
-					close (0);
-					return false;
-				}
-				if (write (pipes[1], "\n", 1) != 1) {
-					R_LOG_ERROR ("Cannot write to the pipe");
-					close (0);
-					return false;
-				}
-				close (0);
-				dup2 (pipes[0], 0);
-			} else {
-				R_LOG_ERROR ("Cannot create pipe");
-			}
+#if __APPLE__ && !__POWERPC__
+	if (!in || out || err) {
+		return true;
+	}
+#endif
+	if (*cmd == '"') {
+		if (!in) {
+			return true;
 		}
-#else
-#ifdef _MSC_VER
-#pragma message("string redirection handle not yet done")
-#else
-#warning quoted string redirection handle not yet done
-#endif
-#endif
-	} else if (cmd[0] == '!') {
-		// redirection to a process
-		return handle_redirection_proc (cmd + 1, in, out, err);
-	} else {
-		// redirection to a file
-		int f, flag = 0, mode = 0;
-		flag |= in? O_RDONLY: 0;
-		flag |= out? O_WRONLY | O_CREAT: 0;
-		flag |= err? O_WRONLY | O_CREAT: 0;
-#ifdef R2__WINDOWS__
-		mode = _S_IREAD | _S_IWRITE;
-#else
-		mode = S_IRUSR | S_IWUSR;
-#endif
-		f = open (cmd, flag, mode);
-		if (f < 0) {
-			R_LOG_ERROR ("Cannot open: %s", cmd);
+#if R2__UNIX__ && !__wasi__
+		size_t length = strlen (cmd);
+		if (length < 2 || cmd[length - 1] != '"') {
+			R_LOG_ERROR ("Unterminated string literal in input: \" expected");
 			return false;
 		}
-#ifndef __wasi__
-#define DUP(x) \
-	{ \
-		close (x); \
-		dup2 (f, x); \
+		return redirect_stdin_data (cmd + 1, length - 2, true);
+#else
+		R_LOG_ERROR ("Quoted input redirection is not supported on this platform");
+		return false;
+#endif
 	}
-		if (in) {
-			DUP (0);
-		}
-		if (out) {
-			DUP (1);
-		}
-		if (err) {
-			DUP (2);
+	if (*cmd == '!') {
+#if R2__UNIX__ && !__wasi__ && LIBC_HAVE_FORK
+		if (in && !out && !err) {
+			return pipe_stdin (cmd + 1, NULL, 0, false);
 		}
 #endif
-		close (f);
+#if __APPLE__ && !__POWERPC__
+		return false;
+#else
+		return handle_redirection_proc (cmd + 1, in, out, err) == 0;
+#endif
 	}
+	int flags = out || err? O_WRONLY | O_CREAT: O_RDONLY;
+#ifdef R2__WINDOWS__
+	int mode = _S_IREAD | _S_IWRITE;
+#else
+	int mode = S_IRUSR | S_IWUSR;
+#endif
+	int fd = open (cmd, flags, mode);
+	if (fd < 0) {
+		R_LOG_ERROR ("Cannot open: %s", cmd);
+		return false;
+	}
+#ifndef __wasi__
+	bool ok = (!in || dup2 (fd, 0) >= 0) && (!out || dup2 (fd, 1) >= 0) && (!err || dup2 (fd, 2) >= 0);
+	if (!(in && fd == 0) && !(out && fd == 1) && !(err && fd == 2)) {
+		close (fd);
+	}
+	return ok;
+#else
+	close (fd);
 	return true;
 #endif
 }
@@ -650,7 +725,12 @@ R_API bool r_run_parseline(RRunProfile *p, const char *b) {
 	} else if (!strcmp (s, "stdout")) {
 		p->_stdout = getstr (e, NULL, false);
 	} else if (!strcmp (s, "stdin")) {
-		p->_stdin = getstr (e, NULL, false);
+		// Report malformed quotes during redirection setup, where errors stop the launch.
+		if (*e == '!' || (*e == '"' && !r_str_endswith (e + 1, "\""))) {
+			p->_stdin = strdup (e);
+		} else {
+			p->_stdin = getstr (e, NULL, false);
+		}
 	} else if (!strcmp (s, "stderr")) {
 		p->_stderr = strdup (e);
 	} else if (!strcmp (s, "input")) {
@@ -809,7 +889,7 @@ R_API const char *r_run_help(void) {
 	"# #stderrout=false\n"
 	"# stdout=foo.txt\n"
 	"# stdin=input.txt # or !program to redirect input from another program\n"
-	"# input=input.txt\n"
+	"# input=\"text to pass to stdin\"\n"
 	"# chdir=/\n"
 	"# chroot=/mnt/chroot\n"
 	"# libpath=$PWD:/tmp/lib\n"
@@ -1194,28 +1274,18 @@ R_API bool r_run_config_env(RRunProfile *p) {
 #endif
 	}
 	if (p->_input) {
-		char *inp;
-		int f2[2] = { -1, -1 };
-		if (pipe (f2) != -1) {
-			close (0);
-#if !__wasi__
-			dup2 (f2[0], 0);
-#endif
-		} else {
-			R_LOG_ERROR ("Cannot create pipe");
+		size_t length;
+		char *data = getstr (p->_input, &length, true);
+		if (!data) {
+			R_LOG_ERROR ("Invalid input");
 			return false;
 		}
-		size_t inpl;
-		inp = getstr (p->_input, &inpl, true);
-		if (inp) {
-			if (write (f2[1], inp, inpl) != inpl) {
-				R_LOG_ERROR ("Cannot write to the pipe");
-			}
-			free (inp);
-		} else {
-			R_LOG_ERROR ("Invalid input");
+		bool ok = redirect_stdin_data (data, length, false);
+		free (data);
+		if (!ok) {
+			R_LOG_ERROR ("Cannot redirect input");
+			return false;
 		}
-		close (f2[1]);
 	}
 #endif
 	if (p->_r2preload) {

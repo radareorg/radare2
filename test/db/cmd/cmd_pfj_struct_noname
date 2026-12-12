@@ -1,0 +1,12 @@
+NAME=pfj struct field without a name is valid json
+FILE=malloc://16
+CMDS=<<EOF
+wx 0102030405060708
+pfj ? 2>/dev/null
+pfj x?x 2>/dev/null
+EOF
+EXPECT=<<EOF
+[{"type":"(unknown)","offset":0,"value":[]}]
+[{"type":"x","offset":0,"value":67305985},{"type":"(unknown)","offset":4,"value":[]},{"type":"x","offset":4,"value":134678021}]
+EOF
+RUN

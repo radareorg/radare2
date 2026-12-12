@@ -323,20 +323,21 @@ R_API RConfigNode* r_config_node_get(RConfig *cfg, const char *name) {
 	return ht_pp_find (cfg->ht, name, NULL);
 }
 
+static const char *config_node_value(RConfig *cfg, RConfigNode *node) {
+	if (node->getter) {
+		node->getter (cfg->user, node);
+	}
+	return r_config_node_is_bool (node)? r_str_bool (r_str_is_true (node->value)): node->value;
+}
+
 R_API const char* r_config_get(RConfig *cfg, const char *name) {
 	R_RETURN_VAL_IF_FAIL (cfg && name, NULL);
 	RConfigNode *node = r_config_node_get (cfg, name);
-	if (node) {
-		if (node->getter) {
-			node->getter (cfg->user, node);
-		}
-		if (r_config_node_is_bool (node)) {
-			return r_str_bool (r_str_is_true (node->value));
-		}
-		return node->value;
+	if (!node) {
+		R_LOG_WARN ("Variable '%s' not found", name);
+		return NULL;
 	}
-	R_LOG_WARN ("Variable '%s' not found", name);
-	return NULL;
+	return config_node_value (cfg, node);
 }
 
 R_API bool r_config_toggle(RConfig *cfg, const char *name) {
@@ -673,7 +674,8 @@ beach:
 	return node;
 }
 
-static bool eval_config_string(RConfig *cfg, char *name, RStrBuf *sb) {
+// Return false for unresolved keys so -e can retry them after loading plugins.
+static bool eval_config_string(RConfig *cfg, char *name, RStrBuf *sb, bool *error) {
 	if (!*name) {
 		return true;
 	}
@@ -684,6 +686,9 @@ static bool eval_config_string(RConfig *cfg, char *name, RStrBuf *sb) {
 		r_str_trim (eq);
 		if (*name) {
 			RConfigNode *node = r_config_node_get (cfg, name);
+			if (!node && cfg->lock) {
+				goto invalid;
+			}
 			if (node && *eq == '?' && !eq[1] && node->options && config_write_blocked (node)) {
 				RListIter *iter;
 				const char *option;
@@ -710,71 +715,79 @@ static bool eval_config_string(RConfig *cfg, char *name, RStrBuf *sb) {
 			}
 			bool success;
 			config_set (cfg, name, eq, &success);
-			if (!success) {
-				return false;
+			if (!success && error) {
+				*error = true;
 			}
 		}
 	} else {
 		if (r_str_endswith (name, ".") && !r_str_endswith (name, "..")) {
 			char *res = r_config_list (cfg, name, 0);
 			if (R_STR_ISEMPTY (res)) {
-				R_LOG_ERROR ("Invalid config key %s", name);
 				free (res);
-				return false;
+				goto invalid;
 			}
 			r_strbuf_appendf (sb, "%s\n", res);
 			free (res);
 		} else {
-			const char *v = r_config_get (cfg, name);
+			RConfigNode *node = r_config_node_get (cfg, name);
+			const char *v = node? config_node_value (cfg, node): NULL;
 			if (v) {
 				r_strbuf_appendf (sb, "%s\n", v);
 			} else {
-				R_LOG_ERROR ("Invalid config key %s", name);
-				return false;
+				goto invalid;
 			}
 		}
 	}
 	return true;
+invalid:
+	if (!error) {
+		R_LOG_ERROR ("Invalid config key %s", name);
+	}
+	return false;
 }
 
-R_API char *r_config_eval(RConfig *cfg, const char *str, bool many, bool *error) {
-	R_RETURN_VAL_IF_FAIL (cfg && str, false);
-	RStrBuf *sb = r_strbuf_new ("");
-
-	char *s = r_str_trim_dup (str);
-	bool err = false;
-	if (!s) {
-		if (error) {
-			*error = true;
-		}
-		r_strbuf_free (sb);
-		return NULL;
+R_API char *r_config_eval(RConfig *cfg, const char *str, char separator, bool *error) {
+	R_RETURN_VAL_IF_FAIL (cfg && str, NULL);
+	if (error) {
+		*error = false;
 	}
-	if (many) {
-		// XXX i think that shouldnt exist
-		RList *list = r_str_split_list (s, ":", 0);
-		if (!list) {
-			free (s);
-			r_strbuf_free (sb);
+	RStrBuf sb = {0};
+	char *s = strdup (str);
+	if (!s) {
+		goto fail;
+	}
+	char *name = s;
+	do {
+		char *next = separator? strchr (name, separator): NULL;
+		if (next) {
+			*next = 0;
+			next++;
+		}
+		r_str_trim (name);
+		if (!eval_config_string (cfg, name, &sb, error)) {
+			if (!separator) {
+				goto fail;
+			}
 			if (error) {
 				*error = true;
 			}
-			return NULL;
 		}
-		RListIter *iter;
-		char *name;
-		r_list_foreach (list, iter, name) {
-			err |= !eval_config_string (cfg, name, sb);
-		}
-		r_list_free (list);
-	} else {
-		err = !eval_config_string (cfg, s, sb);
+		name = next;
+	} while (name);
+	if (r_strbuf_is_empty (&sb)) {
+		r_strbuf_fini (&sb);
+		*s = 0;
+		return s;
 	}
 	free (s);
+	return r_strbuf_drain_nofree (&sb);
+fail:
+	free (s);
+	r_strbuf_fini (&sb);
 	if (error) {
-		*error = err;
+		*error = true;
 	}
-	return r_strbuf_drain (sb);
+	return NULL;
 }
 
 static int cmp(RConfigNode *a, RConfigNode *b) {

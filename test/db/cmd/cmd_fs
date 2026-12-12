@@ -1519,6 +1519,28 @@ hello from xfs
 EOF2
 RUN
 
+NAME=md hfs leaf chain that returns to a node it already read
+FILE=bins/fs/hfs.img
+ARGS=-n
+CMDS=<<EOF
+e io.cache=true
+# the leaf holding bin, etc and README.md is its own next sibling
+wx 00000005 @ 0x3000
+m /root hfs
+md /root
+?e done
+EOF
+EXPECT=<<EOF
+d bin
+d etc
+f README.md
+done
+EOF
+EXPECT_ERR=<<EOF
+WARN: Incomplete HFS ownership: retaining readable catalog evidence
+EOF
+RUN
+
 NAME=m hfs record key length past the node
 FILE=malloc://4096
 CMDS=<<EOF

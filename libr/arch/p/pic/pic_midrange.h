@@ -98,5 +98,6 @@ typedef enum {
 PicMidrangeOpcode pic_midrange_get_opcode(ut16 instr);
 // const PicMidrangeOpInfo *pic_midrange_get_op_info (PicMidrangeOpcode opcode);
 char *pic_midrange_disassemble(const ut8 *b, int l, int *opsz);
+bool pic_midrange_assemble(RAnalOp *op);
 
 #endif // PIC_MIDRANGE_H

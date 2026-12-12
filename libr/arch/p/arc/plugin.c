@@ -1,4 +1,4 @@
-/* radare - GPL - Copyright 2012-2026 - pancake */
+/* radare - GPL - Copyright 2012-2026 - pancake, hakarrr */
 
 #include <r_lib.h>
 #include <r_arch.h>
@@ -1121,46 +1121,96 @@ static int arcompact_op(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *dat
 	return op->size;
 }
 
+static bool arctangent_flow(RAnalOp *op, ut32 insn, int len, bool big_endian) {
+	const ut8 opcode = insn >> 27;
+	const ut8 cond = insn & 0x1f;
+	const ut8 nullify = (insn >> 5) & 3;
+	const bool link = opcode == 5 || (opcode == 7 && (insn & 0x200));
+	op->size = 4;
+	op->cond = map_cond2radare (cond);
+	op->delay = nullify == 1 || nullify == 2;
+
+	if (opcode == 7) {
+		const ut8 reg = (insn >> 15) & 0x3f;
+		if (reg == ARC_REG_LIMM) {
+			if (len < 8) {
+				return false;
+			}
+			op->size = 8;
+			op->delay = 0;
+			op->jump = (r_read_ble32 (op->bytes + 4, big_endian) & 0xffffff) << 2;
+		} else if (!link && reg >= ARC_REG_ILINK1 && reg <= ARC_REG_BLINK) {
+			op->type = cond? R_ANAL_OP_TYPE_CRET: R_ANAL_OP_TYPE_RET;
+			return true;
+		}
+	} else {
+		op->jump = op->addr + 4 + sex (20, (insn >> 7) & 0xfffff) * 4;
+		if (opcode == 6) {
+			if (!cond) {
+				op->type = R_ANAL_OP_TYPE_REP;
+				op->delay = 0;
+				return true;
+			}
+			// LP skips the loop when its condition is false.
+			static const ut8 inverse[] = { 0, 2, 1, 4, 3, 6, 5, 8, 7, 12, 11, 10, 9, 14, 13 };
+			op->cond = cond < R_ARRAY_SIZE (inverse)? map_cond2radare (inverse[cond]): -1;
+		}
+	}
+
+	const bool direct = op->jump != UT64_MAX;
+	if (link) {
+		op->type = direct? R_ANAL_OP_TYPE_CALL: R_ANAL_OP_TYPE_UCALL;
+	} else {
+		op->type = direct? R_ANAL_OP_TYPE_JMP: R_ANAL_OP_TYPE_UJMP;
+	}
+	if (cond) {
+		op->type |= R_ANAL_OP_TYPE_COND;
+		if (direct) {
+			op->fail = op->addr + op->size + op->delay * 4;
+		}
+	}
+	return true;
+}
+
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	const int len = op->size;
 	const ut8 *data = op->bytes;
-	const ut64 addr = op->addr;
-	if (len < 1) {
+	const bool compact = as->config->bits == 16;
+	if (!data || len < 2) {
+		return false;
+	}
+	if (!compact && len < 4) {
+		// The GNU disassembler also accepts 16-bit ARCv2 encodings.
+		if (mask & R_ARCH_OP_MASK_DISASM) {
+			if (disassemble (as, op, data, len) == 2) {
+				return true;
+			}
+			R_FREE (op->mnemonic);
+		}
 		return false;
 	}
 
-	const ut8 *b = (ut8 *)data;
-
-	op->addr = addr;
-	op->size = len;
+	op->size = compact? len: 4;
 	if (mask & R_ARCH_OP_MASK_DISASM) {
 		disassemble (as, op, data, len);
-		//op->size = disassemble (anal, op, data, len);
 	}
-	if (as->config->bits == 16) {
-		(void)arcompact_op (as, op, addr, data, len);
-		// eprintf ("%d %d\n", r, op->size);
+	if (compact) {
+		(void)arcompact_op (as, op, op->addr, data, len);
 		return op->size;
 	}
 
-	/* ARCtangent A4 */
-	op->fail = addr + 4;
-	ut8 basecode = (len > 3)? ((b[3] & 0xf8) >> 3): 0;
-	switch (basecode) {
-	case 0x04: /* Branch */
-	case 0x05: /* Branch with Link */
-	case 0x06: /* Loop */
-		op->type = R_ANAL_OP_TYPE_CJMP;
-		op->jump = addr + 4 + ((r_read_le32 (&data[0]) & 0x07ffff80) >> (7 - 2));
-		break;
-	case 0x07: /* Conditional Jump and Jump with Link */
-		op->type = R_ANAL_OP_TYPE_CJMP;
-		op->jump = 0;
-		break;
+	const bool big_endian = R_ARCH_CONFIG_IS_BIG_ENDIAN (as->config);
+	const ut32 insn = r_read_ble32 (data, big_endian);
+	const ut8 opcode = insn >> 27;
+	switch (opcode) {
+	case 0x04: // b
+	case 0x05: // bl
+	case 0x06: // lp
+	case 0x07: // j/jl
+		return arctangent_flow (op, insn, len, big_endian);
 	case 0x08:
 	case 0x09:
 		op->type = R_ANAL_OP_TYPE_ADD;
-		op->size = 8;
 		break;
 	case 0x0a:
 	case 0x0b:
@@ -1173,7 +1223,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_OR;
 		break;
 	case 0x0f:
-		if ((b[0] == 0xff) && (b[1] == 0xff)) {
+		if (insn == 0x7fffffff) {
 			op->type = R_ANAL_OP_TYPE_NOP;
 			break;
 		}
@@ -1185,7 +1235,12 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	default:
 		break;
 	}
-	return op->size;
+	if (opcode >= 0x08 && opcode <= 0x0f) {
+		const ut8 b = (insn >> 15) & 0x3f;
+		const ut8 c = (insn >> 9) & 0x3f;
+		op->size = b == ARC_REG_LIMM || c == ARC_REG_LIMM? 8: 4;
+	}
+	return op->size > 0 && op->size <= len;
 }
 
 static int archinfo(RArchSession *as, ut32 query) {
