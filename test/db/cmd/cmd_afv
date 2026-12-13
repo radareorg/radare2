@@ -138,3 +138,68 @@ int lost
 lost
 EOF
 RUN
+
+NAME=upxtest initializes RSI, R8 and R9 before use
+FILE=bins/elf/upxtest
+CMDS=s 0x5854;af;afv~^arg
+EXPECT=<<EOF
+arg int64_t arg_0h @ rsp+0x28
+EOF
+RUN
+
+NAME=afvr x86 excludes sub edi,edi and or rsi,-1
+# Keep sub dl,dl, or ecx,0xffff, sbb r8,r8, or r9b,-1 and subsd xmm0,xmm0.
+FILE=hex://29ff4883ceff28d281c9ffff00004d19c0f20f5cc04180c9ff4801f74801ca4d01c8c3
+ARGS=-a x86 -b 64
+CMDS=af;afvr~[4]
+EXPECT=<<EOF
+rdx
+rcx
+r8
+r9
+xmm0
+EOF
+RUN
+
+NAME=afvr Zydis excludes sub rdi,rdi and or esi,-1
+# Keep dec rdx, or cx,-1, sbb r8,r8 and xor r9b,r9b.
+FILE=hex://4829ff83ceff48ffca6683c9ff4d19c04530c94801f74801ca4d01c8c3
+ARGS=-a x86.zydis -b 64
+CMDS=af;afvr~[4]
+EXPECT=<<EOF
+rdx
+rcx
+r8
+r9
+EOF
+RUN
+
+NAME=afvr or ax,-1 replaces AX while or bl,-1 preserves BH
+FILE=hex://83c8ff80cbff01d8c3
+ARGS=-a x86 -b 16
+CMDS=af;afvr~[4]
+EXPECT=<<EOF
+bx
+EOF
+RUN
+
+NAME=afvr ARM64 shifted sub, msub, ngc and fsub read their arguments
+FILE=hex://000400cb2184019be20302da0038601ec0035fd6
+ARGS=-a arm -b 64
+CMDS=af;afvr~[4]
+EXPECT=<<EOF
+x0
+x1
+x2
+d0
+EOF
+RUN
+
+NAME=afvr ARM32 subeq can leave the incoming R0 intact
+FILE=hex://000040000010a0e11eff2fe1
+ARGS=-a arm -b 32
+CMDS=af;afvr~[4]
+EXPECT=<<EOF
+r0
+EOF
+RUN

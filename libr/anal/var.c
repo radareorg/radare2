@@ -1147,19 +1147,21 @@ static bool var_add_structure_fields_to_list(RAnal *a, RAnalVar *av, RList *list
 	return false;
 }
 
-static const char *get_regname(RAnal *anal, RAnalValue *value) {
+static const char *get_regname(RAnal *anal, RAnalValue *value, int *gpr_bits) {
 	const char *name = value? value->reg: NULL;
 	RRegItem *ri = name? r_reg_get (anal->reg, name, R_REG_TYPE_GPR): NULL;
-	if (ri) {
-		const int bits = anal->config->bits;
-		if (ri->type == R_REG_TYPE_GPR && ri->size < bits) {
-			RRegItem *parent = r_reg_get_at (anal->reg, R_REG_TYPE_GPR, bits, BITS2BYTES (ri->offset));
-			if (parent) {
-				name = parent->name;
-			}
-		}
-		r_unref (ri);
+	const int width = ri && ri->type == R_REG_TYPE_GPR? ri->size: 0;
+	if (gpr_bits) {
+		*gpr_bits = width;
 	}
+	const int bits = anal->config->bits;
+	if (width && width < bits) {
+		RRegItem *parent = r_reg_get_at (anal->reg, R_REG_TYPE_GPR, bits, BITS2BYTES (ri->offset));
+		if (parent) {
+			name = parent->name;
+		}
+	}
+	r_unref (ri);
 	return name;
 }
 
@@ -1423,9 +1425,6 @@ static void extract_arg(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, const char
 		}
 	}
 
-	if (!RVecRArchValue_at (&op->srcs, 0) || !RVecRArchValue_at (&op->dsts, 0)) {
-		R_LOG_DEBUG ("Analysis didn't fill op->src/dst at 0x%" PFMT64x, op->addr);
-	}
 	if (op->stackop == R_ANAL_STACK_INC && !strcmp (anal->config->arch, "arm")) {
 		return;
 	}
@@ -1584,26 +1583,57 @@ static inline bool op_affect_dst(RAnalOp *op) {
 	}
 }
 
-static bool op_zeroes_reg(RAnalOp *op) {
+static bool op_writes_constant(RAnal *anal, RAnalOp *op, const RAnalValue *dst, int bits, bool dst_writeonly) {
 	const int type = op->type & R_ANAL_OP_TYPE_MASK;
-	if (type != R_ANAL_OP_TYPE_XOR && type != R_ANAL_OP_TYPE_SUB) {
+	if (type != R_ANAL_OP_TYPE_XOR && type != R_ANAL_OP_TYPE_SUB && type != R_ANAL_OP_TYPE_OR) {
 		return false;
 	}
-	RAnalValue *dst = RVecRArchValue_at (&op->dsts, 0);
-	RAnalValue *src = RVecRArchValue_at (&op->srcs, 0);
-	if (!src || !src->reg || !dst || !dst->reg || dst->memref) {
+	if (!dst || !dst->reg || dst->memref || op->cond != R_ANAL_CONDTYPE_AL) {
 		return false;
 	}
-	R_VEC_FOREACH (&op->srcs, src) {
-		if (src->memref || src->type == R_ANAL_VAL_IMM || (src->reg && strcmp (src->reg, dst->reg))) {
+	if (type != R_ANAL_OP_TYPE_XOR && (!bits || op->family != R_ANAL_OP_FAMILY_CPU)) {
+		return false;
+	}
+	// Small targets track writes bit by bit. Elsewhere require a full or zero-extending write.
+	const int full = anal->config->bits;
+	if (bits && full > 16 && bits < full) {
+		const char *arch = anal->config->arch;
+		if (bits != 32 || full != 64 || (strcmp (arch, "x86") && strcmp (arch, "arm"))) {
 			return false;
 		}
 	}
-	return true;
+	// A three-operand subtraction may shift or extend the second source.
+	if (type == R_ANAL_OP_TYPE_SUB && dst_writeonly) {
+		return false;
+	}
+	bool match = false;
+	RAnalValue *src;
+	R_VEC_FOREACH (&op->srcs, src) {
+		if (src->memref || (src->reg && strcmp (src->reg, dst->reg))) {
+			return false;
+		}
+		if (src->type == R_ANAL_VAL_IMM) {
+			const ut64 mask = r_num_bitmask (bits);
+			if (type != R_ANAL_OP_TYPE_OR || (src->imm & mask) != mask) {
+				return false;
+			}
+			match = true;
+		} else if (src->reg && type != R_ANAL_OP_TYPE_OR) {
+			match = true;
+		}
+	}
+	if (match && type == R_ANAL_OP_TYPE_SUB) {
+		// SBB also reads the carry flag.
+		RListIter *iter;
+		r_list_foreach (op->access, iter, src) {
+			if ((src->access & R_PERM_R) && src->type == R_ANAL_VAL_REG && src->reg && strcmp (src->reg, dst->reg)) {
+				return false;
+			}
+		}
+	}
+	return match;
 }
 
-// in_src and in_dst are the only facts the branches below are built from, and
-// every caller already needs them, so they come in rather than being recomputed
 static bool is_used_like_arg(RAnalOp *op, bool op_dst_writeonly, bool in_src, bool in_dst) {
 	RAnalValue *dst = RVecRArchValue_at (&op->dsts, 0);
 	switch (op->type & R_ANAL_OP_TYPE_MASK) {
@@ -1612,20 +1642,12 @@ static bool is_used_like_arg(RAnalOp *op, bool op_dst_writeonly, bool in_src, bo
 	case R_ANAL_OP_TYPE_MOV:
 		return in_src || (in_dst && dst->memref);
 	case R_ANAL_OP_TYPE_CMOV:
-		return in_dst? false: in_src;
+		return in_src && !in_dst;
 	case R_ANAL_OP_TYPE_LEA:
 	case R_ANAL_OP_TYPE_LOAD:
 		return in_src;
-	case R_ANAL_OP_TYPE_XOR:
-		if (op_zeroes_reg (op)) {
-			return false;
-		}
-		//fallthrough
 	default:
-		if (op_affect_dst (op) && op_dst_writeonly) {
-			return in_src;
-		}
-		return in_dst || in_src;
+		return in_src || (in_dst && !(op_dst_writeonly && op_affect_dst (op)));
 	}
 }
 
@@ -1644,11 +1666,13 @@ static ut32 reg_overlap_mask(RAnal *anal, const RRegItem *arg, const char *name)
 }
 
 // The low two bits hold the argument state; higher bits track overwritten register bits.
-static bool is_used_small_reg_arg(RAnal *anal, RAnalOp *op, const RRegItem *arg, int *state, bool dst_writeonly) {
+static bool is_used_small_reg_arg(RAnal *anal, RAnalOp *op, const RRegItem *arg, int *state, bool dst_writeonly, const char *constant_reg) {
 	ut32 reads = 0, writes = 0;
 	RAnalValue *value;
 	const int type = op->type & R_ANAL_OP_TYPE_MASK;
-	if (op->access) {
+	if (constant_reg) {
+		writes = reg_overlap_mask (anal, arg, constant_reg);
+	} else if (op->access) {
 		RListIter *iter;
 		r_list_foreach (op->access, iter, value) {
 			if (value->type == R_ANAL_VAL_REG) {
@@ -1675,9 +1699,6 @@ static bool is_used_small_reg_arg(RAnal *anal, RAnalOp *op, const RRegItem *arg,
 			}
 		}
 	}
-	if (op_zeroes_reg (op)) {
-		reads = 0;
-	}
 	if (type == R_ANAL_OP_TYPE_CMOV) {
 		reads |= writes;
 		writes = 0;
@@ -1702,7 +1723,7 @@ static void reguse_append_hint(RAnal *anal, ut64 addr, const char *regname, cons
 static const char *reguse_regname_for_loc(RAnal *anal, RAnalOp *op, const char *loc, const char *opdreg) {
 	RAnalValue *src;
 	R_VEC_FOREACH (&op->srcs, src) {
-		const char *srcreg = get_regname (anal, src);
+		const char *srcreg = get_regname (anal, src, NULL);
 		if (srcreg && r_anal_cc_location_uses (anal, loc, srcreg)) {
 			return srcreg;
 		}
@@ -1990,20 +2011,24 @@ static int positional_reg_args(RAnalFunction *f) {
 R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int *reg_set, int *count) {
 	int i = 0, argc = 0;
 	R_RETURN_IF_FAIL (anal && op && fcn);
-	RAnalValue *dst = RVecRArchValue_at (&op->dsts, 0);
-	const char *srcregs[3];
-	int si;
-	for (si = 0; si < 3; si++) {
-		RAnalValue *s = RVecRArchValue_at (&op->srcs, si);
-		srcregs[si] = s? get_regname (anal, s): NULL;
-	}
-	const char *opdreg = dst ? get_regname (anal, dst) : NULL;
-	const bool op_dst_writeonly = r_arch_info (anal->arch, R_ARCH_INFO_WODST) == 1;
-	const int size = (fcn->bits ? fcn->bits : anal->config->bits) / 8;
 	if (!fcn->callconv) {
 		R_LOG_DEBUG ("No calling convention for function '%s' to extract register arguments", fcn->name);
 		return;
 	}
+	RAnalValue *dst = RVecRArchValue_at (&op->dsts, 0);
+	int dst_bits;
+	const char *opdreg = get_regname (anal, dst, &dst_bits);
+	const bool writeonly = r_arch_info (anal->arch, R_ARCH_INFO_WODST) == 1;
+	const char *constant_reg = op_writes_constant (anal, op, dst, dst_bits, writeonly)? dst->reg: NULL;
+	const bool op_dst_writeonly = writeonly || constant_reg;
+	const char *srcregs[3] = {0};
+	if (!constant_reg) {
+		size_t si;
+		for (si = 0; si < R_ARRAY_SIZE (srcregs) && si < RVecRArchValue_length (&op->srcs); si++) {
+			srcregs[si] = get_regname (anal, RVecRArchValue_at (&op->srcs, si), NULL);
+		}
+	}
+	const int size = (fcn->bits ? fcn->bits : anal->config->bits) / 8;
 	const RAnalArgSeq *seq = argseq_of (anal, fcn->callconv);
 	char *fname = r_type_func_key (anal->sdb_types, fcn->name);
 	Sdb *TDB = anal->sdb_types;
@@ -2141,7 +2166,7 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 			continue;
 		}
 		const int regsize = reg && reg->size > 0? BITS2BYTES (reg->size): size;
-		bool is_arg = partial? is_used_small_reg_arg (anal, op, reg, &reg_set[slot], op_dst_writeonly)
+		bool is_arg = partial? is_used_small_reg_arg (anal, op, reg, &reg_set[slot], op_dst_writeonly, constant_reg)
 			: is_used_like_arg (op, op_dst_writeonly, in_src, in_dst);
 		if (is_arg) {
 			delta = reg? reg->index: cc_loc_delta (anal, regname);
