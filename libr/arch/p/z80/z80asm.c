@@ -1,4 +1,4 @@
-/* radare - LGPL - Copyright 2002-2025 - pancake, condret, unlogic */
+/* radare - LGPL - Copyright 2002-2026 - pancake, condret, unlogic */
 /* Based on work from Bas Wijnen <wijnen@debian.org>, Jan Wilmans <jw@dds.nl> */
 
 #include <r_arch.h>
@@ -33,9 +33,6 @@ static void write_byte(PluginData *pd, int b) {
 #define Z80_SET_BASE 0xC0 /* Base opcode for SET instruction */
 #define Z80_INDEXED_PREFIX_CB 0xCB /* Indexed addressing CB prefix */
 #define Z80_INDEXED_PREFIX_ED 0xED /* Extended instructions prefix */
-#define Z80_RL_HL 0x16 /* RL [hl] opcode */
-#define Z80_SLA_HL 0x26 /* SLA [hl] opcode */
-#define Z80_SLL_HL 0x36 /* SLL [hl] opcode */
 
 static bool rd_bounded_expr(PluginData *pd, const char *expr, char delimiter, int min, int max, ut32 literal_max, int *value) {
 	int valid;
@@ -72,24 +69,10 @@ static void emit_indexed_cb(PluginData *pd, int opcode) {
 	pd->indexed = 0;
 }
 
-static inline void emit_indexed_bitop(PluginData *pd, int base_opcode, int bit_num) {
-	emit_indexed_cb (pd, base_opcode + (bit_num << 3) + Z80_HL_ENCODING);
-}
-
 /* Helper function to emit ED-prefixed two-byte opcode */
 static inline void emit_ed_opcode(PluginData *pd, int opcode) {
 	wrtb (Z80_INDEXED_PREFIX_ED);
 	wrtb (opcode);
-}
-
-/* Helper function to emit CB-prefixed shift/rotate operations with optional indexing */
-static inline void emit_cb_shift(PluginData *pd, int r, int indexed_opcode, int base_opcode) {
-	if (r == 7 && pd->indexed) {
-		emit_indexed_cb (pd, indexed_opcode);
-	} else {
-		wrtb (Z80_INDEXED_PREFIX_CB);
-		wrtb (base_opcode + (r - 1));
-	}
 }
 
 /* Helper function to set invalid flag */
@@ -1128,29 +1111,43 @@ static int rd_r(PluginData *pd, const char **p) {
 	return 7;
 }
 
-/* like rd_r (), but without nn */
-static int rd_r_(PluginData *pd, const char **p) {
-	int i;
+static int rd_cb_operand(PluginData *pd, const char **p) {
 	const char *list[] = {
 		"b", "c", "d", "e", "h", "l", "( hl )", "a", "( ix +)", "( iy +)", NULL
 	};
-	i = indx (pd, p, list, 1, &pd->indexjmp);
-	if (i < 9) {
-		return i;
+	const char *displacement;
+	const int reg = indx (pd, p, list, 1, &displacement) - 1;
+	if (reg < 8) {
+		return reg;
 	}
-	pd->indexed = 0xDD + 0x20 *(i - 9);
-	return 7;
+	set_index_register (pd, reg == 8);
+	pd->indexjmp = displacement;
+	return Z80_HL_ENCODING;
 }
 
-/* read a number from 0 to 7, for bit, set or res */
-static int rd_0_7(PluginData *pd, const char **p) {
-	int valid;
-	pd->bitsetres = delspc (*p);
-	const int bit_num = rd_expr (pd, p, ',', &valid, pd->sp);
-	if (!valid || bit_num < 0 || bit_num > 7) {
-		return 0;
+static void emit_cb(PluginData *pd, const char **p, int base) {
+	int opcode = base;
+	if (base >= Z80_BIT_BASE) {
+		int valid;
+		pd->bitsetres = delspc (*p);
+		const int bit = rd_expr (pd, p, ',', &valid, pd->sp);
+		if (!valid || !R_BETWEEN (0, bit, 7)) {
+			return;
+		}
+		rd_comma (p);
+		opcode |= bit << 3;
 	}
-	return bit_num + 1; /* return 1-8 to indicate bit 0-7 */
+	const int reg = rd_cb_operand (pd, p);
+	if (reg < 0) {
+		return;
+	}
+	opcode |= reg;
+	if (pd->indexed) {
+		emit_indexed_cb (pd, opcode);
+	} else {
+		wrtb (Z80_INDEXED_PREFIX_CB);
+		wrtb (opcode);
+	}
 }
 
 /* read long condition. do not error if not found. */
@@ -1475,21 +1472,7 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		wrtb (0xA0 + r + (pd->writebyte? 0x40: 0));
 		break;
 	case Z80_BIT:
-		if (! (r = rd_0_7 (pd, &ptr))) {
-			break;
-		}
-		const int bit_num = r - 1; /* rd_0_7 returns 1-8, convert to 0-7 */
-		rd_comma (&ptr);
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		/* handle indexed addressing with displacement */
-		if (r == 7 && pd->indexed) {
-			emit_indexed_bitop (pd, Z80_BIT_BASE, bit_num);
-		} else {
-			wrtb (Z80_INDEXED_PREFIX_CB);
-			wrtb (Z80_BIT_BASE + (bit_num << 3) + (r - 1));
-		}
+		emit_cb (pd, &ptr, Z80_BIT_BASE);
 		break;
 	case Z80_CALL:
 		if ((r = rd_cc (pd, &ptr))) {
@@ -1823,21 +1806,7 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		wrtb (0xC5 + 0x10 * r);
 		break;
 	case Z80_RES:
-		if (! (r = rd_0_7 (pd, &ptr))) {
-			break;
-		}
-		const int bit_num_res = r - 1; /* rd_0_7 returns 1-8, convert to 0-7 */
-		rd_comma (&ptr);
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		/* handle indexed addressing with displacement */
-		if (r == 7 && pd->indexed) {
-			emit_indexed_bitop (pd, Z80_RES_BASE, bit_num_res);
-		} else {
-			wrtb (Z80_INDEXED_PREFIX_CB);
-			wrtb (Z80_RES_BASE + (bit_num_res << 3) + (r - 1));
-		}
+		emit_cb (pd, &ptr, Z80_RES_BASE);
 		break;
 	case Z80_RET:
 		if (! (r = rd_cc (pd, &ptr))) {
@@ -1854,25 +1823,13 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		emit_ed_opcode (pd, 0x45);
 		break;
 	case Z80_RL:
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		if (r == 7 && pd->indexed) {
-			emit_indexed_cb (pd, Z80_RL_HL);
-		} else {
-			wrtb (Z80_INDEXED_PREFIX_CB);
-			r--;
-			wrtb (0x10 + r);
-		}
+		emit_cb (pd, &ptr, 0x10);
 		break;
 	case Z80_RLA:
 		wrtb (0x17);
 		break;
 	case Z80_RLC:
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		emit_cb_shift (pd, r, 0x06, 0x00);
+		emit_cb (pd, &ptr, 0x00);
 		break;
 	case Z80_RLCA:
 		wrtb (0x07);
@@ -1881,19 +1838,13 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		emit_ed_opcode (pd, 0x6F);
 		break;
 	case Z80_RR:
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		emit_cb_shift (pd, r, 0x1E, 0x18);
+		emit_cb (pd, &ptr, 0x18);
 		break;
 	case Z80_RRA:
 		wrtb (0x1F);
 		break;
 	case Z80_RRC:
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		emit_cb_shift (pd, r, 0x0E, 0x08);
+		emit_cb (pd, &ptr, 0x08);
 		break;
 	case Z80_RRCA:
 		wrtb (0x0F);
@@ -1932,58 +1883,20 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		wrtb (0x37);
 		break;
 	case Z80_SET:
-		if (! (r = rd_0_7 (pd, &ptr))) {
-			break;
-		}
-		const int bit_num_set = r - 1; /* rd_0_7 returns 1-8, convert to 0-7 */
-		rd_comma (&ptr);
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		/* handle indexed addressing with displacement */
-		if (r == 7 && pd->indexed) {
-			emit_indexed_bitop (pd, Z80_SET_BASE, bit_num_set);
-		} else {
-			wrtb (Z80_INDEXED_PREFIX_CB);
-			wrtb (Z80_SET_BASE + (bit_num_set << 3) + (r - 1));
-		}
+		emit_cb (pd, &ptr, Z80_SET_BASE);
 		break;
 	case Z80_SLA:
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		if (r == 7 && pd->indexed) {
-			emit_indexed_cb (pd, Z80_SLA_HL);
-		} else {
-			wrtb (Z80_INDEXED_PREFIX_CB);
-			r--;
-			wrtb (0x20 + r);
-		}
+		emit_cb (pd, &ptr, 0x20);
 		break;
 	case Z80_SLL:
 	case Z80_SLI:
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		if (r == 7 && pd->indexed) {
-			emit_indexed_cb (pd, Z80_SLL_HL);
-		} else {
-			wrtb (Z80_INDEXED_PREFIX_CB);
-			r--;
-			wrtb (0x30 + r);
-		}
+		emit_cb (pd, &ptr, 0x30);
 		break;
 	case Z80_SRA:
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		emit_cb_shift (pd, r, 0x2E, 0x28);
+		emit_cb (pd, &ptr, 0x28);
 		break;
 	case Z80_SRL:
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		emit_cb_shift (pd, r, 0x3E, 0x38);
+		emit_cb (pd, &ptr, 0x38);
 		break;
 	case Z80_SUB:
 		if (! (r = rd_r (pd, &ptr))) {
