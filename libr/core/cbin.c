@@ -356,13 +356,13 @@ static void _print_strings(RCore *core, RVecRBinString *list, PJ *pj, int mode, 
 		return;
 	}
 	R_CRITICAL_ENTER (core);
+	const bool realstr = IS_MODE_SET (mode) && r_config_get_b (core->config, "bin.str.real");
 	bool b64str = r_config_get_i (core->config, "bin.str.debase64");
 	int minstr = r_config_get_i (core->config, "bin.str.min");
 	int maxstr = r_config_get_i (core->config, "bin.str.max");
 	RBin *bin = core->bin;
 	RBinObject *obj = r_bin_cur_object (bin);
 	RBinString *it, *string;
-	RBinSection *section;
 
 	bin->options.minstrlen = minstr;
 	bin->options.maxstrlen = maxstr;
@@ -383,7 +383,6 @@ static void _print_strings(RCore *core, RVecRBinString *list, PJ *pj, int mode, 
 	R_VEC_FOREACH (list, it) {
 		// string may point to the decoded b64 copy, never use it as the cursor
 		string = it;
-		const char *section_name, *type_string;
 		ut64 paddr = string->paddr;
 		ut64 vaddr = rva (core->bin, paddr, string->vaddr, va);
 		if (!r_bin_string_filter (bin, string->string, vaddr)) {
@@ -412,9 +411,6 @@ static void _print_strings(RCore *core, RVecRBinString *list, PJ *pj, int mode, 
 			}
 		}
 #endif
-		section = obj? r_bin_get_section_at (obj, paddr, 0): NULL;
-		section_name = section? section->name: "";
-		type_string = r_bin_string_type (string->type);
 		if (b64str) {
 			ut8 *s = r_base64_decode_dyn (string->string, -1, NULL, true);
 			if (R_STR_ISNOTEMPTY (s) && IS_PRINTABLE (*s)) {
@@ -427,17 +423,6 @@ static void _print_strings(RCore *core, RVecRBinString *list, PJ *pj, int mode, 
 			} else {
 				free (s);
 			}
-		}
-		// Apply pagination for non-table output modes
-		if (!IS_MODE_SET (mode)) {
-			if (skip > 0) {
-				skip--;
-				continue;
-			}
-			if (count > 0 && printed >= count) {
-				break;
-			}
-			printed++;
 		}
 		if (IS_MODE_SET (mode)) {
 			if (r_cons_is_breaked (core->cons)) {
@@ -453,7 +438,6 @@ static void _print_strings(RCore *core, RVecRBinString *list, PJ *pj, int mode, 
 			RFlagItem *fi = r_flag_set (core->flags, str, vaddr, string->size);
 			if (fi) {
 				r_flag_item_set_rawname (core->flags, fi, string->string);
-				const bool realstr = r_config_get_b (core->config, "bin.str.real");
 				if (realstr) {
 					char *es = r_str_escape (string->string);
 					char *s = r_str_newf ("\"%s\"", es);
@@ -463,7 +447,20 @@ static void _print_strings(RCore *core, RVecRBinString *list, PJ *pj, int mode, 
 				}
 			}
 			free (str);
-		} else if (IS_MODE_SIMPLE (mode) && !IS_MODE_JSON (mode)) {
+			continue;
+		}
+		if (skip > 0) {
+			skip--;
+			continue;
+		}
+		if (count > 0 && printed >= count) {
+			break;
+		}
+		printed++;
+		RBinSection *section = obj? r_bin_get_section_at (obj, paddr, 0): NULL;
+		const char *section_name = section? section->name: "";
+		const char *type_string = r_bin_string_type (string->type);
+		if (IS_MODE_SIMPLE (mode) && !IS_MODE_JSON (mode)) {
 			r_cons_printf (core->cons, "0x%" PFMT64x " %d %d %s\n", vaddr,
 				string->size, string->length, string->string);
 		} else if (IS_MODE_SIMPLEST (mode)) {
@@ -2791,27 +2788,16 @@ static void set_symbol_flag(RCore *core, RBinSymbol *symbol, const SymName *sn, 
 	if (R_STR_ISEMPTY (fn)) {
 		return;
 	}
-	if (IS_MODE_RAD (mode) && r_str_startswith (fn, "sym.")) {
-		const RVecFlagItemPtr *lst = r_flag_get_vec (core->flags, addr);
-		if (lst) {
-			RFlagItem *fi;
-			RFlagItem **it;
-			r_flag_item_vec_foreach (lst, it, fi) {
-				if (fi && fi->name && r_str_startswith (fi->name, "sym.")) {
-					return;
-				}
-			}
-		}
-	}
-	char *fnp = core->bin->prefix
-		? r_str_newf ("%s.%s", core->bin->prefix, fn)
-		: strdup (r_str_get (fn));
-	if (!fnp) {
+	if (IS_MODE_RAD (mode) && r_str_startswith (fn, "sym.") && r_flag_exist_at (core->flags, "sym.", 4, addr)) {
 		return;
 	}
 	if (addr == UT64_MAX) {
 		R_LOG_DEBUG ("Cannot resolve symbol address %s", display_name);
-		free (fnp);
+		return;
+	}
+	char *prefixed = core->bin->prefix? r_str_newf ("%s.%s", core->bin->prefix, fn): NULL;
+	const char *fnp = core->bin->prefix? prefixed: fn;
+	if (!fnp) {
 		return;
 	}
 	RFlagItem *fi = r_flag_get (core->flags, fnp);
@@ -2845,7 +2831,7 @@ static void set_symbol_flag(RCore *core, RBinSymbol *symbol, const SymName *sn, 
 	} else {
 		R_LOG_WARN ("Can't find flag (%s)", fn);
 	}
-	free (fnp);
+	free (prefixed);
 }
 
 // TODO: this allow_mutation is hacky and must disappear
@@ -3124,7 +3110,9 @@ static bool bin_symbols(RCore *core, PJ *pj, int mode, ut64 laddr, int va, ut64 
 			if (is_arm) {
 				handle_arm_symbol (core, symbol, info, va);
 			}
-			r_flag_space_push (core->flags, symbol->is_imported? R_FLAGS_FS_IMPORTS: R_FLAGS_FS_SYMBOLS);
+			if (symbol->is_imported) {
+				r_flag_space_set (core->flags, R_FLAGS_FS_IMPORTS);
+			}
 			/* If that's a Classed symbol (method or so) */
 			if (sn.classname) {
 				RFlagItem *fi = r_flag_get (core->flags, sn.methflag);
@@ -3146,22 +3134,14 @@ static bool bin_symbols(RCore *core, PJ *pj, int mode, ut64 laddr, int va, ut64 
 						r_flag_unset (core->flags, fi);
 						/* r_flag_unset frees the RFlagItem, avoid using fi afterwards */
 						fi = NULL;
+					} else if (core->bin->prefix) {
+						fi = r_flag_get (core->flags, sn.methflag);
 					}
 				} else {
 					fi = r_flag_set (core->flags, sn.methflag, addr, symbol->attr.size);
-#if 0
-					char *comment = (fi && fi->comment)? strdup (fi->comment): NULL;
-					if (comment) {
-						r_flag_item_set_comment (fi, comment);
-						free (comment);
-					}
-#endif
 				}
 				if (fi) {
-					RFlagItem *fi2 = r_flag_get (core->flags, sn.methflag);
-					if (fi2) {
-						r_flag_item_set_rawname (core->flags, fi2, sn.name);
-					}
+					r_flag_item_set_rawname (core->flags, fi, sn.name);
 				}
 			}
 			set_symbol_flag (core, symbol, &sn, addr, sn.demname? sn.demname: name, mode);
@@ -3172,7 +3152,9 @@ static bool bin_symbols(RCore *core, PJ *pj, int mode, ut64 laddr, int va, ut64 
 				ut64 size = symbol->attr.size > 0? symbol->attr.size: 1;
 				r_meta_set (core->anal, R_META_TYPE_COMMENT, addr, size, sn.demname);
 			}
-			r_flag_space_pop (core->flags);
+			if (symbol->is_imported) {
+				r_flag_space_set (core->flags, R_FLAGS_FS_SYMBOLS);
+			}
 		} else if (IS_MODE_JSON (mode)) {
 			none = false;
 			pj_o (pj);
@@ -4715,7 +4697,7 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 		ut64 at_min = UT64_MAX;
 		ut64 at_max = 0LL;
 
-		if (!names_only) {
+		if (!names_only && !IS_MODE_SET (mode)) {
 			R_VEC_FOREACH (&c->methods, sym) {
 				ut64 maddr = (va || sym->paddr == UT64_MAX)? sym->vaddr: sym->paddr;
 				if (maddr) {
@@ -4739,31 +4721,24 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 			if (!names_only) {
 				R_VEC_FOREACH (&c->methods, sym) {
 					ut64 maddr = (va || sym->paddr == UT64_MAX)? sym->vaddr: sym->paddr;
-					RFlagItem *fi = r_flag_get_at (core->flags, maddr, false);
-					if (fi) {
-						// eprintf ("%s .. %s\n", sym->name, fi->name);
-					} else {
-						const char *sym_name = r_bin_name_tostring (sym->name);
-						// char *mflags = r_core_bin_attr_tostring (core, sym->attr, mode);
-						char *mflags = r_bin_attr_tostring (sym->attr.flags, false);
-						r_str_replace_char (mflags, ' ', '.');
-						// XXX probably access flags should not be part of the flag name
-						char *method = r_str_newf ("method%s%s.%s.%s",
-							R_STR_ISEMPTY (mflags)? "": ".", mflags, cname, sym_name);
-						R_FREE (mflags);
-						r_flag_name_filter (core->flags, method);
-						RFlagItem *fi = r_flag_set (core->flags, method, maddr, 1);
-						if (fi) {
-							const char *rawname = r_bin_name_tostring2 (sym->name, 'o');
-							if (rawname) {
-								RFlagItem *fi2 = r_flag_get (core->flags, method);
-								if (fi2) {
-									r_flag_item_set_rawname (core->flags, fi2, rawname);
-								}
-							}
-						}
-						free (method);
+					if (r_flag_get_at (core->flags, maddr, false)) {
+						continue;
 					}
+					const char *sym_name = r_bin_name_tostring (sym->name);
+					char *mflags = r_bin_attr_tostring (sym->attr.flags, false);
+					r_str_replace_char (mflags, ' ', '.');
+					char *method = r_str_newf ("method%s%s.%s.%s",
+						R_STR_ISEMPTY (mflags)? "": ".", mflags, cname, sym_name);
+					free (mflags);
+					r_flag_name_filter (core->flags, method);
+					RFlagItem *fi = r_flag_set (core->flags, method, maddr, 1);
+					if (fi) {
+						const char *rawname = r_bin_name_tostring2 (sym->name, 'o');
+						if (rawname) {
+							r_flag_item_set_rawname (core->flags, fi, rawname);
+						}
+					}
+					free (method);
 				}
 				R_VEC_FOREACH (&c->fields, f) {
 					const char *fname = r_bin_name_tostring2 (f->name, pref);
