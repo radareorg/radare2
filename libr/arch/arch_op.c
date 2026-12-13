@@ -174,7 +174,7 @@ static const struct {
 	{ R_ANAL_OP_TYPE_RCALL, "rcall" },
 	{ R_ANAL_OP_TYPE_ICALL, "icall" },
 	{ R_ANAL_OP_TYPE_IRCALL, "ircall" },
-	{ R_ANAL_OP_TYPE_UCCALL, "ucccall" },
+	{ R_ANAL_OP_TYPE_UCCALL, "uccall" },
 	{ R_ANAL_OP_TYPE_UCJMP, "ucjmp" },
 	{ R_ANAL_OP_TYPE_UJMP, "ujmp" },
 	{ R_ANAL_OP_TYPE_RJMP, "rjmp" },

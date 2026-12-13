@@ -503,7 +503,16 @@ static bool test_encoder_token_case(void) {
 	mu_end;
 }
 
+static bool test_conditional_call_type(void) {
+	const char *name = r_arch_optype_tostring (R_ANAL_OP_TYPE_UCCALL);
+	mu_assert_streq (name, "uccall", "conditional indirect call name");
+	mu_assert_eq (r_arch_optype_from_string (name), (int)R_ANAL_OP_TYPE_UCCALL, "architecture operation round trip");
+	mu_assert_eq (r_anal_optype_from_string (name), (int)R_ANAL_OP_TYPE_UCCALL, "analysis agrees with architecture");
+	mu_end;
+}
+
 int all_tests(void) {
+	mu_run_test (test_conditional_call_type);
 	mu_run_test (test_encoder_token_case);
 	mu_run_test (test_assembly_imports);
 	mu_run_test (test_equ_tokens);
