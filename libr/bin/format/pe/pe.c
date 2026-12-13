@@ -881,6 +881,19 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 	if (pe->size < 1 || bufsz64 > (ut64)pe->size) {
 		return;
 	}
+	// the string table that follows the symbol records declares its own size: validate it once,
+	// so that a long name never reads past it and inline names survive a missing table
+	const ut64 str_tbl_off = sym_tbl_off + bufsz64;
+	const ut64 file_size = (ut64)pe->size;
+	ut32 str_tbl_size = 0;
+	ut8 str_tbl_size_bytes[4];
+	if (str_tbl_off <= file_size && file_size - str_tbl_off >= sizeof (str_tbl_size_bytes)
+			&& r_buf_read_at (pe->b, str_tbl_off, str_tbl_size_bytes, sizeof (str_tbl_size_bytes)) == sizeof (str_tbl_size_bytes)) {
+		const ut32 declared_size = r_read_le32 (str_tbl_size_bytes);
+		if (declared_size >= sizeof (str_tbl_size_bytes) && declared_size <= file_size - str_tbl_off) {
+			str_tbl_size = declared_size;
+		}
+	}
 	const size_t length = RVecPEExport_length (exports);
 	if (num > (ut64)(SZT_MAX - length) || !RVecPEExport_reserve (exports, length + (size_t)num)) {
 		return;
@@ -893,6 +906,26 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 	if (r_buf_read_at (pe->b, sym_tbl_off, (ut8 *)buf, bufsz) < bufsz) {
 		free (buf);
 		return;
+	}
+	// secnum counts the section table entries, but pe->sections skips the empty ones: build the
+	// original section numbers once. Index zero is reserved for the synthetic section.
+	const size_t section_count = pe->nt_headers->file_header.NumberOfSections;
+	const struct r_bin_pe_section_t **sections_by_index;
+	size_t map_size;
+	if (r_mul_overflow (section_count + 1, sizeof (*sections_by_index), &map_size)) {
+		free (buf);
+		return;
+	}
+	sections_by_index = calloc (1, map_size);
+	if (!sections_by_index) {
+		free (buf);
+		return;
+	}
+	struct r_bin_pe_section_t *mapped_section;
+	R_VEC_FOREACH (&pe->sections, mapped_section) {
+		if (mapped_section->index && mapped_section->index <= section_count) {
+			sections_by_index[mapped_section->index] = mapped_section;
+		}
 	}
 	int symctr = 0;
 	ut64 i = 0;
@@ -912,14 +945,22 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 			continue;
 		}
 		const bool is_func = PE_COFF_IS_FUNCTION (symtype);
-		// short names are inline, long ones live in the string table that follows the symbols
-		char name[128];
-		if (*sym) {
+		// short names are inline, long ones live in the string table that follows the symbols.
+		// bound both the offset and the read by the declared table size: an offset outside it
+		// names nothing, and a name that runs into its end without a terminator is dropped
+		char name[128] = { 0 };
+		if (r_read_le32 (sym)) {
 			r_str_ncpy (name, sym, 9);
 		} else {
 			const ut32 idx = r_read_le32 (sym + 4);
-			const int nr = r_buf_read_at (pe->b, sym_tbl_off + bufsz64 + idx, (ut8 *)name, sizeof (name) - 1);
-			name[nr > 0? nr: 0] = 0;
+			if (idx >= sizeof (str_tbl_size_bytes) && idx < str_tbl_size) {
+				const size_t remaining = str_tbl_size - idx;
+				const size_t len = R_MIN (remaining, sizeof (name) - 1);
+				if (r_buf_read_at (pe->b, str_tbl_off + idx, (ut8 *)name, len) != (st64)len
+						|| (len == remaining && !memchr (name, 0, len))) {
+					*name = 0;
+				}
+			}
 		}
 		if (sclass == PE_COFF_SYM_CLASS_STATIC && !is_func && (naux || *name == '.')) {
 			continue; // section definition record such as .text, .bss or .idata$5, not a symbol
@@ -927,16 +968,8 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 		if (!is_func && (!strncmp (name, "__imp_", 6) || !strncmp (name, "_imp__", 6))) {
 			continue; // import address table slot, already reported as an import
 		}
-		// secnum counts the section table entries, but pe->sections skips the empty ones: look the
-		// section up by its original number. A symbol in a skipped (empty) section has no address.
-		struct r_bin_pe_section_t *section = NULL;
-		struct r_bin_pe_section_t *cur;
-		R_VEC_FOREACH (&pe->sections, cur) {
-			if (cur->index == secnum) {
-				section = cur;
-				break;
-			}
-		}
+		// a symbol in a skipped (empty) section keeps its number but has no address
+		const struct r_bin_pe_section_t *section = secnum <= section_count? sections_by_index[secnum]: NULL;
 		if (!section) {
 			continue;
 		}
@@ -951,8 +984,11 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 			snprintf ((char *)exp->name, sizeof (exp->name), "unk_%d", symctr);
 		}
 		exp->vaddr = bin_pe_rva_to_va (pe, section->vaddr + value);
-		// no file backing (no raw data, or the zero-filled tail past it, like .bss): UT64_MAX
-		exp->paddr = (value < section->size && section->paddr + value < (ut64)pe->size)? section->paddr + value: UT64_MAX;
+		// no file backing (no raw data, or the zero-filled tail past it, like .bss): UT64_MAX.
+		// section->size is rounded up to FileAlignment, so compare against the declared raw size
+		const ut32 raw_size = pe->section_header[section->index - 1].SizeOfRawData;
+		const ut64 paddr = section->paddr + value;
+		exp->paddr = (value < raw_size && paddr < file_size)? paddr: UT64_MAX;
 		exp->ordinal = symctr;
 		exp->is_coff = true;
 		exp->is_local = sclass == PE_COFF_SYM_CLASS_STATIC;
@@ -960,6 +996,7 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 		exp->is_exec = (section->perm & PE_IMAGE_SCN_MEM_EXECUTE) != 0; // perm holds the raw section characteristics
 		symctr++;
 	}
+	free (sections_by_index);
 	free (buf);
 }
 

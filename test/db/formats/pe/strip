@@ -58,3 +58,40 @@ EXPECT=<<EOF
 1   0x00000410 0x00401010 LOCAL  FUNC 0                 _pre_c_init
 EOF
 RUN
+
+NAME=PE: COFF long names stay inside the declared string table
+FILE=malloc://0x60000
+CMDS=<<EOF
+wff bins/pe/hello_world_not_stripped.exe
+# declare a 0x100 byte string table, then point _pre_c_init's name at 0x200: past the
+# declared table but inside the file, where the unbounded read used to pick up __setargv
+wx 00010000 @ 0x5ce36
+wx 00020000 @ 0x5744c
+obf
+is~0x00401010
+?e --
+# the inline name is still there with the table cut short
+is~_argc
+EOF
+EXPECT=<<EOF
+1   0x00000410 0x00401010 LOCAL  FUNC 0                 unk_1
+--
+7   ---------- 0x00405018 LOCAL  OBJ  0                 _argc
+EOF
+RUN
+
+NAME=PE: COFF symbol in the zero-filled tail gets no file offset
+FILE=malloc://0x60000
+CMDS=<<EOF
+wff bins/pe/hello_world_not_stripped.exe
+# .text declares 0x1780 raw bytes, so the loader rounds section->size back up to 0x1800:
+# a symbol at 0x17a0 is inside the section but past the raw data it declares
+wx 80170000 @ 0x188
+wx a0170000 @ 0x57450
+obf
+is~_pre_c_init
+EOF
+EXPECT=<<EOF
+1   ---------- 0x004027a0 LOCAL  FUNC 0                 _pre_c_init
+EOF
+RUN
