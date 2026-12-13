@@ -12,7 +12,7 @@
 
 /*
  * all processor instructions are implemented, but all FPU are missing
- * DIV1,MAC.W,MAC.L,rte,rts should be checked
+ * MAC.W,MAC.L,rte,rts should be checked
  * also tests are written, but still could be some issues, if I misunderstand instructions.
  * If you found some bugs, please open an issue
 */
@@ -609,25 +609,11 @@ static int first_nibble_is_3(RArch* anal, RAnalOp* op, ut16 code) {
 		src0 = anal_fill_ai_rg (anal, rn);
 		src1 = anal_fill_ai_rg (anal, rm);
 		r_strbuf_setf (&op->esil,
-			"1,sr,>>,sr,^,0x80,&," //old_Q^M
-			"0xFFFFFF7F,sr,&=,"
-			"1,r%d,DUP,0x80000000,&,?{,0x80,sr,|=,},<<,sr,0x1,&,|,r%d,=," //shift Q<-Rn<-T
-			"DUP,!,!,?{,"
-			"r%d,NUM,"//Rn_old (before subtract)
-			"r%d,r%d,+=,"
-			"r%d,<,}{," //tmp0
-			"r%d,NUM,"//Rn_old (before subtract)
-			"r%d,r%d,-=,"
-			"r%d,>,}," //tmp0
-			"sr,0x80,&,!,!,^," //Q^tmp0
-			"sr,0x100,&,?{,!,},"//if (M) !(Q^tmp0)
-			"0xFFFFFF7F,sr,&=," //Q==0
-			"?{,0x80,sr,|=,}," //Q=!(Q^tmp0)or(Q^tmp0)
-			CLR_T","
-			"1,sr,>>,sr,^,0x80,&,!,sr,|=", // sr=!Q^M
-			rn, rn,
-			rn, rm, rn, rn,
-			rn, rm, rn, rn);
+			"r%d,1,r%d,<<,sr,1,&,|," // Keep the sign of Rn in bit 32.
+			"1,sr,>>,sr,^,0x100,&,?{,+,}{,-,}," // Add when Q differs from M.
+			"DUP,r%d,=,24,SWAP,>>,0x100,&," // Move new Q XOR M from bit 32 to bit 8.
+			"DUP,!,|,1,sr,>>,0x100,&,^," // T = (Q == M), recover Q using M.
+			"0xfffffefe,sr,&,|,sr,=", rm, rn, rn);
 	} else if (IS_DMULU (code)) {
 		op->type = R_ANAL_OP_TYPE_MUL;
 		src0 = anal_fill_ai_rg (anal, rm);
