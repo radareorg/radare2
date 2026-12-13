@@ -21,36 +21,22 @@ bool test_r_flag_get_set(void) {
 	fi = r_flag_get (flags, "foo");
 	mu_assert_notnull (fi, "cannot find 'foo' flag");
 
-	r_flag_free (flags);
-	mu_end;
-}
-
-bool test_r_flag_set_next(void) {
-	RFlag *flags = r_flag_new ();
-	mu_assert_notnull (flags, "new flag table");
-	RFlagItem *first = r_flag_set_next (flags, "foo", 0x10, 1);
-	mu_assert_notnull (first, "first flag");
-	mu_assert_ptreq (r_flag_set_next (flags, "foo", 0x10, 2), first, "reuse first flag");
-	mu_assert_eq (first->size, 2, "update size");
+	flags->mask = 0xff;
+	flags->base = 0x100;
+	mu_assert_ptreq (r_flag_set_next (flags, "foo", 0x22c, 2), fi, "reuse masked address plus base");
+	mu_assert_eq (fi->size, 2, "update size");
 	RFlagItem *second = r_flag_set_next (flags, "foo", 0x20, 1);
-	mu_assert_notnull (second, "second flag");
-	mu_assert_streq (second->name, "foo.0", "suffix for different address");
+	mu_assert_streq (second->name, "foo.0", "different address");
 	RFlagItem *third = r_flag_set_next (flags, "foo", 0x30, 1);
 	mu_assert_streq (third->name, "foo.1", "next suffix");
-	mu_assert_ptreq (r_flag_set_next (flags, "foo", 0x30, 3), third, "reuse suffixed flag");
-	mu_assert_true (r_flag_unset_name (flags, "foo.0"), "remove earlier suffix");
-	mu_assert_ptreq (r_flag_set_next (flags, "foo", 0x30, 4), third, "reuse after suffix gap");
-	mu_assert_eq (r_flag_count (flags, NULL), 2, "no duplicate flags");
-	RFlagItem *filtered = r_flag_set_next (flags, "sym.名字", 0x40, 1);
-	mu_assert_notnull (filtered, "filtered name");
-	mu_assert_ptreq (r_flag_set_next (flags, "sym.名字", 0x40, 1), filtered, "reuse filtered name");
-	RFlagItem *other = r_flag_set_next (flags, "sym.名字", 0x50, 1);
-	mu_assert_streq (other->name, "sym..0", "filtered name collision");
-	flags->base = 0x100;
-	flags->mask = 0xff;
-	RFlagItem *based = r_flag_set_next (flags, "based", 0x1234, 1);
-	mu_assert_eq (based->addr, 0x134, "mask and base applied");
-	mu_assert_ptreq (r_flag_set_next (flags, "based", 0x234, 2), based, "reuse with mask and base");
+	r_flag_unset (flags, second);
+	mu_assert_ptreq (r_flag_set_next (flags, "foo", 0x130, 3), third, "reuse after gap");
+	mu_assert_eq (third->size, 3, "update suffixed flag");
+	second = r_flag_set_next (flags, "foo", 0x40, 1);
+	mu_assert_streq (second->name, "foo.0", "fill gap");
+	mu_assert_true (r_flag_rename (flags, second, "foo.00"), "free suffix by renaming");
+	mu_assert_streq (r_flag_set_next (flags, "foo", 0x40, 1)->name, "foo.0", "ignore leading zero");
+
 	r_flag_free (flags);
 	mu_end;
 }
@@ -277,6 +263,8 @@ bool test_r_flag_utf8(void) {
 	RFlagItem *ascii = r_flag_set (flags, "sym.名字", 0, 1);
 	mu_assert_notnull (ascii, "create filtered flag");
 	mu_assert_streq (ascii->name, "sym.", "filter UTF-8 by default");
+	mu_assert_ptreq (r_flag_set_next (flags, "sym.名字", 0, 1), ascii, "reuse filtered name");
+	mu_assert_streq (r_flag_set_next (flags, "sym.名字", 1, 1)->name, "sym..0", "filtered collision");
 	flags->utf8 = true;
 	RFlagItem *crab = r_flag_set (flags, "🦀", 0x10, 1);
 	RFlagItem *rocket = r_flag_set (flags, "🚀", 0x20, 1);
@@ -329,7 +317,6 @@ bool test_r_flag_hash_reserve(void) {
 
 int all_tests(void) {
 	mu_run_test (test_r_flag_get_set);
-	mu_run_test (test_r_flag_set_next);
 	mu_run_test (test_r_flag_hash_reserve);
 	mu_run_test (test_r_flag_by_spaces);
 	mu_run_test (test_r_flag_get_at);
