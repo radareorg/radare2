@@ -12,6 +12,12 @@
 
 #define SKIPLIST_MAX_DEPTH 31
 
+// Only keyed lists keep the insertion path for ordered runs.
+typedef struct {
+	RSkipList list;
+	RSkipListNode *path[SKIPLIST_MAX_DEPTH + 1];
+} RKeyedSkipList;
+
 // The forward pointers follow the node in the same allocation. The caller
 // fills all level + 1 of them before the node becomes reachable.
 static RSkipListNode *r_skiplist_node_new(void *data, int level, ut64 key) {
@@ -109,6 +115,9 @@ static bool delete_element(RSkipList* list, void* data, bool by_data) {
 		}
 		update[i]->forward[i] = x->forward[i];
 	}
+	if (list->keyfn) {
+		((RKeyedSkipList *)list)->path[0] = NULL;
+	}
 	r_skiplist_node_free (list, x);
 
 	// update the level of the list
@@ -131,7 +140,7 @@ R_API RSkipList* r_skiplist_new(RListFree freefn, RListComparator comparefn) {
 // Same, but caching a sort key in every node so that traversal never
 // dereferences the payload. See RSkipListKey for the contract keyfn must meet.
 R_API RSkipList* r_skiplist_new_with_key(RListFree freefn, RListComparator comparefn, RSkipListKey keyfn) {
-	RSkipList *list = R_NEW0 (RSkipList);
+	RSkipList *list = keyfn? (RSkipList *)R_NEW0 (RKeyedSkipList): R_NEW0 (RSkipList);
 	list->head = r_skiplist_node_new (NULL, SKIPLIST_MAX_DEPTH, 0);
 	if (R_UNLIKELY (!list->head)) {
 		free (list);
@@ -156,6 +165,9 @@ R_API void r_skiplist_purge(RSkipList *list) {
 		r_skiplist_node_free (list, x);
 	}
 	init_head (list->head);
+	if (list->keyfn) {
+		((RKeyedSkipList *)list)->path[0] = NULL;
+	}
 	list->size = 0;
 	list->list_level = 0;
 }
@@ -172,17 +184,25 @@ R_API void r_skiplist_free(RSkipList *list) {
 // Inserts an element to the skiplist, and returns a pointer to the element's node.
 R_API RSkipListNode* r_skiplist_insert(RSkipList* list, void* data) {
 	R_RETURN_VAL_IF_FAIL (list, NULL);
-	RSkipListNode *update[SKIPLIST_MAX_DEPTH + 1];
-	int i, x_level, new_level;
-
-	// locate insertion points in the lists of all levels
+	RSkipListNode *local[SKIPLIST_MAX_DEPTH + 1];
+	RSkipListNode **update = list->keyfn? ((RKeyedSkipList *)list)->path: local;
 	const ut64 new_key = node_key (list, data);
-	RSkipListNode *x = find_insertpoint (list, data, update, true);
-	// check whether the element is already in the list
+	RSkipListNode *prev = list->keyfn? update[0]: NULL;
+	if (prev && prev != list->head && prev->key == new_key) {
+		return prev;
+	}
+	// The path still names every predecessor if the next key fits this gap.
+	RSkipListNode *x;
+	if (prev && prev->key < new_key && (prev->forward[0] == list->head || prev->forward[0]->key >= new_key)) {
+		x = prev->forward[0];
+	} else {
+		x = find_insertpoint (list, data, update, true);
+	}
 	if (x != list->head && !node_cmp (list, x, data, new_key)) {
 		return x;
 	}
 
+	int i, x_level;
 	// randomly choose the number of levels the new node will be put in
 	const ut32 ptr = (ut32)((size_t)data);
 	ut32 rand_res = (ptr % 251) ^ (ptr % 65521) ^ (ptr % 4294967291) ^ ptr;
@@ -190,29 +210,17 @@ R_API RSkipListNode* r_skiplist_insert(RSkipList* list, void* data) {
 		rand_res >>= 1;
 	}
 
-	// update the `update` array with default values when the current node
-	// has a level greater than the current one
-	new_level = list->list_level;
-	if (x_level > list->list_level) {
-		for (i = list->list_level + 1; i <= x_level; i++) {
-			update[i] = list->head;
-		}
-		new_level = x_level;
-	}
-
 	x = r_skiplist_node_new (data, x_level, new_key);
 	if (!x) {
 		return NULL;
 	}
-
-	// update forward links for all `update` points,
-	// by inserting the new element in the list in each level
 	for (i = 0; i <= x_level; i++) {
-		x->forward[i] = update[i]->forward[i];
-		update[i]->forward[i] = x;
+		RSkipListNode *before = i > list->list_level? list->head: update[i];
+		x->forward[i] = before->forward[i];
+		before->forward[i] = x;
+		update[i] = x;
 	}
-
-	list->list_level = new_level;
+	list->list_level = R_MAX (list->list_level, x_level);
 	list->size++;
 	return x;
 }

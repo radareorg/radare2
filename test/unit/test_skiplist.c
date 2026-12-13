@@ -70,6 +70,29 @@ bool test_insert(void) {
 	mu_end;
 }
 
+static ut64 item_key(const void *p) {
+	return *(const ut64 *)p;
+}
+
+static bool test_keyed_runs(void) {
+	RSkipList *list = r_skiplist_new_with_key (NULL, NULL, item_key);
+	ut64 keys[] = { 0, 4, UT64_MAX, 1, 2, 3, 3, 4 };
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (keys); i++) {
+		r_skiplist_insert (list, &keys[i]);
+	}
+	mu_assert_eq (list->size, 6, "duplicate at end of run");
+	mu_assert_ptreq (r_skiplist_get_geq_key (list, 4), &keys[1], "keep original");
+	mu_assert_true (r_skiplist_delete (list, &keys[5]), "remove predecessor");
+	r_skiplist_insert (list, &keys[5]);
+	mu_assert_ptreq (r_skiplist_get_leq_key (list, 3), &keys[5], "reinsert in gap");
+	r_skiplist_purge (list);
+	r_skiplist_insert (list, &keys[2]);
+	mu_assert_ptreq (r_skiplist_get_geq_key (list, 0), &keys[2], "restart after purge");
+	r_skiplist_free (list);
+	mu_end;
+}
+
 bool test_insert_existing(void) {
 	RSkipList *list = r_skiplist_new (NULL, (RListComparator)cmp_int);
 	int i;
@@ -193,6 +216,7 @@ int all_tests(void) {
 	mu_run_test(test_empty);
 	mu_run_test(test_oneelement);
 	mu_run_test(test_insert);
+	mu_run_test (test_keyed_runs);
 	mu_run_test(test_insert_existing);
 	mu_run_test(test_purge);
 	mu_run_test(test_delete);
