@@ -166,6 +166,11 @@ static bool is_mem_riprel(const ZydisDecodedOperand *op) {
 		&& HAS_MEM_DISP (op);
 }
 
+static inline ut64 ip_relative_addr(ut64 next, const ZydisDecodedOperand *op) {
+	const ut64 target = next + op->mem.disp.value;
+	return op->mem.base == ZYDIS_REGISTER_EIP? (ut32)target: target;
+}
+
 static int cond_x86_zydis(ZydisMnemonic mnemonic) {
 	switch (mnemonic) {
 	case ZYDIS_MNEMONIC_JZ:
@@ -324,7 +329,7 @@ static void set_mem_ref(RAnalOp *op, const ZydisDecodedInstruction *insn, const 
 	op->refptr = operand_bytes (mop);
 	op->ptrsize = op->refptr;
 	if (is_mem_riprel (mop)) {
-		op->ptr = op->addr + insn->length + mop->mem.disp.value;
+		op->ptr = ip_relative_addr (op->addr + insn->length, mop);
 	} else if (is_mem_abs (mop)) {
 		op->ptr = mop->mem.disp.value;
 	} else if (HAS_MEM_DISP (mop)) {
@@ -453,8 +458,7 @@ static char *memaddr_esil(const ZydisDecodedInstruction *insn, const ZydisDecode
 	}
 	const int addr_bits = insn->address_width;
 	if (is_mem_riprel (op)) {
-		const ut64 target = addr + insn->length + op->mem.disp.value;
-		return r_str_newf ("0x%" PFMT64x, target & r_num_bitmask (addr_bits));
+		return r_str_newf ("0x%" PFMT64x, ip_relative_addr (addr + insn->length, op));
 	}
 	const bool use_segment = insn->machine_mode == ZYDIS_MACHINE_MODE_LEGACY_16
 		&& insn->mnemonic != ZYDIS_MNEMONIC_LEA && op->mem.segment != ZYDIS_REGISTER_NONE;

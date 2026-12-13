@@ -352,8 +352,20 @@ static char *add_flags(ut32 bitsize) {
 		bitsize - 1, bitsize - 1, bitsize - 1);
 }
 
+static inline bool is_ip_relative(x86_reg base) {
+	return base == X86_REG_RIP || base == X86_REG_EIP;
+}
+
+static inline ut64 ip_relative_addr(ut64 next, const cs_x86_op *op) {
+	const ut64 target = next + op->mem.disp;
+	return op->mem.base == X86_REG_EIP? (ut32)target: target;
+}
+
 static RStrBuf *memaddr_esil(struct Getarg *gop, const cs_x86_op *op) {
 	cs_insn *insn = gop->insn;
+	if (op->mem.base == X86_REG_EIP) {
+		return r_strbuf_newf ("0x%" PFMT64x, ip_relative_addr (insn->address + insn->size, op));
+	}
 	const int addrsize = insn->detail->x86.addr_size;
 	const int addr_bits = addrsize? addrsize * 8: gop->bits;
 	const char *base = cs_reg_name (gop->handle, op->mem.base);
@@ -399,7 +411,7 @@ static RStrBuf *memaddr_esil(struct Getarg *gop, const cs_x86_op *op) {
 		}
 	}
 	const bool offset_wrap = (base && index) || (disp && (base || index))
-		|| (index && op->mem.scale > 1) || op->mem.base == X86_REG_EIP;
+		|| (index && op->mem.scale > 1);
 	x86_esil_finish_addr (sb, offset_wrap && (addr_bits == 16 || addr_bits != gop->bits)? addr_bits: 64, segment);
 	return sb;
 }
@@ -3149,7 +3161,7 @@ static void set_access_info(RArchSession *as, RAnalOp *op, csh handle, cs_insn *
 		set_operand (val, handle, operand);
 		val->access = ((operand->access & CS_AC_READ)? R_PERM_R: 0)
 			| ((operand->access & CS_AC_WRITE)? R_PERM_W: 0);
-		if (operand->mem.base == X86_REG_RIP || operand->mem.base == X86_REG_EIP) {
+		if (is_ip_relative (operand->mem.base)) {
 			val->delta += insn->size;
 		}
 		r_list_append (ret, val);
@@ -3276,8 +3288,8 @@ static void op0_memimmhandle(RAnalOp *op, cs_insn *insn, ut64 addr, int regsz) {
 		const st64 disp = INSOP (0).mem.disp;
 		op->disp = disp? (ut64)disp: UT64_MAX;
 		op->refptr = INSOP (0).size;
-		if (INSOP (0).mem.base == X86_REG_RIP) {
-			op->ptr = addr + insn->size + disp;
+		if (is_ip_relative (INSOP (0).mem.base)) {
+			op->ptr = ip_relative_addr (addr + insn->size, &INSOP (0));
 		} else if (INSOP (0).mem.base == X86_REG_RBP || INSOP (0).mem.base == X86_REG_EBP) {
 			op->type |= R_ANAL_OP_TYPE_REG;
 			op->stackop = R_ANAL_STACK_SET;
@@ -3321,8 +3333,8 @@ static void op1_memimmhandle(RAnalOp *op, cs_insn *insn, ut64 addr, int regsz) {
 		case X86_OP_MEM:
 			op->disp = INSOP (1).mem.disp;
 			op->refptr = INSOP (1).size;
-			if (INSOP (1).mem.base == X86_REG_RIP) {
-				op->ptr = addr + insn->size + op->disp;
+			if (is_ip_relative (INSOP (1).mem.base)) {
+				op->ptr = ip_relative_addr (addr + insn->size, &INSOP (1));
 			} else if (INSOP (1).mem.base == X86_REG_RBP || INSOP (1).mem.base == X86_REG_EBP) {
 				op->stackop = R_ANAL_STACK_GET;
 				op->stackptr = regsz;
@@ -3414,8 +3426,8 @@ static void inscmp(RAnalOp *op, ut64 addr, cs_insn *insn, int regsz) {
 	case X86_OP_MEM:
 		op->disp = INSOP(0).mem.disp;
 		op->refptr = INSOP(0).size;
-		if (INSOP(0).mem.base == X86_REG_RIP) {
-			op->ptr = addr + insn->size + op->disp;
+		if (is_ip_relative (INSOP (0).mem.base)) {
+			op->ptr = ip_relative_addr (addr + insn->size, &INSOP (0));
 		} else if (INSOP(0).mem.base == X86_REG_RBP || INSOP(0).mem.base == X86_REG_EBP) {
 			op->stackop = R_ANAL_STACK_SET;
 			op->stackptr = regsz;
@@ -3433,8 +3445,8 @@ static void inscmp(RAnalOp *op, ut64 addr, cs_insn *insn, int regsz) {
 		case X86_OP_MEM:
 			op->disp = INSOP(1).mem.disp;
 			op->refptr = INSOP(1).size;
-			if (INSOP(1).mem.base == X86_REG_RIP) {
-				op->ptr = addr + insn->size + op->disp;
+			if (is_ip_relative (INSOP (1).mem.base)) {
+				op->ptr = ip_relative_addr (addr + insn->size, &INSOP (1));
 			} else if (INSOP(1).mem.base == X86_REG_RBP || INSOP(1).mem.base == X86_REG_EBP) {
 				op->type |= R_ANAL_OP_TYPE_REG;
 				op->stackop = R_ANAL_STACK_SET;
@@ -3939,8 +3951,9 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 			op->disp = INSOP(1).mem.disp;
 			op->refptr = INSOP(1).size;
 			switch (INSOP(1).mem.base) {
+			case X86_REG_EIP:
 			case X86_REG_RIP:
-				op->ptr = addr + op->size + op->disp;
+				op->ptr = ip_relative_addr (addr + insn->size, &INSOP (1));
 				break;
 			case X86_REG_RBP:
 			case X86_REG_EBP:
@@ -4167,8 +4180,8 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 				op->ireg = cs_reg_name (*handle, INSOP (0).mem.index);
 				op->scale = INSOP(0).mem.scale;
 			}
-			if (INSOP (0).mem.base == X86_REG_RIP) {
-				op->ptr += addr + insn->size;
+			if (is_ip_relative (INSOP (0).mem.base)) {
+				op->ptr = ip_relative_addr (addr + insn->size, &INSOP (0));
 				op->refptr = 8;
 			}
 			break;
@@ -4221,8 +4234,8 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 				op->ireg = cs_reg_name (*handle, INSOP (0).mem.index);
 				op->scale = INSOP (0).mem.scale;
 			}
-			if (INSOP(0).mem.base == X86_REG_RIP) {
-				op->ptr += addr + insn->size;
+			if (is_ip_relative (INSOP (0).mem.base)) {
+				op->ptr = ip_relative_addr (addr + insn->size, &INSOP (0));
 				op->refptr = 8;
 			}
 			break;

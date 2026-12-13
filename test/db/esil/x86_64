@@ -2785,6 +2785,29 @@ esil: rdi,[8],rdi,8,+,[8],rdi,[8],rax,^,rdi,8,+,[8],rdx,^,|,0,==,$z,zf,:=,zf,?{,
 EOF
 RUN
 
+NAME=x86-64 EIP-relative loads, stores and LEA wrap the next IP
+FILE=malloc://0x100
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+on malloc://0x20 0x1fffffffc
+wx 678a057d0000006788057700000067488d15eaffffff @ 0x1fffffffc
+wx 42 @ 0x80
+ao 3 @ 0x1fffffffc~^ptr:
+aei
+ar rip=0x1fffffffc
+3aes
+p8 2 @ 0x80
+ar rdx
+EOF
+EXPECT=<<EOF
+ptr: 0x00000080
+ptr: 0x00000081
+ptr: 0xfffffffc
+4242
+0xfffffffc
+EOF
+RUN
+
 NAME=lea with a 32-bit address size wraps the address at 32 bits
 FILE=malloc://0x100
 ARGS=-a x86 -b 64

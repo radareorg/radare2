@@ -1,3 +1,23 @@
+NAME=Zydis EIP-relative references wrap at the same address as ESIL
+REQUIRE=zydis
+FILE=malloc://0x100
+ARGS=-a x86.zydis -b 64
+CMDS=<<EOF
+on malloc://8 0x1fffffffc
+wx 678a057d000000 @ 0x1fffffffc
+wx 42 @ 0x80
+ao 1 @ 0x1fffffffc~^ptr:
+aei
+ar rip=0x1fffffffc
+aes
+ar al
+EOF
+EXPECT=<<EOF
+ptr: 0x00000080
+0x00000042
+EOF
+RUN
+
 NAME=x86 zydis ESIL separates 16-bit offsets from linear addresses
 REQUIRE=zydis
 FILE=malloc://0x22000
