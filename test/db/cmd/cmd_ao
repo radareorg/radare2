@@ -490,6 +490,31 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=aof keeps RISC-V division by zero non-trapping
+FILE=hex://33d7c502b3f7c50233c50502
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+aei
+ar a1=7
+ar a2=0
+ae $(aof a4)
+ae $(aof a5 @ 4)
+ar a4
+ar a5
+ar a2=2
+ae $(aof a4)
+ae $(aof a0 @ 8)
+ar a4
+ar a0
+EOF
+EXPECT=<<EOF
+0xffffffffffffffff
+0x00000007
+0x00000003
+0xffffffffffffffff
+EOF
+RUN
+
 NAME=ao_aoj
 FILE=malloc://512
 CMDS=<<EOF

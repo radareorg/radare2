@@ -231,10 +231,12 @@ CMDS=<<EOF
 "aegf 32,a2,~,DUP,*,a0,= a0"
 "aegf 32,a2,~,DUP,POP,a0,= a0"
 "aegf 32,a2,~,DUP,a1,=,a0,= a1"
+"aegf 32,a2,~,DUP,1,+,SWAP,-,a0,= a0"
 EOF
 EXPECT=<<EOF
 32,a2,~,DUP,*,a0,=
 32,a2,~,a0,=
 32,a2,~,a1,=
+32,a2,~,DUP,1,+,SWAP,-,a0,=
 EOF
 RUN
