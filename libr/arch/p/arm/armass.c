@@ -50,7 +50,7 @@ enum {
 	TYPE_MVN = 22,
 	TYPE_MLA = 23,
 	TYPE_UXT = 24,
-	TYPE_LDREX = 25
+	TYPE_EXCLUSIVE = 25
 };
 
 static int strcmpnull(const char *a, const char *b) {
@@ -90,15 +90,15 @@ static ArmOp ops[] = {
 	{ "cps", 0xb1, TYPE_IMM },
 	{ "nop", 0xa0e1, TYPE_NOP },
 
-	{ "ldrex", 0x9f0f9001, TYPE_LDREX },
+	{ "ldrex", 0x9f0f9001, TYPE_EXCLUSIVE },
 	{ "ldrbt", 0xf004, TYPE_MEM },
 	{ "ldrb", 0xd000, TYPE_MEM },
 	{ "ldrt", 0xb004, TYPE_MEM },
 	{ "ldr", 0x9000, TYPE_MEM },
 
-	{ "strexh", 0x900fe000, TYPE_MEM },
-	{ "strexb", 0x900fc000, TYPE_MEM },
-	{ "strex", 0x900f8000, TYPE_MEM },
+	{ "strexh", 0x900fe001, TYPE_EXCLUSIVE },
+	{ "strexb", 0x900fc001, TYPE_EXCLUSIVE },
+	{ "strex", 0x900f8001, TYPE_EXCLUSIVE },
 	{ "strbt", 0x0000e004, TYPE_MEM },
 	{ "strb", 0x0000c000, TYPE_MEM },
 	{ "strt", 0xa004, TYPE_MEM },
@@ -1335,21 +1335,30 @@ static int arm_parse_address(char **operands, ArmAddress *addr, bool allow_shift
 		}
 	} else {
 		addr->rm = getreg (off);
-		if (addr->rm < 0) {
+		if (addr->rm < 0 || addr->rm == 15) {
 			return -1;
 		}
 	}
 	return rn;
 }
 
-static bool arm_assemble_ldrex(ArmOpcode *ao) {
-	const int rt = getreg (ao->a[0]);
+static bool arm_assemble_exclusive(ArmOpcode *ao, bool store) {
+	const int rd = getreg (ao->a[0]);
 	ArmAddress addr;
-	const int rn = arm_parse_address (ao->a + 1, &addr, false);
-	if (rt < 0 || rn < 0 || addr.mode != ARM_ADDR_OFFSET || addr.rm >= 0 || addr.imm || addr.negative) {
+	const int rn = arm_parse_address (ao->a + (store? 2: 1), &addr, false);
+	if (rd < 0 || rd == 15 || rn < 0 || rn == 15 || addr.mode != ARM_ADDR_OFFSET) {
 		return false;
 	}
-	ao->o |= ((ut32)rn << 8) | ((ut32)rt << 20);
+	if (store) {
+		const int rt = getreg (ao->a[1]);
+		if (rt < 0 || rt == 15 || rd == rn || rd == rt || ao->a[3]) {
+			return false;
+		}
+		ao->o |= rt << 24;
+	} else if (addr.rm >= 0 || addr.imm || addr.negative) {
+		return false;
+	}
+	ao->o |= (rd << 20) | (rn << 8);
 	return true;
 }
 
@@ -1418,7 +1427,7 @@ static int arm_extra_ldst(ArmOpcode *ao) {
 		return 0;
 	}
 	// Writing back into a register that is also loaded or stored is unpredictable.
-	if (addr.mode != ARM_ADDR_OFFSET && (rn == rt || (dual && rn == rt + 1))) {
+	if (addr.mode != ARM_ADDR_OFFSET && (rn == 15 || rn == rt || (dual && rn == rt + 1))) {
 		return 0;
 	}
 	ut32 o = ((ut32)cond << 28) | xops[i].bits | (rn << 16) | ((rt & 0xf) << 12);
@@ -6178,25 +6187,22 @@ static int thumb_assemble(ArmOpcode *ao, ut64 off) {
 	return 0;
 }
 
-static bool arm_assemble_mem(ArmOpcode *ao, const char *name) {
-	const bool exclusive = r_str_startswith (name, "strex");
+static bool arm_assemble_mem(ArmOpcode *ao) {
 	const int rt = getreg (ao->a[0]);
 	ArmAddress addr;
-	const int rn = arm_parse_address (ao->a + (exclusive? 2: 1), &addr, !exclusive);
-	if (rt < 0 || rn < 0) {
+	const int rn = arm_parse_address (ao->a + 1, &addr, true);
+	const bool unprivileged = ao->o & 4;
+	const bool byte_transfer = ao->o & 0x4000;
+	const bool load = ao->o & 0x1000;
+	if (rt < 0 || rn < 0 || (rt == 15 && (byte_transfer || (unprivileged && load)))) {
+		return false;
+	}
+	if ((unprivileged || addr.mode != ARM_ADDR_OFFSET) && (rn == 15 || rn == rt)) {
 		return false;
 	}
 	ao->o |= (rt << 20) | (rn << 8);
-	if (exclusive) {
-		const int rm = getreg (ao->a[1]);
-		if (rm < 0 || ao->a[3] || addr.mode != ARM_ADDR_OFFSET) {
-			return false;
-		}
-		ao->o |= (rm << 24) | 1;
-		return true;
-	}
-	// LDRT and STRT only support post-indexing, with an implicit zero offset.
-	if ((ao->o & 4) && addr.mode != ARM_ADDR_POSTINDEX) {
+	// LDRT and STRT accept [Rn] as shorthand for [Rn], #0.
+	if (unprivileged && addr.mode != ARM_ADDR_POSTINDEX) {
 		return !ao->a[2] && addr.mode == ARM_ADDR_OFFSET;
 	}
 	ao->o |= addr.mode == ARM_ADDR_POSTINDEX? 4: addr.mode == ARM_ADDR_PREINDEX? 0x2005: 5;
@@ -6512,10 +6518,10 @@ static int arm_assemble(ArmOpcode *ao) {
 					|| ops[i].type == TYPE_UDF || ops[i].type == TYPE_SWI;
 			}
 			switch (ops[i].type) {
-			case TYPE_LDREX:
-				return arm_assemble_ldrex (ao);
+			case TYPE_EXCLUSIVE:
+				return cond != 15 && arm_assemble_exclusive (ao, ops[i].name[0] == 's');
 			case TYPE_MEM:
-				return arm_assemble_mem (ao, ops[i].name);
+				return cond != 15 && arm_assemble_mem (ao);
 			case TYPE_IMM:
 				if (!strcmp (ops[i].name, "cps")) {
 					// cps #mode: imod 00, M 1, unconditional

@@ -36,6 +36,10 @@ a "ldrne r2, [r3, ip]" 0c209317
 a "ldreq r0, [fp, -180]" b4001b05
 a "ldrheq r0, [r3, r0]" b0009301
 ad "ldrex r0, [r3]" 9f0f93e1
+ad "ldrex r0, [r0]" 9f0f90e1
+!a "ldrex pc, [r1]"
+!a "ldrex r0, [pc]"
+!a "ldrexnv r0, [r1]"
 ad "ldrex r5, [r7]" 9f5f97e1
 a "ldrex r5, [r7, #0]" 9f5f97e1
 ad "ldrex r1, [sp]" 9f1f9de1
@@ -96,7 +100,12 @@ a "strhne r3, [fp, -50]" b2334b11
 a "strheq r3, [fp, -56]" b8334b01
 a "strheq r1, [r0]" b010c001
 a "strhne r1, [r2,r3]" b3108211
-a "strex r1, r2, [r5]" 921f85e1
+ad "strex r1, r2, [r5]" 921f85e1
+ad "strex r0, r1, [r1]" 910f81e1
+!a "strex r1, r1, [r2]"
+!a "strexb r1, r2, [r1]"
+!a "strexh r1, pc, [r2]"
+!a "strex r0, r1, [r2, 0]"
 a "subeq ip, r0, 32" 20c04002
 a "subne r6, r3, r6, asr 1" c6604310
 a "subne r5, r5, r3" 03504510
@@ -178,6 +187,22 @@ ad "strt r0, [r1], 4" 0400a1e4
 ad "strbt r3, [r7], 0" 0030e7e4
 ad "strbt r0, [r7], r2" 0200e7e6
 ad "ldr r0, [r1], 4" 040091e4
+ad "strt pc, [r1], 4" 04f0a1e4
+ad "ldr pc, [r1]" 00f091e5
+ad "ldr r0, [pc, 4]" 04009fe5
+!a "ldrtnv r0, [r1], 4"
+!a "ldrt r1, [r1], 4"
+!a "strt r1, [r1]"
+!a "ldrbt r0, [pc]"
+!a "ldrt pc, [r1], 4"
+!a "strbt pc, [r1], 4"
+!a "strt r0, [r1], pc"
+!a "ldr r1, [r1, 4]!"
+!a "str r1, [r1], 4"
+!a "ldr r0, [pc], 4"
+!a "ldrh r0, [pc], 2"
+!a "ldrh r0, [r1, pc]"
+!a "ldrb pc, [r1]"
 !a "ldrbt r0, [r1, 4]"
 !a "ldrbt r0, [r1, 4]!"
 !a "ldrbt r0, [r1, r2]"
@@ -197,9 +222,9 @@ ad "strb r0, [r1], 4" 0400c1e4
 ad "strb r0, [r1], r2" 0200c1e6
 a "strd r6, r7, [r7, 86]" f665c7e1
 a "strd r2, r3, [r3]" f020c3e1
-a "strexb r2, r5, [r6]" 952fc6e1
+ad "strexb r2, r5, [r6]" 952fc6e1
 a "strexb r5, r2, [r4]" 925fc4e1
-a "strexh r2, r5, [r6]" 952fe6e1
+ad "strexh r2, r5, [r6]" 952fe6e1
 a "strexh r5, r2, [r4]" 925fe4e1
 a "strh r5, [r2, r4]" b45082e1
 a "strh r5, [r2, 4]" b450c2e1
