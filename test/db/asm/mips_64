@@ -4,7 +4,7 @@ d "addiu zero, t0, -0x19" e7ff0025 0x4
 d "addiu zero, t0, 0" 00000025 0x4
 d "andi zero, zero, 0" 00000030 0x4
 d "b 8" 00000010 0x4
-d "bc1f 8" 00000045 0x4
+ad "bc1f 8" 00000045 0x4
 d "beq t0, s0, 0x444c" 11111011 0x4
 d "beql sp, t8, 0x14008" 0050b853 0x4
 d "beqz t0, 8" 00000011 0x4
@@ -157,6 +157,8 @@ ad "j -0xfffffff7ffffffc" 01000008 0xf000000080000000
 ad "j -0x8000000000000000" 00000008 0x8000000000000000
 ad "beqz t0, 0x100000100" 3f000011 0x100000000
 ad "j 0x100000100" 40000008 0x100000000
+ad "bc1t fcc2, 0x100000044" 10000945 0x100000000
+ad "ins a0, a1, 2, 5" 8430a47c
 
 # Alternate assembler spellings.
 a "ddiv t0, t1" 1e000901
@@ -166,6 +168,7 @@ a "beq t0, zero, 0x100000004" 00000011 0x100000000
 a "beq t0, zero, 0x100000100" 3f000011 0x100000000
 
 # Invalid operands.
+!a "bc1t fcc2, 0x44" 0x100000000
 !a "dsll t0, t1, 32"
 !a "ddiv t0, t1, t2"
 !a "daddiu t0, t1"

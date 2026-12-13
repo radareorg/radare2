@@ -11,9 +11,9 @@ static const char *const regs[] = {
 };
 
 enum {
-	NONE, RS, RT, RD, BASE, ZERO, RD_RT, FP_S, FP_T, FP_D,
-	SHAMT, HINT, SEL, STYPE, CODE10, BREAK_HI, CODE20, HWREG,
-	EXT_SIZE, INS_SIZE, IMM, UIMM, BRANCH, JUMP
+	NONE, RS, RT, RD, BASE, ZERO, RD_RT, FP_S, FP_T, FP_D, HWREG, CC, FP_CC,
+	SHAMT, HINT, SEL, STYPE, CODE10, BREAK_HI, CODE20, EXT_SIZE, INS_SIZE,
+	IMM, UIMM, BRANCH, JUMP
 };
 
 typedef struct {
@@ -25,6 +25,18 @@ typedef struct {
 #define FP_PAIR(name, fun, ...) \
 	{ name ".s", 0x46000000 | fun, { __VA_ARGS__ } }, \
 	{ name ".d", 0x46200000 | fun, { __VA_ARGS__ } }
+
+#define FP_COMPARE(name, fun) \
+	FP_PAIR ("c." name, fun, FP_S, FP_T), \
+	FP_PAIR ("c." name, fun, FP_CC, FP_S, FP_T)
+
+#define COP_BRANCH(name, word) \
+	{ name, word, { BRANCH } }, \
+	{ name, word, { CC, BRANCH } }
+
+#define OPTIONAL_THIRD(name, word, a, b, opt) \
+	{ name, word, { a, b } }, \
+	{ name, word, { a, b, opt } }
 
 static const MipsOpcode ops[] = {
 	{ "nop", 0x00000000, { NONE } },
@@ -149,31 +161,43 @@ static const MipsOpcode ops[] = {
 	{ "seb", 0x7c000420, { RD, RT } },
 	{ "seh", 0x7c000620, { RD, RT } },
 	{ "rdhwr", 0x7c00003b, { RT, HWREG } },
+	{ "movf", 0x00000001, { RD, RS, CC } },
+	{ "movt", 0x00010001, { RD, RS, CC } },
 	{ "movz", 0x0000000a, { RD, RS, RT } },
 	{ "movn", 0x0000000b, { RD, RS, RT } },
 	{ "sync", 0x0000000f, { NONE } },
 	{ "sync", 0x0000000f, { STYPE } },
-	{ "tge", 0x00000030, { RS, RT } },
-	{ "tge", 0x00000030, { RS, RT, CODE10 } },
-	{ "tgeu", 0x00000031, { RS, RT } },
-	{ "tgeu", 0x00000031, { RS, RT, CODE10 } },
-	{ "tlt", 0x00000032, { RS, RT } },
-	{ "tlt", 0x00000032, { RS, RT, CODE10 } },
-	{ "tltu", 0x00000033, { RS, RT } },
-	{ "tltu", 0x00000033, { RS, RT, CODE10 } },
-	{ "teq", 0x00000034, { RS, RT } },
-	{ "teq", 0x00000034, { RS, RT, CODE10 } },
-	{ "tne", 0x00000036, { RS, RT } },
-	{ "tne", 0x00000036, { RS, RT, CODE10 } },
+	OPTIONAL_THIRD ("tge", 0x00000030, RS, RT, CODE10),
+	OPTIONAL_THIRD ("tgeu", 0x00000031, RS, RT, CODE10),
+	OPTIONAL_THIRD ("tlt", 0x00000032, RS, RT, CODE10),
+	OPTIONAL_THIRD ("tltu", 0x00000033, RS, RT, CODE10),
+	OPTIONAL_THIRD ("teq", 0x00000034, RS, RT, CODE10),
+	OPTIONAL_THIRD ("tne", 0x00000036, RS, RT, CODE10),
 
-	{ "mfc0", 0x40000000, { RT, RD } },
-	{ "mfc0", 0x40000000, { RT, RD, SEL } },
-	{ "mtc0", 0x40800000, { RT, RD } },
-	{ "mtc0", 0x40800000, { RT, RD, SEL } },
+	OPTIONAL_THIRD ("mfc0", 0x40000000, RT, RD, SEL),
+	OPTIONAL_THIRD ("mtc0", 0x40800000, RT, RD, SEL),
+	OPTIONAL_THIRD ("mfhc0", 0x40400000, RT, RD, SEL),
+	OPTIONAL_THIRD ("mthc0", 0x40c00000, RT, RD, SEL),
+	{ "mfhc1", 0x44600000, { RT, FP_S } },
+	{ "mthc1", 0x44e00000, { RT, FP_S } },
 	{ "mfc1", 0x44000000, { RT, FP_S } },
 	{ "cfc1", 0x44400000, { RT, FP_S } },
 	{ "mtc1", 0x44800000, { RT, FP_S } },
 	{ "ctc1", 0x44c00000, { RT, FP_S } },
+
+	COP_BRANCH ("bc0f", 0x41000000),
+	COP_BRANCH ("bc0t", 0x41010000),
+	COP_BRANCH ("bc0fl", 0x41020000),
+	COP_BRANCH ("bc0tl", 0x41030000),
+	COP_BRANCH ("bc1f", 0x45000000),
+	COP_BRANCH ("bc1t", 0x45010000),
+	COP_BRANCH ("bc1fl", 0x45020000),
+	COP_BRANCH ("bc1tl", 0x45030000),
+	COP_BRANCH ("bc2f", 0x49000000),
+	COP_BRANCH ("bc2t", 0x49010000),
+	COP_BRANCH ("bc2fl", 0x49020000),
+	COP_BRANCH ("bc2tl", 0x49030000),
+
 	FP_PAIR ("add", 0, FP_D, FP_S, FP_T),
 	FP_PAIR ("sub", 1, FP_D, FP_S, FP_T),
 	FP_PAIR ("mul", 2, FP_D, FP_S, FP_T),
@@ -182,13 +206,32 @@ static const MipsOpcode ops[] = {
 	FP_PAIR ("abs", 5, FP_D, FP_S),
 	FP_PAIR ("mov", 6, FP_D, FP_S),
 	FP_PAIR ("neg", 7, FP_D, FP_S),
+	FP_PAIR ("round.w", 12, FP_D, FP_S),
 	FP_PAIR ("trunc.w", 13, FP_D, FP_S),
+	FP_PAIR ("ceil.w", 14, FP_D, FP_S),
+	FP_PAIR ("floor.w", 15, FP_D, FP_S),
 	{ "cvt.d.s", 0x46000021, { FP_D, FP_S } },
 	{ "cvt.w.s", 0x46000024, { FP_D, FP_S } },
 	{ "cvt.s.d", 0x46200020, { FP_D, FP_S } },
 	{ "cvt.w.d", 0x46200024, { FP_D, FP_S } },
 	{ "cvt.s.w", 0x46800020, { FP_D, FP_S } },
 	{ "cvt.d.w", 0x46800021, { FP_D, FP_S } },
+	FP_COMPARE ("f", 48),
+	FP_COMPARE ("un", 49),
+	FP_COMPARE ("eq", 50),
+	FP_COMPARE ("ueq", 51),
+	FP_COMPARE ("olt", 52),
+	FP_COMPARE ("ult", 53),
+	FP_COMPARE ("ole", 54),
+	FP_COMPARE ("ule", 55),
+	FP_COMPARE ("sf", 56),
+	FP_COMPARE ("ngle", 57),
+	FP_COMPARE ("seq", 58),
+	FP_COMPARE ("ngl", 59),
+	FP_COMPARE ("lt", 60),
+	FP_COMPARE ("nge", 61),
+	FP_COMPARE ("le", 62),
+	FP_COMPARE ("ngt", 63),
 	{ NULL }
 };
 
@@ -263,11 +306,13 @@ static bool getnum(const char *p, ut64 *value) {
 	return !error;
 }
 
-static bool getreg(const char *arg, bool fp, ut64 *value) {
+static bool getreg(const char *arg, int field, ut64 *value) {
 	const char *p = r_str_skip_prefix (arg, "$");
-	if (fp) {
+	if (field == CC || field == FP_CC) {
+		p = r_str_skip_prefix (p, *p == 'f'? "fcc": "cc");
+	} else if (field >= FP_S && field <= FP_D) {
 		p = r_str_skip_prefix (p, "f");
-	} else if (!isdigit ((ut8)*p)) {
+	} else if (field != HWREG && !isdigit ((ut8)*p)) {
 		if (!strcmp (p, "fp")) {
 			*value = 30;
 			return true;
@@ -317,17 +362,15 @@ static bool encode_operand(ut32 *word, int field, const char *arg, ut64 pc, int 
 		[SHAMT] = { 6, 5 }, [HINT] = { 16, 5 }, [SEL] = { 0, 3 },
 		[STYPE] = { 6, 5 }, [CODE10] = { 6, 10 }, [BREAK_HI] = { 16, 10 },
 		[CODE20] = { 6, 20 }, [RD_RT] = { 11, 5 }, [HWREG] = { 11, 5 },
-		[EXT_SIZE] = { 11, 5 }, [INS_SIZE] = { 11, 5 }
+		[EXT_SIZE] = { 11, 5 }, [INS_SIZE] = { 11, 5 },
+		[CC] = { 18, 3 }, [FP_CC] = { 8, 3 }
 	};
 	ut64 value;
-	if (field >= RS && field <= FP_D) {
-		if (!getreg (arg, field >= FP_S, &value)) {
+	if (field >= RS && field <= FP_CC) {
+		if (!getreg (arg, field, &value)) {
 			return false;
 		}
 	} else {
-		if (field == HWREG) {
-			arg = r_str_skip_prefix (arg, "$");
-		}
 		const bool negative = *arg == '-';
 		if (!getnum (arg + negative, &value)) {
 			return false;

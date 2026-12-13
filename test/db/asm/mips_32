@@ -143,7 +143,38 @@ ad "sdbbp" 3f000070
 ad "sdbbp 0x19cac" 3f2b6770
 ad "sdbbp 0xfffff" ffffff73
 
+ad "movt a0, a1, fcc2" 0120a900
+ad "movf a0, a1, fcc0" 0120a000
+ad "movf a0, a1, fcc7" 0120bc00
+ad "mfhc1 a0, f0" 00006444
+ad "mthc1 a0, f0" 0000e444
+ad "ctc1 a0, 31" 00f8c444
+ad "floor.w.s f8, f30" 0ff20046
+ad "floor.w.d f8, f30" 0ff22046
+ad "ceil.w.s f8, f30" 0ef20046
+ad "ceil.w.d f8, f30" 0ef22046
+ad "round.w.s f8, f30" 0cf20046
+ad "round.w.d f8, f30" 0cf22046
+ad "c.f.s f2, f4" 30100446
+ad "c.eq.s f2, f4" 32100446
+adE "c.eq.s f2, f4" 46041032
+ad "c.lt.s f2, f4" 3c100446
+ad "c.le.d f2, f4" 3e102446
+ad "c.ule.s f2, f4" 37100446
+ad "c.ngt.d f2, f4" 3f102446
+ad "bc1f 0x44" 10000045
+ad "bc1t fcc2, 0x44" 10000945
+adE "bc1t fcc2, 0x44" 45090010
+ad "bc1fl 0x44" 10000245
+ad "bc1tl fcc3, 0x44" 10000f45
+ad "bc1t fcc7, 0x1000" feff1d45 0x1004
+
 # Alternate assembler spellings.
+a "movf a0, a1, 7" 0120bc00
+a "bc1t 7, 0x44" 10001d45
+a "c.eq.s $fcc2, $f2, $f4" 32120446
+a "mfhc0 a0, t4" 00604440
+a "mthc0 a0, $12, 7" 0760c440
 a "rdhwr $a0, $29" 3be8047c
 a "break 1, 0" 0d000100
 a "mtc0 a0, $12, 2" 02608440
@@ -179,6 +210,18 @@ a "jalr s3 s5" 0998a002
 a "add.s $f0, $f1, $f2" 00080246
 
 # Invalid operands.
+!a "movt a0, a1, 8"
+!a "movf a0, a1, fcc8"
+!a "bc1t 8, 0x1000"
+!a "bc1t fcc1, 0x1002"
+!a "bc1t fcc1, 0x40000"
+!a "bc2f cc8, 0x44"
+!a "c.eq.s fcc9, f2, f4"
+!a "c.eq.s fcc, f2, f4"
+!a "c.eq.s f2, f2, f4"
+!a "c.eq.s fcc2, f2"
+!a "mthc0 a0, $12, 8"
+!a "mfhc1 a0, f0, 1"
 !a "ins a0, a1, 2"
 !a "ins a0, a1, 2, 0"
 !a "ins a0, a1, 31, 2"
@@ -286,6 +329,14 @@ a "add.s $f0, $f1, $f2" 00080246
 !d 0800a8df
 
 REQUIRE=cs5
+ad "bc0f 0x44" 10000041
+ad "bc0fl cc2, 0x44" 10000a41
+ad "bc2f 0x44" 10000049
+ad "bc2t cc5, 0x44" 10001549
+ad "bc2tl cc5, 0x44" 10001749
+a "c.eq.s fcc2, f2, f4" 32120446
+aE "c.eq.s fcc2, f2, f4" 46041232
+a "c.lt.d fcc7, f2, f4" 3c172446
 ad "mtc0 a0, t4, 2" 02608440
 ad "teqi s0, 0xea63" 63ea0c06 0x1000
 ad "lw t0, (sp)" 0000a88f
@@ -298,6 +349,14 @@ ad "mfc0 t0, s0, 0" 00800840
 ad "j 0x10000000" 00000008 0x0ffffffc
 
 REQUIRE=cs6
+a "bc0f 0x44" 10000041
+a "bc0fl cc2, 0x44" 10000a41
+a "bc2f 0x44" 10000049
+a "bc2t cc5, 0x44" 10001549
+a "bc2tl cc5, 0x44" 10001749
+ad "c.eq.s fcc2, f2, f4" 32120446
+adE "c.eq.s fcc2, f2, f4" 46041232
+ad "c.lt.d fcc7, f2, f4" 3c172446
 ad "mtc0 a0, 12, 2" 02608440
 ad "teqi s0, -0x159d" 63ea0c06 0x1000
 ad "lw t0, 0(sp)" 0000a88f
