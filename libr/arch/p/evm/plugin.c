@@ -4,8 +4,7 @@
 
 #include <r_asm.h>
 #include <r_lib.h>
-
-#include "./evm.c"
+#include <sdb/ht_su.h>
 
 #include <capstone/capstone.h>
 #if CS_API_MAJOR >= 5
@@ -17,6 +16,7 @@
 
 typedef struct {
 	Sdb *pushs_db;
+	HtSU *opcodes;
 	CapstonePluginData cpd;
 } EvmPluginData;
 
@@ -74,15 +74,77 @@ static ut64 evm_get_jmp_addr(RArchSession *s, ut64 addr) {
 	return sdb_num_nget (epd->pushs_db, addr, 0);
 }
 
-static bool encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
-	ut8 buf[64];
-	int asmlen = evm_asm (op->mnemonic, buf, sizeof (buf));
-	if (asmlen > 0) {
-		op->size = asmlen;
-		r_anal_op_set_bytes (op, op->addr, buf, asmlen);
-		return true;
+// Use current opcode names where older Capstone versions have gaps or obsolete names.
+static const char *evm_name(csh handle, ut8 opcode) {
+	static const char *const names[256] = {
+		[0x1b] = "shl", "shr", "sar",
+		[0x3f] = "extcodehash",
+		[0x46] = "chainid", "selfbalance", "basefee", "blobhash", "blobbasefee",
+		[0x5c] = "tload", "tstore", "mcopy", "push0",
+		[0xf5] = "create2",
+		[0xfe] = "invalid", "selfdestruct",
+	};
+	return names[opcode]? names[opcode]: cs_insn_name (handle, opcode);
+}
+
+static HtSU *evm_opcodes(csh handle) {
+	HtSU *opcodes = ht_su_new0 ();
+	if (!opcodes) {
+		return NULL;
 	}
-	return false;
+	int i;
+	for (i = 0; i <= UT8_MAX; i++) {
+		const char *name = evm_name (handle, i);
+		if (name && !ht_su_insert (opcodes, name, i)) {
+			ht_su_free (opcodes);
+			return NULL;
+		}
+	}
+	return opcodes;
+}
+
+static bool encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
+	EvmPluginData *epd = s->data;
+	if (!epd->opcodes) {
+		epd->opcodes = evm_opcodes (r2cs_handle (s, &epd->cpd));
+		if (!epd->opcodes) {
+			return false;
+		}
+	}
+	char name[CS_MNEMONIC_SIZE];
+	const char *args = r_str_trim_head_wp (op->mnemonic);
+	const size_t len = args - op->mnemonic;
+	if (!len || len >= sizeof (name)) {
+		return false;
+	}
+	r_str_ncpy (name, op->mnemonic, len + 1);
+	bool found;
+	ut8 buf[33] = {0};
+	buf[0] = ht_su_find (epd->opcodes, name, &found);
+	if (!found) {
+		return false;
+	}
+	if (buf[0] < EVM_INS_PUSH1 || buf[0] > EVM_INS_PUSH32) {
+		return !*args && r_anal_op_set_bytes (op, op->addr, buf, 1);
+	}
+	const char *hex = r_str_trim_head_ro (args);
+	if (!r_str_startswith (hex, "0x")) {
+		return false;
+	}
+	hex += 2;
+	const size_t size = buf[0] - EVM_INS_PUSH1 + 1;
+	const size_t digits = r_str_nlen (hex, size * 2 + 1);
+	if (!digits || digits > size * 2) {
+		return false;
+	}
+	// Right-align the digits so an odd first nibble gets a leading zero.
+	size_t i;
+	for (i = size * 2 - digits; i < size * 2; i++) {
+		if (!r_hex_to_byte (&buf[1 + i / 2], *hex++)) {
+			return false;
+		}
+	}
+	return r_anal_op_set_bytes (op, op->addr, buf, size + 1);
 }
 
 static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
@@ -393,6 +455,7 @@ static bool fini(RArchSession *s) {
 	if (!epd) {
 		return true;
 	}
+	ht_su_free (epd->opcodes);
 	sdb_free (epd->pushs_db);
 	r2cs_fini (&epd->cpd);
 	R_FREE (s->data);
