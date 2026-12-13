@@ -1018,6 +1018,7 @@ typedef struct {
 	bool failed; // the walk could not grow; nothing more is scheduled and the result is an error
 	int addrbytes;
 	int codealign;
+	int maxopsize;
 	ut32 opflags;
 	bool op_dst_writeonly;
 	bool flagends;
@@ -1532,6 +1533,9 @@ static void fcn_scan(FcnWalk *w, ut64 addr) {
 	r_anal_op_init (&op_storage);
 	op = &op_storage;
 	const ut32 opflags = w->opflags;
+	ut8 buf[sizeof (op->bytes_buf)];
+	// Keep the usual lookahead for short instructions and allow longer ones such as EVM PUSH32.
+	const size_t read_size = R_CLAMP (w->maxopsize, 32, (int)sizeof (buf));
 	while (addrbytes * idx < maxlen) {
 		if (!last_is_reg_mov_lea) {
 			last_reg_mov_lea_name = NULL;
@@ -1543,7 +1547,6 @@ repeat:
 		if (r_cons_is_breaked (cons)) {
 			break;
 		}
-		ut8 buf[32]; // 32 bytes is enough to hold any instruction.
 		ut32 at_delta = addrbytes * idx;
 		ut64 at = addr + at_delta;
 		if (flagbounds && bb->size > 0 && anal->flb.get_at && anal->flb.get_at (anal->flb.f, at, false)) {
@@ -1552,7 +1555,7 @@ repeat:
 		if (!walk_code_section (w, at) || !anal->iob.is_valid_offset (anal->iob.io, at, code_perm)) {
 			gotoBeach (R_ANAL_RET_END);
 		}
-		ut64 bytes_read = R_MIN (len - at_delta, sizeof (buf));
+		ut64 bytes_read = R_MIN (len - at_delta, read_size);
 		ret = read_ahead (ra, anal, at, buf, bytes_read);
 		inherit = false;
 		if (ret < 0) {
@@ -1566,7 +1569,7 @@ repeat:
 		// only the first `ret` bytes were filled, the rest of buf is uninitialized
 		bytes_read = ret;
 		// eprintf("%02x %02x\n", buf[0], buf[1]);
-		const bool check_invalid_fill = bb->size < sizeof (buf) || anal->opt.nonull > 0;
+		const bool check_invalid_fill = bb->size < read_size || anal->opt.nonull > 0;
 		const bool bits_unknown = !bits || bits > 64 || !fcn->bits || fcn->bits > 64;
 		const bool check_zeros = anal->opt.nonull > 0 || is_x86 || bits_unknown;
 		if (!is_import_stub && check_invalid_fill && r_anal_is_invalid_code (anal, buf, bytes_read, check_zeros)) {
@@ -2761,6 +2764,7 @@ static int fcn_walk(RAnal *anal, RAnalFunction *fcn, ut64 addr, ut64 len, bool f
 		.last_ret = R_ANAL_RET_END,
 		.addrbytes = anal->iob.io ? anal->iob.io->addrbytes : 1,
 		.codealign = R_MAX (1, r_arch_info (anal->arch, R_ARCH_INFO_CODE_ALIGN)),
+		.maxopsize = r_arch_info (anal->arch, R_ARCH_INFO_MAXOP_SIZE),
 		.opflags = R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_VAL | R_ARCH_OP_MASK_HINT
 			| (anal->opt.stateful? R_ARCH_OP_MASK_STATEFUL: 0),
 		.op_dst_writeonly = r_arch_info (anal->arch, R_ARCH_INFO_WODST) == 1,
