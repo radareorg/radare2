@@ -10,8 +10,7 @@
 #define INSOP(n) insn->detail->sh.operands[n]
 
 #define CSINC SH
-#define CSINC_MODE 0
-	// CS_MODE_BIG_ENDIAN
+#define CSINC_MODE (R_ARCH_CONFIG_IS_BIG_ENDIAN (as->config)? CS_MODE_BIG_ENDIAN: CS_MODE_LITTLE_ENDIAN)
 #include "../capstone.inc.c"
 
 static void opex(RStrBuf *buf, csh handle, cs_insn *insn) {
@@ -311,8 +310,6 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		case SH_INS_MULU_W:
 			op->type = R_ANAL_OP_TYPE_MUL;
 			break;
-		case SH_INS_NEG:
-		case SH_INS_NEGC:
 		case SH_INS_NOT:
 		case SH_INS_NOTT:
 			op->type = R_ANAL_OP_TYPE_NOT;
@@ -364,6 +361,8 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		case SH_INS_STS:
 			op->type = R_ANAL_OP_TYPE_STORE;
 			break;
+		case SH_INS_NEG:
+		case SH_INS_NEGC:
 		case SH_INS_SUB:
 		case SH_INS_SUBC:
 		case SH_INS_SUBV:
@@ -441,6 +440,7 @@ const RArchPlugin r_arch_plugin_sh_cs = {
 		.license = "Apache-2.0",
 	},
 	.arch = "sh",
+	.endian = R_SYS_ENDIAN_LITTLE | R_SYS_ENDIAN_BIG,
 	.bits = R_SYS_BITS_PACK1 (32),
 	.decode = decode,
 	.info = archinfo,

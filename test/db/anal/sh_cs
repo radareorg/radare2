@@ -34,3 +34,21 @@ fail: 0x00000004
 type: ret
 EOF
 RUN
+
+NAME=sh_cs NEG and NEGC types follow the selected byte order
+FILE=hex://2a612b612761612a
+ARGS=-a sh.cs
+REQUIRE=cs5+
+CMDS=<<EOF
+ao 3~type:
+e cfg.bigendian=true
+ao @ 6~opcode:,type:
+EOF
+EXPECT=<<EOF
+type: sub
+type: sub
+type: not
+opcode: negc r2, r1
+type: sub
+EOF
+RUN
