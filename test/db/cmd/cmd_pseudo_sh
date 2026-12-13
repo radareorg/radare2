@@ -25,3 +25,16 @@ r1 = div1 (r1, r2, &sr)
 tmp = (unsigned) r1 >> 31; r1 = (r1 << 1) | t; t = tmp
 EOF
 RUN
+
+NAME=sh pseudo word, long and double-length multiplication
+FILE=hex://212f212e0127312d3125
+ARGS=-a sh -e cfg.bigendian=true -e asm.pseudo=true
+CMDS=pi 5
+EXPECT=<<EOF
+macl = (int16_t) r2 * (int16_t) r1
+macl = (r2 & 0xffffu) * (r1 & 0xffffu)
+macl = r2 * r1
+mac = (int64_t) (int32_t) r2 * (int32_t) r1
+mac = (uint64_t) r2 * r1
+EOF
+RUN
