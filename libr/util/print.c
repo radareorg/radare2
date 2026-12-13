@@ -1077,9 +1077,12 @@ R_API RVecPrintColorSpan *r_print_color_spans(RPrint *p, ut64 addr, size_t len) 
 	return spans;
 }
 
-R_API const char *r_print_color_spans_at(const RVecPrintColorSpan *spans, ut64 addr) {
+static const char *color_spans_at(const RPrint *p, const RVecPrintColorSpan *spans, ut64 addr) {
 	if (!spans) {
 		return NULL;
+	}
+	if (p->colormask) {
+		addr &= p->colormask;
 	}
 	size_t lo = 0;
 	size_t hi = RVecPrintColorSpan_length (spans);
@@ -1097,16 +1100,18 @@ R_API const char *r_print_color_spans_at(const RVecPrintColorSpan *spans, ut64 a
 	return NULL;
 }
 
-// the flag color at the word comes first, the rest is colored as it was before the flags
-static const char *print_word_color(RPrint *p, const RVecPrintColorSpan *flag_colors, ut64 addr, ut64 at, ut64 value) {
-	const char *color = r_print_color_spans_at (flag_colors, at);
+// the flag color of the word at `at` comes first, the rest is colored as it was before the flags:
+// the unmapped color if asked for, then the colorfor hook at `fallback`
+R_API const char *r_print_word_color(RPrint *p, const RVecPrintColorSpan *spans, ut64 at, ut64 fallback, ut64 value, bool unmapped) {
+	R_RETURN_VAL_IF_FAIL (p, NULL);
+	const char *color = color_spans_at (p, spans, at);
 	if (color) {
 		return color;
 	}
-	if (!p->iob.addr_is_mapped (p->iob.io, at)) {
+	if (unmapped && !p->iob.addr_is_mapped (p->iob.io, at)) {
 		return p->consb.cons->context->pal.ai_unmap;
 	}
-	return p->colorfor (p->user, addr, value, true);
+	return p->colorfor? p->colorfor (p->user, fallback, value, true): NULL;
 }
 
 // THREAD-SAFETY: r_print_hexdump reads p->flags, p->consb.cons->context->pal,
@@ -1512,7 +1517,7 @@ R_API void r_print_hexdump(RPrint *p, ut64 addr, const ut8 *buf, int len, int ba
 					r_print_cursor (p, j, sz_n, 1);
 					// stub for colors
 					if (p && p->colorfor) {
-						a = print_word_color (p, flag_colors, addr, addr + j, n);
+						a = r_print_word_color (p, flag_colors, addr + j, addr, n, true);
 						if (a && *a) {
 							b = Color_RESET;
 						} else {

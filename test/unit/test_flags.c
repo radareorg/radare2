@@ -391,10 +391,15 @@ bool test_r_flag_color_spans(void) {
 	mu_assert_streq_free (color_spans_str (flags, UT64_MAX - 7, UT64_MAX), "0xfffffffffffffffc-0xffffffffffffffff:red", "flags up to the last address");
 	r_flag_unset (flags, top);
 
+	r_flag_free (flags);
+
+	// with a mask the spans are in flag address space, up to the mask
+	flags = r_flag_new ();
 	flags->mask = 0xffff;
 	RFlagItem *masked = r_flag_set (flags, "masked", 0x1000, 8);
 	r_flag_item_set_color (flags, masked, "red");
-	mu_assert_streq_free (color_spans_str (flags, 0x11000, 0x1100f), "0x11000-0x11007:red", "addresses are masked like in r_flag_color_at");
+	mu_assert_streq_free (color_spans_str (flags, 0x11000, 0x1100f), "0x1000-0x1007:red", "masked spans are in flag space");
+	mu_assert_streq_free (color_spans_str (flags, 0x800, 0x900), "", "flags above the dump cannot be reached through the mask");
 	r_flag_free (flags);
 	mu_end;
 }
@@ -426,23 +431,40 @@ static ut32 next_random(ut32 *seed) {
 	return *seed >> 8;
 }
 
-// the spans give the same colors as r_flag_color_at() on any address, for any mix of flags
+static const char *span_color_at(const SpanRecs *recs, ut64 addr) {
+	size_t s;
+	for (s = 0; s < recs->count; s++) {
+		if (addr >= recs->items[s].from && addr <= recs->items[s].last) {
+			return recs->items[s].color;
+		}
+	}
+	return NULL;
+}
+
+// looking up addr & mask in the spans gives the color of r_flag_color_at(addr), for any mix of flags and masks
 bool test_r_flag_color_spans_match_color_at(void) {
-	const ut64 masks[] = { 0, 0, 0, 0xff, UT64_MAX };
+	const ut64 masks[] = { 0, 0, 0, 0xff, 0xffff, 0xf5, UT64_MAX };
 	ut32 seed = 0x2f6e2b1;
 	size_t round;
-	for (round = 0; round < 400; round++) {
+	for (round = 0; round < 700; round++) {
 		RFlag *flags = r_flag_new ();
 		flags->mask = masks[round % R_ARRAY_SIZE (masks)];
+		const ut64 mask = (flags->mask && flags->mask != UT64_MAX)? flags->mask: UT64_MAX;
 		RFlagItem *items[12];
 		const size_t count = 1 + next_random (&seed) % R_ARRAY_SIZE (items);
 		size_t i;
 		for (i = 0; i < count; i++) {
 			char name[16];
 			snprintf (name, sizeof (name), "f%u", (unsigned int)i);
-			ut64 addr = 0x20 + next_random (&seed) % 0x60;
-			if (next_random (&seed) % 16 == 0) {
+			ut64 addr = next_random (&seed) % 0x100;
+			switch (next_random (&seed) % 16) {
+			case 0:
 				addr = UT64_MAX - next_random (&seed) % 8;
+				break;
+			case 1:
+			case 2:
+				addr = 0xffc0 + next_random (&seed) % 0x40;
+				break;
 			}
 			items[i] = r_flag_set (flags, name, addr, next_random (&seed) % 0x30);
 			mu_assert_notnull (items[i], "flag created");
@@ -454,32 +476,35 @@ bool test_r_flag_color_spans_match_color_at(void) {
 			r_flag_item_set_color (flags, items[next_random (&seed) % count], next_random (&seed) % 4? color: "");
 		}
 		ut64 from = next_random (&seed) % 0x100;
-		ut64 last = from + next_random (&seed) % 0x80;
-		if (next_random (&seed) % 8 == 0) {
+		switch (next_random (&seed) % 8) {
+		case 0:
 			from = UT64_MAX - next_random (&seed) % 0x20;
-			last = UT64_MAX;
+			break;
+		case 1:
+		case 2:
+			// across 0xffff, where a 0xffff mask wraps the dump back to 0
+			from = 0xffc0 + next_random (&seed) % 0x40;
+			break;
 		}
+		const ut64 size = next_random (&seed) % 0x80;
+		const ut64 last = (size > UT64_MAX - from)? UT64_MAX: from + size;
 		SpanRecs recs = { 0 };
 		r_flag_color_spans (flags, from, last, record_span, &recs);
-		bool covered[0x100] = { false };
-		ut64 previous_last = 0;
+		mu_assert_true (recs.count < R_ARRAY_SIZE (recs.items), "all spans recorded");
 		size_t s;
 		for (s = 0; s < recs.count; s++) {
 			const SpanRec *rec = &recs.items[s];
-			mu_assert_true (rec->from >= from && rec->last <= last && rec->from <= rec->last, "span inside the range");
-			mu_assert_true (!s || rec->from > previous_last, "spans are ordered and disjoint");
-			previous_last = rec->last;
-			ut64 delta;
-			for (delta = rec->from - from; delta <= rec->last - from; delta++) {
-				const char *color = r_flag_color_at (flags, from + delta);
-				mu_assert_notnull (color, "a span is only where a flag has a color");
-				mu_assert_streq (color, rec->color, "span color is the one of r_flag_color_at");
-				covered[delta] = true;
-			}
+			mu_assert_true (rec->from <= rec->last, "span not empty");
+			mu_assert_true (!s || rec->from > recs.items[s - 1].last, "spans are ordered and disjoint");
+			mu_assert_true (rec->last <= R_MIN (last, mask), "span inside the reachable range");
+			mu_assert_true (mask != UT64_MAX || rec->from >= from, "unmasked spans start inside the range");
 		}
 		ut64 delta;
 		for (delta = 0; delta <= last - from; delta++) {
-			mu_assert_true (covered[delta] || !r_flag_color_at (flags, from + delta), "every colored address is inside a span");
+			const ut64 addr = from + delta;
+			const char *want = r_flag_color_at (flags, addr);
+			const char *got = span_color_at (&recs, addr & mask);
+			mu_assert_true ((!want && !got) || (want && got && !strcmp (want, got)), "span lookup matches r_flag_color_at");
 		}
 		r_flag_free (flags);
 	}
