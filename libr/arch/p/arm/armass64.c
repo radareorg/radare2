@@ -936,13 +936,12 @@ static ut32 lsop(ArmOp *op) {
 	check_cond (rt->type == ARM_GPR && !(rt->reg_type & ARM_SP));
 	const bool w = rt->reg_type & ARM_REG32;
 	if (rn->type == ARM_CONSTANT) {
-		check_cond (count == 2 && rn->immediate_valid && !op->memory_base);
 		const bool sw = !strcmp (op->mnemonic, "ldrsw");
-		check_cond (sw? !w: !strcmp (op->mnemonic, "ldr"));
-		const st64 delta = rn->immediate - op->addr;
-		check_cond (!(delta & 3) && delta >= -0x100000 && delta < 0x100000);
-		const ut32 imm19 = (delta >> 2) & 0x7ffff;
-		return (sw? 0x98: w? 0x18: 0x58) | r_swap_ut32 (imm19 << 5) | encode1reg (op);
+		check_cond (!op->memory_base && (sw? !w: !strcmp (op->mnemonic, "ldr")));
+		const ut32 imm = branch_offset (op, 1, 19);
+		check_cond (imm != UT32_MAX);
+		const ut32 base = sw? 0x98000000: w? 0x18000000: 0x58000000;
+		return r_swap_ut32 (base | imm << 5 | rt->reg);
 	}
 	check_cond (op->memory_base == 1 && is_address_reg (rn));
 	const bool unscaled = op->mnemonic[2] == 'u';

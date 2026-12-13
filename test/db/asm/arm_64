@@ -1041,6 +1041,12 @@ ad "ldr w3, 0x1100" 03080018 0x1000
 ad "ldr x3, 0x1100" 03080058 0x1000
 ad "ldr x3, 0xf00" 03f8ff58 0x1000
 ad "ldr x30, 0xffffc" feff7f58 0x0
+ad "ldrsw x3, 0x1100" 03080098 0x1000
+!a "ldr x3, #"
+!a "ldr sp, 0x1100"
+!a "ldrsw w3, 0x1100"
+!a "ldr x3, 0x1102"
+!a "ldrsw x3, 0x100000"
 
 !a "add x0, x1, 0x8000000000000000"
 !a "sub x0, x1, 0x8000000000000000"
