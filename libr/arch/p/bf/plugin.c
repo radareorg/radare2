@@ -10,64 +10,6 @@ static int run_length(const ut8 *buf, int len) {
 	return size;
 }
 
-static void _write_asm(ut8 *outbuf, size_t outbufsz, int value, int n) {
-	memset (outbuf, value, R_MIN (n, outbufsz));
-}
-
-static int assemble(const char *buf, ut8 **outbuf) {
-	int n = 0;
-	if (buf[0] && buf[1] == ' ') {
-		buf += 2;
-	}
-	const char *arg = strchr (buf, ',');
-	const char *ref = strchr (buf, '[');
-	if (arg) {
-		n = atoi (arg + 1);
-	} else {
-		n = 1;
-	}
-
-	size_t outbufsz = n;
-	*outbuf = malloc (outbufsz);
-	if (!(*outbuf)) {
-		return 0;
-	}
-
-	if (r_str_startswith (buf, "trap")) {
-		_write_asm (*outbuf, outbufsz, 0xcc, n);
-	} else if (r_str_startswith (buf, "nop")) {
-		_write_asm (*outbuf, outbufsz, 0x90, n);
-	} else if (r_str_startswith (buf, "inc")) {
-		char ch = ref? '+': '>';
-		n = 1;
-		_write_asm (*outbuf, outbufsz, ch, n);
-	} else if (r_str_startswith (buf, "dec")) {
-		char ch = ref? '-': '<';
-		n = 1;
-		_write_asm (*outbuf, outbufsz, ch, n);
-	} else if (r_str_startswith (buf, "sub")) {
-		char ch = ref? '-': '<';
-		_write_asm (*outbuf, outbufsz, ch, n);
-	} else if (r_str_startswith (buf, "add")) {
-		char ch = ref? '+': '>';
-		_write_asm (*outbuf, outbufsz, ch, n);
-	} else if (r_str_startswith (buf, "while")) {
-		n = 1;
-		_write_asm (*outbuf, outbufsz, '[', 1);
-	} else if (r_str_startswith (buf, "loop")) {
-		n = 1;
-		_write_asm (*outbuf, outbufsz, ']', 1);
-	} else if (r_str_startswith (buf, "in")) {
-		_write_asm (*outbuf, outbufsz, ',', n);
-	} else if (r_str_startswith (buf, "out")) {
-		_write_asm (*outbuf, outbufsz, '.', n);
-	} else {
-		R_FREE (*outbuf);
-		n = 0;
-	}
-	return n;
-}
-
 static ut64 loop_end(RArchSession *as, const RAnalOp *op, int len) {
 	const ut8 *buf = op->bytes;
 	const int limit = R_MIN (UT16_MAX, UT64_MAX - op->addr);
@@ -218,13 +160,78 @@ static char *regs(RArchSession *as) {
 	);
 }
 
+static const char *skip_token(const char *text, const char *token) {
+	if (*text != *token) {
+		return NULL;
+	}
+	const char *end = r_str_skip_prefix (text, token);
+	if (end == text || (*end && *end != ',' && !IS_WHITECHAR (*end))) {
+		return NULL;
+	}
+	return r_str_trim_head_ro (end);
+}
+
+static int parse_count(const char *text) {
+	if (!*text) {
+		return 1;
+	}
+	if (*text == ',') {
+		text = r_str_trim_head_ro (text + 1);
+	}
+	if (!isdigit ((ut8)*text)) {
+		return 0;
+	}
+	char *end;
+	const long count = strtol (text, &end, 10);
+	return count > 0 && count <= UT16_MAX && !*r_str_trim_head_ro (end)? count: 0;
+}
+
 static bool encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask) {
-	ut8 *outbuf = NULL;
-	int size = assemble (op->mnemonic, &outbuf);
-	free (op->bytes);
-	op->bytes = outbuf;
-	op->size = size;
-	return size > 0;
+	static const struct {
+		const char *name;
+		ut8 byte;
+		ut8 cell;
+	} ops[] = {
+		{ "add", '>', '+' },
+		{ "dec", '<', '-' },
+		{ "in", ',', ',' },
+		{ "inc", '>', '+' },
+		{ "loop", ']', 0 },
+		{ "nop", 0x90, 0 },
+		{ "out", '.', '.' },
+		{ "sub", '<', '-' },
+		{ "trap", 0, 0 },
+		{ "while", '[', '[' }
+	};
+	const char *text = r_str_trim_head_ro (r_str_get (op->mnemonic));
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (ops); i++) {
+		const char *args = skip_token (text, ops[i].name);
+		if (!args) {
+			continue;
+		}
+		const bool cell = *args == '[';
+		if (ops[i].cell && (cell || *args == 'p')) {
+			args = skip_token (args, cell? "[ptr]": "ptr");
+			if (!args) {
+				return false;
+			}
+		}
+		op->size = parse_count (args);
+		if (!op->size || (mask & R_ARCH_ENCODE_MASK_SIZING)) {
+			return op->size > 0;
+		}
+		ut8 *bytes = op->size <= sizeof (op->bytes_buf)? op->bytes_buf: malloc (op->size);
+		if (!bytes) {
+			return false;
+		}
+		free (op->bytes);
+		op->weakbytes = bytes == op->bytes_buf;
+		op->bytes = bytes;
+		memset (bytes, cell? ops[i].cell: ops[i].byte, op->size);
+		return true;
+	}
+	return false;
 }
 
 static int archinfo(RArchSession *as, ut32 q) {
