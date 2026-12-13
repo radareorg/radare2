@@ -340,3 +340,19 @@ ok
 EOF
 EXPECT_ERR=
 RUN
+
+NAME=Decompiler discovery tracks loaded core plugins
+FILE=malloc://512
+CMDS=<<EOF
+'js for (const name of ["decomp", "core_hbc", "r2garlic", "revng", "pdq"]) { r2.plugin("core", () => ({name, call: () => false})); }
+LDj~{decompilers}
+e cmd.pdc=?~?pd:vd
+'js r2.unload("core", "decomp")
+LD~?pd:vd
+EOF
+EXPECT=<<EOF
+["pdc","CLd","pd:vd","pd:h","pd:G","pd:r","pdq"]
+1
+0
+EOF
+RUN

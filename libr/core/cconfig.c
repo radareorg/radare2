@@ -1792,22 +1792,32 @@ static void list_decompiler(RCore *core, PJ *pj, RConfigNode *node, const char *
 R_IPI void r_core_list_decompilers(RCore *core, PJ *pj, RConfigNode *node) {
 	list_decompiler (core, pj, node, "pdc");
 	list_decompiler (core, pj, node, "CLd"); // dwarf line-info source view
+	static const struct {
+		const char *plugin;
+		const char *command;
+	} decompilers[] = {
+		{ "r2retdec", "pdz" },
+		{ "decai", "decai" },
+		{ "r2jadx", "r2jadx" },
+		{ "r2ghidra", "pdg" },
+		{ "r2zword", "pdw" },
+		{ "r2sleigh", "pd:s" },
+		{ "decomp", "pd:vd" },
+		{ "core_hbc", "pd:h" },
+		{ "r2garlic", "pd:G" },
+		{ "revng", "pd:r" },
+		{ "pdq", "pdq" },
+	};
 	RListIter *iter;
 	RCorePluginSession *cps;
 	r_list_foreach (core->rcmd->libstore->plugins, iter, cps) {
 		const char *name = cps->plugin->meta.name;
-		if (!strcmp (name, "r2retdec")) {
-			list_decompiler (core, pj, node, "pdz");
-		} else if (!strcmp (name, "decai")) {
-			list_decompiler (core, pj, node, "decai");
-		} else if (!strcmp (name, "r2jadx")) {
-			list_decompiler (core, pj, node, "r2jadx");
-		} else if (!strcmp (name, "r2ghidra")) {
-			list_decompiler (core, pj, node, "pdg");
-		} else if (!strcmp (name, "r2zword")) {
-			list_decompiler (core, pj, node, "pdw");
-		} else if (!strcmp (name, "r2sleigh")) {
-			list_decompiler (core, pj, node, "pd:s");
+		size_t i;
+		for (i = 0; i < R_ARRAY_SIZE (decompilers); i++) {
+			if (!strcmp (name, decompilers[i].plugin)) {
+				list_decompiler (core, pj, node, decompilers[i].command);
+				break;
+			}
 		}
 	}
 	if (r_config_node_get (core->config, "r2dec.asm")) {
