@@ -186,6 +186,8 @@ ad "muls.w r15, r0"	ff20
 ad "mulu.w r15, r0"	fe20
 ad "neg r15, r0"	fb60
 ad "negc r15, r0"	fa60
+adE "negc r2, r1"	612a
+ad "negc r2, r2"	2a62
 ad "nop"	0900
 ad "not r15, r0"	f760
 ad "ocbi @r15"	930f

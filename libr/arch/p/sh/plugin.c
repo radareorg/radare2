@@ -851,7 +851,8 @@ static int first_nibble_is_6(RArch* anal, RAnalOp* op, ut16 code) {
 		dst = anal_fill_ai_rg (anal, GET_TARGET_REG (code));
 	} else if (IS_NEGC (code)) {
 		op->type = R_ANAL_OP_TYPE_UNK;
-		r_strbuf_setf (&op->esil, "1,sr,&,0xFFFFFFFE,sr,&=,r%d,+,0,-,31,$b,sr,|,sr,=,r%d,=", GET_SOURCE_REG (code), GET_TARGET_REG (code));
+		// An incoming T always borrows, even when Rm + T wraps to zero in Rn.
+		r_strbuf_setf (&op->esil, IS_T "r%d,+,DUP,0,-,r%d,=,!,!,sr,|=", GET_SOURCE_REG (code), GET_TARGET_REG (code));
 		src = anal_fill_ai_rg (anal, GET_SOURCE_REG (code));
 		dst = anal_fill_ai_rg (anal, GET_TARGET_REG (code));
 	} else if (IS_NOT (code)) {
