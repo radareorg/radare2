@@ -987,59 +987,37 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=DMULS.W Rm,Rn
-FILE=malloc://0x200
+NAME=DMULS.L and DMULU.L write the full product while MUL.L preserves MACH
+FILE=hex://312d002831250127312d3125
+ARGS=-a sh -e cfg.bigendian=true
 CMDS=<<EOF
-e asm.arch=sh
-e cfg.bigendian=true
 aei
-wx 0x312D
 dr r1=0x12345678
 dr r2=0x76543210
 aes
-dr? mach
-dr? macl
-s 0
-aeip
-dr r1=0xFFFFFF78
-dr r2=0x00043210
+dr~^mac
+2aes
+dr~^mac
+dr r1=0xffffff78
+dr r2=0x43210
 aes
-dr? mach
-dr? macl
+dr~^mac
+aes
+dr~^mac
+aes
+dr~^mac
 EOF
 EXPECT=<<EOF
-0x086a1c97
-0x0b88d780
-0xffffffff
-0xfdc56780
-EOF
-RUN
-
-NAME=DMULU.L Rm,Rn
-FILE=malloc://0x200
-CMDS=<<EOF
-e asm.arch=sh
-e cfg.bigendian=true
-aei
-wx 0x3125
-dr r1=0x12345678
-dr r2=0x76543210
-aes
-dr? mach
-dr? macl
-s 0
-aeip
-dr r1=0xFFFFFF78
-dr r2=0x00043210
-aes
-dr? mach
-dr? macl
-EOF
-EXPECT=<<EOF
-0x086a1c97
-0x0b88d780
-0x0004320f
-0xfdc56780
+mach = 0x086a1c97
+macl = 0x0b88d780
+mach = 0x086a1c97
+macl = 0x0b88d780
+mach = 0x086a1c97
+macl = 0xfdc56780
+mach = 0xffffffff
+macl = 0xfdc56780
+mach = 0x0004320f
+macl = 0xfdc56780
 EOF
 RUN
 

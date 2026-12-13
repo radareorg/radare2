@@ -78,7 +78,9 @@ ad "div1 r0, r12"	043c
 ad "div1 r12, r0"	c430
 ad "div1 r15, r15"	f43f
 ad "dmuls.l r15, r0"	fd30
+adE "dmuls.l r2, r1"	312d
 ad "dmulu.l r15, r0"	f530
+adE "dmulu.l r2, r1"	3125
 ad "dt r15"	104f
 ad "exts.b r15, r0"	fe60
 ad "exts.w r15, r0"	ff60
@@ -182,6 +184,7 @@ ad "mova @(0xd8,pc), r0"	36c7
 ad "movca.l r0, @r15"	c30f
 ad "movt r15"	290f
 ad "mul.l r15, r0"	f700
+adE "mul.l r2, r1"	0127
 ad "muls.w r15, r0"	ff20
 adE "muls.w r2, r1"	212f
 ad "mulu.w r15, r0"	fe20
