@@ -1486,148 +1486,79 @@ ff
 EOF
 RUN
 
-NAME=MAC.L adds the 64 bit product to MAC
-FILE=malloc://0x200
+NAME=MAC.L advances both operands, carries into MACH and saturates at 48 bits
+# R1 points to 3. R2 reads -2, then pairs (2,3), (65536,65537), (1,1) and (INT_MAX,INT_MAX).
+FILE=hex://012f022f022f022f022f000900000003fffffffe0000000200000003000100000001000100000001000000017fffffff7fffffff
+ARGS=-a sh -e cfg.bigendian=true
 CMDS=<<EOF
-e asm.arch=sh
-e cfg.bigendian=true
 aei
-wx 012f
-wv4 3 @ 0x100
-wv4 4294967294 @ 0x110
-dr r1=0x100
-dr r2=0x110
-dr sr=0
-dr mach=0
+dr r1=12
+dr r2=16
 dr macl=10
 aes
-dr? mach
-dr? macl
+dr~^mac
 dr? r1
 dr? r2
-wx 011f @ 2
-wx 0000000200000003 @ 0x108
-dr r1=0x108
 dr macl=0
-dr mach=0
 aes
 dr? macl
-dr? r1
-EOF
-EXPECT=<<EOF
-0x00000000
-0x00000004
-0x00000104
-0x00000114
-0x00000006
-0x00000110
-EOF
-RUN
-
-NAME=MAC.L carries into MACH
-FILE=malloc://0x200
-CMDS=<<EOF
-e asm.arch=sh
-e cfg.bigendian=true
-aei
-wx 012f
-wv4 65536 @ 0x100
-wv4 65536 @ 0x110
-dr r1=0x100
-dr r2=0x110
-dr sr=0
-dr mach=0
-dr macl=4294901760
+dr? r2
+dr macl=0xffff0000
 aes
-dr? mach
-dr? macl
-EOF
-EXPECT=<<EOF
-0x00000001
-0xffff0000
-EOF
-RUN
-
-NAME=MAC.L saturates to 48 bits when S is set
-FILE=malloc://0x200
-CMDS=<<EOF
-e asm.arch=sh
-e cfg.bigendian=true
-aei
-wx 012f
-wv4 2147483647 @ 0x100
-wv4 2147483647 @ 0x110
-dr r1=0x100
-dr r2=0x110
+dr~^mac
 dr sr=2
-dr mach=32767
-dr macl=4294967295
+dr mach=0x0000ffff
+dr macl=0xffffffff
 aes
-dr? mach
-dr? macl
+dr~^mac
+aes
+dr~^mac
 EOF
 EXPECT=<<EOF
-0x00007fff
-0xffffffff
+mach = 0x00000000
+macl = 0x00000004
+0x00000010
+0x00000014
+0x00000006
+0x0000001c
+mach = 0x00000002
+macl = 0x00000000
+mach = 0x00000000
+macl = 0x00000000
+mach = 0x00007fff
+macl = 0xffffffff
 EOF
 RUN
 
-NAME=MAC.W adds the product to the 64 bit MAC
-FILE=malloc://0x200
+NAME=MAC.W advances both operands and saturates MACL when S is set
+# R1 points to -1. R2 reads 3, then pairs (2,3) and (32767,32767).
+FILE=hex://412f422f422fffff0003000200037fff7fff
+ARGS=-a sh -e cfg.bigendian=true
 CMDS=<<EOF
-e asm.arch=sh
-e cfg.bigendian=true
 aei
-wx 412f
-wv2 65535 @ 0x100
-wv2 3 @ 0x110
-dr r1=0x100
-dr r2=0x110
-dr sr=0
-dr mach=0
+dr r1=6
+dr r2=8
 dr macl=5
 aes
-dr? mach
-dr? macl
+dr~^mac
 dr? r1
 dr? r2
-wx 411f @ 2
-wx 00020003 @ 0x108
-dr r1=0x108
 dr macl=0
-dr mach=0
 aes
 dr? macl
-dr? r1
-EOF
-EXPECT=<<EOF
-0x00000000
-0x00000002
-0x00000102
-0x00000112
-0x00000006
-0x0000010c
-EOF
-RUN
-
-NAME=MAC.W saturates MACL when S is set
-FILE=malloc://0x200
-CMDS=<<EOF
-e asm.arch=sh
-e cfg.bigendian=true
-aei
-wx 412f
-wv2 32767 @ 0x100
-wv2 32767 @ 0x110
-dr r1=0x100
-dr r2=0x110
+dr? r2
 dr sr=2
-dr mach=0
-dr macl=2147483647
+dr macl=0x7ffffffe
 aes
 dr? macl
 EOF
 EXPECT=<<EOF
+mach = 0x00000000
+macl = 0x00000002
+0x00000008
+0x0000000a
+0x00000006
+0x0000000e
 0x7fffffff
 EOF
 RUN

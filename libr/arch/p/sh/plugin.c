@@ -250,7 +250,7 @@ static void sh_mul(RAnalOp *op, ut16 code, const char *esil) {
 	r_strbuf_setf (&op->esil, esil, rm.reg, rn.reg);
 }
 
-#define SH_MAC_ADD_FULL "macl,32,mach,<<,|,+,"
+#define SH_MAC_LOAD_FULL "macl,32,mach,<<,|,"
 #define SH_MAC_STORE_FULL "DUP,macl,=,32,SWAP,>>,mach,="
 #define SH_MAC_CLAMP(width, min, max) \
 	"DUP,DUP," #width ",SWAP,~,==,$z,!,?{,63,SWAP,>>,?{," #min ",}{," #max ",},},"
@@ -269,11 +269,12 @@ static void sh_mac(RAnalOp *op, ut16 code, int width) {
 		r_strbuf_append (&op->esil,
 			"*,0x2,sr,&,?{,32,macl,~,+,"
 			SH_MAC_CLAMP (32, 0x80000000, 0x7fffffff)
-			"macl,=,}{," SH_MAC_ADD_FULL SH_MAC_STORE_FULL ",}");
+			"macl,=,}{," SH_MAC_LOAD_FULL "+," SH_MAC_STORE_FULL ",}");
 	} else {
-		r_strbuf_append (&op->esil, "*," SH_MAC_ADD_FULL
-			"0x2,sr,&,?{," SH_MAC_CLAMP (48, 0xffff800000000000, 0x7fffffffffff)
-			"}," SH_MAC_STORE_FULL);
+		r_strbuf_append (&op->esil, "*," SH_MAC_LOAD_FULL
+			"0x2,sr,&,?{,48,SWAP,~,+,"
+			SH_MAC_CLAMP (48, 0xffff800000000000, 0x7fffffffffff)
+			"}{,+,}," SH_MAC_STORE_FULL);
 	}
 }
 
