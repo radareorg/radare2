@@ -138,7 +138,18 @@ static bool pdc_render(RCore *core, const char *cmd, RAnalFunction *fcn, bool vi
 		pc_addr = r_config_get_b (core->config, "cfg.debug")? r_debug_reg_get (core->dbg, "PC"): r_reg_getv (core->anal->reg, "PC");
 	}
 	PdcTarget pc = pc_addr == core->addr? seek: pdc_target (core, fcn, pc_addr);
-	char *text = pdc_source (core, cmd);
+	RCorePriv *priv = core->priv;
+	char *key = visual? r_str_newf ("%s:%d:%"PFMT64x":%s", cmd, color, fcn->addr, fcn->name): NULL;
+	const bool cached = key && priv->pdc_text && !strcmp (key, priv->pdc_key);
+	char *text = cached? strdup (priv->pdc_text): pdc_source (core, cmd);
+	if (key && !cached) {
+		free (priv->pdc_key);
+		free (priv->pdc_text);
+		priv->pdc_key = key;
+		priv->pdc_text = text? strdup (text): NULL;
+	} else {
+		free (key);
+	}
 	size_t count = 0;
 	size_t *lines = r_str_split_lines (text, &count);
 	if (count && !text[lines[count - 1]]) {

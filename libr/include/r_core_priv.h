@@ -45,6 +45,8 @@ typedef struct r_core_priv_t {
 	// disasm cache
 	ut64 goaddr;
 	char *section;
+	char *pdc_key;
+	char *pdc_text;
 	void (*panels_open)(RCore *core);
 	RCoreGraphCapture *graph_capture; // borrowed while capturing graph output
 	const ut64 *panel_cursor; // borrowed while rendering a panels frame

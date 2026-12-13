@@ -1143,19 +1143,11 @@ static void setprintmode(RCore *core, int n) {
 		R_CORE_VISUAL_MODE_PX, R_CORE_VISUAL_MODE_PD, R_CORE_VISUAL_MODE_DB,
 		R_CORE_VISUAL_MODE_DC, R_CORE_VISUAL_MODE_OV, R_CORE_VISUAL_MODE_CD
 	};
-	if (n) {
-		int pos = 0;
-		int i;
-		for (i = 0; i < NPF; i++) {
-			if (order[i] == PIDX) {
-				pos = i;
-				break;
-			}
-		}
-		v->printidx = order[(pos + NPF + (n > 0? 1: -1)) % NPF];
-	} else {
-		v->printidx = 0;
+	int pos = 0;
+	while (pos < NPF && order[pos] != PIDX) {
+		pos++;
 	}
+	v->printidx = n? order[(pos + NPF + (n > 0? 1: -1)) % NPF]: R_CORE_VISUAL_MODE_PX;
 	switch (v->printidx) {
 	case R_CORE_VISUAL_MODE_PD:
 	case R_CORE_VISUAL_MODE_DB:
@@ -3051,6 +3043,10 @@ R_API int r_core_visual_cmd(RCore *core, const char *arg) {
 	int wheelspeed = (is_wheel && !core->cons->drag_event)
 		? r_config_get_i (core->config, "scr.wheel.speed"): 1;
 	ch = visual_nkey (core, ch);
+	if (core->visual.printidx == R_CORE_VISUAL_MODE_DC && !strchr ("hjklJKsS", ch)) {
+		RCorePriv *priv = core->priv;
+		R_FREE (priv->pdc_text);
+	}
 	if (ch < 2) {
 		ch = process_get_click (core, ch);
 		if (!ch) {
@@ -5185,6 +5181,9 @@ dodo:
 	if (core->visual.autoblocksize) {
 		r_core_block_size (core, core->visual.obs);
 	}
+	RCorePriv *priv = core->priv;
+	R_FREE (priv->pdc_text);
+	R_FREE (priv->pdc_key);
 	core->cons->teefile = teefile;
 	r_cons_set_cup (false);
 	r_cons_clear00 (core->cons);

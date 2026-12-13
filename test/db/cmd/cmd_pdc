@@ -2953,24 +2953,31 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=Vppp keeps five rows above the seek without color
+NAME=Vppp reuses offsets across steps, scrolls without color and refreshes on rename
 FILE=malloc://4096
 ARGS=-a x86 -b 64
 CMDS=<<EOF
 wx b801000000bb02000000b903000000ba04000000be05000000bf0600000041b80700000041b90900000041ba0a00000041bb0b000000c3
 af
 e pdc.optimize=false
-s 0x30
-e scr.color=0
+s 0x2a
+aer PC=0x2a
+f calls=0
+"$viewo=f calls=calls+1;pd:co"
+e cmd.pdc=$view
 e scr.wheel=false
 e scr.dumpcols=true
 "e cmd.vprompt2=f seek_row=`pdc~[0]:5`"
-<q
+"<s:f stepped=calls;afn renamed 0\nq"
 Vppp @e:scr.interactive=true > /dev/null
 ?v seek_row
+?v stepped
+?v calls
 EOF
 EXPECT=<<EOF
 0x30
+0x1
+0x2
 EOF
 RUN
 
