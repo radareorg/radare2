@@ -3292,7 +3292,7 @@ static void core_anal_bytes(RCore *core, const ut8 *buf, int len, int nops, int 
 			if (op.ptrsize) {
 				pj_kn (pj, "ptrsize", op.ptrsize);
 			}
-			pj_kn (pj, "stackptr", op.stackptr);
+			pj_kN (pj, "stackptr", op.stackptr);
 			if (op.direction != 0) {
 				pj_ks (pj, "direction", r_anal_op_direction_tostring (&op));
 			}

@@ -806,3 +806,15 @@ opcode: unaligned
 unaligned
 EOF
 RUN
+
+NAME=aoj preserves negative stack deltas
+FILE=hex://c3
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+aoj 1~{[0].stackptr}
+EOF
+EXPECT=<<EOF
+-8
+EOF
+RUN
