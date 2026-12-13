@@ -118,7 +118,7 @@ static const char *printfmtColumns[NPF] = {
 	"pCD",  // DEBUGGER
 	"pCA", // OVERVIEW
 	"pCc", // PC//  copypasteable views
-	"pCD", // DEBUGGER + DECOMPILER
+	NULL, // the pseudo debugger uses its single-column command
 };
 
 // to print the stack in the debugger view
@@ -270,10 +270,11 @@ static const char *vprintcmd(RCore *core) {
 			return tab->name + 1;
 		}
 	}
-	if (r_config_get_b (core->config, "scr.dumpcols")) {
+	const char *columns = printfmtColumns[PIDX];
+	if (columns && r_config_get_b (core->config, "scr.dumpcols")) {
 		free (core->stkcmd);
 		core->stkcmd = strdup (stackPrintCommand (core));
-		return printfmtColumns[PIDX];
+		return columns;
 	}
 	if (PIDX == 1 && r_config_get_b (core->config, "asm.pseudo.linear")) {
 		return "afsQ;pdcl";
