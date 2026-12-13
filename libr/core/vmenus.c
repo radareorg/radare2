@@ -2263,7 +2263,7 @@ R_API int r_core_visual_trackflags(RCore *core) { // "vbf"
 				switch (format) {
 				case 0: snprintf (cmd, sizeof (cmd), "px %d @ %s!64", rows*16, fs2); v->printidx = 0; break;
 				case 1: snprintf (cmd, sizeof (cmd), "pd %d @ %s!64", rows, fs2); v->printidx = 1; break;
-				case 2: snprintf (cmd, sizeof (cmd), "ps @ %s!64", fs2); v->printidx = 5; break;
+				case 2: snprintf (cmd, sizeof (cmd), "ps @ %s!64", fs2); v->printidx = 0; break;
 				case 3: strcpy (cmd, "f="); break;
 				default: format = 0; continue;
 				}
@@ -2522,7 +2522,7 @@ R_API int r_core_visual_comments(RCore *core) {
 		switch (format) {
 		case 0: snprintf (cmd, sizeof (cmd), "px @ 0x%"PFMT64x":64", from); v->printidx = 0; break;
 		case 1: snprintf (cmd, sizeof (cmd), "pd 12 @ 0x%"PFMT64x":64", from); v->printidx = 1; break;
-		case 2: snprintf (cmd, sizeof (cmd), "ps @ 0x%"PFMT64x":64", from); v->printidx = 5; break;
+		case 2: snprintf (cmd, sizeof (cmd), "ps @ 0x%"PFMT64x":64", from); v->printidx = 0; break;
 		default: format = 0; continue;
 		}
 		if (*cmd) {

@@ -92,7 +92,8 @@ typedef enum {
 	R_CORE_VISUAL_MODE_PD = 1,
 	R_CORE_VISUAL_MODE_DB = 2,
 	R_CORE_VISUAL_MODE_OV = 3,
-	R_CORE_VISUAL_MODE_CD = 4
+	R_CORE_VISUAL_MODE_CD = 4,
+	R_CORE_VISUAL_MODE_DC = 5
 } RCoreVisualMode;
 
 typedef struct r_core_plugin_session_t {

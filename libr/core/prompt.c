@@ -210,9 +210,9 @@ static char *r_core_prompt_substitute(RCore *core, char *key) {
 		}
 		return strdup (date_str);
 	} else if (!strcmp (key, "vpm")) {
-		char pm[] = "[xadvc]";
+		char pm[] = "[xadvcp]";
 		int idx = core->visual.printidx;
-		if (idx >= 0 && idx < 5) {
+		if (idx >= 0 && idx < 6) {
 			pm[idx + 1] = toupper ((unsigned char)pm[idx + 1]);
 		}
 		return strdup (pm);
@@ -241,8 +241,8 @@ static char *r_core_prompt_substitute(RCore *core, char *key) {
 			bar[11] = '.';
 			bar[12] = 0;
 		} else {
-			const char *cmds[] = { "xc", "afsQ;pd $r", "pxw 64@r:SP;dr=;drcq;afsQ;pd $r", "prc", "psb" };
-			const char *cmd = cmds[core->visual.printidx % 5];
+			const char *cmds[] = { "xc", "afsQ;pd $r", "pxw 64@r:SP;dr=;drcq;afsQ;pd $r", "prc", "psb", "pd:cd" };
+			const char *cmd = cmds[core->visual.printidx % 6];
 			r_str_ncpy (bar, cmd, sizeof (bar) - 1);
 			bar[10] = '.';
 			bar[11] = '.';
