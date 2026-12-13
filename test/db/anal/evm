@@ -1,48 +1,27 @@
-NAME=push29
-FILE=malloc://1024
+NAME=push29 leaves the following instructions aligned
+FILE=hex://7c030000000000000000000000000000000000000000000000000000000f9004
+ARGS=-a evm -b 32
 CMDS=<<EOF
-e asm.arch=evm
-wx 7c030000000000000000000000000000000000000000000000000000000f9004
-pd 3
+pi 3
 EOF
 EXPECT=<<EOF
-            0x00000000      7c03000000..   push29 0x030000000000000000000000000000000000000000000000000000000f
-            0x0000001e      90             swap1
-            0x0000001f      04             div
+push29 0x030000000000000000000000000000000000000000000000000000000f
+swap1
+div
 EOF
 RUN
 
-NAME=jump
-FILE=malloc://1024
+NAME=EVM follows push3, push7 and push8 jumps and rejects a target wider than 64 bits
+FILE=hex://62000005565b660000000000000f565b67000000000000001a565b68010000000000000026565b00
+ARGS=-a evm -b 32
 CMDS=<<EOF
-e asm.arch=evm
-wx 62000005565b
-pd 3
-s 4
-ao
+af
+afb
 EOF
 EXPECT=<<EOF
-            0x00000000      62000005       push3 0x000005
-        ,=< 0x00000004      56             jump
-        `-> 0x00000005      5b             jumpdest
-address: 0x4
-opcode: jump
-esilcost: 1
-disasm: jump
-pseudo: jump
-mnemonic: jump
-description: perform unconditional jump
-mask: ff
-id: 86
-bytes: 56
-size: 1
-sign: false
-type: jmp
-cycles: 0
-esil: 32,sp,-=,sp,[1],pc,:=
-jump: 0x00000005
-direction: exec
-fail: 0x00000005
-family: cpu
+0x00000000 0x00000005 00:0000 5 j 0x00000005
+0x00000005 0x0000000f 00:0000 10 j 0x0000000f
+0x0000000f 0x0000001a 00:0000 11 j 0x0000001a
+0x0000001a 0x00000026 00:0000 12
 EOF
 RUN
