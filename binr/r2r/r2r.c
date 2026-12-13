@@ -820,10 +820,12 @@ static void print_diff(const char *actual, const char *expected, bool diffchar, 
 	}
 	RDiff *d = r_diff_new ();
 #ifdef R2__WINDOWS__
-	d->diff_cmd = "git diff --no-index";
+	free (d->diff_cmd);
+	d->diff_cmd = strdup ("git diff --no-index");
 #endif
 	if (diffchar) {
-		d->diff_cmd = "git diff --no-index --word-diff=porcelain --word-diff-regex=.";
+		free (d->diff_cmd);
+		d->diff_cmd = strdup ("git diff --no-index --word-diff=porcelain --word-diff-regex=.");
 	}
 	char *uni = r_diff_buffers_tostring (d, (const ut8 *)expected, (int)strlen (expected), (const ut8 *)output, (int)strlen (output));
 	r_diff_free (d);
