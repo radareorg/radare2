@@ -243,3 +243,26 @@ a "fmv.x.w a0, fa1" 538505e0
 !a "add a0, fa1, fa2"
 !a "fadd.s fa0, a1, fa2"
 !a "fsqrt.s f32, f1"
+
+a "c.jal 0x20" 0520
+a "c.flw fa0, 8(a1)" 8865
+a "c.fswsp ft0, 252(sp)" 82ff
+a "c.srli a0, 31" 7d81
+a "c.lw a5, 124(s1)" fc5c
+a "c.swsp ra, 8(sp)" 06c4
+a "c.addi4spn s1, sp, 1020" e41f
+a "c.addi16sp sp, -512" 0171
+a "c.addi sp, sp, -16" 4111
+a "c.addi16sp 48" 4561
+a "c.lui a0, 1" 0565
+a "c.andi a1, -32" 8199
+!a "c.andi a1, 32"
+!a "c.lui a0, 0x1000"
+!a "c.lui sp, 1"
+!a "c.addi4spn a0, sp, 0"
+!a "c.addi16sp sp, 17"
+!a "c.lw a0, 2(a1)"
+!a "c.lwsp a0, 8(a1)"
+!a "c.slli a0, 32"
+!a "c.ld a0, 8(a1)"
+!a "c.addiw a0, 1"

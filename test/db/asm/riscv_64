@@ -108,3 +108,32 @@ ad "fcvt.q.lu fa0, a0" 530535d6
 !a "fadd.d fa0, fa1, fa2, 6"
 !a "fmadd.d fa0, fa1, fa2, a3"
 !a "fmv.x.q a0, fa0"
+
+a "c.j 0x800" 01b0 0x1000
+a "c.beqz s0, 0x1fe" 7dcc 0x100
+a "c.addi t2, -32" 8113
+a "c.addiw a0, 5" 1525
+a "c.lui a1, 0xfffe0" 8175
+a "c.slli ra, 63" fe10
+ad "c.srli s0, s0, 0x0" 0180
+a "c.sub a0, a1" 0d8d
+a "c.addw a2, a3" 359e
+a "c.mv s7, t6" fe8b
+a "c.ld s0, 248(a5)" e07f
+a "c.ldsp a7, 504(sp)" fe78
+a "c.sdsp t2, 504(sp)" 9eff
+a "c.fldsp ft0, 8(sp)" 2220
+a "c.fsd fa2, 240(a3)" f0ba
+!a "c.jal 0x20"
+!a "c.flw fa0, 8(a1)"
+!a "c.j 2048"
+!a "c.bnez s0, 3"
+!a "c.beqz s0, -258"
+!a "c.srli a0, a1, 4"
+!a "c.add a0, zero"
+!a "c.addi sp, a0, -16"
+!a "c.ldsp zero, 8(sp)"
+!a "c.ld a6, 8(a1)"
+!a "c.fld ft0, 8(a1)"
+!a "c.fldsp a0, 8(sp)"
+!a "c.sdsp a0, 512(sp)"

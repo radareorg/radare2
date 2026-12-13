@@ -203,6 +203,80 @@ static bool riscv_operand(ut32 *word, char field, char *arg, ut64 pc, int xlen) 
 	return true;
 }
 
+static bool riscv_c_operand(ut32 *word, char field, char *arg, ut64 pc, int xlen) {
+	if (strchr ("cUwVTstD", field)) {
+		const int reg = riscv_reg (arg, field == 'D' || field == 'T');
+		if (reg < 0) {
+			return false;
+		}
+		switch (field) {
+		case 'c':
+			return reg == X_SP;
+		case 'U':
+			return (ut32)reg == EXTRACT_OPERAND (RD, *word);
+		case 'w':
+			return (ut32)reg == EXTRACT_OPERAND (CRS1S, *word) + 8;
+		case 'V':
+		case 'T':
+			*word |= reg << OP_SH_CRS2;
+			return true;
+		case 's':
+			return riscv_insert (word, reg - 8, OP_MASK_CRS1S, OP_SH_CRS1S);
+		default:
+			return riscv_insert (word, reg - 8, OP_MASK_CRS2S, OP_SH_CRS2S);
+		}
+	}
+	const bool negative = *arg == '-';
+	ut64 imm;
+	if (!riscv_number (negative? arg + 1: arg, &imm)) {
+		return false;
+	}
+	if (negative) {
+		imm = -imm;
+	}
+	if (field == 'a' || field == 'p') {
+		imm -= pc;
+	}
+	if (!imm && (field == 'K' || field == 'L' || field == 'u')) {
+		return false;
+	}
+#define RVC_FIELD(c, type) \
+	case c: \
+		if (!VALID_RVC_##type##_IMM (imm)) { \
+			return false; \
+		} \
+		*word |= ENCODE_RVC_##type##_IMM (imm); \
+		return true
+
+	switch (field) {
+	RVC_FIELD ('a', J);
+	RVC_FIELD ('p', B);
+	RVC_FIELD ('K', ADDI4SPN);
+	RVC_FIELD ('L', ADDI16SP);
+	RVC_FIELD ('k', LW);
+	RVC_FIELD ('l', LD);
+	RVC_FIELD ('m', LWSP);
+	RVC_FIELD ('n', LDSP);
+	RVC_FIELD ('M', SWSP);
+	RVC_FIELD ('N', SDSP);
+#undef RVC_FIELD
+	case 'u':
+		// Accept the sign-extended 20-bit LUI field as well as a signed literal.
+		if (imm >= RISCV_BIGIMM_REACH - RISCV_RVC_IMM_REACH / 2 && imm < RISCV_BIGIMM_REACH) {
+			imm -= RISCV_BIGIMM_REACH;
+		}
+		// fall through
+	case 'j':
+	case '>':
+		if (field == '>'? imm >= (ut64)xlen: !VALID_RVC_IMM (imm)) {
+			return false;
+		}
+		*word |= ENCODE_RVC_IMM (imm);
+		return true;
+	}
+	return false;
+}
+
 static bool riscv_operands(ut32 *word, const char *fmt, char *args, ut64 pc, int xlen) {
 	for (; *fmt; fmt++) {
 		char *p = args;
@@ -217,16 +291,26 @@ static bool riscv_operands(ut32 *word, const char *fmt, char *args, ut64 pc, int
 			}
 			continue;
 		}
-		if ((*fmt == 'o' || *fmt == 'q' || *fmt == '0') && *p == '(') {
+		const bool compressed = *fmt == 'C';
+		if (compressed) {
+			fmt++;
+		}
+		if (fmt[1] == '(' && *p == '(') {
 			continue;
 		}
 		args = p + strcspn (p, " \t\n\r\v\f,()");
 		if (args == p) {
 			return false;
 		}
+		// The repeated destination or c.addi16sp's sp may be implicit.
+		if (compressed && fmt[1] == ',' && (*fmt == 'U' || *fmt == 'w' || !strcmp (fmt, "c,CL"))
+				&& !*r_str_trim_head_ro (args)) {
+			fmt += 3;
+		}
 		const char end = *args;
 		*args = 0;
-		const bool ok = riscv_operand (word, *fmt, p, pc, xlen);
+		const bool ok = compressed? riscv_c_operand (word, *fmt, p, pc, xlen)
+			: riscv_operand (word, *fmt, p, pc, xlen);
 		*args = end;
 		if (!ok) {
 			return false;
@@ -242,10 +326,11 @@ static int riscv_assemble(char *line, ut64 pc, int xlen, ut8 *out) {
 		return -1;
 	}
 	r_str_case (name, false);
-	if (R_STR_CMP_ANY (name, "c.nop", "jinf") && !*r_str_trim_head_ro (args)) {
-		r_write_le16 (out, !strcmp (name, "jinf")? MATCH_C_J: MATCH_C_NOP);
+	if (!strcmp (name, "jinf") && !*r_str_trim_head_ro (args)) {
+		r_write_le16 (out, MATCH_C_J);
 		return 2;
 	}
+	const bool compressed = r_str_startswith (name, "c.");
 	const bool indirect = strchr (args, '(') != NULL;
 	int i;
 	for (i = 0; i < NUMOPCODES; i++) {
@@ -254,7 +339,7 @@ static int riscv_assemble(char *line, ut64 pc, int xlen, ut8 *out) {
 			continue;
 		}
 		const char *subset = r_str_skip_prefix (op->subset, xlen == 64? "64": "32");
-		if (!R_STR_CMP_ANY (subset, "I", "M", "A", "F", "D", "Q")) {
+		if (isdigit ((ut8)*subset) || (*subset == 'C') != compressed) {
 			continue;
 		}
 		const char *fmt = op->args;
@@ -272,6 +357,13 @@ static int riscv_assemble(char *line, ut64 pc, int xlen, ut8 *out) {
 		}
 		ut32 word = op->match;
 		if (riscv_operands (&word, fmt, args, pc, xlen)) {
+			if (compressed) {
+				if (!op->match_func (op, word)) {
+					return -1;
+				}
+				r_write_le16 (out, word);
+				return 2;
+			}
 			r_write_le32 (out, word);
 			return 4;
 		}
