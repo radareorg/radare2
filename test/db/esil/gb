@@ -17,25 +17,27 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=Game Boy LDD loads A and decrements HL
-FILE=malloc://0x10000
+NAME=Game Boy LDI and LDD transfer A before updating HL
+FILE=hex://222a323a00000000006300
+ARGS=-a gb -b 16
 CMDS=<<EOF
-e asm.arch=gb
-e asm.bits=16
 aei
-wx 3a
-ar hl=0xc000
-ar d=99
-wx 5a @0xc000
+ar hl=8
+ar af=0x5af0
+ar d=0x44
+3aes
+ar a=0
 aes
-ar a
+ar af
 ar d
 ar hl
+p8 3 @8
 EOF
 EXPECT=<<EOF
-0x0000005a
-0x00000063
-0x0000bfff
+0x000063f0
+0x00000044
+0x00000008
+5a6363
 EOF
 RUN
 
