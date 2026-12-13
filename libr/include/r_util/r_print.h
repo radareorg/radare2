@@ -145,6 +145,7 @@ typedef struct r_print_t {
 	RPrintSizeCallback offsize;
 	RPrintColorForByte colorfor;
 	RPrintColorSpans colorspans;
+	ut64 colormask; // applied to an address before it is looked up in the color spans
 	RPrintHasRefs hasrefs;
 	RPrintCommentCallback get_comments;
 	RPrintSectionGet get_section_name;
@@ -224,7 +225,7 @@ R_API R_OWNED char *r_print_bytes(RPrint *p, const ut8 *buf, int len, const char
 R_API void r_print_fill(RPrint *p, const ut8 *arr, int size, ut64 addr, int step);
 R_API const char *r_print_byte_color(RPrint *p, ut64 addr, int ch);
 R_API R_NULLABLE RVecPrintColorSpan *r_print_color_spans(RPrint *p, ut64 addr, size_t len);
-R_API const char * R_NULLABLE r_print_color_spans_at(const RVecPrintColorSpan * R_NULLABLE spans, ut64 addr);
+R_API const char * R_NULLABLE r_print_word_color(RPrint *p, const RVecPrintColorSpan * R_NULLABLE spans, ut64 at, ut64 fallback, ut64 value, bool unmapped);
 R_API bool r_print_byte_strbuf(RPrint *p, RStrBuf *sb, ut64 addr, const char *fmt, int idx, ut8 ch);
 R_API void r_print_c(RPrint *p, const ut8 *str, int len);
 R_API void r_print_raw(RPrint *p, ut64 addr, const ut8* buf, int len, int offlines);

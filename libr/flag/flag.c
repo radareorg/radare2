@@ -1421,38 +1421,16 @@ static bool color_spans_collect(RFlag *f, ut64 from, ut64 last, RVecColorCand *c
 	return !RVecColorCand_empty (cands);
 }
 
-// a mask is applied to the address before looking for flags, so there is no range to sweep
-static void color_spans_masked(RFlag *f, ut64 from, ut64 last, RFlagColorSpanCb cb, void *user) {
-	const char *color = NULL;
-	ut64 start = from;
-	ut64 at = from;
-	while (true) {
-		const char *c = r_flag_color_at (f, at);
-		if (c != color) {
-			if (color && !cb (start, at - 1, color, user)) {
-				return;
-			}
-			color = c;
-			start = at;
-		}
-		if (at == last) {
-			break;
-		}
-		at++;
-	}
-	if (color) {
-		cb (start, last, color, user);
-	}
-}
-
-// ordered, disjoint spans of [from, last] where r_flag_color_at() gives the same color, found in one pass
+// ordered, disjoint spans of [from, last] where r_flag_color_at() gives the same color, found in one pass.
+// The spans are in flag address space: with a mask, look them up with addr & mask like r_flag_color_at()
 R_API void r_flag_color_spans(RFlag *f, ut64 from, ut64 last, RFlagColorSpanCb cb, void *user) {
 	R_RETURN_IF_FAIL (f && cb);
-	if (from > last || RVecFlagItemPtr_empty (&f->colored)) {
-		return;
-	}
 	if (f->mask && f->mask != UT64_MAX) {
-		color_spans_masked (f, from, last, cb, user);
+		// any addr & mask lands here, whatever the dump wraps or skips
+		from = 0;
+		last = R_MIN (last, f->mask);
+	}
+	if (from > last || RVecFlagItemPtr_empty (&f->colored)) {
 		return;
 	}
 	RVecColorCand cands;
@@ -1474,29 +1452,30 @@ R_API void r_flag_color_spans(RFlag *f, ut64 from, ut64 last, RFlagColorSpanCb c
 			ColorCand *cand = RVecColorCand_at (&cands, next++);
 			RVecColorCandPtr_push_back (&active, &cand);
 		}
-		size_t i = 0;
-		while (i < RVecColorCandPtr_length (&active)) {
-			if ((*RVecColorCandPtr_at (&active, i))->last < pos) {
-				RVecColorCandPtr_remove (&active, i);
-			} else {
-				i++;
+		// drop the expired candidates and pick the winner in the same pass
+		const ColorCand *best = NULL;
+		size_t kept = 0;
+		ColorCand **ap;
+		R_VEC_FOREACH (&active, ap) {
+			if ((*ap)->last >= pos) {
+				if (!best || color_cand_better (*ap, best)) {
+					best = *ap;
+				}
+				*RVecColorCandPtr_at (&active, kept++) = *ap;
 			}
 		}
-		if (RVecColorCandPtr_empty (&active)) {
+		active._end = active._start + kept;
+		if (!best) {
 			if (next >= n) {
 				break;
 			}
 			pos = RVecColorCand_at (&cands, next)->from;
 			continue;
 		}
-		const ColorCand *best = NULL;
-		ut64 seg_last = (next < n)? RVecColorCand_at (&cands, next)->from - 1: UT64_MAX;
-		ColorCand **ap;
-		R_VEC_FOREACH (&active, ap) {
-			if (!best || color_cand_better (*ap, best)) {
-				best = *ap;
-			}
-			seg_last = R_MIN (seg_last, (*ap)->last);
+		// only a new flag can take over, a losing one expiring changes nothing
+		ut64 seg_last = best->last;
+		if (next < n) {
+			seg_last = R_MIN (seg_last, RVecColorCand_at (&cands, next)->from - 1);
 		}
 		if (pending && pending->fi == best->fi && pending_last + 1 == pos) {
 			pending_last = seg_last;

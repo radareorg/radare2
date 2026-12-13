@@ -2826,15 +2826,6 @@ err_args:
 	r_core_block_size (core, o_blocksize);
 }
 
-// the flag color at the word comes first, the rest is colored as it was before the flags
-static const char *hexword_color(RPrint *p, const RVecPrintColorSpan *flag_colors, ut64 at, ut64 value) {
-	const char *color = r_print_color_spans_at (flag_colors, at);
-	if (color) {
-		return color;
-	}
-	return p->colorfor? p->colorfor (p->user, at, value, true): NULL;
-}
-
 // > pxa
 /* In this function, most of the buffers have 4 times
  * the required length. This is because we supports colours,
@@ -9289,7 +9280,7 @@ static int cmd_print(void *data, const char *input) {
 					RPrint *p = core->print;
 					RFlagItem *f;
 					ut32 v = r_read_ble32 (core->block + i, be);
-					a = hexword_color (p, flag_colors, core->addr + i, v);
+					a = r_print_word_color (p, flag_colors, core->addr + i, core->addr + i, v, false);
 					b = R_STR_ISNOTEMPTY (a)? Color_RESET: "";
 					a = r_str_get (a);
 					f = r_flag_get_at (core->flags, v, true);
@@ -9365,7 +9356,7 @@ static int cmd_print(void *data, const char *input) {
 					RPrint *p = core->print;
 					RFlagItem *f;
 					ut64 v = (ut64)r_read_ble16 (core->block + i, be);
-					a = hexword_color (p, flag_colors, core->addr + i, v);
+					a = r_print_word_color (p, flag_colors, core->addr + i, core->addr + i, v, false);
 					b = R_STR_ISNOTEMPTY (a)? Color_RESET: "";
 					a = r_str_get (a);
 					f = r_flag_get_at (core->flags, v, true);
@@ -9417,7 +9408,7 @@ static int cmd_print(void *data, const char *input) {
 					RPrint *p = core->print;
 					RFlagItem *f;
 					ut64 v = r_read_ble64 (core->block + i, be);
-					a = hexword_color (p, flag_colors, core->addr + i, v);
+					a = r_print_word_color (p, flag_colors, core->addr + i, core->addr + i, v, false);
 					b = R_STR_ISNOTEMPTY (a)? Color_RESET: "";
 					a = r_str_get (a);
 					f = r_flag_get_at (core->flags, v, true);
