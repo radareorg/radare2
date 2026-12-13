@@ -91,7 +91,7 @@ d "in eax, 0x8c" e58c
 d "in eax, dx" ed
 d "insb byte es:[edi], dx" 6c
 d "insd dword es:[edi], dx" 6d
-d "invlpg byte [eax]" 0f0138
+ad "invlpg byte [eax]" 0f0138
 d "iret" 66CF
 d "iretd" CF
 d "ja 6" 0f8700000000
@@ -118,7 +118,7 @@ d "jns 6" 0f8900000000
 d "jo 6" 0f8000000000
 d "jp 6" 0f8a00000000
 d "js 6" 0f8800000000
-d "lar eax, word [eax]" 0f0200
+ad "lar eax, word [eax]" 0f0200
 d "call [0]" ff1c2500000000
 d "call [eax]" ff18
 ad "call dword [0x11223344]" ff1544332211
@@ -140,7 +140,7 @@ d "lock and word fs:[bx + si], si" 646766f02130
 d "lodsb al, byte [esi]" ac
 d "lodsd eax, dword [esi]" ad
 d "loop 3" 66e200
-d "lsl eax, word [eax]" 0f0300
+ad "lsl eax, word [eax]" 0f0300
 d "ltr ax" 0f00d8
 d "ltr word [eax]" 0f0018
 d "lzcnt eax, dword [eax]" f30fbd00
@@ -344,10 +344,10 @@ d "seto byte [eax]" 660f9000
 d "setp byte [eax]" 660f9a00
 d "sets byte [eax]" 660f9800
 d "sgdt [eax]" 0f0100
-d "shld dword [eax], eax, 0" 0fa40000
-d "shld dword [eax], eax, cl" 0fa500
-d "shrd dword [eax], eax, 0" 0fac0000
-d "shrd dword [eax], eax, cl" 0fad00
+ad "shld dword [eax], eax, 0" 0fa40000
+ad "shld dword [eax], eax, cl" 0fa500
+ad "shrd dword [eax], eax, 0" 0fac0000
+ad "shrd dword [eax], eax, cl" 0fad00
 d "shufpd xmm0, xmmword [eax], 0" 660fc60000
 d "shufps xmm0, xmmword [eax], 0" 0fc60000
 d "sidt [eax]" 0f0108
@@ -440,12 +440,12 @@ dB "extrq xmm0, 0, 0" 660f78000000
 dB "extrq xmm0, xmm0" 660f7900
 dB "invlpga" 0f01df
 # dB "lcall 0, 0" 9a
-dB "lfs eax, dword [eax]" 0fb400
-dB "lgs eax, dword [eax]" 0fb500
+ad "lfs eax, [eax]" 0fb400
+ad "lgs eax, [eax]" 0fb500
 dB "lock mov dword [eax], eax" f08900
 dB "lock mov eax, eax" f089c0
 dB "lock" f00fc7c0
-dB "lss eax, dword [eax]" 0fb200
+ad "lss eax, [eax]" 0fb200
 dB "maskmovdqu xmm0, xmm0" 660ff7
 dB "maskmovq mm0, mm0" 0ff7
 dB "movdq2q mm0, xmm0" f20fd6
@@ -506,8 +506,8 @@ d "ptest xmm0, xmm0" 660f3817c0
 d "pcmpgtq xmm0, xmm0" 660f3837c0
 d "pmulld xmm0, xmm0" 660f3840c0
 d "phminposuw xmm0, xmm0" 660f3841c0
-d "movbe dword [eax], eax" 0f38f100
-d "movbe eax, dword [eax]" 0f38f000
+ad "movbe dword [eax], eax" 0f38f100
+ad "movbe eax, dword [eax]" 0f38f000
 d "mulss xmm7, xmm7" f30f59ff
 d "mulpd xmm7, xmm7" 660f59ff
 d "mulsd xmm7, xmm7" f20f59ff
@@ -1044,8 +1044,6 @@ aB "cmpunordpd xmm0, xmmword [eax]" 660fc20003
 aB "cmpunordps xmm0, xmmword [eax]" 0fc20003
 aB "cmpunordsd xmm0, qword [eax]" f20fc20003
 aB "cmpunordss xmm0, dword [eax]" f30fc20003
-aB "cmpxchg16b [eax]" 67480f0c70
-aB "cmpxchg8b dword [eax]" 0fc7c0
 a "cmpxchg byte [eax], al" 0fb000
 a "cmpxchg dword [eax], eax" 0fb100
 aB "comisd xmm0, qword [eax]" 660f2f00
@@ -1150,7 +1148,6 @@ a "int 3" cd03
 ad "into" ce
 ad "invd" 0f08
 aB "invlpga" 0f01df
-a "invlpg byte [eax]" 0f0138
 a "iret" 66cf
 a "iretd" cf
 a "ja 0x8049300" 0f87fa920408
@@ -1251,7 +1248,6 @@ a "jpe short 22" 7a14
 a "jnp short 64" 7b3e
 a "jpo short 88" 7b56
 ad "lahf" 9f
-a "lar eax, word [eax]" 0f0200
 # aB "lcall 0, 0" 9a
 aB "lcall [0]" ff1c2500000000
 aB "lcall [eax]" ff18
@@ -1298,8 +1294,6 @@ aB "lock mov eax, eax" f089c0
 a "lodsb al, byte [esi]" ac
 a "lodsd eax, dword [esi]" ad
 aB "loop 3" 66e200
-a "lsl eax, word [eax]" 0f0300
-a "lss eax, [eax]" 0fb200
 aB "ltr ax" 0f00d8
 aB "ltr word [eax]" 0f0018
 aB "lzcnt eax, dword [eax]" f30fbd00
@@ -1331,8 +1325,6 @@ aB "movapd xmm0, xmmword [eax]" 660f2800
 aB "movapd xmmword [eax], xmm0" 660f2900
 aB "movaps xmm0, xmmword [eax]" 0f2800
 aB "movaps xmmword [eax], xmm0" 0f2900
-a "movbe dword [eax], eax" 0f38f100
-a "movbe eax, dword [eax]" 0f38f000
 a "mov bh, 0" b700
 a "mov bl, 0" b300
 a "mov byte [0], al" 880500000000
@@ -1896,11 +1888,7 @@ a "setne byte [esp+8]" 0f95442408
 a "setg byte [0x1000]" 0f9f0500100000
 ad "sfence" 0faef8
 a "sgdt [eax]" 0f0100
-a "shld dword [eax], eax, 0" 0fa40000
-a "shld dword [eax], eax, cl" 0fa500
 a "shl edx, 5" c1e205
-a "shrd dword [eax], eax, 0" 0fac0000
-a "shrd dword [eax], eax, cl" 0fad00
 aB "shufpd xmm0, xmmword [eax], 0x0" 660fc60000
 aB "shufps xmm0, xmmword [eax], 0" 0fc60000
 a "sidt [eax]" 0f0108
@@ -2274,23 +2262,34 @@ a "fild dword [esp + 8]" db442408
 a "fsubr dword [edx - 0x2c]" d86ad4
 a "fistp qword [esi + 0x41]" df7e41
 a "fadd qword [eax + ecx*4 + 8]" dc448808
-a "shld eax, ebx, 4" 0fa4d804
-a "shrd eax, ebx, cl" 0fadd8
-a "shld ax, bx, 3" 660fa4d803
-a "shrd word [eax], bx, cl" 660fad18
-a "shld dword [ebx+4], ecx, 0x1f" 0fa44b041f
-a "movbe ecx, [ebx+4]" 0f38f04b04
-a "movbe word [eax], bx" 660f38f118
-a "cmpxchg8b qword [eax]" 0fc708
+ad "shld eax, ebx, 4" 0fa4d804
+ad "shrd eax, ebx, cl" 0fadd8
+ad "shld ax, bx, 3" 660fa4d803
+ad "shrd word [eax], bx, cl" 660fad18
+ad "shld dword [ebx + 4], ecx, 0x1f" 0fa44b041f
+ad "movbe ecx, dword [ebx + 4]" 0f38f04b04
+ad "movbe word [eax], bx" 660f38f118
+ad "cmpxchg8b qword [eax]" 0fc708
+ad "cmpxchg8b qword [ebx + 8]" 0fc74b08
 a "cmpxchg8b [ebx+8]" 0fc74b08
-a "invlpg byte [ebx+0x10]" 0f017b10
-a "lgs ax, [ebx+4]" 660fb54304
-a "lss ecx, [eax]" 0fb208
-a "lar eax, ebx" 0f02c3
-a "lsl eax, [ebx]" 0f0303
-a "adcx eax, ebx" 660f38f6c3
-a "adox ecx, [eax]" f30f38f608
+ad "invlpg byte [ebx + 0x10]" 0f017b10
+ad "lgs ax, [ebx + 4]" 660fb54304
+ad "lss ecx, [eax]" 0fb208
+ad "lar eax, ebx" 0f02c3
+ad "lsl eax, word [ebx]" 0f0303
+ad "adcx eax, ebx" 660f38f6c3
+ad "adox ecx, dword [eax]" f30f38f608
+ad "blsi eax, dword [0xffffffff]" c4e278f31dffffffff
+ad "bextr ecx, dword [esp - 0x80], ecx" c4e270f74c2480
 
+!a "cmpxchg16b [eax]"
+!a "cmpxchg16b [rax]"
+!a "cmpxchg8b dword [eax]"
+!a "movbe eax, [0x100000000]"
+!a "movbe eax, [cr0 + ebx]"
+!a "blsi eax, [0x100000000]"
+!a "blsr eax, [eip]"
+!a "shlx eax, ebx, ecx, edx"
 !a "out 256,AL"
 !a "push 0x3311223311222222"
 !a "mov eax, 0x3311223311222222"
