@@ -227,3 +227,19 @@ ad "sc.w a0, a1, (a2)" 2f25b618
 !a "amoadd.w a0, a1, a2"
 !a "fence rx, w"
 !a "fence r"
+
+ad "flw fa0, 4(a1)" 07a54500
+ad "fsw fs0, -4(sp)" 272e81fe
+adE "fadd.s fa0, fa1, fa2" 53f5c500
+ad "fsqrt.s fa0, fa1, rtz" 53950558
+ad "fcvt.w.s a0, fa0, rtz" 531505c0
+ad "fmv.s fa0, fa1" 5385b520
+ad "feq.s a0, fa0, fa1" 5325b5a0
+a "fmv.w.x fa0, a1" 538505f0
+a "fmv.x.w a0, fa1" 538505e0
+!a "fcvt.l.s a0, fa0"
+!a "fmv.x.d a0, fa0"
+!a "fsw fa0, 0(fa1)"
+!a "add a0, fa1, fa2"
+!a "fadd.s fa0, a1, fa2"
+!a "fsqrt.s f32, f1"

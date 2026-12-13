@@ -33,15 +33,20 @@ static bool riscv_number(const char *arg, ut64 *value) {
 	return !error;
 }
 
-static int riscv_gpr(char *arg) {
-	if (isdigit ((ut8)*arg)) {
+static int riscv_reg(char *arg, bool fp) {
+	if (!fp && isdigit ((ut8)*arg)) {
 		ut64 n;
 		return riscv_number (arg, &n) && n < NGPR? (int)n: -1;
 	}
+	const char *const *abi = fp? riscv_fpr_names_abi: riscv_gpr_names_abi;
+	const char *const *numeric = fp? riscv_fpr_names_numeric: riscv_gpr_names_numeric;
 	r_str_case (arg, false);
+	if (!fp && !strcmp (arg, "fp")) {
+		return 8;
+	}
 	int i;
 	for (i = 0; i < NGPR; i++) {
-		if (!strcmp (arg, riscv_gpr_names_abi[i]) || !strcmp (arg, riscv_gpr_names_numeric[i])) {
+		if (!strcmp (arg, abi[i]) || !strcmp (arg, numeric[i])) {
 			return i;
 		}
 	}
@@ -96,6 +101,9 @@ static bool riscv_immediate(char field, const char *arg, ut64 *value) {
 	}
 	int n;
 	switch (field) {
+	case 'm':
+		n = riscv_named_value (arg, riscv_rm, R_ARRAY_SIZE (riscv_rm));
+		break;
 	case 'E':
 		n = riscv_csr (arg);
 		break;
@@ -119,13 +127,32 @@ static bool riscv_insert(ut32 *word, ut64 value, ut32 mask, int shift) {
 }
 
 static bool riscv_operand(ut32 *word, char field, char *arg, ut64 pc, int xlen) {
-	if (field == 'd' || field == 's' || field == 't') {
-		const int reg = riscv_gpr (arg);
+	const bool fp = strchr ("DSTRU", field) != NULL;
+	if (fp || strchr ("dst", field)) {
+		const int reg = riscv_reg (arg, fp);
 		if (reg < 0) {
 			return false;
 		}
-		const int shift = field == 'd'? OP_SH_RD: field == 's'? OP_SH_RS1: OP_SH_RS2;
-		*word |= reg << shift;
+		switch (field) {
+		case 'd':
+		case 'D':
+			*word |= reg << OP_SH_RD;
+			break;
+		case 'U':
+			*word |= reg << OP_SH_RS2;
+			// fall through
+		case 's':
+		case 'S':
+			*word |= reg << OP_SH_RS1;
+			break;
+		case 't':
+		case 'T':
+			*word |= reg << OP_SH_RS2;
+			break;
+		case 'R':
+			*word |= (ut32)reg << OP_SH_RS3;
+			break;
+		}
 		return true;
 	}
 	const bool negative = *arg == '-';
@@ -137,6 +164,9 @@ static bool riscv_operand(ut32 *word, char field, char *arg, ut64 pc, int xlen) 
 	switch (field) {
 	case '0':
 		return !imm;
+	case 'm':
+		return !negative && value <= OP_MASK_RM && riscv_rm[value]
+			&& riscv_insert (word, value, OP_MASK_RM, OP_SH_RM);
 	case 'E':
 		return !negative && riscv_insert (word, value, OP_MASK_CSR, OP_SH_CSR);
 	case 'Z':
@@ -224,7 +254,7 @@ static int riscv_assemble(char *line, ut64 pc, int xlen, ut8 *out) {
 			continue;
 		}
 		const char *subset = r_str_skip_prefix (op->subset, xlen == 64? "64": "32");
-		if (!R_STR_CMP_ANY (subset, "I", "M", "A")) {
+		if (!R_STR_CMP_ANY (subset, "I", "M", "A", "F", "D", "Q")) {
 			continue;
 		}
 		const char *fmt = op->args;

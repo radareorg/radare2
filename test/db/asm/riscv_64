@@ -88,3 +88,23 @@ a "sc.d a0, a1, 0(a2)" 2f35b618
 !a "csrwi mstatus, 32"
 !a "lr.w a0, (a1)junk"
 !a "amoxor.d a0, fa1, (a2)"
+
+ad "fld ft11, 16(a0)" 873f0501
+a "fld ft11, 16(fp)" 873f0401
+ad "fsd ft6, -8(sp)" 273c61fe
+ad "fadd.d fa0, fa1, fa2, rne" 5385c502
+ad "fneg.d fa0, fa1" 5395b522
+ad "fmv.x.d a0, fa0" 530505e2
+a "fmadd.d f31, f2, f1, f30, rmm" c34f11f2
+ad "fcvt.d.s fa0, fa1" 53850542
+ad "fcvt.d.s fa0, fa1, dyn" 53f50542
+a "fcvt.d.s fa0, fa1, rne" 53850542
+ad "fcvt.d.w fa0, a1" 538505d2
+ad "fcvt.d.l fa0, a0" 537525d2
+ad "fcvt.q.s fa0, fa1" 53850546
+ad "fcvt.q.lu fa0, a0" 530535d6
+!a "fsqrt.d fa0, fa1, bad"
+!a "fcvt.d.s fa0, fa1, 5"
+!a "fadd.d fa0, fa1, fa2, 6"
+!a "fmadd.d fa0, fa1, fa2, a3"
+!a "fmv.x.q a0, fa0"
