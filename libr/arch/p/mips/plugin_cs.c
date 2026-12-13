@@ -6,7 +6,7 @@
 #include <capstone/capstone.h>
 #include <capstone/mips.h>
 
-R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, int bits);
+R_IPI bool mips_assemble(const char *str, ut64 pc, ut32 *word, int bits);
 
 // https://www.mrc.uidaho.edu/mrc/people/jff/digital/MIPSir.html
 
@@ -1845,22 +1845,13 @@ static bool encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask) {
 		op->size = 4;
 		return true;
 	}
-	ut8 buf[4] = {0};
-	if (mips_assemble (op->mnemonic, op->addr, buf, as->config->bits) < 1) {
+	ut32 word;
+	if (!mips_assemble (op->mnemonic, op->addr, &word, as->config->bits)) {
 		return false;
 	}
-	if (R_ARCH_CONFIG_IS_BIG_ENDIAN (as->config)) {
-		ut8 tmp = buf[0];
-		buf[0] = buf[3];
-		buf[3] = tmp;
-		tmp = buf[1];
-		buf[1] = buf[2];
-		buf[2] = tmp;
-	}
-	free (op->bytes);
-	op->bytes = r_mem_dup (buf, 4);
-	op->size = 4;
-	return true;
+	ut8 buf[4];
+	r_write_ble32 (buf, word, R_ARCH_CONFIG_IS_BIG_ENDIAN (as->config));
+	return r_anal_op_set_bytes (op, op->addr, buf, sizeof (buf));
 }
 
 const RArchPlugin r_arch_plugin_mips_cs = {

@@ -2,7 +2,7 @@
 
 #include <r_util.h>
 
-static const char *const regs[33] = {
+static const char *const regs[] = {
 	"zero", "at", "v0", "v1", "a0", "a1", "a2", "a3",
 	"t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7",
 	"s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7",
@@ -10,493 +10,400 @@ static const char *const regs[33] = {
 	NULL
 };
 
+enum {
+	NONE, RS, RT, RD, BASE, ZERO, FP_S, FP_T, FP_D,
+	SHAMT, HINT, SEL, STYPE, CODE10, IMM, UIMM, BRANCH, JUMP
+};
+
 typedef struct {
 	const char *name;
-	char type;
-	st8 args;
-	st8 n;
-	ut8 x;
+	ut32 word;
+	ut8 fields[4];
 } MipsOpcode;
 
-enum { MIPS_OP_LDL = 26 };
-
-static const char operand_delimiters[] = " \t\r\n\v\f,";
+#define FP_PAIR(name, fun, ...) \
+	{ name ".s", 0x46000000 | fun, { __VA_ARGS__ } }, \
+	{ name ".d", 0x46200000 | fun, { __VA_ARGS__ } }
 
 static const MipsOpcode ops[] = {
-	{ "nop", 'N', 0, 0, 0 },
-	{ "lui", 'I', 2, 15, 0 },
-	{ "sw", 'I', 3, 43, 0 },
-	{ "sh", 'I', 3, 41, 0 },
-	{ "sb", 'I', 3, 40, 0 },
-	{ "lw", 'I', 3, 35, 0 },
-	{ "lh", 'I', 3, 33, 0 },
-	{ "lb", 'I', 3, 32, 0 },
-	{ "lbu", 'I', 3, 36, 0 },
-	{ "lhu", 'I', 3, 37, 0 },
-	{ "lwl", 'I', 3, 34, 0 },
-	{ "lwr", 'I', 3, 38, 0 },
-	{ "swl", 'I', 3, 42, 0 },
-	{ "swr", 'I', 3, 46, 0 },
-	{ "ll", 'I', 3, 48, 0 },
-	{ "sc", 'I', 3, 56, 0 },
-	{ "lwc1", 'I', 3, 49, 0 },
-	{ "lwc2", 'I', 3, 50, 0 },
-	{ "ldc1", 'I', 3, 53, 0 },
-	{ "ldc2", 'I', 3, 54, 0 },
-	{ "swc1", 'I', 3, 57, 0 },
-	{ "swc2", 'I', 3, 58, 0 },
-	{ "sdc1", 'I', 3, 61, 0 },
-	{ "sdc2", 'I', 3, 62, 0 },
-	{ "pref", 'I', 3, 51, 0 },
-	{ "cache", 'I', 3, 47, 0 },
-	{ "slti", 'I', 3, 10, 0 },
-	{ "sltiu", 'I', 3, 11, 0 },
-	{ "ori", 'I', 3, 13, 0 },
-	{ "andi", 'I', 3, 12, 0 },
-	{ "xori", 'I', 3, 14, 0 },
-	{ "addi", 'I', 3, 8, 0 },
-	{ "addiu", 'I', 3, 9, 0 },
-	{ "b", 'B', -1, 4, 0 },
-	{ "bnez", 'B', 2, 5, 0 },
-	{ "beqz", 'B', 2, 4, 0 },
-	{ "bal", 'B', -1, -1, 17 },
-	{ "bne", 'B', 3, 5, 0 },
-	{ "beq", 'B', 3, 4, 0 },
-	{ "beql", 'B', 3, 20, 0 },
-	{ "bnel", 'B', 3, 21, 0 },
-	{ "blezl", 'B', -2, 22, 0 },
-	{ "bgtzl", 'B', -2, 23, 0 },
-	{ "tgei", 'I', -2, -1, 8 },
-	{ "tgeiu", 'I', -2, -1, 9 },
-	{ "tlti", 'I', -2, -1, 10 },
-	{ "tltiu", 'I', -2, -1, 11 },
-	{ "teqi", 'I', -2, -1, 12 },
-	{ "tnei", 'I', -2, -1, 14 },
-	{ "bltzl", 'B', -2, -1, 2 },
-	{ "bgezl", 'B', -2, -1, 3 },
-	{ "bltzall", 'B', -2, -1, 18 },
-	{ "bgezall", 'B', -2, -1, 19 },
-	{ "bgez", 'B', -2, -1, 1 },
-	{ "bgezal", 'B', -2, -1, 17 },
-	{ "bltzal", 'B', -2, -1, 16 },
-	{ "bgtz", 'B', -2, 7, 0 },
-	{ "blez", 'B', -2, 6, 0 },
-	{ "bltz", 'B', -2, 1, 0 },
-	{ "syscall", 'R', 0, 12, 0 },
-	{ "break", 'R', 0, 13, 0 },
-	{ "nor", 'R', 3, 39, 0 },
-	{ "or", 'R', 3, 37, 0 },
-	{ "xor", 'R', 3, 38, 0 },
-	{ "and", 'R', 3, 36, 0 },
-	{ "sll", 'R', -3, 0, 0 },
-	{ "sllv", 'R', -3, -4, 0 },
-	{ "slt", 'R', 3, 42, 0 },
-	{ "sltu", 'R', 3, 43, 0 },
-	{ "sra", 'R', -3, 3, 0 },
-	{ "srl", 'R', -3, 2, 0 },
-	{ "srlv", 'R', -3, -6, 0 },
-	{ "srav", 'R', -3, -7, 0 },
-	{ "add", 'R', 3, 32, 0 },
-	{ "move", 'R', -2, 33, 0 },
-	{ "addu", 'R', 3, 33, 0 },
-	{ "sub", 'R', 3, 34, 0 },
-	{ "subu", 'R', 3, 35, 0 },
-	{ "mult", 'R', 2, 24, 0 },
-	{ "multu", 'R', 2, 25, 0 },
-	{ "div", 'D', 2, 26, 0 },
-	{ "divu", 'D', 2, 27, 0 },
-	{ "mfhi", 'R', -1, 16, 0 },
-	{ "mflo", 'R', -1, 18, 0 },
-	{ "mthi", 'R', 1, 17, 0 },
-	{ "mtlo", 'R', 1, 19, 0 },
-	{ "jalr", 'R', -2, 9, 0 },
-	{ "jr", 'R', 1, 8, 0 },
-	{ "jal", 'J', 1, 3, 0 },
-	{ "jalx", 'J', 1, 29, 0 },
-	{ "j", 'J', 1, 2, 0 },
+	{ "nop", 0x00000000, { NONE } },
+	{ "lui", 0x3c000000, { RT, UIMM } },
+	{ "sw", 0xac000000, { RT, BASE, IMM } },
+	{ "sh", 0xa4000000, { RT, BASE, IMM } },
+	{ "sb", 0xa0000000, { RT, BASE, IMM } },
+	{ "lw", 0x8c000000, { RT, BASE, IMM } },
+	{ "lh", 0x84000000, { RT, BASE, IMM } },
+	{ "lb", 0x80000000, { RT, BASE, IMM } },
+	{ "lbu", 0x90000000, { RT, BASE, IMM } },
+	{ "lhu", 0x94000000, { RT, BASE, IMM } },
+	{ "lwl", 0x88000000, { RT, BASE, IMM } },
+	{ "lwr", 0x98000000, { RT, BASE, IMM } },
+	{ "swl", 0xa8000000, { RT, BASE, IMM } },
+	{ "swr", 0xb8000000, { RT, BASE, IMM } },
+	{ "ll", 0xc0000000, { RT, BASE, IMM } },
+	{ "sc", 0xe0000000, { RT, BASE, IMM } },
+	{ "lwc1", 0xc4000000, { FP_T, BASE, IMM } },
+	{ "lwc2", 0xc8000000, { RT, BASE, IMM } },
+	{ "ldc1", 0xd4000000, { FP_T, BASE, IMM } },
+	{ "ldc2", 0xd8000000, { RT, BASE, IMM } },
+	{ "swc1", 0xe4000000, { FP_T, BASE, IMM } },
+	{ "swc2", 0xe8000000, { RT, BASE, IMM } },
+	{ "sdc1", 0xf4000000, { FP_T, BASE, IMM } },
+	{ "sdc2", 0xf8000000, { RT, BASE, IMM } },
+	{ "pref", 0xcc000000, { HINT, BASE, IMM } },
+	{ "cache", 0xbc000000, { HINT, BASE, IMM } },
 
-	{ "movz", 'R', 3, 10, 0 },
-	{ "movn", 'R', 3, 11, 0 },
-	{ "sync", 'S', 0, 15, 0 },
-	{ "tge", 'T', 2, 48, 0 },
-	{ "tgeu", 'T', 2, 49, 0 },
-	{ "tlt", 'T', 2, 50, 0 },
-	{ "tltu", 'T', 2, 51, 0 },
-	{ "teq", 'T', 2, 52, 0 },
-	{ "tne", 'T', 2, 54, 0 },
-	{ "mfc0", 'M', 2, 16, 0 },
-	{ "mtc0", 'M', 2, 16, 4 },
-	{ "mfc1", 'M', 2, 17, 0 },
-	{ "cfc1", 'M', 2, 17, 2 },
-	{ "mtc1", 'M', 2, 17, 4 },
-	{ "ctc1", 'M', 2, 17, 6 },
-	{ "add.s", 'F', 3, 0, 16 },
-	{ "add.d", 'F', 3, 0, 17 },
-	{ "sub.s", 'F', 3, 1, 16 },
-	{ "sub.d", 'F', 3, 1, 17 },
-	{ "mul.s", 'F', 3, 2, 16 },
-	{ "mul.d", 'F', 3, 2, 17 },
-	{ "div.s", 'F', 3, 3, 16 },
-	{ "div.d", 'F', 3, 3, 17 },
-	{ "sqrt.s", 'F', 2, 4, 16 },
-	{ "sqrt.d", 'F', 2, 4, 17 },
-	{ "abs.s", 'F', 2, 5, 16 },
-	{ "abs.d", 'F', 2, 5, 17 },
-	{ "mov.s", 'F', 2, 6, 16 },
-	{ "mov.d", 'F', 2, 6, 17 },
-	{ "neg.s", 'F', 2, 7, 16 },
-	{ "neg.d", 'F', 2, 7, 17 },
-	{ "trunc.w.s", 'F', 2, 13, 16 },
-	{ "trunc.w.d", 'F', 2, 13, 17 },
-	{ "cvt.d.s", 'F', 2, 33, 16 },
-	{ "cvt.w.s", 'F', 2, 36, 16 },
-	{ "cvt.s.d", 'F', 2, 32, 17 },
-	{ "cvt.w.d", 'F', 2, 36, 17 },
-	{ "cvt.s.w", 'F', 2, 32, 20 },
-	{ "cvt.d.w", 'F', 2, 33, 20 },
+	{ "slti", 0x28000000, { RT, RS, IMM } },
+	{ "sltiu", 0x2c000000, { RT, RS, IMM } },
+	{ "ori", 0x34000000, { RT, RS, UIMM } },
+	{ "andi", 0x30000000, { RT, RS, UIMM } },
+	{ "xori", 0x38000000, { RT, RS, UIMM } },
+	{ "addi", 0x20000000, { RT, RS, IMM } },
+	{ "addiu", 0x24000000, { RT, RS, IMM } },
+
+	{ "b", 0x10000000, { BRANCH } },
+	{ "bnez", 0x14000000, { RS, BRANCH } },
+	{ "beqz", 0x10000000, { RS, BRANCH } },
+	{ "bal", 0x04110000, { BRANCH } },
+	{ "bne", 0x14000000, { RS, RT, BRANCH } },
+	{ "beq", 0x10000000, { RS, RT, BRANCH } },
+	{ "beql", 0x50000000, { RS, RT, BRANCH } },
+	{ "bnel", 0x54000000, { RS, RT, BRANCH } },
+	{ "blezl", 0x58000000, { RS, BRANCH } },
+	{ "bgtzl", 0x5c000000, { RS, BRANCH } },
+	{ "tgei", 0x04080000, { RS, UIMM } },
+	{ "tgeiu", 0x04090000, { RS, UIMM } },
+	{ "tlti", 0x040a0000, { RS, UIMM } },
+	{ "tltiu", 0x040b0000, { RS, UIMM } },
+	{ "teqi", 0x040c0000, { RS, UIMM } },
+	{ "tnei", 0x040e0000, { RS, UIMM } },
+	{ "bltzl", 0x04020000, { RS, BRANCH } },
+	{ "bgezl", 0x04030000, { RS, BRANCH } },
+	{ "bltzall", 0x04120000, { RS, BRANCH } },
+	{ "bgezall", 0x04130000, { RS, BRANCH } },
+	{ "bgez", 0x04010000, { RS, BRANCH } },
+	{ "bgezal", 0x04110000, { RS, BRANCH } },
+	{ "bltzal", 0x04100000, { RS, BRANCH } },
+	{ "bgtz", 0x1c000000, { RS, BRANCH } },
+	{ "blez", 0x18000000, { RS, BRANCH } },
+	{ "bltz", 0x04000000, { RS, BRANCH } },
+
+	{ "syscall", 0x0000000c, { NONE } },
+	{ "break", 0x0000000d, { NONE } },
+	{ "nor", 0x00000027, { RD, RS, RT } },
+	{ "or", 0x00000025, { RD, RS, RT } },
+	{ "xor", 0x00000026, { RD, RS, RT } },
+	{ "and", 0x00000024, { RD, RS, RT } },
+	{ "sll", 0x00000000, { RD, RT, SHAMT } },
+	{ "sllv", 0x00000004, { RD, RT, RS } },
+	{ "slt", 0x0000002a, { RD, RS, RT } },
+	{ "sltu", 0x0000002b, { RD, RS, RT } },
+	{ "sra", 0x00000003, { RD, RT, SHAMT } },
+	{ "srl", 0x00000002, { RD, RT, SHAMT } },
+	{ "srlv", 0x00000006, { RD, RT, RS } },
+	{ "srav", 0x00000007, { RD, RT, RS } },
+	{ "add", 0x00000020, { RD, RS, RT } },
+	{ "move", 0x00000021, { RD, RS } },
+	{ "addu", 0x00000021, { RD, RS, RT } },
+	{ "sub", 0x00000022, { RD, RS, RT } },
+	{ "subu", 0x00000023, { RD, RS, RT } },
+	{ "mult", 0x00000018, { RS, RT } },
+	{ "multu", 0x00000019, { RS, RT } },
+	{ "div", 0x0000001a, { RS, RT } },
+	{ "div", 0x0000001a, { ZERO, RS, RT } },
+	{ "divu", 0x0000001b, { RS, RT } },
+	{ "divu", 0x0000001b, { ZERO, RS, RT } },
+	{ "mfhi", 0x00000010, { RD } },
+	{ "mflo", 0x00000012, { RD } },
+	{ "mthi", 0x00000011, { RS } },
+	{ "mtlo", 0x00000013, { RS } },
+	{ "jalr", 0x0000f809, { RS } },
+	{ "jalr", 0x00000009, { RD, RS } },
+	{ "jr", 0x00000008, { RS } },
+	{ "jal", 0x0c000000, { JUMP } },
+	{ "jalx", 0x74000000, { JUMP } },
+	{ "j", 0x08000000, { JUMP } },
+
+	{ "movz", 0x0000000a, { RD, RS, RT } },
+	{ "movn", 0x0000000b, { RD, RS, RT } },
+	{ "sync", 0x0000000f, { NONE } },
+	{ "sync", 0x0000000f, { STYPE } },
+	{ "tge", 0x00000030, { RS, RT } },
+	{ "tge", 0x00000030, { RS, RT, CODE10 } },
+	{ "tgeu", 0x00000031, { RS, RT } },
+	{ "tgeu", 0x00000031, { RS, RT, CODE10 } },
+	{ "tlt", 0x00000032, { RS, RT } },
+	{ "tlt", 0x00000032, { RS, RT, CODE10 } },
+	{ "tltu", 0x00000033, { RS, RT } },
+	{ "tltu", 0x00000033, { RS, RT, CODE10 } },
+	{ "teq", 0x00000034, { RS, RT } },
+	{ "teq", 0x00000034, { RS, RT, CODE10 } },
+	{ "tne", 0x00000036, { RS, RT } },
+	{ "tne", 0x00000036, { RS, RT, CODE10 } },
+
+	{ "mfc0", 0x40000000, { RT, RD } },
+	{ "mfc0", 0x40000000, { RT, RD, SEL } },
+	{ "mtc0", 0x40800000, { RT, RD } },
+	{ "mtc0", 0x40800000, { RT, RD, SEL } },
+	{ "mfc1", 0x44000000, { RT, FP_S } },
+	{ "cfc1", 0x44400000, { RT, FP_S } },
+	{ "mtc1", 0x44800000, { RT, FP_S } },
+	{ "ctc1", 0x44c00000, { RT, FP_S } },
+	FP_PAIR ("add", 0, FP_D, FP_S, FP_T),
+	FP_PAIR ("sub", 1, FP_D, FP_S, FP_T),
+	FP_PAIR ("mul", 2, FP_D, FP_S, FP_T),
+	FP_PAIR ("div", 3, FP_D, FP_S, FP_T),
+	FP_PAIR ("sqrt", 4, FP_D, FP_S),
+	FP_PAIR ("abs", 5, FP_D, FP_S),
+	FP_PAIR ("mov", 6, FP_D, FP_S),
+	FP_PAIR ("neg", 7, FP_D, FP_S),
+	FP_PAIR ("trunc.w", 13, FP_D, FP_S),
+	{ "cvt.d.s", 0x46000021, { FP_D, FP_S } },
+	{ "cvt.w.s", 0x46000024, { FP_D, FP_S } },
+	{ "cvt.s.d", 0x46200020, { FP_D, FP_S } },
+	{ "cvt.w.d", 0x46200024, { FP_D, FP_S } },
+	{ "cvt.s.w", 0x46800020, { FP_D, FP_S } },
+	{ "cvt.d.w", 0x46800021, { FP_D, FP_S } },
 	{ NULL }
 };
 
 static const MipsOpcode mips64_ops[] = {
-	{ "lwu", 'I', 3, 39, 0 },
-	{ "ld", 'I', 3, 55, 0 },
-	{ "sd", 'I', 3, 63, 0 },
-	{ "ldl", 'I', 3, MIPS_OP_LDL, 0 },
-	{ "ldr", 'I', 3, 27, 0 },
-	{ "sdl", 'I', 3, 44, 0 },
-	{ "sdr", 'I', 3, 45, 0 },
-	{ "lld", 'I', 3, 52, 0 },
-	{ "scd", 'I', 3, 60, 0 },
-	{ "daddi", 'I', 3, 24, 0 },
-	{ "daddiu", 'I', 3, 25, 0 },
-	{ "dadd", 'R', 3, 44, 0 },
-	{ "daddu", 'R', 3, 45, 0 },
-	{ "dsub", 'R', 3, 46, 0 },
-	{ "dsubu", 'R', 3, 47, 0 },
-	{ "dsll", 'R', -3, 56, 0 },
-	{ "dsrl", 'R', -3, 58, 0 },
-	{ "dsra", 'R', -3, 59, 0 },
-	{ "dsll32", 'R', -3, 60, 0 },
-	{ "dsrl32", 'R', -3, 62, 0 },
-	{ "dsra32", 'R', -3, 63, 0 },
-	{ "dsllv", 'R', -3, -20, 0 },
-	{ "dsrlv", 'R', -3, -22, 0 },
-	{ "dsrav", 'R', -3, -23, 0 },
-	{ "dmult", 'R', 2, 28, 0 },
-	{ "dmultu", 'R', 2, 29, 0 },
-	{ "ddiv", 'D', 2, 30, 0 },
-	{ "ddivu", 'D', 2, 31, 0 },
-	{ "dmfc1", 'M', 2, 17, 1 },
-	{ "dmtc1", 'M', 2, 17, 5 },
+	{ "lwu", 0x9c000000, { RT, BASE, IMM } },
+	{ "ld", 0xdc000000, { RT, BASE, IMM } },
+	{ "sd", 0xfc000000, { RT, BASE, IMM } },
+	{ "ldl", 0x68000000, { RT, BASE, IMM } },
+	{ "ldr", 0x6c000000, { RT, BASE, IMM } },
+	{ "sdl", 0xb0000000, { RT, BASE, IMM } },
+	{ "sdr", 0xb4000000, { RT, BASE, IMM } },
+	{ "lld", 0xd0000000, { RT, BASE, IMM } },
+	{ "scd", 0xf0000000, { RT, BASE, IMM } },
+
+	{ "daddi", 0x60000000, { RT, RS, IMM } },
+	{ "daddiu", 0x64000000, { RT, RS, IMM } },
+
+	{ "dadd", 0x0000002c, { RD, RS, RT } },
+	{ "daddu", 0x0000002d, { RD, RS, RT } },
+	{ "dsub", 0x0000002e, { RD, RS, RT } },
+	{ "dsubu", 0x0000002f, { RD, RS, RT } },
+	{ "dsll", 0x00000038, { RD, RT, SHAMT } },
+	{ "dsrl", 0x0000003a, { RD, RT, SHAMT } },
+	{ "dsra", 0x0000003b, { RD, RT, SHAMT } },
+	{ "dsll32", 0x0000003c, { RD, RT, SHAMT } },
+	{ "dsrl32", 0x0000003e, { RD, RT, SHAMT } },
+	{ "dsra32", 0x0000003f, { RD, RT, SHAMT } },
+	{ "dsllv", 0x00000014, { RD, RT, RS } },
+	{ "dsrlv", 0x00000016, { RD, RT, RS } },
+	{ "dsrav", 0x00000017, { RD, RT, RS } },
+	{ "dmult", 0x0000001c, { RS, RT } },
+	{ "dmultu", 0x0000001d, { RS, RT } },
+	{ "ddiv", 0x0000001e, { RS, RT } },
+	{ "ddiv", 0x0000001e, { ZERO, RS, RT } },
+	{ "ddivu", 0x0000001f, { RS, RT } },
+	{ "ddivu", 0x0000001f, { ZERO, RS, RT } },
+	{ "dmfc1", 0x44200000, { RT, FP_S } },
+	{ "dmtc1", 0x44a00000, { RT, FP_S } },
 	{ NULL }
 };
-
-static const MipsOpcode *find_opcode(const MipsOpcode *op, const char *mnemonic) {
-	while (op->name) {
-		if (*op->name == *mnemonic && !strcmp (op->name + 1, mnemonic + 1)) {
-			return op;
-		}
-		op++;
-	}
-	return NULL;
-}
-
-static int mips_r(ut8 *b, int op, int rs, int rt, int rd, int sa, int fun) {
-	if ((ut32)rs > 31 || (ut32)rt > 31 || (ut32)rd > 31 || (ut32)sa > 31) {
-		return -1;
-	}
-	r_write_le32 (b, ((ut32)op << 26) | (rs << 21) | (rt << 16) | (rd << 11) | (sa << 6) | fun);
-	return 4;
-}
-
-static int mips_i(ut8 *b, int op, int rs, int rt, ut64 imm64, int is_branch, ut64 pc, int bits) {
-	ut16 imm = (ut16)imm64;
-	if ((ut32)rs > 31 || (ut32)rt > 31) {
-		return -1;
-	}
-	if (is_branch) {
-		// the offset counts instructions from the one after the branch, keep the full width target
-		const ut64 mask = bits == 64? UT64_MAX: 0xffffffffULL;
-		if (imm64 & ~mask) {
-			return -1;
-		}
-		const st64 delta = (st64)((imm64 - (pc + 4)) & mask);
-		const st64 sdelta = bits == 64? delta: (st64)(st32)delta;
-		if (sdelta % 4 || sdelta < -0x20000 || sdelta > 0x1fffc) {
-			return -1;
-		}
-		imm = (ut16)(sdelta / 4);
-	}
-	r_write_le32 (b, ((ut32)op << 26) | (rs << 21) | (rt << 16) | imm);
-	return 4;
-}
-
-static int mips_j(ut8 *b, int op, ut64 target, ut64 pc, int bits) {
-	// the target is a word address inside the 256MB region of the delay slot
-	const ut64 mask = bits == 64? UT64_MAX: 0xffffffffULL;
-	if ((target & ~mask) || (target & 3) || (target & ~0x0fffffffULL) != (((pc + 4) & mask) & ~0x0fffffffULL)) {
-		return -1;
-	}
-	r_write_le32 (b, ((ut32)op << 26) | ((ut32)(target & 0x0fffffff) >> 2));
-	return 4;
-}
 
 static bool getnum(const char *p, ut64 *value) {
 	if (!*p || *p == '-' || *p == '+') {
 		return false;
 	}
-	const char suffix = p[strlen (p) - 1];
-	if (*p == '0' && p[1] && p[2]) {
-		const char *digits = NULL;
-		switch (p[1]) {
-		case 'b': digits = suffix == 'h'? NULL: "01_"; break;
-		case 't': digits = "012"; break;
-		case 'o': digits = "01234567"; break;
+	const size_t len = strlen (p);
+	const char suffix = p[len - 1];
+	if (r_str_startswith (p, "0b") && suffix != 'h') {
+		const size_t bits = len - 2 - r_str_char_count (p + 2, '_');
+		if (!bits || bits > 64 || p[2 + strspn (p + 2, "01_")]) {
+			return false;
 		}
-		if (digits && p[2 + strspn (p + 2, digits)]) {
+	} else if (*p == '0' && (p[1] == 'o' || p[1] == 't')) {
+		const char *digits = p[1] == 'o'? "01234567": "012";
+		if (!p[2] || p[2 + strspn (p + 2, digits)]) {
+			return false;
+		}
+	} else if (r_str_startswith (p, "1u")) {
+		if (!r_str_cmp_list ("8,16,32,64", p + 2, ',')) {
+			return false;
+		}
+	} else if (isdigit ((ut8)*p)) {
+		// The decimal fallback in r_num_get_err can stop at trailing characters.
+		const char *tail = p + strspn (p, "0123456789");
+		if (*tail && !(*p == '0' && strchr ("xX_", p[1]))
+				&& !strchr (p, ':') && !strchr ("hobtKkMmGg", suffix)) {
 			return false;
 		}
 	}
 	const char *error = NULL;
-	const ut64 number = r_num_get_err (NULL, p, &error);
-	if (error) {
+	*value = r_num_get_err (NULL, p, &error);
+	return !error;
+}
+
+static bool getreg(const char *arg, bool fp, ut64 *value) {
+	const char *p = r_str_skip_prefix (arg, "$");
+	if (fp) {
+		p = r_str_skip_prefix (p, "f");
+	} else if (!isdigit ((ut8)*p)) {
+		if (!strcmp (p, "fp")) {
+			*value = 30;
+			return true;
+		}
+		int i;
+		for (i = 0; regs[i]; i++) {
+			if (!strcmp (p, regs[i])) {
+				*value = i;
+				return true;
+			}
+		}
 		return false;
 	}
-	if (isdigit ((ut8)*p)) {
-		// The decimal fallback in r_num_get_err can stop at trailing characters.
-		const char *tail = p + strspn (p, "0123456789");
-		if (*tail && !(*p == '0' && strchr ("xXbot_", p[1]))
-				&& !r_str_startswith (p, "1u") && !strchr (p, ':')
-				&& !strchr ("hobtKkMmGg", suffix)) {
+	return isdigit ((ut8)*p) && getnum (p, value);
+}
+
+static bool encode_target(ut32 *word, int field, ut64 value, bool negative, ut64 pc, int bits) {
+	const ut64 mask = bits == 64? UT64_MAX: UT32_MAX;
+	if (value > (negative? (mask >> 1) + 1: mask) || (value & 3)) {
+		return false;
+	}
+	const ut64 target = negative? (-value & mask): value;
+	const ut64 next = (pc + 4) & mask;
+	if (field == JUMP) {
+		if ((target >> 28) != (next >> 28)) {
+			return false;
+		}
+		*word |= (target & 0x0fffffff) >> 2;
+	} else {
+		// Branch offsets are signed word counts from the delay slot.
+		const st64 delta = bits == 64? (st64)(target - next): (st32)(target - next);
+		if (delta % 4 || delta < ST16_MIN * 4 || delta > ST16_MAX * 4) {
+			return false;
+		}
+		*word |= (ut16)(delta / 4);
+	}
+	return true;
+}
+
+static bool encode_operand(ut32 *word, int field, const char *arg, ut64 pc, int bits) {
+	static const struct {
+		ut8 shift;
+		ut8 width;
+	} fields[] = {
+		[RS] = { 21, 5 }, [RT] = { 16, 5 }, [RD] = { 11, 5 }, [BASE] = { 21, 5 },
+		[ZERO] = { 0, 0 }, [FP_S] = { 11, 5 }, [FP_T] = { 16, 5 }, [FP_D] = { 6, 5 },
+		[SHAMT] = { 6, 5 }, [HINT] = { 16, 5 }, [SEL] = { 0, 3 },
+		[STYPE] = { 6, 5 }, [CODE10] = { 6, 10 }
+	};
+	ut64 value;
+	if (field >= RS && field <= FP_D) {
+		if (!getreg (arg, field >= FP_S, &value)) {
+			return false;
+		}
+	} else {
+		const bool negative = *arg == '-';
+		if (!getnum (arg + negative, &value)) {
+			return false;
+		}
+		if (field == BRANCH || field == JUMP) {
+			return encode_target (word, field, value, negative, pc, bits);
+		}
+		if (field == IMM || field == UIMM) {
+			const ut64 max = field == IMM? ST16_MAX: UT16_MAX;
+			if (value > (negative? 0x8000: max)) {
+				return false;
+			}
+			*word |= (ut16)(negative? -value: value);
+			return true;
+		}
+		if (negative && (field != SHAMT || value)) {
 			return false;
 		}
 	}
-	*value = number;
-	return true;
-}
-
-static int getreg(const char *p) {
-	p = r_str_skip_prefix (p, "$");
-	if (!strcmp (p, "fp")) {
-		return 30;
-	}
-	if (*p == 'f' && isdigit ((ut8)p[1])) {
-		p++;
-	} else if (!isdigit ((ut8)*p)) {
-		int n;
-		for (n = 0; regs[n]; n++) {
-			if (!strcmp (p, regs[n])) {
-				return n;
-			}
-		}
-	}
-	ut64 value;
-	return getnum (p, &value) && value < 32? (int)value: -1;
-}
-
-static bool getval(const char *p, ut64 mask, ut64 *value) {
-	const bool negative = *p == '-';
-	ut64 magnitude;
-	if (!getnum (p + negative, &magnitude) || (negative && magnitude > (mask >> 1) + 1)) {
+	if (value >= (1ULL << fields[field].width)) {
 		return false;
 	}
-	*value = negative? (-magnitude & mask): magnitude;
+	*word |= (ut32)value << fields[field].shift;
 	return true;
 }
 
-static int get_field(const char *operand, ut32 max) {
-	ut64 value;
-	return getnum (operand, &value) && value <= max? (int)value: -1;
+static const MipsOpcode *find_opcode(const MipsOpcode *op, const char *name, int count) {
+	for (; op->name; op++) {
+		if (*op->name != *name || strcmp (op->name + 1, name + 1)) {
+			continue;
+		}
+		if ((count && !op->fields[count - 1]) || (count < R_ARRAY_SIZE (op->fields) && op->fields[count])) {
+			continue;
+		}
+		return op;
+	}
+	return NULL;
 }
 
-static int parse_operands(const MipsOpcode *op, char *text, const char **operands) {
-	char *base = op->type == 'I' && op->n >= MIPS_OP_LDL? strchr (text, '('): NULL;
+static bool assemble(char *text, ut64 pc, ut32 *word, int bits) {
+	const char *whitespace = " \t\r\n\v\f";
+	const char *name = r_str_tok_r (text, whitespace, &text);
+	if (!name) {
+		return false;
+	}
+	char *base = strchr (text, '(');
 	if (base) {
 		*base++ = 0;
-		char *close = strchr (base, ')');
-		if (!close || *r_str_trim_head_ro (close + 1)) {
-			return -1;
+		char *end = strchr (base, ')');
+		if (!end || *r_str_trim_head_ro (end + 1)) {
+			return false;
 		}
-		*close = 0;
+		*end = 0;
+		base = r_str_trim_nc (base);
 	}
-	char *save = text;
+	const char *args[4];
 	int count = 0;
-	while (count < 3 && (operands[count] = r_str_tok_r (NULL, operand_delimiters, &save))) {
-		count++;
-	}
-	if (count == 3 && r_str_tok_r (NULL, operand_delimiters, &save)) {
-		return -1;
+	text += strspn (text, whitespace);
+	while (*text) {
+		if (*text == ',' || count == R_ARRAY_SIZE (args)) {
+			return false;
+		}
+		args[count++] = text;
+		char *end = text + strcspn (text, " \t\r\n\v\f,");
+		text = end + strspn (end, whitespace);
+		if (*text == ',') {
+			text++;
+			text += strspn (text, whitespace);
+			if (!*text && (!base || count != 1)) {
+				return false;
+			}
+		}
+		*end = 0;
 	}
 	if (base) {
-		const char *whitespace = " \t\r\n\v\f";
-		const char *reg = r_str_tok_r (base, whitespace, &save);
-		if (!reg || r_str_tok_r (NULL, whitespace, &save) || count < 1 || count > 2) {
-			return -1;
+		if (count < 1 || count > 2 || !*base) {
+			return false;
 		}
-		operands[2] = count == 2? operands[1]: "0";
-		operands[1] = reg;
-		return 3;
+		args[2] = count == 2? args[1]: "0";
+		args[1] = base;
+		count = 3;
 	}
-	return count;
+	const MipsOpcode *op = find_opcode (ops, name, count);
+	if (!op && bits == 64) {
+		op = find_opcode (mips64_ops, name, count);
+	}
+	if (!op || (base && op->fields[1] != BASE)) {
+		return false;
+	}
+	*word = op->word;
+	int i;
+	for (i = 0; i < count; i++) {
+		if (!encode_operand (word, op->fields[i], args[i], pc, bits)) {
+			return false;
+		}
+	}
+	return true;
 }
 
-static int encode_register(ut8 *out, const MipsOpcode *op, const char **operands) {
-	int rs = 0, rt = 0, rd = 0, sa = 0;
-	switch (op->args) {
-	case 3:
-		rs = getreg (operands[1]);
-		rt = getreg (operands[2]);
-		rd = getreg (operands[0]);
-		break;
-	case -3:
-		if (op->n < 0) {
-			rs = getreg (operands[2]);
-		} else {
-			ut64 shift;
-			if (!getval (operands[2], UT64_MAX, &shift) || shift > 31) {
-				return -1;
-			}
-			sa = shift;
-		}
-		rt = getreg (operands[1]);
-		rd = getreg (operands[0]);
-		break;
-	case 2:
-		rs = getreg (operands[0]);
-		rt = getreg (operands[1]);
-		break;
-	case 1:
-		rs = getreg (operands[0]);
-		break;
-	case -2:
-		rs = getreg (operands[1]);
-		rd = getreg (operands[0]);
-		break;
-	case -1:
-		rd = getreg (operands[0]);
-		break;
-	}
-	return mips_r (out, 0, rs, rt, rd, sa, abs (op->n));
-}
-
-static int encode_immediate(ut8 *out, const MipsOpcode *op, const char **operands, int count, ut64 pc, int bits) {
-	const bool is_branch = op->type == 'B';
-	const int opcode = abs (op->n);
-	int rs = 0, rt = op->x;
-	switch (op->args) {
-	case 3:
-		rs = getreg (operands[is_branch? 0: 1]);
-		rt = getreg (operands[is_branch? 1: 0]);
-		break;
-	case -2:
-	case 2:
-		if (is_branch || op->args < 0) {
-			rs = getreg (operands[0]);
-		} else {
-			rt = getreg (operands[0]);
-		}
-		break;
-	}
-	const char *arg = operands[count - 1];
-	ut64 imm;
-	if (!getval (arg, is_branch && bits != 64? UT32_MAX: UT64_MAX, &imm)) {
-		return -1;
-	}
-	// Logical immediates and the disassembler's trap operands can use all 16 bits.
-	const ut64 max = opcode == 1 || (opcode >= 12 && opcode <= 15)? UT16_MAX: ST16_MAX;
-	if (is_branch || imm <= max || (*arg == '-' && imm >= (ut64)ST16_MIN)) {
-		return mips_i (out, opcode, rs, rt, imm, is_branch, pc, bits);
-	}
-	return -1;
-}
-
-static int encode_instruction(ut8 *out, const MipsOpcode *op, const char **operands, int count, ut64 pc, int bits) {
-	switch (op->type) {
-	case 'D':
-		if (count == 3 && getreg (operands[0]) != 0) {
-			return -1;
-		}
-		return mips_r (out, 0, getreg (operands[count - 2]), getreg (operands[count - 1]), 0, 0, op->n);
-	case 'R':
-		return encode_register (out, op, operands);
-	case 'S': {
-		const int stype = count? get_field (operands[0], 31): 0;
-		return mips_r (out, 0, 0, 0, 0, stype, op->n);
-	}
-	case 'T': {
-		const int code = count == 3? get_field (operands[2], 0x3ff): 0;
-		if (code < 0) {
-			return -1;
-		}
-		return mips_r (out, 0, getreg (operands[0]), getreg (operands[1]), code >> 5, code & 31, op->n);
-	}
-	case 'M': {
-		const int select = count == 3? get_field (operands[2], 7): 0;
-		if (select < 0) {
-			return -1;
-		}
-		return mips_r (out, op->n, op->x, getreg (operands[0]), getreg (operands[1]), 0, select);
-	}
-	case 'F': {
-		const int ft = count == 3? getreg (operands[2]): 0;
-		return mips_r (out, 17, op->x, ft, getreg (operands[1]), getreg (operands[0]), op->n);
-	}
-	case 'I':
-	case 'B':
-		return encode_immediate (out, op, operands, count, pc, bits);
-	case 'J': {
-		ut64 target;
-		if (!getval (operands[0], bits == 64? UT64_MAX: UT32_MAX, &target)) {
-			return -1;
-		}
-		return mips_j (out, op->n, target, pc, bits);
-	}
-	case 'N':
-		memset (out, 0, 4);
-		return 4;
-	default:
-		return -1;
-	}
-}
-
-R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, int bits) {
+R_IPI bool mips_assemble(const char *str, ut64 pc, ut32 *word, int bits) {
 	char local[128];
 	const size_t len = strlen (str) + 1;
-	char *text = len <= sizeof (local)? local: malloc (len);
-	if (!text) {
-		return -1;
-	}
-	memcpy (text, str, len);
-	*out = 0;
-	int size = -1;
-	char *save;
-	const char *mnemonic = r_str_tok_r (text, operand_delimiters, &save);
-	if (!mnemonic) {
-		goto beach;
-	}
-	const MipsOpcode *op = find_opcode (ops, mnemonic);
-	if (!op && bits == 64) {
-		op = find_opcode (mips64_ops, mnemonic);
-	}
-	if (!op) {
-		goto beach;
-	}
-	const char *operands[3];
-	const int count = parse_operands (op, save, operands);
-	const bool implicit_ra = op->type == 'R' && op->n == 9 && !strchr (str, ',');
-	const bool optional = op->type == 'D' || op->type == 'S' || op->type == 'T' || (op->type == 'M' && op->n == 16);
-	const int required = abs (op->args) - implicit_ra;
-	if (count < required || count > required + optional) {
-		goto beach;
-	}
-	if (implicit_ra) {
-		operands[1] = operands[0];
-		operands[0] = "ra";
-	}
-	size = encode_instruction (out, op, operands, count, pc, bits);
-beach:
+	char *text = len <= sizeof (local)? memcpy (local, str, len): strdup (str);
+	bool ok = text && assemble (text, pc, word, bits);
 	if (text != local) {
 		free (text);
 	}
-	return size;
+	return ok;
 }

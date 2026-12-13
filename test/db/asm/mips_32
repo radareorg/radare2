@@ -132,12 +132,31 @@ aE "addiu v0 v1 33" 24620021
 a "sll t0, t1, -0" 00400900
 a "sll t0, t1, 31" c0470900
 a "ori t0, zero, 0badh" ad0b0834
+a "ori t0, zero, 0b1010_0101" a5000834
+a "ori t0, zero, 1u8" ff000834
 a "j -4" ffffff0b 0xfffffff8
 a "b -4" ffff0010 0xfffffffc
 a "ori t0, t1, 65535" ffff2835
 a "jalr ra, a0" 09f88000
+a "jalr s3 s5" 0998a002
+a "add.s $f0, $f1, $f2" 00080246
 
 # Invalid operands.
+!a "add t0, f2, t1"
+!a "mul.s f0, t1, f2"
+!a "lwc1 t0, 4(sp)"
+!a "add t0,, t1, t2"
+!a "add t0, t1, t2,"
+!a "add t0, 4(t1)"
+!a "lw t0, 4(sp,)"
+!a "cache a0, 4(t0)"
+!a "lw t0, 4,(sp)"
+!a "addi t0, t1, 0t"
+!a "ori t0, t1, 0b"
+!a "ori t0, t1, 0b_"
+!a "ori t0, t1, 0b10000000000000000000000000000000000000000000000000000000000000000"
+!a "addi t0, t1, 1unknown"
+!a "addi t0, t1, 1u"
 !a "mtc0 a0, $12, 8"
 !a "mtc0 a0, $32, 0"
 !a "add $a0, $, a2"
