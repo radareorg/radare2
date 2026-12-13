@@ -238,6 +238,8 @@ static bool append_register_profile(RStrBuf *profile, const TargetReg *info, con
 			char token[32];
 			r_str_ncpy (token, name, sizeof (token));
 			r_name_filter (token, -1);
+			// stubs name flag bits in uppercase, ESIL and the builtin profiles in lowercase
+			r_str_case (token, false);
 			if (*token && !r_strbuf_appendf (profile, "gpr\t%s\t.%"PFMT64u"\t.%"PFMT64u"\t0\n",
 					token, end - start + 1, reg->offset + start)) {
 				return false;
