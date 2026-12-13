@@ -284,7 +284,7 @@ R_API RList *r_sys_dir(const char *path) {
 	WIN32_FIND_DATAW entry;
 	char *cfname;
 	HANDLE fh = r_sandbox_opendir (path, &entry);
-	if (fh != INVALID_HANDLE_VALUE) {
+	if (fh && fh != INVALID_HANDLE_VALUE) {
 		list = r_list_newf (free);
 		if (list) {
 			do {
