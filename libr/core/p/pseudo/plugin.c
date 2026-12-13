@@ -2,7 +2,11 @@
 
 #include <r_core.h>
 
-R_IPI bool pdc_decompile(RCore *core, const char *input);
+typedef struct pdc_view_cache_t PdcViewCache;
+
+R_IPI bool pdc_decompile(RCore *core, const char *input, PdcViewCache *cache);
+R_IPI PdcViewCache *pdc_view_cache_new(void);
+R_IPI void pdc_view_cache_free(PdcViewCache *cache);
 
 static RCoreHelpMessage help_msg_pdc = {
 	"Usage: pd:c[acjlot*]", "", "experimental, unreliable and hacky pseudo-decompiler",
@@ -10,6 +14,7 @@ static RCoreHelpMessage help_msg_pdc = {
 	"pd:c*", "", "emit decompiled lines as CCu comment commands",
 	"pd:ca", "", "side by side comparing assembly and pseudo",
 	"pd:cc", "", "pseudo-decompile with C helpers around",
+	"pd:cd", "", "debugger view: offsets and pseudo scrolled to the seek, program counter in green",
 	"pd:cl", "", "linear pseudo-decompilation scrolling across functions",
 	"pd:co", "", "show associated offset next to pseudecompiled output",
 	"pd:cj", "", "in json format for codemeta annotations (used by frontends like iaito)",
@@ -166,7 +171,8 @@ static RCmdResult pseudo_callback(RCmdContext *ctx) {
 		linear_pseudo (core, tail + 1);
 		return (RCmdResult) { 0 };
 	}
-	const bool ok = pdc_decompile (core, tail);
+	RCorePluginSession *cps = ctx->handler_user;
+	const bool ok = pdc_decompile (core, tail, cps->data);
 	return (RCmdResult) { .status = ok? 0: 1 };
 }
 
@@ -182,19 +188,28 @@ static bool plugin_init(RCorePluginSession *cps) {
 	r_config_node_desc (node, "simplify register expressions and remove dead assignments in pdc");
 	node = r_config_set_b (cfg, "pdc.inline", false);
 	r_config_node_desc (node, "expand calls to functions marked inline in pdc");
+	node = r_config_set_b (cfg, "pdc.highlight", true);
+	r_config_node_desc (node, "highlight the lines of the current seek (yellow) and program counter (red) in pdc");
+	node = r_config_set_b (cfg, "pdc.linenum", false);
+	r_config_node_desc (node, "show line numbers in pdc, like vi's set number");
 	r_config_lock (cfg, true);
+	cps->data = pdc_view_cache_new ();
 	return true;
 }
 
 static bool plugin_fini(RCorePluginSession *cps) {
 	R_RETURN_VAL_IF_FAIL (cps && cps->core, false);
 	RCore *core = cps->core;
+	pdc_view_cache_free (cps->data);
+	cps->data = NULL;
 	// r_core_fini frees the config before it unloads the core plugins
 	if (core->config) {
 		r_config_rm (core->config, "pdc.structured");
 		r_config_rm (core->config, "pdc.trycatch");
 		r_config_rm (core->config, "pdc.optimize");
 		r_config_rm (core->config, "pdc.inline");
+		r_config_rm (core->config, "pdc.highlight");
+		r_config_rm (core->config, "pdc.linenum");
 	}
 	return true;
 }

@@ -1137,6 +1137,7 @@ Usage: pd:c[acjlot*]  experimental, unreliable and hacky pseudo-decompiler
 | pd:c*   emit decompiled lines as CCu comment commands
 | pd:ca   side by side comparing assembly and pseudo
 | pd:cc   pseudo-decompile with C helpers around
+| pd:cd   debugger view: offsets and pseudo scrolled to the seek, program counter in green
 | pd:cl   linear pseudo-decompilation scrolling across functions
 | pd:co   show associated offset next to pseudecompiled output
 | pd:cj   in json format for codemeta annotations (used by frontends like iaito)
@@ -2906,5 +2907,92 @@ if (v >= 0) goto loc_0x16 // unlikely
 v = edi - 9   // arg1
 if (!v) goto loc_0x14 // unlikely
 1
+EOF
+RUN
+
+NAME=pdc.linenum numbers every row in pdc and pdca
+FILE=malloc://4096
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 000800107f000094c0035fd6 @ 0
+f sym.imp.puts @ 0x200
+wx 686900 @ 0x100
+af @ 0
+e pdc.linenum=true
+pdc
+pdca
+EOF
+EXPECT=<<EOF
+1 // callconv: x0 arm64 (x0, x1, x2, x3, x4, x5, x6, x7, stack);
+2 void fcn.00000000 (void) {
+3     x0 = puts ("hi")
+4 }
+
+1  0x00000000 |                                | // callconv: x0 arm64 (x0, x1, x2, x3, x4, x5, x6, x7, stack);
+2  0x00000000 |                                | void fcn.00000000 (void) {
+3  0x00000004 | bl sym.imp.puts                |     x0 = puts ("hi")
+4  0x00000004 |                                | }
+
+EOF
+RUN
+
+NAME=pdc highlights the seek and program counter lines
+FILE=malloc://4096
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 000800107f000094c0035fd6 @ 0
+f sym.imp.puts @ 0x200
+wx 686900 @ 0x100
+af @ 0
+e scr.color=1
+aer PC=0x300
+s 4
+pdc
+aer PC=4
+pdc
+aer PC
+e pdc.linenum=true
+e pdc.highlight=false
+pdc
+EOF
+EXPECT=<<EOF
+[31m// callconv: x0 arm64 (x0, x1, x2, x3, x4, x5, x6, x7, stack);[0m
+[31mvoid[0m fcn.[32m00000000[0m ([31mvoid[0m) {
+[43m[30m    x0 = puts ("hi")[0m
+}
+
+[31m// callconv: x0 arm64 (x0, x1, x2, x3, x4, x5, x6, x7, stack);[0m
+[31mvoid[0m fcn.[32m00000000[0m ([31mvoid[0m) {
+[41m[37m    x0 = puts ("hi")[0m
+}
+
+0x00000004
+[32m1[0m [31m// callconv: x0 arm64 (x0, x1, x2, x3, x4, x5, x6, x7, stack);[0m
+[32m2[0m [31mvoid[0m fcn.[32m00000000[0m ([31mvoid[0m) {
+[32m3[0m     x0 = puts ([33m"hi[33m"[0m)
+[32m4[0m }
+
+EOF
+RUN
+
+NAME=pd:cd shows offsets with the program counter line in green
+FILE=malloc://4096
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 000800107f000094c0035fd6 @ 0
+f sym.imp.puts @ 0x200
+wx 686900 @ 0x100
+af @ 0
+e scr.color=1
+aer PC=4
+s 4
+pd:cd
+EOF
+EXPECT=<<EOF
+ [32m0x00000000[0m | [31m// callconv: x0 arm64 (x0, x1, x2, x3, x4, x5, x6, x7, stack);[0m
+ [32m0x00000000[0m | [31mvoid[0m fcn.[32m00000000[0m ([31mvoid[0m) {
+[42m[30m 0x00000004 |     x0 = puts ("hi")[0m
+ [32m0x00000004[0m | }
+
 EOF
 RUN
