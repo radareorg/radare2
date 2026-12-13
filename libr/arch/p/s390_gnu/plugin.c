@@ -3,8 +3,7 @@
 #include <r_anal.h>
 #include <r_lib.h>
 #include "../../include/disas-asm.h"
-
-#define INSOP(n) insn->detail->sysz.operands[n]
+#include "s390ass.inc.c"
 
 static int s390_buffer_read_memory(bfd_vma memaddr, bfd_byte *myaddr, ut32 length, struct disassemble_info *info) {
 	const bfd_vma delta = memaddr - info->buffer_vma;
@@ -133,6 +132,7 @@ const RArchPlugin r_arch_plugin_s390_gnu = {
 	.arch = "s390",
 	.cpus = "esa,zarch",
 	.bits = R_SYS_BITS_PACK2 (32, 64), // it's actually 31
+	.encode = encode,
 	.decode = decode,
 	.info = archinfo,
 	.regs = &regs,
