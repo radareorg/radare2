@@ -164,6 +164,12 @@ ad "ldrbt r0, [r1], 4" 0400f1e4
 ad "ldrbt r0, [r1], -4" 040071e4
 ad "ldrbteq r0, [r1], 4" 0400f104
 ad "ldrbt r0, [r1], -r2, lsl 2" 020171e6
+ad "ldrbt r0, [r1], -0" 000071e4
+a "ldrbt r0, [r1], + r2, lsl 2" 0201f1e6
+a "ldrt r0, [r1], - r2" 020031e6
+ad "ldrt r0, [r1], -r2" 020031e6
+ad "strt r3, [r4], -0xfff" ff3f24e4
+ad "strt r0, [r1], -r2, rrx" 620021e6
 a "ldrt r0, [r1]" 0000b1e4
 ad "ldrt r0, [r1], 0" 0000b1e4
 ad "ldrt r0, [r1], r2" 0200b1e6
@@ -182,6 +188,11 @@ ad "ldr r0, [r1], 4" 040091e4
 !a "strbt r0, [r1, 4]"
 !a "strbt r0, [r1, 4]!"
 !a "ldr r0, [r1], nope"
+!a "ldrt r0, [r1], r+2"
+!a "ldrt r0, [r1], r-0"
+!a "ldrt r0, [r1], - +4"
+!a "strt r0, [r1], - -0"
+!a "strbt r0, [r1], -4096"
 ad "strb r0, [r1], 4" 0400c1e4
 ad "strb r0, [r1], r2" 0200c1e6
 a "strd r6, r7, [r7, 86]" f665c7e1

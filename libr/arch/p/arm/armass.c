@@ -636,32 +636,30 @@ static ut32 getthimmed12(const char *str) {
 }
 
 static int getregnum(const char *str, int max) {
-	char *end;
-	const long reg = strtol (str, &end, 10);
-	return end != str && !*end && reg >= 0 && reg <= max? (int)reg: -1;
-}
-
-//ret register #; -1 if failed
-static int getreg(const char *str) {
-	int i;
-	const char *aliases[] = { "sl", "fp", "ip", "sp", "lr", "pc", NULL };
-	if (!str || !*str) {
+	if (!isdigit ((ut8)*str)) {
 		return -1;
 	}
-	if (!strcmpnull (str, "sb")) {
-		return 9;
+	char *end;
+	const long reg = strtol (str, &end, 10);
+	return !*end && reg <= max? (int)reg: -1;
+}
+
+static int getreg(const char *str) {
+	static const char *const aliases[] = { "sb", "sl", "fp", "ip", "sp", "lr", "pc", NULL };
+	if (!str || !*str) {
+		return -1;
 	}
 	if (*str == 'r') {
 		return getregnum (str + 1, 15);
 	}
+	int i;
 	for (i = 0; aliases[i]; i++) {
-		if (!strcmpnull (str, aliases[i])) {
-			return 10 + i;
+		if (!strcmp (str, aliases[i])) {
+			return 9 + i;
 		}
 	}
 	return -1;
 }
-
 
 static st32 getlistmask(char *input) {
 	st32 tempres, res = 0;
@@ -1287,13 +1285,15 @@ static int arm_ldm_mode(const char *s, bool is_ldm) {
 	return -1;
 }
 
-typedef enum {
-	ARM_ADDR_OFFSET,
-	ARM_ADDR_PREINDEX,
-	ARM_ADDR_POSTINDEX
-} ArmAddressMode;
+typedef struct {
+	enum { ARM_ADDR_OFFSET, ARM_ADDR_PREINDEX, ARM_ADDR_POSTINDEX } mode;
+	int rm;
+	ut32 imm;
+	bool negative;
+} ArmAddress;
 
-static int arm_parse_address(char **operands, const char **offset, ArmAddressMode *mode, bool allow_shift) {
+static int arm_parse_address(char **operands, ArmAddress *addr, bool allow_shift) {
+	*addr = (ArmAddress){ .rm = -1 };
 	char *base = operands[0];
 	char *disp = operands[1];
 	char *shift = operands[2];
@@ -1311,30 +1311,42 @@ static int arm_parse_address(char **operands, const char **offset, ArmAddressMod
 	}
 	r_str_trim_tail (close + 1);
 	if (!close[1]) {
-		*mode = post? ARM_ADDR_POSTINDEX: ARM_ADDR_OFFSET;
+		addr->mode = post? ARM_ADDR_POSTINDEX: ARM_ADDR_OFFSET;
 	} else if (!post && !strcmp (close + 1, "!")) {
-		*mode = ARM_ADDR_PREINDEX;
+		addr->mode = ARM_ADDR_PREINDEX;
 	} else {
 		return -1;
 	}
 	*close = 0;
 	r_str_trim (base);
-	if (disp) {
-		r_str_trim (disp);
+	const int rn = getreg (base);
+	if (rn < 0 || !disp) {
+		return rn;
 	}
-	*offset = disp;
-	return getreg (base);
+	r_str_trim_tail (disp);
+	const char *off = r_str_trim_head_ro (disp + strspn (disp, " #$"));
+	addr->negative = *off == '-';
+	if (addr->negative || *off == '+') {
+		off = r_str_trim_head_ro (off + 1);
+	}
+	if (isdigit ((ut8)*off)) {
+		if (shift || !get_unsigned_immediate (off, 0xfff, &addr->imm)) {
+			return -1;
+		}
+	} else {
+		addr->rm = getreg (off);
+		if (addr->rm < 0) {
+			return -1;
+		}
+	}
+	return rn;
 }
 
 static bool arm_assemble_ldrex(ArmOpcode *ao) {
 	const int rt = getreg (ao->a[0]);
-	if (rt < 0) {
-		return false;
-	}
-	const char *offset;
-	ArmAddressMode mode;
-	const int rn = arm_parse_address (ao->a + 1, &offset, &mode, false);
-	if (rn < 0 || mode != ARM_ADDR_OFFSET || (offset && strcmp (offset + strspn (offset, " #$"), "0"))) {
+	ArmAddress addr;
+	const int rn = arm_parse_address (ao->a + 1, &addr, false);
+	if (rt < 0 || rn < 0 || addr.mode != ARM_ADDR_OFFSET || addr.rm >= 0 || addr.imm || addr.negative) {
 		return false;
 	}
 	ao->o |= ((ut32)rn << 8) | ((ut32)rt << 20);
@@ -1381,7 +1393,7 @@ static int arm_extra_ldst(ArmOpcode *ao) {
 	int rt;
 	if (vfp && data) {
 		r_str_trim (data);
-		rt = *data == 'd' && isdigit ((ut8)data[1])? getregnum (data + 1, 31): -1;
+		rt = *data == 'd'? getregnum (data + 1, 31): -1;
 	} else {
 		rt = getreg (data);
 	}
@@ -1400,57 +1412,38 @@ static int arm_extra_ldst(ArmOpcode *ao) {
 			n = 2;
 		}
 	}
-	const char *offset;
-	ArmAddressMode mode;
-	const int rn = arm_parse_address (a + n, &offset, &mode, false);
-	if (rn < 0 || (vfp && mode != ARM_ADDR_OFFSET)) {
+	ArmAddress addr;
+	const int rn = arm_parse_address (a + n, &addr, false);
+	if (rn < 0 || (vfp && addr.mode != ARM_ADDR_OFFSET)) {
 		return 0;
 	}
-	// writing back into a register that is also loaded or stored is unpredictable
-	if (mode != ARM_ADDR_OFFSET && (rn == rt || (dual && rn == rt + 1))) {
+	// Writing back into a register that is also loaded or stored is unpredictable.
+	if (addr.mode != ARM_ADDR_OFFSET && (rn == rt || (dual && rn == rt + 1))) {
 		return 0;
 	}
 	ut32 o = ((ut32)cond << 28) | xops[i].bits | (rn << 16) | ((rt & 0xf) << 12);
-	const char *off = offset? offset: "";
-	if (vfp) {
-		off = r_str_trim_head_ro (off + strspn (off, "#$"));
-	}
-	if (*off == '-') {
-		off++;
-	} else {
+	if (!addr.negative) {
 		o |= 1 << 23;
-		if (*off == '+') {
-			off++;
-		}
 	}
-	off = r_str_trim_head_ro (off);
-	if (offset && (!*off || *off == '+' || *off == '-')) {
-		return 0;
-	}
+	const ut32 imm = addr.imm;
 	if (vfp) {
-		ut32 imm = 0;
-		if (offset && (!isdigit ((ut8)*off) || !get_unsigned_immediate (off, 1020, &imm) || (imm & 3))) {
+		if (addr.rm >= 0 || imm > 1020 || (imm & 3)) {
 			return 0;
 		}
 		ao->o = r_swap_ut32 (o | ((rt & 16) << 18) | (imm >> 2));
 		return 1;
 	}
-	const int rm = getreg (off);
-	if (rm >= 0) {
-		o |= rm;
-	} else if (*off) {
-		const ut64 imm = getnum (off);
-		if (err || imm > 0xff) {
-			return 0;
-		}
+	if (addr.rm >= 0) {
+		o |= addr.rm;
+	} else if (imm <= 0xff) {
 		o |= (1 << 22) | ((imm & 0xf0) << 4) | (imm & 0xf);
 	} else {
-		o |= 1 << 22;
+		return 0;
 	}
-	if (mode != ARM_ADDR_POSTINDEX) {
+	if (addr.mode != ARM_ADDR_POSTINDEX) {
 		o |= 1 << 24;
 	}
-	if (mode == ARM_ADDR_PREINDEX) {
+	if (addr.mode == ARM_ADDR_PREINDEX) {
 		o |= 1 << 21;
 	}
 	ao->o = r_swap_ut32 (o);
@@ -6188,52 +6181,36 @@ static int thumb_assemble(ArmOpcode *ao, ut64 off) {
 static bool arm_assemble_mem(ArmOpcode *ao, const char *name) {
 	const bool exclusive = r_str_startswith (name, "strex");
 	const int rt = getreg (ao->a[0]);
-	const char *offset;
-	ArmAddressMode mode;
-	const int rn = arm_parse_address (ao->a + (exclusive? 2: 1), &offset, &mode, !exclusive);
+	ArmAddress addr;
+	const int rn = arm_parse_address (ao->a + (exclusive? 2: 1), &addr, !exclusive);
 	if (rt < 0 || rn < 0) {
 		return false;
 	}
 	ao->o |= (rt << 20) | (rn << 8);
 	if (exclusive) {
 		const int rm = getreg (ao->a[1]);
-		if (rm < 0 || offset || mode != ARM_ADDR_OFFSET) {
+		if (rm < 0 || ao->a[3] || addr.mode != ARM_ADDR_OFFSET) {
 			return false;
 		}
 		ao->o |= (rm << 24) | 1;
 		return true;
 	}
 	// LDRT and STRT only support post-indexing, with an implicit zero offset.
-	if ((ao->o & 4) && mode != ARM_ADDR_POSTINDEX) {
-		return !offset && mode == ARM_ADDR_OFFSET;
+	if ((ao->o & 4) && addr.mode != ARM_ADDR_POSTINDEX) {
+		return !ao->a[2] && addr.mode == ARM_ADDR_OFFSET;
 	}
-	ao->o |= mode == ARM_ADDR_POSTINDEX? 4: mode == ARM_ADDR_PREINDEX? 0x2005: 5;
-	if (!offset) {
-		return true;
-	}
-	offset += strspn (offset, "#$");
-	if (*offset == '-') {
+	ao->o |= addr.mode == ARM_ADDR_POSTINDEX? 4: addr.mode == ARM_ADDR_PREINDEX? 0x2005: 5;
+	if (addr.negative) {
 		ao->o &= ~0x8000;
-		offset++;
-	} else if (*offset == '+') {
-		offset++;
 	}
-	if (!*offset || *offset == '-' || *offset == '+') {
-		return false;
-	}
-	const int rm = getreg (offset);
-	if (rm >= 0) {
+	if (addr.rm >= 0) {
 		const ut32 shift = ao->a[3]? arm_getshift (ao->a[3], false): 0;
 		if (shift == UT32_MAX) {
 			return false;
 		}
-		ao->o |= (rm << 24) | shift | 2;
+		ao->o |= (addr.rm << 24) | shift | 2;
 	} else {
-		ut32 imm;
-		if (ao->a[3] || !get_unsigned_immediate (offset, 0xfff, &imm)) {
-			return false;
-		}
-		ao->o |= ((imm & 0xff) << 24) | ((imm & 0xf00) << 8);
+		ao->o |= ((addr.imm & 0xff) << 24) | ((addr.imm & 0xf00) << 8);
 	}
 	return true;
 }
