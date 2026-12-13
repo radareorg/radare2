@@ -1,0 +1,161 @@
+NAME=SM500 pseudo syntax
+FILE=malloc://256
+ARGS=-a sm5xx -b 4
+CMDS=<<EOF2
+e asm.pseudo=true
+wx 00155a6f8162
+pi 6
+EOF2
+EXPECT=<<EOF2
+nop ()
+swap (acc, ram[(bm << 4) | bl]); bm ^= 1; bl = (bl + 1) & 0xf; skip = bl == 8
+skip = !acc
+skip = 1; return
+goto (sub ? (pc & ~0x3f) : ((cb << 10) | (sp & 0x3c0))) | 0x01
+wr
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=SM500 TA executes or skips a two-byte LBL in LFSR order
+FILE=malloc://256
+ARGS=-a sm5xx -b 4
+CMDS=<<EOF2
+wx 50 @ 0x80
+wx 5f @ 0xa0
+wx 25 @ 0xb0
+wx 0a @ 0xb8
+aei
+ar pc=0x80
+ar alpha=0
+ar acc=3
+aes 3
+ar pc
+ar bl
+ar bm
+ar acc
+ar pc=0x80
+ar alpha=1
+ar acc=3
+ar bl=0
+ar bm=0
+aes 3
+ar pc
+ar bl
+ar bm
+ar acc
+EOF2
+EXPECT=<<EOF2
+0x000000bc
+0x00000005
+0x00000002
+0x0000000c
+0x000000bc
+0x00000000
+0x00000000
+0x0000000c
+EOF2
+RUN
+
+NAME=SM500 TRS calls, jumps within the subroutine and returns to the caller
+FILE=malloc://512
+ARGS=-a sm5xx -b 4
+CMDS=<<EOF2
+wx c1 @ 0x140
+wx 82d4 @ 1
+wx 6e @ 0x44
+wx 0a @ 0x160
+aei
+ar pc=0x140
+aes
+ar pc
+aes
+ar pc
+aes
+ar pc
+ar sp
+aes 2
+ar pc
+ar acc
+EOF2
+EXPECT=<<EOF2
+0x00000001
+0x00000002
+0x00000044
+0x00000160
+0x00000170
+0x0000000f
+EOF2
+RUN
+
+NAME=SM500 SSR selects the TRS page and RTNS skips the caller's next instruction
+FILE=malloc://1536
+ARGS=-a sm5xx -b 4
+CMDS=<<EOF2
+wx 6d @ 0x180
+wx 72 @ 0x1a0
+wx c3 @ 0x1b0
+wx 6f @ 0x483
+wx 25 @ 0x1b8
+wx 84 @ 0x1bc
+wx 67 @ 0x584
+aei
+ar pc=0x180
+aes 3
+ar pc
+aes
+ar pc
+aes 3
+ar pc
+ar acc
+ar c
+EOF2
+EXPECT=<<EOF2
+0x00000483
+0x000001b8
+0x000005a2
+0x00000000
+0x00000001
+EOF2
+RUN
+
+NAME=SM500 memory tests and arithmetic control skips before CEND
+FILE=malloc://2112
+ARGS=-a sm5xx -b 4
+CMDS=<<EOF2
+wx 5f @ 0x200
+wx 27 @ 0x220
+wx 15 @ 0x230
+wx 27 @ 0x238
+wx 55 @ 0x23c
+wx 29 @ 0x23e
+wx 58 @ 0x21f
+wx 2b @ 0x22f
+wx 0a @ 0x237
+wx 3a @ 0x23b
+wx 0a @ 0x23d
+wx 09 @ 0x21e
+wx 2d @ 0x20f
+wx 5e @ 0x227
+wx 04 @ 0x827
+wx 06 @ 0x838
+aei
+ar pc=0x200
+ar acc=2
+aes 20
+ar pc
+ar bl
+ar bm
+ar acc
+ar c
+p8 1 @ 0x827
+EOF2
+EXPECT=<<EOF2
+0x00000239
+0x00000008
+0x00000003
+0x00000000
+0x00000001
+02
+EOF2
+RUN

@@ -78,6 +78,7 @@ Using the `r2pm` tool you can browse and install many plugins and tools that use
 * [r2poke](https://github.com/radareorg/radare2-extras/tree/master/r2poke) Integration with GNU/Poke for extended binary parsing capabilities
 * [goresym](https://github.com/hanemile/radare2-GoReSym): Import GoReSym symbol as flags
 * [r2yara](https://github.com/radareorg/r2yara) Run Yara from r2 or use r2 primitives from Yara
+* [r2zword](https://github.com/radareorg/radare2-extras/tree/master/r2zword): The [zword](https://github.com/sai2fast/zword) decompiler accessible with `pdw`
 * [radius2](https://github.com/radareorg/radius2): A fast symbolic execution engine based on boolector and esil
 * [r2sarif](https://github.com/radareorg/r2sarif) import/extend/export SARIF documents
 * [r2hermes](https://github.com/radareorg/r2hermes) Disassembler and analyzer for React Native Hermes bytecode

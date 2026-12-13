@@ -148,6 +148,7 @@ R_IPI bool r_anal_function_materialize_switch_case(RAnal *anal, RAnalFunction *f
 /* Scan a switch case outside a walk and adopt the block it produced. */
 R_IPI void r_anal_function_scan_switch_case(RAnal *anal, RAnalFunction *fcn, ut64 case_addr);
 R_IPI void r_anal_function_vars_fini(RAnalFunction *fcn);
+R_IPI void r_meta_update_var_name(RAnal *anal, const RAnalVar *var, const char * R_NULLABLE new_name);
 R_IPI void r_anal_function_unregister(void *data);
 typedef struct r_anal_switch_cursor_t RAnalSwitchCursor;
 /* Apply cases until one needs scanning: true with `*target` set. False once the
@@ -165,6 +166,7 @@ R_IPI const char *r_anal_cc_regset(RAnal *anal, const char *convention, bool pre
 R_IPI bool r_anal_cc_location_in_regset(RAnal *anal, const char *loc, const char *regset, bool all);
 R_IPI const char *r_anal_call_type_at(RAnal *anal, ut64 addr);
 R_IPI void r_anal_call_type_set(RAnal *anal, ut64 addr, const char *type);
+R_IPI bool r_anal_types_save(RAnal *anal, R_OWNED char *data);
 
 // Bump the recorded leaddr of the most recent entry that matches `reg` by
 // `delta`. Used on arm64 to finalise `adrp Rd, page; add Rd, Rd, #imm`

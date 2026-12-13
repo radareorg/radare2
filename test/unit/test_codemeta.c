@@ -269,24 +269,23 @@ static bool test_r_codemeta_in(void) {
 }
 
 static bool test_r_codemeta_line_offsets(void) {
-
 	RCodeMeta *code = get_hello_world ();
 	RVecCodeMetaOffset *offsets = r_codemeta_line_offsets (code);
-	mu_assert_eq (RVecCodeMetaOffset_length (offsets), 6U, "Number of offsets not expected");
+	const ut64 expected[] = { UT64_MAX, UT64_MAX, UT64_MAX, 4440, 4447, UT64_MAX };
+	mu_assert_eq (RVecCodeMetaOffset_length (offsets), R_ARRAY_SIZE (expected), "Line count");
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (expected); i++) {
+		mu_assert_eq_fmt (*RVecCodeMetaOffset_at (offsets, i), expected[i], "Line offset", "%"PFMT64u);
+	}
+	RVecCodeMetaOffset_free (offsets);
 
-	ut64 *off = RVecCodeMetaOffset_at (offsets, 0);
-	mu_assert_eq_fmt (*off, UT64_MAX, "Unexpected offset", "%"PFMT64u);
-	off = RVecCodeMetaOffset_at (offsets, 1);
-	mu_assert_eq_fmt (*off, UT64_MAX, "Unexpected offset", "%"PFMT64u);
-	off = RVecCodeMetaOffset_at (offsets, 2);
-	mu_assert_eq_fmt (*off, UT64_MAX, "Unexpected offset", "%"PFMT64u);
-	off = RVecCodeMetaOffset_at (offsets, 3);
-	mu_assert_eq_fmt (*off, (ut64)4440, "Unexpected offset", "%"PFMT64u);
-	off = RVecCodeMetaOffset_at (offsets, 4);
-	mu_assert_eq_fmt (*off, (ut64)4447, "Unexpected offset", "%"PFMT64u);
-	off = RVecCodeMetaOffset_at (offsets, 5);
-	mu_assert_eq_fmt (*off, UT64_MAX, "Unexpected offset", "%"PFMT64u);
-
+	RCodeMetaItem overlap = { .start = 36, .end = 62, .type = R_CODEMETA_TYPE_OFFSET, .offset.offset = 4500 };
+	r_codemeta_add_item (code, &overlap);
+	overlap.offset.offset = 4501;
+	r_codemeta_add_item (code, &overlap);
+	offsets = r_codemeta_line_offsets (code);
+	mu_assert_eq_fmt (*RVecCodeMetaOffset_at (offsets, 3), (ut64)4440, "Earlier midpoint wins", "%"PFMT64u);
+	mu_assert_eq_fmt (*RVecCodeMetaOffset_at (offsets, 4), (ut64)4500, "First equal range wins", "%"PFMT64u);
 	RVecCodeMetaOffset_free (offsets);
 	r_codemeta_free (code);
 	mu_end;

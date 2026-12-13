@@ -34,10 +34,6 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case CR16_TYPE_CMP:
 		op->type = R_ANAL_OP_TYPE_CMP;
 		break;
-	case CR16_TYPE_BE:
-	case CR16_TYPE_BNE:
-		op->type = R_ANAL_OP_TYPE_CJMP;
-		break;
 	case CR16_TYPE_AND:
 		op->type = R_ANAL_OP_TYPE_AND;
 		break;
@@ -59,30 +55,31 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_MOV;
 		break;
 	case CR16_TYPE_BCOND:
-		if (cmd.reladdr) {
-			op->jump = addr + cmd.reladdr;
-			op->fail = addr + 2;
-		}
+		op->jump = (addr + cmd.reladdr) & cmd.addr_mask;
+		op->fail = (addr + oplen) & CR16_LARGE_PC_MASK;
 		op->type = R_ANAL_OP_TYPE_CJMP;
 		break;
 	case CR16_TYPE_BR:
-	case CR16_TYPE_BAL:
-		op->type = R_ANAL_OP_TYPE_UJMP;
+		op->type = R_ANAL_OP_TYPE_RJMP;
 		break;
 	case CR16_TYPE_EXCP:
 		op->type = R_ANAL_OP_TYPE_SWI;
 		break;
 	case CR16_TYPE_JCOND:
+		op->type = R_ANAL_OP_TYPE_RCJMP;
+		break;
 	case CR16_TYPE_JAL:
+		op->type = R_ANAL_OP_TYPE_RCALL;
+		break;
 	case CR16_TYPE_JUMP:
-	case CR16_TYPE_JUMP_UNK:
-		if (cmd.reladdr) {
-			op->jump = addr + cmd.reladdr;
-			op->fail = addr + 2;
-		}
+		op->jump = (addr + cmd.reladdr) & cmd.addr_mask;
 		op->type = R_ANAL_OP_TYPE_JMP;
 		break;
-	case CR16_TYPE_RETX:
+	case CR16_TYPE_BAL:
+		op->jump = (addr + cmd.reladdr) & cmd.addr_mask;
+		op->type = R_ANAL_OP_TYPE_CALL;
+		break;
+	case CR16_TYPE_RET:
 		op->type = R_ANAL_OP_TYPE_RET;
 		break;
 	case CR16_TYPE_PUSH:

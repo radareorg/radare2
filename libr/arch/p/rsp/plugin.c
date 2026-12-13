@@ -667,6 +667,10 @@ static bool rsp_op(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	default: break;
 	}
+	/* the vectors hold copies of the operand values */
+	for (i = 0; i < r_instr.noperands; i++) {
+		free (parsed_operands[i].value);
+	}
 	return true;
 }
 

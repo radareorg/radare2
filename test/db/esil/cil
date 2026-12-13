@@ -1,0 +1,16 @@
+NAME=cil not inverts the top of the stack
+FILE=malloc://0x200
+ARGS=-a cil
+CMDS=<<EOF
+wx 66
+aei
+aeim
+aer sp=0x100
+wx 0500000000000000 @ 0x100
+aes
+pxq 8 @ 0x100
+EOF
+EXPECT=<<EOF
+0x00000100  0xfffffffffffffffa                       ........
+EOF
+RUN

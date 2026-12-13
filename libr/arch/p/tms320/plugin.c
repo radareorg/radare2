@@ -66,7 +66,7 @@ static int tms320_c55x_plus_op(RArchSession *as, RAnalOp *op, ut64 addr, const u
 		ins++;
 		size--;
 	}
-	const ut64 next = addr + ins_len;
+	const ut64 next = (addr + ins_len) & UT24_MAX;
 	switch (ins[0]) {
 	case 0x20:
 		op->type = R_ANAL_OP_TYPE_NOP;
@@ -88,7 +88,6 @@ static int tms320_c55x_plus_op(RArchSession *as, RAnalOp *op, ut64 addr, const u
 	case 0x02: // b ACx, call ACx
 		if (ins[1] & 0x80) {
 			op->type = R_ANAL_OP_TYPE_UCALL;
-			op->fail = next;
 		} else {
 			op->type = R_ANAL_OP_TYPE_UJMP;
 		}
@@ -107,7 +106,6 @@ static int tms320_c55x_plus_op(RArchSession *as, RAnalOp *op, ut64 addr, const u
 		break;
 	case 0x08: // retcc
 		op->type = R_ANAL_OP_TYPE_CRET;
-		op->fail = next;
 		break;
 	case 0x68: // b rel16
 		op->type = R_ANAL_OP_TYPE_JMP;
@@ -116,22 +114,18 @@ static int tms320_c55x_plus_op(RArchSession *as, RAnalOp *op, ut64 addr, const u
 	case 0x69: // call rel16
 		op->type = R_ANAL_OP_TYPE_CALL;
 		op->jump = next + (st16)r_read_be16 (ins + 1);
-		op->fail = next;
 		break;
 	case 0x6a: // bcc rel8
 		op->type = R_ANAL_OP_TYPE_CJMP;
 		op->jump = next + (st8)ins[1];
-		op->fail = next;
 		break;
 	case 0x9a: // bcc rel16
 		op->type = R_ANAL_OP_TYPE_CJMP;
 		op->jump = next + (st16)r_read_be16 (ins + 1);
-		op->fail = next;
 		break;
 	case 0x9b: // callcc rel16
 		op->type = R_ANAL_OP_TYPE_CCALL;
 		op->jump = next + (st16)r_read_be16 (ins + 1);
-		op->fail = next;
 		break;
 	case 0x9c: // b abs24
 	case 0x9e: // far b abs24
@@ -142,7 +136,6 @@ static int tms320_c55x_plus_op(RArchSession *as, RAnalOp *op, ut64 addr, const u
 	case 0x9f: // far call abs24
 		op->type = R_ANAL_OP_TYPE_CALL;
 		op->jump = r_read_be24 (ins + 1);
-		op->fail = next;
 		break;
 	case 0xb0: // bcc rel16, Smem != #0
 	case 0xda: // compare and branch
@@ -153,16 +146,24 @@ static int tms320_c55x_plus_op(RArchSession *as, RAnalOp *op, ut64 addr, const u
 	case 0xdf:
 		op->type = R_ANAL_OP_TYPE_CJMP;
 		op->jump = next + (st16)r_read_be16 (ins + 3);
-		op->fail = next;
 		break;
 	case 0xd8: // bcc abs24
 		op->type = R_ANAL_OP_TYPE_CJMP;
 		op->jump = r_read_be24 (ins + 1);
-		op->fail = next;
 		break;
 	case 0xd9: // callcc abs24
 		op->type = R_ANAL_OP_TYPE_CCALL;
 		op->jump = r_read_be24 (ins + 1);
+		break;
+	}
+	switch (op->type) {
+	case R_ANAL_OP_TYPE_JMP:
+	case R_ANAL_OP_TYPE_CALL:
+		op->jump &= UT24_MAX;
+		break;
+	case R_ANAL_OP_TYPE_CJMP:
+	case R_ANAL_OP_TYPE_CCALL:
+		op->jump &= UT24_MAX;
 		op->fail = next;
 		break;
 	}
@@ -396,7 +397,7 @@ static int tms320_c54x_op(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *b
 }
 
 static void c55x_branch_target(tms320_dasm_t *engine, RAnalOp *op, ut64 addr) {
-	const ut64 next = addr + op->size;
+	const ut64 next = (addr + op->size) & UT24_MAX;
 	if (field_valid (engine, P24)) {
 		op->jump = be24 (field_value (engine, P24));
 	} else if (field_valid (engine, L16)) {
@@ -407,11 +408,12 @@ static void c55x_branch_target(tms320_dasm_t *engine, RAnalOp *op, ut64 addr) {
 		const int offset = field_value (engine, L7);
 		op->jump = next + ((offset & 0x40)? offset - 0x80: offset);
 	} else if (field_valid (engine, l1) && field_valid (engine, l3)) {
-		op->jump = next + ((field_value (engine, l3) << 1) | field_value (engine, l1));
+		op->jump = next + tms320_c55x_l4 (engine);
 	} else {
 		return;
 	}
-	if (op->type != R_ANAL_OP_TYPE_JMP) {
+	op->jump &= UT24_MAX;
+	if (op->type == R_ANAL_OP_TYPE_CJMP || op->type == R_ANAL_OP_TYPE_CCALL) {
 		op->fail = next;
 	}
 }

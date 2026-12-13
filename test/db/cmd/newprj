@@ -1560,3 +1560,67 @@ END
 EXPECT_ERR=<<END
 END
 RUN
+
+NAME=newprj prj.sandbox skips embedded command evals without prompting
+FILE=malloc://0x100
+CMDS=<<EOF
+mkdir .tmp
+rm .tmp/newprj-sandbox-eval.prj
+e cmd.exit=?e EXIT
+prj save .tmp/newprj-sandbox-eval.prj > /dev/null
+e cmd.exit=
+e cmd.pdc=pdc
+e scr.interactive=true
+e prj.sandbox=true
+prj load .tmp/newprj-sandbox-eval.prj
+e scr.interactive=false
+e cmd.exit
+e cmd.pdc
+rm .tmp/newprj-sandbox-eval.prj
+EOF
+EXPECT=<<EOF
+
+pdc
+EOF
+EXPECT_ERR=<<EOF
+EOF
+RUN
+
+NAME=newprj prj.sandbox drops breakpoint commands
+FILE=malloc://0x100
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+mkdir .tmp
+rm .tmp/newprj-sandbox-bps.prj
+db 0x10
+dbc 0x10 ?e hit
+dbC 0x10 dr PC
+prj save .tmp/newprj-sandbox-bps.prj > /dev/null
+db-*
+e prj.sandbox=true
+prj load .tmp/newprj-sandbox-bps.prj > /dev/null
+dbj
+rm .tmp/newprj-sandbox-bps.prj
+EOF
+EXPECT=<<EOF
+[{"addr":16,"size":1,"perm":"--x","hw":false,"trace":false,"enabled":true,"valid":true,"data":"","cond":"","name":"0x10"}]
+EOF
+EXPECT_ERR=<<EOF
+EOF
+RUN
+
+NAME=newprj prj.sandbox restores memory maps and skips file maps
+FILE=bins/prj/map-uri-safe.rprj
+ARGS=-e prj.sandbox=true
+CMDS=<<END
+omj
+p8 4 @ 0x2000
+END
+EXPECT=<<END
+[{"map":4,"fd":6,"delta":0,"from":16384,"to":16399,"perm":"rw-","sperm":"rw-","name":"sparse"},{"map":3,"fd":5,"delta":0,"from":12288,"to":12303,"perm":"r--","sperm":"r--","name":"zero"},{"map":2,"fd":4,"delta":0,"from":8192,"to":8195,"perm":"r--","sperm":"r--","name":"bytes"},{"map":1,"fd":3,"delta":0,"from":4096,"to":4111,"perm":"rw-","sperm":"rw-","name":"heap"}]
+41424344
+END
+EXPECT_ERR=<<END
+WARN: Skipping project map with disallowed URI handler
+END
+RUN

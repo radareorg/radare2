@@ -78,9 +78,12 @@ bool test_setup_keeps_custom_interfaces(void) {
 	mu_assert_notnull (esil, "r_esil_new failed");
 	RAnal *anal = r_anal_new ();
 	mu_assert_notnull (anal, "r_anal_new failed");
+	mu_assert_true (r_esil_define (esil, "+=", "DROP,DROP", 0, 2, R_ESIL_OP_TYPE_CUSTOM), "override built-in op");
 
 	bool setup = r_esil_setup (esil, anal, false, false, false);
 	mu_assert_true (setup, "r_esil_setup failed");
+	const REsilOp *op = r_esil_get_op (esil, r_strs_from ("+="));
+	mu_assert_streq (op->body, "DROP,DROP", "setup replaced a defined op");
 	mu_assert_ptreq (esil->reg_if.user, &reg_user, "reg user was replaced");
 	mu_assert ("is_reg was replaced", esil->reg_if.is_reg == test_is_reg);
 	mu_assert ("reg_read was replaced", esil->reg_if.reg_read == test_reg_read);

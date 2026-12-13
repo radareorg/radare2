@@ -75,7 +75,7 @@ enum msp430_registers {
 struct msp430_cmd {
 	ut8 type;
 	ut8	opcode;
-	st16	jmp_addr;
+	st16	jmp_offset;
 	ut16	call_addr;
 	ut8	jmp_cond;
 

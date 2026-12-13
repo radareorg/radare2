@@ -5,27 +5,14 @@
 #include <r_anal.h>
 #include <r_asm.h>
 
-static int can_replace(const char *str, int idx, int max_operands) {
-	if (str[idx] > '9' || str[idx] < '1') {
-		return false;
-	}
-	if (str[idx + 1] != '\x00' && str[idx + 1] <= '9' && str[idx + 1] >= '1') {
-		return false;
-	}
-	if ((int)((int)str[idx] - 0x30) > max_operands) {
-		return false;
-	}
-	return true;
-}
-
 static char *replace(int argc, const char *argv[]) {
 	int i, j;
-	struct {
+	static const struct {
 		const char *op;
 		const char *str;
 		int max_operands;
 	} ops[] = {
-		{ "sethi", "2 = 1 << 16", 2},
+		{ "sethi", "2 = 1 << 10", 2},
 		{ "mov", "2 = 1", 2},
 		{ "add", "3 = 1 + 2", 3},
 		{ "sub", "3 = 1 - 2", 3},
@@ -80,8 +67,10 @@ static char *replace(int argc, const char *argv[]) {
 			}
 			const char *str = ops[i].str;
 			for (j = 0; str[j]; j++) {
-				if (can_replace (str, j, ops[i].max_operands)) {
-					const char *w = argv[str[j] - '0'];
+				const int operand = str[j] - '0';
+				if (R_BETWEEN (1, operand, 9) && operand <= ops[i].max_operands
+						&& (!j || !isdigit ((ut8)str[j - 1])) && !isdigit ((ut8)str[j + 1])) {
+					const char *w = argv[operand];
 					if (w) {
 						r_strbuf_append (sb, w);
 					}

@@ -479,6 +479,7 @@ io_plugins += [
     's1c88',
     's390',
     'sh',
+    'sm5xx',
     'stm8',
     'sparc',
     'tms320',

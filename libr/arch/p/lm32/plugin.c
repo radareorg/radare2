@@ -415,7 +415,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	if (!buf || len < 4) {
 		return -1;
 	}
-	instr.value = buf[0] << 24 | buf[1] << 16 | buf[2] << 8 | buf[3];
+	instr.value = (ut32)buf[0] << 24 | buf[1] << 16 | buf[2] << 8 | buf[3];
 	instr.addr = op->addr;
 	if (!r_asm_lm32_decode (&instr)) {
 		return -1;

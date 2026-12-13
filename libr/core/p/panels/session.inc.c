@@ -748,53 +748,11 @@ exit:
 	r_cons_set_interactive (core->cons, o_interactive);
 }
 
-static void init_new_panels_root(RCore *core) {
-	RPanelsRoot *panels_root = core->panels_root;
-	RPanels *panels = r_panels_new (core);
-	if (!panels) {
-		return;
-	}
-	RPanels *prev = core->panels;
-	core->panels = panels;
-	panels_root->panels[panels_root->n_panels++] = panels;
-	if (!init_panels_menu (core)) {
-		panels_root->panels[--panels_root->n_panels] = NULL;
-		r_panels_free_partial (panels);
-		core->panels = prev;
-		return;
-	}
-	if (!r_panels_alloc (core, panels)) {
-		panels_root->panels[--panels_root->n_panels] = NULL;
-		r_panels_free_partial (panels);
-		core->panels = prev;
-		return;
-	}
-	init_all_dbs (core);
-	r_panels_set_mode (core, PANEL_MODE_DEFAULT);
-	create_default_panels (core);
-	r_panels_layout (core, panels);
-	core->panels = prev;
-}
-
-static bool panels_root(RCore *core, RPanelsRoot *panels_root) {
+static void panels_open(RCore *core) {
 	core->visual.fromVisual = core->vmode;
 	r_config_set_b (core->config, "scr.wheel", true);
-	if (!panels_root) {
-		panels_root = R_NEW0 (RPanelsRoot);
-		core->panels_root = panels_root;
-		panels_root->panels = calloc (sizeof (RPanels *), PANEL_NUM_LIMIT);
-		panels_root->n_panels = 0;
-		panels_root->cur_panels = 0;
-		panels_root->pdc_caches = sdb_new0 ();
-		panels_root->cur_pdc_cache = NULL;
-		r_panels_set_root_state (core, DEFAULT);
-		init_new_panels_root (core);
-	} else {
-		if (!panels_root->n_panels) {
-			panels_root->n_panels = 0;
-			panels_root->cur_panels = 0;
-			init_new_panels_root (core);
-		}
+	RPanelsRoot *panels_root = core->panels_root;
+	if (panels_root) {
 		const char *pdc_now = r_config_get (core->config, "cmd.pdc");
 		if (sdb_exists (panels_root->pdc_caches, pdc_now)) {
 			panels_root->cur_pdc_cache = sdb_ptr_get (panels_root->pdc_caches, pdc_now, 0);
@@ -803,13 +761,25 @@ static bool panels_root(RCore *core, RPanelsRoot *panels_root) {
 			sdb_ptr_set (panels_root->pdc_caches, strdup (pdc_now), sdb, 0);
 			panels_root->cur_pdc_cache = sdb;
 		}
+	} else {
+		panels_root = R_NEW0 (RPanelsRoot);
+		panels_root->panels = R_NEWS0 (RPanels *, PANEL_NUM_LIMIT);
+		panels_root->pdc_caches = sdb_new0 ();
+		if (!panels_root->panels || !panels_root->pdc_caches) {
+			panels_root_free (panels_root);
+			return;
+		}
+		core->panels_root = panels_root;
+	}
+	if (!panels_root->n_panels && !r_panels_handle_tab_new (core)) {
+		return;
 	}
 	RPanels *panels = panels_root->panels[panels_root->cur_panels];
 	const char *layout = r_config_get (core->config, "scr.layout");
 	if (!R_STR_ISEMPTY (layout)) {
 		RPanels *prev = core->panels;
 		core->panels = panels;
-		if (!r_core_panels_load (core, layout)) {
+		if (!panels_load (core, layout)) {
 			create_default_panels (core);
 			r_panels_layout (core, panels);
 		}
@@ -834,5 +804,4 @@ static bool panels_root(RCore *core, RPanelsRoot *panels_root) {
 	} else {
 		r_cons_enable_mouse (core->cons, false);
 	}
-	return true;
 }

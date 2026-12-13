@@ -165,3 +165,124 @@ a "sbiw y, 2" 2297
 a "sbiw z, 2" 3297
 ad "brcc 0x82" 00f6 0x100
 ad "brcs 0x82" 00f2 0x100
+
+!a "ldi r16, 256"
+!a "ldi r16, -129"
+!a "cpi r25, 256"
+!a "adiw r24, 64"
+!a "ldd r1, Y+64"
+!a "std Z+64, r1"
+!a "sbrc r1, 8"
+!a "bset 8"
+!a "des 16"
+!a "cbr r16, 256"
+!a "lds r16, 0x10000"
+!a "jmp 0x800000"
+!a "ldi r16, 0x100000001" 4
+!a "ldi r16, -1junk" 4
+!a "ldi r16, 0xffffffff" 4
+!a "ldi r16, -2147483648" 4
+!a "ldi r16, -4294967297" 4
+!a "ldi r16, 9223372036854775808" 4
+!a "ldi r16, -9223372036854775809" 4
+!a "ldi r16, -9223372036854775808" 4
+!a "ldi r16, 1junk" 4
+!a "ldi r16, nope" 4
+!a "ldi r16, 0x" 4
+!a "cbr r16, 0x100000001" 4
+!a "cbr r16, -129" 4
+!a "adiw r24, -1" 4
+!a "ldd r1, Y+-1" 4
+!a "lds r16, 0x100000040" 4
+!a "sts 0x100000040, r16" 4
+!a "lds r16, -1" 4
+!a "sts -1, r16" 4
+!a "sts 0x10000, r16" 4
+!a "jmp 0x100000000" 4
+!a "jmp -2" 4
+!a "in r1, 0x100000001" 4
+!a "in r1, -1" 4
+!a "in r1, 1junk" 4
+!a "out 64, r1" 4
+!a "sbi 32, 0" 4
+!a "rjmp -4098" 4
+!a "rjmp +4096" 4
+!a "rcall -4098" 4
+!a "rcall +4096" 4
+!a "brne -130" 4
+!a "brne +128" 4
+!a "brbc 0, -130" 4
+!a "brbs 0, +128" 4
+!a "rjmp -1" 4
+!a "rjmp +1" 4
+!a "rcall +3" 4
+!a "brne -1" 4
+!a "brbc 0, +1" 4
+!a "rjmp 3" 4
+!a "rcall 3" 4
+!a "brne 3" 4
+!a "jmp 3" 4
+!a "call 3" 4
+!a "call 0x800000" 4
+!a "rjmp 0x100000004" 4
+!a "brne -1junk" 4
+!a "mov r32, r1" 4
+!a "mov r1, r32" 4
+!a "clr r32" 4
+!a "ldi r32, 1" 4
+!a "ldi r15, 1" 4
+!a "mov r-1, r1" 4
+!a "mov r4294967296, r1" 4
+!a "mov r1junk, r1" 4
+!a "mov x1, r1" 4
+!a "fmul r24, r16" 4
+!a "fmul r16, r24" 4
+!a "mulsu r24, r16" 4
+!a "adiw bad, 1" 4
+!a "adiw r22, 1" 4
+!a "adiw r32, 1" 4
+!a "movw bad, r0" 4
+!a "lds r32, 0x40" 4
+!a "sts 0x40, r32" 4
+!a "ldi r16, 1 extra" 4
+!a "nop extra" 4
+!a "mov r1, r2, r3" 4
+!a "ldi r16, 00000000000000000000000000000001junk" 4
+!a "rjmp 0x4" 0x1004
+!a "rjmp 0x2006" 0x1004
+!a "rcall 0x4" 0x1004
+!a "rcall 0x2006" 0x1004
+!a "brne 0xf84" 0x1004
+!a "brne 0x1086" 0x1004
+!a "movw r3, r1"
+!a "movw foo, r2"
+!a "movw r30:r31, r0"
+!a "adiw r25, 1"
+!a "adiw foo, 1"
+!a "movw r0, r1"
+!a "movw r31, r0"
+!a "movw r1:r0, r4:r2"
+!a "movw r1:r0, r2:r1"
+!a "movw r32:r30, r0"
+!a "movw r1junk, r0"
+!a "movw r21474836480, r0"
+!a "movw r9223372036854775808, r0"
+!a "movw r1:r0:r2, r0"
+!a "movw r1:, r0"
+!a "movw :r0, r0"
+!a "movw xjunk, r0"
+!a "movw xh, r0"
+!a "movw xh:yl, r0"
+!a "movw xl:xh, r0"
+!a "adiw r23:r22, 1"
+!a "out 64, r1"
+!a "in r1, 64"
+!a "sbi 32, 1"
+!a "out 0x100000001, r1"
+!a "sbi 0x10000000c, 5"
+!a "out 18446744073709551616, r1"
+!a "out 1junk, r1"
+!a "out 0x, r1"
+!a "sbi spl, 1"
+!a "cbi sph, 1"
+!a "sbic sreg, 1"

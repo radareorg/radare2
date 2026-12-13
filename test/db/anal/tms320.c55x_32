@@ -35,7 +35,6 @@ call L16
 opcode: call 0xFFF0
 type: call
 jump: 0x00000ff3
-fail: 0x00001003
 b L7
 opcode: b 0x7F
 type: jmp
@@ -52,7 +51,6 @@ call P24
 opcode: call 0x123456
 type: call
 jump: 0x00123456
-fail: 0x00001004
 bcc l4
 opcode: bcc 0xF, ac0 == 0
 type: cjmp
@@ -92,5 +90,37 @@ type: ucall
 ret
 opcode: ret
 type: ret
+EOF
+RUN
+
+NAME=C55x BCC l4 reaches both paths through the split displacement
+FILE=hex://6080620248046a00100a4804
+ARGS=-a tms320 -e asm.cpu=c55x -m 0x1000
+CMDS=<<EOF
+af @ 0x1000
+afb @ 0x1000
+EOF
+EXPECT=<<EOF
+0x00001000 0x00001002 00:0000 2 j 0x0000100a f 0x00001002
+0x00001002 0x00001004 00:0000 2 j 0x00001006 f 0x00001004
+0x00001004 0x00001006 00:0000 2
+0x00001006 0x0000100a 00:0000 4 j 0x0000100a
+0x0000100a 0x0000100c 00:0000 2
+EOF
+RUN
+
+NAME=C55x short branch wraps its target at the end of program space
+FILE=hex://620048044804
+ARGS=-a tms320 -m 0xfffffc
+CMDS=<<EOF
+e asm.cpu=c55x
+om 3 0x0 2 4 r-x
+af @ 0xfffffc
+afb @ 0xfffffc
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000002 00:0000 2
+0x00fffffc 0x00fffffe 00:0000 2 j 0x00000000 f 0x00fffffe
+0x00fffffe 0x01000000 00:0000 2
 EOF
 RUN

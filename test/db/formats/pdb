@@ -31,6 +31,22 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=idpdj emits one result when both symbol servers fail
+FILE=malloc://512
+CMDS=<<EOF
+e pdb.server=https://first.invalid https://second.invalid
+idpdj
+EOF
+EXPECT=<<EOF
+{"download":false}
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Can't find debug filename
+ERROR: Can't find debug filename
+ERROR: Cannot download the pdb file
+EOF
+RUN
+
 NAME=idp 404
 FILE=malloc://512
 CMDS=<<EOF

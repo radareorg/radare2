@@ -99,18 +99,35 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		case XCORE_INS_ECALLF:
 		case XCORE_INS_ECALLT:
 			op->type = R_ANAL_OP_TYPE_CALL;
-			op->jump = INSOP(0).imm;
 			break;
-		/* ??? */
 		case XCORE_INS_BL:
-		case XCORE_INS_BLA:
+			op->type = R_ANAL_OP_TYPE_CALL;
+			if (insn->detail->xcore.op_count > 0 && INSOP(0).type == XCORE_OP_IMM) {
+				op->jump = (ut32)(addr + insn->size + 2 * (st64)INSOP(0).imm);
+			}
+			break;
+		case XCORE_INS_BLA: // call through a register
+			op->type = R_ANAL_OP_TYPE_RCALL;
+			break;
 		case XCORE_INS_BLAT:
+			op->type = R_ANAL_OP_TYPE_UCALL;
+			break;
 		case XCORE_INS_BT:
 		case XCORE_INS_BF:
+			op->type = R_ANAL_OP_TYPE_CJMP;
+			if (insn->detail->xcore.op_count > 1 && INSOP(1).type == XCORE_OP_IMM) {
+				op->jump = (ut32)(addr + insn->size + 2 * (st64)INSOP(1).imm);
+				op->fail = (ut32)(addr + insn->size);
+			}
+			break;
 		case XCORE_INS_BU:
+			op->type = R_ANAL_OP_TYPE_JMP;
+			if (insn->detail->xcore.op_count > 0 && INSOP(0).type == XCORE_OP_IMM) {
+				op->jump = (ut32)(addr + insn->size + 2 * (st64)INSOP(0).imm);
+			}
+			break;
 		case XCORE_INS_BRU:
-			op->type = R_ANAL_OP_TYPE_CALL;
-			op->jump = INSOP(0).imm;
+			op->type = R_ANAL_OP_TYPE_UJMP;
 			break;
 		case XCORE_INS_SUB:
 		case XCORE_INS_LSUB:

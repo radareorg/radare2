@@ -1,0 +1,157 @@
+NAME=cosmac rldi is four bytes
+FILE=hex://68c51234
+ARGS=-n -w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+aes
+ar r5
+ar r0
+EOF
+EXPECT=<<EOF
+0x00001234
+0x00000004
+EOF
+RUN
+
+NAME=cosmac dbnz falls through at zero
+FILE=hex://68250040
+ARGS=-n -w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+aer r5=1
+aes
+ar r5
+ar r0
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000004
+EOF
+RUN
+
+NAME=cosmac dbnz branches
+FILE=hex://68250040
+ARGS=-n -w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+aer r5=2
+aes
+ar r5
+ar r0
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000040
+EOF
+RUN
+
+NAME=cosmac rlxa rsxd rnx
+FILE=hex://686368a368b30000000000000000000000000000000000000000000000000000123400
+ARGS=-n -w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+aer x=2
+aer r2=0x20
+aes
+ar r3
+ar r2
+aer r2=0x22
+aes
+ar r2
+p8 2 @0x21
+aes
+ar r2
+ar r0
+EOF
+EXPECT=<<EOF
+0x00001234
+0x00000022
+0x00000020
+1234
+0x00001234
+0x00000006
+EOF
+RUN
+
+NAME=cosmac out advances R(X)
+FILE=hex://62000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+ARGS=-n -w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+aer x=4
+aer r4=0x30
+aes
+ar r4
+ar r0
+EOF
+EXPECT=<<EOF
+0x00000031
+0x00000001
+EOF
+RUN
+
+NAME=COSMAC standard call and return preserve the link and stack
+FILE=hex://68850008f83370c4f8ab68950000000000000000000000000000000000000000000000
+ARGS=-n -w -a cosmac -b 8
+CMDS=<<EOF
+af
+axq~CALL
+aei
+aer x=2
+aer r2=0x22
+aer r5=0xbeef
+aes
+ar r0
+ar r5
+ar r2
+p8 2 @0x21
+aes 2
+ar r0
+ar r5
+ar r2
+ar d
+aes
+ar d
+EOF
+EXPECT=<<EOF
+0x00000000 -> 0x00000008  CALL:--x
+0x00000008
+0x00000004
+0x00000020
+beef
+0x00000004
+0x0000beef
+0x00000022
+0x000000ab
+0x00000033
+EOF
+RUN
+
+NAME=COSMAC decimal save stacks T and D with carry
+FILE=hex://68760000000000000000000000000000000000000000000000000000000000000000000000
+ARGS=-n -w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aer x=0xb
+aer rb=0x24
+aer t=0x26
+aer d=0x83
+aer df=1
+aes
+ar rb
+ar d
+ar df
+p8 3 @0x21
+EOF
+EXPECT=<<EOF
+0x00000021
+0x000000c1
+0x00000001
+c18326
+EOF
+RUN

@@ -314,7 +314,7 @@ extract_21 (unsigned word)
   val |= GET_FIELD (word, 0, 4);
   val <<= 2;
   val |= GET_FIELD (word, 7, 8);
-  return sign_extend (val, 21) << 11;
+  return sign_extend (val, 21) * 2048;
 }
 
 /* Extract a 12 bit constant from branch instructions.  */
@@ -322,7 +322,7 @@ extract_21 (unsigned word)
 static int extract_12 (unsigned word) {
 	return sign_extend (GET_FIELD (word, 19, 28)
 			| GET_FIELD (word, 29, 29) << 10
-			| (word & 0x1) << 11, 12) << 2;
+			| (word & 0x1) << 11, 12) * 4;
 }
 
 /* Extract a 17 bit constant from branch instructions, returning the
@@ -332,7 +332,7 @@ static int extract_17 (unsigned word) {
 	return sign_extend (GET_FIELD (word, 19, 28)
 			| GET_FIELD (word, 29, 29) << 10
 			| GET_FIELD (word, 11, 15) << 11
-			| (word & 0x1) << 16, 17) << 2;
+			| (word & 0x1) << 16, 17) * 4;
 }
 
 static int extract_22 (unsigned word) {
@@ -340,7 +340,7 @@ static int extract_22 (unsigned word) {
 			| GET_FIELD (word, 29, 29) << 10
 			| GET_FIELD (word, 11, 15) << 11
 			| GET_FIELD (word, 6, 10) << 16
-			| (word & 0x1) << 21, 22) << 2;
+			| (word & 0x1) << 21, 22) * 4;
 }
 
 /* Print one instruction.  */

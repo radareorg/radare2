@@ -887,6 +887,10 @@ bool test_r_sub_str_lchr(void) {
 	const char* test = "raddddare2d";
 	const char* out = r_sub_str_lchr (test, 1, 8, 'd');
 	mu_assert_streq (out, "dare2d", "pointer to last d in range in radddddare2d");
+	mu_assert_null (r_sub_str_lchr (test, 0, 0, 'r'), "empty range at start");
+	mu_assert_null (r_sub_str_lchr (test, 3, 3, 'd'), "empty range within string");
+	mu_assert_null (r_sub_str_lchr (test, 3, 5, 'a'), "match before start excluded");
+	mu_assert_null (r_sub_str_lchr (test, 1, 2, 'd'), "match at end excluded");
 	mu_end;
 }
 
@@ -894,6 +898,9 @@ bool test_r_sub_str_rchr(void) {
 	const char* test = "raddddare2d";
 	const char* out = r_sub_str_rchr (test, 1, 8, 'd');
 	mu_assert_streq (out, "ddddare2d", "pointer to first d in range in radddddare2d");
+	mu_assert_null (r_sub_str_rchr (test, 0, 0, 'r'), "empty range at start");
+	mu_assert_null (r_sub_str_rchr (test, 3, 3, 'd'), "empty range within string");
+	mu_assert_null (r_sub_str_rchr (test, 1, 2, 'd'), "match at end excluded");
 	mu_end;
 }
 

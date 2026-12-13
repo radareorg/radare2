@@ -93,19 +93,6 @@ static void fs_zip_close(RFSFile *file) {
 	// fclose (file->ptr);
 }
 
-static void fs_zip_close_archive(zip_t *za, zip_source_t *zs) {
-	zip_close (za);
-#ifdef OTEZIP_H_
-	/* otezip's zip_open_from_source() copies the data and never takes
-	 * ownership of the source, so it must be freed by the caller. With
-	 * libzip the archive owns the source after a successful open and
-	 * zip_close() frees it, so freeing it here would be a double free */
-	zip_source_free (zs);
-#else
-	(void)zs;
-#endif
-}
-
 static RList *fs_zip_dir(RFSRoot *root, const char *path, R_UNUSED ut64 id, R_UNUSED int view) {
 	// zip_open_from_source spills the buffer into a temporary file
 	if (r_sandbox_enable (false)) {
@@ -200,7 +187,8 @@ static RList *fs_zip_dir(RFSRoot *root, const char *path, R_UNUSED ut64 id, R_UN
 		}
 	}
 	ht_pp_free (names);
-	fs_zip_close_archive (za, zs);
+	// the archive owns zs after a successful open
+	zip_close (za);
 	free (buf);
 	if (!hasdir || failed) {
 		r_list_free (list);

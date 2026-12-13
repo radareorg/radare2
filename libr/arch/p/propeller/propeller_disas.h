@@ -2,6 +2,15 @@
 #define PROPELLER_DISAS_H
 
 #define PROP_INSTR_MAXLEN	32
+#define PROP_INSN_SIZE		4
+#define PROP_COG_WORD_MASK	0x1ff
+
+enum propeller_modifiers {
+	PROP_IMMEDIATE = 1,
+	PROP_WRITE_RESULT = 2,
+	PROP_WRITE_CARRY = 4,
+	PROP_WRITE_ZERO = 8,
+};
 
 enum propeller_opcodes {
 	PROP_ABS		= 0x2A,
@@ -108,15 +117,16 @@ enum propeller_conditions {
 };
 
 struct propeller_cmd {
-	unsigned type;
 	ut16	src;
 	ut16	dst;
 	ut16	opcode;
-	ut8		immed;
-	char	prefix[16];
+	ut8		modifiers;
+	ut8		condition;
+	const char *prefix;
 	char	instr[PROP_INSTR_MAXLEN];
 	char	operands[PROP_INSTR_MAXLEN];
 };
 
-int propeller_decode_command (const ut8* instr, struct propeller_cmd *cmd);
+bool propeller_decode_command(const ut8 *instr, struct propeller_cmd *cmd);
+bool propeller_encode_command(char *text, ut8 *bytes);
 #endif /* PROPELLER_DISAS_H */

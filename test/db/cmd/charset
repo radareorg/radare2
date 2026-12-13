@@ -257,11 +257,22 @@ FILE=malloc://512
 CMDS=<<EOF
 e cfg.charset=katakana
 w radare
+b 4
 pr 9
 ?e
+b
+s 9
+pr -9
+?e
+s
+b
 EOF
 EXPECT=<<EOF
 ラダレ
+0x4
+ラダレ
+0x9
+0x4
 EOF
 RUN
 

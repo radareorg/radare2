@@ -389,7 +389,7 @@ static void r_panels_init_panel_param(RCore *core, RPanel *p, const char *title,
 	set_pcb (p);
 	if (R_STR_ISNOTEMPTY (m->cmd)) {
 		set_dcb (core, p);
-		r_panels_set_rcb (core->panels, p);
+		r_panels_set_rcb (p);
 		if (r_panels_check_panel_type (p, "px")) {
 			const ut64 stackbase = r_reg_getv (core->anal->reg, "SP");
 			m->baseAddr = stackbase;
@@ -576,7 +576,11 @@ static RConsCanvas *r_panels_create_new_canvas(RCore *core, int w, int h) {
 	return can;
 }
 
-static bool r_panels_init(RCore *core, RPanels *panels, int w, int h) {
+static RPanels *r_panels_new(RCore *core) {
+	RPanels *panels = R_NEW0 (RPanels);
+	int h, w;
+	r_panels_clamp_console_size (core, &w, &h);
+	core->visual.firstRun = true;
 	panels->columnWidth = (w > 0 && w < 140)? w / 3: 80;
 	if (r_config_get_b (core->config, "cfg.debug")) {
 		panels->layout = PANEL_LAYOUT_DEFAULT_DYNAMIC;
@@ -584,16 +588,8 @@ static bool r_panels_init(RCore *core, RPanels *panels, int w, int h) {
 	panels->can = r_panels_create_new_canvas (core, w, h);
 	panels->mht = ht_pp_new (NULL, (HtPPKvFreeFunc)r_panels_mht_free_kv, (HtPPCalcSizeV)strlen);
 	panels->fun = PANEL_FUN_NOFUN;
-	return true;
-}
-
-static RPanels *r_panels_new(RCore *core) {
-	RPanels *panels = R_NEW0 (RPanels);
-	int h, w;
-	r_panels_clamp_console_size (core, &w, &h);
-	core->visual.firstRun = true;
-	if (!r_panels_init (core, panels, w, h)) {
-		free (panels);
+	if (!panels->can || !panels->mht) {
+		r_panels_free_partial (panels);
 		return NULL;
 	}
 	return panels;

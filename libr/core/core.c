@@ -1823,6 +1823,8 @@ static void init_cmd_suggestions(RCore *core) {
 	sdb_set (core->sdb, "fallbackcmd.pd:g", "?e You need to install the plugin with r2pm -ci r2ghidra", 0);
 	sdb_set (core->sdb, "fallbackcmd.pdz", "?e You need to install the plugin with r2pm -ci r2retdec", 0);
 	sdb_set (core->sdb, "fallbackcmd.pdv", "?e You need to install the plugin with r2pm -ci east", 0);
+	sdb_set (core->sdb, "fallbackcmd.pdw", "?e You need to install the plugin with r2pm -ci r2zword", 0);
+	sdb_set (core->sdb, "fallbackcmd.pd:w", "?e You need to install the plugin with r2pm -ci r2zword", 0);
 
 	// Suggestions for common user-facing command names (redirect to actual commands)
 	sdb_set (core->sdb, "fallbackcmd.r2dec", "?e You are probably looking for the pdd command", 0);
@@ -2215,15 +2217,11 @@ R_API const char *r_core_anal_optype_colorfor(RCore *core, ut64 addr, ut8 ch, bo
 		return NULL;
 	}
 	if (!verbose) {
-		// check for flag colors
-		RFlagItem *fi = r_flag_get_at (core->flags, addr, true);
-		if (fi && fi->addr + fi->size >= addr) {
-			const char *ficolor = r_flag_item_set_color (core->flags, fi, NULL);
-			if (ficolor) {
-				free (const_color);
-				const_color = r_cons_pal_parse (core->cons, ficolor, NULL);
-				return const_color;
-			}
+		const char *ficolor = r_flag_color_at (core->flags, addr);
+		if (ficolor) {
+			free (const_color);
+			const_color = r_cons_pal_parse (core->cons, ficolor, NULL);
+			return const_color;
 		}
 		return NULL;
 	}
@@ -2987,6 +2985,9 @@ R_API void r_core_fini(RCore *c) {
 		c->cons->cb_sleep_end = NULL;
 	}
 	r_muta_free (c->muta);
+	if (c->magic) {
+		r_magic_free (c->magic);
+	}
 	r_th_lock_free (c->lock);
 	// update_sdb (c);
 	//  clear namespace references before freeing components that own the child sdbs
@@ -3008,9 +3009,6 @@ R_API void r_core_fini(RCore *c) {
 	r_core_autocomplete_free (c->autocomplete);
 	c->autocomplete = NULL;
 
-	r_panels_root_free (c->panels_root);
-	c->panels_root = NULL;
-	c->panels = NULL;
 	r_list_free (c->gadgets);
 	r_list_free (c->undos);
 	r_unref (c->num);

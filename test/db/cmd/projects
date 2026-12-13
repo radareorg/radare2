@@ -1021,3 +1021,30 @@ fs *
 fs symbols
 EOF
 RUN
+
+NAME=Sandboxed projects skip version control and keep the current binary
+FILE=malloc://0x200
+CMDS=<<EOF
+e prj.vc=true
+e prj.sandbox=true
+e scr.interactive=false
+e dir.projects=.tmp/prjsandbox
+f saved.flag=0x20
+P+ sbxprj
+ls -a .tmp/prjsandbox/sbxprj~.git
+f-saved.flag
+o--
+o malloc://0x80
+P sbxprj
+o~malloc
+fd 0x20
+e prj.sandbox=false
+P- sbxprj
+EOF
+EXPECT=<<EOF
+ 3 * rwx 0x00000080 malloc://0x80
+saved.flag
+EOF
+EXPECT_ERR=<<EOF
+EOF
+RUN

@@ -33,3 +33,10 @@ ad "ecall" 73000000
 ad "ret" 67800000
 ad "mv a0, a1" 13850500
 ad "li a0, -1" 1305f0ff
+
+!a "lui a0, 0x100000"
+!a "lui a0, -1"
+!a "auipc a0, 0x100000"
+!a "lui 40, 1"
+!a "addi a0, 40, 1"
+!a "sw 40, 0(a0)"

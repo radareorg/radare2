@@ -187,10 +187,9 @@ R_API bool r_core_file_reopen(RCore *core, const char *args, int perm, int loadb
 		} while (!r_debug_is_dead (core->dbg));
 		r_debug_detach (core->dbg, core->dbg->pid);
 		perm = R_PERM_RWX;
-	} else {
-		if (!perm) {
-			perm = R_PERM_R; // 4
-		}
+	} else if (!perm) {
+		// read-only, but sections keep the x bit the file was opened with
+		perm = R_PERM_R | (odesc->perm & R_PERM_X);
 	}
 	if (!ofilepath) {
 		R_LOG_ERROR ("Unknown file path");
@@ -236,6 +235,12 @@ R_API bool r_core_file_reopen(RCore *core, const char *args, int perm, int loadb
 			}
 		}
 		r_io_fd_close (core->io, odesc->fd);
+		// close the rest before rbin maps the new file: its zero-filled
+		// tails reuse null:// descs that closing them later would unmap
+		if (core->io->desc && core->io->desc->fd >= 0) {
+			r_core_cmd0 (core, "o-!");
+		}
+		r_core_file_close_all_but (core);
 		R_LOG_INFO ("File %s reopened in %s mode", path, (perm & R_PERM_W)? "read-write": "read-only");
 		if (loadbin && (loadbin == 2 || had_rbin_info)) {
 			ut64 baddr;
@@ -288,10 +293,6 @@ R_API bool r_core_file_reopen(RCore *core, const char *args, int perm, int loadb
 	}
 	// update anal io bind
 	r_io_bind (core->io, &(core->anal->iob));
-	if (core->io->desc && core->io->desc->fd >= 0) {
-		r_core_cmd0 (core, "o-!");
-	}
-	r_core_file_close_all_but (core);
 	// This is done to ensure that the file is correctly
 	// loaded into the view
 	free (obinfilepath);

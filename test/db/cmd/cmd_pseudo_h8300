@@ -67,7 +67,7 @@ pd 4
 EOF
 EXPECT=<<EOF
             0x00000000      a580           if (r5h == 0x80)
-        ,=< 0x00000002      4710           if (Z) goto .+16
+        ,=< 0x00000002      4710           if (Z) goto 0x14
         |   0x00000004      0e23           r3h += r2h + C
         |   0x00000006      1082           r2h <<= 1
 EOF
@@ -82,7 +82,7 @@ wx 47f0551055f05023
 pi 4
 EOF
 EXPECT=<<EOF
-if (Z) goto .-16
+if (Z) goto 0xfff2
 .+16 ()
 .-16 ()
 r3 = r2h * r3l
@@ -101,7 +101,7 @@ EOF
 EXPECT=<<EOF
             0x00000000      5920           goto R2
             0x00000002      5e001234       0x1234 ()
-        ,=< 0x00000006      4710           if (Z) goto .+16
+        ,=< 0x00000006      4710           if (Z) goto 0x18
         |   0x00000008      5510           .+16 ()
 EOF
 RUN

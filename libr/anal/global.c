@@ -32,7 +32,7 @@ R_API bool r_anal_global_add(RAnal *anal, ut64 addr, const char *type_name, cons
 	ut64 flag_addr = (flags->mask? addr & flags->mask: addr) + flags->base;
 	RFlagItem *global = r_anal_global_get (anal, flag_addr);
 	// A typed global can lose its space through fs-*.
-	RFlagItemMeta *meta = named && !named->space? r_flag_get_meta (flags, named->id): NULL;
+	const RFlagItemMeta *meta = named && !named->space? r_flag_get_meta (flags, named->id): NULL;
 	bool collision = (global && global != named)
 		|| (named && (named->addr != flag_addr
 			|| (named->space? strcmp (named->space->name, GLOBAL_FLAGSPACE): !(meta && meta->type))));
@@ -109,7 +109,7 @@ R_API const char *r_anal_global_get_type(RAnal *anal, ut64 addr) {
 	RFlagItem *fi = r_anal_global_get (anal, addr);
 	if (fi) {
 		RFlag *flags = anal->flb.f;
-		RFlagItemMeta *fim = r_flag_get_meta (flags, fi->id);
+		const RFlagItemMeta *fim = r_flag_get_meta (flags, fi->id);
 		if (fim) {
 			return fim->type;
 		}

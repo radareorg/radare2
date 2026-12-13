@@ -115,3 +115,30 @@ hello
 {"string":"hello","offset":0,"section":"unknown","length":5,"type":"wide"}
 EOF
 RUN
+
+NAME=psn and psnl respect positive and negative lengths
+FILE=malloc://16
+CMDS=<<EOF
+wx 414243440a454647
+b 8
+psnl
+psn 4
+psnl 4
+s 5
+psn -5
+psnl -5
+s
+s 0
+b 4
+psnl
+EOF
+EXPECT=<<EOF
+4
+ABCD
+0
+ABCD
+4
+0x5
+0
+EOF
+RUN

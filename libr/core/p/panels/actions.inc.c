@@ -79,15 +79,16 @@ static int show_all_decompiler_cb(void *user) {
 	if (!func) {
 		return 0;
 	}
-	RPanelsRoot *root = core->panels_root;
+	RPanels *panels = r_panels_handle_tab_new (core);
+	if (!panels) {
+		return 0;
+	}
 	const char *pdc_now = r_config_get (core->config, "cmd.pdc");
 	char *opts = r_core_cmd_str (core, "e cmd.pdc=?");
 	RList *optl = r_str_split_list (opts, "\n", 0);
 	RListIter *iter;
 	char *opt;
 	int i = 0;
-	r_panels_handle_tab_new (core);
-	RPanels *panels = r_panels_get_panels (root, root->n_panels - 1);
 	r_list_foreach (optl, iter, opt) {
 		if (R_STR_ISEMPTY (opt)) {
 			continue;
@@ -102,8 +103,7 @@ static int show_all_decompiler_cb(void *user) {
 	r_list_free (optl);
 	free (opts);
 	r_config_set (core->config, "cmd.pdc", pdc_now);
-	root->cur_panels = root->n_panels - 1;
-	r_panels_set_root_state (core, ROTATE);
+	r_panels_tab_switch_last (core);
 	return 0;
 }
 
@@ -228,7 +228,7 @@ static int load_layout_saved_cb(void *user) {
 	RPanelsMenuItem *parent = menu->history[menu->depth - 1];
 	RPanelsMenuItem *child = parent->sub[parent->selectedIndex];
 	r_panels_prepare_layout (core);
-	if (!r_core_panels_load (core, child->name)) {
+	if (!panels_load (core, child->name)) {
 		create_default_panels (core);
 		r_panels_layout (core, core->panels);
 		r_panels_set_mode (core, PANEL_MODE_DEFAULT);
@@ -275,7 +275,7 @@ static int project_close_cb(void *user) {
 static int save_layout_cb(void *user) {
 	RCore *core = (RCore *)user;
 	r_panels_close_menu (core);
-	r_core_panels_save (core, NULL);
+	panels_save (core, NULL);
 	r_panels_clear_panels_menu (core);
 	r_panels_get_cur_panel (core->panels)->view->refresh = true;
 	return 0;
@@ -858,6 +858,11 @@ static bool init_panels_menu(RCore *core) {
 	RPanelsMenuItem *root = R_NEW0 (RPanelsMenuItem);
 	panels->panels_menu = panels_menu;
 	panels_menu->root = root;
+	panels_menu->history = R_NEWS0 (RPanelsMenuItem *, 8);
+	panels_menu->refreshPanels = R_NEWS0 (RPanel *, 8);
+	if (!panels_menu->history || !panels_menu->refreshPanels) {
+		return false;
+	}
 
 	load_config_menu (core);
 
@@ -912,8 +917,6 @@ static bool init_panels_menu(RCore *core) {
 	init_menu_screen_settings_layout (core, "Edit.Settings.Screen");
 	r_panels_add_menu_items (core, "Edit.io.cache", iocache_items);
 
-	panels_menu->history = calloc (8, sizeof (RPanelsMenuItem *));
 	r_panels_clear_panels_menu (core);
-	panels_menu->refreshPanels = calloc (8, sizeof (RPanel *));
 	return true;
 }

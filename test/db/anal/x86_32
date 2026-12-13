@@ -4176,6 +4176,22 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=aaft keeps strict bounds from unsigned guards
+FILE=hex://5589e5837d0801720d837d08037307b8010000005dc3837d0801720d837d08057307b8020000005dc331c05dc3
+ARGS=-n -a x86 -b 32
+CMDS=<<EOF
+e asm.bytes=false
+e asm.var.summary=0
+e types.constraint=true
+af
+aaft
+pd 1~ebp+0x8
+EOF
+EXPECT=<<EOF
+|           ; arg uint32_t arg_8h  { >= 0x1 && < 0x3 || >= 0x1 && < 0x5 } @ ebp+0x8
+EOF
+RUN
+
 NAME=x86 call to get-pc thunk variants
 FILE=malloc://64
 ARGS=-a x86 -b 32

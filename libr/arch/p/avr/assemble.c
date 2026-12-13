@@ -36,7 +36,6 @@ static bool getnum(const char *s, st64 *value) {
 	return true;
 }
 
-// radare tolower instruction in rasm, so we use 'x' instead of 'X' etc.
 specialregs RegsTable[REGS_TABLE] = {
 	{ "-x", OPERAND_MX}, { "x", OPERAND_X}, { "x+", OPERAND_XP},
 	{ "-y", OPERAND_MY}, { "y", OPERAND_Y}, { "y+", OPERAND_YP},
@@ -74,29 +73,29 @@ static bool operand_fits(st64 value, int type, ut16 mask) {
 
 int avr_encode(RArchSession *as, ut64 pc, const char *str, ut8 *outbuf) {
 	AvrToken tok = {0};
-	char *token;
-	char *save_ptr = NULL;
 	ut32 coded = 0;
 	int len  = 0;
 	st64 op1 = 0, op2 = 0;
 	unsigned int tokens_cnt = 0;
 	int instr_idx = -1;
 
-	// simple tokenizer -- creates an array of maximum three tokens
-	// the delimiters are ' ' and ','
-	token = r_str_tok_r ((char *)str, TOKEN_DELIM, &save_ptr);
-	while (token && tokens_cnt < 3) {
-		if (strlen (token) >= MAX_TOKEN_SIZE) {
+	const char *token = str + strspn (str, TOKEN_DELIM);
+	while (*token) {
+		const size_t length = strcspn (token, TOKEN_DELIM);
+		if (tokens_cnt == R_ARRAY_SIZE (tok.ens) || length >= MAX_TOKEN_SIZE) {
 			return 0;
 		}
-		strcpy (tok.ens[tokens_cnt], token);
-		token = r_str_tok_r (NULL, TOKEN_DELIM, &save_ptr);
-		tokens_cnt += 1;
+		char *word = tok.ens[tokens_cnt];
+		memcpy (word, token, length);
+		const char *name = *word == '-'? word + 1: word;
+		if (!tokens_cnt || isalpha ((ut8)*name)) {
+			r_str_case (word, false);
+		}
+		tokens_cnt++;
+		token += length;
+		token += strspn (token, TOKEN_DELIM);
 	}
 
-	if (token) {
-		return 0;
-	}
 	if (tokens_cnt > 0) {
 		// find nearest instruction that looks like supplied
 		instr_idx = search_instruction (as, &tok, tokens_cnt - 1);
@@ -386,8 +385,6 @@ int parse_specialreg(const char *reg) {
 				break;
 			}
 		}
-		/* radare tolower instruction in rasm, so we use 'y' instead of 'Y'
-		and so on for other registers */
 		if (found == -1 && reg[1] == '+') {
 			if (reg[0] == 'y' && len > 2) {
 				found = OPERAND_YPQ;

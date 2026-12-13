@@ -108,3 +108,33 @@ EXPECT=<<EOF
 arg int32_t arg_8h @ ebp+0x8
 EOF
 RUN
+
+NAME=afvr deletion clears exact annotations even without recorded accesses
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+af+ 0 fcn.first
+afb+ 0 0 8
+afvr rax lost int
+Ct=lost @ 1
+Ct=lost2 @ 2
+Ct=int lost @ 3
+Ct=lost @ 0x20
+CS notes
+Ct=keep this @ 1
+afvr-lost
+Ct. @ 1
+CS *
+Ct~0x00000001~?
+Ct. @ 2
+Ct. @ 3
+Ct. @ 0x20
+EOF
+EXPECT=<<EOF
+keep this
+1
+lost2
+int lost
+lost
+EOF
+RUN

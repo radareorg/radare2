@@ -1,4 +1,4 @@
-/* radare2 - LGPL - Copyright 2014-2024 - pancake */
+/* radare2 - LGPL - Copyright 2014-2026 - pancake, hakarrr */
 
 #include <r_anal.h>
 #include <r_lib.h>
@@ -296,39 +296,25 @@ performed in big-endian byte order.
 		case SPARC_INS_BRNZ:
 		case SPARC_INS_BRZ:
 #endif
-		case SPARC_INS_FB:
-			switch (INSOP(0).type) {
-			case SPARC_OP_REG:
-				op->type = R_ANAL_OP_TYPE_CJMP;
-				op->delay = 1;
-				if (INSCC != SPARC_CC_ICC_N) { // never
-					op->jump = INSOP (1).imm;
-				}
-				if (INSCC == SPARC_CC_ICC_A) { // always
-					op->type = R_ANAL_OP_TYPE_JMP;
-					op->delay = (insn->detail->sparc.hint & SPARC_HINT_A)? 0: 1;
-				} else {
-					op->fail = addr + 8;
-				}
-				break;
-			case SPARC_OP_IMM:
-				op->type = R_ANAL_OP_TYPE_CJMP;
-				op->delay = 1;
-				op->jump = INSOP (0).imm;
-				// this never thing is incorrectly handled in capstone < v5.0.2
-				// if (INSCC != SPARC_CC_ICC_N) { /* never */ }
-				if (INSCC == SPARC_CC_ICC_A) { // always
-					op->type = R_ANAL_OP_TYPE_JMP;
-					op->delay = (insn->detail->sparc.hint & SPARC_HINT_A)? 0: 1;
-				} else {
-					op->fail = addr + 8;
-				}
-				break;
-			default:
-				// MEM?
+		case SPARC_INS_FB: {
+			const cs_sparc *sparc = &insn->detail->sparc;
+			const int target = INSOP (0).type == SPARC_OP_REG? 1: 0;
+			if (target >= sparc->op_count || INSOP (target).type != SPARC_OP_IMM) {
 				break;
 			}
+			// Capstone 5 leaves the condition unset for the hintless "ba" alias.
+			const bool always = INSCC == SPARC_CC_ICC_A || INSCC == SPARC_CC_FCC_A
+				|| (!INSCC && !strcmp (insn->mnemonic, "ba"));
+			if (!target || INSCC != SPARC_CC_ICC_N) {
+				op->jump = INSOP (target).imm;
+			}
+			op->type = always? R_ANAL_OP_TYPE_JMP: R_ANAL_OP_TYPE_CJMP;
+			op->delay = always && (sparc->hint & SPARC_HINT_A)? 0: 1;
+			if (!always) {
+				op->fail = addr + 8;
+			}
 			break;
+		}
 		case SPARC_INS_FHSUBD:
 		case SPARC_INS_FHSUBS:
 		case SPARC_INS_FPSUB16:

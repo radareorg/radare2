@@ -27,33 +27,17 @@ static void r_panels_handle_tab_name(RCore *core) {
 	core->panels->name = r_panels_show_status_input (core, "tab name: ");
 }
 
-static void r_panels_handle_tab_new(RCore *core) {
-	if (core->panels_root->n_panels >= PANEL_NUM_LIMIT) {
-		return;
-	}
-	init_new_panels_root (core);
-}
-
 static void r_panels_handle_tab_key(RCore *core, bool shift) {
 	r_panels_set_cursor (core, false);
 	RPanels *panels = core->panels;
 	RPanel *cur = r_panels_get_cur_panel (panels);
 	r_cons_switchbuf (core->cons, false);
 	cur->view->refresh = true;
-	if (!shift) {
-		if (panels->mode == PANEL_MODE_MENU) {
-			r_panels_set_curnode (core, 0);
-			r_panels_set_mode (core, PANEL_MODE_DEFAULT);
-		} else {
-			r_panels_set_curnode (core, ++panels->curnode);
-		}
+	if (panels->mode == PANEL_MODE_MENU) {
+		r_panels_set_curnode (core, shift? panels->n_panels - 1: 0);
+		r_panels_set_mode (core, PANEL_MODE_DEFAULT);
 	} else {
-		if (panels->mode == PANEL_MODE_MENU) {
-			r_panels_set_curnode (core, panels->n_panels - 1);
-			r_panels_set_mode (core, PANEL_MODE_DEFAULT);
-		} else {
-			r_panels_set_curnode (core, --panels->curnode);
-		}
+		r_panels_set_curnode (core, panels->curnode + (shift? -1: 1));
 	}
 	cur = r_panels_get_cur_panel (panels);
 	cur->view->refresh = true;
@@ -139,8 +123,23 @@ static RPanels *r_panels_tab_append(RCore *core) {
 		core->panels = prev;
 		return NULL;
 	}
+	n_modal_entries = R_ARRAY_SIZE (modal_entries_db);
+	int i;
+	for (i = 0; i < n_modal_entries; i++) {
+		modal_entries[i] = &modal_entries_db[i];
+	}
 	r_panels_set_mode (core, PANEL_MODE_DEFAULT);
-	init_all_dbs (core);
+	return panels;
+}
+
+static RPanels *r_panels_handle_tab_new(RCore *core) {
+	RPanels *prev = core->panels;
+	RPanels *panels = r_panels_tab_append (core);
+	if (panels) {
+		create_default_panels (core);
+		r_panels_layout (core, panels);
+		core->panels = prev;
+	}
 	return panels;
 }
 
@@ -181,7 +180,6 @@ static void r_panels_clone_tab(RCore *core) {
 		RPanel *dst = r_panels_get_panel (clone, i);
 		r_panels_init_panel_param (core, dst, src->model->title, src->model->cmd);
 		dst->view->pos = src->view->pos;
-		dst->model->addr = src->model->addr;
 		r_panels_copy_panel_state (core, dst, src);
 	}
 	clone->curnode = panels->curnode;
@@ -192,9 +190,7 @@ static void r_panels_clone_tab(RCore *core) {
 static int tab_new_cb(void *user) {
 	RCore *core = (RCore *)user;
 	r_panels_close_menu (core);
-	const int n_tabs = core->panels_root->n_panels;
-	r_panels_handle_tab_new (core);
-	if (core->panels_root->n_panels > n_tabs) {
+	if (r_panels_handle_tab_new (core)) {
 		r_panels_tab_switch_last (core);
 	}
 	return 0;
@@ -235,9 +231,8 @@ static int tab_next_cb(void *user) {
 // entries are named "<n> <tab name>", n being the key that selects the tab
 static int tab_goto_cb(void *user) {
 	RCore *core = (RCore *)user;
-	RPanelsMenu *menu = core->panels->panels_menu;
-	RPanelsMenuItem *parent = menu->history[menu->depth - 1];
-	const int n = atoi (parent->sub[parent->selectedIndex]->name);
+	RPanelsMenuItem *item = r_panels_get_selected_menu_item (core->panels);
+	const int n = atoi (item->name);
 	r_panels_close_menu (core);
 	r_panels_handle_tab_nth (core, '0' + n);
 	return 0;
@@ -250,35 +245,28 @@ static int tab_prev_cb(void *user) {
 	return 0;
 }
 
-static void r_panels_tab_menu_add(RPanelsMenuItem *menu, const char *name, const char *desc, RPanelsMenuCallback cb) {
-	RPanelsMenuItem *item = r_panels_menu_item_new (name, desc, NULL, cb);
-	if (!r_panels_menu_item_append (menu, item)) {
-		r_panels_free_menu_item (item);
-	}
-}
-
 static void r_panels_open_tab_menu(RCore *core) {
 	RPanelsRoot *root = core->panels_root;
 	RConsCanvas *can = core->panels->can;
 	RPanelsMenuItem *menu = r_panels_menu_item_new ("Tab", NULL, NULL, NULL);
 	const bool many = root->n_panels > 1;
 	if (root->n_panels < PANEL_NUM_LIMIT) {
-		r_panels_tab_menu_add (menu, "New Tab", "Open a new tab with the default layout", tab_new_cb);
-		r_panels_tab_menu_add (menu, "Clone", "Open a new tab with a copy of this one", tab_clone_cb);
+		r_panels_menu_item_add (menu, "New Tab", "Open a new tab with the default layout", NULL, tab_new_cb);
+		r_panels_menu_item_add (menu, "Clone", "Open a new tab with a copy of this one", NULL, tab_clone_cb);
 	}
-	r_panels_tab_menu_add (menu, "Rename", "Change the name of this tab", tab_rename_cb);
+	r_panels_menu_item_add (menu, "Rename", "Change the name of this tab", NULL, tab_rename_cb);
 	if (many) {
-		r_panels_tab_menu_add (menu, "Close", "Close this tab", tab_close_cb);
-		r_panels_tab_menu_add (menu, "--", NULL, NULL);
-		r_panels_tab_menu_add (menu, "Next", "Switch to the next tab", tab_next_cb);
-		r_panels_tab_menu_add (menu, "Prev", "Switch to the previous tab", tab_prev_cb);
-		r_panels_tab_menu_add (menu, "--", NULL, NULL);
+		r_panels_menu_item_add (menu, "Close", "Close this tab", NULL, tab_close_cb);
+		r_panels_menu_item_add (menu, "--", NULL, NULL, NULL);
+		r_panels_menu_item_add (menu, "Next", "Switch to the next tab", NULL, tab_next_cb);
+		r_panels_menu_item_add (menu, "Prev", "Switch to the previous tab", NULL, tab_prev_cb);
+		r_panels_menu_item_add (menu, "--", NULL, NULL, NULL);
 		int i;
 		for (i = 0; i < root->n_panels && i < 9; i++) {
 			char number[16];
 			const char *tab_name = r_panels_navbar_tab_name (root, i, number, sizeof (number));
 			char *name = r_str_newf ("%d %s%s", i + 1, tab_name, i == root->cur_panels? " *": "");
-			r_panels_tab_menu_add (menu, name, "Switch to this tab", tab_goto_cb);
+			r_panels_menu_item_add (menu, name, "Switch to this tab", NULL, tab_goto_cb);
 			free (name);
 		}
 	}

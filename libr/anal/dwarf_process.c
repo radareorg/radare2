@@ -105,7 +105,7 @@ static void variable_free(Variable *var) {
 
 /**
  * @brief Pasted from r_strbuf_*
- *        Prepends string before a last occurence of character c
+ *        Prepends string before a last occurrence of character c
  * 	      Used to replicate proper C declaration for function pointers
  * @param sb
  * @param s
@@ -139,7 +139,7 @@ static bool strbuf_rev_prepend_char(RStrBuf *sb, const char *s, int c) {
 }
 /**
  * @brief Pasted from r_strbuf_*
- * 	      Appends string after a first occurence of character c
+ * 	      Appends string after a first occurrence of character c
  * 	      Used to replicate proper C declaration for function pointers
  * @param sb
  * @param s
@@ -667,6 +667,13 @@ static RAnalEnumCase *parse_enumerator(Context *ctx, ut64 idx, RAnalEnumCase *re
 			break;
 		case DW_AT_const_value:
 			// ?? can be block, sdata, data, string w/e
+			if (value->attr_form == DW_FORM_data16) {
+				// 16 bytes in the target byte order, the low half is what an int can hold
+				const bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (ctx->anal->config);
+				val = (value->block.length == 16 && value->block.data)
+					? r_read_ble64 (value->block.data + (be? 8: 0), be): 0;
+				break;
+			}
 			val = value->uconstant; // TODO solve the encoding, I don't know in which union member is it store
 			break;
 		default:

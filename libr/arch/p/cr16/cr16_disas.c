@@ -3,8 +3,6 @@
 #include <r_util.h>
 #include "cr16_disas.h"
 
-#define GET_BIT(x, n) 	((((x)) >> ((n))) & 1)
-
 static const char *cr16_regs_names[] = {
 	[CR16_R0]	= "r0",
 	[CR16_R1]	= "r1",
@@ -651,10 +649,6 @@ static int cr16_decode_r_r(const ut8 *instr, struct cr16_cmd *cmd, int len) {
 	return ret;
 }
 
-static inline ut8 cr16_get_cond(const ut16 c) {
-	return ((c >> 5) & 0xF);
-}
-
 static int cr16_decode_push_pop(const ut8 *instr, struct cr16_cmd *cmd, int len) {
 	int ret = 2;
 	ut16 c;
@@ -671,13 +665,16 @@ static int cr16_decode_push_pop(const ut8 *instr, struct cr16_cmd *cmd, int len)
 	switch (c >> 7) {
 	case CR16_PUSH:
 		snprintf(cmd->instr, CR16_INSTR_MAXLEN - 1, "push");
+		cmd->type = CR16_TYPE_PUSH;
 		break;
 	case CR16_POP:
 		snprintf(cmd->instr, CR16_INSTR_MAXLEN - 1, "pop");
+		cmd->type = CR16_TYPE_POP;
 		break;
 	case CR16_POPRET_1:
 	case CR16_POPRET_2:
 		snprintf(cmd->instr, CR16_INSTR_MAXLEN - 1, "popret");
+		cmd->type = CR16_TYPE_RET;
 		break;
 	}
 
@@ -689,176 +686,94 @@ static int cr16_decode_push_pop(const ut8 *instr, struct cr16_cmd *cmd, int len)
 }
 
 static int cr16_decode_jmp(const ut8 *instr, struct cr16_cmd *cmd, int len) {
-	ut16 c;
-	int ret = 2;
-
 	if (len < 2) {
 		return -1;
 	}
-	c = r_read_le16 (instr);
-
-	switch (c >> 9) {
-	case CR16_JUMP:
-		if (((c >> 5) & 0xf) == 0xE) {
-			snprintf(cmd->instr, CR16_INSTR_MAXLEN - 1, "jump");
+	const ut16 opcode = r_read_le16 (instr);
+	const ut8 target = cr16_get_srcreg (opcode);
+	const ut8 dst = cr16_get_dstreg (opcode);
+	const bool pair = (opcode >> 9) == CR16_JUMP_PAIR;
+	const bool low_bit = opcode & 1;
+	const bool link = pair? !low_bit: (opcode >> 9) == CR16_JAL;
+	if (pair? (target > CR16_R13 || (link && dst > CR16_R13)): !low_bit) {
+		return -1;
+	}
+	if (link) {
+		r_str_cpy (cmd->instr, "jal");
+		cmd->type = CR16_TYPE_JAL;
+		if (pair) {
+			snprintf (cmd->operands, sizeof (cmd->operands), "(%s, %s), (%s, %s)",
+				cr16_regs_names[dst + 1], cr16_regs_names[dst],
+				cr16_regs_names[target + 1], cr16_regs_names[target]);
 		} else {
-			const char *cond = cr16_cond_name (cr16_get_dstreg (c));
-			if (!cond) {
-				return -1;
-			}
-			snprintf (cmd->instr, CR16_INSTR_MAXLEN - 1, "j%s", cond);
+			cr16_print_reg_reg (cmd, dst, target);
 		}
-		snprintf(cmd->operands, CR16_INSTR_MAXLEN - 1, "%s",
-			cr16_regs_names[cr16_get_srcreg(c)]);
-		break;
-	case CR16_JAL:
-		if (!(c & 1)) {
-			ret = -1;
-			break;
-		}
-		snprintf(cmd->instr, CR16_INSTR_MAXLEN - 1, "jal");
-		cr16_print_reg_reg(cmd, cr16_get_dstreg(c), cr16_get_srcreg(c));
-		cmd->type = CR16_TYPE_JUMP_UNK;
-		break;
-	case 0x0B:
-		if (!(c & 1)) {
-			strncpy(cmd->instr, "jal", CR16_INSTR_MAXLEN - 1);
-			snprintf(cmd->operands, CR16_INSTR_MAXLEN - 1, "(%s, %s), (%s, %s)",
-					cr16_regs_names[cr16_get_dstreg(c) + 1],
-					cr16_regs_names[cr16_get_dstreg(c)],
-					cr16_regs_names[cr16_get_srcreg(c) + 1],
-					cr16_regs_names[cr16_get_srcreg(c)]);
-		} else if (cr16_get_dstreg(c) != 0xE) {
-			const char *cond = cr16_cond_name (cr16_get_dstreg (c));
-			if (!cond) {
-				return -1;
-			}
-			snprintf (cmd->instr, CR16_INSTR_MAXLEN - 1, "j%s", cond);
-			snprintf(cmd->operands, CR16_INSTR_MAXLEN - 1, "(%s, %s)",
-					cr16_regs_names[cr16_get_srcreg(c) + 1],
-					cr16_regs_names[cr16_get_srcreg(c)]);
-		} else {
-			strncpy(cmd->instr, "jump", CR16_INSTR_MAXLEN - 1);
-			snprintf(cmd->operands, CR16_INSTR_MAXLEN - 1, "(%s, %s)",
-					cr16_regs_names[cr16_get_srcreg(c) + 1],
-					cr16_regs_names[cr16_get_srcreg(c)]);
-		}
-		break;
-	default:
-		return -1;
+		return 2;
 	}
-
-	cmd->type = CR16_TYPE_JUMP_UNK;
-	return ret;
-}
-
-static int cr16_decode_bcond_br(const ut8 *instr, struct cr16_cmd *cmd, int len) {
-	int ret = 2;
-
-	ut16 c, disp;
-	ut32 disp32;
-
-	if (len < 2) {
-		return -1;
-	}
-	c = r_read_le16 (instr);
-
-	if (c & 0x1) {
-		return -1;
-	}
-
-	if (!(c >> 14) && cr16_get_opcode_low (c) != 0xA) {
-		return -1;
-	}
-
-	if (((c >> 5) & 0xF) == 0xE) {
-		snprintf(cmd->instr, CR16_INSTR_MAXLEN - 1, "br");
-		if (((c >> 1) & 0x7) == 0x7) {
-			if (len < 4) {
-				return -1;
-			}
-			disp = r_read_at_le16 (instr, 2);
-
-			disp32 = disp | (((c >> 4) & 0x1) << 16);
-			ret = 4;
-			snprintf(cmd->operands, CR16_INSTR_MAXLEN - 1,
-					"0x%08x", disp32);
-
-			if (disp32 & 0x10000) {
-				disp32 |= 0xFFFE0000;
-				cmd->reladdr = (st32)disp32;
-			} else {
-				cmd->reladdr = disp32;
-			}
-		} else {
-			if (cr16_get_opcode_i(c)) {
-				ret = 4;
-				if (len < 4) {
-					return -1;
-				}
-				disp = r_read_at_le16 (instr, 2);
-				disp32 = disp | (((c >> 1) & 0x7) << 17) | (((c >> 4) & 1) << 16);
-				if (disp32 & 0x80000) {
-					disp32 |= 0xFFF00000;
-					cmd->reladdr = (st32)disp32;
-				} else {
-					cmd->reladdr = disp32;
-				}
-				snprintf (cmd->operands, sizeof (cmd->operands) - 1, "0x%08x", disp32);
-			} else {
-				disp = (c & 0x1F) | ((c >> 4) & 0x1E0);
-
-				if (disp & 0x0100) {
-					disp |= 0xFE00;
-					cmd->reladdr = (st16)disp;
-				} else {
-					cmd->reladdr = disp;
-				}
-				snprintf (cmd->operands, sizeof (cmd->operands) - 1, "0x%04x", disp);
-			}
-		}
-		cmd->type = CR16_TYPE_JUMP;
+	if (dst == CR16_COND_UC) {
+		r_str_cpy (cmd->instr, "jump");
+		cmd->type = CR16_TYPE_BR;
 	} else {
-		const char *cond = cr16_cond_name (cr16_get_cond (c));
+		const char *cond = cr16_cond_name (dst);
 		if (!cond) {
 			return -1;
 		}
-		snprintf (cmd->instr, CR16_INSTR_MAXLEN - 1, "b%s", cond);
-		if (c & 0x1) {
-			return -1;
-		}
+		snprintf (cmd->instr, sizeof (cmd->instr), "j%s", cond);
+		cmd->type = CR16_TYPE_JCOND;
+	}
+	if (pair) {
+		snprintf (cmd->operands, sizeof (cmd->operands), "(%s, %s)",
+			cr16_regs_names[target + 1], cr16_regs_names[target]);
+	} else {
+		r_str_cpy (cmd->operands, cr16_regs_names[target]);
+	}
+	return 2;
+}
 
-		if ((c >> 8) == CR16_BCOND_2) {
-			if (len < 4) {
-				return -1;
-			}
-			disp = r_read_at_le16 (instr, 2);
-			disp32 = disp | (GET_BIT(c, 4) << 16);
-			if (disp32 & 0x80000) {
-				disp32 |= 0xFFF00000;
-				cmd->reladdr = (st32)disp32;
-			} else {
-				cmd->reladdr = disp32;
-			}
-			ret = 4;
-		} else {
-			disp = (c & 0x1F) | ((c >> 4) & 0x1E0);
+static inline st32 cr16_sign_extend(ut32 disp, ut32 sign) {
+	return (st32)(disp ^ sign) - (st32)sign;
+}
 
-			if (disp & 0x0100) {
-				disp |= 0xFE00;
-				cmd->reladdr = (st16)disp;
-			} else {
-				cmd->reladdr = disp;
-			}
+static inline st32 cr16_long_displacement(ut16 opcode, ut16 disp) {
+	// The large format stores d20 in place of the implied zero d0.
+	const ut32 high = ((opcode & 0x10) << 12) | ((opcode & 0xe) << 16);
+	return cr16_sign_extend (high | (disp & 0xfffe) | ((disp & 1) << 20), 0x100000);
+}
 
-			disp32 = disp;
-		}
-
-		cmd->type = CR16_TYPE_BCOND;
-		snprintf(cmd->operands, CR16_INSTR_MAXLEN - 1, "0x%04x", disp32);
+static int cr16_decode_bcond_br(const ut8 *instr, struct cr16_cmd *cmd, int len) {
+	if (len < 2) {
+		return -1;
+	}
+	const ut16 opcode = r_read_le16 (instr);
+	const ut8 cc = cr16_get_dstreg (opcode);
+	const bool unconditional = cc == CR16_COND_UC;
+	const char *cond = cr16_cond_name (cc);
+	if ((opcode & 1) || !cond) {
+		return -1;
+	}
+	const bool small_disp = (opcode >> 9) == CR16_BCOND_2 && (opcode & 0xe) == 0xe;
+	const bool large = (opcode >> 9) == CR16_JAL;
+	const bool extended = small_disp || large;
+	if (extended? len < 4: (opcode >> 13) != 2) {
+		return -1;
 	}
 
-	return ret;
+	ut32 display;
+	if (small_disp) {
+		display = r_read_at_le16 (instr, 2) | ((opcode & 0x10) << 12);
+		cmd->reladdr = cr16_sign_extend (display, 0x10000);
+	} else if (large) {
+		cmd->reladdr = cr16_long_displacement (opcode, r_read_at_le16 (instr, 2));
+		display = (ut32)cmd->reladdr;
+	} else {
+		cmd->reladdr = cr16_sign_extend ((opcode & 0x1e) | ((opcode >> 4) & 0x1e0), 0x100);
+		display = (ut16)cmd->reladdr;
+	}
+	cmd->type = unconditional? CR16_TYPE_JUMP: CR16_TYPE_BCOND;
+	cmd->addr_mask = small_disp? CR16_SMALL_PC_MASK: CR16_LARGE_PC_MASK;
+	snprintf (cmd->instr, sizeof (cmd->instr), "b%s", unconditional? "r": cond);
+	snprintf (cmd->operands, sizeof (cmd->operands), "0x%0*x", large || (small_disp && unconditional)? 8: 4, display);
+	return extended? 4: 2;
 }
 
 static int cr16_decode_bcond01i(const ut8 *instr, struct cr16_cmd *cmd, int len) {
@@ -902,6 +817,8 @@ static int cr16_decode_bcond01i(const ut8 *instr, struct cr16_cmd *cmd, int len)
 			(c >> 1) & 0xF);
 
 	cmd->type = CR16_TYPE_BCOND;
+	cmd->reladdr = c & 0x1e;
+	cmd->addr_mask = CR16_LARGE_PC_MASK;
 
 	return ret;
 }
@@ -919,7 +836,7 @@ static int cr16_decode_misc(const ut8 *instr, struct cr16_cmd *cmd, int len) {
 	switch (c) {
 	case CR16_RETX:
 		strncpy(cmd->instr, "retx", CR16_INSTR_MAXLEN - 1);
-		cmd->type = CR16_TYPE_RETX;
+		cmd->type = CR16_TYPE_RET;
 		break;
 	case CR16_DI:
 		strncpy(cmd->instr, "di", CR16_INSTR_MAXLEN - 1);
@@ -958,34 +875,40 @@ static int cr16_decode_misc(const ut8 *instr, struct cr16_cmd *cmd, int len) {
 }
 
 static int cr16_decode_bal(const ut8 *instr, struct cr16_cmd *cmd, int len) {
-	int ret = 4;
-	ut16 c, disp16;
-	ut32 disp32;
-
 	if (len < 4) {
 		return -1;
 	}
-	c = r_read_le16 (instr);
-	disp16 = r_read_at_le16 (instr, 2);
+	const ut16 opcode = r_read_le16 (instr);
+	const ut8 link = cr16_get_dstreg (opcode);
+	const ut16 disp = r_read_at_le16 (instr, 2);
 
-	snprintf(cmd->instr, CR16_INSTR_MAXLEN - 1, "bal");
-
-	switch (c >> 9) {
-	case CR16_BAL:
-		snprintf(cmd->operands, CR16_INSTR_MAXLEN - 1, "%s, 0x%x",
-			cr16_regs_names[cr16_get_dstreg(c)], disp16);
+	switch (opcode >> 9) {
+	case CR16_BAL: {
+		if ((opcode & 0xf) != 0xe) {
+			return -1;
+		}
+		const ut32 displacement = disp | ((opcode & 0x10) << 12);
+		cmd->reladdr = cr16_sign_extend (displacement, 0x10000);
+		cmd->addr_mask = CR16_SMALL_PC_MASK;
+		snprintf (cmd->operands, sizeof (cmd->operands), "%s, 0x%x", cr16_regs_names[link], displacement);
 		break;
+	}
 	case CR16_TBIT_R_R:
-		disp32 = disp16 | (((c >> 1) & 0xF) << 16);
-		snprintf(cmd->operands, CR16_INSTR_MAXLEN - 1, "(%s, %s), 0x%08x",
-			cr16_regs_names[cr16_get_dstreg(c) + 1],
-			cr16_regs_names[cr16_get_dstreg(c)], disp32);
+		if ((opcode & 1) || link > CR16_R13) {
+			return -1;
+		}
+		cmd->reladdr = cr16_long_displacement (opcode, disp);
+		cmd->addr_mask = CR16_LARGE_PC_MASK;
+		snprintf (cmd->operands, sizeof (cmd->operands), "(%s, %s), 0x%08x",
+			cr16_regs_names[link + 1], cr16_regs_names[link], (ut32)cmd->reladdr);
 		break;
 	default:
 		return -1;
 	}
 
-	return ret;
+	r_str_cpy (cmd->instr, "bal");
+	cmd->type = CR16_TYPE_BAL;
+	return 4;
 }
 
 int cr16_decode_loadm_storm(const ut8 *instr, struct cr16_cmd *cmd, int len) {
@@ -1271,7 +1194,7 @@ int cr16_decode_command(const ut8 *instr, struct cr16_cmd *cmd, int len) {
 		break;
 	case CR16_JUMP:
 	case CR16_JAL:
-	case 0x0B:
+	case CR16_JUMP_PAIR:
 		ret = cr16_decode_jmp(instr, cmd, len);
 		if (ret == -1) {
 			ret = cr16_decode_bcond_br (instr, cmd, len);

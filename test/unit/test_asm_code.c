@@ -466,7 +466,45 @@ static bool test_preprocessor_nesting(void) {
 	mu_end;
 }
 
+static bool test_encoder_token_case(void) {
+	const struct {
+		const char *arch;
+		int bits;
+		const char *source;
+		const char *hex;
+	} cases[] = {
+		{ "riscv", 32, "ADDI A0, X11, 1", "13851500" },
+		{ "riscv", 64, "Jr A5", "67800700" },
+		{ "riscv", 64, "JINF", "01a0" },
+		{ "riscv", 64, "ADDI A0, ZERO, 'A'", "13051004" },
+		{ "avr", 16, "NOP", "0000" },
+		{ "avr", 16, "LDD R9, Z+1", "9180" },
+		{ "avr", 16, "MoVw R1:R0, R3:R2", "0101" },
+		{ "avr", 16, "OUT SPH, R25", "9ebf" },
+	};
+	RArch *arch = r_arch_new ();
+	RArchConfig *config = r_arch_config_new ();
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		if (!r_arch_find (arch, cases[i].arch)) {
+			continue;
+		}
+		r_arch_config_set_bits (config, cases[i].bits);
+		mu_assert_true (r_arch_use (arch, config, cases[i].arch), cases[i].arch);
+		RAnalOp op = {0};
+		mu_assert_true (r_anal_op_set_mnemonic (&op, 0, cases[i].source), cases[i].source);
+		mu_assert_true (r_arch_encode (arch, &op, 0), cases[i].source);
+		mu_assert_streq (op.mnemonic, cases[i].source, "encoding preserves the source text");
+		mu_assert_streq_free (r_hex_bin2strdup (op.bytes, op.size), cases[i].hex, cases[i].source);
+		r_anal_op_fini (&op);
+	}
+	r_arch_free (arch);
+	r_arch_config_free (config);
+	mu_end;
+}
+
 int all_tests(void) {
+	mu_run_test (test_encoder_token_case);
 	mu_run_test (test_assembly_imports);
 	mu_run_test (test_equ_tokens);
 	mu_run_test (test_equ_aliases);

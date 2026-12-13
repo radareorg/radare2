@@ -240,6 +240,7 @@ d "swap4 ar4, t0" 5e2c
 d "swap ar0, ar1" 5e38
 d "b 0x123456" 6a123456
 d "call 0x123456" 6c123456
+d "bcc 0xB, ac0 == 0" 6380
 d "bcc 0xF, ac0 == 0" 6780
 d "bcc 0x1234, ac0 == 0" 6d001234
 d "bcc 0x123456, ac0 == 0" 6800123456

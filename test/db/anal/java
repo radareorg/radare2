@@ -601,3 +601,24 @@ EXPECT=<<EOF
         "0x00000040" -> "0x00000046" [color="#c50f1f"];
 EOF
 RUN
+
+NAME=java branches and subroutines read signed offsets
+FILE=malloc://512
+ARGS=-a java
+CMDS=<<EOF
+s 0x100
+wx c800010000c9fffffff0a8fffa
+ao@0x100~^jump:
+ao@0x105~^jump:
+ao@0x105~^fail:
+ao@0x10a~^jump:
+ao@0x10a~^fail:
+EOF
+EXPECT=<<EOF
+jump: 0x00010100
+jump: 0x000000f5
+fail: 0x0000010a
+jump: 0x00000104
+fail: 0x0000010d
+EOF
+RUN

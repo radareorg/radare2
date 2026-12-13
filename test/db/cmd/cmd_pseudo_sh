@@ -1,0 +1,12 @@
+NAME=sh pseudo negc and subc
+FILE=malloc://64
+ARGS=-a sh -e cfg.bigendian=true -e asm.pseudo=true
+CMDS=<<EOF
+wx 612a312a
+pi 2
+EOF
+EXPECT=<<EOF
+r1 = (-r2) - t
+r1 -= r2 + t
+EOF
+RUN

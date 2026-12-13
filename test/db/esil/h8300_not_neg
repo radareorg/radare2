@@ -1,0 +1,54 @@
+NAME=h8300 not.b 0x0f gives 0xf0
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 1701 @ 0
+aei
+aeim
+dr pc=0
+dr r1h=0x0f
+aes
+dr? r1h
+EOF
+EXPECT=<<EOF
+0x000000f0
+EOF
+RUN
+
+NAME=h8300 not.b 0xff gives zero
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 1701 @ 0
+aei
+aeim
+dr pc=0
+dr r1h=0xff
+aes
+dr? r1h
+EOF
+EXPECT=<<EOF
+0x00000000
+EOF
+RUN
+
+NAME=h8300 neg.b 1 gives 0xff
+FILE=malloc://0x40
+CMDS=<<EOF
+e asm.arch=h8300
+e asm.bits=16
+wx 1781 @ 0
+aei
+aeim
+dr pc=0
+dr r1h=0x01
+aes
+dr? r1h
+EOF
+EXPECT=<<EOF
+0x000000ff
+EOF
+RUN
+

@@ -77,12 +77,6 @@ static const char *cache_white_list_cmds[] = {
 	"agf", "Help", "is,", "CLt", "CLut", "mdt"
 };
 
-static RotateEntry rotate_entries[8];
-static int n_rotate_entries;
-
-static ModalEntry *modal_entries;
-static int n_modal_entries;
-
 static RCoreHelpMessage help_msg_panels = {
 	"|",        "split current panel vertically",
 	"-",        "split current panel horizontally",
@@ -308,6 +302,9 @@ static const ModalEntryDef modal_entries_db[] = {
 	{ "Xrefs To", "axt", NULL },
 	{ "YMM Registers", "drvy", NULL }
 };
+
+static const ModalEntryDef *modal_entries[R_ARRAY_SIZE (modal_entries_db)];
+static int n_modal_entries;
 
 static const char *screen_value_items[] = { "scr.color", NULL };
 

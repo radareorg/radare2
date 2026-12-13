@@ -18,6 +18,8 @@ EXTRA_TARGETS=plugins
 foo:
 	for TARGET in pre plugins ${LIBSO} ${LIBAR} ; do ${MAKE} $$TARGET ; done
 
+# the bundled zlib.h must come before the include paths of the plugins (zstd)
+include $(SHLR)/zip/deps.mk
 include ${STATIC_FS_PLUGINS}
 OBJS+=$(subst ..,p/..,$(subst fs_,p/fs_,$(STATIC_OBJ)))
 
@@ -36,7 +38,4 @@ plugins:
 
 include ../rules.mk
 
-# Ensure zip library is linked when building shared library
-include $(SHLR)/zip/deps.mk
-LINK+=$(OTEZIP_LIBA)
 LINK+=$(BTRFS_LIBS)

@@ -89,7 +89,7 @@ static inline st64 sign_extend64(ut64 value, int index) {
 
 /*not is esil syntax*/
 #define I16s2_SX(op) sign_extend64(I_I16s2((op)), 16+1)
-#define I14s2_SX(op) sign_extend64(I_I14s2((op)), 16+1)
+#define I14s2_SX(op) sign_extend64(I_I14s2((op)), 14+1)
 #define I21s2_SX(op) sign_extend64(I_I21s2((op)), 21+1)
 #define I26s2_SX(op) sign_extend64(I_I26s2((op)), 26+1)
 
@@ -990,7 +990,7 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut32 opcode) {
 		r_strbuf_appendf (&op->esil, "%s,%s,0x%"LA_PFM",+,=[8]", LA_RD(), LA_RJ(), I12_SX(opcode));
 		break;
 	case LA_INS_STPTR_W:
-		r_strbuf_appendf (&op->esil, "%s,%s,0x%"LA_PFM",+,=[8]", LA_RD(), LA_RJ(), I14s2_SX(opcode));
+		r_strbuf_appendf (&op->esil, "%s,%s,0x%"LA_PFM",+,=[4]", LA_RD(), LA_RJ(), I14s2_SX(opcode));
 		break;
 	case LA_INS_STPTR_D:
 		r_strbuf_appendf (&op->esil, "%s,%s,0x%"LA_PFM",+,=[8]", LA_RD(), LA_RJ(), I14s2_SX(opcode));

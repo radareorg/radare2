@@ -1,13 +1,14 @@
 /* radare2 - MIT - Copyright 2024 - pancake */
 
 #include <r_arch.h>
+#include <r_esil.h>
 
 #define NONE	0
 #define SHORTBR 1
 #define LONGBR  2
 #define ABSVAL  3
 #define CONTVAL 4
-#define IGNORE	5
+#define SHORTSKIP 5
 #define END	6
 #define LONGSKIP 7
 
@@ -18,7 +19,6 @@ struct opcode {
 	int argt;
 	const char *desc;
 	ut64 type;
-	const char *esil;
 };
 
 static const struct opcode opcodes[256] = {
@@ -39,9 +39,9 @@ static const struct opcode opcodes[256] = {
 	{ 0x0e, "ldn re", 0, NONE ,"Load D with (RE)"},
 	{ 0x0f, "ldn rf", 0, NONE ,"Load D with (RF)"},
 
-	{ 0x10, "inc r0", 0, NONE ,"Increment (R0)", R_ANAL_OP_TYPE_ADD, "1,r0,+,r0,:="},
-	{ 0x11, "inc r1", 0, NONE ,"Increment (R1)", R_ANAL_OP_TYPE_ADD, "1,r1,+,r1,:="},
-	{ 0x12, "inc r2", 0, NONE ,"Increment (R2)", R_ANAL_OP_TYPE_ADD, "1,r2,+,r2,:="},
+	{ 0x10, "inc r0", 0, NONE ,"Increment (R0)", R_ANAL_OP_TYPE_ADD},
+	{ 0x11, "inc r1", 0, NONE ,"Increment (R1)", R_ANAL_OP_TYPE_ADD},
+	{ 0x12, "inc r2", 0, NONE ,"Increment (R2)", R_ANAL_OP_TYPE_ADD},
 	{ 0x13, "inc r3", 0, NONE ,"Increment (R3)", R_ANAL_OP_TYPE_ADD},
 	{ 0x14, "inc r4", 0, NONE ,"Increment (R4)", R_ANAL_OP_TYPE_ADD},
 	{ 0x15, "inc r5", 0, NONE ,"Increment (R5)", R_ANAL_OP_TYPE_ADD},
@@ -81,7 +81,7 @@ static const struct opcode opcodes[256] = {
 	{ 0x35, "b2", 1 ,SHORTBR, "Short branch on EF2=1", R_ANAL_OP_TYPE_CJMP},
 	{ 0x36, "b3", 1 ,SHORTBR, "Short branch on EF3=1", R_ANAL_OP_TYPE_CJMP},
 	{ 0x37, "b4", 1 ,SHORTBR, "Short branch on EF4=1", R_ANAL_OP_TYPE_CJMP},
-	{ 0x38, "skp", 1 ,IGNORE, "Skip next byte"},
+	{ 0x38, "skp", 0, SHORTSKIP, "Skip next byte", R_ANAL_OP_TYPE_JMP},
 	{ 0x39, "bnq", 1 ,SHORTBR, "Short branch on Q=0", R_ANAL_OP_TYPE_CJMP},
 	{ 0x3a, "bnz", 1 ,SHORTBR, "Short branch on D!=0", R_ANAL_OP_TYPE_CJMP},
 	{ 0x3b, "bnf", 1 ,SHORTBR, "Short branch on DF=0", R_ANAL_OP_TYPE_CJMP},
@@ -142,7 +142,7 @@ static const struct opcode opcodes[256] = {
 	{ 0x6f, "inp 7", 0, NONE, "Input to (R(X)) and D, N=111"},
 
 	{ 0x70, "ret", 0, END, "Return from interrupt, set IE=1", R_ANAL_OP_TYPE_RET},
-	{ 0x71, "dis", 0, END, "Disable. Return from interrupt, set IE=0", R_ANAL_OP_TYPE_MOV},
+	{ 0x71, "dis", 0, END, "Disable. Return from interrupt, set IE=0", R_ANAL_OP_TYPE_RET},
 	{ 0x72, "ldxa", 0, NONE, "Load via X and advance", R_ANAL_OP_TYPE_LOAD},
 	{ 0x73, "stxd", 0, NONE, "Store via X and devrement", R_ANAL_OP_TYPE_STORE},
 	{ 0x74, "adc", 0, NONE, "Add with carry", R_ANAL_OP_TYPE_ADD},
@@ -235,7 +235,7 @@ static const struct opcode opcodes[256] = {
 	{ 0xc5, "lsnq", 0, LONGSKIP, "Long skip on Q=0", R_ANAL_OP_TYPE_CJMP},
 	{ 0xc6, "lsnz", 0, LONGSKIP, "Long skip on D!=0", R_ANAL_OP_TYPE_CJMP},
 	{ 0xc7, "lsnf", 0, LONGSKIP, "Long skip on DF=0", R_ANAL_OP_TYPE_CJMP},
-	{ 0xc8, "lskp", 2, NONE, "Long skip", R_ANAL_OP_TYPE_JMP},
+	{ 0xc8, "lskp", 0, LONGSKIP, "Long skip", R_ANAL_OP_TYPE_JMP},
 	{ 0xc9, "lbnq", 2, LONGBR, "Long branch on Q=0", R_ANAL_OP_TYPE_CJMP},
 	{ 0xca, "lbnz", 2, LONGBR, "Long branch on D!=0", R_ANAL_OP_TYPE_CJMP},
 	{ 0xcb, "lbnf", 2, LONGBR, "Long branch on DF=0", R_ANAL_OP_TYPE_CJMP},
@@ -245,22 +245,22 @@ static const struct opcode opcodes[256] = {
 	{ 0xcf, "lsdf", 0, LONGSKIP, "Long skip on DF=1", R_ANAL_OP_TYPE_CJMP},
 
 
-	{ 0xd0, "sep r0", 0, NONE, "Set P=R0 as program counter", R_ANAL_OP_TYPE_RCALL, "r0,PC,r="},
-	{ 0xd1, "sep r1", 0, NONE, "Set P=R1 as program counter", R_ANAL_OP_TYPE_RCALL, "r1,PC,r="},
-	{ 0xd2, "sep r2", 0, NONE, "Set P=R2 as program counter", R_ANAL_OP_TYPE_RCALL, "r2,PC,r="},
-	{ 0xd3, "sep r3", 0, NONE, "Set P=R3 as program counter", R_ANAL_OP_TYPE_RCALL, "r3,PC,r="},
-	{ 0xd4, "sep r4", 0, NONE, "Set P=R4 as program counter", R_ANAL_OP_TYPE_RCALL, "r4,PC,r="},
-	{ 0xd5, "sep r5", 0, NONE, "Set P=R5 as program counter", R_ANAL_OP_TYPE_RCALL, "r5,PC,r="},
-	{ 0xd6, "sep r6", 0, NONE, "Set P=R6 as program counter", R_ANAL_OP_TYPE_RCALL, "r6,PC,r="},
-	{ 0xd7, "sep r7", 0, NONE, "Set P=R7 as program counter", R_ANAL_OP_TYPE_RCALL, "r7,PC,r="},
-	{ 0xd8, "sep r8", 0, NONE, "Set P=R8 as program counter", R_ANAL_OP_TYPE_RCALL, "r8,PC,r="},
-	{ 0xd9, "sep r9", 0, NONE, "Set P=R9 as program counter", R_ANAL_OP_TYPE_RCALL, "r9,PC,r="},
-	{ 0xda, "sep ra", 0, NONE, "Set P=RA as program counter", R_ANAL_OP_TYPE_RCALL, "ra,PC,r="},
-	{ 0xdb, "sep rb", 0, NONE, "Set P=RB as program counter", R_ANAL_OP_TYPE_RCALL, "rb,PC,r="},
-	{ 0xdc, "sep rc", 0, NONE, "Set P=RC as program counter", R_ANAL_OP_TYPE_RCALL, "rc,PC,r="},
-	{ 0xdd, "sep rd", 0, NONE, "Set P=RD as program counter", R_ANAL_OP_TYPE_RCALL, "rd,PC,r="},
-	{ 0xde, "sep re", 0, NONE, "Set P=RE as program counter", R_ANAL_OP_TYPE_RCALL, "re,PC,r="},
-	{ 0xdf, "sep rf", 0, NONE, "Set P=RF as program counter", R_ANAL_OP_TYPE_RCALL, "rf,PC,r="},
+	{ 0xd0, "sep r0", 0, NONE, "Set P=R0 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd1, "sep r1", 0, NONE, "Set P=R1 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd2, "sep r2", 0, NONE, "Set P=R2 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd3, "sep r3", 0, NONE, "Set P=R3 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd4, "sep r4", 0, NONE, "Set P=R4 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd5, "sep r5", 0, NONE, "Set P=R5 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd6, "sep r6", 0, NONE, "Set P=R6 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd7, "sep r7", 0, NONE, "Set P=R7 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd8, "sep r8", 0, NONE, "Set P=R8 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xd9, "sep r9", 0, NONE, "Set P=R9 as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xda, "sep ra", 0, NONE, "Set P=RA as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xdb, "sep rb", 0, NONE, "Set P=RB as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xdc, "sep rc", 0, NONE, "Set P=RC as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xdd, "sep rd", 0, NONE, "Set P=RD as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xde, "sep re", 0, NONE, "Set P=RE as program counter", R_ANAL_OP_TYPE_RCALL},
+	{ 0xdf, "sep rf", 0, NONE, "Set P=RF as program counter", R_ANAL_OP_TYPE_RCALL},
 
 	{ 0xe0, "sex r0", 0, NONE, "Set P=R0 as datapointer"},
 	{ 0xe1, "sex r1", 0, NONE, "Set P=R1 as datapointer"},
@@ -283,7 +283,7 @@ static const struct opcode opcodes[256] = {
 	{ 0xf1, "or", 0, NONE, "Logical OR  D with (R(X))", R_ANAL_OP_TYPE_OR},
 	{ 0xf2, "and", 0, NONE, "Logical AND: D with (R(X))", R_ANAL_OP_TYPE_AND},
 	{ 0xf3, "xor", 0, NONE, "Logical exclusive OR  D with (R(X))", R_ANAL_OP_TYPE_XOR},
-	{ 0xf4, "add", 0, NONE, "Add D: D,DF= D+(R(X))", R_ANAL_OP_TYPE_AND},
+	{ 0xf4, "add", 0, NONE, "Add D: D,DF= D+(R(X))", R_ANAL_OP_TYPE_ADD},
 	{ 0xf5, "sd", 0, NONE, "Substract D: D,DF=(R(X))-D", R_ANAL_OP_TYPE_SUB},
 	{ 0xf6, "shr", 0, NONE, "Shift right D", R_ANAL_OP_TYPE_SHR},
 	{ 0xf7, "sm", 0, NONE, "Substract memory: DF,D=D-(R(X))"},
@@ -400,22 +400,22 @@ static const struct opcode opcodes2[256] = {
 	{ 0x5e, "invalid", 0, NONE ,"INVALID INSTRUCTION", R_ANAL_OP_TYPE_ILL},
 	{ 0x5f, "invalid", 0, NONE ,"INVALID INSTRUCTION", R_ANAL_OP_TYPE_ILL},
 
-	{ 0x60, "rlxa r0,", 2, NONE, "load memory to R0"},
-	{ 0x61, "rlxa r1,", 2, NONE, "load memory to R1"},
-	{ 0x62, "rlxa r2,", 2, NONE, "load memory to R2"},
-	{ 0x63, "rlxa r3,", 2, NONE, "load memory to R3"},
-	{ 0x64, "rlxa r4,", 2, NONE, "load memory to R4"},
-	{ 0x65, "rlxa r5,", 2, NONE, "load memory to R5"},
-	{ 0x66, "rlxa r6,", 2, NONE, "load memory to R6"},
-	{ 0x67, "rlxa r7,", 2, NONE, "load memory to R7"},
-	{ 0x68, "rlxa r8,", 2, NONE, "load memory to R8"},
-	{ 0x69, "rlxa r9,", 2, NONE, "load memory to R9"},
-	{ 0x6a, "rlxa ra,", 2, NONE, "load memory to RA"},
-	{ 0x6b, "rlxa rb,", 2, NONE, "load memory to RB"},
-	{ 0x6c, "rlxa rc,", 2, NONE, "load memory to RC"},
-	{ 0x6d, "rlxa rd,", 2, NONE, "load memory to RD"},
-	{ 0x6e, "rlxa re,", 2, NONE, "load memory to RE"},
-	{ 0x6f, "rlxa rf,", 2, NONE, "load memory to RF"},
+	{ 0x60, "rlxa r0", 0, NONE, "load memory to R0"},
+	{ 0x61, "rlxa r1", 0, NONE, "load memory to R1"},
+	{ 0x62, "rlxa r2", 0, NONE, "load memory to R2"},
+	{ 0x63, "rlxa r3", 0, NONE, "load memory to R3"},
+	{ 0x64, "rlxa r4", 0, NONE, "load memory to R4"},
+	{ 0x65, "rlxa r5", 0, NONE, "load memory to R5"},
+	{ 0x66, "rlxa r6", 0, NONE, "load memory to R6"},
+	{ 0x67, "rlxa r7", 0, NONE, "load memory to R7"},
+	{ 0x68, "rlxa r8", 0, NONE, "load memory to R8"},
+	{ 0x69, "rlxa r9", 0, NONE, "load memory to R9"},
+	{ 0x6a, "rlxa ra", 0, NONE, "load memory to RA"},
+	{ 0x6b, "rlxa rb", 0, NONE, "load memory to RB"},
+	{ 0x6c, "rlxa rc", 0, NONE, "load memory to RC"},
+	{ 0x6d, "rlxa rd", 0, NONE, "load memory to RD"},
+	{ 0x6e, "rlxa re", 0, NONE, "load memory to RE"},
+	{ 0x6f, "rlxa rf", 0, NONE, "load memory to RF"},
 
 	{ 0x70, "invalid", 0, NONE ,"INVALID INSTRUCTION", R_ANAL_OP_TYPE_ILL},
 	{ 0x71, "invalid", 0, NONE ,"INVALID INSTRUCTION", R_ANAL_OP_TYPE_ILL},
@@ -434,22 +434,22 @@ static const struct opcode opcodes2[256] = {
 	{ 0x7e, "invalid", 0, NONE ,"INVALID INSTRUCTION", R_ANAL_OP_TYPE_ILL},
 	{ 0x7f, "dsbi", 1, ABSVAL ,"decimal substract memory with borrow, immediate", R_ANAL_OP_TYPE_SUB},
 
-	{ 0x80, "scal r0", 0, NONE, "standard call to (R0)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x81, "scal r1", 0, NONE, "standard call to (R1)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x82, "scal r2", 0, NONE, "standard call to (R2)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x83, "scal r3", 0, NONE, "standard call to (R3)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x84, "scal r4", 0, NONE, "standard call to (R4)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x85, "scal r5", 0, NONE, "standard call to (R5)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x86, "scal r6", 0, NONE, "standard call to (R6)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x87, "scal r7", 0, NONE, "standard call to (R7)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x88, "scal r8", 0, NONE, "standard call to (R8)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x89, "scal r9", 0, NONE, "standard call to (R9)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x8a, "scal ra", 0, NONE, "standard call to (RA)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x8b, "scal rb", 0, NONE, "standard call to (RB)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x8c, "scal rc", 0, NONE, "standard call to (RC)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x8d, "scal rd", 0, NONE, "standard call to (RD)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x8e, "scal re", 0, NONE, "standard call to (RE)", R_ANAL_OP_TYPE_RCALL},
-	{ 0x8f, "scal rf", 0, NONE, "standard call to (RF)", R_ANAL_OP_TYPE_RCALL},
+	{ 0x80, "scal r0,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x81, "scal r1,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x82, "scal r2,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x83, "scal r3,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x84, "scal r4,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x85, "scal r5,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x86, "scal r6,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x87, "scal r7,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x88, "scal r8,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x89, "scal r9,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x8a, "scal ra,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x8b, "scal rb,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x8c, "scal rc,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x8d, "scal rd,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x8e, "scal re,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
+	{ 0x8f, "scal rf,", 2, LONGBR, "Standard call using R(N) as the link register", R_ANAL_OP_TYPE_CALL},
 
 	{ 0x90, "sret r0", 0, NONE, "standard return to (R0)", R_ANAL_OP_TYPE_RET},
 	{ 0x91, "sret r1", 0, NONE, "standard return to (R1)", R_ANAL_OP_TYPE_RET},
@@ -571,88 +571,218 @@ static const struct opcode opcodes2[256] = {
 	{ 0xff, "dsmi", 1, ABSVAL ,"decimal substract memory, immediate", R_ANAL_OP_TYPE_SUB}
 };
 
-static int cdp_disasm(RAnalOp *aop, RArchDecodeMask mask) {
-	const ut8 *buf = aop->bytes;
-	ut8 b0 = buf[0];
-	struct opcode op = opcodes[b0];
-	int size = op.argc + 1;
-	if (b0 == 0x68) {
-		buf++;
-		size = op.argc + 2;
-		op = opcodes2[buf[0]];
-	}
+#define REG_AT "COSMAC.REG"
+#define RX "x," REG_AT
+#define RP "p," REG_AT
+#define SET_D_DF "DUP,8,SWAP,>>,df,:=,d,="
+#define SHIFT_RIGHT_CARRY "1,d,>>,7,df,<<,|,1,d,&,df,:=,d,="
+#define RX_PLUS_1 "1," RX ",+,0xffff,&"
+#define LOAD_WORD(high, low) low ",[1],8," high ",[1],<<,|"
+#define PUSH_WORD "r%x," RX ",=[1],8,r%x,>>,1," RX ",-,0xffff,&,=[1],2," RX ",-="
 
-	switch (op.argc) {
-	case 1:
-		aop->mnemonic = r_str_newf ("%s 0x%02x", op.mnemonic, buf[1]);
-		switch (op.type) {
-		case R_ANAL_OP_TYPE_JMP:
-		case R_ANAL_OP_TYPE_CJMP:
-		case R_ANAL_OP_TYPE_CALL:
-			aop->jump = buf[1];
-			aop->fail = aop->addr + size;
-			break;
-		}
-		break;
-	case 2:
-		aop->mnemonic = r_str_newf ("%s 0x%02x%02x", op.mnemonic, buf[1], buf[2]);
-		switch (op.type) {
-		case R_ANAL_OP_TYPE_JMP:
-		case R_ANAL_OP_TYPE_CJMP:
-		case R_ANAL_OP_TYPE_CALL:
-			aop->jump = ((ut16)buf[1] << 8) | buf[2];
-			aop->fail = aop->addr + size;
-			break;
-		}
-		break;
+static bool esil_reg_at(REsil *esil) {
+	ut64 index;
+	if (!r_esil_get_parm (esil, r_esil_pop (esil), &index) || index >= 16) {
+		return false;
+	}
+	const char reg[] = { 'r', "0123456789abcdef"[index], 0 };
+	return r_esil_push (esil, r_strs_from (reg));
+}
+
+static bool esil_cb(RArchSession *as, REsil *esil, RArchEsilAction action) {
+	switch (action) {
+	case R_ARCH_ESIL_ACTION_INIT:
+		return r_esil_set_op (esil, REG_AT, esil_reg_at, 1, 1,
+			R_ESIL_OP_TYPE_CUSTOM, "Select a COSMAC register by index");
+	case R_ARCH_ESIL_ACTION_FINI:
+		r_esil_del_op (esil, REG_AT);
+		return true;
 	default:
-		aop->mnemonic = r_str_newf ("%s", op.mnemonic);
-		switch (op.type) {
-		case R_ANAL_OP_TYPE_JMP:
-		case R_ANAL_OP_TYPE_CJMP:
-		case R_ANAL_OP_TYPE_CALL:
-			{
-				// longskip
-				struct opcode nextop = opcodes[buf[size]];
-				aop->jump = aop->addr + size + nextop.argc + 1;
-				aop->fail = aop->addr + size;
-			}
-			break;
+		return false;
+	}
+}
+
+static void esil_branch(RStrBuf *sb, ut64 jump, const char *condition) {
+	if (condition) {
+		r_strbuf_appendf (sb, "%s,?{,0x%" PFMT64x "," RP ",:=,}", condition, jump);
+	} else {
+		r_strbuf_appendf (sb, "0x%" PFMT64x "," RP ",:=", jump);
+	}
+}
+
+static void esil_base(RAnalOp *op, ut8 code, ut16 value) {
+	static const char *const short_conditions[16] = {
+		NULL, "q", "d,!", "df", "ef1", "ef2", "ef3", "ef4",
+		NULL, "q,!", "d", "df,!", "ef1,!", "ef2,!", "ef3,!", "ef4,!",
+	};
+	static const char *const long_conditions[16] = {
+		NULL, "q", "d,!", "df", NULL, "q,!", "d", "df,!",
+		NULL, "q,!", "d", "df,!", "ie", "q", "d,!", "df",
+	};
+	static const char *const reg_esil[16] = {
+		[0x0] = "r%x,[1],d,=", // ldn (apart from idl)
+		[0x1] = "1,r%x,+=",
+		[0x2] = "1,r%x,-=",
+		[0x4] = "r%x,[1],d,=,1,r%x,+=",
+		[0x5] = "d,r%x,=[1]",
+		[0x8] = "r%x,d,=",
+		[0x9] = "8,r%x,>>,d,=",
+		[0xa] = "0xff00,r%x,&,d,|,r%x,=",
+		[0xb] = "0xff,r%x,&,8,d,<<,|,r%x,=",
+		[0xd] = "0x%x,p,:=,r%x,PC,r=",
+		[0xe] = "0x%x,x,:=",
+	};
+	static const char *const alu_esil[2][8] = {
+		{
+			"%s,d,=", "%s,d,|=", "%s,d,&=", "%s,d,^=",
+			"%s,d,+," SET_D_DF, "d,%s,0x100,+,-," SET_D_DF,
+			NULL, "%s,d,0x100,+,-," SET_D_DF,
+		}, {
+			[4] = "df,%s,d,+,+," SET_D_DF,
+			[5] = "df,!,d,+,%s,0x100,+,-," SET_D_DF,
+			[7] = "df,!,%s,+,d,0x100,+,-," SET_D_DF,
+		},
+	};
+	RStrBuf *sb = &op->esil;
+	const ut8 group = code >> 4;
+	const ut8 n = code & 0xf;
+	if (op->jump != UT64_MAX) {
+		const char *condition = group == 3? short_conditions[n]: long_conditions[n];
+		esil_branch (sb, op->jump, condition);
+		return;
+	}
+	if (code && reg_esil[group]) {
+		r_strbuf_setf (sb, reg_esil[group], n, n);
+		return;
+	}
+	if (code >= 0x60 && code <= 0x67) { // IRX and OUT advance R(X)
+		r_strbuf_set (sb, code == 0x60? "1," RX ",+=": RX ",[1],POP,1," RX ",+=");
+		return;
+	}
+	switch (code) {
+	case 0x70: // ret
+	case 0x71: // dis
+		r_strbuf_setf (sb, RX ",[1],1," RX ",+=,DUP,4,SWAP,>>,x,:=,0xf,&,p,:=,"
+			RP ",PC,r=,%d,ie,:=", code == 0x70);
+		return;
+	case 0x72:
+		r_strbuf_set (sb, RX ",[1],d,=,1," RX ",+=");
+		return;
+	case 0x73:
+		r_strbuf_set (sb, "d," RX ",=[1],1," RX ",-=");
+		return;
+	case 0x78:
+		r_strbuf_set (sb, "t," RX ",=[1]");
+		return;
+	case 0x79:
+		r_strbuf_set (sb, "p,4,x,<<,|,t,=,t,r2,=[1],p,x,:=,1,r2,-=");
+		return;
+	case 0x7a:
+	case 0x7b:
+		r_strbuf_setf (sb, "%d,q,:=", code & 1);
+		return;
+	case 0xf6:
+	case 0x76:
+		r_strbuf_set (sb, code == 0x76? SHIFT_RIGHT_CARRY: "1,d,&,df,:=,1,d,>>=");
+		return;
+	case 0xfe:
+	case 0x7e:
+		r_strbuf_set (sb, code == 0x7e? "df,1,d,<<,|," SET_D_DF: "1,d,<<," SET_D_DF);
+		return;
+	}
+	if (group == 0xf || group == 0x7) {
+		const char *format = alu_esil[group == 0x7][n & 7];
+		if (format) {
+			char immediate[5];
+			snprintf (immediate, sizeof (immediate), "0x%02x", (ut8)value);
+			r_strbuf_setf (sb, format, n & 8? immediate: RX ",[1]");
 		}
+	}
+}
+
+static void esil_extended(RAnalOp *op, ut8 code, ut16 value) {
+	RStrBuf *sb = &op->esil;
+	const ut8 n = code & 0xf;
+	if (code == 0x76) { // DSAV
+		r_strbuf_set (sb, "1," RX ",-=,t," RX ",=[1],1," RX ",-=,d," RX ",=[1],1," RX ",-=,"
+			SHIFT_RIGHT_CARRY ",d," RX ",=[1]");
+		return;
+	}
+	switch (code >> 4) {
+	case 0x2: // DBNZ
+		r_strbuf_setf (sb, "1,r%x,-=,r%x,?{,0x%04x," RP ",:=,}", n, n, value);
+		break;
+	case 0x6: // RLXA
+		r_strbuf_setf (sb, LOAD_WORD (RX, RX_PLUS_1) ",r%x,=,2," RX ",+=", n);
+		break;
+	case 0x8: // SCAL
+		r_strbuf_setf (sb, PUSH_WORD ",0x%04x,r%x,:=,0x%04x," RP ",:=",
+			n, n, (ut16)(op->addr + op->size), n, value);
+		break;
+	case 0x9: // SRET
+		r_strbuf_setf (sb, "r%x," RP ",:=," LOAD_WORD (RX_PLUS_1, "2," RX ",+,0xffff,&") ",r%x,=,2," RX ",+=", n, n);
+		break;
+	case 0xa: // RSXD
+		r_strbuf_setf (sb, PUSH_WORD, n, n);
+		break;
+	case 0xb: // RNX
+		r_strbuf_setf (sb, "r%x," RX ",:=", n);
+		break;
+	case 0xc: // RLDI
+		r_strbuf_setf (sb, "0x%04x,r%x,:=", value, n);
 		break;
 	}
-	if (mask & R_ARCH_OP_MASK_ESIL) {
-		r_strbuf_initf (&aop->esil, "%s", op.esil);
-	}
-#if 0
-	Most instructions execute in 2 machine cycles. Some in 3. The 1804 and
-	1805 also have instructions which take up to 10 machine cycles.
-	Every machine cycle requires 8 clock cycles, which obviously results in a
-	less than average performance of the processor. Most instructions take 16
-	clock cycles to execute. The 1804 and 1805 use slightly less clock cycles,
-	making them just a little bit less slow.
-#endif
-	if (buf[0] >= 0xc0 && buf[0] <= 0xcf) {
-		aop->cycles = 3;
-	} else {
-		aop->cycles = 2;
-	}
-	aop->size = size;
-	aop->type = op.type;
-	return size;
 }
 
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
-	// const char *cpu = as->config->cpu;
-	op->size = cdp_disasm (op, mask);
+	const ut8 *buf = op->bytes;
+	if (op->size < 1) {
+		return false;
+	}
+	const bool extended = buf[0] == 0x68;
+	if (extended && op->size < 2) {
+		return false;
+	}
+	const ut8 code = buf[extended];
+	const struct opcode *opcode = extended? &opcodes2[code]: &opcodes[code];
+	const int size = 1 + extended + opcode->argc;
+	if (op->size < size) {
+		return false;
+	}
+	const ut8 *operand = buf + 1 + extended;
+	const ut16 value = opcode->argc == 2? r_read_be16 (operand): opcode->argc? *operand: 0;
+	const ut16 next = (ut16)(op->addr + size);
+	op->size = size;
+	op->type = opcode->type;
+	op->cycles = !extended && (code >> 4) == 0xc? 3: 2;
+	switch (opcode->argt) {
+	case SHORTBR:
+		op->jump = ((next - 1) & 0xff00) | value;
+		break;
+	case LONGBR:
+		op->jump = value;
+		break;
+	case SHORTSKIP:
+	case LONGSKIP:
+		op->jump = (ut16)(next + (opcode->argt == SHORTSKIP? 1: 2));
+		break;
+	}
+	if (op->jump != UT64_MAX && op->type == R_ANAL_OP_TYPE_CJMP) {
+		op->fail = next;
+	}
 	if (mask & R_ARCH_OP_MASK_DISASM) {
-	//	op->size = cdp_disasm (op);
-		if (R_STR_ISEMPTY (op->mnemonic)) {
-			op->type = R_ANAL_OP_TYPE_ILL;
-			op->mnemonic = strdup ("invalid");
+		op->mnemonic = opcode->argc
+			? r_str_newf ("%s 0x%0*x", opcode->mnemonic, 2 * opcode->argc, value)
+			: strdup (opcode->mnemonic);
+	}
+	if (mask & R_ARCH_OP_MASK_ESIL) {
+		if (extended) {
+			esil_extended (op, code, value);
+		} else {
+			esil_base (op, code, value);
 		}
 	}
-	return op->size > 0;
+	return true;
 }
 
 static char *getregs(RArchSession *as) {
@@ -677,12 +807,30 @@ static char *getregs(RArchSession *as) {
 		"gpr	rd	.16	26	0\n"
 		"gpr	re	.16	28	0\n"
 		"gpr	rf	.16	30	0\n"
+		"gpr	d	.8	32	0\n"
+		"gpr	t	.8	33	0\n"
+		"gpr	x	.4	.272	0\n"
+		"gpr	p	.4	.276	0\n"
+		"gpr	df	.1	.280	0\n"
+		"gpr	q	.1	.281	0\n"
+		"gpr	ie	.1	.282	0\n"
+		"gpr	ef1	.1	.283	0\n"
+		"gpr	ef2	.1	.284	0\n"
+		"gpr	ef3	.1	.285	0\n"
+		"gpr	ef4	.1	.286	0\n"
 	;
 	return strdup (p);
 }
 
 static int info(RArchSession *as, ut32 q) {
-	return q == R_ARCH_INFO_WODST? 0: 1;
+	switch (q) {
+	case R_ARCH_INFO_WODST:
+		return 0;
+	case R_ARCH_INFO_MAXOP_SIZE:
+		return 4;
+	default:
+		return 1;
+	}
 }
 
 const RArchPlugin r_arch_plugin_cosmac = {
@@ -700,6 +848,7 @@ const RArchPlugin r_arch_plugin_cosmac = {
 	.bits = R_SYS_BITS_PACK2 (8, 16),
 	.decode = &decode,
 	.regs = &getregs,
+	.esilcb = esil_cb,
 };
 
 #ifndef R2_PLUGIN_INCORE

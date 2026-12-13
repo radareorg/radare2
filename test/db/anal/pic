@@ -1,0 +1,164 @@
+NAME=pic18 function analysis follows conditional paths and relative calls
+FILE=hex://120002e104d81200fbdf12000000420c
+ARGS=-a pic -m 0x100
+CMDS=<<EOF
+e asm.cpu=pic18
+af @ 0x102
+afb @ 0x102
+afb @ 0x100
+afb @ 0x10e
+s 0x104
+axf~[0,1]
+s 0x108
+axf~[0,1]
+EOF
+EXPECT=<<EOF
+0x00000102 0x00000104 00:0000 2 j 0x00000108 f 0x00000104
+0x00000104 0x00000108 00:0000 4
+0x00000108 0x0000010c 00:0000 4
+0x00000100 0x00000102 00:0000 2
+0x0000010e 0x00000110 00:0000 2
+CALL 0x10e
+CALL 0x100
+EOF
+RUN
+
+NAME=pic18 backward branches and skips preserve control flow across calls
+FILE=hex://070efee184a088ec01f02066fed712001200
+ARGS=-a pic -m 0x300
+CMDS=<<EOF
+e asm.cpu=pic18
+af @ 0x300
+afb @ 0x300
+af @ 0x310
+afb @ 0x310
+s 0x306
+axf~[0,1]
+aei
+aer pc=0x302
+aer z=1
+aes
+aer pc
+aer pc=0x302
+aer z=0
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000300 0x00000304 00:0000 4 j 0x00000300 f 0x00000304
+0x00000304 0x00000306 00:0000 2 j 0x0000030a f 0x00000306
+0x00000306 0x0000030a 00:0000 4 j 0x0000030a
+0x0000030a 0x0000030c 00:0000 2 j 0x0000030e f 0x0000030c
+0x0000030c 0x0000030e 00:0000 2 j 0x0000030a
+0x0000030e 0x00000310 00:0000 2
+0x00000310 0x00000312 00:0000 2
+CALL 0x310
+0x00000304
+0x00000300
+EOF
+RUN
+
+NAME=pic midrange call and goto use the selected page
+FILE=hex://8831042007280800113400000000630000000000
+ARGS=-a pic -w
+CMDS=<<EOF
+e asm.cpu=midrange
+om 3 0x1008 8 8 r-x
+om 3 0x80 4 16 rw-
+af
+afb
+axf @ 2
+axf @ 4
+ao 2 @ 2~type,jump,fail
+aei
+aer _stack=0x80
+aer stkptr=0x1f
+aer pc=0
+aes
+aes
+aer pc
+aes
+aer wreg
+aer pc
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000006 00:0000 6
+type: ucall
+type: ujmp
+0x00001008
+0x00000011
+0x00000004
+0x0000100e
+EOF
+RUN
+
+NAME=pic midrange callw combines pclath and wreg and returns to the caller
+FILE=hex://893108300a0008005a3400000000
+ARGS=-a pic -w
+CMDS=<<EOF
+e asm.cpu=midrange
+om 3 0x1210 2 8 r-x
+om 3 0x80 4 10 rw-
+om 3 0xfffe 2 4 r-x
+af
+afb
+axf @ 4
+aei
+aer _stack=0x80
+aer stkptr=0x1f
+aer pc=0
+aes
+aes
+aes
+aer pc
+aes
+aer pc
+aer wreg
+aer pc=0xfffe
+aer wreg=8
+aes
+aer pc
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000008 00:0000 8
+0x00001210
+0x00000006
+0x0000005a
+0x00001210
+0x00000000
+EOF
+RUN
+
+NAME=pic midrange relative branches wrap and brw uses the next pc
+FILE=hex://fd330800080002300b00
+ARGS=-a pic
+CMDS=<<EOF
+e asm.cpu=midrange
+om 3 0xfffc 4 6 r-x
+af
+afb
+axf~[0,1]
+af @ 0xfffc
+afb @ 0xfffc
+ao 1 @ 0xfffe~type,jump,fail
+aei
+aer pc=0
+aes
+aer pc
+aes
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000002 00:0000 2
+CODE 0xfffc
+0x0000fffc 0x00010000 00:0000 4
+type: ujmp
+0x0000fffc
+0x00000004
+EOF
+RUN

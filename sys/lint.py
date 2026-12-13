@@ -280,7 +280,7 @@ CHECKS = [
 		filters=[(rb"appendf\s*\([^,]*,\s*\"", True), (rb"%", False)]),
 	Check("strbuf-setf-no-format",
 		[L(b"strbuf_setf")],
-		filters=[(rb"\"", True), (rb"%", False)]),
+		filters=[(rb'strbuf_setf\s*\([^,]*,\s*"(?:[^"\\%]|\\.)*"\s*[,)]', True)]),
 	Check("strbuf-append-format",
 		[L(b"strbuf_append (")],
 		filters=[(rb"\"", True), (rb"%", True)]),

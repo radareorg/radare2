@@ -1,0 +1,53 @@
+NAME=fslsp analysis keeps the PBI jump and fall-through blocks
+FILE=malloc://8192
+ARGS=-a fslsp -e cfg.bigendian=true
+CMDS=<<EOF
+wx 808500000000020000000001 @ 0x1000
+wx 80ff000000000000 @ 0x100c
+wx 80ff000000000000 @ 0x1200
+af @ 0x1000
+afb @ 0x1000~f 0x0000100c
+EOF
+EXPECT=<<EOF
+0x00001000 0x0000100c 00:0000 12 j 0x00001200 f 0x0000100c
+EOF
+RUN
+
+NAME=fslsp conditional jump follows both PBI paths
+FILE=hex://8014000001e00000000000018085000000000018000000018082000180ff0000000000008082000280ff000000000000
+ARGS=-n -a fslsp -m 0x100 -e cfg.bigendian=true
+CMDS=<<EOF
+af
+afb
+EOF
+EXPECT=<<EOF
+0x00000100 0x00000118 00:0000 24 j 0x00000124 f 0x00000118
+0x00000118 0x00000124 00:0000 12
+0x00000124 0x00000130 00:0000 12
+EOF
+RUN
+
+NAME=fslsp conditional jump rejects an unaligned target
+FILE=hex://80850000000000160000000180ff000000000000
+ARGS=-n -a fslsp -e cfg.bigendian=true
+CMDS=ao~type,jump,fail
+EXPECT=<<EOF
+type: cjmp
+EOF
+RUN
+
+NAME=fslsp relative jump skips commands and CRC and Stop ends the path
+FILE=hex://000084801000000003008280040082800200828000008f8099fd331b
+ARGS=-n -a fslsp -m 0x404
+CMDS=<<EOF
+af
+afb
+ao @ 0x418~opcode,type,jump,fail
+EOF
+EXPECT=<<EOF
+0x00000404 0x0000040c 00:0000 8 j 0x00000414
+0x00000414 0x00000420 00:0000 12
+opcode: CRC and Stop crc 0x1b33fd99
+type: trap
+EOF
+RUN

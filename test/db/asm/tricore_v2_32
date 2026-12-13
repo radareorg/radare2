@@ -1,0 +1,11 @@
+d "ld.a a15, [a15]0x50cc" 99ff0c35
+d "ld.b d15, [a15]0x50cc" 79ff0c35
+d "ld.bu d15, [a15]0x50cc" 39ff0c35
+d "ld.h d15, [a15]0x50cc" c9ff0c35
+d "ld.hu d15, [a15]0x50cc" b9ff0c35
+d "ld.w d15, [a15]0x50cc" 19ff0c35
+d "lea a15, [a15]0x50cc" d9ff0c35
+d "st.a [a15]0x50cc, a15" b5ff0c35
+d "st.b [a15]0x50cc, d15" e9ff0c35
+d "st.h [a15]0x50cc, d15" f9ff0c35
+d "st.w [a15]0x50cc, d15" 59ff0c35

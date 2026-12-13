@@ -1585,9 +1585,11 @@ static void esil_extract_unsigned(xtensa_isa isa, xtensa_opcode opcode,
 
 static void esil_integer_op(xtensa_isa isa, xtensa_opcode opcode, xtensa_format format, size_t i, xtensa_insnbuf slot_buffer, RAnalOp *op) {
 	ut32 dst, left, right;
-	xtensa_operand_get_field (isa, opcode, 0, format, i, slot_buffer, &dst);
-	xtensa_operand_get_field (isa, opcode, 1, format, i, slot_buffer, &left);
-	xtensa_operand_get_field (isa, opcode, 2, format, i, slot_buffer, &right);
+	if (xtensa_operand_get_field (isa, opcode, 0, format, i, slot_buffer, &dst) < 0
+		|| xtensa_operand_get_field (isa, opcode, 1, format, i, slot_buffer, &left) < 0
+		|| xtensa_operand_get_field (isa, opcode, 2, format, i, slot_buffer, &right) < 0) {
+		return;
+	}
 	if (opcode == 108) { // SRC concatenates the high and low words before shifting.
 		r_strbuf_appendf (&op->esil, "sar,a%d,32,a%d,<<,|,>>,a%d,=", right, left, dst);
 	} else if (opcode >= 444 && opcode <= 447) {
@@ -1598,6 +1600,20 @@ static void esil_integer_op(xtensa_isa isa, xtensa_opcode opcode, xtensa_format 
 		}
 		r_strbuf_appendf (&op->esil, "%s,?{,a%d,}{,a%d,},a%d,=",
 			opcode == 444 || opcode == 446 ? "<" : ">", left, right, dst);
+	} else if (opcode == 443) {
+		if (xtensa_operand_decode (isa, opcode, 2, &right) < 0 || right < 7 || right > 22) {
+			return;
+		}
+		const st32 limit = 1U << right;
+		const st32 lower = -limit;
+		const st32 upper = limit - 1;
+		r_strbuf_appendf (&op->esil, "%" PFMT32d ",32,a%u,~,<,?{,%" PFMT32d ",}{,"
+			"%" PFMT32d ",32,a%u,~,>,?{,%" PFMT32d ",}{,a%u,},},a%u,=",
+			lower, left, lower, upper, left, upper, left, dst);
+	} else if (opcode == 462) {
+		r_strbuf_appendf (&op->esil, "32,0xffffffff,a%u,&,0xffffffff,a%u,&,*,>>,a%u,=", right, left, dst);
+	} else if (opcode == 463) {
+		r_strbuf_appendf (&op->esil, "32,32,a%u,~,32,a%u,~,*,>>,a%u,=", right, left, dst);
 	} else if (opcode == 450) {
 		xtensa_operand_decode (isa, opcode, 2, &right);
 		r_strbuf_appendf (&op->esil, "%u,a%d,~,a%d,=", right + 1, left, dst);
@@ -1664,6 +1680,7 @@ static void analop_esil(xtensa_isa isa, xtensa_opcode opcode, xtensa_format form
 	case 108: /* src */
 	case 296: /* mul16u */
 	case 297: /* mul16s */
+	case 443: /* clamps */
 	case 444: /* min */
 	case 445: /* max */
 	case 446: /* minu */
@@ -1675,6 +1692,8 @@ static void analop_esil(xtensa_isa isa, xtensa_opcode opcode, xtensa_format form
 	case 459: /* remu */
 	case 460: /* rems */
 	case 461: /* mull */
+	case 462: /* muluh */
+	case 463: /* mulsh */
 		esil_integer_op (isa, opcode, format, i, slot_buffer, op);
 		break;
 	case 454: /* rsr.scompare1 */

@@ -370,3 +370,123 @@ EXPECT=<<EOF
 0x00000000
 EOF
 RUN
+
+NAME=AVR: word arithmetic flags and BREAK decode
+FILE=hex://98961196219601970197ff979895
+ARGS=-a avr -b 8
+CMDS=<<EOF
+aei
+aeim
+ar r27_r26=0xffd8; aes; ar r27_r26; ar sreg
+ar r27_r26=0x7fff; aes; ar r27_r26; ar sreg
+ar r29_r28=0x7f; aes; ar r29_r28; ar sreg
+ar r25_r24=0; aes; ar r25_r24; ar sreg
+ar r25_r24=0x8000; aes; ar r25_r24; ar sreg
+ar r31_r30=63; aes; ar r31_r30; ar sreg
+ao 1 @ 12~^type
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000003
+0x00008000
+0x0000000c
+0x00000080
+0x00000000
+0x0000ffff
+0x00000015
+0x00007fff
+0x00000018
+0x00000000
+0x00000002
+type: trap
+EOF
+RUN
+
+NAME=AVR: signed, unsigned and fractional multiply results and flags
+FILE=hex://6e03800389036e03ef9fef020103
+ARGS=-a avr -b 8
+CMDS=<<EOF
+aei
+aeim
+ar sreg=0xfc
+ar r22=0xc0; aes; ar r1_r0; ar sreg
+ar r16=0x80; ar r17=0xfd; aes; ar r1_r0; ar sreg
+aes; ar r1_r0; ar sreg
+ar r22=0; aes; ar r1_r0; ar sreg
+ar r31_r30=0xfdfe; aes; ar r1_r0; ar sreg
+aes; ar r1_r0; ar sreg
+aes; ar r1_r0; ar sreg
+ao 3 @ 8~^type
+EOF
+EXPECT=<<EOF
+0x00002000
+0x000000fd
+0x00008000
+0x000000fc
+0x00000300
+0x000000fd
+0x00000000
+0x000000fe
+0x0000fb06
+0x000000fd
+0x00000006
+0x000000fc
+0x00008180
+0x000000fd
+type: mul
+type: mul
+type: mul
+EOF
+RUN
+
+NAME=AVR: SBIC and SBIS skip on opposite I/O bit values
+FILE=hex://0a9901e00a9b0c94070012e098959895
+ARGS=-a avr -b 8 -e asm.cpu=ATmega8
+CMDS=<<EOF
+aei
+aeim 0x100 0x100 avr_ram
+ar _io=0x100
+ae 1,_io,1,+,=[1]; aes; ar pc
+ae 4,_io,1,+,=[1]; ar pc=0; aes; ar pc
+ar pc=4; aes; ar pc
+ae 0,_io,1,+,=[1]; ar pc=4; aes; ar pc
+ao 1 @ 4~cycles
+e asm.cpu=ATxmega128a4u
+ao 1 @ 4~cycles
+EOF
+EXPECT=<<EOF
+0x00000004
+0x00000002
+0x0000000a
+0x00000006
+cycles: 3
+failcycles: 1
+cycles: 4
+failcycles: 2
+EOF
+RUN
+
+NAME=AVR: register skips over another skip, JMP and LDS, and PC wrap
+FILE=malloc://0x2002
+ARGS=-a avr -b 8 -e asm.cpu=ATmega8
+CMDS=<<EOF
+wx 01fd01130c94070007ff009000ff9895
+wx 01fd01fd @ 0x1ffe
+aei
+aeim
+ar r16=2; ar pc=0x1ffe; aes; ar pc
+ar r16=0x80; aes; ar pc
+ar r17=0x80; ar pc=2; aes; ar pc
+aes; ar pc
+ao 1 @ 0x1ffe~jump,fail
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000004
+0x00000008
+0x0000000e
+failcycles: 1
+jump: 0x00000002
+fail: 0x00000000
+EOF
+RUN

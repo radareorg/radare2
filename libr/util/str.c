@@ -670,32 +670,38 @@ R_API char *r_str_lstr(const char *s, const char *sub) {
 
 /* find the last char chr in the substring str[start:end] with end not included */
 R_API const char *r_sub_str_lchr(const char *str, int start, int end, char chr) {
-	do {
+	while (end > start) {
 		end--;
-	} while (str[end] != chr && end >= start);
-	return str[end] == chr? &str[end]: NULL;
+		if (str[end] == chr) {
+			return str + end;
+		}
+	}
+	return NULL;
 }
 
 /* find the first char chr in the substring str[start:end] with end not included */
 R_API const char *r_sub_str_rchr(const char *str, int start, int end, char chr) {
-	while (str[start] != chr && start < end) {
+	while (start < end) {
+		if (str[start] == chr) {
+			return str + start;
+		}
 		start++;
 	}
-	return str[start] == chr? str + start: NULL;
+	return NULL;
 }
 
 R_API const char *r_str_nchr(const char *str, char chr, int maxlen) {
 	int count = 0;
-	while (*str) {
-		if (maxlen > 0 && count++ >= maxlen) {
-			return NULL;
-		}
+	while ((maxlen <= 0 || count < maxlen) && *str) {
 		if (*str == chr) {
 			return str;
 		}
 		str++;
+		if (maxlen > 0) {
+			count++;
+		}
 	}
-	return *str? str: NULL;
+	return NULL;
 }
 
 R_API const char *r_str_sep(const char *base, const char *sep) {

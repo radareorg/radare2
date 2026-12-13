@@ -1,0 +1,32 @@
+NAME=riscv pseudo integer loads and stores carry no cast
+FILE=malloc://64
+ARGS=-a riscv -b 64 -e asm.pseudo=true
+CMDS=<<EOF
+wx 033581002334a100030511000345110003654100032541002322a100
+pi 7
+EOF
+EXPECT=<<EOF
+a0 = [8(sp)]
+[8(sp)] = a0
+a0 = [1(sp)]
+a0 = (unsigned)[1(sp)]
+a0 = (unsigned)[4(sp)]
+a0 = [4(sp)]
+[4(sp)] = a0
+EOF
+RUN
+
+NAME=riscv pseudo float loads and stores
+FILE=malloc://64
+ARGS=-a riscv -b 64 -e asm.pseudo=true
+CMDS=<<EOF
+wx 87300100273411008720410027221100
+pi 4
+EOF
+EXPECT=<<EOF
+ft1 = (double)[0(sp)]
+[8(sp)] = (double)ft1
+ft1 = (float)[4(sp)]
+[4(sp)] = (float)ft1
+EOF
+RUN

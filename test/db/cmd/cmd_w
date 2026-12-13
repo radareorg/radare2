@@ -584,10 +584,26 @@ wf 0 0x80000000
 p8 4
 EOF
 EXPECT_ERR=<<EOF
-ERROR: Invalid expression '0x80000000'
+ERROR: '0x80000000' is larger than the limit 0x7fffffff
 EOF
 EXPECT=<<EOF
 aabbccdd
+EOF
+RUN
+
+NAME=wd names its length limit
+FILE=malloc://32
+CMDS=<<EOF
+wx aabbccdd
+wd 0 0x100000 @ 8
+wd 0 4 @ 8
+p8 12
+EOF
+EXPECT_ERR=<<EOF
+ERROR: '0x100000' is larger than the limit 0xfffff
+EOF
+EXPECT=<<EOF
+aabbccdd00000000aabbccdd
 EOF
 RUN
 

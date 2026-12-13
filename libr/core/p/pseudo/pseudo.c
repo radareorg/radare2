@@ -1,6 +1,7 @@
 /* radare - LGPL - Copyright 2015-2026 - pancake */
 
 #include <r_core.h>
+#include <r_core_priv.h>
 #include "../../switch.h"
 #include "pdc_ast.h"
 #include "pdc_opt.h"
@@ -21,6 +22,11 @@ enum {
 	PDC_INLINE_MAX_CALLS = 128
 };
 
+typedef struct {
+	RVecDisasmOp ops;
+	char *raw;
+} PdcBlock;
+
 typedef struct pdc_state_t {
 	RCore *core;
 	RStrBuf *out;
@@ -38,7 +44,8 @@ typedef struct pdc_state_t {
 	ut64 bb_jump; // edges of the block being rendered, owned by its region in structured mode
 	ut64 bb_fail;
 	HtUP *conds; // block addr => recovered condition, recovered once per block
-	HtUP *bbtext; // block addr => raw disasm text, emulated in CFG order
+	HtUP *blocks; // block address => emulated disassembly
+	bool capture_ops;
 	const char *r0;
 	ut64 last_addr; // anchor of the last printed line
 	char *transfer; // pending transfer the current block's own jump renders
@@ -404,15 +411,6 @@ static char *cleancomments(char *s) {
 	return s;
 }
 
-static char *disat(RCore *core, ut64 addr, int *pad) {
-	char *s = r_core_cmd_strf (core, "pi 1 @e:scr.color=0@e:asm.pseudo=0@e:asm.addr=1@ 0x%08" PFMT64x, addr);
-	r_str_trim (s);
-	if (pad) {
-		*pad = 30 - r_str_ansi_len (s);
-	}
-	return s;
-}
-
 #define K_INDENT(x) r_strf("loc.%" PFMT64x, x)
 
 static inline RStrBuf *state_sb(PDCState *state) {
@@ -437,12 +435,23 @@ static void annotate_offset(PDCState *state, size_t start, ut64 addr) {
 	}
 }
 
-static void asm_append(RStrBuf *sb, RCore *core, ut64 addr, const char *prefix) {
-	int pad;
-	char *s = disat (core, addr, &pad);
-	r_strbuf_appendf (sb, "%s0x%08" PFMT64x " | %s", prefix, addr, s);
-	r_strbuf_pad (sb, ' ', pad);
-	free (s);
+static void print_asm(PDCState *state, RStrBuf *sb, ut64 addr, bool padded) {
+	RAnalBlock *bb = r_anal_function_bbget_in (state->core->anal, state->fcn, addr);
+	const PdcBlock *cached = bb? ht_up_find (state->blocks, bb->addr, NULL): NULL;
+	const RAnalOp *op = cached? RVecDisasmOp_find_sorted (&cached->ops, &addr, r_core_disasm_op_cmp): NULL;
+	const char *s = op? op->mnemonic: NULL;
+	char *fallback = NULL;
+	if (R_STR_ISEMPTY (s)) {
+		fallback = r_core_cmd_strf (state->core, "pi 1 @e:scr.color=0@e:asm.pseudo=0@e:asm.addr=1@ 0x%08" PFMT64x, addr);
+		r_str_trim (fallback);
+		s = r_str_get (fallback);
+	}
+	r_strbuf_appendf (sb, " 0x%08" PFMT64x " | %s", addr, s);
+	if (padded) {
+		r_strbuf_pad (sb, ' ', 30 - r_str_ansi_len (s));
+		r_strbuf_append (sb, " | ");
+	}
+	free (fallback);
 }
 
 static void print_pipe_header(PDCState *state, ut64 addr) {
@@ -467,8 +476,7 @@ static void print_newline(PDCState *state, ut64 addr, int indent, bool synthetic
 		if (synthetic) {
 			print_pipe_header (state, addr);
 		} else {
-			asm_append (sb, state->core, addr, " ");
-			r_strbuf_append (sb, " | ");
+			print_asm (state, sb, addr, true);
 		}
 	} else if (state->show_addr) {
 		const char *lead = state->pj? "": " ";
@@ -478,12 +486,11 @@ static void print_newline(PDCState *state, ut64 addr, int indent, bool synthetic
 }
 
 // an instruction the structure absorbed keeps its row, with no code column.
-// asm_append pads that column, which would leave trailing spaces on the row
 static void print_asm_only(PDCState *state, ut64 addr) {
-	char *s = disat (state->core, addr, NULL);
-	r_strbuf_appendf (state_sb (state), "\n 0x%08" PFMT64x " | %s", addr, s);
+	RStrBuf *sb = state_sb (state);
+	r_strbuf_append (sb, "\n");
+	print_asm (state, sb, addr, false);
 	state->last_addr = addr;
-	free (s);
 }
 
 // synthetic lines get no asm column; an instruction line keeps its own
@@ -800,24 +807,11 @@ static void kvfree(HtUPKv *kv) {
 	free (kv->value);
 }
 
-// pD would shrink the blocksize to bb->size, which clips string arguments
-static char *render_bb_raw(RCore *core, RAnalBlock *bb, ut8 *buf) {
-	RCons *cons = r_core_get_cons (core);
-	const ut64 oaddr = core->addr;
-	const bool html = r_config_get_b (core->config, "scr.html");
-	r_config_set_b (core->config, "scr.html", false);
-	r_core_seek (core, bb->addr, true);
-	r_cons_push (cons);
-	r_core_print_disasm (core, bb->addr, buf, bb->size, bb->size, 0, NULL, true, false, NULL, NULL);
-	char *code = strdup (r_str_get (r_cons_get_buffer (cons, NULL)));
-	r_cons_pop (cons);
-	r_core_seek (core, oaddr, true);
-	r_config_set_b (core->config, "scr.html", html);
-	return code;
-}
-
-static const char *cached_bb_raw(PDCState *state, RAnalBlock *bb) {
-	return ht_up_find (state->bbtext, bb->addr, NULL);
+static void pdc_block_free(HtUPKv *kv) {
+	PdcBlock *block = kv->value;
+	RVecDisasmOp_fini (&block->ops);
+	free (block->raw);
+	free (block);
 }
 
 static const char *call_args_end(const char *args) {
@@ -1046,7 +1040,8 @@ static char *promote_calls(PDCState *state, char *code) {
 }
 
 static char *fetch_bb_pseudo(PDCState *state, RAnalBlock *bb) {
-	const char *raw = cached_bb_raw (state, bb);
+	const PdcBlock *block = ht_up_find (state->blocks, bb->addr, NULL);
+	const char *raw = block? block->raw: NULL;
 	char *code = R_STR_ISEMPTY (raw)? NULL: strdup (raw);
 	if (!code) {
 		return NULL;
@@ -1062,7 +1057,7 @@ static char *fetch_bb_pseudo(PDCState *state, RAnalBlock *bb) {
 	code[len - 1] = 0;
 	find_and_change (code, len);
 	code = promote_calls (state, code);
-	return pdc_optimize (state->core, code);
+	return pdc_optimize (state->core, code, &block->ops);
 }
 
 // a block the walk still owes: unvisited and belonging to the function
@@ -1075,7 +1070,8 @@ static RAnalBlock *pending_block(PDCState *state, RBitset *vis, ut64 addr) {
 }
 
 static void emulate_block(PDCState *state, RAnalBlock *bb, HtUP *bytes, const ut8 *saved, int len) {
-	RReg *reg = state->core->anal->reg;
+	RCore *core = state->core;
+	RReg *reg = core->anal->reg;
 	if (bb->parent_reg_arena) {
 		r_reg_arena_restore (reg, bb->parent_reg_arena);
 		r_reg_arena_free (bb->parent_reg_arena);
@@ -1084,9 +1080,28 @@ static void emulate_block(PDCState *state, RAnalBlock *bb, HtUP *bytes, const ut
 		r_reg_arena_poke (reg, saved, len);
 	}
 	ut8 *buf = ht_up_find (bytes, bb->addr, NULL);
-	char *raw = buf? render_bb_raw (state->core, bb, buf): NULL;
-	if (raw) {
-		ht_up_insert (state->bbtext, bb->addr, raw);
+	if (!buf) {
+		return;
+	}
+	PdcBlock *block = R_NEW0 (PdcBlock);
+	RVecDisasmOp *ops = state->capture_ops? &block->ops: NULL;
+	if (ops && bb->ninstr > 0) {
+		(void)RVecDisasmOp_reserve (ops, bb->ninstr);
+	}
+	RCons *cons = r_core_get_cons (core);
+	const ut64 oaddr = core->addr;
+	const bool html = r_config_get_b (core->config, "scr.html");
+	r_config_set_b (core->config, "scr.html", false);
+	r_core_seek (core, bb->addr, true);
+	r_cons_push (cons);
+	// pD would shrink the blocksize to bb->size, which clips string arguments.
+	r_core_print_disasm_with_ops (core, bb->addr, buf, bb->size, bb->size, 0, NULL, true, false, NULL, NULL, ops, state->show_asm);
+	block->raw = strdup (r_str_get (r_cons_get_buffer (cons, NULL)));
+	r_cons_pop (cons);
+	r_core_seek (core, oaddr, true);
+	r_config_set_b (core->config, "scr.html", html);
+	if (!ht_up_insert (state->blocks, bb->addr, block)) {
+		pdc_block_free (&(HtUPKv){ .value = block });
 	}
 }
 
@@ -1186,6 +1201,19 @@ static void pdc_emulate_blocks(PDCState *state) {
 		r_reg_arena_free (bb->parent_reg_arena);
 		bb->parent_reg_arena = NULL;
 	}
+	if (state->capture_ops) {
+		// Code written during emulation may differ from the original decode.
+		R_VEC_FOREACH (&state->fcn->bbs, iter) {
+			bb = *iter;
+			ut8 *buf = ht_up_find (bytes, bb->addr, NULL);
+			if (buf && r_io_cache_read_at (core->io, bb->addr, buf, bb->size)) {
+				PdcBlock *block = ht_up_find (state->blocks, bb->addr, NULL);
+				if (block) {
+					RVecDisasmOp_fini (&block->ops);
+				}
+			}
+		}
+	}
 	ht_up_free (bytes);
 	r_bitset_free (vis);
 	r_reg_arena_poke (reg, saved, len);
@@ -1207,9 +1235,9 @@ static const char *line_after_addr(const char *line, ut64 * R_NULLABLE addr) {
 	return s? r_str_trim_head_ro (s + 1): "";
 }
 
-static char *orphan_text(PDCState *state, RAnalBlock *bb) {
-	const char *raw = r_str_get (cached_bb_raw (state, bb));
-	if (state->show_addr || !*raw) {
+static char *orphan_text(const PdcBlock *block, bool show_addr) {
+	const char *raw = r_str_get (block? block->raw: NULL);
+	if (show_addr || !*raw) {
 		return strdup (raw);
 	}
 	RStrBuf *sb = r_strbuf_new ("");
@@ -1596,48 +1624,42 @@ static void render_switch(PDCState *state, RAnalBlock *sw_bb, RList *visited, in
 	render_switch_cases (state, sw_bb, &arms, indent);
 }
 
-static char *extract_loop_cond(PDCState *state, RAnalBlock *test_bb, ut64 back_target) {
-	// size-bounded like fetch_bb_pseudo: ninstr desyncs on overlapping blocks
-	char *code = r_core_cmd_strf (state->core,
-		"pD %" PFMT64d " @e:asm.pseudo=1@e:scr.color=0@e:asm.addr=0@e:asm.comments=0@ 0x%08" PFMT64x,
-		test_bb->size, test_bb->addr);
-	if (R_STR_ISEMPTY (code)) {
-		free (code);
+static char *extract_loop_cond(PDCState *state, RAnalBlock *bb) {
+	const PdcBlock *block = ht_up_find (state->blocks, bb->addr, NULL);
+	if (!block || R_STR_ISEMPTY (block->raw)) {
 		return NULL;
 	}
+	char *code = strdup (block->raw);
 	char *result = NULL;
-	char *vexpr = NULL;
+	const char *vexpr = NULL;
 	RList *lines = r_str_split_list (code, "\n", 0);
 	RListIter *iter;
 	char *line;
 	r_list_foreach (lines, iter, line) {
-		const char *t = r_str_trim_head_ro (line);
+		char *t = (char *)line_after_addr (line, NULL);
 		if (r_str_startswith (t, "v = ")) {
-			free (vexpr);
-			vexpr = strdup (t + 4);
+			char *p;
+			for (p = t + 4; *p; p++) {
+				if (starts_quoted (t, p)) {
+					p = (char *)pdc_skip_quoted (p) - 1;
+				} else if (is_comment_semicolon (t, p)) {
+					*p = 0;
+					r_str_trim_tail (t);
+					break;
+				}
+			}
+			vexpr = t + 4;
 			continue;
 		}
 		if (!r_str_startswith (t, "if ")) {
 			continue;
 		}
 		const char *g = strstr (t, "goto ");
-		if (!g || goto_target (state, g + 5) != back_target) {
+		if (!g || goto_target (state, g + 5) != bb->jump) {
 			continue;
 		}
 		const char *open = strchr (t, '(');
-		if (!open) {
-			continue;
-		}
-		int depth = 0;
-		const char *p, *close = NULL;
-		for (p = open; *p; p++) {
-			if (*p == '(') {
-				depth++;
-			} else if (*p == ')' && --depth == 0) {
-				close = p;
-				break;
-			}
-		}
+		const char *close = open? call_args_end (open + 1): NULL;
 		if (close && close > open + 1) {
 			free (result);
 			result = r_str_ndup (open + 1, close - open - 1);
@@ -1647,7 +1669,6 @@ static char *extract_loop_cond(PDCState *state, RAnalBlock *test_bb, ut64 back_t
 		}
 	}
 	r_list_free (lines);
-	free (code);
 	if (result && vexpr) {
 		const char *minus = strstr (vexpr, " - ");
 		char *vlhs = minus? r_str_ndup (vexpr, minus - vexpr): NULL;
@@ -1671,33 +1692,23 @@ static char *extract_loop_cond(PDCState *state, RAnalBlock *test_bb, ut64 back_t
 			result = folded;
 		}
 	}
-	free (vexpr);
+	free (code);
 	return result;
-}
-
-// recovery costs a pi command and a parse, and every caller wants the same one
-static const char *cond_at(PDCState *state, RAnalBlock *bb) {
-	bool found = false;
-	char *cond = ht_up_find (state->conds, bb->addr, &found);
-	if (!found) {
-		cond = extract_loop_cond (state, bb, bb->jump);
-		ht_up_insert (state->conds, bb->addr, cond);
-	}
-	return cond;
 }
 
 static char *invert_cond(const char *cond);
 
-// an unrecovered condition is named after its block, keeping the branch sense
-static char *cond_or_addr(const char *cond, ut64 addr, bool invert) {
+static char *cond_str(PDCState *state, RAnalBlock *bb, bool invert) {
+	bool found = false;
+	char *cond = ht_up_find (state->conds, bb->addr, &found);
+	if (!found) {
+		cond = extract_loop_cond (state, bb);
+		ht_up_insert (state->conds, bb->addr, cond);
+	}
 	if (!cond) {
-		return r_str_newf ("%scond_0x%08" PFMT64x, invert? "!": "", addr);
+		return r_str_newf ("%scond_0x%08" PFMT64x, invert? "!": "", bb->addr);
 	}
 	return invert? invert_cond (cond): strdup (cond);
-}
-
-static char *cond_str(PDCState *state, RAnalBlock *bb, bool invert) {
-	return cond_or_addr (cond_at (state, bb), bb->addr, invert);
 }
 
 static bool line_is_branch_to(const char *line, const char *target_hex) {
@@ -1768,22 +1779,18 @@ static RAnalBlock *render_loop_while(PDCState *state, RAnalBlock *test_bb, RList
 	if (!self_loop && test_bb->jump >= test_bb->addr) {
 		return NULL;
 	}
-	char *cond = extract_loop_cond (state, test_bb, test_bb->jump);
+	char *cond = cond_str (state, test_bb, false);
 	print_newline (state, test_bb->addr, indent, false);
 	if (self_loop) {
 		print_str (state, "do {");
 	} else {
-		char *c = cond_or_addr (cond, test_bb->addr, false);
-		print_str (state, "while (%s) {", c);
-		free (c);
+		print_str (state, "while (%s) {", cond);
 	}
 	if (self_loop) {
 		emit_bb_body_no_back_jump (state, test_bb, test_bb->addr, indent + 1);
 		mark_bb_visited (state, visited, test_bb);
 		print_newline (state, test_bb->addr, indent, false);
-		char *c = cond_or_addr (cond, test_bb->addr, false);
-		print_str (state, "} while (%s);", c);
-		free (c);
+		print_str (state, "} while (%s);", cond);
 	} else {
 		ut64 body_start = test_bb->jump;
 		ut64 body_end = test_bb->addr;
@@ -2385,7 +2392,6 @@ static bool pdc_structured_body(PDCState *state, int indent) {
 		return false;
 	}
 	PdcRegion *root = plan->root;
-	state->conds = ht_up_new (NULL, kvfree, NULL);
 	const bool reducible = plan->complete && regions_have_blocks (state, root);
 	if (reducible) {
 		// scoped to this walk: the later orphan switch pass renders blocks no region owns
@@ -2398,8 +2404,6 @@ static bool pdc_structured_body(PDCState *state, int indent) {
 		r_bitset_free (gotos);
 		state->structured = was_structured;
 	}
-	ht_up_free (state->conds);
-	state->conds = NULL;
 	pdc_plan_free (plan);
 	R_LOG_DEBUG ("pdc: structured=%d 0x%08" PFMT64x, reducible, state->fcn->addr);
 	return reducible;
@@ -2460,6 +2464,7 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 		return false;
 	}
 	if (!block_output) {
+		state.conds = ht_up_new (NULL, kvfree, NULL);
 		collect_switch_addrs (&state);
 		pdc_collect_trycatch (core, state.fcn, &state.trys);
 	}
@@ -2495,7 +2500,8 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 	r_config_set (core->config, "asm.syntax", "intel");
 	r_config_set (core->config, "asm.addr.relto", "");
 	r_config_set_i (core->config, "asm.addr.base", 16);
-	state.bbtext = ht_up_new (NULL, kvfree, NULL);
+	state.blocks = ht_up_new (NULL, pdc_block_free, NULL);
+	state.capture_ops = state.show_asm || r_config_get_b (core->config, "pdc.optimize");
 	r_io_cache_push (core->io);
 	r_core_cmd0 (core, "aeim");
 	pdc_emulate_blocks (&state);
@@ -2539,22 +2545,19 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 			PRINTF ("static inline int pop() {int r = stack[%s]; %s += %d; return r; }\n", S0, S0, (int)sizeof (int));
 			PRINTF ("\n");
 		}
-
-		char *fs = r_anal_function_get_signature_string (state.fcn);
-		{
-			char *cc = fcncc? r_anal_cc_get (core->anal, fcncc): NULL;
+		char *cc = fcncc? r_anal_cc_get (core->anal, fcncc): NULL;
+		if (R_STR_ISNOTEMPTY (cc)) {
 			r_str_trim (cc);
-			if (R_STR_ISNOTEMPTY (cc)) {
-				if (state.show_addr || state.show_asm) {
-					print_pipe_header (&state, state.fcn->addr);
-				}
-				PRINTF ("// callconv: %s\n", cc);
+			if (state.show_addr || state.show_asm) {
+				print_pipe_header (&state, state.fcn->addr);
 			}
-			free (cc);
+			PRINTF ("// callconv: %s\n", cc);
 		}
+		free (cc);
 		if (state.show_addr || state.show_asm) {
 			print_pipe_header (&state, state.fcn->addr);
 		}
+		char *fs = r_anal_function_get_signature_string (state.fcn);
 		if (R_STR_ISNOTEMPTY (fs)) {
 			fs = r_str_replace (fs, " ()", " (void)", false);
 			r_str_replace_char (fs, ';', ' ');
@@ -2836,13 +2839,17 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 		if (r_bitset_test (state.marked, bb->addr)) {
 			continue;
 		}
-		char *s = state.inline_calls? fetch_bb_pseudo (&state, bb): orphan_text (&state, bb);
-		if (!state.inline_calls) {
+		char *s;
+		if (state.inline_calls) {
+			s = fetch_bb_pseudo (&state, bb);
+		} else {
+			const PdcBlock *block = ht_up_find (state.blocks, bb->addr, NULL);
+			s = orphan_text (block, state.show_addr);
 			s = comments_to_c (s);
 			s = r_str_replace (s, "goto ", "// goto loc_", true);
 			s = cleancomments (s);
 			s = promote_calls (&state, s);
-			s = pdc_optimize (core, s);
+			s = pdc_optimize (core, s, block? &block->ops: NULL);
 			if (state.show_asm) {
 				RList *rows = r_str_split_list (s, "\n", 0);
 				char *row;
@@ -2862,8 +2869,8 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 					if (space) {
 						row = (char *)r_str_trim_head_ro (space + 1);
 					}
-					asm_append (sb, state.core, at, " ");
-					r_strbuf_appendf (sb, " | %s\n", row);
+					print_asm (&state, sb, at, true);
+					r_strbuf_appendf (sb, "%s\n", row);
 				}
 				free (s);
 				r_list_free (rows);
@@ -2954,7 +2961,8 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 	}
 	PRINTF ("\n");
 	r_io_cache_pop (core->io);
-	ht_up_free (state.bbtext);
+	ht_up_free (state.blocks);
+	ht_up_free (state.conds);
 	r_config_hold_restore (hc);
 	r_config_hold_free (hc);
 	if (state.pj) {

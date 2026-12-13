@@ -1,0 +1,4 @@
+d "long1 <7 bytes long int too big>" 8a074141414141
+d "long4 <3 bytes long int too big>" 8b030000004141
+ad "long1 4276545" 8a03414141
+ad "long4 16705" 8b020000004141

@@ -448,17 +448,20 @@ static void r_anal_class_unset_flag(RAnal *anal, const char *name) {
 	}
 }
 
+// rename in place to keep the comment and the other flag metadata
 static void r_anal_class_rename_flag(RAnal *anal, const char *old_name, const char *new_name) {
-	if (!old_name || !new_name || !anal->flb.unset || !anal->flg_class_get || !anal->flg_class_set) {
+	if (!old_name || !new_name || !anal->flb.f || !anal->flg_class_get) {
 		return;
 	}
 	RFlagItem *fi = anal->flg_class_get (anal->flb.f, old_name);
-	if (fi) {
-		const ut64 addr = fi->addr;
-		const ut32 size = (ut32)fi->size;
-		anal->flb.unset (anal->flb.f, fi);
-		anal->flg_class_set (anal->flb.f, new_name, addr, size);
+	if (!fi) {
+		return;
 	}
+	RFlagItem *stale = anal->flg_class_get (anal->flb.f, new_name);
+	if (stale && stale != fi) {
+		r_flag_unset (anal->flb.f, stale);
+	}
+	r_flag_rename (anal->flb.f, fi, new_name);
 }
 
 static RAnalClassErr r_anal_class_add_attr_unique_raw(RAnal *anal, const char *class_name, RAnalClassAttrType attr_type, const char *content, char *attr_id_out, size_t attr_id_out_size) {

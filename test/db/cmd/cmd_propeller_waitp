@@ -1,0 +1,14 @@
+NAME=propeller waitpeq and waitpne have mnemonics
+FILE=malloc://16
+CMDS=<<EOF
+e asm.arch=propeller
+e asm.bits=32
+wx f1446bea
+wx f7f35634 @ 4
+pi 2
+EOF
+EXPECT=<<EOF
+if_a waitpeq 0xd4, #490
+if_b waitpne 0x6ac, #52
+EOF
+RUN

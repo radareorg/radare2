@@ -301,3 +301,23 @@ r0,r1,r2,r3,r4,r5,r14,f0,f1,f2,f3,f4,f5,f6,f7
 r6,r7,r8,r9,r10,r11,r12,r13,r15,f8,f9,f10,f11,f12,f13,f14,f15
 EOF
 RUN
+
+NAME=s390 brcl/jg/brasl/basr branch and call types
+REQUIRE=cs5+
+FILE=malloc://32
+ARGS=-a s390 -b 64
+CMDS=<<EOF
+wx c00400000010c0f400000010c045000000100d12
+ao 4~type:,jump:,fail:
+EOF
+EXPECT=<<EOF
+type: cjmp
+jump: 0x00000020
+fail: 0x00000006
+type: jmp
+jump: 0x00000026
+type: call
+jump: 0x0000002c
+type: rcall
+EOF
+RUN

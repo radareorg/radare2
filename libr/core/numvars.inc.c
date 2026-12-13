@@ -769,6 +769,10 @@ static ut64 numvar_dollar(RCore *core, const char *str, bool *ok) {
 				return core->prompt_addr;
 			}
 			if (!strcmp (str, "$$$c")) {
+				const RCorePriv *priv = core->priv;
+				if (priv->panel_cursor) {
+					return *priv->panel_cursor;
+				}
 				if (core->print->cur_enabled) {
 					return core->prompt_addr + core->print->cur;
 				}

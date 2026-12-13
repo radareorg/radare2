@@ -359,7 +359,7 @@ bool test_endian_roundtrip(void) {
 bool test_sandbox_grain_parse(void) {
 	const struct {
 		const char *expression;
-		int mask;
+		ut32 mask;
 	} cases[] = {
 		{ "all", R_SANDBOX_GRAIN_ALL },
 		{ "none", R_SANDBOX_GRAIN_NONE },
@@ -398,7 +398,7 @@ bool test_sandbox_grain_parse(void) {
 	};
 	size_t i;
 	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
-		int mask = 0x12345678;
+		ut32 mask = 0x12345678;
 		mu_assert_true (r_sandbox_grain_parse (cases[i].expression, &mask), cases[i].expression);
 		mu_assert_eq (mask, cases[i].mask, cases[i].expression);
 	}
@@ -414,7 +414,7 @@ bool test_sandbox_grain_parse_invalid(void) {
 	};
 	size_t i;
 	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
-		int mask = 0x12345678;
+		ut32 mask = 0x12345678;
 		mu_assert_false (r_sandbox_grain_parse (cases[i], &mask), cases[i]);
 		mu_assert_eq (mask, 0x12345678, "invalid expression preserves output mask");
 	}
@@ -607,7 +607,7 @@ bool test_sys_executable_path(void) {
 
 bool test_sandbox_hidden_path(void) {
 	bool was_enabled = r_sandbox_enable (false);
-	int old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_FILES);
+	ut32 old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_FILES);
 	r_sandbox_enable (true);
 
 	mu_assert_false (r_sandbox_check_path (".gitignore"), "hidden file should require hidden grain");
@@ -643,7 +643,7 @@ bool test_sandbox_symlink_path(void) {
 	mu_assert_eq (symlink ("/etc", "sbx_real/inner"), 0, "cannot create nested symlink");
 
 	bool was_enabled = r_sandbox_enable (false);
-	int old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_FILES);
+	ut32 old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_FILES);
 	r_sandbox_enable (true);
 	const bool real_dir = r_sandbox_check_path ("sbx_real");
 	const bool real_file = r_sandbox_check_path ("sbx_real/file");
@@ -846,6 +846,54 @@ bool test_sys_cmdf_long(void) {
 	mu_end;
 }
 
+bool test_sys_cmd_str_full_drains_both_pipes(void) {
+#if R2__UNIX__ && !__wasi__
+	// each command closes one stream before writing to the other
+	char *out = NULL;
+	char *err = NULL;
+	r_sys_cmd_str_full ("printf out; exec 1>&-; sleep 0.2; printf err >&2", NULL, 0, &out, NULL, &err);
+	mu_assert_streq (out, "out", "stdout is kept when it closes first");
+	mu_assert_streq (err, "err", "stderr is read after stdout closes");
+	R_FREE (out);
+	R_FREE (err);
+	r_sys_cmd_str_full ("printf err >&2; exec 2>&-; sleep 0.2; printf out", NULL, 0, &out, NULL, &err);
+	mu_assert_streq (out, "out", "stdout is read after stderr closes");
+	mu_assert_streq (err, "err", "stderr is kept when it closes first");
+	free (out);
+	free (err);
+#elif R2__WINDOWS__
+	// stderr outgrows the pipe buffer while stdout is still open
+	char *out = NULL;
+	char *err = NULL;
+	r_sys_cmd_str_full ("powershell -NoProfile -Command \"[Console]::Error.Write('e' * 100000); [Console]::Out.Write('out')\"", NULL, 0, &out, NULL, &err);
+	mu_assert_streq (out, "out", "stdout is read after stderr fills its pipe");
+	mu_assert_eq (err? strlen (err): 0, 100000, "stderr is drained while stdout is open");
+	free (out);
+	free (err);
+#endif
+	mu_end;
+}
+
+bool test_sys_cmd_str_full_writes_all_input(void) {
+#if R2__UNIX__ && !__wasi__
+	const int ilen = 1024 * 1024;
+	char *input = malloc (ilen);
+	mu_assert_notnull (input, "input allocation");
+	memset (input, 'A', ilen);
+	char *out = NULL;
+	// the child closes both output streams before reading its input
+	bool ok = r_sys_cmd_str_full ("exec 1>&- 2>&-; test \"$(wc -c)\" -eq 1048576", input, ilen, &out, NULL, NULL);
+	mu_assert_true (ok, "the child reads every input byte after closing its outputs");
+	R_FREE (out);
+	free (input);
+	ok = r_sys_cmd_str_full ("head -c 4194304 /dev/zero >&2; printf out", NULL, 0, &out, NULL, NULL);
+	mu_assert_true (ok, "stderr is drained when not requested");
+	mu_assert_streq (out, "out", "stdout is kept when stderr is discarded");
+	free (out);
+#endif
+	mu_end;
+}
+
 bool test_mem_bits(void) {
 	const ut8 words_le[] = { 0xbc, 0x0a, 0xef, 0x0d };
 	const ut8 words_be[] = { 0x0a, 0xbc, 0x0d, 0xef };
@@ -933,6 +981,8 @@ int all_tests(void) {
 	mu_run_test (test_file_copy);
 	mu_run_test (test_file_slurp_hexpairs);
 	mu_run_test (test_sys_cmdf_long);
+	mu_run_test (test_sys_cmd_str_full_drains_both_pipes);
+	mu_run_test (test_sys_cmd_str_full_writes_all_input);
 	return tests_passed != tests_run;
 }
 

@@ -1298,7 +1298,7 @@ print_insn_arc (bfd_vma memaddr,
 	  else
 	    {
 	      info->fprintf_func (info->stream,
-					    "0x%#x", value);
+					    "0x%x", value);
 	      if (info->insn_type == dis_branch
 		  || info->insn_type == dis_jsr)
 		info->target = (bfd_vma) value;
@@ -1314,7 +1314,7 @@ print_insn_arc (bfd_vma memaddr,
 	    {
 	      if (arc_infop->print_hex)
 		info->fprintf_func (info->stream,
-					      "0x%#x", value);
+					      "0x%x", value);
 	      else
 		info->fprintf_func (info->stream,
 					      "%d", value);
@@ -1363,7 +1363,7 @@ print_insn_arc (bfd_vma memaddr,
 					      "%s", rname);
 	      else
 		info->fprintf_func (info->stream,
-					      "0x%#x", value);
+					      "0x%x", value);
 	    }
 	}
 

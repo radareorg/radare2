@@ -253,6 +253,7 @@ static RCoreHelpMessage help_msg_i = {
 	"Usage: i", "", "Get info from opened file (see rabin2's manpage)",
 	"i", "[*jq]", "show info of current file (in JSON)",
 	"i:", "[?]", "run rbinplugin specific commands",
+	"i:go", "[?]", "inspect Go pclntab metadata or apply recovered names",
 	"ia", "", "list archs found in current binary (same as rabin2 -A)",
 	"ib", "", "reload the current buffer for setting of the bin (use once only)",
 	"ic", "[?]", "List classes, methods and fields (icj for json)",
@@ -2691,6 +2692,9 @@ static void cmd_idp(RCore *core, PJ *pj, const char *input, bool is_array, int m
 		int r = 1;
 		r_list_foreach (server_l, it, server) {
 			pdbopts.symbol_server = server;
+			if (pj) {
+				pj_reset (pj);
+			}
 			r = r_bin_pdb_download (core, pj, &pdbopts);
 			if (!r) {
 				break;
@@ -2718,7 +2722,7 @@ static void cmd_idp(RCore *core, PJ *pj, const char *input, bool is_array, int m
 				R_LOG_ERROR ("Cannot get file's debug information");
 				break;
 			}
-			const char *basename = r_file_basename (info->debug_file_name);
+			const char *basename = r_bin_pdb_basename (info->debug_file_name);
 			char *dir = r_file_dirname (core->bin->cur->file);
 			const char *symstore = r_config_get (core->config, "pdb.symstore");
 			char *candidates[] = {
@@ -2741,7 +2745,7 @@ static void cmd_idp(RCore *core, PJ *pj, const char *input, bool is_array, int m
 		}
 		if (!file_found) {
 			if (info && info->debug_file_name) {
-				const char *fn = r_file_basename (info->debug_file_name);
+				const char *fn = r_bin_pdb_basename (info->debug_file_name);
 				R_LOG_ERROR ("File '%s' not found in file directory or symbol store", fn);
 			} else {
 				R_LOG_ERROR ("Cannot open file");
@@ -3892,6 +3896,7 @@ static bool cmd_info_bin_plugin(RCore *core, const char *cmd) {
 
 static int cmd_info(void *data, const char *input) {
 	RCore *core = (RCore *)data;
+	int ret = 0;
 	if (!strcmp (input, "qqc") || !strcmp (input, "qcq")) {
 		input = "cqq";
 	}
@@ -3998,7 +4003,7 @@ static int cmd_info(void *data, const char *input) {
 			r_cons_cmd_help_match (core->cons, help_msg_i, cmd, 0, false);
 			break;
 		}
-		return 0;
+		goto beach;
 	}
 	switch (input[0]) {
 	case 'O': // "iO"
@@ -4028,7 +4033,8 @@ static int cmd_info(void *data, const char *input) {
 	break;
 	case 'i': // "ii"
 		if (input[1] == 'c') { // "iic"
-			return cmd_iic (core, input);
+			ret = cmd_iic (core, input);
+			goto beach;
 		} else if (input[1] == '+') { // "ii+"
 			cmd_ii_add (core, r_str_trim_head_ro (input + 2));
 		} else if (input[1] == '-') { // "ii-"
@@ -4229,7 +4235,7 @@ static int cmd_info(void *data, const char *input) {
 			}
 		} else {
 			R_LOG_ERROR ("Core file not open");
-			return 0;
+			goto beach;
 		}
 		break;
 	case 'h': // "ih"
@@ -4337,16 +4343,28 @@ static int cmd_info(void *data, const char *input) {
 	case 'D': // "iD"
 		cmd_info_demangle (core, input, pj, mode);
 		break;
-	case ':': // "i:"
-		if (!cmd_info_bin_plugin (core, input + 1)) {
+	case ':': { // "i:"
+		const char *cmd = input + 1;
+		const bool go = r_str_startswith (cmd, "go") && (IS_WHITESPACE (cmd[2]) || cmd[2] == '?');
+		const char *args = go? r_str_trim_head_ro (cmd + 2): "";
+		if (!strcmp (args, "apply")) {
+			char *res = r_core_anal_golang_apply (core);
+			if (R_STR_ISNOTEMPTY (res)) {
+				r_cons_println (core->cons, res);
+			}
+			free (res);
+		} else if (!cmd_info_bin_plugin (core, cmd)) {
 			R_LOG_ERROR ("Unhandled RBinPlugin.cmd");
+		} else if (*args == '?') {
+			r_cons_print (core->cons, "| i:go apply      create or rename functions and add Go flags and comments\n");
 		}
 		break;
+	}
 	case 's': // "is"
 		switch (input[1]) {
 		case 'e': // "ise"
 			r_core_cmdf (core, "ies%s", input + 1);
-			return 0;
+			goto beach;
 		case '*':
 			mode = R_MODE_RADARE;
 			break;
@@ -4479,9 +4497,10 @@ static int cmd_info(void *data, const char *input) {
 	R_FREE (core->table_query);
 	if (pj) {
 		r_cons_println (core->cons, pj_string (pj));
-		pj_free (pj);
 	}
-	return 0;
+beach:
+	pj_free (pj);
+	return ret;
 }
 
 #endif

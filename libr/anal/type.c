@@ -1,4 +1,4 @@
-/* radare - LGPL - Copyright 2019-2023 - pancake, oddcoder, Anton Kochkov */
+/* radare - LGPL - Copyright 2019-2026 - pancake, oddcoder, Anton Kochkov */
 
 #include <r_anal.h>
 #include <r_anal_priv.h>
@@ -7,20 +7,6 @@
 #include <sdb/sdb.h>
 
 #define KSZ 256
-
-// XXX this function needs to be rewritten
-static char *is_type(char *type) {
-	char *name = NULL;
-	if ((name = strstr (type, "=type")) ||
-			(name = strstr (type, "=struct")) ||
-			(name = strstr (type, "=union")) ||
-			(name = strstr (type, "=enum")) ||
-			(name = strstr (type, "=typedef")) ||
-			(name = strstr (type, "=func"))) {
-		return name;
-	}
-	return NULL;
-}
 
 static char *get_type_data(Sdb *sdb_types, const char *type, const char *sname) {
 	const char *value = sdb_const_getf (sdb_types, NULL, "%s.%s", type, sname);
@@ -290,32 +276,81 @@ R_API void r_anal_remove_parsed_type(RAnal *anal, const char *name) {
 	r_type_del (TDB, name);
 }
 
-// RENAME TO r_anal_types_save(); // parses the string and imports the types
+typedef struct {
+	const char *key;
+	const char *value;
+	bool append;
+	bool definition;
+} ParsedTypeRow;
+
+R_VEC_TYPE (RVecParsedTypeRow, ParsedTypeRow);
+
+R_IPI bool r_anal_types_save(RAnal *anal, R_OWNED char *data) {
+	if (!data) {
+		return false;
+	}
+	RVecParsedTypeRow rows = {0};
+	char *line = data;
+	while (line && *line) {
+		char *eq = line + strcspn (line, "=\r\n");
+		if (*eq != '=') {
+			line = strchr (eq, '\n');
+			line = line? line + 1: NULL;
+			continue;
+		}
+		*eq = 0;
+		const bool append = *line == '[' && r_str_startswith (line, "[+]");
+		const char *key = line + (append? 3: 0);
+		char *value = eq + 1;
+		char *end = strchr (value, '\n');
+		line = end? end + 1: NULL;
+		if (!end) {
+			end = value + strlen (value);
+		} else if (end > value && end[-1] == '\r') {
+			end--;
+		}
+		*end = 0;
+		const size_t len = end - value;
+		if (!*key || *key == '[' || eq - key >= SDB_KSZ || len >= SDB_VSZ) {
+			continue;
+		}
+		ParsedTypeRow *row = RVecParsedTypeRow_emplace_back (&rows);
+		if (!row) {
+			RVecParsedTypeRow_fini (&rows);
+			free (data);
+			return false;
+		}
+		row->key = key;
+		row->value = value;
+		row->append = append;
+		row->definition = !append && len >= 4 && len <= 7
+			&& R_STR_CMP_ANY (value, "type", "struct", "union", "enum", "typedef", "func");
+	}
+	r_anal_types_prepare (anal);
+	// A definition may list its metadata before its primary key.
+	const ParsedTypeRow *row;
+	R_VEC_FOREACH (&rows, row) {
+		if (row->definition) {
+			r_anal_remove_parsed_type (anal, row->key);
+		}
+	}
+	Sdb *types = anal->sdb_types;
+	R_VEC_FOREACH (&rows, row) {
+		if (row->append) {
+			// The TCC parser emits one array item per field or enum member.
+			sdb_array_add (types, row->key, row->value, 0);
+		} else {
+			sdb_set (types, row->key, row->value, 0);
+		}
+	}
+	RVecParsedTypeRow_fini (&rows);
+	free (data);
+	return true;
+}
+
 R_API void r_anal_save_parsed_type(RAnal *anal, const char *parsed) {
 	R_RETURN_IF_FAIL (anal && parsed);
-	r_anal_types_prepare (anal);
-
-	// First, if any parsed types exist, let's remove them.
-	char *type = strdup (parsed);
-	if (type) {
-		char *cur = type;
-		while (1) {
-			cur = is_type (cur);
-			if (!cur) {
-				break;
-			}
-			char *name = cur++;
-			*name = 0;
-			while (name > type && *(name - 1) != '\n') {
-				name--;
-			}
-			r_anal_remove_parsed_type (anal, name);
-		}
-		free (type);
-	}
-
-	// Now add the type to sdb.
-	sdb_query_lines (anal->sdb_types, parsed);
+	r_anal_types_save (anal, strdup (parsed));
 }
 
 R_API bool r_anal_import_c_decls(RAnal *anal, const char *decls, char **errmsg) {
@@ -331,17 +366,12 @@ R_API bool r_anal_import_c_decls(RAnal *anal, const char *decls, char **errmsg) 
 		return false;
 	}
 	char *error_msg = NULL;
-	char *out = r_anal_cparse (anal, decls, &error_msg);
-	if (out) {
-		r_anal_save_parsed_type (anal, out);
-	}
+	const bool success = r_anal_types_save (anal, r_anal_cparse (anal, decls, &error_msg));
 	if (errmsg) {
 		*errmsg = error_msg;
 	} else {
 		free (error_msg);
 	}
-	bool success = out != NULL;
-	free (out);
 	return success;
 }
 
@@ -564,7 +594,7 @@ static char *member_value_kv(const char *type, size_t offset, size_t count) {
  *   name=struct
  *   struct.name.member=type,offset,arraycount
  *   struct.name=member1,member2
- * The returned string can be applied with sdb_query_lines() and is the
+ * The returned string can be applied with r_anal_save_parsed_type() and is the
  * canonical schema shared with the C parser (c2/kv.c). */
 R_API char *r_anal_base_type_to_kv(const RAnalBaseType *type) {
 	R_RETURN_VAL_IF_FAIL (type && type->name, NULL);

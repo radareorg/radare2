@@ -1102,7 +1102,7 @@ bool test_cons_less_write_sandbox(void) {
 	mu_assert ("create sandbox output fixture", fd >= 0);
 	close (fd);
 	mu_assert_true (r_file_dump (path, (const ut8 *)"untouched", -1, false), "initialize sandbox output");
-	const int grains[] = { R_SANDBOX_GRAIN_NONE, R_SANDBOX_GRAIN_DISK, R_SANDBOX_GRAIN_ALL };
+	const ut32 grains[] = { R_SANDBOX_GRAIN_NONE, R_SANDBOX_GRAIN_DISK, R_SANDBOX_GRAIN_ALL };
 	size_t i;
 	for (i = 0; i < R_ARRAY_SIZE (grains); i++) {
 		RCons *cons = cons_less_test_new ();
@@ -1152,6 +1152,47 @@ bool test_cons_string_palette_alias(void) {
 	RConsCodeColors codecolors = r_cons_codecolors (cons);
 	mu_assert_ptreq (codecolors.string, cons->context->pal.str, "syntax highlighter uses string color");
 	mu_assert_ptreq (codecolors.string, cons->context->pal.ai_ascii, "legacy printable field shares string color");
+	r_cons_free (cons);
+	mu_end;
+}
+
+static bool test_cons_palette_refresh(void) {
+	RCons *cons = r_cons_new ();
+	RConsContext *ctx = cons->context;
+	ctx->color_mode = COLOR_MODE_16M;
+	r_cons_pal_reload (cons);
+	const char *number = ctx->pal.num;
+	mu_assert_true (r_cons_pal_set (cons, "comment", "rgb:000001"), "set comment color");
+	mu_assert_streq (ctx->pal.comment, "\x1b[38;2;0;0;1m", "only edited color is refreshed");
+	mu_assert_ptreq (ctx->pal.num, number, "preserve unrelated color after edit");
+	char *color = r_cons_rainbow_get (cons, 0, -1, false);
+	mu_assert_streq_free (color, "\x1b[38;2;0;0;1m", "rainbow includes the new RGB color");
+	char **rainbow = ctx->pal.rainbow;
+	const char *comment = ctx->pal.comment;
+	mu_assert_ptreq (ctx->pal.num, number, "rainbow lookup preserves printable colors");
+	mu_assert_true (r_cons_pal_set (cons, "comment", "rgb:000001"), "repeat color edit");
+	mu_assert_ptreq (ctx->pal.rainbow, rainbow, "preserve cached rainbow for the same color");
+	mu_assert_ptreq (ctx->pal.comment, comment, "preserve ANSI string for the same color");
+
+	r_cons_push (cons);
+	r_cons_pop (cons);
+	mu_assert_ptreq (ctx->pal.rainbow, rainbow, "a capture without palette edits keeps the rainbow");
+	mu_assert_ptreq (ctx->pal.comment, comment, "a capture without palette edits keeps ANSI strings");
+	r_cons_push (cons);
+	mu_assert_true (r_cons_pal_set (cons, "comment", "rgb:000002"), "edit color during capture");
+	r_cons_pop (cons);
+	mu_assert_streq (ctx->pal.comment, "\x1b[38;2;0;0;2m", "apply captured color edit");
+	color = r_cons_rainbow_get (cons, 0, -1, false);
+	mu_assert_streq_free (color, "\x1b[38;2;0;0;2m", "a captured edit invalidates the old rainbow");
+	rainbow = ctx->pal.rainbow;
+	r_cons_push (cons);
+	cons->context->color_mode = COLOR_MODE_256;
+	r_cons_pal_reload (cons);
+	r_cons_pop (cons);
+	mu_assert_true (r_str_startswith (ctx->pal.comment, "\x1b[38;5;"), "apply captured color mode");
+	mu_assert_ptreq (ctx->pal.rainbow, rainbow, "color mode changes preserve the RGB cache");
+	r_cons_pal_init (cons);
+	mu_assert_null (ctx->pal.rainbow, "reset invalidates the old rainbow");
 	r_cons_free (cons);
 	mu_end;
 }
@@ -1219,6 +1260,50 @@ bool test_cons_image_braille_colors(void) {
 }
 
 #if R2__UNIX__ && !__wasi__
+static void record_fkey(void *user, int fkey) {
+	int *last_fkey = user;
+	*last_fkey = fkey;
+}
+
+static bool test_cons_modified_arrows(void) {
+	static const struct {
+		const char *keys;
+		const char *expected;
+	} cases[] = {
+		{ "one  two.three\x1b[1;5D^\n", "one  two.^three" },
+		{ "one  two.three\x01\x1b[1;5C^\n", "one  ^two.three" },
+		{ "one  two.three\x1b" "b^\n", "one  two.^three" },
+		{ "one  two.three\x01\x1b" "f^\n", "one  ^two.three" },
+		{ "\x1b[1;5D\x1b[1;5C^\n", "^" },
+		{ "abc\x1b[1~\x1b[1;5D^\x05\x1b[1;5C?\n", "^abc?" },
+		{ "abc\x1b[D_\x1b[1;3D!\n", "ab_!c" },
+	};
+	RCons *cons = r_cons_new ();
+	RLine *line = cons->line;
+	int fkey = -1;
+	line->echo = false;
+	line->user = &fkey;
+	line->state.cb_fkey = record_fkey;
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		mu_assert_true (r_cons_readpush (cons, cases[i].keys, strlen (cases[i].keys)), "queue prompt keys");
+		mu_assert_nullable_streq (r_line_readline (cons), cases[i].expected, "prompt moves the insertion point");
+		mu_assert_eq (fkey, -1, "arrows do not call the function-key handler");
+	}
+	const char function_keys[] = "\x1b[15~ok\n";
+	mu_assert_true (r_cons_readpush (cons, function_keys, sizeof (function_keys) - 1), "queue F5 and text");
+	mu_assert_nullable_streq (r_line_readline (cons), "ok", "F5 consumes its entire sequence");
+	mu_assert_eq (fkey, 5, "F5 calls the function-key handler");
+	const char visual_keys[] = "[1;5D\x1b[1;2C\x1b[11~q";
+	mu_assert_true (r_cons_readpush (cons, visual_keys, sizeof (visual_keys) - 1), "queue visual keys");
+	mu_assert_eq (r_cons_arrow_to_hjkl (cons, R_CONS_KEY_ESC), 'H', "visual Ctrl+Left");
+	mu_assert_eq (r_cons_arrow_to_hjkl (cons, r_cons_readchar (cons)), 'L', "visual Shift+Right");
+	mu_assert_eq (r_cons_arrow_to_hjkl (cons, r_cons_readchar (cons)), R_CONS_KEY_F1, "visual F1");
+	mu_assert_eq (r_cons_readchar (cons), 'q', "visual sequences leave the next key intact");
+	r_cons_free (cons);
+	mu_end;
+}
+
 static int completion_use_matches(R_UNUSED RLineCompletion *completion, R_UNUSED RLineBuffer *buffer, R_UNUSED RLinePromptType prompt_type, R_UNUSED void *user) {
 	return true;
 }
@@ -1313,6 +1398,7 @@ bool all_tests(void) {
 	mu_run_test (test_cons_suspend_raw);
 #endif
 #if R2__UNIX__ && !__wasi__
+	mu_run_test (test_cons_modified_arrows);
 	mu_run_test (test_cons_completion_preserves_tail);
 	mu_run_test (test_cons_fgets_bounds);
 	mu_run_test (test_cons_pipe_restores_source);
@@ -1352,6 +1438,7 @@ bool all_tests(void) {
 	mu_run_test (test_cons_less_write);
 	mu_run_test (test_cons_less_write_sandbox);
 	mu_run_test (test_cons_string_palette_alias);
+	mu_run_test (test_cons_palette_refresh);
 	return tests_passed != tests_run;
 }
 

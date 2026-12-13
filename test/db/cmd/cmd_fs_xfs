@@ -154,3 +154,48 @@ EXPECT=<<EOF
 0x1
 EOF
 RUN
+
+# the directory map has two leaves: block 4 maps directory block 0 (block 2,
+# "." and "..") and block 5 maps file block 0x100000 (4 GiB, block 6, "far").
+# Listing must jump over the hole and read the entry at its 64 bit offset.
+NAME=xfs directory entry after a hole between block map leaves
+FILE=malloc://28672
+TIMEOUT=30
+CMDS=<<EOF
+wx 58465342000010 @ 0x0
+wx 10 @ 0x3f
+wx 21 @ 0x57
+wx 0c09080406 @ 0x78
+wx 494e41ed0203 @ 0x1000
+wx 0000000100001000 @ 0x1038
+wx 010002 @ 0x1065
+wx 10 @ 0x1075
+wx 04 @ 0x107f
+wx 05 @ 0x1087
+wx 494e81a40202 @ 0x1100
+wx 0f @ 0x113f
+wx 01 @ 0x114f
+wx 600001 @ 0x1171
+wx 10012e @ 0x2017
+wx 10022e2e @ 0x2027
+wx 02 @ 0x2ffb
+wx 68656c6c6f2066726f6d207866730a @ 0x3000
+wx 424d415000000001 @ 0x4000
+wx 400001 @ 0x4025
+wx 424d415000000001 @ 0x5000
+wx 20 @ 0x501c
+wx c00001 @ 0x5025
+wx 1103666172 @ 0x6017
+wx 01 @ 0x6ffb
+m /mnt xfs 0
+md /mnt
+mc /mnt/far
+EOF
+EXPECT=<<EOF
+d .
+d ..
+f far
+hello from xfs
+
+EOF
+RUN

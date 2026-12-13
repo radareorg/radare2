@@ -437,7 +437,7 @@ static void r_panels_update_modal(RCore *core, RModal *modal, int delta) {
 	int i;
 	int max_h = R_MIN (modal->offset + list_h, count);
 	for (i = modal->offset; i < max_h; i++) {
-		r_panels_draw_modal (core, modal, i, modal_entries[i].name);
+		r_panels_draw_modal (core, modal, i, modal_entries[i]->name);
 	}
 	r_cons_gotoxy (core->cons, 0, 0);
 	r_cons_canvas_fill (can, modal->pos.x, modal->pos.y, modal->pos.w + 2, modal->pos.h + 2, ' ');
@@ -458,18 +458,19 @@ static void r_panels_update_modal(RCore *core, RModal *modal, int delta) {
 
 static void r_panels_exec_modal(RCore *core, RPanel *panel, RModal *modal, RPanelLayout dir) {
 	if (modal->idx >= 0 && modal->idx < n_modal_entries) {
-		RPanelAlmightyCallback cb = modal_entries[modal->idx].cb;
-		if (cb) {
-			cb (core, panel, dir, modal_entries[modal->idx].name);
+		const ModalEntryDef *entry = modal_entries[modal->idx];
+		if (entry->cb) {
+			entry->cb (core, panel, dir, entry->name);
+		} else if (entry->cmd) {
+			create_panel (core, panel, dir, entry->name, entry->cmd);
 		}
 	}
 	panel->view->sy = 0;
 	panel->view->sx = 0;
 }
 
-static void r_panels_delete_modal(RCore *core, RModal *modal) {
+static void r_panels_delete_modal(RModal *modal) {
 	if (modal->idx >= 0 && modal->idx < n_modal_entries) {
-		free (modal_entries[modal->idx].name);
 		int i;
 		for (i = modal->idx; i < n_modal_entries - 1; i++) {
 			modal_entries[i] = modal_entries[i + 1];
@@ -478,22 +479,13 @@ static void r_panels_delete_modal(RCore *core, RModal *modal) {
 	}
 }
 
-static RModal *r_panels_init_modal(void) {
-	return R_NEW0 (RModal);
-}
-
-static void r_panels_free_modal(RModal **modal) {
-	free (*modal);
-	*modal = NULL;
-}
-
 static void r_panels_create_modal(RCore *core, RPanel *panel) {
 	r_panels_set_cursor (core, false);
 	const int w = 40;
 	const int h = 20;
 	const int x = (core->panels->can->w - w) / 2;
 	const int y = (core->panels->can->h - h) / 2;
-	RModal *modal = r_panels_init_modal ();
+	RModal *modal = R_NEW0 (RModal);
 	r_panels_set_geometry (&modal->pos, x, y, w, h);
 	int okey, key, cx, cy;
 	RCons *cons = core->cons;
@@ -525,7 +517,7 @@ static void r_panels_create_modal(RCore *core, RPanel *panel) {
 					if (index >= 0 && index < n_modal_entries) {
 						modal->idx = index;
 						r_panels_exec_modal (core, panel, modal, PANEL_LAYOUT_NONE);
-						r_panels_free_modal (&modal);
+						R_FREE (modal);
 						break;
 					}
 				}
@@ -537,7 +529,7 @@ static void r_panels_create_modal(RCore *core, RPanel *panel) {
 			break;
 		case 'e':
 			{
-				r_panels_free_modal (&modal);
+				R_FREE (modal);
 				char *cmd = r_panels_show_status_input (core, "New command: ");
 				if (R_STR_ISNOTEMPTY (cmd)) {
 					replace_cmd (core, cmd, cmd);
@@ -563,24 +555,24 @@ static void r_panels_create_modal(RCore *core, RPanel *panel) {
 			break;
 		case 'v':
 			r_panels_exec_modal (core, panel, modal, PANEL_LAYOUT_VERTICAL);
-			r_panels_free_modal (&modal);
+			R_FREE (modal);
 			break;
 		case 'h':
 			r_panels_exec_modal (core, panel, modal, PANEL_LAYOUT_HORIZONTAL);
-			r_panels_free_modal (&modal);
+			R_FREE (modal);
 			break;
 		case ' ':
 		case 0x0d:
 			r_panels_exec_modal (core, panel, modal, PANEL_LAYOUT_NONE);
-			r_panels_free_modal (&modal);
+			R_FREE (modal);
 			break;
 		case '-':
-			r_panels_delete_modal (core, modal);
+			r_panels_delete_modal (modal);
 			r_panels_update_modal (core, modal, 1);
 			break;
 		case 'q':
 		case '"':
-			r_panels_free_modal (&modal);
+			R_FREE (modal);
 			break;
 		}
 	}

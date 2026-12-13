@@ -3,6 +3,6 @@
 
 void parse_omap_stream(STpiStream *ss, void *stream, R_STREAM_FILE *stream_file);
 void free_omap_stream(STpiStream *ss, void *stream);
-int omap_remap(void *stream, int address);
+ut32 omap_remap(const SOmapStream *omap_stream, ut32 address);
 
 #endif // OMAP_H

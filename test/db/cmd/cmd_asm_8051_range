@@ -1,0 +1,33 @@
+NAME=8051 asm accepts decimal and in range immediates
+FILE=-
+CMDS=<<EOF
+e asm.arch=8051
+e asm.bits=8
+"pa mov a,#255"
+"pa mov a,#1"
+"pa mov a,#0"
+"pa mov r0,#7"
+"pa cjne a,#5,0x10"
+"pa xrl 0x30,#1"
+"pa mov dptr,#4660"
+"pa mov dptr,#65535"
+"pa jmp 0x7ff"
+"pa jmp 0x800"
+"pa ajmp 0x7ff"
+"pa acall 0x7ff"
+EOF
+EXPECT=<<EOF
+74ff
+7401
+7400
+7807
+b4050d
+633001
+901234
+90ffff
+e1ff
+020800
+e1ff
+f1ff
+EOF
+RUN

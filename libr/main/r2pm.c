@@ -37,7 +37,7 @@
 #define R2PM_STALE_DAYS 14
 #endif
 
-static int r2pm_install(RList *targets, bool uninstall, bool clean, bool force, bool global, bool binary);
+static int r2pm_install(RList *targets, bool uninstall, bool clean, bool warn_stale, bool global, bool binary);
 
 static const char *helpmsg =
 	"Usage: r2pm [-flags] [pkgs...]\n"
@@ -461,7 +461,7 @@ static int r2pm_upgrade(const R2Pm *r2pm) {
 			any = true;
 			r_sys_setenv ("SUDO", sudo);
 			r2pm_set_global (global);
-			rc |= r2pm_install (groups[i], false, true, r2pm->force, global, binary);
+			rc |= r2pm_install (groups[i], false, true, false, global, binary);
 		}
 		r_list_free (groups[i]);
 	}
@@ -1665,12 +1665,9 @@ static bool r2pm_have_packages(void) {
 }
 
 #if R2__WINDOWS__
-// unknown packages are left to the regular install path to report
-static bool r2pm_windows_installable(const char *pkg, bool *binary_only) {
+static bool r2pm_windows_installable(const char *path, bool *binary_only) {
 	*binary_only = false;
-	char *path = r2pm_pkgpath (pkg);
-	char *data = path? r_file_slurp (path, NULL): NULL;
-	free (path);
+	char *data = r_file_slurp (path, NULL);
 	if (!data) {
 		return true;
 	}
@@ -1683,15 +1680,12 @@ static bool r2pm_windows_installable(const char *pkg, bool *binary_only) {
 }
 #endif
 
-static int r2pm_install(RList *targets, bool uninstall, bool clean, bool force, bool global, bool binary) {
-	RListIter *iter;
-	const char *t;
-	int rc = 0;
+static bool r2pm_install_setup(bool binary) {
 	char *r2v = r_sys_cmd_str ("radare2 -NNqv", NULL, NULL);
 	if (R_STR_ISEMPTY (r2v)) {
 		R_LOG_ERROR ("Cannot run radare2 -qv");
 		free (r2v);
-		return -1;
+		return false;
 	}
 	r_str_trim (r2v);
 	R_LOG_INFO ("Using r2-%s and r2pm-" R2_VERSION, r2v);
@@ -1709,13 +1703,41 @@ static int r2pm_install(RList *targets, bool uninstall, bool clean, bool force, 
 		free (version);
 	}
 	free (r2v);
+	return true;
+}
+
+static int r2pm_install(RList *targets, bool uninstall, bool clean, bool warn_stale, bool global, bool binary) {
 	if (!r2pm_have_packages ()) {
 		R_LOG_ERROR ("Please run r2pm -U to initialize/update the database");
 		return 1;
 	}
+	RListIter *iter;
+	const char *t;
+	int rc = 0;
+	bool started = false;
 	r_list_foreach (targets, iter, t) {
 		if (R_STR_ISEMPTY (t)) {
 			continue;
+		}
+		char *path = r2pm_pkgpath (t);
+		if (!path) {
+			R_LOG_ERROR ("Cannot find package: %s", t);
+			rc |= 1;
+			continue;
+		}
+#if R2__WINDOWS__
+		bool binary_only;
+		const bool installable = r2pm_windows_installable (path, &binary_only);
+#endif
+		free (path);
+		if (!started) {
+			if (warn_stale) {
+				r2pm_check_pull_age ();
+			}
+			if (!r2pm_install_setup (binary)) {
+				return -1;
+			}
+			started = true;
 		}
 		if (uninstall) {
 			r2pm_uninstall_pkg (t, global);
@@ -1725,8 +1747,7 @@ static int r2pm_install(RList *targets, bool uninstall, bool clean, bool force, 
 		}
 		bool use_binary = binary;
 #if R2__WINDOWS__
-		bool binary_only;
-		if (!r2pm_windows_installable (t, &binary_only)) {
+		if (!installable) {
 			R_LOG_ERROR ("%s cannot be installed on Windows", t);
 			rc = 1;
 			continue;
@@ -2278,8 +2299,10 @@ R_API int r_main_r2pm(int argc, const char **argv) {
 		free (dbdir);
 	}
 
-	/* warn the user if the radare2-pm clone is stale */
-	if (!r2pm.init && !r2pm.quiet) {
+	const bool installing = r2pm.install && !r2pm.run && !r2pm.add
+		&& !r2pm.search && !r2pm.info && !r2pm.doc && !r2pm.edit;
+	const bool warn_stale = !r2pm.init && !r2pm.quiet;
+	if (warn_stale && !installing) {
 		r2pm_check_pull_age ();
 	}
 	if (r2pm.run) {
@@ -2304,7 +2327,7 @@ R_API int r_main_r2pm(int argc, const char **argv) {
 		r_list_append (targets, strdup (argv[i]));
 	}
 	int res = -1;
-	if (r2pm.clean) {
+	if (r2pm.clean && !installing) {
 		res = r2pm_clean (targets);
 	}
 	if (r2pm.search) {
@@ -2330,7 +2353,7 @@ R_API int r_main_r2pm(int argc, const char **argv) {
 	} else if (r2pm.edit) {
 		res = r2pm_edit (targets);
 	} else if (r2pm.install) {
-		res = r2pm_install (targets, r2pm.uninstall, r2pm.clean, r2pm.force, r2pm.global, r2pm.binary);
+		res = r2pm_install (targets, r2pm.uninstall, r2pm.clean, warn_stale, r2pm.global, r2pm.binary);
 	} else if (r2pm.uninstall) {
 		res = r2pm_uninstall (targets, r2pm.global);
 	} else if (r2pm.clean) {

@@ -1,0 +1,51 @@
+NAME=uxn control flow types and immediate jump targets
+FILE=malloc://32
+ARGS=-a uxn
+CMDS=<<EOF
+wx 2000104000206000300c0d0e2c
+ao 7~type:,jump:,fail:
+EOF
+EXPECT=<<EOF
+type: cjmp
+jump: 0x00000013
+fail: 0x00000003
+type: jmp
+jump: 0x00000026
+type: call
+jump: 0x00000039
+type: ujmp
+type: ucjmp
+type: ucall
+type: ujmp
+EOF
+RUN
+
+NAME=uxn instruction lengths
+FILE=malloc://32
+ARGS=-a uxn
+CMDS=<<EOF
+wx a1a2e01234
+ao 3~size:
+EOF
+EXPECT=<<EOF
+size: 1
+size: 1
+size: 3
+EOF
+RUN
+
+NAME=uxn basic blocks follow jump targets and mixed width fallthrough
+FILE=malloc://14
+ARGS=-a uxn
+CMDS=<<EOF
+wx 2000028001014000010160000000
+af @ 0
+afb
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000003 00:0000 3 j 0x00000005 f 0x00000003
+0x00000003 0x00000005 00:0000 2 j 0x00000005
+0x00000005 0x00000009 00:0000 4 j 0x0000000a
+0x0000000a 0x0000000e 00:0000 4
+EOF
+RUN

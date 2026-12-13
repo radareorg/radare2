@@ -265,3 +265,16 @@ if (ctr != 0) return
 if (ctr == 0) return
 EOF
 RUN
+
+NAME=PPC32 pseudo addme and addze use the carry
+FILE=malloc://32
+ARGS=-a ppc -b 32 -e asm.pseudo=true
+CMDS=<<EOF
+wx d401647c9401647c
+pi 2
+EOF
+EXPECT=<<EOF
+r3 = r4 + ca - 1
+r3 = r4 + ca
+EOF
+RUN

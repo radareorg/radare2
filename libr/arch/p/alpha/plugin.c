@@ -76,6 +76,37 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	} else {
 		free (instr);
 	}
+	if (op->size == 4) {
+		const ut32 insn = r_read_le32 (op->bytes);
+		const ut32 opcode = AXP_OP (insn);
+		if (opcode >= 0x30) {
+			const ut64 next = op->addr + 4;
+			op->jump = next + alpha_branch_disp (insn);
+			if (opcode == 0x30) { // br
+				op->type = R_ANAL_OP_TYPE_JMP;
+			} else if (opcode == 0x34) { // bsr
+				op->type = R_ANAL_OP_TYPE_CALL;
+			} else {
+				op->type = R_ANAL_OP_TYPE_CJMP;
+				op->fail = next;
+			}
+		} else if (opcode == 0x1a) {
+			switch ((insn >> 14) & 3) {
+			case 0: // jmp
+				op->type = R_ANAL_OP_TYPE_RJMP;
+				break;
+			case 1: // jsr
+			case 3: // jsr_coroutine
+				op->type = R_ANAL_OP_TYPE_RCALL;
+				break;
+			case 2: // ret
+				op->type = R_ANAL_OP_TYPE_RET;
+				break;
+			}
+		} else if (!opcode) { // call_pal
+			op->type = R_ANAL_OP_TYPE_SWI;
+		}
+	}
 	return true;
 }
 

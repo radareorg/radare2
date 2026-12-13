@@ -254,12 +254,32 @@ static char *regs(RArchSession *as) {
 	return r_strbuf_drain (sb);
 }
 
+static ut64 sm110_target(const ut8 *buf, ut64 addr, bool relative) {
+	// The word offset uses bits 16..23 and 34..81 of the instruction.
+	const ut64 words = (((r_read_le64 (buf + 4) >> 2) & ((1ULL << 48) - 1)) << 8) | buf[2];
+	const ut64 sign = 1ULL << 55;
+	if (relative) {
+		const st64 offset = (st64) (words ^ sign) - (st64) sign;
+		return addr + 16 + offset * 4;
+	}
+	return (words & (sign - 1)) * 4;
+}
+
+static const char *sm110_pred_name(ut8 pred) {
+	static const char *const names[] = {
+		"p0", "p1", "p2", "p3", "p4", "p5", "p6", "pt",
+		"!p0", "!p1", "!p2", "!p3", "!p4", "!p5", "!p6", "!pt",
+	};
+	return names[pred];
+}
+
 static bool decode_sm110(RAnalOp *op, RArchDecodeMask mask) {
 	const ut8 *buf = op->bytes;
 	const ut8 dst = buf[2];
 	char rd[8];
 	char ru[8];
 	const char *mnemonic = NULL;
+	const bool disasm = mask & R_ARCH_OP_MASK_DISASM;
 	if (!buf) {
 		return false;
 	}
@@ -269,123 +289,228 @@ static bool decode_sm110(RAnalOp *op, RArchDecodeMask mask) {
 	case 0x02:
 		mnemonic = "mov";
 		op->type = R_ANAL_OP_TYPE_MOV;
-		op->mnemonic = r_str_newf ("mov %s, 0x%x", rd, r_read_le32 (buf + 4));
+		if (disasm) {
+			op->mnemonic = r_str_newf ("mov %s, 0x%x", rd, r_read_le32 (buf + 4));
+		}
 		break;
 	case 0x0c:
 		mnemonic = "isetp";
 		op->type = R_ANAL_OP_TYPE_CMP;
-		op->mnemonic = r_str_newf ("isetp.ne.u32.and p%u, pt, r%u, 0x%x, pt", dst, buf[3], buf[4]);
+		if (disasm) {
+			op->mnemonic = r_str_newf ("isetp.ne.u32.and p%u, pt, r%u, 0x%x, pt", dst, buf[3], buf[4]);
+		}
 		break;
 	case 0x10:
 		mnemonic = "iadd3";
 		op->type = R_ANAL_OP_TYPE_ADD;
 		if (buf[1] == 0x7c) {
-			op->mnemonic = r_str_newf ("iadd3 %s, p0, pt, r%u, ur%u, rz", rd, buf[3], buf[4]);
+			if (disasm) {
+				op->mnemonic = r_str_newf ("iadd3 %s, p0, pt, r%u, ur%u, rz", rd, buf[3], buf[4]);
+			}
 		} else {
 			const st32 imm = (st32)r_read_le32 (buf + 4);
 			const ut32 magnitude = imm < 0? 0U - (ut32)imm: (ut32)imm;
-			op->mnemonic = r_str_newf ("iadd3 %s, pt, pt, r%u, %s0x%x, rz", rd, buf[3], imm < 0? "-": "", magnitude);
+			if (disasm) {
+				op->mnemonic = r_str_newf ("iadd3 %s, pt, pt, r%u, %s0x%x, rz", rd, buf[3], imm < 0? "-": "", magnitude);
+			}
 		}
 		break;
 	case 0x12:
 		mnemonic = "lop3.lut";
 		op->type = R_ANAL_OP_TYPE_AND;
-		op->mnemonic = buf[1] == 0x72
-			? r_str_newf ("lop3.lut %s, r%u, r%u, rz, 0x%x, !pt", rd, buf[3], buf[4], buf[9])
-			: r_str_newf ("lop3.lut %s, r%u, 0x%x, rz, 0x%x, !pt", rd, buf[3], buf[4], buf[9]);
+		if (disasm) {
+			op->mnemonic = buf[1] == 0x72
+				? r_str_newf ("lop3.lut %s, r%u, r%u, rz, 0x%x, !pt", rd, buf[3], buf[4], buf[9])
+				: r_str_newf ("lop3.lut %s, r%u, 0x%x, rz, 0x%x, !pt", rd, buf[3], buf[4], buf[9]);
+		}
 		break;
 	case 0x18:
 		mnemonic = "nop";
 		op->type = R_ANAL_OP_TYPE_NOP;
-		op->mnemonic = strdup (mnemonic);
+		if (disasm) {
+			op->mnemonic = strdup (mnemonic);
+		}
 		break;
 	case 0x19:
 		mnemonic = buf[1] == 0x79? "s2r": "shf";
 		op->type = buf[1] == 0x79? R_ANAL_OP_TYPE_MOV: R_ANAL_OP_TYPE_SHL;
-		op->mnemonic = buf[1] == 0x79
-			? r_str_newf ("s2r %s, sr_tid.x", rd)
-			: r_str_newf ("shf.l.u32 %s, r%u, 0x%x, rz", rd, buf[3], buf[4]);
+		if (disasm) {
+			op->mnemonic = buf[1] == 0x79
+				? r_str_newf ("s2r %s, sr_tid.x", rd)
+				: r_str_newf ("shf.l.u32 %s, r%u, 0x%x, rz", rd, buf[3], buf[4]);
+		}
 		break;
 	case 0x23:
 		mnemonic = "ffma";
 		op->type = R_ANAL_OP_TYPE_MUL;
-		op->mnemonic = r_str_newf ("ffma %s, r%u, r%u, 0x%08x", rd, buf[3], buf[8], r_read_le32 (buf + 4));
+		if (disasm) {
+			op->mnemonic = r_str_newf ("ffma %s, r%u, r%u, 0x%08x", rd, buf[3], buf[8], r_read_le32 (buf + 4));
+		}
 		break;
 	case 0x24:
 		mnemonic = "imad";
 		op->type = R_ANAL_OP_TYPE_MUL;
 		if (buf[1] == 0x88) {
-			op->mnemonic = r_str_newf ("imad %s, r%u, 0x%x, rz", rd, buf[3], buf[4]);
+			if (disasm) {
+				op->mnemonic = r_str_newf ("imad %s, r%u, 0x%x, rz", rd, buf[3], buf[4]);
+			}
 		} else {
 			fmt_ureg (ru, sizeof (ru), buf[4]);
-			op->mnemonic = r_str_newf ("imad%s %s, rz, rz, %s%s", (buf[15] & 2)? ".x": "", rd, ru, (buf[15] & 2)? ", p0": "");
+			if (disasm) {
+				op->mnemonic = r_str_newf ("imad%s %s, rz, rz, %s%s", (buf[15] & 2)? ".x": "", rd, ru, (buf[15] & 2)? ", p0": "");
+			}
 		}
 		break;
 	case 0x25:
 		mnemonic = "imad.wide.u32";
 		op->type = R_ANAL_OP_TYPE_MUL;
-		op->mnemonic = r_str_newf ("imad.wide.u32 %s, r%u, 0x%x, r%u", rd, buf[3], buf[4], buf[8]);
+		if (disasm) {
+			op->mnemonic = r_str_newf ("imad.wide.u32 %s, r%u, 0x%x, r%u", rd, buf[3], buf[4], buf[8]);
+		}
 		break;
 	case 0x31:
 		mnemonic = "hfma2";
 		op->type = R_ANAL_OP_TYPE_MUL;
-		op->mnemonic = r_str_newf ("hfma2 %s, -rz, rz, 1.9375, 0", rd);
+		if (disasm) {
+			op->mnemonic = r_str_newf ("hfma2 %s, -rz, rz, 1.9375, 0", rd);
+		}
 		break;
 	case 0x43:
+	case 0x44: {
+		const ut8 form = buf[1] & 0xf;
+		const ut32 control = r_read_le32 (buf + 8);
+		const bool uniform = (control >> 27) & 1;
+		const ut8 exec_pred = buf[1] >> 4;
+		const ut8 call_pred = (control >> 23) & 0xf;
 		mnemonic = "call";
-		op->type = R_ANAL_OP_TYPE_CALL;
-		op->mnemonic = r_str_newf ("call r%u", buf[3]);
+		if (exec_pred == 0xf || call_pred == 0xf) {
+			op->type = R_ANAL_OP_TYPE_NOP;
+			if (disasm) {
+				op->mnemonic = strdup ("nop");
+			}
+		} else if (form == 3 || uniform) {
+			op->type = R_ANAL_OP_TYPE_RCALL;
+			if (disasm) {
+				if (uniform) {
+					fmt_ureg (ru, sizeof (ru), buf[3]);
+				} else {
+					fmt_reg (ru, sizeof (ru), buf[3]);
+				}
+				op->mnemonic = r_str_newf ("call %s", ru);
+			}
+		} else if (form == 9) {
+			op->type = R_ANAL_OP_TYPE_CALL;
+			op->jump = sm110_target (buf, op->addr, buf[0] == 0x44);
+			if (exec_pred != 7 || call_pred != 7) {
+				op->type = R_ANAL_OP_TYPE_CCALL;
+				op->fail = op->addr + 16;
+			}
+			if (disasm) {
+				op->mnemonic = r_str_newf ("call 0x%" PFMT64x, op->jump);
+			}
+		} else {
+			op->type = R_ANAL_OP_TYPE_UCALL;
+			if (disasm) {
+				op->mnemonic = strdup (mnemonic);
+			}
+		}
 		break;
-	case 0x47:
+	}
+	case 0x50:
+		mnemonic = "ret";
+		op->type = R_ANAL_OP_TYPE_RET;
+		if (disasm) {
+			op->mnemonic = strdup (mnemonic);
+		}
+		break;
+	case 0x47: {
+		const ut32 control = r_read_le32 (buf + 8);
+		const ut8 exec_pred = buf[1] >> 4;
+		const ut8 branch_pred = (control >> 23) & 0xf;
+		const bool conditional = exec_pred != 7 || branch_pred != 7;
+		const bool direct = (buf[1] & 0xf) == 9 && !(control & (1U << 27));
+		const ut64 target = direct? sm110_target (buf, op->addr, true): UT64_MAX;
 		mnemonic = "bra";
-		op->type = R_ANAL_OP_TYPE_JMP;
-		op->jump = op->addr;
-		op->mnemonic = r_str_newf ("bra 0x%" PFMT64x, op->jump);
+		if (exec_pred == 0xf || branch_pred == 0xf) {
+			op->type = R_ANAL_OP_TYPE_NOP;
+		} else if (direct) {
+			op->type = conditional? R_ANAL_OP_TYPE_CJMP: R_ANAL_OP_TYPE_JMP;
+			op->jump = target;
+			if (conditional) {
+				op->fail = op->addr + 16;
+			}
+		} else {
+			op->type = conditional? R_ANAL_OP_TYPE_UCJMP: R_ANAL_OP_TYPE_UJMP;
+		}
+		if (disasm) {
+			char prefix[8] = "";
+			char predicate[8] = "";
+			if (exec_pred != 7) {
+				snprintf (prefix, sizeof (prefix), "@%s ", sm110_pred_name (exec_pred));
+			}
+			if (branch_pred != 7) {
+				snprintf (predicate, sizeof (predicate), "%s, ", sm110_pred_name (branch_pred));
+			}
+			op->mnemonic = direct
+				? r_str_newf ("%sbra %s0x%" PFMT64x, prefix, predicate, target)
+				: r_str_newf ("%sbra", prefix);
+		}
 		break;
+	}
 	case 0x4d:
 		mnemonic = "exit";
 		op->type = R_ANAL_OP_TYPE_TRAP;
-		op->mnemonic = strdup (mnemonic);
+		if (disasm) {
+			op->mnemonic = strdup (mnemonic);
+		}
 		break;
 	case 0x4e:
 		mnemonic = "lepc";
 		op->type = R_ANAL_OP_TYPE_LEA;
-		op->mnemonic = r_str_newf ("lepc %s", rd);
+		if (disasm) {
+			op->mnemonic = r_str_newf ("lepc %s", rd);
+		}
 		break;
 	case 0x81:
 		mnemonic = "ldg";
 		op->type = R_ANAL_OP_TYPE_LOAD;
-		op->mnemonic = r_str_newf ("ldg.e %s, desc[ur%u][r%u.64]", rd, buf[4], buf[3]);
+		if (disasm) {
+			op->mnemonic = r_str_newf ("ldg.e %s, desc[ur%u][r%u.64]", rd, buf[4], buf[3]);
+		}
 		break;
 	case 0x82:
 		mnemonic = "ldc";
 		op->type = R_ANAL_OP_TYPE_LOAD;
-		op->mnemonic = buf[7]
-			? r_str_newf ("ldc.64 %s, c[0x4][r%u]", rd, buf[3])
-			: r_str_newf ("ldc %s, c[0x0][0x%x]", rd, buf[5] << 2);
+		if (disasm) {
+			op->mnemonic = buf[7]
+				? r_str_newf ("ldc.64 %s, c[0x4][r%u]", rd, buf[3])
+				: r_str_newf ("ldc %s, c[0x0][0x%x]", rd, buf[5] << 2);
+		}
 		break;
 	case 0x86:
 		mnemonic = "stg";
 		op->type = R_ANAL_OP_TYPE_STORE;
-		op->mnemonic = r_str_newf ("stg.e desc[ur%u][r%u.64], r%u", buf[8], buf[3], buf[4]);
+		if (disasm) {
+			op->mnemonic = r_str_newf ("stg.e desc[ur%u][r%u.64], r%u", buf[8], buf[3], buf[4]);
+		}
 		break;
 	case 0x87:
 		mnemonic = "stl";
 		op->type = R_ANAL_OP_TYPE_STORE;
-		op->mnemonic = r_str_newf ("stl [r%u], r%u", buf[3], buf[4]);
+		if (disasm) {
+			op->mnemonic = r_str_newf ("stl [r%u], r%u", buf[3], buf[4]);
+		}
 		break;
 	case 0xac:
 		mnemonic = "ldcu";
 		op->type = R_ANAL_OP_TYPE_LOAD;
 		fmt_ureg (ru, sizeof (ru), dst);
-		op->mnemonic = r_str_newf ("ldcu%s %s, c[0x%x][0x%x]", buf[7]? ".64": "", ru, buf[7]? 4: 0, (buf[5] << 3) | ((buf[4] & 0x80)? 4: 0));
+		if (disasm) {
+			op->mnemonic = r_str_newf ("ldcu%s %s, c[0x%x][0x%x]", buf[7]? ".64": "", ru, buf[7]? 4: 0, (buf[5] << 3) | ((buf[4] & 0x80)? 4: 0));
+		}
 		break;
 	default:
 		return false;
-	}
-	if (!(mask & R_ARCH_OP_MASK_DISASM)) {
-		free (op->mnemonic);
-		op->mnemonic = NULL;
 	}
 	op->size = 16;
 	return mnemonic != NULL;
@@ -414,11 +539,13 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	opcode = opcode_for (arch, buf[14]);
 	op->size = 16;
 	op->type = opcode? opcode->type: R_ANAL_OP_TYPE_UNK;
+	if (opcode && (opcode->type == R_ANAL_OP_TYPE_CALL || opcode->type == R_ANAL_OP_TYPE_JMP)) {
+		op->jump = r_read_le16 (buf + 2);
+	}
 	if (!opcode || !(mask & R_ARCH_OP_MASK_DISASM)) {
 		return true;
 	}
 	if (opcode->type == R_ANAL_OP_TYPE_CALL || opcode->type == R_ANAL_OP_TYPE_JMP) {
-		op->jump = r_read_le16 (buf + 2);
 		op->mnemonic = r_str_newf ("%s 0x%" PFMT64x, opcode->name, op->jump);
 		return true;
 	}

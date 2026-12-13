@@ -614,21 +614,29 @@ static int cond_x862r2(int id) {
 	case X86_INS_JNE:
 		return R_ANAL_CONDTYPE_NE;
 	case X86_INS_JB:
+		return R_ANAL_CONDTYPE_LO;
+	case X86_INS_JBE:
+		return R_ANAL_CONDTYPE_LS;
+	case X86_INS_JA:
+		return R_ANAL_CONDTYPE_HI;
+	case X86_INS_JAE:
+		return R_ANAL_CONDTYPE_HS;
 	case X86_INS_JL:
 		return R_ANAL_CONDTYPE_LT;
-	case X86_INS_JBE:
 	case X86_INS_JLE:
 		return R_ANAL_CONDTYPE_LE;
 	case X86_INS_JG:
-	case X86_INS_JA:
 		return R_ANAL_CONDTYPE_GT;
-	case X86_INS_JAE:
+	case X86_INS_JGE:
 		return R_ANAL_CONDTYPE_GE;
 	case X86_INS_JS:
+		return R_ANAL_CONDTYPE_MI;
 	case X86_INS_JNS:
+		return R_ANAL_CONDTYPE_PL;
 	case X86_INS_JO:
+		return R_ANAL_CONDTYPE_VS;
 	case X86_INS_JNO:
-	case X86_INS_JGE:
+		return R_ANAL_CONDTYPE_VC;
 	case X86_INS_JP:
 	case X86_INS_JNP:
 	case X86_INS_JCXZ:
@@ -3614,6 +3622,7 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 	case X86_INS_BTR:
 	case X86_INS_BTS:
 		op->type = R_ANAL_OP_TYPE_CMP;
+		op->type2 = R_ANAL_OP_TYPE_ACMP;
 		op0_memimmhandle (op, insn, addr, regsz);
 		break;
 	case X86_INS_FABS:

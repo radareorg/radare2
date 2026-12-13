@@ -47,7 +47,7 @@ typedef struct _opcodes_tag_ {
 	ut64 type;
 } OPCODE_DESC;
 
-static OPCODE_DESC *avr_op_analyze(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len, CPU_MODEL *cpu);
+static const OPCODE_DESC *avr_opcode(ut16 ins);
 
 #define CPU_MODEL_DECL(model, pc, consts)\
 	{\
@@ -362,21 +362,17 @@ static void _inst__add(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, i
 	r_strbuf_append (&op->esil, "vf,nf,^,sf,:=");
 }
 
-static void _inst__adiw(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
-	// ADIW Rd+1:Rd, K
-	if (len < 1) {
+static void _inst__adiw_sbiw(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
+	if (len < 2) {
 		return;
 	}
+	const bool subtract = buf[1] & 1;
 	const ut32 d = ((buf[0] & 0x30) >> 3) + 24;
-	const ut32 k = (buf[0] & 0x0f) | ((buf[0] >> 2) & 0x30);
+	const ut32 k = (buf[0] & 0xf) | ((buf[0] >> 2) & 0x30);
 	op->val = k;
-	r_strbuf_appendf (&op->esil, "%d,r%d_r%d,+=,", k, d + 1, d); // Rd+1_Rd + k
-								     // FLAGS:
-	r_strbuf_append (&op->esil, "7,$o,vf,:=,"); // V
-	r_strbuf_appendf (&op->esil, "r%d_r%d,0x8000,&,!,!,nf,:=,", d + 1, d); // N
-	r_strbuf_append (&op->esil, "$z,zf,:=,"); // Z
-	r_strbuf_append (&op->esil, "15,$c,cf,:=,"); // C
-	r_strbuf_append (&op->esil, "vf,nf,^,sf,:="); // S
+	r_strbuf_setf (&op->esil, "%u,r%u_r%u,%s,"
+		"$z,zf,:=,%s,cf,:=,15,$o,vf,:=,15,$s,nf,:=,vf,nf,^,sf,:=",
+		k, d + 1, d, subtract? "-=": "+=", subtract? "16,$b": "15,$c");
 }
 
 static void _inst__and(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
@@ -617,33 +613,29 @@ static void _inst__cpi(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, i
 	r_strbuf_append (&op->esil, "vf,nf,^,sf,:=");
 }
 
+static void avr_skip(RAnalOp *op, const ut8 *buf, CPU_MODEL *cpu) {
+	// Only the first word of the skipped instruction determines its size.
+	const int size = avr_opcode (r_read_le16 (buf + 2))->size;
+	op->fail = (op->addr + 2) & CPU_PC_MASK (cpu);
+	op->jump = (op->fail + size) & CPU_PC_MASK (cpu);
+	const bool xmega_io = op->family == R_ANAL_OP_FAMILY_IO && r_str_startswith (cpu->model, "ATxmega");
+	op->failcycles = xmega_io? 2: 1;
+	op->cycles = op->failcycles + size / 2;
+	r_strbuf_appendf (&op->esil, "?{,0x%" PFMT64x ",pc,:=,", op->jump);
+	if (op->fail != op->addr + 2) {
+		r_strbuf_appendf (&op->esil, "}{,0x%" PFMT64x ",pc,:=,", op->fail);
+	}
+	r_strbuf_append (&op->esil, "}");
+}
+
 static void _inst__cpse(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
-	// CPSE Rd, Rr
-	if (len < 2) {
+	if (len < 4) {
 		return;
 	}
-	int r = (buf[0] & 0xf) | ((buf[1] & 0x2) << 3);
-	int d = ((buf[0] >> 4) & 0xf) | ((buf[1] & 0x1) << 4);
-	RAnalOp next_op = { 0 };
-
-	// calculate next instruction size (call recursively avr_op_analyze)
-	// and free next_op's esil string (we dont need it now)
-	avr_op_analyze (as,
-		&next_op,
-		op->addr + op->size, buf + op->size, len - op->size,
-		cpu);
-	r_strbuf_fini (&next_op.esil);
-	op->jump = (op->addr + next_op.size + 2) & CPU_PC_MASK (cpu);
-	op->fail = op->addr + 2;
-
-	// cycles
-	op->cycles = 1; // XXX: This is a bug, because depends on eval state,
-			// so it cannot be really be known until this
-			// instruction is executed by the ESIL interpreter!!!
-			// In case of evaluating to true, this instruction
-			// needs 2/3 cycles, elsewhere it needs only 1 cycle.
-	r_strbuf_appendf (&op->esil, "r%d,r%d,^,!,", r, d); // Rr == Rd
-	r_strbuf_appendf (&op->esil, "?{,0x%"PFMT64x",pc,:=,},", op->jump); // ?true => jmp
+	const int r = (buf[0] & 0xf) | ((buf[1] & 2) << 3);
+	const int d = (buf[0] >> 4) | ((buf[1] & 1) << 4);
+	r_strbuf_setf (&op->esil, "r%d,r%d,^,!,", r, d);
+	avr_skip (op, buf, cpu);
 }
 
 static void _inst__dec(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
@@ -712,52 +704,6 @@ static void _inst__eor(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, i
 	const ut32 r = (buf[0] & 0xf) | ((buf[1] & 2) << 3);
 	r_strbuf_appendf (&op->esil, "r%d,r%d,^=,$z,zf,:=,0,vf,:=,r%d,0x80,&,!,!,nf,:=,nf,sf,:=", r, d, d);
 	// 0: Rd ^= Rr
-}
-
-static void _inst__fmul(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
-	// FMUL Rd, Rr
-	if (len < 1) {
-		return;
-	}
-	const ut32 d = ((buf[0] >> 4) & 0x7) + 16;
-	const ut32 r = (buf[0] & 0x7) + 16;
-
-	r_strbuf_appendf (&op->esil, "0xffff,1,r%d,r%d,*,<<,&,r1_r0,=,", r, d); // 0: r1_r0 = (rd * rr) << 1
-	r_strbuf_append (&op->esil, "r1_r0,0x8000,&,!,!,cf,:=,"); // C = R/15
-	r_strbuf_append (&op->esil, "$z,zf,:="); // Z = !R
-}
-
-static void _inst__fmuls(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
-	// FMULS Rd, Rr
-	if (len < 1) {
-		return;
-	}
-	const ut32 d = ((buf[0] >> 4) & 0x7) + 16;
-	const ut32 r = (buf[0] & 0x7) + 16;
-
-	r_strbuf_append (&op->esil, "1,");
-	r_strbuf_appendf (&op->esil, "r%d,DUP,0x80,&,?{,0xff00,|,},", d); // sign extension Rd
-	r_strbuf_appendf (&op->esil, "r%d,DUP,0x80,&,?{,0xff00,|,},", r); // sign extension Rr
-	r_strbuf_append (&op->esil, "*,<<,r1_r0,=,"); // 0: (Rd*Rr)<<1
-
-	r_strbuf_append (&op->esil, "r1_r0,0x8000,&,!,!,cf,:=,"); // C = R/16
-	r_strbuf_append (&op->esil, "$z,zf,:="); // Z = !R
-}
-
-static void _inst__fmulsu(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
-	// FMULSU Rd, Rr
-	if (len < 1) {
-		return;
-	}
-	const ut32 d = ((buf[0] >> 4) & 0x7) + 16;
-	const ut32 r = (buf[0] & 0x7) + 16;
-
-	r_strbuf_append (&op->esil, "1,");
-	r_strbuf_appendf (&op->esil, "r%d,DUP,0x80,&,?{,0xff00,|,},", d); // sign extension Rd
-	r_strbuf_appendf (&op->esil, "r%d,*,<<,r1_r0,=,", r); // 0: (Rd*Rr)<<1
-
-	r_strbuf_append (&op->esil, "r1_r0,0x8000,&,!,!,cf,:=,"); // C = R/16
-	r_strbuf_append (&op->esil, "$z,zf,:="); // Z = !R
 }
 
 static void _inst__ijmp(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
@@ -1051,47 +997,27 @@ static void _inst__movw(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, 
 }
 
 static void _inst__mul(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
-	// MUL Rd, Rr
 	if (len < 2) {
 		return;
 	}
-	const ut32 d = ((buf[1] << 4) & 0x10) | ((buf[0] >> 4) & 0x0f);
-	const ut32 r = ((buf[1] << 3) & 0x10) | (buf[0] & 0x0f);
-
-	r_strbuf_appendf (&op->esil, "r%d,r%d,*,r1_r0,=,", r, d); // 0: r1_r0 = rd * rr
-	r_strbuf_append (&op->esil, "r1_r0,0x8000,&,!,!,cf,:=,"); // C = R/15
-	r_strbuf_append (&op->esil, "$z,zf,:="); // Z = !R
-}
-
-static void _inst__muls(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
-	// MULS Rd, Rr
-	if (len < 1) {
-		return;
+	const ut32 d = buf[0] >> 4;
+	const ut32 r = buf[0] & 0xf;
+	bool fractional = false;
+	if (buf[1] == 0x02) { // MULS
+		r_strbuf_setf (&op->esil, "8,r%u,~,8,r%u,~,", 16 + d, 16 + r);
+	} else if (buf[1] == 0x03) { // MULSU, FMUL, FMULS, FMULSU
+		const ut8 mode = buf[0] & 0x88;
+		const bool signed_d = mode != 0x08;
+		const bool signed_r = mode == 0x80;
+		fractional = mode != 0;
+		r_strbuf_setf (&op->esil, "%sr%u,%s%sr%u,%s",
+			signed_d? "8,": "", 16 + (d & 7), signed_d? "~,": "",
+			signed_r? "8,": "", 16 + (r & 7), signed_r? "~,": "");
+	} else { // MUL
+		r_strbuf_setf (&op->esil, "r%u,r%u,", d | ((buf[1] & 1) << 4), r | ((buf[1] & 2) << 3));
 	}
-	const ut32 d = (buf[0] >> 4 & 0x0f) + 16;
-	const ut32 r = (buf[0] & 0x0f) + 16;
-
-	r_strbuf_appendf (&op->esil, "r%d,DUP,0x80,&,?{,0xff00,|,},", d); // sign extension Rd
-	r_strbuf_appendf (&op->esil, "r%d,DUP,0x80,&,?{,0xff00,|,},", r); // sign extension Rr
-	r_strbuf_append (&op->esil, "*,r1_r0,=,"); // 0: (Rd*Rr)
-
-	r_strbuf_append (&op->esil, "r1_r0,0x8000,&,!,!,cf,:=,"); // C = R/16
-	r_strbuf_append (&op->esil, "$z,zf,:="); // Z = !R
-}
-
-static void _inst__mulsu(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
-	// MULSU Rd, Rr
-	if (len < 1) {
-		return;
-	}
-	const ut32 d = (buf[0] >> 4 & 0x07) + 16;
-	const ut32 r = (buf[0] & 0x07) + 16;
-
-	r_strbuf_appendf (&op->esil, "r%d,DUP,0x80,&,?{,0xff00,|,},", d); // sign extension Rd
-	r_strbuf_appendf (&op->esil, "r%d,*,r1_r0,=,", r); // 0: (Rd*Rr)
-
-	r_strbuf_append (&op->esil, "r1_r0,0x8000,&,!,!,cf,:=,"); // C = R/16
-	r_strbuf_append (&op->esil, "$z,zf,:="); // Z = !R
+	// C takes bit 15 before the fractional shift. Z uses the stored word.
+	r_strbuf_appendf (&op->esil, "*,DUP,0x8000,&,!,!,cf,:=,%sr1_r0,=,$z,zf,:=", fractional? "DUP,+,": "");
 }
 
 static void _inst__neg(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
@@ -1351,93 +1277,26 @@ static void _inst__sbi(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, i
 }
 
 static void _inst__sbix(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
-	// SBIC A, b
-	// SBIS A, b
-	if (len < 2) {
-		return;
-	}
-	int a = (buf[0] >> 3) & 0x1f;
-	int b = buf[0] & 0x07;
-	RAnalOp next_op = { 0 };
-	RStrBuf *io_port;
-
+	const ut8 port = buf[0] >> 3;
 	op->type2 = 0;
-	op->val = a;
+	op->val = port;
 	op->family = R_ANAL_OP_FAMILY_IO;
-
-	// calculate next instruction size (call recursively avr_op_analyze)
-	// and free next_op's esil string (we dont need it now)
-	avr_op_analyze (as,
-		&next_op,
-		op->addr + op->size, buf + op->size,
-		len - op->size,
-		cpu);
-	r_strbuf_fini (&next_op.esil);
-	op->jump = (op->addr + next_op.size + 2) & CPU_PC_MASK (cpu);
-	op->fail = op->addr + op->size;
-
-	// cycles
-	op->cycles = 1; // XXX: This is a bug, because depends on eval state,
-			// so it cannot be really be known until this
-			// instruction is executed by the ESIL interpreter!!!
-			// In case of evaluating to false, this instruction
-			// needs 2/3 cycles, elsewhere it needs only 1 cycle.
-
-	// read port a and clear bit b
-	io_port = __generic_io_dest (a, 0, cpu);
-	r_strbuf_appendf (&op->esil, "%d,1,<<,%s,&,", b, r_strbuf_get (io_port)); // IO(A,b)
-	r_strbuf_append (&op->esil, (buf[1] & 0xe) == 0xc ? "!," // SBIC => branch if 0
-							   : "!,!,"); // SBIS => branch if 1
-	r_strbuf_appendf (&op->esil, "?{,0x%"PFMT64x",pc,:=,},", op->jump); // ?true => jmp
-	r_strbuf_free (io_port);
-}
-
-static void _inst__sbiw(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
-	// SBIW Rd+1:Rd, K
-	if (len < 1) {
+	if (len < 4) {
 		return;
 	}
-	int d = ((buf[0] & 0x30) >> 3) + 24;
-	int k = (buf[0] & 0xf) | ((buf[0] >> 2) & 0x30);
-	op->val = k;
-	r_strbuf_appendf (&op->esil, "%d,r%d_r%d,-=,", k, d + 1, d); // 0(Rd+1:Rd - Rr)
-	r_strbuf_append (&op->esil, "$z,zf,:=,");
-	r_strbuf_append (&op->esil, "15,$c,cf,:=,"); // C
-	r_strbuf_appendf (&op->esil, "r%d_r%d,0x8000,&,!,!,nf,:=,", d + 1, d); // N
-	r_strbuf_appendf (&op->esil, "r%d_r%d,0x8080,&,0x8080,!,vf,:=,", d + 1, d); // V
-	r_strbuf_append (&op->esil, "vf,nf,^,sf,:="); // S
+	RStrBuf *io = __generic_io_dest (port, 0, cpu);
+	r_strbuf_setf (&op->esil, "%u,%s,&,%s", 1u << (buf[0] & 7), r_strbuf_get (io), buf[1] & 2? "": "!,");
+	r_strbuf_free (io);
+	avr_skip (op, buf, cpu);
 }
 
 static void _inst__sbrx(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
-	// SBRC Rr, b
-	// SBRS Rr, b
-	if (len < 2) {
+	if (len < 4) {
 		return;
 	}
-	int b = buf[0] & 0x7;
-	int r = ((buf[0] >> 4) & 0xf) | ((buf[1] & 0x01) << 4);
-	RAnalOp next_op = { 0 };
-
-	// calculate next instruction size (call recursively avr_op_analyze)
-	// and free next_op's esil string (we dont need it now)
-	avr_op_analyze (as,
-		&next_op,
-		op->addr + op->size, buf + op->size, len - op->size,
-		cpu);
-	r_strbuf_fini (&next_op.esil);
-	op->jump = (op->addr + next_op.size + 2) & CPU_PC_MASK (cpu);
-	op->fail = op->addr + 2;
-
-	// cycles
-	op->cycles = 1; // XXX: This is a bug, because depends on eval state,
-			// so it cannot be really be known until this
-			// instruction is executed by the ESIL interpreter!!!
-			// In case of evaluating to false, this instruction
-			// needs 2/3 cycles, elsewhere it needs only 1 cycle.
-	r_strbuf_appendf (&op->esil, "%d,1,<<,r%d,&,", b, r); // Rr(b)
-	r_strbuf_append (&op->esil, (buf[1] & 0xe) == 0xc ? "!," // SBRC => branch if cleared
-							   : "!,!,"); // SBRS => branch if set
-	r_strbuf_appendf (&op->esil, "?{,0x%"PFMT64x",pc,:=,},", op->jump); // ?true => jmp
+	const int r = (buf[0] >> 4) | ((buf[1] & 1) << 4);
+	r_strbuf_setf (&op->esil, "%u,r%d,&,%s", 1u << (buf[0] & 7), r, buf[1] & 2? "": "!,");
+	avr_skip (op, buf, cpu);
 }
 
 static void _inst__sleep(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, int *fail, CPU_MODEL *cpu) {
@@ -1547,8 +1406,8 @@ static void _inst__swap(RArchSession *as, RAnalOp *op, const ut8 *buf, int len, 
 	r_strbuf_appendf (&op->esil, "r%d,=,", d); // Rd = result
 }
 
-OPCODE_DESC opcodes[] = {
-	{ "break", (0xffff), (0x9698), _inst__break, (1), (2), R_ANAL_OP_TYPE_TRAP },
+static const OPCODE_DESC opcodes[] = {
+	{ "break", (0xffff), (0x9598), _inst__break, (1), (2), R_ANAL_OP_TYPE_TRAP },
 	{ "eicall", (0xffff), (0x9519), _inst__eicall, (0), (2), R_ANAL_OP_TYPE_UCALL },
 	{ "eijmp", (0xffff), (0x9419), _inst__eijmp, (0), (2), R_ANAL_OP_TYPE_UJMP },
 	{ "icall", (0xffff), (0x9509), _inst__icall, (0), (2), R_ANAL_OP_TYPE_UCALL },
@@ -1561,17 +1420,17 @@ OPCODE_DESC opcodes[] = {
 	{ "spm", (0xffff), (0x95e8), _inst__spm, (1), (2), R_ANAL_OP_TYPE_TRAP },
 	{ "bclr", (0xff8f), (0x9488), _inst__bclr, (1), (2), R_ANAL_OP_TYPE_MOV },
 	{ "bset", (0xff8f), (0x9408), _inst__bset, (1), (2), R_ANAL_OP_TYPE_MOV },
-	{ "fmul", (0xff88), (0x0308), _inst__fmul, (2), (2), R_ANAL_OP_TYPE_MUL },
-	{ "fmuls", (0xff88), (0x0380), _inst__fmuls, (2), (2), R_ANAL_OP_TYPE_MUL },
-	{ "fmulsu", (0xff88), (0x0388), _inst__fmulsu, (2), (2), R_ANAL_OP_TYPE_MUL },
-	{ "mulsu", (0xff88), (0x0300), _inst__mulsu, (2), (2), R_ANAL_OP_TYPE_AND },
+	{ "fmul", (0xff88), (0x0308), _inst__mul, (2), (2), R_ANAL_OP_TYPE_MUL },
+	{ "fmuls", (0xff88), (0x0380), _inst__mul, (2), (2), R_ANAL_OP_TYPE_MUL },
+	{ "fmulsu", (0xff88), (0x0388), _inst__mul, (2), (2), R_ANAL_OP_TYPE_MUL },
+	{ "mulsu", (0xff88), (0x0300), _inst__mul, (2), (2), R_ANAL_OP_TYPE_MUL },
 	{ "des", (0xff0f), (0x940b), _inst__des, (0), (2), R_ANAL_OP_TYPE_CRYPTO },
-	{ "adiw", (0xff00), (0x9600), _inst__adiw, (2), (2), R_ANAL_OP_TYPE_ADD },
-	{ "sbiw", (0xff00), (0x9700), _inst__sbiw, (2), (2), R_ANAL_OP_TYPE_SUB },
+	{ "adiw", (0xff00), (0x9600), _inst__adiw_sbiw, (2), (2), R_ANAL_OP_TYPE_ADD },
+	{ "sbiw", (0xff00), (0x9700), _inst__adiw_sbiw, (2), (2), R_ANAL_OP_TYPE_SUB },
 	{ "cbi", (0xff00), (0x9800), _inst__cbi, (1), (2), R_ANAL_OP_TYPE_IO },
 	{ "sbi", (0xff00), (0x9a00), _inst__sbi, (1), (2), R_ANAL_OP_TYPE_IO },
 	{ "movw", (0xff00), (0x0100), _inst__movw, (1), (2), R_ANAL_OP_TYPE_MOV },
-	{ "muls", (0xff00), (0x0200), _inst__muls, (2), (2), R_ANAL_OP_TYPE_AND },
+	{ "muls", (0xff00), (0x0200), _inst__mul, (2), (2), R_ANAL_OP_TYPE_MUL },
 	{ "asr", (0xfe0f), (0x9405), _inst__asr, (1), (2), R_ANAL_OP_TYPE_SAR },
 	{ "com", (0xfe0f), (0x9400), _inst__com, (1), (2), R_ANAL_OP_TYPE_NOT },
 	{ "dec", (0xfe0f), (0x940a), _inst__dec, (1), (2), R_ANAL_OP_TYPE_SUB },
@@ -1619,7 +1478,7 @@ OPCODE_DESC opcodes[] = {
 	{ "cpse", (0xfc00), (0x1000), _inst__cpse, (0), (2), R_ANAL_OP_TYPE_CJMP },
 	{ "eor", (0xfc00), (0x2400), _inst__eor, (1), (2), R_ANAL_OP_TYPE_XOR },
 	{ "mov", (0xfc00), (0x2c00), _inst__mov, (1), (2), R_ANAL_OP_TYPE_MOV },
-	{ "mul", (0xfc00), (0x9c00), _inst__mul, (2), (2), R_ANAL_OP_TYPE_AND },
+	{ "mul", (0xfc00), (0x9c00), _inst__mul, (2), (2), R_ANAL_OP_TYPE_MUL },
 	{ "or", (0xfc00), (0x2800), _inst__or, (1), (2), R_ANAL_OP_TYPE_OR },
 	{ "sbc", (0xfc00), (0x0800), _inst__sbc, (1), (2), R_ANAL_OP_TYPE_SUB },
 	{ "sub", (0xfc00), (0x1800), _inst__sub, (1), (2), R_ANAL_OP_TYPE_SUB },
@@ -1635,7 +1494,7 @@ OPCODE_DESC opcodes[] = {
 	{ "subi", (0xf000), (0x5000), _inst__subi, (1), (2), R_ANAL_OP_TYPE_SUB },
 	{ "ldd", (0xd200), (0x8000), _inst__ldd, (0), (2), R_ANAL_OP_TYPE_LOAD },
 	{ "std", (0xd200), (0x8200), _inst__std, (0), (2), R_ANAL_OP_TYPE_STORE },
-	{ "unknown", 0, 0, (void *)0, 2, 1, R_ANAL_OP_TYPE_UNK }
+	{ "unknown", 0, 0, NULL, 1, 2, R_ANAL_OP_TYPE_UNK }
 };
 
 static void set_invalid_op(RAnalOp *op, ut64 addr) {
@@ -1650,79 +1509,49 @@ static void set_invalid_op(RAnalOp *op, ut64 addr) {
 	r_strbuf_set (&op->esil, "1,$");
 }
 
-static OPCODE_DESC *avr_op_analyze(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len, CPU_MODEL *cpu) {
-	OPCODE_DESC *opcode_desc;
+static const OPCODE_DESC *avr_opcode(ut16 ins) {
+	const OPCODE_DESC *desc;
+	for (desc = opcodes; desc->handler; desc++) {
+		if ((ins & desc->mask) == desc->selector) {
+			break;
+		}
+	}
+	return desc;
+}
+
+static const OPCODE_DESC *avr_op_analyze(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len, CPU_MODEL *cpu) {
 	if (len < 2) {
 		return NULL;
 	}
-	ut16 ins = (buf[1] << 8) | buf[0];
-	int fail;
-	char *t;
-
-	// process opcode
-	for (opcode_desc = opcodes; opcode_desc->handler; opcode_desc++) {
-		if ((ins & opcode_desc->mask) == opcode_desc->selector) {
-			fail = 0;
-
-			// copy default cycles/size values
-			op->cycles = opcode_desc->cycles;
-			op->size = opcode_desc->size;
-			op->type = opcode_desc->type;
-			op->jump = UT64_MAX;
-			op->fail = UT64_MAX;
-			// op->fail = addr + op->size;
-			op->addr = addr;
-
-			// start void esil expression
-			r_strbuf_setf (&op->esil, "%s", "");
-
-			// handle opcode
-			opcode_desc->handler (as, op, buf, len, &fail, cpu);
-			if (fail) {
-				goto INVALID_OP;
-			}
-			if (op->cycles <= 0) {
-				// eprintf ("opcode %s @%"PFMT64x" returned 0 cycles.\n", opcode_desc->name, op->addr);
-				opcode_desc->cycles = 2;
-			}
-			op->nopcode = (op->type == R_ANAL_OP_TYPE_UNK);
-
-			// remove trailing coma (COMETE LA COMA)
-			t = r_strbuf_get (&op->esil);
-			if (t && strlen (t) > 1) {
-				t += strlen (t) - 1;
-				if (*t == ',') {
-					*t = '\0';
-				}
-			}
-
-			return opcode_desc;
-		}
+	const OPCODE_DESC *desc = avr_opcode (r_read_le16 (buf));
+	if (!desc->handler) {
+		set_invalid_op (op, addr);
+		return NULL;
 	}
-#if 0
-	// ignore reserved opcodes (if they have not been caught by the previous loop)
-	if ((ins & 0xff00) == 0xff00 && (ins & 0xf) > 7) {
-		goto INVALID_OP;
-	}
-
-INVALID_OP:
-	// An unknown or invalid option has appeared.
-	//  -- Throw pokeball!
-	op->family = R_ANAL_OP_FAMILY_UNKNOWN;
-	op->type = R_ANAL_OP_TYPE_UNK;
+	op->cycles = desc->cycles;
+	op->size = desc->size;
+	op->type = desc->type;
+	op->jump = UT64_MAX;
+	op->fail = UT64_MAX;
 	op->addr = addr;
-	op->nopcode = 1;
-	op->cycles = 1;
-	op->size = 2;
-	// launch esil trap (for communicating upper layers about this weird
-	// and stinky situation
-	r_strbuf_set (&op->esil, "1,$");
-#else
-INVALID_OP:
-	set_invalid_op (op, addr);
-#endif
-
-	return NULL;
+	r_strbuf_set (&op->esil, "");
+	int fail = 0;
+	desc->handler (as, op, buf, len, &fail, cpu);
+	if (fail) {
+		set_invalid_op (op, addr);
+		return NULL;
+	}
+	if (op->cycles <= 0) {
+		op->cycles = 2;
+	}
+	op->nopcode = op->type == R_ANAL_OP_TYPE_UNK;
+	char *esil = r_strbuf_get (&op->esil);
+	const size_t n = r_strbuf_length (&op->esil);
+	if (n && esil[n - 1] == ',') {
+		esil[n - 1] = '\0';
+		op->esil.len--;
+	}
+	return desc;
 }
 
 static bool encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask) {
@@ -2318,7 +2147,7 @@ static ut8 *anal_mask_avr(RArchSession *as, int size, const ut8 *data, ut64 at) 
 	CPU_MODEL *cpu = get_cpu_model (as->data, as->config->cpu);
 
 	for (idx = 0; idx + 1 < size; idx += op->size) {
-		OPCODE_DESC* opcode_desc = avr_op_analyze (as, op, at + idx, data + idx, size - idx, cpu);
+		const OPCODE_DESC *opcode_desc = avr_op_analyze (as, op, at + idx, data + idx, size - idx, cpu);
 
 		if (op->size < 1) {
 			break;

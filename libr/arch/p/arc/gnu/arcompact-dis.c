@@ -58,6 +58,8 @@ static bfd_vma bfd_getm32_ac(unsigned int) ATTRIBUTE_UNUSED;
 #define BIT(word,n)       ((word) & (1 << (n)))
 /* START ARC LOCAL */
 #define BITS(word,s,e)    (((word) << (sizeof (word)*8-1 - (e))) >> ((s)+(sizeof (word)*8-1 - (e))))
+/* signed variant, the left shift is done on the unsigned value */
+#define SBITS(word,s,e)   ((int) ((unsigned) (word) << (31 - (e))) >> ((s) + (31 - (e))))
 /* END ARC LOCAL */
 #define OPCODE(word)      (BITS ((word), 27, 31))
 /* Undef macros from arc.h to avoid redefinition warnings */
@@ -78,31 +80,31 @@ static bfd_vma bfd_getm32_ac(unsigned int) ATTRIBUTE_UNUSED;
  * FIELDS_AC is the 11-bit signed immediate value used for
  * GP-relative instructions.
  */
-#define FIELDS_AC(word)   (BITS (((signed int) (word)), 0, 8))
+#define FIELDS_AC(word)   (SBITS ((word), 0, 8))
 
 /*
  * FIELDD is signed in all of its uses, so we make sure argument is
  * treated as signed for bit shifting purposes.
  */
-#define FIELDD(word)      (BITS (((signed int) (word)), 16, 23))
+#define FIELDD(word)      (SBITS ((word), 16, 23))
 
 /*
  * FIELDD9 is the 9-bit signed immediate value used for
  * load/store instructions.
  */
-#define FIELDD9(word)     ((BITS(((signed int)(word)),15,15) << 8) | (BITS((word),16,23)))
+#define FIELDD9(word)     (((int) ((unsigned) SBITS ((word),15,15) << 8)) | (BITS((word),16,23)))
 
 /*
  * FIELDS is the 12-bit signed immediate value
  */
-#define FIELDS(word)      ((BITS(((signed int)(word)),0,5) << 6) | (BITS((word),6,11)))
+#define FIELDS(word)      (((int) ((unsigned) SBITS ((word),0,5) << 6)) | (BITS((word),6,11)))
 
 /*
  * FIELD S9 is the 9-bit signed immediate value used for
  * bbit0/bbit instruction
  */
-#define FIELDS9(word)     (((BITS(((signed int)(word)),15,15) << 7) | (BITS((word),17,23))) << 1)
-#define FIELDS9_FLAG(word)     (((BITS(((signed int)(word)),0,5) << 6) | (BITS((word),6,11))) )
+#define FIELDS9(word)     ((((int) ((unsigned) SBITS ((word),15,15) << 7)) | (BITS((word),17,23))) << 1)
+#define FIELDS9_FLAG(word)     ((((int) ((unsigned) SBITS ((word),0,5) << 6)) | (BITS((word),6,11))) )
 
 #define PUT_NEXT_WORD_IN(a) {		\
 	if (is_limm == 1 && !NEXT_WORD(1))       	\
@@ -347,7 +349,7 @@ my_sprintf (struct arcDisState *state, char *buf, const char*format, ...)
 {
   char *bp;
   const char *p;
-  int size, leading_zero, regMap[2];
+  int size, leading_zero;
   va_list ap;
   /* Compute remaining buffer space to prevent overflows */
   size_t bufsize = sizeof (state->operandBuffer) - (buf - state->operandBuffer);
@@ -357,8 +359,6 @@ my_sprintf (struct arcDisState *state, char *buf, const char*format, ...)
   bp = buf;
   *bp = 0;
   p = format;
-  regMap[0] = 0;
-  regMap[1] = 0;
   while (1) {
 	  switch (*p++) {
 	  case 0: goto DOCOMM; /*(return) */
@@ -447,8 +447,7 @@ my_sprintf (struct arcDisState *state, char *buf, const char*format, ...)
 	    /* Register. */
 	    int val = va_arg(ap,int);
 
-#define REG2NAME(num, name) case num: snprintf(bp,REMAINING(),""name); \
-			regMap[((num)<32)?0:1] |= 1<<((num)-(((num)<32)?0:32)); break;
+#define REG2NAME(num, name) case num: snprintf(bp,REMAINING(),""name); break;
 	    switch (val)
 	      {
 		REG2NAME(26, "gp");
@@ -2954,7 +2953,7 @@ dsmOneArcInst (bfd_vma addr, struct arcDisState *state, disassemble_info * info)
 	fieldC = FIELDS(state->words[0]);
       }
 
-      fieldC = fieldC << 1;
+      fieldC *= 2;
       fieldC += (addr & ~0x3);
 
       write_instr_name();
@@ -3224,9 +3223,9 @@ dsmOneArcInst (bfd_vma addr, struct arcDisState *state, disassemble_info * info)
       {
 	case 0:
 	case 3:
-	  fieldC = fieldC << 2; break;
+	  fieldC = (int) ((unsigned) fieldC << 2); break;
 	case 2:
-	  fieldC = fieldC << 1; break;
+	  fieldC = (int) ((unsigned) fieldC << 1); break;
       }
       fieldCisReg = 0;
 

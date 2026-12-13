@@ -170,6 +170,8 @@ static const char *gpr_map[] =
   "$t8", "$t9", "$p0", "$p1", "$fp", "$gp", "$lp", "$sp"
 };
 
+static const ut8 pushpop_last_reg[] = { 6, 8, 10, 14 };
+
 /* User special register.  */
 
 static const char *usr_map[][32] =
@@ -336,8 +338,7 @@ print_insn16 (bfd_vma pc, disassemble_info *info, uint32_t insn)
     case 0xf8:			/* push25 */
     case 0xf9:			/* pop25 */
       {
-	uint32_t res[] = { 6, 8, 10, 14 };
-	uint32_t re = res[__GF (insn, 5, 2)];
+	uint32_t re = pushpop_last_reg[__GF (insn, 5, 2)];
 
 	func (stream, "%s\t%s, %d", (insn & __BIT (7)) ? "pop25" : "push25",
 	      gpr_map[re], imm5u << 3);

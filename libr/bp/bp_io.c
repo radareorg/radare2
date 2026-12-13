@@ -4,21 +4,28 @@
 #include <config.h>
 
 R_API void r_bp_restore_one(RBreakpoint *bp, RBreakpointItem *b, bool set) {
-	if (set) {
-		//eprintf ("Setting bp at 0x%08"PFMT64x"\n", b->addr);
-		if (b->hw || !b->bbytes) {
-			eprintf ("hw breakpoints not yet supported\n");
-		} else {
-			bp->iob.write_at (bp->iob.io, b->addr, b->bbytes, b->size);
-		}
-	} else {
-		//eprintf ("Clearing bp at 0x%08"PFMT64x"\n", b->addr);
-		if (b->hw || !b->obytes) {
-			eprintf ("hw breakpoints not yet supported\n");
-		} else {
-			bp->iob.write_at (bp->iob.io, b->addr, b->obytes, b->size);
-		}
+	const ut8 *bytes = set? b->bbytes: b->obytes;
+	if (b->hw || !bytes) {
+		R_LOG_DEBUG ("hw breakpoints not yet supported");
+		return;
 	}
+	RIOBind *iob = &bp->iob;
+	if (b->obytes && b->bbytes) {
+		// sync with live memory so patches written while stopped are kept
+		ut8 *cur = malloc (b->size);
+		if (cur && iob->read_at (iob->io, b->addr, cur, b->size) == b->size) {
+			const bool installed = !memcmp (cur, b->bbytes, b->size);
+			if (set && !installed) {
+				memcpy (b->obytes, cur, b->size);
+			}
+			if (installed == set) {
+				free (cur);
+				return;
+			}
+		}
+		free (cur);
+	}
+	iob->write_at (iob->io, b->addr, bytes, b->size);
 }
 
 /**

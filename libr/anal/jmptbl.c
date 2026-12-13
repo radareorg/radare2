@@ -1365,6 +1365,19 @@ static bool backtrack_small_bound(RAnal *anal, RAnalBlock *bb, ut8 *bb_buf, int 
 	return false;
 }
 
+static bool jmptbl_guard_excludes_equal(RAnalCondType cond, bool table_on_jump) {
+	switch (cond) {
+	case R_ANAL_CONDTYPE_LO:
+	case R_ANAL_CONDTYPE_LT:
+		return table_on_jump;
+	case R_ANAL_CONDTYPE_HS:
+	case R_ANAL_CONDTYPE_GE:
+		return !table_on_jump;
+	default:
+		return false;
+	}
+}
+
 R_API bool try_get_delta_jmptbl_info(RAnal *anal, RAnalFunction *fcn, ut64 jmp_addr, ut64 lea_addr, ut64 *table_size, ut64 *default_case, st64 *start_casenum_shift) {
 	if (lea_addr > jmp_addr) {
 		return false;
@@ -1388,6 +1401,7 @@ R_API bool try_get_delta_jmptbl_info(RAnal *anal, RAnalFunction *fcn, ut64 jmp_a
 	}
 
 	bool foundCmp = false;
+	const bool is_x86 = r_str_startswith (r_str_get (R_UNWRAP3 (anal, config, arch)), "x86");
 	int len = 0;
 	ut64 cmp_val = 0;
 	ut64 i;
@@ -1402,10 +1416,17 @@ R_API bool try_get_delta_jmptbl_info(RAnal *anal, RAnalFunction *fcn, ut64 jmp_a
 				r_anal_op_fini (&tmp_aop);
 				continue;
 			}
-			// pick the fall-through edge as default when the jump targets the table dispatcher
 			const ut64 fallthrough = lea_addr + i + len;
-			*default_case = (tmp_aop.jump == fallthrough)? tmp_aop.fail: tmp_aop.jump;
-			if (tmp_aop.cond == R_ANAL_CONDTYPE_HI) {
+			*default_case = tmp_aop.jump == fallthrough? tmp_aop.fail: tmp_aop.jump;
+			if (is_x86) {
+				// The linear scan can infer a fall-through guard when the jump leaves its range.
+				const bool jumps_away = tmp_aop.jump != UT64_MAX
+					&& (tmp_aop.jump < lea_addr || tmp_aop.jump > jmp_addr);
+				if (isValid && cmp_val && jumps_away && tmp_aop.fail == fallthrough
+						&& jmptbl_guard_excludes_equal (tmp_aop.cond, false)) {
+					*table_size = cmp_val;
+				}
+			} else if (tmp_aop.cond == R_ANAL_CONDTYPE_HI) {
 				*table_size = cmp_val;
 			}
 			r_anal_op_fini (&tmp_aop);
@@ -1419,7 +1440,6 @@ R_API bool try_get_delta_jmptbl_info(RAnal *anal, RAnalFunction *fcn, ut64 jmp_a
 		}
 		isValid = jmptbl_cmp_info (&tmp_aop, true, table_size, &cmp_val, NULL);
 		r_anal_op_fini (&tmp_aop);
-		// TODO: check the jmp for whether val is included in valid range or not (ja vs jae)
 		foundCmp = true;
 	}
 	if (isValid) {
@@ -1566,7 +1586,13 @@ R_API bool try_get_jmptbl_info(RAnal *anal, RAnalFunction *fcn, ut64 addr, RAnal
 			break;
 		}
 		r_anal_op_fini (&tmp_aop);
-		// TODO: check the jmp for whether val is included in valid range or not (ja vs jae)
+		const bool table_on_jump = prev_bb->jump == my_bb->addr;
+		const bool has_default = *default_case != UT64_MAX && *default_case != my_bb->addr;
+		if (isValid && cmp_val && *table_size == cmp_val + 1 && has_default && prev_bb->cond
+				&& r_str_startswith (r_str_get (R_UNWRAP3 (anal, config, arch)), "x86")
+				&& jmptbl_guard_excludes_equal (prev_bb->cond->type, table_on_jump)) {
+			*table_size = cmp_val;
+		}
 		break;
 	}
 	if (isValid) {

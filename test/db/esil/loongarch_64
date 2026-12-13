@@ -631,3 +631,49 @@ EXPECT=<<EOF
 0x00000002
 EOF
 RUN
+
+NAME=loongarch ldptr.d and stptr.d sign extend a negative offset
+FILE=hex://64f8ff2665f8ff27ffffff538877665544332211efbeaddeefbeadde
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+ar a0=0
+ar a1=0xaabbccdd11223344
+ar sp=0x14
+aes
+ar a0
+ar pc
+p8 8 @ 0x0c
+aes
+ar pc
+p8 8 @ 0x0c
+p8 8 @ 0x14
+EOF
+EXPECT=<<EOF
+0x1122334455667788
+0x00000004
+8877665544332211
+0x00000008
+44332211ddccbbaa
+efbeaddeefbeadde
+EOF
+RUN
+
+NAME=loongarch stptr.w stores four bytes
+FILE=hex://65fcff25ffffff5300112233445566778899aabbefbeaddeefbeaddeefbeadde
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+ar a1=0xaabbccdd11223344
+ar sp=0x18
+aes
+ar pc
+p8 4 @ 0x14
+p8 8 @ 0x18
+EOF
+EXPECT=<<EOF
+0x00000004
+44332211
+efbeaddeefbeadde
+EOF
+RUN

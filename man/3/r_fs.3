@@ -434,7 +434,12 @@ region. ORPHAN requires a complete walk of live directory ownership and
 selects allocated clusters without a live owner; it differs from FREE.
 UNWRITTEN selects allocated ext4 blocks covered by unwritten extents of live
 files; these ranges also carry R_FS_RANGE_ALLOCATED and expose the stale
-physical bytes. Holes occupy no volume space, so allocation ranges never
+physical bytes. R_FS_RANGE_SLACK selects bytes past EOF in allocated blocks
+of live ext2 and ext4 files and directories. This includes the unused tail
+of the EOF block and any allocated blocks beyond it. These ranges carry
+R_FS_RANGE_ALLOCATED and may arrive out of address order. When requesting
+both SLACK and ALLOCATED, slack ranges may overlap allocation ranges.
+Holes occupy no volume space, so allocation ranges never
 report R_FS_RANGE_SPARSE. There is no fs.sparse search mode, and
 .Ic search.in
 fs modes skip any range whose physical offset is UT64_MAX.

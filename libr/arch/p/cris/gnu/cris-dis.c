@@ -23,6 +23,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <r_th.h>
 #include "../../../include/disas-asm.h"
 #include "../../../include/sysdep.h"
 #include "../../../include/opcode/cris.h"
@@ -96,8 +97,7 @@ static long no_of_case_offsets = 0;
 /* Candidate for next case_offset.  */
 static long last_immediate = 0;
 
-static int cris_constraint
-  (const char *, unsigned, unsigned, struct cris_disasm_data *);
+static int cris_constraint(const char *cs, unsigned int insn, unsigned int prefix_insn, const struct cris_opcode *prefix_opcodep, enum cris_disass_family distype);
 
 /* Parse disassembler options and store state in info.  FIXME: For the
    time being, we abuse static variables.  */
@@ -164,226 +164,96 @@ number_of_bits (unsigned int val)
   return bits;
 }
 
-/* Get an entry in the opcode-table.  */
+static const struct cris_opcode *find_opcode_entry(unsigned int insn, unsigned int prefix_insn, const struct cris_opcode *prefix_opcodep, enum cris_disass_family distype) {
+	const struct cris_opcode *max_matchedp = NULL;
+	const struct cris_opcode *opcodep;
+	int max_level_of_match = -1;
 
-static const struct cris_opcode *
-get_opcode_entry (unsigned int insn,
-		  unsigned int prefix_insn,
-		  struct cris_disasm_data *disdata)
-{
-  /* For non-prefixed insns, we keep a table of pointers, indexed by the
-     insn code.  Each entry is initialized when found to be NULL.  */
-  static const struct cris_opcode **opc_table = NULL;
-
-  const struct cris_opcode *max_matchedp = NULL;
-  const struct cris_opcode **prefix_opc_table = NULL;
-
-  /* We hold a table for each prefix that need to be handled differently.  */
-  static const struct cris_opcode **dip_prefixes = NULL;
-  static const struct cris_opcode **bdapq_m1_prefixes = NULL;
-  static const struct cris_opcode **bdapq_m2_prefixes = NULL;
-  static const struct cris_opcode **bdapq_m4_prefixes = NULL;
-  static const struct cris_opcode **rest_prefixes = NULL;
-
-  /* Allocate and clear the opcode-table.  */
-  if (!opc_table)
-    {
-      opc_table = calloc (65536, sizeof (opc_table[0]));
-      if (!opc_table) {
-	      return NULL;
-      }
-
-      dip_prefixes
-	= calloc (65536, sizeof (dip_prefixes[0]));
-      if (!dip_prefixes) {
-	      return NULL;
-      }
-
-      bdapq_m1_prefixes
-	= calloc (65536, sizeof (bdapq_m1_prefixes[0]));
-      if (!bdapq_m1_prefixes) {
-	      return NULL;
-      }
-
-      bdapq_m2_prefixes
-	= calloc (65536, sizeof (bdapq_m2_prefixes[0]));
-      if (!bdapq_m2_prefixes) {
-	      return NULL;
-      }
-
-      bdapq_m4_prefixes
-	= calloc (65536, sizeof (bdapq_m4_prefixes[0]));
-      if (!bdapq_m4_prefixes) {
-	      return NULL;
-      }
-
-      rest_prefixes
-	= calloc (65536, sizeof (rest_prefixes[0]));
-      if (!rest_prefixes) {
-	      return NULL;
-      }
-    }
-
-  /* Get the right table if this is a prefix.
-     This code is connected to cris_constraints in that it knows what
-     prefixes play a role in recognition of patterns; the necessary
-     state is reflected by which table is used.  If constraints
-     involving match or non-match of prefix insns are changed, then this
-     probably needs changing too.  */
-  if (prefix_insn != NO_CRIS_PREFIX)
-    {
-      const struct cris_opcode *popcodep
-	= (opc_table[prefix_insn]
-	   ? opc_table[prefix_insn]
-	   : get_opcode_entry (prefix_insn, NO_CRIS_PREFIX, disdata));
-
-      if (!popcodep) {
-	      return NULL;
-      }
-
-      if (popcodep->match == BDAP_QUICK_OPCODE)
-	{
-	  /* Since some offsets are recognized with "push" macros, we
-	     have to have different tables for them.  */
-	  int offset = (prefix_insn & 255);
-
-	  if (offset > 127) {
-		  offset -= 256;
-	  }
-
-	  switch (offset)
-	    {
-	    case -4:
-	      prefix_opc_table = bdapq_m4_prefixes;
-	      break;
-
-	    case -2:
-	      prefix_opc_table = bdapq_m2_prefixes;
-	      break;
-
-	    case -1:
-	      prefix_opc_table = bdapq_m1_prefixes;
-	      break;
-
-	    default:
-	      prefix_opc_table = rest_prefixes;
-	      break;
-	    }
-      } else if (popcodep->match == DIP_OPCODE) {
-	      /* We don't allow postincrement when the prefix is DIP, so use a
-	   different table for DIP.  */
-	      prefix_opc_table = dip_prefixes;
-      } else {
-	      prefix_opc_table = rest_prefixes;
-      }
-    }
-
-    if (prefix_insn != NO_CRIS_PREFIX && prefix_opc_table[insn]) {
-	    max_matchedp = prefix_opc_table[insn];
-    } else if (prefix_insn == NO_CRIS_PREFIX && opc_table[insn]) {
-	    max_matchedp = opc_table[insn];
-    } else {
-	    const struct cris_opcode *opcodep;
-	    int max_level_of_match = -1;
-
-	    for (opcodep = cris_opcodes;
-		    opcodep->name;
-		    opcodep++) {
-		    int level_of_match;
-
-		    if (disdata->distype == cris_dis_v32) {
-			    switch (opcodep->applicable_version) {
-			    case cris_ver_version_all:
-				    break;
-
-			    case cris_ver_v0_3:
-			    case cris_ver_v0_10:
-			    case cris_ver_v3_10:
-			    case cris_ver_sim_v0_10:
-			    case cris_ver_v8_10:
-			    case cris_ver_v10:
-			    case cris_ver_warning:
-				    continue;
-
-			    case cris_ver_v3p:
-			    case cris_ver_v8p:
-			    case cris_ver_v10p:
-			    case cris_ver_v32p:
-				    break;
-
-			    case cris_ver_v8:
-				    abort ();
-			    default:
-				    abort ();
-			    }
-		    } else {
-			    switch (opcodep->applicable_version) {
-			    case cris_ver_version_all:
-			    case cris_ver_v0_3:
-			    case cris_ver_v3p:
-			    case cris_ver_v0_10:
-			    case cris_ver_v8p:
-			    case cris_ver_v8_10:
-			    case cris_ver_v10:
-			    case cris_ver_sim_v0_10:
-			    case cris_ver_v10p:
-			    case cris_ver_warning:
-				    break;
-
-			    case cris_ver_v32p:
-				    continue;
-
-			    case cris_ver_v8:
-				    abort ();
-			    default:
-				    abort ();
-			    }
-		    }
-
-		    /* We give a double lead for bits matching the template in
-	     cris_opcodes.  Not even, because then "move p8,r10" would
-	     be given 2 bits lead over "clear.d r10".  When there's a
-	     tie, the first entry in the table wins.  This is
-	     deliberate, to avoid a more complicated recognition
-	     formula.  */
-		    if ((opcodep->match & insn) == opcodep->match && (opcodep->lose & insn) == 0 && ((level_of_match = cris_constraint (opcodep->args, insn, prefix_insn, disdata)) >= 0) && ((level_of_match += 2 * number_of_bits (opcodep->match | opcodep->lose)) > max_level_of_match)) {
-			    max_matchedp = opcodep;
-			    max_level_of_match = level_of_match;
-
-			    /* If there was a full match, never mind looking
-			 further.  */
-			    if (level_of_match >= 2 * 16) {
-				    break;
-			    }
-		    }
+	for (opcodep = cris_opcodes; opcodep->name; opcodep++) {
+		if ((insn & opcodep->match) != opcodep->match || (insn & opcodep->lose)) {
+			continue;
 		}
-      /* Fill in the new entry.
-
-	 If there are changes to the opcode-table involving prefixes, and
-	 disassembly then does not work correctly, try removing the
-	 else-clause below that fills in the prefix-table.  If that
-	 helps, you need to change the prefix_opc_table setting above, or
-	 something related.  */
-		if (prefix_insn == NO_CRIS_PREFIX) {
-			opc_table[insn] = max_matchedp;
+		if (distype == cris_dis_v32) {
+			switch (opcodep->applicable_version) {
+			case cris_ver_v0_3:
+			case cris_ver_v0_10:
+			case cris_ver_v3_10:
+			case cris_ver_sim_v0_10:
+			case cris_ver_v8_10:
+			case cris_ver_v10:
+			case cris_ver_warning:
+				continue;
+			case cris_ver_version_all:
+			case cris_ver_v3p:
+			case cris_ver_v8p:
+			case cris_ver_v10p:
+			case cris_ver_v32p:
+				break;
+			default:
+				abort ();
+			}
 		} else {
-			prefix_opc_table[insn] = max_matchedp;
+			switch (opcodep->applicable_version) {
+			case cris_ver_v32p:
+				continue;
+			case cris_ver_version_all:
+			case cris_ver_v0_3:
+			case cris_ver_v3p:
+			case cris_ver_v0_10:
+			case cris_ver_v8p:
+			case cris_ver_v8_10:
+			case cris_ver_v10:
+			case cris_ver_sim_v0_10:
+			case cris_ver_v10p:
+			case cris_ver_warning:
+				break;
+			default:
+				abort ();
+			}
 		}
-    }
 
-  return max_matchedp;
+		int level_of_match = cris_constraint (opcodep->args, insn, prefix_insn, prefix_opcodep, distype);
+		if (level_of_match < 0) {
+			continue;
+		}
+		// Prefer a higher bit match score and keep the first entry on ties.
+		level_of_match += 2 * number_of_bits (opcodep->match | opcodep->lose);
+		if (level_of_match > max_level_of_match) {
+			max_matchedp = opcodep;
+			max_level_of_match = level_of_match;
+			if (level_of_match >= 2 * 16) {
+				break;
+			}
+		}
+	}
+	return max_matchedp;
+}
+
+static const struct cris_opcode *get_opcode_entry(unsigned int insn, unsigned int prefix_insn, const struct cris_opcode *prefix_opcodep, enum cris_disass_family distype) {
+#if HAVE_TH_LOCAL
+	static R_TH_LOCAL struct {
+		ut64 key;
+		const struct cris_opcode *opcode;
+	} cache[4096];
+
+	// Reserve zero for unused entries. NO_CRIS_PREFIX is zero.
+	const ut64 key = ((ut64)(distype + 1) << 32) | ((ut64)prefix_insn << 16) | insn;
+	const size_t slot = (key ^ (key >> 12) ^ (key >> 24)) & (R_ARRAY_SIZE (cache) - 1);
+	if (cache[slot].key != key) {
+		cache[slot].opcode = find_opcode_entry (insn, prefix_insn, prefix_opcodep, distype);
+		cache[slot].key = key;
+	}
+	return cache[slot].opcode;
+#else
+	return find_opcode_entry (insn, prefix_insn, prefix_opcodep, distype);
+#endif
 }
 
 /* Return -1 if the constraints of a bitwise-matched instruction say
    that there is no match.  Otherwise return a nonnegative number
    indicating the confidence in the match (higher is better).  */
 
-static int
-cris_constraint (const char *cs,
-		 unsigned int insn,
-		 unsigned int prefix_insn,
-		 struct cris_disasm_data *disdata)
-{
+static int cris_constraint(const char *cs, unsigned int insn, unsigned int prefix_insn, const struct cris_opcode *prefix_opcodep, enum cris_disass_family distype) {
   int retval = 0;
   int tmp;
   int prefix_ok = 0;
@@ -394,7 +264,7 @@ cris_constraint (const char *cs,
 	  case '!':
 		  /* Do not recognize "pop" if there's a prefix and then only for
            v0..v10.  */
-		  if (prefix_insn != NO_CRIS_PREFIX || disdata->distype != cris_dis_v0_v10) {
+		  if (prefix_opcodep || distype != cris_dis_v0_v10) {
 			  return -1;
 		  }
 		  break;
@@ -422,7 +292,7 @@ cris_constraint (const char *cs,
 
 	  case 'S':
 		  /* A prefix operand without side-effect.  */
-		  if (prefix_insn != NO_CRIS_PREFIX && (insn & 0x400) == 0) {
+		  if (prefix_opcodep && (insn & 0x400) == 0) {
 			  prefix_ok = 1;
 			  break;
 		  } else {
@@ -434,13 +304,9 @@ cris_constraint (const char *cs,
 	  case 'Y':
 		  /* If this is a prefixed insn with postincrement (side-effect),
 	   the prefix must not be DIP.  */
-		  if (prefix_insn != NO_CRIS_PREFIX) {
-			  if (insn & 0x400) {
-				  const struct cris_opcode *prefix_opcodep = get_opcode_entry (prefix_insn, NO_CRIS_PREFIX, disdata);
-
-				  if (prefix_opcodep->match == DIP_OPCODE) {
-					  return -1;
-				  }
+		  if (prefix_opcodep) {
+			  if ((insn & 0x400) && prefix_opcodep->match == DIP_OPCODE) {
+				  return -1;
 			  }
 
 			  prefix_ok = 1;
@@ -453,34 +319,29 @@ cris_constraint (const char *cs,
 
 		  /* A "push" prefix.  Check for valid "push" size.
 	   In case of special register, it may be != 4.  */
-		  if (prefix_insn != NO_CRIS_PREFIX) {
-			  /* Match the prefix insn to BDAPQ.  */
-			  const struct cris_opcode *prefix_opcodep = get_opcode_entry (prefix_insn, NO_CRIS_PREFIX, disdata);
+		  if (prefix_opcodep && prefix_opcodep->match == BDAP_QUICK_OPCODE) {
+			  int pushsize = (prefix_insn & 255);
 
-			  if (prefix_opcodep->match == BDAP_QUICK_OPCODE) {
-				  int pushsize = (prefix_insn & 255);
-
-				  if (pushsize > 127) {
-					  pushsize -= 256;
-				  }
-
-				  if (s[1] == 'P') {
-					  unsigned int spec_reg = (insn >> 12) & 15;
-					  const struct cris_spec_reg *sregp = spec_reg_info (spec_reg, disdata->distype);
-
-					  /* For a special-register, the "prefix size" must
-		       match the size of the register.  */
-					  if (sregp && sregp->reg_size == (unsigned int)-pushsize) {
-						  break;
-					  }
-				  } else if (s[1] == 'R') {
-					  if ((insn & 0x30) == 0x20 && pushsize == -4) {
-						  break;
-					  }
-				  }
-				  /* FIXME:  Should abort here; next constraint letter
-		   *must* be 'P' or 'R'.  */
+			  if (pushsize > 127) {
+				  pushsize -= 256;
 			  }
+
+			  if (s[1] == 'P') {
+				  unsigned int spec_reg = (insn >> 12) & 15;
+				  const struct cris_spec_reg *sregp = spec_reg_info (spec_reg, distype);
+
+				  /* For a special-register, the "prefix size" must
+	       match the size of the register.  */
+				  if (sregp && sregp->reg_size == (unsigned int)-pushsize) {
+					  break;
+				  }
+			  } else if (s[1] == 'R') {
+				  if ((insn & 0x30) == 0x20 && pushsize == -4) {
+					  break;
+				  }
+			  }
+			  /* FIXME:  Should abort here; next constraint letter
+	   *must* be 'P' or 'R'.  */
 		  }
 		  return -1;
 
@@ -494,7 +355,7 @@ cris_constraint (const char *cs,
 		  break;
 
 	  case 'P': {
-		  const struct cris_spec_reg *sregp = spec_reg_info ((insn >> 12) & 15, disdata->distype);
+		  const struct cris_spec_reg *sregp = spec_reg_info ((insn >> 12) & 15, distype);
 
 		  /* Since we match four bits, we will give a value of 4-1 = 3
 	     in a match.  If there is a corresponding exact match of a
@@ -518,7 +379,7 @@ cris_constraint (const char *cs,
 	  }
   }
 
-  if (prefix_insn != NO_CRIS_PREFIX && !prefix_ok) {
+  if (prefix_opcodep && !prefix_ok) {
 	  return -1;
   }
 
@@ -1021,9 +882,10 @@ print_with_operands (const struct cris_opcode *opcodep,
 			/* It's [pc+].  This cannot possibly be anything
 			   but an address.  */
 			unsigned long number
-			  = prefix_buffer[2] + prefix_buffer[3] * 256
-			  + prefix_buffer[4] * 65536
-			  + prefix_buffer[5] * 0x1000000;
+			  = (int)((unsigned int)prefix_buffer[2]
+			  | ((unsigned int)prefix_buffer[3] << 8)
+			  | ((unsigned int)prefix_buffer[4] << 16)
+			  | ((unsigned int)prefix_buffer[5] << 24));
 
 			info->target = (bfd_vma) number;
 
@@ -1143,10 +1005,10 @@ print_with_operands (const struct cris_opcode *opcodep,
 			    break;
 
 			  case 4:
-			    number
-			      = prefix_buffer[2] + prefix_buffer[3] * 256
-			      + prefix_buffer[4] * 65536
-			      + prefix_buffer[5] * 0x1000000;
+			    number = (int)((unsigned int)prefix_buffer[2]
+				| ((unsigned int)prefix_buffer[3] << 8)
+				| ((unsigned int)prefix_buffer[4] << 16)
+				| ((unsigned int)prefix_buffer[5] << 24));
 			    break;
 
 			  default:
@@ -1246,7 +1108,7 @@ print_with_operands (const struct cris_opcode *opcodep,
 		  where -= 65536;
 	  }
 
-	  where += addr + ((disdata->distype == cris_dis_v32) ? 0 : 4);
+	  const bfd_vma target = addr + ((disdata->distype == cris_dis_v32) ? 0 : 4) + where;
 
 	  if (insn == BA_PC_INCR_OPCODE) {
 		  info->insn_type = dis_branch;
@@ -1254,14 +1116,14 @@ print_with_operands (const struct cris_opcode *opcodep,
 		  info->insn_type = dis_condbranch;
 	  }
 
-	  info->target = (bfd_vma) where;
+	  info->target = target;
 
 	  *tp = 0;
 	  tp = temp;
 	  (*info->fprintf_func) (info->stream, "%s%s ",
 				 temp, cris_cc_strings[insn >> 12]);
 
-	  (*info->print_address_func) ((bfd_vma) where, info);
+	  (*info->print_address_func) (target, info);
 	}
       break;
 
@@ -1478,7 +1340,7 @@ print_insn_cris_generic (bfd_vma memaddr,
 		    unsigned int prefix_insn = insn;
 		    int prefix_size = 0;
 
-		    matchedp = get_opcode_entry (insn, NO_CRIS_PREFIX, disdata);
+		    matchedp = get_opcode_entry (insn, NO_CRIS_PREFIX, NULL, disdata->distype);
 
 		    /* Check if we're supposed to write out prefixes as address
 	     modes and if this was a prefix.  */
@@ -1490,7 +1352,7 @@ print_insn_cris_generic (bfd_vma memaddr,
 			    prefix_opcodep = matchedp;
 
 			    insn = bufp[prefix_size] + bufp[prefix_size + 1] * 256;
-			    matchedp = get_opcode_entry (insn, prefix_insn, disdata);
+			    matchedp = get_opcode_entry (insn, prefix_insn, prefix_opcodep, disdata->distype);
 
 			    if (matchedp) {
 				    addr += prefix_size;

@@ -1,0 +1,19 @@
+NAME=cris bsr analysis matches the disassembler
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=cris
+e asm.bits=32
+s 0x100
+wx bfbefcffffff
+ao~jump
+wx bfbe00000080
+ao~jump
+wx bfbeffffff7f
+ao~jump
+EOF
+EXPECT=<<EOF
+jump: 0x000000fc
+jump: 0xffffffff80000100
+jump: 0x800000ff
+EOF
+RUN

@@ -31,6 +31,7 @@ static RList *functions_for_file(TreeState *ts, const char *file) {
 			char *fstr = r_str_newf ("0x%08"PFMT64x" %s", fcn->addr, fcn->name);
 			r_list_append (list, fstr);
 			if (r_list_length (list) > 5) {
+				free (s);
 				break;
 			}
 		}

@@ -134,47 +134,47 @@ struct nios2_reg
 #define IW_A_LSB 27
 #define IW_A_MSB 31
 #define IW_A_SZ 5
-#define IW_A_MASK 0x1f
+#define IW_A_MASK 0x1fU
 
 #define IW_B_LSB 22
 #define IW_B_MSB 26
 #define IW_B_SZ 5
-#define IW_B_MASK 0x1f
+#define IW_B_MASK 0x1fU
 
 #define IW_C_LSB 17
 #define IW_C_MSB 21
 #define IW_C_SZ 5
-#define IW_C_MASK 0x1f
+#define IW_C_MASK 0x1fU
 
 #define IW_IMM16_LSB 6
 #define IW_IMM16_MSB 21
 #define IW_IMM16_SZ 16
-#define IW_IMM16_MASK 0xffff
+#define IW_IMM16_MASK 0xffffU
 
 #define IW_IMM26_LSB 6
 #define IW_IMM26_MSB 31
 #define IW_IMM26_SZ 26
-#define IW_IMM26_MASK 0x3ffffff
+#define IW_IMM26_MASK 0x3ffffffU
 
 #define IW_OP_LSB 0
 #define IW_OP_MSB 5
 #define IW_OP_SZ 6
-#define IW_OP_MASK 0x3f
+#define IW_OP_MASK 0x3fU
 
 #define IW_OPX_LSB 11
 #define IW_OPX_MSB 16
 #define IW_OPX_SZ 6
-#define IW_OPX_MASK 0x3f
+#define IW_OPX_MASK 0x3fU
 
 #define IW_SHIFT_IMM5_LSB 6
 #define IW_SHIFT_IMM5_MSB 10
 #define IW_SHIFT_IMM5_SZ 5
-#define IW_SHIFT_IMM5_MASK 0x1f
+#define IW_SHIFT_IMM5_MASK 0x1fU
 
 #define IW_CONTROL_REGNUM_LSB 6
 #define IW_CONTROL_REGNUM_MSB 9
 #define IW_CONTROL_REGNUM_SZ 4
-#define IW_CONTROL_REGNUM_MASK 0xf
+#define IW_CONTROL_REGNUM_MASK 0xfU
 
 /* Operator mask and shift.  */
 #define OP_MASK_OP		(IW_OP_MASK << IW_OP_LSB)

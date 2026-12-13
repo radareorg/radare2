@@ -1010,6 +1010,7 @@ static ut32 fs_search_flags(const char *state) {
 		{ "bad", R_FS_RANGE_BAD },
 		{ "unknown", R_FS_RANGE_UNKNOWN },
 		{ "unwritten", R_FS_RANGE_UNWRITTEN },
+		{ "slack", R_FS_RANGE_SLACK },
 	};
 	size_t i;
 	for (i = 0; i < R_ARRAY_SIZE (modes); i++) {
@@ -1091,6 +1092,9 @@ R_API RList *r_core_get_boundaries_prot(RCore *core, R_UNUSED int perm, const ch
 				status == R_FS_WALK_UNSUPPORTED? "unsupported": "incomplete");
 			r_list_free (list);
 			return NULL;
+		}
+		if (flags == R_FS_RANGE_SLACK) {
+			search_merge_bounds (list, true);
 		}
 	} else if (!strcmp (mode, "flag")) {
 		const RVecFlagItemPtr *ls = r_flag_get_vec (core->flags, core->addr);

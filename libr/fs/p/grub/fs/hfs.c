@@ -30,6 +30,7 @@ https://developer.apple.com/documentation/mac/Files/Files-2.html */
 #include <grub/hfs_charorder.h>
 #include <stdlib.h>
 #include <r_types.h>
+#include <sdb/set.h>
 
 #define GRUB_HFS_SBLOCK 2
 #define GRUB_HFS_EMBED_HFSPLUS_SIG 0x482B
@@ -79,6 +80,9 @@ R_PACKED(
 		grub_uint32_t free_nodes;
 		grub_uint8_t unused[76];
 	});
+
+/* Index levels to descend before giving up on a looping tree.  */
+#define GRUB_HFS_MAX_TREE_DEPTH 16
 
 /* The state of a mounted HFS filesystem.  */
 struct grub_hfs_data {
@@ -160,34 +164,27 @@ struct grub_hfs_record {
 static int grub_hfs_find_node(struct grub_hfs_data *, char *, grub_uint32_t, int, char *, int, int);
 
 /* Find block BLOCK of the file FILE in the mounted UFS filesystem
-DATA.  The first 3 extents are described by DAT.  If cache is set,
-using caching to improve non-random reads.  */
+DATA.  The first 3 extents are described by DAT.  Every call walks the
+extent overflow file from the start, as a cache shared between calls would
+mix up the extents of different files and images.  */
 static unsigned int
-grub_hfs_block(struct grub_hfs_data *data, grub_hfs_datarecord_t dat, int file, int block, int cache, int depth) {
+grub_hfs_block(struct grub_hfs_data *data, grub_hfs_datarecord_t dat, int file, int block, int depth) {
 	grub_hfs_datarecord_t dr;
 	int pos = 0;
 	struct grub_hfs_extent_key key;
 	depth++;
 	if (depth > 10) {
-		printf ("too much recursivity is bad for your stack health\n");
-		return -1;
+		grub_error (GRUB_ERR_BAD_FS, "HFS extent lookup nests too deep");
+		return 0;
 	}
 
 	int tree = 0;
-	static int cache_file = 0;
-	static int cache_pos = 0;
-	static grub_hfs_datarecord_t cache_dr;
+	int lastpos = -1;
 
 	grub_memcpy (dr, dat, sizeof (dr));
 
 	key.forktype = 0;
 	key.fileid = grub_cpu_to_be32 (file);
-
-	if (cache && cache_file == file && block > cache_pos) {
-		pos = cache_pos;
-		key.first_block = grub_cpu_to_be16 (pos);
-		grub_memcpy (dr, cache_dr, sizeof (cache_dr));
-	}
 
 	for (;;) {
 		int i;
@@ -198,14 +195,6 @@ grub_hfs_block(struct grub_hfs_data *data, grub_hfs_datarecord_t dat, int file, 
 			if (grub_be_to_cpu16 (dr[i].count) + pos > block) {
 				int first = grub_be_to_cpu16 (dr[i].first_block);
 
-				/* If the cache is enabled, store the current position
-				in the tree.  */
-				if (tree && cache) {
-					cache_file = file;
-					cache_pos = pos;
-					grub_memcpy (cache_dr, dr, sizeof (cache_dr));
-				}
-
 				return (grub_be_to_cpu16 (data->sblock.first_block) + (first + block - pos) * GRUB_HFS_BLKS);
 			}
 
@@ -214,9 +203,20 @@ grub_hfs_block(struct grub_hfs_data *data, grub_hfs_datarecord_t dat, int file, 
 		}
 
 		/* Lookup the block in the extent overflow file.  */
+		if (tree && pos <= lastpos) {
+			/* The overflow extents did not cover any new block.  */
+			grub_error (GRUB_ERR_BAD_FS, "HFS extent overflow does not advance");
+			return 0;
+		}
+		lastpos = pos;
 		key.first_block = grub_cpu_to_be16 (pos);
 		tree = 1;
-		grub_hfs_find_node (data, (char *)&key, data->ext_root, 1, (char *)&dr, sizeof (dr), depth);
+		if (!grub_hfs_find_node (data, (char *)&key, data->ext_root, 1, (char *)&dr, sizeof (dr), depth)) {
+			if (!grub_errno) {
+				grub_error (GRUB_ERR_READ_ERROR, "no block found for file id 0x%x and block offset 0x%x", file, block);
+			}
+			return 0;
+		}
 		if (grub_errno) {
 			return 0;
 		}
@@ -247,7 +247,7 @@ grub_hfs_read_file(struct grub_hfs_data *data,
 		int blockend = data->blksz;
 		int skipfirst = 0;
 
-		blknr = grub_hfs_block (data, data->extents, data->fileid, i, 1, depth);
+		blknr = grub_hfs_block (data, data->extents, data->fileid, i, depth);
 		if (grub_errno) {
 			return -1;
 		}
@@ -430,8 +430,21 @@ grub_hfs_iterate_records(struct grub_hfs_data *data, int type, int idx, int this
 		char rawnode[512];
 		grub_uint16_t offsets[256];
 	} node;
+	/* Nodes already read from the sibling chain, a repeated one is a cycle.  */
+	SetU *seen = this? set_u_new (): NULL;
+	grub_err_t ret = 0;
+	if (this && !seen) {
+		return grub_error (GRUB_ERR_OUT_OF_MEMORY, "out of memory");
+	}
 
 	do {
+		if (seen) {
+			if (set_u_contains (seen, idx)) {
+				ret = grub_error (GRUB_ERR_BAD_FS, "HFS node chain loops");
+				break;
+			}
+			set_u_add (seen, idx);
+		}
 		struct grub_hfs_extent *dat = (struct grub_hfs_extent *) (type == 0
 				? (&data->sblock.catalog_recs)
 				: (&data->sblock.extent_recs));
@@ -439,16 +452,19 @@ grub_hfs_iterate_records(struct grub_hfs_data *data, int type, int idx, int this
 		/* Read the node into memory.  */
 		int divident = (data->blksz / nodesize);
 		if (divident == 0) {
-			return 1;
+			ret = 1;
+			break;
 		}
-		int blk = grub_hfs_block (data, dat, (type == 0)? GRUB_HFS_CNID_CAT: GRUB_HFS_CNID_EXT, idx / divident, 0, depth);
+		int blk = grub_hfs_block (data, dat, (type == 0)? GRUB_HFS_CNID_CAT: GRUB_HFS_CNID_EXT, idx / divident, depth);
 		blk += (idx % (data->blksz / nodesize));
 		if (grub_errno) {
-			return grub_errno;
+			ret = grub_errno;
+			break;
 		}
 
 		if (grub_disk_read (data->disk, blk, 0, sizeof (node), &node)) {
-			return grub_errno;
+			ret = grub_errno;
+			break;
 		}
 
 		// records live between the node descriptor and the offset table at the end of the node
@@ -458,6 +474,7 @@ grub_hfs_iterate_records(struct grub_hfs_data *data, int type, int idx, int this
 			break;
 		}
 		int i;
+		bool stop = false;
 		for (i = 0; i < reccnt; i++) {
 			int pos = (nodesize >> 1) - 1 - i;
 			R_PACKED (
@@ -486,16 +503,19 @@ grub_hfs_iterate_records(struct grub_hfs_data *data, int type, int idx, int this
 			};
 
 			if (node_hook (&node.node, &rec, closure)) {
-				// free (node.rawnode);
-				// free (node.offsets);
-				return 0;
+				stop = true;
+				break;
 			}
+		}
+		if (stop) {
+			break;
 		}
 
 		idx = grub_be_to_cpu32 (node.node.next);
 	} while (idx && this);
 
-	return 0;
+	set_u_free (seen);
+	return ret;
 }
 
 struct grub_hfs_find_node_closure {
@@ -560,6 +580,7 @@ static int grub_hfs_find_node(struct grub_hfs_data *data, char *key, grub_uint32
 	c.datalen = datalen;
 	c.isleaf = 0;
 	c.done = 0;
+	int level = 0;
 	do {
 		c.found = -1;
 		if (grub_hfs_iterate_records (data, type, idx, 0, grub_hfs_find_node_node_found, &c, depth)) {
@@ -569,7 +590,11 @@ static int grub_hfs_find_node(struct grub_hfs_data *data, char *key, grub_uint32
 			return 0;
 		}
 		idx = c.found;
-	} while (!c.isleaf);
+	} while (!c.isleaf && ++level < GRUB_HFS_MAX_TREE_DEPTH);
+	if (!c.isleaf) {
+		grub_error (GRUB_ERR_BAD_FS, "HFS B-tree too deep");
+		return 0;
+	}
 
 	return c.done;
 }
@@ -638,6 +663,7 @@ grub_hfs_iterate_dir(struct grub_hfs_data *data, grub_uint32_t root_idx, unsigne
 	c.closure = closure;
 	c.isleaf = 0;
 	c.next = 0;
+	int level = 0;
 	do {
 		c.found = -1;
 
@@ -650,7 +676,10 @@ grub_hfs_iterate_dir(struct grub_hfs_data *data, grub_uint32_t root_idx, unsigne
 		}
 
 		root_idx = c.found;
-	} while (!c.isleaf);
+	} while (!c.isleaf && ++level < GRUB_HFS_MAX_TREE_DEPTH);
+	if (!c.isleaf) {
+		return grub_error (GRUB_ERR_BAD_FS, "catalog tree too deep");
+	}
 
 	/* If there was a matching record in this leaf node, continue the
 	iteration until the last record was found.  */

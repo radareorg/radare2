@@ -67,3 +67,61 @@ EXPECT=<<EOF
 ok
 EOF
 RUN
+
+NAME=leak print and info commands
+FILE=malloc://512
+CMDS=<<EOF
+e log.level=0
+is?j > /dev/null
+iicj
+isej > /dev/null
+pfbq 40b40b first second
+pfb 4.. x y
+pfb b x
+pfb 65b x
+b 16
+poE aes-cbc 000102030405060708090a0b0c0d0e0f 000102030405060708090a0b0c0d0e0f
+poD aes-cbc 000102030405060708090a0b0c0d0e0f 000102030405060708090a0b0c0d0e0f
+poE aes-cbc 000102030405060708090a0b0c0d0e0f 0011
+b 0x100
+wx 5068656c6c6f
+prgl 6
+wx 7b2261223a7b2262223a5b312c322c335d7d7d
+s 12
+pj..
+s 0
+e io.va=false
+o--
+psn 16
+psnl 16
+ia
+iaj
+ioj
+?e ok
+EOF
+EXPECT=<<EOF
+{}
+0a940bb5416ef045f1c39458c653ea5a
+7b1c2ba268fdcaac8cf9b2ae94e921a9
+wx+68656c6c6f
+0x00000001  0  a
+0x00000006  1  b
+
+{}
+ok
+EOF
+RUN
+
+NAME=leak ia and iaj on fat Mach-O
+FILE=bins/mach0/fatmach0-3true
+CMDS=<<EOF
+ia
+iaj
+EOF
+EXPECT=<<EOF
+000 0x00001000 13792 x86_64 x86 64 all
+001 0x00005000 13760 x86_32 386
+002 0x00009000 13616 ppc_32 7400
+{"bins":[{"arch":"x86","bits":64,"offset":4096,"size":13792,"machine":"x86 64 all"},{"arch":"x86","bits":32,"offset":20480,"size":13760,"machine":"386"},{"arch":"ppc","bits":32,"offset":36864,"size":13616,"machine":"7400"}]}
+EOF
+RUN

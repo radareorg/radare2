@@ -3,6 +3,8 @@
 
 #define CR16_INSTR_MAXLEN 32
 #define STOR_LOAD_MASK 0x181F
+#define CR16_SMALL_PC_MASK 0x1ffff
+#define CR16_LARGE_PC_MASK 0x1fffff
 
 enum cr16_cmd_types {
 	CR16_TYPE_MOV,
@@ -10,8 +12,6 @@ enum cr16_cmd_types {
 	CR16_TYPE_MUL,
 	CR16_TYPE_SUB,
 	CR16_TYPE_CMP,
-	CR16_TYPE_BE,
-	CR16_TYPE_BNE,
 	CR16_TYPE_AND,
 	CR16_TYPE_OR,
 	CR16_TYPE_SCOND,
@@ -26,8 +26,7 @@ enum cr16_cmd_types {
 	CR16_TYPE_JCOND,
 	CR16_TYPE_JAL,
 	CR16_TYPE_JUMP,
-	CR16_TYPE_JUMP_UNK,
-	CR16_TYPE_RETX,
+	CR16_TYPE_RET,
 	CR16_TYPE_PUSH,
 	CR16_TYPE_POP,
 	CR16_TYPE_LOAD,
@@ -41,6 +40,7 @@ enum cr16_cmd_types {
 
 struct cr16_cmd {
 	st32 reladdr;
+	ut32 addr_mask;
 	unsigned type;
 	char instr[CR16_INSTR_MAXLEN];
 	char operands[CR16_INSTR_MAXLEN];
@@ -75,6 +75,7 @@ enum cr16_opcodes {
 	CR16_TBIT_R_R	= 0x3B,
 	CR16_TBIT_I_R	= 0x1B,
 	CR16_JUMP	= 0x2A,
+	CR16_JUMP_PAIR	= 0x0B,
 	CR16_JAL	= 0x3A,
 	CR16_BAL	= 0x1A,
 	CR16_LPR	= 0x38,

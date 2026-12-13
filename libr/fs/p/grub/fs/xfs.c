@@ -32,6 +32,8 @@
 #define XFS_INODE_FORMAT_INO 1
 #define XFS_INODE_FORMAT_EXT 2
 #define XFS_INODE_FORMAT_BTREE 3
+#define XFS_DIR2_LEAF_OFFSET (1ULL << 35)
+#define XFS_NO_BLOCK ((grub_uint64_t)-1)
 
 R_PACKED(
 	struct grub_xfs_sblock {
@@ -215,14 +217,20 @@ static inline bool records_fit(const void *recs, const char *end, int nrec, size
 	return nrec >= 0 && nrec <= (end - (const char *)recs) / (ptrdiff_t)recsize;
 }
 
+/* Map FILEBLOCK to a disk block, 0 for a hole.  If NEXT is set, it gets
+the first mapped file block after FILEBLOCK that the lookup saw, or
+XFS_NO_BLOCK when there is none, so callers can skip holes.  */
 static grub_disk_addr_t
-grub_xfs_read_block(grub_fshelp_node_t node, grub_disk_addr_t fileblock) {
+grub_xfs_map_block(grub_fshelp_node_t node, grub_disk_addr_t fileblock, grub_uint64_t *next) {
 	struct grub_xfs_btree_node *leaf = 0;
 	const char *end = (const char *)&node->inode + (1 << node->data->sblock.log2_inode);
 	int ex, nrec;
 	grub_xfs_extent *exts;
 	grub_uint64_t ret = 0;
 
+	if (next) {
+		*next = XFS_NO_BLOCK;
+	}
 	if (node->inode.format == XFS_INODE_FORMAT_BTREE) {
 		grub_unaligned_uint64_t *keys;
 		int level = grub_be_to_cpu16 (node->inode.data.btree.level);
@@ -249,6 +257,9 @@ grub_xfs_read_block(grub_fshelp_node_t node, grub_disk_addr_t fileblock) {
 				}
 			}
 
+			if (next && i < nrec && grub_be_to_cpu64 (keys[i]) < *next) {
+				*next = grub_be_to_cpu64 (keys[i]);
+			}
 			/* Sparse block.  */
 			if (i == 0) {
 				grub_free (leaf);
@@ -299,8 +310,11 @@ grub_xfs_read_block(grub_fshelp_node_t node, grub_disk_addr_t fileblock) {
 		grub_uint64_t offset = GRUB_XFS_EXTENT_OFFSET (exts, ex);
 		grub_uint64_t size = GRUB_XFS_EXTENT_SIZE (exts, ex);
 
-		/* Sparse block.  */
+		/* Sparse block, extents are sorted so this one is the next mapped.  */
 		if (fileblock < offset) {
+			if (next && offset < *next) {
+				*next = offset;
+			}
 			break;
 		} else if (fileblock < offset + size) {
 			ret = (fileblock - offset + start);
@@ -310,6 +324,42 @@ grub_xfs_read_block(grub_fshelp_node_t node, grub_disk_addr_t fileblock) {
 
 	grub_free (leaf);
 	return GRUB_XFS_FSB_TO_BLOCK (node->data, ret);
+}
+
+static grub_disk_addr_t
+grub_xfs_read_block(grub_fshelp_node_t node, grub_disk_addr_t fileblock) {
+	return grub_xfs_map_block (node, fileblock, NULL);
+}
+
+/* Read directory block BLK into BUF with one lookup per filesystem block.
+Return 1 when read, 0 when its first block is a hole (NEXT gets the next
+mapped file block, or XFS_NO_BLOCK), -1 on error.  */
+static int
+grub_xfs_read_dirblock(grub_fshelp_node_t dir, grub_uint64_t blk, char *buf, grub_uint64_t *next) {
+	struct grub_xfs_data *data = dir->data;
+	const int nblocks = 1 << data->sblock.log2_dirblk;
+	const int log2_sectors = data->sblock.log2_bsize - GRUB_DISK_SECTOR_BITS;
+	const grub_uint64_t fileblock = blk << data->sblock.log2_dirblk;
+	int i;
+
+	for (i = 0; i < nblocks; i++) {
+		char *dst = buf + ((grub_size_t)i << data->sblock.log2_bsize);
+		grub_disk_addr_t block = grub_xfs_map_block (dir, fileblock + i, i? NULL: next);
+		if (!block) {
+			if (grub_errno) {
+				return -1;
+			}
+			if (!i) {
+				return 0;
+			}
+			grub_memset (dst, 0, data->bsize);
+			continue;
+		}
+		if (grub_disk_read (data->disk, block << log2_sectors, 0, data->bsize, dst)) {
+			return -1;
+		}
+	}
+	return 1;
 }
 
 /* Read LEN bytes from the file described by DATA starting with byte
@@ -322,7 +372,7 @@ grub_xfs_read_file(grub_fshelp_node_t node,
 		void *closure),
 	void *closure,
 	int flags,
-	int pos,
+	grub_off_t pos,
 	grub_size_t len,
 	char *buf) {
 	return grub_fshelp_read_file (node->data->disk, node, read_hook, closure, flags, pos, len, buf, grub_xfs_read_block, grub_be_to_cpu64 (node->inode.size), node->data->sblock.log2_bsize - GRUB_DISK_SECTOR_BITS);
@@ -484,7 +534,6 @@ grub_xfs_iterate_dir(grub_fshelp_node_t dir,
 	case XFS_INODE_FORMAT_BTREE:
 	case XFS_INODE_FORMAT_EXT:
 		{
-			grub_ssize_t numread;
 			char *dirblock;
 			grub_uint64_t blk;
 			int dirblk_size, dirblk_log2;
@@ -497,9 +546,16 @@ grub_xfs_iterate_dir(grub_fshelp_node_t dir,
 				return 0;
 			}
 
+			/* Directory data blocks all sit below the 32 GiB leaf offset.  */
+			grub_uint64_t dirblks = grub_be_to_cpu64 (dir->inode.size);
+			if (dirblks > XFS_DIR2_LEAF_OFFSET) {
+				dirblks = XFS_DIR2_LEAF_OFFSET;
+			}
+			dirblks >>= dirblk_log2;
+
 			/* Iterate over every block the directory has.  */
 			for (blk = 0;
-				blk < (grub_be_to_cpu64 (dir->inode.size) >> dirblk_log2);
+				blk < dirblks;
 				blk++) {
 				/* The header is skipped, the first direntry is stored
 				from byte 16.  */
@@ -510,11 +566,25 @@ grub_xfs_iterate_dir(grub_fshelp_node_t dir,
 				struct grub_xfs_dirblock_tail *tail;
 				tail = (struct grub_xfs_dirblock_tail *)&dirblock[tail_start];
 
-				numread = grub_xfs_read_file (dir, 0, 0, 0, blk << dirblk_log2, dirblk_size, dirblock);
-				if (numread != dirblk_size) {
+				/* Skip holes, a huge corrupt size is mostly holes and every
+				zeroed entry would be looked up as an inode.  */
+				grub_uint64_t next;
+				int res = grub_xfs_read_dirblock (dir, blk, dirblock, &next);
+				if (res < 0) {
+					grub_free (dirblock);
 					return 0;
 				}
-
+				if (!res) {
+					if (next == XFS_NO_BLOCK) {
+						break;
+					}
+					/* Jump to the directory block holding the next mapped block.  */
+					grub_uint64_t nblk = next >> dir->data->sblock.log2_dirblk;
+					if (nblk > blk) {
+						blk = nblk - 1;
+					}
+					continue;
+				}
 				entries = (grub_be_to_cpu32 (tail->leaf_count) - grub_be_to_cpu32 (tail->leaf_stale));
 
 				/* Iterate over all entries within this block.  */
@@ -603,6 +673,11 @@ grub_xfs_mount(grub_disk_t disk) {
 	const grub_uint8_t log2_inode = data->sblock.log2_inode;
 	if (log2_bsize < GRUB_DISK_SECTOR_BITS || log2_bsize > 16 || grub_be_to_cpu32 (data->sblock.bsize) != 1U << log2_bsize || log2_inode < 8 || log2_inode > 11) {
 		grub_error (GRUB_ERR_BAD_FS, "invalid XFS block or inode size");
+		goto fail;
+	}
+	// directory blocks are at most 64 KiB
+	if (log2_bsize + data->sblock.log2_dirblk > 16) {
+		grub_error (GRUB_ERR_BAD_FS, "invalid XFS directory block size");
 		goto fail;
 	}
 

@@ -1,0 +1,15 @@
+ad "jmp #0x40" 5c7c0010
+ad "jmp 0x40" 5c3c0010
+ad "djnz 0x4, #32 nr" e47c0220
+ad "nop" 00000000
+ad "djnz 0x7fc, #511" e4ffffff
+ad "jmpret 0x7fc, #0x7fc wz wc" 5fffffff
+ad "jmpret 0x44, 0x40" 5cbc2210
+ad "if_ne jmp #0x7fc" 5c5401ff
+ad "tjz 0x0, #0" ec7c0000
+ad "tjnz 0x7fc, 0x4" e83ffe01
+ad "if_z_or_nc tjz 0x4, #3" ec6c0203
+ad "tjnz 0x4, #511 wr" e8fc03ff
+d "nop" 5c4001ff
+d "if_a waitpeq 0xd4, #490" f1446bea
+d "if_b waitpne 0x6ac, #52" f7f35634

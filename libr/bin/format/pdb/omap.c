@@ -38,9 +38,7 @@ void free_omap_stream(STpiStream *ss, void *stream) {
 	free (omap_stream->entries);
 }
 
-// the entry whose from is address, entries are sorted by from
-int omap_remap(void *stream, int address) {
-	SOmapStream *omap_stream = (SOmapStream *)stream;
+ut32 omap_remap(const SOmapStream *omap_stream, ut32 address) {
 	if (!omap_stream) {
 		return address;
 	}
@@ -48,18 +46,22 @@ int omap_remap(void *stream, int address) {
 	int hi = omap_stream->count;
 	while (lo < hi) {
 		const int mid = lo + (hi - lo) / 2;
-		if (omap_stream->entries[mid].from < (ut32)address) {
+		if (omap_stream->entries[mid].from < address) {
 			lo = mid + 1;
 		} else {
 			hi = mid;
 		}
 	}
-	if (lo >= omap_stream->count || omap_stream->entries[lo].from != (ut32)address) {
-		return -1;
+	if (lo == omap_stream->count || omap_stream->entries[lo].from != address) {
+		if (!lo) {
+			return UT32_MAX;
+		}
+		lo--;
 	}
 	const SOmapEntry *omap_entry = &omap_stream->entries[lo];
 	if (omap_entry->to == 0) {
 		return 0;
 	}
-	return omap_entry->to + (address - omap_entry->from);
+	ut32 mapped;
+	return r_add_overflow_ut32 (omap_entry->to, address - omap_entry->from, &mapped)? UT32_MAX: mapped;
 }

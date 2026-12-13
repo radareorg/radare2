@@ -6,7 +6,7 @@
 #include <capstone/capstone.h>
 #include <capstone/mips.h>
 
-R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out);
+R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, int bits);
 
 // https://www.mrc.uidaho.edu/mrc/people/jff/digital/MIPSir.html
 
@@ -941,9 +941,14 @@ static int analop_esil(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 					const char *rt = two? ARG (1): ARG (2);
 					const char *rs = two? ARG (0): ARG (1);
 					const char *rd = two? "t": ARG (0);
-					r_strbuf_appendf (&op->esil, sign? "%s,%s,<,%s,=":
-						(as->config->bits == 64)? ES_U("%s")","ES_U("%s")",<,%s,=":
-						ES_W("%s")","ES_W("%s")",<,%s,=", rt, rs, rd);
+					if (sign && as->config->bits != 64) {
+						// sign extend both operands so an immediate such as -1 equals a 32 bit register holding 0xffffffff
+						r_strbuf_appendf (&op->esil, "32,%s,~,32,%s,~,<,%s,=", rt, rs, rd);
+					} else {
+						r_strbuf_appendf (&op->esil, sign? "%s,%s,<,%s,=":
+							(as->config->bits == 64)? ES_U("%s")","ES_U("%s")",<,%s,=":
+							ES_W("%s")","ES_W("%s")",<,%s,=", rt, rs, rd);
+					}
 				}
 				break;
 			case MIPS_INS_MUL:
@@ -1841,7 +1846,7 @@ static bool encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask) {
 		return true;
 	}
 	ut8 buf[4] = {0};
-	if (mips_assemble (op->mnemonic, op->addr, buf) < 1) {
+	if (mips_assemble (op->mnemonic, op->addr, buf, as->config->bits) < 1) {
 		return false;
 	}
 	if (R_ARCH_CONFIG_IS_BIG_ENDIAN (as->config)) {

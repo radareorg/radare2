@@ -167,26 +167,49 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			break;
 		case SH_INS_BANDNOT:
 		case SH_INS_BCLR:
+			op->type = R_ANAL_OP_TYPE_AND;
+			break;
 		case SH_INS_BF:
-		case SH_INS_BF_S:
+		case SH_INS_BT:
+			op->type = R_ANAL_OP_TYPE_CJMP;
+			if (INSOP (0).type == SH_OP_MEM && INSOP (0).mem.address == SH_OP_MEM_PCR) {
+				op->jump = INSOP (0).mem.disp;
+			}
+			op->fail = op->addr + op->size;
+			break;
 		case SH_INS_BLD:
 		case SH_INS_BLDNOT:
+		case SH_INS_BST:
+			op->type = R_ANAL_OP_TYPE_MOV;
+			break;
 		case SH_INS_BOR:
 		case SH_INS_BORNOT:
+			op->type = R_ANAL_OP_TYPE_OR;
 			break;
 		case SH_INS_BRA:
-		case SH_INS_BRAF:
 			op->type = R_ANAL_OP_TYPE_JMP;
-			// XXX op->jump = insn->detail->sh.operands[0].mem.address;
+			if (INSOP (0).type == SH_OP_MEM && INSOP (0).mem.address == SH_OP_MEM_PCR) {
+				op->jump = INSOP (0).mem.disp;
+			}
+			break;
+		case SH_INS_BRAF:
+			op->type = R_ANAL_OP_TYPE_UJMP;
 			break;
 		case SH_INS_BSET:
+			op->type = R_ANAL_OP_TYPE_OR;
+			break;
 		case SH_INS_BSR:
 			op->type = R_ANAL_OP_TYPE_CALL;
+			if (INSOP (0).type == SH_OP_MEM && INSOP (0).mem.address == SH_OP_MEM_PCR) {
+				op->jump = INSOP (0).mem.disp;
+			}
+			// the delay slot runs before the branch is taken
+			op->fail = op->addr + 4;
 			break;
 		case SH_INS_BSRF:
-		case SH_INS_BST:
-		case SH_INS_BT:
-		case SH_INS_BT_S:
+			op->type = R_ANAL_OP_TYPE_UCALL;
+			op->fail = op->addr + 4;
+			break;
 		case SH_INS_BXOR:
 		case SH_INS_CLIPS:
 		case SH_INS_CLIPU:
@@ -248,9 +271,13 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		case SH_INS_ICBI:
 			break;
 		case SH_INS_JMP:
+			op->type = R_ANAL_OP_TYPE_UJMP;
+			break;
 		case SH_INS_JSR:
 		case SH_INS_JSR_N:
-			op->type = R_ANAL_OP_TYPE_JMP;
+			op->type = R_ANAL_OP_TYPE_UCALL;
+			// the delay slot runs before the branch is taken
+			op->fail = op->addr + 4;
 			break;
 		case SH_INS_LDBANK:
 		case SH_INS_LDC:
@@ -304,10 +331,12 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		case SH_INS_ROTCR:
 		case SH_INS_ROTL:
 		case SH_INS_ROTR:
-		case SH_INS_RTE:
 		case SH_INS_RTS:
-		case SH_INS_RTS_N:
+		case SH_INS_RTE:
 		case SH_INS_RTV_N:
+		case SH_INS_RTS_N:
+			op->type = R_ANAL_OP_TYPE_RET;
+			break;
 		case SH_INS_SETDMX:
 		case SH_INS_SETDMY:
 		case SH_INS_SETRC:

@@ -90,6 +90,7 @@ typedef struct rtti_msvc_anal_context_t {
 	RVecRecoveryTypeDescriptor type_descriptors; // <RecoveryTypeDescriptor>
 	HtUP *addr_td; // <ut64, RecoveryTypeDescriptor *>
 	HtUP *col_td_classes; // <ut64, char *> contains already recovered classes for col (or td) addresses
+	HtUP *td_classes; // <ut64, char *> classes holding a vtable of the td, recovered by a previous avrr
 } RRTTIMSVCAnalContext;
 
 RecoveryTypeDescriptor *recovery_anal_type_descriptor(RRTTIMSVCAnalContext *context, ut64 addr, RecoveryCompleteObjectLocator *col);
@@ -709,34 +710,34 @@ RecoveryTypeDescriptor *recovery_anal_type_descriptor(RRTTIMSVCAnalContext *cont
 	return td;
 }
 
-// whether the class holds a vtable of the type descriptor (recovered by a previous avrr)
-static bool class_has_td_vtable(RRTTIMSVCAnalContext *context, const char *class_name, RecoveryTypeDescriptor *td) {
+// index the classes of a previous avrr by the td of their vtables, so renamed classes are reused
+static bool collect_td_class(void *user, const char *class_name, const char *value) {
+	RRTTIMSVCAnalContext *context = user;
 	RVecAnalVTable *vtables = r_anal_class_vtable_get_all (context->vt_context->anal, class_name);
 	if (!vtables) {
-		return false;
+		return true;
 	}
-	bool found = false;
 	RAnalVTable *vtable;
 	R_VEC_FOREACH (vtables, vtable) {
 		RecoveryCompleteObjectLocator *col = ht_up_find (context->vtable_col, vtable->addr, NULL);
-		if (col && col->td == td) {
-			found = true;
-			break;
+		if (col && col->td && !ht_up_find (context->td_classes, col->td->addr, NULL)) {
+			ht_up_insert (context->td_classes, col->td->addr, strdup (class_name));
 		}
 	}
 	RVecAnalVTable_free (vtables);
-	return found;
+	return true;
 }
 
 // the class already recovered for the type descriptor, or a new unique class name
 static char *recovery_class_name(RRTTIMSVCAnalContext *context, const char *original_name, RecoveryTypeDescriptor *td) {
+	const char *recovered = ht_up_find (context->td_classes, td->addr, NULL);
+	if (recovered) {
+		return strdup (recovered);
+	}
 	RAnal *anal = context->vt_context->anal;
 	char *name = strdup (original_name);
 	int i = 1;
 	while (name && r_anal_class_exists (anal, name)) {
-		if (class_has_td_vtable (context, name, td)) {
-			return name;
-		}
 		if (anal->verbose) {
 			R_LOG_WARN ("class name %s already taken!", name);
 		}
@@ -956,6 +957,7 @@ R_IPI void r_anal_rtti_msvc_recover_all(RVTableContext *vt_context, RList *vtabl
 	context.addr_td = ht_up_new0 ();
 
 	context.col_td_classes = ht_up_new (NULL, (HtUPKvFreeFunc)str_value_free, (HtUPCalcSizeV)strlen);
+	context.td_classes = ht_up_new (NULL, (HtUPKvFreeFunc)str_value_free, (HtUPCalcSizeV)strlen);
 
 	RListIter *vtableIter;
 	RVTableInfo *table;
@@ -970,6 +972,7 @@ R_IPI void r_anal_rtti_msvc_recover_all(RVTableContext *vt_context, RList *vtabl
 			ht_up_insert (context.vtable_col, table->saddr, col);
 		}
 	}
+	r_anal_class_foreach (vt_context->anal, collect_td_class, &context);
 
 #if USE_TD_RECOVERY
 	RecoveryTypeDescriptor **td_it;
@@ -997,4 +1000,5 @@ R_IPI void r_anal_rtti_msvc_recover_all(RVTableContext *vt_context, RList *vtabl
 	RVecRecoveryTypeDescriptor_fini (&context.type_descriptors);
 	ht_up_free (context.addr_td);
 	ht_up_free (context.col_td_classes);
+	ht_up_free (context.td_classes);
 }

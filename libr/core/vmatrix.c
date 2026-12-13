@@ -1,6 +1,6 @@
 /* radare - LGPL - Copyright 2025 - pancake */
 
-#include <r_core.h>
+#include "visual_modes.h"
 
 static const char *level0_categories[] = {
 	"flags", "flagspaces", "functions", "symbols", "imports", "comments", "sections", NULL
@@ -995,7 +995,7 @@ R_API void r_core_visual_matrix(RCore *core) {
 			r_core_visual_prompt_input (core);
 			break;
 		case '!':
-			r_core_panels_root (core, core->panels_root);
+			visual_panels_open (core);
 			break;
 		case '\t': // Tab key - navigate to next item in level 1
 			if (rvm.level == 1) {

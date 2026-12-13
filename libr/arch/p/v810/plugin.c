@@ -44,7 +44,7 @@ static bool v810_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	ut64 addr = op->addr;
 	int len = op->size;
 	const ut8 *buf = op->bytes;
-	ut8 opcode, reg1, reg2, imm5, cond;
+	ut8 opcode, cond;
 	ut16 word2 = 0;
 	st32 jumpdisp;
 	struct v810_cmd cmd;
@@ -114,11 +114,25 @@ static bool v810_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	case V810_DIVU:
 		op->type = R_ANAL_OP_TYPE_DIV;
 		if (mask & R_ARCH_OP_MASK_ESIL) {
-			r_strbuf_appendf (&op->esil, "r%u,r%u,/=,r%u,r%u,%%,r30,=",
-						 REG1(word1), REG2(word1),
-						 REG1(word1), REG2(word1));
+			const ut8 divisor = REG1 (word1);
+			const ut8 dst = REG2 (word1);
+			const bool is_signed = opcode == V810_DIV;
+			// Division sets the ESIL trap itself. Only commit results for a nonzero divisor.
+			r_strbuf_appendf (&op->esil, is_signed? "32,r%u,~,32,r%u,~,~/": "r%u,r%u,/", divisor, dst);
+			r_strbuf_appendf (&op->esil, ",r%u,?{", divisor);
+			if (is_signed) {
+				r_strbuf_append (&op->esil, ",DUP,0x80000000,^,!,ov,:=");
+			} else {
+				clear_flags (op, V810_FLAG_OV);
+			}
+			if (dst != 30) {
+				r_strbuf_appendf (&op->esil, is_signed? ",32,r%u,~,32,r%u,~,~%%": ",r%u,r%u,%%", divisor, dst);
+				r_strbuf_append (&op->esil, ",r30,:=");
+			}
+			r_strbuf_appendf (&op->esil, ",r%u,=", dst);
+			update_flags (op, V810_FLAG_S | V810_FLAG_Z);
+			r_strbuf_append (&op->esil, ",}{,POP,}");
 		}
-		update_flags (op, V810_FLAG_OV | V810_FLAG_S | V810_FLAG_Z);
 		break;
 	case V810_JMP:
 		if (REG1 (word1) == 31) {
@@ -147,10 +161,19 @@ static bool v810_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	case V810_MUL:
 	case V810_MULU:
 		op->type = R_ANAL_OP_TYPE_MUL;
-		r_strbuf_appendf (&op->esil, "r%u,r%u,*=,32,r%u,r%u,*,>>,r30,=",
-						 REG1(word1), REG2(word1),
-						 REG1(word1), REG2(word1));
-		update_flags (op, V810_FLAG_OV | V810_FLAG_S | V810_FLAG_Z);
+		if (mask & R_ARCH_OP_MASK_ESIL) {
+			const ut8 src = REG1 (word1);
+			const ut8 dst = REG2 (word1);
+			const bool is_signed = opcode == V810_MUL;
+			r_strbuf_appendf (&op->esil, is_signed? "32,r%u,~,32,r%u,~,*": "r%u,r%u,*", src, dst);
+			// Overflow if extending the low word changes the product.
+			r_strbuf_appendf (&op->esil, ",DUP,DUP,%s,^,!,!,ov,:=", is_signed? "32,SWAP,~": "0xffffffff,&");
+			if (dst != 30) {
+				r_strbuf_append (&op->esil, ",DUP,32,SWAP,>>,r30,:=");
+			}
+			r_strbuf_appendf (&op->esil, ",r%u,=", dst);
+			update_flags (op, V810_FLAG_S | V810_FLAG_Z);
+		}
 		break;
 	case V810_XOR:
 		op->type = R_ANAL_OP_TYPE_XOR;
@@ -181,22 +204,18 @@ static bool v810_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		clear_flags (op, V810_FLAG_OV | V810_FLAG_S);
 		break;
 	case V810_CMP:
-		op->type = R_ANAL_OP_TYPE_CMP;
-		r_strbuf_appendf (&op->esil, "r%u,r%u,==",
-						 REG1(word1), REG2(word1));
-		update_flags (op, -1);
-		break;
 	case V810_CMP_IMM5:
-		op->type = R_ANAL_OP_TYPE_CMP;
-		r_strbuf_appendf (&op->esil, "%d,r%u,==",
-						  (st8)SEXT5(IMM5(word1)), REG2(word1));
-		update_flags (op, -1);
-		break;
 	case V810_SUB:
-		op->type = R_ANAL_OP_TYPE_SUB;
-		r_strbuf_appendf (&op->esil, "r%u,r%u,-=",
-						 REG1(word1), REG2(word1));
-		update_flags (op, -1);
+		op->type = opcode == V810_SUB? R_ANAL_OP_TYPE_SUB: R_ANAL_OP_TYPE_CMP;
+		if (mask & R_ARCH_OP_MASK_ESIL) {
+			if (opcode == V810_CMP_IMM5) {
+				r_strbuf_appendf (&op->esil, "%d,r%u,==", (st8)SEXT5 (IMM5 (word1)), REG2 (word1));
+			} else {
+				r_strbuf_appendf (&op->esil, "r%u,r%u,%s", REG1 (word1), REG2 (word1), opcode == V810_SUB? "-=": "==");
+			}
+			r_strbuf_append (&op->esil, ",32,$b,DUP,cy,:=,31,$b,^,ov,:=");
+			update_flags (op, V810_FLAG_S | V810_FLAG_Z);
+		}
 		break;
 	case V810_ADD:
 		op->type = R_ANAL_OP_TYPE_ADD;
@@ -217,51 +236,30 @@ static bool v810_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		update_flags(op, -1);
 		break;
 	case V810_SHR:
-		op->type = R_ANAL_OP_TYPE_SHR;
-		r_strbuf_appendf (&op->esil, "r%u,r%u,>>=",
-						 REG1(word1), REG2(word1));
-		update_flags (op, V810_FLAG_CY | V810_FLAG_S | V810_FLAG_Z);
-		clear_flags (op, V810_FLAG_OV);
-		break;
 	case V810_SHR_IMM5:
-		op->type = R_ANAL_OP_TYPE_SHR;
-		r_strbuf_appendf (&op->esil, "%u,r%u,>>=",
-						  (ut8)IMM5(word1), REG2(word1));
-		update_flags (op, V810_FLAG_CY | V810_FLAG_S | V810_FLAG_Z);
-		clear_flags (op, V810_FLAG_OV);
-		break;
 	case V810_SAR:
-		op->type = R_ANAL_OP_TYPE_SAR;
-		reg1 = REG1(word1);
-		reg2 = REG2(word1);
-		r_strbuf_appendf (&op->esil, "31,r%u,>>,?{,r%u,32,-,r%u,1,<<,--,<<,}{,0,},r%u,r%u,>>,|,r%u,=",
-						 reg2, reg1, reg1, reg1, reg2, reg2);
-		update_flags (op, V810_FLAG_CY | V810_FLAG_S | V810_FLAG_Z);
-		clear_flags (op, V810_FLAG_OV);
-		break;
 	case V810_SAR_IMM5:
-		op->type = R_ANAL_OP_TYPE_SAR;
-		imm5 = IMM5(word1);
-		reg2 = REG2(word1);
-		r_strbuf_appendf (&op->esil, "31,r%u,>>,?{,%u,32,-,%u,1,<<,--,<<,}{,0,},%u,r%u,>>,|,r%u,=",
-						  reg2, (ut8)imm5, (ut8)imm5, (ut8)imm5, reg2, reg2);
-		update_flags (op, V810_FLAG_CY | V810_FLAG_S | V810_FLAG_Z);
-		clear_flags (op, V810_FLAG_OV);
-		break;
 	case V810_SHL:
-		op->type = R_ANAL_OP_TYPE_SHL;
-		r_strbuf_appendf (&op->esil, "r%u,r%u,<<=",
-						 REG1(word1), REG2(word1));
-		update_flags (op, V810_FLAG_CY | V810_FLAG_S | V810_FLAG_Z);
-		clear_flags (op, V810_FLAG_OV);
+	case V810_SHL_IMM5: {
+		const bool imm = opcode == V810_SHR_IMM5 || opcode == V810_SAR_IMM5 || opcode == V810_SHL_IMM5;
+		const bool left = opcode == V810_SHL || opcode == V810_SHL_IMM5;
+		const bool sar = opcode == V810_SAR || opcode == V810_SAR_IMM5;
+		op->type = left? R_ANAL_OP_TYPE_SHL: sar? R_ANAL_OP_TYPE_SAR: R_ANAL_OP_TYPE_SHR;
+		if (mask & R_ARCH_OP_MASK_ESIL) {
+			const ut8 r2 = REG2 (word1);
+			r_strbuf_appendf (&op->esil, imm? "%u": "r%u,31,&", REG1 (word1));
+			// Align the outgoing bit so a zero count gives zero carry.
+			r_strbuf_appendf (&op->esil, left? ",r%u,<<,DUP,32,SWAP,>>": ",DUP,1,r%u,<<,>>", r2);
+			r_strbuf_append (&op->esil, ",1,&,cy,:=");
+			if (!left) {
+				r_strbuf_appendf (&op->esil, ",r%u,%s", r2, sar? "ASR": ">>");
+			}
+			r_strbuf_appendf (&op->esil, ",r%u,=", r2);
+			clear_flags (op, V810_FLAG_OV);
+			update_flags (op, V810_FLAG_S | V810_FLAG_Z);
+		}
 		break;
-	case V810_SHL_IMM5:
-		op->type = R_ANAL_OP_TYPE_SHL;
-		r_strbuf_appendf (&op->esil, "%u,r%u,<<=",
-						  (ut8)IMM5(word1), REG2(word1));
-		update_flags (op, V810_FLAG_CY | V810_FLAG_S | V810_FLAG_Z);
-		clear_flags (op, V810_FLAG_OV);
-		break;
+	}
 	case V810_LDB:
 		op->type = R_ANAL_OP_TYPE_LOAD;
 		r_strbuf_appendf (&op->esil, "r%u,%hd,+,[1],r%u,=",
@@ -315,16 +313,16 @@ static bool v810_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	case V810_JR:
 		jumpdisp = DISP26 (word1, word2);
 		op->jump = addr + jumpdisp;
-		op->fail = addr + 4;
 
 		if (opcode == V810_JAL) {
 			op->type = R_ANAL_OP_TYPE_CALL;
-			r_strbuf_appendf (&op->esil, "0x%"PFMT64x",+,r31,=,", op->fail);
+			op->fail = addr + 4;
+			r_strbuf_appendf (&op->esil, "0x%"PFMT64x",r31,=,", op->fail);
 		} else {
 			op->type = R_ANAL_OP_TYPE_JMP;
 		}
 
-		r_strbuf_appendf (&op->esil, "0x%"PFMT64x",+,pc,:=", op->jump);
+		r_strbuf_appendf (&op->esil, "0x%"PFMT64x",pc,:=", op->jump);
 		break;
 	case V810_BCOND:
 		cond = COND(word1);
@@ -436,14 +434,14 @@ static char *v810_regs(RArchSession *s) {
 		"gpr	pc	.32	128 0\n"
 
 		"gpr	psw .32 132 0\n"
-		"gpr	np  .1 132.16 0\n"
-		"gpr	ep  .1 132.17 0\n"
-		"gpr	ae  .1 132.18 0\n"
-		"gpr	id  .1 132.19 0\n"
-		"flg	cy  .1 132.28 0\n"
-		"flg	ov  .1 132.29 0\n"
-		"flg	s   .1 132.30 0\n"
-		"flg	z   .1 132.31 0\n";
+		"gpr	np  .1 132.15 0\n"
+		"gpr	ep  .1 132.14 0\n"
+		"gpr	ae  .1 132.13 0\n"
+		"gpr	id  .1 132.12 0\n"
+		"flg	cy  .1 132.3 0\n"
+		"flg	ov  .1 132.2 0\n"
+		"flg	s   .1 132.1 0\n"
+		"flg	z   .1 132.0 0\n";
 	return strdup (p);
 }
 

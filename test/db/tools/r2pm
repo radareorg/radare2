@@ -290,6 +290,28 @@ ERROR: Option '-i' requires one or more packages
 EOF
 RUN
 
+NAME=r2pm install reports missing package once
+FILE=malloc://512
+CMDS=<<EOF
+%R2PM_DBDIR=scripts/r2pm/radare2-pm/db
+%R2PM_GITDIR=scripts/r2pm
+%R2PM_OFFLINE=1
+%R2_LOG_LEVEL=3
+r2pm -ci r2pm-nonexistent-package
+?vi $?
+r2pm -bui r2pm-nonexistent-package
+?vi $?
+EOF
+EXPECT=<<EOF
+1
+1
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot find package: r2pm-nonexistent-package
+ERROR: Cannot find package: r2pm-nonexistent-package
+EOF
+RUN
+
 NAME=r2pm -u requires package
 FILE=malloc://512
 CMDS=!r2pm -u

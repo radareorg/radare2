@@ -28,11 +28,47 @@ static char *gb_split_operands(char *operands) {
 	return src;
 }
 
-static bool gb_parse_number(const char *operand, ut64 *value) {
+static size_t gb_number_length(const char *p) {
+	const char *hex_digits = "0123456789abcdefABCDEF";
+	const size_t len = strspn (p, "0123456789");
+	if (!isalpha ((ut8)p[len])) {
+		return len;
+	}
+	const size_t hex_len = len + strspn (p + len, hex_digits);
+	if (hex_len && p[hex_len] == 'h') {
+		return hex_len + 1;
+	}
+	if (len == 1 && *p == '0') {
+		const char *digits = NULL;
+		switch (p[1]) {
+		case 'x':
+		case 'X': {
+			const size_t end = 2 + strspn (p + 2, "0123456789abcdefABCDEF_");
+			return end > 2? end + (tolower ((ut8)p[end]) == 'u'): 0;
+		}
+		case 'b': case 'B': digits = "01"; break;
+		case 'o': case 'O': digits = "01234567"; break;
+		case 't': digits = "012"; break;
+		}
+		if (digits) {
+			const size_t prefixed_len = strspn (p + 2, digits);
+			return prefixed_len? prefixed_len + 2: 0;
+		}
+	}
+	return len && strchr ("botKkMmGg", p[len])? len + 1: len;
+}
+
+static bool gb_parse_number(const char *operand, ut64 max, ut64 *value) {
 	// RNum accepts partial expressions, so validate the complete operand first.
+	operand = r_str_trim_head_ro (operand);
+	if (*operand == '+') {
+		operand++;
+	}
 	const char *p = operand;
 	int depth = 0;
 	bool need_number = true;
+	bool literal = true;
+	bool negative = false;
 	while (*(p = r_str_trim_head_ro (p))) {
 		if (need_number) {
 			if (*p == '(') {
@@ -43,18 +79,12 @@ static bool gb_parse_number(const char *operand, ut64 *value) {
 				continue;
 			}
 			if (*p == '-' || *p == '~' || *p == '!') {
+				literal = literal && *p == '-' && !negative;
+				negative = true;
 				p++;
 				continue;
 			}
-			const char *digits = "0123456789";
-			if (*p == '0' && p[1]) {
-				switch (p[1]) {
-				case 'x': case 'X': digits = "0123456789abcdefABCDEF"; p += 2; break;
-				case 'b': case 'B': digits = "01"; p += 2; break;
-				case 'o': case 'O': digits = "01234567"; p += 2; break;
-				}
-			}
-			size_t len = strspn (p, digits);
+			const size_t len = gb_number_length (p);
 			if (!len) {
 				return false;
 			}
@@ -64,6 +94,7 @@ static bool gb_parse_number(const char *operand, ut64 *value) {
 			depth--;
 			p++;
 		} else if (r_num_is_op (*p) || *p == '<' || *p == '>') {
+			literal = false;
 			char op = *p++;
 			if (*p == op && (op == '<' || op == '>' || op == '&' || op == '|' || op == '^')) {
 				p++;
@@ -82,7 +113,49 @@ static bool gb_parse_number(const char *operand, ut64 *value) {
 	RNum num = {0};
 	const char *error = NULL;
 	*value = r_num_math_err (&num, operand, &error);
-	return !error && !num.dbz;
+	if (error || num.dbz) {
+		return false;
+	}
+	// Check a lone literal's magnitude before interpreting wrapped RNum results.
+	const ut64 negative_limit = (max >> 1) + 1;
+	if (literal) {
+		return negative? -*value <= negative_limit: *value <= max;
+	}
+	return *value <= max || *value >= -negative_limit;
+}
+
+static int gb_parse_jump(ut8 *buf, char *operand, ut8 opcode, ut8 conditional) {
+	static const char *const conditions[] = { "nz", "z", "nc", "c" };
+	const bool relative = opcode == 0x18;
+	r_str_trim (operand);
+	if (opcode == 0xc3 && (!r_str_casecmp (operand, "hl") || !r_str_casecmp (operand, "[hl]"))) {
+		buf[0] = 0xe9;
+		return 1;
+	}
+	char *target = gb_split_operands (operand);
+	if (target) {
+		size_t cc;
+		for (cc = 0; cc < R_ARRAY_SIZE (conditions); cc++) {
+			if (!r_str_casecmp (operand, conditions[cc])) {
+				break;
+			}
+		}
+		if (cc == R_ARRAY_SIZE (conditions)) {
+			return 0;
+		}
+		opcode = conditional + (cc << 3);
+	}
+	ut64 number;
+	if (!gb_parse_number (target? target: operand, relative? UT8_MAX: UT16_MAX, &number)) {
+		return 0;
+	}
+	buf[0] = opcode;
+	if (relative) {
+		buf[1] = number;
+		return 2;
+	}
+	r_write_le16 (buf + 1, number);
+	return 3;
 }
 
 static bool gb_parse_cb1(ut8 *buf, const int minlen, char *buf_asm, ut8 base) {
@@ -106,7 +179,7 @@ static bool gb_parse_cb2(ut8 *buf, const int minlen, char *buf_asm, ut8 base) {
 	char *bit = buf_asm + 4;
 	char *operand = gb_split_operands (bit);
 	ut64 number;
-	if (!operand || !gb_parse_number (bit, &number) || number > 7) {
+	if (!operand || !gb_parse_number (bit, 7, &number) || number > 7) {
 		return false;
 	}
 	int reg = gb_reg_idx (operand);
@@ -133,7 +206,7 @@ static int gb_parse_arith1(ut8 *buf, const int minlen, char *buf_asm, ut8 base, 
 		return 1;
 	}
 	ut64 number;
-	if (!gb_parse_number (operand, &number)) {
+	if (!gb_parse_number (operand, UT8_MAX, &number)) {
 		return 0;
 	}
 	buf[0] = alt;
@@ -168,7 +241,7 @@ static int gb_parse_ld(ut8 *buf, char *dst, bool high) {
 			buf[0] = 0x40 | (dst_reg << 3) | src_reg;
 			return 1;
 		}
-		if (dst_reg >= 0 && gb_parse_number (src, &number)) {
+		if (dst_reg >= 0 && gb_parse_number (src, UT8_MAX, &number)) {
 			buf[0] = 0x06 | (dst_reg << 3);
 			buf[1] = number;
 			return 2;
@@ -179,7 +252,7 @@ static int gb_parse_ld(ut8 *buf, char *dst, bool high) {
 		}
 		if (!strcmp (dst, "hl") && r_str_startswith (src, "sp")) {
 			const char *offset = r_str_trim_head_ro (src + 2);
-			if (*offset == '+' && gb_parse_number (offset + 1, &number)) {
+			if (*offset == '+' && gb_parse_number (offset + 1, UT8_MAX, &number)) {
 				buf[0] = 0xf8;
 				buf[1] = number;
 				return 2;
@@ -188,7 +261,7 @@ static int gb_parse_ld(ut8 *buf, char *dst, bool high) {
 		}
 		int i;
 		for (i = 0; i < R_ARRAY_SIZE (pairs); i++) {
-			if (!strcmp (dst, pairs[i]) && gb_parse_number (src, &number)) {
+			if (!strcmp (dst, pairs[i]) && gb_parse_number (src, UT16_MAX, &number)) {
 				buf[0] = 0x01 | (i << 4);
 				r_write_le16 (buf + 1, number);
 				return 3;
@@ -207,7 +280,7 @@ static int gb_parse_ld(ut8 *buf, char *dst, bool high) {
 	char *offset = strrchr (mem, '+');
 	if (offset && !strcmp (r_str_trim_head_ro (offset + 1), "c")) {
 		*offset = 0;
-		if (!gb_parse_number (mem, &number) || number != 0xff00) {
+		if (!gb_parse_number (mem, UT16_MAX, &number) || number != 0xff00) {
 			return 0;
 		}
 		mem = "c";
@@ -232,7 +305,7 @@ static int gb_parse_ld(ut8 *buf, char *dst, bool high) {
 		if (i == R_ARRAY_SIZE (gb_io_regs)) {
 			return 0;
 		}
-	} else if (!gb_parse_number (mem, &number)) {
+	} else if (!gb_parse_number (mem, UT16_MAX, &number)) {
 		return 0;
 	}
 	if (high) {
@@ -247,6 +320,25 @@ static int gb_parse_ld(ut8 *buf, char *dst, bool high) {
 	r_write_le16 (buf + 1, number);
 	return 3;
 }
+
+static const struct {
+	const char *mnemonic;
+	ut8 opcode;
+} implied_opcodes[] = {
+	{ "ccf", 0x3f },
+	{ "cpl", 0x2f },
+	{ "daa", 0x27 },
+	{ "di", 0xf3 },
+	{ "ei", 0xfb },
+	{ "halt", 0x76 },
+	{ "nop", 0x00 },
+	{ "reti", 0xd9 },
+	{ "rla", 0x17 },
+	{ "rlca", 0x07 },
+	{ "rra", 0x1f },
+	{ "rrca", 0x0f },
+	{ "scf", 0x37 },
+};
 
 static int gbAsm(const char *buf, ut8 **outbuf) {
 	int mn_len, j, len = 1;
@@ -280,10 +372,11 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 	for (j = 0; j < mn_len; j++) {
 		mn = (mn << 8) | buf_asm[j];
 	}
+	char *operands = buf_asm + mn_len;
+	if (*operands) {
+		operands++;
+	}
 	switch (mn) {
-	case 0x6e6f70: // nop
-		opbuf[0] = 0x00;
-		break;
 	case 0x696e63: // inc
 		if ((i = strlen (buf_asm)) < 5) {
 			free (buf_asm);
@@ -351,24 +444,6 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 			break;
 		}
 		break;
-	case 0x726c6361: // rlca
-		opbuf[0] = 0x07;
-		break;
-	case 0x72726361: // rrca
-		opbuf[0] = 0x0f;
-		break;
-	case 0x726c61: // rla
-		opbuf[0] = 0x17;
-		break;
-	case 0x727261: // rra
-		opbuf[0] = 0x1f;
-		break;
-	case 0x646161: // daa
-		opbuf[0] = 0x27;
-		break;
-	case 0x63706c: // cpl
-		opbuf[0] = 0x2f;
-		break;
 	case 0x616464: // add
 		r_str_replace_in (buf_asm, strlen (buf_asm) + 1, ", ", ",", true);
 		if (strlen (buf_asm) < 5) {
@@ -381,7 +456,7 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 			&& buf_asm[7] != '\0') {
 			opbuf[0] = 0xe8;
 			len = 0;
-			if (gb_parse_number (buf_asm + 7, &num)) {
+			if (gb_parse_number (buf_asm + 7, UT8_MAX, &num)) {
 				opbuf[1] = num;
 				len = 2;
 			}
@@ -418,19 +493,10 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 	case 0x6370:			//cp
 		len = gb_parse_arith1 (opbuf, 4, buf_asm, 0xb8, 0xfe);
 		break;
-	case 0x736366: // scf
-		opbuf[0] = 0x37;
-		break;
-	case 0x636366: // ccf
-		opbuf[0] = 0x3f;
-		break;
 	case 0x73746f70: // stop
 		opbuf[0] = 0x10;
 		opbuf[1] = 0;
 		len = 2;
-		break;
-	case 0x68616c74: // halt
-		opbuf[0] = 0x76;
 		break;
 	case 0x726574: // ret
 		if (strlen (buf_asm) < 5) {
@@ -463,18 +529,9 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 			}
 		}
 		break;
-	case 0x72657469: // "reti"
-		opbuf[0] = 0xd9;
-		break;
-	case 0x6469: // "di"
-		opbuf[0] = 0xf3;
-		break;
-	case 0x6569: // "ei"
-		opbuf[0] = 0xfb;
-		break;
 	case 0x6c64: // ld
 	case 0x6c6468: // ldh
-		len = buf_asm[mn_len]? gb_parse_ld (opbuf, buf_asm + mn_len + 1, mn == 0x6c6468): 0;
+		len = gb_parse_ld (opbuf, operands, mn == 0x6c6468);
 		break;
 	case 0x727374: //rst
 		if (strlen (buf_asm) < 5) {
@@ -526,157 +583,14 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 			len = 0;
 		}
 		break;
-	case 0x6a70: //jp
-		if (strlen (buf_asm) < 4) {
-			free (buf_asm);
-			return 0;
-		}
-		{
-			char *p = strchr (buf_asm, (int)',');
-			if (!p) {
-				str_op (&buf_asm[3]);
-				str_op (&buf_asm[4]);
-				if (!r_str_casecmp (buf_asm + 3, "hl") || !r_str_casecmp (buf_asm + 3, "[hl]")) {
-					opbuf[0] = 0xe9;
-				} else {
-					num = r_num_math (NULL, &buf_asm[3]);
-					len = 3;
-					opbuf[0] = 0xc3;
-					opbuf[1] = (ut8)(num & 0xff);
-					opbuf[2] = (ut8)((num & 0xff00) >> 8);
-				}
-			} else {
-				str_op (p-2);
-				str_op (p-1);
-				if (*(p-2) == 'n') {
-					if (*(p-1) == 'z') {
-						opbuf[0] = 0xc2;
-					} else if (*(p-1) == 'c') {
-						opbuf[0] = 0xd2;
-					} else {
-						return 0;
-					}
-				} else if (*(p-2) == ' ') {
-					if (*(p-1) == 'z') {
-						opbuf[0] = 0xca;
-					} else if (*(p-1) == 'c') {
-						opbuf[0] = 0xda;
-					} else {
-						free (buf_asm);
-						return 0;
-					}
-				} else {
-					free (buf_asm);
-					return 0;
-				}
-				r_str_replace_in (p, strlen (p) + 1, ", ", ",", true);
-				if (!p[0] || !p[1]) {
-					free (buf_asm);
-					return 0;
-				}
-				num = r_num_math (NULL, p + 1);
-				opbuf[1] = (ut8)(num & 0xff);
-				opbuf[2] = (ut8)((num & 0xff00) >> 8);
-				len = 3;
-			}
-		}
+	case 0x6a70: // jp
+		len = gb_parse_jump (opbuf, operands, 0xc3, 0xc2);
 		break;
 	case 0x6a72: // jr
-		if (strlen (buf_asm) < 4) {
-			free (buf_asm);
-			return 0;
-		}
-		{
-			char *p = strchr (buf_asm, (int)',');
-			if (!p) {
-				num = r_num_math (NULL, &buf_asm[3]);
-				len = 2;
-				opbuf[0] = 0x18;
-				opbuf[1] = (ut8)(num & 0xff);
-			} else {
-				str_op (p-2);
-				str_op (p-1);
-				if (*(p-2) == 'n') {
-					if (*(p-1) == 'z') {
-						opbuf[0] = 0x20;
-					} else if (*(p-1) == 'c') {
-						opbuf[0] = 0x30;
-					} else {
-						free (buf_asm);
-						return 0;
-					}
-				} else if (*(p-2) == ' ') {
-					if (*(p-1) == 'z') {
-						opbuf[0] = 0x28;
-					} else if (*(p-1) == 'c') {
-						opbuf[0] = 0x38;
-					} else {
-						free (buf_asm);
-						return 0;
-					}
-				} else {
-					free (buf_asm);
-					return 0;
-				}
-				r_str_replace_in (p, strlen (p) + 1, ", ", ",", true);
-				if (!p[1]) {
-					free (buf_asm);
-					return 0;
-				}
-				num = r_num_math (NULL, p + 1);
-				opbuf[1] = (ut8)(num & 0xff);
-				len = 2;
-			}
-		}
+		len = gb_parse_jump (opbuf, operands, 0x18, 0x20);
 		break;
-	case 0x63616c6c:		//call
-		if (strlen(buf_asm) < 6) {
-			free (buf_asm);
-			return 0;
-		}
-		{
-			char *p = strchr (buf_asm, (int)',');
-			if (!p) {
-				num = r_num_math (NULL, buf_asm + 4);
-				len = 3;
-				opbuf[0] = 0xcd;
-				opbuf[1] = (ut8)(num & 0xff);
-				opbuf[2] = (ut8)((num & 0xff00) >> 8);
-			} else {
-				str_op (p-2);
-				str_op (p-1);
-				if (*(p-2) == 'n') {
-					if (*(p - 1) == 'z') {
-						opbuf[0] = 0xc4;
-					} else if (*(p - 1) == 'c') {
-						opbuf[0] = 0xd4;
-					} else {
-						return 0;
-					}
-				} else if (*(p - 2) == ' ') {
-					if (*(p - 1) == 'z') {
-						opbuf[0] = 0xcc;
-					} else if (*(p-1) == 'c') {
-						opbuf[0] = 0xdc;
-					} else {
-						free (buf_asm);
-						return 0;
-					}
-				} else {
-					free (buf_asm);
-					return 0;
-				}
-				r_str_replace_in (p, strlen (p) + 1, ", ", ",", true);
-				if (!*p || !p[1]) {
-					free (buf_asm);
-					return 0;
-				}
-				num = r_num_math (NULL, p + 1);
-				opbuf[1] = (ut8)(num & 0xff);
-				opbuf[2] = (ut8)((num & 0xff00) >> 8);
-				len = 3;
-			}
-		}
+	case 0x63616c6c: // call
+		len = gb_parse_jump (opbuf, operands, 0xcd, 0xc4);
 		break;
 	case 0x726c63:
 		opbuf[0] = 0xcb;
@@ -724,9 +638,20 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 		break;
 	default:
 		len = 0;
+		r_str_trim_tail (buf_asm + mn_len);
+		for (i = 0; i < R_ARRAY_SIZE (implied_opcodes); i++) {
+			if (!strcmp (buf_asm, implied_opcodes[i].mnemonic)) {
+				opbuf[0] = implied_opcodes[i].opcode;
+				len = 1;
+				break;
+			}
+		}
 		break;
 	}
 	free (buf_asm);
+	if (len < 1) {
+		return 0;
+	}
 
 	const size_t num_bytes = sizeof (ut8) * len;
 	// XXX dont use the heap to write 2 bytes

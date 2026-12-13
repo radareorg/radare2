@@ -158,7 +158,7 @@ insert_bdisp (unsigned insn, int value, const char **errmsg)
 static int
 extract_bdisp (unsigned insn, int *invalid ATTRIBUTE_UNUSED)
 {
-  return 4 * (((insn & 0x1FFFFF) ^ 0x100000) - 0x100000);
+  return alpha_branch_disp (insn);
 }
 
 /* The hint field of a JMP/JSR insn.  */

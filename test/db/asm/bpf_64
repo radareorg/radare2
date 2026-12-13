@@ -1,39 +1,39 @@
 REQUIRE=cs5
-d "ldb [0x0]" 3000000000000000
+ad "ldb [0x0]" 3000000000000000
 REQUIRE=cs6
-d "ldabsb [skb+0x0]" 3000000000000000
+ad "ldabsb [skb+0x0]" 3000000000000000
 REQUIRE=
 REQUIRE=cs5
-d "ldh [0x2]" 2800000002000000
+ad "ldh [0x2]" 2800000002000000
 REQUIRE=cs6
-d "ldabsh [skb+0x2]" 2800000002000000
+ad "ldabsh [skb+0x2]" 2800000002000000
 REQUIRE=
 REQUIRE=cs5
-d "ldw [0x4]" 2000000004000000
+ad "ldw [0x4]" 2000000004000000
 REQUIRE=cs6
-d "ldabsw [skb+0x4]" 2000000004000000
+ad "ldabsw [skb+0x4]" 2000000004000000
 REQUIRE=
 
 REQUIRE=cs5
-d "ldb [r0]" 5000000000000000
+ad "ldb [r0]" 5000000000000000
 REQUIRE=cs6
-d "ldindb [skb+r0]" 5000000000000000
+ad "ldindb [skb+r0]" 5000000000000000
 REQUIRE=
 REQUIRE=cs5
-d "ldh [r1]" 4810000000000000
+ad "ldh [r1]" 4810000000000000
 REQUIRE=cs6
-d "ldindh [skb+r1]" 4810000000000000
+ad "ldindh [skb+r1]" 4810000000000000
 REQUIRE=
 REQUIRE=cs5
-d "ldw [r2]" 4020000000000000
+ad "ldw [r2]" 4020000000000000
 REQUIRE=cs6
-d "ldindw [skb+r2]" 4020000000000000
+ad "ldindw [skb+r2]" 4020000000000000
 REQUIRE=
 
-d "lddw r9, 0xffffffff" 18090000ffffffff0000000000000000
-d "lddw r9, 0x1ffffffff" 18090000ffffffff0000000001000000
-d "lddw r0, 0x200000001" 18000000010000000000000002000000
-d "lddw r9, 0x0" 18090000000000000000000000000000
+ad "lddw r9, 0xffffffff" 18090000ffffffff0000000000000000
+ad "lddw r9, 0x1ffffffff" 18090000ffffffff0000000001000000
+ad "lddw r0, 0x200000001" 18000000010000000000000002000000
+ad "lddw r9, 0x0" 18090000000000000000000000000000
 
 # Assembler + Disassembler roundtrip tests for eBPF
 ad "mov64 r9, 0x1" b709000001000000
@@ -44,13 +44,16 @@ ad "ldxw r7, [r2+0x10]" 6127100000000000
 ad "stxb [r0], r7" 7370000000000000
 ad "stxh [r1+0x8], r8" 6b81080000000000
 ad "stxw [r2+0x10], r9" 6392100000000000
-a "xaddw [r2+0x10], r9" c392100000000000
 REQUIRE=cs5
-d "xaddw [r2+0x10], r9" c392100000000000
+ad "xaddw [r2+0x10], r9" c392100000000000
 REQUIRE=cs6
-d "aadd [r2+0x10], r9" c392100000000000
+ad "aadd [r2+0x10], r9" c392100000000000
 REQUIRE=
 ad "call 0x1" 8500000001000000
+a "mov r1, 0x" -
+a "ldxw r1,[r2+3junk]" -
+a "ldxw r1,[r2] 0000000000000000" -
+a "stxw [r1],r2 extra" -
 ad "exit" 9500000000000000
 ad "jeq r0, r1, +0x18" 1d10180000000000
 ad "jne r3, r4, +0x17" 5d43170000000000
@@ -162,3 +165,83 @@ d "rsh r7, 0x20" 7407000020000000
 d "xor r8, 0x0" a408000000000000
 ad "mov r9, 0x1" b409000001000000
 ad "mov r9, 0xffffffff" b4090000ffffffff
+
+ad "lddw r1, 0xcafebabedeadbeef" 18010000efbeadde00000000bebafeca
+ad "lddw r1, 0xffffffffffffffff" 18010000ffffffff00000000ffffffff
+a "lddw r1, -1" 18010000ffffffff00000000ffffffff
+ad "lddw r9, 0x123456789a" 180900009a7856340000000012000000
+ad "callx r2" 8d00000002000000
+ad "arsh r1, 0x3" c401000003000000
+ad "arsh r1, r2" cc21000000000000
+ad "arsh64 r1, 0x3" c701000003000000
+ad "arsh64 r2, r3" cf32000000000000
+ad "stw [r1], 0x5" 6201000005000000
+ad "stw [r1+0x4], 0x10" 6201040010000000
+ad "sth [r1+0x4], 0x10" 6a01040010000000
+ad "stb [r1], 0xffffffff" 72010000ffffffff
+ad "stxdw [r1+0x8], r2" 7b21080000000000
+ad "le16 r1" d401000010000000
+ad "be64 r2" dc02000040000000
+ad "mov64 r1, 0x5" b701000005000000
+a "stxaddw [r1], r2" c321000000000000
+a "stxaddd [r1+2], r3" db31020000000000
+
+adE "lddw r1, 0x123456789abcdef0" 181000009abcdef00000000012345678
+adE "stxdw [r1+0x4], r2" 7b12000400000000
+adE "mov64 r1, 0x12345678" b710000012345678
+adE "jeq r1, 0x5, +0x4" 1510000400000005
+
+REQUIRE=cs5
+ad "ldw [0x10]" 2000000010000000
+ad "ldb [0xfffffffc]" 30000000fcffffff
+ad "ldw [r1]" 4010000000000000
+ad "ldw [r1+0xfffffffc]" 40100000fcffffff
+ad "ldh [r1+0x10]" 4810000010000000
+ad "ldb [r2+0x10]" 5020000010000000
+ad "stb [r1+0xfffe], 0x1" 7201feff01000000
+ad "stdw [r10+0xfff8], 0x0" 7a0af8ff00000000
+ad "ldxdw r1, [r10+0xfff8]" 79a1f8ff00000000
+ad "ldxdw r1, [r10+0xffff]" 79a1ffff00000000
+ad "ldxdw r1, [r10+0x8000]" 79a1008000000000
+ad "xaddw [r1], r2" c321000000000000
+ad "xaddw [r1+0x2], r3" c331020000000000
+ad "xadddw [r1+0x2], r3" db31020000000000
+ad "jmp +0xfffc" 0500fcff00000000
+ad "jeq r1, r2, +0xfffc" 1d21fcff00000000
+REQUIRE=cs6
+ad "ldabsw [skb+0x10]" 2000000010000000
+ad "ldabsb [skb-0x4]" 30000000fcffffff
+# Capstone 6 omits the displacement on indirect packet loads.
+ad "ldindw [skb+r1]" 4010000000000000
+ad "ldindh [skb+r2]" 4820000000000000
+ad "stb [r1-0x2], 0x1" 7201feff01000000
+ad "stdw [r10-0x8], 0x0" 7a0af8ff00000000
+ad "ldxdw r1, [r10-0x8]" 79a1f8ff00000000
+ad "ldxdw r1, [r10-0x1]" 79a1ffff00000000
+ad "ldxdw r1, [r10-0x8000]" 79a1008000000000
+ad "aadd [r1], r2" c321000000000000
+ad "aadd [r1+0x2], r3" c331020000000000
+ad "aadd64 [r1+0x2], r3" db31020000000000
+ad "aor64 [r1], r2" db21000040000000
+ad "afadd64 [r1], r2" db21000001000000
+ad "axchg64 [r1], r2" db210000e1000000
+ad "acmpxchg64 [r1+0x8], r3" db310800f1000000
+ad "ja -0x4" 0500fcff00000000
+ad "jeq r1, r2, -0x4" 1d21fcff00000000
+REQUIRE=
+
+a "ldb [-4]" 30000000fcffffff
+a "ldw [r1-4]" 40100000fcffffff
+a "stb [r1-2], 1" 7201feff01000000
+a "stw [r1], nope" -
+a "ldxdw r1, [r10+0x10000]" -
+a "stxdw [r1], r2 junk" -
+a "stb [r1], 0x100000000" -
+a "ldxdw r1x, [r2]" -
+a "arsh64 r1, nope" -
+a "arsh64 r1, 0x100000000" -
+a "arsh r1, 32" -
+a "le4294967312 r1" -
+a "stxdw [r1], r2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" -
+a "lddw r1, 0x10000000000000000" -
+a "lddw r1, -9223372036854775809" -

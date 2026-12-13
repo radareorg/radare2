@@ -63,7 +63,8 @@ R_API bool r_num_randbuf(ut8 *buffer, size_t length) {
 #elif defined(__APPLE__)
 	arc4random_buf (buffer, length);
 	return true;
-#elif HAVE_GETENTROPY
+#elif HAVE_GETENTROPY && !(defined(__ANDROID__) && defined(__ANDROID_API__) && __ANDROID_API__ < 28)
+	/* bionic only declares getentropy() since API 28 */
 	while (length) {
 		const size_t chunk = R_MIN (length, 256);
 		if (getentropy (buffer, chunk) < 0) {
@@ -141,9 +142,6 @@ R_API void r_num_free(RNum *num) {
  * insufficient memory was available.
  */
 R_API char *r_num_units(char *buf, size_t len, ut64 num) {
-	R_LDBL fnum;
-	char unit;
-	const char *fmt_str;
 	if (!buf) {
 		len = 64;
 		buf = malloc (len);
@@ -151,30 +149,26 @@ R_API char *r_num_units(char *buf, size_t len, ut64 num) {
 			return NULL;
 		}
 	}
-	fnum = (R_LDBL)num;
-	if (num >= EB) {
-		unit = 'E'; fnum /= EB;
-	} else if (num >= PB) {
-		unit = 'P'; fnum /= PB;
-	} else if (num >= TB) {
-		unit = 'T'; fnum /= TB;
-	} else if (num >= GB) {
-		unit = 'G'; fnum /= GB;
-	} else if (num >= MB) {
-		unit = 'M'; fnum /= MB;
-	} else if (num >= KB) {
-		unit = 'K'; fnum /= KB;
-	} else {
-		unit = '\0';
+	if (num < KB) {
+		snprintf (buf, len, "%u%c", (unsigned)num, '\0');
+		return buf;
 	}
-	// compare at double precision: an 80-bit x87 long double can hold a value
-	// infinitesimally below an integer (UT64_MAX / EB == 16 - 2^-60) that
-	// must still print as "16E" and not "16.0E"
+	static const R_LDBL scales[] = {
+		1.0 / KB, 1.0 / MB, 1.0 / GB, 1.0 / TB, 1.0 / PB, 1.0 / EB
+	};
+	unsigned unit = (63 - r_bits_clz64 (num)) / 10 - 1;
+	R_LDBL fnum = (R_LDBL)num * scales[unit];
+	// Compare the gap to 1024 so the carry check avoids rounding the mantissa again.
+	if (unit + 1 < R_ARRAY_SIZE (scales) && KB - fnum <= (R_LDBL)0.05L) {
+		fnum /= KB;
+		unit++;
+	}
+	// Keep UT64_MAX at "16E" even when long double retains the fractional part.
 	const double dnum = (double)fnum;
-	fmt_str = (dnum == (double)(ut64)dnum)
+	const char *fmt_str = (dnum == (double)(ut64)dnum)
 		? "%.0" LDBLFMT "%c"
 		: "%.1" LDBLFMT "%c";
-	snprintf (buf, len, fmt_str, fnum, unit);
+	snprintf (buf, len, fmt_str, fnum, "KMGTPE"[unit]);
 	return buf;
 }
 
@@ -871,45 +865,36 @@ R_API bool r_num_is_op(const char c) {
 		c == '%' || c == '&' || c == '^' || c == '|';
 }
 
-// Assumed *str is parsed as an expression correctly
+static bool num_str_infix_op(const char *str) {
+	return r_num_is_op (*str) || *str == '<' || *str == '>' || *str == '='
+		|| (*str == '!' && str[1] == '=');
+}
+
 R_API int r_num_str_len(const char *str) {
-	int i = 0, len = 0, st;
-	st = 0; // 0: number, 1: op
-	if (str[0] == '(') {
-		i++;
-	}
-	while (str[i] != '\0') {
-		switch (st) {
-		case 0: // number
-			while (!r_num_is_op (str[i]) && str[i] != ' '
-			  && str[i] != '\0') {
-				i++;
-				if (str[i] == '(') {
-				  i += r_num_str_len (str+i);
-				}
+	const char *p = str;
+	const char *end = str;
+	int depth = 0;
+	bool needs_operand = false;
+	while (*p) {
+		if (IS_WHITECHAR (*p)) {
+			p = r_str_trim_head_ro (p);
+			if (!*p || end == str || (!depth && !needs_operand && !num_str_infix_op (p))) {
+				break;
 			}
-			len = i;
-			st = 1;
-			break;
-		case 1: // op
-			while (str[i] != '\0' && str[i] == ' ') {
-				i++;
-			}
-			if (!r_num_is_op (str[i])) {
-				return len;
-			}
-			if (str[i] == ')') {
-				return i + 1;
-			}
-			i++;
-			while (str[i] != '\0' && str[i] == ' ') {
-				i++;
-			}
-			st = 0;
-			break;
+			continue;
 		}
+		needs_operand = num_str_infix_op (p) || *p == '!' || *p == '~';
+		const char ch = *p++;
+		if (ch == '\'' && *p && p[1] == '\'') {
+			p += 2;
+		} else if (ch == '(' || ch == '[' || ch == '{') {
+			depth++;
+		} else if (depth && (ch == ')' || ch == ']' || ch == '}')) {
+			depth--;
+		}
+		end = p;
 	}
-	return len;
+	return end - str;
 }
 
 R_API int r_num_str_split(char *str) {

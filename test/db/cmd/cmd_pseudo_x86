@@ -1,0 +1,52 @@
+NAME=x86 pseudo x87 memory operand arithmetic
+FILE=malloc://64
+ARGS=-a x86 -b 32 -e asm.pseudo=true
+CMDS=<<EOF
+wx da00da30da08da20d800d820d808d830
+pi 8
+EOF
+EXPECT=<<EOF
+st0 += dword [eax]
+st0 /= dword [eax]
+st0 *= dword [eax]
+st0 -= dword [eax]
+st0 += dword [eax]
+st0 -= dword [eax]
+st0 *= dword [eax]
+st0 /= dword [eax]
+EOF
+RUN
+
+NAME=x86 pseudo x87 instructions without operands
+FILE=malloc://64
+ARGS=-a x86 -b 32 -e asm.pseudo=true
+CMDS=<<EOF
+wx d9ffd9fed9fad9e1d9fc
+pi 5
+EOF
+EXPECT=<<EOF
+st0 = cos(st0)
+st0 = sin(st0)
+st0 = sqrt(st0)
+st0 = abs(st0)
+st0 = rint(st0)
+EOF
+RUN
+
+NAME=x86 pseudo shifts, div, idiv, cmov and leave
+FILE=malloc://64
+ARGS=-a x86 -b 32 -e asm.pseudo=true
+CMDS=<<EOF
+wx c1e0020fa4c802f7f1f7f90f44c10f45c1c9
+pi 7
+EOF
+EXPECT=<<EOF
+eax <<= 2
+eax = shld (eax, ecx, 2)
+div (ecx)
+idiv (ecx)
+if (!v) eax = ecx
+if (v) eax = ecx
+;
+EOF
+RUN

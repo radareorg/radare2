@@ -4,6 +4,7 @@
 #include "r_util/r_str_util.h"
 #include <r_cons.h>
 #include <r_core.h>
+#include "private.h"
 
 #if R2__WINDOWS__
 #include <windows.h>
@@ -37,19 +38,22 @@ typedef enum {
 } BreakMode;
 
 static inline bool is_word_break_char(char ch, BreakMode mode) {
-	int i;
 	if (mode == MAJOR_BREAK) {
 		return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n';
 	}
-	int len =
-		sizeof (word_break_characters) /
-		sizeof (word_break_characters[0]);
-	for (i = 0; i < len; i++) {
-		if (ch == word_break_characters[i]) {
-			return true;
+	return strchr (word_break_characters, ch) != NULL;
+}
+
+static void move_word(RLineBuffer *buffer, int direction) {
+	int index = buffer->index + direction;
+	while (index > 0 && index < buffer->length) {
+		if (is_word_break_char (buffer->data[index - 1], MINOR_BREAK)
+				&& !is_word_break_char (buffer->data[index], MINOR_BREAK)) {
+			break;
 		}
+		index += direction;
 	}
-	return false;
+	buffer->index = R_CLAMP (index, 0, buffer->length);
 }
 
 static bool drain_csi_sequence(RCons *cons) {
@@ -552,7 +556,7 @@ static int r_line_readchar_win(RCons *cons, ut8 *s, int slen) {
 	INPUT_RECORD irInBuf = { 0 };
 	BOOL ret;
 	DWORD mode, out;
-	char buf[5] = { 0 };
+	char buf[7] = {0};
 	void *bed;
 
 	HANDLE h = GetStdHandle (STD_INPUT_HANDLE);
@@ -597,10 +601,15 @@ do_it_again:
 				int idx = 0;
 				buf[idx++] = 27;
 				buf[idx++] = '['; // Simulate escaping
-				if (irInBuf.Event.KeyEvent.dwControlKeyState & 8) {
-					buf[idx++] = '1'; // control key
+				const int vk = irInBuf.Event.KeyEvent.wVirtualKeyCode;
+				if (irInBuf.Event.KeyEvent.dwControlKeyState & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED)) {
+					buf[idx++] = '1';
+					if (vk >= VK_LEFT && vk <= VK_DOWN) {
+						buf[idx++] = ';';
+						buf[idx++] = '5';
+					}
 				}
-				switch (irInBuf.Event.KeyEvent.wVirtualKeyCode) {
+				switch (vk) {
 				case VK_UP: buf[idx++] = 'A'; break;
 				case VK_DOWN: buf[idx++] = 'B'; break;
 				case VK_RIGHT: buf[idx++] = 'C'; break;
@@ -2088,15 +2097,7 @@ repeat:
 				break;
 			case 'B':
 			case 'b':
-				for (i = line->state.buffer.index - 2; i >= 0; i--) {
-					if (is_word_break_char (line->state.buffer.data[i], MINOR_BREAK) && !is_word_break_char (line->state.buffer.data[i + 1], MINOR_BREAK)) {
-						line->state.buffer.index = i + 1;
-						break;
-					}
-				}
-				if (i < 0) {
-					line->state.buffer.index = 0;
-				}
+				move_word (&line->state.buffer, -1);
 				break;
 			case 'D':
 			case 'd':
@@ -2104,16 +2105,7 @@ repeat:
 				break;
 			case 'F':
 			case 'f':
-				// next word
-				for (i = line->state.buffer.index + 1; i < line->state.buffer.length; i++) {
-					if (!is_word_break_char (line->state.buffer.data[i], MINOR_BREAK) && is_word_break_char (line->state.buffer.data[i - 1], MINOR_BREAK)) {
-						line->state.buffer.index = i;
-						break;
-					}
-				}
-				if (i >= line->state.buffer.length) {
-					line->state.buffer.index = line->state.buffer.length;
-				}
+				move_word (&line->state.buffer, 1);
 				break;
 			default:;
 #if R2__UNIX__
@@ -2131,28 +2123,28 @@ repeat:
 				if (buf[0] == 'O' && strchr ("ABCDFH", buf[1]) != NULL) { // O
 					buf[0] = '[';
 				}
-				if (buf[0] == 79) {
-					// Function Keys
-					if (line->state.cb_fkey) {
-						ut8 kbuf = buf[1] & 0xff;
-						switch (kbuf) {
-						case 80:
-						case 81:
-						case 82:
-						case 83:
-						case 84:
-							{
-								int fkey = kbuf - 80 + 1;
-								if (fkey > 0 && fkey < 13) {
-									line->state.cb_fkey (line->user, fkey);
-								}
+				if (buf[0] == 'O') {
+					if (line->state.cb_fkey && buf[1] >= 'P' && buf[1] <= 'T') {
+						line->state.cb_fkey (line->user, buf[1] - 'P' + 1);
+					}
+				} else if (buf[0] == '[') {
+					int csi = buf[1];
+					if (csi == '1') {
+#if R2__WINDOWS__
+						const char *suffix = (const char *)buf + 2;
+#else
+						const char *suffix = "";
+#endif
+						csi = cons_read_csi1 (cons, suffix);
+						if (csi >= R_CONS_KEY_F1 && csi <= R_CONS_KEY_F12) {
+							if (line->state.cb_fkey) {
+								line->state.cb_fkey (line->user, csi - R_CONS_KEY_F1 + 1);
 							}
 							break;
 						}
 					}
-				} else if (buf[0] == '[') { // [
 					int fkey = 0;
-					switch (buf[1]) {
+					switch (csi) {
 					case '<':
 						key = read_sgr_mouse_event (cons);
 						if (key == -1) {
@@ -2310,77 +2302,18 @@ repeat:
 					case 'D': // left arrow
 						__move_cursor_left (line);
 						break;
+					case CONS_KEY_CTRL_LEFT:
+						move_word (&line->state.buffer, -1);
 						break;
-					case '1': // 0x31 - control + arrow + home key
-						if (line->vtmode == 2) {
-							ch = r_cons_readchar (cons);
-							if (ch == 0x7e) { // HOME in screen/tmux
-								// corresponding END is 0x34 below (the 0x7e is ignored there)
-								line->state.buffer.index = 0;
-								break;
-							}
-							switch (ch) {
-							case '5':
-								fkey = ch - '0';
-								break;
-							case '6':
-							case '7':
-							case '8':
-							case '9':
-
-								fkey = ch - '0' - 1;
-								break;
-							default:
-								R_LOG_ERROR ("Unknown fkey %d pressed", fkey);
-								break;
-							}
-							ch = r_cons_readchar (cons); // should be '5'
-							// ch = r_cons_readchar (cons);
-						}
-#if R2__WINDOWS__
-						else {
-							ch = buf[2];
-							fkey = ch - '0';
-						}
-#endif
-						switch (ch) {
-						case 0x41:
-							// first
-							line->state.buffer.index = 0;
-							break;
-						case 0x44:
-							// previous word
-							i = line->state.buffer.index;
-							do {
-								i--;
-							} while (i > 0 && line->state.buffer.data[i - 1] != ' ');
-							line->state.buffer.index = i;
-							break;
-						case 0x42:
-							// end
-							line->state.buffer.index = line->state.buffer.length;
-							break;
-						case 0x43:
-							// next word
-							for (i = line->state.buffer.index; i < line->state.buffer.length; i++) {
-								if (line->state.buffer.data[i] == ' ') {
-									line->state.buffer.index = i + 1;
-									break;
-								}
-							}
-							if (line->state.buffer.data[i] != ' ') {
-								line->state.buffer.index = line->state.buffer.length;
-							}
-							break;
-						default:
-							if (line->vtmode == 2) {
-								if (line->state.cb_fkey) {
-									line->state.cb_fkey (line->user, fkey);
-								}
-							}
-							break;
-						}
-						r_cons_set_raw (cons, true);
+					case CONS_KEY_CTRL_RIGHT:
+						move_word (&line->state.buffer, 1);
+						break;
+					case CONS_KEY_CTRL_UP:
+					case '~': // Home in screen/tmux
+						line->state.buffer.index = 0;
+						break;
+					case CONS_KEY_CTRL_DOWN:
+						line->state.buffer.index = line->state.buffer.length;
 						break;
 					case 0x37: // HOME xrvt-unicode
 						r_cons_readchar (cons);

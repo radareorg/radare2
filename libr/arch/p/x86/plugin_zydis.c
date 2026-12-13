@@ -1204,11 +1204,13 @@ static void set_op_type(RArchSession *as, RAnalOp *op, const ZydisDecodedInstruc
 	case ZYDIS_MNEMONIC_SETZ:
 		op->type = R_ANAL_OP_TYPE_CMOV;
 		break;
-	case ZYDIS_MNEMONIC_CMP:
 	case ZYDIS_MNEMONIC_BT:
 	case ZYDIS_MNEMONIC_BTC:
 	case ZYDIS_MNEMONIC_BTR:
 	case ZYDIS_MNEMONIC_BTS:
+		op->type2 = R_ANAL_OP_TYPE_ACMP;
+		// fall through
+	case ZYDIS_MNEMONIC_CMP:
 	case ZYDIS_MNEMONIC_CMPSB:
 	case ZYDIS_MNEMONIC_CMPSD:
 	case ZYDIS_MNEMONIC_CMPSQ:

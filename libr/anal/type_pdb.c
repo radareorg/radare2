@@ -261,9 +261,7 @@ static void parse_type(const RAnal *anal, STpiStream *ss, SType *type, RList *ty
  */
 R_API void r_parse_pdb_types(const RAnal *anal, const RBinPdb *pdb) {
 	R_RETURN_IF_FAIL (anal && pdb);
-	RList *plist = pdb->pdb_streams;
-	// getting the TPI stream from the streams list
-	STpiStream *tpi_stream = r_list_get_n (plist, ePDB_STREAM_TPI);
+	STpiStream *tpi_stream = pdb_stream_at (pdb->pdb_streams, ePDB_STREAM_TPI);
 	if (!tpi_stream) { // no TPI stream found
 		return;
 	}

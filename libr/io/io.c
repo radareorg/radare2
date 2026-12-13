@@ -283,6 +283,10 @@ static int internal_r_io_nread_at(RIO *io, ut64 addr, ut8 *buf, int len) {
 		ret = r_io_pread_at (io, addr, buf, len);
 	}
 	if (io->cache.mode & R_PERM_R) {
+		if (ret == len) {
+			r_io_cache_read_at (io, addr, buf, len);
+			return ret;
+		}
 		const int cached = r_io_cache_nread_at (io, addr, buf, len);
 		if (cached > 0 && cached >= ret) {
 			return cached;

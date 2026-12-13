@@ -44,12 +44,16 @@ false
 EOF
 RUN
 
-NAME=invalid eval prefix
+NAME=invalid eval key and prefix
 FILE=malloc://512
-CMDS=e fuck.
+CMDS=<<EOF
+e no.such.key
+e no.such.prefix.
+EOF
 EXPECT=
 EXPECT_ERR=<<EOF
-ERROR: Invalid config key fuck.
+ERROR: Invalid config key no.such.key
+ERROR: Invalid config key no.such.prefix.
 EOF
 RUN
 

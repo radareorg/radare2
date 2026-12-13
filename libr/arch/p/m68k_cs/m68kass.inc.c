@@ -35,22 +35,28 @@ static int tokenize(const char *str, char tokens[][256], int max_tokens) {
 	return num_tokens;
 }
 
-// Parse an immediate value. Accept optional leading '#' and hex (0x) or decimal.
-static int parse_immediate_token(const char *token, int *out_val) {
+static bool parse_immediate_value(const char *token, st64 *out_val) {
 	const char *p = token;
 	if (*p == '#') {
 		p++;
 	}
-	if (*p == '\0') {
-		return 0;
+	char *end;
+	const st64 val = strtoll (p, &end, 0);
+	if (end == p || *end || val < ST32_MIN || val > UT32_MAX) {
+		return false;
 	}
-	char *endptr = NULL;
-	long val = strtol (p, &endptr, 0);
-	if (endptr == p) {
-		return 0;
+	*out_val = val;
+	return true;
+}
+
+static bool parse_immediate_token(const char *token, int *out_val) {
+	st64 val;
+	if (!parse_immediate_value (token, &val)) {
+		return false;
 	}
-	*out_val = (int)val;
-	return 1;
+	// Preserve sign-extended 32-bit operands from the disassembler.
+	*out_val = (int)(val > ST32_MAX? val - ((st64)UT32_MAX + 1): val);
+	return true;
 }
 
 // Function to map register name to register number
@@ -167,8 +173,8 @@ static bool parse_ea(const char *tok, EA *ea) {
 	if (r >= 0) {
 		ea->mode = 4; ea->reg = r; ea->ext_len = 0; return true; // - (An)
 	}
-	// PC-relative displaced: <disp> (PC)
-	if (strstr (tok, " (PC)") || strstr (tok, " (pc)")) {
+	// PC-relative displaced: <disp>(PC) (as printed by the disassembler, no space)
+	if ((strstr (tok, "(PC)") || strstr (tok, "(pc)")) && !strchr (tok, ',')) {
 		int disp;
 		if (!parse_number_before_paren (tok, &disp)) {
 			return false;
@@ -253,7 +259,7 @@ static bool parse_ea(const char *tok, EA *ea) {
 
 // Implement assembler functions for each instruction
 static int assemble_reset(char tokens[][256], int num_tokens, ut8 *buf, int size, int size_code) {
-	if (size < 2) {
+	if (size < 2 || num_tokens != 1) {
 		return 0; // Cannot assemble, buffer too small
 	}
 	buf[0] = 0x4e;
@@ -262,7 +268,7 @@ static int assemble_reset(char tokens[][256], int num_tokens, ut8 *buf, int size
 }
 
 static int assemble_nop(char tokens[][256], int num_tokens, ut8 *buf, int size, int size_code) {
-	if (size < 2) {
+	if (size < 2 || num_tokens != 1) {
 		return 0; // Cannot assemble, buffer too small
 	}
 	// NOP opcode is 0x4E71
@@ -281,14 +287,16 @@ static int assemble_moveq(char tokens[][256], int num_tokens, ut8 *buf, int size
 	// tokens[1] = "#<data>" or "<data>"
 	// tokens[2] = "D<reg>"
 
-	int imm_value = 0;
-	if (!parse_immediate_token (tokens[1], &imm_value)) {
+	st64 imm_value;
+	if (!parse_immediate_value (tokens[1], &imm_value)) {
 		R_LOG_ERROR ("Cannot parse immediate %s", tokens[1]);
 		return 0; // Immediate parse failed
 	}
 
-	int8_t byte_value = (int8_t) (imm_value & 0xff);
-	imm_value = byte_value;
+	if (imm_value < ST8_MIN || imm_value > UT8_MAX) {
+		R_LOG_ERROR ("moveq immediate %s does not fit a byte", tokens[1]);
+		return 0;
+	}
 
 	int register_number = parse_register (tokens[2]);
 	if (register_number < 0) {
@@ -299,7 +307,7 @@ static int assemble_moveq(char tokens[][256], int num_tokens, ut8 *buf, int size
 	// Opcode: 0x7000 | (Dn << 9) | (imm_value & 0xFF)
 	ut16 opcode = 0x7000;
 	opcode |= (register_number << 9);
-	opcode |= (imm_value & 0xFF);
+	opcode |= (ut8)imm_value;
 
 	buf[0] = (opcode >> 8) & 0xFF;
 	buf[1] = opcode & 0xFF;
@@ -706,73 +714,44 @@ static int assemble_bchg(char tokens[][256], int num_tokens, ut8 *buf, int size,
 	if (size < 2 || num_tokens != 3) {
 		return 0;
 	}
-	// BCHG #imm,<ea>  or BCHG Dn,<ea> (including Dn)
-
-	int imm_val = 0;
-	if (parse_immediate_token (tokens[1], &imm_val)) {
-		// Immediate bit number form: only valid with memory EAs
-		EA ea;
-		if (!parse_ea (tokens[2], &ea)) {
-			return 0;
-		}
-		if (ea.mode == 0) { // data register direct not allowed with immediate form
-			return 0;
-		}
-		ut16 opcode = 0x0840; // 0000 1000 01 mmm rrr
-		opcode |= (ea.mode & 7) << 3;
-		opcode |= (ea.reg & 7);
-		int total = 2 + 2 + ea.ext_len; // opcode + imm word + EA ext
-		if (size < total) {
-			return 0;
-		}
-		buf[0] = (opcode >> 8) & 0xFF;
-		buf[1] = opcode & 0xFF;
-		// immediate extension word (only low 8 bits used)
-		ut16 w = (ut16) (imm_val & 0xFF);
-		buf[2] = (w >> 8) & 0xFF;
-		buf[3] = w & 0xFF;
-		int off = 4;
-		if (ea.ext_len == 2) {
-			buf[off++] = (ea.ext[0] >> 8) & 0xFF;
-			buf[off++] = ea.ext[0] & 0xFF;
-		} else if (ea.ext_len == 4) {
-			buf[off++] = (ea.ext[0] >> 8) & 0xFF;
-			buf[off++] = ea.ext[0] & 0xFF;
-			buf[off++] = (ea.ext[1] >> 8) & 0xFF;
-			buf[off++] = ea.ext[1] & 0xFF;
-		}
-		return total;
-	}
-
-	// Register-specified bit number form: BCHG Dn,<ea>
-	int src_reg = parse_register (tokens[1]);
-	if (src_reg < 0) {
-		return 0;
-	}
 	EA ea;
-	if (!parse_ea (tokens[2], &ea)) {
+	if (!parse_ea (tokens[2], &ea) || (ea.mode == 7 && ea.reg > 1)) {
 		return 0;
 	}
 
-	ut16 opcode = 0x0140; // 0000 0001 01 mmm rrr with reg in bits 11..9
-	opcode |= (src_reg & 7) << 9;
-	opcode |= (ea.mode & 7) << 3;
-	opcode |= (ea.reg & 7);
+	const char *bit_number = tokens[1];
+	if (*bit_number == '#') {
+		bit_number++;
+	}
+	char *end;
+	const long immediate = strtol (bit_number, &end, 0);
+	const bool immediate_form = end != bit_number;
+	ut16 opcode;
+	if (immediate_form) {
+		if (*end || immediate < 0 || immediate > UT8_MAX) {
+			return 0;
+		}
+		opcode = 0x0840;
+	} else {
+		const int src_reg = parse_register (tokens[1]);
+		if (src_reg < 0) {
+			return 0;
+		}
+		opcode = 0x0140 | (src_reg << 9);
+	}
 
-	int total = 2 + ea.ext_len;
+	const int ea_offset = immediate_form? 4: 2;
+	const int total = ea_offset + ea.ext_len;
 	if (size < total) {
 		return 0;
 	}
-	buf[0] = (opcode >> 8) & 0xFF;
-	buf[1] = opcode & 0xFF;
-	if (ea.ext_len == 2) {
-		buf[2] = (ea.ext[0] >> 8) & 0xFF;
-		buf[3] = ea.ext[0] & 0xFF;
-	} else if (ea.ext_len == 4) {
-		buf[2] = (ea.ext[0] >> 8) & 0xFF;
-		buf[3] = ea.ext[0] & 0xFF;
-		buf[4] = (ea.ext[1] >> 8) & 0xFF;
-		buf[5] = ea.ext[1] & 0xFF;
+	r_write_be16 (buf, opcode | (ea.mode << 3) | ea.reg);
+	if (immediate_form) {
+		r_write_be16 (buf + 2, (ut16)immediate);
+	}
+	int offset;
+	for (offset = 0; offset < ea.ext_len; offset += 2) {
+		r_write_be16 (buf + ea_offset + offset, ea.ext[offset / 2]);
 	}
 	return total;
 }
@@ -882,6 +861,9 @@ static int assemble_ori(char tokens[][256], int num_tokens, ut8 *buf, int size, 
 	int imm;
 	if (!parse_immediate_token (tokens[1], &imm)) {
 		return 0;
+	}
+	if ((sc == 0 && (imm < -128 || imm > 255)) || (sc == 1 && (imm < -32768 || imm > 65535))) {
+		return 0; // the immediate does not fit the operand size
 	}
 
 	int mode = -1, reg = -1;

@@ -365,7 +365,7 @@ Literals:([])*+- ,
 
 /* Sign-extend a value which is N bits long.  */
 #define SEX(value, bits)                                        \
-        ((((int)(value)) << ((8 * sizeof (int)) - bits) )       \
+        (((int)(((unsigned)(value)) << ((8 * sizeof (int)) - bits)))   \
                          >> ((8 * sizeof (int)) - bits) )
 
 

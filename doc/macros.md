@@ -1,6 +1,6 @@
 # Examples of Macros
 
-Macros are defined and executed with the parenthesis command, you may want to quote them using the `'` character at the begining of the line, because the `;` character is used to separate the statements inside them
+Macros are defined and executed with the parenthesis command, you may want to quote them using the `'` character at the beginning of the line, because the `;` character is used to separate the statements inside them
 
 * Hello, world
 

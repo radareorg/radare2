@@ -34,16 +34,6 @@ typedef struct {
 } AnalPluginMenuEntry;
 
 typedef struct {
-	const char *cmd;
-	RPanelRotateCallback cb;
-} RotateEntry;
-
-typedef struct {
-	char *name;
-	RPanelAlmightyCallback cb;
-} ModalEntry;
-
-typedef struct {
 	int x;
 	int y;
 	int length;
@@ -197,7 +187,8 @@ static void set_dcb(RCore *core, RPanel *p);
 static void prevOpcode(RCore *core);
 static void nextOpcode(RCore *core);
 static bool r_panels_tab_menu_is_open(RPanels *panels);
-static void r_panels_handle_tab_new(RCore *core);
+static RPanels *r_panels_handle_tab_new(RCore *core);
+static void r_panels_tab_switch_last(RCore *core);
 static void r_panels_handle_tab_key(RCore *core, bool shift);
 static const char *r_panels_navbar_tab_name(RPanelsRoot *root, int index, char *number, size_t number_size);
 static void r_panels_handle_tab_nth(RCore *core, int ch);
@@ -206,7 +197,7 @@ static void handle_tab_new_with_cur_panel(RCore *core);
 static void r_panels_open_tab_menu(RCore *core);
 static void r_panels_create_modal(RCore *core, RPanel *panel);
 static int r_panels_vmark_modal(RCore *core);
-static void r_panels_set_rcb(RPanels *ps, RPanel *p);
+static void r_panels_set_rcb(RPanel *p);
 static int add_cmdf_panel(RCore *core, char *input, char *str);
 static void replace_cmd(RCore *core, const char *title, const char *cmd);
 static void r_panels_reset_scroll_pos(RPanel *p);
@@ -217,10 +208,9 @@ static void search_strings_bin_create(void *user, RPanel *panel, const RPanelLay
 static void update_disassembly_or_open(RCore *core);
 static bool r_panels_default_cache(RCore *core, RPanel *panel);
 static char *r_panels_search_db(RCore *core, const char *title);
-static void init_all_dbs(RCore *core);
 static void set_pcb(RPanel *p);
 static char *r_panels_config_path(bool syspath);
-static void init_new_panels_root(RCore *core);
-static bool panels_root(RCore *core, RPanelsRoot *panels_root);
+static void panels_save(RCore *core, const char *oname);
+static bool panels_load(RCore *core, const char *name);
 
 #endif

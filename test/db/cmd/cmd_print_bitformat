@@ -41,6 +41,21 @@ V\__/\______________________________________________________________/
 EOF
 RUN
 
+NAME=pfbq preserves field names and prints high bits
+FILE=malloc://16
+CMDS=<<EOF
+wx 8000000001
+e cfg.bigendian=false
+pfbq 1b38.1b first skip last
+e cfg.bigendian=true
+pfbq 1b38.1b first skip last
+EOF
+EXPECT=<<EOF
+0x8000000001: first[0..1]=1 last[39..40]=1
+0x8000000001: first[0..1]=0 last[39..40]=0
+EOF
+RUN
+
 NAME=pfb field past bit 1024
 FILE=bins/other/cows128.data
 CMDS=<<EOF

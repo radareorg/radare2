@@ -1,8 +1,22 @@
 ad "ori.b 0xaa, (a1)" 001100aa
+a "ori.l #0xffffffff,d0" 0080ffffffff
+a "ori.l #-0x80000000,d0" 008080000000
 ad "bchg.b 0x18, 0x1234.w" 087800181234
+ad "bchg.b 0x0, (a0)" 08500000
+a "bchg #7,(a0)" 08500007
+ad "bchg.b 0xff, (a0)" 085000ff
+a "bchg #-1,(a0)" -
+a "bchg #256,(a0)" -
+a "bchg #0x100000000,(a0)" -
+a "bchg #7junk,(a0)" -
+ad "bchg.b 0x1f, d0" 0840001f
+ad "bchg.b 0x7, 0x12345678.l" 0879000712345678
+ad "bchg.b d2, 0x12345678.l" 057912345678
+a "bchg #7,0x10(pc)" -
+a "bchg d1,0x10(pc)" -
 ad "move.b d1, (a5)" 1a81
 ad "move.w 0x30(a0, d3.w), d0" 30303030
-adB "move.b 0x31ef(pc), (a7)+" 1efa31ed
+ad "move.b 0x31ef(pc), (a7)+" 1efa31ed
 ad "lea.l 0x80095022.l, a0" 41f980095022
 ad "tst.l (a0)" 4a90
 ad "reset" 4e70
@@ -11,6 +25,18 @@ ad "addq.l 0x5, d1" 5a81
 ad "bra.w 0xffffff5a" 6000ff58
 ad "beq.b 0x18" 6716
 ad "moveq 0xf7, d2" 74f7
+a "moveq #127,d1" 727f
+a "moveq #128,d0" 7080
+a "moveq #255,d0" 70ff
+a "moveq #-128,d0" 7080
+a "moveq #0xff,d2" 74ff
+a "moveq #256,d0" -
+a "moveq #-129,d0" -
+a "moveq #0x100,d0" -
+a "moveq #4294967297,d0" -
+a "moveq #0xffffffff,d0" -
+a "moveq #0xffffff80,d0" -
+a "moveq #1junk,d0" -
 ad "eor.b d0, (a3)" b113
 ad "ror.b 0x1, d4" e21c
 ad "addq.w 0x5, d1" 5a41

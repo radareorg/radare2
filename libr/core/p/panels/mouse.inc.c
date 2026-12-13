@@ -590,7 +590,8 @@ static bool r_panels_handle_mouse_on_panel(RCore *core, int x, int y, int *key) 
 		}
 	//	r_flag_set (core->flags, "panel.addr", addr, 1);
 		r_config_set (core->config, "scr.highlight", word);
-		if (addr != 0 && addr != UT64_MAX) {
+		const bool zero = !addr && r_str_startswith (word, "0x0") && !word[2 + strspn (word + 2, "0")];
+		if ((addr || zero) && addr != UT64_MAX) {
 			r_io_sundo_push (core->io, core->addr, 0);
 			r_panels_set_panel_addr (core, ppos, addr);
 			r_core_seek (core, addr, true);

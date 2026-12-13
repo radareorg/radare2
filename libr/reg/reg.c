@@ -128,6 +128,7 @@ R_IPI void r_reg_item_free(RRegItem *item) {
 	if (item) {
 		free (item->name);
 		free (item->flags);
+		free (item->comment);
 		free (item);
 	}
 }

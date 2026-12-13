@@ -1,4 +1,5 @@
 #include <r_th.h>
+#include <r_util.h>
 #include "minunit.h"
 
 // Shared data for testing
@@ -188,6 +189,73 @@ bool test_thread_kill(void) {
 	mu_end;
 }
 
+typedef struct {
+	bool sandboxed;
+	bool exec;
+	bool disk;
+	ut32 grain;
+} SandboxProbe;
+
+static RThreadFunctionRet test_thread_sandbox_function(RThread *th) {
+	SandboxProbe *probe = th->user;
+	// a sandboxed thread must not be able to drop or widen its policy
+	r_sandbox_disable (true);
+	r_sandbox_grain (R_SANDBOX_GRAIN_ALL);
+	probe->sandboxed = r_sandbox_policy (&probe->grain);
+	probe->exec = r_sandbox_check (R_SANDBOX_GRAIN_EXEC);
+	probe->disk = r_sandbox_check (R_SANDBOX_GRAIN_DISK);
+	return R_TH_STOP;
+}
+
+static void *test_thread_sandbox_spawn(void *user) {
+	RThread *th = r_th_new (test_thread_sandbox_function, user, 0);
+	if (!th) {
+		return NULL;
+	}
+	r_th_start (th);
+	r_th_wait (th);
+	r_th_free (th);
+	return user;
+}
+
+bool test_thread_sandbox(void) {
+	SandboxProbe probe = {0};
+	mu_assert_notnull (test_thread_sandbox_spawn (&probe), "Thread creation failed");
+	mu_assert_false (probe.sandboxed, "Thread of an unsandboxed creator is not sandboxed");
+	mu_assert_true (probe.exec, "Thread of an unsandboxed creator can execute");
+
+	memset (&probe, 0, sizeof (probe));
+	mu_assert_notnull (r_sandbox_run (R_SANDBOX_GRAIN_DISK, test_thread_sandbox_spawn, &probe), "Thread creation failed");
+	mu_assert_true (probe.sandboxed, "Thread inherits the sandbox scope of its creator");
+	mu_assert_false (probe.exec, "Thread cannot widen the inherited permissions");
+	mu_assert_true (probe.disk, "Thread keeps the permissions of its creator");
+
+	memset (&probe, 0, sizeof (probe));
+	mu_assert_notnull (r_sandbox_run (R_SANDBOX_GRAIN_NONE, test_thread_sandbox_spawn, &probe), "Thread creation failed");
+	mu_assert_true (probe.sandboxed, "Thread inherits a sandbox scope without permissions");
+	mu_assert_false (probe.exec || probe.disk, "Thread of a creator without permissions has none");
+
+	memset (&probe, 0, sizeof (probe));
+	mu_assert_notnull (r_sandbox_run (R_SANDBOX_GRAIN_ALL, test_thread_sandbox_spawn, &probe), "Thread creation failed");
+	mu_assert_true (probe.sandboxed, "Thread inherits a sandbox scope with all permissions");
+	mu_assert_eq (probe.grain, R_SANDBOX_GRAIN_ALL, "Thread inherits the full 32-bit mask");
+
+	memset (&probe, 0, sizeof (probe));
+	ut32 old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_DISK);
+	r_sandbox_enable (true);
+	void *spawned = test_thread_sandbox_spawn (&probe);
+	r_sandbox_grain (old_grain);
+	r_sandbox_disable (true);
+	r_sandbox_disable (true);
+	mu_assert_notnull (spawned, "Thread creation failed");
+	mu_assert_true (probe.sandboxed, "Thread inherits the enabled sandbox of its creator");
+	mu_assert_false (probe.exec, "Thread cannot widen the inherited grain");
+	mu_assert_true (probe.disk, "Thread keeps the grain of its creator");
+	mu_assert_false (r_sandbox_enable (false), "Creator is not left sandboxed");
+
+	mu_end;
+}
+
 int all_tests(void) {
 	mu_run_test(test_thread_basic);
 	mu_run_test(test_thread_is_running);
@@ -195,6 +263,7 @@ int all_tests(void) {
 	mu_run_test(test_thread_break);
 	// BROKEN mu_run_test(test_thread_delay);
 	mu_run_test(test_thread_kill);
+	mu_run_test (test_thread_sandbox);
 	return tests_passed != tests_run;
 }
 

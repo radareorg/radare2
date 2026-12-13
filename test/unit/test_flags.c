@@ -21,6 +21,22 @@ bool test_r_flag_get_set(void) {
 	fi = r_flag_get (flags, "foo");
 	mu_assert_notnull (fi, "cannot find 'foo' flag");
 
+	flags->mask = 0xff;
+	flags->base = 0x100;
+	mu_assert_ptreq (r_flag_set_next (flags, "foo", 0x22c, 2), fi, "reuse masked address plus base");
+	mu_assert_eq (fi->size, 2, "update size");
+	RFlagItem *second = r_flag_set_next (flags, "foo", 0x20, 1);
+	mu_assert_streq (second->name, "foo.0", "different address");
+	RFlagItem *third = r_flag_set_next (flags, "foo", 0x30, 1);
+	mu_assert_streq (third->name, "foo.1", "next suffix");
+	r_flag_unset (flags, second);
+	mu_assert_ptreq (r_flag_set_next (flags, "foo", 0x130, 3), third, "reuse after gap");
+	mu_assert_eq (third->size, 3, "update suffixed flag");
+	second = r_flag_set_next (flags, "foo", 0x40, 1);
+	mu_assert_streq (second->name, "foo.0", "fill gap");
+	mu_assert_true (r_flag_rename (flags, second, "foo.00"), "free suffix by renaming");
+	mu_assert_streq (r_flag_set_next (flags, "foo", 0x40, 1)->name, "foo.0", "ignore leading zero");
+
 	r_flag_free (flags);
 	mu_end;
 }
@@ -213,12 +229,42 @@ bool test_r_flag_metadata_lifetime(void) {
 	mu_end;
 }
 
+bool test_r_flag_color_at(void) {
+	RFlag *flags = r_flag_new ();
+	mu_assert_null (r_flag_color_at (flags, 0x10), "no colored flags");
+	RFlagItem *outer = r_flag_set (flags, "outer", 0x10, 8);
+	RFlagItem *inner = r_flag_set (flags, "inner", 0x12, 2);
+	RFlagItem *plain = r_flag_set (flags, "plain", 0x10, 1);
+	r_flag_item_set_color (flags, outer, "red");
+	r_flag_item_set_color (flags, inner, "blue");
+	r_flag_item_set_comment (flags, plain, "no color");
+	mu_assert_streq (r_flag_color_at (flags, 0x10), "red", "outer covers start");
+	mu_assert_streq (r_flag_color_at (flags, 0x13), "blue", "innermost range wins");
+	mu_assert_null (r_flag_color_at (flags, 0x18), "end is exclusive");
+	inner->size = 8;
+	mu_assert_streq (r_flag_color_at (flags, 0x13), "red", "follows direct resizes");
+	r_flag_item_set_color (flags, outer, "");
+	mu_assert_streq (r_flag_color_at (flags, 0x13), "blue", "cleared color is skipped");
+	r_flag_space_set (flags, "other");
+	mu_assert_null (r_flag_color_at (flags, 0x13), "other flagspaces are ignored");
+	r_flag_space_set (flags, NULL);
+	r_flag_unset (flags, inner);
+	mu_assert_null (r_flag_color_at (flags, 0x13), "unset flags are dropped");
+	r_flag_item_set_color (flags, outer, "green");
+	r_flag_unset_all (flags);
+	mu_assert_null (r_flag_color_at (flags, 0x10), "unset_all drops colored flags");
+	r_flag_free (flags);
+	mu_end;
+}
+
 bool test_r_flag_utf8(void) {
 	RFlag *flags = r_flag_new ();
 	mu_assert_false (flags->utf8, "ASCII names by default");
 	RFlagItem *ascii = r_flag_set (flags, "sym.名字", 0, 1);
 	mu_assert_notnull (ascii, "create filtered flag");
 	mu_assert_streq (ascii->name, "sym.", "filter UTF-8 by default");
+	mu_assert_ptreq (r_flag_set_next (flags, "sym.名字", 0, 1), ascii, "reuse filtered name");
+	mu_assert_streq (r_flag_set_next (flags, "sym.名字", 1, 1)->name, "sym..0", "filtered collision");
 	flags->utf8 = true;
 	RFlagItem *crab = r_flag_set (flags, "🦀", 0x10, 1);
 	RFlagItem *rocket = r_flag_set (flags, "🚀", 0x20, 1);
@@ -277,6 +323,7 @@ int all_tests(void) {
 	mu_run_test (test_r_flag_rename_unset_all);
 	mu_run_test (test_r_flag_metadata_lifetime);
 	mu_run_test (test_r_flag_utf8);
+	mu_run_test (test_r_flag_color_at);
 	return tests_passed != tests_run;
 }
 

@@ -42,8 +42,9 @@ static CurrentTableSwitch enter_switch_op(ut64 addr, const ut8 *bytes, int len) 
 	return sw;
 }
 
-static bool isRelative(ut32 type) {
-	return (type & (ut32)R_ANAL_JAVA_CODEOP_CJMP) || (type & (ut32)R_ANAL_JAVA_CODEOP_JMP);
+static inline bool isRelative(ut32 type, ut8 byte) {
+	const ut32 jmp = (ut32)R_ANAL_JAVA_CODEOP_JMP;
+	return (type & jmp) == jmp || byte == 0xa8;
 }
 
 R_API int java_print_opcode(RBinJavaObj *obj, ut64 addr, int idx, const ut8 *bytes, int len, char *output, int outlen) {
@@ -88,13 +89,12 @@ R_API int java_print_opcode(RBinJavaObj *obj, ut64 addr, int idx, const ut8 *byt
 		return 0;
 	case 0x12: // ldc
 		if (len > 1) {
-			arg = r_bin_java_resolve_without_space (obj, (ut16)bytes[1]);
+			arg = obj? r_bin_java_resolve_without_space (obj, bytes[1]): NULL;
 			if (arg) {
 				snprintf (output, outlen, "%s %s", JAVA_OPS[idx].name, arg);
 				free (arg);
 			} else {
-				const int num = (len > 2)? USHORT (bytes, 1): bytes[1];
-				snprintf (output, outlen, "%s #%d", JAVA_OPS[idx].name, num);
+				snprintf (output, outlen, "%s #%u", JAVA_OPS[idx].name, (unsigned)bytes[1]);
 			}
 			output[outlen - 1] = 0;
 			return JAVA_OPS[idx].size;
@@ -103,7 +103,7 @@ R_API int java_print_opcode(RBinJavaObj *obj, ut64 addr, int idx, const ut8 *byt
 	case 0x13:
 	case 0x14:
 		if (len > 2) {
-			arg = r_bin_java_resolve_without_space (obj, (int)USHORT (bytes, 1));
+			arg = obj? r_bin_java_resolve_without_space (obj, USHORT (bytes, 1)): NULL;
 			if (arg) {
 				snprintf (output, outlen, "%s %s", JAVA_OPS[idx].name, arg);
 				free (arg);
@@ -170,7 +170,7 @@ R_API int java_print_opcode(RBinJavaObj *obj, ut64 addr, int idx, const ut8 *byt
 	case 0xb9: // invokeinterface
 	case 0xba: // invokedynamic
 		if (len > 2) {
-			arg = r_bin_java_resolve_without_space (obj, (int)USHORT (bytes, 1));
+			arg = obj? r_bin_java_resolve_without_space (obj, USHORT (bytes, 1)): NULL;
 			if (arg) {
 				snprintf (output, outlen, "%s %s", JAVA_OPS[idx].name, arg);
 				free (arg);
@@ -186,7 +186,7 @@ R_API int java_print_opcode(RBinJavaObj *obj, ut64 addr, int idx, const ut8 *byt
 	case 0xc0: // checkcast
 	case 0xc1: // instance of
 		if (len > 2) {
-			arg = r_bin_java_resolve_without_space (obj, (int)USHORT (bytes, 1));
+			arg = obj? r_bin_java_resolve_without_space (obj, USHORT (bytes, 1)): NULL;
 			if (arg) {
 				snprintf (output, outlen, "%s %s", JAVA_OPS[idx].name, arg);
 				free (arg);
@@ -202,7 +202,7 @@ R_API int java_print_opcode(RBinJavaObj *obj, ut64 addr, int idx, const ut8 *byt
 	case 0xb4: // getfield
 	case 0xb5: // putfield
 		if (len > 2) {
-			arg = r_bin_java_resolve_with_space (obj, (int)USHORT (bytes, 1));
+			arg = obj? r_bin_java_resolve_with_space (obj, USHORT (bytes, 1)): NULL;
 			if (arg) {
 				snprintf (output, outlen, "%s %s", JAVA_OPS[idx].name, arg);
 				free (arg);
@@ -213,6 +213,13 @@ R_API int java_print_opcode(RBinJavaObj *obj, ut64 addr, int idx, const ut8 *byt
 			return JAVA_OPS[idx].size;
 		}
 		return -1;
+	case 0xc5: // multianewarray
+		if (len < 4) {
+			return -1;
+		}
+		snprintf (output, outlen, "%s #%u %u", JAVA_OPS[idx].name,
+			(unsigned)r_read_be16 (bytes + 1), (unsigned)bytes[3]);
+		return JAVA_OPS[idx].size;
 	}
 
 	/* process arguments */
@@ -245,78 +252,122 @@ R_API int r_java_disasm(RBinJavaObj *obj, ut64 addr, const ut8 *bytes, int len, 
 	return -1;
 }
 
-static int parseJavaArgs(char *str, ut64 *args, int args_sz) {
-	int i, nargs = -1;
-	char *q, *p = strchr (str, ' ');
-	if (p) {
-		*p++ = 0;
-		nargs++;
-		for (i = 0; i < args_sz; i++) {
-			nargs++;
-			q = strchr (p, ' ');
-			if (q) {
-				*q++ = 0;
-			}
-			args[i] = r_num_math (NULL, p);
-			if (q) {
-				p = q;
-			} else {
-				break;
-			}
+static int parse_java_args(char *rest, ut64 *args, int capacity) {
+	int count = 0;
+	char *arg;
+	while ((arg = r_str_tok_r (NULL, " \t\r\n", &rest))) {
+		if (*arg == '#') {
+			arg++;
 		}
+		if (count == capacity || !*arg || strchr (arg, ',')) {
+			return -1;
+		}
+		RNum num = { 0 };
+		const char *error = NULL;
+		const ut64 value = r_num_math_err (&num, arg, &error);
+		if (error || num.dbz) {
+			return -1;
+		}
+		args[count++] = value;
 	}
-	return nargs;
+	return count;
+}
+
+static inline bool java_arg_fits(st64 v, int bits) {
+	return v >= -(1LL << (bits - 1)) && v < (1LL << bits);
+}
+
+static bool java_encode_operands(const struct java_op *op, ut64 addr, ut8 *bytes, const ut64 *args, int count) {
+	const st64 first = (st64)args[0];
+	const st64 second = (st64)args[1];
+	if (isRelative (op->op_type, op->byte)) {
+		const st64 delta = (st64)(args[0] - addr);
+		if (count != 1) {
+			return false;
+		}
+		if (op->size == 3 && R_BETWEEN (ST16_MIN, delta, ST16_MAX)) {
+			r_write_be16 (bytes + 1, (ut16)delta);
+			return true;
+		}
+		if (op->size == 5 && R_BETWEEN (ST32_MIN, delta, ST32_MAX)) {
+			r_write_be32 (bytes + 1, (ut32)delta);
+			return true;
+		}
+		return false;
+	}
+	switch (op->size) {
+	case 1:
+		return count == 0;
+	case 2:
+		if (count != 1 || !java_arg_fits (first, 8)) {
+			return false;
+		}
+		bytes[1] = (ut8)first;
+		return true;
+	case 3:
+		if (op->byte == 0x84) { // iinc
+			if (count != 2 || !java_arg_fits (first, 8) || !java_arg_fits (second, 8)) {
+				return false;
+			}
+			bytes[1] = (ut8)first;
+			bytes[2] = (ut8)second;
+			return true;
+		}
+		if (count != 1 || !java_arg_fits (first, 16)) {
+			return false;
+		}
+		r_write_be16 (bytes + 1, (ut16)first);
+		return true;
+	case 4: // multianewarray
+		if (count != 2 || !java_arg_fits (first, 16) || !java_arg_fits (second, 8)) {
+			return false;
+		}
+		r_write_be16 (bytes + 1, (ut16)first);
+		bytes[3] = (ut8)second;
+		return true;
+	case 5: {
+		if (count != 4) {
+			return false;
+		}
+		ut8 encoded[4];
+		int i;
+		for (i = 0; i < count; i++) {
+			if (!java_arg_fits ((st64)args[i], 8)) {
+				return false;
+			}
+			encoded[i] = (ut8)args[i];
+		}
+		memcpy (bytes + 1, encoded, sizeof (encoded));
+		return true;
+	}
+	default:
+		return false;
+	}
 }
 
 R_API int r_java_assemble(ut64 addr, ut8 *bytes, const char *string) {
-	char *name = strdup (string);
-
-	ut64 args[4] = { 0 };
-	int i, nargs = parseJavaArgs (name, args, 4);
-	int a = args[0];
-	int b = args[1];
-	int c = args[2];
-	int d = args[3];
-	for (i = 0; JAVA_OPS[i].name != NULL; i++) {
-		if (!strcmp (name, JAVA_OPS[i].name)) {
-			bytes[0] = JAVA_OPS[i].byte;
-			switch (JAVA_OPS[i].size) {
-			case 2:
-				bytes[1] = a;
-				break;
-			case 3:
-				if (nargs == 2) {
-					bytes[1] = a;
-					bytes[2] = b;
-				} else {
-					if (isRelative (JAVA_OPS[i].op_type)) {
-						// relative jmp
-						a -= addr;
-					}
-					bytes[1] = (a >> 8) & 0xff;
-					bytes[2] = a & 0xff;
+	R_RETURN_VAL_IF_FAIL (bytes && string, 0);
+	char *input = strdup (string);
+	if (!input) {
+		return 0;
+	}
+	char *rest;
+	const char *name = r_str_tok_r (input, " \t\r\n", &rest);
+	int size = 0;
+	if (name) {
+		const struct java_op *op;
+		for (op = JAVA_OPS; op->name; op++) {
+			if (!strcmp (name, op->name)) {
+				ut64 args[4] = { 0 };
+				const int count = parse_java_args (rest, args, R_ARRAY_SIZE (args));
+				if (count >= 0 && java_encode_operands (op, addr, bytes, args, count)) {
+					bytes[0] = op->byte;
+					size = op->size;
 				}
-				break;
-			case 5:
-				if (nargs == 1 && isRelative (JAVA_OPS[i].op_type)) {
-					// goto_w and jsr_w take a 32 bit branch offset
-					const ut32 delta = (ut32) (args[0] - addr);
-					bytes[1] = (delta >> 24) & 0xff;
-					bytes[2] = (delta >> 16) & 0xff;
-					bytes[3] = (delta >> 8) & 0xff;
-					bytes[4] = delta & 0xff;
-					break;
-				}
-				bytes[1] = a;
-				bytes[2] = b;
-				bytes[3] = c;
-				bytes[4] = d;
 				break;
 			}
-			free (name);
-			return JAVA_OPS[i].size;
 		}
 	}
-	free (name);
-	return 0;
+	free (input);
+	return size;
 }

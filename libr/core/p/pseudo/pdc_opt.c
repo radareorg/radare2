@@ -643,7 +643,15 @@ static bool preserves_load_order(const char *rhs, const char *use) {
 	return true;
 }
 
-char *pdc_optimize(RCore *core, char *code) {
+static RAnalOp *optimizer_op(RCore *core, const RVecDisasmOp *ops, ut64 addr, RAnalOp **decoded) {
+	RAnalOp *op = ops? RVecDisasmOp_find_sorted (ops, &addr, r_core_disasm_op_cmp): NULL;
+	if (!op && addr != UT64_MAX) {
+		op = *decoded = r_core_anal_op (core, addr, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_ESIL);
+	}
+	return op;
+}
+
+char *pdc_optimize(RCore *core, char *code, const RVecDisasmOp *ops) {
 	code = fold_resolved_refs (core, code);
 	if (!r_config_get_b (core->config, "pdc.optimize")) {
 		return code;
@@ -661,16 +669,18 @@ char *pdc_optimize(RCore *core, char *code) {
 	RListIter *consumer = NULL;
 	bool next_safe = false;
 	RAnalOp *op = NULL;
+	RAnalOp *decoded = NULL;
 	// Unknown live-outs stay live; a write makes a register dead until its next read.
 	r_list_foreach_prev (lines, it, line) {
 		PdcExpr expr = parse_expr (core, line);
-		if (!op && expr.addr != UT64_MAX) {
-			op = r_core_anal_op (core, expr.addr, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_ESIL);
+		if (!op) {
+			op = optimizer_op (core, ops, expr.addr, &decoded);
 		}
 		// Delayed transfers and their slots are barriers; reuse the decoded previous op.
-		PdcExpr before = it->p? parse_expr (core, it->p->data): (PdcExpr) { .addr = UT64_MAX };
-		RAnalOp *previous = before.addr == UT64_MAX? NULL: r_core_anal_op (core, before.addr, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_ESIL);
-		free (before.rhs);
+		const char *before = it->p? r_str_trim_head_ro (it->p->data): "";
+		RAnalOp *previous_decoded = NULL;
+		RAnalOp *previous = r_str_startswith (before, "0x")
+			? optimizer_op (core, ops, r_num_get (NULL, before), &previous_decoded): NULL;
 		bool delayed = (op && op->delay) || (previous && previous->delay);
 		bool pure = op && !delayed && expr.dst && expr.dst->type == R_REG_TYPE_GPR
 			&& expr.dst->size == bits && op->stackop == R_ANAL_STACK_NULL
@@ -733,10 +743,11 @@ char *pdc_optimize(RCore *core, char *code) {
 			it->data = NULL;
 		}
 		free (expr.rhs);
-		r_anal_op_free (op);
+		r_anal_op_free (decoded);
+		decoded = previous_decoded;
 		op = previous;
 	}
-	r_anal_op_free (op);
+	r_anal_op_free (decoded);
 	free (next.rhs);
 	r_bitset_free (dead);
 	r_bitset_free (live);

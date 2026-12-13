@@ -956,7 +956,7 @@ TPEmuResult tp_emulate_linear(TPState *tps, RAnalFunction *fcn, int max_ops, TPE
 					}
 					have_cached_op = true;
 				}
-				op_cb (user, &aop, lookahead? next_op: NULL, addr, bb_addr);
+				op_cb (user, &aop, have_cached_op? next_op: NULL, addr, bb_addr);
 			}
 			if (tp_op_call_base (aop.type)) {
 				if (cur_hdr) {

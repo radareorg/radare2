@@ -1,0 +1,85 @@
+NAME=pic midrange skips on the result written to either destination
+FILE=malloc://0x400
+ARGS=-a pic -e asm.cpu=midrange
+CMDS=<<CMDS
+wx 200b0000210f0000a20b0000a30f0000a40f0000
+wx 01ff01ff2a @ 0x20
+aei
+aeim
+ar pc=0
+ar z=1
+aes
+ar wreg
+ar pc
+aes
+ar wreg
+ar pc
+aes
+ar pc
+aes
+ar pc
+aes
+ar pc
+ar z
+p8 5 @ 0x20
+CMDS
+EXPECT=<<EXPECT
+0x00000000
+0x00000004
+0x00000000
+0x00000008
+0x0000000c
+0x00000010
+0x00000012
+0x00000001
+01ff00002b
+EXPECT
+RUN
+
+NAME=pic18 inclusive OR and signed branches execute
+FILE=malloc://0x40
+ARGS=-a pic -e asm.cpu=pic18
+CMDS=<<CMDS
+wx 9009
+wx 02e0 @ 0x10
+wx fee0 @ 0x14
+wx 02e1 @ 0x18
+wx fed7 @ 0x20
+aei
+aeim
+ar pc=0
+ar wreg=0x90
+ar z=1
+aes
+ar wreg
+ar n
+ar z
+ar pc=0x10
+ar z=1
+aes
+ar pc
+ar pc=0x14
+aes
+ar pc
+ar pc=0x14
+ar z=0
+aes
+ar pc
+ar pc=0x18
+aes
+ar pc
+ar pc=0x20
+aes
+ar pc
+CMDS
+EXPECT=<<EXPECT
+0x00000090
+0x00000001
+0x00000000
+0x00000016
+0x00000012
+0x00000016
+0x0000001e
+0x0000001e
+EXPECT
+RUN

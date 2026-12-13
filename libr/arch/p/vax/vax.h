@@ -22,6 +22,8 @@
 #define vax_opcodeT int
 #endif /* no vax_opcodeT */
 
+#define VAX_MAX_INSN_SIZE 56
+
 struct vot_wot			/* vax opcode table: wot to do with this */
 				/* particular opcode */
 {

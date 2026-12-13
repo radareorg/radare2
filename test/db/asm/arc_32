@@ -53,3 +53,5 @@ dB "sub.hi r0, r0, r0" 0d000050
 dB "sub.nz r0, r0, r14" 021c0050
 dB "swi " 02feff1f
 dB "xor r10, blink, sp" 00b84f79
+d "st_s r14,[r0,0x68]" daa0
+d "ei_s 0xa9" a95c

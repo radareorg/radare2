@@ -3661,25 +3661,21 @@ R_API bool r_anal_function_set_signature(RAnal *anal, RAnalFunction *fcn, const 
 /* set function signature from string */
 R_API int r_anal_str_to_fcn(RAnal *a, RAnalFunction *f, const char *sig) {
 	R_RETURN_VAL_IF_FAIL (a && f && sig, false);
-	int ret = false;
 	char *error_msg = NULL;
-	char *out = r_anal_cparse (a, sig, &error_msg);
-	if (out) {
-		r_anal_save_parsed_type (a, out);
+	const bool success = r_anal_types_save (a, r_anal_cparse (a, sig, &error_msg));
+	if (success) {
 		RAnalFunctionSignature *signature = r_anal_function_get_signature (f);
 		if (signature) {
 			function_signature_sync (f, signature);
 			r_anal_function_signature_free (signature);
 		}
-		free (out);
-		ret = true;
 	}
 	if (error_msg) {
 		R_LOG_ERROR ("%s", error_msg);
 		free (error_msg);
 	}
 
-	return ret;
+	return success;
 }
 
 R_API RAnalFunction *r_anal_function_next(RAnal *anal, ut64 addr) {

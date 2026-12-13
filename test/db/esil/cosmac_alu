@@ -1,0 +1,97 @@
+NAME=cosmac adi adci carry
+FILE=hex://f8fffc017c00
+ARGS=-n -w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+aes 3
+ar d
+ar df
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000000
+EOF
+RUN
+
+NAME=cosmac sdi sdbi smi borrow
+FILE=hex://f805fd037d01ff01
+ARGS=-n -w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+aes 4
+ar d
+ar df
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000001
+EOF
+RUN
+
+NAME=cosmac shr shrc shlc shl
+FILE=hex://f881f6767efe
+ARGS=-n -w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+aes 5
+ar d
+ar df
+EOF
+EXPECT=<<EOF
+0x00000080
+0x00000000
+EOF
+RUN
+
+NAME=cosmac glo ghi plo phi inc dec
+FILE=hex://f812a3f834b3839313132323
+ARGS=-n -w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+aes 10
+ar r3
+ar d
+EOF
+EXPECT=<<EOF
+0x00003412
+0x00000034
+EOF
+RUN
+
+NAME=cosmac add adc smb through R(X)
+FILE=hex://f820a2e2f8f052f820f4747700000000000000000000000000000000000000000000
+ARGS=-n -w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+aes 9
+ar d
+ar df
+ar x
+EOF
+EXPECT=<<EOF
+0x00000011
+0x00000000
+0x00000002
+EOF
+RUN
+
+NAME=cosmac stxd irx ldxa
+FILE=hex://f820afeff8a573607200000000000000000000000000000000000000000000000000
+ARGS=-n -w -a cosmac -b 8
+CMDS=<<EOF
+aei
+aeim
+aes 8
+ar rf
+ar d
+EOF
+EXPECT=<<EOF
+0x00000021
+0x000000a5
+EOF
+RUN

@@ -1,0 +1,4 @@
+ad "hlt 0" 700000e1
+ad "hlt 0xffff" 7fff0fe1
+a "hlt -1" -
+a "hlt 0x10000" -

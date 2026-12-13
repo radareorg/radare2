@@ -101,7 +101,11 @@ Redirect stderr file descriptor to stdout (true|false)
 .It Ar stdio=
 Select file or terminal for stdout/stderr/stdin
 .It Ar stdin=
-Select file to read data from stdin
+Read stdin from a file, or stream the output of a command prefixed with
+.Sq ! .
+Use
+.Ar input=
+to pass literal text.
 .It Ar stdout=
 Select file to replace stdout file descriptor
 .It Ar stderr=

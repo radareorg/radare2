@@ -1180,6 +1180,7 @@ static int rabin2_main(RCons *cons, int argc, const char **argv) {
 		char *p2, *p = strchr (create, ':');
 		if (!p) {
 			R_LOG_ERROR ("Invalid format for -C flag. Use 'format:code:data (in hexpairs)");
+			free (create);
 			rabin_core_fini (&core, core_cons);
 			free (state.stdin_buf);
 			return 1;
@@ -1200,6 +1201,8 @@ static int rabin2_main(RCons *cons, int argc, const char **argv) {
 		}
 		code = malloc (strlen (p) + 1);
 		if (!code) {
+			free (create);
+			free (data);
 			rabin_core_fini (&core, core_cons);
 			free (state.stdin_buf);
 			return 1;
@@ -1221,6 +1224,9 @@ static int rabin2_main(RCons *cons, int argc, const char **argv) {
 		} else {
 			R_LOG_ERROR ("Cannot create binary for this format '%s'", create);
 		}
+		free (create);
+		free (code);
+		free (data);
 		rabin_core_fini (&core, core_cons);
 		free (state.stdin_buf);
 		return 0;
@@ -1419,9 +1425,6 @@ static int rabin2_main(RCons *cons, int argc, const char **argv) {
 			pj_k (pj, "pdb");
 		}
 		r_bin_pdb_download (&core, pj, &pdbopts);
-		if (pj) {
-			pj_end (pj);
-		}
 	}
 
 	if ((tmp = r_sys_getenv ("RABIN2_PREFIX"))) {

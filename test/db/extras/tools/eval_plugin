@@ -1,0 +1,55 @@
+# Run with make -C test eval-plugin; scripts/eval_plugin.r2so registers evalplugin.mode.
+NAME=radare2 -e sets a key of a plugin that -I loads
+FILE=--
+CMDS=!radare2 -N -q -I scripts/eval_plugin.r2 -e evalplugin.mode=custom -c 'e evalplugin.mode' malloc://64
+EXPECT=<<EOF
+custom
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=radare2 -e sets a key of a plugin that -I loads without a file
+FILE=--
+CMDS=!radare2 -NN -q -I scripts/eval_plugin.r2 -e evalplugin.mode=custom -c 'e evalplugin.mode' --
+EXPECT=<<EOF
+custom
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=radare2 -e sets a key of a plugin that the rc file loads
+FILE=--
+CMDS=!R2_RCFILE=scripts/eval_plugin.r2 radare2 -n -q -e evalplugin.mode=custom -c 'e evalplugin.mode' malloc://64
+EXPECT=<<EOF
+custom
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=radare2 -L -e sets a key of a plugin that -I loads
+FILE=--
+CMDS=!radare2 -L -I scripts/eval_plugin.r2 -e evalplugin.mode=custom -c 'e evalplugin.mode' | head -n 1
+EXPECT=<<EOF
+custom
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=radare2 -e sets a key of a plugin that cmd.open loads
+FILE=--
+CMDS=!radare2 -NN -q -e 'cmd.open=L scripts/eval_plugin.r2so' -e evalplugin.mode=custom -c 'e evalplugin.mode' malloc://64
+EXPECT=<<EOF
+custom
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=radare2 -e leaves a cmd.open key to the global rc after replay
+FILE=--
+ENV=HOME=scripts/no-nl-at-eof.r2;USERPROFILE=scripts/no-nl-at-eof.r2
+CMDS=!R2_PREFIX=scripts/eval_prefix R2_NOPLUGINS=1 radare2 -q -e 'cmd.open=L scripts/eval_plugin.r2so' -e evalplugin.mode=custom -c 'e evalplugin.mode' malloc://64
+EXPECT=<<EOF
+fromrc
+EOF
+EXPECT_ERR=
+RUN

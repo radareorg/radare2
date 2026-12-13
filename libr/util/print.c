@@ -4,6 +4,7 @@
 #include <r_util/r_base36.h>
 #include <r_util/r_str.h>
 #include <r_anal.h>
+#include "print_priv.h"
 
 #define DFLT_ROWS 16
 
@@ -2623,10 +2624,101 @@ static bool is_flag(const char *p) {
 	return (e - p) > 3;
 }
 
+static const char *theme_immediate_color(const RConsContext *ctx, size_t index) {
+#define IMM_COLOR(field) { r_offsetof (RConsPalette, field), r_offsetof (RConsPrintablePalette, field) }
+	static const struct {
+		size_t raw;
+		size_t printable;
+	} colors[R_PRINT_IMM_COLORS] = {
+		IMM_COLOR (b0x00),
+		IMM_COLOR (b0x7f),
+		IMM_COLOR (b0xff),
+		IMM_COLOR (fname),
+		IMM_COLOR (nop),
+		IMM_COLOR (push),
+		IMM_COLOR (diff_match),
+	};
+#undef IMM_COLOR
+	const RColor *raw = (const RColor *) ((const ut8 *)&ctx->cpal + colors[index].raw);
+	const char *color = *(char *const *) ((const ut8 *)&ctx->pal + colors[index].printable);
+	return raw->a == ALPHA_FG && R_STR_ISNOTEMPTY (color)? color: NULL;
+}
+
+static const char *foreground_sgr(const char *color) {
+	color += 2;
+	while (color[0] && color[1] == ';') {
+		color += 2;
+	}
+	return color;
+}
+
+static void immediate_colors_init(RPrintImmColors *colors, const RConsContext *ctx) {
+	const char *styles[R_PRINT_IMM_COLORS];
+	size_t i, j;
+	for (i = 0; i < R_PRINT_IMM_COLORS; i++) {
+		const char *color = theme_immediate_color (ctx, i);
+		if (!color || !r_str_startswith (color, "\x1b[")) {
+			continue;
+		}
+		const char *sgr = foreground_sgr (color);
+		for (j = 0; j < colors->count; j++) {
+			if (!strcmp (sgr, styles[j])) {
+				break;
+			}
+		}
+		if (j == colors->count) {
+			styles[j] = sgr;
+			colors->palette[colors->count++] = i;
+		}
+	}
+	if (colors->count > 1) {
+		colors->assignments = ht_uu_new0 ();
+		colors->available = (1ULL << colors->count) - 1;
+	}
+	colors->initialized = true;
+}
+
+static size_t immediate_color_slot(RPrintImmColors *colors, ut64 value) {
+	const size_t preferred = value % colors->count;
+	if (colors->assignments) {
+		bool found;
+		const ut64 slot = ht_uu_find (colors->assignments, value, &found);
+		if (found) {
+			return slot;
+		}
+		if (colors->available) {
+			const ut64 remaining = colors->available & (UT64_MAX << preferred);
+			const int next = r_bits_ctz64 (remaining? remaining: colors->available);
+			if (ht_uu_insert (colors->assignments, value, next)) {
+				colors->available &= ~(1ULL << next);
+				return next;
+			}
+		}
+	}
+	return preferred;
+}
+
+static const char *immediate_color(const RConsContext *ctx, RPrintImmColors *colors, ut64 value, const char *fallback) {
+	size_t index;
+	if (colors) {
+		if (!colors->initialized) {
+			immediate_colors_init (colors, ctx);
+		}
+		if (!colors->count) {
+			return fallback;
+		}
+		index = colors->palette[immediate_color_slot (colors, value)];
+	} else {
+		index = value % R_PRINT_IMM_COLORS;
+	}
+	const char *color = theme_immediate_color (ctx, index);
+	return color? color: fallback;
+}
+
 R_IPI bool r_print_reg_rainbow_enabled (RPrint *print);
 R_IPI char *r_print_reg_rainbow_color (RPrint *print, const char *p);
 
-R_API char* r_print_colorize_opcode(RPrint *print, char *p, const char *reg, const char *num, bool partial_reset, ut64 func_addr) {
+R_API char *r_print_colorize_opcode_scoped(RPrint *print, char *p, const char *reg, const char *num, bool partial_reset, ut64 func_addr, RPrintImmColors *colors) {
 	R_RETURN_VAL_IF_FAIL (print && reg && num, NULL);
 	bool expect_reg = true;
 	int i, k, is_mod, is_float = 0, is_arg = 0;
@@ -2640,6 +2732,8 @@ R_API char* r_print_colorize_opcode(RPrint *print, char *p, const char *reg, con
 	RCons *cons = print->consb.cons;
 	const char *color_flag = cons? cons->context->pal.flag: NULL;
 	const char *var_type = cons? cons->context->pal.var_type: NULL;
+	const RConsContext *imm_context = cons && (print->flags & R_PRINT_FLAGS_UNIQIMM) && cons->context->color_mode
+		? cons->context: NULL;
 	RStrBuf sb;
 
 	if (R_STR_ISEMPTY (p)) {
@@ -2661,12 +2755,16 @@ R_API char* r_print_colorize_opcode(RPrint *print, char *p, const char *reg, con
 		was_ansi = false;
 		was_ansi_reset = false;
 		if (i > 0 && p[i - 1] == ' ' && (p[i] == '0' && p[i + 1] == 0)) {
-			colorize_append (&sb, num, '0');
+			colorize_append (&sb, imm_context? immediate_color (imm_context, colors, 0, num): num, '0');
 			i++;
 			break;
 		}
-		if (p[i] == '-' && isdigit (p[i + 1])) {
-			colorize_append (&sb, num, '-');
+		const bool negative = p[i] == '-' && isdigit ((ut8)p[i + 1]);
+		const bool color_sign = negative && imm_context && !prev_was_ansi && issymbol (previous);
+		if (negative) {
+			if (!color_sign) {
+				colorize_append (&sb, num, '-');
+			}
 			i++;
 		}
 		/* colorize numbers */
@@ -2678,8 +2776,13 @@ R_API char* r_print_colorize_opcode(RPrint *print, char *p, const char *reg, con
 			const char *name = (print->offname && color_flag && print->offname (print->user, n))? color_flag: NULL;
 			if (name) {
 				num2 = name;
+			} else if (imm_context) {
+				num2 = immediate_color (imm_context, colors, negative? -n: n, num);
 			}
 			r_strbuf_append (&sb, num2);
+			if (color_sign) {
+				r_strbuf_append_n (&sb, "-", 1);
+			}
 		}
 		previous = p[i];
 		if (is_arg && r_print_reg_rainbow_enabled (print) && (i < 1 || issymbol (p[i - 1]))
@@ -2811,6 +2914,10 @@ R_API char* r_print_colorize_opcode(RPrint *print, char *p, const char *reg, con
 		r_strbuf_append (&sb, reset);
 	}
 	return r_strbuf_drain_nofree (&sb);
+}
+
+R_API char *r_print_colorize_opcode(RPrint *print, char *p, const char *reg, const char *num, bool partial_reset, ut64 func_addr) {
+	return r_print_colorize_opcode_scoped (print, p, reg, num, partial_reset, func_addr, NULL);
 }
 
 // reset the status of row_offsets

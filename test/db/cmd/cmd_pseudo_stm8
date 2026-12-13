@@ -1,0 +1,11 @@
+NAME=stm8 pseudo bcp is a plain and
+FILE=malloc://64
+ARGS=-a stm8 -e asm.pseudo=true
+CMDS=<<EOF
+wx a510
+pi 1
+EOF
+EXPECT=<<EOF
+res = a & 0x10
+EOF
+RUN

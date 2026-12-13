@@ -1157,3 +1157,21 @@ a "ldm r5, {r0, r5}" 21cd
 a "ldm r5!, {r0, r1}" 03cd
 a "bhs 0x4" 00d2
 a "blo 0x4" 00d3
+ad "udf 0" 00de
+ad "udf 0xff" ffde
+a "udf -1" -
+a "udf 0x100" -
+a "udf 0x1234" -
+a "udf 0x100000000" -
+
+!a "lsls r0, r2, 32"
+!a "lsls r0, r2, 4294967296"
+!a "lsrs r0, r2, 0"
+!a "lsrs r0, r2, 4294967328"
+!a "asrs r0, r2, 0"
+!a "asrs r0, r2, 33"
+!a "asrs r0, r2, 4294967296"
+!a "sub sp, 4294967296"
+!a "sub sp, 4294967808"
+!a "ldm r5!, {r0, r5}"
+!a "ldm r5!, {r5, r8}"

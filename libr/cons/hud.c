@@ -366,7 +366,9 @@ R_API char *r_cons_hud(RCons *cons, RList *list, const char *prompt) {
 	// Repeat until the user exits the hud
 	for (;;) {
 		hud_render (data);
-		(void)r_line_readline (cons);
+		if (!r_line_readline (cons) || hud->current_entry_n < 0) {
+			break;
+		}
 		r_str_ncpy (user_input, cons->line->state.buffer.data, HUD_BUF_SIZE);
 		memcpy (data->user_input, user_input, sizeof (data->user_input));
 		if (!hud->activate) {

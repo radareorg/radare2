@@ -409,7 +409,7 @@ bool test_sandbox_command_queue(void) {
 	r_core_prompt_exec (core);
 	mu_assert_notnull (r_flag_get (core->flags, "queued"), "unsandboxed commands can be queued");
 
-	int old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_NONE);
+	ut32 old_grain = r_sandbox_grain (R_SANDBOX_GRAIN_NONE);
 	mu_assert_true (r_sandbox_enable (true), "enable sandbox");
 	r_core_cmd0 (core, "&:f forbidden");
 	r_core_prompt_exec (core);

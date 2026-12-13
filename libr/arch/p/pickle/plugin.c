@@ -39,7 +39,7 @@ static inline int handle_long(RArch *a, RAnalOp *op, int sz) {
 	const ut8 *buf = op->bytes + 1;
 	ut64 longlen = r_mem_get_num (buf, sz);
 	buf += sz;
-	int buflen = op->size - sz + 1;
+	int buflen = op->size - sz - 1;
 	op->size = sz + longlen + 1;
 
 	if (longlen <= sizeof (op->val) && longlen <= buflen) {

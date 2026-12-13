@@ -365,10 +365,41 @@ static bool relative_address(ut16 pc, ut16 address, ut8 *out)
 	}
 }
 
+// parses "#imm" where imm is hex or plain decimal without leading zeroes
 static bool resolve_immediate(char const* imm_str, ut16* imm_out) {
-	// rasm2 resolves symbols, so does this really only need to parse hex?
-	// maybe TODO: skip leading '#' if exists?
-	return parse_hexadecimal (imm_str, imm_out);
+	// rasm2 resolves symbols, so this only parses hex and plain decimal
+	if (!imm_str || *imm_str != '#') {
+		return false;
+	}
+	imm_str++;
+	if (parse_hexadecimal (imm_str, imm_out)) {
+		return true;
+	}
+	if (!*imm_str) {
+		return false;
+	}
+	// reject ambiguous leading zeroes (0x was handled above)
+	if (imm_str[0] == '0' && imm_str[1]) {
+		return false;
+	}
+	ut32 n = 0;
+	char const *p;
+	for (p = imm_str; *p; p++) {
+		if (!isdigit ((ut8)*p)) {
+			return false;
+		}
+		n = (n * 10) + (*p - '0');
+		if (n > 0xffff) {
+			return false;
+		}
+	}
+	*imm_out = n;
+	return true;
+}
+
+// an 8 bit immediate: rejects values that do not fit in a byte
+static bool resolve_imm8(char const* imm_str, ut16* imm_out) {
+	return resolve_immediate (imm_str, imm_out) && *imm_out <= 0xff;
 }
 
 static bool to_address(char const* addr_str, ut16* addr_out) {
@@ -450,7 +481,7 @@ static bool parse_address_direct(char const* addr_str, ut8* addr_out) {
 	ut8 addr_short;
 	// rasm2 resolves symbols, so does this really only need to parse hex?
 	// maybe TODO: check address bounds?
-	bool found = parse_hexadecimal (addr_str, &addr_big);// && (addr_big < 0xFF);
+	bool found = parse_hexadecimal (addr_str, &addr_big) && addr_big <= 0xff;
 
 	if (!found) {
 		if (!parse_register (addr_str, &addr_short)) {
@@ -600,7 +631,7 @@ static bool singlearg_direct(ut8 const firstbyte, char const* arg, ut8 **out) {
 static bool singlearg_immediate(ut8 firstbyte, char const* imm_str, ut8**out) {
 	ut16 imm;
 	if (imm_str[0] != '#'
-		|| !resolve_immediate (imm_str + 1, &imm)) {
+		|| !resolve_imm8 (imm_str, &imm)) {
 		return false;
 	}
 	(*out)[0] = firstbyte;
@@ -629,6 +660,9 @@ static bool single_a_arg_instr(ut8 const firstbyte, char const*arg
 static bool mnem_acall(char const*const*arg, ut16 pc, ut8**out) {
 	ut16 address;
 	if (!to_address (arg[0], &address)) {
+		return false;
+	}
+	if ((address ^ (pc + 2)) & 0xf800) {
 		return false;
 	}
 	(*out)[0] = ((address & 0x0700) >> 3) | 0x11;
@@ -676,6 +710,9 @@ static bool mnem_ajmp(char const*const*arg, ut16 pc, ut8**out) {
 	if (!to_address (arg[0], &address)) {
 		return false;
 	}
+	if ((address ^ (pc + 2)) & 0xf800) {
+		return false;
+	}
 	(*out)[0] = ((address & 0x0700) >> 3 ) | 0x01;
 	(*out)[1] = address & 0x00FF;
 	*out += 2;
@@ -710,7 +747,7 @@ static bool mnem_anl(char const*const*arg, ut16 pc, ut8**out) {
 		return singlearg_direct (0x52, arg[0], out);
 	}
 	ut16 imm;
-	if (arg[1][0] != '#' || !resolve_immediate (arg[1] + 1, &imm)) {
+	if (arg[1][0] != '#' || !resolve_imm8 (arg[1], &imm)) {
 		return false;
 	}
 	(*out)[0] = 0x53;
@@ -729,7 +766,7 @@ static bool mnem_cjne(char const*const*arg, ut16 pc, ut8**out) {
 	if (!r_str_casecmp (arg[0], "a")) {
 		if (arg[1][0] == '#') {
 			ut16 imm;
-			if (!resolve_immediate (arg[1] + 1, &imm)) {
+			if (!resolve_imm8 (arg[1], &imm)) {
 				return false;
 			}
 			(*out)[0] = 0xb4;
@@ -750,7 +787,7 @@ static bool mnem_cjne(char const*const*arg, ut16 pc, ut8**out) {
 	}
 	if (is_reg (arg[0])) {
 		ut16 imm;
-		if (!resolve_immediate (arg[1] + 1, &imm)) {
+		if (!resolve_imm8 (arg[1], &imm)) {
 			return false;
 		}
 		(*out)[0] = 0xb8 | register_number (arg[0]) ;
@@ -761,7 +798,7 @@ static bool mnem_cjne(char const*const*arg, ut16 pc, ut8**out) {
 	}
 	if (is_indirect_reg (arg[0])) {
 		ut16 imm;
-		if (!resolve_immediate (arg[1] + 1, &imm)) {
+		if (!resolve_imm8 (arg[1], &imm)) {
 			return false;
 		}
 		(*out)[0] = 0xb6 | register_number (arg[0]) ;
@@ -968,7 +1005,7 @@ static bool mnem_mov(char const*const*arg, ut16 pc, ut8**out) {
 	ut8 offset;
 
 	if (!r_str_casecmp (arg[0], "a")) {
-		if (resolve_immediate (arg[1] + 1, &src_imm)) {
+		if (resolve_imm8 (arg[1], &src_imm)) {
 			return singlearg_immediate (0x74, arg[1], out);
 		}
 
@@ -984,7 +1021,7 @@ static bool mnem_mov(char const*const*arg, ut16 pc, ut8**out) {
 
 	offset = register_offset (arg[0]);
 	if (offset < 10) {
-		if (resolve_immediate (arg[1] + 1, &src_imm)) {
+		if (resolve_imm8 (arg[1], &src_imm)) {
 			return singlearg_immediate (0x76 + offset, arg[1], out);
 		} else if (is_direct (arg[1])) {
 			return singlearg_direct (0xa6 + offset, arg[1], out);
@@ -994,7 +1031,7 @@ static bool mnem_mov(char const*const*arg, ut16 pc, ut8**out) {
 	}
 
 	if (parse_hexadecimal (arg[0], &dst_imm)) {
-		if (resolve_immediate (arg[1] + 1, &src_imm)) {//TODO: write doublearg_direct_register for 3 bytes instructions
+		if (dst_imm <= 0xff && resolve_imm8 (arg[1], &src_imm)) {//TODO: write doublearg_direct_register for 3 bytes instructions
 			//use : "arg[1][0] == '#'" ?
 			(*out)[0] = 0x75;
 			(*out)[1] = dst_imm;
@@ -1003,7 +1040,7 @@ static bool mnem_mov(char const*const*arg, ut16 pc, ut8**out) {
 			return true;
 		}
 
-		if (parse_hexadecimal (arg[1], &src_imm)) {
+		if (parse_hexadecimal (arg[1], &src_imm) && src_imm <= 0xff && dst_imm <= 0xff) {
 			(*out)[0] = 0x85;
 			(*out)[1] = src_imm;
 			(*out)[2] = dst_imm;
@@ -1018,7 +1055,7 @@ static bool mnem_mov(char const*const*arg, ut16 pc, ut8**out) {
 	}
 
 	if (!r_str_casecmp (arg[0], "dptr")) {
-		if (resolve_immediate (arg[1] + 1, &src_imm)) {
+		if (resolve_immediate (arg[1], &src_imm)) {
 			parse_register ("dptr", &dst_addr);
 			(*out)[0] = 0x90;
 			(*out)[1] = src_imm >> 8;
@@ -1124,7 +1161,7 @@ static bool mnem_orl(char const*const*arg, ut16 pc, ut8**out) {
 		return false;
 	}
 	ut16 imm;
-	if (!resolve_immediate (arg[1] + 1, &imm)) {
+	if (!resolve_imm8 (arg[1], &imm)) {
 		return false;
 	}
 	(*out)[0] = 0x43;
@@ -1196,7 +1233,7 @@ static bool mnem_jmp(char const*const*arg, ut16 pc, ut8**out) {
 
 	if (reladdr < 0x100 ) {
 		return mnem_sjmp (arg, pc, out);
-	} else if (reladdr < 0x08FF ) {
+	} else if (reladdr < 0x08FF && !((address ^ (pc + 2)) & 0xf800)) {
 		return mnem_ajmp (arg, pc, out);
 	} else {
 		return mnem_ljmp (arg, pc, out);
@@ -1231,11 +1268,13 @@ static bool mnem_xrl(char const*const*arg, ut16 pc, ut8**out) {
 			return singlearg_direct (0x62, arg[0], out);
 		}
 		if (arg[1][0] == '#') {
+			ut16 imm;
+			if (dest_hexadecimal > 0xff || !resolve_imm8 (arg[1], &imm)) {
+				return false;
+			}
 			(*out)[0] = 0x63;
-			parse_hexadecimal (arg[0], &dest_hexadecimal);
 			(*out)[1] = dest_hexadecimal;
-			parse_hexadecimal (arg[1] + 1, &dest_hexadecimal);
-			(*out)[2] = dest_hexadecimal;
+			(*out)[2] = imm;
 			*out += 3;
 			return true;
 		}

@@ -874,6 +874,23 @@ def split_mft(image, nonresident=False):
 check('fragmented MFT bootstrapping progressively resolves extension records', split_mft, raw=True)
 check('fragmented MFT bootstrapping supports nonresident attribute lists', lambda image: split_mft(image, True), raw=True)
 
+for nonresident in (False, True):
+    image = bytearray(ORIGINAL)
+    split_mft(image, nonresident)
+    # Select the GRUB fallback while keeping the fragmented MFT and its list intact.
+    struct.pack_into('<Q', image, 40, 8)
+    with Image(image) as disk:
+        handle = open_path(disk.fs, b'/ntfs/live.txt', False)
+        assert handle
+        try:
+            expected = b'Live NTFS file\n'
+            assert read(disk.fs, handle, 0, len(expected)) == len(expected)
+            assert C.string_at(File.from_address(handle).data, len(expected)) == expected
+        finally:
+            close(disk.fs, handle)
+            free_file(handle)
+    print('PASS: GRUB reads a later MFT extent with a', 'nonresident' if nonresident else 'resident', 'attribute list')
+
 
 def external_mft_bitmap(image):
     bitmap_set(image, 24, True, mft=True)

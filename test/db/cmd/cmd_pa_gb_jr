@@ -1,0 +1,23 @@
+NAME=pa gb jr takes the byte the disassembler prints
+FILE=malloc://512
+ARGS=-a gb
+CMDS=<<EOF
+e log.level=1
+pa jr 255
+pa jr -128
+pa jr nz,0xfe
+pa jr c,-128
+pa jr Z, +4
+pa jr nC, (0x100 - 2)
+pa jr (1 - 129)
+EOF
+EXPECT=<<EOF
+18ff
+1880
+20fe
+3880
+2804
+30fe
+1880
+EOF
+RUN

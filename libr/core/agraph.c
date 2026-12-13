@@ -5230,7 +5230,7 @@ R_API bool r_core_visual_graph(RCore *core, RAGraph *g, RAnalFunction *_fcn, int
 			g->need_reload_nodes = true;
 			break;
 		case '!':
-			r_core_panels_root (core, core->panels_root);
+			visual_panels_open (core);
 			break;
 		case 'y':
 			r_config_toggle (core->config, "graph.comments");

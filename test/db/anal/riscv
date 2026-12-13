@@ -93,3 +93,20 @@ if (a0 < 0) goto 0x10
 if (a0 <= 0) goto 0x14
 EOF
 RUN
+
+NAME=riscv.cs jalr, ret and c.jalr types
+FILE=malloc://32
+CMDS=<<EOF
+e asm.arch=riscv.cs
+wx e700050067800000029502856780020067000500
+ao 6~type:
+EOF
+EXPECT=<<EOF
+type: ucall
+type: ret
+type: ucall
+type: ujmp
+type: ret
+type: ujmp
+EOF
+RUN

@@ -8,3 +8,7 @@ d "ldf f0, 0(v0)" 00000080
 d "stf f0, 0(v0)" 00000090
 d "ldl v0, 0(v0)" 000000a0
 d "stl v0, 0(v0)" 000000b0
+d "bsr ra, 0x00000014" 040040d3
+d "fbeq f0, 0x00000004" fdff1fc4 0xc
+d "jsr ra, (t12), 0x00000010" 03405b6b
+d "jcr ra, (t12), 0x1" 01c05b6b

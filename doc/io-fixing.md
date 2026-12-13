@@ -10,7 +10,7 @@ Conceptual things:
 	- esil-custom reads and writes should use RIOBind too
 - if a file gets opened a RIODesc MUST be created
 - if a file gets opened in usual cases a RIOMap MUST be created
-- if a file gets opened in unsusual cases it's not necessary to create a RIOMap
+- if a file gets opened in unusual cases it's not necessary to create a RIOMap
 	- if no RIOMap was created for a fd reading and writing from and to this fd is only possible via `r_io_pread` and `r_io_pwrite`
 	- this is only an option if only 1 file can be opened for a task or if the fd will never see the user-land
 		- Rahash2 for example won't need creating a RIOMap

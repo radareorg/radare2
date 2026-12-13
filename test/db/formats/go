@@ -1,0 +1,55 @@
+NAME=go 1.18+ buildinfo inline and pclntab addrline
+FILE=bins/elf/go-cdetect
+CMDS=<<EOF
+iI~lang
+iI~compiler
+k bin/cur/info/go.buildinfo/version
+k bin/cur/info/go.buildinfo/path
+k bin/cur/info/go.buildinfo/ptr_size
+k bin/cur/info/go.buildinfo/endian
+CL~internal/cpu/cpu.go~[1]:0
+EOF
+EXPECT=<<EOF
+lang     go
+compiler go1.18.1
+go1.18.1
+github.com/xyproto/cdetect
+0x8
+little
+/home/joxean/devel/golang/go/src/internal/cpu/cpu.go
+EOF
+RUN
+
+NAME=go 1.14 buildinfo pointer mode
+FILE=bins/elf/dwarf_go_tree
+CMDS=<<EOF
+iI~lang
+iI~compiler
+k bin/cur/info/go.buildinfo/version
+k bin/cur/info/go.buildinfo/ptr_size
+k bin/cur/info/go.buildinfo/endian
+EOF
+EXPECT=<<EOF
+lang     go
+compiler go1.14.7
+go1.14.7
+0x8
+little
+EOF
+RUN
+
+NAME=go stripped elf pclntab symbol recovery
+FILE=bins/elf/analysis/go_stripped2
+CMDS=<<EOF
+iI~lang
+is~main.hi
+is~main.bye
+is~main.main
+EOF
+EXPECT=<<EOF
+lang     go
+0   0x00001000 0x00401000 LOCAL FUNC 256       main.hi
+0   0x00001100 0x00401100 LOCAL FUNC 256       main.bye
+0   0x00001200 0x00401200 LOCAL FUNC 48        main.main
+EOF
+RUN

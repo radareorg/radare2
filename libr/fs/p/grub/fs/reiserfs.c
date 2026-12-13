@@ -911,6 +911,11 @@ grub_reiserfs_iterate_dir(grub_fshelp_node_t item,
 		}
 		block_number = directory_item.block_number;
 		block_position = directory_item.block_position;
+		/* Directory item offsets grow, a repeated one would loop forever.  */
+		if (directory_item.next_offset && directory_item.next_offset <= next_offset) {
+			grub_error (GRUB_ERR_BAD_FS, "reiserfs directory item loop");
+			goto fail;
+		}
 		next_offset = directory_item.next_offset;
 	} while (block_number);
 
@@ -1040,6 +1045,7 @@ grub_reiserfs_read(grub_file_t file, char *buf, grub_size_t len) {
 		(ut64) (final_position - initial_position),
 		(unsigned long)len);
 	while (current_position < final_position) {
+		const grub_off_t previous_position = current_position;
 		grub_reiserfs_set_key_offset (&key, current_key_offset);
 
 		if (grub_reiserfs_get_item (data, &key, &found) != GRUB_ERR_NONE) {
@@ -1132,6 +1138,11 @@ grub_reiserfs_read(grub_file_t file, char *buf, grub_size_t len) {
 		default:
 			goto fail;
 		}
+		/* An empty item would make us look up the same key forever.  */
+		if (current_position == previous_position) {
+			grub_error (GRUB_ERR_BAD_FS, "empty reiserfs file item");
+			goto fail;
+		}
 		current_key_offset = current_position + 1;
 	}
 
@@ -1189,7 +1200,7 @@ return read_length;
 
 fail:
 	grub_free (indirect_block_ptr);
-	return 0;
+	return -1;
 }
 
 /* Close the file FILE.  */
@@ -1255,8 +1266,12 @@ grub_reiserfs_dir(grub_device_t device, const char *path, int(*hook)(const char 
 	c.hook = hook;
 	c.closure = closure;
 	grub_reiserfs_iterate_dir (found, iterate, &c);
+	/* A directory that is not the root is malloc'ed by find_file.  */
+	if (found != &root) {
+		grub_free (found);
+	}
 	grub_free (data);
-	return GRUB_ERR_NONE;
+	return grub_errno;
 
 fail:
 	grub_free (data);

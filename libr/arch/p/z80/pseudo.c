@@ -13,7 +13,7 @@ static const char *pseudo_rules[] = {
 	"and/2/$1 &= $2",
 	"and/3/$1 = $2 & $3",
 	"cp/2/if ($1 == $2)",
-	"cp/1/if ($1 == 0)",
+	"cp/1/if (a == $1)",
 	"neg/1/$1 = -$1",
 	"sbc/2/$1 = $1 - $2 - carry",
 	"sub/2/$1 = $1 - $2",
@@ -24,7 +24,7 @@ static const char *pseudo_rules[] = {
 	"or/3/$1 = $2 | $3",
 
 	/* Bit manipulation */
-	"bit/2/if (($2 & (1 << $1)) != 0)",
+	"bit/2/z = (($2 & (1 << $1)) == 0)",
 	"res/2/$2 &= ~(1 << $1)",
 	"set/2/$2 |= (1 << $1)",
 	"cpl/1/$1 = ~$1",
@@ -32,18 +32,18 @@ static const char *pseudo_rules[] = {
 	"scf/1/carry = 1",
 
 	/* Shift and rotate operations */
-	"rl/1/$1 = rotate_left($1, 1)",
-	"rl/2/$1 = rotate_left($1, $2)",
-	"rla/0/a = rotate_left(a, 1)",
-	"rlc/1/$1 = rotate_left($1, 1) | (carry << 7)",
-	"rlc/2/$1 = rotate_left($1, $2) | (carry << 7)",
-	"rlca/0/a = rotate_left(a, 1) | (carry << 7)",
-	"rr/1/$1 = rotate_right($1, 1)",
-	"rr/2/$1 = rotate_right($1, $2)",
-	"rra/0/a = rotate_right(a, 1)",
-	"rrc/1/$1 = rotate_right($1, 1) | (carry << 7)",
-	"rrc/2/$1 = rotate_right($1, $2) | (carry << 7)",
-	"rrca/0/a = rotate_right(a, 1) | (carry << 7)",
+	"rl/1/$1 = rotate_left_carry($1)",
+	"rl/2/$1 = $2 = rotate_left_carry($1)",
+	"rla/0/a = rotate_left_carry(a)",
+	"rlc/1/$1 = rotate_left($1, 1)",
+	"rlc/2/$1 = $2 = rotate_left($1, 1)",
+	"rlca/0/a = rotate_left(a, 1)",
+	"rr/1/$1 = rotate_right_carry($1)",
+	"rr/2/$1 = $2 = rotate_right_carry($1)",
+	"rra/0/a = rotate_right_carry(a)",
+	"rrc/1/$1 = rotate_right($1, 1)",
+	"rrc/2/$1 = $2 = rotate_right($1, 1)",
+	"rrca/0/a = rotate_right(a, 1)",
 	"sla/1/$1 <<= 1",
 	"sla/2/$1 <<= $2",
 	"sra/1/$1 >>= 1",
@@ -69,10 +69,10 @@ static const char *pseudo_rules[] = {
 	"stir/2/$2 = $1++",
 
 	/* Stack operations */
-	"pop/1/$1 = stack[--sp]",
-	"push/1/stack[sp++] = $1",
+	"pop/1/$1 = stack[sp++]",
+	"push/1/stack[--sp] = $1",
 	"ex/2/swap($1, $2)",
-	"exx/0/swap(bc, de), swap(hl, hl')",
+	"exx/0/swap(bc, bc'), swap(de, de'), swap(hl, hl')",
 
 	/* Input/Output */
 	"in/2/$1 = io[$2]",

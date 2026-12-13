@@ -1,244 +1,246 @@
-d "nop" 00
-d "lxi b, 0x0403" 010304
-d "stax b" 02
-d "inx b" 03
-d "inr b" 04
-d "dcr b" 05
-d "mvi b, 0x69" 0669
-d "rlc" 07
-d "dad b" 09
-d "ldax b" 0a
-d "dcx b" 0b
-d "inr c" 0c
-d "dcr c" 0d
-d "mvi c, 0x04" 0e04
-d "rrc" 0f
-d "lxi d, 0x0908" 110809
-d "stax d" 12
-d "inx d" 13
-d "inr d" 14
-d "dcr d" 15
-d "mvi d, 0x08" 1608
-d "ral" 17
-d "dad d" 19
-d "ldax d" 1a
-d "dcx d" 1b
-d "inr e" 1c
-d "dcr e" 1d
-d "mvi e, 0x59" 1e59
-d "rar" 1f
-d "lxi h, 0x0201" 210102
-d "shld 0x0102" 220201
-d "inx h" 23
-d "inr h" 24
-d "dcr h" 25
-d "mvi h, 0x08" 2608
-d "daa" 27
-d "dad h" 29
-d "lhld 0xedad" 2aaded
-d "dcx h" 2b
-d "inr l" 2c
-d "dcr l" 2d
-d "mvi l, 0x09" 2e09
-d "cma" 2f
-d "lxi sp, 0x0009" 310900
-d "sta 0x3939" 323939
-d "inx sp" 33
-d "inr m" 34
-d "dcr m" 35
-d "mvi m, 0x99" 3699
-d "stc" 37
-d "dad sp" 39
-d "lda 0x0032" 3a3200
-d "dcx sp" 3b
-d "inr a" 3c
-d "dcr a" 3d
-d "mvi a, 0x39" 3e39
-d "cmc" 3f
-d "mov b, b" 40
-d "mov b, c" 41
-d "mov b, d" 42
-d "mov b, e" 43
-d "mov b, h" 44
-d "mov b, l" 45
-d "mov b, m" 46
-d "mov b, a" 47
-d "mov c, b" 48
-d "mov c, c" 49
-d "mov c, d" 4a
-d "mov c, e" 4b
-d "mov c, h" 4c
-d "mov c, l" 4d
-d "mov c, m" 4e
-d "mov c, a" 4f
-d "mov d, b" 50
-d "mov d, c" 51
-d "mov d, d" 52
-d "mov d, e" 53
-d "mov d, h" 54
-d "mov d, l" 55
-d "mov d, m" 56
-d "mov d, a" 57
-d "mov e, b" 58
-d "mov e, c" 59
-d "mov e, d" 5a
-d "mov e, e" 5b
-d "mov e, h" 5c
-d "mov e, l" 5d
-d "mov e, m" 5e
-d "mov e, a" 5f
-d "mov h, b" 60
-d "mov h, c" 61
-d "mov h, d" 62
-d "mov h, e" 63
-d "mov h, h" 64
-d "mov h, l" 65
-d "mov h, m" 66
-d "mov h, a" 67
-d "mov l, b" 68
-d "mov l, c" 69
-d "mov l, d" 6a
-d "mov l, e" 6b
-d "mov l, h" 6c
-d "mov l, l" 6d
-d "mov l, m" 6e
-d "mov l, a" 6f
-d "mov m, b" 70
-d "mov m, c" 71
-d "mov m, d" 72
-d "mov m, e" 73
-d "mov m, h" 74
-d "mov m, l" 75
-d "hlt" 76
-d "mov m, a" 77
-d "mov a, b" 78
-d "mov a, c" 79
-d "mov a, d" 7a
-d "mov a, e" 7b
-d "mov a, h" 7c
-d "mov a, l" 7d
-d "mov a, m" 7e
-d "mov a, a" 7f
-d "add b" 80
-d "add c" 81
-d "add d" 82
-d "add e" 83
-d "add h" 84
-d "add l" 85
-d "add m" 86
-d "add a" 87
-d "adc b" 88
-d "adc c" 89
-d "adc d" 8a
-d "adc e" 8b
-d "adc h" 8c
-d "adc l" 8d
-d "adc m" 8e
-d "adc a" 8f
-d "sub b" 90
-d "sub c" 91
-d "sub d" 92
-d "sub e" 93
-d "sub h" 94
-d "sub l" 95
-d "sub m" 96
-d "sub a" 97
-d "sbb b" 98
-d "sbb c" 99
-d "sbb d" 9a
-d "sbb e" 9b
-d "sbb h" 9c
-d "sbb l" 9d
-d "sbb m" 9e
-d "sbb a" 9f
-d "ana b" a0
-d "ana c" a1
-d "ana d" a2
-d "ana e" a3
-d "ana h" a4
-d "ana l" a5
-d "ana m" a6
-d "ana a" a7
-d "xra b" a8
-d "xra c" a9
-d "xra d" aa
-d "xra e" ab
-d "xra h" ac
-d "xra l" ad
-d "xra m" ae
-d "xra a" af
-d "ora b" b0
-d "ora c" b1
-d "ora d" b2
-d "ora e" b3
-d "ora h" b4
-d "ora l" b5
-d "ora m" b6
-d "ora a" b7
-d "cmp b" b8
-d "cmp c" b9
-d "cmp d" ba
-d "cmp e" bb
-d "cmp h" bc
-d "cmp l" bd
-d "cmp m" be
-d "cmp a" bf
-d "rnz" c0
-d "pop b" c1
-d "jnz 0xffff" c2ffff
-d "jmp 0xfffe" c3feff
-d "cnz 0x9393" c49393
-d "push b" c5
-d "adi 0xd8" c6d8
-d "rst 0" c7
-d "rz" c8
-d "ret" c9
-d "jz 0x3829" ca2938
-d "cz 0xa848" cc48a8
-d "call 0x9492" cd9294
-d "aci 0x94" ce94
-d "rst 1" cf
-d "rnc" d0
-d "pop d" d1
-d "jnc 0x8484" d28484
-d "out 0xdd" d3dd
-d "cnc 0x9900" d40099
-d "push d" d5
-d "sui 0x33" d633
-d "rst 2" d7
-d "rc" d8
-d "jc 0x9994" da9499
-d "in 0xd9" dbd9
-d "cc 0xdcdc" dcdcdc
-d "sbi 0x39" de39
-d "rst 3" df
-d "rpo" e0
-d "pop h" e1
-d "jpo 0x5664" e26456
-d "xthl" e3
-d "cpo 0x4448" e44844
-d "push h" e5
-d "ani 0x29" e629
-d "rst 4" e7
-d "rpe" e8
-d "pchl" e9
-d "jpe 0x7573" ea7375
-d "xchg" eb
-d "cpe 0x4994" ec9449
-d "xri 0x39" ee39
-d "rst 5" ef
-d "rp" f0
-d "pop psw" f1
-d "jp 0x6158" f25861
-d "di" f3
-d "cp 0xa289" f489a2
-d "push psw" f5
-d "ori 0x29" f629
-d "rst 6" f7
-d "rm" f8
-d "sphl" f9
-d "jm 0x3838" fa3838
-d "ei" fb
-d "cm 0x3929" fc2939
-d "cpi 0x32" fe32
-d "rst 7" ff
+ad "nop" 00
+ad "lxi b, 0x0403" 010304
+ad "stax b" 02
+ad "inx b" 03
+ad "inr b" 04
+ad "dcr b" 05
+ad "mvi b, 0x69" 0669
+ad "rlc" 07
+ad "dad b" 09
+ad "ldax b" 0a
+ad "dcx b" 0b
+ad "inr c" 0c
+ad "dcr c" 0d
+ad "mvi c, 0x04" 0e04
+ad "rrc" 0f
+ad "lxi d, 0x0908" 110809
+ad "stax d" 12
+ad "inx d" 13
+ad "inr d" 14
+ad "dcr d" 15
+ad "mvi d, 0x08" 1608
+ad "ral" 17
+ad "dad d" 19
+ad "ldax d" 1a
+ad "dcx d" 1b
+ad "inr e" 1c
+ad "dcr e" 1d
+ad "mvi e, 0x59" 1e59
+ad "rar" 1f
+ad "lxi h, 0x0201" 210102
+ad "shld 0x0102" 220201
+ad "inx h" 23
+ad "inr h" 24
+ad "dcr h" 25
+ad "mvi h, 0x08" 2608
+ad "daa" 27
+ad "dad h" 29
+ad "lhld 0xedad" 2aaded
+ad "dcx h" 2b
+ad "inr l" 2c
+ad "dcr l" 2d
+ad "mvi l, 0x09" 2e09
+ad "cma" 2f
+ad "lxi sp, 0x0009" 310900
+ad "sta 0x3939" 323939
+ad "inx sp" 33
+ad "inr m" 34
+ad "dcr m" 35
+ad "mvi m, 0x99" 3699
+ad "stc" 37
+ad "dad sp" 39
+ad "lda 0x0032" 3a3200
+ad "dcx sp" 3b
+ad "inr a" 3c
+ad "dcr a" 3d
+ad "mvi a, 0x39" 3e39
+ad "cmc" 3f
+ad "mov b, b" 40
+ad "mov b, c" 41
+ad "mov b, d" 42
+ad "mov b, e" 43
+ad "mov b, h" 44
+ad "mov b, l" 45
+ad "mov b, m" 46
+ad "mov b, a" 47
+ad "mov c, b" 48
+ad "mov c, c" 49
+ad "mov c, d" 4a
+ad "mov c, e" 4b
+ad "mov c, h" 4c
+ad "mov c, l" 4d
+ad "mov c, m" 4e
+ad "mov c, a" 4f
+ad "mov d, b" 50
+ad "mov d, c" 51
+ad "mov d, d" 52
+ad "mov d, e" 53
+ad "mov d, h" 54
+ad "mov d, l" 55
+ad "mov d, m" 56
+ad "mov d, a" 57
+ad "mov e, b" 58
+ad "mov e, c" 59
+ad "mov e, d" 5a
+ad "mov e, e" 5b
+ad "mov e, h" 5c
+ad "mov e, l" 5d
+ad "mov e, m" 5e
+ad "mov e, a" 5f
+ad "mov h, b" 60
+ad "mov h, c" 61
+ad "mov h, d" 62
+ad "mov h, e" 63
+ad "mov h, h" 64
+ad "mov h, l" 65
+ad "mov h, m" 66
+ad "mov h, a" 67
+ad "mov l, b" 68
+ad "mov l, c" 69
+ad "mov l, d" 6a
+ad "mov l, e" 6b
+ad "mov l, h" 6c
+ad "mov l, l" 6d
+ad "mov l, m" 6e
+ad "mov l, a" 6f
+ad "mov m, b" 70
+ad "mov m, c" 71
+ad "mov m, d" 72
+ad "mov m, e" 73
+ad "mov m, h" 74
+ad "mov m, l" 75
+ad "hlt" 76
+ad "mov m, a" 77
+ad "mov a, b" 78
+ad "mov a, c" 79
+ad "mov a, d" 7a
+ad "mov a, e" 7b
+ad "mov a, h" 7c
+ad "mov a, l" 7d
+ad "mov a, m" 7e
+ad "mov a, a" 7f
+ad "add b" 80
+ad "add c" 81
+ad "add d" 82
+ad "add e" 83
+ad "add h" 84
+ad "add l" 85
+ad "add m" 86
+ad "add a" 87
+ad "adc b" 88
+ad "adc c" 89
+ad "adc d" 8a
+ad "adc e" 8b
+ad "adc h" 8c
+ad "adc l" 8d
+ad "adc m" 8e
+ad "adc a" 8f
+ad "sub b" 90
+ad "sub c" 91
+ad "sub d" 92
+ad "sub e" 93
+ad "sub h" 94
+ad "sub l" 95
+ad "sub m" 96
+ad "sub a" 97
+ad "sbb b" 98
+ad "sbb c" 99
+ad "sbb d" 9a
+ad "sbb e" 9b
+ad "sbb h" 9c
+ad "sbb l" 9d
+ad "sbb m" 9e
+ad "sbb a" 9f
+ad "ana b" a0
+ad "ana c" a1
+ad "ana d" a2
+ad "ana e" a3
+ad "ana h" a4
+ad "ana l" a5
+ad "ana m" a6
+ad "ana a" a7
+ad "xra b" a8
+ad "xra c" a9
+ad "xra d" aa
+ad "xra e" ab
+ad "xra h" ac
+ad "xra l" ad
+ad "xra m" ae
+ad "xra a" af
+ad "ora b" b0
+ad "ora c" b1
+ad "ora d" b2
+ad "ora e" b3
+ad "ora h" b4
+ad "ora l" b5
+ad "ora m" b6
+ad "ora a" b7
+ad "cmp b" b8
+ad "cmp c" b9
+ad "cmp d" ba
+ad "cmp e" bb
+ad "cmp h" bc
+ad "cmp l" bd
+ad "cmp m" be
+ad "cmp a" bf
+ad "rnz" c0
+ad "pop b" c1
+ad "jnz 0xffff" c2ffff
+ad "jmp 0xfffe" c3feff
+ad "cnz 0x9393" c49393
+ad "push b" c5
+ad "adi 0xd8" c6d8
+ad "rst 0" c7
+ad "rz" c8
+ad "ret" c9
+ad "jz 0x3829" ca2938
+ad "cz 0xa848" cc48a8
+ad "call 0x9492" cd9294
+ad "aci 0x94" ce94
+ad "rst 1" cf
+ad "rnc" d0
+ad "pop d" d1
+ad "jnc 0x8484" d28484
+ad "out 0xdd" d3dd
+ad "cnc 0x9900" d40099
+ad "push d" d5
+ad "sui 0x33" d633
+ad "rst 2" d7
+ad "rc" d8
+ad "jc 0x9994" da9499
+ad "in 0xd9" dbd9
+ad "cc 0xdcdc" dcdcdc
+ad "sbi 0x39" de39
+ad "rst 3" df
+ad "rpo" e0
+ad "pop h" e1
+ad "jpo 0x5664" e26456
+ad "xthl" e3
+ad "cpo 0x4448" e44844
+ad "push h" e5
+ad "ani 0x29" e629
+ad "rst 4" e7
+ad "rpe" e8
+ad "pchl" e9
+ad "jpe 0x7573" ea7375
+ad "xchg" eb
+ad "cpe 0x4994" ec9449
+ad "xri 0x39" ee39
+ad "rst 5" ef
+ad "rp" f0
+ad "pop psw" f1
+ad "jp 0x6158" f25861
+ad "di" f3
+ad "cp 0xa289" f489a2
+ad "push psw" f5
+ad "ori 0x29" f629
+ad "rst 6" f7
+ad "rm" f8
+ad "sphl" f9
+ad "jm 0x3838" fa3838
+ad "ei" fb
+ad "cm 0x3929" fc2939
+ad "cpi 0x32" fe32
+ad "rst 7" ff
+a "LXI H, 01234h" 213412
+a "RST 07h" ff

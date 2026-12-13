@@ -236,23 +236,18 @@ static int cache_prefix_size(RIO *io, ut64 addr, int len) {
 }
 
 // read happens by iterating over all the layers
-static int cache_read_at(RIO *io, ut64 addr, ut8 *buf, int len, bool *overlaid) {
-	*overlaid = false;
+static int cache_read_at(RIO *io, ut64 addr, ut8 *buf, int len, bool count_prefix) {
 	R_RETURN_VAL_IF_FAIL (io && buf && len > 0, 0);
-#if 0
-	// X perm is the io.cache.. this is disabled by bin.cache.. so many tests fail because of this
-	if (!(io->cache.mode & R_PERM_X)) {
-		return false;
-	}
-#endif
 	if ((UT64_MAX - len + 1) < addr) {
 		const int first_len = UT64_MAX - addr + 1;
-		bool first_overlaid, second_overlaid;
-		const int first = cache_read_at (io, addr, buf, first_len, &first_overlaid);
-		const int second = cache_read_at (io, 0, buf + first_len, len - first_len, &second_overlaid);
-		*overlaid = first_overlaid || second_overlaid;
+		const int first = cache_read_at (io, addr, buf, first_len, count_prefix);
+		const int second = cache_read_at (io, 0, buf + first_len, len - first_len, count_prefix);
+		if (!count_prefix) {
+			return first || second;
+		}
 		return first == first_len? first + second: first;
 	}
+	bool overlaid = false;
 	RIOCacheLayer *layer;
 	RListIter *iter;
 	RInterval itv = (RInterval){addr, len};
@@ -261,7 +256,7 @@ static int cache_read_at(RIO *io, ut64 addr, ut8 *buf, int len, bool *overlaid) 
 		if (!node) {
 			continue;
 		}
-		*overlaid = true;
+		overlaid = true;
 		RIOCacheItem *ci = (RIOCacheItem *)node->data;
 		while (ci && r_itv_overlap (ci->tree_itv[0], itv)) {
 			node = r_rbnode_next (node);
@@ -293,18 +288,15 @@ static int cache_read_at(RIO *io, ut64 addr, ut8 *buf, int len, bool *overlaid) 
 			ci = node? (RIOCacheItem *)node->data: NULL;
 		}
 	}
-	return cache_prefix_size (io, addr, len);
+	return count_prefix && overlaid? cache_prefix_size (io, addr, len): overlaid;
 }
 
 R_API bool r_io_cache_read_at(RIO *io, ut64 addr, ut8 *buf, int len) {
-	bool overlaid;
-	(void)cache_read_at (io, addr, buf, len, &overlaid);
-	return overlaid;
+	return cache_read_at (io, addr, buf, len, false);
 }
 
 R_IPI int r_io_cache_nread_at(RIO *io, ut64 addr, ut8 *buf, int len) {
-	bool overlaid;
-	return cache_read_at (io, addr, buf, len, &overlaid);
+	return cache_read_at (io, addr, buf, len, true);
 }
 
 R_API bool r_io_cache_writable(RIO *io) {

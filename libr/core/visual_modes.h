@@ -3,9 +3,18 @@
 #ifndef R_CORE_VISUAL_MODES_H
 #define R_CORE_VISUAL_MODES_H
 
-#include <r_core.h>
+#include <r_core_priv.h>
 
 #define PRINT_HEX_FORMATS 14
+
+static inline void visual_panels_open(RCore *core) {
+	RCorePriv *priv = core->priv;
+	if (priv->panels_open) {
+		priv->panels_open (core);
+	} else {
+		R_LOG_ERROR ("The panels core plugin is not loaded");
+	}
+}
 
 static inline int visual_op_size(RCore *core, ut64 addr, int size) {
 	const int codealign = core->anal->config->codealign;

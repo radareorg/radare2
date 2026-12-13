@@ -124,9 +124,71 @@ bool test_x86_cs_frame_pointer(void) {
 	mu_end;
 }
 
+static bool test_x86_delta_jmptbl_guard(void) {
+	RCore *core = r_core_new ();
+	RAnal *anal = core->anal;
+	r_config_set (core->config, "asm.arch", "x86");
+	r_config_set_i (core->config, "asm.bits", 64);
+	core->io->va = true;
+	mu_assert_notnull (r_io_open_at (core->io, "malloc://128", R_PERM_RWX, 0, 0), "open instruction buffer");
+	RAnalFunction *fcn = r_anal_create_function (anal, "dispatch", 0, 0, NULL);
+	mu_assert_notnull (fcn, "create dispatch function");
+	ut8 code[23];
+	const int len = r_hex_str2bin ("89f8488d154700000083f8037739486304824801d0ffe0", code);
+	mu_assert_eq (len, sizeof (code), "read dispatch bytes");
+	mu_assert_true (r_io_write_at (core->io, 0, code, len), "write dispatch");
+	ut64 count, fallback;
+	st64 shift;
+	mu_assert_true (try_get_delta_jmptbl_info (anal, fcn, 0x15, 2, &count, &fallback, &shift), "find inclusive guard");
+	mu_assert_eq (count, 4, "ja allows the bound in the table");
+	mu_assert_eq (fallback, 0x47, "ja default address");
+	const ut8 jae = 0x73;
+	mu_assert_true (r_io_write_at (core->io, 0xc, &jae, 1), "write jae guard");
+	mu_assert_true (try_get_delta_jmptbl_info (anal, fcn, 0x15, 2, &count, &fallback, &shift), "find exclusive guard");
+	mu_assert_eq (count, 3, "jae sends the bound to the default");
+	mu_assert_eq (fallback, 0x47, "jae default address");
+	r_core_free (core);
+	mu_end;
+}
+
+static bool test_unsigned_condition_eval(void) {
+	const struct {
+		RAnalCondType type;
+		bool below;
+		bool equal;
+		bool above;
+	} cases[] = {
+		{ R_ANAL_CONDTYPE_LO, true, false, false },
+		{ R_ANAL_CONDTYPE_LS, true, true, false },
+		{ R_ANAL_CONDTYPE_HI, false, false, true },
+		{ R_ANAL_CONDTYPE_HS, false, true, true },
+	};
+	RAnal *anal = r_anal_new ();
+	RAnalValue left = { 0 };
+	RAnalValue right = { .base = 1 };
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		RAnalCond cond = { .type = cases[i].type, .left = &left, .right = &right };
+		left.base = 0;
+		mu_assert_eq (r_anal_cond_eval (anal, &cond), cases[i].below, "unsigned below");
+		left.base = 1;
+		mu_assert_eq (r_anal_cond_eval (anal, &cond), cases[i].equal, "unsigned equal");
+		left.base = 1ULL << 63;
+		mu_assert_eq (r_anal_cond_eval (anal, &cond), cases[i].above, "unsigned high bit");
+		cond.right = NULL;
+		mu_assert_eq (r_anal_cond_eval (anal, &cond), cases[i].above, "unsigned above implicit zero");
+		left.base = 0;
+		mu_assert_eq (r_anal_cond_eval (anal, &cond), cases[i].equal, "unsigned equal to implicit zero");
+	}
+	r_anal_free (anal);
+	mu_end;
+}
+
 int all_tests(void) {
 	mu_run_test (test_x86_stack_access);
 	mu_run_test (test_x86_cs_frame_pointer);
+	mu_run_test (test_x86_delta_jmptbl_guard);
+	mu_run_test (test_unsigned_condition_eval);
 	return tests_passed != tests_run;
 }
 

@@ -227,7 +227,6 @@ b ac
 type: ujmp
 call ac
 type: ucall
-fail: 0x00001002
 intr
 val: 0x00000005
 type: swi
@@ -236,14 +235,12 @@ val: 0x00000005
 type: trap
 retcc
 type: cret
-fail: 0x00001002
 b rel
 type: jmp
 jump: 0x00000ff3
 call rel
 type: call
 jump: 0x00001013
-fail: 0x00001003
 bcc rel8
 type: cjmp
 jump: 0x00000ff3
@@ -262,14 +259,12 @@ jump: 0x00123456
 call abs
 type: call
 jump: 0x00123456
-fail: 0x00001004
 b far
 type: jmp
 jump: 0x00123456
 call far
 type: call
 jump: 0x00123456
-fail: 0x00001004
 bcc abs
 type: cjmp
 jump: 0x00123456
@@ -295,6 +290,21 @@ truncated
 type: ill
 other
 type: unk
+EOF
+RUN
+
+NAME=C55x+ direct call records its target and reaches the caller return
+FILE=hex://6900032100c021
+ARGS=-a tms320 -m 0x1000
+CMDS=<<EOF
+e asm.cpu=c55x+
+af @ 0x1000
+afb @ 0x1000
+axq
+EOF
+EXPECT=<<EOF
+0x00001000 0x00001004 00:0000 4
+0x00001000 -> 0x00001006  CALL:--x
 EOF
 RUN
 
