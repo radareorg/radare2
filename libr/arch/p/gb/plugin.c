@@ -2,7 +2,6 @@
 
 #include <r_arch.h>
 #include "./gbdis.c"
-#include "./gbasm.c"
 #include "./gb_makros.h"
 #include "./meta_gb_cmt.c"
 #include "./gb.h"
@@ -11,6 +10,8 @@ static const char * const regs_1[] = { "Z", "N", "H", "C" };
 static const char * const regs_8[] = { "b", "c", "d", "e", "h", "l", "hl", "a" };
 static const char * const regs_16[] = { "bc", "de", "hl", "sp" };
 static const char * const regs_16_alt[] = { "bc", "de", "hl", "af" };
+
+#include "./gbasm.c"
 
 static ut8 gb_op_calljump(RArchSession *a, RAnalOp *op, const ut8 *data, ut64 addr) {
 	if (GB_IS_RAM_DST (data[1],data[2])) {
@@ -1375,16 +1376,9 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 }
 
 static bool encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask) {
-	ut8* outbuf = NULL;
-	R_FREE (op->bytes);
-	int size = gbAsm (op->mnemonic, &outbuf);
-	if (size < 1) {
-		free (outbuf);
-		return false;
-	}
-	op->bytes = outbuf;
-	op->size = size;
-	return size > 0;
+	ut8 buf[3];
+	const int size = gb_assemble (buf, op->mnemonic);
+	return size > 0 && r_anal_op_set_bytes (op, op->addr, buf, size);
 }
 
 /*
