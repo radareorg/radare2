@@ -10,8 +10,25 @@
 #if CS_API_MAJOR >= 5
 #include <capstone/evm.h>
 
-// TODO :Rename CSINC to something meaningful
+// Use current opcode names where older Capstone versions have gaps or obsolete names.
+static const char *evm_name(csh handle, unsigned int opcode) {
+	static const char *const names[256] = {
+		[0x1b] = "shl", "shr", "sar",
+		[0x3f] = "extcodehash",
+		[0x46] = "chainid", "selfbalance", "basefee", "blobhash", "blobbasefee",
+		[0x5c] = "tload", "tstore", "mcopy", "push0",
+		[0xf5] = "create2",
+		[0xfe] = "invalid", "selfdestruct",
+	};
+	if (opcode >= R_ARRAY_SIZE (names)) {
+		return NULL;
+	}
+	return names[opcode]? names[opcode]: cs_insn_name (handle, opcode);
+}
+
 #define CSINC EVM
+#define CSINC_INS_NAME evm_name
+#define CSINC_INS_START EVM_INS_STOP
 #include "../capstone.inc.c"
 
 typedef struct {
@@ -74,19 +91,6 @@ static ut64 evm_get_jmp_addr(RArchSession *s, ut64 addr) {
 	return sdb_num_nget (epd->pushs_db, addr, 0);
 }
 
-// Use current opcode names where older Capstone versions have gaps or obsolete names.
-static const char *evm_name(csh handle, ut8 opcode) {
-	static const char *const names[256] = {
-		[0x1b] = "shl", "shr", "sar",
-		[0x3f] = "extcodehash",
-		[0x46] = "chainid", "selfbalance", "basefee", "blobhash", "blobbasefee",
-		[0x5c] = "tload", "tstore", "mcopy", "push0",
-		[0xf5] = "create2",
-		[0xfe] = "invalid", "selfdestruct",
-	};
-	return names[opcode]? names[opcode]: cs_insn_name (handle, opcode);
-}
-
 static HtSU *evm_opcodes(csh handle) {
 	HtSU *opcodes = ht_su_new0 ();
 	if (!opcodes) {
@@ -101,6 +105,10 @@ static HtSU *evm_opcodes(csh handle) {
 		}
 	}
 	return opcodes;
+}
+
+static int push_size(ut8 opcode) {
+	return opcode >= EVM_INS_PUSH1 && opcode <= EVM_INS_PUSH32? opcode - EVM_INS_PUSH1 + 1: 0;
 }
 
 static bool encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
@@ -124,7 +132,8 @@ static bool encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
 	if (!found) {
 		return false;
 	}
-	if (buf[0] < EVM_INS_PUSH1 || buf[0] > EVM_INS_PUSH32) {
+	const size_t size = push_size (buf[0]);
+	if (!size) {
 		return !*args && r_anal_op_set_bytes (op, op->addr, buf, 1);
 	}
 	const char *hex = r_str_trim_head_ro (args);
@@ -132,7 +141,6 @@ static bool encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
 		return false;
 	}
 	hex += 2;
-	const size_t size = buf[0] - EVM_INS_PUSH1 + 1;
 	const size_t digits = r_str_nlen (hex, size * 2 + 1);
 	if (!digits || digits > size * 2) {
 		return false;
@@ -152,42 +160,42 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	const ut64 addr = op->addr;
 	const ut8 *buf = op->bytes;
 	const int len = op->size;
-	EvmPluginData *epd = (EvmPluginData *)s->data;
-
-	int opsize = -1;
-	char *str;
-
-	op->addr = addr;
 	if (len < 1) {
 		return false;
 	}
+	EvmPluginData *epd = s->data;
+	const ut8 opcode = buf[0];
+	const int size = push_size (opcode);
+	const char *name = evm_name (epd->cpd.cs_handle, opcode);
 	op->size = 1;
 	op->type = R_ANAL_OP_TYPE_UNK;
-	RArchCSInsn csi;
-	csh handle = r2cs_handle (s, &epd->cpd);
-	if (!handle) {
-		return false;
-	}
-	bool ok = r2cs_disasm_iter (handle, buf, len, addr, &csi);
-	cs_insn *insn = &csi.insn;
-	opsize = 1;
-	if (!ok || insn->size < 1) {
+	if (!name || len <= size) {
 		if (mask & R_ARCH_OP_MASK_DISASM) {
 			op->mnemonic = strdup ("invalid");
 		}
-		goto beach;
+		return true;
 	}
+	op->size = 1 + size;
+	op->id = opcode;
 	if (mask & R_ARCH_OP_MASK_DISASM) {
-		if (r_str_startswith (insn->op_str, "0x")) {
-			str = r_str_newf ("%s%s%s", insn->mnemonic, insn->op_str[0]? " ": "", insn->op_str);
+		if (size) {
+			char hex[65];
+			r_hex_bin2str (buf + 1, size, hex);
+			op->mnemonic = r_str_newf ("%s 0x%s", name, hex);
 		} else {
-			str = r_str_newf ("%s%s%s", insn->mnemonic, insn->op_str[0]? " 0x": "", insn->op_str);
+			op->mnemonic = strdup (name);
 		}
-		op->mnemonic = str;
 	}
-	opsize = op->size = insn->size;
-	op->id = insn->id;
-	switch (insn->id) {
+	switch (opcode) {
+	case 0x1b:
+		op->type = R_ANAL_OP_TYPE_SHL;
+		break;
+	case 0x1c:
+		op->type = R_ANAL_OP_TYPE_SHR;
+		break;
+	case 0x1d:
+		op->type = R_ANAL_OP_TYPE_SAR;
+		break;
 	case EVM_INS_SUB:
 		op->type = R_ANAL_OP_TYPE_SUB;
 		break;
@@ -318,7 +326,7 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 #endif
 #endif
 	case EVM_INS_PUSH1:
-		esilprintf (op, "0x%s,sp,=[1],32,sp,+=", insn->op_str);
+		esilprintf (op, "0x%02x,sp,=[1],32,sp,+=", buf[1]);
 		op->type = R_ANAL_OP_TYPE_PUSH;
 		evm_add_push_to_db (s, op, addr, buf, len);
 		break;
@@ -348,39 +356,39 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	// Handle https://github.com/capstone-engine/capstone/pull/1231. Can be removed when merged.
 	case EVM_INS_PUSH24:
 		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 25;
+		op->size = 25;
 		break;
 	case EVM_INS_PUSH25:
 		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 26;
+		op->size = 26;
 		break;
 	case EVM_INS_PUSH26:
 		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 27;
+		op->size = 27;
 		break;
 	case EVM_INS_PUSH27:
 		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 28;
+		op->size = 28;
 		break;
 	case EVM_INS_PUSH28:
 		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 29;
+		op->size = 29;
 		break;
 	case EVM_INS_PUSH29:
 		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 30;
+		op->size = 30;
 		break;
 	case EVM_INS_PUSH30:
 		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 31;
+		op->size = 31;
 		break;
 	case EVM_INS_PUSH31:
 		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 32;
+		op->size = 32;
 		break;
 	case EVM_INS_PUSH32:
 		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 33;
+		op->size = 33;
 		break;
 	case EVM_INS_ADD:
 	case EVM_INS_ADDMOD:
@@ -400,22 +408,7 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_TRAP;
 		break;
 	}
-beach:
 	set_opdir (op);
-#if 0
-	if (insn && mask & R_ARCH_OP_MASK_OPEX) {
-		opex (&op->opex, hndl, insn);
-	}
-	if (mask & R_ARCH_OP_MASK_ESIL) {
-		if (archop_esil (arch, op, addr, buf, len, &hndl, insn) != 0) {
-			r_strbuf_fini (&op->esil);
-		}
-	}
-	if (mask & R_ARCH_OP_MASK_VAL) {
-		op_fillval (arch, op, &hndl, insn);
-	}
-#endif
-	op->size = opsize;
 	return true;
 }
 

@@ -4,11 +4,15 @@ ad "div" 04
 ad "iszero" 15
 ad "and" 16
 ad "not" 19
-dB "shr" 1c
+ad "shl" 1b
+ad "shr" 1c
+ad "sar" 1d
 ad "callvalue" 34
 ad "pop" 50
 ad "mstore" 52
 ad "jumpi" 57
+ad "push0" 5f
+d "invalid" 60
 ad "push1 0x40" 6040
 ad "push4 0xffffffff" 63ffffffff
 ad "push32 0x00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff" 7f00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
@@ -19,8 +23,9 @@ ad "swap16" 9f
 ad "log0" a0
 ad "log4" a4
 ad "return" f3
+ad "create2" f5
 ad "revert" fd
-a "selfdestruct" ff
+ad "selfdestruct" ff
 a "push2  0xabc" 610abc
 a "push2	0x1" 610001
 a "push20 0xdeadbeef" 7300000000000000000000000000000000deadbeef

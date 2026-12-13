@@ -147,6 +147,13 @@ static inline void r2cs_fini(CapstonePluginData *cpd) {
 	}
 }
 
+#ifndef CSINC_INS_NAME
+#define CSINC_INS_NAME cs_insn_name
+#endif
+#ifndef CSINC_INS_START
+#define CSINC_INS_START 1
+#endif
+
 static char *r2cs_mnemonics(RArchSession *s, csh cs_handle, int id, bool json) {
 	if (!cs_handle) {
 		return NULL;
@@ -154,7 +161,7 @@ static char *r2cs_mnemonics(RArchSession *s, csh cs_handle, int id, bool json) {
 
 	PJ *pj = NULL;
 	if (id != -1) {
-		const char *name = cs_insn_name (cs_handle, id);
+		const char *name = CSINC_INS_NAME (cs_handle, id);
 		if (name) {
 			if (json) {
 				pj = pj_new ();
@@ -176,8 +183,8 @@ static char *r2cs_mnemonics(RArchSession *s, csh cs_handle, int id, bool json) {
 		buf = r_strbuf_new ("");
 	}
 	int i;
-	for (i = 1; i < CSINC_INS_ENDING; i++) {
-		const char *op = cs_insn_name (cs_handle, i);
+	for (i = CSINC_INS_START; i < CSINC_INS_ENDING; i++) {
+		const char *op = CSINC_INS_NAME (cs_handle, i);
 		if (!op) {
 			continue;
 		}
