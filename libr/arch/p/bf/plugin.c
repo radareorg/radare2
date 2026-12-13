@@ -133,17 +133,49 @@ static int assemble(const char *buf, ut8 **outbuf) {
 	return n;
 }
 
-#define BUFSIZE_INC 32
-static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
-	int len = op->size;
-	if (len < 1) {
-		return false;
+static ut64 loop_end(RArchSession *as, const RAnalOp *op, int len) {
+	const ut8 *buf = op->bytes;
+	const int limit = R_MIN (UT16_MAX, UT64_MAX - op->addr);
+	ut8 block[256];
+	int depth = 1;
+	int i = 1;
+	int offset;
+	for (offset = 1; offset < limit; offset++, i++) {
+		if (i == len) {
+			RBin *bin = R_UNWRAP2 (as->arch, binb.bin);
+			if (!bin || !bin->iob.read_at) {
+				break;
+			}
+			len = bin->iob.read_at (bin->iob.io, op->addr + offset, block, R_MIN (sizeof (block), limit - offset));
+			if (len < 1) {
+				break;
+			}
+			buf = block;
+			i = 0;
+		}
+		switch (buf[i]) {
+		case '[':
+			depth++;
+			break;
+		case ']':
+			depth--;
+			if (!depth) {
+				return op->addr + offset + 1;
+			}
+			break;
+		case 0:
+		case 0xff:
+			return UT64_MAX;
+		}
 	}
-	ut8 *buf = op->bytes;
-	const ut64 addr = op->addr;
-	ut64 dst = 0LL;
-	if (!op) {
-		return 1;
+	return UT64_MAX;
+}
+
+static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
+	const int len = op->size;
+	const ut8 *buf = op->bytes;
+	if (len < 1 || !buf) {
+		return false;
 	}
 	if (mask & R_ARCH_OP_MASK_DISASM) {
 		(void) disassemble (op, buf, len);
@@ -153,75 +185,10 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	op->id = getid (buf[0]);
 	switch (buf[0]) {
 	case '[':
-		op->type = R_ANAL_OP_TYPE_CJMP;
-		// read ahead to find the ] bracket
-		op->jump = dst;
-		op->fail = addr + 1;
-		RArch *a = as->arch;
-		RIOReadAt read_at = NULL;
-		RBin *bin = R_UNWRAP2 (a, binb.bin);
-		ut8 *owned_buf = NULL;
-		if (bin && bin->iob.read_at) {
-			read_at = bin->iob.read_at;
-			owned_buf = malloc (0xff);
-			if (owned_buf) {
-				const int nread = read_at (bin->iob.io, op->addr, owned_buf, 0xff);
-				if (nread > 0) {
-					buf = owned_buf;
-					len = nread;
-				}
-			}
-		}
-		r_strbuf_set (&op->esil, "1,pc,-,brk,=[4],4,brk,+=");
-#if 1
-		if (len > 1) {
-			const ut8 *p = buf + 1;
-			int lev = 0, i = 1;
-			len--;
-			while (i < len && *p) {
-				switch (*p) {
-				case '[':
-					lev++;
-					break;
-				case ']':
-					lev--;
-					if (lev < 1) {
-						size_t delta = p - buf;
-						dst = addr + (size_t)delta + 1;
-						op->jump = dst;
-						r_strbuf_set (&op->esil, "1,pc,-,brk,=[4],4,brk,+=,");
-						goto beach;
-					}
-					break;
-				case 0:
-				case 0xff:
-					op->type = R_ANAL_OP_TYPE_ILL;
-					goto beach;
-				}
-				if (read_at && i == len - 1) {
-#if 0
-					// XXX unnecessary just break
-					int new_buf_len = len + 1 + BUFSIZE_INC;
-					ut8 *new_buf = calloc (new_buf_len, 1);
-					if (new_buf) {
-						free (buf);
-						memcpy (new_buf, op->bytes, new_buf_len);
-						buf = new_buf;
-						read_at (bin->iob.io, op->addr + i, buf + i, 0xff);
-						p = buf + i;
-						len += BUFSIZE_INC;
-					}
-#else
-					break;
-#endif
-				}
-				p++;
-				i++;
-			}
-		}
-beach:
-		free (owned_buf);
-#endif
+		op->jump = loop_end (as, op, len);
+		op->fail = op->addr + 1;
+		op->type = op->jump == UT64_MAX? R_ANAL_OP_TYPE_UCJMP: R_ANAL_OP_TYPE_CJMP;
+		r_strbuf_set (&op->esil, "1,pc,-,brk,=[4],4,brk,+=,");
 		break;
 	case ']':
 		op->type = R_ANAL_OP_TYPE_UJMP;
