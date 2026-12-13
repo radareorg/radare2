@@ -353,3 +353,21 @@ EXPECT=<<EOF
 EOF
 EXPECT_ERR=
 RUN
+
+NAME=16-bit stack with 32-bit near and far return offsets
+FILE=hex://66c366ca04000200000078563412bc9afeed
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+aei
+ar sp=6
+2aes
+ar eip
+ar cs
+ar sp
+EOF
+EXPECT=<<EOF
+0x12345678
+0x00009abc
+0x00000016
+EOF
+RUN

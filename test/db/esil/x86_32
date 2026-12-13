@@ -2643,3 +2643,22 @@ EXPECT=<<EOF
 0x00000001
 EOF
 RUN
+
+NAME=Zydis word far return followed by unsigned ret 0xffff
+REQUIRE=zydis
+FILE=hex://66ca0400c2ffff900400bc9a0000000078563412
+ARGS=-a x86.zydis -b 32
+CMDS=<<EOF
+aei
+ar esp=8
+2aes
+ar eip
+ar cs
+ar esp
+EOF
+EXPECT=<<EOF
+0x12345678
+0x00009abc
+0x00010013
+EOF
+RUN

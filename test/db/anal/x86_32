@@ -4216,3 +4216,17 @@ esil: 16,eip,4,esp,-=,esp,=[4],eip,=
 esil: 0x5,ebx,=
 EOF
 RUN
+
+NAME=A callee returning with ret 8 restores the caller argument offset
+FILE=hex://6a026a01e8050000008b442404c3c20800
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+af @ 14
+af
+afva
+afvs
+EOF
+EXPECT=<<EOF
+arg int32_t arg_4h @ esp+0xc
+EOF
+RUN

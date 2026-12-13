@@ -22,6 +22,23 @@ static const char *bp_reg(int bits) {
 	}
 }
 
+static void x86_ret(RAnalOp *op, int size, bool is_far, ut16 cleanup) {
+	op->type = R_ANAL_OP_TYPE_RET;
+	op->stackop = R_ANAL_STACK_INC;
+	op->stackptr = -(size * (is_far? 2: 1) + cleanup);
+}
+
+static void x86_ret_esil(RAnalOp *op, int bits, int size, bool is_far) {
+	const char *sp = sp_reg (bits);
+	const char *pc = bits == 64? "rip": bits == 32 || size == 4? "eip": "ip";
+	const int delta = -op->stackptr;
+	esilprintf (op, "%s,[%d],%s,=,%d,%s,+=", sp, size, pc, is_far? size: delta, sp);
+	if (is_far) {
+		// CS occupies a full slot but only the low 16 bits select the segment.
+		r_strbuf_appendf (&op->esil, ",%s,[2],cs,=,%d,%s,+=", sp, delta - size, sp);
+	}
+}
+
 static void x86_push_pop_all_esil(RAnalOp *op, int stack_bits, int operand_bits, bool push) {
 	static const char *const regs[] = { "ax", "cx", "dx", "bx", NULL, "bp", "si", "di" };
 	const int count = R_ARRAY_SIZE (regs);
