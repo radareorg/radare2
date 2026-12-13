@@ -1209,3 +1209,27 @@ ad "ldr x30, 0xffffc" feff7f58 0x0
 !a "bl 0x108000000" 0x100000000
 !a "b.eq 0" 0x100000000
 !a "b.ne 0x100100000" 0x100000000
+ad "ldr x0, [x1], 8" 208440f8
+ad "ldr x0, [x1, 8]!" 208c40f8
+ad "ldr x0, [x1, x2, lsl 3]" 207862f8
+ad "ldr x0, [x1, w2, uxtw 3]" 205862f8
+ad "ldr w0, [x1, x2, lsl 2]" 207862b8
+ad "ldr w0, [x1], 4" 204440b8
+ad "str w0, [x1], 4" 204400b8
+!a "ldr x0, [x1], 8, 9"
+!a "ldr x0, [x1, 8]!, 9"
+!a "ldr x0, [x1, x2, lsl 3, x4]"
+!a "str w0, [x1], 4, 5"
+!a "ldr w0, [x1, -4], 5"
+!a "ldur x0, [x1, -8], 4"
+!a "ldr x0, 0x100, x2"
+!a "ldrsw x0, 0x100, invalid"
+!a "ldr x0, [x1, x2, x3]"
+!a "ldr x0, [x1, x2], lsl 3"
+!a "str x0, [x1, x2, lsl 2]"
+!a "ldr w0, [x1, 4, invalid]"
+!a "ldr x0, [x1],"
+!a "ldr x0, [x1, w2, uxtw bad]"
+!a "ldr x0, [x1, x2, lsl 3] extra"
+!a "str x0, [x1, 0x100000000]"
+!a "stur w0, [x1], 4"

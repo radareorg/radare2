@@ -537,3 +537,42 @@ a "udf 0x10000" -
 !a "add r0, r1, r2, lsr #0"
 a "mov r0, r1, lsr #32" 2100a0e1
 a "mov r0, r1, lsl #0" 0100a0e1
+ad "add r0, r1, r2, lsl 3" 820181e0
+ad "str r0, [r1], 4" 040081e4
+ad "ldr r0, [r1], r2, lsl 2" 020191e6
+ad "ldr r0, [r1, -r2, lsl 2]!" 020131e7
+ad "mul r0, r1, r2" 910200e0
+ad "cmp r0, r1, lsl 2" 010150e1
+a "tst r0, 1, 2" 010110e3
+!a "add r0, r1, r2, lsl 3, r4"
+!a "add r0, r1, 1, lsl 2"
+!a "str r0, [r1], 4, r7"
+!a "ldr r0, [r1, 4]!, r5"
+!a "ldr r0, [r1], r2, lsl 2, r3"
+!a "ldr r0, [r1, r2], lsl 2"
+!a "str r0, [r1],"
+!a "strex r0, r1, [r2], lsl 2"
+!a "mov r0, r1, lsl 2, r5"
+!a "mvn r0, r1, rrx, r5"
+!a "cmp r0, r1, lsl 2, r5"
+!a "tst r0, 1, r2"
+!a "cmp r0, 1, 32"
+!a "mul r0, r1, r2, r3"
+!a "mul r0, r1, 2"
+!a "umull r0, r1, r2, r3, r4"
+ad "movw r3, 0xabcd" cd3b0ae3
+ad "movt r3, 0xabcd" cd3b4ae3
+a "neg r0, r1" 000061e2
+a "mov r0, 1, 2" 0101a0e3
+!a "movw r0, 4, r1"
+!a "movt r0, 0x10000"
+!a "neg r0, r1, r2"
+!a "mov r0, r1, rrx 2"
+!a "smlabb r0, r1, r2, r3, r4"
+!a "nop r1"
+!a "mul"
+!a "ldr"
+!a "strbt r0, [r1, 4]!"
+!a "rev r0, r1, r2"
+!a "bkpt 1, 2"
+!a "svc 0, r1"
