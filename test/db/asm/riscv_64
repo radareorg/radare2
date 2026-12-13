@@ -18,6 +18,9 @@ a "srai a0, a0, 3" 13553540
 ad "jalr 8(a0)" e7008500
 a "jalr ra, 8(a0)" e7008500
 ad "jalr a0" e7000500
+a "jalr 10, 11" 67850500
+a "sw t1, (a0)" 23206500
+a "sw a2, a1, -20" 23a6c5fe
 ad "jr a5" 67800700
 ad "addi a0, a0, -1" 1305f5ff
 ad "add a0, a1, a2" 3385c500
@@ -30,6 +33,7 @@ ad "mulw a1, a1, a2" bb85c502
 adE "mulh zero, a1, zero" 33900502
 aE "jinf" 01a0
 ad "addw a0, a1, a2" 3b85c500
+ad "slliw t0, t1, 0x1f" 9b12f301
 ad "addiw a0, a0, 1" 1b051500
 ad "beq a0, a1, 0x10" 6308b500
 ad "bne a0, a1, 0xfffffffffffffffc" e31cb5fe 0x4
@@ -46,3 +50,12 @@ ad "li a0, -1" 1305f0ff
 !a "lui 40, 1"
 !a "addi a0, 40, 1"
 !a "sw 40, 0(a0)"
+!a "slliw t0, t1, 32"
+!a "slli t0, t1, 64"
+!a "add a0, a1, 32"
+!a "mulh a0, a1"
+!a "mulhsu a0, a1, 0x100000001"
+!a "addi a0, a1, 12junk"
+!a "addi a0, a1, 0b34"
+!a "addi a0, a1, 0b10000000000000000000000000000000000000000000000000000000000000001"
+!a "addi a0, a1, 0x100000001"

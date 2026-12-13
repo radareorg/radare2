@@ -186,6 +186,9 @@ d "andi s2, s2, 255" 1379f90f 0x1c0
 d "mv t2, a4" ba83 0x1c0
 d "add t6, t6, a3" b69f 0x1c0
 
+a "MuLhSu X10, X11, X12" 33a5c502
+ad "slli t0, t1, 0x1f" 9312f301
+
 !a "add a0,a1,a2,a3"
 !a "lw a0,0(a1,a2)"
 !a "jalr ra,0(a0),a1"
@@ -194,3 +197,9 @@ d "add t6, t6, a3" b69f 0x1c0
 !a "ret x"
 !a "mv a0,a1,a2"
 !a "jinf junk"
+!a "mulw a0, a1, a2"
+!a "mulhsu a0, a1, x32"
+!a "mulhu a0, a1, 0xyz"
+!a "mulh a0, (a1), a2"
+!a "slli t0, t1, 32"
+!a "ld a0, 0(a1)"

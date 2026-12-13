@@ -20,8 +20,13 @@ typedef struct riscv_args {
 } riscv_args_t;
 
 static bool riscv_encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
+	char *line = strdup (op->mnemonic);
+	if (!line) {
+		return false;
+	}
 	ut8 buf[4];
-	const int size = riscv_assemble (op->mnemonic, op->addr, buf);
+	const int size = riscv_assemble (line, op->addr, s->config->bits, buf);
+	free (line);
 	return size > 0 && r_anal_op_set_bytes (op, op->addr, buf, size);
 }
 
