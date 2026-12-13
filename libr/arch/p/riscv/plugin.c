@@ -445,9 +445,7 @@ static bool riscv_decode_branch(RAnalOp *op, const struct riscv_opcode *opcode, 
 }
 
 static void riscv_esil_mul(RAnalOp *op, insn_t match, int xlen, const char *rd, const char *rs1, const char *rs2) {
-	if (!strcmp (rd, "0")) {
-		esilprintf (op, ",");
-	} else if (match == MATCH_MUL) {
+	if (match == MATCH_MUL) {
 		esilprintf (op, "%s,%s,*,%s,=", rs2, rs1, rd);
 	} else if (match == MATCH_MULW) {
 		esilprintf (op, "32,%s,%s,*,~,%s,=", rs2, rs1, rd);
@@ -469,6 +467,23 @@ static void riscv_esil_mul(RAnalOp *op, insn_t match, int xlen, const char *rd, 
 		}
 		r_strbuf_appendf (&op->esil, "%s,%s,L*,POP,-,%s,=", rs2, rs1, rd);
 	}
+}
+
+static void riscv_esil_divrem(RAnalOp *op, int xlen, bool word, const char *rd, const char *rs1, const char *rs2) {
+	const bool rem = op->type == R_ANAL_OP_TYPE_MOD;
+	const char *on_zero = rem? rs1: "-1";
+	r_strbuf_set (&op->esil, word? "32,": "");
+	if (!strcmp (rs2, "0")) {
+		r_strbuf_appendf (&op->esil, "%s,", on_zero);
+	} else {
+		const bool sext = op->sign && (word || xlen == 32);
+		const char *prefix = sext? "32,": "";
+		const char *suffix = sext? ",~": word? ",0xffffffff,&": "";
+		// Test the narrowed divisor before consuming it. RISC-V never traps on division by zero.
+		r_strbuf_appendf (&op->esil, "%s%s%s,DUP,?{,%s%s%s,%s%c,}{,POP,%s,},",
+			prefix, rs2, suffix, prefix, rs1, suffix, op->sign? "~": "", rem? '%': '/', on_zero);
+	}
+	r_strbuf_appendf (&op->esil, "%s%s,=", word? "~,": "", rd);
 }
 
 static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
@@ -532,6 +547,35 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	if (len >= op->size && riscv_decode_branch (op, o, word, xlen, mask)) {
 		return true;
 	}
+	riscv_args_t args = { 0 };
+	if (mask & (R_ARCH_OP_MASK_ESIL | R_ARCH_OP_MASK_VAL)) {
+		get_riscv_args (&args, o->args, word, addr);
+	}
+	const bool word_op = !strcmp (o->subset, "64M");
+	if (word_op || !strcmp (o->subset, "M")) {
+		if (o->name[0] == 'm') {
+			op->type = R_ANAL_OP_TYPE_MUL;
+		} else {
+			op->type = o->name[0] == 'r'? R_ANAL_OP_TYPE_MOD: R_ANAL_OP_TYPE_DIV;
+			op->sign = o->name[3] != 'u';
+		}
+		if (mask & R_ARCH_OP_MASK_ESIL) {
+			const char *rd = arg_n (&args, 0);
+			const char *rs1 = arg_n (&args, 1);
+			const char *rs2 = arg_n (&args, 2);
+			if (!strcmp (rd, "0")) {
+				esilprintf (op, ",");
+			} else if (op->type == R_ANAL_OP_TYPE_MUL) {
+				riscv_esil_mul (op, o->match, xlen, rd, rs1, rs2);
+			} else {
+				riscv_esil_divrem (op, xlen, word_op, rd, rs1, rs2);
+			}
+		}
+		if (mask & R_ARCH_OP_MASK_VAL) {
+			riscv_fillval (op, &args);
+		}
+		return true;
+	}
 	const char *name = op->mnemonic? op->mnemonic: o->name;
 	const char *arg = strstr (name, "0x");
 	if (!arg) {
@@ -544,10 +588,6 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 				arg++;
 			}
 		}
-	}
-	riscv_args_t args = { 0 };
-	if (mask & (R_ARCH_OP_MASK_ESIL | R_ARCH_OP_MASK_VAL)) {
-		get_riscv_args (&args, o->args, word, addr);
 	}
 	riscv_set_stackop (op, &args, name);
 	if (mask & R_ARCH_OP_MASK_ESIL) {
@@ -600,12 +640,6 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 				op->stackop = R_ANAL_STACK_INC;
 				op->stackptr = r_num_math (NULL, ARG (2));
 			}
-		} else if (r_str_startswith (name, "mul")) {
-			riscv_esil_mul (op, o->match, xlen, ARG (0), ARG (1), ARG (2));
-		} else if (r_str_startswith (name, "div")) {
-			esilprintf (op, "%s,%s,/,%s,=", ARG (2), ARG (1), ARG (0));
-		} else if (r_str_startswith (name, "rm")) {
-			esilprintf (op, "%s,%s,%%,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (r_str_startswith (name, "xor")) {
 			esilprintf (op, "%s,%s,^,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (r_str_startswith (name, "or")) {
@@ -849,10 +883,6 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_NOT;
 	} else if (is_any ("c.nop", "nop", "cnop")) {
 		op->type = R_ANAL_OP_TYPE_NOP;
-	} else if (r_str_startswith (name, "mul")) {
-		op->type = R_ANAL_OP_TYPE_MUL;
-	} else if (is_any ("div", "divu", "divw", "divuw")) {
-		op->type = R_ANAL_OP_TYPE_DIV;
 	} else if (is_any ("sll", "slli", "sllw", "slliw", "c.slli")) {
 		op->type = R_ANAL_OP_TYPE_SHL;
 	} else if (is_any ("srl", "srlw", "srliw", "c.srli")) {

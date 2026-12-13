@@ -202,3 +202,37 @@ EXPECT=<<EOF
 0x00000001
 EOF
 RUN
+
+NAME=RV32 div, rem, divu and remu handle negative inputs, overflow and zero
+FILE=hex://33c5c502b3e6c50233d7c502b3f7c502
+ARGS=-a riscv -b 32
+CMDS=<<EOF
+aei
+ar a1=-7
+ar a2=2
+4aes
+ar~a0,a3,a4,a5
+ar pc=0
+ar a1=0x80000000
+ar a2=-1
+2aes
+ar a0
+ar a3
+ar pc=0
+ar a2=0
+4aes
+ar~a0,a3,a4,a5
+EOF
+EXPECT=<<EOF
+a0 = 0xfffffffd
+a3 = 0xffffffff
+a4 = 0x7ffffffc
+a5 = 0x00000001
+0x80000000
+0x00000000
+a0 = 0xffffffff
+a3 = 0x80000000
+a4 = 0xffffffff
+a5 = 0x80000000
+EOF
+RUN

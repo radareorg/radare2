@@ -128,6 +128,10 @@ ad "mul a4, a0, a2" 3307c502 0x140
 ad "mulh a0, a1, a2" 3395c502
 ad "mulhsu a3, a1, a2" b3a6c502
 adE "mulhu a4, a1, a2" 33b7c502
+ad "div a0, a1, a2" 33c5c502
+ad "rem a3, a1, a2" b3e6c502
+ad "divu a4, a1, a2" 33d7c502
+ad "remu a5, a1, a2" b3f7c502
 aE "c.nop" 0100
 ad "mulhu t1, a2, a2" 3333c602 0x140
 d "slli a4, a4, 0x1" 0607 0x140
@@ -198,6 +202,8 @@ ad "slli t0, t1, 0x1f" 9312f301
 !a "mv a0,a1,a2"
 !a "jinf junk"
 !a "mulw a0, a1, a2"
+!a "divw a0, a1, a2"
+!a "remuw a0, a1, a2"
 !a "mulhsu a0, a1, x32"
 !a "mulhu a0, a1, 0xyz"
 !a "mulh a0, (a1), a2"

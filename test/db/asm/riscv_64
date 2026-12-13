@@ -31,6 +31,12 @@ ad "mulhsu a3, a1, a2" b3a6c502
 ad "mulhu a4, a1, a2" 33b7c502
 ad "mulw a1, a1, a2" bb85c502
 adE "mulh zero, a1, zero" 33900502
+ad "divw a0, a1, a2" 3bc5c502
+ad "remw a3, a1, a2" bbe6c502
+ad "divuw a4, a1, a2" 3bd7c502
+ad "remuw a5, a1, a2" bbf7c502
+adE "div a0, a1, zero" 33c50502
+adE "remw zero, a1, a2" 3be0c502
 aE "jinf" 01a0
 ad "addw a0, a1, a2" 3b85c500
 ad "slliw t0, t1, 0x1f" 9b12f301
