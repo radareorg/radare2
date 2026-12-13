@@ -156,6 +156,7 @@ struct PE_(r_bin_pe_obj_t) {
 	int num_sections; // Original headers include empty sections and exclude synthetic ones
 	int endian;
 	bool verbose;
+	bool has_uncaps;
 	int big_endian;
 	RList* rich_entries;
 	RVecRBinReloc relocs; // one per import, moved out by the relocs() callback

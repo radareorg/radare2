@@ -65,3 +65,20 @@ EXPECT=<<EOF
 ----------,0x00405398,_mingw_app_type
 EOF
 RUN
+
+NAME=Local PE functions and global data do not set uncaps
+FILE=malloc://0x60000
+CMDS=<<EOF
+wff bins/pe/hello_world_not_stripped.exe
+# Keep the records before the first global function and mark _argc external
+wv4 14 @ 0x90
+wv1 2 @ 0x574c4
+obf
+is,bind/cols/type/name,:csv~_argc
+i~^uncaps
+EOF
+EXPECT=<<EOF
+GLOBAL,OBJ,_argc
+uncaps   false
+EOF
+RUN
