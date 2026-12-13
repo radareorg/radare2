@@ -936,6 +936,11 @@ static void op_fillval(RArchSession *as, RAnalOp *op, const ZydisDecodedInstruct
 			add_src_dst (op, insn, zop, op->addr, true);
 		}
 	}
+	if (insn->mnemonic == ZYDIS_MNEMONIC_DEC) {
+		// Include the implicit source to distinguish DEC from SUB reg, reg.
+		const RAnalValue one = { .type = R_ANAL_VAL_IMM, .imm = 1 };
+		RVecRArchValue_push_back (&op->srcs, &one);
+	}
 	if ((insn->mnemonic == ZYDIS_MNEMONIC_IMUL || insn->mnemonic == ZYDIS_MNEMONIC_MUL)
 			&& insn->operand_count_visible == 1) {
 		const ZydisDecodedOperand *op0 = visible_op (insn, ops, 0);

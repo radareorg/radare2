@@ -3046,6 +3046,32 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	}
 }
 
+static void set_operand(RAnalValue *val, csh handle, const cs_x86_op *operand) {
+	if (!val) {
+		return;
+	}
+	switch (operand->type) {
+	case X86_OP_MEM:
+		val->type = R_ANAL_VAL_MEM;
+		val->mul = operand->mem.scale;
+		val->delta = operand->mem.disp;
+		val->memref = operand->size;
+		val->seg = cs_reg_name (handle, operand->mem.segment);
+		val->reg = cs_reg_name (handle, operand->mem.base);
+		val->regdelta = cs_reg_name (handle, operand->mem.index);
+		break;
+	case X86_OP_REG:
+		val->reg = cs_reg_name (handle, operand->reg);
+		break;
+	case X86_OP_IMM:
+		val->type = R_ANAL_VAL_IMM;
+		val->imm = operand->imm;
+		break;
+	default:
+		break;
+	}
+}
+
 static void set_access_info(RArchSession *as, RAnalOp *op, csh handle, cs_insn *insn, int mode) {
 	int i;
 	int regsz = mode == CS_MODE_64? 8: mode == CS_MODE_16? 2: 4;
@@ -3111,83 +3137,29 @@ static void set_access_info(RArchSession *as, RAnalOp *op, csh handle, cs_insn *
 		break;
 	}
 
-	// Memory access info based on operands
 	for (i = 0; i < INSOPS; i++) {
-		if (INSOP (i).type == X86_OP_MEM) {
-			RAnalValue *val = r_anal_value_new ();
-			if (val) {
-				val->type = R_ANAL_VAL_MEM;
-				switch (INSOP (i).access) {
-				case CS_AC_READ:
-					val->access = R_PERM_R;
-					break;
-				case CS_AC_WRITE:
-					val->access = R_PERM_W;
-					break;
-				case CS_AC_READ | CS_AC_WRITE:
-					val->access = R_PERM_RW;
-					break;
-				case CS_AC_INVALID:
-					val->access = 0;
-					break;
-				default:
-					// ignored
-					break;
-				}
-				val->mul = INSOP (i).mem.scale;
-				val->delta = INSOP (i).mem.disp;
-				if (INSOP(0).mem.base == X86_REG_RIP ||
-				  INSOP(0).mem.base == X86_REG_EIP) {
-					val->delta += insn->size;
-				}
-				val->memref = INSOP (i).size;
-				val->reg = cs_reg_name (handle, INSOP (i).mem.base);
-				val->seg = cs_reg_name (handle, INSOP (i).mem.segment);
-				val->regdelta = cs_reg_name (handle, INSOP (i).mem.index);
-				r_list_append (ret, val);
-			}
+		const cs_x86_op *operand = &INSOP (i);
+		if (operand->type != X86_OP_MEM) {
+			continue;
 		}
+		RAnalValue *val = r_anal_value_new ();
+		if (!val) {
+			continue;
+		}
+		set_operand (val, handle, operand);
+		val->access = ((operand->access & CS_AC_READ)? R_PERM_R: 0)
+			| ((operand->access & CS_AC_WRITE)? R_PERM_W: 0);
+		if (operand->mem.base == X86_REG_RIP || operand->mem.base == X86_REG_EIP) {
+			val->delta += insn->size;
+		}
+		r_list_append (ret, val);
 	}
-
 	op->access = ret;
 }
 
-#define CREATE_SRC_DST(op) \
-	src0 = RVecRArchValue_emplace_back (&(op)->srcs); \
-	src1 = RVecRArchValue_emplace_back (&(op)->srcs); \
-	src2 = RVecRArchValue_emplace_back (&(op)->srcs); \
-	dst = RVecRArchValue_emplace_back (&(op)->dsts);
-
-static void set_src_dst(RArchSession *as, RAnalValue *val, csh handle, cs_insn *insn, int x) {
-	if (!val) {
-		return;
-	}
-	switch (INSOP (x).type) {
-	case X86_OP_MEM:
-		val->mul = INSOP (x).mem.scale;
-		val->delta = INSOP (x).mem.disp;
-		val->memref = INSOP (x).size;
-		val->seg = cs_reg_name (handle, INSOP (x).mem.segment);
-		val->reg = cs_reg_name (handle, INSOP (x).mem.base);
-		val->regdelta = cs_reg_name (handle, INSOP (x).mem.index);
-		break;
-	case X86_OP_REG:
-		val->reg = cs_reg_name (handle, INSOP (x).reg);
-		break;
-	case X86_OP_IMM:
-		val->imm = INSOP (x).imm;
-		break;
-	default:
-		break;
-	}
-}
-
-static inline bool is_stackrel_memref(cs_insn* insn, int x) {
-	return INSOP (x).type == X86_OP_MEM
-		&& (INSOP (x).mem.base == X86_REG_RSP
-			|| INSOP (x).mem.base == X86_REG_ESP
-			|| INSOP (x).mem.base == X86_REG_RBP
-			|| INSOP (x).mem.base == X86_REG_EBP);
+static bool is_stackrel_memref(const cs_x86_op *operand) {
+	const x86_reg base = operand->type == X86_OP_MEM? operand->mem.base: X86_REG_INVALID;
+	return base == X86_REG_RSP || base == X86_REG_ESP || base == X86_REG_RBP || base == X86_REG_EBP;
 }
 
 // Capstone marks the memory operand of most x87 stores as read, so go by the instruction
@@ -3217,8 +3189,11 @@ static bool load_store_writes_mem(cs_insn *insn) {
 }
 
 static void op_fillval(RArchSession *a, RAnalOp *op, csh handle, cs_insn *insn, int mode) {
-	RAnalValue *dst, *src0, *src1, *src2;
+	int i;
 	set_access_info (a, op, handle, insn, mode);
+	if (!INSOPS) {
+		return;
+	}
 	switch (op->type & R_ANAL_OP_TYPE_MASK) {
 	case R_ANAL_OP_TYPE_MOV:
 	case R_ANAL_OP_TYPE_CMP:
@@ -3240,44 +3215,31 @@ static void op_fillval(RArchSession *a, RAnalOp *op, csh handle, cs_insn *insn, 
 	case R_ANAL_OP_TYPE_NOT:
 	case R_ANAL_OP_TYPE_ACMP:
 	case R_ANAL_OP_TYPE_CAST:
-		CREATE_SRC_DST (op);
-		set_src_dst (a, dst, handle, insn, 0);
-		set_src_dst (a, src0, handle, insn, 1);
-		set_src_dst (a, src1, handle, insn, 2);
-		set_src_dst (a, src2, handle, insn, 3);
+		for (i = 0; i < INSOPS && i < 4; i++) {
+			RVecRArchValue *side = i? &op->srcs: &op->dsts;
+			set_operand (RVecRArchValue_emplace_back (side), handle, &INSOP (i));
+		}
 		break;
 	case R_ANAL_OP_TYPE_DIV:
 	case R_ANAL_OP_TYPE_MUL:
-		// Single-operand ops where INSOP (0) is the source. Only fill srcs
-		// when the memref is stack-relative — otherwise we'd manufacture
-		// spurious var accesses for arbitrary addresses.
-		if (is_stackrel_memref (insn, 0)) {
-			CREATE_SRC_DST (op);
-			set_src_dst (a, src0, handle, insn, 0);
-		}
-		// Two-operand version, now INSOP (1) is the source.
-		else if (is_stackrel_memref (insn, 1)) {
-			CREATE_SRC_DST (op);
-			set_src_dst (a, src0, handle, insn, 1);
-		}
-		// VEX three-operand version, INSOP (2) is the source.
-		else if (INSOPS > 2 && is_stackrel_memref (insn, 2)) {
-			CREATE_SRC_DST (op);
-			set_src_dst (a, src0, handle, insn, 2);
+		// Record only stack operands for variable recovery.
+		for (i = 0; i < INSOPS; i++) {
+			if (is_stackrel_memref (&INSOP (i))) {
+				set_operand (RVecRArchValue_emplace_back (&op->srcs), handle, &INSOP (i));
+				break;
+			}
 		}
 		break;
 	case R_ANAL_OP_TYPE_UPUSH:
-		if (op->type & R_ANAL_OP_TYPE_REG || is_stackrel_memref (insn, 0)) {
-			CREATE_SRC_DST (op);
-			set_src_dst (a, src0, handle, insn, 0);
+		if ((op->type & R_ANAL_OP_TYPE_REG) || is_stackrel_memref (&INSOP (0))) {
+			set_operand (RVecRArchValue_emplace_back (&op->srcs), handle, &INSOP (0));
 		}
 		break;
 	case R_ANAL_OP_TYPE_LOAD:
 	case R_ANAL_OP_TYPE_STORE:
-		// x87 loads and stores take the memory operand alone
-		if (is_stackrel_memref (insn, 0)) {
-			CREATE_SRC_DST (op);
-			set_src_dst (a, load_store_writes_mem (insn)? dst: src0, handle, insn, 0);
+		if (is_stackrel_memref (&INSOP (0))) {
+			RVecRArchValue *side = load_store_writes_mem (insn)? &op->dsts: &op->srcs;
+			set_operand (RVecRArchValue_emplace_back (side), handle, &INSOP (0));
 		}
 		break;
 	default:
