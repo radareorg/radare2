@@ -174,28 +174,18 @@
 #define GET_TARGET_REG(x)	(((x) >> 8) & 0x0f)
 #define GET_SOURCE_REG(x)	(((x) >> 4) & 0x0f)
 
-/* index of PC reg in regs[] array*/
-#define PC_IDX 16
-
 static ut32 branch_target(ut64 addr, ut32 disp, ut32 sign_bit) {
 	const st32 offset = (st32) (disp ^ sign_bit) - (st32) sign_bit;
 	return (ut32) addr + 4 + offset * 2;
 }
 
-#if USE_REG_NAMES
-static const char *regs[] = { "r0", "r1","r2", "r3", "r4","r5","r6","r7","r8","r9","r10","r11","r12","r13","r14","r15","pc" };
-#endif
+static const char *const reg_names[] = {
+	"r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7",
+	"r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"
+};
 
 static RArchValue *anal_fill_ai_rg(RArch *anal, int idx) {
-	RArchValue *ret = r_arch_value_new ();
-	if (ret) {
-#if USE_REG_NAMES
-		ret->reg = regs[idx];
-#else
-		// ret->reg = r_reg_get (anal->reg, regs[idx], R_REG_TYPE_GPR);
-#endif
-	}
-	return ret;
+	return r_arch_value_new_reg (reg_names[idx]);
 }
 
 static RArchValue *anal_fill_im(RArch *anal, st32 v) {
@@ -227,15 +217,8 @@ static RArchValue *anal_fill_reg_ref(RArch *anal, int reg, st64 size) {
 
 /* @(R0,Rx) references for all sizes */
 static RArchValue *anal_fill_r0_reg_ref(RArch *anal, int reg, st64 size) {
-	RArchValue *ret = anal_fill_ai_rg (anal, 0);
-	if (ret) {
-#if USE_REG_NAMES
-		ret->regdelta = regs[reg];
-#else
-		// ret->regdelta = r_reg_get (anal->reg, regs[reg], R_REG_TYPE_GPR);
-#endif
-		ret->memref = size;
-	}
+	RArchValue *ret = anal_fill_reg_ref (anal, 0, size);
+	ret->regdelta = reg_names[reg];
 	return ret;
 }
 
@@ -256,15 +239,8 @@ static RArchValue *anal_pcrel_disp_mov(RArch* anal, RAnalOp* op, ut8 disp, int s
 
 //= PC+4+R<reg>
 static RArchValue *anal_regrel_jump(RArch* anal, RAnalOp* op, ut8 reg) {
-	RArchValue *ret = r_arch_value_new ();
-	if (ret) {
-#if USE_REG_NAMES
-		ret->reg = regs[reg];
-#else
-		// ret->reg = r_reg_get (anal->reg, regs[reg], R_REG_TYPE_GPR);
-#endif
-		ret->base = (ut32) (op->addr + 4);
-	}
+	RArchValue *ret = anal_fill_ai_rg (anal, reg);
+	ret->delta = (ut32)(op->addr + 4);
 	return ret;
 }
 
@@ -509,6 +485,8 @@ static int first_nibble_is_2(RArch* anal, RAnalOp* op, ut16 code) {
 		r_strbuf_setf (&op->esil, "16,r%d,0xFFFF,&,<<,16,r%d,0xFFFF0000,&,>>,|,r%d,=", GET_SOURCE_REG (code), GET_TARGET_REG (code), GET_TARGET_REG (code));
 	} else if (IS_DIV0S (code)) {
 		op->type = R_ANAL_OP_TYPE_DIV;
+		src0 = anal_fill_ai_rg (anal, GET_TARGET_REG (code));
+		src1 = anal_fill_ai_rg (anal, GET_SOURCE_REG (code));
 		r_strbuf_setf (&op->esil, "0xFFFFFCFE,sr,&=,r%d,0x80000000,&,?{,0x200,sr,|=,},r%d,0x80000000,&,?{,0x100,sr,|=,},sr,1,sr,<<,^,0x200,&,?{,1,sr,|=,}", GET_SOURCE_REG (code), GET_TARGET_REG (code));
 	} else if (IS_MULUW (code)) {
 		op->type = R_ANAL_OP_TYPE_MUL;
@@ -608,6 +586,7 @@ static int first_nibble_is_3(RArch* anal, RAnalOp* op, ut16 code) {
 		op->type = R_ANAL_OP_TYPE_DIV;
 		src0 = anal_fill_ai_rg (anal, rn);
 		src1 = anal_fill_ai_rg (anal, rm);
+		RVecRArchValue_push_back (&op->dsts, src0);
 		r_strbuf_setf (&op->esil,
 			"r%d,1,r%d,<<,sr,1,&,|," // Keep the sign of Rn in bit 32.
 			"1,sr,>>,sr,^,0x100,&,?{,+,}{,-,}," // Add when Q differs from M.
