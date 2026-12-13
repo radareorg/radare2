@@ -4257,20 +4257,11 @@ R_API int r_core_visual_cmd(RCore *core, const char *arg) {
 
 static void visual_title(RCore *core, int color) {
 	bool showDelta = r_config_get_b (core->config, "asm.slow");
-	if (core->visual.printidx == R_CORE_VISUAL_MODE_DC) {
-		// the pseudo debugger scrolls to the seek, so every step moves it
-		const ut64 pc = r_debug_reg_get (core->dbg, "PC");
-		if (pc && pc != UT64_MAX && pc != core->visual.oldpc) {
-			r_core_seek (core, pc, true);
-		}
-	}
-	core->visual.oldpc = 0;
+	const bool debugging = r_config_get_b (core->config, "cfg.debug");
+	const ut64 curpc = debugging? r_debug_reg_get (core->dbg, "PC"): r_reg_getv (core->anal->reg, "PC");
 	const char *BEGIN = core->cons->context->pal.prompt;
 	const char *filename;
 	char pos[512], bar[512], pcs[32];
-	if (!core->visual.oldpc) {
-		core->visual.oldpc = r_debug_reg_get (core->dbg, "PC");
-	}
 	/* automatic block size */
 	int pc, hexcols = r_config_get_i (core->config, "hex.cols");
 	if (core->visual.autoblocksize) {
@@ -4313,10 +4304,10 @@ static void visual_title(RCore *core, int color) {
 	if (r_config_get_i (core->config, "scr.scrollbar") == 2) {
 		r_core_cmd (core, "fz:", 0);
 	}
-	if (r_config_get_b (core->config, "cfg.debug")) {
-		ut64 curpc = r_debug_reg_get (core->dbg, "PC");
-		if (curpc && curpc != UT64_MAX && curpc != core->visual.oldpc) {
-			// check dbg.follow here
+	if (curpc && curpc != UT64_MAX && curpc != core->visual.oldpc) {
+		if (core->visual.printidx == R_CORE_VISUAL_MODE_DC) {
+			r_core_seek (core, curpc, true);
+		} else if (debugging && core->visual.oldpc) {
 			int follow = (int) (st64) r_config_get_i (core->config, "dbg.follow");
 			if (follow > 0) {
 				if ((curpc < core->addr) || (curpc > (core->addr + follow))) {
@@ -4325,9 +4316,9 @@ static void visual_title(RCore *core, int color) {
 			} else if (follow < 0) {
 				r_core_seek (core, curpc + follow, true);
 			}
-			core->visual.oldpc = curpc;
 		}
 	}
+	core->visual.oldpc = curpc;
 	RIOMap *map = r_io_map_get_at (core->io, core->addr);
 	RIODesc *desc = map ? r_io_desc_get (core->io, map->fd) : core->io->desc;
 	filename = desc? desc->name: "";

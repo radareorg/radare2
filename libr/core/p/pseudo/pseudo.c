@@ -2603,12 +2603,15 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 	}
 	const bool colorize = !state.pj && !inline_output && !comment_cmds && r_config_get_i (core->config, "scr.color") > 0;
 	const bool debugging = r_config_get_b (core->config, "cfg.debug");
-	const ut64 pc = debugging? r_debug_reg_get (core->dbg, "PC"): r_reg_getv (core->anal->reg, "PC");
 	const bool highlight = colorize && r_config_get_b (core->config, "pdc.highlight");
 	if (debug_view || highlight) {
 		highlight_init (&state, &state.seek_line, core->addr);
 	}
 	if (highlight) {
+		ut64 pc = core->visual.oldpc;
+		if (!debug_view || !core->vmode) {
+			pc = debugging? r_debug_reg_get (core->dbg, "PC"): r_reg_getv (core->anal->reg, "PC");
+		}
 		highlight_init (&state, &state.pc_line, pc);
 	}
 	if (!block_output) {
