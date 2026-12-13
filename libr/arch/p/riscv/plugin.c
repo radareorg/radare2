@@ -449,6 +449,33 @@ static bool riscv_decode_branch(RAnalOp *op, const struct riscv_opcode *opcode, 
 	return true;
 }
 
+static void riscv_esil_mul(RAnalOp *op, insn_t match, int xlen, const char *rd, const char *rs1, const char *rs2) {
+	if (!strcmp (rd, "0")) {
+		esilprintf (op, ",");
+	} else if (match == MATCH_MUL) {
+		esilprintf (op, "%s,%s,*,%s,=", rs2, rs1, rd);
+	} else if (match == MATCH_MULW) {
+		esilprintf (op, "32,%s,%s,*,~,%s,=", rs2, rs1, rd);
+	} else if (xlen == 32) {
+		if (match == MATCH_MULHU) {
+			esilprintf (op, "32,%s,%s,*,>>,%s,=", rs2, rs1, rd);
+		} else if (match == MATCH_MULHSU) {
+			esilprintf (op, "32,%s,32,%s,~,*,>>,%s,=", rs2, rs1, rd);
+		} else {
+			esilprintf (op, "32,32,%s,~,32,%s,~,*,>>,%s,=", rs2, rs1, rd);
+		}
+	} else if (match == MATCH_MULHU) {
+		esilprintf (op, "%s,%s,L*,POP,%s,=", rs2, rs1, rd);
+	} else {
+		// Subtract the other operand for each negative signed input.
+		esilprintf (op, "63,%s,>>,%s,*,", rs1, rs2);
+		if (match == MATCH_MULH) {
+			r_strbuf_appendf (&op->esil, "63,%s,>>,%s,*,+,", rs2, rs1);
+		}
+		r_strbuf_appendf (&op->esil, "%s,%s,L*,POP,-,%s,=", rs2, rs1, rd);
+	}
+}
+
 static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	ut64 addr = op->addr;
 	const ut8 *buf = op->bytes;
@@ -578,13 +605,8 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 				op->stackop = R_ANAL_STACK_INC;
 				op->stackptr = r_num_math (NULL, ARG (2));
 			}
-		} else if (r_str_startswith (name, "mulw")) {
-			esilprintf (op, "0xffffffff,%s,&,", ARG (2));
-			r_strbuf_appendf (&op->esil, "0xffffffff,%s,&,", ARG (1));
-			r_strbuf_appendf (&op->esil, "*,%s,=,", ARG (0));
-			r_strbuf_appendf (&op->esil, "32,%s,~=", ARG (0));
 		} else if (r_str_startswith (name, "mul")) {
-			esilprintf (op, "%s,%s,*,%s,=", ARG (2), ARG (1), ARG (0));
+			riscv_esil_mul (op, o->match, xlen, ARG (0), ARG (1), ARG (2));
 		} else if (r_str_startswith (name, "div")) {
 			esilprintf (op, "%s,%s,/,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (r_str_startswith (name, "rm")) {
@@ -832,7 +854,7 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_NOT;
 	} else if (is_any ("c.nop", "nop", "cnop")) {
 		op->type = R_ANAL_OP_TYPE_NOP;
-	} else if (is_any ("mul", "mulh", "mulhu", "mulhsu", "mulw")) {
+	} else if (r_str_startswith (name, "mul")) {
 		op->type = R_ANAL_OP_TYPE_MUL;
 	} else if (is_any ("div", "divu", "divw", "divuw")) {
 		op->type = R_ANAL_OP_TYPE_DIV;

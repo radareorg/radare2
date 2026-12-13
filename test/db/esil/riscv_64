@@ -196,3 +196,51 @@ nop
 0x00000034
 EOF
 RUN
+
+NAME=RISC-V 64-bit mulh, mulhsu and mulhu with the same operands
+FILE=hex://3395c502b3a6c50233b7c502
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+aei
+ar a0=1
+ar a1=-2
+ar a2=0xffffffffffffffff
+3aes
+ar a0
+ar a3
+ar a4
+ar pc=0
+ar a1=-1
+ar a2=2
+3aes
+ar a0
+ar a3
+ar a4
+EOF
+EXPECT=<<EOF
+0x00000000
+0xfffffffffffffffe
+0xfffffffffffffffd
+0xffffffffffffffff
+0xffffffffffffffff
+0x00000001
+EOF
+RUN
+
+NAME=RISC-V mulw sign extends the low word when rd overlaps rs1
+FILE=hex://bb85c502bb85c502
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+aei
+ar a1=0x100008000
+ar a2=0x100010000
+aes
+ar a1
+aes
+ar a1
+EOF
+EXPECT=<<EOF
+0xffffffff80000000
+0x00000000
+EOF
+RUN
