@@ -109,7 +109,7 @@ static const char *printfmtSingle[NPF] = {
 	"pxw 64@r:SP;dr=;drcq;afsQ;pd $r",  // DEBUGGER
 	"prc", // OVERVIEW
 	"psb", // PC//  copypasteable views
-	"pd:cd", // DEBUGGER + DECOMPILER
+	"pdc", // DEBUGGER + DECOMPILER
 };
 
 static const char *printfmtColumns[NPF] = {
@@ -4286,7 +4286,7 @@ static void visual_title(RCore *core, int color) {
 			break;
 		case R_CORE_VISUAL_MODE_PD: // pd
 		case R_CORE_VISUAL_MODE_DB: // pd+dbg
-		case R_CORE_VISUAL_MODE_DC: // pd:c+dbg
+		case R_CORE_VISUAL_MODE_DC: // pdc+dbg
 		{
 			int bsize = core->cons->rows * 5;
 			if (core->print->screen_bounds > 1) {
@@ -5007,7 +5007,7 @@ dodo:
 		// This is why multiple debug views dont work
 		const RCoreVisualMode mode = core->visual.printidx;
 		if (mode == R_CORE_VISUAL_MODE_DB || mode == R_CORE_VISUAL_MODE_DC) {
-			const char *code = (mode == R_CORE_VISUAL_MODE_DC)? "pd:cd": "pd $r";
+			const char *code = (mode == R_CORE_VISUAL_MODE_DC)? "pdc": "pd $r";
 			const bool pxa = r_config_get_b (core->config, "stack.annotated");
 			const char *reg = r_config_get (core->config, "stack.reg");
 			const int size = r_config_get_i (core->config, "stack.size");

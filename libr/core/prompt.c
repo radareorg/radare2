@@ -241,7 +241,7 @@ static char *r_core_prompt_substitute(RCore *core, char *key) {
 			bar[11] = '.';
 			bar[12] = 0;
 		} else {
-			const char *cmds[] = { "xc", "afsQ;pd $r", "pxw 64@r:SP;dr=;drcq;afsQ;pd $r", "prc", "psb", "pd:cd" };
+			const char *cmds[] = { "xc", "afsQ;pd $r", "pxw 64@r:SP;dr=;drcq;afsQ;pd $r", "prc", "psb", "pdc" };
 			const char *cmd = cmds[core->visual.printidx % 6];
 			r_str_ncpy (bar, cmd, sizeof (bar) - 1);
 			bar[10] = '.';

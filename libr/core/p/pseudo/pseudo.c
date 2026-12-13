@@ -27,15 +27,6 @@ typedef struct {
 	char *raw;
 } PdcBlock;
 
-typedef struct {
-	bool enabled;
-	bool found;
-	ut64 block_addr;
-	ut64 addr;
-	ut64 line_addr;
-	size_t line_start;
-} PdcHighlight;
-
 typedef struct pdc_state_t {
 	RCore *core;
 	RStrBuf *out;
@@ -65,8 +56,6 @@ typedef struct pdc_state_t {
 	const char *inline_prefix;
 	bool inline_calls;
 	ut32 inline_count;
-	PdcHighlight seek_line;
-	PdcHighlight pc_line;
 } PDCState;
 
 static bool emit_inline_call(PDCState *state, ut64 addr, int indent, const char *line);
@@ -435,110 +424,6 @@ static void print_str(PDCState *state, const char *fmt, ...) {
 	va_end (ap);
 }
 
-static void highlight_init(PDCState *state, PdcHighlight *hl, ut64 addr) {
-	RAnalBlock *bb = r_anal_function_bbget_in (state->core->anal, state->fcn, addr);
-	if (bb) {
-		hl->enabled = true;
-		hl->block_addr = bb->addr;
-		hl->addr = addr;
-	}
-}
-
-// the line to highlight is the closest one at or before the address in its block
-static void highlight_track(PdcHighlight *hl, ut64 addr, size_t line_start) {
-	if (!hl->enabled || addr < hl->block_addr || addr > hl->addr) {
-		return;
-	}
-	if (!hl->found || addr > hl->line_addr) {
-		hl->found = true;
-		hl->line_addr = addr;
-		hl->line_start = line_start;
-	}
-}
-
-static void highlight_track_line(PDCState *state, ut64 addr) {
-	const size_t line_start = r_strbuf_length (state_sb (state));
-	highlight_track (&state->seek_line, addr, line_start);
-	highlight_track (&state->pc_line, addr, line_start);
-}
-
-static int highlight_line_index(const PdcHighlight *hl, const char *code) {
-	if (!hl->found) {
-		return -1;
-	}
-	int line = 0;
-	size_t i;
-	for (i = 0; i < hl->line_start && code[i]; i++) {
-		if (code[i] == '\n') {
-			line++;
-		}
-	}
-	return line;
-}
-
-static char *line_at(char *code, int line) {
-	char *start = code;
-	while (line > 0 && start) {
-		start = strchr (start, '\n');
-		if (start) {
-			start++;
-		}
-		line--;
-	}
-	return start;
-}
-
-static char *highlight_line(char *code, int line, const char *color) {
-	char *start = line_at (code, line);
-	if (!start) {
-		return code;
-	}
-	const char *end = start + strcspn (start, "\n");
-	char *text = r_str_ndup (start, end - start);
-	r_str_ansi_strip (text);
-	char *res = r_str_newf ("%.*s%s%s" Color_RESET "%s", (int)(start - code), code, color, text, end);
-	free (text);
-	free (code);
-	return res;
-}
-
-// like vi's "set number": every row gets its line number, whatever its columns
-static char *number_lines(char *code) {
-	const size_t total = r_str_char_count (code, '\n') + 1;
-	int width = 1;
-	size_t n;
-	for (n = total; n >= 10; n /= 10) {
-		width++;
-	}
-	RStrBuf *sb = r_strbuf_new ("");
-	const char *line = code;
-	for (n = 1; *line; n++) {
-		const char *end = line + strcspn (line, "\n");
-		r_strbuf_appendf (sb, "%*d ", width, (int)n);
-		r_strbuf_append_n (sb, line, end - line);
-		if (!*end) {
-			break;
-		}
-		r_strbuf_append (sb, "\n");
-		line = end + 1;
-	}
-	free (code);
-	return r_strbuf_drain (sb);
-}
-
-// keep the seek line in sight with a few rows of context above it
-static char *scroll_to_line(char *code, int line) {
-	const int context = 5;
-	if (line <= context) {
-		return code;
-	}
-	char *start = line_at (code, line - context);
-	if (start) {
-		memmove (code, start, strlen (start) + 1);
-	}
-	return code;
-}
-
 static void annotate_offset(PDCState *state, size_t start, ut64 addr) {
 	if (state->pj) {
 		pj_o (state->pj);
@@ -587,7 +472,6 @@ static void print_newline(PDCState *state, ut64 addr, int indent, bool synthetic
 	// a line inside an exception region indents like any structured body
 	indent += tc_depth (state, addr);
 	r_strbuf_append (sb, "\n");
-	highlight_track_line (state, addr);
 	if (state->show_asm) {
 		if (synthetic) {
 			print_pipe_header (state, addr);
@@ -605,7 +489,6 @@ static void print_newline(PDCState *state, ut64 addr, int indent, bool synthetic
 static void print_asm_only(PDCState *state, ut64 addr) {
 	RStrBuf *sb = state_sb (state);
 	r_strbuf_append (sb, "\n");
-	highlight_track_line (state, addr);
 	print_asm (state, sb, addr, false);
 	state->last_addr = addr;
 }
@@ -1287,10 +1170,11 @@ static void emulate_dfs(PDCState *state, RBitset *vis, HtUP *bytes, const ut8 *s
 }
 
 // emulate once in CFG order so the text does not depend on render order
-static void pdc_emulate_blocks(PDCState *state, bool debugging) {
+static void pdc_emulate_blocks(PDCState *state) {
 	RCore *core = state->core;
 	RReg *reg = core->anal->reg;
 	r_reg_arena_push (reg);
+	const bool debugging = r_config_get_b (core->config, "cfg.debug");
 	const bool temp_stack = !debugging && !sdb_const_get (core->sdb, "aeim.fd", 0);
 	if (temp_stack) {
 		r_core_cmd0 (core, "aeim");
@@ -2576,17 +2460,14 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 	state.pj = (*input == 'j')? r_core_pj_new (core): NULL;
 	state.show_asm = (*input == 'a');
 	const bool comment_cmds = *input == '*';
-	const bool debug_view = *input == 'd';
-	state.show_addr = state.show_asm || (*input == 'o') || comment_cmds || debug_view;
+	state.show_addr = state.show_asm || (*input == 'o') || comment_cmds;
 	state.fcn = r_anal_get_fcn_in (core->anal, core->addr, R_ANAL_FCN_TYPE_NULL);
 
 	ut64 queuegoto = 0LL;
 	const char *blocktype = "else";
 	RConfigHold *hc = r_config_hold_new (core->config);
 	if (!hc || !state.fcn) {
-		if (!state.fcn && debug_view) {
-			r_core_cmd0 (core, "pd $r");
-		} else if (!state.fcn) {
+		if (!state.fcn) {
 			R_LOG_ERROR ("Cannot find function in 0x%08" PFMT64x, core->addr);
 		}
 		r_config_hold_free (hc);
@@ -2601,19 +2482,6 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 		r_strbuf_free (state.codestr);
 		return false;
 	}
-	const bool colorize = !state.pj && !inline_output && !comment_cmds && r_config_get_i (core->config, "scr.color") > 0;
-	const bool debugging = r_config_get_b (core->config, "cfg.debug");
-	const bool highlight = colorize && r_config_get_b (core->config, "pdc.highlight");
-	if (debug_view || highlight) {
-		highlight_init (&state, &state.seek_line, core->addr);
-	}
-	if (highlight) {
-		ut64 pc = core->visual.oldpc;
-		if (!debug_view || !core->vmode) {
-			pc = debugging? r_debug_reg_get (core->dbg, "PC"): r_reg_getv (core->anal->reg, "PC");
-		}
-		highlight_init (&state, &state.pc_line, pc);
-	}
 	if (!block_output) {
 		state.conds = ht_up_new (NULL, kvfree, NULL);
 		collect_switch_addrs (&state);
@@ -2626,11 +2494,6 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 	r_config_hold (hc, "scr.color", "emu.str", "asm.emu", "emu.write", NULL);
 	r_config_hold (hc, "io.va", "io.cache", "asm.syntax", "asm.addr.relto", "asm.addr.base", NULL);
 	r_config_hold (hc, "emu.pre", "emu.bb", "asm.tabs", NULL);
-	if (debug_view) {
-		// the view redraws on every step, emulation diagnostics would scroll the screen
-		r_config_hold (hc, "log.quiet", NULL);
-		r_config_set_b (core->config, "log.quiet", true);
-	}
 	r_config_set_i (core->config, "scr.color", 0);
 	r_config_set_b (core->config, "asm.stackptr", false);
 	r_config_set_b (core->config, "asm.pseudo", true);
@@ -2659,7 +2522,7 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 	state.blocks = ht_up_new (NULL, pdc_block_free, NULL);
 	state.capture_ops = state.show_asm || r_config_get_b (core->config, "pdc.optimize");
 	r_io_cache_push (core->io);
-	pdc_emulate_blocks (&state, debugging);
+	pdc_emulate_blocks (&state);
 
 	r_strf_buffer (64);
 	RAnalBlock *bb = r_anal_function_bbget_at (core->anal, state.fcn, state.fcn->addr);
@@ -3132,30 +2995,15 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 		r_strbuf_free (state.out);
 	} else {
 		char *s = r_strbuf_drain (state.out);
-		const int seek_line = highlight_line_index (&state.seek_line, s);
-		const int pc_line = highlight_line_index (&state.pc_line, s);
 		if (inline_output) {
 			*inline_output = s;
 		} else if (comment_cmds) {
 			pdc_print_comment_cmds (core, s, structured);
-		} else if (r_config_get_b (core->config, "pdc.linenum")) {
-			s = number_lines (s);
-		}
-		if (colorize) {
+		} else if (r_config_get_i (state.core->config, "scr.color") > 0) {
 			RConsCodeColors codecolors = r_cons_codecolors (cons);
 			char *ss = r_print_code_tocolor (s, &codecolors);
 			free (s);
 			s = ss;
-			if (highlight && seek_line >= 0 && seek_line != pc_line) {
-				s = highlight_line (s, seek_line, Color_BGYELLOW Color_BLACK);
-			}
-			if (pc_line >= 0) {
-				// the debugger view marks the program counter in green, like the disassembly
-				s = highlight_line (s, pc_line, debug_view? Color_BGGREEN Color_BLACK: Color_BGRED Color_WHITE);
-			}
-		}
-		if (debug_view) {
-			s = scroll_to_line (s, seek_line);
 		}
 		if (!inline_output && !comment_cmds) {
 			r_cons_println (cons, s);

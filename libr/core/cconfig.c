@@ -1829,6 +1829,9 @@ static bool cb_cmdpdc(void *user, void *data) {
 		r_core_list_decompilers (core, NULL, NULL);
 		return false;
 	}
+	if (*node->value) {
+		update_cmdpdc_options (core, node);
+	}
 	return true;
 }
 
