@@ -1,3 +1,42 @@
+NAME=x86-32 ESIL analysis and reference search wrap memory addresses
+FILE=malloc://0x2000
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx bb00ffffffba001100008b0413 @ 0x100
+wv4 0x11223344 @ 0x1000
+f data.slot=0x1000
+aei
+aae 13 @ 0x100
+axtq @ 0x1000
+e search.from=0x100
+e search.to=0x10d
+ax-*
+/re 0x1000
+axtq @ 0x1000
+e asm.bits=64
+on malloc://0x10 0x100001000
+f data.high=0x100001000
+ax-*
+aae 13 @ 0x100
+axq
+ax-*
+e esil.addr.size=32
+aae 13 @ 0x100
+axq
+ax-*
+e esil.addr.size=0
+aae 13 @ 0x100
+axq
+EOF
+EXPECT=<<EOF
+0x10a
+0x10a
+0x0000010a -> 0x100001000  DATA:r--
+0x0000010a -> 0x00001000  DATA:r--
+0x0000010a -> 0x100001000  DATA:r--
+EOF
+RUN
+
 NAME=ESIL /re x86_64 lea
 FILE=malloc://0x200
 CMDS=<<EOFCMDS

@@ -2154,7 +2154,6 @@ static void do_esil_search(RCore *core, RSearchParameters *param, const char *in
 		r_cons_cmd_help (core->cons, help_msg_slash_esil);
 		return;
 	}
-	const ut32 addrsize = r_config_get_i (core->config, "esil.addr.size");
 	const int iotrap = r_config_get_i (core->config, "esil.iotrap");
 	const bool nonull = r_config_get_b (core->config, "esil.nonull");
 	const int stacksize = R_MAX (r_config_get_i (core->config, "esil.stack.size"), 16);
@@ -2162,11 +2161,11 @@ static void do_esil_search(RCore *core, RSearchParameters *param, const char *in
 	REsilOptions opt = r_esil_options (NULL, NULL);
 	opt.stacksize = stacksize;
 	opt.iotrap = iotrap;
-	opt.addrsize = addrsize;
 	if (!r_esil_init (&esil, &opt)) {
 		R_LOG_ERROR ("Cannot initialize search esil instance");
 		return;
 	}
+	esil.addrmask = core_esil_addr_mask (core->config, core->anal->arch);
 	if (!r_reg_arena_push (core->anal->reg)) {
 		r_esil_fini (&esil);
 		R_LOG_ERROR ("Cannot push reg arena instance");

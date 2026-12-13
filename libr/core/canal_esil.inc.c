@@ -1483,8 +1483,7 @@ R_IPI void r_core_esil_ref_search(RCore *core, RefSearch *search, ut64 from, ut6
 		REsilOptions opt = r_esil_options (NULL, NULL);
 		opt.stacksize = R_MAX (16, r_config_get_i (core->config, "esil.stack.size"));
 		opt.iotrap = r_config_get_b (core->config, "esil.iotrap");
-		opt.addrsize = r_config_get_i (core->config, "esil.addr.size");
-		REsil *esil = r_esil_new (&opt);
+		REsil *esil = r_core_esil_new (core, &decoder.arch, &opt);
 		decoder.anal.esil = esil;
 		if (esil && r_esil_setup (esil, &decoder.anal, true, false, r_config_get_b (core->config, "esil.nonull"))) {
 			core_anal_esil (core, "", NULL, search, &decoder, (RInterval){from, to - from}, strings);

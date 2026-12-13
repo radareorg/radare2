@@ -2934,8 +2934,7 @@ static inline REsil *esil_new_setup(RCore *core) {
 	REsilOptions opt = r_esil_options (NULL, NULL);
 	opt.stacksize = r_config_get_i (core->config, "esil.stack.depth");
 	opt.iotrap = r_config_get_b (core->config, "esil.iotrap");
-	opt.addrsize = r_config_get_i (core->config, "esil.addr.size");
-	REsil *esil = r_esil_new (&opt);
+	REsil *esil = r_core_esil_new (core, core->anal->arch, &opt);
 	if (esil) {
 		esil->anal = core->anal;
 		r_io_bind (core->io, &(core->anal->iob));
@@ -2996,8 +2995,7 @@ static void mr2(void *null, ut64 addr, const ut8 *buf, int len) {
 
 static void esilmemrefs(RCore *core, const char *expr) {
 	REsilOptions opt = r_esil_options (core->anal->reg, &core->anal->iob);
-	opt.addrsize = 0;
-	REsil *e = r_esil_new (&opt);
+	REsil *e = r_core_esil_new (core, core->anal->arch, &opt);
 	r_esil_add_voyeur (e, NULL, mw2, R_ESIL_VOYEUR_MEM_WRITE);
 	r_esil_add_voyeur (e, NULL, mr2, R_ESIL_VOYEUR_MEM_READ);
 	e->anal = core->anal;	//XXX

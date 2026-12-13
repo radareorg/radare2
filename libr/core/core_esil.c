@@ -456,9 +456,26 @@ init_fail:
 	return false;
 }
 
+R_IPI REsil *r_core_esil_new(RCore *core, RArch *arch, REsilOptions *opt) {
+	REsil *esil = r_esil_new (opt);
+	if (esil) {
+		esil->addrmask = core_esil_addr_mask (core->config, arch);
+	}
+	return esil;
+}
+
+R_IPI void r_core_esil_sync_addr_size(RCore *core) {
+	const ut64 mask = core_esil_addr_mask (core->config, core->anal->arch);
+	core->esil.esil.addrmask = mask;
+	if (core->anal->esil) {
+		core->anal->esil->addrmask = mask;
+	}
+}
+
 R_API void r_core_esil_load_arch(RCore *core) {
 	R_RETURN_IF_FAIL (core && core->anal && core->anal->arch);
 	core->esil.esil.anal = core->anal;
+	r_core_esil_sync_addr_size (core);
 	RArch *arch = core->anal->arch;
 	RArchSession *session = arch->session;
 	RArchPlugin *plugin = R_UNWRAP2 (session, plugin);

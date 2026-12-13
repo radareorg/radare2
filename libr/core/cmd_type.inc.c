@@ -2068,9 +2068,8 @@ R_API void r_core_link_stroff(RCore *core, RAnalFunction *fcn) {
 	REsilOptions opt = r_esil_options (NULL, NULL);
 	opt.stacksize = r_config_get_i (core->config, "esil.stack.depth");
 	opt.iotrap = r_config_get_i (core->config, "esil.iotrap");
-	opt.addrsize = r_config_get_i (core->config, "esil.addr.size");
 	opt.ifaces.reg.reg = reg;
-	REsil *esil = r_esil_new (&opt);
+	REsil *esil = r_core_esil_new (core, core->anal->arch, &opt);
 	if (!esil) {
 		r_reg_free (reg);
 		return;

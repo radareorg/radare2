@@ -2296,6 +2296,8 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 
 static int archinfo(RArchSession *as, ut32 q) {
 	switch (q) {
+	case R_ARCH_INFO_DATA_ADDR_BITS:
+		return as->config->bits == 64? 64: 32;
 	case R_ARCH_INFO_CODE_ALIGN:
 	case R_ARCH_INFO_DATA_ALIGN:
 		return 0;
@@ -2424,6 +2426,7 @@ const RArchPlugin r_arch_plugin_x86_zydis = {
 	},
 	.arch = "x86",
 	.bits = R_SYS_BITS_PACK3 (16, 32, 64),
+	.addr_bits = R_SYS_BITS_PACK2 (32, 64),
 	.endian = R_SYS_ENDIAN_LITTLE,
 	.decode = &decode,
 	.preludes = anal_preludes,

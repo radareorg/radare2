@@ -5048,6 +5048,7 @@ static int refsearch_decoder_at(RefSearchDecoder *decoder, RCore *core, ut64 add
 		if (esil) {
 			r_anal_set_reg_profile (&decoder->anal, NULL);
 			r_arch_esilcb (&decoder->arch, esil, R_ARCH_ESIL_ACTION_INIT);
+			esil->addrmask = core_esil_addr_mask (core->config, &decoder->arch);
 		}
 		return 1;
 	}

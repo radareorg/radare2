@@ -1,3 +1,46 @@
+NAME=x86-32 ESIL wraps a memory operand above 4 GiB
+FILE=malloc://0x2000
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx ff0c13
+wv4 0x11223344 @ 0x1000
+aei
+ar ebx=0xffffff00
+ar edx=0x1100
+aes
+pv4 @ 0x1000
+EOF
+EXPECT=<<EOF
+0x11223343
+EOF
+RUN
+
+NAME=ESIL memory width accepts one bit and rejects widths above 64
+FILE=malloc://0x20
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+aei
+wx 44 @ 1
+wx 55 @ 3
+e esil.addr.size=1
+ae 3,[1],cl,=
+ar cl
+e esil.addr.size=65
+e esil.addr.size
+e esil.addr.size=64
+ae 3,[1],cl,=
+ar cl
+EOF
+EXPECT=<<EOF
+0x00000044
+1
+0x00000055
+EOF
+EXPECT_ERR=<<EOF
+ERROR: esil.addr.size must be 0 (auto) or between 1 and 64
+EOF
+RUN
+
 NAME=2step push x86-32
 FILE=malloc://512
 CMDS=<<EOF

@@ -468,6 +468,35 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=V850 ESIL applies a data bus width independently of its code addresses
+FILE=malloc://0x2000
+ARGS=-a v850 -b 32
+CMDS=<<EOF
+e asm.cpu=e1
+wx 0117020041170200 @ 0x1100
+wx 81 @ 0x100
+aei
+e esil.addr.size=12
+ar pc=0x1100
+ar r1=0x10fe
+aes
+ar r2
+ar r2=0x42
+aes
+p8 1 @ 0x100
+ar pc
+aae 8 @ 0x1100
+axq
+EOF
+EXPECT=<<EOF
+0xffffff81
+42
+0x00001108
+0x00001100 -> 0x00000100  DATA:r--
+0x00001104 -> 0x00000100  DATA:-w-
+EOF
+RUN
+
 NAME=V850E1 defined illegal opcodes enter the debug context and DBRET restores it
 FILE=malloc://0x10000
 ARGS=-a v850 -b 32

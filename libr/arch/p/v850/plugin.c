@@ -1040,6 +1040,8 @@ static RList *preludes(RArchSession *as) {
 
 static int archinfo(RArchSession *as, ut32 q) {
 	switch (q) {
+	case R_ARCH_INFO_DATA_ADDR_BITS:
+		return 32;
 	case R_ARCH_INFO_WODST:
 		return 1;
 	case R_ARCH_INFO_CODE_ALIGN:
@@ -1073,6 +1075,7 @@ const RArchPlugin r_arch_plugin_v850 = {
 	.cpus = "e0,0,e,e1,e2,e2v3,e3v5,all",
 	.arch = "v850",
 	.bits = 32,
+	.addr_bits = R_SYS_BITS_PACK1 (32),
 	.encode = encode,
 	.decode = decode,
 	.info = archinfo,

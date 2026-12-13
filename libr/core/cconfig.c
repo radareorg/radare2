@@ -399,6 +399,7 @@ static bool cb_archdecoder(void *user, void *data) {
 	}
 	if (*node->value) {
 		if (r_arch_use_decoder (core->anal->arch, node->value)) {
+			r_core_esil_sync_addr_size (core);
 			return true;
 		}
 		R_LOG_ERROR ("arch.decoder: cannot find '%s'", node->value);
@@ -947,6 +948,7 @@ static bool cb_asmbits(void *user, void *data) {
 			R_LOG_ERROR ("asm.arch: Cannot setup '%d' bits analysis engine", bits);
 			ret = false;
 		}
+		r_core_esil_sync_addr_size (core);
 	}
 	r_debug_set_arch (core->dbg, core->anal->config->arch, bits);
 	const bool load_from_debug = r_config_get_b (core->config, "cfg.debug");
@@ -2276,6 +2278,16 @@ static bool cb_esilmaxbacksteps(void *user, void *data) {
 	if (core->esil.reg) {	//hack
 		r_core_esil_set_max_stepback (core, node->i_value);
 	}
+	return true;
+}
+
+static bool cb_esiladdrsize(void *user, void *data) {
+	RConfigNode *node = data;
+	if (node->i_value > 64 || !isdigit ((ut8)*node->value)) {
+		R_LOG_ERROR ("esil.addr.size must be 0 (auto) or between 1 and 64");
+		return false;
+	}
+	r_core_esil_sync_addr_size (user);
 	return true;
 }
 
@@ -4293,7 +4305,7 @@ R_API int r_core_config_init(RCore *core) {
 	SETI ("esil.stack.size", 0xf0000, "set stack size in ESIL VM");
 	SETI ("esil.stack.addr", 0x100000, "set stack address in ESIL VM");
 	SETS ("esil.stack.pattern", "0", "specify fill pattern to initialize the stack (0, w, d, i)");
-	SETI ("esil.addr.size", 64, "maximum address size in accessed by the ESIL VM");
+	SETICB ("esil.addr.size", 0, &cb_esiladdrsize, "linear ESIL memory address width in bits (0 = architecture default, 64 = no truncation)");
 	SETB ("esil.breakoninvalid", "false", "break esil execution when instruction is invalid");
 	SETI ("esil.timeout", 0, "a timeout (in seconds) for when we should give up emulating");
 	SETCB ("esil.traprevert", "false", &cb_esiltraprevert, "Revert the entire expression, when esil traps, instead of just the pc");
