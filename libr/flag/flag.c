@@ -1034,34 +1034,60 @@ R_API char *r_flag_get_liststr(RFlag *f, ut64 addr) {
 	return r_strbuf_drain (sb);
 }
 
-// Set a new flag named `name` at addr. If there's already a flag with
-// the same name, slightly change the name by appending ".%d" as suffix
+// Reuse a flag at addr, or append ".%d" when the name is already taken.
 R_API RFlagItem *r_flag_set_next(RFlag *f, const char *name, ut64 addr, ut32 size) {
-	R_RETURN_VAL_IF_FAIL (f && name, NULL);
+	R_RETURN_VAL_IF_FAIL (f && name && *name, NULL);
 	if (f->mask) {
 		addr &= f->mask;
 	}
-	if (!r_flag_get (f, name)) {
-		return r_flag_set (f, name, addr, size);
-	}
-	int i, newNameSize = strlen (name);
-	char *newName = malloc (newNameSize + 16);
-	if (!newName) {
+	RFlagFilteredName filtered;
+	if (!filter_item_name (f, &filtered, name)) {
 		return NULL;
 	}
-	strcpy (newName, name);
-	for (i = 0; ; i++) {
-		snprintf (newName + newNameSize, 15, ".%d", i);
-		if (!r_flag_get (f, newName)) {
-			RFlagItem *fi = r_flag_set (f, newName, addr, size);
-			if (fi) {
-				free (newName);
-				R_DIRTY_SET (f);
-				return fi;
+	name = filtered.name;
+	if (!*name) {
+		filtered_item_name_fini (&filtered);
+		return NULL;
+	}
+	size_t len = strlen (name);
+	const RVecFlagItemPtr *list = r_flag_get_vec (f, addr + f->base);
+	RFlagItem **iter, *fi;
+	r_flag_item_vec_foreach (list, iter, fi) {
+		if (fi->addr != addr + f->base || strncmp (fi->name, name, len)) {
+			continue;
+		}
+		const char *suffix = fi->name + len;
+		if (*suffix == '.' && isdigit ((ut8)suffix[1]) && (suffix[1] != '0' || !suffix[2])) {
+			for (suffix++; isdigit ((ut8)*suffix); suffix++) {
 			}
 		}
+		if (!*suffix) {
+			fi->size = size;
+			filtered_item_name_fini (&filtered);
+			return fi;
+		}
 	}
-	return NULL;
+	fi = r_flag_get (f, name);
+	if (!fi) {
+		fi = r_flag_set (f, name, addr, size);
+	} else {
+		fi = NULL;
+		char *next = len <= SIZE_MAX - 16? malloc (len + 16): NULL;
+		if (next) {
+			memcpy (next, name, len);
+			int i;
+			for (i = 0; i < ST32_MAX; i++) {
+				snprintf (next + len, 16, ".%d", i);
+				if (!r_flag_get (f, next)) {
+					fi = r_flag_set (f, next, addr, size);
+					break;
+				}
+			}
+			free (next);
+		}
+	}
+	filtered_item_name_fini (&filtered);
+	return fi;
 }
 
 R_API RFlagItem *r_flag_set_inspace(RFlag *f, const char *space, const char *name, ut64 addr, ut32 size) {
