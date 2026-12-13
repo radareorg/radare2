@@ -187,6 +187,16 @@ bool test_r_flag_get_at(void) {
 	fi = r_flag_get_at (flag, 2048, true);
 	mu_assert_ptreq (fi, foo, "non-interference of spaces");
 
+	RFlagItem *method = r_flag_set (flag, "method.one", 1024, 1);
+	mu_assert_eq (r_flag_count (flag, NULL), 3, "count all flags across spaces and shared addresses");
+	mu_assert_ptreq (r_flag_get_at (flag, 1024, false), method, "prefer method at exact address");
+	mu_assert_ptreq (r_flag_get_at (flag, 1234, true), foo, "first flag at preceding visible address");
+	mu_assert_true (r_flag_unset (flag, method), "remove method");
+	mu_assert_true (r_flag_unset (flag, foo), "empty the shared address");
+	RFlagItem *zero = r_flag_set (flag, "sym.zero", 0, 1);
+	mu_assert_ptreq (r_flag_get_at (flag, 1234, true), zero, "reuse the slot at address zero");
+	mu_assert_null (r_flag_get_vec (flag, 1024), "old address is gone");
+	mu_assert_eq (r_flag_count (flag, "sym.*"), 1, "glob still filters flags");
 	r_flag_free (flag);
 	mu_end;
 }
@@ -197,12 +207,18 @@ bool test_r_flag_rename_unset_all(void) {
 
 	RFlagItem *fi = r_flag_set (flags, "foo", 1024, 4);
 	mu_assert_notnull (fi, "cannot set foo flag");
+	r_flag_item_set_rawname (flags, fi, "oo");
 	r_flag_item_set_realname (flags, fi, "real.foo");
 	mu_assert_streq (fi->realname, "real.foo", "realname set");
 	mu_assert_true (r_flag_rename (flags, fi, "bar"), "rename foo to bar");
 	mu_assert_null (r_flag_get (flags, "foo"), "old flag name must be gone");
 	mu_assert_ptreq (r_flag_get (flags, "bar"), fi, "new flag name must resolve");
 	mu_assert_streq (fi->realname, "bar", "rename resets realname");
+	mu_assert_streq (fi->rawname, "oo", "rename preserves raw name");
+	r_flag_item_set_realname (flags, fi, "display");
+	r_flag_item_set_rawname (flags, fi, "display");
+	r_flag_item_set_realname (flags, fi, NULL);
+	mu_assert_streq (fi->rawname, "display", "raw name survives clearing real name");
 
 	r_flag_unset_all (flags);
 	mu_assert_eq (r_flag_count (flags, NULL), 0, "unset all clears flags");
