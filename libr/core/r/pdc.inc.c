@@ -104,10 +104,12 @@ static PdcTarget pdc_target(RCore *core, RAnalFunction *fcn, ut64 addr) {
 	return (PdcTarget) { block, addr, UT64_MAX, SZT_MAX };
 }
 
-// Prefer the preceding statement, or the first in the block if its start was folded away.
-static void pdc_track(PdcTarget *t, ut64 addr, size_t line) {
-	if (r_itv_contain (t->block, addr)
-			&& (t->best > t->addr? addr < t->best: addr > t->best && addr <= t->addr)) {
+// Only replace a repeated offset at the entry, where the signature precedes the body.
+static void pdc_track(PdcTarget *t, ut64 addr, size_t line, ut64 entry) {
+	if (!r_itv_contain (t->block, addr) || (addr == t->best && addr != entry)) {
+		return;
+	}
+	if (t->best > t->addr? addr < t->best: addr >= t->best && addr <= t->addr) {
 		t->best = addr;
 		t->line = line;
 	}
@@ -176,8 +178,8 @@ static bool pdc_render(RCore *core, const char *cmd, RAnalFunction *fcn, bool vi
 		if (i >= header && hex && IS_HEXCHAR (hex[2])) {
 			const ut64 addr = strtoull (hex, NULL, 16);
 			mapped = true;
-			pdc_track (&seek, addr, i);
-			pdc_track (&pc, addr, i);
+			pdc_track (&seek, addr, i, fcn->addr);
+			pdc_track (&pc, addr, i, fcn->addr);
 		}
 	}
 	const char *pc_color = visual? Color_BGGREEN Color_BLACK: Color_BGRED Color_WHITE;

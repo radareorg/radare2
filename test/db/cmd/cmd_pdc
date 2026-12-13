@@ -2987,7 +2987,7 @@ ARGS=-a x86 -b 64
 CMDS=<<EOF
 wx 31c0c3
 af
-$backendj=${"code":"first\\nsecond\\n","annotations":[{"type":"offset","offset":0,"start":0,"end":5},{"type":"offset","offset":"2","start":6,"end":12}]}
+$backendj=${"code":"f()\\nfirst\\nsecond\\n}\\n","annotations":[{"type":"offset","offset":0,"start":0,"end":3},{"type":"offset","offset":0,"start":4,"end":9},{"type":"offset","offset":"2","start":10,"end":18}]}
 e cmd.pdc=$backend
 s 1
 aer PC=2
@@ -3004,8 +3004,10 @@ $backend=echo
 pdc @ 2~?ret
 EOF
 EXPECT=<<EOF
+f()
 [43m[30mfirst[0m
 [41m[37msecond[0m
+}
 [43m[30moffset-only[0m
 plain-backend
 $backend
