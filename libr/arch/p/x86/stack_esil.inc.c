@@ -11,6 +11,17 @@ static const char *sp_reg(int bits) {
 	}
 }
 
+static const char *pc_reg(int bits) {
+	switch (bits) {
+	case 16:
+		return "ip";
+	case 32:
+		return "eip";
+	default:
+		return "rip";
+	}
+}
+
 static const char *bp_reg(int bits) {
 	switch (bits) {
 	case 16:
@@ -22,15 +33,23 @@ static const char *bp_reg(int bits) {
 	}
 }
 
+static void x86_far_call_esil(RAnalOp *op, int bits, int size, ut16 segment, ut32 offset) {
+	const char *sp = sp_reg (bits);
+	const char *pc = pc_reg (R_MAX (bits, size * 8));
+	esilprintf (op, "%d,%s,-=,cs,%s,=[%d],%d,%s,-=,%s,%s,=[%d],%u,cs,=,%u,%s,=",
+		size, sp, sp, size, size, sp, pc, sp, size, segment, offset, pc);
+}
+
 static void x86_ret(RAnalOp *op, int size, bool is_far, ut16 cleanup) {
 	op->type = R_ANAL_OP_TYPE_RET;
 	op->stackop = R_ANAL_STACK_INC;
+	op->val = cleanup;
 	op->stackptr = -(size * (is_far? 2: 1) + cleanup);
 }
 
 static void x86_ret_esil(RAnalOp *op, int bits, int size, bool is_far) {
 	const char *sp = sp_reg (bits);
-	const char *pc = bits == 64? "rip": bits == 32 || size == 4? "eip": "ip";
+	const char *pc = pc_reg (R_MAX (bits, size * 8));
 	const int delta = -op->stackptr;
 	esilprintf (op, "%s,[%d],%s,=,%d,%s,+=", sp, size, pc, is_far? size: delta, sp);
 	if (is_far) {

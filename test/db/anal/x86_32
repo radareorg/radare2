@@ -4230,3 +4230,31 @@ EXPECT=<<EOF
 arg int32_t arg_4h @ esp+0xc
 EOF
 RUN
+
+NAME=Far call and retf 8 restore CS and discard only the two arguments
+FILE=hex://6a026a019a1000000000008b442404c3ca0800
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+af @ 16
+af
+afva
+afvs
+aei
+aeim 0x1000 0x1000
+ar esp=0x1800
+ar cs=0x23
+3aes
+ar esp
+aes
+ar eip
+ar cs
+ar esp
+EOF
+EXPECT=<<EOF
+arg int32_t arg_4h @ esp+0xc
+0x000017f0
+0x0000000b
+0x00000023
+0x00001800
+EOF
+RUN

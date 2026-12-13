@@ -2623,7 +2623,8 @@ analopfinish:
 			inherit = true;
 			goto beach;
 		case R_ANAL_OP_TYPE_RET:
-			fcn_set_stack_pop (fcn, fcn_ret_stack_pop (fcn, op));
+			// On x86 only the immediate discards arguments, regardless of the return frame width.
+			fcn_set_stack_pop (fcn, is_x86 && op->val <= UT16_MAX? (int)op->val: fcn_ret_stack_pop (fcn, op));
 			if (op->family == R_ANAL_OP_FAMILY_PRIV) {
 				fcn->type = R_ANAL_FCN_TYPE_INT;
 			}

@@ -666,25 +666,9 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	RAnalValue *val = NULL;
 	const int bits = as->config->bits;
 	int rs = bits / 8;
-	const char *pc, *sp, *si;
-	switch (bits) {
-	case 16:
-		pc = "ip";
-		sp = "sp";
-		si = "si";
-		break;
-	case 32:
-		pc = "eip";
-		sp = "esp";
-		si = "esi";
-		break;
-	// case 64:
-	default:
-		pc = "rip";
-		sp = "rsp";
-		si = "rsi";
-		break;
-	}
+	const char *pc = pc_reg (bits);
+	const char *sp = sp_reg (bits);
+	const char *si = bits == 16? "si": bits == 32? "esi": "rsi";
 	struct Getarg gop = {
 		.handle = handle,
 		.insn = insn,
@@ -1971,24 +1955,12 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 		}
 		break;
 	case X86_INS_LCALL:
-		{
+		if (INSOPS == 2 && ISIMM (0) && ISIMM (1)) {
+			x86_far_call_esil (op, bits, stack_slot_size (insn, bits), INSOP (0).imm, INSOP (1).imm);
+		} else {
 			arg0 = getarg (&gop, 0, 0, NULL, NULL);
-			arg1 = getarg (&gop, 1, 0, NULL, NULL);
-			if (arg1) {
-				esilprintf (op,
-						"2,%s,-=,cs,%s,=[2],"	// push CS
-						"%d,%s,-=,%s,%s,=[%d],"	// push IP/EIP
-						"%s,cs,=,"		// set CS
-						"%s,%s,=",		// set IP/EIP
-						sp, sp, rs, sp, pc, sp, rs, arg0, arg1, pc);
-			} else {
-				esilprintf (op,
-						"%s,%s,-=,%d,%s,=[%d],"	// push IP/EIP
-						"%s,%s,=",		// set IP/EIP
-						sp, sp, rs, sp, rs, arg0, pc);
-			}
+			esilprintf (op, "%s,%d,%s,-=,%s,%s,=[%d],%s,=", arg0, rs, sp, pc, sp, rs, pc);
 			free (arg0);
-			free (arg1);
 		}
 		break;
 	case X86_INS_JMP:

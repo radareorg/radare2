@@ -417,17 +417,6 @@ static char *gpr64_from_32(const char *reg) {
 	return NULL;
 }
 
-static const char *pc_reg(int bits) {
-	switch (bits) {
-	case 16:
-		return "ip";
-	case 32:
-		return "eip";
-	default:
-		return "rip";
-	}
-}
-
 static ut64 pointer_value(RArchSession *as, const ZydisDecodedOperand *op) {
 	if (!op || op->type != ZYDIS_OPERAND_TYPE_POINTER) {
 		return UT64_MAX;
@@ -994,7 +983,7 @@ static void set_op_type(RArchSession *as, RAnalOp *op, const ZydisDecodedInstruc
 			op->type = R_ANAL_OP_TYPE_UCALL;
 		}
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = regsz;
+		op->stackptr = op0 && op0->type == ZYDIS_OPERAND_TYPE_POINTER? 2 * (insn->operand_width / 8): regsz;
 		break;
 	case ZYDIS_MNEMONIC_JMP:
 		if (op0 && op0->type == ZYDIS_OPERAND_TYPE_IMMEDIATE) {
@@ -2092,6 +2081,10 @@ static void anop_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedInstructi
 		x86_leave_esil (op, insn->stack_width, insn->operand_width);
 		break;
 	case ZYDIS_MNEMONIC_CALL:
+		if (op0 && op0->type == ZYDIS_OPERAND_TYPE_POINTER) {
+			x86_far_call_esil (op, bits, insn->operand_width / 8, op0->ptr.segment, op0->ptr.offset);
+			break;
+		}
 		if (bits == 32 && op0 && op0->type == ZYDIS_OPERAND_TYPE_IMMEDIATE) {
 			const ut64 target = zydis_imm_value (insn, op0, op->addr);
 			const ut64 retaddr = op->addr + op->size;
