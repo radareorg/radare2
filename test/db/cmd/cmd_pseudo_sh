@@ -10,3 +10,17 @@ r1 = (-r2) - t
 r1 -= r2 + t
 EOF
 RUN
+
+NAME=sh pseudo division steps and rotate through carry
+FILE=hex://2127001931244124
+ARGS=-a sh -e cfg.bigendian=true -e asm.pseudo=true
+CMDS=<<EOF
+pi 4
+EOF
+EXPECT=<<EOF
+q = (unsigned) r1 >> 31; m = (unsigned) r2 >> 31; t = q ^ m
+q = m = t = 0
+r1 = div1 (r1, r2, &sr)
+tmp = (unsigned) r1 >> 31; r1 = (r1 << 1) | t; t = tmp
+EOF
+RUN
