@@ -590,3 +590,15 @@ ERROR: Sandbox prevents listing zip mounts
 ERROR: Invalid path
 EOF
 RUN
+
+NAME=sandbox flag applies before -c commands
+FILE=malloc://512
+ARGS=-S -e cfg.sandbox.grain=none
+CMDS=<<EOF
+e cfg.sandbox
+!!echo unsandboxed
+EOF
+EXPECT=<<EOF
+true
+EOF
+RUN
