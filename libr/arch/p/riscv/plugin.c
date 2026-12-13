@@ -20,19 +20,9 @@ typedef struct riscv_args {
 } riscv_args_t;
 
 static bool riscv_encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
-	const char *str = op->mnemonic;
-	ut8 outbuf[4] = { 0 };
-	int size = riscv_assemble (str, op->addr, outbuf);
-	if (size > 0) {
-		if (R_ARCH_CONFIG_IS_BIG_ENDIAN (s->config)) {
-			r_mem_swapendian (outbuf, outbuf, 4);
-		}
-		op->size = size;
-		free (op->bytes);
-		op->bytes = r_mem_dup (outbuf, size);
-		return true;
-	}
-	return false;
+	ut8 buf[4];
+	const int size = riscv_assemble (op->mnemonic, op->addr, buf);
+	return size > 0 && r_anal_op_set_bytes (op, op->addr, buf, size);
 }
 
 #define is_any(...) _is_any (name, __VA_ARGS__, NULL)

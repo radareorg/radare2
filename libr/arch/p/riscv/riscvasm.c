@@ -93,7 +93,8 @@ static struct {
 	int n;
 	int x;
 } ops[] = {
-	{ 0x1, "c.nop", 'N', 0, 0, 0 }, // c.nop
+	{ MATCH_C_NOP, "c.nop", 'N', 0, 0, 0 },
+	{ MATCH_C_J, "jinf", 'N', 0, 0, 0 },
 	{ 0x13, "nop", 'N', 0, 0, 0 }, // addi x0, x0, 0 // 13010100 (mov sp, sp)
 	{ 0x37, "lui", 'I', 2, 0, 0 }, // lui x0, 33
 	// TODO { 0x37, "li", 'I', 2, 0, 0 }, // lui x0, 33
@@ -169,14 +170,11 @@ static struct {
 };
 
 // lui
-static int riscv_ri(ut8 *b, int op, int rt, int imm) {
+static int riscv_ri(ut8 *b, ut32 op, int rt, int imm) {
 	if (rt < 0 || rt > 31 || imm < 0 || imm > 0xfffff) {
 		return -1;
 	}
-	ut32 *insn = (ut32 *)b;
-	*insn |= op;
-	*insn |= (rt << 7);
-	*insn |= ((ut32) (imm & 0xfffff) << 12);
+	r_write_le32 (b, op | (rt << OP_SH_RD) | ((ut32)imm << RISCV_IMM_BITS));
 	return 4;
 }
 
@@ -184,11 +182,7 @@ static int riscv_rri(ut8 *b, ut32 op, int rs, int rt, int imm) {
 	if (rs < 0 || rs > 31 || rt < 0 || rt > 31 || imm < -2048 || imm > 2047) {
 		return -1;
 	}
-	ut32 *insn = (ut32 *)b;
-	*insn |= op;
-	*insn |= (rt << 7);
-	*insn |= (rs << 15);
-	*insn |= ((ut32)imm & 0xfff) << 20;
+	r_write_le32 (b, op | (rt << OP_SH_RD) | (rs << OP_SH_RS1) | ENCODE_ITYPE_IMM ((ut32)imm));
 	return 4;
 }
 
@@ -197,12 +191,7 @@ static int riscv_store(ut8 *b, ut32 op, int rs1, int rs2, int imm) {
 	if (rs1 < 0 || rs1 > 31 || rs2 < 0 || rs2 > 31 || imm < -2048 || imm > 2047) {
 		return -1;
 	}
-	ut32 *insn = (ut32 *)b;
-	*insn |= op;
-	*insn |= ((ut32)imm & 0x1f) << 7;
-	*insn |= rs1 << 15;
-	*insn |= rs2 << 20;
-	*insn |= (((ut32)imm >> 5) & 0x7f) << 25;
+	r_write_le32 (b, op | (rs1 << OP_SH_RS1) | (rs2 << OP_SH_RS2) | ENCODE_STYPE_IMM ((ut32)imm));
 	return 4;
 }
 
@@ -211,11 +200,7 @@ static int riscv_rrr(ut8 *b, ut32 op, int rd, int rs1, int rs2) {
 	if (rd < 0 || rd > 31 || rs1 < 0 || rs1 > 31 || rs2 < 0 || rs2 > 31) {
 		return -1;
 	}
-	ut32 *insn = (ut32 *)b;
-	*insn |= op;
-	*insn |= rd << 7;
-	*insn |= rs1 << 15;
-	*insn |= rs2 << 20;
+	r_write_le32 (b, op | (rd << OP_SH_RD) | (rs1 << OP_SH_RS1) | (rs2 << OP_SH_RS2));
 	return 4;
 }
 
@@ -225,14 +210,7 @@ static int riscv_branch(ut8 *b, ut32 op, int rs1, int rs2, st64 off) {
 		return -1;
 	}
 	const ut32 imm = (ut32)off;
-	ut32 *insn = (ut32 *)b;
-	*insn |= op;
-	*insn |= ((imm >> 11) & 1) << 7;
-	*insn |= ((imm >> 1) & 0xf) << 8;
-	*insn |= rs1 << 15;
-	*insn |= rs2 << 20;
-	*insn |= ((imm >> 5) & 0x3f) << 25;
-	*insn |= ((imm >> 12) & 1) << 31;
+	r_write_le32 (b, op | (rs1 << OP_SH_RS1) | (rs2 << OP_SH_RS2) | ENCODE_SBTYPE_IMM (imm));
 	return 4;
 }
 
@@ -242,13 +220,7 @@ static int riscv_jal(ut8 *b, ut32 op, int rd, st64 off) {
 		return -1;
 	}
 	const ut32 imm = (ut32)off;
-	ut32 *insn = (ut32 *)b;
-	*insn |= op;
-	*insn |= rd << 7;
-	*insn |= ((imm >> 12) & 0xff) << 12;
-	*insn |= ((imm >> 11) & 1) << 20;
-	*insn |= ((imm >> 1) & 0x3ff) << 21;
-	*insn |= ((imm >> 20) & 1) << 31;
+	r_write_le32 (b, op | (rd << OP_SH_RD) | ENCODE_UJTYPE_IMM (imm));
 	return 4;
 }
 
@@ -298,7 +270,6 @@ R_IPI int riscv_assemble(const char *str, ut64 pc, ut8 *out) {
 	const char *delimiters = " \t\n\r\v\f,()";
 	char *next = NULL;
 	char *w0 = r_str_tok_r (s, delimiters, &next);
-	*out = 0;
 	if (w0) {
 		const char *operands[] = { "", "", "" };
 		int n = 0;
@@ -312,13 +283,6 @@ R_IPI int riscv_assemble(const char *str, ut64 pc, ut8 *out) {
 		}
 		const char *w1 = operands[0], *w2 = operands[1], *w3 = operands[2];
 		r_str_case (w0, false);
-		// alias for 'j $$' which is an alias for 'addi pc, pc, -2
-		if (!n && !strcmp (w0, "jinf")) {
-			out[0] = 0x01;
-			out[1] = 0xa0;
-			free (s);
-			return 2;
-		}
 		int i;
 		for (i = 0; ops[i].name; i++) {
 			if (strcmp (ops[i].name, w0)) {
@@ -436,13 +400,9 @@ R_IPI int riscv_assemble(const char *str, ut64 pc, ut8 *out) {
 					return riscv_rri (out, ops[i].op, 0, rd, imm);
 				}
 			case 'N': // nop
-				memset (out, 0, 4);
 				r_write_le32 (out, ops[i].op);
 				free (s);
-				if (r_str_startswith (ops[i].name, "c.")) {
-					return 2;
-				}
-				return 4;
+				return riscv_insn_length (ops[i].op);
 			default:
 				R_LOG_ERROR ("Unknown type");
 				break;

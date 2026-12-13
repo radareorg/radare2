@@ -124,15 +124,19 @@ d "li t1, 0" 0143 0x100
 d "li a2, 0" 0146 0x100
 d "li a0, 0" 0145 0x100
 d "j 0x176" 25a8 0x13e
-d "mul a4, a0, a2" 3307c502 0x140
-d "mulhu t1, a2, a2" 3333c602 0x140
+ad "mul a4, a0, a2" 3307c502 0x140
+ad "mulh a0, a1, a2" 3395c502
+ad "mulhsu a3, a1, a2" b3a6c502
+adE "mulhu a4, a1, a2" 33b7c502
+aE "c.nop" 0100
+ad "mulhu t1, a2, a2" 3333c602 0x140
 d "slli a4, a4, 0x1" 0607 0x140
-d "mul a7, a5, a6" b3880703 0x140
+ad "mul a7, a5, a6" b3880703 0x140
 d "add t1, t1, a4" 3a93 0x140
-d "mul a3, a2, a2" b306c602 0x140
+ad "mul a3, a2, a2" b306c602 0x140
 d "slli a7, a7, 0x1" 8608 0x140
-d "mulhu t3, a6, a6" 333e0803 0x140
-d "mul a4, a6, a6" 33070803 0x140
+ad "mulhu t3, a6, a6" 333e0803 0x140
+ad "mul a4, a6, a6" 33070803 0x140
 d "add t3, t3, a7" 469e 0x140
 d "add t5, t1, t3" 330fc301 0x140
 d "add t4, a3, a4" b38ee600 0x140
@@ -148,14 +152,14 @@ d "sub a3, t3, a3" b306de40 0x180
 d "sltu a4, a7, a4" 33b7e800 0x180
 d "add a3, a3, s5" d696 0x180
 d "add a3, a3, a4" ba96 0x180
-d "mul a5, a5, a2" b387c702 0x180
+ad "mul a5, a5, a2" b387c702 0x180
 d "slli t1, a3, 0x8" 13938600 0x180
 d "addi a1, a1, 1" 8505 0x180
-d "mul a4, a0, a6" 33070503 0x180
+ad "mul a4, a0, a6" 33070503 0x180
 d "srai a0, a3, 0x18" 13d58641 0x180
-d "mulhu a3, a6, a2" b336c802 0x180
+ad "mulhu a3, a6, a2" b336c802 0x180
 d "add a4, a4, a5" 3e97 0x180
-d "mul a6, a6, a2" 3308c802 0x180
+ad "mul a6, a6, a2" 3308c802 0x180
 d "add a4, a4, a3" 3697 0x180
 d "srli a2, a7, 0x18" 13d68801 0x180
 d "slli a4, a4, 0x1" 0607 0x180
