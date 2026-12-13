@@ -3008,7 +3008,9 @@ aer SP=0x10820
 aer BP=0x10840
 aer PC=0x80
 wx 12345678 @r:SP
+e asm.tabs=8
 pd:cd~void
+e asm.tabs
 p8 4 @r:SP
 aer SP
 aer BP
@@ -3016,6 +3018,7 @@ aer PC
 EOF
 EXPECT=<<EOF
  0x00000000 | void fcn.00000000 (void) {
+8
 12345678
 0x00010820
 0x00010840

@@ -2625,7 +2625,7 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 	r_config_hold (hc, "asm.functions", "asm.section", "asm.cmt.col", "asm.sub.names", NULL);
 	r_config_hold (hc, "scr.color", "emu.str", "asm.emu", "emu.write", NULL);
 	r_config_hold (hc, "io.va", "io.cache", "asm.syntax", "asm.addr.relto", "asm.addr.base", NULL);
-	r_config_hold (hc, "emu.pre", "emu.bb", NULL);
+	r_config_hold (hc, "emu.pre", "emu.bb", "asm.tabs", NULL);
 	if (debug_view) {
 		// the view redraws on every step, emulation diagnostics would scroll the screen
 		r_config_hold (hc, "log.quiet", NULL);
