@@ -77,16 +77,6 @@ static csh cs_handle_for_session(RArchSession *as) {
 	return r2cs_handle (as, &pd->cpd);
 }
 
-static inline RAnalValue * R_NONNULL newvalue(int type, int access, const char *regname, int delta, int memref) {
-	RAnalValue *val = R_NEW0 (RAnalValue);
-	val->type = type;
-	val->access = access;
-	val->reg = regname;
-	val->delta = delta;
-	val->memref = memref;
-	return val;
-}
-
 #define opexprintf(op, fmt, ...) r_strbuf_setf (&op->opex, fmt, ##__VA_ARGS__)
 #define INSOP(n) insn->detail->x86.operands[n]
 #define INSOPS insn->detail->x86.op_count
@@ -3108,6 +3098,11 @@ static void set_access_info(RArchSession *as, RAnalOp *op, csh handle, cs_insn *
 		break;
 	case X86_INS_PUSHFQ:
 		r_list_append (ret, newvalue (R_ANAL_VAL_MEM, R_PERM_W, cs_reg_name (handle, sp), -8, 8));
+		break;
+	case X86_INS_RET:
+	case X86_INS_RETF:
+	case X86_INS_RETFQ:
+		x86_ret_access (ret, as->config->bits, stack_slot_size (insn, as->config->bits), insn->id != X86_INS_RET);
 		break;
 	case X86_INS_CALL:
 	case X86_INS_LCALL:

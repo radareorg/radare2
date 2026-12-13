@@ -33,6 +33,24 @@ static const char *bp_reg(int bits) {
 	}
 }
 
+static inline RAnalValue * R_NONNULL newvalue(int type, int access, const char *regname, st64 delta, int memref) {
+	RAnalValue *val = R_NEW0 (RAnalValue);
+	val->type = type;
+	val->access = access;
+	val->reg = regname;
+	val->delta = delta;
+	val->memref = memref;
+	return val;
+}
+
+static void x86_ret_access(RList *access, int bits, int size, bool is_far) {
+	const char *sp = sp_reg (bits);
+	r_list_append (access, newvalue (R_ANAL_VAL_MEM, R_PERM_R, sp, 0, size));
+	if (is_far) {
+		r_list_append (access, newvalue (R_ANAL_VAL_MEM, R_PERM_R, sp, size, 2));
+	}
+}
+
 static void x86_far_call_esil(RAnalOp *op, int bits, int size, ut16 segment, ut32 offset) {
 	const char *sp = sp_reg (bits);
 	const char *pc = pc_reg (R_MAX (bits, size * 8));

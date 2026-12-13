@@ -785,16 +785,6 @@ static bool is_setcc(ZydisMnemonic mnemonic) {
 	}
 }
 
-static RAnalValue *new_access_value(int type, int access, const char *reg, st64 delta, int memref) {
-	RAnalValue *val = R_NEW0 (RAnalValue);
-	val->type = type;
-	val->access = access;
-	val->reg = reg;
-	val->delta = delta;
-	val->memref = memref;
-	return val;
-}
-
 static void set_value_from_operand(RAnalValue *val, const ZydisDecodedInstruction *insn, const ZydisDecodedOperand *op, ut64 addr) {
 	if (!val || !op) {
 		return;
@@ -859,10 +849,14 @@ static void set_access_info(RArchSession *as, RAnalOp *op, const ZydisDecodedIns
 		RAnalValue *val = NULL;
 		switch (zop->type) {
 		case ZYDIS_OPERAND_TYPE_REGISTER:
-			val = new_access_value (R_ANAL_VAL_REG, access, zyreg (zop->reg.value), 0, 0);
+			val = newvalue (R_ANAL_VAL_REG, access, zyreg (zop->reg.value), 0, 0);
 			break;
 		case ZYDIS_OPERAND_TYPE_MEMORY:
-			val = new_access_value (R_ANAL_VAL_MEM, access,
+			if (zop->visibility == ZYDIS_OPERAND_VISIBILITY_HIDDEN &&
+					(insn->mnemonic == ZYDIS_MNEMONIC_RET || insn->mnemonic == ZYDIS_MNEMONIC_CALL)) {
+				continue;
+			}
+			val = newvalue (R_ANAL_VAL_MEM, access,
 				zop->mem.base != ZYDIS_REGISTER_NONE? zyreg (zop->mem.base): NULL,
 				zop->mem.disp.value, operand_bytes (zop));
 			if (val) {
@@ -888,24 +882,26 @@ static void set_access_info(RArchSession *as, RAnalOp *op, const ZydisDecodedIns
 	switch (insn->mnemonic) {
 	case ZYDIS_MNEMONIC_PUSH:
 	case ZYDIS_MNEMONIC_CALL:
-		r_list_append (ret, new_access_value (R_ANAL_VAL_MEM, R_PERM_W, sp_reg (as->config->bits), -regsz, regsz));
+		r_list_append (ret, newvalue (R_ANAL_VAL_MEM, R_PERM_W, sp_reg (insn->stack_width), -op->stackptr, op->stackptr));
 		break;
 	case ZYDIS_MNEMONIC_PUSHF:
 	case ZYDIS_MNEMONIC_PUSHFD:
 	case ZYDIS_MNEMONIC_PUSHFQ:
 		{
 			const int size = insn->operand_width / 8;
-			r_list_append (ret, new_access_value (R_ANAL_VAL_MEM, R_PERM_W, sp_reg (insn->stack_width), -size, size));
+			r_list_append (ret, newvalue (R_ANAL_VAL_MEM, R_PERM_W, sp_reg (insn->stack_width), -size, size));
 		}
 		break;
-	case ZYDIS_MNEMONIC_POP:
 	case ZYDIS_MNEMONIC_RET:
-		r_list_append (ret, new_access_value (R_ANAL_VAL_MEM, R_PERM_R, sp_reg (as->config->bits), 0, regsz));
+		x86_ret_access (ret, insn->stack_width, insn->operand_width / 8, insn->meta.branch_type == ZYDIS_BRANCH_TYPE_FAR);
+		break;
+	case ZYDIS_MNEMONIC_POP:
+		r_list_append (ret, newvalue (R_ANAL_VAL_MEM, R_PERM_R, sp_reg (as->config->bits), 0, regsz));
 		break;
 	case ZYDIS_MNEMONIC_POPF:
 	case ZYDIS_MNEMONIC_POPFD:
 	case ZYDIS_MNEMONIC_POPFQ:
-		r_list_append (ret, new_access_value (R_ANAL_VAL_MEM, R_PERM_R, sp_reg (insn->stack_width), 0, insn->operand_width / 8));
+		r_list_append (ret, newvalue (R_ANAL_VAL_MEM, R_PERM_R, sp_reg (insn->stack_width), 0, insn->operand_width / 8));
 		break;
 	default:
 		break;
