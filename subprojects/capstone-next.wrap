@@ -1,6 +1,6 @@
 [wrap-git]
 url = https://github.com/capstone-engine/capstone.git
-revision = ba8806a908fb2a7f9d1de3c67b106164c7595c9c
+revision = d1b8ededa892fd81ee2bde88753db937a9a64449
 patch_directory = capstone-next
 directory = capstone-next
 diff_files = capstone-next/capstone-patches/fix-x86-16.patch
