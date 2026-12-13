@@ -376,7 +376,8 @@ static RStrBuf *memaddr_esil(struct Getarg *gop, const cs_x86_op *op) {
 		r_strbuf_setf (sb, "0x%" PFMT64x, (ut64)disp & r_num_bitmask (addr_bits));
 	} else {
 		if (disp) {
-			r_strbuf_appendf (sb, "0x%" PFMT64x ",", disp < 0? 0ULL - (ut64)disp: (ut64)disp);
+			const ut64 mag = disp < 0? 0ULL - (ut64)disp: (ut64)disp;
+			r_strbuf_appendf (sb, "0x%" PFMT64x ",", mag);
 		}
 		if (index) {
 			r_strbuf_append (sb, index);
