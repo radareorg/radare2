@@ -313,7 +313,6 @@ d "rdtsc" 0f31
 d "rdtscp" 0f01f9
 d "repne movsb byte es:[edi], byte [esi]" f2a4
 dB "invalid" f389d8 # rep mov eax, ecb - not string instruction
-d "retf 0" CA0000
 d "rol byte [eax], 0" c00000
 d "rol byte [eax], 1" d000
 d "rol byte [eax], cl" d200
@@ -455,7 +454,6 @@ dB "pinsrq xmm0, dword [eax], 0" 660f3a22
 dB "pmovmskb eax, mm0" 0fd7
 dB "popcnt eax, qword [eax]" f30fb8
 d "rep movsb byte es:[edi], byte [esi]" f3a4
-dB "retw" 66c3
 dB "skinit" 0f01de
 dB "swapgs" 0f1ff8
 dB "vmload" 0f01da
@@ -1832,13 +1830,17 @@ a "rdtscp" 0f01f9
 a "repne movsb byte es:[edi], byte ptr [esi]" f2a4
 a "repz movsb" f3a4
 ad "ret" c3
-a "ret 4" c20400
-a "ret 0x1234" c23412
-a "ret 0xec98" c298ec
+ad "ret 4" c20400
+ad "ret 0x1234" c23412
+ad "ret 0xec98" c298ec
+!a "ret 8, 4"
+!a "ret 0x10000"
 a "bnd ret" f2c3
-a "retf 0" ca0000
+ad "retf 0" ca0000
+!a "retfq"
 ad "retf" cb
-a "retw" 66c3
+ad "retw" 66c3
+ad "retw 8" 66c20800
 a "rol byte [eax], 0" c00000
 a "rol byte [eax], 1" d000
 a "rol byte [eax], cl" d200

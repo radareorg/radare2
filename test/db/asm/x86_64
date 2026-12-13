@@ -29,6 +29,11 @@ d "lea rax, [rip + 0xff9]" 488d05f90f0000
 ad "nop" 90
 ad "mov r11, qword [rbp + 8]" 4c8b5d08
 ad "ret" c3
+ad "ret 0xffff" c2ffff
+ad "retfq" 48cb
+ad "retfq 0xffff" 48caffff
+d "ret 8" 6648c20800
+!a "retf 0x10000"
 ad "jb 4" 7202
 ad "jae 4" 7302
 ad "jbe 4" 7602

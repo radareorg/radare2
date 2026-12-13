@@ -4655,10 +4655,15 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	const ut64 addr = op->addr;
 	const ut8 *buf = op->bytes;
 	const int len = op->size;
-	ut64 naddr = addr;
-	size_t size = len;
-	bool ok = r2cs_disasm (handle, (const uint8_t **)&buf, &size, (uint64_t *)&naddr, &csi);
+	bool ok = r2cs_disasm_iter (handle, buf, len, addr, &csi);
 	cs_insn *insn = &csi.insn;
+	// Capstone 5 expects two extra bytes for 66 REX.W RET, even at end of input.
+	if (!ok && mode == CS_MODE_64 && len >= 5 && len <= 16 && (buf[len - 3] == 0xc2 || buf[len - 4] == 0xc2)) {
+		ut8 padded[18] = {0};
+		memcpy (padded, buf, len);
+		ok = r2cs_disasm_iter (handle, padded, len + 2, addr, &csi) && insn->id == X86_INS_RET
+			&& insn->detail->x86.encoding.imm_offset + 2 <= len;
+	}
 	//XXX: capstone lcall seg:off workaround, remove when capstone will be fixed
 	if (ok && mode == CS_MODE_16 && r_str_startswith (insn->mnemonic, "lcall")) {
 		char *opstr = strdup (insn->op_str);
@@ -4683,6 +4688,24 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			INSOP (1) = mask;
 		}
 		switch (insn->id) {
+		case X86_INS_RET:
+			if (mode == CS_MODE_32 && x->prefix[2] == X86_PREFIX_OPSIZE && !strcmp (insn->mnemonic, "ret")) {
+				r_str_ncpy (insn->mnemonic, "retw", sizeof (insn->mnemonic));
+			}
+			if (x->encoding.imm_offset) {
+				insn->size = x->encoding.imm_offset + 2;
+			}
+			break;
+		case X86_INS_RETFQ:
+			// Capstone sign-extends the unsigned byte count on RETFQ.
+			if (INSOPS && INSOP (0).imm < 0) {
+				const ut16 cleanup = INSOP (0).imm;
+				INSOP (0).imm = cleanup;
+				const char *fmt = as->config->syntax == R_ARCH_SYNTAX_MASM? "0%xh"
+					: insn->op_str[0] == '$'? "$0x%x": "0x%x";
+				snprintf (insn->op_str, sizeof (insn->op_str), fmt, cleanup);
+			}
+			break;
 		case X86_INS_ROL:
 		case X86_INS_ROR:
 		case X86_INS_RCL:

@@ -3313,7 +3313,7 @@ static int opmov_to_seg(const Opcode *op, ut8 *data) {
 	return l + n + 1;
 }
 
-static bool mov_immediate_fits(ut32 size, const Operand *src) {
+static bool immediate_fits(ut32 size, const Operand *src) {
 	switch (size) {
 	case OT_BYTE: return src->immediate <= (src->sign < 0? -ST8_MIN: UT8_MAX);
 	case OT_WORD: return src->immediate <= (src->sign < 0? -ST16_MIN: UT16_MAX);
@@ -3349,7 +3349,7 @@ static int opmov(RArchSession *a, ut8 *data, const Opcode *op) {
 		immediate = src->immediate * src->sign;
 		if (op->operands[0].type & OT_GPREG && !(op->operands[0].type & OT_MEMORY)) {
 			const ut32 size = op->operands[0].type & ALL_SIZE;
-			if (!mov_immediate_fits (size, src)) {
+			if (!immediate_fits (size, src)) {
 				return -1;
 			}
 			if ((op->operands[0].type & OT_DWORD)
@@ -3407,7 +3407,7 @@ static int opmov(RArchSession *a, ut8 *data, const Opcode *op) {
 				// c6 /0 ib, c7 /0 iw/id; a qword takes a sign-extended imm32
 				const ut32 size = dst->dest_size? (dst->dest_size & ALL_SIZE): (dst->type & ALL_SIZE);
 				const st64 imm = (st64)immediate;
-				if (op->operands_count != 2 || !mov_immediate_fits (size, src)
+				if (op->operands_count != 2 || !immediate_fits (size, src)
 						|| (size == OT_DWORD && (imm < -(st64)UT32_MAX || imm > UT32_MAX))
 						|| (size == OT_QWORD && (imm < ST32_MIN || imm > ST32_MAX))) {
 					return -1;
@@ -3431,7 +3431,7 @@ static int opmov(RArchSession *a, ut8 *data, const Opcode *op) {
 				return -1;
 			}
 			const ut32 size = (dst->explicit_size? dst->dest_size: dst->reg_size) & ALL_SIZE;
-			if (!mov_immediate_fits (size, src)) {
+			if (!immediate_fits (size, src)) {
 				return -1;
 			}
 			int dest_bits = 8 * (size >> OPSIZE_SHIFT);
@@ -4174,32 +4174,26 @@ static int oploop(RArchSession *a, ut8 *data, const Opcode *op) {
 }
 
 static int opret(RArchSession *a, ut8 *data, const Opcode *op) {
-	int l = 0;
-	if (op->operands[0].type == OT_UNKNOWN) {
-		data[l++] = 0xc3;
-	} else if (op->operands[0].type & (OT_CONSTANT | OT_WORD)) {
-		st32 immediate = op->operands[0].immediate * op->operands[0].sign;
-		data[l++] = 0xc2;
-		data[l++] = immediate;
-		data[l++] = immediate >> 8;
-	} else if (a->config->bits == 16) {
-		data[l++] = 0xc3;
+	const bool far_ret = op->mnemonic[3] == 'f';
+	const bool rex_w = !strcmp (op->mnemonic, "retfq");
+	const Operand *arg = &op->operands[0];
+	if ((rex_w && a->config->bits != 64) || op->operands_count > 1 ||
+			(op->operands_count && (!(arg->type & OT_CONSTANT) || !immediate_fits (OT_WORD, arg)))) {
+		return -1;
 	}
-	return l;
-}
-
-static int opretf(RArchSession *a, ut8 *data, const Opcode *op) {
-	int l = 0;
-	st32 immediate = 0;
-	if (op->operands[0].type & OT_CONSTANT) {
-		immediate = op->operands[0].immediate * op->operands[0].sign;
-		data[l++] = 0xca;
-		data[l++] = immediate;
-		data[l++] = immediate >> 8;
-	} else if (op->operands[0].type == OT_UNKNOWN) {
-		data[l++] = 0xcb;
+	int len = 0;
+	if (rex_w) {
+		data[len++] = 0x48;
+	} else if (op->mnemonic[3] == 'w' && a->config->bits != 16) {
+		data[len++] = 0x66;
 	}
-	return l;
+	if (!op->operands_count) {
+		data[len++] = far_ret? 0xcb: 0xc3;
+		return len;
+	}
+	data[len++] = far_ret? 0xca: 0xc2;
+	r_write_le16 (data + len, arg->immediate * arg->sign);
+	return len + 2;
 }
 
 // movsq, cmpsq, stosq, lodsq and scasq: REX.W and the dword form's opcode, 64-bit mode only
@@ -6821,8 +6815,9 @@ static const LookupTable oplookup[] = {
 	{ "rdrand", 0, &oprdrand, 0},
 	{ "rdseed", 0, &oprdseed, 0},
 	{ "ret", 0, &opret, 0},
-	{ "retf", 0, &opretf, 0},
-	{ "retw", 0, NULL, 0x66c3, 2},
+	{ "retf", 0, &opret, 0},
+	{ "retfq", 0, &opret, 0},
+	{ "retw", 0, &opret, 0},
 	{ "rol", 0, &process_group_2, 0},
 	{ "ror", 0, &process_group_2, 0},
 	{ "rsm", 0, NULL, 0x0faa, 2},
