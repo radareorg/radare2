@@ -63,6 +63,8 @@ d "adc.w r8, sb, sl, rrx" 49eb3a08
 ad "pop {r0}" 01bc
 ad "pop {r0, r1}" 03bc
 a "pop {r0-r1}" 03bc
+a "pop { r0 - r1 }" 03bc
+!a "pop {r2-r0, r3}"
 a "pop {r0, r1, r2}" 07bc
 a "pop {r0-r2}" 07bc
 a "pop {r0, r1, r2, r5}" 27bc

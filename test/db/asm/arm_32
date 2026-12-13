@@ -184,6 +184,9 @@ ad "ldrt r0, [r1], 0" 0000b1e4
 ad "ldrt r0, [r1], r2" 0200b1e6
 ad "ldrt r0, [r1], 4" 0400b1e4
 ad "strt r0, [r1], 4" 0400a1e4
+a "strbt r3, [r7]" 0030e7e4
+a "strt r0 , [ r1 ] , r2" 0200a1e6
+a "ldrbt r0 , [r1] , - r2 , lsl 2" 020171e6
 ad "strbt r3, [r7], 0" 0030e7e4
 ad "strbt r0, [r7], r2" 0200e7e6
 ad "ldr r0, [r1], 4" 040091e4
@@ -239,6 +242,12 @@ a "mvns r0, r1" 0100f0e1
 a "mvns r0, 1" 0100f0e3
 a "push {r0-r12, lr}" ff5f2de9
 a "push {r4-r7}" f0002de9
+a "push { r4 - r6, r8-r9 , lr }" 70432de9
+ad "push {r4, r5, r6, r8, sb, lr}" 70432de9
+!a "push {r6-r4, lr}"
+!a "push {r4, }"
+!a "ldm r0!, {r1, r2}, r3"
+!a "ldm r0!, {}"
 a "pop {r4-r6, pc}" 7080bde8
 a "popne {r0, r2-r3}" 0d00bd18
 a "cps 19" 130002f1

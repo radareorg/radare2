@@ -9,13 +9,13 @@
 
 // TODO: only lo registers accessible in thumb arm
 
+#define ARM_ASM_BUFSIZE 128
+
 typedef struct {
 	ut64 off;
 	ut32 o;
-	char op[128];
-	char opstr[128];
-	char *a[16]; /* only 15 arguments can be used! */
-	bool a_owned[16]; // a indices may be malloc'd
+	char op[ARM_ASM_BUFSIZE];
+	char *a[16];
 } ArmOpcode;
 
 typedef struct {
@@ -661,72 +661,6 @@ static int getreg(const char *str) {
 	return -1;
 }
 
-static st32 getlistmask(char *input) {
-	st32 tempres, res = 0;
-	int i, j, start = 0, end = 0;
-	char *temp = NULL;
-	char *otemp = NULL;
-	char *temp2 = malloc (strlen (input) + 1);
-	if (!temp2) {
-		res = -1;
-		goto end;
-	}
-	temp = (char *)malloc (strlen (input) + 1);
-	if (!temp) {
-		res = -1;
-		goto end;
-	}
-	otemp = temp;
-	while (*input != '\0') {
-		for (; *input == ' '; input++) {
-			;
-		}
-		for (i = 0; input[i] != ',' && input[i] != '\0'; i++) {
-			;
-		}
-		r_str_ncpy (temp, input, i + 1);
-
-		input += i;
-		if (*input != '\0') {
-			input++;
-		}
-
-		for (i = 0; temp[i] != '-' && temp[i] != '\0'; i++) {
-			;
-		}
-		if (i == strlen (temp)) {
-			tempres = getreg (temp);
-			if (tempres == -1 || tempres > 15) {
-				res = -1;
-				goto end;
-			}
-			res |= 1 << tempres;
-		} else {
-			strncpy (temp2, temp, i);
-			temp2[i] = 0;
-			temp += i + 1;
-			start = getreg (temp2);
-			if (start == -1 || start > 15) {
-				res = -1;
-				goto end;
-			}
-			end = getreg (temp);
-			if (end == -1 || end > 15) {
-				res = -1;
-				goto end;
-			}
-
-			for (j = start; j <= end; j++ ) {
-				res |= 1 << j;
-			}
-		}
-	}
-end:
-	free (otemp);
-	free (temp2);
-	return res;
-}
-
 static st32 getregmemstart(const char *input) {
 	if ((strlen (input) < 1) || (!(*input == '['))) {
 		return -1;
@@ -766,21 +700,38 @@ static st32 getregmemend(const char *input) {
 }
 
 static st32 getreglist(const char *input) {
-	st32 res;
-
-	if (!input || (strlen (input) < 2) || (*input != '{') || !r_str_endswith (input, "}")) {
+	if (!input || *input != '{') {
 		return -1;
 	}
-	if (*input) {
-		input++;
-	}
-	char *temp = r_str_ndup (input, strlen (input) - 1);
-	if (!temp) {
+	char list[ARM_ASM_BUFSIZE];
+	const size_t len = strlen (input);
+	if (len < 3 || len > sizeof (list) || input[len - 1] != '}') {
 		return -1;
 	}
-	res = getlistmask (temp);
-	free (temp);
-	return res;
+	r_str_ncpy (list, input + 1, len - 1);
+	st32 mask = 0;
+	char *item = list;
+	while (item) {
+		char *next = strchr (item, ',');
+		if (next) {
+			*next++ = 0;
+		}
+		char *range = strchr (item, '-');
+		if (range) {
+			*range++ = 0;
+		}
+		const int first = getreg (r_str_trim_nc (item));
+		const int last = range? getreg (r_str_trim_nc (range)): first;
+		if (first < 0 || last < first) {
+			return -1;
+		}
+		int i;
+		for (i = first; i <= last; i++) {
+			mask |= 1 << i;
+		}
+		item = next;
+	}
+	return mask;
 }
 
 static st32 getnummemend(const char *input) {
@@ -980,64 +931,11 @@ static st32 getshiftmemend(const char *input) {
 	return res;
 }
 
-void collect_list(ArmOpcode *ao) {
-	if (!ao) {
-		return;
-	}
-	char **input = ao->a;
-	if (!input || !input[0]) {
-		return;
-	}
-	char *temp = malloc (500);
-	if (!temp) {
-		return;
-	}
-	temp[0] = 0;
-	int i, from;
-	int conc = 0;
-	int start = 0, end = 0;
-	int arrsz;
-	for (arrsz = 1; input[arrsz]; arrsz++) {
-		;
-	}
-
-	for (i = 0; input[i]; i++) {
-		if (conc) {
-			strcat (temp, ", ");
-			strcat (temp, input[i]);
-		}
-		if (input[i][0] == '{') {
-			conc = 1;
-			strcat (temp, input[i]);
-			start = i;
-		}
-		if ((conc) & (input[i][strlen (input[i]) - 1] == '}')) {
-			conc = 0;
-			end = i;
-		}
-	}
-	if (end == 0) {
-		free (temp);
-		return;
-	}
-	input[start] = temp;
-	ao->a_owned[start] = true;
-	for (i = start + 1, from = (end-start) + i;
-			i < arrsz && from < 15; i++) {
-		input[i] = input[from];
-		ao->a_owned[i] = ao->a_owned[from];
-		ao->a_owned[from] = false;
-	}
-	input[i] = NULL;
-	ao->a_owned[i] = false;
-}
-
 static ut64 thumb_selector(ArmOpcode *ao) {
 	if (!ao) {
 		return 0;
 	}
 	char **args = ao->a;
-	collect_list (ao);
 	ut64 res = 0;
 	ut8 i;
 	for (i = 0; i < 15; i++) {
@@ -1222,32 +1120,42 @@ static ut32 arm_getshift(char *str, bool allow_regshift) {
 	return UT32_MAX;
 }
 
-static void arm_opcode_parse(ArmOpcode *ao, const char *str) {
-	int i;
-	memset (ao, 0, sizeof (ArmOpcode));
-	if (strlen (str) + 1 >= sizeof (ao->op)) {
-		return;
-	}
-	strncpy (ao->op, str, sizeof (ao->op) - 1);
-	strcpy (ao->opstr, ao->op);
-	ao->a[0] = strchr (ao->op, ' ');
-	for (i = 0; i < 15; i++) {
-		if (ao->a[i]) {
-			*ao->a[i] = 0;
-			ao->a[i+1] = strchr (++ao->a[i], ',');
-		} else {
-			break;
+static bool arm_opcode_parse(ArmOpcode *ao, const char *str) {
+	size_t len = 0;
+	for (; *str; str++) {
+		if (*str == '#') {
+			continue;
 		}
-	}
-	if (ao->a[i]) {
-		*ao->a[i] = 0;
-		ao->a[i]++;
-	}
-	for (i = 0; i < 16; i++) {
-		while (ao->a[i] && *ao->a[i] == ' ') {
-			ao->a[i]++;
+		if (len + 1 >= sizeof (ao->op)) {
+			return false;
 		}
+		ao->op[len++] = tolower ((ut8)*str);
 	}
+	ao->op[len] = 0;
+	char *args = strpbrk (ao->op, " \t");
+	if (!args) {
+		return true;
+	}
+	*args++ = 0;
+	size_t i;
+	for (i = 0; args; i++) {
+		char *arg = args + strspn (args, " \t");
+		// Keep register lists together when splitting operands.
+		char *end = *arg == '{'? strchr (arg, '}'): arg;
+		if (!end || i >= R_ARRAY_SIZE (ao->a) - 1) {
+			return false;
+		}
+		args = strchr (end, ',');
+		if (args) {
+			*args++ = 0;
+		}
+		r_str_trim_tail (arg);
+		if (!*arg) {
+			return false;
+		}
+		ao->a[i] = arg;
+	}
+	return true;
 }
 
 static inline int arm_cond(char *cond_str) {
@@ -6415,8 +6323,6 @@ static int arm_assemble(ArmOpcode *ao) {
 			return 0;
 		}
 		int P = mode >> 1, U = mode & 1;
-		/* Merge register list across commas if needed */
-		collect_list (ao);
 		/* parse writeback on Rn (rN!) */
 		int rn_wb = getregmembang (ao->a[0]);
 		int rn = (rn_wb >= 0) ? rn_wb : getreg (ao->a[0]);
@@ -6424,7 +6330,7 @@ static int arm_assemble(ArmOpcode *ao) {
 			return 0;
 		}
 		st32 list = getreglist (ao->a[1]);
-		if (list < 0) {
+		if (list < 0 || ao->a[2]) {
 			return 0;
 		}
 		int W = (rn_wb >= 0) ? 1 : 0;
@@ -6531,7 +6437,6 @@ static int arm_assemble(ArmOpcode *ao) {
 					}
 					ao->o |= 0x200 | mode << 24;
 				} else if (*ao->a[0] == '{') {
-					collect_list (ao);
 					st32 list = getreglist (ao->a[0]);
 					if (list <= 0 || ao->a[1]) {
 						return 0;
@@ -6749,36 +6654,15 @@ static int arm_assemble(ArmOpcode *ao) {
 }
 
 ut32 armass_assemble(const char *str, ut64 off, int thumb) {
-	int i, j, ret;
-	char buf[128];
-	ArmOpcode aop = {.off = off};
-	for (i = j = 0; i < sizeof (buf) - 1 && str[j]; i++, j++) {
-		if (str[j] == '#') {
-			i--;
-			continue;
-		}
-		buf[i] = tolower ((const ut8)str[j]);
-	}
-	buf[i] = 0;
-	arm_opcode_parse (&aop, buf);
-	aop.off = off;
-	if (thumb < 0 || thumb > 1) {
-		ret = -1;
-		goto free_owned;
+	ArmOpcode aop = { .off = off };
+	if (thumb < 0 || thumb > 1 || !arm_opcode_parse (&aop, str)) {
+		return -1;
 	}
 	if ((thumb? thumb_assemble (&aop, off): arm_assemble (&aop)) <= 0) {
-		R_LOG_DEBUG ("armass: Unknown opcode (%s)", buf);
-		ret = -1;
-		goto free_owned;
+		R_LOG_DEBUG ("armass: Unknown opcode (%s)", str);
+		return -1;
 	}
-	ret = aop.o;
-free_owned:
-	for (i = 0; i < 16; i++) {
-		if (aop.a_owned[i]) {
-			free (aop.a[i]);
-		}
-	}
-	return ret;
+	return aop.o;
 }
 
 #ifdef MAIN
