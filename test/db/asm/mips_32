@@ -108,7 +108,44 @@ ad "cvt.w.s f0, f2" 24100046
 ad "cvt.w.d f0, f2" 24102046
 ad "cvt.s.w f0, f2" 20108046
 
+ad "ssnop" 40000000
+ad "ehb" c0000000
+ad "eret" 18000042
+ad "deret" 1f000042
+ad "rdhwr a0, 29" 3be8047c
+ad "clz a2, a1" 2030a670
+ad "clo a2, a1" 2130a670
+ad "seb a2, a0" 2034047c
+ad "seh a2, a0" 2036047c
+ad "wsbh a2, a0" a030047c
+ad "mul a2, a1, a0" 0230a470
+ad "madd a1, a0" 0000a470
+ad "maddu a1, a0" 0100a470
+ad "msub a1, a0" 0400a470
+ad "msubu a1, a0" 0500a470
+ad "rotr a2, a0, 3" c2302400
+ad "rotrv a2, a0, a3" 4630e400
+ad "rotr a0, a1, 0x1f" c2272500
+ad "ext a0, a1, 4, 3" 0011a47c
+ad "ext a0, a1, 0, 0x20" 00f8a47c
+ad "ins a0, a1, 2, 5" 8430a47c
+ad "ins a0, a1, 0x1f, 1" c4ffa47c
+adE "ins a0, a1, 0x1f, 1" 7ca4ffc4
+ad "syscall" 0c000000
+ad "syscall 0xad2d" 4c4b2b00
+ad "syscall 0xfffff" ccffff03
+ad "break" 0d000000
+ad "break 1" 0d000100
+adE "break 1" 0001000d
+ad "break 0x44, 0x22d" 4d8b4400
+ad "break 0x3ff, 0x3ff" cdffff03
+ad "sdbbp" 3f000070
+ad "sdbbp 0x19cac" 3f2b6770
+ad "sdbbp 0xfffff" ffffff73
+
 # Alternate assembler spellings.
+a "rdhwr $a0, $29" 3be8047c
+a "break 1, 0" 0d000100
 a "mtc0 a0, $12, 2" 02608440
 aE "mtc0 $a0, $12, 2" 40846002
 a "mtc0 a0, 12, 2" 02608440
@@ -142,6 +179,23 @@ a "jalr s3 s5" 0998a002
 a "add.s $f0, $f1, $f2" 00080246
 
 # Invalid operands.
+!a "ins a0, a1, 2"
+!a "ins a0, a1, 2, 0"
+!a "ins a0, a1, 31, 2"
+!a "ext a0, a1, 31, 2"
+!a "ext a0, a1, 32, 1"
+!a "ext a0, a1, 0, 33"
+!a "ext a0, a1, 0, 1, 2"
+!a "ext a0, a1, 0, -1"
+!a "rotr a0, a1, 32"
+!a "clz 32, a0"
+!a "rdhwr a0, $32"
+!a "break 1024"
+!a "break 1, 1024"
+!a "break 0, 1, 2"
+!a "syscall 0x100000"
+!a "syscall -1"
+!a "sdbbp 0x100000"
 !a "add t0, f2, t1"
 !a "mul.s f0, t1, f2"
 !a "lwc1 t0, 4(sp)"

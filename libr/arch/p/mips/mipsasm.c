@@ -11,8 +11,9 @@ static const char *const regs[] = {
 };
 
 enum {
-	NONE, RS, RT, RD, BASE, ZERO, FP_S, FP_T, FP_D,
-	SHAMT, HINT, SEL, STYPE, CODE10, IMM, UIMM, BRANCH, JUMP
+	NONE, RS, RT, RD, BASE, ZERO, RD_RT, FP_S, FP_T, FP_D,
+	SHAMT, HINT, SEL, STYPE, CODE10, BREAK_HI, CODE20, HWREG,
+	EXT_SIZE, INS_SIZE, IMM, UIMM, BRANCH, JUMP
 };
 
 typedef struct {
@@ -27,6 +28,10 @@ typedef struct {
 
 static const MipsOpcode ops[] = {
 	{ "nop", 0x00000000, { NONE } },
+	{ "ssnop", 0x00000040, { NONE } },
+	{ "ehb", 0x000000c0, { NONE } },
+	{ "eret", 0x42000018, { NONE } },
+	{ "deret", 0x4200001f, { NONE } },
 	{ "lui", 0x3c000000, { RT, UIMM } },
 	{ "sw", 0xac000000, { RT, BASE, IMM } },
 	{ "sh", 0xa4000000, { RT, BASE, IMM } },
@@ -89,7 +94,12 @@ static const MipsOpcode ops[] = {
 	{ "bltz", 0x04000000, { RS, BRANCH } },
 
 	{ "syscall", 0x0000000c, { NONE } },
+	{ "syscall", 0x0000000c, { CODE20 } },
 	{ "break", 0x0000000d, { NONE } },
+	{ "break", 0x0000000d, { BREAK_HI } },
+	{ "break", 0x0000000d, { BREAK_HI, CODE10 } },
+	{ "sdbbp", 0x7000003f, { NONE } },
+	{ "sdbbp", 0x7000003f, { CODE20 } },
 	{ "nor", 0x00000027, { RD, RS, RT } },
 	{ "or", 0x00000025, { RD, RS, RT } },
 	{ "xor", 0x00000026, { RD, RS, RT } },
@@ -124,6 +134,21 @@ static const MipsOpcode ops[] = {
 	{ "jalx", 0x74000000, { JUMP } },
 	{ "j", 0x08000000, { JUMP } },
 
+	{ "rotr", 0x00200002, { RD, RT, SHAMT } },
+	{ "rotrv", 0x00000046, { RD, RT, RS } },
+	{ "mul", 0x70000002, { RD, RS, RT } },
+	{ "madd", 0x70000000, { RS, RT } },
+	{ "maddu", 0x70000001, { RS, RT } },
+	{ "msub", 0x70000004, { RS, RT } },
+	{ "msubu", 0x70000005, { RS, RT } },
+	{ "clz", 0x70000020, { RD_RT, RS } },
+	{ "clo", 0x70000021, { RD_RT, RS } },
+	{ "ext", 0x7c000000, { RT, RS, SHAMT, EXT_SIZE } },
+	{ "ins", 0x7c000004, { RT, RS, SHAMT, INS_SIZE } },
+	{ "wsbh", 0x7c0000a0, { RD, RT } },
+	{ "seb", 0x7c000420, { RD, RT } },
+	{ "seh", 0x7c000620, { RD, RT } },
+	{ "rdhwr", 0x7c00003b, { RT, HWREG } },
 	{ "movz", 0x0000000a, { RD, RS, RT } },
 	{ "movn", 0x0000000b, { RD, RS, RT } },
 	{ "sync", 0x0000000f, { NONE } },
@@ -290,7 +315,9 @@ static bool encode_operand(ut32 *word, int field, const char *arg, ut64 pc, int 
 		[RS] = { 21, 5 }, [RT] = { 16, 5 }, [RD] = { 11, 5 }, [BASE] = { 21, 5 },
 		[ZERO] = { 0, 0 }, [FP_S] = { 11, 5 }, [FP_T] = { 16, 5 }, [FP_D] = { 6, 5 },
 		[SHAMT] = { 6, 5 }, [HINT] = { 16, 5 }, [SEL] = { 0, 3 },
-		[STYPE] = { 6, 5 }, [CODE10] = { 6, 10 }
+		[STYPE] = { 6, 5 }, [CODE10] = { 6, 10 }, [BREAK_HI] = { 16, 10 },
+		[CODE20] = { 6, 20 }, [RD_RT] = { 11, 5 }, [HWREG] = { 11, 5 },
+		[EXT_SIZE] = { 11, 5 }, [INS_SIZE] = { 11, 5 }
 	};
 	ut64 value;
 	if (field >= RS && field <= FP_D) {
@@ -298,6 +325,9 @@ static bool encode_operand(ut32 *word, int field, const char *arg, ut64 pc, int 
 			return false;
 		}
 	} else {
+		if (field == HWREG) {
+			arg = r_str_skip_prefix (arg, "$");
+		}
 		const bool negative = *arg == '-';
 		if (!getnum (arg + negative, &value)) {
 			return false;
@@ -317,8 +347,19 @@ static bool encode_operand(ut32 *word, int field, const char *arg, ut64 pc, int 
 			return false;
 		}
 	}
+	if (field == EXT_SIZE || field == INS_SIZE) {
+		const ut32 pos = (*word >> 6) & 31;
+		if (!value || value > 32 - pos) {
+			return false;
+		}
+		// INS stores the last bit index, EXT stores the width minus one.
+		value = (value - 1) + (field == INS_SIZE? pos: 0);
+	}
 	if (value >= (1ULL << fields[field].width)) {
 		return false;
+	}
+	if (field == RD_RT) {
+		*word |= (ut32)value << 16;
 	}
 	*word |= (ut32)value << fields[field].shift;
 	return true;
