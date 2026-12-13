@@ -4,11 +4,11 @@
 #include <r_util.h>
 #include <sdb/ht_uu.h>
 #include "pe.h"
+#include "../coff/coff_specs.h"
 #include "dotnet.h"
 #include "../../i/private.h"
 
 #define MAX_METADATA_STRING_LENGTH 256
-#define COFF_SYMBOL_SIZE 18
 #define PE_READ_STRUCT_FIELD(var, struct_type, field, size) var->field = r_read_le ## size(buf + offsetof(struct_type, field))
 
 struct SCV_NB10_HEADER;
@@ -860,16 +860,32 @@ static int bin_pe_init_hdr(RBinPEObj *pe) {
 	return true;
 }
 
+static bool coff_read_name(RBinPEObj *pe, ut32 index, ut8 *name, size_t capacity) {
+	if (index < sizeof (ut32) || index >= pe->coff_strings_size) {
+		return false;
+	}
+	const size_t left = pe->coff_strings_size - index;
+	const size_t len = R_MIN (left, capacity);
+	if (r_buf_read_at (pe->b, pe->coff_strings_offset + index, name, len) != (st64)len) {
+		return false;
+	}
+	if (len == left && !memchr (name, 0, len)) {
+		return false;
+	}
+	name[len - 1] = 0;
+	return *name != 0;
+}
+
 static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 	if (!pe || !pe->nt_headers || !exports) {
 		return;
 	}
 	const ut64 sym_tbl_off = pe->nt_headers->file_header.PointerToSymbolTable;
 	const ut64 num = pe->nt_headers->file_header.NumberOfSymbols;
-	if (!num || num > (ut64)ST32_MAX / COFF_SYMBOL_SIZE) {
+	if (!num || num > (ut64)ST32_MAX / sizeof (struct coff_symbol)) {
 		return;
 	}
-	const ut64 bufsz64 = num * COFF_SYMBOL_SIZE;
+	const ut64 bufsz64 = num * sizeof (struct coff_symbol);
 	if (pe->size < 1 || bufsz64 > (ut64)pe->size) {
 		return;
 	}
@@ -877,12 +893,11 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 	if (num > (ut64)(SZT_MAX - length) || !RVecPEExport_reserve (exports, length + (size_t)num)) {
 		return;
 	}
-	char *buf = calloc ((size_t)num, COFF_SYMBOL_SIZE);
+	char *buf = calloc ((size_t)num, sizeof (struct coff_symbol));
 	if (!buf) {
 		return;
 	}
 	const int bufsz = (int)bufsz64;
-	const int shsz = bufsz;
 	ut64 text_off = 0LL;
 	ut64 text_rva = 0LL;
 	int textn = 0;
@@ -902,8 +917,8 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 	symctr = 0;
 	if (r_buf_read_at (pe->b, sym_tbl_off, (ut8 *)buf, bufsz) > 0) {
 		int i;
-		for (i = 0; i < shsz; i += COFF_SYMBOL_SIZE) {
-			if (i + COFF_SYMBOL_SIZE > bufsz) {
+		for (i = 0; i < bufsz; i += sizeof (struct coff_symbol)) {
+			if (i + sizeof (struct coff_symbol) > bufsz) {
 				break;
 			}
 			ut32 value = r_read_le32 (buf + i + 8);
@@ -921,13 +936,8 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 					if (*shortname) {
 						r_str_ncpy ((char *)exp->name, shortname, sizeof (exp->name));
 					} else {
-						char name[128];
-						ut32 idx = r_read_le32 (buf + i + 4);
-						int nr = r_buf_read_at (pe->b, sym_tbl_off + idx + shsz, (ut8 *)name, sizeof (name));
-						if (nr > 0) {
-							name[R_MIN (nr, (int)sizeof (name)) - 1] = 0;
-							r_str_ncpy ((char *)exp->name, name, sizeof (exp->name));
-						} else {
+						const ut32 idx = r_read_le32 (buf + i + 4);
+						if (!coff_read_name (pe, idx, exp->name, sizeof (exp->name))) {
 							snprintf ((char *)exp->name, sizeof (exp->name), "unk_%d", symctr);
 						}
 					}
@@ -4473,6 +4483,15 @@ static bool PE_(r_bin_pe_load_sections)(RBinPEObj *pe) {
 	if (!pe || !pe->nt_headers) {
 		return false;
 	}
+	const PE_(image_file_header) *hdr = &pe->nt_headers->file_header;
+	const ut64 strings = hdr->PointerToSymbolTable + ((ut64)hdr->NumberOfSymbols * sizeof (struct coff_symbol));
+	if (hdr->PointerToSymbolTable && pe->size > 0 && strings + sizeof (ut32) <= (ut64)pe->size) {
+		const ut32 size = r_buf_read_le32_at (pe->b, strings);
+		if (size >= sizeof (ut32) && size <= pe->size - strings) {
+			pe->coff_strings_offset = strings;
+			pe->coff_strings_size = size;
+		}
+	}
 	PE_(image_section_header) *shdr = pe->section_header;
 	if (!RVecPESection_reserve (&pe->sections, pe->num_sections)) {
 		return false;
@@ -4483,51 +4502,17 @@ static bool PE_(r_bin_pe_load_sections)(RBinPEObj *pe) {
 			continue;
 		}
 		struct r_bin_pe_section_t section = { 0 };
-		if (shdr[i].Name[0] == '\0') {
-			char *new_name = r_str_newf ("sect_%d", j);
-			r_str_ncpy ((char *)section.name, new_name, sizeof (section.name));
-			free (new_name);
-		} else if (shdr[i].Name[0] == '/') {
-			// "/NN" indexes the coff string table, which lives past the end of
-			// the mapped image: the lookup always fails when the binary comes
-			// from memory (dbg://). keep the literal short name in that case
-			// instead of leaving it empty or filling it with unmapped garbage
-			bool resolved = false;
-			// section header is not null terminated, so use ndup
-			char *n = r_str_ndup ((const char *)shdr[i].Name + 1, sizeof (shdr[i].Name) - 1);
-			int idx = atoi (n);
-			free (n);
-			ut64 sym_tbl_off = pe->nt_headers->file_header.PointerToSymbolTable;
-			const int num_symbols = pe->nt_headers->file_header.NumberOfSymbols;
-
-			st64 off;
-			if (r_mul_overflow ((st64)num_symbols, (st64)COFF_SYMBOL_SIZE, &off)) {
-				continue;
-			}
-			if (off > 0 && sym_tbl_off &&
-				sym_tbl_off + off + idx < pe->size &&
-				sym_tbl_off + off + idx > off) {
-				int sz = PE_IMAGE_SIZEOF_SHORT_NAME * 3;
-				char buf[64] = { 0 };
-				if (r_buf_read_at (pe->b,
-					sym_tbl_off + off + idx,
-					(ut8 *)buf, 64)) {
-					buf[sz - 1] = '\0';
-					// an unmapped read yields zeroes or binary junk
-					if (*buf && r_str_is_printable (buf)) {
-						memcpy (section.name, buf, sz);
-						section.name[sz - 1] = '\0';
-						resolved = true;
-					}
-				}
-			}
-			if (!resolved) {
+		memcpy (section.name, shdr[i].Name, PE_IMAGE_SIZEOF_SHORT_NAME);
+		if (!section.name[0]) {
+			snprintf ((char *)section.name, sizeof (section.name), "sect_%d", j);
+		} else if (section.name[0] == '/' && isdigit (section.name[1])) {
+			char *end;
+			const ut32 idx = strtoul ((char *)section.name + 1, &end, 10);
+			// Keep the literal /NN name when the table is unavailable in memory.
+			if (*end || !coff_read_name (pe, idx, section.name, sizeof (section.name)) || !r_str_is_printable ((char *)section.name)) {
 				memcpy (section.name, shdr[i].Name, PE_IMAGE_SIZEOF_SHORT_NAME);
-				section.name[PE_IMAGE_SIZEOF_SHORT_NAME] = '\0';
+				section.name[PE_IMAGE_SIZEOF_SHORT_NAME] = 0;
 			}
-		} else {
-			memcpy (section.name, shdr[i].Name, PE_IMAGE_SIZEOF_SHORT_NAME);
-			section.name[PE_IMAGE_SIZEOF_SHORT_NAME] = '\0';
 		}
 		section.vaddr = shdr[i].VirtualAddress;
 		section.size = shdr[i].SizeOfRawData;

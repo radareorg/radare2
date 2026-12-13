@@ -141,6 +141,7 @@ struct PE_(r_bin_pe_obj_t) {
 	ut64 rich_header_offset;
 	ut64 nt_header_offset;
 	ut64 section_header_offset;
+	ut64 coff_strings_offset;
 	ut64 import_directory_offset;
 	ut64 export_directory_offset;
 	ut64 resource_directory_offset;
@@ -149,6 +150,7 @@ struct PE_(r_bin_pe_obj_t) {
 	int import_directory_size;
 	int delay_import_directory_size;
 	int size;
+	ut32 coff_strings_size;
 	int num_sections;
 	int endian;
 	bool verbose;

@@ -27,3 +27,19 @@ stripped false
 uncaps   true
 EOF
 RUN
+
+NAME=PE COFF names stop at the declared end of the string table
+FILE=malloc://0x60000
+CMDS=<<EOF
+wff bins/pe/hello_world_not_stripped.exe
+# The /4 section name loses its terminator and _pre_c_init is outside the table
+wv4 8 @ 0x5ce36
+obf
+iSq~0x00409000[3]
+isq~0x00401010
+EOF
+EXPECT=<<EOF
+/4
+0x00401010 0 unk_1
+EOF
+RUN
