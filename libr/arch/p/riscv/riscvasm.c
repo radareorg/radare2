@@ -48,6 +48,76 @@ static int riscv_gpr(char *arg) {
 	return -1;
 }
 
+static int riscv_csr(const char *arg) {
+	static const struct {
+		const char *name;
+		ut16 number;
+	} csrs[] = {
+#define DECLARE_CSR(name, num) { #name, num },
+#include "riscv-opc.h"
+#undef DECLARE_CSR
+		{ "satp", CSR_SPTBR }, { "stval", CSR_SBADADDR }, { "mtval", CSR_MBADADDR },
+		{ "dscratch0", CSR_DSCRATCH }, { "mcountinhibit", CSR_MUCOUNTEREN },
+		{ "mcounteren", 0x306 }, { "scounteren", 0x106 },
+		{ "ustatus", 0x000 }, { "uie", 0x004 }, { "utvec", 0x005 }, { "uscratch", 0x040 },
+		{ "uepc", 0x041 }, { "ucause", 0x042 }, { "utval", 0x043 }, { "uip", 0x044 },
+		{ "sedeleg", 0x102 }, { "sideleg", 0x103 }, { "senvcfg", 0x10a }, { "vsstatus", 0x200 },
+		{ "vsie", 0x204 }, { "vstvec", 0x205 }, { "vsscratch", 0x240 }, { "vsepc", 0x241 },
+		{ "vscause", 0x242 }, { "vstval", 0x243 }, { "vsip", 0x244 }, { "vsatp", 0x280 },
+		{ "hstatus", 0x600 }, { "hedeleg", 0x602 }, { "hideleg", 0x603 }, { "hie", 0x604 },
+		{ "htimedelta", 0x605 }, { "hcounteren", 0x606 }, { "hgeie", 0x607 }, { "henvcfg", 0x60a },
+		{ "htval", 0x643 }, { "hip", 0x644 }, { "hvip", 0x645 }, { "htinst", 0x64a },
+		{ "hgatp", 0x680 }, { "hgeip", 0xe12 }, { "mstatush", 0x310 }, { "mtinst", 0x34a },
+		{ "mtval2", 0x34b }, { "tcontrol", 0x7a5 }, { "mcontext", 0x7a8 }, { "scontext", 0x7a9 },
+		{ "dscratch1", 0x7b3 }
+	};
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (csrs); i++) {
+		if (!r_str_casecmp (arg, csrs[i].name)) {
+			return csrs[i].number;
+		}
+	}
+	return -1;
+}
+
+static int riscv_named_value(const char *arg, const char *const *names, size_t count) {
+	size_t i;
+	for (i = 0; i < count; i++) {
+		if (names[i] && !r_str_casecmp (arg, names[i])) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+static bool riscv_immediate(char field, const char *arg, ut64 *value) {
+	if (isdigit ((ut8)*arg) || *arg == '\'') {
+		return riscv_number (arg, value);
+	}
+	int n;
+	switch (field) {
+	case 'E':
+		n = riscv_csr (arg);
+		break;
+	case 'P':
+	case 'Q':
+		n = riscv_named_value (arg, riscv_pred_succ, R_ARRAY_SIZE (riscv_pred_succ));
+		break;
+	default:
+		return false;
+	}
+	*value = n;
+	return n >= 0;
+}
+
+static bool riscv_insert(ut32 *word, ut64 value, ut32 mask, int shift) {
+	if (value > mask) {
+		return false;
+	}
+	*word |= (ut32)value << shift;
+	return true;
+}
+
 static bool riscv_operand(ut32 *word, char field, char *arg, ut64 pc, int xlen) {
 	if (field == 'd' || field == 's' || field == 't') {
 		const int reg = riscv_gpr (arg);
@@ -60,24 +130,25 @@ static bool riscv_operand(ut32 *word, char field, char *arg, ut64 pc, int xlen) 
 	}
 	const bool negative = *arg == '-';
 	ut64 value;
-	if (!riscv_number (negative? arg + 1: arg, &value)) {
+	if (!riscv_immediate (field, negative? arg + 1: arg, &value)) {
 		return false;
 	}
 	const st64 imm = negative? -value: value;
 	switch (field) {
+	case '0':
+		return !imm;
+	case 'E':
+		return !negative && riscv_insert (word, value, OP_MASK_CSR, OP_SH_CSR);
+	case 'Z':
+		return !negative && riscv_insert (word, value, OP_MASK_RS1, OP_SH_RS1);
+	case 'P':
+	case 'Q':
+		return !negative && riscv_insert (word, value, OP_MASK_PRED, field == 'P'? OP_SH_PRED: OP_SH_SUCC);
 	case 'u':
-		if (imm < 0 || imm >= RISCV_BIGIMM_REACH) {
-			return false;
-		}
-		*word |= (ut32)imm << RISCV_IMM_BITS;
-		break;
+		return !negative && riscv_insert (word, value, RISCV_BIGIMM_REACH - 1, RISCV_IMM_BITS);
 	case '<':
 	case '>':
-		if (imm < 0 || imm >= (field == '<'? 32: xlen)) {
-			return false;
-		}
-		*word |= (ut32)imm << OP_SH_SHAMT;
-		break;
+		return !negative && riscv_insert (word, value, field == '<'? 31: xlen - 1, OP_SH_SHAMT);
 	case 'o':
 	case 'j':
 	case 'q':
@@ -116,7 +187,7 @@ static bool riscv_operands(ut32 *word, const char *fmt, char *args, ut64 pc, int
 			}
 			continue;
 		}
-		if ((*fmt == 'o' || *fmt == 'q') && *p == '(') {
+		if ((*fmt == 'o' || *fmt == 'q' || *fmt == '0') && *p == '(') {
 			continue;
 		}
 		args = p + strcspn (p, " \t\n\r\v\f,()");
@@ -152,8 +223,8 @@ static int riscv_assemble(char *line, ut64 pc, int xlen, ut8 *out) {
 		if (*name != *op->name || op->pinfo == INSN_MACRO || strcmp (name, op->name)) {
 			continue;
 		}
-		const char *subset = xlen == 64? r_str_skip_prefix (op->subset, "64"): op->subset;
-		if (!R_STR_CMP_ANY (subset, "I", "M")) {
+		const char *subset = r_str_skip_prefix (op->subset, xlen == 64? "64": "32");
+		if (!R_STR_CMP_ANY (subset, "I", "M", "A")) {
 			continue;
 		}
 		const char *fmt = op->args;

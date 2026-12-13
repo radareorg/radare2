@@ -209,3 +209,21 @@ ad "slli t0, t1, 0x1f" 9312f301
 !a "mulh a0, (a1), a2"
 !a "slli t0, t1, 32"
 !a "ld a0, 0(a1)"
+
+ad "csrrw a0, mstatus, a1" 73950530
+ad "csrrci a0, mcause, 31" 73f52f34
+ad "csrr a0, sbadaddr" 73253014
+a "csrr a0, stval" 73253014
+ad "rdcycleh a0" 732500c8
+ad "fence" 0f00f00f
+ad "fence rw, rw" 0f003003
+ad "fence r, w" 0f001002
+ad "fence 0, rw" 0f003000
+ad "fence.i" 0f100000
+ad "lr.w.aq a0, (a1)" 2fa50514
+ad "sc.w a0, a1, (a2)" 2f25b618
+!a "lr.d a0, (a1)"
+!a "amoadd.w a0, a1, 4(a2)"
+!a "amoadd.w a0, a1, a2"
+!a "fence rx, w"
+!a "fence r"

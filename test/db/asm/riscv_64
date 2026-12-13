@@ -65,3 +65,26 @@ ad "li a0, -1" 1305f0ff
 !a "addi a0, a1, 0b34"
 !a "addi a0, a1, 0b10000000000000000000000000000000000000000000000000000000000000001"
 !a "addi a0, a1, 0x100000001"
+
+ad "beqz a0, 0x48" 63040500 0x40
+ad "bgtz a0, 0x48" 6344a000 0x40
+a "bgtu a0, a1, 0x48" 63e4a500 0x40
+ad "sext.w a0, a1" 1b850500
+ad "mret" 73002030
+ad "csrrwi gp, mhpmcounter7, 22" f3517bb0
+ad "csrs 0x7e5, tp" 7320527e
+a "csrr a0, vsstatus" 73250020
+ad "csrw sptbr, a0" 73100518
+a "csrw satp, a0" 73100518
+ad "csrwi mstatus, 3" 73d00130
+a "csrw mstatus, 3" 73d00130
+ad "lr.d.rl a0, (a1)" 2fb50512
+ad "amoxor.d.aqrl t0, t1, (t2)" afb26326
+a "sc.d a0, a1, 0(a2)" 2f35b618
+!a "rdcycleh a0"
+!a "csrr a0, unknown"
+!a "csrr a0, 4096"
+!a "csrrw nonsense, mstatus, a1"
+!a "csrwi mstatus, 32"
+!a "lr.w a0, (a1)junk"
+!a "amoxor.d a0, fa1, (a2)"
