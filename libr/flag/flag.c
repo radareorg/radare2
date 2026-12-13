@@ -3,21 +3,27 @@
 #include <r_flag.h>
 #include <r_cons.h>
 #include <r_lib.h>
+#include <sdb/ht_pu.h>
 
 R_LIB_VERSION (r_flag);
 
 #define IS_FI_NOTIN_SPACE(f, i) (r_flag_space_cur (f) && (i)->space != r_flag_space_cur (f))
 #define IS_FI_IN_SPACE(fi, sp) (!(sp) || (fi)->space == (sp))
 #define STRDUP_OR_NULL(s) (!R_STR_ISEMPTY (s)? strdup (s): NULL)
-#define FLAG_NAME_STACK_BUFSZ 1024
 
 static bool flag_count_foreach(RFlagItem *fi, void *user);
 
-typedef struct r_flag_filtered_name_t {
-	const char *name;
-	char *heap;
-	char stack[FLAG_NAME_STACK_BUFSZ];
-} RFlagFilteredName;
+typedef struct {
+	RFlag flags;
+	HtPU *suffixes;
+} RFlagPrivate;
+
+// Removing or renaming a flag can free an earlier suffix.
+static void reset_suffixes(RFlag *f) {
+	RFlagPrivate *priv = (RFlagPrivate *)f;
+	ht_pu_free (priv->suffixes);
+	priv->suffixes = NULL;
+}
 
 static const char *str_callback(RNum *user, ut64 addr, bool *ok) {
 	if (ok) {
@@ -259,42 +265,17 @@ static RFlagsAtOffset *flags_at_addr(RFlag *f, ut64 addr) {
 	return res;
 }
 
-static bool filter_item_name(RFlag *f, RFlagFilteredName *filtered, const char * R_NONNULL name) {
-	R_RETURN_VAL_IF_FAIL (filtered && name, false);
-	filtered->name = NULL;
-	filtered->heap = NULL;
+static const char *filter_item_name(RFlag *f, RStrBuf *buf, const char *name) {
 	if (r_name_check_utf8 (name, f->utf8)) {
-		filtered->name = name;
-		return true;
+		return name;
 	}
-	const size_t len = strlen (name);
-	char *res;
-	if (len < sizeof (filtered->stack)) {
-		res = filtered->stack;
-		memcpy (res, name, len + 1);
-	} else {
-		res = strdup (name);
-		if (!res) {
-			return false;
-		}
-		filtered->heap = res;
+	if (!r_strbuf_set (buf, name)) {
+		return NULL;
 	}
+	char *res = r_strbuf_get (buf);
 	r_str_trim (res);
 	r_flag_name_filter (f, res);
-	filtered->name = res;
-	return true;
-}
-
-static void filtered_item_name_fini(RFlagFilteredName *filtered) {
-	free (filtered->heap);
-}
-
-static void set_name(RFlagItem *item, char *pooled_name) {
-	R_RETURN_IF_FAIL (item && pooled_name);
-	free_item_realname (item);
-	item->name = pooled_name;
-	item->name_pooled = true;
-	item->realname = pooled_name;
+	return r_name_check_utf8 (res, f->utf8)? res: NULL;
 }
 
 static bool update_flag_item_addr(RFlag *f, RFlagItem *fi, ut64 newaddr, bool is_new, bool force) {
@@ -312,16 +293,8 @@ static bool update_flag_item_addr(RFlag *f, RFlagItem *fi, ut64 newaddr, bool is
 	return false;
 }
 
-static bool set_flag_item_name(RFlag *f, RFlagItem *item, const RFlagFilteredName *fname, bool force R_UNUSED) {
-	R_RETURN_VAL_IF_FAIL (f && f->names && item && fname && fname->name, false);
-	if (item->name && !strcmp (item->name, fname->name)) {
-		return false;
-	}
-	RFlagItem *existing = flag_find_name (f, fname->name);
-	if (existing && existing != item) {
-		return false;
-	}
-	char *pooled = r_arena_push_str (f->names, fname->name);
+static bool set_flag_item_name(RFlag *f, RFlagItem *item, const char *name) {
+	char *pooled = r_arena_push_str (f->names, name);
 	if (!pooled) {
 		return false;
 	}
@@ -329,28 +302,12 @@ static bool set_flag_item_name(RFlag *f, RFlagItem *item, const RFlagFilteredNam
 		? ht_pp_update_key (f->ht_name, item->name, pooled)
 		: ht_pp_insert (f->ht_name, pooled, item);
 	if (res) {
-		set_name (item, pooled);
+		free_item_realname (item);
+		item->name = pooled;
+		item->realname = pooled;
+		item->name_pooled = true;
 		R_DIRTY_SET (f);
-		return true;
 	}
-	return false;
-}
-
-static bool update_flag_item_name(RFlag *f, RFlagItem *item, const char *newname, bool force) {
-	R_RETURN_VAL_IF_FAIL (f && item && newname, false);
-	if (!force && item->name == newname) {
-		return false;
-	}
-	RFlagFilteredName fname;
-	if (!filter_item_name (f, &fname, newname)) {
-		return false;
-	}
-	if (!r_name_check_utf8 (fname.name, f->utf8)) {
-		filtered_item_name_fini (&fname);
-		return false;
-	}
-	bool res = set_flag_item_name (f, item, &fname, force);
-	filtered_item_name_fini (&fname);
 	return res;
 }
 
@@ -433,7 +390,8 @@ static void new_spaces(RFlag *f) {
 }
 
 R_API RFlag *r_flag_new(void) {
-	RFlag *f = R_NEW0 (RFlag);
+	RFlagPrivate *priv = R_NEW0 (RFlagPrivate);
+	RFlag *f = &priv->flags;
 	f->num = r_num_new (&num_callback, &str_callback, f);
 	if (!f->num) {
 		r_flag_free (f);
@@ -519,6 +477,7 @@ R_API void r_flag_item_free(RFlagItem *fi) {
 
 R_API void r_flag_free(RFlag *f) {
 	if (R_LIKELY (f)) {
+		reset_suffixes (f);
 		r_th_lock_free (f->lock);
 		f->lock = NULL;
 		r_skiplist_free (f->by_addr);
@@ -1034,60 +993,44 @@ R_API char *r_flag_get_liststr(RFlag *f, ut64 addr) {
 	return r_strbuf_drain (sb);
 }
 
-// Reuse a flag at addr, or append ".%d" when the name is already taken.
-R_API RFlagItem *r_flag_set_next(RFlag *f, const char *name, ut64 addr, ut32 size) {
-	R_RETURN_VAL_IF_FAIL (f && name && *name, NULL);
-	if (f->mask) {
-		addr &= f->mask;
+// Prefer an existing match at addr, even across gaps in the suffixes.
+static RFlagItem *find_next_flag(RFlag *f, const char *name, ut64 addr) {
+	const RVecFlagItemPtr *list = r_flag_get_vec (f, addr);
+	const bool single = r_flag_item_vec_length (list) == 1;
+	RFlagItem *base = single? NULL: flag_find_name (f, name);
+	if (!list || (base && base->addr == addr)) {
+		return base;
 	}
-	RFlagFilteredName filtered;
-	if (!filter_item_name (f, &filtered, name)) {
-		return NULL;
-	}
-	name = filtered.name;
-	if (!*name) {
-		filtered_item_name_fini (&filtered);
-		return NULL;
-	}
-	size_t len = strlen (name);
-	const RVecFlagItemPtr *list = r_flag_get_vec (f, addr + f->base);
+	const size_t len = strlen (name);
 	RFlagItem **iter, *fi;
 	r_flag_item_vec_foreach (list, iter, fi) {
-		if (fi->addr != addr + f->base || strncmp (fi->name, name, len)) {
+		if (fi->addr != addr || strncmp (fi->name, name, len)) {
 			continue;
 		}
-		const char *suffix = fi->name + len;
-		if (*suffix == '.' && isdigit ((ut8)suffix[1]) && (suffix[1] != '0' || !suffix[2])) {
-			for (suffix++; isdigit ((ut8)*suffix); suffix++) {
-			}
-		}
-		if (!*suffix) {
-			fi->size = size;
-			filtered_item_name_fini (&filtered);
+		const char *s = fi->name + len;
+		if (!*s || (*s == '.' && s[1] && (s[1] != '0' || !s[2])
+				&& !s[1 + strspn (s + 1, "0123456789")])) {
 			return fi;
 		}
 	}
-	fi = r_flag_get (f, name);
-	if (!fi) {
-		fi = r_flag_set (f, name, addr, size);
-	} else {
-		fi = NULL;
-		char *next = len <= SIZE_MAX - 16? malloc (len + 16): NULL;
-		if (next) {
-			memcpy (next, name, len);
-			int i;
-			for (i = 0; i < ST32_MAX; i++) {
-				snprintf (next + len, 16, ".%d", i);
-				if (!r_flag_get (f, next)) {
-					fi = r_flag_set (f, next, addr, size);
-					break;
-				}
-			}
-			free (next);
-		}
+	return single? flag_find_name (f, name): base;
+}
+
+static const char *next_name(RFlag *f, RStrBuf *buf, RFlagItem *base) {
+	RFlagPrivate *priv = (RFlagPrivate *)f;
+	if (!priv->suffixes) {
+		priv->suffixes = ht_pu_new0 ();
 	}
-	filtered_item_name_fini (&filtered);
-	return fi;
+	ut64 i = priv->suffixes? ht_pu_find (priv->suffixes, base, NULL): 0;
+	const char *name;
+	do {
+		name = r_strbuf_setf (buf, "%s.%" PFMT64u, base->name, i);
+		i++;
+	} while (name && flag_find_name (f, name));
+	if (name && priv->suffixes) {
+		ht_pu_update (priv->suffixes, base, i);
+	}
+	return name;
 }
 
 R_API RFlagItem *r_flag_set_inspace(RFlag *f, const char *space, const char *name, ut64 addr, ut32 size) {
@@ -1102,43 +1045,42 @@ R_API RFlagItem *r_flag_set_inspace(RFlag *f, const char *space, const char *nam
 	return fi;
 }
 
-/* create or modify an existing flag item with the given name and parameters.
-** The realname of the item will be the same as the name. NULL is returned in case of errors */
-R_API RFlagItem *r_flag_set(RFlag *f, const char *name, ut64 addr, ut32 size) {
+static RFlagItem *flag_set(RFlag *f, const char *name, ut64 addr, ut32 size, bool next) {
 	R_RETURN_VAL_IF_FAIL (f && name && *name, NULL);
-	if (f->mask) {
-		addr &= f->mask;
+	addr = (f->mask? addr & f->mask: addr) + f->base;
+	RStrBuf buf = {0};
+	const char *filtered = filter_item_name (f, &buf, name);
+	RFlagItem *item = NULL;
+	if (!filtered) {
+		goto done;
 	}
-	bool is_new = false;
-	RFlagFilteredName itemname;
-	if (!filter_item_name (f, &itemname, name)) {
-		return NULL;
-	}
-	// this should never happen because the name is filtered before..
-	if (!r_name_check_utf8 (itemname.name, f->utf8)) {
-		R_LOG_ERROR ("Invalid flag name '%s'", name);
-		filtered_item_name_fini (&itemname);
-		return NULL;
-	}
-
-	RFlagItem *item = r_flag_get (f, itemname.name);
-	if (item && item->addr == addr + f->base) {
+	item = next? find_next_flag (f, filtered, addr): r_flag_get (f, filtered);
+	if (item && item->addr == addr) {
 		item->size = size;
-		filtered_item_name_fini (&itemname);
-		return item;
+		goto done;
 	}
-
-	if (!item) {
+	if (next && item) {
+		filtered = next_name (f, &buf, item);
+		item = NULL;
+		if (!filtered) {
+			goto done;
+		}
+	}
+	const bool is_new = !item;
+	if (is_new) {
 		item = R_NEW0 (RFlagItem);
-		is_new = true;
+		if (!set_flag_item_name (f, item, filtered)) {
+			reset_suffixes (f);
+			R_FREE (item);
+			goto done;
+		}
 		f->lastid++;
 	}
 	item->id = f->lastid;
-	// decide flagspace: current by default, or best prefix match if autospace
+	// The longest matching prefix wins over the current flagspace.
 	item->space = r_flag_space_cur (f);
-	if (f->autospace && R_STR_ISNOTEMPTY (name)) {
+	if (f->autospace) {
 		size_t best_len = 0;
-		RSpace *best_sp = NULL;
 		RSpaceIter *it;
 		RSpace *sp;
 		r_spaces_foreach (&f->spaces, it, sp) {
@@ -1148,28 +1090,29 @@ R_API RFlagItem *r_flag_set(RFlag *f, const char *name, ut64 addr, ut32 size) {
 			RListIter *pi;
 			char *pfx;
 			r_list_foreach (sp->prefixes, pi, pfx) {
-				if (R_STR_ISEMPTY (pfx)) {
-					continue;
-				}
-				if (r_str_startswith (name, pfx)) {
-					size_t lp = strlen (pfx);
-					if (lp > best_len) {
-						best_len = lp;
-						best_sp = sp;
-					}
+				const size_t len = pfx? strlen (pfx): 0;
+				if (len > best_len && !strncmp (next? filtered: name, pfx, len)) {
+					item->space = sp;
+					best_len = len;
 				}
 			}
-		}
-		if (best_sp) {
-			item->space = best_sp;
 		}
 	}
 	item->size = size;
 
-	update_flag_item_addr (f, item, addr + f->base, is_new, true);
-	set_flag_item_name (f, item, &itemname, true);
-	filtered_item_name_fini (&itemname);
+	update_flag_item_addr (f, item, addr, is_new, true);
+done:
+	r_strbuf_fini (&buf);
 	return item;
+}
+
+R_API RFlagItem *r_flag_set(RFlag *f, const char *name, ut64 addr, ut32 size) {
+	return flag_set (f, name, addr, size, false);
+}
+
+// Reuse the flag at this address or allocate the first available suffix.
+R_API RFlagItem *r_flag_set_next(RFlag *f, const char *name, ut64 addr, ut32 size) {
+	return flag_set (f, name, addr, size, true);
 }
 
 static void purgeifempty(RFlag *f, RFlagItem *fi, RFlagItemMeta *fim) {
@@ -1301,7 +1244,17 @@ R_API const char *r_flag_item_set_color(RFlag *f, RFlagItem *fi, const char * R_
 ** true is returned if everything works well, false otherwise */
 R_API bool r_flag_rename(RFlag *f, RFlagItem *item, const char *name) {
 	R_RETURN_VAL_IF_FAIL (f && item && name && *name, false);
-	return update_flag_item_name (f, item, name, false);
+	if (item->name == name) {
+		return false;
+	}
+	RStrBuf buf = {0};
+	name = filter_item_name (f, &buf, name);
+	bool renamed = name && !flag_find_name (f, name) && set_flag_item_name (f, item, name);
+	if (renamed) {
+		reset_suffixes (f);
+	}
+	r_strbuf_fini (&buf);
+	return renamed;
 }
 
 R_API const char *r_flag_item_set_type(RFlag *f, RFlagItem *fi, const char * R_NULLABLE type) {
@@ -1323,6 +1276,7 @@ R_API const RFlagItemMeta * R_NULLABLE r_flag_get_meta(RFlag *f, ut32 id) {
  * NOTE: the item is freed. */
 R_API bool r_flag_unset(RFlag *f, RFlagItem *item) {
 	R_RETURN_VAL_IF_FAIL (f && item, false);
+	reset_suffixes (f);
 	flag_uncolor (f, item);
 	ht_up_delete (f->ht_meta, item->id);
 	remove_addrmap (f, item);
@@ -1384,6 +1338,7 @@ R_API bool r_flag_unset_name(RFlag *f, const char *name) {
 /* unset all flag items in the RFlag f */
 R_API void r_flag_unset_all(RFlag *f) {
 	R_RETURN_IF_FAIL (f);
+	reset_suffixes (f);
 	ht_pp_free (f->ht_name);
 	f->ht_name = flag_ht_name_new ();
 	r_arena_reset (f->names);
