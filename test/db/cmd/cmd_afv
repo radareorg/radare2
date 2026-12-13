@@ -183,23 +183,29 @@ bx
 EOF
 RUN
 
-NAME=afvr ARM64 shifted sub, msub, ngc and fsub read their arguments
-FILE=hex://000400cb2184019be20302da0038601ec0035fd6
+NAME=afvr ARM64 shifted sub and eor, msub, ngc and fsub read their arguments
+# eor x3,x3,x3,lsl 1 reads X3. Unshifted eor x4,x4,x4 clears X4.
+FILE=hex://000400cb2184019be20302da630403ca840004ca0038601ec0035fd6
 ARGS=-a arm -b 64
 CMDS=af;afvr~[4]
 EXPECT=<<EOF
 x0
 x1
 x2
+x3
 d0
 EOF
 RUN
 
-NAME=afvr ARM32 subeq can leave the incoming R0 intact
-FILE=hex://000040000010a0e11eff2fe1
+NAME=afvr ARM32 preserves subeq input and both forms of shifted eor
+# subeq r0,r0,r0, eor r1,r1,r1,lsl 1 and eor r2,r2,r2,lsl r3
+FILE=hex://00004000811021e0122322e00010a0e11eff2fe1
 ARGS=-a arm -b 32
 CMDS=af;afvr~[4]
 EXPECT=<<EOF
 r0
+r1
+r2
+r3
 EOF
 RUN

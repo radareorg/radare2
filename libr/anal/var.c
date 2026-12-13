@@ -1606,23 +1606,27 @@ static bool op_writes_constant(RAnal *anal, RAnalOp *op, const RAnalValue *dst, 
 	if (type == R_ANAL_OP_TYPE_SUB && dst_writeonly) {
 		return false;
 	}
-	bool match = false;
+	int regs = 0;
+	const RAnalValue *imm = NULL;
 	RAnalValue *src;
 	R_VEC_FOREACH (&op->srcs, src) {
 		if (src->memref || (src->reg && strcmp (src->reg, dst->reg))) {
 			return false;
 		}
 		if (src->type == R_ANAL_VAL_IMM) {
-			const ut64 mask = r_num_bitmask (bits);
-			if (type != R_ANAL_OP_TYPE_OR || (src->imm & mask) != mask) {
-				return false;
-			}
-			match = true;
-		} else if (src->reg && type != R_ANAL_OP_TYPE_OR) {
-			match = true;
+			imm = src;
+		} else if (src->reg) {
+			regs++;
 		}
 	}
-	if (match && type == R_ANAL_OP_TYPE_SUB) {
+	if (type == R_ANAL_OP_TYPE_OR) {
+		const ut64 mask = r_num_bitmask (bits);
+		return imm && (imm->imm & mask) == mask;
+	}
+	if (imm || !regs || regs > 2) {
+		return false;
+	}
+	if (type == R_ANAL_OP_TYPE_SUB) {
 		// SBB also reads the carry flag.
 		RListIter *iter;
 		r_list_foreach (op->access, iter, src) {
@@ -1631,7 +1635,7 @@ static bool op_writes_constant(RAnal *anal, RAnalOp *op, const RAnalValue *dst, 
 			}
 		}
 	}
-	return match;
+	return true;
 }
 
 static bool is_used_like_arg(RAnalOp *op, bool op_dst_writeonly, bool in_src, bool in_dst) {

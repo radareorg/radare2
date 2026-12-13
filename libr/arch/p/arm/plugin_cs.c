@@ -6448,32 +6448,35 @@ static void op_fillval(RArchSession *as, RAnalOp *op, csh handle, cs_insn *insn,
 	case R_ANAL_OP_TYPE_LEA:
 	case R_ANAL_OP_TYPE_ROR:
 	case R_ANAL_OP_TYPE_ROL:
-	case R_ANAL_OP_TYPE_CAST:
+	case R_ANAL_OP_TYPE_CAST: {
 		for (i = 1; i < count; i++) {
-			if (bits == 64) {
-				cs_arm64_op arm64op = INSOP64 (i);
-				if (arm64op.access == CS_AC_WRITE) {
-					continue;
-				}
-			} else {
-				cs_arm_op armop = INSOP (i);
-				if (armop.access == CS_AC_WRITE) {
-					continue;
-				}
+			if ((bits == 64? INSOP64 (i).access: INSOP (i).access) != CS_AC_WRITE) {
+				break;
 			}
-			break;
 		}
 		// orr rd, zr, imm typed as mov: the immediate is the only source
 		if (bits == 64 && insn->id == ARM64_INS_ORR && (op->type & R_ANAL_OP_TYPE_MASK) == R_ANAL_OP_TYPE_MOV) {
 			i++;
 		}
-		// TODO arch plugins should NOT set register values
-		{
-			int j;
-			for (j = 0; j < 3; j++, i++) {
-				set_src_dst (op, RVecRArchValue_at (&op->srcs, j), &handle, insn, i, bits);
+		int j;
+		for (j = 0; j < 3 && i < count; j++, i++) {
+			set_src_dst (op, RVecRArchValue_at (&op->srcs, j), &handle, insn, i, bits);
+		}
+		set_src_dst (op, RVecRArchValue_at (&op->dsts, 0), &handle, insn, 0, bits);
+		// EOR with a shifted source still depends on the input even when both registers match.
+		if (op->type == R_ANAL_OP_TYPE_XOR && count == 3) {
+			RAnalValue *shift = RVecRArchValue_at (&op->srcs, 2);
+			if (!shift) {
+				break;
 			}
-			set_src_dst (op, RVecRArchValue_at (&op->dsts, 0), &handle, insn, 0, bits);
+			if (bits != 64 && SHIFTTYPEREG (2)) {
+				shift->reg = cs_reg_name (handle, SHIFTVALUE (2));
+			} else if (bits != 64 && SHIFTTYPE (2) == ARM_SFT_RRX) {
+				shift->reg = "cf";
+			} else if (bits == 64? ISSHIFTED64 (2): ISSHIFTED (2)) {
+				shift->type = R_ANAL_VAL_IMM;
+				shift->imm = bits == 64? LSHIFT2_64 (2): SHIFTVALUE (2);
+			}
 		}
 #if CS_API_MAJOR >= 6
 		if (bits == 64 && (insn->id == ARM64_INS_MADPT || insn->id == ARM64_INS_MLAPT)) {
@@ -6484,6 +6487,7 @@ static void op_fillval(RArchSession *as, RAnalOp *op, csh handle, cs_insn *insn,
 			add_pair_slot (&op->srcs, insn);
 		}
 		break;
+	}
 	case R_ANAL_OP_TYPE_STORE:
 		if (count > 2) {
 			if (bits == 64) {
