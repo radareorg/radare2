@@ -156,6 +156,9 @@ ad "ceil.w.d f8, f30" 0ef22046
 ad "round.w.s f8, f30" 0cf20046
 ad "round.w.d f8, f30" 0cf22046
 ad "c.f.s f2, f4" 30100446
+ad "c.eq.s fcc2, f2, f4" 32120446
+adE "c.eq.s fcc2, f2, f4" 46041232
+ad "c.lt.d fcc7, f2, f4" 3c172446
 ad "c.eq.s f2, f4" 32100446
 adE "c.eq.s f2, f4" 46041032
 ad "c.lt.s f2, f4" 3c100446
@@ -334,9 +337,6 @@ ad "bc0fl cc2, 0x44" 10000a41
 ad "bc2f 0x44" 10000049
 ad "bc2t cc5, 0x44" 10001549
 ad "bc2tl cc5, 0x44" 10001749
-a "c.eq.s fcc2, f2, f4" 32120446
-aE "c.eq.s fcc2, f2, f4" 46041232
-a "c.lt.d fcc7, f2, f4" 3c172446
 ad "mtc0 a0, t4, 2" 02608440
 ad "teqi s0, 0xea63" 63ea0c06 0x1000
 ad "lw t0, (sp)" 0000a88f
@@ -354,9 +354,6 @@ a "bc0fl cc2, 0x44" 10000a41
 a "bc2f 0x44" 10000049
 a "bc2t cc5, 0x44" 10001549
 a "bc2tl cc5, 0x44" 10001749
-ad "c.eq.s fcc2, f2, f4" 32120446
-adE "c.eq.s fcc2, f2, f4" 46041232
-ad "c.lt.d fcc7, f2, f4" 3c172446
 ad "mtc0 a0, 12, 2" 02608440
 ad "teqi s0, -0x159d" 63ea0c06 0x1000
 ad "lw t0, 0(sp)" 0000a88f

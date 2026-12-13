@@ -1288,6 +1288,32 @@ static bool mips_alias_omits_zero(unsigned int alias_id) {
 }
 #endif
 
+#if CS_API_MAJOR < 6
+// Capstone 5 only decodes c.cond.s/d with fcc0.
+static bool decode_fp_compare(const CapstonePluginData *cpd, const RAnalOp *op, RArchCSInsn *csi) {
+	if (op->size < 4 || (cpd->cs_mode & (CS_MODE_MICRO | CS_MODE_MIPS32R6 | CS_MODE_MIPS2 | CS_MODE_MIPS3))) {
+		return false;
+	}
+	const ut32 word = r_read_ble32 (op->bytes, cpd->bigendian);
+	const unsigned cc = (word >> 8) & 7;
+	if (!cc || (word & 0xffc000f0) != 0x46000030) {
+		return false;
+	}
+	ut8 buf[4];
+	r_write_ble32 (buf, word & ~0x700, cpd->bigendian);
+	cs_insn *insn = &csi->insn;
+	if (!r2cs_disasm_iter (cpd->cs_handle, buf, sizeof (buf), op->addr, csi) || insn->id != MIPS_INS_C || OPCOUNT () != 2) {
+		return false;
+	}
+	OPERAND (2) = OPERAND (1);
+	OPERAND (1) = OPERAND (0);
+	REGID (0) = MIPS_REG_FCC0 + cc;
+	OPCOUNT () = 3;
+	snprintf (insn->op_str, sizeof (insn->op_str), "fcc%u, f%u, f%u", cc, (word >> 11) & 31, (word >> 16) & 31);
+	return true;
+}
+#endif
+
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	ut64 addr = op->addr;
 	const ut8 *buf = op->bytes;
@@ -1300,13 +1326,16 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	PluginData *pd = as->data;
 
 // XXX no arch->cpu ?!?! CS_MODE_MICRO, N64
-	op->addr = addr;
-	op->size = 4;
 	if (op->mnemonic) {
 		*op->mnemonic = 0;
 	}
 	RArchCSInsn csi;
 	bool ok = r2cs_disasm_iter (handle, buf, len, addr, &csi);
+#if CS_API_MAJOR < 6
+	if (!ok) {
+		ok = decode_fp_compare (&pd->cpd, op, &csi);
+	}
+#endif
 	cs_insn *insn = &csi.insn;
 	if (!ok || insn->size < 1) {
 		op->size = mips_archinfo (as, R_ARCH_INFO_INVOP_SIZE);

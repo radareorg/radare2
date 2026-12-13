@@ -159,6 +159,7 @@ ad "beqz t0, 0x100000100" 3f000011 0x100000000
 ad "j 0x100000100" 40000008 0x100000000
 ad "bc1t fcc2, 0x100000044" 10000945 0x100000000
 ad "ins a0, a1, 2, 5" 8430a47c
+ad "c.eq.s fcc2, f2, f4" 32120446
 
 # Alternate assembler spellings.
 a "ddiv t0, t1" 1e000901
