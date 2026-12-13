@@ -268,12 +268,7 @@ R_API ut64 r_anal_type_bitsize(RAnal *anal, const char *type) {
 
 R_API void r_anal_remove_parsed_type(RAnal *anal, const char *name) {
 	R_RETURN_IF_FAIL (anal && name);
-	Sdb *TDB = anal->sdb_types;
-	if (!sdb_const_get (TDB, name, 0)) {
-		return;
-	}
-	// r_type_del drops the subkeys of the type, sweeping the whole database for them was quadratic
-	r_type_del (TDB, name);
+	r_type_del (anal->sdb_types, name);
 }
 
 typedef struct {
