@@ -268,10 +268,6 @@ typedef struct {
 } R2ProjectDiffBlock;
 
 typedef struct {
-	ut64 addr;
-} R2ProjectDiffAddr;
-
-typedef struct {
 	ut64 from;
 	ut64 to;
 	ut32 type;
@@ -280,7 +276,7 @@ typedef struct {
 
 typedef struct {
 	RPrjCursor *cur;
-	RList *seen;
+	HtUU *seen;
 } R2ProjectDiffCtx;
 
 static const char *rprj_entry_type_tostring(int type);
