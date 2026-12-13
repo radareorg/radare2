@@ -995,6 +995,24 @@ ad "stlxr w3, x1, [x2]" 41fc03c8
 ad "stlxrh w6, w1, [x20]" 81fe0648
 ad "stlr x1, [x2]" 41fc9fc8
 ad "stlrb w1, [x2]" 41fc9f08
+ad "stxr wzr, x1, [sp]" e17f1fc8
+ad "ldaxr xzr, [x2]" 5ffc5fc8
+a "ldxr x1, [x2, #0]" 417c5fc8
+a "stxr w3, x1, [x2, #0]" 417c03c8
+!a "ldxr x1, x2"
+!a "ldxr x1, [x2"
+!a "ldxr x1, [spurious]"
+!a "stxr w3, [x1, x2]"
+!a "ldaxr x1, [xzr]"
+!a "ldar x1, [x2]!"
+!a "ldxr x1, [x2], #0"
+!a "stxr w3, x1, [x2, #4]"
+!a "stlxr w3, x1, [x2, #0]!"
+!a "ldxrb x1, [x2]"
+!a "stlr wsp, [sp]"
+!a "stxr wsp, x1, [x2]"
+!a "stxr w1, x1, [x2]"
+!a "stlxrh w2, w1, [x2]"
 ad "smsubl x11, w10, w9, x13" 4bb5299b
 ad "smaddl x1, w2, w3, x4" 4110239b
 ad "umaddl x1, w2, w3, x4" 4110a39b

@@ -84,7 +84,7 @@ typedef struct Opcode_t {
 	ut32 op[3];
 	size_t op_len;
 	ut8 opcode[3];
-	bool memory_base;
+	ut8 memory_base; // Index of the bracketed base register, or zero for no address
 	bool writeback;
 	int operands_count;
 	Operand operands[MAX_OPERANDS];
@@ -910,6 +910,20 @@ static ut32 cmp(ArmOp *op) {
 	return addsub (op, true, true);
 }
 
+static bool is_address_reg(const Operand *rn) {
+	return rn->type == ARM_GPR && (rn->reg_type & ARM_REG64) && (rn->reg != 31 || (rn->reg_type & ARM_SP));
+}
+
+static ut32 access_size(const char *sfx, bool w) {
+	if (!*sfx) {
+		return w? 2: 3;
+	}
+	if (w && (!strcmp (sfx, "b") || !strcmp (sfx, "h"))) {
+		return *sfx == 'b'? 0: 1;
+	}
+	return UT32_MAX;
+}
+
 // Single register loads and stores, including the unscaled forms.
 static ut32 lsop(ArmOp *op) {
 	const ut32 data = UT32_MAX;
@@ -930,23 +944,18 @@ static ut32 lsop(ArmOp *op) {
 		const ut32 imm19 = (delta >> 2) & 0x7ffff;
 		return (sw? 0x98: w? 0x18: 0x58) | r_swap_ut32 (imm19 << 5) | encode1reg (op);
 	}
-	check_cond (op->memory_base && rn->type == ARM_GPR && (rn->reg_type & ARM_REG64));
-	check_cond (rn->reg != 31 || (rn->reg_type & ARM_SP));
+	check_cond (op->memory_base == 1 && is_address_reg (rn));
 	const bool unscaled = op->mnemonic[2] == 'u';
 	const char *sfx = op->mnemonic + (unscaled? 4: 3);
 	int opc = op->mnemonic[0] == 'l';
-	ut32 size; // log2 of the access width in bytes
-	if (!*sfx) {
-		size = w? 2: 3;
-	} else if (!strcmp (sfx, "b") || !strcmp (sfx, "h")) {
-		check_cond (w);
-		size = *sfx == 'b'? 0: 1;
-	} else if (opc && (!strcmp (sfx, "sb") || !strcmp (sfx, "sh") || !strcmp (sfx, "sw"))) {
+	ut32 size;
+	if (opc && (!strcmp (sfx, "sb") || !strcmp (sfx, "sh") || !strcmp (sfx, "sw"))) {
 		size = sfx[1] == 'b'? 0: sfx[1] == 'h'? 1: 2;
 		check_cond (size != 2 || !w);
 		opc = w? 3: 2;
 	} else {
-		return UT32_MAX;
+		size = access_size (sfx, w);
+		check_cond (size != UT32_MAX);
 	}
 	ut32 k = (size << 6) | 0x38 | (opc << 14) | encode2regs (op);
 	if (offset->type == ARM_GPR) {
@@ -994,63 +1003,48 @@ static ut32 lsop(ArmOp *op) {
 	return k | encodeImm9 (n);
 }
 
-// Load/store exclusive and acquire/release: ldxr, ldaxr, ldar, stxr, stlxr, stlr with an optional b or h suffix
-static ut32 excl(ArmOp *op) {
-	ut32 data = UT32_MAX;
+static bool is_zero_offset(const Operand *offset) {
+	return offset->type == ARM_CONSTANT && offset->preindex && offset->immediate_valid && !offset->immediate;
+}
+
+static ut32 exclusive(const ArmOp *op) {
+	const ut32 data = UT32_MAX;
 	static const struct {
 		const char *name;
 		ut32 code;
-		bool status; // stxr and stlxr have a status register first
+		bool status;
 	} forms[] = {
 		{ "ldxr", 0x085f7c00, false },
 		{ "ldaxr", 0x085ffc00, false },
 		{ "ldar", 0x08dffc00, false },
 		{ "stxr", 0x08007c00, true },
 		{ "stlxr", 0x0800fc00, true },
-		{ "stlr", 0x089ffc00, false },
-		{ NULL, 0, false }
+		{ "stlr", 0x089ffc00, false }
 	};
-	const char *m = op->mnemonic;
-	const size_t len = strlen (m);
-	char sfx = 0;
 	int i;
-	for (i = 0; forms[i].name; i++) {
-		const size_t n = strlen (forms[i].name);
-		if (!strncmp (m, forms[i].name, n)) {
-			if (len == n) {
-				break;
-			}
-			if (len == n + 1 && (m[n] == 'b' || m[n] == 'h')) {
-				sfx = m[n];
-				break;
-			}
+	for (i = 0; i < R_ARRAY_SIZE (forms); i++) {
+		if (r_str_startswith (op->mnemonic, forms[i].name)) {
+			break;
 		}
 	}
-	if (!forms[i].name) {
-		return UT32_MAX;
-	}
+	check_cond (i < R_ARRAY_SIZE (forms));
 	const int base = forms[i].status? 2: 1;
-	check_cond (op->operands_count == base + 1);
-	check_cond (op->operands[base - 1].type == ARM_GPR);
-	check_cond (op->operands[base].type == ARM_GPR);
-	check_cond (op->operands[base].reg_type & ARM_REG64);
-	ut32 code = forms[i].code;
-	const ut32 rt = op->operands[base - 1].reg & 0x1f;
-	if (sfx) {
-		check_cond (op->operands[base - 1].reg_type & ARM_REG32);
-		code |= sfx == 'h'? 0x40000000: 0;
-	} else if (op->operands[base - 1].reg_type & ARM_REG64) {
-		code |= 0xc0000000;
-	} else {
-		check_cond (op->operands[base - 1].reg_type & ARM_REG32);
-		code |= 0x80000000;
-	}
+	const int count = op->operands_count;
+	const Operand *rn = &op->operands[base];
+	const Operand *rt = &op->operands[base - 1];
+	check_cond (op->memory_base == base && !op->writeback && is_address_reg (rn));
+	check_cond (count == base + 1 || (count == base + 2 && is_zero_offset (rn + 1)));
+	check_cond (!op->operands[count].type && rt->type == ARM_GPR && !(rt->reg_type & ARM_SP));
+	const char *sfx = op->mnemonic + strlen (forms[i].name);
+	const ut32 size = access_size (sfx, rt->reg_type == ARM_REG32);
+	check_cond (size != UT32_MAX);
+	ut32 code = forms[i].code | size << 30 | rn->reg << 5 | rt->reg;
 	if (forms[i].status) {
-		check_cond (op->operands[0].type == ARM_GPR && (op->operands[0].reg_type & ARM_REG32));
-		code |= (op->operands[0].reg & 0x1f) << 16;
+		const Operand *rs = &op->operands[0];
+		check_cond (rs->type == ARM_GPR && rs->reg_type == ARM_REG32);
+		check_cond (rs->reg != rt->reg && (rs->reg != rn->reg || rn->reg == 31));
+		code |= rs->reg << 16;
 	}
-	code |= (op->operands[base].reg & 0x1f) << 5;
-	code |= rt;
 	return r_swap_ut32 (code);
 }
 
@@ -1500,40 +1494,33 @@ static void parse_constant(Operand *operand, const char *token, ut64 addr) {
 	operand->immediate_valid = *token && !err;
 }
 
-static bool parseOperands(char *str, ArmOp *op) {
-	char *t = strdup (str);
-	if (!t) {
-		return false;
-	}
+static bool parseOperands(char *token, ArmOp *op, const char *closing_bracket) {
 	int operand = 0;
-	char *token = t;
-	// int imm_count = 0;
 	int mem_opt = 0;
 	int msr_op_index = 0;
-	size_t index_bound = strcspn (t, "]");
-	const bool has_closing_bracket = t[index_bound] == ']';
-
 	while (token) {
 		char *next = strchr (token, ',');
 		if (next) {
-			// Change the ',' in token to null byte
-			// essentialy split the token by commas
 			*next++ = '\0';
 		}
-		while (token[0] == ' ') {
+		while (*token == ' ') {
 			token++;
 		}
 		if (operand >= MAX_OPERANDS) {
 			R_LOG_ERROR ("Too many operands");
-			free (t);
 			return false;
 		}
-		op->operands[operand].type = ARM_NOTYPE;
-		op->operands[operand].preindex = token - t < index_bound;
-		op->operands[operand].reg_type = ARM_UNDEFINED;
-		if (operand == 1) {
-			op->memory_base = *token == '[' && token - t < index_bound && has_closing_bracket;
+		if (*token == '[') {
+			if (!operand || op->memory_base || !closing_bracket || token >= closing_bracket) {
+				return false;
+			}
+			op->memory_base = operand;
+			token++;
 		}
+		r_str_trim (token);
+		op->operands[operand].type = ARM_NOTYPE;
+		op->operands[operand].preindex = !closing_bracket || token < closing_bracket;
+		op->operands[operand].reg_type = ARM_UNDEFINED;
 
 		// parse MSR (immediate) operand 1
 		if (strcmp (op->mnemonic, "msr") == 0 && operand == 1) {
@@ -1557,7 +1544,6 @@ static bool parseOperands(char *str, ArmOp *op) {
 					op->operands_count++;
 					op->operands[operand].type = ARM_CONSTANT;
 					op->operands[operand].immediate = msr_const[msr_op_index].val;
-					// imm_count++;
 					break;
 				}
 			}
@@ -1568,22 +1554,13 @@ static bool parseOperands(char *str, ArmOp *op) {
 			}
 		}
 
-		while (token[0] == ' ' || token[0] == '[' || token[0] == ']') {
-			token++;
-		}
-
 		// SIMD and FP scalar registers s0-s31, d0-d31 and q0-q31
 		if ((token[0] == 's' || token[0] == 'd' || token[0] == 'q') && isdigit ((ut8)token[1])) {
-			if (operand >= MAX_OPERANDS) {
-				free (t);
-				return false;
-			}
 			op->operands_count++;
 			op->operands[operand].type = ARM_FP;
 			op->operands[operand].reg_type = (token[0] == 's')? ARM_REG32: (token[0] == 'd')? ARM_REG64: ARM_REG128;
 			op->operands[operand].reg = r_num_math (NULL, token + 1);
 			if (op->operands[operand].reg > 31) {
-				free (t);
 				return false;
 			}
 			operand++;
@@ -1638,13 +1615,11 @@ static bool parseOperands(char *str, ArmOp *op) {
 				token++;
 			}
 			if (!*token || !isdigit ((unsigned char)*token)) {
-				free (t);
 				return false;
 			}
 			op->operands[operand].shift_amount = r_num_math (NULL, token);
 			op->operands[operand].amount_present = true;
 			if (op->operands[operand].shift_amount > 63) {
-				free (t);
 				return false;
 			}
 			operand++;
@@ -1664,7 +1639,6 @@ static bool parseOperands(char *str, ArmOp *op) {
 			}
 			if (!*token || !isdigit ((unsigned char)*token)) {
 				if (present || (*token && *token != ']')) {
-					free (t);
 					return false;
 				}
 				op->operands[operand].shift_amount = 0;
@@ -1681,8 +1655,6 @@ static bool parseOperands(char *str, ArmOp *op) {
 		switch (token[0]) {
 		case 'x':
 		case 'w':
-			token[strcspn (token, "]")] = '\0';
-			r_str_trim_tail (token);
 			op->operands_count++;
 			op->operands[operand].type = ARM_GPR;
 			op->operands[operand].reg_type = token[0] == 'x'? ARM_REG64: ARM_REG32;
@@ -1695,7 +1667,6 @@ static bool parseOperands(char *str, ArmOp *op) {
 				const char *err = NULL;
 				ut64 reg = r_num_math_err (NULL, token + 1, &err);
 				if (!token[1] || err || reg > 31) {
-					free (t);
 					return false;
 				}
 				op->operands[operand].reg = reg;
@@ -1708,14 +1679,7 @@ static bool parseOperands(char *str, ArmOp *op) {
 			break;
 		case 's':
 		case 'S':
-			if (token[1] == 'P' || token[1] == 'p') {
-				int i;
-				for (i = 0; msr_const[i].name; i++) {
-					if (!r_str_ncasecmp (token, msr_const[i].name, strlen (msr_const[i].name))) {
-						op->operands[operand].sp_val = msr_const[i].val;
-						break;
-					}
-				}
+			if (!r_str_casecmp (token, "sp")) {
 				op->operands_count++;
 				op->operands[operand].type = ARM_GPR;
 				op->operands[operand].reg_type = ARM_SP | ARM_REG64;
@@ -1756,27 +1720,20 @@ static bool parseOperands(char *str, ArmOp *op) {
 			}
 			op->operands_count++;
 			op->operands[operand].type = ARM_CONSTANT;
-			if (op->memory_base && op->operands[operand].preindex) {
-				token[strcspn (token, "]")] = '\0';
-			}
 			parse_constant (&op->operands[operand], token, op->addr);
-			// imm_count++;
 			break;
 		}
 		token = next;
-
 		operand++;
-		if (operand > MAX_OPERANDS) {
-			free (t);
-			return false;
-		}
 	}
-	free (t);
-	return true;
+	return !closing_bracket || op->memory_base;
 }
 
 static bool parseOpcode(const char *str, ArmOp *op) {
 	char *in = strdup (str);
+	if (!in) {
+		return false;
+	}
 	char *space = strchr (in, ' ');
 	if (!space) {
 		op->operands[0].type = ARM_NOTYPE;
@@ -1786,7 +1743,7 @@ static bool parseOpcode(const char *str, ArmOp *op) {
 	space[0] = '\0';
 	op->mnemonic = in;
 	space++;
-	const char *closing_bracket = strchr (space, ']');
+	char *closing_bracket = strchr (space, ']');
 	if (closing_bracket) {
 		const char *tail = r_str_trim_head_ro (closing_bracket + 1);
 		if (*tail == '!') {
@@ -1796,8 +1753,9 @@ static bool parseOpcode(const char *str, ArmOp *op) {
 		if (*tail && (op->writeback || *tail != ',')) {
 			return false;
 		}
+		*closing_bracket = *tail? ' ': '\0';
 	}
-	return parseOperands (space, op);
+	return parseOperands (space, op, closing_bracket);
 }
 
 static ut32 hint(const char *str) {
@@ -1942,7 +1900,7 @@ static ut32 subp(ArmOp *op) {
 
 static bool is_valid_mte_address(const ArmOp *op, bool rt_allows_sp) {
 	const int count = op->operands_count;
-	if (!op->memory_base || count < 2 || count > 3) {
+	if (op->memory_base != 1 || count < 2 || count > 3) {
 		return false;
 	}
 	const Operand *rt = &op->operands[0];
@@ -1950,9 +1908,8 @@ static bool is_valid_mte_address(const ArmOp *op, bool rt_allows_sp) {
 	// An unknown token can fill a slot without increasing the operand count.
 	return !op->operands[count].type
 		&& rt->type == ARM_GPR && (rt->reg_type & ARM_REG64)
-		&& rn->type == ARM_GPR && (rn->reg_type & ARM_REG64)
 		&& (rt->reg != 31 || !!(rt->reg_type & ARM_SP) == rt_allows_sp)
-		&& (rn->reg != 31 || (rn->reg_type & ARM_SP));
+		&& is_address_reg (rn);
 }
 
 static ut32 stg_base(ArmOp *op, ut32 base) {
@@ -1992,9 +1949,7 @@ static ut32 stzgm(ArmOp *op) {
 	if (!is_valid_mte_address (op, false) || op->writeback) {
 		return UT32_MAX;
 	}
-	const Operand *offset = &op->operands[2];
-	if (op->operands_count == 3 && (offset->type != ARM_CONSTANT || !offset->immediate_valid
-			|| !offset->preindex || offset->immediate)) {
+	if (op->operands_count == 3 && !is_zero_offset (&op->operands[2])) {
 		return UT32_MAX;
 	}
 	return 0x0020d9 | encode2regs (op);
@@ -2127,9 +2082,8 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = sxt (&ops);
 	} else if (r_str_startswith (str, "tb")) {
 		*op = tb (&ops);
-	} else if (r_str_startswith (str, "ldxr") || r_str_startswith (str, "ldaxr") || r_str_startswith (str, "ldar")
-			|| r_str_startswith (str, "stxr") || r_str_startswith (str, "stlxr") || r_str_startswith (str, "stlr")) {
-		*op = excl (&ops);
+	} else if (R_STR_STARTSWITH_ANY (str, "ldx", "lda", "stx", "stl")) {
+		*op = exclusive (&ops);
 	} else if (R_STR_STARTSWITH_ANY (str, "ldr", "str", "ldur", "stur")) {
 		*op = lsop (&ops);
 	} else if (r_str_startswith (str, "stp")) {
