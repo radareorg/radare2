@@ -3,6 +3,7 @@
 #define R_LOG_ORIGIN "core.esil"
 #include <r_core.h>
 #include <r_core_priv.h>
+#include <r_anal_priv.h>
 #include <r_esil.h>
 #include <r_reg.h>
 #include <r_io.h>
@@ -120,13 +121,10 @@ static bool core_esil_mem_read(void *core, ut64 addr, ut8 *buf, int len) {
 	if (len < 1) {
 		return false;
 	}
-	if ((UT64_MAX - len + 1) < addr) {
-		if (!core_esil_mem_read (core, 0ULL, buf + (UT64_MAX - addr + 1), len - (UT64_MAX - addr + 1))) {
-			return false;
-		}
-		len = UT64_MAX - addr + 1;
-	}
 	RCore *c = core;
+	if (R_UNLIKELY (r_anal_esil_mem_wraps (&c->esil.esil, addr, len))) {
+		return !(c->esil.cfg & R_CORE_ESIL_NONULL) && r_anal_esil_mem_split (&c->esil.esil, addr, buf, NULL, len);
+	}
 	if (!addr && c->esil.cfg & R_CORE_ESIL_NONULL) {
 		return false;
 	}
@@ -145,13 +143,17 @@ static bool core_esil_mem_write(void *core, ut64 addr, const ut8 *buf, int len) 
 	if (len < 1) {
 		return false;
 	}
-	if ((UT64_MAX - len + 1) < addr) {
-		if (!core_esil_mem_write (core, 0ULL, buf + (UT64_MAX - addr + 1), len - (UT64_MAX - addr + 1))) {
+	RCore *c = core;
+	if (R_UNLIKELY (r_anal_esil_mem_wraps (&c->esil.esil, addr, len))) {
+		if (c->esil.cfg & R_CORE_ESIL_NONULL) {
 			return false;
 		}
-		len = UT64_MAX - addr + 1;
+		if (!(c->esil.cfg & R_CORE_ESIL_RO) && R_STR_ISEMPTY (c->esil.cmds.mdev)
+				&& !r_anal_esil_can_write (&c->anal->iob, c->esil.esil.addrmask, addr, len)) {
+			return false;
+		}
+		return r_anal_esil_mem_split (&c->esil.esil, addr, NULL, buf, len);
 	}
-	RCore *c = core;
 	if (!addr && c->esil.cfg & R_CORE_ESIL_NONULL) {
 		return false;
 	}
@@ -206,7 +208,7 @@ static void core_esil_voyeur_trap_revert_mem_write(void *user, ut64 addr, const 
 		r_strbuf_prependf (&cesil->sb.revert,
 			"0x%02x,0x%" PFMT64x ",=[1],",
 			old[i],
-			addr + i);
+			(addr + i) & cesil->esil.addrmask);
 	}
 }
 
@@ -456,10 +458,37 @@ init_fail:
 	return false;
 }
 
+static bool core_esil_vm_read(void *user, ut64 addr, ut8 *buf, int len) {
+	REsil *esil = user;
+	if (R_UNLIKELY (r_anal_esil_mem_wraps (esil, addr, len)) && esil->addrmask != UT64_MAX) {
+		return r_anal_esil_mem_wrap (esil, addr, buf, NULL, len);
+	}
+	return esil->cb.mem_read && esil->cb.mem_read (esil, addr, buf, len);
+}
+
+static bool core_esil_vm_write(void *user, ut64 addr, const ut8 *buf, int len) {
+	REsil *esil = user;
+	if (R_UNLIKELY (r_anal_esil_mem_wraps (esil, addr, len)) && esil->addrmask != UT64_MAX) {
+		return r_anal_esil_mem_wrap (esil, addr, NULL, buf, len);
+	}
+	return esil->cb.mem_write && esil->cb.mem_write (esil, addr, buf, len);
+}
+
+R_IPI void r_core_esil_init_mem(RCore *core, RArch *arch, REsil *esil) {
+	esil->addrmask = core_esil_addr_mask (core->config, arch);
+	if (!esil->mem_if.mem_read) {
+		esil->mem_if = (REsilMemInterface) {
+			.user = esil,
+			.mem_read = core_esil_vm_read,
+			.mem_write = core_esil_vm_write,
+		};
+	}
+}
+
 R_IPI REsil *r_core_esil_new(RCore *core, RArch *arch, REsilOptions *opt) {
 	REsil *esil = r_esil_new (opt);
 	if (esil) {
-		esil->addrmask = core_esil_addr_mask (core->config, arch);
+		r_core_esil_init_mem (core, arch, esil);
 	}
 	return esil;
 }

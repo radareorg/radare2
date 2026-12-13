@@ -577,7 +577,7 @@ static bool esilbreak_mem_read(REsil *esil, ut64 addr, ut8 *buf, int len) {
 	}
 	handle_var_stack_access (esil, addr, R_PERM_R, len, false);
 	const bool listing = ctx->listing != NULL;
-	if ((ctx->strings_only || myvalid (core, addr)) && (listing
+	if ((ctx->strings_only || myvalid (core, addr)) && ((listing || r_anal_esil_mem_wraps (esil, addr, len))
 			? r_esil_mem_read_silent (esil, addr, buf, len)
 			: r_io_read_at (core->io, addr, buf, len))) {
 		ut64 refptr = UT64_MAX;

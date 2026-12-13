@@ -1,3 +1,50 @@
+NAME=x86-32 ESIL splits a dword across the 4 GiB boundary
+FILE=malloc://0x200
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+on malloc://2 0xfffffffe
+wx 3412 @ 0xfffffffe
+wx cdab @ 0
+wx a1feffffffa3feffffff @ 0x100
+aei
+ar eip=0x100
+aes
+ar eax
+ar eax=0x89abcdef
+aes
+p8 2 @ 0xfffffffe
+p8 2 @ 0
+EOF
+EXPECT=<<EOF
+0xabcd1234
+efcd
+ab89
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=ESIL accesses can wrap more than once before and after aei
+FILE=malloc://0x10
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx 12345678
+e esil.addr.size=1
+ae 1,[4],eax,=
+ar eax
+aei
+ae 1,[4],eax,=
+ar eax
+ae 0xaabbccdd,1,=[4]
+p8 4
+EOF
+EXPECT=<<EOF
+0x12341234
+0x12341234
+aabb5678
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=x86-32 ESIL wraps a memory operand above 4 GiB
 FILE=malloc://0x2000
 ARGS=-a x86 -b 32

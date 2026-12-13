@@ -2165,7 +2165,7 @@ static void do_esil_search(RCore *core, RSearchParameters *param, const char *in
 		R_LOG_ERROR ("Cannot initialize search esil instance");
 		return;
 	}
-	esil.addrmask = core_esil_addr_mask (core->config, core->anal->arch);
+	r_core_esil_init_mem (core, core->anal->arch, &esil);
 	if (!r_reg_arena_push (core->anal->reg)) {
 		r_esil_fini (&esil);
 		R_LOG_ERROR ("Cannot push reg arena instance");

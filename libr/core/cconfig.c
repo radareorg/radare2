@@ -4305,7 +4305,7 @@ R_API int r_core_config_init(RCore *core) {
 	SETI ("esil.stack.size", 0xf0000, "set stack size in ESIL VM");
 	SETI ("esil.stack.addr", 0x100000, "set stack address in ESIL VM");
 	SETS ("esil.stack.pattern", "0", "specify fill pattern to initialize the stack (0, w, d, i)");
-	SETICB ("esil.addr.size", 0, &cb_esiladdrsize, "linear ESIL memory address width in bits (0 = architecture default, 64 = no truncation)");
+	SETICB ("esil.addr.size", 0, &cb_esiladdrsize, "wrap ESIL data accesses at this address width in bits (0 = architecture default, 64 = no truncation)");
 	SETB ("esil.breakoninvalid", "false", "break esil execution when instruction is invalid");
 	SETI ("esil.timeout", 0, "a timeout (in seconds) for when we should give up emulating");
 	SETCB ("esil.traprevert", "false", &cb_esiltraprevert, "Revert the entire expression, when esil traps, instead of just the pc");

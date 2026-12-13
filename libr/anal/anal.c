@@ -134,11 +134,15 @@ static bool anal_esil_mem_switch(void *mem, ut32 idx) {
 }
 
 static bool anal_esil_mem_read(void *mem, ut64 addr, ut8 *buf, int len) {
-	memset (buf, 0xff, len);
-	if (((addr + len) != 0ULL) && ((addr + len) < addr)) {
-		return false;
-	}
 	RAnal *anal = mem;
+	if (R_UNLIKELY (r_anal_esil_mem_wraps (anal->esil, addr, len))) {
+		if (anal->esil->addrmask == UT64_MAX) {
+			memset (buf, 0xff, len);
+			return false;
+		}
+		return r_anal_esil_mem_wrap (anal->esil, addr, buf, NULL, len);
+	}
+	memset (buf, 0xff, len);
 	RIORegion region;
 	if (!anal->iob.get_region_at (anal->iob.io, &region, addr)) {
 		return true;	//XXX: should be false
@@ -157,17 +161,12 @@ static bool anal_esil_mem_read(void *mem, ut64 addr, ut8 *buf, int len) {
 }
 
 static bool anal_esil_mem_write(void *mem, ut64 addr, const ut8 *buf, int len) {
-	if (((addr + len) != 0ULL) && ((addr + len) < addr)) {
-		//UT64_MAX is a valid addr to write to
-		return false;
-	}
 	RAnal *anal = mem;
-	RIORegion region;
-	if (!anal->iob.get_region_at (anal->iob.io, &region, addr)) {
-		return false;
+	if (R_UNLIKELY (r_anal_esil_mem_wraps (anal->esil, addr, len))) {
+		return anal->esil->addrmask != UT64_MAX && r_anal_esil_mem_wrap (anal->esil, addr, NULL, buf, len);
 	}
-	if (!((region.perm & R_PERM_W)
-		|| ((region.sperm & R_PERM_W) && r_io_cache_writable (anal->iob.io)))) {
+	RIORegion region;
+	if (!r_anal_esil_writable_region (&anal->iob, &region, addr)) {
 		return false;
 	}
 	if (!r_itv_contain (region.itv, addr + len - 1)) {

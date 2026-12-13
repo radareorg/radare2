@@ -64,6 +64,7 @@ R_IPI R_OWNED char *r_core_anal_golang_apply(RCore *core);
 R_IPI bool r_core_esil_decode_op(RCore *core, RAnalOp *op, ut64 addr, ut64 * R_NULLABLE missing_addr);
 R_IPI bool r_core_esil_step_op(RCore *core, RAnalOp * R_NULLABLE decoded);
 R_IPI void r_core_esil_sync_addr_size(RCore *core);
+R_IPI void r_core_esil_init_mem(RCore *core, RArch *arch, REsil *esil);
 R_IPI REsil *r_core_esil_new(RCore *core, RArch *arch, REsilOptions *opt);
 
 static inline ut64 core_esil_addr_mask(RConfig *config, RArch *arch) {

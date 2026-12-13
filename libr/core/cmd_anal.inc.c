@@ -2994,11 +2994,14 @@ static void mr2(void *null, ut64 addr, const ut8 *buf, int len) {
 }
 
 static void esilmemrefs(RCore *core, const char *expr) {
-	REsilOptions opt = r_esil_options (core->anal->reg, &core->anal->iob);
+	REsilOptions opt = r_esil_options (core->anal->reg, NULL);
 	REsil *e = r_core_esil_new (core, core->anal->arch, &opt);
+	if (!e) {
+		return;
+	}
+	r_esil_setup (e, core->anal, false, false, false);
 	r_esil_add_voyeur (e, NULL, mw2, R_ESIL_VOYEUR_MEM_WRITE);
 	r_esil_add_voyeur (e, NULL, mr2, R_ESIL_VOYEUR_MEM_READ);
-	e->anal = core->anal;	//XXX
 	r_esil_parse (e, expr);
 	r_esil_free (e);
 }

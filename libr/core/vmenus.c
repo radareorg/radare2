@@ -193,7 +193,7 @@ static void showreg(RCore *core, const char *rn, const char *desc) {
 }
 
 static REsil *visual_esil_new(RCore *core) {
-	REsilOptions opt = r_esil_options (core->anal->reg, &core->anal->iob);
+	REsilOptions opt = r_esil_options (core->anal->reg, NULL);
 	REsil *esil = r_core_esil_new (core, core->anal->arch, &opt);
 	if (esil) {
 		if (r_esil_setup (esil, core->anal, false, false, false)) {

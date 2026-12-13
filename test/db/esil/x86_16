@@ -1,3 +1,35 @@
+NAME=ESIL 20-bit word accesses and undo cross the bus boundary
+FILE=malloc://0x100100
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx a10f00a30f00 @ 0x200
+wx 12 @ 0
+wx 34 @ 0xfffff
+wx 56 @ 0x100000
+aei
+e esil.addr.size=20
+ar ds=0xffff
+ar ip=0x200
+aes
+ar ax
+ar ax=0xabcd
+aes
+p8 2 @ 0xfffff
+p8 1 @ 0
+aesb
+p8 2 @ 0xfffff
+p8 1 @ 0
+EOF
+EXPECT=<<EOF
+0x00001234
+cd56
+ab
+3456
+12
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=x86-16 PUSH, BP-relative loads, POP and CALL use the same wrapped SS:SP
 FILE=malloc://0x20000
 ARGS=-a x86 -b 16

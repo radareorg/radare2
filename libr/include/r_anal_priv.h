@@ -58,6 +58,61 @@ typedef struct r_leaddr_pair_t {
 #define R_ANAL_PRIV(x) ((RAnalPriv*)(x)->priv)
 #define R_ANAL_CC_STACK_POP_UNKNOWN (-1)
 
+static inline bool r_anal_esil_mem_wraps(const REsil *esil, ut64 addr, int len) {
+	return len > 1 && (ut64)(len - 1) > esil->addrmask - addr;
+}
+
+static inline bool r_anal_esil_writable_region(RIOBind *iob, RIORegion *region, ut64 addr) {
+	return iob->get_region_at (iob->io, region, addr)
+		&& ((region->perm & R_PERM_W) || ((region->sperm & R_PERM_W) && r_io_cache_writable (iob->io)));
+}
+
+// A rejected store has no undo record. Check both sides before changing memory.
+static inline bool r_anal_esil_can_write(RIOBind *iob, ut64 mask, ut64 addr, int len) {
+	while (len > 0) {
+		RIORegion region;
+		if (!r_anal_esil_writable_region (iob, &region, addr)) {
+			return false;
+		}
+		const ut64 last = R_MIN (r_itv_end (region.itv) - 1, mask);
+		if (last - addr >= (ut64)(len - 1)) {
+			return true;
+		}
+		len -= (int)(last - addr + 1);
+		addr = (last + 1) & mask;
+	}
+	return true;
+}
+
+// Re-enter the host for contiguous spans only, keeping hooks and undo on the original access.
+static inline bool r_anal_esil_mem_split(REsil *esil, ut64 addr, ut8 *out, const ut8 *in, int len) {
+	const REsilMemInterface *mem = &esil->mem_if;
+	int offset = 0;
+	while (offset < len) {
+		const int size = r_anal_esil_mem_wraps (esil, addr, len - offset)
+			? (int)(esil->addrmask - addr + 1): len - offset;
+		const bool ok = in? mem->mem_write (mem->mem, addr, in + offset, size)
+			: mem->mem_read (mem->mem, addr, out + offset, size);
+		if (!ok) {
+			return false;
+		}
+		offset += size;
+		addr = 0;
+	}
+	return true;
+}
+
+static inline bool r_anal_esil_mem_wrap(REsil *esil, ut64 addr, ut8 *out, const ut8 *in, int len) {
+	RCoreBind *coreb = &esil->anal->coreb;
+	if (coreb->core && coreb->cfgGetB && coreb->cfgGetB (coreb->core, "esil.nonull")) {
+		return false;
+	}
+	if (in && !r_anal_esil_can_write (&esil->anal->iob, esil->addrmask, addr, len)) {
+		return false;
+	}
+	return r_anal_esil_mem_split (esil, addr, out, in, len);
+}
+
 static inline void reg_usage_free(HtUPKv *kv) {
 	RAnalRegUsage *usage = kv->value;
 	r_bitmap_free (usage->writes);
