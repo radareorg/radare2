@@ -5,6 +5,7 @@
 #include <r_lib.h>
 #include <capstone/capstone.h>
 #include <capstone/x86.h>
+#include "addr_esil.inc.c"
 #include "stack_esil.inc.c"
 
 // clang-format off
@@ -351,6 +352,58 @@ static char *add_flags(ut32 bitsize) {
 		bitsize - 1, bitsize - 1, bitsize - 1);
 }
 
+static RStrBuf *memaddr_esil(struct Getarg *gop, const cs_x86_op *op) {
+	cs_insn *insn = gop->insn;
+	const int addrsize = insn->detail->x86.addr_size;
+	const int addr_bits = addrsize? addrsize * 8: gop->bits;
+	const char *base = cs_reg_name (gop->handle, op->mem.base);
+	const char *index = cs_reg_name (gop->handle, op->mem.index);
+	const st64 disp = op->mem.disp;
+	RStrBuf *sb = r_strbuf_new ("");
+	if (!base && !index) {
+		r_strbuf_setf (sb, "0x%" PFMT64x, (ut64)disp & r_num_bitmask (addr_bits));
+	} else {
+		if (disp) {
+			r_strbuf_appendf (sb, "0x%" PFMT64x ",", disp < 0? 0ULL - (ut64)disp: (ut64)disp);
+		}
+		if (index) {
+			r_strbuf_append (sb, index);
+			if (op->mem.scale > 1) {
+				r_strbuf_appendf (sb, ",%d,*", op->mem.scale);
+			}
+		}
+		if (base) {
+			r_strbuf_appendf (sb, "%s%s", index? ",": "", base);
+		}
+		if (base && index) {
+			r_strbuf_append (sb, ",+");
+		}
+		if (disp) {
+			r_strbuf_append (sb, disp < 0? ",-": ",+");
+		}
+	}
+	const char *segment = NULL;
+	if (gop->bits == 16 && insn->id != X86_INS_LEA) {
+		segment = cs_reg_name (gop->handle, op->mem.segment);
+		if (!segment) {
+			switch (op->mem.base) {
+			case X86_REG_BP:
+			case X86_REG_EBP:
+			case X86_REG_ESP:
+				segment = "ss";
+				break;
+			default:
+				segment = "ds";
+				break;
+			}
+		}
+	}
+	const bool offset_wrap = (base && index) || (disp && (base || index))
+		|| (index && op->mem.scale > 1) || op->mem.base == X86_REG_EIP;
+	x86_esil_finish_addr (sb, offset_wrap && (addr_bits == 16 || addr_bits != gop->bits)? addr_bits: 64, segment);
+	return sb;
+}
+
 static char *getarg(struct Getarg* gop, int n, int set, char *setop, ut32 *bitsize) {
 	const char *setarg = r_str_get (setop);
 	cs_insn *insn = gop->insn;
@@ -393,61 +446,11 @@ static char *getarg(struct Getarg* gop, int n, int set, char *setop, ut32 *bitsi
 			return r_str_newf ("%"PFMT64u",%s=[%d]", (ut64)op.imm, setarg, op.size);
 		}
 		return r_str_newf ("%"PFMT64u, (ut64)op.imm);
-	case X86_OP_MEM:
-		{
-		// address = (base + (index * scale) + offset)
-		int component_count = 0;
-		const char *base = cs_reg_name (handle, op.mem.base);
-		const char *index = cs_reg_name (handle, op.mem.index);
-		int scale = op.mem.scale;
-		st64 disp = op.mem.disp;
-		RStrBuf *sb = r_strbuf_new ("");
-		if (disp != 0) {
-			r_strbuf_setf (sb, "0x%"PFMT64x",", (disp < 0) ? -disp : disp); // out
-			component_count++;
-		}
-		if (index) {
-			if (scale > 1) {
-				r_strbuf_appendf (sb, "%s,%d,*,", index, scale);
-			} else {
-				r_strbuf_appendf (sb, "%s,", index);
-			}
-			component_count++;
-		}
-		if (base) {
-			r_strbuf_appendf (sb, "%s,", base);
-			component_count++;
-		}
-		if (component_count > 1) {
-			if (component_count > 2) {
-				r_strbuf_append (sb, "+,");
-			}
-			if (disp < 0) {
-				r_strbuf_append (sb, "-");
-			} else {
-				r_strbuf_append (sb, "+");
-			}
-		} else {
-			size_t blen = r_strbuf_length (sb);
-			if (blen > 0) {
-				r_strbuf_slice (sb, 0, blen - 1);
-			}
-		}
-
-		// set = 2 is reserved for lea, where the operand is a memory address,
-		// but the corresponding memory is not loaded.
+	case X86_OP_MEM: {
+		RStrBuf *sb = memaddr_esil (gop, &op);
 		if (set == 1) {
-			size_t len = strlen (setarg);
-			if (len > 0 && setarg[len - 1] == ',') {
-				r_strbuf_appendf (sb, ",%s%s=[%d]", setarg,
-					gop->bits == 32 ? "0xffffffff,&," : "", op.size == 10? 8: op.size);
-			} else {
-				r_strbuf_appendf (sb, ",%s=[%d]", setarg, op.size == 10? 8: op.size);
-			}
+			r_strbuf_appendf (sb, ",%s=[%d]", setarg, op.size == 10? 8: op.size);
 		} else if (set == 0) {
-			if (r_strbuf_length (sb) == 0) {
-				r_strbuf_set (sb, "0");
-			}
 			r_strbuf_appendf (sb, ",[%d]", op.size == 10? 8: op.size);
 		}
 		return r_strbuf_drain (sb);
@@ -514,10 +517,9 @@ static char *getarg_vector_lane(struct Getarg *gop, int n, int offset, int bytes
 	cs_insn *insn = gop->insn;
 	char *arg = getarg (gop, n, 2, NULL, NULL);
 	char *result;
-	if (INSOP (n).type == X86_OP_MEM) {
-		const int addrsize = insn->detail->x86.addr_size;
-		const char *wrap = addrsize == 4? "0xffffffff,&,": addrsize == 2? "0xffff,&,": "";
-		result = r_str_newf ("%d,%s,%s+,%s[%d]", offset, R_STR_ISEMPTY (arg)? "0": arg, wrap, write? "=": "", bytes);
+	if (ISMEM (n)) {
+		const char *wrap = gop->bits == 32 && insn->detail->x86.addr_size == 4? "0xffffffff,&,": "";
+		result = r_str_newf ("%d,%s,%s+,%s[%d]", offset, arg, wrap, write? "=": "", bytes);
 	} else if (bytes == 8) {
 		result = r_str_newf ("%s[%d]%s", arg, offset / 8, write? ",=": "");
 	} else {
@@ -1640,13 +1642,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 		{
 			src = getarg (&gop, 1, 2, NULL, NULL);
 			dst = getarg (&gop, 0, 1, NULL, NULL);
-			// with an address-size prefix the effective address wraps at the smaller size
-			const int addr_bits = insn->detail->x86.addr_size * 8;
-			if (addr_bits > 0 && addr_bits < bits) {
-				esilprintf (op, "%s,0x%"PFMT64x",&,%s", src, r_num_bitmask (addr_bits), dst);
-			} else {
-				esilprintf (op, "%s,%s", src, dst);
-			}
+			esilprintf (op, "%s,%s", src, dst);
 			free (src);
 			free (dst);
 		}

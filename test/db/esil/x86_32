@@ -2705,3 +2705,21 @@ EXPECT=<<EOF
 0x00010013
 EOF
 RUN
+
+NAME=x86-32 ESIL honors a 16-bit address-size override
+FILE=malloc://0x10200
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx 678a00
+wx 42 @ 0x130
+wx 43 @ 0x10130
+aei
+ar bx=0xfff0
+ar si=0x140
+aes
+ar al
+EOF
+EXPECT=<<EOF
+0x00000042
+EOF
+RUN

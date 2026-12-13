@@ -1,3 +1,57 @@
+NAME=x86-16 ESIL wraps offsets before adding a segment base
+FILE=malloc://0x101000
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 8a008a02268a00268d00678a041364a0000165a00001
+wx 11 @ 0x20130
+wx 22 @ 0x30130
+wx 33 @ 0x100120
+wx 44 @ 0x120
+wx 55 @ 0x30200
+wx 66 @ 0x40100
+wx 77 @ 0x50100
+aei
+ar ds=0x2000
+ar ss=0x3000
+ar es=0xffff
+ar fs=0x4000
+ar gs=0x5000
+ar ebx=0x0000fff0
+ar bp=0xfff0
+ar si=0x140
+aes
+ar al
+aes
+ar al
+aes
+ar al
+aes
+ar ax
+ar ip=4
+e esil.addr.size=20
+aes
+ar al
+ar ebx=0x10000
+ar edx=0x200
+2aes
+ar al
+aes
+ar al
+aes
+ar al
+EOF
+EXPECT=<<EOF
+0x00000011
+0x00000022
+0x00000033
+0x00000130
+0x00000044
+0x00000055
+0x00000066
+0x00000077
+EOF
+RUN
+
 NAME=x86: aeso on call
 FILE=malloc://1024
 CMDS=<<EOF

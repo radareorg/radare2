@@ -59,6 +59,8 @@ static char *get_reg_profile(RArchSession *as) {
 		"seg	ss	.16	54	0\n"
 		"seg	ds	.16	56	0\n"
 		"seg	es	.16	58	0\n"
+		"seg	fs	.16	36	0\n"
+		"seg	gs	.16	40	0\n"
 		"flg	eflags	.32	.448	0\n"
 		"gpr	flags	.16	56	0\n"
 		"flg	cf	.1	.448	0\n"

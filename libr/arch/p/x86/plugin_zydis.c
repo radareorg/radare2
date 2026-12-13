@@ -4,6 +4,7 @@
 #include <r_anal.h>
 #include <r_core.h>
 #include <r_lib.h>
+#include "addr_esil.inc.c"
 #include "getpc.inc.c"
 #include "stack_esil.inc.c"
 
@@ -450,15 +451,26 @@ static char *memaddr_esil(const ZydisDecodedInstruction *insn, const ZydisDecode
 	if (!op || op->type != ZYDIS_OPERAND_TYPE_MEMORY) {
 		return NULL;
 	}
+	const int addr_bits = insn->address_width;
 	if (is_mem_riprel (op)) {
-		return r_str_newf ("0x%"PFMT64x, addr + insn->length + op->mem.disp.value);
+		const ut64 target = addr + insn->length + op->mem.disp.value;
+		return r_str_newf ("0x%" PFMT64x, target & r_num_bitmask (addr_bits));
 	}
-	if (is_mem_abs (op)) {
-		return r_str_newf ("0x%"PFMT64x, (ut64)op->mem.disp.value);
+	const bool use_segment = insn->machine_mode == ZYDIS_MACHINE_MODE_LEGACY_16
+		&& insn->mnemonic != ZYDIS_MNEMONIC_LEA && op->mem.segment != ZYDIS_REGISTER_NONE;
+	const char *segment = use_segment? zyreg (op->mem.segment): NULL;
+	const bool absolute = is_mem_abs (op);
+	if (absolute && !segment) {
+		return r_str_newf ("0x%" PFMT64x, (ut64)op->mem.disp.value & r_num_bitmask (addr_bits));
 	}
 	RStrBuf *sb = r_strbuf_new ("");
 	if (!sb) {
 		return NULL;
+	}
+	if (absolute) {
+		r_strbuf_setf (sb, "0x%" PFMT64x, (ut64)op->mem.disp.value & r_num_bitmask (addr_bits));
+		x86_esil_finish_addr (sb, 64, segment);
+		return r_strbuf_drain (sb);
 	}
 	int count = 0;
 	if (op->mem.base != ZYDIS_REGISTER_NONE) {
@@ -483,6 +495,9 @@ static char *memaddr_esil(const ZydisDecodedInstruction *insn, const ZydisDecode
 	if (!count) {
 		r_strbuf_set (sb, "0");
 	}
+	const bool offset_wrap = count > 1 || op->mem.scale > 1;
+	const bool narrow_offset = addr_bits == 16 || insn->machine_mode != ZYDIS_MACHINE_MODE_LEGACY_32;
+	x86_esil_finish_addr (sb, offset_wrap && narrow_offset? addr_bits: 64, segment);
 	return r_strbuf_drain (sb);
 }
 
