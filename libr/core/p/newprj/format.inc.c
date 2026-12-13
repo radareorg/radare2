@@ -34,12 +34,12 @@ static const char *rprj_st_get(R2ProjectStringTable *st, ut32 idx) {
 	if (!st || !st->data || idx >= st->size) {
 		return NULL;
 	}
-	const ut8 *s = st->data + idx;
-	return memchr (s, 0, st->size - idx)? (const char *)s: NULL;
+	// The whole table ends in NUL, checked once at load time.
+	return (const char *)st->data + idx;
 }
 
 static bool rprj_st_is_valid(R2ProjectStringTable *st) {
-	return st && st->data && st->size > 0 && st->data[st->size - 1] == 0 && rprj_st_get (st, 0);
+	return st && st->data && st->size > 0 && st->data[st->size - 1] == 0;
 }
 
 static void rprj_st_write(RBuffer *b, R2ProjectStringTable *st) {
@@ -48,22 +48,23 @@ static void rprj_st_write(RBuffer *b, R2ProjectStringTable *st) {
 
 static ut32 rprj_st_append(R2ProjectStringTable *st, const char *s) {
 	const size_t slen = strlen (s) + 1;
-	const size_t newsize = st->size + slen;
+	if (slen > UT32_MAX - st->size) {
+		return UT32_MAX;
+	}
+	const ut32 newsize = st->size + slen;
 	if (newsize > st->capacity) {
-		const size_t new_capacity = newsize + 1024;
-		ut8 *nb = st->data? realloc (st->data, new_capacity): malloc (new_capacity);
+		const ut32 extra = R_MAX (1024U, st->capacity / 2);
+		const ut32 new_capacity = newsize + R_MIN (extra, UT32_MAX - newsize);
+		ut8 *nb = realloc (st->data, new_capacity);
 		if (!nb) {
 			return UT32_MAX;
 		}
 		st->data = nb;
 		st->capacity = new_capacity;
 	}
-	if (!st->data) {
-		return UT32_MAX;
-	}
 	memcpy (st->data + st->size, s, slen);
-	ut32 index = st->size;
-	st->size += slen;
+	const ut32 index = st->size;
+	st->size = newsize;
 	return index;
 }
 

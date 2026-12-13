@@ -316,6 +316,7 @@ f a.one=0x100
 f a.two=0x110
 fs+beta
 f b.one=0x200
+f b.shared=0x100
 fs *
 f loose=0x300
 prj save .tmp/newprj-multi.prj > /dev/null
@@ -333,8 +334,23 @@ EOF
 EXPECT=<<EOF
 0x00000100 1 a.one
 0x00000110 1 a.two
+0x00000100 1 b.shared
 0x00000200 1 b.one
 loose
+EOF
+RUN
+
+NAME=newprj restores the active decoder with unchanged settings
+FILE=bins/dex/14d9.dex
+CMDS=<<EOF
+mkdir .tmp
+prj save .tmp/newprj-dex.prj > /dev/null
+prj load .tmp/newprj-dex.prj > /dev/null
+pi 1 @ entry0
+rm .tmp/newprj-dex.prj
+EOF
+EXPECT=<<EOF
+const/16 v2, 0x80
 EOF
 RUN
 

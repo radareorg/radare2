@@ -16,15 +16,8 @@ static void rprj_le32_patch(RBuffer *b, ut64 at, ut32 v) {
 	r_buf_write_at (b, at, buf, sizeof (buf));
 }
 
-static ut8 emit_str(RPrjCursor *cur, ut8 bit, const char *s) {
-	if (R_STR_ISNOTEMPTY (s)) {
-		rprj_write_le32 (cur->b, rprj_st_append (cur->st, s));
-		return bit;
-	}
-	return 0;
-}
-
-static void rprj_flag_write_one(RPrjCursor *cur, RFlagItem *fi) {
+static bool flag_foreach_cb(RFlagItem *fi, void *user) {
+	RPrjCursor *cur = user;
 	R2ProjectAddr addr = rprj_mod_addr (cur, fi->addr);
 	const ut32 space_idx = fi->space? fi->space->privtag: UT32_MAX;
 	const RFlagItemMeta *fim = r_flag_get_meta (cur->core->flags, fi->id);
@@ -33,31 +26,32 @@ static void rprj_flag_write_one(RPrjCursor *cur, RFlagItem *fi) {
 	const char *rw = (R_STR_ISNOTEMPTY (fi->rawname)
 			&& strcmp (fi->rawname, fi->name)
 			&& (!rn || strcmp (fi->rawname, rn)))? fi->rawname: NULL;
-	// Reserve head, emit tail (accumulating extras), patch head.
-	ut64 head_at = r_buf_at (cur->b);
-		ut8 head[RPRJ_FLAG_SIZE] = {0};
-	r_buf_write (cur->b, head, sizeof (head));
+	const char *strings[] = {
+		rn, rw, fim? fim->type: NULL, fim? fim->color: NULL,
+		fim? fim->comment: NULL, fim? fim->alias: NULL
+	};
+	ut8 record[RPRJ_FLAG_SIZE + (1 + R_ARRAY_SIZE (strings)) * sizeof (ut32)];
+	ut8 *tail = record + RPRJ_FLAG_SIZE;
 	ut8 extras = fi->demangled? RPRJ_FLAG_DEMANGLED: 0;
 	if (space_idx != UT32_MAX) {
 		extras |= RPRJ_FLAG_SPACE;
-		rprj_write_le32 (cur->b, space_idx);
+		r_write_le32 (tail, space_idx);
+		tail += sizeof (ut32);
 	}
-	extras |= emit_str (cur, RPRJ_FLAG_REALNAME, rn);
-	extras |= emit_str (cur, RPRJ_FLAG_RAWNAME, rw);
-	extras |= emit_str (cur, RPRJ_FLAG_TYPE, fim? fim->type: NULL);
-	extras |= emit_str (cur, RPRJ_FLAG_COLOR, fim? fim->color: NULL);
-	extras |= emit_str (cur, RPRJ_FLAG_COMMENT, fim? fim->comment: NULL);
-	extras |= emit_str (cur, RPRJ_FLAG_ALIAS, fim? fim->alias: NULL);
-	r_write_le32 (head + 0, rprj_st_append (cur->st, fi->name));
-	r_write_le32 (head + 4, addr.mod);
-	r_write_le64 (head + 8, addr.delta);
-	r_write_le32 (head + 16, fi->size);
-	head[20] = extras;
-	r_buf_write_at (cur->b, head_at, head, sizeof (head));
-}
-
-static bool flag_foreach_cb(RFlagItem *fi, void *user) {
-	rprj_flag_write_one (user, fi);
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (strings); i++) {
+		if (R_STR_ISNOTEMPTY (strings[i])) {
+			extras |= RPRJ_FLAG_REALNAME << i;
+			r_write_le32 (tail, rprj_st_append (cur->st, strings[i]));
+			tail += sizeof (ut32);
+		}
+	}
+	r_write_le32 (record, rprj_st_append (cur->st, fi->name));
+	r_write_le32 (record + 4, addr.mod);
+	r_write_le64 (record + 8, addr.delta);
+	r_write_le32 (record + 16, fi->size);
+	record[20] = extras;
+	r_buf_write (cur->b, record, tail - record);
 	return true;
 }
 

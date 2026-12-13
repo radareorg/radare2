@@ -148,6 +148,11 @@ static void rprj_eval_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 			if (cur->sandbox && node && (node->flags & CN_SENSITIVE)) {
 				continue;
 			}
+			// Skip redundant string scans. Other callbacks may restore state even for equal values.
+			if (node && (!strncmp (name, "bin.str.", 8) || !strcmp (name, "bin.charset"))
+					&& !strcmp (node->value, value)) {
+				continue;
+			}
 			if (!rprj_eval_needs_approval (node, name, value)
 					|| (cur->run_cmds && (!node || strcmp (node->value, value)))) {
 				r_config_set (core->config, name, value);
@@ -222,7 +227,6 @@ static bool read_flag_extras(RPrjCursor *cur, ut8 extras, ut64 next_entry, RPrjF
 	return true;
 }
 
-static void rprj_diff_seen_addr(RList *seen, ut64 addr);
 static void rprj_print_flag_script(RPrjCursor *cur, RFlagItem *fi);
 static bool rprj_flag_differs(RFlag *flags, RFlagItem *fi, ut64 addr, ut64 size, RPrjFlagExtras *fe, ut8 extras);
 static bool rprj_diff_flag_foreach_cb(RFlagItem *fi, void *user);
@@ -241,7 +245,14 @@ static void rprj_flag_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 		R_LOG_WARN ("Invalid flag record count %u", fcount);
 		fcount = (ut32)bmax;
 	}
-	RList *seen = (mode & R_CORE_NEWPRJ_MODE_DIFF)? r_list_newf (free): NULL;
+	if (mode & R_CORE_NEWPRJ_MODE_LOAD) {
+		r_flag_reserve (core->flags, fcount);
+	}
+	const bool diff = (mode & R_CORE_NEWPRJ_MODE_DIFF) != 0;
+	HtUU *seen = diff? ht_uu_new0 (): NULL;
+	if (diff && !seen) {
+		return;
+	}
 	ut32 i;
 	for (i = 0; i < fcount; i++) {
 		if (!rprj_entry_has (b, next_entry, RPRJ_FLAG_SIZE)) {
@@ -280,10 +291,10 @@ static void rprj_flag_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 			r_strbuf_appendf (cur->out, "'f %s %"PFMT64u" 0x%08"PFMT64x"\n",
 				flag_name, flag.size, va);
 		}
-		if (mode & R_CORE_NEWPRJ_MODE_DIFF) {
+		if (diff) {
 			RFlagItem *fi = r_flag_get (core->flags, flag_name);
 			if (fi) {
-				rprj_diff_seen_addr (seen, fi->id);
+				ht_uu_insert (seen, fi->id, 1);
 				if (rprj_flag_differs (core->flags, fi, va, flag.size, &fe, flag.extras)) {
 					rprj_print_flag_script (cur, fi);
 				}
@@ -292,14 +303,12 @@ static void rprj_flag_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 			}
 		}
 		if (mode & R_CORE_NEWPRJ_MODE_LOAD) {
-			RFlagItem *fi = fe.space
-				? r_flag_set_inspace (core->flags, fe.space, flag_name, va, flag.size)
-				: r_flag_set (core->flags, flag_name, va, flag.size);
+			RFlagItem *fi = r_flag_set (core->flags, flag_name, va, flag.size);
 			if (!fi) {
 				continue;
 			}
 			// override autospace's prefix match with what the file encoded
-			fi->space = fe.space? r_flag_space_get (core->flags, fe.space): NULL;
+			fi->space = r_spaces_add (&core->flags->spaces, fe.space);
 			fi->demangled = (flag.extras & RPRJ_FLAG_DEMANGLED);
 			if (fe.realname) {
 				r_flag_item_set_realname (core->flags, fi, fe.realname);
@@ -326,11 +335,11 @@ static void rprj_flag_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 			}
 		}
 	}
-	if (mode & R_CORE_NEWPRJ_MODE_DIFF) {
+	if (diff) {
 		R2ProjectDiffCtx ctx = { cur, seen };
 		r_flag_foreach (core->flags, rprj_diff_flag_foreach_cb, &ctx);
 	}
-	r_list_free (seen);
+	ht_uu_free (seen);
 }
 
 static void rprj_block_load(RPrjCursor *cur, RAnalFunction *fcn, R2ProjectBlock *pbb, int mode, ut64 fcn_addr, RColor *colors, ut32 ncolors) {
@@ -476,17 +485,6 @@ static R2ProjectDiffVar *rprj_diff_var_find(RList *vars, ut8 kind, st32 delta) {
 	return NULL;
 }
 
-static bool rprj_diff_has_addr(RList *addrs, ut64 addr) {
-	RListIter *iter;
-	R2ProjectDiffAddr *a;
-	r_list_foreach (addrs, iter, a) {
-		if (a->addr == addr) {
-			return true;
-		}
-	}
-	return false;
-}
-
 static R2ProjectDiffBlock *rprj_diff_block_find(RList *bbs, ut64 addr) {
 	RListIter *iter;
 	R2ProjectDiffBlock *bb;
@@ -508,12 +506,6 @@ static R2ProjectDiffXref *rprj_diff_xref_find(RList *xrefs, ut64 from, ut64 to, 
 		}
 	}
 	return NULL;
-}
-
-static void rprj_diff_seen_addr(RList *seen, ut64 addr) {
-	R2ProjectDiffAddr *a = R_NEW (R2ProjectDiffAddr);
-	a->addr = addr;
-	r_list_append (seen, a);
 }
 
 static void rprj_print_meta_script(RPrjCursor *cur, RAnalMetaType type, ut64 addr, const char *text) {
@@ -606,7 +598,7 @@ static void rprj_print_hint_script(RPrjCursor *cur, ut64 addr, RAnalAddrHintType
 
 static bool rprj_diff_flag_foreach_cb(RFlagItem *fi, void *user) {
 	R2ProjectDiffCtx *ctx = (R2ProjectDiffCtx *)user;
-	if (fi && !rprj_diff_has_addr (ctx->seen, fi->id)) {
+	if (fi && !ht_uu_find (ctx->seen, fi->id, NULL)) {
 		rprj_print_flag_script (ctx->cur, fi);
 	}
 	return true;
@@ -617,7 +609,7 @@ static bool rprj_diff_hints_cb(ut64 addr, const RVecAnalAddrHintRecord *records,
 	const RAnalAddrHintRecord *record;
 	R_VEC_FOREACH (records, record) {
 		ut64 key = (addr << 8) | (ut64)record->type;
-		if (rprj_diff_has_addr (ctx->seen, key)) {
+		if (ht_uu_find (ctx->seen, key, NULL)) {
 			continue;
 		}
 		switch (record->type) {
@@ -792,7 +784,7 @@ static void rprj_diff_function_vars(RPrjCursor *cur, RAnalFunction *fcn, RList *
 }
 
 static bool rprj_function_resolve(RPrjCursor *cur, int mode, R2ProjectFunction *pfcn,
-		R2ProjectFunctionAttr *attrs, ut32 nattrs, RList *pfcns, ut64 *out_va, RAnalFunction **out_fcn) {
+		R2ProjectFunctionAttr *attrs, ut32 nattrs, HtUU *pfcns, ut64 *out_va, RAnalFunction **out_fcn) {
 	RCore *core = cur->core;
 	const char *name = rprj_st_get (cur->st, pfcn->name);
 	ut64 va = UT64_MAX;
@@ -803,9 +795,7 @@ static bool rprj_function_resolve(RPrjCursor *cur, int mode, R2ProjectFunction *
 		return false;
 	}
 	if (mode & R_CORE_NEWPRJ_MODE_DIFF) {
-		R2ProjectDiffAddr *df = R_NEW (R2ProjectDiffAddr);
-		df->addr = va;
-		r_list_append (pfcns, df);
+		ht_uu_insert (pfcns, va, 1);
 		fcn = r_anal_get_function_at (core->anal, va);
 	}
 	if (mode & R_CORE_NEWPRJ_MODE_SCRIPT) {
@@ -872,7 +862,7 @@ static void rprj_function_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 	ut32 ncolors = 0;
 	RColor *colors = NULL;
 	R2ProjectFunctionAttr *attrs = NULL;
-	RList *pfcns = NULL;
+	HtUU *pfcns = NULL;
 	RList *pbbs = NULL;
 	RList *pvars = NULL;
 	if (!rprj_entry_has (b, next_entry, sizeof (ncolors)) || !rprj_read_le32 (b, &ncolors)) {
@@ -930,7 +920,10 @@ static void rprj_function_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 		count = (ut32)fbmax;
 	}
 	const bool diff = (mode & R_CORE_NEWPRJ_MODE_DIFF) != 0;
-	pfcns = diff? r_list_newf (free): NULL;
+	pfcns = diff? ht_uu_new0 (): NULL;
+	if (diff && !pfcns) {
+		goto cleanup;
+	}
 	ut32 i;
 	for (i = 0; i < count && r_buf_at (b) < next_entry; i++) {
 		R2ProjectFunction pfcn;
@@ -1011,7 +1004,7 @@ static void rprj_function_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 		RAnalFunction *fcn;
 		RList *fcns = r_anal_get_fcns (core->anal);
 		r_list_foreach (fcns, iter, fcn) {
-			if (fcn && !rprj_diff_has_addr (pfcns, fcn->addr)) {
+			if (fcn && !ht_uu_find (pfcns, fcn->addr, NULL)) {
 				rprj_print_function_script (cur, fcn);
 			}
 		}
@@ -1019,7 +1012,7 @@ static void rprj_function_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 cleanup:
 	r_list_free (pvars);
 	r_list_free (pbbs);
-	r_list_free (pfcns);
+	ht_uu_free (pfcns);
 	free (attrs);
 	free (colors);
 }
@@ -1066,7 +1059,10 @@ static void rprj_meta_load(RPrjCursor *cur, int mode, ut64 next_entry, RAnalMeta
 	const bool vartype = type == R_META_TYPE_VARTYPE;
 	const char *kind = vartype? "type annotation": "comment";
 	const bool diff = (mode & R_CORE_NEWPRJ_MODE_DIFF) != 0;
-	RList *seen = diff? r_list_newf (free): NULL;
+	HtUU *seen = diff? ht_uu_new0 (): NULL;
+	if (diff && !seen) {
+		return;
+	}
 	while (rprj_entry_remaining (b, next_entry) >= RPRJ_CMNT_SIZE) {
 		const ut64 at = r_buf_at (b);
 		R2ProjectComment cmnt;
@@ -1098,7 +1094,7 @@ static void rprj_meta_load(RPrjCursor *cur, int mode, ut64 next_entry, RAnalMeta
 			free (b64);
 		}
 		if (diff) {
-			rprj_diff_seen_addr (seen, va);
+			ht_uu_insert (seen, va, 1);
 			const char *current = r_meta_get_string (core->anal, type, va);
 			if (strcmp (r_str_get (current), cmnt_text)) {
 				rprj_print_meta_script (cur, type, va, current);
@@ -1110,12 +1106,12 @@ static void rprj_meta_load(RPrjCursor *cur, int mode, ut64 next_entry, RAnalMeta
 		RAnalMetaItem *item;
 		r_interval_tree_foreach (&core->anal->meta, it, item) {
 			RIntervalNode *node = r_interval_tree_iter_get (&it);
-			if (item->type == type && !rprj_diff_has_addr (seen, node->start)) {
+			if (item->type == type && !ht_uu_find (seen, node->start, NULL)) {
 				rprj_print_meta_script (cur, type, node->start, item->str);
 			}
 		}
 	}
-	r_list_free (seen);
+	ht_uu_free (seen);
 }
 
 static void rprj_cmnt_load(RPrjCursor *cur, int mode, ut64 next_entry) {
@@ -1227,7 +1223,7 @@ static void rprj_xref_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 	r_list_free (seen);
 }
 
-static void rprj_hint_apply(RPrjCursor *cur, int mode, ut64 va, ut32 hint_kind, int value, RList *seen) {
+static void rprj_hint_apply(RPrjCursor *cur, int mode, ut64 va, ut32 hint_kind, int value, HtUU *seen) {
 	RCore *core = cur->core;
 	const bool immbase = hint_kind == 1;
 	const RAnalAddrHintType ht = immbase? R_ANAL_ADDR_HINT_TYPE_IMMBASE: R_ANAL_ADDR_HINT_TYPE_NEW_BITS;
@@ -1235,7 +1231,7 @@ static void rprj_hint_apply(RPrjCursor *cur, int mode, ut64 va, ut32 hint_kind, 
 		rprj_print_hint_script (cur, va, ht, value);
 	}
 	if (mode & R_CORE_NEWPRJ_MODE_DIFF) {
-		rprj_diff_seen_addr (seen, (va << 8) | (ut64)ht);
+		ht_uu_insert (seen, (va << 8) | (ut64)ht, 1);
 		int curval = 0;
 		if (!rprj_current_hint_value (core->anal, va, ht, &curval) || curval != value) {
 			if (curval) {
@@ -1258,7 +1254,10 @@ static void rprj_hint_apply(RPrjCursor *cur, int mode, ut64 va, ut32 hint_kind, 
 static void rprj_hint_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 	RBuffer *b = cur->b;
 	const bool diff = (mode & R_CORE_NEWPRJ_MODE_DIFF) != 0;
-	RList *seen = diff? r_list_newf (free): NULL;
+	HtUU *seen = diff? ht_uu_new0 (): NULL;
+	if (diff && !seen) {
+		return;
+	}
 	while (rprj_entry_remaining (b, next_entry) >= RPRJ_HINT_SIZE) {
 		const ut64 at = r_buf_at (b);
 		R2ProjectHint hint;
@@ -1280,7 +1279,7 @@ static void rprj_hint_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 		R2ProjectDiffCtx ctx = { cur, seen };
 		r_anal_addr_hints_foreach (cur->core->anal, rprj_diff_hints_cb, &ctx);
 	}
-	r_list_free (seen);
+	ht_uu_free (seen);
 }
 
 static const char *rprj_breakpoint_module_name(RPrjCursor *cur, R2ProjectAddr *addr) {
@@ -1388,7 +1387,10 @@ static void rprj_breakpoint_add(RBreakpoint *bp, const RBreakpointItem *saved) {
 static void rprj_breakpoint_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 	RBuffer *b = cur->b;
 	const bool diff = (mode & R_CORE_NEWPRJ_MODE_DIFF) != 0;
-	RList *seen = diff? r_list_newf (free): NULL;
+	HtUU *seen = diff? ht_uu_new0 (): NULL;
+	if (diff && !seen) {
+		return;
+	}
 	while (rprj_entry_remaining (b, next_entry)) {
 		const ut64 at = r_buf_at (b);
 		R2ProjectBreakpoint bp;
@@ -1437,7 +1439,7 @@ static void rprj_breakpoint_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 			rprj_print_breakpoint (cur, &saved);
 		}
 		if (diff) {
-			rprj_diff_seen_addr (seen, va);
+			ht_uu_insert (seen, va, 1);
 			RBreakpointItem *curbp = cur->core->dbg && cur->core->dbg->bp
 				? r_bp_get_at (cur->core->dbg->bp, va): NULL;
 			if (curbp && (curbp->internal || curbp->swstep)) {
@@ -1462,12 +1464,12 @@ static void rprj_breakpoint_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 		RBreakpointItem *bp;
 		RListIter *iter;
 		r_list_foreach (cur->core->dbg->bp->bps, iter, bp) {
-			if (!bp->internal && !bp->swstep && !rprj_diff_has_addr (seen, bp->addr)) {
+			if (!bp->internal && !bp->swstep && !ht_uu_find (seen, bp->addr, NULL)) {
 				rprj_print_breakpoint (cur, bp);
 			}
 		}
 	}
-	r_list_free (seen);
+	ht_uu_free (seen);
 }
 
 static void rprj_print_signal_option(RPrjCursor *cur, ut32 signum, ut32 option) {
@@ -1487,7 +1489,7 @@ static bool rprj_signal_diff_cb(void *user, const char *k, const char *v) {
 	}
 	const int signum = atoi (k + 4);
 	const int option = atoi (v);
-	if (signum > 0 && option && !rprj_diff_has_addr (ctx->seen, (ut64)signum)) {
+	if (signum > 0 && option && !ht_uu_find (ctx->seen, (ut64)signum, NULL)) {
 		rprj_print_signal_option (ctx->cur, (ut32)signum, (ut32)option);
 	}
 	return true;
@@ -1496,7 +1498,10 @@ static bool rprj_signal_diff_cb(void *user, const char *k, const char *v) {
 static void rprj_signal_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 	RBuffer *b = cur->b;
 	const bool diff = (mode & R_CORE_NEWPRJ_MODE_DIFF) != 0;
-	RList *seen = diff? r_list_newf (free): NULL;
+	HtUU *seen = diff? ht_uu_new0 (): NULL;
+	if (diff && !seen) {
+		return;
+	}
 	while (rprj_entry_remaining (b, next_entry)) {
 		const ut64 at = r_buf_at (b);
 		R2ProjectSignal sig;
@@ -1515,7 +1520,7 @@ static void rprj_signal_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 			rprj_print_signal_option (cur, sig.signum, sig.option);
 		}
 		if (diff) {
-			rprj_diff_seen_addr (seen, (ut64)sig.signum);
+			ht_uu_insert (seen, (ut64)sig.signum, 1);
 			const int option = cur->core->dbg? r_debug_signal_what (cur->core->dbg, (int)sig.signum): 0;
 			if (option != (int)sig.option) {
 				rprj_print_signal_option (cur, sig.signum, (ut32)option);
@@ -1529,7 +1534,7 @@ static void rprj_signal_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 		R2ProjectDiffCtx ctx = { cur, seen };
 		sdb_foreach (cur->core->dbg->sgnls, rprj_signal_diff_cb, &ctx);
 	}
-	r_list_free (seen);
+	ht_uu_free (seen);
 }
 
 static void rprj_strs_log(RPrjCursor *cur, ut64 next_entry) {
