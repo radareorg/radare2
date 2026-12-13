@@ -25,6 +25,36 @@ bool test_r_flag_get_set(void) {
 	mu_end;
 }
 
+bool test_r_flag_set_next(void) {
+	RFlag *flags = r_flag_new ();
+	mu_assert_notnull (flags, "new flag table");
+	RFlagItem *first = r_flag_set_next (flags, "foo", 0x10, 1);
+	mu_assert_notnull (first, "first flag");
+	mu_assert_ptreq (r_flag_set_next (flags, "foo", 0x10, 2), first, "reuse first flag");
+	mu_assert_eq (first->size, 2, "update size");
+	RFlagItem *second = r_flag_set_next (flags, "foo", 0x20, 1);
+	mu_assert_notnull (second, "second flag");
+	mu_assert_streq (second->name, "foo.0", "suffix for different address");
+	RFlagItem *third = r_flag_set_next (flags, "foo", 0x30, 1);
+	mu_assert_streq (third->name, "foo.1", "next suffix");
+	mu_assert_ptreq (r_flag_set_next (flags, "foo", 0x30, 3), third, "reuse suffixed flag");
+	mu_assert_true (r_flag_unset_name (flags, "foo.0"), "remove earlier suffix");
+	mu_assert_ptreq (r_flag_set_next (flags, "foo", 0x30, 4), third, "reuse after suffix gap");
+	mu_assert_eq (r_flag_count (flags, NULL), 2, "no duplicate flags");
+	RFlagItem *filtered = r_flag_set_next (flags, "sym.名字", 0x40, 1);
+	mu_assert_notnull (filtered, "filtered name");
+	mu_assert_ptreq (r_flag_set_next (flags, "sym.名字", 0x40, 1), filtered, "reuse filtered name");
+	RFlagItem *other = r_flag_set_next (flags, "sym.名字", 0x50, 1);
+	mu_assert_streq (other->name, "sym..0", "filtered name collision");
+	flags->base = 0x100;
+	flags->mask = 0xff;
+	RFlagItem *based = r_flag_set_next (flags, "based", 0x1234, 1);
+	mu_assert_eq (based->addr, 0x134, "mask and base applied");
+	mu_assert_ptreq (r_flag_set_next (flags, "based", 0x234, 2), based, "reuse with mask and base");
+	r_flag_free (flags);
+	mu_end;
+}
+
 bool test_r_flag_by_spaces(void) {
 	RFlag *flags;
 	RFlagItem *fi;
@@ -299,6 +329,7 @@ bool test_r_flag_hash_reserve(void) {
 
 int all_tests(void) {
 	mu_run_test (test_r_flag_get_set);
+	mu_run_test (test_r_flag_set_next);
 	mu_run_test (test_r_flag_hash_reserve);
 	mu_run_test (test_r_flag_by_spaces);
 	mu_run_test (test_r_flag_get_at);
