@@ -1326,6 +1326,135 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	return true;
 }
 
+typedef struct {
+	bool matched;
+	bool invalid;
+} EncodeArgs;
+
+static int register_index(char kind, const char *arg) {
+	const bool numeric = kind == 'r' && *arg == '$';
+	arg = r_str_skip_prefix (arg, "$");
+	if (!*arg) {
+		return -1;
+	}
+	if (numeric && is_unsigned (arg)) {
+		const char *error = NULL;
+		const ut64 n = r_num_get_err (NULL, arg, &error);
+		return !error && n < 32? (int)n: -1;
+	}
+	const char *const *names;
+	const char *const *abi = NULL;
+	const char *const *alias = NULL;
+	int count = 32;
+	switch (kind) {
+	case 'r':
+		names = loongarch_r_normal_name;
+		abi = loongarch_r_lp64_name;
+		alias = loongarch_r_lp64_name1;
+		break;
+	case 'f':
+		names = loongarch_f_normal_name;
+		abi = loongarch_f_lp64_name;
+		alias = loongarch_f_lp64_name1;
+		break;
+	case 'c':
+		names = loongarch_c_normal_name;
+		count = R_ARRAY_SIZE (loongarch_c_normal_name);
+		break;
+	default:
+		return -1;
+	}
+	int i;
+	for (i = 0; i < count; i++) {
+		if (!strcmp (arg, names[i]) || (abi && !strcmp (arg, abi[i])) || (alias && !strcmp (arg, alias[i]))) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+static st32 encode_arg(char kind, char sub, const char *field, const char *arg, void *user) {
+	EncodeArgs *args = user;
+	if (!kind) {
+		args->matched = true;
+		return 0;
+	}
+	if (kind != 's' && kind != 'u') {
+		const int reg = register_index (kind, arg);
+		if (reg >= 0) {
+			return reg;
+		}
+	} else if (is_signed (arg)) {
+		const bool neg = *arg == '-';
+		const char *error = NULL;
+		const ut64 n = r_num_get_err (NULL, neg? arg + 1: arg, &error);
+		if (!error && n <= ST32_MAX) {
+			return neg? -(st32)n: (st32)n;
+		}
+	}
+	args->invalid = true;
+	return 0;
+}
+
+static bool assemble(char *line, ut32 *word) {
+	r_str_case (line, false);
+	char *comment = strchr (line, '#');
+	if (comment) {
+		*comment = 0;
+	}
+	char *operands = NULL;
+	const char *name = r_str_tok_r (line, " \t\r\n", &operands);
+	if (!name) {
+		return false;
+	}
+	r_str_trim (operands);
+	const char *argv[MAX_ARG_NUM_PLUS_2];
+	const size_t argc = loongarch_split_args_by_comma (operands, argv);
+	size_t i;
+	for (i = 0; i < argc; i++) {
+		r_str_trim ((char *)argv[i]);
+		if (!*argv[i]) {
+			return false;
+		}
+	}
+	const struct loongarch_ase *ase;
+	for (ase = loongarch_ASEs; ase->enabled; ase++) {
+		if (!*ase->enabled || (ase->include && !*ase->include) || (ase->exclude && *ase->exclude)) {
+			continue;
+		}
+		const struct loongarch_opcode *op;
+		for (op = ase->opcodes; op->name; op++) {
+			if (!op->mask || *name != *op->name || strcmp (name, op->name)
+					|| (op->include && !*op->include) || (op->exclude && *op->exclude)) {
+				continue;
+			}
+			EncodeArgs args = { 0 };
+			const ut32 bits = loongarch_foreach_args (op->format, argv, encode_arg, &args);
+			if (args.matched && !args.invalid) {
+				*word = op->match | bits;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+static bool encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
+	char *line = strdup (op->mnemonic);
+	if (!line) {
+		return false;
+	}
+	ut32 word;
+	const bool ok = assemble (line, &word);
+	free (line);
+	if (!ok) {
+		return false;
+	}
+	ut8 buf[INSNLEN];
+	r_write_le32 (buf, word);
+	return r_anal_op_set_bytes (op, op->addr, buf, sizeof (buf));
+}
+
 static int archinfo(RArchSession *as, ut32 q) {
 	return INSNLEN;
 }
@@ -1424,6 +1553,7 @@ const RArchPlugin r_arch_plugin_loongarch_gnu = {
 	.bits = 64,
 	.info = archinfo,
 	.decode = decode,
+	.encode = encode,
 	.regs = regs,
 	.init = init,
 	.fini = fini,

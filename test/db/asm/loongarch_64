@@ -1,0 +1,60 @@
+ad "slt  a0, a1, a2" a4181200
+ad "sltu  a0, a1, a2" a4981200
+ad "slti  a0, a1, -0x1" a4fc3f02
+ad "sltui  a0, a1, -0x800" a4006002
+ad "nor  a0, a1, a2" a4181400
+ad "andn  a0, a1, a2" a4981600
+ad "orn  a0, a1, a2" a4181600
+ad "sll.d  a0, a1, a2" a4981800
+ad "srl.d  a0, a1, a2" a4181900
+ad "sra.d  a0, a1, a2" a4981900
+ad "alsl.w  a0, a1, a2, 0x1" a4180400
+ad "alsl.wu  a0, a1, a2, 0x4" a4980700
+ad "alsl.d  a0, a1, a2, 0x4" a4982d00
+ad "mulh.w  a0, a1, a2" a4981c00
+ad "mulh.wu  a0, a1, a2" a4181d00
+ad "mulh.d  a0, a1, a2" a4181e00
+ad "mulh.du  a0, a1, a2" a4981e00
+ad "mulw.d.w  a0, a1, a2" a4181f00
+ad "mulw.d.wu  a0, a1, a2" a4981f00
+ad "div.w  a0, a1, a2" a4182000
+ad "div.wu  a0, a1, a2" a4182100
+ad "div.d  a0, a1, a2" a4182200
+ad "div.du  a0, a1, a2" a4182300
+ad "mod.d  a0, a1, a2" a4982200
+ad "mod.wu  a0, a1, a2" a4982100
+ad "ldptr.d  a0, sp, -0x10" 64f0ff26
+ad "fadd.d  f0, f1, f2" 20080101
+ad "blt  a1, a0, 0x40 #" a4400060 0x100
+ad "bge  a0, a1, -0x8 #" 85f8ff67
+ad "bltu  a1, a0, 0x40 #" a4400068
+ad "bgeu  a1, a0, 0x40 #" a440006c
+ad "beqz  a0, -0x400000 #" 90000040
+ad "bceqz  fcc0, 0x4 #" 00040048
+ad "b  -0x8 #" fffbff53
+ad "bl  0x7fffffc #" fffdff57
+ad "jirl  ra, ra, -0x4" 21fcff4f
+ad "jirl  zero, ra, 0" 2000004c
+a "MuLh.Du $a0, $r5, $a2" a4981e00
+a "div.d r4, r5, r6" a4182200
+a "slt $4, $5, $6" a4181200
+a "fadd.d fa0, fa1, fa2" 20080101
+
+!a "slt a0, a1"
+!a "slt a0, a1, a2, a3"
+!a "slt a0, , a2"
+!a "slt a0, a1, r32"
+!a "slt a0, a1, $32"
+!a "slt a0, a1, f2"
+!a "slti a0, a1, 2048"
+!a "sltui a0, a1, -2049"
+!a "sltui a0, a1, 0x100000001"
+!a "slti a0, a1, 12junk"
+!a "slli.d a0, a1, 64"
+!a "alsl.d a0, a1, a2, 0"
+!a "alsl.w a0, a1, a2, 5"
+!a "b 2"
+!a "bl 0x8000000"
+!a "blt a1, a0, -0x20004"
+!a "jirl a0, a1, -2"
+!a "jirl a0, a1, 0x20000"
