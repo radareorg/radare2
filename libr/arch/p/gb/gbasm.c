@@ -214,7 +214,7 @@ static int gb_parse_arith1(ut8 *buf, const int minlen, char *buf_asm, ut8 base, 
 	return 2;
 }
 
-static int gb_parse_ld(ut8 *buf, char *dst, bool high) {
+static int gb_parse_ld(ut8 *buf, char *dst, char suffix) {
 	static const char *const pairs[] = { "bc", "de", "hl", "sp" };
 	static const struct {
 		const char *name;
@@ -230,10 +230,10 @@ static int gb_parse_ld(ut8 *buf, char *dst, bool high) {
 	}
 	r_str_case (dst, false);
 	r_str_case (src, false);
-	int dst_reg = gb_reg_idx (dst);
-	int src_reg = gb_reg_idx (src);
 	ut64 number;
-	if (!high) {
+	if (!suffix) {
+		const int dst_reg = gb_reg_idx (dst);
+		const int src_reg = gb_reg_idx (src);
 		if (dst_reg >= 0 && src_reg >= 0) {
 			if (dst_reg == 6 && src_reg == 6) {
 				return 0;
@@ -271,20 +271,26 @@ static int gb_parse_ld(ut8 *buf, char *dst, bool high) {
 	bool load = !strcmp (dst, "a");
 	bool accumulator = load || !strcmp (src, "a");
 	char *mem = load? src: dst;
-	if ((!accumulator && (high || strcmp (src, "sp")))
+	if ((!accumulator && (suffix || strcmp (src, "sp")))
 			|| *mem != '[' || !r_str_endswith (mem, "]")) {
 		return 0;
 	}
 	mem[strlen (mem) - 1] = 0;
 	r_str_trim (++mem);
 	char *offset = strrchr (mem, '+');
-	if (offset && !strcmp (r_str_trim_head_ro (offset + 1), "c")) {
+	if (suffix == 'i' || suffix == 'd') {
+		if (strcmp (mem, "hl")) {
+			return 0;
+		}
+		mem = suffix == 'i'? "hl+": "hl-";
+	} else if (offset && !strcmp (r_str_trim_head_ro (offset + 1), "c")) {
 		*offset = 0;
 		if (!gb_parse_number (mem, UT16_MAX, &number) || number != 0xff00) {
 			return 0;
 		}
 		mem = "c";
 	}
+	const bool high = suffix == 'h';
 	int i;
 	for (i = 0; i < R_ARRAY_SIZE (mem_ops); i++) {
 		if (!strcmp (mem, mem_ops[i].name)) {
@@ -531,7 +537,9 @@ static int gbAsm(const char *buf, ut8 **outbuf) {
 		break;
 	case 0x6c64: // ld
 	case 0x6c6468: // ldh
-		len = gb_parse_ld (opbuf, operands, mn == 0x6c6468);
+	case 0x6c6469: // ldi
+	case 0x6c6464: // ldd
+		len = gb_parse_ld (opbuf, operands, mn_len == 3? buf_asm[2]: 0);
 		break;
 	case 0x727374: //rst
 		if (strlen (buf_asm) < 5) {
