@@ -2,77 +2,12 @@
 
 #include <r_arch.h>
 
-static size_t countChar(const ut8 *buf, int len, char ch) {
-	size_t i;
-	for (i = 0; i < len; i++) {
-		if (buf[i] != ch) {
-			break;
-		}
+static int run_length(const ut8 *buf, int len) {
+	int size = 1;
+	while (size < len && buf[size] == *buf) {
+		size++;
 	}
-	return i;
-}
-
-static int getid(char ch) {
-	const char *const keys = "[]<>+-,.";
-	const char *const cidx = strchr (keys, ch);
-	return cidx? cidx - keys + 1: 0;
-}
-
-static int disassemble(RAnalOp *op, const ut8 *buf, int len) {
-	const ut8 *b;
-	size_t rep = 1;
-
-	/* Count repetitions of the current instruction, unless it's a trap. */
-	if (*buf != 0x00 && *buf != 0xff) {
-		for (b = &buf[1]; b < buf + len && *b == *buf; b++) {
-			rep++;
-		}
-	}
-	const char *buf_asm = "invalid";
-	switch (*buf) {
-	case '[':
-		buf_asm = "while [ptr]";
-		break;
-	case ']':
-		buf_asm = "loop";
-		break;
-	case '>':
-		buf_asm = (rep > 1)? "add ptr": "inc ptr";
-		break;
-	case '<':
-		buf_asm = (rep > 1)? "sub ptr": "dec ptr";
-		break;
-	case '+':
-		buf_asm = (rep > 1)? "add [ptr]": "inc [ptr]";
-		break;
-	case '-':
-		buf_asm = (rep > 1)? "sub [ptr]": "dec [ptr]";
-		break;
-	case ',':
-		buf_asm = "in [ptr]";
-		break;
-	case '.':
-		buf_asm = "out [ptr]";
-		break;
-	case 0xff:
-	case 0x00:
-		buf_asm = "trap";
-		break;
-	default:
-		buf_asm = "nop";
-		break;
-	}
-
-	char buf_asm_local[256];
-	if (rep > 1) {
-		/* Note: snprintf's source and destination buffers may not overlap. */
-		const char *fmt = strchr (buf_asm, ' ')? "%s, %d": "%s %d";
-		snprintf (buf_asm_local, sizeof (buf_asm_local), fmt, buf_asm, rep);
-		buf_asm = buf_asm_local;
-	}
-	op->mnemonic = strdup (buf_asm);
-	op->size = rep;
-	return rep;
+	return size;
 }
 
 static void _write_asm(ut8 *outbuf, size_t outbufsz, int value, int n) {
@@ -172,19 +107,23 @@ static ut64 loop_end(RArchSession *as, const RAnalOp *op, int len) {
 }
 
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
+	static const ut8 ids[256] = {
+		['['] = 1, [']'] = 2, ['<'] = 3, ['>'] = 4,
+		['+'] = 5, ['-'] = 6, [','] = 7, ['.'] = 8,
+		[0] = 9, [0xff] = 9
+	};
 	const int len = op->size;
 	const ut8 *buf = op->bytes;
 	if (len < 1 || !buf) {
 		return false;
 	}
-	if (mask & R_ARCH_OP_MASK_DISASM) {
-		(void) disassemble (op, buf, len);
-	}
+	const char *name;
 	r_strbuf_init (&op->esil);
 	op->size = 1;
-	op->id = getid (buf[0]);
+	op->id = ids[*buf];
 	switch (buf[0]) {
 	case '[':
+		name = "while [ptr]";
 		op->jump = loop_end (as, op, len);
 		op->fail = op->addr + 1;
 		op->type = op->jump == UT64_MAX? R_ANAL_OP_TYPE_UCJMP: R_ANAL_OP_TYPE_CJMP;
@@ -193,49 +132,56 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		}
 		break;
 	case ']':
+		name = "loop";
 		op->type = R_ANAL_OP_TYPE_UCJMP;
 		op->fail = op->addr + 1;
 		r_strbuf_set (&op->esil, "4,brk,-=,ptr,[1],?{,brk,[4],pc,=,}");
 		break;
 	case '>':
-		op->type = R_ANAL_OP_TYPE_ADD;
-		op->size = countChar (buf, len, '>');
-		r_strbuf_setf (&op->esil, "%d,ptr,+=", op->size);
-		break;
 	case '<':
-		op->type = R_ANAL_OP_TYPE_SUB;
-		op->size = countChar (buf, len, '<');
-		r_strbuf_setf (&op->esil, "%d,ptr,-=", op->size);
-		break;
 	case '+':
-		op->size = countChar (buf, len, '+');
-		op->type = R_ANAL_OP_TYPE_ADD;
-		r_strbuf_setf (&op->esil, "%d,ptr,+=[1]", op->size);
-		break;
-	case '-':
-		op->type = R_ANAL_OP_TYPE_SUB;
-		op->size = countChar (buf, len, '-');
-		r_strbuf_setf (&op->esil, "%d,ptr,-=[1]", op->size);
-		break;
+	case '-': {
+		const bool add = *buf == '>' || *buf == '+';
+		const bool cell = *buf == '+' || *buf == '-';
+		op->type = add? R_ANAL_OP_TYPE_ADD: R_ANAL_OP_TYPE_SUB;
+		op->size = run_length (buf, len);
+		r_strbuf_setf (&op->esil, "%d,ptr,%c=%s", op->size, add? '+': '-', cell? "[1]": "");
+		if (mask & R_ARCH_OP_MASK_DISASM) {
+			const char *operand = cell? "[ptr]": "ptr";
+			if (op->size > 1) {
+				op->mnemonic = r_str_newf ("%s %s, %d", add? "add": "sub", operand, op->size);
+			} else {
+				op->mnemonic = r_str_newf ("%s %s", add? "inc": "dec", operand);
+			}
+		}
+		return true;
+	}
 	case '.':
-		// print element in stack to screen
+		name = "out [ptr]";
 		op->type = R_ANAL_OP_TYPE_STORE;
 		r_strbuf_set (&op->esil, "ptr,[1],scr,=[1],1,scr,+=");
 		break;
 	case ',':
+		name = "in [ptr]";
 		op->type = R_ANAL_OP_TYPE_LOAD;
 		r_strbuf_set (&op->esil, "kbd,[1],ptr,=[1],1,kbd,+=");
 		break;
 	case 0x00:
 	case 0xff:
+		name = "trap";
 		op->type = R_ANAL_OP_TYPE_TRAP;
 		break;
 	default:
+		name = "nop";
 		op->type = R_ANAL_OP_TYPE_NOP;
+		op->size = run_length (buf, len);
 		r_strbuf_set (&op->esil, ",");
 		break;
 	}
-	return op->size;
+	if (mask & R_ARCH_OP_MASK_DISASM) {
+		op->mnemonic = op->size > 1? r_str_newf ("%s %d", name, op->size): strdup (name);
+	}
+	return true;
 }
 
 static char *regs(RArchSession *as) {
