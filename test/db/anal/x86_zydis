@@ -1,3 +1,42 @@
+NAME=Zydis x86-16 PUSH and POP wrap SP before adding SS with dword operands
+REQUIRE=zydis
+FILE=malloc://0x20000
+ARGS=-a x86.zydis -b 16
+CMDS=<<EOF
+wx 6650668b4e00665bcf
+aei
+ar ss=0x1000
+ar sp=0
+ar bp=0xfffc
+ar eax=0x12345678
+aes
+ar sp
+p8 4 @ 0x1fffc
+2aes
+ar ecx
+ar ebx
+ar sp
+wx 200034004102 @ 0x10000
+aes
+ar ip
+ar cs
+ar flags
+ar sp
+EOF
+EXPECT=<<EOF
+0x0000fffc
+78563412
+0x12345678
+0x12345678
+0x00000000
+0x00000020
+0x00000034
+0x00000241
+0x00000006
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=Zydis EIP-relative references wrap at the same address as ESIL
 REQUIRE=zydis
 FILE=malloc://0x100

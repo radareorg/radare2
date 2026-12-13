@@ -1691,9 +1691,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	case X86_INS_PUSH:
 		{
 			dst = getarg (&gop, 0, 0, NULL, NULL);
-			const int size = stack_slot_size (insn, bits);
-			esilprintf (op, "%s,%d,%s,-,=[%d],%d,%s,-=",
-				r_str_get_fail (dst, "eax"), size, sp, size, size, sp);
+			x86_push_esil (op, bits, stack_slot_size (insn, bits), r_str_get_fail (dst, "eax"));
 			free (dst);
 		}
 		break;
@@ -1703,15 +1701,8 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	case X86_INS_POPF:
 	case X86_INS_POPFD:
 	case X86_INS_POPFQ:
-		{
-			const int size = stack_slot_size (insn, bits);
-			const char *flags = size == 2? "flags": size == 4? "eflags": "rflags";
-			if (insn->id == X86_INS_PUSHF || insn->id == X86_INS_PUSHFD || insn->id == X86_INS_PUSHFQ) {
-				esilprintf (op, "%d,%s,-=,%s,%s,=[%d]", size, sp, flags, sp, size);
-			} else {
-				esilprintf (op, "%s,[%d],%s,=,%d,%s,+=", sp, size, flags, size, sp);
-			}
-		}
+		x86_push_pop_flags_esil (op, bits, stack_slot_size (insn, bits),
+			insn->id == X86_INS_PUSHF || insn->id == X86_INS_PUSHFD || insn->id == X86_INS_PUSHFQ);
 		break;
 	case X86_INS_LEAVE:
 		x86_leave_esil (op, bits, stack_slot_size (insn, bits) * 8);
@@ -1735,7 +1726,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 					// of the operand after it increments the ESP register.
 					esilprintf (op,
 						"%s,[%d],%d,%s,+=,%s",
-						sp, size, size, sp, dst);
+						stack_addr (bits), size, size, sp, dst);
 					free (dst);
 				}
 				break;
@@ -1763,7 +1754,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 			default:
 				{
 					dst = getarg (&gop, 0, 0, NULL, NULL);
-					esilprintf (op, "%s,[%d],%d,%s,+=,%s,=", sp, size, size, sp, dst);
+					esilprintf (op, "%s,[%d],%d,%s,+=,%s,=", stack_addr (bits), size, size, sp, dst);
 					free (dst);
 					break;
 				}
@@ -1779,10 +1770,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	case X86_INS_IRETD:
 	case X86_INS_IRETQ:
 		if (bits == 16) {
-			const int size = stack_slot_size (insn, bits);
-			esilprintf (op, "%s,[%d],%s,=,%d,%s,+=,%s,[%d],cs,=,%d,%s,+=,%s,[%d],%s,=,%d,%s,+=",
-				sp, size, size == 2? "ip": "eip", size, sp, sp, size, size, sp,
-				sp, size, size == 2? "flags": "eflags", size, sp);
+			x86_iret16_esil (op, stack_slot_size (insn, bits));
 			break;
 		}
 		/* fall through */
@@ -1943,12 +1931,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 				}
 			}
 #endif
-			esilprintf (op,
-					"%s,%s,"
-					"%d,%s,-=,%s,"
-					"=[%d],"
-					"%s,=",
-					arg0, pc, rs, sp, sp, rs, pc);
+			x86_call_esil (op, bits, bits == 16? stack_slot_size (insn, bits): rs, arg0);
 			free (arg0);
 		}
 		break;
@@ -1957,7 +1940,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 			x86_far_call_esil (op, bits, stack_slot_size (insn, bits), INSOP (0).imm, INSOP (1).imm);
 		} else {
 			arg0 = getarg (&gop, 0, 0, NULL, NULL);
-			esilprintf (op, "%s,%d,%s,-=,%s,%s,=[%d],%s,=", arg0, rs, sp, pc, sp, rs, pc);
+			esilprintf (op, "%s,%d,%s,-=,%s,%s,=[%d],%s,=", arg0, rs, sp, pc, stack_addr (bits), rs, pc);
 			free (arg0);
 		}
 		break;

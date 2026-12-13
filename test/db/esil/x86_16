@@ -1,3 +1,42 @@
+NAME=x86-16 PUSH, BP-relative loads, POP and CALL use the same wrapped SS:SP
+FILE=malloc://0x20000
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 508b46005be802009090c3
+aei
+ar sp=0
+ar ss=0x1000
+ar bp=0xfffe
+ar ax=0x1234
+aes
+ar sp
+p8 2 @ 0x1fffe
+ar ax=0
+2aes
+ar ax
+ar bx
+ar sp
+aes
+ar ip
+p8 2 @ 0x1fffe
+aes
+ar ip
+ar sp
+EOF
+EXPECT=<<EOF
+0x0000fffe
+3412
+0x00001234
+0x00001234
+0x00000000
+0x0000000a
+0800
+0x00000008
+0x00000000
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=x86-16 ESIL wraps offsets before adding a segment base
 FILE=malloc://0x101000
 ARGS=-a x86 -b 16
@@ -158,11 +197,12 @@ EOF
 RUN
 
 NAME=16-bit PUSHA saves the original SP and POPA skips its slot
-FILE=malloc://0x200
+FILE=malloc://0x10200
 ARGS=-a x86 -b 16
 CMDS=<<EOF
 wx 6061
 aei
+ar ss=0x1000
 aeim
 ar ax=0x1111
 ar cx=0x2222
@@ -174,8 +214,8 @@ ar di=0x7777
 ar esp=0x10000200
 aes
 ar sp
-p8 16 @ 0x1f0
-wv2 0xbeef @ 0x1f6
+p8 16 @ 0x101f0
+wv2 0xbeef @ 0x101f6
 ar ax=0
 ar cx=0
 ar dx=0
@@ -282,22 +322,23 @@ EXPECT_ERR=
 RUN
 
 NAME=PUSHF and POPF use FLAGS and honor dword overrides
-FILE=malloc://0x200
+FILE=malloc://0x10200
 ARGS=-a x86 -b 16
 CMDS=<<EOF
 wx 9c9d669c669d
 aei
+ar ss=0x1000
 ar sp=0x200
 ar eflags=0x00100243
 aes
 ar sp
-p8 2 @ 0x1fe
+p8 2 @ 0x101fe
 ar flags=0x2
 aes
 ar eflags
 aes
 ar sp
-p8 4 @ 0x1fc
+p8 4 @ 0x101fc
 ar eflags=0x2
 aes
 ar eflags
@@ -316,18 +357,19 @@ EXPECT_ERR=
 RUN
 
 NAME=ENTER and LEAVE use dword frame slots on a 16-bit stack
-FILE=malloc://0x200
+FILE=malloc://0x10200
 ARGS=-a x86 -b 16
 CMDS=<<EOF
 wx 66c810000266c9
 aei
+ar ss=0x1000
 ar esp=0x20180
 ar ebp=0x101c0
-wv4 0x1234 @ 0x1bc
+wv4 0x1234 @ 0x101bc
 aes
 ar ebp
 ar esp
-p8 12 @ 0x174
+p8 12 @ 0x10174
 aes
 ar ebp
 ar esp
@@ -343,21 +385,22 @@ EXPECT_ERR=
 RUN
 
 NAME=16-bit far and interrupt returns restore the complete frame
-FILE=malloc://0x200
+FILE=malloc://0x10200
 ARGS=-a x86 -b 16
 CMDS=<<EOF
 wx ca0400cf66cf
 aei
+ar ss=0x1000
 ar sp=0x100
-wv2 0x20 @ 0x100
-wv2 0x34 @ 0x102
+wv2 0x20 @ 0x10100
+wv2 0x34 @ 0x10102
 aes
 ar ip
 ar cs
 ar sp
 ar ip=3
 ar sp=0x100
-wv2 0x241 @ 0x104
+wv2 0x241 @ 0x10104
 aes
 ar ip
 ar cs
@@ -365,9 +408,9 @@ ar flags
 ar sp
 ar ip=4
 ar sp=0x100
-wv4 0x38 @ 0x100
-wv4 0x42 @ 0x104
-wv4 0x00100243 @ 0x108
+wv4 0x38 @ 0x10100
+wv4 0x42 @ 0x10104
+wv4 0x00100243 @ 0x10108
 aes
 ar eip
 ar cs
