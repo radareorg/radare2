@@ -1207,6 +1207,8 @@ R_API void r_type_del(Sdb *TDB, const char *name) {
 			sdb_unset (TDB, k, 0);
 			free (k);
 		}
+		sdb_unsetf (TDB, 0, "enum.%s", name);
+		sdb_unsetf (TDB, 0, "type.%s.size", name);
 		sdb_unset (TDB, name, 0);
 		r_list_free (list);
 	} else if (!strcmp (kind, "typedef")) {

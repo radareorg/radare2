@@ -304,6 +304,13 @@ static bool test_anal_save_base_type_enum(void) {
 	assert_sdb_eq (anal->sdb_types, reg, "save enum type");
 	sdb_free (reg);
 
+	sdb_num_set (anal->sdb_types, "type.foo.size", 16, 0);
+	sdb_set (anal->sdb_types, "enum.foo.firstCase", "0x1,extra", 0);
+	r_anal_remove_parsed_type (anal, "foo");
+	mu_assert_null (sdb_const_get (anal->sdb_types, "enum.foo", 0), "remove the enum case list");
+	mu_assert_null (sdb_const_get (anal->sdb_types, "enum.foo.0x1", 0), "use the first field for the reverse mapping");
+	mu_assert_null (sdb_const_get (anal->sdb_types, "type.foo.size", 0), "remove the recorded enum width");
+
 	r_anal_free (anal);
 	mu_end;
 }
