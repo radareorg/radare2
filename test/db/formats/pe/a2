@@ -1,13 +1,18 @@
-NAME=PE: a2 - symbols
+NAME=PE a2 symbol count, text symbols, BSS object and imports
 FILE=bins/pe/a2.exe
-CMDS=isq
+CMDS=<<EOF
+isq~?
+isq~0x00401,.dll imp.,_obj
+EOF
 EXPECT=<<EOF
+146
 0x00401000 0 ___mingw_CRTStartup
 0x00401110 0 __gnu_exception_handler@4
 0x00401280 0 _mainCRTStartup
 0x004012a0 0 _WinMainCRTStartup
 0x004012c0 0 _atexit
 0x004012d0 0 __onexit
+0x00405008 0 _obj
 0x004012e0 0 ___gcc_register_frame
 0x00401370 0 ___gcc_deregister_frame
 0x004013c0 0 _main
@@ -30,6 +35,7 @@ EXPECT=<<EOF
 0x00401cd0 0 _register_frame_ctor
 0x00401c20 0 __cexit
 0x00401c90 0 _VirtualProtect@16
+0x00401cfc 0 ___DTOR_LIST__
 0x00401c60 0 _free
 0x00401c10 0 ___p__fmode
 0x00401c68 0 _SetUnhandledExceptionFilter@4
@@ -43,8 +49,11 @@ EXPECT=<<EOF
 0x00401c50 0 _memcpy
 0x00401c70 0 _ExitProcess@4
 0x00401c00 0 ___getmainargs
+0x00401cf0 0 __CTOR_LIST__
+0x00401cf0 0 ___CTOR_LIST__
 0x00401c58 0 _calloc
 0x00401c28 0 _signal
+0x00401cfc 0 __DTOR_LIST__
 0x00401c98 0 _EnterCriticalSection@4
 0x00401c48 0 _abort
 0x00401cc0 0 _InitializeCriticalSection@4

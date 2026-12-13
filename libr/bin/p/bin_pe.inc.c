@@ -920,8 +920,8 @@ static bool symbols_vec(RBinFile *bf) {
 			ptr->name = r_bin_name_new ((char *)symbol->name);
 			ptr->libname = *symbol->libname ? strdup ((char *)symbol->libname) : NULL;
 			ptr->forwarder = r_str_constpool_get (&bf->rbin->constpool, (char *)symbol->forwarder);
-			ptr->bind = R_BIN_BIND_GLOBAL_STR;
-			ptr->type = R_BIN_TYPE_FUNC_STR;
+			ptr->bind = symbol->bind;
+			ptr->type = symbol->type;
 			ptr->vaddr = symbol->vaddr;
 			ptr->paddr = symbol->paddr;
 			ptr->ordinal = symbol->ordinal;

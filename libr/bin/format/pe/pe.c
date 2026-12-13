@@ -876,82 +876,70 @@ static bool coff_read_name(RBinPEObj *pe, ut32 index, ut8 *name, size_t capacity
 	return *name != 0;
 }
 
-static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
-	if (!pe || !pe->nt_headers || !exports) {
-		return;
-	}
-	const ut64 sym_tbl_off = pe->nt_headers->file_header.PointerToSymbolTable;
-	const ut64 num = pe->nt_headers->file_header.NumberOfSymbols;
-	if (!num || num > (ut64)ST32_MAX / sizeof (struct coff_symbol)) {
-		return;
-	}
-	const ut64 bufsz64 = num * sizeof (struct coff_symbol);
-	if (pe->size < 1 || bufsz64 > (ut64)pe->size) {
-		return;
-	}
-	const size_t length = RVecPEExport_length (exports);
-	if (num > (ut64)(SZT_MAX - length) || !RVecPEExport_reserve (exports, length + (size_t)num)) {
-		return;
-	}
-	char *buf = calloc ((size_t)num, sizeof (struct coff_symbol));
-	if (!buf) {
-		return;
-	}
-	const int bufsz = (int)bufsz64;
-	ut64 text_off = 0LL;
-	ut64 text_rva = 0LL;
-	int textn = 0;
-	int symctr = 0;
+static ut32 section_file_alignment(const RBinPEObj *pe) {
+	return pe->optional_header? R_MIN (pe->optional_header->FileAlignment, 0x200): 0;
+}
 
-	struct r_bin_pe_section_t *section;
-	size_t sec_idx = 0;
-	R_VEC_FOREACH (&pe->sections, section) {
-		// XXX search by section with +x permission since the section can be left blank
-		if (!strcmp ((char *)section->name, ".text")) {
-			text_rva = section->vaddr;
-			text_off = section->paddr;
-			textn = (int)sec_idx + 1;
-		}
-		sec_idx++;
+static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
+	if (!pe->nt_headers || !pe->section_header || pe->size <= 0) {
+		return;
 	}
-	symctr = 0;
-	if (r_buf_read_at (pe->b, sym_tbl_off, (ut8 *)buf, bufsz) > 0) {
-		int i;
-		for (i = 0; i < bufsz; i += sizeof (struct coff_symbol)) {
-			if (i + sizeof (struct coff_symbol) > bufsz) {
-				break;
-			}
-			ut32 value = r_read_le32 (buf + i + 8);
-			ut16 secnum = r_read_le16 (buf + i + 12);
-			ut16 symtype = r_read_le16 (buf + i + 14);
-			if (secnum == textn) {
-				if (symtype == 32) {
-					struct r_bin_pe_export_t *exp = RVecPEExport_emplace_back (exports);
-					if (!exp) {
-						break;
-					}
-					char shortname[9];
-					memcpy (shortname, buf + i, 8);
-					shortname[8] = 0;
-					if (*shortname) {
-						r_str_ncpy ((char *)exp->name, shortname, sizeof (exp->name));
-					} else {
-						const ut32 idx = r_read_le32 (buf + i + 4);
-						if (!coff_read_name (pe, idx, exp->name, sizeof (exp->name))) {
-							snprintf ((char *)exp->name, sizeof (exp->name), "unk_%d", symctr);
-						}
-					}
-					exp->libname[0] = '\0';
-					exp->vaddr = bin_pe_rva_to_va (pe, text_rva + value);
-					exp->paddr = text_off + value;
-					exp->ordinal = symctr;
-					exp->forwarder[0] = 0;
-					symctr++;
-				}
-			}
-		} // for
-	} // if read ok
-	free (buf);
+	const ut32 offset = pe->nt_headers->file_header.PointerToSymbolTable;
+	const ut32 count = pe->nt_headers->file_header.NumberOfSymbols;
+	size_t size;
+	if (!offset || !count || offset >= (ut32)pe->size || r_mul_overflow (count, sizeof (struct coff_symbol), &size)
+			|| size > pe->size - offset) {
+		return;
+	}
+	struct coff_symbol *symbols = malloc (size);
+	if (!symbols || r_buf_read_at (pe->b, offset, (ut8 *)symbols, size) != (st64)size) {
+		free (symbols);
+		return;
+	}
+	const ut32 alignment = section_file_alignment (pe);
+	ut32 i, ordinal = 0;
+	for (i = 0; i < count; i += 1 + symbols[i].n_numaux) {
+		const struct coff_symbol *sym = &symbols[i];
+		const ut16 secnum = r_read_le16 (&sym->n_scnum);
+		const bool local = sym->n_sclass == COFF_SYM_CLASS_STATIC;
+		if (!secnum || secnum > pe->num_sections || (!local && sym->n_sclass != COFF_SYM_CLASS_EXTERNAL)) {
+			continue;
+		}
+		const PE_(image_section_header) *section = &pe->section_header[secnum - 1];
+		if (!section->SizeOfRawData && !section->Misc.VirtualSize) {
+			continue;
+		}
+		const bool func = COFF_SYM_GET_DTYPE (r_read_le16 (&sym->n_type)) == COFF_SYM_DTYPE_FUNCTION;
+		if (local && !func && sym->n_numaux) {
+			continue;
+		}
+		char name[PE_NAME_LENGTH + 1];
+		if (r_read_le32 (sym->n_name)) {
+			memcpy (name, sym->n_name, sizeof (sym->n_name));
+			name[sizeof (sym->n_name)] = 0;
+		} else if (!coff_read_name (pe, r_read_le32 (sym->n_name + 4), (ut8 *)name, sizeof (name))) {
+			snprintf (name, sizeof (name), "unk_%u", ordinal);
+		}
+		if (!func && ((local && *name == '.') || R_STR_STARTSWITH_ANY (name, "__imp_", "_imp__"))) {
+			continue;
+		}
+		struct r_bin_pe_export_t *exp = RVecPEExport_emplace_back (exports);
+		if (!exp) {
+			break;
+		}
+		const ut32 value = r_read_le32 (&sym->n_value);
+		const ut32 raw = section->PointerToRawData;
+		const ut64 paddr = (ut64)(alignment? raw - raw % alignment: raw) + value;
+		exp->vaddr = bin_pe_rva_to_va (pe, section->VirtualAddress + value);
+		exp->paddr = raw && value < section->SizeOfRawData && paddr < (ut64)pe->size? paddr: UT64_MAX;
+		exp->ordinal = ordinal++;
+		exp->bind = local? R_BIN_BIND_LOCAL_STR: R_BIN_BIND_GLOBAL_STR;
+		const bool exec = R_BIN_PE_SCN_IS_EXECUTABLE (section->Characteristics);
+		exp->type = func? R_BIN_TYPE_FUNC_STR: exec? R_BIN_TYPE_UNKNOWN_STR: R_BIN_TYPE_OBJECT_STR;
+		exp->libname[0] = exp->forwarder[0] = 0;
+		r_str_ncpy ((char *)exp->name, name, sizeof (exp->name));
+	}
+	free (symbols);
 }
 
 int PE_(read_image_section_header)(RBuffer *b, ut64 addr, PE_(image_section_header) * section_header) {
@@ -3889,6 +3877,8 @@ RVecPEExport *PE_(r_bin_pe_get_exports)(RBinPEObj *pe) {
 			exp->vaddr = bin_pe_rva_to_va (pe, function_rva);
 			exp->paddr = PE_(va2pa) (pe, function_rva);
 			exp->ordinal = function_ordinal + pe->export_directory->Base;
+			exp->bind = R_BIN_BIND_GLOBAL_STR;
+			exp->type = R_BIN_TYPE_FUNC_STR;
 			r_str_ncpy ((char *)exp->forwarder, forwarder_name, sizeof (exp->forwarder));
 			r_str_ncpy ((char *)exp->name, function_name, sizeof (exp->name));
 			r_str_ncpy ((char *)exp->libname, dll_name, sizeof (exp->libname));
@@ -4474,7 +4464,6 @@ void PE_(r_bin_pe_check_sections)(RBinPEObj *pe) {
 	section->vaddr = entry->vaddr - base_addr;
 	section->size = section->vsize = new_section_size;
 	section->perm = new_perm;
-	pe->num_sections = RVecPESection_length (&pe->sections);
 out_function:
 	free (entry);
 }
@@ -4530,7 +4519,7 @@ static bool PE_(r_bin_pe_load_sections)(RBinPEObj *pe) {
 				}
 			}
 			// the loader rounds PointerToRawData down to a 0x200 sector, not to FileAlignment
-			const ut32 fa = R_MIN (pe->optional_header->FileAlignment, 0x200);
+			const ut32 fa = section_file_alignment (pe);
 			if (fa) {
 				const ut64 diff = section.paddr % fa;
 				if (diff != 0) {
@@ -4551,7 +4540,6 @@ static bool PE_(r_bin_pe_load_sections)(RBinPEObj *pe) {
 		RVecPESection_push_back (&pe->sections, &section);
 		j++;
 	}
-	pe->num_sections = RVecPESection_length (&pe->sections);
 	return true;
 }
 

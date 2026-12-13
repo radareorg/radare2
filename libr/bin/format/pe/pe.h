@@ -58,6 +58,8 @@ struct r_bin_pe_import_t {
 R_VEC_TYPE (RVecPEImport, struct r_bin_pe_import_t);
 
 struct r_bin_pe_export_t {
+	const char *bind;
+	const char *type;
 	ut8 name[PE_NAME_LENGTH + 1];
 	ut8 libname[PE_NAME_LENGTH + 1];
 	ut8 forwarder[PE_NAME_LENGTH + 1];
@@ -151,7 +153,7 @@ struct PE_(r_bin_pe_obj_t) {
 	int delay_import_directory_size;
 	int size;
 	ut32 coff_strings_size;
-	int num_sections;
+	int num_sections; // Original headers include empty sections and exclude synthetic ones
 	int endian;
 	bool verbose;
 	int big_endian;

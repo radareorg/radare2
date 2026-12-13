@@ -19,11 +19,15 @@ FILE=bins/pe/hello_world_not_stripped.exe
 CMDS=<<EOF
 i~^strip
 ?e --
+is,paddr/cols/vaddr/bind/type/name,:csv~_pre_c_init,_mingw_app_type,_argc
 i~^uncaps
 EOF
 EXPECT=<<EOF
 stripped false
 --
+0x00000410,0x00401010,LOCAL,FUNC,_pre_c_init
+----------,0x00405018,LOCAL,OBJ,_argc
+----------,0x00405398,GLOBAL,OBJ,_mingw_app_type
 uncaps   true
 EOF
 RUN
@@ -41,5 +45,23 @@ EOF
 EXPECT=<<EOF
 /4
 0x00401010 0 unk_1
+EOF
+RUN
+
+NAME=PE COFF addresses preserve section numbers and raw data boundaries
+FILE=malloc://0x60000
+CMDS=<<EOF
+wff bins/pe/hello_world_not_stripped.exe
+# Empty .data before .bss and move _pre_c_init past the declared .text bytes
+wv4 0 @ 0x1a8
+wv4 0 @ 0x1b0
+wv4 0x1780 @ 0x188
+wv4 0x17a0 @ 0x57450
+obf
+is,paddr/cols/vaddr/name,:csv~_pre_c_init,_mingw_app_type
+EOF
+EXPECT=<<EOF
+----------,0x004027a0,_pre_c_init
+----------,0x00405398,_mingw_app_type
 EOF
 RUN
