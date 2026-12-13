@@ -2098,7 +2098,15 @@ static int handleMidFlags(RCore *core, RDisasmState *ds, bool print) {
 		return 0;
 	}
 
-	for (i = 1; i < ds->oplen; i++) {
+	i = 1;
+	if (ds->oplen > 2 && !core->flags->mask && ds->at <= UT64_MAX - ds->oplen) {
+		const RFlagsAtOffset *next = r_skiplist_get_geq_key (core->flags->by_addr, ds->at + 1);
+		if (!next || next->addr - ds->at >= (ut64)ds->oplen) {
+			return 0;
+		}
+		i = next->addr - ds->at;
+	}
+	for (; i < ds->oplen; i++) {
 		RFlagItem *fi = r_flag_get_in (core->flags, ds->at + i);
 		if (fi && fi->name) {
 			const char *finame = fi->name;
@@ -2949,21 +2957,6 @@ static void ds_show_comments_right(RDisasmState *ds) {
 	ds->show_cmt_right = scr;
 }
 
-static ut64 flagVal(const RFlagItem *fa) {
-	return r_str_hash64 (fa->realname? fa->realname: fa->name);
-}
-
-#if 0
-static int flagCmp(const void *a, const void *b) {
-	const RFlagItem *fa = a;
-	const RFlagItem *fb = b;
-	if (fa->realname && fb->realname) {
-		return strcmp (fa->realname, fb->realname);
-	}
-	return strcmp (fa->name, fb->name);
-}
-#endif
-
 static void __preline_flag(RDisasmState *ds, RFlagItem *fi) {
 	R_RETURN_IF_FAIL (ds && fi);
 	ds_newline (ds);
@@ -2992,51 +2985,29 @@ static void __preline_flag(RDisasmState *ds, RFlagItem *fi) {
 }
 
 static bool is_first(const char *fs) {
-	if (fs) {
-		if (strstr (fs, "segment")) {
-			return true;
-		}
-		if (strstr (fs, "section")) {
-			return true;
-		}
-		if (strstr (fs, "format")) {
-			return true;
-		}
-		if (strstr (fs, "class")) {
-			return true;
-		}
-	}
-	return false;
+	return fs && (strstr (fs, "segment") || strstr (fs, "section") || strstr (fs, "format") || strstr (fs, "class"));
 }
 
-static bool flag_vec_has_name(const RVecFlagItemPtr *list, const RFlagItem *flag) {
-	const ut64 hash = flagVal (flag);
+static bool flag_vec_has_name(const RVecFlagItemPtr *list, const char *name) {
 	RFlagItem **iter;
-	RFlagItem *fi;
-	r_flag_item_vec_foreach (list, iter, fi) {
-		if (hash == flagVal (fi)) {
+	R_VEC_FOREACH (list, iter) {
+		const RFlagItem *fi = *iter;
+		if (!strcmp (name, fi->realname? fi->realname: fi->name)) {
 			return true;
 		}
 	}
 	return false;
 }
 
-static RVecFlagItemPtr *custom_sorted_flags(const RVecFlagItemPtr *flaglist) {
-	if (!flaglist) {
-		return NULL;
-	}
-	RVecFlagItemPtr *res = RVecFlagItemPtr_new ();
-	if (!res) {
-		return NULL;
-	}
-	RVecFlagItemPtr rest;
-	RVecFlagItemPtr tail;
-	RVecFlagItemPtr_init (&rest);
-	RVecFlagItemPtr_init (&tail);
+static void custom_sorted_flags(RVecFlagItemPtr *res, const RVecFlagItemPtr *flaglist) {
+	RVecFlagItemPtr rest = {0};
+	RVecFlagItemPtr tail = {0};
+	RVecFlagItemPtr_reserve (res, RVecFlagItemPtr_length (flaglist));
 	RFlagItem **iter;
 	RFlagItem *fi;
 	r_flag_item_vec_foreach (flaglist, iter, fi) {
-		if (flag_vec_has_name (res, fi) || flag_vec_has_name (&rest, fi)) {
+		const char *name = fi->realname? fi->realname: fi->name;
+		if (flag_vec_has_name (res, name) || flag_vec_has_name (&rest, name)) {
 			continue;
 		}
 		const char *fs = fi->space? fi->space->name: NULL;
@@ -3058,7 +3029,6 @@ static RVecFlagItemPtr *custom_sorted_flags(const RVecFlagItemPtr *flaglist) {
 	RVecFlagItemPtr_append (res, &tail, NULL);
 	RVecFlagItemPtr_fini (&tail);
 	RVecFlagItemPtr_fini (&rest);
-	return res;
 }
 
 #define printPre (outline || !*comma)
@@ -3070,12 +3040,19 @@ static bool ds_show_flags(RDisasmState *ds, bool overlapped) {
 		return false;
 	}
 	RCore *core = ds->core;
+	const RVecFlagItemPtr *flaglist = r_flag_get_vec (core->flags, ds->at);
+	if (!flaglist) {
+		return false;
+	}
+	RVecFlagItemPtr sorted = {0};
+	if (RVecFlagItemPtr_length (flaglist) > 1) {
+		custom_sorted_flags (&sorted, flaglist);
+		flaglist = &sorted;
+	}
 	char addr[64] = {0};
 	ut64 switch_addr = UT64_MAX;
 	int case_start = -1, case_prev = 0, case_current = 0;
 	RAnalFunction *f = r_anal_get_function_at (ds->core->anal, ds->at);
-	const RVecFlagItemPtr *flaglist = r_flag_get_vec (core->flags, ds->at);
-	RVecFlagItemPtr *uniqlist = custom_sorted_flags (flaglist);
 	const char *ellipsis = r_print_ellipsis (core->print, NULL, NULL);
 	int count = 0;
 	bool outline = !ds->flags_inline;
@@ -3085,9 +3062,9 @@ static bool ds_show_flags(RDisasmState *ds, bool overlapped) {
 	int nth = 0;
 	bool any = false;
 	size_t i;
-	for (i = 0; i < r_flag_item_vec_length (uniqlist); i++) {
-		flag = *RVecFlagItemPtr_at (uniqlist, i);
-		bool last = i + 1 == r_flag_item_vec_length (uniqlist);
+	for (i = 0; i < r_flag_item_vec_length (flaglist); i++) {
+		flag = *RVecFlagItemPtr_at (flaglist, i);
+		bool last = i + 1 == r_flag_item_vec_length (flaglist);
 		if (!overlapped && f && f->addr == flag->addr && !strcmp (flag->name, f->name)) {
 			// do not show non-overlapped flags that have the same name as the function
 			// do not show flags that have the same name as the function
@@ -3261,7 +3238,7 @@ static bool ds_show_flags(RDisasmState *ds, bool overlapped) {
 		}
 		ds_newline (ds);
 	}
-	RVecFlagItemPtr_free (uniqlist);
+	RVecFlagItemPtr_fini (&sorted);
 	return any;
 }
 
@@ -3803,6 +3780,9 @@ static char *get_reloff(RDisasmState *ds, ut64 at, st64 *delta) {
 
 static const char *ds_flag_color(RDisasmState *ds, ut64 at, bool instruction) {
 	RFlag *flags = ds->core->flags;
+	if (RVecFlagItemPtr_empty (&flags->colored)) {
+		return NULL;
+	}
 	if (at < ds->flagcolor_from || at >= ds->flagcolor_next) {
 		RFlagItem *flag = r_flag_get_at (flags, at, true);
 		RFlagsAtOffset *next = at == UT64_MAX? NULL: r_skiplist_get_geq_key (flags->by_addr, at + 1);
