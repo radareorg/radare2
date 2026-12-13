@@ -554,17 +554,9 @@ static const struct loongarch_anal_opcode la_jmp_opcodes[] = {
 	{ 0x58000000, 0xfc000000, "beq", LA_INS_BEQ, R_ANAL_OP_TYPE_CJMP },
 	{ 0x5c000000, 0xfc000000, "bne", LA_INS_BNE, R_ANAL_OP_TYPE_CJMP },
 	{ 0x60000000, 0xfc000000, "blt", LA_INS_BLT, R_ANAL_OP_TYPE_CJMP },
-	{ 0x60000000, 0xfc000000, "bgt", LA_INS_BGT, R_ANAL_OP_TYPE_CJMP },
-	{ 0x60000000, 0xfc00001f, "bltz", LA_INS_BLTZ, R_ANAL_OP_TYPE_CJMP },
-	{ 0x60000000, 0xfc0003e0, "bgtz", LA_INS_BGTZ, R_ANAL_OP_TYPE_CJMP },
 	{ 0x64000000, 0xfc000000, "bge", LA_INS_BGE, R_ANAL_OP_TYPE_CJMP },
-	{ 0x64000000, 0xfc000000, "ble", LA_INS_BLE, R_ANAL_OP_TYPE_CJMP },
-	{ 0x64000000, 0xfc00001f, "bgez", LA_INS_BGEZ, R_ANAL_OP_TYPE_CJMP },
-	{ 0x64000000, 0xfc0003e0, "blez", LA_INS_BLEZ, R_ANAL_OP_TYPE_CJMP },
 	{ 0x68000000, 0xfc000000, "bltu", LA_INS_BLTU, R_ANAL_OP_TYPE_CJMP },
-	{ 0x68000000, 0xfc000000, "bgtu", LA_INS_BGTU, R_ANAL_OP_TYPE_CJMP },
 	{ 0x6c000000, 0xfc000000, "bgeu", LA_INS_BGEU, R_ANAL_OP_TYPE_CJMP },
-	{ 0x6c000000, 0xfc000000, "bleu", LA_INS_BLEU, R_ANAL_OP_TYPE_CJMP },
 	{0}
 };
 
@@ -924,7 +916,7 @@ static const struct loongarch_ASE la_ases_initial[] = {
 	{0}
 };
 
-static int analop_esil(RArchSession *as, RAnalOp *op, ut32 opcode) {
+static void analop_esil(RAnalOp *op, ut32 opcode) {
 	ut32 insn_id = op->id;
 
 	switch (insn_id) {
@@ -1138,40 +1130,9 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut32 opcode) {
 	case LA_INS_XORI:
 		r_strbuf_appendf (&op->esil,"%d,%s,^,%s,=", I_I12(opcode), LA_RJ(), LA_RD());
 		break;
-	case LA_INS_B:
-		r_strbuf_appendf (&op->esil,"0x%"LA_PFM",pc,+,pc,=", I26s2_SX(opcode));
-		break;
-	case LA_INS_BL:
-		r_strbuf_appendf (&op->esil,"4,pc,+,ra,=,0x%"LA_PFM",pc,+,pc,=", I26s2_SX(opcode));
-		break;
-	case LA_INS_JIRL:
-		r_strbuf_appendf (&op->esil,"4,pc,+,%s,=,0x%"LA_PFM",pc,+,pc,=",LA_RD(), I16s2_SX(opcode));
-		break;
-	case LA_INS_BEQ:
-		r_strbuf_appendf (&op->esil,"%s,%s,==,$z,?{,0x%"LA_PFM",pc,+,pc,=,}",LA_RJ(), LA_RD(), I16s2_SX(opcode));
-		break;
-	case LA_INS_BEQZ:
-		r_strbuf_appendf (&op->esil,"%s,0,==,$z,?{,0x%"LA_PFM",pc,+,pc,=,}",LA_RJ(),  I21s2_SX(opcode));
-		break;
-	case LA_INS_BNEZ:
-		r_strbuf_appendf (&op->esil,"%s,0,==,$z,!,?{,0x%"LA_PFM",pc,+,pc,=,}",LA_RJ(),  I21s2_SX(opcode));
-		break;
-	case LA_INS_BNE:
-		r_strbuf_appendf (&op->esil,"%s,%s,==,$z,!,?{,0x%"LA_PFM",pc,+,pc,=,}",LA_RJ(), LA_RD(), I16s2_SX(opcode));
-		break;
-		/* FIXME U means unsigned comparison*/
-	case LA_INS_BLTU:
-	case LA_INS_BLT:
-		r_strbuf_appendf (&op->esil, "%s,%s,<,?{,0x%"LA_PFM",pc,+,pc,=,}",LA_RD(), LA_RJ(), I16s2_SX(opcode));
-		break;
-	case LA_INS_BGEU:
-	case LA_INS_BGE:
-		r_strbuf_appendf (&op->esil, "%s,%s,>,?{,0x%"LA_PFM",pc,+,pc,=,}",LA_RD(), LA_RJ(), I16s2_SX(opcode));
-		break;
 	default:
 		break;
 	}
-	return 0;
 }
 
 static int insn_fprintf_func(void *stream, const char *format, ...) {
@@ -1204,214 +1165,145 @@ static void insn_memory_error_func(int status, bfd_vma memaddr, struct disassemb
 	//TODO
 }
 
-static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
-	const ut64 addr = op->addr;
-	const ut8 *b = op->bytes;
-	const int len = op->size;
+// Bias the sign bit to compare unsigned registers with signed ESIL operators.
+#define ES_UNSIGNED ",0x8000000000000000,^"
 
-	struct loongarch_ASE *ase = NULL;
-	const struct loongarch_anal_opcode *it;
-	ut32 opcode; // , optype;
-	ut32 insn_id = 0;
-	if (!op || (len < INSNLEN)) {
+static void decode_branch(RAnalOp *op, ut32 opcode, bool esil) {
+	const ut64 next = op->addr + INSNLEN;
+	if (op->id == LA_INS_JIRL) {
+		op->reg = LA_RJ ();
+		op->val = I16s2_SX (opcode);
+		if (GET_BIT (opcode, 4, 0)) {
+			op->fail = next;
+			if (esil) {
+				// Read rj before updating the link register when rd == rj.
+				esilprintf (op, "%s,0x%" PFMT64x ",+,0x%" PFMT64x ",%s,=,pc,=", op->reg, op->val, next, LA_RD ());
+			}
+		} else {
+			op->type = GET_BIT (opcode, 9, 5) == 1 && !op->val? R_ANAL_OP_TYPE_RET: R_ANAL_OP_TYPE_RJMP;
+			if (esil) {
+				esilprintf (op, "%s,0x%" PFMT64x ",+,pc,=", op->reg, op->val);
+			}
+		}
+		return;
+	}
+	if (op->id == LA_INS_B || op->id == LA_INS_BL) {
+		op->val = I26s2_SX (opcode);
+		op->jump = op->addr + op->val;
+		if (op->id == LA_INS_BL) {
+			op->fail = next;
+			if (esil) {
+				esilprintf (op, "0x%" PFMT64x ",ra,=,0x%" PFMT64x ",pc,=", next, op->jump);
+			}
+		} else if (esil) {
+			esilprintf (op, "0x%" PFMT64x ",pc,=", op->jump);
+		}
+		return;
+	}
+	const char *cmp;
+	const bool uns = op->id == LA_INS_BLTU || op->id == LA_INS_BGEU;
+	switch (op->id) {
+	case LA_INS_BEQ:
+	case LA_INS_BEQZ:
+	case LA_INS_BCEQZ:
+		op->cond = R_ANAL_CONDTYPE_EQ;
+		cmp = "==,$z";
+		break;
+	case LA_INS_BNE:
+	case LA_INS_BNEZ:
+	case LA_INS_BCNEZ:
+		op->cond = R_ANAL_CONDTYPE_NE;
+		cmp = "==,$z,!";
+		break;
+	case LA_INS_BLT:
+	case LA_INS_BLTU:
+		op->cond = uns? R_ANAL_CONDTYPE_LO: R_ANAL_CONDTYPE_LT;
+		cmp = "<";
+		break;
+	case LA_INS_BGE:
+	case LA_INS_BGEU:
+		op->cond = uns? R_ANAL_CONDTYPE_HS: R_ANAL_CONDTYPE_GE;
+		cmp = ">=";
+		break;
+	default:
+		return;
+	}
+	const bool fcc = op->id == LA_INS_BCEQZ || op->id == LA_INS_BCNEZ;
+	const bool zero = op->id == LA_INS_BEQZ || op->id == LA_INS_BNEZ;
+	op->val = (zero || fcc)? I21s2_SX (opcode): I16s2_SX (opcode);
+	op->jump = op->addr + op->val;
+	op->fail = next;
+	if (esil && !fcc) {
+		const char *bias = uns? ES_UNSIGNED: "";
+		esilprintf (op, "%s%s,%s%s,%s,?{,0x%" PFMT64x ",pc,=,}", zero? "0": LA_RD (), bias, LA_RJ (), bias, cmp, op->jump);
+	}
+}
+
+static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
+	if (op->size < INSNLEN) {
 		return false;
 	}
+	const ut32 opcode = r_read_le32 (op->bytes);
 	op->type = R_ANAL_OP_TYPE_UNK;
 	op->size = INSNLEN;
-	op->addr = addr;
-	// Be endian aware
-	opcode = r_read_le32 (b);
-
-	/* eprintf("opcode: 0x%x \n", opcode); */
-	// optype = 0;
-
+	op->id = LA_INS_INVALID;
 	PluginData *pd = as->data;
+	struct loongarch_ASE *ase;
 	for (ase = pd->la_ases; ase->opcode; ase++) {
+		const struct loongarch_anal_opcode *it;
 		if (!ase->opc_htab_inited) {
-			for (it=ase->opcode; it->match; it++) {
-				if (!ase->la_opcode_ht[LA_INSN_HASH(it->match)]) {
-					ase->la_opcode_ht[LA_INSN_HASH(it->match)] = it;
+			for (it = ase->opcode; it->match; it++) {
+				const int hash = LA_INSN_HASH (it->match);
+				if (!ase->la_opcode_ht[hash]) {
+					ase->la_opcode_ht[hash] = it;
 				}
 			}
 			int i;
 			for (i = 0; i < HT_NUM; i++) {
 				if (!ase->la_opcode_ht[i]) {
-					ase->la_opcode_ht[i]=it;
+					ase->la_opcode_ht[i] = it;
 				}
 			}
 			ase->opc_htab_inited = 1;
 		}
 
-		it = ase->la_opcode_ht[LA_INSN_HASH(opcode)];
-		/* it = ase->opcode; */
-		for (; it->match; it++) {
-			// optype ++;
+		for (it = ase->la_opcode_ht[LA_INSN_HASH (opcode)]; it->match; it++) {
 			if ((opcode & it->mask) == it->match) {
-				insn_id = it->index;
+				op->id = it->index;
 				op->type = it->r_type;
-				/* break; //FIXME */
 			}
 		}
 	}
-	op->id = insn_id;
-
-	switch (insn_id) {
-	case LA_INS_BEQ:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_EQ;
-		break;
-	case LA_INS_BNE:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_NE;
-		break;
-	case LA_INS_BLT:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_LT;
-		break;
-	case LA_INS_BGE:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_GE;
-		break;
-	case LA_INS_BGEU:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_GE;
-		break;
-	case LA_INS_BGT:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_GT;
-		break;
-	case LA_INS_BGTU:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_GT;
-		break;
-	case LA_INS_BGEZ:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_GE;
-		break;
-	case LA_INS_BLTU:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_LT;
-		break;
-	case LA_INS_BLTZ:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_LT;
-		break;
-	case LA_INS_BLE:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_LE;
-		break;
-	case LA_INS_BLEZ:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_LE;
-		break;
-	case LA_INS_BLEU:
-		op->jump = addr + I16s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I16s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_LE;
-		break;
-	case LA_INS_BEQZ:
-		op->jump = addr + I21s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I21s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_EQ;
-		break;
-	case LA_INS_BNEZ:
-		op->jump = addr + I21s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I21s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_NE;
-		break;
-	case LA_INS_BCEQZ:
-		op->jump = addr + I21s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I21s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_EQ;
-		break;
-	case LA_INS_BCNEZ:
-		op->jump = addr + I21s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I21s2_SX(opcode);
-		op->cond = R_ANAL_CONDTYPE_NE;
-		break;
-	case LA_INS_B:
-		op->jump = addr + I26s2_SX(opcode);
-		op->val = I26s2_SX(opcode);
-		break;
-	case LA_INS_BL:
-		op->jump = addr + I26s2_SX(opcode);
-		op->fail = addr + INSNLEN;
-		op->val = I26s2_SX(opcode);
-		break;
-	case LA_INS_JIRL:
-		op->reg = LA_RJ();
-		op->val = I16s2_SX(opcode);
-		break;
-	case LA_INS_LD_B:
-		break;
-	case LA_INS_PCADDU12I:
-		//TODO
-		/* op->val = sign_extend32(I_I20(opcode)<<12, 32); */
+	const bool esil = mask & R_ARCH_OP_MASK_ESIL;
+	switch (op->type) {
+	case R_ANAL_OP_TYPE_CJMP:
+	case R_ANAL_OP_TYPE_JMP:
+	case R_ANAL_OP_TYPE_CALL:
+	case R_ANAL_OP_TYPE_RCALL:
+		decode_branch (op, opcode, esil);
 		break;
 	default:
-		break;
-	}
-
-	if (mask & R_ARCH_OP_MASK_ESIL) {
-		if (analop_esil (as, op, opcode)) {
-			r_strbuf_fini (&op->esil);
+		if (esil) {
+			analop_esil (op, opcode);
 		}
-	}
-	if (mask & R_ARCH_OP_MASK_VAL) {
-		//TODO: add op_fillval (anal, op, &insn);
+		break;
 	}
 
 	if (mask & R_ARCH_OP_MASK_DISASM) {
-		PluginData *pd = as->data;
-		struct disassemble_info disasm_obj;
-		int n = 0;
+		struct disassemble_info disasm_obj = { 0 };
 		RStrBuf *insn_strbuf = r_strbuf_new ("");
-
-		pd->insn_offset = addr;
-		/*Looks kind of lame*/
-		memcpy (pd->insn_bytes, b, INSNLEN);
+		pd->insn_offset = op->addr;
+		memcpy (pd->insn_bytes, op->bytes, INSNLEN);
 
 		disasm_obj.private_data = pd;
 		disasm_obj.fprintf_func = &insn_fprintf_func;
 		disasm_obj.memory_error_func = &insn_memory_error_func;
 		disasm_obj.read_memory_func = &insn_read_func;
 		disasm_obj.stream = insn_strbuf;
-		n = print_insn_loongarch (addr, &disasm_obj);
-		if (n < 0) {
-			op->mnemonic = strdup ("invalid");
-		} else {
-			op->mnemonic = strdup (insn_strbuf->buf);
+		if (print_insn_loongarch (op->addr, &disasm_obj) < 0) {
+			r_strbuf_set (insn_strbuf, "invalid");
 		}
-		r_strbuf_free (insn_strbuf);
+		op->mnemonic = r_strbuf_drain (insn_strbuf);
 	}
 	return true;
 }

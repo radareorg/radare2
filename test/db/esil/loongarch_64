@@ -677,3 +677,101 @@ EXPECT=<<EOF
 efbeaddeefbeadde
 EOF
 RUN
+
+NAME=LoongArch signed and unsigned branches use the instruction address
+FILE=hex://a4400060a4400068a4400064a440006ca4400058a440005c
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aoj 1~{[0].cond}
+aoj 1 @ 4~{[0].cond}
+aoj 1 @ 12~{[0].cond}
+aei
+ar a1=-1
+ar a0=1
+aes
+ar pc
+ar pc=4
+aes
+ar pc
+aes
+ar pc
+aes
+ar pc
+ar a0=-1
+ar pc=8
+aes
+ar pc
+ar pc=16
+aes
+ar pc
+ar pc=20
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+lt
+lo
+hs
+0x00000040
+0x00000008
+0x0000000c
+0x0000004c
+0x00000048
+0x00000050
+0x00000018
+EOF
+RUN
+
+NAME=LoongArch backward jumps, zero branches and link addresses
+FILE=hex://a0100040a0100044fffbff53fff7ff57
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+ar a1=0
+aes
+ar pc
+ar pc=4
+aes
+ar pc
+aes
+ar pc
+ar pc=12
+aes
+ar pc
+ar ra
+EOF
+EXPECT=<<EOF
+0x00000010
+0x00000008
+0x00000000
+0x00000000
+0x00000010
+EOF
+RUN
+
+NAME=LoongArch jirl distinguishes returns, tail jumps and calls through the link register
+FILE=hex://2000004ce001004c21fcff4f
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aoj 1~{[0].type}
+aoj 1 @ 4~{[0].type}
+aoj 1 @ 8~{[0].type}
+aei
+ar ra=0x20
+ar pc=8
+aes
+ar pc
+ar ra
+ar pc=0
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+ret
+rjmp
+rcall
+0x0000001c
+0x0000000c
+0x0000000c
+EOF
+RUN
