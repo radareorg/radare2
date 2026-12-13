@@ -121,11 +121,11 @@ R_API bool r_name_filter_utf8(char *s, int maxlen, bool utf8) {
 			memmove (out, s, size);
 			out += size;
 			s += size - 1;
-		} else if (r_name_validate_char (*s)) {
+		} else if (valid_name_char[(ut8)*s]) {
 			*out++ = *s;
 		} else {
 			valid = false;
-			if (r_name_validate_dash (*s) && (*s != '\\' || is_special_char (s[1]))) {
+			if (dash_char[(ut8)*s] && (*s != '\\' || is_special_char (s[1]))) {
 				*out++ = '_';
 			}
 		}
