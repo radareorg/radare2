@@ -88,7 +88,7 @@ ad "adrp x0, 0x18343000" 001a0cf0
 ad "add x0, x1, x2" 2000028b
 ad "add x0, xzr, x30" e0031e8b
 ad "b 0" 00000014
-a "b ." 00000014
+a "b ." 00000014 0x1000
 a "b $$" 00000014
 ad "b 0x7efd4" f5fb0114
 ad "b 0x7fffff8" feffff15
@@ -960,13 +960,18 @@ ad "b.eq 0x1000ffffc" e0ff7f54 0x100000000
 ad "b.hs 0xfff00000" 02008054 0x100000000
 ad "b.hs 0x1000ffffc" e2ff7f54 0x100000000
 ad "cbz w0, 0x1000" 00000034 0x1000
+ad "cbz x0, 0x100000" 000000b4 0x100000
+ad "cbnz w0, 0x100000000" 00000035 0x100000000
 ad "cbnz xzr, 0xffc" ffffffb5 0x1000
 ad "tbz w0, 0, 0x1004" 20000036 0x1000
 ad "tbnz w30, 0x1f, 0x1000" feffff37 0x1004
 ad "tbz x0, 0x20, 0x8000" 000004b6 0x10000
+a "tbz x0, 32, 0x8000" 000004b6 0x10000
 ad "tbnz x30, 0x3f, 0x17ffc" fefffbb7 0x10000
 ad "tbz w0, 0, 0x100000000" 00000036 0x100000000
 ad "tbnz x0, 0x20, 0x100003efc" e0ff07b7 0x100003f00
+ad "bl 0x8000000" 00000096 0x10000000
+ad "b.eq 0" 00008054 0x100000
 ad "bl 0xfffffffffffffffc" ffffff97 0x0
 ad "cbnz w0, 0xfffffffffffffffc" e0ffff35 0x0
 ad "tbnz x0, 0x20, 0xfffffffffffffffc" e0ff07b7 0x0
