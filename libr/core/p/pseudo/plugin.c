@@ -5,11 +5,12 @@
 R_IPI bool pdc_decompile(RCore *core, const char *input);
 
 static RCoreHelpMessage help_msg_pdc = {
-	"Usage: pd:c[acjlot*]", "", "experimental, unreliable and hacky pseudo-decompiler",
+	"Usage: pd:c[acdjlot*]", "", "experimental, unreliable and hacky pseudo-decompiler",
 	"pd:c", "", "pseudo decompile function in current offset",
 	"pd:c*", "", "emit decompiled lines as CCu comment commands",
 	"pd:ca", "", "side by side comparing assembly and pseudo",
 	"pd:cc", "", "pseudo-decompile with C helpers around",
+	"pd:cd", "", "debugger view with offsets, scrolled to the seek (PC in green)",
 	"pd:cl", "", "linear pseudo-decompilation scrolling across functions",
 	"pd:co", "", "show associated offset next to pseudecompiled output",
 	"pd:cj", "", "in json format for codemeta annotations (used by frontends like iaito)",
@@ -182,6 +183,10 @@ static bool plugin_init(RCorePluginSession *cps) {
 	r_config_node_desc (node, "simplify register expressions and remove dead assignments in pdc");
 	node = r_config_set_b (cfg, "pdc.inline", false);
 	r_config_node_desc (node, "expand calls to functions marked inline in pdc");
+	node = r_config_set_b (cfg, "pdc.highlight", true);
+	r_config_node_desc (node, "highlight the lines of the current seek (yellow) and program counter (red) in pdc");
+	node = r_config_set_b (cfg, "pdc.linenum", false);
+	r_config_node_desc (node, "show line numbers in pdc, like vi's set number");
 	r_config_lock (cfg, true);
 	return true;
 }
@@ -195,6 +200,8 @@ static bool plugin_fini(RCorePluginSession *cps) {
 		r_config_rm (core->config, "pdc.trycatch");
 		r_config_rm (core->config, "pdc.optimize");
 		r_config_rm (core->config, "pdc.inline");
+		r_config_rm (core->config, "pdc.highlight");
+		r_config_rm (core->config, "pdc.linenum");
 	}
 	return true;
 }

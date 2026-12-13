@@ -1132,11 +1132,12 @@ e pdc.optimize=false
 pdc?
 EOF
 EXPECT=<<EOF
-Usage: pd:c[acjlot*]  experimental, unreliable and hacky pseudo-decompiler
+Usage: pd:c[acdjlot*]  experimental, unreliable and hacky pseudo-decompiler
 | pd:c    pseudo decompile function in current offset
 | pd:c*   emit decompiled lines as CCu comment commands
 | pd:ca   side by side comparing assembly and pseudo
 | pd:cc   pseudo-decompile with C helpers around
+| pd:cd   debugger view with offsets, scrolled to the seek (PC in green)
 | pd:cl   linear pseudo-decompilation scrolling across functions
 | pd:co   show associated offset next to pseudecompiled output
 | pd:cj   in json format for codemeta annotations (used by frontends like iaito)
@@ -2906,5 +2907,168 @@ if (v >= 0) goto loc_0x16 // unlikely
 v = edi - 9   // arg1
 if (!v) goto loc_0x14 // unlikely
 1
+EOF
+RUN
+
+NAME=pdc.linenum numbers every row in pdc and pdca
+FILE=malloc://4096
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 000800107f000094c0035fd6 @ 0
+f sym.imp.puts @ 0x200
+wx 686900 @ 0x100
+af @ 0
+e pdc.linenum=true
+pdc
+pdca
+EOF
+EXPECT=<<EOF
+1 // callconv: x0 arm64 (x0, x1, x2, x3, x4, x5, x6, x7, stack);
+2 void fcn.00000000 (void) {
+3     x0 = puts ("hi")
+4 }
+
+1  0x00000000 |                                | // callconv: x0 arm64 (x0, x1, x2, x3, x4, x5, x6, x7, stack);
+2  0x00000000 |                                | void fcn.00000000 (void) {
+3  0x00000004 | bl sym.imp.puts                |     x0 = puts ("hi")
+4  0x00000004 |                                | }
+
+EOF
+RUN
+
+NAME=pdc highlights the seek and program counter lines
+FILE=malloc://4096
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 000800107f000094c0035fd6 @ 0
+f sym.imp.puts @ 0x200
+wx 686900 @ 0x100
+af @ 0
+e scr.color=1
+aer PC=0x300
+s 4
+pdc
+aer PC=4
+pdc
+aer PC
+e pdc.linenum=true
+e pdc.highlight=false
+pdc
+EOF
+EXPECT=<<EOF
+[31m// callconv: x0 arm64 (x0, x1, x2, x3, x4, x5, x6, x7, stack);[0m
+[31mvoid[0m fcn.[32m00000000[0m ([31mvoid[0m) {
+[43m[30m    x0 = puts ("hi")[0m
+}
+
+[31m// callconv: x0 arm64 (x0, x1, x2, x3, x4, x5, x6, x7, stack);[0m
+[31mvoid[0m fcn.[32m00000000[0m ([31mvoid[0m) {
+[41m[37m    x0 = puts ("hi")[0m
+}
+
+0x00000004
+[32m1[0m [31m// callconv: x0 arm64 (x0, x1, x2, x3, x4, x5, x6, x7, stack);[0m
+[32m2[0m [31mvoid[0m fcn.[32m00000000[0m ([31mvoid[0m) {
+[32m3[0m     x0 = puts ([33m"hi[33m"[0m)
+[32m4[0m }
+
+EOF
+RUN
+
+NAME=pd:cd shows offsets with the program counter line in green
+FILE=malloc://4096
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 000800107f000094c0035fd6 @ 0
+f sym.imp.puts @ 0x200
+wx 686900 @ 0x100
+af @ 0
+e scr.color=1
+aer PC=4
+s 4
+pd:cd
+EOF
+EXPECT=<<EOF
+ [32m0x00000000[0m | [31m// callconv: x0 arm64 (x0, x1, x2, x3, x4, x5, x6, x7, stack);[0m
+ [32m0x00000000[0m | [31mvoid[0m fcn.[32m00000000[0m ([31mvoid[0m) {
+[42m[30m 0x00000004 |     x0 = puts ("hi")[0m
+ [32m0x00000004[0m | }
+
+EOF
+RUN
+
+NAME=pd:cd preserves an existing ESIL stack and register arena
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 554889e5b82a0000005dc3
+af
+aeim 0x10000 0x1000
+aer SP=0x10820
+aer BP=0x10840
+aer PC=0x80
+wx 12345678 @r:SP
+pd:cd~void
+p8 4 @r:SP
+aer SP
+aer BP
+aer PC
+EOF
+EXPECT=<<EOF
+ 0x00000000 | void fcn.00000000 (void) {
+12345678
+0x00010820
+0x00010840
+0x00000080
+EOF
+RUN
+
+NAME=pd:cd reflects analysis edits and leaves registers intact without aeim
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 554889e5b82a0000005dc3
+af
+aer SP=0x200
+aer BP=0x300
+aer PC=0x80
+pd:cd~void
+afn renamed
+pd:cd~void
+af-
+pd:cd~?void
+aer SP
+aer BP
+aer PC
+EOF
+EXPECT=<<EOF
+ 0x00000000 | void fcn.00000000 (void) {
+ 0x00000000 | void renamed (void) {
+0
+0x00000200
+0x00000300
+0x00000080
+EOF
+RUN
+
+NAME=pd:cd keeps five rows above the seek without color or highlights
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx b801000000bb02000000b903000000ba04000000be05000000bf0600000041b80700000041b90900000041ba0a00000041bb0b000000c3
+af
+e pdc.optimize=false
+s 0x30
+e scr.color=0
+pd:cd~:0
+pd:cd~:5
+e scr.color=1
+e pdc.highlight=false
+pd:cd~:0
+EOF
+EXPECT=<<EOF
+ 0x00000014 |     esi = 5
+ 0x00000030 |     r11d = 0xb
+ 0x00000014 |     esi = 5
 EOF
 RUN
