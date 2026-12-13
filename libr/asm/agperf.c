@@ -3,6 +3,7 @@
 #include <r_asm.h>
 
 #if HAVE_GPERF
+extern SdbGperf gperf_gb;
 extern SdbGperf gperf_z80;
 extern SdbGperf gperf_6502;
 extern SdbGperf gperf_avr;
@@ -30,6 +31,7 @@ extern SdbGperf gperf_msp430;
 extern SdbGperf gperf_pic18c;
 
 static const SdbGperf *gperfs[] = {
+	&gperf_gb,
 	&gperf_z80,
 	&gperf_6502,
 	&gperf_avr,

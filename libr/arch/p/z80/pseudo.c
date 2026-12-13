@@ -54,9 +54,14 @@ static const char *pseudo_rules[] = {
 	/* Load operations */
 	"ld/2/$1 = $2",
 	"ld/3/$1 = $2[$3]",
+#if Z80_IS_GB
+	"ldd/2/$1 = $2; hl--",
+	"ldi/2/$1 = $2; hl++",
+#else
 	"ldd/2/$1 = $2--",
-	"lddr/2/$1 = $2--",
 	"ldi/2/$1 = $2++",
+#endif
+	"lddr/2/$1 = $2--",
 	"ldir/2/$1 = $2++",
 	"ldh/2/$1 = $2",
 	"ldhl/2/$1 = $2",
@@ -106,12 +111,6 @@ static const char *pseudo_rules[] = {
 	"cpir/2/if (a == *$2++)",
 	"cpd/2/if (a == *$2--)",
 	"cpdr/2/if (a == *$2--)",
-
-	/* Block operations */
-	"ldi/2/$1 = *$2++",
-	"ldir/2/$1 = *$2++",
-	"ldd/2/$1 = *$2--",
-	"lddr/2/$1 = *$2--",
 
 	/* Increment/Decrement */
 	"inc/1/$1++",

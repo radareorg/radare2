@@ -653,6 +653,9 @@ static void load_asm_descriptions(RAsm *a) {
 	}
 	if (!strcmp (arch, "sbpf")) {
 		arch = "bpf";
+	} else if (r_str_eq (R_UNWRAP3 (a->dcur, plugin, meta.name), "gb")) {
+		// The Game Boy plugin shares the Z80 architecture but has its own instructions.
+		arch = "gb";
 	}
 #if HAVE_GPERF
 	SdbGperf *gp = r_asm_get_gperf (arch);
