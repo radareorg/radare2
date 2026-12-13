@@ -188,10 +188,13 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->jump = loop_end (as, op, len);
 		op->fail = op->addr + 1;
 		op->type = op->jump == UT64_MAX? R_ANAL_OP_TYPE_UCJMP: R_ANAL_OP_TYPE_CJMP;
-		r_strbuf_set (&op->esil, "1,pc,-,brk,=[4],4,brk,+=,");
+		if (op->jump != UT64_MAX) {
+			r_strbuf_setf (&op->esil, "ptr,[1],?{,1,pc,-,brk,=[4],4,brk,+=,}{,0x%"PFMT64x",pc,=,}", op->jump);
+		}
 		break;
 	case ']':
-		op->type = R_ANAL_OP_TYPE_UJMP;
+		op->type = R_ANAL_OP_TYPE_UCJMP;
+		op->fail = op->addr + 1;
 		r_strbuf_set (&op->esil, "4,brk,-=,ptr,[1],?{,brk,[4],pc,=,}");
 		break;
 	case '>':
