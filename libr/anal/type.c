@@ -315,20 +315,22 @@ R_IPI bool r_anal_types_save(RAnal *anal, R_OWNED char *data) {
 	r_anal_types_prepare (anal);
 	Sdb *types = anal->sdb_types;
 	const char *end = prepare_type_rows (types, data);
+	bool success = true;
 	char *row = data;
-	while (row < end) {
+	while (row < end && success) {
 		char *value = r_str_tok_next (row);
 		if (*row == '[') {
 			// TCC emits one [+] row per member, including duplicates.
 			const char *key = row + strlen ("[+]");
-			sdb_array_add (types, key, value, 0);
+			success = sdb_array_contains (types, key, value, NULL)
+				|| sdb_array_insert (types, key, -1, value, 0);
 		} else {
-			sdb_set (types, row, value, 0);
+			success = sdb_set (types, row, value, 0);
 		}
 		row = r_str_tok_next (value);
 	}
 	free (data);
-	return true;
+	return success;
 }
 
 R_API void r_anal_save_parsed_type(RAnal *anal, const char *parsed) {
@@ -348,14 +350,7 @@ R_API bool r_anal_import_c_decls(RAnal *anal, const char *decls, char **errmsg) 
 		}
 		return false;
 	}
-	char *error_msg = NULL;
-	const bool success = r_anal_types_save (anal, r_anal_cparse (anal, decls, &error_msg));
-	if (errmsg) {
-		*errmsg = error_msg;
-	} else {
-		free (error_msg);
-	}
-	return success;
+	return r_anal_types_save (anal, r_anal_cparse (anal, decls, errmsg));
 }
 
 static ut64 typecmp_val(const void *a) {
