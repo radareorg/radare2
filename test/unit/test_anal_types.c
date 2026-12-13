@@ -798,14 +798,18 @@ static bool test_anal_save_parsed_type_rows(void) {
 	mu_assert_true (r_anal_import_c_decls (anal, "struct Rows { int old; }; typedef int Alias;", NULL),
 		"seed existing definitions");
 	r_anal_save_parsed_type (anal,
+		"\n"
 		"[+]struct.Rows=first\r\n"
 		"[+]struct.Rows=second\r\n"
 		"[+]struct.Rows=first\r\n"
 		"[+]struct.Rows=third\r\n"
 		"struct.Rows.first=char,0,0\r\n"
+		"struct.Rows.@.tag=old\n"
+		"struct.Rows.@.tag=\r\n"
 		"=discard\r\n"
 		"[+]=discard\r\n"
 		"[0]struct.Rows=discard\r\n"
+		"bad\rkey=discard\n"
 		"ignored row\r\n"
 		"Rows=struct\r\n"
 		"Alias=typedef-like\r\n"
@@ -815,7 +819,9 @@ static bool test_anal_save_parsed_type_rows(void) {
 	mu_assert_streq (sdb_const_get (types, "struct.Rows", 0), "first,second,third", "append unique TCC fields in order");
 	mu_assert_streq (sdb_const_get (types, "struct.Rows.first", 0), "char,0,0", "metadata may precede its definition");
 	mu_assert_null (sdb_const_get (types, "struct.Rows.old", 0), "discard old fields before applying rows");
+	mu_assert_null (sdb_const_get (types, "struct.Rows.@.tag", 0), "an empty value clears the previous row");
 	mu_assert_null (sdb_const_get (types, "[0]struct.Rows", 0), "skip unsupported array operations");
+	mu_assert_null (sdb_const_get (types, "bad\rkey", 0), "skip keys containing a carriage return");
 	mu_assert_streq (sdb_const_get (types, "typedef.Alias", 0), "int", "a kind prefix does not erase metadata");
 	mu_assert_streq (sdb_const_get (types, "struct.Rows.@.note", 0), "left;right=value", "preserve the last row verbatim");
 	r_anal_free (anal);

@@ -271,74 +271,62 @@ R_API void r_anal_remove_parsed_type(RAnal *anal, const char *name) {
 	r_type_del (anal->sdb_types, name);
 }
 
-typedef struct {
-	const char *key;
-	const char *value;
-	bool append;
-	bool definition;
-} ParsedTypeRow;
-
-R_VEC_TYPE (RVecParsedTypeRow, ParsedTypeRow);
+// Metadata can precede its definition, so remove old types while packing key\0value\0 pairs.
+static char *prepare_type_rows(Sdb *types, char *data) {
+	char *out = data;
+	char *line = data;
+	while (line && *line) {
+		char *row = line;
+		char *eq = row + strcspn (row, "=\r\n");
+		line = r_str_nextword (eq, '\n');
+		if (*eq != '=') {
+			continue;
+		}
+		*eq = 0;
+		const bool append = *row == '[';
+		const char *key = append? r_str_skip_prefix (row, "[+]"): row;
+		char *value = eq + 1;
+		char *end = line? line - 1: value + strlen (value);
+		if (line && end > value && end[-1] == '\r') {
+			end--;
+			*end = 0;
+		}
+		const size_t len = end - value;
+		if (!*key || *key == '[' || eq - key >= SDB_KSZ || len >= SDB_VSZ) {
+			continue;
+		}
+		if (!append && len >= 4 && len <= 7
+				&& R_STR_CMP_ANY (value, "type", "struct", "union", "enum", "typedef", "func")) {
+			r_type_del (types, key);
+		}
+		const size_t size = end - row + 1;
+		if (out != row) {
+			memmove (out, row, size);
+		}
+		out += size;
+	}
+	return out;
+}
 
 R_IPI bool r_anal_types_save(RAnal *anal, R_OWNED char *data) {
 	if (!data) {
 		return false;
 	}
-	RVecParsedTypeRow rows = {0};
-	char *line = data;
-	while (line && *line) {
-		char *eq = line + strcspn (line, "=\r\n");
-		if (*eq != '=') {
-			line = strchr (eq, '\n');
-			line = line? line + 1: NULL;
-			continue;
-		}
-		*eq = 0;
-		const bool append = *line == '[' && r_str_startswith (line, "[+]");
-		const char *key = line + (append? 3: 0);
-		char *value = eq + 1;
-		char *end = strchr (value, '\n');
-		line = end? end + 1: NULL;
-		if (!end) {
-			end = value + strlen (value);
-		} else if (end > value && end[-1] == '\r') {
-			end--;
-		}
-		*end = 0;
-		const size_t len = end - value;
-		if (!*key || *key == '[' || eq - key >= SDB_KSZ || len >= SDB_VSZ) {
-			continue;
-		}
-		ParsedTypeRow *row = RVecParsedTypeRow_emplace_back (&rows);
-		if (!row) {
-			RVecParsedTypeRow_fini (&rows);
-			free (data);
-			return false;
-		}
-		row->key = key;
-		row->value = value;
-		row->append = append;
-		row->definition = !append && len >= 4 && len <= 7
-			&& R_STR_CMP_ANY (value, "type", "struct", "union", "enum", "typedef", "func");
-	}
 	r_anal_types_prepare (anal);
-	// A definition may list its metadata before its primary key.
-	const ParsedTypeRow *row;
-	R_VEC_FOREACH (&rows, row) {
-		if (row->definition) {
-			r_anal_remove_parsed_type (anal, row->key);
-		}
-	}
 	Sdb *types = anal->sdb_types;
-	R_VEC_FOREACH (&rows, row) {
-		if (row->append) {
-			// The TCC parser emits one array item per field or enum member.
-			sdb_array_add (types, row->key, row->value, 0);
+	const char *end = prepare_type_rows (types, data);
+	char *row = data;
+	while (row < end) {
+		char *value = r_str_tok_next (row);
+		if (*row == '[') {
+			// TCC emits one [+] row per member, including duplicates.
+			const char *key = row + strlen ("[+]");
+			sdb_array_add (types, key, value, 0);
 		} else {
-			sdb_set (types, row->key, row->value, 0);
+			sdb_set (types, row, value, 0);
 		}
+		row = r_str_tok_next (value);
 	}
-	RVecParsedTypeRow_fini (&rows);
 	free (data);
 	return true;
 }
