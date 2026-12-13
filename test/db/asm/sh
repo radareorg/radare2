@@ -183,7 +183,9 @@ ad "movca.l r0, @r15"	c30f
 ad "movt r15"	290f
 ad "mul.l r15, r0"	f700
 ad "muls.w r15, r0"	ff20
+adE "muls.w r2, r1"	212f
 ad "mulu.w r15, r0"	fe20
+adE "mulu.w r2, r1"	212e
 ad "neg r15, r0"	fb60
 ad "negc r15, r0"	fa60
 adE "negc r2, r1"	612a

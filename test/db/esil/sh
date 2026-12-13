@@ -957,6 +957,36 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=MULS.W and MULU.W multiply the low words and preserve MACH
+FILE=hex://212f212f212f212e
+ARGS=-a sh -e cfg.bigendian=true
+CMDS=<<EOF
+aei
+dr mach=0x1234
+dr r1=0xed30183c
+dr r2=2
+aes
+dr? macl
+dr r1=0xffff
+dr r2=0x80000000
+aes
+dr? macl
+dr r2=0x8000
+aes
+dr? macl
+aes
+dr? macl
+dr? mach
+EOF
+EXPECT=<<EOF
+0x00003078
+0x00000000
+0x00008000
+0x7fff8000
+0x00001234
+EOF
+RUN
+
 NAME=DMULS.W Rm,Rn
 FILE=malloc://0x200
 CMDS=<<EOF
