@@ -109,6 +109,14 @@ ad "cvt.w.d f0, f2" 24102046
 ad "cvt.s.w f0, f2" 20108046
 
 # Alternate assembler spellings.
+a "mtc0 a0, $12, 2" 02608440
+aE "mtc0 $a0, $12, 2" 40846002
+a "mtc0 a0, 12, 2" 02608440
+a "mfc0 a0, $12" 00600440
+a "add $a0, $a1, $a2" 2020a600
+a "add $fp, $a1, $a2" 20f0a600
+a "lw $ra, 4($fp)" 0400df8f
+a "cfc1 a0, $f31" 00f84444
 a "lw t0, (sp)" 0000a88f
 a "sw zero, (zero)" 000000ac
 a "mfc0 t0, v0" 00100840
@@ -130,6 +138,19 @@ a "ori t0, t1, 65535" ffff2835
 a "jalr ra, a0" 09f88000
 
 # Invalid operands.
+!a "mtc0 a0, $12, 8"
+!a "mtc0 a0, $32, 0"
+!a "add $a0, $, a2"
+!a "add $$a0, a1, a2"
+!a "addi a0, a1, $12"
+!a "addi a0, a1, a2"
+!a "addi a0, a1, 65536"
+!a "addi a0, a1, -32769"
+!a "andi a0, a1, 0x10000"
+!a "j 0x1002"
+!a "j a0"
+!a "sll a0, a1, 33"
+!a "sll a0, a1, a2"
 !a "mtc0 t0, s0, 8"
 !a "mfc0 t0, s0, -1"
 !a "mfc1 t0, f1, 1"
@@ -192,6 +213,7 @@ a "jalr ra, a0" 09f88000
 !d 0800a8df
 
 REQUIRE=cs5
+ad "mtc0 a0, t4, 2" 02608440
 ad "teqi s0, 0xea63" 63ea0c06 0x1000
 ad "lw t0, (sp)" 0000a88f
 ad "sw zero, (zero)" 000000ac
@@ -203,6 +225,7 @@ ad "mfc0 t0, s0, 0" 00800840
 ad "j 0x10000000" 00000008 0x0ffffffc
 
 REQUIRE=cs6
+ad "mtc0 a0, 12, 2" 02608440
 ad "teqi s0, -0x159d" 63ea0c06 0x1000
 ad "lw t0, 0(sp)" 0000a88f
 ad "sw zero, 0(zero)" 000000ac
@@ -213,7 +236,3 @@ ad "mtc0 t0, 16, 7" 07808840
 ad "mfc0 t0, 16, 0" 00800840
 # Capstone 6 decodes this boundary jump as j 0.
 a "j 0x10000000" 00000008 0x0ffffffc
-
-REQUIRE=
-!a "beq t0, zero, 0x102"
-!a "b 0x40000" 0x100

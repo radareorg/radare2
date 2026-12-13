@@ -275,41 +275,33 @@ static bool getnum(const char *p, ut64 *value) {
 	return true;
 }
 
-static bool getval(const char *p, ut64 signed_mask, ut64 *value) {
-	if (R_STR_ISEMPTY (p)) {
-		R_LOG_ERROR ("Missing argument");
-		return false;
+static int getreg(const char *p) {
+	p = r_str_skip_prefix (p, "$");
+	if (!strcmp (p, "fp")) {
+		return 30;
 	}
-	if (!isdigit ((ut8)*p) && *p != '-') {
+	if (*p == 'f' && isdigit ((ut8)p[1])) {
+		p++;
+	} else if (!isdigit ((ut8)*p)) {
 		int n;
 		for (n = 0; regs[n]; n++) {
 			if (!strcmp (p, regs[n])) {
-				*value = n;
-				return true;
+				return n;
 			}
 		}
-		if (!strcmp (p, "fp")) {
-			*value = 30;
-			return true;
-		}
-		if (*p == 'f' && isdigit ((ut8)p[1]) && getnum (p + 1, value) && *value < 32) {
-			return true;
-		}
 	}
-	const bool negative = *p == '-';
-	const ut64 negative_limit = signed_mask? (signed_mask >> 1) + 1: 0;
-	ut64 magnitude;
-	if (!getnum (p + negative, &magnitude) || (negative && magnitude > negative_limit)) {
-		R_LOG_ERROR ("Invalid operand (%s)", p);
-		return false;
-	}
-	*value = negative? (-magnitude & signed_mask): magnitude;
-	return true;
+	ut64 value;
+	return getnum (p, &value) && value < 32? (int)value: -1;
 }
 
-static int getreg(const char *p) {
-	ut64 value;
-	return getval (p, 0, &value) && value < 32? (int)value: -1;
+static bool getval(const char *p, ut64 mask, ut64 *value) {
+	const bool negative = *p == '-';
+	ut64 magnitude;
+	if (!getnum (p + negative, &magnitude) || (negative && magnitude > (mask >> 1) + 1)) {
+		return false;
+	}
+	*value = negative? (-magnitude & mask): magnitude;
+	return true;
 }
 
 static int get_field(const char *operand, ut32 max) {
@@ -360,7 +352,11 @@ static int encode_register(ut8 *out, const MipsOpcode *op, const char **operands
 		if (op->n < 0) {
 			rs = getreg (operands[2]);
 		} else {
-			sa = getreg (operands[2]);
+			ut64 shift;
+			if (!getval (operands[2], UT64_MAX, &shift) || shift > 31) {
+				return -1;
+			}
+			sa = shift;
 		}
 		rt = getreg (operands[1]);
 		rd = getreg (operands[0]);
