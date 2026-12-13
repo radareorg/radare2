@@ -1,13 +1,14 @@
-NAME=sh pseudo negc and subc
-FILE=malloc://64
+NAME=sh pseudo neg, negc, subc and not
+FILE=hex://612b612a312a6127
 ARGS=-a sh -e cfg.bigendian=true -e asm.pseudo=true
 CMDS=<<EOF
-wx 612a312a
-pi 2
+pi 4
 EOF
 EXPECT=<<EOF
+r1 = -r2
 r1 = (-r2) - t
 r1 -= r2 + t
+r1 = ~r2
 EOF
 RUN
 
