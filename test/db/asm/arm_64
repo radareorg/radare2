@@ -1007,6 +1007,18 @@ ad "smulh x1, x2, x3" 417c439b
 ad "umulh x1, x2, x3" 417cc39b
 ad "mneg x1, x2, x3" 41fc039b
 ad "mneg w1, w2, w3" 41fc031b
+ad "madd w18, w19, w30, w20" 72521e1b
+ad "smull xzr, wzr, w30" ff7f3e9b
+!a "smulh w1, w2, w3"
+!a "umulh x1, x2, x3, x4"
+!a "smull x1, w2, w3, x4"
+!a "umaddl x1, w2, w3"
+!a "smaddl x1, w2, x3, x4"
+!a "smsubl x1, w2, w3, sp"
+!a "mul x1, w2, w3"
+!a "mneg x1, sp, x3"
+!a "madd wsp, w2, w3, w4"
+!a "msub x1, x2, x3, x4, invalid"
 ad "ldr w3, 0x1100" 03080018 0x1000
 ad "ldr x3, 0x1100" 03080058 0x1000
 ad "ldr x3, 0xf00" 03f8ff58 0x1000

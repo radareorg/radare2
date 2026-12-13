@@ -874,62 +874,27 @@ static ut32 math(ArmOp *op, ut32 data, bool is64) {
 	return data | encode3regs (op);
 }
 
-static ut32 math3src(ArmOp *op, ut32 base) {
-	ut32 data = UT32_MAX;
-	// smaddl, smsubl, umaddl, umsubl and their aliases take w sources and write an x register
-	const size_t mlen = strlen (op->mnemonic);
-	const bool longform = mlen > 0 && op->mnemonic[mlen - 1] == 'l';
-	const bool is64 = op->operands[0].reg_type & ARM_REG64;
-	const bool is32 = op->operands[0].reg_type & ARM_REG32;
-	// the aliases mul, mneg, smull, smnegl, umull and umnegl leave out Ra, it is xzr
-	const bool alias = op->operands_count == 3;
-	if (alias) {
-		static const char *const names[] = { "mneg", "smull", "smnegl", "umull", "umnegl", "smulh", "umulh", NULL };
-		int i;
-		for (i = 0; names[i] && strcmp (op->mnemonic, names[i]); i++) {
-		}
-		check_cond (names[i]);
+typedef enum {
+	MUL_SAME,
+	MUL_LONG,
+	MUL_HIGH
+} MulKind;
+
+static ut32 multiply(const ArmOp *op, ut32 base, int count, MulKind kind) {
+	const ut32 data = UT32_MAX;
+	const Operand *r = op->operands;
+	check_cond (op->operands_count == count && !r[count].type && !op->memory_base);
+	const RegType dst = kind == MUL_SAME && r[0].reg_type == ARM_REG32? ARM_REG32: ARM_REG64;
+	const RegType src = kind == MUL_LONG? ARM_REG32: dst;
+	int i;
+	for (i = 0; i < count; i++) {
+		check_cond (r[i].type == ARM_GPR && r[i].reg_type == (i == 1 || i == 2? src: dst));
 	}
-	check_cond (op->operands_count >= 3);
-	check_cond (op->operands[0].type == ARM_GPR);
-	check_cond (op->operands[1].type == ARM_GPR);
-	check_cond (op->operands[2].type == ARM_GPR);
-	if (!alias) {
-		check_cond (op->operands[3].type == ARM_GPR);
+	if (dst == ARM_REG64) {
+		base |= 0x80000000;
 	}
-	if (longform) {
-		check_cond (is64);
-		check_cond (op->operands[1].reg_type & ARM_REG32);
-		check_cond (op->operands[2].reg_type & ARM_REG32);
-		if (!alias) {
-			check_cond (op->operands[3].reg_type & ARM_REG64);
-		}
-	} else if (is64) {
-		check_cond (op->operands[1].reg_type & ARM_REG64);
-		check_cond (op->operands[2].reg_type & ARM_REG64);
-		if (!alias) {
-			check_cond (op->operands[3].reg_type & ARM_REG64);
-		}
-	} else if (is32) {
-		check_cond (op->operands[1].reg_type & ARM_REG32);
-		check_cond (op->operands[2].reg_type & ARM_REG32);
-		if (!alias) {
-			check_cond (op->operands[3].reg_type & ARM_REG32);
-		}
-	} else {
-		return data;
-	}
-	data = base;
-	if (is64) {
-		data |= 0x80000000;  // sf=1 for 64-bit (bit 31)
-	}
-	const ut32 ra = alias? 31: op->operands[3].reg & 0x1f;
-	data |= (op->operands[2].reg & 0x1f) << 16;  // Rm at bits 20-16
-	data |= ra << 10;  // Ra at bits 14-10
-	data |= (op->operands[1].reg & 0x1f) << 5;   // Rn at bits 9-5
-	data |= op->operands[0].reg & 0x1f;          // Rd at bits 4-0
-	// Output needs to be swapped to Little Endian for correct byte stream
-	return r_swap_ut32 (data);
+	const ut32 ra = count == 4? r[3].reg: 31;
+	return r_swap_ut32 (base | r[2].reg << 16 | ra << 10 | r[1].reg << 5 | r[0].reg);
 }
 
 static ut32 addsub(ArmOp *op, bool sub, bool setflags);
@@ -2116,8 +2081,6 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = cb (&ops);
 	} else if (r_str_startswith (str, "cmp")) {
 		*op = cmp (&ops);
-	} else if (r_str_startswith (str, "mul ")) {
-		*op = r_n_math (&ops, 0x007c009b, 0x007c001b, has64reg (str));
 	} else if (r_str_startswith (str, "udiv")) {
 		*op = r_n_math (&ops, 0x0008c09a, 0x0008c01a, has64reg (str));
 	} else if (r_str_startswith (str, "sdiv")) {
@@ -2175,32 +2138,34 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = stp (&ops, true);
 	} else if (r_str_startswith (str, "sub") && !r_str_startswith (str, "subg") && !r_str_startswith (str, "subp")) { // w, skip this for mte versions of sub, e.g. subg, subp ins
 		*op = addsub (&ops, true, r_str_startswith (str, "subs"));
-	} else if (r_str_startswith (str, "madd ")) {
-		*op = math3src (&ops, 0x1b000000);
-	} else if (r_str_startswith (str, "msub ")) {
-		*op = math3src (&ops, 0x1b008000);
+	} else if (r_str_startswith (str, "mul ")) {
+		*op = multiply (&ops, 0x1b000000, 3, MUL_SAME);
 	} else if (r_str_startswith (str, "mneg ")) {
-		*op = math3src (&ops, 0x1b008000); // alias of msub with Ra=xzr
+		*op = multiply (&ops, 0x1b008000, 3, MUL_SAME);
+	} else if (r_str_startswith (str, "madd ")) {
+		*op = multiply (&ops, 0x1b000000, 4, MUL_SAME);
+	} else if (r_str_startswith (str, "msub ")) {
+		*op = multiply (&ops, 0x1b008000, 4, MUL_SAME);
 	} else if (r_str_startswith (str, "smulh ")) {
-		*op = math3src (&ops, 0x1b400000);
+		*op = multiply (&ops, 0x1b400000, 3, MUL_HIGH);
 	} else if (r_str_startswith (str, "umulh ")) {
-		*op = math3src (&ops, 0x1bc00000);
+		*op = multiply (&ops, 0x1bc00000, 3, MUL_HIGH);
 	} else if (r_str_startswith (str, "smaddl ")) {
-		*op = math3src (&ops, 0x1b200000);
+		*op = multiply (&ops, 0x1b200000, 4, MUL_LONG);
 	} else if (r_str_startswith (str, "smsubl ")) {
-		*op = math3src (&ops, 0x1b208000);
-	} else if (r_str_startswith (str, "smnegl ")) {
-		*op = math3src (&ops, 0x1b208000); // alias of smsubl with Ra=xzr
+		*op = multiply (&ops, 0x1b208000, 4, MUL_LONG);
 	} else if (r_str_startswith (str, "smull ")) {
-		*op = math3src (&ops, 0x1b200000); // alias of smaddl with Ra=xzr
+		*op = multiply (&ops, 0x1b200000, 3, MUL_LONG);
+	} else if (r_str_startswith (str, "smnegl ")) {
+		*op = multiply (&ops, 0x1b208000, 3, MUL_LONG);
 	} else if (r_str_startswith (str, "umaddl ")) {
-		*op = math3src (&ops, 0x1ba00000);
+		*op = multiply (&ops, 0x1ba00000, 4, MUL_LONG);
 	} else if (r_str_startswith (str, "umsubl ")) {
-		*op = math3src (&ops, 0x1ba08000);
-	} else if (r_str_startswith (str, "umnegl ")) {
-		*op = math3src (&ops, 0x1ba08000); // alias of umsubl with Ra=xzr
+		*op = multiply (&ops, 0x1ba08000, 4, MUL_LONG);
 	} else if (r_str_startswith (str, "umull ")) {
-		*op = math3src (&ops, 0x1ba00000); // alias of umaddl with Ra=xzr
+		*op = multiply (&ops, 0x1ba00000, 3, MUL_LONG);
+	} else if (r_str_startswith (str, "umnegl ")) {
+		*op = multiply (&ops, 0x1ba08000, 3, MUL_LONG);
 	} else if (r_str_startswith (str, "add x") || r_str_startswith (str, "add sp") || r_str_startswith (str, "add wsp")) {
 		*op = addsub (&ops, false, false);
 	} else if (r_str_startswith (str, "udiv w") || r_str_startswith (str, "div w")) {
@@ -2209,10 +2174,6 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = math (&ops, 0x8c09a, true);
 	} else if (r_str_startswith (str, "adc x")) {
 		*op = math (&ops, 0x9a, true);
-	} else if (r_str_startswith (str, "mul w")) {
-		*op = math (&ops, 0x007c001b, false);
-	} else if (r_str_startswith (str, "mul x")) {
-		*op = math (&ops, 0x007c001b, true);
 	} else if (r_str_startswith (str, "add w")) {
 		*op = addsub (&ops, false, false);
 #if 0
