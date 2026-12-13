@@ -89,77 +89,93 @@ R_IPI HtUP *r_core_pdc_blocks(RCore *core, RAnalFunction *fcn) {
 }
 
 typedef struct {
-	ut64 from;
+	RInterval block;
 	ut64 addr;
+	ut64 best;
 	size_t line;
 } PdcTarget;
 
 static PdcTarget pdc_target(RCore *core, RAnalFunction *fcn, ut64 addr) {
 	RAnalBlock *bb = r_anal_bb_from_offset (core->anal, addr);
-	const ut64 from = bb && r_list_contains (bb->fcns, fcn)? bb->addr: UT64_MAX;
-	return (PdcTarget) { from, addr, SZT_MAX };
+	RInterval block = {0};
+	if (bb && r_list_contains (bb->fcns, fcn)) {
+		block = (RInterval) { bb->addr, bb->size };
+	}
+	return (PdcTarget) { block, addr, UT64_MAX, SZT_MAX };
 }
 
-// Keep the closest preceding statement in the same basic block.
-static void pdc_track(PdcTarget *target, ut64 addr, size_t line) {
-	if (addr >= target->from && addr <= target->addr) {
-		target->line = line;
-		target->from = addr + 1;
+// Prefer the preceding statement, or the first in the block if its start was folded away.
+static void pdc_track(PdcTarget *t, ut64 addr, size_t line) {
+	if (r_itv_contain (t->block, addr)
+			&& (t->best > t->addr? addr < t->best: addr > t->best && addr <= t->addr)) {
+		t->best = addr;
+		t->line = line;
 	}
 }
 
-typedef struct {
-	PdcTarget seek;
-	PdcTarget pc;
-	bool visual;
-	bool color;
-} PdcView;
+static char *pdc_source(RCore *core, const char *cmd) {
+	char *text = r_core_cmd_strf (core, "%so @e:cmd.bbgraph=,log.quiet=true", cmd);
+	if (text && strchr (text, '|')) {
+		return text;
+	}
+	free (text);
+	// Some backends only expose offsets through their annotations.
+	RCodeMeta *code = pdc_annotated (r_core_cmd_strf (core, "%s%s @e:cmd.bbgraph=,log.quiet=true", cmd, pdc_mode (cmd, "j")));
+	if (!code) {
+		return NULL;
+	}
+	RVecCodeMetaOffset *offsets = r_codemeta_line_offsets (code);
+	text = r_codemeta_print2 (code, offsets, core->anal);
+	RVecCodeMetaOffset_free (offsets);
+	r_codemeta_free (code);
+	return text;
+}
 
-static bool pdc_print_lines(RCore *core, PdcView view, char *text, RVecCodeMetaOffset *offsets) {
+static bool pdc_render(RCore *core, const char *cmd, RAnalFunction *fcn, bool visual, int color) {
+	PdcTarget seek = pdc_target (core, fcn, core->addr);
+	ut64 pc_addr = core->visual.oldpc;
+	if (color && !core->vmode) {
+		pc_addr = r_config_get_b (core->config, "cfg.debug")? r_debug_reg_get (core->dbg, "PC"): r_reg_getv (core->anal->reg, "PC");
+	}
+	PdcTarget pc = pc_addr == core->addr? seek: pdc_target (core, fcn, pc_addr);
+	char *text = pdc_source (core, cmd);
 	size_t count = 0;
 	size_t *lines = r_str_split_lines (text, &count);
 	if (count && !text[lines[count - 1]]) {
 		count--;
 	}
-	bool mapped = false;
 	bool space = false;
+	// pd:co repeats the entry address on the calling convention and signature.
+	const size_t header = count && !strcmp (cmd, "pd:c")? (strstr (text, "// callconv:")? 2: 1): 0;
+	bool mapped = false;
 	size_t i;
 	for (i = 0; i < count; i++) {
-		ut64 addr = UT64_MAX;
-		if (offsets) {
-			const ut64 *at = RVecCodeMetaOffset_at (offsets, i);
-			addr = at? *at: UT64_MAX;
-		} else {
-			// Keep the backend's syntax colors and indentation after the offset column.
-			const char *line = text + lines[i];
-			const char *bar = strchr (line, '|');
-			if (!bar) {
-				continue;
-			}
-			const char *hex = strstr (line, "0x");
-			if (hex && hex < bar && IS_HEXCHAR (hex[2])) {
-				addr = strtoull (hex, NULL, 16);
-			}
-			if (!i) {
-				space = bar[1] == ' ';
-			}
-			if (!view.visual) {
-				lines[i] = bar + 1 - text + (space && bar[1] == ' ');
-			}
+		const char *line = text + lines[i];
+		const char *bar = strchr (line, '|');
+		if (!bar) {
+			continue;
 		}
-		if (addr != UT64_MAX) {
+		if (!i) {
+			space = bar[1] == ' ';
+		}
+		if (!visual) {
+			lines[i] = bar + 1 - text + (space && bar[1] == ' ');
+		}
+		const char *hex = r_str_nstr (line, "0x", bar - line);
+		if (i >= header && hex && IS_HEXCHAR (hex[2])) {
+			const ut64 addr = strtoull (hex, NULL, 16);
 			mapped = true;
-			pdc_track (&view.seek, addr, i);
-			pdc_track (&view.pc, addr, i);
+			pdc_track (&seek, addr, i);
+			pdc_track (&pc, addr, i);
 		}
 	}
-	const char *pc_color = view.visual? Color_BGGREEN Color_BLACK: Color_BGRED Color_WHITE;
-	const size_t first = view.visual && view.seek.line != SZT_MAX && view.seek.line > 5? view.seek.line - 5: 0;
+	const char *pc_color = visual? Color_BGGREEN Color_BLACK: Color_BGRED Color_WHITE;
+	const size_t first = visual && seek.line != SZT_MAX && seek.line > 5? seek.line - 5: 0;
 	for (i = first; mapped && i < count; i++) {
 		char *line = text + lines[i];
-		if (view.color && (i == view.seek.line || i == view.pc.line)) {
+		if (color && (i == seek.line || i == pc.line)) {
 			r_str_ansi_strip (line);
-			r_cons_printf (core->cons, "%s%s" Color_RESET "\n", i == view.pc.line? pc_color: Color_BGYELLOW Color_BLACK, line);
+			r_cons_printf (core->cons, "%s%s" Color_RESET "\n", i == pc.line? pc_color: Color_BGYELLOW Color_BLACK, line);
 		} else {
 			r_cons_println (core->cons, line);
 		}
@@ -169,73 +185,35 @@ static bool pdc_print_lines(RCore *core, PdcView view, char *text, RVecCodeMetaO
 	return mapped;
 }
 
-static bool pdc_render(RCore *core, const char *decompiler) {
-	PdcView view = {
-		.visual = core->vmode && core->visual.printidx == R_CORE_VISUAL_MODE_DC,
-		.color = r_config_get_i (core->config, "scr.color") > 0,
-		.pc = { .from = UT64_MAX, .line = SZT_MAX }
-	};
-	if (!view.visual && !view.color) {
-		return false;
+static bool pdc_run(RCore *core, const char *cmd, const char *rest) {
+	if (*rest) {
+		return !r_core_cmdf (core, "%s%s", cmd, pdc_mode (cmd, rest));
 	}
-	// cmd.pdc also accepts arbitrary commands. Only append modes to decompilers and aliases.
-	const bool builtin = !strcmp (decompiler, "pd:c");
-	if (!builtin) {
-		RConfigNode *node = r_config_node_get (core->config, "cmd.pdc");
-		const bool alias = *decompiler == '$' && !strpbrk (decompiler, " \t;!");
-		if (!alias && !r_list_find (node->options, decompiler, (RListComparator)strcmp)) {
-			return false;
-		}
+	const bool builtin = !strcmp (cmd, "pd:c");
+	const bool alias = *cmd == '$' && !strpbrk (cmd, " \t;!");
+	RConfigNode *node = r_config_node_get (core->config, "cmd.pdc");
+	const bool plugin = r_str_startswith (cmd, "pd:") && isalpha ((ut8)cmd[3]) && !cmd[4];
+	if (!plugin && !alias && !r_list_find (node->options, cmd, (RListComparator)strcmp)) {
+		return !r_core_cmd0 (core, cmd);
 	}
+	const bool visual = core->vmode && core->visual.printidx == R_CORE_VISUAL_MODE_DC;
+	const int color = r_config_get_i (core->config, "scr.color");
 	RAnalFunction *fcn = r_anal_get_fcn_in (core->anal, core->addr, 0);
 	if (!fcn) {
-		return view.visual && !r_core_cmd0 (core, "pd $r");
+		return !r_core_cmd0 (core, visual || (!builtin && !alias)? "pd $r": cmd);
 	}
-	view.seek = pdc_target (core, fcn, core->addr);
-	if (view.color) {
-		ut64 addr = core->visual.oldpc;
-		if (!core->vmode) {
-			addr = r_config_get_b (core->config, "cfg.debug")? r_debug_reg_get (core->dbg, "PC"): r_reg_getv (core->anal->reg, "PC");
-		}
-		view.pc = addr == core->addr? view.seek: pdc_target (core, fcn, addr);
-	}
-	char *text;
-	if (!builtin) {
-		text = r_core_cmd_strf (core, "%so @e:cmd.bbgraph=,log.quiet=true", decompiler);
-		if (pdc_print_lines (core, view, text, NULL)) {
-			return true;
-		}
-	}
-	char *output = r_core_cmd_strf (core, "%s%s @e:cmd.bbgraph=,log.quiet=true", decompiler, pdc_mode (decompiler, "j"));
-	RCodeMeta *code = pdc_annotated (output);
-	if (!code) {
-		return false;
-	}
-	RVecCodeMetaOffset *offsets = r_codemeta_line_offsets (code);
-	if (!offsets) {
-		r_codemeta_free (code);
-		return false;
-	}
-	if (view.visual) {
-		text = r_codemeta_print2 (code, offsets, core->anal);
-	} else {
-		RConsCodeColors colors = r_cons_codecolors (core->cons);
-		text = r_print_code_tocolor (code->code, &colors);
-	}
-	r_codemeta_free (code);
-	const bool printed = pdc_print_lines (core, view, text, offsets);
-	RVecCodeMetaOffset_free (offsets);
-	if (printed && builtin && !view.visual) {
-		r_cons_newline (core->cons);
-	}
-	return printed;
-}
-
-static bool pdc_run(RCore *core, const char *decompiler, const char *rest) {
-	if (!*rest && pdc_render (core, decompiler)) {
+	if ((visual || color) && pdc_render (core, cmd, fcn, visual, color)) {
 		return true;
 	}
-	return !r_core_cmdf (core, "%s%s", decompiler, pdc_mode (decompiler, rest));
+	size_t before, after;
+	r_cons_get_buffer (core->cons, &before);
+	const bool ok = !r_core_cmd0 (core, cmd);
+	const char *out = r_cons_get_buffer (core->cons, &after);
+	if (after == before || (after > before && !*r_str_trim_head_ro (out + before))) {
+		r_cons_drop (core->cons, after - before);
+		return !r_core_cmd0 (core, "pd $r");
+	}
+	return ok;
 }
 
 static RCmdResult pdc_router_callback(RCmdContext *ctx) {

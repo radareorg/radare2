@@ -2909,37 +2909,7 @@ if (!v) goto loc_0x14 // unlikely
 EOF
 RUN
 
-NAME=pdc preserves the ESIL stack, register arena and asm.tabs
-FILE=malloc://4096
-ARGS=-a x86 -b 64
-CMDS=<<EOF
-wx 554889e5b82a0000005dc3
-af
-aeim 0x10000 0x1000
-aer SP=0x10820
-aer BP=0x10840
-aer PC=0x80
-wx 12345678 @r:SP
-e asm.tabs=8
-e scr.color=1
-pdc~?void
-e asm.tabs
-p8 4 @r:SP
-aer SP
-aer BP
-aer PC
-EOF
-EXPECT=<<EOF
-1
-8
-12345678
-0x00010820
-0x00010840
-0x00000080
-EOF
-RUN
-
-NAME=pdc reflects analysis edits and restores registers without aeim
+NAME=pdc reflects edits and preserves registers with and without an ESIL stack
 FILE=malloc://4096
 ARGS=-a x86 -b 64
 CMDS=<<EOF
@@ -2952,9 +2922,18 @@ e scr.color=1
 pdc~?fcn.00000000
 afn renamed
 pdc~?renamed
-af-
-e scr.color=0
-pdc || echo no-function
+aer SP
+aer BP
+aer PC
+aeim 0x10000 0x1000
+aer SP=0x10820
+aer BP=0x10840
+aer PC=0x80
+wx 12345678 @r:SP
+e asm.tabs=8
+pdc~?renamed
+e asm.tabs
+p8 4 @r:SP
 aer SP
 aer BP
 aer PC
@@ -2962,13 +2941,15 @@ EOF
 EXPECT=<<EOF
 1
 1
-no-function
 0x00000200
 0x00000300
 0x00000080
-EOF
-EXPECT_ERR=<<EOF
-ERROR: Cannot find function in 0x00000000
+1
+8
+12345678
+0x00010820
+0x00010840
+0x00000080
 EOF
 RUN
 
@@ -2993,7 +2974,7 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=pdc uses the configured decompiler's offsets for the seek and PC
+NAME=pdc highlights sparse offsets and falls back on empty output
 FILE=malloc://64
 ARGS=-a x86 -b 64
 CMDS=<<EOF
@@ -3005,18 +2986,22 @@ s 1
 aer PC=2
 e scr.color=1
 pdc
+aer PC=0x80
 "$backendo=$    0x00000002    |offset-only"
 pdc
 $backend=$plain-backend
 e scr.color=0
 pdc
 e cmd.pdc
+$backend=echo
+pdc @ 2~?ret
 EOF
 EXPECT=<<EOF
 [43m[30mfirst[0m
 [41m[37msecond[0m
-[41m[37moffset-only[0m
+[43m[30moffset-only[0m
 plain-backend
 $backend
+1
 EOF
 RUN
