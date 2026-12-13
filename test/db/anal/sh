@@ -167,3 +167,20 @@ r1+0x4
 (word)[r0+r2]
 EOF
 RUN
+
+NAME=sh NEG and NEGC subtract from zero and NOT complements bits
+FILE=hex://2a612b612761
+ARGS=-a sh
+CMDS=<<EOF
+ao 3~type:
+aoj~{[0].srcs[0].name}
+aoj~{[0].dsts[0].name}
+EOF
+EXPECT=<<EOF
+type: sub
+type: sub
+type: not
+r2
+r1
+EOF
+RUN

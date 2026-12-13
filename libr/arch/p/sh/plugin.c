@@ -843,18 +843,18 @@ static int first_nibble_is_6(RArch* anal, RAnalOp* op, ut16 code) {
 		if (rm != rn) {
 			r_strbuf_appendf (&op->esil, ",%d,r%d,+=", width, rm);
 		}
-	} else if (IS_NEG (code)) {
-		//todo: neg and negc details
-		op->type = R_ANAL_OP_TYPE_UNK;
-		r_strbuf_setf (&op->esil, "r%d,0,-,r%d,=", GET_SOURCE_REG (code), GET_TARGET_REG (code));
-		src = anal_fill_ai_rg (anal, GET_SOURCE_REG (code));
-		dst = anal_fill_ai_rg (anal, GET_TARGET_REG (code));
-	} else if (IS_NEGC (code)) {
-		op->type = R_ANAL_OP_TYPE_UNK;
-		// An incoming T always borrows, even when Rm + T wraps to zero in Rn.
-		r_strbuf_setf (&op->esil, IS_T "r%d,+,DUP,0,-,r%d,=,!,!,sr,|=", GET_SOURCE_REG (code), GET_TARGET_REG (code));
-		src = anal_fill_ai_rg (anal, GET_SOURCE_REG (code));
-		dst = anal_fill_ai_rg (anal, GET_TARGET_REG (code));
+	} else if (IS_NEG (code) || IS_NEGC (code)) {
+		const int rm = GET_SOURCE_REG (code);
+		const int rn = GET_TARGET_REG (code);
+		op->type = R_ANAL_OP_TYPE_SUB;
+		src = anal_fill_ai_rg (anal, rm);
+		dst = anal_fill_ai_rg (anal, rn);
+		if (IS_NEGC (code)) {
+			// An incoming T always borrows, even when Rm + T wraps to zero in Rn.
+			r_strbuf_setf (&op->esil, IS_T "r%d,+,DUP,0,-,r%d,=,!,!,sr,|=", rm, rn);
+		} else {
+			r_strbuf_setf (&op->esil, "r%d,0,-,r%d,=", rm, rn);
+		}
 	} else if (IS_NOT (code)) {
 		//todo : details?
 		r_strbuf_setf (&op->esil, "0xFFFFFFFF,r%d,^,r%d,=", GET_SOURCE_REG (code), GET_TARGET_REG (code));
