@@ -70,8 +70,12 @@ ad "cmp/hs r15, r0"	f230
 ad "cmp/pl r15"	154f
 ad "cmp/pz r15"	114f
 ad "cmp/str r15, r0"	fc20
+adE "div0s r2, r1"	2127
 ad "div0s r15, r15"	f72f
 ad "div0u"	1900
+adE "div1 r2, r1"	3124
+ad "div1 r0, r12"	043c
+ad "div1 r12, r0"	c430
 ad "div1 r15, r15"	f43f
 ad "dmuls.l r15, r0"	fd30
 ad "dmulu.l r15, r0"	f530
@@ -273,6 +277,9 @@ ad "bra 0x00001002"	ffa7
 ad "bra 0xfffff004"	00a8
 
 # Invalid, misaligned, and out-of-range operands
+!a "div1 r1"
+!a "div1 r16, r1"
+!a "div1 r1, r2, r3"
 a "mov.b @(-1,gbr), r0"	-
 a "mov.w @(-2,r1), r0"	-
 a "mov #-129, r0"	-
