@@ -866,3 +866,107 @@ EXPECT=<<EOF
 0x1400000020
 EOF
 RUN
+
+NAME=LoongArch word products ignore the upper halves and extend their results
+FILE=hex://a4981c00a7181d00a8181f00a9981f00
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+ar a1=0x1ffffffff
+ar a2=0x2fffffffe
+4aes
+ar a0
+ar a3
+ar a4
+ar a5
+EOF
+EXPECT=<<EOF
+0x00000000
+0xfffffffffffffffd
+0x00000002
+0xfffffffd00000002
+EOF
+RUN
+
+NAME=LoongArch mulh.d and mulh.du handle negative factors and overlapping registers
+FILE=hex://a4181e00a5981e00
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+ar a1=-2
+ar a2=-1
+ar a0=1
+2aes
+ar a0
+ar a1
+ar pc=0
+ar a1=-1
+ar a2=2
+2aes
+ar a0
+ar a1
+EOF
+EXPECT=<<EOF
+0x00000000
+0xfffffffffffffffd
+0xffffffffffffffff
+0x00000001
+EOF
+RUN
+
+NAME=LoongArch signed and unsigned division extends word results
+FILE=hex://a4182000a7182100a8182200a9182300
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+ar a1=-16
+ar a2=4
+4aes
+ar a0
+ar a3
+ar a4
+ar a5
+ar pc=0
+ar a1=0x180000000
+ar a2=-1
+aes
+ar a0
+ar a1=0xffffffff
+ar a2=1
+aes
+ar a3
+EOF
+EXPECT=<<EOF
+0xfffffffffffffffc
+0x3ffffffc
+0xfffffffffffffffc
+0x3ffffffffffffffc
+0xffffffff80000000
+0xffffffffffffffff
+EOF
+RUN
+
+NAME=LoongArch division and remainder by zero continue without trapping
+FILE=hex://a4182000a4982000a4182100a4982100a4182200a4982200a4182300a4982300
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+ar a1=7
+ar a2=0x100000000
+ar a0=42
+4aes
+ar a0
+ar pc
+ar a2=0
+ar a0=42
+4aes
+ar a0
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000010
+0x00000000
+0x00000020
+EOF
+RUN

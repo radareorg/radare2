@@ -97,7 +97,6 @@ static inline st64 sign_extend64(ut64 value, int index) {
 #define ES_B(x) "0xff,"x",&"
 #define ES_H(x) "0xffff,"x",&"
 #define ES_W(x) "0xffffffff,"x",&"
-#define ES_WH(x) "32,0xffffffff00000000,"x",&,>>"
 
 /*Maybe should be moved to another file*/
 typedef enum la_insn {
@@ -1021,34 +1020,49 @@ static void analop_esil(RAnalOp *op, ut32 opcode) {
 		r_strbuf_appendf (&op->esil, "%s,%s,-,%s,=", LA_RK(), LA_RJ(), LA_RD());
 		break;
 	case LA_INS_MUL_W:
-		r_strbuf_appendf (&op->esil, ES_SX32(ES_W(ES_W("%s")","ES_W("%s")",*"))",%s,=", LA_RJ(), LA_RK(), LA_RD());
+		esilprintf (op, "32,%s,%s,*,~,%s,=", LA_RK (), LA_RJ (), LA_RD ());
+		break;
+	case LA_INS_MULH_W:
+		esilprintf (op, "32,32,%s,~,32,%s,~,*,ASR,%s,=", LA_RK (), LA_RJ (), LA_RD ());
 		break;
 	case LA_INS_MULH_WU:
-	case LA_INS_MULH_W:
-		r_strbuf_appendf (&op->esil, ES_WH(ES_W("%s")","ES_W("%s")",*")",%s,=", LA_RJ(), LA_RK(), LA_RD());
+		esilprintf (op, "32,32," ES_W ("%s") "," ES_W ("%s") ",*,>>,~,%s,=", LA_RK (), LA_RJ (), LA_RD ());
+		break;
+	case LA_INS_MULW_D_W:
+		esilprintf (op, "32,%s,~,32,%s,~,*,%s,=", LA_RK (), LA_RJ (), LA_RD ());
+		break;
+	case LA_INS_MULW_D_WU:
+		esilprintf (op, ES_W ("%s") "," ES_W ("%s") ",*,%s,=", LA_RK (), LA_RJ (), LA_RD ());
 		break;
 	case LA_INS_MUL_D:
-		r_strbuf_appendf (&op->esil, "%s,%s,*,%s,=", LA_RJ(), LA_RK(), LA_RD());
+		esilprintf (op, "%s,%s,*,%s,=", LA_RK (), LA_RJ (), LA_RD ());
 		break;
-		/* FIXME */
 	case LA_INS_MULH_DU:
+		esilprintf (op, "%s,%s,L*,POP,%s,=", LA_RK (), LA_RJ (), LA_RD ());
+		break;
 	case LA_INS_MULH_D:
+		// Correct the unsigned high half by subtracting the other input for each negative factor.
+		esilprintf (op, "63,%s,>>,%s,*,63,%s,>>,%s,*,+,%s,%s,L*,POP,-,%s,=",
+			LA_RJ (), LA_RK (), LA_RK (), LA_RJ (), LA_RK (), LA_RJ (), LA_RD ());
+		break;
+	// Keep the zero divisor as the unspecified result instead of trapping.
+	case LA_INS_DIV_W:
+	case LA_INS_MOD_W:
+		esilprintf (op, "32,32,%s,~,DUP,?{,32,%s,~,%s,},~,%s,=",
+			LA_RK (), LA_RJ (), insn_id == LA_INS_DIV_W? "~/": "~%", LA_RD ());
 		break;
 	case LA_INS_DIV_WU:
-	case LA_INS_DIV_W:
-		r_strbuf_appendf (&op->esil, ES_W("%s")","ES_W("%s")",/,%s,=", LA_RJ(), LA_RK(), LA_RD());
-		break;
 	case LA_INS_MOD_WU:
-		r_strbuf_appendf (&op->esil, ES_SX32(ES_W("%s")","ES_W("%s")",%%")",%s,=", LA_RK(), LA_RJ(), LA_RD());
+		esilprintf (op, "32," ES_W ("%s") ",DUP,?{," ES_W ("%s") ",%s,},~,%s,=",
+			LA_RK (), LA_RJ (), insn_id == LA_INS_DIV_WU? "/": "%", LA_RD ());
 		break;
-	case LA_INS_MOD_W:
-		r_strbuf_appendf (&op->esil, ES_SX32(ES_SX32("%s")","ES_SX32("%s")",~%%")",%s,=", LA_RK(), LA_RJ(), LA_RD());
-		break;
-	case LA_INS_MOD_DU:
-		r_strbuf_appendf (&op->esil, "%s,%s,%%,%s,=", LA_RK(), LA_RJ(), LA_RD());
-		break;
+	case LA_INS_DIV_D:
 	case LA_INS_MOD_D:
-		r_strbuf_appendf (&op->esil, "%s,%s,~%%,%s,=", LA_RK(), LA_RJ(), LA_RD());
+		esilprintf (op, "%s,DUP,?{,%s,%s,},%s,=", LA_RK (), LA_RJ (), insn_id == LA_INS_DIV_D? "~/": "~%", LA_RD ());
+		break;
+	case LA_INS_DIV_DU:
+	case LA_INS_MOD_DU:
+		esilprintf (op, "%s,DUP,?{,%s,%s,},%s,=", LA_RK (), LA_RJ (), insn_id == LA_INS_DIV_DU? "/": "%", LA_RD ());
 		break;
 	case LA_INS_SLL_W:
 		r_strbuf_appendf (&op->esil, ES_SX32("0x1f,%s,&,"ES_W("%s")",<<")",%s,=", LA_RK(), LA_RJ(), LA_RD());
