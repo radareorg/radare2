@@ -10,8 +10,7 @@ R_API void r_debug_snap_free(RDebugSnap *snap) {
 	}
 }
 
-R_API RDebugSnap *r_debug_snap_map(RDebug *dbg, RDebugMap *map) {
-	R_RETURN_VAL_IF_FAIL (dbg && map, NULL);
+R_IPI R_OWNED RDebugSnap *r_debug_snap_new(RDebug *dbg, RDebugMap *map) {
 	if (map->size < 1) {
 		R_LOG_ERROR ("Invalid map size");
 		return NULL;
@@ -46,7 +45,15 @@ R_API RDebugSnap *r_debug_snap_map(RDebug *dbg, RDebugMap *map) {
 		return NULL;
 	}
 
-	r_list_append (dbg->snaps, snap);
+	return snap;
+}
+
+R_API R_UNOWNED R_TRANSIENT RDebugSnap *r_debug_snap_map(RDebug *dbg, RDebugMap *map) {
+	R_RETURN_VAL_IF_FAIL (dbg && map, NULL);
+	RDebugSnap *snap = r_debug_snap_new (dbg, map);
+	if (snap) {
+		r_list_append (dbg->snaps, snap);
+	}
 	return snap;
 }
 

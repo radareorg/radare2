@@ -427,6 +427,40 @@ static bool test_checkpoint_restore_bounds_arena_size(void) {
 	mu_end;
 }
 
+static int snapshot_read_at(RIO *io, ut64 addr, ut8 *buf, int len) {
+	memset (buf, 0x5a, len);
+	return len;
+}
+
+static bool test_checkpoint_snapshot_ownership(void) {
+	RDebug *dbg = r_debug_new (false);
+	dbg->session = r_debug_session_new ();
+	dbg->iob.read_at = snapshot_read_at;
+	dbg->options.maxsnapsize = 4096;
+	RDebugMap *map = r_debug_map_new ("stack", 0x1000, 0x2000, R_PERM_RW, 0);
+	r_list_append (dbg->maps, map);
+
+	mu_assert ("add checkpoint", r_debug_add_checkpoint (dbg));
+	RDebugCheckpoint *checkpoint = r_debug_session_checkpoint_get (dbg->session, 1);
+	mu_assert_notnull (checkpoint, "checkpoint");
+	mu_assert_eq (r_list_length (checkpoint->snaps), 1, "checkpoint snapshot");
+	mu_assert ("checkpoint snapshots are private", r_list_empty (dbg->snaps));
+	free (r_debug_session_list_memory (dbg));
+	mu_assert ("memory listing leaves no snapshots", r_list_empty (dbg->snaps));
+
+	RDebugSnap *user = r_debug_snap_map (dbg, map);
+	mu_assert_notnull (user, "user snapshot");
+	mu_assert ("registered user snapshot", r_list_first (dbg->snaps) == user);
+	r_debug_snap_delete (dbg, -1);
+	mu_assert ("user snapshots deleted", r_list_empty (dbg->snaps));
+	RDebugSnap *saved = r_list_first (checkpoint->snaps);
+	mu_assert_notnull (saved, "checkpoint retains its snapshot");
+	mu_assert_eq (saved->data[0], 0x5a, "checkpoint survives user snapshot deletion");
+
+	r_debug_free (dbg);
+	mu_end;
+}
+
 int all_tests(void) {
 	mu_run_test (test_session_save);
 	mu_run_test (test_session_load);
@@ -436,6 +470,7 @@ int all_tests(void) {
 	mu_run_test (test_session_delete_rejects_current_or_parent);
 	mu_run_test (test_checkpoint_restore_preserves_resume_breakpoint_addr);
 	mu_run_test (test_checkpoint_restore_bounds_arena_size);
+	mu_run_test (test_checkpoint_snapshot_ownership);
 	return tests_passed != tests_run;
 }
 

@@ -1,0 +1,19 @@
+NAME=dms keeps only user snapshots across a trace session
+FILE=/bin/true
+ARGS=-d
+REQUIRE=linux
+CMDS=<<EOF
+dts+
+dms.
+dtsc second
+dms~?
+dts-
+dms~?
+dk 9
+EOF
+EXPECT=<<EOF
+2
+1
+1
+EOF
+RUN
