@@ -5016,7 +5016,7 @@ static void _add_ehdr_section(RBinFile *bf, ELFOBJ *eo) {
 
 static void add_core_sections(ELFOBJ *eo) {
 	const reginfo_t *regs = core_reginfo (eo);
-	if (eo->ehdr.e_type != ET_CORE || !eo->phdr || !regs) {
+	if (eo->ehdr.e_type != ET_CORE || !eo->phdr) {
 		return;
 	}
 	ut32 first_tid = 0, tid = 0;
@@ -5031,10 +5031,19 @@ static void add_core_sections(ELFOBJ *eo) {
 		while (read_core_note (eo, p, &offset, &note, &desc)) {
 			const char *name;
 			ut64 size = note.n_descsz;
+			// A signal descriptor can be present without any thread notes.
+			// Do not attribute it to the most recently seen PRSTATUS.
+			const bool signal_info = note.n_type == NT_SIGINFO;
 			switch (note.n_type) {
+			case NT_SIGINFO:
+				if (size < 12) { // signo, errno and code
+					continue;
+				}
+				name = ".note.siginfo";
+				break;
 			case NT_PRSTATUS:
 				tid = 0;
-				if (size < regs->regoffset + regs->regsize) {
+				if (!regs || size < regs->regoffset + regs->regsize) {
 					continue;
 				}
 				tid = r_buf_read_ble32_at (eo->b, desc + (regs->regoffset == 112? 32: 24), eo->endian);
@@ -5057,16 +5066,16 @@ static void add_core_sections(ELFOBJ *eo) {
 			default:
 				continue;
 			}
-			if (!tid || !size) {
+			if ((!signal_info && !tid) || !size) {
 				continue;
 			}
 			int alias;
-			for (alias = 0; alias < (tid == first_tid? 2: 1); alias++) {
+			for (alias = 0; alias < (!signal_info && tid == first_tid? 2: 1); alias++) {
 				RBinSection *section = RVecRBinSection_emplace_back (&eo->cached_sections);
 				if (!section) {
 					return;
 				}
-				section->name = alias? strdup (name): r_str_newf ("%s/%u", name, tid);
+				section->name = (signal_info || alias)? strdup (name): r_str_newf ("%s/%u", name, tid);
 				section->paddr = desc;
 				section->vaddr = desc;
 				section->size = section->vsize = size;
