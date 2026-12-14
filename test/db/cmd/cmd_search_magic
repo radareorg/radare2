@@ -141,16 +141,40 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=/mj looks ahead in an ISO image independently of the display block
+NAME=/mj sees the primary ISO descriptor beyond the display block and ignores secondary descriptors
 FILE=bins/fs/iso-joliet-rockridge.iso
 ARGS=-n
 CMDS=<<EOF
 b 32
-e search.from=0
-e search.to=1
+e search.align=2048
 /mj
 EOF
 EXPECT=<<EOF
 [{"offset":0,"depth":0,"info":"ISO 9660 CD-ROM filesystem data"}]
+EOF
+RUN
+
+NAME=/mj recognizes a UBIFS superblock and reports its geometry
+FILE=bins/fs/ubifs.img
+ARGS=-n
+CMDS=<<EOF
+e search.from=0
+e search.to=64
+/mj
+EOF
+EXPECT=<<EOF
+[{"offset":0,"depth":0,"info":"UBIFS superblock, 262016 bytes per logical eraseblock, 22 logical eraseblocks"}]
+EOF
+RUN
+
+NAME=/mj ignores UBIFS nodes other than the superblock
+FILE=malloc://64
+CMDS=<<EOF
+wx 31181006
+wx 0010000007 @ 16
+/mj
+EOF
+EXPECT=<<EOF
+[]
 EOF
 RUN
