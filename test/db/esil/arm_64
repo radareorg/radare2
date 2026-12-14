@@ -6377,3 +6377,23 @@ EXPECT=<<EOF
 64,d2,F2D,64,d0,F2D,F<,!,?{,d0,}{,d2,},d0,=,0,v0h,=
 EOF
 RUN
+
+NAME=fcvt rounding modes
+FILE=malloc://0x200
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 0000781e0100681e0200641e
+aei
+aer d0=0x4004000000000000
+aeip
+3aes
+aer x0
+aer x1
+aer x2
+EOF
+EXPECT=<<EOF
+0x00000002
+0x00000003
+0x00000003
+EOF
+RUN

@@ -2563,19 +2563,20 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 	case ARM64_INS_FCVTPS:
 	case ARM64_INS_FCVTZU:
 	case ARM64_INS_FCVTZS: {
-		// TODO: Handle the remaining rounding modes and unsigned conversions.
-		const char sign = id == ARM64_INS_FCVTZU? 'U': id == ARM64_INS_FCVTZS? 'I': 0;
+		// z truncates in D2xS; a, m, p and n round first (n rounds ties away, not to even)
+		const bool usig = id == ARM64_INS_FCVTZU || id == ARM64_INS_FCVTAU || id == ARM64_INS_FCVTMU
+			|| id == ARM64_INS_FCVTNU || id == ARM64_INS_FCVTPU;
+		const char sign = usig? 'U': 'I';
+		const char *rounder = (id == ARM64_INS_FCVTMS || id == ARM64_INS_FCVTMU)? ",FLOOR"
+			: (id == ARM64_INS_FCVTPS || id == ARM64_INS_FCVTPU)? ",CEIL"
+			: (id == ARM64_INS_FCVTZS || id == ARM64_INS_FCVTZU)? "": ",ROUND";
 		r_strbuf_setf (&op->esil, "%d,", REGBITS64 (1));
 		ARG64_APPEND (&op->esil, 1);
 		r_strbuf_append (&op->esil, ",F2D");
 		if (OPCOUNT64 () > 2 && ISIMM64 (2)) {
 			r_strbuf_appendf (&op->esil, ",0x%"PFMT64x",F*", ((ut64)1023 + IMM64 (2)) << 52);
 		}
-		if (sign) {
-			r_strbuf_appendf (&op->esil, ",%d,D2%cS,", REGBITS64 (0), sign);
-		} else {
-			r_strbuf_append (&op->esil, ",D2I,");
-		}
+		r_strbuf_appendf (&op->esil, "%s,%d,D2%cS,", rounder, REGBITS64 (0), sign);
 		VEC64_DST_APPEND (&op->esil, 0, -1);
 		r_strbuf_append (&op->esil, ",=");
 		break;
