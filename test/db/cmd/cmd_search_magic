@@ -31,7 +31,7 @@ e search.to = 0x10
 /m
 EOF
 EXPECT=<<EOF
-0x00000000 0 hit0_0 PE for MS Windows Intel 80386 32-bit
+0x00000000 0 hit0_0 PE for MS Windows (console) Intel 80386 32-bit
 EOF
 RUN
 
@@ -45,7 +45,7 @@ e search.to = 0x10
 /m
 EOF
 EXPECT=<<EOF
-0x00000000 0 hit0_0 PE for MS Windows Intel 80386 32-bit
+0x00000000 0 hit0_0 PE for MS Windows (console) Intel 80386 32-bit
 EOF
 RUN
 
@@ -120,5 +120,37 @@ EXPECT=<<EOF
 65
 256
 257
+EOF
+RUN
+
+NAME=/mj sees unaligned tar headers across a search window without changing seek or block size
+FILE=malloc://0x40200
+CMDS=<<EOF
+b 16
+wx 757374617200 @ 0x40100
+s 12
+e search.align=3
+/mj
+s
+b
+EOF
+EXPECT=<<EOF
+[{"offset":262143,"depth":0,"info":"POSIX tar archive"}]
+0xc
+0x10
+EOF
+RUN
+
+NAME=/mj looks ahead in an ISO image independently of the display block
+FILE=bins/fs/iso-joliet-rockridge.iso
+ARGS=-n
+CMDS=<<EOF
+b 32
+e search.from=0
+e search.to=1
+/mj
+EOF
+EXPECT=<<EOF
+[{"offset":0,"depth":0,"info":"ISO 9660 CD-ROM filesystem data"}]
 EOF
 RUN
