@@ -1096,6 +1096,10 @@ R_API char *r_bin_demangle_swift(const char *s, bool syscmd, bool trylib) {
 				}
 				break;
 			}
+			if (!hasdollar && !isdigit ((ut8)*s)) {
+				// plain C names like _EVP_foo or _ossl_bar are not swift
+				return NULL;
+			}
 			if (s > os) {
 				s--;
 			}
