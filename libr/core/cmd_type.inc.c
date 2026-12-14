@@ -71,7 +71,7 @@ static RCoreHelpMessage help_msg_tf = {
 	"tf", " <name>", "show function signature",
 	"tf-", "<name>", "delete function type (supports glob with *)",
 	"tfc", " [name]", "list all/given function signatures in C format with newlines",
-	"tfcj", " <name>", "same as above but in JSON",
+	"tfcj", " [name]", "list all/given function signatures in JSON (alias for tfj)",
 	"tfe", " <name>", "edit function signature with cfg.editor",
 	"tfj", "", "list all function definitions in JSON",
 	"tfj", " <name>", "show function signature in JSON",
@@ -2258,6 +2258,15 @@ static int cmd_test(RCore *core, const char *input) {
 	return 0;
 }
 
+static void print_function_types_json(RCore *core, const char *args) {
+	if (*args == ' ') {
+		printFunctionType (core, args);
+		r_cons_newline (core->cons);
+	} else {
+		print_keys (core, stdiffunc, printfunc_json_cb, true);
+	}
+}
+
 static int cmd_type(void *data, const char *input) {
 	RCore *core = (RCore *)data;
 	if (*input != '?') {
@@ -3139,7 +3148,9 @@ static int cmd_type(void *data, const char *input) {
 			break;
 		}
 		case 'c': // "tfc"
-			if (input[2] == ' ') {
+			if (input[2] == 'j') { // "tfcj"
+				print_function_types_json (core, input + 3);
+			} else if (input[2] == ' ') {
 				printFunctionTypeC (core, input + 3);
 			} else {
 				// No argument: print all function signatures in C syntax
@@ -3163,12 +3174,7 @@ static int cmd_type(void *data, const char *input) {
 			}
 			break;
 		case 'j': // "tfj"
-			if (input[2] == ' ') {
-				printFunctionType (core, input + 2);
-				r_cons_newline (core->cons);
-			} else {
-				print_keys (core, stdiffunc, printfunc_json_cb, true);
-			}
+			print_function_types_json (core, input + 2);
 			break;
 		case 'v': // "tfv"
 			if (input[2] == ' ') {
