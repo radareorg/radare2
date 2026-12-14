@@ -4,13 +4,14 @@
 // operand stack and constant return jumps into shared ABI decoders. ESIL's
 // concrete integer operators alone cannot represent a symbolic 256-bit word.
 enum {
-	ABI_UNKNOWN, ABI_CONST, ABI_POWER, ABI_MASK, ABI_INPUT, ABI_SELECTOR,
+	ABI_UNKNOWN, ABI_CONST, ABI_POWER, ABI_MASK, ABI_LEFT_MASK, ABI_INPUT, ABI_SELECTOR,
 	ABI_MATCH, ABI_MISMATCH, ABI_VALUE, ABI_ZERO_VALUE, ABI_WORD, ABI_NEGATED, ABI_POINTER, ABI_CAST, ABI_CHECK
 };
 
 typedef struct {
 	ut64 n;
 	int kind, width;
+	bool fixed_bytes;
 } EvmValue;
 
 enum {
@@ -29,7 +30,7 @@ typedef struct {
 
 typedef struct {
 	int width; // negative for signed, 1 for bool, 0 for an unconstrained word
-	bool read, dynamic, conflict, checked, arithmetic;
+	bool read, dynamic, conflict, checked, fixed_bytes, arithmetic, signed_math;
 } EvmArg;
 
 typedef struct {
@@ -70,6 +71,9 @@ static EvmValue evm_literal(const ut8 *bytes, int len) {
 	}
 	for (i = 0; i < len && bytes[i] == 0xff; i++) {
 	}
+	if (len == 32 && i && i < len && r_mem_is_zero (bytes + i, len - i)) {
+		return (EvmValue){ i * 8, ABI_LEFT_MASK };
+	}
 	return (EvmValue){ len * 8, i == len? ABI_MASK: ABI_UNKNOWN };
 }
 
@@ -90,19 +94,21 @@ static int evm_mask_bits(EvmValue v) {
 
 // Prefer an ABI equality check against the original word over a cast
 // performed by the function body. Two conflicting checks stay unknown.
-static EvmValue evm_constrain(EvmSignature *fn, EvmValue a, int bits, bool checked) {
-	if (fn && a.kind == ABI_WORD && bits && (bits == 1 || !(bits % 8))) {
+static EvmValue evm_constrain(EvmSignature *fn, EvmValue a, int bits, bool fixed_bytes) {
+	bool checked = a.kind == ABI_CHECK;
+	if (fn && (checked || a.kind == ABI_WORD) && bits && (bits == 1 || !(bits % 8))) {
 		EvmArg *arg = &fn->args[a.n];
 		if (!arg->checked || checked) {
 			if (arg->checked != checked) {
 				arg->conflict = false;
-			} else if (arg->width && arg->width != bits) {
+			} else if (arg->width && (arg->width != bits || arg->fixed_bytes != fixed_bytes)) {
 				arg->conflict = true;
 			}
 			arg->width = bits;
+			arg->fixed_bytes = fixed_bytes;
 			arg->checked = checked;
 		}
-		return (EvmValue){ a.n, ABI_CAST, bits };
+		return (EvmValue){ a.n, ABI_CAST, bits, fixed_bytes };
 	}
 	return (EvmValue){0};
 }
@@ -153,8 +159,20 @@ static EvmValue evm_expr(EvmSignature *fn, ut8 op, EvmValue a, EvmValue b) {
 		return (EvmValue){ 0, ABI_SELECTOR };
 	} else if (op == 0x04 && a.kind == ABI_INPUT && b.kind == ABI_POWER && b.n == 224) {
 		return (EvmValue){ 0, ABI_SELECTOR };
-	} else if (op == 0x1b && a.kind == ABI_CONST && a.n < 256 && b.kind == ABI_CONST && b.n == 1) {
-		return a.n < 64? evm_const (1ULL << a.n): (EvmValue){ a.n, ABI_POWER };
+	} else if (op == 0x1b && a.kind == ABI_CONST && a.n < 256) {
+		if (b.kind == ABI_CONST && b.n == 1) {
+			return a.n < 64? evm_const (1ULL << a.n): (EvmValue){ a.n, ABI_POWER };
+		}
+		// Solidity aligns bytesN to the high end of the calldata word.
+		int width = evm_mask_bits (b);
+		if (width && a.n && width + a.n == 256) {
+			return (EvmValue){ width, ABI_LEFT_MASK };
+		}
+	} else if (op == 0x19) {
+		int width = evm_mask_bits (a);
+		if (width && width < 256) {
+			return (EvmValue){ 256 - width, ABI_LEFT_MASK };
+		}
 	} else if (op == 0x03 && b.kind == ABI_CONST && b.n == 1 && a.kind == ABI_POWER) {
 		return (EvmValue){ a.n, ABI_MASK };
 	} else if (op == 0x01 || op == 0x14 || op == 0x16 || op == 0x03 || op == 0x18) {
@@ -163,13 +181,13 @@ static EvmValue evm_expr(EvmSignature *fn, ut8 op, EvmValue a, EvmValue b) {
 			return a.n >= b.n? evm_const (a.n - b.n): (EvmValue){0};
 		}
 		bool compare = op == 0x14 || op == 0x03 || op == 0x18;
-		if (a.kind == ABI_CONST || a.kind == ABI_MASK || a.kind == ABI_CAST) {
+		if (a.kind == ABI_CONST || a.kind == ABI_MASK || a.kind == ABI_LEFT_MASK || a.kind == ABI_CAST) {
 			EvmValue tmp = a;
 			a = b;
 			b = tmp;
 		}
 		if (compare && a.kind == ABI_WORD && b.kind == ABI_CAST && a.n == b.n) {
-			return (EvmValue){ a.n, ABI_CHECK, b.width };
+			return (EvmValue){ a.n, ABI_CHECK, b.width, b.fixed_bytes };
 		}
 		if (compare && a.kind == ABI_SELECTOR && b.kind == ABI_CONST && b.n <= UT32_MAX) {
 			return (EvmValue){ b.n, op == 0x14? ABI_MATCH: ABI_MISMATCH };
@@ -178,6 +196,9 @@ static EvmValue evm_expr(EvmSignature *fn, ut8 op, EvmValue a, EvmValue b) {
 			return (EvmValue){ a.n, ABI_POINTER };
 		}
 		if (op == 0x16) {
+			if (b.kind == ABI_LEFT_MASK) {
+				return evm_constrain (fn, a, b.n, true);
+			}
 			int width = evm_mask_bits (b);
 			if (width == 32 && a.kind == ABI_SELECTOR) {
 				return a;
@@ -185,12 +206,18 @@ static EvmValue evm_expr(EvmSignature *fn, ut8 op, EvmValue a, EvmValue b) {
 			return evm_constrain (fn, a, width, false);
 		}
 	}
+	if (op == 0x03 && a.kind == ABI_WORD && b.kind == ABI_WORD && a.n == b.n) {
+		return evm_const (0);
+	}
 	if (fn && op >= 1 && op <= 7) {
+		bool is_signed = op == 0x05 || op == 0x07;
 		if (a.kind == ABI_WORD) {
 			fn->args[a.n].arithmetic = true;
+			fn->args[a.n].signed_math |= is_signed;
 		}
 		if (b.kind == ABI_WORD) {
 			fn->args[b.n].arithmetic = true;
+			fn->args[b.n].signed_math |= is_signed;
 		}
 	}
 	if (a.kind == ABI_CONST && b.kind == ABI_CONST) {
@@ -337,17 +364,22 @@ static void evm_function(EvmContract *c, const EvmPath *path, ut32 selector, int
 	for (i = 0; i < fn.count; i++) {
 		EvmArg *a = &fn.args[i];
 		const char *type = "unknown";
-		char integer[16];
+		char typename_buf[16];
 		if (a->dynamic) {
 			type = "dynamic";
 		} else if (a->read && !a->conflict) {
-			if (a->width == 1) {
+			if (a->fixed_bytes) {
+				snprintf (typename_buf, sizeof (typename_buf), "bytes%d", a->width / 8);
+				type = typename_buf;
+			} else if (a->width == 1) {
 				type = "bool";
 			} else if (a->width == 160) {
 				type = "address";
 			} else if (a->width) {
-				snprintf (integer, sizeof (integer), "%sint%d", a->width < 0? "": "u", R_ABS (a->width));
-				type = integer;
+				snprintf (typename_buf, sizeof (typename_buf), "%sint%d", a->width < 0? "": "u", R_ABS (a->width));
+				type = typename_buf;
+			} else if (a->signed_math) {
+				type = "int256";
 			} else {
 				type = a->arithmetic? "uint256": "word";
 			}
@@ -436,7 +468,7 @@ static void evm_walk(EvmContract *c, EvmSignature *fn) {
 				p->pc = dest.n;
 			} else if (pending + 1 < EVM_PATHS) {
 				if (cond.kind == ABI_CHECK) {
-					evm_constrain (fn, (EvmValue){ cond.n, ABI_WORD }, cond.width, true);
+					evm_constrain (fn, cond, cond.width, cond.fixed_bytes);
 				}
 				// Queue the taken path while tracing fallthrough first.
 				paths[pending + 1] = *p;

@@ -187,3 +187,25 @@ EXPECT=<<EOF
 {"functions":[{"selector":"0x11223344","offset":14,"arguments":["int32"],"state_mutability":"payable","partial":false}],"partial":false}
 EOF
 RUN
+
+NAME=EVM left-aligned ABI masks from literals, shifts and complements
+FILE=hex://5f3560e01c636213857e14600f57005b6004357fffffffff00000000000000000000000000000000000000000000000000000000165060243567ffffffffffffffff60c01b165060443567ffffffffffffffff19165000
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x6213857e","offset":15,"arguments":["bytes4","bytes8","bytes24"],"state_mutability":"payable","partial":false}],"partial":false}
+EOF
+RUN
+
+NAME=EVM signed division, unsigned division and an identity comparison
+FILE=hex://5f3560e01c637af91e2e14600f57005b6004356024350550604435606435045060843580035000
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x7af91e2e","offset":15,"arguments":["int256","int256","uint256","uint256","word"],"state_mutability":"payable","partial":false}],"partial":false}
+EOF
+RUN
