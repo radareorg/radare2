@@ -138,3 +138,19 @@ Deleted ADS
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=mgxj stops before the first reused NTFS cluster without padding
+FILE=gzip://bins/fs/ntfs-forensic/reuse.img.gz
+CMDS=<<EOF
+mgxj /root 65 chain 2556
+mgxj /root 65 chain 2560
+mgxj /root 65 chain 2561
+EOF
+EXPECT=<<EOF
+{"status":"error","flags":13,"available":2560,"complete":false,"size":18432,"offset":2556,"hex":"5265636f"}
+{"status":"error","flags":13,"available":2560,"complete":false,"size":18432,"offset":2560,"hex":""}
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Member offset exceeds recoverable prefix
+EOF
+RUN

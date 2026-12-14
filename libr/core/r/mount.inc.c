@@ -27,6 +27,7 @@ static RCoreHelpMessage help_msg_m = {
 	"mg", " /foo [offset [size]]", "dump file to disk; size 0 reads to EOF (supports base64:)",
 	"mg", " /directory", "recursively dump a directory into the current directory",
 	"mgx", " /mount id output|- [chain|contiguous]", "recover an entry; retain and report readable partial output",
+	"mgxj", " /mount id [mode [offset]]", "read one checked recovery block as hex JSON (mode: chain or contiguous)",
 	"mi", "[j] /path | /mount entry-id | version:ref", "show file metadata",
 	"mie", "[j] /path | /mount entry-id | version:ref", "file extents: logical, physical, size, flags",
 	"miv", "[j] /foo/bar", "list retained versions of a mounted file",
@@ -472,6 +473,54 @@ static bool mount_cat(RCmdContext *ctx) {
 	return true;
 }
 
+static bool mount_page_json(RCmdContext *ctx, RFSFile *file, ut64 offset, ut64 available, PJ *pj) {
+	RCore *core = ctx->user;
+	if (available > file->size) {
+		R_LOG_ERROR ("Recovery ranges exceed file size");
+		return false;
+	}
+	if (offset > available) {
+		R_LOG_ERROR ("%s", available < file->size? "Member offset exceeds recoverable prefix": "Member offset exceeds file size");
+		return false;
+	}
+	const int len = R_MIN (available - offset, R_MIN (ctx->blocksize, INT_MAX));
+	const ut8 *bytes = NULL;
+	if (len > 0) {
+		if (file->data) {
+			bytes = file->data + offset;
+		} else if (r_fs_read (core->fs, file, offset, len) == len) {
+			bytes = file->data;
+		}
+		if (!bytes) {
+			R_LOG_ERROR ("Cannot read filesystem member");
+			return false;
+		}
+	}
+	char *hex = r_hex_bin2strdup (bytes, len);
+	if (!hex) {
+		R_LOG_ERROR ("Cannot encode filesystem member");
+		return false;
+	}
+	pj_kn (pj, "size", file->size);
+	pj_kn (pj, "offset", offset);
+	pj_ks (pj, "hex", hex);
+	free (hex);
+	if (offset + len < available) {
+		pj_kn (pj, "next_offset", offset + len);
+	}
+	return true;
+}
+
+static bool mount_print_page(RCmdContext *ctx, RFSFile *file, ut64 offset, ut64 available, PJ *pj) {
+	const bool ok = mount_page_json (ctx, file, offset, available, pj);
+	if (ok) {
+		pj_end (pj);
+		r_cons_println (ctx->cons, pj_string (pj));
+	}
+	pj_free (pj);
+	return ok;
+}
+
 static bool mount_cat_json(RCmdContext *ctx) {
 	RCore *core = ctx->user;
 	ut64 offset = 0;
@@ -489,41 +538,9 @@ static bool mount_cat_json(RCmdContext *ctx) {
 		R_LOG_ERROR ("Cannot open filesystem member");
 		return false;
 	}
-	bool ok = false;
-	if (offset > file->size) {
-		R_LOG_ERROR ("Member offset exceeds file size");
-		goto beach;
-	}
-	const int len = R_MIN (file->size - offset, R_MIN (ctx->blocksize, INT_MAX));
-	const ut8 *bytes = NULL;
-	if (len > 0) {
-		if (file->data) {
-			bytes = file->data + offset;
-		} else if (r_fs_read (core->fs, file, offset, len) == len) {
-			bytes = file->data;
-		}
-		if (!bytes) {
-			R_LOG_ERROR ("Cannot read filesystem member");
-			goto beach;
-		}
-	}
-	char *hex = r_hex_bin2strdup (bytes, len);
-	if (hex) {
-		PJ *pj = r_core_pj_new (core);
-		pj_o (pj);
-		pj_kn (pj, "size", file->size);
-		pj_kn (pj, "offset", offset);
-		pj_ks (pj, "hex", hex);
-		if (offset + len < file->size) {
-			pj_kn (pj, "next_offset", offset + len);
-		}
-		pj_end (pj);
-		r_cons_println (ctx->cons, pj_string (pj));
-		pj_free (pj);
-		free (hex);
-		ok = true;
-	}
-beach:
+	PJ *pj = r_core_pj_new (core);
+	pj_o (pj);
+	bool ok = mount_print_page (ctx, file, offset, file->size, pj);
 	r_fs_close (core->fs, file);
 	r_fs_file_free (file);
 	return ok;
@@ -589,6 +606,16 @@ static bool mount_recovery_mode(const char *mode, ut32 *flags) {
 	return false;
 }
 
+static const char *mount_walk_status(int status) {
+	switch (status) {
+	case R_FS_WALK_COMPLETE: return "complete";
+	case R_FS_WALK_STOPPED: return "stopped";
+	case R_FS_WALK_UNSUPPORTED: return "unsupported";
+	case R_FS_WALK_PARTIAL: return "partial";
+	}
+	return "error";
+}
+
 static bool mount_recovery_size(const RFSRange *range, void *user) {
 	ut64 *size = user;
 	return !r_add_overflow_ut64 (*size, range->size, size);
@@ -596,9 +623,15 @@ static bool mount_recovery_size(const RFSRange *range, void *user) {
 
 static bool mount_recover(RCmdContext *ctx) {
 	RCore *core = ctx->user;
-	ut64 id = 0;
+	const RCmdRow *command = ctx->handler_user;
+	const bool json = command->name[3] == 'j';
+	ut64 id = 0, offset = 0;
 	ut32 flags;
-	if (!r_cmdctx_num (ctx, 1, core->num, &id) || !mount_recovery_mode (r_cmdctx_arg (ctx, 3).a, &flags)) {
+	if (!r_cmdctx_num (ctx, 1, core->num, &id) || !mount_recovery_mode (r_cmdctx_arg (ctx, json? 2: 3).a, &flags)) {
+		return false;
+	}
+	if (json && (!r_cmdctx_num (ctx, 3, core->num, &offset) || offset > ST64_MAX)) {
+		R_LOG_ERROR ("Invalid member offset");
 		return false;
 	}
 	RFSFile *file = r_fs_open_id (core->fs, r_cmdctx_arg (ctx, 0).a, id, flags | R_FS_OPEN_RECOVER);
@@ -613,16 +646,27 @@ static bool mount_recover(RCmdContext *ctx) {
 	ut64 available = 0;
 	r_cons_break_push (core->cons, NULL, NULL);
 	int status = r_fs_extents (file, mount_recovery_size, &available);
-	ut64 written = UT64_MAX;
-	if (available || (status == R_FS_WALK_COMPLETE && !file->size)) {
-		written = mount_dump_file (ctx, file, r_cmdctx_arg (ctx, 2).a, 0, available);
+	bool ok;
+	if (json) {
+		PJ *pj = r_core_pj_new (core);
+		pj_o (pj);
+		pj_ks (pj, "status", mount_walk_status (status));
+		pj_kn (pj, "flags", file->flags);
+		pj_kn (pj, "available", available);
+		pj_kb (pj, "complete", status == R_FS_WALK_COMPLETE && available == file->size);
+		ok = mount_print_page (ctx, file, offset, available, pj);
+	} else {
+		ut64 written = UT64_MAX;
+		if (available || (status == R_FS_WALK_COMPLETE && !file->size)) {
+			written = mount_dump_file (ctx, file, r_cmdctx_arg (ctx, 2).a, 0, available);
+		}
+		ok = status == R_FS_WALK_COMPLETE && written == file->size;
+		if (!ok) {
+			R_LOG_WARN ("Partial recovery: %"PFMT64u" of %"PFMT64u" bytes, flags 0x%x",
+				written == UT64_MAX? 0: written, file->size, file->flags);
+		}
 	}
 	r_cons_break_pop (core->cons);
-	bool ok = status == R_FS_WALK_COMPLETE && written == file->size;
-	if (!ok) {
-		R_LOG_WARN ("Partial recovery: %"PFMT64u" of %"PFMT64u" bytes, flags 0x%x",
-			written == UT64_MAX? 0: written, file->size, file->flags);
-	}
 	r_fs_close (core->fs, file);
 	r_fs_file_free (file);
 	return ok;
@@ -905,16 +949,6 @@ static bool mount_range_cb(const RFSRange *range, void *user) {
 			range->logical, range->physical, range->size, range->flags);
 	}
 	return true;
-}
-
-static const char *mount_walk_status(int status) {
-	switch (status) {
-	case R_FS_WALK_COMPLETE: return "complete";
-	case R_FS_WALK_STOPPED: return "stopped";
-	case R_FS_WALK_UNSUPPORTED: return "unsupported";
-	case R_FS_WALK_PARTIAL: return "partial";
-	}
-	return "error";
 }
 
 static bool mount_version_cb(const RFSVersion *version, void *user) {
@@ -1330,6 +1364,7 @@ static bool r_core_cmd_mount_init(RCmd *cmd) {
 		{ "mg", mount_get, " [filename] [offset [size]]", NULL, 1, 3 },
 		{ "mgv", mount_get_version, " version:ref output|-", NULL, 2, 2 },
 		{ "mgx", mount_recover, " /mount id output|- [chain|contiguous]", NULL, 3, 4 },
+		{ "mgxj", mount_recover, " /mount id [chain|contiguous [offset]]", NULL, 2, 4 },
 		{ "mi", mount_info, " [path|offset] [entry-id]", NULL, 1, 2 },
 		{ "mie", mount_ranges, " [path | /mount entry-id [chain|contiguous] | version:ref]", NULL, 1, 3 },
 		{ "miej", mount_ranges, " [path | /mount entry-id [chain|contiguous] | version:ref]", NULL, 1, 3 },
