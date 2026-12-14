@@ -1308,10 +1308,11 @@ static void r_print_format_word(RPrintFormat *pf, const char *setval, ut64 seeki
 static void r_print_format_nulltermstring(RPrintFormat *pf, int len, const char *setval, ut64 seeki, ut8 *buf, int i, int size) {
 	RPrint *p = pf->p;
 	const int mode = pf->mode;
-	if (!p->iob.is_valid_offset (p->iob.io, seeki, 1)) {
-		ut8 ch = 0xff; // oxFF use io->oxff here?
-		// XXX there are some cases where the memory is there but is_valid_offset fails wtf
-		if (p->iob.read_at (p->iob.io, seeki, &ch, 1) != 1 && ch != 0xff) {
+	if (!p->iob.is_valid_offset (p->iob.io, seeki, R_PERM_R)) {
+		// A masked address or cached byte can still be readable.
+		ut8 ch;
+		const int n = p->iob.read_at (p->iob.io, seeki, &ch, 1);
+		if (n < 0 || (!n && !p->iob.io->ff)) {
 			if (MUSTSEEJSON) {
 				pj_kb (pf->pj, "readerror", true);
 			}
