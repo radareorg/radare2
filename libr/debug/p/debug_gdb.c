@@ -459,8 +459,8 @@ static void refresh_libraries(PluginData *pd) {
 	pd->modules_generation = g->library_generation;
 }
 
-static void *clone_library_map(void *data) {
-	RDebugMap *map = data;
+static void *clone_library_map(const void *data) {
+	const RDebugMap *map = data;
 	RDebugMap *clone = r_debug_map_new (map->name, map->addr, map->addr_end, map->perm, map->user);
 	if (clone) {
 		clone->file = strdup (map->file);

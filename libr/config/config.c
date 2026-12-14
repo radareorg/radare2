@@ -45,15 +45,8 @@ R_API RConfigNode* r_config_node_clone(RConfigNode *n) {
 	cn->i_value = n->i_value;
 	cn->flags = n->flags;
 	cn->setter = n->setter;
-	if (n->options) {
-		// the clone must own its option strings, the original frees them on purge
-		RListIter *iter;
-		const char *option;
-		cn->options = r_list_newf (free);
-		r_list_foreach (n->options, iter, option) {
-			r_list_append (cn->options, strdup (option));
-		}
-	}
+	// the clone must own its option strings, the original frees them on purge
+	cn->options = n->options? r_list_clone (n->options, (RListClone)strdup): NULL;
 	return cn;
 }
 
