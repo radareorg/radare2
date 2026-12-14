@@ -10,6 +10,67 @@ static const char *reg_list[] = {
 	"x30"
 };
 
+// FEAT_S1POE2 TIndex changes are missing from Capstone 5 and 6.
+static bool hack_decode_tchange(RAnalOp *op, ut32 insn, RAnalOpMask mask) {
+	const bool immediate = (insn & 0xfff9f000) == 0xd5900000;
+	if (!immediate && (insn & 0xfff9fc00) != 0xd5800000) {
+		return false;
+	}
+	const ut8 rd = insn & 31;
+	const ut8 index = (insn >> 5) & (immediate? 0x7f: 31);
+	const char *dst = rd == 31? "xzr": reg_list[rd];
+	const char *src = immediate? NULL: (index == 31? "xzr": reg_list[index]);
+	const bool nb = insn & (1 << 17);
+	op->size = 4;
+	op->type = R_ANAL_OP_TYPE_SYNC;
+	if (mask & R_ARCH_OP_MASK_DISASM) {
+		const char *name = (insn & (1 << 18))? "tchangeb": "tchangef";
+		const char *suffix = nb? ", nb": "";
+		free (op->mnemonic);
+		op->mnemonic = immediate
+			? r_str_newf ("%s %s, 0x%x%s", name, dst, index, suffix)
+			: r_str_newf ("%s %s, %s%s", name, dst, src, suffix);
+	}
+	if (mask & R_ARCH_OP_MASK_VAL) {
+		RArchValue out = { .type = R_ANAL_VAL_REG, .reg = dst, .access = R_PERM_W };
+		RArchValue in = { .type = immediate? R_ANAL_VAL_IMM: R_ANAL_VAL_REG, .reg = src, .access = R_PERM_R };
+		if (immediate) {
+			in.imm = index;
+		}
+		RVecRArchValue_push_back (&op->dsts, &out);
+		RVecRArchValue_push_back (&op->srcs, &in);
+	}
+	if (mask & R_ARCH_OP_MASK_OPEX) {
+		PJ *pj = pj_new ();
+		pj_o (pj);
+		pj_ka (pj, "operands");
+		pj_o (pj);
+		pj_ks (pj, "type", "reg");
+		pj_ks (pj, "value", dst);
+		pj_end (pj);
+		pj_o (pj);
+		if (immediate) {
+			pj_ks (pj, "type", "imm");
+			pj_ki (pj, "value", index);
+		} else {
+			pj_ks (pj, "type", "reg");
+			pj_ks (pj, "value", src);
+		}
+		pj_end (pj);
+		if (nb) {
+			pj_o (pj);
+			pj_ks (pj, "type", "hint");
+			pj_ks (pj, "value", "nb");
+			pj_end (pj);
+		}
+		pj_end (pj);
+		pj_end (pj);
+		r_strbuf_set (&op->opex, pj_string (pj));
+		pj_free (pj);
+	}
+	return true;
+}
+
 #if CS_API_MAJOR < 6
 static void hack_cpa_values(RAnalOp *op, const char *const *regs, int count, int shift, bool accumulate, RAnalOpMask mask) {
 	if (mask & R_ARCH_OP_MASK_VAL) {

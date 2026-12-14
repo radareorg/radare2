@@ -1788,3 +1788,32 @@ EXPECT=<<EOF
 type: load
 EOF
 RUN
+
+NAME=ARM64 TIndex changes preserve fallthrough and reject reserved encodings
+FILE=malloc://32
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 400090d5000094d52c0086d5c0035fd6000480d5001090d5
+af
+afi~size
+ao 3~type[1]
+aoj 1~{0.opex}
+aoj 1 @ 8~{0.opex}
+pi 2 @ 16
+e cfg.bigendian=true
+pi 3
+EOF
+EXPECT=<<EOF
+size: 16
+sync
+sync
+sync
+{"operands":[{"type":"reg","value":"x0"},{"type":"imm","value":2}]}
+{"operands":[{"type":"reg","value":"x12"},{"type":"reg","value":"x1"},{"type":"hint","value":"nb"}]}
+invalid
+invalid
+tchangef x0, 0x2
+tchangeb x0, 0x0
+tchangeb x12, x1, nb
+EOF
+RUN

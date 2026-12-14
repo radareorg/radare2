@@ -1,3 +1,8 @@
+d "tchangef x0, 0x2" 400090d5
+d "tchangeb x0, 0x0" 000094d5
+d "tchangef x5, 0x7f, nb" e50f92d5
+d "tchangeb x12, x1, nb" 2c0086d5
+d "tchangef xzr, xzr" ff0380d5
 d "maddpt x0, x1, x2, x3" 200c629b
 d "msubpt x0, x1, x2, x3" 208c629b
 d "maddpt xzr, x1, x2, x3" 3f0c629b

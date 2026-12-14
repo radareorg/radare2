@@ -6774,6 +6774,9 @@ static int analop(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int 
 			}
 			return -1;
 		}
+		if (arm64_mode && hack_decode_tchange (op, r_read_le32 (buf), mask)) {
+			return op->size;
+		}
 		hacky_arm_anal (as, op, buf, len, mask);
 		if (mask & R_ARCH_OP_MASK_DISASM) {
 			if (hacky_arm_asm (as, op, buf, len) < 1) {
