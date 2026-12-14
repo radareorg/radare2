@@ -1768,3 +1768,17 @@ EOF
 EXPECT_ERR=<<EOF
 EOF
 RUN
+
+NAME=rabin2 selects the sub-bin at a physical file offset
+FILE=bins/mach0/fatmach0-3true
+CMDS=<<COMMANDS
+!!rabin2 -f "@0x5000" -Ij ${R2_FILE}~{info.bits}
+!!rabin2 -f "@36864" -Ij ${R2_FILE}~{info.arch}
+!!rabin2 -f "@4096" -Ij ${R2_FILE}~{subbin.size}
+COMMANDS
+EXPECT=<<END
+32
+ppc
+13792
+END
+RUN
