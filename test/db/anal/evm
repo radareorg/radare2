@@ -38,3 +38,42 @@ EXPECT=<<EOF
 0x00000022 0x00000024 00:0000 2
 EOF
 RUN
+
+NAME=EVM ESIL duplicates and swaps full slots before a wide jump
+FILE=hex://61123460ab81905056
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aei
+aeim
+aeip
+aes 4
+p8 32 @ bp+32
+p8 32 @ bp+64
+aes 2
+aer pc
+?v sp-bp
+EOF
+EXPECT=<<EOF
+3412000000000000000000000000000000000000000000000000000000000000
+ab00000000000000000000000000000000000000000000000000000000000000
+0x00001234
+0x20
+EOF
+RUN
+
+NAME=EVM conditional ESIL jump tests all limbs and pops both slots
+FILE=hex://6801000000000000000061012357
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aei
+aeim
+aeip
+aes 3
+aer pc
+?v sp-bp
+EOF
+EXPECT=<<EOF
+0x00000123
+0x0
+EOF
+RUN

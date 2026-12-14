@@ -144,6 +144,37 @@ static bool encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
 	return r_anal_op_set_bytes (op, op->addr, buf, size + 1);
 }
 
+// ESIL models a 256-bit slot as four limbs, least significant first.
+// The stack grows upwards and sp points just past the top slot.
+static void evm_push_esil(RAnalOp *op, const ut8 *data, int size) {
+	ut8 word[EVM_PUSH_BYTES] = {0};
+	memcpy (word + sizeof (word) - size, data, size);
+	int i;
+	for (i = 0; i < EVM_PUSH_BYTES; i += 8) {
+		ut64 limb = r_read_be64 (word + sizeof (word) - i - 8);
+		r_strbuf_appendf (&op->esil, "0x%" PFMT64x ",%d,sp,+,=[8],", limb, i);
+	}
+	r_strbuf_append (&op->esil, "32,sp,+=");
+}
+
+static void evm_copy_esil(RAnalOp *op, int depth, bool swap) {
+	int i;
+	for (i = 0; i < EVM_PUSH_BYTES; i += 8) {
+		int slot = depth * EVM_PUSH_BYTES - i;
+		if (swap) {
+			int top = EVM_PUSH_BYTES - i;
+			r_strbuf_appendf (&op->esil,
+				"%d,sp,-,[8],%d,sp,-,[8],%d,sp,-,=[8],%d,sp,-,=[8]%s",
+				top, slot, top, slot, i == 24? "": ",");
+		} else {
+			r_strbuf_appendf (&op->esil, "%d,sp,-,[8],%d,sp,+,=[8],", slot, i);
+		}
+	}
+	if (!swap) {
+		r_strbuf_append (&op->esil, "32,sp,+=");
+	}
+}
+
 static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	R_RETURN_VAL_IF_FAIL (s && op && s->data, false);
 	const ut64 addr = op->addr;
@@ -178,8 +209,8 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	if (opcode == EVM_OP_PUSH0 || size) {
 		op->type = R_ANAL_OP_TYPE_PUSH;
 		record_push (epd->pushes, addr + op->size, buf + 1, size);
-		if (size <= 1 && (mask & R_ARCH_OP_MASK_ESIL)) {
-			esilprintf (op, "0x%02x,sp,=[1],32,sp,+=", size? buf[1]: 0);
+		if (mask & R_ARCH_OP_MASK_ESIL) {
+			evm_push_esil (op, buf + 1, size);
 		}
 		return true;
 	}
@@ -208,8 +239,12 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 			op->jump = found? target: UT64_MAX;
 			op->fail = addr + 1;
 			op->type = opcode == EVM_INS_JUMP? R_ANAL_OP_TYPE_JMP: R_ANAL_OP_TYPE_CJMP;
-			if (opcode == EVM_INS_JUMP && (mask & R_ARCH_OP_MASK_ESIL)) {
-				esilprintf (op, "32,sp,-=,sp,[1],pc,:=");
+			if (mask & R_ARCH_OP_MASK_ESIL) {
+				if (opcode == EVM_INS_JUMP) {
+					esilprintf (op, "32,sp,-=,sp,[8],pc,:=");
+				} else {
+					esilprintf (op, "64,sp,-=,sp,[8],8,sp,+,[8],|,16,sp,+,[8],|,24,sp,+,[8],|,?{,32,sp,+,[8],pc,:=,}");
+				}
 			}
 		}
 		break;
@@ -287,6 +322,9 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	case EVM_INS_POP:
 		op->type = R_ANAL_OP_TYPE_POP;
+		if (mask & R_ARCH_OP_MASK_ESIL) {
+			esilprintf (op, "32,sp,-=");
+		}
 		break;
 	case EVM_INS_CODESIZE:
 		op->type = R_ANAL_OP_TYPE_LENGTH;
@@ -294,8 +332,14 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	default:
 		if (opcode >= EVM_INS_DUP1 && opcode <= EVM_INS_DUP16) {
 			op->type = R_ANAL_OP_TYPE_PUSH;
+			if (mask & R_ARCH_OP_MASK_ESIL) {
+				evm_copy_esil (op, opcode - EVM_INS_DUP1 + 1, false);
+			}
 		} else if (opcode >= EVM_INS_SWAP1 && opcode <= EVM_INS_SWAP16) {
 			op->type = R_ANAL_OP_TYPE_MOV;
+			if (mask & R_ARCH_OP_MASK_ESIL) {
+				evm_copy_esil (op, opcode - EVM_INS_SWAP1 + 2, true);
+			}
 		} else if (opcode >= EVM_INS_LOG0 && opcode <= EVM_INS_LOG4) {
 			op->type = R_ANAL_OP_TYPE_TRAP;
 		}
