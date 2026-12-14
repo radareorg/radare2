@@ -141,13 +141,29 @@ grub_cpio_find_file(struct grub_cpio_data *data, char **name, grub_uint32_t *ofs
 		return grub_error (GRUB_ERR_BAD_FS, "invalid tar archive");
 	}
 
-	if ((*name = grub_strndup (hd.name, sizeof (hd.name))) == NULL) {
+	char size[sizeof (hd.size) + 1] = {0};
+	memcpy (size, hd.size, sizeof (hd.size));
+	const ut64 bytes = grub_strtoull (size, NULL, 8);
+	const ut64 start = (ut64)data->hofs + GRUB_DISK_SECTOR_SIZE;
+	const ut64 next = start + R_ROUND (bytes, GRUB_DISK_SECTOR_SIZE);
+	if (next > UT32_MAX) {
+		return grub_error (GRUB_ERR_OUT_OF_RANGE, "tar member exceeds archive offset range");
+	}
+	char path[sizeof (hd.prefix) + sizeof (hd.name) + 3];
+	const bool prefix = !hd.magic[5] && hd.prefix[0];
+	snprintf (path, sizeof (path), "%.*s%s%.*s%s", prefix? (int)sizeof (hd.prefix): 0,
+		hd.prefix, prefix? "/": "", (int)sizeof (hd.name), hd.name, hd.typeflag == '5'? "/": "");
+	const char *member = path;
+	while (!strncmp (member, "./", 2)) {
+		member += 2;
+	}
+	*name = grub_strdup (member);
+	if (!*name) {
 		return grub_errno;
 	}
-
-	data->size = grub_strtoul (hd.size, NULL, 8);
-	data->dofs = data->hofs + GRUB_DISK_SECTOR_SIZE;
-	*ofs = data->dofs + ((data->size + GRUB_DISK_SECTOR_SIZE - 1) & ~ (GRUB_DISK_SECTOR_SIZE - 1));
+	data->size = bytes;
+	data->dofs = start;
+	*ofs = next;
 #endif
 	return GRUB_ERR_NONE;
 }
@@ -194,73 +210,60 @@ fail:
 
 static grub_err_t
 grub_cpio_dir(grub_device_t device, const char *path, int(*hook)(const char *filename, const struct grub_dirhook_info *info, void *closure), void *closure) {
-	struct grub_cpio_data *data;
-	grub_uint32_t ofs = 0;
-	char *prev = NULL, *name = NULL;
-	const char *np;
-	int len;
-
-	data = grub_cpio_mount (device->disk);
+	struct grub_cpio_data *data = grub_cpio_mount (device->disk);
 	if (!data) {
-		goto fail;
+		return grub_errno;
 	}
-
-	np = path + 1;
-	len = grub_strlen (path) - 1;
-
+	const char *dir = path + 1;
+	size_t len = strlen (dir);
+	while (len && dir[len - 1] == '/') {
+		len--;
+	}
+	char *prev = NULL;
+	bool found = !len;
 	data->hofs = 0;
-	if (hook) {
-		while (1) {
-			if (grub_cpio_find_file (data, &name, &ofs)) {
-				goto fail;
-			}
-
-			if (!ofs) {
-				break;
-			}
-
-			if (!strncmp (np, name, len)) {
-				char *p, *n;
-
-				n = name + len;
-				if (*n == '/') {
-					n++;
-				}
-
-				p = strchr (name + len, '/');
-				if (p) {
-					*p = 0;
-				}
-
-				if ((!prev) || (strcmp (prev, name) != 0)) {
-					struct grub_dirhook_info info;
-					grub_memset (&info, 0, sizeof (info));
-					info.dir = (p != NULL);
-
-					hook (name + len, &info, closure);
-					if (prev) {
-						grub_free (prev);
-						prev = NULL;
-					}
-					prev = name;
-				} else {
-					if (prev == name) {
-						prev = NULL;
-					}
-					grub_free (name);
-					name = NULL;
-				}
-			}
-			data->hofs = ofs;
+	while (hook) {
+		char *name = NULL;
+		grub_uint32_t next = 0;
+		if (grub_cpio_find_file (data, &name, &next)) {
+			break;
+		}
+		if (!next) {
+			grub_free (name);
+			break;
+		}
+		data->hofs = next;
+		if (len && (strncmp (dir, name, len) || name[len] != '/')) {
+			grub_free (name);
+			continue;
+		}
+		found = true;
+		char *child = name + len;
+		while (*child == '/') {
+			child++;
+		}
+		char *slash = strchr (child, '/');
+		if (slash) {
+			*slash = 0;
+		}
+		if (!*child || (prev && !strcmp (prev, name))) {
+			grub_free (name);
+			continue;
+		}
+		struct grub_dirhook_info info = {0};
+		info.dir = slash != NULL;
+		info.size = info.dir? 0: data->size;
+		grub_free (prev);
+		prev = name;
+		if (hook (child, &info, closure)) {
+			break;
 		}
 	}
-
-fail:
-
 	grub_free (prev);
-
 	grub_free (data);
-
+	if (!found && !grub_errno) {
+		return grub_error (GRUB_ERR_FILE_NOT_FOUND, "directory not found");
+	}
 	return grub_errno;
 }
 

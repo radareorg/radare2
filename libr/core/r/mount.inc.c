@@ -89,6 +89,8 @@ static const char *mount_file_type(const char ch) {
 	case 'f':
 	case 'r': return "file";
 	case 'd': return "directory";
+	case 'l': return "symlink";
+	case 's': return "special";
 	case 'm': return "mountpoint";
 	}
 	return "unknown";

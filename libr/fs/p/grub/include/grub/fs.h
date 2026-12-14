@@ -36,6 +36,7 @@ struct grub_dirhook_info
   unsigned int symlink:1;
   unsigned int special:1;
   grub_int32_t mtime;
+  grub_uint32_t size;
 };
 
 /* Filesystem descriptor.  */

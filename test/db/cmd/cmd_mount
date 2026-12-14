@@ -1603,3 +1603,48 @@ hey
 
 EOF2
 RUN
+
+NAME=mdj reports ISO file sizes from directory records
+FILE=bins/fs/iso-joliet-rockridge.iso
+ARGS=-n
+CMDS=<<EOF
+m /img iso9660 0
+mdj /img
+EOF
+EXPECT=<<EOF
+[{"type":"directory","size":0,"name":"."},{"type":"directory","size":0,"name":".."},{"type":"file","size":16,"name":"A"}]
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=mdj lists tar children at a nonzero offset without matching sibling prefixes
+FILE=malloc://4096
+CMDS=<<EOF
+s 5
+w ./doc/first
+w 00000000005 @ 5+124
+w ustar @ 5+257
+w hello @ 5+512
+w docs/other @ 5+1024
+w 00000000000 @ 5+1024+124
+w ustar @ 5+1024+257
+w file @ 5+1536
+w 00000000000 @ 5+1536+124
+w ustar @ 5+1536+257
+w doc/nested @ 5+1536+345
+m /img tar 5
+mdj /img/doc
+mdj /img/doc/nested
+mc /img/doc/first
+mdj /img/missing
+EOF
+EXPECT=<<EOF
+[{"type":"file","size":5,"name":"first"},{"type":"directory","size":0,"name":"nested"}]
+[{"type":"file","size":0,"name":"file"}]
+hello
+[]
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid path
+EOF
+RUN
