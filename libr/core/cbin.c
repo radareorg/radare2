@@ -2841,6 +2841,16 @@ static void set_symbol_flag(RCore *core, RBinSymbol *symbol, const SymName *sn, 
 	free (prefixed);
 }
 
+// swift demangling is costly and the mach0 loader already stored the result
+static char *symbol_demangle(RCore *core, RBinSymbol *sym, const char *lang, const char *name, bool keep_lib) {
+	const RBinName *bn = sym->name;
+	if (!keep_lib && !sym->is_imported && lang && !strcmp (lang, "swift")
+			&& bn->name && bn->oname && !strcmp (name, bn->oname) && strcmp (bn->name, bn->oname)) {
+		return strdup (bn->name);
+	}
+	return r_bin_demangle (core->bin->cur, lang, name, sym->vaddr, keep_lib);
+}
+
 // TODO: this allow_mutation is hacky and must disappear
 static void snInit(RCore *core, SymName *sn, RBinSymbol *sym, const char *lang, bool bin_demangle, bool keep_lib, int mode) {
 	const bool allow_mutation = IS_MODE_SET (mode);
@@ -2859,7 +2869,7 @@ static void snInit(RCore *core, SymName *sn, RBinSymbol *sym, const char *lang, 
 	sn->libname = sym->libname? strdup (sym->libname): NULL;
 	sn->demname = NULL;
 	if (bin_demangle && sym->paddr && !has_stored_objc_name) {
-		sn->demname = r_bin_demangle (core->bin->cur, lang, sn->name, sym->vaddr, keep_lib);
+		sn->demname = symbol_demangle (core, sym, lang, sn->name, keep_lib);
 	}
 	if (!allow_mutation && !IS_MODE_JSON (mode)) {
 		return;
@@ -2877,7 +2887,7 @@ static void snInit(RCore *core, SymName *sn, RBinSymbol *sym, const char *lang, 
 		char *demflagbase = NULL;
 		if (!has_stored_objc_name
 				&& symname && (symname[0] == '_' || symname[0] == '$')) {
-			demflagbase = r_bin_demangle (core->bin->cur, lang, symname, sym->vaddr, keep_lib);
+			demflagbase = symbol_demangle (core, sym, lang, symname, keep_lib);
 			if (demflagbase && R_STR_ISEMPTY (demflagbase)) {
 				R_FREE (demflagbase);
 			}
