@@ -196,3 +196,46 @@ EXPECT=<<EOF
 []
 EOF
 RUN
+
+NAME=/mj reads the ext4 header and its block count
+FILE=bins/fs/ext4.img
+ARGS=-n
+CMDS=<<EOF
+e search.from=0
+e search.to=1
+/mj
+EOF
+EXPECT=<<EOF
+[{"offset":0,"depth":0,"info":"Linux rev 1.0, 256 inodes, 2048 blocks (low 32 bits) ext4 filesystem data (needs journal recovery) (extents) (large files) (huge files)"}]
+EOF
+RUN
+
+NAME=pm rejects implausible ext, DOS and GRUB headers
+FILE=malloc://2048
+CMDS=<<EOF
+b 2048
+wx 53ef @ 0x438
+wx 03000000 @ 0x44c
+pm
+wx 01000000 @ 0x44c
+wx 07000000 @ 0x418
+pm
+wx 0000 @ 0x438
+wx 4d5a
+wx 61ab @ 0x18
+pm
+wx 1c00 @ 0x18
+pm
+wx 0000
+wx ea70 @ 0x200
+wx 1d28 @ 0x206
+wx 3132 @ 0x212
+pm
+wx 0302 @ 0x206
+pm
+EOF
+EXPECT=<<EOF
+0x00000000 0 MS-DOS executable
+0x00000000 0 GRand Unified Bootloader stage2 version 3.2, installed partition 0, identifier 0x0, GRUB version 12
+EOF
+RUN
