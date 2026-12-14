@@ -105,7 +105,7 @@ typedef enum {
 // One command of a statically allocated table, reached through ctx->handler_user
 typedef struct r_cmd_row_t {
 	const char *name; // complete command name: "ytf"
-	bool (*run)(RCmdContext *ctx);
+	bool (*run)(RCmdContext *ctx); // NULL delegates this prefix to plugin and legacy dispatch
 	const char *usage; // argument synopsis printed after the name on usage errors
 	const char * const *help; // printed on "name?"; NULL matches name in the table help
 	ut8 min_args;

@@ -300,9 +300,11 @@ static bool yank_length(RCmdContext *ctx) {
 	return true;
 }
 
-static bool yank_yara(RCmdContext *ctx) {
+static int yank_missing_plugin(void *user, const char *input) {
+	RCore *core = user;
 	R_LOG_ERROR ("Missing plugin. Run: r2pm -ci r2yara");
-	return false;
+	r_core_return_value (core, 1);
+	return 1;
 }
 
 static bool r_core_cmd_yank_init(RCmd *cmd) {
@@ -312,13 +314,14 @@ static bool r_core_cmd_yank_init(RCmd *cmd) {
 		{ "y*", yank_dump, "", NULL, 0, 0 },
 		{ "y-", yank_unset, "", NULL, 0, 0 },
 		{ "y8", yank_dump, "", NULL, 0, 0 },
+		{ "yara", NULL },
 		{ "yf", yank_file, " [len] [offset] [file]", NULL, 3, 3 },
 		{ "yfa", yank_joined, " [file]", NULL, 1, UT8_MAX },
 		{ "yfx", yank_joined, " [hexpairs]", NULL, 1, UT8_MAX },
 		{ "yj", yank_dump, "", NULL, 0, 0 },
 		{ "yl", yank_length, "", NULL, 0, 0, R_CMD_ROW_SETS_VALUE },
 		{ "yp", yank_print, " [pos]", NULL, 0, 1 },
-		{ "yr", yank_yara, "", NULL, 0, UT8_MAX },
+		{ "yr", NULL },
 		{ "ys", yank_print, " [pos]", NULL, 0, 1 },
 		{ "yt", yank_to, " [len] [addr]", NULL, 2, 2 },
 		{ "ytf", yank_to_file, " [file|$alias]", NULL, 1, 1 },

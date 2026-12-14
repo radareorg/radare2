@@ -328,7 +328,8 @@ static const RCmdRow *cmd_table_row(const RCmdHandler *handler, RStrs input) {
 	for (; !r_strs_empty (name); name.b--) {
 		const RCmdRow *row = cmd_table_find (handler->table, name);
 		if (row) {
-			return row;
+			// A reserved plugin prefix must not fall through to a shorter table row.
+			return row->run? row: NULL;
 		}
 	}
 	return NULL;

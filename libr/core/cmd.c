@@ -7377,6 +7377,7 @@ R_API void r_core_cmd_init(RCore *core) {
 		{ "V", "enter visual mode", cmd_visual },
 		{ "w", "write bytes", cmd_write },
 		{ "x", "alias for px", cmd_hexdump },
+		{ "y", "missing YARA plugin", yank_missing_plugin },
 		{ "z", "zignatures", cmd_zign },
 	};
 
