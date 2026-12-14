@@ -5736,11 +5736,11 @@ static bool bin_versioninfo(RCore *core, PJ *pj, int mode) {
 }
 
 // Keep the entitlement payload separate from the primary CodeDirectory.
-static void bin_mach0_signing(RBinFile *bf, PJ *pj) {
+static bool bin_mach0_signing(RBinFile *bf, PJ *pj) {
 	Sdb *db = bf? sdb_ns (bf->sdb, "info", false): NULL;
 	const char *kind = db? sdb_const_get (db, "mach0.signing", 0): NULL;
 	if (!kind) {
-		return;
+		return false;
 	}
 	pj_ks (pj, "signing", kind);
 	const char *uuid = sdb_const_get (db, "uuid.0", 0);
@@ -5749,7 +5749,7 @@ static void bin_mach0_signing(RBinFile *bf, PJ *pj) {
 	}
 	ut64 size = sdb_num_get (db, "mach0.cd.size", 0);
 	if (!size) {
-		return;
+		return true;
 	}
 	ut64 offset = sdb_num_get (db, "mach0.cd.offset", 0);
 	int type = sdb_num_get (db, "mach0.cd.hash_type", 0);
@@ -5785,6 +5785,7 @@ static void bin_mach0_signing(RBinFile *bf, PJ *pj) {
 		free (data);
 	}
 	pj_end (pj);
+	return true;
 }
 
 static bool bin_signature(RCore *core, PJ *pj, int mode) {
@@ -5808,7 +5809,7 @@ static bool bin_signature(RCore *core, PJ *pj, int mode) {
 		}
 	}
 	if (IS_MODE_JSON (mode)) {
-		bin_mach0_signing (cur, pj);
+		have_signature |= bin_mach0_signing (cur, pj);
 		pj_end (pj);
 	}
 	return have_signature;

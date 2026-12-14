@@ -1758,3 +1758,13 @@ EXPECT_ERR=<<EOF
 ERROR: No checksums to verify in this file
 EOF
 RUN
+
+NAME=rabin2 signature metadata without entitlements
+FILE=bins/mach0/hello-macos-arm64-chained
+CMDS=!!rabin2 -Tj ${R2_FILE}~{signature.code_directory.identifier}
+EXPECT=<<EOF
+hello-macos-arm64-chained
+EOF
+EXPECT_ERR=<<EOF
+EOF
+RUN
