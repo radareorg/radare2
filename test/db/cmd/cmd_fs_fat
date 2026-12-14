@@ -1021,3 +1021,18 @@ ERROR: Cannot open a recoverable file entry
 ERROR: Member offset exceeds recoverable prefix
 EOF
 RUN
+
+NAME=mfoj separates a deleted claim from the live owner of the same cluster
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF
+e io.cache=true
+mfoj /root 0x3801
+wx 0900 @ 0x1b1a
+mfoj /root 0x3801
+EOF
+EXPECT=<<EOF
+{"offset":14337,"live":["/root/live.txt"],"deleted":[]}
+{"offset":14337,"live":["/root/live.txt"],"deleted":["/root/_one.txt"]}
+EOF
+EXPECT_ERR=
+RUN

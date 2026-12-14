@@ -17,6 +17,7 @@ static RCoreHelpMessage help_msg_m = {
 	"m:?", "", "show commands for the mounted filesystem selected by fs.cwd",
 	"mc", " [file]", "cat: Show the contents of the given file",
 	"mcj", " /file [offset]", "read one block as hex JSON (supports base64: paths)",
+	"mcvj", " /path index [offset [id]]", "read one block of a retained version by zero-based mivj index",
 	"md", " /", "list files and directory on the virtual r2's fs",
 	"mdt", " [path] [depth]", "show a directory tree (scr.utf8; default depth: 64)",
 	"mdd", " /", "show file size like `ls -l` in ms",
@@ -33,6 +34,7 @@ static RCoreHelpMessage help_msg_m = {
 	"miv", "[j] /foo/bar", "list retained versions of a mounted file",
 	"miv", "[j] /mount entry-id", "list retained versions by entry ID",
 	"mgv", " version:ref output|-", "export a file version referenced by mivj",
+	"mfoj", " /mount offset", "show live paths and deleted claims for a disk offset",
 	"mfu", "[j] /mount [state]", "list free or other allocation ranges (mf?)",
 	"mi", " 0x1234", "find filename by offset in current fs",
 	"mix", " 0x1234", "find deleted filename by offset (FAT)",
@@ -64,6 +66,7 @@ static RCoreHelpMessage help_msg_mf = {
 	"Usage:", "mf[no] [...]", "search files matching name or offset",
 	"mfn", " /foo *.c", "search files by name in /foo path",
 	"mfo", " /foo 0x5e91", "find files containing a disk offset",
+	"mfoj", " /mount offset", "show live paths and deleted claims for a disk offset",
 	"mfu", "[j] /mount [state]", "allocation ranges: free (default), allocated, orphan, bad, unknown, unwritten, slack, all",
 	NULL
 };
@@ -521,6 +524,17 @@ static bool mount_print_page(RCmdContext *ctx, RFSFile *file, ut64 offset, ut64 
 	return ok;
 }
 
+static RFSFile *mount_open_path(RCmdContext *ctx) {
+	RCore *core = ctx->user;
+	char *path = mount_path (ctx);
+	if (!path) {
+		return NULL;
+	}
+	RFSFile *file = mount_open_file (core, path);
+	free (path);
+	return file;
+}
+
 static bool mount_cat_json(RCmdContext *ctx) {
 	RCore *core = ctx->user;
 	ut64 offset = 0;
@@ -528,12 +542,7 @@ static bool mount_cat_json(RCmdContext *ctx) {
 		R_LOG_ERROR ("Invalid member offset");
 		return false;
 	}
-	char *path = mount_path (ctx);
-	if (!path) {
-		return false;
-	}
-	RFSFile *file = mount_open_file (core, path);
-	free (path);
+	RFSFile *file = mount_open_path (ctx);
 	if (!file) {
 		R_LOG_ERROR ("Cannot open filesystem member");
 		return false;
@@ -1014,6 +1023,56 @@ static bool mount_version_cb(const RFSVersion *version, void *user) {
 	return true;
 }
 
+typedef struct {
+	MountWalkOutput output;
+	ut64 index;
+	RFSVersionRef ref;
+} MountVersionPage;
+
+static bool mount_select_version(const RFSVersion *version, void *user) {
+	MountVersionPage *page = user;
+	if (page->index) {
+		page->index--;
+		return true;
+	}
+	page->ref = version->ref;
+	pj_k (page->output.pj, "version");
+	mount_version_cb (version, &page->output);
+	return false;
+}
+
+// Version references must be reopened on the same mount that issued them.
+static bool mount_version_page(RCmdContext *ctx) {
+	RCore *core = ctx->user;
+	ut64 id = UT64_MAX, index = 0, offset = 0;
+	if (!r_cmdctx_num (ctx, 1, core->num, &index) || !r_cmdctx_num (ctx, 2, core->num, &offset)
+			|| offset > ST64_MAX || (r_cmdctx_argc (ctx) == 4 && (!r_cmdctx_num (ctx, 3, core->num, &id) || id == UT64_MAX))) {
+		R_LOG_ERROR ("Invalid version index, offset or entry ID");
+		return false;
+	}
+	char *path = mount_path (ctx);
+	if (!path) {
+		return false;
+	}
+	PJ *pj = r_core_pj_new (core);
+	pj_o (pj);
+	pj_kn (pj, "index", index);
+	MountVersionPage page = { .output = { ctx, pj }, .index = index };
+	const RBreakBind brk = r_cons_break_bind (ctx->cons);
+	int status = r_fs_versions (core->fs, path, id, mount_select_version, &page, &brk);
+	free (path);
+	RFSFile *file = page.ref.mount_id? r_fs_open_version (core->fs, &page.ref): NULL;
+	if (!file) {
+		R_LOG_ERROR ("Cannot open filesystem version at index %" PFMT64u " (%s)", index, mount_walk_status (status));
+		pj_free (pj);
+		return false;
+	}
+	bool ok = mount_print_page (ctx, file, offset, file->size, pj);
+	r_fs_close (core->fs, file);
+	r_fs_file_free (file);
+	return ok;
+}
+
 static bool mount_versions(RCmdContext *ctx) {
 	RCore *core = ctx->user;
 	const RCmdRow *command = ctx->handler_user;
@@ -1081,7 +1140,7 @@ static bool mount_ranges(RCmdContext *ctx) {
 	}
 	RFSFile *file = NULL;
 	if (extents) {
-		file = state? r_fs_open_id (core->fs, path, id, flags | R_FS_OPEN_RECOVER): mount_open_file (core, path);
+		file = state? r_fs_open_id (core->fs, path, id, flags | R_FS_OPEN_RECOVER): mount_open_path (ctx);
 		if (!file) {
 			R_LOG_ERROR ("Cannot open file");
 			pj_free (output.pj);
@@ -1136,7 +1195,7 @@ static bool mount_info(RCmdContext *ctx) {
 	if (argc == 2 && !r_cmdctx_num (ctx, 1, core->num, &id)) {
 		return false;
 	}
-	RFSFile *file = argc == 2? r_fs_open_id (core->fs, path, id, R_FS_OPEN_CHAIN): mount_open_file (core, path);
+	RFSFile *file = argc == 2? r_fs_open_id (core->fs, path, id, R_FS_OPEN_CHAIN): mount_open_path (ctx);
 	if (!file) {
 		R_LOG_ERROR ("Cannot open file");
 		return false;
@@ -1174,6 +1233,40 @@ static bool mount_info(RCmdContext *ctx) {
 	r_fs_close (core->fs, file);
 	r_fs_file_free (file);
 	return ok;
+}
+
+static bool mount_owners(RCmdContext *ctx) {
+	RCore *core = ctx->user;
+	const char *path = r_cmdctx_arg (ctx, 0).a;
+	ut64 offset = 0;
+	if (!r_cmdctx_num (ctx, 1, core->num, &offset) || !r_fs_mountpoint (core->fs, path)) {
+		R_LOG_ERROR ("Invalid mountpoint or disk offset");
+		return false;
+	}
+	PJ *pj = r_core_pj_new (core);
+	pj_o (pj);
+	pj_kn (pj, "offset", offset);
+	const int views[] = { R_FS_VIEW_NORMAL, R_FS_VIEW_DELETED };
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (views); i++) {
+		RList *paths = r_fs_find_off (core->fs, path, offset, views[i]);
+		if (!paths) {
+			pj_free (pj);
+			return false;
+		}
+		pj_ka (pj, views[i] == R_FS_VIEW_NORMAL? "live": "deleted");
+		RListIter *iter;
+		const char *name;
+		r_list_foreach (paths, iter, name) {
+			pj_s (pj, name);
+		}
+		pj_end (pj);
+		r_list_free (paths);
+	}
+	pj_end (pj);
+	r_cons_println (ctx->cons, pj_string (pj));
+	pj_free (pj);
+	return true;
 }
 
 static bool mount_find(RCmdContext *ctx) {
@@ -1342,6 +1435,7 @@ static bool r_core_cmd_mount_init(RCmd *cmd) {
 		{ "mLj", mount_plugins, "", NULL, 0, 0 },
 		{ "mc", mount_cat, " [filename]", NULL, 1, 1 },
 		{ "mcj", mount_cat_json, " [filename] [offset]", NULL, 1, 2 },
+		{ "mcvj", mount_version_page, " /path index [offset [id]]", NULL, 2, 4 },
 		{ "md", mount_ls, " [path]", NULL, 0, 1 },
 		{ "md+", mount_mkdir, " /path", NULL, 1, 1 },
 		{ "mdd", mount_ls, " [path]", NULL, 0, 1 },
@@ -1359,6 +1453,7 @@ static bool r_core_cmd_mount_init(RCmd *cmd) {
 		{ "mf", mount_help_mf, "[no] [path] [name|offset]", help_msg_mf, 0, 0 },
 		{ "mfn", mount_find, " [path] [pattern]", NULL, 2, 2 },
 		{ "mfo", mount_find, " [path] [offset]", NULL, 2, 2 },
+		{ "mfoj", mount_owners, " /mount offset", NULL, 2, 2 },
 		{ "mfu", mount_ranges, " /mount [free|allocated|orphan|bad|unknown|unwritten|slack|all]", NULL, 1, 2 },
 		{ "mfuj", mount_ranges, " /mount [free|allocated|orphan|bad|unknown|unwritten|slack|all]", NULL, 1, 2 },
 		{ "mg", mount_get, " [filename] [offset [size]]", NULL, 1, 3 },

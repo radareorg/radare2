@@ -58,8 +58,9 @@ mg?
 ?v $?
 EOF2
 EXPECT=<<EOF2
-| mc [file]           cat: Show the contents of the given file
-| mcj /file [offset]  read one block as hex JSON (supports base64: paths)
+| mc [file]                       cat: Show the contents of the given file
+| mcj /file [offset]              read one block as hex JSON (supports base64: paths)
+| mcvj /path index [offset [id]]  read one block of a retained version by zero-based mivj index
 0x0
 | mg /foo [offset [size]]                    dump file to disk; size 0 reads to EOF (supports base64:)
 | mg /directory                              recursively dump a directory into the current directory
