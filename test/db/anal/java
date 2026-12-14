@@ -622,3 +622,23 @@ jump: 0x00000104
 fail: 0x0000010d
 EOF
 RUN
+
+NAME=JVM arithmetic preserves the complete operation and signed shifts
+FILE=hex://646c7074787a7c7e8082
+ARGS=-a java -b 32
+CMDS=<<EOF
+ao 10~^type:
+EOF
+EXPECT=<<EOF
+type: sub
+type: div
+type: mod
+type: sub
+type: shl
+type: sar
+type: shr
+type: and
+type: or
+type: xor
+EOF
+RUN
