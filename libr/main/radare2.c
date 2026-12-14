@@ -2176,6 +2176,9 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 	if (mr.perms & R_PERM_W) {
 		r_core_cmd0 (r, "ompg+w");
 	}
+	if (mr.sandbox) {
+		r_config_set_b (r->config, "cfg.sandbox", true);
+	}
 	ret = run_commands (r, mr.cmds, mr.files, mr.quiet, mr.do_analysis);
 	r_list_free (mr.cmds);
 	r_list_free (mr.evals);
@@ -2194,9 +2197,6 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 			r_core_fortune_print_random (r);
 			r_cons_flush (r->cons);
 		}
-	}
-	if (mr.sandbox) {
-		r_config_set_b (r->config, "cfg.sandbox", true);
 	}
 	R_CRITICAL_ENTER (r);
 	if (mr.quiet) {
