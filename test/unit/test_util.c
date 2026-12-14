@@ -151,6 +151,20 @@ bool test_file_slurp(void) {
 	mu_assert_streq (content, some_words, "content should match");
 	free (content);
 
+	content = r_file_slurp_line (test_file, 1, 0);
+	mu_assert_streq (content, some_words, "a single line needs no trailing newline");
+	free (content);
+	mu_assert_null (r_file_slurp_line (test_file, 2, 0), "no second line");
+	mu_assert_true (r_file_dump (test_file, (const ut8 *)"one\n\nthree\n", -1, false), "cannot write lines");
+	content = r_file_slurp_line (test_file, 2, 0);
+	mu_assert_streq (content, "", "empty lines retain their line numbers");
+	free (content);
+	content = r_file_slurp_line (test_file, 3, 0);
+	mu_assert_streq (content, "three", "third line");
+	free (content);
+	mu_assert_null (r_file_slurp_line (test_file, 4, 0), "no phantom line at EOF");
+	mu_assert_null (r_file_slurp_line (test_file, 0, 0), "line numbers start at one");
+
 	unlink (test_file);
 
 	mu_end;
