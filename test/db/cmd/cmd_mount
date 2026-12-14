@@ -1677,3 +1677,21 @@ ERROR: Member offset exceeds file size
 ERROR: Cannot open filesystem member
 EOF
 RUN
+
+NAME=ZIP reads deflated class bytes at a nonzero mount offset
+FILE=hex://99999999504b030414000000080051648e5db0bddd1b0c0000000a00000009000000612f622e636c6173733bf56fd73e06412563975000504b0102140314000000080051648e5db0bddd1b0c0000000a000000090000000000000000000000800100000000612f622e636c617373504b0506000000000100010037000000330000000000
+CMDS=<<EOF
+m /z zip 4
+mdj /z/a
+b 4
+mcj /z/a/b.class 0
+mcj /z/a/b.class 7
+mcj /z/a/b.class 10
+EOF
+EXPECT=<<EOF
+[{"type":"file","size":10,"name":"b.class"}]
+{"size":10,"offset":0,"hex":"cafebabe","next_offset":4}
+{"size":10,"offset":7,"hex":"334455"}
+{"size":10,"offset":10,"hex":""}
+EOF
+RUN
