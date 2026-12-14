@@ -58,7 +58,8 @@ mg?
 ?v $?
 EOF2
 EXPECT=<<EOF2
-| mc [file]  cat: Show the contents of the given file
+| mc [file]           cat: Show the contents of the given file
+| mcj /file [offset]  read one block as hex JSON (supports base64: paths)
 0x0
 | mg /foo [offset [size]]                    dump file to disk; size 0 reads to EOF (supports base64:)
 | mg /directory                              recursively dump a directory into the current directory
@@ -1646,5 +1647,31 @@ hello
 EOF
 EXPECT_ERR=<<EOF
 ERROR: Invalid path
+EOF
+RUN
+
+NAME=mcj pages member bytes including EOF and accepts base64 paths
+FILE=malloc://512
+CMDS=<<EOF
+m /tmp tmp
+mw /tmp/data abcde
+mw /tmp/empty
+b 3
+mcj /tmp/data
+mcj base64:L3RtcC9kYXRh 3
+mcj /tmp/data 5
+mcj /tmp/empty
+mcj /tmp/data 6
+mcj /tmp/missing
+EOF
+EXPECT=<<EOF
+{"size":5,"offset":0,"hex":"616263","next_offset":3}
+{"size":5,"offset":3,"hex":"6465"}
+{"size":5,"offset":5,"hex":""}
+{"size":0,"offset":0,"hex":""}
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Member offset exceeds file size
+ERROR: Cannot open filesystem member
 EOF
 RUN

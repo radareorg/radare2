@@ -16,6 +16,7 @@ static RCoreHelpMessage help_msg_m = {
 	"mL", "[Lj]", "list filesystem plugins (Same as Lm), mLL shows only fs plugin names",
 	"m:?", "", "show commands for the mounted filesystem selected by fs.cwd",
 	"mc", " [file]", "cat: Show the contents of the given file",
+	"mcj", " /file [offset]", "read one block as hex JSON (supports base64: paths)",
 	"md", " /", "list files and directory on the virtual r2's fs",
 	"mdt", " [path] [depth]", "show a directory tree (scr.utf8; default depth: 64)",
 	"mdd", " /", "show file size like `ls -l` in ms",
@@ -469,6 +470,63 @@ static bool mount_cat(RCmdContext *ctx) {
 	r_fs_close (core->fs, file);
 	r_fs_file_free (file);
 	return true;
+}
+
+static bool mount_cat_json(RCmdContext *ctx) {
+	RCore *core = ctx->user;
+	ut64 offset = 0;
+	if (!r_cmdctx_num (ctx, 1, core->num, &offset) || offset > ST64_MAX) {
+		R_LOG_ERROR ("Invalid member offset");
+		return false;
+	}
+	char *path = mount_path (ctx);
+	if (!path) {
+		return false;
+	}
+	RFSFile *file = mount_open_file (core, path);
+	free (path);
+	if (!file) {
+		R_LOG_ERROR ("Cannot open filesystem member");
+		return false;
+	}
+	bool ok = false;
+	if (offset > file->size) {
+		R_LOG_ERROR ("Member offset exceeds file size");
+		goto beach;
+	}
+	const int len = R_MIN (file->size - offset, R_MIN (ctx->blocksize, INT_MAX));
+	const ut8 *bytes = NULL;
+	if (len > 0) {
+		if (file->data) {
+			bytes = file->data + offset;
+		} else if (r_fs_read (core->fs, file, offset, len) == len) {
+			bytes = file->data;
+		}
+		if (!bytes) {
+			R_LOG_ERROR ("Cannot read filesystem member");
+			goto beach;
+		}
+	}
+	char *hex = r_hex_bin2strdup (bytes, len);
+	if (hex) {
+		PJ *pj = r_core_pj_new (core);
+		pj_o (pj);
+		pj_kn (pj, "size", file->size);
+		pj_kn (pj, "offset", offset);
+		pj_ks (pj, "hex", hex);
+		if (offset + len < file->size) {
+			pj_kn (pj, "next_offset", offset + len);
+		}
+		pj_end (pj);
+		r_cons_println (ctx->cons, pj_string (pj));
+		pj_free (pj);
+		free (hex);
+		ok = true;
+	}
+beach:
+	r_fs_close (core->fs, file);
+	r_fs_file_free (file);
+	return ok;
 }
 
 static ut64 mount_dump_file(RCmdContext *ctx, RFSFile *file, const char *output, ut64 offset, ut64 size) {
@@ -1249,6 +1307,7 @@ static bool r_core_cmd_mount_init(RCmd *cmd) {
 		{ "mLL", mount_plugins, "", NULL, 0, 0 },
 		{ "mLj", mount_plugins, "", NULL, 0, 0 },
 		{ "mc", mount_cat, " [filename]", NULL, 1, 1 },
+		{ "mcj", mount_cat_json, " [filename] [offset]", NULL, 1, 2 },
 		{ "md", mount_ls, " [path]", NULL, 0, 1 },
 		{ "md+", mount_mkdir, " /path", NULL, 1, 1 },
 		{ "mdd", mount_ls, " [path]", NULL, 0, 1 },
