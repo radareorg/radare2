@@ -882,6 +882,37 @@ static ut8 *parse_der(struct MACH0_(obj_t) *mo, ut64 slot_off, ut32 super_length
 	return der;
 }
 
+static void code_directory_string(Sdb *db, RBuffer *cd, ut32 at, const char *key) {
+	ut32 off = r_buf_read_be32_at (cd, at);
+	if (off >= 40 && off < r_buf_size (cd)) {
+		char *value = r_buf_get_string (cd, off);
+		if (R_STR_ISNOTEMPTY (value)) {
+			sdb_set (db, key, value, 0);
+		}
+		free (value);
+	}
+}
+
+static void record_code_directory(struct MACH0_(obj_t) *mo, ut64 off, ut32 size) {
+	RBuffer *cd = r_buf_new_slice (mo->b, off, size);
+	if (!cd) {
+		return;
+	}
+	ut32 version = r_buf_read_be32_at (cd, 8);
+	mo->cs_flags = r_buf_read_be32_at (cd, 12);
+	mo->cs_platform = r_buf_read8_at (cd, 38);
+	sdb_num_set (mo->kv, "mach0.cd.offset", off, 0);
+	sdb_num_set (mo->kv, "mach0.cd.size", size, 0);
+	sdb_num_set (mo->kv, "mach0.cd.hash_type", r_buf_read8_at (cd, 37), 0);
+	sdb_num_set (mo->kv, "mach0.cd.flags", mo->cs_flags, 0);
+	sdb_bool_set (mo->kv, "mach0.cd.runtime", mo->cs_flags & CS_RUNTIME, 0);
+	code_directory_string (mo->kv, cd, 20, "mach0.cd.identifier");
+	if (version >= 0x20200 && size >= 52) {
+		code_directory_string (mo->kv, cd, 48, "mach0.cd.team");
+	}
+	r_unref (cd);
+}
+
 // parse the Load Command
 static bool parse_signature(struct MACH0_(obj_t) * mo, ut64 off) {
 	int i, len;
@@ -952,11 +983,7 @@ static bool parse_signature(struct MACH0_(obj_t) * mo, ut64 off) {
 				&& idx.offset <= super.blob.length - slot_size;
 			// Record flags/platform from the primary CodeDirectory only
 			if (slot_ok && idx.type == CSSLOT_CODEDIRECTORY) {
-				mo->cs_flags = r_buf_read_ble32_at (mo->b, slot_off + 12, mach0_endian);
-				ut8 platform = 0;
-				if (r_buf_read_at (mo->b, slot_off + 38, &platform, 1) == 1) {
-					mo->cs_platform = platform;
-				}
+				record_code_directory (mo, slot_off, slot_size);
 			}
 			continue;
 		}

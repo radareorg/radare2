@@ -5735,6 +5735,58 @@ static bool bin_versioninfo(RCore *core, PJ *pj, int mode) {
 	return true;
 }
 
+// Keep the entitlement payload separate from the primary CodeDirectory.
+static void bin_mach0_signing(RBinFile *bf, PJ *pj) {
+	Sdb *db = bf? sdb_ns (bf->sdb, "info", false): NULL;
+	const char *kind = db? sdb_const_get (db, "mach0.signing", 0): NULL;
+	if (!kind) {
+		return;
+	}
+	pj_ks (pj, "signing", kind);
+	const char *uuid = sdb_const_get (db, "uuid.0", 0);
+	if (uuid) {
+		pj_ks (pj, "uuid", uuid);
+	}
+	ut64 size = sdb_num_get (db, "mach0.cd.size", 0);
+	if (!size) {
+		return;
+	}
+	ut64 offset = sdb_num_get (db, "mach0.cd.offset", 0);
+	int type = sdb_num_get (db, "mach0.cd.hash_type", 0);
+	const char *algo = type == 1? "sha1": (type == 2 || type == 3)? "sha256": type == 4? "sha384": NULL;
+	pj_ko (pj, "code_directory");
+	pj_kn (pj, "offset", offset);
+	pj_kn (pj, "size", size);
+	pj_ki (pj, "hash_type", type);
+	pj_kn (pj, "flags", sdb_num_get (db, "mach0.cd.flags", 0));
+	pj_kb (pj, "hardened_runtime", sdb_bool_get (db, "mach0.cd.runtime", 0));
+	const char *id = sdb_const_get (db, "mach0.cd.identifier", 0);
+	if (id) {
+		pj_ks (pj, "identifier", id);
+	}
+	const char *team = sdb_const_get (db, "mach0.cd.team", 0);
+	if (team) {
+		pj_ks (pj, "team_identifier", team);
+	}
+	if (algo && size <= INT_MAX && bf->buf && offset <= r_buf_size (bf->buf) && size <= r_buf_size (bf->buf) - offset) {
+		ut8 *data = malloc (size);
+		if (data && r_buf_read_at (bf->buf, offset, data, size) == size) {
+			RHash *hash = r_hash_new (true, r_hash_name_to_bits (algo));
+			char *digest = hash? r_hash_tostring (hash, algo, data, size): NULL;
+			if (digest && strlen (digest) >= 40) {
+				pj_ks (pj, "hash_algorithm", algo);
+				pj_ks (pj, "full_hash", digest);
+				digest[40] = 0;
+				pj_ks (pj, "cdhash", digest);
+			}
+			free (digest);
+			r_hash_free (hash);
+		}
+		free (data);
+	}
+	pj_end (pj);
+}
+
 static bool bin_signature(RCore *core, PJ *pj, int mode) {
 	bool have_signature = false;
 	RBinFile *cur = r_bin_cur (core->bin);
@@ -5756,6 +5808,7 @@ static bool bin_signature(RCore *core, PJ *pj, int mode) {
 		}
 	}
 	if (IS_MODE_JSON (mode)) {
+		bin_mach0_signing (cur, pj);
 		pj_end (pj);
 	}
 	return have_signature;
