@@ -15814,7 +15814,8 @@ static void cmd_aaa(RCore *core, const char *input) {
 #if 1
 	// TODO: should not be run sometimes
 	// Run afvn in all fcns
-	if (r_config_get_b (core->config, "anal.vars")) {
+	// plain aa already recovered the variables in cmd_aa
+	if (input[0] == 'a' && r_config_get_b (core->config, "anal.vars")) {
 		logline (core, 15, "Analyze all functions arguments/locals (afva@@F)");
 		// r_core_cmd0 (core, "afva@@f");
 		r_core_cmd0 (core, "afva@@F");
