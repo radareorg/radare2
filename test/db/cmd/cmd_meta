@@ -893,3 +893,22 @@ addr: 0x1000062c
 ]
 EOF
 RUN
+
+NAME=CLj selects the requested address and returns source text on the first hit
+FILE=malloc://64
+CMDS=<<EOF
+CL 0x10 unit/test_dwarf_info.c:1
+CL 0x20 unit/test_dwarf_info.c:2
+CL 0x30 unit/test_dwarf_info.c:99999
+CLj
+CLj 0x10
+CLj. @ 0x20
+CLj 0x21
+EOF
+EXPECT=<<EOF
+[{"file":"unit/test_dwarf_info.c","line":1,"addr":16,"text":"#include <r_util.h>"},{"file":"unit/test_dwarf_info.c","line":2,"addr":32,"text":"#include \"minunit.h\""},{"file":"unit/test_dwarf_info.c","line":99999,"addr":48}]
+[{"file":"unit/test_dwarf_info.c","line":1,"addr":16,"text":"#include <r_util.h>"}]
+[{"file":"unit/test_dwarf_info.c","line":2,"addr":32,"text":"#include \"minunit.h\""}]
+[]
+EOF
+RUN

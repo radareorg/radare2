@@ -73,7 +73,7 @@ static RCoreHelpMessage help_msg_CL = {
 	"CL", "", "list all code line information (virtual address <-> source file:line)",
 	"CLd", "[aoj*]", "decompile current function from dwarf line info (usable via cmd.pdc)",
 	"CLf", " [addr]", "show filename for current or given offset",
-	"CLj", "", "same as above, in JSON (see dir.source for paths)",
+	"CLj", "[. | addr]", "list source lines in JSON, optionally at the current or given address",
 	"CLt", " [path]", "show a source-file tree (scr.utf8; r2 filesystem /cl)",
 	"CLu", "[jt]", "list DWARF compilation-unit source paths (JSON/tree; r2 filesystem /cu)",
 	"CL*", "", "same as above but in r2 commands format",
@@ -171,7 +171,7 @@ static RCoreHelpMessage help_msg_Cvs = {
 	NULL
 };
 
-static bool print_meta_offset(RCore *core, ut64 addr, PJ *pj) {
+static bool print_meta_offset(RCore *core, ut64 addr) {
 	const RBinAddrline *al = r_bin_addrline_get (core->bin, addr);
 	if (!al) {
 		return false;
@@ -179,22 +179,6 @@ static bool print_meta_offset(RCore *core, ut64 addr, PJ *pj) {
 	const char *al_file = r_bin_addrline_str (core->bin, al->file);
 	if (!al_file) {
 		return false;
-	}
-	if (pj) {
-		pj_o (pj);
-		pj_ks (pj, "file", al_file);
-		pj_kn (pj, "line", al->line);
-		pj_kn (pj, "colu", al->column);
-		pj_kn (pj, "addr", addr);
-		if (r_file_exists (al_file)) {
-			char *row = r_file_slurp_line (al_file, al->line, 0);
-			pj_ks (pj, "text", row);
-			free (row);
-		} else {
-			// R_LOG_ERROR ("Cannot open '%s'", file);
-		}
-		pj_end (pj);
-		return true;
 	}
 	int line = al->line;
 
@@ -218,54 +202,36 @@ static bool print_meta_offset(RCore *core, ut64 addr, PJ *pj) {
 	return true;
 }
 
-
 static bool print_addrinfo2_json(void *user, const RBinAddrline *item) {
 	FilterStruct *fs = (FilterStruct *)user;
-	ut64 offset = item->addr;
-	if (offset == UT64_MAX) {
+	if (item->addr == UT64_MAX || (fs->filter_offset != UT64_MAX && item->addr != fs->filter_offset)) {
 		return true;
 	}
-#if 0
-	if (colonpos && (fs->filter_offset == UT64_MAX || fs->filter_offset == offset)) {
-		if (fs->filter_format) {
-			*colonpos = ':';
-	//		r_cons_printf (core->cons, "CL %s %s\n", k, subst);
-		} else {
-			*colonpos = 0;
-	//		r_cons_printf (core->cons, "file: %s\nline: %s\naddr: 0x%08"PFMT64x"\n", subst, colonpos + 1, offset);
-		}
-		fs->filter_count++;
-	}
-#endif
 	const char *file = r_bin_addrline_str (fs->core->bin, item->file);
-	int line = item->line;
+	if (!file) {
+		return true;
+	}
 	PJ *pj = fs->pj;
-	if (pj) {
-		pj_o (pj);
-		pj_ks (pj, "file", file);
-		pj_kn (pj, "line", item->line);
-		if (item->column > 0) {
-			pj_kn (pj, "column", item->column);
-		}
-		pj_kn (pj, "addr", item->addr);
-		const char *cached_existence = sdb_const_get (fs->fscache, file, NULL);
-		bool file_exists = false;
-		if (cached_existence) {
-			file_exists = !strcmp (cached_existence, "1");
-		} else {
-			if (r_file_exists (file)) {
-				sdb_set (fs->fscache, file, "1", 0);
-			} else {
-				sdb_set (fs->fscache, file, "0", 0);
-			}
-		}
-		if (file_exists) {
-			char *row = r_file_slurp_line (file, line, 0);
-			pj_ks (pj, "text", file);
+	pj_o (pj);
+	pj_ks (pj, "file", file);
+	pj_kn (pj, "line", item->line);
+	if (item->column > 0) {
+		pj_kn (pj, "column", item->column);
+	}
+	pj_kn (pj, "addr", item->addr);
+	const char *cached = sdb_const_get (fs->fscache, file, NULL);
+	bool exists = cached? *cached == '1': r_file_exists (file);
+	if (!cached) {
+		sdb_set (fs->fscache, file, exists? "1": "0", 0);
+	}
+	if (exists && item->line > 0 && item->line <= INT_MAX) {
+		char *row = r_file_slurp_line (file, item->line, 0);
+		if (row) {
+			pj_ks (pj, "text", row);
 			free (row);
 		}
-		pj_end (pj);
 	}
+	pj_end (pj);
 	return true;
 }
 
@@ -565,8 +531,8 @@ retry:
 		} else {
 			r_bin_addrline_foreach (core->bin, print_addrinfo2, &fs);
 		}
-		if (fs.filter_count == 0) {
-			print_meta_offset (core, offset, pj);
+		if (!use_json && fs.filter_count == 0) {
+			print_meta_offset (core, offset);
 		}
 		if (use_json) {
 			pj_end (pj);
