@@ -1682,19 +1682,31 @@ static bool printkey_cb(void *user, const char *k, const char *v) {
 }
 
 // maybe dupe?. should return char *instead of print for reusability
+// Use the exact key. Recovered arguments can exist without a declaration,
+// and a struct with the same name can overwrite the top-level function tag.
+static bool has_function_type(RCore *core, const char *name) {
+	Sdb *tdb = core->anal->sdb_types;
+	const char *kind = sdb_const_get (tdb, name, 0);
+	if ((kind && !strcmp (kind, "func"))
+		|| sdb_const_getf (tdb, NULL, "func.%s.ret", name)
+		|| sdb_const_getf (tdb, NULL, "func.%s.args", name)) {
+		return true;
+	}
+	R_LOG_ERROR ("Cannot find '%s' function type", name);
+	r_core_return_code (core, R_CMD_RC_FAILURE);
+	return false;
+}
+
 static void printFunctionTypeC(RCore *core, const char *input) {
 	Sdb *TDB = core->anal->sdb_types;
-	r_strf_buffer (256);
-	char *res = sdb_querys (TDB, NULL, -1, r_strf ("func.%s.args", input));
 	const char *name = r_str_trim_head_ro (input);
+	if (!has_function_type (core, name)) {
+		return;
+	}
 	int i, args = sdb_num_getf (TDB, NULL, "func.%s.args", name);
 	const char *ret = sdb_const_getf (TDB, NULL, "func.%s.ret", name);
 	if (!ret) {
 		ret = "void";
-	}
-	if (!ret || !name) {
-		// missing function name specified
-		return;
 	}
 
 	r_cons_printf (core->cons, "%s %s (", ret, name);
@@ -1712,7 +1724,6 @@ static void printFunctionTypeC(RCore *core, const char *input) {
 		free (type);
 	}
 	r_cons_printf (core->cons, ");\n");
-	free (res);
 }
 
 static void printFunctionTypeJson(TypePrintCtx *ctx, const char *input) {
@@ -1783,6 +1794,10 @@ static void printFunctionTypeJson(TypePrintCtx *ctx, const char *input) {
 }
 
 static void printFunctionType(RCore *core, const char *input) {
+	if (!has_function_type (core, r_str_trim_head_ro (input))) {
+		r_cons_print (core->cons, "null");
+		return;
+	}
 	PJ *pj = r_core_pj_new (core);
 	TypePrintCtx ctx = { .core = core, .cons = core->cons, .pj = pj };
 	printFunctionTypeJson (&ctx, input);
