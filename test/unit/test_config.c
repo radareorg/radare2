@@ -151,12 +151,44 @@ bool test_config_sensitive_writes(void) {
 	mu_end;
 }
 
+bool test_config_clone_options(void) {
+	RConfig *cfg = r_config_new (NULL);
+	RConfigNode *node = r_config_set (cfg, "key", "foo");
+	mu_assert_notnull (node, "create node");
+	r_config_node_add_option (node, "foo");
+	r_config_node_add_option (node, "bar");
+	RConfig *clone = r_config_clone (cfg);
+	mu_assert_notnull (clone, "clone config");
+	RConfigNode *cnode = r_config_node_get (clone, "key");
+	mu_assert_notnull (cnode, "cloned node");
+	mu_assert_eq (r_list_length (cnode->options), 2, "cloned options");
+	mu_assert_true (r_list_first (cnode->options) != r_list_first (node->options), "clone owns its option strings");
+	// refreshing the options of the original must not affect the clone
+	r_config_node_purge_options (node);
+	r_config_node_add_option (node, "cow");
+	mu_assert_streq (r_list_first (cnode->options), "foo", "first cloned option");
+	mu_assert_streq (r_list_last (cnode->options), "bar", "last cloned option");
+	char *listed = r_config_list (clone, "key", 'v');
+	mu_assert_notnull (listed, "list cloned config");
+	mu_assert_true (strstr (listed, "[foo, bar]") != NULL, "print the cloned option strings");
+	free (listed);
+	// and the clone releases what it owns
+	r_config_node_purge_options (cnode);
+	mu_assert_eq (r_list_length (cnode->options), 0, "purge cloned options");
+	r_config_node_add_option (cnode, "baz");
+	mu_assert_streq (r_list_first (node->options), "cow", "original option");
+	r_config_free (clone);
+	r_config_free (cfg);
+	mu_end;
+}
+
 int all_tests(void) {
 	mu_run_test (test_config_reject_newlines);
 	mu_run_test (test_config_eval_errors);
 	mu_run_test (test_config_eval_separator);
 	mu_run_test (test_config_set_i_rollback);
 	mu_run_test (test_config_sensitive_writes);
+	mu_run_test (test_config_clone_options);
 	return tests_passed != tests_run;
 }
 
