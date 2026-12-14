@@ -3205,6 +3205,63 @@ static void _handle_arm_thumb(RBinSymbol *sym) {
 	}
 }
 
+// Module.Type.member(...) -> Module.Type, skipping private discriminators and signatures
+static char *swift_classname(const char *dn) {
+	if (r_str_startswith (dn, "static ")) {
+		dn += strlen ("static ");
+	}
+	if (r_str_startswith (dn, "(extension in ")) {
+		const char *e = strstr (dn, "):");
+		if (!e) {
+			return NULL;
+		}
+		dn = e + 2;
+	}
+	if (r_str_startswith (dn, "__C.")) {
+		const char *s = dn + 4;
+		const char *e = s;
+		while (*e && (isalnum ((ut8)*e) || *e == '_')) {
+			e++;
+		}
+		return e > s && isupper ((ut8)*s)? r_str_ndup (s, e - s): NULL;
+	}
+	if (!isupper ((ut8)*dn)) {
+		return NULL;
+	}
+	const char *dot = dn;
+	while (*dot && (isalnum ((ut8)*dot) || *dot == '_')) {
+		dot++;
+	}
+	if (*dot != '.') {
+		return NULL;
+	}
+	const char *t = dot + 1;
+	const char *name = t;
+	size_t namelen = 0;
+	const char *end = NULL;
+	if (*t == '(') {
+		// private type: (Name in _DISCRIMINATOR)
+		name = t + 1;
+		const char *in = strstr (name, " in ");
+		const char *close = in? strchr (in, ')'): NULL;
+		if (!close) {
+			return NULL;
+		}
+		namelen = in - name;
+		end = close + 1;
+	} else {
+		end = t;
+		while (*end && (isalnum ((ut8)*end) || *end == '_')) {
+			end++;
+		}
+		namelen = end - t;
+	}
+	if (*end == '.' && namelen > 0 && isupper ((ut8)*name)) {
+		return r_str_newf ("%.*s.%.*s", (int)(dot - dn), dn, (int)namelen, name);
+	}
+	return r_str_ndup (dn, dot - dn);
+}
+
 static void _enrich_symbol(RBinFile *bf, struct MACH0_(obj_t) * bin, HtPP *symcache, RBinSymbol *sym, ut32 section_index) {
 
 	const char *oname = r_bin_name_tostring2 (sym->name, 'o');
@@ -3216,23 +3273,7 @@ static void _enrich_symbol(RBinFile *bf, struct MACH0_(obj_t) * bin, HtPP *symca
 			char *demangled = r_bin_demangle (bf, oname, oname, sym->vaddr, false);
 			if (demangled) {
 				r_bin_name_demangled (sym->name, demangled);
-				// swift demangled names follow Module.Type.member pattern
-				char *p = strchr (demangled, '.');
-				if (p) {
-					char *p2 = strchr (p + 1, '.');
-					if (p2 && isupper (*demangled) && isupper (p[1])) {
-						// Module.Class.method - use Module.Class
-						sym->classname = r_str_ndup (demangled, p2 - demangled);
-					} else if (isupper (*demangled)) {
-						sym->classname = r_str_ndup (demangled, (p - demangled));
-					} else if (isupper (p[1])) {
-						sym->classname = strdup (p + 1);
-						p = strchr (sym->classname, '.');
-						if (p) {
-							*p = 0;
-						}
-					}
-				}
+				sym->classname = swift_classname (demangled);
 				free (demangled);
 			}
 		}

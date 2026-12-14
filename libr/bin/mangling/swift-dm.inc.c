@@ -4050,11 +4050,15 @@ static char *swift_demangle_nodes_sugar(const char *s, bool sugar) {
 	if (*s == '_') {
 		s++;
 	}
-	if (!r_str_startswith (s, "$s") && !r_str_startswith (s, "$S") && !r_str_startswith (s, "$e")) {
+	size_t skip = 2;
+	if (*s == 's' && isdigit ((ut8)s[1])) {
+		// bare swift 5 symbol without the dollar
+		skip = 1;
+	} else if (!r_str_startswith (s, "$s") && !r_str_startswith (s, "$S") && !r_str_startswith (s, "$e")) {
 		return NULL;
 	}
 	Sdm d = { 0 };
-	d.s = s + 2;
+	d.s = s + skip;
 	d.len = strlen (d.s);
 	char *res = NULL;
 	SdmNode *g = sdm_global (&d);

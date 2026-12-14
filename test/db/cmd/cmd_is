@@ -131,9 +131,9 @@ EOF
 EXPECT=<<EOF
 {
   "name": "_$ss23_ContiguousArrayStorageCyypGMD",
-  "demname": "...ss23_ContiguousArrayStorageCyypGMD",
-  "flagname": "obj....ss23_ContiguousArrayStorageCyypGMD",
-  "realname": "...ss23_ContiguousArrayStorageCyypGMD",
+  "demname": "demangling cache variable for type metadata for Swift._ContiguousArrayStorage<Any>",
+  "flagname": "obj.demangling_cache_variable_for_type_metadata_for_Swift._ContiguousArrayStorage_Any_",
+  "realname": "demangling cache variable for type metadata for Swift._ContiguousArrayStorage<Any>",
   "ordinal": 5,
   "bind": "LOCAL",
   "size": 0,

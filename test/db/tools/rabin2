@@ -932,7 +932,7 @@ NAME=rabin2 -D swift TODO
 FILE=--
 CMDS=!rabin2 -D swift  's9Alamofire10HTTPMethodO8rawValueACSgSS_tcfC'
 EXPECT=<<EOF
-Alamofire.HTTPMethod.rawValue.SgSS_tcfC
+Alamofire.HTTPMethod.init(rawValue: Swift.String) -> Alamofire.HTTPMethod?
 EOF
 RUN
 
@@ -940,7 +940,7 @@ NAME=rabin2 -D swift deinit
 FILE=--
 CMDS=!rabin2 -D swift  's16IOSSecuritySuiteAACfD'
 EXPECT=<<EOF
-IOSSecuritySuite...deinit.deallocating
+IOSSecuritySuite.IOSSecuritySuite.__deallocating_deinit
 EOF
 RUN
 
@@ -948,7 +948,7 @@ NAME=rabin2 -D swift conforms
 FILE=--
 CMDS=!rabin2 -D swift  '_$s16IOSSecuritySuite11FailedCheckOSQAAMc'
 EXPECT=<<EOF
-IOSSecuritySuite.FailedCheck.conformsto.Equatable(...QAAMc)
+protocol conformance descriptor for IOSSecuritySuite.FailedCheck : Swift.Equatable in IOSSecuritySuite
 EOF
 RUN
 
@@ -964,7 +964,7 @@ NAME=rabin2 -D swift O attribute
 FILE=--
 CMDS=!rabin2 -D swift '_$s16IOSSecuritySuite11FailedCheckO13symbolicLinksyA2CmFWC'
 EXPECT=<<EOF
-IOSSecuritySuite.FailedCheck.symbolicLinks(...A2CmFWC)
+enum case for IOSSecuritySuite.FailedCheck.symbolicLinks(IOSSecuritySuite.FailedCheck.Type) -> IOSSecuritySuite.FailedCheck
 EOF
 RUN
 
