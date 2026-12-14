@@ -1,0 +1,37 @@
+NAME=prgj counts only the first LZ4 frame at an unaligned address
+FILE=malloc://64
+ARGS=-NN
+CMDS=<<EOF
+wx 04224d186440a70c00008048656c6c6f20576f726c640a00000000bd058ed6ff @ 5
+b 5
+prgj @ 5
+s
+b
+EOF
+EXPECT=<<EOF
+{"codec":"lz4","offset":5,"consumed":31,"size":12,"preview_hex":"48656c6c6f"}
+0x0
+0x5
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=prgj decodes an LZMA-Alone stream with unknown size
+FILE=bins/other/hello-world.lzma
+ARGS=-NN -n
+CMDS=prgj
+EXPECT=<<EOF
+{"codec":"lzma","offset":0,"consumed":36,"size":12,"preview_hex":"48656c6c6f20576f726c640a"}
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=prgj refuses to report the length of truncated LZMA
+FILE=bins/other/smol.lzma
+ARGS=-NN -n
+CMDS=prgj
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: prgj: incomplete or invalid stream after 32 input bytes
+EOF
+RUN

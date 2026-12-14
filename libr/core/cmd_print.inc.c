@@ -179,9 +179,10 @@ static RCoreHelpMessage help_msg_pr = {
 };
 
 static RCoreHelpMessage help_msg_prg = {
-	"Usage: prg[?ilor]", " [len]", "print raw inflated/decompressed block",
+	"Usage: prg[?ijlor]", " [len]", "print raw inflated/decompressed block",
 	"prg", "", "print gunzipped data of current block",
-	"prgl", "", "decompress current block using LZ4 (adjust blocksize)",
+	"prgl", "", "decompress a raw LZ4 block (adjust blocksize)",
+	"prgj", "", "decode one LZ4 frame or LZMA-Alone stream, print sizes and one block of hex JSON",
 	"prgi", "", "show consumed bytes when inflating",
 	"prgo", "", "show output bytes after inflating",
 	"prgr", "", "print raw deflate decompressed data (no ZLIB headers)",
@@ -900,6 +901,8 @@ static void append_section_addr_prefix(RCore *core, ut64 at, bool show_section, 
 		r_strbuf_fini (&asb);
 	}
 }
+
+#include "r/stream.inc.c"
 
 static void cmd_prcn(RCore *core, const ut8 *block, int len, bool bitsmode) {
 	int i, j;
@@ -8930,6 +8933,9 @@ static int cmd_print(void *data, const char *input) {
 				}
 			}
 			break;
+			case 'j': // "prgj"
+				print_stream_json (core);
+				break;
 			case 'l': // "prgl" // lz4
 			{
 				int consumed = 0;
