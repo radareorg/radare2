@@ -15,11 +15,13 @@ extern int memorystatus_control(uint32_t command, pid_t pid, uint32_t flags, voi
 #endif
 
 static int usage(bool v) {
-	printf ("Usage: r2agent [-adhsLjv] [-p port]\n"
+	printf ("Usage: r2agent [-adhsuLjvU] [-g grains] [-p port] [-t file]\n"
 	"  -a        listen for everyone (localhost by default)\n"
 	"  -d        run in daemon mode (background)\n"
+	"  -g [g,..] sandbox grains to permit, implies -s (e.g. socket,exec)\n"
 	"  -h        show this help message\n"
-	"  -s        run in sandbox mode\n"
+	"  -s        run in sandbox mode (refuses to open files and kill processes)\n"
+	"  -U        permit io uris (r2pipe://, dbg://, ..) in /file/open/\n"
 	"  -u        enable http authorization access\n"
 	"  -t        user:password authentication file\n"
 	"  -p [port] specify listening port (defaults to 8080)\n"
@@ -53,6 +55,8 @@ R_API int r_main_r2agent(int argc, const char **argv) {
 	int c;
 	bool dodaemon = false;
 	bool dosandbox = false;
+	bool allow_uris = false;
+	ut32 sandbox_grain = R_SANDBOX_GRAIN_SOCKET;
 	bool listenlocal = true;
 	const char *port = "8080";
 	const char *httpauthfile = NULL;
@@ -64,7 +68,7 @@ R_API int r_main_r2agent(int argc, const char **argv) {
 	bool list_sessions = false;
 	bool list_json = false;
 	bool show_version = false;
-	r_getopt_init (&opt, argc, argv, "adhup:t:svLj");
+	r_getopt_init (&opt, argc, argv, "adg:hup:t:svLjU");
 	while ((c = r_getopt_next (&opt)) != -1) {
 		switch (c) {
 		case 'a':
@@ -72,6 +76,16 @@ R_API int r_main_r2agent(int argc, const char **argv) {
 			break;
 		case 's':
 			dosandbox = true;
+			break;
+		case 'g':
+			if (!r_sandbox_grain_parse (opt.arg, &sandbox_grain)) {
+				R_LOG_ERROR ("Invalid sandbox grain '%s'", opt.arg);
+				return usage (false);
+			}
+			dosandbox = true;
+			break;
+		case 'U':
+			allow_uris = true;
 			break;
 		case 'd':
 			dodaemon = true;
@@ -172,6 +186,9 @@ R_API int r_main_r2agent(int argc, const char **argv) {
 		free (suri);
 	}
 
+	if (dosandbox) {
+		r_sandbox_grain (sandbox_grain);
+	}
 	if (dosandbox && !r_sandbox_enable (true)) {
 		R_LOG_ERROR ("Cannot enable the sandbox");
 		ret = 1;
@@ -194,6 +211,13 @@ R_API int r_main_r2agent(int argc, const char **argv) {
 			continue;
 		}
 		if (!strcmp (rs->method, "GET")) {
+			bool needs_exec = r_str_startswith (rs->path, "/proc/kill/") || r_str_startswith (rs->path, "/file/open/");
+			if (needs_exec &&!r_sandbox_check (R_SANDBOX_GRAIN_EXEC)) {
+				r_socket_http_response (rs, 403, "", 0, NULL);
+				r_socket_http_close (rs);
+				r_socket_http_free (rs);
+				continue;
+			}
 			if (r_str_startswith (rs->path, "/proc/kill/")) {
 				/* TODO: show page here? */
 				int pid = atoi (rs->path + strlen ("/proc/kill/"));
@@ -206,8 +230,9 @@ R_API int r_main_r2agent(int argc, const char **argv) {
 				}
 			} else if (r_str_startswith (rs->path, "/file/open/")) {
 				const char *filename = r_str_trim_head_ro (rs->path + strlen ("/file/open/"));
-				if (*filename == '-') {
-					// r2 stops opening files after "--", so reject option-shaped names instead
+				// r2 stops opening files after "--", so reject option-shaped names instead
+				// io uris run programs or connect to peers before the session sandbox exists
+				if (*filename == '-' || (!allow_uris && strstr (filename, "://"))) {
 					r_socket_http_response (rs, 400, "", 0, NULL);
 					r_socket_http_close (rs);
 					r_socket_http_free (rs);
