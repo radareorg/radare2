@@ -2034,15 +2034,15 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 	}
 	const int size = (fcn->bits ? fcn->bits : anal->config->bits) / 8;
 	const RAnalArgSeq *seq = argseq_of (anal, fcn->callconv);
-	char *fname = r_type_func_key (anal->sdb_types, fcn->name);
+	// the prototype lookup is costly and most instructions never need it
+	char *fname = NULL;
+	bool fname_done = false;
 	Sdb *TDB = anal->sdb_types;
 	const int max_count = seq->max_arg;
 	const bool scan_args = max_count > 0 && *count < max_count;
-	if (fname) {
-		argc = func_fixed_args (TDB, fname);
-	}
 
 	if (scan_args && op_forwards_args (fcn, op)) {
+		fname = r_type_func_key (TDB, fcn->name);
 		int callee_rargs = 0;
 		char *callee = NULL;
 		ut64 offset = op->jump == UT64_MAX ? op->ptr : op->jump;
@@ -2199,6 +2199,11 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 			char *name = NULL;
 			// only the integer sequence indexes a prototype: the position of
 			// a float depends on an interleaving the code cannot see
+			if (!fp && !fname_done) {
+				fname_done = true;
+				fname = r_type_func_key (TDB, fcn->name);
+				argc = fname? func_fixed_args (TDB, fname): 0;
+			}
 			if (!fp && (n < argc) && fname) {
 				type = r_type_func_args_type (TDB, fname, n);
 				vname = r_type_func_args_name (TDB, fname, n);
