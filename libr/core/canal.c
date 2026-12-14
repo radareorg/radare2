@@ -4199,6 +4199,10 @@ typedef struct {
 	RRegItem *arg_regs[R_ANAL_CC_MAXARG * 2];
 	ut64 clobber_budget;
 	ut64 unknown_clobbers;
+	// argclob answers per callee calling convention, the caller one is fixed
+	char *argclob_cc[4];
+	ut64 argclob_mask[4];
+	int argclob_count;
 } BlockRecurseCtx;
 
 // Reuse decoded block summaries; hash bytes once per callee, never decode them here.
@@ -4265,6 +4269,30 @@ static ut64 callee_regmask(BlockRecurseCtx *ctx, ut64 addr, int depth) {
 	return mask;
 }
 
+static ut64 argclob_mask(BlockRecurseCtx *ctx, const char *fcncc, const char *cc) {
+	int i;
+	for (i = 0; i < ctx->argclob_count; i++) {
+		const char *cached = ctx->argclob_cc[i];
+		if (cached == cc || (cached && cc && !strcmp (cached, cc))) {
+			return ctx->argclob_mask[i];
+		}
+	}
+	RAnal *anal = ctx->core->anal;
+	const int max_count = r_anal_cc_max_arg (anal, fcncc);
+	ut64 mask = 0;
+	for (i = 0; i < R_ARRAY_SIZE (ctx->arg_regs); i++) {
+		if ((i < max_count || i >= R_ANAL_CC_MAXARG) && r_anal_cc_argclob (anal, fcncc, i, cc)) {
+			mask |= 1ULL << i;
+		}
+	}
+	if (ctx->argclob_count < R_ARRAY_SIZE (ctx->argclob_cc)) {
+		ctx->argclob_cc[ctx->argclob_count] = cc? strdup (cc): NULL;
+		ctx->argclob_mask[ctx->argclob_count] = mask;
+		ctx->argclob_count++;
+	}
+	return mask;
+}
+
 static void apply_call_regsets(BlockRecurseCtx *ctx, RAnalOp *op, int *reg_set) {
 	RAnal *anal = ctx->core->anal;
 	const char *fcncc = r_anal_function_cc (ctx->fcn);
@@ -4272,13 +4300,12 @@ static void apply_call_regsets(BlockRecurseCtx *ctx, RAnalOp *op, int *reg_set) 
 		return;
 	}
 	const char *cc = r_anal_call_convention (anal, op);
-	const int max_count = r_anal_cc_max_arg (anal, fcncc);
 	const int type = op->type & R_ANAL_OP_TYPE_MASK & ~R_ANAL_OP_TYPE_COND;
 	ut64 mask = type == R_ANAL_OP_TYPE_CALL? callee_regmask (ctx, op->jump, 0): UT64_MAX;
+	mask &= argclob_mask (ctx, fcncc, cc);
 	int i;
 	for (i = 0; i < R_ARRAY_SIZE (ctx->arg_regs); i++) {
-		if ((i < max_count || i >= R_ANAL_CC_MAXARG)
-				&& (mask & (1ULL << i)) && r_anal_cc_argclob (anal, fcncc, i, cc)) {
+		if (mask & (1ULL << i)) {
 			reg_set[i < R_ANAL_CC_MAXARG? i: R_ANAL_CC_FPSLOT_BASE + i - R_ANAL_CC_MAXARG] = 2;
 		}
 	}
@@ -4476,6 +4503,9 @@ R_API void r_core_recover_vars(RCore *core, RAnalFunction *fcn, bool argonly) {
 	RVecRegState_fini (&ctx.reg_set);
 	free (ctx.buf);
 	ht_uu_free (ctx.clobbers);
+	for (i = 0; i < ctx.argclob_count; i++) {
+		free (ctx.argclob_cc[i]);
+	}
 	for (i = 0; i < R_ARRAY_SIZE (ctx.arg_regs); i++) {
 		r_unref (ctx.arg_regs[i]);
 	}
