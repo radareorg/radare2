@@ -396,6 +396,7 @@ static RCoreHelpMessage help_msg_ae = {
 	"aepc", " [addr]", "change esil PC to this address",
 	"aer", "[?] [..]", "handle ESIL registers like 'ar' or 'dr' does",
 	"aes", "[?]", "perform emulated debugger step",
+	"aeE[j]", "", "infer selectors, calldata types and state mutability from deployed EVM code (-a evm)",
 	"aev", " [esil]", "visual esil debugger for expression or current instruction",
 	"aex", " [hex]", "evaluate opcode expression",
 	NULL
@@ -10244,6 +10245,8 @@ static void cmd_aea(RCore *core, const char *input, bool maxbytes) {
 	r_reg_setv (reg, "PC", pc);
 }
 
+#include "cmd_anal_evm.inc.c"
+
 static void cmd_anal_esil(RCore *core, const char *input, bool verbose) {
 	REsil *esil = core->anal->esil;
 	ut64 addr = core->addr;
@@ -10255,6 +10258,9 @@ static void cmd_anal_esil(RCore *core, const char *input, bool verbose) {
 	switch (input[0]) {
 	case '!': // "ae!"
 		esil_compile (core, input + 1);
+		break;
+	case 'E': // "aeE"
+		cmd_anal_evm (core, input + 1);
 		break;
 	case 'v': // "aev"
 		r_core_visual_esil (core, r_str_trim_head_ro (input + 1));
