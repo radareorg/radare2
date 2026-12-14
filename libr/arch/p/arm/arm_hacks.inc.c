@@ -10,6 +10,10 @@ static const char *reg_list[] = {
 	"x30"
 };
 
+static inline const char *hack_gpr(ut8 r, const char *zero) {
+	return r == 31? zero: reg_list[r];
+}
+
 // FEAT_S1POE2 TIndex changes are missing from Capstone 5 and 6.
 static bool hack_decode_tchange(RAnalOp *op, ut32 insn, RAnalOpMask mask) {
 	const bool immediate = (insn & 0xfff9f000) == 0xd5900000;
@@ -67,6 +71,81 @@ static bool hack_decode_tchange(RAnalOp *op, ut32 insn, RAnalOpMask mask) {
 		pj_end (pj);
 		r_strbuf_set (&op->opex, pj_string (pj));
 		pj_free (pj);
+	}
+	return true;
+}
+
+// Other post-v9.4 extensions (LSFE, LSUI, TEV, SVE_BFSCALE, FP8) are missing in Capstone 5 and 6.
+static bool hack_decode_a64ext(RAnalOp *op, ut32 insn, RAnalOpMask mask) {
+	static const char *const suffix[] = { "", "l", "a", "al" };
+	const ut8 rd = insn & 31;
+	const ut8 rn = (insn >> 5) & 31;
+	const ut8 rm = (insn >> 16) & 31;
+	const ut8 ra = (insn >> 10) & 31;
+	ut8 type = R_ANAL_OP_TYPE_UNK;
+	char *m = NULL;
+	if ((insn & 0xff200c00) == 0x59200400) {
+		// FEAT_LSUI: tagged load/modify with optional acquire/load ordering suffixes
+		static const char *const names[16] = {
+			[0x0] = "ldtadd", [0x1] = "ldtclr", [0x3] = "ldtset", [0x8] = "swpt"
+		};
+		const char *name = names[(insn >> 12) & 0xf];
+		if (name) {
+			m = r_str_newf ("%s%s %s, %s, [%s]", name, suffix[(insn >> 22) & 3],
+				hack_gpr (rm, "xzr"), hack_gpr (rd, "xzr"), hack_gpr (rn, "sp"));
+			type = *name == 'l'? R_ANAL_OP_TYPE_LOAD: R_ANAL_OP_TYPE_STORE;
+		}
+	} else if ((insn & 0xfebf8000) == 0xe8000000) {
+		// FEAT_LSUI: tagged load/store used in prologues and epilogues
+		const bool load = insn & (1 << 22);
+		m = r_str_newf ("%s%s %s, %s, [%s]", load? "ldt": "stt", insn & (1 << 24)? "p": "np",
+			hack_gpr (rd, "xzr"), hack_gpr (ra, "xzr"), hack_gpr (rn, "sp"));
+		type = load? R_ANAL_OP_TYPE_LOAD: R_ANAL_OP_TYPE_STORE;
+	} else if ((insn & 0xffff7c00) == 0xc95f7c00) {
+		// FEAT_LSUI: tagged load, with and without acquire semantics
+		const bool acq = insn & 0x8000;
+		m = r_str_newf ("%s %s, [%s]", acq? "ldatxr": "ldtxr", hack_gpr (rd, "xzr"), hack_gpr (rn, "sp"));
+		type = R_ANAL_OP_TYPE_LOAD;
+	} else if ((insn & 0x7f200c00) == 0x3c200000) {
+		// FEAT_LSFE: load-op and store-op with fp32 or bf16 arithmetic
+		static const char *const names[8] = {
+			[0] = "add", [4] = "max", [5] = "min", [6] = "maxnm", [7] = "minnm"
+		};
+		const char *name = names[(insn >> 12) & 7];
+		if (name) {
+			const char *pre = insn & 0x80000000? "f": "bf";
+			const char t = insn & 0x80000000? 's': 'h';
+			const bool store = insn & 0x8000;
+			m = store
+				? r_str_newf ("st%s%s%s %c%u, [%s]", pre, name, suffix[(insn >> 22) & 3], t, rm, hack_gpr (rn, "sp"))
+				: r_str_newf ("ld%s%s%s %c%u, %c%u, [%s]", pre, name, suffix[(insn >> 22) & 3], t, rm, t, rd, hack_gpr (rn, "sp"));
+			type = store? R_ANAL_OP_TYPE_STORE: R_ANAL_OP_TYPE_LOAD;
+		}
+	} else if ((insn & 0xffffe01f) == 0xd4e00000) {
+		// FEAT_TEV: translation enter
+		m = r_str_newf ("tenter 0x%x", (insn >> 5) & 0x7f);
+		type = R_ANAL_OP_TYPE_SYNC;
+	} else if (insn == 0xd6ff03e0) {
+		// FEAT_TEV: translation exit
+		m = strdup ("texit");
+		type = R_ANAL_OP_TYPE_SYNC;
+	} else if ((insn & 0xffffe000) == 0x65098000) {
+		// FEAT_SVE_BFSCALE
+		m = r_str_newf ("bfscale z%u.h, p%u/m, z%u.h, z%u.h", rd, ra & 7, rd, rn);
+	} else if ((insn & 0xffa0fc00) == 0x64208400) {
+		// FEAT_FP8: fdot with 8-bit source elements
+		m = r_str_newf ("fdot z%u.%c, z%u.b, z%u.b", rd, insn & 0x400000? 's': 'h', rn, rm);
+	}
+	if (!m) {
+		return false;
+	}
+	op->size = 4;
+	op->type = type;
+	if (mask & R_ARCH_OP_MASK_DISASM) {
+		free (op->mnemonic);
+		op->mnemonic = m;
+	} else {
+		free (m);
 	}
 	return true;
 }
