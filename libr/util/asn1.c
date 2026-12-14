@@ -30,6 +30,10 @@ static ut32 asn1_ber_indefinite(const ut8 *buffer, ut32 length, int depth) {
 	return (next - buffer) + 2;
 }
 
+static bool asn1_is_bitstring(const RASN1Object *obj) {
+	return obj->tag == TAG_BITSTRING && obj->klass == CLASS_UNIVERSAL;
+}
+
 static RASN1Object *asn1_parse_header(const ut8 *buffer_base, const ut8 *buffer, ut32 length) {
 	ut8 length8, byte;
 	ut64 length64;
@@ -79,13 +83,13 @@ static RASN1Object *asn1_parse_header(const ut8 *buffer_base, const ut8 *buffer,
 		obj->length = (ut32)length8;
 		obj->sector = buffer + 2;
 	}
-	obj->bitlength = 8 * obj->length;
 	// Calculate headerlength before BITSTRING adjustment
 	obj->headerlength = obj->sector - initial_pos;
-	if (obj->tag == TAG_BITSTRING) {
+	ut8 unusedbits = 0;
+	if (asn1_is_bitstring (obj)) {
 		if (obj->length > 0 && obj->sector < buffer + length) {
+			unusedbits = obj->sector[0];
 			obj->length--;
-			obj->bitlength = obj->length * 8 - obj->sector[0];
 			obj->sector++; // real sector starts + 1
 		}
 	}
@@ -97,6 +101,11 @@ static RASN1Object *asn1_parse_header(const ut8 *buffer_base, const ut8 *buffer,
 	if (obj->length > length) {
 		R_LOG_DEBUG ("Truncated object");
 		goto out_error;
+	}
+	// the padding count only makes sense against the bounded content
+	obj->bitlength = 8 * obj->length;
+	if (unusedbits <= obj->bitlength) {
+		obj->bitlength -= unusedbits;
 	}
 	return obj;
 out_error:
@@ -536,7 +545,7 @@ R_API char *r_asn1_object_tostring(RASN1Object *obj, ut32 depth, RStrBuf *sb, PJ
 	}
 
 	// Include the skipped unused-bits octet only in the displayed size.
-	const ut32 display_length = obj->length + (obj->tag == TAG_BITSTRING? 1: 0);
+	const ut32 display_length = obj->length + (asn1_is_bitstring (obj)? 1: 0);
 
 	switch (fmtmode) {
 	case 'q': // pFaq
