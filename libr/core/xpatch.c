@@ -188,8 +188,13 @@ R_API bool r_core_patch_unified(RCore *core, const char *patch, int level, bool 
 				if (level) {
 					R_LOG_TODO ("patch level not implemented yet");
 				}
-				desc = r_core_file_open (core, ubpFileAdd.file, R_PERM_RW, 0);
-				if (!desc) {
+				// patch targets are files, io uris like r2pipe:// can spawn programs
+				const bool is_uri = strstr (ubpFileAdd.file, "://");
+				desc = is_uri? NULL: r_core_file_open (core, ubpFileAdd.file, R_PERM_RW, 0);
+				if (is_uri) {
+					R_LOG_ERROR ("Refusing to patch the uri %s", ubpFileAdd.file);
+					res = false;
+				} else if (!desc) {
 					R_LOG_ERROR ("Cannot open %s", ubpFileAdd.file);
 					res = false;
 				} else {

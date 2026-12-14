@@ -30,6 +30,39 @@ typedef struct {
 	RCore *core;
 } RapatchOptions;
 
+static const char *next_line(const char *line) {
+	const char *nl = strchr (line, '\n');
+	return nl? nl + 1: NULL;
+}
+
+// r_core_patch runs the lines starting with ':', '.' and '!' as r2 commands, scripts and programs
+static bool patch_runs_commands(const char *patchdata) {
+	const char *line;
+	for (line = patchdata; line; line = next_line (line)) {
+		if (*line == ':' || *line == '.' || *line == '!') {
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool patch_escapes_directory(const char *patchdata) {
+	const char *line;
+	for (line = patchdata; line; line = next_line (line)) {
+		if (r_str_startswith (line, "+++ ")) {
+			char *file = r_str_ndup (line + 4, strcspn (line + 4, "\t\n"));
+			r_str_trim (file);
+			// '~' is expanded to the home directory when the file is opened
+			const bool escapes = r_file_is_abspath (file) || *file == '~' || !r_sandbox_check_path (file);
+			free (file);
+			if (escapes) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 static int rapatch_directory(RapatchOptions *ro, const char *patch) {
 	char *patchdata = r_file_slurp (patch, NULL);
 	if (!patchdata) {
@@ -38,9 +71,14 @@ static int rapatch_directory(RapatchOptions *ro, const char *patch) {
 	}
 	if (!r_str_startswith (patchdata, "--- ")) {
 		R_LOG_ERROR ("This is not an unified radiff2 patch file");
+		free (patchdata);
 		return 1;
 	}
-
+	if (ro->sandbox && patch_escapes_directory (patchdata)) {
+		R_LOG_ERROR ("Only files inside the current directory can be patched in sandbox mode");
+		free (patchdata);
+		return 1;
+	}
 	bool res = r_core_patch_unified (ro->core, patchdata, ro->level, ro->reverse);
 	if (!res) {
 		R_LOG_ERROR ("Patch failed");
@@ -51,14 +89,27 @@ static int rapatch_directory(RapatchOptions *ro, const char *patch) {
 
 static int rapatch_file(RapatchOptions *ro, const char *patch, const char *file) {
 	R_LOG_INFO ("Using the old rapatch file format, be careful");
+	char *patchdata = r_file_slurp (patch, NULL);
+	if (!patchdata) {
+		R_LOG_ERROR ("Cannot open patch file %s", patch);
+		return 1;
+	}
+	if (ro->sandbox && patch_runs_commands (patchdata)) {
+		R_LOG_ERROR ("Patches cannot run commands in sandbox mode");
+		free (patchdata);
+		return 1;
+	}
 	RIODesc *fd = r_core_file_open (ro->core, file, R_PERM_W, 0);
 	if (!fd) {
 		R_LOG_ERROR ("Cannot open %s for writing", file);
+		free (patchdata);
 		return 1;
 	}
 	ut64 size = r_io_desc_size (fd);
 	r_io_map_add (ro->core->io, fd->fd, R_PERM_RW, 0, 0, size);
 	if (ro->sandbox) {
+		// the default grain grants every permission
+		r_config_set (ro->core->config, "cfg.sandbox.grain", "none");
 		r_config_set_b (ro->core->config, "cfg.sandbox", true);
 	}
 	if (ro->reverse) {
@@ -70,9 +121,10 @@ static int rapatch_file(RapatchOptions *ro, const char *patch, const char *file)
 	if (ro->level) {
 		R_LOG_TODO ("patchlevel is ignored when patching files");
 	}
-	if (!r_core_patch_file (ro->core, patch)) {
+	if (!r_core_patch (ro->core, patchdata)) {
 		R_LOG_ERROR ("Couldnt patch the file");
 	}
+	free (patchdata);
 	r_core_cmd0 (ro->core, "o");
 	R_LOG_INFO ("File %s patched", file);
 	r_cons_flush (ro->core->cons);
