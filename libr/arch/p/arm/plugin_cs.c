@@ -3194,10 +3194,10 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 		// Everything else
 		} else {
 			r_strbuf_setf (&op->esil,
-					"%s,%s,%"PFMT64d",%c,=[%d],"
-					"%s,%s,%"PFMT64d",%c,%d,+,=[%d]",
-					REG64 (0), MEMBASE64 (2), abs, sign, size,
-					REG64 (1), MEMBASE64 (2), abs, sign, size, size);
+					"%s,%"PFMT64d",%s,%c,=[%d],"
+					"%s,%"PFMT64d",%s,%c,%d,+,=[%d]",
+					REG64 (0), abs, MEMBASE64 (2), sign, size,
+					REG64 (1), abs, MEMBASE64 (2), sign, size, size);
 		}
 		break;
 	}
