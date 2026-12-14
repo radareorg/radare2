@@ -2618,11 +2618,22 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 		}
 		break;
 	}
+	case ARM64_INS_FSQRT:
+		if (!is_vector_op (&INSOP64 (0))) {
+			r_strbuf_setf (&op->esil, "%d,DUP,", REGBITS64 (1));
+			ARG64_APPEND (&op->esil, 1);
+			r_strbuf_append (&op->esil, ",F2D,SQRT,D2F,");
+			VEC64_DST_APPEND (&op->esil, 0, -1);
+			r_strbuf_append (&op->esil, ",=");
+		}
+		break;
+	case ARM64_INS_FMINNM: // the NaN operand loses, unlike fmin
 	case ARM64_INS_FMIN:
 		r_strbuf_setf (&op->esil, "%d,%s,F2D,%d,%s,F2D,F<,?{,%s,}{,%s,},%s,=",
 			REGBITS64 (2), REG64 (2),
 			REGBITS64 (1), REG64 (1), REG64 (1), REG64 (2), REG64 (0));
 		break;
+	case ARM64_INS_FMAXNM:
 	case ARM64_INS_FMAX:
 		r_strbuf_setf (&op->esil, "%d,%s,F2D,%d,%s,F2D,F<,!,?{,%s,}{,%s,},%s,=",
 			REGBITS64 (2), REG64 (2),

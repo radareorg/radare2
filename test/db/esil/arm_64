@@ -6363,3 +6363,17 @@ x8,104,fp,-,=[8],x0,104,fp,-,8,+,=[8]
 0x00000098  0x1122334455667788  0x0000000000000099   .wfUD3".........
 EOF
 RUN
+
+NAME=fsqrt, fminnm and fmaxnm have ESIL
+FILE=malloc://0x200
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 00c0611e0078621e0068621e
+aoeq 3
+EOF
+EXPECT=<<EOF
+64,DUP,d0,F2D,SQRT,D2F,d0,=,0,v0h,=
+64,d2,F2D,64,d0,F2D,F<,?{,d0,}{,d2,},d0,=,0,v0h,=
+64,d2,F2D,64,d0,F2D,F<,!,?{,d0,}{,d2,},d0,=,0,v0h,=
+EOF
+RUN
