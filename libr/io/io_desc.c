@@ -247,6 +247,8 @@ static bool _resize_affected_maps (void *user, void *data, ut32 id) {
 			io_map_resize (dmr->io, id, (ut64)(((double)r_io_map_size (map)) * ratio));
 		} else if ((map->delta + r_io_map_size (map)) > dmr->size) {
 			io_map_resize (dmr->io, id, dmr->size - map->delta);
+		} else if (map->delta == 0 && r_io_map_size (map) == dmr->osize) {
+			io_map_resize (dmr->io, id, dmr->size);
 		}
 	}
 	return true;
