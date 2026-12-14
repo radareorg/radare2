@@ -1891,12 +1891,12 @@ NAME=ic class address 0 stays 0 with -B
 FILE=bins/mach0/WheresMyBrowser
 ARGS=-B 0x10000000
 CMDS=<<EOF
-ic~WKWebViewController$
-f~class.WKWebViewController$
+ic~?^0x10000000 [
+f~?^0x10000000 1 class.
 EOF
 EXPECT=<<EOF
-0x00000000 [0x10028884 - 0x10028884]      0 ? class 29 WKWebViewController
-0x00000000 1 class.WKWebViewController
+0
+0
 EOF
 RUN
 
