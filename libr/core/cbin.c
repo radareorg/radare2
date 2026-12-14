@@ -2757,7 +2757,10 @@ static char *unique_symflag_for_addr(RCore *core, const char *pfx, const char *l
 		}
 		free (cand);
 	}
-	return base;
+	// too many dupes, the address keeps the name unique
+	char *res = r_str_newf ("%s__0x%" PFMT64x, base, vaddr);
+	free (base);
+	return res;
 }
 
 typedef struct {
