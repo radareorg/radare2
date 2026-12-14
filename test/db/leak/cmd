@@ -122,6 +122,6 @@ EXPECT=<<EOF
 000 0x00001000 13792 x86_64 x86 64 all
 001 0x00005000 13760 x86_32 386
 002 0x00009000 13616 ppc_32 7400
-{"bins":[{"arch":"x86","bits":64,"offset":4096,"size":13792,"machine":"x86 64 all"},{"arch":"x86","bits":32,"offset":20480,"size":13760,"machine":"386"},{"arch":"ppc","bits":32,"offset":36864,"size":13616,"machine":"7400"}]}
+{"bins":[{"arch":"x86","bits":64,"offset":4096,"size":13792,"machine":"x86 64 all","cpu_type":16777223,"cpu_subtype":2147483651,"align_exponent":12,"hidden":false},{"arch":"x86","bits":32,"offset":20480,"size":13760,"machine":"386","cpu_type":7,"cpu_subtype":3,"align_exponent":12,"hidden":false},{"arch":"ppc","bits":32,"offset":36864,"size":13616,"machine":"7400","cpu_type":18,"cpu_subtype":10,"align_exponent":12,"hidden":false}]}
 EOF
 RUN

@@ -701,6 +701,11 @@ typedef struct r_bin_xtr_metadata_t {
 	char *machine;
 	char *type;
 	const char *xtr_type;
+	// Original universal Mach-O table values, including CPU capability bits.
+	ut32 cpu_type;
+	ut32 cpu_subtype;
+	ut32 align_exponent;
+	bool hidden;
 } RBinXtrMetadata;
 
 typedef int (*FREE_XTR)(void *xtr_obj);

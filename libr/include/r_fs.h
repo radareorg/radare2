@@ -55,6 +55,11 @@ typedef struct r_fs_file_t {
 	char *btype;       // bin type (exec, dyn, ...)
 	const char *container; // name of the producing fs plugin; do not free
 	int bits;
+	// Original universal Mach-O table values, including CPU capability bits.
+	ut32 cpu_type;
+	ut32 cpu_subtype;
+	ut32 align_exponent;
+	bool hidden;
 } RFSFile;
 
 typedef struct r_fs_root_t {
