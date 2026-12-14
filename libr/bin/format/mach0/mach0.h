@@ -294,6 +294,7 @@ bool MACH0_(load_sections_vec)(RBinFile *bf);
 R_OWNED char *MACH0_(section_name)(struct MACH0_(obj_t) *mo, int index, ut32 *perm);
 const bool MACH0_(load_symbols)(struct MACH0_(obj_t) *mo);
 void MACH0_(pull_symbols)(struct MACH0_(obj_t) *mo, RBinSymbolCallback cb, void *user);
+void MACH0_(fill_import)(RBin *rbin, const char *orig_name, RBinImport *imp);
 RVecRBinImport *MACH0_(load_imports)(RBinFile* bf, struct MACH0_(obj_t) *bin);
 const RSkipList *R_UNOWNED MACH0_(load_relocs)(struct MACH0_(obj_t) *bin);
 struct addr_t *MACH0_(get_entrypoint)(struct MACH0_(obj_t) *bin);

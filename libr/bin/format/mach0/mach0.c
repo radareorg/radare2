@@ -3831,9 +3831,9 @@ static struct reloc_t *parse_import_ptr(struct MACH0_(obj_t) * mo, const ut64 *l
 	return reloc;
 }
 
-static void fill_import(RBin *rbin, const char *orig_name, RBinImport *imp) {
+void MACH0_(fill_import)(RBin *rbin, const char *orig_name, RBinImport *imp) {
 	memset (imp, 0, sizeof (RBinImport));
-	char *name = (char *)orig_name;
+	const char *name = orig_name;
 	const char _objc_class[] = "_OBJC_CLASS_$";
 	const char _objc_metaclass[] = "_OBJC_METACLASS_$";
 	const char *type;
@@ -3852,9 +3852,10 @@ static void fill_import(RBin *rbin, const char *orig_name, RBinImport *imp) {
 	if (*name == '_') {
 		name++;
 	}
-	char *s = r_str_ndup (name, R_BIN_MACH0_STRING_LENGTH - 1);
-	imp->name = r_bin_name_new (s);
-	free (s);
+	imp->name = r_bin_name_new (orig_name);
+	if (name != orig_name) {
+		r_bin_name_demangled (imp->name, name);
+	}
 	imp->bind = "NONE";
 	imp->type = r_str_constpool_get (&rbin->constpool, type);
 }
@@ -3917,7 +3918,7 @@ RVecRBinImport *MACH0_(load_imports)(RBinFile *bf, struct MACH0_(obj_t) * bin) {
 		}
 
 		RBinImport *imp = RVecRBinImport_emplace_back (&bin->imports_cache);
-		fill_import (bf->rbin, imp_name, imp);
+		MACH0_(fill_import) (bf->rbin, imp_name, imp);
 		imp->ordinal = i;
 		check_for_special_import_names (bin, imp);
 		free (imp_name);

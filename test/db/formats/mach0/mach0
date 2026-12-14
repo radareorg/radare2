@@ -569,3 +569,17 @@ EXPECT=<<EOF
 {"signing":"unsigned","uuid":"178fecffe7783327a8ff6559c7ef9be3"}
 EOF
 RUN
+
+NAME=Mach-O import names retain ObjC symbol identities
+FILE=bins/mach0/hello-macos-arm64-chained
+CMDS=<<EOF
+iij~{[1].name}
+iij~{[1].rawname}
+iij~{[2].rawname}
+EOF
+EXPECT=<<EOF
+NSObject
+_OBJC_CLASS_$_NSObject
+_OBJC_METACLASS_$_NSObject
+EOF
+RUN

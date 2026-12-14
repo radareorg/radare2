@@ -2582,6 +2582,10 @@ static bool bin_imports(RCore *core, PJ *pj, int mode, int va, const char *name)
 					pj_ks (pj, "descriptor", import->descriptor);
 				}
 				pj_ks (pj, "name", symname);
+				const char *rawname = r_bin_name_tostring2 (import->name, 'o');
+				if (rawname && strcmp (rawname, symname)) {
+					pj_ks (pj, "rawname", rawname);
+				}
 				if (libname) {
 					pj_ks (pj, "libname", libname);
 				}
