@@ -178,3 +178,21 @@ EXPECT=<<EOF
 []
 EOF
 RUN
+
+NAME=/mj identifies embedded frames and a flattened device tree
+FILE=malloc://96
+CMDS=<<EOF
+wx 04224d1860 @ 5
+wx 28b52ffd20 @ 16
+wx d00dfeed0000009d000000380000008c000000280000001100000010000000000000001100000054 @ 33
+/mj
+wx 00 @ 9
+wx 08 @ 20
+wx 00000000 @ 37
+/mj
+EOF
+EXPECT=<<EOF
+[{"offset":5,"depth":0,"info":"LZ4 compressed data"},{"offset":16,"depth":0,"info":"Zstandard compressed data"},{"offset":33,"depth":0,"info":"Device tree blob, 157 bytes, version 17"}]
+[]
+EOF
+RUN
