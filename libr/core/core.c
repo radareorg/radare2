@@ -2431,7 +2431,6 @@ static RVecPrintColorSpan *colorspans_cb(void *user, ut64 from, ut64 last) {
 		return NULL;
 	}
 	ColorSpansCtx ctx = { core, RVecPrintColorSpan_new () };
-	core->print->colormask = core->flags->mask;
 	r_flag_color_spans (core->flags, from, last, colorspans_add, &ctx);
 	return ctx.spans;
 }

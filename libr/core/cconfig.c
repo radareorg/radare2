@@ -2798,6 +2798,7 @@ static bool cb_iomask(void *user, void *data) {
 	RConfigNode *node = (RConfigNode *)data;
 	core->io->mask = node->i_value;
 	core->flags->mask = node->i_value;
+	core->print->colormask = node->i_value;
 	return true;
 }
 

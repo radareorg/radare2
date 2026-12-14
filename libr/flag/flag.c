@@ -1425,13 +1425,13 @@ static bool color_spans_collect(RFlag *f, ut64 from, ut64 last, RVecColorCand *c
 // The spans are in flag address space: with a mask, look them up with addr & mask like r_flag_color_at()
 R_API void r_flag_color_spans(RFlag *f, ut64 from, ut64 last, RFlagColorSpanCb cb, void *user) {
 	R_RETURN_IF_FAIL (f && cb);
+	if (from > last || RVecFlagItemPtr_empty (&f->colored)) {
+		return;
+	}
 	if (f->mask && f->mask != UT64_MAX) {
 		// any addr & mask lands here, whatever the dump wraps or skips
 		from = 0;
 		last = R_MIN (last, f->mask);
-	}
-	if (from > last || RVecFlagItemPtr_empty (&f->colored)) {
-		return;
 	}
 	RVecColorCand cands;
 	RVecColorCand_init (&cands);

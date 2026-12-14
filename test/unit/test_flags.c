@@ -398,6 +398,7 @@ bool test_r_flag_color_spans(void) {
 	flags->mask = 0xffff;
 	RFlagItem *masked = r_flag_set (flags, "masked", 0x1000, 8);
 	r_flag_item_set_color (flags, masked, "red");
+	mu_assert_streq_free (color_spans_str (flags, 0x1001, 0x1000), "", "empty range stays empty with a mask");
 	mu_assert_streq_free (color_spans_str (flags, 0x11000, 0x1100f), "0x1000-0x1007:red", "masked spans are in flag space");
 	mu_assert_streq_free (color_spans_str (flags, 0x800, 0x900), "", "flags above the dump cannot be reached through the mask");
 	r_flag_free (flags);
