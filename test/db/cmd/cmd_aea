@@ -246,3 +246,30 @@ EXPECT=<<EOF
  N: r4 r5 lr
 EOF
 RUN
+
+NAME=ESIL function access skips gaps and carries definitions across blocks
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 4889f84889f34889c1
+af+ 0 sparse
+afb+ 0 6 3
+afb+ 0 0 3
+s 6
+aeaf
+aeafj
+aeAfj
+aeAj 9 @ 0
+EOF
+EXPECT=<<EOF
+ I: rdi
+ A: rdi rax rcx
+ R: rdi rax
+ W: rax rcx
+ V: 0
+ N: rdi
+{"A":["rdi","rax","rcx"],"I":["rdi"],"R":["rdi","rax"],"W":["rax","rcx"],"V":["0"],"N":["rdi"]}
+{"A":["rdi","rax","rcx"],"I":["rdi"],"R":["rdi","rax"],"W":["rax","rcx"],"V":["0"],"N":["rdi"]}
+{"A":["rdi","rax","rsi","rbx","rcx"],"I":["rdi","rsi"],"R":["rdi","rsi","rax"],"W":["rax","rbx","rcx"],"V":["0"],"N":["rdi","rsi"]}
+EOF
+RUN

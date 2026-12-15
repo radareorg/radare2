@@ -9111,70 +9111,19 @@ static void showmem_json(RList *list, PJ *pj) {
 	pj_end (pj);
 }
 
-static bool cmd_aea_stuff(RCore* core, int mode, ut64 addr, int length, const char *esilexpr, bool maxbytes) {
-	int ptr, ops, ops_end = 0, len, buf_sz;
-	ut64 addr_end;
-	AeaStats stats;
+static void aea_scan(RCore *core, REsil *esil, ut64 addr, const ut8 *buf, int buf_sz, int ops_end, const char *esilexpr, bool reset) {
+	int ptr, ops, len;
 	const char *esilstr;
 	RAnalOp aop = {0};
-	RList* regnow;
-	PJ *pj = NULL;
-	if (!core) {
-		return false;
-	}
-	int maxopsize = r_arch_info (core->anal->arch, R_ARCH_INFO_MAXOP_SIZE);
-	if (maxopsize < 1) {
-		maxopsize = 16;
-	}
-	if (maxbytes) {
-		// number of bytes / length
-		buf_sz = length;
-	} else {
-		// number of instructions / opcodes
-		ops_end = length;
-		if (ops_end < 1) {
-			ops_end = 1;
-		}
-		buf_sz = ops_end * maxopsize;
-	}
-	if (buf_sz < 1) {
-		buf_sz = maxopsize;
-	}
-	addr_end = addr + buf_sz;
-	ut8 *buf = malloc (buf_sz);
-	if (!buf) {
-		return false;
-	}
-	int minopsz = r_arch_info (core->anal->arch, R_ARCH_INFO_MINOP_SIZE);
-	(void)r_io_read_at (core->io, addr, (ut8 *)buf, buf_sz);
-	aea_stats_init (&stats);
-	r_reg_arena_push (core->anal->reg);
+	const int minopsz = r_arch_info (core->anal->arch, R_ARCH_INFO_MINOP_SIZE);
 	const bool cfg_r2wars = r_config_get_b (core->config, "cfg.r2wars");
-	REsil *esil = esil_new_setup (core);
-	if (!esil) {
-		r_reg_arena_pop (core->anal->reg);
-		free (buf);
-		aea_stats_fini (&stats);
-		return false;
-	}
-
-	mymemxsr = r_list_newf (free);
-	mymemxsw = r_list_newf (free);
-	esil->user = &stats;
-	esil->cb.hook_reg_write = myregwrite;
-	esil->cb.hook_reg_read = myregread;
-	esil->cb.hook_mem_write = mymemwrite;
-	esil->cb.hook_mem_read = mymemread;
-	esil->nowrite = true;
 	const bool stateful = core->anal->opt.stateful;
 	const ut32 opmask = R_ARCH_OP_MASK_ESIL | R_ARCH_OP_MASK_HINT
 		| (stateful? R_ARCH_OP_MASK_STATEFUL: 0);
-	if (stateful && core->anal->arch->session) {
-		// the whole sweep is one linear decode window
+	if (reset && stateful && core->anal->arch->session) {
 		r_arch_session_reset (core->anal->arch->session);
 	}
-	r_cons_break_push (core->cons, NULL, NULL);
-	for (ops = ptr = 0; ptr < buf_sz && (maxbytes? addr < addr_end: ops < ops_end); ops++, ptr += len) {
+	for (ops = ptr = 0; ptr < buf_sz && (!ops_end || ops < ops_end); ops++, ptr += len) {
 		if (r_cons_is_breaked (core->cons)) {
 			break;
 		}
@@ -9203,6 +9152,90 @@ static bool cmd_aea_stuff(RCore* core, int mode, ut64 addr, int length, const ch
 			break;
 		}
 		r_anal_op_fini (&aop);
+	}
+}
+
+static bool cmd_aea_stuff(RCore *core, int mode, ut64 addr, int length, const char *esilexpr, bool maxbytes, RAnalFunction *fcn) {
+	int ops_end = 0, buf_sz = 0;
+	AeaStats stats;
+	RList* regnow;
+	PJ *pj = NULL;
+	if (!core) {
+		return false;
+	}
+	int maxopsize = r_arch_info (core->anal->arch, R_ARCH_INFO_MAXOP_SIZE);
+	if (maxopsize < 1) {
+		maxopsize = 16;
+	}
+	if (fcn) {
+		RAnalBlock **iter;
+		r_anal_function_sort_blocks (fcn);
+		R_VEC_FOREACH (&fcn->bbs, iter) {
+			if ((*iter)->size > ST32_MAX) {
+				return false;
+			}
+			buf_sz = R_MAX (buf_sz, (int)(*iter)->size);
+		}
+	} else if (maxbytes) {
+		// number of bytes / length
+		buf_sz = length;
+	} else {
+		// number of instructions / opcodes
+		ops_end = length;
+		if (ops_end < 1) {
+			ops_end = 1;
+		}
+		buf_sz = ops_end * maxopsize;
+	}
+	if (buf_sz < 1) {
+		buf_sz = maxopsize;
+	}
+	ut8 *buf = malloc (buf_sz);
+	if (!buf) {
+		return false;
+	}
+	aea_stats_init (&stats);
+	r_reg_arena_push (core->anal->reg);
+	REsil *esil = esil_new_setup (core);
+	if (!esil) {
+		r_reg_arena_pop (core->anal->reg);
+		free (buf);
+		aea_stats_fini (&stats);
+		return false;
+	}
+
+	mymemxsr = r_list_newf (free);
+	mymemxsw = r_list_newf (free);
+	esil->user = &stats;
+	esil->cb.hook_reg_write = myregwrite;
+	esil->cb.hook_reg_read = myregread;
+	esil->cb.hook_mem_write = mymemwrite;
+	esil->cb.hook_mem_read = mymemread;
+	esil->nowrite = true;
+	r_cons_break_push (core->cons, NULL, NULL);
+	if (fcn) {
+		// Share access facts across blocks without decoding the gaps between them.
+		RFreeze *blocks = r_anal_function_freeze_blocks (fcn);
+		RAnalBlock *bb;
+		ut64 next = UT64_MAX;
+		size_t i;
+		r_freeze_foreach (blocks, i, bb) {
+			if (r_cons_is_breaked (core->cons)) {
+				break;
+			}
+			if (!bb->size || bb->size > (ut64)buf_sz || bb->size - 1 > UT64_MAX - bb->addr) {
+				continue;
+			}
+			const int n = r_io_nread_at (core->io, bb->addr, buf, (int)bb->size);
+			if (n > 0) {
+				aea_scan (core, esil, bb->addr, buf, n, 0, NULL, !i || bb->addr != next);
+				next = bb->addr + n;
+			}
+		}
+		r_freeze_release (blocks);
+	} else {
+		r_io_read_at (core->io, addr, buf, buf_sz);
+		aea_scan (core, esil, addr, buf, buf_sz, ops_end, esilexpr, true);
 	}
 	r_cons_break_pop (core->cons);
 	esil->nowrite = false;
@@ -10184,14 +10217,14 @@ static void cmd_aea(RCore *core, const char *input, bool maxbytes) {
 		r_cons_cmd_help (core->cons, help_msg_aea);
 		break;
 	case 'e': // "aeae"
-		cmd_aea_stuff (core, 0, core->addr, -1, r_str_trim_head_ro (input + 2), maxbytes);
+		cmd_aea_stuff (core, 0, core->addr, -1, r_str_trim_head_ro (input + 2), maxbytes, NULL);
 		break;
 	case 'r': // "aear"
 	case 'w': // "aeaw"
 	case 'n': // "aean"
 	case 'j': // "aeaj"
 	case '*': // "aea*"
-		cmd_aea_stuff (core, input[1], core->addr, r_num_math (core->num, input + 2), NULL, maxbytes);
+		cmd_aea_stuff (core, input[1], core->addr, r_num_math (core->num, input + 2), NULL, maxbytes, NULL);
 		break;
 	case 'B': // "aeaB"
 		{
@@ -10202,7 +10235,7 @@ static void cmd_aea(RCore *core, const char *input, bool maxbytes) {
 			RAnalBlock *b;
 			RListIter *iter;
 			r_list_foreach (l, iter, b) {
-				cmd_aea_stuff (core, json? 'j': 0, b->addr, b->size, NULL, true);
+				cmd_aea_stuff (core, json? 'j': 0, b->addr, b->size, NULL, true, NULL);
 				break;
 			}
 			r_list_free (l);
@@ -10212,15 +10245,7 @@ static void cmd_aea(RCore *core, const char *input, bool maxbytes) {
 		{
 			RAnalFunction *fcn = r_anal_get_fcn_in (core->anal, core->addr, -1);
 			if (fcn) {
-				switch (input[2]) {
-				case 'j': // "aeafj"
-					cmd_aea_stuff (core, 'j', r_anal_function_min_addr (fcn), r_anal_function_linear_size (fcn), NULL, true);
-					break;
-				default:
-					cmd_aea_stuff (core, 0, r_anal_function_min_addr (fcn), r_anal_function_linear_size (fcn), NULL, true);
-					break;
-				}
-				break;
+				cmd_aea_stuff (core, input[2] == 'j'? 'j': 0, 0, 0, NULL, true, fcn);
 			}
 		}
 		break;
@@ -10229,10 +10254,10 @@ static void cmd_aea(RCore *core, const char *input, bool maxbytes) {
 		if (bb) {
 			switch (input[2]) {
 			case 'j': // "aeabj"
-				cmd_aea_stuff (core, 'j', bb->addr, bb->size, NULL, true);
+				cmd_aea_stuff (core, 'j', bb->addr, bb->size, NULL, true, NULL);
 				break;
 			default:
-				cmd_aea_stuff (core, 0, bb->addr, bb->size, NULL, true);
+				cmd_aea_stuff (core, 0, bb->addr, bb->size, NULL, true, NULL);
 				break;
 			}
 		}
@@ -10243,7 +10268,7 @@ static void cmd_aea(RCore *core, const char *input, bool maxbytes) {
 		{
 			const char *arg = input[1]? input + 2: "";
 			ut64 len = r_num_math (core->num, arg);
-			cmd_aea_stuff (core, 0, core->addr, len, NULL, maxbytes);
+			cmd_aea_stuff (core, 0, core->addr, len, NULL, maxbytes, NULL);
 		}
 		break;
 	default:
