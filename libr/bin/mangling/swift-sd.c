@@ -1171,7 +1171,6 @@ static const char *swift_stdtype(char c) {
 	switch (c) {
 	case 'a': return "Swift.Array";
 	case 'b': return "Swift.Bool";
-	case 'c': return "Swift.UnicodeScalar";
 	case 'D': return "Swift.Dictionary";
 	case 'd': return "Swift.Double";
 	case 'f': return "Swift.Float";
@@ -1304,6 +1303,7 @@ static void swift_build_function(TypeStack *ts, const char *conv, bool athrows, 
 R_API char *r_bin_demangle_swift_typeref(const ut8 *p, int len, ut64 va, RBinSwiftResolver resolver, void *user) {
 	TypeStack ts = { {0} };
 	bool athrows = false, aasync = false;
+	char *actor = NULL;
 	int i = 0;
 	while (i < len) {
 		const ut8 b = p[i];
@@ -1380,6 +1380,19 @@ R_API char *r_bin_demangle_swift_typeref(const ut8 *p, int len, ut64 va, RBinSwi
 				i = len;
 				break;
 			}
+			if (p[i + 1] == 'c') {
+				const SdmStdType *st = sdm_stdtypes_concurrency;
+				if (i + 2 >= len) {
+					i = len;
+					break;
+				}
+				while (st->c && st->c != p[i + 2]) {
+					st++;
+				}
+				tpush (&ts, st->name? r_str_newf ("Swift.%s", st->name): strdup ("?"), 0);
+				i += 3;
+				break;
+			}
 			if (p[i + 1] == 'g') {
 				char *t = tpop (&ts);
 				// optional function types need wrapping parens
@@ -1426,7 +1439,8 @@ R_API char *r_bin_demangle_swift_typeref(const ut8 *p, int len, ut64 va, RBinSwi
 			i += 2;
 			break;
 		case 'c':
-			swift_build_function (&ts, "", athrows, aasync);
+			swift_build_function (&ts, actor? actor: "", athrows, aasync);
+			R_FREE (actor);
 			athrows = aasync = false;
 			i++;
 			break;
@@ -1437,6 +1451,11 @@ R_API char *r_bin_demangle_swift_typeref(const ut8 *p, int len, ut64 va, RBinSwi
 		case 'Y':
 			if (i + 1 < len && p[i + 1] == 'a') {
 				aasync = true;
+			} else if (i + 1 < len && p[i + 1] == 'c') {
+				char *name = tpop (&ts);
+				free (actor);
+				actor = name? r_str_newf ("@%s ", name): NULL;
+				free (name);
 			}
 			i += 2;
 			break;
@@ -1474,6 +1493,7 @@ R_API char *r_bin_demangle_swift_typeref(const ut8 *p, int len, ut64 va, RBinSwi
 			break;
 		}
 	}
+	free (actor);
 	char *res = NULL;
 	while (ts.n > 0) {
 		char *t = tpop (&ts);

@@ -8,6 +8,18 @@
 
 //TODO test r_str_chop_path
 
+static bool test_swift_concurrency_typerefs(void) {
+	const ut8 task[] = "ScTyyts5NeverOGSg";
+	const ut8 continuation[] = "ScCySis5NeverOG";
+	const ut8 actor[] = "SbyYbScMYcc";
+	const ut8 truncated[] = "Sc";
+	mu_assert_streq_free (r_bin_demangle_swift_typeref (task, sizeof (task) - 1, 0, NULL, NULL), "Swift.Task<(), Swift.Never>?", "optional task and its failure type");
+	mu_assert_streq_free (r_bin_demangle_swift_typeref (continuation, sizeof (continuation) - 1, 0, NULL, NULL), "Swift.CheckedContinuation<Swift.Int, Swift.Never>", "continuation type arguments");
+	mu_assert_streq_free (r_bin_demangle_swift_typeref (actor, sizeof (actor) - 1, 0, NULL, NULL), "@Swift.MainActor () -> Swift.Bool", "the actor qualifies the function");
+	mu_assert_null (r_bin_demangle_swift_typeref (truncated, sizeof (truncated) - 1, 0, NULL, NULL), "missing concurrency substitution");
+	mu_end;
+}
+
 bool test_r_bin_symbol_physical_fallback(void) {
 	RBinInfo info = {0};
 	RBinObject object = {0};
@@ -1487,6 +1499,7 @@ bool test_r_bin_mach0_coresym_bounds(void) {
 }
 
 bool all_tests(void) {
+	mu_run_test (test_swift_concurrency_typerefs);
 	mu_run_test (test_r_bin_symbol_physical_fallback);
 	mu_run_test (test_r_bin_debugger_buffer_layout);
 	mu_run_test (test_r_bin_string_pointers);
