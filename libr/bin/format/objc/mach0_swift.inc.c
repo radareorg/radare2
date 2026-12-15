@@ -32,6 +32,18 @@ static char *swift_mo_slot(void *user, ut64 va, ut64 *target) {
 			if (rel->name[0]) {
 				return strdup (rel->name);
 			}
+			if (rel->ord >= 0 && (rel->ntype == S_NON_LAZY_SYMBOL_POINTERS || rel->ntype == S_LAZY_SYMBOL_POINTERS)) {
+				// Indirect symbol table entries carry an import ordinal instead of a name.
+				struct MACH0_(obj_t) *mo = ctx->bf->bo->bin_obj;
+				RVecRBinImport *imports = mo->imports_loaded? &mo->imports_cache: &ctx->bf->bo->imports_vec;
+				RBinImport *imp = RVecRBinImport_at (imports, rel->ord);
+				if (imp && imp->ordinal == (ut32)rel->ord && imp->name) {
+					const char *name = r_bin_name_tostring2 (imp->name, 'o');
+					if (R_STR_ISNOTEMPTY (name)) {
+						return strdup (name);
+					}
+				}
+			}
 			if (rel->addend > 0) {
 				*target = rel->addend;
 				return NULL;

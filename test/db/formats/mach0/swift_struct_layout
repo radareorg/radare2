@@ -6,8 +6,10 @@ FILE=bins/mach0/swift-bridge-layout
 CMDS=<<EOF
 icj~{0.classname}
 icj~{0.fields[0].name}
+icj~{0.fields[0].type}
 icj~{0.fields[0].offset}
 icj~{0.fields[1].name}
+icj~{0.fields[1].type}
 icj~{0.fields[1].offset}
 ?e `icj~{0.fields[0]}`~?attr
 icj~{1.classname}
@@ -22,8 +24,10 @@ EOF
 EXPECT=<<EOF
 BridgeSamples.BridgePoint
 x
+Swift.Int32
 0
 y
+Swift.Int32
 4
 0
 BridgeSamples.BridgeName
