@@ -155,7 +155,22 @@ R_API void r_lang_undef(RLang *lang, const char *name) {
 	}
 }
 
+// \brief true when the sandbox forbids running scripts in the current context
+static bool lang_sandboxed(void) {
+	if (!r_sandbox_check (R_SANDBOX_GRAIN_SCRIPT)) {
+		R_LOG_ERROR ("Scripting is disabled in sandbox mode");
+		return true;
+	}
+	return false;
+}
+
+/**
+ * \brief Sets up the lang plugin
+ */
 R_API bool r_lang_setup(RLang *lang) {
+	if (lang_sandboxed ()) {
+		return false;
+	}
 	RLangPlugin *p = R_UNWRAP3 (lang, session, plugin);
 	if (p) {
 		if (p->setup) {
@@ -276,14 +291,6 @@ R_API bool r_lang_set_argv(RLang *lang, int argc, char **argv) {
 	RLangPlugin *p = R_UNWRAP3 (lang, session, plugin);
 	if (p && p->set_argv) {
 		return p->set_argv (lang->session, argc, argv);
-	}
-	return false;
-}
-
-static bool lang_sandboxed(void) {
-	if (!r_sandbox_check (R_SANDBOX_GRAIN_SCRIPT)) {
-		R_LOG_ERROR ("Scripting is disabled in sandbox mode");
-		return true;
 	}
 	return false;
 }

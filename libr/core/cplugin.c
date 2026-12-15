@@ -68,7 +68,8 @@ R_API bool r_core_plugin_remove(RCmd *cmd, RCorePlugin *plugin) {
 	RCorePluginSession *cps;
 	r_list_foreach_safe (cmd->libstore->plugins, iter, iter2, cps) {
 		RCorePlugin *candidate = cps->plugin;
-		if (strcmp (name, candidate->meta.name)) {
+		if (candidate != plugin) {
+			// a different plugin can carry the same name
 			continue;
 		}
 		if (cps->command_registered && !r_cmd_unregister (cmd, candidate->command)) {
