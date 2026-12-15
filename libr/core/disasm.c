@@ -3814,6 +3814,7 @@ static void ds_print_offset(RDisasmState *ds) {
 	ut64 at = ds->vat;
 
 	bool hasCustomColor = false;
+	// Match the indexed address before evaluating flag aliases.
 	RFlagItem *f = ds->show_flag_in_offset? r_flag_get_at (core->flags, at, false): NULL;
 	const char *fcolor = NULL;
 	if (f && ds->show_flag_in_offset && f->addr == at) {

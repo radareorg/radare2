@@ -67,7 +67,7 @@ fs search
 f hit.bar @ 4
 fs symbols
 e asm.flags.inoffset=true
-pd 4~0x,sym.foo
+pd 4~0x,sym.foo,hit.bar
 EOF
 EXPECT=<<EOF
             0x00000000      0000           add byte [rax], al
@@ -75,6 +75,26 @@ EXPECT=<<EOF
             0x00000002      0000           add byte [rax], al
             0x00000004      0000           add byte [rax], al
             0x00000006      0000           add byte [rax], al
+EOF
+RUN
+
+NAME=asm.flags.inoffset matches the indexed address before aliases
+FILE=malloc://16
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+fs symbols
+f sym.source @ 2
+fa sym.source 4
+fs other
+f other.target @ 4
+fs symbols
+e asm.flags.inoffset=true
+s 4
+pd 1~0x,other.target
+EOF
+EXPECT=<<EOF
+            0x00000004      0000           add byte [rax], al
 EOF
 RUN
 
