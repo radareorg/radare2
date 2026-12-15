@@ -104,8 +104,41 @@ EOF
 EXPECT_ERR=<<EOF
 ERROR: Cannot reset the JavaScript VM while a script is running
 ERROR: Cannot reset the JavaScript VM while a script is running
-ERROR: Cannot reset the JavaScript VM while a script is running
 EOF
+RUN
+
+NAME=js! unloads the qjs core plugins it frees
+FILE=malloc://512
+CMDS=<<EOF
+'js r2.plugin("core", function () { return { name: "resetme", call: function (s) { return false; } }; });
+Lc~?resetme
+js!
+Lc~?resetme
+'js r2.plugin("core", function () { return { name: "resetme", call: function (s) { return false; } }; });
+#!!
+Lc~?resetme
+'js r2.log(12 + 12)
+EOF
+EXPECT=<<EOF
+1
+0
+0
+24
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=unloading a qjs core plugin does not run its name as a command
+FILE=malloc://512
+CMDS=<<EOF
+'js r2.plugin("core", function () { return { name: "first", desc: "keep", call: function (s) { return false; } }; }); r2.plugin("core", function () { return { name: ";second", desc: "drop", call: function (s) { return false; } }; });
+'js r2.unload("core", ";second")
+Lc~keep,drop
+EOF
+EXPECT=<<EOF
+first      keep
+EOF
+EXPECT_ERR=
 RUN
 
 NAME=qjs echo binding output paths
@@ -175,6 +208,25 @@ done
 EOF
 EXPECT_ERR=<<EOF
 ERROR: Scripting is disabled in sandbox mode
+ERROR: Scripting is disabled in sandbox mode
+ERROR: Scripting is disabled in sandbox mode
+EOF
+RUN
+
+NAME=sandbox needs the script grain to reset the script runtime
+FILE=malloc://512
+CMDS=<<EOF
+'js r2.plugin("core", function () { return { name: "keepme", call: function (s) { return false; } }; });
+e cfg.sandbox.grain=all,!script
+e cfg.sandbox=true
+js!
+#!!
+Lc~?keepme
+EOF
+EXPECT=<<EOF
+1
+EOF
+EXPECT_ERR=<<EOF
 ERROR: Scripting is disabled in sandbox mode
 ERROR: Scripting is disabled in sandbox mode
 EOF
