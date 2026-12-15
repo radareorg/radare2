@@ -1737,6 +1737,8 @@ static bool cb_cfgsanbox_grain(void *user, void *data) {
 		R_LOG_ERROR ("Cannot increase sandbox permissions");
 		return false;
 	}
+	RCorePriv *priv = core->priv;
+	priv->sandbox_grain = grain;
 	return true;
 }
 

@@ -42,6 +42,9 @@ typedef struct r_core_priv_t {
 	HtUP *debug_replay;
 	RList *cmdqueue;
 	RThreadLock *cmdqueue_lock;
+	RThreadCond *chan_idle;
+	size_t chan_users;
+	ut32 sandbox_grain;
 	// disasm cache
 	ut64 goaddr;
 	char *section;

@@ -2551,36 +2551,6 @@ static void ev_iowrite_cb(REvent *ev, int type, void *user, void *data) {
 	}
 }
 
-static RThreadFunctionRet thchan_handler(RThread *th) {
-	RCore *core = (RCore *)th->user;
-	while (r_th_is_running (th) && !th->breaked) {
-		r_th_sem_wait (core->chan->sem); // busy because stack is empty
-		if (!r_th_is_running (th) || th->breaked) {
-			break;
-		}
-		RThreadChannelMessage *cm = r_th_channel_read (core->chan);
-		if (!cm) {
-			// eprintf ("thchan_handler no message\n");
-			// r_th_sem_post (cm->sem);
-			// r_th_channel_write (core->chan, NULL);
-			// r_th_lock_leave (cm->lock);
-			continue;
-		}
-		char *res = r_core_cmd_str (core, (const char *)cm->msg);
-		free (cm->msg);
-		if (res) {
-			cm->msg = (ut8 *)res;
-			cm->len = strlen (res) + 1;
-		} else {
-			cm->msg = NULL;
-			cm->len = 0;
-		}
-		r_th_channel_post (core->chan, cm);
-		r_th_sem_post (cm->sem);
-	}
-	return 0;
-}
-
 static bool cbcore(void *user, int type, const char *origin, const char *msg) {
 	if (!msg) {
 		return false;
@@ -2967,9 +2937,6 @@ R_API void r_core_bind_cons(RCore *core) {
 R_API void r_core_fini(RCore *c) {
 	R_RETURN_IF_FAIL (c);
 	RCorePriv *priv = c->priv;
-	if (c->chan) {
-		r_th_channel_free (c->chan);
-	}
 #if R2__UNIX__ && !__wasi__
 	if (priv->signals_enabled) {
 #if HAVE_SIGACTION
@@ -2985,6 +2952,9 @@ R_API void r_core_fini(RCore *c) {
 	r_core_task_cancel_all (c, true);
 	r_core_task_join (&c->tasks, NULL, -1);
 	r_core_wait (c);
+	r_th_channel_free (c->chan);
+	c->chan = NULL;
+	r_th_cond_free (priv->chan_idle);
 	// Plugin finalizers need the configuration and other core resources alive.
 	r_libstore_free (c->libstore);
 	c->libstore = NULL;
@@ -4159,46 +4129,4 @@ R_API PJ *r_core_pj_new(RCore *core) {
 		string_encoding = PJ_ENCODING_STR_STRIP;
 	}
 	return pj_new_with_encoding (string_encoding, number_encoding);
-}
-
-static void channel_stop(void *u) {
-	// RCore *core = (RCore *)u;
-	RThreadChannelPromise *promise = (RThreadChannelPromise *)u;
-	promise->tc->responses = NULL;
-	r_th_lock_leave (promise->tc->lock);
-#if 0
-	r_th_lock_free (promise->tc->lock);
-#endif
-	promise->tc->lock = NULL;
-//	r_th_channel_promise_free (promise);
-#if 0
-	r_th_channel_free (core->chan);
-	core->chan = NULL;
-#endif
-}
-
-// reentrant version of RCore.cmd ()
-R_API char *r_core_cmd_str_r(RCore *core, const char *cmd) {
-	if (r_str_startswith (cmd, "::")) {
-		return NULL;
-	}
-	if (!core->chan) {
-		core->chan = r_th_channel_new (thchan_handler, core);
-	}
-	RThreadChannelMessage *message = r_th_channel_message_new (core->chan, (const ut8 *)cmd, strlen (cmd) + 1);
-	RThreadChannelPromise *promise = r_th_channel_query (core->chan, message);
-	r_cons_break_push (core->cons, channel_stop, promise);
-	RThreadChannelMessage *response = r_th_channel_promise_wait (promise);
-	char *res = NULL;
-	if (response) {
-		res = response->msg? strdup ((const char *)response->msg): NULL;
-	}
-	// r_cons_printf ("%s", response->msg);
-	r_th_channel_message_free (message);
-	r_th_channel_promise_free (promise);
-	if (response && message != response) {
-		r_th_channel_message_free (response);
-	}
-	r_cons_break_pop (core->cons);
-	return res;
 }

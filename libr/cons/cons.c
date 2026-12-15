@@ -625,10 +625,12 @@ R_API bool r_cons_is_interactive(RCons *cons) {
 }
 
 R_API bool r_cons_was_breaked(RCons *cons) {
-	const bool res = r_cons_is_breaked (cons) || cons->context->was_breaked;
-	cons->context->breaked = false;
-	cons->context->was_breaked = false;
-	return res;
+	// Only clear an observed break so a concurrent SIGINT survives a negative poll.
+	if (r_cons_is_breaked (cons) || cons->context->was_breaked) {
+		r_cons_break_clear (cons);
+		return true;
+	}
+	return false;
 }
 
 static inline bool cons_timeout_check_due(ut64 deadline) {

@@ -1,6 +1,7 @@
 /* radare2 - LGPL - Copyright 2018 - thestr4ng3r */
 
 #include <r_th.h>
+#include <errno.h>
 
 #ifdef __APPLE__
 #define R_SEM_NAMED_ONLY 1
@@ -84,7 +85,9 @@ R_API void r_th_sem_post(RThreadSemaphore *sem) {
 
 R_API void r_th_sem_wait(RThreadSemaphore *sem) {
 #if HAVE_PTHREAD
-	sem_wait (sem->sem);
+	while (sem_wait (sem->sem) == -1 && errno == EINTR) {
+		// A signal does not complete the wait.
+	}
 #elif R2__WINDOWS__
 	WaitForSingleObject (sem->sem, INFINITE);
 #endif

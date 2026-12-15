@@ -29,6 +29,53 @@ static int cmd_capture_failure(void *user, const char *input) {
 	return -1;
 }
 
+#if WANT_THREADS
+static RCmdResult channel_probe(RCmdContext *ctx) {
+	RCore *core = ctx->user;
+	RCoreTask *task = *(RCoreTask **)ctx->handler_user;
+#if HAVE_PTHREAD
+	if (!core->chan || !r_th_tid_equal (r_th_self (), core->chan->consumer->tid)) {
+		return (RCmdResult) { 0 };
+	}
+#endif
+	if (r_core_task_self (&core->tasks) == task) {
+		r_cons_println (ctx->cons, r_str_bool (r_sandbox_check (R_SANDBOX_GRAIN_EXEC)));
+	}
+	return (RCmdResult) { 0 };
+}
+
+static void *sandbox_channel_probe(void *user) {
+	return r_core_cmd_str_r (user, "channelprobe");
+}
+#endif
+
+bool test_cmd_str_channel(void) {
+#if WANT_THREADS
+	RCore *core = r_core_new ();
+	RCoreTask *task = r_core_task_new (core, R_CORE_TASK_MODE_THREAD, true, "::channelprobe", NULL, NULL);
+	mu_assert_notnull (task, "create channel caller");
+	mu_assert_true (r_cmd_register (core->rcmd, "channelprobe", channel_probe, &task), "register channel command");
+	r_core_task_run_threaded (&core->tasks, task);
+	r_core_task_join (&core->tasks, core->tasks.main_task, task->id);
+	mu_assert_streq (task->res, "true\n", "worker preserves the calling task and its output");
+	RThreadChannel *chan = core->chan;
+	mu_assert_notnull (chan, "command starts a channel");
+	task = core->tasks.main_task;
+	r_cmd_add (core->rcmd, "z", cmd_capture_failure);
+	char *failed = r_core_cmd_str_r (core, "z");
+	mu_assert_null (failed, "failed command returns NULL");
+	char *empty = r_core_cmd_str_r (core, "?e drop~keep");
+	mu_assert_streq_free (empty, "", "empty output is an owned string");
+	mu_assert_ptreq (core->chan, chan, "successive commands reuse the channel");
+	char *restricted = r_sandbox_run (R_SANDBOX_GRAIN_NONE, sandbox_channel_probe, core);
+	mu_assert_streq_free (restricted, "false\n", "worker follows a narrower sandbox");
+	char *output = r_core_cmd_str_r (core, "channelprobe");
+	r_core_free (core);
+	mu_assert_streq_free (output, "true\n", "reply survives scope restoration and channel teardown");
+#endif
+	mu_end;
+}
+
 bool test_cmd_str_capture_lifetime(void) {
 	RCore *core = r_core_new ();
 	r_config_set_i (core->config, "scr.color", 0);
@@ -1096,6 +1143,7 @@ int all_tests(void) {
 	mu_run_test (test_global_symbol_export_special_chars);
 	mu_run_test (test_foreach_instruction_bounds);
 	mu_run_test (test_cmd_str_issue_18799);
+	mu_run_test (test_cmd_str_channel);
 	mu_run_test (test_cmd_str_capture_lifetime);
 	mu_run_test (test_multiple_cores_share_terminal);
 	mu_run_test (test_echo_context_binding_and_depth);
