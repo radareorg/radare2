@@ -352,16 +352,20 @@ static bool GH(update_main_arena)(RCore *core, GHT m_arena, MallocState *main_ar
 		GH(RHeap_MallocState_227) *cmain_arena = R_NEW0 (GH(RHeap_MallocState_227));
 		if (!r_io_read_at (core->io, m_arena, (ut8 *)cmain_arena, sizeof (GH(RHeap_MallocState_227)))) {
 			R_LOG_ERROR ("Cannot read");
+			free (cmain_arena);
 			return false;
 		}
 		GH(update_arena_with_tc)(cmain_arena, main_arena);
+		free (cmain_arena);
 	} else {
 		GH(RHeap_MallocState_223) *cmain_arena = R_NEW0 (GH(RHeap_MallocState_223));
 		if (!r_io_read_at (core->io, m_arena, (ut8 *)cmain_arena, sizeof (GH(RHeap_MallocState_223)))) {
 			R_LOG_ERROR ("Cannot read");
+			free (cmain_arena);
 			return false;
 		}
 		GH(update_arena_without_tc)(cmain_arena, main_arena);
+		free (cmain_arena);
 	}
 	return true;
 }
@@ -811,18 +815,20 @@ static bool GH(is_arena)(RCore *core, GHT m_arena, GHT m_state) {
 		free (ta);
 		return true;
 	}
-	while (ta->GH(next) != GHT_MAX && ta->GH(next) != m_arena) {
+	bool found = false;
+	SetU *visited = set_u_new ();
+	while (ta->GH(next) != GHT_MAX && ta->GH(next) != m_arena && hvisit (core, visited, ta->GH(next))) {
 		if (!GH(update_main_arena) (core, ta->GH(next), ta)) {
-			free (ta);
-			return false;
+			break;
 		}
 		if (ta->GH(next) == m_state) {
-			free (ta);
-			return true;
+			found = true;
+			break;
 		}
 	}
+	set_u_free (visited);
 	free (ta);
-	return false;
+	return found;
 }
 
 static int GH(print_double_linked_list_bin_simple)(RCore *core, RStrBuf *sb, GHT bin, MallocState *main_arena, GHT brk_start) {
@@ -840,16 +846,19 @@ static int GH(print_double_linked_list_bin_simple)(RCore *core, RStrBuf *sb, GHT
 	if (cnk->fd != bin) {
 		ret = 0;
 	}
+	SetU *visited = set_u_new ();
 	while (cnk->fd != bin) {
 		hprint (sb, "->fd = 0x%"PFMT64x, (ut64)cnk->fd);
 		next = cnk->fd;
-		if (next < brk_start || next > main_arena->GH(top)) {
+		if (next < brk_start || next > main_arena->GH(top) || !hvisit (core, visited, next)) {
 			hprint (sb, "Double linked list corrupted\n");
+			set_u_free (visited);
 			free (cnk);
 			return -1;
 		}
 		r_io_read_at (core->io, next, (ut8 *)cnk, sizeof (GH(RHeapChunk)));
 	}
+	set_u_free (visited);
 
 	hprint (sb, "->fd = 0x%"PFMT64x, (ut64)cnk->fd);
 	next = cnk->fd;
@@ -862,16 +871,19 @@ static int GH(print_double_linked_list_bin_simple)(RCore *core, RStrBuf *sb, GHT
 	(void)r_io_read_at (core->io, next, (ut8 *)cnk, sizeof (GH(RHeapChunk)));
 	hprint (sb, "\n    0x%"PFMT64x, (ut64)bin);
 
+	visited = set_u_new ();
 	while (cnk->bk != bin) {
 		hprint (sb, "->bk = 0x%"PFMT64x, (ut64) cnk->bk);
 		next = cnk->bk;
-		if (next < brk_start || next > main_arena->GH(top)) {
+		if (next < brk_start || next > main_arena->GH(top) || !hvisit (core, visited, next)) {
 			hprint (sb, "Double linked list corrupted.\n");
+			set_u_free (visited);
 			free (cnk);
 			return -1;
 		}
 		(void)r_io_read_at (core->io, next, (ut8 *)cnk, sizeof (GH(RHeapChunk)));
 	}
+	set_u_free (visited);
 
 	hprint (sb, "->bk = 0x%"PFMT64x, (ut64)cnk->bk);
 	free (cnk);
@@ -895,10 +907,12 @@ static int GH(print_double_linked_list_bin_graph)(RCore *core, RStrBuf *sb, RAGr
 	RANode *bin_node = r_agraph_add_node (g, title, chunk, NULL);
 	RANode *prev_node = bin_node;
 
+	SetU *visited = set_u_new ();
 	while (cnk->bk != bin) {
 		next = cnk->bk;
-		if (next < brk_start || next > main_arena->GH (top)) {
+		if (next < brk_start || next > main_arena->GH (top) || !hvisit (core, visited, next)) {
 			hprint (sb, "Double linked list corrupted\n");
+			set_u_free (visited);
 			free (cnk);
 			return -1;
 		}
@@ -916,6 +930,7 @@ static int GH(print_double_linked_list_bin_graph)(RCore *core, RStrBuf *sb, RAGr
 		r_agraph_add_edge (g, next_node, prev_node, false);
 		prev_node = next_node;
 	}
+	set_u_free (visited);
 	r_agraph_add_edge (g, prev_node, bin_node, false);
 	r_agraph_add_edge (g, bin_node, prev_node, false);
 	char *output = r_agraph_tostring (g, core);
@@ -1071,36 +1086,27 @@ static bool GH(print_single_linked_list_bin)(RCore *core, RStrBuf *sb, MallocSta
 
 	GHT size = main_arena->GH(top) - brk_start;
 
-	GHT next_root = next, next_tmp = next, double_free = GHT_MAX;
+	// a chunk that is linked twice closes a cycle
+	SetU *visited = set_u_new ();
 	while (next && next >= brk_start && next < main_arena->GH(top)) {
-		hprint (sb, "0x%"PFMT64x, (ut64)next);
-		while (double_free == GHT_MAX && next_tmp && next_tmp >= brk_start && next_tmp <= main_arena->GH(top)) {
-			r_io_read_at (core->io, next_tmp, (ut8 *)cnk, sizeof (GH(RHeapChunk)));
-			next_tmp = (!demangle) ? cnk->fd : PROTECT_PTR (next_tmp, cnk->fd);
-			if (cnk->prev_size > size || ((cnk->size >> 3) << 3) > size) {
-				break;
-			}
-			if (next_root == next_tmp) {
-				double_free = next_root;
-				break;
-			}
+		if (!hvisit (core, visited, next)) {
+			hprint (sb, "0x%"PFMT64x" Double free detected\n\n  }\n", (ut64)next);
+			set_u_free (visited);
+			free (cnk);
+			return false;
 		}
+		hprint (sb, "0x%"PFMT64x, (ut64)next);
 		r_io_read_at (core->io, next, (ut8 *)cnk, sizeof (GH(RHeapChunk)));
 		next = (!demangle) ? cnk->fd : PROTECT_PTR (next, cnk->fd);
 		hprint (sb, "%s", next ? "->fd = " : "");
 		if (cnk->prev_size > size || ((cnk->size >> 3) << 3) > size) {
 			hprint (sb, " 0x%"PFMT64x" Linked list corrupted\n\n  }\n", (ut64)next);
-			free (cnk);
-			return false;
-		}
-
-		next_root = next_tmp = next;
-		if (double_free == next) {
-			hprint (sb, "0x%"PFMT64x" Double free detected\n\n  }\n", (ut64)next);
+			set_u_free (visited);
 			free (cnk);
 			return false;
 		}
 	}
+	set_u_free (visited);
 
 	if (next && (next < brk_start || next >= main_arena->GH(top))) {
 		hprint (sb, "0x%"PFMT64x" Linked list corrupted\n\n  }\n", (ut64)next);
@@ -1224,7 +1230,7 @@ static void GH (tcache_print) (RCore *core, RStrBuf *sb, GH (RTcache)* tcache, b
 				size_t n;
 				for (n = 1; n < count; n++) {
 					bool r = r_io_read_at (core->io, tcache_fd, (ut8 *)&tcache_tmp, sizeof (GHT));
-					if (!r) {
+					if (!r || r_cons_is_breaked (core->cons)) {
 						break;
 					}
 					tcache_tmp = (!demangle)
@@ -1273,12 +1279,15 @@ static void GH (print_tcache_instance)(RCore *core, RStrBuf *sb, GHT m_arena, Ma
 		GHT mmap_start = GHT_MAX, tcache_start = GHT_MAX;
 		MallocState *ta = R_NEW0 (MallocState);
 		ta->GH (next) = main_arena->GH (next);
-		while (GH (is_arena) (core, m_arena, ta->GH (next)) && ta->GH (next) != m_arena) {
+		SetU *visited = set_u_new ();
+		while (GH (is_arena) (core, m_arena, ta->GH (next)) && ta->GH (next) != m_arena
+				&& hvisit (core, visited, ta->GH (next))) {
 			hprint (sb, "Tcache thread arena @  0x%"PFMT64x, (ut64)ta->GH (next));
 			mmap_start = ((ta->GH (next) >> 16) << 16);
 			tcache_start = mmap_start + sizeof (GH (RHeapInfo)) + sizeof (GH (RHeap_MallocState_227)) + GH (MMAP_ALIGN);
 
 			if (!GH (update_main_arena) (core, ta->GH (next), ta)) {
+				set_u_free (visited);
 				free (ta);
 				GH (tcache_free) (r_tcache);
 				return;
@@ -1294,6 +1303,7 @@ static void GH (print_tcache_instance)(RCore *core, RStrBuf *sb, GHT m_arena, Ma
 				hprint (sb, " free\n");
 			}
 		}
+		set_u_free (visited);
 	}
 	GH (tcache_free) (r_tcache);
 }
@@ -1395,7 +1405,10 @@ static void GH(print_heap_segment)(RCore *core, RStrBuf *sb, RAGraph *g, MallocS
 	}
 
 	while (next_chunk && next_chunk >= brk_start && next_chunk < main_arena->GH(top)) {
-		if (size_tmp < min_size || next_chunk + size_tmp > main_arena->GH(top)) {
+		if (r_cons_is_breaked (core->cons)) {
+			break;
+		}
+		if (size_tmp < min_size || size_tmp > main_arena->GH(top) - next_chunk) {
 			const char *status = "corrupted";
 			switch (format_out) {
 			case 'c':
@@ -1445,7 +1458,12 @@ static void GH(print_heap_segment)(RCore *core, RStrBuf *sb, RAGraph *g, MallocS
 			if (prev_chunk == idx && idx && !next) {
 				is_free = true;
 			}
+			SetU *visited = set_u_new ();
 			while (next && next >= brk_start && next < main_arena->GH(top)) {
+				if (!hvisit (core, visited, next)) {
+					double_free = true;
+					break;
+				}
 				if (prev_chunk == idx || prev_chunk == next || idx == next) {
 					is_free = true;
 					if (idx == next) {
@@ -1455,14 +1473,16 @@ static void GH(print_heap_segment)(RCore *core, RStrBuf *sb, RAGraph *g, MallocS
 					(void)r_io_read_at (core->io, next, (ut8 *)cnk_next, sizeof (GH(RHeapChunk)));
 					GHT next_node = GH (get_next_pointer) (core, next, cnk_next->fd);
 					// avoid triple while?
+					SetU *seen = set_u_new ();
 					while (next_node && next_node >= brk_start && next_node < main_arena->GH(top)) {
-						if (prev_chunk == next_node) {
+						if (prev_chunk == next_node || !hvisit (core, seen, next_node)) {
 							double_free = true;
 							break;
 						}
 						(void)r_io_read_at (core->io, next_node, (ut8 *)cnk_next, sizeof (GH(RHeapChunk)));
 						next_node = GH (get_next_pointer) (core, next_node, cnk_next->fd);
 					}
+					set_u_free (seen);
 					if (double_free) {
 						break;
 					}
@@ -1470,6 +1490,7 @@ static void GH(print_heap_segment)(RCore *core, RStrBuf *sb, RAGraph *g, MallocS
 				(void)r_io_read_at (core->io, next, (ut8 *)cnk, sizeof (GH(RHeapChunk)));
 				next = GH (get_next_pointer) (core, next, cnk->fd);
 			}
+			set_u_free (visited);
 			if (double_free) {
 				hprint (sb, " Double free in simple-linked list detected ");
 				break;
@@ -1502,7 +1523,7 @@ static void GH(print_heap_segment)(RCore *core, RStrBuf *sb, RAGraph *g, MallocS
 						int n;
 						for (n = 1; n < count; n++) {
 							bool r = r_io_read_at (core->io, tcache_fd, (ut8*)&tcache_tmp, sizeof (GHT));
-							if (!r) {
+							if (!r || r_cons_is_breaked (core->cons)) {
 								break;
 							}
 							tcache_tmp = GH (get_next_pointer) (core, tcache_fd, read_le (&tcache_tmp));
@@ -1616,7 +1637,9 @@ static void GH(print_malloc_states)(RCore *core, RStrBuf *sb, GHT m_arena, Mallo
 	hprint (sb, "main_arena @ 0x%"PFMT64x"\n", (ut64)m_arena);
 	if (main_arena->GH(next) != m_arena) {
 		ta->GH(next) = main_arena->GH(next);
-		while (GH(is_arena) (core, m_arena, ta->GH(next)) && ta->GH(next) != m_arena) {
+		SetU *visited = set_u_new ();
+		while (GH(is_arena) (core, m_arena, ta->GH(next)) && ta->GH(next) != m_arena
+				&& hvisit (core, visited, ta->GH(next))) {
 			hprint (sb, "thread arena @ 0x%"PFMT64x, (ut64)ta->GH(next));
 			// if the next pointer is equal to unsigned -1 we assume its invalid
 			// and return. otherwise we get undefined behavior and weird output offten
@@ -1627,6 +1650,7 @@ static void GH(print_malloc_states)(RCore *core, RStrBuf *sb, GHT m_arena, Mallo
 				break;
 			}
 			if (!GH(update_main_arena) (core, ta->GH(next), ta)) {
+				set_u_free (visited);
 				free (ta);
 				return;
 			}
@@ -1636,6 +1660,7 @@ static void GH(print_malloc_states)(RCore *core, RStrBuf *sb, GHT m_arena, Mallo
 				hprint (sb, " free\n");
 			}
 		}
+		set_u_free (visited);
 	}
 	free (ta);
 }
@@ -1673,6 +1698,9 @@ static void GH(print_malloc_info)(RCore *core, RStrBuf *sb, GHT m_state, GHT mal
 				h_info = (ms->GH(top) >> 16) << 16;
 				r_io_read_at (core->io, h_info, (ut8*)heap_info, sizeof (GH(RHeapInfo)));
 				GH(print_inst_minfo) (sb, heap_info, h_info);
+			} else {
+				// top is in the heap that was just printed
+				break;
 			}
 		}
 		free (heap_info);
