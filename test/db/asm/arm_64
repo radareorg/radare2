@@ -1300,3 +1300,34 @@ ad "str w0, [x1], 4" 204400b8
 !a "ldr x0, [x1, x2, lsl 3] extra"
 !a "str x0, [x1, 0x100000000]"
 !a "stur w0, [x1], 4"
+
+# Misassembled shifted-register and MTE forms: the shift was dropped for mvn/tst
+# and encode3regs() masked the third register to three bits for subp/subps/gmi.
+a "mvn w13, w19, asr 13" ed37b32a
+a "mvn w1, w23, lsl 30" e17b372a
+a "mvn w30, w7, asr 27" fe6fa72a
+a "mvn x25, x22, asr 25" f967b6aa
+a "mvn w4, w4, asr 14" e43ba42a
+a "mvn w26, w24, asr 30" fa7bb82a
+a "subps x0, x7, x30" e000deba
+a "subps x27, x3, x18" 7b00d2ba
+a "subps x27, x1, x17" 3b00d1ba
+a "subp xzr, x20, x25" 9f02d99a
+a "gmi x8, x30, x9" c817c99a
+a "gmi x26, x17, x10" 3a16ca9a
+a "gmi x26, x2, x23" 5a14d79a
+a "subp x5, x27, x26" 6503da9a
+a "subps x3, x28, x22" 8303d6ba
+a "subp x0, x30, x16" c003d09a
+a "subps x8, x21, x14" a802ceba
+a "subp x9, x6, x25" c900d99a
+a "subp x10, x29, x9" aa03c99a
+a "subps x16, x3, x11" 7000cbba
+a "subps xzr, x19, x28" 7f02dcba
+a "subps xzr, x29, x22" bf03d6ba
+a "subps xzr, x0, x23" 1f00d7ba
+a "subps xzr, x10, x16" 5f01d0ba
+a "tst w1, w2, lsl 3" 3f0c026a
+a "tst x1, x2, asr 5" 3f1482ea
+a "tst w1, w2, lsr 31" 3f7c426a
+a "tst x1, x2, lsl 63" 3ffc02ea

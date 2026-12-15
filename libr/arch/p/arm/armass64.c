@@ -214,10 +214,26 @@ static inline ut32 encode2regs(ArmOp *op) {
 
 static inline ut32 encode3regs(ArmOp *op) {
 	ut32 data = 0;
-	int r2 = op->operands[2].reg & 7;
+	// The third register is five bits wide; masking it to three dropped the
+	// high bits, so subp/subps/gmi with a register above x7 assembled to a
+	// different instruction.
+	int r2 = op->operands[2].reg & 0x1f;
 	data |= encode2regs (op);
 	data |= (r2 << 8);
 	return data;
+}
+
+/**
+ * The shift of a shifted-register operand, in the byte-swapped layout the
+ * handlers build: the shift type in bits 14-15 and the amount in bits 18-23.
+ * LSL/LSR/ASR/ROR are 0..3, the order the encoding uses.
+ */
+static inline ut32 encode_shift(const ArmOp *op) {
+	if (op->operands[2].type != ARM_SHIFT) {
+		return 0;
+	}
+	return ((ut32)(op->operands[2].shift & 3) << 14)
+		| ((ut32)(op->operands[2].shift_amount & 0x3f) << 18);
 }
 
 static inline ut32 encodeUimm4(ArmOp *op) {
@@ -630,6 +646,9 @@ static ut32 op_mvn(ArmOp *op) {
 	}
 	data = k | op->operands[0].reg << 24;
 	data |= op->operands[1].reg << 8;
+	// "mvn w1, w2, lsl 3" is ORN with a shifted register; the shift used to be
+	// dropped, so every shifted form assembled as the unshifted one.
+	data |= encode_shift (op);
 	return data;
 }
 
@@ -650,6 +669,8 @@ static ut32 tst(ArmOp *op) {
 		data = k | (op->operands[0].reg & 0x7) << 29;
 		data |= (op->operands[0].reg & 0x18) << 13;
 		data |= op->operands[1].reg << 8;
+		// Same for the shifted TST form: "tst w1, w2, lsr 31".
+		data |= encode_shift (op);
 		return data;
 		// not implemented yet
 	} else if (op->operands[1].type & ARM_CONSTANT) {
