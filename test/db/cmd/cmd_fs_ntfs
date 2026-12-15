@@ -154,3 +154,63 @@ EXPECT_ERR=<<EOF
 ERROR: Member offset exceeds recoverable prefix
 EOF
 RUN
+
+NAME=ntfs search.in=fs.slack finds bytes in file slack and excludes resident data
+FILE=gzip://bins/fs/ntfs-forensic/recovery.img.gz
+CMDS=<<EOF2
+e io.cache=true
+# Shrink /unwritten.bin data size (at 0x15190) from 1024 to 100 bytes; physical run is 0x16cc00..0x16d000.
+wv4 100 @ 0x15190
+wx 534c41434b5f4d41524b4552 @ 0x16cc80
+e search.verbose=false
+e fs.cwd=/root
+mfu /root slack
+e search.in=fs.slack
+/xj 534c41434b5f4d41524b4552
+/xj 4c697665204e544653
+e search.in=fs.allocated
+/xj 534c41434b5f4d41524b4552
+EOF2
+EXPECT=<<EOF2
+0x00015400 0x00015400 6144 0x102
+0x001472fc 0x001472fc 260 0x102
+0x0016cc64 0x0016cc64 924 0x102
+[{"addr":1494144,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+[]
+[{"addr":1494144,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=ntfs slack skips unallocated MFT records
+FILE=gzip://bins/fs/ntfs-forensic/recovery.img.gz
+CMDS=<<EOF2
+e io.cache=true
+wv4 100 @ 0x15190
+# Clear in-use flag (0x0001 -> 0x0000) in MFT record 0x44 (/unwritten.bin) at 0x15016.
+wv2 0 @ 0x15016
+mfuj /root slack
+EOF2
+EXPECT=<<EOF2
+{"ranges":[{"logical":87040,"physical":87040,"size":6144,"flags":258},{"logical":1340156,"physical":1340156,"size":260,"flags":258}],"status":"complete"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=ntfs slack checks volume bitmap and excludes clusters marked free in $Bitmap
+FILE=gzip://bins/fs/ntfs-forensic/recovery.img.gz
+CMDS=<<EOF2
+e io.cache=true
+wv4 100 @ 0x15190
+# $Bitmap starts at 0x106a00; cluster 0x16cc00 / 512 = 0xb66 (bit 6) and 0x16ce00 = 0xb67 (bit 7) share byte 0x106b6c.
+# Clear bit 6 while keeping bit 7 set (0x80) so only the second slack cluster (0x16ce00) remains allocated.
+wx 80 @ 0x106b6c
+mfu /root slack
+EOF2
+EXPECT=<<EOF2
+0x00015400 0x00015400 6144 0x102
+0x001472fc 0x001472fc 260 0x102
+0x0016ce00 0x0016ce00 512 0x102
+EOF2
+EXPECT_ERR=
+RUN
