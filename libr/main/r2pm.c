@@ -2379,7 +2379,6 @@ R_API int r_main_r2pm(int argc, const char **argv) {
 				char *t = r_str_trim_lines (s);
 				r_cons_print (cons, t);
 				free (t);
-				free (s);
 			}
 		}
 		if (own_cons) {

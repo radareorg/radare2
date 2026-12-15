@@ -447,6 +447,27 @@ ERROR: Option '-R' requires one or more packages
 EOF
 RUN
 
+NAME=r2pm -R prints the reload block
+FILE=-
+CMDS=<<EOF
+%R2PM_DBDIR=scripts/r2pm/radare2-pm/db
+%R2PM_OFFLINE=1
+%R2_LOG_LEVEL=1
+r2pm -R reload
+r2pm -R depok
+r2pm -R reload reload
+EOF
+EXPECT=<<EOF
+L -core_demo
+L core_demo.so
+L -core_demo
+L core_demo.so
+L -core_demo
+L core_demo.so
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=r2pm -c requires package or -cp
 FILE=malloc://512
 CMDS=!r2pm -c

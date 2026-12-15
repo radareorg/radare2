@@ -1,0 +1,18 @@
+R2PM_BEGIN
+
+R2PM_DESC "Plugin fixture with reload instructions"
+
+R2PM_INSTALL() {
+	true
+}
+
+R2PM_UNINSTALL() {
+	true
+}
+
+R2PM_RELOAD() {
+	L -core_demo
+	L core_demo.so
+}
+
+R2PM_END
