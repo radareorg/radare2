@@ -3830,19 +3830,25 @@ static inline ut8 relfrom_wordsize(size_t ws) {
 	return 0;
 }
 
-// only the first section of the given type is taken into account
 static R_OWNED ut64 *index_import_ptrs(struct MACH0_(obj_t) * mo, ut32 stype) {
+	const size_t wordsize = get_word_size (mo);
+	ut64 *ptrs = NULL;
+	ut64 left = mo->nindirectsyms;
 	int i;
-	for (i = 0; i < mo->nsects; i++) {
-		if ((mo->sects[i].flags & SECTION_TYPE) == stype) {
-			ut64 *ptrs = indirectsyms_index_new (mo);
-			if (ptrs) {
-				indirectsyms_index_add (mo, ptrs, i, UT64_MAX);
-			}
-			return ptrs;
+	for (i = 0; i < mo->nsects && left > 0; i++) {
+		if ((mo->sects[i].flags & SECTION_TYPE) != stype) {
+			continue;
 		}
+		if (!ptrs) {
+			ptrs = indirectsyms_index_new (mo);
+			if (!ptrs) {
+				return NULL;
+			}
+		}
+		const ut64 slots = mo->sects[i].size / wordsize;
+		left -= indirectsyms_index_add (mo, ptrs, i, R_MIN (left, slots));
 	}
-	return NULL;
+	return ptrs;
 }
 
 static struct reloc_t *parse_import_ptr(struct MACH0_(obj_t) * mo, const ut64 *lazy_ptrs, const ut64 *nonlazy_ptrs, int jota) {
@@ -3852,8 +3858,14 @@ static struct reloc_t *parse_import_ptr(struct MACH0_(obj_t) * mo, const ut64 *l
 	}
 	const size_t wordsize = get_word_size (mo);
 	const bool lazy = (mo->symtab[idx].n_desc & REFERENCE_TYPE) == REFERENCE_FLAG_UNDEFINED_LAZY;
-	const ut32 stype = lazy? S_LAZY_SYMBOL_POINTERS: S_NON_LAZY_SYMBOL_POINTERS;
+	ut32 stype = lazy? S_LAZY_SYMBOL_POINTERS: S_NON_LAZY_SYMBOL_POINTERS;
 	const ut64 *ptrs = lazy? lazy_ptrs: nonlazy_ptrs;
+	const ut64 *other = lazy? nonlazy_ptrs: lazy_ptrs;
+	// The undefined symbol's reference flag can disagree with the actual pointer section.
+	if ((!ptrs || ptrs[idx] == UT64_MAX) && other && other[idx] != UT64_MAX) {
+		ptrs = other;
+		stype = lazy? S_NON_LAZY_SYMBOL_POINTERS: S_LAZY_SYMBOL_POINTERS;
+	}
 
 	int type = relfrom_wordsize (wordsize);
 	if (!type || !ptrs) {
