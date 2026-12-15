@@ -6397,3 +6397,44 @@ EXPECT=<<EOF
 0x00000003
 EOF
 RUN
+
+NAME=arm 64-bit high multiply consumes the low half and preserves signedness
+FILE=hex://087dc99b087d499b
+ARGS=-a arm -b 64
+CMDS=<<EOF
+aei
+aer x8=0x8000000000000001
+aer x9=2
+ae `aoeq 1`
+aer x8
+aer x8=0x8000000000000001
+aer pc=4
+aes
+aer x8
+EOF
+EXPECT=<<EOF
+0x00000001
+0xffffffffffffffff
+EOF
+RUN
+
+NAME=arm.v35 64-bit high multiply consumes the low half and preserves signedness
+FILE=hex://087dc99b087d499b
+REQUIRE=arm.v35
+ARGS=-a arm.v35 -b 64
+CMDS=<<EOF
+aei
+aer x8=0x8000000000000001
+aer x9=2
+ae `aoeq 1`
+aer x8
+aer x8=0x8000000000000001
+aer pc=4
+aes
+aer x8
+EOF
+EXPECT=<<EOF
+0x00000001
+0xffffffffffffffff
+EOF
+RUN

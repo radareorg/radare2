@@ -2356,7 +2356,7 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 		OPCALL ("*");
 		break;
 	case ARM64_INS_UMULH:
-		r_strbuf_setf (&op->esil, "%s,%s,L*,SWAP,%s,=",
+		r_strbuf_setf (&op->esil, "%s,%s,L*,POP,%s,=",
 			REG64 (2), REG64 (1), REG64 (0));
 		break;
 	case ARM64_INS_SMULH:

@@ -1377,13 +1377,13 @@ static int analop_esil(RArchSession *a, RAnalOp *op, const ut8 *buf, int len, In
 		OPCALL("*");
 		break;
 	case ARM64_UMULH:
-		r_strbuf_setf (&op->esil, "%s,%s,L*,SWAP,%s,=",
+		r_strbuf_setf (&op->esil, "%s,%s,L*,POP,%s,=",
 			REG64 (2), REG64 (1), REG64 (0));
 		break;
 	case ARM64_SMULH:
-		// TODO this needs to be a 128 bit sign ext to be right
-		r_strbuf_setf (&op->esil, "%d,%s,~,%d,%s,~,L*,SWAP,%s,=",
-			REGBITS64 (1), REG64 (2), REGBITS64 (1), REG64 (1), REG64 (0));
+		// Correct the unsigned high half by the sign of each source.
+		r_strbuf_setf (&op->esil, "63,%s,>>,%s,*,63,%s,>>,%s,*,+,%s,%s,L*,POP,-,%s,=",
+			REG64 (1), REG64 (2), REG64 (2), REG64 (1), REG64 (2), REG64 (1), REG64 (0));
 		break;
 	case ARM64_AND:
 		OPCALL ("&");
