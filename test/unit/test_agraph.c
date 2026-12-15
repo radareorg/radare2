@@ -260,8 +260,44 @@ bool test_agraph_horizontal_incoming_ports(void) {
 	mu_end;
 }
 
+bool test_agraph_del_curnode(void) {
+	RCore *core = r_core_new ();
+	RAGraph *g = core->graph;
+	RANode *a = r_agraph_add_node (g, "a", "b", NULL);
+	mu_assert_notnull (a, "Couldn't add the first node");
+	RANode *c = r_agraph_add_node (g, "c", "d", NULL);
+	mu_assert_notnull (c, "Couldn't add the second node");
+	r_agraph_add_edge (g, a, c, false);
+	r_agraph_set_curnode (g, a);
+	g->update_seek_on = a;
+	g->force_update_seek = true;
+	mu_assert_true (r_agraph_del_node (g, "a"), "Couldn't delete the current node");
+	mu_assert_null (g->curnode, "Deleted node is still the current node");
+	mu_assert_null (g->update_seek_on, "Deleted node is still the seek target");
+	mu_assert_null (r_agraph_get_node (g, "a"), "Deleted node still reachable by title");
+	char *rendered = r_agraph_tostring (g, core);
+	mu_assert_notnull (rendered, "Couldn't render the graph");
+	mu_assert_notnull (strstr (rendered, "c"), "Missing remaining node");
+	mu_assert_null (strstr (rendered, "a"), "Deleted node still rendered");
+	free (rendered);
+	r_agraph_set_curnode (g, c);
+	mu_assert_true (r_agraph_del_node (g, "c"), "Couldn't delete the last node");
+	mu_assert_null (g->curnode, "Last node still current after deletion");
+	// deleting another node must not touch an unrelated current node
+	RANode *e = r_agraph_add_node (g, "e", "f", NULL);
+	mu_assert_notnull (e, "Couldn't add a node to the emptied graph");
+	RANode *x = r_agraph_add_node (g, "x", "y", NULL);
+	mu_assert_notnull (x, "Couldn't add another node");
+	r_agraph_set_curnode (g, e);
+	mu_assert_true (r_agraph_del_node (g, "x"), "Couldn't delete a non-current node");
+	mu_assert_ptreq (g->curnode, e->gnode, "Current node changed by deleting another node");
+	r_core_free (core);
+	mu_end;
+}
+
 int all_tests(void) {
 	mu_run_test (test_graph_to_agraph);
+	mu_run_test (test_agraph_del_curnode);
 	mu_run_test (test_agraph_layout_spacing);
 	mu_run_test (test_agraph_horizontal_heights);
 	mu_run_test (test_agraph_horizontal_incoming_ports);

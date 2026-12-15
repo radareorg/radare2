@@ -4261,7 +4261,7 @@ R_API RANode *r_agraph_add_node(const RAGraph *g, const char *title, const char 
 	return res;
 }
 
-R_API bool r_agraph_del_node(const RAGraph *g, const char *title) {
+R_API bool r_agraph_del_node(RAGraph *g, const char *title) {
 	R_RETURN_VAL_IF_FAIL (g && title, false);
 	r_strf_buffer (128);
 	char *title_trunc = r_str_trunc_ellipsis (title, 255);
@@ -4294,6 +4294,14 @@ R_API bool r_agraph_del_node(const RAGraph *g, const char *title) {
 		}
 	}
 
+	// the graph must not keep pointing at the node once it is freed
+	if (g->curnode == res->gnode) {
+		g->curnode = NULL;
+		sdb_unset (g->db, "agraph.curnode", 0);
+	}
+	if (g->update_seek_on == res) {
+		g->update_seek_on = NULL;
+	}
 	r_graph_del_node (g->graph, res->gnode);
 	res->gnode = NULL;
 
