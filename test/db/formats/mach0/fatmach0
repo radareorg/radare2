@@ -224,7 +224,7 @@ EXPECT=<<EOF
 000 0x00001000 13792 x86_64 x86 64 all
 001 0x00005000 13760 x86_32 386
 002 0x00009000 13616 ppc_32 7400
-{"bins":[{"arch":"x86","bits":64,"offset":4096,"size":13792,"machine":"x86 64 all"},{"arch":"x86","bits":32,"offset":20480,"size":13760,"machine":"386"},{"arch":"ppc","bits":32,"offset":36864,"size":13616,"machine":"7400"}]}
+{"bins":[{"arch":"x86","bits":64,"offset":4096,"size":13792,"machine":"x86 64 all","cpu_type":16777223,"cpu_subtype":2147483651,"align_exponent":12,"hidden":false},{"arch":"x86","bits":32,"offset":20480,"size":13760,"machine":"386","cpu_type":7,"cpu_subtype":3,"align_exponent":12,"hidden":false},{"arch":"ppc","bits":32,"offset":36864,"size":13616,"machine":"7400","cpu_type":18,"cpu_subtype":10,"align_exponent":12,"hidden":false}]}
 EOF
 RUN
 
@@ -238,7 +238,7 @@ EXPECT=<<EOF
 000 0x00001000 13792 x86_64 x86 64 all
 001 0x00005000 13760 x86_32 386
 002 0x00009000 13616 ppc_32 7400
-{"bins":[{"arch":"x86","bits":64,"offset":4096,"size":13792,"machine":"x86 64 all"},{"arch":"x86","bits":32,"offset":20480,"size":13760,"machine":"386"},{"arch":"ppc","bits":32,"offset":36864,"size":13616,"machine":"7400"}]}
+{"bins":[{"arch":"x86","bits":64,"offset":4096,"size":13792,"machine":"x86 64 all","cpu_type":16777223,"cpu_subtype":2147483651,"align_exponent":12,"hidden":false},{"arch":"x86","bits":32,"offset":20480,"size":13760,"machine":"386","cpu_type":7,"cpu_subtype":3,"align_exponent":12,"hidden":false},{"arch":"ppc","bits":32,"offset":36864,"size":13616,"machine":"7400","cpu_type":18,"cpu_subtype":10,"align_exponent":12,"hidden":false}]}
 EOF
 RUN
 
@@ -607,5 +607,37 @@ ARGS=-aarm -b64
 CMDS=iM
 EXPECT=<<EOF
 vaddr=0x100003a90 paddr=0x0001ba90
+EOF
+RUN
+
+NAME=Mach-O FAT64 big endian
+FILE=hex://cafebabf000000010100000c00000002000000000000004000000000000000200000000500000000000000000000000000000000000000000000000000000000cffaedfe0c000001020000000200000000000000000000000000000000000000
+CMDS=iaj
+EXPECT=<<EOF
+{"bins":[{"arch":"arm","bits":64,"offset":64,"size":32,"machine":"arm64e","cpu_type":16777228,"cpu_subtype":2,"align_exponent":5,"hidden":false}]}
+EOF
+RUN
+
+NAME=Mach-O FAT32 hidden ARM64 big endian
+FILE=hex://cafebabe000000010100000c000000020000004000000020000000050100000c8000000200000060000000200000000500000000000000000000000000000000cffaedfe0c000001020000000200000000000000000000000000000000000000cffaedfe0c000001020000800200000000000000000000000000000000000000
+CMDS=iaj
+EXPECT=<<EOF
+{"bins":[{"arch":"arm","bits":64,"offset":64,"size":32,"machine":"arm64e","cpu_type":16777228,"cpu_subtype":2,"align_exponent":5,"hidden":false},{"arch":"arm","bits":64,"offset":96,"size":32,"machine":"arm64e","cpu_type":16777228,"cpu_subtype":2147483650,"align_exponent":5,"hidden":true}]}
+EOF
+RUN
+
+NAME=Mach-O FAT64 little endian
+FILE=hex://bfbafeca010000000c00000102000000400000000000000020000000000000000500000000000000000000000000000000000000000000000000000000000000cffaedfe0c000001020000000200000000000000000000000000000000000000
+CMDS=iaj
+EXPECT=<<EOF
+{"bins":[{"arch":"arm","bits":64,"offset":64,"size":32,"machine":"arm64e","cpu_type":16777228,"cpu_subtype":2,"align_exponent":5,"hidden":false}]}
+EOF
+RUN
+
+NAME=Mach-O FAT32 hidden ARM64 little endian
+FILE=hex://bebafeca010000000c000001020000004000000020000000050000000c0000010200008060000000200000000500000000000000000000000000000000000000cffaedfe0c000001020000000200000000000000000000000000000000000000cffaedfe0c000001020000800200000000000000000000000000000000000000
+CMDS=iaj
+EXPECT=<<EOF
+{"bins":[{"arch":"arm","bits":64,"offset":64,"size":32,"machine":"arm64e","cpu_type":16777228,"cpu_subtype":2,"align_exponent":5,"hidden":false},{"arch":"arm","bits":64,"offset":96,"size":32,"machine":"arm64e","cpu_type":16777228,"cpu_subtype":2147483650,"align_exponent":5,"hidden":true}]}
 EOF
 RUN

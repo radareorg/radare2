@@ -5,7 +5,9 @@
 
 #define FATMACHO_MAGIC_BE 0xcafebabe
 #define FATMACHO_HEADER_SIZE 8
+#define FATMACHO_MAGIC64_BE 0xcafebabf
 #define FATMACHO_ARCH_SIZE 20
+#define FATMACHO_ARCH64_SIZE 32
 #define FATMACHO_NFAT_MAX 32
 
 // cputype constants match Apple's loader.h without pulling mach0 specs into r_fs.
@@ -28,6 +30,8 @@
 typedef struct {
 	ut32 cputype;
 	ut32 cpusubtype;
+	ut32 align_exponent;
+	bool hidden;
 	ut64 offset;
 	ut64 size;
 	char *name;
@@ -93,7 +97,7 @@ static const char *cpu_subtype_name(ut32 cputype, ut32 cpusubtype) {
 	ut32 sub = cpusubtype & 0xff;
 	switch (cputype) {
 	case CPU_TYPE_X86_64:
-		return "x86 64 all";
+		return sub == 8? "x86_64h": "x86 64 all";
 	case CPU_TYPE_X86:
 		switch (sub) {
 		case 3:  return "386";
@@ -168,45 +172,77 @@ static FatmachoCtx *fatmacho_parse_read(void *user, FatmachoReadAt read_at, ut64
 	if (sz < FATMACHO_HEADER_SIZE || !read_at (user, 0, hdr, sizeof (hdr))) {
 		return NULL;
 	}
-	if (r_read_be32 (hdr) != FATMACHO_MAGIC_BE) {
+	ut32 magic = r_read_be32 (hdr);
+	bool be = magic == FATMACHO_MAGIC_BE || magic == FATMACHO_MAGIC64_BE;
+	magic = r_read_ble32 (hdr, be);
+	bool wide = magic == FATMACHO_MAGIC64_BE;
+	if (!wide && magic != FATMACHO_MAGIC_BE) {
 		return NULL;
 	}
-	ut32 nfat = r_read_be32 (hdr + 4);
-	if (nfat == 0 || nfat > FATMACHO_NFAT_MAX) {
+	ut32 nfat = r_read_ble32 (hdr + 4, be);
+	if (!nfat || nfat > FATMACHO_NFAT_MAX) {
 		return NULL;
 	}
-	if (sz < FATMACHO_HEADER_SIZE + (ut64)nfat * FATMACHO_ARCH_SIZE) {
+	int stride = wide? FATMACHO_ARCH64_SIZE: FATMACHO_ARCH_SIZE;
+	ut64 end = FATMACHO_HEADER_SIZE + (ut64)nfat * stride;
+	if (sz < end) {
 		return NULL;
 	}
 	FatmachoCtx *ctx = R_NEW0 (FatmachoCtx);
 	ctx->fd = -1;
 	ctx->container_size = sz;
 	ctx->nfat = nfat;
-	ctx->slices = R_NEWS0 (FatmachoSlice, nfat);
+	ctx->slices = R_NEWS0 (FatmachoSlice, nfat + 1);
 	if (!ctx->slices) {
 		free (ctx);
 		return NULL;
 	}
+	ut64 first = sz;
 	ut32 i;
-	for (i = 0; i < nfat; i++) {
-		ut8 ab[FATMACHO_ARCH_SIZE] = {0};
-		if (!read_at (user, FATMACHO_HEADER_SIZE + (ut64)i * FATMACHO_ARCH_SIZE, ab, sizeof (ab))) {
+	for (i = 0; i <= nfat; i++) {
+		// Apple can put one uncounted ARM64 row immediately after a
+		// FAT32 table, before the first payload. Never scan arbitrary padding.
+		bool hidden = i == nfat;
+		if (hidden && (wide || end + stride > first)) {
+			break;
+		}
+		ut8 ab[FATMACHO_ARCH64_SIZE] = {0};
+		if (!read_at (user, FATMACHO_HEADER_SIZE + (ut64)i * stride, ab, stride)) {
 			if (verbose) {
 				R_LOG_WARN ("fs_fatmacho: short read at arch[%u]", i);
 			}
 			goto fail;
 		}
 		FatmachoSlice *s = &ctx->slices[i];
-		s->cputype    = r_read_be32 (ab);
-		s->cpusubtype = r_read_be32 (ab + 4);
-		s->offset     = r_read_be32 (ab + 8);
-		s->size       = r_read_be32 (ab + 12);
-		if (s->offset > sz || s->size > sz || s->offset + s->size > sz) {
+		s->cputype = r_read_ble32 (ab, be);
+		if (hidden && s->cputype != CPU_TYPE_ARM64) {
+			break;
+		}
+		s->cpusubtype = r_read_ble32 (ab + 4, be);
+		s->offset = wide? r_read_ble64 (ab + 8, be): r_read_ble32 (ab + 8, be);
+		s->size = wide? r_read_ble64 (ab + 16, be): r_read_ble32 (ab + 12, be);
+		s->align_exponent = r_read_ble32 (ab + (wide? 24: 16), be);
+		if (s->offset > sz || s->size > sz - s->offset) {
 			if (verbose) {
 				R_LOG_WARN ("fs_fatmacho: corrupt arch[%u] off=0x%"PFMT64x" sz=0x%"PFMT64x" cont=0x%"PFMT64x,
 					i, s->offset, s->size, sz);
 			}
 			goto fail;
+		}
+		first = R_MIN (first, s->offset);
+		if (hidden) {
+			if (s->offset < end + stride || !s->size) {
+				goto fail;
+			}
+			ut32 j;
+			for (j = 0; j < nfat; j++) {
+				FatmachoSlice *other = &ctx->slices[j];
+				if (s->offset < other->offset + other->size && other->offset < s->offset + s->size) {
+					goto fail;
+				}
+			}
+			s->hidden = true;
+			ctx->nfat++;
 		}
 		s->name = r_str_newf ("%s.%u", cpu_name (s->cputype), i);
 	}
@@ -423,15 +459,9 @@ static RList *fs_fatmacho_dir(RFSRoot *root, const char *path, R_UNUSED ut64 id,
 
 // Disambiguate fat Mach-O from Java .class (same magic): first arch offset
 // must point at a real mach-o header.
-static bool looks_like_fatmacho(RBuffer *b) {
-	ut64 sz = r_buf_size (b);
-	ut8 first[20];
-	if (r_buf_read_at (b, 8, first, 20) != 20) {
-		return false;
-	}
-	ut64 off0 = r_read_be32 (first + 8);
+static bool looks_like_fatmacho(RBuffer *b, ut64 offset) {
 	ut8 m[4];
-	if (off0 + 4 > sz || r_buf_read_at (b, off0, m, 4) != 4) {
+	if (r_buf_read_at (b, offset, m, sizeof (m)) != sizeof (m)) {
 		return false;
 	}
 	return !memcmp (m, "\xce\xfa\xed\xfe", 4)
@@ -441,11 +471,12 @@ static bool looks_like_fatmacho(RBuffer *b) {
 }
 
 static RList *fs_fatmacho_bins(RBuffer *b) {
-	if (!looks_like_fatmacho (b)) {
-		return NULL;
-	}
 	FatmachoCtx *ctx = fatmacho_parse_buf (b);
 	if (!ctx) {
+		return NULL;
+	}
+	if (!looks_like_fatmacho (b, ctx->slices[0].offset)) {
+		fatmacho_free (ctx);
 		return NULL;
 	}
 	RList *out = r_list_newf ((RListFree)r_fs_file_free);
@@ -463,6 +494,10 @@ static RList *fs_fatmacho_bins(RBuffer *b) {
 		f->buf = r_buf_new_slice (b, s->offset, s->size);
 		f->arch = arch? strdup (arch): NULL;
 		f->bits = arch_bits (s->cputype);
+		f->cpu_type = s->cputype;
+		f->cpu_subtype = s->cpusubtype;
+		f->align_exponent = s->align_exponent;
+		f->hidden = s->hidden;
 		f->machine = strdup (cpu_subtype_name (s->cputype, s->cpusubtype));
 		r_list_append (out, f);
 	}

@@ -2,8 +2,6 @@
 
 #if R_INCLUDE_BEGIN
 
-#define NAH 32
-
 typedef struct {
 	RCore *core;
 	char *ofile;
@@ -12,7 +10,8 @@ typedef struct {
 	bool text;
 	ut64 from;
 	ut64 to;
-	// TODO: add PJ and other stuff
+	const ut8 *bytes;
+	size_t available;
 } MagicContext;
 
 #define MAX_MAGIC_DEPTH 64
@@ -38,10 +37,10 @@ static int magic_at(MagicContext *mc, RSearchKeyword *kw, const char *file, ut64
 	const char *fmt;
 	char *q, *p;
 	const char *str;
-	int delta = 0, adelta = 0, ret;
+	int ret;
 	ut64 curoffset = core->addr;
 	int max_hits = r_config_get_i (core->config, "search.maxhits");
-	char *flag;
+	char *flag = NULL;
 
 	if (mc->to && (addr < mc->from || addr >= mc->to)) {
 		return 0;
@@ -64,19 +63,10 @@ static int magic_at(MagicContext *mc, RSearchKeyword *kw, const char *file, ut64
 			must_report_progress = r_config_get_b (core->config, "scr.interactive");
 		}
 	}
-	if (addr != core->addr) {
-		if (addr >= core->addr && (addr + NAH) < (core->addr + core->blocksize)) {
-			delta = addr - core->addr;
-		} else {
-			r_core_seek (core, addr, true);
-		}
-	}
 	if (core->search->align) {
-		int mod = addr % core->search->align;
+		const int mod = addr % core->search->align;
 		if (mod) {
-			R_LOG_WARN ("Unaligned search result at %d", mod);
-			ret = mod;
-			goto seek_exit;
+			return core->search->align - mod;
 		}
 	}
 	if (((addr & 7) == 0) && ((addr & (7 << 8)) == 0)) {
@@ -90,7 +80,7 @@ static int magic_at(MagicContext *mc, RSearchKeyword *kw, const char *file, ut64
 			file = NULL;
 		}
 	}
-	if (file && core->magic && (!mc->ofile || strcmp (file, mc->ofile))) {
+	if (core->magic && strcmp (r_str_get (file), r_str_get (mc->ofile))) {
 		r_magic_free (core->magic);
 		core->magic = NULL;
 	}
@@ -113,13 +103,15 @@ static int magic_at(MagicContext *mc, RSearchKeyword *kw, const char *file, ut64
 			goto seek_exit;
 		}
 	}
-	//if (v) r_cons_printf (cons, "  %d # pm %s @ 0x%"PFMT64x"\n", depth, r_str_get (file), addr);
-	if (delta + 2 > core->blocksize) {
-		R_LOG_WARN ("magic result happens between block reads");
-		ret = -1;
-		goto seek_exit;
+	const ut8 *bytes = mc->bytes;
+	size_t available = mc->available;
+	if (depth || !bytes) {
+		if (addr != core->addr) {
+			r_core_seek (core, addr, true);
+		}
+		bytes = core->block;
+		available = core->blocksize;
 	}
-	ut64 available = core->blocksize - delta;
 	if (mc->to) {
 		available = R_MIN (available, mc->to - addr);
 	}
@@ -127,20 +119,14 @@ static int magic_at(MagicContext *mc, RSearchKeyword *kw, const char *file, ut64
 		ret = 1;
 		goto seek_exit;
 	}
-	str = r_magic_buffer (core->magic, core->block + delta, available);
+	str = r_magic_buffer (core->magic, bytes, available);
 	if (str) {
-		const char *cmdhit;
 #if USE_LIB_MAGIC
-		if (!v && (!strcmp (str, "data") || strstr (str, "ASCII") || strstr (str, "ISO") || strstr (str, "no line terminator"))) {
+		if (!v && (!strcmp (str, "data") || strstr (str, "ASCII") || strstr (str, "ISO-8859") || strstr (str, "no line terminator"))) {
 #else
 		if (!v && (!strcmp (str, "data"))) {
 #endif
-			int mod = core->search->align;
-			if (mod < 1) {
-				mod = 1;
-			}
-			//return -1;
-			ret = mod + 1;
+			ret = R_MAX (1, core->search->align);
 			goto seek_exit;
 		}
 		p = strdup (str);
@@ -153,9 +139,9 @@ static int magic_at(MagicContext *mc, RSearchKeyword *kw, const char *file, ut64
 			}
 		}
 		mc->hits++;
-		cmdhit = r_config_get (core->config, "cmd.hit");
-		if (cmdhit && *cmdhit) {
-			r_core_cmd0 (core, cmdhit);
+		const char *cmdhit = r_config_get (core->config, "cmd.hit");
+		if (R_STR_ISNOTEMPTY (cmdhit)) {
+			r_core_cmdf_at (core, addr, "%s", cmdhit);
 		}
 
 		const char *searchprefix = r_config_get (core->config, "search.prefix");
@@ -164,28 +150,27 @@ static int magic_at(MagicContext *mc, RSearchKeyword *kw, const char *file, ut64
 		if (kw) {
 			flag = r_str_newf ("%s%d_%d", searchprefix, kw->kwidx, kw->count);
 			kw->count++;
-			r_flag_set (core->flags, flag, addr + adelta, 1);
+			r_flag_set (core->flags, flag, addr, 1);
 		}
 		// TODO: This must be a callback .. move this into RSearch?
 		if (!pj) {
 			if (kw) {
-				r_cons_printf (core->cons, "0x%08" PFMT64x " %d %s %s\n", addr + adelta, depth, flag, p);
-				R_FREE (flag);
+				r_cons_printf (core->cons, "0x%08" PFMT64x " %d %s %s\n", addr, depth, flag, p);
 			} else {
-				r_cons_printf (core->cons, "0x%08" PFMT64x " %d %s\n", addr + adelta, depth, p);
+				r_cons_printf (core->cons, "0x%08" PFMT64x " %d %s\n", addr, depth, p);
 			}
 		} else {
 			pj_o (pj);
-			pj_kN (pj, "offset", addr + adelta);
+			pj_kN (pj, "offset", addr);
 			pj_ki (pj, "depth", depth);
 			pj_ks (pj, "info", p);
 			pj_end (pj);
 		}
+		free (flag);
 
 		if (must_report_progress) {
 			r_cons_clear_line (core->cons, true, true);
 		}
-		//eprintf ("0x%08"PFMT64x" 0x%08"PFMT64x" %d %s\n", addr+adelta, addr+adelta, depth, p);
 		// walking children
 		for (q = p; *q && mc->calls < MAX_MAGIC_CALLS; q++) {
 			switch (*q) {
@@ -214,23 +199,16 @@ static int magic_at(MagicContext *mc, RSearchKeyword *kw, const char *file, ut64
 			}
 		}
 		R_FREE (p);
-		// a recursive call may have released the database already
-		if (core->magic) {
+		if (!kw && core->magic) {
 			r_magic_free (core->magic);
 			core->magic = NULL;
 		}
 	}
-	adelta ++;
-	delta ++;
-	int mod = core->search->align;
-	if (mod) {
-		ret = mod; //adelta%addr + deR_ABS(mod-adelta)+1;
-		goto seek_exit;
-	}
-	ret = adelta; //found;
-
+	ret = R_MAX (1, core->search->align);
 seek_exit:
-	r_core_seek (core, curoffset, true);
+	if (core->addr != curoffset) {
+		r_core_seek (core, curoffset, true);
+	}
 	return ret;
 }
 

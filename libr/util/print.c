@@ -1062,6 +1062,58 @@ R_API void r_print_printf(const RPrint *p, const char *fmt, ...) {
 	va_end (ap);
 }
 
+// NULL unless a flag color is in the range; release the spans with RVecPrintColorSpan_free
+R_API RVecPrintColorSpan *r_print_color_spans(RPrint *p, ut64 addr, size_t len) {
+	R_RETURN_VAL_IF_FAIL (p, NULL);
+	if (!p->colorspans || !len || !(p->flags & R_PRINT_FLAGS_COLOR)) {
+		return NULL;
+	}
+	const ut64 last = (len - 1 > UT64_MAX - addr)? UT64_MAX: addr + len - 1;
+	RVecPrintColorSpan *spans = p->colorspans (p->user, addr, last);
+	if (spans && RVecPrintColorSpan_empty (spans)) {
+		RVecPrintColorSpan_free (spans);
+		return NULL;
+	}
+	return spans;
+}
+
+static const char *color_spans_at(const RPrint *p, const RVecPrintColorSpan *spans, ut64 addr) {
+	if (!spans) {
+		return NULL;
+	}
+	if (p->colormask) {
+		addr &= p->colormask;
+	}
+	size_t lo = 0;
+	size_t hi = RVecPrintColorSpan_length (spans);
+	while (lo < hi) {
+		const size_t mid = lo + (hi - lo) / 2;
+		const RPrintColorSpan *span = RVecPrintColorSpan_at (spans, mid);
+		if (addr < span->from) {
+			hi = mid;
+		} else if (addr > span->last) {
+			lo = mid + 1;
+		} else {
+			return span->color;
+		}
+	}
+	return NULL;
+}
+
+// the flag color of the word at `at` comes first, the rest is colored as it was before the flags:
+// the unmapped color if asked for, then the colorfor hook at `fallback`
+R_API const char *r_print_word_color(RPrint *p, const RVecPrintColorSpan *spans, ut64 at, ut64 fallback, ut64 value, bool unmapped) {
+	R_RETURN_VAL_IF_FAIL (p, NULL);
+	const char *color = color_spans_at (p, spans, at);
+	if (color) {
+		return color;
+	}
+	if (unmapped && !p->iob.addr_is_mapped (p->iob.io, at)) {
+		return p->consb.cons->context->pal.ai_unmap;
+	}
+	return p->colorfor? p->colorfor (p->user, fallback, value, true): NULL;
+}
+
 // THREAD-SAFETY: r_print_hexdump reads p->flags, p->consb.cons->context->pal,
 // and various callbacks (colorfor, offname, offsize, iob) without locking.
 // Concurrent mutation of RPrint or its callbacks during hexdump is unsafe.
@@ -1186,6 +1238,7 @@ R_API void r_print_hexdump(RPrint *p, ut64 addr, const ut8 *buf, int len, int ba
 		}
 		break;
 	}
+	RVecPrintColorSpan *flag_colors = (c && (base == 32 || base == 64))? r_print_color_spans (p, addr, len): NULL;
 	ut64 gap_size;
 	if (r_mul_overflow_ut64 (gap_lines, inc, &gap_size)) {
 		gap_size = UT64_MAX;
@@ -1464,11 +1517,7 @@ R_API void r_print_hexdump(RPrint *p, ut64 addr, const ut8 *buf, int len, int ba
 					r_print_cursor (p, j, sz_n, 1);
 					// stub for colors
 					if (p && p->colorfor) {
-						if (!p->iob.addr_is_mapped (p->iob.io, addr + j)) {
-							a = p->consb.cons->context->pal.ai_unmap;
-						} else {
-							a = p->colorfor (p->user, addr, n, true);
-						}
+						a = r_print_word_color (p, flag_colors, addr + j, addr, n, true);
 						if (a && *a) {
 							b = Color_RESET;
 						} else {
@@ -1813,6 +1862,7 @@ R_API void r_print_hexdump(RPrint *p, ut64 addr, const ut8 *buf, int len, int ba
 			}
 		}
 	}
+	RVecPrintColorSpan_free (flag_colors);
 }
 
 static int print_strbuf_printf(RCons *cons, const char *fmt, ...) {

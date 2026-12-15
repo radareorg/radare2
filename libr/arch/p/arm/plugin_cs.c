@@ -2563,19 +2563,20 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 	case ARM64_INS_FCVTPS:
 	case ARM64_INS_FCVTZU:
 	case ARM64_INS_FCVTZS: {
-		// TODO: Handle the remaining rounding modes and unsigned conversions.
-		const char sign = id == ARM64_INS_FCVTZU? 'U': id == ARM64_INS_FCVTZS? 'I': 0;
+		// z truncates in D2xS; a, m, p and n round first (n rounds ties away, not to even)
+		const bool usig = id == ARM64_INS_FCVTZU || id == ARM64_INS_FCVTAU || id == ARM64_INS_FCVTMU
+			|| id == ARM64_INS_FCVTNU || id == ARM64_INS_FCVTPU;
+		const char sign = usig? 'U': 'I';
+		const char *rounder = (id == ARM64_INS_FCVTMS || id == ARM64_INS_FCVTMU)? ",FLOOR"
+			: (id == ARM64_INS_FCVTPS || id == ARM64_INS_FCVTPU)? ",CEIL"
+			: (id == ARM64_INS_FCVTZS || id == ARM64_INS_FCVTZU)? "": ",ROUND";
 		r_strbuf_setf (&op->esil, "%d,", REGBITS64 (1));
 		ARG64_APPEND (&op->esil, 1);
 		r_strbuf_append (&op->esil, ",F2D");
 		if (OPCOUNT64 () > 2 && ISIMM64 (2)) {
 			r_strbuf_appendf (&op->esil, ",0x%"PFMT64x",F*", ((ut64)1023 + IMM64 (2)) << 52);
 		}
-		if (sign) {
-			r_strbuf_appendf (&op->esil, ",%d,D2%cS,", REGBITS64 (0), sign);
-		} else {
-			r_strbuf_append (&op->esil, ",D2I,");
-		}
+		r_strbuf_appendf (&op->esil, "%s,%d,D2%cS,", rounder, REGBITS64 (0), sign);
 		VEC64_DST_APPEND (&op->esil, 0, -1);
 		r_strbuf_append (&op->esil, ",=");
 		break;
@@ -2618,11 +2619,22 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 		}
 		break;
 	}
+	case ARM64_INS_FSQRT:
+		if (!is_vector_op (&INSOP64 (0))) {
+			r_strbuf_setf (&op->esil, "%d,DUP,", REGBITS64 (1));
+			ARG64_APPEND (&op->esil, 1);
+			r_strbuf_append (&op->esil, ",F2D,SQRT,D2F,");
+			VEC64_DST_APPEND (&op->esil, 0, -1);
+			r_strbuf_append (&op->esil, ",=");
+		}
+		break;
+	case ARM64_INS_FMINNM: // the NaN operand loses, unlike fmin
 	case ARM64_INS_FMIN:
 		r_strbuf_setf (&op->esil, "%d,%s,F2D,%d,%s,F2D,F<,?{,%s,}{,%s,},%s,=",
 			REGBITS64 (2), REG64 (2),
 			REGBITS64 (1), REG64 (1), REG64 (1), REG64 (2), REG64 (0));
 		break;
+	case ARM64_INS_FMAXNM:
 	case ARM64_INS_FMAX:
 		r_strbuf_setf (&op->esil, "%d,%s,F2D,%d,%s,F2D,F<,!,?{,%s,}{,%s,},%s,=",
 			REGBITS64 (2), REG64 (2),
@@ -3194,10 +3206,10 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 		// Everything else
 		} else {
 			r_strbuf_setf (&op->esil,
-					"%s,%s,%"PFMT64d",%c,=[%d],"
-					"%s,%s,%"PFMT64d",%c,%d,+,=[%d]",
-					REG64 (0), MEMBASE64 (2), abs, sign, size,
-					REG64 (1), MEMBASE64 (2), abs, sign, size, size);
+					"%s,%"PFMT64d",%s,%c,=[%d],"
+					"%s,%"PFMT64d",%s,%c,%d,+,=[%d]",
+					REG64 (0), abs, MEMBASE64 (2), sign, size,
+					REG64 (1), abs, MEMBASE64 (2), sign, size, size);
 		}
 		break;
 	}
@@ -6774,8 +6786,11 @@ static int analop(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int 
 			}
 			return -1;
 		}
-		if (arm64_mode && hack_decode_tchange (op, r_read_le32 (buf), mask)) {
-			return op->size;
+		if (arm64_mode) {
+			const ut32 insn = r_read_le32 (buf);
+			if (hack_decode_tchange (op, insn, mask) || hack_decode_a64ext (op, insn, mask)) {
+				return op->size;
+			}
 		}
 		hacky_arm_anal (as, op, buf, len, mask);
 		if (mask & R_ARCH_OP_MASK_DISASM) {

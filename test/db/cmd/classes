@@ -53,12 +53,6 @@ EXPECT=<<EOF
 0x00000000 objc      var   0      isa
 0x100003e30 objc      var   1      name
 0x100008200 [0x100008200 - 0x100008200]      0 objc class 4 main.Employer :: main.Employee
-0x00000000 [0x100003f04 - 0x100003f04]      0 ? class 5 Greet
-0x100003f04 ?   method   0      symbolic main.Greet.
-0x00000000 [0x100003f14 - 0x100003f14]      0 ? class 6 Employee
-0x100003f14 ?   method   0      symbolic main.Employee.allocator
-0x00000000 [0x100003f1e - 0x100003f1e]      0 ? class 7 Employer
-0x100003f1e ?   method   0      symbolic main.Employer.allocator
 ---
 class main.Employee {
   var name : Swift.String
@@ -87,15 +81,6 @@ class main.Employee : Swift._SwiftObject {
 }
 @objc
 class main.Employer : main.Employee {
-}
-class Greet {
-  func symbolic main.Greet.() {}  // 0x100003f04
-}
-class Employee {
-  func symbolic main.Employee.allocator() {}  // 0x100003f14
-}
-class Employer {
-  func symbolic main.Employer.allocator() {}  // 0x100003f1e
 }
 ---
 [
@@ -293,45 +278,6 @@ class Employer {
     "rawsuper": [
       "_TtC4main8Employee"
     ]
-  },
-  {
-    "classname": "Greet",
-    "addr": 0,
-    "index": 5,
-    "methods": [
-      {
-        "name": "symbolic main.Greet.",
-        "flag": "method.Greet.symbolic_main.Greet.",
-        "rawname": "_symbolic $s4main5GreetP",
-        "addr": 4294983428
-      }
-    ]
-  },
-  {
-    "classname": "Employee",
-    "addr": 0,
-    "index": 6,
-    "methods": [
-      {
-        "name": "symbolic main.Employee.allocator",
-        "flag": "method.Employee.symbolic_main.Employee.allocator",
-        "rawname": "_symbolic _____ 4main8EmployeeC",
-        "addr": 4294983444
-      }
-    ]
-  },
-  {
-    "classname": "Employer",
-    "addr": 0,
-    "index": 7,
-    "methods": [
-      {
-        "name": "symbolic main.Employer.allocator",
-        "flag": "method.Employer.symbolic_main.Employer.allocator",
-        "rawname": "_symbolic _____ 4main8EmployerC",
-        "addr": 4294983454
-      }
-    ]
   }
 ]
 --
@@ -340,17 +286,11 @@ main.Employer
 main.Greet
 main.Employee
 main.Employer
-Greet
-Employee
-Employer
 --
 0x100003e44 [0x10000366c - 0x1000039bc] swift main.Employee
 0x100003eac [0x100003a5c - 0x100003bec] swift main.Employer main.Employee
 0x100003e04 [0x100003e04 - 0x100003e04] swift main.Greet
 0x100008148 [0x100008148 - 0x100008148] objc main.Employee Swift._SwiftObject
 0x100008200 [0x100008200 - 0x100008200] objc main.Employer main.Employee
-0x00000000 [0x100003f04 - 0x100003f04] ? Greet
-0x00000000 [0x100003f14 - 0x100003f14] ? Employee
-0x00000000 [0x100003f1e - 0x100003f1e] ? Employer
 EOF
 RUN

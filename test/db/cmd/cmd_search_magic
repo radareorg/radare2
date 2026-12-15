@@ -31,7 +31,7 @@ e search.to = 0x10
 /m
 EOF
 EXPECT=<<EOF
-0x00000000 0 hit0_0 PE for MS Windows Intel 80386 32-bit
+0x00000000 0 hit0_0 PE for MS Windows (console) Intel 80386 32-bit
 EOF
 RUN
 
@@ -45,7 +45,7 @@ e search.to = 0x10
 /m
 EOF
 EXPECT=<<EOF
-0x00000000 0 hit0_0 PE for MS Windows Intel 80386 32-bit
+0x00000000 0 hit0_0 PE for MS Windows (console) Intel 80386 32-bit
 EOF
 RUN
 
@@ -120,5 +120,122 @@ EXPECT=<<EOF
 65
 256
 257
+EOF
+RUN
+
+NAME=/mj sees unaligned tar headers across a search window without changing seek or block size
+FILE=malloc://0x40200
+CMDS=<<EOF
+b 16
+wx 757374617200 @ 0x40100
+s 12
+e search.align=3
+/mj
+s
+b
+EOF
+EXPECT=<<EOF
+[{"offset":262143,"depth":0,"info":"POSIX tar archive"}]
+0xc
+0x10
+EOF
+RUN
+
+NAME=/mj sees the primary ISO descriptor beyond the display block and ignores secondary descriptors
+FILE=bins/fs/iso-joliet-rockridge.iso
+ARGS=-n
+CMDS=<<EOF
+b 32
+e search.align=2048
+/mj
+EOF
+EXPECT=<<EOF
+[{"offset":0,"depth":0,"info":"ISO 9660 CD-ROM filesystem data"}]
+EOF
+RUN
+
+NAME=/mj recognizes a UBIFS superblock and reports its geometry
+FILE=bins/fs/ubifs.img
+ARGS=-n
+CMDS=<<EOF
+e search.from=0
+e search.to=64
+/mj
+EOF
+EXPECT=<<EOF
+[{"offset":0,"depth":0,"info":"UBIFS superblock, 262016 bytes per logical eraseblock, 22 logical eraseblocks"}]
+EOF
+RUN
+
+NAME=/mj ignores UBIFS nodes other than the superblock
+FILE=malloc://64
+CMDS=<<EOF
+wx 31181006
+wx 0010000007 @ 16
+/mj
+EOF
+EXPECT=<<EOF
+[]
+EOF
+RUN
+
+NAME=/mj identifies embedded frames and a flattened device tree
+FILE=malloc://96
+CMDS=<<EOF
+wx 04224d1860 @ 5
+wx 28b52ffd20 @ 16
+wx d00dfeed0000009d000000380000008c000000280000001100000010000000000000001100000054 @ 33
+/mj
+wx 00 @ 9
+wx 08 @ 20
+wx 00000000 @ 37
+/mj
+EOF
+EXPECT=<<EOF
+[{"offset":5,"depth":0,"info":"LZ4 compressed data"},{"offset":16,"depth":0,"info":"Zstandard compressed data"},{"offset":33,"depth":0,"info":"Device tree blob, 157 bytes, version 17"}]
+[]
+EOF
+RUN
+
+NAME=/mj reads the ext4 header and its block count
+FILE=bins/fs/ext4.img
+ARGS=-n
+CMDS=<<EOF
+e search.from=0
+e search.to=1
+/mj
+EOF
+EXPECT=<<EOF
+[{"offset":0,"depth":0,"info":"Linux rev 1.0, 256 inodes, 2048 blocks (low 32 bits) ext4 filesystem data (needs journal recovery) (extents) (large files) (huge files)"}]
+EOF
+RUN
+
+NAME=pm rejects implausible ext, DOS and GRUB headers
+FILE=malloc://2048
+CMDS=<<EOF
+b 2048
+wx 53ef @ 0x438
+wx 03000000 @ 0x44c
+pm
+wx 01000000 @ 0x44c
+wx 07000000 @ 0x418
+pm
+wx 0000 @ 0x438
+wx 4d5a
+wx 61ab @ 0x18
+pm
+wx 1c00 @ 0x18
+pm
+wx 0000
+wx ea70 @ 0x200
+wx 1d28 @ 0x206
+wx 3132 @ 0x212
+pm
+wx 0302 @ 0x206
+pm
+EOF
+EXPECT=<<EOF
+0x00000000 0 MS-DOS executable
+0x00000000 0 GRand Unified Bootloader stage2 version 3.2, installed partition 0, identifier 0x0, GRUB version 12
 EOF
 RUN

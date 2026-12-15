@@ -316,14 +316,13 @@ R_API void r_log_del_callback(RLogCallback cb) {
 			R_LOG_ERROR ("cannot delete log callback while iterating");
 			return;
 		}
-		size_t i = 0;
+		// registrations of the same callback nest, remove the most recent one
 		RLogCallbackUser *p;
-		R_VEC_FOREACH (rlog->cbs, p) {
+		R_VEC_FOREACH_PREV (rlog->cbs, p) {
 			if (cb == p->cb) {
-				RVecRLogCallbackUser_remove (rlog->cbs, i);
+				RVecRLogCallbackUser_remove (rlog->cbs, p - rlog->cbs->_start);
 				return;
 			}
-			i++;
 		}
 	}
 }

@@ -453,6 +453,10 @@ static RList *xtrdata_from_fsbins(RList *bins) {
 		m->machine = f->machine? strdup (f->machine): NULL;
 		m->type = f->btype? strdup (f->btype): NULL;
 		m->xtr_type = f->container;
+		m->cpu_type = f->cpu_type;
+		m->cpu_subtype = f->cpu_subtype;
+		m->align_exponent = f->align_exponent;
+		m->hidden = f->hidden;
 		RBinXtrData *d = r_bin_xtrdata_new (f->buf, f->off, f->size, narch, m);
 		if (f->container && !strcmp (f->container, "omflib")) {
 			d->file = f->name;
@@ -1482,6 +1486,13 @@ static void list_xtr_archs(RBin *bin, PJ *pj, RStrBuf *output, int mode) {
 					pj_kN (pj, "offset", xtr_data->offset);
 					pj_kN (pj, "size", xtr_data->size);
 					pj_ks (pj, "machine", machine? machine: "");
+					const RBinXtrMetadata *meta = xtr_data->metadata;
+					if (meta->xtr_type && !strcmp (meta->xtr_type, "fatmacho")) {
+						pj_kn (pj, "cpu_type", meta->cpu_type);
+						pj_kn (pj, "cpu_subtype", meta->cpu_subtype);
+						pj_kn (pj, "align_exponent", meta->align_exponent);
+						pj_kb (pj, "hidden", meta->hidden);
+					}
 					pj_end (pj);
 					break;
 				}

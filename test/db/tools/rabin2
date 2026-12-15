@@ -399,7 +399,7 @@ nth vaddr       bind type lib name
 ----------------------------------
 0   0x100000f40 NONE FUNC     exit
 1   ----------  NONE FUNC     dyld_stub_binder
-[{"ordinal":0,"bind":"NONE","type":"FUNC","sig":true,"name":"exit","plt":4294971200},{"ordinal":1,"bind":"NONE","type":"FUNC","sig":false,"name":"dyld_stub_binder"}]
+[{"ordinal":0,"bind":"NONE","type":"FUNC","sig":true,"name":"exit","rawname":"_exit","plt":4294971200},{"ordinal":1,"bind":"NONE","type":"FUNC","sig":false,"name":"dyld_stub_binder"}]
 EOF
 RUN
 
@@ -932,7 +932,7 @@ NAME=rabin2 -D swift TODO
 FILE=--
 CMDS=!rabin2 -D swift  's9Alamofire10HTTPMethodO8rawValueACSgSS_tcfC'
 EXPECT=<<EOF
-Alamofire.HTTPMethod.rawValue.SgSS_tcfC
+Alamofire.HTTPMethod.init(rawValue: Swift.String) -> Alamofire.HTTPMethod?
 EOF
 RUN
 
@@ -940,7 +940,7 @@ NAME=rabin2 -D swift deinit
 FILE=--
 CMDS=!rabin2 -D swift  's16IOSSecuritySuiteAACfD'
 EXPECT=<<EOF
-IOSSecuritySuite...deinit.deallocating
+IOSSecuritySuite.IOSSecuritySuite.__deallocating_deinit
 EOF
 RUN
 
@@ -948,7 +948,7 @@ NAME=rabin2 -D swift conforms
 FILE=--
 CMDS=!rabin2 -D swift  '_$s16IOSSecuritySuite11FailedCheckOSQAAMc'
 EXPECT=<<EOF
-IOSSecuritySuite.FailedCheck.conformsto.Equatable(...QAAMc)
+protocol conformance descriptor for IOSSecuritySuite.FailedCheck : Swift.Equatable in IOSSecuritySuite
 EOF
 RUN
 
@@ -964,7 +964,7 @@ NAME=rabin2 -D swift O attribute
 FILE=--
 CMDS=!rabin2 -D swift '_$s16IOSSecuritySuite11FailedCheckO13symbolicLinksyA2CmFWC'
 EXPECT=<<EOF
-IOSSecuritySuite.FailedCheck.symbolicLinks(...A2CmFWC)
+enum case for IOSSecuritySuite.FailedCheck.symbolicLinks(IOSSecuritySuite.FailedCheck.Type) -> IOSSecuritySuite.FailedCheck
 EOF
 RUN
 
@@ -1757,4 +1757,28 @@ CMDS=!rabin2 -O c ${R2_FILE}
 EXPECT_ERR=<<EOF
 ERROR: No checksums to verify in this file
 EOF
+RUN
+
+NAME=rabin2 signature metadata without entitlements
+FILE=bins/mach0/hello-macos-arm64-chained
+CMDS=!!rabin2 -Tj ${R2_FILE}~{signature.code_directory.identifier}
+EXPECT=<<EOF
+hello-macos-arm64-chained
+EOF
+EXPECT_ERR=<<EOF
+EOF
+RUN
+
+NAME=rabin2 selects the sub-bin at a physical file offset
+FILE=bins/mach0/fatmach0-3true
+CMDS=<<COMMANDS
+!!rabin2 -f "@0x5000" -Ij ${R2_FILE}~{info.bits}
+!!rabin2 -f "@36864" -Ij ${R2_FILE}~{info.arch}
+!!rabin2 -f "@4096" -Ij ${R2_FILE}~{subbin.size}
+COMMANDS
+EXPECT=<<END
+32
+ppc
+13792
+END
 RUN

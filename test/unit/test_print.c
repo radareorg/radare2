@@ -1,6 +1,4 @@
-#include <r_util.h>
-#include <r_util/r_print.h>
-#include <r_cons.h>
+#include <r_core.h>
 #include "minunit.h"
 
 static RStrBuf format_output;
@@ -42,6 +40,26 @@ bool test_r_print_hexdump_strbuf(void) {
 	mu_end;
 }
 
+bool test_r_print_hexdump_strbuf_mask(void) {
+	RCore *core = r_core_new ();
+	r_config_set_i (core->config, "scr.color", 1);
+	RFlagItem *flag = r_flag_set (core->flags, "low", 0x1000, 4);
+	r_flag_item_set_color (core->flags, flag, "magenta");
+	const ut8 buf[4] = { 0 };
+	RStrBuf sb;
+	r_strbuf_init (&sb);
+	r_config_set_i (core->config, "io.mask", 0xffff);
+	r_print_hexdump_strbuf (core->print, &sb, 0x11000, buf, sizeof (buf), 32, 4, 1);
+	mu_assert_notnull (strstr (r_strbuf_get (&sb), Color_MAGENTA "0x00000000"), "first dump uses the current mask");
+	r_strbuf_set (&sb, "");
+	r_config_set_i (core->config, "io.mask", 0x1ffff);
+	r_print_hexdump_strbuf (core->print, &sb, 0x11000, buf, sizeof (buf), 32, 4, 1);
+	mu_assert_null (strstr (r_strbuf_get (&sb), Color_MAGENTA "0x00000000"), "next dump ignores the previous mask");
+	r_strbuf_fini (&sb);
+	r_core_free (core);
+	mu_end;
+}
+
 bool test_r_print_format_without_console(void) {
 	const ut8 buf[] = { 0x2a };
 	RPrint *print = r_print_new ();
@@ -71,6 +89,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_print_bytes);
 	mu_run_test (test_r_print_bytes_single);
 	mu_run_test (test_r_print_hexdump_strbuf);
+	mu_run_test (test_r_print_hexdump_strbuf_mask);
 	mu_run_test (test_r_print_format_without_console);
 	return tests_passed != tests_run;
 }

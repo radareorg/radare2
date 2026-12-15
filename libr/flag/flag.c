@@ -1373,6 +1373,133 @@ R_API const char *r_flag_color_at(RFlag *f, ut64 addr) {
 	return fim? fim->color: NULL;
 }
 
+typedef struct {
+	const RFlagItem *fi;
+	const char *color;
+	ut64 from; // clipped to the requested range
+	ut64 last;
+	ut32 idx; // position in RFlag.colored
+} ColorCand;
+
+R_VEC_TYPE (RVecColorCand, ColorCand);
+R_VEC_TYPE (RVecColorCandPtr, ColorCand *);
+
+static int color_cand_cmp(const ColorCand *a, const ColorCand *b) {
+	return (a->from > b->from) - (a->from < b->from);
+}
+
+// same rule as r_flag_color_at(): the smallest flag wins and the first one of equal sizes
+static bool color_cand_better(const ColorCand *a, const ColorCand *b) {
+	return a->fi->size < b->fi->size || (a->fi->size == b->fi->size && a->idx < b->idx);
+}
+
+static bool color_spans_collect(RFlag *f, ut64 from, ut64 last, RVecColorCand *cands) {
+	const RSpace *space = r_flag_space_cur (f);
+	ut32 idx = 0;
+	RFlagItem **it;
+	R_VEC_FOREACH (&f->colored, it) {
+		const RFlagItem *fi = *it;
+		const ut32 pos = idx++;
+		if (!fi->size || (space && fi->space != space) || fi->addr > last) {
+			continue;
+		}
+		const ut64 fi_last = (fi->size - 1 > UT64_MAX - fi->addr)? UT64_MAX: fi->addr + fi->size - 1;
+		const RFlagItemMeta *fim = flag_meta (f, fi->id);
+		if (fi_last < from || !fim || !fim->color) {
+			continue;
+		}
+		ColorCand cand = {
+			.fi = fi,
+			.color = fim->color,
+			.from = R_MAX (fi->addr, from),
+			.last = R_MIN (fi_last, last),
+			.idx = pos
+		};
+		RVecColorCand_push_back (cands, &cand);
+	}
+	RVecColorCand_sort (cands, color_cand_cmp);
+	return !RVecColorCand_empty (cands);
+}
+
+// ordered, disjoint spans of [from, last] where r_flag_color_at() gives the same color, found in one pass.
+// The spans are in flag address space: with a mask, look them up with addr & mask like r_flag_color_at()
+R_API void r_flag_color_spans(RFlag *f, ut64 from, ut64 last, RFlagColorSpanCb cb, void *user) {
+	R_RETURN_IF_FAIL (f && cb);
+	if (from > last || RVecFlagItemPtr_empty (&f->colored)) {
+		return;
+	}
+	if (f->mask && f->mask != UT64_MAX) {
+		// any addr & mask lands here, whatever the dump wraps or skips
+		from = 0;
+		last = R_MIN (last, f->mask);
+	}
+	RVecColorCand cands;
+	RVecColorCand_init (&cands);
+	if (!color_spans_collect (f, from, last, &cands)) {
+		RVecColorCand_fini (&cands);
+		return;
+	}
+	RVecColorCandPtr active;
+	RVecColorCandPtr_init (&active);
+	const ColorCand *pending = NULL; // the span being extended
+	ut64 pending_from = 0;
+	ut64 pending_last = 0;
+	const size_t n = RVecColorCand_length (&cands);
+	size_t next = 0;
+	ut64 pos = from;
+	while (true) {
+		while (next < n && RVecColorCand_at (&cands, next)->from <= pos) {
+			ColorCand *cand = RVecColorCand_at (&cands, next++);
+			RVecColorCandPtr_push_back (&active, &cand);
+		}
+		// drop the expired candidates and pick the winner in the same pass
+		const ColorCand *best = NULL;
+		size_t kept = 0;
+		ColorCand **ap;
+		R_VEC_FOREACH (&active, ap) {
+			if ((*ap)->last >= pos) {
+				if (!best || color_cand_better (*ap, best)) {
+					best = *ap;
+				}
+				*RVecColorCandPtr_at (&active, kept++) = *ap;
+			}
+		}
+		active._end = active._start + kept;
+		if (!best) {
+			if (next >= n) {
+				break;
+			}
+			pos = RVecColorCand_at (&cands, next)->from;
+			continue;
+		}
+		// only a new flag can take over, a losing one expiring changes nothing
+		ut64 seg_last = best->last;
+		if (next < n) {
+			seg_last = R_MIN (seg_last, RVecColorCand_at (&cands, next)->from - 1);
+		}
+		if (pending && pending->fi == best->fi && pending_last + 1 == pos) {
+			pending_last = seg_last;
+		} else {
+			if (pending && !cb (pending_from, pending_last, pending->color, user)) {
+				pending = NULL;
+				break;
+			}
+			pending = best;
+			pending_from = pos;
+			pending_last = seg_last;
+		}
+		if (seg_last >= last) {
+			break;
+		}
+		pos = seg_last + 1;
+	}
+	if (pending) {
+		cb (pending_from, pending_last, pending->color, user);
+	}
+	RVecColorCandPtr_fini (&active);
+	RVecColorCand_fini (&cands);
+}
+
 R_API void r_flag_foreach_glob(RFlag *f, const char *glob, RFlagItemCb cb, void *user) {
 	FOREACH_BODY (!glob || r_str_glob (fi->name, glob));
 }

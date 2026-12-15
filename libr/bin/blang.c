@@ -232,7 +232,7 @@ static RBinLanguageHints language_hints(RBinObject *bo) {
 	RBinImport *imp;
 	R_VEC_FOREACH (&bo->imports_vec, imp) {
 		const char *name = r_bin_name_tostring2 (imp->name, 'o');
-		if (name && !strcmp (name, "_NSConcreteGlobalBlock")) {
+		if (name && (!strcmp (name, "_NSConcreteGlobalBlock") || !strcmp (name, "__NSConcreteGlobalBlock"))) {
 			hints.blocks = true;
 		} else if (name && (r_str_startswith (name, "objc_")
 				|| r_str_startswith (name, "_objc_"))) {

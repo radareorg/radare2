@@ -196,3 +196,15 @@ EXPECT=<<EOF
 {"res":{"name":"fcn.00000004","noreturn":false,"ret":null,"callconv":"amd64","argc":0,"args":[]},"error":false,"value":4,"code":0}
 EOF
 RUN
+
+NAME=r2pipe2 nested commands unregister their own log callback
+FILE=--
+CMDS=<<EOF
+{"cmd":"{\"cmd\":\"?e hi\"};zzzz"}
+{"cmd":"?e recovered"}
+EOF
+EXPECT=<<EOF
+{"res":"{\"res\":\"hi\\n\",\"error\":false,\"value\":0,\"code\":0}\n","error":true,"value":1,"logs":[{"type":"ERROR","origin":"r_core_return_invalid_command","message":"Invalid `z` subcommand, try `z?`"}],"code":1}
+{"res":"recovered\n","error":false,"value":0,"code":0}
+EOF
+RUN

@@ -1000,3 +1000,39 @@ EXPECT=<<EOF2
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=mgxj reports the checked prefix and separates an explicit contiguous guess
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF
+b 8
+mgxj /root 6912 chain 508
+mgxj /root 6912 contiguous 508
+mgxj /root 6944 chain 520
+mgxj /root 6976
+mgxj /root 6912 chain 513
+EOF
+EXPECT=<<EOF
+{"status":"error","flags":5,"available":512,"complete":false,"size":522,"offset":508,"hex":"47474747"}
+{"status":"complete","flags":3,"available":522,"complete":true,"size":522,"offset":508,"hex":"47474747676f6e65","next_offset":516}
+{"status":"complete","flags":1,"available":526,"complete":true,"size":526,"offset":520,"hex":"2d7461696c0a"}
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot open a recoverable file entry
+ERROR: Member offset exceeds recoverable prefix
+EOF
+RUN
+
+NAME=mfoj separates a deleted claim from the live owner of the same cluster
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF
+e io.cache=true
+mfoj /root 0x3801
+wx 0900 @ 0x1b1a
+mfoj /root 0x3801
+EOF
+EXPECT=<<EOF
+{"offset":14337,"live":["/root/live.txt"],"deleted":[]}
+{"offset":14337,"live":["/root/live.txt"],"deleted":["/root/_one.txt"]}
+EOF
+EXPECT_ERR=
+RUN

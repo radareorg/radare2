@@ -42,7 +42,7 @@
 0	string	MZ
 
 # All non-DOS EXE extensions have the relocation table more than 0x40 bytes into the file.
->0x18	leshort <0x40 MS-DOS executable
+>0x18	uleshort <0x40 MS-DOS executable
 !:mime	application/x-dosexec
 
 >0 string MZ\0\0\0\0\0\0\0\0\0\0PE\0\0 \b, PE for MS Windows

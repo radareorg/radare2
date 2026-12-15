@@ -274,27 +274,7 @@ static RBinImport *import_from_name(RBin *rbin, const char *orig_name, HtPP *imp
 
 	ptr = R_NEW0 (RBinImport);
 
-	char *name = (char*) orig_name;
-	const char *const _objc_class = "_OBJC_CLASS_$";
-	const char *const _objc_metaclass = "_OBJC_METACLASS_$";
-	const char *type = "FUNC";
-
-	if (r_str_startswith (name, _objc_class)) {
-		name += strlen (_objc_class);
-		type = "OBJC_CLASS";
-	} else if (r_str_startswith (name, _objc_metaclass)) {
-		name += strlen (_objc_metaclass);
-		type = "OBJC_METACLASS";
-	}
-
-	// Remove the extra underscore that every import seems to have in Mach-O.
-	if (*name == '_') {
-		name++;
-	}
-	ptr->name = r_bin_name_new (name);
-	ptr->bind = "NONE";
-	ptr->type = r_str_constpool_get (&rbin->constpool, type);
-
+	MACH0_(fill_import) (rbin, orig_name, ptr);
 	ht_pp_insert (imports_by_name, orig_name, ptr);
 
 	return ptr;

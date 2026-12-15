@@ -3,6 +3,27 @@ d "tchangeb x0, 0x0" 000094d5
 d "tchangef x5, 0x7f, nb" e50f92d5
 d "tchangeb x12, x1, nb" 2c0086d5
 d "tchangef xzr, xzr" ff0380d5
+d "ldtadd x0, x1, [x2]" 41042059
+d "ldtsetl x0, x1, [x2]" 41346059
+d "swptal x0, x1, [x2]" 4184e059
+d "ldtadd x19, x20, [x21]" b4063359
+d "ldtnp x0, x1, [x2]" 400440e8
+d "ldtp x0, x1, [x2]" 400440e9
+d "sttp x0, x1, [x2]" 400400e9
+d "sttnp x0, x1, [x2]" 400400e8
+d "ldtxr x0, [x1]" 207c5fc9
+d "ldatxr x0, [x1]" 20fc5fc9
+d "ldfadd s0, s1, [x2]" 410020bc
+d "ldfmaxnmal s0, s1, [x2]" 4160e0bc
+d "ldbfadd h0, h1, [x2]" 4100203c
+d "stfadd s0, [x1]" 3f8020bc
+d "stbfadd h0, [x1]" 3f80203c
+d "tenter 0x0" 0000e0d4
+d "tenter 0x7f" e00fe0d4
+d "texit" e003ffd6
+d "bfscale z0.h, p0/m, z0.h, z2.h" 40800965
+d "fdot z0.s, z1.b, z2.b" 20846264
+d "fdot z0.h, z1.b, z2.b" 20842264
 d "maddpt x0, x1, x2, x3" 200c629b
 d "msubpt x0, x1, x2, x3" 208c629b
 d "maddpt xzr, x1, x2, x3" 3f0c629b

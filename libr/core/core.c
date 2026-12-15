@@ -14,29 +14,21 @@ static ut64 letter_divs[R_CORE_ASMQJMPS_LEN_LETTERS - 1] = {
 	R_CORE_ASMQJMPS_LETTERS
 };
 
-static int on_fcn_new(RAnal *_anal, void *_user, RAnalFunction *fcn) {
-	RCore *core = (RCore *)_user;
-	const char *cmd = r_config_get (core->config, "cmd.fcn.new");
+static void run_fcn_hook(RCore *core, ut64 addr, const char *key) {
+	const char *cmd = r_config_get (core->config, key);
 	if (R_STR_ISNOTEMPTY (cmd)) {
-		ut64 oaddr = core->addr;
-		ut64 addr = fcn->addr;
-		r_core_seek (core, addr, true);
-		r_core_cmd0 (core, cmd); // TODO: use r_core_cmd_at
-		r_core_seek (core, oaddr, true);
+		// Formatting copies the command before the hook can change its own setting.
+		r_core_cmdf_at (core, addr, "%s", cmd);
 	}
+}
+
+static int on_fcn_new(RAnal *_anal, void *_user, RAnalFunction *fcn) {
+	run_fcn_hook (_user, fcn->addr, "cmd.fcn.new");
 	return 0;
 }
 
 static int on_fcn_delete(RAnal *_anal, void *_user, RAnalFunction *fcn) {
-	RCore *core = (RCore *)_user;
-	const char *cmd = r_config_get (core->config, "cmd.fcn.delete");
-	if (R_STR_ISNOTEMPTY (cmd)) {
-		ut64 oaddr = core->addr;
-		ut64 addr = fcn->addr;
-		r_core_seek (core, addr, true);
-		r_core_cmd0 (core, cmd); // use r_core_cmd_at
-		r_core_seek (core, oaddr, true);
-	}
+	run_fcn_hook (_user, fcn->addr, "cmd.fcn.delete");
 	return 0;
 }
 
@@ -112,14 +104,7 @@ static int on_fcn_rename(RAnal *anal, void *_user, RAnalFunction *fcn, const cha
 		anal->flg_fcn_set (core->flags, fcn->name, fcn->addr, r_anal_function_size_from_entry (fcn));
 	}
 	rename_fcnsig (fcn, oname, fcn->name);
-	const char *cmd = r_config_get (core->config, "cmd.fcn.rename");
-	if (R_STR_ISNOTEMPTY (cmd)) {
-		ut64 oaddr = core->addr;
-		ut64 addr = fcn->addr;
-		r_core_seek (core, addr, true);
-		r_core_cmd0 (core, cmd); // use r_core_cmd_at
-		r_core_seek (core, oaddr, true);
-	}
+	run_fcn_hook (core, fcn->addr, "cmd.fcn.rename");
 	return 0;
 }
 
@@ -2209,10 +2194,6 @@ R_API const char *r_core_anal_optype_colorfor(RCore *core, ut64 addr, ut8 ch, bo
 	if (! (core->print->flags & R_PRINT_FLAGS_COLOR)) {
 		return NULL;
 	}
-	if (!verbose && (core->print->flags & R_PRINT_FLAGS_COLOROP)) {
-		// if function in place check optype for given offset
-		return colorforop (core, addr);
-	}
 	if (r_config_get_i (core->config, "scr.color") == 0) {
 		return NULL;
 	}
@@ -2221,9 +2202,12 @@ R_API const char *r_core_anal_optype_colorfor(RCore *core, ut64 addr, ut8 ch, bo
 		if (ficolor) {
 			free (const_color);
 			const_color = r_cons_pal_parse (core->cons, ficolor, NULL);
-			return const_color;
+			if (const_color) {
+				return const_color;
+			}
 		}
-		return NULL;
+		// if function in place check optype for given offset
+		return (core->print->flags & R_PRINT_FLAGS_COLOROP)? colorforop (core, addr): NULL;
 	}
 	ut64 type = r_core_anal_address (core, addr);
 	if (type & R_ANAL_ADDR_TYPE_EXEC) {
@@ -2408,6 +2392,32 @@ static const char *colorfor_cb(void *user, ut64 addr, ut8 ch, bool verbose) {
 	// verbose callers color by a value (pf pointers, pxw words), not by the byte at addr
 	const char *patched = verbose? NULL: r_core_patched_byte_color (core, addr);
 	return patched? patched: r_core_anal_optype_colorfor (core, addr, ch, verbose);
+}
+
+typedef struct {
+	RCore *core;
+	RVecPrintColorSpan *spans;
+} ColorSpansCtx;
+
+static bool colorspans_add(ut64 from, ut64 last, const char *name, void *user) {
+	ColorSpansCtx *ctx = user;
+	char *color = r_cons_pal_parse (ctx->core->cons, name, NULL);
+	if (color) {
+		const RPrintColorSpan span = { from, last, color };
+		RVecPrintColorSpan_push_back (ctx->spans, &span);
+	}
+	return true;
+}
+
+// explicit flag colors only, not the colors of patched bytes or of the op types
+static RVecPrintColorSpan *colorspans_cb(void *user, ut64 from, ut64 last) {
+	RCore *core = (RCore *)user;
+	if (!r_config_get_i (core->config, "scr.color")) {
+		return NULL;
+	}
+	ColorSpansCtx ctx = { core, RVecPrintColorSpan_new () };
+	r_flag_color_spans (core->flags, from, last, colorspans_add, &ctx);
+	return ctx.spans;
 }
 
 // The color of a byte written in the io cache this session, or NULL
@@ -2726,6 +2736,7 @@ R_API bool r_core_init(RCore *core) {
 	core->print->exists_var = exists_var;
 	core->print->disasm = __disasm;
 	core->print->colorfor = colorfor_cb;
+	core->print->colorspans = colorspans_cb;
 	core->print->hasrefs = hasrefs_cb;
 	core->print->get_comments = get_comments_cb;
 	core->print->get_section_name = get_section_name;

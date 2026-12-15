@@ -55,7 +55,15 @@ Constructor/destructor entrypoints
 .It Fl E
 Globally exportable symbols
 .It Fl f Ar subbin
-Select sub-binary architecture. Useful for fat-mach0 binaries
+Select a sub-binary by name or by physical file offset, for example
+.Cm -f @0x5000 .
+Use the offset from
+.Fl A
+to distinguish slices with the same architecture and bit width.
+An offset must select exactly one entry and cannot be combined with
+.Fl a
+or
+.Fl b .
 .It Fl F Ar binfmt
 Force to use that bin plugin (ignore header check)
 .It Fl g

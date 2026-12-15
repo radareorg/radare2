@@ -9,6 +9,8 @@
 // R2R db/formats/mangling/swift
 // R2R db/tools/rabin2
 
+#include "swift-dm.inc.c"
+
 // set this to true for debugging purposes
 #define USE_THIS_CODE 0
 
@@ -1005,6 +1007,10 @@ R_API char *r_bin_demangle_swift(const char *s, bool syscmd, bool trylib) {
 			return res;
 		}
 	}
+	char *full = swift_demangle_nodes (s);
+	if (full) {
+		return full;
+	}
 	const char *os = s;
 	bool hasdollar = *s == '$';
 
@@ -1089,6 +1095,10 @@ R_API char *r_bin_demangle_swift(const char *s, bool syscmd, bool trylib) {
 					}
 				}
 				break;
+			}
+			if (!hasdollar && !isdigit ((ut8)*s)) {
+				// plain C names like _EVP_foo or _ossl_bar are not swift
+				return NULL;
 			}
 			if (s > os) {
 				s--;

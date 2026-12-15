@@ -12,6 +12,23 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=/x keeps the initial cmd.hit for the duration of a search
+FILE=hex://4141
+CMDS=<<EOF
+'e cmd.hit=?e hit;e cmd.hit=
+/x 41
+/x 41
+EOF
+EXPECT=<<EOF
+0x00000000 hit0_0 41
+hit
+0x00000001 hit0_1 41
+hit
+0x00000000 hit1_0 41
+0x00000001 hit1_1 41
+EOF
+RUN
+
 NAME=cmd.hit sugar for /j
 FILE=malloc://1024
 CMDS=<<EOF

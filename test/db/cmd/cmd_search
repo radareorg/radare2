@@ -1652,7 +1652,7 @@ CMDS=<<EOF
 pm
 EOF
 EXPECT=<<EOF
-0x00000000 0 LZMA BE compressed data dictionary size: 32768 bytes
+0x00000000 0 LZMA compressed data, dictionary size: 8388608 bytes
 EOF
 RUN
 
@@ -1660,7 +1660,7 @@ NAME=pm lzma
 FILE=bins/other/smol.lzma
 CMDS=pm
 EXPECT=<<EOF
-0x00000000 0 LZMA LE compressed data dictionary size: 2162620 bytes
+0x00000000 0 LZMA compressed data, dictionary size: 8388608 bytes
 EOF
 RUN
 

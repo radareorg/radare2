@@ -276,7 +276,7 @@ static RCoreHelpMessage help_msg_i = {
 	"io", " [file]", "load info from file (or last opened) use bin.baddr",
 	"iO", "[?]", "perform binary operation (dump, resize, change sections, ...)",
 	"ir", "[?][jq*]", "list the relocations (iR is an accidental alias for 'ir')",
-	"iu", "[?][,joq*x]", "list, open or extract binary resources",
+	"iu", "[?][,joqrx*]", "list, open or extract binary resources",
 	"ix", "[?][u|S|SS] [directory]", "extract resources, sections or segments",
 	"is", "[?]", "list the symbols",
 	"iS", "[?]", "list sections, segments and compute their hash",
@@ -289,11 +289,12 @@ static RCoreHelpMessage help_msg_i = {
 };
 
 static RCoreHelpMessage help_msg_iu = {
-	"Usage: iu", "[,joq*x] [directory]", "Inspect or safely extract binary resources",
+	"Usage: iu", "[,joqrx*] [directory]", "Inspect or safely extract binary resources",
 	"iu", "", "list resources with all available metadata",
 	"iu,", "[table-query]", "list resources in table using given expression",
 	"iu*", "", "emit resource flags as radare commands",
 	"iuj", "", "list resources in JSON",
+	"iurj", " index [offset]", "read one block of resource bytes by iuj index (bin.resraw controls decoding)",
 	"iuo", " [name|id]", "open the given resource as a new file (copied into malloc://)",
 	"iuq", "", "list resource address, size, type and name",
 	"iuqq", "", "list resource names only",
@@ -618,7 +619,7 @@ static void cmd_iic2(RCore *core, int mode, const char *symname) {
 	Sdb *db = sdb_new0 ();
 	if (imports_vec) {
 		R_VEC_FOREACH (imports_vec, imp) {
-			const char *name = r_bin_name_tostring2 (imp->name, 'o');
+			const char *name = r_bin_name_tostring (imp->name);
 			const char *un = r_bin_import_tags (core->bin, name);
 			if (!un) {
 				R_LOG_DEBUG ("Symbol not classified %s", name);
@@ -2397,6 +2398,69 @@ static RBinResource *find_resource(RVecRBinResource *resources, const char *arg)
 		}
 	}
 	return NULL;
+}
+
+// The resource index is distinct from its numeric ID and its name.
+// Read directly from the same buffer as ixu without opening another file.
+static void cmd_iurj(RCore *core, PJ *pj, const char *args) {
+	char *end;
+	errno = 0;
+	ut64 index = strtoull (args, &end, 0);
+	bool valid = isdigit ((ut8)*args) && !errno && index <= UT32_MAX && (!*end || *end == ' ');
+	const char *offset = r_str_trim_head_ro (end);
+	ut64 at = 0;
+	if (*offset) {
+		at = strtoull (offset, &end, 0);
+		valid &= isdigit ((ut8)*offset) && !errno && !*r_str_trim_head_ro (end);
+	}
+	if (!valid) {
+		R_LOG_ERROR ("Usage: iurj index [offset]");
+		pj_null (pj);
+		r_core_return_value (core, 1);
+		return;
+	}
+	RBinFile *bf = r_bin_cur (core->bin);
+	RVecRBinResource *resources = bf? r_bin_file_get_resources (bf): NULL;
+	RBuffer *buf = NULL;
+	if (resources) {
+		RBinResource *r;
+		R_VEC_FOREACH (resources, r) {
+			if (r->index == index) {
+				buf = r_bin_file_get_resource_data (bf, r, !core->bin->options.resraw);
+				break;
+			}
+		}
+	}
+	ut64 size = buf? r_buf_size (buf): 0;
+	if (!buf || at > size) {
+		R_LOG_ERROR ("Cannot read resource index or offset");
+		pj_null (pj);
+		r_core_return_value (core, 1);
+		r_unref (buf);
+		return;
+	}
+	int len = R_MIN (size - at, core->blocksize);
+	ut8 *data = malloc (R_MAX (1, len));
+	char *hex = data && (!len || r_buf_read_at (buf, at, data, len) == len)
+		? r_hex_bin2strdup (data, len): NULL;
+	free (data);
+	r_unref (buf);
+	if (!hex) {
+		R_LOG_ERROR ("Cannot read resource bytes");
+		pj_null (pj);
+		r_core_return_value (core, 1);
+		return;
+	}
+	pj_o (pj);
+	pj_kn (pj, "index", index);
+	pj_kn (pj, "size", size);
+	pj_kn (pj, "offset", at);
+	pj_ks (pj, "hex", hex);
+	if (at + len < size) {
+		pj_kn (pj, "next_offset", at + len);
+	}
+	pj_end (pj);
+	free (hex);
 }
 
 static void cmd_iuo(RCore *core, const char *arg) {
@@ -4290,6 +4354,13 @@ static int cmd_info(void *data, const char *input) {
 			switch (input[1]) {
 			case 'x':
 				cmd_info_extract (core, r_str_trim_head_ro (input + 2), true, false);
+				break;
+			case 'r': // "iurj"
+				if (pj && input[2] == 'j' && (!input[3] || input[3] == ' ')) {
+					cmd_iurj (core, pj, r_str_trim_head_ro (input + 3));
+				} else {
+					r_cons_cmd_help_match (core->cons, help_msg_iu, "iurj", 0, true);
+				}
 				break;
 			case 'o': // "iuo"
 				cmd_iuo (core, r_str_trim_head_ro (input + 2));

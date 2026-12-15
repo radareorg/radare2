@@ -64,7 +64,7 @@ static int rabin_show_help(RCons *cons, int line) {
 			" -e              program entrypoint\n"
 			" -ee             constructor/destructor entrypoints\n"
 			" -E              globally exportable symbols\n"
-			" -f [str]        select sub-bin named str\n"
+			" -f [str]        select sub-bin by name or @file_offset\n"
 			" -F [binfmt]     force to use that bin plugin (ignore header check)\n"
 			" -g              same as -SMZIHVResizcld -SS -SSS -ee (show all info)\n"
 			" -G [addr]       load address . address to header\n"
@@ -227,23 +227,42 @@ static int rabin_extract(RCons *cons, RBin *bin, int all, const char *output) {
 	if (!bf) {
 		return res;
 	}
-	if (all) {
-		int idx = 0;
-		RListIter *iter;
-		r_list_foreach (bf->xtr_data, iter, data) {
-			res = extract_binobj (cons, bf, data, idx++, output);
-			if (!res) {
+	int idx = 0;
+	RListIter *iter;
+	r_list_foreach (bf->xtr_data, iter, data) {
+		if (all || (bf->bo && data->offset == bf->bo->boffset)) {
+			res = extract_binobj (cons, bf, data, idx, output);
+			if (!all || !res) {
 				break;
 			}
 		}
-	} else {
-		data = r_list_get_n (bf->xtr_data, 0);
-		if (!data) {
-			return res;
-		}
-		res = extract_binobj (cons, bf, data, 0, output);
+		idx++;
 	}
 	return res;
+}
+
+// Architecture and bit width can be identical for several Mach-O subtypes.
+static RBinXtrData *subbin_at(RBinFile *bf, const char *at) {
+	if (!bf || *at < '0' || *at > '9') {
+		return NULL;
+	}
+	char *end;
+	errno = 0;
+	ut64 offset = strtoull (at, &end, 0);
+	if (errno || *end) {
+		return NULL;
+	}
+	RListIter *iter;
+	RBinXtrData *data, *match = NULL;
+	r_list_foreach (bf->xtr_data, iter, data) {
+		if (data->offset == offset) {
+			if (match) {
+				return NULL;
+			}
+			match = data;
+		}
+	}
+	return match;
 }
 
 static bool rabin_extract_resources(RBin *bin, const char *output) {
@@ -737,7 +756,8 @@ static int rabin2_main(RCons *cons, int argc, const char **argv) {
 	char *create = NULL;
 	bool va = true;
 	ut64 action = R_BIN_REQ_UNK;
-	char *tmp, *arch_name = NULL;
+	char *tmp;
+	const char *arch_name = NULL;
 	const char *arch = NULL;
 	const char *forcebin = NULL;
 	const char *chksum = NULL;
@@ -892,7 +912,7 @@ static int rabin2_main(RCons *cons, int argc, const char **argv) {
 				set_action (R_BIN_REQ_CLASSES);
 			}
 			break;
-		case 'f': arch_name = strdup (opt.arg); break;
+		case 'f': arch_name = opt.arg; break;
 		case 'F': forcebin = opt.arg; break;
 		case 'b': bits = r_num_math (NULL, opt.arg); break;
 		case 'm':
@@ -1347,8 +1367,18 @@ static int rabin2_main(RCons *cons, int argc, const char **argv) {
 			return 1;
 		}
 	}
-	/* required to automatically select a sub-bin when not specified */
-	(void)r_core_bin_update_arch_bits (&core);
+	RBinXtrData *selected = NULL;
+	if (arch_name && *arch_name == '@') {
+		selected = subbin_at (bin->cur, arch_name + 1);
+		if (!selected || arch || bits || !r_bin_file_object_new_from_xtr_data (bin, bin->cur, baddr, laddr, selected)) {
+			R_LOG_ERROR ("Cannot select sub-bin %s", arch_name);
+			rabin_core_fini (&core, core_cons);
+			free (state.stdin_buf);
+			return 1;
+		}
+	} else {
+		(void)r_core_bin_update_arch_bits (&core);
+	}
 
 	if (baddr != UT64_MAX) {
 		r_bin_set_baddr (bin, baddr);
@@ -1400,15 +1430,20 @@ static int rabin2_main(RCons *cons, int argc, const char **argv) {
 
 	if (pj) {
 		pj_o (pj);
+		if (selected) {
+			pj_ko (pj, "subbin");
+			pj_kn (pj, "offset", selected->offset);
+			pj_kn (pj, "size", selected->size);
+			pj_end (pj);
+		}
 	}
 	// List fatmach0 sub-binaries, etc
-	if (action & R_BIN_REQ_LISTARCHS || ((arch || bits || arch_name) && !r_bin_select (bin, arch, bits, arch_name))) {
+	if (action & R_BIN_REQ_LISTARCHS || (!selected && (arch || bits || arch_name) && !r_bin_select (bin, arch, bits, arch_name))) {
 		int arch_mode = (rad == R_MODE_SIMPLEST || rad == R_MODE_SIMPLE)? 'q'
 			: (rad == R_MODE_JSON)? 'j': 1;
 		char *output = r_bin_list_archs (bin, pj, NULL, arch_mode);
 		r_cons_print (cons, output);
 		free (output);
-		free (arch_name);
 	}
 	if (action & R_BIN_REQ_PDB_DWNLD) {
 		SPDBOptions pdbopts;

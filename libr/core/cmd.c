@@ -7078,17 +7078,20 @@ R_API int r_core_cmdf_at(RCore *core, ut64 addr, const char *fmt, ...) {
 	R_RETURN_VAL_IF_FAIL (core && fmt, -1);
 	va_list ap;
 	va_start (ap, fmt);
-	ut64 oaddr = core->addr;
-	if (oaddr != addr) {
-		r_core_seek (core, addr, 1);
-	}
 	char *cmd = r_str_newvf (fmt, ap);
+	va_end (ap);
+	if (!cmd) {
+		return -1;
+	}
+	const ut64 oaddr = core->addr;
+	if (oaddr != addr) {
+		r_core_seek (core, addr, true);
+	}
 	int ret = r_core_cmd (core, cmd, 0);
 	free (cmd);
-	if (oaddr != addr) {
-		r_core_seek (core, oaddr, 1);
+	if (oaddr != core->addr) {
+		r_core_seek (core, oaddr, true);
 	}
-	va_end (ap);
 	return ret;
 }
 
@@ -7097,9 +7100,12 @@ R_API int r_core_cmdf(RCore *core, const char *fmt, ...) {
 	va_list ap;
 	va_start (ap, fmt);
 	char *cmd = r_str_newvf (fmt, ap);
+	va_end (ap);
+	if (!cmd) {
+		return -1;
+	}
 	int ret = r_core_cmd (core, cmd, 0);
 	free (cmd);
-	va_end (ap);
 	return ret;
 }
 
@@ -7377,6 +7383,7 @@ R_API void r_core_cmd_init(RCore *core) {
 		{ "V", "enter visual mode", cmd_visual },
 		{ "w", "write bytes", cmd_write },
 		{ "x", "alias for px", cmd_hexdump },
+		{ "y", "missing YARA plugin", yank_missing_plugin },
 		{ "z", "zignatures", cmd_zign },
 	};
 

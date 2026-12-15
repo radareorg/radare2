@@ -4,3 +4,16 @@ CMDS=q!
 EXPECT=<<EOF
 EOF
 RUN
+
+NAME=Read PE resources by index and reject a missing index
+FILE=bins/pe/resource.exe
+CMDS=<<EOF
+b 8
+iurj 0 0
+iurj 999999
+EOF
+EXPECT=<<EOF
+{"index":0,"size":32,"offset":0,"hex":"202a206d65737361","next_offset":8}
+null
+EOF
+RUN

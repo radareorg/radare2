@@ -166,6 +166,31 @@ static char *compile_source(const char *arch, int bits, const char *source) {
 	return out;
 }
 
+static bool test_syscall_body_redefinition(void) {
+	char *path = NULL;
+	int fd = r_file_mkstemp ("r2-egg", &path);
+	mu_assert ("cannot create syscall include", fd >= 0);
+	close (fd);
+	bool written = r_file_dump (path, (const ut8 *)"@syscall() {\n: replacement\n}\n", -1, false);
+	char *dir = r_file_dirname (path);
+	// Finish the first call at file scope so its include can define a new body.
+	char *source = r_str_newf ("emit@syscall(1);\n"
+		"@syscall() {\n%s@include(\"%s\");\n: original_tail\n}\n"
+		"first@global() { emit(1) };\nsecond@global() { emit(2); }\n",
+		r_file_basename (path), dir);
+	char *out = written? compile_source ("trace", 64, source): NULL;
+	free (source);
+	free (dir);
+	r_file_rm (path);
+	free (path);
+	mu_assert_notnull (out, "syscall redefinition failed");
+	const char *tail = strstr (out, "original_tail");
+	mu_assert ("lost the end of the original syscall body", tail);
+	mu_assert ("next syscall did not use the replacement", strstr (tail, "replacement"));
+	free (out);
+	mu_end;
+}
+
 static bool test_statements_and_directives(void) {
 	mu_assert_null (compile_source ("x86", 64, "puts@extern(i32, ptr);"), "native backend accepted an extern declaration");
 	char *asm_ = compile_source ("x86", 64, "main@global(16,0){\n.var0 = 2;\n.var0 * 3;\n.var0;\n}\n");
@@ -210,6 +235,7 @@ static bool all_tests(void) {
 	mu_run_test (test_llvm_output);
 	mu_run_test (test_llvm_syscalls);
 	mu_run_test (test_llvm_inline_assembly);
+	mu_run_test (test_syscall_body_redefinition);
 	mu_run_test (test_statements_and_directives);
 	mu_run_test (test_llvm_statements);
 	return tests_passed != tests_run;

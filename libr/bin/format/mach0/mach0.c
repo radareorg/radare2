@@ -882,6 +882,37 @@ static ut8 *parse_der(struct MACH0_(obj_t) *mo, ut64 slot_off, ut32 super_length
 	return der;
 }
 
+static void code_directory_string(Sdb *db, RBuffer *cd, ut32 at, const char *key) {
+	ut32 off = r_buf_read_be32_at (cd, at);
+	if (off >= 40 && off < r_buf_size (cd)) {
+		char *value = r_buf_get_string (cd, off);
+		if (R_STR_ISNOTEMPTY (value)) {
+			sdb_set (db, key, value, 0);
+		}
+		free (value);
+	}
+}
+
+static void record_code_directory(struct MACH0_(obj_t) *mo, ut64 off, ut32 size) {
+	RBuffer *cd = r_buf_new_slice (mo->b, off, size);
+	if (!cd) {
+		return;
+	}
+	ut32 version = r_buf_read_be32_at (cd, 8);
+	mo->cs_flags = r_buf_read_be32_at (cd, 12);
+	mo->cs_platform = r_buf_read8_at (cd, 38);
+	sdb_num_set (mo->kv, "mach0.cd.offset", off, 0);
+	sdb_num_set (mo->kv, "mach0.cd.size", size, 0);
+	sdb_num_set (mo->kv, "mach0.cd.hash_type", r_buf_read8_at (cd, 37), 0);
+	sdb_num_set (mo->kv, "mach0.cd.flags", mo->cs_flags, 0);
+	sdb_bool_set (mo->kv, "mach0.cd.runtime", mo->cs_flags & CS_RUNTIME, 0);
+	code_directory_string (mo->kv, cd, 20, "mach0.cd.identifier");
+	if (version >= 0x20200 && size >= 52) {
+		code_directory_string (mo->kv, cd, 48, "mach0.cd.team");
+	}
+	r_unref (cd);
+}
+
 // parse the Load Command
 static bool parse_signature(struct MACH0_(obj_t) * mo, ut64 off) {
 	int i, len;
@@ -952,11 +983,7 @@ static bool parse_signature(struct MACH0_(obj_t) * mo, ut64 off) {
 				&& idx.offset <= super.blob.length - slot_size;
 			// Record flags/platform from the primary CodeDirectory only
 			if (slot_ok && idx.type == CSSLOT_CODEDIRECTORY) {
-				mo->cs_flags = r_buf_read_ble32_at (mo->b, slot_off + 12, mach0_endian);
-				ut8 platform = 0;
-				if (r_buf_read_at (mo->b, slot_off + 38, &platform, 1) == 1) {
-					mo->cs_platform = platform;
-				}
+				record_code_directory (mo, slot_off, slot_size);
 			}
 			continue;
 		}
@@ -3178,6 +3205,63 @@ static void _handle_arm_thumb(RBinSymbol *sym) {
 	}
 }
 
+// Module.Type.member(...) -> Module.Type, skipping private discriminators and signatures
+static char *swift_classname(const char *dn) {
+	if (r_str_startswith (dn, "static ")) {
+		dn += strlen ("static ");
+	}
+	if (r_str_startswith (dn, "(extension in ")) {
+		const char *e = strstr (dn, "):");
+		if (!e) {
+			return NULL;
+		}
+		dn = e + 2;
+	}
+	if (r_str_startswith (dn, "__C.")) {
+		const char *s = dn + 4;
+		const char *e = s;
+		while (*e && (isalnum ((ut8)*e) || *e == '_')) {
+			e++;
+		}
+		return e > s && isupper ((ut8)*s)? r_str_ndup (s, e - s): NULL;
+	}
+	if (!isupper ((ut8)*dn)) {
+		return NULL;
+	}
+	const char *dot = dn;
+	while (*dot && (isalnum ((ut8)*dot) || *dot == '_')) {
+		dot++;
+	}
+	if (*dot != '.') {
+		return NULL;
+	}
+	const char *t = dot + 1;
+	const char *name = t;
+	size_t namelen = 0;
+	const char *end = NULL;
+	if (*t == '(') {
+		// private type: (Name in _DISCRIMINATOR)
+		name = t + 1;
+		const char *in = strstr (name, " in ");
+		const char *close = in? strchr (in, ')'): NULL;
+		if (!close) {
+			return NULL;
+		}
+		namelen = in - name;
+		end = close + 1;
+	} else {
+		end = t;
+		while (*end && (isalnum ((ut8)*end) || *end == '_')) {
+			end++;
+		}
+		namelen = end - t;
+	}
+	if (*end == '.' && namelen > 0 && isupper ((ut8)*name)) {
+		return r_str_newf ("%.*s.%.*s", (int)(dot - dn), dn, (int)namelen, name);
+	}
+	return r_str_ndup (dn, dot - dn);
+}
+
 static void _enrich_symbol(RBinFile *bf, struct MACH0_(obj_t) * bin, HtPP *symcache, RBinSymbol *sym, ut32 section_index) {
 
 	const char *oname = r_bin_name_tostring2 (sym->name, 'o');
@@ -3189,23 +3273,7 @@ static void _enrich_symbol(RBinFile *bf, struct MACH0_(obj_t) * bin, HtPP *symca
 			char *demangled = r_bin_demangle (bf, oname, oname, sym->vaddr, false);
 			if (demangled) {
 				r_bin_name_demangled (sym->name, demangled);
-				// swift demangled names follow Module.Type.member pattern
-				char *p = strchr (demangled, '.');
-				if (p) {
-					char *p2 = strchr (p + 1, '.');
-					if (p2 && isupper (*demangled) && isupper (p[1])) {
-						// Module.Class.method - use Module.Class
-						sym->classname = r_str_ndup (demangled, p2 - demangled);
-					} else if (isupper (*demangled)) {
-						sym->classname = r_str_ndup (demangled, (p - demangled));
-					} else if (isupper (p[1])) {
-						sym->classname = strdup (p + 1);
-						p = strchr (sym->classname, '.');
-						if (p) {
-							*p = 0;
-						}
-					}
-				}
+				sym->classname = swift_classname (demangled);
 				free (demangled);
 			}
 		}
@@ -3804,9 +3872,9 @@ static struct reloc_t *parse_import_ptr(struct MACH0_(obj_t) * mo, const ut64 *l
 	return reloc;
 }
 
-static void fill_import(RBin *rbin, const char *orig_name, RBinImport *imp) {
+void MACH0_(fill_import)(RBin *rbin, const char *orig_name, RBinImport *imp) {
 	memset (imp, 0, sizeof (RBinImport));
-	char *name = (char *)orig_name;
+	const char *name = orig_name;
 	const char _objc_class[] = "_OBJC_CLASS_$";
 	const char _objc_metaclass[] = "_OBJC_METACLASS_$";
 	const char *type;
@@ -3825,9 +3893,10 @@ static void fill_import(RBin *rbin, const char *orig_name, RBinImport *imp) {
 	if (*name == '_') {
 		name++;
 	}
-	char *s = r_str_ndup (name, R_BIN_MACH0_STRING_LENGTH - 1);
-	imp->name = r_bin_name_new (s);
-	free (s);
+	imp->name = r_bin_name_new (orig_name);
+	if (name != orig_name) {
+		r_bin_name_demangled (imp->name, name);
+	}
 	imp->bind = "NONE";
 	imp->type = r_str_constpool_get (&rbin->constpool, type);
 }
@@ -3890,7 +3959,7 @@ RVecRBinImport *MACH0_(load_imports)(RBinFile *bf, struct MACH0_(obj_t) * bin) {
 		}
 
 		RBinImport *imp = RVecRBinImport_emplace_back (&bin->imports_cache);
-		fill_import (bf->rbin, imp_name, imp);
+		MACH0_(fill_import) (bf->rbin, imp_name, imp);
 		imp->ordinal = i;
 		check_for_special_import_names (bin, imp);
 		free (imp_name);

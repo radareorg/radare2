@@ -349,6 +349,31 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=pfj z checks read permission and respects io.ff
+FILE=hex://686900
+CMDS=<<EOF
+omp 1 r--
+pfj z
+omp 1 --x
+pfj [2]z
+e io.0xff=0x41
+pfj [2]z @ 0x10
+e io.ff=false
+pfj [2]z @ 0x10
+e io.cache=true
+wz ok @ 0x10
+e io.cache=false
+pfj z @ 0x10
+EOF
+EXPECT=<<EOF
+[{"type":"z","offset":0,"value":"hi"}]
+[{"type":"z","offset":0,"readerror":true}]
+[{"type":"z","offset":16,"value":"AA"}]
+[{"type":"z","offset":16,"readerror":true}]
+[{"type":"z","offset":16,"value":"ok"}]
+EOF
+RUN
+
 NAME=pf z overflow
 FILE=malloc://3200
 ARGS=-m 1000

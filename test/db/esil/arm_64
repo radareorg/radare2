@@ -6344,3 +6344,56 @@ EXPECT=<<EOF
 0xfff12345800000007ff0000000000001
 EOF
 RUN
+
+NAME=stp with a negative offset stores below the base register
+FILE=malloc://0x200
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx a88339a9
+aoeq 1
+aei
+aer x29=0x100
+aer x8=0x1122334455667788
+aer x0=0x99
+aes
+pxq 16 @ 0x98
+EOF
+EXPECT=<<EOF
+x8,104,fp,-,=[8],x0,104,fp,-,8,+,=[8]
+0x00000098  0x1122334455667788  0x0000000000000099   .wfUD3".........
+EOF
+RUN
+
+NAME=fsqrt, fminnm and fmaxnm have ESIL
+FILE=malloc://0x200
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 00c0611e0078621e0068621e
+aoeq 3
+EOF
+EXPECT=<<EOF
+64,DUP,d0,F2D,SQRT,D2F,d0,=,0,v0h,=
+64,d2,F2D,64,d0,F2D,F<,?{,d0,}{,d2,},d0,=,0,v0h,=
+64,d2,F2D,64,d0,F2D,F<,!,?{,d0,}{,d2,},d0,=,0,v0h,=
+EOF
+RUN
+
+NAME=fcvt rounding modes
+FILE=malloc://0x200
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 0000781e0100681e0200641e
+aei
+aer d0=0x4004000000000000
+aeip
+3aes
+aer x0
+aer x1
+aer x2
+EOF
+EXPECT=<<EOF
+0x00000002
+0x00000003
+0x00000003
+EOF
+RUN

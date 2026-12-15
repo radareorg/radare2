@@ -58,11 +58,14 @@ mg?
 ?v $?
 EOF2
 EXPECT=<<EOF2
-| mc [file]  cat: Show the contents of the given file
+| mc [file]                       cat: Show the contents of the given file
+| mcj /file [offset]              read one block as hex JSON (supports base64: paths)
+| mcvj /path index [offset [id]]  read one block of a retained version by zero-based mivj index
 0x0
 | mg /foo [offset [size]]                    dump file to disk; size 0 reads to EOF (supports base64:)
 | mg /directory                              recursively dump a directory into the current directory
 | mgx /mount id output|- [chain|contiguous]  recover an entry; retain and report readable partial output
+| mgxj /mount id [mode [offset]]             read one checked recovery block as hex JSON (mode: chain or contiguous)
 | mgv version:ref output|-                   export a file version referenced by mivj
 0x0
 EOF2
@@ -1602,4 +1605,93 @@ EXPECT=<<EOF2
 hey
 
 EOF2
+RUN
+
+NAME=mdj reports ISO file sizes from directory records
+FILE=bins/fs/iso-joliet-rockridge.iso
+ARGS=-n
+CMDS=<<EOF
+m /img iso9660 0
+mdj /img
+EOF
+EXPECT=<<EOF
+[{"type":"directory","size":0,"name":"."},{"type":"directory","size":0,"name":".."},{"type":"file","size":16,"name":"A"}]
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=mdj lists tar children at a nonzero offset without matching sibling prefixes
+FILE=malloc://4096
+CMDS=<<EOF
+s 5
+w ./doc/first
+w 00000000005 @ 5+124
+w ustar @ 5+257
+w hello @ 5+512
+w docs/other @ 5+1024
+w 00000000000 @ 5+1024+124
+w ustar @ 5+1024+257
+w file @ 5+1536
+w 00000000000 @ 5+1536+124
+w ustar @ 5+1536+257
+w doc/nested @ 5+1536+345
+m /img tar 5
+mdj /img/doc
+mdj /img/doc/nested
+mc /img/doc/first
+mdj /img/missing
+EOF
+EXPECT=<<EOF
+[{"type":"file","size":5,"name":"first"},{"type":"directory","size":0,"name":"nested"}]
+[{"type":"file","size":0,"name":"file"}]
+hello
+[]
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid path
+EOF
+RUN
+
+NAME=mcj pages member bytes including EOF and accepts base64 paths
+FILE=malloc://512
+CMDS=<<EOF
+m /tmp tmp
+mw /tmp/data abcde
+mw /tmp/empty
+b 3
+mcj /tmp/data
+mcj base64:L3RtcC9kYXRh 3
+mcj /tmp/data 5
+mcj /tmp/empty
+mcj /tmp/data 6
+mcj /tmp/missing
+EOF
+EXPECT=<<EOF
+{"size":5,"offset":0,"hex":"616263","next_offset":3}
+{"size":5,"offset":3,"hex":"6465"}
+{"size":5,"offset":5,"hex":""}
+{"size":0,"offset":0,"hex":""}
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Member offset exceeds file size
+ERROR: Cannot open filesystem member
+EOF
+RUN
+
+NAME=ZIP reads deflated class bytes at a nonzero mount offset
+FILE=hex://99999999504b030414000000080051648e5db0bddd1b0c0000000a00000009000000612f622e636c6173733bf56fd73e06412563975000504b0102140314000000080051648e5db0bddd1b0c0000000a000000090000000000000000000000800100000000612f622e636c617373504b0506000000000100010037000000330000000000
+CMDS=<<EOF
+m /z zip 4
+mdj /z/a
+b 4
+mcj /z/a/b.class 0
+mcj /z/a/b.class 7
+mcj /z/a/b.class 10
+EOF
+EXPECT=<<EOF
+[{"type":"file","size":10,"name":"b.class"}]
+{"size":10,"offset":0,"hex":"cafebabe","next_offset":4}
+{"size":10,"offset":7,"hex":"334455"}
+{"size":10,"offset":10,"hex":""}
+EOF
 RUN

@@ -38,3 +38,174 @@ EXPECT=<<EOF
 0x00000022 0x00000024 00:0000 2
 EOF
 RUN
+
+NAME=EVM ESIL duplicates and swaps full slots before a wide jump
+FILE=hex://61123460ab81905056
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aei
+aeim
+aeip
+aes 4
+p8 32 @ bp+32
+p8 32 @ bp+64
+aes 2
+aer pc
+?v sp-bp
+EOF
+EXPECT=<<EOF
+3412000000000000000000000000000000000000000000000000000000000000
+ab00000000000000000000000000000000000000000000000000000000000000
+0x00001234
+0x20
+EOF
+RUN
+
+NAME=EVM conditional ESIL jump tests all limbs and pops both slots
+FILE=hex://6801000000000000000061012357
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aei
+aeim
+aeip
+aes 3
+aer pc
+?v sp-bp
+EOF
+EXPECT=<<EOF
+0x00000123
+0x0
+EOF
+RUN
+
+NAME=EVM typed calldata follows shared jumps and value guard
+FILE=hex://34156008575f5ffd5b5f3560e01c80631122334414602557806355667788146030575f5ffd5b602b6043565b5f5450005b6004358015158114603f575f5ffd5b5f55005b60043573ffffffffffffffffffffffffffffffffffffffff165060243560030b5056
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x11223344","offset":37,"arguments":["address","int32"],"state_mutability":"view","partial":false},{"selector":"0x55667788","offset":48,"arguments":["bool"],"state_mutability":"nonpayable","partial":false}],"partial":false}
+EOF
+RUN
+
+NAME=EVM selector and state inference distinguishes payable from pure
+FILE=hex://5f3560e01c80630102030414601c578063ff000001146021575f5ffd5b345f55005b3415602a575f5ffd5b60043561ffff165000
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x01020304","offset":28,"arguments":[],"state_mutability":"payable","partial":false},{"selector":"0xff000001","offset":33,"arguments":["uint16"],"state_mutability":"pure","partial":false}],"partial":false}
+EOF
+RUN
+
+NAME=EVM unresolved jump retains selector with unknown mutability
+FILE=hex://5f3560e01c63abcdef0114600f57005b60043556
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0xabcdef01","offset":15,"arguments":["word"],"state_mutability":"unknown","partial":true}],"partial":true}
+EOF
+RUN
+
+NAME=EVM skips fake dispatchers and destinations in PUSH data
+FILE=hex://5f3560e01c63abcdef011460105761035b00
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[],"partial":true}
+EOF
+RUN
+
+NAME=EVM ignores unrelated four byte literals
+FILE=hex://63deadbeef5f14600a57005b00
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[],"partial":false}
+EOF
+RUN
+
+NAME=EVM truncated PUSH cannot start a second instruction
+FILE=hex://7f5f3560e01c63abcdabcd14
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[],"partial":true}
+EOF
+RUN
+
+NAME=EVM dispatch via legacy DIV and AND
+FILE=hex://5f357c0100000000000000000000000000000000000000000000000000000000900463ffffffff16631122334414603257005b00
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x11223344","offset":50,"arguments":[],"state_mutability":"payable","partial":false}],"partial":false}
+EOF
+RUN
+
+NAME=EVM dynamic calldata reference preserves type uncertainty
+FILE=hex://5f3560e01c639988776614600f57005b600435600401355000
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x99887766","offset":15,"arguments":["dynamic"],"state_mutability":"payable","partial":false}],"partial":false}
+EOF
+RUN
+
+NAME=EVM bounds loops without losing other branches
+FILE=hex://5f3560e01c631122334414600f57005b600f56
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x11223344","offset":15,"arguments":[],"state_mutability":"unknown","partial":true}],"partial":true}
+EOF
+RUN
+
+NAME=EVM IR fallthrough recognizes signed ABI validation before unsigned cast
+FILE=hex://5f3560e01c6311223344036022576004358060030b810360225763ffffffff1650005b5f5ffd
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x11223344","offset":14,"arguments":["int32"],"state_mutability":"payable","partial":false}],"partial":false}
+EOF
+RUN
+
+NAME=EVM left-aligned ABI masks from literals, shifts and complements
+FILE=hex://5f3560e01c636213857e14600f57005b6004357fffffffff00000000000000000000000000000000000000000000000000000000165060243567ffffffffffffffff60c01b165060443567ffffffffffffffff19165000
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x6213857e","offset":15,"arguments":["bytes4","bytes8","bytes24"],"state_mutability":"payable","partial":false}],"partial":false}
+EOF
+RUN
+
+NAME=EVM signed division, unsigned division and an identity comparison
+FILE=hex://5f3560e01c637af91e2e14600f57005b6004356024350550604435606435045060843580035000
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x7af91e2e","offset":15,"arguments":["int256","int256","uint256","uint256","word"],"state_mutability":"payable","partial":false}],"partial":false}
+EOF
+RUN

@@ -79,7 +79,7 @@ static RCoreHelpMessage help_msg_slash_ad = {
 };
 
 static RCoreHelpMessage help_msg_slash_magic = {
-	"/m", "", "search for known magic patterns",
+	"/m", "[j]", "search for known magic patterns, optionally in JSON",
 	"/m", " [file]", "same as above but using the given magic file",
 	"/mt", " [file]", "search for text-based magic patterns",
 	"/me", " [msg]", "like ?e similar to IRC's /me",
@@ -3774,12 +3774,9 @@ static void value_search_hit(RCore *core, ut64 from, ut64 to, int vsize, void *u
 		r_flag_set (core->flags, name, from, vsize);
 	}
 	r_strbuf_fini (&flag_name);
-	const char *cmdHit = r_config_get (core->config, "cmd.hit");
-	if (cmdHit && *cmdHit) {
-		ut64 addr = core->addr;
-		r_core_seek (core, from, true);
-		r_core_cmd (core, cmdHit, 0);
-		r_core_seek (core, addr, true);
+	const char *cmdhit = r_config_get (core->config, "cmd.hit");
+	if (R_STR_ISNOTEMPTY (cmdhit)) {
+		r_core_cmdf_at (core, from, "%s", cmdhit);
 	}
 }
 
@@ -4558,6 +4555,12 @@ static bool cmd_search_gadget(RCore *core, RInterval search_itv, const char *inp
 }
 
 static void cmd_search_magic(RCore *core, RSearchParameters *param, const char *file, bool text) {
+	// Look ahead far enough for signatures such as the ISO volume descriptor.
+	ut8 *window = malloc (2 * HOWMANY);
+	if (!window) {
+		R_LOG_ERROR ("Cannot allocate magic search window");
+		return;
+	}
 	if (core->magic) {
 		r_magic_free (core->magic);
 		core->magic = NULL;
@@ -4591,24 +4594,41 @@ static void cmd_search_magic(RCore *core, RSearchParameters *param, const char *
 			eprintf ("-- %"PFMT64x" %"PFMT64x"\n", r_io_map_begin (map), r_io_map_end (map));
 		}
 		r_cons_break_push (core->cons, NULL, NULL);
-		for (addr = r_io_map_begin (map); addr < r_io_map_end (map); addr++) {
+		ut64 start = r_io_map_begin (map);
+		const ut64 end = r_io_map_end (map);
+		int n = 0;
+		for (addr = start; addr < end;) {
 			if (r_cons_is_breaked (core->cons)) {
 				break;
 			}
+			if (!n || addr - start >= R_MIN (n, HOWMANY)) {
+				start = addr;
+				const int len = mc.to? R_MIN (mc.to - addr, 2 * HOWMANY): 2 * HOWMANY;
+				n = r_io_nread_at (core->io, addr, window, len);
+				if (n < 1) {
+					R_LOG_ERROR ("Cannot read magic search range at 0x%" PFMT64x, addr);
+					break;
+				}
+			}
+			const int delta = addr - start;
+			mc.bytes = window + delta;
+			mc.available = R_MIN (n - delta, HOWMANY);
 			int ret = magic_at (&mc, kw, file, addr, 0, false,
 					param->outmode == R_MODE_JSON? param->pj: NULL);
-			if (ret == -1) {
+			if (ret < 1 || (maxHits > 0 && mc.hits >= maxHits) || (ut64)ret >= end - addr) {
 				break;
 			}
-			if (maxHits && mc.hits >= maxHits) {
-				break;
-			}
-			addr += ret - 1;
+			addr += ret;
 		}
 		if (param->outmode != R_MODE_JSON) {
 			r_cons_clear_line (core->cons, true, true);
 		}
 		r_cons_break_pop (core->cons);
+	}
+	free (window);
+	if (core->magic) {
+		r_magic_free (core->magic);
+		core->magic = NULL;
 	}
 	free (mc.ofile);
 	if (param->outmode == R_MODE_JSON) {
@@ -4624,7 +4644,6 @@ static int cmd_search(void *data, const char *input) {
 	RCore *core = (RCore *) data;
 	RSearchParameters param = {
 		.core = core,
-		.cmd_hit = r_config_get (core->config, "cmd.hit"),
 		.outmode = 0,
 		.inverse = false,
 		.key_search = false,
@@ -4635,9 +4654,6 @@ static int cmd_search(void *data, const char *input) {
 		.count = 0,
 		.c = 0
 	};
-	if (!param.cmd_hit) {
-		param.cmd_hit = "";
-	}
 	RSearch *search = core->search;
 	int ignorecase = false;
 	char *inp;
@@ -4656,6 +4672,16 @@ static int cmd_search(void *data, const char *input) {
 		free (core->lastsearch);
 		core->lastsearch = strdup (input);
 	}
+	// Keep the initial command across hits even if it changes cmd.hit.
+	const char *cmdhit = r_config_get (core->config, "cmd.hit");
+	char *hit_command = NULL;
+	if (R_STR_ISNOTEMPTY (cmdhit)) {
+		hit_command = strdup (cmdhit);
+		if (!hit_command) {
+			return R_CMD_RC_FAILURE;
+		}
+	}
+	param.cmd_hit = r_str_get (hit_command);
 	// hit listings are replayable r2 commands, print the name r_flag_set () gives the flags
 	char *searchprefix = r_config_get_b (core->config, "search.named")
 		? r_str_newf ("hit.%s.", r_str_trim_head_ro (input))
@@ -5929,6 +5955,7 @@ beach:
 	r_list_free (param.boundaries);
 	r_search_kw_reset (search);
 	free (searchprefix);
+	free (hit_command);
 	return status;
 }
 

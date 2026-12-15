@@ -1,6 +1,7 @@
 include ../config.mk
 
 NAME=r_core
+PCLIBS_PRIVATE=@LZ4F_LDFLAGS@ @LZMA_LDFLAGS@
 
 R2DEPS=r_config r_cons r_io r_util r_flag r_asm r_arch r_esil
 R2DEPS+=r_debug r_bin r_lang r_io r_anal r_bp r_egg
@@ -24,6 +25,16 @@ endif
 
 ifeq ($(USE_LIB_MAGIC),1)
 LDFLAGS+=${LIBMAGIC}
+endif
+
+ifeq ($(HAVE_PKGCFG_LIBLZ4),1)
+CFLAGS+=$(LZ4F_CFLAGS) -DHAVE_LZ4FRAME=1
+LDFLAGS+=$(LZ4F_LDFLAGS)
+endif
+
+ifeq ($(HAVE_PKGCFG_LIBLZMA),1)
+CFLAGS+=$(LZMA_CFLAGS) -DHAVE_LZMA=1
+LDFLAGS+=$(LZMA_LDFLAGS)
 endif
 
 ifeq ($(HAVE_LIBUV),1)

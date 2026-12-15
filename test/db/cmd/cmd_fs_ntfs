@@ -138,3 +138,138 @@ Deleted ADS
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=mgxj stops before the first reused NTFS cluster without padding
+FILE=gzip://bins/fs/ntfs-forensic/reuse.img.gz
+CMDS=<<EOF
+mgxj /root 65 chain 2556
+mgxj /root 65 chain 2560
+mgxj /root 65 chain 2561
+EOF
+EXPECT=<<EOF
+{"status":"error","flags":13,"available":2560,"complete":false,"size":18432,"offset":2556,"hex":"5265636f"}
+{"status":"error","flags":13,"available":2560,"complete":false,"size":18432,"offset":2560,"hex":""}
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Member offset exceeds recoverable prefix
+EOF
+RUN
+
+NAME=ntfs search.in=fs.slack finds bytes in file slack and excludes resident data
+FILE=gzip://bins/fs/ntfs-forensic/recovery.img.gz
+CMDS=<<EOF2
+e io.cache=true
+# Shrink /unwritten.bin data size (at 0x15190) from 1024 to 100 bytes; physical run is 0x16cc00..0x16d000.
+wv4 100 @ 0x15190
+wx 534c41434b5f4d41524b4552 @ 0x16cc80
+e search.verbose=false
+e fs.cwd=/root
+mfu /root slack
+e search.in=fs.slack
+/xj 534c41434b5f4d41524b4552
+/xj 4c697665204e544653
+e search.in=fs.allocated
+/xj 534c41434b5f4d41524b4552
+EOF2
+EXPECT=<<EOF2
+0x00015400 0x00015400 6144 0x102
+0x001472fc 0x001472fc 260 0x102
+0x0016cc64 0x0016cc64 924 0x102
+[{"addr":1494144,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+[]
+[{"addr":1494144,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=ntfs slack skips unallocated MFT records
+FILE=gzip://bins/fs/ntfs-forensic/recovery.img.gz
+CMDS=<<EOF2
+e io.cache=true
+wv4 100 @ 0x15190
+# Clear in-use flag (0x0001 -> 0x0000) in MFT record 0x44 (/unwritten.bin) at 0x15016.
+wv2 0 @ 0x15016
+mfuj /root slack
+EOF2
+EXPECT=<<EOF2
+{"ranges":[{"logical":87040,"physical":87040,"size":6144,"flags":258},{"logical":1340156,"physical":1340156,"size":260,"flags":258}],"status":"complete"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=ntfs slack checks volume bitmap and excludes clusters marked free in $Bitmap
+FILE=gzip://bins/fs/ntfs-forensic/recovery.img.gz
+CMDS=<<EOF2
+e io.cache=true
+wv4 100 @ 0x15190
+# $Bitmap starts at 0x106a00; cluster 0x16cc00 / 512 = 0xb66 (bit 6) and 0x16ce00 = 0xb67 (bit 7) share byte 0x106b6c.
+# Clear bit 6 while keeping bit 7 set (0x80) so only the second slack cluster (0x16ce00) remains allocated.
+wx 80 @ 0x106b6c
+mfu /root slack
+EOF2
+EXPECT=<<EOF2
+0x00015400 0x00015400 6144 0x102
+0x001472fc 0x001472fc 260 0x102
+0x0016ce00 0x0016ce00 512 0x102
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=ntfs slack keeps EOF for each stream across MFT records
+FILE=gzip://bins/fs/ntfs-forensic/recovery.img.gz
+CMDS=<<EOF2
+e io.cache=true
+# Move the filename of MFT 68 and add an attribute list with a DATA continuation in MFT 66.
+y 120 @ 0x15080
+yy @ 0x15138
+wv8 700 @ 0x15188
+wx 20000000b80000000000000000000100a000000018000000 @ 0x15080
+wx 1000000020000000000000000000000044000000000001000000000000000000 @ 0x15098
+wx 3000000020000000000000000000000044000000000001000300000000000000 @ 0x150b8
+wx 8000000020000000000000000000000044000000000001000200000000000000 @ 0x150d8
+wx 8000000020000000010000000000000042000000000001000000000000000000 @ 0x150f8
+wx 800000002000011a000000000000000044000000000001000400620000000000 @ 0x15118
+# The unnamed stream's EOF is in MFT 66's run. Named stream b has its own EOF at byte 256.
+wx 800000005000000001000000000002000000000000000000000000000000000040000000000000000004000000000000bc0200000000000011000000000000002101660b00000000000000000000 @ 0x151b0
+wx 80000000500000000101400000000400000000000000000000000000000000004800000000000000000200000000000000010000000000000001000000000000620000000000000021013c0b00000000ffffffff00000000 @ 0x15200
+wv4 0x258 @ 0x15018
+wv2 5 @ 0x15028
+wx 800000004800000001000000000000000100000000000000010000000000000040000000000000000000000000000000000000000000000000000000000000002101670b00000000ffffffff00000000 @ 0x14838
+wv2 1 @ 0x14816
+wv4 0x88 @ 0x14818
+wv8 0x0001000000000044 @ 0x14820
+wv2 1 @ 0x14828
+# Allocate extension record 66 and the named stream's cluster 0xb3c.
+wx 1d @ 0x2008
+wx 13 @ 0x106b67
+mfu /root slack
+EOF2
+EXPECT=<<EOF2
+0x00015400 0x00015400 6144 0x102
+0x001472fc 0x001472fc 260 0x102
+0x00167900 0x00167900 256 0x102
+0x0016cebc 0x0016cebc 324 0x102
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=ntfs slack stops at the stream allocation boundary
+FILE=gzip://bins/fs/ntfs-forensic/recovery.img.gz
+CMDS=<<EOF2
+e io.cache=true
+# Declare a 512-byte allocation for /unwritten.bin with EOF at byte 100.
+wv8 512 @ 0x15188
+wv8 100 @ 0x15190
+# Add an allocated run starting at VCN 2, beyond the declared allocation.
+wv8 2 @ 0x15178
+wx 2102660b1101d600 @ 0x151a0
+wx 13 @ 0x106b67
+mfu /root slack
+EOF2
+EXPECT=<<EOF2
+0x00015400 0x00015400 6144 0x102
+0x001472fc 0x001472fc 260 0x102
+0x0016cc64 0x0016cc64 412 0x102
+EOF2
+EXPECT_ERR=
+RUN

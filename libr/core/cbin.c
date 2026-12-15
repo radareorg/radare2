@@ -2582,6 +2582,10 @@ static bool bin_imports(RCore *core, PJ *pj, int mode, int va, const char *name)
 					pj_ks (pj, "descriptor", import->descriptor);
 				}
 				pj_ks (pj, "name", symname);
+				const char *rawname = r_bin_name_tostring2 (import->name, 'o');
+				if (rawname && strcmp (rawname, symname)) {
+					pj_ks (pj, "rawname", rawname);
+				}
 				if (libname) {
 					pj_ks (pj, "libname", libname);
 				}
@@ -2757,7 +2761,10 @@ static char *unique_symflag_for_addr(RCore *core, const char *pfx, const char *l
 		}
 		free (cand);
 	}
-	return base;
+	// too many dupes, the address keeps the name unique
+	char *res = r_str_newf ("%s__0x%" PFMT64x, base, vaddr);
+	free (base);
+	return res;
 }
 
 typedef struct {
@@ -2834,6 +2841,16 @@ static void set_symbol_flag(RCore *core, RBinSymbol *symbol, const SymName *sn, 
 	free (prefixed);
 }
 
+// swift demangling is costly and the mach0 loader already stored the result
+static char *symbol_demangle(RCore *core, RBinSymbol *sym, const char *lang, const char *name, bool keep_lib) {
+	const RBinName *bn = sym->name;
+	if (!keep_lib && !sym->is_imported && lang && !strcmp (lang, "swift")
+			&& bn->name && bn->oname && !strcmp (name, bn->oname) && strcmp (bn->name, bn->oname)) {
+		return strdup (bn->name);
+	}
+	return r_bin_demangle (core->bin->cur, lang, name, sym->vaddr, keep_lib);
+}
+
 // TODO: this allow_mutation is hacky and must disappear
 static void snInit(RCore *core, SymName *sn, RBinSymbol *sym, const char *lang, bool bin_demangle, bool keep_lib, int mode) {
 	const bool allow_mutation = IS_MODE_SET (mode);
@@ -2852,7 +2869,7 @@ static void snInit(RCore *core, SymName *sn, RBinSymbol *sym, const char *lang, 
 	sn->libname = sym->libname? strdup (sym->libname): NULL;
 	sn->demname = NULL;
 	if (bin_demangle && sym->paddr && !has_stored_objc_name) {
-		sn->demname = r_bin_demangle (core->bin->cur, lang, sn->name, sym->vaddr, keep_lib);
+		sn->demname = symbol_demangle (core, sym, lang, sn->name, keep_lib);
 	}
 	if (!allow_mutation && !IS_MODE_JSON (mode)) {
 		return;
@@ -2870,7 +2887,7 @@ static void snInit(RCore *core, SymName *sn, RBinSymbol *sym, const char *lang, 
 		char *demflagbase = NULL;
 		if (!has_stored_objc_name
 				&& symname && (symname[0] == '_' || symname[0] == '$')) {
-			demflagbase = r_bin_demangle (core->bin->cur, lang, symname, sym->vaddr, keep_lib);
+			demflagbase = symbol_demangle (core, sym, lang, symname, keep_lib);
 			if (demflagbase && R_STR_ISEMPTY (demflagbase)) {
 				R_FREE (demflagbase);
 			}
@@ -5732,6 +5749,59 @@ static bool bin_versioninfo(RCore *core, PJ *pj, int mode) {
 	return true;
 }
 
+// Keep the entitlement payload separate from the primary CodeDirectory.
+static bool bin_mach0_signing(RBinFile *bf, PJ *pj) {
+	Sdb *db = bf? sdb_ns (bf->sdb, "info", false): NULL;
+	const char *kind = db? sdb_const_get (db, "mach0.signing", 0): NULL;
+	if (!kind) {
+		return false;
+	}
+	pj_ks (pj, "signing", kind);
+	const char *uuid = sdb_const_get (db, "uuid.0", 0);
+	if (uuid) {
+		pj_ks (pj, "uuid", uuid);
+	}
+	ut64 size = sdb_num_get (db, "mach0.cd.size", 0);
+	if (!size) {
+		return true;
+	}
+	ut64 offset = sdb_num_get (db, "mach0.cd.offset", 0);
+	int type = sdb_num_get (db, "mach0.cd.hash_type", 0);
+	const char *algo = type == 1? "sha1": (type == 2 || type == 3)? "sha256": type == 4? "sha384": NULL;
+	pj_ko (pj, "code_directory");
+	pj_kn (pj, "offset", offset);
+	pj_kn (pj, "size", size);
+	pj_ki (pj, "hash_type", type);
+	pj_kn (pj, "flags", sdb_num_get (db, "mach0.cd.flags", 0));
+	pj_kb (pj, "hardened_runtime", sdb_bool_get (db, "mach0.cd.runtime", 0));
+	const char *id = sdb_const_get (db, "mach0.cd.identifier", 0);
+	if (id) {
+		pj_ks (pj, "identifier", id);
+	}
+	const char *team = sdb_const_get (db, "mach0.cd.team", 0);
+	if (team) {
+		pj_ks (pj, "team_identifier", team);
+	}
+	if (algo && size <= INT_MAX && bf->buf && offset <= r_buf_size (bf->buf) && size <= r_buf_size (bf->buf) - offset) {
+		ut8 *data = malloc (size);
+		if (data && r_buf_read_at (bf->buf, offset, data, size) == size) {
+			RHash *hash = r_hash_new (true, r_hash_name_to_bits (algo));
+			char *digest = hash? r_hash_tostring (hash, algo, data, size): NULL;
+			if (digest && strlen (digest) >= 40) {
+				pj_ks (pj, "hash_algorithm", algo);
+				pj_ks (pj, "full_hash", digest);
+				digest[40] = 0;
+				pj_ks (pj, "cdhash", digest);
+			}
+			free (digest);
+			r_hash_free (hash);
+		}
+		free (data);
+	}
+	pj_end (pj);
+	return true;
+}
+
 static bool bin_signature(RCore *core, PJ *pj, int mode) {
 	bool have_signature = false;
 	RBinFile *cur = r_bin_cur (core->bin);
@@ -5753,6 +5823,7 @@ static bool bin_signature(RCore *core, PJ *pj, int mode) {
 		}
 	}
 	if (IS_MODE_JSON (mode)) {
+		have_signature |= bin_mach0_signing (cur, pj);
 		pj_end (pj);
 	}
 	return have_signature;

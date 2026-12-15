@@ -390,3 +390,25 @@ Usage: m:ext2 journal[j] /mount [sequence block output|-]
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=mcvj opens an ext4 version on the issuing mount and identifies its transaction
+FILE=gzip://bins/fs/ext-journal/ext4-versions.img.gz
+CMDS=<<EOF
+mij base64:L3Jvb3QvbGl2ZQ==~{size}
+miej base64:L3Jvb3QvbGl2ZQ==~{ranges[0].size}
+mcvj base64:L3Jvb3QvbGl2ZQ== 1~{version.transaction}
+mcvj /root/live 1~{hex}
+mcvj /root 2 3 12~{hex}
+mcvj /root/live 8
+EOF
+EXPECT=<<EOF
+9
+9
+201
+76657273696f6e310a
+73696f6e320a
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot open filesystem version at index 8 (complete)
+EOF
+RUN

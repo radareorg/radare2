@@ -139,7 +139,7 @@ static RCoreHelpMessage help_msg_pF = {
 	"pFa", "[jqt] [len]", "decode ASN1/DER from current block (PEM is B64(DER))",
 	"pFA", "[j] [len]", "decode Android Binary XML from current block",
 	"pFb", "[vj] [len]", "decode raw proto buffers in (verbose, JSON) format",
-	"pFB", "[j] [len]", "decode iOS Binary PLIST from current block",
+	"pFB", "[j] [len]", "decode Apple XML or binary plist from current block",
 	"pFJ", "[len]", "decode JWT from current block",
 	"pFJz", "[len]", "decode null-terminated JWT from current block",
 	"pFo", "[j] [len]", "decode ASN1 OID",
@@ -179,9 +179,10 @@ static RCoreHelpMessage help_msg_pr = {
 };
 
 static RCoreHelpMessage help_msg_prg = {
-	"Usage: prg[?ilor]", " [len]", "print raw inflated/decompressed block",
+	"Usage: prg[?ijlor]", " [len]", "print raw inflated/decompressed block",
 	"prg", "", "print gunzipped data of current block",
-	"prgl", "", "decompress current block using LZ4 (adjust blocksize)",
+	"prgl", "", "decompress a raw LZ4 block (adjust blocksize)",
+	"prgj", "", "decode one LZ4 frame or LZMA-Alone stream, print sizes and one block of hex JSON",
 	"prgi", "", "show consumed bytes when inflating",
 	"prgo", "", "show output bytes after inflating",
 	"prgr", "", "print raw deflate decompressed data (no ZLIB headers)",
@@ -900,6 +901,8 @@ static void append_section_addr_prefix(RCore *core, ut64 at, bool show_section, 
 		r_strbuf_fini (&asb);
 	}
 }
+
+#include "r/stream.inc.c"
 
 static void cmd_prcn(RCore *core, const ut8 *block, int len, bool bitsmode) {
 	int i, j;
@@ -1857,6 +1860,8 @@ static void cmd_pFx(RCore *core, const char *input, const ut8 *data, int size) {
 	}
 }
 
+#include "cmd_print_plist.inc.c"
+
 static void cmd_print_fromage(RCore *core, const char *input, const ut8 *data, int size) {
 	switch (*input) {
 	case 'a': // "pFa" // DER/ASN1 encoding
@@ -1996,7 +2001,13 @@ static void cmd_print_fromage(RCore *core, const char *input, const ut8 *data, i
 		} else {
 			PJ *pj = r_core_pj_new (core);
 			if (size > 0) {
-				if (!r_bplist_parse (pj, data, size)) {
+				if (data[0] == '<' || data[0] == 0xef || IS_WHITECHAR (data[0])) {
+					if (!plist_xml (pj, data, size)) {
+						pj_free (pj);
+						R_LOG_ERROR ("XML plist parse error");
+						break;
+					}
+				} else if (!r_bplist_parse (pj, data, size)) {
 					R_LOG_ERROR ("bplist parse error");
 				}
 			} else {
@@ -8930,6 +8941,9 @@ static int cmd_print(void *data, const char *input) {
 				}
 			}
 			break;
+			case 'j': // "prgj"
+				print_stream_json (core);
+				break;
 			case 'l': // "prgl" // lz4
 			{
 				int consumed = 0;
@@ -9273,22 +9287,16 @@ static int cmd_print(void *data, const char *input) {
 				len = len - (len % 4);
 				RStrBuf sb;
 				r_strbuf_init (&sb);
+				RVecPrintColorSpan *flag_colors = r_print_color_spans (core->print, core->addr, len);
 				for (i = 0; i < len; i += 4) {
 					const char *a, *b;
 					char *fn;
 					RPrint *p = core->print;
 					RFlagItem *f;
 					ut32 v = r_read_ble32 (core->block + i, be);
-					if (p && p->colorfor) {
-						a = p->colorfor (p->user, core->addr + i, v, true);
-						if (a && *a) {
-							b = Color_RESET;
-						} else {
-							a = b = "";
-						}
-					} else {
-						a = b = "";
-					}
+					a = r_print_word_color (p, flag_colors, core->addr + i, core->addr + i, v, false);
+					b = R_STR_ISNOTEMPTY (a)? Color_RESET: "";
+					a = r_str_get (a);
 					f = r_flag_get_at (core->flags, v, true);
 					fn = NULL;
 					if (f) {
@@ -9313,6 +9321,7 @@ static int cmd_print(void *data, const char *input) {
 				}
 				r_cons_print (core->cons, r_strbuf_get (&sb));
 				r_strbuf_fini (&sb);
+				RVecPrintColorSpan_free (flag_colors);
 			}
 			break;
 		case 'r': // "pxr"
@@ -9354,22 +9363,16 @@ static int cmd_print(void *data, const char *input) {
 			if (l != 0) {
 				const bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (core->rasm->config);
 				len = len - (len % 2);
+				RVecPrintColorSpan *flag_colors = r_print_color_spans (core->print, core->addr, len);
 				for (i = 0; i < len; i += 2) {
 					const char *a, *b;
 					char *fn;
 					RPrint *p = core->print;
 					RFlagItem *f;
 					ut64 v = (ut64)r_read_ble16 (core->block + i, be);
-					if (p && p->colorfor) {
-						a = p->colorfor (p->user, core->addr + i, v, true);
-						if (a && *a) {
-							b = Color_RESET;
-						} else {
-							a = b = "";
-						}
-					} else {
-						a = b = "";
-					}
+					a = r_print_word_color (p, flag_colors, core->addr + i, core->addr + i, v, false);
+					b = R_STR_ISNOTEMPTY (a)? Color_RESET: "";
+					a = r_str_get (a);
 					f = r_flag_get_at (core->flags, v, true);
 					fn = NULL;
 					if (f) {
@@ -9385,6 +9388,7 @@ static int cmd_print(void *data, const char *input) {
 					r_cons_printf (core->cons, "0x%08" PFMT64x " %s0x%04" PFMT64x "%s %s\n", (ut64)core->addr + i, a, v, b, r_str_get (fn));
 					free (fn);
 				}
+				RVecPrintColorSpan_free (flag_colors);
 			}
 			break;
 		case 'q': // "pxq"
@@ -9411,22 +9415,16 @@ static int cmd_print(void *data, const char *input) {
 				len = len - (len % 8);
 				RStrBuf sb;
 				r_strbuf_init (&sb);
+				RVecPrintColorSpan *flag_colors = r_print_color_spans (core->print, core->addr, len);
 				for (i = 0; i < len; i += 8) {
 					const char *a, *b;
 					char *fn;
 					RPrint *p = core->print;
 					RFlagItem *f;
 					ut64 v = r_read_ble64 (core->block + i, be);
-					if (p && p->colorfor) {
-						a = p->colorfor (p->user, core->addr + i, v, true);
-						if (a && *a) {
-							b = Color_RESET;
-						} else {
-							a = b = "";
-						}
-					} else {
-						a = b = "";
-					}
+					a = r_print_word_color (p, flag_colors, core->addr + i, core->addr + i, v, false);
+					b = R_STR_ISNOTEMPTY (a)? Color_RESET: "";
+					a = r_str_get (a);
 					f = r_flag_get_at (core->flags, v, true);
 					fn = NULL;
 					if (f) {
@@ -9449,6 +9447,7 @@ static int cmd_print(void *data, const char *input) {
 				}
 				r_cons_print (core->cons, r_strbuf_get (&sb));
 				r_strbuf_fini (&sb);
+				RVecPrintColorSpan_free (flag_colors);
 			}
 			break;
 		case 's': // "pxs"
