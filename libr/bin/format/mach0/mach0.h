@@ -115,7 +115,7 @@ struct reloc_t {
 	ut8 type;
 	ut64 ntype;
 	int ord;
-	char name[256];
+	const char *name; // borrowed from the Mach-O relocation name pool
 	bool external;
 	bool pc_relative;
 	ut8 size;
@@ -257,6 +257,7 @@ struct MACH0_(obj_t) {
 	RVecRBinImport imports_cache;
 	bool relocs_loaded;
 	RSkipList *relocs_cache;
+	RStrConstPool reloc_names;
 	RVecRBinReloc reloc_fixups;
 	ut8 *internal_buffer;
 	int internal_buffer_size;
