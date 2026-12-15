@@ -1301,6 +1301,18 @@ static void swift_build_function(TypeStack *ts, const char *conv, bool athrows, 
 // symbolic references (control bytes 0x01-0x1f) are resolved through the
 // given callback, so this works for any container format (mach-o, elf, ...)
 R_API char *r_bin_demangle_swift_typeref(const ut8 *p, int len, ut64 va, RBinSwiftResolver resolver, void *user) {
+	// Imported nominal descriptors can use word substitutions within the type name.
+	if (!resolver && len > 0 && isdigit (*p)) {
+		Sdm d = { .s = (const char *)p, .len = len };
+		char *type = NULL;
+		if (sdm_parse (&d) && d.nstack == 1 && d.stack[0]->kind == K_Type) {
+			type = sdm_print_global (d.stack[0], true);
+		}
+		sdm_free (&d);
+		if (type) {
+			return type;
+		}
+	}
 	TypeStack ts = { {0} };
 	bool athrows = false, aasync = false;
 	char *actor = NULL;

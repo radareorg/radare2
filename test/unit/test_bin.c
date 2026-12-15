@@ -8,6 +8,14 @@
 
 //TODO test r_str_chop_path
 
+static bool test_swift_nominal_typerefs(void) {
+	const ut8 registrar[] = "11Observation0A9RegistrarVMn";
+	const ut8 result[] = "6Speech0A11TranscriberC6ResultV";
+	mu_assert_streq_free (r_bin_demangle_swift_typeref (registrar, sizeof (registrar) - 3, 0, NULL, NULL), "Observation.ObservationRegistrar", "descriptor without Mn suffix");
+	mu_assert_streq_free (r_bin_demangle_swift_typeref (result, sizeof (result) - 1, 0, NULL, NULL), "Speech.SpeechTranscriber.Result", "substituted parent name");
+	mu_end;
+}
+
 static bool test_swift_concurrency_typerefs(void) {
 	const ut8 task[] = "ScTyyts5NeverOGSg";
 	const ut8 continuation[] = "ScCySis5NeverOG";
@@ -1499,6 +1507,7 @@ bool test_r_bin_mach0_coresym_bounds(void) {
 }
 
 bool all_tests(void) {
+	mu_run_test (test_swift_nominal_typerefs);
 	mu_run_test (test_swift_concurrency_typerefs);
 	mu_run_test (test_r_bin_symbol_physical_fallback);
 	mu_run_test (test_r_bin_debugger_buffer_layout);

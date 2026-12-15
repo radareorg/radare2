@@ -317,7 +317,7 @@ EXPECT=<<EOF
 0x1003bf520 [0x1002d5294 - 0x1002d5294]      0 objc class 104 Mastodon.ReportCommentTableViewCell(Mastodon) :: Mastodon.ReportCommentTableViewCell
 0x1003bf6c0 [0x1002d7f68 - 0x1002d817c]    532 objc class 105 Mastodon.ViewControllerAnimatedTransitioning(Mastodon) :: Mastodon.ViewControllerAnimatedTransitioning
 0x1003bfc00 [0x1002dbb5c - 0x1002dbb9c]     64 objc class 106 Mastodon.ReportViewController(Mastodon) :: Mastodon.ReportViewController
-0x1002eae4c [0x1002eae4c - 0x1002eae4c]      0 swift class 107 Mastodon.ProfilePagingViewController :: ?
+0x1002eae4c [0x1002eae4c - 0x1002eae4c]      0 swift class 107 Mastodon.ProfilePagingViewController :: XLPagerTabStrip.ButtonBarPagerTabStripViewController
 0x1002eaedc [0x1002eaedc - 0x1002eaedc]      0 swift class 108 __C.Operation
 0x1002eaf0c [0x1002eaf0c - 0x1002eaf0c]      0 swift class 109 __C.UIEdgeInsets
 0x1002eaf38 [0x1002eaf38 - 0x1002eaf38]      0 swift class 110 __C.CGVector
@@ -392,7 +392,7 @@ EXPECT=<<EOF
 0x1002ee658 [0x1002ee658 - 0x1002ee658]      0 swift class 179 Mastodon.PrimaryActionButton.Action
 0x1002ee70c [0x100051328 - 0x1000513e4]    188 swift class 180 Mastodon.AppearanceView :: __C.UIView
 0x1002ee7f8 [0x1002ee7f8 - 0x1002ee7f8]      0 swift class 181 Mastodon.CustomSearchController :: __C.UISearchController
-0x1002ee84c [0x1002ee84c - 0x1002ee84c]      0 swift class 182 Mastodon.SearchDetailViewController :: ?
+0x1002ee84c [0x1002ee84c - 0x1002ee84c]      0 swift class 182 Mastodon.SearchDetailViewController :: Pageboy.PageboyViewController
 0x1002eea30 [0x1002eea30 - 0x1002eea30]      0 swift class 183 Mastodon.MastodonServerRulesViewModel
 0x1002eeaf4 [0x1002eeaf4 - 0x1002eeaf4]      0 swift class 184 Mastodon.MastodonResendEmailViewController :: __C.UIViewController
 0x1002eeb5c [0x1002eeb5c - 0x1002eeb5c]      0 swift class 185 Mastodon.URLActivityItemWithMetadata :: __C.NSObject
@@ -520,7 +520,7 @@ EXPECT=<<EOF
 0x1002f503c [0x1002f503c - 0x1002f503c]      0 swift class 307 Mastodon.DiscoveryCommunityViewModel.State.Idle :: Mastodon.DiscoveryCommunityViewModel.State
 0x1002f508c [0x1002f508c - 0x1002f508c]      0 swift class 308 Mastodon.DiscoveryCommunityViewModel.State.Loading :: Mastodon.DiscoveryCommunityViewModel.State
 0x1002f5118 [0x1002f5118 - 0x1002f5118]      0 swift class 309 Mastodon.DiscoveryCommunityViewModel.State.NoMore :: Mastodon.DiscoveryCommunityViewModel.State
-0x1002f5180 [0x1000fc5e4 - 0x1000fcfc8]   2532 swift class 310 Mastodon.PickServerLoaderTableViewCell :: ?
+0x1002f5180 [0x1000fc5e4 - 0x1000fcfc8]   2532 swift class 310 Mastodon.PickServerLoaderTableViewCell :: MastodonUI.TimelineLoaderTableViewCell
 0x1002f51dc [0x1002f51dc - 0x1002f51dc]      0 swift class 311 Mastodon.ReportHeadlineTableViewCell :: __C.UITableViewCell
 0x1002f528c [0x1002f528c - 0x1002f528c]      0 swift class 312 Mastodon.FamiliarFollowersViewModel
 0x1002f5384 [0x1002f5384 - 0x1002f5384]      0 swift class 313 Mastodon.ThreadMetaView :: __C.UIView
@@ -537,7 +537,7 @@ EXPECT=<<EOF
 0x1002f5828 [0x1002f5828 - 0x1002f5828]      0 swift class 324 Mastodon.SearchResultItem.BottomLoaderAttribute
 0x1002f58c4 [0x1002f58c4 - 0x1002f58c4]      0 swift class 325 Mastodon.SearchResultItem
 0x1002f59e0 [0x1002f59e0 - 0x1002f59e0]      0 swift class 326 Mastodon.SuggestionAccountViewController :: __C.UIViewController
-0x1002f5b14 [0x1002f5b14 - 0x1002f5b14]      0 swift class 327 Mastodon.MediaPreviewPagingViewController :: ?
+0x1002f5b14 [0x1002f5b14 - 0x1002f5b14]      0 swift class 327 Mastodon.MediaPreviewPagingViewController :: Pageboy.PageboyViewController
 0x1002f5b60 [0x1002f5b60 - 0x1002f5b60]      0 swift class 328 Mastodon.StatusEditHistoryViewController :: __C.UIViewController
 0x1002f5c2c [0x1002f5c2c - 0x1002f5c2c]      0 swift class 329 Mastodon.MastodonRegisterViewModel
 0x1002f5ce8 [0x1002f5ce8 - 0x1002f5ce8]      0 swift class 330 Mastodon.MastodonRegisterViewModel.ValidateState
@@ -679,7 +679,7 @@ EXPECT=<<EOF
 0x1002fce10 [0x1002fce10 - 0x1002fce10]      0 swift class 466 Mastodon.MastodonResendEmailViewModel
 0x1002fcec4 [0x1002fcec4 - 0x1002fcec4]      0 swift class 467 Mastodon.ReportReasonView
 0x1002fd0d4 [0x1002fd0d4 - 0x1002fd0d4]      0 swift class 468 Mastodon.ReportReasonRowView
-0x1002fd23c [0x1002fd23c - 0x1002fd23c]      0 swift class 469 Mastodon.NotificationViewController :: ?
+0x1002fd23c [0x1002fd23c - 0x1002fd23c]      0 swift class 469 Mastodon.NotificationViewController :: Tabman.TabmanViewController
 0x1002fd378 [0x1002fd378 - 0x1002fd378]      0 swift class 470 Mastodon.NotificationViewController.CategorySwitch
 0x1002fd4f0 [0x1002fd4f0 - 0x1002fd4f0]      0 swift class 471 Mastodon.SuggestionAccountTableViewCell :: __C.UITableViewCell
 0x1002fd54c [0x1002fd54c - 0x1002fd54c]      0 swift class 472 Mastodon.SearchTransitionController :: __C.NSObject
@@ -742,7 +742,7 @@ EXPECT=<<EOF
 0x1003003d0 [0x1003003d0 - 0x1003003d0]      0 swift class 529 Mastodon.HashtagTimelineViewController :: __C.UIViewController
 0x100300550 [0x100300550 - 0x100300550]      0 swift class 530 Mastodon.DiscoverySection.Configuration
 0x1003005e4 [0x1003005e4 - 0x1003005e4]      0 swift class 531 Mastodon.DiscoverySection
-0x1003006f8 [0x1003006f8 - 0x1003006f8]      0 swift class 532 Mastodon.HashtagTimelineHeaderViewActionButton :: ?
+0x1003006f8 [0x1003006f8 - 0x1003006f8]      0 swift class 532 Mastodon.HashtagTimelineHeaderViewActionButton :: MastodonUI.RoundedEdgesButton
 0x100300808 [0x100300808 - 0x100300808]      0 swift class 533 Mastodon.ComposeStatusPollOptionAppendEntryCollectionViewCell :: __C.UICollectionViewCell
 0x100300870 [0x100300870 - 0x100300870]      0 swift class 534 Mastodon.MediaPreviewVideoViewController :: __C.UIViewController
 0x1003009fc [0x100241d24 - 0x100243c10]   7916 swift class 535 Mastodon.MastodonLoginViewController :: __C.UIViewController
@@ -763,7 +763,7 @@ EXPECT=<<EOF
 0x10030218c [0x10030218c - 0x10030218c]      0 swift class 550 Mastodon.DiscoveryForYouViewModel
 0x10030278c [0x10030278c - 0x10030278c]      0 swift class 551 Mastodon.ProfileHeaderViewController :: __C.UIViewController
 0x100302854 [0x100302854 - 0x100302854]      0 swift class 552 Mastodon.ProfileHeaderViewController.ImageType
-0x100302e70 [0x10026c8d4 - 0x10026e194]   6336 swift class 553 Mastodon.DiscoveryViewController :: ?
+0x100302e70 [0x10026c8d4 - 0x10026e194]   6336 swift class 553 Mastodon.DiscoveryViewController :: Tabman.TabmanViewController
 0x100302fc8 [0x100302fc8 - 0x100302fc8]      0 swift class 554 Mastodon.ProfileViewController :: __C.UIViewController
 0x100303588 [0x100303588 - 0x100303588]      0 swift class 555 Mastodon.AltTextViewController :: __C.UIViewController
 0x1003035dc [0x1003035dc - 0x1003035dc]      0 swift class 556 Mastodon.NotificationTableViewCell.ViewModel
