@@ -1537,8 +1537,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 		if (strstr (uri, "://")) {
 			r_core_cmdf (r, "=+ %s", uri);
 		} else {
-			argv[opt.ind] = r_str_newf ("http://%s/cmd/", argv[opt.ind]);
-			r_core_cmdf (r, "=+ %s", argv[opt.ind]);
+			r_core_cmdf (r, "=+ http://%s/cmd/", uri);
 		}
 		r_core_cmd0 (r, "=!=0");
 #if DASH_IS_MALLOC
