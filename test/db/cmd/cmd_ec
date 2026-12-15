@@ -395,6 +395,51 @@ EOF
 EXPECT_ERR=
 RUN
 
+NAME=hook palette reload during pd keeps colors valid (no UAF)
+FILE=malloc://64
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx 909090
+CC one @ 0
+CC two @ 1
+CC three @ 2
+ahe 1 @ 0
+ahe 2,1,TRAP @ 1
+ahe 1 @ 2
+e asm.emu=true
+e cmd.esil.trap=e scr.color=2
+e scr.color=3
+e scr.html=true
+pd 3
+EOF
+EXPECT=<<EOF
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style='color:#13a10e;text-decoration:underline overline'>0x00000000</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style='color:#3a96dd'>90</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style='color:#0037da'>nop</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style='color:#cccccc'>;&nbsp;one</span><br />
+
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style='color:#13a10e'>0x00000001</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style='color:#3a96dd'>90</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style='color:#0037da'>nop</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style='color:#cccccc'>;&nbsp;two</span><br />
+
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style='color:#00af00'>0x00000002</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style='color:#5fafff'>90</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style='color:#005fff'>nop</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style='color:#c6c6c6'>;&nbsp;three</span><br />
+
+EOF
+RUN
+
+NAME=hook palette reload during aor keeps colors valid (no UAF)
+FILE=malloc://64
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx 909090
+ahe 1 @ 0
+ahe 2,1,TRAP @ 1
+ahe 1 @ 2
+e cmd.esil.trap=ec label rgb:010203
+e scr.color=3
+e scr.html=true
+aor 3
+EOF
+EXPECT=<<EOF
+<span style='color:#3a96dd'>0x0</span>&nbsp;1<br />1<br /><span style='color:#3a96dd'>0x1</span>&nbsp;2,1,TRAP<br /><span style='color:#010203'>0x2</span>&nbsp;1<br />1
+EOF
+RUN
+
 NAME=str palette key and deprecated ai.ascii alias color code strings
 FILE=malloc://512
 CMDS=<<EOF
