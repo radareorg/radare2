@@ -2786,6 +2786,9 @@ static int fcn_walk(RAnal *anal, RAnalFunction *fcn, ut64 addr, ut64 len, bool f
 	w.walk_depth = RVecAnalBlockPtr_empty (&fcn->bbs);
 	w.ra.cache_addr = UT64_MAX;
 	RVecWalkFrame_init (&w.frames);
+	// A comparison can bound a jump table only within the same walk.
+	const ut64 saved_cmpval = anal->cmpval;
+	anal->cmpval = UT64_MAX;
 	fcn_scan (&w, addr);
 	while (!RVecWalkFrame_empty (&w.frames)) {
 		const WalkFrame f = *RVecWalkFrame_last (&w.frames);
@@ -2825,6 +2828,7 @@ static int fcn_walk(RAnal *anal, RAnalFunction *fcn, ut64 addr, ut64 len, bool f
 		fcn_scan (&w, f.enter.addr);
 	}
 	RVecWalkFrame_fini (&w.frames);
+	anal->cmpval = saved_cmpval;
 	r_unref (fcn);
 	return w.failed? R_ANAL_RET_ERROR: w.last_ret;
 }

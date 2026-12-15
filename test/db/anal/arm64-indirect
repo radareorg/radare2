@@ -237,3 +237,24 @@ cases: 92
 0x100003c64
 EOF
 RUN
+
+NAME=arm64 jump table ignores comparisons from another function
+FILE=malloc://0x1000
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 1f040071c0035fd6 @ 0x40
+wx c9370010aa0700102b6960384a090b8b40011fd6 @ 0x108
+wx c0035fd6c0035fd6c0035fd6c0035fd6c0035fd6c0035fd6 @ 0x200
+wx 000102030405 @ 0x800
+af @ 0x40
+af @ 0x108
+afbi @ 0x108~cases:~?
+f~case.~?
+afij @ 0x108~{0.nbbs}
+EOF
+EXPECT=<<EOF
+0
+0
+1
+EOF
+RUN
