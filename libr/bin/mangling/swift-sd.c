@@ -1421,6 +1421,11 @@ R_API char *r_bin_demangle_swift_typeref(const ut8 *p, int len, ut64 va, RBinSwi
 			i++;
 			break;
 		case '_':
+			// A one-protocol existential keeps the type already on the stack.
+			if (i + 1 < len && p[i + 1] == 'p' && ts.n > 0 && !(ts.mark[ts.n - 1] & TS_LIST)) {
+				i += 2;
+				break;
+			}
 			if (ts.n > 0) {
 				ts.mark[ts.n - 1] |= TS_FIRST;
 			}

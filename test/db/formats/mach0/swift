@@ -1718,7 +1718,7 @@ EXPECT=<<EOF
       {
         "name": "delegate",
         "kind": "property",
-        "type": "WheresMyBrowser.WKOptionsCellDelegate",
+        "type": "WheresMyBrowser.WKOptionsCellDelegate?",
         "addr": 4295135720
       },
       {

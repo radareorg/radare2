@@ -18,10 +18,12 @@ static bool test_swift_nominal_typerefs(void) {
 
 static bool test_swift_concurrency_typerefs(void) {
 	const ut8 task[] = "ScTyyts5NeverOGSg";
+	const ut8 throwing[] = "ScTy10Foundation3URLVs5Error_pGSg";
 	const ut8 continuation[] = "ScCySis5NeverOG";
 	const ut8 actor[] = "SbyYbScMYcc";
 	const ut8 truncated[] = "Sc";
 	mu_assert_streq_free (r_bin_demangle_swift_typeref (task, sizeof (task) - 1, 0, NULL, NULL), "Swift.Task<(), Swift.Never>?", "optional task and its failure type");
+	mu_assert_streq_free (r_bin_demangle_swift_typeref (throwing, sizeof (throwing) - 1, 0, NULL, NULL), "Swift.Task<Foundation.URL, Swift.Error>?", "existential failure type keeps the enclosing task");
 	mu_assert_streq_free (r_bin_demangle_swift_typeref (continuation, sizeof (continuation) - 1, 0, NULL, NULL), "Swift.CheckedContinuation<Swift.Int, Swift.Never>", "continuation type arguments");
 	mu_assert_streq_free (r_bin_demangle_swift_typeref (actor, sizeof (actor) - 1, 0, NULL, NULL), "@Swift.MainActor () -> Swift.Bool", "the actor qualifies the function");
 	mu_assert_null (r_bin_demangle_swift_typeref (truncated, sizeof (truncated) - 1, 0, NULL, NULL), "missing concurrency substitution");
