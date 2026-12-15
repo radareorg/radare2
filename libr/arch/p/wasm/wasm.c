@@ -244,6 +244,7 @@ static WasmOpDef opcodes_threads[256] = {
 	[WASM_OP_I64ATOMICWAIT ] = { "i64.atomic.wait", 1, 1 },
 	[WASM_OP_I32ATOMICLOAD] = { "i32.atomic.load", 3, 3 },
 	[WASM_OP_I64ATOMICLOAD] = { "i64.atomic.load", 3, 3 },
+	[WASM_OP_I32ATOMICLOAD8U] = { "i32.atomic.load8_u", 3, 3 },
 	[WASM_OP_I32ATOMICLOAD16U] = { "i32.atomic.load16_u" , 3, 3 },
 	[WASM_OP_I64ATOMICLOAD8U] = { "i64.atomic.load8_u" , 3, 3 },
 	[WASM_OP_I64ATOMICLOAD16U] = { "i64.atomic.load16_u" , 3, 3 },
@@ -831,20 +832,20 @@ R_IPI int wasm_asm(const char *str, ut8 *buf, int buf_len) {
 		}
 	}
 	// Check extensions
-	if (len == 0) {
-		for (i = 0; i < 0xff; i++) {
-			opdef = &opcodes_threads[i];
-			if (opdef->txt) {
-				if (!strcmp (opdef->txt, tmp)) {
-					buf[len++] = 0xfe;
-					buf[len++] = i;
-					break;
-				}
+	for (i = 0; i < 0xff; i++) {
+		opdef = &opcodes_threads[i];
+		if (opdef->txt && !strcmp (opdef->txt, tmp)) {
+			buf[len++] = 0xfe;
+			buf[len++] = i;
+			// every listed threads opcode takes a memarg: alignment and offset
+			const char *p = str + strlen (tmp);
+			if (!wasm_next_index (&p, buf, &len, buf_len) || !wasm_next_index (&p, buf, &len, buf_len)) {
+				return -1;
 			}
+			return *r_str_trim_head_ro (p)? -1: len;
 		}
 	}
-	// TODO: parse immediates
-	return len > 0? len: -1;
+	return -1;
 }
 
 // disassemble an instruction from the given buffer.
@@ -1450,6 +1451,9 @@ R_IPI int wasm_dis(WasmOp *op, const ut8 *buf, int buf_len, bool txt) {
 		op->op.atomic = id;
 		WasmOpDef *opdef = &opcodes_threads[id];
 		switch (id) {
+		case WASM_OP_ATOMICNOTIFY:
+		case WASM_OP_I32ATOMICWAIT:
+		case WASM_OP_I64ATOMICWAIT:
 		case WASM_OP_I32ATOMICLOAD:
 		case WASM_OP_I64ATOMICLOAD:
 		case WASM_OP_I32ATOMICLOAD8U:
@@ -1506,6 +1510,13 @@ R_IPI int wasm_dis(WasmOp *op, const ut8 *buf, int buf_len, bool txt) {
 		case WASM_OP_I64ATOMICRMW8UXCHG:
 		case WASM_OP_I64ATOMICRMW16UXCHG:
 		case WASM_OP_I64ATOMICRMW32UXCHG:
+		case WASM_OP_I32ATOMICRMWCMPXCHG:
+		case WASM_OP_I64ATOMICRMWCMPXCHG:
+		case WASM_OP_I32ATOMICRMW8UCMPXCHG:
+		case WASM_OP_I32ATOMICRMW16UCMPXCHG:
+		case WASM_OP_I64ATOMICRMW8UCMPXCHG:
+		case WASM_OP_I64ATOMICRMW16UCMPXCHG:
+		case WASM_OP_I64ATOMICRMW32UCMPXCHG:
 			{
 				ut32 flag = 0, offset = 0;
 				size_t n = read_u32_leb128 (buf + 2, buf + buf_len, &flag);
