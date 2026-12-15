@@ -6021,7 +6021,6 @@ bool fcn_merge_add_cb(RAnalBlock *block, RAnalFunction *fcn) {
 /* Join function at addr2 into function at addr */
 // addr use to be core->addr
 R_API void r_core_anal_fcn_merge(RCore *core, ut64 addr, ut64 addr2) {
-	RAnalBlock **iter_fcn;
 	RListIter *iter_merge;
 	RAnalBlock *bb;
 	RAnalFunction *f1 = r_anal_get_function_at (core->anal, addr);
@@ -6036,8 +6035,9 @@ R_API void r_core_anal_fcn_merge(RCore *core, ut64 addr, ut64 addr2) {
 	}
 
 	// Join f2 BBs into f1
-	R_VEC_FOREACH (&f1->bbs, iter_fcn) {
-		bb = *iter_fcn;
+	// fcn_merge_add_cb appends to the vector being walked and may realloc it, so walk by index
+	R_VEC_FOREACH_I (&f1->bbs, i) {
+		bb = *RVecAnalBlockPtr_at (&f1->bbs, i);
 		struct r_merge_ctx_t merge = {
 			.anal = core->anal,
 			.cur = f1,
@@ -6058,8 +6058,9 @@ R_API void r_core_anal_fcn_merge(RCore *core, ut64 addr, ut64 addr2) {
 	}
 
 	// Join f1 BBs into f2
-	R_VEC_FOREACH (&f2->bbs, iter_fcn) {
-		bb = *iter_fcn;
+	// fcn_merge_add_cb appends to the vector being walked and may realloc it, so walk by index
+	R_VEC_FOREACH_I (&f2->bbs, i) {
+		bb = *RVecAnalBlockPtr_at (&f2->bbs, i);
 		struct r_merge_ctx_t merge = {
 			.anal = core->anal,
 			.cur = f2,
