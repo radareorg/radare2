@@ -2684,14 +2684,14 @@ addiusp -0x38
 jraddiusp 0
 mnemonic: jraddiusp
 stackop: inc
-stackptr: 18446744073709551596
+stackptr: -20
 mnemonic: addiusp
 stackop: inc
 stackptr: 56
 mnemonic: jraddiusp
 stackop: inc
 stackop: inc
-stackptr: 18446744073709551596
+stackptr: -20
 bz.b w5, 4
 mnemonic: bz.b
 EOF

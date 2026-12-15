@@ -1564,7 +1564,7 @@ EOF
 EXPECT=<<EOF
 stackframe: 24
 stackptr: 8
-stackptr: 18446744073709551608
+stackptr: -8
 EOF
 RUN
 
@@ -1616,7 +1616,7 @@ aoj 1 @ 4~{0.stackptr}
 EOF
 EXPECT=<<EOF
 4
-18446744073709551612
+-4
 EOF
 RUN
 
@@ -1630,7 +1630,7 @@ aoj 1 @ 4~{0.stackptr}
 EOF
 EXPECT=<<EOF
 4
-18446744073709551612
+-4
 EOF
 RUN
 

@@ -807,14 +807,16 @@ unaligned
 EOF
 RUN
 
-NAME=aoj preserves negative stack deltas
+NAME=ao and aoj preserve negative stack deltas
 FILE=hex://c3
 CMDS=<<EOF
 e asm.arch=x86
 e asm.bits=64
+ao 1~stackptr
 aoj 1~{[0].stackptr}
 EOF
 EXPECT=<<EOF
+stackptr: -8
 -8
 EOF
 RUN

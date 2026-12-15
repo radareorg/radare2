@@ -565,7 +565,7 @@ afvW
     var_8h  0x8
    var_50h
 stackptr: 80
-stackptr: 18446744073709547520
+stackptr: -4096
 val: 0x00001000
 val: 0x00001000
 EOF
@@ -1720,16 +1720,16 @@ EOF
 EXPECT=<<EOF
 type: store
 stackop: inc
-stackptr: 18446744073709551600
+stackptr: -16
 type: load
 stackop: inc
-stackptr: 18446744073709551600
+stackptr: -16
 type: load
 stackop: inc
-stackptr: 18446744073709551584
+stackptr: -32
 type: load
 stackop: inc
-stackptr: 18446744073709551608
+stackptr: -8
 type: load
 EOF
 RUN

@@ -192,7 +192,7 @@ fail: 0x00000008
 cond: ne
 type: ret
 stackop: inc
-stackptr: 18446744073709551608
+stackptr: -8
 EOF
 RUN
 
@@ -472,7 +472,7 @@ aer?esp
 EOF
 EXPECT=<<EOF
 stackptr: 22
-stackptr: 18446744073709551614
+stackptr: -2
 After ENTER
 0x0001017e
 0x0001016a
@@ -507,7 +507,7 @@ aer?esp
 EOF
 EXPECT=<<EOF
 stackptr: 28
-stackptr: 18446744073709551612
+stackptr: -4
 After ENTER
 0x0002017c
 0x00020164
@@ -540,7 +540,7 @@ ar esp
 EOF
 EXPECT=<<EOF
 stackptr: 16
-stackptr: 18446744073709551600
+stackptr: -16
 0x000001f0
 0002
 3412
@@ -571,7 +571,7 @@ ar esp
 EOF
 EXPECT=<<EOF
 stackptr: 16
-stackptr: 18446744073709551600
+stackptr: -16
 0x000101f0
 0002
 7856
@@ -619,7 +619,7 @@ EXPECT=<<EOF
 stackptr: 256
 stackptr: 8
 stackptr: 22
-stackptr: 18446744073709551614
+stackptr: -2
 stackptr: 65543
 ENTER level 31
 0x1234503f8
@@ -684,7 +684,7 @@ ar sp
 EOF
 EXPECT=<<EOF
 stackptr: 4
-stackptr: 18446744073709551612
+stackptr: -4
 0x000001fc
 43021000
 0x00100243
