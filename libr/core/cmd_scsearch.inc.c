@@ -103,7 +103,10 @@ static int syscall_regmap_find_offset(SyscallRegMap *map, int offset) {
 	return -1;
 }
 
-static bool syscall_regmap_init(SyscallRegMap *map, RReg *reg) {
+// the names are profile-owned and r_anal_op may reload the profile on arch or bits hints,
+// so they are interned in the constpool to survive the reload
+static bool syscall_regmap_init(SyscallRegMap *map, RAnal *anal) {
+	RReg *reg = anal->reg;
 	RListIter *iter;
 	RRegItem *item;
 
@@ -127,7 +130,7 @@ static bool syscall_regmap_init(SyscallRegMap *map, RReg *reg) {
 			slot = RVecSyscallRegSlot_at (&map->slots, idx);
 		}
 		if (slot && item->size > slot->size) {
-			slot->name = item->name;
+			slot->name = r_str_constpool_get (&anal->constpool, item->name);
 			slot->size = item->size;
 		}
 	}
@@ -853,14 +856,15 @@ static void do_syscall_search(RCore *core, RSearchParameters *param) {
 	SyscallRegMap regmap;
 	SyscallRegState local_state;
 	RVecSyscallFunctionCache fcn_cache;
-	const char *screg = r_reg_alias_getname (core->anal->reg, R_REG_ALIAS_SN);
+	// interned: code with other arch or bits hints reloads the reg profile and frees its alias names
+	const char *screg = r_str_constpool_get (&core->anal->constpool, r_reg_alias_getname (core->anal->reg, R_REG_ALIAS_SN));
 	ut8 *buf = malloc (bsize);
 
 	if (!buf) {
 		R_LOG_ERROR ("Cannot allocate %d byte(s)", bsize);
 		return;
 	}
-	if (!syscall_regmap_init (&regmap, core->anal->reg)) {
+	if (!syscall_regmap_init (&regmap, core->anal)) {
 		free (buf);
 		return;
 	}

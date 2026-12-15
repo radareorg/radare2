@@ -651,6 +651,13 @@ static RAnalOp *optimizer_op(RCore *core, const RVecDisasmOp *ops, ut64 addr, RA
 	return op;
 }
 
+// ops of the pass, decoded up front: arch or bits hints reload the reg profile in r_core_anal_op()
+// and free both RRegItems and profile-owned strings the pass keeps using
+static void pdc_decoded_free(void *p) {
+	r_anal_op_free (((RAnalOp **)p)[1]);
+	free (p);
+}
+
 char *pdc_optimize(RCore *core, char *code, const RVecDisasmOp *ops) {
 	code = fold_resolved_refs (core, code);
 	if (!r_config_get_b (core->config, "pdc.optimize")) {
@@ -659,28 +666,37 @@ char *pdc_optimize(RCore *core, char *code, const RVecDisasmOp *ops) {
 	RList *lines = r_str_split_duplist (code, "\n", false);
 	RBitset *dead = r_bitset_new ();
 	RBitset *live = r_bitset_new ();
+	// Decode every line before the register lookups: hints on the decoded addresses can
+	// reload the reg profile and free the items borrowed below, mid-pass.
+	RList *lop = r_list_newf (pdc_decoded_free);
+	RListIter *it;
+	char *line;
+	r_list_foreach (lines, it, line) {
+		PdcExpr expr = parse_expr (core, line);
+		free (expr.rhs);
+		RAnalOp *entry[2] = { NULL, NULL };
+		if (expr.addr != UT64_MAX) {
+			entry[0] = optimizer_op (core, ops, expr.addr, &entry[1]);
+		}
+		r_list_append (lop, r_mem_dup ((void *)entry, sizeof (entry)));
+	}
 	RRegItem *sp = find_reg (core->anal->reg, "SP");
 	RRegItem *bp = find_reg (core->anal->reg, "BP");
 	RRegItem *pc = find_reg (core->anal->reg, "PC");
 	const int bits = r_config_get_i (core->config, "asm.bits");
-	RListIter *it;
-	char *line;
 	PdcExpr next = {0};
 	RListIter *consumer = NULL;
 	bool next_safe = false;
-	RAnalOp *op = NULL;
-	RAnalOp *decoded = NULL;
+	RListIter *deco = r_list_tail (lop);
 	// Unknown live-outs stay live; a write makes a register dead until its next read.
 	r_list_foreach_prev (lines, it, line) {
-		PdcExpr expr = parse_expr (core, line);
-		if (!op) {
-			op = optimizer_op (core, ops, expr.addr, &decoded);
-		}
+		RAnalOp **entry = deco? deco->data: NULL;
+		RAnalOp *op = entry? entry[0]: NULL;
 		// Delayed transfers and their slots are barriers; reuse the decoded previous op.
-		const char *before = it->p? r_str_trim_head_ro (it->p->data): "";
-		RAnalOp *previous_decoded = NULL;
-		RAnalOp *previous = r_str_startswith (before, "0x")
-			? optimizer_op (core, ops, r_num_get (NULL, before), &previous_decoded): NULL;
+		RAnalOp **pentry = deco && deco->p? deco->p->data: NULL;
+		RAnalOp *previous = pentry? pentry[0]: NULL;
+		// no more decoding from here on, so the profile-owned dst stays valid
+		PdcExpr expr = parse_expr (core, line);
 		bool delayed = (op && op->delay) || (previous && previous->delay);
 		bool pure = op && !delayed && expr.dst && expr.dst->type == R_REG_TYPE_GPR
 			&& expr.dst->size == bits && op->stackop == R_ANAL_STACK_NULL
@@ -743,11 +759,9 @@ char *pdc_optimize(RCore *core, char *code, const RVecDisasmOp *ops) {
 			it->data = NULL;
 		}
 		free (expr.rhs);
-		r_anal_op_free (decoded);
-		decoded = previous_decoded;
-		op = previous;
+		deco = deco? deco->p: NULL;
 	}
-	r_anal_op_free (decoded);
+	r_list_free (lop);
 	free (next.rhs);
 	r_bitset_free (dead);
 	r_bitset_free (live);

@@ -692,3 +692,19 @@ EXPECT=<<EOF2
     x8 = 0
 EOF2
 RUN
+
+NAME=pdc optimizer registers survive a bits switch inside a function
+FILE=malloc://64
+ARGS=-a x86 -b 32 -e anal.vars=false -e pdc.optimize=true
+CMDS=<<EOF
+wx b8010000007409bb02000000eb00b80300c3b805000000c3
+ahb 32 @ 0
+ahb 16 @ 0xd
+ahb 32 @ 0x11
+af
+pdc~return
+EOF
+EXPECT=<<EOF
+        return 5
+EOF
+RUN

@@ -3014,3 +3014,19 @@ $backend
 1
 EOF
 RUN
+
+NAME=pdc return register survives a bits switch inside a function
+FILE=malloc://64
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx 740aeb0490c3000090c30000909090ffff
+ahb 32 @ 0
+ahb 16 @ 5
+af
+pdc~return
+EOF
+EXPECT=<<EOF
+        return
+        return ax;
+EOF
+RUN

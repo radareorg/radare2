@@ -2543,7 +2543,8 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 	const char *cc_a1 = r_anal_cc_argloc (state.core->anal, cc, 1, 0, -1);
 	const char *a0 = cc_a0? pseudo_arg_name (state.core->anal, cc_a0): r_reg_alias_getname (state.core->anal->reg, R_REG_ALIAS_A0);
 	const char *a1 = cc_a1? pseudo_arg_name (state.core->anal, cc_a1): r_reg_alias_getname (state.core->anal->reg, R_REG_ALIAS_A1);
-	state.r0 = r_reg_alias_getname (state.core->anal->reg, R_REG_ALIAS_R0);
+	// interned: blocks with other arch or bits hints reload the reg profile and free its alias names
+	state.r0 = r_str_constpool_get (&state.core->anal->constpool, r_reg_alias_getname (state.core->anal->reg, R_REG_ALIAS_R0));
 	const char *r0 = state.r0;
 	if (!inline_output && !block_output) {
 		if (show_c_headers) {

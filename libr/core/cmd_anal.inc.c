@@ -9404,8 +9404,7 @@ static void cmd_aespc(RCore *core, ut64 addr, ut64 until_addr, int ninstr) {
 }
 
 static void r_anal_aefa(RCore *core, const char *arg) {
-	const char *pc = r_reg_alias_getname (core->anal->reg, R_REG_ALIAS_PC);
-	R_RETURN_IF_FAIL (pc);
+	R_RETURN_IF_FAIL (r_reg_alias_getname (core->anal->reg, R_REG_ALIAS_PC));
 	ut64 to = r_num_math (core->num, arg);
 	ut64 at, from = core->addr;
 	RAnalFunction *fcn = r_anal_get_fcn_in (core->anal, to, -1);
@@ -9427,7 +9426,8 @@ static void r_anal_aefa(RCore *core, const char *arg) {
 	}
 	ut64 off = core->addr;
 	for (at = from; at < to ; at++) {
-		r_reg_setv (core->anal->reg, pc, at);
+		// resolve the alias at use: arch or bits hints reload the reg profile and free its alias names
+		r_reg_setv (core->anal->reg, "PC", at);
 		// XXX do not use commands, here, just use the api
 		RAnalOp *op = r_core_anal_op (core, at, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_HINT);
 		ut64 until_addr = UT64_MAX;
@@ -10353,12 +10353,13 @@ static void cmd_anal_esil(RCore *core, const char *input, bool verbose) {
 				op = NULL;
 			}
 		} else if (input[1] == 'c') { // "aecc"
-			const char *pc = r_reg_alias_getname (core->anal->reg, R_REG_ALIAS_PC);
 			st64 maxsteps = r_config_get_i (core->config, "esil.maxsteps");
 			ut64 countsteps = 0;
 			for (; !maxsteps || countsteps < maxsteps; countsteps++) {
 				const bool step_ok = r_core_esil_step (core, UT64_MAX, NULL, NULL, false);
 				r_core_cmd0 (core, ".ar*");
+				// resolve the alias at use: arch or bits hints reload the reg profile and free its alias names
+				const char *pc = r_reg_alias_getname (core->anal->reg, R_REG_ALIAS_PC);
 				addr = r_num_get (core->num, pc);
 				if (!step_ok) {
 					break;
