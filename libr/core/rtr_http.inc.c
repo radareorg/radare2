@@ -120,6 +120,21 @@ static bool http_referer_ok(RCore *core, const char *port, const char *referer) 
 	return ok;
 }
 
+// map a request path into the configured web roots, r_file_root keeps it inside them
+static char *http_local_path(RCore *core, const char *path) {
+	const char *homeroot = r_config_get (core->config, "http.homeroot");
+	if (R_STR_ISNOTEMPTY (homeroot)) {
+		char *home = r_file_abspath (homeroot);
+		char *local = r_file_root (home, path);
+		free (home);
+		if (local && (r_file_exists (local) || r_file_is_directory (local))) {
+			return local;
+		}
+		free (local);
+	}
+	return r_file_root (r_config_get (core->config, "http.root"), path);
+}
+
 static void http_dir_listing(RSocketHTTPRequest *rs, int status, const char *dir, const char *url, const char *headers) {
 	char *body = rtr_dir_files (dir, url);
 	char *hdr = r_str_newf ("Content-Type: text/html; charset=utf-8\r\nX-Content-Type-Options: nosniff\r\n%s", headers);
@@ -412,8 +427,11 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 			free (peer);
 		}
 		if (r_config_get_b (core->config, "http.dirlist")) {
-			if (r_file_is_directory (rs->path)) {
-				dir = strdup (rs->path);
+			char *local = http_local_path (core, rs->path);
+			if (local && r_file_is_directory (local)) {
+				dir = local;
+			} else {
+				free (local);
 			}
 		}
 		if (r_config_get_b (core->config, "http.cors")) {
