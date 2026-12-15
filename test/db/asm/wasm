@@ -197,6 +197,14 @@ d "block (result (ref null 0))" 026300
 d "select (2 typed)" 1c02637f7f
 d "select (0 typed)" 1c00
 d "try_table (0 handlers)" 1f637000
+ad "atomic.notify 2 8" fe000208
+ad "i32.atomic.wait 2 0" fe010200
+ad "i64.atomic.wait 3 128" fe02038001
+ad "i32.atomic.load 2 0" fe100200
+ad "i32.atomic.load8_u 0 0" fe120000
+ad "i64.atomic.rmw32_u.or 2 39" fe390227
+ad "i32.atomic.rmw.cmpxchg 2 4" fe480204
+ad "i64.atomic.rmw32_u.cmpxchg 2 0" fe4e0200
 
 !a "call -1"
 !a "call"
@@ -205,6 +213,11 @@ d "try_table (0 handlers)" 1f637000
 !a "i32.const 0x100000000"
 !a "brtable 2 0 1"
 !a "i32.load 2"
+!a "i32.atomic.load"
+!a "i32.atomic.load 2"
+!a "i32.atomic.load 2 0 7"
+!a "i32.atomic.store 2 4294967296"
+!d fe4802
 !a "ref.null 4294967296"
 !a "ref.null -1"
 !a "ref.null -18446744073709551615"
