@@ -102,3 +102,20 @@ EXPECT=<<EOF
 World
 EOF
 RUN
+
+NAME=:: runs the command and prints its output
+FILE=-
+TIMEOUT=10
+CMDS=<<EOF
+::?e hello
+:: ?e again
+:::?e ignored
+::
+?e done
+EOF
+EXPECT=<<EOF
+hello
+again
+done
+EOF
+RUN

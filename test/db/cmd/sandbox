@@ -590,3 +590,19 @@ ERROR: Sandbox prevents listing zip mounts
 ERROR: Invalid path
 EOF
 RUN
+
+NAME=sandbox grain=none blocks shell commands behind ::
+FILE=-
+TIMEOUT=10
+CMDS=<<EOF
+e cfg.sandbox.grain=none
+e cfg.sandbox=true
+::!echo colon 2>/dev/null
+::?e safe
+e cfg.sandbox
+EOF
+EXPECT=<<EOF
+safe
+true
+EOF
+RUN
