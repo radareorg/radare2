@@ -18,7 +18,7 @@ static bool hvisit(RCore *core, SetU *visited, ut64 addr) {
 		return false;
 	}
 	if (set_u_contains (visited, addr)) {
-		R_LOG_WARN ("Cyclic list at 0x%"PFMT64x, addr);
+		R_LOG_WARN ("Cyclic list at 0x%" PFMT64x, addr);
 		return false;
 	}
 	set_u_add (visited, addr);

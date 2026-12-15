@@ -84,11 +84,11 @@ R_API char *r_asm_parse_immbase(RAsm *a, const char *_opstr, int base) {
 		if (end != p) {
 			char buf[64];
 			if (base == 16) {
-				snprintf (buf, sizeof (buf), "0x%"PFMT64x, num);
+				snprintf (buf, sizeof (buf), "0x%" PFMT64x, num);
 			} else if (base == 10) {
-				snprintf (buf, sizeof (buf), "%"PFMT64u, num);
+				snprintf (buf, sizeof (buf), "%" PFMT64u, num);
 			} else if (base == 8) {
-				snprintf (buf, sizeof (buf), "0%"PFMT64o, num);
+				snprintf (buf, sizeof (buf), "0%" PFMT64o, num);
 			} else {
 				r_strbuf_append_n (sb, p - 1, end - (p - 1));
 				last = end;

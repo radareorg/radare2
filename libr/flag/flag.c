@@ -568,7 +568,7 @@ static bool print_flag_orig_name(RFlagItem *fi, void *user) {
 	const char *alias = r_flag_item_set_alias (u->f, fi, NULL);
 	const char *name = u->real? fi->realname: (u->f->realnames? fi->realname: fi->name);
 	if (alias) {
-		r_strbuf_appendf (u->sb, "%s %"PFMT64d" %s\n", alias, fi->size, name);
+		r_strbuf_appendf (u->sb, "%s %" PFMT64d " %s\n", alias, fi->size, name);
 	} else {
 		r_strbuf_appendf (u->sb, "0x%08" PFMT64x " %" PFMT64d " %s\n", fi->addr, fi->size, name);
 	}

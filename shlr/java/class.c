@@ -1151,6 +1151,7 @@ static RBinJavaField *r_bin_java_read_next_method(RBinJavaObj *bin, const ut64 o
 		method->name,
 		method->descriptor,
 		method->size);
+	(void)item;
 	return method;
 }
 
@@ -1227,6 +1228,7 @@ static RBinJavaField *r_bin_java_read_next_field(RBinJavaObj *bin, const ut64 of
 		}
 	}
 	field->size = adv;
+	(void)item;
 	return field;
 }
 
