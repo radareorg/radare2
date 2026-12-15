@@ -100,6 +100,25 @@ void sym.__s10throwError02MyB0V1xSivs (int64_t self);
 EOF
 RUN
 
+NAME=swift async resume partials keep result words without self or error
+FILE=bins/mach0/SwiftAsynciOS
+CMDS=<<EOF
+af @ 0x100004c68
+af @ 0x100004ce0
+af @ 0x100006e8c
+afvr @ 0x100004c68
+afvr @ 0x100004ce0~?self,error
+afvr @ 0x100006e8c~?self,error
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ x0
+arg int64_t arg2 @ x1
+arg int64_t arg3 @ x2
+0
+0
+EOF
+RUN
+
 NAME=swift cc gives self to the getter of an indirect struct
 FILE=bins/mach0/iGoat-Swift.arm_64.1
 CMDS=<<EOF

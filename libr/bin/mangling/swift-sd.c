@@ -1654,6 +1654,21 @@ static const char *swift_effects(const char *s, const char *lim, bool *async) {
 	return s? k: NULL;
 }
 
+// Resume partials receive the task context and the awaited result.
+static bool swift_resume_partial(const char *s, size_t n) {
+	if (r_str_endswith (s, "Tm")) {
+		n -= 2;
+	}
+	if (!n || s[n - 1] != '_') {
+		return false;
+	}
+	n--;
+	while (n && isdigit ((ut8)s[n - 1])) {
+		n--;
+	}
+	return n > 2 && s[n - 2] == 'T' && (s[n - 1] == 'Q' || s[n - 1] == 'Y');
+}
+
 // which of the swiftself and swifterror registers a linkage name says are live
 R_API int r_bin_demangle_swift_roles(const char *name) {
 	R_RETURN_VAL_IF_FAIL (name, 0);
@@ -1673,6 +1688,9 @@ R_API int r_bin_demangle_swift_roles(const char *name) {
 	}
 	const char *s = name + 2;
 	size_t n = strlen (s);
+	if (swift_resume_partial (s, n)) {
+		return 0;
+	}
 	const bool witness = r_str_endswith (s, "TA") || r_str_endswith (s, "TW") || r_str_endswith (s, "Tj");
 	n -= witness? 2: 0;
 	const bool is_static = n > 0 && s[n - 1] == 'Z';
@@ -1690,7 +1708,7 @@ R_API int r_bin_demangle_swift_roles(const char *name) {
 		init = true;
 	} else if (!(strchr ("vi", end[-2]) && strchr ("gsMrWw", end[-1]))
 			&& !(end[-2] == 'f' && strchr ("DdEe", end[-1]))) {
-		// closures, specializations, thunks, resume partials: usage decides
+		// closures, specializations, thunks: usage decides
 		return R_BIN_SWIFT_ROLE_ANY;
 	}
 	bool async = false;
