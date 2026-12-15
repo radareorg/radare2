@@ -15,7 +15,7 @@ R_VEC_TYPE (RVecNtfsRun, NtfsRun);
 typedef struct {
 	RVecNtfsRun runs, metadata;
 	ut8 *resident;
-	ut64 size, initialized, record, local_size;
+	ut64 size, allocated, initialized, record, local_size;
 	ut32 value_offset, usa;
 	ut16 flags;
 	int status;
@@ -59,6 +59,7 @@ typedef struct {
 	RList *names;
 	HtUP *nodes, *children;
 	bool geometry, native, dirty, catalog_ready, catalog_complete, owners_complete;
+	bool slack_complete;
 } NtfsFS;
 
 typedef struct {
@@ -250,6 +251,7 @@ static int ntfs_stream_add(NtfsFS *fs, const ut8 *record, ut64 id, const ut8 *at
 		stream->present = true;
 		stream->flags = r_read_le16 (attr + 12);
 		stream->size = attr[8]? r_read_le64 (attr + 48): r_read_le32 (attr + 16);
+		stream->allocated = attr[8]? r_read_le64 (attr + 40): 0;
 		stream->initialized = attr[8]? r_read_le64 (attr + 56): stream->size;
 		if (stream->initialized > stream->size || stream->size > INT64_MAX) {
 			return R_FS_WALK_ERROR;
@@ -594,39 +596,9 @@ static bool ntfs_live_runs(NtfsFS *fs, const ut8 *record, ut64 id) {
 	const ut8 *attr;
 	int status;
 	bool complete = true;
-	bool in_use = (r_read_le16 (record + 22) & 1) != 0;
-	ut64 data_real_size = 0, data_alloc_size = 0;
-	ut8 data_name_len = 0;
-	ut8 data_name[255 * 2];
 	while ((status = ntfs_attrs_next (&iter, &attr)) == R_FS_WALK_STOPPED) {
 		if (!attr[8]) {
 			continue;
-		}
-		ut32 type = r_read_le32 (attr);
-		ut32 attr_len = r_read_le32 (attr + 4);
-		ut16 attr_flags = r_read_le16 (attr + 12);
-		ut64 lowest_vcn = r_read_le64 (attr + 16);
-		bool is_data = (type == 0x80 && id != 8 && in_use && !(attr_flags & 0x4001));
-		if (is_data) {
-			ut8 name_len = attr[9];
-			ut16 name_off = r_read_le16 (attr + 10);
-			bool valid_name = !name_len || (name_off <= attr_len && (ut32)name_len * 2 <= attr_len - name_off);
-			bool same_stream = (lowest_vcn > 0 && valid_name && name_len == data_name_len
-				&& (!name_len || !memcmp (attr + name_off, data_name, (size_t)name_len * 2)));
-			if (!same_stream) {
-				if (lowest_vcn == 0 && valid_name && attr_len >= 56) {
-					data_alloc_size = r_read_le64 (attr + 40);
-					data_real_size = r_read_le64 (attr + 48);
-					data_name_len = name_len;
-					if (name_len) {
-						memcpy (data_name, attr + name_off, (size_t)name_len * 2);
-					}
-				} else {
-					data_alloc_size = 0;
-					data_real_size = 0;
-					data_name_len = 0;
-				}
-			}
 		}
 		RVecNtfsRun runs = {0};
 		complete &= ntfs_runs (fs, attr, &runs) == R_FS_WALK_COMPLETE;
@@ -643,7 +615,7 @@ static bool ntfs_live_runs(NtfsFS *fs, const ut8 *record, ut64 id) {
 				return false;
 			}
 			*copy = *run;
-			if (id == 8 && type == 0x80) {
+			if (id == 8 && r_read_le32 (attr) == 0x80) {
 				copy = RVecNtfsRun_emplace_back (&fs->bad);
 				if (!copy) {
 					RVecNtfsRun_fini (&runs);
@@ -651,31 +623,39 @@ static bool ntfs_live_runs(NtfsFS *fs, const ut8 *record, ut64 id) {
 					return false;
 				}
 				*copy = *run;
-			} else if (is_data && data_real_size < data_alloc_size) {
-				ut64 run_end = run->logical + run->size;
-				if (run_end > data_real_size) {
-					ut64 skip = data_real_size > run->logical? data_real_size - run->logical: 0;
-					ut64 slack_len = run->size - skip;
-					ut64 max_slack = data_alloc_size - (data_real_size > run->logical? data_real_size: run->logical);
-					if (slack_len > max_slack) {
-						slack_len = max_slack;
-					}
-					if (slack_len > 0) {
-						copy = RVecNtfsRun_emplace_back (&fs->slack);
-						if (!copy) {
-							RVecNtfsRun_fini (&runs);
-							ntfs_attrs_fini (&iter);
-							return false;
-						}
-						*copy = (NtfsRun){ 0, run->physical + skip, slack_len };
-					}
-				}
 			}
 		}
 		RVecNtfsRun_fini (&runs);
 	}
 	ntfs_attrs_fini (&iter);
 	return complete && status == R_FS_WALK_COMPLETE;
+}
+
+static bool ntfs_slack_add(NtfsFS *fs, const NtfsStream *stream) {
+	if (stream->status != R_FS_WALK_COMPLETE) {
+		return stream->status == R_FS_WALK_UNSUPPORTED;
+	}
+	if (stream->size >= stream->allocated) {
+		return true;
+	}
+	size_t i;
+	for (i = RVecNtfsRun_length (&stream->runs); i > 0; i--) {
+		const NtfsRun *run = RVecNtfsRun_at (&stream->runs, i - 1);
+		ut64 end = R_MIN (stream->allocated, run->logical + run->size);
+		if (end <= stream->size) {
+			break;
+		}
+		ut64 start = R_MAX (stream->size, run->logical);
+		if (run->physical == UT64_MAX || start >= end) {
+			continue;
+		}
+		NtfsRun *slack = RVecNtfsRun_emplace_back (&fs->slack);
+		if (!slack) {
+			return false;
+		}
+		*slack = (NtfsRun){ 0, run->physical + (start - run->logical), end - start };
+	}
+	return true;
 }
 
 static void ntfs_children_free(HtUPKv *kv) {
@@ -796,7 +776,7 @@ static bool ntfs_data_add(NtfsFS *fs, NtfsAttrIter *iter, const ut8 *attr, HtSU 
 	return true;
 }
 
-static void ntfs_data_finish(NtfsFS *fs, NtfsAttrIter *iter, size_t first, int status) {
+static void ntfs_data_finish(NtfsFS *fs, NtfsAttrIter *iter, size_t first, int status, bool in_use) {
 	size_t i, j;
 	for (i = first; i < RVecNtfsData_length (&fs->streams); i++) {
 		NtfsStream *data = &RVecNtfsData_at (&fs->streams, i)->data;
@@ -812,8 +792,11 @@ static void ntfs_data_finish(NtfsFS *fs, NtfsAttrIter *iter, size_t first, int s
 			}
 			*run = *RVecNtfsRun_at (&iter->list.runs, j);
 		}
-		if (ntfs_stream_finish (data) == R_FS_WALK_ERROR && (r_read_le16 (iter->base + 22) & 1)) {
+		if (ntfs_stream_finish (data) == R_FS_WALK_ERROR && in_use) {
 			fs->owners_complete = false;
+		}
+		if (in_use && iter->base_id != 8) {
+			fs->slack_complete &= ntfs_slack_add (fs, data);
 		}
 	}
 }
@@ -837,6 +820,7 @@ static bool ntfs_catalog(NtfsFS *fs) {
 	}
 	fs->catalog_ready = true;
 	fs->catalog_complete = true;
+	fs->slack_complete = true;
 	fs->owners_complete = fs->mft_bitmap.status == R_FS_WALK_COMPLETE;
 	fs->owners_complete &= fs->mft.status == R_FS_WALK_COMPLETE;
 	fs->owners_complete &= fs->mft_bitmap.initialized >= (fs->records + 7) / 8;
@@ -885,7 +869,8 @@ static bool ntfs_catalog(NtfsFS *fs) {
 			}
 			continue;
 		}
-		bool live = id < 24 || (r_read_le16 (record + 22) & 1) || allocated != 0;
+		bool in_use = (r_read_le16 (record + 22) & 1) != 0;
+		bool live = id < 24 || in_use || allocated != 0;
 		if (live) {
 			fs->owners_complete &= ntfs_live_runs (fs, record, id);
 		}
@@ -975,7 +960,10 @@ static bool ntfs_catalog(NtfsFS *fs) {
 			}
 		}
 		fs->catalog_complete &= status == R_FS_WALK_COMPLETE;
-		ntfs_data_finish (fs, &attrs, first_stream, status);
+		ntfs_data_finish (fs, &attrs, first_stream, status, in_use);
+		if (in_use && id != 8) {
+			fs->slack_complete &= ntfs_slack_add (fs, &data);
+		}
 		ht_su_free (streams);
 		ntfs_attrs_fini (&attrs);
 		ntfs_stream_fini (&data);
@@ -1610,7 +1598,8 @@ static int FSP(_forensic_ranges)(RFSRoot *root, ut32 flags, RFSRangeCb cb, void 
 		return R_FS_WALK_UNSUPPORTED;
 	}
 	ntfs_catalog (fs);
-	if ((flags & (R_FS_RANGE_ORPHAN | R_FS_RANGE_SLACK)) && !fs->owners_complete) {
+	if (((flags & (R_FS_RANGE_ORPHAN | R_FS_RANGE_SLACK)) && !fs->owners_complete)
+			|| ((flags & R_FS_RANGE_SLACK) && !fs->slack_complete)) {
 		return R_FS_WALK_ERROR;
 	}
 	RFSRange run = {0};
