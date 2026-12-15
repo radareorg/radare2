@@ -350,3 +350,21 @@ EXPECT=<<EOF
 0x30
 EOF
 RUN
+
+NAME=Undo and redo commands finish after popping their own entry
+FILE=malloc://64
+CMDS=<<EOF
+'uc '''j:uc-;#AAAA,?e x
+ucu
+ucd
+'uc ?e unused,uc-;?e 100%
+ucu
+uc*
+EOF
+EXPECT=<<EOF
+x
+{"command":"uc-;#AAAA","output":"x\n","offset":0,"blocksize":256,"log":"","rc":0,"value":1}
+100%
+100%
+EOF
+RUN

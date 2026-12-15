@@ -121,7 +121,6 @@ static int magic_at(MagicContext *mc, RSearchKeyword *kw, const char *file, ut64
 	}
 	str = r_magic_buffer (core->magic, bytes, available);
 	if (str) {
-		const char *cmdhit;
 #if USE_LIB_MAGIC
 		if (!v && (!strcmp (str, "data") || strstr (str, "ASCII") || strstr (str, "ISO-8859") || strstr (str, "no line terminator"))) {
 #else
@@ -140,10 +139,9 @@ static int magic_at(MagicContext *mc, RSearchKeyword *kw, const char *file, ut64
 			}
 		}
 		mc->hits++;
-		cmdhit = r_config_get (core->config, "cmd.hit");
-		if (cmdhit && *cmdhit) {
-			r_core_seek (core, addr, true);
-			r_core_cmd0 (core, cmdhit);
+		const char *cmdhit = r_config_get (core->config, "cmd.hit");
+		if (R_STR_ISNOTEMPTY (cmdhit)) {
+			r_core_cmdf_at (core, addr, "%s", cmdhit);
 		}
 
 		const char *searchprefix = r_config_get (core->config, "search.prefix");

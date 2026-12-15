@@ -951,6 +951,26 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=Function hooks run at the function address and restore the seek
+FILE=malloc://256
+CMDS=<<EOF
+s 0x10
+'e cmd.fcn.new=s;s 0x30
+af+ 0x10 foo
+s
+s 0x20
+'e cmd.fcn.rename=s;s 0x30
+afn bar 0x10
+s
+EOF
+EXPECT=<<EOF
+0x10
+0x10
+0x10
+0x20
+EOF
+RUN
+
 NAME=af respects functions removed by cmd.fcn.new and cmd.fcn.rename
 FILE=malloc://256
 CMDS=<<EOF

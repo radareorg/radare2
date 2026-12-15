@@ -14,29 +14,21 @@ static ut64 letter_divs[R_CORE_ASMQJMPS_LEN_LETTERS - 1] = {
 	R_CORE_ASMQJMPS_LETTERS
 };
 
-static int on_fcn_new(RAnal *_anal, void *_user, RAnalFunction *fcn) {
-	RCore *core = (RCore *)_user;
-	const char *cmd = r_config_get (core->config, "cmd.fcn.new");
+static void run_fcn_hook(RCore *core, ut64 addr, const char *key) {
+	const char *cmd = r_config_get (core->config, key);
 	if (R_STR_ISNOTEMPTY (cmd)) {
-		ut64 oaddr = core->addr;
-		ut64 addr = fcn->addr;
-		r_core_seek (core, addr, true);
-		r_core_cmd0 (core, cmd); // TODO: use r_core_cmd_at
-		r_core_seek (core, oaddr, true);
+		// Formatting copies the command before the hook can change its own setting.
+		r_core_cmdf_at (core, addr, "%s", cmd);
 	}
+}
+
+static int on_fcn_new(RAnal *_anal, void *_user, RAnalFunction *fcn) {
+	run_fcn_hook (_user, fcn->addr, "cmd.fcn.new");
 	return 0;
 }
 
 static int on_fcn_delete(RAnal *_anal, void *_user, RAnalFunction *fcn) {
-	RCore *core = (RCore *)_user;
-	const char *cmd = r_config_get (core->config, "cmd.fcn.delete");
-	if (R_STR_ISNOTEMPTY (cmd)) {
-		ut64 oaddr = core->addr;
-		ut64 addr = fcn->addr;
-		r_core_seek (core, addr, true);
-		r_core_cmd0 (core, cmd); // use r_core_cmd_at
-		r_core_seek (core, oaddr, true);
-	}
+	run_fcn_hook (_user, fcn->addr, "cmd.fcn.delete");
 	return 0;
 }
 
@@ -112,14 +104,7 @@ static int on_fcn_rename(RAnal *anal, void *_user, RAnalFunction *fcn, const cha
 		anal->flg_fcn_set (core->flags, fcn->name, fcn->addr, r_anal_function_size_from_entry (fcn));
 	}
 	rename_fcnsig (fcn, oname, fcn->name);
-	const char *cmd = r_config_get (core->config, "cmd.fcn.rename");
-	if (R_STR_ISNOTEMPTY (cmd)) {
-		ut64 oaddr = core->addr;
-		ut64 addr = fcn->addr;
-		r_core_seek (core, addr, true);
-		r_core_cmd0 (core, cmd); // use r_core_cmd_at
-		r_core_seek (core, oaddr, true);
-	}
+	run_fcn_hook (core, fcn->addr, "cmd.fcn.rename");
 	return 0;
 }
 

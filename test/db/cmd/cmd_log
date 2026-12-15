@@ -112,6 +112,17 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=cmd.log keeps a copy while the raw-quoted command runs
+FILE=malloc://512
+CMDS=<<EOF
+'e cmd.log='j:e cmd.log=zz;#AAAA
+T hello
+EOF
+EXPECT=<<EOF
+{"command":"e cmd.log=zz;#AAAA","output":"","offset":0,"blocksize":256,"log":"","rc":0,"value":0}
+EOF
+RUN
+
 NAME=cmd.log defers finalizing the logger until its callbacks return
 FILE=-
 CMDS=<<EOF

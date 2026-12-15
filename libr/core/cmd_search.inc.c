@@ -3774,12 +3774,9 @@ static void value_search_hit(RCore *core, ut64 from, ut64 to, int vsize, void *u
 		r_flag_set (core->flags, name, from, vsize);
 	}
 	r_strbuf_fini (&flag_name);
-	const char *cmdHit = r_config_get (core->config, "cmd.hit");
-	if (cmdHit && *cmdHit) {
-		ut64 addr = core->addr;
-		r_core_seek (core, from, true);
-		r_core_cmd (core, cmdHit, 0);
-		r_core_seek (core, addr, true);
+	const char *cmdhit = r_config_get (core->config, "cmd.hit");
+	if (R_STR_ISNOTEMPTY (cmdhit)) {
+		r_core_cmdf_at (core, from, "%s", cmdhit);
 	}
 }
 
@@ -4647,7 +4644,6 @@ static int cmd_search(void *data, const char *input) {
 	RCore *core = (RCore *) data;
 	RSearchParameters param = {
 		.core = core,
-		.cmd_hit = r_config_get (core->config, "cmd.hit"),
 		.outmode = 0,
 		.inverse = false,
 		.key_search = false,
@@ -4658,9 +4654,6 @@ static int cmd_search(void *data, const char *input) {
 		.count = 0,
 		.c = 0
 	};
-	if (!param.cmd_hit) {
-		param.cmd_hit = "";
-	}
 	RSearch *search = core->search;
 	int ignorecase = false;
 	char *inp;
@@ -4679,6 +4672,16 @@ static int cmd_search(void *data, const char *input) {
 		free (core->lastsearch);
 		core->lastsearch = strdup (input);
 	}
+	// Keep the initial command across hits even if it changes cmd.hit.
+	const char *cmdhit = r_config_get (core->config, "cmd.hit");
+	char *hit_command = NULL;
+	if (R_STR_ISNOTEMPTY (cmdhit)) {
+		hit_command = strdup (cmdhit);
+		if (!hit_command) {
+			return R_CMD_RC_FAILURE;
+		}
+	}
+	param.cmd_hit = r_str_get (hit_command);
 	// hit listings are replayable r2 commands, print the name r_flag_set () gives the flags
 	char *searchprefix = r_config_get_b (core->config, "search.named")
 		? r_str_newf ("hit.%s.", r_str_trim_head_ro (input))
@@ -5952,6 +5955,7 @@ beach:
 	r_list_free (param.boundaries);
 	r_search_kw_reset (search);
 	free (searchprefix);
+	free (hit_command);
 	return status;
 }
 
