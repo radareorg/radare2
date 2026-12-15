@@ -1,0 +1,8 @@
+NAME=winkd failed handshake leaves no dangling debug context
+REQUIRE=unix
+FILE=-
+CMDS=!python3 scripts/test-winkd-attach.py
+EXPECT=<<EOFOUT
+winkd attach failure handled
+EOFOUT
+RUN
