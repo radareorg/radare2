@@ -772,9 +772,8 @@ static int _cb_hit_sz(RSearchKeyword *kw, int klen, void *user, ut64 addr) {
 	bool use_color = core->print->flags & R_PRINT_FLAGS_COLOR;
 
 	if (param->searchshow && kw && kw->keyword_length > 0) {
-		int len, i, extra, mallocsize;
+		int len, i, mallocsize;
 		char *s = NULL, *str = NULL, *p = NULL;
-		extra = (param->outmode == R_MODE_JSON)? 3: 1;
 		const char *type = "hexpair";
 		ut8 *buf = malloc (klen);
 		if (!buf) {
@@ -812,7 +811,7 @@ static int _cb_hit_sz(RSearchKeyword *kw, int klen, void *user, ut64 addr) {
 			break;
 		default:
 			len = klen; // 8 byte context
-			mallocsize = (len * 2) + extra;
+			mallocsize = (len * 2) + 4; // hexpairs, "..." and the terminator
 			str = (len > 0xffff)? NULL: malloc (mallocsize);
 			if (str) {
 				p = str;
@@ -3966,6 +3965,7 @@ static void search_collisions(RCore *core, const char *hashName, const ut8 *hash
 			break;
 		default: // binary
 			incBuffer (buf, bufsz);
+			mode = 0; // not a string, hexpairs only
 			break;
 		}
 
@@ -3974,7 +3974,7 @@ static void search_collisions(RCore *core, const char *hashName, const ut8 *hash
 			eprintf ("%02x", buf[i]);
 		}
 		if (mode) {
-			eprintf (" \"%s\"", buf);
+			eprintf (" \"%.*s\"", bufsz, buf);
 		}
 
 		r_muta_session_update (ms, buf, bufsz);
@@ -5144,10 +5144,8 @@ reread:
 					ut8 *hashValue = (ut8*)strdup (sp);
 					if (!r_str_startswith ((const char *)hashValue, "0x")) {
 						// TODO: support bigger hashes
-						int hashLength = 4;
-						ut32 n = (ut32)r_num_get (NULL, (const char *)hashValue);
-						memcpy (hashValue, (const ut8*)&n, sizeof (ut32));
-						search_collisions (core, hashName, hashValue, hashLength, mode);
+						const ut32 n = (ut32)r_num_get (NULL, sp);
+						search_collisions (core, hashName, (const ut8 *)&n, sizeof (n), mode);
 					} else {
 						int hashLength = r_hex_str2bin (sp, hashValue);
 						if (hashLength > 0) {
