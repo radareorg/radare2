@@ -405,6 +405,32 @@ afvW
 EOF
 RUN
 
+NAME=ARM64 paired loads define both registers before argument reads
+FILE=malloc://64
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 020d40a96000048bc0035fd6
+wx 020d40a86000048bc0035fd6 @ 0x10
+wx 020d40696000048bc0035fd6 @ 0x20
+wx 620c40a96000048bc0035fd6 @ 0x30
+af
+afvr
+af @ 0x10
+afvr @ 0x10
+af @ 0x20
+afvr @ 0x20
+af @ 0x30
+afvr @ 0x30
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ x4
+arg int64_t arg1 @ x4
+arg int64_t arg1 @ x4
+arg int64_t arg1 @ x3
+arg int64_t arg2 @ x4
+EOF
+RUN
+
 NAME=Variable analysis with paired loads and stores
 FILE=malloc://512
 ARGS=-a arm -b 64 -e anal.vars.stackname=true
@@ -484,7 +510,6 @@ afvx
 EOF
 EXPECT=<<EOF
 afvR
-      arg1  0xc
    arg_10h  0x0
    arg_14h  0x0
    arg_20h  0x4
@@ -496,7 +521,6 @@ afvR
    arg_60h
    arg_70h
 afvW
-      arg1
    arg_10h
    arg_14h
    arg_20h

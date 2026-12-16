@@ -6415,14 +6415,19 @@ static void create_src_dst(RAnalOp *op) {
 	_ = RVecRArchValue_emplace_back (&op->dsts);
 }
 
-// the second slot of a paired load or store, one element above the first
-static void add_pair_slot(RVecRArchValue *side, cs_insn *insn) {
+// The second slot is one element above the first. Paired loads also write a second register.
+static void add_pair_slot(RAnalOp *op, csh *handle, cs_insn *insn) {
+	RVecRArchValue *side;
 	switch (insn->id) {
 	case ARM64_INS_LDP:
 	case ARM64_INS_LDNP:
 	case ARM64_INS_LDPSW:
+		side = &op->srcs;
+		set_src_dst (op, RVecRArchValue_emplace_back (&op->dsts), handle, insn, 1, 64);
+		break;
 	case ARM64_INS_STP:
 	case ARM64_INS_STNP:
+		side = &op->dsts;
 		break;
 	default:
 		return;
@@ -6496,7 +6501,7 @@ static void op_fillval(RArchSession *as, RAnalOp *op, csh handle, cs_insn *insn,
 		}
 #endif
 		if (bits == 64) {
-			add_pair_slot (&op->srcs, insn);
+			add_pair_slot (op, &handle, insn);
 		}
 		break;
 	}
@@ -6518,7 +6523,7 @@ static void op_fillval(RArchSession *as, RAnalOp *op, csh handle, cs_insn *insn,
 		{
 			set_src_dst (op, RVecRArchValue_at (&op->dsts, 0), &handle, insn, --count, bits);
 			if (bits == 64) {
-				add_pair_slot (&op->dsts, insn);
+				add_pair_slot (op, &handle, insn);
 			}
 			int j;
 			for (j = 0; j < 3 && j < count; j++) {

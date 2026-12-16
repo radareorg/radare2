@@ -1545,14 +1545,11 @@ static void extract_arg_at(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, const c
 	free (vartype);
 }
 
-// get_regname walks the register table, and the sources of one instruction do
-// not change between argument slots, so the caller resolves them once.
-static bool is_reg_in_src(const char *regname, RAnal *anal, const char *const *srcregs) {
+// Resolve register names once per instruction. An immediate can leave a hole.
+static bool is_reg_in_operands(const char *regname, RAnal *anal, const char *const *regs) {
 	int i;
 	for (i = 0; i < 3; i++) {
-		// an operand can occupy a slot without naming a register, an immediate
-		// for one, so a null name is not the end of the source list
-		if (srcregs[i] && r_anal_cc_location_uses (anal, regname, srcregs[i])) {
+		if (regs[i] && r_anal_cc_location_uses (anal, regname, regs[i])) {
 			return true;
 		}
 	}
@@ -1879,7 +1876,7 @@ static int cc_loc_delta(RAnal *anal, const char *loc) {
 	return delta;
 }
 
-static void extract_dyncc_reguse(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, int *reg_set, const char *opdreg, bool op_dst_writeonly, const char *const *srcregs) {
+static void extract_dyncc_reguse(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, int *reg_set, const char *const *dstregs, bool op_dst_writeonly, const char *const *srcregs) {
 	const char *p = fcn->callconv;
 	for (; (p = strchr (p, '!')); p++) {
 		const char tag = p[1];
@@ -1898,11 +1895,11 @@ static void extract_dyncc_reguse(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, i
 			continue;
 		}
 		const int slot = R_ANAL_CC_DYNSLOT_BASE + dynslot;
-		const bool in_src = is_reg_in_src (loc, anal, srcregs);
-		const bool in_dst = opdreg && r_anal_cc_location_uses (anal, loc, opdreg);
+		const bool in_src = is_reg_in_operands (loc, anal, srcregs);
+		const bool in_dst = is_reg_in_operands (loc, anal, dstregs);
 		const bool is_arg = is_used_like_arg (op, op_dst_writeonly, in_src, in_dst);
 		if (is_arg && reg_set[slot] != 2) {
-			const char *regname = reguse_regname_for_loc (anal, op, loc, opdreg);
+			const char *regname = reguse_regname_for_loc (anal, op, loc, dstregs[0]);
 			reguse_append_hint (anal, op->addr, regname, name);
 			reg_set[slot] = 1;
 		} else if (in_src || in_dst) {
@@ -2022,6 +2019,13 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 	RAnalValue *dst = RVecRArchValue_at (&op->dsts, 0);
 	int dst_bits;
 	const char *opdreg = get_regname (anal, dst, &dst_bits);
+	const char *dstregs[3] = { opdreg };
+	if ((op->type & R_ANAL_OP_TYPE_MASK) == R_ANAL_OP_TYPE_LOAD) {
+		size_t di;
+		for (di = 1; di < R_ARRAY_SIZE (dstregs) && di < RVecRArchValue_length (&op->dsts); di++) {
+			dstregs[di] = get_regname (anal, RVecRArchValue_at (&op->dsts, di), NULL);
+		}
+	}
 	const bool writeonly = r_arch_info (anal->arch, R_ARCH_INFO_WODST) == 1;
 	const char *constant_reg = op_writes_constant (anal, op, dst, dst_bits, writeonly)? dst->reg: NULL;
 	const bool op_dst_writeonly = writeonly || constant_reg;
@@ -2155,8 +2159,8 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 		if (!regname) {
 			continue;
 		}
-		const bool in_src = is_reg_in_src (regname, anal, srcregs);
-		const bool in_dst = opdreg && r_anal_cc_location_uses (anal, regname, opdreg);
+		const bool in_src = is_reg_in_operands (regname, anal, srcregs);
+		const bool in_dst = is_reg_in_operands (regname, anal, dstregs);
 		int delta = 0;
 		RAnalVar *var = NULL;
 		RRegItem *reg = anal->config->bits <= 16? r_reg_get (anal->reg, regname, -1): NULL;
@@ -2248,9 +2252,9 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 	const bool is_dyncc = r_str_startswith (fcn->callconv, "dyncc:");
 	const char *selfreg = r_anal_cc_roleloc (anal, fcn->callconv, is_dyncc? "T": "self");
 	const char *errorreg = r_anal_cc_roleloc (anal, fcn->callconv, is_dyncc? "E": "error");
-	const bool in_src = selfreg && is_reg_in_src (selfreg, anal, srcregs);
-	const bool in_dst = selfreg && opdreg && r_anal_cc_location_uses (anal, selfreg, opdreg);
-	const bool err_in_src = errorreg && is_reg_in_src (errorreg, anal, srcregs);
+	const bool in_src = selfreg && is_reg_in_operands (selfreg, anal, srcregs);
+	const bool in_dst = selfreg && is_reg_in_operands (selfreg, anal, dstregs);
+	const bool err_in_src = errorreg && is_reg_in_operands (errorreg, anal, srcregs);
 	const bool gated = !strcmp (fcn->callconv, "swift")
 		&& (in_src || in_dst || err_in_src || STR_EQUAL (opdreg, selfreg) || STR_EQUAL (opdreg, errorreg));
 	const int roles = gated? function_swift_roles (anal, fcn): R_BIN_SWIFT_ROLE_ANY;
@@ -2270,7 +2274,7 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 			}
 			r_meta_set_string (anal, R_META_TYPE_VARTYPE, op->addr, "self");
 			*count += is_dyncc;
-		} else if (!spill && (in_src || STR_EQUAL (opdreg, selfreg))) {
+		} else if (!spill && (in_src || in_dst)) {
 			reg_set[i] = 2;
 		}
 	}
@@ -2300,7 +2304,7 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 		}
 	}
 	if (is_dyncc) {
-		extract_dyncc_reguse (anal, fcn, op, reg_set, opdreg, op_dst_writeonly, srcregs);
+		extract_dyncc_reguse (anal, fcn, op, reg_set, dstregs, op_dst_writeonly, srcregs);
 	}
 	free (fname);
 }
