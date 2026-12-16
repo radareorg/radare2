@@ -39,6 +39,11 @@ def check_http_sandbox_in_directory(directory, sandbox, background=False, local_
         webroot = Path(directory) / "webroot"
         (webroot / "listing").mkdir(parents=True)
         (webroot / "listing" / 'sample<&"\'>.txt').touch()
+        sibling = Path(directory) / "sibling"
+        (sibling / "nested").mkdir(parents=True)
+        (sibling / "outside.txt").touch()
+        (sibling / "nested" / "outside.txt").touch()
+        (webroot / "escape").symlink_to(sibling, target_is_directory=True)
         args += ["-e", "http.dirlist=true", "-e", "http.upget=true", "-e", f"http.uproot={uploads}",
                  "-e", f"http.root={webroot}"]
     if custom_projects:
@@ -257,27 +262,29 @@ def check_http_sandbox_in_directory(directory, sandbox, background=False, local_
 
 def check_http_file_responses(opener, base, uploads, directory):
     name = 'sample&lt;&amp;&quot;&#39;&gt;.txt'
-    for route, status in (("/up/", 200), ("/listing/", 404)):
+    for route in ("/up/", "/listing/"):
         try:
             response = opener.open(base + route, timeout=5)
         except urllib.error.HTTPError as error:
             response = error
         with response:
-            assert response.code == status, response.code
+            assert response.code == 200, (route, response.code)
             assert response.headers["Content-Type"] == "text/html; charset=utf-8"
             assert response.headers["X-Content-Type-Options"] == "nosniff"
             body = response.read().decode()
             assert f'<a href="/.{html.escape(route)}{name}">{name}</a>' in body, body
 
-    # an absolute path is a request path, not a local one: it must not list a directory outside the roots
-    for route in (str(uploads) + "/", str(Path(directory)) + "/", "/etc/"):
+    # an absolute path is a request path, not a local one, and a symlink must not leave the web root
+    for route in (str(uploads) + "/", str(Path(directory)) + "/", "/etc/", "/escape/", "/escape/nested/"):
         try:
             response = opener.open(base + route, timeout=5)
         except urllib.error.HTTPError as error:
             response = error
         with response:
             assert response.code == 404, (route, response.code)
-            assert "<a href=" not in response.read().decode(), route
+            body = response.read().decode()
+            assert "<a href=" not in body, (route, body)
+            assert "outside.txt" not in body, (route, body)
 
     with opener.open(base + "/up/sample.html", timeout=5) as response:
         assert response.headers["Content-Type"] == "application/octet-stream"
