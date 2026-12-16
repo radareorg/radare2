@@ -2990,9 +2990,9 @@ R_API void r_print_set_rowoff(RPrint *p, int i, ut32 offset, bool overwrite) {
 	}
 	if (!p->row_offsets || i >= p->row_offsets_sz) {
 		// grow in a local so the capacity cannot overflow below MAX_ROWS
-		int new_sz = (p->row_offsets && p->row_offsets_sz > 0)? p->row_offsets_sz: DFLT_ROWS;
+		int new_sz = (p->row_offsets && p->row_offsets_sz > 0)? p->row_offsets_sz: R_MAX (i + 1, DFLT_ROWS);
 		while (i >= new_sz) {
-			new_sz *= 2;
+			new_sz = R_MIN (new_sz * 2, MAX_ROWS);
 		}
 		ut32 *row_offsets = r_array_resize (p->row_offsets, new_sz, sizeof (ut32));
 		if (!row_offsets) {

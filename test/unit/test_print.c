@@ -64,7 +64,7 @@ bool test_r_print_rowoff(void) {
 	RPrint *print = r_print_new ();
 	r_print_set_rowoff (print, 0, 0, true);
 	r_print_set_rowoff (print, 1, 3, true);
-	r_print_set_rowoff (print, 2, 9, false);
+	r_print_set_rowoff (print, 1, 9, false);
 	r_print_set_rowoff (print, 40, 77, true);
 	mu_assert_eq (r_print_rowoff (print, 0), 0, "first row");
 	mu_assert_eq (r_print_rowoff (print, 1), 3, "second row kept after growing");
