@@ -10,6 +10,27 @@ EXPECT=<<EOF
 |           0x1000044e4      H.Hello.  movabs rax, 0x6f6c6c6548        ; 'Hello'
 EOF
 RUN
+
+NAME=bytes.ascii ignores negative size hints
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e asm.bytes.ascii=true
+ahs -200
+ahs -1 @ 2
+ah
+pd 2
+ahs 3
+pd 1
+EOF
+EXPECT=<<EOF
+            0x00000000          ..  add byte [rax], al
+            0x00000002          ..  add byte [rax], al
+            0x00000000         ...  add byte [rax], al
+EOF
+RUN
+
 NAME=bytes.space
 FILE=bins/elf/intof_mod
 CMDS=<<EOF

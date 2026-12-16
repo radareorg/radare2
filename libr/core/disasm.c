@@ -4399,7 +4399,7 @@ static void ds_print_bytes(RDisasmState *ds) {
 		} else if (ds->show_bytes_ascii) {
 			int i;
 			const int bb = nb / 2;
-			const int chrlen = R_MIN (ds->oplen, bb);
+			const int chrlen = R_MAX (R_MIN (ds->oplen, bb), 0);
 			const int padlen = bb - chrlen;
 			for (i = 0; i < padlen; i++) {
 				pad[i] = ' ';

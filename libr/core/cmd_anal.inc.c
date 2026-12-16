@@ -12850,7 +12850,12 @@ static void cmd_anal_hint(RCore *core, const char *input) {
 		break;
 	case 's': // "ahs" set size (opcode length)
 		if (input[1] == ' ') {
-			r_anal_hint_set_size (a, core->addr, atoi (input + 1));
+			const int size = atoi (input + 1);
+			if (size < 0) {
+				R_LOG_ERROR ("Invalid opcode size");
+			} else {
+				r_anal_hint_set_size (a, core->addr, size);
+			}
 		} else if (input[1] == '-') {
 			if (input[2] == '*') {
 				r_anal_hint_clear (a, R_ANAL_ADDR_HINT_TYPE_SIZE);
