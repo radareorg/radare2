@@ -372,6 +372,11 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 			bool accepted = false;
 			const char *allows_host;
 			char *p, *peer = r_socket_tostring (rs->s);
+			if (!peer) {
+				// a peer without a known address cannot be in the list
+				rtr_http_request_free (rs);
+				continue;
+			}
 			char *allows = strdup (allow);
 			//eprintf ("Firewall (%s)\n", allows);
 			int i, count = r_str_split (allows, ',');
@@ -408,7 +413,7 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 		}
 		if (r_config_get_b (core->config, "http.verbose")) {
 			char *peer = r_socket_tostring (rs->s);
-			http_logf (core, "[HTTP] %s %s\n", peer, rs->path);
+			http_logf (core, "[HTTP] %s %s\n", r_str_get_fail (peer, "?"), rs->path);
 			free (peer);
 		}
 		if (r_config_get_b (core->config, "http.dirlist")) {
