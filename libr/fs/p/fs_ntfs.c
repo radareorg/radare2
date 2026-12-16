@@ -171,19 +171,7 @@ static void details_ntfs(RFSRoot *root, RStrBuf *sb) {
 					// 0x60 = $VOLUME_NAME
 					if (attr_type == 0x60) {
 						if (value_length > 0 && value_length < 512) {
-							// Volume name is in UTF-16LE, simple conversion to ASCII
-							// Better conversion needed for non ASCII characters
-							const ut8 *name_utf16 = value;
-							int name_chars = value_length / 2;
-							int j;
-							if (name_chars > 127) {
-								name_chars = 127;
-							}
-							for (j = 0; j < name_chars; j++) {
-								ut16 c = r_read_le16 (name_utf16 + (j * 2));
-								volume_label[j] = (c < 128) ? (char)c : '?';
-							}
-							volume_label[name_chars] = 0;
+							r_str_utf16_to_utf8((ut8 *)volume_label, sizeof (volume_label), value, value_length, false);
 						}
 					}
 
