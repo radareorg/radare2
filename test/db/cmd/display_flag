@@ -55,3 +55,62 @@ EXPECT=<<EOF
 0x100000f60 0 func.100000f60
 EOF
 RUN
+
+NAME=asm.flags.inoffset shows only exact flags in the current space
+FILE=malloc://16
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+fs symbols
+f sym.foo @ 2
+fs search
+f hit.bar @ 4
+fs symbols
+e asm.flags.inoffset=true
+pd 4~0x,sym.foo,hit.bar
+EOF
+EXPECT=<<EOF
+            0x00000000      0000           add byte [rax], al
+            ;-- sym.foo:
+            0x00000002      0000           add byte [rax], al
+            0x00000004      0000           add byte [rax], al
+            0x00000006      0000           add byte [rax], al
+EOF
+RUN
+
+NAME=asm.flags.inoffset matches the indexed address before aliases
+FILE=malloc://16
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+fs symbols
+f sym.source @ 2
+fa sym.source 4
+fs other
+f other.target @ 4
+fs symbols
+e asm.flags.inoffset=true
+s 4
+pd 1~0x,other.target
+EOF
+EXPECT=<<EOF
+            0x00000004      0000           add byte [rax], al
+EOF
+RUN
+
+NAME=asm.flags.inoffset with many flags and an empty flag space
+FILE=malloc://200000
+TIMEOUT=10
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+/x 00 > /dev/null
+fs symbols
+e asm.flags.inoffset=true
+s $s
+pd 1000~?
+EOF
+EXPECT=<<EOF
+1000
+EOF
+RUN
