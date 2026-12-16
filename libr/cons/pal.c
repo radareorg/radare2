@@ -7,6 +7,8 @@
 
 // R2R db/cmd/cmd_ahi db/cmd/cmd_ec db/cmd/cmd_flags db/cmd/cmd_pd db/cmd/cmd_pd2 db/cmd/cmd_pd_bugs db/cmd/midbb db/cmd/cmd_px
 
+#define PAL_COLOR_SIZE 64 /* size used by r_cons_rgb_str_mode() */
+
 #define RCOLOR_AT(i) (RColor *) (((ut8 *) &(cons->context->cpal)) + keys[i].coff)
 #define COLOR_AT(i) (char **) (((ut8 *) &(cons->context->pal)) + keys[i].off)
 #define COLOR_KEY(name, field) { name, r_offsetof (RConsPrintablePalette, field), r_offsetof (RConsPalette, field) }
@@ -138,23 +140,22 @@ R_IPI void pal_clone(RConsContext *ctx) {
 	for (i = 0; keys[i].name; i++) {
 		char **color = (char **) (((ut8 *) &(ctx->pal)) + keys[i].off);
 		if (*color) {
-			*color = strdup (*color);
+			// Clone the whole buffer, so it can be rewritten in place
+			*color = r_mem_dup (*color, PAL_COLOR_SIZE);
 		}
 	}
 }
 
 static bool pal_refresh_color(RCons *cons, size_t index, RColor *raw) {
-	char ansi[64];
-	r_cons_rgb_str_mode (cons, ansi, sizeof (ansi), raw);
 	char **color = COLOR_AT (index);
-	if (!*color || strcmp (*color, ansi)) {
-		char *next = strdup (ansi);
-		if (!next) {
+	if (!*color) {
+		*color = malloc (PAL_COLOR_SIZE);
+		if (!*color) {
 			return false;
 		}
-		free (*color);
-		*color = next;
 	}
+	// Regenerate the escape sequence in the same buffer instead of freeing it,
+	r_cons_rgb_str_mode (cons, *color, PAL_COLOR_SIZE, raw);
 	return true;
 }
 
