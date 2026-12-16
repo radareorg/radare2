@@ -1495,7 +1495,8 @@ static RList *xnu_dbg_modules(RDebug *dbg) {
 	struct task_dyld_info info;
 	mach_msg_type_number_t count;
 	kern_return_t kr;
-	int size, info_array_count, info_array_size, i;
+	int size, info_array_size;
+	ut32 info_array_count, info_size, i;
 	ut64 info_array_address;
 	void *info_array = NULL;
 	//void *header_data = NULL;
@@ -1522,7 +1523,7 @@ static RList *xnu_dbg_modules(RDebug *dbg) {
 			return NULL;
 		}
 		info_array_count = all_infos.info_array_count;
-		info_array_size = info_array_count * DYLD_IMAGE_INFO_64_SIZE;
+		info_size = DYLD_IMAGE_INFO_64_SIZE;
 		info_array_address = all_infos.info_array;
 	} else {
 		DyldAllImageInfos32 all_info;
@@ -1531,14 +1532,18 @@ static RList *xnu_dbg_modules(RDebug *dbg) {
 			return NULL;
 		}
 		info_array_count = all_info.info_array_count;
-		info_array_size = info_array_count * DYLD_IMAGE_INFO_32_SIZE;
+		info_size = DYLD_IMAGE_INFO_32_SIZE;
 		info_array_address = all_info.info_array;
 	}
 
 	if (info_array_address == 0) {
 		return NULL;
 	}
-	info_array_size = R_ABS (info_array_size);
+	if (info_array_count > ST32_MAX / info_size) {
+		R_LOG_ERROR ("Invalid dyld image count %u", info_array_count);
+		return NULL;
+	}
+	info_array_size = info_array_count * info_size;
 	info_array = calloc (1, info_array_size);
 	if (!info_array) {
 		R_LOG_ERROR ("Cannot allocate info_array_size %d", info_array_size);
