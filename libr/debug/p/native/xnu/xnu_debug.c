@@ -1717,13 +1717,10 @@ RList *xnu_dbg_maps(RDebug *dbg, int only_modules) {
 				}
 			}
 			if (mr->file) {
-				if (!strcmp (mr->file, mr->file)) {
-					mr->name[0] = 0;
-					const char *slash = r_str_lchr (mr->file, '/');
-					if (slash) {
-						strcpy (mr->name, slash + 1);
-					}
-				}
+				// the module path comes from the debuggee and may not fit in the region name
+				const char *slash = r_str_lchr (mr->file, '/');
+				free (mr->name);
+				mr->name = strdup (slash? slash + 1: "");
 			}
 			i++;
 			mr->shared = false;
