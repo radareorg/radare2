@@ -351,3 +351,58 @@ EXPECT=<<EOF
 0x00000042
 EOF
 RUN
+
+NAME=aef with an esil hint deleting the function
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+s 0x100
+wx 4889e5b8ffff0000c3
+af
+aei
+'ahe af-*,#!
+aef
+afl~?
+ar rax
+EOF
+EXPECT=<<EOF
+0
+0x0000ffff
+EOF
+RUN
+
+NAME=aef with an esil hint deleting the current block
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+s 0x100
+wx 4889e5b8ffff0000c3
+af
+aei
+'ahe afb- 0x100,#!
+aef
+afb~?
+ar rax
+EOF
+EXPECT=<<EOF
+0
+0x0000ffff
+EOF
+RUN
+
+NAME=aef with a negative size hint
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+s 0x100
+wx 4889e5b8ffff0000c3
+af
+aei
+ahs -1
+aef
+ar rax
+EOF
+EXPECT=<<EOF
+0x0000ffff
+EOF
+RUN

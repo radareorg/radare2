@@ -9640,7 +9640,6 @@ static void regwrite_voy(void *user, const char *name, ut64 old, ut64 val) {
 
 R_API void r_core_anal_esil_function(RCore *core, ut64 addr) {
 	RAnalBlock **iter;
-	RAnalBlock *bb;
 #if 0
 	if (!core->anal->esil) {
 		r_core_call (core, "aei");
@@ -9660,11 +9659,21 @@ R_API void r_core_anal_esil_function(RCore *core, ut64 addr) {
 		if (R_STR_ISNOTEMPTY (gpseed)) {
 			r_reg_setv (core->anal->reg, gpseed, r_config_get_i (core->config, "anal.gp"));
 		}
+		// copy the block ranges first, esil commands can delete the function or its blocks
+		RInterval *ranges = R_NEWS (RInterval, RVecAnalBlockPtr_length (&fcn->bbs));
+		size_t i, nranges = 0;
+		if (ranges) {
+			R_VEC_FOREACH (&fcn->bbs, iter) {
+				ranges[nranges].addr = (*iter)->addr;
+				ranges[nranges].size = (*iter)->size;
+				nranges++;
+			}
+		}
 		// emulate every instruction in the function recursively across all the basic blocks
-		R_VEC_FOREACH (&fcn->bbs, iter) {
-			bb = *iter;
-			ut64 pc = bb->addr;
-			ut64 end = bb->addr + bb->size;
+		for (i = 0; i < nranges; i++) {
+			const ut64 bb_addr = ranges[i].addr;
+			ut64 pc = bb_addr;
+			ut64 end = bb_addr + ranges[i].size;
 			RAnalOp op;
 			int ret, bbs = end - pc;
 			if (bbs < 1 || bbs > 0xfffff || pc >= end) {
@@ -9681,7 +9690,7 @@ R_API void r_core_anal_esil_function(RCore *core, ut64 addr) {
 			while (pc < end) {
 				left = R_MIN (end - pc, 32);
 				// r_asm_set_pc (core->rasm, pc);
-				ret = r_anal_op (core->anal, &op, pc, buf + pc - bb->addr, left, R_ARCH_OP_MASK_HINT | R_ARCH_OP_MASK_ESIL| R_ARCH_OP_MASK_DISASM); // read overflow
+				ret = r_anal_op (core->anal, &op, pc, buf + (pc - bb_addr), left, R_ARCH_OP_MASK_HINT | R_ARCH_OP_MASK_ESIL| R_ARCH_OP_MASK_DISASM);
 				if (ret) {
 					bool opskip = false;
 #if 0
@@ -9709,7 +9718,8 @@ R_API void r_core_anal_esil_function(RCore *core, ut64 addr) {
 							r_esil_stack_free (core->anal->esil);
 						}
 					}
-					pc += op.size;
+					// size hints can be negative, keep pc inside buf
+					pc += R_MAX (1, op.size);
 				} else {
 					pc += 4; // XXX
 				}
@@ -9717,6 +9727,7 @@ R_API void r_core_anal_esil_function(RCore *core, ut64 addr) {
 			}
 			free (buf);
 		}
+		free (ranges);
 	} else {
 		R_LOG_ERROR ("Cannot find function at 0x%08" PFMT64x, addr);
 	}
