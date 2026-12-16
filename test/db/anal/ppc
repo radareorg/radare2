@@ -768,7 +768,7 @@ EXPECT=<<EOF
     "mask": "ffffffff",
     "esil": "r1,-16,r1,+,=[4],-16,r1,+=",
     "sign": false,
-    "id": 1005,
+    "id": 1001,
     "opex": {
       "operands": [
         {
@@ -863,7 +863,7 @@ type: cmov
 EOF
 RUN
 
-NAME=ppc bctr/bctrl typed (cs6 BCCTR/BCCTRL alias coverage)
+NAME=ppc bctr, bctrl, blr and blrl alias types
 FILE=malloc://512
 CMDS=<<EOF
 e asm.arch=ppc
@@ -875,12 +875,22 @@ ao~type
 wx 4e800421
 pd 1
 ao~type
+wx 4e800020
+pd 1
+ao~type
+wx 4e800021
+pd 1
+ao~type
 EOF
 EXPECT=<<EOF
             0x00000000      4e800420       bctr
 type: ujmp
             0x00000000      4e800421       bctrl
 type: call
+            0x00000000      4e800020       blr
+type: ret
+            0x00000000      4e800021       blrl
+type: ucall
 EOF
 RUN
 

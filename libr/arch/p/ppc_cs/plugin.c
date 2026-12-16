@@ -2528,9 +2528,10 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			op->type = R_ANAL_OP_TYPE_MOV;
 			// type only: the CR model tracks only cr0, not the full cr0-cr7 word
 			break;
-		case PPC_INS_BCTR: // switch table here
 		case PPC_INS_BCCTR:
-#if CS_API_MAJOR >= 6
+#if CS_API_MAJOR < 6
+		case PPC_INS_BCTR:
+#else
 			if (ppc6_branch (op, handle, insn, "ctr", false)) {
 				op->type = R_ANAL_OP_TYPE_UCJMP;
 				op->fail = addr + op->size;
@@ -2540,9 +2541,10 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			op->type = R_ANAL_OP_TYPE_UJMP;
 			esilprintf (op, "ctr,pc,=");
 			break;
-		case PPC_INS_BCTRL: // switch table here
 		case PPC_INS_BCCTRL:
-#if CS_API_MAJOR >= 6
+#if CS_API_MAJOR < 6
+		case PPC_INS_BCTRL:
+#else
 			if (ppc6_branch (op, handle, insn, "ctr", true)) {
 				op->type = R_ANAL_OP_TYPE_UCCALL;
 				op->fail = addr + op->size;
@@ -2761,11 +2763,13 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 				: "1,ctr,-=,$z,%s?{,lr,pc,=,},", zero? "": "!,");
 			break;
 		}
+#if CS_API_MAJOR < 6
 		case PPC_INS_BLR:
 		case PPC_INS_BLRL:
+#endif
 		case PPC_INS_BCLR:
 		case PPC_INS_BCLRL: {
-			const bool link = insn->id == PPC_INS_BLRL || insn->id == PPC_INS_BCLRL;
+			const bool link = csbuf[0] & 1; // LK bit in the little-endian instruction
 			op->type = link? R_ANAL_OP_TYPE_UCCALL: R_ANAL_OP_TYPE_CRET;
 			op->fail = addr + op->size;
 #if CS_API_MAJOR >= 6
