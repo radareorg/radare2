@@ -156,6 +156,46 @@ static bool test_r_fs_journal_version_read(void) {
 	mu_end;
 }
 
+#if WANT_ZIP
+typedef struct {
+	int slack;
+	int orphans;
+	int stop_after;
+} FatRangeTest;
+
+static bool fat_range_cb(const RFSRange *range, void *user) {
+	FatRangeTest *test = user;
+	if (range->flags == (R_FS_RANGE_SLACK | R_FS_RANGE_ALLOCATED)) {
+		test->slack++;
+	} else if (range->flags & R_FS_RANGE_ORPHAN) {
+		test->orphans++;
+	}
+	return !test->stop_after || test->slack < test->stop_after;
+}
+#endif
+
+static bool test_r_fs_fat_slack(void) {
+#if WANT_ZIP
+	RIO *io = r_io_new ();
+	RFS *fs = r_fs_new ();
+	r_io_bind (io, &fs->iob);
+	mu_assert_notnull (r_io_open (io, "gzip://bins/fs/fat/fat12.img.gz", R_PERM_R, 0), "open FAT fixture");
+	mu_assert_notnull (r_fs_mount (fs, "fat", "/mnt", 0), "mount FAT fixture");
+	FatRangeTest test = { .stop_after = 3 };
+	ut32 flags = R_FS_RANGE_SLACK | R_FS_RANGE_ORPHAN;
+	mu_assert_eq (r_fs_ranges (fs, "/mnt", flags, fat_range_cb, &test), R_FS_WALK_STOPPED, "stop inside a subdirectory");
+	mu_assert_eq (test.slack, 3, "stop before the next file");
+	mu_assert_eq (test.orphans, 0, "skip the allocation scan after cancellation");
+	test = (FatRangeTest){0};
+	mu_assert_eq (r_fs_ranges (fs, "/mnt", flags, fat_range_cb, &test), R_FS_WALK_COMPLETE, "enumerate both range types");
+	mu_assert_eq (test.slack, 5, "one tail per live file with slack");
+	mu_assert_eq (test.orphans, 3, "preserve orphan runs");
+	r_fs_free (fs);
+	r_io_free (io);
+#endif
+	mu_end;
+}
+
 static bool cmd_at_test_dispatch(R_UNUSED RFS *fs, RFSRoot *root, const char *cmd) {
 	return root->delta == 32 && !strcmp (cmd, "inspect \"file name\"");
 }
@@ -481,6 +521,7 @@ int all_tests(void) {
 	mu_run_test (test_r_fs_ext2_read_bounds);
 	mu_run_test (test_r_fs_version_dispatch);
 	mu_run_test (test_r_fs_journal_version_read);
+	mu_run_test (test_r_fs_fat_slack);
 	mu_run_test (test_r_fs_cmd_at);
 	mu_run_test (test_r_fs_bfs_read_whole_file);
 	mu_run_test (test_r_fs_ntfs_fixup_bounds);

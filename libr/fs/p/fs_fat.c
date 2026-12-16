@@ -572,26 +572,42 @@ static int fat_walk(RFSFile *file, ut64 remaining, RBitmap *owners, RFSRangeCb c
 typedef struct {
 	RBitmap *used;
 	RBitmap *directories;
+	RFSRangeCb slack_cb;
+	void *user;
 	int depth;
 	int budget;
-	bool ok;
+	int status;
 } FatOwners;
 
-static bool fat_mark_chain(FatFS *fat, FatEntry *entry, RBitmap *used) {
+static bool fat_mark_chain(FatFS *fat, FatEntry *entry, RBitmap *used, RFSRange *slack) {
 	ut32 cluster = entry->cluster;
 	if (!cluster && !entry->size) {
 		return !(entry->attr & 0x10) || entry->id == UT64_MAX;
 	}
+	ut32 remaining = entry->size;
 	while (fat_valid_cluster (fat, cluster)) {
 		if (r_bitmap_test (used, cluster)) {
-			return true;
+			// A repeated cluster cannot establish a unique file tail.
+			return !slack;
 		}
 		r_bitmap_set (used, cluster);
 		ut32 next;
 		if (!fat_next (fat, cluster, &next)) {
 			return false;
 		}
-		if (fat_eoc (fat, next)) {
+		if (slack && remaining <= fat->g.cluster_size) {
+			if (!fat_eoc (fat, next)) {
+				return false;
+			}
+			slack->logical = fat_cluster_offset (fat, cluster) + remaining;
+			slack->physical = fat->root->delta + slack->logical;
+			slack->size = fat->g.cluster_size - remaining;
+			slack->flags = R_FS_RANGE_SLACK | R_FS_RANGE_ALLOCATED;
+			return true;
+		}
+		if (slack) {
+			remaining -= fat->g.cluster_size;
+		} else if (fat_eoc (fat, next)) {
 			return true;
 		}
 		cluster = next;
@@ -604,36 +620,54 @@ static bool fat_owner_cb(FatFS *fat, FatEntry *entry, void *user) {
 	if (!strcmp (entry->name, ".") || !strcmp (entry->name, "..")) {
 		return false;
 	}
-	if (--owners->budget < 0 || !fat_mark_chain (fat, entry, owners->used)) {
-		owners->ok = false;
+	RFSRange slack = {0};
+	bool want_slack = owners->slack_cb && entry->size && !(entry->attr & 0x10);
+	if (--owners->budget < 0 || !fat_mark_chain (fat, entry, owners->used, want_slack? &slack: NULL)) {
+		owners->status = R_FS_WALK_ERROR;
+		return true;
+	}
+	if (slack.size && !owners->slack_cb (&slack, owners->user)) {
+		owners->status = R_FS_WALK_STOPPED;
 		return true;
 	}
 	if ((entry->attr & 0x10) && !r_bitmap_test (owners->directories, entry->cluster)) {
 		r_bitmap_set (owners->directories, entry->cluster);
 		if (++owners->depth > 64 || fat_iterate (fat, entry, R_FS_VIEW_NORMAL, fat_owner_cb, owners) < 0) {
-			owners->ok = false;
+			owners->status = R_FS_WALK_ERROR;
 		}
 		owners->depth--;
 	}
-	return !owners->ok;
+	return owners->status != R_FS_WALK_COMPLETE;
 }
 
-static RBitmap *fat_owners(FatFS *fat) {
+static int fat_walk_owners(FatFS *fat, RBitmap **used, RFSRangeCb slack_cb, void *user) {
 	FatOwners owners = {
 		.used = r_bitmap_new (fat->g.clusters + 2),
 		.directories = r_bitmap_new (fat->g.clusters + 2),
+		.slack_cb = slack_cb,
+		.user = user,
 		.budget = 0x100000,
-		.ok = true,
+		.status = R_FS_WALK_COMPLETE,
 	};
 	FatEntry root = { .cluster = fat->g.root_cluster, .attr = 0x10, .id = UT64_MAX };
 	fat->cache_size = 0;
-	if (!owners.used || !owners.directories || !fat_mark_chain (fat, &root, owners.used)
-			|| fat_iterate (fat, &root, R_FS_VIEW_NORMAL, fat_owner_cb, &owners) < 0 || !owners.ok) {
-		r_bitmap_free (owners.used);
-		owners.used = NULL;
+	if (!owners.used || !owners.directories || !fat_mark_chain (fat, &root, owners.used, NULL)
+			|| fat_iterate (fat, &root, R_FS_VIEW_NORMAL, fat_owner_cb, &owners) < 0) {
+		owners.status = R_FS_WALK_ERROR;
 	}
 	r_bitmap_free (owners.directories);
-	return owners.used;
+	if (used && owners.status == R_FS_WALK_COMPLETE) {
+		*used = owners.used;
+	} else {
+		r_bitmap_free (owners.used);
+	}
+	return owners.status;
+}
+
+static RBitmap *fat_owners(FatFS *fat) {
+	RBitmap *used = NULL;
+	fat_walk_owners (fat, &used, NULL, NULL);
+	return used;
 }
 
 static int fat_plan(RFSFile *file, RFSRangeCb cb, void *user) {
@@ -690,17 +724,22 @@ static int fat_extents(RFSFile *file, RFSRangeCb cb, void *user) {
 
 static int fat_ranges(RFSRoot *root, ut32 flags, RFSRangeCb cb, void *user) {
 	FatFS *fat = root->ptr;
-	ut32 states = R_FS_RANGE_FREE | R_FS_RANGE_ALLOCATED | R_FS_RANGE_ORPHAN | R_FS_RANGE_BAD | R_FS_RANGE_UNKNOWN;
+	ut32 states = R_FS_RANGE_FREE | R_FS_RANGE_ALLOCATED | R_FS_RANGE_ORPHAN
+		| R_FS_RANGE_BAD | R_FS_RANGE_UNKNOWN | R_FS_RANGE_SLACK;
 	if (!flags || (flags & ~states)) {
 		return R_FS_WALK_UNSUPPORTED;
 	}
-	RBitmap *used = flags & R_FS_RANGE_ORPHAN? fat_owners (fat): NULL;
-	if ((flags & R_FS_RANGE_ORPHAN) && !used) {
-		return R_FS_WALK_ERROR;
+	RBitmap *used = NULL;
+	int status = R_FS_WALK_COMPLETE;
+	if (flags & (R_FS_RANGE_ORPHAN | R_FS_RANGE_SLACK)) {
+		status = fat_walk_owners (fat, flags & R_FS_RANGE_ORPHAN? &used: NULL,
+			flags & R_FS_RANGE_SLACK? cb: NULL, user);
+		if (status != R_FS_WALK_COMPLETE || flags == R_FS_RANGE_SLACK) {
+			return status;
+		}
 	}
 	RFSRange run = {0};
 	ut32 cluster;
-	int status = R_FS_WALK_COMPLETE;
 	fat->cache_size = 0;
 	for (cluster = 2; cluster < fat->g.clusters + 2; cluster++) {
 		ut32 next;

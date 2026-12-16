@@ -1036,3 +1036,113 @@ EXPECT=<<EOF
 EOF
 EXPECT_ERR=
 RUN
+
+NAME=FAT search.in=fs.slack finds bytes in file slack and excludes live data
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+e io.cache=true
+wx 534c41434b5f4d41524b4552 @ 0x3820
+e search.verbose=false
+e fs.cwd=/root
+mfu /root slack
+e search.in=fs.slack
+/xj 534c41434b5f4d41524b4552
+/xj 4641543132206c697665
+e search.in=fs.allocated
+/xj 534c41434b5f4d41524b4552
+EOF2
+EXPECT=<<EOF2
+0x0000380b 0x0000380b 501 0x102
+0x00003411 0x00003411 495 0x102
+0x00003207 0x00003207 505 0x102
+0x00003608 0x00003608 504 0x102
+0x0002d207 0x0002d207 505 0x102
+[{"addr":14368,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+[]
+[{"addr":14368,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=FAT slack excludes cluster-aligned files and empty entries
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+e io.cache=true
+# Extend live.txt to the end of its cluster.
+wv4 512 @ 0x1a1c
+mfu /root slack
+EOF2
+EXPECT=<<EOF2
+0x00003411 0x00003411 495 0x102
+0x00003207 0x00003207 505 0x102
+0x00003608 0x00003608 504 0x102
+0x0002d207 0x0002d207 505 0x102
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=FAT slack rejects free, bad and cyclic cluster chains
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+e io.cache=true
+# Set cluster 9 to free, then bad, preserving cluster 8.
+wx 0f00 @ 0x20d
+mfu /root slack
+wx 7fff @ 0x20d
+mfu /root slack
+# Make live.txt require a second cluster and link cluster 9 to itself.
+wv4 523 @ 0x1a1c
+wx 9f00 @ 0x20d
+mfu /root slack
+EOF2
+EXPECT=
+EXPECT_ERR=<<EOF2
+ERROR: Filesystem range enumeration: error
+ERROR: Filesystem range enumeration: error
+ERROR: Filesystem range enumeration: error
+EOF2
+RUN
+
+NAME=FAT slack requires the last cluster to contain the declared EOF
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+e io.cache=true
+e log.level=0
+# live.txt has only one cluster.
+wv4 523 @ 0x1a1c
+mfuj /root slack
+# Restore live.txt and shorten frag.txt without changing its two-cluster chain.
+wv4 11 @ 0x1a1c
+wv4 17 @ 0x1a3c
+mfuj /root slack
+EOF2
+EXPECT=<<EOF2
+{"ranges":[],"status":"error"}
+{"ranges":[{"logical":14347,"physical":14347,"size":501,"flags":258}],"status":"error"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=FAT slack search respects maxhits and reports broken chains
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+e io.cache=true
+e search.verbose=false
+e fs.cwd=/root
+wx 534c41434b5f4d41524b4552 @ 0x3820
+wx 534c41434b5f4d41524b4552 @ 0x3840
+e search.maxhits=1
+e search.in=fs.slack
+/xj 534c41434b5f4d41524b4552
+# Break the chain of frag.txt at cluster 3.
+wx 0000 @ 0x204
+mfu /root slack
+EOF2
+EXPECT=<<EOF2
+[{"addr":14368,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+0x0000380b 0x0000380b 501 0x102
+EOF2
+EXPECT_ERR=<<EOF2
+ERROR: Filesystem range enumeration: error
+EOF2
+RUN
