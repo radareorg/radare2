@@ -934,15 +934,16 @@ int xnu_get_vmmap_entries_for_pid(pid_t pid) {
 	sizeof (struct thread_command) + (tstate_size) * (thread_count))
 
 static void get_mach_header_sizes(size_t *mach_header_sz, size_t *segment_command_sz) {
-#if __ppc64__ || __x86_64__
+#if __ppc64__ || __x86_64__ || __arm64__ || __arm64e__ || __aarch64__
 	*mach_header_sz = sizeof (struct mach_header_64);
 	*segment_command_sz = sizeof (struct segment_command_64);
 #elif __i386__ || __ppc__ || __POWERPC__
 	*mach_header_sz = sizeof (struct mach_header);
 	*segment_command_sz = sizeof (struct segment_command);
 #else
+	*mach_header_sz = sizeof (struct mach_header);
+	*segment_command_sz = sizeof (struct segment_command);
 #endif
-// XXX: What about arm?
 }
 
 #if __ppc64__ || __x86_64__|| __i386__ || __ppc__ || __POWERPC__ || __arm64__ || __arm64e__
@@ -1236,6 +1237,10 @@ bool xnu_generate_corefile (RDebug *dbg, RBuffer *dest, bool fulldump) {
 	coredump_thread_state_flavor_t flavors[MAX_TSTATE_FLAVORS];
 	tir_t tir;
 
+	if (!dbg->maps) {
+		R_LOG_ERROR ("There are not loaded maps");
+		return false;
+	}
 	mem_maps_buffer = r_buf_new ();
 
 	get_mach_header_sizes (&mach_header_sz, &segment_command_sz);
@@ -1243,9 +1248,10 @@ bool xnu_generate_corefile (RDebug *dbg, RBuffer *dest, bool fulldump) {
 	threads_list = xnu_thread_list (dbg, dbg->pid, r_list_new ());
 	xnu_dealloc_threads (threads_list);
 
-	segment_count = xnu_get_vmmap_entries_for_pid (dbg->pid);
+	// one segment command is written per map, which also includes the modules
+	segment_count = r_list_length (dbg->maps);
 
-	memcpy (thread_flavor_array, &flavors, sizeof (thread_flavor_array));
+	memcpy (flavors, thread_flavor_array, sizeof (thread_flavor_array));
 	tstate_size = 0;
 
 	for (i = 0; i < coredump_nflavors; i++) {
@@ -1257,16 +1263,18 @@ bool xnu_generate_corefile (RDebug *dbg, RBuffer *dest, bool fulldump) {
 		r_list_length (threads_list), tstate_size);
 	header_size = command_size + mach_header_sz; // XXX: Add here the round_page() ?
 	header = (vm_offset_t)calloc (1, header_size);
+	if (!header) {
+		R_LOG_ERROR ("Cannot allocate %d bytes for the core header", header_size);
+		error = true;
+		goto cleanup;
+	}
 	xnu_build_corefile_header (header, segment_count,
 		r_list_length (threads_list), command_size, dbg->pid);
 
-	if (!dbg->maps) {
-		r_sys_perror ("There are not loaded maps");
-	}
 	if (xnu_write_mem_maps_to_buffer (mem_maps_buffer, dbg->maps, round_page (header_size),
 		header, mach_header_sz, segment_command_sz, &hoffset) < 0) {
 		R_LOG_ERROR ("There was an error while writing the memory maps");
-		error = false;
+		error = true;
 		goto cleanup;
 	}
 
