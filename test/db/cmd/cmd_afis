@@ -1,0 +1,39 @@
+NAME=afisa
+FILE=malloc://1024
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 31c0ffc0f8c3
+af
+wx 89c029c0f9c3 @ 0x100
+af @ 0x100
+afis~?
+afisa :name/cols/name/addr/clc/inc/stc/sub
+EOF
+EXPECT=<<EOF
+4
+name         addr       clc inc stc sub
+---------------------------------------
+fcn.00000000 0x00000000 1   1   0   0
+fcn.00000100 0x00000100 0   0   1   1
+EOF
+RUN
+
+NAME=afisa with more than 100 columns
+FILE=malloc://1024
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx f8f9f5eb00fcfd9ceb009d9899eb00d79f9eeb0050580fa2eb000f310f7701c0eb0009c011c019c0eb0021c029c031c0eb0039c085c087c1eb0089c08d00f7d0eb00f7d8f7e1f7e9eb00f7f1f7f9ffc0eb00ffc8c1e001c1e801eb00c1f801c1c001c1c801eb00c1d001c1d8010f10c1eb000f14c10f15c10f28c1eb000f2ec10f2fc10f51c1eb000f52c10f53c10f54c1eb000f55c10f56c10f57c1eb000f58c10f59c10f5ac1eb000f5bc10f5cc10f5dc1eb000f5ec10f5fc10f60c1eb000f61c10f62c10f63c1eb000f64c10f65c10f66c1eb000f67c10f68c10f69c1eb000f6ac10f6bc10fd4c1eb000fdbc10febc10fefc1eb000ff8c10ff9c10ffcc1eb000ffdc10ffec10f90c0eb000f91c00f92c00f93c0eb000f94c00f95c00f96c0eb000f97c00f98c00f99c0eb000f9ac00f9bc00f9cc0eb000f9dc00f9ec00f9fc0eb000f40c00f41c00f42c0eb000f43c00f44c00f45c0eb000f46c00f47c00f48c0eb000f49c00f4ac00f4bc0eb000f4cc00f4dc00f4ec0c3
+af
+wx 89c00fc1c087c1c3 @ 0x200
+af @ 0x200
+afis~?
+afisa :name/cols/name/addr/adc/xadd/xchg/xorps
+EOF
+EXPECT=<<EOF
+119
+name         addr       adc xadd xchg xorps
+-------------------------------------------
+fcn.00000000 0x00000000 1   0    1    1
+fcn.00000200 0x00000200 0   1    1    0
+EOF
+RUN
