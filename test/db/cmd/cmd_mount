@@ -1695,3 +1695,54 @@ EXPECT=<<EOF
 {"size":10,"offset":10,"hex":""}
 EOF
 RUN
+
+NAME=tar member size wrapping the offset back to its own header
+FILE=malloc://3072
+CMDS=<<EOF
+w a.txt
+w 00000000005 @ 124
+w ustar @ 257
+w first @ 512
+w b.txt @ 1024
+w 00000000005 @ 1024+124
+w ustar @ 1024+257
+w other @ 1536
+m /good tar 0
+md /good
+mc /good/b.txt
+m-/good
+w 37777777000 @ 1024+124
+m /loop tar 0
+?e done
+EOF
+EXPECT=<<EOF
+f a.txt
+f b.txt
+other
+done
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=cpio member size wrapping the offset back to its own header
+FILE=malloc://512
+CMDS=<<EOF
+wx c771 @ 0
+wx 0600 @ 20
+wx 0500 @ 24
+w a.txt @ 26
+w first @ 32
+wx c771 @ 38
+wx 0600 @ 58
+wx ffffe0ff @ 60
+w b.txt @ 64
+wx c771 @ 76
+wx 0b00 @ 96
+w TRAILER!!! @ 102
+m /loop cpio 0
+?e done
+EOF
+EXPECT=<<EOF
+done
+EOF
+RUN

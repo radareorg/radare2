@@ -120,11 +120,15 @@ grub_cpio_find_file(struct grub_cpio_data *data, char **name, grub_uint32_t *ofs
 		return GRUB_ERR_NONE;
 	}
 
-	data->dofs = data->hofs + sizeof (hd) + namesize;
-	*ofs = data->dofs + data->size;
-	if (data->size & 1) {
-		(*ofs)++;
+	const ut64 start = (ut64)data->hofs + sizeof (hd) + namesize;
+	const ut64 next = start + data->size + (data->size & 1);
+	if (next > UT32_MAX) {
+		grub_free (*name);
+		*name = NULL;
+		return grub_error (GRUB_ERR_OUT_OF_RANGE, "cpio member exceeds archive offset range");
 	}
+	data->dofs = start;
+	*ofs = next;
 #else
 	struct head hd;
 
