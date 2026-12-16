@@ -122,3 +122,20 @@ EXPECT=<<EOF
 0x1
 EOF
 RUN
+
+# 2 GiB allocation blocks with the catalog extent starting at block 0
+NAME=hfsplus block size that does not fit in an int
+FILE=malloc://4096
+TIMEOUT=30
+CMDS=<<EOF
+wx 482b0004 @ 0x400
+wx 80000000 @ 0x428
+wx 40 @ 0x516
+wx 040000000000000004 @ 0x51f
+m /mnt hfsplus 0
+?v $?
+EOF
+EXPECT=<<EOF
+0x1
+EOF
+RUN
