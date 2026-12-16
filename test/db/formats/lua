@@ -287,3 +287,20 @@ EXPECT=<<EOF
 0x64 4 4 _ENV
 EOF
 RUN
+
+NAME=lua many sibling function prototypes load in linear time
+FILE=malloc://0x100000
+TIMEOUT=30
+CMDS=<<EOF
+e scr.color=0
+wx 1b4c7561530019930d0a1a0a0202040808785600000000000000000000002877400100 @ 0
+wx 0080 @ 0x30
+oba 0
+is~?func.
+iSS~?code.
+EOF
+EXPECT=<<EOF
+32769
+32769
+EOF
+RUN
