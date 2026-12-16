@@ -4046,7 +4046,7 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 	case X86_INS_IRET:
 	case X86_INS_IRETD:
 	case X86_INS_IRETQ:
-		x86_iret (op, stack_slot_size (insn, bits));
+		x86_iret (op, bits, stack_slot_size (insn, bits));
 		op->cycles = CYCLE_MEM + CYCLE_JMP;
 		break;
 	case X86_INS_SYSRET:

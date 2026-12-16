@@ -1063,7 +1063,7 @@ static void set_op_type(RArchSession *as, RAnalOp *op, const ZydisDecodedInstruc
 	case ZYDIS_MNEMONIC_IRET:
 	case ZYDIS_MNEMONIC_IRETD:
 	case ZYDIS_MNEMONIC_IRETQ:
-		x86_iret (op, insn->operand_width / 8);
+		x86_iret (op, as->config->bits, insn->operand_width / 8);
 		op->eob = true;
 		break;
 	case ZYDIS_MNEMONIC_SYSRET:

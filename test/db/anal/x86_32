@@ -4273,7 +4273,7 @@ ao 1 @ 4~^esil:
 ao 1 @ 8~^esil:
 ao 1 @ 8~^stackptr:
 wx 34120000 @ 0x100
-wx 78560000 @ 0x104
+wx 7856efbe @ 0x104
 wx 46020000 @ 0x108
 aei
 aer esp=0x100
@@ -4286,23 +4286,26 @@ aer cs
 aer eflags
 aer esp
 aer ecx=0x401234
+aer eflags=2
 aer esp=0x200
 aer eip=8
 aes
 aer eip
+aer eflags
 aer esp
 EOF
 EXPECT=<<EOF
-esil: esp,[4],eip,=,4,esp,+=,esp,[2],cs,=,4,esp,+=,esp,[4],eflags,=,4,esp,+=
+esil: esp,[4],eip,=,4,esp,+=,esp,[4],0xffff,&,cs,=,4,esp,+=,esp,[4],eflags,=,4,esp,+=
 -12
 esil: esp,[2],eip,=,2,esp,+=,esp,[2],cs,=,2,esp,+=,esp,[2],flags,=,2,esp,+=
 -6
-esil: ecx,eip,=
+esil: ecx,eip,=,0x200,eflags,|=
 0x00001234
 0x00005678
 0x00000246
 0x0000010c
 0x00401234
+0x00000202
 0x00000200
 EOF
 RUN

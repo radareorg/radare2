@@ -420,7 +420,7 @@ EOF
 EXPECT=<<EOF
 esil: sp,4,ss,<<,+,[2],ip,=,2,sp,+=,sp,4,ss,<<,+,[2],cs,=,2,sp,+=,sp,4,ss,<<,+,[2],flags,=,2,sp,+=
 -6
-esil: sp,4,ss,<<,+,[4],eip,=,4,sp,+=,sp,4,ss,<<,+,[2],cs,=,4,sp,+=,sp,4,ss,<<,+,[4],eflags,=,4,sp,+=
+esil: sp,4,ss,<<,+,[4],eip,=,4,sp,+=,sp,4,ss,<<,+,[4],0xffff,&,cs,=,4,sp,+=,sp,4,ss,<<,+,[4],eflags,=,4,sp,+=
 -12
 0x00001234
 0x00005678
