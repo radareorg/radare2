@@ -391,3 +391,40 @@ EXPECT=<<EOF
 1
 EOF
 RUN
+
+NAME=x86-16 iret stack effects and esil execution
+FILE=malloc://512
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx cf
+wx 66cf @ 4
+ao 1~^esil:
+?vi `ao 1~^stackptr[1]`
+ao 1 @ 4~^esil:
+?vi `ao 1 @ 4~^stackptr[1]`
+wx 3412 @ 0x100
+wx 7856 @ 0x102
+wx 4602 @ 0x104
+aei
+aer ss=0
+aer sp=0x100
+aer cs=0
+aer flags=0
+s 0
+aes
+aer ip
+aer cs
+aer flags
+aer sp
+EOF
+EXPECT=<<EOF
+esil: sp,4,ss,<<,+,[2],ip,=,2,sp,+=,sp,4,ss,<<,+,[2],cs,=,2,sp,+=,sp,4,ss,<<,+,[2],flags,=,2,sp,+=
+-6
+esil: sp,4,ss,<<,+,[4],eip,=,4,sp,+=,sp,4,ss,<<,+,[4],0xffff,&,cs,=,4,sp,+=,sp,4,ss,<<,+,[4],eflags,=,4,sp,+=
+-12
+0x00001234
+0x00005678
+0x00000246
+0x00000106
+EOF
+RUN

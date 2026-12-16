@@ -94,10 +94,10 @@ struct Getarg {
 
 static int stack_slot_size(const cs_insn *insn, int bits) {
 	if (bits == 64) {
-		if (insn->id == X86_INS_RET || insn->id == X86_INS_RETFQ) {
+		if (insn->id == X86_INS_RET || insn->id == X86_INS_RETFQ || insn->id == X86_INS_IRETQ) {
 			return 8;
 		}
-		if (insn->id == X86_INS_RETF) {
+		if (insn->id == X86_INS_RETF || insn->id == X86_INS_IRET || insn->id == X86_INS_IRETD) {
 			bits = 32;
 		}
 	}
@@ -1770,13 +1770,13 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	case X86_INS_IRET:
 	case X86_INS_IRETD:
 	case X86_INS_IRETQ:
-		if (bits == 16) {
-			x86_iret16_esil (op, stack_slot_size (insn, bits));
-			break;
-		}
-		/* fall through */
+		x86_iret_esil (op, bits, stack_slot_size (insn, bits));
+		break;
 	case X86_INS_SYSRET:
-		esilprintf (op, "%s,[%d],%s,=,%d,%s,+=", sp, rs, pc, rs, sp);
+#if CS_API_MAJOR > 4
+	case X86_INS_SYSRETQ:
+#endif
+		x86_sysret_esil (op, bits, (bits == 64 && (insn->detail->x86.rex & 8))? 8: 4);
 		break;
 	case X86_INS_INT3:
 		esilprintf (op, "3,$");
@@ -3122,6 +3122,11 @@ static void set_access_info(RArchSession *as, RAnalOp *op, csh handle, cs_insn *
 	case X86_INS_RETFQ:
 		x86_ret_access (ret, as->config->bits, stack_slot_size (insn, as->config->bits), insn->id != X86_INS_RET);
 		break;
+	case X86_INS_IRET:
+	case X86_INS_IRETD:
+	case X86_INS_IRETQ:
+		x86_iret_access (ret, as->config->bits, stack_slot_size (insn, as->config->bits));
+		break;
 	case X86_INS_CALL:
 	case X86_INS_LCALL:
 		if (insn->id == X86_INS_LCALL) {
@@ -4041,12 +4046,15 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 	case X86_INS_IRET:
 	case X86_INS_IRETD:
 	case X86_INS_IRETQ:
-	case X86_INS_SYSRET:
-		op->family = R_ANAL_OP_FAMILY_PRIV;
-		op->type = R_ANAL_OP_TYPE_RET;
-		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = bits == 16 && insn->id != X86_INS_SYSRET? -3 * stack_slot_size (insn, bits): -regsz;
+		x86_iret (op, bits, stack_slot_size (insn, bits));
 		op->cycles = CYCLE_MEM + CYCLE_JMP;
+		break;
+	case X86_INS_SYSRET:
+#if CS_API_MAJOR > 4
+	case X86_INS_SYSRETQ:
+#endif
+		x86_sysret (op);
+		op->cycles = CYCLE_JMP;
 		break;
 	case X86_INS_RET:
 	case X86_INS_RETF:

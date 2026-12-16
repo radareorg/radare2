@@ -871,7 +871,9 @@ static void set_access_info(RArchSession *as, RAnalOp *op, const ZydisDecodedIns
 			break;
 		case ZYDIS_OPERAND_TYPE_MEMORY:
 			if (zop->visibility == ZYDIS_OPERAND_VISIBILITY_HIDDEN &&
-					(insn->mnemonic == ZYDIS_MNEMONIC_RET || insn->mnemonic == ZYDIS_MNEMONIC_CALL)) {
+					(insn->mnemonic == ZYDIS_MNEMONIC_RET || insn->mnemonic == ZYDIS_MNEMONIC_CALL ||
+						insn->mnemonic == ZYDIS_MNEMONIC_IRET || insn->mnemonic == ZYDIS_MNEMONIC_IRETD ||
+						insn->mnemonic == ZYDIS_MNEMONIC_IRETQ)) {
 				continue;
 			}
 			val = newvalue (R_ANAL_VAL_MEM, access,
@@ -912,6 +914,11 @@ static void set_access_info(RArchSession *as, RAnalOp *op, const ZydisDecodedIns
 		break;
 	case ZYDIS_MNEMONIC_RET:
 		x86_ret_access (ret, insn->stack_width, insn->operand_width / 8, insn->meta.branch_type == ZYDIS_BRANCH_TYPE_FAR);
+		break;
+	case ZYDIS_MNEMONIC_IRET:
+	case ZYDIS_MNEMONIC_IRETD:
+	case ZYDIS_MNEMONIC_IRETQ:
+		x86_iret_access (ret, insn->stack_width, insn->operand_width / 8);
 		break;
 	case ZYDIS_MNEMONIC_POP:
 	case ZYDIS_MNEMONIC_POPF:
@@ -960,7 +967,6 @@ static void op_fillval(RArchSession *as, RAnalOp *op, const ZydisDecodedInstruct
 static void set_op_type(RArchSession *as, RAnalOp *op, const ZydisDecodedInstruction *insn, const ZydisDecodedOperand *ops) {
 	const ZydisDecodedOperand *op0 = visible_op (insn, ops, 0);
 	const ZydisDecodedOperand *op1 = visible_op (insn, ops, 1);
-	const int regsz = R_SYS_BITS_CHECK (as->config->bits, 64)? 8: R_SYS_BITS_CHECK (as->config->bits, 16)? 2: 4;
 
 	op->type = R_ANAL_OP_TYPE_UNK;
 	op->cycles = 1;
@@ -1057,10 +1063,11 @@ static void set_op_type(RArchSession *as, RAnalOp *op, const ZydisDecodedInstruc
 	case ZYDIS_MNEMONIC_IRET:
 	case ZYDIS_MNEMONIC_IRETD:
 	case ZYDIS_MNEMONIC_IRETQ:
+		x86_iret (op, as->config->bits, insn->operand_width / 8);
+		op->eob = true;
+		break;
 	case ZYDIS_MNEMONIC_SYSRET:
-		op->type = R_ANAL_OP_TYPE_RET;
-		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = insn->stack_width == 16 && insn->mnemonic != ZYDIS_MNEMONIC_SYSRET? -3 * (insn->operand_width / 8): -regsz;
+		x86_sysret (op);
 		op->eob = true;
 		break;
 	case ZYDIS_MNEMONIC_INT:
@@ -1804,7 +1811,6 @@ static void anop_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedInstructi
 	const ZydisDecodedOperand *op1 = visible_op (insn, ops, 1);
 	const ZydisDecodedOperand *op2 = visible_op (insn, ops, 2);
 	const int bits = as->config->bits;
-	const int regsz = R_SYS_BITS_CHECK (bits, 64)? 8: R_SYS_BITS_CHECK (bits, 16)? 2: 4;
 	const char *pc = pc_reg (bits);
 	const char *sp = sp_reg (bits);
 	char *src = NULL;
@@ -2126,13 +2132,10 @@ static void anop_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedInstructi
 	case ZYDIS_MNEMONIC_IRET:
 	case ZYDIS_MNEMONIC_IRETD:
 	case ZYDIS_MNEMONIC_IRETQ:
-		if (bits == 16) {
-			x86_iret16_esil (op, insn->operand_width / 8);
-			break;
-		}
-		/* fall through */
+		x86_iret_esil (op, bits, insn->operand_width / 8);
+		break;
 	case ZYDIS_MNEMONIC_SYSRET:
-		esilprintf (op, "%s,[%d],%s,=,%d,%s,+=", sp, regsz, pc, regsz, sp);
+		x86_sysret_esil (op, bits, insn->operand_width / 8);
 		break;
 	case ZYDIS_MNEMONIC_JMP:
 		src = operand_esil (insn, op0, op->addr, 0, NULL, NULL);

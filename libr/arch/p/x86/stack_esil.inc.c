@@ -51,6 +51,17 @@ static void x86_ret_access(RList *access, int bits, int size, bool is_far) {
 	}
 }
 
+static void x86_iret_access(RList *access, int bits, int size) {
+	const char *sp = sp_reg (bits);
+	r_list_append (access, newvalue (R_ANAL_VAL_MEM, R_PERM_R, sp, 0, size));
+	r_list_append (access, newvalue (R_ANAL_VAL_MEM, R_PERM_R, sp, size, size));
+	r_list_append (access, newvalue (R_ANAL_VAL_MEM, R_PERM_R, sp, 2 * size, size));
+	if (bits == 64) {
+		r_list_append (access, newvalue (R_ANAL_VAL_MEM, R_PERM_R, sp, 3 * size, size));
+		r_list_append (access, newvalue (R_ANAL_VAL_MEM, R_PERM_R, sp, 4 * size, size));
+	}
+}
+
 #define X86_ESIL_SS ",4,ss,<<,+"
 
 static const char *stack_addr(int bits) {
@@ -106,11 +117,46 @@ static void x86_ret_esil(RAnalOp *op, int bits, int size, bool is_far) {
 	}
 }
 
-static void x86_iret16_esil(RAnalOp *op, int size) {
-	const char *stack = stack_addr (16);
-	esilprintf (op, "%s,[%d],%s,=,%d,sp,+=,%s,[%d],cs,=,%d,sp,+=,%s,[%d],%s,=,%d,sp,+=",
-		stack, size, size == 2? "ip": "eip", size, stack, size, size,
-		stack, size, size == 2? "flags": "eflags", size);
+static void x86_iret(RAnalOp *op, int bits, int size) {
+	op->family = R_ANAL_OP_FAMILY_PRIV;
+	op->type = R_ANAL_OP_TYPE_RET;
+	if (bits == 64) {
+		op->stackop = R_ANAL_STACK_RESET;
+		op->stackptr = 0;
+	} else {
+		op->stackop = R_ANAL_STACK_INC;
+		op->stackptr = -3 * size;
+	}
+}
+
+static void x86_sysret(RAnalOp *op) {
+	op->family = R_ANAL_OP_FAMILY_PRIV;
+	op->type = R_ANAL_OP_TYPE_RET;
+	op->stackop = R_ANAL_STACK_NULL;
+	op->stackptr = 0;
+}
+
+static void x86_iret_esil(RAnalOp *op, int bits, int size) {
+	const char *sp = sp_reg (bits);
+	const char *stack = stack_addr (bits);
+	const char *pc = pc_reg (R_MAX (bits, size * 8));
+	const char *flags = size == 2? "flags": size == 4? "eflags": "rflags";
+	const char *segmask = size > 2? ",0xffff,&": "";
+	esilprintf (op, "%s,[%d],%s,=,%d,%s,+=,%s,[%d]%s,cs,=,%d,%s,+=,%s,[%d],%s,=,%d,%s,+=",
+		stack, size, pc, size, sp, stack, size, segmask, size, sp, stack, size, flags, size, sp);
+	if (bits == 64) {
+		r_strbuf_appendf (&op->esil, ",%s,[%d],%d,%s,+=,%s,[%d]%s,ss,=,%s,=",
+			stack, size, size, sp, stack, size, segmask, sp);
+	}
+}
+
+static void x86_sysret_esil(RAnalOp *op, int bits, int size) {
+	if (bits == 64) {
+		const char *src = size == 8? "rcx": "ecx";
+		esilprintf (op, "%s,rip,=,r11,0x3c7fd7,&,2,|,rflags,=", src);
+	} else {
+		esilprintf (op, "ecx,%s,=,0x200,eflags,|=", pc_reg (bits));
+	}
 }
 
 static void x86_push_pop_all_esil(RAnalOp *op, int stack_bits, int operand_bits, bool push) {
