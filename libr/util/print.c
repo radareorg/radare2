@@ -7,6 +7,7 @@
 #include "print_priv.h"
 
 #define DFLT_ROWS 16
+#define MAX_ROWS 0x1000000
 
 static const char hex[16] = "0123456789ABCDEF";
 
@@ -2983,24 +2984,22 @@ R_API void r_print_set_rowoff(RPrint *p, int i, ut32 offset, bool overwrite) {
 	if (!overwrite) {
 		return;
 	}
-	if (i < 0) {
+	// pD counts bytes, so the row index can be as large as a meta item
+	if (i < 0 || i >= MAX_ROWS) {
 		return;
 	}
-	if (!p->row_offsets || !p->row_offsets_sz) {
-		p->row_offsets_sz = R_MAX (i + 1, DFLT_ROWS);
-		p->row_offsets = R_NEWS (ut32, p->row_offsets_sz);
-	}
-	if (i >= p->row_offsets_sz) {
-		p->row_offsets_sz *= 2;
-		//XXX dangerous
-		while (i >= p->row_offsets_sz) {
-			p->row_offsets_sz *= 2;
+	if (!p->row_offsets || i >= p->row_offsets_sz) {
+		// grow in a local so the capacity cannot overflow below MAX_ROWS
+		int new_sz = (p->row_offsets && p->row_offsets_sz > 0)? p->row_offsets_sz: DFLT_ROWS;
+		while (i >= new_sz) {
+			new_sz *= 2;
 		}
-		size_t new_size = sizeof (ut32) * p->row_offsets_sz;
-		void *row_offsets = realloc (p->row_offsets, new_size);
-		if (row_offsets) {
-			p->row_offsets = row_offsets;
+		ut32 *row_offsets = r_array_resize (p->row_offsets, new_sz, sizeof (ut32));
+		if (!row_offsets) {
+			return;
 		}
+		p->row_offsets = row_offsets;
+		p->row_offsets_sz = new_sz;
 	}
 	p->row_offsets[i] = offset;
 }

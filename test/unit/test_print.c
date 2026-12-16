@@ -60,6 +60,28 @@ bool test_r_print_hexdump_strbuf_mask(void) {
 	mu_end;
 }
 
+bool test_r_print_rowoff(void) {
+	RPrint *print = r_print_new ();
+	r_print_set_rowoff (print, 0, 0, true);
+	r_print_set_rowoff (print, 1, 3, true);
+	r_print_set_rowoff (print, 2, 9, false);
+	r_print_set_rowoff (print, 40, 77, true);
+	mu_assert_eq (r_print_rowoff (print, 0), 0, "first row");
+	mu_assert_eq (r_print_rowoff (print, 1), 3, "second row kept after growing");
+	mu_assert_eq (r_print_rowoff (print, 40), 77, "row past the default capacity");
+	int capacity = print->row_offsets_sz;
+	mu_assert_true (capacity > 40, "capacity covers the last row");
+	r_print_set_rowoff (print, -1, 5, true);
+	r_print_set_rowoff (print, 0x40000000, 5, true);
+	r_print_set_rowoff (print, INT_MAX, 5, true);
+	mu_assert_eq (print->row_offsets_sz, capacity, "out of range rows do not grow the table");
+	mu_assert_eq (r_print_rowoff (print, 0x40000000), UT32_MAX, "out of range row is not stored");
+	mu_assert_eq (r_print_rowoff (print, INT_MAX), UT32_MAX, "last index is not stored");
+	mu_assert_eq (r_print_rowoff (print, 1), 3, "rows survive ignored indexes");
+	r_print_free (print);
+	mu_end;
+}
+
 bool test_r_print_format_without_console(void) {
 	const ut8 buf[] = { 0x2a };
 	RPrint *print = r_print_new ();
@@ -91,6 +113,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_print_hexdump_strbuf);
 	mu_run_test (test_r_print_hexdump_strbuf_mask);
 	mu_run_test (test_r_print_format_without_console);
+	mu_run_test (test_r_print_rowoff);
 	return tests_passed != tests_run;
 }
 
