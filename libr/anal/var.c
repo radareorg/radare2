@@ -2009,6 +2009,25 @@ static int positional_reg_args(RAnalFunction *f) {
 	return n;
 }
 
+// A previous pass numbered sparse arguments densely. Move a later slot back
+// to its convention name when a newly discovered earlier argument needs it.
+static bool free_forwarded_arg_name(RAnalFunction *fcn, const char *name, int slot) {
+	RAnalVar *taken = r_anal_function_get_var_byname (fcn, name);
+	if (!taken) {
+		return true;
+	}
+	if (!taken->isarg || taken->kind != R_ANAL_VAR_KIND_REG) {
+		return false;
+	}
+	const int next = cc_reg_index (fcn->anal, fcn->callconv, taken->regname);
+	// Strictly increasing, bounded by the register argument sequence.
+	if (next <= slot) {
+		return false;
+	}
+	r_strf_var (newname, 32, "arg%d", next + 1);
+	return free_forwarded_arg_name (fcn, newname, next) && r_anal_var_rename (fcn->anal, taken, newname);
+}
+
 R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int *reg_set, int *count) {
 	int i = 0, argc = 0;
 	R_RETURN_IF_FAIL (anal && op && fcn);
@@ -2126,6 +2145,9 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 			const int regsize = reg && reg->size > 0? BITS2BYTES (reg->size): size;
 			r_unref (reg);
 			RAnalVar *var = r_anal_function_set_var (fcn, delta, R_ANAL_VAR_KIND_REG, type, regsize, true, vname);
+			if (!var && !old_var && r_anal_var_is_default_argname (vname) && free_forwarded_arg_name (fcn, vname, i)) {
+				var = r_anal_function_set_var (fcn, delta, R_ANAL_VAR_KIND_REG, type, regsize, true, vname);
+			}
 			if (var && var->argnum < 0) {
 				var->argnum = *count;
 				(*count)++;

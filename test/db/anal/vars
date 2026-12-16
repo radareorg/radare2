@@ -386,6 +386,31 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=Forwarded argument fills an earlier slot after sparse register arguments were numbered
+FILE=malloc://64
+ARGS=-a x86 -b 64 -e anal.cc=ms
+CMDS=<<EOF
+wx 8bda418bc0e801000000c38bc1c3
+af
+afvr
+aa
+afvr
+afvn kept arg3
+aa
+afvr
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ rdx
+arg int64_t arg2 @ r8
+arg int64_t arg1 @ rcx
+arg int64_t arg2 @ rdx
+arg int64_t arg3 @ r8
+arg int64_t arg1 @ rcx
+arg int64_t arg2 @ rdx
+arg int64_t kept @ r8
+EOF
+RUN
+
 NAME=Detect register args type used only by callees
 FILE=bins/pe/rarg_detection.dll
 CMDS=<<EOF
