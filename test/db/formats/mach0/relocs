@@ -129,6 +129,19 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=irj reports the chained rebase target without patching
+FILE=bins/mach0/hello-macos-arm64-chained
+ARGS=-e bin.relocs.apply=false
+CMDS=<<EOF
+irj~{[13].vaddr}
+irj~{[13].addend}
+EOF
+EXPECT=<<EOF
+4294983736
+4294983268
+EOF
+RUN
+
 NAME=mach0 chained fixups with 8 byte pages walk each pointer once
 FILE=bins/mach0/chained-fixups-tiny-pages
 TIMEOUT=10

@@ -2334,6 +2334,9 @@ static bool bin_relocs(RCore *core, PJ *pj, int mode, int va) {
 			pj_kn (pj, "ntype", reloc->ntype);
 			pj_kn (pj, "vaddr", addr);
 			pj_kn (pj, "paddr", reloc->paddr);
+			if (reloc->addend) {
+				pj_kN (pj, "addend", reloc->addend);
+			}
 			// an unplaced symbol (a common one before the link) has no address to state
 			if (reloc->symbol && reloc->symbol->vaddr != UT64_MAX) {
 				pj_kn (pj, "sym_va", symbol_addr (core->bin, reloc->symbol, va));
