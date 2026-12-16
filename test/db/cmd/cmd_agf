@@ -385,3 +385,20 @@ EXPECT=<<EOF
 0
 EOF
 RUN
+
+NAME=agfd keeps graph.font when cmd.fcn.new changes it
+FILE=bins/elf/analysis/hello-linux-x86_64
+CMDS=<<EOF
+af @ main
+af- sym.imp.puts
+e asm.anal=true
+e graph.font=MonospaceMonospaceMonospace
+e cmd.fcn.new=e graph.font=Courier
+agfd @ main~?fontname="MonospaceMonospaceMonospace"
+e graph.font
+EOF
+EXPECT=<<EOF
+2
+Courier
+EOF
+RUN

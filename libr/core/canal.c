@@ -1900,7 +1900,8 @@ static int core_anal_graph_construct_nodes(RCore *core, RAnalFunction *fcn, int 
 	char *pal_curr = palColorFor (cons, "graph.current");
 	char *pal_traced = palColorFor (cons, "graph.traced");
 	char *pal_box4 = palColorFor (cons, "graph.box4");
-	const char *font = r_config_get (core->config, "graph.font");
+	// node labels run commands that can change graph.font
+	char *font = strdup (r_config_get (core->config, "graph.font"));
 	bool color_current = r_config_get_i (core->config, "graph.gv.current");
 	char *str;
 	int nodes = 0;
@@ -2173,6 +2174,7 @@ static int core_anal_graph_construct_nodes(RCore *core, RAnalFunction *fcn, int 
 beach:
 	r_freeze_release (blocks);
 	free (fcn_name);
+	free (font);
 	ht_up_free (decompiled);
 	return nodes;
 }
