@@ -1474,6 +1474,39 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=rabin2 -O section resize with partial .rela.plt entry
+FILE=--
+CMDS=<<EOF
+mkdir .tmp
+cp bins/elf/analysis/hello-linux-x86_64 .tmp/rabin2-relaplt
+!rabin2 -O r/.interp/0x2a -o .tmp/rabin2-relaplt-mod .tmp/rabin2-relaplt 2>/dev/null
+on .tmp/rabin2-relaplt-mod
+pv8 @@= 0x370 0x388 0x3a0
+p8 26 @ 0x3b8
+o-*
+on .tmp/rabin2-relaplt 0 rw
+wx 49 @ 0xcd0
+o-*
+!rabin2 -O r/.interp/0x2a -o .tmp/rabin2-relaplt-mod .tmp/rabin2-relaplt 2>/dev/null
+on .tmp/rabin2-relaplt-mod
+pv8 @@= 0x370 0x388 0x3a0
+p8 26 @ 0x3b8
+o-*
+rm .tmp/rabin2-relaplt
+rm .tmp/rabin2-relaplt-mod
+EOF
+EXPECT=<<EOF
+0x00000000006008f8
+0x0000000000600900
+0x0000000000600908
+4883ec08488b05150520004885c07405e8430000004883c408c3
+0x00000000006008f8
+0x0000000000600900
+0x0000000000600908
+4883ec08488b05150520004885c07405e8430000004883c408c3
+EOF
+RUN
+
 NAME=rabin2 -O cross-endian ELF rejection (#15449)
 FILE=bins/elf/hello.ppc
 CMDS=<<EOF
