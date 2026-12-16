@@ -433,6 +433,22 @@ de4db33f
 EOF
 RUN
 
+NAME=wm, wtf!, wff and wxf without an open file
+FILE=malloc://64
+CMDS=<<EOF
+$a=abc
+o--
+wm ff00
+wtf! .wtf_nofile.bin
+wff $a
+wxf bins/other/hexpairs
+?e alive
+EOF
+EXPECT=<<EOF
+alive
+EOF
+RUN
+
 ## "wo" - write in block with operation
 
 # Batch adding to bytes works (bug report #59).
