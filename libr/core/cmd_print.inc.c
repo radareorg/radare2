@@ -1241,6 +1241,7 @@ static void cmd_prc_zoom(RCore *core, const char *input) {
 	core->print->zoom->mode = (input && *input)? input[1]: 'e';
 	r_print_zoom_buf (core->print, printzoomcallback, core, from, to, len, len);
 	ut8 *block = core->print->zoom->buf;
+	len = R_MIN (len, core->print->zoom->size);
 	RStrBuf *sb = r_strbuf_new ("");
 	for (i = 0; i < len; i += cols) {
 		append_section_addr_prefix (core, core->addr + i, false, show_offset, sb);

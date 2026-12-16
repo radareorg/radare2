@@ -2287,41 +2287,31 @@ R_API void r_print_zoom_buf(RPrint *p, RPrintZoomCallback cb, void *user, ut64 f
 		len = 1;
 	}
 
-	if (p->priv.zoom_mode == p->zoom->mode && from == p->zoom->from && to == p->zoom->to && size == p->zoom->size) {
-		// get from cache
-		bufz = p->zoom->buf;
-		size = p->zoom->size;
-	} else {
-		p->priv.zoom_mode = p->zoom->mode;
-		bufz = (ut8 *) calloc (1, len);
-		if (!bufz) {
-			return;
-		}
-		bufz2 = (ut8 *) calloc (1, size);
-		if (!bufz2) {
-			free (bufz);
-			return;
-		}
-
-		// TODO: memoize blocks or gtfo
-		for (i = 0; i < len; i++) {
-			if (p->consb.cons->context->breaked) {
-				break;
-			}
-			if (p->iob.read_at (p->iob.io, from + j, bufz2, size) != size) {
-				break;
-			}
-			bufz[i] = cb (user, p->zoom->mode, from + j, bufz2, size);
-			j += size;
-		}
-		free (bufz2);
-		// memoize
-		free (p->zoom->buf);
-		p->zoom->buf = bufz;
-		p->zoom->from = from;
-		p->zoom->to = to;
-		p->zoom->size = len; // size;
+	bufz = (ut8 *) calloc (1, len);
+	if (!bufz) {
+		return;
 	}
+	bufz2 = (ut8 *) calloc (1, size);
+	if (!bufz2) {
+		free (bufz);
+		return;
+	}
+	for (i = 0; i < len; i++) {
+		if (p->consb.cons->context->breaked) {
+			break;
+		}
+		if (p->iob.read_at (p->iob.io, from + j, bufz2, size) != size) {
+			break;
+		}
+		bufz[i] = cb (user, p->zoom->mode, from + j, bufz2, size);
+		j += size;
+	}
+	free (bufz2);
+	free (p->zoom->buf);
+	p->zoom->buf = bufz;
+	p->zoom->from = from;
+	p->zoom->to = to;
+	p->zoom->size = len;
 }
 
 R_API void r_print_zoom(RPrint *p, RPrintZoomCallback cb, void *user, ut64 from, ut64 to, int len, int maxlen) {
