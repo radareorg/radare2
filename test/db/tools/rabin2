@@ -1507,6 +1507,32 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=rabin2 -O section operations on ELF without section headers
+FILE=--
+CMDS=<<EOF
+rabin2 -O r/.data/1024 -o /dev/null bins/elf/elf_stripped
+rabin2 -O p/.data/rwx -o /dev/null bins/elf/elf_stripped
+rabin2 -O r/.data/1024 -o /dev/null bins/elf/x86_64-abs-sym-shoff-eof.so
+rabin2 -O p/.data/rwx -o /dev/null bins/elf/x86_64-abs-sym-shoff-eof.so
+?e alive
+EOF
+EXPECT=<<EOF
+alive
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot resize sections without a valid section header table
+ERROR: Cannot perform operation
+ERROR: Cannot patch section permissions without a valid section header table
+ERROR: Cannot patch section '.data' permissions (unsupported or not found)
+ERROR: Cannot perform operation
+ERROR: Cannot resize sections without a valid section header table
+ERROR: Cannot perform operation
+ERROR: Cannot patch section permissions without a valid section header table
+ERROR: Cannot patch section '.data' permissions (unsupported or not found)
+ERROR: Cannot perform operation
+EOF
+RUN
+
 NAME=rabin2 -O cross-endian ELF rejection (#15449)
 FILE=bins/elf/hello.ppc
 CMDS=<<EOF

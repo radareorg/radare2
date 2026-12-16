@@ -15,6 +15,14 @@ ut64 Elf_(resize_section)(RBinFile *bf, const char *name, ut64 size) {
 		R_LOG_ERROR ("Cross-endian ELF section resizing is not supported");
 		return UT64_MAX;
 	}
+	if (!bin->shdr || !bin->shstrtab) {
+		R_LOG_ERROR ("Cannot resize sections without a valid section header table");
+		return UT64_MAX;
+	}
+	if (bin->phnum && !bin->phdr) {
+		R_LOG_ERROR ("Cannot resize sections without valid program headers");
+		return UT64_MAX;
+	}
 	if (bin->b->type != R_BUFFER_BYTES) {
 		RBuffer *nb = r_buf_new_with_buf (bin->b);
 		if (!nb) {
@@ -313,6 +321,10 @@ bool Elf_(section_perms)(RBinFile *bf, const char *name, int perms) {
 	struct Elf_(obj_t) *bin = bf->bo->bin_obj;
 	if (bin->endian != R_SYS_ENDIAN) {
 		R_LOG_ERROR ("Cross-endian ELF section permission patching is not supported");
+		return false;
+	}
+	if (!bin->shdr || !bin->shstrtab) {
+		R_LOG_ERROR ("Cannot patch section permissions without a valid section header table");
 		return false;
 	}
 	Elf_(Ehdr) *ehdr = &bin->ehdr;
