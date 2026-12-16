@@ -289,7 +289,7 @@ static ut32 r_cmd_get_num_classname_str_occ(const char *str, const char *match_m
 		return 0;
 	}
 	result = str;
-	while (result && *result && (result - str < len)) {
+	while (result && *result) {
 		result = strstr (result, match_me);
 		if (result) {
 			R_LOG_DEBUG ("result: %s", result);
@@ -673,8 +673,16 @@ static char *r_cmd_replace_name(RCore *core, const char *s_new, ut32 replace_len
 		ut32 consumed = 0;
 		const char *next = r_cmd_get_next_classname_str (buffer + consumed, s_old);
 		R_LOG_DEBUG ("Replacing \"%s\" with \"%s\" in: %s", s_old, s_new, buffer);
-		result = malloc (num_occurrences * replace_len + buf_len);
-		memset (result, 0, num_occurrences * replace_len + buf_len);
+		// every occurrence trades match_len bytes for replace_len ones
+		const ut64 result_len = buf_len + (ut64)num_occurrences * replace_len - (ut64)num_occurrences * match_len;
+		if (result_len > UT16_MAX) {
+			R_LOG_ERROR ("The renamed constant does not fit in a Utf8 entry");
+			return NULL;
+		}
+		result = calloc (1, result_len + 1);
+		if (!result) {
+			return NULL;
+		}
 		p_result = result;
 		while (next && consumed < buf_len) {
 			// replace up to next
