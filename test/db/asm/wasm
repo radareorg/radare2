@@ -16,6 +16,13 @@ d "drop" 1a
 d "select" 1b
 d "get_local 7" 2007
 ad "call 1881" 10d90e
+d "i32.atomic.rmw.sub 2 0" fe250200
+d "i64.atomic.rmw.sub 3 0" fe260300
+d "i32.atomic.rmw8_u.sub 0 0" fe270000
+d "i32.atomic.rmw16_u.sub 1 0" fe280100
+d "i64.atomic.rmw8_u.sub 0 0" fe290000
+d "i64.atomic.rmw16_u.sub 1 0" fe2a0100
+d "i64.atomic.rmw32_u.sub 2 0" fe2b0200
 a "call 4294967295" 10ffffffff0f
 a "call 4294967296" -
 a "call -18446744073709551615" -
