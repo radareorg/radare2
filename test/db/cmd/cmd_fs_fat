@@ -1036,3 +1036,86 @@ EXPECT=<<EOF
 EOF
 EXPECT_ERR=
 RUN
+
+NAME=FAT search.in=fs.slack finds bytes in file slack and excludes live data
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+e io.cache=true
+wx 534c41434b5f4d41524b4552 @ 0x3820
+e search.verbose=false
+e fs.cwd=/root
+mfu /root slack
+e search.in=fs.slack
+/xj 534c41434b5f4d41524b4552
+/xj 4641543132206c697665
+e search.in=fs.allocated
+/xj 534c41434b5f4d41524b4552
+EOF2
+EXPECT=<<EOF2
+0x0000380b 0x0000380b 501 0x102
+0x00003411 0x00003411 495 0x102
+0x00003207 0x00003207 505 0x102
+0x00003608 0x00003608 504 0x102
+0x0002d207 0x0002d207 505 0x102
+[{"addr":14368,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+[]
+[{"addr":14368,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=FAT slack excludes cluster-aligned files and empty entries
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+e io.cache=true
+# Set /root/live.txt size (at 0x1a1c) from 11 to 512 bytes (exact 1 cluster).
+wv4 512 @ 0x1a1c
+mfu /root slack
+EOF2
+EXPECT=<<EOF2
+0x00003411 0x00003411 495 0x102
+0x00003207 0x00003207 505 0x102
+0x00003608 0x00003608 504 0x102
+0x0002d207 0x0002d207 505 0x102
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=FAT slack rejects files whose cluster chain ends in a free or bad entry
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+e io.cache=true
+# Cluster 9 (/root/live.txt) is the high 12 bits at 0x20d..0x20e (ff 0f = 0xfff EOC).
+# Clear cluster 9 to 0x000 (free) while preserving cluster 8 (0xfff) at 0x20c..0x20d.
+wx 0f00 @ 0x20d
+mfu /root slack
+EOF2
+EXPECT=<<EOF2
+EOF2
+EXPECT_ERR=<<EOF2
+ERROR: Filesystem range enumeration: error
+EOF2
+RUN
+
+NAME=FAT slack stops cleanly on early callback exit and reports broken chains
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+e io.cache=true
+e search.verbose=false
+e fs.cwd=/root
+wx 534c41434b5f4d41524b4552 @ 0x3820
+e search.maxhits=1
+e search.in=fs.slack
+/xj 534c41434b5f4d41524b4552
+# Break cluster chain of /root/frag.txt (cluster 3 at 0x204..0x205) to point to cluster 0 (invalid).
+wx 00f0 @ 0x204
+mfu /root slack
+EOF2
+EXPECT=<<EOF2
+[{"addr":14368,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+0x0000380b 0x0000380b 501 0x102
+EOF2
+EXPECT_ERR=<<EOF2
+ERROR: Filesystem range enumeration: error
+EOF2
+RUN
