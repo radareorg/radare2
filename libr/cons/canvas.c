@@ -343,7 +343,9 @@ static bool __expandLine(RConsCanvas *c, int real_len, int utf8_len) {
 		? utf8_len
 		: __getUtf8Length2 (c->b[c->y] + c->x, utf8_len, c->blen[c->y] - c->x);
 	int goback = R_MAX (0, (buf_utf8_len - utf8_len));
-	int padding = (real_len - utf8_len) - goback;
+	// a row with fewer columns left than the text still has to hold all its bytes
+	const int left = c->blen[c->y] - c->x;
+	int padding = R_MAX ((real_len - utf8_len) - goback, real_len - left);
 
 	if (padding) {
 		if (padding > 0 && c->blen[c->y] + padding > c->bsize[c->y]) {
