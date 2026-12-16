@@ -218,3 +218,24 @@ EXPECT=<<EOF
 EOF
 EXPECT_ERR=
 RUN
+
+NAME=negative syscall argument count does not wrap the format buffer size
+FILE=-
+CMDS=<<EOF
+-a x86
+-b 64
+-e asm.os=linux
+k syscall/negargs=0x80,9999,-1,ii first second
+k syscall/wrapargs=0x80,9998,4294967295,ii first second
+k syscall/twoargs=0x80,9997,2,ii first second
+asj 9999
+asj 9998
+asj 9997
+EOF
+EXPECT=<<EOF
+[{"name":"negargs","swi":128,"num":9999,"args":0,"sargs":"ii first second"}]
+[{"name":"wrapargs","swi":128,"num":9998,"args":0,"sargs":"ii first second"}]
+[{"name":"twoargs","swi":128,"num":9997,"args":2,"sargs":"ii first second"}]
+EOF
+EXPECT_ERR=
+RUN

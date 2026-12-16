@@ -164,6 +164,10 @@ R_API RSyscallItem *r_syscall_item_new_from_string(const char *name, const char 
 	si->num = (int)r_num_get (NULL, r_str_word_get0 (o, 1));
 	if (cols > 2) {
 		si->args = (int)r_num_get (NULL, r_str_word_get0 (o, 2));
+		if (si->args < 0) {
+			// a negative count would wrap the size of the sargs buffer
+			si->args = 0;
+		}
 	} else {
 		si->args = 0;
 	}
