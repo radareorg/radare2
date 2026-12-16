@@ -710,3 +710,65 @@ EXPECT=<<EOF
 var int32_t var_4h @ rbp-0x4
 EOF
 RUN
+
+NAME=x86-64 zydis iret and sysret stack effects and esil execution
+REQUIRE=zydis
+FILE=malloc://512
+ARGS=-a x86.zydis -b 64
+CMDS=<<EOF
+wx cf
+wx 66cf @ 4
+wx 48cf @ 8
+wx 0f07 @ 12
+wx 480f07 @ 16
+ao 1~^esil:
+?vi `ao 1~^stackptr[1]`
+ao 1 @ 4~^esil:
+?vi `ao 1 @ 4~^stackptr[1]`
+ao 1 @ 8~^esil:
+?vi `ao 1 @ 8~^stackptr[1]`
+ao 1 @ 12~^esil:
+ao 1 @ 12~^stackptr:
+ao 1 @ 16~^esil:
+ao 1 @ 16~^stackptr:
+wx 3412000000000000 @ 0x100
+wx 7856000000000000 @ 0x108
+wx 4602000000000000 @ 0x110
+aei
+aer rsp=0x100
+aer cs=0
+aer rflags=0
+aer rip=8
+aes
+aer rip
+aer cs
+aer rflags
+aer rsp
+aer rcx=0x401234
+aer r11=0x246
+aer rflags=0
+aer rsp=0x200
+aer rip=16
+aes
+aer rip
+aer rflags
+aer rsp
+EOF
+EXPECT=<<EOF
+esil: rsp,[4],rip,=,4,rsp,+=,rsp,[2],cs,=,4,rsp,+=,rsp,[4],eflags,=,4,rsp,+=
+-12
+esil: rsp,[2],rip,=,2,rsp,+=,rsp,[2],cs,=,2,rsp,+=,rsp,[2],flags,=,2,rsp,+=
+-6
+esil: rsp,[8],rip,=,8,rsp,+=,rsp,[2],cs,=,8,rsp,+=,rsp,[8],rflags,=,8,rsp,+=
+-24
+esil: ecx,rip,=,r11,eflags,=
+esil: rcx,rip,=,r11,rflags,=
+0x00001234
+0x00005678
+0x00000246
+0x00000118
+0x00401234
+0x00000246
+0x00000200
+EOF
+RUN

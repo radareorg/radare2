@@ -51,6 +51,13 @@ static void x86_ret_access(RList *access, int bits, int size, bool is_far) {
 	}
 }
 
+static void x86_iret_access(RList *access, int bits, int size) {
+	const char *sp = sp_reg (bits);
+	r_list_append (access, newvalue (R_ANAL_VAL_MEM, R_PERM_R, sp, 0, size));
+	r_list_append (access, newvalue (R_ANAL_VAL_MEM, R_PERM_R, sp, size, 2));
+	r_list_append (access, newvalue (R_ANAL_VAL_MEM, R_PERM_R, sp, 2 * size, size));
+}
+
 #define X86_ESIL_SS ",4,ss,<<,+"
 
 static const char *stack_addr(int bits) {
@@ -106,11 +113,39 @@ static void x86_ret_esil(RAnalOp *op, int bits, int size, bool is_far) {
 	}
 }
 
-static void x86_iret16_esil(RAnalOp *op, int size) {
-	const char *stack = stack_addr (16);
-	esilprintf (op, "%s,[%d],%s,=,%d,sp,+=,%s,[%d],cs,=,%d,sp,+=,%s,[%d],%s,=,%d,sp,+=",
-		stack, size, size == 2? "ip": "eip", size, stack, size, size,
-		stack, size, size == 2? "flags": "eflags", size);
+static void x86_iret(RAnalOp *op, int size) {
+	op->family = R_ANAL_OP_FAMILY_PRIV;
+	op->type = R_ANAL_OP_TYPE_RET;
+	op->stackop = R_ANAL_STACK_INC;
+	op->stackptr = -3 * size;
+}
+
+static void x86_sysret(RAnalOp *op) {
+	op->family = R_ANAL_OP_FAMILY_PRIV;
+	op->type = R_ANAL_OP_TYPE_RET;
+	op->stackop = R_ANAL_STACK_NULL;
+	op->stackptr = 0;
+}
+
+static void x86_iret_esil(RAnalOp *op, int bits, int size) {
+	const char *sp = sp_reg (bits);
+	const char *stack = stack_addr (bits);
+	const char *pc = pc_reg (R_MAX (bits, size * 8));
+	const char *flags = size == 2? "flags": size == 4? "eflags": "rflags";
+	esilprintf (op, "%s,[%d],%s,=,%d,%s,+=,%s,[2],cs,=,%d,%s,+=,%s,[%d],%s,=,%d,%s,+=",
+		stack, size, pc, size, sp, stack, size, sp, stack, size, flags, size, sp);
+}
+
+static void x86_sysret_esil(RAnalOp *op, int bits, int size) {
+	if (bits == 64) {
+		if (size == 8) {
+			esilprintf (op, "rcx,rip,=,r11,rflags,=");
+		} else {
+			esilprintf (op, "ecx,rip,=,r11,eflags,=");
+		}
+	} else {
+		esilprintf (op, "ecx,%s,=", pc_reg (bits));
+	}
 }
 
 static void x86_push_pop_all_esil(RAnalOp *op, int stack_bits, int operand_bits, bool push) {
