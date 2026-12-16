@@ -15742,10 +15742,18 @@ static bool cmd_aa(RCore *core, bool aaa) {
 		// R2_600 - drop this code? we already recover vars later in aaa. should be fine to if 0
 		if (anal_vars) {
 			logline (core, 22, "Recovering variables (afva@@F)");
-			/* Set fcn type to R_ANAL_FCN_TYPE_SYM for symbols */
-			r_list_foreach_prev (core->anal->fcns, iter, fcni) {
+			// A forwarded register argument depends on its callee's recovered signature.
+			RVecAaftAddr order;
+			RVecAaftAddr_init (&order);
+			const bool ordered = aaft_order (core, &order);
+			size_t i;
+			for (i = 0; ordered && i < RVecAaftAddr_length (&order); i++) {
 				if (r_cons_is_breaked (core->cons)) {
 					break;
+				}
+				fcni = r_anal_get_function_at (core->anal, *RVecAaftAddr_at (&order, i));
+				if (!fcni) {
+					continue;
 				}
 				r_core_recover_vars (core, fcni, true);
 				const char *fname = fcni->name;
@@ -15757,6 +15765,7 @@ static bool cmd_aa(RCore *core, bool aaa) {
 					fcni->type = R_ANAL_FCN_TYPE_SYM;
 				}
 			}
+			RVecAaftAddr_fini (&order);
 		}
 	}
 	r_config_set_b (core->config, "log.hints", log_hints);
