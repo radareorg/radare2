@@ -1238,6 +1238,24 @@ bins/elf/analysis/hello-linux-x86_64: 0x00000010-0x00000019 md5: b2751074461e5fb
 EOF
 RUN
 
+NAME=rahash2 file size that does not fit in the block size
+FILE=malloc://512
+CMDS=<<EOF
+rahash2 -a md5 -t 200 null://0xffffffff
+rahash2 -a md5 -B -t 200 null://0x100000000
+rahash2 -a crc32 null://0xffffffff
+rahash2 -a md5 -B null://0x100000000
+EOF
+EXPECT=<<EOF
+null://0xffffffff: 0x00000000-0x000000c8 md5: 6294c74db1a4aac788765b4e0a0278b5
+0x00000000-0x000000c8 md5: 6294c74db1a4aac788765b4e0a0278b5
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot hash 0xffffffff bytes in a single block
+ERROR: Cannot hash 0x100000000 bytes in a single block
+EOF
+RUN
+
 NAME=rahash2 -j file
 FILE=malloc://512
 CMDS=!rahash2 -j -a md4,md5 bins/elf/analysis/hello-linux-x86_64
