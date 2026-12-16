@@ -77,6 +77,14 @@ typedef struct {
 	ut32 file_attributes;
 }) ntfs_std_info_t;
 
+R_PACKED(
+typedef struct {
+	ut64 reserved;
+	ut8 major_version;
+	ut8 minor_version;
+	ut16 flags;
+}) ntfs_volume_info_t;
+
 // Convert NTFS FILETIME (100-nanosecond intervals since 1601-01-01) to Unix time
 static time_t ntfs_filetime_to_unix(ut64 filetime) {
 	// NTFS epoch (1601-01-01) to Unix epoch (1970-01-01) is 11644473600 seconds
@@ -132,6 +140,10 @@ static void details_ntfs(RFSRoot *root, RStrBuf *sb) {
 	ut64 creation_time = 0;
 	ut64 modification_time = 0;
 
+	ut8 version_major = 0;
+	ut8 version_minor = 0;
+	ut16 volume_flags = 0;
+
 	if (mft_record_size < sizeof (ntfs_mft_record_t) || mft_record_size > 65536) {
 		goto print_info;
 	}
@@ -171,8 +183,16 @@ static void details_ntfs(RFSRoot *root, RStrBuf *sb) {
 					// 0x60 = $VOLUME_NAME
 					if (attr_type == 0x60) {
 						if (value_length > 0 && value_length < 512) {
-							r_str_utf16_to_utf8((ut8 *)volume_label, sizeof (volume_label), value, value_length, false);
+							r_str_utf16_to_utf8 ((ut8 *)volume_label, sizeof (volume_label), value, value_length, false);
 						}
+					}
+
+					// 0x70 = $VOLUME_INFORMATION
+					if (attr_type == 0x70 && value_length >= sizeof (ntfs_volume_info_t)) {
+						ntfs_volume_info_t *volume_info = (ntfs_volume_info_t *)value;
+						version_major = volume_info->major_version;
+						version_minor = volume_info->minor_version;
+						volume_flags = r_read_le16 ((ut8 *)&volume_info->flags);
 					}
 
 					attr_offset += attr_length;
@@ -191,6 +211,11 @@ print_info:
 	}
 
 	r_strbuf_appendf (sb, "Volume Serial Number: %016"PFMT64x"\n", volume_serial);
+
+	if (version_major) {
+		r_strbuf_appendf (sb, "NTFS Version: %u.%u\n", version_major, version_minor);
+		r_strbuf_appendf (sb, "Volume Flags: 0x%04x%s\n", volume_flags, (volume_flags & 1)? " (dirty)": "");
+	}
 
 	if (creation_time) {
 		time_t t = ntfs_filetime_to_unix (creation_time);

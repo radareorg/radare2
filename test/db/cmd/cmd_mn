@@ -199,6 +199,8 @@ Filesystem Type: NTFS
 OEM ID: NTFS
 Volume Label: MIKI_FS_TEST
 Volume Serial Number: 05021d2f1a141f34
+NTFS Version: 3.1
+Volume Flags: 0x0000
 Volume Creation Time: 2025-10-04 02:35:28
 Volume Modification Time: 2025-10-04 02:35:28
 Bytes per Sector: 512
@@ -212,6 +214,22 @@ MFT Mirror Cluster: 255
 MFT Record Size: 1024 bytes
 Index Block Size: 4096 bytes
 Media Descriptor: 0xf8
+EOF
+RUN
+
+NAME=mn ntfs details decode a non-ASCII label and the dirty flag
+FILE=bins/fs/ntfs.img
+CMDS=<<EOF
+m /mnt ntfs @ 0
+e io.cache=true
+wx e900 @ 0x4d80
+wx 0100 @ 0x4dba
+mn~Label,Version,Flags
+EOF
+EXPECT=<<EOF
+Volume Label: éIKI_FS_TEST
+NTFS Version: 3.1
+Volume Flags: 0x0001 (dirty)
 EOF
 RUN
 
