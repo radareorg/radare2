@@ -1300,3 +1300,52 @@ ad "str w0, [x1], 4" 204400b8
 !a "ldr x0, [x1, x2, lsl 3] extra"
 !a "str x0, [x1, 0x100000000]"
 !a "stur w0, [x1], 4"
+ad "mvn w13, w19, asr 13" ed37b32a
+ad "mvn w1, w23, lsl 30" e17b372a
+ad "mvn w30, w7, asr 27" fe6fa72a
+ad "mvn x25, x22, asr 25" f967b6aa
+ad "mvn w4, w4, asr 14" e43ba42a
+ad "mvn w26, w24, asr 30" fa7bb82a
+ad "mvn w13, w13, asr 31" ed7fad2a
+ad "mvn x25, x22, lsr 63" f9ff76aa
+ad "subps x0, x7, x30" e000deba
+ad "subps x27, x3, x18" 7b00d2ba
+ad "subps x27, x1, x17" 3b00d1ba
+ad "subp xzr, x20, x25" 9f02d99a
+ad "gmi x8, x30, x9" c817c99a
+ad "gmi x26, x17, x10" 3a16ca9a
+ad "gmi x26, x2, x23" 5a14d79a
+ad "subp x5, x27, x26" 6503da9a
+ad "subps x3, x28, x22" 8303d6ba
+ad "subp x0, x30, x16" c003d09a
+ad "subps x8, x21, x14" a802ceba
+ad "subp x9, x6, x25" c900d99a
+ad "subp x10, x29, x9" aa03c99a
+ad "subps x16, x3, x11" 7000cbba
+ad "subps xzr, x19, x28" 7f02dcba
+ad "subps xzr, x29, x22" bf03d6ba
+ad "subps xzr, x0, x23" 1f00d7ba
+ad "subps xzr, x10, x16" 5f01d0ba
+a "cmpp x1, x16" 3f00d0ba
+ad "tst w1, w2, lsl 3" 3f0c026a
+ad "tst x1, x2, asr 5" 3f1482ea
+ad "tst w1, w2, lsr 31" 3f7c426a
+ad "tst x1, x2, lsl 63" 3ffc02ea
+ad "tst w1, w2, asr 31" 3f7c826a
+ad "tst x1, x2, lsr 63" 3ffc42ea
+ad "and w0, w1, w2, lsl 31" 207c020a
+ad "orr x0, x1, x2, lsl 63" 20fc02aa
+!a "mvn w1, w2, lsl 32"
+!a "mvn w1, w2, asr 63"
+!a "tst w1, w2, lsl 32"
+!a "tst w1, w2, ror 32"
+!a "and w0, w1, w2, lsl 32"
+!a "mvn w1, w2, x3"
+!a "mvn w1, w2, lsl 3, x4"
+!a "tst w1, w2, lsl 3, lsl 4"
+!a "subp x0, x1"
+!a "subps x0, x1"
+!a "gmi x0, x1"
+!a "subp w0, w1, w2"
+!a "cmpp x1"
+!a "cmpp x1, x2, x3"

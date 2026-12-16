@@ -92,6 +92,8 @@ typedef struct Opcode_t {
 
 #define check_cond(cond) if (!(cond)) { return data; }
 
+static ut32 logical(ArmOp *op, bool invert, LogicalOp opc);
+
 static int get_mem_option(char *token) {
 	// values 4, 8, 12, are unused. XXX to adjust
 	const char *options[] = {
@@ -214,7 +216,7 @@ static inline ut32 encode2regs(ArmOp *op) {
 
 static inline ut32 encode3regs(ArmOp *op) {
 	ut32 data = 0;
-	int r2 = op->operands[2].reg & 7;
+	int r2 = op->operands[2].reg & 0x1f;
 	data |= encode2regs (op);
 	data |= (r2 << 8);
 	return data;
@@ -615,62 +617,40 @@ static ut32 rbit(ArmOp *op) {
 static ut32 op_mvn(ArmOp *op) {
 	ut32 data = UT32_MAX;
 
+	check_cond (op->operands_count == 2 || op->operands_count == 3);
+	check_cond (!op->operands[op->operands_count].type);
 	check_cond (op->operands[0].type == ARM_GPR);
 	check_cond (op->operands[1].type == ARM_GPR);
-
-	int k = 0;
-	if (r_str_startswith (op->mnemonic, "mvn")) {
-		if (op->operands[0].reg_type & ARM_REG64) {
-			k = 0xe00320aa;
-		} else if (op->operands[0].reg_type & ARM_REG32) {
-			k = 0xe003202a;
-		} else {
-			return UT32_MAX;
-		}
+	if (op->operands_count == 3) {
+		check_cond (op->operands[2].type == ARM_SHIFT);
+		op->operands[3] = op->operands[2];
 	}
-	data = k | op->operands[0].reg << 24;
-	data |= op->operands[1].reg << 8;
-	return data;
+	op->operands[2] = op->operands[1];
+	op->operands[1].type = ARM_GPR;
+	op->operands[1].reg_type = op->operands[0].reg_type & ~ARM_SP;
+	op->operands[1].reg = 31;
+	op->operands_count++;
+	return logical (op, true, ARM_ORR);
 }
 
 static ut32 tst(ArmOp *op) {
 	ut32 data = UT32_MAX;
-	int k = 0;
-	bool check1 = op->operands[0].reg_type & ARM_REG64 && op->operands[1].reg_type & ARM_REG64;
-	bool check2 = op->operands[0].reg_type & ARM_REG32 && op->operands[1].reg_type & ARM_REG32;
-	// bool check3 = op->operands[0].reg_type & ARM_REG64 && op->operands[1].type & ARM_CONSTANT;
-	// bool check4 = op->operands[0].reg_type & ARM_REG32 && op->operands[1].type & ARM_CONSTANT;
 
-	if (op->operands[0].type == ARM_GPR && op->operands[1].type == ARM_GPR) {
-		if (check1) {
-			k = 0x1f0000ea;
-		} else if (check2) {
-			k = 0x1f00006a;
-		}
-		data = k | (op->operands[0].reg & 0x7) << 29;
-		data |= (op->operands[0].reg & 0x18) << 13;
-		data |= op->operands[1].reg << 8;
-		return data;
-		// not implemented yet
-	} else if (op->operands[1].type & ARM_CONSTANT) {
-		return data;
-#if 0
-		   check_cond (op->operands[1].immediate <= 0xfffffffffffffff);
-		   if (check3) {
-		   k = 0x1f0040f2;
-		   } else if (check4) {
-		   k = 0x1f000072;
-		   }
-		   data = k | (op->operands[0].reg & 0x7) << 29;
-		   data |= (op->operands[0].reg & 0x18) << 13;
-
-		// encode immediate for tst
-		data |= (op->operands[1].immediate & 0x0) << 0x0;
-		data |= (op->operands[1].immediate & 0x0) << 0x0;
-		return data;
-#endif
+	check_cond (op->operands_count == 2 || op->operands_count == 3);
+	check_cond (!op->operands[op->operands_count].type);
+	check_cond (op->operands[0].type == ARM_GPR);
+	check_cond (op->operands[1].type == ARM_GPR);
+	if (op->operands_count == 3) {
+		check_cond (op->operands[2].type == ARM_SHIFT);
+		op->operands[3] = op->operands[2];
 	}
-	return data;
+	op->operands[2] = op->operands[1];
+	op->operands[1] = op->operands[0];
+	op->operands[0].type = ARM_GPR;
+	op->operands[0].reg_type = op->operands[1].reg_type & ~ARM_SP;
+	op->operands[0].reg = 31;
+	op->operands_count++;
+	return logical (op, false, ARM_ANDS);
 }
 
 // Condition code named by the last operand ("eq" .. "nv", "cs" and "cc"), or -1
@@ -1216,12 +1196,17 @@ static ut32 logical(ArmOp *op, bool invert, LogicalOp opc) {
 		data |= op->operands[2].reg << 16;
 		data |= (opc & 3) << 29;
 
+		if (op->operands_count > 4 || op->operands[op->operands_count].type) {
+			return UT32_MAX;
+		}
 		if (op->operands_count == 4) {
 			Operand shift_op = op->operands[3];
-			if (shift_op.type == ARM_SHIFT) {
-				data |= (shift_op.shift_amount & 0x3f) << 10;
-				data |= (shift_op.shift & 0x3) << 22;
+			const ut64 width = (reg_type & ARM_REG64)? 64: 32;
+			if (shift_op.type != ARM_SHIFT || shift_op.shift_amount >= width) {
+				return UT32_MAX;
 			}
+			data |= (shift_op.shift_amount & 0x3f) << 10;
+			data |= (shift_op.shift & 0x3) << 22;
 		}
 
 		if (invert) {
@@ -1819,12 +1804,26 @@ static bool is_valid_mte(ArmOp *op) {
 		return false; // invalid operand types
 	}
 
-	if (!(op->operands[0].reg_type && ARM_REG64)) {
+	if (!(op->operands[0].reg_type & ARM_REG64)) {
 		R_LOG_DEBUG ("Only available on arm64 registers");
 		return false; // instruction only available on arm64
 	}
 
 	return true; // is valid mte instruction
+}
+
+static bool is_valid_mte_3reg(const ArmOp *op) {
+	if (op->operands_count != 3 || op->operands[3].type) {
+		return false;
+	}
+	int i;
+	for (i = 0; i < 3; i++) {
+		const Operand *o = &op->operands[i];
+		if (o->type != ARM_GPR || !(o->reg_type & ARM_REG64)) {
+			return false;
+		}
+	}
+	return true;
 }
 
 static ut32 irg(ArmOp *op) {
@@ -1887,7 +1886,7 @@ static ut32 subg(ArmOp *op) {
 static ut32 subp(ArmOp *op) {
 	ut32 data = UT32_MAX;
 
-	if (!is_valid_mte (op)) {
+	if (!is_valid_mte_3reg (op)) {
 		return data;
 	}
 
@@ -1970,7 +1969,7 @@ static ut32 stgm(ArmOp *op) {
 static ut32 gmi(ArmOp *op) {
 	ut32 data = UT32_MAX;
 
-	if (!is_valid_mte (op)) {
+	if (!is_valid_mte_3reg (op)) {
 		return data;
 	}
 
@@ -2007,19 +2006,27 @@ static ut32 ldgm(ArmOp *op) {
 	return data;
 }
 
+static ut32 subps(ArmOp *op) {
+	if (!is_valid_mte_3reg (op)) {
+		return UT32_MAX;
+	}
+	return 0x00c0ba | encode3regs (op);
+}
+
 /*
  * Alias for SUBPS and always the prefered disass
  */
 static ut32 cmpp(ArmOp *op) {
-	ut32 data = UT32_MAX;
-
-	if (!is_valid_mte (op)) {
-		R_LOG_ERROR ("Invalid MTE instruction");
+	if (op->operands_count != 2 || op->operands[2].type) {
+		return UT32_MAX;
 	}
-
-	data = 0x00c0ba;
-	data |= encode3regs (op);
-	return data;
+	op->operands[2] = op->operands[1];
+	op->operands[1] = op->operands[0];
+	op->operands[0].type = ARM_GPR;
+	op->operands[0].reg_type = ARM_REG64;
+	op->operands[0].reg = 31;
+	op->operands_count = 3;
+	return subps (op);
 }
 
 bool arm64ass (const char *str, ut64 addr, ut32 *op) {
@@ -2033,7 +2040,7 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 		*op = mov (&ops);
 	} else if (r_str_startswith (str, "cb")) {
 		*op = cb (&ops);
-	} else if (r_str_startswith (str, "cmp")) {
+	} else if (!strcmp (ops.mnemonic, "cmp")) {
 		*op = cmp (&ops);
 	} else if (r_str_startswith (str, "udiv")) {
 		*op = r_n_math (&ops, 0x0008c09a, 0x0008c01a, has64reg (str));
@@ -2153,8 +2160,10 @@ bool arm64ass (const char *str, ut64 addr, ut32 *op) {
 	}
 	// mte
 	// cmpp is an alias for subps
-	else if (r_str_startswith (str, "cmpp") || r_str_startswith (str, "subps")) {
+	else if (r_str_startswith (str, "cmpp")) {
 		*op = cmpp (&ops);
+	} else if (r_str_startswith (str, "subps")) {
+		*op = subps (&ops);
 	} else if (r_str_startswith (str, "irg")) {
 		*op = irg (&ops);
 	} else if (r_str_startswith (str, "addg")) {
