@@ -1620,6 +1620,22 @@ bool test_r_str_ndup_zero_len (void) {
 	mu_end;
 }
 
+bool test_r_str_ncpy(void) {
+	const char field[4] = { 'A', 'B', 'C', 'D' };
+	char dst[sizeof (field) + 1];
+
+	mu_assert_eq (r_str_ncpy (dst, field, sizeof (dst)), 4, "unterminated field length");
+	mu_assert_streq (dst, "ABCD", "unterminated field is copied whole");
+	mu_assert_eq (r_str_ncpy (dst, "ABCDEF", sizeof (dst)), 4, "truncated length");
+	mu_assert_streq (dst, "ABCD", "long source is truncated");
+	mu_assert_eq (r_str_ncpy (dst, "AB", sizeof (dst)), 2, "short length");
+	mu_assert_streq (dst, "AB", "short source stops at the terminator");
+	mu_assert_eq (r_str_ncpy (dst, "ABCD", 0), 0, "zero size length");
+	mu_assert_streq (dst, "AB", "zero size leaves the destination untouched");
+
+	mu_end;
+}
+
 bool test_r_str_word_get0set(void) {
 	char stra[32];
 	memcpy (stra, "one\0two\0", 8);
@@ -1874,6 +1890,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_mem_from_binstring);
 	mu_run_test (test_r_mem_to_binstring);
 	mu_run_test (test_r_str_ndup_zero_len);
+	mu_run_test (test_r_str_ncpy);
 	mu_run_test (test_r_str_word_get0set);
 	mu_run_test (test_r_str_font);
 	mu_run_test (test_r_str_printfmt_types);
