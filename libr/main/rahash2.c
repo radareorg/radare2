@@ -816,20 +816,22 @@ R_API int r_main_rahash2(int argc, const char **argv) {
 		ret (1);
 	}
 	if (hashstr) {
-#define INSIZE 32768
 		_ret = 0;
 		if (!strcmp (hashstr, "-")) {
 			free (hashstr);
-			hashstr = malloc (INSIZE);
+			// read the whole stream, like the file and seed paths do
+			int sz = 0;
+			hashstr = r_stdin_slurp (&sz);
 			if (!hashstr) {
-				ret (1);
+				// empty input is hashed as the empty string
+				hashstr = strdup ("");
+				if (!hashstr) {
+					ret (1);
+				}
+				sz = 0;
 			}
-			bytes_read = fread ((void *)hashstr, 1, INSIZE - 1, stdin);
-			if (bytes_read < 1) {
-				bytes_read = 0;
-			}
-			hashstr[bytes_read] = '\0';
-			hashstr_len = bytes_read;
+			bytes_read = sz;
+			hashstr_len = sz;
 		}
 		if (hashstr_hex) {
 			ut8 *out = malloc ((strlen (hashstr) + 1) * 2);

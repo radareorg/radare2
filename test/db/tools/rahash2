@@ -403,6 +403,30 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=rahash2 -s - reads the whole stdin
+FILE=-
+CMDS=!rahash2 -qq -a md5 -s - < bins/elf/ls
+EXPECT=<<EOF
+35816b15b97246b54ee3a058cc18bd5f
+EOF
+RUN
+
+NAME=rahash2 -x - reads the whole stdin
+FILE=-
+CMDS=!rax2 -S < bins/elf/ls | rahash2 -qq -a md5 -x -
+EXPECT=<<EOF
+35816b15b97246b54ee3a058cc18bd5f
+EOF
+RUN
+
+NAME=printf "" | rahash2 -q -a md5 -s -
+FILE=-
+CMDS=!printf "" | rahash2 -q -a md5 -s -
+EXPECT=<<EOF
+d41d8cd98f00b204e9800998ecf8427e
+EOF
+RUN
+
 NAME=rahash2 -f0x1 -t0x5 -q -a md5 admin.txt
 FILE=bins/other/admin.txt
 CMDS=!rahash2 -f0x1 -t0x5 -q -a md5 bins/other/admin.txt
