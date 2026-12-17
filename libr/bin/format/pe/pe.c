@@ -504,12 +504,14 @@ static PE_DWord bin_pe_va_to_rva(RBinPEObj *pe, PE_DWord va) {
 }
 
 // va_form: the thunks hold VAs (a delay descriptor without dlattrRva), not RVAs
+// thunk_budget: thunks left to read over every descriptor, kept when a failed one rolls back
 static bool bin_pe_parse_imports(RBinPEObj *pe,
 	RVecPEImport *imports,
 	const char *dll_name,
 	PE_DWord OriginalFirstThunk,
 	PE_DWord FirstThunk,
-	bool va_form) {
+	bool va_form,
+	ut64 *thunk_budget) {
 	char import_name[PE_NAME_LENGTH + 1];
 	char name[PE_NAME_LENGTH + 1];
 	PE_Word import_hint, import_ordinal = 0;
@@ -540,11 +542,12 @@ static bool bin_pe_parse_imports(RBinPEObj *pe,
 		if (!import_table) {
 			break;
 		}
-		// every import owns a thunk slot, descriptors sharing tables cannot list more than the file holds
-		if (RVecPEImport_length (imports) >= pe->size / sizeof (PE_DWord)) {
+		// every thunk read is a slot of the file, descriptors sharing tables cannot read more than it holds
+		if (!*thunk_budget) {
 			R_LOG_WARN ("PE import descriptors list more thunks than the file holds");
 			goto beach;
 		}
+		(*thunk_budget)--;
 		if (import_table == PE_DWORD_MAX) {
 			R_LOG_WARN ("read (import table)");
 			goto error;
@@ -4116,6 +4119,7 @@ RVecPEImport *PE_(r_bin_pe_get_imports)(RBinPEObj *pe) {
 	}
 
 	RVecPEImport *imports = RVecPEImport_new ();
+	ut64 thunk_budget = pe->size / sizeof (PE_DWord);
 	off = pe->import_directory_offset;
 	if (off < pe->size && off > 0) {
 		ut64 last;
@@ -4145,7 +4149,7 @@ RVecPEImport *PE_(r_bin_pe_get_imports)(RBinPEObj *pe) {
 			}
 			if (!bin_pe_parse_imports (pe, imports, dll_name,
 				curr_import_dir.Characteristics,
-				curr_import_dir.FirstThunk, false)) {
+				curr_import_dir.FirstThunk, false, &thunk_budget)) {
 				break;
 			}
 			idi++;
@@ -4182,7 +4186,10 @@ RVecPEImport *PE_(r_bin_pe_get_imports)(RBinPEObj *pe) {
 				continue;
 			}
 			bin_pe_parse_imports (pe, imports, dll_name, import_func_name_offset,
-				delay_import_rva (pe, va_form, curr_delay_import_dir.DelayImportAddressTable), va_form);
+				delay_import_rva (pe, va_form, curr_delay_import_dir.DelayImportAddressTable), va_form, &thunk_budget);
+			if (!thunk_budget) {
+				break;
+			}
 		}
 	}
 beach:
