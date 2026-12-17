@@ -894,3 +894,30 @@ EXPECT=<<EOF
 469
 EOF
 RUN
+
+NAME=iz section size bigger than the file
+FILE=malloc://344
+CMDS=<<EOF
+wx 7f454c46020101
+wx 02003e0001 @ 0x10
+wv8 0x98 @ 0x28
+wx 400000000000400003000200 @ 0x34
+wz http://c2.example/gate.php @ 0x40
+wz .data @ 0x81
+wz .shstrtab @ 0x87
+wx 010000000100000003 @ 0xd8
+wv8 0x1000 @ 0xe8
+wv8 0x40 @ 0xf0
+wv8 0x1000000 @ 0xf8
+wx 0700000003 @ 0x118
+wv8 0x80 @ 0x130
+wv8 0x11 @ 0x138
+oba 0
+iS~.data
+iz~gate
+EOF
+EXPECT=<<EOF
+1   0x00000040  0x1000000 0x00001000  0x1000000 -rw- 0x3   PROGBITS .data
+0   0x00000040 0x00001000 26  27   .data   ascii http://c2.example/gate.php
+EOF
+RUN

@@ -1723,7 +1723,7 @@ static char *core_anal_graph_label(RCore *core, RAnalBlock *bb, int opts, HtUP *
 		if (truncated) {
 			bbsize = graph_bb_maxsize;
 		}
-		const bool scrColor = r_config_get (core->config, "scr.color");
+		const int scrColor = r_config_get_i (core->config, "scr.color");
 		const bool scrUtf8 = r_config_get_b (core->config, "scr.utf8");
 		r_config_set_i (core->config, "scr.color", COLOR_MODE_DISABLED);
 		r_config_set_b (core->config, "scr.utf8", false);

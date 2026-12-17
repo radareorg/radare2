@@ -555,8 +555,8 @@ static void get_strings_range(RBinStringScanOptions *options, ut64 from, ut64 to
 		return;
 	}
 	RCoreBind *cb = &bin->iob.io->coreb;
-	if (cb->cfgGet && cb->cfgGetI) {
-		if (!cb->cfgGet (cb->core, "cfg.debug")) {
+	if (cb->cfgGetB && cb->cfgGetI) {
+		if (!cb->cfgGetB (cb->core, "cfg.debug")) {
 			if (!to || to > r_buf_size (bf->buf)) {
 				to = r_buf_size (bf->buf);
 			}
@@ -1247,15 +1247,17 @@ R_IPI RVecRBinString *r_bin_file_get_strings(RBinFile *bf, int min, int raw, RSt
 		R_VEC_FOREACH (&bo->sections_vec, section) {
 			if (is_data_section (bf, section)) {
 				ut64 offset = r_bin_file_get_buffer_offset (bf, section->paddr);
-				if (offset > buffer_size || section->size > buffer_size - offset) {
+				if (offset >= buffer_size) {
 					continue;
 				}
-				if (section->size > budget) {
+				// truncated files can declare sections bigger than the remaining bytes
+				const ut64 size = R_MIN (section->size, buffer_size - offset);
+				if (size > budget) {
 					R_LOG_WARN ("Data sections overlap, skipping strings from %s", r_str_get (section->name));
 					break;
 				}
-				budget -= section->size;
-				get_strings_range (&options, offset, offset + section->size, section);
+				budget -= size;
+				get_strings_range (&options, offset, offset + size, section);
 			}
 		}
 	} else {
