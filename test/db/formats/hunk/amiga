@@ -114,6 +114,9 @@ axf @ 0x508
 axf @ 0x176e
 axf @ 0x1a8
 afl~fcn.0000020e
+axf @ 0x186a
+axf @ 0x2ba8
+axf @ 0x2bf2
 e asm.cpu=68000
 pi 1 @ 0x8da
 e asm.cpu=68020
@@ -133,6 +136,8 @@ CALL 0xf4 fcn.000000f4
 CALL 0x4fa fcn.000004fa
 STRN 0x114 str.intuition.library
 CALL 0x1d68 fcn.00001d68
+DATA 0x1860 movem.l d2/a2-a3/a6, -(a7)
+DATA 0xfc str.AMIGA_Terminal_Enhanced
 invalid
 extb.l d0
 EOF
@@ -162,6 +167,15 @@ rts
 CALL 0xf4 fcn.000000f4
 CALL 0x4fa fcn.000004fa
 STRN 0x114 str.intuition.library
+EOF
+RUN
+
+NAME=AmigaTerm relocated data pointers follow the load address
+FILE=bins/amiga/amigaterm_kick13
+ARGS=-B 0x10000
+CMDS=axf @ 0x12e84
+EXPECT=<<EOF
+DATA 0x118cc movem.l d2/a2-a3/a6, -(a7)
 EOF
 RUN
 

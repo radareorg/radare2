@@ -1991,6 +1991,7 @@ typedef struct {
 	bool is_sandbox;
 	bool reloc_xrefs;
 	bool is_pe;
+	bool is_hunk;
 	bool is32;
 	char *flagpfx; // "[bin.prefix.]reloc."
 	size_t flagpfx_len;
@@ -2019,6 +2020,7 @@ static void ri_init(RCore *core, RelocInfo *ri) {
 	const char *rclass = info? info->rclass: NULL;
 	ri->is32 = r_config_get_i (core->config, "asm.bits") <= 32;
 	ri->is_pe = rclass && r_str_startswith (rclass, "pe");
+	ri->is_hunk = rclass && !strcmp (rclass, "hunk");
 }
 
 static void set_bin_relocs(RelocInfo *ri, RBinReloc *reloc, ut64 addr, Sdb **db, char **sdb_module) {
@@ -2071,7 +2073,7 @@ static void set_bin_relocs(RelocInfo *ri, RBinReloc *reloc, ut64 addr, Sdb **db,
 			r_flag_name_filter (core->flags, name);
 			R_LOG_DEBUG ("Naming fixup reloc with string %s", name);
 			flagname = r_str_newf ("%sfixup.%s", ri->flagpfx, name);
-			if (ri->reloc_xrefs) {
+			if (ri->reloc_xrefs && !ri->is_hunk) {
 				r_anal_xrefs_set (core->anal, addr, target, R_ANAL_REF_TYPE_DATA);
 			}
 		} else {
@@ -2128,6 +2130,12 @@ static void add_metadata(RelocInfo *ri, RBinReloc *reloc, ut64 addr, int mode) {
 			return;
 		}
 		r_meta_set (core->anal, R_META_TYPE_DATA, addr, cdsz, NULL);
+		if (ri->is_hunk && ri->reloc_xrefs && core->io->va) {
+			ut64 target = (ut32)a2b (core->bin, reloc->addend);
+			if (r_io_is_valid_offset (core->io, target, R_PERM_R)) {
+				r_anal_xrefs_set (core->anal, addr, target, R_ANAL_REF_TYPE_DATA);
+			}
+		}
 		ri->meta_end = addr + cdsz;
 	} else if (IS_MODE_RAD (mode)) {
 		r_cons_printf (core->cons, "'@0x%08" PFMT64x "'Cd %d\n", addr, cdsz);
