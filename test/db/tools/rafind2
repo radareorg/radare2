@@ -293,6 +293,24 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=rafind2 regexp across a block boundary
+FILE=-
+CMDS=!rafind2 -e "/names in double/" bins/elf/ls
+EXPECT=<<EOF
+0x19ffd
+EOF
+RUN
+
+NAME=rafind2 regexp across small blocks
+FILE=-
+CMDS=!rafind2 -b 0x3 -e "/Pass[a-z]+/" bins/elf/ioli/crackme0x00
+EXPECT=<<EOF
+0x581
+0x59e
+0x5a9
+EOF
+RUN
+
 NAME=rafind2 regexp json
 FILE=malloc://512
 CMDS=!rafind2 -j -e /R.A..E/ bins/arm/README
