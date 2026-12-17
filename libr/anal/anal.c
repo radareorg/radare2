@@ -558,64 +558,37 @@ R_API bool r_anal_is_aligned(RAnal *anal, const ut64 addr) {
 }
 
 typedef struct {
-	RAnal *anal;
 	RStrBuf *sb;
+	bool cmds;
 } NoreturnListCtx;
 
-static bool __nonreturn_print_commands(void *p, const char *k, const char *v) {
-	NoreturnListCtx *ctx = p;
-	if (!strcmp (v, "func")) {
-		char *query = r_str_newf ("func.%s.noreturn", k);
-		if (sdb_bool_get (ctx->anal->sdb_types, query, NULL)) {
-			r_strbuf_appendf (ctx->sb, "tnn %s\n", k);
-		}
-		free (query);
-	}
-	if (r_str_startswith (k, "addr.")) {
-		r_strbuf_appendf (ctx->sb, "tna 0x%s %s\n", k + 5, v);
-	}
-	return true;
-}
-
+// keys are func.<name>.noreturn and addr.<hex>.noreturn, a name may hold dots (runtime.gopanic)
 static bool __nonreturn_print(void *p, const char *k, const char *v) {
 	NoreturnListCtx *ctx = p;
-	if (r_str_startswith (k, "func.") && strstr (k, ".noreturn") && r_str_is_true (v)) {
-		char *s = strdup (k + 5);
-		char *d = strchr (s, '.');
-		if (d) {
-			*d = 0;
-		}
-		r_strbuf_appendf (ctx->sb, "%s\n", s);
-		free (s);
+	const bool is_func = r_str_startswith (k, "func.");
+	if (!is_func && !r_str_startswith (k, "addr.")) {
+		return true;
 	}
-	if (r_str_startswith (k, "addr.")) {
-		char *off;
-		if (!(off = strdup (k + strlen ("addr.")))) {
-			return 1;
-		}
-		char *ptr = strstr (off, ".noreturn");
-		if (ptr) {
-			*ptr = 0;
-			r_strbuf_appendf (ctx->sb, "0x%s\n", off);
-		}
-		free (off);
+	if (!r_str_endswith (k, ".noreturn") || !r_str_is_true (v)) {
+		return true;
+	}
+	const char *name = k + strlen ("func.");
+	const int len = strlen (name) - strlen (".noreturn");
+	if (len < 1) {
+		return true;
+	}
+	if (ctx->cmds) {
+		r_strbuf_appendf (ctx->sb, is_func? "tnn %.*s\n": "tna 0x%.*s\n", len, name);
+	} else {
+		r_strbuf_appendf (ctx->sb, is_func? "%.*s\n": "0x%.*s\n", len, name);
 	}
 	return true;
 }
 
 R_API char *r_anal_noreturn_list(RAnal *anal, int mode) {
 	R_RETURN_VAL_IF_FAIL (anal, NULL);
-	NoreturnListCtx ctx = { anal, r_strbuf_new ("") };
-	switch (mode) {
-	case 1:
-	case '*':
-	case 'r':
-		sdb_foreach (anal->sdb_types, __nonreturn_print_commands, &ctx);
-		break;
-	default:
-		sdb_foreach (anal->sdb_types, __nonreturn_print, &ctx);
-		break;
-	}
+	NoreturnListCtx ctx = { r_strbuf_new (""), mode == 1 || mode == '*' || mode == 'r' };
+	sdb_foreach (anal->sdb_types, __nonreturn_print, &ctx);
 	return r_strbuf_drain (ctx.sb);
 }
 
