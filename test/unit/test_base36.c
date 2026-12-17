@@ -9,8 +9,9 @@ bool test_b36_tonum_valid(void) {
 	mu_assert_eq (b36_tonum ("0_z"), 35, "single digit z");
 	mu_assert_eq (b36_tonum ("0_A"), 10, "uppercase A");
 	mu_assert_eq (b36_tonum ("0_Z"), 35, "uppercase Z");
-	// digits weigh 36^pos from the left, so position 1 adds 36
-	mu_assert_eq (b36_tonum ("0_01"), 36, "second position weighs 36");
+	mu_assert_eq (b36_tonum ("0_01"), 1, "leading zeros add no weight");
+	mu_assert_eq (b36_tonum ("0_10"), 36, "the first digit is the most significant");
+	mu_assert_eq (b36_tonum ("0_2s"), 100, "0_2s is 2 * 36 + 28");
 	mu_end;
 }
 
@@ -23,11 +24,31 @@ bool test_b36_tonum_invalid_byte(void) {
 }
 
 bool test_b36_tonum_long_input(void) {
-	// more valid digits than pow36 has slots used to walk pos past the end of
-	// pow36[36]; the extra digits must be ignored rather than read out of bounds
-	const char *d37 = "0_1111111111111111111111111111111111111";
+	mu_assert_eq (b36_tonum ("0_3w5e11264sgse"), UT64_MAX - 1, "values just below the maximum parse exactly");
+	mu_assert_eq (b36_tonum ("0_3w5e11264sgsg"), UT64_MAX, "one past the maximum saturates");
 	const char *d64 = "0_1111111111111111111111111111111111111111111111111111111111111111";
-	mu_assert_eq (b36_tonum (d64), b36_tonum (d37), "digits past the pow36 bound are ignored");
+	mu_assert_eq (b36_tonum (d64), UT64_MAX, "too many digits saturate instead of wrapping");
+	mu_end;
+}
+
+bool test_b36_round_trip(void) {
+	char buf[16];
+	b36_fromnum (buf, 0);
+	mu_assert_streq (buf, "0_0", "zero prints one digit");
+	b36_fromnum (buf, 3656158440062975ULL);
+	mu_assert_streq (buf, "0_zzzzzzzzzz", "36^10 - 1 prints every digit");
+	b36_fromnum (buf, UT64_MAX);
+	mu_assert_streq (buf, "0_3w5e11264sgsf", "the maximum value fills the buffer");
+	mu_assert_eq (b36_tonum (buf), UT64_MAX, "the maximum value round-trips");
+	ut64 power = 1;
+	int k;
+	for (k = 1; k <= 12; k++) {
+		power *= 36;
+		b36_fromnum (buf, power - 1);
+		mu_assert_eq (b36_tonum (buf), power - 1, "a value below the power of 36 round-trips");
+		b36_fromnum (buf, power);
+		mu_assert_eq (b36_tonum (buf), power, "a power of 36 round-trips");
+	}
 	mu_end;
 }
 
@@ -35,6 +56,7 @@ int all_tests(void) {
 	mu_run_test (test_b36_tonum_valid);
 	mu_run_test (test_b36_tonum_invalid_byte);
 	mu_run_test (test_b36_tonum_long_input);
+	mu_run_test (test_b36_round_trip);
 	return tests_passed != tests_run;
 }
 
