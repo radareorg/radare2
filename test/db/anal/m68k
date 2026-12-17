@@ -1,3 +1,32 @@
+NAME=m68k sign extension, bit fields and byte conditions
+FILE=hex://e8c3054656c057c044804280082c0002000249c148c0ebc32546e9c325464e75
+ARGS=-a m68k -b 32
+CMDS=<<EOF
+e asm.cpu=m68k
+ao 10~type:,val:
+ao 4 @ 0x12~sign:
+aoj 1 @ 0x1a~{[0].opex.operands[0]}
+EOF
+EXPECT=<<EOF
+type: acmp
+type: cmov
+type: cmov
+type: sub
+val: 0x00000000
+type: mov
+type: acmp
+type: cast
+type: cast
+type: mov
+type: mov
+sign: true
+sign: true
+sign: true
+sign: false
+{"type":"reg","value":"d3","bitfield":1,"width":6,"offset":21}
+EOF
+RUN
+
 NAME=m68k effective addresses distinguish fixed and register-based references
 FILE=hex://43fa0012487afffc2c78000443ec001043fb00004e75
 ARGS=-a m68k -b 32

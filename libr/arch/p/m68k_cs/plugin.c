@@ -183,6 +183,11 @@ static void opex(RStrBuf *buf, csh handle, cs_insn *insn) {
 		case M68K_OP_REG:
 			pj_ks (pj, "type", "reg");
 			pj_ks (pj, "value", cs_reg_name (handle, op->reg));
+			if (op->mem.bitfield) {
+				pj_ki (pj, "bitfield", op->mem.bitfield);
+				pj_ki (pj, "width", op->mem.width);
+				pj_ki (pj, "offset", op->mem.offset);
+			}
 			break;
 		case M68K_OP_IMM:
 			pj_ks (pj, "type", "imm");
@@ -240,6 +245,9 @@ static void op_fillval(PluginData *pd, RAnalOp *op, csh handle, cs_insn *insn) {
 	RAnalValue *src, *dst;
 	switch (op->type & R_ANAL_OP_TYPE_MASK) {
 	case R_ANAL_OP_TYPE_MOV:
+		if (insn->detail->m68k.op_count < 2) {
+			break;
+		}
 		ZERO_FILL (pd->reg);
 		if (OPERAND(1).type == M68K_OP_MEM) {
 			src = RVecRArchValue_emplace_back (&op->srcs);
@@ -399,24 +407,43 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		handle_branch_instruction (op, addr, m68k, R_ANAL_OP_TYPE_CALL, 0);
 		break;
 	case M68K_INS_BCHG:
-	case M68K_INS_BCLR:
-	case M68K_INS_BSET:
-	case M68K_INS_BTST:
 	case M68K_INS_BFCHG:
+		op->type = R_ANAL_OP_TYPE_XOR;
+		break;
+	case M68K_INS_BCLR:
 	case M68K_INS_BFCLR:
+		op->type = R_ANAL_OP_TYPE_AND;
+		break;
+	case M68K_INS_BSET:
+	case M68K_INS_BFSET:
+		op->type = R_ANAL_OP_TYPE_OR;
+		break;
+	case M68K_INS_BTST:
+	case M68K_INS_BFTST:
+		op->type = R_ANAL_OP_TYPE_ACMP;
+		break;
 	case M68K_INS_BFEXTS:
 	case M68K_INS_BFEXTU:
-	case M68K_INS_BFFFO:
 	case M68K_INS_BFINS:
-	case M68K_INS_BFSET:
-	case M68K_INS_BFTST:
+		op->type = R_ANAL_OP_TYPE_MOV;
+		op->sign = insn->id == M68K_INS_BFEXTS;
+		break;
+	case M68K_INS_CLR:
+		op->type = R_ANAL_OP_TYPE_MOV;
+		op->val = 0;
+		op->ptr = operand_address (addr, &m68k->operands[0]);
+		if (op->ptr != UT64_MAX) {
+			op->direction = R_ANAL_OP_DIR_WRITE;
+			op->refptr = m68k->op_size.cpu_size;
+		}
+		break;
+	case M68K_INS_BFFFO:
 	case M68K_INS_BKPT:
 	case M68K_INS_CALLM:
 	case M68K_INS_CAS:
 	case M68K_INS_CAS2:
 	case M68K_INS_CHK:
 	case M68K_INS_CHK2:
-	case M68K_INS_CLR:
 		// TODO:
 		break;
 	case M68K_INS_CMP:
@@ -469,6 +496,8 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	case M68K_INS_EXT:
 	case M68K_INS_EXTB:
+		op->type = R_ANAL_OP_TYPE_CAST;
+		op->sign = true;
 		break;
 	case M68K_INS_FABS:
 	case M68K_INS_FSABS:
@@ -720,8 +749,11 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_MUL;
 		break;
 	case M68K_INS_NBCD:
+		break;
 	case M68K_INS_NEG:
 	case M68K_INS_NEGX:
+		op->type = R_ANAL_OP_TYPE_SUB;
+		op->sign = true;
 		break;
 	case M68K_INS_NOP:
 		op->type = R_ANAL_OP_TYPE_NOP;
@@ -768,6 +800,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_RET;
 		break;
 	case M68K_INS_SBCD:
+		break;
 	case M68K_INS_ST:
 	case M68K_INS_SF:
 	case M68K_INS_SHI:
@@ -786,6 +819,8 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case M68K_INS_SLT:
 	case M68K_INS_SGT:
 	case M68K_INS_SLE:
+		op->type = R_ANAL_OP_TYPE_CMOV;
+		break;
 	case M68K_INS_STOP:
 		break;
 	case M68K_INS_SUB:
