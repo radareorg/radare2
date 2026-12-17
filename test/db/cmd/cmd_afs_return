@@ -31,3 +31,34 @@ EXPECT=<<EOF
 {"name":"copy_byte","noreturn":false,"ret":"void","callconv":"arm16","argc":2,"args":[{"name":"arg1","type":"int","cc":"r0"},{"name":"arg2","type":"int","cc":"r1"}]}
 EOF
 RUN
+
+NAME=afsj and afs* resolve decorated and address-linked prototypes
+FILE=malloc://16
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 080040f9c0035fd6
+af sym._widget
+"td void widget(int count, char *tag);"
+afs
+afsj
+afs*
+"td long alternate(int a);"
+tk fcnlink.00000000=alternate
+afs
+afsj
+afs*
+EOF
+EXPECT=<<EOF
+void sym._widget (int count, char *tag);
+{"name":"sym._widget","noreturn":false,"ret":"void","callconv":"arm64","argc":2,"args":[{"name":"count","type":"int","cc":"x0"},{"name":"tag","type":"char *","cc":"x1"}]}
+afc arm64
+afvr x0 count int
+afvr x1 tag char *
+
+long sym._widget (int a);
+{"name":"sym._widget","noreturn":false,"ret":"long","callconv":"arm64","argc":1,"args":[{"name":"a","type":"int","cc":"x0"}]}
+afc arm64
+afvr x0 a int
+
+EOF
+RUN

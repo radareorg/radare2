@@ -1398,14 +1398,35 @@ static ut64 faddr(RCore *core, ut64 addr, bool *nr) {
 	return addr;
 }
 
-static bool has_function_signature(RAnalFunction *fcn) {
-	Sdb *db = fcn->anal->sdb_types;
-	char *name = r_type_func_key (db, fcn->name);
-	if (!name) {
-		name = r_type_link_at (db, fcn->addr);
+static char *function_signature_key(RAnalFunction *fcn, bool keep_recovered) {
+	RAnal *anal = fcn->anal;
+	Sdb *db = anal->sdb_types;
+	char *name = r_type_link_at (db, fcn->addr);
+	if (name && r_type_kind (db, name) == R_TYPE_FUNCTION) {
+		return name;
 	}
-	const char *linked = name? name: sdb_const_getf (db, NULL, "fcnlink.%08" PFMT64x, fcn->addr);
-	const bool declared = linked && r_type_func_prototype_exist (db, linked);
+	free (name);
+	const char *linked = sdb_const_getf (db, NULL, "fcnlink.%08" PFMT64x, fcn->addr);
+	if (linked && r_type_kind (db, linked) == R_TYPE_FUNCTION) {
+		return strdup (linked);
+	}
+	RFlagItem *flag = r_flag_get_by_spaces (anal->flb.f, false, fcn->addr, R_FLAGS_FS_IMPORTS, NULL);
+	if (flag && flag->name) {
+		name = r_type_func_key (db, flag->name);
+		if (name) {
+			return name;
+		}
+	}
+	// Keep an undecorated function's own rows separate from a fuzzy match such as __foo -> foo.
+	if (keep_recovered && !strchr (fcn->name, '.') && sdb_const_getf (db, NULL, "func.%s.args", fcn->name)) {
+		return strdup (fcn->name);
+	}
+	return r_type_func_key (db, fcn->name);
+}
+
+static bool has_function_signature(RAnalFunction *fcn) {
+	char *name = function_signature_key (fcn, false);
+	const bool declared = name && r_type_func_prototype_exist (fcn->anal->sdb_types, name);
 	free (name);
 	return declared;
 }
@@ -5268,21 +5289,9 @@ static void cmd_afbo(RCore *core, const char *input) {
 
 R_API char *fcnshowr(RAnalFunction *function) {
 	RAnal *a = function->anal;
-	// PJ *pj = a->coreb.pjWithEncoding (a->coreb.core);
-	const char *realname = NULL, *import_substring = NULL;
+	char *key = function_signature_key (function, true);
+	const char *realname = key? key: function->name;
 	RStrBuf *sb = r_strbuf_new ("");
-
-	RFlagItem *flag = a->flag_get (a->flb.f, false, function->addr);
-	// Can't access R_FLAGS_FS_IMPORTS, since it is defined in r_core.h
-	if (flag && flag->space && !strcmp (flag->space->name, "imports")) {
-		// Get substring after last dot
-		import_substring = r_str_rchr (function->name, NULL, '.');
-		if (import_substring) {
-			realname = import_substring + 1;
-		}
-	} else {
-		realname = function->name;
-	}
 
 	const char *argc_str = sdb_const_getf (a->sdb_types, NULL, "func.%s.args", realname);
 	const int argc = argc_str? atoi (argc_str): 0;
@@ -5307,6 +5316,7 @@ R_API char *fcnshowr(RAnalFunction *function) {
 		}
 		free (type);
 	}
+	free (key);
 	return r_strbuf_drain (sb);
 }
 
@@ -5327,24 +5337,13 @@ static void cmd_afsr(RCore *core, const char *input) {
 static void printfcnjson(RCore *core, RAnalFunction *fcn) {
 	RAnal *a = fcn->anal;
 	PJ *pj = a->coreb.pjWithEncoding (core);
-	const char *realname = NULL, *import_substring = NULL;
-
-	RFlagItem *flag = a->flag_get (a->flb.f, false, fcn->addr);
-	// Can't access R_FLAGS_FS_IMPORTS, since it is defined in r_core.h
-	if (flag && flag->space && !strcmp (flag->space->name, "imports")) {
-		// Get substring after last dot
-		import_substring = r_str_rchr (fcn->name, NULL, '.');
-		if (import_substring) {
-			realname = import_substring + 1;
-		}
-	} else {
-		realname = fcn->name;
-	}
+	char *key = function_signature_key (fcn, true);
+	const char *realname = key? key: fcn->name;
 
 	unsigned int i;
 	const char *ret_type = sdb_const_getf (a->sdb_types, NULL, "func.%s.ret", realname);
 	const char *argc_str = sdb_const_getf (a->sdb_types, NULL, "func.%s.args", realname);
-	const bool recovered = !ret_type && realname == fcn->name;
+	const bool recovered = !ret_type && !strcmp (realname, fcn->name);
 
 	int argc = argc_str? atoi (argc_str): 0;
 
@@ -5389,6 +5388,7 @@ static void printfcnjson(RCore *core, RAnalFunction *fcn) {
 		free (arg_i);
 		pj_end (pj);
 	}
+	free (key);
 	pj_end (pj);
 	pj_end (pj);
 	char *s = pj_drain (pj);
