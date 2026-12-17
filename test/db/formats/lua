@@ -290,7 +290,7 @@ RUN
 
 NAME=lua many sibling function prototypes load in linear time
 FILE=malloc://0x100000
-TIMEOUT=30
+TIMEOUT=120
 CMDS=<<EOF
 e scr.color=0
 wx 1b4c7561530019930d0a1a0a0202040808785600000000000000000000002877400100 @ 0

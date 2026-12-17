@@ -164,6 +164,7 @@ RUN
 NAME=afvr Zydis excludes sub rdi,rdi and or esi,-1
 # Keep dec rdx, or cx,-1, sbb r8,r8 and xor r9b,r9b.
 FILE=hex://4829ff83ceff48ffca6683c9ff4d19c04530c94801f74801ca4d01c8c3
+REQUIRE=zydis
 ARGS=-a x86.zydis -b 64
 CMDS=af;afvr~[4]
 EXPECT=<<EOF

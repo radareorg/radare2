@@ -3622,8 +3622,8 @@ iu?~iux
 iu?~overwritten
 EOF
 EXPECT=<<EOF
-| iux [directory]   extract all resources (default: <file>.resources; alias for ixu)
-|                   output names are sanitized and existing files are never overwritten
+| iux [directory]      extract all resources (default: <file>.resources; alias for ixu)
+|                      output names are sanitized and existing files are never overwritten
 EOF
 RUN
 

@@ -564,6 +564,7 @@ RUN
 
 NAME=Mach-O unsigned UUID without CodeDirectory
 FILE=bins/mach0/a.out
+ARGS=-a arm -b 64
 CMDS=iCj
 EXPECT=<<EOF
 {"signing":"unsigned","uuid":"178fecffe7783327a8ff6559c7ef9be3"}

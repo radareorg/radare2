@@ -222,9 +222,6 @@ RUN
 NAME=negative syscall argument count does not wrap the format buffer size
 FILE=-
 CMDS=<<EOF
--a x86
--b 64
--e asm.os=linux
 k syscall/negargs=0x80,9999,-1,ii first second
 k syscall/wrapargs=0x80,9998,4294967295,ii first second
 k syscall/twoargs=0x80,9997,2,ii first second
