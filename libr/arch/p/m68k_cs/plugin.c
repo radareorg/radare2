@@ -204,8 +204,8 @@ static void opex(RStrBuf *buf, csh handle, cs_insn *insn) {
 			if (op->mem.in_base_reg != M68K_REG_INVALID) {
 				pj_ks (pj, "in_base_reg", cs_reg_name (handle, op->mem.in_base_reg));
 			}
-			pj_kN (pj, "in_disp", op->mem.in_disp);
-			pj_kN (pj, "out_disp", op->mem.out_disp);
+			pj_kN (pj, "in_disp", (st32)op->mem.in_disp);
+			pj_kN (pj, "out_disp", (st32)op->mem.out_disp);
 			pj_ki (pj, "disp", op->mem.disp);
 			pj_ki (pj, "scale", op->mem.scale);
 			pj_ki (pj, "bitfield", op->mem.bitfield);

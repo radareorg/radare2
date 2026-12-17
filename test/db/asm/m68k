@@ -9,7 +9,7 @@ a "bchg #-1,(a0)" -
 a "bchg #256,(a0)" -
 a "bchg #0x100000000,(a0)" -
 a "bchg #7junk,(a0)" -
-ad "bchg.b 0x1f, d0" 0840001f
+ad "bchg.l 0x1f, d0" 0840001f
 ad "bchg.b 0x7, 0x12345678.l" 0879000712345678
 ad "bchg.b d2, 0x12345678.l" 057912345678
 a "bchg #7,0x10(pc)" -
@@ -44,7 +44,11 @@ ad "subq.w 0x5, d0" 5b40
 ad "bne.b 0x12" 6610
 ad "eor.w d0, d1" b141
 ad "clr.w d3" 4243
-ad "bchg.b d2, d4" 0544
+ad "bchg.l d2, d4" 0544
+d "btst.l 0xe, d0" 0800000e
+d "btst.b d0, (a0)" 0110
+d "bclr.l 0x2, d0" 08800002
+d "bset.l 0x2, d0" 08c00002
 ad "and.w d2, d1" c242
 ad "and.w d1, d2" c441
 ad "or.b d2, d1" 8202
