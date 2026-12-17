@@ -124,6 +124,8 @@ R_API int r_main_ravc2(int argc, const char **argv) {
 		R_LOG_ERROR ("Unknown action");
 		return 1;
 	}
+	// number of arguments following the action, options are not counted
+	const int nargs = argc - opt.ind - 1;
 	char *rp = r_sys_getdir ();
 	if (!rp) {
 		return 1;
@@ -131,7 +133,7 @@ R_API int r_main_ravc2(int argc, const char **argv) {
 	// commands that don't need Rvc *
 	if (!strcmp (action, "init")) {
 		Rvc *rvc = NULL;
-		if (opt.argc <= 2) {
+		if (nargs < 1) {
 			R_LOG_ERROR ("Usage: ravc2 <git | rvc>");
 		} else if (!strcmp (opt.argv[opt.ind + 1], "git")) {
 			rvc = rvc_open (rp, RVC_TYPE_GIT);
@@ -153,7 +155,7 @@ R_API int r_main_ravc2(int argc, const char **argv) {
 	bool save = false; // only save the db if the command ran successfully
 	// commands that need Rvc *
 	if (!strcmp (action, "branch")) {
-		if (opt.argc <= 2) {
+		if (nargs < 1) {
 			RList *branches = rvc_branches (rvc);
 			RListIter *iter;
 			char *branch;
@@ -166,7 +168,7 @@ R_API int r_main_ravc2(int argc, const char **argv) {
 			save = rvc->p->branch (rvc, opt.argv[opt.ind + 1]);
 		}
 	} else if (!strcmp (action, "commit")) {
-		if (opt.argc < 4) {
+		if (nargs < 2) {
 			R_LOG_ERROR ("Usage: ravc2 commit [message] [files...]");
 			free (rp);
 			return 1;
@@ -175,8 +177,8 @@ R_API int r_main_ravc2(int argc, const char **argv) {
 		if (message) {
 			RList *files = r_list_new ();
 			if (files) {
-				size_t i;
-				for (i = 2; i < argc - 1; i++) {
+				int i;
+				for (i = 2; i <= nargs; i++) {
 					char *file = strdup (argv[opt.ind + i]);
 					if (!file || !r_list_append (files, file)) {
 						free (message);
@@ -193,7 +195,7 @@ R_API int r_main_ravc2(int argc, const char **argv) {
 			}
 			free (message);
 		}
-	} else if (!strcmp (action, "checkout") && opt.argc > 2) {
+	} else if (!strcmp (action, "checkout") && nargs > 0) {
 		save = rvc_checkout (rvc, opt.argv[opt.ind + 1]);
 	} else if (!strcmp (action, "status")) {
 		char *current_branch = rvc->p->curbranch (rvc);

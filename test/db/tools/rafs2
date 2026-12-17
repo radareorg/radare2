@@ -202,3 +202,18 @@ EXPECT_ERR=<<EOF
 ERROR: Cannot open 'rafs2_sandbox_out.txt' for writing
 EOF
 RUN
+
+NAME=rafs2 -t r2 cannot mount without a core
+FILE=--
+CMDS=<<EOF
+rafs2 -t r2 -c /version malloc://8
+?e done
+EOF
+EXPECT=<<EOF
+done
+EOF
+EXPECT_ERR=<<EOF
+ERROR: The r2 filesystem requires a core instance
+ERROR: Cannot mount r2 filesystem at offset 0x0
+EOF
+RUN

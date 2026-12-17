@@ -411,6 +411,10 @@ R_API R_MUSTUSE RJson *r_json_parsedup(const char *text) {
 
 R_API const RJson *r_json_get(const RJson *json, const char *key) {
 	R_RETURN_VAL_IF_FAIL (json, NULL);
+	if (json->type != R_JSON_OBJECT) {
+		// only objects have properties, the union holds a value otherwise
+		return NULL;
+	}
 	RJson *js;
 	for (js = json->children.first; js; js = js->next) {
 		if (js->key && !strcmp (js->key, key)) {
@@ -455,6 +459,10 @@ R_API const char *r_json_get_str(const RJson *json, const char *key) {
 
 R_API const RJson *r_json_item(const RJson *json, size_t idx) {
 	R_RETURN_VAL_IF_FAIL (json, NULL);
+	if (json->type != R_JSON_ARRAY && json->type != R_JSON_OBJECT) {
+		// scalar nodes have no children, the union holds a value otherwise
+		return NULL;
+	}
 	RJson *js;
 	for (js = json->children.first; js; js = js->next) {
 		if (!idx--) {

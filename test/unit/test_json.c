@@ -1086,6 +1086,34 @@ static int test_pj_rj_integers(void) {
 	mu_end;
 }
 
+static int test_json_scalar_accessors(void) {
+	// 5 and 1.5 store a double where containers keep their first child
+	RJson *parsed = r_json_parsedup ("[5,-5,1.5,\"str\",true,null,{\"name\":\"a\",\"size\":1},[7]]");
+	mu_assert_notnull (parsed, "parse failed");
+	size_t i;
+	for (i = 0; i < 6; i++) {
+		const RJson *item = r_json_item (parsed, i);
+		mu_assert_notnull (item, "array item");
+		mu_assert_null (r_json_get (item, "name"), "r_json_get on a scalar");
+		mu_assert_null (r_json_item (item, 0), "r_json_item on a scalar");
+		mu_assert_null (r_json_get_str (item, "name"), "r_json_get_str on a scalar");
+		mu_assert_eq (r_json_get_num (item, "size"), 0, "r_json_get_num on a scalar");
+	}
+	const RJson *obj = r_json_item (parsed, 6);
+	mu_assert_notnull (obj, "object item");
+	mu_assert_streq (r_json_get_str (obj, "name"), "a", "r_json_get_str on an object");
+	mu_assert_eq (r_json_get_num (obj, "size"), 1, "r_json_get_num on an object");
+	mu_assert_notnull (r_json_item (obj, 1), "r_json_item on an object");
+	const RJson *arr = r_json_item (parsed, 7);
+	mu_assert_notnull (arr, "array item");
+	mu_assert_null (r_json_get (arr, "name"), "r_json_get on an array");
+	mu_assert_notnull (r_json_item (arr, 0), "r_json_item on an array");
+	mu_assert_null (r_json_item (arr, 1), "r_json_item out of range");
+	mu_assert_null (r_json_item (parsed, 8), "r_json_item out of range");
+	r_json_free (parsed);
+	mu_end;
+}
+
 JsonTest tests[] = {
 	{ // 0
 		"    {\n      \"some-int\": 195,\n      \"array1\": [ 3, 5.1, -7, \"nin"
@@ -1348,6 +1376,7 @@ static int all_tests(void) {
 
 	mu_run_test_named (test_pj_param_raw, "test_pj_param_raw");
 	mu_run_test_named (test_pj_rj_integers, "test_pj_rj_integers");
+	mu_run_test_named (test_json_scalar_accessors, "test_json_scalar_accessors");
 	mu_run_test_named (test_json_indent, "test_json_indent");
 	for (i = 1; i < sizeof (tests) / sizeof (tests[0]); i++) {
 		char *input = strdup (tests[i].json);

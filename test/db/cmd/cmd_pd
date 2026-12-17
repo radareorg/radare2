@@ -3097,3 +3097,22 @@ EXPECT=<<EOF
 0x00000000 str.a`f pwned=1`
 EOF
 RUN
+
+NAME=pdsj, afoj and j: keep the high bits of 64-bit addresses
+FILE=malloc://64
+ARGS=-w -a x86 -b 64
+CMDS=<<EOF
+om 3 0x100000000 0x40 0 rwx
+s 0x100000000
+wx 90909090e800000000c3
+pdsj 10
+j:?v 0x100000000
+af
+afoj @ 0x100000004
+EOF
+EXPECT=<<EOF
+[{"addr":4294967300,"text":"call 0x100000009"}]
+{"command":"?v 0x100000000","output":"0x100000000\n","offset":4294967296,"blocksize":256,"log":"","rc":0,"value":4294967296}
+{"address":4294967300}
+EOF
+RUN

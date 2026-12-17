@@ -4282,7 +4282,7 @@ static void disasm_strings(RCore *core, const char *input, RAnalFunction *fcn) {
 					if (!switchcmp || strcmp (comment, switchcmp)) {
 						if (pj) {
 							pj_o (pj);
-							pj_ki (pj, "addr", addr);
+							pj_kn (pj, "addr", addr);
 							pj_ks (pj, "comment", comment);
 							pj_end (pj);
 						} else {
@@ -4383,7 +4383,7 @@ static void disasm_strings(RCore *core, const char *input, RAnalFunction *fcn) {
 					// eprintf ("---> %s\n", string);
 					if (pj) {
 						pj_o (pj);
-						pj_ki (pj, "addr", addr);
+						pj_kn (pj, "addr", addr);
 						if (flag) {
 							pj_ks (pj, "name", flag->name);
 						}
@@ -4440,9 +4440,13 @@ static char *cmd_print_hash_incremental(RCore *core, const char *algo, ut64 addr
 	if (R_STR_ISEMPTY (algo)) {
 		return NULL;
 	}
-	// Check if the algorithm is a hash type that supports incremental processing
-	if (!r_muta_algo_supports (core->muta, algo, R_MUTA_TYPE_HASH)) {
+	RMutaPlugin *h = r_muta_find (core->muta, algo);
+	if (!h || h->type != R_MUTA_TYPE_HASH) {
 		R_LOG_ERROR ("Unknown hash '%s', use Lh to list the hash plugins", algo);
+		return NULL;
+	}
+	// One-shot plugins share the update and end callback and emit a digest on every call
+	if (!h->update || !h->end || h->update == h->end) {
 		return NULL;
 	}
 	RMutaSession *ms = r_muta_use (core->muta, algo);
@@ -4532,6 +4536,12 @@ static bool cmd_print_ph(RCore *core, const char *input) {
 			return true;
 		}
 		// Fall through to try the muta-based approach if incremental doesn't support this algo
+	}
+	if (len > ST32_MAX) {
+		R_LOG_ERROR ("Cannot hash 0x%" PFMT64x " bytes in a single block", len);
+		free (cmd);
+		r_list_free (args);
+		return false;
 	}
 	ut8 *buf = r_core_readblock (core, len);
 	if (!buf) {

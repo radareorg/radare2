@@ -32,3 +32,25 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e
 EOF
 RUN
+
+NAME=ph above blocksize_max with one-shot hashes
+FILE=bins/elf/analysis/x86-helloworld-gcc
+CMDS=<<EOF
+e io.va=0
+bm 0x100
+ph crc32 0x301 @ 0
+ph md4 0x301 @ 0
+ph xxhash 0x301 @ 0
+ph elf 0x301 @ 0
+ph entropy 0x301 @ 0
+ph sha1 0x301 @ 0
+EOF
+EXPECT=<<EOF
+70633fd5
+b0f64db858387dabc09ceb2b588c1078
+57bceb39
+03a06191
+4.09506079
+8120a942ee962bcedd7b575ef5d2491a4d6256a8
+EOF
+RUN

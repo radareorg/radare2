@@ -486,6 +486,10 @@ static RList *fs_r2_dir(RFSRoot *root, const char *path, R_UNUSED ut64 id, int v
 }
 
 static bool fs_r2_mount(RFSRoot *root) {
+	if (!root->cob.core) {
+		R_LOG_ERROR ("The r2 filesystem requires a core instance");
+		return false;
+	}
 	root->ptr = NULL;
 	return true;
 }

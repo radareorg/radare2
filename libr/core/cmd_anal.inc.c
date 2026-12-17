@@ -6743,7 +6743,7 @@ static int cmd_af(RCore *core, const char *input) {
 				PJ *pj = r_core_pj_new (core);
 				pj_o (pj);
 				if (fcn) {
-					pj_ki (pj, "address", fcn->addr);
+					pj_kn (pj, "address", fcn->addr);
 				}
 				pj_end (pj);
 				r_cons_println (core->cons, pj_string (pj));

@@ -1845,11 +1845,11 @@ static int cmd_j(void *data, const char *input) { // "j"
 		pj_o (pj);
 		pj_ks (pj, "command", input + 1);
 		pj_ks (pj, "output", s);
-		pj_ki (pj, "offset", core->addr);
+		pj_kn (pj, "offset", core->addr);
 		pj_ki (pj, "blocksize", core->blocksize);
 		pj_ks (pj, "log", ""); // TODO: use r_log api here
-		pj_ki (pj, "rc", core->rc); // XXX always 0?
-		pj_ki (pj, "value", core->num->value);
+		pj_kn (pj, "rc", core->rc); // XXX always 0?
+		pj_kn (pj, "value", core->num->value);
 		pj_end (pj);
 		free (s);
 		s = pj_drain (pj);
