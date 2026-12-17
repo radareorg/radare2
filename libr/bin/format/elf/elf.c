@@ -4692,6 +4692,12 @@ static void dtproceed(RBinFile *bf, ut64 preinit_addr, ut64 preinit_size, int sy
 // DT_INIT and DT_FINI hold the hook address itself, slot is its value's offset in PT_DYNAMIC
 static void dthook(RBinFile *bf, RBinSection *dyn, ut64 addr, ut64 slot, int symtype) {
 	ELFOBJ *eo = R_UNWRAP3 (bf, bo, bin_obj);
+	int bits = R_BIN_ELF_WORDSIZE * 8;
+	if (eo->ehdr.e_machine == EM_ARM && (addr & 1)) {
+		// bit 0 selects Thumb, it is no part of the hook address
+		addr &= ~1ULL;
+		bits = 16;
+	}
 	ut64 caddr = Elf_(v2p) (eo, addr);
 	if (!addr || caddr == UT64_MAX) {
 		return;
@@ -4701,7 +4707,7 @@ static void dthook(RBinFile *bf, RBinSection *dyn, ut64 addr, ut64 slot, int sym
 	ba->vaddr = addr;
 	ba->hpaddr = dyn->paddr + slot;
 	ba->hvaddr = dyn->vaddr + slot;
-	ba->bits = R_BIN_ELF_WORDSIZE * 8;
+	ba->bits = bits;
 	ba->type = symtype;
 	r_list_append (eo->inits, ba);
 }

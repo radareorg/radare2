@@ -300,6 +300,21 @@ paddr      vaddr      phaddr     vhaddr     type
 EOF
 RUN
 
+NAME=iee clears the Thumb bit of the DT_INIT and DT_FINI hooks
+FILE=bins/arm/elf/hello_world-linaro-201201
+CMDS=<<EOF
+iee~0x000103fc,0x00010404
+pi 1 @ entry.init1
+pi 1 @ entry.fini1
+EOF
+EXPECT=<<EOF
+0x00000298 0x00008298 0x000003fc 0x000103fc init
+0x000003bc 0x000083bc 0x00000404 0x00010404 fini
+push {r3, lr}
+push {r3, lr}
+EOF
+RUN
+
 NAME=iee for dt preinit
 FILE=bins/elf/ieee.elf
 CMDS=<<EOF
