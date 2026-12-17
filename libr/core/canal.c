@@ -6626,6 +6626,7 @@ R_API void r_core_anal_propagate_noreturn(RCore *core, ut64 addr) {
 		}
 	}
 	// a call through an import's slot (call [reloc.exit]) has no function to carry the attribute
+	SetU *slots = set_u_new ();
 	RVecRBinReloc *relocs = r_bin_get_relocs (core->bin);
 	if (relocs) {
 		RBinReloc *reloc;
@@ -6636,6 +6637,7 @@ R_API void r_core_anal_propagate_noreturn(RCore *core, ut64 addr) {
 			const ut64 slot = r_core_bin_reloc_vaddr (core, reloc);
 			if (r_anal_xrefs_has_xrefs_at (core->anal, slot) && r_anal_noreturn_at (core->anal, slot)) {
 				r_list_append (todo, ut64_new (slot));
+				set_u_add (slots, slot);
 			}
 		}
 	}
@@ -6659,9 +6661,11 @@ R_API void r_core_anal_propagate_noreturn(RCore *core, ut64 addr) {
 					R_LOG_ERROR ("Cannot analyze opcode at 0x%08" PFMT64x, xref->addr);
 					continue;
 				}
-				// a register-selected call (call [table + rax*8]) need not load this slot
+				// a register-selected call (call [table + rax*8]) need not load this slot; a function's
+				// xref was resolved to it (call rax after mov rax, fcn), so only a slot's is checked
 				const ut32 optype = xrefop->type & R_ANAL_OP_TYPE_MASK & ~R_ANAL_OP_TYPE_COND;
-				if (optype == R_ANAL_OP_TYPE_UCALL && r_anal_op_call_slot (core->anal, xrefop) != noret_addr) {
+				if (optype == R_ANAL_OP_TYPE_UCALL && set_u_contains (slots, noret_addr)
+						&& r_anal_op_call_slot (core->anal, xrefop) != noret_addr) {
 					r_anal_op_free (xrefop);
 					continue;
 				}
@@ -6741,6 +6745,7 @@ R_API void r_core_anal_propagate_noreturn(RCore *core, ut64 addr) {
 	}
 	r_list_free (todo);
 	r_bitset_free (done);
+	set_u_free (slots);
 }
 
 // a -fPIC object calls its own globals through the plt; flag those stubs so
