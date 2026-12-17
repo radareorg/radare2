@@ -34,6 +34,8 @@ wasi_download() {
 # Setup WASI SDK by downloading if necessary
 wasi_setup_sdk() {
 	wasi_refresh_paths
+	export PKG_CONFIG_LIBDIR="$WASI_SYSROOT/lib/pkgconfig"
+	unset PKG_CONFIG_PATH
 
 	if [ -d "$WASI_SDK" ] && [ -d "$WASI_SYSROOT" ]; then
 		echo "Using WASI_SDK=$WASI_SDK"
