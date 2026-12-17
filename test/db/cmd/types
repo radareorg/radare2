@@ -2357,6 +2357,65 @@ probe_exits
 EOF
 RUN
 
+NAME=__assert_rtn takes the function first and retains amd64 on x86-64 macOS
+FILE=bins/mach0/ls-sequoia
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+af @ sym.imp.__assert_rtn
+afs @ sym.imp.__assert_rtn
+tf assert_rtn~cc,noreturn
+EOF
+EXPECT=<<EOF
+void sym.imp.__assert_rtn (const char *function, const char *file, int line, const char *assertion);
+func.assert_rtn.noreturn=true
+func.assert_rtn.cc=amd64
+EOF
+RUN
+
+NAME=__assert_rtn uses the target convention on ARM Mach-O
+FILE=bins/mach0/ls-m1
+ARGS=-a arm -b 64
+CMDS=<<EOF
+tf assert_rtn~cc,noreturn
+tfc assert_rtn
+o bins/mach0/ls-ios
+tf assert_rtn~cc,noreturn
+tfc assert_rtn
+EOF
+EXPECT=<<EOF
+func.assert_rtn.noreturn=true
+void assert_rtn (const char * function, const char * file, int line, const char * assertion);
+func.assert_rtn.noreturn=true
+void assert_rtn (const char * function, const char * file, int line, const char * assertion);
+EOF
+RUN
+
+NAME=iOS prototypes use the active ARM calling convention
+FILE=malloc://1
+ARGS=-a arm -b 16 -e asm.os=ios
+CMDS=<<EOF
+tfc assert_rtn
+tfj assert_rtn~{cc}
+tk~.cc=amd64
+e asm.bits=32
+tfc assert_rtn
+tfj assert_rtn~{cc}
+tk~.cc=amd64
+e asm.bits=64
+tfc assert_rtn
+tfj assert_rtn~{cc}
+tk~.cc=amd64
+EOF
+EXPECT=<<EOF
+void assert_rtn (const char * function, const char * file, int line, const char * assertion);
+arm16
+void assert_rtn (const char * function, const char * file, int line, const char * assertion);
+arm32
+void assert_rtn (const char * function, const char * file, int line, const char * assertion);
+arm64
+EOF
+RUN
+
 NAME=tn common
 FILE=bins/pe/pe.exe
 CMDS=<<EOF
