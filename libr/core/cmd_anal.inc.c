@@ -5287,6 +5287,19 @@ static void cmd_afbo(RCore *core, const char *input) {
 	}
 }
 
+static const char *signature_arg_location(RAnalFunction *fcn, const char *name, int index, int argc, bool recovered) {
+	RAnal *anal = fcn->anal;
+	const RAnalVar *var = recovered? r_anal_function_get_var_byname (fcn, name): NULL;
+	if (var && var->isarg && var->kind == R_ANAL_VAR_KIND_REG && var->regname) {
+		return var->regname;
+	}
+	const char *cc = r_anal_function_cc (fcn);
+	if (cc && r_anal_cc_exist (anal, cc)) {
+		return index < R_ANAL_CC_MAXARG? r_anal_cc_argloc (anal, cc, index, 0, argc): NULL;
+	}
+	return index <= R_REG_ALIAS_A9 - R_REG_ALIAS_A0? r_reg_alias_getname (anal->reg, R_REG_ALIAS_A0 + index): NULL;
+}
+
 R_API char *fcnshowr(RAnalFunction *function) {
 	RAnal *a = function->anal;
 	char *key = function_signature_key (function, true);
@@ -5295,6 +5308,7 @@ R_API char *fcnshowr(RAnalFunction *function) {
 
 	const char *argc_str = sdb_const_getf (a->sdb_types, NULL, "func.%s.args", realname);
 	const int argc = argc_str? atoi (argc_str): 0;
+	const bool recovered = !strcmp (realname, function->name) && !sdb_const_getf (a->sdb_types, NULL, "func.%s.ret", realname);
 
 	const bool no_return = r_anal_noreturn_at_addr (a, function->addr);
 	if (no_return) {
@@ -5311,8 +5325,12 @@ R_API char *fcnshowr(RAnalFunction *function) {
 			continue;
 		}
 		if (argname) {
-			const char *cc_arg = r_reg_alias_getname (a->reg, R_REG_ALIAS_A0 + i);
-			r_strbuf_appendf (sb, "afvr %s %s %s\n", cc_arg, argname, type);
+			const char *loc = signature_arg_location (function, argname, i, argc, recovered);
+			RRegItem *reg = loc && *loc != '^'? r_reg_get (a->reg, loc, -1): NULL;
+			if (reg) {
+				r_strbuf_appendf (sb, "afvr %s %s %s\n", reg->name, argname, type);
+				r_unref (reg);
+			}
 		}
 		free (type);
 	}
@@ -5340,7 +5358,7 @@ static void printfcnjson(RCore *core, RAnalFunction *fcn) {
 	char *key = function_signature_key (fcn, true);
 	const char *realname = key? key: fcn->name;
 
-	unsigned int i;
+	int i;
 	const char *ret_type = sdb_const_getf (a->sdb_types, NULL, "func.%s.ret", realname);
 	const char *argc_str = sdb_const_getf (a->sdb_types, NULL, "func.%s.args", realname);
 	const bool recovered = !ret_type && !strcmp (realname, fcn->name);
@@ -5373,14 +5391,7 @@ static void printfcnjson(RCore *core, RAnalFunction *fcn) {
 		if (argname) {
 			pj_ks (pj, "name", argname);
 			pj_ks (pj, "type", arg_i);
-			const RAnalVar *var = recovered? r_anal_function_get_var_byname (fcn, argname): NULL;
-			const char *rn = var && var->isarg && var->kind == R_ANAL_VAR_KIND_REG? var->regname: NULL;
-			if (!rn && fcncc) {
-				rn = r_anal_cc_argloc (a, fcncc, i, 0, -1);
-			}
-			if (!rn) {
-				rn = r_reg_alias_getname (a->reg, R_REG_ALIAS_A0 + i);
-			}
+			const char *rn = signature_arg_location (fcn, argname, i, argc, recovered);
 			if (rn) {
 				pj_ks (pj, "cc", rn);
 			}

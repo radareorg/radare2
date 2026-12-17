@@ -23,11 +23,16 @@ CMDS=<<EOF
 wx 087818707047
 af copy_byte
 afsj
+afs*
 afs void copy_byte(int arg1, int arg2)
 afsj
 EOF
 EXPECT=<<EOF
 {"name":"copy_byte","noreturn":false,"ret":null,"callconv":"arm16","argc":2,"args":[{"name":"arg1","type":"int32_t","cc":"r1"},{"name":"arg2","type":"int32_t","cc":"r3"}]}
+afc arm16
+afvr r1 arg1 int32_t
+afvr r3 arg2 int32_t
+
 {"name":"copy_byte","noreturn":false,"ret":"void","callconv":"arm16","argc":2,"args":[{"name":"arg1","type":"int","cc":"r0"},{"name":"arg2","type":"int","cc":"r1"}]}
 EOF
 RUN
@@ -59,6 +64,23 @@ long sym._widget (int a);
 {"name":"sym._widget","noreturn":false,"ret":"long","callconv":"arm64","argc":1,"args":[{"name":"a","type":"int","cc":"x0"}]}
 afc arm64
 afvr x0 a int
+
+EOF
+RUN
+
+NAME=afs* does not replay stack parameters as register variables
+FILE=malloc://16
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx c3
+af dummy
+afs void dummy(int x, int y)
+afsj
+afs*
+EOF
+EXPECT=<<EOF
+{"name":"dummy","noreturn":false,"ret":"void","callconv":"cdecl","argc":2,"args":[{"name":"x","type":"int","cc":"^"},{"name":"y","type":"int","cc":"^"}]}
+afc cdecl
 
 EOF
 RUN
