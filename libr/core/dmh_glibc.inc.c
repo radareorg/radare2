@@ -597,6 +597,12 @@ static GHT GH (get_main_arena_offset_with_relocs) (RCore *core, const char *libc
 		return GHT_MAX;
 	}
 
+	// Candidates are compared against the contents of .data, which may be missing or too small
+	if (!libc_data.buf || libc_data.size < malloc_state_size) {
+		R_LOG_WARN ("get_main_arena_offset_with_relocs: Cannot use .data section of %s", libc_path);
+		goto beach;
+	}
+
 	// Iterate over relocations and look for malloc_state structure
 	RBinReloc *reloc;
 	R_VEC_FOREACH (relocs, reloc) {
@@ -608,6 +614,10 @@ static GHT GH (get_main_arena_offset_with_relocs) (RCore *core, const char *libc
 		if (reloc->vaddr - next_field_offset == reloc->addend)	{
 			// Candidate found, to be sure compare data with expected malloc_state
 			GHT search_start = reloc->addend - data_section->vaddr;
+			if (search_start > libc_data.size - malloc_state_size) {
+				// malloc_state does not fit in the bytes read from .data
+				continue;
+			}
 			GH(expected_arenas_s) expected_arenas = GH(get_expected_main_arena_structures) (core, reloc->addend);
 			void *expected_p = NULL;
 
@@ -628,6 +638,7 @@ static GHT GH (get_main_arena_offset_with_relocs) (RCore *core, const char *libc
 		}
 	}
 
+beach:
 	free (libc_data.buf);
 	RBinFile *libc_bf = r_bin_cur (bin);
 	r_bin_file_delete (bin, libc_bf->id);
