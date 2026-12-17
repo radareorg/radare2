@@ -1019,7 +1019,9 @@ afva @ 0x100
 afv @ 0x100
 EOF
 EXPECT=<<EOF
+arg int64_t arg1 @ x0
 var int64_t var_10h @ sp+0x10
+arg int64_t arg1 @ x0
 var int64_t var_10h @ sp+0x10
 EOF
 RUN

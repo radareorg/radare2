@@ -440,8 +440,9 @@ arg double arg2 @ d1
 arg double arg1 @ d0
 arg uint8_t[16] arg1 @ v0
 arg uint8_t[16] arg2 @ v1
-arg int64_t arg1 @ x1
-arg float arg2 @ s0
+arg int64_t arg1 @ x0
+arg int64_t arg2 @ x1
+arg float arg3 @ s0
 arg int64_t arg1 @ x1
 arg double arg2 @ d0
 arg float arg1 @ s0
@@ -451,10 +452,13 @@ arg float arg1 @ s0
 arg double arg1 @ d0
 arg float arg1 @ s0
 arg double arg1 @ d0
+arg int64_t arg1 @ x0
+arg float arg2 @ s0
 arg float arg1 @ s0
-arg float arg1 @ s0
-arg uint8_t[16] arg1 @ v0
-arg double arg1 @ d0
+arg int64_t arg1 @ x1
+arg uint8_t[16] arg2 @ v0
+arg int64_t arg1 @ x1
+arg double arg2 @ d0
 arg double arg1 @ d0
 EOF
 RUN

@@ -1913,7 +1913,7 @@ static bool op_forwards_args(RAnalFunction *fcn, RAnalOp *op) {
 	// full opcode: a low-nibble check aliases MUL (0x14) with UCALL
 	const int type = op->type & 0xffff;
 	if (type == R_ANAL_OP_TYPE_CALL || type == R_ANAL_OP_TYPE_UCALL) {
-		return true;
+		return op->jump != UT64_MAX || op->ptr != UT64_MAX;
 	}
 	return type == R_ANAL_OP_TYPE_JMP && op->jump != UT64_MAX && !r_anal_function_contains (fcn, op->jump);
 }
@@ -2071,7 +2071,7 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 		ut64 offset = op->jump == UT64_MAX ? op->ptr : op->jump;
 		// a plt stub has no args of its own: a sym.plt.X flag names the local
 		// function it forwards to, so resolve the args at sym.X instead
-		if (anal->flb.f && offset != UT64_MAX) {
+		if (anal->flb.f) {
 			RFlagItem *sf = r_flag_get_by_spaces (anal->flb.f, false, offset, R_FLAGS_FS_SYMBOLS, NULL);
 			if (sf && sf->name && r_str_startswith (sf->name, "sym.plt.")) {
 				char *tn = r_str_newf ("sym.%s", sf->name + strlen ("sym.plt."));
