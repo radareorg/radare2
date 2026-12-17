@@ -6,6 +6,10 @@
 	if (bin?.bintype !== "hunk" || bin.arch !== "m68k" || r2.cmd("e io.va").trim() !== "true") {
 		return;
 	}
+	if (r2.cmd("aflc").trim() === "0") {
+		r2.error("WARN: Run aaa before loading workbench.r2.js");
+		return;
+	}
 	const libraries = {
 		"exec.library": {
 			base: "SysBase",
