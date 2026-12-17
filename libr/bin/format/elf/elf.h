@@ -115,6 +115,15 @@ typedef struct Elf_(dynamic_info) {
 	Elf_(Xword) dt_syment;
 	Elf_(Addr) dt_init;
 	Elf_(Addr) dt_fini;
+	ut64 table_offset;
+	Elf_(Off) dt_init_slot;
+	Elf_(Off) dt_fini_slot;
+	Elf_(Addr) dt_preinit_array;
+	Elf_(Addr) dt_init_array;
+	Elf_(Addr) dt_fini_array;
+	Elf_(Xword) dt_preinit_arraysz;
+	Elf_(Xword) dt_init_arraysz;
+	Elf_(Xword) dt_fini_arraysz;
 	Elf_(Addr) dt_rel;
 	Elf_(Xword) dt_relsz;
 	Elf_(Xword) dt_relent;

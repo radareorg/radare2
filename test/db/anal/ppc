@@ -28,7 +28,7 @@ af
 afi~name[1]
 EOF
 EXPECT=<<EOF
-sym._init:
+entry.init0:
     loc.imp.__gmon_start__
     fcn.100015e0
     fcn.100264c0

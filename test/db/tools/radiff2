@@ -214,7 +214,7 @@ NAME=radiff2 -AC (elf files)
 FILE=malloc://512
 CMDS=!!radiff2 -AC bins/other/radiff2/true bins/other/radiff2/false~?\(1.000000\)
 EXPECT=<<EOF
-50
+53
 EOF
 RUN
 
@@ -222,7 +222,7 @@ NAME=radiff2 -AAC (elf files)
 FILE=malloc://512
 CMDS=!!radiff2 -AAC bins/other/radiff2/true bins/other/radiff2/false~?\(1.000000\)
 EXPECT=<<EOF
-54
+55
 EOF
 RUN
 

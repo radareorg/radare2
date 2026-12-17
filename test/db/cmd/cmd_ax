@@ -78,7 +78,7 @@ s sym.imp.wprintf
 axlj~{[1].name}
 EOF
 EXPECT=<<EOF
-c2VjdGlvbi4uaW5pdCsxNg==
+ZW50cnkuaW5pdDErMTY=
 EOF
 RUN
 

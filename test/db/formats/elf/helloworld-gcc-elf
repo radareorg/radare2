@@ -343,7 +343,7 @@ EXPECT=<<EOF
    30 * sections
     9 * segments
     1 * strings
-   34 * symbols
+   36 * symbols
     0 * trycatch
 --
     0 * classes
@@ -355,7 +355,7 @@ EXPECT=<<EOF
    30 * sections
     9 * segments
     1 * strings
-   34 * symbols
+   36 * symbols
     0 * trycatch
 14
 EOF
@@ -377,7 +377,7 @@ EXPECT=<<EOF
    30 * sections
     9 * segments
     1 * strings
-   34 * symbols
+   36 * symbols
     0 * trycatch
 EOF
 RUN
@@ -565,7 +565,7 @@ f~?
 f
 EOF
 EXPECT=<<EOF
-96
+98
 --
 0x00000000 0 section.
 0x00000000 17 section..comment
@@ -593,6 +593,7 @@ EXPECT=<<EOF
 0x08048250 32 section..gnu.version_r
 0x08048270 8 section..rel.dyn
 0x08048278 24 section..rel.plt
+0x08048290 1 entry.init1
 0x08048290 35 section..init
 0x08048290 0 sym._init
 0x080482c0 64 section..plt
@@ -613,6 +614,7 @@ EXPECT=<<EOF
 0x08048400 28 sym.main
 0x08048420 97 sym.__libc_csu_init
 0x08048490 2 sym.__libc_csu_fini
+0x08048494 1 entry.fini1
 0x08048494 20 section..fini
 0x08048494 0 sym._fini
 0x080484a8 21 section..rodata

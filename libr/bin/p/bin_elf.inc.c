@@ -453,18 +453,20 @@ static RList* entries(RBinFile *bf) {
 	const int bin_bits = Elf_(get_bits) (eo);
 	process_constructors (bf, ret, bin_bits < 32 ? 32: bin_bits);
 	RListIter *iter, *iter2;
-	RBinAddr *foo, *bar;
-	r_list_foreach (eo->inits, iter, foo) {
+	RBinAddr *init, *entry;
+	r_list_foreach (eo->inits, iter, init) {
 		bool is_new_symbol = true;
-		// avoid dupes
-		r_list_foreach (ret, iter2, bar) {
-			if (foo->type == bar->type && foo->paddr == bar->paddr) {
+		// Array entries retain the Thumb bit cleared from direct hooks.
+		const bool thumb = init->bits == 16 && eo->ehdr.e_machine == EM_ARM;
+		r_list_foreach (ret, iter2, entry) {
+			if (init->type == entry->type && (init->paddr == entry->paddr
+					|| (thumb && entry->vaddr == (init->vaddr | 1)))) {
 				is_new_symbol = false;
 				break;
 			}
 		}
 		if (is_new_symbol) {
-			r_list_append (ret, r_mem_dup (foo, sizeof (RBinAddr)));
+			r_list_append (ret, r_mem_dup (init, sizeof (RBinAddr)));
 		}
 	}
 	return ret;

@@ -555,6 +555,9 @@ static void set_default_value_dynamic_info(ELFOBJ *eo) {
 	di->dt_relrent = 0;
 	di->dt_strsz = 0;
 	di->dt_syment = 0;
+	di->dt_preinit_array = R_BIN_ELF_ADDR_MAX;
+	di->dt_init_array = R_BIN_ELF_ADDR_MAX;
+	di->dt_fini_array = R_BIN_ELF_ADDR_MAX;
 	di->dt_rel = R_BIN_ELF_ADDR_MAX;
 	di->dt_relsz = 0;
 	di->dt_relent = sizeof (Elf_(Rel));
@@ -578,10 +581,6 @@ static void set_default_value_dynamic_info(ELFOBJ *eo) {
 	di->dt_rpath = R_BIN_ELF_XWORD_MAX;
 	di->dt_runpath = R_BIN_ELF_XWORD_MAX;
 	RVecElfOff_init (&di->dt_needed);
-}
-
-static inline size_t get_maximum_number_of_dynamic_entries(ut64 dyn_size) {
-	return dyn_size / sizeof (Elf_(Dyn));
 }
 
 static bool backing_at(ELFOBJ *eo, ut64 vaddr, ut64 *off, ut64 *left);
@@ -615,7 +614,7 @@ static ut64 dyn_link_ptr(ELFOBJ *eo, ut64 tag, ut64 ptr) {
 }
 
 static bool fill_dynamic_entry(ELFOBJ *eo, ut64 entry_offset, Elf_(Dyn) *d) {
-	ut8 sdyn[sizeof (Elf_(Dyn))] = {0};
+	ut8 sdyn[sizeof (Elf_(Dyn))];
 	int len = r_buf_read_at (eo->b, entry_offset, sdyn, sizeof (sdyn));
 	if (len != sizeof (sdyn)) {
 		return false;
@@ -628,20 +627,21 @@ static bool fill_dynamic_entry(ELFOBJ *eo, ut64 entry_offset, Elf_(Dyn) *d) {
 }
 
 static void fill_dynamic_entries(ELFOBJ *eo, ut64 loaded_offset, ut64 dyn_size) {
-	Elf_(Dyn) d = {0};
-	size_t i;
-	size_t number_of_entries = get_maximum_number_of_dynamic_entries(dyn_size);
 	RBinElfDynamicInfo *di = &eo->dyn_info;
+	di->table_offset = loaded_offset;
+	const ut64 number_of_entries = dyn_size / sizeof (Elf_(Dyn));
+	ut64 i;
 
 	for (i = 0; i < number_of_entries; i++) {
-		ut64 entry_offset = loaded_offset + i * sizeof (Elf_(Dyn));
-		if (!fill_dynamic_entry (eo, entry_offset, &d)) {
+		Elf_(Dyn) d;
+		const ut64 offset = i * sizeof (Elf_(Dyn));
+		if (!fill_dynamic_entry (eo, loaded_offset + offset, &d)) {
 			break;
 		}
 
 		switch (d.d_tag) {
 		case DT_NULL:
-			break;
+			return;
 		case DT_PLTRELSZ:
 			di->dt_pltrelsz = d.d_un.d_val;
 			break;
@@ -761,19 +761,31 @@ static void fill_dynamic_entries(ELFOBJ *eo, ut64 loaded_offset, ut64 dyn_size) 
 			break;
 		case DT_INIT:
 			di->dt_init = d.d_un.d_ptr;
+			di->dt_init_slot = offset + sizeof (d.d_tag);
 			break;
 		case DT_FINI:
 			di->dt_fini = d.d_un.d_ptr;
+			di->dt_fini_slot = offset + sizeof (d.d_tag);
+			break;
+		case DT_PREINIT_ARRAY:
+			di->dt_preinit_array = d.d_un.d_ptr;
+			break;
+		case DT_PREINIT_ARRAYSZ:
+			di->dt_preinit_arraysz = d.d_un.d_val;
+			break;
+		case DT_INIT_ARRAY:
+			di->dt_init_array = d.d_un.d_ptr;
+			break;
+		case DT_INIT_ARRAYSZ:
+			di->dt_init_arraysz = d.d_un.d_val;
+			break;
+		case DT_FINI_ARRAY:
+			di->dt_fini_array = d.d_un.d_ptr;
+			break;
+		case DT_FINI_ARRAYSZ:
+			di->dt_fini_arraysz = d.d_un.d_val;
 			break;
 		case DT_DEBUG:
-		case DT_INIT_ARRAY:
-		case DT_FINI_ARRAY:
-		case DT_INIT_ARRAYSZ:
-		case DT_FINI_ARRAYSZ:
-		case DT_PREINIT_ARRAY:
-		case DT_PREINIT_ARRAYSZ:
-			// common dynamic entries in ELF, but we don't need to
-			// do anything with them.
 			break;
 		default:
 			if (d.d_tag >= DT_VERSYM && d.d_tag <= DT_VERNEEDNUM) {
@@ -781,9 +793,6 @@ static void fill_dynamic_entries(ELFOBJ *eo, ut64 loaded_offset, ut64 dyn_size) 
 			} else {
 				R_LOG_DEBUG ("Dynamic tag %" PFMT64d " not handled", (ut64) d.d_tag);
 			}
-			break;
-		}
-		if (d.d_tag == DT_NULL) {
 			break;
 		}
 	}
@@ -4649,130 +4658,53 @@ static bool is_wordable_section(const char *name) {
 	return !!strstr (name, ".rela.");
 }
 
-static void dtproceed(RBinFile *bf, ut64 preinit_addr, ut64 preinit_size, int symtype) {
-	ELFOBJ *eo = R_UNWRAP3 (bf, bo, bin_obj);
-	int big_endian = Elf_(is_big_endian) (eo);
-	ut64 _baddr = Elf_(get_baddr) (bf->bo->bin_obj);
-	ut64 from = Elf_(v2p) (eo, preinit_addr);
-	if (from == UT64_MAX) {
+static bool add_dynamic_entry(ELFOBJ *eo, ut64 addr, ut64 hpaddr, ut64 hvaddr, int type, bool direct) {
+	const bool thumb = direct && eo->ehdr.e_machine == EM_ARM && (addr & 1);
+	if (thumb) {
+		addr &= ~1ULL;
+	}
+	ut64 paddr, left;
+	if (!addr || !backing_at (eo, addr, &paddr, &left) || (!direct && !paddr)) {
+		return false;
+	}
+	RBinAddr *ba = R_NEW0 (RBinAddr);
+	ba->paddr = paddr;
+	ba->vaddr = addr;
+	ba->hpaddr = hpaddr;
+	ba->hvaddr = hvaddr;
+	ba->bits = thumb? 16: R_BIN_ELF_WORDSIZE * 8;
+	ba->type = type;
+	r_list_append (eo->inits, ba);
+	return true;
+}
+
+static void add_dynamic_array(ELFOBJ *eo, ut64 addr, ut64 size, int type) {
+	ut64 at, left;
+	if (size < R_BIN_ELF_WORDSIZE || addr == R_BIN_ELF_ADDR_MAX || !backing_at (eo, addr, &at, &left)) {
 		return;
 	}
-	ut64 to = from + preinit_size;
-	if (to > eo->size) {
-		to = eo->size;
+	ut64 count = R_MIN (size, left) / R_BIN_ELF_WORDSIZE;
+	if (eo->limit > 0 && count > eo->limit) {
+		count = eo->limit;
 	}
-	ut64 at;
-	for (at = from; at < to; at += R_BIN_ELF_WORDSIZE) {
-		ut64 addr = 0;
-		if (R_BIN_ELF_WORDSIZE == 8) {
-			addr = r_buf_read_ble64_at (bf->buf, at, big_endian);
-		} else {
-			addr = r_buf_read_ble32_at (bf->buf, at, big_endian);
-		}
-		if (!addr || addr == UT64_MAX) {
-			R_LOG_DEBUG ("invalid dynamic init address at 0x%08"PFMT64x, at);
+	ut64 i;
+	for (i = 0; i < count; i++) {
+		const ut64 slot = at;
+		const ut64 target = R_BIN_ELF_BREADWORD (eo->b, at);
+		if (target == R_BIN_ELF_ADDR_MAX || !add_dynamic_entry (eo, target, slot, addr + i * R_BIN_ELF_WORDSIZE, type, false)) {
 			break;
 		}
-		ut64 caddr = Elf_(v2p) (eo, addr);
-		if (!caddr || caddr == UT64_MAX) {
-			R_LOG_DEBUG ("v2p failed for 0x%08"PFMT64x, addr);
-			break;
-		}
-		RBinAddr *ba = R_NEW0 (RBinAddr);
-		ba->paddr = caddr;
-		ba->vaddr = addr;
-		ba->hpaddr = at;
-		ba->hvaddr = at + _baddr;
-		ba->bits = R_BIN_ELF_WORDSIZE * 8;
-		ba->type = symtype;
-		r_list_append (eo->inits, ba);
 	}
 }
 
-static bool parse_pt_dynamic(RBinFile *bf, RBinSection *ptr) {
-	ELFOBJ *eo = R_UNWRAP3 (bf, bo, bin_obj);
-	int big_endian = Elf_(is_big_endian) (eo);
-	Elf_(Dyn) entry;
-	ut64 preinit_addr = UT64_MAX;
-	ut64 preinit_size = UT64_MAX;
-	ut64 init_addr = UT64_MAX;
-	ut64 init_size = UT64_MAX;
-	ut64 fini_addr = UT64_MAX;
-	ut64 fini_size = UT64_MAX;
-
-	ut64 paddr = ptr->paddr;
-	ut64 paddr_end = paddr + ptr->size;
-	if (paddr_end > eo->size) {
-		paddr_end = eo->size;
-	}
-	ut64 at;
-	for (at = paddr; at < paddr_end; at += sizeof (Elf_(Dyn))) {
-#if R_BIN_ELF64
-		entry.d_tag = r_buf_read_ble64_at (bf->buf, at, big_endian);
-		if (entry.d_tag == UT64_MAX) {
-			R_LOG_DEBUG ("Corrupted elf tag");
-			break;
-		}
-		entry.d_un.d_val = r_buf_read_ble64_at (bf->buf, at + sizeof (entry.d_tag), big_endian);
-#else
-		entry.d_tag = r_buf_read_ble32_at (bf->buf, at, big_endian);
-		if (entry.d_tag == UT32_MAX) {
-			R_LOG_DEBUG ("Corrupted elf tag");
-			break;
-		}
-		entry.d_un.d_val = r_buf_read_ble32_at (bf->buf, at + sizeof (entry.d_tag), big_endian);
-#endif
-		if (entry.d_tag == DT_NULL) {
-			break;
-		}
-		switch (entry.d_tag) {
-		case DT_RELR:
-			R_LOG_DEBUG ("RELR section found at 0x%08"PFMT64x, (ut64)entry.d_un.d_ptr);
-			eo->dyn_info.dt_relr = dyn_link_ptr (eo, entry.d_tag, entry.d_un.d_ptr);
-			break;
-		case DT_RELRSZ:
-			R_LOG_DEBUG ("RELR section size: 0x%08"PFMT64x, (ut64)entry.d_un.d_val);
-			eo->dyn_info.dt_relrsz = entry.d_un.d_val;
-			break;
-		case DT_RELRENT:
-			R_LOG_DEBUG ("RELR entry size: 0x%08"PFMT64x, (ut64)entry.d_un.d_val);
-			eo->dyn_info.dt_relrent = entry.d_un.d_val;
-			break;
-		// the last value of a repeated tag wins, like in the dynamic linker
-		case DT_INIT_ARRAY:
-			init_addr = entry.d_un.d_val;
-			break;
-		case DT_INIT_ARRAYSZ:
-			init_size = entry.d_un.d_val;
-			break;
-		case DT_FINI_ARRAY:
-			fini_addr = entry.d_un.d_val;
-			break;
-		case DT_FINI_ARRAYSZ:
-			fini_size = entry.d_un.d_val;
-			break;
-		case DT_PREINIT_ARRAY:
-			preinit_addr = entry.d_un.d_val;
-			break;
-		case DT_PREINIT_ARRAYSZ:
-			preinit_size = entry.d_un.d_val;
-			break;
-		default:
-			R_LOG_DEBUG ("add dt.dyn.entry tag=%" PFMT64d " value=0x%08"PFMT64x, (st64)entry.d_tag, (ut64)entry.d_un.d_val);
-			break;
-		}
-	}
-	// expand each array once, repeated tags must not read it again
-	if (preinit_addr != UT64_MAX && preinit_size != UT64_MAX) {
-		dtproceed (bf, preinit_addr, preinit_size, R_BIN_ENTRY_TYPE_PREINIT);
-	}
-	if (init_addr != UT64_MAX && init_size != UT64_MAX) {
-		dtproceed (bf, init_addr, init_size, R_BIN_ENTRY_TYPE_INIT);
-	}
-	if (fini_addr != UT64_MAX && fini_size != UT64_MAX) {
-		dtproceed (bf, fini_addr, fini_size, R_BIN_ENTRY_TYPE_FINI);
-	}
-	return true;
+static void add_dynamic_entries(ELFOBJ *eo, const RBinSection *dyn) {
+	const RBinElfDynamicInfo *di = &eo->dyn_info;
+	// Expand each array once, using the last occurrence of each tag.
+	add_dynamic_array (eo, di->dt_preinit_array, di->dt_preinit_arraysz, R_BIN_ENTRY_TYPE_PREINIT);
+	add_dynamic_array (eo, di->dt_init_array, di->dt_init_arraysz, R_BIN_ENTRY_TYPE_INIT);
+	add_dynamic_array (eo, di->dt_fini_array, di->dt_fini_arraysz, R_BIN_ENTRY_TYPE_FINI);
+	add_dynamic_entry (eo, di->dt_init, di->table_offset + di->dt_init_slot, dyn->vaddr + di->dt_init_slot, R_BIN_ENTRY_TYPE_INIT, true);
+	add_dynamic_entry (eo, di->dt_fini, di->table_offset + di->dt_fini_slot, dyn->vaddr + di->dt_fini_slot, R_BIN_ENTRY_TYPE_FINI, true);
 }
 
 static const char *elf_section_type_tostring(int shtype) {
@@ -4920,7 +4852,7 @@ static bool _add_sections_from_phdr(RBinFile *bf, ELFOBJ *eo, bool *found_load) 
 			// only the first one counts, like in get_dynamic_segment
 			if (!found_dynamic) {
 				found_dynamic = true;
-				parse_pt_dynamic (bf, ptr);
+				add_dynamic_entries (eo, ptr);
 			}
 			break;
 		case PT_LOOS:

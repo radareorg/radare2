@@ -2652,7 +2652,7 @@ EXPECT=<<EOF
 ; CODE XREF from sym.__do_global_ctors_aux @ +0x2d(x)
 0x004007f0      4883eb08       sub rbx, 8
 ;-- __do_global_dtors_aux:
-; CALL XREF from section..fini @ +0x4(x)
+; CALL XREF from entry.fini0 @ +0x4(x)
 0x00400610      55             push rbp
 EOF
 RUN
@@ -2675,7 +2675,7 @@ EXPECT=<<EOF
 0x00400730      f3c3           repz ret
 ; CODE XREF from sym.__do_global_ctors_aux @ 0x4007fd(x)
 0x004007f0      4883eb08       sub rbx, 8
-  ; CALL XREF from sym._fini @ 0x40080c(x)
+  ; CALL XREF from entry.fini0 @ 0x40080c(x)
 100: sym.__do_global_dtors_aux ();
 0x00400610      55             push rbp
 EOF

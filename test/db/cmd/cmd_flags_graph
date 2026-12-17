@@ -9,9 +9,12 @@ EXPECT=<<EOF
        dr
        strtab
      strtab
- entry.
-       fini0
-       init0
+ entry.fini
+           0
+           1
+ entry.init
+           0
+           1
  entry0
  loc._
       _bss_start

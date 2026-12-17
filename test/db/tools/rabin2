@@ -517,6 +517,24 @@ EXPECT=<<EOF
       "hvaddr": 134518176,
       "hpaddr": 1440,
       "type": "fini"
+    },
+    {
+      "paddr": 656,
+      "vaddr": 134513296,
+      "baddr": 134512640,
+      "laddr": 0,
+      "hvaddr": 134518196,
+      "hpaddr": 1460,
+      "type": "init"
+    },
+    {
+      "paddr": 1172,
+      "vaddr": 134513812,
+      "baddr": 134512640,
+      "laddr": 0,
+      "hvaddr": 134518204,
+      "hpaddr": 1468,
+      "type": "fini"
     }
   ]
 }
@@ -531,6 +549,8 @@ paddr      vaddr      phaddr     vhaddr     type
 ------------------------------------------------
 0x000003d0 0x000003d0 0x0000059c 0x0000159c init
 0x000003b0 0x000003b0 0x000005a0 0x000015a0 fini
+0x00000290 0x00000290 0x000005b4 0x000015b4 init
+0x00000494 0x00000494 0x000005bc 0x000015bc fini
 EOF
 RUN
 
@@ -588,6 +608,8 @@ paddr      vaddr      phaddr     vhaddr     type
 ------------------------------------------------
 0x000003d0 0x080483d0 0x0000059c 0x0804959c init
 0x000003b0 0x080483b0 0x000005a0 0x080495a0 fini
+0x00000290 0x08048290 0x000005b4 0x080495b4 init
+0x00000494 0x08048494 0x000005bc 0x080495bc fini
 vaddr=0x08048400 paddr=0x00000400
 nth vaddr      bind   type   lib name
 -------------------------------------
