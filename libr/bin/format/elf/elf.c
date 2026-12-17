@@ -5206,7 +5206,7 @@ static bool _read_symbols_from_phdr(ELFOBJ *eo, ReadPhdrSymbolState *state) {
 			} else if ((toffset = Elf_(plt_get_import_addr) (eo, i)) == UT64_MAX) {
 				// toffset = 0;
 			}
-			tsize = 16;
+			tsize = Elf_(plt_entry_size) (eo);
 		} else if (type == R_BIN_ELF_ALL_SYMBOLS) {
 			tsize = new_symbol.st_size;
 			toffset = (ut64) new_symbol.st_value;
@@ -5979,7 +5979,7 @@ static bool _process_symbols_and_imports_in_section(ELFOBJ *eo, int type, Proces
 			} else if ((toffset = Elf_(plt_get_import_addr) (eo, k)) == UT64_MAX) {
 				// toffset = 0;
 			}
-			tsize = 16;
+			tsize = Elf_(plt_entry_size) (eo);
 		} else {
 			tsize = sym.st_size;
 			toffset = (ut64)sym.st_value;
