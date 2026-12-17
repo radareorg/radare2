@@ -1840,9 +1840,9 @@ int __baz (long q, char *w);
 void __dcl (char x, int y);
 {"name":"__dcl","noreturn":false,"ret":null,"callconv":"amd64","argc":2,"args":[{"name":"x","type":"char","cc":"rdi"},{"name":"y","type":"int","cc":"rsi"}]}
 {"name":"__dcl","ret":"void","cc":"amd64","ret_reg":"rax","args":[{"type":"char","name":"x","size":1,"offset":0,"loc":"rdi"},{"type":"int","name":"y","size":4,"offset":1,"loc":"rsi"}],"size":5}
-afc amd64
-afvr rdi x char
-afvr rsi y int
+'afc amd64
+'afvr rdi x char
+'afvr rsi y int
 
 EOF
 RUN

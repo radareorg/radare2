@@ -391,6 +391,30 @@ R_API bool r_strbuf_appendf(RStrBuf *sb, const char *fmt, ...) {
 	return ret;
 }
 
+// append one command line, data newlines must not start a new command
+R_API bool r_strbuf_vappend_cmdf(RStrBuf *sb, const char *fmt, va_list ap) {
+	R_RETURN_VAL_IF_FAIL (sb && fmt, false);
+	const size_t from = sb->len;
+	if (!r_strbuf_vappendf (sb, fmt, ap)) {
+		return false;
+	}
+	char *p = r_strbuf_get (sb) + from;
+	for (; *p; p++) {
+		if (*p == '\n' || *p == '\r') {
+			*p = ' ';
+		}
+	}
+	return r_strbuf_append_n (sb, "\n", 1);
+}
+
+R_API bool r_strbuf_append_cmdf(RStrBuf *sb, const char *fmt, ...) {
+	va_list ap;
+	va_start (ap, fmt);
+	const bool ret = r_strbuf_vappend_cmdf (sb, fmt, ap);
+	va_end (ap);
+	return ret;
+}
+
 R_API bool r_strbuf_vappendf(RStrBuf *sb, const char *fmt, va_list ap) {
 	va_list ap2;
 	char string[SBSZ];

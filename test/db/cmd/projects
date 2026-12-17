@@ -1012,12 +1012,10 @@ fs functions
 fs+registers
 fs-
 fs *
-fs *
 --
 fs functions
 fs+registers
 fs-
-fs *
 fs symbols
 EOF
 RUN
