@@ -120,25 +120,47 @@ static bool http_referer_ok(RCore *core, const char *port, const char *referer) 
 	return ok;
 }
 
-// r_file_root only joins strings, so a symlinked directory under the root still resolves outside it
-static bool http_root_contains(const char *root, const char *path) {
-	if (R_STR_ISEMPTY (root)) {
-		return false;
+// Unlike r_file_abspath, never fall back to an unresolved path.
+static char *http_realpath(const char *path) {
+#if R2__WINDOWS__
+	wchar_t *name = r_utf8_to_utf16 (path);
+	if (!name) {
+		return NULL;
 	}
-	char *fullroot = r_file_abspath (root);
-	char *fullpath = r_file_abspath (path);
-	bool contained = false;
-	if (fullroot && fullpath) {
-		size_t len = strlen (fullroot);
-		while (len > 1 && fullroot[len - 1] == R_SYS_DIR[0]) {
-			len--;
-		}
-		contained = len > 0 && !strncmp (fullpath, fullroot, len)
-			&& (!fullpath[len] || fullpath[len] == R_SYS_DIR[0] || fullroot[len - 1] == R_SYS_DIR[0]);
+	HANDLE dir = CreateFileW (name, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+		NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+	free (name);
+	if (dir == INVALID_HANDLE_VALUE) {
+		return NULL;
+	}
+	// Leave room for the search pattern appended by r_sandbox_opendir.
+	wchar_t resolved[MAX_PATH - 4];
+	DWORD len = GetFinalPathNameByHandleW (dir, resolved, R_ARRAY_SIZE (resolved), 0);
+	CloseHandle (dir);
+	return len && len < R_ARRAY_SIZE (resolved)? r_utf16_to_utf8 (resolved): NULL;
+#elif R2__UNIX__ && !__wasi__
+	return realpath (path, NULL);
+#else
+	return NULL;
+#endif
+}
+
+static char *http_listing_dir(const char *root, const char *path) {
+	if (R_STR_ISEMPTY (root) || !r_file_is_directory (path)) {
+		return NULL;
+	}
+	char *fullroot = http_realpath (root);
+	if (!fullroot) {
+		return NULL;
+	}
+	char *dir = http_realpath (path);
+	size_t len = strlen (fullroot);
+	if (dir && (!len || strncmp (dir, fullroot, len)
+			|| (dir[len] && dir[len] != R_SYS_DIR[0] && fullroot[len - 1] != R_SYS_DIR[0]))) {
+		R_FREE (dir);
 	}
 	free (fullroot);
-	free (fullpath);
-	return contained;
+	return dir;
 }
 
 static void http_dir_listing(RSocketHTTPRequest *rs, int status, const char *dir, const char *url, const char *headers) {
@@ -577,9 +599,8 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 				}
 				// FD IS OK HERE
 				if (rs->path [strlen (rs->path) - 1] == '/') {
-					if (pathroot && r_config_get_b (core->config, "http.dirlist")
-						&& r_file_is_directory (path) && http_root_contains (pathroot, path)) {
-						dir = strdup (path);
+					if (pathroot && r_config_get_b (core->config, "http.dirlist")) {
+						dir = http_listing_dir (pathroot, path);
 					}
 					if (*index == '/') {
 						free (path);

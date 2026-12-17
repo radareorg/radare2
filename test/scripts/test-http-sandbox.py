@@ -39,7 +39,8 @@ def check_http_sandbox_in_directory(directory, sandbox, background=False, local_
         webroot = Path(directory) / "webroot"
         (webroot / "listing").mkdir(parents=True)
         (webroot / "listing" / 'sample<&"\'>.txt').touch()
-        sibling = Path(directory) / "sibling"
+        (webroot / "alias").symlink_to(webroot / "listing", target_is_directory=True)
+        sibling = Path(directory) / "webroot-extra"
         (sibling / "nested").mkdir(parents=True)
         (sibling / "outside.txt").touch()
         (sibling / "nested" / "outside.txt").touch()
@@ -262,7 +263,7 @@ def check_http_sandbox_in_directory(directory, sandbox, background=False, local_
 
 def check_http_file_responses(opener, base, uploads, directory):
     name = 'sample&lt;&amp;&quot;&#39;&gt;.txt'
-    for route in ("/up/", "/listing/"):
+    for route in ("/up/", "/listing/", "/alias/"):
         try:
             response = opener.open(base + route, timeout=5)
         except urllib.error.HTTPError as error:
