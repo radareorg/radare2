@@ -11399,7 +11399,7 @@ static void _anal_calls(RCore *core, ut64 addr, ut64 addr_end, bool printCommand
 			if (op.size < 1) {
 				op.size = minop;
 			}
-			if (valid && op.type == R_ANAL_OP_TYPE_CALL) {
+			if (valid && op.type == R_ANAL_OP_TYPE_CALL && !r_meta_get_in (core->anal, addr, R_META_TYPE_STRING)) {
 				bool isValidCall = true;
 				if (importsOnly) {
 					RFlagItem *f = r_flag_get_in (core->flags, op.jump);

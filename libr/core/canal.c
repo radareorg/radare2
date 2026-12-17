@@ -5316,6 +5316,10 @@ static bool found_xref(const XrefSearchCtx *ctx, ut64 at, ut64 xref_to, RAnalRef
 			return false;
 		}
 	}
+	// A linear scan can land inside a string without visiting its first byte.
+	if ((rt == R_ANAL_REF_TYPE_CALL || rt == R_ANAL_REF_TYPE_CODE) && r_meta_get_in (core->anal, at, R_META_TYPE_STRING)) {
+		return false;
+	}
 	if (!ctx->rad) {
 		if (ctx->cfg_anal_strings && R_ANAL_REF_TYPE_MASK (type) == R_ANAL_REF_TYPE_DATA) {
 			add_string_ref (core, at, xref_to);

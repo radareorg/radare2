@@ -112,6 +112,8 @@ axf @ 0x68
 axf @ 0x8e
 axf @ 0x508
 axf @ 0x176e
+axf @ 0x1a8
+afl~fcn.0000020e
 e asm.cpu=68000
 pi 1 @ 0x8da
 e asm.cpu=68020
