@@ -1789,7 +1789,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 			R_ABS((int)INSOP(0).imm));
 		break;
 	case X86_INS_SYSCALL:
-		esilprintf (op, "rax,()");
+		x86_syscall_esil (op, bits);
 		break;
 	case X86_INS_SYSENTER:
 	case X86_INS_SYSEXIT:

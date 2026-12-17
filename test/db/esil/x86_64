@@ -494,6 +494,32 @@ EOF
 RUN
 
 
+NAME=x86-64 syscall saves the next rip in rcx and rflags in r11
+FILE=malloc://32
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 0f05
+ao~esil:
+e asm.arch=x86.zydis
+ao~esil:
+e asm.arch=x86
+aeim
+ar rflags=0x246
+ar rip=0
+aes
+ar rcx
+ar r11
+ar rip
+EOF
+EXPECT=<<EOF
+esil: rip,rcx,=,rflags,r11,=,rax,()
+esil: rip,rcx,=,rflags,r11,=,rax,()
+0x00000002
+0x00000246
+0x00000002
+EOF
+RUN
+
 NAME=x86-64 linux syscall
 FILE=bins/elf/syscall_x86
 CMDS=<<EOF

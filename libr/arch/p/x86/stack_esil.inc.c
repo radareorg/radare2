@@ -159,6 +159,15 @@ static void x86_sysret_esil(RAnalOp *op, int bits, int size) {
 	}
 }
 
+static void x86_syscall_esil(RAnalOp *op, int bits) {
+	if (bits == 64) {
+		// SDM: RCX gets the next RIP and R11 gets RFLAGS before the kernel runs
+		esilprintf (op, "rip,rcx,=,rflags,r11,=,rax,()");
+	} else {
+		esilprintf (op, "rax,()");
+	}
+}
+
 static void x86_push_pop_all_esil(RAnalOp *op, int stack_bits, int operand_bits, bool push) {
 	static const char *const regs[] = { "ax", "cx", "dx", "bx", NULL, "bp", "si", "di" };
 	const int count = R_ARRAY_SIZE (regs);
