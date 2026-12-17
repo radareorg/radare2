@@ -66,6 +66,12 @@ EXPECT=<<EOF
 'f entry.fini4 1 0x080485e7
 'f entry.fini4_hpaddr 1 0x00000f00
 's entry.fini4
+'f entry.init5 1 0x080482f4
+'f entry.init5_hpaddr 1 0x00000f10
+'s entry.init5
+'f entry.fini5 1 0x08048698
+'f entry.fini5_hpaddr 1 0x00000f18
+'s entry.fini5
 'fs-
 EOF
 RUN
@@ -274,6 +280,26 @@ paddr      vaddr      phaddr     vhaddr     type
 EOF
 RUN
 
+NAME=iee lists the DT_INIT and DT_FINI hooks
+FILE=bins/elf/ls
+CMDS=<<EOF
+iee
+af @ entry.init1
+af @ entry.fini1
+afl~entry.
+EOF
+EXPECT=<<EOF
+paddr      vaddr      phaddr     vhaddr     type
+------------------------------------------------
+0x00005bd0 0x00005bd0 0x00020050 0x00021050 init
+0x00005b80 0x00005b80 0x00020058 0x00021058 fini
+0x00004000 0x00004000 0x00020ac0 0x00021ac0 init
+0x00016784 0x00016784 0x00020ad0 0x00021ad0 fini
+0x00004000    3     27 entry.init1
+0x00016784    1     13 entry.fini1
+EOF
+RUN
+
 NAME=iee for dt preinit
 FILE=bins/elf/ieee.elf
 CMDS=<<EOF
@@ -285,6 +311,8 @@ paddr      vaddr      phaddr     vhaddr     type
 0x00000740 0x00000740 0x0004dd88 0x0024dd88 init
 0x00000700 0x00000700 0x0004dd90 0x0024dd90 fini
 0x0000074a 0x0000074a 0x0004dd80 0x0004dd80 preinit
+0x000005d8 0x000005d8 0x0004ddb0 0x0024ddb0 init
+0x0004d294 0x0004d294 0x0004ddc0 0x0024ddc0 fini
 EOF
 RUN
 
