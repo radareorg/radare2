@@ -568,6 +568,7 @@ script_files = [
   'scripts/symbols.r2.js',
   'scripts/unzip.r2.js',
   'scripts/vsmap.r2.js',
+  'scripts/workbench.r2.js',
 ]
 install_data(script_files, install_dir: r2_scripts)
 

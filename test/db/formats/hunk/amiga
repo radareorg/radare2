@@ -180,6 +180,80 @@ STRN 0x114 str.intuition.library
 EOF
 RUN
 
+NAME=AmigaTerm library calls use the saved A6 base
+FILE=bins/amiga/amigaterm_020
+CMDS=<<EOF
+aaa
+CC user note @ 0x530
+. ../scripts/workbench.r2.js
+. ../scripts/workbench.r2.js
+f~amiga.
+CC. @ 0x68
+CC. @ 0x50c
+CC. @ 0x530
+CC. @ 0x548
+CC. @ 0x1424
+CC. @ 0x187c
+CC. @ 0x2992
+CC. @ 0x2a6c
+axf @ 0x50c
+EOF
+EXPECT=<<EOF
+0x00002d60 4 amiga.DOSBase
+0x00003d7c 4 amiga.IntuitionBase
+0x00003d80 4 amiga.GfxBase
+0x000040f0 4 amiga.SysBase
+exec.library.WaitPort
+exec.library.OpenLibrary
+user note
+intuition.library.OpenWindow
+graphics.library.ClipBlit
+dos.library.Input
+exec.library.OldOpenLibrary
+EOF
+RUN
+
+NAME=AmigaTerm Kickstart 1.3 library slots follow the load address
+FILE=bins/amiga/amigaterm_kick13
+ARGS=-B 0x10000 -e bin.relocs.apply=true
+CMDS=<<EOF
+aaa
+. ../scripts/workbench.r2.js
+f~amiga.
+CC. @ 0x1050c
+CC. @ 0x10548
+CC. @ 0x1144c
+CC. @ 0x118e8
+EOF
+EXPECT=<<EOF
+0x00013034 4 amiga.DOSBase
+0x00014050 4 amiga.IntuitionBase
+0x00014054 4 amiga.GfxBase
+0x000143c4 4 amiga.SysBase
+exec.library.OpenLibrary
+intuition.library.OpenWindow
+graphics.library.ClipBlit
+dos.library.Input
+EOF
+RUN
+
+NAME=Amiga Workbench call with an absolute slot and conflicting A6 at a join
+FILE=hex://000003f3000000000000000200000000000000010000000f00000001000003e90000000f2c78000443fa002470244eaefdd823c00000006c2c790000006c4eaeffc466042c7800044eaeff3a4e75776f726b62656e63682e6c69627261727900000003f2000003ea0000000100000000000003f2
+CMDS=<<EOF
+aaa
+. ../scripts/workbench.r2.js
+?v amiga.WorkbenchBase
+CC. @ 0x2e
+CC. @ 0x3e
+CC. @ 0x48
+EOF
+EXPECT=<<EOF
+0x6c
+exec.library.OpenLibrary
+workbench.library.AddAppIconA
+EOF
+RUN
+
 NAME=AmigaTerm relocated data pointers follow the load address
 FILE=bins/amiga/amigaterm_kick13
 ARGS=-B 0x10000 -e bin.relocs.apply=true
