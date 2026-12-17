@@ -756,8 +756,8 @@ static int build_member_format(STpiStream *ss, STypeInfo *type_info, RStrBuf *fo
 	}
 
 	char *name = NULL;
-	if (type_info->get_name) {
-		type_info->get_name (ss, type_info, &name);
+	if (type_info->cb->get_name) {
+		type_info->cb->get_name (ss, type_info, &name);
 	}
 	if (!name) { // name should never be null, but malformed PDB exists
 		return -1;
@@ -767,8 +767,8 @@ static int build_member_format(STpiStream *ss, STypeInfo *type_info, RStrBuf *fo
 	SType *under_type = NULL;
 	if (type_info->leaf_type == eLF_MEMBER ||
 		type_info->leaf_type == eLF_NESTTYPE) {
-		if (type_info->get_index) {
-			type_info->get_index (ss, type_info, (void **)&under_type);
+		if (type_info->cb->get_index) {
+			type_info->cb->get_index (ss, type_info, (void **)&under_type);
 		} else {
 			R_WARN_IF_REACHED ();
 		}
@@ -813,8 +813,8 @@ static int build_member_format(STpiStream *ss, STypeInfo *type_info, RStrBuf *fo
 	case eLF_POINTER:
 		{
 			int size = 4;
-			if (type_info->get_val) {
-				type_info->get_val (ss, type_info, &size);
+			if (type_info->cb->get_val) {
+				type_info->cb->get_val (ss, type_info, &size);
 			}
 			snprintf (tmp_format, sizeof (tmp_format), "p%d", size);
 			member_format = tmp_format;
@@ -827,8 +827,8 @@ static int build_member_format(STpiStream *ss, STypeInfo *type_info, RStrBuf *fo
 		{
 			member_format = "?";
 			char *field_name = NULL;
-			if (type_info->get_name) {
-				type_info->get_name (ss, type_info, &field_name);
+			if (type_info->cb->get_name) {
+				type_info->cb->get_name (ss, type_info, &field_name);
 			}
 			if (!field_name) {
 				field_name = create_type_name_from_offset (under_type->tpi_idx);
@@ -856,8 +856,8 @@ static int build_member_format(STpiStream *ss, STypeInfo *type_info, RStrBuf *fo
 	case eLF_ARRAY:
 		{
 			int size = 0;
-			if (type_info->get_val) {
-				type_info->get_val (ss, type_info, &size);
+			if (type_info->cb->get_val) {
+				type_info->cb->get_val (ss, type_info, &size);
 			}
 			snprintf (tmp_format, 5, "[%d]", size);
 			member_format = tmp_format;
@@ -892,9 +892,9 @@ static inline bool is_printable_type(ELeafType type) {
 
 static char *get_enum_base_type_name(STpiStream *ss, STypeInfo *type_info) {
 	char *base_type_name = NULL;
-	if (type_info->get_utype) {
+	if (type_info->cb->get_utype) {
 		SType *base_type = NULL;
-		type_info->get_utype (ss, type_info, (void **)&base_type);
+		type_info->cb->get_utype (ss, type_info, (void **)&base_type);
 		if (base_type && base_type->type_data.leaf_type == eLF_SIMPLE_TYPE) {
 			SLF_SIMPLE_TYPE *tmp = base_type->type_data.type_info;
 			base_type_name = tmp->type;
@@ -910,19 +910,19 @@ static char *get_enum_base_type_name(STpiStream *ss, STypeInfo *type_info) {
 static bool member_info(STpiStream *ss, STypeInfo *m, R_OUT R_UNOWNED char **name, R_OUT int *val, R_OUT R_OWNED char ** R_NULLABLE type) {
 	*name = NULL;
 	*val = 0;
-	if (m->get_name) {
-		m->get_name (ss, m, name);
+	if (m->cb->get_name) {
+		m->cb->get_name (ss, m, name);
 	}
 	if (!*name) {
 		return false;
 	}
-	if (m->get_val) {
-		m->get_val (ss, m, val);
+	if (m->cb->get_val) {
+		m->cb->get_val (ss, m, val);
 	}
 	if (type) {
 		*type = NULL;
-		if (m->get_print_type) {
-			m->get_print_type (ss, m, type);
+		if (m->cb->get_print_type) {
+			m->cb->get_print_type (ss, m, type);
 		}
 	}
 	return true;
@@ -995,24 +995,24 @@ static void print_types_regular(STpiStream *ss, const RList *types, RStrBuf *sb)
 			continue;
 		}
 		// skip forward references
-		if (type_info->is_fwdref) {
+		if (type_info->cb->is_fwdref) {
 			int is_fwdref = 0;
-			type_info->is_fwdref (ss, type_info, &is_fwdref);
+			type_info->cb->is_fwdref (ss, type_info, &is_fwdref);
 			if (is_fwdref == 1) {
 				continue;
 			}
 		}
 		char *name = NULL;
-		if (type_info->get_name) {
-			type_info->get_name (ss, type_info, &name);
+		if (type_info->cb->get_name) {
+			type_info->cb->get_name (ss, type_info, &name);
 		}
 		int size = 0;
-		if (type_info->get_val) {
-			type_info->get_val (ss, type_info, &size);
+		if (type_info->cb->get_val) {
+			type_info->cb->get_val (ss, type_info, &size);
 		}
 		RList *members = NULL;
-		if (type_info->get_members) { // do we wanna print empty types?
-			type_info->get_members (ss, type_info, &members);
+		if (type_info->cb->get_members) { // do we wanna print empty types?
+			type_info->cb->get_members (ss, type_info, &members);
 		}
 
 		switch (type_info->leaf_type) {
@@ -1051,17 +1051,17 @@ static void print_types_json(const RBinPdb *pdb, PJ *pj, STpiStream *ss, const R
 			continue;
 		}
 		// skip forward references
-		if (type_info->is_fwdref) {
+		if (type_info->cb->is_fwdref) {
 			int is_fwdref = 0;
-			type_info->is_fwdref (ss, type_info, &is_fwdref);
+			type_info->cb->is_fwdref (ss, type_info, &is_fwdref);
 			if (is_fwdref == 1) {
 				continue;
 			}
 		}
 		// get the necessary type information
 		char *name = NULL;
-		if (type_info->get_name) {
-			type_info->get_name (ss, type_info, &name);
+		if (type_info->cb->get_name) {
+			type_info->cb->get_name (ss, type_info, &name);
 		}
 		// nameless types come from truncated records, the regular listing skips them too
 		if (R_STR_ISEMPTY (name)) {
@@ -1071,12 +1071,12 @@ static void print_types_json(const RBinPdb *pdb, PJ *pj, STpiStream *ss, const R
 			name = "<unnamed>";
 		}
 		int size = 0;
-		if (type_info->get_val) {
-			type_info->get_val (ss, type_info, &size);
+		if (type_info->cb->get_val) {
+			type_info->cb->get_val (ss, type_info, &size);
 		}
 		RList *members = NULL; // Should we print empty structures/enums?
-		if (type_info->get_members) {
-			type_info->get_members (ss, type_info, &members);
+		if (type_info->cb->get_members) {
+			type_info->cb->get_members (ss, type_info, &members);
 		}
 
 		// Maybe refactor these into their own functions aswell
@@ -1181,16 +1181,16 @@ static void print_types_format(STpiStream *ss, const RList *types, RStrBuf *sb) 
 			continue;
 		}
 		// skip forward references
-		if (type_info->is_fwdref) {
+		if (type_info->cb->is_fwdref) {
 			int is_fwdref = 0;
-			type_info->is_fwdref (ss, type_info, &is_fwdref);
+			type_info->cb->is_fwdref (ss, type_info, &is_fwdref);
 			if (is_fwdref == 1) {
 				continue;
 			}
 		}
 		char *name = NULL;
-		if (type_info->get_name) {
-			type_info->get_name (ss, type_info, &name);
+		if (type_info->cb->get_name) {
+			type_info->cb->get_name (ss, type_info, &name);
 		}
 		bool owned_name = false;
 		if (!name) {
@@ -1198,12 +1198,12 @@ static void print_types_format(STpiStream *ss, const RList *types, RStrBuf *sb) 
 			owned_name = true;
 		}
 		int size = 0;
-		if (type_info->get_val) {
-			type_info->get_val (ss, type_info, &size);
+		if (type_info->cb->get_val) {
+			type_info->cb->get_val (ss, type_info, &size);
 		}
 		RList *members = NULL;
-		if (type_info->get_members) {
-			type_info->get_members (ss, type_info, &members);
+		if (type_info->cb->get_members) {
+			type_info->cb->get_members (ss, type_info, &members);
 		}
 		if (has_unsupported_layout (ss, type_info)) {
 			if (owned_name) {
