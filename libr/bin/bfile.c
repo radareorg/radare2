@@ -1622,10 +1622,17 @@ R_API RBinFile *r_bin_file_open(RBin *bin, const char *file, RBinFileOptions *op
 
 // TODO Improve this API
 R_API void r_bin_file_merge(RBinFile *dst, RBinFile *src) {
+	R_RETURN_IF_FAIL (dst && src);
+	if (dst == src) {
+		return;
+	}
 	// merge imports
 	// merge dbginfo
 	sdb_merge (dst->bo->kv, src->bo->kv);
 	sdb_merge (dst->sdb_info, src->sdb_info);
+	// move the addrline store, src stays open and needs a working one
+	addrline_store_fini (&dst->addrline);
 	dst->addrline = src->addrline;
 	memset (&src->addrline, 0, sizeof (src->addrline));
+	addrline_store_init (&src->addrline);
 }

@@ -1205,3 +1205,33 @@ onnu "base64:bWFsbG9jOi8vMTYiOz9lIFBXTkVEOyM=" rw-
  3 * rw- 0x00000010 malloc://16";?e PWNED;#
 EOF
 RUN
+
+NAME=obm leaves a usable addrline store in the merged binfile
+FILE=bins/elf/dwarf_lief_extrasec.elf
+ARGS=-e bin.relocs=false
+CMDS=<<EOF
+oba 0
+CL 0x1000 a.c:1
+obm
+CL 0x2000 x.c:3
+CL 0x2000
+obm 1
+CL 0x2000
+ob 0
+CL 0x1000
+EOF
+EXPECT=<<EOF
+file: x.c
+line: 3
+colu: 0
+addr: 0x00002000
+file: x.c
+line: 3
+colu: 0
+addr: 0x00002000
+file: a.c
+line: 1
+colu: 0
+addr: 0x00001000
+EOF
+RUN
