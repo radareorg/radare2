@@ -1,6 +1,7 @@
 /* radare - MIT - 2021-2026 - pancake */
 
 #include <r_bin.h>
+#include "../i/private.h"
 
 #if 0
 https://es.wikipedia.org/wiki/Amiga_Hunk
@@ -311,6 +312,40 @@ static RList *entries(RBinFile *bf) {
 	return ret;
 }
 
+#ifdef R2_PLUGIN_INCORE
+static int string_addr_cmp(const RBinString *a, const RBinString *b) {
+	return (a->vaddr > b->vaddr) - (a->vaddr < b->vaddr);
+}
+
+static RVecRBinString *strings(RBinFile *bf) {
+	RVecRBinString *ret = r_bin_file_get_strings (bf, bf->rbin->options.minstrlen, bf->rawstr, NULL);
+	if (!ret || bf->rawstr || RVecRBinString_empty (ret)) {
+		return ret;
+	}
+	HunkFile *file = bf->bo->bin_obj;
+	HunkFixup *fixup;
+	R_VEC_FOREACH (&file->fixups, fixup) {
+		const Hunk *target = RVecHunk_at (&file->hunks, fixup->target);
+		if (target->type != HUNK_CODE || fixup->value < 2 || fixup->value >= target->size || (fixup->value & 1)) {
+			continue;
+		}
+		// RTS is printable as "Nu". Keep it out of an immediately following referenced string.
+		RBinString key = { .vaddr = target->vaddr + fixup->value - 2 };
+		size_t index = RVecRBinString_lower_bound (ret, &key, string_addr_cmp);
+		RBinString *s = RVecRBinString_at (ret, index);
+		if (s && s->vaddr == key.vaddr && s->type == R_STRING_TYPE_ASCII
+				&& s->length > 2 && r_str_startswith (s->string, "Nu")) {
+			memmove (s->string, s->string + 2, strlen (s->string + 2) + 1);
+			s->vaddr += 2;
+			s->paddr += 2;
+			s->length -= 2;
+			s->size -= 2;
+		}
+	}
+	return ret;
+}
+#endif
+
 static RVecRBinReloc *relocs(RBinFile *bf) {
 	HunkFile *file = bf->bo->bin_obj;
 	if (RVecHunkFixup_empty (&file->fixups)) {
@@ -369,6 +404,9 @@ RBinPlugin r_bin_plugin_hunk = {
 	.check = &check,
 	.entries = &entries,
 	.sections_vec = &sections_vec,
+#ifdef R2_PLUGIN_INCORE
+	.strings = &strings,
+#endif
 	.info = &info,
 	// Code hunks also contain strings, but short printable runs are often instructions.
 	.minstrlen = 8,
