@@ -4689,6 +4689,29 @@ static void dtproceed(RBinFile *bf, ut64 preinit_addr, ut64 preinit_size, int sy
 	}
 }
 
+// DT_INIT and DT_FINI hold the hook address itself, slot is its value's offset in PT_DYNAMIC
+static void dthook(RBinFile *bf, RBinSection *dyn, ut64 addr, ut64 slot, int symtype) {
+	ELFOBJ *eo = R_UNWRAP3 (bf, bo, bin_obj);
+	int bits = R_BIN_ELF_WORDSIZE * 8;
+	if (eo->ehdr.e_machine == EM_ARM && (addr & 1)) {
+		// bit 0 selects Thumb, it is no part of the hook address
+		addr &= ~1ULL;
+		bits = 16;
+	}
+	ut64 caddr = Elf_(v2p) (eo, addr);
+	if (!addr || caddr == UT64_MAX) {
+		return;
+	}
+	RBinAddr *ba = R_NEW0 (RBinAddr);
+	ba->paddr = caddr;
+	ba->vaddr = addr;
+	ba->hpaddr = dyn->paddr + slot;
+	ba->hvaddr = dyn->vaddr + slot;
+	ba->bits = bits;
+	ba->type = symtype;
+	r_list_append (eo->inits, ba);
+}
+
 static bool parse_pt_dynamic(RBinFile *bf, RBinSection *ptr) {
 	ELFOBJ *eo = R_UNWRAP3 (bf, bo, bin_obj);
 	int big_endian = Elf_(is_big_endian) (eo);
@@ -4699,6 +4722,8 @@ static bool parse_pt_dynamic(RBinFile *bf, RBinSection *ptr) {
 	ut64 init_size = UT64_MAX;
 	ut64 fini_addr = UT64_MAX;
 	ut64 fini_size = UT64_MAX;
+	ut64 init_hook = 0, init_slot = UT64_MAX;
+	ut64 fini_hook = 0, fini_slot = UT64_MAX;
 
 	ut64 paddr = ptr->paddr;
 	ut64 paddr_end = paddr + ptr->size;
@@ -4739,6 +4764,14 @@ static bool parse_pt_dynamic(RBinFile *bf, RBinSection *ptr) {
 			eo->dyn_info.dt_relrent = entry.d_un.d_val;
 			break;
 		// the last value of a repeated tag wins, like in the dynamic linker
+		case DT_INIT:
+			init_hook = entry.d_un.d_ptr;
+			init_slot = at - paddr + sizeof (entry.d_tag);
+			break;
+		case DT_FINI:
+			fini_hook = entry.d_un.d_ptr;
+			fini_slot = at - paddr + sizeof (entry.d_tag);
+			break;
 		case DT_INIT_ARRAY:
 			init_addr = entry.d_un.d_val;
 			break;
@@ -4771,6 +4804,12 @@ static bool parse_pt_dynamic(RBinFile *bf, RBinSection *ptr) {
 	}
 	if (fini_addr != UT64_MAX && fini_size != UT64_MAX) {
 		dtproceed (bf, fini_addr, fini_size, R_BIN_ENTRY_TYPE_FINI);
+	}
+	if (init_slot != UT64_MAX) {
+		dthook (bf, ptr, init_hook, init_slot, R_BIN_ENTRY_TYPE_INIT);
+	}
+	if (fini_slot != UT64_MAX) {
+		dthook (bf, ptr, fini_hook, fini_slot, R_BIN_ENTRY_TYPE_FINI);
 	}
 	return true;
 }

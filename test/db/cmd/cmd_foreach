@@ -27,6 +27,8 @@ main
 entry.init0
 entry.fini0
 fcn.00005b10
+entry.init1
+entry.fini1
 --
 0
 680
