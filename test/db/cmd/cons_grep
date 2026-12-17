@@ -1000,6 +1000,7 @@ ecd
 e scr.color=1
 ec label blue
 ?e entry:\nloc.00401000:\n0:\n$done: return 42\x3b~:))
+?e goto entry\x3b\n\x20goto\tloc_42 \x3b\ngoto *ptr\x3b~:))
 ?en eof_label:~:))
 ?e
 ?e \x20leading:\n\tindented:\nword label:\nlabel :\n:\nplain~:))
@@ -1013,6 +1014,9 @@ EXPECT=<<EOF
 [34mloc.00401000:[0m
 [34m0:[0m
 [34m$done:[0m [35mreturn[0m [32m42[0m;
+[35mgoto[0m [34mentry[0m;
+ [35mgoto[0m	[34mloc_42[0m ;
+[35mgoto[0m *ptr;
 [34meof_label:[0m
  leading:
 	indented:

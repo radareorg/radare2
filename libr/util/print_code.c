@@ -665,6 +665,20 @@ R_API char *r_print_code_tocolor(const char *o, RConsCodeColors *cc) {
 					r_strbuf_append (out, color_keyword);
 					r_strbuf_append_n (out, start, len);
 					r_strbuf_append (out, Color_RESET);
+					if (!strcmp (word, "goto") && IS_WHITECHAR (*p)) {
+						const char *target = r_str_trim_head_ro (p);
+						const char *end = target;
+						while (is_identifier_char (*end)) {
+							end++;
+						}
+						if (end > target && !isdigit ((ut8)*target) && *r_str_trim_head_ro (end) == ';') {
+							r_strbuf_append_n (out, p, target - p);
+							r_strbuf_append (out, color_cpp);
+							r_strbuf_append_n (out, target, end - target);
+							r_strbuf_append (out, Color_RESET);
+							p = end;
+						}
+					}
 					matched = true;
 					break;
 				}
