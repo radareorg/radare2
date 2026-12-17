@@ -95,6 +95,9 @@ R_VEC_TYPE_WITH_FINI (RVecPrintColorSpan, RPrintColorSpan, r_print_color_span_fi
 
 // color of the span containing addr, NULL if none
 static inline const char *r_print_color_span_at(const RVecPrintColorSpan *spans, ut64 addr) {
+	if (!spans) {
+		return NULL;
+	}
 	size_t lo = 0;
 	size_t hi = RVecPrintColorSpan_length (spans);
 	while (lo < hi) {

@@ -58,15 +58,17 @@ mg?
 ?v $?
 EOF2
 EXPECT=<<EOF2
-| mc [file]                       cat: Show the contents of the given file
-| mcj /file [offset]              read one block as hex JSON (supports base64: paths)
-| mcvj /path index [offset [id]]  read one block of a retained version by zero-based mivj index
+Usage: mc[jv] file  print file contents
+| mc /foo                        print file
+| mcj /foo [offset]              print a block as hex JSON
+| mcvj /foo index [offset [id]]  print a retained version block
 0x0
-| mg /foo [offset [size]]                 dump file to disk; size 0 reads to EOF (supports base64:)
-| mg /directory                           recursively dump a directory into the current directory
-| mgx /mount id output|- [mode [offset]]  recover by chain, contiguous guess or salvage at a logical offset
-| mgxj /mount id [mode [offset]]          read a checked block as hex JSON (chain, contiguous or salvage)
-| mgv version:ref output|-                export a file version referenced by mivj
+Usage: mg[vx] path  dump or recover files
+| mg /foo [offset [size]]     dump file to current directory
+| mg /dir                     dump directory recursively
+| mgv version:ref output|-    export a retained version
+| mgx /mount id out|- [mode]  recover a deleted file
+| mgxj /mount id [mode]       recover as JSON
 0x0
 EOF2
 EXPECT_ERR=
@@ -686,7 +688,7 @@ EXPECT=<<EOF2
 rejected
 unmounted
 unmounted
-| m- /  umount given path (also m-/)
+| m- /path  umount path
 0x0
 EOF2
 EXPECT_ERR=

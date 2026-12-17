@@ -4076,7 +4076,7 @@ static void parse_bind_stubs(RBinFile *bf, struct MACH0_(obj_t) *mo) {
 				start = off;
 				end = off + len;
 			}
-			ut64 slot;
+			ut64 slot = 0;
 			if (!import_stub_slot (cpu, block + (off - start), stride, pc, &slot)) {
 				continue;
 			}

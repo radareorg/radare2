@@ -476,7 +476,7 @@ ut64 __magic_file_signextend(RMagic *ms, struct r_magic *m, ut64 v) {
 		switch (m->type) {
 		// Keep these casts so values are sign-extended before comparison.
 		case FILE_BYTE:
-			v = (char)v;
+			v = (st8)v;
 			break;
 		case FILE_SHORT:
 		case FILE_BESHORT:

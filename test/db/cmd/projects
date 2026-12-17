@@ -1024,6 +1024,7 @@ RUN
 
 NAME=Sandboxed projects skip version control and keep the current binary
 FILE=malloc://0x200
+ARGS=-e dbg.backend=esil
 CMDS=<<EOF
 e prj.vc=true
 e prj.sandbox=true

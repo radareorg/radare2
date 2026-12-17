@@ -382,7 +382,7 @@ m:ext2?~Usage:
 EOF2
 EXPECT=<<EOF2
 Usage: m:journal[j] [sequence block output|-]
-Usage: m:<command>  run a command on the filesystem containing fs.cwd
+Usage: m:[?] cmd  run a command in the selected filesystem
 Usage: m:journal[j] [sequence block output|-]
 version2
 /other

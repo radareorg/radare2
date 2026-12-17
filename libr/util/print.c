@@ -1082,10 +1082,8 @@ R_API RVecPrintColorSpan *r_print_color_spans(RPrint *p, ut64 addr, size_t len) 
 // the unmapped color if asked for, then the colorfor hook at `fallback`
 R_API const char *r_print_word_color(RPrint *p, const RVecPrintColorSpan *spans, ut64 at, ut64 fallback, ut64 value, bool unmapped) {
 	R_RETURN_VAL_IF_FAIL (p, NULL);
-	if (p->colormask) {
-		at &= p->colormask;
-	}
-	const char *color = r_print_color_span_at (spans, at);
+	const ut64 lookup = p->colormask? at & p->colormask: at;
+	const char *color = r_print_color_span_at (spans, lookup);
 	if (color) {
 		return color;
 	}

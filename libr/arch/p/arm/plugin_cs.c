@@ -2778,30 +2778,7 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 	case ARM64_INS_LDARB:
 	case ARM64_INS_LDARH:
 	{
-		int size = REGSIZE64 (0);
-		switch (insn->id) {
-		case ARM64_INS_LDRB:
-		case ARM64_INS_LDARB:
-		case ARM64_INS_LDAXRB:
-		case ARM64_INS_LDXRB:
-		case ARM64_INS_LDURB:
-			size = 1;
-			break;
-		case ARM64_INS_LDRH:
-		case ARM64_INS_LDARH:
-		case ARM64_INS_LDXRH:
-		case ARM64_INS_LDAXRH:
-		case ARM64_INS_LDURH:
-			size = 2;
-			break;
-		case ARM64_INS_LDRSW:
-		case ARM64_INS_LDURSW:
-			size = 4;
-			break;
-		default:
-			break;
-		}
-		op->ptrsize = size;
+		const int size = op->ptrsize;
 		if (ISMEM64 (1)) {
 			if (HASMEMINDEX64 (1)) {
 				if (LSHIFT2_64 (1) || EXT64 (1)) {
@@ -2841,7 +2818,6 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 					}
 				}
 			}
-			op->refptr = op->family == R_ANAL_OP_FAMILY_SECURITY? 8: 4;
 		} else {
 			if (ISREG64 (1)) {
 				if (OPCOUNT64 () == 2) {
@@ -5425,8 +5401,22 @@ static void anop64(csh handle, RAnalOp *op, cs_insn *insn) {
 		op->type = R_ANAL_OP_TYPE_LOAD;
 		arm64_vec_ldst_stack (op, insn);
 		break;
+	case ARM64_INS_LDXR:
+	case ARM64_INS_LDXRB:
+	case ARM64_INS_LDXRH:
+	case ARM64_INS_LDAXR:
+	case ARM64_INS_LDAXRB:
+	case ARM64_INS_LDAXRH:
+	case ARM64_INS_LDAR:
+	case ARM64_INS_LDARB:
+	case ARM64_INS_LDARH:
+		op->type = R_ANAL_OP_TYPE_LOAD;
+		op->ptrsize = arm_memref_size (NULL, insn, 1, 64);
+		op->refptr = op->ptrsize;
+		break;
 	case ARM64_INS_LDUR:
 	case ARM64_INS_LDURB:
+	case ARM64_INS_LDURH:
 	case ARM64_INS_LDRSW:
 	case ARM64_INS_LDRSB:
 	case ARM64_INS_LDRSH:
@@ -5470,6 +5460,7 @@ static void anop64(csh handle, RAnalOp *op, cs_insn *insn) {
 			op->ptrsize = REGSIZE64 (0);
 			break;
 		}
+		op->refptr = memop == 2? 8: R_MIN (op->ptrsize, 8);
 		if (ISPREINDEX64 () && (arm64_reg) REGBASE64 (2) == ARM64_REG_SP) {
 			op->stackop = R_ANAL_STACK_INC;
 			op->stackptr = -(st64)MEMDISP64 (2);
@@ -5505,10 +5496,8 @@ static void anop64(csh handle, RAnalOp *op, cs_insn *insn) {
 			op->ptr = MEMDISP64 (1);
 		} else if (ISMEM64 (memop)) {
 			op->disp = MEMDISP64 (memop);
-			op->refptr = 8;
 		} else if (memop == 1 && ISIMM64 (1)) {
 			op->ptr = IMM64 (1);
-			op->refptr = 8;
 		}
 		break;
 	}

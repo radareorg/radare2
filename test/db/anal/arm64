@@ -1914,3 +1914,50 @@ tchangeb x0, 0x0
 tchangeb x12, x1, nb
 EOF
 RUN
+
+NAME=arm64 exclusive, acquire and unscaled halfword load widths
+FILE=malloc://0x40
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 037c5f08037c5f48037c5f88037c5fc8
+wx 04fc5f0804fc5f4804fc5f8804fc5fc8 @ 0x10
+wx 05fcdf0805fcdf4805fcdf8805fcdfc8 @ 0x20
+wx a1e35f78c0035fd6 @ 0x30
+pi 13
+ao 13~?type: load
+?e ptrsize=`ao 13~ptrsize[1]`
+?e refptr=`ao 13~refptr[1]`
+af
+afvr~arg[4]
+EOF
+EXPECT=<<EOF
+ldxrb w3, [x0]
+ldxrh w3, [x0]
+ldxr w3, [x0]
+ldxr x3, [x0]
+ldaxrb w4, [x0]
+ldaxrh w4, [x0]
+ldaxr w4, [x0]
+ldaxr x4, [x0]
+ldarb w5, [x0]
+ldarh w5, [x0]
+ldar w5, [x0]
+ldar x5, [x0]
+ldurh w1, [x29, -2]
+13
+ptrsize=1 2 4 8 1 2 4 8 1 2 4 8 2
+refptr=1 2 4 8 1 2 4 8 1 2 4 8 2
+x0
+EOF
+RUN
+
+NAME=arm64 ldxr destination is not an argument
+FILE=bins/elf/switch-hello-world.elf
+CMDS=<<EOF
+af @ 0x60f8
+afvr @ 0x60f8~arg[4]
+EOF
+EXPECT=<<EOF
+x0
+EOF
+RUN
