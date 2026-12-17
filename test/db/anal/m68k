@@ -1,3 +1,17 @@
+NAME=m68k ESIL analysis works without a syscall number register
+FILE=hex://70004e75
+ARGS=-a m68k -b 32
+CMDS=<<EOF
+af
+aaef
+aflc
+EOF
+EXPECT=<<EOF
+1
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=m68k register and indexed calls and jumps have no fixed target
 FILE=hex://4eaeff3a4e904ed64e754efb0000
 ARGS=-a m68k -b 32 -e cfg.bigendian=true

@@ -1067,12 +1067,7 @@ static void core_anal_esil(RCore *core, const char *str, const char *target, Ref
 	if (R_STR_ISNOTEMPTY (gpseed)) {
 		r_reg_setv (anal->reg, gpseed, gp);
 	}
-	char *sn = (char *)r_reg_alias_getname (anal->reg, R_REG_ALIAS_SN);
-	if (sn) {
-		sn = strdup (sn);
-	} else {
-		R_LOG_WARN ("No SN reg alias for '%s'", r_config_get (core->config, "asm.arch"));
-	}
+	char *sn = r_str_new (r_reg_alias_getname (anal->reg, R_REG_ALIAS_SN));
 	IterCtx ictx = { .start_addr = start, .end_addr = end, .state = &ctx };
 	RVecEsilBlock_init (&ictx.blocks);
 	RVecEsilState_init (&ictx.path);
