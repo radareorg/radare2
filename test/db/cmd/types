@@ -5729,6 +5729,24 @@ void * aligned_alloc (size_t alignment, size_t size);
 EOF
 RUN
 
+NAME=dlfcn prototypes
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+tfc dlopen
+tfc dlsym
+tfc dlclose
+tfc dlerror
+EOF
+EXPECT=<<EOF
+void * dlopen (const char * filename, int flags);
+void * dlsym (void * handle, const char * symbol);
+int dlclose (void * handle);
+char * dlerror ();
+EOF
+RUN
+
 NAME=posix and glibc prototypes
 FILE=malloc://512
 CMDS=<<EOF
