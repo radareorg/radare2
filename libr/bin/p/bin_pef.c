@@ -836,7 +836,9 @@ static RList *libs(RBinFile *bf) {
 		ut32 at = pef->ldrsec + 56 + 24 * i;
 		ut32 libNamePtr = r_buf_read_be32_at (bf->buf, at);
 		char *name = r_buf_get_string (bf->buf, pef->ldrsec + loaderStringsOffset + libNamePtr);
-		r_list_append (ret, name);
+		if (name) {
+			r_list_append (ret, name);
+		}
 	}
 	return ret;
 }
