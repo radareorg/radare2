@@ -206,7 +206,9 @@ R_API void r_run_free(RRunProfile *r) {
 static void set_limit(int n, int a, ut64 b) {
 	if (n) {
 		struct rlimit cl = { b, b };
-		setrlimit (RLIMIT_CORE, &cl);
+		if (setrlimit (a, &cl) == -1) {
+			r_sys_perror ("setrlimit");
+		}
 	} else {
 		struct rlimit cl = { 0, 0 };
 		setrlimit (a, &cl);
@@ -1335,7 +1337,12 @@ R_API bool r_run_config_env(RRunProfile *p) {
 		// do nothing
 #elif R2__UNIX__
 		int mypid = r_sys_getpid ();
-		if (!r_sys_fork ()) {
+		pid_t timeout_pid = r_sys_fork ();
+		if (timeout_pid == -1) {
+			r_sys_perror ("fork");
+			return false;
+		}
+		if (!timeout_pid) {
 			int use_signal = p->_timeout_sig;
 			if (use_signal < 1) {
 				use_signal = SIGKILL;

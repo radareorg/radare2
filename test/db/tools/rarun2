@@ -198,3 +198,13 @@ EXPECT=<<EOF
 1048577
 EOF
 RUN
+
+NAME=rarun2 maxfd and maxstack limits
+FILE=-
+CMDS=!rarun2 maxfd=64 maxstack=1048576 -- sh -c 'ulimit -n; ulimit -s; ulimit -c'
+EXPECT=<<EOF
+64
+1024
+0
+EOF
+RUN
