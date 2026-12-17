@@ -5,7 +5,7 @@ isq~?
 isq~0x00401,.dll imp.,_obj
 EOF
 EXPECT=<<EOF
-146
+171
 0x00401000 0 ___mingw_CRTStartup
 0x00401110 0 __gnu_exception_handler@4
 0x00401280 0 _mainCRTStartup
@@ -91,5 +91,19 @@ EXPECT=<<EOF
 0x00406124 0 msvcrt.dll imp.printf
 0x00406128 0 msvcrt.dll imp.signal
 0x0040612c 0 msvcrt.dll imp.vfprintf
+EOF
+RUN
+
+NAME=PE a2 COFF absolute symbols are listed with no address
+FILE=bins/pe/a2.exe
+CMDS=<<EOF
+is~__size_of_
+f~size_of_
+EOF
+EXPECT=<<EOF
+59  ---------- ---------- GLOBAL NOTYPE 0                 __size_of_stack_commit__
+60  ---------- ---------- GLOBAL NOTYPE 0                 __size_of_stack_reserve__
+72  ---------- ---------- GLOBAL NOTYPE 0                 __size_of_heap_commit__
+115 ---------- ---------- GLOBAL NOTYPE 0                 __size_of_heap_reserve__
 EOF
 RUN

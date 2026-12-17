@@ -906,11 +906,13 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 		const struct coff_symbol *sym = &symbols[i];
 		const ut16 secnum = r_read_le16 (&sym->n_scnum);
 		const bool local = sym->n_sclass == COFF_SYM_CLASS_STATIC;
-		if (!secnum || secnum > pe->num_sections || (!local && sym->n_sclass != COFF_SYM_CLASS_EXTERNAL)) {
+		// IMAGE_SYM_ABSOLUTE: the value is a constant, not an address
+		const bool absolute = secnum == COFF_SYM_SCNUM_ABS;
+		if (!secnum || (!absolute && secnum > pe->num_sections) || (!local && sym->n_sclass != COFF_SYM_CLASS_EXTERNAL)) {
 			continue;
 		}
-		const PE_(image_section_header) *section = &pe->section_header[secnum - 1];
-		if (!section->SizeOfRawData && !section->Misc.VirtualSize) {
+		const PE_(image_section_header) *section = absolute? NULL: &pe->section_header[secnum - 1];
+		if (section && !section->SizeOfRawData && !section->Misc.VirtualSize) {
 			continue;
 		}
 		const bool func = COFF_SYM_GET_DTYPE (r_read_le16 (&sym->n_type)) == COFF_SYM_DTYPE_FUNCTION;
@@ -931,15 +933,20 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 		if (!exp) {
 			break;
 		}
-		const ut32 value = r_read_le32 (&sym->n_value);
-		const ut32 raw = section->PointerToRawData;
-		const ut64 paddr = (ut64)(alignment? raw - raw % alignment: raw) + value;
-		exp->vaddr = bin_pe_rva_to_va (pe, section->VirtualAddress + value);
-		exp->paddr = raw && value < section->SizeOfRawData && paddr < (ut64)pe->size? paddr: UT64_MAX;
 		exp->ordinal = ordinal++;
 		exp->bind = local? R_BIN_BIND_LOCAL_STR: R_BIN_BIND_GLOBAL_STR;
-		const bool exec = R_BIN_PE_SCN_IS_EXECUTABLE (section->Characteristics);
-		exp->type = func? R_BIN_TYPE_FUNC_STR: exec? R_BIN_TYPE_UNKNOWN_STR: R_BIN_TYPE_OBJECT_STR;
+		if (absolute) {
+			exp->vaddr = exp->paddr = UT64_MAX;
+			exp->type = func? R_BIN_TYPE_FUNC_STR: R_BIN_TYPE_NOTYPE_STR;
+		} else {
+			const ut32 value = r_read_le32 (&sym->n_value);
+			const ut32 raw = section->PointerToRawData;
+			const ut64 paddr = (ut64)(alignment? raw - raw % alignment: raw) + value;
+			exp->vaddr = bin_pe_rva_to_va (pe, section->VirtualAddress + value);
+			exp->paddr = raw && value < section->SizeOfRawData && paddr < (ut64)pe->size? paddr: UT64_MAX;
+			const bool exec = R_BIN_PE_SCN_IS_EXECUTABLE (section->Characteristics);
+			exp->type = func? R_BIN_TYPE_FUNC_STR: exec? R_BIN_TYPE_UNKNOWN_STR: R_BIN_TYPE_OBJECT_STR;
+		}
 		exp->libname[0] = exp->forwarder[0] = 0;
 		r_str_ncpy ((char *)exp->name, name, sizeof (exp->name));
 	}
