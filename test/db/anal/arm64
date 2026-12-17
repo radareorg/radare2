@@ -1,3 +1,31 @@
+NAME=ARM64 arguments read only by compare and test branches
+FILE=malloc://96
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 41000034c0035fd6c0035fd6
+wx 420000b5c0035fd6c0035fd6 @ 0x10
+wx 43000836c0035fd6c0035fd6 @ 0x20
+wx 440008b7c0035fd6c0035fd6 @ 0x30
+wx 0100805241000034c0035fd6c0035fd6 @ 0x40
+af
+afvr
+af @ 0x10
+afvr @ 0x10
+af @ 0x20
+afvr @ 0x20
+af @ 0x30
+afvr @ 0x30
+af @ 0x40
+afvr @ 0x40
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ x1
+arg int64_t arg1 @ x2
+arg int64_t arg1 @ x3
+arg int64_t arg1 @ x4
+EOF
+RUN
+
 NAME=Remaining scalar and SVE checked pointer arithmetic decodes on Capstone 5
 FILE=malloc://64
 ARGS=-a arm -b 64

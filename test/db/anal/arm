@@ -1,3 +1,20 @@
+NAME=Thumb arguments read only by compare branches
+FILE=malloc://16
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 01b170477047
+wx 02b970477047 @ 8
+af
+afvr
+af @ 8
+afvr @ 8
+EOF
+EXPECT=<<EOF
+arg int32_t arg1 @ r1
+arg int32_t arg1 @ r2
+EOF
+RUN
+
 NAME=arm asm disasm
 FILE=malloc://32
 CMDS=<<EOF
