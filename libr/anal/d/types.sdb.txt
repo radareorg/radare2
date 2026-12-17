@@ -2599,7 +2599,7 @@ func.rename.ret=int
 
 tmpfile=func
 func.tmpfile.args=0
-func.tmpfile.ret=file*
+func.tmpfile.ret=FILE *
 
 tmpnam=func
 func.tmpnam.args=1
@@ -2615,20 +2615,20 @@ fopen=func
 func.fopen.args=2
 func.fopen.arg.0=const char *,filename
 func.fopen.arg.1=const char *,mode
-func.fopen.ret=file*
+func.fopen.ret=FILE *
 
 popen=func
 func.popen.args=2
 func.popen.arg.0=const char *,filename
 func.popen.arg.1=const char *,mode
-func.popen.ret=file*
+func.popen.ret=FILE *
 
 freopen=func
 func.freopen.args=3
 func.freopen.arg.0=const char *,filename
 func.freopen.arg.1=const char *,mode
 func.freopen.arg.2=FILE *,stream
-func.freopen.ret=file*
+func.freopen.ret=FILE *
 
 setbuf=func
 func.setbuf.args=2
@@ -3427,7 +3427,7 @@ fdopen=func
 func.fdopen.args=2
 func.fdopen.arg.0=int,fd
 func.fdopen.arg.1=const char *,mode
-func.fdopen.ret=file*
+func.fdopen.ret=FILE *
 
 fchown=func
 func.fchown.args=3
