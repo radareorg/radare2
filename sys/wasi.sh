@@ -13,6 +13,7 @@ wasi_setup_sdk
 # Configure and build
 # XXX gperf-builds are broken
 # ./configure --with-static-themes --with-compiler=wasi --disable-debugger --without-fork --with-ostype=wasi --with-checks-level=0 --disable-threads --without-dylink --with-libr --without-gpl
+PKG_CONFIG_LIBDIR="$WASI_SYSROOT/lib/pkgconfig" PKG_CONFIG_PATH= \
 ./configure --with-static-themes --without-gperf --with-compiler=wasi --disable-debugger --without-fork --with-ostype=wasi --with-checks-level=0 --disable-threads --without-dylink --with-libr --without-gpl || exit 1
 wasi_setup_plugins || exit 1
 
