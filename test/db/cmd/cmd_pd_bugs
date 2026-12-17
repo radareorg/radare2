@@ -688,3 +688,47 @@ EXPECT=<<EOF
             0x0000010a      c3             ret
 EOF
 RUN
+
+NAME=pd asm.lines.split
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 4885c0740548ffc875fbc3
+e asm.lines.split=true
+pd 5
+EOF
+EXPECT=<<EOF
+            0x00000000                4885c0         test rax, rax
+        ,=< 0x00000003                7405           je 0xa
+        |   0x00000005  >-.           48ffc8         dec rax
+        |   0x00000008  <-`           75fb           jne 5
+        `-> 0x0000000a                c3             ret
+EOF
+RUN
+
+NAME=pd asm.lines.split without jump lines
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 4885c0740548ffc875fbc3
+e asm.lines.split=true
+e asm.lines.jmp=false
+pd 5
+e asm.lines=false
+pd 5
+EOF
+EXPECT=<<EOF
+  0x00000000      4885c0         test rax, rax
+  0x00000003      7405           je 0xa
+  0x00000005      48ffc8         dec rax
+  0x00000008      75fb           jne 5
+  0x0000000a      c3             ret
+0x00000000      4885c0         test rax, rax
+0x00000003      7405           je 0xa
+0x00000005      48ffc8         dec rax
+0x00000008      75fb           jne 5
+0x0000000a      c3             ret
+EOF
+RUN

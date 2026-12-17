@@ -3538,7 +3538,7 @@ static void ds_control_flow_comments(RDisasmState *ds) {
 }
 
 static void ds_print_lines_split(RDisasmState *ds) {
-	if (ds->show_lines_split) {
+	if (ds->show_lines_split && ds->lineup) {
 		ds_print_ref_lines (ds, ds->lineup, ds->lineup_col, true);
 	}
 }
