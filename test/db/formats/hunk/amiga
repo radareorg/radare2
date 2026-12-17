@@ -1,0 +1,143 @@
+NAME=Amiga Hunk maps and cross-hunk calls
+FILE=bins/amiga/multihunk
+ARGS=-e bin.relocs.apply=true
+CMDS=<<EOF
+i~format
+e asm.arch
+e asm.bits
+e cfg.bigendian
+iS
+ieq
+ir
+p8 4 @ 0
+p8 8 @ entry0
+p8 12 @ 0x56
+p8 16 @ section.HUNK_BSS.3
+izq~Original
+aaa
+afl
+axf @ entry0
+e io.va=false
+p8 8 @ 0x2c
+EOF
+EXPECT=<<EOF
+format   hunk
+m68k
+32
+true
+nth paddr          size vaddr         vsize perm flags type name
+----------------------------------------------------------------
+0   0x00000000     0x24 0x00000000     0x24 -r-- 0x0   ---- HUNK_HEADER
+1   0x0000002c      0x8 0x0000002c      0x8 -r-x 0x0   ---- HUNK_CODE.0
+2   0x00000054     0x14 0x00000054     0x14 -r-x 0x0   ---- HUNK_CODE.1
+3   0x00000094  0x10000 0x00000094  0x10000 -rw- 0x0   ---- HUNK_DATA.2
+4   0x000100a0      0x0 0x000100a0     0x10 -rw- 0x0   ---- HUNK_BSS.3
+0x0000002c
+vaddr      paddr      type   ntype name
+---------------------------------------
+0x0000002e 0x0000002e SET_32 1004   0x00000056
+0x00000058 0x00000058 SET_32 1004   0x00000098
+0x0000005e 0x0000005e SET_32 1004   0x000100a0
+000003f3
+4eb9000000564e75
+20390000009823c0000100a0
+00000000000000000000000000000000
+0xa0 28 27 Original Amiga Hunk fixture
+0x0000002c    1      8 entry0
+0x00000056    1     16 fcn.00000056
+CALL 0x56 fcn.00000056
+4eb9000000024e75
+EOF
+RUN
+
+NAME=Amiga Hunk lists relocations without applying them by default
+FILE=bins/amiga/multihunk
+CMDS=<<EOF
+irj~{[0].addend}
+p8 8 @ entry0
+EOF
+EXPECT=<<EOF
+86
+4eb9000000024e75
+EOF
+RUN
+
+NAME=AmigaOS 2.x compact relocations use the DREL32 tag
+FILE=hex://000003f30000000000000001000000000000000000000002000003e9000000024eb9000000064e75000003f70001000000020000000003f2
+ARGS=-e bin.relocs.apply=true
+CMDS=p8 8 @ entry0
+EXPECT=<<EOF
+4eb9000000264e75
+EOF
+RUN
+
+NAME=Amiga Hunk compact relocations, custom base and zero-filled tail
+FILE=bins/amiga/compact
+ARGS=-B 0x10000 -e bin.relocs.apply=true
+CMDS=<<EOF
+ieq
+p8 16 @ entry0
+p8 12 @ section.HUNK_DATA.1
+e io.va=false
+p8 16 @ 0x28
+EOF
+EXPECT=<<EOF
+0x00010028
+20390001005422390001005890814e75
+0000007b0000007b00000000
+20390000000022390000000490814e75
+EOF
+RUN
+
+NAME=Amiga Hunk entry skips a code tag inside a name
+FILE=hex://000003f30000000000000001000000000000000000000001000003e800000001000003e9000003e90000000170004e75000003f2
+CMDS=<<EOF
+ieq
+p8 4 @ entry0
+EOF
+EXPECT=<<EOF
+0x0000002c
+70004e75
+EOF
+RUN
+
+NAME=Amiga Hunk code following BSS has a distinct virtual address
+FILE=hex://000003f3000000000000000200000000000000010000001000000001000003eb00000010000003f2000003e90000000170004e75000003f2
+CMDS=<<EOF
+ieq
+p8 4 @ section.HUNK_BSS.0
+p8 4 @ entry0
+e io.va=false
+p8 4 @ 0x30
+EOF
+EXPECT=<<EOF
+0x00000064
+00000000
+70004e75
+70004e75
+EOF
+RUN
+
+NAME=Amiga Hunk rejects a relocation straddling the end of code
+FILE=hex://000003f30000000000000001000000000000000000000001000003e9000000014e714e75000003ec00000001000000000000000200000000000003f2
+CMDS=<<EOF
+ieq
+iSqq
+p8 8
+EOF
+EXPECT=<<EOF
+000003f300000000
+EOF
+RUN
+
+NAME=Amiga Hunk rejects a truncated code hunk
+FILE=hex://000003f30000000000000001000000000000000000000002000003e9000000024e714e75
+CMDS=<<EOF
+ieq
+iSqq
+p8 8
+EOF
+EXPECT=<<EOF
+000003f300000000
+EOF
+RUN
