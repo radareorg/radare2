@@ -503,11 +503,13 @@ static PE_DWord bin_pe_va_to_rva(RBinPEObj *pe, PE_DWord va) {
 	return va - imageBase;
 }
 
+// va_form: the thunks hold VAs (a delay descriptor without dlattrRva), not RVAs
 static bool bin_pe_parse_imports(RBinPEObj *pe,
 	RVecPEImport *imports,
 	const char *dll_name,
 	PE_DWord OriginalFirstThunk,
-	PE_DWord FirstThunk) {
+	PE_DWord FirstThunk,
+	bool va_form) {
 	char import_name[PE_NAME_LENGTH + 1];
 	char name[PE_NAME_LENGTH + 1];
 	PE_Word import_hint, import_ordinal = 0;
@@ -518,6 +520,7 @@ static bool bin_pe_parse_imports(RBinPEObj *pe,
 	char *sdb_module = NULL;
 	char *symdllname = NULL;
 	bool success = false;
+	const size_t first = RVecPEImport_length (imports);
 
 	if (R_STR_ISEMPTY (dll_name) || *dll_name == '0') {
 		return false;
@@ -585,7 +588,8 @@ static bool bin_pe_parse_imports(RBinPEObj *pe,
 				}
 			} else {
 				import_ordinal++;
-				const ut64 off = PE_(va2pa) (pe, import_table);
+				const PE_DWord rva = va_form? bin_pe_va_to_rva (pe, import_table): import_table;
+				const ut64 off = PE_(va2pa) (pe, rva);
 				if (off > pe->size || (off + sizeof (PE_Word)) > pe->size) {
 					R_LOG_WARN ("off > pe->size");
 					goto error;
@@ -634,7 +638,10 @@ static bool bin_pe_parse_imports(RBinPEObj *pe,
 	goto beach;
 
 error:
-	RVecPEImport_clear (imports);
+	// a broken descriptor drops its own entries, not those of the descriptors before it
+	if (RVecPEImport_length (imports) > first) {
+		RVecPEImport_erase_back (imports, RVecPEImport_at (imports, first));
+	}
 beach:
 	sdb_free (db);
 	free (symdllname);
@@ -1569,6 +1576,15 @@ static bool is_null_delay_import_directory(const PE_(image_delay_import_director
 		!dir->DelayImportAddressTable && !dir->DelayImportNameTable &&
 		!dir->BoundDelayImportTable && !dir->UnloadDelayImportTable &&
 		!dir->TimeStamp;
+}
+
+// without dlattrRva (pre-VC7 delay loading) every field and thunk is a VA
+static bool delay_import_is_va(const PE_(image_delay_import_directory) *dir) {
+	return !(dir->Attributes & 1);
+}
+
+static PE_DWord delay_import_rva(RBinPEObj *pe, bool va_form, PE_DWord addr) {
+	return va_form? bin_pe_va_to_rva (pe, addr): addr;
 }
 
 static ut64 get_delay_import_directory_last(RBinPEObj *pe) {
@@ -4129,7 +4145,7 @@ RVecPEImport *PE_(r_bin_pe_get_imports)(RBinPEObj *pe) {
 			}
 			if (!bin_pe_parse_imports (pe, imports, dll_name,
 				curr_import_dir.Characteristics,
-				curr_import_dir.FirstThunk)) {
+				curr_import_dir.FirstThunk, false)) {
 				break;
 			}
 			idi++;
@@ -4159,20 +4175,14 @@ RVecPEImport *PE_(r_bin_pe_get_imports)(RBinPEObj *pe) {
 				!curr_delay_import_dir.DelayImportNameTable) {
 				break;
 			}
-			if (!curr_delay_import_dir.Attributes) {
-				dll_name_offset = PE_(va2pa) (pe, curr_delay_import_dir.Name - PE_(r_bin_pe_get_image_base) (pe));
-				import_func_name_offset = curr_delay_import_dir.DelayImportNameTable - PE_(r_bin_pe_get_image_base) (pe);
-			} else {
-				dll_name_offset = PE_(va2pa) (pe, curr_delay_import_dir.Name);
-				import_func_name_offset = curr_delay_import_dir.DelayImportNameTable;
-			}
+			const bool va_form = delay_import_is_va (&curr_delay_import_dir);
+			dll_name_offset = PE_(va2pa) (pe, delay_import_rva (pe, va_form, curr_delay_import_dir.Name));
+			import_func_name_offset = delay_import_rva (pe, va_form, curr_delay_import_dir.DelayImportNameTable);
 			if (!read_libname (pe, dll_name_offset, dll_name, sizeof (dll_name))) {
-				break;
+				continue;
 			}
-			if (!bin_pe_parse_imports (pe, imports, dll_name, import_func_name_offset,
-				curr_delay_import_dir.DelayImportAddressTable)) {
-				break;
-			}
+			bin_pe_parse_imports (pe, imports, dll_name, import_func_name_offset,
+				delay_import_rva (pe, va_form, curr_delay_import_dir.DelayImportAddressTable), va_form);
 		}
 	}
 beach:
@@ -4274,7 +4284,8 @@ RVecPELib *PE_(r_bin_pe_get_libs)(RBinPEObj *pe) {
 			if (!curr_delay_import_dir.Name || !curr_delay_import_dir.DelayImportNameTable) {
 				break;
 			}
-			name_off = PE_(va2pa) (pe, curr_delay_import_dir.Name);
+			const bool va_form = delay_import_is_va (&curr_delay_import_dir);
+			name_off = PE_(va2pa) (pe, delay_import_rva (pe, va_form, curr_delay_import_dir.Name));
 			char name[PE_STRING_LENGTH + 1] = { 0 };
 			if (!read_libname (pe, name_off, name, sizeof (name))) {
 				break;
