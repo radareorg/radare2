@@ -394,16 +394,11 @@ jobs:
         include:
           - type: cydia
             sdk: true
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
     - name: Install ldid with Homebrew
-      run: |
-        openssl="$(brew --prefix)/bin/openssl"
-        if [[ "$(readlink "$openssl")" == */openssl@1.1/bin/openssl ]]; then
-          rm "$openssl"
-        fi
-        brew install ldid
+      run: brew install ldid
     - name: Extract r2 version
       shell: bash
       run: echo "branch=`./configure -qV`" >> $GITHUB_OUTPUT
