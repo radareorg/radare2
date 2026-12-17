@@ -17,6 +17,10 @@
 
 #if CAPSTONE_HAS_M68K
 #include <capstone/m68k.h>
+
+// MOVE can encode two indexed operands with long base and outer displacements.
+#define M68K_MAX_OP_SIZE 22
+
 // https://www.mrc.uidaho.edu/mrc/people/jff/digital/M68Kir.html
 
 // clang-format off
@@ -294,8 +298,17 @@ static csh disassemble(RArchSession *as, const ut8 *buf, int len, ut64 addr, RAr
 	if (!handle || len < 2) {
 		return 0;
 	}
-	if (r2cs_disasm_iter (handle, buf, len, addr, csi) && !r_str_startswith (csi->insn.mnemonic, "dc.w")) {
-		return handle;
+	// Capstone 5 truncates the reported size to the input length when extension words are missing.
+	ut8 padded[M68K_MAX_OP_SIZE];
+	int available = len;
+	if (len < M68K_MAX_OP_SIZE) {
+		memcpy (padded, buf, len);
+		memset (padded + len, 0, sizeof (padded) - len);
+		buf = padded;
+		available = sizeof (padded);
+	}
+	if (r2cs_disasm_iter (handle, buf, available, addr, csi) && !r_str_startswith (csi->insn.mnemonic, "dc.w")) {
+		return csi->insn.size <= len? handle: 0;
 	}
 	// Loaders use "m68k" for an unspecified CPU. An empty CPU keeps the raw 68000 default.
 	const char *cpu = as->config->cpu;
@@ -306,10 +319,7 @@ static csh disassemble(RArchSession *as, const ut8 *buf, int len, ut64 addr, RAr
 	if (!pd->fallback && !r2cs_open (as, pd->cpd.cs_mode | CS_MODE_M68K_020, &pd->fallback)) {
 		return 0;
 	}
-	// Capstone can report a truncated instruction as consuming the remaining input.
-	ut8 padded[sizeof (csi->insn.bytes)] = { 0 };
-	memcpy (padded, buf, R_MIN (len, sizeof (padded)));
-	if (r2cs_disasm_iter (pd->fallback, padded, sizeof (padded), addr, csi)
+	if (r2cs_disasm_iter (pd->fallback, buf, available, addr, csi)
 			&& csi->insn.size <= len && !r_str_startswith (csi->insn.mnemonic, "dc.w")) {
 		return pd->fallback;
 	}
@@ -358,8 +368,8 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	cs_detail *detail;
 
 	csh handle = disassemble (as, buf, len, addr, &csi);
-	ut8 relocated[sizeof (insn->bytes)];
-	if (handle && insn->size >= 6 && insn->size <= len && insn->size <= sizeof (relocated)
+	ut8 relocated[M68K_MAX_OP_SIZE];
+	if (handle && insn->size >= 6 && insn->size <= sizeof (relocated)
 			&& resolve_hunk_operands (as, addr, buf, insn->size, relocated)) {
 		if (!r2cs_disasm_iter (handle, relocated, insn->size, addr, &csi)) {
 			handle = 0;
@@ -987,7 +997,7 @@ static int archinfo(RArchSession *as, ut32 q) {
 	case R_ARCH_INFO_CODE_ALIGN:
 		return 2;
 	case R_ARCH_INFO_MAXOP_SIZE:
-		return 6;
+		return M68K_MAX_OP_SIZE;
 	case R_ARCH_INFO_INVOP_SIZE:
 		return 2;
 	case R_ARCH_INFO_MINOP_SIZE:

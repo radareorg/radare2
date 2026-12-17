@@ -1,3 +1,20 @@
+NAME=m68k MOVE with two full extension words fits the reported maximum
+FILE=hex://23b00133000000040000000811330000000c000000104e75
+ARGS=-a m68k -b 32
+CMDS=<<EOF
+e asm.cpu=68020
+aia~maxopsz
+ao 2~opcode:,size:
+EOF
+EXPECT=<<EOF
+maxopsz 22
+opcode: move.l ([0x4, a0, d0.w], 0x8), ([0xc, a1, d1.w], 0x10)
+size: 22
+opcode: rts
+size: 2
+EOF
+RUN
+
 NAME=m68k sign extension, bit fields and byte conditions
 FILE=hex://e8c3054656c057c044804280082c0002000249c148c0ebc32546e9c325464e75
 ARGS=-a m68k -b 32

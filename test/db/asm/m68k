@@ -54,3 +54,5 @@ ad "and.w d1, d2" c441
 ad "or.b d2, d1" 8202
 ad "btst.l d0, d1" 0101
 ad "move.b 0xa10001.l, d0" 103900a10001
+d "invalid" 6100
+d "invalid" 4eb9
