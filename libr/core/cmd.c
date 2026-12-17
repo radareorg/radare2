@@ -3361,14 +3361,6 @@ static int cmd_system(void *data, const char *input) {
 			}
 		}
 		break;
-	case '.': // "!."
-		{
-			char *history_file = r_xdg_cachedir ("history");
-			R_LOG_INFO ("History saved to %s", history_file);
-			r_line_hist_save (core->cons->line, history_file);
-			free (history_file);
-		}
-		break;
 	case '!': // "!!"
 		if (input[1] == '!') { // !!! & !!!-
 			cmd_autocomplete (core, input + 2);
@@ -3423,6 +3415,15 @@ static int cmd_system(void *data, const char *input) {
 			free (cmd);
 		}
 		break;
+	case '.': // "!."
+		if (!input[1]) {
+			char *history_file = r_xdg_cachedir ("history");
+			R_LOG_INFO ("History saved to %s", history_file);
+			r_line_hist_save (core->cons->line, history_file);
+			free (history_file);
+			break;
+		}
+		// fallthrough
 	default:
 		n = atoi (input);
 		if (*input == '0' || n > 0) {
