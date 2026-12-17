@@ -151,7 +151,6 @@ main:
   add fp, sp, 4
   sub sp, sp, 32
 # rcc_fun 1 (printf)
-# encode filtered string (fnord\n) (printf)
   adr r0, 4
   b 12
 .string "fnord\n"
@@ -180,7 +179,6 @@ main:
   add fp, sp, 4
   sub sp, sp, 32
 # rcc_fun 1 (printf)
-# encode filtered string (fnord\n) (printf)
   add pc, 4
 .string "fnord\n"
 .fill 1, 1, 0
@@ -208,13 +206,12 @@ main:
   mov x29, sp
   sub sp, sp, 32
 # rcc_fun 1 (printf)
-# encode filtered string (fnord\n) (printf)
-  adr x0, .Lstring_165
-  b .Lafter_string_165
-.Lstring_165:
+  adr x0, .Lstring_121
+  b .Lafter_string_121
+.Lstring_121:
 .string "fnord\n"
 .fill 1, 1, 0
-.Lafter_string_165:
+.Lafter_string_121:
   str x0, [sp, 8]
 # call in egg->lang.mode 0
   ldr x0, [sp, 8]
@@ -246,7 +243,6 @@ main:
   ldr r0, [sp, 68]
   ldr r0, [r0]
   str r0, [sp, 12]
-# encode filtered string (idreg=%x\n) (printf)
   adr r0, 4
   b 16
 .string "idreg=%x\n"
@@ -283,7 +279,6 @@ main:
   ldr r0, [sp, 68]
   ldr r0, [r0]
   str r0, [sp, 12]
-# encode filtered string (idreg=%x\n) (printf)
   add pc, 8
 .string "idreg=%x\n"
 .fill 2, 1, 0

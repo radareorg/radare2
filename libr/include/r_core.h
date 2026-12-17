@@ -801,6 +801,7 @@ typedef struct r_core_asm_hit {
 	ut64 addr;
 } RCoreAsmHit;
 
+// Compile a syscall stub from Egg arguments (printf-style for syscallf). The buffer belongs to core->egg.
 R_API RBuffer *r_core_syscall(RCore *core, const char *name, const char *args);
 R_API RBuffer *r_core_syscallf(RCore *core, const char *name, const char *fmt, ...) R_PRINTF_CHECK(3, 4);
 R_API RCoreAsmHit *r_core_asm_hit_new(void);

@@ -75,14 +75,14 @@ static bool test_llvm_output(void) {
 	REgg *egg = r_egg_new ();
 	mu_assert_notnull (egg, "r_egg_new failed");
 	mu_assert ("LLVM setup failed", r_egg_setup (egg, "llvm", 64, 0, NULL));
-	r_egg_load (egg, "puts@extern(i32, ptr); main@global(){ puts(\"hello (world), \\\"friend\\\"\\n\"); 0; }", 0);
+	r_egg_load (egg, "puts@extern(i32, ptr); main@global(){ puts(\"hello (world), \\\"friend\\\" /*hi*/\\n\"); 0; }", 0);
 	mu_assert ("LLVM compilation failed", r_egg_compile (egg));
 	char *ir = r_egg_get_assembly (egg);
 	mu_assert_notnull (ir, "missing LLVM output");
 	mu_assert ("missing typed declaration", strstr (ir, "declare i32 @puts(ptr)"));
 	mu_assert ("missing main definition", strstr (ir, "define i32 @main()"));
 	mu_assert ("missing typed call", strstr (ir, "call i32 @puts(ptr "));
-	mu_assert ("incorrect string bytes", strstr (ir, "c\"hello (world), \\22friend\\22\\0A\\00\""));
+	mu_assert ("incorrect string bytes", strstr (ir, "c\"hello (world), \\22friend\\22 /*hi*/\\0A\\00\""));
 	mu_assert ("LLVM recompilation failed", r_egg_compile (egg));
 	char *recompiled = r_egg_get_assembly (egg);
 	mu_assert_streq (recompiled, ir, "recompilation changed the module");
@@ -198,9 +198,9 @@ static bool test_statements_and_directives(void) {
 	mu_assert ("expression statement not evaluated", strstr (asm_, "mul rsi, 3"));
 	mu_assert ("variable statement not resolved", strstr (asm_, "mov rax, [rbp+8]") && !strstr (asm_, ".var0"));
 	free (asm_);
-	asm_ = compile_source ("arm", 32, "main@global(){ .var0 = \"a\\\"b\\\\c\"; }");
+	asm_ = compile_source ("arm", 32, "main@global(){ .var0 = \"a\\\"b\\\\c/*\"; }");
 	mu_assert_notnull (asm_, "arm compilation failed");
-	mu_assert ("string escaped twice", strstr (asm_, ".string \"a\\\"b\\\\c\""));
+	mu_assert ("incorrect string literal", strstr (asm_, ".string \"a\\\"b\\\\c/*\""));
 	free (asm_);
 	char *big = r_str_repeat (": nop\n", 1000);
 	char *source = r_str_newf ("f@inline(){\n%s: int3\n}\nmain@global(){f(); }\n", big);
