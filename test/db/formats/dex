@@ -2427,3 +2427,61 @@ baddr    0x10000000
 [{"index":"0x0","source":"0x1000023c","from":"0x1000024e","to":"0x1000029e","handler":"0x100002a0","filter":"0x0","kind":"catch","typeFilter":5,"type":"Ljava/lang/Exception;"},{"index":"0x1","source":"0x1000023c","from":"0x100002c4","to":"0x100002ca","handler":"0x100002a0","filter":"0x0","kind":"catch","typeFilter":5,"type":"Ljava/lang/Exception;"}]
 EOF
 RUN
+
+NAME=DEX overlapping annotation tables load quickly
+FILE=malloc://4096
+TIMEOUT=30
+CMDS=<<EOF
+wow 70000000 @!4096
+wx 6465780a30333500000000000000000000000000000000000000000000000000001000007000000078563412000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007c000000700000000000000000000000f80f0000ffffff7f7000000070000000
+oba 0
+iI~^class
+e bin.verbose=true
+e log.quiet=true
+oba 0
+iI~^class
+EOF
+EXPECT=<<EOF
+class    035
+class    035
+EOF
+RUN
+
+NAME=DEX shared annotation set is dumped once
+FILE=malloc://212
+CMDS=<<EOF
+e log.quiet=true
+e bin.verbose=true
+wx 6465780a30333500c21a6a16ce04bc8c3447da07dd3fabcd53c00045f08b3483d400000070000000785634120000000000000000000000000100000070000000010000007400000000000000000000000000000000000000000000000000000001000000780000003c0000009800000098000000000000000000000001000000ffffffff00000000ffffffffb40000000000000000000000034c413b000100020000000000000000020000009d0000009d0000000000000000000000020000000000000000000000a800000001000000a8000000
+oba 0
+iI~arch,bintype
+EOF
+EXPECT=<<EOF
+arch     dalvik
+bintype  class
+EOF
+EXPECT_ERR=<<EOF
+Parse annotations
+0x000000b4  annotationOffset
+0x00000000  classAnnotationOffset
+            className LA;
+            fieldsCount 0
+            annotatedMethodCount  2
+            annotatedParametersCount  0
+        Annotations for methodId 0:
+            set-size: 2
+    Visibility: RUNTIME
+      TypeSize: 0 2 (LA;)
+      Item 0 LA;
+  value size = 1
+      value value = 0 (LA;)
+      value type = 0 (LA;)
+      value BYTE 0x00
+      Item 0 LA;
+  value size = 1
+      value value = 0 (LA;)
+      value type = 0 (LA;)
+      value BYTE 0x00
+        Annotations for methodId 1:
+EOF
+RUN
