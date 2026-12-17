@@ -1558,6 +1558,10 @@ static bool cb_cfgcharset(void *user, void *data) {
 		}
 		return false;
 	}
+	if (!r_muta_algo_supports (core->muta, cf, R_MUTA_TYPE_CHARSET)) {
+		R_LOG_ERROR ("Unknown string charset '%s'", cf);
+		return false;
+	}
 	r_muta_session_free (core->charset_session);
 	core->charset_session = r_muta_use (core->muta, cf);
 	bool rc = core->charset_session != NULL;

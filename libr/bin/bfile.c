@@ -236,6 +236,10 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 	if (R_STR_ISNOTEMPTY (charset) && strcmp (charset, "none") && bin->mb.muta) {
 		// Decode the buffer using the specified charset
 		RMutaSession *ms = bin->mb.muta_use (bin->mb.muta, charset);
+		if (ms && ms->h->type != R_MUTA_TYPE_CHARSET) {
+			bin->mb.muta_session_free (ms);
+			ms = NULL;
+		}
 		if (ms) {
 			ms->dir = R_MUTA_OP_DECRYPT;
 			r_muta_session_update (ms, buf, len);

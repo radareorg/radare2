@@ -45,6 +45,50 @@ ERROR: Unknown string charset 'aes'
 EOF
 RUN
 
+NAME=cfg charset rejects non charset plugins
+FILE=-
+CMDS=<<EOF
+e cfg.charset=ebcdic37
+e cfg.charset=xor
+e cfg.charset
+w hello
+p8 5
+ps 5 @e:cfg.charset=rot
+EOF
+EXPECT=<<EOF
+ebcdic37
+8885939396
+hello
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Unknown string charset 'xor'
+ERROR: Unknown string charset 'rot'
+EOF
+RUN
+
+NAME=bin charset from sdb must be a charset
+FILE=malloc://64
+CMDS=<<EOF
+w hello
+k bin/bin.charset=rot
+izzq
+k bin/bin.charset=xor
+izzq
+k bin/bin.charset=aes-ecb
+izzq
+EOF
+EXPECT=<<EOF
+0x0 6 5 hello
+0x0 6 5 hello
+0x0 6 5 hello
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Unknown string charset 'rot'
+ERROR: Unknown string charset 'xor'
+ERROR: Unknown string charset 'aes-ecb'
+EOF
+RUN
+
 NAME=ebcdic37 rabin env
 FILE=malloc://512
 CMDS=<<EOF
