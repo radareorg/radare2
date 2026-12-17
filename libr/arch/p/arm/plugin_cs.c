@@ -5748,6 +5748,7 @@ jmp $$ + 4 + ( [delta] * 2 )
 		op->type = R_ANAL_OP_TYPE_MUL;
 		break;
 	case ARM_INS_IT:
+		op->val = strlen (insn->mnemonic) - 1; // number of predicated instructions
 		op->cycles = 2;
 		break;
 	case ARM_INS_BKPT:

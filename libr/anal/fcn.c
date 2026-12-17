@@ -1342,6 +1342,78 @@ static void walk_exit(FcnWalk *w, const WalkFrame *f) {
 	}
 }
 
+typedef struct {
+	ut64 then_addr;
+	ut64 else_addr;
+	RAnalCondType cond;
+	int remaining;
+} ThumbIT;
+
+static bool thumb_it_linear(const RAnalOp *op) {
+	if (op->cond == R_ANAL_CONDTYPE_AL || op->eob || op->stackptr || !op->access || r_anal_op_nonlinear (op->type)) {
+		return false;
+	}
+	RListIter *iter;
+	RAnalValue *v;
+	r_list_foreach (op->access, iter, v) {
+		if ((v->access & R_PERM_W) && v->reg && (!strcmp (v->reg, "cpsr") || !strcmp (v->reg, "pc") || !strcmp (v->reg, "sp"))) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// Split backwards at decoded instruction boundaries; Thumb slots can be two or four bytes.
+static RAnalBlock *thumb_it_split(RAnalBlock *bb, const ThumbIT *it, ut64 at) {
+	RAnalBlock *join = r_anal_block_split (bb, at);
+	if (!join) {
+		return bb;
+	}
+	join->stackptr = bb->stackptr;
+	RAnalBlock *else_bb = r_anal_block_split (bb, it->else_addr);
+	if (else_bb) {
+		else_bb->stackptr = bb->stackptr;
+		r_anal_block_update_hash (else_bb);
+		RAnalBlock *then_bb = r_anal_block_split (bb, it->then_addr);
+		if (then_bb) {
+			then_bb->stackptr = bb->stackptr;
+			then_bb->jump = join->addr;
+			bb->fail = else_bb->addr;
+			if (bb->cond) {
+				bb->cond->type = it->cond;
+			}
+			r_anal_block_update_hash (then_bb);
+			r_unref (then_bb);
+		}
+		r_unref (else_bb);
+	}
+	r_unref (bb);
+	return join;
+}
+
+// Only a complete run of T slots followed by E slots forms a diamond.
+static RAnalBlock *thumb_it_block(RAnalBlock *bb, ThumbIT *it, RAnalOp *op) {
+	if (it->remaining > 0) {
+		it->remaining--;
+		if (!thumb_it_linear (op) || (it->else_addr && op->cond == it->cond)) {
+			*it = (ThumbIT){0};
+		} else if (op->cond != it->cond && !it->else_addr) {
+			it->else_addr = op->addr;
+		}
+		return bb;
+	}
+	if (it->else_addr && it->then_addr < it->else_addr) {
+		bb = thumb_it_split (bb, it, op->addr);
+	}
+	*it = (ThumbIT){0};
+	if (op->type == R_ANAL_OP_TYPE_NULL && op->cond != R_ANAL_CONDTYPE_AL && op->val >= 2 && op->val <= 4) {
+		it->then_addr = op->addr + op->size;
+		it->cond = op->cond;
+		it->remaining = op->val;
+	}
+	return bb;
+}
+
 // Scan one block. Its successors are deferred onto the walk beneath the block's own
 // Exit frame, so they run in the order the recursion this replaces walked them.
 static void fcn_scan(FcnWalk *w, ut64 addr) {
@@ -1387,6 +1459,7 @@ static void fcn_scan(FcnWalk *w, ut64 addr) {
 	const bool flagends = w->flagends;
 	const bool flagbounds = w->flagbounds;
 	const bool is_arm = w->is_arm;
+	ThumbIT it = {0};
 	const bool is_mips = w->is_mips;
 	const bool is_v850 = w->is_v850;
 	const bool is_x86 = w->is_x86;
@@ -1668,6 +1741,9 @@ noskip:
 				gotoBeach (R_ANAL_RET_ERROR);
 			}
 			fcn->ninstr++;
+			if (is_arm && bits == 16 && (it.then_addr || op->type == R_ANAL_OP_TYPE_NULL)) {
+				bb = thumb_it_block (bb, &it, op);
+			}
 			if (anal->opt.vars && anal->opt.vars_maxbbsize > 0 && bb->size > (ut64)anal->opt.vars_maxbbsize) {
 				R_LOG_DEBUG ("Stopping analysis on oversized block at 0x%08"PFMT64x" for variable analysis (%"PFMT64u" bytes)", bb->addr, bb->size);
 				gotoBeach (R_ANAL_RET_END);
