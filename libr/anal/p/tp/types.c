@@ -1156,6 +1156,18 @@ bool tp_op_loads_value(TypeTrace *tt, RAnalOp *op, ut32 j) {
 	return false;
 }
 
+// Some architectures form &local with an add/sub immediate from SP or BP.
+static bool tp_stack_address(RAnalVar *var, RAnalOp *op) {
+	const ut32 kind = op->type & R_ANAL_OP_TYPE_MASK;
+	if ((kind != R_ANAL_OP_TYPE_ADD && kind != R_ANAL_OP_TYPE_SUB) || var->isarg
+			|| (var->kind != R_ANAL_VAR_KIND_SPV && var->kind != R_ANAL_VAR_KIND_BPV)) {
+		return false;
+	}
+	const RArchValue *base = RVecRArchValue_at (&op->srcs, 0);
+	const RArchValue *disp = RVecRArchValue_at (&op->srcs, 1);
+	return base && base->reg && !base->memref && disp && disp->type == R_ANAL_VAL_IMM;
+}
+
 // with a deref chain the var holds the base pointer, so only its member is typed
 void tp_apply_arg_type(TPState *tps, ut64 baddr, int j, RAnalVar *var, RAnalOp *op, TPFieldChain *chain,
 		const char *name, const char *type, int memref, bool lea_adjust,
@@ -1163,13 +1175,14 @@ void tp_apply_arg_type(TPState *tps, ut64 baddr, int j, RAnalVar *var, RAnalOp *
 	if (!tps->cfg_fields || !chain->len) {
 		int var_memref = var->isarg? 0: memref;
 		int callee_ref = memref;
-		if (lea_adjust) {
+		const bool stack_address = tp_stack_address (var, op);
+		if (lea_adjust || stack_address) {
 			const bool regvar = var->kind == R_ANAL_VAR_KIND_REG;
 			// the copy chain counted its loads into memref, the hit op's own load is not in it yet
 			if (regvar && tp_op_loads_value (&tps->tt, op, j)) {
 				callee_ref++;
 			}
-			if ((op->type & R_ANAL_OP_TYPE_MASK) == R_ANAL_OP_TYPE_LEA) {
+			if (stack_address || (op->type & R_ANAL_OP_TYPE_MASK) == R_ANAL_OP_TYPE_LEA) {
 				var_memref--;
 				// address-of holds for a stack var; on a register var lea is pointer arithmetic
 				if (!regvar && !strchr (var->type, '[')) {

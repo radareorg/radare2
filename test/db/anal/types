@@ -2208,3 +2208,44 @@ EXPECT=<<EOF
 arg int32_t arg_8h @ ebp+0x8
 EOF
 RUN
+
+NAME=arm64 stack addresses pass the pointee type to locals
+FILE=malloc://64
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wa sub sp, sp, 64
+wa add x29, sp, 48 @4
+wa add x0, sp, 8 @8
+wa ldr x1, [sp, 16] @12
+wa sub x2, x29, 8 @16
+wa add x3, sp, 24 @20
+wa bl 0x30 @24
+wa add sp, sp, 64 @28
+wa ret @32
+wa ret @48
+af @48
+afn helper @48
+af @0
+afn caller @0
+"td void helper(char **area, char **loaded, const char **errstr, void *data);"
+aei
+aeim
+aaft
+afvj
+EOF
+EXPECT=<<EOF
+{"reg":[],"sp":[{"name":"area","kind":"var","type":"char *","ref":{"base":"sp","offset":8}},{"name":"loaded","kind":"var","type":"char **","ref":{"base":"sp","offset":16}},{"name":"data","kind":"var","type":"int64_t","ref":{"base":"sp","offset":24}}],"bp":[{"name":"errstr","kind":"var","type":"char *","ref":{"base":"x29","offset":-8}}]}
+EOF
+RUN
+
+NAME=Darwin getbsize and errno accessor signatures
+FILE=malloc://64
+CMDS=<<EOF
+tf getbsize~arg.1
+tf __error~ret
+EOF
+EXPECT=<<EOF
+func.getbsize.arg.1=long *,bsizep
+func.__error.ret=int *
+EOF
+RUN

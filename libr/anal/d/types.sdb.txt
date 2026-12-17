@@ -3366,10 +3366,14 @@ func.getopt_long.arg.3=void *,longopts
 func.getopt_long.arg.4=int,longidx
 func.getopt_long.ret=int
 
+__error=func
+func.__error.args=0
+func.__error.ret=int *
+
 getbsize=func
 func.getbsize.args=2
 func.getbsize.arg.0=int *,hdrlenp
-func.getbsize.arg.1=int *,bsizep
+func.getbsize.arg.1=long *,bsizep
 func.getbsize.ret=char *
 
 fflagtostr=func
