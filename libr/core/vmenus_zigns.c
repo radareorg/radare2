@@ -20,9 +20,9 @@ static char *print_item(void *_core, void *_item, bool selected) {
 	RSignItem *item = _item;
 	int i;
 	int bytes_mask = 0;
-	int bytes_size = item->bytes->size;
+	int bytes_size = item->bytes? item->bytes->size: 0;
 	//  int bytes_null = bytes_size - bytes_mask;
-	if (item->bytes->mask) {
+	if (item->bytes && item->bytes->mask) {
 		for (i = 0; i < bytes_size;i++) {
 			if (item->bytes->mask[i]) {
 				bytes_mask++;

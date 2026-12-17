@@ -1462,9 +1462,10 @@ static bool listCB(RSignItem *it, void *user) {
 	}
 #endif
 	// End item
-	char *bytes = r_hex_bin2strdup (it->bytes->bytes, it->bytes->size);
-	char *masks = r_hex_bin2strdup (it->bytes->mask, it->bytes->size);
-	r_table_add_rowf (ctx->t, "dssss", it->addr, it->name, it->hash->bbhash, bytes, masks);
+	char *bytes = it->bytes? r_hex_bin2strdup (it->bytes->bytes, it->bytes->size): NULL;
+	char *masks = it->bytes? r_hex_bin2strdup (it->bytes->mask, it->bytes->size): NULL;
+	const char *bbhash = it->hash? it->hash->bbhash: NULL;
+	r_table_add_rowf (ctx->t, "xssss", it->addr, it->name, bbhash, bytes, masks);
 	free (bytes);
 	free (masks);
 

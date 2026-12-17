@@ -2387,3 +2387,16 @@ EXPECT=<<EOF
 0
 EOF
 RUN
+
+NAME=z, lists items without bytes or hash
+FILE=-
+CMDS=<<EOF
+za note c hello
+za foo o 0x100000040
+za foo b 1122
+z,:json
+EOF
+EXPECT=<<EOF
+[{"addr":4294967360,"name":"foo","data":"1122","mask":"ffff"},{"addr":18446744073709551615,"name":"note"}]
+EOF
+RUN
