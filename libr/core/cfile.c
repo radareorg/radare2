@@ -560,6 +560,8 @@ static int r_core_file_load_for_io_plugin(RCore *r, ut64 baseaddr, ut64 loadaddr
 repeat:
 	r_bin_file_options_init (&opt, fd, baseaddr, loadaddr, r->bin->options.rawstr);
 	if (!r_bin_open_io (r->bin, &opt)) {
+		// A failed probe can leave a different descriptor's binfile selected.
+		r_bin_file_set_cur_binfile (r->bin, NULL);
 		R_CRITICAL_LEAVE (r);
 		return fd;
 	}
@@ -968,6 +970,7 @@ R_API bool r_core_bin_load(RCore *r, const char *filenameuri, ut64 baddr) {
 	R_CRITICAL_LEAVE (r);
 	RIODesc *odesc = r->io->desc;
 	bool mustclose = false;
+	int raw_fd = -1;
 	const int odesc_fd = odesc? odesc->fd: -1;
 	if (desc && is_io_load) {
 		int desc_fd = desc->fd;
@@ -983,6 +986,9 @@ R_API bool r_core_bin_load(RCore *r, const char *filenameuri, ut64 baddr) {
 				}
 			}
 			desc_fd = r_core_file_load_for_io_plugin (r, baddr, 0LL);
+			if (!r_bin_cur (r->bin)) {
+				raw_fd = desc_fd;
+			}
 			desc = r->io->desc;
 		}
 		r_io_use_fd (r->io, desc_fd);
@@ -1067,6 +1073,11 @@ R_API bool r_core_bin_load(RCore *r, const char *filenameuri, ut64 baddr) {
 		}
 	} else {
 		bool basemap = r_config_get_b (r->config, "io.basemap");
+		if (!basemap && desc && desc->fd == raw_fd) {
+			RList *maps = r_io_map_get_by_fd (r->io, raw_fd);
+			basemap = r_list_empty (maps);
+			r_list_free (maps);
+		}
 		if (desc && basemap) {
 			r_io_map_add (r->io, desc->fd, desc->perm, 0, laddr, r_io_desc_size (desc));
 		}
