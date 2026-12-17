@@ -85,9 +85,14 @@ ut64 Elf_(plt_entry_size)(ELFOBJ *eo) {
 		return 16;
 	}
 	if (!eo->arm64_plt_esize) {
+		if (eo->arm64_plt_nosection) {
+			return ARM64_PLT_ENTRY_SIZE;
+		}
 		// an import with st_value set never asks for its entry, so measure from the section
 		RBinElfSection *plt = Elf_(plt_section_by_name) (eo, ".plt");
 		if (!plt) {
+			// left unmeasured: plt_arm64_entry may still probe from a got-derived address
+			eo->arm64_plt_nosection = true;
 			return ARM64_PLT_ENTRY_SIZE;
 		}
 		eo->arm64_plt_esize = arm64_measure_stride (eo, plt->rva);
