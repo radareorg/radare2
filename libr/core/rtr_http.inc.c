@@ -120,6 +120,27 @@ static bool http_referer_ok(RCore *core, const char *port, const char *referer) 
 	return ok;
 }
 
+// r_file_root only joins strings, so a symlinked directory under the root still resolves outside it
+static bool http_root_contains(const char *root, const char *path) {
+	if (R_STR_ISEMPTY (root)) {
+		return false;
+	}
+	char *fullroot = r_file_abspath (root);
+	char *fullpath = r_file_abspath (path);
+	bool contained = false;
+	if (fullroot && fullpath) {
+		size_t len = strlen (fullroot);
+		while (len > 1 && fullroot[len - 1] == R_SYS_DIR[0]) {
+			len--;
+		}
+		contained = len > 0 && !strncmp (fullpath, fullroot, len)
+			&& (!fullpath[len] || fullpath[len] == R_SYS_DIR[0] || fullroot[len - 1] == R_SYS_DIR[0]);
+	}
+	free (fullroot);
+	free (fullpath);
+	return contained;
+}
+
 static void http_dir_listing(RSocketHTTPRequest *rs, int status, const char *dir, const char *url, const char *headers) {
 	char *body = rtr_dir_files (dir, url);
 	char *hdr = r_str_newf ("Content-Type: text/html; charset=utf-8\r\nX-Content-Type-Options: nosniff\r\n%s", headers);
@@ -182,7 +203,6 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 	HttpRunResult ret = HTTP_RUN_SUCCESS;
 	RSocket *s;
 	RSocketHTTPOptions so = { .accept_timeout = true };
-	char *dir;
 	const char *host = r_config_get (core->config, "http.bind");
 	const char *index = r_config_get (core->config, "http.index");
 	const char *root = r_config_get (core->config, "http.root");
@@ -404,8 +424,6 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 			rtr_http_request_free (rs);
 			continue;
 		}
-		dir = NULL;
-
 		if (!rs->auth) {
 			r_socket_http_response (rs, 401, "", 0, authchallenge);
 			rtr_http_request_free (rs);
@@ -415,11 +433,6 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 			char *peer = r_socket_tostring (rs->s);
 			http_logf (core, "[HTTP] %s %s\n", r_str_get_fail (peer, "?"), rs->path);
 			free (peer);
-		}
-		if (r_config_get_b (core->config, "http.dirlist")) {
-			if (r_file_is_directory (rs->path)) {
-				dir = strdup (rs->path);
-			}
 		}
 		if (r_config_get_b (core->config, "http.cors")) {
 			r_str_ncpy (headers,
@@ -457,12 +470,8 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 								http_logf (core, "http: Cannot open '%s'\n", path);
 							}
 						} else {
-							if (dir) {
-								http_dir_listing (rs, 404, dir, rs->path, headers);
-							} else {
-								http_logf (core, "File '%s' not found\n", path);
-								r_socket_http_response (rs, 404, "File not found\n", 0, headers);
-							}
+							http_logf (core, "File '%s' not found\n", path);
+							r_socket_http_response (rs, 404, "File not found\n", 0, headers);
 						}
 						free (path);
 					}
@@ -521,12 +530,10 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 							if (!strcmp (cmd, "=h*")) {
 								/* do stuff */
 								rtr_http_request_free (rs);
-								free (dir);
 								ret = HTTP_RUN_RESTART;
 								goto the_end;
 							} else if (!strcmp (cmd, "=h--")) {
 								rtr_http_request_free (rs);
-								free (dir);
 								ret = HTTP_RUN_SUCCESS;
 								goto the_end;
 							}
@@ -536,6 +543,8 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 			} else {
 				const char *root = r_config_get (core->config, "http.root");
 				const char *homeroot = r_config_get (core->config, "http.homeroot");
+				char *dir = NULL;
+				char *pathroot = NULL;
 				char *path = NULL;
 				if (!strcmp (rs->path, "/")) {
 					free (rs->path);
@@ -545,24 +554,33 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 					} else {
 						rs->path = r_str_newf ("/%s", index);
 						path = r_file_root (root, rs->path);
+						pathroot = strdup (root);
 					}
 				} else if (homeroot && *homeroot) {
 					char *homepath = r_file_abspath (homeroot);
 					path = r_file_root (homepath, rs->path);
-					free (homepath);
-					if (!r_file_exists (path) && !r_file_is_directory (path)) {
+					if (r_file_exists (path) || r_file_is_directory (path)) {
+						pathroot = homepath;
+					} else {
+						free (homepath);
 						free (path);
 						path = r_file_root (root, rs->path);
+						pathroot = strdup (root);
 					}
 				} else {
 					if (*index == '/') {
 						path = strdup (index);
 					} else {
 						path = r_file_root (root, rs->path);
+						pathroot = strdup (root);
 					}
 				}
 				// FD IS OK HERE
 				if (rs->path [strlen (rs->path) - 1] == '/') {
+					if (pathroot && r_config_get_b (core->config, "http.dirlist")
+						&& r_file_is_directory (path) && http_root_contains (pathroot, path)) {
+						dir = strdup (path);
+					}
 					if (*index == '/') {
 						free (path);
 						path = strdup (index);
@@ -575,9 +593,9 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 						char *res = r_str_newf ("Location: %s/\n%s", rs->path, headers);
 						r_socket_http_response (rs, 302, NULL, 0, res);
 						rtr_http_request_free (rs);
+						free (pathroot);
 						free (path);
 						free (res);
-						R_FREE (dir);
 						continue;
 					}
 				}
@@ -596,15 +614,15 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 						r_socket_http_response (rs, 403, "Permission denied", 0, headers);
 						http_logf (core, "http: Cannot open '%s'\n", path);
 					}
+				} else if (dir) {
+					http_logf (core, "Dirlisting %s\n", dir);
+					http_dir_listing (rs, 200, dir, rs->path, headers);
 				} else {
-					if (dir) {
-						http_logf (core, "Dirlisting %s\n", dir);
-						http_dir_listing (rs, 404, dir, rs->path, headers);
-					} else {
-						http_logf (core, "File '%s' not found\n", path);
-						r_socket_http_response (rs, 404, "File not found\n", 0, headers);
-					}
+					http_logf (core, "File '%s' not found\n", path);
+					r_socket_http_response (rs, 404, "File not found\n", 0, headers);
 				}
+				free (dir);
+				free (pathroot);
 				free (path);
 			}
 		} else if (!strcmp (rs->method, "POST")) {
@@ -622,14 +640,12 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 				if (!cmd) {
 					r_socket_http_response (rs, 500, "Cannot allocate command", 0, headers);
 					rtr_http_request_free (rs);
-					free (dir);
 					continue;
 				}
 				if (r_config_get_b (core->config, "http.colon") && *cmd != ':') {
 					r_socket_http_response (rs, 403, "Permission denied", 0, headers);
 					rtr_http_request_free (rs);
 					free (cmd);
-					free (dir);
 					continue;
 				}
 				if (*cmd == ':') {
@@ -675,7 +691,6 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 			r_socket_http_response (rs, 404, "Invalid protocol", 0, headers);
 		}
 		rtr_http_request_free (rs);
-		free (dir);
 	}
 the_end:
 	{
