@@ -96,8 +96,13 @@
 		}
 	}
 
+	// The linked BeginIO stub gets A6 from io_Device(A1) and calls the device's -30 vector.
+	const beginIO = "2f0e226f00082c6900144eaeffe22c5f4e75";
+	const stubs = [];
+
 	// At joins retain a base only if every incoming path agrees.
-	function analyze(addr) {
+	function analyze(f) {
+		const addr = f.addr;
 		const blocks = new Map(r2.cmdj("afbj @ " + addr).map(b => [b.addr, b]));
 		const pending = [];
 		function enter(target, base) {
@@ -120,9 +125,12 @@
 				collect(b.ops);
 			}
 		}
+		if (f.size === beginIO.length / 2 && /^fcn\.[0-9a-f]+$/.test(f.name) && blocks.get(addr)?.ops[3]?.vector === 30) {
+			stubs.push(addr);
+		}
 	}
 	for (const f of r2.cmdj("aflj")) {
-		analyze(f.addr);
+		analyze(f);
 	}
 
 	// Startup callbacks and indirect branches may be outside analyzed functions.
@@ -208,5 +216,14 @@
 		if (method && !r2.cmd("CC. @ " + op.addr).trim()) {
 			r2.cmd("CCu " + name + "." + method + " @ " + op.addr);
 		}
+	}
+
+	if (stubs.length && !r2.cmdj("zsj").some(s => s.name === "amiga.lib")) {
+		r2.cmd("zs+amiga.lib");
+		r2.cmd("za amiga.lib.BeginIO b " + beginIO);
+		for (const addr of stubs) {
+			r2.cmd("z. @ " + addr);
+		}
+		r2.cmd("zs-");
 	}
 })();

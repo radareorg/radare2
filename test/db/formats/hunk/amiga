@@ -187,7 +187,9 @@ aaa
 CC user note @ 0x530
 . ../scripts/workbench.r2.js
 . ../scripts/workbench.r2.js
-f~amiga.
+fs+amiga
+f
+fs-
 CC. @ 0x68
 CC. @ 0x50c
 CC. @ 0x530
@@ -197,6 +199,7 @@ CC. @ 0x187c
 CC. @ 0x2992
 CC. @ 0x2a6c
 axf @ 0x50c
+axf @ 0x87c
 EOF
 EXPECT=<<EOF
 0x00002d60 4 amiga.DOSBase
@@ -210,6 +213,7 @@ intuition.library.OpenWindow
 graphics.library.ClipBlit
 dos.library.Input
 exec.library.OldOpenLibrary
+CALL 0x2988 amiga.lib.BeginIO
 EOF
 RUN
 
@@ -219,11 +223,14 @@ ARGS=-B 0x10000 -e bin.relocs.apply=true
 CMDS=<<EOF
 aaa
 . ../scripts/workbench.r2.js
-f~amiga.
+fs+amiga
+f
+fs-
 CC. @ 0x1050c
 CC. @ 0x10548
 CC. @ 0x1144c
 CC. @ 0x118e8
+axf @ 0x10892
 EOF
 EXPECT=<<EOF
 0x00013034 4 amiga.DOSBase
@@ -234,6 +241,22 @@ exec.library.OpenLibrary
 intuition.library.OpenWindow
 graphics.library.ClipBlit
 dos.library.Input
+CALL 0x12b78 amiga.lib.BeginIO
+EOF
+RUN
+
+NAME=Amiga BeginIO zignature requires the io_Device field
+FILE=bins/amiga/amigaterm_020
+ARGS=-e io.cache=true
+CMDS=<<EOF
+aaa
+wx 18 @ 0x2991
+. ../scripts/workbench.r2.js
+afn @ 0x2988
+CC. @ 0x2992
+EOF
+EXPECT=<<EOF
+fcn.00002988
 EOF
 RUN
 
