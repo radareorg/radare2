@@ -4027,11 +4027,11 @@ ie
 il
 EOF
 EXPECT=<<EOF
-nth paddr      vaddr      bind   type size lib name                      demangled
-----------------------------------------------------------------------------------
-0   0x00000400 0x00401000 LOCAL  FUNC 0        __gnu_exception_handler@4
-1   0x00000550 0x00401150 LOCAL  FUNC 0        ___mingw_CRTStartup
-2   0x00000680 0x00401280 GLOBAL FUNC 0        _mainCRTStartup
+nth paddr      vaddr      bind  type size lib name                      demangled
+---------------------------------------------------------------------------------
+0   ---------- ---------- LOCAL FILE 0        crt1.c
+1   0x00000400 0x00401000 LOCAL FUNC 0        __gnu_exception_handler@4
+2   0x00000550 0x00401150 LOCAL FUNC 0        ___mingw_CRTStartup
 nth vaddr      bind type lib          name
 ------------------------------------------
 1   ---------- NONE FUNC KERNEL32.dll AddAtomA

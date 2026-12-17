@@ -876,6 +876,16 @@ static bool coff_read_name(RBinPEObj *pe, ut32 index, ut8 *name, size_t capacity
 	return *name != 0;
 }
 
+// the aux records hold the name, or a string table offset where GNU writes a long one
+static bool coff_file_name(RBinPEObj *pe, const struct coff_symbol *sym, char *name, size_t capacity) {
+	const ut8 *aux = (const ut8 *)(sym + 1);
+	const size_t len = sym->n_numaux * sizeof (struct coff_symbol);
+	if (len >= 8 && !r_read_le32 (aux)) {
+		return coff_read_name (pe, r_read_le32 (aux + 4), (ut8 *)name, capacity);
+	}
+	return r_str_ncpy (name, (const char *)aux, R_MIN (len + 1, capacity)) > 0;
+}
+
 static ut32 section_file_alignment(const RBinPEObj *pe) {
 	return pe->optional_header? R_MIN (pe->optional_header->FileAlignment, 0x200): 0;
 }
@@ -900,6 +910,24 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 	ut32 i, ordinal = 0;
 	for (i = 0; i < count; i += 1 + symbols[i].n_numaux) {
 		const struct coff_symbol *sym = &symbols[i];
+		if (sym->n_sclass == COFF_SYM_CLASS_FILE) {
+			if (sym->n_numaux >= count - i) {
+				break;
+			}
+			struct r_bin_pe_export_t *exp = RVecPEExport_emplace_back (exports);
+			if (!exp) {
+				break;
+			}
+			if (!coff_file_name (pe, sym, (char *)exp->name, sizeof (exp->name))) {
+				snprintf ((char *)exp->name, sizeof (exp->name), "unk_%u", ordinal);
+			}
+			exp->vaddr = exp->paddr = UT64_MAX;
+			exp->ordinal = ordinal++;
+			exp->bind = R_BIN_BIND_LOCAL_STR;
+			exp->type = R_BIN_TYPE_FILE_STR;
+			exp->libname[0] = exp->forwarder[0] = 0;
+			continue;
+		}
 		const ut16 secnum = r_read_le16 (&sym->n_scnum);
 		const bool local = sym->n_sclass == COFF_SYM_CLASS_STATIC;
 		if (!secnum || secnum > pe->num_sections || (!local && sym->n_sclass != COFF_SYM_CLASS_EXTERNAL)) {

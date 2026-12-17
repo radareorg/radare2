@@ -5,7 +5,7 @@ isq~?
 isq~0x00401,.dll imp.,_obj
 EOF
 EXPECT=<<EOF
-146
+166
 0x00401000 0 ___mingw_CRTStartup
 0x00401110 0 __gnu_exception_handler@4
 0x00401280 0 _mainCRTStartup
@@ -91,5 +91,34 @@ EXPECT=<<EOF
 0x00406124 0 msvcrt.dll imp.printf
 0x00406128 0 msvcrt.dll imp.signal
 0x0040612c 0 msvcrt.dll imp.vfprintf
+EOF
+RUN
+
+NAME=PE COFF C_FILE records are LOCAL FILE symbols
+FILE=bins/pe/a2.exe
+CMDS=<<EOF
+is~ FILE ~?
+is~ FILE :0..3
+f~crt1.c
+EOF
+EXPECT=<<EOF
+20
+0   ---------- ---------- LOCAL  FILE 0                 crt1.c
+7   ---------- ---------- LOCAL  FILE 0                 cygming-crtbegin.c
+13  ---------- ---------- LOCAL  FILE 0                 h.c
+EOF
+RUN
+
+NAME=PE COFF C_FILE long names come from the string table
+FILE=bins/pe/torivahti.exe
+CMDS=<<EOF
+is~ FILE ~?
+is~ FILE :0..3
+EOF
+EXPECT=<<EOF
+135
+0     ---------- ---------- LOCAL  FILE 0                 crtexe.c
+144   ---------- ---------- LOCAL  FILE 0                 qrsdynamicobject_capi.cpp
+155   ---------- ---------- LOCAL  FILE 0                 libqmlrswrapper.cpp
 EOF
 RUN
