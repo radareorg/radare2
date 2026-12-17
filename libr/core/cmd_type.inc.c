@@ -2113,6 +2113,7 @@ R_API void r_core_link_stroff(RCore *core, RAnalFunction *fcn) {
 	} else {
 		stack_fd = link_stroff_stack_new (core, reg);
 	}
+	r_io_cache_push (core->io);
 	r_config_set_b (core->config, "io.cache", true);
 	r_config_set_i (core->config, "dbg.follow", 0);
 	ut64 oldoff = core->addr;
@@ -2213,7 +2214,7 @@ R_API void r_core_link_stroff(RCore *core, RAnalFunction *fcn) {
 		}
 	}
 beach:
-	r_core_call (core, "wc-*"); // drop cache writes
+	r_io_cache_pop (core->io); // drop the emulated writes
 	if (stack_fd >= 0) {
 		r_io_fd_close (core->io, stack_fd);
 	}

@@ -1130,6 +1130,24 @@ var int32_t var_4h @ rsp+0x4
 EOF
 RUN
 
+NAME=aat discards its emulated writes and keeps cached patches
+FILE=malloc://1024
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx c704250002000041414141c3
+af
+e io.cache=true
+wx 90 @ 0x80
+aat
+wc
+p8 4 @ 0x200
+EOF
+EXPECT=<<EOF
+idx=0 addr=0x00000080 size=1 00 -> 90 (not written)
+00000000
+EOF
+RUN
+
 NAME=aat uses the restored SP after large and small frame epilogues
 FILE=malloc://1024
 ARGS=-a x86 -b 64
