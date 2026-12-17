@@ -1044,38 +1044,8 @@ typedef enum {
 	eLF_MAX                  = 0xFFFFFFFF
 } ELeafType;
 
-R_PACKED(
+// one constant table per leaf kind, shared by all its records
 typedef struct {
-	ELeafType leaf_type;
-	void *type_info;
-
-	// XXX move all those function pointers into a struct and name it 'cb'
-	// STypeInfoCallbacks cb;
-	free_func free_;
-	get_value_name get_name;
-	get_value get_val;
-	get_value_name_len get_name_len;
-	get_member_list get_members;
-	get_arg_type_ get_arg_type;
-	get_element_type_ get_element_type;
-	get_index_type_ get_index_type;
-	get_base_type_ get_base_type;
-	get_derived_ get_derived;
-	get_vshape_ get_vshape;
-	get_utype_ get_utype;
-	get_return_type_ get_return_type;
-	get_class_type_ get_class_type;
-	get_this_type_ get_this_type;
-	get_arglist_ get_arglist;
-	get_index_ get_index;
-	get_mlist_ get_mlist;
-	get_modified_type_ get_modified_type;
-	get_value is_fwdref;
-	get_print_type_ get_print_type;
-}) STypeInfo;
-
-typedef struct {
-	// XXX move all those function pointers into a struct and name it 'cb'
 	free_func free_;
 	get_value_name get_name;
 	get_value get_val;
@@ -1098,6 +1068,13 @@ typedef struct {
 	get_value is_fwdref;
 	get_print_type_ get_print_type;
 } STypeInfoCallbacks;
+
+R_PACKED(
+typedef struct {
+	ELeafType leaf_type;
+	void *type_info;
+	const STypeInfoCallbacks *cb; // never NULL
+}) STypeInfo;
 
 R_PACKED(
 typedef struct {

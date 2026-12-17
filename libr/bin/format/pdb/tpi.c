@@ -8,6 +8,12 @@
 // Valid streams only refer to earlier records, so this only cuts cycles in crafted files
 #define TPI_MAX_DEPTH 64
 
+// kinds without accessors, so that STypeInfo.cb can be used unchecked
+static const STypeInfoCallbacks cb_none = { 0 };
+
+// shared by all records without content, keeps the list position equal to the type index
+static const SType no_content = { .type_data = { .leaf_type = eLF_MAX, .cb = &cb_none } };
+
 static bool is_simple_type(int idx) {
 	/* https://llvm.org/docs/PDB/TpiStream.html#type-indices */
 	return ((ut32)idx) < 0x1000;
@@ -32,7 +38,7 @@ static void free_simple_type(SType *t) {
  *  and splitting it on 2 parts, 1 mode, 1 type
  */
 static STypeInfo parse_simple_type(ut32 idx) {
-	STypeInfo type = { 0 };
+	STypeInfo type = { .cb = &cb_none };
 	SLF_SIMPLE_TYPE *simple_type = R_NEW0 (SLF_SIMPLE_TYPE);
 	switch (idx) {
 	case eT_NOTYPE: // uncharacterized type (no type)
@@ -1394,8 +1400,8 @@ static void free_lf_fieldlist(STpiStream *ss, void *type) {
 	RListIter *it = r_list_iterator (lf_fieldlist->substructs);
 	while (r_list_iter_next (it)) {
 		type_info = (STypeInfo *)r_list_iter_get (it);
-		if (type_info->free_) {
-			type_info->free_(ss, type_info);
+		if (type_info->cb->free_) {
+			type_info->cb->free_ (ss, type_info);
 		}
 		if (type_info->type_info) {
 			free (type_info->type_info);
@@ -1456,16 +1462,14 @@ static void free_tpi_stream(STpiStream *ss, void *stream) {
 	// TODO: is there any reason to use this ugly r_list_iter_next loop instead of r_list_foreach_safe? .. oh well maybe we can just call r_list_free if the iter data destructor callback is properly set we shouldnt be doing all those hacks
 	while (r_list_iter_next (it)) {
 		SType *type = (SType *)r_list_iter_get (it);
-		if (!type) {
+		if (!type || type == &no_content) {
 			continue;
 		}
-		if (type->type_data.free_) {
-			type->type_data.free_(ss, &type->type_data);
-			type->type_data.free_ = 0;
+		if (type->type_data.cb->free_) {
+			type->type_data.cb->free_ (ss, &type->type_data);
 		}
 		if (type->type_data.type_info) {
 			free (type->type_data.type_info);
-			type->type_data.free_ = 0;
 			type->type_data.type_info = 0;
 		}
 		R_FREE (type);
@@ -1486,9 +1490,9 @@ static char *get_ref_print_type(STpiStream *ss, SType *t) {
 		return name;
 	}
 	char *name = NULL;
-	if (ti->get_print_type && ss->ctx.print_depth < TPI_MAX_DEPTH) {
+	if (ti->cb->get_print_type && ss->ctx.print_depth < TPI_MAX_DEPTH) {
 		ss->ctx.print_depth++;
-		ti->get_print_type (ss, ti, &name);
+		ti->cb->get_print_type (ss, ti, &name);
 		ss->ctx.print_depth--;
 	}
 	return name;
@@ -1499,11 +1503,11 @@ static void get_array_print_type(STpiStream *ss, void *type, char **name) {
 	char *tmp_name = NULL;
 
 	SType *t = NULL;
-	ti->get_element_type (ss, ti, (void **)&t);
+	ti->cb->get_element_type (ss, ti, (void **)&t);
 	tmp_name = get_ref_print_type (ss, t);
 	int size = 0;
-	if (ti->get_val) {
-		ti->get_val (ss, ti, &size);
+	if (ti->cb->get_val) {
+		ti->cb->get_val (ss, ti, &size);
 	}
 	*name = r_str_newf ("%s[%d]", tmp_name? tmp_name: "", size);
 	free (tmp_name);
@@ -1514,7 +1518,7 @@ static void get_pointer_print_type(STpiStream *ss, void *type, char **name) {
 	SType *t = NULL;
 	char *tmp_name = NULL;
 
-	ti->get_utype (ss, ti, (void **)&t);
+	ti->cb->get_utype (ss, ti, (void **)&t);
 	tmp_name = get_ref_print_type (ss, t);
 	*name = r_str_newf ("%s*", tmp_name? tmp_name: "");
 	free (tmp_name);
@@ -1525,7 +1529,7 @@ static void get_modifier_print_type(STpiStream *ss, void *type, char **name) {
 	SType *stype = NULL;
 	char *tmp_name = NULL;
 
-	stype_info->get_modified_type (ss, stype_info, (void **)&stype);
+	stype_info->cb->get_modified_type (ss, stype_info, (void **)&stype);
 	tmp_name = get_ref_print_type (ss, stype);
 	SLF_MODIFIER *modifier = stype_info->type_info;
 	*name = r_str_newf ("%s%s%s%s",
@@ -1546,7 +1550,7 @@ static void get_bitfield_print_type(STpiStream *ss, void *type, char **name) {
 	char *tmp_name = 0;
 	SLF_BITFIELD *bitfeild_info = (SLF_BITFIELD *)ti->type_info;
 
-	ti->get_base_type (ss, ti, (void **)&t);
+	ti->cb->get_base_type (ss, ti, (void **)&t);
 	tmp_name = get_ref_print_type (ss, t);
 
 	*name = r_str_newf ("bitfield%s%s : %d",
@@ -1565,7 +1569,7 @@ static void get_enum_print_type(STpiStream *ss, void *type, char **name) {
 	SType *t = NULL;
 	char *tmp_name = NULL;
 
-	ti->get_utype (ss, ti, (void **)&t);
+	ti->cb->get_utype (ss, ti, (void **)&t);
 	tmp_name = get_ref_print_type (ss, t);
 
 	*name = r_str_newf ("enum %s", tmp_name? tmp_name: "");
@@ -1577,7 +1581,7 @@ static void get_class_struct_print_type(STpiStream *ss, void *type, char **name)
 	char *tmp_name = NULL;
 
 	ELeafType lt = ti->leaf_type;
-	ti->get_name (ss, ti, &tmp_name);
+	ti->cb->get_name (ss, ti, &tmp_name);
 
 	const char *tmp1 = (lt == eLF_CLASS)? "class": "struct";
 	*name = r_str_newf ("%s %s", tmp1, tmp_name? tmp_name: "");
@@ -1622,7 +1626,7 @@ static void get_mfunction_print_type(STpiStream *ss, void *type, char **name) {
 static void get_union_print_type(STpiStream *ss, void *type, char **name) {
 	STypeInfo *ti = (STypeInfo *)type;
 	char *tmp_name = NULL;
-	ti->get_name (ss, ti, &tmp_name);
+	ti->cb->get_name (ss, ti, &tmp_name);
 	*name = r_str_newf ("union %s", tmp_name? tmp_name: "");
 }
 
@@ -1634,7 +1638,7 @@ static void get_vtshape_print_type(STpiStream *ss, void *type, char **name) {
 static void get_enumerate_print_type(STpiStream *ss, void *type, char **name) {
 	STypeInfo *ti = (STypeInfo *)type;
 	char *tmp_name = NULL;
-	ti->get_name (ss, ti, &tmp_name);
+	ti->cb->get_name (ss, ti, &tmp_name);
 	*name = r_str_newf ("enumerate %s", tmp_name? tmp_name: "");
 }
 
@@ -1643,7 +1647,7 @@ static void get_nesttype_print_type(STpiStream *ss, void *type, char **name) {
 	SType *t = 0;
 	char *tmp_name = 0;
 
-	ti->get_index (ss, ti, (void **)&t);
+	ti->cb->get_index (ss, ti, (void **)&t);
 	tmp_name = get_ref_print_type (ss, t);
 
 	*name = r_str_newf ("nesttype %s", tmp_name? tmp_name: "");
@@ -1653,7 +1657,7 @@ static void get_nesttype_print_type(STpiStream *ss, void *type, char **name) {
 static void get_method_print_type(STpiStream *ss, void *type, char **name) {
 	STypeInfo *ti = (STypeInfo *)type;
 	char *tmp_name = 0;
-	ti->get_name (ss, ti, &tmp_name);
+	ti->cb->get_name (ss, ti, &tmp_name);
 	*name = r_str_newf ("method %s", tmp_name? tmp_name: "");
 }
 
@@ -1662,7 +1666,7 @@ static void get_member_print_type(STpiStream *ss, void *type, char **name) {
 	SType *t = NULL;
 	char *tmp_name = NULL;
 
-	ti->get_index (ss, ti, (void **)&t);
+	ti->cb->get_index (ss, ti, (void **)&t);
 	tmp_name = get_ref_print_type (ss, t);
 	*name = tmp_name? tmp_name: strdup ("unknown_t");
 }
@@ -1672,7 +1676,7 @@ static void get_onemethod_print_type(STpiStream *ss, void *type, char **name) {
 	SType *t = 0;
 	char *tmp_name = NULL;
 
-	ti->get_index (ss, ti, (void **)&t);
+	ti->cb->get_index (ss, ti, (void **)&t);
 	tmp_name = get_ref_print_type (ss, t);
 
 	*name = r_str_newf ("onemethod %s", tmp_name? tmp_name: "");
@@ -1851,165 +1855,191 @@ static int parse_lf_onemethod(SLF_ONEMETHOD *lf_onemethod, const ut8 *leaf_data,
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-static void init_stype_info(STypeInfo *type_info) {
-	// XXX cant we just memset the type?
-	type_info->free_ = NULL;
-	type_info->get_members = NULL;
-	type_info->get_name = NULL;
-	type_info->get_val = NULL;
-	type_info->get_name_len = NULL;
-	type_info->get_arg_type = NULL;
-	type_info->get_element_type = NULL;
-	type_info->get_index_type = NULL;
-	type_info->get_base_type = NULL;
-	type_info->get_derived = NULL;
-	type_info->get_vshape = NULL;
-	type_info->get_utype = NULL;
-	type_info->get_return_type = NULL;
-	type_info->get_class_type = NULL;
-	type_info->get_this_type = NULL;
-	type_info->get_arglist = NULL;
-	type_info->get_index = NULL;
-	type_info->get_mlist = NULL;
-	type_info->get_modified_type = NULL;
-	type_info->is_fwdref = NULL;
-	type_info->get_print_type = NULL;
+static const STypeInfoCallbacks cb_fieldlist = {
+	.get_members = get_fieldlist_members,
+	.free_ = free_lf_fieldlist,
+	.get_print_type = get_fieldlist_print_type,
+};
 
+static const STypeInfoCallbacks cb_enum = {
+	.get_name = get_enum_name,
+	.get_name_len = get_enum_name_len,
+	.get_members = get_enum_members,
+	.get_utype = get_enum_utype,
+	.free_ = free_lf_enum,
+	.get_print_type = get_enum_print_type,
+};
+
+static const STypeInfoCallbacks cb_structure = {
+	.get_name = get_class_struct_name,
+	.get_val = get_class_struct_val, // for structure this is size
+	.get_name_len = get_class_struct_name_len,
+	.get_members = get_struct_class_members,
+	.get_derived = get_class_struct_derived,
+	.get_vshape = get_class_struct_vshape,
+	.is_fwdref = is_struct_class_fwdref,
+	.free_ = free_lf_class,
+	.get_print_type = get_class_struct_print_type,
+};
+
+static const STypeInfoCallbacks cb_pointer = {
+	.get_utype = get_pointer_utype,
+	.get_print_type = get_pointer_print_type,
+};
+
+static const STypeInfoCallbacks cb_array = {
+	.get_name = get_array_name,
+	.get_val = get_array_val,
+	.get_name_len = get_array_name_len,
+	.get_element_type = get_array_element_type,
+	.get_index_type = get_array_index_type,
+	.free_ = free_lf_array,
+	.get_print_type = get_array_print_type,
+};
+
+static const STypeInfoCallbacks cb_modifier = {
+	.get_modified_type = get_modifier_modified_type,
+	.get_print_type = get_modifier_print_type,
+};
+
+static const STypeInfoCallbacks cb_arglist = {
+	.free_ = free_lf_arglist,
+	.get_print_type = get_arglist_print_type,
+};
+
+static const STypeInfoCallbacks cb_mfunction = {
+	.get_return_type = get_mfunction_return_type,
+	.get_class_type = get_mfunction_class_type,
+	.get_this_type = get_mfunction_this_type,
+	.get_arglist = get_mfunction_arglist,
+	.get_print_type = get_mfunction_print_type,
+};
+
+static const STypeInfoCallbacks cb_procedure = {
+	.get_return_type = get_procedure_return_type,
+	.get_arglist = get_procedure_arglist,
+	.get_print_type = get_procedure_print_type,
+};
+
+static const STypeInfoCallbacks cb_union = {
+	.get_name = get_union_name,
+	.get_val = get_union_val,
+	.get_name_len = get_union_name_len,
+	.get_members = get_union_members,
+	.is_fwdref = is_union_fwdref,
+	.free_ = free_lf_union,
+	.get_print_type = get_union_print_type,
+};
+
+static const STypeInfoCallbacks cb_bitfield = {
+	.get_base_type = get_bitfield_base_type,
+	.get_print_type = get_bitfield_print_type,
+};
+
+static const STypeInfoCallbacks cb_vtshape = {
+	.free_ = free_lf_vtshape,
+	.get_print_type = get_vtshape_print_type,
+};
+
+static const STypeInfoCallbacks cb_enumerate = {
+	.get_name = get_enumerate_name,
+	.get_val = get_enumerate_val,
+	.get_name_len = get_enumerate_name_len,
+	.free_ = free_lf_enumerate,
+	.get_print_type = get_enumerate_print_type,
+};
+
+static const STypeInfoCallbacks cb_nesttype = {
+	.get_name = get_nesttype_name,
+	.get_name_len = get_nesttype_name_len,
+	.get_index = get_nesttype_index,
+	.free_ = free_lf_nesttype,
+	.get_print_type = get_nesttype_print_type,
+};
+
+static const STypeInfoCallbacks cb_method = {
+	.get_name = get_method_name,
+	.get_name_len = get_method_name_len,
+	.get_mlist = get_method_mlist,
+	.free_ = free_lf_method,
+	.get_print_type = get_method_print_type,
+};
+
+static const STypeInfoCallbacks cb_member = {
+	.get_name = get_member_name,
+	.get_val = get_member_val,
+	.get_name_len = get_member_name_len,
+	.get_index = get_member_index,
+	.free_ = free_lf_member,
+	.get_print_type = get_member_print_type,
+};
+
+static const STypeInfoCallbacks cb_onemethod = {
+	.get_name = get_onemethod_name,
+	.get_name_len = get_onemethod_name_len,
+	.get_val = get_onemethod_val,
+	.get_index = get_onemethod_index,
+	.free_ = free_lf_onemethod,
+	.get_print_type = get_onemethod_print_type,
+};
+
+static void init_stype_info(STypeInfo *type_info) {
 	switch (type_info->leaf_type) {
 	case eLF_FIELDLIST:
-		type_info->get_members = get_fieldlist_members;
-		type_info->free_ = free_lf_fieldlist;
-		type_info->get_print_type = get_fieldlist_print_type;
+		type_info->cb = &cb_fieldlist;
 		break;
 	case eLF_ENUM:
-		type_info->get_name = get_enum_name;
-		type_info->get_name_len = get_enum_name_len;
-		type_info->get_members = get_enum_members;
-		type_info->get_utype = get_enum_utype;
-		type_info->free_ = free_lf_enum;
-		type_info->get_print_type = get_enum_print_type;
+		type_info->cb = &cb_enum;
 		break;
 	case eLF_CLASS:
 	case eLF_STRUCTURE:
-		type_info->get_name = get_class_struct_name;
-		type_info->get_val = get_class_struct_val; // for structure this is size
-		type_info->get_name_len = get_class_struct_name_len;
-		type_info->get_members = get_struct_class_members;
-		type_info->get_derived = get_class_struct_derived;
-		type_info->get_vshape = get_class_struct_vshape;
-		type_info->is_fwdref = is_struct_class_fwdref;
-		type_info->free_ = free_lf_class;
-		type_info->get_print_type = get_class_struct_print_type;
+		type_info->cb = &cb_structure;
 		break;
 	case eLF_POINTER:
-		type_info->get_utype = get_pointer_utype;
-		type_info->get_print_type = get_pointer_print_type;
+		type_info->cb = &cb_pointer;
 		break;
 	case eLF_ARRAY:
-		type_info->get_name = get_array_name;
-		type_info->get_val = get_array_val;
-		type_info->get_name_len = get_array_name_len;
-		type_info->get_element_type = get_array_element_type;
-		type_info->get_index_type = get_array_index_type;
-		type_info->free_ = free_lf_array;
-		type_info->get_print_type = get_array_print_type;
+		type_info->cb = &cb_array;
 		break;
 	case eLF_MODIFIER:
-		type_info->get_modified_type = get_modifier_modified_type;
-		type_info->get_print_type = get_modifier_print_type;
+		type_info->cb = &cb_modifier;
 		break;
 	case eLF_ARGLIST:
-		type_info->free_ = free_lf_arglist;
-		type_info->get_print_type = get_arglist_print_type;
+		type_info->cb = &cb_arglist;
 		break;
 	case eLF_MFUNCTION:
-		type_info->get_return_type = get_mfunction_return_type;
-		type_info->get_class_type = get_mfunction_class_type;
-		type_info->get_this_type = get_mfunction_this_type;
-		type_info->get_arglist = get_mfunction_arglist;
-		type_info->get_print_type = get_mfunction_print_type;
-		break;
-	case eLF_METHODLIST: // TODO missing stuff
+		type_info->cb = &cb_mfunction;
 		break;
 	case eLF_PROCEDURE:
-		type_info->get_return_type = get_procedure_return_type;
-		type_info->get_arglist = get_procedure_arglist;
-		type_info->get_print_type = get_procedure_print_type;
+		type_info->cb = &cb_procedure;
 		break;
 	case eLF_UNION:
-		type_info->get_name = get_union_name;
-		type_info->get_val = get_union_val;
-		type_info->get_name_len = get_union_name_len;
-		type_info->get_members = get_union_members;
-		type_info->is_fwdref = is_union_fwdref;
-		type_info->free_ = free_lf_union;
-		type_info->get_print_type = get_union_print_type;
+		type_info->cb = &cb_union;
 		break;
 	case eLF_BITFIELD:
-		type_info->get_base_type = get_bitfield_base_type;
-		type_info->get_print_type = get_bitfield_print_type;
+		type_info->cb = &cb_bitfield;
 		break;
 	case eLF_VTSHAPE:
-		type_info->free_ = free_lf_vtshape;
-		type_info->get_print_type = get_vtshape_print_type;
+		type_info->cb = &cb_vtshape;
 		break;
 	case eLF_ENUMERATE:
-		type_info->get_name = get_enumerate_name;
-		type_info->get_val = get_enumerate_val;
-		type_info->get_name_len = get_enumerate_name_len;
-		type_info->free_ = free_lf_enumerate;
-		type_info->get_print_type = get_enumerate_print_type;
+		type_info->cb = &cb_enumerate;
 		break;
 	case eLF_NESTTYPE:
-		type_info->get_name = get_nesttype_name;
-		type_info->get_name_len = get_nesttype_name_len;
-		type_info->get_index = get_nesttype_index;
-		type_info->free_ = free_lf_nesttype;
-		type_info->get_print_type = get_nesttype_print_type;
+		type_info->cb = &cb_nesttype;
 		break;
 	case eLF_METHOD:
-		type_info->get_name = get_method_name;
-		type_info->get_name_len = get_method_name_len;
-		type_info->get_mlist = get_method_mlist;
-		type_info->free_ = free_lf_method;
-		type_info->get_print_type = get_method_print_type;
+		type_info->cb = &cb_method;
 		break;
 	case eLF_MEMBER:
-		type_info->get_name = get_member_name;
-		type_info->get_val = get_member_val;
-		type_info->get_name_len = get_member_name_len;
-		type_info->get_index = get_member_index;
-		type_info->free_ = free_lf_member;
-		type_info->get_print_type = get_member_print_type;
+		type_info->cb = &cb_member;
 		break;
 	case eLF_ONEMETHOD:
-		type_info->get_name = get_onemethod_name;
-		type_info->get_name_len = get_onemethod_name_len;
-		type_info->get_val = get_onemethod_val;
-		type_info->get_index = get_onemethod_index;
-		type_info->free_ = free_lf_onemethod;
-		type_info->get_print_type = get_onemethod_print_type;
+		type_info->cb = &cb_onemethod;
 		break;
+	case eLF_METHODLIST: // TODO missing stuff
 	default:
-		// XXX cant we just memset the type?
-		type_info->get_name = NULL;
-		type_info->get_val = NULL;
-		type_info->get_name_len = NULL;
-		type_info->get_members = NULL;
-		type_info->get_arg_type = NULL;
-		type_info->get_element_type = NULL;
-		type_info->get_index_type = NULL;
-		type_info->get_base_type = NULL;
-		type_info->get_derived = NULL;
-		type_info->get_vshape = NULL;
-		type_info->get_utype = NULL;
-		type_info->get_return_type = NULL;
-		type_info->get_class_type = NULL;
-		type_info->get_this_type = NULL;
-		type_info->get_arglist = NULL;
-		type_info->get_index = NULL;
-		type_info->get_mlist = NULL;
-		type_info->get_print_type = NULL;
+		type_info->cb = &cb_none;
 		break;
 	}
 }
@@ -2120,6 +2150,9 @@ static int parse_lf_vfunctab(SLF_MEMBER *lf_member, const ut8 *leaf_data, ut32 *
 static int parse_lf_fieldlist(SLF_FIELDLIST *lf_fieldlist, const ut8 *leaf_data, ut32 *read_bytes, ut32 len) {
 	int curr_read_bytes = 0;
 	const ut8 *p = leaf_data;
+	if (!can_read (*read_bytes, 2, len)) {
+		return 0;
+	}
 	lf_fieldlist->substructs = r_list_new ();
 	while (*read_bytes < len) {
 		if (!can_read (*read_bytes, 2, len)) {
@@ -2439,12 +2472,17 @@ static int parse_lf_vtshape(SLF_VTSHAPE *lf_vtshape, const ut8 *leaf_data, ut32 
 }
 
 // leaf structs start zeroed: a truncated record keeps empty fields its destructor can free
+// a record too short for its fixed part has read nothing and keeps no leaf struct at all
 #define PARSE_LF(lf_type, lf_func) \
 	{ \
 		lf_type *lf = R_NEW0 (lf_type); \
 		parse_ ## lf_func (lf, leaf_data + 2, &read_bytes, type->length); \
-		type->type_data.type_info = (void *)lf; \
-		init_stype_info (&type->type_data); \
+		if (read_bytes > 2) { \
+			type->type_data.type_info = (void *)lf; \
+			init_stype_info (&type->type_data); \
+		} else { \
+			free (lf); \
+		} \
 	}
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -2570,6 +2608,10 @@ bool parse_tpi_stream(STpiStream *ss, R_STREAM_FILE *stream) {
 		type->type_data.leaf_type = eLF_MAX;
 		init_stype_info (&type->type_data);
 		if (parse_tpi_stypes (stream, type)) {
+			if (!type->type_data.type_info) {
+				free (type);
+				type = (SType *)&no_content;
+			}
 			r_list_append (ss->types, type);
 		} else {
 			free (type);
