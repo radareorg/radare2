@@ -2953,7 +2953,7 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=Vppp reuses offsets across steps, scrolls without color and refreshes on rename
+NAME=VppZ reuses offsets across steps, scrolls without color and refreshes on rename
 FILE=malloc://4096
 ARGS=-a x86 -b 64
 CMDS=<<EOF
@@ -2969,7 +2969,7 @@ e scr.wheel=false
 e scr.dumpcols=true
 "e cmd.vprompt2=f seek_row=`pdc~[0]:5`"
 "<s:f stepped=calls;afn renamed 0\nq"
-Vppp @e:scr.interactive=true > /dev/null
+VppZ @e:scr.interactive=true > /dev/null
 ?v seek_row
 ?v stepped
 ?v calls

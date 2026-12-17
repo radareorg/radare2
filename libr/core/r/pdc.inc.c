@@ -3,6 +3,8 @@
 #ifndef R_CORE_CMD_PDC_INC_C
 #define R_CORE_CMD_PDC_INC_C
 
+#include "../visual_modes.h"
+
 static void pdc_block_free(HtUPKv *kv) {
 	r_strbuf_free (kv->value);
 }
@@ -209,7 +211,7 @@ static bool pdc_run(RCore *core, const char *cmd, const char *rest) {
 	if (!plugin && !alias && !r_list_find (node->options, cmd, (RListComparator)strcmp)) {
 		return !r_core_cmd0 (core, cmd);
 	}
-	const bool visual = core->vmode && core->visual.printidx == R_CORE_VISUAL_MODE_DC;
+	const bool visual = core->vmode && visual_is_pdc (&core->visual);
 	const int color = r_config_get_i (core->config, "scr.color");
 	RAnalFunction *fcn = r_anal_get_fcn_in (core->anal, core->addr, 0);
 	if (!fcn) {

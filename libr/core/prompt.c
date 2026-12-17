@@ -1,6 +1,6 @@
 /* radare2 - LGPL - Copyright 2025 - pancake */
 
-#include <r_core.h>
+#include "visual_modes.h"
 
 typedef struct {
 	const char *key;
@@ -210,11 +210,9 @@ static char *r_core_prompt_substitute(RCore *core, char *key) {
 		}
 		return strdup (date_str);
 	} else if (!strcmp (key, "vpm")) {
-		char pm[] = "[xadvcp]";
-		int idx = core->visual.printidx;
-		if (idx >= 0 && idx < 6) {
-			pm[idx + 1] = toupper ((unsigned char)pm[idx + 1]);
-		}
+		char pm[] = "[" VISUAL_MODE_KEYS "]";
+		const int idx = core->visual.printidx % VISUAL_MODE_COUNT;
+		pm[idx + 1] = toupper ((unsigned char)pm[idx + 1]);
 		return strdup (pm);
 	} else if (!strcmp (key, "vfmt")) {
 		return r_str_newf ("%d", core->visual.currentFormat);
@@ -241,8 +239,8 @@ static char *r_core_prompt_substitute(RCore *core, char *key) {
 			bar[11] = '.';
 			bar[12] = 0;
 		} else {
-			const char *cmds[] = { "xc", "afsQ;pd $r", "pxw 64@r:SP;dr=;drcq;afsQ;pd $r", "prc", "psb", "pdc" };
-			const char *cmd = cmds[core->visual.printidx % 6];
+			const char *cmds[] = { "xc", "afsQ;pd $r", "pxw 64@r:SP;dr=;drcq;afsQ;pd $r", "prc", "psb" };
+			const char *cmd = visual_is_pdc (&core->visual)? "pdc": cmds[core->visual.printidx % R_ARRAY_SIZE (cmds)];
 			r_str_ncpy (bar, cmd, sizeof (bar) - 1);
 			bar[10] = '.';
 			bar[11] = '.';

@@ -65,7 +65,7 @@ cmd.o: cmd_hash.inc.c cmd_debug.inc.c cmd_zign.inc.c cmd_project.inc.c \
 
 visual.o: visual_tabs.inc.c visual_modes.h
 
-agraph.o vmatrix.o: visual_modes.h
+agraph.o cmd.o prompt.o vmatrix.o: visual_modes.h
 
 $(LTOP)/core/p/panels/plugin.o: $(wildcard p/panels/*.inc.c) p/panels/panels.h p/panels/free.h visual_modes.h
 

@@ -5,7 +5,19 @@
 
 #include <r_core_priv.h>
 
+#define VISUAL_MODE_KEYS "xadvc"
+#define VISUAL_MODE_COUNT (sizeof (VISUAL_MODE_KEYS) - 1)
 #define PRINT_HEX_FORMATS 14
+
+enum {
+	DIS_MODE_PDC = 5,
+	PRINT_DIS_FORMATS
+};
+
+static inline bool visual_is_pdc(const RCoreVisual *v) {
+	return (v->printidx == R_CORE_VISUAL_MODE_PD || v->printidx == R_CORE_VISUAL_MODE_DB)
+		&& v->disMode == DIS_MODE_PDC;
+}
 
 static inline void visual_panels_open(RCore *core) {
 	RCorePriv *priv = core->priv;
