@@ -17,7 +17,7 @@ capstone-v4_all:
 	cd capstone-v4 && git fetch --depth=1 origin d7e459d026b19d6c3a7b743bfc475d919ff03f74:refs/acr-wrap/d7e459d026b19d6c3a7b743bfc475d919ff03f74
 	cd capstone-v4 && git checkout FETCH_HEAD
 	cp -rf packagefiles/capstone-v4/* capstone-v4
-	for a in capstone-v4/capstone-patches/v4/capstone-calloc.patch capstone-v4/capstone-patches/v4/fix-x86-16.patch capstone-v4/capstone-patches/v4/sparc-crash.patch capstone-v4/capstone-patches/v4/sstream-null.patch ; do echo "patch -d capstone-v4 -p1 < $$a" ; patch -d capstone-v4 -p1 < $$a || exit 1 ; done
+	for a in capstone-v4/capstone-patches/v4/capstone-calloc.patch capstone-v4/capstone-patches/v4/fix-x86-16.patch capstone-v4/capstone-patches/v4/sparc-crash.patch capstone-v4/capstone-patches/v4/sstream-null.patch ; do echo "patch -t -N -d capstone-v4 -p1 < $$a" ; patch -t -N -d capstone-v4 -p1 < $$a || exit 1 ; done
 	echo 'capstone-v4/capstone-patches/v4/capstone-calloc.patch,capstone-v4/capstone-patches/v4/fix-x86-16.patch,capstone-v4/capstone-patches/v4/sparc-crash.patch,capstone-v4/capstone-patches/v4/sstream-null.patch' > capstone-v4/.git/acr-wrap-diff-files
 
 capstone-v4_clean:

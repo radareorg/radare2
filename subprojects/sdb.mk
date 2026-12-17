@@ -17,7 +17,7 @@ sdb_all:
 	cd sdb && git fetch --depth=1 origin 882b5696c0340865db22b8b730cde5b0809a9bf6:refs/acr-wrap/882b5696c0340865db22b8b730cde5b0809a9bf6
 	cd sdb && git checkout FETCH_HEAD
 	cp -rf packagefiles/sdb/* sdb
-	for a in sdb/fix-query-ns-dump.patch ; do echo "patch -d sdb -p1 < $$a" ; patch -d sdb -p1 < $$a || exit 1 ; done
+	for a in sdb/fix-query-ns-dump.patch ; do echo "patch -t -N -d sdb -p1 < $$a" ; patch -t -N -d sdb -p1 < $$a || exit 1 ; done
 	echo 'sdb/fix-query-ns-dump.patch' > sdb/.git/acr-wrap-diff-files
 
 sdb_clean:

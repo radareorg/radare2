@@ -17,7 +17,7 @@ capstone-next_all:
 	cd capstone-next && git fetch --depth=1 origin 9df0c954676f804aa17e95bf5182facf5107c985:refs/acr-wrap/9df0c954676f804aa17e95bf5182facf5107c985
 	cd capstone-next && git checkout FETCH_HEAD
 	cp -rf packagefiles/capstone-next/* capstone-next
-	for a in capstone-next/capstone-patches/fix-x86-16.patch ; do echo "patch -d capstone-next -p1 < $$a" ; patch -d capstone-next -p1 < $$a || exit 1 ; done
+	for a in capstone-next/capstone-patches/fix-x86-16.patch ; do echo "patch -t -N -d capstone-next -p1 < $$a" ; patch -t -N -d capstone-next -p1 < $$a || exit 1 ; done
 	echo 'capstone-next/capstone-patches/fix-x86-16.patch' > capstone-next/.git/acr-wrap-diff-files
 
 capstone-next_clean:
