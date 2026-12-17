@@ -1,9 +1,9 @@
 assert_rtn=func
 func.assert_rtn.args=4
-func.assert_rtn.arg.0=const char *,assertion
+func.assert_rtn.arg.0=const char *,function
 func.assert_rtn.arg.1=const char *,file
-func.assert_rtn.arg.2=unsigned int,line
-func.assert_rtn.arg.3=const char *,function
+func.assert_rtn.arg.2=int,line
+func.assert_rtn.arg.3=const char *,assertion
 func.assert_rtn.noreturn=true
 func.assert_rtn.ret=void
 func.assert_rtn.cc=amd64
