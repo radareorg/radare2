@@ -5993,6 +5993,21 @@ static int run_buffer_dxr(RCore *core, RBuffer *buf, bool print, bool ignore_sta
 	return ret;
 }
 
+// egg still parses quotes, parens, commas, colons, backslashes, newlines and comments inside "", only \xHH is inert
+static char *egg_string_escape(const char *str) {
+	RStrBuf *sb = r_strbuf_new ("");
+	const char *p;
+	for (p = str; *p; p++) {
+		const ut8 ch = *p;
+		if (ch < 0x80 && (isalnum (ch) || strchr ("/._-", ch))) {
+			r_strbuf_append_n (sb, p, 1);
+		} else {
+			r_strbuf_appendf (sb, "\\x%02x", ch);
+		}
+	}
+	return r_strbuf_drain (sb);
+}
+
 // TODO: update the book page at src/debugger/files.html
 static int cmd_debug_desc(RCore *core, const char *input) {
 	int argc;
@@ -6108,7 +6123,7 @@ static int cmd_debug_desc(RCore *core, const char *input) {
 					}
 				}
 			} else {
-				filename = r_str_escape (argv[1]);
+				filename = strdup (argv[1]);
 			}
 			if (filename) {
 				r_str_trim (filename);
@@ -6128,7 +6143,10 @@ static int cmd_debug_desc(RCore *core, const char *input) {
 			}
 
 			if (print || flags != O_RDONLY || !r_debug_desc_open (core->dbg, filename)) {
-				buf = r_core_syscallf (core, "open", "\"%s\", %d, 0644", filename, flags);
+				// the path can come from the memory of the target and must stay a string
+				char *eggname = egg_string_escape (filename);
+				buf = r_core_syscallf (core, "open", "\"%s\", %d, 0644", eggname, flags);
+				free (eggname);
 				if (buf) {
 					ret = run_buffer_dxr (core, buf, print, false);
 				} else {
