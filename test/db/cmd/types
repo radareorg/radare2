@@ -2415,7 +2415,7 @@ ZSt20__throw_domain_errorPKc
 ZSt20__throw_length_errorPKc
 RaiseException
 std::__throw_length_error_char_const_
-std::__throw_out_of_range_fmt_char_const__
+std::__throw_out_of_range_fmt_char_const__..._
 ZSt25__throw_bad_function_callv
 ZSt20__throw_out_of_rangePKc
 errx
@@ -2484,7 +2484,7 @@ ZSt20__throw_domain_errorPKc
 ZSt20__throw_length_errorPKc
 RaiseException
 std::__throw_length_error_char_const_
-std::__throw_out_of_range_fmt_char_const__
+std::__throw_out_of_range_fmt_char_const__..._
 ZSt25__throw_bad_function_callv
 ZSt20__throw_out_of_rangePKc
 errx
@@ -2506,7 +2506,6 @@ _Exit
 abort
 ZSt22__throw_overflow_errorPKc
 ZSt28__throw_bad_array_new_lengthv
-std::__throw_out_of_range_fmt_char_const__
 EOF
 RUN
 

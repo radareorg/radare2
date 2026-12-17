@@ -579,14 +579,10 @@ static bool __nonreturn_print_commands(void *p, const char *k, const char *v) {
 
 static bool __nonreturn_print(void *p, const char *k, const char *v) {
 	NoreturnListCtx *ctx = p;
-	if (r_str_startswith (k, "func.") && strstr (k, ".noreturn") && r_str_is_true (v)) {
-		char *s = strdup (k + 5);
-		char *d = strchr (s, '.');
-		if (d) {
-			*d = 0;
-		}
-		r_strbuf_appendf (ctx->sb, "%s\n", s);
-		free (s);
+	if (r_str_startswith (k, "func.") && r_str_endswith (k, ".noreturn") && r_str_is_true (v)) {
+		// the name may hold dots (a demangled variadic one does): strip the suffix, not at a dot
+		const int len = strlen (k) - strlen ("func.") - strlen (".noreturn");
+		r_strbuf_appendf (ctx->sb, "%.*s\n", len, k + strlen ("func."));
 	}
 	if (r_str_startswith (k, "addr.")) {
 		char *off;
