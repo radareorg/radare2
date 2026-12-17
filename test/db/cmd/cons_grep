@@ -366,7 +366,7 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=?e~[0]
+NAME=grep selects the first and second columns
 FILE=malloc://1024
 CMDS=<<EOF
 ?e hello world~[0]
@@ -572,17 +572,6 @@ EOF
 EXPECT=<<EOF
 0x3
 0x999
-EOF
-RUN
-
-NAME=colgrep
-CMDS=<<EOF
-?e hello world~[0]
-?e hello world~[1]
-EOF
-EXPECT=<<EOF
-hello
-world
 EOF
 RUN
 
