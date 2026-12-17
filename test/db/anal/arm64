@@ -26,6 +26,37 @@ arg int64_t arg1 @ x4
 EOF
 RUN
 
+NAME=ARM64 arguments read only by register branches
+FILE=malloc://64
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 20001fd6
+wx 010080d220001fd6 @ 0x20
+af
+afvr
+af @ 0x20
+afvr @ 0x20
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ x1
+EOF
+RUN
+
+NAME=ARM64 arguments read only by authenticated register branches
+FILE=malloc://64
+ARGS=-a arm -b 64
+REQUIRE=cs5+
+CMDS=<<EOF
+wx 22081fd7
+af
+afvr
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ x1
+arg int64_t arg2 @ x2
+EOF
+RUN
+
 NAME=Remaining scalar and SVE checked pointer arithmetic decodes on Capstone 5
 FILE=malloc://64
 ARGS=-a arm -b 64

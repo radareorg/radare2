@@ -6453,6 +6453,15 @@ static void op_fillval(RArchSession *as, RAnalOp *op, csh handle, cs_insn *insn,
 			set_src_dst (op, RVecRArchValue_at (&op->srcs, 0), &handle, insn, 0, bits);
 		}
 		break;
+	case R_ANAL_OP_TYPE_UJMP:
+	case R_ANAL_OP_TYPE_UCALL:
+		// BR/BLR and their authenticated forms read the target and modifier registers.
+		if (bits == 64) {
+			for (i = 0; i < count && i < 2 && ISREG64 (i); i++) {
+				set_src_dst (op, RVecRArchValue_at (&op->srcs, i), &handle, insn, i, bits);
+			}
+		}
+		break;
 	case R_ANAL_OP_TYPE_MOV:
 	case R_ANAL_OP_TYPE_CMP:
 	case R_ANAL_OP_TYPE_ADD:
