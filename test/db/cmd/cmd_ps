@@ -142,3 +142,25 @@ ABCD
 0
 EOF
 RUN
+
+NAME=pswj and pspwj short input
+FILE=-
+CMDS=<<EOF
+pspwj
+wx 0141
+pspwj
+wx 41
+pswj 1
+wx 4100
+pswj 2
+wx 0441004200
+pspwj
+EOF
+EXPECT=<<EOF
+{"string":"","offset":0,"section":"unknown","length":0,"type":"wide"}
+{"string":"","offset":0,"section":"unknown","length":0,"type":"wide"}
+{"string":"","offset":0,"section":"unknown","length":0,"type":"wide"}
+{"string":"A","offset":0,"section":"unknown","length":1,"type":"wide"}
+{"string":"AB","offset":0,"section":"unknown","length":2,"type":"wide"}
+EOF
+RUN

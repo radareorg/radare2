@@ -6252,12 +6252,15 @@ static void print_json_string(RCore *core, const char *block, int len, const cha
 	bool is_wide = !strcmp (type, "wide");
 	size_t slen = r_str_nlen (block, len);
 	char *tblock = (char *)block;
-	if (is_wide) {
+	if (is_wide && len > 0) {
 		int i;
 		// dewide
 		tblock = r_mem_dup (block, len);
+		if (!tblock) {
+			return;
+		}
 		for (i = 0; i < len; i++) {
-			if (tblock[i] && !tblock[i + 1]) {
+			if (i + 1 < len && tblock[i] && !tblock[i + 1]) {
 				memmove (tblock + i + 1, tblock + i + 2, len - i - 2);
 			} else {
 				tblock[i] = 0;
