@@ -5,27 +5,20 @@
 static const char cb36[] = "0123456789abcdefghijklmnopqrstuvwxyz";
 
 R_API void b36_fromnum(char *s, ut64 n) {
-	const int amount = n? (int)(log ((double)n) / log ((double)36)): 0;
-	char *p = s;
-	*p++ = '0';
-	*p++ = '_';
-	p += amount + 1;
-	*p-- = 0;
-	if (n == 0) {
-		*p = '0';
-	} else while (n > 0) {
-		*p-- = cb36[n % 36];
-		n /= 36;
+	int digits = 1;
+	ut64 rest;
+	for (rest = n / 36; rest; rest /= 36) {
+		digits++;
 	}
+	char *p = s + 2 + digits;
+	s[0] = '0';
+	s[1] = '_';
+	*p = 0;
+	do {
+		*--p = cb36[n % 36];
+		n /= 36;
+	} while (n);
 }
-
-static const ut64 pow36[36] = {
-	1, 36, 1296, 46656, 1679616, 60466176,
-	2176782336ULL, 78364164096ULL, 2821109907456ULL,
-	101559956668416ULL, 3656158440062976ULL,
-	131621703842267136ULL, 4738381338321616896ULL,
-	9223372036854775808ULL,
-};
 
 static const int index36[0x100] = {
 	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
@@ -60,17 +53,14 @@ static const int index36[0x100] = {
 
 R_API ut64 b36_tonum(const char *s) {
 	ut64 n = 0;
-	int pos = 0;
 	if (r_str_startswith (s, "0_")) {
 		s += 2;
 	}
-	while (true) {
-		int idx = index36 [(unsigned char )*s];
-		if (idx < 0 || pos >= (int)R_ARRAY_SIZE (pow36)) {
-			break;
+	int digit;
+	while ((digit = index36[(ut8)*s]) >= 0) {
+		if (r_mul_overflow (n, (ut64)36, &n) || r_add_overflow (n, (ut64)digit, &n)) {
+			return UT64_MAX;
 		}
-		n += pow36[pos] * idx;
-		pos++;
 		s++;
 	}
 	return n;
