@@ -75,11 +75,12 @@ bool test_pdb_tpi_cpp(void) {
 	mu_assert_eq (tpi_stream->header.idx_begin, 0x1000, "Wrong beginning index");
 
 	// tpi_stream->header.
-	mu_assert_eq (tpi_stream->types->length, 1148, "Incorrect number of types");
-	RListIter *it = r_list_iterator (tpi_stream->types);
+	mu_assert_eq (RVecPdbType_length (&tpi_stream->types), 1148, "Incorrect number of types");
 	SType *type;
-	while (r_list_iter_next (it)) {
-		type = r_list_iter_get (it);
+	ut32 index = tpi_stream->header.idx_begin;
+	R_VEC_FOREACH (&tpi_stream->types, type) {
+		mu_assert_eq (type->tpi_idx, index, "Type index must match its slot");
+		index++;
 		STypeInfo *type_info = &type->type_data;
 		if (type->tpi_idx == 0x1028) {
 			mu_assert_eq (type_info->leaf_type, eLF_PROCEDURE, "Incorrect data type");
@@ -298,13 +299,20 @@ bool test_pdb_tpi_rust(void) {
 	mu_assert_eq (tpi_stream->header.idx_begin, 0x1000, "Wrong beginning index");
 
 	// tpi_stream->header.
-	mu_assert_eq (tpi_stream->types->length, 4031, "Incorrect number of types");
-	RListIter *it = r_list_iterator (tpi_stream->types);
+	mu_assert_eq (RVecPdbType_length (&tpi_stream->types), 4031, "Incorrect number of types");
 	SType *type;
-	while (r_list_iter_next (it)) {
-		type = r_list_iter_get (it);
+	ut32 index = tpi_stream->header.idx_begin;
+	R_VEC_FOREACH (&tpi_stream->types, type) {
+		mu_assert_eq (type->tpi_idx, index, "Type index must match its slot");
+		index++;
 		STypeInfo *type_info = &type->type_data;
-		if (type->tpi_idx == 0x101B) {
+		if (type->tpi_idx == 0x100C) {
+			mu_assert_eq (type_info->leaf_type, eLF_FIELDLIST, "Empty field list");
+			RList *members = NULL;
+			type_info->cb->get_members (tpi_stream, type_info, &members);
+			mu_assert_notnull (members, "Empty list is distinct from a missing list");
+			mu_assert_eq (members->length, 0, "Empty list has no members");
+		} else if (type->tpi_idx == 0x101B) {
 			mu_assert_eq (type_info->leaf_type, eLF_PROCEDURE, "Incorrect data type");
 			SType *arglist;
 			type_info->cb->get_arglist (tpi_stream, type_info, (void **)&arglist);
@@ -754,7 +762,7 @@ bool test_pdb_fieldlist_continuation(void) {
 		mu_assert_true (pdb_info_tpi (&pdb, records, 3, indices[i]), "parse chained field list");
 		STpiStream *ss = pdb_stream_at (pdb.pdb_streams, ePDB_STREAM_TPI);
 		mu_assert_notnull (ss, "TPI stream present");
-		SType *type = r_list_get_n (ss->types, 2);
+		SType *type = RVecPdbType_at (&ss->types, 2);
 		RList *members = NULL;
 		type->type_data.cb->get_members (ss, &type->type_data, &members);
 		mu_assert_eq (r_list_length (members), i? 1: 2, "continuation members or bounded invalid link");
@@ -793,7 +801,7 @@ bool test_pdb_fieldlist_invalid_continuation(void) {
 		mu_assert_true (pdb_info_tpi (&pdb, records[i], 3, UT32_MAX), "parse cyclic or truncated continuation");
 		STpiStream *ss = pdb_stream_at (pdb.pdb_streams, ePDB_STREAM_TPI);
 		mu_assert_notnull (ss, "TPI stream present");
-		SType *type = r_list_get_n (ss->types, 2);
+		SType *type = RVecPdbType_at (&ss->types, 2);
 		RList *members = NULL;
 		type->type_data.cb->get_members (ss, &type->type_data, &members);
 		mu_assert_eq (r_list_length (members), i? 1: 2, "do not duplicate members on a cycle");

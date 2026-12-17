@@ -395,7 +395,7 @@ static int pdb_read_root(RBinPdb *pdb) {
 			ss = R_NEW0 (STpiStream);
 			init_tpi_stream (ss);
 			if (!parse_tpi_stream (ss, &stream_file)) {
-				r_list_free (ss->types);
+				ss->free_ (ss, ss);
 				free (ss);
 				goto error;
 			}
@@ -982,16 +982,15 @@ static void print_enum(STpiStream *ss, const char *name, const char *type, const
 	r_strbuf_append (sb, "};\n");
 }
 
-static void print_types_regular(STpiStream *ss, const RList *types, RStrBuf *sb) {
-	if (!types || !sb) {
+static void print_types_regular(STpiStream *ss, RStrBuf *sb) {
+	if (!sb) {
 		return;
 	}
 	SType *type;
-	RListIter *it;
-	r_list_foreach (types, it, type) {
+	R_VEC_FOREACH (&ss->types, type) {
 		STypeInfo *type_info = &type->type_data;
 		// skip unprintable types
-		if (!type || !is_printable_type (type_info->leaf_type)) {
+		if (!is_printable_type (type_info->leaf_type)) {
 			continue;
 		}
 		// skip forward references
@@ -1034,20 +1033,19 @@ static void print_types_regular(STpiStream *ss, const RList *types, RStrBuf *sb)
 	}
 }
 
-static void print_types_json(const RBinPdb *pdb, PJ *pj, STpiStream *ss, const RList *types) {
-	if (!pdb || !types || !pj) {
+static void print_types_json(const RBinPdb *pdb, PJ *pj, STpiStream *ss) {
+	if (!pdb || !pj) {
 		return;
 	}
 
 	SType *type;
-	RListIter *it;
 
 	pj_ka (pj, "types");
 
-	r_list_foreach (types, it, type) {
+	R_VEC_FOREACH (&ss->types, type) {
 		STypeInfo *type_info = &type->type_data;
 		// skip unprintable types
-		if (!type || !is_printable_type (type_info->leaf_type)) {
+		if (!is_printable_type (type_info->leaf_type)) {
 			continue;
 		}
 		// skip forward references
@@ -1163,21 +1161,20 @@ static bool has_unsupported_layout(STpiStream *ss, STypeInfo *type) {
 	if (index < ss->ctx.base_idx) {
 		return true;
 	}
-	SType *fields = r_list_get_n (ss->ctx.types_list, index - ss->ctx.base_idx);
+	SType *fields = RVecPdbType_at (&ss->types, index - ss->ctx.base_idx);
 	return !fields || fields->type_data.leaf_type != eLF_FIELDLIST || !fields->type_data.type_info
 		|| ((SLF_FIELDLIST *)fields->type_data.type_info)->unsupported_layout;
 }
 
-static void print_types_format(STpiStream *ss, const RList *types, RStrBuf *sb) {
-	if (!types || !sb) {
+static void print_types_format(STpiStream *ss, RStrBuf *sb) {
+	if (!sb) {
 		return;
 	}
 	SType *type;
-	RListIter *it;
-	r_list_foreach (types, it, type) {
+	R_VEC_FOREACH (&ss->types, type) {
 		STypeInfo *type_info = &type->type_data;
 		// skip unprintable types and enums
-		if (!type || !is_printable_type (type_info->leaf_type) || type_info->leaf_type == eLF_ENUM) {
+		if (!is_printable_type (type_info->leaf_type) || type_info->leaf_type == eLF_ENUM) {
 			continue;
 		}
 		// skip forward references
@@ -1260,14 +1257,14 @@ static char *print_types(const RBinPdb *pdb, PJ *pj, const int mode) {
 		case 'd': {
 			RStrBuf sb;
 			r_strbuf_init (&sb);
-			print_types_regular (ss, ss->types, &sb);
+			print_types_regular (ss, &sb);
 			return r_strbuf_drain_nofree (&sb);
 		}
-		case 'j': print_types_json (pdb, pj, ss, ss->types); return NULL;
+		case 'j': print_types_json (pdb, pj, ss); return NULL;
 		case 'r': {
 			RStrBuf sb;
 			r_strbuf_init (&sb);
-			print_types_format (ss, ss->types, &sb);
+			print_types_format (ss, &sb);
 			return r_strbuf_drain_nofree (&sb);
 		}
 		}

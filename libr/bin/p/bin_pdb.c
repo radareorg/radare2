@@ -179,19 +179,14 @@ static char *types(RBinFile *bf) {
 
 	// Get the TPI stream from the streams list
 	STpiStream *tpi_stream = pdb_stream_at (obj->pdb.pdb_streams, ePDB_STREAM_TPI);
-	if (!tpi_stream || !tpi_stream->types) {
+	if (!tpi_stream) {
 		r_strbuf_free (sb);
 		return NULL;
 	}
 
 	// Iterate through all types and extract struct/union/enum definitions
-	RListIter *it = r_list_iterator (tpi_stream->types);
-	while (r_list_iter_next (it)) {
-		SType *type = r_list_iter_get (it);
-		if (!type) {
-			continue;
-		}
-
+	SType *type;
+	R_VEC_FOREACH (&tpi_stream->types, type) {
 		STypeInfo *type_info = &type->type_data;
 		switch (type_info->leaf_type) {
 		case eLF_STRUCTURE:

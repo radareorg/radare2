@@ -3,6 +3,7 @@
 
 #define _R_LIST_C
 #include <r_util.h>
+#include <r_vec.h>
 
 #define READ_PAGE_FAIL 0x01
 
@@ -1081,17 +1082,19 @@ typedef struct {
 	STypeInfo type_data;
 } SType;
 
+R_VEC_TYPE (RVecPdbType, SType);
 
 // TPI context structure
 typedef struct {
 	unsigned int base_idx;
-	RList *types_list;
 	int print_depth; // nested get_print_type calls
 } STpiContext;
 
 typedef struct stpi_stream_t {
 	STPIHeader header;
-	RList *types;
+	RVecPdbType types;
+	SLF_FIELDLIST empty_fields;
+	RList empty_members;
 	STpiContext ctx;
 
 	free_func free_;
