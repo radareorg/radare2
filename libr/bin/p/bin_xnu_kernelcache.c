@@ -11,6 +11,7 @@
 
 typedef bool(*ROnRebaseFunc)(ut64 offset, ut64 decorated_addr, void *user_data);
 typedef int (*RIOReadFunc)(RIO *io, RIODesc *fd, ut8 *buf, int count);
+typedef bool (*RIOCloseFunc)(RIODesc *fd);
 
 typedef struct _RKernelCacheObj {
 	RBuffer *cache_buf;
@@ -80,10 +81,11 @@ typedef struct _RRebaseInfo {
 	ut64 kernel_base;
 } RRebaseInfo;
 
-// io plugins are shared process-wide, keep the replaced read callback until the last kernelcache using it is freed
+// io plugins are shared process-wide, keep the replaced callbacks until the last kernelcache using it is freed
 typedef struct _RSwizzledIOPlugin {
 	RIOPlugin *plugin;
 	RIOReadFunc original_io_read;
+	RIOCloseFunc original_io_close;
 	int users;
 } RSwizzledIOPlugin;
 
@@ -191,6 +193,7 @@ static ut64 r_rebase_offset_to_paddr(RKernelCacheObj *obj, const RVecSection *se
 static void swizzle_io_read(RKernelCacheObj *obj, RBinFile *bf);
 static void unswizzle_io_read(RKernelCacheObj *obj);
 static int kernelcache_io_read(RIO *io, RIODesc *fd, ut8 *buf, int count);
+static bool kernelcache_io_close(RIODesc *fd);
 static void rebase_buffer(RKernelCacheObj *obj, ut64 off, RIODesc *fd, ut8 *buf, int count);
 static void rebase_buffer_fixup(RKernelCacheObj *kobj, ut64 off, RIODesc *fd, ut8 *buf, int count);
 
@@ -2909,7 +2912,9 @@ static void swizzle_io_read(RKernelCacheObj *obj, RBinFile *bf) {
 		}
 		swizzled->plugin = plugin;
 		swizzled->original_io_read = plugin->read;
+		swizzled->original_io_close = plugin->close;
 		plugin->read = &kernelcache_io_read;
+		plugin->close = &kernelcache_io_close;
 	}
 	swizzled->users++;
 	obj->swizzled_io_plugin = plugin;
@@ -2925,6 +2930,9 @@ static void unswizzle_io_read(RKernelCacheObj *obj) {
 		if (swizzled->plugin->read == &kernelcache_io_read) {
 			swizzled->plugin->read = swizzled->original_io_read;
 		}
+		if (swizzled->plugin->close == &kernelcache_io_close) {
+			swizzled->plugin->close = swizzled->original_io_close;
+		}
 		memset (swizzled, 0, sizeof (RSwizzledIOPlugin));
 	}
 }
@@ -2933,7 +2941,33 @@ static bool is_kernelcache_bf(RBinFile *bf, int fd) {
 	if (bf->fd != fd || !bf->bo || !bf->bo->bin_obj || !bf->bo->plugin) {
 		return false;
 	}
-	return !strcmp (bf->bo->plugin->meta.name, "kernelcache");
+	if (strcmp (bf->bo->plugin->meta.name, "kernelcache")) {
+		return false;
+	}
+	// once its descriptor is closed the fd may be reused by another file
+	RKernelCacheObj *obj = bf->bo->bin_obj;
+	return obj->swizzled_io_plugin != NULL;
+}
+
+static bool kernelcache_io_close(RIODesc *fd) {
+	RSwizzledIOPlugin *swizzled = get_swizzled_io_plugin (fd->plugin);
+	RIOCloseFunc original_io_close = swizzled? swizzled->original_io_close: NULL;
+	if (original_io_close && !original_io_close (fd)) {
+		return false;
+	}
+	RCore *core = fd->io? (RCore *)fd->io->coreb.core: NULL;
+	if (!core || !core->bin || !core->bin->binfiles) {
+		return true;
+	}
+	// stop rebasing for the kernelcaches loaded from this descriptor
+	RListIter *iter;
+	RBinFile *bf;
+	r_list_foreach (core->bin->binfiles, iter, bf) {
+		if (is_kernelcache_bf (bf, fd->fd)) {
+			unswizzle_io_read (bf->bo->bin_obj);
+		}
+	}
+	return true;
 }
 
 static int kernelcache_io_read(RIO *io, RIODesc *fd, ut8 *buf, int count) {

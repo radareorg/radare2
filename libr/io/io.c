@@ -120,7 +120,12 @@ R_API bool r_io_reopen(RIO* io, int fd, int perm, int mode) {
 	}
 	const char *uri = fold->referer? fold->referer: fold->uri;
 #if R2__WINDOWS__
-	if (fold->plugin->close && !fold->plugin->close (fold)) {
+	// the fd survives the reopen, plugin hooks must not see it as closed
+	const int fold_fd = fold->fd;
+	fold->fd = -1;
+	const bool closed = !fold->plugin->close || fold->plugin->close (fold);
+	fold->fd = fold_fd;
+	if (!closed) {
 		return false;
 	}
 	RIODesc *fnew = r_io_open_nomap (io, uri, perm, mode);
