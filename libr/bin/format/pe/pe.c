@@ -910,40 +910,56 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 	ut32 i, ordinal = 0;
 	for (i = 0; i < count; i += 1 + symbols[i].n_numaux) {
 		const struct coff_symbol *sym = &symbols[i];
-		const ut16 secnum = r_read_le16 (&sym->n_scnum);
-		const bool local = sym->n_sclass == COFF_SYM_CLASS_STATIC;
-		// IMAGE_SYM_ABSOLUTE: the value is a constant, not an address
-		const bool absolute = secnum == COFF_SYM_SCNUM_ABS;
-		if (!secnum || (!absolute && secnum > pe->num_sections) || (!local && sym->n_sclass != COFF_SYM_CLASS_EXTERNAL)) {
-			continue;
-		}
-		const PE_(image_section_header) *section = absolute? NULL: &pe->section_header[secnum - 1];
-		if (section && !section->SizeOfRawData && !section->Misc.VirtualSize) {
-			continue;
-		}
-		const bool func = COFF_SYM_GET_DTYPE (r_read_le16 (&sym->n_type)) == COFF_SYM_DTYPE_FUNCTION;
-		if (local && !func && sym->n_numaux) {
-			continue;
-		}
-		char name[PE_NAME_LENGTH + 1];
-		if (r_read_le32 (sym->n_name)) {
-			memcpy (name, sym->n_name, sizeof (sym->n_name));
-			name[sizeof (sym->n_name)] = 0;
-		} else if (!coff_read_name (pe, r_read_le32 (sym->n_name + 4), (ut8 *)name, sizeof (name))) {
-			snprintf (name, sizeof (name), "unk_%u", ordinal);
-		}
-		if (!func && ((local && *name == '.') || R_STR_STARTSWITH_ANY (name, "__imp_", "_imp__"))) {
-			continue;
+		const bool file = sym->n_sclass == COFF_SYM_CLASS_FILE;
+		const bool local = file || sym->n_sclass == COFF_SYM_CLASS_STATIC;
+		const PE_(image_section_header) *section = NULL;
+		const char *src = sym->n_name;
+		size_t len = sizeof (sym->n_name);
+		bool func = false;
+		if (file) {
+			if (!sym->n_numaux || sym->n_numaux >= count - i) {
+				continue;
+			}
+			src = (const char *)(sym + 1);
+			len = R_MIN (sym->n_numaux * sizeof (*sym), PE_NAME_LENGTH);
+		} else {
+			const ut16 secnum = r_read_le16 (&sym->n_scnum);
+			const bool absolute = secnum == COFF_SYM_SCNUM_ABS;
+			if (!secnum || (!absolute && secnum > pe->num_sections) || (!local && sym->n_sclass != COFF_SYM_CLASS_EXTERNAL)) {
+				continue;
+			}
+			section = absolute? NULL: &pe->section_header[secnum - 1];
+			if (section && !section->SizeOfRawData && !section->Misc.VirtualSize) {
+				continue;
+			}
+			func = COFF_SYM_GET_DTYPE (r_read_le16 (&sym->n_type)) == COFF_SYM_DTYPE_FUNCTION;
+			if (local && !func && sym->n_numaux) {
+				continue;
+			}
 		}
 		struct r_bin_pe_export_t *exp = RVecPEExport_emplace_back (exports);
 		if (!exp) {
 			break;
 		}
+		char *name = (char *)exp->name;
+		if (r_read_le32 (src)) {
+			memcpy (name, src, len);
+			name[len] = 0;
+		} else if (!coff_read_name (pe, r_read_le32 (src + 4), exp->name, sizeof (exp->name))) {
+			*name = 0;
+		}
+		if (file? !*name: !func && ((local && *name == '.') || R_STR_STARTSWITH_ANY (name, "__imp_", "_imp__"))) {
+			RVecPEExport_pop_back (exports);
+			continue;
+		}
+		if (!*name) {
+			snprintf (name, sizeof (exp->name), "unk_%u", ordinal);
+		}
 		exp->ordinal = ordinal++;
 		exp->bind = local? R_BIN_BIND_LOCAL_STR: R_BIN_BIND_GLOBAL_STR;
-		if (absolute) {
+		if (!section) {
 			exp->vaddr = exp->paddr = UT64_MAX;
-			exp->type = func? R_BIN_TYPE_FUNC_STR: R_BIN_TYPE_NOTYPE_STR;
+			exp->type = file? R_BIN_TYPE_FILE_STR: func? R_BIN_TYPE_FUNC_STR: R_BIN_TYPE_NOTYPE_STR;
 		} else {
 			const ut32 value = r_read_le32 (&sym->n_value);
 			const ut32 raw = section->PointerToRawData;
@@ -954,7 +970,6 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 			exp->type = func? R_BIN_TYPE_FUNC_STR: exec? R_BIN_TYPE_UNKNOWN_STR: R_BIN_TYPE_OBJECT_STR;
 		}
 		exp->libname[0] = exp->forwarder[0] = 0;
-		r_str_ncpy ((char *)exp->name, name, sizeof (exp->name));
 	}
 	free (symbols);
 }

@@ -5,7 +5,7 @@ isq~?
 isq~0x00401,.dll imp.,_obj
 EOF
 EXPECT=<<EOF
-171
+191
 0x00401000 0 ___mingw_CRTStartup
 0x00401110 0 __gnu_exception_handler@4
 0x00401280 0 _mainCRTStartup
@@ -97,13 +97,93 @@ RUN
 NAME=PE a2 COFF absolute symbols are listed with no address
 FILE=bins/pe/a2.exe
 CMDS=<<EOF
-is~__size_of_
+is,nth/cols/paddr/vaddr/bind/type/size/name,:csv~__size_of_
 f~size_of_
 EOF
 EXPECT=<<EOF
-59  ---------- ---------- GLOBAL NOTYPE 0                 __size_of_stack_commit__
-60  ---------- ---------- GLOBAL NOTYPE 0                 __size_of_stack_reserve__
-72  ---------- ---------- GLOBAL NOTYPE 0                 __size_of_heap_commit__
-115 ---------- ---------- GLOBAL NOTYPE 0                 __size_of_heap_reserve__
+79,----------,----------,GLOBAL,NOTYPE,0,__size_of_stack_commit__
+80,----------,----------,GLOBAL,NOTYPE,0,__size_of_stack_reserve__
+92,----------,----------,GLOBAL,NOTYPE,0,__size_of_heap_commit__
+135,----------,----------,GLOBAL,NOTYPE,0,__size_of_heap_reserve__
+EOF
+RUN
+
+NAME=PE COFF C_FILE records are LOCAL FILE symbols without flags
+FILE=bins/pe/a2.exe
+CMDS=<<EOF
+is~ FILE ~?
+is,type/eq/FILE,nth/cols/paddr/vaddr/bind/type/size/name,:csv~:1..4
+f~crt1.c
+EOF
+EXPECT=<<EOF
+20
+0,----------,----------,LOCAL,FILE,0,crt1.c
+7,----------,----------,LOCAL,FILE,0,cygming-crtbegin.c
+13,----------,----------,LOCAL,FILE,0,h.c
+EOF
+RUN
+
+NAME=PE COFF C_FILE long names come from the string table
+FILE=bins/pe/torivahti.exe
+CMDS=<<EOF
+is~ FILE ~?
+is,type/eq/FILE,nth/cols/paddr/vaddr/bind/type/size/name,:csv~:1..4
+EOF
+EXPECT=<<EOF
+135
+0,----------,----------,LOCAL,FILE,0,crtexe.c
+147,----------,----------,LOCAL,FILE,0,qrsdynamicobject_capi.cpp
+158,----------,----------,LOCAL,FILE,0,libqmlrswrapper.cpp
+EOF
+RUN
+
+NAME=PE COFF C_FILE names may fill two auxiliary records
+FILE=malloc://0x7000
+CMDS=<<EOF
+wff bins/pe/a2.exe
+# Use all 36 bytes before _obj without a terminating NUL
+wv1 2 @ 0x3743
+w file_name_spanning_two_aux_records.c @ 0x3744
+obf
+is,nth/cols/type/name,:csv~file_name_spanning,_obj
+EOF
+EXPECT=<<EOF
+7,FILE,file_name_spanning_two_aux_records.c
+8,OBJ,_obj
+EOF
+RUN
+
+NAME=PE COFF C_FILE skips missing auxiliary data and invalid string offsets
+FILE=malloc://0x7000
+CMDS=<<EOF
+wff bins/pe/a2.exe
+# Remove the first file's auxiliary record and invalidate the second file's offset
+wv1 0 @ 0x3611
+wv8 0xffffffff00000000 @ 0x3744
+obf
+is~ FILE ~?
+is,nth/cols/type/name,:csv~mingw_CRTStartup,EH_FRAME_BEGIN
+is,type/eq/FILE,nth/cols/type/name,:csv~:1
+EOF
+EXPECT=<<EOF
+18
+0,FUNC,___mingw_CRTStartup
+6,OBJ,___EH_FRAME_BEGIN__
+11,FILE,h.c
+EOF
+RUN
+
+NAME=PE COFF C_FILE ignores auxiliary data past NumberOfSymbols
+FILE=malloc://0x7000
+CMDS=<<EOF
+wff bins/pe/a2.exe
+# End the symbol table at the second .file record
+wv4 18 @ 0x90
+obf
+is,nth/cols/type/name,:csv~FILE,__onexit
+EOF
+EXPECT=<<EOF
+0,FILE,crt1.c
+6,FUNC,__onexit
 EOF
 RUN
