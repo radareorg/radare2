@@ -1029,6 +1029,34 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=/as x86_64 cdq does not copy eax into edx
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e asm.os=linux
+wx 31d2b83c0000009989d00f05b83c0000000f05
+/as
+EOF
+EXPECT=<<EOF
+0x00000011 exit
+EOF
+RUN
+
+NAME=/as x86_64 movsx sign-extends its source
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e asm.os=linux
+wx b9e70000000fbec10f05b9e70000000fb6c10f05
+/as
+EOF
+EXPECT=<<EOF
+0x00000012 exit_group
+EOF
+RUN
+
 NAME=/as x86_64 function unknown skips linear fallback
 FILE=malloc://512
 CMDS=<<EOF

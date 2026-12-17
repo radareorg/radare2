@@ -369,6 +369,23 @@ static bool syscall_value_from_src(SyscallRegMap *map, SyscallRegState *state, R
 	return false;
 }
 
+// a signed move from a narrower register sign-extends it; any other signed move (cdq writes
+// the sign of eax to edx) is not a copy of its source, so its value is unknown
+static bool syscall_sign_extend(SyscallRegMap *map, RAnalValue *dst, RAnalValue *src, SyscallRegValue *value) {
+	if (!syscall_arch_value_is_reg (src)) {
+		return true;
+	}
+	RRegItem *di = syscall_reg_item (map, dst->reg);
+	RRegItem *si = syscall_reg_item (map, src->reg);
+	const bool wider = di && si && si->size > 0 && di->size > si->size;
+	if (wider && si->size < 64 && (value->value >> (si->size - 1)) & 1) {
+		value->value |= UT64_MAX << si->size;
+	}
+	r_unref (di);
+	r_unref (si);
+	return wider;
+}
+
 static bool syscall_value_from_lea(SyscallRegMap *map, SyscallRegState *state, RAnalValue *src, SyscallRegValue *value) {
 	ut64 acc = 0;
 	SyscallRegValue part;
@@ -539,7 +556,8 @@ static void syscall_transfer_op(RCore *core, SyscallRegMap *map, SyscallRegState
 	case R_ANAL_OP_TYPE_MOV:
 		if (dst && dst->reg && !dst->memref) {
 			value = syscall_reg_unknown ();
-			if (syscall_value_from_src (map, state, op, src, &value)) {
+			if (syscall_value_from_src (map, state, op, src, &value)
+					&& (!op->sign || syscall_sign_extend (map, dst, src, &value))) {
 				syscall_state_write (map, state, dst->reg, value);
 			} else {
 				syscall_state_write (map, state, dst->reg, syscall_reg_unknown ());
