@@ -414,6 +414,7 @@ RUN
 NAME=PDB type records without content are not kept as types
 FILE=bins/pdb/truncated-type-records.pdb
 CMDS=<<EOF
+ts- *
 iy
 idp bins/pdb/truncated-type-records.pdb
 ts

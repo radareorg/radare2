@@ -1069,21 +1069,17 @@ typedef struct {
 	get_print_type_ get_print_type;
 } STypeInfoCallbacks;
 
-R_PACKED(
 typedef struct {
 	ELeafType leaf_type;
 	void *type_info;
 	const STypeInfoCallbacks *cb; // never NULL
-}) STypeInfo;
+} STypeInfo;
 
-R_PACKED(
 typedef struct {
 	ut16 length;
 	ut32 tpi_idx;
 	STypeInfo type_data;
-
-//	free_func free_;
-}) SType;
+} SType;
 
 
 // TPI context structure
