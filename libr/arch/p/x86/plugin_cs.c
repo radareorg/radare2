@@ -3189,10 +3189,52 @@ static bool load_store_writes_mem(cs_insn *insn) {
 	}
 }
 
+// the sign extensions name no operand: list the accumulator they read and the register they write
+static bool fill_sign_extend_vals(RAnalOp *op, csh handle, cs_insn *insn) {
+	x86_reg src, dst;
+	switch (insn->id) {
+	case X86_INS_CBW:
+		src = X86_REG_AL;
+		dst = X86_REG_AX;
+		break;
+	case X86_INS_CWDE:
+		src = X86_REG_AX;
+		dst = X86_REG_EAX;
+		break;
+	case X86_INS_CDQE:
+		src = X86_REG_EAX;
+		dst = X86_REG_RAX;
+		break;
+	case X86_INS_CWD:
+		src = X86_REG_AX;
+		dst = X86_REG_DX;
+		break;
+	case X86_INS_CDQ:
+		src = X86_REG_EAX;
+		dst = X86_REG_EDX;
+		break;
+	case X86_INS_CQO:
+		src = X86_REG_RAX;
+		dst = X86_REG_RDX;
+		break;
+	default:
+		return false;
+	}
+	RAnalValue *val = RVecRArchValue_emplace_back (&op->srcs);
+	val->type = R_ANAL_VAL_REG;
+	val->reg = cs_reg_name (handle, src);
+	val->access = R_PERM_R;
+	val = RVecRArchValue_emplace_back (&op->dsts);
+	val->type = R_ANAL_VAL_REG;
+	val->reg = cs_reg_name (handle, dst);
+	val->access = R_PERM_W;
+	return true;
+}
+
 static void op_fillval(RArchSession *a, RAnalOp *op, csh handle, cs_insn *insn, int mode) {
 	int i;
 	set_access_info (a, op, handle, insn, mode);
-	if (!INSOPS) {
+	if (fill_sign_extend_vals (op, handle, insn) || !INSOPS) {
 		return;
 	}
 	switch (op->type & R_ANAL_OP_TYPE_MASK) {
@@ -3846,6 +3888,15 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 			op->scale = INSOP (1).mem.scale;
 		}
 		}
+		break;
+	case X86_INS_CBW:
+	case X86_INS_CWDE:
+	case X86_INS_CDQE:
+	case X86_INS_CWD:
+	case X86_INS_CDQ:
+	case X86_INS_CQO:
+		op->type = R_ANAL_OP_TYPE_MOV;
+		op->sign = true;
 		break;
 	// comiss
 	case X86_INS_COMISD:
