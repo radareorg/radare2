@@ -5667,11 +5667,11 @@ static void fill_symbol(ELFOBJ *eo, RBinElfSymbol *symbol, RBinSymbol *sym) {
 		vaddr = UT64_MAX;
 		paddr = UT64_MAX;
 	} else if (symbol->st_shndx == SHN_ABS) {
-		// gABI: no relocation moves an absolute value; only a typed one aliasing the file keeps an offset
+		// gABI: no relocation moves an absolute value; only a typed one in a loaded image keeps an offset
 		vaddr = symbol->st_value;
 		paddr = UT64_MAX;
 		const char *type = symbol->type;
-		if (type && (!strcmp (type, R_BIN_TYPE_FUNC_STR) || !strcmp (type, R_BIN_TYPE_OBJECT_STR))) {
+		if (!is_bin_etrel (eo) && type && (!strcmp (type, R_BIN_TYPE_FUNC_STR) || !strcmp (type, R_BIN_TYPE_OBJECT_STR))) {
 			const ut64 offset = Elf_(v2p) (eo, vaddr);
 			if (offset < eo->size) {
 				paddr = offset;

@@ -279,6 +279,9 @@ static int rabin_dump_symbols(RCons *cons, RBin *bin, int len) {
 	RBinSymbol *symbol;
 	int olen = len;
 	R_VEC_FOREACH (symbols, symbol) {
+		if (symbol->paddr == UT64_MAX) {
+			continue;
+		}
 		if (symbol->attr.size && (olen > symbol->attr.size || !olen)) {
 			len = symbol->attr.size;
 		} else if (!symbol->attr.size && !olen) {

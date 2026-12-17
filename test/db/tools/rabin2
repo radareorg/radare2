@@ -1439,6 +1439,17 @@ RABIN2_RESRAW=
 EOF
 RUN
 
+NAME=rabin2 -O d/s skips symbols without file offsets
+FILE=--
+CMDS=rabin2 -O d/s/8 bins/elf/arm-abs-thumb.o
+EXPECT=<<EOF
+$t fff7feff7047d4d4
+.text fff7feff7047d4d4
+f fff7feff7047d4d4
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=rabin2 -O invalid arguments (#15449)
 FILE=bins/elf/analysis/x86-helloworld-gcc
 CMDS=<<EOF
