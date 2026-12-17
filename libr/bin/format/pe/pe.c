@@ -503,11 +503,11 @@ static PE_DWord bin_pe_va_to_rva(RBinPEObj *pe, PE_DWord va) {
 	return va - imageBase;
 }
 
-static bool bin_pe_parse_imports(RBinPEObj *pe,
-	RVecPEImport *imports,
-	const char *dll_name,
-	PE_DWord OriginalFirstThunk,
-	PE_DWord FirstThunk) {
+static PE_DWord delay_import_rva(RBinPEObj *pe, bool va_form, PE_DWord addr) {
+	return va_form? bin_pe_va_to_rva (pe, addr): addr;
+}
+
+static bool bin_pe_parse_imports(RBinPEObj *pe, RVecPEImport *imports, const char *dll_name, PE_DWord OriginalFirstThunk, PE_DWord FirstThunk, bool va_form, ut64 *thunk_budget) {
 	char import_name[PE_NAME_LENGTH + 1];
 	char name[PE_NAME_LENGTH + 1];
 	PE_Word import_hint, import_ordinal = 0;
@@ -518,6 +518,7 @@ static bool bin_pe_parse_imports(RBinPEObj *pe,
 	char *sdb_module = NULL;
 	char *symdllname = NULL;
 	bool success = false;
+	const size_t first = RVecPEImport_length (imports);
 
 	if (R_STR_ISEMPTY (dll_name) || *dll_name == '0') {
 		return false;
@@ -537,11 +538,12 @@ static bool bin_pe_parse_imports(RBinPEObj *pe,
 		if (!import_table) {
 			break;
 		}
-		// every import owns a thunk slot, descriptors sharing tables cannot list more than the file holds
-		if (RVecPEImport_length (imports) >= pe->size / sizeof (PE_DWord)) {
+		// Shared tables consume the same budget even when a descriptor rolls back.
+		if (!*thunk_budget) {
 			R_LOG_WARN ("PE import descriptors list more thunks than the file holds");
 			goto beach;
 		}
+		(*thunk_budget)--;
 		if (import_table == PE_DWORD_MAX) {
 			R_LOG_WARN ("read (import table)");
 			goto error;
@@ -585,7 +587,7 @@ static bool bin_pe_parse_imports(RBinPEObj *pe,
 				}
 			} else {
 				import_ordinal++;
-				const ut64 off = PE_(va2pa) (pe, import_table);
+				const ut64 off = PE_(va2pa) (pe, delay_import_rva (pe, va_form, import_table));
 				if (off > pe->size || (off + sizeof (PE_Word)) > pe->size) {
 					R_LOG_WARN ("off > pe->size");
 					goto error;
@@ -634,7 +636,9 @@ static bool bin_pe_parse_imports(RBinPEObj *pe,
 	goto beach;
 
 error:
-	RVecPEImport_clear (imports);
+	if (RVecPEImport_length (imports) > first) {
+		RVecPEImport_erase_back (imports, RVecPEImport_at (imports, first));
+	}
 beach:
 	sdb_free (db);
 	free (symdllname);
@@ -1545,13 +1549,11 @@ static int read_image_import_directory(RBuffer *b, ut64 addr, PE_(image_import_d
 	return sizeof (PE_(image_import_directory));
 }
 
-static int read_image_delay_import_directory(RBuffer *b, ut64 addr, PE_(image_delay_import_directory) * directory) {
-	st64 o_addr = r_buf_seek (b, 0, R_BUF_CUR);
-	if (r_buf_seek (b, addr, R_BUF_SET) == -1) {
-		return -1;
+static bool read_image_delay_import_directory(RBuffer *b, ut64 addr, PE_(image_delay_import_directory) *directory) {
+	ut8 buf[sizeof (*directory)];
+	if (r_buf_read_at (b, addr, buf, sizeof (buf)) != sizeof (buf)) {
+		return false;
 	}
-	ut8 buf[sizeof (PE_(image_delay_import_directory))];
-	r_buf_read (b, buf, sizeof (buf));
 	PE_READ_STRUCT_FIELD (directory, PE_(image_delay_import_directory), Attributes, 32);
 	PE_READ_STRUCT_FIELD (directory, PE_(image_delay_import_directory), Name, 32);
 	PE_READ_STRUCT_FIELD (directory, PE_(image_delay_import_directory), ModulePlugin, 32);
@@ -1560,8 +1562,7 @@ static int read_image_delay_import_directory(RBuffer *b, ut64 addr, PE_(image_de
 	PE_READ_STRUCT_FIELD (directory, PE_(image_delay_import_directory), BoundDelayImportTable, 32);
 	PE_READ_STRUCT_FIELD (directory, PE_(image_delay_import_directory), UnloadDelayImportTable, 32);
 	PE_READ_STRUCT_FIELD (directory, PE_(image_delay_import_directory), TimeStamp, 32);
-	r_buf_seek (b, o_addr, R_BUF_SET);
-	return sizeof (PE_(image_delay_import_directory));
+	return true;
 }
 
 static bool is_null_delay_import_directory(const PE_(image_delay_import_directory) *dir) {
@@ -1571,19 +1572,25 @@ static bool is_null_delay_import_directory(const PE_(image_delay_import_director
 		!dir->TimeStamp;
 }
 
-static ut64 get_delay_import_directory_last(RBinPEObj *pe) {
-	ut64 off = pe->delay_import_directory_offset;
-	ut64 size = pe->delay_import_directory_size;
-	if (!off || off >= pe->size || size < sizeof (PE_(image_delay_import_directory))) {
-		return 0;
+// Pre-VC7 descriptors without dlattrRva store VAs in both fields and named thunks.
+static bool delay_import_is_va(const PE_(image_delay_import_directory) *dir) {
+	return !(dir->Attributes & 1);
+}
+
+static const PE_(image_delay_import_directory) *next_delay_import(RBinPEObj *pe, size_t *index, char *name, size_t name_size) {
+	const size_t count = pe->delay_import_directory_size / sizeof (*pe->delay_import_directory);
+	while (*index < count) {
+		const PE_(image_delay_import_directory) *dir = &pe->delay_import_directory[*index];
+		(*index)++;
+		if (!dir->Name || !dir->DelayImportNameTable) {
+			continue;
+		}
+		const PE_DWord rva = delay_import_rva (pe, delay_import_is_va (dir), dir->Name);
+		if (read_libname (pe, PE_(va2pa) (pe, rva), name, name_size)) {
+			return dir;
+		}
 	}
-	ut64 maxsize = pe->size - off;
-	if (size > maxsize) {
-		R_LOG_WARN ("read (delay import directory too big)");
-		size = maxsize;
-		pe->delay_import_directory_size = size;
-	}
-	return off + size;
+	return NULL;
 }
 
 static ut64 get_data_directory_max_size(RBinPEObj *pe, ut64 offset) {
@@ -1610,22 +1617,14 @@ static int bin_pe_init_imports(RBinPEObj *pe) {
 
 	PE_DWord import_dir_paddr = PE_(va2pa) (pe, data_dir_import->VirtualAddress);
 	PE_DWord import_dir_offset = PE_(va2pa) (pe, data_dir_import->VirtualAddress);
-	PE_DWord delay_import_dir_offset = data_dir_delay_import
-		? PE_(va2pa) (pe, data_dir_delay_import->VirtualAddress)
-		: 0;
+	PE_DWord delay_import_dir_offset = PE_(va2pa) (pe, data_dir_delay_import->VirtualAddress);
 
 	PE_(image_import_directory) *import_dir = NULL;
 	PE_(image_import_directory) *new_import_dir = NULL;
 	PE_(image_import_directory) *curr_import_dir = NULL;
 
-	PE_(image_delay_import_directory) *delay_import_dir = NULL;
-	PE_(image_delay_import_directory) *new_delay_import_dir = NULL;
-	PE_(image_delay_import_directory) *curr_delay_import_dir = NULL;
-
 	int dir_size = sizeof (PE_(image_import_directory));
-	int delay_import_size = sizeof (PE_(image_delay_import_directory));
 	int indx = 0;
-	int rr;
 	ut64 import_dir_size = data_dir_import->Size;
 	ut64 delay_import_dir_size = data_dir_delay_import->Size;
 	// int maxcount = maxidsz/ sizeof (struct r_bin_pe_import_t);
@@ -1675,7 +1674,6 @@ static int bin_pe_init_imports(RBinPEObj *pe) {
 		pe->import_directory_size = (int)import_dir_size;
 	}
 
-	indx = 0;
 	if (delay_import_dir_offset && delay_import_dir_offset < pe->size) {
 		ut64 maxdidsz = get_data_directory_max_size (pe, delay_import_dir_offset);
 		if (!delay_import_dir_size) {
@@ -1686,34 +1684,25 @@ static int bin_pe_init_imports(RBinPEObj *pe) {
 			delay_import_dir_size = maxdidsz;
 		}
 		pe->delay_import_directory_offset = delay_import_dir_offset;
-		pe->delay_import_directory_size = (int)delay_import_dir_size;
-		if (delay_import_dir_size >= delay_import_size) {
-			do {
-				new_delay_import_dir = (PE_(image_delay_import_directory) *)realloc (
-					delay_import_dir, (indx + 1) * delay_import_size);
-				if (!new_delay_import_dir) {
-					R_LOG_ERROR ("malloc (delay import directory)");
-					free (delay_import_dir);
-					return false;
-				}
-				delay_import_dir = new_delay_import_dir;
-				curr_delay_import_dir = delay_import_dir + indx;
-				rr = read_image_delay_import_directory (pe->b, delay_import_dir_offset + indx * delay_import_size,
-					curr_delay_import_dir);
-				if (rr != delay_import_size) {
-					R_LOG_WARN ("read (delay import directory)");
-					R_FREE (import_dir);
-					pe->import_directory = import_dir;
-					free (delay_import_dir);
-					return false;
-				}
-				if (((2 + indx) * delay_import_size) > delay_import_dir_size) {
-					break;
-				}
-				indx++;
-			} while (!is_null_delay_import_directory (curr_delay_import_dir));
+		const size_t entry_size = sizeof (*pe->delay_import_directory);
+		const size_t count = delay_import_dir_size / entry_size;
+		size_t i;
+		for (i = 0; i < count; i++) {
+			PE_(image_delay_import_directory) *dirs = r_array_resize (pe->delay_import_directory, i + 1, entry_size);
+			if (!dirs) {
+				R_LOG_ERROR ("malloc (delay import directory)");
+				return false;
+			}
+			pe->delay_import_directory = dirs;
+			if (!read_image_delay_import_directory (pe->b, delay_import_dir_offset + i * entry_size, &dirs[i])) {
+				R_LOG_WARN ("read (delay import directory)");
+				return false;
+			}
+			if (is_null_delay_import_directory (&dirs[i])) {
+				break;
+			}
+			pe->delay_import_directory_size += entry_size;
 		}
-		pe->delay_import_directory = delay_import_dir;
 	}
 
 	return true;
@@ -4080,14 +4069,7 @@ int PE_(r_bin_pe_get_debug_data)(RBinPEObj *pe, SDebugInfo *res) {
 
 RVecPEImport *PE_(r_bin_pe_get_imports)(RBinPEObj *pe) {
 	char dll_name[PE_NAME_LENGTH + 1];
-	ut64 off; // used to cache value
-	PE_DWord dll_name_offset = 0;
-	PE_DWord paddr = 0;
-	PE_DWord import_func_name_offset;
-	PE_(image_import_directory)
-	curr_import_dir;
-	PE_(image_delay_import_directory)
-	curr_delay_import_dir;
+	PE_(image_import_directory) curr_import_dir;
 
 	if (!pe) {
 		return NULL;
@@ -4100,7 +4082,8 @@ RVecPEImport *PE_(r_bin_pe_get_imports)(RBinPEObj *pe) {
 	}
 
 	RVecPEImport *imports = RVecPEImport_new ();
-	off = pe->import_directory_offset;
+	ut64 thunk_budget = pe->size / sizeof (PE_DWord);
+	ut64 off = pe->import_directory_offset;
 	if (off < pe->size && off > 0) {
 		ut64 last;
 		int idi = 0;
@@ -4122,14 +4105,13 @@ RVecPEImport *PE_(r_bin_pe_get_imports)(RBinPEObj *pe) {
 		}
 		last = pe->import_directory_offset + pe->import_directory_size;
 		while (r == sizeof (curr_import_dir) && pe->import_directory_offset + (idi + 1) * sizeof (curr_import_dir) <= last && (curr_import_dir.FirstThunk != 0 || curr_import_dir.Name != 0 || curr_import_dir.TimeDateStamp != 0 || curr_import_dir.Characteristics != 0 || curr_import_dir.ForwarderChain != 0)) {
-			dll_name_offset = curr_import_dir.Name;
-			paddr = PE_(va2pa) (pe, dll_name_offset);
+			PE_DWord paddr = PE_(va2pa) (pe, curr_import_dir.Name);
 			if (!read_libname (pe, paddr, dll_name, sizeof (dll_name))) {
 				break;
 			}
 			if (!bin_pe_parse_imports (pe, imports, dll_name,
 				curr_import_dir.Characteristics,
-				curr_import_dir.FirstThunk)) {
+				curr_import_dir.FirstThunk, false, &thunk_budget)) {
 				break;
 			}
 			idi++;
@@ -4139,49 +4121,23 @@ RVecPEImport *PE_(r_bin_pe_get_imports)(RBinPEObj *pe) {
 			}
 		}
 	}
-	off = pe->delay_import_directory_offset;
-	if (off < pe->size && off > 0) {
-		int didi = 0;
-		ut64 last = get_delay_import_directory_last (pe);
-		if (off + sizeof (PE_(image_delay_import_directory)) > last) {
-			goto beach;
+	size_t index = 0;
+	while (thunk_budget) {
+		const PE_(image_delay_import_directory) *dir = next_delay_import (pe, &index, dll_name, sizeof (dll_name));
+		if (!dir) {
+			break;
 		}
-		for (didi = 0; off + (didi + 1) * sizeof (curr_delay_import_dir) <= last; didi++) {
-			int r = read_image_delay_import_directory (pe->b, off + didi * sizeof (curr_delay_import_dir),
-				&curr_delay_import_dir);
-			if (r != sizeof (curr_delay_import_dir)) {
-				goto beach;
-			}
-			if (is_null_delay_import_directory (&curr_delay_import_dir)) {
-				break;
-			}
-			if (!curr_delay_import_dir.Name || !curr_delay_import_dir.DelayImportAddressTable ||
-				!curr_delay_import_dir.DelayImportNameTable) {
-				break;
-			}
-			if (!curr_delay_import_dir.Attributes) {
-				dll_name_offset = PE_(va2pa) (pe, curr_delay_import_dir.Name - PE_(r_bin_pe_get_image_base) (pe));
-				import_func_name_offset = curr_delay_import_dir.DelayImportNameTable - PE_(r_bin_pe_get_image_base) (pe);
-			} else {
-				dll_name_offset = PE_(va2pa) (pe, curr_delay_import_dir.Name);
-				import_func_name_offset = curr_delay_import_dir.DelayImportNameTable;
-			}
-			if (!read_libname (pe, dll_name_offset, dll_name, sizeof (dll_name))) {
-				break;
-			}
-			if (!bin_pe_parse_imports (pe, imports, dll_name, import_func_name_offset,
-				curr_delay_import_dir.DelayImportAddressTable)) {
-				break;
-			}
+		if (!dir->DelayImportAddressTable) {
+			continue;
 		}
+		const bool va_form = delay_import_is_va (dir);
+		bin_pe_parse_imports (pe, imports, dll_name,
+			delay_import_rva (pe, va_form, dir->DelayImportNameTable),
+			delay_import_rva (pe, va_form, dir->DelayImportAddressTable), va_form, &thunk_budget);
 	}
-beach:
-	if (RVecPEImport_empty (imports)) {
-		RVecPEImport_free (imports);
-		return NULL;
+	if (!RVecPEImport_empty (imports)) {
+		return imports;
 	}
-	return imports;
-
 fail:
 	RVecPEImport_free (imports);
 	return NULL;
@@ -4211,12 +4167,8 @@ RVecPELib *PE_(r_bin_pe_get_libs)(RBinPEObj *pe) {
 	if (!pe) {
 		return NULL;
 	}
-	PE_(image_import_directory)
-	curr_import_dir;
-	PE_(image_delay_import_directory)
-	curr_delay_import_dir;
-	PE_DWord name_off = 0;
-	ut64 off; // cache value
+	PE_(image_import_directory) curr_import_dir;
+	char name[PE_STRING_LENGTH + 1];
 	RVecPELib *libs = RVecPELib_new ();
 	if (!libs) {
 		return NULL;
@@ -4232,7 +4184,7 @@ RVecPELib *PE_(r_bin_pe_get_libs)(RBinPEObj *pe) {
 		R_LOG_WARN ("import directory offset bigger than file");
 		goto out_error;
 	}
-	off = pe->import_directory_offset;
+	ut64 off = pe->import_directory_offset;
 	if (off < pe->size && off > 0) {
 		ut64 last;
 		int iidi = 0;
@@ -4244,8 +4196,7 @@ RVecPELib *PE_(r_bin_pe_get_libs)(RBinPEObj *pe) {
 			&curr_import_dir);
 		last = off + pe->import_directory_size;
 		while (r == sizeof (curr_import_dir) && off + (iidi + 1) * sizeof (curr_import_dir) <= last && (curr_import_dir.FirstThunk || curr_import_dir.Name || curr_import_dir.TimeDateStamp || curr_import_dir.Characteristics || curr_import_dir.ForwarderChain)) {
-			name_off = PE_(va2pa) (pe, curr_import_dir.Name);
-			char name[PE_STRING_LENGTH + 1] = { 0 };
+			PE_DWord name_off = PE_(va2pa) (pe, curr_import_dir.Name);
 			if (!read_libname (pe, name_off, name, sizeof (name))) {
 				break;
 			}
@@ -4257,34 +4208,10 @@ RVecPELib *PE_(r_bin_pe_get_libs)(RBinPEObj *pe) {
 				&curr_import_dir);
 		}
 	}
-	off = pe->delay_import_directory_offset;
-	if (off < pe->size && off > 0) {
-		ut64 did = 0;
-		ut64 last = get_delay_import_directory_last (pe);
-		if (off + sizeof (PE_(image_delay_import_directory)) > last) {
+	size_t index = 0;
+	while (next_delay_import (pe, &index, name, sizeof (name))) {
+		if (!bin_pe_append_lib (libs, lib_map, name)) {
 			goto out_error;
-		}
-		int r = read_image_delay_import_directory (pe->b, off, &curr_delay_import_dir);
-		if (r != sizeof (curr_delay_import_dir)) {
-			goto out_error;
-		}
-		while (r == sizeof (curr_delay_import_dir) &&
-			off + (did + 1) * sizeof (curr_delay_import_dir) <= last &&
-			!is_null_delay_import_directory (&curr_delay_import_dir)) {
-			if (!curr_delay_import_dir.Name || !curr_delay_import_dir.DelayImportNameTable) {
-				break;
-			}
-			name_off = PE_(va2pa) (pe, curr_delay_import_dir.Name);
-			char name[PE_STRING_LENGTH + 1] = { 0 };
-			if (!read_libname (pe, name_off, name, sizeof (name))) {
-				break;
-			}
-			if (!bin_pe_append_lib (libs, lib_map, name)) {
-				goto out_error;
-			}
-			did++;
-			r = read_image_delay_import_directory (pe->b, off + did * sizeof (curr_delay_import_dir),
-				&curr_delay_import_dir);
 		}
 	}
 	sdb_ht_free (lib_map);
