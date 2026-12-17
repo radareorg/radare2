@@ -103,6 +103,7 @@ if get_option('enable_tests')
     'strbuf',
     'strpool',
     'strpool_oom',
+    'syscall',
     'scanf',
     'printf',
     'table',
