@@ -125,6 +125,60 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=libstdc++ std::__throw_* helpers do not return, by mangled, flag or demangled name
+FILE=malloc://1024
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx e8fb010000c3 @ 0x0
+wx e8fb010000c3 @ 0x10
+wx e8fb010000c3 @ 0x20
+wx e8fb010000c3 @ 0x30
+f sym.imp._ZSt20__throw_length_errorPKc @ 0x200
+f sym.imp.std::__throw_out_of_range_fmt_char_const__..._ @ 0x210
+f sym.imp.std::__throw_bad_alloc__ @ 0x220
+fN sym.imp.std::__throw_bad_alloc__ std::__throw_bad_alloc()
+f sym.imp.std::terminate__ @ 0x230
+fN sym.imp.std::terminate__ std::terminate()
+af @ 0x0
+af @ 0x10
+af @ 0x20
+af @ 0x30
+?v $FS @@=0 0x10 0x20 0x30
+EOF
+EXPECT=<<EOF
+0x5
+0x5
+0x5
+0x5
+EOF
+RUN
+
+NAME=a call to std::__throw_length_error ends its block
+FILE=bins/elf/demangle-test-cpp
+CMDS=<<EOF
+aa
+afb @ 0x192e~^0x00001927
+EOF
+EXPECT=<<EOF
+0x00001927 0x00001933 00:0000 12
+EOF
+RUN
+
+NAME=a returning quick-exit filtered to sym.quick_exit does not end its caller
+FILE=malloc://1024
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx e8fb010000c3 @ 0x0
+f sym.quick_exit @ 0x200
+fN sym.quick_exit quick-exit
+af @ 0x0
+?v $FS
+EOF
+EXPECT=<<EOF
+0x6
+EOF
+RUN
+
 NAME=c exit functions do not return on any os
 FILE=malloc://1024
 ARGS=-a x86 -b 64 -e asm.os=freebsd

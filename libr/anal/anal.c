@@ -786,7 +786,13 @@ R_API bool r_anal_noreturn_at(RAnal *anal, ut64 addr) {
 	}
 	RFlagItem *fi = anal->flag_get (anal->flb.f, false, addr);
 	if (fi) {
-		if (r_anal_noreturn_at_name (anal, fi->realname ? fi->realname : fi->name)) {
+		const char *name = fi->realname ? fi->realname : fi->name;
+		if (r_anal_noreturn_at_name (anal, name)) {
+			return true;
+		}
+		// a demangled signature (std::terminate()) is no type db key, its flag name is
+		const bool signature = fi->demangled || strchr (name, '(');
+		if (name != fi->name && signature && r_anal_noreturn_at_name (anal, fi->name)) {
 			return true;
 		}
 	}
