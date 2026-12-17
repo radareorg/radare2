@@ -399,8 +399,9 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
     - name: Install ldid with Homebrew
       run: |
-        if brew list --versions openssl@1.1 >/dev/null 2>&1; then
-          brew unlink openssl@1.1
+        openssl="$(brew --prefix)/bin/openssl"
+        if [[ "$(readlink "$openssl")" == */openssl@1.1/bin/openssl ]]; then
+          rm "$openssl"
         fi
         brew install ldid
     - name: Extract r2 version
