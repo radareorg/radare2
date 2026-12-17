@@ -4936,10 +4936,8 @@ static Sdb *__core_cmd_anal_fcn_stats(RCore *core, const char *input) {
 	R_VEC_FOREACH (&fcn->bbs, iter) {
 		bb = *iter;
 		int i;
-		__updateStats (core, db, bb->addr, statsMode);
-		for (i = 0; i < bb->op_pos_size; i++) {
-			ut16 op_pos = bb->op_pos[i];
-			__updateStats (core, db, bb->addr + op_pos, statsMode);
+		for (i = 0; i < bb->ninstr; i++) {
+			__updateStats (core, db, r_anal_block_ninstr (bb, i), statsMode);
 		}
 	}
 	if (silentMode) {
