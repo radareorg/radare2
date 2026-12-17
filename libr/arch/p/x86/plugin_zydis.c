@@ -2137,6 +2137,9 @@ static void anop_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedInstructi
 	case ZYDIS_MNEMONIC_SYSRET:
 		x86_sysret_esil (op, bits, insn->operand_width / 8);
 		break;
+	case ZYDIS_MNEMONIC_SYSCALL:
+		x86_syscall_esil (op, bits);
+		break;
 	case ZYDIS_MNEMONIC_JMP:
 		src = operand_esil (insn, op0, op->addr, 0, NULL, NULL);
 		if (src) {
