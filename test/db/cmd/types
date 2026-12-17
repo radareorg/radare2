@@ -5748,13 +5748,36 @@ EOF
 EXPECT=<<EOF
 func.lseek.ret=off_t
 func.stat.arg.1=void *,buf
-func.fdopen.ret=file*
+func.fdopen.ret=FILE *
 func.lseek64.ret=off64_t
 func.errno_location.ret=int *
 func.ctype_b_loc.ret=const unsigned short **
 func.fprintf_chk.arg.3=,...
 func.longjmp_chk.noreturn=true
 func.signal.ret=void *
+EOF
+RUN
+
+NAME=stdio stream openers return FILE *
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e asm.os=linux
+tfc fopen
+tfc fdopen
+tfc freopen
+tfc popen
+tfc tmpfile
+tfc fopen64
+EOF
+EXPECT=<<EOF
+FILE * fopen (const char * filename, const char * mode);
+FILE * fdopen (int fd, const char * mode);
+FILE * freopen (const char * filename, const char * mode, FILE * stream);
+FILE * popen (const char * filename, const char * mode);
+FILE * tmpfile ();
+FILE * fopen64 (const char * filename, const char * mode);
 EOF
 RUN
 
