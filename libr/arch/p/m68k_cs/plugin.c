@@ -107,6 +107,7 @@ static int get_capstone_mode (RArchSession *as) {
 
 typedef struct plugin_data_t {
 	CapstonePluginData cpd;
+	csh fallback;
 	RRegItem reg;
 } PluginData;
 
@@ -264,7 +265,39 @@ static void op_fillval(PluginData *pd, RAnalOp *op, csh handle, cs_insn *insn) {
 static inline csh cs_handle_for_session(RArchSession *as) {
 	R_RETURN_VAL_IF_FAIL (as && as->data, 0);
 	PluginData *pd = as->data;
-	return r2cs_handle (as, &pd->cpd);
+	bool changed = false;
+	csh handle = r2cs_update_handle (as, &pd->cpd, &changed);
+	if (changed && pd->fallback) {
+		cs_close (&pd->fallback);
+	}
+	return handle;
+}
+
+static csh disassemble(RArchSession *as, const ut8 *buf, int len, ut64 addr, RArchCSInsn *csi) {
+	csh handle = cs_handle_for_session (as);
+	if (!handle || len < 2) {
+		return 0;
+	}
+	if (r2cs_disasm_iter (handle, buf, len, addr, csi) && !r_str_startswith (csi->insn.mnemonic, "dc.w")) {
+		return handle;
+	}
+	// Loaders use "m68k" for an unspecified CPU. An empty CPU keeps the raw 68000 default.
+	const char *cpu = as->config->cpu;
+	if (!cpu || strcmp (cpu, "m68k")) {
+		return 0;
+	}
+	PluginData *pd = as->data;
+	if (!pd->fallback && !r2cs_open (as, pd->cpd.cs_mode | CS_MODE_M68K_020, &pd->fallback)) {
+		return 0;
+	}
+	// Capstone can report a truncated instruction as consuming the remaining input.
+	ut8 padded[sizeof (csi->insn.bytes)] = { 0 };
+	memcpy (padded, buf, R_MIN (len, sizeof (padded)));
+	if (r2cs_disasm_iter (pd->fallback, padded, sizeof (padded), addr, csi)
+			&& csi->insn.size <= len && !r_str_startswith (csi->insn.mnemonic, "dc.w")) {
+		return pd->fallback;
+	}
+	return 0;
 }
 
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
@@ -272,20 +305,14 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	const ut8 *buf = op->bytes;
 	const int len = op->size;
 
-	csh handle = cs_handle_for_session (as);
-	if (handle == 0) {
-		return false;
-	}
-
 	int opsize = -1;
 	RArchCSInsn csi;
 	cs_insn *insn = &csi.insn;
 	cs_m68k *m68k;
 	cs_detail *detail;
 
-	op->size = 4;
-	bool ok = r2cs_disasm_iter (handle, buf, len, addr, &csi);
-	if (!ok || !strncmp (insn->mnemonic, "dc.w", 4)) {
+	csh handle = disassemble (as, buf, len, addr, &csi);
+	if (!handle) {
 		if (mask & R_ARCH_OP_MASK_DISASM) {
 			op->mnemonic = strdup ("invalid");
 		}
@@ -305,7 +332,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			}
 		}
 	}
-	if (!ok || insn->size < 1) {
+	if (insn->size < 1) {
 		op->type = R_ANAL_OP_TYPE_ILL;
 		op->size = 2;
 		opsize = -1;
@@ -919,6 +946,7 @@ static bool fini(RArchSession *s) {
 	PluginData *pd = s->data;
 	if (pd) {
 		r2cs_fini (&pd->cpd);
+		cs_close (&pd->fallback);
 		R_FREE (s->data);
 	}
 	return true;
@@ -942,7 +970,7 @@ const RArchPlugin r_arch_plugin_m68k_cs = {
 		.desc = "Motorola 680x0 (capstone)",
 		.license = "BSD-3-Clause",
 	},
-	.cpus = "68000,68010,68020,68030,68040,68060",
+	.cpus = "68000,68010,68020,68030,68040,68060,m68k",
 	.arch = "m68k",
 	.info = archinfo,
 	.regs = regs,

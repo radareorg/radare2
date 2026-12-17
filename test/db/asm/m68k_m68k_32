@@ -1,0 +1,8 @@
+d "extb.l d0" 49c0
+d "bfextu d3{21:6}, d2" e9c32546
+d "bsr.l 0x5fa" 61ff000005f8
+d "bra.l 0xfffffffa" 60fffffffff8
+d "muls.l d0, d2" 4c002800
+d "tst.l a0" 4a88
+d "invalid" 61ff
+d "invalid" e9c3

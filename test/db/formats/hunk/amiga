@@ -71,7 +71,7 @@ RUN
 
 NAME=AmigaTerm 68020 startup and library reference
 FILE=bins/amiga/amigaterm_020
-ARGS=-e bin.relocs.apply=true -e asm.cpu=68020
+ARGS=-e bin.relocs.apply=true
 CMDS=<<EOF
 ieq
 iS~HUNK_DATA
@@ -79,11 +79,18 @@ pi 2 @ 0xf4
 p8 8 @ 0x2d6c
 pd 1 @ 0xfa
 izq~AMIGA Terminal
+pi 1 @ 0x8da
+pi 1 @ 0xa98
 aaa
 axf @ entry0
 axf @ 0x68
 axf @ 0x8e
 axf @ 0x508
+axf @ 0x176e
+e asm.cpu=68000
+pi 1 @ 0x8da
+e asm.cpu=68020
+pi 1 @ 0x8da
 EOF
 EXPECT=<<EOF
 0x00000024
@@ -93,9 +100,14 @@ rts
 0000000000000000
             0x000000fa      4e75           rts
 0xfc 24 23 AMIGA Terminal Enhanced
+extb.l d0
+bfextu d3{21:6}, d2
 CALL 0xf4 fcn.000000f4
 CALL 0x4fa fcn.000004fa
 STRN 0x114 str.intuition.library
+CALL 0x1d68 fcn.00001d68
+invalid
+extb.l d0
 EOF
 RUN
 
