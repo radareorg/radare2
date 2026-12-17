@@ -66,6 +66,25 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=PE COFF symbols use the exact raw offset below page alignment
+FILE=malloc://0x60000
+CMDS=<<EOF
+wff bins/pe/hello_world_not_stripped.exe
+# Set both alignments to 4 and move .text to offset and RVA 0x401
+wv4 4 @ 0xb8
+wv4 4 @ 0xbc
+wv4 0x401 @ 0x184
+wv4 0x401 @ 0x18c
+obf
+iS~.text[1]
+is,paddr/cols/vaddr/name,:csv~_pre_c_init
+EOF
+EXPECT=<<EOF
+0x00000401
+0x00000411,0x00400411,_pre_c_init
+EOF
+RUN
+
 NAME=Local PE functions and global data do not set uncaps
 FILE=malloc://0x60000
 CMDS=<<EOF

@@ -880,8 +880,14 @@ static bool coff_read_name(RBinPEObj *pe, ut32 index, ut8 *name, size_t capacity
 	return *name != 0;
 }
 
-static ut32 section_file_alignment(const RBinPEObj *pe) {
-	return pe->optional_header? R_MIN (pe->optional_header->FileAlignment, 0x200): 0;
+// Below the target page size the loader maps sections at their raw file offsets.
+static ut32 section_file_alignment(const PE_(image_nt_headers) *headers) {
+	const ut32 page_size = headers->file_header.Machine == PE_IMAGE_FILE_MACHINE_IA64? 0x2000: 0x1000;
+	if (headers->optional_header.SectionAlignment < page_size) {
+		return 0;
+	}
+	// The loader caps raw pointer alignment at one 512-byte sector.
+	return R_MIN (headers->optional_header.FileAlignment, 0x200);
 }
 
 static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
@@ -900,7 +906,7 @@ static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
 		free (symbols);
 		return;
 	}
-	const ut32 alignment = section_file_alignment (pe);
+	const ut32 alignment = section_file_alignment (pe->nt_headers);
 	ut32 i, ordinal = 0;
 	for (i = 0; i < count; i += 1 + symbols[i].n_numaux) {
 		const struct coff_symbol *sym = &symbols[i];
@@ -4429,6 +4435,8 @@ static bool PE_(r_bin_pe_load_sections)(RBinPEObj *pe) {
 	if (!RVecPESection_reserve (&pe->sections, pe->num_sections)) {
 		return false;
 	}
+	const ut32 section_alignment = pe->nt_headers->optional_header.SectionAlignment;
+	const ut32 file_alignment = section_file_alignment (pe->nt_headers);
 	int i, j = 0;
 	for (i = 0, j = 0; i < pe->num_sections; i++) {
 		if (!shdr[i].SizeOfRawData && !shdr[i].Misc.VirtualSize) {
@@ -4451,32 +4459,27 @@ static bool PE_(r_bin_pe_load_sections)(RBinPEObj *pe) {
 		section.size = shdr[i].SizeOfRawData;
 		section.vsize = shdr[i].Misc.VirtualSize? shdr[i].Misc.VirtualSize: shdr[i].SizeOfRawData;
 		section.paddr = shdr[i].PointerToRawData;
-		if (pe->optional_header) {
-			ut32 sa = pe->optional_header->SectionAlignment;
-			if (sa) {
-				ut64 diff = section.vsize % sa;
-				if (diff) {
-					section.vsize += sa - diff;
-				}
-				if (section.vaddr % sa) {
-					R_LOG_WARN ("section %s not aligned to SectionAlignment", section.name);
-				}
+		if (section_alignment) {
+			const ut64 diff = section.vsize % section_alignment;
+			if (diff) {
+				section.vsize += section_alignment - diff;
 			}
-			// the loader rounds PointerToRawData down to a 0x200 sector, not to FileAlignment
-			const ut32 fa = section_file_alignment (pe);
-			if (fa) {
-				const ut64 diff = section.paddr % fa;
-				if (diff != 0) {
-					R_LOG_WARN ("section %s not aligned to FileAlignment", section.name);
-					section.paddr -= diff;
-					section.size += diff;
-				}
-				// the loader reads SizeOfRawData rounded up to FileAlignment
-				const ut64 rem = section.size % fa;
-				if (rem && pe->size > 0 && section.paddr < (ut64)pe->size) {
-					const ut64 avail = (ut64)pe->size - section.paddr;
-					section.size = R_MIN (section.size + fa - rem, R_MAX (section.size, avail));
-				}
+			if (section.vaddr % section_alignment) {
+				R_LOG_WARN ("section %s not aligned to SectionAlignment", section.name);
+			}
+		}
+		if (file_alignment) {
+			const ut64 diff = section.paddr % file_alignment;
+			if (diff) {
+				R_LOG_WARN ("section %s not aligned to FileAlignment", section.name);
+				section.paddr -= diff;
+				section.size += diff;
+			}
+			// the loader reads SizeOfRawData rounded up to FileAlignment
+			const ut64 rem = section.size % file_alignment;
+			if (rem && pe->size > 0 && section.paddr < (ut64)pe->size) {
+				const ut64 avail = (ut64)pe->size - section.paddr;
+				section.size = R_MIN (section.size + file_alignment - rem, R_MAX (section.size, avail));
 			}
 		}
 		section.flags = shdr[i].Characteristics;
