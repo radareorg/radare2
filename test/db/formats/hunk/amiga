@@ -180,6 +180,32 @@ STRN 0x114 str.intuition.library
 EOF
 RUN
 
+NAME=Amiga Workbench exposes register signatures and preserves user types
+FILE=bins/amiga/amigaterm_020
+CMDS=<<EOF
+aaa
+td void CloseWindow(int custom)
+. ../scripts/workbench.r2.js
+. ../scripts/workbench.r2.js
+tfj OpenLibrary~{cc}
+tfj OpenDevice~{args[2].loc}
+tfj ClipBlit~{cc}
+tfj Forbid~{cc}
+tfj Write~{cc}
+tfj CloseWindow~{args[0].name}
+afn @ 0x4fa
+EOF
+EXPECT=<<EOF
+dyncc:a1,d0:d0
+a1
+dyncc:a0,d0,d1,a1,d2,d3,d4,d5,d6:
+dyncc::
+dyncc:d1,d2,d3:d0
+custom
+main
+EOF
+RUN
+
 NAME=AmigaTerm library calls use the saved A6 base
 FILE=bins/amiga/amigaterm_020
 CMDS=<<EOF
@@ -223,6 +249,7 @@ ARGS=-B 0x10000 -e bin.relocs.apply=true
 CMDS=<<EOF
 aaa
 . ../scripts/workbench.r2.js
+afn @ 0x104fa
 fs+amiga
 f
 fs-
@@ -233,6 +260,7 @@ CC. @ 0x118e8
 axf @ 0x10892
 EOF
 EXPECT=<<EOF
+main
 0x00013034 4 amiga.DOSBase
 0x00014050 4 amiga.IntuitionBase
 0x00014054 4 amiga.GfxBase
