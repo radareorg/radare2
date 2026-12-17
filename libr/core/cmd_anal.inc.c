@@ -5295,7 +5295,12 @@ static const char *signature_arg_location(RAnalFunction *fcn, const char *name, 
 	}
 	const char *cc = r_anal_function_cc (fcn);
 	if (cc && r_anal_cc_exist (anal, cc)) {
-		return index < R_ANAL_CC_MAXARG? r_anal_cc_argloc (anal, cc, index, 0, argc): NULL;
+		const char *loc = index < R_ANAL_CC_MAXARG? r_anal_cc_argloc (anal, cc, index, 0, argc): NULL;
+		// A partial default CC may omit aliases from the register profile (STM8 A2).
+		// An explicit stack location or a custom CC always takes precedence.
+		if (loc || !r_str_eq (cc, r_anal_cc_default (anal))) {
+			return loc;
+		}
 	}
 	return index <= R_REG_ALIAS_A9 - R_REG_ALIAS_A0? r_reg_alias_getname (anal->reg, R_REG_ALIAS_A0 + index): NULL;
 }
