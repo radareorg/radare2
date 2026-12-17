@@ -200,6 +200,7 @@ PY
 		cat > "$moddir/module.modulemap" <<'EOF'
 framework module Radare2 {
   umbrella "Headers"
+  exclude header "sdb/ht_inc.h"
   export *
 }
 EOF
