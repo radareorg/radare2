@@ -96,7 +96,8 @@ static void draw_scrollbar(RVMatrix *rvm) {
 	int w = rvm->w - 3;
 	int h = rvm->h - 2;
 	int total_h = rvm->rows * rvm->box_h;
-	int sbpos = rvm->scroll_y * rvm->h / total_h;
+	// views without entries have no rows to scroll through
+	int sbpos = (total_h > 0) ? rvm->scroll_y * rvm->h / total_h : 0;
 	if (sbpos < 1) {
 		sbpos = 1;
 	}

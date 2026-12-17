@@ -1065,3 +1065,21 @@ EXPECT=<<EOF
 echo configured-renderer
 EOF
 RUN
+
+NAME=visual matrix with and without entries
+FILE=-
+TIMEOUT=10
+CMDS=<<EOF
+e scr.cols=80
+e scr.rows=24
+"<#\nqqq"
+V @e:scr.interactive=true > /dev/null
+f one_flag=0
+"<#\nqqq"
+V @e:scr.interactive=true > /dev/null
+?e matrix_closed
+EOF
+EXPECT=<<EOF
+matrix_closed
+EOF
+RUN
