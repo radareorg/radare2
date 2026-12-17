@@ -797,7 +797,6 @@ typedef struct r_bin_java_obj_t {
 	RList* disassembly;
 
 	Sdb *kv;
-	Sdb *AllJavaBinObjs;
 	ut32 id;
 
 	RStrConstPool constpool;
@@ -901,9 +900,7 @@ R_API RList *r_bin_java_get_classes(RBinJavaObj *bin);
 
 R_API RList * r_bin_java_get_method_exception_table_with_addr(RBinJavaObj *bin, ut64 addr);
 
-R_API RList* r_bin_java_get_bin_obj_list_thru_obj(RBinJavaObj *bin_obj);
 R_API char * r_bin_java_get_this_class_name(RBinJavaObj *bin_obj);
-R_API char * r_bin_java_build_obj_key(RBinJavaObj *bin);
 
 R_API RList * r_bin_java_extract_all_bin_type_values(RBinJavaObj * bin_obj);
 

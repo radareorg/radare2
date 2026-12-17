@@ -390,6 +390,43 @@ class c { // @0x0000
 EOF
 RUN
 
+NAME=java prototypes a with merged binfiles
+FILE=bins/java/Hello.class
+CMDS=<<EOF
+o bins/java/DemoTest.class
+obm
+java prototypes a~^class
+EOF
+EXPECT=<<EOF
+class Hello { // @0x0000
+class DemoTest { // @0x0000
+EOF
+RUN
+
+NAME=java prototypes a after obm- deletes the merged binfile
+FILE=bins/java/Hello.class
+CMDS=<<EOF
+o bins/java/DemoTest.class
+obm-
+java prototypes a~^class
+EOF
+EXPECT=<<EOF
+class Hello { // @0x0000
+EOF
+RUN
+
+NAME=java prototypes a ignores numbers in the bin sdb
+FILE=bins/java/Hello.class
+CMDS=<<EOF
+k bin/cur/*~.class=0x
+k bin/cur/1.fake.class=0x41414141
+java prototypes a~^class
+EOF
+EXPECT=<<EOF
+class Hello { // @0x0000
+EOF
+RUN
+
 NAME=java m_info s
 FILE=zip://bins/java/example.zip::0
 CMDS=<<EOF

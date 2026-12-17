@@ -1626,14 +1626,21 @@ static bool r_cmd_java_print_class_definitions(RCore *core, RBinJavaObj *obj) {
 }
 
 static RList *r_cmd_java_get_bin_obj_list(RAnal *anal) {
-	RBinJavaObj *bin_obj = (RBinJavaObj *)r_cmd_java_get_bin_obj (anal);
-	// See libr/bin/p/bin_java.c to see what is happening here.  The original intention
-	// was to use a shared global db variable from shlr/java/class.c, but the
-	// BIN_OBJS_ADDRS variable kept getting corrupted on Mac, so I (deeso) switched the
-	// way the access to the db was taking place by using the bin_obj as a proxy back
-	// to the BIN_OBJS_ADDRS which is instantiated in libr/bin/p/bin_java.c
-	// not the easiest way to make sausage, but its getting made.
-	return r_bin_java_get_bin_obj_list_thru_obj (bin_obj);
+	RBin *bin = anal? anal->binb.bin: NULL;
+	if (!bin) {
+		return NULL;
+	}
+	// walk the files RBin keeps open instead of trusting addresses stored in the sdb
+	RList *the_list = r_list_new ();
+	RListIter *iter;
+	RBinFile *bf;
+	r_list_foreach (bin->binfiles, iter, bf) {
+		RBinPlugin *plugin = R_UNWRAP3 (bf, bo, plugin);
+		if (plugin && !strcmp (plugin->meta.name, "java") && bf->bo->bin_obj) {
+			r_list_append (the_list, bf->bo->bin_obj);
+		}
+	}
+	return the_list;
 }
 
 static RBinJavaObj *r_cmd_java_get_bin_obj(RAnal *anal) {

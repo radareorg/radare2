@@ -963,27 +963,6 @@ R_API char *r_bin_java_accessflags_tostring(ut32 flags, int flag_type) {
 	}
 }
 
-R_API char *r_bin_java_build_obj_key(RBinJavaObj *bin) {
-	char *cname = r_bin_java_get_this_class_name (bin);
-	char *jvcname = cname
-		? r_str_newf ("%d.%s.class", bin->id, cname)
-		: r_str_newf ("%d._unknown_.class", bin->id);
-	free (cname);
-	return jvcname;
-}
-
-R_API bool sdb_iterate_build_list(void *user, const char *k, const char *v) {
-	RList *bin_objs_list = (RList *)user;
-	size_t value = (size_t)sdb_atoi (v);
-	RBinJavaObj *bin_obj = NULL;
-	R_LOG_DEBUG ("Found %s == %" PFMT64x " bin_objs db", k, (ut64)value);
-	if (value != 0 && value != (size_t)-1) {
-		bin_obj = (RBinJavaObj *)value;
-		r_list_append (bin_objs_list, bin_obj);
-	}
-	return true;
-}
-
 static RBinJavaCPTypeObj *r_bin_java_get_java_null_cp(void) {
 	if (!R_BIN_JAVA_NULL_TYPE.metas->type_info) {
 		R_BIN_JAVA_NULL_TYPE.metas->type_info = &R_BIN_JAVA_CP_METAS[0];
@@ -1942,7 +1921,6 @@ R_API int r_bin_java_new_bin(RBinJavaObj *bin, ut64 loadaddr, Sdb *kv, const ut8
 	r_bin_java_get_java_null_cp ();
 	bin->id = r_num_rand (UT32_MAX);
 	bin->kv = kv? kv: sdb_new (NULL, NULL, 0);
-	bin->AllJavaBinObjs = NULL;
 	return r_bin_java_load_bin (bin, buf, len);
 }
 
@@ -2630,12 +2608,6 @@ R_API void *r_bin_java_free(RBinJavaObj *bin) {
 	if (!bin) {
 		return NULL;
 	}
-	// Delete the bin object from the data base.
-	char *bin_obj_key = r_bin_java_build_obj_key (bin);
-	// if (bin->AllJavaBinObjs && sdb_exists (bin->AllJavaBinObjs, bin_obj_key)) {
-	// sdb_unset (bin->AllJavaBinObjs, bin_obj_key, 0);
-	// }
-	free (bin_obj_key);
 	r_list_free (bin->imports_list);
 	// XXX - Need to remove all keys belonging to this class from
 	// the share meta information sdb.
@@ -7129,24 +7101,6 @@ R_API RList *r_bin_java_get_method_exception_table_with_addr(RBinJavaObj *bin, u
 		return code_attr->info.code_attr.exception_table;
 	}
 	return NULL;
-}
-
-R_API RList *r_bin_java_get_bin_obj_list_thru_obj(RBinJavaObj *bin_obj) {
-	RList *the_list;
-	Sdb *sdb;
-	if (!bin_obj) {
-		return NULL;
-	}
-	sdb = bin_obj->AllJavaBinObjs;
-	if (!sdb) {
-		return NULL;
-	}
-	the_list = r_list_new ();
-	if (!the_list) {
-		return NULL;
-	}
-	sdb_foreach (sdb, sdb_iterate_build_list, (void *)the_list);
-	return the_list;
 }
 
 R_API RList *r_bin_java_extract_all_bin_type_values(RBinJavaObj *bin_obj) {
