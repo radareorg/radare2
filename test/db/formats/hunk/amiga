@@ -17,6 +17,7 @@ izq~Original
 aaa
 afl
 axf @ entry0
+ao 2 @ 0x56~ptr:,refptr:,direction:
 e io.va=false
 p8 8 @ 0x2c
 EOF
@@ -46,6 +47,12 @@ vaddr      paddr      type   ntype name
 0x0000002c    1      8 entry0
 0x00000056    1     16 fcn.00000056
 CALL 0x56 fcn.00000056
+ptr: 0x00000098
+refptr: 4
+direction: read
+ptr: 0x000100a0
+refptr: 4
+direction: write
 4eb9000000024e75
 EOF
 RUN
@@ -59,6 +66,58 @@ EOF
 EXPECT=<<EOF
 86
 4eb9000000024e75
+EOF
+RUN
+
+NAME=AmigaTerm 68020 startup and library reference
+FILE=bins/amiga/amigaterm_020
+ARGS=-e bin.relocs.apply=true -e asm.cpu=68020
+CMDS=<<EOF
+ieq
+iS~HUNK_DATA
+pi 2 @ 0xf4
+p8 8 @ 0x2d6c
+aaa
+axf @ entry0
+axf @ 0x68
+axf @ 0x8e
+axf @ 0x508
+EOF
+EXPECT=<<EOF
+0x00000024
+2   0x00002b70   0x1fc 0x00002b70  0x15bc -rw- 0x0   ---- HUNK_DATA.1
+lea.l 0xab6e.l, a4
+rts
+0000000000000000
+CALL 0xf4 fcn.000000f4
+CALL 0x4fa fcn.000004fa
+STRN 0x114 str.intuition.library
+EOF
+RUN
+
+NAME=AmigaTerm Kickstart 1.3 startup and library reference
+FILE=bins/amiga/amigaterm_kick13
+ARGS=-e bin.relocs.apply=true
+CMDS=<<EOF
+ieq
+iS~HUNK_DATA
+pi 2 @ 0xf4
+p8 8 @ 0x3040
+aaa
+axf @ entry0
+axf @ 0x68
+axf @ 0x8e
+axf @ 0x508
+EOF
+EXPECT=<<EOF
+0x00000024
+2   0x00002e4c   0x1f4 0x00002e4c  0x15b4 -rw- 0x0   ---- HUNK_DATA.1
+lea.l 0xae4a.l, a4
+rts
+0000000000000000
+CALL 0xf4 fcn.000000f4
+CALL 0x4fa fcn.000004fa
+STRN 0x114 str.intuition.library
 EOF
 RUN
 

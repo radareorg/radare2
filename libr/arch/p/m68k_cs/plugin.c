@@ -132,25 +132,40 @@ static inline void handle_branch_instruction(RAnalOp *op, ut64 addr, cs_m68k *m6
 	}
 }
 
+static ut64 operand_address(ut64 addr, const cs_m68k_op *operand) {
+	switch (operand->address_mode) {
+	case M68K_AM_PCI_DISP:
+		return make_64bits_address (addr + operand->mem.disp + 2);
+	case M68K_AM_ABSOLUTE_DATA_SHORT:
+		return (ut32)(st16)operand->imm;
+	case M68K_AM_ABSOLUTE_DATA_LONG:
+		return make_64bits_address (operand->imm);
+	default:
+		return UT64_MAX;
+	}
+}
+
 static inline void handle_jump_instruction(RAnalOp *op, ut64 addr, cs_m68k *m68k, ut32 type) {
-	const cs_m68k_op *target = &m68k->operands[0];
 	op->type = type;
 	if (type == R_ANAL_OP_TYPE_CALL) {
 		op->fail = make_64bits_address (addr + op->size);
 	}
-	switch (target->address_mode) {
-	case M68K_AM_PCI_DISP:
-		op->jump = make_64bits_address (addr + target->mem.disp + 2);
-		break;
-	case M68K_AM_ABSOLUTE_DATA_SHORT:
-		op->jump = (ut32)(st16)target->imm;
-		break;
-	case M68K_AM_ABSOLUTE_DATA_LONG:
-		op->jump = make_64bits_address (target->imm);
-		break;
-	default:
+	op->jump = operand_address (addr, &m68k->operands[0]);
+	if (op->jump == UT64_MAX) {
 		op->type = type == R_ANAL_OP_TYPE_CALL? R_ANAL_OP_TYPE_UCALL: R_ANAL_OP_TYPE_UJMP;
-		break;
+	}
+}
+
+static void set_move_reference(RAnalOp *op, const cs_m68k *m68k) {
+	int i;
+	for (i = 0; i < m68k->op_count; i++) {
+		ut64 ptr = operand_address (op->addr, &m68k->operands[i]);
+		if (ptr != UT64_MAX) {
+			op->ptr = ptr;
+			op->direction = i? R_ANAL_OP_DIR_WRITE: R_ANAL_OP_DIR_READ;
+			op->refptr = m68k->op_size.cpu_size;
+			break;
+		}
 	}
 }
 
@@ -650,15 +665,21 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case M68K_INS_PEA:
 	case M68K_INS_LEA:
 		op->type = R_ANAL_OP_TYPE_LEA;
+		op->ptr = operand_address (addr, &m68k->operands[0]);
+		op->direction = R_ANAL_OP_DIR_REF;
 		break;
 	case M68K_INS_MOVE:
-		op->type = R_ANAL_OP_TYPE_MOV;
-		assert (m68k->op_count >= 2);
-		assert (m68k->op_size.type == M68K_SIZE_TYPE_CPU);
-		bool is_long = m68k->op_size.cpu_size == M68K_CPU_SIZE_LONG;
-		op->cycles = get_move_cycles (m68k->operands[0].address_mode, m68k->operands[1].address_mode, is_long);
-		break;
 	case M68K_INS_MOVEA:
+		op->type = R_ANAL_OP_TYPE_MOV;
+		if (m68k->op_count != 2 || m68k->op_size.type != M68K_SIZE_TYPE_CPU) {
+			break;
+		}
+		set_move_reference (op, m68k);
+		if (insn->id == M68K_INS_MOVE) {
+			bool is_long = m68k->op_size.cpu_size == M68K_CPU_SIZE_LONG;
+			op->cycles = get_move_cycles (m68k->operands[0].address_mode, m68k->operands[1].address_mode, is_long);
+		}
+		break;
 	case M68K_INS_MOVEC:
 	case M68K_INS_MOVEM:
 	case M68K_INS_MOVEP:

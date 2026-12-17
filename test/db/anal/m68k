@@ -1,3 +1,25 @@
+NAME=m68k effective addresses distinguish fixed and register-based references
+FILE=hex://43fa0012487afffc2c78000443ec001043fb00004e75
+ARGS=-a m68k -b 32
+CMDS=ao 5~ptr:,refptr:,direction:,type:
+EXPECT=<<EOF
+ptr: 0x00000014
+type: lea
+direction: ref
+ptr: 0x00000002
+type: lea
+direction: ref
+ptr: 0x00000004
+refptr: 4
+type: mov
+direction: read
+type: lea
+direction: ref
+type: lea
+direction: ref
+EOF
+RUN
+
 NAME=m68k ESIL analysis works without a syscall number register
 FILE=hex://70004e75
 ARGS=-a m68k -b 32

@@ -45,9 +45,12 @@ va       true
 | ; [01] -r-x section size 132 named HUNK_CODE.0 |
 |   ;-- section.HUNK_CODE.0:                     |
 | 76: entry0 ();                                 |
+| ; [0xdff096:2]=0xffff                          |
 | move.w 0x1a0, 0xdff096.l                       |
 | lea.l 0x70, a1                                 |
+| ; [0xdff080:4]=-1                              |
 | move.l a1, 0xdff080                            |
+| ; [0xdff096:2]=0xffff                          |
 | move.w 0x8080, 0xdff096.l                      |
 `------------------------------------------------'
     v
@@ -71,10 +74,14 @@ va       true
             |
         .--------------------------------.
         |  0x4c                          |
+        | ; [0xdff096:2]=0xffff          |
         | move.w 0x80, 0xdff096.l        |
+        | ; [0x4:4]=0                    |
         | movea.l 0x4, a6                |
         | movea.l 0x9c(a6), a1           |
+        | ; [0xdff080:4]=-1              |
         | move.l 0x26(a1), 0xdff080.l    |
+        | ; [0xdff096:2]=0xffff          |
         | move.w 0x81a0, 0xdff096.l      |
         | rts                            |
         `--------------------------------'
