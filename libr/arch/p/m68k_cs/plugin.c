@@ -126,21 +126,32 @@ static inline void handle_branch_instruction(RAnalOp *op, ut64 addr, cs_m68k *m6
 		op->type = type;
 		// TODO: disp_size is ignored
 		op->jump = make_64bits_address (addr + m68k->operands[index].br_disp.disp + 2);
-		op->fail = make_64bits_address (addr + op->size);
+		if (type != R_ANAL_OP_TYPE_JMP) {
+			op->fail = make_64bits_address (addr + op->size);
+		}
 	}
 }
 
 static inline void handle_jump_instruction(RAnalOp *op, ut64 addr, cs_m68k *m68k, ut32 type) {
+	const cs_m68k_op *target = &m68k->operands[0];
 	op->type = type;
-
-	// Handle PC relative mode jump
-	if (m68k->operands[0].address_mode == M68K_AM_PCI_DISP) {
-		op->jump = make_64bits_address (addr + m68k->operands[0].mem.disp + 2);
-	} else {
-		op->jump = make_64bits_address (m68k->operands[0].imm);
+	if (type == R_ANAL_OP_TYPE_CALL) {
+		op->fail = make_64bits_address (addr + op->size);
 	}
-
-	op->fail = make_64bits_address (addr + op->size);
+	switch (target->address_mode) {
+	case M68K_AM_PCI_DISP:
+		op->jump = make_64bits_address (addr + target->mem.disp + 2);
+		break;
+	case M68K_AM_ABSOLUTE_DATA_SHORT:
+		op->jump = (ut32)(st16)target->imm;
+		break;
+	case M68K_AM_ABSOLUTE_DATA_LONG:
+		op->jump = make_64bits_address (target->imm);
+		break;
+	default:
+		op->type = type == R_ANAL_OP_TYPE_CALL? R_ANAL_OP_TYPE_UCALL: R_ANAL_OP_TYPE_UJMP;
+		break;
+	}
 }
 
 static void opex(RStrBuf *buf, csh handle, cs_insn *insn) {

@@ -1,3 +1,56 @@
+NAME=m68k register and indexed calls and jumps have no fixed target
+FILE=hex://4eaeff3a4e904ed64e754efb0000
+ARGS=-a m68k -b 32 -e cfg.bigendian=true
+CMDS=<<EOF
+ao 5~type:,jump:,fail:
+af
+afb
+axf @ 0
+axf @ 4
+axf @ 6
+EOF
+EXPECT=<<EOF
+type: ucall
+fail: 0x00000004
+type: ucall
+fail: 0x00000006
+type: ujmp
+type: ret
+type: ujmp
+0x00000000 0x00000008 00:0000 8
+EOF
+RUN
+
+NAME=m68k PC relative calls, unconditional branches and absolute targets
+FILE=hex://4eba000a60044eb8ff004e754e754ef90000000c
+ARGS=-a m68k -b 32 -e cfg.bigendian=true
+CMDS=<<EOF
+ao 6~type:,jump:,fail:
+af
+afb
+axf @ 0
+axf @ 4
+EOF
+EXPECT=<<EOF
+type: call
+jump: 0x0000000c
+fail: 0x00000004
+type: jmp
+jump: 0x0000000a
+type: call
+jump: 0xffffff00
+fail: 0x0000000a
+type: ret
+type: ret
+type: jmp
+jump: 0x0000000c
+0x00000000 0x00000006 00:0000 6 j 0x0000000a
+0x0000000a 0x0000000c 00:0000 2
+CALL 0xc fcn.0000000c
+CODE 0xa rts
+EOF
+RUN
+
 NAME=M68k anal jump
 FILE=bins/smd/LiquidSpaceDodgerV3.bin
 CMDS=ao @ 0x00000230~jump[1]
