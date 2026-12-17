@@ -57,21 +57,46 @@ direction: write
 EOF
 RUN
 
-NAME=Amiga Hunk lists relocations without applying them by default
+NAME=Amiga Hunk resolves operands without modifying bytes by default
 FILE=bins/amiga/multihunk
 CMDS=<<EOF
 irj~{[0].addend}
 p8 8 @ entry0
+ao 1 @ entry0~jump:
+aa
+axf @ entry0
+e io.va=false
+ao 1 @ 0x2c~jump:
 EOF
 EXPECT=<<EOF
 86
 4eb9000000024e75
+jump: 0x00000056
+CALL 0x56 fcn.00000056
+jump: 0x00000002
+EOF
+RUN
+
+NAME=Amiga Hunk resolves rebased operands and respects cached edits
+FILE=bins/amiga/multihunk
+ARGS=-B 0x10000
+CMDS=<<EOF
+pi 1 @ entry0
+ao 2 @ 0x10056~^ptr:
+e io.cache=true
+wx 00001234 @ 0x1002e
+ao 1 @ entry0~jump:
+EOF
+EXPECT=<<EOF
+jsr 0x10056.l
+ptr: 0x00010098
+ptr: 0x000200a0
+jump: 0x00001234
 EOF
 RUN
 
 NAME=AmigaTerm 68020 startup and library reference
 FILE=bins/amiga/amigaterm_020
-ARGS=-e bin.relocs.apply=true
 CMDS=<<EOF
 ieq
 iS~HUNK_DATA
@@ -113,7 +138,6 @@ RUN
 
 NAME=AmigaTerm Kickstart 1.3 startup and library reference
 FILE=bins/amiga/amigaterm_kick13
-ARGS=-e bin.relocs.apply=true
 CMDS=<<EOF
 ieq
 iS~HUNK_DATA

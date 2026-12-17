@@ -308,6 +308,36 @@ static csh disassemble(RArchSession *as, const ut8 *buf, int len, ut64 addr, RAr
 	return 0;
 }
 
+static bool resolve_hunk_operands(RArchSession *as, ut64 addr, const ut8 *buf, int size, ut8 *bytes) {
+	RBin *bin = as->arch? as->arch->binb.bin: NULL;
+	RBinFile *bf = bin? bin->cur: NULL;
+	RBinObject *bo = bf? bf->bo: NULL;
+	if (!bo || !bo->relocs || bo->is_reloc_patched || !as->arch->binb.get_reloc_at
+			|| !bin->iob.io || !bin->iob.io->va || !bo->plugin || strcmp (bo->plugin->meta.name, "hunk")) {
+		return false;
+	}
+	// Decode relocated extension words without changing the IO view or overriding edited operands.
+	bool changed = false;
+	int i;
+	for (i = 2; i <= size - 4; i += 2) {
+		RBinReloc *reloc = as->arch->binb.get_reloc_at (bin, addr + i - bo->baddr_shift);
+		if (!reloc || reloc->type != R_BIN_RELOC_32) {
+			continue;
+		}
+		ut8 raw[4];
+		if (r_buf_read_at (bf->buf, reloc->paddr, raw, sizeof (raw)) != sizeof (raw) || memcmp (raw, buf + i, sizeof (raw))) {
+			continue;
+		}
+		if (!changed) {
+			memcpy (bytes, buf, size);
+			changed = true;
+		}
+		r_write_be32 (bytes + i, (ut32)reloc->addend + (ut32)bo->baddr_shift);
+		i += 2;
+	}
+	return changed;
+}
+
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	const ut64 addr = op->addr;
 	const ut8 *buf = op->bytes;
@@ -320,6 +350,13 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	cs_detail *detail;
 
 	csh handle = disassemble (as, buf, len, addr, &csi);
+	ut8 relocated[sizeof (insn->bytes)];
+	if (handle && insn->size >= 6 && insn->size <= len && insn->size <= sizeof (relocated)
+			&& resolve_hunk_operands (as, addr, buf, insn->size, relocated)) {
+		if (!r2cs_disasm_iter (handle, relocated, insn->size, addr, &csi)) {
+			handle = 0;
+		}
+	}
 	if (!handle) {
 		if (mask & R_ARCH_OP_MASK_DISASM) {
 			op->mnemonic = strdup ("invalid");
