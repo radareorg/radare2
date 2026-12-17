@@ -61,6 +61,7 @@ NAME=Amiga Hunk resolves operands without modifying bytes by default
 FILE=bins/amiga/multihunk
 CMDS=<<EOF
 irj~{[0].addend}
+e anal.gp
 p8 8 @ entry0
 ao 1 @ entry0~jump:
 aa
@@ -70,6 +71,7 @@ ao 1 @ 0x2c~jump:
 EOF
 EXPECT=<<EOF
 86
+0
 4eb9000000024e75
 jump: 0x00000056
 CALL 0x56 fcn.00000056
@@ -101,6 +103,8 @@ CMDS=<<EOF
 ieq
 iS~HUNK_DATA
 pi 2 @ 0xf4
+e anal.gp
+ao 1 @ 0x3e~^ptr:
 p8 8 @ 0x2d6c
 pd 1 @ 0xfa
 izq~AMIGA Terminal
@@ -117,6 +121,8 @@ afl~fcn.0000020e
 axf @ 0x186a
 axf @ 0x2ba8
 axf @ 0x2bf2
+axf @ 0x48
+axf @ 0x502
 e asm.cpu=68000
 pi 1 @ 0x8da
 e asm.cpu=68020
@@ -127,6 +133,8 @@ EXPECT=<<EOF
 2   0x00002b70   0x1fc 0x00002b70  0x15bc -rw- 0x0   ---- HUNK_DATA.1
 lea.l 0xab6e.l, a4
 rts
+0x0000ab6e
+ptr: 0x00002d6c
 0000000000000000
             0x000000fa      4e75           rts
 0xfc 24 23 AMIGA Terminal Enhanced
@@ -138,6 +146,8 @@ STRN 0x114 str.intuition.library
 CALL 0x1d68 fcn.00001d68
 DATA 0x1860 movem.l d2/a2-a3/a6, -(a7)
 DATA 0xfc str.AMIGA_Terminal_Enhanced
+DATA 0x40f8 global.0x40f8
+DATA 0x40f0 global.0x40f0
 invalid
 extb.l d0
 EOF
@@ -172,10 +182,21 @@ RUN
 
 NAME=AmigaTerm relocated data pointers follow the load address
 FILE=bins/amiga/amigaterm_kick13
-ARGS=-B 0x10000
-CMDS=axf @ 0x12e84
+ARGS=-B 0x10000 -e bin.relocs.apply=true
+CMDS=<<EOF
+axf @ 0x12e84
+ar a4
+ao 1 @ 0x1003e~^ptr:
+e io.va=false
+ao 1 @ 0x3e~^ptr:
+e io.va=true
+e anal.gp=0
+ao 1 @ 0x1003e~^ptr:
+EOF
 EXPECT=<<EOF
 DATA 0x118cc movem.l d2/a2-a3/a6, -(a7)
+0x0001ae4a
+ptr: 0x00013040
 EOF
 RUN
 

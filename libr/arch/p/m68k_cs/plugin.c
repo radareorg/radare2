@@ -133,8 +133,16 @@ static inline void handle_branch_instruction(RAnalOp *op, ut64 addr, cs_m68k *m6
 	}
 }
 
-static ut64 operand_address(ut64 addr, const cs_m68k_op *operand) {
+static ut64 operand_address(RArchSession *as, ut64 addr, const cs_m68k_op *operand) {
 	switch (operand->address_mode) {
+	case M68K_AM_REGI_ADDR_DISP:
+		if (operand->mem.base_reg == M68K_REG_A4 && as->config->gp && as->config->gp != UT64_MAX) {
+			RBin *bin = as->arch? as->arch->binb.bin: NULL;
+			if (!bin || !bin->iob.io || bin->iob.io->va) {
+				return make_64bits_address (as->config->gp + operand->mem.disp);
+			}
+		}
+		return UT64_MAX;
 	case M68K_AM_PCI_DISP:
 		return make_64bits_address (addr + operand->mem.disp + 2);
 	case M68K_AM_ABSOLUTE_DATA_SHORT:
@@ -146,21 +154,21 @@ static ut64 operand_address(ut64 addr, const cs_m68k_op *operand) {
 	}
 }
 
-static inline void handle_jump_instruction(RAnalOp *op, ut64 addr, cs_m68k *m68k, ut32 type) {
+static inline void handle_jump_instruction(RArchSession *as, RAnalOp *op, ut64 addr, cs_m68k *m68k, ut32 type) {
 	op->type = type;
 	if (type == R_ANAL_OP_TYPE_CALL) {
 		op->fail = make_64bits_address (addr + op->size);
 	}
-	op->jump = operand_address (addr, &m68k->operands[0]);
+	op->jump = operand_address (as, addr, &m68k->operands[0]);
 	if (op->jump == UT64_MAX) {
 		op->type = type == R_ANAL_OP_TYPE_CALL? R_ANAL_OP_TYPE_UCALL: R_ANAL_OP_TYPE_UJMP;
 	}
 }
 
-static void set_move_reference(RAnalOp *op, const cs_m68k *m68k) {
+static void set_move_reference(RArchSession *as, RAnalOp *op, const cs_m68k *m68k) {
 	int i;
 	for (i = 0; i < m68k->op_count; i++) {
-		ut64 ptr = operand_address (op->addr, &m68k->operands[i]);
+		ut64 ptr = operand_address (as, op->addr, &m68k->operands[i]);
 		if (ptr != UT64_MAX) {
 			op->ptr = ptr;
 			op->direction = i? R_ANAL_OP_DIR_WRITE: R_ANAL_OP_DIR_READ;
@@ -468,7 +476,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case M68K_INS_CLR:
 		op->type = R_ANAL_OP_TYPE_MOV;
 		op->val = 0;
-		op->ptr = operand_address (addr, &m68k->operands[0]);
+		op->ptr = operand_address (as, addr, &m68k->operands[0]);
 		if (op->ptr != UT64_MAX) {
 			op->direction = R_ANAL_OP_DIR_WRITE;
 			op->refptr = m68k->op_size.cpu_size;
@@ -733,10 +741,10 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_ILL;
 		break;
 	case M68K_INS_JMP:
-		handle_jump_instruction (op, addr, m68k, R_ANAL_OP_TYPE_JMP);
+		handle_jump_instruction (as, op, addr, m68k, R_ANAL_OP_TYPE_JMP);
 		break;
 	case M68K_INS_JSR:
-		handle_jump_instruction (op, addr, m68k, R_ANAL_OP_TYPE_CALL);
+		handle_jump_instruction (as, op, addr, m68k, R_ANAL_OP_TYPE_CALL);
 		break;
 	case M68K_INS_LPSTOP:
 		op->type = R_ANAL_OP_TYPE_NOP;
@@ -758,7 +766,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case M68K_INS_PEA:
 	case M68K_INS_LEA:
 		op->type = R_ANAL_OP_TYPE_LEA;
-		op->ptr = operand_address (addr, &m68k->operands[0]);
+		op->ptr = operand_address (as, addr, &m68k->operands[0]);
 		op->direction = R_ANAL_OP_DIR_REF;
 		break;
 	case M68K_INS_MOVE:
@@ -767,7 +775,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		if (m68k->op_count != 2 || m68k->op_size.type != M68K_SIZE_TYPE_CPU) {
 			break;
 		}
-		set_move_reference (op, m68k);
+		set_move_reference (as, op, m68k);
 		if (insn->id == M68K_INS_MOVE) {
 			bool is_long = m68k->op_size.cpu_size == M68K_CPU_SIZE_LONG;
 			op->cycles = get_move_cycles (m68k->operands[0].address_mode, m68k->operands[1].address_mode, is_long);
