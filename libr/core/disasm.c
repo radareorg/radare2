@@ -1485,6 +1485,12 @@ static void ds_build_op_str(RDisasmState *ds, bool print_color) {
 				char *pox = ox - 1;
 				if (*pox == '.') {
 					ox = NULL;
+				} else if (!strcmp (core->rasm->config->arch, "m68k")) {
+					// Leave displacement operands to the m68k filter.
+					const char *digits = ox + 2;
+					if (digits[strspn (digits, "0123456789abcdefABCDEF")] == '(') {
+						ox = NULL;
+					}
 				}
 			}
 			if (ox) {
