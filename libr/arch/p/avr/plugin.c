@@ -1657,11 +1657,21 @@ static bool avr_custom_des(REsil *esil) {
 	return r_esil_pushnum (esil, (((ut64)buf_hi) << 32) | buf_lo);
 }
 
+// the esil ops can outlive the session that registered them (arch switch),
+// so only trust the session data when it belongs to this plugin
+static PluginData *esil_avr_plugin_data(REsil *esil) {
+	RArchSession *as = R_UNWRAP4 (esil, anal, arch, session);
+	if (!as || as->plugin != &r_arch_plugin_avr) {
+		return NULL;
+	}
+	return as->data;
+}
+
 // ESIL operation SPM_PAGE_ERASE
 static bool avr_custom_spm_page_erase(REsil *esil) {
 	// sanity check
-	PluginData *pd = R_UNWRAP5 (esil, anal, arch, session, data);
-	if (!esil || !esil->anal || !pd) {
+	PluginData *pd = esil_avr_plugin_data (esil);
+	if (!pd) {
 		return false;
 	}
 
@@ -1695,8 +1705,8 @@ static bool avr_custom_spm_page_fill(REsil *esil) {
 	ut8 r0, r1;
 
 	// sanity check
-	PluginData *pd = R_UNWRAP5 (esil, anal, arch, session, data);
-	if (!esil || !esil->anal || !pd) {
+	PluginData *pd = esil_avr_plugin_data (esil);
+	if (!pd) {
 		return false;
 	}
 
@@ -1737,8 +1747,8 @@ static bool avr_custom_spm_page_write(REsil *esil) {
 	ut64 addr, page_size_bits, tmp_page;
 
 	// sanity check
-	PluginData *pd = R_UNWRAP5 (esil, anal, arch, session, data);
-	if (!esil || !esil->anal || !pd) {
+	PluginData *pd = esil_avr_plugin_data (esil);
+	if (!pd) {
 		return false;
 	}
 
@@ -1777,6 +1787,10 @@ static bool esil_avr_init(RArchSession *as, REsil *esil) {
 }
 
 static bool esil_avr_fini(RArchSession *as, REsil *esil) {
+	r_esil_del_op (esil, "des");
+	r_esil_del_op (esil, "SPM_PAGE_ERASE");
+	r_esil_del_op (esil, "SPM_PAGE_FILL");
+	r_esil_del_op (esil, "SPM_PAGE_WRITE");
 	return true;
 }
 

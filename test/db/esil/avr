@@ -490,3 +490,49 @@ jump: 0x00000002
 fail: 0x00000000
 EOF
 RUN
+
+NAME=AVR: SPM_PAGE_ERASE
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=avr
+e asm.bits=8
+wx 11223344
+aei
+"ae 0,SPM_PAGE_ERASE"
+p8 4
+wx 11223344
+ahe 0,SPM_PAGE_ERASE
+aes
+p8 4
+EOF
+EXPECT=<<EOF
+ffffffff
+ffffffff
+EOF
+RUN
+
+NAME=AVR: SPM_PAGE_ERASE after arch switch
+FILE=malloc://1024
+CMDS=<<EOF
+e asm.arch=avr
+e asm.bits=8
+aei
+e asm.arch=x86
+wx 11223344
+"ae 0,SPM_PAGE_ERASE"
+p8 4
+ahe 0,SPM_PAGE_ERASE
+aes
+p8 4
+e asm.arch=avr
+e asm.bits=8
+"ae 0,SPM_PAGE_ERASE"
+p8 4
+EOF
+EXPECT=<<EOF
+0
+11223344
+11223344
+ffffffff
+EOF
+RUN
