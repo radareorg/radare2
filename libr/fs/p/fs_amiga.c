@@ -43,15 +43,22 @@ typedef struct {
 	char name[AMIGA_MAX_NAME * 2 + 1];
 } AmigaEntry;
 
+typedef struct {
+	ut32 block;
+	ut32 header;
+	ut32 size;
+} AmigaTail;
+
 R_VEC_TYPE (AmigaBlocks, ut32);
 R_VEC_TYPE (AmigaRanges, RFSRange);
+R_VEC_TYPE (AmigaTails, AmigaTail);
 
 typedef struct {
 	ut8 *bitmap;
 	RBitset *used;
 	RBitset *live;
 	AmigaBlocks dirs;
-	AmigaRanges slack;
+	AmigaTails tails;
 	HtUP *children;
 	RList *deleted;
 	bool complete;

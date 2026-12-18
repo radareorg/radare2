@@ -384,3 +384,22 @@ EXPECT=<<EOF2
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=Amiga OFS excludes corrupt final blocks from slack without losing ownership
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00 @ 0x6c818
+mfuj /root slack
+mfuj /root orphan
+mgxj /root 959
+EOF2
+EXPECT=<<EOF2
+{"ranges":[{"logical":656933,"physical":656933,"size":475,"flags":258},{"logical":489460,"physical":489460,"size":12,"flags":258}],"status":"partial"}
+{"ranges":[],"status":"complete"}
+{"status":"complete","flags":3,"available":14,"complete":true,"size":14,"offset":0,"hex":"44656c65746564206368696c640a"}
+EOF2
+EXPECT_ERR=<<EOF2
+ERROR: Filesystem range enumeration: partial
+EOF2
+RUN
