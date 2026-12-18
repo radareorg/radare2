@@ -657,51 +657,38 @@ static void recovery_apply_vtable(RVTableContext *context, const char *class_nam
 	}
 }
 
-/**
- * @brief Add any base class information about the type into anal/classes
- *
- * @param context
- * @param cti
- */
-static void add_class_bases(RVTableContext *context, const class_type_info *cti) {
-	class_type_info base_info;
-	int i;
+static void add_class_base(RVTableContext *context, const class_type_info *cti, ut64 addr, ut64 offset) {
+	class_type_info info;
+	if (!addr || addr == cti->typeinfo_addr || addr > UT64_MAX - context->word_size ||
+			!rtti_itanium_read_type_name (context, addr + context->word_size, &info)) {
+		return;
+	}
+	// Abstract bases can have RTTI without a discoverable vtable of their own.
+	if (strcmp (info.name, cti->name)) {
+		if (!r_anal_class_exists (context->anal, info.name)) {
+			r_anal_class_create (context->anal, info.name);
+		}
+		RAnalBaseClass base = { .class_name = info.name, .offset = offset };
+		r_anal_class_base_set (context->anal, cti->name, &base);
+		r_anal_class_base_fini (&base);
+	} else {
+		free (info.name);
+	}
+}
 
-	switch (cti->type) {
-	case R_TYPEINFO_TYPE_SI_CLASS: {
-		si_class_type_info *si_class = (void *)cti;
-		ut64 base_addr = si_class->base_class_addr;
-		base_addr += VT_WORD_SIZE (context); // offset to name
-		if (rtti_itanium_read_type_name (context, base_addr, &base_info)) {
-			// TODO in future, store the RTTI offset from vtable and use it
-			RAnalBaseClass base = { .class_name = base_info.name, .offset = 0 };
-			r_anal_class_base_set (context->anal, cti->name, &base);
-			r_anal_class_base_fini (&base);
+static void add_class_bases(RVTableContext *context, const class_type_info *cti) {
+	if (cti->type == R_TYPEINFO_TYPE_SI_CLASS) {
+		const si_class_type_info *si = (const si_class_type_info *)cti;
+		add_class_base (context, cti, si->base_class_addr, 0);
+	} else if (cti->type == R_TYPEINFO_TYPE_VMI_CLASS) {
+		const vmi_class_type_info *vmi = (const vmi_class_type_info *)cti;
+		int i;
+		for (i = 0; i < vmi->vmi_base_count; i++) {
+			const base_class_type_info *base = &vmi->vmi_bases[i];
+			// A virtual base encodes a vtable displacement, not a fixed object offset.
+			ut64 offset = (base->flags & base_is_virtual)? 0: base->flags >> 8;
+			add_class_base (context, cti, base->base_class_addr, offset);
 		}
-		break;
-	}
-	case R_TYPEINFO_TYPE_VMI_CLASS: {
-		vmi_class_type_info *vmi_class = (void *)cti;
-		for (i = 0; i < vmi_class->vmi_base_count; i++) {
-			base_class_type_info *base_class_info = vmi_class->vmi_bases + i;
-			ut64 base_addr = base_class_info->base_class_addr + VT_WORD_SIZE (context); // offset to name
-			if (rtti_itanium_read_type_name (context, base_addr, &base_info)) {
-				const st64 offset = (st64)(base_class_info->flags >> 8);
-				const bool is_virtual = base_class_info->flags & base_is_virtual;
-				RAnalBaseClass base = {
-					.class_name = base_info.name,
-					// A virtual base stores a vtable displacement here rather than a
-					// fixed object offset, which RAnalBaseClass cannot represent.
-					.offset = !is_virtual && offset >= 0? offset: 0,
-				};
-				r_anal_class_base_set (context->anal, cti->name, &base);
-				r_anal_class_base_fini (&base);
-			}
-		}
-		break;
-	}
-	default: // other types have no parent classes
-		break;
 	}
 }
 
