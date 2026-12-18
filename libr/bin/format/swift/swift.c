@@ -476,8 +476,46 @@ static int swift_vtable_slot(RBinSwiftLoader *ld, SwiftType st, ut32 index) {
 	return relative? ~slot: slot;
 }
 
+static ut64 swift_relative_target(RBinSwiftLoader *ld, ut64 at, st32 rel, bool indirect) {
+	if (!rel || (rel < 0? at < -(st64)rel: at > UT64_MAX - rel)) {
+		return 0;
+	}
+	ut64 target = at + rel;
+	if (indirect) {
+		ut64 value = 0;
+		char *name = ld->slot (ld->user, target, &value);
+		free (name);
+		target = value;
+	}
+	return (target & 3)? 0: target;
+}
+
+// An async method's relative implementation field can point to a function
+// pointer descriptor. Only follow it when the async entry list agrees.
+static ut64 swift_async_implementation(RBinSwiftLoader *ld, ut64 desc) {
+	st32 rel, size;
+	if (!ld->kv || (desc & 3) || desc > UT64_MAX - 8 || !swift_read_s32 (ld, desc, &rel)
+			|| !swift_read_s32 (ld, desc + 4, &size) || size < 16 || (size & 7)) {
+		return 0;
+	}
+	const ut64 entry = swift_relative_target (ld, desc, rel, false);
+	const char *role = entry? sdb_const_getf (ld->kv, 0, "swift.async.0x%" PFMT64x ".role", entry): NULL;
+	if (!role || strcmp (role, "entry")) {
+		return 0;
+	}
+	sdb_num_setf (ld->kv, entry, 0, "swift.descriptor.0x%" PFMT64x ".entry", desc);
+	sdb_num_setf (ld->kv, size, 0, "swift.descriptor.0x%" PFMT64x ".context_size", desc);
+	return entry;
+}
+
 static void swift_add_method(RBinSwiftLoader *ld, RBinClass *klass, const char *prefix, ut32 index,
 		ut32 mflags, ut64 method_addr, int slot, const char *owner) {
+	if (mflags & SWIFT_MDF_ASYNC) {
+		const ut64 entry = swift_async_implementation (ld, method_addr);
+		if (entry) {
+			method_addr = entry;
+		}
+	}
 	RBinSymbol *bs = ld->symbols_ht? ht_up_find (ld->symbols_ht, method_addr, NULL): NULL;
 	RBinSymbol *sym;
 	if (bs) {
@@ -546,20 +584,6 @@ static void swift_parse_vtable(RBinSwiftLoader *ld, RBinClass *klass, SwiftType 
 
 // An override references the declaring class and a particular method
 // descriptor. The implementation address alone can name several slots.
-static ut64 swift_relative_target(RBinSwiftLoader *ld, ut64 at, st32 rel, bool indirect) {
-	if (!rel) {
-		return 0;
-	}
-	ut64 target = at + rel;
-	if (indirect) {
-		ut64 value = 0;
-		char *name = ld->slot (ld->user, target, &value);
-		free (name);
-		target = value;
-	}
-	return (target & 3)? 0: target;
-}
-
 static ut64 swift_descriptor_ref(RBinSwiftLoader *ld, ut64 at) {
 	const st32 rel = swift_s32 (ld, at);
 	return swift_relative_target (ld, at, rel & ~1, rel & 1);
