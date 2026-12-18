@@ -719,6 +719,8 @@ static char *subvar(RAsmPluginSession *s, RAnalFunction *f, ut64 addr, int oplen
 				const char *plus = strchr (rip, '+');
 				repl_num += r_num_get (NULL, plus? plus + 1: rip);
 			}
+			// only AArch32 has pc operands, and its addresses wrap at 32 bits
+			repl_num = (ut32)repl_num;
 			rip -= 3;
 			*rip = 0;
 			tstr_new = r_str_newf ("%s0x%08"PFMT64x"%s", tstr, repl_num, ripend);
