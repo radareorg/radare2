@@ -131,9 +131,9 @@ EXPECT=<<EOF
 0x1000025f0 swift   method   4      cow
 0x100002650 swift   method   5      cow
 0x1000026a0 swift   method   6      instanceMethod
-0x1000026c0 swift   method   7      deinit
-0x100002700 swift   method   8      deinit
-0x100002740 swift   method   9 C    init
+0x100002740 swift   method   7 sC   init
+0x1000026c0 swift   method   8      deinit
+0x100002700 swift   method   9      deinit
 0x100002770 swift   method  10 C    init
 0x100003eb0 swift property   0      meh
 0x100003ebc swift property   1      cow
