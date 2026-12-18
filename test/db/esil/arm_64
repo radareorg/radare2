@@ -6438,3 +6438,95 @@ EXPECT=<<EOF
 0xffffffffffffffff
 EOF
 RUN
+
+NAME=ARM64e ldraa and ldrab preserve 64-bit loads and pre-index writeback
+FILE=malloc://128
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 232420f844fcfff8e51f20f8e604a0f8
+wx 8877665544332211 @0x30
+wx 0807060504030201 @0x38
+aoj~{0.family}
+aoj~{0.ptrsize}
+aoj~{0.refptr}
+aoj 3~{2.stackptr}
+aei
+ar x1=0x20
+ar x2=0x40
+ar sp=0x28
+ar x7=0x38
+aes
+ar x3
+ar x1
+aes
+ar x4
+ar x2
+aes
+ar x5
+ar sp
+aes
+ar x6
+ar x7
+EOF
+EXPECT=<<EOF
+sec
+8
+8
+-8
+0x1122334455667788
+0x00000020
+0x102030405060708
+0x00000038
+0x1122334455667788
+0x00000030
+0x102030405060708
+0x00000038
+EOF
+RUN
+
+NAME=arm.v35 ldraa and ldrab preserve 64-bit loads and pre-index writeback
+REQUIRE=arm.v35
+FILE=malloc://128
+ARGS=-a arm -b 64
+CMDS=<<EOF
+e asm.arch=arm.v35
+wx 232420f844fcfff8e51f20f8e604a0f8
+wx 8877665544332211 @0x30
+wx 0807060504030201 @0x38
+aoj~{0.family}
+aoj~{0.ptrsize}
+aoj~{0.refptr}
+aoj 3~{2.stackptr}
+aei
+ar x1=0x20
+ar x2=0x40
+ar sp=0x28
+ar x7=0x38
+aes
+ar x3
+ar x1
+aes
+ar x4
+ar x2
+aes
+ar x5
+ar sp
+aes
+ar x6
+ar x7
+EOF
+EXPECT=<<EOF
+sec
+8
+8
+-8
+0x1122334455667788
+0x00000020
+0x102030405060708
+0x00000038
+0x1122334455667788
+0x00000030
+0x102030405060708
+0x00000038
+EOF
+RUN

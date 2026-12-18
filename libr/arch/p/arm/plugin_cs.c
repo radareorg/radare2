@@ -2762,6 +2762,10 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 	case ARM64_INS_LDUR:
 	case ARM64_INS_LDURB:
 	case ARM64_INS_LDURH:
+#if CS_API_MAJOR > 4
+	case ARM64_INS_LDRAA:
+	case ARM64_INS_LDRAB:
+#endif
 	case ARM64_INS_LDR:
 	case ARM64_INS_LDRB:
 	case ARM64_INS_LDXR:
@@ -2837,7 +2841,7 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 					}
 				}
 			}
-			op->refptr = 4;
+			op->refptr = op->family == R_ANAL_OP_FAMILY_SECURITY? 8: 4;
 		} else {
 			if (ISREG64 (1)) {
 				if (OPCOUNT64 () == 2) {
@@ -5426,6 +5430,10 @@ static void anop64(csh handle, RAnalOp *op, cs_insn *insn) {
 	case ARM64_INS_LDRSW:
 	case ARM64_INS_LDRSB:
 	case ARM64_INS_LDRSH:
+#if CS_API_MAJOR > 4
+	case ARM64_INS_LDRAA:
+	case ARM64_INS_LDRAB:
+#endif
 	case ARM64_INS_LDR:
 	case ARM64_INS_LDURSW:
 	case ARM64_INS_LDP:
@@ -5436,6 +5444,13 @@ static void anop64(csh handle, RAnalOp *op, cs_insn *insn) {
 		int memop = (insn->id == ARM64_INS_LDP || insn->id == ARM64_INS_LDNP || insn->id == ARM64_INS_LDPSW)? 2: 1;
 		op->type = R_ANAL_OP_TYPE_LOAD;
 		switch (insn->id) {
+#if CS_API_MAJOR > 4
+		case ARM64_INS_LDRAA:
+		case ARM64_INS_LDRAB:
+			op->family = R_ANAL_OP_FAMILY_SECURITY;
+			op->ptrsize = 8;
+			break;
+#endif
 		case ARM64_INS_LDRB:
 		case ARM64_INS_LDURB:
 		case ARM64_INS_LDRSB:
@@ -5518,11 +5533,6 @@ static void anop64(csh handle, RAnalOp *op, cs_insn *insn) {
 		op->type = R_ANAL_OP_TYPE_RJMP;
 		op->reg = cs_reg_name (handle, insn->detail->arm64.operands[0].reg);
 		op->ireg = cs_reg_name (handle, insn->detail->arm64.operands[1].reg);
-		break;
-	case ARM64_INS_LDRAA:
-	case ARM64_INS_LDRAB:
-		op->family = R_ANAL_OP_FAMILY_SECURITY;
-		op->type = R_ANAL_OP_TYPE_LOAD;
 		break;
 	case ARM64_INS_RETAA:
 	case ARM64_INS_RETAB:
