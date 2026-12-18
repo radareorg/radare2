@@ -3726,15 +3726,20 @@ static int objc_stub_size(const ut8 *code, size_t len) {
 	return 0;
 }
 
+static bool arm64_adrp_page(ut32 adrp, ut64 pc, ut64 *result) {
+	const ut64 pages = (((adrp >> 5) & 0x7ffff) << 2) | ((adrp >> 29) & 3);
+	const ut64 base = pc & ~0xfffULL;
+	const ut64 page = base + (((pages ^ 0x100000) - 0x100000) << 12);
+	*result = page;
+	return (pages & 0x100000)? page < base: page >= base;
+}
+
 static char *objc_stub_name(RBuffer *buf, const ut8 *code, ut64 pc, const struct MACH0_(section) *refs, const struct MACH0_(section) *names, int maxlen) {
 	// adrp x1, page; ldr x1, [x1, #off] loads the selector from a rebased pointer slot.
 	const ut32 adrp = r_read_le32 (code);
 	const ut32 ldr = r_read_le32 (code + 4);
-	const ut64 pages = (((adrp >> 5) & 0x7ffff) << 2) | ((adrp >> 29) & 3);
-	const ut64 base = pc & ~0xfffULL;
-	const ut64 page = base + (((pages ^ 0x100000) - 0x100000) << 12);
-	ut64 slot;
-	if (((pages & 0x100000)? page > base: page < base)
+	ut64 slot, page;
+	if (!arm64_adrp_page (adrp, pc, &page)
 			|| !UT64_ADD (&slot, page, ((ldr >> 10) & 0xfff) << 3)
 			|| slot < refs->addr || !fits_in (refs->size, slot - refs->addr, 8)) {
 		return NULL;

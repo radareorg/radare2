@@ -6,9 +6,13 @@ typedef struct {
 	struct MACH0_(obj_t) *mo;
 	const struct MACH0_(section) *text;
 	ut64 boffset;
+	RBuffer *buf;
+	const struct MACH0_(section) *constants;
+	HtUU *roles;
+	ut64 allocator;
 } SwiftAsyncImage;
 
-static bool swift_text_target(const struct MACH0_(section) *code, ut64 pc, st32 delta, ut64 *target) {
+static bool swift_relative(ut64 pc, st32 delta, ut64 *target) {
 	if (delta < 0) {
 		const ut64 distance = -(st64)delta;
 		if (pc < distance) {
@@ -18,7 +22,11 @@ static bool swift_text_target(const struct MACH0_(section) *code, ut64 pc, st32 
 	} else if (!delta || !UT64_ADD (target, pc, delta)) {
 		return false;
 	}
-	return !(*target & 3) && *target >= code->addr && fits_in (code->size, *target - code->addr, 4);
+	return true;
+}
+
+static bool swift_text_target(const struct MACH0_(section) *code, ut64 pc, st32 delta, ut64 *target) {
+	return swift_relative (pc, delta, target) && !(*target & 3) && *target >= code->addr && fits_in (code->size, *target - code->addr, 4);
 }
 
 static const char *swift_async_role(ut64 roles) {
@@ -61,6 +69,100 @@ static bool swift_async_missing(void *user, const ut64 addr, const ut64 roles) {
 	return true;
 }
 
+static bool swift_async_page_ref(const ut8 *buf, ut64 pc, bool load, ut64 *addr) {
+	const ut32 adrp = r_read_le32 (buf);
+	const ut32 op = r_read_le32 (buf + 4);
+	const ut32 reg = adrp & 31;
+	// ADRP plus LDR W0, [Xn, #size] or ADD Xn, Xn, #resume.
+	const ut32 use = load? 0xb9400000: 0x91000000 | reg;
+	ut64 page;
+	return reg != 31 && (adrp & 0x9f000000) == 0x90000000
+		&& (op & 0xffc003ff) == (use | (reg << 5))
+		&& arm64_adrp_page (adrp, pc, &page)
+		&& UT64_ADD (addr, page, ((op >> 10) & 0xfff) << (load? 2: 0));
+}
+
+static bool swift_async_call(SwiftAsyncImage *image, const ut8 *buf, int len, ut64 caller, ut64 pc) {
+	ut64 field, resume, entry, allocator;
+	const ut32 bl = r_read_le32 (buf + 8);
+	const ut32 reg = r_read_le32 (buf + 16) & 31;
+	// The size must feed swift_task_alloc. The new frame must link to the current
+	// context and a listed await continuation before it becomes x22.
+	if ((bl & 0xfc000000) != 0x94000000 || !swift_relative (pc + 8, (st32)(bl << 6) >> 4, &allocator)
+			|| allocator != image->allocator || !swift_async_page_ref (buf, pc, true, &field)
+			|| (r_read_le32 (buf + 12) & 0xffc003ff) != 0xf90002c0
+			|| !swift_async_page_ref (buf + 16, pc + 16, false, &resume)
+			|| !reg || reg == 22 || ht_uu_find (image->roles, resume, NULL) != 2
+			|| r_read_le32 (buf + 24) != (0xa9000016 | (reg << 10))
+			|| r_read_le32 (buf + 28) != 0xaa0003f6) {
+		return false;
+	}
+	const struct MACH0_(section) *s = image->constants;
+	const ut64 desc = field - 4;
+	ut8 pair[8];
+	if (field < 4 || desc < s->addr || !fits_in (s->size, desc - s->addr, sizeof (pair))
+			|| r_buf_read_at (image->buf, s->offset + (desc - s->addr), pair, sizeof (pair)) != sizeof (pair)) {
+		return false;
+	}
+	const ut32 size = r_read_le32 (pair + 4);
+	if (size < 16 || (size & 7) || !swift_text_target (image->text, desc, (st32)r_read_le32 (pair), &entry)
+			|| ht_uu_find (image->roles, entry, NULL) != 1) {
+		return false;
+	}
+	// Permit argument moves and the frame epilogue, then require a direct tail
+	// branch to the exact entry encoded by the descriptor.
+	int i;
+	for (i = 32; i + 4 <= len && i <= 64; i += 4) {
+		const ut32 op = r_read_le32 (buf + i);
+		if ((op & 0xffe0fff8) == 0xaa0003e0 || (op & 0xffc07fff) == 0xa9407bfd
+				|| op == 0x9243fbbd || (op & 0xffc003ff) == 0x910003ff) {
+			continue;
+		}
+		ut64 target;
+		if ((op & 0xfc000000) != 0x14000000 || !swift_text_target (image->text, pc + i, (st32)(op << 6) >> 4, &target)
+				|| target != entry) {
+			return false;
+		}
+		Sdb *kv = image->mo->kv;
+		sdb_num_setf (kv, entry, 0, "swift.descriptor.0x%" PFMT64x ".entry", desc);
+		sdb_num_setf (kv, size, 0, "swift.descriptor.0x%" PFMT64x ".context_size", desc);
+		sdb_num_setf (kv, desc, 0, "swift.async.0x%" PFMT64x ".descriptor", caller);
+		sdb_num_setf (kv, resume, 0, "swift.async.0x%" PFMT64x ".resume", caller);
+		sdb_num_setf (kv, pc + i, 0, "swift.async.0x%" PFMT64x ".tail", caller);
+		return true;
+	}
+	return false;
+}
+
+static bool swift_async_edges(void *user, const ut64 addr, const ut64 roles) {
+	SwiftAsyncImage *image = user;
+	const ut64 offset = addr - image->text->addr;
+	ut8 buf[256];
+	int len = R_MIN (sizeof (buf), image->text->size - offset);
+	if ((roles != 1 && roles != 2 && roles != 4) || len < 36
+			|| r_buf_read_at (image->buf, image->text->offset + offset, buf, len) != len) {
+		return true;
+	}
+	int i;
+	for (i = 4; i + 4 <= len; i += 4) {
+		if (ht_uu_find (image->roles, addr + i, NULL)) {
+			len = i;
+			break;
+		}
+	}
+	for (i = 0; i + 36 <= len; i += 4) {
+		const ut32 op = r_read_le32 (buf + i);
+		if ((op & 0xfc000000) == 0x14000000 || (op & 0xfe000000) == 0xd6000000
+				|| (op & 0xff000000) == 0x54000000 || (op & 0x7c000000) == 0x34000000) {
+			break;
+		}
+		if ((op & 0x9f000000) == 0x90000000 && swift_async_call (image, buf + i, len - i, addr, addr + i)) {
+			break;
+		}
+	}
+	return true;
+}
+
 // R2R db/formats/mach0/swift_async
 static void parse_swift_async(RBinFile *bf, struct MACH0_(obj_t) *mo, size_t first_unnamed) {
 	if (mo->hdr.cputype != CPU_TYPE_ARM64 || mo->big_endian || !bf || !bf->buf || !bf->bo || bf->bo->bin_obj != mo) {
@@ -68,7 +170,7 @@ static void parse_swift_async(RBinFile *bf, struct MACH0_(obj_t) *mo, size_t fir
 	}
 	const char *names[] = { "__swift_as_entry", "__swift_as_ret", "__swift_as_cont" };
 	const struct MACH0_(section) *lists[R_ARRAY_SIZE (names)] = { 0 };
-	SwiftAsyncImage image = { mo, NULL, bf->bo->boffset };
+	SwiftAsyncImage image = { .mo = mo, .boffset = bf->bo->boffset, .buf = bf->buf };
 	int i;
 	size_t j;
 	for (i = 0; i < mo->nsects; i++) {
@@ -80,6 +182,8 @@ static void parse_swift_async(RBinFile *bf, struct MACH0_(obj_t) *mo, size_t fir
 		if (!strncmp (s->sectname, "__text", sizeof (s->sectname))
 				&& (s->flags & (S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS))) {
 			image.text = s;
+		} else if (!strncmp (s->sectname, "__const", sizeof (s->sectname))) {
+			image.constants = s;
 		}
 		for (j = 0; j < R_ARRAY_SIZE (names); j++) {
 			if (!strncmp (s->sectname, names[j], sizeof (s->sectname)) && !(s->size & 3)) {
@@ -113,6 +217,18 @@ static void parse_swift_async(RBinFile *bf, struct MACH0_(obj_t) *mo, size_t fir
 					ut64 mask = ht_uu_find (roles, addr, NULL);
 					ht_uu_update (roles, addr, mask | (1 << j));
 				}
+			}
+		}
+	}
+	if (image.constants && lists[0] && lists[1]) {
+		image.roles = roles;
+		for (j = 0; j < first_unnamed; j++) {
+			RBinSymbol *sym = RVecRBinSymbol_at (mo->symbols_vec, j);
+			const char *name = sym->is_imported? r_bin_name_tostring2 (sym->name, 'o'): NULL;
+			if (name && !strcmp (name, "swift_task_alloc")) {
+				image.allocator = sym->vaddr;
+				ht_uu_foreach (roles, swift_async_edges, &image);
+				break;
 			}
 		}
 	}
