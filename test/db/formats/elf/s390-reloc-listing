@@ -15,7 +15,7 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=ELF s390x: the reloc flag lands on the JMP_SLOT slot, not the GLOB_DAT one
+NAME=ELF s390x: the plain reloc flag stays on the JMP_SLOT slot and the GLOB_DAT one gets a suffixed flag
 FILE=bins/elf/ls-s390x
 ARGS=-B 0x100000 -e bin.relocs.apply=true
 CMDS=<<EOF
@@ -27,8 +27,9 @@ om~.got.r2
 EOF
 EXPECT=<<EOF
 reloc.getenv
+0x00126f38 8 reloc.__cxa_finalize.0
 0x00127028 8 reloc.__cxa_finalize
-section..got + 24
+reloc.__cxa_finalize.0
 117
 - 4 fd: 5 +0x00000000 0x00128898 - 0x00128c1f rw- rw- .got.r2
 EOF
@@ -76,13 +77,14 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=ELF i386: one reloc flag for a symbol with both GLOB_DAT and JUMP_SLOT
+NAME=ELF i386: a symbol with both GLOB_DAT and JUMP_SLOT keeps its reloc flag on the JUMP_SLOT, the GLOB_DAT slot gets a suffixed one
 FILE=bins/elf/before-after-main
 ARGS=-e bin.relocs.apply=true
 CMDS=<<EOF
 f~reloc.__gmon_start__
 EOF
 EXPECT=<<EOF
+0x08049ffc 4 reloc.__gmon_start__.0
 0x0804a014 4 reloc.__gmon_start__
 EOF
 RUN

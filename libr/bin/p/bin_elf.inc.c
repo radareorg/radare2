@@ -549,6 +549,34 @@ static RList* libs(RBinFile *bf) {
 	return ret;
 }
 
+// the relocations that create a GOT or PLT cell, as opposed to the data words that hold a symbol
+static bool reloc_is_slot_type(ut16 machine, ut32 type) {
+	switch (machine) {
+	case EM_386:
+		return type == R_386_GLOB_DAT || type == R_386_JMP_SLOT;
+	case EM_X86_64:
+		return type == R_X86_64_GLOB_DAT || type == R_X86_64_JUMP_SLOT;
+	case EM_ARM:
+		return type == R_ARM_GLOB_DAT || type == R_ARM_JUMP_SLOT;
+	case EM_AARCH64:
+		return type == R_AARCH64_GLOB_DAT || type == R_AARCH64_JUMP_SLOT;
+	case EM_PPC:
+	case EM_PPC64:
+		return type == R_PPC_GLOB_DAT || type == R_PPC_JMP_SLOT;
+	case EM_S390:
+		return type == R_390_GLOB_DAT || type == R_390_JMP_SLOT;
+	case EM_SPARC:
+	case EM_SPARC32PLUS:
+	case EM_SPARCV9:
+		return type == R_SPARC_GLOB_DAT || type == R_SPARC_JMP_SLOT;
+	case EM_MIPS:
+		return type == R_MIPS_GLOB_DAT || type == R_MIPS_JUMP_SLOT;
+	case EM_RISCV:
+		return type == R_RISCV_JUMP_SLOT;
+	}
+	return false;
+}
+
 // appends the converted reloc to `out` and returns it, or NULL if unsupported
 static RBinReloc *reloc_convert(ELFOBJ* eo, RBinElfReloc *rel, ut64 got_addr, RVecRBinReloc *out) {
 	R_RETURN_VAL_IF_FAIL (eo && rel, NULL);
@@ -561,6 +589,7 @@ static RBinReloc *reloc_convert(ELFOBJ* eo, RBinElfReloc *rel, ut64 got_addr, RV
 	r->vaddr = rel->rva;
 	r->paddr = rel->offset;
 	r->laddr = rel->laddr;
+	r->is_slot = reloc_is_slot_type (eo->ehdr.e_machine, rel->type);
 
 	// Special handling for CREL relocations
 	if (rel->mode == DT_CREL) {
@@ -2528,7 +2557,7 @@ static RVecRBinReloc *patch_relocs(RBinFile *bf) {
 			ptr->to_slot = true;
 			if (!(flags & SLOT_LISTED)) {
 				ht_uu_update (slot_flags, reloc->sym, flags | SLOT_LISTED);
-				r_bin_reloc_slot_row (ret, ptr, slot_addr - shift);
+				r_bin_reloc_slot_row (ret, ptr, slot_addr - shift, true);
 				ht_uu_insert (listed_slots, slot_addr, 1);
 			}
 		} else if (redirects && reloc_is_import (eo, reloc) && !(flags & SLOT_NAMED)) {
