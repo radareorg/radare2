@@ -562,7 +562,8 @@ static bool file_range(RFSFile *file, ut64 off, ut64 limit, RFSRange *range, ut8
 		ut32 header = handle->entry.target? handle->entry.target: handle->entry.id;
 		ut32 bytes = R_MIN (file->size - off + delta, payload);
 		if (!ofs_data (fs, block, header, index + 1, bytes, buf)) {
-			return false;
+			range->physical = UT64_MAX;
+			return handle->mode & R_FS_OPEN_SALVAGE;
 		}
 		if (!(handle->mode & (R_FS_OPEN_CONTIGUOUS | R_FS_OPEN_SALVAGE)) && index + 1 < AmigaBlocks_length (&handle->data)
 				&& r_read_be32 (buf + 16) != *AmigaBlocks_at (&handle->data, index + 1)) {
@@ -613,7 +614,10 @@ R_IPI int amiga_extents(RFSFile *file, RFSRangeCb cb, void *user) {
 			file->flags |= R_FS_FILE_PARTIAL;
 			return R_FS_WALK_PARTIAL;
 		}
-		if (range.physical != UT64_MAX && !cb (&range, user)) {
+		if (range.physical == UT64_MAX) {
+			file->flags |= R_FS_FILE_PARTIAL;
+			status = R_FS_WALK_PARTIAL;
+		} else if (!cb (&range, user)) {
 			return R_FS_WALK_STOPPED;
 		}
 		off += range.size;

@@ -338,3 +338,26 @@ EXPECT=<<EOF2
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=Amiga OFS deleted search skips damaged data and keeps validated later blocks
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+e fs.cwd=/root
+e search.verbose=false
+e search.in=fs.deleted
+wx 00 @ 0x78418
+mgxj /root 961
+/xj 4163726f73732074
+/xj 776f20626c6f636b73
+e search.in=fs.free
+/xj 4163726f73732074
+EOF2
+EXPECT=<<EOF2
+{"status":"partial","flags":7,"available":0,"complete":false,"size":515,"offset":0,"hex":""}
+[]
+[{"addr":493080,"type":"hexpair","data":"776f20626c6f636b73"}]
+[{"addr":493048,"type":"hexpair","data":"4163726f73732074"}]
+EOF2
+EXPECT_ERR=
+RUN
