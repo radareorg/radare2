@@ -305,6 +305,7 @@ RBinPlugin r_bin_plugin_mach064 = {
 	.create = &create,
 	.classes = &classes,
 	.trycatch = &trycatch,
+	.cmd = &mach0_cmd,
 	.write = &r_bin_write_mach064,
 };
 
