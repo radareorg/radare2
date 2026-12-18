@@ -419,7 +419,7 @@ static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen, AmigaIndex
 	if (!read_header (fs, header, buf) || !r_bitset_set (seen, header)) {
 		return false;
 	}
-	ut32 seq = 0;
+	ut32 seq = 0, next_data = 0;
 	while (remaining) {
 		ut32 count = contiguous? fs->slots: r_read_be32 (buf + 8);
 		if (!count || count > fs->slots) {
@@ -429,6 +429,10 @@ static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen, AmigaIndex
 		for (i = 0; i < count && remaining; i++) {
 			// AmigaDOS stores file block pointers in reverse order.
 			ut32 block = contiguous? entry->first + seq: r_read_be32 (buf + fs->block_size - 204 - i * 4);
+			// Leave the verified prefix for recover_ofs_tail when the table is stale.
+			if (next_data && next_data != block) {
+				return false;
+			}
 			ut32 bytes = R_MIN (payload, remaining);
 			if (!valid_block (fs, block) || !r_bitset_set (seen, block) || block == fs->root_block) {
 				return false;
@@ -448,6 +452,10 @@ static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen, AmigaIndex
 			*slot = block;
 			seq++;
 			remaining -= bytes;
+			if (guard && fs->skip && !contiguous && remaining) {
+				ut8 data[AMIGA_MAX_BLOCK];
+				next_data = block && ofs_data (fs, block, header, seq, bytes, data)? r_read_be32 (data + 16): 0;
+			}
 		}
 		if (!remaining || contiguous) {
 			continue;
