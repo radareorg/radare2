@@ -856,10 +856,15 @@ R_IPI void r_bin_swift_load_classes(RBinSwiftLoader *ld, RList *out, ut64 types_
 		if (!swift_read_s32 (ld, entry, &word)) {
 			break; // the section declares more entries than the file holds
 		}
-		if (!word) {
+		// Only direct and indirect type descriptors belong in swift5_types.
+		if (word & 2) {
 			continue;
 		}
-		SwiftType st = swift_parse_type_entry (ld, entry + word);
+		const ut64 desc = swift_relative_target (ld, entry, word & ~3, word & 1);
+		if (!desc) {
+			continue;
+		}
+		SwiftType st = swift_parse_type_entry (ld, desc);
 		if (!st.valid) {
 			continue;
 		}

@@ -1,5 +1,7 @@
 # Synthetic Mach-O. Cases.Packet at 0x1340 has two Int fields x, y.
 # The static struct metadata at 0x1600 contains byte offsets [0, 8].
+# Follow both forward and backward descriptor pointers and skip a null
+# slot and the two Objective-C reference kinds.
 # Reload after adding a conflicting record, moving the vector outside
 # __const, setting the generic flag, then corrupting the last entry.
 NAME=Stripped Swift struct offsets require one complete fixed layout
@@ -22,6 +24,24 @@ oba 0
 icj~{0.classname}
 icj~{0.fields[0].offset}
 icj~{0.fields[1].offset}
+wx 09030000 @ 0x300
+oba 0
+icj~{0.classname}
+icj~{0.fields[1].offset}
+wx 4013000000000000 @ 0x2f8
+wx f9ffffff @ 0x300
+oba 0
+icj~{0.classname}
+wx 21030000 @ 0x300
+oba 0
+icj
+wx 42000000 @ 0x300
+oba 0
+icj
+wx 0b030000 @ 0x300
+oba 0
+icj
+wx 40000000 @ 0x300
 wx 000200000000000040130000000000000000000010 @ 0x620
 oba 0
 icj~{0.fields[1].name}
@@ -47,6 +67,12 @@ EXPECT=<<EOF
 Cases.Packet
 0
 8
+Cases.Packet
+8
+Cases.Packet
+[]
+[]
+[]
 y
 0
 0
