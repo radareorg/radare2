@@ -1297,6 +1297,37 @@ static void swift_build_function(TypeStack *ts, const char *conv, bool athrows, 
 	tpush (ts, res, 0);
 }
 
+// AA reuses symbolic context zero. Lowercase indices continue a run
+// (AaB), and a decimal count repeats the next substitution (A2A).
+static int swift_symbolic_run(TypeStack *ts, char **refs, int nrefs, const ut8 *p, int len) {
+	int i = 0;
+	while (i < len) {
+		int count = 0;
+		while (i < len && isdigit (p[i])) {
+			count = R_MIN (TSTK + 1, count * 10 + p[i] - '0');
+			i++;
+		}
+		if (i >= len || !((p[i] >= 'a' && p[i] <= 'z') || (p[i] >= 'A' && p[i] <= 'Z'))) {
+			break;
+		}
+		const ut8 ch = p[i++];
+		const bool more = ch >= 'a';
+		const int index = ch - (more? 'a': 'A');
+		const char *name = index < nrefs? refs[index]: NULL;
+		if (count > TSTK - ts->n) {
+			name = NULL;
+			count = 1;
+		}
+		do {
+			tpush (ts, strdup (name? name: "?"), 0);
+		} while (--count > 0);
+		if (!more) {
+			break;
+		}
+	}
+	return i;
+}
+
 // demangle a swift type mangling as found in reflection/field metadata.
 // symbolic references (control bytes 0x01-0x1f) are resolved through the
 // given callback, so this works for any container format (mach-o, elf, ...)
@@ -1314,6 +1345,8 @@ R_API char *r_bin_demangle_swift_typeref(const ut8 *p, int len, ut64 va, RBinSwi
 		}
 	}
 	TypeStack ts = { {0} };
+	char *refs[TSTK] = {0};
+	int nrefs = 0;
 	bool athrows = false, aasync = false;
 	char *actor = NULL;
 	int i = 0;
@@ -1332,6 +1365,9 @@ R_API char *r_bin_demangle_swift_typeref(const ut8 *p, int len, ut64 va, RBinSwi
 				i += 5;
 			} else {
 				i += 9; // 8-byte absolute references
+			}
+			if (nrefs < TSTK) {
+				refs[nrefs++] = name? strdup (name): NULL;
 			}
 			tpush (&ts, name? name: strdup ("?"), 0);
 			continue;
@@ -1437,7 +1473,9 @@ R_API char *r_bin_demangle_swift_typeref(const ut8 *p, int len, ut64 va, RBinSwi
 			break;
 		case 'A':
 			i++;
-			if (i < len && isdigit (p[i]) && ts.n > 0) {
+			if (nrefs) {
+				i += swift_symbolic_run (&ts, refs, nrefs, p + i, len - i);
+			} else if (i < len && isdigit (p[i]) && ts.n > 0) {
 				ts.rep[ts.n - 1] = atoi ((const char *)p + i);
 				while (i < len && isdigit (p[i])) {
 					i++;
@@ -1511,6 +1549,9 @@ R_API char *r_bin_demangle_swift_typeref(const ut8 *p, int len, ut64 va, RBinSwi
 		}
 	}
 	free (actor);
+	while (nrefs > 0) {
+		free (refs[--nrefs]);
+	}
 	char *res = NULL;
 	while (ts.n > 0) {
 		char *t = tpop (&ts);
