@@ -101,3 +101,121 @@ EXPECT_ERR=<<EOF2
 ERROR: Filesystem range enumeration: partial
 EOF2
 RUN
+
+NAME=Amiga OFS recovers deleted directories and children by header block
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+mdxr /root
+mdxj /root 958
+mgx /root 959 -
+miej /root 961
+mgxj /root 961 chain 480
+mfoj /root 0x78418
+mfoj /root 0x6c818
+EOF2
+EXPECT=<<EOF2
+0x3c1 f 515 /root/Docs/Lost
+0x3bc f 13 /root/Note
+0x3be d 0 /root/Gone
+0x3bf f 14 /root/Gone/Child
+[{"type":"file","size":14,"name":"Child","id":959,"deleted":true,"flags":3}]
+Deleted child
+{"ranges":[{"logical":0,"physical":492568,"size":488,"flags":1},{"logical":488,"physical":493080,"size":27,"flags":1}],"status":"complete","flags":3}
+{"status":"complete","flags":3,"available":515,"complete":true,"size":515,"offset":480,"hex":"4163726f73732074776f20626c6f636b732c20612064656c657465642066696c652e0a"}
+{"offset":492568,"live":[],"deleted":["/root/Docs/Lost"]}
+{"offset":444440,"live":["/root/Docs/ReadMe"],"deleted":[]}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga FFS distinguishes chained and inferred contiguous extents
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+mdx /root/Docs
+mie /root 960
+mie /root 960 contiguous
+mgxj /root 960 chain 480
+mfuj /root orphan
+EOF2
+EXPECT=<<EOF2
+x 0x3c0 Lost
+0x00000000 0x00078200 515 0x1
+0x00000000 0x00078200 515 0x21
+{"status":"complete","flags":3,"available":515,"complete":true,"size":515,"offset":480,"hex":"4163726f73732074776f20626c6f636b732c20612064656c657465642066696c652e0a"}
+{"ranges":[],"status":"complete"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga DOS4 excludes directory caches and file lists from orphan space
+FILE=bins/fs/amiga/cache.adf
+CMDS=<<EOF2
+mfuj /root orphan
+mdx /root 0
+EOF2
+EXPECT=<<EOF2
+{"ranges":[],"status":"complete"}
+x 0x3c0 Note
+x 0x3c2 Gone
+x 0x3c4 Child
+x 0x3c6 Lost
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga OFS searches file slack, free blocks and deleted data separately
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e fs.cwd=/root
+e search.verbose=false
+e search.in=fs.slack
+/xj 534c41434b2d5232
+e search.in=fs.free
+/xj 465245452d5232
+e search.in=fs.deleted
+/xj 44656c65746564206368696c64
+EOF2
+EXPECT=<<EOF2
+[{"addr":444456,"type":"hexpair","data":"534c41434b2d5232"}]
+[{"addr":51200,"type":"hexpair","data":"465245452d5232"}]
+[{"addr":491544,"type":"hexpair","data":"44656c65746564206368696c64"}]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga FFS rejects reused blocks in both recovery modes
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx fffffffe @ 0x6e27c
+wx 02000080 @ 0x6e200
+mfuj /root orphan
+mgxj /root 960 chain 510
+mgxj /root 960 contiguous 510
+EOF2
+EXPECT=<<EOF2
+{"ranges":[{"logical":492544,"physical":492544,"size":512,"flags":6}],"status":"complete"}
+{"status":"partial","flags":15,"available":512,"complete":false,"size":515,"offset":510,"hex":"696c"}
+{"status":"partial","flags":15,"available":512,"complete":false,"size":515,"offset":510,"hex":"696c"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga damaged bitmap prevents deleted recovery but leaves live files readable
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00 @ 0x6e204
+mfuj /root unknown
+mgxj /root 959
+mcj /root/Note
+EOF2
+EXPECT=<<EOF2
+{"ranges":[{"logical":1024,"physical":1024,"size":900096,"flags":16}],"status":"partial"}
+{"size":13,"offset":0,"hex":"43757272656e74206e6f74650a"}
+EOF2
+EXPECT_ERR=<<EOF2
+ERROR: Filesystem range enumeration: partial
+ERROR: Cannot open a recoverable file entry
+EOF2
+RUN

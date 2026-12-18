@@ -9,6 +9,8 @@ R_IPI bool amiga_mount(RFSRoot *root);
 R_IPI void amiga_umount(RFSRoot *root);
 R_IPI RList *amiga_dir(RFSRoot *root, const char *path, ut64 id, int view);
 R_IPI RFSFile *amiga_open(RFSRoot *root, const char *path, bool create);
+R_IPI RFSFile *amiga_open_id(RFSRoot *root, ut64 id, ut32 flags);
+R_IPI int amiga_ranges(RFSRoot *root, ut32 flags, RFSRangeCb cb, void *user);
 R_IPI int amiga_read(RFSFile *file, ut64 off, int len);
 R_IPI void amiga_close(RFSFile *file);
 R_IPI int amiga_extents(RFSFile *file, RFSRangeCb cb, void *user);

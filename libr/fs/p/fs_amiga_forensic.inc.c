@@ -1,0 +1,371 @@
+/* SPDX-License-Identifier: MIT */
+
+static bool load_bitmap(AmigaFS *fs, AmigaIndex *index) {
+	ut8 table[AMIGA_MAX_BLOCK], page[AMIGA_MAX_BLOCK];
+	if (!read_header (fs, fs->root_block, table) || r_read_be32 (table + fs->block_size - 200) != UT32_MAX) {
+		return false;
+	}
+	// The first bit covers block 2. Each bitmap page starts with its checksum.
+	size_t left = ((ut64)fs->blocks - 2 + 31) / 32 * 4;
+	index->bitmap = malloc (left);
+	if (!index->bitmap) {
+		return false;
+	}
+	ut8 *out = index->bitmap;
+	const ut8 *ptr = table + fs->block_size - 196;
+	ut32 count = 25;
+	while (left) {
+		if (!count) {
+			ut32 ext = r_read_be32 (ptr);
+			if (!read_block (fs, ext, table) || !r_bitset_set (index->used, ext)) {
+				return false;
+			}
+			ptr = table;
+			count = fs->block_size / 4 - 1;
+		}
+		ut32 block = r_read_be32 (ptr);
+		if (!read_block (fs, block, page) || !r_bitset_set (index->used, block) || !checksum (fs, page)) {
+			return false;
+		}
+		size_t len = R_MIN (left, fs->block_size - 4);
+		memcpy (out, page + 4, len);
+		out += len;
+		left -= len;
+		ptr += 4;
+		count--;
+	}
+	return true;
+}
+
+static bool index_directory(AmigaFS *fs, AmigaIndex *index, ut32 id) {
+	ut32 *dir = AmigaBlocks_emplace_back (&index->dirs);
+	if (!dir) {
+		return false;
+	}
+	*dir = id;
+	if (fs->dos == 4 || fs->dos == 5) {
+		ut8 buf[AMIGA_MAX_BLOCK];
+		if (!read_header (fs, id, buf)) {
+			return false;
+		}
+		ut32 cache = r_read_be32 (buf + fs->block_size - 8);
+		while (cache) {
+			if (!r_bitset_set (index->used, cache) || !read_block (fs, cache, buf)
+					|| r_read_be32 (buf) != 33 || r_read_be32 (buf + 4) != cache
+					|| r_read_be32 (buf + 8) != id || !checksum (fs, buf)) {
+				return false;
+			}
+			cache = r_read_be32 (buf + 16);
+		}
+	}
+	return true;
+}
+
+static bool index_entry(AmigaFS *fs, const AmigaEntry *entry, void *user) {
+	AmigaIndex *index = user;
+	if (!r_bitset_set (index->live, entry->id)) {
+		return false;
+	}
+	if (fs->dos >= 6) {
+		ut8 buf[AMIGA_MAX_BLOCK];
+		if (!read_header (fs, entry->id, buf)) {
+			return false;
+		}
+		ut32 comment = r_read_be32 (buf + fs->block_size - 72);
+		if (comment && (!r_bitset_set (index->used, comment) || !read_block (fs, comment, buf)
+				|| r_read_be32 (buf) != 64 || r_read_be32 (buf + 4) != comment
+				|| r_read_be32 (buf + 8) != entry->id || !checksum (fs, buf))) {
+			return false;
+		}
+	}
+	if (entry->type != AMIGA_FILE || !entry->size) {
+		return r_bitset_set (index->used, entry->id)
+			&& (entry->type != AMIGA_DIR || index_directory (fs, index, entry->id));
+	}
+	AmigaFile handle = { .entry = *entry };
+	bool ok = map_blocks (fs, &handle, index->used, NULL);
+	ut32 tail = entry->size % (fs->block_size - fs->skip);
+	if (ok && tail) {
+		ut32 last = *AmigaBlocks_last (&handle.data);
+		ut32 len = fs->block_size - fs->skip - tail;
+		ut64 off = block_offset (fs, last) + fs->block_size - len;
+		RFSRange *slack = AmigaSlack_emplace_back (&index->slack);
+		if (slack) {
+			*slack = (RFSRange) { off - fs->root->delta, off, len, R_FS_RANGE_ALLOCATED | R_FS_RANGE_SLACK };
+		} else {
+			ok = false;
+		}
+	}
+	AmigaBlocks_fini (&handle.data);
+	return ok;
+}
+
+static void free_index(void *ptr) {
+	AmigaIndex *index = ptr;
+	if (index) {
+		r_bitset_free (index->used);
+		r_bitset_free (index->live);
+		AmigaBlocks_fini (&index->dirs);
+		AmigaSlack_fini (&index->slack);
+		ht_up_free (index->children);
+		r_list_free (index->deleted);
+		free (index->bitmap);
+		free (index);
+	}
+}
+
+static void release_index(AmigaFS *fs, AmigaIndex *index) {
+	if (index != fs->root->cache) {
+		free_index (index);
+	}
+}
+
+static AmigaIndex *get_index(AmigaFS *fs, const RBreakBind *brk) {
+	RFSRoot *root = fs->root;
+	if (root->batch && root->cache) {
+		return root->cache;
+	}
+	AmigaIndex *index = R_NEW0 (AmigaIndex);
+	index->used = r_bitset_new ();
+	index->live = r_bitset_new ();
+	if (!index->used || !index->live || !r_bitset_set (index->used, fs->root_block)) {
+		free_index (index);
+		return NULL;
+	}
+	if (!load_bitmap (fs, index)) {
+		R_FREE (index->bitmap);
+	}
+	index->complete = index_directory (fs, index, fs->root_block);
+	size_t i;
+	for (i = 0; i < AmigaBlocks_length (&index->dirs); i++) {
+		ut32 id = *AmigaBlocks_at (&index->dirs, i);
+		if (r_break_check (brk)) {
+			free_index (index);
+			return NULL;
+		}
+		if (!walk_dir (fs, id, NULL, NULL, index_entry, index)) {
+			index->complete = false;
+		}
+	}
+	if (root->batch) {
+		root->cache = index;
+		root->cache_free = free_index;
+	}
+	return index;
+}
+
+static int walk_ranges(AmigaFS *fs, AmigaIndex *index, ut32 flags, RFSRangeCb cb, void *user) {
+	if (flags & R_FS_RANGE_SLACK) {
+		RFSRange *range;
+		R_VEC_FOREACH (&index->slack, range) {
+			if (!cb (range, user)) {
+				return R_FS_WALK_STOPPED;
+			}
+		}
+		if (flags == R_FS_RANGE_SLACK) {
+			return index->complete? R_FS_WALK_COMPLETE: R_FS_WALK_PARTIAL;
+		}
+	}
+	RFSRange run = {0};
+	ut32 block;
+	for (block = 0; block < fs->blocks; block++) {
+		ut32 state = R_FS_RANGE_ALLOCATED;
+		if (block >= 2) {
+			if (!index->bitmap) {
+				state = R_FS_RANGE_UNKNOWN;
+			} else if (is_free (index, block)) {
+				state = r_bitset_test (index->used, block)? R_FS_RANGE_UNKNOWN: R_FS_RANGE_FREE;
+			} else if ((flags & R_FS_RANGE_ORPHAN) && index->complete && !r_bitset_test (index->used, block)) {
+				state |= R_FS_RANGE_ORPHAN;
+			}
+		}
+		if (run.size && run.flags != state) {
+			if (!cb (&run, user)) {
+				return R_FS_WALK_STOPPED;
+			}
+			run.size = 0;
+		}
+		if (flags & state) {
+			if (!run.size) {
+				run.logical = (ut64)block * fs->block_size;
+				run.physical = fs->root->delta + run.logical;
+				run.flags = state;
+			}
+			run.size += fs->block_size;
+		}
+	}
+	if (run.size && !cb (&run, user)) {
+		return R_FS_WALK_STOPPED;
+	}
+	return index->complete && index->bitmap? R_FS_WALK_COMPLETE: R_FS_WALK_PARTIAL;
+}
+
+R_IPI int amiga_ranges(RFSRoot *root, ut32 flags, RFSRangeCb cb, void *user) {
+	ut32 states = R_FS_RANGE_FREE | R_FS_RANGE_ALLOCATED | R_FS_RANGE_ORPHAN
+		| R_FS_RANGE_BAD | R_FS_RANGE_UNKNOWN | R_FS_RANGE_SLACK;
+	if (!flags || (flags & ~states)) {
+		return R_FS_WALK_UNSUPPORTED;
+	}
+	AmigaFS *fs = root->ptr;
+	AmigaIndex *index = get_index (fs, NULL);
+	int status = index? walk_ranges (fs, index, flags, cb, user): R_FS_WALK_ERROR;
+	release_index (fs, index);
+	return status;
+}
+
+static void free_children(HtUPKv *kv) {
+	r_list_free (kv->value);
+}
+
+static bool remember_deleted(AmigaIndex *index, const AmigaEntry *entry) {
+	RList *children = ht_up_find (index->children, entry->parent, NULL);
+	if (!children) {
+		children = r_list_new ();
+		if (!children || !ht_up_insert (index->children, entry->parent, children)) {
+			r_list_free (children);
+			return false;
+		}
+	}
+	AmigaEntry *copy = R_NEW (AmigaEntry);
+	*copy = *entry;
+	if (!r_list_append (index->deleted, copy)) {
+		free (copy);
+		return false;
+	}
+	return r_list_append (children, copy) != NULL;
+}
+
+static bool scan_deleted(AmigaFS *fs, AmigaIndex *index, const RBreakBind *brk) {
+	if (index->deleted) {
+		return true;
+	}
+	if (!index->bitmap || !index->complete) {
+		return false;
+	}
+	index->children = ht_up_new (NULL, free_children, NULL);
+	index->deleted = r_list_newf (free);
+	RIOBind *io = &fs->root->iob;
+	const ut32 chunk = 65536;
+	ut8 *buf = malloc (chunk);
+	bool ok = false;
+	if (!index->children || !index->deleted || !buf) {
+		goto done;
+	}
+	ut32 block = 2;
+	while (block < fs->blocks) {
+		if (r_break_check (brk)) {
+			goto done;
+		}
+		if (!recoverable (index, block)) {
+			block++;
+			continue;
+		}
+		ut32 count = R_MIN (fs->blocks - block, chunk / fs->block_size);
+		ut32 bytes = count * fs->block_size;
+		if (io->read_at (io->io, block_offset (fs, block), buf, bytes) != bytes) {
+			goto done;
+		}
+		ut32 i;
+		for (i = 0; i < count; i++, block++) {
+			const ut8 *header = buf + i * fs->block_size;
+			AmigaEntry entry;
+			if (r_read_be32 (header) == AMIGA_HEADER && r_read_be32 (header + 4) == block
+					&& recoverable (index, block) && checksum (fs, header) && parse_entry (fs, block, header, &entry)
+					&& !entry.target && !remember_deleted (index, &entry)) {
+				goto done;
+			}
+		}
+	}
+	ok = true;
+done:
+	free (buf);
+	if (!ok) {
+		ht_up_free (index->children);
+		index->children = NULL;
+		r_list_free (index->deleted);
+		index->deleted = NULL;
+	}
+	return ok;
+}
+
+static bool entry_by_id(AmigaFS *fs, AmigaIndex *index, ut64 id, AmigaEntry *entry, bool *deleted) {
+	if (id > UT32_MAX || !read_entry (fs, id, entry)) {
+		return false;
+	}
+	*deleted = !r_bitset_test (index->live, id);
+	if (*deleted) {
+		return !entry->target && recoverable (index, id);
+	}
+	return resolve_link (fs, entry);
+}
+
+R_IPI RList *amiga_dir(RFSRoot *root, const char *path, ut64 id, int view) {
+	AmigaFS *fs = root->ptr;
+	AmigaEntry dir;
+	bool deleted = false;
+	bool all = !id && (view & R_FS_VIEW_DELETED);
+	AmigaIndex *index = NULL;
+	RList *list = NULL;
+	if (id != UT64_MAX || (view & R_FS_VIEW_DELETED)) {
+		index = get_index (fs, NULL);
+		if (!index) {
+			return NULL;
+		}
+	}
+	if (all || id == fs->root_block) {
+		dir = (AmigaEntry) { .id = fs->root_block, .type = AMIGA_ROOT };
+	} else if (!(id == UT64_MAX? lookup (fs, path, &dir): entry_by_id (fs, index, id, &dir, &deleted)) || !directory (&dir)) {
+		goto done;
+	}
+	ut32 parent = dir.target? dir.target: dir.id;
+	list = r_list_newf ((RListFree)r_fs_file_free);
+	if (!list) {
+		goto done;
+	}
+	if (!deleted && (view & R_FS_VIEW_NORMAL) && !walk_dir (fs, parent, NULL, NULL, list_entry, list)) {
+		R_LOG_WARN ("Incomplete AmigaDOS directory listing");
+	}
+	if (view & R_FS_VIEW_DELETED) {
+		if (!scan_deleted (fs, index, NULL)) {
+			R_LOG_WARN ("Incomplete AmigaDOS allocation or ownership information");
+			goto done;
+		}
+		RList *entries = all? index->deleted: ht_up_find (index->children, parent, NULL);
+		RListIter *iter;
+		AmigaEntry *entry;
+		r_list_foreach (entries, iter, entry) {
+			RFSFile *file = entry_file (fs, entry);
+			file->flags = R_FS_FILE_DELETED | R_FS_FILE_HEURISTIC;
+			if (!r_list_append (list, file)) {
+				r_fs_file_free (file);
+				break;
+			}
+		}
+	}
+done:
+	release_index (fs, index);
+	return list;
+}
+
+R_IPI RFSFile *amiga_open_id(RFSRoot *root, ut64 id, ut32 flags) {
+	if (flags & ~(R_FS_OPEN_RECOVER | R_FS_OPEN_CONTIGUOUS | R_FS_OPEN_SALVAGE)) {
+		return NULL;
+	}
+	AmigaFS *fs = root->ptr;
+	AmigaIndex *index = get_index (fs, NULL);
+	AmigaEntry entry;
+	RFSFile *file = NULL;
+	bool deleted;
+	if (index && entry_by_id (fs, index, id, &entry, &deleted)
+			&& (!(flags & R_FS_OPEN_CONTIGUOUS) || (deleted && entry.type == AMIGA_FILE))) {
+		file = open_entry (fs, &entry);
+		if (deleted) {
+			AmigaFile *handle = file->ptr;
+			handle->mode = flags;
+			file->flags = R_FS_FILE_DELETED | R_FS_FILE_HEURISTIC;
+			prepare_file (file, index);
+		}
+	}
+	release_index (fs, index);
+	return file;
+}

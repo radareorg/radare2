@@ -274,7 +274,9 @@ static bool mount_deleted_recursive(RCmdContext *ctx) {
 	}
 	int budget = 0x4000;
 	r_cons_break_push (core->cons, NULL, NULL);
+	r_fs_batch (core->fs, true);
 	bool ok = mount_deleted_walk (ctx, path, path, UT64_MAX, depth, &budget, pj);
+	r_fs_batch (core->fs, false);
 	r_cons_break_pop (core->cons);
 	if (pj) {
 		pj_end (pj);

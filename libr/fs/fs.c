@@ -771,6 +771,11 @@ static RList *fs_find_paths(RFS *fs, const char *name, const char *glob, ut64 of
 	r_str_trim_path (path);
 	RList *list = r_list_newf (free);
 	int budget = FS_WALK_BUDGET;
+	RFSRoot *first = r_list_first (fs->roots);
+	bool batch = first && !first->batch;
+	if (batch) {
+		r_fs_batch (fs, true);
+	}
 	if (!*path || !strcmp (path, "/")) {
 		RListIter *iter;
 		RFSRoot *root;
@@ -779,6 +784,9 @@ static RList *fs_find_paths(RFS *fs, const char *name, const char *glob, ut64 of
 		}
 	} else {
 		fs_find (fs, path, UT64_MAX, glob, offset, view, list, 1, &budget);
+	}
+	if (batch) {
+		r_fs_batch (fs, false);
 	}
 	if (budget < 0) {
 		R_LOG_WARN ("Search stopped: directory tree is too large or too deep");
