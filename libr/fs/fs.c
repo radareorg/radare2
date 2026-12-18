@@ -47,7 +47,14 @@ static const RFSType fstypes[] = {
 	{ "squashfs", 0, "hsqs", 4, 0, 0, 0 },
 	{ "xfs", 0, "XFSB", 4, 0, 0, 0 },
 	{ "udf", 0x8000, "BEA01", 5, 0, 0, 0 },
-	{ "affs", 0, "DOS", 3, 0, 0, 0 },
+	{ "ofs", 0, "DOS\x00", 4, 0, 0, 0 },
+	{ "ffs", 0, "DOS\x01", 4, 0, 0, 0 },
+	{ "ofs", 0, "DOS\x02", 4, 0, 0, 0 },
+	{ "ffs", 0, "DOS\x03", 4, 0, 0, 0 },
+	{ "ofs", 0, "DOS\x04", 4, 0, 0, 0 },
+	{ "ffs", 0, "DOS\x05", 4, 0, 0, 0 },
+	{ "ofs", 0, "DOS\x06", 4, 0, 0, 0 },
+	{ "ffs", 0, "DOS\x07", 4, 0, 0, 0 },
 	{ "bfs", 544, "\x31\x53\x46\x42", 4, 0, 0, 0 },
 	{ "bfs", 544, "\x31\x53\x42\x4f", 4, 0, 0, 0 }, // openbfs, handled by the same plugin
 #if AUTOZIP

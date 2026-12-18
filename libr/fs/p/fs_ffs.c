@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: MIT */
+
+#include "fs_amiga.h"
+
+RFSPlugin r_fs_plugin_ffs = {
+	.meta = {
+		.name = "ffs",
+		.author = "pancake",
+		.desc = "Amiga Fast File System",
+		.license = "MIT",
+	},
+	.mount = amiga_mount,
+	.umount = amiga_umount,
+	.dir = amiga_dir,
+	.open = amiga_open,
+	.read = amiga_read,
+	.close = amiga_close,
+	.extents = amiga_extents,
+	.details = amiga_details,
+};
+
+#ifndef R2_PLUGIN_INCORE
+R_API RLibStruct radare_plugin = {
+	.type = R_LIB_TYPE_FS,
+	.data = &r_fs_plugin_ffs,
+	.version = R2_VERSION
+};
+#endif

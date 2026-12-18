@@ -330,7 +330,6 @@ R_API const char *r_fs_partition_type(const char *part, int type);
 R_API const char *r_fs_partition_type_get(int n);
 
 /* plugins */
-extern RFSPlugin r_fs_plugin_affs;
 extern RFSPlugin r_fs_plugin_afs;
 extern RFSPlugin r_fs_plugin_bfs;
 extern RFSPlugin r_fs_plugin_btrfs;
@@ -338,6 +337,7 @@ extern RFSPlugin r_fs_plugin_cpio;
 extern RFSPlugin r_fs_plugin_ext2;
 extern RFSPlugin r_fs_plugin_fat;
 extern RFSPlugin r_fs_plugin_fb;
+extern RFSPlugin r_fs_plugin_ffs;
 extern RFSPlugin r_fs_plugin_fossil;
 extern RFSPlugin r_fs_plugin_hfs;
 extern RFSPlugin r_fs_plugin_hfsplus;
@@ -346,6 +346,7 @@ extern RFSPlugin r_fs_plugin_iso9660;
 extern RFSPlugin r_fs_plugin_jfs;
 extern RFSPlugin r_fs_plugin_minix;
 extern RFSPlugin r_fs_plugin_ntfs;
+extern RFSPlugin r_fs_plugin_ofs;
 extern RFSPlugin r_fs_plugin_omflib;
 extern RFSPlugin r_fs_plugin_p9;
 extern RFSPlugin r_fs_plugin_posix;

@@ -1,0 +1,103 @@
+NAME=Amiga OFS autodetection and case-insensitive directory lookup
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+mn /root
+mdq /root
+mij /root/docs/README
+mcj /root/Empty
+miej /root/Docs/ReadMe
+EOF2
+EXPECT=<<EOF2
+Filesystem Type: Amiga OFS (DOS0)
+Volume Label: R2Disk
+Root Block: 880
+Block Size: 512
+Data Bytes per Block: 488
+Total Blocks: 1760
+Docs/
+Note
+Large
+Empty
+{"name":"ReadMe","type":"file","size":16,"id":867,"offset":444440,"flags":0,"time":1116462303}
+{"size":0,"offset":0,"hex":""}
+{"ranges":[{"logical":0,"physical":444440,"size":16,"flags":2}],"status":"complete","flags":0}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga OFS skips data headers across the first extension and reads to EOF
+FILE=bins/fs/amiga/ofs.adf
+ARGS=-n
+CMDS=<<EOF2
+e io.cache=true
+wx 00000000 @ 8
+m /a
+b 16
+mcj /a/Large 35128
+mcj /a/Large 39994
+EOF2
+EXPECT=<<EOF2
+{"size":40004,"offset":35128,"hex":"38396162636465663031323334353637","next_offset":35144}
+{"size":40004,"offset":39994,"hex":"616263646566454e440a"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga FFS coalesces data across runs and exposes hard and soft links
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+mie /root/Large
+b 16
+mcj /root/Large 36856
+mcj /root/Shortcut
+mcj /root/Alias
+EOF2
+EXPECT=<<EOF2
+0x00000000 0x0006ce00 4608 0x2
+0x00001200 0x0006e400 32256 0x2
+0x00009000 0x00076400 3140 0x2
+{"size":40004,"offset":36856,"hex":"38396162636465663031323334353637","next_offset":36872}
+{"size":11,"offset":0,"hex":"446f63732f526561644d65"}
+{"size":16,"offset":0,"hex":"4e617469766520416d696761444f530a"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga DOS4 directory caches and international case folding
+FILE=bins/fs/amiga/cache.adf
+CMDS=<<EOF2
+mcj /root/CAFÉ
+mdq /root/Docs
+EOF2
+EXPECT=<<EOF2
+{"size":8,"offset":0,"hex":"4c6174696e2d310a"}
+ReadMe
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga DOS7 long filenames
+FILE=bins/fs/amiga/long.adf
+CMDS=<<EOF2
+mcj "/root/A long filename beyond thirty characters"
+EOF2
+EXPECT=<<EOF2
+{"size":10,"offset":0,"hex":"4c6f6e67206e616d650a"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga OFS excludes damaged data from extents
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00 @ 0x6c818
+miej /root/Docs/ReadMe
+EOF2
+EXPECT=<<EOF2
+{"ranges":[],"status":"partial","flags":4}
+EOF2
+EXPECT_ERR=<<EOF2
+ERROR: Filesystem range enumeration: partial
+EOF2
+RUN

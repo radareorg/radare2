@@ -14,6 +14,9 @@ r_fs_sources = [
   'p/fs_fossil.c',
   'p/fs_sep64.c',
   'p/fs_apfs.c',
+  'p/fs_amiga.c',
+  'p/fs_ffs.c',
+  'p/fs_ofs.c',
   'p/fs_fat.c',
   'p/fs_btrfs.c',
 ]

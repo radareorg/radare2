@@ -1,0 +1,517 @@
+/* SPDX-License-Identifier: MIT */
+
+// R2R db/cmd/cmd_fs_amiga
+#define R_LOG_ORIGIN "fs.amiga"
+#include "fs_amiga.h"
+
+#define AMIGA_MAX_BLOCK 4096
+#define AMIGA_MAX_NAME 110
+#define AMIGA_HEADER 2
+#define AMIGA_DATA 8
+#define AMIGA_LIST 16
+#define AMIGA_ROOT 1
+#define AMIGA_DIR 2
+#define AMIGA_SOFTLINK 3
+#define AMIGA_LINKDIR 4
+#define AMIGA_FILE (-3)
+#define AMIGA_LINKFILE (-4)
+
+typedef struct {
+	RFSRoot *root;
+	ut32 blocks;
+	ut32 root_block;
+	ut32 block_size;
+	ut32 slots;
+	ut32 skip;
+	ut8 dos;
+	char label[61];
+} AmigaFS;
+
+typedef struct {
+	ut32 id;
+	ut32 parent;
+	ut32 next;
+	ut32 target;
+	ut32 first;
+	ut32 size;
+	ut32 owner;
+	ut32 protection;
+	ut64 time;
+	st32 type;
+	char name[AMIGA_MAX_NAME * 2 + 1];
+} AmigaEntry;
+
+R_VEC_TYPE (AmigaBlocks, ut32);
+
+typedef struct {
+	AmigaEntry entry;
+	AmigaBlocks data;
+	int status;
+} AmigaFile;
+
+static bool valid_block(AmigaFS *fs, ut32 block) {
+	return block >= 2 && block < fs->blocks;
+}
+
+static ut64 block_offset(AmigaFS *fs, ut32 block) {
+	return fs->root->delta + (ut64)block * fs->block_size;
+}
+
+static bool read_block(AmigaFS *fs, ut32 block, ut8 *buf) {
+	RIOBind *io = &fs->root->iob;
+	return valid_block (fs, block) && io->read_at (io->io, block_offset (fs, block), buf, fs->block_size) == fs->block_size;
+}
+
+static bool checksum(AmigaFS *fs, const ut8 *buf) {
+	ut32 sum = 0, i;
+	for (i = 0; i < fs->block_size; i += 4) {
+		sum += r_read_be32 (buf + i);
+	}
+	return !sum;
+}
+
+static bool read_name(const ut8 *src, size_t max, char *name) {
+	ut8 len = *src++;
+	if (len > max) {
+		return false;
+	}
+	size_t i, n = 0;
+	for (i = 0; i < len; i++) {
+		ut8 ch = src[i];
+		if (ch < 32 || ch == '/' || ch == ':' || ch == 127) {
+			return false;
+		}
+		n += r_utf8_encode ((ut8 *)name + n, ch);
+	}
+	name[n] = 0;
+	return strcmp (name, ".") && strcmp (name, "..");
+}
+
+static ut64 amiga_time(const ut8 *buf) {
+	ut32 days = r_read_be32 (buf);
+	ut32 mins = r_read_be32 (buf + 4);
+	ut32 ticks = r_read_be32 (buf + 8);
+	return mins < 1440 && ticks < 3000? 252460800ULL + (ut64)days * 86400 + mins * 60 + ticks / 50: 0;
+}
+
+static bool read_header(AmigaFS *fs, ut32 block, ut8 *buf) {
+	return read_block (fs, block, buf) && r_read_be32 (buf) == AMIGA_HEADER
+		&& r_read_be32 (buf + 4) == (block == fs->root_block? 0: block) && checksum (fs, buf);
+}
+
+static bool root_valid(AmigaFS *fs) {
+	ut8 buf[AMIGA_MAX_BLOCK];
+	return read_header (fs, fs->root_block, buf) && r_read_be32 (buf + 12) == fs->slots
+		&& r_read_be32 (buf + fs->block_size - 4) == AMIGA_ROOT
+		&& read_name (buf + fs->block_size - 80, 30, fs->label);
+}
+
+R_IPI bool amiga_mount(RFSRoot *root) {
+	RIOBind *io = &root->iob;
+	ut8 boot[12];
+	if (root->delta > UT64_MAX - sizeof (boot) || io->read_at (io->io, root->delta, boot, sizeof (boot)) != sizeof (boot)
+			|| memcmp (boot, "DOS", 3) || boot[3] > 7 || (boot[3] & 1) != !strcmp (root->p->meta.name, "ffs")) {
+		return false;
+	}
+	RIOMap *map = io->map_get_at? io->map_get_at (io->io, root->delta): NULL;
+	ut64 end = map? r_itv_end (map->itv): io->desc_size && io->io->desc? io->desc_size (io->io->desc): 0;
+	if (end <= root->delta || end == UT64_MAX) {
+		return false;
+	}
+	ut64 bytes = end - root->delta;
+	ut32 hint = r_read_be32 (boot + 8);
+	AmigaFS *fs = R_NEW0 (AmigaFS);
+	fs->root = root;
+	fs->dos = boot[3];
+	fs->skip = fs->dos & 1? 0: 24;
+	ut32 size;
+	for (size = 512; size <= AMIGA_MAX_BLOCK; size *= 2) {
+		ut64 blocks = bytes / size;
+		if (blocks < 4 || blocks > UT32_MAX) {
+			continue;
+		}
+		fs->blocks = blocks;
+		fs->block_size = size;
+		fs->slots = size / 4 - 56;
+		fs->root_block = (blocks + 1) / 2;
+		if (!root_valid (fs)) {
+			// A boot block can identify a volume embedded in a larger mapping.
+			if (hint < 2 || hint >= fs->root_block || (ut64)hint * 2 > blocks) {
+				continue;
+			}
+			fs->blocks = hint * 2;
+			fs->root_block = hint;
+			if (!root_valid (fs)) {
+				continue;
+			}
+		}
+		root->ptr = fs;
+		return true;
+	}
+	free (fs);
+	return false;
+}
+
+R_IPI void amiga_umount(RFSRoot *root) {
+	R_FREE (root->ptr);
+}
+
+R_IPI void amiga_details(RFSRoot *root, RStrBuf *sb) {
+	AmigaFS *fs = root->ptr;
+	r_strbuf_appendf (sb, "Filesystem Type: Amiga %s (DOS%u)\n", fs->skip? "OFS": "FFS", fs->dos);
+	r_strbuf_appendf (sb, "Volume Label: %s\nRoot Block: %u\n", fs->label, fs->root_block);
+	r_strbuf_appendf (sb, "Block Size: %u\nData Bytes per Block: %u\nTotal Blocks: %u\n",
+		fs->block_size, fs->block_size - fs->skip, fs->blocks);
+}
+
+static bool parse_entry(AmigaFS *fs, ut32 block, const ut8 *buf, AmigaEntry *entry) {
+	const ut8 *end = buf + fs->block_size;
+	st32 type = (st32)r_read_be32 (end - 4);
+	bool longname = fs->dos >= 6;
+	*entry = (AmigaEntry) {
+		.id = block,
+		.type = type,
+		.parent = r_read_be32 (end - 12),
+		.next = r_read_be32 (end - 16),
+		.time = amiga_time (end - (longname? 60: 92)),
+		.owner = r_read_be32 (end - 196),
+		.protection = r_read_be32 (end - 192),
+	};
+	if (!valid_block (fs, entry->parent) || entry->parent == block
+			|| !read_name (end - (longname? 184: 80), longname? AMIGA_MAX_NAME: 30, entry->name) || !*entry->name) {
+		return false;
+	}
+	switch (type) {
+	case AMIGA_DIR:
+		break;
+	case AMIGA_FILE:
+		entry->size = r_read_be32 (end - 188);
+		entry->first = r_read_be32 (end - 204);
+		break;
+	case AMIGA_SOFTLINK:
+		entry->size = r_str_nlen ((const char *)buf + 24, fs->slots * 4);
+		if (entry->size == fs->slots * 4) {
+			return false;
+		}
+		break;
+	case AMIGA_LINKFILE:
+	case AMIGA_LINKDIR:
+		entry->target = r_read_be32 (end - 44);
+		return valid_block (fs, entry->target) && entry->target != block;
+	default:
+		return false;
+	}
+	return true;
+}
+
+static bool read_entry(AmigaFS *fs, ut32 block, AmigaEntry *entry) {
+	ut8 buf[AMIGA_MAX_BLOCK];
+	return block != fs->root_block && read_header (fs, block, buf) && parse_entry (fs, block, buf, entry);
+}
+
+static bool resolve_link(AmigaFS *fs, AmigaEntry *entry) {
+	if (!entry->target) {
+		return true;
+	}
+	AmigaEntry target;
+	if (!read_entry (fs, entry->target, &target) || target.type != (entry->type == AMIGA_LINKDIR? AMIGA_DIR: AMIGA_FILE)) {
+		return false;
+	}
+	entry->first = target.first;
+	entry->size = target.size;
+	return true;
+}
+
+static bool directory(const AmigaEntry *entry) {
+	return entry->type == AMIGA_ROOT || entry->type == AMIGA_DIR || entry->type == AMIGA_LINKDIR;
+}
+
+// AmigaDOS hashes uppercased Latin-1 bytes, including accented letters on DOS2 and later.
+static bool name_key(AmigaFS *fs, const char *name, ut8 *key, ut32 *slot) {
+	size_t left = strlen (name), n = 0;
+	while (left) {
+		RRune ch;
+		int len = r_utf8_decode ((const ut8 *)name, left, &ch);
+		if (len <= 0 || ch > 255 || n == AMIGA_MAX_NAME) {
+			return false;
+		}
+		if ((ch >= 'a' && ch <= 'z') || (fs->dos >= 2 && ch >= 224 && ch <= 254 && ch != 247)) {
+			ch -= 32;
+		}
+		key[n++] = ch;
+		left -= len;
+		name += len;
+	}
+	key[n] = 0;
+	if (slot) {
+		ut32 hash = n;
+		size_t i;
+		for (i = 0; i < n; i++) {
+			hash = (hash * 13 + key[i]) & 0x7ff;
+		}
+		*slot = hash % fs->slots;
+	}
+	return n > 0;
+}
+
+typedef bool (*AmigaVisit)(AmigaFS *fs, const AmigaEntry *entry, void *user);
+
+static bool walk_dir(AmigaFS *fs, ut32 parent, const char *name, AmigaEntry *found, AmigaVisit visit, void *user) {
+	ut8 buf[AMIGA_MAX_BLOCK], key[AMIGA_MAX_NAME + 1];
+	ut32 slot = 0;
+	if (!read_header (fs, parent, buf) || r_read_be32 (buf + fs->block_size - 4) != (parent == fs->root_block? AMIGA_ROOT: AMIGA_DIR)
+			|| (name && !name_key (fs, name, key, &slot))) {
+		return false;
+	}
+	ut32 limit = name? slot + 1: fs->slots;
+	RBitset *seen = r_bitset_new ();
+	if (!seen) {
+		return false;
+	}
+	bool ok = !name;
+	for (; slot < limit; slot++) {
+		ut32 block = r_read_be32 (buf + 24 + slot * 4);
+		while (block) {
+			AmigaEntry entry;
+			if (!r_bitset_set (seen, block) || !read_entry (fs, block, &entry) || entry.parent != parent) {
+				ok = false;
+				break;
+			}
+			if (name) {
+				ut8 candidate[AMIGA_MAX_NAME + 1];
+				if (name_key (fs, entry.name, candidate, NULL) && !strcmp ((char *)key, (char *)candidate)) {
+					*found = entry;
+					ok = resolve_link (fs, found);
+					goto done;
+				}
+			} else if (!visit (fs, &entry, user)) {
+				ok = false;
+				goto done;
+			}
+			block = entry.next;
+		}
+	}
+done:
+	r_bitset_free (seen);
+	return ok;
+}
+
+static bool lookup(AmigaFS *fs, const char *path, AmigaEntry *entry) {
+	*entry = (AmigaEntry) { .id = fs->root_block, .type = AMIGA_ROOT };
+	char *copy = strdup (path);
+	if (!copy) {
+		return false;
+	}
+	bool ok = true;
+	char *state, *part = r_str_tok_r (copy, "/", &state);
+	while (part) {
+		ut32 parent = entry->target? entry->target: entry->id;
+		if (!directory (entry) || !walk_dir (fs, parent, part, entry, NULL, NULL)) {
+			ok = false;
+			break;
+		}
+		part = r_str_tok_r (NULL, "/", &state);
+	}
+	free (copy);
+	return ok;
+}
+
+static RFSFile *entry_file(AmigaFS *fs, const AmigaEntry *entry) {
+	RFSFile *file = r_fs_file_new (fs->root, entry->name);
+	file->type = directory (entry)? 'd': entry->type == AMIGA_SOFTLINK? 'l': 'f';
+	file->id = entry->id;
+	file->size = entry->size;
+	file->time = entry->time;
+	file->uid = entry->owner >> 16;
+	file->gid = entry->owner & 0xffff;
+	file->perm = ((~entry->protection >> 1) & 7) << 6 | ((entry->protection >> 9) & 7) << 3 | ((entry->protection >> 13) & 7);
+	if (entry->type == AMIGA_SOFTLINK) {
+		file->off = block_offset (fs, entry->id) + 24;
+	} else if (file->size && valid_block (fs, entry->first)) {
+		file->off = block_offset (fs, entry->first) + fs->skip;
+	}
+	return file;
+}
+
+static bool list_entry(AmigaFS *fs, const AmigaEntry *entry, void *user) {
+	AmigaEntry item = *entry;
+	if (!resolve_link (fs, &item)) {
+		return false;
+	}
+	RFSFile *file = entry_file (fs, &item);
+	if (!r_list_append (user, file)) {
+		r_fs_file_free (file);
+		return false;
+	}
+	return true;
+}
+
+R_IPI RList *amiga_dir(RFSRoot *root, const char *path, ut64 id, int view) {
+	AmigaFS *fs = root->ptr;
+	AmigaEntry dir;
+	if (!lookup (fs, path, &dir) || !directory (&dir)) {
+		return NULL;
+	}
+	RList *list = r_list_newf ((RListFree)r_fs_file_free);
+	if ((view & R_FS_VIEW_NORMAL) && !walk_dir (fs, dir.target? dir.target: dir.id, NULL, NULL, list_entry, list)) {
+		R_LOG_WARN ("Incomplete AmigaDOS directory listing");
+	}
+	return list;
+}
+
+R_IPI RFSFile *amiga_open(RFSRoot *root, const char *path, bool create) {
+	AmigaFS *fs = root->ptr;
+	AmigaEntry entry;
+	if (create || !lookup (fs, path, &entry) || directory (&entry)) {
+		return NULL;
+	}
+	RFSFile *file = entry_file (fs, &entry);
+	AmigaFile *handle = R_NEW0 (AmigaFile);
+	handle->entry = entry;
+	file->ptr = handle;
+	return file;
+}
+
+R_IPI void amiga_close(RFSFile *file) {
+	AmigaFile *handle = file->ptr;
+	if (handle) {
+		AmigaBlocks_fini (&handle->data);
+		R_FREE (file->ptr);
+	}
+}
+
+static bool ofs_data(AmigaFS *fs, ut32 block, ut32 header, ut32 seq, ut32 size, ut32 *next) {
+	ut8 buf[AMIGA_MAX_BLOCK];
+	if (!read_block (fs, block, buf) || r_read_be32 (buf) != AMIGA_DATA || r_read_be32 (buf + 4) != header
+			|| r_read_be32 (buf + 8) != seq || r_read_be32 (buf + 12) != size || !checksum (fs, buf)) {
+		return false;
+	}
+	*next = r_read_be32 (buf + 16);
+	return true;
+}
+
+static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen) {
+	AmigaEntry *entry = &handle->entry;
+	ut32 header = entry->target? entry->target: entry->id;
+	ut32 table = header, remaining = entry->size;
+	ut32 payload = fs->block_size - fs->skip;
+	ut8 buf[AMIGA_MAX_BLOCK];
+	if (!read_header (fs, header, buf) || !r_bitset_set (seen, header)) {
+		return false;
+	}
+	ut32 next = r_read_be32 (buf + 16);
+	while (remaining) {
+		ut32 count = r_read_be32 (buf + 8);
+		if (!count || count > fs->slots) {
+			return false;
+		}
+		ut32 i;
+		for (i = 0; i < count && remaining; i++) {
+			// AmigaDOS stores file block pointers in reverse order.
+			ut32 block = r_read_be32 (buf + fs->block_size - 204 - i * 4);
+			ut32 bytes = R_MIN (payload, remaining);
+			if (!valid_block (fs, block) || !r_bitset_set (seen, block) || block == fs->root_block) {
+				return false;
+			}
+			if (fs->skip && (block != next || !ofs_data (fs, block, header, AmigaBlocks_length (&handle->data) + 1, bytes, &next))) {
+				return false;
+			}
+			ut32 *slot = AmigaBlocks_emplace_back (&handle->data);
+			if (!slot) {
+				return false;
+			}
+			*slot = block;
+			remaining -= bytes;
+		}
+		if (!remaining) {
+			break;
+		}
+		table = r_read_be32 (buf + fs->block_size - 8);
+		if (!valid_block (fs, table) || !r_bitset_set (seen, table) || !read_block (fs, table, buf)
+				|| r_read_be32 (buf) != AMIGA_LIST || r_read_be32 (buf + 4) != table
+				|| r_read_be32 (buf + fs->block_size - 12) != header
+				|| (st32)r_read_be32 (buf + fs->block_size - 4) != AMIGA_FILE || !checksum (fs, buf)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+static int prepare_file(RFSFile *file) {
+	AmigaFile *handle = file->ptr;
+	if (!handle->status) {
+		handle->status = R_FS_WALK_COMPLETE;
+		if (file->size && file->type == 'f') {
+			RBitset *seen = r_bitset_new ();
+			if (!seen || !map_blocks (file->root->ptr, handle, seen)) {
+				file->flags |= R_FS_FILE_PARTIAL;
+				handle->status = R_FS_WALK_PARTIAL;
+			}
+			r_bitset_free (seen);
+		}
+	}
+	return handle->status;
+}
+
+static bool file_range(RFSFile *file, ut64 off, ut64 limit, RFSRange *range) {
+	AmigaFS *fs = file->root->ptr;
+	AmigaFile *handle = file->ptr;
+	*range = (RFSRange) { .logical = off, .flags = R_FS_RANGE_ALLOCATED };
+	if (file->type == 'l') {
+		range->physical = file->off + off;
+		range->size = limit - off;
+		return true;
+	}
+	ut32 payload = fs->block_size - fs->skip;
+	size_t index = off / payload;
+	if (index >= AmigaBlocks_length (&handle->data)) {
+		return false;
+	}
+	ut32 block = *AmigaBlocks_at (&handle->data, index);
+	ut32 delta = off % payload;
+	range->physical = block_offset (fs, block) + fs->skip + delta;
+	range->size = R_MIN (limit - off, payload - delta);
+	while (!fs->skip && range->size < limit - off && ++index < AmigaBlocks_length (&handle->data)
+			&& *AmigaBlocks_at (&handle->data, index) == block + 1) {
+		range->size += R_MIN (limit - off - range->size, payload);
+		block++;
+	}
+	return true;
+}
+
+R_IPI int amiga_read(RFSFile *file, ut64 off, int len) {
+	if (off >= file->size) {
+		return 0;
+	}
+	prepare_file (file);
+	RIOBind *io = &file->root->iob;
+	ut64 limit = R_MIN (file->size, off + len);
+	int done = 0;
+	while (off < limit) {
+		RFSRange range;
+		if (!file_range (file, off, limit, &range)
+				|| io->read_at (io->io, range.physical, file->data + done, range.size) != range.size) {
+			file->flags |= R_FS_FILE_PARTIAL;
+			return done? done: -1;
+		}
+		done += range.size;
+		off += range.size;
+	}
+	return done;
+}
+
+R_IPI int amiga_extents(RFSFile *file, RFSRangeCb cb, void *user) {
+	int status = prepare_file (file);
+	ut64 off = 0;
+	while (off < file->size) {
+		RFSRange range;
+		if (!file_range (file, off, file->size, &range)) {
+			return R_FS_WALK_PARTIAL;
+		}
+		if (!cb (&range, user)) {
+			return R_FS_WALK_STOPPED;
+		}
+		off += range.size;
+	}
+	return status;
+}

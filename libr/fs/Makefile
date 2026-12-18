@@ -21,6 +21,9 @@ foo:
 # the bundled zlib.h must come before the include paths of the plugins (zstd)
 include $(SHLR)/zip/deps.mk
 include ${STATIC_FS_PLUGINS}
+ifneq ($(filter p/ffs.mk p/ofs.mk,$(STATIC_FS_PLUGINS)),)
+STATIC_OBJ+=fs_amiga.o
+endif
 OBJS+=$(subst ..,p/..,$(subst fs_,p/fs_,$(STATIC_OBJ)))
 
 pre:
