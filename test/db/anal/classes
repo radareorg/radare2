@@ -302,3 +302,21 @@ Mammal
 4
 EOF
 RUN
+
+NAME=DWARF C++ method attributes survive symbol and class copies
+FILE=bins/elf/dwarf3_many_comp_units.elf
+CMDS=<<EOF
+icj~{[0].classname}
+icj~{[0].methods[0].flags[0]}
+icj~{[0].methods[1].flags[0]}
+icj~{[0].methods[2].flags[0]}
+isj.@0x11d8~{flags[0]}
+EOF
+EXPECT=<<EOF
+Mammal
+public virtual destructor
+public virtual
+public constructor
+public virtual
+EOF
+RUN

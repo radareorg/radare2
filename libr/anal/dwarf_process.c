@@ -23,6 +23,7 @@ typedef struct dwarf_parse_context_t {
 	ut64 scope_hi;
 	const char *lang; // for demangling
 	RArena *arena;
+	Sdb *cxx_methods; // linkage name to binary method attributes
 	HtUP/*<offset, DwarfType*>*/ *types; // rendered once per load
 	HtUP/*<unit, size_t*>*/ *siblings; // per unit, index of the DIE after each subtree
 	HtUP/*<key, LocMemo*>*/ *picks; // location list picks, many DIEs can share one list
@@ -307,6 +308,25 @@ static const char *type_qualifier(ut16 tag) {
 	}
 }
 
+static bool is_cxx_unit(const RBinDwarfCompUnit *unit) {
+	const RBinDwarfDie *cu = RVecDwarfDie_at (unit->dies, 0);
+	RBinDwarfAttrValue *lang = cu? r_bin_dwarf_die_find_attr (unit, cu, DW_AT_language): NULL;
+	if (lang && lang->kind == DW_AT_KIND_CONSTANT) {
+		switch (lang->uconstant) {
+		case DW_LANG_C_plus_plus:
+		case DW_LANG_C_plus_plus_03:
+		case DW_LANG_C_plus_plus_11:
+		case DW_LANG_C_plus_plus_14:
+		case DW_LANG_C_plus_plus_17:
+		case DW_LANG_C_plus_plus_20:
+		case DW_LANG_C_plus_plus_23:
+		case DW_LANG_ObjC_plus_plus:
+			return true;
+		}
+	}
+	return false;
+}
+
 static st32 parse_type(Context *ctx, const ut64 offset, RStrBuf *strbuf, ut64 *size);
 
 /**
@@ -400,25 +420,7 @@ static st32 parse_type_at(Context *ctx, const ut64 offset, RStrBuf *strbuf, ut64
 		}
 		r_strbuf_append (strbuf, " (");
 		RBinDwarfAttrValue *prototyped = r_bin_dwarf_die_find_attr (unit, die, DW_AT_prototyped);
-		bool prototype_known = prototyped && prototyped->flag;
-		const RBinDwarfDie *cu_die = RVecDwarfDie_at (unit->dies, 0);
-		RBinDwarfAttrValue *language = cu_die? r_bin_dwarf_die_find_attr (unit, cu_die, DW_AT_language): NULL;
-		if (language) {
-			switch (language->uconstant) {
-			case DW_LANG_C_plus_plus:
-			case DW_LANG_C_plus_plus_03:
-			case DW_LANG_C_plus_plus_11:
-			case DW_LANG_C_plus_plus_14:
-			case DW_LANG_C_plus_plus_17:
-			case DW_LANG_C_plus_plus_20:
-			case DW_LANG_C_plus_plus_23:
-			case DW_LANG_ObjC_plus_plus:
-				prototype_known = true;
-				break;
-			default:
-				break;
-			}
-		}
+		bool prototype_known = (prototyped && prototyped->flag) || is_cxx_unit (unit);
 		bool first_parameter = true;
 		if (die->has_children) {
 			size_t j;
@@ -694,6 +696,83 @@ cleanup:
 	return NULL;
 }
 
+static const char *method_linkage(const RBinDwarfCompUnit *unit, const RBinDwarfDie *die) {
+	RBinDwarfAttrValue *link = r_bin_dwarf_die_find_attr (unit, die, DW_AT_linkage_name);
+	if (!link) {
+		link = r_bin_dwarf_die_find_attr (unit, die, DW_AT_MIPS_linkage_name);
+	}
+	return link && link->kind == DW_AT_KIND_STRING? link->string.content: NULL;
+}
+
+// A constructor or destructor variant can refer to its declaration via an abstract origin.
+static void record_cxx_variant(Context *ctx, const RBinDwarfDie *die, const RBinDwarfCompUnit *unit, const RBinDwarfDie *origin) {
+	if (!ctx->cxx_methods || origin->tag != DW_TAG_subprogram) {
+		return;
+	}
+	const char *impl = method_linkage (ctx->unit, die);
+	if (!impl) {
+		return;
+	}
+	const char *decl = method_linkage (unit, origin);
+	if (!decl) {
+		RBinDwarfAttrValue *spec = r_bin_dwarf_die_find_attr (unit, origin, DW_AT_specification);
+		RBinDwarfCompUnit *spec_unit;
+		RBinDwarfDie *target = spec? r_bin_dwarf_find_die (ctx->info, spec->reference, &spec_unit): NULL;
+		if (target && target->tag == DW_TAG_subprogram) {
+			decl = method_linkage (spec_unit, target);
+		}
+	}
+	if (decl && strcmp (impl, decl)) {
+		ut64 flags = sdb_num_get (ctx->cxx_methods, decl, NULL);
+		if (flags) {
+			sdb_num_set (ctx->cxx_methods, impl, flags, 0);
+		}
+	}
+}
+
+static void record_cxx_method(Context *ctx, const RBinDwarfDie *owner, size_t idx) {
+	const RBinDwarfDie *die = &ctx->all_dies[idx];
+	const RBinDwarfCompUnit *unit = ctx->unit;
+	const char *link = method_linkage (unit, die);
+	if (!link || !r_str_startswith (link, "_ZN")) {
+		return;
+	}
+	RBinDwarfAttrValue *access = r_bin_dwarf_die_find_attr (unit, die, DW_AT_accessibility);
+	ut64 flags = owner->tag == DW_TAG_class_type? R_BIN_ATTR_PRIVATE: R_BIN_ATTR_PUBLIC;
+	if (access) {
+		if (access->kind != DW_AT_KIND_CONSTANT) {
+			return;
+		}
+		switch (access->uconstant) {
+		case DW_ACCESS_private:
+			flags = R_BIN_ATTR_PRIVATE;
+			break;
+		case DW_ACCESS_protected:
+			flags = R_BIN_ATTR_PROTECTED;
+			break;
+		case DW_ACCESS_public:
+			flags = R_BIN_ATTR_PUBLIC;
+			break;
+		default:
+			return;
+		}
+	}
+	RBinDwarfAttrValue *virt = r_bin_dwarf_die_find_attr (unit, die, DW_AT_virtuality);
+	if (virt && virt->kind == DW_AT_KIND_CONSTANT && virt->uconstant == DW_VIRTUALITY_pure_virtual) {
+		flags |= R_BIN_ATTR_VIRTUAL | R_BIN_ATTR_ABSTRACT;
+	} else if (virt && virt->kind == DW_AT_KIND_CONSTANT && virt->uconstant == DW_VIRTUALITY_virtual) {
+		flags |= R_BIN_ATTR_VIRTUAL;
+	} else if (!r_bin_dwarf_die_find_attr (unit, die, DW_AT_object_pointer)) {
+		// Older DWARF producers only mark the implicit this parameter as artificial.
+		const RBinDwarfDie *first = die->has_children && idx + 1 < ctx->count? &ctx->all_dies[idx + 1]: NULL;
+		if (!first || !first->abbrev_code || (first->tag == DW_TAG_formal_parameter
+				&& !r_bin_dwarf_die_find_attr (unit, first, DW_AT_artificial))) {
+			flags |= R_BIN_ATTR_STATIC;
+		}
+	}
+	sdb_num_set (ctx->cxx_methods, link, flags, 0);
+}
+
 /**
  * @brief  Parses a structured entry (structs, classes, unions) into
  *         RAnalBaseType and saves it using r_anal_save_base_type ()
@@ -752,8 +831,9 @@ static void parse_structure_type(Context *ctx, ut64 idx) {
 		size_t j;
 		DIE_FOREACH_CHILD (ctx, ctx->unit, idx, j, ctx->count) {
 			const RBinDwarfDie *child_die = &ctx->all_dies[j];
-			// can be also DW_TAG_suprogram for class methods or tag for templates
-			if (child_die->tag == DW_TAG_member) {
+			if (child_die->tag == DW_TAG_subprogram && ctx->cxx_methods) {
+				record_cxx_method (ctx, die, j);
+			} else if (child_die->tag == DW_TAG_member) {
 				RAnalStructMember *result = parse_struct_member (ctx, j, &member);
 				if (!result) {
 					goto cleanup;
@@ -2306,6 +2386,9 @@ static void parse_function(Context *ctx, ut64 idx) {
 			const char *origin_name = NULL;
 			RBinDwarfCompUnit *origin_unit;
 			RBinDwarfDie *origin_die = r_bin_dwarf_find_die (ctx->info, val->reference, &origin_unit);
+			if (origin_die) {
+				record_cxx_variant (ctx, die, origin_unit, origin_die);
+			}
 			has_ret_type |= origin_die && !!r_bin_dwarf_die_find_attr (origin_unit, origin_die, DW_AT_type);
 			parse_abstract_origin (ctx, val->reference, &origin_type, &origin_name);
 			if (!fcn.name) {
@@ -2322,7 +2405,7 @@ static void parse_function(Context *ctx, ut64 idx) {
 			RBinDwarfCompUnit *spec_unit;
 			RBinDwarfDie *spec_die = r_bin_dwarf_find_die (ctx->info, val->reference, &spec_unit);
 			if (spec_die) {
-				/* I assume that if specification has a name, this DIE hasn't */
+				record_cxx_variant (ctx, die, spec_unit, spec_die);
 				fcn.name = get_specification_die_name (spec_unit, spec_die);
 				has_ret_type |= !!r_bin_dwarf_die_find_attr (spec_unit, spec_die, DW_AT_type);
 				get_spec_die_type (ctx, spec_unit, spec_die, &ret_type);
@@ -2594,6 +2677,8 @@ R_API void r_anal_dwarf_process_info(const RAnal *anal, RAnalDwarfContext *ctx) 
 	HtUP *types = ht_up_new0 ();
 	HtUP *siblings = ht_up_new (NULL, free_siblings_kv, NULL);
 	HtUP *picks = ht_up_new0 ();
+	RBin *bin = anal->binb.bin;
+	RBinFile *bf = bin? bin->cur: NULL;
 	R_VEC_FOREACH (info->comp_units, unit) {
 		Context dw_context = { // context per unit?
 			.anal = anal,
@@ -2609,6 +2694,7 @@ R_API void r_anal_dwarf_process_info(const RAnal *anal, RAnalDwarfContext *ctx) 
 			.lang = NULL,
 			.arena = arena,
 			.types = types,
+			.cxx_methods = bf && bf->sdb && is_cxx_unit (unit)? sdb_ns (bf->sdb, "dwarf.cxx", 1): NULL,
 			.siblings = siblings,
 			.picks = picks
 		};

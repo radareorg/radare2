@@ -914,6 +914,33 @@ static R_UNOWNED RBinFile *mach0_load_matching_slice(RBin *bin, RBinFile *main_b
 	return matching_bf;
 }
 
+static void dwarf_cxx_symbol_attrs(Sdb *methods, RVecRBinSymbol *symbols) {
+	RBinSymbol *sym;
+	R_VEC_FOREACH (symbols, sym) {
+		if (sym->attr.lang == R_BIN_LANG_CXX) {
+			const char *name = r_bin_name_tostring2 (sym->name, 'o');
+			if (name) {
+				// Mach-O prefixes external symbols with another underscore.
+				sym->attr.flags |= sdb_num_get (methods, r_str_startswith (name, "__Z")? name + 1: name, NULL);
+			}
+		}
+	}
+}
+
+// A matched dSYM supplies declarations, but only the executable owns the symbols.
+static void dwarf_cxx_apply_attrs(RBinFile *main_bf, RBinFile *debug_bf) {
+	Sdb *methods = debug_bf->sdb? sdb_ns (debug_bf->sdb, "dwarf.cxx", 0): NULL;
+	if (methods && main_bf->bo) {
+		dwarf_cxx_symbol_attrs (methods, &main_bf->bo->symbols_vec);
+		RBinClass *klass;
+		RListIter *iter;
+		r_list_foreach (main_bf->bo->classes, iter, klass) {
+			dwarf_cxx_symbol_attrs (methods, &klass->methods);
+		}
+		sdb_ns_unset (debug_bf->sdb, "dwarf.cxx", methods);
+	}
+}
+
 static bool load_mach0_dsym_file(RCore *core, RBinFile *main_bf, const char *dsym_path) {
 	RIODesc *dsym_desc = r_io_open_nomap (core->io, dsym_path, R_PERM_R, 0644);
 	if (!dsym_desc) {
@@ -945,6 +972,7 @@ static bool load_mach0_dsym_file(RCore *core, RBinFile *main_bf, const char *dsy
 	bool merged = loaded_bf != NULL;
 	if (merged) {
 		(void)r_core_bin_info (core, R_CORE_BIN_ACC_ADDRLINE, NULL, R_MODE_SET, true, NULL, NULL);
+		dwarf_cxx_apply_attrs (main_bf, loaded_bf);
 		r_bin_file_merge (main_bf, loaded_bf);
 	}
 	mach0_dsym_delete_fd_binfiles (core->bin, main_bf, NULL, dsym_fd);
@@ -1256,7 +1284,10 @@ R_API bool r_core_bin_load(RCore *r, const char *filenameuri, ut64 baddr) {
 beach:
 	if (r_config_get_b (r->config, "bin.dbginfo") && (!has_cmd_load || filenameuri_safe)) {
 		RBinFile *main_bf = binfile_fd >= 0? r_bin_file_find_by_fd (r->bin, binfile_fd): NULL;
-		load_mach0_dsym (r, main_bf);
+		if (main_bf) {
+			dwarf_cxx_apply_attrs (main_bf, main_bf);
+			load_mach0_dsym (r, main_bf);
+		}
 	}
 	free (filenameuri_safe);
 	if (mustclose) {
