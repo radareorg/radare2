@@ -2,24 +2,32 @@ NAME=ELF: a reloc flag stays on the GOT slot when data words name the same symbo
 FILE=bins/elf/x86_64-tailrela.so
 CMDS=<<EOF
 f~reloc.ext_obj
+ir*~reloc.ext_obj
 pd 1 @ entry0~ext_obj
 fd @ 0x10d20
 EOF
 EXPECT=<<EOF
 0x00010ce0 8 reloc.ext_obj
+'f reloc.ext_obj 8 0x00010ce0
             0x0001071c      488b05bd05..   mov rax, qword [reloc.ext_obj] ; [0x10ce0:8]=0 ; [05] -r-x section size 20 named .text
 section..data + 24
 EOF
 RUN
 
-NAME=ELF: the slot keeps the reloc flag with bin.relocs.apply too
-FILE=bins/elf/x86_64-tailrela.so
+NAME=ELF: repeated records at one applied slot emit one flag and one data command
+FILE=malloc://2960
 ARGS=-e bin.relocs.apply=true
 CMDS=<<EOF
+wff bins/elf/x86_64-tailrela.so
+wx e00c01000000000006000000 @ 0x580
+obf
 f~reloc.ext_obj
+ir*~0x00010ce0
 EOF
 EXPECT=<<EOF
 0x00010ce0 8 reloc.ext_obj
+'f reloc.ext_obj 8 0x00010ce0
+'@0x00010ce0'Cd 8
 EOF
 RUN
 
@@ -42,61 +50,65 @@ f~0x00b23300
 f~reloc.free.0
 fd @ 0xb228f0
 fd @ 0xb23300
+f~reloc.std::__1::system_error
+ir*~reloc.std::__1::system_error
 EOF
 EXPECT=<<EOF
 0x00b23300 8 reloc.free
 0x00b228f0 8 reloc.free.0
 reloc.free.0
 reloc.free
+0x00b22ad8 8 reloc.std::__1::system_error::_system_error__.0
+0x00b22f08 8 reloc.std::__1::system_error::_system_error__
+'f reloc.std::__1::system_error::_system_error__.0 8 0x00b22ad8
+'f reloc.std::__1::system_error::_system_error__ 8 0x00b22f08
 EOF
 RUN
 
-NAME=ELF: two slots of one symbol with bin.relocs.apply
+NAME=ELF: ir* preserves slot sizes and prefixes on replay
 FILE=bins/elf/ts3server
-ARGS=-e bin.relocs.apply=true
+ARGS=-e bin.prefix=tm -e bin.relocs.apply=true
 CMDS=<<EOF
-f~reloc.free.0
+f~tm.reloc.free.0
 f~0x00b23300
-EOF
-EXPECT=<<EOF
-0x00b228f0 8 reloc.free.0
-0x00b23300 8 reloc.free
-EOF
-RUN
-
-NAME=ELF: ir* names the slots like the loaded flags do
-FILE=bins/elf/ts3server
-CMDS=<<EOF
-ir*~f reloc.free 4
-ir*~reloc.free.0
-EOF
-EXPECT=<<EOF
-'f reloc.free 4 0x00b23300
-'f reloc.free.0 4 0x00b228f0
-EOF
-RUN
-
-NAME=ELF: replaying ir* gives the flags of the load
-FILE=bins/elf/ts3server
-CMDS=<<EOF
-f-reloc.*
+ir*~tm.reloc.free 8
+ir*~tm.reloc.free.0
+f-tm.reloc.*
 .ir*
 f~0x00b23300
-f~reloc.free.0
+f~tm.reloc.free.0
 EOF
 EXPECT=<<EOF
-0x00b23300 4 reloc.free
-0x00b228f0 4 reloc.free.0
+0x00b228f0 8 tm.reloc.free.0
+0x00b23300 8 tm.reloc.free
+'f tm.reloc.free 8 0x00b23300
+'f tm.reloc.free.0 8 0x00b228f0
+0x00b23300 8 tm.reloc.free
+0x00b228f0 8 tm.reloc.free.0
 EOF
 RUN
 
-NAME=ELF: ir* keeps one flag line for records sharing a slot
-FILE=bins/elf/x86_64-tailrela.so
+NAME=ELF: filtered slot names skip both literal suffixes and existing flags
+FILE=malloc://2960
 CMDS=<<EOF
-ir*~reloc.ext_obj
+f reloc.ab_c.1 2 0x123
+wff bins/elf/x86_64-tailrela.so
+wz ab-c @ 0x207
+wz ab_c.0 @ 0x20f
+wz ab_c @ 0x216
+wx 06000000 @ 0x5b8
+obf
+f~reloc.ab_c
+ir*~reloc.ab_c
 EOF
 EXPECT=<<EOF
-'f reloc.ext_obj 4 0x00010ce0
+0x00000123 2 reloc.ab_c.1
+0x00010ce0 8 reloc.ab_c.2
+0x00010d00 8 reloc.ab_c.0
+0x00010d10 8 reloc.ab_c
+'f reloc.ab_c.2 8 0x00010ce0
+'f reloc.ab_c.0 8 0x00010d00
+'f reloc.ab_c 8 0x00010d10
 EOF
 RUN
 
