@@ -217,9 +217,9 @@ static char *swift_context_mangled(RBinSwiftLoader *ld, ut64 va) {
 }
 
 // read a (possibly symbolic) mangled type name at va and return its demangled form
-static char *swift_read_typeref(RBinSwiftLoader *ld, ut64 va) {
+static char *swift_read_typeref_at(RBinSwiftLoader *ld, ut64 va, ut64 left, const char **storage) {
 	ut8 buf[256] = {0};
-	const int n = ld->read_at (ld->user, va, buf, sizeof (buf) - 1);
+	const int n = ld->read_at (ld->user, va, buf, R_MIN (left, sizeof (buf) - 1));
 	if (n < 2) {
 		return NULL;
 	}
@@ -233,11 +233,28 @@ static char *swift_read_typeref(RBinSwiftLoader *ld, ut64 va) {
 			i++;
 		}
 	}
+	if (storage) {
+		if (i >= n) {
+			return NULL;
+		}
+		// A single symbolic context with optional weak storage, direct or boxed.
+		if (i > 5 && (buf[0] == 1 || buf[0] == 2)) {
+			if (i == 9 && !memcmp (buf + 5, "SgXw", 4)) {
+				*storage = "weak";
+			} else if (i == 13 && !memcmp (buf + 5, "SgXwz_Xx", 8)) {
+				*storage = "weak_box";
+			}
+		}
+	}
 	i = R_MIN (i, n);
 	if (i < 1 || !swift_account (ld, i)) {
 		return NULL;
 	}
 	return r_bin_demangle_swift_typeref (buf, i, va, swift_symref_resolve, ld);
+}
+
+static char *swift_read_typeref(RBinSwiftLoader *ld, ut64 va) {
+	return swift_read_typeref_at (ld, va, UT64_MAX, NULL);
 }
 
 static SwiftType swift_parse_type_entry(RBinSwiftLoader *ld, ut64 typeaddr) {
@@ -479,11 +496,18 @@ static int swift_vtable_slot(RBinSwiftLoader *ld, SwiftType st, ut32 index) {
 	return relative? ~slot: slot;
 }
 
-static ut64 swift_relative_target(RBinSwiftLoader *ld, ut64 at, st32 rel, bool indirect) {
-	if (!rel || (rel < 0? at < -(st64)rel: at > UT64_MAX - rel)) {
+static ut64 swift_relative_address(ut64 at, st32 rel) {
+	if (!rel || (rel < 0? at < (ut64)-(st64)rel: at > UT64_MAX - rel)) {
 		return 0;
 	}
-	ut64 target = at + rel;
+	return at + rel;
+}
+
+static ut64 swift_relative_target(RBinSwiftLoader *ld, ut64 at, st32 rel, bool indirect) {
+	ut64 target = swift_relative_address (at, rel);
+	if (!target) {
+		return 0;
+	}
 	if (indirect) {
 		ut64 value = 0;
 		char *name = ld->slot (ld->user, target, &value);
@@ -848,6 +872,65 @@ static bool swift_range(ut64 start, ut64 size, ut64 addr, ut64 len) {
 	return addr >= start && len <= size && addr - start <= size - len && addr <= UT64_MAX - len;
 }
 
+// Capture types are followed by pairs of metadata type and source references.
+// The binding count describes the heap context, not more trailing records.
+static void swift_parse_captures(RBinSwiftLoader *ld, int limit) {
+	if (!ld->kv || swift_names_only (ld->bf) || ld->captures_size > UT64_MAX - ld->captures_va) {
+		return;
+	}
+	ut64 at = ld->captures_va;
+	const ut64 end = at + ld->captures_size;
+	int records = 0;
+	while (end - at >= 12 && (limit <= 0 || records < limit)) {
+		ut8 header[12];
+		if (ld->read_at (ld->user, at, header, sizeof (header)) != sizeof (header)) {
+			break;
+		}
+		const ut32 count = r_read_le32 (header);
+		const ut32 sources = r_read_le32 (header + 4);
+		const ut32 bindings = r_read_le32 (header + 8);
+		if (count > MAX_SWIFT_MEMBERS || sources > MAX_SWIFT_MEMBERS || bindings > MAX_SWIFT_MEMBERS) {
+			break;
+		}
+		const int len = count * 4 + sources * 8;
+		ut8 buf[MAX_SWIFT_MEMBERS * 12];
+		if ((ut64)len > end - at - 12 || !swift_account (ld, 12 + len)
+				|| (len && ld->read_at (ld->user, at + 12, buf, len) != len)) {
+			break;
+		}
+		sdb_num_setf (ld->kv, count, 0, "swift.capture.0x%" PFMT64x ".count", at);
+		sdb_num_setf (ld->kv, sources, 0, "swift.capture.0x%" PFMT64x ".sources", at);
+		sdb_num_setf (ld->kv, bindings, 0, "swift.capture.0x%" PFMT64x ".bindings", at);
+		ut32 i;
+		for (i = 0; i < count + sources * 2; i++) {
+			const st32 delta = (st32)r_read_le32 (buf + i * 4);
+			const ut64 ref = swift_relative_address (at + 12 + i * 4, delta);
+			if (!ref || !swift_range (ld->typeref_va, ld->typeref_size, ref, 1)) {
+				continue;
+			}
+			if (i < count) {
+				sdb_num_setf (ld->kv, ref, 0, "swift.capture.0x%" PFMT64x ".field.%u.typeref", at, i);
+				const char *storage = NULL;
+				const ut64 left = ld->typeref_size - (ref - ld->typeref_va);
+				char *type = swift_read_typeref_at (ld, ref, left, &storage);
+				if (storage) {
+					sdb_setf (ld->kv, storage, 0, "swift.capture.0x%" PFMT64x ".field.%u.storage", at, i);
+				}
+				if (type) {
+					sdb_setf (ld->kv, type, 0, "swift.capture.0x%" PFMT64x ".field.%u.type", at, i);
+					free (type);
+				}
+			} else {
+				const ut32 index = i - count;
+				sdb_num_setf (ld->kv, ref, 0, "swift.capture.0x%" PFMT64x ".source.%u.%s",
+					at, index / 2, (index & 1)? "expression": "typeref");
+			}
+		}
+		at += 12 + len;
+		records++;
+	}
+}
+
 // Read only complete local witness tables. The Mach-O buffer has already
 // applied chained rebases, including authenticated pointers.
 static void swift_parse_conformances(RBinSwiftLoader *ld, RBitset *types, int limit) {
@@ -1067,6 +1150,7 @@ R_IPI void r_bin_swift_load_classes(RBinSwiftLoader *ld, RList *out, ut64 types_
 		swift_parse_conformances (ld, seen, limit);
 	}
 	r_bitset_free (seen);
+	swift_parse_captures (ld, limit);
 	if (ld->mangled_ht) {
 		swift_attach_symbols (ld);
 	}

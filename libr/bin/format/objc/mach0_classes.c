@@ -40,6 +40,8 @@ typedef struct {
 	MetaSection swift_text;
 	MetaSection swift_data;
 	MetaSection conformances;
+	MetaSection captures;
+	MetaSection typeref;
 	// objc
 	MetaSection clslist;
 	MetaSection catlist;
@@ -128,6 +130,8 @@ static MetaSections metadata_sections_init(RBinFile *bf) {
 			PARSECTION (&ms.types, "swift5_types");
 			PARSECTION (&ms.fieldmd, "swift5_fieldmd");
 			PARSECTION (&ms.protos, "swift5_protos");
+			PARSECTION (&ms.captures, "swift5_capture");
+			PARSECTION (&ms.typeref, "swift5_typeref");
 			if (sizeof (mach0_ut) == 8) {
 				if (r_str_endswith (section->name, ".__DATA_CONST.__const")) {
 					PARSECTION (&ms.swift_const, ".__DATA_CONST.__const");
@@ -1537,7 +1541,7 @@ RList *MACH0_(parse_classes)(RBinFile *bf, objc_cache_opt_info *oi) {
 	}
 
 	const bool want_swift = !r_sys_getenv_asbool ("RABIN2_MACHO_NOSWIFT");
-	if (want_swift && (ms.types.have || ms.protos.have)) {
+	if (want_swift && (ms.types.have || ms.protos.have || ms.captures.have)) {
 		parse_swift_classes (bf, ret, &ms, relocs, limit);
 	}
 	if (!ms.clslist.size || !ms.clslist.have) {
