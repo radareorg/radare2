@@ -3959,7 +3959,7 @@ const bool MACH0_(load_symbols)(struct MACH0_(obj_t) * mo) {
 		ht_pp_free (symcache);
 	}
 #if R_BIN_MACH064
-	parse_swift_async (bf, mo, first_unnamed);
+	parse_swift_functions (bf, mo, first_unnamed);
 #endif
 	if (has_strip_marker) {
 		mo->dbg_info |= R_BIN_DBG_STRIPPED;

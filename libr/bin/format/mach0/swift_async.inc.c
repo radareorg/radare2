@@ -163,11 +163,48 @@ static bool swift_async_edges(void *user, const ut64 addr, const ut64 roles) {
 	return true;
 }
 
+static void swift_image_info(SwiftAsyncImage *image, const struct MACH0_(section) *s) {
+	ut8 buf[8];
+	if (s->size != sizeof (buf) || r_buf_read_at (image->buf, s->offset, buf, sizeof (buf)) != sizeof (buf) || r_read_le32 (buf)) {
+		return;
+	}
+	const ut32 flags = r_read_le32 (buf + 4);
+	const ut32 abi = (flags >> 8) & 0xff;
+	if (abi) {
+		Sdb *kv = image->mo->kv;
+		sdb_num_set (kv, "swift.image.objc_imageinfo", s->addr, 0);
+		sdb_num_set (kv, "swift.image.flags", flags, 0);
+		sdb_num_set (kv, "swift.image.abi", abi, 0);
+		// The ABI byte is independent of the optional compiler version hint.
+		if (flags >> 24) {
+			char hint[16];
+			snprintf (hint, sizeof (hint), "%u.%u", flags >> 24, (flags >> 16) & 0xff);
+			sdb_set (kv, "swift.image.compiler_hint", hint, 0);
+		}
+	}
+}
+
+static void swift_entry_point(SwiftAsyncImage *image, const struct MACH0_(section) *s) {
+	ut8 buf[8];
+	ut64 entry;
+	if (s->size != sizeof (buf) || r_buf_read_at (image->buf, s->offset, buf, sizeof (buf)) != sizeof (buf)
+			|| !swift_text_target (image->text, s->addr, (st32)r_read_le32 (buf), &entry)) {
+		return;
+	}
+	Sdb *kv = image->mo->kv;
+	const ut32 flags = r_read_le32 (buf + 4);
+	sdb_num_set (kv, "swift.entry.record", s->addr, 0);
+	sdb_num_set (kv, "swift.entry.vaddr", entry, 0);
+	sdb_num_set (kv, "swift.entry.flags", flags, 0);
+	sdb_set (kv, "swift.entry.kind", flags == 1? "@main": flags == 0? "top_level": "unknown", 0);
+}
+
 // R2R db/formats/mach0/swift_async
-static void parse_swift_async(RBinFile *bf, struct MACH0_(obj_t) *mo, size_t first_unnamed) {
+static void parse_swift_functions(RBinFile *bf, struct MACH0_(obj_t) *mo, size_t first_unnamed) {
 	if (mo->hdr.cputype != CPU_TYPE_ARM64 || mo->big_endian || !bf || !bf->buf || !bf->bo || bf->bo->bin_obj != mo) {
 		return;
 	}
+	const struct MACH0_(section) *entry = NULL;
 	const char *names[] = { "__swift_as_entry", "__swift_as_ret", "__swift_as_cont" };
 	const struct MACH0_(section) *lists[R_ARRAY_SIZE (names)] = { 0 };
 	SwiftAsyncImage image = { .mo = mo, .boffset = bf->bo->boffset, .buf = bf->buf };
@@ -175,11 +212,21 @@ static void parse_swift_async(RBinFile *bf, struct MACH0_(obj_t) *mo, size_t fir
 	size_t j;
 	for (i = 0; i < mo->nsects; i++) {
 		const struct MACH0_(section) *s = &mo->sects[i];
-		if (strncmp (s->segname, "__TEXT", sizeof (s->segname)) || (s->addr & 3)
+		if ((s->addr & 3)
 				|| !fits_in (mo->size, s->offset, s->size) || !fits_in (UT64_MAX, s->addr, s->size)) {
 			continue;
 		}
-		if (!strncmp (s->sectname, "__text", sizeof (s->sectname))
+		if (strncmp (s->segname, "__TEXT", sizeof (s->segname))) {
+			if (!strncmp (s->sectname, "__objc_imageinfo", sizeof (s->sectname))
+					&& (!strncmp (s->segname, "__DATA", sizeof (s->segname))
+					|| !strncmp (s->segname, "__DATA_CONST", sizeof (s->segname)))) {
+				swift_image_info (&image, s);
+			}
+			continue;
+		}
+		if (!strncmp (s->sectname, "__swift5_entry", sizeof (s->sectname))) {
+			entry = s;
+		} else if (!strncmp (s->sectname, "__text", sizeof (s->sectname))
 				&& (s->flags & (S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS))) {
 			image.text = s;
 		} else if (!strncmp (s->sectname, "__const", sizeof (s->sectname))) {
@@ -191,7 +238,13 @@ static void parse_swift_async(RBinFile *bf, struct MACH0_(obj_t) *mo, size_t fir
 			}
 		}
 	}
-	if (!image.text || (!lists[0] && !lists[1] && !lists[2])) {
+	if (!image.text) {
+		return;
+	}
+	if (entry) {
+		swift_entry_point (&image, entry);
+	}
+	if (!lists[0] && !lists[1] && !lists[2]) {
 		return;
 	}
 	HtUU *roles = ht_uu_new0 ();
