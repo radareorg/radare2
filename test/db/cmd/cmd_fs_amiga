@@ -219,3 +219,25 @@ ERROR: Filesystem range enumeration: partial
 ERROR: Cannot open a recoverable file entry
 EOF2
 RUN
+
+NAME=Amiga FFS distinguishes same-path evidence from exact retained headers
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+miv /root/NOTE
+miv /root/Docs/lost
+miv /root 955
+mgv `mivj /root/Note~{versions[1].ref}` -
+mcvj /root/Note 0~{hex}
+mcvj /root/Note 1~{hex}
+EOF2
+EXPECT=<<EOF2
+current identity object=1282 size=13 id=0x502
+catalog path_only object=955 size=13 id=0x3bb
+catalog path_only object=960 size=515 id=0x3c0
+catalog identity object=955 size=13 id=0x3bb
+Earlier note
+43757272656e74206e6f74650a
+4561726c696572206e6f74650a
+EOF2
+EXPECT_ERR=
+RUN

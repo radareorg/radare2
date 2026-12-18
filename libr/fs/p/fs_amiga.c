@@ -36,6 +36,8 @@ typedef struct {
 	ut32 size;
 	ut32 owner;
 	ut32 protection;
+	ut32 checksum;
+	ut32 comment;
 	ut64 time;
 	st32 type;
 	char name[AMIGA_MAX_NAME * 2 + 1];
@@ -190,6 +192,8 @@ static bool parse_entry(AmigaFS *fs, ut32 block, const ut8 *buf, AmigaEntry *ent
 		.time = amiga_time (end - (longname? 60: 92)),
 		.owner = r_read_be32 (end - 196),
 		.protection = r_read_be32 (end - 192),
+		.checksum = r_read_be32 (buf + 20),
+		.comment = longname? r_read_be32 (end - 72): 0,
 	};
 	if (!valid_block (fs, entry->parent) || entry->parent == block
 			|| !read_name (end - (longname? 184: 80), longname? AMIGA_MAX_NAME: 30, entry->name) || !*entry->name) {

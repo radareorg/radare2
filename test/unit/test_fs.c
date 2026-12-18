@@ -196,6 +196,37 @@ static bool test_r_fs_fat_slack(void) {
 	mu_end;
 }
 
+static bool test_r_fs_amiga_versions(void) {
+	RIO *io = r_io_new ();
+	RFS *fs = r_fs_new ();
+	r_io_bind (io, &fs->iob);
+	io->va = true;
+	ut64 base = 0x123400;
+	mu_assert_notnull (r_io_open_at (io, "bins/fs/amiga/ofs.adf", R_PERM_R, 0, base), "map OFS image");
+	mu_assert_null (r_fs_mount (fs, "ffs", "/a", base), "reject OFS as FFS");
+	mu_assert_notnull (r_fs_mount (fs, NULL, "/a", base), "detect the mapped OFS image");
+	VersionTest test = { .keep_going = true };
+	mu_assert_eq (r_fs_versions (fs, "/a/note", UT64_MAX, version_test_record, &test, NULL), R_FS_WALK_COMPLETE, "find retained Note");
+	mu_assert_eq (test.count, 2, "one current and one deleted header");
+	mu_assert_eq (test.last_id, 956, "deleted header block");
+	RFSFile *file = r_fs_open_version (fs, &test.ref);
+	mu_assert_notnull (file, "reopen by retained header");
+	mu_assert_eq (file->off, base + 957 * 512 + 24, "account for mount delta and OFS header");
+	mu_assert_eq (r_fs_read (fs, file, 8, 12), 5, "stop at EOF");
+	mu_assert_memeq (file->data, (const ut8 *)"note\n", 5, "retained suffix");
+	mu_assert_eq (r_fs_read (fs, file, 0, 7), 7, "seek backwards");
+	mu_assert_memeq (file->data, (const ut8 *)"Earlier", 7, "retained prefix");
+	r_fs_close (fs, file);
+	r_fs_file_free (file);
+	test.ref.record++;
+	mu_assert_null (r_fs_open_version (fs, &test.ref), "reject a mismatched header checksum");
+	test.keep_going = false;
+	mu_assert_eq (r_fs_versions (fs, "/a", 956, version_test_record, &test, NULL), R_FS_WALK_STOPPED, "honor early stop by ID");
+	r_fs_free (fs);
+	r_io_free (io);
+	mu_end;
+}
+
 static bool cmd_at_test_dispatch(R_UNUSED RFS *fs, RFSRoot *root, const char *cmd) {
 	return root->delta == 32 && !strcmp (cmd, "inspect \"file name\"");
 }
@@ -522,6 +553,7 @@ int all_tests(void) {
 	mu_run_test (test_r_fs_version_dispatch);
 	mu_run_test (test_r_fs_journal_version_read);
 	mu_run_test (test_r_fs_fat_slack);
+	mu_run_test (test_r_fs_amiga_versions);
 	mu_run_test (test_r_fs_cmd_at);
 	mu_run_test (test_r_fs_bfs_read_whole_file);
 	mu_run_test (test_r_fs_ntfs_fixup_bounds);
