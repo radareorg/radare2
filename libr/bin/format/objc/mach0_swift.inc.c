@@ -89,6 +89,7 @@ static void parse_swift_classes(RBinFile *bf, RList *ret, MetaSections *ms, cons
 		.reflstr_size = ms->reflstr.have? ms->reflstr.size: 0,
 		.typeref_va = ms->typeref.vaddr,
 		.typeref_size = ms->typeref.have? ms->typeref.size: 0,
+		.arm64 = mo->hdr.cputype == CPU_TYPE_ARM64 && !mo->big_endian,
 		.text_va = ms->swift_text.vaddr,
 		.text_size = ms->swift_text.have? ms->swift_text.size: 0,
 		.auth_va = ms->swift_auth.vaddr,

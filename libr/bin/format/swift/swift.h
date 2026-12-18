@@ -24,6 +24,7 @@ typedef struct r_bin_swift_loader_t {
 	ut64 auth_va, auth_size;
 	ut64 data_va, data_size;
 	ut64 text_va, text_size;
+	bool arm64;
 	ut64 conformances_va, conformances_size;
 	ut64 captures_va, captures_size;
 	ut64 typeref_va, typeref_size;
