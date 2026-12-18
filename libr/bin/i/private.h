@@ -159,6 +159,7 @@ R_IPI bool r_bin_lang_rustv0(const char *sym);
 R_IPI bool r_bin_lang_swift(RBinFile *binfile);
 
 R_IPI void r_bin_class_free(RBinClass *c);
+R_IPI HtPP *r_bin_class_index_new(ut64 count);
 R_IPI RBinSymbol *r_bin_class_add_method(RBinFile *binfile, const char *classname, const char *name, int nargs);
 R_IPI void r_bin_class_add_field(RBinFile *binfile, const char *classname, const char *name);
 

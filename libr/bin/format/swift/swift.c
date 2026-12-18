@@ -7,6 +7,7 @@
 #define R_LOG_ORIGIN "bin.swift"
 
 #include "swift.h"
+#include "../../i/private.h"
 
 #define MAX_SWIFT_MEMBERS 256
 #define MAX_SWIFT_DEPTH 12 // nested contexts below the outermost one
@@ -498,7 +499,7 @@ static void swift_parse_type(RBinSwiftLoader *ld, RList *list, SwiftType st) {
 	klass->attr.lang = R_BIN_LANG_SWIFT;
 	klass->index = r_list_length (bf->bo->classes) + r_list_length (list);
 	r_list_append (list, klass);
-	char *mangled = swift_context_mangled (ld, st.addr);
+	char *mangled = ld->mangled_ht? swift_context_mangled (ld, st.addr): NULL;
 	if (mangled && ld->mangled_ht) {
 		ht_pp_insert (ld->mangled_ht, mangled, klass);
 	}
@@ -648,16 +649,26 @@ static void swift_attach_symbols(RBinSwiftLoader *ld) {
 R_IPI void r_bin_swift_load_classes(RBinSwiftLoader *ld, RList *out, ut64 types_va, ut64 types_size, ut64 protos_va, ut64 protos_size, int limit) {
 	R_RETURN_IF_FAIL (ld && ld->bf && ld->read_at && ld->slot && out);
 	r_bin_file_add_language (ld->bf, R_BIN_LANG_SWIFT);
-	if (ld->symbols && !swift_names_only (ld->bf)) {
-		ld->symbols_ht = ht_up_new0 ();
+	if (ld->symbols && !RVecRBinSymbol_empty (ld->symbols) && !swift_names_only (ld->bf)) {
+		const size_t count = RVecRBinSymbol_length (ld->symbols);
+		ld->symbols_ht = count < UT32_MAX? ht_up_new_size (count + 1, NULL, NULL, NULL): NULL;
+		if (!ld->symbols_ht) {
+			ld->symbols_ht = ht_up_new0 ();
+		}
+	}
+	if (ld->symbols_ht) {
+		bool has_swift_symbols = false;
 		RBinSymbol *sym;
 		R_VEC_FOREACH (ld->symbols, sym) {
 			const char *sn = r_bin_name_tostring2 (sym->name, 'o');
 			while (*sn == '_') {
 				sn++;
 			}
-			if (*sn == '$' && !r_str_startswith (sn, "$s")) {
-				continue; // aarch64 mapping symbols ($x/$d)
+			if (*sn == '$') {
+				if (sn[1] != 's') {
+					continue; // aarch64 mapping symbols ($x/$d)
+				}
+				has_swift_symbols = true;
 			}
 			RBinSymbol *prev = ht_up_find (ld->symbols_ht, sym->vaddr, NULL);
 			if (prev) {
@@ -672,8 +683,15 @@ R_IPI void r_bin_swift_load_classes(RBinSwiftLoader *ld, RList *out, ut64 types_
 			}
 			ht_up_update (ld->symbols_ht, sym->vaddr, sym);
 		}
+		if (has_swift_symbols) {
+			// Cap the initial capacity until the type descriptors are validated.
+			ut64 types = R_MIN (types_size / 4, UT16_MAX);
+			if (limit > 0) {
+				types = R_MIN (types, limit);
+			}
+			ld->mangled_ht = r_bin_class_index_new (types);
+		}
 	}
-	ld->mangled_ht = ht_pp_new0 ();
 	ld->walked_size = 0;
 	swift_build_metadata_map (ld);
 	RBitset *seen = r_bitset_new ();
@@ -705,7 +723,7 @@ R_IPI void r_bin_swift_load_classes(RBinSwiftLoader *ld, RList *out, ut64 types_
 	if (protos_size > 0) {
 		swift_parse_protocols (ld, out, protos_va, protos_size);
 	}
-	if (ld->symbols_ht) {
+	if (ld->mangled_ht) {
 		swift_attach_symbols (ld);
 	}
 	ht_up_free (ld->symbols_ht);

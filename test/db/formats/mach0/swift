@@ -1,3 +1,15 @@
+NAME=mach0 names-only keeps Swift and Objective-C classes with the same name
+FILE=bins/mach0/swift/klass.orig
+ARGS=-e bin.classes.namesonly=true
+CMDS=icq
+EXPECT=<<EOF
+0x100003cb0 [0x100003cb0 - 0x100003cb0] swift klass.SomeClass klass.SuperKlass
+0x100003d44 [0x100003d44 - 0x100003d44] swift klass.SuperKlass
+0x100008260 [0x100008260 - 0x100008260] objc klass.SomeClass
+0x100008288 [0x100008288 - 0x100008288] objc klass.SuperKlass Swift._SwiftObject
+EOF
+RUN
+
 NAME=mach0 swift demangle methods
 FILE=bins/mach0/swift/klass.orig
 CMDS=<<EOF

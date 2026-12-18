@@ -833,14 +833,19 @@ static ut32 symbol_filter_hash(const void *name) {
 	return r_str_hash (name);
 }
 
-static void symbol_filter_free(HtPPKv *kv) {
+static void free_index_key(HtPPKv *kv) {
 	sdb_gh_free (kv->key);
+}
+
+R_IPI HtPP *r_bin_class_index_new(ut64 count) {
+	HtPP *ht = count && count < UT32_MAX? ht_pp_new_size (count + 1, NULL, free_index_key, NULL): NULL;
+	return ht? ht: ht_pp_new0 ();
 }
 
 static HtPP *symbol_filter_new(size_t symbols) {
 	// Each symbol can add both an address key and a name key.
 	ut32 capacity = symbols <= UT32_MAX / 2? symbols * 2: 0;
-	HtPP *ht = ht_pp_new_size (capacity, NULL, symbol_filter_free, NULL);
+	HtPP *ht = ht_pp_new_size (capacity, NULL, free_index_key, NULL);
 	if (ht) {
 		ht->opt.hashfn = symbol_filter_hash;
 	}
@@ -898,7 +903,7 @@ static bool filter_classes(RBinFile *bf, RList *list) {
 
 static void r_bin_object_rebuild_classes_ht(RBinObject *bo) {
 	ht_pp_free (bo->classes_ht);
-	bo->classes_ht = ht_pp_new0 ();
+	bo->classes_ht = r_bin_class_index_new (r_list_length (bo->classes));
 
 	RListIter *it;
 	RBinClass *klass;
@@ -1027,8 +1032,11 @@ R_API int r_bin_object_set_items(RBinFile *bf, RBinObject *bo) {
 				r_bin_object_rebuild_classes_ht (bo);
 			}
 			isSwift = r_bin_lang_swift (bf);
+			// Symbol-derived classes are indexed by r_bin_file_add_class.
 			classes_from_symbols (bf, isSwift);
-			r_bin_object_rebuild_classes_ht (bo);
+			if (!classes) {
+				r_bin_object_rebuild_classes_ht (bo);
+			}
 		} else {
 			RList *classes = classes_from_symbols (bf, true);
 			if (classes) {
@@ -1040,12 +1048,11 @@ R_API int r_bin_object_set_items(RBinFile *bf, RBinObject *bo) {
 		}
 		if (!bin->options.load_unnamed) {
 			filter_unnamed_classes (bf, bo->classes);
-			r_bin_object_rebuild_classes_ht (bo);
 		}
 		if (bin->filter && bin->options.load_unnamed) {
 			filter_classes (bf, bo->classes);
 		}
-		if (bin->options.classes_names_only) {
+		if (!bin->options.load_unnamed || bin->options.classes_names_only) {
 			r_bin_object_rebuild_classes_ht (bo);
 		}
 		sync_class_methods_to_symbols_vec (bo);
