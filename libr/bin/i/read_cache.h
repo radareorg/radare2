@@ -12,7 +12,7 @@ typedef struct {
 	ut8 data[2048];
 } RBinReadPage;
 
-typedef struct {
+typedef struct r_bin_read_cache_t {
 	RBinReadPage pages[256];
 } RBinReadCache;
 

@@ -233,6 +233,30 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=objc cached class and category reads survive names-only reloads
+FILE=bins/mach0/Mastodon
+CMDS=<<EOF
+ic~custom_handleTapAction:
+ic~?property
+e bin.classes.namesonly=true
+obr 0x200000000
+icq~objc~?
+ic~?method
+e bin.classes.namesonly=false
+obr 0x100000000
+ic~custom_handleTapAction:
+ic~?property
+EOF
+EXPECT=<<EOF
+0x1000067f0 objc   method   0      custom_handleTapAction:
+1995
+467
+0
+0x1000067f0 objc   method   0      custom_handleTapAction:
+1995
+EOF
+RUN
+
 NAME=Missing classes in iOS app after fixing an UB
 FILE=bins/mach0/Mastodon
 CMDS=<<EOF
