@@ -522,8 +522,18 @@ static void check_purity(HtUP *ht, RAnalFunction *fcn) {
 	fcn->attrs |= R_ANAL_FCN_ATTR_PURE;
 	ht_up_insert (ht, fcn->addr, NULL);
 
+	// A virtual thunk can dispatch through a register with no outgoing xref.
+	ut64 tail = UT64_MAX;
+	if ((fcn->attrs & R_ANAL_FCN_ATTR_THUNK) && RVecAnalBlockPtr_length (&fcn->bbs) == 1) {
+		RAnalBlock *bb = *RVecAnalBlockPtr_at (&fcn->bbs, 0);
+		if (bb->ninstr > 0) {
+			tail = r_anal_bb_opaddr_i (bb, bb->ninstr - 1);
+		}
+	}
+	bool resolved = tail == UT64_MAX;
 	RVecAnalRef *refs = r_anal_function_get_refs (fcn);
 	if (!refs) {
+		fcn->attrs &= ~R_ANAL_FCN_ATTR_PURE;
 		return;
 	}
 
@@ -537,12 +547,15 @@ static void check_purity(HtUP *ht, RAnalFunction *fcn) {
 			{
 				RAnalFunction *called_fcn = r_anal_get_fcn_in (fcn->anal, ref->addr, 0);
 				if (!called_fcn) {
-					if (rt == R_ANAL_REF_TYPE_CALL) {
+					if (rt == R_ANAL_REF_TYPE_CALL || ref->at == tail) {
 						fcn->attrs &= ~R_ANAL_FCN_ATTR_PURE;
 						RVecAnalRef_free (refs);
 						return;
 					}
 					continue;
+				}
+				if (ref->at == tail && called_fcn != fcn) {
+					resolved = true;
 				}
 				if (!purity_checked (ht, called_fcn)) {
 					check_purity (ht, called_fcn);
@@ -561,6 +574,9 @@ static void check_purity(HtUP *ht, RAnalFunction *fcn) {
 		}
 	}
 
+	if (!resolved) {
+		fcn->attrs &= ~R_ANAL_FCN_ATTR_PURE;
+	}
 	RVecAnalRef_free (refs);
 }
 

@@ -26,6 +26,24 @@ TKE
 EOF
 RUN
 
+NAME=ARM64 virtual tail thunk needs a known pure target
+FILE=malloc://128
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 080040f9020140f940001fd6
+wx c0035fd6 @ 32
+af @ 32
+af
+afiaq
+axC 32 8
+afiaq
+EOF
+EXPECT=<<EOF
+TKE
+PTKE
+EOF
+RUN
+
 NAME=thunk arm64 macho auth stubs
 FILE=bins/mach0/cat-macos-arm64
 CMDS=<<EOF
@@ -46,7 +64,7 @@ aa
 afiaq @ sym.imp.puts
 EOF
 EXPECT=<<EOF
-PTKE
+TKE
 EOF
 RUN
 
@@ -57,7 +75,7 @@ aa
 afiaq @ sym.imp.abort
 EOF
 EXPECT=<<EOF
-PTKE
+TKE
 EOF
 RUN
 
@@ -85,7 +103,7 @@ af @ 0x401020
 afia @ 0x401020~thunk
 EOF
 EXPECT=<<EOF
-PTKE
+TKE
   T thunk       false
 EOF
 RUN
