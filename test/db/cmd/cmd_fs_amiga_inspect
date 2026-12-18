@@ -36,3 +36,23 @@ EXPECT=<<EOF2
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=Amiga timeline sorts retained timestamps and reads comment and owner fields
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e fs.cwd=/root
+e io.cache=true
+wx 9340edb1 @ 0x77814
+wx 0001000200000004 @ 0x7793c
+wx 036f6c64 @ 0x77948
+wx 0000270f @ 0x779a4
+m:timelinej~{[0]}
+m:timeline~Note
+EOF2
+EXPECT=<<EOF2
+{"source":"deleted","offset":489472,"id":956,"parent":880,"type":-3,"name":"Note","size":13,"modified":1116375903,"uid":1,"gid":2,"protection":4,"comment":"old"}
+1116375903 deleted 0x77800 880/956 13 1:2 0x4 Note  old
+1116462303 live 0xa0400 880/1282 13 0:0 0x0 Note
+EOF2
+EXPECT_ERR=
+RUN

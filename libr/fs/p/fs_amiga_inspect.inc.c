@@ -63,10 +63,14 @@ typedef struct {
 	char comment[159];
 } AmigaRecord;
 
+R_VEC_TYPE (AmigaRecords, AmigaRecord);
+
 typedef struct {
 	AmigaFS *fs;
 	RFS *rfs;
 	PJ *pj;
+	AmigaIndex *index;
+	AmigaRecords *events;
 } AmigaInspect;
 
 static bool inspect_break(void *user) {
@@ -130,6 +134,19 @@ static void show_record(AmigaInspect *scan, const AmigaRecord *record) {
 	}
 }
 
+static bool emit_record(AmigaInspect *scan, const AmigaRecord *record) {
+	if (!scan->events) {
+		show_record (scan, record);
+		return true;
+	}
+	AmigaRecord *event = AmigaRecords_emplace_back (scan->events);
+	if (!event) {
+		return false;
+	}
+	*event = *record;
+	return true;
+}
+
 static bool read_comment(const ut8 *src, size_t left, char *out) {
 	if (!left || *src > 79 || *src >= left) {
 		return false;
@@ -184,7 +201,9 @@ static bool inspect_cache(void *user, ut32 block, const ut8 *buf) {
 		ut32 len = cache_record (fs, buf + at, fs->block_size - at, &record);
 		if (len) {
 			record.source = count? "cache": "cache-slack";
-			show_record (scan, &record);
+			if (!emit_record (scan, &record)) {
+				return false;
+			}
 			if (count) {
 				count--;
 			}
@@ -198,6 +217,79 @@ static bool inspect_cache(void *user, ut32 block, const ut8 *buf) {
 	return true;
 }
 
+static int compare_records(const AmigaRecord *a, const AmigaRecord *b) {
+	if (a->entry.time != b->entry.time) {
+		return a->entry.time < b->entry.time? -1: 1;
+	}
+	return (a->offset > b->offset) - (a->offset < b->offset);
+}
+
+static const char *entry_source(AmigaIndex *index, ut32 block) {
+	if (r_bitset_test (index->live, block)) {
+		return "live";
+	}
+	if (!index->bitmap || !index->complete || r_bitset_test (index->used, block)) {
+		return "unknown";
+	}
+	return is_free (index, block)? "deleted": "orphan";
+}
+
+static void record_comment(AmigaFS *fs, const ut8 *buf, AmigaRecord *record) {
+	const ut8 *p = buf + fs->block_size - 184;
+	if (fs->dos < 6) {
+		read_comment (p, 80, record->comment);
+		return;
+	}
+	ut32 start = 1 + *p;
+	if (p[start]) {
+		read_comment (p + start, 112 - start, record->comment);
+		return;
+	}
+	ut8 comment[AMIGA_MAX_BLOCK];
+	ut32 id = record->entry.comment;
+	if (id && read_block (fs, id, comment) && r_read_be32 (comment) == 64 && r_read_be32 (comment + 4) == id
+			&& r_read_be32 (comment + 8) == record->entry.id && checksum (fs, comment)) {
+		read_comment (comment + 24, 80, record->comment);
+	}
+}
+
+static bool inspect_record(void *user, ut32 block, const ut8 *buf) {
+	AmigaInspect *scan = user;
+	AmigaFS *fs = scan->fs;
+	if (r_read_be32 (buf) == 33 && (fs->dos == 4 || fs->dos == 5)) {
+		return inspect_cache (user, block, buf);
+	}
+	AmigaRecord record = { .offset = block_offset (fs, block) };
+	if (r_read_be32 (buf) == AMIGA_HEADER && r_read_be32 (buf + 4) == block && checksum (fs, buf)
+			&& parse_entry (fs, block, buf, &record.entry) && record.entry.time) {
+		record.source = entry_source (scan->index, block);
+		record_comment (fs, buf, &record);
+		return emit_record (scan, &record);
+	}
+	return true;
+}
+
+static bool inspect_timeline(AmigaInspect *scan, const RBreakBind *brk) {
+	AmigaRecords events = {0};
+	scan->events = &events;
+	scan->index = get_index (scan->fs, brk);
+	bool ok = scan->index && scan_volume (scan->fs, brk, inspect_record, scan);
+	release_index (scan->fs, scan->index);
+	if (!r_break_check (brk)) {
+		AmigaRecords_sort (&events, compare_records);
+		AmigaRecord *record;
+		R_VEC_FOREACH (&events, record) {
+			if (r_break_check (brk)) {
+				ok = false;
+				break;
+			}
+			show_record (scan, record);
+		}
+	}
+	AmigaRecords_fini (&events);
+	return ok;
+}
+
 R_IPI bool amiga_cmd_at(RFS *rfs, RFSRoot *root, const char *cmd) {
 	if (!rfs->csb.cb_printf) {
 		return false;
@@ -205,11 +297,13 @@ R_IPI bool amiga_cmd_at(RFS *rfs, RFSRoot *root, const char *cmd) {
 	if (!strcmp (cmd, "?")) {
 		rfs->csb.cb_printf (rfs->csb.cons,
 			"m:boot[j]   Inspect boot checksum, code and volume dates\n"
-			"m:cache[j]  Scan DOS4/5 directory caches and unused record space\n");
+			"m:cache[j]  Scan DOS4/5 directory caches and unused record space\n"
+			"m:timeline[j]  Sort live, retained and cached modification dates\n");
 		return true;
 	}
 	bool boot = !strcmp (cmd, "boot") || !strcmp (cmd, "bootj");
-	if (!boot && strcmp (cmd, "cache") && strcmp (cmd, "cachej")) {
+	bool timeline = !strcmp (cmd, "timeline") || !strcmp (cmd, "timelinej");
+	if (!boot && !timeline && strcmp (cmd, "cache") && strcmp (cmd, "cachej")) {
 		return false;
 	}
 	bool json = r_str_endswith (cmd, "j");
@@ -227,7 +321,9 @@ R_IPI bool amiga_cmd_at(RFS *rfs, RFSRoot *root, const char *cmd) {
 		if (pj) {
 			pj_a (pj);
 		}
-		if (fs->dos == 4 || fs->dos == 5) {
+		if (timeline) {
+			ok = inspect_timeline (&scan, &brk);
+		} else if (fs->dos == 4 || fs->dos == 5) {
 			ok = scan_volume (fs, &brk, inspect_cache, &scan);
 		}
 		if (pj) {
