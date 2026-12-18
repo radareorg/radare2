@@ -21,7 +21,8 @@ static RCoreHelpMessage help_msg_m = {
 	"md", " /", "list files and directory on the virtual r2's fs",
 	"mdt", " [path] [depth]", "show a directory tree (scr.utf8; default depth: 64)",
 	"mdd", " /", "show file size like `ls -l` in ms",
-	"mdx", "[j] / [directory-id]", "list deleted entries and their IDs (ext2: ID 0 scans free inodes)",
+	"mdx", "[j] / [directory-id]", "list deleted entries and IDs (ID 0 scans the volume where supported)",
+	"mdxv", "[j] /path [directory-id]", "show forensic evidence, including carved and uncertain records",
 	"mdxr", "[j] /path [depth]", "list deleted entries recursively (maximum depth 64)",
 	"mdq", " /", "show just the file name (quiet)",
 	"mf", "[?] [o|n]", "search files for given filename or for offset",
@@ -71,6 +72,15 @@ static RCoreHelpMessage help_msg_mf = {
 	NULL
 };
 
+static RCoreHelpMessage help_msg_mdxv = {
+	"Usage:", "mdxv[j] /path [directory-id]", "List forensic evidence with source and allocation state",
+	"mdxv", " /path", "inspect a directory without opening each file",
+	"mdxvj", " /mount 0", "scan the volume where supported and report evidence as JSON",
+	"", "", "metadata and physical are disk byte offsets, logical is the original file offset",
+	"", "", "only use mgx on recoverable IDs, unknown allocation is evidence only",
+	NULL
+};
+
 static RCoreHelpMessage help_msg_miv = {
 	"Usage:", "miv[j] /path", "List retained versions of a file",
 	"miv", " /path", "select by mounted file path",
@@ -116,6 +126,97 @@ static char *mount_path(RCmdContext *ctx) {
 	return decoded;
 }
 
+static void mount_evidence_number(RCons *cons, PJ *pj, const char *key, ut64 value) {
+	if (value != UT64_MAX) {
+		if (pj) {
+			pj_kn (pj, key, value);
+		} else {
+			r_cons_printf (cons, " %s=%"PFMT64u, key, value);
+		}
+	}
+}
+
+static void mount_evidence(RCons *cons, PJ *pj, const RFSFile *file) {
+	const RFSFileEvidence *ev = r_fs_file_evidence (file);
+	const ut32 flags = file->flags & ~R_FS_FILE_EVIDENCE;
+	const char *state = flags & R_FS_FILE_UNKNOWN? "unknown": flags & R_FS_FILE_ORPHAN? "orphan":
+		flags & R_FS_FILE_DELETED? "deleted": "retained";
+	const char *source = ev? ev->source: "directory";
+	if (pj) {
+		pj_o (pj);
+		pj_ks (pj, "name", file->name);
+		pj_ks (pj, "type", mount_file_type (file->type));
+		pj_ks (pj, "state", state);
+		pj_ks (pj, "source", source);
+		pj_kn (pj, "flags", flags);
+		mount_evidence_number (cons, pj, "id", file->id);
+	} else {
+		char *name = r_str_escape_utf8_keep_printable (file->name, false, true);
+		r_cons_printf (cons, "%s %s %s", state, source, name? name: "");
+		free (name);
+		if (file->id != UT64_MAX) {
+			r_cons_printf (cons, " id=0x%"PFMT64x, file->id);
+		}
+	}
+	mount_evidence_number (cons, pj, flags & R_FS_FILE_SIZE_UNKNOWN? "capacity": "size", file->size);
+	mount_evidence_number (cons, pj, "physical", file->off);
+	if (file->time) {
+		mount_evidence_number (cons, pj, "modified", file->time);
+	}
+	if (ev) {
+		mount_evidence_number (cons, pj, "record", ev->record);
+		mount_evidence_number (cons, pj, "parent", ev->parent);
+		mount_evidence_number (cons, pj, "metadata", ev->metadata);
+		mount_evidence_number (cons, pj, "logical", ev->logical);
+		mount_evidence_number (cons, pj, "available", ev->available);
+		mount_evidence_number (cons, pj, "first", ev->first);
+		mount_evidence_number (cons, pj, "next", ev->next);
+		mount_evidence_number (cons, pj, "generation", ev->generation);
+		mount_evidence_number (cons, pj, "transaction", ev->transaction);
+		mount_evidence_number (cons, pj, "deleted_at", ev->deleted_at);
+		mount_evidence_number (cons, pj, "object", ev->object);
+		mount_evidence_number (cons, pj, "streams", ev->streams);
+		if (ev->protection != UT64_MAX) {
+			mount_evidence_number (cons, pj, "uid", file->uid);
+			mount_evidence_number (cons, pj, "gid", file->gid);
+			mount_evidence_number (cons, pj, "protection", ev->protection);
+		}
+		if (ev->comment) {
+			if (pj) {
+				pj_ks (pj, "comment", ev->comment);
+			} else {
+				char *comment = r_str_escape_utf8_keep_printable (ev->comment, false, true);
+				r_cons_printf (cons, " comment=%s", comment? comment: "");
+				free (comment);
+			}
+		}
+	}
+	static const struct {
+		ut32 bit;
+		const char *name;
+	} labels[] = {
+		{ R_FS_FILE_CARVED, "carved" }, { R_FS_FILE_HEURISTIC, "heuristic" },
+		{ R_FS_FILE_PARTIAL, "partial" }, { R_FS_FILE_CONFLICT, "conflict" },
+		{ R_FS_FILE_NAME_LOST, "name_lost" }, { R_FS_FILE_SIZE_UNKNOWN, "size_unknown" },
+		{ R_FS_FILE_CHECKSUM_VALID, "checksum_valid" }, { R_FS_FILE_CHECKSUM_INVALID, "checksum_invalid" },
+	};
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (labels); i++) {
+		if (flags & labels[i].bit) {
+			if (pj) {
+				pj_kb (pj, labels[i].name, true);
+			} else {
+				r_cons_printf (cons, " %s", labels[i].name);
+			}
+		}
+	}
+	if (pj) {
+		pj_end (pj);
+	} else {
+		r_cons_newline (cons);
+	}
+}
+
 static bool mount_ls(RCmdContext *ctx) {
 	RCore *core = ctx->user;
 	const RCmdRow *command = ctx->handler_user;
@@ -123,6 +224,7 @@ static bool mount_ls(RCmdContext *ctx) {
 	const bool is_json = strchr (modes, 'j');
 	const bool long_format = strchr (modes, 'd');
 	const bool deleted_only = strchr (modes, 'x');
+	const bool evidence = strchr (modes, 'v');
 	const bool quiet = strchr (modes, 'q');
 	RListIter *iter;
 	RFSFile *file;
@@ -137,7 +239,7 @@ static bool mount_ls(RCmdContext *ctx) {
 		return false;
 	}
 	int view = deleted_only? R_FS_VIEW_DELETED: r_config_get_i (core->config, "fs.view");
-	RList *list = r_fs_dir (core->fs, input, id, view);
+	RList *list = r_fs_dir (core->fs, input, id, evidence? R_FS_VIEW_FORENSIC: view);
 	PJ *pj = NULL;
 	if (is_json) {
 		pj = r_core_pj_new (core);
@@ -145,6 +247,13 @@ static bool mount_ls(RCmdContext *ctx) {
 	}
 	bool ok = list || strlen (input) <= 1;
 	r_list_foreach (list, iter, file) {
+		if (evidence) {
+			if (r_cons_is_breaked (ctx->cons)) {
+				break;
+			}
+			mount_evidence (ctx->cons, pj, file);
+			continue;
+		}
 		bool is_deleted = file->flags & R_FS_FILE_DELETED;
 		if (deleted_only && !is_deleted) {
 			continue;
@@ -180,7 +289,7 @@ static bool mount_ls(RCmdContext *ctx) {
 	const char *path = *input? input: "/";
 	r_list_foreach (core->fs->roots, iter, root) {
 		const char *slash = r_str_lchr (root->path, '/');
-		if (!slash || !r_strs_equals_str (r_strs_new (root->path, slash + 1), path)) {
+		if (evidence || !slash || !r_strs_equals_str (r_strs_new (root->path, slash + 1), path)) {
 			continue;
 		}
 		ok = true;
@@ -1466,6 +1575,8 @@ static bool r_core_cmd_mount_init(RCmd *cmd) {
 		{ "mdxq", mount_ls, " [path] [directory-id]", NULL, 0, 2 },
 		{ "mdxr", mount_deleted_recursive, " /path [depth]", NULL, 1, 2 },
 		{ "mdxrj", mount_deleted_recursive, " /path [depth]", NULL, 1, 2 },
+		{ "mdxv", mount_ls, " [path] [directory-id]", help_msg_mdxv, 0, 2 },
+		{ "mdxvj", mount_ls, " [path] [directory-id]", help_msg_mdxv, 0, 2 },
 		{ "mf", mount_help_mf, "[no] [path] [name|offset]", help_msg_mf, 0, 0 },
 		{ "mfn", mount_find, " [path] [pattern]", NULL, 2, 2 },
 		{ "mfo", mount_find, " [path] [offset]", NULL, 2, 2 },

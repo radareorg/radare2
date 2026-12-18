@@ -1746,3 +1746,20 @@ EXPECT=<<EOF
 done
 EOF
 RUN
+
+NAME=Verbose deleted entries keep the directory and ID selectors separate from mdx
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+mdxvj /root/Docs~{[0].name}
+mdxvj /root 958~{[0].id}
+mdxv /root 0~?Lost
+mdxj /root/Docs
+EOF2
+EXPECT=<<EOF2
+Lost
+959
+1
+[{"type":"file","size":515,"name":"Lost","id":961,"deleted":true,"flags":3}]
+EOF2
+EXPECT_ERR=
+RUN
