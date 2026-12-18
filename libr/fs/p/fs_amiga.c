@@ -442,7 +442,7 @@ static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen, AmigaIndex
 	ut32 remaining = entry->size;
 	ut32 payload = fs->block_size - fs->skip;
 	bool contiguous = handle->mode & R_FS_OPEN_CONTIGUOUS;
-	ut8 buf[AMIGA_MAX_BLOCK];
+	ut8 buf[AMIGA_MAX_BLOCK], data[AMIGA_MAX_BLOCK];
 	if (!r_bitset_set (seen, header)) {
 		return false;
 	}
@@ -464,11 +464,18 @@ static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen, AmigaIndex
 		for (i = 0; i < count && remaining; i++) {
 			// AmigaDOS stores file block pointers in reverse order.
 			ut32 block = contiguous? entry->first + seq: r_read_be32 (buf + fs->block_size - 204 - i * 4);
-			// Leave the verified prefix for recover_ofs_tail when the table is stale.
-			if (next_data && next_data != block) {
-				return false;
-			}
 			ut32 bytes = R_MIN (payload, remaining);
+			if (next_data && next_data != block) {
+				if (!(handle->mode & R_FS_OPEN_SALVAGE)) {
+					return false;
+				}
+				// Salvage can fall back to the table if the linked successor is stale.
+				if (valid_block (fs, next_data) && !r_bitset_test (seen, next_data)
+						&& recoverable (guard, next_data, handle->view)
+						&& ofs_data (fs, next_data, header, seq + 1, bytes, data)) {
+					block = next_data;
+				}
+			}
 			if (!valid_block (fs, block) || !r_bitset_set (seen, block) || block == fs->root_block) {
 				if (!(handle->mode & R_FS_OPEN_SALVAGE)) {
 					return false;
@@ -499,7 +506,6 @@ static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen, AmigaIndex
 			seq++;
 			remaining -= bytes;
 			if (guard && fs->skip && !contiguous && remaining) {
-				ut8 data[AMIGA_MAX_BLOCK];
 				next_data = block && ofs_data (fs, block, header, seq, bytes, data)? r_read_be32 (data + 16): 0;
 			}
 		}
