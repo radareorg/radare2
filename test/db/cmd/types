@@ -2357,6 +2357,26 @@ probe_exits
 EOF
 RUN
 
+NAME=tn and tn* list dotted names and addresses
+FILE=malloc://512
+CMDS=<<EOF
+tna 0x1234
+tnn runtime.gopanic
+tn~runtime
+tn~0x1234
+tn*~runtime
+tn*~1234
+tn-*
+tn~runtime
+EOF
+EXPECT=<<EOF
+runtime.gopanic
+0x1234
+tnn runtime.gopanic
+tna 0x1234
+EOF
+RUN
+
 NAME=tn common
 FILE=bins/pe/pe.exe
 CMDS=<<EOF
