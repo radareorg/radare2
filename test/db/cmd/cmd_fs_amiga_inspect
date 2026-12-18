@@ -183,3 +183,22 @@ EXPECT=<<EOF2
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=Amiga metadata slack excludes used fields and rejects a bad header checksum
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+e fs.cwd=/root
+wx 52455354 @ 0x6c7b8
+wx 4f4c4400 @ 0x6c74c
+wx 000003c3 @ 0x6c730
+m:slackj
+wx f3ce652c @ 0x6c614
+m:slackj
+EOF2
+EXPECT=<<EOF2
+[]
+[{"field":"name","block":867,"offset":444344,"hex":"52455354"},{"field":"comment","block":867,"offset":444236,"hex":"4f4c44"},{"field":"pointers","block":867,"offset":444210,"hex":"03c3"}]
+EOF2
+EXPECT_ERR=
+RUN

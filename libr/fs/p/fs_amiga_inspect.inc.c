@@ -72,6 +72,7 @@ typedef struct {
 	AmigaIndex *index;
 	AmigaRecords *events;
 	AmigaPieces pieces;
+	bool slack;
 } AmigaInspect;
 
 static bool inspect_break(void *user) {
@@ -158,6 +159,32 @@ static ut32 cache_record(AmigaFS *fs, const ut8 *p, ut32 left, AmigaRecord *reco
 	return entry->time? (comment + 2 + p[comment]) & ~1U: 0;
 }
 
+static void show_slack(AmigaInspect *scan, ut32 block, const ut8 *buf, ut32 start, ut32 end, const char *field) {
+	while (start < end && !buf[start]) {
+		start++;
+	}
+	if (start >= end) {
+		return;
+	}
+	while (!buf[end - 1]) {
+		end--;
+	}
+	char hex[2 * AMIGA_MAX_BLOCK + 1];
+	r_hex_bin2str (buf + start, end - start, hex);
+	ut64 offset = block_offset (scan->fs, block) + start;
+	PJ *pj = scan->pj;
+	if (pj) {
+		pj_o (pj);
+		pj_ks (pj, "field", field);
+		pj_kn (pj, "block", block);
+		pj_kn (pj, "offset", offset);
+		pj_ks (pj, "hex", hex);
+		pj_end (pj);
+	} else {
+		scan->rfs->csb.cb_printf (scan->rfs->csb.cons, "0x%"PFMT64x" %u %s %s\n", offset, block, field, hex);
+	}
+}
+
 static bool inspect_cache(void *user, ut32 block, const ut8 *buf) {
 	AmigaInspect *scan = user;
 	AmigaFS *fs = scan->fs;
@@ -168,23 +195,65 @@ static bool inspect_cache(void *user, ut32 block, const ut8 *buf) {
 		return true;
 	}
 	ut32 at = 24;
-	while (at + 26 <= fs->block_size) {
+	while (at < fs->block_size) {
+		if (scan->slack && !count) {
+			show_slack (scan, block, buf, at, fs->block_size, "cache");
+			break;
+		}
 		AmigaRecord record = { .entry.parent = parent, .offset = block_offset (fs, block) + at };
 		ut32 len = cache_record (fs, buf + at, fs->block_size - at, &record);
 		if (len) {
 			record.source = count? "cache": "cache-slack";
-			if (!emit_record (scan, &record)) {
+			if (!scan->slack && !emit_record (scan, &record)) {
 				return false;
 			}
 			if (count) {
 				count--;
 			}
 			at += len;
+		} else if (scan->slack) {
+			break;
 		} else {
 			// A damaged record loses framing. Later word-aligned records are only candidates.
 			count = 0;
 			at += 2;
 		}
+	}
+	return true;
+}
+
+static bool inspect_slack(void *user, ut32 block, const ut8 *buf) {
+	AmigaInspect *scan = user;
+	AmigaFS *fs = scan->fs;
+	ut32 end = fs->block_size;
+	ut32 type = r_read_be32 (buf);
+	if (type == 33 && (fs->dos == 4 || fs->dos == 5)) {
+		return inspect_cache (user, block, buf);
+	}
+	if (r_read_be32 (buf + 4) != block || !checksum (fs, buf)) {
+		return true;
+	}
+	if (type == 64 && fs->dos >= 6 && buf[24] <= 79) {
+		show_slack (scan, block, buf, 25 + buf[24], end, "comment");
+	} else if (type == AMIGA_HEADER) {
+		AmigaEntry entry;
+		if (!parse_entry (fs, block, buf, &entry)) {
+			return true;
+		}
+		ut32 start = end - 184;
+		if (fs->dos >= 6) {
+			start += 1 + buf[start];
+		} else {
+			show_slack (scan, block, buf, end - 79 + buf[end - 80], end - 49, "name");
+		}
+		show_slack (scan, block, buf, start + 1 + buf[start], end - (fs->dos >= 6? 72: 104), "comment");
+		if (entry.type == AMIGA_SOFTLINK) {
+			show_slack (scan, block, buf, 25 + entry.size, end - 200, "link");
+		}
+	}
+	ut32 used = r_read_be32 (buf + 8);
+	if ((type == AMIGA_HEADER || type == AMIGA_LIST) && (st32)r_read_be32 (buf + end - 4) == AMIGA_FILE && used < fs->slots) {
+		show_slack (scan, block, buf, 24, end - 200 - used * 4, "pointers");
 	}
 	return true;
 }
@@ -318,13 +387,15 @@ R_IPI bool amiga_cmd_at(RFS *rfs, RFSRoot *root, const char *cmd) {
 			"m:boot[j]   Inspect boot checksum, code and volume dates\n"
 			"m:carve[j]  Scan headers, OFS data chains and FFS lists for mgx\n"
 			"m:cache[j]  Scan DOS4/5 directory caches and unused record space\n"
+			"m:slack[j]  Show nonzero bytes in unused metadata space\n"
 			"m:timeline[j]  Sort live, retained and cached modification dates\n");
 		return true;
 	}
 	bool boot = !strcmp (cmd, "boot") || !strcmp (cmd, "bootj");
 	bool timeline = !strcmp (cmd, "timeline") || !strcmp (cmd, "timelinej");
 	bool carve = !strcmp (cmd, "carve") || !strcmp (cmd, "carvej");
-	if (!boot && !timeline && !carve && strcmp (cmd, "cache") && strcmp (cmd, "cachej")) {
+	bool slack = !strcmp (cmd, "slack") || !strcmp (cmd, "slackj");
+	if (!boot && !timeline && !carve && !slack && strcmp (cmd, "cache") && strcmp (cmd, "cachej")) {
 		return false;
 	}
 	bool json = r_str_endswith (cmd, "j");
@@ -337,13 +408,15 @@ R_IPI bool amiga_cmd_at(RFS *rfs, RFSRoot *root, const char *cmd) {
 	if (boot) {
 		ok = inspect_boot (fs, rfs, pj);
 	} else {
-		AmigaInspect scan = { .fs = fs, .rfs = rfs, .pj = pj };
+		AmigaInspect scan = { .fs = fs, .rfs = rfs, .pj = pj, .slack = slack };
 		RBreakBind brk = { .user = rfs, .check = inspect_break };
 		if (pj) {
 			pj_a (pj);
 		}
 		if (timeline || carve) {
 			ok = inspect_headers (&scan, &brk, timeline);
+		} else if (slack) {
+			ok = scan_volume (fs, NULL, &brk, inspect_slack, &scan);
 		} else if (fs->dos == 4 || fs->dos == 5) {
 			ok = scan_volume (fs, NULL, &brk, inspect_cache, &scan);
 		}
