@@ -790,6 +790,73 @@ static void swift_parse_protocols(RBinSwiftLoader *ld, RList *list, ut64 va, ut6
 	r_bitset_free (seen);
 }
 
+static bool swift_range(ut64 start, ut64 size, ut64 addr, ut64 len) {
+	return addr >= start && len <= size && addr - start <= size - len && addr <= UT64_MAX - len;
+}
+
+// Read only complete local witness tables. The Mach-O buffer has already
+// applied chained rebases, including authenticated pointers.
+static void swift_parse_conformances(RBinSwiftLoader *ld, RBitset *types, int limit) {
+	if (!ld->kv || swift_names_only (ld->bf) || !ld->text_size || (ld->conformances_size & 3)
+			|| ld->conformances_size > UT64_MAX - ld->conformances_va) {
+		return;
+	}
+	ut64 n = ld->conformances_size / 4;
+	if (limit > 0) {
+		n = R_MIN (n, (ut64)limit);
+	}
+	ut64 i;
+	for (i = 0; i < n; i++) {
+		const ut64 at = ld->conformances_va + i * 4;
+		st32 rel, flags;
+		if (!swift_read_s32 (ld, at, &rel) || !swift_account (ld, 16)) {
+			break;
+		}
+		const ut64 cd = swift_relative_target (ld, at, rel, false);
+		// Conditional, resilient and generic patterns need their trailing records.
+		if (!cd || cd > UT64_MAX - 16 || !swift_read_s32 (ld, cd + 12, &flags) || (flags & ~8)) {
+			continue;
+		}
+		const ut64 pd = swift_descriptor_ref (ld, cd);
+		const ut64 td = swift_relative_target (ld, cd + 4, swift_s32 (ld, cd + 4), flags & 8);
+		const ut64 table = swift_relative_target (ld, cd + 8, swift_s32 (ld, cd + 8), false);
+		if (!pd || !td || !table || (table & 7) || !r_bitset_test (types, td)) {
+			continue;
+		}
+		const ut64 count = sdb_num_getf (ld->kv, NULL, "swift.protocol.0x%" PFMT64x ".requirements", pd);
+		if (!count || count > MAX_SWIFT_MEMBERS) {
+			continue;
+		}
+		const int len = (count + 1) * 8;
+		ut8 buf[(MAX_SWIFT_MEMBERS + 1) * 8];
+		if ((!swift_range (ld->const_va, ld->const_size, table, len)
+				&& !swift_range (ld->auth_va, ld->auth_size, table, len)
+				&& !swift_range (ld->data_va, ld->data_size, table, len))
+				|| !swift_account (ld, len) || ld->read_at (ld->user, table, buf, len) != len
+				|| r_read_le64 (buf) != cd) {
+			continue;
+		}
+		sdb_num_setf (ld->kv, pd, 0, "swift.conformance.0x%" PFMT64x ".protocol", cd);
+		sdb_num_setf (ld->kv, td, 0, "swift.conformance.0x%" PFMT64x ".type", cd);
+		sdb_num_setf (ld->kv, table, 0, "swift.conformance.0x%" PFMT64x ".table", cd);
+		ut32 slot;
+		for (slot = 1; slot <= count; slot++) {
+			const ut32 req = sdb_num_getf (ld->kv, NULL, "swift.protocol.0x%" PFMT64x ".slot.%u.flags", pd, slot);
+			const ut32 kind = req & 15;
+			if (!kind || kind > 6 || (req & 0xffc0)) {
+				continue;
+			}
+			ut64 impl = r_read_le64 (buf + slot * 8);
+			if (req & 0x20) {
+				impl = swift_async_implementation (ld, impl);
+			}
+			if (impl && !(impl & 3) && swift_range (ld->text_va, ld->text_size, impl, 4)) {
+				sdb_num_setf (ld->kv, impl, 0, "swift.conformance.0x%" PFMT64x ".slot.%u", cd, slot);
+			}
+		}
+	}
+}
+
 // attribute exported swift symbols ($s<context><member>...) to their types
 static void swift_attach_symbols(RBinSwiftLoader *ld) {
 	RBinSymbol *bs;
@@ -941,10 +1008,11 @@ R_IPI void r_bin_swift_load_classes(RBinSwiftLoader *ld, RList *out, ut64 types_
 		}
 		swift_parse_type (ld, out, st);
 	}
-	r_bitset_free (seen);
 	if (protos_size > 0) {
 		swift_parse_protocols (ld, out, protos_va, protos_size, limit);
+		swift_parse_conformances (ld, seen, limit);
 	}
+	r_bitset_free (seen);
 	if (ld->mangled_ht) {
 		swift_attach_symbols (ld);
 	}

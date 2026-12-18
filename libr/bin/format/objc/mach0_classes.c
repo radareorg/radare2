@@ -36,6 +36,10 @@ typedef struct {
 	MetaSection fieldmd;
 	MetaSection protos;
 	MetaSection swift_const;
+	MetaSection swift_auth;
+	MetaSection swift_text;
+	MetaSection swift_data;
+	MetaSection conformances;
 	// objc
 	MetaSection clslist;
 	MetaSection catlist;
@@ -124,8 +128,18 @@ static MetaSections metadata_sections_init(RBinFile *bf) {
 			PARSECTION (&ms.types, "swift5_types");
 			PARSECTION (&ms.fieldmd, "swift5_fieldmd");
 			PARSECTION (&ms.protos, "swift5_protos");
-			if (sizeof (mach0_ut) == 8 && r_str_endswith (section->name, ".__DATA_CONST.__const")) {
-				PARSECTION (&ms.swift_const, ".__DATA_CONST.__const");
+			if (sizeof (mach0_ut) == 8) {
+				if (r_str_endswith (section->name, ".__DATA_CONST.__const")) {
+					PARSECTION (&ms.swift_const, ".__DATA_CONST.__const");
+				} else if (r_str_endswith (section->name, ".__AUTH_CONST.__const")) {
+					PARSECTION (&ms.swift_auth, ".__AUTH_CONST.__const");
+				} else if (r_str_endswith (section->name, ".__DATA.__data")) {
+					PARSECTION (&ms.swift_data, ".__DATA.__data");
+				} else if (r_str_endswith (section->name, ".__TEXT.__text")) {
+					PARSECTION (&ms.swift_text, ".__TEXT.__text");
+				} else if (r_str_endswith (section->name, ".__TEXT.__swift5_proto")) {
+					PARSECTION (&ms.conformances, ".__TEXT.__swift5_proto");
+				}
 			}
 		}
 	}

@@ -21,6 +21,10 @@ typedef struct r_bin_swift_loader_t {
 	// Swizzled, read-only metadata in a 64-bit image, when available
 	ut64 const_va;
 	ut64 const_size;
+	ut64 auth_va, auth_size;
+	ut64 data_va, data_size;
+	ut64 text_va, text_size;
+	ut64 conformances_va, conformances_size;
 	// internal state
 	HtUP *symbols_ht;
 	HtPP *mangled_ht;
