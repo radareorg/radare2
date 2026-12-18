@@ -465,6 +465,9 @@ static void swift_parse_fields(RBinSwiftLoader *ld, RBinClass *klass, ut64 fd, u
 		}
 		if (is_enum) {
 			field->attr.flags |= R_BIN_ATTR_ENUM;
+			if ((rflags & 1) && trel) {
+				field->attr.flags |= R_BIN_ATTR_INDIRECT;
+			}
 		} else if (!(rflags & 2)) {
 			field->attr.flags |= R_BIN_ATTR_CONST; // let, not var
 		}

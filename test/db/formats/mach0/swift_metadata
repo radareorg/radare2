@@ -424,6 +424,16 @@ icj~{0.fields[2].type}
 icj~{0.fields[3].type}
 icj~{0.fields[4].type}
 icj~{0.fields[5].type}
+ob-0
+e io.va=false
+wx 00000000 @0x41c
+wx 01000000 @0x458
+oba 0
+e io.va=true
+icj~{0.fields[0].attr}
+icj~{0.fields[1].attr}
+icj~{0.fields[6].attr}
+iccs~case
 EOF
 EXPECT=<<EOF
 (Tree, Tree)
@@ -432,5 +442,15 @@ EXPECT=<<EOF
 (left: Tree, right: Tree)
 (Tree, ?)
 (Tree, Other, Tree, Other)
+["enum indirect"]
+["enum"]
+["enum"]
+  indirect case pair(Tree, Tree)
+  case triple(Tree, Tree, Tree)
+  indirect case branch(Tree, Swift.Int, Tree)
+  indirect case named(left: Tree, right: Tree)
+  indirect case unknown(Tree, ?)
+  indirect case combined(Tree, Other, Tree, Other)
+  case empty
 EOF
 RUN

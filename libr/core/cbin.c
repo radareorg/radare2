@@ -4396,7 +4396,8 @@ static void classdump_swift(RCore *core, RBinClass *c) {
 		const char *ftype = r_bin_name_tostring2 (f->type, pref);
 		if (f->attr.flags & R_BIN_ATTR_ENUM) {
 			if (R_STR_ISNOTEMPTY (ftype)) {
-				r_cons_printf (core->cons, (*ftype == '(')? "  case %s%s\n": "  case %s(%s)\n", fname, ftype);
+				const char *indirect = (f->attr.flags & R_BIN_ATTR_INDIRECT)? "indirect ": "";
+				r_cons_printf (core->cons, (*ftype == '(')? "  %scase %s%s\n": "  %scase %s(%s)\n", indirect, fname, ftype);
 			} else {
 				r_cons_printf (core->cons, "  case %s\n", fname);
 			}

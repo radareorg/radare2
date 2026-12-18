@@ -241,6 +241,7 @@ typedef uint64_t RBinAttribute;
 #define R_BIN_ATTR_TLS (1ULL << 50) // ELF STT_TLS: an offset in the thread block, not an address
 #define R_BIN_ATTR_FIXED_VADDR (1ULL << 51) // manually supplied virtual address, without load bias
 #define R_BIN_ATTR_REBASED_VADDR (1ULL << 52) // class address with the current load bias applied
+#define R_BIN_ATTR_INDIRECT (1ULL << 53) // indirect enum payload
 
 typedef enum {
 	R_BIN_FIELD_KIND_VARIABLE,
