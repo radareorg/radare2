@@ -7346,20 +7346,17 @@ static int cmd_af(RCore *core, const char *input) {
 			if (json) {
 				pj_end (pj);
 			}
-			regname = r_anal_cc_roleloc (core->anal, fcn->callconv, is_dyncc? "T": "self");
-			if (regname) {
-				if (json) {
-					pj_ks (pj, "self", regname);
-				} else {
-					r_cons_printf (core->cons, "cc.%s.self: %s\n", fcn->callconv, regname);
-				}
-			}
-			regname = r_anal_cc_roleloc (core->anal, fcn->callconv, is_dyncc? "E": "error");
-			if (regname) {
-				if (json) {
-					pj_ks (pj, "error", regname);
-				} else {
-					r_cons_printf (core->cons, "cc.%s.error: %s\n", fcn->callconv, regname);
+			const char *roles[] = { "self", "error", "sret", "async" };
+			const char *dynroles[] = { "T", "E" };
+			const int nroles = is_dyncc? R_ARRAY_SIZE (dynroles): R_ARRAY_SIZE (roles);
+			for (i = 0; i < nroles; i++) {
+				regname = r_anal_cc_roleloc (core->anal, fcn->callconv, is_dyncc? dynroles[i]: roles[i]);
+				if (regname) {
+					if (json) {
+						pj_ks (pj, roles[i], regname);
+					} else {
+						r_cons_printf (core->cons, "cc.%s.%s: %s\n", fcn->callconv, roles[i], regname);
+					}
 				}
 			}
 			if (json) {

@@ -60,10 +60,13 @@ wx c0035fd6
 af
 afc swift
 afcrj
+afcr~sret,async
 tcc swift
 EOF
 EXPECT=<<EOF
-{"ret":"x0","rets":["x0","x1","x2","x3"],"fprets":["{d0,s0,v0,q0}","{d1,s1,v1,q1}","{d2,s2,v2,q2}","{d3,s3,v3,q3}"],"args":["x0","x1","x2","x3","x4","x5","x6","x7"],"self":"x20","error":"x21"}
+{"ret":"x0","rets":["x0","x1","x2","x3"],"fprets":["{d0,s0,v0,q0}","{d1,s1,v1,q1}","{d2,s2,v2,q2}","{d3,s3,v3,q3}"],"args":["x0","x1","x2","x3","x4","x5","x6","x7"],"self":"x20","error":"x21","sret":"x8","async":"x22"}
+cc.swift.sret: x8
+cc.swift.async: x22
 x0:x1:x2:x3 x20.swift (x0, x1, x2, x3, x4, x5, x6, x7, stack) x21;
 EOF
 RUN

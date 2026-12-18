@@ -48,6 +48,9 @@ cc.swift.clobber=x0,x1,x2,x3,x4,x5,x6,x7,x8,x9,x10,x11,x12,x13,x14,x15,x16,x17,x
 cc.swift.preserve=x19,x20,x22,x23,x24,x25,x26,x27,x28,x29,sp,v8,v9,v10,v11,v12,v13,v14,v15
 cc.swift.self=x20
 cc.swift.error=x21
+# Optional ABI roles, independent of the positional argument banks.
+cc.swift.sret=x8
+cc.swift.async=x22
 # Direct results can use up to four scalars across both register banks.
 cc.swift.ret0=x0
 cc.swift.ret1=x1
