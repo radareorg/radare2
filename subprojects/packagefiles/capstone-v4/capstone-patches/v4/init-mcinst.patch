@@ -1,0 +1,25 @@
+diff --git a/MCInst.c b/MCInst.c
+index 4c39f99..71169e9 100644
+--- a/MCInst.c
++++ b/MCInst.c
+@@ -19,19 +19,3 @@ void MCInst_Init(MCInst *inst)
+ {
+-	unsigned int i;
+-
+-	for (i = 0; i < 48; i++) {
+-		inst->Operands[i].Kind = kInvalid;
+-		inst->Operands[i].ImmVal = 0;
+-	}
+-
+-	inst->Opcode = 0;
+-	inst->OpcodePub = 0;
+-	inst->size = 0;
+-	inst->has_imm = false;
+-	inst->op1_size = 0;
+-	inst->writeback = false;
+-	inst->ac_idx = 0;
+-	inst->popcode_adjust = 0;
+-	inst->assembly[0] = '\0';
+-	inst->xAcquireRelease = 0;
++	memset(inst, 0, sizeof(*inst));
+ }
