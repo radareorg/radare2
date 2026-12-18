@@ -2521,7 +2521,7 @@ vaddr      paddr      type   ntype name
 0x080496a8 0x000006a8 SET_32 7     __libc_start_main
 --
 fs relocs
-'f reloc.__gmon_start__ 4 0x08049690
+'f reloc.__gmon_start__.0 4 0x08049690
 '@0x08049690'Cd 4
 'f reloc.puts 4 0x080496a0
 '@0x080496a0'Cd 4

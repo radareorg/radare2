@@ -1,0 +1,114 @@
+NAME=ELF: a reloc flag stays on the GOT slot when data words name the same symbol
+FILE=bins/elf/x86_64-tailrela.so
+CMDS=<<EOF
+f~reloc.ext_obj
+pd 1 @ entry0~ext_obj
+fd @ 0x10d20
+EOF
+EXPECT=<<EOF
+0x00010ce0 8 reloc.ext_obj
+            0x0001071c      488b05bd05..   mov rax, qword [reloc.ext_obj] ; [0x10ce0:8]=0 ; [05] -r-x section size 20 named .text
+section..data + 24
+EOF
+RUN
+
+NAME=ELF: the slot keeps the reloc flag with bin.relocs.apply too
+FILE=bins/elf/x86_64-tailrela.so
+ARGS=-e bin.relocs.apply=true
+CMDS=<<EOF
+f~reloc.ext_obj
+EOF
+EXPECT=<<EOF
+0x00010ce0 8 reloc.ext_obj
+EOF
+RUN
+
+NAME=ELF: a GLOB_DAT slot wins over a later R_X86_64_64 word of a shared library
+FILE=bins/elf/libstdc++.so.6
+CMDS=<<EOF
+f~reloc.typeinfo_for_std::bad_alloc
+fd @ 0x188b80
+EOF
+EXPECT=<<EOF
+0x00188b80 8 reloc.typeinfo_for_std::bad_alloc
+reloc.typeinfo_for_std::bad_alloc
+EOF
+RUN
+
+NAME=ELF: two slots of one symbol get distinct reloc flags, the last keeps the plain name
+FILE=bins/elf/ts3server
+CMDS=<<EOF
+f~0x00b23300
+f~reloc.free.0
+fd @ 0xb228f0
+fd @ 0xb23300
+EOF
+EXPECT=<<EOF
+0x00b23300 8 reloc.free
+0x00b228f0 8 reloc.free.0
+reloc.free.0
+reloc.free
+EOF
+RUN
+
+NAME=ELF: two slots of one symbol with bin.relocs.apply
+FILE=bins/elf/ts3server
+ARGS=-e bin.relocs.apply=true
+CMDS=<<EOF
+f~reloc.free.0
+f~0x00b23300
+EOF
+EXPECT=<<EOF
+0x00b228f0 8 reloc.free.0
+0x00b23300 8 reloc.free
+EOF
+RUN
+
+NAME=ELF: ir* names the slots like the loaded flags do
+FILE=bins/elf/ts3server
+CMDS=<<EOF
+ir*~f reloc.free 4
+ir*~reloc.free.0
+EOF
+EXPECT=<<EOF
+'f reloc.free 4 0x00b23300
+'f reloc.free.0 4 0x00b228f0
+EOF
+RUN
+
+NAME=ELF: replaying ir* gives the flags of the load
+FILE=bins/elf/ts3server
+CMDS=<<EOF
+f-reloc.*
+.ir*
+f~0x00b23300
+f~reloc.free.0
+EOF
+EXPECT=<<EOF
+0x00b23300 4 reloc.free
+0x00b228f0 4 reloc.free.0
+EOF
+RUN
+
+NAME=ELF: ir* keeps one flag line for records sharing a slot
+FILE=bins/elf/x86_64-tailrela.so
+CMDS=<<EOF
+ir*~reloc.ext_obj
+EOF
+EXPECT=<<EOF
+'f reloc.ext_obj 4 0x00010ce0
+EOF
+RUN
+
+NAME=COFF: a data relocation keeps its reloc flag
+FILE=bins/coff/coff2.obj
+ARGS=-e bin.relocs.apply=true
+CMDS=<<EOF
+f~0x00000e40
+EOF
+EXPECT=<<EOF
+0x00000e40 4 section..rtc_IMZ_7
+0x00000e40 4 reloc.__RTC_InitBase
+0x00000e40 4 sym.__RTC_InitBase.rtc_IMZ
+EOF
+RUN
