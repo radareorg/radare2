@@ -83,10 +83,10 @@ static bool index_entry(AmigaFS *fs, const AmigaEntry *entry, void *user) {
 			&& (entry->type != AMIGA_DIR || index_directory (fs, index, entry->id));
 	}
 	AmigaFile handle = { .entry = *entry };
-	bool ok = map_blocks (fs, &handle, index->used, NULL);
+	ut32 last = 0;
+	bool ok = map_blocks (fs, &handle, index->used, NULL, &last);
 	ut32 tail = entry->size % (fs->block_size - fs->skip);
 	if (ok && tail) {
-		ut32 last = *AmigaBlocks_last (&handle.data);
 		ut32 len = fs->block_size - fs->skip - tail;
 		ut64 off = block_offset (fs, last) + fs->block_size - len;
 		RFSRange *slack = AmigaSlack_emplace_back (&index->slack);
@@ -96,7 +96,6 @@ static bool index_entry(AmigaFS *fs, const AmigaEntry *entry, void *user) {
 			ok = false;
 		}
 	}
-	AmigaBlocks_fini (&handle.data);
 	return ok;
 }
 

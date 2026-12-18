@@ -241,3 +241,35 @@ Earlier note
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=Amiga OFS recovers a missing deleted pointer using the checked data chain
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00000000 @ 0x78330
+wx 87b35823 @ 0x78214
+mgxj /root 961 chain 488
+wx 00 @ 0x78618
+mgxj /root 961 chain 480
+EOF2
+EXPECT=<<EOF2
+{"status":"complete","flags":3,"available":515,"complete":true,"size":515,"offset":488,"hex":"776f20626c6f636b732c20612064656c657465642066696c652e0a"}
+{"status":"partial","flags":7,"available":488,"complete":false,"size":515,"offset":480,"hex":"4163726f73732074"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga OFS reads intact blocks even when unrelated data is corrupt
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx ff @ 0x6ce18
+mcj /root/Large 39994
+mgxj /root 959
+EOF2
+EXPECT=<<EOF2
+{"size":40004,"offset":39994,"hex":"616263646566454e440a"}
+{"status":"complete","flags":3,"available":14,"complete":true,"size":14,"offset":0,"hex":"44656c65746564206368696c640a"}
+EOF2
+EXPECT_ERR=
+RUN
