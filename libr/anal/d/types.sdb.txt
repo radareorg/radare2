@@ -3109,6 +3109,27 @@ func.ptrace.arg.2=void*,addr
 func.ptrace.arg.3=void*,data
 func.ptrace.ret=long
 
+dlopen=func
+func.dlopen.args=2
+func.dlopen.arg.0=const char *,filename
+func.dlopen.arg.1=int,flags
+func.dlopen.ret=void *
+
+dlsym=func
+func.dlsym.args=2
+func.dlsym.arg.0=void *,handle
+func.dlsym.arg.1=const char *,symbol
+func.dlsym.ret=void *
+
+dlclose=func
+func.dlclose.args=1
+func.dlclose.arg.0=void *,handle
+func.dlclose.ret=int
+
+dlerror=func
+func.dlerror.args=0
+func.dlerror.ret=char *
+
 swift_bridgeObjectRelease=func
 func.swift_bridgeObjectRelease.args=1
 func.swift_bridgeObjectRelease.arg.0=void *
