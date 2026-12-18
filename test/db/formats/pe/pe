@@ -446,6 +446,14 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=pe section paddr is not rounded when SectionAlignment is below a page
+FILE=bins/pe/maxsecXP.exe
+CMDS=iS~_15626545
+EXPECT=<<EOF
+1   0x00ae7131  0x1000 0x00ee7131  0x1000 srw- 0xdf9d8bd3 ---- _15626545
+EOF
+RUN
+
 NAME=PE: reject fuzzed PL without PE optional header
 FILE=bins/fuzzed/minified_crash
 CMDS=aaa;afl~entry0

@@ -880,8 +880,12 @@ static bool coff_read_name(RBinPEObj *pe, ut32 index, ut8 *name, size_t capacity
 	return *name != 0;
 }
 
+// a SectionAlignment below the page size maps the file flat, so no raw pointer is rounded
 static ut32 section_file_alignment(const RBinPEObj *pe) {
-	return pe->optional_header? R_MIN (pe->optional_header->FileAlignment, 0x200): 0;
+	if (!pe->optional_header || pe->optional_header->SectionAlignment < 0x1000) {
+		return 0;
+	}
+	return R_MIN (pe->optional_header->FileAlignment, 0x200);
 }
 
 static void parse_symbol_table(RBinPEObj *pe, RVecPEExport *exports) {
