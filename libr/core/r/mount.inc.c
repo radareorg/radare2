@@ -172,6 +172,7 @@ static void mount_evidence(RCons *cons, PJ *pj, const RFSFile *file) {
 		mount_evidence_number (cons, pj, "first", ev->first);
 		mount_evidence_number (cons, pj, "next", ev->next);
 		mount_evidence_number (cons, pj, "generation", ev->generation);
+		mount_evidence_number (cons, pj, "parent_generation", ev->parent_generation);
 		mount_evidence_number (cons, pj, "transaction", ev->transaction);
 		mount_evidence_number (cons, pj, "deleted_at", ev->deleted_at);
 		mount_evidence_number (cons, pj, "object", ev->object);

@@ -133,7 +133,7 @@ typedef struct {
 	char *comment;
 	ut64 record, parent, metadata, logical, available;
 	ut64 first, next, generation, transaction, deleted_at;
-	ut64 object, protection, streams;
+	ut64 object, protection, streams, parent_generation;
 } RFSFileEvidence;
 
 static inline RFSFileEvidence *r_fs_file_evidence(const RFSFile *file) {
@@ -147,7 +147,7 @@ static inline RFSFileEvidence *r_fs_file_add_evidence(RFSFile *file, const char 
 	ev->comment = NULL;
 	ev->record = ev->parent = ev->metadata = ev->logical = ev->available = UT64_MAX;
 	ev->first = ev->next = ev->generation = ev->transaction = ev->deleted_at = UT64_MAX;
-	ev->object = ev->protection = ev->streams = UT64_MAX;
+	ev->object = ev->protection = ev->streams = ev->parent_generation = UT64_MAX;
 	file->flags |= R_FS_FILE_EVIDENCE;
 	file->ptr = ev;
 	return ev;

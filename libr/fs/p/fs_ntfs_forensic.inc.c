@@ -1497,6 +1497,26 @@ static RFSFile *FSP(_forensic_open)(RFSRoot *root, const char *path, bool create
 	return file;
 }
 
+static void ntfs_evidence(NtfsFS *fs, RFSFile *file, const NtfsName *name, const char *source) {
+	RFSFileEvidence *ev = r_fs_file_add_evidence (file, source);
+	ev->record = name->id;
+	ev->parent = name->parent;
+	ev->generation = name->sequence;
+	if (name->parent != UT64_MAX) {
+		ev->parent_generation = name->parent_sequence;
+	} else {
+		file->flags |= R_FS_FILE_CARVED | R_FS_FILE_NAME_LOST;
+	}
+	ut64 address = name->id * fs->record_size;
+	NtfsRun *run = ntfs_run_at (&fs->mft.runs, address);
+	if (run && run->physical != UT64_MAX) {
+		ev->metadata = fs->root->delta + run->physical + (address - run->logical);
+	}
+	if (file->id == name->id) {
+		ev->streams = ntfs_data_first (fs, name->id + 1) - ntfs_data_first (fs, name->id);
+	}
+}
+
 static RList *ntfs_stream_directory(NtfsFS *fs, NtfsName *owner, int view) {
 	RList *result = r_list_newf ((RListFree)r_fs_file_free);
 	if (!(view & (owner->flags & R_FS_FILE_DELETED? R_FS_VIEW_DELETED: R_FS_VIEW_NORMAL | R_FS_VIEW_SPECIAL))) {
@@ -1508,6 +1528,9 @@ static RList *ntfs_stream_directory(NtfsFS *fs, NtfsName *owner, int view) {
 		file->size = owner->size;
 		file->type = 'f';
 		file->flags = owner->flags;
+		if (view & R_FS_VIEW_FORENSIC) {
+			ntfs_evidence (fs, file, owner, "data");
+		}
 		r_list_append (result, file);
 	}
 	size_t i;
@@ -1526,6 +1549,9 @@ static RList *ntfs_stream_directory(NtfsFS *fs, NtfsName *owner, int view) {
 		file->size = stream->data.size;
 		file->type = 'f';
 		file->flags = owner->flags;
+		if (view & R_FS_VIEW_FORENSIC) {
+			ntfs_evidence (fs, file, owner, "ads");
+		}
 		if (stream->conflict) {
 			file->flags |= R_FS_FILE_CONFLICT;
 		}
@@ -1587,6 +1613,9 @@ static RList *FSP(_forensic_dir)(RFSRoot *root, const char *path, ut64 id, int v
 		file->time = name->time;
 		file->type = name->type;
 		file->flags = name->flags;
+		if (view & R_FS_VIEW_FORENSIC) {
+			ntfs_evidence (fs, file, name, "mft");
+		}
 		r_list_append (result, file);
 	}
 	return result;
