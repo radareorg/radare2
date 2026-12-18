@@ -5924,20 +5924,21 @@ static bool walk_fixup_chain(struct MACH0_(obj_t) * mo, ut64 cursor, ut64 chain_
 				}
 			}
 			break;
+		case DYLD_CHAINED_PTR_ARM64E_USERLAND:
 		case DYLD_CHAINED_PTR_ARM64E_USERLAND24:
 			{
 				stride = 8;
 				if (IS_PTR_BIND (raw_ptr)) {
+					const int bits = pointer_format == DYLD_CHAINED_PTR_ARM64E_USERLAND? 16: 24;
+					ordinal = CHAIN_BITS (raw_ptr, 0, bits);
 					delta = CHAIN_BITS (raw_ptr, 51, 11);
 					if (IS_PTR_AUTH (raw_ptr)) {
 						event = R_FIXUP_EVENT_BIND_AUTH;
-						ordinal = CHAIN_BITS (raw_ptr, 0, 24);
 						key = CHAIN_BITS (raw_ptr, 49, 2);
 						addr_div = CHAIN_BITS (raw_ptr, 48, 1);
 						diversity = CHAIN_BITS (raw_ptr, 32, 16);
 					} else {
 						event = R_FIXUP_EVENT_BIND;
-						ordinal = CHAIN_BITS (raw_ptr, 0, 24);
 						addend = CHAIN_BITS (raw_ptr, 32, 19);
 					}
 				} else {
