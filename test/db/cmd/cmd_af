@@ -1365,3 +1365,27 @@ EXPECT_ERR=<<EOF
 ERROR: afCc: Cannot find function
 EOF
 RUN
+
+NAME=amd64 variadic detection ignores AL returned by calls and joined paths
+FILE=hex://84c0c300000000000000000000000000e80300000084c0c3c300000000000000ffd184c0c300000000000000000000004885ff7405e80400000084c0c3c3c3
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+af
+afiaj~{attrs}
+s 0x10
+af
+afiaj~{attrs}
+s 0x20
+af
+afiaj~{attrs}
+s 0x30
+af
+afiaj~{attrs}
+EOF
+EXPECT=<<EOF
+PVKE
+PKE
+PKE
+PKE
+EOF
+RUN

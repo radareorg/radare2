@@ -1613,7 +1613,8 @@ static void fcn_scan(FcnWalk *w, ut64 addr) {
 		}
 		maxlen = 0;
 	}
-	if (is_amd64) {
+	// Only the entry block starts with a known incoming SysV vector argument count.
+	if (is_amd64 && addr == fcn->addr) {
 		variadic_reg = "rax";
 	}
 	bool has_variadic_reg = !!variadic_reg;
@@ -2390,6 +2391,7 @@ noskip:
 				}
 				gotoBeach (R_ANAL_RET_END);
 			}
+			has_variadic_reg = false;
 			fcn_apply_call_stack_pop (fcn, bb, op);
 			break;
 		case R_ANAL_OP_TYPE_CCALL:
@@ -2409,6 +2411,7 @@ noskip:
 				}
 				gotoBeach (R_ANAL_RET_END);
 			}
+			has_variadic_reg = false;
 			fcn_apply_call_stack_pop (fcn, bb, op);
 			break;
 		case R_ANAL_OP_TYPE_UJMP:
