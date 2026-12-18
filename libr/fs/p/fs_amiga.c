@@ -428,6 +428,12 @@ static bool recoverable(AmigaIndex *index, ut32 block, AmigaView view) {
 		&& !r_bitset_test (index->used, block);
 }
 
+static bool valid_list(AmigaFS *fs, const ut8 *buf, ut32 block, ut32 header) {
+	return r_read_be32 (buf) == AMIGA_LIST && r_read_be32 (buf + 4) == block
+		&& r_read_be32 (buf + fs->block_size - 12) == header
+		&& (st32)r_read_be32 (buf + fs->block_size - 4) == AMIGA_FILE && checksum (fs, buf);
+}
+
 static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen, AmigaIndex *guard, ut32 *last) {
 	AmigaEntry *entry = &handle->entry;
 	ut32 header = entry->target? entry->target: entry->id;
@@ -435,7 +441,15 @@ static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen, AmigaIndex
 	ut32 payload = fs->block_size - fs->skip;
 	bool contiguous = handle->mode & R_FS_OPEN_CONTIGUOUS;
 	ut8 buf[AMIGA_MAX_BLOCK];
-	if (!read_header (fs, header, buf) || !r_bitset_set (seen, header)) {
+	if (!r_bitset_set (seen, header)) {
+		return false;
+	}
+	if (entry->carved) {
+		ut32 table = (ut32)entry->carved;
+		if (!r_bitset_set (seen, table) || !read_block (fs, table, buf) || !valid_list (fs, buf, table, header)) {
+			return false;
+		}
+	} else if (!read_header (fs, header, buf)) {
 		return false;
 	}
 	ut32 seq = 0, next_data = 0;
@@ -456,7 +470,7 @@ static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen, AmigaIndex
 			if (!valid_block (fs, block) || !r_bitset_set (seen, block) || block == fs->root_block) {
 				return false;
 			}
-			if (guard && !recoverable (guard, block, handle->view)) {
+			if (guard && (!recoverable (guard, block, handle->view) || (entry->carved && block == entry->next))) {
 				handle->flags |= R_FS_FILE_CONFLICT;
 				if (!fs->skip && handle->mode == R_FS_OPEN_CHAIN) {
 					// Keep stale FFS pointers for offset queries, never in readable data.
@@ -495,9 +509,7 @@ static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen, AmigaIndex
 			handle->flags |= R_FS_FILE_CONFLICT;
 			return false;
 		}
-		if (!read_block (fs, table, buf) || r_read_be32 (buf) != AMIGA_LIST || r_read_be32 (buf + 4) != table
-				|| r_read_be32 (buf + fs->block_size - 12) != header
-				|| (st32)r_read_be32 (buf + fs->block_size - 4) != AMIGA_FILE || !checksum (fs, buf)) {
+		if (!read_block (fs, table, buf) || !valid_list (fs, buf, table, header)) {
 			return false;
 		}
 	}
@@ -554,7 +566,7 @@ static int prepare_file(RFSFile *file, AmigaIndex *guard) {
 			if (!ok && guard && fs->skip && !handle->flags && !(handle->mode & R_FS_OPEN_CONTIGUOUS)) {
 				ok = recover_ofs_tail (fs, handle, guard);
 			}
-			if (!ok || handle->flags) {
+			if (!ok || handle->flags || handle->entry.carved) {
 				file->flags |= handle->flags | R_FS_FILE_PARTIAL;
 				handle->status = R_FS_WALK_PARTIAL;
 			}

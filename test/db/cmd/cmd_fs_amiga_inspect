@@ -113,3 +113,32 @@ ofs-data deleted id=0x200000180 header=961 offset=0x30018 logical=488 size=27 pa
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=Amiga detached FFS extension has unknown EOF and stops at reallocated blocks
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+e io.cache=true
+e fs.cwd=/root
+w0 512 @ 0x78000
+wx 0000001000000180000000020000000000000000fffff32e @ 0x30000
+wx 000003c2000003c1 @ 0x30130
+wx 000003c000000000fffffffd @ 0x301f4
+m:carvej~{[3]}
+mdxr /root~ffs-
+b 8
+mgxj /root 0x300000180 chain 510
+wx 00000364 @ 0x30130
+wx fffff38c @ 0x30014
+mgxj /root 0x300000180 chain 510
+wx ff @ 0x30130
+m:carve~?ffs-list
+EOF2
+EXPECT=<<EOF2
+{"source":"ffs-list","state":"deleted","id":12884902272,"header":960,"table":384,"next":0,"logical":null,"capacity":1024,"partial":true}
+0x300000180 f 1024 /root/[detached]/ffs-960-384
+{"status":"partial","flags":7,"available":1024,"complete":false,"size":1024,"offset":510,"hex":"696c652e0a000000","next_offset":518}
+{"status":"partial","flags":15,"available":512,"complete":false,"size":1024,"offset":510,"hex":"696c"}
+0
+EOF2
+EXPECT_ERR=
+RUN

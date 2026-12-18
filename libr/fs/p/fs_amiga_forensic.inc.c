@@ -340,6 +340,18 @@ done:
 }
 
 static bool entry_by_id(AmigaFS *fs, AmigaIndex *index, ut64 id, AmigaEntry *entry, AmigaView *view) {
+	if (!fs->skip && (id >> 32) == (AMIGA_FFS_LIST >> 32)) {
+		ut32 block = (ut32)id;
+		ut8 buf[AMIGA_MAX_BLOCK];
+		AmigaPiece piece;
+		if (!read_block (fs, block, buf) || !list_piece (fs, block, buf, &piece)) {
+			return false;
+		}
+		*view = is_free (index, block)? AMIGA_DELETED: AMIGA_ORPHAN;
+		*entry = piece_entry (&piece);
+		entry->checksum = r_read_be32 (buf + 20);
+		return recoverable (index, block, *view);
+	}
 	if (id > UT32_MAX || !read_entry (fs, id, entry)) {
 		return false;
 	}
@@ -428,7 +440,7 @@ R_IPI RFSFile *amiga_open_id(RFSRoot *root, ut64 id, ut32 flags) {
 	if (index && (id & ~0xffffffffULL) == AMIGA_OFS_CHAIN) {
 		file = open_ofs_chain (fs, index, (ut32)id, flags);
 	} else if (index && entry_by_id (fs, index, id, &entry, &source)
-			&& (!(flags & R_FS_OPEN_CONTIGUOUS) || (source == AMIGA_DELETED && entry.type == AMIGA_FILE))) {
+			&& (!(flags & R_FS_OPEN_CONTIGUOUS) || (source == AMIGA_DELETED && !entry.carved && entry.type == AMIGA_FILE))) {
 		file = open_entry (fs, &entry);
 		if (source != AMIGA_LIVE) {
 			AmigaFile *handle = file->ptr;
@@ -443,18 +455,19 @@ R_IPI RFSFile *amiga_open_id(RFSRoot *root, ut64 id, ut32 flags) {
 }
 
 static bool emit_version(RFSRoot *root, const AmigaEntry *entry, AmigaView source, RFSVersionMatch match, RFSVersionCb cb, void *user) {
+	ut64 id = entry->carved? entry->carved: entry->id;
 	RFSVersion version = {
 		.root = root,
 		.source = source == AMIGA_ORPHAN? "orphan": source == AMIGA_DELETED? "catalog": "current",
 		.name = entry->name,
-		.id = entry->id,
+		.id = id,
 		.object_id = entry->target? entry->target: entry->id,
 		.generation = UT64_MAX,
 		.transaction = UT64_MAX,
 		.size = entry->size,
-		.flags = evidence_flags (source),
+		.flags = evidence_flags (source) | (entry->carved? R_FS_FILE_PARTIAL: 0),
 		.match = match,
-		.ref = { .mount_id = root->mount_id, .id = entry->id, .view = source, .record = entry->checksum },
+		.ref = { .mount_id = root->mount_id, .id = id, .view = source, .record = entry->checksum },
 	};
 	return cb (&version, user);
 }
@@ -493,6 +506,10 @@ R_IPI int amiga_versions(RFSRoot *root, const char *path, ut64 id, RFSVersionCb 
 	}
 	if (!emit_version (root, &entry, source, R_FS_VERSION_MATCH_IDENTITY, cb, user)) {
 		status = R_FS_WALK_STOPPED;
+		goto done;
+	}
+	if (entry.carved) {
+		status = R_FS_WALK_COMPLETE;
 		goto done;
 	}
 	id = entry.id;

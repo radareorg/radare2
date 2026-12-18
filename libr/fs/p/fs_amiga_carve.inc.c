@@ -2,10 +2,12 @@
 
 // R2R db/cmd/cmd_fs_amiga_inspect
 #define AMIGA_OFS_CHAIN 0x200000000ULL
+#define AMIGA_FFS_LIST 0x300000000ULL
 
 typedef struct {
 	ut32 header;
 	ut32 block;
+	ut32 first;
 	ut32 sequence;
 	ut32 size;
 	ut32 next;
@@ -30,9 +32,27 @@ static bool ofs_piece(AmigaFS *fs, ut32 block, const ut8 *buf, AmigaPiece *piece
 		&& checksum (fs, buf);
 }
 
+static bool list_piece(AmigaFS *fs, ut32 block, const ut8 *buf, AmigaPiece *piece) {
+	if (r_read_be32 (buf) != AMIGA_LIST) {
+		return false;
+	}
+	ut32 header = r_read_be32 (buf + fs->block_size - 12);
+	ut32 count = r_read_be32 (buf + 8);
+	if (!valid_block (fs, header) || header == block || header == fs->root_block || !count || count > fs->slots
+			|| !valid_list (fs, buf, block, header)) {
+		return false;
+	}
+	*piece = (AmigaPiece) {
+		.header = header, .block = block, .size = count * fs->block_size,
+		.first = r_read_be32 (buf + fs->block_size - 204),
+		.next = r_read_be32 (buf + fs->block_size - 8),
+	};
+	return true;
+}
+
 static bool collect_piece(AmigaFS *fs, AmigaPieces *pieces, ut32 block, const ut8 *buf) {
 	AmigaPiece piece;
-	if (!fs->skip || !ofs_piece (fs, block, buf, &piece)) {
+	if (!(fs->skip? ofs_piece (fs, block, buf, &piece): list_piece (fs, block, buf, &piece))) {
 		return true;
 	}
 	AmigaPiece *slot = AmigaPieces_emplace_back (pieces);
@@ -59,11 +79,13 @@ static bool follows_piece(AmigaFS *fs, const AmigaPiece *prev, const AmigaPiece 
 }
 
 static AmigaEntry piece_entry(const AmigaPiece *piece) {
+	bool ofs = piece->sequence != 0;
 	AmigaEntry entry = {
-		.id = piece->header, .type = AMIGA_FILE, .first = piece->block,
-		.carved = AMIGA_OFS_CHAIN | piece->block, .sequence = piece->sequence,
+		.id = piece->header, .type = AMIGA_FILE, .first = ofs? piece->block: piece->first,
+		.carved = (ofs? AMIGA_OFS_CHAIN: AMIGA_FFS_LIST) | piece->block,
+		.sequence = piece->sequence, .size = piece->size, .next = piece->next,
 	};
-	snprintf (entry.name, sizeof (entry.name), "ofs-%u-%u", piece->header, piece->block);
+	snprintf (entry.name, sizeof (entry.name), "%s-%u-%u", ofs? "ofs": "ffs", piece->header, piece->block);
 	return entry;
 }
 
@@ -87,14 +109,15 @@ static bool group_pieces(AmigaFS *fs, AmigaIndex *index, AmigaPieces *pieces, Am
 		}
 		checked = piece->header;
 		AmigaEntry entry = piece_entry (piece);
-		entry.size = piece->size;
-		while (++i < count) {
+		i++;
+		while (fs->skip && i < count) {
 			AmigaPiece *next = AmigaPieces_at (pieces, i);
 			if (!follows_piece (fs, piece, next) || is_free (index, piece->block) != is_free (index, next->block)) {
 				break;
 			}
 			entry.size += next->size;
 			piece = next;
+			i++;
 		}
 		entry.next = piece->next;
 		if (!found (user, &entry)) {
@@ -120,6 +143,7 @@ static RFSFile *open_ofs_chain(AmigaFS *fs, AmigaIndex *index, ut32 block, ut32 
 		if (!file) {
 			AmigaEntry entry = piece_entry (&piece);
 			file = open_entry (fs, &entry);
+			file->size = 0;
 			file->flags = evidence_flags (view);
 		}
 		AmigaFile *handle = file->ptr;

@@ -229,25 +229,38 @@ static bool show_chain(void *user, const AmigaEntry *entry) {
 	AmigaInspect *scan = user;
 	AmigaFS *fs = scan->fs;
 	PJ *pj = scan->pj;
-	const char *state = entry_source (scan->index, entry->first);
-	ut64 logical = (ut64)(entry->sequence - 1) * (fs->block_size - fs->skip);
-	ut64 offset = block_offset (fs, entry->first) + fs->skip;
+	ut32 block = (ut32)entry->carved;
+	const char *state = entry_source (scan->index, block);
+	bool ofs = fs->skip != 0;
+	ut64 logical = ofs? (ut64)(entry->sequence - 1) * (fs->block_size - fs->skip): 0;
+	ut64 offset = block_offset (fs, block) + fs->skip;
+	bool partial = !ofs || logical || entry->next;
 	if (pj) {
 		pj_o (pj);
-		pj_ks (pj, "source", "ofs-data");
+		pj_ks (pj, "source", ofs? "ofs-data": "ffs-list");
 		pj_ks (pj, "state", state);
 		pj_kn (pj, "id", entry->carved);
 		pj_kn (pj, "header", entry->id);
-		pj_kn (pj, "offset", offset);
-		pj_kn (pj, "logical", logical);
-		pj_kn (pj, "size", entry->size);
-		pj_kb (pj, "partial", logical || entry->next);
+		if (ofs) {
+			pj_kn (pj, "offset", offset);
+			pj_kn (pj, "logical", logical);
+			pj_kn (pj, "size", entry->size);
+		} else {
+			// A detached FFS list has no original offset or exact end-of-file.
+			pj_kn (pj, "table", block);
+			pj_kn (pj, "next", entry->next);
+			pj_knull (pj, "logical");
+			pj_kn (pj, "capacity", entry->size);
+		}
+		pj_kb (pj, "partial", partial);
 		pj_end (pj);
-	} else {
-		RFS *rfs = scan->rfs;
-		rfs->csb.cb_printf (rfs->csb.cons, "ofs-data %s id=0x%"PFMT64x" header=%u offset=0x%"PFMT64x
+	} else if (ofs) {
+		scan->rfs->csb.cb_printf (scan->rfs->csb.cons, "ofs-data %s id=0x%"PFMT64x" header=%u offset=0x%"PFMT64x
 			" logical=%"PFMT64u" size=%u%s\n", state, entry->carved, entry->id, offset, logical,
-			entry->size, logical || entry->next? " partial": "");
+			entry->size, partial? " partial": "");
+	} else {
+		scan->rfs->csb.cb_printf (scan->rfs->csb.cons, "ffs-list %s id=0x%"PFMT64x" header=%u table=%u next=%u capacity=%u partial\n",
+			state, entry->carved, entry->id, block, entry->next, entry->size);
 	}
 	return true;
 }
@@ -303,7 +316,7 @@ R_IPI bool amiga_cmd_at(RFS *rfs, RFSRoot *root, const char *cmd) {
 	if (!strcmp (cmd, "?")) {
 		rfs->csb.cb_printf (rfs->csb.cons,
 			"m:boot[j]   Inspect boot checksum, code and volume dates\n"
-			"m:carve[j]  Scan retained headers and OFS data chains for mgx\n"
+			"m:carve[j]  Scan headers, OFS data chains and FFS lists for mgx\n"
 			"m:cache[j]  Scan DOS4/5 directory caches and unused record space\n"
 			"m:timeline[j]  Sort live, retained and cached modification dates\n");
 		return true;
