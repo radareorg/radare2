@@ -17,6 +17,9 @@ typedef struct r_bin_swift_loader_t {
 	char *(*slot)(void *user, ut64 va, ut64 *target);
 	// symbols used to name vtable methods and attach members to types
 	RVecRBinSymbol *symbols;
+	// Swizzled, read-only metadata in a 64-bit image, when available
+	ut64 const_va;
+	ut64 const_size;
 	// internal state
 	HtUP *symbols_ht;
 	HtPP *mangled_ht;

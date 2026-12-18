@@ -278,14 +278,48 @@ static SwiftType swift_parse_type_entry(RBinSwiftLoader *ld, ut64 typeaddr) {
 	return st;
 }
 
-// Map each type context descriptor to its type metadata via the `...N`
-// metadata symbols: a struct/class metadata's second word points back to its
-// descriptor. Lets swift_parse_fields read the static field-offset vector.
+static void swift_note_metadata(RBinSwiftLoader *ld, ut64 desc, ut64 meta) {
+	bool found = false;
+	ut64 prior = ht_uu_find (ld->meta_by_desc, desc, &found);
+	// A second candidate invalidates the association regardless of order.
+	ht_uu_update (ld->meta_by_desc, desc, found && prior != meta? 0: meta);
+}
+
 static void swift_build_metadata_map(RBinSwiftLoader *ld) {
-	if (!ld->symbols || !ld->slot) {
+	if (swift_names_only (ld->bf)) {
 		return;
 	}
 	ld->meta_by_desc = ht_uu_new0 ();
+	if (!ld->meta_by_desc) {
+		return;
+	}
+	// The Mach-O loader has already applied ordinary and authenticated rebases.
+	// A struct metadata record starts with kind 0x200 and its descriptor pointer.
+	ut64 va = ld->const_va;
+	ut64 left = ld->const_size;
+	if (!(va & 7) && left <= UT64_MAX - va) {
+		while (left >= 16) {
+			ut8 buf[4096];
+			const int len = R_MIN (left, sizeof (buf));
+			if (ld->read_at (ld->user, va, buf, len) != len) {
+				break;
+			}
+			int i;
+			for (i = 0; i <= len - 16; i += 8) {
+				if (r_read_le64 (buf + i) == 0x200) {
+					const ut64 desc = r_read_le64 (buf + i + 8);
+					if (desc && !(desc & 3)) {
+						swift_note_metadata (ld, desc, va + i);
+					}
+				}
+			}
+			va += i;
+			left -= i;
+		}
+	}
+	if (!ld->symbols || !ld->slot) {
+		return;
+	}
 	RBinSymbol *sym;
 	R_VEC_FOREACH (ld->symbols, sym) {
 		const char *sn = r_bin_name_tostring2 (sym->name, 'o');
@@ -306,38 +340,48 @@ static void swift_build_metadata_map(RBinSwiftLoader *ld) {
 		char *nm = ld->slot (ld->user, sym->vaddr + 8, &desc);
 		free (nm);
 		if (desc) {
-			ht_uu_update (ld->meta_by_desc, desc, sym->vaddr);
+			swift_note_metadata (ld, desc, sym->vaddr);
 		}
 	}
 }
 
-// Byte offset of struct field `i` from the static field-offset vector in the
-// type metadata, or UT64_MAX when it cannot be resolved (generic/resilient
-// layout, missing metadata). `desc` is the type context descriptor vaddr.
-static ut64 swift_struct_field_offset(RBinSwiftLoader *ld, ut64 desc, ut32 i) {
-	if (!ld->meta_by_desc) {
-		return UT64_MAX;
+// Read the entire static offset vector before publishing even the first offset.
+static ut8 *swift_struct_offsets(RBinSwiftLoader *ld, ut64 desc, ut32 count) {
+	if (!ld->meta_by_desc || !count || desc > UT64_MAX - 27) {
+		return NULL;
 	}
-	bool found = false;
-	const ut64 meta = ht_uu_find (ld->meta_by_desc, desc, &found);
-	if (!found || !meta) {
-		return UT64_MAX;
+	const ut64 meta = ht_uu_find (ld->meta_by_desc, desc, NULL);
+	st32 flags, nfields, fovo;
+	if (!meta || !swift_read_s32 (ld, desc, &flags)
+			|| (flags & (1 << 7)) || SWIFT_TCD_METAINIT ((ut32)flags >> 16)
+			|| !swift_read_s32 (ld, desc + 20, &nfields) || (ut32)nfields != count
+			|| !swift_read_s32 (ld, desc + 24, &fovo) || fovo < 2) {
+		return NULL;
 	}
-	st32 flags, nfields, fovo, offset;
-	if (desc > UT64_MAX - 27 || !swift_read_s32 (ld, desc, &flags)
-			|| (flags & (1 << 7)) || SWIFT_TCD_METAINIT ((ut32)flags >> 16)) {
-		return UT64_MAX;
+	const ut64 delta = (ut64)fovo * 8;
+	const int len = count * 4; // swift_parse_fields bounds count to 2048
+	if (meta > UT64_MAX - delta - len) {
+		return NULL;
 	}
-	// StructDescriptor: numFields @ +20, fieldOffsetVectorOffset (words) @ +24
-	if (!swift_read_s32 (ld, desc + 20, &nfields) || !swift_read_s32 (ld, desc + 24, &fovo)
-			|| nfields < 1 || nfields > 2048 || i >= (ut32)nfields || fovo < 2) {
-		return UT64_MAX;
+	if (ld->const_size && meta >= ld->const_va && meta - ld->const_va < ld->const_size
+			&& delta + len > ld->const_size - (meta - ld->const_va)) {
+		return NULL;
 	}
-	const ut64 delta = (ut64)(ut32)fovo * 8 + (ut64)i * 4;
-	if (meta > UT64_MAX - delta - 3 || !swift_read_s32 (ld, meta + delta, &offset) || offset < 0) {
-		return UT64_MAX;
+	ut8 *offsets = malloc (len);
+	if (!offsets || ld->read_at (ld->user, meta + delta, offsets, len) != len) {
+		free (offsets);
+		return NULL;
 	}
-	return (ut64)offset;
+	ut32 i, last = 0;
+	for (i = 0; i < count; i++) {
+		const ut32 off = r_read_le32 (offsets + i * 4);
+		if ((!i && off) || off > ST32_MAX || off < last) {
+			free (offsets);
+			return NULL;
+		}
+		last = off;
+	}
+	return offsets;
 }
 
 static void swift_parse_fields(RBinSwiftLoader *ld, RBinClass *klass, ut64 fd, ut64 desc, bool is_struct, bool is_enum) {
@@ -350,6 +394,7 @@ static void swift_parse_fields(RBinSwiftLoader *ld, RBinClass *klass, ut64 fd, u
 	if (!swift_account (ld, (ut64)nfields * 12)) {
 		return;
 	}
+	ut8 *offsets = is_struct? swift_struct_offsets (ld, desc, nfields): NULL;
 	ut32 i;
 	for (i = 0; i < nfields; i++) {
 		const ut64 rec = fd + 16 + (i * 12);
@@ -383,14 +428,9 @@ static void swift_parse_fields(RBinSwiftLoader *ld, RBinClass *klass, ut64 fd, u
 		free (field_name);
 		field->vaddr = rec;
 		field->attr.kind = R_BIN_FIELD_KIND_PROPERTY;
-		// Byte offset within the instance, read from the metadata's static
-		// field-offset vector (structs with fixed layout only).
-		if (is_struct) {
-			const ut64 off = swift_struct_field_offset (ld, desc, i);
-			if (off != UT64_MAX) {
-				field->attr.offset = (int)off;
-				field->attr.flags |= R_BIN_ATTR_FIELD_OFFSET;
-			}
+		if (offsets) {
+			field->attr.offset = r_read_le32 (offsets + i * 4);
+			field->attr.flags |= R_BIN_ATTR_FIELD_OFFSET;
 		}
 		if (is_enum) {
 			field->attr.flags |= R_BIN_ATTR_ENUM;
@@ -398,6 +438,7 @@ static void swift_parse_fields(RBinSwiftLoader *ld, RBinClass *klass, ut64 fd, u
 			field->attr.flags |= R_BIN_ATTR_CONST; // let, not var
 		}
 	}
+	free (offsets);
 }
 
 static void swift_parse_vtable(RBinSwiftLoader *ld, RBinClass *klass, ut64 vt, const char *prefix) {

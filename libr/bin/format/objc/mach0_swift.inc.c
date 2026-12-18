@@ -77,6 +77,8 @@ static void parse_swift_classes(RBinFile *bf, RList *ret, MetaSections *ms, cons
 		.read_at = swift_mo_read_at,
 		.slot = swift_mo_slot,
 		.symbols = symbols,
+		.const_va = ms->swift_const.vaddr,
+		.const_size = ms->swift_const.have? ms->swift_const.size: 0,
 	};
 	r_bin_swift_load_classes (&ld, ret, ms->types.vaddr, ms->types.size,
 		ms->protos.have? ms->protos.vaddr: 0, ms->protos.have? ms->protos.size: 0, limit);

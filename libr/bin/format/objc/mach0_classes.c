@@ -35,6 +35,7 @@ typedef struct {
 	MetaSection types;
 	MetaSection fieldmd;
 	MetaSection protos;
+	MetaSection swift_const;
 	// objc
 	MetaSection clslist;
 	MetaSection catlist;
@@ -123,6 +124,9 @@ static MetaSections metadata_sections_init(RBinFile *bf) {
 			PARSECTION (&ms.types, "swift5_types");
 			PARSECTION (&ms.fieldmd, "swift5_fieldmd");
 			PARSECTION (&ms.protos, "swift5_protos");
+			if (sizeof (mach0_ut) == 8 && r_str_endswith (section->name, ".__DATA_CONST.__const")) {
+				PARSECTION (&ms.swift_const, ".__DATA_CONST.__const");
+			}
 		}
 	}
 	return ms;
