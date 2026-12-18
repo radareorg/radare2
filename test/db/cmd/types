@@ -2357,6 +2357,36 @@ probe_exits
 EOF
 RUN
 
+NAME=__assert_rtn takes the function first on macOS
+FILE=bins/mach0/ls-sequoia
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+af @ sym.func.100004365
+pd 5 @ sym.func.100004365+4~lea,mov edx,call
+EOF
+EXPECT=<<EOF
+|           0x100004369      488d3dae08..   lea rdi, str.printscol     ; 0x100004c1e ; "printscol"
+|           0x100004370      488d35b108..   lea rsi, str.print.c       ; 0x100004c28 ; "print.c"
+|           0x100004377      488d0db208..   lea rcx, [0x100004c30]     ; "dp"
+|           0x10000437e      ba8e000000     mov edx, 0x8e              ; 142
+\           0x100004383      e838000000     call sym.imp.__assert_rtn  ; void assert_rtn(const char *function, const char *file, int line, const char *assertion)
+EOF
+RUN
+
+NAME=__assert_rtn has no amd64 cc on ARM Apple targets
+FILE=bins/mach0/ls-m1
+ARGS=-a arm -b 64
+CMDS=<<EOF
+tf assert_rtn~cc,arg.0
+o bins/mach0/ls-ios
+tf assert_rtn~cc,arg.0
+EOF
+EXPECT=<<EOF
+func.assert_rtn.arg.0=const char *,function
+func.assert_rtn.arg.0=const char *,function
+EOF
+RUN
+
 NAME=tn common
 FILE=bins/pe/pe.exe
 CMDS=<<EOF
