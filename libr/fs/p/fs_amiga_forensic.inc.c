@@ -94,7 +94,7 @@ static bool index_entry(AmigaFS *fs, const AmigaEntry *entry, void *user) {
 	AmigaFile handle = { .entry = *entry };
 	ut32 last = 0;
 	bool ok = map_blocks (fs, &handle, index->used, NULL, &last);
-	if (ok && entry->size % (fs->block_size - fs->skip)) {
+	if (ok && index->bitmap && entry->size % (fs->block_size - fs->skip)) {
 		AmigaTail *tail = AmigaTails_emplace_back (&index->tails);
 		if (!tail) {
 			return false;
@@ -159,12 +159,16 @@ static AmigaIndex *get_index(AmigaFS *fs, const RBreakBind *brk) {
 }
 
 static int walk_ranges(AmigaFS *fs, AmigaIndex *index, ut32 flags, RFSRangeCb cb, void *user) {
-	bool complete = index->complete;
+	bool complete = index->complete && index->bitmap;
 	if (flags & R_FS_RANGE_SLACK) {
 		ut8 buf[AMIGA_MAX_BLOCK];
 		ut32 payload = fs->block_size - fs->skip;
 		AmigaTail *tail;
 		R_VEC_FOREACH (&index->tails, tail) {
+			if (is_free (index, tail->block)) {
+				complete = false;
+				continue;
+			}
 			ut32 used = tail->size % payload;
 			if (fs->skip && (!ofs_data (fs, tail->block, tail->header, tail->size / payload + 1, used, buf)
 					|| r_read_be32 (buf + 16))) {
@@ -216,7 +220,7 @@ static int walk_ranges(AmigaFS *fs, AmigaIndex *index, ut32 flags, RFSRangeCb cb
 	if (!index->bitmap && flags == R_FS_RANGE_UNKNOWN) {
 		return R_FS_WALK_COMPLETE;
 	}
-	return complete && index->bitmap? R_FS_WALK_COMPLETE: R_FS_WALK_PARTIAL;
+	return complete? R_FS_WALK_COMPLETE: R_FS_WALK_PARTIAL;
 }
 
 R_IPI int amiga_ranges(RFSRoot *root, ut32 flags, RFSRangeCb cb, void *user) {
