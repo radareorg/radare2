@@ -369,21 +369,28 @@ static bool syscall_value_from_src(SyscallRegMap *map, SyscallRegState *state, R
 	return false;
 }
 
-// a signed move from a narrower register sign-extends it; any other signed move (cdq writes
-// the sign of eax to edx) is not a copy of its source, so its value is unknown
-static bool syscall_sign_extend(SyscallRegMap *map, RAnalValue *dst, RAnalValue *src, SyscallRegValue *value) {
-	if (!syscall_arch_value_is_reg (src)) {
-		return true;
+static SyscallRegValue syscall_signed_move(SyscallRegMap *map, SyscallRegState *state, RRegItem *dst, const char *src, ut32 type2) {
+	RRegItem *item = syscall_reg_item (map, src);
+	if (!item) {
+		return syscall_reg_unknown ();
 	}
-	RRegItem *di = syscall_reg_item (map, dst->reg);
-	RRegItem *si = syscall_reg_item (map, src->reg);
-	const bool wider = di && si && si->size > 0 && di->size > si->size;
-	if (wider && si->size < 64 && (value->value >> (si->size - 1)) & 1) {
-		value->value |= UT64_MAX << si->size;
+	const int bits = item->size;
+	SyscallRegValue value = syscall_state_read_item (map, state, item);
+	r_unref (item);
+	if (value.kind != SYSREG_VAL_CONST || bits < 1 || bits > 64 || dst->size > 64) {
+		return syscall_reg_unknown ();
 	}
-	r_unref (di);
-	r_unref (si);
-	return wider;
+	const bool negative = (value.value >> (bits - 1)) & 1;
+	if (dst->size > bits) {
+		if (negative) {
+			value.value |= UT64_MAX << bits;
+		}
+		return value;
+	}
+	if (dst->size == bits && type2 == R_ANAL_OP_TYPE_SAR) {
+		return syscall_reg_const (negative? UT64_MAX: 0);
+	}
+	return syscall_reg_unknown ();
 }
 
 static bool syscall_value_from_lea(SyscallRegMap *map, SyscallRegState *state, RAnalValue *src, SyscallRegValue *value) {
@@ -554,14 +561,18 @@ static void syscall_transfer_op(RCore *core, SyscallRegMap *map, SyscallRegState
 	src = RVecRArchValue_at (&op->srcs, 0);
 	switch (type) {
 	case R_ANAL_OP_TYPE_MOV:
-		if (dst && dst->reg && !dst->memref) {
-			value = syscall_reg_unknown ();
-			if (syscall_value_from_src (map, state, op, src, &value)
-					&& (!op->sign || syscall_sign_extend (map, dst, src, &value))) {
-				syscall_state_write (map, state, dst->reg, value);
-			} else {
-				syscall_state_write (map, state, dst->reg, syscall_reg_unknown ());
+		if (syscall_arch_value_is_reg (dst)) {
+			RRegItem *item = syscall_reg_item (map, dst->reg);
+			if (!item) {
+				break;
 			}
+			if (op->sign && syscall_arch_value_is_reg (src)) {
+				value = syscall_signed_move (map, state, item, src->reg, op->type2);
+			} else if (!syscall_value_from_src (map, state, op, src, &value)) {
+				value = syscall_reg_unknown ();
+			}
+			syscall_state_write_item (map, state, item, value);
+			r_unref (item);
 		}
 		break;
 	case R_ANAL_OP_TYPE_CMOV:

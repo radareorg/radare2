@@ -1039,7 +1039,42 @@ wx 31d2b83c0000009989d00f05b83c0000000f05
 /as
 EOF
 EXPECT=<<EOF
+0x0000000a read
 0x00000011 exit
+EOF
+RUN
+
+NAME=/as x86_64 movsxd copies eax while cdq writes its sign mask
+FILE=malloc://512
+ARGS=-a x86 -b 64 -e asm.os=linux
+CMDS=<<EOF
+wx b83c00000063d089d00f0531c09989d00f05b8000000809989d083c03d0f05c3
+/as
+?e --
+af
+/as
+EOF
+EXPECT=<<EOF
+0x00000009 exit
+0x00000010 read
+0x0000001d exit
+--
+0x00000009 exit
+0x00000010 read
+0x0000001d exit
+EOF
+RUN
+
+NAME=/as x86_64 cwd and cqo propagate the sign bits of ax and rax
+FILE=malloc://512
+ARGS=-a x86 -b 64 -e asm.os=linux
+CMDS=<<EOF
+wx 31d2b80080000066990fbfc283c03d0f0548b8000000000000008048994889d04883c03d0f05c3
+/as
+EOF
+EXPECT=<<EOF
+0x0000000f exit
+0x00000024 exit
 EOF
 RUN
 

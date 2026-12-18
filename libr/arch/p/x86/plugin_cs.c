@@ -3220,6 +3220,10 @@ static bool fill_sign_extend_vals(RAnalOp *op, csh handle, cs_insn *insn) {
 	default:
 		return false;
 	}
+	if (dst == X86_REG_DX || dst == X86_REG_EDX || dst == X86_REG_RDX) {
+		// The high half is the accumulator shifted right by its width minus one.
+		op->type2 = R_ANAL_OP_TYPE_SAR;
+	}
 	RAnalValue *val = RVecRArchValue_emplace_back (&op->srcs);
 	val->type = R_ANAL_VAL_REG;
 	val->reg = cs_reg_name (handle, src);
@@ -3876,6 +3880,9 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 		{
 		op->type = R_ANAL_OP_TYPE_MOV;
 		op->sign = insn->id == X86_INS_MOVSX || insn->id == X86_INS_MOVSXD;
+		if (op->sign && INSOPS == 2 && INSOP (1).type == X86_OP_REG && INSOP (0).size == INSOP (1).size) {
+			op->sign = false;
+		}
 		if (insn->id == X86_INS_MOVSS || (insn->id == X86_INS_MOVSD
 			&& (is_xmm_reg (INSOP (0)) || is_xmm_reg (INSOP (1))))) {
 			op->datatype = R_ANAL_DATATYPE_FLOAT;
