@@ -1974,3 +1974,25 @@ hello world
 EOF
 EXPECT_ERR=
 RUN
+
+NAME=BFS mdxv distinguishes log copies from conflicting deleted inodes
+FILE=bins/fs/haiku.bfs
+CMDS=<<EOF2
+mdxvj /root 0~{[0].source}
+mdxv /root 0~?deleted
+e io.cache=true
+wx 11000400 @ 0x149018
+mdxv /root/radare2_test~deleted
+mdxv /root~?deleted
+wx 00000000 @ 0x149000
+mdxv /root 0~?deleted
+EOF2
+EXPECT=<<EOF2
+log-inode
+0
+deleted inode bfs image disk.md size=647 record=658 parent=655 metadata=1347584 object=658 uid=0 gid=0 protection=420 carved heuristic conflict
+0
+0
+EOF2
+EXPECT_ERR=
+RUN
