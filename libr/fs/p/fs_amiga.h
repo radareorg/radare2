@@ -5,6 +5,7 @@
 
 #include <r_fs.h>
 
+R_IPI bool amiga_cmd_at(RFS *fs, RFSRoot *root, const char *cmd);
 R_IPI bool amiga_mount(RFSRoot *root);
 R_IPI void amiga_umount(RFSRoot *root);
 R_IPI RList *amiga_dir(RFSRoot *root, const char *path, ut64 id, int view);

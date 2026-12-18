@@ -1,0 +1,18 @@
+NAME=Amiga boot checksum, code and alternate root hint
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e fs.cwd=/root
+m:bootj
+e io.cache=true
+wx 6d3ba98e000003714e75 @ 4
+m:boot
+EOF2
+EXPECT=<<EOF2
+{"label":"R2Disk","dos":0,"checksum":0,"expected":3148917135,"valid":false,"root_hint":880,"root":880,"mismatch":false,"created":1116462303,"changed":1116462303,"modified":1116462303,"offset":12,"code":""}
+R2Disk DOS0 root 880 hint 881 (mismatch)
+checksum 0x6d3ba98e expected 0x6d3ba98e (valid)
+created 1116462303 changed 1116462303 modified 1116462303
+boot code at 0xc 4e75
+EOF2
+EXPECT_ERR=
+RUN

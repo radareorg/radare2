@@ -21,6 +21,7 @@ RFSPlugin r_fs_plugin_ffs = {
 	.close = amiga_close,
 	.extents = amiga_extents,
 	.details = amiga_details,
+	.cmd_at = amiga_cmd_at,
 };
 
 #ifndef R2_PLUGIN_INCORE

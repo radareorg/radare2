@@ -614,3 +614,4 @@ R_IPI int amiga_extents(RFSFile *file, RFSRangeCb cb, void *user) {
 }
 
 #include "fs_amiga_forensic.inc.c"
+#include "fs_amiga_inspect.inc.c"
