@@ -3698,6 +3698,145 @@ static bool parse_symbols(RBinFile *bf, struct MACH0_(obj_t) * mo, HtPP *symcach
 	return has_strip_marker;
 }
 
+#if R_BIN_MACH064
+// The linker emits either a compact branch or a padded indirect jump through objc_msgSend.
+static int objc_stub_size(const ut8 *code, size_t len) {
+	if (len < 12 || (r_read_le32 (code) & 0x9f00001f) != 0x90000001
+			|| (r_read_le32 (code + 4) & 0xffc003ff) != 0xf9400021) {
+		return 0;
+	}
+	const ut32 op = r_read_le32 (code + 8);
+	if ((op & 0xfc000000) == 0x14000000) { // b
+		return 12;
+	}
+	if (len < 32) {
+		return 0;
+	}
+	// adrp x16; ldr x16, [x16, #off]; br x16
+	if ((op & 0x9f00001f) == 0x90000010 && (r_read_le32 (code + 12) & 0xffc003ff) == 0xf9400210
+			&& r_read_le32 (code + 16) == 0xd61f0200) {
+		return 32;
+	}
+	// adrp x17; add x17, x17, #off; ldr x16, [x17]; braa x16, x17
+	if ((op & 0x9f00001f) == 0x90000011 && (r_read_le32 (code + 12) & 0xffc003ff) == 0x91000231
+			&& r_read_le32 (code + 16) == 0xf9400230 && r_read_le32 (code + 20) == 0xd71f0a11) {
+		return 32;
+	}
+	return 0;
+}
+
+static char *objc_stub_name(RBuffer *buf, const ut8 *code, ut64 pc, const struct MACH0_(section) *refs, const struct MACH0_(section) *names, int maxlen) {
+	// adrp x1, page; ldr x1, [x1, #off] loads the selector from a rebased pointer slot.
+	const ut32 adrp = r_read_le32 (code);
+	const ut32 ldr = r_read_le32 (code + 4);
+	const ut64 pages = (((adrp >> 5) & 0x7ffff) << 2) | ((adrp >> 29) & 3);
+	const ut64 base = pc & ~0xfffULL;
+	const ut64 page = base + (((pages ^ 0x100000) - 0x100000) << 12);
+	ut64 slot;
+	if (((pages & 0x100000)? page > base: page < base)
+			|| !UT64_ADD (&slot, page, ((ldr >> 10) & 0xfff) << 3)
+			|| slot < refs->addr || !fits_in (refs->size, slot - refs->addr, 8)) {
+		return NULL;
+	}
+	const ut64 addr = r_buf_read_le64_at (buf, refs->offset + (slot - refs->addr));
+	if (!addr || addr < names->addr || addr - names->addr >= names->size) {
+		return NULL;
+	}
+	char selector[R_BIN_MACH0_STRING_LENGTH];
+	const ut64 off = addr - names->addr;
+	const int len = R_MIN (sizeof (selector), names->size - off);
+	if (r_buf_read_at (buf, names->offset + off, (ut8 *)selector, len) != len
+			|| (!isalpha ((ut8)selector[0]) && selector[0] != '_')) {
+		return NULL;
+	}
+	int i;
+	for (i = 1; i < len && selector[i]; i++) {
+		if (!isalnum ((ut8)selector[i]) && selector[i] != '_' && selector[i] != ':') {
+			return NULL;
+		}
+	}
+	const char *prefix = "objc_msgSend$";
+	if (i == len || (maxlen > 0 && strlen (prefix) + i > (size_t)maxlen)) {
+		return NULL;
+	}
+	return r_str_newf ("%s%s", prefix, selector);
+}
+
+// R2R db/formats/mach0/objc
+static void parse_objc_stubs(RBinFile *bf, struct MACH0_(obj_t) *mo) {
+	if (mo->hdr.cputype != CPU_TYPE_ARM64 || mo->big_endian || !bf || !bf->buf || !bf->bo || bf->bo->bin_obj != mo) {
+		return;
+	}
+	const struct MACH0_(section) *stubs = NULL, *refs = NULL, *names = NULL;
+	int i;
+	for (i = 0; i < mo->nsects; i++) {
+		const struct MACH0_(section) *s = &mo->sects[i];
+		if (!fits_in (mo->size, s->offset, s->size) || !fits_in (UT64_MAX, s->addr, s->size)) {
+			continue;
+		}
+		if (!strncmp (s->sectname, "__objc_stubs", sizeof (s->sectname))) {
+			stubs = s;
+		} else if (!strncmp (s->sectname, "__objc_selrefs", sizeof (s->sectname))) {
+			refs = s;
+		} else if (!strncmp (s->sectname, "__objc_methname", sizeof (s->sectname))) {
+			names = s;
+		}
+	}
+	if (!stubs || !refs || !names || stubs->size < 12 || (stubs->addr & 3) || (refs->addr & 7)) {
+		return;
+	}
+	// Keep linker-provided names when local symbols have not been stripped.
+	SetU *named = set_u_new ();
+	if (!named) {
+		return;
+	}
+	RBinSymbol *sym;
+	R_VEC_FOREACH (mo->symbols_vec, sym) {
+		if (sym->vaddr >= stubs->addr && sym->vaddr - stubs->addr < stubs->size) {
+			set_u_add (named, sym->vaddr);
+		}
+	}
+	ut32 ordinal = RVecRBinSymbol_length (mo->symbols_vec);
+	ut64 off;
+	int stride;
+	for (off = 0; off <= stubs->size - 12; off += stride) {
+		if (mo->limit > 0 && ordinal >= (ut32)mo->limit) {
+			break;
+		}
+		ut8 code[32];
+		const int len = R_MIN (sizeof (code), stubs->size - off);
+		if (r_buf_read_at (bf->buf, stubs->offset + off, code, len) != len) {
+			break;
+		}
+		stride = objc_stub_size (code, len);
+		if (!stride) {
+			stride = 4;
+			continue;
+		}
+		const ut64 pc = stubs->addr + off;
+		if (set_u_contains (named, pc)) {
+			continue;
+		}
+		char *name = objc_stub_name (bf->buf, code, pc, refs, names, mo->maxsymlen);
+		if (!name) {
+			continue;
+		}
+		sym = RVecRBinSymbol_emplace_back (mo->symbols_vec);
+		memset (sym, 0, sizeof (RBinSymbol));
+		sym->name = r_bin_name_new_from (name);
+		sym->vaddr = pc;
+		sym->paddr = bf->bo->boffset + stubs->offset + off;
+		sym->attr.size = stride;
+		sym->bits = 64;
+		sym->type = R_BIN_TYPE_FUNC_STR;
+		sym->bind = R_BIN_BIND_LOCAL_STR;
+		sym->forwarder = "NONE";
+		sym->ordinal = ordinal++;
+	}
+	set_u_free (named);
+}
+#endif
+
 static bool parse_function_start_symbols(RBinFile *bf, struct MACH0_(obj_t) * mo, HtPP *symcache) {
 	RBinObject *obj = bf? bf->bo: NULL;
 	if (!obj) {
@@ -3798,6 +3937,9 @@ const bool MACH0_(load_symbols)(struct MACH0_(obj_t) * mo) {
 	mo->symbols_loaded = true;
 	HtPP *symcache = mo->options.load_unnamed && mo->parse_start_symbols? ht_pp_new0 (): NULL;
 	const bool has_strip_marker = parse_symbols (bf, mo, symcache);
+#if R_BIN_MACH064
+	parse_objc_stubs (bf, mo);
+#endif
 	if (symcache) {
 		if (mo->parse_start_symbols && mo->options.load_unnamed) {
 			bool is_stripped = parse_function_start_symbols (bf, mo, symcache);
