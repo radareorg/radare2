@@ -66,6 +66,9 @@ static bool index_directory(AmigaFS *fs, AmigaIndex *index, ut32 id) {
 
 static bool index_entry(AmigaFS *fs, const AmigaEntry *entry, void *user) {
 	AmigaIndex *index = user;
+	if (r_bitset_test (index->live, entry->id)) {
+		return true;
+	}
 	if (!r_bitset_set (index->live, entry->id)) {
 		return false;
 	}
@@ -77,6 +80,12 @@ static bool index_entry(AmigaFS *fs, const AmigaEntry *entry, void *user) {
 				|| r_read_be32 (buf + 8) != entry->id || !checksum (fs, buf)) {
 			return false;
 		}
+	}
+	if (entry->target) {
+		AmigaEntry target;
+		return r_bitset_set (index->used, entry->id) && read_entry (fs, entry->target, &target)
+			&& target.type == (entry->type == AMIGA_LINKDIR? AMIGA_DIR: AMIGA_FILE)
+			&& index_entry (fs, &target, index);
 	}
 	if (entry->type != AMIGA_FILE || !entry->size) {
 		return r_bitset_set (index->used, entry->id)

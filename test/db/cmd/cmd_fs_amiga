@@ -273,3 +273,21 @@ EXPECT=<<EOF2
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=Amiga FFS hard link keeps an unlisted target and its data live
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00000000 @ 0x6c428
+wx 88bb6208 @ 0x6c414
+mcj /root/Alias
+mfoj /root 0x6c800
+mfuj /root orphan
+EOF2
+EXPECT=<<EOF2
+{"size":16,"offset":0,"hex":"4e617469766520416d696761444f530a"}
+{"offset":444416,"live":["/root/Alias"],"deleted":[]}
+{"ranges":[],"status":"complete"}
+EOF2
+EXPECT_ERR=
+RUN
