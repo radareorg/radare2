@@ -70,6 +70,6 @@ aflp 📍
 pdf~📍
 EOF
 EXPECT=<<EOF
-/ 6: 📍 void sym.imp.__error (int status, int errname, char *format);
+/ 6: 📍 int *sym.imp.__error ();
 EOF
 RUN

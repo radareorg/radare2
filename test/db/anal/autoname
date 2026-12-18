@@ -170,6 +170,8 @@ EXPECT=<<EOF
 0x100007360    1     24 sub.fflagstostr_100007360
 0x100007378    1     84 sub.warnx_100007378
 0x1000073cc    1     44 sub.printscol_1000073cc
+0x1000073f8    1     28 sub.err_1000073f8
+0x100007414    1     44 sub.printcol_100007414
 EOF
 RUN
 
@@ -316,6 +318,8 @@ EXPECT=<<EOF
 0x100007360    1     24 sub.fflagstostr_100007360
 0x100007378    1     84 sub.warnx_100007378
 0x1000073cc    1     44 sub.printscol_1000073cc
+0x1000073f8    1     28 sub.err_1000073f8
+0x100007414    1     44 sub.printcol_100007414
 EOF
 RUN
 

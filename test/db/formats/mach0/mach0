@@ -608,6 +608,7 @@ RUN
 
 NAME=mach0 code signature fields
 FILE=bins/mach0/cat-macos-arm64
+ARGS=-a arm -b 64
 CMDS=<<EOF
 k bin/cur/info/*~mach0.c
 EOF
