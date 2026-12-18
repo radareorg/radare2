@@ -4,6 +4,7 @@
 #include <r_lib.h>
 #include <r_util.h>
 #include <sdb/ht_uu.h>
+#include "fs_scan.inc.c"
 
 // UBI Magic numbers
 #define UBI_EC_HDR_MAGIC       0x55424923 // "UBI#"
@@ -295,6 +296,7 @@ typedef struct {
 	ut16 default_compr;
 	ut32 root_lnum;
 	ut32 root_offs;
+	HtUU *indexed;
 	HtUP *inodes; // Hash table: ino_num -> ubifs_inode_t
 	bool mounted;
 } ubifs_ctx_t;
@@ -325,6 +327,7 @@ static void ubifs_inode_kv_free(HtUPKv *kv) {
 
 static void ubifs_ctx_free(ubifs_ctx_t *ctx) {
 	if (ctx) {
+		ht_uu_free (ctx->indexed);
 		ht_up_free (ctx->inodes);
 		free (ctx);
 	}
@@ -591,13 +594,12 @@ static bool fs_ubifs_mount(RFSRoot *root) {
 		goto fail;
 	}
 
-	HtUU *visited = ht_uu_new0 ();
-	if (!visited) {
+	ctx->indexed = ht_uu_new0 ();
+	if (!ctx->indexed) {
 		goto fail;
 	}
 	ut32 remaining = UBIFS_MAX_INDEX_NODES;
-	bool ok = ubifs_walk_index (ctx, ctx->root_lnum, ctx->root_offs, visited, 0, &remaining);
-	ht_uu_free (visited);
+	bool ok = ubifs_walk_index (ctx, ctx->root_lnum, ctx->root_offs, ctx->indexed, 0, &remaining);
 	if (!ok) {
 		R_LOG_ERROR ("Invalid UBIFS index");
 		goto fail;
@@ -619,7 +621,128 @@ static void fs_ubifs_umount(RFSRoot *root) {
 	root->ptr = NULL;
 }
 
-static RList *fs_ubifs_dir(RFSRoot *root, const char *path, R_UNUSED ut64 id, int view) {
+static char ubifs_mode_type(ut32 mode) {
+	switch ((mode >> 12) & 15) {
+	case 4: return R_FS_FILE_TYPE_DIRECTORY;
+	case 8: return R_FS_FILE_TYPE_REGULAR;
+	case 10: return 'l';
+	default: return R_FS_FILE_TYPE_SPECIAL;
+	}
+}
+
+static bool ubifs_checksum(const ut8 *buf, ut32 size) {
+	ut32 crc = UBIFS_CRC32_INIT;
+	ut32 i;
+	for (i = 8; i < size; i++) {
+		crc ^= buf[i];
+		int bit;
+		for (bit = 0; bit < 8; bit++) {
+			crc = (crc >> 1) ^ ((crc & 1)? 0xedb88320: 0);
+		}
+	}
+	return crc == r_read_le32 (buf + 4);
+}
+
+static void ubifs_evidence(RFSRoot *root, RList *files, void *user, ut64 offset, ut8 *buf, ut32 left) {
+	if (r_read_le32 (buf) != UBIFS_NODE_MAGIC) {
+		return;
+	}
+	ubifs_ctx_t *ctx = root->ptr;
+	ut64 parent = *(ut64 *)user;
+	ut32 within = offset % ctx->leb_size;
+	ut64 location = ((offset / ctx->leb_size) << 32) | within;
+	if (ht_uu_find (ctx->indexed, location, NULL)) {
+		return;
+	}
+	ubifs_ch_t header;
+	if (left < sizeof (header) && !ubifs_read_ch (ctx, offset, &header)) {
+		return;
+	}
+	ubifs_ch_t *ch = left < sizeof (header)? &header: (ubifs_ch_t *)buf;
+	ut8 type = ch->node_type;
+	ut32 size = r_read_le32 (&ch->len);
+	ut8 tmp[sizeof (ubifs_data_node_t) + 2 * UBIFS_BLOCK_SIZE];
+	if (type > UBIFS_DENT_NODE || (parent && type != UBIFS_DENT_NODE) || !r_read_le64 (&ch->sqnum)
+			|| size < ubifs_min_node_len (type) || size > ctx->leb_size - within || size > sizeof (tmp)) {
+		return;
+	}
+	if (left < size) {
+		if (!ubifs_read_at (ctx, offset, tmp, size)) {
+			return;
+		}
+		buf = tmp;
+	}
+	ubifs_key_t key = ubifs_parse_key (buf + UBIFS_COMMON_HDR_SZ);
+	if (!key.ino_num || key.key_type != type || (parent && key.ino_num != parent) || !ubifs_checksum (buf, size)) {
+		return;
+	}
+	RFSFile *file;
+	RFSFileEvidence *ev;
+	if (type == UBIFS_DENT_NODE) {
+		ubifs_dent_node_t *dent = (ubifs_dent_node_t *)buf;
+		ut16 len = r_read_le16 (&dent->nlen);
+		const char *name = (const char *)(dent + 1);
+		if (!len || len > 255 || sizeof (*dent) + len + 1 != size || name[len]
+				|| memchr (name, 0, len) || memchr (name, '/', len)) {
+			return;
+		}
+		file = r_fs_file_new (root, name);
+		file->type = dent->type == UBIFS_ITYPE_DIR? 'd': dent->type == UBIFS_ITYPE_LNK? 'l': dent->type == UBIFS_ITYPE_REG? 'f': 's';
+		file->size = UT64_MAX;
+		file->flags = R_FS_FILE_SIZE_UNKNOWN;
+		ev = r_fs_file_add_evidence (file, "dirent");
+		ev->parent = key.ino_num;
+		if (r_read_le64 (&dent->inum)) {
+			ev->object = r_read_le64 (&dent->inum);
+		} else {
+			file->flags |= R_FS_FILE_DELETED;
+		}
+	} else {
+		bool data = type == UBIFS_DATA_NODE;
+		char name[64];
+		snprintf (name, sizeof (name), "%s-%u", data? "data": "inode", key.ino_num);
+		file = r_fs_file_new (root, name);
+		file->flags = R_FS_FILE_NAME_LOST;
+		ev = r_fs_file_add_evidence (file, data? "data": "inode");
+		ev->object = key.ino_num;
+		if (data) {
+			ubifs_data_node_t *node = (ubifs_data_node_t *)buf;
+			file->type = 'f';
+			file->size = r_read_le32 (&node->size);
+			if (!file->size || file->size > UBIFS_BLOCK_SIZE || size <= sizeof (*node)) {
+				r_fs_file_free (file);
+				return;
+			}
+			file->flags |= R_FS_FILE_PARTIAL;
+			ev->logical = (ut64)(key.khash & UBIFS_S_KEY_BLOCK_MASK) * UBIFS_BLOCK_SIZE;
+			if (!r_read_le16 (&node->compr_type) && size - sizeof (*node) == file->size) {
+				file->off = root->delta + offset + sizeof (*node);
+				ev->available = file->size;
+			}
+		} else {
+			ubifs_ino_node_t *ino = (ubifs_ino_node_t *)buf;
+			ut32 mode = r_read_le32 (&ino->mode);
+			file->type = ubifs_mode_type (mode);
+			file->size = r_read_le64 (&ino->size);
+			file->time = r_read_le64 (&ino->mtime_sec);
+			file->uid = r_read_le32 (&ino->uid);
+			file->gid = r_read_le32 (&ino->gid);
+			ev->protection = mode & 07777;
+			ev->generation = r_read_le64 (&ino->creat_sqnum);
+			if (!r_read_le32 (&ino->nlink)) {
+				file->flags |= R_FS_FILE_DELETED;
+			}
+		}
+	}
+	file->flags |= R_FS_FILE_CHECKSUM_VALID | R_FS_FILE_CARVED;
+	ev->record = r_read_le64 (&ch->sqnum);
+	ev->metadata = root->delta + offset;
+	if (!r_list_append (files, file)) {
+		r_fs_file_free (file);
+	}
+}
+
+static RList *fs_ubifs_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 	R_RETURN_VAL_IF_FAIL (root, NULL);
 
 	ubifs_ctx_t *ctx = root->ptr;
@@ -627,7 +750,12 @@ static RList *fs_ubifs_dir(RFSRoot *root, const char *path, R_UNUSED ut64 id, in
 		return NULL;
 	}
 
-	RList *list = r_list_new ();
+	if (view & R_FS_VIEW_FORENSIC) {
+		ut64 parent = id? ubifs_lookup_path (ctx, path): 0;
+		ut64 blocks = (ut64)ctx->leb_cnt * ctx->leb_size / 8;
+		return id && !parent? NULL: fs_scan_blocks (root, &parent, blocks, 8, ubifs_evidence);
+	}
+	RList *list = r_list_newf ((RListFree)r_fs_file_free);
 	if (!list) {
 		return NULL;
 	}
@@ -658,30 +786,10 @@ static RList *fs_ubifs_dir(RFSRoot *root, const char *path, R_UNUSED ut64 id, in
 		}
 
 		RFSFile *fsf = r_fs_file_new (NULL, name);
-		if (!fsf) {
-			continue;
+		fsf->type = ubifs_mode_type (r_read_le32 (&target_inode->ino->mode));
+		if (fsf->type == R_FS_FILE_TYPE_REGULAR) {
+			fsf->size = r_read_le64 (&target_inode->ino->size);
 		}
-
-		ut32 mode = r_read_le32 ((ut8 *)&target_inode->ino->mode);
-		ut32 itype = (mode >> 12) & 0xF;
-
-		switch (itype) {
-		case 4: // Directory
-			fsf->type = R_FS_FILE_TYPE_DIRECTORY;
-			break;
-		case 8: // Regular file
-			fsf->type = R_FS_FILE_TYPE_REGULAR;
-			fsf->size = r_read_le64 ((ut8 *)&target_inode->ino->size);
-			break;
-		case 10: // Symlink
-			fsf->type = 'l';
-			break;
-		default:
-			R_LOG_DEBUG ("Unknown itype %u for %s (mode=0x%x)", itype, name, mode);
-			fsf->type = R_FS_FILE_TYPE_SPECIAL;
-			break;
-		}
-
 		fsf->time = r_read_le64 ((ut8 *)&target_inode->ino->mtime_sec);
 
 		r_list_append (list, fsf);
