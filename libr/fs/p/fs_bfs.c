@@ -738,7 +738,7 @@ fail:
 	return false;
 }
 
-static void bfs_evidence(RFSRoot *root, RList *files, ut64 parent, ut64 offset, ut8 *buf, ut32 left) {
+static void bfs_evidence(RFSRoot *root, RList *files, void *user, ut64 offset, ut8 *buf, ut32 left) {
 	BeosFS *ctx = root->ptr;
 	if (bfs_read32 (ctx, buf) != BFS_INODE_MAGIC1) {
 		return;
@@ -746,6 +746,7 @@ static void bfs_evidence(RFSRoot *root, RList *files, ut64 parent, ut64 offset, 
 	BeosInode *inode = (BeosInode *)buf;
 	ut32 flags = bfs_read32 (ctx, (ut8 *)&inode->flags);
 	ut32 mode = bfs_read32 (ctx, (ut8 *)&inode->mode);
+	ut64 parent = *(ut64 *)user;
 	ut64 block = offset >> ctx->block_shift;
 	ut64 object = bfs_block_index (ctx, &inode->inode_num);
 	ut64 dir = bfs_block_index (ctx, &inode->parent);
@@ -809,7 +810,7 @@ static RList *fs_bfs_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 	}
 	if (view & R_FS_VIEW_FORENSIC) {
 		ut64 parent = id? bfs_resolve_path (ctx, path): 0;
-		return id && !parent? NULL: fs_scan_blocks (root, parent, ctx->blocks, ctx->block_size, bfs_evidence);
+		return id && !parent? NULL: fs_scan_blocks (root, &parent, ctx->blocks, ctx->block_size, bfs_evidence);
 	}
 	RList *list = r_list_newf ((RListFree)r_fs_file_free);
 	if (!list) {

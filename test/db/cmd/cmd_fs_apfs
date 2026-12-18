@@ -44,3 +44,24 @@ hello world
 
 EOF
 RUN
+
+NAME=APFS mdxv checksums previous volume and catalog roots
+FILE=bins/fs/apfs.img
+CMDS=<<EOF2
+mdxv /root 0~?retained volume
+mdxv /root~README
+mdxv /root~?hello.txt
+e io.cache=true
+wx 0000000000000000 @ 0x65000
+mdxvj /root
+md /root~?README
+EOF2
+EXPECT=<<EOF2
+4
+retained catalog README record=101 parent=2 metadata=434507 transaction=3 object=18 carved size_unknown checksum_valid
+0
+[]
+1
+EOF2
+EXPECT_ERR=
+RUN

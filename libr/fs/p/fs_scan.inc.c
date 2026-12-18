@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 
-typedef void (*FSScanBlock)(RFSRoot *root, RList *files, ut64 parent, ut64 offset, ut8 *buf, ut32 left);
+typedef void (*FSScanBlock)(RFSRoot *root, RList *files, void *user, ut64 offset, ut8 *buf, ut32 left);
 
-static RList *fs_scan_blocks(RFSRoot *root, ut64 parent, ut64 blocks, ut32 stride, FSScanBlock visit) {
+static RList *fs_scan_blocks(RFSRoot *root, void *user, ut64 blocks, ut32 stride, FSScanBlock visit) {
 	RIOBind *io = &root->iob;
 	RIOMap *map = io->map_get_at? io->map_get_at (io->io, root->delta): NULL;
 	ut64 end = map? r_itv_end (map->itv): io->desc_size && io->io->desc? io->desc_size (io->io->desc): 0;
@@ -26,7 +26,7 @@ static RList *fs_scan_blocks(RFSRoot *root, ut64 parent, ut64 blocks, ut32 strid
 		}
 		ut32 pos;
 		for (pos = 0; pos < size; pos += stride) {
-			visit (root, files, parent, offset + pos, buf + pos, size - pos);
+			visit (root, files, user, offset + pos, buf + pos, size - pos);
 		}
 		offset += size;
 		blocks -= count;
