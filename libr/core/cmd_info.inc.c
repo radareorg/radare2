@@ -1174,12 +1174,16 @@ static void cmd_ic_forget_class(RBinObject *bo, const RBinClass *klass) {
 	}
 }
 
-static RBinClass *cmd_ic_find_class(RList *klasses, const char *klass_name) {
+static RBinClass *cmd_ic_find_class(RBinObject *bo, const char *klass_name) {
+	RBinClass *k = bo->classes_ht? ht_pp_find (bo->classes_ht, klass_name, NULL): NULL;
+	if (k && r_str_eq (r_bin_name_tostring (k->name), klass_name)) {
+		return k;
+	}
+	// bin.filter can change the displayed name after the class was indexed.
 	RListIter *iter;
-	RBinClass *k;
-	r_list_foreach (klasses, iter, k) {
+	r_list_foreach (bo->classes, iter, k) {
 		const char *kname = r_bin_name_tostring (k->name);
-		if (!strcmp (kname, klass_name)) {
+		if (kname && !strcmp (kname, klass_name)) {
 			return k;
 		}
 	}
@@ -1194,14 +1198,10 @@ static void cmd_ic_set_default_lang(RCore *core, RBinAttr *attr) {
 	}
 }
 
-static RBinClass *cmd_ic_get_or_add_class(RCore *core, RList *klasses, const char *klass_name) {
-	RBinClass *klass = cmd_ic_find_class (klasses, klass_name);
+static RBinClass *cmd_ic_get_or_add_class(RCore *core, RBinFile *bf, const char *klass_name) {
+	RBinClass *klass = cmd_ic_find_class (bf->bo, klass_name);
 	if (klass) {
 		return klass;
-	}
-	RBinFile *bf = r_bin_cur (core->bin);
-	if (!bf || !bf->bo) {
-		return NULL;
 	}
 	klass = r_bin_file_add_class (bf, klass_name, NULL, 0);
 	if (klass) {
@@ -1404,8 +1404,8 @@ void cmd_ic_add(RCore *core, const char *input) {
 		}
 		return;
 	}
-	RList *klasses = r_bin_get_classes (core->bin);
-	if (!klasses) {
+	RBinFile *bf = r_bin_cur (core->bin);
+	if (!bf || !bf->bo || !bf->bo->classes) {
 		R_LOG_ERROR ("No class list for current binary");
 		return;
 	}
@@ -1431,7 +1431,7 @@ void cmd_ic_add(RCore *core, const char *input) {
 			free (klass_name);
 			return;
 		}
-		RBinClass *klass = cmd_ic_get_or_add_class (core, klasses, klass_name);
+		RBinClass *klass = cmd_ic_get_or_add_class (core, bf, klass_name);
 		if (!klass) {
 			R_LOG_ERROR ("Cannot add class %s", klass_name);
 			free (klass_name);
@@ -1470,7 +1470,7 @@ void cmd_ic_add(RCore *core, const char *input) {
 			free (klass_name);
 			return;
 		}
-		RBinClass *klass = cmd_ic_get_or_add_class (core, klasses, klass_name);
+		RBinClass *klass = cmd_ic_get_or_add_class (core, bf, klass_name);
 		if (!klass) {
 			R_LOG_ERROR ("Cannot add class %s", klass_name);
 			free (klass_name);
@@ -1487,7 +1487,7 @@ void cmd_ic_add(RCore *core, const char *input) {
 		free (klass_name);
 		return;
 	}
-	RBinClass *klass = cmd_ic_get_or_add_class (core, klasses, klass_name);
+	RBinClass *klass = cmd_ic_get_or_add_class (core, bf, klass_name);
 	if (!klass) {
 		R_LOG_ERROR ("Cannot add class %s", klass_name);
 		free (klass_name);

@@ -1554,6 +1554,38 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=ic+ reuses indexed and renamed classes across member updates
+FILE=malloc://512
+CMDS=<<EOF
+ic+A
+ic+é
+ic+Z
+obr
+ic+Z.last
+ic+_1.resolved
+ic+A.first
+ic+Z.last getter
+ic+Z..count int
+ic+Z:Base
+icq~?
+icj~{0.methods[0].name}
+icj~{1.methods[0].name}
+icj~{2.methods[0].name}
+icj~{2.methods[0].flags}
+icj~{2.fields[0].name}
+icj~{2.super[0]}
+EOF
+EXPECT=<<EOF
+3
+first
+resolved
+last
+["getter"]
+count
+Base
+EOF
+RUN
+
 NAME=ic- then ic+ after obr renamed the class
 FILE=malloc://512
 CMDS=<<EOF
