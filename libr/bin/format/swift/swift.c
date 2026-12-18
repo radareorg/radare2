@@ -43,6 +43,7 @@ typedef struct {
 	ut64 super_addr; // mangled superclass typename (classes only)
 	ut64 fields; // FieldDescriptor vaddr
 	ut64 vtable; // vaddr of the vtable header (classes only)
+	ut64 overrides; // vaddr of the override table header
 } SwiftType;
 
 static bool swift_names_only(RBinFile *bf) {
@@ -258,7 +259,7 @@ static SwiftType swift_parse_type_entry(RBinSwiftLoader *ld, ut64 typeaddr) {
 			st.super_addr = NCD (5);
 		}
 		const ut32 tcd = flags >> 16;
-		if ((tcd & SWIFT_TCD_CLASS_HAS_VTABLE) && !(tcd & (1 << 3))) {
+		if ((tcd & (SWIFT_TCD_CLASS_HAS_VTABLE | SWIFT_TCD_CLASS_HAS_OVERRIDE_TABLE)) && !(tcd & (1 << 3))) {
 			ut64 p = typeaddr + 11 * 4;
 			if (flags & (1 << 7)) { // generic: skip the generic context header
 				const ut32 nparams = (ut32)swift_s32 (ld, p + 8) & 0xffff;
@@ -272,7 +273,17 @@ static SwiftType swift_parse_type_entry(RBinSwiftLoader *ld, ut64 typeaddr) {
 			case 1: p += 12; break; // singleton metadata initialization
 			case 2: p += 4; break; // foreign metadata initialization
 			}
-			st.vtable = p;
+			if (tcd & SWIFT_TCD_CLASS_HAS_VTABLE) {
+				st.vtable = p;
+				const ut32 count = (ut32)swift_s32 (ld, p + 4);
+				if (count > MAX_SWIFT_MEMBERS) {
+					return st;
+				}
+				p += 8 + count * 8;
+			}
+			if (tcd & SWIFT_TCD_CLASS_HAS_OVERRIDE_TABLE) {
+				st.overrides = p;
+			}
 		}
 	}
 	return st;
@@ -441,13 +452,76 @@ static void swift_parse_fields(RBinSwiftLoader *ld, RBinClass *klass, ut64 fd, u
 	free (offsets);
 }
 
-static void swift_parse_vtable(RBinSwiftLoader *ld, RBinClass *klass, ut64 vt, const char *prefix) {
-	const ut32 vtsize = (ut32)swift_s32 (ld, vt + 4);
-	if (vtsize > MAX_SWIFT_MEMBERS) {
-		R_LOG_DEBUG ("Truncated insane swift vtable at 0x%08"PFMT64x, vt);
-		return;
+// VTableOffset is a word index from the class metadata address point.
+// A resilient superclass instead makes it relative to runtime bounds.
+static int swift_vtable_slot(RBinSwiftLoader *ld, SwiftType st, ut32 index) {
+	if (!st.vtable || ((st.flags >> 16) & SWIFT_TCD_CLASS_HAS_RESILIENT_SUPER)) {
+		return -1;
 	}
-	if (!swift_account (ld, (ut64)vtsize * 8)) {
+	const st32 base = swift_s32 (ld, st.vtable);
+	const st32 words = swift_s32 (ld, st.addr + 28);
+	const ut32 count = (ut32)swift_s32 (ld, st.vtable + 4);
+	if (base <= 0 || words <= base || count > MAX_SWIFT_MEMBERS || count > (ut32)(words - base) || index >= count) {
+		return -1;
+	}
+	return base + index;
+}
+
+static void swift_add_method(RBinSwiftLoader *ld, RBinClass *klass, const char *prefix, ut32 index,
+		ut32 mflags, ut64 method_addr, int slot, const char *owner) {
+	RBinSymbol *bs = ld->symbols_ht? ht_up_find (ld->symbols_ht, method_addr, NULL): NULL;
+	RBinSymbol *sym;
+	if (bs) {
+		const char *rawname = r_bin_name_tostring2 (bs->name, 'o');
+		sym = r_bin_symbol_new (rawname, method_addr, method_addr);
+		const char *rn = rawname;
+		while (*rn == '_') {
+			rn++;
+		}
+		char *dname = NULL;
+		ut64 mattr = 0;
+		if (prefix && r_str_startswith (rn, "$s") && r_str_startswith (rn + 2, prefix)) {
+			dname = r_bin_demangle_swift_member (prefix, rn + 2 + strlen (prefix), &mattr);
+			sym->attr.flags |= mattr;
+		}
+		if (!dname) {
+			dname = r_bin_demangle (ld->bf, "swift", rawname, 0, false);
+		}
+		if (dname) {
+			r_bin_name_demangled (sym->name, dname);
+			free (dname);
+		}
+	} else {
+		static const char *kindnames[] = { "method", "init", "getter", "setter", "modify", "read" };
+		char *mname = r_str_newf ("%s.%d", kindnames[SWIFT_MDF_KIND (mflags)], index);
+		sym = r_bin_symbol_new (mname, method_addr, method_addr);
+		free (mname);
+	}
+	switch (SWIFT_MDF_KIND (mflags)) {
+	case 1: sym->attr.flags |= R_BIN_ATTR_CONSTRUCTOR; break;
+	case 2: sym->attr.flags |= R_BIN_ATTR_GETTER; break;
+	case 3: sym->attr.flags |= R_BIN_ATTR_SETTER; break;
+	}
+	if (!(mflags & SWIFT_MDF_INSTANCE)) {
+		sym->attr.flags |= R_BIN_ATTR_STATIC;
+	}
+	if (mflags & SWIFT_MDF_ASYNC) {
+		sym->attr.flags |= R_BIN_ATTR_ASYNC;
+	}
+	if (slot >= 0) {
+		// Store Swift word slots separately to keep existing method flags stable.
+		sym->attr.offset = slot;
+		sym->attr.ns = owner? strdup (owner): NULL;
+	}
+	sym->attr.lang = R_BIN_LANG_SWIFT;
+	RVecRBinSymbol_push_back (&klass->methods, sym);
+	free (sym);
+}
+
+static void swift_parse_vtable(RBinSwiftLoader *ld, RBinClass *klass, SwiftType st, const char *prefix) {
+	const ut64 vt = st.vtable;
+	const ut32 vtsize = (ut32)swift_s32 (ld, vt + 4);
+	if (vtsize > MAX_SWIFT_MEMBERS || !swift_account (ld, (ut64)vtsize * 8)) {
 		return;
 	}
 	ut32 i;
@@ -455,52 +529,84 @@ static void swift_parse_vtable(RBinSwiftLoader *ld, RBinClass *klass, ut64 vt, c
 		const ut64 mdesc = vt + 8 + (i * 8);
 		const ut32 mflags = (ut32)swift_s32 (ld, mdesc);
 		const st32 irel = swift_s32 (ld, mdesc + 4);
-		if (!irel || SWIFT_MDF_KIND (mflags) > 5) {
+		if (irel && SWIFT_MDF_KIND (mflags) <= 5) {
+			swift_add_method (ld, klass, prefix, i, mflags, mdesc + 4 + irel, swift_vtable_slot (ld, st, i), NULL);
+		}
+	}
+}
+
+// An override references the declaring class and a particular method
+// descriptor. The implementation address alone can name several slots.
+static ut64 swift_relative_target(RBinSwiftLoader *ld, ut64 at, st32 rel, bool indirect) {
+	if (!rel) {
+		return 0;
+	}
+	ut64 target = at + rel;
+	if (indirect) {
+		ut64 value = 0;
+		char *name = ld->slot (ld->user, target, &value);
+		free (name);
+		target = value;
+	}
+	return (target & 3)? 0: target;
+}
+
+static ut64 swift_descriptor_ref(RBinSwiftLoader *ld, ut64 at) {
+	const st32 rel = swift_s32 (ld, at);
+	return swift_relative_target (ld, at, rel & ~1, rel & 1);
+}
+
+static bool swift_has_ancestor(RBinSwiftLoader *ld, SwiftType st, ut64 base) {
+	int depth;
+	for (depth = 0; depth < MAX_SWIFT_DEPTH && st.super_addr; depth++) {
+		ut8 kind;
+		if (ld->read_at (ld->user, st.super_addr, &kind, 1) != 1 || (kind != 1 && kind != 2)) {
+			break;
+		}
+		const ut64 at = st.super_addr + 1;
+		const ut64 parent = swift_relative_target (ld, at, swift_s32 (ld, at), kind == 2);
+		if (!parent || parent == st.addr) {
+			break;
+		}
+		if (parent == base) {
+			return true;
+		}
+		st = swift_parse_type_entry (ld, parent);
+	}
+	return false;
+}
+
+static void swift_parse_overrides(RBinSwiftLoader *ld, RBinClass *klass, SwiftType st, const char *prefix) {
+	const ut32 count = (ut32)swift_s32 (ld, st.overrides);
+	if (count > MAX_SWIFT_MEMBERS || !swift_account (ld, (ut64)count * 12)) {
+		return;
+	}
+	ut32 i;
+	for (i = 0; i < count; i++) {
+		const ut64 rec = st.overrides + 4 + i * 12;
+		const ut64 base = swift_descriptor_ref (ld, rec);
+		const ut64 method = swift_descriptor_ref (ld, rec + 4);
+		const st32 impl = swift_s32 (ld, rec + 8);
+		if (!base || !method || !impl || !swift_has_ancestor (ld, st, base)) {
 			continue;
 		}
-		const ut64 method_addr = mdesc + 4 + irel;
-		RBinSymbol *bs = ld->symbols_ht? ht_up_find (ld->symbols_ht, method_addr, NULL): NULL;
-		RBinSymbol *sym;
-		if (bs) {
-			const char *rawname = r_bin_name_tostring2 (bs->name, 'o');
-			sym = r_bin_symbol_new (rawname, method_addr, method_addr);
-			const char *rn = rawname;
-			while (*rn == '_') {
-				rn++;
-			}
-			char *dname = NULL;
-			ut64 mattr = 0;
-			if (prefix && r_str_startswith (rn, "$s") && r_str_startswith (rn + 2, prefix)) {
-				dname = r_bin_demangle_swift_member (prefix, rn + 2 + strlen (prefix), &mattr);
-				sym->attr.flags |= mattr;
-			}
-			if (!dname) {
-				dname = r_bin_demangle (ld->bf, "swift", rawname, 0, false);
-			}
-			if (dname) {
-				r_bin_name_demangled (sym->name, dname);
-				free (dname);
-			}
-		} else {
-			static const char *kindnames[] = { "method", "init", "getter", "setter", "modify", "read" };
-			char *mname = r_str_newf ("%s.%d", kindnames[SWIFT_MDF_KIND (mflags)], i);
-			sym = r_bin_symbol_new (mname, method_addr, method_addr);
-			free (mname);
+		const SwiftType parent = swift_parse_type_entry (ld, base);
+		const ut64 first = parent.vtable + 8;
+		if (!parent.vtable || method < first || (method - first) % 8 || method - first >= MAX_SWIFT_MEMBERS * 8) {
+			continue;
 		}
-		switch (SWIFT_MDF_KIND (mflags)) {
-		case 1: sym->attr.flags |= R_BIN_ATTR_CONSTRUCTOR; break;
-		case 2: sym->attr.flags |= R_BIN_ATTR_GETTER; break;
-		case 3: sym->attr.flags |= R_BIN_ATTR_SETTER; break;
+		const ut32 index = (method - first) / 8;
+		const int slot = swift_vtable_slot (ld, parent, index);
+		st32 flags;
+		if (slot < 0 || slot >= swift_s32 (ld, st.addr + 28)
+				|| !swift_read_s32 (ld, method, &flags) || SWIFT_MDF_KIND (flags) > 5) {
+			continue;
 		}
-		if (!(mflags & SWIFT_MDF_INSTANCE)) {
-			sym->attr.flags |= R_BIN_ATTR_STATIC;
+		char *owner = swift_context_qualname (ld, base);
+		if (R_STR_ISNOTEMPTY (owner)) {
+			swift_add_method (ld, klass, prefix, index, flags, rec + 8 + impl, slot, owner);
 		}
-		if (mflags & SWIFT_MDF_ASYNC) {
-			sym->attr.flags |= R_BIN_ATTR_ASYNC;
-		}
-		sym->attr.lang = R_BIN_LANG_SWIFT;
-		RVecRBinSymbol_push_back (&klass->methods, sym);
-		free (sym);
+		free (owner);
 	}
 }
 
@@ -550,7 +656,10 @@ static void swift_parse_type(RBinSwiftLoader *ld, RList *list, SwiftType st) {
 				st.kind == SWIFT_CDK_STRUCT, st.kind == SWIFT_CDK_ENUM);
 		}
 		if (st.vtable) {
-			swift_parse_vtable (ld, klass, st.vtable, mangled);
+			swift_parse_vtable (ld, klass, st, mangled);
+		}
+		if (st.overrides && st.super_addr && !((st.flags >> 16) & SWIFT_TCD_CLASS_HAS_RESILIENT_SUPER)) {
+			swift_parse_overrides (ld, klass, st, mangled);
 		}
 	}
 	free (mangled);

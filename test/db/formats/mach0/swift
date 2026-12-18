@@ -26,9 +26,9 @@ class klass.SomeClass : klass.SuperKlass {
   var cow { set }  // 0x1000025f0
   func cow() {}  // 0x100002650
   func instanceMethod() {}  // 0x1000026a0
+  init()  // 0x100002740
   func deinit() {}  // 0x1000026c0
   func deinit() {}  // 0x100002700
-  init()  // 0x100002740
   init()  // 0x100002770
 }
 class klass.SuperKlass {
@@ -267,7 +267,7 @@ RUN
 NAME=swift field types
 FILE=bins/mach0/WheresMyBrowser
 CMDS=<<EOF
-icj~{}
+icj~{}~!swiftSlot
 EOF
 EXPECT=<<EOF
 [
