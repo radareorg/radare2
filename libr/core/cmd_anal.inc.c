@@ -5907,6 +5907,21 @@ static char *afch_tostring(RCore *core, RAnalFunction *fcn, bool json) {
 	return r_strbuf_drain (sb);
 }
 
+static void afcr_result_registers(PJ *pj, RAnal *anal, const char *cc, const char *key, const char *(*getreg)(RAnal *, const char *, int)) {
+	if (!getreg (anal, cc, 1)) {
+		return;
+	}
+	pj_ka (pj, key);
+	for (int i = 0; i < R_ANAL_CC_MAXARG; i++) {
+		const char *reg = getreg (anal, cc, i);
+		if (!reg) {
+			break;
+		}
+		pj_s (pj, reg);
+	}
+	pj_end (pj);
+}
+
 // "afch" - dyncc syntax help and per-function dyncc inspector
 static void cmd_afch(RCore *core, RAnalFunction *fcn, bool json) {
 	if (!json) {
@@ -7313,6 +7328,8 @@ static int cmd_af(RCore *core, const char *input) {
 				}
 			}
 			if (json) {
+				afcr_result_registers (pj, core->anal, fcn->callconv, "rets", r_anal_cc_ret);
+				afcr_result_registers (pj, core->anal, fcn->callconv, "fprets", r_anal_cc_fpret);
 				pj_ka (pj, "args");
 			}
 			const int max_args = r_anal_cc_max_arg (core->anal, fcn->callconv);
