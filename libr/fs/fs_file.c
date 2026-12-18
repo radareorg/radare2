@@ -21,6 +21,11 @@ R_API RFSFile* r_fs_file_new(RFSRoot* root, const char* path) {
 
 R_API void r_fs_file_free(RFSFile* file) {
 	if (file) {
+		RFSFileEvidence *ev = r_fs_file_evidence (file);
+		if (ev) {
+			free (ev->comment);
+			free (ev);
+		}
 		free (file->path);
 		free (file->name);
 		free (file->data);

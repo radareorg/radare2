@@ -231,6 +231,39 @@ static bool cmd_at_test_dispatch(R_UNUSED RFS *fs, RFSRoot *root, const char *cm
 	return root->delta == 32 && !strcmp (cmd, "inspect \"file name\"");
 }
 
+static RList *evidence_dir(RFSRoot *root, R_UNUSED const char *path, R_UNUSED ut64 id, R_UNUSED int view) {
+	RList *list = r_list_newf ((RListFree)r_fs_file_free);
+	RFSFile *file = r_fs_file_new (root, "orphan");
+	file->flags = R_FS_FILE_ORPHAN;
+	RFSFileEvidence *ev = r_fs_file_add_evidence (file, "inode");
+	ev->record = 0;
+	ev->comment = strdup ("retained");
+	r_list_append (list, file);
+	return list;
+}
+
+static bool test_r_fs_evidence(void) {
+	RFS *fs = r_fs_new ();
+	RFSPlugin plugin = { .meta.name = "evidence-test", .dir = evidence_dir };
+	mu_assert_true (r_fs_plugin_add (fs, &plugin), "register test filesystem");
+	mu_assert_notnull (r_fs_mount (fs, plugin.meta.name, "/mnt", 0), "mount");
+	RList *list = r_fs_dir (fs, "/mnt", UT64_MAX, R_FS_VIEW_ALL);
+	mu_assert_true (r_list_empty (list), "ordinary listings exclude orphan evidence");
+	r_list_free (list);
+	list = r_fs_dir (fs, "/mnt", 0, R_FS_VIEW_FORENSIC);
+	mu_assert_eq (r_list_length (list), 1, "forensic listing without open_id");
+	RFSFile *file = r_list_first (list);
+	RFSFileEvidence *ev = r_fs_file_evidence (file);
+	mu_assert_notnull (ev, "owned evidence");
+	mu_assert_eq (ev->record, 0, "zero is a valid record");
+	mu_assert_eq (ev->parent, UT64_MAX, "unknown parent");
+	mu_assert_eq (r_fs_read (fs, file, 0, 1), -1, "a listing is not a readable handle");
+	r_fs_close (fs, file);
+	r_list_free (list);
+	r_fs_free (fs);
+	mu_end;
+}
+
 static bool test_r_fs_cmd_at(void) {
 	RFS *fs = r_fs_new ();
 	RFSPlugin plugin = { .meta.name = "cmd-test", .cmd_at = cmd_at_test_dispatch };
@@ -554,6 +587,7 @@ int all_tests(void) {
 	mu_run_test (test_r_fs_journal_version_read);
 	mu_run_test (test_r_fs_fat_slack);
 	mu_run_test (test_r_fs_amiga_versions);
+	mu_run_test (test_r_fs_evidence);
 	mu_run_test (test_r_fs_cmd_at);
 	mu_run_test (test_r_fs_bfs_read_whole_file);
 	mu_run_test (test_r_fs_ntfs_fixup_bounds);
