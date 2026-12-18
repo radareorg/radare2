@@ -71,7 +71,9 @@ static void parse_swift_classes(RBinFile *bf, RList *ret, MetaSections *ms, cons
 		symbols = &bf->bo->symbols_vec;
 	}
 	SwiftMachoCtx ctx = { .bf = bf, .relocs = relocs };
+	struct MACH0_(obj_t) *mo = bf->bo->bin_obj;
 	RBinSwiftLoader ld = {
+		.kv = mo->kv,
 		.bf = bf,
 		.user = &ctx,
 		.read_at = swift_mo_read_at,

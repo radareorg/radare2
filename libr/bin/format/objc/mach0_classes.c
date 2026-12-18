@@ -1523,7 +1523,7 @@ RList *MACH0_(parse_classes)(RBinFile *bf, objc_cache_opt_info *oi) {
 	}
 
 	const bool want_swift = !r_sys_getenv_asbool ("RABIN2_MACHO_NOSWIFT");
-	if (want_swift && ms.types.have) {
+	if (want_swift && (ms.types.have || ms.protos.have)) {
 		parse_swift_classes (bf, ret, &ms, relocs, limit);
 	}
 	if (!ms.clslist.size || !ms.clslist.have) {

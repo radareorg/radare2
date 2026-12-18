@@ -9,6 +9,7 @@
 // resolution (relocs/binds); everything else is common swift ABI logic
 typedef struct r_bin_swift_loader_t {
 	RBinFile *bf;
+	Sdb *kv; // optional loader metadata namespace
 	void *user;
 	// read len bytes at a virtual address, returns the amount read
 	int (*read_at)(void *user, ut64 va, ut8 *buf, int len);

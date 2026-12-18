@@ -675,11 +675,44 @@ static void swift_parse_type(RBinSwiftLoader *ld, RList *list, SwiftType st) {
 	free (otypename);
 }
 
-static void swift_parse_protocols(RBinSwiftLoader *ld, RList *list, ut64 va, ut64 size) {
+// Signature constraints precede the witness requirements. Slot zero is the
+// conformance, and associated types and base protocols also consume slots.
+static void swift_protocol_requirements(RBinSwiftLoader *ld, ut64 pd) {
+	if (!ld->kv || swift_names_only (ld->bf) || pd > UT64_MAX - 24) {
+		return;
+	}
+	st32 signature, count;
+	if (!swift_read_s32 (ld, pd + 12, &signature) || !swift_read_s32 (ld, pd + 16, &count)
+			|| signature < 0 || signature > MAX_SWIFT_MEMBERS || count < 0 || count > MAX_SWIFT_MEMBERS) {
+		return;
+	}
+	const int len = signature * 12 + count * 8;
+	ut8 buf[MAX_SWIFT_MEMBERS * 20];
+	if (len && ((ut64)len > UT64_MAX - (pd + 24) || !swift_account (ld, len)
+			|| ld->read_at (ld->user, pd + 24, buf, len) != len)) {
+		return;
+	}
+	sdb_num_setf (ld->kv, signature, 0, "swift.protocol.0x%" PFMT64x ".constraints", pd);
+	sdb_num_setf (ld->kv, count, 0, "swift.protocol.0x%" PFMT64x ".requirements", pd);
+	const char *kinds[] = { "base", "method", "init", "getter", "setter", "read", "modify", "associated_type", "associated_conformance" };
+	int i;
+	for (i = 0; i < count; i++) {
+		const ut32 flags = r_read_le32 (buf + signature * 12 + i * 8);
+		const ut32 kind = flags & 15;
+		const char *name = kind < R_ARRAY_SIZE (kinds) && !(flags & 0xffc0)? kinds[kind]: "unknown";
+		sdb_setf (ld->kv, name, 0, "swift.protocol.0x%" PFMT64x ".slot.%d.kind", pd, i + 1);
+		sdb_num_setf (ld->kv, flags, 0, "swift.protocol.0x%" PFMT64x ".slot.%d.flags", pd, i + 1);
+	}
+}
+
+static void swift_parse_protocols(RBinSwiftLoader *ld, RList *list, ut64 va, ut64 size, int limit) {
 	RBinFile *bf = ld->bf;
 	RBitset *seen = r_bitset_new ();
 	ut32 i;
 	for (i = 0; i < size / 4; i++) {
+		if (limit > 0 && r_list_length (list) >= limit) {
+			break;
+		}
 		const ut64 entry = va + (i * 4);
 		st32 rel;
 		if (!swift_read_s32 (ld, entry, &rel)) {
@@ -688,8 +721,8 @@ static void swift_parse_protocols(RBinSwiftLoader *ld, RList *list, ut64 va, ut6
 		if (!rel) {
 			continue;
 		}
-		const ut64 pd = entry + rel;
-		if ((swift_s32 (ld, pd) & 0x1f) != SWIFT_CDK_PROTOCOL) {
+		const ut64 pd = swift_relative_target (ld, entry, rel, false);
+		if (!pd || pd > UT64_MAX - 24 || (swift_s32 (ld, pd) & 0x1f) != SWIFT_CDK_PROTOCOL) {
 			continue;
 		}
 		if (!r_bitset_set (seen, pd)) {
@@ -706,6 +739,7 @@ static void swift_parse_protocols(RBinSwiftLoader *ld, RList *list, ut64 va, ut6
 		klass->attr.lang = R_BIN_LANG_SWIFT;
 		klass->origin = R_BIN_CLASS_ORIGIN_BIN;
 		klass->addr = pd;
+		swift_protocol_requirements (ld, pd);
 		const st32 atrel = swift_s32 (ld, pd + 20);
 		char *assoc = atrel? swift_str (ld, pd + 20 + atrel): NULL;
 		if (R_STR_ISNOTEMPTY (assoc) && swift_account (ld, strlen (assoc))) {
@@ -885,7 +919,7 @@ R_IPI void r_bin_swift_load_classes(RBinSwiftLoader *ld, RList *out, ut64 types_
 	}
 	r_bitset_free (seen);
 	if (protos_size > 0) {
-		swift_parse_protocols (ld, out, protos_va, protos_size);
+		swift_parse_protocols (ld, out, protos_va, protos_size, limit);
 	}
 	if (ld->mangled_ht) {
 		swift_attach_symbols (ld);
