@@ -29,6 +29,8 @@ typedef struct {
 
 typedef struct {
 	ut32 id;
+	ut32 sequence;
+	ut64 carved;
 	ut32 parent;
 	ut32 next;
 	ut32 target;
@@ -355,7 +357,7 @@ static bool lookup(AmigaFS *fs, const char *path, AmigaEntry *entry) {
 static RFSFile *entry_file(AmigaFS *fs, const AmigaEntry *entry) {
 	RFSFile *file = r_fs_file_new (fs->root, entry->name);
 	file->type = directory (entry)? 'd': entry->type == AMIGA_SOFTLINK? 'l': 'f';
-	file->id = entry->id;
+	file->id = entry->carved? entry->carved: entry->id;
 	file->size = entry->size;
 	file->time = entry->time;
 	file->uid = entry->owner >> 16;
@@ -568,7 +570,7 @@ static bool file_range(RFSFile *file, ut64 off, ut64 limit, RFSRange *range, ut8
 	if (handle->view == AMIGA_ORPHAN) {
 		range->flags |= R_FS_RANGE_ORPHAN | R_FS_RANGE_HEURISTIC;
 	}
-	if (handle->mode & R_FS_OPEN_CONTIGUOUS) {
+	if (handle->entry.carved || (handle->mode & R_FS_OPEN_CONTIGUOUS)) {
 		range->flags |= R_FS_RANGE_HEURISTIC;
 	}
 	if (file->type == 'l') {
@@ -589,7 +591,8 @@ static bool file_range(RFSFile *file, ut64 off, ut64 limit, RFSRange *range, ut8
 		ut8 buf[AMIGA_MAX_BLOCK];
 		ut32 header = handle->entry.target? handle->entry.target: handle->entry.id;
 		ut32 bytes = R_MIN (file->size - off + delta, payload);
-		if (!ofs_data (fs, block, header, index + 1, bytes, buf)) {
+		ut32 first = handle->entry.sequence? handle->entry.sequence: 1;
+		if (!ofs_data (fs, block, header, index + first, bytes, buf)) {
 			range->physical = UT64_MAX;
 			return handle->mode & R_FS_OPEN_SALVAGE;
 		}

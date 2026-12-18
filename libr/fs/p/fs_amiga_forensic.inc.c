@@ -250,7 +250,23 @@ static bool add_deleted_child(AmigaIndex *index, ut64 parent, AmigaEntry *entry)
 	return r_list_append (children, entry) != NULL;
 }
 
-static bool remember_deleted(AmigaIndex *index, const AmigaEntry *entry) {
+static ut32 evidence_flags(AmigaView source) {
+	if (source == AMIGA_DELETED) {
+		return R_FS_FILE_DELETED | R_FS_FILE_HEURISTIC;
+	}
+	return source == AMIGA_ORPHAN? R_FS_FILE_HEURISTIC: 0;
+}
+
+#include "fs_amiga_carve.inc.c"
+
+typedef struct {
+	AmigaFS *fs;
+	AmigaIndex *index;
+	AmigaPieces pieces;
+} AmigaDeletedScan;
+
+static bool remember_deleted(void *user, const AmigaEntry *entry) {
+	AmigaIndex *index = user;
 	AmigaEntry *copy = R_NEW (AmigaEntry);
 	*copy = *entry;
 	if (!r_list_append (index->deleted, copy)) {
@@ -258,6 +274,17 @@ static bool remember_deleted(AmigaIndex *index, const AmigaEntry *entry) {
 		return false;
 	}
 	return true;
+}
+
+static bool deleted_block(void *user, ut32 block, const ut8 *buf) {
+	AmigaDeletedScan *scan = user;
+	AmigaFS *fs = scan->fs;
+	AmigaEntry entry;
+	if (r_read_be32 (buf) == AMIGA_HEADER && r_read_be32 (buf + 4) == block
+			&& checksum (fs, buf) && parse_entry (fs, block, buf, &entry) && !entry.target) {
+		return remember_deleted (scan->index, &entry);
+	}
+	return collect_piece (fs, &scan->pieces, block, buf);
 }
 
 static bool scan_deleted(AmigaFS *fs, AmigaIndex *index, const RBreakBind *brk) {
@@ -270,11 +297,9 @@ static bool scan_deleted(AmigaFS *fs, AmigaIndex *index, const RBreakBind *brk) 
 	index->children = ht_up_new (NULL, free_children, NULL);
 	index->deleted = r_list_newf (free);
 	RBitset *dirs = r_bitset_new ();
-	RIOBind *io = &fs->root->iob;
-	const ut32 chunk = 65536;
-	ut8 *buf = malloc (chunk);
+	AmigaDeletedScan scan = { .fs = fs, .index = index };
 	bool ok = false;
-	if (!index->children || !index->deleted || !dirs || !buf) {
+	if (!index->children || !index->deleted || !dirs) {
 		goto done;
 	}
 	ut32 *dir;
@@ -283,36 +308,18 @@ static bool scan_deleted(AmigaFS *fs, AmigaIndex *index, const RBreakBind *brk) 
 			goto done;
 		}
 	}
-	ut32 block = 2;
-	while (block < fs->blocks) {
-		if (r_break_check (brk)) {
-			goto done;
-		}
-		if (!recoverable (index, block, AMIGA_DELETED)) {
-			block++;
-			continue;
-		}
-		ut32 count = R_MIN (fs->blocks - block, chunk / fs->block_size);
-		ut32 bytes = count * fs->block_size;
-		if (io->read_at (io->io, block_offset (fs, block), buf, bytes) != bytes) {
-			goto done;
-		}
-		ut32 i;
-		for (i = 0; i < count; i++, block++) {
-			const ut8 *header = buf + i * fs->block_size;
-			AmigaEntry entry;
-			if (r_read_be32 (header) == AMIGA_HEADER && r_read_be32 (header + 4) == block
-					&& recoverable (index, block, AMIGA_DELETED) && checksum (fs, header) && parse_entry (fs, block, header, &entry)
-					&& !entry.target) {
-				if ((entry.type == AMIGA_DIR && !r_bitset_set (dirs, block)) || !remember_deleted (index, &entry)) {
-					goto done;
-				}
-			}
-		}
+	if (!scan_volume (fs, index, brk, deleted_block, &scan)
+			|| !group_pieces (fs, index, &scan.pieces, remember_deleted, index, brk)) {
+		goto done;
 	}
 	// A retained parent directory may occur later on disk than its children.
 	RListIter *iter;
 	AmigaEntry *entry;
+	r_list_foreach (index->deleted, iter, entry) {
+		if (entry->type == AMIGA_DIR && !r_bitset_set (dirs, entry->id)) {
+			goto done;
+		}
+	}
 	r_list_foreach (index->deleted, iter, entry) {
 		ut64 parent = r_bitset_test (dirs, entry->parent)? entry->parent: AMIGA_DETACHED;
 		if (!add_deleted_child (index, parent, entry)) {
@@ -322,7 +329,7 @@ static bool scan_deleted(AmigaFS *fs, AmigaIndex *index, const RBreakBind *brk) 
 	ok = true;
 done:
 	r_bitset_free (dirs);
-	free (buf);
+	AmigaPieces_fini (&scan.pieces);
 	if (!ok) {
 		ht_up_free (index->children);
 		index->children = NULL;
@@ -386,6 +393,9 @@ R_IPI RList *amiga_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 		r_list_foreach (entries, iter, entry) {
 			RFSFile *file = entry_file (fs, entry);
 			file->flags = R_FS_FILE_DELETED | R_FS_FILE_HEURISTIC;
+			if (entry->carved && (entry->sequence != 1 || entry->next)) {
+				file->flags |= R_FS_FILE_PARTIAL;
+			}
 			if (!r_list_append (list, file)) {
 				r_fs_file_free (file);
 				break;
@@ -406,13 +416,6 @@ done:
 	return list;
 }
 
-static ut32 evidence_flags(AmigaView source) {
-	if (source == AMIGA_DELETED) {
-		return R_FS_FILE_DELETED | R_FS_FILE_HEURISTIC;
-	}
-	return source == AMIGA_ORPHAN? R_FS_FILE_HEURISTIC: 0;
-}
-
 R_IPI RFSFile *amiga_open_id(RFSRoot *root, ut64 id, ut32 flags) {
 	if (flags & ~(R_FS_OPEN_RECOVER | R_FS_OPEN_CONTIGUOUS | R_FS_OPEN_SALVAGE)) {
 		return NULL;
@@ -422,7 +425,9 @@ R_IPI RFSFile *amiga_open_id(RFSRoot *root, ut64 id, ut32 flags) {
 	AmigaEntry entry;
 	RFSFile *file = NULL;
 	AmigaView source;
-	if (index && entry_by_id (fs, index, id, &entry, &source)
+	if (index && (id & ~0xffffffffULL) == AMIGA_OFS_CHAIN) {
+		file = open_ofs_chain (fs, index, (ut32)id, flags);
+	} else if (index && entry_by_id (fs, index, id, &entry, &source)
 			&& (!(flags & R_FS_OPEN_CONTIGUOUS) || (source == AMIGA_DELETED && entry.type == AMIGA_FILE))) {
 		file = open_entry (fs, &entry);
 		if (source != AMIGA_LIVE) {

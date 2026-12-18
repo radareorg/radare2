@@ -71,40 +71,12 @@ typedef struct {
 	PJ *pj;
 	AmigaIndex *index;
 	AmigaRecords *events;
+	AmigaPieces pieces;
 } AmigaInspect;
 
 static bool inspect_break(void *user) {
 	RFS *rfs = user;
 	return rfs->csb.is_breaked && rfs->csb.is_breaked (rfs->csb.cons);
-}
-
-static bool scan_volume(AmigaFS *fs, const RBreakBind *brk, bool (*visit)(void *, ut32, const ut8 *), void *user) {
-	RIOBind *io = &fs->root->iob;
-	const ut32 chunk = 65536;
-	ut8 *buf = malloc (chunk);
-	if (!buf) {
-		return false;
-	}
-	ut32 block = 2;
-	bool ok = true;
-	while (block < fs->blocks) {
-		ut32 count = R_MIN (fs->blocks - block, chunk / fs->block_size);
-		ut32 bytes = count * fs->block_size;
-		if (r_break_check (brk) || io->read_at (io->io, block_offset (fs, block), buf, bytes) != bytes) {
-			ok = false;
-			break;
-		}
-		ut32 i;
-		for (i = 0; i < count; i++, block++) {
-			if (!visit (user, block, buf + i * fs->block_size)) {
-				ok = false;
-				goto done;
-			}
-		}
-	}
-done:
-	free (buf);
-	return ok;
 }
 
 static void show_record(AmigaInspect *scan, const AmigaRecord *record) {
@@ -253,6 +225,33 @@ static void record_comment(AmigaFS *fs, const ut8 *buf, AmigaRecord *record) {
 	}
 }
 
+static bool show_chain(void *user, const AmigaEntry *entry) {
+	AmigaInspect *scan = user;
+	AmigaFS *fs = scan->fs;
+	PJ *pj = scan->pj;
+	const char *state = entry_source (scan->index, entry->first);
+	ut64 logical = (ut64)(entry->sequence - 1) * (fs->block_size - fs->skip);
+	ut64 offset = block_offset (fs, entry->first) + fs->skip;
+	if (pj) {
+		pj_o (pj);
+		pj_ks (pj, "source", "ofs-data");
+		pj_ks (pj, "state", state);
+		pj_kn (pj, "id", entry->carved);
+		pj_kn (pj, "header", entry->id);
+		pj_kn (pj, "offset", offset);
+		pj_kn (pj, "logical", logical);
+		pj_kn (pj, "size", entry->size);
+		pj_kb (pj, "partial", logical || entry->next);
+		pj_end (pj);
+	} else {
+		RFS *rfs = scan->rfs;
+		rfs->csb.cb_printf (rfs->csb.cons, "ofs-data %s id=0x%"PFMT64x" header=%u offset=0x%"PFMT64x
+			" logical=%"PFMT64u" size=%u%s\n", state, entry->carved, entry->id, offset, logical,
+			entry->size, logical || entry->next? " partial": "");
+	}
+	return true;
+}
+
 static bool inspect_record(void *user, ut32 block, const ut8 *buf) {
 	AmigaInspect *scan = user;
 	AmigaFS *fs = scan->fs;
@@ -269,14 +268,18 @@ static bool inspect_record(void *user, ut32 block, const ut8 *buf) {
 		record_comment (fs, buf, &record);
 		return emit_record (scan, &record);
 	}
-	return true;
+	return scan->events || collect_piece (fs, &scan->pieces, block, buf);
 }
 
 static bool inspect_headers(AmigaInspect *scan, const RBreakBind *brk, bool timeline) {
 	AmigaRecords events = {0};
 	scan->events = timeline? &events: NULL;
 	scan->index = get_index (scan->fs, brk);
-	bool ok = scan->index && scan_volume (scan->fs, brk, inspect_record, scan);
+	bool ok = scan->index && scan_volume (scan->fs, NULL, brk, inspect_record, scan);
+	if (ok && !timeline) {
+		ok = group_pieces (scan->fs, scan->index, &scan->pieces, show_chain, scan, brk);
+	}
+	AmigaPieces_fini (&scan->pieces);
 	release_index (scan->fs, scan->index);
 	if (timeline && !r_break_check (brk)) {
 		AmigaRecords_sort (&events, compare_records);
@@ -300,7 +303,7 @@ R_IPI bool amiga_cmd_at(RFS *rfs, RFSRoot *root, const char *cmd) {
 	if (!strcmp (cmd, "?")) {
 		rfs->csb.cb_printf (rfs->csb.cons,
 			"m:boot[j]   Inspect boot checksum, code and volume dates\n"
-			"m:carve[j]  Scan non-live headers even when allocation is unknown\n"
+			"m:carve[j]  Scan retained headers and OFS data chains for mgx\n"
 			"m:cache[j]  Scan DOS4/5 directory caches and unused record space\n"
 			"m:timeline[j]  Sort live, retained and cached modification dates\n");
 		return true;
@@ -329,7 +332,7 @@ R_IPI bool amiga_cmd_at(RFS *rfs, RFSRoot *root, const char *cmd) {
 		if (timeline || carve) {
 			ok = inspect_headers (&scan, &brk, timeline);
 		} else if (fs->dos == 4 || fs->dos == 5) {
-			ok = scan_volume (fs, &brk, inspect_cache, &scan);
+			ok = scan_volume (fs, NULL, &brk, inspect_cache, &scan);
 		}
 		if (pj) {
 			pj_end (pj);
