@@ -3836,6 +3836,8 @@ static void parse_objc_stubs(RBinFile *bf, struct MACH0_(obj_t) *mo) {
 	}
 	set_u_free (named);
 }
+
+#include "swift_async.inc.c"
 #endif
 
 static bool parse_function_start_symbols(RBinFile *bf, struct MACH0_(obj_t) * mo, HtPP *symcache) {
@@ -3940,6 +3942,7 @@ const bool MACH0_(load_symbols)(struct MACH0_(obj_t) * mo) {
 	const bool has_strip_marker = parse_symbols (bf, mo, symcache);
 #if R_BIN_MACH064
 	parse_objc_stubs (bf, mo);
+	const size_t first_unnamed = RVecRBinSymbol_length (mo->symbols_vec);
 #endif
 	if (symcache) {
 		if (mo->parse_start_symbols && mo->options.load_unnamed) {
@@ -3950,6 +3953,9 @@ const bool MACH0_(load_symbols)(struct MACH0_(obj_t) * mo) {
 		}
 		ht_pp_free (symcache);
 	}
+#if R_BIN_MACH064
+	parse_swift_async (bf, mo, first_unnamed);
+#endif
 	if (has_strip_marker) {
 		mo->dbg_info |= R_BIN_DBG_STRIPPED;
 	}
