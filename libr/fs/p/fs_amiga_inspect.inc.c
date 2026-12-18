@@ -61,6 +61,7 @@ typedef struct {
 	const char *source;
 	ut64 offset;
 	char comment[159];
+	bool damaged;
 } AmigaRecord;
 
 R_VEC_TYPE (AmigaRecords, AmigaRecord);
@@ -91,14 +92,19 @@ static bool add_evidence(AmigaInspect *scan, const AmigaEntry *entry, const Amig
 		return true;
 	}
 	RFSFile *file = entry_file (fs, entry);
-	bool known = !cache && index->bitmap && index->complete;
+	bool damaged = record && record->damaged;
+	bool known = !damaged && !cache && index->bitmap && index->complete;
 	AmigaView view = known && is_free (index, block)? AMIGA_DELETED: AMIGA_ORPHAN;
-	file->flags = evidence_flags (entry, view) | R_FS_FILE_CHECKSUM_VALID;
+	file->flags = evidence_flags (entry, view);
+	file->flags |= damaged? R_FS_FILE_CHECKSUM_INVALID: R_FS_FILE_CHECKSUM_VALID;
 	if (!known) {
 		file->flags |= R_FS_FILE_UNKNOWN;
 		file->off = file->id = UT64_MAX;
 	} else if (view == AMIGA_ORPHAN) {
 		file->flags |= R_FS_FILE_ORPHAN;
+	}
+	if (entry->target || (view == AMIGA_ORPHAN && entry->type != AMIGA_FILE)) {
+		file->id = UT64_MAX;
 	}
 	const char *source = cache? record->source: record? "header": fs->skip? "ofs-data": "ffs-list";
 	RFSFileEvidence *ev = r_fs_file_add_evidence (file, source);
@@ -134,7 +140,17 @@ static bool add_evidence(AmigaInspect *scan, const AmigaEntry *entry, const Amig
 
 static bool emit_record(AmigaInspect *scan, const AmigaRecord *record) {
 	if (scan->files) {
-		return (scan->parent && scan->parent != record->entry.parent) || add_evidence (scan, &record->entry, record);
+		ut32 parent = record->entry.parent;
+		if (scan->parent == AMIGA_DETACHED) {
+			AmigaEntry dir;
+			if (parent == scan->fs->root_block || r_bitset_test (scan->index->live, parent)
+					|| (is_free (scan->index, parent) && read_entry (scan->fs, parent, &dir) && directory (&dir))) {
+				return true;
+			}
+		} else if (scan->parent && scan->parent != parent) {
+			return true;
+		}
+		return add_evidence (scan, &record->entry, record);
 	}
 	if (scan->events) {
 		AmigaRecord *event = AmigaRecords_emplace_back (scan->events);
@@ -377,13 +393,19 @@ static bool inspect_record(void *user, ut32 block, const ut8 *buf) {
 			|| collect_piece (fs, &scan->pieces, block, buf);
 	}
 	AmigaRecord record = { .offset = block_offset (fs, block) };
-	if (r_read_be32 (buf + 4) == block && checksum (fs, buf) && parse_entry (fs, block, buf, &record.entry)
-			&& (!scan->events || record.entry.time)) {
-		record.source = scan->files? NULL: entry_source (scan->index, block);
-		record_comment (fs, buf, &record);
-		return emit_record (scan, &record);
+	if (r_read_be32 (buf + 4) != block || !parse_entry (fs, block, buf, &record.entry)
+			|| (scan->events && !record.entry.time)) {
+		return true;
 	}
-	return true;
+	record.damaged = !checksum (fs, buf);
+	if (record.damaged && !scan->files) {
+		return true;
+	}
+	record.source = scan->files? NULL: entry_source (scan->index, block);
+	if (!record.damaged) {
+		record_comment (fs, buf, &record);
+	}
+	return emit_record (scan, &record);
 }
 
 static bool scan_records(AmigaInspect *scan, const RBreakBind *brk) {

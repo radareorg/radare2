@@ -205,6 +205,14 @@ static bool test_r_fs_amiga_versions(void) {
 	mu_assert_notnull (r_io_open_at (io, "bins/fs/amiga/ofs.adf", R_PERM_R, 0, base), "map OFS image");
 	mu_assert_null (r_fs_mount (fs, "ffs", "/a", base), "reject OFS as FFS");
 	mu_assert_notnull (r_fs_mount (fs, NULL, "/a", base), "detect the mapped OFS image");
+	RList *entries = r_fs_dir (fs, "/a", UT64_MAX, R_FS_VIEW_FORENSIC);
+	RFSFile *note = r_list_first (entries);
+	RFSFileEvidence *ev = r_fs_file_evidence (note);
+	mu_assert_notnull (ev, "OFS header evidence");
+	mu_assert_eq (ev->record, 956, "volume-relative block number");
+	mu_assert_eq (ev->metadata, base + 956 * 512, "mapped header offset");
+	mu_assert_eq (note->off, base + 957 * 512 + 24, "mapped payload offset");
+	r_list_free (entries);
 	VersionTest test = { .keep_going = true };
 	mu_assert_eq (r_fs_versions (fs, "/a/note", UT64_MAX, version_test_record, &test, NULL), R_FS_WALK_COMPLETE, "find retained Note");
 	mu_assert_eq (test.count, 2, "one current and one deleted header");

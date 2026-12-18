@@ -294,3 +294,25 @@ unknown cache-slack ReadMe size=16 modified=1116462303 record=868 parent=867 met
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=Amiga mdxv keeps damaged header metadata out of recovery and finds detached children
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00000000 @ 0x77814
+mdxvj /root~{[0].checksum_invalid}
+mdxv /root~?unknown header Note
+mdx /root~?Note
+wx 00000000 @ 0x77c00
+mdxvj /root 0x100000000~{[0].name}
+mdxvj /root 0x100000000~{[0].parent}
+EOF2
+EXPECT=<<EOF2
+true
+1
+0
+Child
+958
+EOF2
+EXPECT_ERR=
+RUN
