@@ -264,6 +264,9 @@ static SwiftType swift_parse_type_entry(RBinSwiftLoader *ld, ut64 typeaddr) {
 			if (flags & (1 << 7)) { // generic: skip the generic context header
 				const ut32 nparams = (ut32)swift_s32 (ld, p + 8) & 0xffff;
 				const ut32 nreqs = ((ut32)swift_s32 (ld, p + 8)) >> 16;
+				if (!nparams || nparams > MAX_SWIFT_MEMBERS || nreqs > MAX_SWIFT_MEMBERS || swift_s32 (ld, p + 12) & 0xffff0000) {
+					return st;
+				}
 				p += 16 + ((nparams + 3) & ~3) + nreqs * 12;
 			}
 			if (tcd & SWIFT_TCD_CLASS_HAS_RESILIENT_SUPER) {
@@ -643,6 +646,56 @@ static void swift_parse_overrides(RBinSwiftLoader *ld, RBinClass *klass, SwiftTy
 	}
 }
 
+// The generic context follows the fixed nominal descriptor. Parameter bytes
+// are rounded up to a word before the 12-byte requirement records.
+static void swift_generic_context(RBinSwiftLoader *ld, SwiftType st) {
+	const int fixed = st.kind == SWIFT_CDK_CLASS? 44: 28;
+	if (!ld->kv || !(st.flags & 0x80) || st.addr > UT64_MAX - fixed - 16) {
+		return;
+	}
+	const ut64 start = st.addr + fixed;
+	ut8 header[16];
+	if (ld->read_at (ld->user, start, header, sizeof (header)) != sizeof (header)) {
+		return;
+	}
+	const ut32 params = r_read_le16 (header + 8);
+	const ut32 reqs = r_read_le16 (header + 10);
+	const ut32 keys = r_read_le16 (header + 12);
+	const ut32 flags = r_read_le16 (header + 14);
+	if (!params || params > MAX_SWIFT_MEMBERS || reqs > MAX_SWIFT_MEMBERS) {
+		return;
+	}
+	const ut32 padded = (params + 3) & ~3;
+	const int len = padded + 12 * reqs;
+	ut8 buf[MAX_SWIFT_MEMBERS * 13];
+	if (start + 16 > UT64_MAX - len || !swift_account (ld, 16 + len)
+			|| ld->read_at (ld->user, start + 16, buf, len) != len) {
+		return;
+	}
+	sdb_num_setf (ld->kv, params, 0, "swift.generic.0x%" PFMT64x ".parameters", st.addr);
+	sdb_num_setf (ld->kv, reqs, 0, "swift.generic.0x%" PFMT64x ".requirements", st.addr);
+	sdb_num_setf (ld->kv, keys, 0, "swift.generic.0x%" PFMT64x ".key_arguments", st.addr);
+	sdb_num_setf (ld->kv, flags, 0, "swift.generic.0x%" PFMT64x ".flags", st.addr);
+	ut32 i;
+	for (i = 0; i < params; i++) {
+		sdb_num_setf (ld->kv, buf[i], 0, "swift.generic.0x%" PFMT64x ".parameter.%u.flags", st.addr, i);
+	}
+	for (i = 0; i < reqs; i++) {
+		const ut32 off = padded + i * 12;
+		const ut64 rec = start + 16 + off;
+		const ut32 kind = r_read_le32 (buf + off);
+		sdb_num_setf (ld->kv, rec, 0, "swift.generic.0x%" PFMT64x ".requirement.%u.record", st.addr, i);
+		sdb_num_setf (ld->kv, kind, 0, "swift.generic.0x%" PFMT64x ".requirement.%u.flags", st.addr, i);
+		// Only protocol requirements carry a relative protocol descriptor here.
+		if (!(kind & 0x1f) && !(r_read_le32 (buf + off + 8) & 2)) {
+			const ut64 pd = swift_descriptor_ref (ld, rec + 8);
+			if (pd && (swift_s32 (ld, pd) & 0x1f) == SWIFT_CDK_PROTOCOL) {
+				sdb_num_setf (ld->kv, pd, 0, "swift.generic.0x%" PFMT64x ".requirement.%u.protocol", st.addr, i);
+			}
+		}
+	}
+}
+
 static void swift_parse_type(RBinSwiftLoader *ld, RList *list, SwiftType st) {
 	RBinFile *bf = ld->bf;
 	char *qname = swift_context_qualname (ld, st.addr);
@@ -684,6 +737,7 @@ static void swift_parse_type(RBinSwiftLoader *ld, RList *list, SwiftType st) {
 		ht_pp_insert (ld->mangled_ht, mangled, klass);
 	}
 	if (!swift_names_only (bf)) {
+		swift_generic_context (ld, st);
 		if (st.fields != UT64_MAX) {
 			swift_parse_fields (ld, klass, st.fields, st.addr,
 				st.kind == SWIFT_CDK_STRUCT, st.kind == SWIFT_CDK_ENUM);
