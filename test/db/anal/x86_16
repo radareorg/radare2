@@ -118,11 +118,38 @@ e anal.hasnext=0
 wx e9c300 @ f000:ffaa
 s f000:ffaa
 pi 1
+?v $ij
+wx 66e9c3000000
+pi 1
+?v $ij
 EOF
 EXPECT=<<EOF
 jmp 0xf0070
+0xf0070
+jmp 0x100073
+0x100073
 EOF
-BROKEN=1
+RUN
+
+NAME=x86-16 relative call and short branch wrap backwards
+FILE=malloc://1024k
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=16
+s 0xf0000
+wx e8fcff
+pi 1
+?v $ij
+wx 74fc
+pi 1
+?v $ij
+EOF
+EXPECT=<<EOF
+call 0xfffff
+0xfffff
+je 0xffffe
+0xffffe
+EOF
 RUN
 
 NAME=16bit segment bounds 2

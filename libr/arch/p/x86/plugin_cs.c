@@ -4693,6 +4693,18 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->size = 1;
 	} else {
 		cs_x86 *x = &insn->detail->x86;
+		// Wrap the 16-bit IP within the current 64 KiB window.
+		if (mode == CS_MODE_16 && x->op_count == 1 && x->operands[0].type == X86_OP_IMM
+				&& x->encoding.imm_size != 4 && cs_insn_group (handle, insn, X86_GRP_BRANCH_RELATIVE)) {
+			const ut64 target = (addr & ~0xffffULL) | (ut16)x->operands[0].imm;
+			if (target != (ut64)x->operands[0].imm) {
+				x->operands[0].imm = target;
+				if (mask & R_ARCH_OP_MASK_DISASM) {
+					const char *fmt = as->config->syntax == R_ARCH_SYNTAX_MASM? "0%"PFMT64x"h": "0x%"PFMT64x;
+					snprintf (insn->op_str, sizeof (insn->op_str), fmt, target);
+				}
+			}
+		}
 		// Capstone's AT&T printer puts the EVEX mask before its destination.
 		if (x->opcode[0] == 0x62 && INSOPS > 1 && INSOP (0).type == X86_OP_REG
 				&& INSOP (0).reg >= X86_REG_K0 && INSOP (0).reg <= X86_REG_K7
