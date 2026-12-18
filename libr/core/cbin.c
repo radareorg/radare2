@@ -5043,8 +5043,13 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 					if (lang && *lang != '?') {
 						pj_ks (pj, "lang", lang);
 					}
-					if (sym->attr.lang == R_BIN_LANG_SWIFT && sym->attr.offset > 0) {
-						pj_ki (pj, "swiftSlot", sym->attr.offset);
+					if (sym->attr.lang == R_BIN_LANG_SWIFT && sym->attr.offset) {
+						const int slot = sym->attr.offset;
+						if (slot < 0) {
+							pj_ki (pj, "swiftRelativeSlot", ~slot);
+						} else {
+							pj_ki (pj, "swiftSlot", slot);
+						}
 						if (sym->attr.ns) {
 							pj_ks (pj, "swiftOverride", sym->attr.ns);
 						}

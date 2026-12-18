@@ -452,19 +452,28 @@ static void swift_parse_fields(RBinSwiftLoader *ld, RBinClass *klass, ut64 fd, u
 	free (offsets);
 }
 
-// VTableOffset is a word index from the class metadata address point.
-// A resilient superclass instead makes it relative to runtime bounds.
+static bool swift_resilient_super(SwiftType st) {
+	return (st.flags >> 16) & SWIFT_TCD_CLASS_HAS_RESILIENT_SUPER;
+}
+
+// Positive offsets are fixed metadata slots. Complement relative slots so
+// the first immediate member stays distinct from an unknown offset (zero).
 static int swift_vtable_slot(RBinSwiftLoader *ld, SwiftType st, ut32 index) {
-	if (!st.vtable || ((st.flags >> 16) & SWIFT_TCD_CLASS_HAS_RESILIENT_SUPER)) {
-		return -1;
+	if (!st.vtable) {
+		return 0;
+	}
+	const bool relative = swift_resilient_super (st);
+	if (relative && (!st.super_addr || !swift_s32 (ld, st.addr + 24))) {
+		return 0;
 	}
 	const st32 base = swift_s32 (ld, st.vtable);
-	const st32 words = swift_s32 (ld, st.addr + 28);
+	const st32 words = swift_s32 (ld, st.addr + (relative? 32: 28));
 	const ut32 count = (ut32)swift_s32 (ld, st.vtable + 4);
-	if (base <= 0 || words <= base || count > MAX_SWIFT_MEMBERS || count > (ut32)(words - base) || index >= count) {
-		return -1;
+	if (base < 0 || (!relative && !base) || words <= base || count > MAX_SWIFT_MEMBERS || count > (ut32)(words - base) || index >= count) {
+		return 0;
 	}
-	return base + index;
+	const int slot = base + index;
+	return relative? ~slot: slot;
 }
 
 static void swift_add_method(RBinSwiftLoader *ld, RBinClass *klass, const char *prefix, ut32 index,
@@ -508,7 +517,7 @@ static void swift_add_method(RBinSwiftLoader *ld, RBinClass *klass, const char *
 	if (mflags & SWIFT_MDF_ASYNC) {
 		sym->attr.flags |= R_BIN_ATTR_ASYNC;
 	}
-	if (slot >= 0) {
+	if (slot) {
 		// Store Swift word slots separately to keep existing method flags stable.
 		sym->attr.offset = slot;
 		sym->attr.ns = owner? strdup (owner): NULL;
@@ -598,7 +607,7 @@ static void swift_parse_overrides(RBinSwiftLoader *ld, RBinClass *klass, SwiftTy
 		const ut32 index = (method - first) / 8;
 		const int slot = swift_vtable_slot (ld, parent, index);
 		st32 flags;
-		if (slot < 0 || slot >= swift_s32 (ld, st.addr + 28)
+		if (!slot || (!swift_resilient_super (st) && (slot < 0 || slot >= swift_s32 (ld, st.addr + 28)))
 				|| !swift_read_s32 (ld, method, &flags) || SWIFT_MDF_KIND (flags) > 5) {
 			continue;
 		}
@@ -658,7 +667,7 @@ static void swift_parse_type(RBinSwiftLoader *ld, RList *list, SwiftType st) {
 		if (st.vtable) {
 			swift_parse_vtable (ld, klass, st, mangled);
 		}
-		if (st.overrides && st.super_addr && !((st.flags >> 16) & SWIFT_TCD_CLASS_HAS_RESILIENT_SUPER)) {
+		if (st.overrides && st.super_addr) {
 			swift_parse_overrides (ld, klass, st, mangled);
 		}
 	}
