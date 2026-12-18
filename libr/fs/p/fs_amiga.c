@@ -434,6 +434,8 @@ static bool valid_list(AmigaFS *fs, const ut8 *buf, ut32 block, ut32 header) {
 		&& (st32)r_read_be32 (buf + fs->block_size - 4) == AMIGA_FILE && checksum (fs, buf);
 }
 
+#include "fs_amiga_carve.inc.c"
+
 static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen, AmigaIndex *guard, ut32 *last) {
 	AmigaEntry *entry = &handle->entry;
 	ut32 header = entry->target? entry->target: entry->id;
@@ -519,61 +521,72 @@ static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen, AmigaIndex
 	return true;
 }
 
-// Deleted OFS files can retain the linked data chain after losing a pointer table.
+// A retained file may have only a linked tail. A carved file has no size until the chain ends.
 static bool recover_ofs_tail(AmigaFS *fs, AmigaFile *handle, AmigaIndex *guard) {
-	ut8 buf[AMIGA_MAX_BLOCK];
+	AmigaEntry *entry = &handle->entry;
 	ut32 payload = fs->block_size - fs->skip;
 	ut32 count = AmigaBlocks_length (&handle->data);
-	ut32 header = handle->entry.id;
-	ut32 remaining = handle->entry.size - count * payload;
-	ut32 block = handle->entry.first;
+	ut32 block = entry->first;
+	ut8 buf[AMIGA_MAX_BLOCK];
 	if (count) {
-		if (!ofs_data (fs, *AmigaBlocks_last (&handle->data), header, count, payload, buf)) {
+		if (!ofs_data (fs, *AmigaBlocks_last (&handle->data), entry->id, count, payload, buf)) {
 			return false;
 		}
 		block = r_read_be32 (buf + 16);
 	}
-	while (remaining) {
-		if (!valid_block (fs, block)) {
-			return false;
-		}
+	ut32 size = count * payload;
+	ut32 sequence = entry->carved? entry->sequence: count + 1;
+	while (valid_block (fs, block)) {
 		if (!recoverable (guard, block, handle->view)) {
 			handle->flags |= R_FS_FILE_CONFLICT;
-			return false;
+			break;
 		}
-		ut32 size = R_MIN (payload, remaining);
-		count++;
-		if (!ofs_data (fs, block, header, count, size, buf)) {
-			return false;
+		AmigaPiece piece;
+		if (!read_block (fs, block, buf) || !ofs_piece (fs, block, buf, &piece)
+				|| piece.header != entry->id || piece.sequence != sequence
+				|| (!entry->carved && piece.size != R_MIN (payload, entry->size - size))) {
+			break;
 		}
 		ut32 *slot = AmigaBlocks_emplace_back (&handle->data);
 		if (!slot) {
 			return false;
 		}
 		*slot = block;
-		block = r_read_be32 (buf + 16);
-		remaining -= size;
+		size += piece.size;
+		sequence++;
+		block = piece.next;
+		if (piece.size < payload || (!entry->carved && size == entry->size)) {
+			break;
+		}
 	}
-	return true;
+	if (entry->carved) {
+		entry->size = size;
+		entry->next = block;
+		return !block && entry->sequence == 1;
+	}
+	return size == entry->size;
 }
 
 static int prepare_file(RFSFile *file, AmigaIndex *guard) {
 	AmigaFile *handle = file->ptr;
-	if (!handle->status) {
-		handle->status = R_FS_WALK_COMPLETE;
-		if (file->size && file->type == 'f') {
-			AmigaFS *fs = file->root->ptr;
-			RBitset *seen = r_bitset_new ();
-			bool ok = seen && map_blocks (fs, handle, seen, guard, NULL);
-			r_bitset_free (seen);
-			if (!ok && guard && fs->skip && !handle->flags && !(handle->mode & R_FS_OPEN_CONTIGUOUS)) {
-				ok = recover_ofs_tail (fs, handle, guard);
-			}
-			if (!ok || handle->flags || handle->entry.carved) {
-				file->flags |= handle->flags | R_FS_FILE_PARTIAL;
-				handle->status = R_FS_WALK_PARTIAL;
-			}
-		}
+	if (handle->status || file->type != 'f' || !file->size) {
+		return handle->status? handle->status: R_FS_WALK_COMPLETE;
+	}
+	AmigaFS *fs = file->root->ptr;
+	bool carved = handle->entry.carved != 0;
+	bool ok = false;
+	if (!carved || !fs->skip) {
+		RBitset *seen = r_bitset_new ();
+		ok = seen && map_blocks (fs, handle, seen, guard, NULL) && !carved;
+		r_bitset_free (seen);
+	}
+	if (!ok && guard && fs->skip && !handle->flags && !(handle->mode & R_FS_OPEN_CONTIGUOUS)) {
+		ok = recover_ofs_tail (fs, handle, guard);
+		file->size = handle->entry.size;
+	}
+	handle->status = ok && !handle->flags? R_FS_WALK_COMPLETE: R_FS_WALK_PARTIAL;
+	if (handle->status == R_FS_WALK_PARTIAL) {
+		file->flags |= handle->flags | R_FS_FILE_PARTIAL;
 	}
 	return handle->status;
 }

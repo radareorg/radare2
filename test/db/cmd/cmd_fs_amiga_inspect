@@ -92,6 +92,7 @@ wx 00000008000003c1000000020000001b000000009d8819b0776f20626c6f636b732c206120646
 w0 512 @ 0x78600
 wx 00000180e1bffcab @ 0x78410
 m:carvej~{[3]}
+miv /root 0x2000003c2
 miej /root 0x2000003c2
 mgxj /root 0x2000003c2 chain 480
 mfoj /root 0x30018
@@ -104,6 +105,7 @@ mgxj /root 0x200000180
 EOF2
 EXPECT=<<EOF2
 {"source":"ofs-data","state":"deleted","id":8589935554,"header":961,"offset":492568,"logical":0,"size":515,"partial":false}
+carved identity object=961 size=515 id=0x2000003c2
 {"ranges":[{"logical":0,"physical":492568,"size":488,"flags":33},{"logical":488,"physical":196632,"size":27,"flags":33}],"status":"complete","flags":3}
 {"status":"complete","flags":3,"available":515,"complete":true,"size":515,"offset":480,"hex":"4163726f73732074776f20626c6f636b732c20612064656c657465642066696c652e0a"}
 {"offset":196632,"live":[],"deleted":["/root/[detached]/ofs-961-962"]}
