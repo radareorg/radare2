@@ -1450,6 +1450,15 @@ EOF
 EXPECT_ERR=
 RUN
 
+NAME=rabin2 -O d/s skips the absolute COFF symbols of a PE
+FILE=--
+CMDS=rabin2 -O d/s/8 bins/pe/a2.exe~?
+EXPECT=<<EOF
+128
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=rabin2 -O invalid arguments (#15449)
 FILE=bins/elf/analysis/x86-helloworld-gcc
 CMDS=<<EOF

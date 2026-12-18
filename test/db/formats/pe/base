@@ -41,11 +41,11 @@ isq~?
 iiq~?
 EOF
 EXPECT=<<EOF
-105
+124
 20
-105
+124
 20
-105
+124
 20
 EOF
 RUN
