@@ -27,6 +27,8 @@ typedef struct r_bin_swift_loader_t {
 	ut64 conformances_va, conformances_size;
 	ut64 captures_va, captures_size;
 	ut64 typeref_va, typeref_size;
+	ut64 associated_va, associated_size;
+	ut64 reflstr_va, reflstr_size;
 	// internal state
 	HtUP *symbols_ht;
 	HtPP *mangled_ht;

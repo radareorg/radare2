@@ -233,10 +233,10 @@ static char *swift_read_typeref_at(RBinSwiftLoader *ld, ut64 va, ut64 left, cons
 			i++;
 		}
 	}
+	if (left != UT64_MAX && i >= n) {
+		return NULL;
+	}
 	if (storage) {
-		if (i >= n) {
-			return NULL;
-		}
 		// A single symbolic context with optional weak storage, direct or boxed.
 		if (i > 5 && (buf[0] == 1 || buf[0] == 2)) {
 			if (i == 9 && !memcmp (buf + 5, "SgXw", 4)) {
@@ -875,6 +875,72 @@ static bool swift_range(ut64 start, ut64 size, ut64 addr, ut64 len) {
 	return addr >= start && len <= size && addr - start <= size - len && addr <= UT64_MAX - len;
 }
 
+static char *swift_associated_ref(RBinSwiftLoader *ld, ut64 at, const ut8 *word) {
+	const ut64 ref = swift_relative_address (at, (st32)r_read_le32 (word));
+	if (!ref || !swift_range (ld->typeref_va, ld->typeref_size, ref, 1)) {
+		return NULL;
+	}
+	return swift_read_typeref_at (ld, ref, ld->typeref_size - (ref - ld->typeref_va), NULL);
+}
+
+// Preserve each associated type substitution under its own descriptor. A
+// protocol may have many conforming types and repeat the same member name.
+static void swift_parse_associated(RBinSwiftLoader *ld, int limit) {
+	if (!ld->kv || swift_names_only (ld->bf) || ld->associated_size > UT64_MAX - ld->associated_va) {
+		return;
+	}
+	ut64 at = ld->associated_va;
+	const ut64 end = at + ld->associated_size;
+	int records = 0;
+	while (end - at >= 16 && (limit <= 0 || records < limit)) {
+		ut8 header[16];
+		if (ld->read_at (ld->user, at, header, sizeof (header)) != sizeof (header)) {
+			break;
+		}
+		const ut32 count = r_read_le32 (header + 8);
+		if (count > MAX_SWIFT_MEMBERS || r_read_le32 (header + 12) != 8) {
+			break;
+		}
+		ut8 buf[MAX_SWIFT_MEMBERS * 8];
+		const int len = count * 8;
+		if ((ut64)len > end - at - 16 || !swift_account (ld, 16 + len)
+				|| (len && ld->read_at (ld->user, at + 16, buf, len) != len)) {
+			break;
+		}
+		char *owner = swift_associated_ref (ld, at, header);
+		char *protocol = swift_associated_ref (ld, at + 4, header + 4);
+		if (R_STR_ISNOTEMPTY (owner) && R_STR_ISNOTEMPTY (protocol)) {
+			sdb_setf (ld->kv, owner, 0, "swift.associated.0x%" PFMT64x ".type", at);
+			sdb_setf (ld->kv, protocol, 0, "swift.associated.0x%" PFMT64x ".protocol", at);
+			sdb_num_setf (ld->kv, count, 0, "swift.associated.0x%" PFMT64x ".count", at);
+			ut32 i;
+			for (i = 0; i < count; i++) {
+				const ut64 rec = at + 16 + i * 8;
+				const ut64 name = swift_relative_address (rec, (st32)r_read_le32 (buf + i * 8));
+				if (!name || !swift_range (ld->reflstr_va, ld->reflstr_size, name, 1)) {
+					continue;
+				}
+				char member[256];
+				const int size = R_MIN (sizeof (member), ld->reflstr_size - (name - ld->reflstr_va));
+				const int got = ld->read_at (ld->user, name, (ut8 *)member, size);
+				if (got < 2 || !*member || !memchr (member, 0, got)) {
+					continue;
+				}
+				char *type = swift_associated_ref (ld, rec + 4, buf + i * 8 + 4);
+				if (R_STR_ISNOTEMPTY (type)) {
+					sdb_setf (ld->kv, member, 0, "swift.associated.0x%" PFMT64x ".member.%u.name", at, i);
+					sdb_setf (ld->kv, type, 0, "swift.associated.0x%" PFMT64x ".member.%u.type", at, i);
+				}
+				free (type);
+			}
+		}
+		free (owner);
+		free (protocol);
+		at += 16 + len;
+		records++;
+	}
+}
+
 // Capture types are followed by pairs of metadata type and source references.
 // The binding count describes the heap context, not more trailing records.
 static void swift_parse_captures(RBinSwiftLoader *ld, int limit) {
@@ -1154,6 +1220,7 @@ R_IPI void r_bin_swift_load_classes(RBinSwiftLoader *ld, RList *out, ut64 types_
 	}
 	r_bitset_free (seen);
 	swift_parse_captures (ld, limit);
+	swift_parse_associated (ld, limit);
 	if (ld->mangled_ht) {
 		swift_attach_symbols (ld);
 	}
