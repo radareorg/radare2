@@ -4779,6 +4779,26 @@ static void ds_print_sysregs(RDisasmState *ds) {
 	}
 }
 
+static bool ds_opstr_contains(const char *opstr, const char *name) {
+	if (!opstr || !name) {
+		return false;
+	}
+	if (strstr (opstr, name)) {
+		return true;
+	}
+	if (!strchr (opstr, '\x1b')) {
+		return false;
+	}
+	char *plain = strdup (opstr);
+	if (!plain) {
+		return false;
+	}
+	r_str_ansi_strip (plain);
+	bool found = strstr (plain, name) != NULL;
+	free (plain);
+	return found;
+}
+
 static void ds_print_fcn_name(RDisasmState *ds) {
 	if (!ds->show_comments) {
 		return;
@@ -4795,7 +4815,7 @@ static void ds_print_fcn_name(RDisasmState *ds) {
 		RFlagItem *flag = r_flag_get_by_spaces (ds->core->flags, false, ds->analop.jump,
 				R_FLAGS_FS_CLASSES, R_FLAGS_FS_SYMBOLS, R_FLAGS_FS_IMPORTS, NULL);
 		if (flag && flag->name
-				&& ds->opstr && !strstr (ds->opstr, flag->name)
+				&& ds->opstr && !ds_opstr_contains (ds->opstr, flag->name)
 				&& (r_str_startswith (flag->name, "sym.")
 					|| r_str_startswith (flag->name, "method."))
 				&& (arch = r_config_get (ds->core->config, "asm.arch"))
@@ -4833,7 +4853,7 @@ static void ds_print_fcn_name(RDisasmState *ds) {
 			unsigned int udelta = (unsigned int) -delta;
 			ds_comment (ds, true, "%s %s-0x%x", ds->cmtoken, f->name, udelta);
 		} else if ((!ds->core->vmode || (!ds->subjmp && !ds->subnames))
-			   && (!ds->opstr || !strstr (ds->opstr, f->name))) {
+			   && !ds_opstr_contains (ds->opstr, f->name)) {
 			RFlagItem *flag_sym;
 			if (ds->core->vmode
 					&& ds->asm_demangle
