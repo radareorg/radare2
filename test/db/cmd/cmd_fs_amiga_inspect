@@ -204,3 +204,23 @@ EXPECT=<<EOF2
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=OFS carving follows the physical next pointer when two tails share a sequence
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+e fs.cwd=/root
+w0 512 @ 0x78200
+y 512 @ 0x78600
+yy 0x30000
+m:carve~ofs-data
+mdxr /root~ofs-
+EOF2
+EXPECT=<<EOF2
+ofs-data deleted id=0x2000003c2 header=961 offset=0x78418 logical=0 size=515
+ofs-data deleted id=0x200000180 header=961 offset=0x30018 logical=488 size=27 partial
+0x2000003c2 f 515 /root/[detached]/ofs-961-962
+0x200000180 f 27 /root/[detached]/ofs-961-384
+EOF2
+EXPECT_ERR=
+RUN

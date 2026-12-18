@@ -11,6 +11,7 @@ typedef struct {
 	ut32 sequence;
 	ut32 size;
 	ut32 next;
+	bool linked;
 } AmigaPiece;
 
 R_VEC_TYPE (AmigaPieces, AmigaPiece);
@@ -77,11 +78,6 @@ static int piece_cmp(const AmigaPiece *a, const AmigaPiece *b) {
 	return (a->block > b->block) - (a->block < b->block);
 }
 
-static bool follows_piece(AmigaFS *fs, const AmigaPiece *prev, const AmigaPiece *piece) {
-	return prev->next == piece->block && prev->header == piece->header && prev->sequence + 1 == piece->sequence
-		&& prev->size == fs->block_size - fs->skip;
-}
-
 static AmigaEntry piece_entry(const AmigaPiece *piece) {
 	bool ofs = piece->sequence != 0;
 	AmigaEntry entry = {
@@ -97,35 +93,39 @@ typedef bool (*AmigaFound)(void *user, const AmigaEntry *entry);
 
 static bool group_pieces(AmigaFS *fs, AmigaIndex *index, AmigaPieces *pieces, AmigaFound found, void *user, const RBreakBind *brk) {
 	AmigaPieces_sort (pieces, piece_cmp);
+	size_t count = AmigaPieces_length (pieces), i;
+	// Fold verified tails backwards. Equal sequence numbers can have different physical keys.
+	for (i = count; fs->skip && i > 0; i--) {
+		AmigaPiece *piece = AmigaPieces_at (pieces, i - 1);
+		if (!piece->next || piece->size != fs->block_size - fs->skip) {
+			continue;
+		}
+		AmigaPiece key = { .header = piece->header, .sequence = piece->sequence + 1, .block = piece->next };
+		size_t pos = AmigaPieces_lower_bound (pieces, &key, piece_cmp);
+		AmigaPiece *next = pos < count? AmigaPieces_at (pieces, pos): NULL;
+		if (next && !piece_cmp (&key, next) && is_free (index, piece->block) == is_free (index, next->block)) {
+			next->linked = true;
+			piece->size += next->size;
+			piece->next = next->next;
+		}
+	}
 	ut32 checked = 0;
-	size_t i = 0, count = AmigaPieces_length (pieces);
-	while (i < count) {
-		AmigaPiece *piece = AmigaPieces_at (pieces, i);
+	bool named = false;
+	AmigaPiece *piece;
+	R_VEC_FOREACH (pieces, piece) {
 		if (r_break_check (brk)) {
 			return false;
 		}
-		AmigaEntry header;
-		if (piece->header != checked && read_entry (fs, piece->header, &header) && header.type == AMIGA_FILE) {
-			do {
-				i++;
-			} while (i < count && AmigaPieces_at (pieces, i)->header == header.id);
-			continue;
+		if (checked != piece->header) {
+			AmigaEntry header;
+			checked = piece->header;
+			named = read_entry (fs, checked, &header) && header.type == AMIGA_FILE;
 		}
-		checked = piece->header;
-		AmigaEntry entry = piece_entry (piece);
-		i++;
-		while (fs->skip && i < count) {
-			AmigaPiece *next = AmigaPieces_at (pieces, i);
-			if (!follows_piece (fs, piece, next) || is_free (index, piece->block) != is_free (index, next->block)) {
-				break;
+		if (!named && !piece->linked) {
+			AmigaEntry entry = piece_entry (piece);
+			if (!found (user, &entry)) {
+				return false;
 			}
-			entry.size += next->size;
-			piece = next;
-			i++;
-		}
-		entry.next = piece->next;
-		if (!found (user, &entry)) {
-			return false;
 		}
 	}
 	return true;
