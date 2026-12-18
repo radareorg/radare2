@@ -6054,7 +6054,7 @@ static void disasm_until_optype(RCore *core, ut64 addr, char type_print, int opt
 		} else {
 			r_cons_printf (core->cons, "0x%08" PFMT64x "  %10s %s\n", addr, "", mnem);
 		}
-		if ((op->type & 0xfffff) == optype) {
+		if ((op->type & R_ANAL_OP_TYPE_MASK) == optype) {
 			r_anal_op_free (op);
 			break;
 		}

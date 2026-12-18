@@ -1258,3 +1258,45 @@ EXPECT=<<EOF
 0x00000200  0000 0000 0000 0000 0000 0000 0000 0000  ................
 EOF
 RUN
+
+NAME=piu operation type matching
+FILE=hex://907502eb00e800000000c3
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+piuq cjmp
+?e --
+piuq jmp
+?e --
+piuq call
+?e --
+piuq ret
+?e --
+piuq
+EOF
+EXPECT=<<EOF
+nop
+jne 5
+--
+nop
+jne 5
+jmp 5
+--
+nop
+jne 5
+jmp 5
+call 0xa
+--
+nop
+jne 5
+jmp 5
+call 0xa
+ret
+--
+nop
+jne 5
+jmp 5
+call 0xa
+ret
+EOF
+RUN
