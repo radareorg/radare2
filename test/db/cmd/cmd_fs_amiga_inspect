@@ -16,3 +16,23 @@ boot code at 0xc 4e75
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=Amiga cache slack retains a record after its header and active count disappear
+FILE=bins/fs/amiga/cache.adf
+CMDS=<<EOF2
+e fs.cwd=/root
+m:cache~Caf
+e io.cache=true
+wx 0000000000000000388e9720 @ 0x6c80c
+w0 512 @ 0x6ca00
+m:cachej~{[5]}
+wx ff @ 0x6c814
+m:cache~?
+EOF2
+EXPECT=<<EOF2
+1116462303 cache 0x6c472 880/958 8 0:0 0x0 Café
+{"source":"cache-slack","offset":444440,"id":869,"parent":867,"type":-3,"name":"ReadMe","size":16,"modified":1116462303,"uid":0,"gid":0,"protection":0,"comment":""}
+5
+EOF2
+EXPECT_ERR=
+RUN
