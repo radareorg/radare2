@@ -291,3 +291,31 @@ EXPECT=<<EOF2
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=Amiga OFS finds deleted subtrees after losing their parent
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+e fs.cwd=/root
+e search.verbose=false
+e search.in=fs.deleted
+wx 000003bd @ 0x77df4
+wx 96b85df2 @ 0x77c14
+mdxr /root
+wx 00000000 @ 0x77c00
+mdxj /root 0x100000000
+mfoj /root 0x78018
+/xj 44656c65746564206368696c64
+EOF2
+EXPECT=<<EOF2
+0x3c1 f 515 /root/Docs/Lost
+0x3bc f 13 /root/Note
+0x100000000 d 0 /root/[detached]
+0x3be d 0 /root/[detached]/Gone
+0x3bf f 14 /root/[detached]/Gone/Child
+[{"type":"file","size":14,"name":"Child","id":959,"deleted":true,"flags":3}]
+{"offset":491544,"live":[],"deleted":["/root/[detached]/Child"]}
+[{"addr":491544,"type":"hexpair","data":"44656c65746564206368696c64"}]
+EOF2
+EXPECT_ERR=
+RUN

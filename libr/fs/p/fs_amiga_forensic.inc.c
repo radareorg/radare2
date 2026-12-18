@@ -225,22 +225,28 @@ static void free_children(HtUPKv *kv) {
 	r_list_free (kv->value);
 }
 
-static bool remember_deleted(AmigaIndex *index, const AmigaEntry *entry) {
-	RList *children = ht_up_find (index->children, entry->parent, NULL);
+#define AMIGA_DETACHED 0x100000000ULL
+
+static bool add_deleted_child(AmigaIndex *index, ut64 parent, AmigaEntry *entry) {
+	RList *children = ht_up_find (index->children, parent, NULL);
 	if (!children) {
 		children = r_list_new ();
-		if (!children || !ht_up_insert (index->children, entry->parent, children)) {
+		if (!children || !ht_up_insert (index->children, parent, children)) {
 			r_list_free (children);
 			return false;
 		}
 	}
+	return r_list_append (children, entry) != NULL;
+}
+
+static bool remember_deleted(AmigaIndex *index, const AmigaEntry *entry) {
 	AmigaEntry *copy = R_NEW (AmigaEntry);
 	*copy = *entry;
 	if (!r_list_append (index->deleted, copy)) {
 		free (copy);
 		return false;
 	}
-	return r_list_append (children, copy) != NULL;
+	return true;
 }
 
 static bool scan_deleted(AmigaFS *fs, AmigaIndex *index, const RBreakBind *brk) {
@@ -252,12 +258,19 @@ static bool scan_deleted(AmigaFS *fs, AmigaIndex *index, const RBreakBind *brk) 
 	}
 	index->children = ht_up_new (NULL, free_children, NULL);
 	index->deleted = r_list_newf (free);
+	RBitset *dirs = r_bitset_new ();
 	RIOBind *io = &fs->root->iob;
 	const ut32 chunk = 65536;
 	ut8 *buf = malloc (chunk);
 	bool ok = false;
-	if (!index->children || !index->deleted || !buf) {
+	if (!index->children || !index->deleted || !dirs || !buf) {
 		goto done;
+	}
+	ut32 *dir;
+	R_VEC_FOREACH (&index->dirs, dir) {
+		if (!r_bitset_set (dirs, *dir)) {
+			goto done;
+		}
 	}
 	ut32 block = 2;
 	while (block < fs->blocks) {
@@ -279,13 +292,25 @@ static bool scan_deleted(AmigaFS *fs, AmigaIndex *index, const RBreakBind *brk) 
 			AmigaEntry entry;
 			if (r_read_be32 (header) == AMIGA_HEADER && r_read_be32 (header + 4) == block
 					&& recoverable (index, block) && checksum (fs, header) && parse_entry (fs, block, header, &entry)
-					&& !entry.target && !remember_deleted (index, &entry)) {
-				goto done;
+					&& !entry.target) {
+				if ((entry.type == AMIGA_DIR && !r_bitset_set (dirs, block)) || !remember_deleted (index, &entry)) {
+					goto done;
+				}
 			}
+		}
+	}
+	// A retained parent directory may occur later on disk than its children.
+	RListIter *iter;
+	AmigaEntry *entry;
+	r_list_foreach (index->deleted, iter, entry) {
+		ut64 parent = r_bitset_test (dirs, entry->parent)? entry->parent: AMIGA_DETACHED;
+		if (!add_deleted_child (index, parent, entry)) {
+			goto done;
 		}
 	}
 	ok = true;
 done:
+	r_bitset_free (dirs);
 	free (buf);
 	if (!ok) {
 		ht_up_free (index->children);
@@ -309,7 +334,6 @@ static bool entry_by_id(AmigaFS *fs, AmigaIndex *index, ut64 id, AmigaEntry *ent
 
 R_IPI RList *amiga_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 	AmigaFS *fs = root->ptr;
-	AmigaEntry dir;
 	bool deleted = false;
 	bool all = !id && (view & R_FS_VIEW_DELETED);
 	AmigaIndex *index = NULL;
@@ -320,12 +344,17 @@ R_IPI RList *amiga_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 			return NULL;
 		}
 	}
-	if (all || id == fs->root_block) {
-		dir = (AmigaEntry) { .id = fs->root_block, .type = AMIGA_ROOT };
-	} else if (!(id == UT64_MAX? lookup (fs, path, &dir): entry_by_id (fs, index, id, &dir, &deleted)) || !directory (&dir)) {
-		goto done;
+	ut64 parent = fs->root_block;
+	if (id == AMIGA_DETACHED) {
+		parent = id;
+		deleted = true;
+	} else if (!all && id != fs->root_block) {
+		AmigaEntry dir;
+		if (!(id == UT64_MAX? lookup (fs, path, &dir): entry_by_id (fs, index, id, &dir, &deleted)) || !directory (&dir)) {
+			goto done;
+		}
+		parent = dir.target? dir.target: dir.id;
 	}
-	ut32 parent = dir.target? dir.target: dir.id;
 	list = r_list_newf ((RListFree)r_fs_file_free);
 	if (!list) {
 		goto done;
@@ -347,6 +376,15 @@ R_IPI RList *amiga_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 			if (!r_list_append (list, file)) {
 				r_fs_file_free (file);
 				break;
+			}
+		}
+		if (!all && parent == fs->root_block && ht_up_find (index->children, AMIGA_DETACHED, NULL)) {
+			RFSFile *file = r_fs_file_new (root, "[detached]");
+			file->type = 'd';
+			file->id = AMIGA_DETACHED;
+			file->flags = R_FS_FILE_DELETED | R_FS_FILE_HEURISTIC;
+			if (!r_list_append (list, file)) {
+				r_fs_file_free (file);
 			}
 		}
 	}
