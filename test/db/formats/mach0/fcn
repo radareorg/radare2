@@ -29,3 +29,28 @@ EXPECT=<<EOF
 name: main
 EOF
 RUN
+
+NAME=aaaa keeps ARM64 stubs for distinct C++ variants with identical method names
+FILE=bins/mach0/ClassCpp.out
+ARGS=-e bin.relocs.apply=true -e io.cache=true
+CMDS=<<EOF
+wa br x16 @ 0x100002a20
+wa br x16 @ 0x100002b44
+wa br x16 @ 0x100002b0c
+wa br x16 @ 0x100003150
+aaaa
+af @ 0x100002b44
+af @ 0x100003150
+afl~MyClass
+afb @ 0x100002b44
+afb @ 0x100003150
+EOF
+EXPECT=<<EOF
+0x100002a20    1      4 method.MyClass.MyClass()
+0x100002b0c    1      4 method.MyClass.~MyClass()
+0x100002b44    1      4 method.MyClass.MyClass()_100002b44
+0x100003150    1      4 method.MyClass.~MyClass()_100003150
+0x100002b44 0x100002b48 00:0000 4
+0x100003150 0x100003154 00:0000 4
+EOF
+RUN

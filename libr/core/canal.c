@@ -994,6 +994,19 @@ static void core_anal_fcn_trycatch(RCore *core, RAnalFunction *fcn) {
 	}
 }
 
+static bool add_analyzed_function(RCore *core, RAnalFunction *fcn) {
+	// Distinct C++ constructor and destructor variants can demangle to the same method.
+	if (r_str_startswith (fcn->name, "method.")) {
+		RAnalFunction *other = r_anal_get_function_byname (core->anal, fcn->name);
+		if (other && other->addr != fcn->addr) {
+			r_anal_function_rename_unique (fcn, fcn->name);
+		}
+	}
+	core_anal_fcn_trycatch (core, fcn);
+	R_MASK_SET (fcn->attrs, R_ANAL_FCN_ATTR_THUNK, is_thunk (core, fcn));
+	return r_anal_add_function (core->anal, fcn);
+}
+
 static bool __core_anal_fcn(RCore *core, ut64 at, ut64 from, int reftype, int depth) {
 	const bool verbose = r_config_get_b (core->config, "scr.interactive") && r_config_get_b (core->config, "scr.prompt");
 	if (depth < 0) {
@@ -1124,9 +1137,7 @@ static bool __core_anal_fcn(RCore *core, ut64 at, ut64 from, int reftype, int de
 				RAnalRefType ref_type = reftype == UT64_MAX ? R_ANAL_REF_TYPE_CODE : reftype;
 				r_anal_xrefs_set (core->anal, from, fcn->addr, ref_type | R_ANAL_REF_TYPE_EXEC);
 			}
-			core_anal_fcn_trycatch (core, fcn);
-			R_MASK_SET (fcn->attrs, R_ANAL_FCN_ATTR_THUNK, is_thunk (core, fcn));
-			if (!r_anal_add_function (core->anal, fcn)) {
+			if (!add_analyzed_function (core, fcn)) {
 				r_anal_function_free (fcn);
 				fcn = NULL;
 				break;
@@ -1204,9 +1215,7 @@ error:
 				r_flag_set (core->flags, fcn->name, at, r_anal_function_linear_size (fcn));
 				r_flag_space_pop (core->flags);
 			}
-			core_anal_fcn_trycatch (core, fcn);
-			R_MASK_SET (fcn->attrs, R_ANAL_FCN_ATTR_THUNK, is_thunk (core, fcn));
-			if (!r_anal_add_function (core->anal, fcn)) {
+			if (!add_analyzed_function (core, fcn)) {
 				r_anal_function_free (fcn);
 				fcn = NULL;
 			} else {
