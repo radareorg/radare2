@@ -905,6 +905,13 @@ static void record_code_directory(struct MACH0_(obj_t) *mo, ut64 off, ut32 size)
 	mo->cs_platform = r_buf_read8_at (cd, 38);
 	sdb_num_set (mo->kv, "mach0.cd.offset", off, 0);
 	sdb_num_set (mo->kv, "mach0.cd.size", size, 0);
+	sdb_num_set (mo->kv, "mach0.cd.version", version, 0);
+	sdb_num_set (mo->kv, "mach0.cd.hash_offset", r_buf_read_be32_at (cd, 16), 0);
+	sdb_num_set (mo->kv, "mach0.cd.ident_offset", r_buf_read_be32_at (cd, 20), 0);
+	sdb_num_set (mo->kv, "mach0.cd.n_special_slots", r_buf_read_be32_at (cd, 24), 0);
+	sdb_num_set (mo->kv, "mach0.cd.n_code_slots", r_buf_read_be32_at (cd, 28), 0);
+	sdb_num_set (mo->kv, "mach0.cd.code_limit", r_buf_read_be32_at (cd, 32), 0);
+	sdb_num_set (mo->kv, "mach0.cd.hash_size", r_buf_read8_at (cd, 36), 0);
 	sdb_num_set (mo->kv, "mach0.cd.hash_type", r_buf_read8_at (cd, 37), 0);
 	sdb_num_set (mo->kv, "mach0.cd.flags", mo->cs_flags, 0);
 	sdb_bool_set (mo->kv, "mach0.cd.runtime", mo->cs_flags & CS_RUNTIME, 0);
@@ -1037,6 +1044,8 @@ static bool parse_signature(struct MACH0_(obj_t) * mo, ut64 off) {
 					mo->cs_has_cms = true;
 					mo->cert_paddr = slot_off;
 					mo->cert_size = sig_length;
+					sdb_num_set (mo->kv, "mach0.cs.cms.offset", slot_off, 0);
+					sdb_num_set (mo->kv, "mach0.cs.cms.size", sig_length, 0);
 				}
 			}
 			break;
