@@ -327,7 +327,9 @@ static void cmd_oba(RCore *core, const char *input) {
 				opt.sz = oba_memsize (core->dbg, addr);
 				if (!opt.sz) {
 					const ut64 desc_size = r_io_desc_size (desc);
-					opt.sz = (opt.inmem && addr < desc_size)? desc_size - addr: 1024 * 1024;
+					RIODescInfo info = r_io_desc_info (desc);
+					const bool sized_file = desc_size && desc_size <= ST64_MAX && !info.isdbg && !info.blkdev && !info.chrdev;
+					opt.sz = ((sized_file || opt.inmem) && addr < desc_size)? desc_size - addr: 1024 * 1024;
 				}
 				if (r_bin_open_io (core->bin, &opt)) {
 					oba_finish_load (core, !has_baddr && !addr);

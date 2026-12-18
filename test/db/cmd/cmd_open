@@ -455,6 +455,18 @@ b32ae931000000000200
 EOF
 RUN
 
+NAME=oba reads ELF section headers beyond the first MiB
+FILE=bins/elf/r2pay-arm64.so
+ARGS=-n
+CMDS=<<EOF
+oba 0 0x77c26cd000
+iS~.text[1,3]
+EOF
+EXPECT=<<EOF
+0x00005a30 0x77c26d2a30
+EOF
+RUN
+
 NAME=oba loads default slice from fat macho header
 FILE=bins/mach0/libexpat.1.dylib
 ARGS=-n

@@ -395,7 +395,7 @@ ppc
 EOF
 RUN
 
-NAME=fatmacho switch arm64/arm32 via mis+oba
+NAME=fatmacho switch arm64/Thumb via mis+oba
 FILE=bins/mach0/BatteryLife
 ARGS=-aarm -b64
 CMDS=<<EOF
@@ -404,6 +404,7 @@ oba `?vi $$`
 ob 1
 e asm.arch
 e asm.bits
+p8 2 @ entry0
 ob 0
 e asm.arch
 e asm.bits
@@ -411,7 +412,8 @@ EOF
 EXPECT=<<EOF
 'f file 1502560 0x00004000
 arm
-32
+16
+f0b5
 arm
 64
 EOF
