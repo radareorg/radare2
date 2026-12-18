@@ -53,12 +53,15 @@ typedef struct dwarf_function_t {
 	const char *name;
 	char *signature;
 	bool prototype_complete;
+	bool has_external;
 	bool is_external;
+	bool noreturn;
+	bool declared_inline;
 	bool is_method;
 	bool is_virtual;
 	bool is_trampoline; // intermediary in making call to another func
 	bool is_clone; // an optimiser clone whose registers differ from its abstract origin
-	ut8 access; // public = 1, protected = 2, private = 3, if not set assume private
+	ut8 access; // DW_ACCESS_* or unknown
 	ut64 vtable_addr; // location description
 	ut64 call_conv; // normal || program || nocall
 } Function;
@@ -2189,12 +2192,39 @@ static char *dwarf_formal_convention_meta(Context *ctx, int argno, int argc, con
 	return r_str_newf ("r,%s,%s", slot.reg, type);
 }
 
+// rustc can internalize a public item or export a private one. Keep access and linkage independent.
+static void save_rust_attributes(Context *ctx, const Function *fcn) {
+	Sdb *rust = sdb_ns (ctx->sdb, "rust", 1);
+	if (fcn->access) {
+		const char *access = fcn->access == DW_ACCESS_public? "public":
+			fcn->access == DW_ACCESS_private? "private": "protected";
+		sdb_setf (rust, access, 0, "0x%" PFMT64x ".access", fcn->addr);
+	}
+	if (fcn->has_external) {
+		sdb_setf (rust, fcn->is_external? "1": "0", 0, "0x%" PFMT64x ".external", fcn->addr);
+	}
+	if (fcn->call_conv == DW_CC_nocall) {
+		sdb_setf (rust, "1", 0, "0x%" PFMT64x ".nocall", fcn->addr);
+	}
+	ut32 attrs = (fcn->noreturn? R_ANAL_FCN_ATTR_NORETURN: 0)
+		| (fcn->declared_inline? R_ANAL_FCN_ATTR_INLINE: 0)
+		| (fcn->has_external && !fcn->is_external? R_ANAL_FCN_ATTR_STATIC: 0);
+	if (attrs) {
+		char *letters = r_anal_function_attrs_tostring (attrs, false);
+		sdb_setf (rust, letters, 0, "0x%" PFMT64x ".attrs", fcn->addr);
+		free (letters);
+	}
+}
+
 static void sdb_save_dwarf_function(Context *ctx, Function *dwarf_fcn, const char *ret_type, RList/*<Variable*>*/ *variables, bool has_unspecified_parameters) {
 	Sdb *sdb = ctx->sdb;
 	const char *real_name = dwarf_fcn->name;
 	char *sname = r_str_sanitize_sdb_key (real_name);
 	if (!sname) {
 		return;
+	}
+	if (ctx->lang && !strcmp (ctx->lang, "rust")) {
+		save_rust_attributes (ctx, dwarf_fcn);
 	}
 	char *typed_name = dwarf_function_type_name (ctx, sname, dwarf_fcn,
 		ret_type, variables, has_unspecified_parameters);
@@ -2428,11 +2458,25 @@ static void parse_function(Context *ctx, ut64 idx) {
 			fcn.vtable_addr = 0; /* TODO we might use this information */
 			break;
 		case DW_AT_accessibility:
-			fcn.is_method = true;
-			fcn.access = (ut8)val->uconstant;
+			if (val->kind == DW_AT_KIND_CONSTANT && val->uconstant >= DW_ACCESS_public && val->uconstant <= DW_ACCESS_private) {
+				fcn.access = val->uconstant;
+			}
 			break;
 		case DW_AT_external:
-			fcn.is_external = true;
+			fcn.has_external = val->kind == DW_AT_KIND_FLAG;
+			fcn.is_external = fcn.has_external && val->flag;
+			break;
+		case DW_AT_noreturn:
+			fcn.noreturn = val->kind == DW_AT_KIND_FLAG && val->flag;
+			break;
+		case DW_AT_inline:
+			fcn.declared_inline = val->kind == DW_AT_KIND_CONSTANT &&
+				(val->uconstant == DW_INL_declared_not_inlined || val->uconstant == DW_INL_declared_inlined);
+			break;
+		case DW_AT_calling_convention:
+			if (val->kind == DW_AT_KIND_CONSTANT) {
+				fcn.call_conv = val->uconstant;
+			}
 			break;
 		case DW_AT_trampoline:
 			fcn.is_trampoline = true;
@@ -2830,6 +2874,7 @@ R_API void r_anal_dwarf_integrate_functions(RAnal *anal, RFlag *flags, Sdb *dwar
 	}
 	ls_free (globals);
 
+	Sdb *rust = sdb_ns (dwarf_sdb, "rust", 0);
 	/* get all entries with value == func */
 	SdbList *sdb_list = sdb_foreach_list_filter (dwarf_sdb, filter_sdb_function_names, false);
 	/* iterate all function entries */
@@ -2841,6 +2886,11 @@ R_API void r_anal_dwarf_integrate_functions(RAnal *anal, RFlag *flags, Sdb *dwar
 		/* if the function is analyzed so we can edit */
 		RAnalFunction *fcn = r_anal_get_function_at (anal, faddr);
 		if (fcn) {
+			const char *letters = rust? sdb_const_getf (rust, NULL, "0x%" PFMT64x ".attrs", faddr): NULL;
+			ut32 attrs;
+			if (letters && r_anal_function_attrs_fromstring (letters, &attrs)) {
+				r_anal_function_set_attr (fcn, attrs, true);
+			}
 			/* prepend dwarf debug info stuff with dbg. */
 			const char *value = sdb_const_getf (dwarf_sdb, NULL, "fcn.%s.name", func_sname);
 			// a clone keeps its symbol name so the origin's prototype is not looked up for it

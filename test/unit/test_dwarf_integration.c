@@ -343,6 +343,54 @@ static void push_nested_die(RBinDwarfCompUnit *unit, ut16 tag, bool has_children
 	RVecDwarfDie_push_back (unit->dies, &die);
 }
 
+static void append_attr(RBinDwarfCompUnit *unit, RBinDwarfAttrValue attr) {
+	RBinDwarfDie *die = RVecDwarfDie_at (unit->dies, RVecDwarfDie_length (unit->dies) - 1);
+	RVecDwarfAttrValue_push_back (unit->attrs, &attr);
+	die->attr_count++;
+}
+
+static bool test_rust_attributes(void) {
+	RBinDwarfCompUnit unit = { .dies = RVecDwarfDie_new (), .attrs = RVecDwarfAttrValue_new () };
+	push_nested_die (&unit, DW_TAG_compile_unit, true, "sample.rs", 0);
+	append_attr (&unit, (RBinDwarfAttrValue){ .attr_name = DW_AT_language, .kind = DW_AT_KIND_CONSTANT, .uconstant = DW_LANG_Rust });
+	push_nested_die (&unit, DW_TAG_subprogram, false, "local", 0x1000);
+	append_attr (&unit, (RBinDwarfAttrValue){ .attr_name = DW_AT_accessibility, .kind = DW_AT_KIND_CONSTANT, .uconstant = DW_ACCESS_public });
+	append_attr (&unit, (RBinDwarfAttrValue){ .attr_name = DW_AT_external, .kind = DW_AT_KIND_FLAG, .flag = 0 });
+	append_attr (&unit, (RBinDwarfAttrValue){ .attr_name = DW_AT_noreturn, .kind = DW_AT_KIND_FLAG, .flag = 0 });
+	append_attr (&unit, (RBinDwarfAttrValue){ .attr_name = DW_AT_inline, .kind = DW_AT_KIND_CONSTANT, .uconstant = DW_INL_inlined });
+	append_attr (&unit, (RBinDwarfAttrValue){ .attr_name = DW_AT_calling_convention, .kind = DW_AT_KIND_CONSTANT, .uconstant = DW_CC_nocall });
+	push_nested_die (&unit, DW_TAG_subprogram, false, "halt", 0x2000);
+	append_attr (&unit, (RBinDwarfAttrValue){ .attr_name = DW_AT_external, .kind = DW_AT_KIND_FLAG, .flag = 1 });
+	append_attr (&unit, (RBinDwarfAttrValue){ .attr_name = DW_AT_noreturn, .kind = DW_AT_KIND_FLAG, .flag = 1 });
+	append_attr (&unit, (RBinDwarfAttrValue){ .attr_name = DW_AT_inline, .kind = DW_AT_KIND_CONSTANT, .uconstant = DW_INL_declared_inlined });
+	push_nested_die (&unit, 0, false, NULL, 0);
+	RBinDwarfDebugInfo info = { .comp_units = RVecDwarfCompUnit_new () };
+	RVecDwarfCompUnit_push_back (info.comp_units, &unit);
+	RAnalDwarfContext ctx = { .info = &info };
+	r_anal_dwarf_process_info (anal, &ctx);
+	Sdb *dwarf = sdb_ns (anal->sdb, "dwarf", 0);
+	Sdb *sdb = sdb_ns (dwarf, "rust", 0);
+	const char *value = NULL;
+	check_kv ("0x1000.access", "public");
+	check_kv ("0x1000.external", "0");
+	check_kv ("0x1000.nocall", "1");
+	check_kv ("0x1000.attrs", "S");
+	check_kv ("0x2000.access", NULL);
+	check_kv ("0x2000.external", "1");
+	check_kv ("0x2000.attrs", "NI");
+	RFlag *flags = r_flag_new ();
+	RAnalFunction *fcn = r_anal_create_function (anal, "before", 0x2000, 0, NULL);
+	r_anal_function_set_attr (fcn, R_ANAL_FCN_ATTR_LIBRARY, true);
+	r_anal_dwarf_integrate_functions (anal, flags, dwarf);
+	ut32 expected = R_ANAL_FCN_ATTR_INLINE | R_ANAL_FCN_ATTR_NORETURN | R_ANAL_FCN_ATTR_LIBRARY;
+	mu_assert_eq (fcn->attrs & expected, expected, "merge Rust attributes with existing flags");
+	r_flag_free (flags);
+	RVecDwarfDie_free (unit.dies);
+	RVecDwarfAttrValue_free (unit.attrs);
+	RVecDwarfCompUnit_free (info.comp_units);
+	mu_end;
+}
+
 static bool test_dwarf_nested_scopes(void) {
 	r_str_ncpy (anal->config->arch, "x86", sizeof (anal->config->arch));
 	anal->config->bits = 64;
@@ -406,6 +454,7 @@ int all_tests(void) {
 	run_test_with_setup (test_dwarf_function_parsing_rust);
 	run_test_with_setup (test_dwarf_function_parsing_go);
 	run_test_with_setup (test_dwarf_nested_scopes);
+	run_test_with_setup (test_rust_attributes);
 	return tests_passed != tests_run;
 }
 

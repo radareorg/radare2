@@ -3377,6 +3377,26 @@ static int fcn_print_json(RCore *core, RAnalFunction *fcn, bool dorefs, bool det
 		pj_ks (pj, "file", fn);
 		free (fn);
 	}
+	Sdb *dwarf = sdb_ns (core->anal->sdb, "dwarf", 0);
+	Sdb *rust = dwarf? sdb_ns (dwarf, "rust", 0): NULL;
+	if (rust) {
+		const char *access = sdb_const_getf (rust, NULL, "0x%" PFMT64x ".access", fcn->addr);
+		const char *external = sdb_const_getf (rust, NULL, "0x%" PFMT64x ".external", fcn->addr);
+		const bool nocall = sdb_num_getf (rust, NULL, "0x%" PFMT64x ".nocall", fcn->addr);
+		if (access || external || nocall) {
+			pj_ko (pj, "rust");
+			if (access) {
+				pj_ks (pj, "access", access);
+			}
+			if (external) {
+				pj_kb (pj, "external", *external == '1');
+			}
+			if (nocall) {
+				pj_kb (pj, "nocall", true);
+			}
+			pj_end (pj);
+		}
+	}
 	pj_ks (pj, "type", r_anal_functiontype_tostring (fcn->type));
 	pj_ki (pj, "nbbs", (int)RVecAnalBlockPtr_length (&fcn->bbs));
 	pj_ki (pj, "tracecov", r_anal_function_coverage(fcn));
