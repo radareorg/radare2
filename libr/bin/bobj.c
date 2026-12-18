@@ -19,6 +19,24 @@ R_API void r_bin_mem_free(void *data) {
 	}
 }
 
+// Mach-O appends chained fixups after regular relocs. Only the left run needs a copy.
+static void merge_reloc_runs(RBinReloc *a, size_t split, size_t count) {
+	size_t bytes;
+	if (r_mul_overflow (split, sizeof (*a), &bytes)) {
+		return;
+	}
+	RBinReloc *left = malloc (bytes);
+	if (!left) {
+		return;
+	}
+	memcpy (left, a, bytes);
+	size_t i = 0, l = 0, r = split;
+	while (l < split) {
+		a[i++] = r < count && a[r].vaddr < left[l].vaddr? a[r++]: left[l++];
+	}
+	free (left);
+}
+
 // stable sort by vaddr: relocs with the same vaddr keep the plugin order
 static void sort_relocs(RVecRBinReloc *relocs) {
 	const size_t n = RVecRBinReloc_length (relocs);
@@ -29,6 +47,14 @@ static void sort_relocs(RVecRBinReloc *relocs) {
 	}
 	if (i >= n) {
 		return; // already sorted, the common case
+	}
+	const size_t split = i;
+	for (i = split + 1; i < n && a[i - 1].vaddr <= a[i].vaddr; i++) {
+		;
+	}
+	if (i == n) {
+		merge_reloc_runs (a, split, n);
+		return;
 	}
 	RBinReloc *tmp = R_NEWS (RBinReloc, n);
 	if (!tmp) {

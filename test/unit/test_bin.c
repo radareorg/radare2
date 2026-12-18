@@ -40,6 +40,42 @@ static bool test_swift_concurrency_typerefs(void) {
 	mu_end;
 }
 
+static RVecRBinReloc *test_plugin_relocs(RBinFile *bf) {
+	return bf->bo->bin_obj;
+}
+
+static bool test_r_bin_reloc_order(void) {
+	const struct {
+		ut64 addresses[6];
+		ut64 order[6];
+	} cases[] = {
+		{ { 1, 2, 2, 3, 4, 5 }, { 0, 1, 2, 3, 4, 5 } },
+		{ { 1, 3, 3, 2, 3, 4 }, { 0, 3, 1, 2, 4, 5 } },
+		{ { 2, 3, 4, 5, 6, 1 }, { 5, 0, 1, 2, 3, 4 } },
+		{ { 3, 1, 4, 2, 3, 1 }, { 1, 5, 3, 0, 4, 2 } },
+	};
+	RBin bin = { .filter_rules = R_BIN_REQ_RELOCS };
+	RBinPlugin plugin = { .relocs = test_plugin_relocs };
+	RBinFile bf = { .rbin = &bin };
+	size_t i, j;
+	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		RVecRBinReloc *relocs = RVecRBinReloc_new ();
+		RBinObject bo = { .plugin = &plugin, .bin_obj = relocs };
+		for (j = 0; j < R_ARRAY_SIZE (cases[i].addresses); j++) {
+			RBinReloc *r = RVecRBinReloc_emplace_back (relocs);
+			r->vaddr = cases[i].addresses[j];
+			r->paddr = j;
+		}
+		mu_assert_true (r_bin_object_set_items (&bf, &bo), "load plugin relocations");
+		mu_assert_eq (RVecRBinReloc_length (bo.relocs), R_ARRAY_SIZE (cases[i].order), "relocation count");
+		for (j = 0; j < R_ARRAY_SIZE (cases[i].order); j++) {
+			mu_assert_eq (RVecRBinReloc_at (bo.relocs, j)->paddr, cases[i].order[j], "stable relocation order");
+		}
+		RVecRBinReloc_free (bo.relocs);
+	}
+	mu_end;
+}
+
 bool test_r_bin_symbol_physical_fallback(void) {
 	RBinInfo info = {0};
 	RBinObject object = {0};
@@ -1522,6 +1558,7 @@ bool all_tests(void) {
 	mu_run_test (test_swift_resume_roles);
 	mu_run_test (test_swift_nominal_typerefs);
 	mu_run_test (test_swift_concurrency_typerefs);
+	mu_run_test (test_r_bin_reloc_order);
 	mu_run_test (test_r_bin_symbol_physical_fallback);
 	mu_run_test (test_r_bin_debugger_buffer_layout);
 	mu_run_test (test_r_bin_string_pointers);
