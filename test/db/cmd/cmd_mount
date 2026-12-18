@@ -62,11 +62,11 @@ EXPECT=<<EOF2
 | mcj /file [offset]              read one block as hex JSON (supports base64: paths)
 | mcvj /path index [offset [id]]  read one block of a retained version by zero-based mivj index
 0x0
-| mg /foo [offset [size]]                    dump file to disk; size 0 reads to EOF (supports base64:)
-| mg /directory                              recursively dump a directory into the current directory
-| mgx /mount id output|- [chain|contiguous]  recover an entry; retain and report readable partial output
-| mgxj /mount id [mode [offset]]             read one checked recovery block as hex JSON (mode: chain or contiguous)
-| mgv version:ref output|-                   export a file version referenced by mivj
+| mg /foo [offset [size]]                 dump file to disk; size 0 reads to EOF (supports base64:)
+| mg /directory                           recursively dump a directory into the current directory
+| mgx /mount id output|- [mode [offset]]  recover by chain, contiguous guess or salvage at a logical offset
+| mgxj /mount id [mode [offset]]          read a checked block as hex JSON (chain, contiguous or salvage)
+| mgv version:ref output|-                export a file version referenced by mivj
 0x0
 EOF2
 EXPECT_ERR=

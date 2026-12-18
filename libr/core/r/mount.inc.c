@@ -27,10 +27,10 @@ static RCoreHelpMessage help_msg_m = {
 	"mf", "[?] [o|n]", "search files for given filename or for offset",
 	"mg", " /foo [offset [size]]", "dump file to disk; size 0 reads to EOF (supports base64:)",
 	"mg", " /directory", "recursively dump a directory into the current directory",
-	"mgx", " /mount id output|- [chain|contiguous]", "recover an entry; retain and report readable partial output",
-	"mgxj", " /mount id [mode [offset]]", "read one checked recovery block as hex JSON (mode: chain or contiguous)",
+	"mgx", " /mount id output|- [mode [offset]]", "recover by chain, contiguous guess or salvage at a logical offset",
+	"mgxj", " /mount id [mode [offset]]", "read a checked block as hex JSON (chain, contiguous or salvage)",
 	"mi", "[j] /path | /mount entry-id | version:ref", "show file metadata",
-	"mie", "[j] /path | /mount entry-id | version:ref", "file extents: logical, physical, size, flags",
+	"mie", "[j] /path | /mount entry-id | version:ref", "file extents with logical and physical offsets (use salvage for fragments)",
 	"miv", "[j] /foo/bar", "list retained versions of a mounted file",
 	"miv", "[j] /mount entry-id", "list retained versions by entry ID",
 	"mgv", " version:ref output|-", "export a file version referenced by mivj",
@@ -613,7 +613,11 @@ static bool mount_recovery_mode(const char *mode, ut32 *flags) {
 		*flags = R_FS_OPEN_CONTIGUOUS;
 		return true;
 	}
-	R_LOG_ERROR ("Recovery mode must be chain or contiguous");
+	if (!strcmp (mode, "salvage")) {
+		*flags = R_FS_OPEN_SALVAGE;
+		return true;
+	}
+	R_LOG_ERROR ("Recovery mode must be chain, contiguous or salvage");
 	return false;
 }
 
@@ -628,8 +632,16 @@ static const char *mount_walk_status(int status) {
 }
 
 static bool mount_recovery_size(const RFSRange *range, void *user) {
-	ut64 *size = user;
-	return !r_add_overflow_ut64 (*size, range->size, size);
+	RInterval *span = user;
+	ut64 end;
+	if (r_add_overflow_ut64 (range->logical, range->size, &end)) {
+		return false;
+	}
+	// A later extent never fills a gap in the requested fragment.
+	if (range->logical <= r_itv_end (*span) && end > r_itv_end (*span)) {
+		span->size = end - span->addr;
+	}
+	return true;
 }
 
 static bool mount_recover(RCmdContext *ctx) {
@@ -641,7 +653,8 @@ static bool mount_recover(RCmdContext *ctx) {
 	if (!r_cmdctx_num (ctx, 1, core->num, &id) || !mount_recovery_mode (r_cmdctx_arg (ctx, json? 2: 3).a, &flags)) {
 		return false;
 	}
-	if (json && (!r_cmdctx_num (ctx, 3, core->num, &offset) || offset > ST64_MAX)) {
+	bool salvage = flags & R_FS_OPEN_SALVAGE;
+	if (!r_cmdctx_num (ctx, json? 3: 4, core->num, &offset) || offset > ST64_MAX || (!json && offset && !salvage)) {
 		R_LOG_ERROR ("Invalid member offset");
 		return false;
 	}
@@ -654,9 +667,10 @@ static bool mount_recover(RCmdContext *ctx) {
 		R_LOG_ERROR ("Cannot open a recoverable file entry");
 		return false;
 	}
-	ut64 available = 0;
+	RInterval span = { .addr = salvage? offset: 0 };
 	r_cons_break_push (core->cons, NULL, NULL);
-	int status = r_fs_extents (file, mount_recovery_size, &available);
+	int status = r_fs_extents (file, mount_recovery_size, &span);
+	ut64 available = span.size;
 	bool ok;
 	if (json) {
 		PJ *pj = r_core_pj_new (core);
@@ -665,13 +679,13 @@ static bool mount_recover(RCmdContext *ctx) {
 		pj_kn (pj, "flags", file->flags);
 		pj_kn (pj, "available", available);
 		pj_kb (pj, "complete", status == R_FS_WALK_COMPLETE && available == file->size);
-		ok = mount_print_page (ctx, file, offset, available, pj);
+		ok = mount_print_page (ctx, file, offset, r_itv_end (span), pj);
 	} else {
 		ut64 written = UT64_MAX;
 		if (available || (status == R_FS_WALK_COMPLETE && !file->size)) {
-			written = mount_dump_file (ctx, file, r_cmdctx_arg (ctx, 2).a, 0, available);
+			written = mount_dump_file (ctx, file, r_cmdctx_arg (ctx, 2).a, span.addr, available);
 		}
-		ok = status == R_FS_WALK_COMPLETE && written == file->size;
+		ok = salvage? written == available: status == R_FS_WALK_COMPLETE && written == file->size;
 		if (!ok) {
 			R_LOG_WARN ("Partial recovery: %"PFMT64u" of %"PFMT64u" bytes, flags 0x%x",
 				written == UT64_MAX? 0: written, file->size, file->flags);
@@ -1460,11 +1474,11 @@ static bool r_core_cmd_mount_init(RCmd *cmd) {
 		{ "mfuj", mount_ranges, " /mount [free|allocated|orphan|bad|unknown|unwritten|slack|all]", NULL, 1, 2 },
 		{ "mg", mount_get, " [filename] [offset [size]]", NULL, 1, 3 },
 		{ "mgv", mount_get_version, " version:ref output|-", NULL, 2, 2 },
-		{ "mgx", mount_recover, " /mount id output|- [chain|contiguous]", NULL, 3, 4 },
-		{ "mgxj", mount_recover, " /mount id [chain|contiguous [offset]]", NULL, 2, 4 },
+		{ "mgx", mount_recover, " /mount id output|- [mode [offset]]", NULL, 3, 5 },
+		{ "mgxj", mount_recover, " /mount id [chain|contiguous|salvage [offset]]", NULL, 2, 4 },
 		{ "mi", mount_info, " [path|offset] [entry-id]", NULL, 1, 2 },
-		{ "mie", mount_ranges, " [path | /mount entry-id [chain|contiguous] | version:ref]", NULL, 1, 3 },
-		{ "miej", mount_ranges, " [path | /mount entry-id [chain|contiguous] | version:ref]", NULL, 1, 3 },
+		{ "mie", mount_ranges, " [path | /mount entry-id [chain|contiguous|salvage] | version:ref]", NULL, 1, 3 },
+		{ "miej", mount_ranges, " [path | /mount entry-id [chain|contiguous|salvage] | version:ref]", NULL, 1, 3 },
 		{ "mij", mount_info, " [path | /mount entry-id | version:ref]", NULL, 1, 2 },
 		{ "mis", mount_info, " [path]", NULL, 1, 1 },
 		{ "miv", mount_versions, " /path | /mount entry-id", help_msg_miv, 1, 2 },

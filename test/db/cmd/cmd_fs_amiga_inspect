@@ -142,3 +142,24 @@ EXPECT=<<EOF2
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=Amiga salvage lists and exports a checked fragment beyond a hole
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00 @ 0x78418
+miej /root 961 salvage
+mgxj /root 961 salvage 0
+mgxj /root 961 salvage 488
+mgx /root 961 - salvage 488
+EOF2
+EXPECT=<<EOF2
+{"ranges":[{"logical":488,"physical":493080,"size":27,"flags":1}],"status":"partial","flags":7}
+{"status":"partial","flags":7,"available":0,"complete":false,"size":515,"offset":0,"hex":""}
+{"status":"partial","flags":7,"available":27,"complete":false,"size":515,"offset":488,"hex":"776f20626c6f636b732c20612064656c657465642066696c652e0a"}
+wo blocks, a deleted file.
+EOF2
+EXPECT_ERR=<<EOF2
+ERROR: Filesystem range enumeration: partial
+EOF2
+RUN

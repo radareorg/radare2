@@ -468,7 +468,10 @@ static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen, AmigaIndex
 			}
 			ut32 bytes = R_MIN (payload, remaining);
 			if (!valid_block (fs, block) || !r_bitset_set (seen, block) || block == fs->root_block) {
-				return false;
+				if (!(handle->mode & R_FS_OPEN_SALVAGE)) {
+					return false;
+				}
+				block = 0;
 			}
 			if (guard && (!recoverable (guard, block, handle->view) || (entry->carved && block == entry->next))) {
 				handle->flags |= R_FS_FILE_CONFLICT;
