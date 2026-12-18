@@ -1230,6 +1230,54 @@ R_API RBinPlugin *r_bin_file_cur_plugin(RBinFile *bf) {
 	return R_UNWRAP3 (bf, bo, plugin);
 }
 
+// Clang's 0x7d0 constant strings count UTF-16 code units. A pointer into
+// __ustring can be too short or too diverse for the generic string scanner.
+static char *cfstring_utf16(RBinFile *bf, RBinSection *section, ut64 va, ut64 units, ut64 *budget, int *length) {
+	const int max = bf->rbin->options.maxstrlen;
+	if (!section || !units || (va & 1) || va < section->vaddr || units > (ut64)(max > 0? max: R_STRING_SCAN_BUFFER_SIZE)
+			|| units > (ST32_MAX - 6) / 3) {
+		return NULL;
+	}
+	const ut64 delta = va - section->vaddr;
+	const int len = units * 2;
+	ut64 offset = r_bin_file_get_buffer_offset (bf, section->paddr);
+	if (delta > section->size || (ut64)len + 2 > section->size - delta || (ut64)len + 2 > *budget
+			|| !UT64_ADD (&offset, offset, delta) || offset > r_buf_size (bf->buf)
+			|| (ut64)len + 2 > r_buf_size (bf->buf) - offset) {
+		return NULL;
+	}
+	*budget -= len + 2;
+	ut8 *raw = malloc (len + 2);
+	if (!raw || r_buf_read_at (bf->buf, offset, raw, len + 2) != len + 2 || r_read_le16 (raw + len)) {
+		free (raw);
+		return NULL;
+	}
+	char *text = malloc (6 + units * 3);
+	if (!text) {
+		free (raw);
+		return NULL;
+	}
+	memcpy (text, "cstr.", 5);
+	int i, out = 5;
+	*length = 0;
+	for (i = 0; i < len;) {
+		RRune r;
+		const int used = r_utf16le_decode (raw + i, len - i, &r);
+		if (!used || !r || (r >= 0xd800 && r <= 0xdfff)) {
+			R_FREE (text);
+			break;
+		}
+		i += R_MAX (used, 2);
+		out += r_utf8_encode ((ut8 *)text + out, r);
+		(*length)++;
+	}
+	if (text) {
+		text[out] = 0;
+	}
+	free (raw);
+	return text;
+}
+
 // TODO: searchStrings() instead
 R_IPI RVecRBinString *r_bin_file_get_strings(RBinFile *bf, int min, int raw, RStrBuf *output) {
 	R_RETURN_VAL_IF_FAIL (bf, NULL);
@@ -1256,8 +1304,12 @@ R_IPI RVecRBinString *r_bin_file_get_strings(RBinFile *bf, int min, int raw, RSt
 	const ut64 buffer_size = r_buf_size (bf->buf);
 	// sections can alias the same bytes, never scan more than the file holds
 	ut64 budget = buffer_size;
+	RBinSection *ustring = NULL;
 	if (has_sections) {
 		R_VEC_FOREACH (&bo->sections_vec, section) {
+			if (section->name && r_str_endswith (section->name, ".__ustring")) {
+				ustring = section;
+			}
 			if (is_data_section (bf, section)) {
 				ut64 offset = r_bin_file_get_buffer_offset (bf, section->paddr);
 				if (offset >= buffer_size) {
@@ -1279,6 +1331,7 @@ R_IPI RVecRBinString *r_bin_file_get_strings(RBinFile *bf, int min, int raw, RSt
 		return ret;
 	}
 	HtUP *strings_index = NULL;
+	ut64 utf16_budget = buffer_size;
 	budget = buffer_size;
 	R_VEC_FOREACH (&bo->sections_vec, section) {
 		if (!section->name) {
@@ -1325,6 +1378,27 @@ R_IPI RVecRBinString *r_bin_file_get_strings(RBinFile *bf, int min, int raw, RSt
 				p = sbuf + i + cfstr_offs;
 				ut64 cfstr_vaddr = section->vaddr + i;
 				ut64 cstr_vaddr = (bits == 64) ? r_read_le64 (p) : r_read_le32 (p);
+				if (ret && ustring && r_read_le32 (p - cfstr_offs / 2) == 0x7d0) {
+					const ut64 units = bits == 64? r_read_le64 (p + 8): r_read_le32 (p + 4);
+					int length;
+					char *text = cfstring_utf16 (bf, ustring, cstr_vaddr, units, &utf16_budget, &length);
+					if (text) {
+						RBinString *bs = RVecRBinString_emplace_back (ret);
+						if (!bs) {
+							free (text);
+							break;
+						}
+						memset (bs, 0, sizeof (RBinString));
+						bs->type = R_STRING_TYPE_WIDE;
+						bs->length = length;
+						bs->size = units * 2 + 2;
+						bs->ordinal = bf->string_count++;
+						bs->vaddr = cfstr_vaddr;
+						bs->paddr = offset + bo->boffset + i;
+						bs->string = text;
+					}
+					continue;
+				}
 				RBinString *s = r_bin_strings_index_get (ret, strings_index, cstr_vaddr);
 				if (s) {
 					RBinString src = *s;
