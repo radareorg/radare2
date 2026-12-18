@@ -354,6 +354,8 @@ static bool entry_by_id(AmigaFS *fs, AmigaIndex *index, ut64 id, AmigaEntry *ent
 		&& recoverable (index, block, *view);
 }
 
+static bool amiga_evidence(AmigaFS *fs, AmigaIndex *index, ut64 parent, RList *files);
+
 R_IPI RList *amiga_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 	AmigaFS *fs = root->ptr;
 	AmigaView source = AMIGA_LIVE;
@@ -379,6 +381,12 @@ R_IPI RList *amiga_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 	}
 	list = r_list_newf ((RListFree)r_fs_file_free);
 	if (!list) {
+		goto done;
+	}
+	if (view & R_FS_VIEW_FORENSIC) {
+		if (!amiga_evidence (fs, index, all? 0: parent, list)) {
+			R_LOG_WARN ("Incomplete AmigaDOS evidence scan");
+		}
 		goto done;
 	}
 	if (source == AMIGA_LIVE && (view & R_FS_VIEW_NORMAL) && !walk_dir (fs, parent, NULL, NULL, list_entry, list)) {

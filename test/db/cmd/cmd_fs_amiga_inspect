@@ -245,3 +245,52 @@ ofs-data deleted id=0x2000003c2 header=961 offset=0x78418 logical=0 size=515
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=Amiga mdxv separates verified OFS chains from unverified allocation
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+w0 512 @ 0x78200
+mdxvj /root 0~{[3]}
+wx 00 @ 0x6e204
+mdxv /root 0~?unknown
+mdxv /root 0~?id=0x
+EOF2
+EXPECT=<<EOF2
+{"name":"ofs-961-962","type":"file","state":"deleted","source":"ofs-data","flags":675,"id":8589935554,"size":515,"physical":492568,"record":962,"metadata":492544,"logical":0,"available":515,"first":962,"next":0,"object":961,"carved":true,"heuristic":true,"name_lost":true,"checksum_valid":true}
+4
+0
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga mdxv orphaned FFS extension has capacity but no original EOF
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00000000 @ 0x6e0c8
+wx 9039d488 @ 0x6e014
+mdxv /root~?orphan header Large
+w0 512 @ 0x6cc00
+mdxv /root 0~ffs-list
+EOF2
+EXPECT=<<EOF2
+1
+orphan ffs-list ffs-870-945 id=0x3000003b1 capacity=3584 physical=484352 record=945 metadata=483840 first=946 next=0 object=870 carved heuristic partial name_lost size_unknown checksum_valid
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga mdxv identifies cache slack without claiming a recovery handle
+FILE=bins/fs/amiga/cache.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 0000000000000000388e9720 @ 0x6c80c
+w0 512 @ 0x6ca00
+mdxv /root/Docs~ReadMe
+EOF2
+EXPECT=<<EOF2
+unknown cache-slack ReadMe size=16 modified=1116462303 record=868 parent=867 metadata=444440 object=869 uid=0 gid=0 protection=0 heuristic checksum_valid
+EOF2
+EXPECT_ERR=
+RUN

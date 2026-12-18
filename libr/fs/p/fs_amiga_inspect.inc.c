@@ -72,6 +72,8 @@ typedef struct {
 	AmigaIndex *index;
 	AmigaRecords *events;
 	AmigaPieces pieces;
+	RList *files;
+	ut64 parent;
 	bool slack;
 } AmigaInspect;
 
@@ -80,7 +82,60 @@ static bool inspect_break(void *user) {
 	return rfs->csb.is_breaked && rfs->csb.is_breaked (rfs->csb.cons);
 }
 
+static bool add_evidence(AmigaInspect *scan, const AmigaEntry *entry, const AmigaRecord *record) {
+	AmigaFS *fs = scan->fs;
+	AmigaIndex *index = scan->index;
+	ut32 block = entry->carved? (ut32)entry->carved: entry->id;
+	bool cache = record && record->source;
+	if (cache && r_bitset_test (index->live, block) && !strcmp (record->source, "cache")) {
+		return true;
+	}
+	RFSFile *file = entry_file (fs, entry);
+	bool known = !cache && index->bitmap && index->complete;
+	AmigaView view = known && is_free (index, block)? AMIGA_DELETED: AMIGA_ORPHAN;
+	file->flags = evidence_flags (entry, view) | R_FS_FILE_CHECKSUM_VALID;
+	if (!known) {
+		file->flags |= R_FS_FILE_UNKNOWN;
+		file->off = file->id = UT64_MAX;
+	} else if (view == AMIGA_ORPHAN) {
+		file->flags |= R_FS_FILE_ORPHAN;
+	}
+	const char *source = cache? record->source: record? "header": fs->skip? "ofs-data": "ffs-list";
+	RFSFileEvidence *ev = r_fs_file_add_evidence (file, source);
+	ev->metadata = record? record->offset: block_offset (fs, block);
+	ev->record = (ev->metadata - fs->root->delta) / fs->block_size;
+	if (entry->first) {
+		ev->first = entry->first;
+	}
+	if (record) {
+		ev->parent = entry->parent;
+		ev->protection = entry->protection;
+		ev->comment = *record->comment? strdup (record->comment): NULL;
+		if (cache) {
+			ev->object = entry->id;
+		}
+	} else {
+		file->flags |= R_FS_FILE_CARVED | R_FS_FILE_NAME_LOST;
+		ev->object = entry->id;
+		ev->next = entry->next;
+		if (fs->skip) {
+			ev->logical = (ut64)(entry->sequence - 1) * (fs->block_size - fs->skip);
+			ev->available = known? entry->size: UT64_MAX;
+		} else {
+			file->flags |= R_FS_FILE_SIZE_UNKNOWN;
+		}
+	}
+	if (!r_list_append (scan->files, file)) {
+		r_fs_file_free (file);
+		return false;
+	}
+	return true;
+}
+
 static bool emit_record(AmigaInspect *scan, const AmigaRecord *record) {
+	if (scan->files) {
+		return (scan->parent && scan->parent != record->entry.parent) || add_evidence (scan, &record->entry, record);
+	}
 	if (scan->events) {
 		AmigaRecord *event = AmigaRecords_emplace_back (scan->events);
 		if (!event) {
@@ -267,6 +322,9 @@ static void record_comment(AmigaFS *fs, const ut8 *buf, AmigaRecord *record) {
 
 static bool show_chain(void *user, const AmigaEntry *entry) {
 	AmigaInspect *scan = user;
+	if (scan->files) {
+		return add_evidence (scan, entry, NULL);
+	}
 	AmigaFS *fs = scan->fs;
 	PJ *pj = scan->pj;
 	ut32 block = (ut32)entry->carved;
@@ -308,34 +366,45 @@ static bool show_chain(void *user, const AmigaEntry *entry) {
 static bool inspect_record(void *user, ut32 block, const ut8 *buf) {
 	AmigaInspect *scan = user;
 	AmigaFS *fs = scan->fs;
-	if (scan->events && r_read_be32 (buf) == 33 && (fs->dos == 4 || fs->dos == 5)) {
+	if ((scan->events || scan->files) && r_read_be32 (buf) == 33 && (fs->dos == 4 || fs->dos == 5)) {
 		return inspect_cache (user, block, buf);
 	}
 	if (!scan->events && r_bitset_test (scan->index->used, block)) {
 		return true;
 	}
 	if (r_read_be32 (buf) != AMIGA_HEADER) {
-		return scan->events || collect_piece (fs, &scan->pieces, block, buf);
+		return scan->events || (scan->parent && scan->parent != AMIGA_DETACHED)
+			|| collect_piece (fs, &scan->pieces, block, buf);
 	}
 	AmigaRecord record = { .offset = block_offset (fs, block) };
 	if (r_read_be32 (buf + 4) == block && checksum (fs, buf) && parse_entry (fs, block, buf, &record.entry)
 			&& (!scan->events || record.entry.time)) {
-		record.source = entry_source (scan->index, block);
+		record.source = scan->files? NULL: entry_source (scan->index, block);
 		record_comment (fs, buf, &record);
 		return emit_record (scan, &record);
 	}
 	return true;
 }
 
+static bool scan_records(AmigaInspect *scan, const RBreakBind *brk) {
+	bool ok = scan->index && scan_volume (scan->fs, NULL, brk, inspect_record, scan);
+	if (ok && !scan->events) {
+		ok = group_pieces (scan->fs, scan->index, &scan->pieces, show_chain, scan, brk);
+	}
+	AmigaPieces_fini (&scan->pieces);
+	return ok;
+}
+
+static bool amiga_evidence(AmigaFS *fs, AmigaIndex *index, ut64 parent, RList *files) {
+	AmigaInspect scan = { .fs = fs, .index = index, .files = files, .parent = parent };
+	return scan_records (&scan, NULL);
+}
+
 static bool inspect_headers(AmigaInspect *scan, const RBreakBind *brk, bool timeline) {
 	AmigaRecords events = {0};
 	scan->events = timeline? &events: NULL;
 	scan->index = get_index (scan->fs, brk);
-	bool ok = scan->index && scan_volume (scan->fs, NULL, brk, inspect_record, scan);
-	if (ok && !timeline) {
-		ok = group_pieces (scan->fs, scan->index, &scan->pieces, show_chain, scan, brk);
-	}
-	AmigaPieces_fini (&scan->pieces);
+	bool ok = scan_records (scan, brk);
 	release_index (scan->fs, scan->index);
 	if (timeline && !r_break_check (brk)) {
 		scan->events = NULL;
