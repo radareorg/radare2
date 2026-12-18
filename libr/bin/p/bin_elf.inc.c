@@ -873,6 +873,7 @@ static RBinReloc *reloc_convert(ELFOBJ* eo, RBinElfReloc *rel, ut64 got_addr, RV
 		break;
 	case EM_PPC64:
 		switch (rel->type) {
+		case R_PPC64_GLOB_DAT:
 		case R_PPC64_JMP_SLOT:  // PLT slot; vaddr = r_offset
 		case R_PPC64_ADDR64:
 			SET (64);

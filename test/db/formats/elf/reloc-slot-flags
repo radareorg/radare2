@@ -100,6 +100,23 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=ELF PPC64: GLOB_DAT and JMP_SLOT both keep their flags
+FILE=malloc://18416
+CMDS=<<EOF
+wff bins/elf/mosquito-ppc64le
+wx 14000000 @ 0xb30
+obf
+ir~__gmon_start__
+f~reloc.__gmon_start__
+EOF
+EXPECT=<<EOF
+0x10014018 0x00004018 SET_64 20    __gmon_start__
+0x10014098 0x10014098 SET_64 21    __gmon_start__
+0x10014018 8 reloc.__gmon_start__.0
+0x10014098 8 reloc.__gmon_start__
+EOF
+RUN
+
 NAME=COFF: a data relocation keeps its reloc flag
 FILE=bins/coff/coff2.obj
 ARGS=-e bin.relocs.apply=true
