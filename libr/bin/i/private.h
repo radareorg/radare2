@@ -67,7 +67,8 @@ static inline HtUP *r_bin_strings_build_index(RVecRBinString *strings) {
 	if (!strings) {
 		return NULL;
 	}
-	HtUP *index = ht_up_new0 ();
+	const size_t count = RVecRBinString_length (strings);
+	HtUP *index = count < UT32_MAX? ht_up_new_size (count + 1, NULL, NULL, NULL): ht_up_new0 ();
 	if (!index) {
 		return NULL;
 	}

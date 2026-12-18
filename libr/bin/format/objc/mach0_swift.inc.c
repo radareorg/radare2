@@ -3,11 +3,17 @@
 // symbolic references are resolved against the mach-o relocs/binds
 
 #include "../swift/swift.h"
+#include "../../i/read_cache.h"
 
 typedef struct {
 	RBinFile *bf;
 	const RSkipList *relocs;
+	RBinReadCache *cache;
 } SwiftMachoCtx;
+
+static int swift_mo_read_page(void *buffer, ut64 pa, ut8 *buf, int len) {
+	return r_buf_read_at (buffer, pa, buf, len);
+}
 
 static int swift_mo_read_at(void *user, ut64 va, ut8 *buf, int len) {
 	SwiftMachoCtx *ctx = user;
@@ -19,7 +25,7 @@ static int swift_mo_read_at(void *user, ut64 va, ut8 *buf, int len) {
 	if (left > 0 && len > left) {
 		len = left;
 	}
-	return r_buf_read_at (ctx->bf->buf, pa, buf, len);
+	return r_bin_cached_read_at (ctx->cache, swift_mo_read_page, ctx->bf->buf, pa, buf, len);
 }
 
 static char *swift_mo_slot(void *user, ut64 va, ut64 *target) {
@@ -71,6 +77,9 @@ static void parse_swift_classes(RBinFile *bf, RList *ret, MetaSections *ms, cons
 		symbols = &bf->bo->symbols_vec;
 	}
 	SwiftMachoCtx ctx = { .bf = bf, .relocs = relocs };
+	if (ms->types.size >= 4096) {
+		ctx.cache = calloc (1, sizeof (RBinReadCache));
+	}
 	RBinSwiftLoader ld = {
 		.bf = bf,
 		.user = &ctx,
@@ -80,4 +89,5 @@ static void parse_swift_classes(RBinFile *bf, RList *ret, MetaSections *ms, cons
 	};
 	r_bin_swift_load_classes (&ld, ret, ms->types.vaddr, ms->types.size,
 		ms->protos.have? ms->protos.vaddr: 0, ms->protos.have? ms->protos.size: 0, limit);
+	free (ctx.cache);
 }

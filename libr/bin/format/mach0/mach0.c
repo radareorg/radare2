@@ -34,6 +34,7 @@ typedef struct {
 
 typedef struct {
 	ut8 *imports;
+	const char **names;
 	RBuffer *symbols;
 	RSkipList *relocs;
 } RWalkBindChainsContext;
@@ -4196,6 +4197,22 @@ static void parse_relocation_info(struct MACH0_(obj_t) * mo, RSkipList *relocs, 
 	free (info);
 }
 
+static const char *chained_import_name(RWalkBindChainsContext *ctx, struct MACH0_(obj_t) *mo, ut32 index, ut64 offset) {
+	if (ctx->names && ctx->names[index]) {
+		return ctx->names[index];
+	}
+	char *raw = r_buf_get_string (ctx->symbols, offset);
+	if (!raw) {
+		return NULL;
+	}
+	const char *name = reloc_name (mo, raw);
+	free (raw);
+	if (ctx->names) {
+		ctx->names[index] = name;
+	}
+	return name;
+}
+
 static bool walk_bind_chains_callback(void *context, RFixupEventDetails *ed) {
 	RWalkBindChainsContext *ctx = context;
 	ut8 *imports = ctx->imports;
@@ -4243,7 +4260,7 @@ static bool walk_bind_chains_callback(void *context, RFixupEventDetails *ed) {
 		}
 
 		if (name_offset < r_buf_size (ctx->symbols)) {
-			char *name = r_buf_get_string (ctx->symbols, name_offset);
+			const char *name = chained_import_name (ctx, mo, import_index, name_offset);
 			if (name) {
 				struct reloc_t *reloc = R_NEW0 (struct reloc_t);
 				reloc->addr = offset_to_vaddr (mo, ed->offset);
@@ -4252,9 +4269,8 @@ static bool walk_bind_chains_callback(void *context, RFixupEventDetails *ed) {
 				reloc->type = R_BIN_RELOC_64;
 				reloc->size = 8;
 				reloc->addend = addend;
-				reloc->name = reloc_name (mo, name);
+				reloc->name = name;
 				r_skiplist_insert_autofree (ctx->relocs, reloc);
-				free (name);
 			} else if (mo->verbose) {
 				R_LOG_WARN ("Malformed chained bind: failed to read name");
 			}
@@ -4304,15 +4320,20 @@ static void walk_bind_chains(struct MACH0_(obj_t) * mo, RSkipList *relocs) {
 		goto beach;
 	}
 
-	RWalkBindChainsContext ctx;
+	RWalkBindChainsContext ctx = {0};
 	ctx.symbols = r_buf_new_slice (mo->b, (ut64)fixups_offset + fh->symbols_offset, mo->fixups_size - fh->symbols_offset);
 	if (!ctx.symbols) {
 		goto beach;
 	}
 	ctx.imports = imports;
 	ctx.relocs = relocs;
+	size_t names_size;
+	if (!r_mul_overflow (imports_count, sizeof (*ctx.names), &names_size)) {
+		ctx.names = calloc (1, names_size);
+	}
 
 	MACH0_(iterate_chained_fixups) (mo, 0, UT64_MAX, R_FIXUP_EVENT_MASK_BIND_ALL, &walk_bind_chains_callback, &ctx);
+	free (ctx.names);
 	r_unref (ctx.symbols);
 
 beach:
@@ -5819,6 +5840,10 @@ struct MACH0_(mach_header) * MACH0_(get_hdr)(RBuffer *buf) {
 #define IS_FMT_32BIT(x) (x == DYLD_CHAINED_PTR_32 || x == DYLD_CHAINED_PTR_32_CACHE || x == DYLD_CHAINED_PTR_32_FIRMWARE)
 
 static bool walk_fixup_chain(struct MACH0_(obj_t) * mo, ut64 cursor, ut64 chain_end, ut16 pointer_format, RBitmap *visited, ut64 limit_start, ut64 limit_end, ut32 event_mask, RFixupCallback callback, void *context) {
+	const int width = IS_FMT_32BIT (pointer_format)? 4: 8;
+	ut8 buf[4096];
+	ut64 base = cursor;
+	ut64 available = 0;
 	while (cursor < limit_end && cursor < chain_end) {
 		if (visited) {
 			if (r_bitmap_test (visited, cursor / 4)) {
@@ -5826,15 +5851,22 @@ static bool walk_fixup_chain(struct MACH0_(obj_t) * mo, ut64 cursor, ut64 chain_
 			}
 			r_bitmap_set (visited, cursor / 4);
 		}
-		ut8 tmp[8];
-		const int width = IS_FMT_32BIT (pointer_format)? 4: 8;
-		bool previous_rebasing = mo->rebasing_buffer;
-		mo->rebasing_buffer = true;
-		if (r_buf_read_at (mo->b, cursor, tmp, width) != width) {
+		if (available < width || cursor - base > available - width) {
+			const ut64 len = R_MAX (width, R_MIN (sizeof (buf), chain_end - cursor));
+			bool previous_rebasing = mo->rebasing_buffer;
+			mo->rebasing_buffer = true;
+			st64 n = r_buf_read_at (mo->b, cursor, buf, len);
+			if (n < width && len > width) {
+				n = r_buf_read_at (mo->b, cursor, buf, width);
+			}
 			mo->rebasing_buffer = previous_rebasing;
-			break;
+			if (n < width) {
+				break;
+			}
+			base = cursor;
+			available = n;
 		}
-		mo->rebasing_buffer = previous_rebasing;
+		const ut8 *tmp = buf + (cursor - base);
 		ut64 raw_ptr = IS_FMT_32BIT (pointer_format)? r_read_le32 (tmp): r_read_le64 (tmp);
 		ut64 ptr_value = raw_ptr;
 		ut64 delta = 0, stride = 0, addend = 0;

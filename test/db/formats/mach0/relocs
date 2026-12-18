@@ -155,6 +155,50 @@ format   mach064
 EOF
 RUN
 
+NAME=mach0 adjacent chained binds leave gaps outside the overlay
+FILE=bins/mach0/hello-macos-arm64-chained
+ARGS=-e bin.relocs.apply=true
+CMDS=<<EOF
+omo~[0]:0..4
+p8 32 @ 0x100004020
+axf 0x100004038
+EOF
+EXPECT=<<EOF
+0x100004000:
+0x100004038:
+0x100004048:
+0x100004058:
+00000000000000000000000000000000c807000000000000643e000001000000
+DATA 0x100003e64 str.static_method_called
+EOF
+RUN
+
+NAME=mach0 bin.limit stops inside a run of adjacent chained binds
+FILE=bins/mach0/hello-macos-arm64-chained
+ARGS=-e bin.relocs.apply=true -e bin.limit=3
+CMDS=p8 32 @ 0x100004000
+EXPECT=<<EOF
+0000000000000000000000000000000000000000000000000300000000001080
+EOF
+RUN
+
+NAME=mach0 repeated Swift binds and string fixups retain their flags and xrefs
+FILE=bins/mach0/Mastodon
+ARGS=-e bin.relocs.apply=true
+CMDS=<<EOF
+p8 24 @ 0x1003a4db0
+axf 0x1003a4db8
+f~reloc.fixup.handleTapAction
+f~protocol_descriptor_for_Swift.Equatable
+EOF
+EXPECT=<<EOF
+c807000000000000905d3000010000001000000000000000
+DATA 0x100305d90 str.handleTapAction:
+0x1003a4db8 8 reloc.fixup.handleTapAction:
+0x1003a4d50 8 reloc.protocol_descriptor_for_Swift.Equatable
+EOF
+RUN
+
 NAME=mach0 repeated LC_DYLD_CHAINED_FIXUPS commands are parsed once
 FILE=bins/mach0/chained-fixups-repeated-commands
 TIMEOUT=10

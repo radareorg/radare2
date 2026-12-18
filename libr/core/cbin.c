@@ -8,6 +8,7 @@
 #include <r_anal_priv.h>
 #include "cbin.h"
 #include "../bin/i/private.h"
+#include "../bin/i/read_cache.h"
 
 #define is_in_range(at, from, sz) ((at) >= (from) && (at) < ((from) + (sz)))
 
@@ -1998,13 +1999,22 @@ typedef struct {
 	int cdsz; // size of the data meta added for each reloc, 0 to skip
 	RIOMap *map; // map of the previous reloc, relocs are sorted so most hit it
 	ut64 meta_end; // end of the last data meta added, to skip overlapping ones
+	RBinReadCache *cache;
+	HtPP *swift_names;
 } RelocInfo;
 
+static void free_reloc_name(HtPPKv *kv) {
+	free (kv->key);
+	free (kv->value);
+}
+
 static void ri_fini(RelocInfo *ri) {
+	ht_pp_free (ri->swift_names);
+	free (ri->cache);
 	free (ri->flagpfx);
 }
 
-static void ri_init(RCore *core, RelocInfo *ri) {
+static void ri_init(RCore *core, RelocInfo *ri, bool cache_names) {
 	ri->core = core;
 	ri->flagpfx = core->bin->prefix? r_str_newf ("%s.reloc.", core->bin->prefix): strdup ("reloc.");
 	ri->flagpfx_len = strlen (ri->flagpfx);
@@ -2021,6 +2031,35 @@ static void ri_init(RCore *core, RelocInfo *ri) {
 	ri->is32 = r_config_get_i (core->config, "asm.bits") <= 32;
 	ri->is_pe = rclass && r_str_startswith (rclass, "pe");
 	ri->is_hunk = rclass && !strcmp (rclass, "hunk");
+	if (cache_names && rclass && !strcmp (rclass, "mach0")) {
+		if (core->io->va && !core->io->mask) {
+			ri->cache = calloc (1, sizeof (RBinReadCache));
+		}
+		if (ri->bin_demangle && ri->lang && !strcmp (ri->lang, "swift")) {
+			ri->swift_names = ht_pp_new (NULL, free_reloc_name, NULL);
+		}
+	}
+}
+
+static char *demangle_reloc(RelocInfo *ri, const char *name, ut64 addr) {
+	// Swift imports are independent of the bind address.
+	const bool cache = ri->swift_names && r_str_startswith (name, "reloc.$s");
+	if (cache) {
+		bool found;
+		const char *cached = ht_pp_find (ri->swift_names, name, &found);
+		if (found) {
+			return cached? strdup (cached): NULL;
+		}
+	}
+	char *res = r_bin_demangle (ri->core->bin->cur, ri->lang, name, addr, ri->keep_lib);
+	if (cache && ht_pp_insert (ri->swift_names, name, res)) {
+		return res? strdup (res): NULL;
+	}
+	return res;
+}
+
+static int read_reloc_target(void *io, ut64 addr, ut8 *buf, int len) {
+	return r_io_read_at (io, addr, buf, len)? len: 0;
 }
 
 static void set_bin_relocs(RelocInfo *ri, RBinReloc *reloc, ut64 addr, Sdb **db, char **sdb_module) {
@@ -2067,7 +2106,7 @@ static void set_bin_relocs(RelocInfo *ri, RBinReloc *reloc, ut64 addr, Sdb **db,
 	if (!flagname) {
 		char name[32] = { 0 };
 		const ut64 target = a2b (core->bin, reloc->addend);
-		r_io_read_at (core->io, target, (ut8 *)name, sizeof (name));
+		r_bin_cached_read_at (ri->cache, read_reloc_target, core->io, target, (ut8 *)name, sizeof (name));
 		name[sizeof (name) - 1] = 0;
 		if (name[0] && name[1] && isalpha (name[0]) && isalpha (name[1])) {
 			r_flag_name_filter (core->flags, name);
@@ -2088,7 +2127,7 @@ static void set_bin_relocs(RelocInfo *ri, RBinReloc *reloc, ut64 addr, Sdb **db,
 	}
 	char *demname = NULL;
 	if (ri->bin_demangle) {
-		demname = r_bin_demangle (core->bin->cur, ri->lang, flagname, addr, ri->keep_lib);
+		demname = demangle_reloc (ri, flagname, addr);
 		if (demname) {
 			free (flagname);
 			flagname = r_str_newf ("%s%s", ri->flagpfx, demname);
@@ -2099,11 +2138,7 @@ static void set_bin_relocs(RelocInfo *ri, RBinReloc *reloc, ut64 addr, Sdb **db,
 	} else {
 		RFlagItem *fi = r_flag_set (core->flags, flagname, addr, bin_reloc_size (reloc));
 		if (fi && demname) {
-			char *realname = (core->bin->prefix)
-				? r_str_newf ("%s.reloc.%s", core->bin->prefix, demname)
-				: r_str_newf ("%s", demname);
-			r_flag_item_set_realname (core->flags, fi, realname);
-			free (realname);
+			r_flag_item_set_realname (core->flags, fi, core->bin->prefix? flagname: demname);
 		}
 	}
 
@@ -2249,7 +2284,7 @@ static bool bin_relocs(RCore *core, PJ *pj, int mode, int va) {
 	const char *last_name = NULL;
 	ut64 last_addr = UT64_MAX;
 	RelocInfo ri = { 0 };
-	ri_init (core, &ri);
+	ri_init (core, &ri, IS_MODE_SET (mode) && !dbg && RVecRBinReloc_length (relocs) >= 4096);
 	R_VEC_FOREACH (relocs, reloc) {
 		ut64 addr = rva (core->bin, reloc->paddr, reloc->vaddr, va);
 		if (IS_MODE_SET (mode) && (is_section_reloc (reloc) || is_file_reloc (reloc))) {
@@ -5888,6 +5923,13 @@ R_API bool r_core_bin_info(RCore *core, ut64 action, PJ *pj, int mode, int va, R
 					expected += 1 + RVecRBinSymbol_length (&c->methods)
 						+ RVecRBinField_length (&c->fields);
 				}
+			}
+		}
+		if ((action & R_CORE_BIN_ACC_TRYCATCH) && at == UT64_MAX) {
+			RBinFile *bf = r_bin_cur (core->bin);
+			const RVecRBinTrycatch *regions = bf? r_bin_file_get_trycatch (bf): NULL;
+			if (regions) {
+				expected += 3ULL * RVecRBinTrycatch_length (regions);
 			}
 		}
 		if (expected > 0) {

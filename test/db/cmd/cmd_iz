@@ -1,3 +1,35 @@
+NAME=izzz ASCII runs preserve escapes, UTF-8 and the scan limit
+FILE=malloc://37
+CMDS=<<EOF
+wx 414243445c454647480941424344c3a94546474800494a4b4c4d4e4f505152535455565758
+izzz
+e bin.str.max=8
+izzz
+EOF
+EXPECT=<<EOF
+000 0x00000000 0x00000000  19  21 ()  utf8 ABCD\\EFGH\tABCDéEFGH
+001 0x00000015 0x00000015  16  16 () ascii IJKLMNOPQRSTUVWX
+000 0x00000000 0x00000000   7   7 () ascii ABCD\\EF
+001 0x00000007 0x00000007   7   7 () ascii GH\tABCD
+002 0x0000000e 0x0000000e   5   7 ()  utf8 éEFGH
+003 0x00000015 0x00000015   8   8 () ascii IJKLMNOP
+004 0x0000001d 0x0000001d   8   8 () ascii QRSTUVWX
+EOF
+RUN
+
+NAME=izzz advances when two escapes fill the scan limit
+FILE=malloc://10
+ARGS=-e bin.str.max=4
+CMDS=<<EOF
+wx 095c4142434445464748
+izzz
+EOF
+EXPECT=<<EOF
+000 0x00000002 0x00000002   4   4 () ascii ABCD
+001 0x00000006 0x00000006   4   4 () ascii EFGH
+EOF
+RUN
+
 NAME=iz le32
 FILE=malloc://512
 CMDS=<<EOF

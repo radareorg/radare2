@@ -14,7 +14,6 @@
 typedef struct {
 	RBinFile *bf;
 	RVecRBinString *strings;
-	HtUP *strings_index;
 	RIntervalTree *pointer_ranges;
 	RStrBuf *output;
 	int min, raw;
@@ -322,7 +321,9 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 		bool terminated = false;
 		bool has_surrogate_pair = false;
 
-		r_strbuf_set (sb, "");
+		if (r_strbuf_length (sb)) {
+			r_strbuf_set (sb, "");
+		}
 		/* Eat a whole C string */
 		for (i = 0; i < maxstr && needle < to; i += rc) {
 			RRune r = {0};
@@ -338,7 +339,19 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 					rc = 2;
 				}
 			} else {
-				rc = r_utf8_decode (buf + needle - from, to - needle, &r);
+				const ut8 *p = buf + (needle - from);
+				if (IS_PRINTABLE (*p) && *p != '\\') {
+					const int left = R_MIN (maxstr - i, to - needle);
+					rc = 1;
+					while (rc < left && IS_PRINTABLE (p[rc]) && p[rc] != '\\') {
+						rc++;
+					}
+					r_strbuf_append_n (sb, (const char *)p, rc);
+					needle += rc;
+					runes += rc;
+					continue;
+				}
+				rc = r_utf8_decode (p, to - needle, &r);
 				if (rc > 1) {
 					str_type = R_STRING_TYPE_UTF8;
 				}
@@ -390,7 +403,7 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 
 		i++;
 
-		if (runes < min && runes >= 2 && str_type == R_STRING_TYPE_ASCII && needle < to) {
+		if (runes < min && runes >= 2 && str_type == R_STRING_TYPE_ASCII && needle < to && needle - str_start > 2) {
 			// back up past the \0 to the last char just in case it starts a wide string
 			needle -= 2;
 		}
@@ -504,11 +517,9 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 			bs.string = str;
 			bs.length = runes - (before - strlen (str));
 			if (options->strings) {
-				size_t string_index = RVecRBinString_length (options->strings);
 				RBinString *dst = RVecRBinString_emplace_back (options->strings);
 				if (dst) {
 					*dst = bs;
-					r_bin_strings_index_insert (options->strings_index, dst->vaddr, string_index);
 				} else {
 					r_bin_string_fini (&bs);
 					break;
@@ -1226,13 +1237,11 @@ R_IPI RVecRBinString *r_bin_file_get_strings(RBinFile *bf, int min, int raw, RSt
 	RBinSection *section;
 	RVecRBinString *ret = output? NULL: RVecRBinString_new ();
 	const bool has_sections = !raw && bo && !RVecRBinSection_empty (&bo->sections_vec);
-	HtUP *strings_index = ret && has_sections? ht_up_new0 (): NULL;
 	RIntervalTree pointer_ranges;
 	string_pointer_ranges_init (bf, &pointer_ranges);
 	RBinStringScanOptions options = {
 		.bf = bf,
 		.strings = ret,
-		.strings_index = strings_index,
 		.pointer_ranges = &pointer_ranges,
 		.output = output,
 		.min = min,
@@ -1267,9 +1276,9 @@ R_IPI RVecRBinString *r_bin_file_get_strings(RBinFile *bf, int min, int raw, RSt
 	} else {
 		get_strings_range (&options, 0, bf->size, NULL);
 		r_interval_tree_fini (&pointer_ranges);
-		ht_up_free (strings_index);
 		return ret;
 	}
+	HtUP *strings_index = NULL;
 	budget = buffer_size;
 	R_VEC_FOREACH (&bo->sections_vec, section) {
 		if (!section->name) {
@@ -1292,6 +1301,9 @@ R_IPI RVecRBinString *r_bin_file_get_strings(RBinFile *bf, int min, int raw, RSt
 			}
 			budget -= section->size;
 			if (ret) {
+				if (!strings_index) {
+					strings_index = r_bin_strings_build_index (ret);
+				}
 				ut64 cfstr_bound64 = (section->size / cfstr_size) + 1;
 				if (cfstr_bound64 <= SZT_MAX) {
 					size_t need;
