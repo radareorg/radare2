@@ -93,9 +93,9 @@ static RCoreHelpMessage help_msg_omb = {
 };
 
 static RCoreHelpMessage help_msg_oba = {
-	"Usage: oba", "[addr] ([filename])", "Load bininfo and update flags",
-	"oba", " [addr]", "open bin info from the given address",
-	"oba", " [addr] [baddr]", "open file and load bin info at given address (bin.inmem reads it as a memory image)",
+	"Usage: oba", "[offset] ([baddr|filename])", "Load bin info and update flags",
+	"oba", " [offset]", "read bin info at a file offset (use oob [baddr] to rebase)",
+	"oba", " [offset] [baddr]", "load bin info from offset with the given base (bin.inmem reads a memory image)",
 	"oba", " [addr] [/abs/filename|base64:filename]", "open file and load bin info at given address",
 	NULL
 };
@@ -111,9 +111,9 @@ static RCoreHelpMessage help_msg_ob = {
 	"ob--", "", "delete the last binfile",
 	"ob.", " ([addr])", "show bfid at current address",
 	"ob=", "", "show ascii art table having the list of open files",
-	"oba", " [addr] [baddr]", "open file and load bin info at given address (bin.inmem reads it as a memory image)",
+	"oba", " [offset] [baddr]", "load bin info from offset with the given base (bin.inmem reads a memory image)",
 	"oba", " [addr] [filename]", "open file and load bin info at given address",
-	"oba", " [addr]", "open bin info from the given address",
+	"oba", " [offset]", "read bin info at a file offset (use oob [baddr] to rebase)",
 	"obf", " ([file|base64:file])", "load bininfo for current file (useful for r2 -n)",
 	"obi", "?[..]", "alias for 'i'",
 	"obio", "", "Load bin info from the io plugin forcing the use of bin.io",
@@ -186,7 +186,7 @@ static RCoreHelpMessage help_msg_oo = {
 	"Usage: oo", "[arg]", "Map opened files",
 	"oo", "", "reopen current file",
 	"oo+", "", "reopen in read-write",
-	"oob", " [baddr]", "reopen loading rbin info (change base address?)",
+	"oob", " [baddr]", "reopen the current file at the given base address",
 	"ooi", "", "reopen bin info without reloading the file",
 	"ooc", "", "reopen core with current file",
 	"ood", "[?]", "reopen in debug mode",
@@ -253,6 +253,21 @@ static ut64 oba_memsize(RDebug *dbg, ut64 addr) {
 		return 0;
 	}
 	return R_MIN (hi - lo, (ut64)32 * 1024 * 1024);
+}
+
+static ut64 oba_size(RCore *core, RIODesc *desc, ut64 addr, bool inmem) {
+	const ut64 mapped_size = oba_memsize (core->dbg, addr);
+	if (mapped_size) {
+		return mapped_size;
+	}
+	const ut64 size = r_io_desc_size (desc);
+	RIODescInfo info = r_io_desc_info (desc);
+	const bool sized_file = size && size <= ST64_MAX && !info.isdbg && !info.blkdev && !info.chrdev;
+	if (sized_file && !inmem && addr >= size) {
+		R_LOG_ERROR ("Offset 0x%" PFMT64x " is outside the file. Use 'oob [baddr]' to rebase", addr);
+		return 0;
+	}
+	return ((sized_file || inmem) && addr < size)? size - addr: 1024 * 1024;
 }
 
 // fat Mach-O and other xtr containers defer their slice load, finish it here
@@ -324,17 +339,11 @@ static void cmd_oba(RCore *core, const char *input) {
 				RBinFileOptions opt;
 				r_bin_file_options_init (&opt, desc->fd, baddr, addr, rawstr);
 				opt.inmem = r_config_get_b (core->config, "bin.inmem");
-				opt.sz = oba_memsize (core->dbg, addr);
-				if (!opt.sz) {
-					const ut64 desc_size = r_io_desc_size (desc);
-					RIODescInfo info = r_io_desc_info (desc);
-					const bool sized_file = desc_size && desc_size <= ST64_MAX && !info.isdbg && !info.blkdev && !info.chrdev;
-					opt.sz = ((sized_file || opt.inmem) && addr < desc_size)? desc_size - addr: 1024 * 1024;
-				}
-				if (r_bin_open_io (core->bin, &opt)) {
+				opt.sz = oba_size (core, desc, addr, opt.inmem);
+				if (opt.sz && r_bin_open_io (core->bin, &opt)) {
 					oba_finish_load (core, !has_baddr && !addr);
+					r_core_cmd0 (core, ".is*");
 				}
-				r_core_cmd0 (core, ".is*");
 			} else {
 				R_LOG_ERROR ("No file to load bin from?");
 			}

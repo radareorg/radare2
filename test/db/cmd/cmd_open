@@ -455,6 +455,22 @@ b32ae931000000000200
 EOF
 RUN
 
+NAME=oba keeps the current bin when the offset is outside the file
+FILE=bins/elf/ls
+CMDS=<<EOF
+oba 0x77c26cd000
+ob~?
+iS~.text[1,3]
+EOF
+EXPECT=<<EOF
+1
+0x00004020 0x00004020
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Offset 0x77c26cd000 is outside the file. Use 'oob [baddr]' to rebase
+EOF
+RUN
+
 NAME=oba reads ELF section headers beyond the first MiB
 FILE=bins/elf/r2pay-arm64.so
 ARGS=-n
@@ -1019,7 +1035,7 @@ ob-?~?delete all binfiles
 ob--?~?delete the last binfile
 ob.?~?show bfid at current address
 ob=?~?ascii art table
-oba?~?open bin info from the given address
+oba?~?read bin info at a file offset
 obf?~?load bininfo for current file
 obi?~?alias for 'i'
 obio?~?bin.io
