@@ -437,6 +437,7 @@ CMDS=<<EOF2
 e io.cache=true
 wx 000003c4e1bffa67 @ 0x78410
 mgxj /root 961 chain 480
+mfoj /root 0x78618
 miej /root 961 salvage
 mgxj /root 961 salvage 488
 wx 000003c3e1bffa68 @ 0x78410
@@ -446,6 +447,7 @@ mgxj /root 961 salvage 488
 EOF2
 EXPECT=<<EOF2
 {"status":"partial","flags":7,"available":488,"complete":false,"size":515,"offset":480,"hex":"4163726f73732074"}
+{"offset":493080,"live":[],"deleted":["/root/Docs/Lost"]}
 {"ranges":[{"logical":0,"physical":492568,"size":488,"flags":1},{"logical":488,"physical":493080,"size":27,"flags":1}],"status":"complete","flags":3}
 {"status":"complete","flags":3,"available":27,"complete":false,"size":515,"offset":488,"hex":"776f20626c6f636b732c20612064656c657465642066696c652e0a"}
 {"status":"complete","flags":3,"available":27,"complete":false,"size":515,"offset":488,"hex":"776f20626c6f636b732c20612064656c657465642066696c652e0a"}

@@ -429,7 +429,8 @@ R_IPI RFSFile *amiga_open_id(RFSRoot *root, ut64 id, ut32 flags) {
 		file = open_entry (fs, &entry);
 		if (source != AMIGA_LIVE) {
 			AmigaFile *handle = file->ptr;
-			handle->mode = flags;
+			// Offset lookups can claim each verified OFS block independently.
+			handle->mode = fs->skip && flags == R_FS_OPEN_CHAIN? R_FS_OPEN_SALVAGE: flags;
 			handle->view = source;
 			prepare_file (file, index);
 		}
