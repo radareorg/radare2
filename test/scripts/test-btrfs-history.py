@@ -261,8 +261,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert [(v["source"], v["id"], v["transaction"], v["mount_options"]) for v in generic["versions"]] == [
             (v["source"], v["inode"], v["transaction"], v["mount_options"]) for v in result["versions"]], generic
         retained = json.loads(run(image, "m /b; mdxvj /b/regular").stdout)
-        assert [(v["source"], v["object"], v["ref"]) for v in retained] == [
-            (v["source"], v["object_id"], v["ref"]) for v in generic["versions"][1:]], retained
+        assert [(v["source"], v["object"], v["mount_options"]) for v in retained] == [
+            (v["source"], v["object_id"], v["mount_options"]) for v in generic["versions"][1:]], retained
         by_id = json.loads(run(image, f"m /b; mivj /b {ino}").stdout)
         assert [v["match"] for v in by_id["versions"]] == ["identity"] * 4, by_id
         old = result["versions"][-1]
@@ -272,6 +272,7 @@ with tempfile.TemporaryDirectory() as tmp:
         options = old["mount_options"]
         mounted = f"m /old btrfs 0 {options}"
         if extent["decodable"]:
+            assert run(image, "m /b; mgv `mdxvj /b/regular~{[2].ref}` -").stdout == old_payload
             for index in (2, 3):
                 ref = f"`mivj /b/regular~{{versions[{index}].ref}}`"
                 assert run(image, f"m /b; mgv {ref} -").stdout == old_payload
