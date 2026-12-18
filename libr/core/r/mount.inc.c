@@ -75,6 +75,7 @@ static RCoreHelpMessage help_msg_mf = {
 static RCoreHelpMessage help_msg_mdxv = {
 	"Usage:", "mdxv[j] /path [directory-id]", "List forensic evidence with source and allocation state",
 	"mdxv", " /path", "inspect a directory without opening each file",
+	"mdxvj", " /path/file", "list retained versions with references for mij, miej and mgv",
 	"mdxvj", " /mount 0", "scan the volume where supported and report evidence as JSON",
 	"", "", "metadata and physical are disk byte offsets, logical is the original file offset",
 	"", "", "only use mgx on recoverable IDs, unknown allocation is evidence only",
@@ -136,7 +137,31 @@ static void mount_evidence_number(RCons *cons, PJ *pj, const char *key, ut64 val
 	}
 }
 
-static void mount_evidence(RCons *cons, PJ *pj, const RFSFile *file) {
+#define MOUNT_VERSION_PREFIX "version:"
+#define MOUNT_VERSION_REF_SIZE (6 * sizeof (ut64))
+
+static void mount_version_ref(PJ *pj, const RFSVersionRef *ref) {
+	if (ref->mount_id) {
+		ut8 bytes[MOUNT_VERSION_REF_SIZE];
+		r_write_be64 (bytes, ref->mount_id);
+		r_write_be64 (bytes + 8, ref->id);
+		r_write_be64 (bytes + 16, ref->generation);
+		r_write_be64 (bytes + 24, ref->transaction);
+		r_write_be64 (bytes + 32, ref->view);
+		r_write_be64 (bytes + 40, ref->record);
+		char token[sizeof (MOUNT_VERSION_PREFIX) + sizeof (bytes) * 2];
+		memcpy (token, MOUNT_VERSION_PREFIX, sizeof (MOUNT_VERSION_PREFIX) - 1);
+		r_hex_bin2str (bytes, sizeof (bytes), token + sizeof (MOUNT_VERSION_PREFIX) - 1);
+		pj_ks (pj, "ref", token);
+	}
+}
+
+static const char *mount_version_match(const RFSVersion *version) {
+	return version->match == R_FS_VERSION_MATCH_IDENTITY? "identity":
+		version->match == R_FS_VERSION_MATCH_PATH? "path_only": "object_id";
+}
+
+static void mount_evidence(RCons *cons, PJ *pj, const RFSFile *file, const RFSVersion *version) {
 	const RFSFileEvidence *ev = r_fs_file_evidence (file);
 	const ut32 flags = file->flags & ~R_FS_FILE_EVIDENCE;
 	const char *state = flags & R_FS_FILE_UNKNOWN? "unknown": flags & R_FS_FILE_ORPHAN? "orphan":
@@ -192,6 +217,21 @@ static void mount_evidence(RCons *cons, PJ *pj, const RFSFile *file) {
 			}
 		}
 	}
+	if (version) {
+		const char *match = mount_version_match (version);
+		if (pj) {
+			pj_ks (pj, "match", match);
+			if (version->mount_options) {
+				pj_ks (pj, "mount_options", version->mount_options);
+			}
+			mount_version_ref (pj, &version->ref);
+		} else {
+			r_cons_printf (cons, " match=%s", match);
+			if (version->mount_options) {
+				r_cons_printf (cons, " %s", version->mount_options);
+			}
+		}
+	}
 	static const struct {
 		ut32 bit;
 		const char *name;
@@ -216,6 +256,30 @@ static void mount_evidence(RCons *cons, PJ *pj, const RFSFile *file) {
 	} else {
 		r_cons_newline (cons);
 	}
+}
+
+typedef struct {
+	RCons *cons;
+	PJ *pj;
+	const char *path;
+} MountEvidence;
+
+static bool mount_retained(const RFSVersion *version, void *user) {
+	if (!strcmp (version->source, "current")) {
+		return true;
+	}
+	MountEvidence *out = user;
+	RFSFile *file = r_fs_file_new (NULL, version->name? version->name: out->path);
+	file->type = 'f';
+	file->size = version->size;
+	file->flags = version->flags;
+	RFSFileEvidence *ev = r_fs_file_add_evidence (file, version->source);
+	ev->object = version->object_id;
+	ev->generation = version->generation;
+	ev->transaction = version->transaction;
+	mount_evidence (out->cons, out->pj, file, version);
+	r_fs_file_free (file);
+	return !r_cons_is_breaked (out->cons);
 }
 
 static bool mount_ls(RCmdContext *ctx) {
@@ -247,12 +311,18 @@ static bool mount_ls(RCmdContext *ctx) {
 		pj_a (pj);
 	}
 	bool ok = list || strlen (input) <= 1;
+	if (evidence && !list && id == UT64_MAX) {
+		MountEvidence output = { ctx->cons, pj, input };
+		const RBreakBind brk = r_cons_break_bind (ctx->cons);
+		int status = r_fs_versions (core->fs, input, id, mount_retained, &output, &brk);
+		ok = status >= R_FS_WALK_STOPPED || status == R_FS_WALK_PARTIAL;
+	}
 	r_list_foreach (list, iter, file) {
 		if (evidence) {
 			if (r_cons_is_breaked (ctx->cons)) {
 				break;
 			}
-			mount_evidence (ctx->cons, pj, file);
+			mount_evidence (ctx->cons, pj, file, NULL);
 			continue;
 		}
 		bool is_deleted = file->flags & R_FS_FILE_DELETED;
@@ -531,9 +601,6 @@ static bool mount_tree(RCmdContext *ctx) {
 	free (path);
 	return ok;
 }
-
-#define MOUNT_VERSION_PREFIX "version:"
-#define MOUNT_VERSION_REF_SIZE (6 * sizeof (ut64))
 
 static RFSFile *mount_open_file(RCore *core, const char *path) {
 	if (!r_str_startswith (path, MOUNT_VERSION_PREFIX)) {
@@ -1088,8 +1155,7 @@ static bool mount_range_cb(const RFSRange *range, void *user) {
 
 static bool mount_version_cb(const RFSVersion *version, void *user) {
 	MountWalkOutput *output = user;
-	const char *match = version->match == R_FS_VERSION_MATCH_IDENTITY? "identity":
-		version->match == R_FS_VERSION_MATCH_PATH? "path_only": "object_id";
+	const char *match = mount_version_match (version);
 	PJ *pj = output->pj;
 	if (!pj) {
 		RCons *cons = output->ctx->cons;
@@ -1131,20 +1197,7 @@ static bool mount_version_cb(const RFSVersion *version, void *user) {
 	if (version->mount_options) {
 		pj_ks (pj, "mount_options", version->mount_options);
 	}
-	const RFSVersionRef *ref = &version->ref;
-	if (ref->mount_id) {
-		ut8 bytes[MOUNT_VERSION_REF_SIZE];
-		r_write_be64 (bytes, ref->mount_id);
-		r_write_be64 (bytes + 8, ref->id);
-		r_write_be64 (bytes + 16, ref->generation);
-		r_write_be64 (bytes + 24, ref->transaction);
-		r_write_be64 (bytes + 32, ref->view);
-		r_write_be64 (bytes + 40, ref->record);
-		char token[sizeof (MOUNT_VERSION_PREFIX) + sizeof (bytes) * 2];
-		memcpy (token, MOUNT_VERSION_PREFIX, sizeof (MOUNT_VERSION_PREFIX) - 1);
-		r_hex_bin2str (bytes, sizeof (bytes), token + sizeof (MOUNT_VERSION_PREFIX) - 1);
-		pj_ks (pj, "ref", token);
-	}
+	mount_version_ref (pj, &version->ref);
 	pj_end (pj);
 	return true;
 }

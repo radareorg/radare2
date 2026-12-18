@@ -412,3 +412,20 @@ EXPECT_ERR=<<EOF
 ERROR: Cannot open filesystem version at index 8 (complete)
 EOF
 RUN
+
+NAME=mdxv lists retained file versions with reusable references
+FILE=gzip://bins/fs/ext-journal/ext4-versions.img.gz
+CMDS=<<EOF2
+mdxv /root/live
+mdxvj /root/live~{[0].transaction}
+mij `mdxvj /root/live~{[0].ref}`~{size}
+EOF2
+EXPECT=<<EOF2
+retained journal live size=9 generation=2 transaction=201 object=12 match=identity
+retained journal live size=9 generation=2 transaction=202 object=12 match=identity
+retained journal live size=9 generation=2 transaction=203 object=12 match=identity
+201
+9
+EOF2
+EXPECT_ERR=
+RUN
