@@ -56,3 +56,28 @@ EXPECT=<<EOF2
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=Amiga orphan recovery follows extension blocks but stops at a live owner's data
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+e io.cache=true
+e fs.cwd=/root
+wx 00000000 @ 0x6e0c8
+wx 9039d488 @ 0x6e014
+m:carve~Large
+miv /root 870
+miej /root 870
+mgxj /root 870 chain 39994
+wx 00000364 @ 0x6cd34
+wx 934ccce7 @ 0x6cc14
+mgxj /root 870
+EOF2
+EXPECT=<<EOF2
+1116462303 orphan 0x6cc00 880/870 40004 0:0 0x0 Large
+orphan identity object=870 size=40004 id=0x366
+{"ranges":[{"logical":0,"physical":445952,"size":4608,"flags":38},{"logical":4608,"physical":451584,"size":32256,"flags":38},{"logical":36864,"physical":484352,"size":3140,"flags":38}],"status":"complete","flags":2}
+{"status":"complete","flags":2,"available":40004,"complete":true,"size":40004,"offset":39994,"hex":"616263646566454e440a"}
+{"status":"partial","flags":14,"available":0,"complete":false,"size":40004,"offset":0,"hex":""}
+EOF2
+EXPECT_ERR=
+RUN

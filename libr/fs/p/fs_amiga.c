@@ -64,8 +64,15 @@ typedef struct {
 	bool complete;
 } AmigaIndex;
 
+typedef enum {
+	AMIGA_LIVE,
+	AMIGA_DELETED,
+	AMIGA_ORPHAN
+} AmigaView;
+
 typedef struct {
 	AmigaEntry entry;
+	AmigaView view;
 	AmigaBlocks data;
 	AmigaRanges claims;
 	ut32 mode;
@@ -414,8 +421,9 @@ static bool is_free(AmigaIndex *index, ut32 block) {
 	return (r_read_be32 (index->bitmap + bit / 32 * 4) >> (bit % 32)) & 1;
 }
 
-static bool recoverable(AmigaIndex *index, ut32 block) {
-	return index->complete && is_free (index, block) && !r_bitset_test (index->used, block);
+static bool recoverable(AmigaIndex *index, ut32 block, AmigaView view) {
+	return index->complete && index->bitmap && is_free (index, block) == (view == AMIGA_DELETED)
+		&& !r_bitset_test (index->used, block);
 }
 
 static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen, AmigaIndex *guard, ut32 *last) {
@@ -446,7 +454,7 @@ static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen, AmigaIndex
 			if (!valid_block (fs, block) || !r_bitset_set (seen, block) || block == fs->root_block) {
 				return false;
 			}
-			if (guard && !recoverable (guard, block)) {
+			if (guard && !recoverable (guard, block, handle->view)) {
 				handle->flags |= R_FS_FILE_CONFLICT;
 				if (!fs->skip && handle->mode == R_FS_OPEN_CHAIN) {
 					// Keep stale FFS pointers for offset queries, never in readable data.
@@ -481,7 +489,7 @@ static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen, AmigaIndex
 		if (!valid_block (fs, table) || !r_bitset_set (seen, table)) {
 			return false;
 		}
-		if (guard && !recoverable (guard, table)) {
+		if (guard && !recoverable (guard, table, handle->view)) {
 			handle->flags |= R_FS_FILE_CONFLICT;
 			return false;
 		}
@@ -512,7 +520,7 @@ static bool recover_ofs_tail(AmigaFS *fs, AmigaFile *handle, AmigaIndex *guard) 
 		if (!valid_block (fs, block)) {
 			return false;
 		}
-		if (!recoverable (guard, block)) {
+		if (!recoverable (guard, block, handle->view)) {
 			handle->flags |= R_FS_FILE_CONFLICT;
 			return false;
 		}
@@ -557,6 +565,9 @@ static bool file_range(RFSFile *file, ut64 off, ut64 limit, RFSRange *range, ut8
 	AmigaFS *fs = file->root->ptr;
 	AmigaFile *handle = file->ptr;
 	*range = (RFSRange) { .logical = off, .flags = file->flags & R_FS_FILE_DELETED? R_FS_RANGE_FREE: R_FS_RANGE_ALLOCATED };
+	if (handle->view == AMIGA_ORPHAN) {
+		range->flags |= R_FS_RANGE_ORPHAN | R_FS_RANGE_HEURISTIC;
+	}
 	if (handle->mode & R_FS_OPEN_CONTIGUOUS) {
 		range->flags |= R_FS_RANGE_HEURISTIC;
 	}

@@ -288,7 +288,7 @@ static bool scan_deleted(AmigaFS *fs, AmigaIndex *index, const RBreakBind *brk) 
 		if (r_break_check (brk)) {
 			goto done;
 		}
-		if (!recoverable (index, block)) {
+		if (!recoverable (index, block, AMIGA_DELETED)) {
 			block++;
 			continue;
 		}
@@ -302,7 +302,7 @@ static bool scan_deleted(AmigaFS *fs, AmigaIndex *index, const RBreakBind *brk) 
 			const ut8 *header = buf + i * fs->block_size;
 			AmigaEntry entry;
 			if (r_read_be32 (header) == AMIGA_HEADER && r_read_be32 (header + 4) == block
-					&& recoverable (index, block) && checksum (fs, header) && parse_entry (fs, block, header, &entry)
+					&& recoverable (index, block, AMIGA_DELETED) && checksum (fs, header) && parse_entry (fs, block, header, &entry)
 					&& !entry.target) {
 				if ((entry.type == AMIGA_DIR && !r_bitset_set (dirs, block)) || !remember_deleted (index, &entry)) {
 					goto done;
@@ -332,20 +332,22 @@ done:
 	return ok;
 }
 
-static bool entry_by_id(AmigaFS *fs, AmigaIndex *index, ut64 id, AmigaEntry *entry, bool *deleted) {
+static bool entry_by_id(AmigaFS *fs, AmigaIndex *index, ut64 id, AmigaEntry *entry, AmigaView *view) {
 	if (id > UT32_MAX || !read_entry (fs, id, entry)) {
 		return false;
 	}
-	*deleted = !r_bitset_test (index->live, id);
-	if (*deleted) {
-		return !entry->target && recoverable (index, id);
+	if (r_bitset_test (index->live, id)) {
+		*view = AMIGA_LIVE;
+		return resolve_link (fs, entry);
 	}
-	return resolve_link (fs, entry);
+	*view = is_free (index, id)? AMIGA_DELETED: AMIGA_ORPHAN;
+	return !entry->target && (*view == AMIGA_DELETED || entry->type == AMIGA_FILE)
+		&& recoverable (index, id, *view);
 }
 
 R_IPI RList *amiga_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 	AmigaFS *fs = root->ptr;
-	bool deleted = false;
+	AmigaView source = AMIGA_LIVE;
 	bool all = !id && (view & R_FS_VIEW_DELETED);
 	AmigaIndex *index = NULL;
 	RList *list = NULL;
@@ -358,10 +360,10 @@ R_IPI RList *amiga_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 	ut64 parent = fs->root_block;
 	if (id == AMIGA_DETACHED) {
 		parent = id;
-		deleted = true;
+		source = AMIGA_DELETED;
 	} else if (!all && id != fs->root_block) {
 		AmigaEntry dir;
-		if (!(id == UT64_MAX? lookup (fs, path, &dir): entry_by_id (fs, index, id, &dir, &deleted)) || !directory (&dir)) {
+		if (!(id == UT64_MAX? lookup (fs, path, &dir): entry_by_id (fs, index, id, &dir, &source)) || !directory (&dir)) {
 			goto done;
 		}
 		parent = dir.target? dir.target: dir.id;
@@ -370,7 +372,7 @@ R_IPI RList *amiga_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 	if (!list) {
 		goto done;
 	}
-	if (!deleted && (view & R_FS_VIEW_NORMAL) && !walk_dir (fs, parent, NULL, NULL, list_entry, list)) {
+	if (source == AMIGA_LIVE && (view & R_FS_VIEW_NORMAL) && !walk_dir (fs, parent, NULL, NULL, list_entry, list)) {
 		R_LOG_WARN ("Incomplete AmigaDOS directory listing");
 	}
 	if (view & R_FS_VIEW_DELETED) {
@@ -404,6 +406,13 @@ done:
 	return list;
 }
 
+static ut32 evidence_flags(AmigaView source) {
+	if (source == AMIGA_DELETED) {
+		return R_FS_FILE_DELETED | R_FS_FILE_HEURISTIC;
+	}
+	return source == AMIGA_ORPHAN? R_FS_FILE_HEURISTIC: 0;
+}
+
 R_IPI RFSFile *amiga_open_id(RFSRoot *root, ut64 id, ut32 flags) {
 	if (flags & ~(R_FS_OPEN_RECOVER | R_FS_OPEN_CONTIGUOUS | R_FS_OPEN_SALVAGE)) {
 		return NULL;
@@ -412,14 +421,15 @@ R_IPI RFSFile *amiga_open_id(RFSRoot *root, ut64 id, ut32 flags) {
 	AmigaIndex *index = get_index (fs, NULL);
 	AmigaEntry entry;
 	RFSFile *file = NULL;
-	bool deleted;
-	if (index && entry_by_id (fs, index, id, &entry, &deleted)
-			&& (!(flags & R_FS_OPEN_CONTIGUOUS) || (deleted && entry.type == AMIGA_FILE))) {
+	AmigaView source;
+	if (index && entry_by_id (fs, index, id, &entry, &source)
+			&& (!(flags & R_FS_OPEN_CONTIGUOUS) || (source == AMIGA_DELETED && entry.type == AMIGA_FILE))) {
 		file = open_entry (fs, &entry);
-		if (deleted) {
+		if (source != AMIGA_LIVE) {
 			AmigaFile *handle = file->ptr;
 			handle->mode = flags;
-			file->flags = R_FS_FILE_DELETED | R_FS_FILE_HEURISTIC;
+			handle->view = source;
+			file->flags = evidence_flags (source);
 			prepare_file (file, index);
 		}
 	}
@@ -427,19 +437,19 @@ R_IPI RFSFile *amiga_open_id(RFSRoot *root, ut64 id, ut32 flags) {
 	return file;
 }
 
-static bool emit_version(RFSRoot *root, const AmigaEntry *entry, bool deleted, RFSVersionMatch match, RFSVersionCb cb, void *user) {
+static bool emit_version(RFSRoot *root, const AmigaEntry *entry, AmigaView source, RFSVersionMatch match, RFSVersionCb cb, void *user) {
 	RFSVersion version = {
 		.root = root,
-		.source = deleted? "catalog": "current",
+		.source = source == AMIGA_ORPHAN? "orphan": source == AMIGA_DELETED? "catalog": "current",
 		.name = entry->name,
 		.id = entry->id,
 		.object_id = entry->target? entry->target: entry->id,
 		.generation = UT64_MAX,
 		.transaction = UT64_MAX,
 		.size = entry->size,
-		.flags = deleted? R_FS_FILE_DELETED | R_FS_FILE_HEURISTIC: 0,
+		.flags = evidence_flags (source),
 		.match = match,
-		.ref = { .mount_id = root->mount_id, .id = entry->id, .view = deleted, .record = entry->checksum },
+		.ref = { .mount_id = root->mount_id, .id = entry->id, .view = source, .record = entry->checksum },
 	};
 	return cb (&version, user);
 }
@@ -448,13 +458,13 @@ R_IPI int amiga_versions(RFSRoot *root, const char *path, ut64 id, RFSVersionCb 
 	AmigaFS *fs = root->ptr;
 	AmigaEntry entry;
 	AmigaIndex *index = NULL;
-	bool deleted = false;
+	AmigaView source = AMIGA_LIVE;
 	ut32 parent;
 	const char *name;
 	int status = R_FS_WALK_ERROR;
 	if (!path) {
 		index = get_index (fs, brk);
-		if (!index || !entry_by_id (fs, index, id, &entry, &deleted)) {
+		if (!index || !entry_by_id (fs, index, id, &entry, &source)) {
 			goto done;
 		}
 	} else if (!lookup (fs, path, &entry)) {
@@ -476,7 +486,7 @@ R_IPI int amiga_versions(RFSRoot *root, const char *path, ut64 id, RFSVersionCb 
 	if (directory (&entry)) {
 		goto done;
 	}
-	if (!emit_version (root, &entry, deleted, R_FS_VERSION_MATCH_IDENTITY, cb, user)) {
+	if (!emit_version (root, &entry, source, R_FS_VERSION_MATCH_IDENTITY, cb, user)) {
 		status = R_FS_WALK_STOPPED;
 		goto done;
 	}
@@ -506,7 +516,7 @@ retained:
 		}
 		if (candidate->id != id && !directory (candidate) && name_key (fs, candidate->name, other, NULL)
 				&& !strcmp ((char *)key, (char *)other)
-				&& !emit_version (root, candidate, true, R_FS_VERSION_MATCH_PATH, cb, user)) {
+				&& !emit_version (root, candidate, AMIGA_DELETED, R_FS_VERSION_MATCH_PATH, cb, user)) {
 			status = R_FS_WALK_STOPPED;
 			break;
 		}
@@ -520,7 +530,7 @@ R_IPI RFSFile *amiga_open_version(RFSRoot *root, const RFSVersionRef *ref) {
 	RFSFile *file = amiga_open_id (root, ref->id, R_FS_OPEN_RECOVER);
 	if (file) {
 		AmigaFile *handle = file->ptr;
-		if (directory (&handle->entry) || ref->view != !!(file->flags & R_FS_FILE_DELETED)
+		if (directory (&handle->entry) || ref->view != handle->view
 				|| ref->record != handle->entry.checksum || ref->generation || ref->transaction) {
 			amiga_close (file);
 			r_fs_file_free (file);
