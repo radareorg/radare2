@@ -114,6 +114,7 @@ typedef struct {
 	int index_reg;
 	bool signed_entries;
 	bool word_load;
+	bool wide_index;
 } Arm64Dispatch;
 
 static bool arm64_resolve_dispatch(RAnal *anal, RList *leaddrs, ut64 br_addr, const char *target_reg, Arm64Dispatch *dispatch) {
@@ -154,6 +155,17 @@ static bool arm64_resolve_dispatch(RAnal *anal, RList *leaddrs, ut64 br_addr, co
 						dispatch->signed_entries = op.sign;
 						dispatch->word_load = ld->reg[0] == 'w';
 						dispatch->loadsize = op.ptrsize;
+						if (op.ptrsize == 8) {
+							// LDR Xt, [Xn, Rm, <extend> #3] followed by ADD and BR.
+							// An unscaled access does not prove an eight-byte stride.
+							if ((insn & 0xffe01c00) != 0xf8601800 || dispatch->index_reg == 31
+									|| dispatch->loadaddr + 4 != add_addr || add_addr + 4 != br_addr
+									|| shift || dispatch->extend >= 0 || R_ARCH_CONFIG_IS_BIG_ENDIAN (anal->config)) {
+								r_anal_op_fini (&op);
+								return false;
+							}
+							dispatch->wide_index = (insn >> 13) & 1;
+						}
 						stop = true;
 					}
 				}
@@ -220,7 +232,7 @@ static bool arm64_resolve_dispatch(RAnal *anal, RList *leaddrs, ut64 br_addr, co
 
 // Swift enum dispatchers select an index from small constants instead of
 // comparing that index against a bound. A nearby CMP can concern another arg.
-static ut64 arm64_index_bound(RAnal *anal, RAnalFunction *fcn, RAnalBlock *bb, const Arm64Dispatch *dispatch) {
+static ut64 arm64_index_bound(RAnal *anal, RAnalFunction *fcn, RAnalBlock *bb, const Arm64Dispatch *dispatch, ut64 *guard_default) {
 	if (dispatch->index_reg < 0) {
 		return UT64_MAX;
 	}
@@ -253,7 +265,20 @@ static ut64 arm64_index_bound(RAnal *anal, RAnalFunction *fcn, RAnalBlock *bb, c
 			const ut32 insn = r_read_ble32 (buf + i, R_ARCH_CONFIG_IS_BIG_ENDIAN (anal->config));
 			const unsigned rd = insn & 31, rn = insn >> 5 & 31, rm = insn >> 16 & 31;
 			bounds[31] = 0; // WZR / XZR in the supported instructions
-			if ((insn & 0x7f800000) == 0x52800000) { // MOVZ Wd / Xd
+			if (!pass && dispatch->loadsize == 8 && i + 8 == size
+					&& (insn & 0x7fc0001f) == 0x7100001f && rn == dispatch->index_reg
+					&& (!dispatch->wide_index || (insn >> 31))) {
+				// CMP Wm/Xm, #limit immediately before the unsigned bounds branch.
+				const ut32 branch = r_read_le32 (buf + i + 4);
+				const int cond = branch & 15;
+				const ut64 limit = (insn >> 10) & 0xfff;
+				const bool on_jump = pred->jump == bb->addr;
+				if ((branch & 0xff000010) == 0x54000000 && pred->jump != pred->fail
+						&& (on_jump? cond == 3 || cond == 9: cond == 2 || cond == 8)) {
+					bounds[rn] = limit - (cond == 2 || cond == 3);
+					*guard_default = on_jump? pred->fail: pred->jump;
+				}
+			} else if ((insn & 0x7f800000) == 0x52800000) { // MOVZ Wd / Xd
 				bounds[rd] = (ut64)(insn >> 5 & 0xffff) << ((insn >> 21 & 3) * 16);
 			} else if ((insn & 0x7fe0ffe0) == 0x2a0003e0) { // MOV register
 				bounds[rd] = bounds[rm];
@@ -1670,7 +1695,7 @@ R_IPI bool r_anal_jmptbl_arm64_from_br(RAnal *anal, RAnalFunction *fcn, RAnalBlo
 	}
 	// A later unrelated load must not change the table's element width.
 	loadsize = dispatch.loadsize;
-	if (loadsize != 1 && loadsize != 2 && loadsize != 4) {
+	if (loadsize != 1 && loadsize != 2 && loadsize != 4 && loadsize != 8) {
 		return false;
 	}
 	// The predecessor bound is a case count; cmpval is the raw immediate
@@ -1698,10 +1723,14 @@ R_IPI bool r_anal_jmptbl_arm64_from_br(RAnal *anal, RAnalFunction *fcn, RAnalBlo
 		}
 		table_size = alt_size;
 	}
-	const ut64 index_bound = arm64_index_bound (anal, fcn, bb, &dispatch);
+	ut64 guard_default = UT64_MAX;
+	const ut64 index_bound = arm64_index_bound (anal, fcn, bb, &dispatch, &guard_default);
+	if (loadsize == 8 && (index_bound == UT64_MAX || guard_default == UT64_MAX)) {
+		return false;
+	}
 	if (index_bound != UT64_MAX) {
 		table_size = index_bound + 1;
-		alt_default = UT64_MAX;
+		alt_default = guard_default;
 		bounded = true;
 	}
 	if (table_size == 0 || table_size == UT64_MAX) {
