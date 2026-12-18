@@ -4286,6 +4286,9 @@ static bool bin_trycatch(RCore *core, PJ *pj, int mode, ut64 source) {
 	}
 	size_t idx = 0;
 	if (IS_MODE_SET (mode)) {
+		if (source == UT64_MAX && !RVecRBinTrycatch_empty (trycatch)) {
+			r_flag_reserve (core->flags, 3ULL * RVecRBinTrycatch_length (trycatch));
+		}
 		r_flag_space_push (core->flags, R_FLAGS_FS_TRYCATCH);
 	}
 	R_VEC_FOREACH (trycatch, tc) {
@@ -5973,13 +5976,6 @@ R_API bool r_core_bin_info(RCore *core, ut64 action, PJ *pj, int mode, int va, R
 					expected += 1 + RVecRBinSymbol_length (&c->methods)
 						+ RVecRBinField_length (&c->fields);
 				}
-			}
-		}
-		if ((action & R_CORE_BIN_ACC_TRYCATCH) && at == UT64_MAX) {
-			RBinFile *bf = r_bin_cur (core->bin);
-			const RVecRBinTrycatch *regions = bf? r_bin_file_get_trycatch (bf): NULL;
-			if (regions) {
-				expected += 3ULL * RVecRBinTrycatch_length (regions);
 			}
 		}
 		if (expected > 0) {
