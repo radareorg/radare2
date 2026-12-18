@@ -110,22 +110,35 @@ static bool group_pieces(AmigaFS *fs, AmigaIndex *index, AmigaPieces *pieces, Am
 		}
 	}
 	ut32 checked = 0;
+	AmigaEntry header;
+	ut8 buf[AMIGA_MAX_BLOCK];
 	bool named = false;
 	AmigaPiece *piece;
 	R_VEC_FOREACH (pieces, piece) {
 		if (r_break_check (brk)) {
 			return false;
 		}
-		if (checked != piece->header) {
-			AmigaEntry header;
-			checked = piece->header;
-			named = read_entry (fs, checked, &header) && header.type == AMIGA_FILE;
+		if (piece->linked) {
+			continue;
 		}
-		if (!named && !piece->linked) {
-			AmigaEntry entry = piece_entry (piece);
-			if (!found (user, &entry)) {
-				return false;
+		if (checked != piece->header) {
+			checked = piece->header;
+			named = read_header (fs, checked, buf) && parse_entry (fs, checked, buf, &header) && header.type == AMIGA_FILE;
+		}
+		// Header keys can be reused. Suppress only pieces covered by the surviving file.
+		if (named && fs->skip) {
+			ut32 seq = piece->sequence;
+			ut64 end = (ut64)(seq - 1) * (fs->block_size - fs->skip) + piece->size;
+			if (end <= header.size && (seq == 1? header.first == piece->block:
+					seq <= fs->slots && r_read_be32 (buf + fs->block_size - 200 - seq * 4) == piece->block)) {
+				continue;
 			}
+		} else if (named && header.size > fs->slots * fs->block_size && r_read_be32 (buf + fs->block_size - 8) == piece->block) {
+			continue;
+		}
+		AmigaEntry entry = piece_entry (piece);
+		if (!found (user, &entry)) {
+			return false;
 		}
 	}
 	return true;
