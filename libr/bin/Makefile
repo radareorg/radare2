@@ -29,6 +29,11 @@ OBJS+=mangling/swift.o
 OBJS+=format/swift/swift.o
 OBJS+=format/go/go.o
 OBJS+=$(EXTERNAL_STATIC_OBJS)
+ifeq ($(HAVE_GPERF),1)
+OBJS+=d/symclass.o
+d/symclass.c:
+	$(MAKE) -C d
+endif
 
 include $(TOP)/libr/bin/format/pdb/deps.mk
 include $(TOP)/libr/bin/format/dwarf/deps.mk

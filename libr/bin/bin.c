@@ -1340,6 +1340,10 @@ R_API int r_bin_is_big_endian(RBin *bin) {
 	return (o && o->info)? o->info->big_endian: -1;
 }
 
+#if HAVE_GPERF
+extern SdbGperf gperf_symclass;
+#endif
+
 static bool collect_symclass_glob(void *user, const char *k, const char *v) {
 	if (strchr (k, '*')) {
 		char *dup = strdup (k);
@@ -1359,11 +1363,15 @@ R_API RBin *r_bin_new(void) {
 	bin->sdb = sdb_new0 ();
 	{
 		Sdb *db = sdb_new0 ();
+#if HAVE_GPERF
+		bool res = sdb_open_gperf (db, &gperf_symclass) == 0;
+#else
 		char *pfx = r_sys_prefix (NULL);
 		char *cs = r_file_new (pfx, R2_SDB_FORMAT, "symclass.sdb", NULL);
-		bool res = sdb_open (db, cs);
+		bool res = sdb_open (db, cs) >= 0;
 		free (pfx);
 		free (cs);
+#endif
 		if (res) {
 			sdb_ns_set (bin->sdb, "symclass", db);
 			sdb_foreach (db, collect_symclass_glob, &bin->symclass_globs);
