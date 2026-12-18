@@ -786,7 +786,8 @@ R_IPI RBinObject *r_bin_object_new(RBinFile *bf, RBinPlugin *plugin, ut64 basead
 	R_RETURN_VAL_IF_FAIL (bf && plugin, NULL);
 	ut64 bytes_sz = r_buf_size (bf->buf);
 	RBinObject *bo = R_NEW0 (RBinObject);
-	bo->obj_size = (bytes_sz >= sz + offset)? sz: 0;
+	// bf->buf holds only this object's bytes, offset is its position in the outer file
+	bo->obj_size = R_MIN (sz, bytes_sz);
 	bo->boffset = offset;
 	bo->regstate = NULL;
 	bo->baddr = baseaddr;

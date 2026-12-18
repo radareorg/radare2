@@ -228,6 +228,19 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=fatmach0 objj objsize of selected slice
+FILE=bins/mach0/fatmach0-3true
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+objj~{[0].obj.binoffset}
+objj~{[0].obj.objsize}
+EOF
+EXPECT=<<EOF
+20480
+13760
+EOF
+RUN
+
 NAME=fatmach0 rabin2 archs
 FILE=bins/mach0/fatmach0-3true
 CMDS=<<EOF
