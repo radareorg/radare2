@@ -2968,21 +2968,37 @@ R_API size_t r_str_len_utf8_ansi(const char *str) {
 	return str_dwidth (str, 0, true);
 }
 
-// XXX must find across the ansi tags, as well as support utf8
+// Find b in a ignoring ANSI escape sequences, returns the match start in a
 R_API const char *r_strstr_ansi(const char *a, const char *b) {
-	// XXX not working well if "\x1b[32mF\x1b[32mOO" -> FOO not found
-	const char *ch, *p = a;
-	do {
-		ch = strchr (p, '\x1b');
-		if (ch) {
-			const char *v = r_str_nstr (p, b, ch - p);
-			if (v) {
-				return v;
-			}
-			p = ch + str_ansi_length (ch, SIZE_MAX);
+	R_RETURN_VAL_IF_FAIL (a && b, NULL);
+	if (!*b) {
+		return a;
+	}
+	const char *start = a;
+	while (*start) {
+		if (*start == 0x1b) {
+			start += str_ansi_length (start, SIZE_MAX);
+			continue;
 		}
-	} while (ch);
-	return strstr (p, b);
+		const char *h = start;
+		const char *n = b;
+		while (*n) {
+			if (*h == 0x1b) {
+				h += str_ansi_length (h, SIZE_MAX);
+				continue;
+			}
+			if (*h != *n) {
+				break;
+			}
+			h++;
+			n++;
+		}
+		if (!*n) {
+			return start;
+		}
+		start++;
+	}
+	return NULL;
 }
 
 R_API const char *r_str_casestr(const char *a, const char *b) {

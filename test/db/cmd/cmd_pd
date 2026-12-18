@@ -3163,3 +3163,49 @@ EXPECT=<<EOF
 [0m     [1;32mcall[37m [33m6[0m
 EOF
 RUN
+
+NAME=pd function comment ignores color escapes
+FILE=hex://e801000000c3c3
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+ecd
+e asm.demangle=false
+e asm.sub.jmp=false
+e asm.sub.names=false
+e asm.comments=true
+e asm.addr=false
+e asm.bytes=false
+e asm.lines=false
+e asm.flags=false
+e asm.functions=false
+e asm.xrefs=false
+af @ 0
+af @ 6
+afn m @ 6
+e scr.color=1
+pd 1 @ 0
+EOF
+EXPECT=<<EOF
+     [1;32mcall[37m [33m6[0m[31m                                                            [31m; m[0m
+EOF
+RUN
+
+NAME=pd demangled comment with colors
+FILE=bins/mach0/hellocxx-osx-i386
+CMDS=<<EOF
+ecd
+e asm.demangle=true
+e asm.flags.real=true
+e asm.addr=false
+e asm.bytes=false
+e asm.lines=false
+e asm.flags=false
+e asm.functions=false
+e asm.xrefs=false
+e scr.color=1
+pd 1 @ 0x1d8a
+EOF
+EXPECT=<<EOF
+     [1;32mcall std::ostream::operator[0m<[37m[0m<[37m[0m([37mstd::ostream& [0m([37m[0m*[37m[0m)[37m[0m([37mstd::ostream&[0m)[37m[0m)[37m[0m[31m   [31m; sym.imp.std::ostream::operator___std::ostream____std::ostream__[0m
+EOF
+RUN

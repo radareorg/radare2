@@ -978,6 +978,17 @@ bool test_r_str_ansi_trim(void) {
 	mu_end;
 }
 
+bool test_r_strstr_ansi(void) {
+	const char *s = "\x1b[33mtest::operator\x1b[0m<\x1b[37m\x1b[0m<";
+	mu_assert_ptreq (r_strstr_ansi (s, "operator<<"), s + 11, "match across escapes");
+	s = "\x1b[1;32mcall\x1b[37m \x1b[33m6\x1b[0m";
+	mu_assert_null (r_strstr_ansi (s, "m"), "ignore escape contents");
+	mu_assert_ptreq (r_strstr_ansi (s, "call 6"), s + 7, "match plain text");
+	mu_assert_null (r_strstr_ansi (s, "call 66"), "no partial match at end");
+	mu_assert_ptreq (r_strstr_ansi (s, ""), s, "empty needle");
+	mu_end;
+}
+
 bool test_r_str_ansi_len(void) {
 	int len;
 
@@ -1865,6 +1876,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_sub_str_rchr);
 	mu_run_test (test_r_str_rchr);
 	mu_run_test (test_r_str_ansi_crop);
+	mu_run_test (test_r_strstr_ansi);
 	mu_run_test (test_r_str_ansi_len);
 	mu_run_test (test_r_str_ansi_trim);
 	mu_run_test (test_r_utf16_decode_surrogates);
