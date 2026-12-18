@@ -25,6 +25,7 @@ typedef struct {
 	ut32 current;
 	ut32 index;
 	RBitset *visited;
+	RBitmap *live;
 	ut64 readable;
 	int plan_status;
 	bool contiguous;
@@ -271,6 +272,10 @@ static int fat_iterate(FatFS *fat, FatEntry *dir, int view, FatEntryCb cb, void 
 			ut32 next;
 			status = off && !(off % fat->g.cluster_size) && fat_next (fat, dir->current, &next)
 				&& fat_eoc (fat, next)? 0: -1;
+			break;
+		}
+		if (dir->live && r_bitmap_test (dir->live, dir->current)) {
+			dir->flags |= R_FS_FILE_CONFLICT;
 			break;
 		}
 		if (!raw[0]) {
@@ -693,11 +698,20 @@ static RList *fat_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 	}
 	FatDirectory listing = { r_list_newf ((RListFree)r_fs_file_free), dir.id, view & R_FS_VIEW_FORENSIC };
 	RBitmap *used = NULL;
+	if (listing.evidence && (dir.flags & R_FS_FILE_DELETED)) {
+		used = fat_owners (fat);
+		if (!used) {
+			R_LOG_WARN ("Cannot verify ownership of deleted FAT directory");
+			return listing.files;
+		}
+		dir.live = used;
+	}
 	int status = all? fat_walk_owners (fat, &used, NULL, NULL, listing.files)
 		: fat_iterate (fat, &dir, view, fat_dir_cb, &listing);
 	if (status < 0) {
 		R_LOG_WARN ("Incomplete FAT directory listing: %s", path);
 		if (r_list_empty (listing.files)) {
+			r_bitmap_free (used);
 			r_list_free (listing.files);
 			return NULL;
 		}
@@ -706,7 +720,7 @@ static RList *fat_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 		r_bitmap_free (used);
 		return listing.files;
 	}
-	if (!all) {
+	if (!all && !used) {
 		used = fat_owners (fat);
 	}
 	RBitset *detached = all? r_bitset_new (): NULL;
@@ -714,17 +728,26 @@ static RList *fat_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 	RFSFile *file;
 	r_list_foreach (listing.files, it, file) {
 		RFSFileEvidence *ev = r_fs_file_evidence (file);
-		if (!ev || !used) {
+		if (!ev) {
+			continue;
+		}
+		if (!used) {
+			file->flags |= R_FS_FILE_UNKNOWN;
+			file->id = UT64_MAX;
 			continue;
 		}
 		FatEntry entry = { .id = file->id, .cluster = ev->first, .attr = file->type == 'd'? 0x10: 0 };
 		if (entry.attr) {
 			if (!fat_valid_cluster (fat, entry.cluster) || r_bitmap_test (used, entry.cluster)) {
 				file->flags |= R_FS_FILE_CONFLICT;
+				file->id = UT64_MAX;
 			} else if (detached && r_bitset_set (detached, entry.cluster)) {
 				// Visit each detached directory once, including children appended during this walk.
 				listing.parent = entry.id;
-				fat_iterate (fat, &entry, R_FS_VIEW_DELETED, fat_dir_cb, &listing);
+				entry.live = used;
+				if (fat_iterate (fat, &entry, R_FS_VIEW_DELETED, fat_dir_cb, &listing)) {
+					file->flags |= R_FS_FILE_PARTIAL | (entry.flags & R_FS_FILE_CONFLICT);
+				}
 			}
 			continue;
 		}

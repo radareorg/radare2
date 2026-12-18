@@ -1167,3 +1167,23 @@ true
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=FAT mdxv withholds recovery IDs without verified ownership
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+e io.cache=true
+wx 0900 @ 0x1b5a
+mdxvj /root 0~{[2].conflict}
+mdxv /root 0~?_hild.txt
+wx 0000 @ 0x20d
+mdxvj /root~{[0].state}
+mdxv /root~?id=0x
+EOF2
+EXPECT=<<EOF2
+true
+0
+unknown
+0
+EOF2
+EXPECT_ERR=
+RUN
