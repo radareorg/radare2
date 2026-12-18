@@ -207,15 +207,20 @@ CMDS=<<EOF2
 e io.cache=true
 wx 00 @ 0x6e204
 mfuj /root unknown
+e fs.cwd=/root
+e search.in=fs.unknown
+/xj 465245452d5232
+m:carve~Child
 mgxj /root 959
 mcj /root/Note
 EOF2
 EXPECT=<<EOF2
-{"ranges":[{"logical":1024,"physical":1024,"size":900096,"flags":16}],"status":"partial"}
+{"ranges":[{"logical":1024,"physical":1024,"size":900096,"flags":16}],"status":"complete"}
+[{"addr":51200,"type":"hexpair","data":"465245452d5232"}]
+1116462303 unknown 0x77e00 958/959 14 0:0 0x0 Child
 {"size":13,"offset":0,"hex":"43757272656e74206e6f74650a"}
 EOF2
 EXPECT_ERR=<<EOF2
-ERROR: Filesystem range enumeration: partial
 ERROR: Cannot open a recoverable file entry
 EOF2
 RUN

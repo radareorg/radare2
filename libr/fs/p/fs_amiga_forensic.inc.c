@@ -212,6 +212,10 @@ static int walk_ranges(AmigaFS *fs, AmigaIndex *index, ut32 flags, RFSRangeCb cb
 	if (run.size && !cb (&run, user)) {
 		return R_FS_WALK_STOPPED;
 	}
+	// Without a bitmap the entire block area is explicitly covered by the unknown range.
+	if (!index->bitmap && flags == R_FS_RANGE_UNKNOWN) {
+		return R_FS_WALK_COMPLETE;
+	}
 	return complete && index->bitmap? R_FS_WALK_COMPLETE: R_FS_WALK_PARTIAL;
 }
 

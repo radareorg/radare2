@@ -256,12 +256,15 @@ static void record_comment(AmigaFS *fs, const ut8 *buf, AmigaRecord *record) {
 static bool inspect_record(void *user, ut32 block, const ut8 *buf) {
 	AmigaInspect *scan = user;
 	AmigaFS *fs = scan->fs;
-	if (r_read_be32 (buf) == 33 && (fs->dos == 4 || fs->dos == 5)) {
+	if (scan->events && r_read_be32 (buf) == 33 && (fs->dos == 4 || fs->dos == 5)) {
 		return inspect_cache (user, block, buf);
+	}
+	if (!scan->events && r_bitset_test (scan->index->used, block)) {
+		return true;
 	}
 	AmigaRecord record = { .offset = block_offset (fs, block) };
 	if (r_read_be32 (buf) == AMIGA_HEADER && r_read_be32 (buf + 4) == block && checksum (fs, buf)
-			&& parse_entry (fs, block, buf, &record.entry) && record.entry.time) {
+			&& parse_entry (fs, block, buf, &record.entry) && (!scan->events || record.entry.time)) {
 		record.source = entry_source (scan->index, block);
 		record_comment (fs, buf, &record);
 		return emit_record (scan, &record);
@@ -269,13 +272,13 @@ static bool inspect_record(void *user, ut32 block, const ut8 *buf) {
 	return true;
 }
 
-static bool inspect_timeline(AmigaInspect *scan, const RBreakBind *brk) {
+static bool inspect_headers(AmigaInspect *scan, const RBreakBind *brk, bool timeline) {
 	AmigaRecords events = {0};
-	scan->events = &events;
+	scan->events = timeline? &events: NULL;
 	scan->index = get_index (scan->fs, brk);
 	bool ok = scan->index && scan_volume (scan->fs, brk, inspect_record, scan);
 	release_index (scan->fs, scan->index);
-	if (!r_break_check (brk)) {
+	if (timeline && !r_break_check (brk)) {
 		AmigaRecords_sort (&events, compare_records);
 		AmigaRecord *record;
 		R_VEC_FOREACH (&events, record) {
@@ -297,13 +300,15 @@ R_IPI bool amiga_cmd_at(RFS *rfs, RFSRoot *root, const char *cmd) {
 	if (!strcmp (cmd, "?")) {
 		rfs->csb.cb_printf (rfs->csb.cons,
 			"m:boot[j]   Inspect boot checksum, code and volume dates\n"
+			"m:carve[j]  Scan non-live headers even when allocation is unknown\n"
 			"m:cache[j]  Scan DOS4/5 directory caches and unused record space\n"
 			"m:timeline[j]  Sort live, retained and cached modification dates\n");
 		return true;
 	}
 	bool boot = !strcmp (cmd, "boot") || !strcmp (cmd, "bootj");
 	bool timeline = !strcmp (cmd, "timeline") || !strcmp (cmd, "timelinej");
-	if (!boot && !timeline && strcmp (cmd, "cache") && strcmp (cmd, "cachej")) {
+	bool carve = !strcmp (cmd, "carve") || !strcmp (cmd, "carvej");
+	if (!boot && !timeline && !carve && strcmp (cmd, "cache") && strcmp (cmd, "cachej")) {
 		return false;
 	}
 	bool json = r_str_endswith (cmd, "j");
@@ -321,8 +326,8 @@ R_IPI bool amiga_cmd_at(RFS *rfs, RFSRoot *root, const char *cmd) {
 		if (pj) {
 			pj_a (pj);
 		}
-		if (timeline) {
-			ok = inspect_timeline (&scan, &brk);
+		if (timeline || carve) {
+			ok = inspect_headers (&scan, &brk, timeline);
 		} else if (fs->dos == 4 || fs->dos == 5) {
 			ok = scan_volume (fs, &brk, inspect_cache, &scan);
 		}
