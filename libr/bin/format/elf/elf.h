@@ -222,6 +222,7 @@ struct Elf_(obj_t) {
 	HtUU *ppc64_plt_stubs; // ppc64: slot_vaddr -> stub_vaddr (lazy, NULL until first use)
 	HtUU *x86_pltgot_stubs; // x86: got slot vaddr -> .plt.got stub vaddr (lazy)
 	ut64 arm64_plt_esize; // aarch64: measured plt entry stride, 0 until probed
+	bool arm64_plt_nosection; // aarch64: no .plt section to size imports from, looked up once
 	ut64 *ppc32_thunks; // ppc32: plt slot index -> call thunk vaddr, lazy
 	ut64 ppc32_nthunks;
 	bool ppc32_thunks_done;
@@ -312,6 +313,7 @@ void Elf_(plt_ppc64v1_load_text_stubs)(RBinFile *bf, ELFOBJ *eo);
 ut64 Elf_(plt_get_import_addr)(ELFOBJ *eo, int sym);
 int Elf_(plt_ppc64_abi)(ELFOBJ *eo);
 ut64 Elf_(plt_arm64_entry)(ELFOBJ *eo, ut64 plt_addr, ut64 pos);
+ut64 Elf_(plt_entry_size)(ELFOBJ *eo);
 ut64 Elf_(plt_ppc32_thunk)(ELFOBJ *eo, ut64 slot_vaddr);
 /* elf.c helpers exported for plt.c */
 RBinElfSection *Elf_(plt_section_by_name)(ELFOBJ *eo, const char *name);
