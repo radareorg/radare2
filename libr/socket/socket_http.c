@@ -232,7 +232,15 @@ static bool socket_http_redirect_status(int status) {
 
 static char *socket_http_answer(RSocket *s, int *code, int *rlen, char **location, const SocketIOControl *control) {
 	if (!control) {
-		if (r_socket_ready (s, 1, 0) != 1) {
+		// The server may work for a long time before it answers (LLM APIs
+		// take minutes), so wait for the reply without a deadline; ^C ends
+		// the wait because poll returns EINTR. Once the reply has started,
+		// the 1 s read timeout still ends bodies without a length.
+		int ready;
+		do {
+			ready = r_socket_ready (s, 1, 0);
+		} while (!ready);
+		if (ready != 1) {
 			return NULL;
 		}
 		r_socket_block_time (s, true, 1, 0);

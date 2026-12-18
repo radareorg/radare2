@@ -115,6 +115,37 @@ static bool test_http_client_requests(void) {
 	r_socket_close (&server);
 	mu_end;
 }
+
+static RThreadFunctionRet http_get_request(RThread *thread) {
+	HTTPClient *client = thread->user;
+	client->body = r_socket_http_get (client->url, NULL, &client->status, &client->length);
+	return R_TH_STOP;
+}
+
+static bool test_http_get_slow_reply(void) {
+	RSocket server = { .local = true, .fd = R_INVALID_SOCKET };
+	mu_assert_true (r_socket_listen (&server, "0", NULL), "listen on a free loopback port");
+	char *url = r_str_newf ("http://127.0.0.1:%d/", server.port);
+	const char reply[] = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
+	HTTPClient client = { .url = url, .status = -1, .length = -1 };
+	RThread *thread = r_th_new (http_get_request, &client, 0);
+	RSocket *peer = thread && r_th_start (thread)? r_socket_accept_timeout (&server, 2): NULL;
+	// answer after more than one second, like a server that computes the reply first
+	r_sys_usleep (1500000);
+	const bool sent = peer && r_socket_write (peer, reply, sizeof (reply) - 1) == sizeof (reply) - 1;
+	r_th_wait (thread);
+	r_th_free (thread);
+	r_socket_free (peer);
+	mu_assert_true (sent, "send the late reply");
+	mu_assert_notnull (client.body, "wait for a reply that starts late");
+	mu_assert_eq (client.status, 200, "return HTTP status");
+	mu_assert_eq (client.length, 2, "return HTTP body length");
+	mu_assert_streq (client.body, "ok", "return body bytes");
+	free (client.body);
+	free (url);
+	r_socket_close (&server);
+	mu_end;
+}
 #endif
 
 static bool test_r_socket_close_fd(void) {
@@ -299,6 +330,7 @@ static int all_tests(void) {
 #if R2_NETWORK && R2__UNIX__ && !__wasi__
 #if WANT_THREADS && !EMSCRIPTEN && !R2_WASM_BROWSER && !R2_WASM_HTTP && !defined(__serenity__)
 	mu_run_test (test_http_client_requests);
+	mu_run_test (test_http_get_slow_reply);
 #endif
 	mu_run_test (test_r_socket_close_fd);
 	mu_run_test (test_r_socket_gets_buffer_limit);
