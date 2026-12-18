@@ -1914,3 +1914,46 @@ tchangeb x0, 0x0
 tchangeb x12, x1, nb
 EOF
 RUN
+
+NAME=arm64 exclusive and acquire loads are loads
+FILE=malloc://0x40
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 637e5f88037c5f0803fc5f4803fc5fc803fcdf8803fcdf08
+pi 6
+ao 6~type,ptrsize
+EOF
+EXPECT=<<EOF
+ldxr w3, [x19]
+ldxrb w3, [x0]
+ldaxrh w3, [x0]
+ldaxr x3, [x0]
+ldar w3, [x0]
+ldarb w3, [x0]
+ptrsize: 4
+type: load
+ptrsize: 1
+type: load
+ptrsize: 2
+type: load
+ptrsize: 8
+type: load
+ptrsize: 4
+type: load
+ptrsize: 1
+type: load
+EOF
+RUN
+
+NAME=arm64 ldxr destination is not an argument
+FILE=bins/elf/switch-hello-world.elf
+CMDS=<<EOF
+af @ 0x60f8
+afv @ 0x60f8~arg
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ x0
+arg int64_t arg_10h @ sp+0x10
+arg int64_t arg_18h @ sp+0x18
+EOF
+RUN
