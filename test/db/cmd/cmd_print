@@ -1261,42 +1261,65 @@ RUN
 
 NAME=piu operation type matching
 FILE=hex://907502eb00e800000000c3
+ARGS=-a x86 -b 64
 CMDS=<<EOF
-e asm.arch=x86
-e asm.bits=64
-piuq cjmp
-?e --
-piuq jmp
-?e --
-piuq call
-?e --
-piuq ret
-?e --
-piuq
+piuq cjmp~?
+piuq jmp~?
+piuq call~?
+piuq ret~?
+piuq~?
 EOF
 EXPECT=<<EOF
-nop
-jne 5
---
-nop
-jne 5
-jmp 5
---
-nop
-jne 5
-jmp 5
-call 0xa
---
-nop
-jne 5
-jmp 5
-call 0xa
-ret
---
-nop
-jne 5
-jmp 5
-call 0xa
-ret
+2
+3
+4
+5
+5
+EOF
+RUN
+
+NAME=piu explicit and generic operation types
+FILE=hex://ff10ffd0837dfc0139c0c3
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+piuq ircall~?
+piuq rcall~?
+piuq cmp~?
+piuq ucall~?
+EOF
+EXPECT=<<EOF
+1
+2
+3
+1
+EOF
+RUN
+
+NAME=piu matches conditional ARC sub
+FILE=hex://c078
+ARGS=-a arc -b 16
+CMDS=piuq sub~?
+EXPECT=<<EOF
+1
+EOF
+RUN
+
+NAME=piu distinguishes ARM returns and pdp stops at either
+FILE=hex://080000000c0000001eff2f111eff2fe1
+ARGS=-a arm -b 32
+CMDS=<<EOF
+b 4
+pdp~?
+s 4
+pdp~?
+s 8
+piuq cret~?
+piuq ret~?
+EOF
+EXPECT=<<EOF
+2
+2
+1
+2
 EOF
 RUN

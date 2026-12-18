@@ -6036,7 +6036,7 @@ static void pr_bb(RCore *core, RAnalFunction *fcn, RAnalBlock *b, bool emu, ut64
 	}
 }
 
-static void disasm_until_optype(RCore *core, ut64 addr, char type_print, int optype, int limit) {
+static void disasm_until_optype(RCore *core, ut64 addr, char type_print, ut32 optype, ut32 mask, int limit) {
 	const bool show_color = core->print->flags & R_PRINT_FLAGS_COLOR;
 	const char *offsetColor = show_color? core->cons->context->pal.addr: "";
 	int i;
@@ -6054,7 +6054,7 @@ static void disasm_until_optype(RCore *core, ut64 addr, char type_print, int opt
 		} else {
 			r_cons_printf (core->cons, "0x%08" PFMT64x "  %10s %s\n", addr, "", mnem);
 		}
-		if ((op->type & R_ANAL_OP_TYPE_MASK) == optype) {
+		if (op->type == optype || (op->type & mask) == optype) {
 			r_anal_op_free (op);
 			break;
 		}
@@ -6069,12 +6069,13 @@ static void disasm_ropchain(RCore *core, ut64 addr, char type_print) {
 	const bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (core->print->config);
 	const int bits = core->rasm->config->bits;
 	const int step = (bits == 64)? 8: 4;
+	const ut32 mask = R_ANAL_OP_TYPE_MASK & ~R_ANAL_OP_TYPE_COND;
 	RStrBuf *sb = r_strbuf_new ("");
 	int p;
 	for (p = 0; p + step <= core->blocksize; p += step) {
 		ut64 n = (bits == 64)? r_read_ble64 (buf + p, be): r_read_ble32 (buf + p, be);
 		r_strbuf_appendf (sb, "[0x%08" PFMT64x "] 0x%08" PFMT64x "\n", addr + p, n);
-		disasm_until_optype (core, n, type_print, R_ANAL_OP_TYPE_RET, 1024);
+		disasm_until_optype (core, n, type_print, R_ANAL_OP_TYPE_RET, mask, 1024);
 	}
 	r_cons_print (core->cons, r_strbuf_get (sb));
 	r_strbuf_free (sb);
@@ -6561,6 +6562,7 @@ static bool cmd_pi(RCore *core, const char *input, int len, int l, ut8 *block) {
 	case 'u': // "piu" disasm until given optype
 	{
 		int optype = -1;
+		ut32 mask = R_ANAL_OP_TYPE_MASK;
 		char print_type = 0;
 		const char *_input = input;
 		if (_input[2] && _input[2] != ' ') {
@@ -6571,14 +6573,20 @@ static bool cmd_pi(RCore *core, const char *input, int len, int l, ut8 *block) {
 			// TODO: add limit as arg
 			char *instruction = r_str_word_get_first (_input + 3);
 			optype = r_anal_optype_from_string (instruction);
-			free (instruction);
 			if (optype == -1) {
 				optype = R_ANAL_OP_TYPE_RET;
+			} else if (!(optype & R_ANAL_OP_TYPE_COND)) {
+				// Ignore COND when the conditional form has no distinct name.
+				const char *conditional = r_anal_optype_tostring (optype | R_ANAL_OP_TYPE_COND);
+				if (!strcmp (instruction, conditional)) {
+					mask &= ~R_ANAL_OP_TYPE_COND;
+				}
 			}
+			free (instruction);
 		} else {
 			optype = R_ANAL_OP_TYPE_RET;
 		}
-		disasm_until_optype (core, core->addr, print_type, optype, 1024);
+		disasm_until_optype (core, core->addr, print_type, optype, mask, 1024);
 	}
 	break;
 	case 'x': // "pix"
