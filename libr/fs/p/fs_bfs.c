@@ -810,7 +810,7 @@ static RList *fs_bfs_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 	}
 	if (view & R_FS_VIEW_FORENSIC) {
 		ut64 parent = id? bfs_resolve_path (ctx, path): 0;
-		return id && !parent? NULL: fs_scan_blocks (root, &parent, ctx->blocks, ctx->block_size, bfs_evidence);
+		return id && !parent? NULL: fs_scan_blocks (root, &parent, ctx->delta, ctx->blocks, ctx->block_size, bfs_evidence);
 	}
 	RList *list = r_list_newf ((RListFree)r_fs_file_free);
 	if (!list) {

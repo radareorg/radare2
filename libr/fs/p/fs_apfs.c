@@ -67,7 +67,7 @@ static bool fs_apfs_mount(RFSRoot *root) {
 	// The NXSB magic is at offset 0x20 within the container superblock (after ApfsObjPhys header)
 	ut64 nx_off = 0;
 	ut64 off;
-	for (off = 0; off < APFS_NX_SEARCH_RANGE; off += 0x20) {
+	for (off = sizeof (ApfsObjPhys); off < APFS_NX_SEARCH_RANGE; off += 0x20) {
 		ut8 buf[4];
 		if (apfs_read_at (ctx, off, buf, 4)) {
 			ut32 magic = r_read_be32 (buf);
@@ -359,7 +359,7 @@ static RList *fs_apfs_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 		if (id && !scan.parent) {
 			return NULL;
 		}
-		RList *files = fs_scan_blocks (root, &scan, r_read_le64 (&ctx->nx_sb->nx_block_count), ctx->block_size, apfs_evidence);
+		RList *files = fs_scan_blocks (root, &scan, ctx->delta, r_read_le64 (&ctx->nx_sb->nx_block_count), ctx->block_size, apfs_evidence);
 		// The newest catalog may predate the current volume superblock.
 		RListIter *it, *next;
 		RFSFile *file;
@@ -950,7 +950,7 @@ static void apfs_evidence(RFSRoot *root, RList *files, void *user, ut64 offset, 
 		RFSFileEvidence *ev = r_fs_file_add_evidence (file, "volume");
 		ev->transaction = xid;
 		ev->record = offset / ctx->block_size;
-		ev->metadata = root->delta + offset;
+		ev->metadata = ctx->delta + offset;
 		ev->object = r_read_le64 (&sb->apfs_o.o_oid);
 		file->time = r_read_le64 (&sb->apfs_last_mod_time) / 1000000000;
 		if (!r_list_append (files, file)) {

@@ -753,7 +753,7 @@ static RList *fs_ubifs_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 	if (view & R_FS_VIEW_FORENSIC) {
 		ut64 parent = id? ubifs_lookup_path (ctx, path): 0;
 		ut64 blocks = (ut64)ctx->leb_cnt * ctx->leb_size / 8;
-		return id && !parent? NULL: fs_scan_blocks (root, &parent, blocks, 8, ubifs_evidence);
+		return id && !parent? NULL: fs_scan_blocks (root, &parent, ctx->delta, blocks, 8, ubifs_evidence);
 	}
 	RList *list = r_list_newf ((RListFree)r_fs_file_free);
 	if (!list) {

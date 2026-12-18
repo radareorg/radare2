@@ -58,10 +58,25 @@ md /root~?README
 EOF2
 EXPECT=<<EOF2
 4
-retained catalog README record=101 parent=2 metadata=434507 transaction=3 object=18 carved size_unknown checksum_valid
+retained catalog README record=96 parent=2 metadata=414027 transaction=3 object=18 carved size_unknown checksum_valid
 0
 []
 1
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=APFS mdxv metadata addresses point to the key on a shifted image
+FILE=bins/fs/apfs.img
+ARGS=-n -m 0x1200
+CMDS=<<EOF2
+m /a apfs 0x1000
+p8 19 @ `mdxvj /a~{[0].metadata}`
+mdxv /a 0~?volume
+EOF2
+EXPECT=<<EOF2
+020000000000009007d8017e524541444d4500
+4
 EOF2
 EXPECT_ERR=
 RUN
