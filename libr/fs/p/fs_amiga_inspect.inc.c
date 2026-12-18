@@ -80,7 +80,15 @@ static bool inspect_break(void *user) {
 	return rfs->csb.is_breaked && rfs->csb.is_breaked (rfs->csb.cons);
 }
 
-static void show_record(AmigaInspect *scan, const AmigaRecord *record) {
+static bool emit_record(AmigaInspect *scan, const AmigaRecord *record) {
+	if (scan->events) {
+		AmigaRecord *event = AmigaRecords_emplace_back (scan->events);
+		if (!event) {
+			return false;
+		}
+		*event = *record;
+		return true;
+	}
 	const AmigaEntry *entry = &record->entry;
 	PJ *pj = scan->pj;
 	if (pj) {
@@ -105,31 +113,6 @@ static void show_record(AmigaInspect *scan, const AmigaRecord *record) {
 			entry->owner >> 16, entry->owner & 0xffff, entry->protection, entry->name,
 			*record->comment? "  ": "", record->comment);
 	}
-}
-
-static bool emit_record(AmigaInspect *scan, const AmigaRecord *record) {
-	if (!scan->events) {
-		show_record (scan, record);
-		return true;
-	}
-	AmigaRecord *event = AmigaRecords_emplace_back (scan->events);
-	if (!event) {
-		return false;
-	}
-	*event = *record;
-	return true;
-}
-
-static bool read_comment(const ut8 *src, size_t left, char *out) {
-	if (!left || *src > 79 || *src >= left) {
-		return false;
-	}
-	ut32 i, len = *src++;
-	for (i = 0; i < len; i++) {
-		ut8 ch = src[i];
-		out += r_utf8_encode ((ut8 *)out, ch < 32 || (ch >= 127 && ch < 160)? '?': ch);
-	}
-	*out = 0;
 	return true;
 }
 
@@ -145,17 +128,13 @@ static ut32 cache_record(AmigaFS *fs, const ut8 *p, ut32 left, AmigaRecord *reco
 	if (!valid_block (fs, entry->id) || entry->id == entry->parent || entry->id == fs->root_block
 			|| (entry->type != AMIGA_FILE && entry->type != AMIGA_DIR && entry->type != AMIGA_LINKFILE
 				&& entry->type != AMIGA_LINKDIR && entry->type != AMIGA_SOFTLINK)
-			|| !read_name (p + 23, 30, entry->name)
-			|| !read_comment (p + comment, left - comment, record->comment)) {
+			|| !read_bstr (p + 23, 30, entry->name, true)
+			|| !read_bstr (p + comment, R_MIN (79U, left - comment - 1), record->comment, false)) {
 		return 0;
 	}
 	entry->protection = r_read_be32 (p + 8);
 	entry->owner = r_read_be32 (p + 12);
-	ut8 date[12];
-	r_write_be32 (date, r_read_be16 (p + 16));
-	r_write_be32 (date + 4, r_read_be16 (p + 18));
-	r_write_be32 (date + 8, r_read_be16 (p + 20));
-	entry->time = amiga_time (date);
+	entry->time = amiga_date (r_read_be16 (p + 16), r_read_be16 (p + 18), r_read_be16 (p + 20));
 	return entry->time? (comment + 2 + p[comment]) & ~1U: 0;
 }
 
@@ -277,20 +256,12 @@ static const char *entry_source(AmigaIndex *index, ut32 block) {
 
 static void record_comment(AmigaFS *fs, const ut8 *buf, AmigaRecord *record) {
 	const ut8 *p = buf + fs->block_size - 184;
-	if (fs->dos < 6) {
-		read_comment (p, 80, record->comment);
-		return;
-	}
-	ut32 start = 1 + *p;
-	if (p[start]) {
-		read_comment (p + start, 112 - start, record->comment);
-		return;
-	}
+	ut32 start = fs->dos < 6? 0: 1 + *p;
 	ut8 comment[AMIGA_MAX_BLOCK];
-	ut32 id = record->entry.comment;
-	if (id && read_block (fs, id, comment) && r_read_be32 (comment) == 64 && r_read_be32 (comment + 4) == id
-			&& r_read_be32 (comment + 8) == record->entry.id && checksum (fs, comment)) {
-		read_comment (comment + 24, 80, record->comment);
+	if (!p[start] && record->entry.comment && read_comment_block (fs, &record->entry, comment)) {
+		read_bstr (comment + 24, 79, record->comment, false);
+	} else {
+		read_bstr (p + start, R_MIN (79U, 111 - start), record->comment, false);
 	}
 }
 
@@ -343,14 +314,17 @@ static bool inspect_record(void *user, ut32 block, const ut8 *buf) {
 	if (!scan->events && r_bitset_test (scan->index->used, block)) {
 		return true;
 	}
+	if (r_read_be32 (buf) != AMIGA_HEADER) {
+		return scan->events || collect_piece (fs, &scan->pieces, block, buf);
+	}
 	AmigaRecord record = { .offset = block_offset (fs, block) };
-	if (r_read_be32 (buf) == AMIGA_HEADER && r_read_be32 (buf + 4) == block && checksum (fs, buf)
-			&& parse_entry (fs, block, buf, &record.entry) && (!scan->events || record.entry.time)) {
+	if (r_read_be32 (buf + 4) == block && checksum (fs, buf) && parse_entry (fs, block, buf, &record.entry)
+			&& (!scan->events || record.entry.time)) {
 		record.source = entry_source (scan->index, block);
 		record_comment (fs, buf, &record);
 		return emit_record (scan, &record);
 	}
-	return scan->events || collect_piece (fs, &scan->pieces, block, buf);
+	return true;
 }
 
 static bool inspect_headers(AmigaInspect *scan, const RBreakBind *brk, bool timeline) {
@@ -364,6 +338,7 @@ static bool inspect_headers(AmigaInspect *scan, const RBreakBind *brk, bool time
 	AmigaPieces_fini (&scan->pieces);
 	release_index (scan->fs, scan->index);
 	if (timeline && !r_break_check (brk)) {
+		scan->events = NULL;
 		AmigaRecords_sort (&events, compare_records);
 		AmigaRecord *record;
 		R_VEC_FOREACH (&events, record) {
@@ -371,7 +346,7 @@ static bool inspect_headers(AmigaInspect *scan, const RBreakBind *brk, bool time
 				ok = false;
 				break;
 			}
-			show_record (scan, record);
+			emit_record (scan, record);
 		}
 	}
 	AmigaRecords_fini (&events);
@@ -384,10 +359,10 @@ R_IPI bool amiga_cmd_at(RFS *rfs, RFSRoot *root, const char *cmd) {
 	}
 	if (!strcmp (cmd, "?")) {
 		rfs->csb.cb_printf (rfs->csb.cons,
-			"m:boot[j]   Inspect boot checksum, code and volume dates\n"
-			"m:carve[j]  Scan headers, OFS data chains and FFS lists for mgx\n"
-			"m:cache[j]  Scan DOS4/5 directory caches and unused record space\n"
-			"m:slack[j]  Show nonzero bytes in unused metadata space\n"
+			"m:boot[j]      Inspect boot checksum, code and volume dates\n"
+			"m:carve[j]     Scan headers, OFS data chains and FFS lists for mgx\n"
+			"m:cache[j]     Scan DOS4/5 directory caches and unused record space\n"
+			"m:slack[j]     Show nonzero bytes in unused metadata space\n"
 			"m:timeline[j]  Sort live, retained and cached modification dates\n");
 		return true;
 	}

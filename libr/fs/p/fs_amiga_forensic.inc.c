@@ -74,10 +74,7 @@ static bool index_entry(AmigaFS *fs, const AmigaEntry *entry, void *user) {
 	}
 	if (entry->comment) {
 		ut8 buf[AMIGA_MAX_BLOCK];
-		ut32 comment = entry->comment;
-		if (!r_bitset_set (index->used, comment) || !read_block (fs, comment, buf)
-				|| r_read_be32 (buf) != 64 || r_read_be32 (buf + 4) != comment
-				|| r_read_be32 (buf + 8) != entry->id || !checksum (fs, buf)) {
+		if (!r_bitset_set (index->used, entry->comment) || !read_comment_block (fs, entry, buf)) {
 			return false;
 		}
 	}
@@ -254,13 +251,6 @@ static bool add_deleted_child(AmigaIndex *index, ut64 parent, AmigaEntry *entry)
 	return r_list_append (children, entry) != NULL;
 }
 
-static ut32 evidence_flags(AmigaView source) {
-	if (source == AMIGA_DELETED) {
-		return R_FS_FILE_DELETED | R_FS_FILE_HEURISTIC;
-	}
-	return source == AMIGA_ORPHAN? R_FS_FILE_HEURISTIC: 0;
-}
-
 typedef struct {
 	AmigaFS *fs;
 	AmigaIndex *index;
@@ -269,9 +259,8 @@ typedef struct {
 
 static bool remember_deleted(void *user, const AmigaEntry *entry) {
 	AmigaIndex *index = user;
-	AmigaEntry *copy = R_NEW (AmigaEntry);
-	*copy = *entry;
-	if (!r_list_append (index->deleted, copy)) {
+	AmigaEntry *copy = r_mem_dup (entry, sizeof (*entry));
+	if (!copy || !r_list_append (index->deleted, copy)) {
 		free (copy);
 		return false;
 	}
@@ -405,10 +394,7 @@ R_IPI RList *amiga_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 		AmigaEntry *entry;
 		r_list_foreach (entries, iter, entry) {
 			RFSFile *file = entry_file (fs, entry);
-			file->flags = R_FS_FILE_DELETED | R_FS_FILE_HEURISTIC;
-			if (entry->carved && (entry->sequence != 1 || entry->next)) {
-				file->flags |= R_FS_FILE_PARTIAL;
-			}
+			file->flags = evidence_flags (entry, AMIGA_DELETED);
 			if (!r_list_append (list, file)) {
 				r_fs_file_free (file);
 				break;
@@ -445,7 +431,6 @@ R_IPI RFSFile *amiga_open_id(RFSRoot *root, ut64 id, ut32 flags) {
 			AmigaFile *handle = file->ptr;
 			handle->mode = flags;
 			handle->view = source;
-			file->flags = evidence_flags (source);
 			prepare_file (file, index);
 		}
 	}
@@ -464,7 +449,7 @@ static bool emit_version(RFSRoot *root, const AmigaEntry *entry, AmigaView sourc
 		.generation = UT64_MAX,
 		.transaction = UT64_MAX,
 		.size = entry->size,
-		.flags = evidence_flags (source) | (entry->carved && (entry->sequence != 1 || entry->next)? R_FS_FILE_PARTIAL: 0),
+		.flags = evidence_flags (entry, source),
 		.match = match,
 		.ref = { .mount_id = root->mount_id, .id = id, .view = source, .record = entry->checksum },
 	};

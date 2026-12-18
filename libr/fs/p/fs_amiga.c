@@ -103,28 +103,30 @@ static bool checksum(AmigaFS *fs, const ut8 *buf) {
 	return !sum;
 }
 
-static bool read_name(const ut8 *src, size_t max, char *name) {
+static bool read_bstr(const ut8 *src, size_t max, char *out, bool name) {
 	ut8 len = *src++;
 	if (len > max) {
 		return false;
 	}
-	size_t i, n = 0;
+	ut32 i, n = 0;
 	for (i = 0; i < len; i++) {
 		ut8 ch = src[i];
-		if (ch < 32 || ch == '/' || ch == ':' || ch == 127) {
+		bool control = ch < 32 || ch == 127 || (!name && ch >= 128 && ch < 160);
+		if (name && (control || ch == '/' || ch == ':')) {
 			return false;
 		}
-		n += r_utf8_encode ((ut8 *)name + n, ch);
+		n += r_utf8_encode ((ut8 *)out + n, control? '?': ch);
 	}
-	name[n] = 0;
-	return strcmp (name, ".") && strcmp (name, "..");
+	out[n] = 0;
+	return !name || (strcmp (out, ".") && strcmp (out, ".."));
+}
+
+static ut64 amiga_date(ut32 days, ut32 mins, ut32 ticks) {
+	return mins < 1440 && ticks < 3000? 252460800ULL + (ut64)days * 86400 + mins * 60 + ticks / 50: 0;
 }
 
 static ut64 amiga_time(const ut8 *buf) {
-	ut32 days = r_read_be32 (buf);
-	ut32 mins = r_read_be32 (buf + 4);
-	ut32 ticks = r_read_be32 (buf + 8);
-	return mins < 1440 && ticks < 3000? 252460800ULL + (ut64)days * 86400 + mins * 60 + ticks / 50: 0;
+	return amiga_date (r_read_be32 (buf), r_read_be32 (buf + 4), r_read_be32 (buf + 8));
 }
 
 static bool read_header(AmigaFS *fs, ut32 block, ut8 *buf) {
@@ -136,7 +138,7 @@ static bool root_valid(AmigaFS *fs) {
 	ut8 buf[AMIGA_MAX_BLOCK];
 	return read_header (fs, fs->root_block, buf) && r_read_be32 (buf + 12) == fs->slots
 		&& r_read_be32 (buf + fs->block_size - 4) == AMIGA_ROOT
-		&& read_name (buf + fs->block_size - 80, 30, fs->label);
+		&& read_bstr (buf + fs->block_size - 80, 30, fs->label, true);
 }
 
 R_IPI bool amiga_mount(RFSRoot *root) {
@@ -197,6 +199,11 @@ R_IPI void amiga_details(RFSRoot *root, RStrBuf *sb) {
 		fs->block_size, fs->block_size - fs->skip, fs->blocks);
 }
 
+static bool read_comment_block(AmigaFS *fs, const AmigaEntry *entry, ut8 *buf) {
+	return read_block (fs, entry->comment, buf) && r_read_be32 (buf) == 64 && r_read_be32 (buf + 4) == entry->comment
+		&& r_read_be32 (buf + 8) == entry->id && checksum (fs, buf);
+}
+
 static bool parse_entry(AmigaFS *fs, ut32 block, const ut8 *buf, AmigaEntry *entry) {
 	const ut8 *end = buf + fs->block_size;
 	st32 type = (st32)r_read_be32 (end - 4);
@@ -213,7 +220,7 @@ static bool parse_entry(AmigaFS *fs, ut32 block, const ut8 *buf, AmigaEntry *ent
 		.comment = longname? r_read_be32 (end - 72): 0,
 	};
 	if (!valid_block (fs, entry->parent) || entry->parent == block
-			|| !read_name (end - (longname? 184: 80), longname? AMIGA_MAX_NAME: 30, entry->name) || !*entry->name) {
+			|| !read_bstr (end - (longname? 184: 80), longname? AMIGA_MAX_NAME: 30, entry->name, true) || !*entry->name) {
 		return false;
 	}
 	switch (type) {
@@ -352,6 +359,17 @@ static bool lookup(AmigaFS *fs, const char *path, AmigaEntry *entry) {
 	}
 	free (copy);
 	return ok;
+}
+
+static ut32 evidence_flags(const AmigaEntry *entry, AmigaView source) {
+	if (source == AMIGA_LIVE) {
+		return 0;
+	}
+	ut32 flags = R_FS_FILE_HEURISTIC | (source == AMIGA_DELETED? R_FS_FILE_DELETED: 0);
+	if (entry->carved && (entry->sequence != 1 || entry->next)) {
+		flags |= R_FS_FILE_PARTIAL;
+	}
+	return flags;
 }
 
 static RFSFile *entry_file(AmigaFS *fs, const AmigaEntry *entry) {
@@ -575,25 +593,30 @@ static bool recover_ofs_tail(AmigaFS *fs, AmigaFile *handle, AmigaIndex *guard) 
 
 static int prepare_file(RFSFile *file, AmigaIndex *guard) {
 	AmigaFile *handle = file->ptr;
-	if (handle->status || file->type != 'f' || !file->size) {
-		return handle->status? handle->status: R_FS_WALK_COMPLETE;
+	if (handle->status) {
+		return handle->status;
+	}
+	if (file->type != 'f' || !file->size) {
+		file->flags |= evidence_flags (&handle->entry, handle->view);
+		return R_FS_WALK_COMPLETE;
 	}
 	AmigaFS *fs = file->root->ptr;
 	bool carved = handle->entry.carved != 0;
 	bool ok = false;
 	if (!carved || !fs->skip) {
 		RBitset *seen = r_bitset_new ();
-		ok = seen && map_blocks (fs, handle, seen, guard, NULL) && !carved;
+		ok = seen && map_blocks (fs, handle, seen, guard, NULL);
 		r_bitset_free (seen);
 	}
 	if (!ok && guard && fs->skip && !handle->flags && !(handle->mode & R_FS_OPEN_CONTIGUOUS)) {
 		ok = recover_ofs_tail (fs, handle, guard);
 		file->size = handle->entry.size;
 	}
-	handle->status = ok && !handle->flags? R_FS_WALK_COMPLETE: R_FS_WALK_PARTIAL;
-	if (handle->status == R_FS_WALK_PARTIAL) {
+	file->flags |= evidence_flags (&handle->entry, handle->view);
+	if (!ok || handle->flags) {
 		file->flags |= handle->flags | R_FS_FILE_PARTIAL;
 	}
+	handle->status = file->flags & R_FS_FILE_PARTIAL? R_FS_WALK_PARTIAL: R_FS_WALK_COMPLETE;
 	return handle->status;
 }
 
