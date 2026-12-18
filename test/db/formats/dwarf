@@ -35,9 +35,10 @@ int dbg.Bird__Bird__ (int x);
 EOF
 RUN
 
-NAME="DWARF prototype normalized by the C parser is repaired and linked"
+NAME="DWARF Go units retain Go prototypes without C normalization"
 FILE=bins/elf/dwarf_go_tree
 CMDS=<<EOF
+id~DW_AT_language~22:0
 k anal/dwarf/fcn.unicode_utf8_RuneCount.csig
 k anal/types/func.unicode_utf8_RuneCount.arg.1
 k anal/types/fcnlink.004635a0
@@ -45,6 +46,7 @@ af @ 0x4635a0
 afs @ 0x4635a0
 EOF
 EXPECT=<<EOF
+     DW_AT_language            : 22   (Go)
 void unicode_utf8_RuneCount([]uint8 p,int ~r1);
 int,~r1
 unicode_utf8_RuneCount

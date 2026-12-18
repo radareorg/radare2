@@ -2541,6 +2541,8 @@ static const char *parse_comp_unit_lang(const RBinDwarfCompUnit *cu, const RBinD
 		return "objc";
 	case DW_LANG_D:
 		return "dlang";
+	case DW_LANG_Go:
+		return "go";
 	case DW_LANG_Rust:
 		return "rust";
 	case DW_LANG_C_plus_plus:
