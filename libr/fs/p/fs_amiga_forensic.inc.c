@@ -98,7 +98,7 @@ static bool index_entry(AmigaFS *fs, const AmigaEntry *entry, void *user) {
 	if (ok && tail) {
 		ut32 len = fs->block_size - fs->skip - tail;
 		ut64 off = block_offset (fs, last) + fs->block_size - len;
-		RFSRange *slack = AmigaSlack_emplace_back (&index->slack);
+		RFSRange *slack = AmigaRanges_emplace_back (&index->slack);
 		if (slack) {
 			*slack = (RFSRange) { off - fs->root->delta, off, len, R_FS_RANGE_ALLOCATED | R_FS_RANGE_SLACK };
 		} else {
@@ -114,7 +114,7 @@ static void free_index(void *ptr) {
 		r_bitset_free (index->used);
 		r_bitset_free (index->live);
 		AmigaBlocks_fini (&index->dirs);
-		AmigaSlack_fini (&index->slack);
+		AmigaRanges_fini (&index->slack);
 		ht_up_free (index->children);
 		r_list_free (index->deleted);
 		free (index->bitmap);

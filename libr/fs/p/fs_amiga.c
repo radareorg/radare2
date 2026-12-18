@@ -44,14 +44,14 @@ typedef struct {
 } AmigaEntry;
 
 R_VEC_TYPE (AmigaBlocks, ut32);
-R_VEC_TYPE (AmigaSlack, RFSRange);
+R_VEC_TYPE (AmigaRanges, RFSRange);
 
 typedef struct {
 	ut8 *bitmap;
 	RBitset *used;
 	RBitset *live;
 	AmigaBlocks dirs;
-	AmigaSlack slack;
+	AmigaRanges slack;
 	HtUP *children;
 	RList *deleted;
 	bool complete;
@@ -60,6 +60,7 @@ typedef struct {
 typedef struct {
 	AmigaEntry entry;
 	AmigaBlocks data;
+	AmigaRanges claims;
 	ut32 mode;
 	ut32 flags;
 	int status;
@@ -388,6 +389,7 @@ R_IPI void amiga_close(RFSFile *file) {
 	AmigaFile *handle = file->ptr;
 	if (handle) {
 		AmigaBlocks_fini (&handle->data);
+		AmigaRanges_fini (&handle->claims);
 		R_FREE (file->ptr);
 	}
 }
@@ -439,7 +441,15 @@ static bool map_blocks(AmigaFS *fs, AmigaFile *handle, RBitset *seen, AmigaIndex
 			}
 			if (guard && !recoverable (guard, block)) {
 				handle->flags |= R_FS_FILE_CONFLICT;
-				if (!(handle->mode & R_FS_OPEN_SALVAGE)) {
+				if (!fs->skip && handle->mode == R_FS_OPEN_CHAIN) {
+					// Keep stale FFS pointers for offset queries, never in readable data.
+					RFSRange *claim = AmigaRanges_emplace_back (&handle->claims);
+					if (!claim) {
+						return false;
+					}
+					ut32 state = is_free (guard, block)? R_FS_RANGE_UNKNOWN: R_FS_RANGE_ALLOCATED;
+					*claim = (RFSRange) { entry->size - remaining, block_offset (fs, block), bytes, state | R_FS_RANGE_HEURISTIC };
+				} else if (!(handle->mode & R_FS_OPEN_SALVAGE)) {
 					return false;
 				}
 				block = 0;
@@ -607,12 +617,17 @@ R_IPI int amiga_read(RFSFile *file, ut64 off, int len) {
 
 R_IPI int amiga_extents(RFSFile *file, RFSRangeCb cb, void *user) {
 	int status = prepare_file (file, NULL);
+	AmigaFile *handle = file->ptr;
+	size_t claim = 0;
 	ut64 off = 0;
 	while (off < file->size) {
 		RFSRange range;
 		if (!file_range (file, off, file->size, &range, NULL)) {
 			file->flags |= R_FS_FILE_PARTIAL;
 			return R_FS_WALK_PARTIAL;
+		}
+		if (range.physical == UT64_MAX && claim < AmigaRanges_length (&handle->claims)) {
+			range = *AmigaRanges_at (&handle->claims, claim++);
 		}
 		if (range.physical == UT64_MAX) {
 			file->flags |= R_FS_FILE_PARTIAL;

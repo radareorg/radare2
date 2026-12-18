@@ -361,3 +361,26 @@ EXPECT=<<EOF2
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=Amiga FFS reports a stale deleted claim without recovering live bytes
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00000364 @ 0x78130
+wx 87b354c2 @ 0x78014
+mfoj /root 0x6c800
+mfoj /root 0x6c803
+mgxj /root 960 chain 510
+e fs.cwd=/root
+e search.verbose=false
+e search.in=fs.deleted
+/xj 4e6174
+EOF2
+EXPECT=<<EOF2
+{"offset":444416,"live":["/root/Alias","/root/Docs/ReadMe"],"deleted":["/root/Docs/Lost"]}
+{"offset":444419,"live":["/root/Alias","/root/Docs/ReadMe"],"deleted":[]}
+{"status":"partial","flags":15,"available":512,"complete":false,"size":515,"offset":510,"hex":"696c"}
+[]
+EOF2
+EXPECT_ERR=
+RUN
