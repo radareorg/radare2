@@ -1304,6 +1304,50 @@ static RVecRBinTrycatch *trycatch(RBinFile *bf) {
 	return result;
 }
 
+static char *mach0_cmd(RBinFile *bf, const char *cmd) {
+	struct MACH0_(obj_t) *mo = R_UNWRAP3 (bf, bo, bin_obj);
+	if (!mo || !cmd) {
+		return NULL;
+	}
+	if (!*cmd || *cmd == '?') {
+		return strdup ("Usage: i:f[j]  # mach0 commands\n"
+			"| i:f   list LC_FUNCTION_STARTS addresses (even with bin.unnamed=false)\n"
+			"| i:fj  same, as a json array\n");
+	}
+	const bool json = !strcmp (cmd, "fj");
+	if (!json && strcmp (cmd, "f")) {
+		return NULL;
+	}
+	PJ *pj = json? pj_new (): NULL;
+	RStrBuf *sb = json? NULL: r_strbuf_new ("");
+	if (pj) {
+		pj_a (pj);
+	}
+	ut64 addr = mo->baddr;
+	const ut8 *p = mo->func_start;
+	const ut8 *end = p? p + mo->func_size: NULL;
+	while (p && p < end && *p) {
+		ut64 delta = 0;
+		const char *error = NULL;
+		p = r_uleb128 (p, end - p, &delta, &error);
+		if (error) {
+			break;
+		}
+		addr += delta;
+		if (pj) {
+			pj_n (pj, addr);
+		} else {
+			r_strbuf_appendf (sb, "0x%08" PFMT64x "\n", addr);
+		}
+	}
+	if (pj) {
+		pj_end (pj);
+		r_strbuf_free (sb);
+		return pj_drain (pj);
+	}
+	return r_strbuf_drain (sb);
+}
+
 #if !R_BIN_MACH064
 
 RBinPlugin r_bin_plugin_mach0 = {
@@ -1335,6 +1379,7 @@ RBinPlugin r_bin_plugin_mach0 = {
 	.create = &create,
 	.classes = &classes,
 	.trycatch = &trycatch,
+	.cmd = &mach0_cmd,
 	.write = &r_bin_write_mach0,
 };
 

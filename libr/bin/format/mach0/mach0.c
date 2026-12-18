@@ -1258,10 +1258,6 @@ wrong_read:
 static bool parse_function_starts(struct MACH0_(obj_t) * mo, ut64 off) {
 	struct linkedit_data_command fc;
 	ut8 sfc[sizeof (struct linkedit_data_command)] = { 0 };
-	if (mo->nofuncstarts) {
-		return false;
-	}
-
 	if (off > mo->size || off + sizeof (struct linkedit_data_command) > mo->size) {
 		R_LOG_DEBUG ("Likely overflow while parsing LC_FUNCTION_STARTS command");
 	}
@@ -2008,7 +2004,6 @@ static int init_items(struct MACH0_(obj_t) * mo) {
 		}
 		cmds_end = mo->size;
 	}
-	bool noFuncStarts = mo->nofuncstarts;
 	// bprintf ("Commands: %d\n", mo->hdr.ncmds);
 	for (i = 0, off = cmds_begin;
 		i < mo->hdr.ncmds;
@@ -2324,13 +2319,10 @@ static int init_items(struct MACH0_(obj_t) * mo) {
 			/* TODO */
 			break;
 		case LC_FUNCTION_STARTS:
-			if (noFuncStarts) {
-				// do nothing here
-			} else {
-				sdb_set (mo->kv, cmd_flagname, "function_starts", 0);
-				if (!parse_function_starts (mo, off)) {
-					R_LOG_DEBUG ("Unable to parse the LC_FUNCTION_STARTS");
-				}
+			// the table is always loaded for i:f, nofuncstarts only skips the func.* symbols
+			sdb_set (mo->kv, cmd_flagname, "function_starts", 0);
+			if (!parse_function_starts (mo, off)) {
+				R_LOG_DEBUG ("Unable to parse the LC_FUNCTION_STARTS");
 			}
 			break;
 		case LC_REEXPORT_DYLIB:
@@ -3873,7 +3865,7 @@ static bool parse_function_start_symbols(RBinFile *bf, struct MACH0_(obj_t) * mo
 	strcpy (symstr, "sym0x");
 	ut32 total_funcs = 0;
 	ut32 named_funcs = 0;
-	while (temp + 3 < temp_end && *temp) {
+	while (temp < temp_end && *temp) {
 		temp = r_uleb128_decode (temp, NULL, &value);
 		address += value;
 		RBinSymbol *sym = RVecRBinSymbol_emplace_back (mo->symbols_vec);
