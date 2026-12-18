@@ -163,3 +163,23 @@ EXPECT_ERR=<<EOF2
 ERROR: Filesystem range enumeration: partial
 EOF2
 RUN
+
+NAME=Amiga signatures in free storage require matching format and size fields
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+e io.cache=true
+e fs.cwd=/root
+e search.in=fs.free
+e search.verbose=false
+e search.from=0xc800
+e search.to=0xc860
+wx 464f524d00000008494c424d00000000e3100001 @ 0xc800
+wx 000003f30000000000000001000000000000000000000001 @ 0xc820
+wx 464f524d000000043853565800000000464f524d00000000494c424d @ 0xc838
+/mj
+EOF2
+EXPECT=<<EOF2
+[{"offset":51200,"depth":0,"info":"Amiga IFF ILBM image"},{"offset":51216,"depth":0,"info":"Amiga Workbench icon"},{"offset":51232,"depth":0,"info":"Amiga Hunk executable"},{"offset":51256,"depth":0,"info":"Amiga IFF 8SVX sample"}]
+EOF2
+EXPECT_ERR=
+RUN
