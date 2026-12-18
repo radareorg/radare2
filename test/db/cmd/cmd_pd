@@ -3116,3 +3116,50 @@ EXPECT=<<EOF
 {"address":4294967300}
 EOF
 RUN
+
+NAME=pd duplicate function comments with colors
+FILE=hex://e801000000c3c3
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+ecd
+e asm.arch=x86
+e asm.bits=64
+e asm.demangle=false
+e asm.sub.jmp=true
+e asm.sub.names=true
+e asm.comments=true
+e asm.cmt.right=true
+e asm.addr=false
+e asm.bytes=false
+e asm.lines=false
+e asm.flags=false
+e asm.functions=false
+e asm.xrefs=false
+af @ 0
+af @ 6
+e scr.color=1
+"afn test::operator<<" @ 6
+pd 1 @ 0
+"afn test::operator>>" @ 6
+pd 1 @ 0
+afn test::length @ 6
+pd 1 @ 0
+"afn test::operator<<" @ 6
+pd 1 @e:scr.color=0 @ 0
+pd 1 @e:asm.sub.jmp=false,asm.sub.names=false @ 0
+pd 1 @e:scr.color=0,asm.sub.jmp=false,asm.sub.names=false @ 0
+pd 1 @e:asm.cmt.right=false @ 0
+pd 1 @e:asm.cmt.right=false,asm.sub.jmp=false,asm.sub.names=false @ 0
+EOF
+EXPECT=<<EOF
+     [1;32mcall[33m test::operator[0m<[37m[0m<[37m[0m[0m
+     [1;32mcall[33m test::operator[0m>[37m[0m>[37m[0m[0m
+     [1;32mcall[33m test::length[0m[0m
+     call test::operator<<
+     [1;32mcall[37m [33m6[0m[31m                                                            [31m; test::operator<<[0m
+     call 6                                                            ; test::operator<<
+[0m     [1;32mcall[33m test::operator[0m<[37m[0m<[37m[0m
+     [31m; test::operator<<
+[0m     [1;32mcall[37m [33m6[0m
+EOF
+RUN
