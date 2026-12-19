@@ -572,23 +572,36 @@ script_files = [
 ]
 install_data(script_files, install_dir: r2_scripts)
 
-libsdb_sp = subproject('sdb')
-libsdb_static = libsdb_sp.get_variable('libsdb_static')
 default_library_type = get_option('default_library')
-if host_machine.system() == 'uefi'
-  libsdb_dynamic = libsdb_static
-elif default_library_type != 'static'
-  libsdb_dynamic = libsdb_sp.get_variable('libsdb').get_shared_lib()
+use_sys_sdb = get_option('use_sys_sdb')
+if use_sys_sdb
+  message('Using system sdb')
+  sdb_dep = dependency('sdb')
+  cc.has_header('sdb/sdb.h', dependencies: sdb_dep, required: true)
+  sdb_exe = find_program('sdb', native: true)
+  # depends: only takes targets, so a found program contributes nothing
+  sdb_exe_deps = []
+  libsdb_static = []
+  libsdb_includes = []
+else
+  libsdb_sp = subproject('sdb')
+  libsdb_static = libsdb_sp.get_variable('libsdb_static')
+  if host_machine.system() == 'uefi'
+    libsdb_dynamic = libsdb_static
+  elif default_library_type != 'static'
+    libsdb_dynamic = libsdb_sp.get_variable('libsdb').get_shared_lib()
+  endif
+  libsdb_includes = libsdb_sp.get_variable('sdb_inc')
+  libsdb_version = libsdb_sp.get_variable('sdb_version')
+
+  sdb_dep = declare_dependency(
+    link_whole: libsdb_static,
+    include_directories: libsdb_includes
+  )
+
+  sdb_exe = libsdb_sp.get_variable('sdb_exe')
+  sdb_exe_deps = [sdb_exe]
 endif
-libsdb_includes = libsdb_sp.get_variable('sdb_inc')
-libsdb_version = libsdb_sp.get_variable('sdb_version')
-
-sdb_dep = declare_dependency(
-  link_whole: libsdb_static,
-  include_directories: libsdb_includes
-)
-
-sdb_exe = libsdb_sp.get_variable('sdb_exe')
 
 if host_machine.system() == 'windows'
 copyinout = [
@@ -599,31 +612,34 @@ else
 copyinout = ['cp', '-f', '@INPUT@', '@OUTPUT@']
 endif
 
-if host_machine.system() != 'uefi'
-  sdb_install = custom_target('r2sdb',
-    input : sdb_exe,
-    output : 'r2sdb',
-    command : copyinout,
-    install : true,
-    install_dir : get_option('bindir'))
-endif
+# the system sdb tool and library are installed by their own package
+if not use_sys_sdb
+  if host_machine.system() != 'uefi'
+    sdb_install = custom_target('r2sdb',
+      input : sdb_exe,
+      output : 'r2sdb',
+      command : copyinout,
+      install : true,
+      install_dir : get_option('bindir'))
+  endif
 
-os_name = host_machine.system()
-lib_extension = '.so.' + libsdb_version  # Default for Linux
+  os_name = host_machine.system()
+  lib_extension = '.so.' + libsdb_version  # Default for Linux
 
-if os_name == 'darwin'
-    lib_extension = '.dylib'
-elif os_name == 'windows'
-    lib_extension = '.dll'
-endif
+  if os_name == 'darwin'
+      lib_extension = '.dylib'
+  elif os_name == 'windows'
+      lib_extension = '.dll'
+  endif
 
-if host_machine.system() == 'uefi' or default_library_type != 'static'
-  libsdb_install = custom_target('libr2sdb',
-    input : libsdb_dynamic,
-    output : 'libsdb' + lib_extension,
-    command : copyinout,
-    install : true,
-    install_dir : get_option('libdir'))
+  if host_machine.system() == 'uefi' or default_library_type != 'static'
+    libsdb_install = custom_target('libr2sdb',
+      input : libsdb_dynamic,
+      output : 'libsdb' + lib_extension,
+      command : copyinout,
+      install : true,
+      install_dir : get_option('libdir'))
+  endif
 endif
 
 sdb_gen_cmd_cgen = [ sdb_exe, '-t', '-C', '-o', '@OUTPUT@', '@INPUT@' ]
@@ -641,6 +657,7 @@ spp_inc = [platform_inc, include_directories(join_paths('shlr','spp'))]
 
 libr2spp = static_library('r2spp', spp_files,
   link_with: [ libsdb_static ], # libsdb_static,
+  dependencies: use_sys_sdb ? [ sdb_dep ] : [],
   include_directories: [ libsdb_includes, spp_inc ],
   c_args: ['-DHAVE_R_UTIL', '-DUSE_R2=1'],
   implicit_include_directories: false
