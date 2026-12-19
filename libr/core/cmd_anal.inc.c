@@ -3255,7 +3255,7 @@ static void core_anal_bytes(RCore *core, const ut8 *buf, int len, int nops, int 
 			}
 			pj_ki (pj, "id", op.id);
 			if (op.vliw > 0) {
-				pj_ki (pj, "id", op.vliw);
+				pj_ki (pj, "vliw", op.vliw);
 			}
 			if (opexstr && *opexstr) {
 				pj_k (pj, "opex");
@@ -3446,7 +3446,7 @@ static void core_anal_bytes(RCore *core, const ut8 *buf, int len, int nops, int 
 			}
 			printline ("id", "%d\n", op.id);
 			if (op.vliw > 0) {
-				printline ("id", "%d\n", op.vliw);
+				printline ("vliw", "%d\n", op.vliw);
 			}
 #if 0
 // no opex here to avoid lot of tests broken..and having json in here is not much useful imho
