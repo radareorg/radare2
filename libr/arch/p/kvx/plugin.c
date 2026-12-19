@@ -416,11 +416,7 @@ static bool lift_packet(RAnalOp *op, const bundle_t *bundle, RStrBuf *sb) {
 		const operand_t *args = insn->operands;
 		const char *name = insn->opc->mnemonic;
 		const char *binary = NULL;
-		if (!strcmp (name, "nop") || !strcmp (name, "goto") || !strcmp (name, "call")) {
-			continue;
-		}
-		if (!strcmp (name, "ret")) {
-			r_strbuf_append (sb, "ra,NUM,");
+		if (!strcmp (name, "nop") || !strcmp (name, "goto") || !strcmp (name, "call") || !strcmp (name, "ret")) {
 			continue;
 		}
 		if (!strcmp (name, "igoto") || !strcmp (name, "icall")) {
@@ -502,9 +498,12 @@ static bool lift_packet(RAnalOp *op, const bundle_t *bundle, RStrBuf *sb) {
 	case R_ANAL_OP_TYPE_CALL:
 		r_strbuf_appendf (sb, "0x%" PFMT64x ",pc,=,", op->jump);
 		break;
+	case R_ANAL_OP_TYPE_RET:
+		// Only the BCU can set ra, so a parallel slot cannot overwrite it.
+		r_strbuf_append (sb, "ra,pc,=,");
+		break;
 	case R_ANAL_OP_TYPE_RJMP:
 	case R_ANAL_OP_TYPE_RCALL:
-	case R_ANAL_OP_TYPE_RET:
 		r_strbuf_append (sb, "pc,=,");
 		break;
 	}

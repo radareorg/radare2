@@ -11,11 +11,13 @@ aes
 aer r0
 aer r1
 aer pc
+aoj @ 8~{[0].esil}
 EOF
 EXPECT=<<EOF
 0x00000002
 0x00000001
 0x00000008
+ra,pc,=
 EOF
 RUN
 
