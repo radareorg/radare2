@@ -152,6 +152,27 @@ bool test_r_base64_decode_strict_groups(void) {
 	mu_end;
 }
 
+static bool test_r_base64_alphabet(void) {
+	const char *alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	char src[] = "AAAA";
+	ut8 out[7];
+	int i;
+	for (i = 0; i < 256; i++) {
+		src[0] = (char)i;
+		const char *pos = i? strchr (alphabet, i): NULL;
+		const int val = i == '-'? 62: i == '_'? 63: pos? (int)(pos - alphabet): -1;
+		int len = r_base64_decode (out, src, 4, true);
+		if (val < 0) {
+			mu_assert_eq (len, -1, "strict invalid leading byte");
+			mu_assert_eq (r_base64_decode (out, src, 4, false), 2, "tolerant invalid leading byte");
+		} else {
+			mu_assert_eq (len, 3, "valid quartet");
+			mu_assert_eq (out[0], val << 2, "sextet value");
+		}
+	}
+	mu_end;
+}
+
 int test_r_base64_encode_dyn(void) {
 	char* hello = r_base64_encode_dyn ((const ut8*)"hello", -1);
 	mu_assert_streq (hello, "aGVsbG8=", "base64_encode_dyn");
@@ -177,6 +198,7 @@ int all_tests(void) {
 	mu_run_test (test_r_base64_decode_tolerant);
 	mu_run_test (test_r_base64_decode_strict);
 	mu_run_test (test_r_base64_decode_strict_groups);
+	mu_run_test (test_r_base64_alphabet);
 	mu_run_test (test_r_base64_encode_dyn);
 	mu_run_test (test_r_base64_encode);
 	return tests_passed != tests_run;

@@ -922,6 +922,101 @@ aG=s
 EOF
 RUN
 
+NAME=iz, izz and izzz decode marked Base64 and keep the encoded span in dumps
+FILE=hex://6261736536343a614756736247380051554a4400
+ARGS=-e bin.str.raw=true -e bin.str.debase64=true
+CMDS=<<EOF
+izqq
+izzqq
+izzbqq
+?e --
+izzaqq
+izzzqq
+izzzj
+e bin.str.debase64=false
+izzzqq
+EOF
+EXPECT=<<EOF
+hello
+ABC
+hello
+ABC
+hello
+--
+ABC
+hello
+ABC
+[{"vaddr":0,"paddr":0,"ordinal":0,"size":15,"length":14,"section":"","type":"base64","string":"hello"},{"vaddr":15,"paddr":15,"ordinal":1,"size":5,"length":4,"section":"","type":"base64","string":"ABC"}]
+base64:aGVsbG8
+QUJD
+EOF
+RUN
+
+NAME=izz handles nested markers, URL-safe tails and Unicode byte order marks
+FILE=malloc://512
+ARGS=-e bin.str.debase64=true
+CMDS=<<EOF
+"wz data:text/plain;charset=utf-8;base64,5L2g5aW98J-YgA"
+wz YmFzZTY0OmFHVnNiRzg= @ 64
+wz 77u/SGkg5L2g5aW98J+YgCE= @ 128
+wz //5gT31ZYE99WWBPfVlgT31ZYE99WSEA @ 192
+wz /v8ASABpACBPYFl92D3eAAAh @ 256
+wz //5hAEcAVgBzAGIARwA4AGgA @ 320
+wz base64:T0s_MSE @ 384
+s 448
+"wz data:;base64,aGVsbG8="
+izzqq
+EOF
+EXPECT=<<EOF
+你好😀
+hello
+Hi 你好😀!
+你好你好你好你好你好!
+Hi 你好😀!
+hello!
+OK?1!
+hello
+EOF
+RUN
+
+NAME=izz rejects incomplete or malformed wrapped text and does not guess bare padding
+FILE=malloc://448
+ARGS=-e bin.str.debase64=true
+CMDS=<<EOF
+wz //5BAEIAQwBEAEY= @ 0
+wz //5BAEIAQwBEAADY @ 32
+wz //5BAEIAQwBEAADc @ 64
+wz //5BAEIAQwBEAAAARQA= @ 96
+wz /v8AYQBiAGPYAABk @ 128
+wz 77u/YWJjAGRlZg== @ 160
+wz base64:aGVsbG8=x @ 192
+wz base64:QUJ! @ 224
+wz base64:YQ= @ 256
+wz data:text/plain,aGVsbG8= @ 288
+wz aGVsbG8 @ 320
+wz base64:aGVsbG8Ad29ybGQ= @ 352
+wz base64:Yf @ 384
+wz base64:aGVsbG9 @ 416
+izzqq
+EOF
+EXPECT=<<EOF
+//5BAEIAQwBEAEY=
+//5BAEIAQwBEAADY
+//5BAEIAQwBEAADc
+//5BAEIAQwBEAAAARQA=
+/v8AYQBiAGPYAABk
+77u/YWJjAGRlZg==
+base64:aGVsbG8=x
+base64:QUJ!
+base64:YQ=
+data:text/plain,aGVsbG8=
+aGVsbG8
+base64:aGVsbG8Ad29ybGQ=
+base64:Yf
+base64:aGVsbG9
+EOF
+RUN
+
 NAME=iz skips PE64 image pointers and retains short aligned strings
 FILE=bins/pe/dhcpssvc.dll
 CMDS=<<EOF

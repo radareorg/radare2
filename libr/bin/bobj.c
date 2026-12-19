@@ -1211,14 +1211,6 @@ R_IPI void r_bin_object_filter_strings(RBinObject *bo) {
 
 	RBinString *ptr;
 	R_VEC_FOREACH (&bo->strings, ptr) {
-		int len;
-		char *text = r_bin_string_decode_base64 (ptr->string, &len);
-		if (len > 3) {
-			free (ptr->string);
-			ptr->string = text;
-			ptr->type = R_STRING_TYPE_BASE64;
-		} else {
-			free (text);
-		}
+		decode_bin_string (ptr, 4);
 	}
 }
