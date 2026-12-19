@@ -3,12 +3,15 @@
 #include <r_bin.h>
 #include <r_muta.h>
 #include "i/private.h"
+#include "i/ascii.h"
+#include "i/debase64.h"
 #if defined(__APPLE__)
 #include <sys/sysctl.h>
 #endif
 
 // maybe too big sometimes? 2KB of stack eaten here..
 #define R_STRING_SCAN_BUFFER_SIZE 4096
+#define R_STRING_BASE64_LIMIT (1024 * 1024)
 #define R_STRING_MAX_UNI_BLOCKS 4
 
 typedef struct {
@@ -46,6 +49,11 @@ static void print_string(const RBinStringScanOptions *options, RBinString *strin
 	if (!io) {
 		return;
 	}
+	if (bf->strmode == R_MODE_SIMPLEST) {
+		r_strbuf_append (options->output, string->string);
+		r_strbuf_append_n (options->output, "\n", 1);
+		return;
+	}
 	RBinSection *s = r_bin_get_section_at (bf->bo, string->paddr, false);
 	if (s) {
 		string->vaddr = s->vaddr + (string->paddr - s->paddr);
@@ -76,9 +84,6 @@ static void print_string(const RBinStringScanOptions *options, RBinString *strin
 			pj_ks (pj, "string", string->string);
 			pj_end (pj);
 		}
-		break;
-	case R_MODE_SIMPLEST:
-		r_strbuf_appendf (options->output, "%s\n", string->string);
 		break;
 	case R_MODE_SIMPLE:
 		if (options->raw == 2) {
@@ -175,6 +180,25 @@ static bool string_is_pointer(const RBinStringScanOptions *options, const ut8 *b
 		ptr, true, string_pointer_range_found, NULL);
 }
 
+// Probe only the start of a run. Never join arbitrary chunks or cross a section boundary.
+static int extended_base64_length(const ut8 *p, int available) {
+	const int first = R_STRING_SCAN_BUFFER_SIZE;
+	const int limit = R_MIN (available, R_STRING_BASE64_LIMIT);
+	const int len = first + ascii_run (p + first, limit - first, true);
+	if (len == first || (len < available && p[len])) {
+		return first;
+	}
+	// The raw string API needs the original bytes, not the decoded probe.
+	int size;
+	ut8 *layer = decode_base64_layer ((const char *)p, len, &size);
+	if (!layer) {
+		return first;
+	}
+	size = normalize_base64_text (&layer, size);
+	free (layer);
+	return size? len: first;
+}
+
 // TODO: this code must be implemented in RSearch as options for the strings mode
 static void string_scan_range(const RBinStringScanOptions *options, const ut64 from, const ut64 to, int type, RBinSection *section) {
 	RBinFile *bf = options->bf;
@@ -209,11 +233,7 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 	if (!buf) {
 		return;
 	}
-	RStrBuf *sb = r_strbuf_new ("");
-	if (!sb) {
-		free (buf);
-		return;
-	}
+	RStrBuf sb = {0};
 	st64 vdelta = 0, pdelta = 0;
 	RBinSection *s = NULL;
 	bool ascii_only = false;
@@ -321,8 +341,9 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 		bool terminated = false;
 		bool has_surrogate_pair = false;
 
-		if (r_strbuf_length (sb)) {
-			r_strbuf_set (sb, "");
+		const char *plain = NULL;
+		if (sb.len) {
+			r_strbuf_set (&sb, "");
 		}
 		/* Eat a whole C string */
 		for (i = 0; i < maxstr && needle < to; i += rc) {
@@ -342,11 +363,22 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 				const ut8 *p = buf + (needle - from);
 				if (IS_PRINTABLE (*p) && *p != '\\') {
 					const int left = R_MIN (maxstr - i, to - needle);
-					rc = 1;
-					while (rc < left && IS_PRINTABLE (p[rc]) && p[rc] != '\\') {
-						rc++;
+					rc = ascii_run (p, left, true);
+					// A complete ASCII run can borrow the snapshot until it passes the filters.
+					if (!i && str_type == R_STRING_TYPE_ASCII && (rc == left || !p[rc])) {
+						plain = (const char *)p;
+						terminated = rc < left;
+						if (rc == R_STRING_SCAN_BUFFER_SIZE && !bin->options.maxstrlen
+								&& bin->options.debase64 && rc < to - needle
+								&& (needle == from || !IS_PRINTABLE (p[-1]))) {
+							rc = extended_base64_length (p, (int)(to - needle));
+							terminated = rc > left && rc < to - needle;
+						}
+						runes = rc;
+						needle += rc + (terminated? 1: 0);
+						break;
 					}
-					r_strbuf_append_n (sb, (const char *)p, rc);
+					r_strbuf_append_n (&sb, (const char *)p, rc);
 					needle += rc;
 					runes += rc;
 					continue;
@@ -373,7 +405,7 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 				}
 				rc = r_utf8_encode (tmp, r);
 				tmp[rc] = 0;
-				r_strbuf_append (sb, (const char *)tmp);
+				r_strbuf_append (&sb, (const char *)tmp);
 				runes++;
 			} else if (r && r < 0x100 && strchr ("\b\v\f\n\r\t\a\033\\", (char)r)) {
 				/* Print the escape code */
@@ -392,7 +424,7 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 				}
 				rc = 2;
 				tmp[rc] = 0;
-				r_strbuf_append (sb, (const char *)tmp);
+				r_strbuf_append (&sb, (const char *)tmp);
 				runes++;
 			} else {
 				/* \0 marks the end of C-strings */
@@ -415,8 +447,6 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 			if (str_align > 0 && (str_start % str_align)) {
 				continue;
 			}
-			const char *tmpstr = r_strbuf_get (sb);
-			size_t tmplen = r_strbuf_length (sb);
 			// reduce false positives
 			int j, num_blocks;
 			int *freq_list = NULL, expected_ascii, actual_ascii, num_chars;
@@ -425,7 +455,7 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 			case R_STRING_TYPE_WIDE:
 			case R_STRING_TYPE_WIDE32:
 				num_blocks = 0;
-				int *block_list = r_utf_block_list ((const ut8*)tmpstr, tmplen,
+				int *block_list = r_utf_block_list ((const ut8 *)r_strbuf_get (&sb), sb.len,
 						str_type == R_STRING_TYPE_WIDE? &freq_list: NULL);
 				if (block_list) {
 					for (j = 0; block_list[j] != -1; j++) {
@@ -506,16 +536,20 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 			if (bf->bo) {
 				bs.paddr += bf->bo->boffset;
 			}
-			char *str = r_strbuf_drain (sb);
-			sb = r_strbuf_new ("");
-			size_t before = strlen (str);
+			const size_t before = plain? runes: sb.len;
+			char *str = plain? r_str_ndup (plain, runes): r_strbuf_drain_nofree (&sb);
+			if (!str) {
+				break;
+			}
+			size_t trimmed = before;
 			if (strings_nofp) {
-				r_str_trim (str); // trim spaces to ease readability
-			} else {
+				trimmed = r_str_ntrim (str, before);
+			} else if (before && IS_WHITECHAR (str[before - 1])) {
 				r_str_trim_tail (str);
+				trimmed = strlen (str);
 			}
 			bs.string = str;
-			bs.length = runes - (before - strlen (str));
+			bs.length = runes - (before - trimmed);
 			if (options->strings) {
 				RBinString *dst = RVecRBinString_emplace_back (options->strings);
 				if (dst) {
@@ -525,6 +559,9 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 					break;
 				}
 			} else {
+				if (bin->options.debase64) {
+					decode_bin_string (&bs, 1);
+				}
 				print_string (options, &bs, pj);
 				r_bin_string_fini (&bs);
 			}
@@ -542,7 +579,7 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 		r_strbuf_append (options->output, pj_string (pj));
 		pj_free (pj);
 	}
-	r_strbuf_free (sb);
+	r_strbuf_fini (&sb);
 }
 
 static bool is_data_section(RBinFile *a, RBinSection *s) {

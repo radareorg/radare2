@@ -6,6 +6,7 @@
 #include <sdb/ht_su.h>
 #include <r_util.h>
 #include "i/private.h"
+#include "i/debase64.h"
 
 R_API void r_bin_mem_free(void *data) {
 	RBinMem *mem = (RBinMem *)data;
@@ -1210,35 +1211,6 @@ R_IPI void r_bin_object_filter_strings(RBinObject *bo) {
 
 	RBinString *ptr;
 	R_VEC_FOREACH (&bo->strings, ptr) {
-		// strict decoding: a string is only treated as base64 if it fully is,
-		// and every nested decode must shrink, otherwise this loops forever
-		char *dec = (char *)r_base64_decode_dyn ((const char *)ptr->string, -1, NULL, true);
-		if (R_STR_ISEMPTY (dec)) {
-			free (dec);
-			dec = NULL;
-		}
-		if (dec) {
-			char *s = ptr->string;
-			for (;;) {
-				char *dec2 = (char *)r_base64_decode_dyn ((const char *)s, -1, NULL, true);
-				if (R_STR_ISEMPTY (dec2)) {
-					free (dec2);
-					break;
-				}
-				if (!r_str_is_printable (dec2)) {
-					free (dec2);
-					break;
-				}
-				free (dec);
-				s = dec = dec2;
-			}
-			if (r_str_is_printable (dec) && strlen (dec) > 3) {
-				free (ptr->string);
-				ptr->string = dec;
-				ptr->type = R_STRING_TYPE_BASE64;
-			} else {
-				free (dec);
-			}
-		}
+		decode_bin_string (ptr, 4);
 	}
 }

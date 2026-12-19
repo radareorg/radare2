@@ -9,6 +9,7 @@
 #include <sdb/ht_su.h>
 #include "cbin.h"
 #include "../bin/i/private.h"
+#include "../bin/i/debase64.h"
 #include "../bin/i/read_cache.h"
 
 #define is_in_range(at, from, sz) ((at) >= (from) && (at) < ((from) + (sz)))
@@ -396,9 +397,6 @@ static void _print_strings(RCore *core, RVecRBinString *list, PJ *pj, int mode, 
 		if (maxstr && string->length > maxstr) {
 			continue;
 		}
-		if (type_filter && string->type != type_filter) {
-			continue;
-		}
 #if FALSE_POSITIVES
 		{
 			int *block_list = r_utf_block_list ((const ut8 *)string->string, -1, NULL);
@@ -413,18 +411,23 @@ static void _print_strings(RCore *core, RVecRBinString *list, PJ *pj, int mode, 
 			}
 		}
 #endif
-		if (b64str) {
-			ut8 *s = r_base64_decode_dyn (string->string, -1, NULL, true);
-			if (R_STR_ISNOTEMPTY (s) && IS_PRINTABLE (*s)) {
-				// TODO: add more checks
+		if (b64str && string->type != R_STRING_TYPE_BASE64) {
+			int len;
+			char *text = r_bin_string_decode_base64 (string->string, &len);
+			if (text) {
 				free (b64.string);
-				memcpy (&b64, string, sizeof (b64));
-				b64.string = (char *)s;
-				b64.size = strlen (b64.string);
+				b64 = *string;
+				b64.string = text;
+				if (len > 3) {
+					b64.type = R_STRING_TYPE_BASE64;
+				} else {
+					b64.size = len;
+				}
 				string = &b64;
-			} else {
-				free (s);
 			}
+		}
+		if (type_filter && string->type != type_filter) {
+			continue;
 		}
 		if (IS_MODE_SET (mode)) {
 			if (r_cons_is_breaked (core->cons)) {
@@ -459,20 +462,26 @@ static void _print_strings(RCore *core, RVecRBinString *list, PJ *pj, int mode, 
 			break;
 		}
 		printed++;
-		RBinSection *section = obj? r_bin_get_section_at (obj, paddr, 0): NULL;
-		const char *section_name = section? section->name: "";
-		const char *type_string = r_bin_string_type (string->type);
 		if (IS_MODE_SIMPLE (mode) && !IS_MODE_JSON (mode)) {
 			r_cons_printf (core->cons, "0x%" PFMT64x " %d %d %s\n", vaddr,
 				string->size, string->length, string->string);
-		} else if (IS_MODE_SIMPLEST (mode)) {
+			continue;
+		}
+		if (IS_MODE_SIMPLEST (mode)) {
 			r_cons_println (core->cons, string->string);
-		} else if (IS_MODE_JSON (mode) && IS_MODE_SIMPLE (mode)) {
+			continue;
+		}
+		if (IS_MODE_JSON (mode) && IS_MODE_SIMPLE (mode)) {
 			pj_o (pj);
 			pj_kn (pj, "vaddr", vaddr);
 			pj_ks (pj, "string", string->string);
 			pj_end (pj);
-		} else if (IS_MODE_JSON (mode)) {
+			continue;
+		}
+		RBinSection *section = obj? r_bin_get_section_at (obj, paddr, 0): NULL;
+		const char *section_name = section? section->name: "";
+		const char *type_string = r_bin_string_type (string->type);
+		if (IS_MODE_JSON (mode)) {
 			int *block_list;
 			pj_o (pj);
 			pj_kn (pj, "vaddr", vaddr);
