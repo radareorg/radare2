@@ -46,3 +46,33 @@ ill
 ill
 EOF
 RUN
+
+NAME=KVX slot metadata survives disassembly and graph output
+FILE=malloc://32
+CMDS=<<EOF
+e asm.arch=kvx
+e asm.bits=64
+wx 010000ea0000046a0000d00f
+af
+aoj~{[0].opex.packet.slots[0]}
+pdj 1~{[0].opex.packet.modeled}
+pdfj~{ops[0].opex.packet.slots[1].unit}
+agfj~{[0].blocks[0].ops[0].opex.packet.slots[1].operands[1].value}
+wx 0cf830e1001a00e0001a04e023000088000000882300009000000010
+aoj~{[0].opex.packet.slots[1].bits}
+aoj~{[0].opex.packet.slots[2].bits}
+wx 010000ea0200006a
+aoj~{[0].opex.packet.modeled}
+pdj 1~{[0].esil}
+EOF
+EXPECT=<<EOF
+{"unit":"alu0","bits":[[0,32]],"mnemonic":"copyd","type":"mov","operands":[{"type":"reg","value":"r0","rw":2},{"type":"reg","value":"r1","rw":1}]}
+true
+alu1
+r0
+[[32,32],[96,32],[128,32]]
+[[64,32],[160,32],[192,32]]
+false
+
+EOF
+RUN
