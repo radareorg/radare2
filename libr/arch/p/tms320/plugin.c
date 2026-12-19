@@ -182,13 +182,13 @@ static int tms320_c55x_plus_op(RArchSession *as, RAnalOp *op, ut64 addr, const u
 
 #if CAPSTONE_HAS_TMS320C64X
 
+#include "../packet.h"
+
 #define INSOP(n) insn->detail->tms320c64x.operands[n]
 #define INSCC insn->detail->tms320c64x.cc
 
-static void opex(RStrBuf *buf, csh handle, cs_insn *insn) {
+static void c64_operands(PJ *pj, csh handle, cs_insn *insn, ut32 type) {
 	int i;
-	PJ *pj = pj_new ();
-	pj_o (pj);
 	pj_ka (pj, "operands");
 	if (insn->detail) {
 		cs_tms320c64x *x = &insn->detail->tms320c64x;
@@ -196,9 +196,19 @@ static void opex(RStrBuf *buf, csh handle, cs_insn *insn) {
 			cs_tms320c64x_op *op = x->operands + i;
 			pj_o (pj);
 			switch (op->type) {
+			case TMS320C64X_OP_REGPAIR:
 			case TMS320C64X_OP_REG:
 				pj_ks (pj, "type", "reg");
 				pj_ks (pj, "value", cs_reg_name (handle, op->reg));
+				if (op->type == TMS320C64X_OP_REGPAIR) {
+					pj_ki (pj, "count", 2);
+				}
+				if (type != R_ANAL_OP_TYPE_UNK) {
+					bool dest = i == x->op_count - 1 && type != R_ANAL_OP_TYPE_STORE
+						&& insn->id != TMS320C64X_INS_B && insn->id != TMS320C64X_INS_BNOP;
+					bool update = insn->id == TMS320C64X_INS_ADDK || insn->id == TMS320C64X_INS_MVKLH;
+					pj_ki (pj, "rw", dest? (update? 3: 2): 1);
+				}
 				break;
 			case TMS320C64X_OP_IMM:
 				pj_ks (pj, "type", "imm");
@@ -209,7 +219,17 @@ static void opex(RStrBuf *buf, csh handle, cs_insn *insn) {
 				if (op->mem.base != TMS320C64X_REG_INVALID) {
 					pj_ks (pj, "base", cs_reg_name (handle, op->mem.base));
 				}
-				pj_kN (pj, "disp", (st64)op->mem.disp);
+				if (op->mem.disptype == TMS320C64X_MEM_DISP_REGISTER) {
+					pj_ks (pj, "index", cs_reg_name (handle, op->mem.disp));
+				} else {
+					pj_kN (pj, "disp", (st64)op->mem.disp);
+				}
+				pj_kb (pj, "scaled", op->mem.scaled);
+				pj_kb (pj, "subtract", op->mem.direction == TMS320C64X_MEM_DIR_BW);
+				if (op->mem.modify >= TMS320C64X_MEM_MOD_PRE) {
+					pj_ks (pj, "writeback", op->mem.modify == TMS320C64X_MEM_MOD_PRE? "pre": "post");
+				}
+				pj_ki (pj, "rw", type == R_ANAL_OP_TYPE_STORE? 2: 1);
 				break;
 			default:
 				pj_ks (pj, "type", "invalid");
@@ -218,15 +238,10 @@ static void opex(RStrBuf *buf, csh handle, cs_insn *insn) {
 			pj_end (pj); /* o operand */
 		}
 	}
-	pj_end (pj); /* a operands */
 	pj_end (pj);
-
-	r_strbuf_init (buf);
-	r_strbuf_append (buf, pj_string (pj));
-	pj_free (pj);
 }
 
-#define CSINC_MODE CS_MODE_BIG_ENDIAN
+#define CSINC_MODE (R_ARCH_CONFIG_IS_BIG_ENDIAN (as->config)? CS_MODE_BIG_ENDIAN: CS_MODE_LITTLE_ENDIAN)
 #define CSINC TMS320C64X
 #include "../capstone.inc.c"
 
@@ -247,137 +262,235 @@ static csh cs_handle_for_session(RArchSession *as) {
 	return r2cs_handle (as, &pd->cpd);
 }
 
+static void c64_analyze(RAnalOp *op, cs_insn *insn, ut64 addr) {
+	switch (insn->id) {
+	case TMS320C64X_INS_INVALID:
+		op->type = R_ANAL_OP_TYPE_ILL;
+		break;
+	case TMS320C64X_INS_AND:
+	case TMS320C64X_INS_ANDN:
+		op->type = R_ANAL_OP_TYPE_AND;
+		break;
+	case TMS320C64X_INS_NOT:
+		op->type = R_ANAL_OP_TYPE_NOT;
+		break;
+	case TMS320C64X_INS_NEG:
+		op->type = R_ANAL_OP_TYPE_NOT;
+		break;
+	case TMS320C64X_INS_MVK:
+	case TMS320C64X_INS_MVKL:
+	case TMS320C64X_INS_MVKLH:
+	case TMS320C64X_INS_SWAP2:
+	case TMS320C64X_INS_SWAP4:
+		op->type = R_ANAL_OP_TYPE_MOV;
+		break;
+	case TMS320C64X_INS_NOP:
+		op->type = R_ANAL_OP_TYPE_NOP;
+		break;
+	case TMS320C64X_INS_CMPEQ:
+	case TMS320C64X_INS_CMPEQ2:
+	case TMS320C64X_INS_CMPEQ4:
+	case TMS320C64X_INS_CMPGT:
+	case TMS320C64X_INS_CMPGT2:
+	case TMS320C64X_INS_CMPGTU4:
+	case TMS320C64X_INS_CMPLT:
+	case TMS320C64X_INS_CMPLTU:
+		op->type = R_ANAL_OP_TYPE_CMP;
+		break;
+	case TMS320C64X_INS_BNOP:
+	case TMS320C64X_INS_B:
+		op->type = R_ANAL_OP_TYPE_JMP;
+		if (insn->detail && INSOP(0).type == TMS320C64X_OP_REG) {
+			// b3 holds the return address
+			op->type = (INSOP(0).reg == TMS320C64X_REG_B3)? R_ANAL_OP_TYPE_RET: R_ANAL_OP_TYPE_UJMP;
+		} else if (insn->detail) {
+			// higher 32bits of the 64bit address is lost, lets clone
+			op->jump = (ut32)INSOP(0).imm + (addr & 0xFFFFFFFF00000000);
+		}
+		if (insn->detail->tms320c64x.condition.reg) {
+			op->type |= R_ANAL_OP_TYPE_COND;
+		}
+		break;
+	case TMS320C64X_INS_LDB:
+	case TMS320C64X_INS_LDBU:
+	case TMS320C64X_INS_LDDW:
+	case TMS320C64X_INS_LDH:
+	case TMS320C64X_INS_LDHU:
+	case TMS320C64X_INS_LDNDW:
+	case TMS320C64X_INS_LDNW:
+	case TMS320C64X_INS_LDW:
+		op->type = R_ANAL_OP_TYPE_LOAD;
+		break;
+	case TMS320C64X_INS_STB:
+	case TMS320C64X_INS_STDW:
+	case TMS320C64X_INS_STH:
+	case TMS320C64X_INS_STNDW:
+	case TMS320C64X_INS_STNW:
+	case TMS320C64X_INS_STW:
+		op->type = R_ANAL_OP_TYPE_STORE;
+		break;
+	case TMS320C64X_INS_OR:
+		op->type = R_ANAL_OP_TYPE_OR;
+		break;
+	case TMS320C64X_INS_SSUB:
+	case TMS320C64X_INS_SUB:
+	case TMS320C64X_INS_SUB2:
+	case TMS320C64X_INS_SUB4:
+	case TMS320C64X_INS_SUBAB:
+	case TMS320C64X_INS_SUBABS4:
+	case TMS320C64X_INS_SUBAH:
+	case TMS320C64X_INS_SUBAW:
+	case TMS320C64X_INS_SUBC:
+	case TMS320C64X_INS_SUBU:
+		op->type = R_ANAL_OP_TYPE_SUB;
+		break;
+	case TMS320C64X_INS_ADD:
+	case TMS320C64X_INS_ADD2:
+	case TMS320C64X_INS_ADD4:
+	case TMS320C64X_INS_ADDAB:
+	case TMS320C64X_INS_ADDAD:
+	case TMS320C64X_INS_ADDAH:
+	case TMS320C64X_INS_ADDAW:
+	case TMS320C64X_INS_ADDK:
+	case TMS320C64X_INS_ADDKPC:
+	case TMS320C64X_INS_ADDU:
+	case TMS320C64X_INS_SADD:
+	case TMS320C64X_INS_SADD2:
+	case TMS320C64X_INS_SADDU4:
+	case TMS320C64X_INS_SADDUS2:
+		op->type = R_ANAL_OP_TYPE_ADD;
+		break;
+	}
+}
+
+static void c64_slot(PJ *pj, csh handle, cs_insn *insn, RAnalOp *slot, int index) {
+	const cs_tms320c64x *x = &insn->detail->tms320c64x;
+	pj_o (pj);
+	pj_ka (pj, "bits");
+	packet_bits (pj, index * 32, 32);
+	pj_end (pj);
+	pj_ks (pj, "mnemonic", insn->id == TMS320C64X_INS_MVK? "mvk": cs_insn_name (handle, insn->id));
+	pj_ks (pj, "type", r_arch_optype_tostring (slot->type));
+	if (x->funit.unit >= TMS320C64X_FUNIT_D && x->funit.unit <= TMS320C64X_FUNIT_S) {
+		r_strf_buffer (16);
+		pj_ks (pj, "unit", r_strf ("%c%u", " DLMS"[x->funit.unit], x->funit.side));
+		pj_ki (pj, "crosspath", x->funit.crosspath);
+	}
+	if (x->condition.reg) {
+		pj_ko (pj, "predicate");
+		pj_ks (pj, "reg", cs_reg_name (handle, x->condition.reg));
+		pj_kb (pj, "negated", x->condition.zero != 0);
+		pj_end (pj);
+	}
+	if (insn->id == TMS320C64X_INS_B || insn->id == TMS320C64X_INS_BNOP) {
+		pj_ki (pj, "delay_cycles", 5);
+		if (slot->jump != UT64_MAX) {
+			pj_kn (pj, "jump", slot->jump);
+		}
+		if (insn->id == TMS320C64X_INS_BNOP && x->op_count > 1 && INSOP(1).type == TMS320C64X_OP_IMM) {
+			pj_ki (pj, "nop_cycles", INSOP(1).imm);
+		}
+	} else if (slot->type == R_ANAL_OP_TYPE_LOAD) {
+		pj_ki (pj, "delay_cycles", 4);
+	}
+	c64_operands (pj, handle, insn, slot->type);
+	pj_end (pj);
+}
+
 static int tms320c64x_analop(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int len, RAnalOpMask mask) {
 	csh handle = cs_handle_for_session (as);
-	if (handle == 0) {
+	if (!handle) {
 		return -1;
 	}
-	RArchCSInsn csi;
-	cs_insn *insn = &csi.insn;
-	cs_option (handle, CS_OPT_DETAIL, CS_OPT_ON);
-	bool ok = r2cs_disasm_iter (handle, buf, len, addr, &csi);
-	if (!ok) {
-		op->type = R_ANAL_OP_TYPE_ILL;
-		if (mask & R_ARCH_OP_MASK_DISASM) {
-			op->mnemonic = strdup ("invalid");
+	bool big = R_ARCH_CONFIG_IS_BIG_ENDIAN (as->config);
+	int count = 0;
+	do {
+		if (count >= 8 || len < (count + 1) * 4) {
+			return -1;
 		}
-	} else {
-		if (mask & R_ARCH_OP_MASK_OPEX) {
-			opex (&op->opex, handle, insn);
-		}
-		if (mask & R_ARCH_OP_MASK_DISASM) {
-			// this is a bug in capstone, disassembling needs to use detail=off to avoid appending the instruction suffix
-			cs_insn *deinsn = NULL;
-			cs_option (handle, CS_OPT_DETAIL, CS_OPT_OFF);
-			// Keep this on cs_disasm(): cs_malloc/cs_disasm leave detail NULL when
-			// detail is off, while the stack iterator helper wires a detail buffer.
-			// Recheck Capstone's TMS320 printer/detail interaction before changing it.
-			int n = cs_disasm (handle, (const ut8*)buf, len, addr, 1, &deinsn);
-			if (n > 0) {
-				char *str = r_str_newf ("%s%s%s", deinsn->mnemonic, deinsn->op_str[0]? " ": "", deinsn->op_str);
-				r_str_replace_char (str, '%', 0);
-				r_str_case (str, false);
-				op->mnemonic = str;
-			} else {
-				op->mnemonic = strdup ("invalid");
+		count++;
+	} while (buf[count * 4 - (big? 1: 4)] & 1);
+	op->size = count * 4;
+	op->type = R_ANAL_OP_TYPE_UNK;
+	op->vliw = -count;
+	PJ *pj = mask & (R_ARCH_OP_MASK_OPEX | R_ARCH_OP_MASK_PACKET)? pj_new (): NULL;
+	if (pj) {
+		pj_o (pj);
+	}
+	RStrBuf text = {0};
+	int branches = 0;
+	int i;
+	for (i = 0; i < count; i++) {
+		const ut8 *word = buf + i * 4;
+		ut64 pc = addr + i * 4;
+		RArchCSInsn csi;
+		cs_insn *insn = &csi.insn;
+		cs_option (handle, CS_OPT_DETAIL, CS_OPT_ON);
+		bool ok = r2cs_disasm_iter (handle, word, 4, pc, &csi);
+		RAnalOp slot = { .type = R_ANAL_OP_TYPE_UNK, .jump = UT64_MAX };
+		if (ok) {
+			c64_analyze (&slot, insn, pc);
+			if (count == 1) {
+				op->id = insn->id;
+				op->type = slot.type;
 			}
-			cs_free (deinsn, n);
-		}
-		op->size = insn->size;
-		op->id = insn->id;
-		switch (insn->id) {
-		case TMS320C64X_INS_INVALID:
+			if (insn->id == TMS320C64X_INS_B || insn->id == TMS320C64X_INS_BNOP) {
+				branches++;
+				op->type = branches == 1? slot.type: R_ANAL_OP_TYPE_UNK;
+				op->jump = branches == 1? slot.jump: UT64_MAX;
+				op->eob = branches == 1;
+			}
+		} else if (count == 1) {
 			op->type = R_ANAL_OP_TYPE_ILL;
-			break;
-		case TMS320C64X_INS_AND:
-		case TMS320C64X_INS_ANDN:
-			op->type = R_ANAL_OP_TYPE_AND;
-			break;
-		case TMS320C64X_INS_NOT:
-			op->type = R_ANAL_OP_TYPE_NOT;
-			break;
-		case TMS320C64X_INS_NEG:
-			op->type = R_ANAL_OP_TYPE_NOT;
-			break;
-		case TMS320C64X_INS_SWAP2:
-		case TMS320C64X_INS_SWAP4:
-			op->type = R_ANAL_OP_TYPE_MOV;
-			break;
-		case TMS320C64X_INS_BNOP:
-		case TMS320C64X_INS_NOP:
-			op->type = R_ANAL_OP_TYPE_NOP;
-			break;
-		case TMS320C64X_INS_CMPEQ:
-		case TMS320C64X_INS_CMPEQ2:
-		case TMS320C64X_INS_CMPEQ4:
-		case TMS320C64X_INS_CMPGT:
-		case TMS320C64X_INS_CMPGT2:
-		case TMS320C64X_INS_CMPGTU4:
-		case TMS320C64X_INS_CMPLT:
-		case TMS320C64X_INS_CMPLTU:
-			op->type = R_ANAL_OP_TYPE_CMP;
-			break;
-		case TMS320C64X_INS_B:
-			op->type = R_ANAL_OP_TYPE_JMP;
-			if (insn->detail && INSOP(0).type == TMS320C64X_OP_REG) {
-				// b3 holds the return address
-				op->type = (INSOP(0).reg == TMS320C64X_REG_B3)? R_ANAL_OP_TYPE_RET: R_ANAL_OP_TYPE_UJMP;
-			} else if (insn->detail) {
-				// higher 32bits of the 64bit address is lost, lets clone
-				op->jump = INSOP(0).imm + (addr & 0xFFFFFFFF00000000);
-			}
-			break;
-		case TMS320C64X_INS_LDB:
-		case TMS320C64X_INS_LDBU:
-		case TMS320C64X_INS_LDDW:
-		case TMS320C64X_INS_LDH:
-		case TMS320C64X_INS_LDHU:
-		case TMS320C64X_INS_LDNDW:
-		case TMS320C64X_INS_LDNW:
-		case TMS320C64X_INS_LDW:
-		case TMS320C64X_INS_LMBD:
-			op->type = R_ANAL_OP_TYPE_LOAD;
-			break;
-		case TMS320C64X_INS_STB:
-		case TMS320C64X_INS_STDW:
-		case TMS320C64X_INS_STH:
-		case TMS320C64X_INS_STNDW:
-		case TMS320C64X_INS_STNW:
-		case TMS320C64X_INS_STW:
-			op->type = R_ANAL_OP_TYPE_STORE;
-			break;
-		case TMS320C64X_INS_OR:
-			op->type = R_ANAL_OP_TYPE_OR;
-			break;
-		case TMS320C64X_INS_SSUB:
-		case TMS320C64X_INS_SUB:
-		case TMS320C64X_INS_SUB2:
-		case TMS320C64X_INS_SUB4:
-		case TMS320C64X_INS_SUBAB:
-		case TMS320C64X_INS_SUBABS4:
-		case TMS320C64X_INS_SUBAH:
-		case TMS320C64X_INS_SUBAW:
-		case TMS320C64X_INS_SUBC:
-		case TMS320C64X_INS_SUBU:
-			op->type = R_ANAL_OP_TYPE_SUB;
-			break;
-		case TMS320C64X_INS_ADD:
-		case TMS320C64X_INS_ADD2:
-		case TMS320C64X_INS_ADD4:
-		case TMS320C64X_INS_ADDAB:
-		case TMS320C64X_INS_ADDAD:
-		case TMS320C64X_INS_ADDAH:
-		case TMS320C64X_INS_ADDAW:
-		case TMS320C64X_INS_ADDK:
-		case TMS320C64X_INS_ADDKPC:
-		case TMS320C64X_INS_ADDU:
-		case TMS320C64X_INS_SADD:
-		case TMS320C64X_INS_SADD2:
-		case TMS320C64X_INS_SADDU4:
-		case TMS320C64X_INS_SADDUS2:
-			op->type = R_ANAL_OP_TYPE_ADD;
-			break;
 		}
+		if (pj) {
+			if (!i) {
+				if (ok && count == 1) {
+					c64_operands (pj, handle, insn, slot.type);
+				}
+				pj_ko (pj, "packet");
+				pj_ki (pj, "version", 1);
+				pj_ka (pj, "slots");
+			}
+			if (ok) {
+				c64_slot (pj, handle, insn, &slot, i);
+			} else {
+				pj_o (pj);
+				pj_ks (pj, "mnemonic", "invalid");
+				pj_ks (pj, "type", "ill");
+				pj_ka (pj, "bits");
+				packet_bits (pj, i * 32, 32);
+				pj_end (pj);
+				pj_end (pj);
+			}
+		}
+		if (mask & R_ARCH_OP_MASK_DISASM) {
+			if (i) {
+				r_strbuf_append (&text, " || ");
+			}
+			if (ok && insn->detail->tms320c64x.condition.reg) {
+				const cs_tms320c64x *x = &insn->detail->tms320c64x;
+				r_strbuf_appendf (&text, "[%s%s] ", x->condition.zero? "!": "", cs_reg_name (handle, x->condition.reg));
+			}
+			// Capstone adds unit suffixes and a trailing parallel marker with detail on.
+			cs_insn *plain = NULL;
+			cs_option (handle, CS_OPT_DETAIL, CS_OPT_OFF);
+			int n = ok? cs_disasm (handle, word, 4, pc, 1, &plain): 0;
+			if (n > 0) {
+				r_strbuf_appendf (&text, "%s%s%s", plain->mnemonic, *plain->op_str? " ": "", plain->op_str);
+				cs_free (plain, n);
+			} else {
+				r_strbuf_append (&text, "invalid");
+			}
+		}
+	}
+	if (mask & R_ARCH_OP_MASK_DISASM) {
+		op->mnemonic = r_strbuf_drain_nofree (&text);
+		r_str_replace_char (op->mnemonic, '%', 0);
+		r_str_case (op->mnemonic, false);
+	}
+	if (pj) {
+		packet_end (pj, op, false);
 	}
 	return op->size;
 }
@@ -515,7 +628,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			aop = tms320_c55x_plus_op;
 		}
 	}
-	if (len > 3 && R_ARCH_CONFIG_IS_BIG_ENDIAN (as->config) && r_str_casecmp (as->config->cpu, "c64x")) {
+	if (len > 3 && R_ARCH_CONFIG_IS_BIG_ENDIAN (as->config) && (aop == tms320_c54x_op || aop == tms320_c55x_op || aop == tms320_c55x_plus_op)) {
 		r_mem_swaporcopy (buf, buf, 4, true);
 	}
 	return aop (as, op, addr, buf, len, mask) > 0;
@@ -542,11 +655,6 @@ static bool tms320_init(RArchSession *as) {
 		return false;
 	}
 
-	// Set endianness based on CPU type
-	if (as->config->cpu && !r_str_casecmp (as->config->cpu, "c64x")) {
-		as->config->endian = R_SYS_ENDIAN_BIG;
-	}
-
 	return true;
 }
 
@@ -568,17 +676,18 @@ static char *mnemonics(RArchSession *s, int id, bool json) {
 }
 
 static int archinfo(RArchSession *as, ut32 q) {
+	const bool c64x = R_STR_ISEMPTY (as->config->cpu) || !r_str_casecmp (as->config->cpu, "c64x") || !r_str_casecmp (as->config->cpu, "tms320");
 	const bool c55x_plus = as->config->cpu && !r_str_casecmp (as->config->cpu, "c55x+");
 	switch (q) {
 	case R_ARCH_INFO_DATA_ALIGN:
 		return 2;
 	case R_ARCH_INFO_CODE_ALIGN:
-		return c55x_plus? 1: 2;
+		return c64x? 4: c55x_plus? 1: 2;
 	case R_ARCH_INFO_MAXOP_SIZE:
-		return c55x_plus? 18: 8;
+		return c64x? 32: c55x_plus? 18: 8;
 	case R_ARCH_INFO_INVOP_SIZE:
 	case R_ARCH_INFO_MINOP_SIZE:
-		return c55x_plus? 1: 2;
+		return c64x? 4: c55x_plus? 1: 2;
 	}
 	return 4;
 }
