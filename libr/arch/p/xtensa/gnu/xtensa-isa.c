@@ -259,9 +259,7 @@ xtensa_insnbuf_from_chars (xtensa_isa isa,
   for (i = start; i != fence_post; i += increment, ++cp) {
       int word_inx = byte_to_word_index (i);
       int bit_inx = byte_to_bit_index (i);
-      if (bit_inx < 24) {
-	      insn[word_inx] |= (*cp & 0xff) << bit_inx;
-      }
+      insn[word_inx] |= (xtensa_insnbuf_word)*cp << bit_inx;
     }
 }
 

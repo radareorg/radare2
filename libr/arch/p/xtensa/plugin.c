@@ -4,7 +4,9 @@
 #include "gnu/xtensa-isa.h"
 #include "../../include/disas-asm.h"
 
-#define INSN_BUFFER_SIZE 4
+#include "../packet.h"
+
+#define XTENSA_MAX_LENGTH 8
 
 typedef struct plugin_data_t {
 	xtensa_insnbuf insn_buffer;
@@ -12,9 +14,8 @@ typedef struct plugin_data_t {
 } PluginData;
 
 static int xtensa_buffer_read_memory(bfd_vma memaddr, bfd_byte *myaddr, ut32 length, struct disassemble_info *info) {
-	// TODO honor delta ?
-	if (length > INSN_BUFFER_SIZE) {
-		length = INSN_BUFFER_SIZE;
+	if (length > info->buffer_length) {
+		return -1;
 	}
 	ut8 *bytes = info->buffer;
 	memcpy (myaddr, bytes, length);
@@ -33,11 +34,11 @@ DECLARE_GENERIC_PRINT_ADDRESS_FUNC_NOGLOBALS()
 DECLARE_GENERIC_FPRINTF_FUNC_NOGLOBALS()
 
 static int disassemble(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int len) {
-	ut8 bytes[INSN_BUFFER_SIZE] = {0};
+	ut8 bytes[XTENSA_MAX_LENGTH] = {0};
 	struct disassemble_info disasm_obj;
 	RStrBuf *sb = r_strbuf_new ("");
-	if (len > INSN_BUFFER_SIZE) {
-		len = INSN_BUFFER_SIZE;
+	if (len > XTENSA_MAX_LENGTH) {
+		len = XTENSA_MAX_LENGTH;
 	}
 	memcpy (bytes, buf, len); // TODO handle thumb
 
@@ -46,7 +47,7 @@ static int disassemble(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	disasm_obj.disassembler_options = (a->config->bits == 64)?"64":"";
 	disasm_obj.buffer = bytes;
 	disasm_obj.buffer_vma = len;
-	disasm_obj.buffer_length = R_MIN (len, INSN_BUFFER_SIZE);
+	disasm_obj.buffer_length = R_MIN (len, XTENSA_MAX_LENGTH);
 	disasm_obj.read_memory_func = &xtensa_buffer_read_memory;
 	disasm_obj.symbol_at_address_func = &symbol_at_address;
 	disasm_obj.memory_error_func = &memory_error_func;
@@ -65,7 +66,6 @@ static int disassemble(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, 
 // GNU DISASM END
 
 #define CM ","
-#define XTENSA_MAX_LENGTH 8
 
 static const int length_table[16] = { 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 8, 8 };
 
@@ -1851,6 +1851,164 @@ static void analop_esil(xtensa_isa isa, xtensa_opcode opcode, xtensa_format form
 	}
 }
 
+static bool flix_decode(RAnalOp *op, RArchDecodeMask mask, PluginData *pd, xtensa_isa isa, xtensa_format fmt, int count) {
+	static const int start[] = {4, 28, 48};
+	static const int width[] = {24, 20, 16};
+	if (count > R_ARRAY_SIZE (start)) {
+		return false;
+	}
+	PJ *pj = mask & (R_ARCH_OP_MASK_OPEX | R_ARCH_OP_MASK_PACKET)? packet_begin (): NULL;
+	op->vliw = -count;
+	op->type = R_ANAL_OP_TYPE_UNK;
+	RStrBuf inputs = {0};
+	int dst[3];
+	int writes = 0;
+	bool modeled = true;
+	int i;
+	for (i = 0; i < count; i++) {
+		xtensa_format_get_slot (isa, fmt, i, pd->insn_buffer, pd->slot_buffer);
+		xtensa_opcode code = xtensa_opcode_decode (isa, fmt, i, pd->slot_buffer);
+		bool valid = code != XTENSA_UNDEFINED;
+		const char *name = valid? xtensa_opcode_name (isa, code): "invalid";
+		int type = R_ANAL_OP_TYPE_UNK;
+		const char *binary = NULL;
+		if (valid && xtensa_opcode_is_branch (isa, code)) {
+			type = R_ANAL_OP_TYPE_CJMP;
+		} else if (valid && xtensa_opcode_is_jump (isa, code)) {
+			type = R_ANAL_OP_TYPE_JMP;
+		} else if (!strcmp (name, "nop")) {
+			type = R_ANAL_OP_TYPE_NOP;
+		} else if (!strcmp (name, "add")) {
+			type = R_ANAL_OP_TYPE_ADD;
+			binary = "+";
+		} else if (!strcmp (name, "sub")) {
+			type = R_ANAL_OP_TYPE_SUB;
+			binary = "-";
+		} else if (!strcmp (name, "and")) {
+			type = R_ANAL_OP_TYPE_AND;
+			binary = "&";
+		} else if (!strcmp (name, "or")) {
+			type = R_ANAL_OP_TYPE_OR;
+			binary = "|";
+		} else if (!strcmp (name, "xor")) {
+			type = R_ANAL_OP_TYPE_XOR;
+			binary = "^";
+		}
+		if (pj) {
+			pj_o (pj);
+			pj_ks (pj, "mnemonic", name);
+			pj_ks (pj, "type", r_arch_optype_tostring (type));
+			pj_ka (pj, "bits");
+			packet_bits (pj, start[i], count == 2 && i == 1? 35: width[i]);
+			pj_end (pj);
+			pj_ka (pj, "operands");
+		}
+		int n = valid? xtensa_opcode_num_operands (isa, code): 0;
+		ut32 regs[3];
+		int nr = 0;
+		ut64 target = UT64_MAX;
+		int j;
+		for (j = 0; j < n; j++) {
+			ut32 value;
+			if (!xtensa_operand_is_visible (isa, code, j)) {
+				continue;
+			}
+			if (xtensa_operand_get_field (isa, code, j, fmt, i, pd->slot_buffer, &value)
+					|| xtensa_operand_decode (isa, code, j, &value)) {
+				modeled = false;
+				continue;
+			}
+			if (pj) {
+				pj_o (pj);
+			}
+			if (xtensa_operand_is_register (isa, code, j)) {
+				const char *prefix = xtensa_regfile_shortname (isa, xtensa_operand_regfile (isa, code, j));
+				if (nr < 3 && !strcmp (prefix, "a") && value < 16) {
+					regs[nr++] = value;
+				}
+				if (pj) {
+					r_strf_buffer (32);
+					char dir = xtensa_operand_inout (isa, code, j);
+					pj_ks (pj, "type", "reg");
+					pj_ks (pj, "value", r_strf ("%s%u", prefix, value));
+					pj_ki (pj, "rw", dir == 'o'? 2: dir == 'm'? 3: 1);
+				}
+			} else {
+				if (xtensa_operand_is_PCrelative (isa, code, j)
+						&& !xtensa_operand_undo_reloc (isa, code, j, &value, op->addr)) {
+					target = value;
+				}
+				if (pj) {
+					pj_ks (pj, "type", "imm");
+					pj_kn (pj, "value", value);
+				}
+			}
+			if (pj) {
+				pj_end (pj);
+			}
+		}
+		if (pj) {
+			pj_end (pj);
+		}
+		if ((type == R_ANAL_OP_TYPE_CJMP || type == R_ANAL_OP_TYPE_JMP) && target != UT64_MAX) {
+			op->type = type;
+			op->jump = target;
+			op->eob = true;
+			if (pj) {
+				pj_kn (pj, "jump", target);
+			}
+			if (type == R_ANAL_OP_TYPE_CJMP) {
+				op->fail = op->addr + op->size;
+				if (pj) {
+					pj_kn (pj, "fail", op->fail);
+				}
+			}
+		}
+		if (pj) {
+			pj_end (pj);
+		}
+		if (binary && nr == 3) {
+			for (j = 0; j < writes; j++) {
+				if (dst[j] == regs[0]) {
+					modeled = false;
+				}
+			}
+			dst[writes++] = regs[0];
+			if (mask & R_ARCH_OP_MASK_ESIL) {
+				r_strbuf_appendf (&inputs, "a%u,a%u,%s,", regs[2], regs[1], binary);
+			}
+		} else if (type == R_ANAL_OP_TYPE_CJMP && nr == 1 && target != UT64_MAX
+				&& (!strcmp (name, "beqz.w18") || !strcmp (name, "bnez.w18"))) {
+			bool zero = !strcmp (name, "beqz.w18");
+			op->cond = zero? R_ANAL_CONDTYPE_EQ: R_ANAL_CONDTYPE_NE;
+			if (mask & R_ARCH_OP_MASK_ESIL) {
+				r_strf_buffer (32);
+				r_strbuf_prepend (&inputs, r_strf ("a%u,%s,", regs[0], zero? "!": "!,!"));
+			}
+		} else if (type != R_ANAL_OP_TYPE_NOP) {
+			modeled = false;
+		}
+	}
+	if (modeled && (mask & R_ARCH_OP_MASK_ESIL)) {
+		r_strbuf_copy (&op->esil, &inputs);
+		if (!writes && !op->eob) {
+			r_strbuf_set (&op->esil, ",");
+		}
+		while (writes > 0) {
+			writes--;
+			r_strbuf_appendf (&op->esil, "a%d,=%s", dst[writes], writes || op->eob? ",": "");
+		}
+		if (op->eob) {
+			r_strbuf_appendf (&op->esil, "?{,0x%" PFMT64x ",pc,=,}", op->jump);
+		}
+	}
+	r_strbuf_fini (&inputs);
+	if (pj) {
+		packet_end (pj, op, modeled);
+	}
+	return true;
+}
+
 static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	R_RETURN_VAL_IF_FAIL (op && op->bytes && op->size > 0, false);
 	const size_t len_original = op->size;
@@ -1899,6 +2057,9 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	}
 
 	nslots = xtensa_format_num_slots (isa, format);
+	if (nslots > 1) {
+		return flix_decode (op, mask, pd, isa, format, nslots);
+	}
 	if (nslots < 1) {
 		return op->size;
 	}
