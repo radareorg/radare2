@@ -2398,7 +2398,7 @@ static char *get_bb_body(RCore *core, RAnalBlock *b, int opts, RAnalFunction *fc
 		if (emu && core->anal->last_disasm_reg && !target->parent_reg_arena) {
 			target->parent_reg_arena = r_reg_arena_clone (core->anal->last_disasm_reg);
 		}
-		if (target->parent_stackptr == INT_MAX) {
+		if (target->parent_stackptr == INT_MAX && target->stackptr != INT_MAX && b->stackptr != INT_MAX) {
 			target->parent_stackptr = core->anal->stackptr + b->stackptr;
 		}
 	}

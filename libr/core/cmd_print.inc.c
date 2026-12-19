@@ -6006,7 +6006,7 @@ static void pr_bb(RCore *core, RAnalFunction *fcn, RAnalBlock *b, bool emu, ut64
 				if (emu && core->anal->last_disasm_reg && !jumpbb->parent_reg_arena) {
 					jumpbb->parent_reg_arena = r_reg_arena_clone (core->anal->last_disasm_reg);
 				}
-				if (jumpbb->parent_stackptr == INT_MAX) {
+				if (jumpbb->parent_stackptr == INT_MAX && jumpbb->stackptr != INT_MAX && b->stackptr != INT_MAX) {
 					jumpbb->parent_stackptr = core->anal->stackptr + b->stackptr;
 				}
 			}
@@ -6022,7 +6022,7 @@ static void pr_bb(RCore *core, RAnalFunction *fcn, RAnalBlock *b, bool emu, ut64
 				if (emu && core->anal->last_disasm_reg && !failbb->parent_reg_arena) {
 					failbb->parent_reg_arena = r_reg_arena_clone (core->anal->last_disasm_reg);
 				}
-				if (failbb->parent_stackptr == INT_MAX) {
+				if (failbb->parent_stackptr == INT_MAX && failbb->stackptr != INT_MAX && b->stackptr != INT_MAX) {
 					failbb->parent_stackptr = core->anal->stackptr + b->stackptr;
 				}
 			}

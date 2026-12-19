@@ -891,7 +891,9 @@ static void warn_nonexec_map(RCore *core, ut64 at) {
 
 static void stack_adjust(RAnalFunction *fcn, RAnalOp *op) {
 	if (op->stackop == R_ANAL_STACK_INC) {
-		fcn->stack += op->stackptr;
+		if (fcn->stack != INT_MAX) {
+			fcn->stack += op->stackptr;
+		}
 	} else if (op->stackop == R_ANAL_STACK_RESET) {
 		fcn->stack = 0;
 	}
@@ -4347,7 +4349,7 @@ static void walk_rarg_op(BlockRecurseCtx *ctx, RAnalOp *op, int *reg_set) {
 	int optype = op->type & R_ANAL_OP_TYPE_MASK;
 	if (optype == R_ANAL_OP_TYPE_CALL || optype == R_ANAL_OP_TYPE_CCALL
 			|| optype == R_ANAL_OP_TYPE_UCALL || optype == R_ANAL_OP_TYPE_UCCALL) {
-		int pop = r_anal_call_stack_pop (ctx->core->anal, op);
+		int pop = ctx->fcn->stack == INT_MAX? 0: r_anal_call_stack_pop (ctx->core->anal, op);
 		if (pop > 0) {
 			ctx->fcn->stack -= pop;
 			if (op->stackop == R_ANAL_STACK_INC && op->stackptr > 0) {

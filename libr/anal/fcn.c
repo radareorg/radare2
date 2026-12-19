@@ -92,13 +92,15 @@ static bool cond_is_inverse(RAnalCondType a, RAnalCondType b) {
 }
 
 static void fcn_stack_delta(RAnalFunction *fcn, RAnalBlock *bb, st64 delta) {
-	if (R_ABS (delta) < R_ANAL_MAX_INCSTACK) {
+	if (fcn->stack != INT_MAX && R_ABS (delta) < R_ANAL_MAX_INCSTACK) {
 		fcn->stack += delta;
 		if (fcn->stack > fcn->maxstack) {
 			fcn->maxstack = fcn->stack;
 		}
 	}
-	bb->stackptr += delta;
+	if (bb->stackptr != INT_MAX) {
+		bb->stackptr += delta;
+	}
 }
 
 // The function's calling convention. A bare "dyncc" is resolved when the
@@ -451,27 +453,27 @@ static bool is_delta_pointer_table(ReadAhead *ra, RAnal *anal, RAnalFunction *fc
 	return true;
 }
 
-static ut64 try_get_cmpval_from_parents(RAnalFunction *fcn, RAnalBlock *my_bb, const char *cmp_reg) {
-	if (!cmp_reg) {
-		R_LOG_DEBUG ("try_get_cmpval_from_parents: cmp_reg not defined");
-		return UT64_MAX;
-	}
+static bool try_get_cmpval_from_parents(RAnalFunction *fcn, RAnalBlock *my_bb, const char *cmp_reg, ut64 *cmpval) {
+	ut64 res = UT64_MAX;
+	bool seen = false;
 	RAnalBlock **iter;
-	RAnalBlock *tmp_bb;
 	R_VEC_FOREACH (&fcn->bbs, iter) {
-		tmp_bb = *iter;
+		RAnalBlock *tmp_bb = *iter;
 		if (tmp_bb->jump != my_bb->addr && tmp_bb->fail != my_bb->addr) {
 			continue;
 		}
-		if (tmp_bb->cmpreg != cmp_reg) {
-			continue;
+		ut64 val = r_anal_reg_same (fcn->anal, tmp_bb->cmpreg, cmp_reg)? tmp_bb->cmpval: UT64_MAX;
+		if (val != UT64_MAX && tmp_bb->cond && (tmp_bb->cond->type == R_ANAL_CONDTYPE_HI || tmp_bb->cond->type == R_ANAL_CONDTYPE_GT)) {
+			val++;
 		}
-		if (tmp_bb->cond && (tmp_bb->cond->type == R_ANAL_CONDTYPE_HI || tmp_bb->cond->type == R_ANAL_CONDTYPE_GT)) {
-			return tmp_bb->cmpval + 1;
+		if (seen && (val == UT64_MAX || val != res)) {
+			return false;
 		}
-		return tmp_bb->cmpval;
+		seen = true;
+		res = val;
 	}
-	return UT64_MAX;
+	*cmpval = res == UT64_MAX? fcn->anal->cmpval: res;
+	return true;
 }
 
 static inline const char *val_regcpy(RAnalValue *v, char *buf, size_t bufsz) {
@@ -640,36 +642,33 @@ static bool block_belongs_to_function(const RAnalBlock *block, const RAnalFuncti
 }
 
 // stack is the depth every case is entered at, INT_MAX when unknown
-static bool add_switch_case_block(RAnal *anal, RAnalFunction *fcn, ut64 case_addr, int stack) {
-	RAnalBlock *block = r_anal_get_block_at (anal, case_addr);
-	if (block) {
-		if (!block_belongs_to_function (block, fcn)) {
-			r_anal_function_add_block (fcn, block);
-		}
-		return true;
+static bool add_switch_case_block(RAnal *anal, RAnalFunction *fcn, RAnalBlock *block, ut64 case_addr, int stack) {
+	if (!block) {
+		block = r_anal_bb_from_offset (anal, case_addr);
 	}
-	block = r_anal_bb_from_offset (anal, case_addr);
 	if (!block) {
 		return false;
+	}
+	const bool own = block_belongs_to_function (block, fcn);
+	// Let walk_join recover the depth before a split or reconcile a conflicting entry.
+	if (own && stack != INT_MAX) {
+		return block->addr == case_addr && block->parent_stackptr == stack;
 	}
 	if (block->addr != case_addr) {
 		if (!r_anal_block_op_starts_at (block, case_addr)) {
 			return false;
 		}
-		const bool own = block_belongs_to_function (block, fcn);
 		RAnalBlock *split = r_anal_block_split (block, case_addr);
 		if (!split) {
 			return false;
 		}
 		if (!own) {
 			r_anal_function_add_block (fcn, split);
-		} else if (stack != INT_MAX) {
-			split->parent_stackptr = stack;
 		}
 		r_unref (split);
 		return true;
 	}
-	if (!block_belongs_to_function (block, fcn)) {
+	if (!own) {
 		r_anal_function_add_block (fcn, block);
 	}
 	return true;
@@ -687,20 +686,11 @@ static bool is_switch_case_stub(RAnal *anal, RAnalFunction *fcn, RAnalBlock *blo
 R_IPI bool r_anal_function_materialize_switch_case(RAnal *anal, RAnalFunction *fcn, ut64 case_addr, int stack) {
 	R_RETURN_VAL_IF_FAIL (anal && fcn && case_addr != UT64_MAX && case_addr, false);
 	RAnalBlock *block = r_anal_get_block_at (anal, case_addr);
-	if (block) {
-		if (is_switch_case_stub (anal, fcn, block)) {
-			r_anal_delete_block (block);
-		} else {
-			if (!block_belongs_to_function (block, fcn)) {
-				r_anal_function_add_block (fcn, block);
-			}
-			return true;
-		}
+	if (block && is_switch_case_stub (anal, fcn, block)) {
+		r_anal_delete_block (block);
+		block = NULL;
 	}
-	// no block covers the case yet: it has to be scanned, and the walker that
-	// found the switch decides where, so that a nested switch never starts a
-	// second walk on the C stack
-	return add_switch_case_block (anal, fcn, case_addr, stack);
+	return add_switch_case_block (anal, fcn, block, case_addr, stack);
 }
 
 R_IPI void r_anal_function_scan_switch_case(RAnal *anal, RAnalFunction *fcn, ut64 case_addr) {
@@ -712,7 +702,7 @@ R_IPI void r_anal_function_scan_switch_case(RAnal *anal, RAnalFunction *fcn, ut6
 	}
 	RAnalBlock *block = r_anal_get_block_at (anal, case_addr);
 	if (!block || block->ninstr > 0) {
-		(void)add_switch_case_block (anal, fcn, case_addr, INT_MAX);
+		(void)add_switch_case_block (anal, fcn, block, case_addr, INT_MAX);
 	}
 }
 
@@ -765,11 +755,12 @@ static bool fcn_takeover_block_recursive_followthrough_cb(RAnalBlock *block, voi
 			}
 			R_VEC_FOREACH (cloned_vars_used, it) {
 				RAnalVar *other_var = *it;
-				const int actual_delta = other_var->kind == R_ANAL_VAR_KIND_SPV
-					? other_var->delta + ctx->stack_diff
+				const bool sp_var = other_var->kind == R_ANAL_VAR_KIND_SPV;
+				const bool stack_var = sp_var || other_var->kind == R_ANAL_VAR_KIND_BPV;
+				const int actual_delta = sp_var
+					? (ctx->stack_diff == INT_MAX? INT_MAX: other_var->delta + ctx->stack_diff)
 					: other_var->delta + (other_fcn->bp_off - our_fcn->bp_off);
-				const bool stack_var = other_var->kind == R_ANAL_VAR_KIND_SPV || other_var->kind == R_ANAL_VAR_KIND_BPV;
-				if (!stack_var || maxframe < 1 || (actual_delta <= maxframe && actual_delta >= -maxframe)) {
+				if (actual_delta != INT_MAX && (!stack_var || maxframe < 1 || (actual_delta <= maxframe && actual_delta >= -maxframe))) {
 					RAnalVar *our_var = r_anal_function_get_var (our_fcn, other_var->kind, actual_delta);
 					if (!our_var) {
 						our_var = r_anal_function_set_var (our_fcn, actual_delta, other_var->kind, other_var->type, 0, other_var->isarg, other_var->name);
@@ -792,8 +783,16 @@ static bool fcn_takeover_block_recursive_followthrough_cb(RAnalBlock *block, voi
 		// TODO: remove block->ninstr from other_fcn considering delay slots
 		r_anal_function_remove_block (other_fcn, block);
 	}
-	block->stackptr -= ctx->stack_diff;
-	block->parent_stackptr -= ctx->stack_diff;
+	if (ctx->stack_diff == INT_MAX) {
+		block->stackptr = block->parent_stackptr = INT_MAX;
+	} else {
+		if (block->stackptr != INT_MAX) {
+			block->stackptr -= ctx->stack_diff;
+		}
+		if (block->parent_stackptr != INT_MAX) {
+			block->parent_stackptr -= ctx->stack_diff;
+		}
+	}
 	if (already_owned) {
 		// Re-add our_fcn to block->fcns since we removed it in the loop
 		r_list_append (block->fcns, our_fcn);
@@ -807,7 +806,9 @@ static bool fcn_takeover_block_recursive_followthrough_cb(RAnalBlock *block, voi
 
 // Remove block and all of its recursive successors from all its functions and add them only to fcn
 static void fcn_takeover_block_recursive(RAnalFunction *fcn, RAnalBlock *start_block) {
-	BlockTakeoverCtx ctx = { fcn, start_block->parent_stackptr - fcn->stack};
+	const int diff = (start_block->parent_stackptr == INT_MAX || fcn->stack == INT_MAX)
+		? INT_MAX: start_block->parent_stackptr - fcn->stack;
+	BlockTakeoverCtx ctx = { fcn, diff };
 	r_anal_block_recurse_followthrough (start_block, fcn_takeover_block_recursive_followthrough_cb, &ctx);
 }
 
@@ -1023,12 +1024,26 @@ typedef struct {
 
 R_VEC_TYPE (RVecWalkFrame, WalkFrame);
 
+typedef struct {
+	ut64 addr;
+	ut64 cmpval;
+	const char *reg;
+	int stack;
+	int size;
+	int ptrsize;
+} ThumbTable;
+
+R_VEC_TYPE (RVecThumbTable, ThumbTable);
+
 // State of one walk over a function's blocks. The recursion this replaces kept a copy per block.
 typedef struct {
 	RAnal *anal;
 	R_OWNED RAnalFunction *fcn;
 	RCons *cons;
 	RVecWalkFrame frames;
+	RVecThumbTable thumb_tables;
+	HtUU *stack_points;
+	RVecAnalAddr stack_conflicts;
 	ut64 len;
 	int last_ret; // return value of the most recently finished block
 	bool failed; // the walk could not grow; nothing more is scheduled and the result is an error
@@ -1262,6 +1277,81 @@ static bool walk_code_section(FcnWalk *w, ut64 addr) {
 	return w->section_exec;
 }
 
+// Recover the prefix's exit depth without decoding stateful instructions again.
+static int walk_split_stack(FcnWalk *w, RAnalBlock *prefix) {
+	if (w->stack_points && prefix->parent_stackptr != INT_MAX) {
+		int i;
+		for (i = prefix->ninstr - 1; i >= 0; i--) {
+			bool found;
+			int depth = ht_uu_find (w->stack_points, r_anal_bb_opaddr_i (prefix, i), &found);
+			if (found) {
+				return depth;
+			}
+		}
+	}
+	return prefix->parent_stackptr;
+}
+
+static bool walk_join(FcnWalk *w, RAnalBlock *prefix, RAnalBlock *target) {
+	if (!target || !block_belongs_to_function (target, w->fcn)) {
+		return false;
+	}
+	if (!w->walk_depth) {
+		return true;
+	}
+	if (prefix != target) {
+		target->stackptr = prefix->stackptr;
+		prefix->stackptr = walk_split_stack (w, prefix);
+		target->parent_stackptr = prefix->stackptr;
+	}
+	if (target->parent_stackptr != w->fcn->stack) {
+		ut64 *slot = RVecAnalAddr_emplace_back (&w->stack_conflicts);
+		if (R_UNLIKELY (!slot)) {
+			R_LOG_ERROR ("Cannot record stack conflict at 0x%08"PFMT64x, target->addr);
+			w->failed = true;
+		} else {
+			*slot = target->addr;
+		}
+	}
+	return true;
+}
+
+static bool invalidate_bb_stack(RAnalBlock *bb, void *user) {
+	RAnalFunction *fcn = user;
+	if (bb->parent_stackptr == INT_MAX || !block_belongs_to_function (bb, fcn)) {
+		return false;
+	}
+	bb->parent_stackptr = bb->stackptr = INT_MAX;
+	const char *sp = r_reg_alias_getname (fcn->anal->reg, R_REG_ALIAS_SP);
+	if (!sp || RVecAnalVarPtr_empty (&fcn->vars)) {
+		return true;
+	}
+	int i;
+	for (i = 0; i < bb->ninstr; i++) {
+		const ut64 addr = r_anal_bb_opaddr_i (bb, i);
+		if (addr == UT64_MAX) {
+			break;
+		}
+		RVecAnalVarPtr *vars = r_anal_function_get_vars_used_at (fcn, addr);
+		if (!vars) {
+			continue;
+		}
+		// Removing an access also removes the variable from this instruction's vector.
+		size_t j = RVecAnalVarPtr_length (vars);
+		while (j > 0) {
+			RAnalVar *var = *RVecAnalVarPtr_at (vars, --j);
+			RAnalVarAccess *access = r_anal_var_get_access_at (var, addr);
+			if (access && r_anal_reg_same (fcn->anal, access->reg, sp)) {
+				r_anal_var_remove_access_at (var, addr);
+				if (RVecAnalVarAccess_empty (&var->accesses)) {
+					r_anal_function_delete_var (fcn, var);
+				}
+			}
+		}
+	}
+	return true;
+}
+
 // Schedule a block to be scanned once the current one finishes. False means the
 // walk can no longer grow: the failure sticks, so no later successor is scheduled
 // either, and the driver drains the epilogues already queued and reports an error
@@ -1306,15 +1396,9 @@ static void walk_sink_suspend(void *user, RAnalSwitchCursor *cursor, ut64 target
 	f->table = cursor;
 }
 
-// Resume a suspended table once the case it last scheduled has finished. The next
-// case it applies goes above the table again, so it too is scanned before the
-// table judges the entry after it.
-static void walk_table(FcnWalk *w, RAnalSwitchCursor *cursor) {
-	ut64 target;
-	if (!r_anal_switch_cursor_step (cursor, &target)) {
-		r_anal_switch_cursor_finish (cursor);
-		return;
-	}
+// Outside a block scan, frames pop directly in reverse insertion order.
+static void walk_resume_case(void *user, RAnalSwitchCursor *cursor, ut64 target) {
+	FcnWalk *w = user;
 	WalkFrame *f = RVecWalkFrame_emplace_back (&w->frames);
 	if (R_UNLIKELY (!f)) {
 		R_LOG_ERROR ("Cannot resume the switch table for 0x%08"PFMT64x, target);
@@ -1325,6 +1409,35 @@ static void walk_table(FcnWalk *w, RAnalSwitchCursor *cursor) {
 	*f = (WalkFrame){ .kind = WALK_TABLE, .stack = w->fcn->stack };
 	f->table = cursor;
 	(void) walk_defer (w, target, w->fcn->stack, WALK_CASE_NONE, UT64_MAX, 0);
+}
+
+static void walk_table(FcnWalk *w, RAnalSwitchCursor *cursor) {
+	ut64 target;
+	if (r_anal_switch_cursor_step (cursor, &target)) {
+		walk_resume_case (w, cursor, target);
+	} else {
+		r_anal_switch_cursor_finish (cursor);
+	}
+}
+
+// A later branch can split the dispatch block or supply a different bound.
+static void walk_thumb_table(FcnWalk *w, const ThumbTable *table) {
+	RAnalBlock *bb = r_anal_function_bbget_in (w->anal, w->fcn, table->addr);
+	if (!bb || walk_block_removed (w, bb)) {
+		return;
+	}
+	w->anal->cmpval = table->cmpval;
+	ut64 count;
+	if (!try_get_cmpval_from_parents (w->fcn, bb, table->reg, &count)) {
+		return;
+	}
+	if (table->ptrsize == 2) {
+		count++;
+	}
+	w->fcn->stack = table->stack;
+	const RAnalScanSink sink = { .suspend = walk_resume_case, .user = w };
+	r_anal_jmptbl_walk (w->anal, w->fcn, bb, table->addr, 0, table->addr + table->size,
+			table->addr + 4, table->ptrsize, count, UT64_MAX, false, &sink);
 }
 
 // Epilogue of a scanned block. Its successors have finished, so their leaddrs are
@@ -1515,22 +1628,16 @@ static void fcn_scan(FcnWalk *w, ut64 addr) {
 		return;
 	}
 
-	RAnalBlock *existing_bb = bbget (anal, addr, anal->opt.jmpmid);
-	if (existing_bb) {
-		const bool split = existing_bb->addr != addr;
-		existing_bb = r_anal_block_split (existing_bb, addr);
-		bool existing_in_fcn = existing_bb && r_list_contains (existing_bb->fcns, fcn);
-		if (split && existing_in_fcn && w->walk_depth) {
-			existing_bb->parent_stackptr = fcn->stack;
-		}
-		if (!existing_in_fcn && existing_bb) {
-			if (existing_bb->addr == fcn->addr) {
-				if (anal->opt.slow) {
-					// our function starts directly there, so we steal what is ours!
-					fcn_takeover_block_recursive (fcn, existing_bb);
-				} else {
-					R_LOG_DEBUG ("Basic block collides with function 0x%08"PFMT64x, fcn->addr);
-				}
+	RAnalBlock *prefix = bbget (anal, addr, anal->opt.jmpmid);
+	if (prefix) {
+		RAnalBlock *existing_bb = r_anal_block_split (prefix, addr);
+		const bool existing_in_fcn = walk_join (w, prefix, existing_bb);
+		if (!existing_in_fcn && existing_bb && existing_bb->addr == fcn->addr) {
+			if (anal->opt.slow) {
+				// our function starts directly there, so we steal what is ours!
+				fcn_takeover_block_recursive (fcn, existing_bb);
+			} else {
+				R_LOG_DEBUG ("Basic block collides with function 0x%08"PFMT64x, fcn->addr);
 			}
 		}
 		r_unref (existing_bb);
@@ -1731,11 +1838,9 @@ noskip:
 			bbg = bbget (anal, at, anal->opt.jmpmid);
 			if (bbg && bbg != bb) {
 				bb->jump = at;
-				if (anal->opt.jmpmid && r_anal_is_aligned (anal, at)) {
-					// This happens when we purposefully walked over another block and overlapped it
-					// and now we hit an offset where the instructions match again.
-					// So we need to split the overwalked block.
+				if (bbg->addr == at || (anal->opt.jmpmid && r_anal_is_aligned (anal, at))) {
 					RAnalBlock *split = r_anal_block_split (bbg, at);
+					walk_join (w, bbg, split);
 					r_unref (split);
 				}
 				overlapped = true;
@@ -1815,11 +1920,15 @@ noskip:
 		}
 		// Note: if we got two branch delay instructions in a row due to an
 		// compiler bug or junk or something it wont get treated as a delay
+		const int stack_before = fcn->stack;
 		switch (op->stackop) {
 		case R_ANAL_STACK_INC:
 			fcn_stack_delta (fcn, bb, op->stackptr);
 			break;
 		case R_ANAL_STACK_RESET:
+			if (fcn->stack == INT_MAX) {
+				fcn->stack = 0;
+			}
 			bb->stackptr = 0;
 			break;
 		default:
@@ -1827,7 +1936,9 @@ noskip:
 		}
 		const st64 synced_from = fcn->stack;
 		r_anal_function_syncstack (fcn, op);
-		bb->stackptr += fcn->stack - synced_from;
+		if (fcn->stack != synced_from) {
+			bb->stackptr = (bb->stackptr == INT_MAX)? fcn->stack: bb->stackptr + (fcn->stack - synced_from);
+		}
 		if ((op->ptr || (op->refptr > 0 && op->direction)) && op->ptr != UT64_MAX && op->ptr != UT32_MAX) {
 			// swapped parameters wtf
 			// its read or wr
@@ -1876,7 +1987,7 @@ noskip:
 				}
 			}
 			// a load or store through sp names sp as a base; only a register move makes bp the frame pointer
-			if (op_is_set_bp (anal, op_dst, op_src) && !dst->memref && !src0->memref) {
+			if (fcn->stack != INT_MAX && op_is_set_bp (anal, op_dst, op_src) && !dst->memref && !src0->memref) {
 				fcn->bp_off = fcn->stack;
 				fcn->bp_from_sp = true;
 			}
@@ -1941,7 +2052,7 @@ noskip:
 				lea_cnt++;
 				r_list_append (anal->leaddrs, pair);
 			}
-			if (op_is_set_bp (anal, op_dst, op_src)) {
+			if (fcn->stack != INT_MAX && op_is_set_bp (anal, op_dst, op_src)) {
 				fcn->bp_off = fcn->stack - src0->delta;
 				fcn->bp_from_sp = true;
 			}
@@ -2644,30 +2755,16 @@ noskip:
 #endif
 						// skip inlined jumptable
 						// idx += table_size;
-					} else if (op->ptrsize == 1) { // TBB
-						ut64 pred_cmpval = try_get_cmpval_from_parents (fcn, bb, op->ireg);
-						ut64 table_size = 0;
-						if (pred_cmpval != UT64_MAX) {
-							table_size += pred_cmpval;
-						} else {
-							table_size += anal->cmpval;
+					} else if (op->ptrsize == 1 || op->ptrsize == 2) { // TBB or TBH
+						ThumbTable *table = RVecThumbTable_emplace_back (&w->thumb_tables);
+						const char *reg = r_str_constpool_get (&anal->constpool, op->ireg);
+						if (R_UNLIKELY (!table || (op->ireg && !reg))) {
+							R_LOG_ERROR ("Cannot defer Thumb table at 0x%08"PFMT64x, op->addr);
+							w->failed = true;
+							gotoBeach (R_ANAL_RET_ERROR);
 						}
-						ret = r_anal_jmptbl_walk (anal, fcn, bb, op->addr, 0, op->addr + op->size,
-								op->addr + 4, 1, table_size, UT64_MAX, ret, &sink);
-						// skip inlined jumptable
-						idx += table_size;
-					} else if (op->ptrsize == 2) { // LDRH on thumb/arm
-						ut64 pred_cmpval = try_get_cmpval_from_parents (fcn, bb, op->ireg);
-						int tablesize = 1;
-						if (pred_cmpval != UT64_MAX) {
-							tablesize += pred_cmpval;
-						} else {
-							tablesize += anal->cmpval;
-						}
-						ret = r_anal_jmptbl_walk (anal, fcn, bb, op->addr, 0, op->addr + op->size,
-								op->addr + 4, 2, tablesize, UT64_MAX, ret, &sink);
-						// skip inlined jumptable
-						idx += (tablesize * 2);
+						*table = (ThumbTable){ op->addr, anal->cmpval, reg, fcn->stack, op->size, op->ptrsize };
+						gotoBeach (R_ANAL_RET_END);
 					}
 				}
 			}
@@ -2746,8 +2843,19 @@ analopfinish:
 			}
 			break;
 		}
+		// Record the final depth, including any arguments popped by a callee.
+		if (w->walk_depth && !overlapped && fcn->stack != stack_before) {
+			if (!w->stack_points) {
+				w->stack_points = ht_uu_new0 ();
+			}
+			if (R_UNLIKELY (!w->stack_points || !ht_uu_update (w->stack_points, op->addr, fcn->stack))) {
+				R_LOG_ERROR ("Cannot record stack depth at 0x%08"PFMT64x, op->addr);
+				w->failed = true;
+				gotoBeach (R_ANAL_RET_ERROR);
+			}
+		}
 		const ut32 optype = op->type & R_ANAL_OP_TYPE_MASK;
-		if (op_dst_writeonly && src1 && (optype == R_ANAL_OP_TYPE_ADD || optype == R_ANAL_OP_TYPE_SUB)
+		if (fcn->stack != INT_MAX && op_dst_writeonly && src1 && (optype == R_ANAL_OP_TYPE_ADD || optype == R_ANAL_OP_TYPE_SUB)
 				&& op_is_set_bp (anal, op_dst, op_src) && !dst->memref && !src0->memref) {
 			fcn->bp_off = (optype == R_ANAL_OP_TYPE_ADD)? fcn->stack - src1->imm: fcn->stack + src1->imm;
 			fcn->bp_from_sp = true;
@@ -2883,11 +2991,27 @@ static int fcn_walk(RAnal *anal, RAnalFunction *fcn, ut64 addr, ut64 len, bool f
 	w.walk_depth = RVecAnalBlockPtr_empty (&fcn->bbs);
 	w.ra.cache_addr = UT64_MAX;
 	RVecWalkFrame_init (&w.frames);
+	RVecThumbTable_init (&w.thumb_tables);
+	RVecAnalAddr_init (&w.stack_conflicts);
 	// A comparison can bound a jump table only within the same walk.
 	const ut64 saved_cmpval = anal->cmpval;
 	anal->cmpval = UT64_MAX;
 	fcn_scan (&w, addr);
-	while (!RVecWalkFrame_empty (&w.frames)) {
+	size_t next_table = 0;
+	st64 saved_stack = 0;
+	int ret = R_ANAL_RET_END;
+	for (;;) {
+		if (RVecWalkFrame_empty (&w.frames)) {
+			if (!next_table) {
+				saved_stack = fcn->stack;
+				ret = w.last_ret;
+			}
+			if (w.failed || next_table == RVecThumbTable_length (&w.thumb_tables) || r_cons_is_breaked (w.cons)) {
+				break;
+			}
+			walk_thumb_table (&w, RVecThumbTable_at (&w.thumb_tables, next_table++));
+			continue;
+		}
 		const WalkFrame f = *RVecWalkFrame_last (&w.frames);
 		RVecWalkFrame_pop_back (&w.frames);
 		if (f.kind == WALK_EXIT) {
@@ -2924,10 +3048,22 @@ static int fcn_walk(RAnal *anal, RAnalFunction *fcn, ut64 addr, ut64 len, bool f
 		anal->cmpval = f.enter.cmpval;
 		fcn_scan (&w, f.enter.addr);
 	}
+	fcn->stack = saved_stack;
+	RVecThumbTable_fini (&w.thumb_tables);
 	RVecWalkFrame_fini (&w.frames);
+	ht_uu_free (w.stack_points);
+	// A back edge can reveal a conflict while a loop exit is still queued.
+	ut64 *conflict;
+	R_VEC_FOREACH (&w.stack_conflicts, conflict) {
+		RAnalBlock *bb = r_anal_get_block_at (anal, *conflict);
+		if (bb && bb->parent_stackptr != INT_MAX) {
+			r_anal_block_recurse_followthrough (bb, invalidate_bb_stack, fcn);
+		}
+	}
+	RVecAnalAddr_fini (&w.stack_conflicts);
 	anal->cmpval = saved_cmpval;
 	r_unref (fcn);
-	return w.failed? R_ANAL_RET_ERROR: w.last_ret;
+	return w.failed? R_ANAL_RET_ERROR: ret;
 }
 
 R_API int r_anal_function_bb(RAnal *anal, RAnalFunction *fcn, ut64 addr) {

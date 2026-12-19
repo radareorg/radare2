@@ -4681,3 +4681,92 @@ var int64_t var_18h @ rbp-0x18
 type: mov
 EOF
 RUN
+
+NAME=Conflicting stack depths stay unknown after pdr and agf in either branch order
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 85ff740353eb044883ec108b442408c3
+af
+afv
+pdr~invalid
+afva
+afv
+af-
+wx 85ff74064883ec10eb01538b442408c3
+af
+afv
+agf~invalid
+afva
+afv
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ rdi
+arg int64_t arg1 @ rdi
+arg int64_t arg1 @ rdi
+arg int64_t arg1 @ rdi
+EOF
+RUN
+
+NAME=converging paths with disagreeing stack deltas (non-split join and successor)
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 85ff740553eb0990904883ec10eb01908b442408c3
+af
+afv
+s 0
+af-
+wx 85ff740353eb044883ec10eb0290908b442408c3
+af
+afv
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ rdi
+arg int64_t arg1 @ rdi
+EOF
+RUN
+
+NAME=converging paths with agreeing stack deltas keep sp vars
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 85ff74064883ec10eb044883ec108b442408c3
+af
+afv
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ rdi
+var int32_t var_8h @ rsp+0x8
+EOF
+RUN
+
+NAME=Conflicting stack depths at a fallthrough join and a loop exit
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 85ff7401538b442408c3
+af
+afv
+af-
+wx 5385ff75fb8b442408c3
+af
+afv
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ rdi
+arg int64_t arg1 @ rdi
+EOF
+RUN
+
+NAME=Conflicting stack depths keep only the BP access to a shared variable
+FILE=hex://554889e58b45f885ff740353eb044883ec108b442408c9c3
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+af
+afvx~0x4
+EOF
+EXPECT=<<EOF
+    var_8h  0x4
+EOF
+RUN
