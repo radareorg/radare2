@@ -76,3 +76,24 @@ false
 
 EOF
 RUN
+
+NAME=KVX pseudo and pdc keep parallel assignments together
+FILE=malloc://12
+CMDS=<<EOF
+e asm.arch=kvx
+e asm.bits=64
+wx 010000ea0000046a0000d00f
+af
+pdc~parallel
+e asm.pseudo=true
+pi 2
+wx 0c0830e10c040038
+pi 1
+EOF
+EXPECT=<<EOF
+    parallel { r0 = r1 || r1 = r0 }
+parallel { r0 = r1 || r1 = r0 }
+return
+parallel { r12 = r12 + 0x20 || r0 = *(ut64 *)(r12 + 0x10) }
+EOF
+RUN
