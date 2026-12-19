@@ -98,3 +98,18 @@ child
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=HFS+ mdxv keeps journal transactions distinct from catalog offsets
+FILE=gzip://bins/fs/hfsplus-forensic/journal.img.gz
+CMDS=<<EOF2
+mdxv /root 0xc000000000000002
+mdxvj /root 0xc000000000000003~{[1].source}
+mdxvj /root 0xc000000000000003~{[1].transaction}
+EOF2
+EXPECT=<<EOF2
+deleted journal child.txt id=0xc000000000000003 size=6 physical=58880 modified=1700000000 parent=41 transaction=512 object=42 streams=1 uid=0 gid=0 protection=420 heuristic
+resource
+512
+EOF2
+EXPECT_ERR=
+RUN

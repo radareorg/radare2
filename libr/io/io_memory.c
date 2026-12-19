@@ -103,7 +103,7 @@ R_IPI int io_memory_read(RIO *io, RIODesc *fd, ut8 *buf, int count) {
 		memcpy (buf, _io_malloc_buf (fd) + off, left);
 	}
 	_io_malloc_set_off (fd, off + left);
-	return count;
+	return left;
 }
 
 R_IPI bool io_memory_close(RIODesc *fd) {

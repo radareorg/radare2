@@ -6,6 +6,7 @@
 #define R_LOG_ORIGIN "core.bin"
 #include <r_core.h>
 #include <r_anal_priv.h>
+#include <sdb/ht_su.h>
 #include "cbin.h"
 #include "../bin/i/private.h"
 #include "../bin/i/read_cache.h"
@@ -1937,70 +1938,47 @@ static ut8 bin_reloc_size(RBinReloc *reloc) {
 #undef CASE
 }
 
-// name can be optionally used to explicitly set the used base name (for example for demangling), otherwise the import name will be used.
-// builds "<pfx><libname_><name>" in a single allocation, NULL if the reloc has no name
-static char *construct_reloc_name(RBinReloc *R_NONNULL reloc, const char *R_NULLABLE name, const char *pfx) {
-	char ifunc[32];
-	if (!name) {
-		if (reloc->import) {
-			name = r_bin_name_tostring (reloc->import->name);
-		} else if (reloc->symbol) {
-			name = r_bin_name_tostring (reloc->symbol->name);
-		}
-		if (R_STR_ISEMPTY (name)) {
-			if (reloc->is_ifunc) {
-				// addend is the function pointer for the resolving ifunc
-				snprintf (ifunc, sizeof (ifunc), "ifunc_%" PFMT64x, reloc->addend);
-				name = ifunc;
-			} else {
-				// TODO implement constant relocs.
-				return NULL;
-			}
-		}
+static const char *reloc_symbol_name(const RBinReloc *reloc) {
+	return reloc->import? r_bin_name_tostring (reloc->import->name)
+		: reloc->symbol? r_bin_name_tostring (reloc->symbol->name): NULL;
+}
+
+static char *construct_reloc_name(const RBinReloc *reloc, const char *name, const char *pfx) {
+	if (R_STR_ISEMPTY (name)) {
+		return reloc->is_ifunc? r_str_newf ("%sifunc_%" PFMT64x, pfx, reloc->addend): NULL;
 	}
-	// (optional) libname_
-	const char *lib = NULL;
-	if (reloc->import && reloc->import->libname) {
-		lib = reloc->import->libname;
-	} else if (reloc->symbol && reloc->symbol->libname) {
+	const char *lib = reloc->import? reloc->import->libname: NULL;
+	if (!lib && reloc->symbol) {
 		lib = reloc->symbol->libname;
 	}
-	const size_t plen = strlen (pfx);
-	const size_t llen = lib? strlen (lib): 0;
-	const size_t nlen = strlen (name);
-	char *res = malloc (plen + llen + 1 + nlen + 1);
-	if (!res) {
-		return NULL;
-	}
-	char *p = res;
-	memcpy (p, pfx, plen);
-	p += plen;
 	if (lib) {
-		memcpy (p, lib, llen);
-		p += llen;
-		*p++ = '_';
+		return r_str_newf ("%s%s_%s", pfx, lib, name);
 	}
-	memcpy (p, name, nlen + 1);
-	return res;
+	return *pfx? r_str_newf ("%s%s", pfx, name): strdup (name);
 }
+
+typedef struct {
+	char *name;
+	char *realname;
+} RelocFlag;
 
 typedef struct {
 	RCore *core;
 	bool bin_demangle;
 	bool keep_lib;
 	const char *lang;
-	bool is_sandbox;
 	bool reloc_xrefs;
 	bool is_pe;
 	bool is_hunk;
-	bool is32;
 	char *flagpfx; // "[bin.prefix.]reloc."
-	size_t flagpfx_len;
+	size_t prefix_len;
 	int cdsz; // size of the data meta added for each reloc, 0 to skip
 	RIOMap *map; // map of the previous reloc, relocs are sorted so most hit it
 	ut64 meta_end; // end of the last data meta added, to skip overlapping ones
 	RBinReadCache *cache;
 	HtPP *swift_names;
+	Sdb *ordinals;
+	const char *module;
 } RelocInfo;
 
 static void free_reloc_name(HtPPKv *kv) {
@@ -2009,26 +1987,29 @@ static void free_reloc_name(HtPPKv *kv) {
 }
 
 static void ri_fini(RelocInfo *ri) {
+	sdb_free (ri->ordinals);
 	ht_pp_free (ri->swift_names);
 	free (ri->cache);
 	free (ri->flagpfx);
 }
 
-static void ri_init(RCore *core, RelocInfo *ri, bool cache_names) {
+static void ri_init(RCore *core, RelocInfo *ri, int mode, bool cache_names) {
 	ri->core = core;
+	ri->bin_demangle = r_config_get_b (core->config, "bin.demangle");
+	ri->keep_lib = r_config_get_b (core->config, "bin.demangle.pfxlib");
+	ri->lang = r_config_get (core->config, "bin.lang");
+	if (!IS_MODE_SET (mode) && !IS_MODE_RAD (mode)) {
+		return;
+	}
+	ri->prefix_len = core->bin->prefix? strlen (core->bin->prefix) + 1: 0;
 	ri->flagpfx = core->bin->prefix? r_str_newf ("%s.reloc.", core->bin->prefix): strdup ("reloc.");
-	ri->flagpfx_len = strlen (ri->flagpfx);
 	RBinObject *bo = core->bin->cur? core->bin->cur->bo: NULL;
 	const int bits = bo && bo->info? bo->info->bits: 0;
 	ri->cdsz = (bits == 64)? 8: (bits == 32 || bits == 16)? 4: 0;
 	ri->meta_end = UT64_MAX;
-	ri->bin_demangle = r_config_get_b (core->config, "bin.demangle");
-	ri->keep_lib = r_config_get_b (core->config, "bin.demangle.pfxlib");
 	ri->reloc_xrefs = r_config_get_b (core->config, "bin.relocs.xrefs");
-	ri->lang = r_config_get (core->config, "bin.lang");
 	const RBinInfo *info = r_bin_get_info (core->bin);
 	const char *rclass = info? info->rclass: NULL;
-	ri->is32 = r_config_get_i (core->config, "asm.bits") <= 32;
 	ri->is_pe = rclass && r_str_startswith (rclass, "pe");
 	ri->is_hunk = rclass && !strcmp (rclass, "hunk");
 	if (cache_names && rclass && !strcmp (rclass, "mach0")) {
@@ -2062,95 +2043,78 @@ static int read_reloc_target(void *io, ut64 addr, ut8 *buf, int len) {
 	return r_io_read_at (io, addr, buf, len)? len: 0;
 }
 
-static void set_bin_relocs(RelocInfo *ri, RBinReloc *reloc, ut64 addr, Sdb **db, char **sdb_module) {
-	RCore *core = ri->core;
-
-	const char *name = reloc->import? r_bin_name_tostring (reloc->import->name): NULL;
-	if (ri->is_pe && name && reloc->import->libname && r_str_startswith (name, "Ordinal_")) {
-		char *module = strdup (reloc->import->libname);
-		r_str_case (module, false);
-
-		// strip trailing ".dll"
-		size_t module_len = strlen (module);
-		if (module_len > 4 && !strcmp (module + module_len - 4, ".dll")) {
-			module[module_len - 4] = '\0';
-		}
-
-		const char *import = name + strlen ("Ordinal_");
-		if (import) {
-			int ordinal = atoi (import);
-			if (!*sdb_module || strcmp (module, *sdb_module)) {
-				sdb_free (*db);
-				*db = NULL;
-				free (*sdb_module);
-				*sdb_module = strdup (module);
-				*db = open_ordinalsdb (core->bin->sdbdir, module);
-			}
-			if (*db) {
-				// ordinal-1 because we enumerate starting at 0
-				const char *symname = sdb_const_getf (*db, NULL, "%d", ordinal - 1);
-				if (symname) {
-					char *prefixed = core->bin->prefix? r_str_newf ("%s.%s", core->bin->prefix, symname): NULL;
-					r_bin_name_demangled (reloc->import->name, prefixed? prefixed: symname);
-					free (prefixed);
-				}
-			}
-		}
-		r_anal_hint_set_size (core->anal, addr, 4);
-		r_meta_set (core->anal, R_META_TYPE_DATA, addr, 4, NULL);
-		free (module);
+static void set_reloc_ordinal(RelocInfo *ri, RBinImport *imp, ut64 addr) {
+	const char *name = imp? r_bin_name_tostring (imp->name): NULL;
+	if (!name || !imp->libname || !r_str_startswith (name, "Ordinal_")) {
+		return;
 	}
-
-	// "[prefix.]reloc.[lib_]name" built in one go, r_flag_set filters the name itself
-	char *flagname = construct_reloc_name (reloc, NULL, ri->flagpfx);
-	if (!flagname) {
-		char name[32] = { 0 };
-		const ut64 target = a2b (core->bin, reloc->addend);
-		r_bin_cached_read_at (ri->cache, read_reloc_target, core->io, target, (ut8 *)name, sizeof (name));
-		name[sizeof (name) - 1] = 0;
-		if (name[0] && name[1] && isalpha (name[0]) && isalpha (name[1])) {
-			r_flag_name_filter (core->flags, name);
-			R_LOG_DEBUG ("Naming fixup reloc with string %s", name);
-			flagname = r_str_newf ("%sfixup.%s", ri->flagpfx, name);
-			if (ri->reloc_xrefs && !ri->is_hunk) {
-				r_anal_xrefs_set (core->anal, addr, target, R_ANAL_REF_TYPE_DATA);
-			}
-		} else {
+	RCore *core = ri->core;
+	if (!ri->module || strcmp (ri->module, imp->libname)) {
+		char *module = strdup (imp->libname);
+		if (!module) {
 			return;
 		}
+		ri->module = imp->libname;
+		r_str_case (module, false);
+		if (r_str_endswith (module, ".dll")) {
+			module[strlen (module) - 4] = 0;
+		}
+		sdb_free (ri->ordinals);
+		ri->ordinals = open_ordinalsdb (core->bin->sdbdir, module);
+		free (module);
 	}
-	if (reloc->laddr) {
-		// the "[lib_]name" part of the flag, skipping the "[prefix.]reloc." prefix
-		char *internal_reloc = r_str_newf ("rsym.%s", flagname + ri->flagpfx_len);
-		(void)r_flag_set (core->flags, internal_reloc, reloc->laddr, bin_reloc_size (reloc));
-		free (internal_reloc);
-	}
-	char *demname = NULL;
-	if (ri->bin_demangle) {
-		demname = demangle_reloc (ri, flagname, addr);
-		if (demname) {
-			free (flagname);
-			flagname = r_str_newf ("%s%s", ri->flagpfx, demname);
+	if (ri->ordinals) {
+		int ordinal = atoi (name + strlen ("Ordinal_"));
+		const char *symname = sdb_const_getf (ri->ordinals, NULL, "%d", ordinal - 1);
+		if (symname) {
+			char *prefixed = core->bin->prefix? r_str_newf ("%s.%s", core->bin->prefix, symname): NULL;
+			r_bin_name_demangled (imp->name, prefixed? prefixed: symname);
+			free (prefixed);
 		}
 	}
-	if (addr == UT64_MAX) {
-		R_LOG_DEBUG ("Cannot resolve reloc %s", demname);
-	} else {
-		RFlagItem *fi = r_flag_set (core->flags, flagname, addr, bin_reloc_size (reloc));
-		if (fi && demname) {
-			r_flag_item_set_realname (core->flags, fi, core->bin->prefix? flagname: demname);
-		}
-	}
+	r_anal_hint_set_size (core->anal, addr, 4);
+	r_meta_set (core->anal, R_META_TYPE_DATA, addr, 4, NULL);
+}
 
-	free (demname);
-	free (flagname);
+static RelocFlag reloc_flag(RelocInfo *ri, RBinReloc *reloc, const char *name, ut64 addr) {
+	RelocFlag flag = { .name = construct_reloc_name (reloc, name, ri->flagpfx) };
+	if (flag.name && ri->bin_demangle) {
+		char *dem = demangle_reloc (ri, flag.name + ri->prefix_len, addr);
+		if (dem) {
+			free (flag.name);
+			flag.name = r_str_newf ("%s%s", ri->flagpfx, dem);
+			flag.realname = dem;
+		}
+	}
+	if (flag.name) {
+		r_str_trim (flag.name);
+		r_flag_name_filter (ri->core->flags, flag.name);
+	}
+	return flag;
+}
+
+static char *reloc_fixup_name(RelocInfo *ri, RBinReloc *reloc, ut64 addr) {
+	RCore *core = ri->core;
+	char name[32] = { 0 };
+	const ut64 target = a2b (core->bin, reloc->addend);
+	r_bin_cached_read_at (ri->cache, read_reloc_target, core->io, target, (ut8 *)name, sizeof (name));
+	name[sizeof (name) - 1] = 0;
+	if (!isalpha ((ut8)name[0]) || !isalpha ((ut8)name[1])) {
+		return NULL;
+	}
+	r_flag_name_filter (core->flags, name);
+	R_LOG_DEBUG ("Naming fixup reloc with string %s", name);
+	if (ri->reloc_xrefs && !ri->is_hunk) {
+		r_anal_xrefs_set (core->anal, addr, target, R_ANAL_REF_TYPE_DATA);
+	}
+	return r_str_newf ("%sfixup.%s", ri->flagpfx, name);
 }
 
 /* Define new data at relocation address if it's not in an executable section */
 static void add_metadata(RelocInfo *ri, RBinReloc *reloc, ut64 addr, int mode) {
 	RCore *core = ri->core;
 	const int cdsz = ri->cdsz;
-	if (cdsz == 0) {
+	if (!cdsz || (ri->meta_end != UT64_MAX && addr < ri->meta_end && addr >= ri->meta_end - cdsz)) {
 		return;
 	}
 	if (!ri->map || !r_io_map_contain (ri->map, addr)) {
@@ -2159,11 +2123,8 @@ static void add_metadata(RelocInfo *ri, RBinReloc *reloc, ut64 addr, int mode) {
 	if (!ri->map || ri->map->sperm & R_PERM_X) {
 		return;
 	}
+	ri->meta_end = addr + cdsz;
 	if (IS_MODE_SET (mode)) {
-		// relocs are sorted by vaddr: skip the ones inside the previous data meta
-		if (ri->meta_end != UT64_MAX && addr < ri->meta_end && addr >= ri->meta_end - cdsz) {
-			return;
-		}
 		r_meta_set (core->anal, R_META_TYPE_DATA, addr, cdsz, NULL);
 		if (ri->is_hunk && ri->reloc_xrefs && core->io->va) {
 			ut64 target = (ut32)a2b (core->bin, reloc->addend);
@@ -2171,8 +2132,7 @@ static void add_metadata(RelocInfo *ri, RBinReloc *reloc, ut64 addr, int mode) {
 				r_anal_xrefs_set (core->anal, addr, target, R_ANAL_REF_TYPE_DATA);
 			}
 		}
-		ri->meta_end = addr + cdsz;
-	} else if (IS_MODE_RAD (mode)) {
+	} else {
 		r_cons_printf (core->cons, "'@0x%08" PFMT64x "'Cd %d\n", addr, cdsz);
 	}
 }
@@ -2186,17 +2146,9 @@ static inline bool is_special_symbol(RBinSymbol *s) {
 	return s && s->type && !strcmp (s->type, R_BIN_TYPE_SPECIAL_SYM_STR);
 }
 
-static inline bool is_section_reloc(RBinReloc *core) {
-	return is_section_symbol (core->symbol);
-}
-
 static inline bool is_file_symbol(RBinSymbol *s) {
 	/* workaround for some bin plugs (e.g. ELF) */
 	return (s && s->type && !strcmp (s->type, R_BIN_TYPE_FILE_STR));
-}
-
-static inline bool is_file_reloc(RBinReloc *core) {
-	return is_file_symbol (core->symbol);
 }
 
 static bool has_dbg_desc(RIO *io) {
@@ -2216,15 +2168,175 @@ static ut64 symbol_addr(RBin *bin, RBinSymbol *symbol, int va) {
 	return compute_addr (bin, symbol->paddr, symbol->vaddr, va);
 }
 
-static bool bin_relocs(RCore *core, PJ *pj, int mode, int va) {
-	bool bin_demangle = r_config_get_b (core->config, "bin.demangle");
-	bool keep_lib = r_config_get_i (core->config, "bin.demangle.pfxlib");
-	const char *lang = r_config_get (core->config, "bin.lang");
-	RTable *table = r_core_table_new (core, "relocs");
-	R_RETURN_VAL_IF_FAIL (table, false);
-	Sdb *db = NULL;
-	char *sdb_module = NULL;
+static char *next_reloc_name(RFlag *flags, HtSU *owners, HtSU *suffixes, const char *name, ut64 addr) {
+	ut64 n = ht_su_find (suffixes, name, NULL);
+	for (;;) {
+		char *candidate = r_str_newf ("%s.%" PFMT64u, name, n++);
+		if (!candidate) {
+			return NULL;
+		}
+		bool reserved;
+		ht_su_find (owners, candidate, &reserved);
+		RFlagItem *fi = r_flag_get (flags, candidate);
+		if (!reserved && (!fi || fi->addr == addr)) {
+			ht_su_update (suffixes, name, n);
+			return candidate;
+		}
+		free (candidate);
+	}
+}
 
+static RelocFlag *reloc_plan(RelocInfo *ri, RVecRBinReloc *relocs, int va) {
+	RBinReloc *reloc;
+	HtSU *symbols = NULL;
+	// Only the original symbol can suppress a data reference.
+	R_VEC_FOREACH (relocs, reloc) {
+		if (!reloc->is_slot || reloc->to_slot) {
+			continue;
+		}
+		if (!symbols) {
+			symbols = ht_su_new0 ();
+			if (!symbols) {
+				return NULL;
+			}
+		}
+		const char *name = reloc_symbol_name (reloc);
+		if (R_STR_ISNOTEMPTY (name)) {
+			ht_su_insert (symbols, name, 1);
+		}
+	}
+	if (!symbols) {
+		return NULL;
+	}
+	const size_t count = RVecRBinReloc_length (relocs);
+	size_t bytes;
+	RelocFlag *plan = r_mul_overflow (count, sizeof (RelocFlag), &bytes)? NULL: calloc (1, bytes);
+	HtSU *owners = ht_su_new0 ();
+	HtSU *suffixes = ht_su_new0 ();
+	if (!plan || !owners || !suffixes) {
+		R_FREE (plan);
+		goto done;
+	}
+	// Reserve every final name. Zero denotes a fallback, otherwise the value is the slot index plus one.
+	RBinReloc *first = R_VEC_START_ITER (relocs);
+	size_t end = 0;
+	R_VEC_FOREACH (relocs, reloc) {
+		if (reloc->to_slot) {
+			continue;
+		}
+		const char *name = reloc_symbol_name (reloc);
+		if (!name || (!reloc->is_slot && ht_su_find (symbols, name, NULL))) {
+			continue;
+		}
+		const size_t i = reloc - first;
+		plan[i] = reloc_flag (ri, reloc, name, rva (ri->core->bin, reloc->paddr, reloc->vaddr, va));
+		if (!plan[i].name) {
+			continue;
+		}
+		if (!ht_su_insert (owners, plan[i].name, reloc->is_slot? i + 1: 0)) {
+			end = i + 1;
+			if (reloc->is_slot) {
+				ht_su_update (owners, plan[i].name, i + 1);
+			}
+		}
+	}
+	// Descending addresses keep the highest slot plain and number the rest from zero.
+	while (end > 0) {
+		const size_t i = --end;
+		char *name = plan[i].name;
+		const size_t owner = name? ht_su_find (owners, name, NULL): 0;
+		if (!owner || owner == i + 1) {
+			continue;
+		}
+		reloc = first + i;
+		if (reloc->is_slot) {
+			if (first[owner - 1].vaddr == reloc->vaddr) {
+				R_FREE (plan[i].name);
+				continue;
+			}
+			ht_su_update (owners, name, i + 1);
+		} else if (!ht_su_insert (symbols, reloc_symbol_name (reloc), 1)) {
+			// A different symbol with the same display name keeps one fallback.
+			R_FREE (plan[i].name);
+			continue;
+		}
+		ut64 addr = rva (ri->core->bin, reloc->paddr, reloc->vaddr, va);
+		plan[i].name = next_reloc_name (ri->core->flags, owners, suffixes, name, addr);
+		free (name);
+	}
+done:
+	ht_su_free (suffixes);
+	ht_su_free (owners);
+	ht_su_free (symbols);
+	return plan;
+}
+
+static void bin_reloc_flags(RelocInfo *ri, RVecRBinReloc *relocs, int mode, int va, bool dbg) {
+	RCore *core = ri->core;
+	const bool set = IS_MODE_SET (mode);
+	RelocFlag *plan = reloc_plan (ri, relocs, va);
+	char *last_name = NULL;
+	ut64 last_addr = UT64_MAX;
+	RBinReloc *reloc;
+	R_VEC_FOREACH (relocs, reloc) {
+		if (reloc->to_slot) {
+			continue;
+		}
+		const ut64 addr = rva (core->bin, reloc->paddr, reloc->vaddr, va);
+		if (set && ri->is_pe) {
+			set_reloc_ordinal (ri, reloc->import, addr);
+		}
+		const char *name = reloc_symbol_name (reloc);
+		if (!set && !name) {
+			if (!dbg) {
+				ut64 v = reloc->symbol? symbol_addr (core->bin, reloc->symbol, va): reloc->addend;
+				r_cons_printf (core->cons, "'@0x%" PFMT64x "'wv8 0x%" PFMT64x "\n", addr, v);
+			}
+			continue;
+		}
+		RelocFlag flag = plan && name? plan[reloc - R_VEC_START_ITER (relocs)]: reloc_flag (ri, reloc, name, addr);
+		if ((set && (is_section_symbol (reloc->symbol) || is_file_symbol (reloc->symbol)))
+				|| (reloc->is_slot && name && !flag.name)) {
+			goto next;
+		}
+		const ut8 size = bin_reloc_size (reloc);
+		if (set && reloc->laddr) {
+			char *internal = construct_reloc_name (reloc, name, "rsym.");
+			if (internal) {
+				r_flag_set (core->flags, internal, reloc->laddr, size);
+				free (internal);
+			}
+		}
+		if (set && !flag.name && R_STR_ISEMPTY (name)) {
+			flag.name = reloc_fixup_name (ri, reloc, addr);
+		}
+		if (flag.name && addr == UT64_MAX) {
+			R_LOG_DEBUG ("Cannot resolve reloc %s", flag.name);
+		} else if (flag.name && set) {
+			RFlagItem *fi = r_flag_set (core->flags, flag.name, addr, size);
+			if (fi && flag.realname) {
+				r_flag_item_set_realname (core->flags, fi, flag.realname);
+			}
+		} else if (flag.name) {
+			if (last_name && last_addr == addr && !strcmp (last_name, flag.name)) {
+				goto next;
+			}
+			r_cons_printf (core->cons, "'f %s %d 0x%08" PFMT64x "\n", flag.name, size, addr);
+			free (last_name);
+			last_name = flag.name;
+			last_addr = addr;
+			flag.name = NULL;
+		}
+		add_metadata (ri, reloc, addr, mode);
+next:
+		free (flag.name);
+		free (flag.realname);
+	}
+	free (last_name);
+	free (plan);
+}
+
+static bool bin_relocs(RCore *core, PJ *pj, int mode, int va) {
 	R_TIME_PROFILE_BEGIN;
 	RBinFile *bf = core->bin->cur;
 	const bool dbg_target = bf && r_io_desc_info (r_io_desc_get (core->io, bf->fd)).isdbg;
@@ -2266,38 +2378,39 @@ static bool bin_relocs(RCore *core, PJ *pj, int mode, int va) {
 			pj_a (pj);
 			pj_end (pj);
 		}
-		r_table_free (table);
 		return false;
 	}
 
-	if (IS_MODE_RAD (mode)) {
-		r_cons_println (core->cons, "fs relocs");
-	} else if (IS_MODE_NORMAL (mode)) {
+	RelocInfo ri = { 0 };
+	ri_init (core, &ri, mode, !dbg && RVecRBinReloc_length (relocs) >= 4096);
+	RTable *table = NULL;
+	if (IS_MODE_SET (mode) || IS_MODE_RAD (mode)) {
+		if (!ri.flagpfx) {
+			ri_fini (&ri);
+			return false;
+		}
+		if (IS_MODE_SET (mode)) {
+			r_flag_space_set (core->flags, R_FLAGS_FS_RELOCS);
+		} else {
+			r_cons_println (core->cons, "fs relocs");
+		}
+		bin_reloc_flags (&ri, relocs, mode, va, dbg);
+		goto done;
+	}
+	if (IS_MODE_NORMAL (mode)) {
+		table = r_core_table_new (core, "relocs");
+		if (!table) {
+			ri_fini (&ri);
+			return false;
+		}
 		r_table_set_columnsf (table, "XXsns", "vaddr", "paddr", "type", "ntype", "name");
 	} else if (IS_MODE_JSON (mode)) {
 		pj_a (pj);
-	} else if (IS_MODE_SET (mode)) {
-		r_flag_space_set (core->flags, R_FLAGS_FS_RELOCS);
 	}
-
 	RBinReloc *reloc;
-	const char *last_name = NULL;
-	ut64 last_addr = UT64_MAX;
-	RelocInfo ri = { 0 };
-	ri_init (core, &ri, IS_MODE_SET (mode) && !dbg && RVecRBinReloc_length (relocs) >= 4096);
 	R_VEC_FOREACH (relocs, reloc) {
 		ut64 addr = rva (core->bin, reloc->paddr, reloc->vaddr, va);
-		if (IS_MODE_SET (mode) && (is_section_reloc (reloc) || is_file_reloc (reloc))) {
-			/*
-			 * Skip section reloc because they will have their own flag.
-			 * Skip also file reloc because not useful for now.
-			 */
-		} else if (reloc->to_slot && (IS_MODE_SET (mode) || IS_MODE_RAD (mode))) {
-			// the slot's own row names the import and types the slot
-		} else if (IS_MODE_SET (mode)) {
-			set_bin_relocs (&ri, reloc, addr, &db, &sdb_module);
-			add_metadata (&ri, reloc, addr, mode);
-		} else if (IS_MODE_SIMPLEST (mode)) {
+		if (IS_MODE_SIMPLEST (mode)) {
 			if (reloc->import) {
 				r_cons_printf (core->cons, "0x%08" PFMT64x "\n", addr);
 			}
@@ -2306,67 +2419,10 @@ static bool bin_relocs(RCore *core, PJ *pj, int mode, int va) {
 				const char *name = r_bin_name_tostring (reloc->import->name);
 				r_cons_printf (core->cons, "0x%08" PFMT64x "  %s\n", addr, name);
 			}
-		} else if (IS_MODE_RAD (mode)) {
-			const char *rname = reloc->import
-				? r_bin_name_tostring (reloc->import->name)
-				: (reloc->symbol? r_bin_name_tostring (reloc->symbol->name): NULL);
-			if (rname && last_name && addr == last_addr && !strcmp (rname, last_name)) {
-				// relocs sharing a slot would repeat the same flag and meta
-				continue;
-			}
-			char *name = rname? strdup (rname): NULL;
-			if (name) {
-				last_name = rname;
-				last_addr = addr;
-				if (bin_demangle) {
-					char *mn = r_bin_demangle (core->bin->cur, NULL, name, addr, keep_lib);
-					if (mn) {
-						free (name);
-						name = mn;
-					}
-				}
-				int reloc_size = 4;
-				// char *n = r_name_filter_quoted_shell (name);
-				{
-					char *n = strdup (name);
-					r_flag_name_filter (core->flags, n);
-					r_cons_printf (core->cons, "'f %s%s%s %d 0x%08" PFMT64x "\n",
-						r_str_get_fail (core->bin->prefix, "reloc."),
-						core->bin->prefix? ".": "", n, reloc_size, addr);
-					add_metadata (&ri, reloc, addr, mode);
-					free (n);
-					free (name);
-				}
-#if 0
-				if (reloc->symbol && reloc->symbol->vaddr != addr) {
-					// ut64 saddr = reloc->symbol->vaddr;
-					ut64 saddr = rva (core->bin, reloc->symbol->paddr, reloc->symbol->vaddr, va);
-					r_cons_printf (core->cons, "'f %s%s%s %d 0x%08"PFMT64x"\n",
-						r_str_get_fail (core->bin->prefix, "rsym."),
-						core->bin->prefix? ".": "", n, reloc_size, saddr);
-				}
-#endif
-			} else if (!dbg) {
-				ut64 v = reloc->symbol? symbol_addr (core->bin, reloc->symbol, va): reloc->addend;
-				ut64 a = addr;
-				r_cons_printf (core->cons, "'@0x%" PFMT64x "'wv8 0x%" PFMT64x "\n", a, v);
-			}
 		} else if (IS_MODE_JSON (mode)) {
 			pj_o (pj);
-			char *mn = NULL;
-			char *relname = NULL;
-
-			if (reloc->import) {
-				const char *iname = r_bin_name_tostring (reloc->import->name);
-				mn = r_bin_demangle (core->bin->cur, lang, iname, addr, keep_lib);
-				relname = strdup (iname);
-			} else if (reloc->symbol) {
-				const char *sname = r_bin_name_tostring (reloc->symbol->name);
-				mn = r_bin_demangle (core->bin->cur, lang, sname, addr, keep_lib);
-				relname = strdup (sname);
-			}
-
-			// check if name is available
+			const char *relname = reloc_symbol_name (reloc);
+			char *mn = relname? r_bin_demangle (core->bin->cur, ri.lang, relname, addr, ri.keep_lib): NULL;
 			if (R_STR_ISNOTEMPTY (relname)) {
 				pj_ks (pj, "name", relname);
 			}
@@ -2388,28 +2444,17 @@ static bool bin_relocs(RCore *core, PJ *pj, int mode, int va) {
 			// end reloc item
 			pj_end (pj);
 			free (mn);
-			free (relname);
 		} else if (IS_MODE_NORMAL (mode)) {
 			if (addr == UT64_MAX) {
 				R_LOG_DEBUG ("Cannot resolve address for %s", bin_reloc_type_name (reloc));
 				continue;
 			}
-			char *name = reloc->import
-				? strdup (r_bin_name_tostring (reloc->import->name))
-				: reloc->symbol
-				? strdup (r_bin_name_tostring (reloc->symbol->name))
-				: NULL;
-			if (bin_demangle) {
-				char *mn = r_bin_demangle (core->bin->cur, NULL, name, addr, keep_lib);
-				if (R_STR_ISNOTEMPTY (mn)) {
-					free (name);
-					name = mn;
-				}
-			}
-			char *reloc_name = construct_reloc_name (reloc, name, "");
+			const char *name = reloc_symbol_name (reloc);
+			char *mn = ri.bin_demangle? r_bin_demangle (core->bin->cur, NULL, name, addr, ri.keep_lib): NULL;
+			char *reloc_name = construct_reloc_name (reloc, R_STR_ISNOTEMPTY (mn)? mn: name, "");
 			RStrBuf *buf = r_strbuf_new (reloc_name);
 			free (reloc_name);
-			R_FREE (name);
+			free (mn);
 			if (reloc->addend) {
 				if ((reloc->import || reloc->symbol) && !r_strbuf_is_empty (buf) && reloc->addend > 0) {
 					r_strbuf_append (buf, " +");
@@ -2432,22 +2477,15 @@ static bool bin_relocs(RCore *core, PJ *pj, int mode, int va) {
 	if (IS_MODE_JSON (mode)) {
 		pj_end (pj);
 	}
-	if (IS_MODE_NORMAL (mode)) {
-		bool show_table = true;
-		if (core->table_query) {
-			show_table = r_table_query (table, core->table_query);
-		}
-		if (show_table) {
-			char *s = r_table_tostring (table);
-			if (s) {
-				r_cons_print (core->cons, s);
-				free (s);
-			}
+	if (table && (!core->table_query || r_table_query (table, core->table_query))) {
+		char *s = r_table_tostring (table);
+		if (s) {
+			r_cons_print (core->cons, s);
+			free (s);
 		}
 	}
 	r_table_free (table);
-	R_FREE (sdb_module);
-	sdb_free (db);
+done:
 	ri_fini (&ri);
 
 	R_TIME_PROFILE_END;
@@ -4248,6 +4286,9 @@ static bool bin_trycatch(RCore *core, PJ *pj, int mode, ut64 source) {
 	}
 	size_t idx = 0;
 	if (IS_MODE_SET (mode)) {
+		if (source == UT64_MAX && !RVecRBinTrycatch_empty (trycatch)) {
+			r_flag_reserve (core->flags, 3ULL * RVecRBinTrycatch_length (trycatch));
+		}
 		r_flag_space_push (core->flags, R_FLAGS_FS_TRYCATCH);
 	}
 	R_VEC_FOREACH (trycatch, tc) {
@@ -5935,13 +5976,6 @@ R_API bool r_core_bin_info(RCore *core, ut64 action, PJ *pj, int mode, int va, R
 					expected += 1 + RVecRBinSymbol_length (&c->methods)
 						+ RVecRBinField_length (&c->fields);
 				}
-			}
-		}
-		if ((action & R_CORE_BIN_ACC_TRYCATCH) && at == UT64_MAX) {
-			RBinFile *bf = r_bin_cur (core->bin);
-			const RVecRBinTrycatch *regions = bf? r_bin_file_get_trycatch (bf): NULL;
-			if (regions) {
-				expected += 3ULL * RVecRBinTrycatch_length (regions);
 			}
 		}
 		if (expected > 0) {

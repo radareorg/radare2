@@ -206,8 +206,7 @@ static bool ext2_inode_valid(Ext2Geometry *g, ut64 id, ut8 *inode) {
 	return true;
 }
 
-static bool ext2_inode(Ext2Geometry *g, ut64 id, ut8 *inode) {
-	ut64 offset = ext2_inode_offset (g, id);
+static bool ext2_inode_at(Ext2Geometry *g, ut64 id, ut64 offset, ut8 *inode) {
 	ut8 *raw = malloc (g->inode_size);
 	if (!raw) {
 		return false;
@@ -218,6 +217,10 @@ static bool ext2_inode(Ext2Geometry *g, ut64 id, ut8 *inode) {
 	}
 	free (raw);
 	return ok;
+}
+
+static bool ext2_inode(Ext2Geometry *g, ut64 id, ut8 *inode) {
+	return ext2_inode_at (g, id, ext2_inode_offset (g, id), inode);
 }
 
 static RBitset *ext2_metadata(Ext2Geometry *g);
@@ -716,7 +719,7 @@ static bool ext2_super_group(ut32 group, bool sparse) {
 	return false;
 }
 
-typedef bool (*Ext2InodeCb)(Ext2Geometry *g, ut32 id, const ut8 *inode, bool allocated, void *user);
+typedef bool (*Ext2InodeCb)(Ext2Geometry *g, ut32 id, const ut8 *inode, bool allocated, ut64 offset, void *user);
 
 static bool ext2_scan_inodes(Ext2Geometry *g, bool live_only, Ext2InodeCb cb, void *user) {
 	ut8 *bitmap = malloc (g->block_size), *data = malloc (g->block_size);
@@ -764,7 +767,7 @@ static bool ext2_scan_inodes(Ext2Geometry *g, bool live_only, Ext2InodeCb cb, vo
 				ok = false;
 				continue;
 			}
-			if (!cb (g, first + i + 1, inode, allocated, user)) {
+			if (!cb (g, first + i + 1, inode, allocated, table * g->block_size + (ut64)i * g->inode_size, user)) {
 				ok = false;
 				goto done;
 			}
@@ -776,7 +779,7 @@ static bool ext2_scan_inodes(Ext2Geometry *g, bool live_only, Ext2InodeCb cb, vo
 	return ok;
 }
 
-static bool ext2_owner_inode(Ext2Geometry *g, ut32 id, const ut8 *inode, bool allocated, void *user) {
+static bool ext2_owner_inode(Ext2Geometry *g, ut32 id, const ut8 *inode, bool allocated, ut64 offset, void *user) {
 	if (id >= g->first_inode && !allocated && r_read_le32 (inode + 20)) {
 		return true;
 	}
@@ -907,7 +910,7 @@ static int ext2_slack_block(ut64 block, ut64 logical, ut64 size, unsigned depth,
 	return ext2_slack_emit (ctx, volume_offset, size - slack_offset);
 }
 
-static bool ext2_slack_inode(Ext2Geometry *g, ut32 id, const ut8 *inode, bool allocated, void *user) {
+static bool ext2_slack_inode(Ext2Geometry *g, ut32 id, const ut8 *inode, bool allocated, ut64 offset, void *user) {
 	if (!allocated || (id != 2 && id < g->first_inode) || !r_read_le16 (inode + 26)
 			|| (r_read_le32 (inode + 32) & 0x10000000)) {
 		return true;
@@ -936,7 +939,7 @@ static int ext2_unwritten_block(ut64 block, ut64 logical, ut64 size, unsigned de
 	return r_bitset_set (user, block)? R_FS_WALK_COMPLETE: R_FS_WALK_ERROR;
 }
 
-static bool ext2_unwritten_inode(Ext2Geometry *g, ut32 id, const ut8 *inode, bool allocated, void *user) {
+static bool ext2_unwritten_inode(Ext2Geometry *g, ut32 id, const ut8 *inode, bool allocated, ut64 offset, void *user) {
 	if (!allocated || !(r_read_le32 (inode + 32) & 0x80000)) {
 		return true;
 	}
@@ -1425,7 +1428,45 @@ typedef struct {
 	Ext2Geometry *g;
 	RList *list;
 	int view;
+	ut32 parent;
 } Ext2Directory;
+
+static bool ext2_list_inode(Ext2Directory *dir, ut32 id, const ut8 *inode, ut64 offset, const char *name, bool deleted) {
+	Ext2Geometry *g = dir->g;
+	RFSFile *file = r_fs_file_new (g->root, name);
+	ext2_fill (g, file, inode, id);
+	if (deleted) {
+		file->flags = R_FS_FILE_DELETED | R_FS_FILE_HEURISTIC;
+		ut32 dtime = r_read_le32 (inode + 20);
+		if (dir->parent && (!dtime || ext2_allocated (g, id, true) != 0)) {
+			file->flags |= R_FS_FILE_CONFLICT;
+		}
+		if (dir->view & R_FS_VIEW_FORENSIC) {
+			RFSFileEvidence *ev = r_fs_file_add_evidence (file, dir->parent? "dirent-slack": "inode");
+			ev->record = id;
+			ev->metadata = g->root->delta + offset;
+			ev->generation = r_read_le32 (inode + 100);
+			ev->deleted_at = dtime? dtime: UT64_MAX;
+			ev->protection = file->perm;
+			if (dir->parent) {
+				ev->parent = dir->parent;
+			} else {
+				file->flags |= R_FS_FILE_CARVED | R_FS_FILE_NAME_LOST;
+			}
+			if ((g->ro_compat & 0x400) && !g->creator_os) {
+				file->flags |= R_FS_FILE_CHECKSUM_VALID;
+			}
+			if (file->flags & R_FS_FILE_CONFLICT) {
+				file->id = UT64_MAX;
+			}
+		}
+	}
+	if (!r_list_append (dir->list, file)) {
+		r_fs_file_free (file);
+		return false;
+	}
+	return true;
+}
 
 static bool ext2_directory_cb(ut32 id, const char *name, bool deleted, void *user) {
 	Ext2Directory *dir = user;
@@ -1433,43 +1474,22 @@ static bool ext2_directory_cb(ut32 id, const char *name, bool deleted, void *use
 		return true;
 	}
 	ut8 inode[128];
-	if (!ext2_inode (dir->g, id, inode) || !(r_read_le16 (inode) & 0xf000)) {
+	ut64 offset = ext2_inode_offset (dir->g, id);
+	if (!ext2_inode_at (dir->g, id, offset, inode) || !(r_read_le16 (inode) & 0xf000)) {
 		return true;
 	}
-	RFSFile *file = r_fs_file_new (dir->g->root, name);
-	ext2_fill (dir->g, file, inode, id);
-	if (deleted) {
-		file->flags |= R_FS_FILE_DELETED | R_FS_FILE_HEURISTIC;
-		int allocated = ext2_allocated (dir->g, id, true);
-		if (allocated != 0 || !r_read_le32 (inode + 20)) {
-			file->flags |= R_FS_FILE_CONFLICT;
-		}
-	}
-	r_list_append (dir->list, file);
-	return true;
+	return ext2_list_inode (dir, id, inode, offset, name, deleted);
 }
 
-static bool ext2_carve_inode(Ext2Geometry *g, ut32 id, const ut8 *inode, bool allocated, void *user) {
+static bool ext2_carve_inode(Ext2Geometry *g, ut32 id, const ut8 *inode, bool allocated, ut64 offset, void *user) {
 	ut16 mode = r_read_le16 (inode) & 0xf000;
 	if (id < g->first_inode || allocated || !r_read_le32 (inode + 20) || r_read_le16 (inode + 26)
 			|| (mode != 0x8000 && mode != 0x4000 && mode != 0xa000)) {
 		return true;
 	}
-	char *name = r_str_newf ("inode-%u", id);
-	RFSFile *file = r_fs_file_new (g->root, name);
-	free (name);
-	ext2_fill (g, file, inode, id);
-	file->flags = R_FS_FILE_DELETED | R_FS_FILE_HEURISTIC;
-	r_list_append (user, file);
-	return true;
-}
-
-static RList *ext2_carve_inodes(Ext2Geometry *g) {
-	RList *result = r_list_newf ((RListFree)r_fs_file_free);
-	if (!ext2_scan_inodes (g, false, ext2_carve_inode, result)) {
-		R_LOG_WARN ("Damaged ext2 inode table: retaining readable entries");
-	}
-	return result;
+	char name[32];
+	snprintf (name, sizeof (name), "inode-%u", id);
+	return ext2_list_inode (user, id, inode, offset, name, true);
 }
 
 static RList *FSP(_forensic_dir)(RFSRoot *root, const char *path, ut64 id, int view) {
@@ -1478,7 +1498,11 @@ static RList *FSP(_forensic_dir)(RFSRoot *root, const char *path, ut64 id, int v
 		return view & R_FS_VIEW_NORMAL? FSP(_dir) (root, path, id, view): NULL;
 	}
 	if (!id && (view & R_FS_VIEW_DELETED)) {
-		return ext2_carve_inodes (&g);
+		Ext2Directory dir = { &g, r_list_newf ((RListFree)r_fs_file_free), view, 0 };
+		if (!ext2_scan_inodes (&g, false, ext2_carve_inode, &dir)) {
+			R_LOG_WARN ("Damaged ext2 inode table: retaining readable entries");
+		}
+		return dir.list;
 	}
 	ut32 number = id == UT64_MAX? ext2_lookup (&g, path): id <= g.inodes? id: 0;
 	ut8 inode[128];
@@ -1487,7 +1511,7 @@ static RList *FSP(_forensic_dir)(RFSRoot *root, const char *path, ut64 id, int v
 		return view & R_FS_VIEW_NORMAL? FSP(_dir) (root, path, id, view): NULL;
 	}
 	RList *result = r_list_newf ((RListFree)r_fs_file_free);
-	Ext2Directory dir = { &g, result, view };
+	Ext2Directory dir = { &g, result, view, number };
 	Ext2BitmapCache cache = {0};
 	g.cache = &cache;
 	ext2_entries (&g, inode, number, ext2_directory_cb, &dir, view & R_FS_VIEW_DELETED);

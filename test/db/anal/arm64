@@ -1342,9 +1342,9 @@ afb @ 0x40
 EOF
 EXPECT=<<EOF
 panic
-do_exit
-__fortify_panic
 fortify_panic
+__fortify_panic
+do_exit
 0x00000000 0x00000004 00:0000 4
 0x00000010 0x00000014 00:0000 4
 0x00000020 0x00000024 00:0000 4

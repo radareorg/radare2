@@ -1974,3 +1974,48 @@ hello world
 EOF
 EXPECT_ERR=
 RUN
+
+NAME=BFS mdxv distinguishes log copies from conflicting deleted inodes
+FILE=bins/fs/haiku.bfs
+CMDS=<<EOF2
+mdxvj /root 0~{[0].source}
+mdxv /root 0~?deleted
+e io.cache=true
+wx 11000400 @ 0x149018
+mdxv /root/radare2_test~deleted
+mdxv /root~?deleted
+wx 00000000 @ 0x149000
+mdxv /root 0~?deleted
+EOF2
+EXPECT=<<EOF2
+log-inode
+0
+deleted inode bfs image disk.md size=647 record=658 parent=655 metadata=1347584 object=658 uid=0 gid=0 protection=420 carved heuristic conflict
+0
+0
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=UBIFS mdxv checks unindexed tombstones, inodes and data across read boundaries
+FILE=bins/fs/ubifs.img
+CMDS=<<EOF2
+e io.cache=true
+mdxvj /root 0
+wx 311810064b49b365c9090000000000003c000000020000000100000001e129400000000000000000000000000000000000010300000000006f6c6400 @ 0x20fff0
+mdxv /root
+wx 00 @ 0x20fff4
+mdxvj /root
+wx 31181006bdffee2c0800000000000000a0000000000000004500000000000000000000000000000006000000000000009f000000000000009f33125e000000005b9d145e000000009f33125e00000000000000000000000000000000000000000000000000000000a481000001000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000 @ 0x211000
+wx 31181006cb3cd39c0700000000000000340000000100000045000000000000200000000000000000040000000000000074657374 @ 0x212000
+mdxv /root 0
+EOF2
+EXPECT=<<EOF2
+[]
+deleted dirent old record=2505 parent=1 metadata=2162672 carved size_unknown checksum_valid
+[]
+deleted inode inode-69 size=159 modified=1578251167 record=8 metadata=2166784 generation=6 object=69 uid=0 gid=0 protection=420 carved name_lost checksum_valid
+retained data data-69 size=4 physical=2170928 record=7 metadata=2170880 logical=0 available=4 object=69 carved partial name_lost checksum_valid
+EOF2
+EXPECT_ERR=
+RUN

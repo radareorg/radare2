@@ -2365,6 +2365,47 @@ static const char *clone_symbol_name(const RAnal *anal, ut64 addr, bool has_cons
 	return NULL;
 }
 
+// Read a declaration before its concrete instance so explicit false flags win.
+static void read_rust_attributes(Context *ctx, Function *fcn, const RBinDwarfCompUnit *unit, const RBinDwarfDie *die, int depth) {
+	const RBinDwarfAttrValue *ref = r_bin_dwarf_die_find_attr (unit, die, DW_AT_abstract_origin);
+	if (!ref) {
+		ref = r_bin_dwarf_die_find_attr (unit, die, DW_AT_specification);
+	}
+	if (ref && ref->kind == DW_AT_KIND_REFERENCE && depth < 8) {
+		RBinDwarfCompUnit *origin_unit;
+		const RBinDwarfDie *origin = r_bin_dwarf_find_die (ctx->info, ref->reference, &origin_unit);
+		if (origin && origin != die && origin->tag == DW_TAG_subprogram) {
+			read_rust_attributes (ctx, fcn, origin_unit, origin, depth + 1);
+		}
+	}
+	const RBinDwarfAttrValue *val;
+	R_BIN_DWARF_DIE_FOREACH_ATTR (unit, die, val) {
+		switch (val->attr_name) {
+		case DW_AT_accessibility:
+			if (val->kind == DW_AT_KIND_CONSTANT && val->uconstant >= DW_ACCESS_public && val->uconstant <= DW_ACCESS_private) {
+				fcn->access = val->uconstant;
+			}
+			break;
+		case DW_AT_external:
+			fcn->has_external = val->kind == DW_AT_KIND_FLAG;
+			fcn->is_external = fcn->has_external && val->flag;
+			break;
+		case DW_AT_noreturn:
+			fcn->noreturn = val->kind == DW_AT_KIND_FLAG && val->flag;
+			break;
+		case DW_AT_inline:
+			fcn->declared_inline = val->kind == DW_AT_KIND_CONSTANT &&
+				(val->uconstant == DW_INL_declared_not_inlined || val->uconstant == DW_INL_declared_inlined);
+			break;
+		case DW_AT_calling_convention:
+			if (val->kind == DW_AT_KIND_CONSTANT) {
+				fcn->call_conv = val->uconstant;
+			}
+			break;
+		}
+	}
+}
+
 static void parse_function(Context *ctx, ut64 idx) {
 	const RBinDwarfDie *die = &ctx->all_dies[idx];
 	if (!die->attr_count) {
@@ -2457,27 +2498,6 @@ static void parse_function(Context *ctx, ut64 idx) {
 			fcn.is_method = true;
 			fcn.vtable_addr = 0; /* TODO we might use this information */
 			break;
-		case DW_AT_accessibility:
-			if (val->kind == DW_AT_KIND_CONSTANT && val->uconstant >= DW_ACCESS_public && val->uconstant <= DW_ACCESS_private) {
-				fcn.access = val->uconstant;
-			}
-			break;
-		case DW_AT_external:
-			fcn.has_external = val->kind == DW_AT_KIND_FLAG;
-			fcn.is_external = fcn.has_external && val->flag;
-			break;
-		case DW_AT_noreturn:
-			fcn.noreturn = val->kind == DW_AT_KIND_FLAG && val->flag;
-			break;
-		case DW_AT_inline:
-			fcn.declared_inline = val->kind == DW_AT_KIND_CONSTANT &&
-				(val->uconstant == DW_INL_declared_not_inlined || val->uconstant == DW_INL_declared_inlined);
-			break;
-		case DW_AT_calling_convention:
-			if (val->kind == DW_AT_KIND_CONSTANT) {
-				fcn.call_conv = val->uconstant;
-			}
-			break;
 		case DW_AT_trampoline:
 			fcn.is_trampoline = true;
 			break;
@@ -2498,6 +2518,10 @@ static void parse_function(Context *ctx, ut64 idx) {
 
 	if (!fcn.name || !fcn.addr) { /* we need a name, faddr */
 		goto cleanup;
+	}
+
+	if (ctx->lang && !strcmp (ctx->lang, "rust")) {
+		read_rust_attributes (ctx, &fcn, ctx->unit, die, 0);
 	}
 
 	RStrBuf args;

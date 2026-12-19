@@ -205,6 +205,14 @@ static bool test_r_fs_amiga_versions(void) {
 	mu_assert_notnull (r_io_open_at (io, "bins/fs/amiga/ofs.adf", R_PERM_R, 0, base), "map OFS image");
 	mu_assert_null (r_fs_mount (fs, "ffs", "/a", base), "reject OFS as FFS");
 	mu_assert_notnull (r_fs_mount (fs, NULL, "/a", base), "detect the mapped OFS image");
+	RList *entries = r_fs_dir (fs, "/a", UT64_MAX, R_FS_VIEW_FORENSIC);
+	RFSFile *note = r_list_first (entries);
+	RFSFileEvidence *ev = r_fs_file_evidence (note);
+	mu_assert_notnull (ev, "OFS header evidence");
+	mu_assert_eq (ev->record, 956, "volume-relative block number");
+	mu_assert_eq (ev->metadata, base + 956 * 512, "mapped header offset");
+	mu_assert_eq (note->off, base + 957 * 512 + 24, "mapped payload offset");
+	r_list_free (entries);
 	VersionTest test = { .keep_going = true };
 	mu_assert_eq (r_fs_versions (fs, "/a/note", UT64_MAX, version_test_record, &test, NULL), R_FS_WALK_COMPLETE, "find retained Note");
 	mu_assert_eq (test.count, 2, "one current and one deleted header");
@@ -229,6 +237,39 @@ static bool test_r_fs_amiga_versions(void) {
 
 static bool cmd_at_test_dispatch(R_UNUSED RFS *fs, RFSRoot *root, const char *cmd) {
 	return root->delta == 32 && !strcmp (cmd, "inspect \"file name\"");
+}
+
+static RList *evidence_dir(RFSRoot *root, R_UNUSED const char *path, R_UNUSED ut64 id, R_UNUSED int view) {
+	RList *list = r_list_newf ((RListFree)r_fs_file_free);
+	RFSFile *file = r_fs_file_new (root, "orphan");
+	file->flags = R_FS_FILE_ORPHAN;
+	RFSFileEvidence *ev = r_fs_file_add_evidence (file, "inode");
+	ev->record = 0;
+	ev->comment = strdup ("retained");
+	r_list_append (list, file);
+	return list;
+}
+
+static bool test_r_fs_evidence(void) {
+	RFS *fs = r_fs_new ();
+	RFSPlugin plugin = { .meta.name = "evidence-test", .dir = evidence_dir };
+	mu_assert_true (r_fs_plugin_add (fs, &plugin), "register test filesystem");
+	mu_assert_notnull (r_fs_mount (fs, plugin.meta.name, "/mnt", 0), "mount");
+	RList *list = r_fs_dir (fs, "/mnt", UT64_MAX, R_FS_VIEW_ALL);
+	mu_assert_true (r_list_empty (list), "ordinary listings exclude orphan evidence");
+	r_list_free (list);
+	list = r_fs_dir (fs, "/mnt", 0, R_FS_VIEW_FORENSIC);
+	mu_assert_eq (r_list_length (list), 1, "forensic listing without open_id");
+	RFSFile *file = r_list_first (list);
+	RFSFileEvidence *ev = r_fs_file_evidence (file);
+	mu_assert_notnull (ev, "owned evidence");
+	mu_assert_eq (ev->record, 0, "zero is a valid record");
+	mu_assert_eq (ev->parent, UT64_MAX, "unknown parent");
+	mu_assert_eq (r_fs_read (fs, file, 0, 1), -1, "a listing is not a readable handle");
+	r_fs_close (fs, file);
+	r_list_free (list);
+	r_fs_free (fs);
+	mu_end;
 }
 
 static bool test_r_fs_cmd_at(void) {
@@ -554,6 +595,7 @@ int all_tests(void) {
 	mu_run_test (test_r_fs_journal_version_read);
 	mu_run_test (test_r_fs_fat_slack);
 	mu_run_test (test_r_fs_amiga_versions);
+	mu_run_test (test_r_fs_evidence);
 	mu_run_test (test_r_fs_cmd_at);
 	mu_run_test (test_r_fs_bfs_read_whole_file);
 	mu_run_test (test_r_fs_ntfs_fixup_bounds);

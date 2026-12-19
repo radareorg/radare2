@@ -270,6 +270,8 @@ bool test_r_io_nread_at(void) {
 	desc = r_io_open (io, "malloc://4", R_PERM_RW, 0);
 	mu_assert_notnull (desc, "masked physical IO should open");
 	mu_assert_eq (r_io_fd_write_at (io, desc->fd, 0, (const ut8 *)"abcd", 4), 4, "masked contents should be written");
+	mu_assert_eq (r_io_fd_read_at (io, desc->fd, 2, buf, sizeof (buf)), 2, "memory reads should stop at the end");
+	mu_assert_eq (r_io_fd_read (io, desc->fd, buf, sizeof (buf)), 0, "memory reads at EOF should return zero");
 	io->mask = 3;
 	memset (buf, 0, sizeof (buf));
 	mu_assert_eq (r_io_nread_at (io, 2, buf, 4), 4, "masked reads should wrap and preserve their count");

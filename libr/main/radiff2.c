@@ -1645,10 +1645,13 @@ R_API int r_main_radiff2(int argc, const char **argv) {
 			ro.threshold = atoi (opt.arg);
 			// printf ("%s\n", opt.arg);
 			break;
-		case 'T': // imho `t <=> T`
-			R_LOG_WARN ("Threading support is experimental and known to be crashy");
-			ro.thready = true;
-			// printf ("%s\n", opt.arg);
+		case 'T':
+			ro.thready = HAVE_TH_LOCAL;
+			if (ro.thready) {
+				R_LOG_WARN ("Threading support is experimental and known to be crashy");
+			} else {
+				R_LOG_WARN ("No thread-local storage, analyzing files sequentially");
+			}
 			break;
 		case 'x':
 			ro.mode = MODE_COLS;

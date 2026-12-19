@@ -11,10 +11,10 @@ fs relocs
 'f reloc.r2 4 0x0800003c
 'f reloc.r3 4 0x08000040
 'f reloc.r4 4 0x08000044
-'f reloc.r0 4 0x0800004c
-'f reloc.r2 4 0x08000054
-'f reloc.r3 4 0x08000058
-'f reloc.r4 4 0x0800005c
+'f reloc.r0 3 0x0800004c
+'f reloc.r2 3 0x08000054
+'f reloc.r3 3 0x08000058
+'f reloc.r4 3 0x0800005c
 '@0x8000060'wv8 0xffffffffffffffff
 EOF
 RUN
@@ -336,7 +336,7 @@ pv4 @ 0xb5e10
 pv4 @ 0xb5c4c
 EOF
 EXPECT=<<EOF
-366
+277
             ;-- section..init_array:
             0x000b58c4      .dword 0x00004561 ; sym..datadiv_decode1794556967687044894; RELOC 32 .datadiv_decode1794556967687044894 @ 0x00004560 ; [15] -rw- section size 364 named .init_array
             0x000b58c8      .dword 0x00004571 ; sym..datadiv_decode12875440098136793118; RELOC 32 .datadiv_decode12875440098136793118 @ 0x00004570
@@ -433,7 +433,7 @@ s section..init_array
 pd 10
 EOF
 EXPECT=<<EOF
-366
+277
             ;-- section..init_array:
             0x000b58c4      .dword 0x00000000                          ; RELOC 32 .datadiv_decode1794556967687044894 @ 0x00004560 ; [15] -rw- section size 364 named .init_array
             0x000b58c8      .dword 0x00000000                          ; RELOC 32 .datadiv_decode12875440098136793118 @ 0x00004570

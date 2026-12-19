@@ -464,6 +464,7 @@ typedef struct r_bin_reloc_t {
 	ut8 additive;
 	bool is_ifunc;
 	bool to_slot : 1; // a patched site whose name belongs to the slot's own row
+	bool is_slot : 1; // the GOT or PLT cell itself: it owns the flag of its symbol, the data words naming it do not
 	bool unwritten : 1; // patch_relocs left this site's bytes as in the file
 	ut32 visibility;
 	ut64 ntype; // type number coming from the bin file

@@ -1146,3 +1146,44 @@ EXPECT_ERR=<<EOF2
 ERROR: Filesystem range enumeration: error
 EOF2
 RUN
+
+NAME=FAT forensic view tracks surviving chains, deleted directories and cluster reuse
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+mdxv /root~_one.txt
+mdxv /root 0~_hild.txt
+mdxvj /root~{[3].source}
+e io.cache=true
+wx 0900 @ 0x1b1a
+mdxvj /root~{[0].available}
+mdxvj /root~{[0].conflict}
+EOF2
+EXPECT=<<EOF2
+deleted fat-dirent _one.txt id=0x1b00 size=522 physical=14848 record=6912 metadata=6912 available=512 first=10 partial name_lost
+deleted fat-dirent _hild.txt id=0x4440 size=6 physical=17920 record=17472 parent=6976 metadata=17472 available=6 first=16 name_lost
+fat-lfn
+0
+true
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=FAT mdxv withholds recovery IDs without verified ownership
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+e io.cache=true
+wx 0900 @ 0x1b5a
+mdxvj /root 0~{[2].conflict}
+mdxv /root 0~?_hild.txt
+wx 0000 @ 0x20d
+mdxvj /root~{[0].state}
+mdxv /root~?id=0x
+EOF2
+EXPECT=<<EOF2
+true
+0
+unknown
+0
+EOF2
+EXPECT_ERR=
+RUN

@@ -789,3 +789,37 @@ EXPECT=<<EOF2
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=ext2 mdxv distinguishes stale names, free inodes and conflicting metadata
+FILE=gzip://bins/fs/ext2-forensic/recovery.img.gz
+CMDS=<<EOF2
+mdxv /root
+mdxvj /root 0~{[0].name_lost}
+e io.cache=true
+wv4 0 @ 0x1a14
+mdxv /root~?conflict
+mdxv /root~?id=0x
+mdxvj /root 0
+EOF2
+EXPECT=<<EOF2
+deleted dirent-slack vanished id=0xd size=18432 modified=1795464897 record=13 parent=2 metadata=6656 generation=0 deleted_at=1795464897 uid=0 gid=0 protection=436 heuristic
+true
+1
+0
+[]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=ext4 mdxv verifies the checksum of a carved inode
+FILE=gzip://bins/fs/ext4-forensic/recovery.img.gz
+CMDS=<<EOF2
+mdxvj /root 0~{[0].checksum_valid}
+mdxvj /root 0~{[0].metadata}
+EOF2
+EXPECT=<<EOF2
+true
+276480
+EOF2
+EXPECT_ERR=
+RUN

@@ -584,3 +584,49 @@ _OBJC_CLASS_$_NSObject
 _OBJC_METACLASS_$_NSObject
 EOF
 RUN
+
+NAME=mach0 i:f function starts without bin.unnamed
+FILE=bins/mach0/hello-macos-arm64-chained
+ARGS=-e bin.unnamed=false
+CMDS=<<EOF
+i:f
+i:fj
+EOF
+EXPECT=<<EOF
+0x100003a7c
+0x100003aa0
+0x100003acc
+0x100003b18
+0x100003b68
+0x100003be0
+0x100003bfc
+0x100003cc0
+0x100003ce4
+[4294982268,4294982304,4294982348,4294982424,4294982504,4294982624,4294982652,4294982848,4294982884]
+EOF
+RUN
+
+NAME=mach0 code signature fields
+FILE=bins/mach0/cat-macos-arm64
+ARGS=-a arm -b 64
+CMDS=<<EOF
+k bin/cur/info/*~mach0.c
+EOF
+EXPECT=<<EOF
+mach0.cd.code_limit=0x86c0
+mach0.cd.flags=0
+mach0.cd.hash_offset=0xa6
+mach0.cd.hash_size=0x20
+mach0.cd.hash_type=0x2
+mach0.cd.ident_offset=0x58
+mach0.cd.identifier=com.apple.cat
+mach0.cd.n_code_slots=0x9
+mach0.cd.n_special_slots=0x2
+mach0.cd.offset=0x86e4
+mach0.cd.runtime=false
+mach0.cd.size=0x1c6
+mach0.cd.version=0x20400
+mach0.cs.cms.offset=0x88ea
+mach0.cs.cms.size=0x1162
+EOF
+RUN

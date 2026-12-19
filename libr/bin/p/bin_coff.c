@@ -715,7 +715,7 @@ static RVecRBinReloc *_relocs_list(RBin *rbin, struct r_bin_coff_obj *co, bool p
 					if (symbol->is_imported && (co->scn_hdrs[i].s_flags & COFF_SCN_MEM_EXECUTE)) {
 						reloc->to_slot = true;
 						if (ht_uu_insert (slot_rows, sym_vaddr, 1)) {
-							r_bin_reloc_slot_row (list_rel, reloc, sym_vaddr);
+							r_bin_reloc_slot_row (list_rel, reloc, sym_vaddr, false);
 						}
 					}
 				}

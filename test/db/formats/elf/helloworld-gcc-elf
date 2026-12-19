@@ -339,7 +339,7 @@ EXPECT=<<EOF
     5 * format
    10 * globals
     3 * imports
-    3 * relocs
+    4 * relocs
    30 * sections
     9 * segments
     1 * strings
@@ -351,7 +351,7 @@ EXPECT=<<EOF
     0 * functions
    10 * globals
     3 * imports
-    3 * relocs
+    4 * relocs
    30 * sections
     9 * segments
     1 * strings
@@ -373,7 +373,7 @@ EXPECT=<<EOF
     1 * functions
    10 * globals
     3 * imports
-    3 * relocs
+    4 * relocs
    30 * sections
     9 * segments
     1 * strings
@@ -565,7 +565,7 @@ f~?
 f
 EOF
 EXPECT=<<EOF
-95
+96
 --
 0x00000000 0 section.
 0x00000000 17 section..comment
@@ -644,6 +644,7 @@ EXPECT=<<EOF
 0x080495a8 0 obj._DYNAMIC
 0x080495a8 0 global._DYNAMIC
 0x08049690 4 section..got
+0x08049690 4 reloc.__gmon_start__.0
 0x08049694 24 section..got.plt
 0x08049694 0 obj._GLOBAL_OFFSET_TABLE_
 0x08049694 0 global._GLOBAL_OFFSET_TABLE_

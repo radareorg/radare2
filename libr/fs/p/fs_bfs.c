@@ -4,6 +4,7 @@
 #include <r_lib.h>
 #include <r_util.h>
 #include <sdb/ht_uu.h>
+#include "fs_scan.inc.c"
 
 // BFS Magic numbers
 #define BFS_SUPER_MAGIC1 0x42465331 // "BFS1"
@@ -168,6 +169,7 @@ typedef struct {
 	ut32 block_shift;
 	ut32 inode_size;
 	ut64 blocks_per_ag;
+	ut64 blocks, log_start, log_blocks;
 	ut32 ag_shift;
 	ut32 num_ags;
 	BeosBlockRun root_dir;
@@ -473,6 +475,9 @@ static bool fs_bfs_mount(RFSRoot *root) {
 		ctx->blocks_per_ag = diff >= 63? (1ULL << 63): (1ULL << diff);
 	}
 	ctx->root_dir = sb.root_dir;
+	ctx->blocks = bfs_read64 (ctx, (ut8 *)&sb.num_blocks);
+	ctx->log_start = bfs_block_index (ctx, &sb.log_blocks);
+	ctx->log_blocks = bfs_read16 (ctx, (ut8 *)&sb.log_blocks.len);
 
 	// Walk the root directory tree
 	{
@@ -733,14 +738,81 @@ fail:
 	return false;
 }
 
-static RList *fs_bfs_dir(RFSRoot *root, const char *path, R_UNUSED ut64 id, int view) {
+static void bfs_evidence(RFSRoot *root, RList *files, void *user, ut64 offset, ut8 *buf, ut32 left) {
+	BeosFS *ctx = root->ptr;
+	if (bfs_read32 (ctx, buf) != BFS_INODE_MAGIC1) {
+		return;
+	}
+	BeosInode *inode = (BeosInode *)buf;
+	ut32 flags = bfs_read32 (ctx, (ut8 *)&inode->flags);
+	ut32 mode = bfs_read32 (ctx, (ut8 *)&inode->mode);
+	ut64 parent = *(ut64 *)user;
+	ut64 block = offset >> ctx->block_shift;
+	ut64 object = bfs_block_index (ctx, &inode->inode_num);
+	ut64 dir = bfs_block_index (ctx, &inode->parent);
+	bool journal = block >= ctx->log_start && block - ctx->log_start < ctx->log_blocks;
+	if ((!journal && (!(flags & BEFS_INODE_DELETED) || block != object))
+			|| (flags & BEFS_ATTR_INODE) || !object || object >= ctx->blocks || !dir || dir >= ctx->blocks
+			|| (parent && dir != parent) || (!bfs_is_regular_file (mode) && !bfs_is_directory (mode))
+			|| bfs_read16 (ctx, (ut8 *)&inode->inode_num.len) != 1
+			|| bfs_read32 (ctx, (ut8 *)&inode->inode_size) != ctx->inode_size) {
+		return;
+	}
+	BeosInodeCache *live = bfs_get_inode (ctx, object);
+	if (journal && live && live->inode && !memcmp (live->inode, buf, ctx->inode_size)) {
+		return;
+	}
+	char name[256];
+	BeosSmallData *attr = inode->small_data;
+	ut16 len = bfs_read16 (ctx, (ut8 *)&attr->data_size);
+	ut32 start = offsetof (BeosInode, small_data) + 12;
+	bool named = bfs_read16 (ctx, (ut8 *)&attr->name_size) == 1 && attr->name[0] == 0x13
+		&& len && len < sizeof (name) && start + len <= ctx->inode_size
+		&& !memchr (buf + start, '/', len) && !memchr (buf + start, 0, len);
+	if (named) {
+		memcpy (name, buf + start, len);
+		name[len] = 0;
+	} else {
+		snprintf (name, sizeof (name), "inode-%"PFMT64u, object);
+	}
+	RFSFile *file = r_fs_file_new (root, name);
+	file->type = bfs_is_directory (mode)? 'd': 'f';
+	file->size = bfs_read64 (ctx, (ut8 *)&inode->data.datastream.size);
+	file->uid = bfs_read32 (ctx, (ut8 *)&inode->uid);
+	file->gid = bfs_read32 (ctx, (ut8 *)&inode->gid);
+	file->flags = R_FS_FILE_CARVED | R_FS_FILE_HEURISTIC;
+	if (!named) {
+		file->flags |= R_FS_FILE_NAME_LOST;
+	}
+	if (flags & BEFS_INODE_DELETED) {
+		file->flags |= R_FS_FILE_DELETED;
+		if (live) {
+			file->flags |= R_FS_FILE_CONFLICT;
+		}
+	}
+	RFSFileEvidence *ev = r_fs_file_add_evidence (file, journal? "log-inode": "inode");
+	ev->record = block;
+	ev->object = object;
+	ev->metadata = root->delta + offset;
+	ev->parent = dir;
+	ev->protection = mode & 07777;
+	if (!r_list_append (files, file)) {
+		r_fs_file_free (file);
+	}
+}
+
+static RList *fs_bfs_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 	R_RETURN_VAL_IF_FAIL (root, NULL);
 
 	BeosFS *ctx = root->ptr;
 	if (!ctx || !ctx->mounted) {
 		return NULL;
 	}
-	RList *list = r_list_new ();
+	if (view & R_FS_VIEW_FORENSIC) {
+		ut64 parent = id? bfs_resolve_path (ctx, path): 0;
+		return id && !parent? NULL: fs_scan_blocks (root, &parent, ctx->delta, ctx->blocks, ctx->block_size, bfs_evidence);
+	}
+	RList *list = r_list_newf ((RListFree)r_fs_file_free);
 	if (!list) {
 		return NULL;
 	}

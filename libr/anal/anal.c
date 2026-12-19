@@ -579,14 +579,10 @@ static bool __nonreturn_print_commands(void *p, const char *k, const char *v) {
 
 static bool __nonreturn_print(void *p, const char *k, const char *v) {
 	NoreturnListCtx *ctx = p;
-	if (r_str_startswith (k, "func.") && strstr (k, ".noreturn") && r_str_is_true (v)) {
-		char *s = strdup (k + 5);
-		char *d = strchr (s, '.');
-		if (d) {
-			*d = 0;
-		}
-		r_strbuf_appendf (ctx->sb, "%s\n", s);
-		free (s);
+	if (r_str_startswith (k, "func.") && r_str_endswith (k, ".noreturn") && r_str_is_true (v)) {
+		// the name may hold dots (a demangled variadic one does): strip the suffix, not at a dot
+		const int len = strlen (k) - strlen ("func.") - strlen (".noreturn");
+		r_strbuf_appendf (ctx->sb, "%.*s\n", len, k + strlen ("func."));
 	}
 	if (r_str_startswith (k, "addr.")) {
 		char *off;
@@ -779,15 +775,27 @@ R_API bool r_anal_noreturn_at(RAnal *anal, ut64 addr) {
 	}
 	/* XXX this is very slow */
 	RAnalFunction *f = r_anal_get_function_at (anal, addr);
-	if (f) {
+	RFlagItem *fi = anal->flag_get? anal->flag_get (anal->flb.f, false, addr): NULL;
+	// A function named after its flag must use the same real name on later calls.
+	if (f && (!fi || !r_str_eq (f->name, fi->name))) {
 		if (r_anal_noreturn_at_name (anal, f->name)) {
 			return true;
 		}
 	}
-	RFlagItem *fi = anal->flag_get (anal->flb.f, false, addr);
 	if (fi) {
-		if (r_anal_noreturn_at_name (anal, fi->realname ? fi->realname : fi->name)) {
+		const char *name = fi->realname ? fi->realname : fi->name;
+		if (r_anal_noreturn_at_name (anal, name)) {
 			return true;
+		}
+		// Derive the type key from the signature because the flag may be an unrelated alias.
+		const char *args = fi->realname? strchr (name, '('): NULL;
+		if (args && args != name && r_str_endswith (args, ")")) {
+			char *key = r_name_filter_dup (name);
+			const bool is_noreturn = key && r_anal_noreturn_at_name (anal, key);
+			free (key);
+			if (is_noreturn) {
+				return true;
+			}
 		}
 	}
 	if (anal->opt.recursive_noreturn) {

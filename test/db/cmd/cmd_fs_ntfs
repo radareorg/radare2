@@ -128,11 +128,15 @@ wx 800000003800000000051800000028000c00000028000000700072006f006f006600000000000
 wv4 496 @ 0x14418
 wv2 41 @ 0x14428
 mdxj /root 65
+mdxvj /root 0~{[0].streams}
+mdxvj /root 65~{[1].source}
 miej /root 0x4000000000000003
 mgx /root 0x4000000000000003 -
 EOF2
 EXPECT=<<EOF2
 [{"type":"file","size":18432,"name":"data","id":65,"deleted":true,"flags":3},{"type":"file","size":12,"name":"ads:proof","id":4611686018427387907,"deleted":true,"flags":3}]
+1
+ads
 {"ranges":[{"logical":0,"physical":83416,"size":12,"flags":2}],"status":"complete","flags":1}
 Deleted ADS
 EOF2
@@ -324,6 +328,22 @@ mfuj /root unwritten
 EOF2
 EXPECT=<<EOF2
 {"ranges":[],"status":"complete"}
+EOF2
+EXPECT_ERR=
+RUN
+NAME=NTFS mdxv maps the MFT record and both sequence numbers
+FILE=gzip://bins/fs/ntfs-forensic/recovery.img.gz
+CMDS=<<EOF2
+e io.cache=true
+wv2 99 @ 0x5410
+mdxv /root 0~vanished.bin
+mdxvj /root 0~{[0].conflict}
+mdxvj /root
+EOF2
+EXPECT=<<EOF2
+deleted mft vanished.bin id=0x41 size=18432 modified=1795528896 record=65 parent=5 metadata=82944 generation=1 parent_generation=5 streams=0 heuristic conflict
+true
+[]
 EOF2
 EXPECT_ERR=
 RUN

@@ -221,12 +221,13 @@ R_API RBinImport *r_bin_import_clone(RBinImport *o) {
 }
 
 // site may point into relocs, which the append can move
-R_IPI void r_bin_reloc_slot_row(RVecRBinReloc *relocs, const RBinReloc *site, ut64 vaddr) {
+R_IPI void r_bin_reloc_slot_row(RVecRBinReloc *relocs, const RBinReloc *site, ut64 vaddr, bool is_slot) {
 	const RBinReloc copy = *site;
 	RBinReloc *row = RVecRBinReloc_emplace_back (relocs);
 	if (row) {
 		*row = copy;
 		row->to_slot = false;
+		row->is_slot = is_slot;
 		row->unwritten = false;
 		row->vaddr = vaddr;
 		row->import = copy.import? r_bin_import_clone (copy.import): NULL;

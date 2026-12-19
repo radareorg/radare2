@@ -5912,7 +5912,8 @@ static void afcr_result_registers(PJ *pj, RAnal *anal, const char *cc, const cha
 		return;
 	}
 	pj_ka (pj, key);
-	for (int i = 0; i < R_ANAL_CC_MAXARG; i++) {
+	int i;
+	for (i = 0; i < R_ANAL_CC_MAXARG; i++) {
 		const char *reg = getreg (anal, cc, i);
 		if (!reg) {
 			break;

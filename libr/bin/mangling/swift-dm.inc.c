@@ -101,6 +101,7 @@ typedef struct sdm_node_t {
 	char *text;
 	ut64 index;
 	bool has_index;
+	ut16 context_depth;
 	struct sdm_node_t **kids;
 	int nkids;
 	int kcap;
@@ -598,7 +599,13 @@ static SdmNode *sdm_swift_type(Sdm *d, int kind, const char *name) {
 static SdmNode *sdm_any_generic_type(Sdm *d, int kind) {
 	SdmNode *name = sdm_pop_if (d, is_decl_name);
 	SdmNode *ctx = sdm_pop_context (d);
-	SdmNode *ty = sdm_type (d, sdm_with2 (d, kind, ctx, name));
+	SdmNode *decl = sdm_with2 (d, kind, ctx, name);
+	// Stop building a context chain the printer cannot traverse.
+	if (!decl || ctx->context_depth >= SDM_MAX_DEPTH) {
+		return NULL;
+	}
+	decl->context_depth = ctx->context_depth + 1;
+	SdmNode *ty = sdm_type (d, decl);
 	sdm_addsub (d, ty);
 	return ty;
 }
