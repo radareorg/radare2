@@ -54,12 +54,12 @@ typedef struct {
 	ut32 sector_size, cluster_size, record_size;
 	NtfsStream mft, mft_bitmap, bitmap;
 	NtfsBitmapCache mft_cache, bitmap_cache;
-	RVecNtfsRun owners, bad, slack;
+	RVecNtfsRun owners, bad, slack, unwritten;
 	RVecNtfsData streams;
 	RList *names;
 	HtUP *nodes, *children;
 	bool geometry, native, dirty, catalog_ready, catalog_complete, owners_complete;
-	bool slack_complete;
+	bool slack_complete, unwritten_complete;
 } NtfsFS;
 
 typedef struct {
@@ -631,29 +631,29 @@ static bool ntfs_live_runs(NtfsFS *fs, const ut8 *record, ut64 id) {
 	return complete && status == R_FS_WALK_COMPLETE;
 }
 
-static bool ntfs_slack_add(NtfsFS *fs, const NtfsStream *stream) {
+static bool ntfs_span_add(RVecNtfsRun *spans, const NtfsStream *stream, ut64 from, ut64 to) {
 	if (stream->status != R_FS_WALK_COMPLETE) {
 		return stream->status == R_FS_WALK_UNSUPPORTED;
 	}
-	if (stream->size >= stream->allocated) {
+	if (from >= to) {
 		return true;
 	}
 	size_t i;
 	for (i = RVecNtfsRun_length (&stream->runs); i > 0; i--) {
 		const NtfsRun *run = RVecNtfsRun_at (&stream->runs, i - 1);
-		ut64 end = R_MIN (stream->allocated, run->logical + run->size);
-		if (end <= stream->size) {
+		ut64 end = R_MIN (to, run->logical + run->size);
+		if (end <= from) {
 			break;
 		}
-		ut64 start = R_MAX (stream->size, run->logical);
+		ut64 start = R_MAX (from, run->logical);
 		if (run->physical == UT64_MAX || start >= end) {
 			continue;
 		}
-		NtfsRun *slack = RVecNtfsRun_emplace_back (&fs->slack);
-		if (!slack) {
+		NtfsRun *span = RVecNtfsRun_emplace_back (spans);
+		if (!span) {
 			return false;
 		}
-		*slack = (NtfsRun){ 0, run->physical + (start - run->logical), end - start };
+		*span = (NtfsRun){ 0, run->physical + (start - run->logical), end - start };
 	}
 	return true;
 }
@@ -796,7 +796,8 @@ static void ntfs_data_finish(NtfsFS *fs, NtfsAttrIter *iter, size_t first, int s
 			fs->owners_complete = false;
 		}
 		if (in_use && iter->base_id != 8) {
-			fs->slack_complete &= ntfs_slack_add (fs, data);
+			fs->slack_complete &= ntfs_span_add (&fs->slack, data, data->size, data->allocated);
+			fs->unwritten_complete &= ntfs_span_add (&fs->unwritten, data, data->initialized, data->size);
 		}
 	}
 }
@@ -821,6 +822,7 @@ static bool ntfs_catalog(NtfsFS *fs) {
 	fs->catalog_ready = true;
 	fs->catalog_complete = true;
 	fs->slack_complete = true;
+	fs->unwritten_complete = true;
 	fs->owners_complete = fs->mft_bitmap.status == R_FS_WALK_COMPLETE;
 	fs->owners_complete &= fs->mft.status == R_FS_WALK_COMPLETE;
 	fs->owners_complete &= fs->mft_bitmap.initialized >= (fs->records + 7) / 8;
@@ -962,7 +964,8 @@ static bool ntfs_catalog(NtfsFS *fs) {
 		fs->catalog_complete &= status == R_FS_WALK_COMPLETE;
 		ntfs_data_finish (fs, &attrs, first_stream, status, in_use);
 		if (in_use && id != 8) {
-			fs->slack_complete &= ntfs_slack_add (fs, &data);
+			fs->slack_complete &= ntfs_span_add (&fs->slack, &data, data.size, data.allocated);
+			fs->unwritten_complete &= ntfs_span_add (&fs->unwritten, &data, data.initialized, data.size);
 		}
 		ht_su_free (streams);
 		ntfs_attrs_fini (&attrs);
@@ -972,6 +975,7 @@ static bool ntfs_catalog(NtfsFS *fs) {
 	ntfs_merge_runs (&fs->owners);
 	ntfs_merge_runs (&fs->bad);
 	ntfs_merge_runs (&fs->slack);
+	ntfs_merge_runs (&fs->unwritten);
 	ht_up_foreach (fs->children, ntfs_sort_children, NULL);
 	RListIter *iter;
 	NtfsName *name;
@@ -1621,19 +1625,45 @@ static RList *FSP(_forensic_dir)(RFSRoot *root, const char *path, ut64 id, int v
 	return result;
 }
 
+static int ntfs_emit_spans(NtfsFS *fs, RVecNtfsRun *spans, ut32 kind, RFSRange *run, RFSRangeCb cb, void *user) {
+	int status = R_FS_WALK_COMPLETE;
+	size_t i;
+	for (i = 0; i < RVecNtfsRun_length (spans); i++) {
+		const NtfsRun *span = RVecNtfsRun_at (spans, i);
+		ut64 cur = span->physical;
+		ut64 end = span->physical + span->size;
+		while (cur < end) {
+			ut64 cluster = cur / fs->cluster_size;
+			ut64 step = R_MIN (end, (cluster + 1) * fs->cluster_size) - cur;
+			int allocated = ntfs_bit (fs, &fs->bitmap, &fs->bitmap_cache, cluster);
+			if (allocated < 0) {
+				status = R_FS_WALK_ERROR;
+			} else if (allocated > 0 && !ntfs_run_at (&fs->bad, cluster* fs->cluster_size)) {
+				RFSRange next = { cur, fs->root->delta + cur, step, kind | R_FS_RANGE_ALLOCATED };
+				if (ntfs_emit_range (run, &next, cb, user) == R_FS_WALK_STOPPED) {
+					return R_FS_WALK_STOPPED;
+				}
+			}
+			cur += step;
+		}
+	}
+	return status;
+}
+
 static int FSP(_forensic_ranges)(RFSRoot *root, ut32 flags, RFSRangeCb cb, void *user) {
 	NtfsFS *fs = root->ptr;
-	if (!fs->native || !flags || (flags & ~(R_FS_RANGE_FREE | R_FS_RANGE_ALLOCATED | R_FS_RANGE_ORPHAN | R_FS_RANGE_BAD | R_FS_RANGE_UNKNOWN | R_FS_RANGE_SLACK))) {
+	if (!fs->native || !flags || (flags & ~(R_FS_RANGE_FREE | R_FS_RANGE_ALLOCATED | R_FS_RANGE_ORPHAN | R_FS_RANGE_BAD | R_FS_RANGE_UNKNOWN | R_FS_RANGE_SLACK | R_FS_RANGE_UNWRITTEN))) {
 		return R_FS_WALK_UNSUPPORTED;
 	}
 	ntfs_catalog (fs);
-	if (((flags & (R_FS_RANGE_ORPHAN | R_FS_RANGE_SLACK)) && !fs->owners_complete)
-			|| ((flags & R_FS_RANGE_SLACK) && !fs->slack_complete)) {
+	if (((flags & (R_FS_RANGE_ORPHAN | R_FS_RANGE_SLACK | R_FS_RANGE_UNWRITTEN)) && !fs->owners_complete)
+			|| ((flags & R_FS_RANGE_SLACK) && !fs->slack_complete)
+			|| ((flags & R_FS_RANGE_UNWRITTEN) && !fs->unwritten_complete)) {
 		return R_FS_WALK_ERROR;
 	}
 	RFSRange run = {0};
 	int status = R_FS_WALK_COMPLETE;
-	if (flags & ~R_FS_RANGE_SLACK) {
+	if (flags & ~(R_FS_RANGE_SLACK | R_FS_RANGE_UNWRITTEN)) {
 		ut64 cluster;
 		for (cluster = 0; cluster < fs->clusters; cluster++) {
 			ut64 offset = cluster * fs->cluster_size;
@@ -1666,27 +1696,22 @@ static int FSP(_forensic_ranges)(RFSRoot *root, ut32 flags, RFSRangeCb cb, void 
 			run.size = 0;
 		}
 	}
-	if (flags & R_FS_RANGE_SLACK) {
-		size_t i;
-		for (i = 0; i < RVecNtfsRun_length (&fs->slack); i++) {
-			NtfsRun *srun = RVecNtfsRun_at (&fs->slack, i);
-			ut64 cur = srun->physical;
-			ut64 end = srun->physical + srun->size;
-			while (cur < end) {
-				ut64 cluster = cur / fs->cluster_size;
-				ut64 cluster_end = (cluster + 1) * fs->cluster_size;
-				ut64 step = R_MIN (end, cluster_end) - cur;
-				int allocated = ntfs_bit (fs, &fs->bitmap, &fs->bitmap_cache, cluster);
-				if (allocated < 0) {
-					status = R_FS_WALK_ERROR;
-				} else if (allocated > 0 && !ntfs_run_at (&fs->bad, cluster * fs->cluster_size)) {
-					RFSRange next = { cur, root->delta + cur, step, R_FS_RANGE_SLACK | R_FS_RANGE_ALLOCATED };
-					if (ntfs_emit_range (&run, &next, cb, user) == R_FS_WALK_STOPPED) {
-						return R_FS_WALK_STOPPED;
-					}
-				}
-				cur += step;
-			}
+
+	const struct { ut32 kind; RVecNtfsRun *spans; } kinds[] = {
+		{ R_FS_RANGE_SLACK, &fs->slack },
+		{ R_FS_RANGE_UNWRITTEN, &fs->unwritten },
+	};
+	size_t k;
+	for (k = 0; k < R_ARRAY_SIZE (kinds); k++) {
+		if (!(flags & kinds[k].kind)) {
+			continue;
+		}
+		int span_status = ntfs_emit_spans (fs, kinds[k].spans, kinds[k].kind, &run, cb, user);
+		if (span_status == R_FS_WALK_STOPPED) {
+			return R_FS_WALK_STOPPED;
+		}
+		if (span_status != R_FS_WALK_COMPLETE) {
+			status = span_status;
 		}
 	}
 	return run.size && !cb (&run, user)? R_FS_WALK_STOPPED: status;
@@ -1728,6 +1753,7 @@ static void FSP(_forensic_umount)(RFSRoot *root) {
 	RVecNtfsRun_fini (&fs->owners);
 	RVecNtfsRun_fini (&fs->bad);
 	RVecNtfsRun_fini (&fs->slack);
+	RVecNtfsRun_fini (&fs->unwritten);
 	ht_up_free (fs->nodes);
 	ht_up_free (fs->children);
 	r_list_free (fs->names);
