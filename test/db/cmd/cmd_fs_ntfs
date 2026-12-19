@@ -294,3 +294,57 @@ true
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=ntfs search.in=fs.unwritten finds stale bytes past ValidDataLength
+FILE=gzip://bins/fs/ntfs-forensic/recovery.img.gz
+CMDS=<<EOF2
+e io.cache = true
+wx 554e5752495454454e @ 0x16cc80
+e search.verbose=false
+e fs.cwd=/root
+mfu /root unwritten
+e search.in=fs.unwritten
+/xj 554e5752495454454e
+/xj 496e697469616c697a6564204e544653
+e search.in=fs.slack
+/xj 554e5752495454454e
+e search.in=fs.allocated
+/xj 554e5752495454454e
+EOF2
+EXPECT=<<EOF2
+0x0016cc11 0x0016cc11 1007 0x82
+[{"addr":1494144,"type":"hexpair","data":"554e5752495454454e"}]
+[]
+[]
+[{"addr":1494144,"type":"hexpair","data":"554e5752495454454e"}]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=ntfs unwritten skips unallocated MFT records
+FILE=gzip://bins/fs/ntfs-forensic/recovery.img.gz
+CMDS=<<EOF2
+e io.cache=true
+# Clear in-use flag (0x0001 -> 0x0000) in MFT record 0x44 (/unwritten.bin) at 0x15016.
+wv2 0 @ 0x15016
+mfuj /root unwritten
+EOF2
+EXPECT=<<EOF2
+{"ranges":[],"status":"complete"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=ntfs unwritten is empty when ValidDataLength reaches the data size
+FILE=gzip://bins/fs/ntfs-forensic/recovery.img.gz
+CMDS=<<EOF2
+e io.cache=true
+# Set the initialized size of /unwritten.bin (DATA attribute + 56, at 0x15198) to its 1024-byte data size.
+wv8 1024 @ 0x15198
+mfuj /root unwritten
+EOF2
+EXPECT=<<EOF2
+{"ranges":[],"status":"complete"}
+EOF2
+EXPECT_ERR=
+RUN
