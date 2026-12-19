@@ -1,0 +1,48 @@
+NAME=GNU C6x reads within the aligned fetch packet and uses the next p-bit
+FILE=malloc://64
+ARGS=-a tms320.gnu
+CMDS=<<EOF
+e asm.cpu=c6x
+wx 2afe83076a00c007f209bf07
+pi 3
+wx 11bd41202afe8307
+aoj~{[0].size}
+aoj~{[0].pseudo}
+aoj~{[0].opex.packet.slots[0].predicate}
+aoj~{[0].opex.packet.slots[1].operands[1]}
+EOF
+EXPECT=<<EOF
+mvk .S2 2044,b15
+mvkh .S2 2147483648,b15
+and .D2 -8,b15,b15
+8
+if (b0) b 0x00020de8 || b15 = 2044
+{"reg":"b0","negated":false}
+{"type":"reg","value":"b15","size":4,"rw":2,"cycles":[1,1]}
+EOF
+RUN
+
+NAME=GNU C6x compact pair uses header p-bits
+FILE=malloc://64
+ARGS=-a tms320.gnu
+CMDS=<<EOF
+e asm.cpu=c6x
+wx 0000000000000000
+wx 010020e0 @28
+aoj~{[0].size}
+aoj~{[0].opex.packet.slots[1].bits}
+aoj~{[0].pseudo}
+wx 000020e0 @28
+aoj 2~{[0].size}
+aoj 2~{[1].addr}
+pi 1 @28
+EOF
+EXPECT=<<EOF
+4
+[[16,16]]
+a0 = a0 + a0 || a0 = a0 + a0
+2
+2
+<fetch packet header 0xe0200000>
+EOF
+RUN

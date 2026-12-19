@@ -148,6 +148,12 @@ static char *parse_slot(const char *data) {
 	RList *list = NULL;
 	if (sp) {
 		*sp++ = 0;
+		if (*sp == '.' && sp[1] && strchr ("DLMS", sp[1])) {
+			char *unit_end = strchr (sp, ' ');
+			if (unit_end) {
+				sp = unit_end + 1;
+			}
+		}
 		list = r_str_split_list (sp, ",", 0);
 		if (r_list_length (list) > 4) {
 			// no template takes that many operands, keep them all
