@@ -1086,6 +1086,9 @@ static RDisasmState *ds_init(RCore *core, bool for_json) {
 	ctx->pal_dirty = false;
 	// Compute the decode mask once based on display settings to avoid unnecessary work.
 	ds->decode_mask = R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_HINT | R_ARCH_OP_MASK_VAL | R_ARCH_OP_MASK_DISASM;
+	if (for_json) {
+		ds->decode_mask |= R_ARCH_OP_MASK_PACKET;
+	}
 	if (for_json || ds->use_esil || ds->show_emu || ds->show_cmt_esil || ds->show_emu_bb || (ds->asm_hints && ds->asm_hint_cdiv)) {
 		ds->decode_mask |= R_ARCH_OP_MASK_ESIL;
 	}
@@ -7438,7 +7441,7 @@ static void ds_capture_op(RDisasmState *ds, RVecDisasmOp *ops, bool assembly) {
 	}
 	*entry = (RAnalOp) {
 		.addr = op->addr, .type = op->type, .stackop = op->stackop,
-		.size = op->size, .delay = op->delay,
+		.size = op->size, .delay = op->delay, .vliw = op->vliw,
 	};
 	// A referenced value can change during the emulation pass.
 	if (assembly && ds->asm_instr && op->mnemonic && !op->refptr) {
@@ -8708,6 +8711,10 @@ R_IPI int r_core_print_disasm_json_ipi(RCore *core, ut64 addr, ut8 *buf, int nb_
 		}
 		if (ds->analop.val != UT64_MAX) {
 			pj_kn (pj, "val", ds->analop.val);
+		}
+		if (ds->analop.vliw < 0 && r_strbuf_length (&ds->analop.opex)) {
+			pj_k (pj, "opex");
+			pj_j (pj, r_strbuf_get (&ds->analop.opex));
 		}
 		pj_k (pj, "esil"); // split key and value to allow empty strings
 		pj_s (pj, R_STRBUF_SAFEGET (&ds->analop.esil));
