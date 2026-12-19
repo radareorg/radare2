@@ -135,11 +135,17 @@ static char *pdc_source(RCore *core, const char *cmd) {
 	return text;
 }
 
-static bool pdc_render(RCore *core, const char *cmd, RAnalFunction *fcn, bool visual, int color) {
+static bool pdc_render(RCore *core, const char *cmd, RAnalFunction *fcn, bool visual) {
+	const int color = r_config_get_i (core->config, "scr.color");
+	const bool debug = r_config_get_b (core->config, "cfg.debug");
+	const bool highlight = color && (core->vmode || debug || r_config_get_b (core->config, "pdc.highlight"));
+	if (!visual && !highlight) {
+		return false;
+	}
 	PdcTarget seek = pdc_target (core, fcn, core->addr);
 	ut64 pc_addr = core->visual.oldpc;
-	if (color && !core->vmode) {
-		pc_addr = r_config_get_b (core->config, "cfg.debug")? r_debug_reg_get (core->dbg, "PC"): r_reg_getv (core->anal->reg, "PC");
+	if (!core->vmode) {
+		pc_addr = debug? r_debug_reg_get (core->dbg, "PC"): r_reg_getv (core->anal->reg, "PC");
 	}
 	PdcTarget pc = pc_addr == core->addr? seek: pdc_target (core, fcn, pc_addr);
 	RCorePriv *priv = core->priv;
@@ -188,7 +194,7 @@ static bool pdc_render(RCore *core, const char *cmd, RAnalFunction *fcn, bool vi
 	const size_t first = visual && seek.line != SZT_MAX && seek.line > 5? seek.line - 5: 0;
 	for (i = first; mapped && i < count; i++) {
 		char *line = text + lines[i];
-		if (color && (i == seek.line || i == pc.line)) {
+		if (highlight && (i == seek.line || i == pc.line)) {
 			r_str_ansi_strip (line);
 			r_cons_printf (core->cons, "%s%s" Color_RESET "\n", i == pc.line? pc_color: Color_BGYELLOW Color_BLACK, line);
 		} else {
@@ -212,12 +218,11 @@ static bool pdc_run(RCore *core, const char *cmd, const char *rest) {
 		return !r_core_cmd0 (core, cmd);
 	}
 	const bool visual = core->vmode && visual_is_pdc (&core->visual);
-	const int color = r_config_get_i (core->config, "scr.color");
 	RAnalFunction *fcn = r_anal_get_fcn_in (core->anal, core->addr, 0);
 	if (!fcn) {
 		return !r_core_cmd0 (core, visual || (!builtin && !alias)? "pd $r": cmd);
 	}
-	if ((visual || color) && pdc_render (core, cmd, fcn, visual, color)) {
+	if (pdc_render (core, cmd, fcn, visual)) {
 		return true;
 	}
 	size_t before, after;
