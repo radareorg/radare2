@@ -3931,6 +3931,167 @@ static bool is_debug_build(struct MACH0_(obj_t) *mo) {
 	return false;
 }
 
+// Resolve the pointer slot that an import stub jumps through from its instructions.
+static bool import_stub_slot(struct MACH0_(obj_t) * mo, const ut8 *code, size_t len, ut64 pc, R_OUT ut64 *slot) {
+	switch (mo->hdr.cputype) {
+	case CPU_TYPE_X86_64:
+		if (len >= 6 && code[0] == 0xff && code[1] == 0x25) {
+			*slot = pc + 6 + (st64)(st32)r_read_le32 (code + 2);
+			return true;
+		}
+		return false;
+	case CPU_TYPE_X86:
+		if (len >= 6 && code[0] == 0xff && code[1] == 0x25) {
+			*slot = r_read_le32 (code + 2);
+			return true;
+		}
+		return false;
+#if R_BIN_MACH064
+	case CPU_TYPE_ARM64: {
+		if (len < 12) {
+			return false;
+		}
+		const ut32 i0 = r_read_le32 (code);
+		const ut32 i1 = r_read_le32 (code + 4);
+		const ut32 i2 = r_read_le32 (code + 8);
+		if (i0 == 0xd503201f && (i1 & 0xff000000) == 0x58000000) {
+			// nop; ldr xN, lit; br xN
+			const ut32 rt = i1 & 0x1f;
+			if (i2 != (0xd61f0000 | (rt << 5))) {
+				return false;
+			}
+			st64 imm = ((i1 >> 5) & 0x7ffff) << 2;
+			if (imm & (1 << 20)) {
+				imm -= 1 << 21;
+			}
+			*slot = pc + 4 + imm;
+			return true;
+		}
+		if ((i0 & 0x9f000000) != 0x90000000) {
+			return false;
+		}
+		const ut32 rd = i0 & 0x1f;
+		ut64 page;
+		if (!arm64_adrp_page (i0, pc, &page)) {
+			return false;
+		}
+		// adrp xN, page; ldr xN, [xN, #off]; br xN
+		if ((i1 & 0xffc00000) == 0xf9400000 && ((i1 >> 5) & 0x1f) == rd && (i1 & 0x1f) == rd
+				&& i2 == (0xd61f0000 | (rd << 5))) {
+			*slot = page + (((i1 >> 10) & 0xfff) << 3);
+			return true;
+		}
+		// adrp x17, page; add x17, x17, #off; ldr x16, [x17]; braa x16, x17
+		if (len >= 16 && rd == 17 && (i1 & 0xffc003ff) == 0x91000231
+				&& r_read_le32 (code + 8) == 0xf9400230 && r_read_le32 (code + 12) == 0xd71f0a11) {
+			*slot = page + ((i1 >> 10) & 0xfff);
+			return true;
+		}
+		return false;
+	}
+#endif
+	default:
+		return false;
+	}
+}
+
+static const char *bind_reloc_name_at(const RSkipList *relocs, ut64 addr) {
+	struct reloc_t key = { .addr = addr };
+	RSkipListNode *node = r_skiplist_find (relocs, &key);
+	const struct reloc_t *reloc = node? node->data: NULL;
+	return (reloc && reloc->name && reloc->name[0])? reloc->name: NULL;
+}
+
+// Name stubs whose indirect symbol table entries carry no symbol index (stripped
+// symtab) after the bind info of the slot they jump through.
+static void parse_bind_stubs(RBinFile *bf, struct MACH0_(obj_t) * mo) {
+	if (!bf || !bf->buf || !bf->bo || bf->bo->bin_obj != mo || !mo->sects || mo->big_endian || !mo->symbols_vec) {
+		return;
+	}
+	// with a symbol table the stubs are named from the indirect symbol table
+	if (mo->nsymtab > 0) {
+		return;
+	}
+	int i;
+	bool have_stubs = false;
+	for (i = 0; i < mo->nsects; i++) {
+		if ((mo->sects[i].flags & SECTION_TYPE) == S_SYMBOL_STUBS) {
+			have_stubs = true;
+			break;
+		}
+	}
+	if (!have_stubs) {
+		return;
+	}
+	SetU *named = set_u_new ();
+	if (!named) {
+		return;
+	}
+	RBinSymbol *sym;
+	R_VEC_FOREACH (mo->symbols_vec, sym) {
+		set_u_add (named, sym->vaddr);
+	}
+	const RSkipList *relocs = NULL;
+	for (i = 0; i < mo->nsects; i++) {
+		const struct MACH0_(section) *sect = &mo->sects[i];
+		const ut64 stub_size = sect->reserved2;
+		if ((sect->flags & SECTION_TYPE) != S_SYMBOL_STUBS || stub_size < 6
+				|| !fits_in (mo->size, sect->offset, sect->size)) {
+			continue;
+		}
+		ut64 off;
+		for (off = 0; off + stub_size <= sect->size; off += stub_size) {
+			const ut64 pc = sect->addr + off;
+			if (mo->limit > 0 && RVecRBinSymbol_length (mo->symbols_vec) >= (ut32)mo->limit) {
+				break;
+			}
+			if (set_u_contains (named, pc)) {
+				continue;
+			}
+			ut8 code[16];
+			const size_t len = R_MIN (sizeof (code), stub_size);
+			if (r_buf_read_at (bf->buf, sect->offset + off, code, len) != len) {
+				break;
+			}
+			ut64 slot;
+			if (!import_stub_slot (mo, code, len, pc, &slot)) {
+				continue;
+			}
+			if (!relocs) {
+				relocs = MACH0_(load_relocs) (mo);
+				if (!relocs) {
+					set_u_free (named);
+					return;
+				}
+			}
+			const char *name = bind_reloc_name_at (relocs, slot);
+			if (!name) {
+				continue;
+			}
+			// Remove the extra underscore that every import seems to have in Mach-O.
+			if (*name == '_') {
+				name++;
+			}
+			if (!*name) {
+				continue;
+			}
+			sym = RVecRBinSymbol_emplace_back (mo->symbols_vec);
+			memset (sym, 0, sizeof (RBinSymbol));
+			sym->name = r_bin_name_new (name);
+			sym->vaddr = pc;
+			sym->paddr = bf->bo->boffset + sect->offset + off;
+			sym->type = R_BIN_TYPE_FUNC_STR;
+			sym->bind = R_BIN_BIND_LOCAL_STR;
+			sym->forwarder = "NONE";
+			sym->is_imported = true;
+			sym->attr.lang = R_BIN_LANG_C;
+			sym->ordinal = RVecRBinSymbol_length (mo->symbols_vec) - 1;
+			set_u_add (named, pc);
+		}
+	}
+	set_u_free (named);
+}
+
 const bool MACH0_(load_symbols)(struct MACH0_(obj_t) * mo) {
 	R_RETURN_VAL_IF_FAIL (mo, false);
 	if (mo->symbols_loaded) {
@@ -3962,6 +4123,7 @@ const bool MACH0_(load_symbols)(struct MACH0_(obj_t) * mo) {
 #if R_BIN_MACH064
 	parse_swift_functions (bf, mo, first_unnamed);
 #endif
+	parse_bind_stubs (bf, mo);
 	if (has_strip_marker) {
 		mo->dbg_info |= R_BIN_DBG_STRIPPED;
 	}
