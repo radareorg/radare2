@@ -2981,7 +2981,7 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=pdc highlights sparse offsets and falls back on empty output
+NAME=pdc highlights sparse offsets on request or in debug mode and falls back on empty output
 FILE=malloc://64
 ARGS=-a x86 -b 64
 CMDS=<<EOF
@@ -2989,21 +2989,24 @@ wx 31c0c3
 af
 $backendj=${"code":"f()\\nfirst\\nsecond\\n}\\n","annotations":[{"type":"offset","offset":0,"start":0,"end":3},{"type":"offset","offset":0,"start":4,"end":9},{"type":"offset","offset":"2","start":10,"end":18}]}
 e cmd.pdc=$backend
+$backend=$plain-backend
 s 1
 aer PC=2
 e scr.color=1
 pdc
+pdc @e:pdc.highlight=true
 aer PC=0x80
 "$backendo=$    0x00000002    |offset-only"
-pdc
-$backend=$plain-backend
+e dbg.backend=esil
+pdc @e:cfg.debug=true
 e scr.color=0
-pdc
+pdc @e:pdc.highlight=true
 e cmd.pdc
 $backend=echo
 pdc @ 2~?ret
 EOF
 EXPECT=<<EOF
+plain-backend
 f()
 [43m[30mfirst[0m
 [41m[37msecond[0m

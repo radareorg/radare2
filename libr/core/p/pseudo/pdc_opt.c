@@ -697,14 +697,14 @@ char *pdc_optimize(RCore *core, char *code, const RVecDisasmOp *ops) {
 		RAnalOp *previous = pentry? pentry[0]: NULL;
 		// no more decoding from here on, so the profile-owned dst stays valid
 		PdcExpr expr = parse_expr (core, line);
-		bool delayed = (op && op->delay) || (previous && previous->delay);
-		bool pure = op && !delayed && expr.dst && expr.dst->type == R_REG_TYPE_GPR
+		bool barrier = (op && (op->delay || op->vliw < 0)) || (previous && previous->delay);
+		bool pure = op && !barrier && expr.dst && expr.dst->type == R_REG_TYPE_GPR
 			&& expr.dst->size == bits && op->stackop == R_ANAL_STACK_NULL
 			&& (!sp || expr.dst->arena != sp->arena || expr.dst->offset != sp->offset)
 			&& (!bp || expr.dst->arena != bp->arena || expr.dst->offset != bp->offset)
 			&& expr.rhs && !strpbrk (expr.rhs, ";=?") && prepare_expr (op, &expr)
 			&& freeze_pc (core, op, &expr, pc);
-		bool call = op && !delayed && expr.dst && expr.rhs && (op->type & R_ANAL_OP_TYPE_MASK) == R_ANAL_OP_TYPE_CALL;
+		bool call = op && !barrier && expr.dst && expr.rhs && (op->type & R_ANAL_OP_TYPE_MASK) == R_ANAL_OP_TYPE_CALL;
 		char *use = NULL;
 		bool remove = false;
 		bool fold = pure && next_safe && next.rhs && reg_dead (dead, expr.dst, 0)

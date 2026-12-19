@@ -337,7 +337,7 @@ static RCoreHelpMessage help_msg_pd = {
 	"pda", "", "disassemble all possible opcodes (byte per byte)",
 	"pdaj", "", "disassemble all possible opcodes (byte per byte) in JSON",
 	"pdb", "[j]", "disassemble basic block (j for JSON)",
-	"pdc", "[?][c]", "decompile with cmd.pdc, highlighting the seek and PC in color",
+	"pdc", "[?][c]", "decompile with cmd.pdc (see pdc.highlight)",
 	"pdcb", "", "decompile the current basic block using cmd.pdc",
 	"pdC", "", "show comments found in N instructions",
 	"pde", "[q|qq|j] N", "disassemble N instructions following execution flow from current PC",

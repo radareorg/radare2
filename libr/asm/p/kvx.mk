@@ -1,0 +1,11 @@
+OBJ_KVXPSEUDO+=$(LIBR)/arch/p/kvx/pseudo.o
+
+TARGET_KVXPSEUDO=parse_kvx_pseudo.${EXT_SO}
+STATIC_OBJ+=${OBJ_KVXPSEUDO}
+
+ifeq ($(WITHPIC),1)
+ALL_TARGETS+=${TARGET_KVXPSEUDO}
+${TARGET_KVXPSEUDO}: ${OBJ_KVXPSEUDO}
+	${CC} $(call libname,parse_kvx_pseudo) ${LIBDEPS} $(LDFLAGS) \
+		$(LDFLAGS_SHARED) ${CFLAGS} -o ${TARGET_KVXPSEUDO} ${OBJ_KVXPSEUDO}
+endif

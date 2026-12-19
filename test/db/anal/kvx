@@ -1,0 +1,116 @@
+NAME=KVX branch and parallel copy form one instruction
+FILE=malloc://16
+CMDS=<<EOF
+e asm.arch=kvx
+e asm.bits=64
+wx c00000880100006a0000d00f0000d00f
+aoj~{[0].opcode}
+aoj~{[0].delay}
+e anal.delay=true
+af
+afbj~{[0]}
+af-
+e anal.delay=false
+af
+afbj~{[0]}
+EOF
+EXPECT=<<EOF
+cb.dnez $r0? 0xc || copyd $r0 = $r1 ;;
+0
+{"addr":0,"size":8,"jump":12,"fail":8,"opaddr":0,"inputs":0,"outputs":2,"ninstr":1,"instrs":[0],"traced":0}
+{"addr":0,"size":8,"jump":12,"fail":8,"opaddr":0,"inputs":0,"outputs":2,"ninstr":1,"instrs":[0],"traced":0}
+EOF
+RUN
+
+NAME=KVX long packets and rewriting the same address
+FILE=malloc://32
+CMDS=<<EOF
+e asm.arch=kvx
+e asm.bits=64
+wx 0cf830e1001a00e0001a04e023000088000000882300009000000010
+aoj~{[0].size}
+wx 0c0830e100c200e0000a04e00c0640b81e000088000000880300009000000010
+aoj~{[0].size}
+wx 0100006a
+aoj~{[0].type}
+wx ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+aoj~{[0].type}
+wx 010000ea00000018
+aoj~{[0].type}
+EOF
+EXPECT=<<EOF
+28
+32
+mov
+ill
+ill
+EOF
+RUN
+
+NAME=KVX slot metadata survives disassembly and graph output
+FILE=malloc://32
+CMDS=<<EOF
+e asm.arch=kvx
+e asm.bits=64
+wx 010000ea0000046a0000d00f
+af
+aoj~{[0].opex.packet.slots[0]}
+pdj 1~{[0].opex.packet.modeled}
+pdfj~{ops[0].opex.packet.slots[1].unit}
+agfj~{[0].blocks[0].ops[0].opex.packet.slots[1].operands[1].value}
+wx 0cf830e1001a00e0001a04e023000088000000882300009000000010
+aoj~{[0].opex.packet.slots[1].bits}
+aoj~{[0].opex.packet.slots[2].bits}
+wx 010000ea0200006a
+aoj~{[0].opex.packet.modeled}
+pdj 1~{[0].esil}
+EOF
+EXPECT=<<EOF
+{"unit":"alu0","bits":[[0,32]],"mnemonic":"copyd","type":"mov","operands":[{"type":"reg","value":"r0","rw":2},{"type":"reg","value":"r1","rw":1}]}
+true
+alu1
+r0
+[[32,32],[96,32],[128,32]]
+[[64,32],[160,32],[192,32]]
+false
+
+EOF
+RUN
+
+NAME=KVX pseudo and pdc keep parallel assignments together
+FILE=malloc://12
+CMDS=<<EOF
+e asm.arch=kvx
+e asm.bits=64
+wx 010000ea0000046a0000d00f
+af
+pdc~parallel
+e asm.pseudo=true
+pi 2
+wx 0c0830e10c040038
+pi 1
+EOF
+EXPECT=<<EOF
+    parallel { r0 = r1 || r1 = r0 }
+parallel { r0 = r1 || r1 = r0 }
+return
+parallel { r12 = r12 + 0x20 || r0 = *(ut64 *)(r12 + 0x10) }
+EOF
+RUN
+
+NAME=KVX pdc captures a parallel condition before rewriting its source
+FILE=hex://c00000880100006a0000d00f0000d00f
+ARGS=-a kvx -b 64
+CMDS=<<EOF
+af
+pdc~taken_
+e pdc.optimize=false
+pdc~taken_
+EOF
+EXPECT=<<EOF
+    parallel { taken_0 = (r0 != 0) || r0 = r1 } // likely
+    if (!(taken_0)) {
+    parallel { taken_0 = (r0 != 0) || r0 = r1 } // likely
+    if (!(taken_0)) {
+EOF
+RUN
