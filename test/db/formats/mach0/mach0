@@ -630,3 +630,23 @@ mach0.cs.cms.offset=0x88ea
 mach0.cs.cms.size=0x1162
 EOF
 RUN
+
+
+NAME=mach0 stubs named from bind info when the symtab is empty
+FILE=bins/mach0/Alamofire-stripped
+CMDS=<<EOF
+is~imp.~?
+fd @ 0x67e20
+e bin.demangle=false
+isq~^0x00067160
+isq~^0x00067e20
+isq~^0x000680f0
+EOF
+EXPECT=<<EOF
+333
+sym.imp.swift_dynamicCast
+0x00067160 0 imp.$s10Foundation10URLRequestV10httpMethodSSSgvg
+0x00067e20 0 imp.swift_dynamicCast
+0x000680f0 0 imp.swift_willThrow
+EOF
+RUN
