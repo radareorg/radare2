@@ -97,3 +97,20 @@ return
 parallel { r12 = r12 + 0x20 || r0 = *(ut64 *)(r12 + 0x10) }
 EOF
 RUN
+
+NAME=KVX pdc captures a parallel condition before rewriting its source
+FILE=hex://c00000880100006a0000d00f0000d00f
+ARGS=-a kvx -b 64
+CMDS=<<EOF
+af
+pdc~taken_
+e pdc.optimize=false
+pdc~taken_
+EOF
+EXPECT=<<EOF
+    parallel { taken_0 = (r0 != 0) || r0 = r1 } // likely
+    if (!(taken_0)) {
+    parallel { taken_0 = (r0 != 0) || r0 = r1 } // likely
+    if (!(taken_0)) {
+EOF
+RUN
