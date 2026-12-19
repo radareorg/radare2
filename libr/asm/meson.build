@@ -28,6 +28,7 @@ r_asm_sources = [
   '../arch/p/m68k_cs/pseudo.c',
   '../arch/p/e0c62/pseudo.c',
   '../arch/p/evm/pseudo.c',
+  '../arch/p/kvx/pseudo.c',
   '../arch/p/ptx/pseudo.c',
   '../arch/p/hppa/pseudo.c',
   '../arch/p/dalvik/pseudo.c',

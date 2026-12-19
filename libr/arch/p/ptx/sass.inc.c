@@ -273,6 +273,73 @@ static const char *sm110_pred_name(ut8 pred) {
 	return names[pred];
 }
 
+static void sm110_opex(RAnalOp *op) {
+	const ut8 *buf = op->bytes;
+	const ut32 control = r_read_le32 (buf + 8);
+	const ut32 sched = r_read_le32 (buf + 12) >> 9;
+	PJ *pj = pj_new ();
+	if (!pj) {
+		return;
+	}
+	pj_o (pj);
+	pj_ko (pj, "simt");
+	pj_ks (pj, "predicate", sm110_pred_name (buf[1] >> 4));
+	if (buf[0] == 0x43 || buf[0] == 0x44 || buf[0] == 0x47) {
+		pj_ks (pj, "target_predicate", sm110_pred_name ((control >> 23) & 15));
+	}
+	pj_ko (pj, "schedule");
+	pj_ki (pj, "raw", sched);
+	pj_ki (pj, "stall", sched & 15);
+	pj_ki (pj, "yield_bit", (sched >> 4) & 1);
+	pj_ki (pj, "write_barrier", (sched >> 5) & 7);
+	pj_ki (pj, "read_barrier", (sched >> 8) & 7);
+	pj_ki (pj, "wait_mask", (sched >> 11) & 63);
+	pj_ki (pj, "reuse_mask", (sched >> 17) & 15);
+	pj_end (pj);
+	int uniform = -1;
+	switch (buf[0]) {
+	case 0x81:
+	case 0x86:
+		pj_ks (pj, "space", "global");
+		uniform = buf[0] == 0x81? buf[4]: buf[8];
+		break;
+	case 0x87:
+		pj_ks (pj, "space", "local");
+		break;
+	case 0x82:
+	case 0xac:
+		pj_ks (pj, "space", "constant");
+		if (buf[0] == 0xac) {
+			uniform = buf[2];
+		}
+		break;
+	case 0x10:
+	case 0x24:
+		if (buf[0] == 0x10? (buf[1] & 15) == 12: buf[1] != 0x88) {
+			uniform = buf[4];
+		}
+		break;
+	case 0x43:
+	case 0x44:
+		if (control & (1U << 27)) {
+			uniform = buf[3];
+		}
+		break;
+	}
+	if (uniform >= 0) {
+		char reg[8];
+		fmt_ureg (reg, sizeof (reg), uniform);
+		pj_ko (pj, "uniform");
+		pj_ks (pj, "reg", reg);
+		pj_ki (pj, "rw", buf[0] == 0xac? 2: 1);
+		pj_end (pj);
+	}
+	pj_end (pj);
+	pj_end (pj);
+	r_strbuf_set (&op->opex, pj_string (pj));
+	pj_free (pj);
+}
+
 static bool decode_sm110(RAnalOp *op, RArchDecodeMask mask) {
 	const ut8 *buf = op->bytes;
 	const ut8 dst = buf[2];
@@ -303,7 +370,7 @@ static bool decode_sm110(RAnalOp *op, RArchDecodeMask mask) {
 	case 0x10:
 		mnemonic = "iadd3";
 		op->type = R_ANAL_OP_TYPE_ADD;
-		if (buf[1] == 0x7c) {
+		if ((buf[1] & 15) == 12) {
 			if (disasm) {
 				op->mnemonic = r_str_newf ("iadd3 %s, p0, pt, r%u, ur%u, rz", rd, buf[3], buf[4]);
 			}
@@ -513,6 +580,9 @@ static bool decode_sm110(RAnalOp *op, RArchDecodeMask mask) {
 		return false;
 	}
 	op->size = 16;
+	if (mask & R_ARCH_OP_MASK_OPEX) {
+		sm110_opex (op);
+	}
 	return mnemonic != NULL;
 }
 

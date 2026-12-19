@@ -6,6 +6,7 @@
 #include <r_arch.h>
 
 #include "kvx.h"
+#include "../packet.h"
 
 static const char *kvx_reg_profile = ""
 	"=PC	pc\n"
@@ -222,72 +223,337 @@ static const char *kvx_reg_profile = ""
 	"gpr	es	.64 1696 0\n"
 	;
 
-/* The bundle store several instruction that cannot be disassembled
- * individually, but each instructions should be printed on it's own
- * line for readability. The function kvx_next_insn does all the magic
- * of figuring out if the next instruction is already decoded in this
- * bundle or if it needs to decode a new bundle.
- * The bundle_t struct is now allocated per RArchSession in init/fini.
- */
-
-static bool kvx_init(RArchSession *s) {
-	R_RETURN_VAL_IF_FAIL (s && !s->data, false);
-	s->data = R_NEW0 (bundle_t);
-	return s->data? true: false;
+static void print_slot(RStrBuf *sb, const insn_t *insn, ut64 addr) {
+	if (r_strbuf_length (sb)) {
+		r_strbuf_append (sb, " || ");
+	}
+	if (!insn->opc) {
+		r_strbuf_append (sb, "invalid");
+		return;
+	}
+	r_strbuf_append (sb, insn->opc->mnemonic);
+	const char *fmt = insn->opc->format;
+	if (*fmt) {
+		r_strbuf_append (sb, " ");
+	}
+	int i;
+	for (i = 0; i < insn->count; i++) {
+		const char *field = strstr (fmt, "%s");
+		if (!field) {
+			break;
+		}
+		r_strbuf_append_n (sb, fmt, field - fmt);
+		const operand_t *arg = &insn->operands[i];
+		if (arg->type == KVX_OPER_TYPE_REG) {
+			r_strbuf_append (sb, arg->reg);
+		} else {
+			r_strbuf_appendf (sb, "0x%" PFMT64x, arg->imm + (arg->type == KVX_OPER_TYPE_OFF? addr: 0));
+		}
+		fmt = field + 2;
+	}
+	r_strbuf_append (sb, fmt);
 }
 
-static bool kvx_fini(RArchSession *s) {
-	R_FREE (s->data);
+static ut32 slot_type(const insn_t *insn) {
+	if (insn->opc) {
+		const char *name = insn->opc->mnemonic;
+		if (!strcmp (name, "make") || !strcmp (name, "get") || !strcmp (name, "set")) {
+			return R_ANAL_OP_TYPE_MOV;
+		}
+		if (insn->opc->type) {
+			return insn->opc->type;
+		}
+	}
+	return R_ANAL_OP_TYPE_UNK;
+}
+
+static void analyze_slot(RAnalOp *op, const insn_t *insn, bool single) {
+	ut32 type = slot_type (insn);
+	switch (type) {
+	case R_ANAL_OP_TYPE_CJMP:
+	case R_ANAL_OP_TYPE_JMP:
+	case R_ANAL_OP_TYPE_CALL:
+		if (insn->count && insn->operands[insn->count - 1].type == KVX_OPER_TYPE_OFF) {
+			op->jump = op->addr + insn->operands[insn->count - 1].imm;
+		}
+		if (type != R_ANAL_OP_TYPE_JMP) {
+			op->fail = op->addr + op->size;
+		}
+		op->eob = type != R_ANAL_OP_TYPE_CALL;
+		break;
+	case R_ANAL_OP_TYPE_RCALL:
+		op->fail = op->addr + op->size;
+		break;
+	case R_ANAL_OP_TYPE_RJMP:
+	case R_ANAL_OP_TYPE_RET:
+		op->eob = true;
+		break;
+	default:
+		if (!single) {
+			return;
+		}
+		break;
+	}
+	op->type = type;
+	if (insn->opc) {
+		op->cond = insn->opc->cond;
+	}
+}
+
+static const char *reg_name(const operand_t *arg) {
+	return arg->reg && *arg->reg == '$'? arg->reg + 1: arg->reg;
+}
+
+static int mem_width(const char *name) {
+	if (!strcmp (name, "ld") || !strcmp (name, "sd")) {
+		return 8;
+	}
+	if (!strcmp (name, "lwz") || !strcmp (name, "sw")) {
+		return 4;
+	}
+	if (!strcmp (name, "lhz") || !strcmp (name, "sh")) {
+		return 2;
+	}
+	return (!strcmp (name, "lbz") || !strcmp (name, "sb"))? 1: 0;
+}
+
+static void slot_json(PJ *pj, RAnalOp *op, const insn_t *insn, int issue) {
+	static const char *units[] = { "bcu", "tca", "alu0", "alu1", "mau", "lsu" };
+	const char *name = insn->opc? insn->opc->mnemonic: "invalid";
+	ut32 type = slot_type (insn);
+	const operand_t *args = insn->operands;
+	int width = mem_width (name);
+	bool store = type == R_ANAL_OP_TYPE_STORE;
+	int i;
+	pj_o (pj);
+	pj_ks (pj, "unit", units[issue]);
+	pj_ka (pj, "bits");
+	for (i = 0; i < insn->len; i++) {
+		packet_bits (pj, insn->offsets[i], 32);
+	}
+	pj_end (pj);
+	pj_ks (pj, "mnemonic", name);
+	pj_ks (pj, "type", r_arch_optype_tostring (type));
+	if (issue == BUNDLE_ISSUE_BCU) {
+		if (op->jump != UT64_MAX) {
+			pj_kn (pj, "jump", op->jump);
+		}
+		if (op->fail != UT64_MAX) {
+			pj_kn (pj, "fail", op->fail);
+		}
+	}
+	bool predicated = insn->opc && r_str_startswith (insn->opc->format, "%s?");
+	if (predicated && args->type == KVX_OPER_TYPE_REG) {
+		const char *condition = strrchr (name, '.');
+		pj_ko (pj, "predicate");
+		pj_ks (pj, "reg", reg_name (args));
+		pj_ks (pj, "condition", condition? condition + 1: name);
+		pj_end (pj);
+	}
+	pj_ka (pj, "operands");
+	for (i = 0; i < insn->count; i++) {
+		const operand_t *arg = &args[i];
+		pj_o (pj);
+		if (width && i == (store? 0: 1)) {
+			pj_ks (pj, "type", "mem");
+			pj_ks (pj, "base", reg_name (&args[++i]));
+			if (arg->type == KVX_OPER_TYPE_REG) {
+				pj_ks (pj, "index", reg_name (arg));
+			} else {
+				pj_kN (pj, "disp", arg->imm);
+			}
+			pj_ki (pj, "size", width);
+			pj_ki (pj, "rw", store? 2: 1);
+		} else if (arg->type == KVX_OPER_TYPE_REG) {
+			pj_ks (pj, "type", "reg");
+			pj_ks (pj, "value", reg_name (arg));
+			if (insn->opc && strstr (insn->opc->format, "%s = ") && i == (int)predicated) {
+				pj_ki (pj, "rw", 2);
+			} else {
+				pj_ki (pj, "rw", 1);
+			}
+		} else {
+			r_strf_buffer (24);
+			ut64 value = arg->imm + (arg->type == KVX_OPER_TYPE_OFF? op->addr: 0);
+			pj_ks (pj, "type", "imm");
+			pj_ks (pj, "value", r_strf ("0x%" PFMT64x, value));
+		}
+		pj_end (pj);
+	}
+	if (type == R_ANAL_OP_TYPE_CALL || type == R_ANAL_OP_TYPE_RCALL || !strcmp (name, "ret")) {
+		pj_o (pj);
+		pj_ks (pj, "type", "reg");
+		pj_ks (pj, "value", "ra");
+		pj_ki (pj, "rw", type == R_ANAL_OP_TYPE_RET? 1: 2);
+		pj_kb (pj, "implicit", true);
+		pj_end (pj);
+	}
+	pj_end (pj);
+	pj_end (pj);
+}
+
+static void push_operand(RStrBuf *sb, const operand_t *arg) {
+	if (arg->type == KVX_OPER_TYPE_REG) {
+		r_strbuf_appendf (sb, "%s,", reg_name (arg));
+	} else {
+		r_strbuf_appendf (sb, "0x%" PFMT64x ",", arg->imm);
+	}
+}
+
+static bool lift_packet(RAnalOp *op, const bundle_t *bundle, RStrBuf *sb) {
+	const char *dst[KVX_MAX_BUNDLE_ISSUE] = {0};
+	int store = 0;
+	int i;
+	// Resolve every input on the ESIL stack before committing any results.
+	for (i = 0; i < KVX_MAX_BUNDLE_ISSUE; i++) {
+		const insn_t *insn = &bundle->issue[i];
+		if (!insn->len) {
+			continue;
+		}
+		if (!insn->opc) {
+			return false;
+		}
+		const operand_t *args = insn->operands;
+		const char *name = insn->opc->mnemonic;
+		const char *binary = NULL;
+		if (!strcmp (name, "nop") || !strcmp (name, "goto") || !strcmp (name, "call") || !strcmp (name, "ret")) {
+			continue;
+		}
+		if (!strcmp (name, "igoto") || !strcmp (name, "icall")) {
+			r_strbuf_appendf (sb, "%s,NUM,", reg_name (args));
+			continue;
+		}
+		if (!strcmp (name, "cb.dnez") || !strcmp (name, "cb.deqz")
+				|| !strcmp (name, "cb.wnez") || !strcmp (name, "cb.weqz")) {
+			r_strbuf_appendf (sb, "%s,%s%s", reg_name (args),
+				name[3] == 'w'? "0xffffffff,&,": "", name[4] == 'n'? "!,!,": "!,");
+			continue;
+		}
+		int width = mem_width (name);
+		if (width && *name == 's') {
+			store = width;
+			push_operand (sb, &args[2]);
+			r_strbuf_append (sb, "NUM,");
+			push_operand (sb, args);
+			push_operand (sb, &args[1]);
+			r_strbuf_append (sb, "+,");
+			continue;
+		}
+		if (args->type != KVX_OPER_TYPE_REG) {
+			return false;
+		}
+		dst[i] = reg_name (args);
+		int j;
+		for (j = 0; j < i; j++) {
+			if (dst[j] && !strcmp (dst[j], dst[i])) {
+				return false;
+			}
+		}
+		if (width) {
+			push_operand (sb, &args[1]);
+			push_operand (sb, &args[2]);
+			r_strbuf_appendf (sb, "+,[%d],", width);
+			continue;
+		}
+		if (!strcmp (name, "copyd") || !strcmp (name, "make")
+				|| (!strcmp (name, "get") && !strcmp (reg_name (&args[1]), "ra"))
+				|| (!strcmp (name, "set") && !strcmp (dst[i], "ra"))) {
+			push_operand (sb, &args[1]);
+			if (args[1].type == KVX_OPER_TYPE_REG) {
+				r_strbuf_append (sb, "NUM,");
+			}
+			continue;
+		}
+		if (!strcmp (name, "addd")) {
+			binary = "+";
+		} else if (!strcmp (name, "andd")) {
+			binary = "&";
+		} else if (!strcmp (name, "ord")) {
+			binary = "|";
+		} else if (!strcmp (name, "xord")) {
+			binary = "^";
+		} else {
+			return false;
+		}
+		push_operand (sb, &args[2]);
+		push_operand (sb, &args[1]);
+		r_strbuf_appendf (sb, "%s,", binary);
+	}
+	if (store) {
+		r_strbuf_appendf (sb, "=[%d],", store);
+	}
+	for (i = KVX_MAX_BUNDLE_ISSUE - 1; i >= 0; i--) {
+		if (dst[i]) {
+			r_strbuf_appendf (sb, "%s,=,", dst[i]);
+		}
+	}
+	if (op->type == R_ANAL_OP_TYPE_CALL || op->type == R_ANAL_OP_TYPE_RCALL) {
+		r_strbuf_appendf (sb, "0x%" PFMT64x ",ra,=,", op->fail);
+	}
+	switch (op->type) {
+	case R_ANAL_OP_TYPE_CJMP:
+		r_strbuf_appendf (sb, "?{,0x%" PFMT64x ",pc,=,},", op->jump);
+		break;
+	case R_ANAL_OP_TYPE_JMP:
+	case R_ANAL_OP_TYPE_CALL:
+		r_strbuf_appendf (sb, "0x%" PFMT64x ",pc,=,", op->jump);
+		break;
+	case R_ANAL_OP_TYPE_RET:
+		// Only the BCU can set ra, so a parallel slot cannot overwrite it.
+		r_strbuf_append (sb, "ra,pc,=,");
+		break;
+	case R_ANAL_OP_TYPE_RJMP:
+	case R_ANAL_OP_TYPE_RCALL:
+		r_strbuf_append (sb, "pc,=,");
+		break;
+	}
+	if (r_strbuf_length (sb)) {
+		r_strbuf_slice (sb, 0, r_strbuf_length (sb) - 1);
+	} else {
+		r_strbuf_append (sb, ",");
+	}
 	return true;
 }
 
 static bool kvx_op(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
-	bundle_t *bundle = a->data;
-	const ut64 addr = op->addr;
-	const size_t len = op->size;
-	const ut8 *data = op->bytes;
-	char strasm[64];
-	R_RETURN_VAL_IF_FAIL (a && op, false);
-
-	if (addr % 4) {
-		return false; /* unaligned */
+	bundle_t bundle = {0};
+	if (op->addr % 4 || !kvx_bundle_decode (&bundle, op->bytes, op->size)) {
+		return false;
 	}
-
-	insn_t *insn = kvx_next_insn (bundle, addr, data, len);
-	if (!insn) {
-		return false; /* invalid */
+	op->size = bundle.size;
+	op->vliw = -bundle.count;
+	op->type = R_ANAL_OP_TYPE_UNK;
+	PJ *pj = mask & (R_ARCH_OP_MASK_OPEX | R_ARCH_OP_MASK_PACKET)? packet_begin (): NULL;
+	RStrBuf text = {0};
+	int i;
+	for (i = 0; i < KVX_MAX_BUNDLE_ISSUE; i++) {
+		const insn_t *insn = &bundle.issue[i];
+		if (insn->len) {
+			analyze_slot (op, insn, bundle.count == 1);
+			if (pj) {
+				slot_json (pj, op, insn, i);
+			}
+			if (mask & R_ARCH_OP_MASK_DISASM) {
+				print_slot (&text, insn, op->addr);
+			}
+		}
 	}
-	op->addr = addr;
-	op->size = insn->len * sizeof (ut32);
-
-	if (insn->opc) {
-		if (mask & R_ARCH_OP_MASK_DISASM) {
-			kvx_instr_print (insn, addr, strasm, sizeof (strasm));
-			op->mnemonic = strdup (strasm);
-		}
-
-		op->type = insn->opc->type;
-		op->cond = insn->opc->cond;
-		/* The delay slot a bit misused here, as it is used to make every
-		 * instructions in a bundle completes at the same time/address, for
-		 * example branch instruction comes first but will be effective
-		 * at the end of the bundle: after the remaining instructions. */
-		op->delay = insn->rem;
-		if ((op->type & R_ANAL_OP_TYPE_CJMP) == R_ANAL_OP_TYPE_CJMP) {
-			/* if fail goto next bundle */
-			op->fail = bundle->addr + bundle->size;
-		}
-		if ((op->type & R_ANAL_OP_TYPE_JMP) == R_ANAL_OP_TYPE_JMP) {
-			op->jump = kvx_instr_jump (insn, addr);
-		}
-		if ((op->type & R_ANAL_OP_TYPE_RET) == R_ANAL_OP_TYPE_RET) {
-			op->eob = true;
-		}
-	} else {
-		op->type = R_ANAL_OP_TYPE_UNK;
+	if (mask & R_ARCH_OP_MASK_DISASM) {
+		r_strbuf_append (&text, " ;;");
+		op->mnemonic = r_strbuf_drain_nofree (&text);
 	}
-
-	return op->size;
+	if (pj || (mask & R_ARCH_OP_MASK_ESIL)) {
+		RStrBuf esil = {0};
+		bool modeled = lift_packet (op, &bundle, &esil);
+		if (modeled && (mask & R_ARCH_OP_MASK_ESIL)) {
+			r_strbuf_copy (&op->esil, &esil);
+		}
+		r_strbuf_fini (&esil);
+		if (pj) {
+			packet_end (pj, op, modeled);
+		}
+	}
+	return true;
 }
 
 static int kvx_info(RArchSession *a, ut32 query) {
@@ -295,7 +561,8 @@ static int kvx_info(RArchSession *a, ut32 query) {
 	case R_ARCH_INFO_MINOP_SIZE:
 		return 4;
 	case R_ARCH_INFO_MAXOP_SIZE:
-		return 12;
+		return KVX_MAX_BUNDLE_WORDS * 4;
+	case R_ARCH_INFO_INVOP_SIZE:
 	case R_ARCH_INFO_CODE_ALIGN:
 		return 4;
 	case R_ARCH_INFO_DATA_ALIGN:
@@ -319,8 +586,6 @@ const RArchPlugin r_arch_plugin_kvx = {
 	.arch = "kvx",
 	.bits = R_SYS_BITS_PACK1 (64),
 	.endian = R_SYS_ENDIAN_LITTLE,
-	.init = kvx_init,
-	.fini = kvx_fini,
 	.info = kvx_info,
 	.regs = kvx_regs,
 	.decode = kvx_op,

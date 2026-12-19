@@ -1069,6 +1069,38 @@ static RAnalBlock *pending_block(PDCState *state, RBitset *vis, ut64 addr) {
 	return bb;
 }
 
+static const char *line_after_addr(const char *line, ut64 * R_NULLABLE addr);
+static ut64 goto_target(PDCState *state, const char *tok);
+
+static char *capture_parallel_branch(PDCState *state, RAnalBlock *bb, const char *raw) {
+	const char *packet = strstr (raw, "parallel { if (");
+	if (!packet) {
+		return NULL;
+	}
+	const char *line = packet;
+	while (line > raw && line[-1] != '\n') {
+		line--;
+	}
+	if (r_str_trim_head_ro (line_after_addr (line, NULL)) != packet) {
+		return NULL;
+	}
+	const char *open = strchr (packet, '(');
+	const char *close = call_args_end (open + 1);
+	if (!close || !r_str_startswith (close, ") goto ") || goto_target (state, close + 7) != bb->jump) {
+		return NULL;
+	}
+	const char *rest = strstr (close, " || ");
+	const char *end = strchr (close, '\n');
+	if (!rest || !end || rest > end) {
+		return NULL;
+	}
+	// The condition uses the same incoming registers as the other slots.
+	const ut64 at = bb_cond_addr (bb);
+	return r_str_newf ("%.*sparallel { taken_%" PFMT64x " = %.*s%.*s\n%.*sif (taken_%" PFMT64x ") goto 0x%" PFMT64x "%s",
+		(int)(packet - raw), raw, at, (int)(close - open + 1), open, (int)(end - rest), rest,
+		(int)(packet - line), line, at, bb->jump, end);
+}
+
 static void emulate_block(PDCState *state, RAnalBlock *bb, HtUP *bytes, const ut8 *saved, int len) {
 	RCore *core = state->core;
 	RReg *reg = core->anal->reg;
@@ -1096,7 +1128,13 @@ static void emulate_block(PDCState *state, RAnalBlock *bb, HtUP *bytes, const ut
 	r_cons_push (cons);
 	// pD would shrink the blocksize to bb->size, which clips string arguments.
 	r_core_print_disasm_with_ops (core, bb->addr, buf, bb->size, bb->size, 0, NULL, true, false, NULL, NULL, ops, state->show_asm);
-	block->raw = strdup (r_str_get (r_cons_get_buffer (cons, NULL)));
+	const char *raw = r_str_get (r_cons_get_buffer (cons, NULL));
+	if (bb->fail != UT64_MAX && bb->jump != UT64_MAX) {
+		block->raw = capture_parallel_branch (state, bb, raw);
+	}
+	if (!block->raw) {
+		block->raw = strdup (raw);
+	}
 	r_cons_pop (cons);
 	r_core_seek (core, oaddr, true);
 	r_config_set_b (core->config, "scr.html", html);

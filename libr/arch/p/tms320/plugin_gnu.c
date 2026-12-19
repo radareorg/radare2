@@ -3,14 +3,13 @@
 #define R_LOG_ORIGIN "arch.tms320.gnu"
 
 #include <r_arch.h>
+#include "../packet.h"
+#include "tic6x_slot.h"
 #include "../../include/disas-asm.h"
 
 static int tms320_buffer_read_memory(bfd_vma memaddr, bfd_byte *myaddr, ut32 length, struct disassemble_info *info) {
-	int delta = (memaddr - info->buffer_vma);
-	if (delta < 0) {
-		return -1; // disable backward reads
-	}
-	if ((delta + length) > info->buffer_length) {
+	ut64 delta = memaddr - info->buffer_vma;
+	if (delta > info->buffer_length || length > info->buffer_length - delta) {
 		return -1;
 	}
 	ut8 *bytes = info->buffer;
@@ -28,6 +27,131 @@ static void memory_error_func(int status, bfd_vma memaddr, struct disassemble_in
 
 DECLARE_GENERIC_PRINT_ADDRESS_FUNC_NOGLOBALS()
 DECLARE_GENERIC_FPRINTF_FUNC_NOGLOBALS()
+
+static bool c6x_packet(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
+	const int prefix = op->addr & 31;
+	ut8 fetch[64] = {0};
+	int len = R_MIN (op->size, (int)sizeof (fetch) - prefix);
+	if ((prefix & 1) || len < 2) {
+		return false;
+	}
+	// The last word of the aligned fetch packet identifies compact pairs.
+	RBin *bin = R_UNWRAP2 (as->arch, binb.bin);
+	if (bin && bin->iob.read_at && (prefix + len < 32 || (prefix & 2))) {
+		bin->iob.read_at (bin->iob.io, op->addr - prefix, fetch, 32);
+	}
+	memcpy (fetch + prefix, op->bytes, len);
+	RStrBuf text = {0};
+	struct disassemble_info info = {0};
+	info.buffer = fetch;
+	info.buffer_vma = op->addr - prefix;
+	info.buffer_length = sizeof (fetch);
+	info.read_memory_func = tms320_buffer_read_memory;
+	info.symbol_at_address_func = symbol_at_address;
+	info.memory_error_func = memory_error_func;
+	info.print_address_func = generic_print_address_func;
+	info.endian = R_ARCH_CONFIG_IS_BIG_ENDIAN (as->config)? BFD_ENDIAN_BIG: BFD_ENDIAN_LITTLE;
+	info.fprintf_func = generic_fprintf_func;
+	info.stream = &text;
+	PJ *pj = mask & (R_ARCH_OP_MASK_OPEX | R_ARCH_OP_MASK_PACKET)? packet_begin (): NULL;
+	int count = 0;
+	int size = 0;
+	int branches = 0;
+	op->type = R_ANAL_OP_TYPE_UNK;
+	while (true) {
+		if (count >= 8 || size >= len) {
+			goto invalid;
+		}
+		Tic6xSlot slot = { .pj = pj };
+		if (pj) {
+			pj_o (pj);
+		}
+		info.application_data = &slot;
+		if (count) {
+			r_strbuf_append (&text, " || ");
+		}
+		int width = print_insn_tic6x (op->addr + size, &info);
+		if ((width != 2 && width != 4) || width > len - size) {
+			goto invalid;
+		}
+		if (slot.header) {
+			if (count) {
+				goto invalid;
+			}
+			size = width;
+			op->type = R_ANAL_OP_TYPE_NOP;
+			break;
+		}
+		bool branch = slot.name && (!strcmp (slot.name, "b") || !strcmp (slot.name, "bnop"));
+		ut32 type = R_ANAL_OP_TYPE_UNK;
+		if (branch) {
+			type = slot.has_target? R_ANAL_OP_TYPE_JMP: R_ANAL_OP_TYPE_UJMP;
+			if (*slot.predicate) {
+				type |= R_ANAL_OP_TYPE_COND;
+			}
+			branches++;
+			op->jump = branches == 1 && slot.has_target? slot.target: UT64_MAX;
+			op->type = branches == 1? type: R_ANAL_OP_TYPE_UNK;
+			op->eob = branches == 1;
+		} else if (slot.name) {
+			if (!strcmp (slot.name, "mvk") || !strcmp (slot.name, "mvkh")) {
+				type = R_ANAL_OP_TYPE_MOV;
+			} else if (!strcmp (slot.name, "add")) {
+				type = R_ANAL_OP_TYPE_ADD;
+			} else if (!strcmp (slot.name, "nop")) {
+				type = R_ANAL_OP_TYPE_NOP;
+			}
+			if (!branches) {
+				op->type = count? R_ANAL_OP_TYPE_UNK: type;
+			}
+		}
+		if (pj) {
+			pj_ka (pj, "bits");
+			packet_bits (pj, size * 8, width * 8);
+			pj_end (pj);
+			pj_ks (pj, "mnemonic", slot.name? slot.name: "invalid");
+			pj_ks (pj, "type", r_arch_optype_tostring (type));
+			if (*slot.unit) {
+				pj_ks (pj, "unit", slot.unit);
+			}
+			if (*slot.predicate) {
+				pj_ko (pj, "predicate");
+				pj_ks (pj, "reg", slot.predicate);
+				pj_kb (pj, "negated", slot.negated);
+				pj_end (pj);
+			}
+			if (branch) {
+				pj_ki (pj, "delay_cycles", 5);
+				if (slot.has_target) {
+					pj_kn (pj, "jump", slot.target);
+				}
+			}
+			pj_end (pj);
+		}
+		count++;
+		size += width;
+		if (!slot.more) {
+			break;
+		}
+	}
+	op->size = size;
+	op->vliw = -count;
+	if (pj && count) {
+		packet_end (pj, op, false);
+	} else {
+		pj_free (pj);
+	}
+	if (mask & R_ARCH_OP_MASK_DISASM) {
+		op->mnemonic = r_strbuf_drain_nofree (&text);
+	} else {
+		r_strbuf_fini (&text);
+	}
+	return true;
+invalid:
+	pj_free (pj);
+	r_strbuf_fini (&text);
+	return false;
+}
 
 static int disassemble(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int len) {
 	char options[64];
@@ -51,8 +175,6 @@ static int disassemble(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, 
 			av = 4;
 		} else if (strstr (cpu, "c5")) {
 			av = 5;
-		} else if (strstr (cpu, "c6")) {
-			av = 6;
 		}
 	}
 	disasm_obj.disassembler_options = options;
@@ -76,9 +198,6 @@ static int disassemble(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	case 5:
 		op->size = print_insn_tic54x ((bfd_vma)addr, &disasm_obj);
 		break;
-	case 6:
-		op->size = print_insn_tic6x ((bfd_vma)addr, &disasm_obj);
-		break;
 	default:
 		op->size = print_insn_tic54x ((bfd_vma)addr, &disasm_obj);
 		R_LOG_DEBUG ("Fallback to c54x");
@@ -99,6 +218,9 @@ static int disassemble(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, 
 }
 
 static bool tms320_op(RArchSession *as, RAnalOp *op, RAnalOpMask mask) {
+	if (as->config->cpu && strstr (as->config->cpu, "c6")) {
+		return c6x_packet (as, op, mask);
+	}
 	const ut64 addr = op->addr;
 	const int len = op->size;
 	const ut8 *bytes = op->bytes;
@@ -181,7 +303,7 @@ static int archinfo(RArchSession *as, ut32 q) {
 	case R_ARCH_INFO_CODE_ALIGN:
 		return 2;
 	case R_ARCH_INFO_MAXOP_SIZE:
-		return 8;
+		return as->config->cpu && strstr (as->config->cpu, "c6")? 64: 8;
 	case R_ARCH_INFO_INVOP_SIZE:
 		return 2;
 	case R_ARCH_INFO_MINOP_SIZE:

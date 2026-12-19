@@ -315,7 +315,7 @@ typedef struct r_anal_op_t {
 	RAnalSwitchOp *switch_op;
 	RAnalHint hint;
 	RAnalDataType datatype;
-	int vliw; // begin of opcode block.
+	int vliw; // positive: grouped rows, negative: slots embedded in this op
 	int payload; // used for instructions like dalvik's switch-payload
 } RAnalOp;
 
