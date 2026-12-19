@@ -130,3 +130,40 @@ fail: 0x00000003
 cond: le
 EOF2
 RUN
+
+NAME=Xtensa FLIX keeps the fourth and eighth bytes and all three slots
+FILE=hex://fe20000004a32123fe20000004a321a33e12806045928927
+ARGS=-a xtensa
+CMDS=<<EOF
+pi 3
+aoj~{[0].opex.packet.slots[2]}
+s 16
+aoj~{[0].esil}
+EOF
+EXPECT=<<EOF
+{ nop; nop; add a2, a3, a1 }
+{ nop; nop; sub a2, a3, a1 }
+{ add a1, a2, a3; add a5, a4, a6; add a8, a7, a9 }
+{"mnemonic":"add","type":"add","bits":[[48,16]],"operands":[{"type":"reg","value":"a2","rw":2},{"type":"reg","value":"a3","rw":1},{"type":"reg","value":"a1","rw":1}]}
+a3,a2,+,a6,a4,+,a9,a7,+,a8,=,a5,=,a1,=
+EOF
+RUN
+
+NAME=Xtensa FLIX wide branch uses packet fallthrough
+FILE=hex://ff2000000008800a
+ARGS=-a xtensa
+CMDS=<<EOF
+aoj~{[0].type}
+aoj~{[0].jump}
+aoj~{[0].fail}
+aoj~{[0].esil}
+aoj~{[0].opex.packet.slots[1].bits}
+EOF
+EXPECT=<<EOF
+cjmp
+132
+8
+a0,!,?{,0x84,pc,=,}
+[[28,35]]
+EOF
+RUN
