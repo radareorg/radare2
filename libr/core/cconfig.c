@@ -4750,6 +4750,7 @@ R_API int r_core_config_init(RCore *core) {
 	SETDESC (cmdpdc, "select pseudo-decompiler command to run after pdc");
 	r_config_node_set_sensitive (cmdpdc, true);
 	update_cmdpdc_options (core, cmdpdc);
+	SETB ("pdc.highlight", "false", "highlight seek and PC lines in pdc outside visual and debugger modes");
 	SET_SENSITIVE_CB ("cmd.log", "", &cb_cmdlog, "every time a new T log is added run this command");
 	SET_SENSITIVE ("cmd.prompt", "", "prompt commands");
 	SETCB ("cmd.repeat", "false", &cb_cmdrepeat, "empty command an alias for '..' (repeat last command)");
