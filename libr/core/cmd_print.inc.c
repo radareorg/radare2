@@ -2939,6 +2939,9 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 	}
 	r_cons_newline (core->cons);
 
+	RVecPrintColorSpan *flag_spans = usecolor
+		? r_print_color_spans_force (core->print, addr, (size_t)rows * nb_cols): NULL;
+
 	// hexdump
 	for (i = 0; i < rows; i++) {
 		r_strbuf_set (sbytes, "");
@@ -3094,9 +3097,8 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 			here = (i * nb_cols) + j;
 			const ut8 ch = here < core->blocksize? buf[here]: core->io->Oxff;
 			if (usecolor) {
-				const char *flag_color = r_flag_color_at (core->flags, at);
-				char *flag_ansi = flag_color? r_cons_pal_parse (core->cons, flag_color, NULL): NULL;
-				const char *bytecolor = flag_ansi;
+				const char *bytecolor = r_print_color_spans_at (core->print, flag_spans, at);
+
 				if (!bytecolor) {
 					const RFlagItemMeta *flag_meta = curflag? r_flag_get_meta (core->flags, curflag->id): NULL;
 					bytecolor = setcolor && (!flag_meta || !flag_meta->color)
@@ -3108,7 +3110,6 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 					append_both (Color_RESET);
 				}
 				colored = bytecolor;
-				free (flag_ansi);
 			}
 			if (core->print->ocur != -1) {
 				low = R_MIN (core->print->cur, core->print->ocur);
@@ -3238,6 +3239,7 @@ print_row:
 	}
 
 cleanup:
+	RVecPrintColorSpan_free (flag_spans);
 	if (note) {
 		for (i = 0; i < nb_cols; i++) {
 			R_FREE (note[i]);
