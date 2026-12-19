@@ -5,6 +5,7 @@ FILE=malloc://512280
 CMDS=<<EOF
 e asm.arch=tms320
 e asm.cpu=c64x
+e cfg.bigendian=true
 wx 0041bd10
 aoj~{}
 EOF
@@ -25,7 +26,33 @@ EXPECT=<<EOF
           "type": "imm",
           "value": 134632
         }
-      ]
+      ],
+      "packet": {
+        "version": 1,
+        "slots": [
+          {
+            "bits": [
+              [
+                0,
+                32
+              ]
+            ],
+            "mnemonic": "b",
+            "type": "jmp",
+            "unit": "S1",
+            "crosspath": 0,
+            "delay_cycles": 5,
+            "jump": 134632,
+            "operands": [
+              {
+                "type": "imm",
+                "value": 134632
+              }
+            ]
+          }
+        ],
+        "modeled": false
+      }
     },
     "addr": 0,
     "bytes": "0041bd10",
@@ -48,170 +75,190 @@ FILE=bins/elf/ld-2.27.so
 CMDS=<<EOF
 e asm.arch=tms320
 e asm.cpu=c64x
+e cfg.bigendian=true
 e asm.pseudo=true
 pi~=
 EOF
 EXPECT=<<EOF
-a17 = (half) 0x13cf
-a0 = a0 .bitset 2 .. 9
-a0 = (half)*+b15[0x5a48]
-b9 = b17 - 1
-*-a18[a4] = (word)b4
-a19 = a2 ext 0xf .. 5
-a7 = a25 ext 7 .. 0x10
-b22 = (word)*+b14[0x3da6]
-a4 = (half)*+b15[0x49]
-a25 = a21 ext 8 .. 0x10
-a26 = a8 & ~a21
-a0 = (half)*+b15[0x48]
-a16 = (half)*+b14[0x0]
-*+b15[0x6c41] = (word)b19
-b8 = (byte)*+b14[0x660f]
-b12 = (byte)*+b14[0x2e0f]
-b12 = (byte)*+b14[0x2e0f]
-b6 = b4 cmpgtu b18
-*-a12[a14] = (dword)a11:a10
-b3 = b2 * b16
-b24 = b4 .bitset 2 .. 8
-b14 = (half)*-a2[a2]
-a17 = a2 ext 0x19 .. 0x1f
-a14 = a17 ext 1 .. 4
-a17 = (byte)*a3--[10]
-b16 = (half) -0x2c00
-b4 = (half)*+b15[0x488d]
-*-a0[a7] = (word)a0
-a30 = a0 ext 0 .. 0
-a23:a22 = 1 + a20:a19
-a20 = (half)*-a23[a18]
-a4 = a12 ext 0xe .. 0x12
-b8 = b0 .bitset 0x1a .. 8
-a0 += -0x6ffa
-b16 += -0x6eee
-*+a18[4] = (dword)a1:a0
-b30 += 0x4400
-a17 = (half)*+b14[0x9fb]
-b4 = b0 .bitset 2 .. 4
-a26 = (byte)*-a5[15]
-b0 = b0 .bitset 2 .. 8
-a30 = (word)*+b15[0x4883]
-*+b15[0x41ff] = (word)b15
-a0 = (half) 0x119
-a12 = a8 * a13
-a17 = a2 ext 0xa .. 3
-b16 = b22 - 0x12
-b0 = (byte)*+b14[0x66]
-a0 = a15 ext 0x10 .. 0
-b10 = b6 .bitset 2 .. 8
-a0 = a18 ext 4 .. 0xb
-*+b14[0xd05] = (half)b17
-a14 = a0 ext 8 .. 0
-b11 = (half)*+b14[0x4948]
-a9 = (half)*+b15[0x4848]
-*+b15[0x100] = (byte)b14
-*+b14[0x40e9] = (word)a3
-b8 = (half)*+b14[0x100]
-b30 = (byte)*+b14[0x66]
-a17 = a2 ext 0x18 .. 5
-a10 = a8 ext 0x10 .. 0
-a19 = (half)*+b15[0x5048]
-a14 = a0 ext 8 .. 0
-a19 = (half)*+b15[0x7148]
-*+b15[0x100] = (byte)b14
-b0 = b0 .bitset 2 .. 8
-b11 = (half)*+b14[0x4048]
-a9 = a16 .bitset 0x12 .. 8
-a4 = (half) 0x6381
-a24 = a0 * a1
-b13 = (byte)*+b14[0x1066]
-a2 = a21 ext 0x12 .. 0x15
-a19 = a31 ext 0x12 .. 0x13
-a19 = (half)*+b15[0x5548]
+if (b1) a17 = (half) 0x13cf
+if (b1) b19 = b2 .bitset 0xe .. 4 || shr2 b5, 0x1b, b11
+a0 = (half)*+b15[0x5a48] || if (b0) b9 = b17 - 1
+if (!b1) *-a18[a4] = (word)b4
+if (b1) a19 = a2 ext 0xf .. 5
+if (a1) a7 = a25 ext 7 .. 0x10
+if (a1) b22 = (word)*+b14[0x3da6] || if (b0) a4 = (half)*+b15[0x49] || if (b1) a25 = a21 ext 8 .. 0x10 || if (a1) a26 = a8 & ~a21 || invalid || a0 = (half)*+b15[0x48] || invalid
+a0 = (word)*+b15[0x4c89]
+invalid || if (a0) b7 = (byte)*+b14[0x1066]
+invalid || if (a0) b7 = (byte)*+b14[0x1066]
+if (!b1) b6 = b4 cmpgtu b18 || if (b1) *-a12[a14] = (dword)a11:a10 || if (!b0) b3 = b2 * b16 || b24 = b4 .bitset 2 .. 8 || if (!b2) b14 = (half)*-a2[a2] || invalid
+b0 = b0 .bitset 2 .. 8 || invalid
+a0 = (half)*+b15[0x48] || if (!b1) b8 = (half) 0x4810
+a0 = a26 ext 0x10 .. 2
+invalid || *-a0[a7] = (word)a0 || if (!a1) a30 = a0 ext 0 .. 0
+if (a1) a23:a22 = 1 + a20:a19
+if (!b1) a20 = (half)*-a23[a18] || invalid || invalid
+if (!b2) b8 = b0 .bitset 0x1a .. 8 || a0 += -0x6ffa || b16 += -0x6eee || *+a18[4] = (dword)a1:a0
+invalid || if (!b2) b30 += 0x4400 || if (b1) a17 = (half)*+b14[0x9fb]
+invalid || if (b0) b4 = b0 .bitset 2 .. 4 || cmpgt2 b27, b19, b11
+if (b1) a17 = a2 ext 0x19 .. 0x1f
+if (a1) a7 = a27 ext 0 .. 8
+if (a0) *+b15[0x41ff] = (word)b15 || invalid
+invalid || a2 = a0 .bitset 2 .. 8 || if (b1) b6 = max(b2, b2)
+if (!b1) b23 = (byte)*+b14[0x430f] || if (b1) b0 = (byte)*+b14[0x66]
+if (a1) a0 = a15 ext 0x10 .. 0
+if (b1) a17 = a24 * a2 || if (b2) a10 = a8 ext 0x10 .. 0
+if (a1) a22 = (half)*+b15[0x848] || invalid || a0 = a18 .bitclear 4 .. 5 || if (b1) a16 = a3 .bitclear 0x1a .. 4
+if (b1) a17 = (half) 0x1a6a
+*+b15[0x100] = (byte)b14 || invalid
+if (!b0) *+b14[0x40e9] = (word)a3 || b8 = (half)*+b14[0x100] || b30 = (byte)*+b14[0x66]
+if (b1) a17 = a2 ext 0x18 .. 5 || if (b2) a10 = a8 ext 0x10 .. 0 || if (a1) a19 = (half)*+b15[0x5048] || invalid || a0 = 4 & a18 || if (b1) *+b14[0xd35] = (byte)a17 || *+b15[0x100] = (byte)b14 || invalid
+if (b1) a17 = a2 ext 0x18 .. 0
+if (a1) b11 = (half)*+b14[0x4048] || if (b1) a9 = a16 .bitset 0x12 .. 8 || if (a0) a4 = (half) 0x6381 || if (!b0) a24 = a0 * a1
+if (b2) b13 = (byte)*+b14[0x1066]
+if (b1) a2 = a21 ext 0x12 .. 0x15 || if (a1) a19 = a31 ext 0x12 .. 0x13
+if (a1) a19 = (half)*+b15[0x5548] || invalid
+a0 = (word)*+b15[0x4883]
+if (!b1) a1 = (byte)*+b14[0xb1d] || if (b2) a28 = a8 ext 0x10 .. 0
+if (a1) a18 = a31 ext 1 .. 4
+if (b1) a17 = (byte)*a2--[9]
+if (!b0) *+b14[0x730f] = (word)b1
+if (b1) a8 = a9 ext 0 .. 8
+if (a1) b26 = (byte)*+b14[0x5424] || invalid
+if (b1) a17 = (byte)*a3--[11]
+if (b0) *+b14[0x488d] = (word)a16
+if (b0) b8 = (half)*-a8[a2] || invalid
+b0 = (half)*-a0[0] || invalid
+b0 = (half)*+b14[0x4] || if (b0) a18 = a1 * a17
+*+b15[0x63fc] = (word)b16 || *+a19[a4] = (dword)a31:a30
+invalid || if (a0) add2 a8, a29, a0 || if (a0) a0 = a14 .bitclear 8 .. 0x1d || if (b2) b26 = (half)*+b14[0x2200] || if (!a1) b11 = b2 * b16 || if (a0) *+b14[0x505b] = (half)a8 || if (b1) b2 = (half)*+b14[0x5ec3] || invalid
+if (b1) a17 = a3 ext 9 .. 0x15 || a14 = a0 ext 0x10 .. 0
+if (a1) a19 = a26 .bitset 0xa .. 0xc || *+b15[0x31c0] = (byte)b4 || invalid
+invalid || *+a18[4] = (dword)a1:a0
+if (!b1) b0 = 0xe + b12 || if (!b1) addad b16, 0xa, b26 || if (b2) b13 = (byte)*+b14[0x1066]
+if (!b1) *+a17[a4] = (dword)b7:b6 || b0 = b4 cmpgtu b18 || if (b1) a17 = a2 ext 0x19 .. 0x13
+if (a1) a22 = a24 & ~a31 || if (!a0) a4 = a12 - a16
+a31 = (half)*+a5[14] || if (!b0) a3 = a18 .bitclear 9 .. 0x11 || invalid
+b0 = b18 + 4 || b16 = (half)*+b14[0x5bc3] || invalid
+if (b1) *-a21[26] = (word)b2
+if (b1) *-a21[10] = (word)a2
+if (b1) a26:a25 = a4:a3 >> 9 || *-a0[8] = (half)a10 || if (!b1) *+b15[0x4989] = (word)a6
 a0 = a0 ext 0 .. 0
-b7 = b27 .bitset 2 .. 0x10
-a28 = a8 ext 0x10 .. 0
-a18 = a31 ext 1 .. 4
-a17 = (byte)*a2--[9]
-*+b14[0x730f] = (word)b1
-a8 = a9 ext 0 .. 8
-b26 = (byte)*+b14[0x5424]
-a8 = (half)*+b15[0x2448]
-a8 = a9 ext 1 .. 8
-b0 = (half)*-a0[0]
-a18 = a1 * a17
-*+b15[0x63fc] = (word)b16
-*+a19[a4] = (dword)a31:a30
-*-a1[14] = (word)a27
-a0 = a14 .bitclear 8 .. 0x1d
-b26 = (half)*+b14[0x2200]
-b11 = b2 * b16
-*+b14[0x505b] = (half)a8
-b2 = (half)*+b14[0x5ec3]
-a0 = (half)*+b15[0x48]
-a14 = a0 ext 0x10 .. 0
-a19 = a26 .bitset 0xa .. 0xc
-*+b15[0x31c0] = (byte)b4
-b0 = (byte)*-a0[a7]
-a6 = a0 ext 8 .. 0
-a8:a7 = a2 * a17
-a0 = a22 + 0x1a
-b12 = (byte)*+b14[0x2e0f]
-*+a17[a4] = (dword)b7:b6
-b0 = b4 cmpgtu b18
-a17 = a2 ext 0x19 .. 0x13
-a22 = a24 & ~a31
-a4 = a12 - a16
-a31 = (half)*+a5[14]
-a3 = a18 .bitclear 9 .. 0x11
-a20 = a0 ext 0 .. 0
-b18 = max(b24, b16)
-*a3++[a24] = (dword)a7:a6
-*-a0[2] = (word)b0
-*-a21[18] = (word)a2
-a2 = (half)*+b15[0x544c]
-a26 = a15 * a8
-a0 = a21 ext 0xa .. 0x13
-a19 = a2 * a31
-a0 = a0 ext 0 .. 0
-*+b15[0xf48] = (byte)b22
-a27 = (half)*+b15[0x4ccc]
-a25 = (half)*+b15[0x4ccc]
-a19 = a2 ext 0xf .. 6
-a17 = a2 ext 0xe .. 8
-a7 = a27 ext 0x10 .. 1
-a15 = a25 - a26
-a20 = (half)*+b15[0x348]
-a16 = a0 ext 0xe .. 0
-a19 = (half)*-a16[a10]
-a31 = (half)*+b14[0x3644]
-a0 += -0x6eed
-a11 = (half)*+b15[0x5849]
-a12 = a5 .bitclear 5 .. 0x1a
-a0 = (half)*+b14[0x0]
-a16 = (half)*+b14[0x29f0]
-*+b14[0x7f48] = (byte)a19
-b0 = (half)*+b14[0x48]
-a15 = a20 - a16
+if (a1) *+b15[0xf48] = (byte)b22 || if (a0) a27 = (half)*+b15[0x4ccc]
+if (a0) a25 = (half)*+b15[0x4ccc]
+if (b1) a19 = a2 ext 0xf .. 6 || if (a1) b -0x143edc
+if (b1) a17 = a2 ext 0xe .. 8
+if (a1) a7 = a27 ext 0x10 .. 1
+a15 = a25 - a26 || a20 = (half)*+b15[0x348] || invalid || if (a0) a0 = a18 - 1 || invalid || a31 = (half)*+b14[0x3644] || a0 += -0x6eed || invalid
+*+b14[0x4c8d] = (word)a0
+if (b0) a8 = 0x4090 || *+b15[0x4c89] = (word)b0 || invalid
+b0 = (half)*+b14[0x48] || if (b1) a15 = a20 - a16
 a16 = a16 - 0xc
-a4 = a2 - 4
-b17 += 0x4a63
-a0 = a1 ext 3 .. 0x14
-a0 = zero
-*+a16[0] = (word)a13
+if (!b2) a4 = a2 - 4 || invalid || if (b1) b17 += 0x4a63
+a0 = zero || *+a16[0] = (word)a13
 a24 = (half)*+b14[0xfb7]
 a12 = (half)*+b14[0x6689]
-*-a24[0] = (dword)a7:a6
-a14 = (half)*+b14[0xfb6]
+b2 = (half)*+b14[0x7407] || if (!a2) a12 = a3 .bitset 0 .. 0x16
 a24 = a5 .bitclear 0x1d .. 0x1a
-a0 = a0 ext 0 .. 0
-a26 = a13 ext 0 .. 7
-*a11++[a11] = (word)a26
-a2 = 0x90
-b4 = b4 - b18
+a0 = a0 ext 0 .. 0 || if (a1) a26 = a13 ext 0 .. 7
+if (a1) *a11++[a11] = (word)a26 || a2 = 0x90 || if (a0) b4 = b4 - b18
 a16 += -0x6eed
-a0 = a0 ext 0 .. 0
-b30 = b30 * b17
-b16 = b2 - 4
-a0 = (half)*-a0[a5]
+invalid || if (a0) a5 = a0 ext 0x1f .. 0x18
+if (a1) b19 = b16 * b16 || invalid
+a31 = (half)*+b14[0x3605] || *-a0[8] = (word)b10
+if (a0) b4 = (half)*-a0[a20]
+invalid || a0 = (half)*+b15[0x48] || if (!b0) b27 = b24 * b27
+*+b15[0x4c89] = (word)b0
+*-a0[a7] = (half)a0 || a0 = a0 ext 8 .. 0
+invalid || if (b0) a4 = (half)*+b15[0x49] || if (!b2) *+b15[0x1448] = (byte)b12 || if (a0) a27 = (half)*+b15[0x4ccc]
+if (a0) a25 = (half)*+b15[0x4ccc]
+if (b1) b17 = (half)*+b14[0x9d9] || invalid
+if (b1) a17 = a2 ext 0xe .. 8
+if (a1) a7 = a27 ext 0x10 .. 1
+a15 = a25 - a26 || a20 = (half)*+b15[0x348] || invalid || if (a0) a0 = a18 - 1 || invalid || a31 = (half)*+b14[0x3644] || a0 += -0x6eed || invalid
+*+b15[0x4c89] = (word)b0 || if (b1) a16 = a10 ext 0xf .. 0x10
+invalid || if (a0) a5 = a0 ext 0x1f .. 0x18
+invalid || a18 = a0 ext 0x1f .. 0x13
+a19 = a2 .bitset 0x18 .. 0x16 || invalid
+*-a0(2) = (dword)b1:b0
+if (a0) a0 = (half)*+b14[0x274]
+a24 = (half)*+b14[0x1688]
+a0 = (half)*+b15[0x49] || if (!b0) a8 = 0xe90 || if (a0) a2 = a4 - a18 || a16 = a18 .bitclear 4 .. 9
+invalid || if (a0) a3 = a0 ext 0x1f .. 0x18
+if (a1) b19 = b16 * b16 || invalid
+a31 += 0x6c0a || *-a0[8] = (word)b8
+if (a0) b4 = (half)*-a0[a20]
+a0 = (half) 0x90 || invalid
+b0 = (half)*++a12[14]
+a0 = a0 ext 0 .. 0 || if (a1) a26 = a29 ext 0x10 .. 0x1e || if (!a2) a17 = (half)*+b15[0x4dcc]
+if (a0) a25 = (half)*+b15[0x4ccc]
+if (a0) a24 = 4 cmpgtu a18
+if (b1) b17 = (half) 0x1387 || a20 = a24 * a3
+if (b1) a17 = a2 ext 0xf .. 0x1e
+if (a1) a19 = (half)*+b15[0x5848] || invalid || b0 = (half) -0x6e7d
+if (b1) a16 = a10 ext 0xe .. 3
+if (a1) b11 = (half)*+b14[0x5241] || if (!a2) a12 = a0 * a17
+if (b1) a17 = a2 .bitset 0xe .. 0x13
+if (b1) b19 = (byte)*+b14[0xd56]
+if (b1) a16 = a10 ext 0xf .. 0x1a
+if (a1) b7 = (half)*+b14[0x7a02] || invalid
+b0 = b4 - b18
+a6 = 0x1f09 || a6 = a0 ext 0 .. 0
+if (a1) a7 = (half)*+b14[0x7a01]
+if (b1) a17 = *a3--[a9] || b8 = (half)*-a0[16]
+a0 = a0 .bitset 2 .. 0xc || a4 = (half)*+b14[0x31c0]
+invalid || a30 = a0 ext 0 .. 0
+if (a1) b22 = b13 shlmb b1 || if (b0) a4 = (half)*-a0[a2] || invalid || a8 = (half)*+b14[0x0]
+if (a1) a26 = a1 ext 6 .. 0
+if (a1) b26 = (half) 0x7b34
+if (b0) a4 = a0 - 2 || a0 = a2 * a1 || a16 = -8 * a3
+if (b1) a17 = a2 ext 0x18 .. 7
+if (a1) b11 = (word)*+b14[0x4074] || invalid
+b0 += 0x10b
+if (!b2) b8 = b25 .bitset 0xa .. 8 || invalid
+*+b15[0xd4a] = (word)b1 || if (b1) a17 = a3 ext 0xa .. 0x10
+if (b1) b17 = b3 .bitclear 8 .. 0xc
+b22 = (byte)*+b14[0x3666]
+a2 = a0 ext 0 .. 0
+if (a1) a11 = (half)*a16--[3]
+if (b1) a16 = a0 ext 0x1a .. 0x18
+if (b1) a17 = a28 * a2
+a2 = a0 ext 0 .. 0
+if (a1) a11 = (half)*a16--[3]
+if (b1) a16 = a0 ext 0x1a .. 0x18
+if (b1) a16 = a14 ext 0xe .. 0x11
+if (a1) b19 = (byte)*+b14[0x5074] || if (b1) a17 = a0 ext 0x1e .. 2
+if (b1) a17 = a2 ext 0x19 .. 0x10
+if (a1) *-a15[16] = (word)a6 || if (a0) *+b15[0x4883] = (byte)b22
+a0 = a29 ext 6 .. 0x11
+if (!b0) a19 = a20 .bitset 0xa .. 8 || if (!a0) a0 = a29 ext 0xf .. 1
+invalid || a17:a16 = a28 + a3 || a31 = a31 ext 0x1f .. 0x1f
+invalid || if (b0) b4 = b0 .bitset 2 .. 8 || invalid
+*+b14[0x488d] = (byte)a0 || invalid
+if (b1) add2 a14, a2, a17 || if (a0) *+b15[0x688a] = (word)b1
+b0 = b0 .bitset 2 .. 0xc || bpos 0x168c, b11
+a8 = (half)*+b15[0x48bf] || if (a0) a25 = (half)*+b15[0x4ccc]
+if (a0) a25 = (half)*+b14[0x4ccc]
+if (b1) a17 = a2 ext 0xe .. 8
+if (a1) a7 = a27 ext 0x10 .. 1
+a15 = a25 - a26 || a20 = (half)*+b15[0x348] || invalid || if (a0) a0 = a18 - 1 || invalid || a31 = (half)*+b14[0x3644] || a0 += -0x6eed || invalid
+*+b15[0x4c89] = (word)b0 || if (b1) a16 = a10 ext 0xf .. 0x10
+invalid || if (a0) a5 = a0 ext 0x1f .. 0x18
+invalid || a18 = a0 ext 0x1f .. 0x13
+a19 = a2 .bitset 0x18 .. 0x16 || invalid
+*-a0(2) = (dword)b1:b0
+if (a0) a2 = (half)*+b14[0x274]
+if (b1) a3 = a31 * a0 || invalid
+a24 = (half)*+b14[0x1688]
+a0 = (half)*+b15[0x49] || if (!b0) a8 = 0xe90 || if (a0) a2 = a4 - a18 || a16 = a18 .bitclear 4 .. 9
+invalid || if (a0) a3 = a0 ext 0x1f .. 0x18
+if (a1) b19 = b16 * b16 || invalid
+a31 = a13 ext 0x10 .. 5 || *-a0[8] = (word)b4
+if (a0) b4 = (half)*-a0[a20]
+a0 = (half) 0x92 || invalid
+b0 = (half)*++a12[14]
+a0 = a0 ext 0 .. 0 || if (a1) a26 = a29 ext 0x10 .. 0x1e || if (!a2) a17 = (half)*+b15[0x4dcc]
+if (a0) a25 = (half)*+b15[0x4ccc]
+if (a0) a24 = *a18++[15]
 EOF
 RUN
 
@@ -221,6 +268,7 @@ FILE=malloc://512
 CMDS=<<EOF
 e asm.arch=tms320
 e asm.cpu=c64x
+e cfg.bigendian=true
 ao 1 @x:000c0362~opcode,type,jump
 ao 1 @x:00100362~opcode,type,jump
 ao 1 @x:0041bd10~opcode,type,jump
@@ -233,5 +281,50 @@ type: ujmp
 opcode: b 0x20de8
 type: jmp
 jump: 0x00020de8
+EOF
+RUN
+
+NAME=C64x execute packet crosses a fetch boundary and keeps the predicate
+REQUIRE=cs5
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=tms320
+e asm.cpu=c64x
+e cfg.bigendian=true
+s 28
+wx 2041bd110783fe2a
+aoj~{[0].size}
+aoj~{[0].type}
+aoj~{[0].pseudo}
+aoj~{[0].opex.packet.slots[0]}
+aoj~{[0].opex.packet.slots[1].bits}
+wx 0041bd10
+aoj~{[0].size}
+wx 0000000100000001000000010000000100000001000000010000000100000001
+aoj~{[0].type}
+EOF
+EXPECT=<<EOF
+8
+cjmp
+if (b0) b 0x20de8 || b15 = 0x7fc
+{"bits":[[0,32]],"mnemonic":"b","type":"cjmp","unit":"S1","crosspath":0,"predicate":{"reg":"b0","negated":false},"delay_cycles":5,"jump":134632,"operands":[{"type":"imm","value":134632}]}
+[[32,32]]
+4
+ill
+EOF
+RUN
+
+NAME=C64x little endian ELF entry
+REQUIRE=cs5
+FILE=bins/elf/tms320-c64x-sample.out
+CMDS=<<EOF
+pi 3
+aoj~{[0].opex.packet.slots[0].unit}
+EOF
+EXPECT=<<EOF
+mvk 0x7fc, b15
+mvklh -0x8000, b15
+and -8, b15, b15
+S2
 EOF
 RUN
