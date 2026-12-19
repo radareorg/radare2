@@ -333,7 +333,7 @@ echo "EMAIL:       pancake@nopcode.org"
 echo "DESCRIPTION: The UNIX-like reverse engineering toolkit"
 echo "LANGS:       c"
 echo "REQUIRED:    libdl"
-echo "OPTIONAL:    libatomic libmagic libzydis libz libzip libxxhash libssl liblibuv>=1.0.0"
+echo "OPTIONAL:    libatomic libmagic libZydis libz libzip libxxhash libssl liblibuv>=1.0.0"
 echo "PKGCONFIG:   capstone zydis libsqsh liblz4 liblzma libzstd openssl libuv"
 echo "FLAGS:       --disable-debugger --disable-network --with-libatomic --with-sysmagic --disable-threads --disable-loadlibs --enable-threadsafety --without-qjs --without-dylink --without-fork --without-ptrace-wrap --without-gperf --without-capstone --without-zydis --with-libr --with-static-themes --with-capstone-next --with-capstone5 --with-capstone4 --with-syscapstone --without-syscapstone --with-syszydis --without-syszydis --without-sqsh --with-syslz4 --without-zip --with-syszip --with-sysxxhash --without-gpl --with-ssl --with-ssl-crypto --with-libuv --with-v35 --with-wasm-browser --with-rpath --with-bundle-prefix --with-compiler=gcc --with-ostype=auto --with-libversion=xxx --without-jemalloc --with-checks-level=2 --disable-debug-stuff"
 	exit 0
@@ -737,7 +737,7 @@ echo yes; HAVE_PKGCFG_ZYDIS=1;
 ZYDIS_LDFLAGS=$tmp; fi; fi
 check_include HAVE_ZYDIS_ZYDIS_H Zydis/Zydis.h 0
 
-check_library HAVE_LIB_ZYDIS zydis 0; fi
+check_library HAVE_LIB_ZYDIS Zydis 0; fi
 if [ 11 = "$WITH_ZYDIS$HAVE_PKGCFG_ZYDIS" ]; then
 
 USE_ZYDIS="1"
@@ -748,7 +748,7 @@ if [ 11 = "$WITH_ZYDIS$HAVE_ZYDIS_ZYDIS_H" ]; then
 if [ "$HAVE_LIB_ZYDIS" = "1" ]; then
 USE_ZYDIS="1"
 USE_SYS_ZYDIS="1"
-ZYDIS_LDFLAGS="-lzydis"
+ZYDIS_LDFLAGS="-lZydis"
 else
 USE_ZYDIS="0"
 USE_SYS_ZYDIS="0"; fi
