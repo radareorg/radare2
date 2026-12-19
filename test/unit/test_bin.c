@@ -1029,6 +1029,119 @@ bool test_r_bin_string_pointers(void) {
 	mu_end;
 }
 
+bool test_r_bin_string_debase64(void) {
+	const ut8 data[] = "YUdWc2JHOGg=\0aGVsbG8Ad29ybGQ=\0AHcAaQBkAGUAIQ==\0QUJD\0base64:aGVsbG9=\0WWY9PQ==";
+	RBuffer *buf = r_buf_new_with_bytes (data, sizeof (data));
+	RBin *bin = r_bin_new ();
+	RIO *io = r_io_new ();
+	r_io_bind (io, &bin->iob);
+	RBinFileOptions opt = { .pluginname = "null", .rawstr = 1 };
+	bin->options.debase64 = true;
+	mu_assert_true (r_bin_open_buf (bin, buf, &opt), "open Base64 strings");
+	RVecRBinString *strings = r_bin_get_strings (bin);
+	mu_assert_notnull (strings, "loaded strings");
+	mu_assert_eq (RVecRBinString_length (strings), 6, "string count");
+	RBinString *str = RVecRBinString_at (strings, 0);
+	mu_assert_streq (str->string, "hello!", "nested text");
+	mu_assert_eq (str->type, R_STRING_TYPE_BASE64, "decoded type");
+	mu_assert_eq (str->length, 12, "encoded length");
+	mu_assert_eq (str->size, 13, "original span");
+	str = RVecRBinString_at (strings, 1);
+	mu_assert_streq (str->string, "aGVsbG8Ad29ybGQ=", "embedded NUL is not a text terminator");
+	mu_assert_eq (str->type, R_STRING_TYPE_ASCII, "keep original type");
+	mu_assert_streq (RVecRBinString_at (strings, 2)->string, "wide!", "wide ASCII");
+	mu_assert_streq (RVecRBinString_at (strings, 3)->string, "QUJD", "short strings stay encoded in the object");
+	str = RVecRBinString_at (strings, 4);
+	mu_assert_streq (str->string, "base64:aGVsbG9=", "discarded padding bits must be zero");
+	mu_assert_eq (str->type, R_STRING_TYPE_ASCII, "keep invalid input as ASCII");
+	str = RVecRBinString_at (strings, 5);
+	mu_assert_streq (str->string, "Yf==", "stop at the invalid inner layer");
+	mu_assert_eq (str->type, R_STRING_TYPE_BASE64, "keep the valid outer layer");
+	bin->options.debase64 = false;
+	strings = r_bin_reset_strings (bin);
+	mu_assert_notnull (strings, "reset strings");
+	mu_assert_eq (RVecRBinString_length (strings), 6, "reset string count");
+	mu_assert_streq (RVecRBinString_at (strings, 0)->string, "YUdWc2JHOGg=", "original bytes after reset");
+	r_bin_free (bin);
+	r_io_free (io);
+	r_unref (buf);
+	mu_end;
+}
+
+static bool test_r_bin_long_base64(void) {
+	char *encoded = r_str_repeat ("SGkh", 2048);
+	RBuffer *buf = r_buf_new_with_bytes ((const ut8 *)encoded, 8193);
+	mu_assert_true (r_buf_append_bytes (buf, (const ut8 *)"after!", 6), "append unterminated string");
+	RBin *bin = r_bin_new ();
+	RIO *io = r_io_new ();
+	r_io_bind (io, &bin->iob);
+	RBinFileOptions opt = { .pluginname = "null", .rawstr = 1 };
+	bin->options.debase64 = true;
+	mu_assert_true (r_bin_open_buf (bin, buf, &opt), "open long Base64");
+	RVecRBinString *strings = r_bin_get_strings (bin);
+	mu_assert_eq (RVecRBinString_length (strings), 2, "one long string and its neighbor");
+	RBinString *str = RVecRBinString_at (strings, 0);
+	mu_assert_eq (str->size, 8193, "include terminator in source span");
+	mu_assert_eq (str->length, 8192, "encoded length");
+	mu_assert_eq (str->type, R_STRING_TYPE_BASE64, "long text type");
+	char *expected = r_str_repeat ("Hi!", 2048);
+	mu_assert_streq (str->string, expected, "full plaintext");
+	free (expected);
+	mu_assert_eq (RVecRBinString_at (strings, 1)->paddr, 8193, "next string offset");
+	RVecRBinString *raw = r_bin_raw_strings (r_bin_cur (bin), 4);
+	mu_assert_streq (RVecRBinString_at (raw, 0)->string, encoded, "raw scan keeps encoded bytes");
+	RVecRBinString_free (raw);
+	bin->options.maxstrlen = 4096;
+	strings = r_bin_reset_strings (bin);
+	mu_assert_eq (RVecRBinString_length (strings), 3, "respect explicit limit");
+	bin->options.maxstrlen = 0;
+	bin->options.debase64 = false;
+	strings = r_bin_reset_strings (bin);
+	mu_assert_eq (RVecRBinString_length (strings), 3, "disabled scanner retains default chunks");
+	bin->options.debase64 = true;
+	mu_assert_eq (r_buf_write_at (buf, 8191, (const ut8 *)"!", 1), 1, "invalidate final quartet");
+	strings = r_bin_reset_strings (bin);
+	mu_assert_eq (RVecRBinString_length (strings), 3, "never join invalid tails");
+	mu_assert_eq (r_buf_write_at (buf, 4096, (const ut8 *)"", 1), 1, "terminate at the scan boundary");
+	strings = r_bin_reset_strings (bin);
+	mu_assert_eq (RVecRBinString_length (strings), 3, "string count at the scan boundary");
+	mu_assert_eq (RVecRBinString_at (strings, 0)->size, 4097, "include the terminator after 4096 bytes");
+	mu_assert_eq (RVecRBinString_at (strings, 1)->paddr, 4097, "next string follows the terminator");
+	free (encoded);
+	r_bin_free (bin);
+	r_io_free (io);
+	r_unref (buf);
+	mu_end;
+}
+
+static bool test_r_bin_ascii_run_boundaries(void) {
+	RBin *bin = r_bin_new ();
+	RIO *io = r_io_new ();
+	r_io_bind (io, &bin->iob);
+	ut8 bytes[32];
+	RBuffer *buf = r_buf_new_with_pointers (bytes, sizeof (bytes), false);
+	RBinFile file = { .rbin = bin, .buf = buf, .size = sizeof (bytes) };
+	int i;
+	for (i = 8; i < 16; i++) {
+		memset (bytes, 'A', sizeof (bytes));
+		bytes[i] = 0x7f;
+		bytes[i + 9] = '\\';
+		RVecRBinString *strings = r_bin_raw_strings (&file, 4);
+		mu_assert_eq (RVecRBinString_length (strings), 2, "DEL terminates a printable run");
+		RBinString *first = RVecRBinString_at (strings, 0);
+		mu_assert_eq (first->length, i, "stop at DEL in any byte");
+		RBinString *second = RVecRBinString_at (strings, 1);
+		mu_assert_eq (second->paddr, i + 1, "unaligned start");
+		mu_assert_eq (second->size, sizeof (bytes) - i - 1, "unterminated final run");
+		mu_assert_true (r_str_startswith (second->string, "AAAAAAAA\\\\"), "escape backslash");
+		RVecRBinString_free (strings);
+	}
+	r_unref (buf);
+	r_bin_free (bin);
+	r_io_free (io);
+	mu_end;
+}
+
 bool test_r_bin_string_charset(void) {
 	const ut8 bytes[] = { 0xc8, 0xc5, 0xd3, 0xd3, 0xd6, 0, 0, 0 };
 	RBin *bin = r_bin_new ();
@@ -1562,6 +1675,9 @@ bool all_tests(void) {
 	mu_run_test (test_r_bin_symbol_physical_fallback);
 	mu_run_test (test_r_bin_debugger_buffer_layout);
 	mu_run_test (test_r_bin_string_pointers);
+	mu_run_test (test_r_bin_string_debase64);
+	mu_run_test (test_r_bin_long_base64);
+	mu_run_test (test_r_bin_ascii_run_boundaries);
 	mu_run_test (test_r_bin_string_charset);
 	mu_run_test(test_r_bin);
 	mu_run_test(test_r_bin_plan9_symbol_names);

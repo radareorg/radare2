@@ -127,6 +127,57 @@ bool test_r_base64_decode_strict(void) {
 	mu_end;
 }
 
+bool test_r_base64_decode_strict_groups(void) {
+	ut8 buf[] = "YWJjZGVmZw==";
+	int len = r_base64_decode (buf, (const char *)buf, -1, true);
+	mu_assert_eq (len, 7, "in-place double padding length");
+	mu_assert_streq ((char *)buf, "abcdefg", "in-place double padding");
+	len = r_base64_decode (buf, "YWJjZGVmZ2g=", 12, true);
+	mu_assert_eq (len, 8, "single padding length");
+	mu_assert_streq ((char *)buf, "abcdefgh", "single padding");
+	len = r_base64_decode (buf, "YWJjZGVmZ2hp", 12, true);
+	mu_assert_eq (len, 9, "full groups length");
+	mu_assert_streq ((char *)buf, "abcdefghi", "full groups");
+	char input[] = "YWJjZGVmZw==";
+	int i;
+	for (i = 0; i < 10; i++) {
+		const char saved = input[i];
+		input[i] = '!';
+		mu_assert_eq (r_base64_decode (buf, input, 12, true), -1, "invalid sextet");
+		input[i] = saved;
+	}
+	mu_assert_eq (r_base64_decode (buf, "YWJjZ=E=", 8, true), -1, "padding gap");
+	// The public decoder accepts nonzero pad bits in otherwise valid input.
+	mu_assert_eq (r_base64_decode (buf, "Yf==", 4, true), 1, "strict double padding compatibility");
+	mu_assert_streq ((char *)buf, "a", "double padding discards four bits");
+	mu_assert_eq (r_base64_decode (buf, "aGVsbG9=", 8, true), 5, "strict single padding compatibility");
+	mu_assert_streq ((char *)buf, "hello", "single padding discards two bits");
+	mu_assert_eq (r_base64_decode (buf, "", 0, true), 0, "empty strict input");
+	mu_assert_eq (buf[0], 0, "empty strict terminator");
+	mu_end;
+}
+
+static bool test_r_base64_alphabet(void) {
+	const char *alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	char src[] = "AAAA";
+	ut8 out[7];
+	int i;
+	for (i = 0; i < 256; i++) {
+		src[0] = (char)i;
+		const char *pos = i? strchr (alphabet, i): NULL;
+		const int val = i == '-'? 62: i == '_'? 63: pos? (int)(pos - alphabet): -1;
+		int len = r_base64_decode (out, src, 4, true);
+		if (val < 0) {
+			mu_assert_eq (len, -1, "strict invalid leading byte");
+			mu_assert_eq (r_base64_decode (out, src, 4, false), 2, "tolerant invalid leading byte");
+		} else {
+			mu_assert_eq (len, 3, "valid quartet");
+			mu_assert_eq (out[0], val << 2, "sextet value");
+		}
+	}
+	mu_end;
+}
+
 int test_r_base64_encode_dyn(void) {
 	char* hello = r_base64_encode_dyn ((const ut8*)"hello", -1);
 	mu_assert_streq (hello, "aGVsbG8=", "base64_encode_dyn");
@@ -151,6 +202,8 @@ int all_tests(void) {
 	mu_run_test (test_r_base64_decode_tail_invalid);
 	mu_run_test (test_r_base64_decode_tolerant);
 	mu_run_test (test_r_base64_decode_strict);
+	mu_run_test (test_r_base64_decode_strict_groups);
+	mu_run_test (test_r_base64_alphabet);
 	mu_run_test (test_r_base64_encode_dyn);
 	mu_run_test (test_r_base64_encode);
 	return tests_passed != tests_run;
