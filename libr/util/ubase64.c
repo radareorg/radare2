@@ -50,36 +50,33 @@ static int local_b64_flush(const ut8 v[4], int nchars, ut8 *out) {
 }
 
 static int local_b64_decode_strict(ut8 *bout, const char *bin, int len) {
-	if (len % 4) {
+	if (len < 0 || len % 4) {
 		return -1;
 	}
+	// Only the final quartet can contain padding.
+	const int end = len && bin[len - 1] == '='? len - 4: len;
 	int in, out = 0;
-	for (in = 0; in < len; in += 4) {
+	for (in = 0; in < end; in += 4) {
+		const int a = local_b64_value (bin[in]);
+		const int b = local_b64_value (bin[in + 1]);
+		const int c = local_b64_value (bin[in + 2]);
+		const int d = local_b64_value (bin[in + 3]);
+		if ((a | b | c | d) < 0) {
+			return -1;
+		}
+		const ut8 v[4] = { (ut8)a, (ut8)b, (ut8)c, (ut8)d };
+		out += local_b64_flush (v, 4, bout + out);
+	}
+	if (end < len) {
+		const int nchars = bin[end + 2] == '='? 2: 3;
 		ut8 v[4] = {0};
-		int nchars = 0;
 		int i;
-		for (i = 0; i < 4; i++) {
-			const char c = bin[in + i];
-			if (c == '=') {
-				break;
-			}
-			const int val = local_b64_value (c);
+		for (i = 0; i < nchars; i++) {
+			const int val = local_b64_value (bin[end + i]);
 			if (val < 0) {
 				return -1;
 			}
 			v[i] = (ut8)val;
-			nchars++;
-		}
-		if (nchars < 4) {
-			// padding is only valid at the tail of the last group
-			if (in + 4 != len || nchars < 2) {
-				return -1;
-			}
-			for (i = nchars; i < 4; i++) {
-				if (bin[in + i] != '=') {
-					return -1;
-				}
-			}
 		}
 		out += local_b64_flush (v, nchars, bout + out);
 	}

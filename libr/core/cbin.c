@@ -9,6 +9,7 @@
 #include <sdb/ht_su.h>
 #include "cbin.h"
 #include "../bin/i/private.h"
+#include "../bin/i/debase64.h"
 #include "../bin/i/read_cache.h"
 
 #define is_in_range(at, from, sz) ((at) >= (from) && (at) < ((from) + (sz)))
@@ -413,17 +414,15 @@ static void _print_strings(RCore *core, RVecRBinString *list, PJ *pj, int mode, 
 			}
 		}
 #endif
-		if (b64str) {
-			ut8 *s = r_base64_decode_dyn (string->string, -1, NULL, true);
-			if (R_STR_ISNOTEMPTY (s) && IS_PRINTABLE (*s)) {
-				// TODO: add more checks
+		if (b64str && string->type != R_STRING_TYPE_BASE64) {
+			int len;
+			char *text = r_bin_string_decode_base64 (string->string, &len);
+			if (text) {
 				free (b64.string);
-				memcpy (&b64, string, sizeof (b64));
-				b64.string = (char *)s;
-				b64.size = strlen (b64.string);
+				b64 = *string;
+				b64.string = text;
+				b64.size = len;
 				string = &b64;
-			} else {
-				free (s);
 			}
 		}
 		if (IS_MODE_SET (mode)) {

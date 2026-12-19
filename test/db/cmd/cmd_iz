@@ -856,6 +856,72 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=iz and izz stop before a nested binary payload and iz keeps the encoded span
+FILE=hex://5955645763324a484f45466b4d6a6c35596b645250513d3d00
+ARGS=-e bin.str.raw=true -e bin.str.debase64=true
+CMDS=<<EOF
+izj
+izzqq
+EOF
+EXPECT=<<EOF
+[{"vaddr":0,"paddr":0,"ordinal":0,"size":25,"length":24,"section":"","type":"base64","string":"aGVsbG8Ad29ybGQ="}]
+aGVsbG8Ad29ybGQ=
+EOF
+RUN
+
+NAME=izz decodes nested Base64, UTF-8 and wide ASCII only when enabled
+FILE=malloc://128
+CMDS=<<EOF
+wz WVVkV2MySkhPR2c9 @ 0
+wz 5L2g5aW9 @ 32
+wz dwBpAGQAZQAhAA== @ 64
+wz QUhjQWFRQmtBR1VBSVE9PQ== @ 96
+izzqq
+e bin.str.debase64=true
+izzqq
+EOF
+EXPECT=<<EOF
+WVVkV2MySkhPR2c9
+5L2g5aW9
+dwBpAGQAZQAhAA==
+QUhjQWFRQmtBR1VBSVE9PQ==
+hello!
+你好
+wide!
+wide!
+EOF
+RUN
+
+NAME=izz keeps the last complete printable Base64 layer
+FILE=malloc://320
+ARGS=-e bin.str.debase64=true
+CMDS=<<EOF
+wz aGVsbG8Ad29ybGQ= @ 0
+wz YUdWc2JHOEFkMjl5YkdRPQ== @ 32
+wz aGVsbG8Bd29ybGQ= @ 64
+wz aGVsbG// @ 96
+wz aGVsbG/igK53b3JsZA== @ 128
+wz QQBCAEMAREU= @ 160
+wz QQBCAEMARA== @ 192
+wz QQBCAEMA @ 224
+wz QQBCAEMACgA= @ 256
+wz aG=s @ 288
+izzqq
+EOF
+EXPECT=<<EOF
+aGVsbG8Ad29ybGQ=
+aGVsbG8Ad29ybGQ=
+aGVsbG8Bd29ybGQ=
+aGVsbG//
+aGVsbG/igK53b3JsZA==
+QQBCAEMAREU=
+QQBCAEMARA==
+QQBCAEMA
+QQBCAEMACgA=
+aG=s
+EOF
+RUN
+
 NAME=iz skips PE64 image pointers and retains short aligned strings
 FILE=bins/pe/dhcpssvc.dll
 CMDS=<<EOF

@@ -1029,6 +1029,39 @@ bool test_r_bin_string_pointers(void) {
 	mu_end;
 }
 
+bool test_r_bin_string_debase64(void) {
+	const ut8 data[] = "YUdWc2JHOGg=\0aGVsbG8Ad29ybGQ=\0AHcAaQBkAGUAIQ==\0QUJD";
+	RBuffer *buf = r_buf_new_with_bytes (data, sizeof (data));
+	RBin *bin = r_bin_new ();
+	RIO *io = r_io_new ();
+	r_io_bind (io, &bin->iob);
+	RBinFileOptions opt = { .pluginname = "null", .rawstr = 1 };
+	bin->options.debase64 = true;
+	mu_assert_true (r_bin_open_buf (bin, buf, &opt), "open Base64 strings");
+	RVecRBinString *strings = r_bin_get_strings (bin);
+	mu_assert_notnull (strings, "loaded strings");
+	mu_assert_eq (RVecRBinString_length (strings), 4, "string count");
+	RBinString *str = RVecRBinString_at (strings, 0);
+	mu_assert_streq (str->string, "hello!", "nested text");
+	mu_assert_eq (str->type, R_STRING_TYPE_BASE64, "decoded type");
+	mu_assert_eq (str->length, 12, "encoded length");
+	mu_assert_eq (str->size, 13, "original span");
+	str = RVecRBinString_at (strings, 1);
+	mu_assert_streq (str->string, "aGVsbG8Ad29ybGQ=", "embedded NUL is not a text terminator");
+	mu_assert_eq (str->type, R_STRING_TYPE_ASCII, "keep original type");
+	mu_assert_streq (RVecRBinString_at (strings, 2)->string, "wide!", "wide ASCII");
+	mu_assert_streq (RVecRBinString_at (strings, 3)->string, "QUJD", "short strings stay encoded in the object");
+	bin->options.debase64 = false;
+	strings = r_bin_reset_strings (bin);
+	mu_assert_notnull (strings, "reset strings");
+	mu_assert_eq (RVecRBinString_length (strings), 4, "reset string count");
+	mu_assert_streq (RVecRBinString_at (strings, 0)->string, "YUdWc2JHOGg=", "original bytes after reset");
+	r_bin_free (bin);
+	r_io_free (io);
+	r_unref (buf);
+	mu_end;
+}
+
 bool test_r_bin_string_charset(void) {
 	const ut8 bytes[] = { 0xc8, 0xc5, 0xd3, 0xd3, 0xd6, 0, 0, 0 };
 	RBin *bin = r_bin_new ();
@@ -1562,6 +1595,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_bin_symbol_physical_fallback);
 	mu_run_test (test_r_bin_debugger_buffer_layout);
 	mu_run_test (test_r_bin_string_pointers);
+	mu_run_test (test_r_bin_string_debase64);
 	mu_run_test (test_r_bin_string_charset);
 	mu_run_test(test_r_bin);
 	mu_run_test(test_r_bin_plan9_symbol_names);

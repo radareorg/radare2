@@ -217,7 +217,9 @@ Ignore CLI and use these arguments instead
 .It Ev RABIN2_CHARSET
 Set default value charset for -z strings
 .It Ev RABIN2_DEBASE64
-Same as r2 -e bin.str.debase64 - try to decode all strings as base64 if possible
+Same as r2 -e bin.str.debase64=true. Decode successive Base64 layers
+while the entire result is printable UTF-8 or at least four printable
+ASCII characters encoded as UTF-16LE or UTF-16BE without a BOM.
 .It Ev RABIN2_DEMANGLE
 Same as r2 -e bin.demangle - demangle symbols
 .It Ev RABIN2_DEMANGLE_CMD
