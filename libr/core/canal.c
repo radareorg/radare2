@@ -891,7 +891,9 @@ static void warn_nonexec_map(RCore *core, ut64 at) {
 
 static void stack_adjust(RAnalFunction *fcn, RAnalOp *op) {
 	if (op->stackop == R_ANAL_STACK_INC) {
-		fcn->stack += op->stackptr;
+		if (fcn->stack != INT_MAX) {
+			fcn->stack += op->stackptr;
+		}
 	} else if (op->stackop == R_ANAL_STACK_RESET) {
 		fcn->stack = 0;
 	}

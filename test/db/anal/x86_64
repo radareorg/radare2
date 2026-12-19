@@ -4681,3 +4681,62 @@ var int64_t var_18h @ rbp-0x18
 type: mov
 EOF
 RUN
+
+NAME=converging paths with disagreeing stack deltas do not invent sp vars (arm order 1)
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 85ff740353eb044883ec108b442408c3
+af
+afv
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ rdi
+EOF
+RUN
+
+NAME=converging paths with disagreeing stack deltas do not invent sp vars (arm order 2)
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 85ff74064883ec10eb01538b442408c3
+af
+afv
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ rdi
+EOF
+RUN
+
+NAME=converging paths with disagreeing stack deltas (non-split join and successor)
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 85ff740553eb0990904883ec10eb01908b442408c3
+af
+afv
+s 0
+af-
+wx 85ff740353eb044883ec10eb0290908b442408c3
+af
+afv
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ rdi
+arg int64_t arg1 @ rdi
+EOF
+RUN
+
+NAME=converging paths with agreeing stack deltas keep sp vars
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 85ff74064883ec10eb044883ec108b442408c3
+af
+afv
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ rdi
+var int32_t var_8h @ rsp+0x8
+EOF
+RUN
