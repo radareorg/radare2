@@ -9,14 +9,75 @@ afx
 pifc
 EOF
 EXPECT=<<EOF
-code 0x00005124 -> 0x00005128 jump 0x5128
-code 0x00005134 -> 0x00005138 jump 0x5138
-call 0x00005138 -> 0x000050e0 call sym.pHello
-call 0x0000513c -> 0x000050f8 call sym.pWorld
-code 0x00005140 -> 0x00005144 jump 0x5144
-code 0x00005150 -> 0x00005128 jump 0x5128
+c 0x00005124 -> 0x00005128 jump 0x5128
+c 0x00005134 -> 0x00005138 jump 0x5138
+C 0x00005138 -> 0x000050e0 call sym.pHello
+C 0x0000513c -> 0x000050f8 call sym.pWorld
+c 0x00005140 -> 0x00005144 jump 0x5144
+c 0x00005150 -> 0x00005128 jump 0x5128
 --
 call sym.pHello
 call sym.pWorld
+EOF
+RUN
+
+NAME=Hexagon predicate forwarding, packet-relative target and duplex halves
+REQUIRE=hexagon
+FILE=malloc://16
+ARGS=-a hexagon
+CMDS=<<EOF
+wx 0040017506c8005c0000000000c09f52
+aoj~{[0].size}
+aoj~{[0].jump}
+aoj~{[0].fail}
+aoj~{[0].opex.packet.slots[1].operands[0].forwarded}
+aoj 2~{[1].opex.packet.slots[0].bits}
+aoj 2~{[1].opex.packet.slots[1].bits}
+aei
+aer r1=0
+aes
+aer p0
+aer pc
+aer pc=0
+aer r1=1
+aes
+aer p0
+aer pc
+EOF
+EXPECT=<<EOF
+8
+12
+8
+{"slot":0,"result":0}
+[[16,13]]
+[[0,13]]
+0x000000ff
+0x0000000c
+0x00000000
+0x00000008
+EOF
+RUN
+
+NAME=Hexagon parallel copies and unterminated packet
+REQUIRE=hexagon
+FILE=malloc://16
+ARGS=-a hexagon
+CMDS=<<EOF
+wx 0040617001c0607000c09f52
+aoj~{[0].opcode}
+aei
+aer r0=1
+aer r1=2
+aes
+aer r0
+aer r1
+wx 0040007f0040007f0040007f0040007f
+aoj~{[0].type}
+EOF
+EXPECT=<<EOF
+R0 = R1 || R1 = R0
+0x00000002
+0x00000001
+ill
 EOF
 RUN
