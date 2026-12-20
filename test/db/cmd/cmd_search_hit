@@ -41,6 +41,19 @@ hello
 EOF
 RUN
 
+NAME=/ and /j retain printable context within 16 bytes of the match
+FILE=hex://78610062010000000000000000000000636d617463686400000000000000000000000a65006679
+CMDS=<<EOF
+/ match
+/j match
+EOF
+EXPECT=<<EOF
+0x00000011 hit0_0 "abcmatchdef"
+[{"addr":17,"type":"string","data":"abcmatchdef"}]
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=/xj utf16
 FILE=malloc://1024
 CMDS=<<EOF

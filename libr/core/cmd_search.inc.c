@@ -748,20 +748,46 @@ R_API int r_core_search_preludes(RCore *core, bool log) {
 	return ret;
 }
 
-/* TODO: maybe move into util/str */
-static char *getstring(char *b, int l) {
-	char *r, *res = malloc (l + 1);
+static void keep_printable(char *s, int len) {
+	char *dst = s;
 	int i;
-	if (!res) {
-		return NULL;
-	}
-	for (i = 0, r = res; i < l; b++, i++) {
-		if (IS_PRINTABLE (*b)) {
-			*r++ = *b;
+	for (i = 0; i < len; i++) {
+		if (IS_PRINTABLE (s[i])) {
+			*dst++ = s[i];
 		}
 	}
-	*r = 0;
-	return res;
+	*dst = 0;
+}
+
+static char *search_hit_string(RCore *core, ut64 addr, int len, bool json) {
+	const int ctx = 16;
+	const int pre = R_MIN (addr, ctx);
+	int size;
+	if (r_add_overflow_st32 (len, pre + ctx, &size)) {
+		return NULL;
+	}
+	char *buf = calloc ((size_t)size + 1, 1);
+	if (!buf) {
+		return NULL;
+	}
+	r_io_read_at (core->io, addr - pre, (ut8 *)buf, size);
+	if (json) {
+		keep_printable (buf, size);
+		return buf;
+	}
+	char *word = r_str_utf16_encode (buf + pre, len);
+	if (!word) {
+		free (buf);
+		return NULL;
+	}
+	char *post = buf + pre + len;
+	keep_printable (buf, pre);
+	keep_printable (post, ctx);
+	const bool color = core->print->flags & R_PRINT_FLAGS_COLOR;
+	char *text = r_str_newf (color? ".%s"Color_YELLOW "%s"Color_RESET "%s.": "\"%s%s%s\"", buf, word, post);
+	free (word);
+	free (buf);
+	return text;
 }
 
 static int _cb_hit_sz(RSearchKeyword *kw, int klen, void *user, ut64 addr) {
@@ -774,30 +800,7 @@ static int _cb_hit_sz(RSearchKeyword *kw, int klen, void *user, ut64 addr) {
 		char hex[2 * sizeof (bytes) + sizeof ("...")];
 		char *str = NULL;
 		if (kw->type == R_SEARCH_KEYWORD_TYPE_STRING) {
-			const int ctx = 16;
-			const int prectx = addr > 16 ? ctx : addr;
-			char *pre, *pos, *wrd;
-			const int len = klen;
-			char *buf = calloc (1, len + 32 + ctx * 2);
-			r_io_read_at (core->io, addr - prectx, (ut8 *) buf, len + (ctx * 2));
-			pre = getstring (buf, prectx);
-			pos = getstring (buf + prectx + len, ctx);
-			if (!pos) {
-				pos = strdup ("");
-			}
-			if (json) {
-				wrd = getstring (buf + prectx, len);
-				str = r_str_newf ("%s%s%s", pre, wrd, pos);
-			} else {
-				const bool use_color = core->print->flags & R_PRINT_FLAGS_COLOR;
-				wrd = r_str_utf16_encode (buf + prectx, len);
-				str = r_str_newf (use_color ? ".%s"Color_YELLOW "%s"Color_RESET "%s."
-					: "\"%s%s%s\"", pre, wrd, pos);
-			}
-			free (buf);
-			free (pre);
-			free (wrd);
-			free (pos);
+			str = search_hit_string (core, addr, klen, json);
 			if (!str) {
 				return 0;
 			}
