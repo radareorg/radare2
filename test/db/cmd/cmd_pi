@@ -42,6 +42,47 @@ pop rsi
 EOF
 RUN
 
+NAME=pi and pf D without a reported maximum instruction size
+FILE=hex://4102410141024101
+ARGS=-a wasm -b32
+CMDS=<<EOF
+pi 1
+pf D
+pi 4
+EOF
+EXPECT=<<EOF
+i32.const 2
+i32.const 2
+i32.const 2
+i32.const 1
+i32.const 2
+i32.const 1
+EOF
+RUN
+
+NAME=pi and pI decode across a read boundary with a small block
+FILE=malloc://520
+ARGS=-a x86 -b64
+CMDS=<<EOF
+wow 90 @!520
+wx 4889e558 @ 510
+b 4
+pi 515~!nop
+pi 515~?
+pI 515~?
+b
+s
+EOF
+EXPECT=<<EOF
+mov rbp, rsp
+pop rax
+515
+513
+0x4
+0x0
+EOF
+RUN
+
 NAME=pI and pD with a negative length bigger than the blocksize
 FILE=malloc://1024
 ARGS=-a x86 -b 64
