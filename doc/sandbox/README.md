@@ -7,15 +7,33 @@ But for some platforms, the kernel provides a native sandboxing
 experience. ATM only OSX and OpenBSD are supported by r2, feel
 free to extend the support to Linux and Windows.
 
+## When the sandbox starts
+
+Use `-S` when you trust the startup scripts, input file and commands and
+want to sandbox the prompt. r2 runs `-I` scripts, opens the file, runs all
+`-i` scripts and then runs all `-c` commands before applying `-S`. Moving
+`-S` earlier on the command line does not change this order. When you combine
+`-q` with either `-i` or `-c`, r2 exits before `-S` takes effect. The `-L`
+plugin listing also exits before this point.
+
+Use `-e cfg.sandbox=true` to enable the sandbox during option parsing.
+This can prevent r2 from opening the input file or reading a script.
+Set `cfg.sandbox.grain` first to choose the allowed operations.
+
+To enable the sandbox after opening the file and running any trusted
+`-i` scripts, set `cfg.sandbox=true` in the first `-c` command. The second
+`-c` command below prints `true`.
+
+```sh
+r2 -N -q -e cfg.sandbox.grain=none -c 'e cfg.sandbox=true' -c 'e cfg.sandbox' /bin/ls
+```
+
 ## OSX
 
 OSX Seatbelt implements a system-level sandbox for applications,
 the rules are described in a lispy .sb file:
 
 	$ sandbox-exec -f radare2.sb r2 -S /bin/ls
-
-**NOTE**: r2 -S is an alias for -e cfg.sandbox=true
-
 
 ## OpenBSD (from 5.9)
 

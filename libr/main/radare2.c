@@ -348,7 +348,7 @@ static int main_help(int line) {
 			" -r [rarun2]  specify rarun2 profile to load (same as -e dbg.profile=X)\n"
 			" -R [rr2rule] specify custom rarun2 directive (uses base64 dbg.profile)\n"
 			" -s [addr]    initial seek\n"
-			" -S           start r2 in sandbox mode\n"
+			" -S           enable sandbox after file loading, -i and -c, before the prompt\n"
 #if USE_THREADS && ALLOW_THREADED
 			" -t           load rabin2 info in thread\n"
 #endif

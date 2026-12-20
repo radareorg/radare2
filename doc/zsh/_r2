@@ -42,7 +42,7 @@ _r2() {
   '-r+[specify rarun2 profile to load (same as -e dbg.profile=X)]:dbg.profile'
   '-R+[specify custom rarun2 directive]:rr2rule'
   '-s+[initial seek]:addr'
-  '-S[start r2 in sandbox mode]'
+  '-S[enable sandbox after file loading, -i and -c, before the prompt]'
   '-t[load rabin2 info in thread]'
   '-u[set bin.filter=false to get raw sym/sec/cls names]'
   '(-v -V)-v[show radare2 version]'
