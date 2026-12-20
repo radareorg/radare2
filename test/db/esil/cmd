@@ -200,13 +200,25 @@ NAME=cmd.esil.pin
 FILE=malloc://512
 ARGS=-a x86 -b 64
 CMDS=<<EOF
-wx 90
+wx 909090
 e cmd.esil.pin=?e pin triggered
 aep 0x1337
 aes
+"aep named=aep-*;?e named pin"
+aep named @ 1
+aes
+aep ?v @ 2
+e cmd.esil.pin=aep-*
+aes
+aep~?
+aer PC
 EOF
 EXPECT=<<EOF
 pin triggered 0x1337
+named pin
+0
+4
+0x00000003
 EOF
 RUN
 
