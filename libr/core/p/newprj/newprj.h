@@ -34,8 +34,7 @@ enum {
 #define RPRJ_HEADER_SIZE (r_offsetof (R2ProjectHeader, version) + sizeof (ut32))
 #define RPRJ_ENTRY_SIZE (r_offsetof (R2ProjectEntry, type) + sizeof (ut32))
 #define RPRJ_INFO_SIZE (r_offsetof (R2ProjectInfo, time) + sizeof (ut64))
-#define RPRJ_MOD_SIZE (r_offsetof (R2ProjectMod, csum) + sizeof (ut32))
-#define RPRJ_MAP_SIZE (r_offsetof (R2ProjectMap, perm) + sizeof (ut32))
+#define RPRJ_REGION_SIZE (r_offsetof (R2ProjectMod, csum) + sizeof (ut32))
 #define RPRJ_CMNT_SIZE (r_offsetof (R2ProjectComment, size) + sizeof (ut64))
 #define RPRJ_HINT_SIZE (r_offsetof (R2ProjectHint, value) + sizeof (ut64))
 #define RPRJ_ADDR_SIZE 12
@@ -82,6 +81,7 @@ typedef struct {
 } R2ProjectHeader;
 
 typedef struct {
+	const ut8 *view;
 	ut8 *data;
 	ut32 size;
 	ut32 capacity;
@@ -111,16 +111,6 @@ typedef struct {
 R_VEC_TYPE (RVecPrjMod, R2ProjectMod);
 
 typedef struct {
-	ut32 name;
-	ut32 uri;
-	ut64 pmin;
-	ut64 pmax;
-	ut64 vmin;
-	ut64 vmax;
-	ut32 perm;
-} R2ProjectMap;
-
-typedef struct {
 	char *name;
 	char *file;
 	ut64 pmin;
@@ -129,7 +119,6 @@ typedef struct {
 	ut64 vmax;
 	ut32 csum;
 	int perm;
-	int order;
 	bool used;
 } RPrjMap;
 
@@ -278,57 +267,5 @@ typedef struct {
 	RPrjCursor *cur;
 	HtUU *seen;
 } R2ProjectDiffCtx;
-
-static const char *rprj_entry_type_tostring(int type);
-static const char *rprj_st_get(R2ProjectStringTable *st, ut32 idx);
-static bool rprj_st_is_valid(R2ProjectStringTable *st);
-static void rprj_st_write(RBuffer *b, R2ProjectStringTable *st);
-static ut32 rprj_st_append(R2ProjectStringTable *st, const char *s);
-static R2ProjectMod *rprj_mod_find(RPrjCursor *cur, ut64 addr, ut32 *mid);
-static R2ProjectMod *rprj_mod_get(RPrjCursor *cur, ut32 id);
-static R2ProjectAddr rprj_mod_addr(RPrjCursor *cur, ut64 addr);
-static bool rprj_mod_va(RPrjCursor *cur, R2ProjectAddr *addr, ut64 *va);
-static void rprj_write_le32(RBuffer *b, ut32 v);
-static void rprj_write_le64(RBuffer *b, ut64 v);
-static void rprj_write_u8(RBuffer *b, ut8 v);
-static void rprj_write_project_addr(RBuffer *b, R2ProjectAddr addr);
-static void rprj_info_write(RBuffer *b, R2ProjectInfo *info);
-static void rprj_cmnt_write_record(RBuffer *b, R2ProjectComment *cmnt);
-static void rprj_hint_write(RBuffer *b, R2ProjectHint *hint);
-static void rprj_breakpoint_write_record(RBuffer *b, R2ProjectBreakpoint *bp);
-static void rprj_signal_write_record(RBuffer *b, R2ProjectSignal *sig);
-static bool rprj_color_is_set(const RColor *color);
-static bool rprj_color_eq(const RColor *a, const RColor *b);
-static void rprj_write_color(RBuffer *b, const RColor *color);
-static bool rprj_read_color(RBuffer *b, RColor *color);
-static bool rprj_read_le32(RBuffer *b, ut32 *out);
-static bool rprj_cmnt_read(RBuffer *b, R2ProjectComment *cmnt);
-static bool rprj_flag_read(RBuffer *b, R2ProjectFlag *flag);
-static bool rprj_hint_read(RBuffer *b, R2ProjectHint *hint);
-static bool rprj_breakpoint_read(RBuffer *b, R2ProjectBreakpoint *bp);
-static bool rprj_signal_read(RBuffer *b, R2ProjectSignal *sig);
-static bool rprj_xref_read(RBuffer *b, R2ProjectXref *xref);
-static bool rprj_function_read(RBuffer *b, R2ProjectFunction *fcn);
-static bool rprj_function_attr_read(RBuffer *b, R2ProjectFunctionAttr *attr);
-static bool rprj_block_read(RBuffer *b, R2ProjectBlock *bb);
-static bool rprj_var_read(RBuffer *b, R2ProjectVar *var);
-static void rprj_header_write(RBuffer *b);
-static bool rprj_header_read(RBuffer *b, R2ProjectHeader *hdr);
-static bool rprj_entry_read(RBuffer *b, R2ProjectEntry *entry);
-static bool rprj_entry_begin(RBuffer *b, ut64 *at, ut32 type, ut32 version);
-static void rprj_entry_end(RBuffer *b, ut64 at);
-static bool rprj_string_read(RBuffer *b, ut64 next_entry, char **s);
-static bool rprj_map_read(RBuffer *b, R2ProjectMap *map);
-static RVecPrjMap *rprj_maps_current(RPrjCursor *cur);
-static void rprj_maps_write(RPrjCursor *cur);
-static void rprj_maps_restore(RPrjCursor *cur);
-static bool rprj_mods_read(RBuffer *b, R2ProjectMod *mod);
-static void rprj_mods_write_one(RBuffer *b, R2ProjectMod *mod);
-static void rprj_mods_write(RPrjCursor *cur);
-static void rprj_mods_rebase(RPrjCursor *cur);
-static bool rprj_info_read(RBuffer *b, R2ProjectInfo *info);
-
-static bool r_core_newprj_save(RCore *core, const char *file);
-static char *r_core_newprj_load(RCore *core, const char *file, int mode);
 
 #endif

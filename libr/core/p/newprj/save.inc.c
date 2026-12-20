@@ -539,6 +539,11 @@ static bool r_core_newprj_save(RCore *core, const char *file) {
 	};
 	RVecPrjMod_init (&cur.mods);
 	cur.maps = rprj_maps_current (&cur);
+	if (cur.maps && !RVecPrjMod_reserve (&cur.mods, RVecPrjMap_length (cur.maps))) {
+		RVecPrjMap_free (cur.maps);
+		r_unref (b);
+		return false;
+	}
 	rprj_write_entry (&cur, RPRJ_INFO, rprj_info_write_entry);
 	rprj_write_entry (&cur, RPRJ_MAPS, rprj_maps_write);
 	rprj_write_entry (&cur, RPRJ_MODS, rprj_mods_write);

@@ -31,15 +31,11 @@ static const char *rprj_entry_type_tostring(int a) {
 }
 
 static const char *rprj_st_get(R2ProjectStringTable *st, ut32 idx) {
-	if (!st || !st->data || idx >= st->size) {
+	if (!st || !st->view || idx >= st->size) {
 		return NULL;
 	}
 	// The whole table ends in NUL, checked once at load time.
-	return (const char *)st->data + idx;
-}
-
-static bool rprj_st_is_valid(R2ProjectStringTable *st) {
-	return st && st->data && st->size > 0 && st->data[st->size - 1] == 0;
+	return (const char *)st->view + idx;
 }
 
 static void rprj_st_write(RBuffer *b, R2ProjectStringTable *st) {
@@ -60,6 +56,7 @@ static ut32 rprj_st_append(R2ProjectStringTable *st, const char *s) {
 			return UT32_MAX;
 		}
 		st->data = nb;
+		st->view = nb;
 		st->capacity = new_capacity;
 	}
 	memcpy (st->data + st->size, s, slen);
@@ -343,16 +340,29 @@ static bool rprj_header_read(RBuffer *b, R2ProjectHeader *hdr) {
 	return hdr->magic == RPRJ_MAGIC;
 }
 
-static bool rprj_entry_read(RBuffer *b, R2ProjectEntry *entry) {
+static ut64 rprj_entry_remaining(RBuffer *b, ut64 next_entry) {
+	const ut64 at = r_buf_at (b);
+	return next_entry > at? next_entry - at: 0;
+}
+
+static bool rprj_entry_has(RBuffer *b, ut64 next_entry, ut64 len) {
+	return rprj_entry_remaining (b, next_entry) >= len;
+}
+
+static bool rprj_entry_read(RBuffer *b, ut64 at, ut64 size, R2ProjectEntry *entry) {
 	ut8 buf[RPRJ_ENTRY_SIZE];
-	R_LOG_DEBUG ("reading entry at 0x%08"PFMT64x, r_buf_at (b));
-	if (!rprj_read_exact (b, buf, sizeof (buf))) {
+	if (r_buf_seek (b, at, SEEK_SET) < 0 || !rprj_read_exact (b, buf, sizeof (buf))) {
+		R_LOG_ERROR ("Cannot read entry");
 		return false;
 	}
 	entry->size = r_read_le32 (buf + r_offsetof (R2ProjectEntry, size));
 	entry->type = r_read_le32 (buf + r_offsetof (R2ProjectEntry, type));
+	if (entry->size < RPRJ_ENTRY_SIZE || entry->size > size - at) {
+		R_LOG_ERROR ("Invalid entry size %u", entry->size);
+		return false;
+	}
 	R_LOG_DEBUG ("entry at 0x%08"PFMT64x" with type=%d(%s) and size=%d",
-			r_buf_at (b), entry->type, rprj_entry_type_tostring (entry->type), entry->size);
+			at, entry->type, rprj_entry_type_tostring (entry->type), entry->size);
 	return true;
 }
 

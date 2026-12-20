@@ -4,15 +4,6 @@
 
 #include "newprj.h"
 
-static ut64 rprj_entry_remaining(RBuffer *b, ut64 next_entry) {
-	const ut64 at = r_buf_at (b);
-	return next_entry > at? next_entry - at: 0;
-}
-
-static bool rprj_entry_has(RBuffer *b, ut64 next_entry, ut64 len) {
-	return rprj_entry_remaining (b, next_entry) >= len;
-}
-
 static bool rprj_global_clear_cb(void *user, const char *key, const char *value) {
 	if (r_str_startswith (key, "global.")) {
 		sdb_unset (user, key, 0);
@@ -161,38 +152,34 @@ static void rprj_eval_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 	}
 }
 
-static ut8 *rprj_find(RBuffer *b, ut32 type, ut32 *size) {
-	r_buf_seek (b, RPRJ_HEADER_SIZE, SEEK_SET);
-	const ut64 last = r_buf_size (b);
-	ut64 at = r_buf_at (b);
-	*size = 0;
-	while (r_buf_at (b) < last) {
-		R2ProjectEntry entry = {0};
-		if (!rprj_entry_read (b, &entry)) {
-			R_LOG_ERROR ("find: Cannot read entry");
-			break;
+static bool rprj_find_tables(RPrjCursor *cur, const ut8 *data, ut64 size, RInterval *maps, RInterval *mods) {
+	R2ProjectStringTable *st = cur->st;
+	ut64 at = RPRJ_HEADER_SIZE;
+	while (at < size) {
+		R2ProjectEntry entry;
+		if (!rprj_entry_read (cur->b, at, size, &entry)) {
+			return false;
 		}
-		if (entry.size < RPRJ_ENTRY_SIZE || entry.size > last - at) {
-			R_LOG_ERROR ("invalid size");
-			break;
-		}
-		if (entry.type == type) {
-			const ut32 data_size = entry.size - RPRJ_ENTRY_SIZE;
-			ut8 *buf = data_size? malloc (data_size): R_NEWS0 (ut8, 1);
-			if (buf) {
-				if (data_size && r_buf_read_at (b, at + RPRJ_ENTRY_SIZE, buf, data_size) != (st64)data_size) {
-					free (buf);
-					return NULL;
-				}
-				*size = data_size;
-				return buf;
-			}
-			return NULL;
+		const RInterval payload = { at + RPRJ_ENTRY_SIZE, entry.size - RPRJ_ENTRY_SIZE };
+		if (entry.type == RPRJ_STRS && !st->view) {
+			st->view = data + payload.addr;
+			st->size = payload.size;
+		} else if (entry.type == RPRJ_MAPS && !maps->addr) {
+			*maps = payload;
+		} else if (entry.type == RPRJ_MODS && !mods->addr) {
+			*mods = payload;
 		}
 		at += entry.size;
-		r_buf_seek (b, at, SEEK_SET); // entry.size, SEEK_CUR);
 	}
-	return NULL;
+	if (!st->view) {
+		R_LOG_ERROR ("Missing string table (RPRJ_STRS) in project file");
+		return false;
+	}
+	if (!st->size || st->view[st->size - 1]) {
+		R_LOG_ERROR ("Invalid string table (RPRJ_STRS) in project file");
+		return false;
+	}
+	return true;
 }
 
 static bool read_flag_extra_str(RPrjCursor *cur, ut64 next_entry, const char **out) {
@@ -1283,7 +1270,7 @@ static void rprj_hint_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 }
 
 static const char *rprj_breakpoint_module_name(RPrjCursor *cur, R2ProjectAddr *addr) {
-	R2ProjectMod *mod = rprj_mod_get (cur, addr->mod);
+	R2ProjectMod *mod = RVecPrjMod_at (&cur->mods, addr->mod);
 	if (!mod) {
 		return NULL;
 	}
@@ -1537,16 +1524,7 @@ static void rprj_signal_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 	ht_uu_free (seen);
 }
 
-static void rprj_strs_log(RPrjCursor *cur, ut64 next_entry) {
-	RBuffer *b = cur->b;
-	ut64 size;
-	const ut8 *bdata = r_buf_data (b, &size);
-	const ut64 at = r_buf_at (b);
-	const ut64 data_size = rprj_entry_remaining (b, next_entry);
-	if (!bdata || at + data_size > size) {
-		return;
-	}
-	const ut8 *data = bdata + at;
+static void rprj_strs_log(RPrjCursor *cur, const ut8 *data, ut32 data_size) {
 	ut64 i = 0;
 	while (i < data_size) {
 		const ut8 *nul = memchr (data + i, 0, data_size - i);
@@ -1591,10 +1569,7 @@ static int rprj_cmds_list(RPrjCursor *cur, RStrBuf *sb) {
 	ut64 at = RPRJ_HEADER_SIZE;
 	R2ProjectEntry entry;
 	int count = 0;
-	while (at < last && r_buf_seek (b, at, SEEK_SET) >= 0 && rprj_entry_read (b, &entry)) {
-		if (entry.size < RPRJ_ENTRY_SIZE || entry.size > last - at) {
-			break;
-		}
+	while (at < last && rprj_entry_read (b, at, last, &entry)) {
 		const ut64 next_entry = at + entry.size;
 		ut32 n, k, v;
 		char *script;
@@ -1652,44 +1627,25 @@ static bool rprj_cmds_approve(RPrjCursor *cur) {
 	return run;
 }
 
-static void rprj_restore_io_maps(RPrjCursor *cur) {
-	ut32 mapsize = 0;
-	ut8 *mapsbuf = rprj_find (cur->b, RPRJ_MAPS, &mapsize);
-	RBuffer *maps = mapsbuf? r_buf_new_with_bytes (mapsbuf, mapsize): NULL;
-	if (maps) {
-		RBuffer *ob = cur->b;
-		cur->b = maps;
-		rprj_maps_restore (cur);
-		cur->b = ob;
-		r_unref (maps);
+static bool rprj_load_mods(RPrjCursor *cur, RInterval mods) {
+	const size_t count = mods.size / RPRJ_REGION_SIZE;
+	if (!count) {
+		return true;
 	}
-	free (mapsbuf);
-}
-
-static void rprj_load_mods(RPrjCursor *cur, ut8 **out_buf) {
-	ut32 modsize = 0;
-	*out_buf = rprj_find (cur->b, RPRJ_MODS, &modsize);
-	if (!*out_buf) {
-		return;
+	if (r_buf_seek (cur->b, mods.addr, SEEK_SET) < 0 || !RVecPrjMod_reserve (&cur->mods, count)) {
+		return false;
 	}
-	RBuffer *mods = r_buf_new_with_bytes (*out_buf, modsize);
-	if (!mods) {
-		return;
-	}
-	ut32 n = 0;
-	while (n + RPRJ_MOD_SIZE <= modsize) {
-		R2ProjectMod mod;
-		if (!rprj_mods_read (mods, &mod)) {
+	size_t i;
+	for (i = 0; i < count; i++) {
+		R2ProjectMod *mod = RVecPrjMod_emplace_back (&cur->mods);
+		if (!mod || !rprj_region_read (cur->b, mod, &mod->csum)) {
 			R_LOG_ERROR ("Cannot read mod");
-			break;
+			return false;
 		}
-		R_LOG_DEBUG ("MOD: %s + 0x%08"PFMT64x, rprj_st_get (cur->st, mod.name), mod.vmin);
-		R2ProjectMod *slot = RVecPrjMod_emplace_back (&cur->mods);
-		*slot = mod;
-		n += RPRJ_MOD_SIZE;
+		R_LOG_DEBUG ("MOD: %s + 0x%08"PFMT64x, rprj_st_get (cur->st, mod->name), mod->vmin);
 	}
 	rprj_mods_rebase (cur);
-	r_unref (mods);
+	return true;
 }
 
 static char *rprj_load(RCore *core, RBuffer *b, int mode, bool sandbox) {
@@ -1719,15 +1675,11 @@ static char *rprj_load(RCore *core, RBuffer *b, int mode, bool sandbox) {
 		r_strbuf_append (out, "  }\n");
 	}
 	RVecPrjMod_init (&cur.mods);
-	ut8 *modsbuf = NULL;
 	bool valid = false;
-	st.data = rprj_find (b, RPRJ_STRS, &st.size);
-	if (!st.data) {
-		R_LOG_ERROR ("Missing string table (RPRJ_STRS) in project file");
-		goto done;
-	}
-	if (!rprj_st_is_valid (&st)) {
-		R_LOG_ERROR ("Invalid string table (RPRJ_STRS) in project file");
+	RInterval maps = {0}, mods = {0};
+	ut64 bsz;
+	const ut8 *data = r_buf_data (b, &bsz);
+	if (!data || !rprj_find_tables (&cur, data, bsz, &maps, &mods)) {
 		goto done;
 	}
 	cur.run_cmds = (mode & (R_CORE_NEWPRJ_MODE_LOAD | R_CORE_NEWPRJ_MODE_CMD)) && rprj_cmds_approve (&cur);
@@ -1740,22 +1692,19 @@ static char *rprj_load(RCore *core, RBuffer *b, int mode, bool sandbox) {
 		r_core_cmd0 (core, "o--");
 		sdb_foreach (core->anal->sdb, rprj_global_clear_cb, core->anal->sdb);
 		r_config_set (core->config, "prj.name", "");
-		rprj_restore_io_maps (&cur);
+		if (maps.size && r_buf_seek (b, maps.addr, SEEK_SET) >= 0) {
+			rprj_maps_restore (&cur, r_itv_end (maps));
+		}
 	}
-	rprj_load_mods (&cur, &modsbuf);
+	if (!rprj_load_mods (&cur, mods)) {
+		goto done;
+	}
 
 	R2ProjectEntry entry;
-	r_buf_seek (b, RPRJ_HEADER_SIZE, SEEK_SET);
+	ut64 entry_at = RPRJ_HEADER_SIZE;
 	int n = 0;
-	const ut64 bsz = r_buf_size (b);
-	while (r_buf_at (b) < bsz) {
-		const ut64 entry_at = r_buf_at (b);
-		if (!rprj_entry_read (b, &entry)) {
-			R_LOG_ERROR ("Cannot read entry");
-			goto done;
-		}
-		if (entry.size < RPRJ_ENTRY_SIZE || entry.size > bsz - entry_at) {
-			R_LOG_ERROR ("Invalid entry size %u", entry.size);
+	while (entry_at < bsz) {
+		if (!rprj_entry_read (b, entry_at, bsz, &entry)) {
 			goto done;
 		}
 		if (mode & R_CORE_NEWPRJ_MODE_LOG) {
@@ -1770,7 +1719,7 @@ static char *rprj_load(RCore *core, RBuffer *b, int mode, bool sandbox) {
 		switch (entry.type) {
 		case RPRJ_STRS:
 			if (mode & R_CORE_NEWPRJ_MODE_LOG) {
-				rprj_strs_log (&cur, next_entry);
+				rprj_strs_log (&cur, data + entry_at + RPRJ_ENTRY_SIZE, entry.size - RPRJ_ENTRY_SIZE);
 			}
 			break;
 		case RPRJ_MODS:
@@ -1825,8 +1774,7 @@ static char *rprj_load(RCore *core, RBuffer *b, int mode, bool sandbox) {
 		if (mode & R_CORE_NEWPRJ_MODE_LOG) {
 			r_strbuf_append (out, "  }\n");
 		}
-		// skip to the next entry
-		r_buf_seek (b, next_entry, SEEK_SET);
+		entry_at = next_entry;
 		n++;
 	}
 	if (mode & R_CORE_NEWPRJ_MODE_LOG) {
@@ -1834,9 +1782,7 @@ static char *rprj_load(RCore *core, RBuffer *b, int mode, bool sandbox) {
 	}
 	valid = true;
 done:
-	free (modsbuf);
 	RVecPrjMod_fini (&cur.mods);
-	free (st.data);
 	if (!valid) {
 		r_strbuf_free (out);
 		return NULL;

@@ -10,7 +10,6 @@
 typedef struct {
 	R2ProjectMod *mod;
 	int id;
-	int order;
 	bool matched;
 } RPrjModSlot;
 
@@ -78,7 +77,6 @@ static void rprj_map_add(RPrjCursor *cur, RVecPrjMap *maps, const char *name, co
 	if (vmax < vmin) {
 		return;
 	}
-	const int order = (int)RVecPrjMap_length (maps);
 	RPrjMap *map = RVecPrjMap_emplace_back (maps);
 	map->name = R_STR_ISNOTEMPTY (name)? strdup (name): NULL;
 	map->file = R_STR_ISNOTEMPTY (file)? strdup (file): NULL;
@@ -87,7 +85,6 @@ static void rprj_map_add(RPrjCursor *cur, RVecPrjMap *maps, const char *name, co
 	map->vmin = vmin;
 	map->vmax = vmax;
 	map->perm = perm;
-	map->order = order;
 	map->csum = rprj_checksum (cur->core, vmin, rprj_range_size (vmin, vmax));
 }
 
@@ -101,21 +98,12 @@ static int rprj_map_cmp(const RPrjMap *ma, const RPrjMap *mb) {
 	return ma->vmax < mb->vmax? -1: ma->vmax > mb->vmax;
 }
 
-static void rprj_maps_assign_order(RVecPrjMap *maps) {
-	RPrjMap *map;
-	int order = 0;
-	R_VEC_FOREACH (maps, map) {
-		map->order = order++;
-	}
-}
-
 static RVecPrjMap *rprj_maps_done(RVecPrjMap *maps) {
 	if (RVecPrjMap_empty (maps)) {
 		RVecPrjMap_free (maps);
 		return NULL;
 	}
 	RVecPrjMap_sort (maps, rprj_map_cmp);
-	rprj_maps_assign_order (maps);
 	return maps;
 }
 
@@ -311,110 +299,100 @@ static RVecPrjMap *rprj_maps_current(RPrjCursor *cur) {
 	return rprj_maps_from_io (cur);
 }
 
-static R2ProjectMod *rprj_mod_find(RPrjCursor *cur, ut64 addr, ut32 *mid) {
+static R2ProjectAddr rprj_mod_addr(RPrjCursor *cur, ut64 addr) {
 	ut32 id = 0;
 	R2ProjectMod *mod;
 	R_VEC_FOREACH (&cur->mods, mod) {
-		if (addr >= mod->vmin && addr <= mod->vmax) {
-			*mid = id;
-			return mod;
+		if (addr < mod->vmin) {
+			break;
 		}
-		id ++;
+		if (addr <= mod->vmax) {
+			return (R2ProjectAddr) { .mod = id, .delta = addr - mod->vmin };
+		}
+		id++;
 	}
-	return NULL;
-}
-
-static R2ProjectMod *rprj_mod_get(RPrjCursor *cur, ut32 id) {
-	if (id == UT32_MAX) {
-		return NULL;
-	}
-	return RVecPrjMod_at (&cur->mods, id);
-}
-
-static R2ProjectAddr rprj_mod_addr(RPrjCursor *cur, ut64 addr) {
-	R2ProjectAddr res = {
-		.mod = UT32_MAX,
-		.delta = addr,
-	};
-	ut32 mid = UT32_MAX;
-	R2ProjectMod *mod = rprj_mod_find (cur, addr, &mid);
-	if (mod) {
-		res.mod = mid;
-		res.delta = addr - mod->vmin;
-	}
-	return res;
+	return (R2ProjectAddr) { .mod = UT32_MAX, .delta = addr };
 }
 
 static bool rprj_mod_va(RPrjCursor *cur, R2ProjectAddr *addr, ut64 *va) {
-	if (addr->mod == UT32_MAX && addr->delta == UT64_MAX) {
-		*va = UT64_MAX;
-		return true;
-	}
 	if (addr->mod == UT32_MAX) {
 		*va = addr->delta;
 		return true;
 	}
-	R2ProjectMod *mod = rprj_mod_get (cur, addr->mod);
-	if (!mod) {
-		return false;
-	}
-	if (mod->vmax < mod->vmin || addr->delta > mod->vmax - mod->vmin) {
+	R2ProjectMod *mod = RVecPrjMod_at (&cur->mods, addr->mod);
+	if (!mod || mod->vmax < mod->vmin || addr->delta > mod->vmax - mod->vmin) {
 		return false;
 	}
 	*va = mod->vmin + addr->delta;
 	return true;
 }
 
-static bool rprj_map_read(RBuffer *b, R2ProjectMap *map) {
-	ut8 buf[RPRJ_MAP_SIZE];
+// MAPS and MODS share the same layout except for the final permission or checksum word.
+static bool rprj_region_read(RBuffer *b, R2ProjectMod *mod, ut32 *value) {
+	ut8 buf[RPRJ_REGION_SIZE];
 	if (!rprj_read_exact (b, buf, sizeof (buf))) {
 		return false;
 	}
-	map->name = r_read_le32 (buf + r_offsetof (R2ProjectMap, name));
-	map->uri = r_read_le32 (buf + r_offsetof (R2ProjectMap, uri));
-	map->pmin = r_read_le64 (buf + r_offsetof (R2ProjectMap, pmin));
-	map->pmax = r_read_le64 (buf + r_offsetof (R2ProjectMap, pmax));
-	map->vmin = r_read_le64 (buf + r_offsetof (R2ProjectMap, vmin));
-	map->vmax = r_read_le64 (buf + r_offsetof (R2ProjectMap, vmax));
-	map->perm = r_read_le32 (buf + r_offsetof (R2ProjectMap, perm));
+	mod->name = r_read_le32 (buf + r_offsetof (R2ProjectMod, name));
+	mod->file = r_read_le32 (buf + r_offsetof (R2ProjectMod, file));
+	mod->pmin = r_read_le64 (buf + r_offsetof (R2ProjectMod, pmin));
+	mod->pmax = r_read_le64 (buf + r_offsetof (R2ProjectMod, pmax));
+	mod->vmin = r_read_le64 (buf + r_offsetof (R2ProjectMod, vmin));
+	mod->vmax = r_read_le64 (buf + r_offsetof (R2ProjectMod, vmax));
+	*value = r_read_le32 (buf + r_offsetof (R2ProjectMod, csum));
 	return true;
 }
 
-static void rprj_map_write_one(RBuffer *b, R2ProjectMap *map) {
-	ut8 buf[RPRJ_MAP_SIZE] = {0};
-	r_write_le32 (buf + r_offsetof (R2ProjectMap, name), map->name);
-	r_write_le32 (buf + r_offsetof (R2ProjectMap, uri), map->uri);
-	r_write_le64 (buf + r_offsetof (R2ProjectMap, pmin), map->pmin);
-	r_write_le64 (buf + r_offsetof (R2ProjectMap, pmax), map->pmax);
-	r_write_le64 (buf + r_offsetof (R2ProjectMap, vmin), map->vmin);
-	r_write_le64 (buf + r_offsetof (R2ProjectMap, vmax), map->vmax);
-	r_write_le32 (buf + r_offsetof (R2ProjectMap, perm), map->perm);
+static void rprj_region_write(RBuffer *b, const R2ProjectMod *mod, ut32 value) {
+	ut8 buf[RPRJ_REGION_SIZE] = {0};
+	r_write_le32 (buf + r_offsetof (R2ProjectMod, name), mod->name);
+	r_write_le32 (buf + r_offsetof (R2ProjectMod, file), mod->file);
+	r_write_le64 (buf + r_offsetof (R2ProjectMod, pmin), mod->pmin);
+	r_write_le64 (buf + r_offsetof (R2ProjectMod, pmax), mod->pmax);
+	r_write_le64 (buf + r_offsetof (R2ProjectMod, vmin), mod->vmin);
+	r_write_le64 (buf + r_offsetof (R2ProjectMod, vmax), mod->vmax);
+	r_write_le32 (buf + r_offsetof (R2ProjectMod, csum), value);
 	r_buf_write (b, buf, sizeof (buf));
 }
 
 static void rprj_maps_write(RPrjCursor *cur) {
-	RVecPrjMap *maps = cur->maps;
-	if (!maps) {
+	if (!cur->maps) {
 		return;
 	}
-	RCore *core = cur->core;
-	const char *fallback_uri = core->io->desc? core->io->desc->uri: NULL;
+	const RIODesc *desc = cur->core->io->desc;
+	const char *fallback_uri = desc? desc->uri: NULL;
+	ut32 empty_name = UT32_MAX;
 	RPrjMap *map;
-	R_VEC_FOREACH (maps, map) {
+	R_VEC_FOREACH (cur->maps, map) {
 		const char *uri = R_STR_ISNOTEMPTY (map->file)? map->file: fallback_uri;
-		if (R_STR_ISEMPTY (uri)) {
-			continue;
+		R2ProjectMod *mod = RVecPrjMod_emplace_back (&cur->mods);
+		mod->name = R_STR_ISNOTEMPTY (map->name)? rprj_st_append (cur->st, map->name): UT32_MAX;
+		mod->file = R_STR_ISNOTEMPTY (uri)? rprj_st_append (cur->st, uri): UT32_MAX;
+		mod->pmin = map->pmin;
+		mod->pmax = map->pmax;
+		mod->vmin = map->vmin;
+		mod->vmax = map->vmax;
+		mod->csum = map->csum;
+		if (mod->file != UT32_MAX) {
+			rprj_region_write (cur->b, mod, map->perm);
 		}
-		R2ProjectMap pmap = {
-			.name = R_STR_ISNOTEMPTY (map->name)? rprj_st_append (cur->st, map->name): UT32_MAX,
-			.uri = rprj_st_append (cur->st, uri),
-			.pmin = map->pmin,
-			.pmax = map->pmax,
-			.vmin = map->vmin,
-			.vmax = map->vmax,
-			.perm = (ut32)map->perm,
-		};
-		rprj_map_write_one (cur->b, &pmap);
+		// Modules use an empty name and never inherit the fallback map URI.
+		if (R_STR_ISEMPTY (map->name)) {
+			if (empty_name == UT32_MAX) {
+				empty_name = rprj_st_append (cur->st, "");
+			}
+			mod->name = empty_name;
+		}
+		if (R_STR_ISEMPTY (map->file)) {
+			mod->file = UT32_MAX;
+		}
+	}
+}
+
+static void rprj_mods_write(RPrjCursor *cur) {
+	R2ProjectMod *mod;
+	R_VEC_FOREACH (&cur->mods, mod) {
+		rprj_region_write (cur->b, mod, mod->csum);
 	}
 }
 
@@ -436,16 +414,16 @@ static RIOPlugin *rprj_map_plugin(RIO *io, const char *uri, bool sandbox, bool i
 	return NULL;
 }
 
-static void rprj_maps_restore(RPrjCursor *cur) {
+static void rprj_maps_restore(RPrjCursor *cur, ut64 next_entry) {
 	RCore *core = cur->core;
 	RBuffer *b = cur->b;
-	const ut64 end = r_buf_size (b);
-	while (r_buf_at (b) + RPRJ_MAP_SIZE <= end) {
-		R2ProjectMap map;
-		if (!rprj_map_read (b, &map) || map.vmax < map.vmin || map.pmax < map.pmin) {
+	while (rprj_entry_has (b, next_entry, RPRJ_REGION_SIZE)) {
+		R2ProjectMod map;
+		ut32 permissions;
+		if (!rprj_region_read (b, &map, &permissions) || map.vmax < map.vmin || map.pmax < map.pmin) {
 			break;
 		}
-		const char *uri = rprj_st_get (cur->st, map.uri);
+		const char *uri = rprj_st_get (cur->st, map.file);
 		if (!uri) {
 			continue;
 		}
@@ -455,7 +433,7 @@ static void rprj_maps_restore(RPrjCursor *cur) {
 			R_LOG_WARN ("Skipping project map with disallowed URI handler");
 			continue;
 		}
-		const int perm = map.perm & R_PERM_RWX;
+		const int perm = permissions & R_PERM_RWX;
 		RIODesc *d = r_io_desc_get_byuri (core->io, uri);
 		if (!d) {
 			// a saved map never grants write access to the file behind it, use oo+ for that
@@ -471,55 +449,6 @@ static void rprj_maps_restore(RPrjCursor *cur) {
 			r_io_map_set_name (m, name);
 		}
 		r_io_use_fd (core->io, d->fd);
-	}
-}
-
-static bool rprj_mods_read(RBuffer *b, R2ProjectMod *mod) {
-	ut8 buf[RPRJ_MOD_SIZE];
-	if (!rprj_read_exact (b, buf, sizeof (buf))) {
-		return false;
-	}
-	mod->name = r_read_le32 (buf + r_offsetof (R2ProjectMod, name));
-	mod->file = r_read_le32 (buf + r_offsetof (R2ProjectMod, file));
-	mod->csum = r_read_le32 (buf + r_offsetof (R2ProjectMod, csum));
-	mod->pmin = r_read_le64 (buf + r_offsetof (R2ProjectMod, pmin));
-	mod->pmax = r_read_le64 (buf + r_offsetof (R2ProjectMod, pmax));
-	mod->vmin = r_read_le64 (buf + r_offsetof (R2ProjectMod, vmin));
-	mod->vmax = r_read_le64 (buf + r_offsetof (R2ProjectMod, vmax));
-	return true;
-}
-
-static void rprj_mods_write_one(RBuffer *b, R2ProjectMod *mod) {
-	ut8 buf[RPRJ_MOD_SIZE] = {0};
-	r_write_le32 (buf + r_offsetof (R2ProjectMod, name), mod->name);
-	r_write_le32 (buf + r_offsetof (R2ProjectMod, file), mod->file);
-	r_write_le64 (buf + r_offsetof (R2ProjectMod, pmin), mod->pmin);
-	r_write_le64 (buf + r_offsetof (R2ProjectMod, pmax), mod->pmax);
-	r_write_le64 (buf + r_offsetof (R2ProjectMod, vmin), mod->vmin);
-	r_write_le64 (buf + r_offsetof (R2ProjectMod, vmax), mod->vmax);
-	r_write_le32 (buf + r_offsetof (R2ProjectMod, csum), mod->csum);
-	r_buf_write (b, buf, sizeof (buf));
-}
-
-static void rprj_mods_write(RPrjCursor *cur) {
-	RVecPrjMap *maps = cur->maps;
-	if (!maps) {
-		return;
-	}
-	RPrjMap *map;
-	R_VEC_FOREACH (maps, map) {
-		R2ProjectMod mod = {
-			.name = rprj_st_append (cur->st, r_str_get (map->name)),
-			.file = R_STR_ISNOTEMPTY (map->file)? rprj_st_append (cur->st, map->file): UT32_MAX,
-			.pmin = map->pmin,
-			.pmax = map->pmax,
-			.vmin = map->vmin,
-			.vmax = map->vmax,
-			.csum = map->csum,
-		};
-		rprj_mods_write_one (cur->b, &mod);
-		R2ProjectMod *slot = RVecPrjMod_emplace_back (&cur->mods);
-		*slot = mod;
 	}
 }
 
@@ -631,9 +560,6 @@ static RPrjModSlot *rprj_mod_slots(RPrjCursor *cur, int *count) {
 		i++;
 	}
 	qsort (mods, nmods, sizeof (*mods), rprj_mod_slot_cmp);
-	for (i = 0; i < nmods; i++) {
-		mods[i].order = i;
-	}
 	return mods;
 }
 
