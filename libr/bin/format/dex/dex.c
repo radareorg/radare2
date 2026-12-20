@@ -3,10 +3,8 @@
 #define R_LOG_ORIGIN "dex"
 
 #include <r_util.h>
-#include <sdb/set.h>
+#include <sdb/ht_up.h>
 #include "dex.h"
-
-#define bprintf if (dex->verbose) eprintf
 
 #define DEX_ENDIAN_CONSTANT 0x12345678
 #define DEX_REVERSE_ENDIAN_CONSTANT 0x78563412
@@ -21,21 +19,23 @@ R_IPI char* r_bin_dex_get_version(RBinDexObj *bin) {
 	return NULL;
 }
 
-static char *getstr(RBinDexObj *bin, int idx) {
-	if (!bin || idx < 0 || idx >= bin->header.strings_size || !bin->strings) {
+static char *getstr(RBinDexObj *bin, ut64 idx) {
+	if (idx >= bin->header.strings_size) {
 		return NULL;
 	}
 	const ut32 sidx = bin->strings[idx];
 	if (sidx >= bin->size) {
 		return NULL;
 	}
-	ut8 buf[6];
-	if (r_buf_read_at (bin->b, sidx, buf, sizeof (buf)) < 1) {
+	ut8 buf[5];
+	const st64 n = r_buf_read_at (bin->b, sidx, buf, sizeof (buf));
+	if (n < 1) {
 		return NULL;
 	}
 	ut64 len;
-	int uleblen = r_uleb128 (buf, sizeof (buf), &len, NULL) - buf;
-	if (!uleblen || len >= bin->size) {
+	const char *error = NULL;
+	const int uleblen = r_uleb128 (buf, n, &len, &error) - buf;
+	if (error || len >= bin->size) {
 		return NULL;
 	}
 	ut8 *ptr = (ut8 *)r_buf_get_string (bin->b, (ut64)sidx + uleblen);
@@ -48,176 +48,163 @@ static char *getstr(RBinDexObj *bin, int idx) {
 	return (char *)ptr;
 }
 
-static char *className(RBinDexObj *dex, int idx) {
-	if (idx < 0 || idx >= dex->header.types_size) {
+static char *className(RBinDexObj *dex, ut64 idx) {
+	if (idx >= dex->header.types_size) {
 		return NULL;
 	}
 	DexType dt = dex->types[idx];
 	return getstr (dex, dt.descriptor_id);
 }
 
-static void parseValue(RBinDexObj *dex) {
-	ut8 argAndType = r_buf_read8 (dex->b);
-	int type = (argAndType & 0x1f);
-	int arg = (argAndType & 0xe0) >> 5;
-	int size = arg + 1;
-
-	bprintf ("  value size = %d\n", size);
-	char *typeName = className (dex, type);
-	if (typeName) {
-		bprintf ("      value value = %d (%s)\n", type, typeName);
-	} else {
-		bprintf ("      value value = %d\n", type);
+static bool parseValue(RBuffer *buf) {
+	ut8 argAndType;
+	if (r_buf_read (buf, &argAndType, 1) != 1) {
+		return false;
 	}
-	free (typeName);
-	char *argName = className (dex, arg);
-	bprintf ("      value type = %d (%s)\n", arg, r_str_get (argName));
-	free (argName);
-	bprintf ("      value ");
+	const int type = argAndType & 0x1f;
+	const int arg = argAndType >> 5;
+	const int size = arg + 1;
+	ut8 data[8] = { 0 };
+	if (type < R_DEX_ENCVAL_ARRAY && r_buf_read (buf, data, size) != size) {
+		return false;
+	}
+	if ((type == R_DEX_ENCVAL_SHORT || type == R_DEX_ENCVAL_INT) && (data[arg] & 0x80)) {
+		memset (data + size, 0xff, sizeof (data) - size);
+	}
+	eprintf ("  value type = %d, arg = %d\n      value ", type, arg);
 	switch (type) {
 	case R_DEX_ENCVAL_BYTE:
-		bprintf ("BYTE 0x%02x\n", r_buf_read8 (dex->b));
+		eprintf ("BYTE 0x%02x\n", data[0]);
 		break;
 	case R_DEX_ENCVAL_SHORT:
-		bprintf ("SHORT 0x%04x\n", r_buf_read_le16 (dex->b));
+		eprintf ("SHORT 0x%04x\n", r_read_le16 (data));
 		break;
 	case R_DEX_ENCVAL_CHAR:
-		bprintf ("CHAR '%d'\n", r_buf_read8 (dex->b));
+		eprintf ("CHAR '%d'\n", r_read_le16 (data));
 		break;
 	case R_DEX_ENCVAL_INT:
-		bprintf ("INT 0x%08x\n", r_buf_read_le32 (dex->b));
+		eprintf ("INT 0x%08x\n", r_read_le32 (data));
 		break;
 	case R_DEX_ENCVAL_LONG:
-		bprintf ("LONG\n");
+		eprintf ("LONG\n");
 		break;
 	case R_DEX_ENCVAL_FLOAT:
-		bprintf ("FLOAT\n");
+		eprintf ("FLOAT\n");
 		break;
 	case R_DEX_ENCVAL_DOUBLE:
-		bprintf ("DOUBLE\n");
+		eprintf ("DOUBLE\n");
 		break;
 	case R_DEX_ENCVAL_STRING:
-		{
-			ut64 addr;
-			r_buf_uleb128 (dex->b, &addr);
-			bprintf ("STRINV ADDR 0x%"PFMT64x"\n", addr);
-		}
-		bprintf ("STRING\n");
+		eprintf ("STRING 0x%x\n", r_read_le32 (data));
 		break;
 	case R_DEX_ENCVAL_TYPE:
-		bprintf ("TYPE\n");
+		eprintf ("TYPE\n");
 		break;
 	case R_DEX_ENCVAL_FIELD:
-		bprintf ("FIELD\n");
+		eprintf ("FIELD\n");
 		break;
 	case R_DEX_ENCVAL_ENUM:
-		bprintf ("ENUM\n");
+		eprintf ("ENUM\n");
 		break;
 	case R_DEX_ENCVAL_METHOD:
-		bprintf ("METHOD\n");
+		eprintf ("METHOD\n");
 		break;
 	case R_DEX_ENCVAL_ARRAY:
-		bprintf ("ARRAY\n");
-		break;
+		eprintf ("ARRAY\n");
+		return false;
 	case R_DEX_ENCVAL_ANNOTATION:
-		bprintf ("ANNOTATION\n");
-		break;
+		eprintf ("ANNOTATION\n");
+		return false;
 	case R_DEX_ENCVAL_NULL:
-		bprintf ("NULL\n");
+		eprintf ("NULL\n");
 		break;
 	case R_DEX_ENCVAL_BOOLEAN:
-		bprintf ("BOOLEAN\n");
+		eprintf ("BOOLEAN\n");
 		break;
 	default:
-		bprintf ("Unknown encoded value 0x%02x\n", type);
-		break;
+		eprintf ("Unknown encoded value 0x%02x\n", type);
+		return false;
 	}
+	return true;
 }
 
-static void readAnnotation(RBinDexObj *dex, bool readVisibility) {
-	ut64 stringIndex, i;
+static void readAnnotation(RBinDexObj *dex) {
 	RBuffer *buf = dex->b;
-	if (readVisibility) {
-		bprintf ("    Visibility: ");
-		ut8 b = r_buf_read8 (buf);
-		switch (b) {
-		case R_DEX_VISIBILITY_BUILD:
-			bprintf ("BUILD\n");
-			break;
-		case R_DEX_VISIBILITY_RUNTIME:
-			bprintf ("RUNTIME\n");
-			break;
-		case R_DEX_VISIBILITY_SYSTEM:
-			bprintf ("SYSTEM\n");
-			break;
-		default:
-			bprintf ("UNKNOWN (0x%02x)\n", b);
-			break;
-		}
-	}
-	st64 typeIndex = ST64_MAX;
-	st64 typeSize = ST64_MAX;
-	r_buf_sleb128 (buf, &typeIndex);
-	r_buf_sleb128 (buf, &typeSize);
-	if (typeIndex < 0 || typeIndex > 10000) {
+	ut8 visibility;
+	if (r_buf_read (buf, &visibility, 1) != 1) {
 		return;
 	}
-	if (typeSize < 0 || typeSize > 10000) {
+	switch (visibility) {
+	case R_DEX_VISIBILITY_BUILD:
+		eprintf ("    Visibility: BUILD\n");
+		break;
+	case R_DEX_VISIBILITY_RUNTIME:
+		eprintf ("    Visibility: RUNTIME\n");
+		break;
+	case R_DEX_VISIBILITY_SYSTEM:
+		eprintf ("    Visibility: SYSTEM\n");
+		break;
+	default:
+		eprintf ("    Visibility: UNKNOWN (0x%02x)\n", visibility);
+		break;
+	}
+	ut64 typeIndex, typeSize;
+	if (r_buf_uleb128 (buf, &typeIndex) < 1 || r_buf_uleb128 (buf, &typeSize) < 1 || typeSize > 10000) {
 		return;
 	}
 	char *typeString = className (dex, typeIndex);
-	if (typeString) {
-		bprintf ("      TypeSize: %d %d (%s)\n", (int)typeIndex, (int)typeSize, typeString);
-		for (i = 0; i < typeSize; i++) {
-			if (r_buf_uleb128 (buf, &stringIndex) < 1) {
-				break;
-			}
-			ut64 at = r_buf_seek (dex->b, 0, R_BUF_CUR);
-			char *name = className (dex, stringIndex);
-			if (!name) {
-				break;
-			}
-			bprintf ("      Item %d %s\n", (int)stringIndex, name);
-			free (name);
-			r_buf_seek (dex->b, at, R_BUF_SET);
-			parseValue (dex);
+	if (!typeString) {
+		eprintf ("      TypeSize: %"PFMT64u" %"PFMT64u" (?)\n", typeIndex, typeSize);
+		return;
+	}
+	eprintf ("      TypeSize: %"PFMT64u" %"PFMT64u" (%s)\n", typeIndex, typeSize, typeString);
+	free (typeString);
+	ut64 i;
+	for (i = 0; i < typeSize; i++) {
+		ut64 stringIndex;
+		if (r_buf_uleb128 (buf, &stringIndex) < 1) {
+			break;
 		}
-		free (typeString);
-	} else {
-		bprintf ("      TypeSize: %d %d (?)\n", (int)typeIndex, (int)typeSize);
+		char *name = getstr (dex, stringIndex);
+		if (!name) {
+			break;
+		}
+		eprintf ("      Item %"PFMT64u" %s\n", stringIndex, name);
+		free (name);
+		if (!parseValue (buf)) {
+			break;
+		}
 	}
 }
 
-// seen tracks already dumped sets and items so shared references are walked once
-static bool readAnnotationSet(RBinDexObj *dex, ut64 addr, SetU *seen) {
-	if (set_u_contains (seen, addr)) {
-		return true;
+static void readAnnotationSet(RBinDexObj *dex, ut64 addr, HtUP *seen) {
+	if (!addr || addr + sizeof (ut32) > dex->size || !ht_up_insert (seen, addr, NULL)) {
+		return;
 	}
-	set_u_add (seen, addr);
-	if (r_buf_seek (dex->b, addr, R_BUF_SET) < 1) {
-		return false;
+	RBuffer *buf = dex->b;
+	if (r_buf_seek (buf, addr, R_BUF_SET) < 0) {
+		return;
 	}
-	ut32 i, size = r_buf_read_le32 (dex->b);
+	const ut32 size = r_buf_read_le32 (buf);
 	addr += sizeof (ut32);
-	if (size == UT32_MAX) {
-		return false;
+	if (size > (dex->size - addr) / sizeof (ut32)) {
+		return;
 	}
-	bprintf ("            set-size: %d\n", size);
+	eprintf ("            set-size: %u\n", size);
+	ut32 i;
 	for (i = 0; i < size; i++) {
-		if (r_buf_seek (dex->b, addr + (i * sizeof (ut32)), R_BUF_SET) < 1) {
-			break;
-		}
-		ut32 at = r_buf_read_le32 (dex->b);
-		if (at == UT32_MAX || r_buf_seek (dex->b, at, R_BUF_SET) < 1) {
-			break;
-		}
-		if (set_u_contains (seen, at)) {
+		const ut32 at = r_buf_read_le32 (buf);
+		if (!at || at >= dex->size || !ht_up_insert (seen, at, NULL)) {
 			continue;
 		}
-		set_u_add (seen, at);
-		readAnnotation (dex, true);
+		if (r_buf_seek (buf, at, R_BUF_SET) < 0) {
+			break;
+		}
+		readAnnotation (dex);
+		if (i + 1 < size && r_buf_seek (buf, addr + (i + 1) * sizeof (ut32), R_BUF_SET) < 0) {
+			break;
+		}
 	}
-	return r_buf_seek (dex->b, addr + (i * sizeof (ut32)), R_BUF_SET) >= 0;
 }
 
 R_IPI void r_bin_dex_free(RBinDexObj *dex) {
@@ -457,81 +444,52 @@ R_IPI RBinDexObj *r_bin_dex_new_buf(RBuffer *buf, bool verbose) {
 		// the annotation walk below only feeds the verbose dump
 		return dex;
 	}
-	bprintf ("Parse annotations\n");
-	SetU *seen = set_u_new ();
+	eprintf ("Parse annotations\n");
+	HtUP *seen = ht_up_new0 ();
+	if (!seen) {
+		return dex;
+	}
 	for (i = 0; i < dexhdr->class_size; i++) {
-		struct dex_class_t *c = &dex->classes[i];
-		ut32 at = c->anotations_offset;
-		if (!at || at == UT32_MAX || set_u_contains (seen, at)) {
+		const struct dex_class_t *c = &dex->classes[i];
+		const ut64 at = c->anotations_offset;
+		ut8 directory[16];
+		if (!at || at + sizeof (directory) > dex->size || !ht_up_insert (seen, at, NULL)) {
 			continue;
 		}
-		set_u_add (seen, at);
-		int j;
-		r_buf_seek (dex->b, at, R_BUF_SET);
-		ut32 classAnnotationsOffset = r_buf_read_le32 (dex->b);
-		ut32 fieldsCount = r_buf_read_le32 (dex->b);
-		ut32 annotatedMethodsCount = r_buf_read_le32 (dex->b);
-		ut32 annotatedParametersCount = r_buf_read_le32 (dex->b);
-
-		if (!fieldsCount && !annotatedMethodsCount && !annotatedParametersCount && !classAnnotationsOffset) {
+		if (r_buf_read_at (dex->b, at, directory, sizeof (directory)) != sizeof (directory)) {
 			continue;
 		}
-
+		const ut32 classAnnotationsOffset = r_read_le32 (directory);
+		const ut32 fieldsCount = r_read_le32 (directory + 4);
+		const ut32 methodsCount = r_read_le32 (directory + 8);
+		const ut32 parametersCount = r_read_le32 (directory + 12);
+		const ut64 members = (ut64)fieldsCount + methodsCount;
+		ut64 offset = at + sizeof (directory);
+		if ((!members && !parametersCount && !classAnnotationsOffset) || members + parametersCount > (dex->size - offset) / 8) {
+			continue;
+		}
 		char *cn = className (dex, c->class_id);
-		bprintf ("0x%08"PFMT64x"  annotationOffset\n", (ut64)at);
-		bprintf ("0x%08"PFMT64x"  classAnnotationOffset\n", (ut64)classAnnotationsOffset);
-		bprintf ("            className %s\n", cn);
-		bprintf ("            fieldsCount %d\n", fieldsCount);
-		bprintf ("            annotatedMethodCount  %d\n", annotatedMethodsCount);
-		bprintf ("            annotatedParametersCount  %d\n", annotatedParametersCount);
-
+		eprintf ("0x%08"PFMT64x"  annotationOffset\n", at);
+		eprintf ("0x%08x  classAnnotationOffset\n", classAnnotationsOffset);
+		eprintf ("            className %s\n", r_str_get (cn));
+		eprintf ("            fieldsCount %u\n", fieldsCount);
+		eprintf ("            annotatedMethodCount  %u\n", methodsCount);
+		eprintf ("            annotatedParametersCount  %u\n", parametersCount);
 		free (cn);
 
-		if (fieldsCount == UT32_MAX || annotatedMethodsCount == UT32_MAX || annotatedParametersCount == UT32_MAX || classAnnotationsOffset == UT32_MAX) {
-			continue;
-		}
-		if (classAnnotationsOffset > 0) {
-			st64 cur = r_buf_seek (dex->b, 0, R_BUF_CUR);
-			if (cur < 1) {
+		readAnnotationSet (dex, classAnnotationsOffset, seen);
+		ut32 j;
+		for (j = 0; j < members; j++, offset += 8) {
+			ut8 entry[8];
+			if (r_buf_read_at (dex->b, offset, entry, sizeof (entry)) != sizeof (entry)) {
 				break;
 			}
-			if (!readAnnotationSet (dex, classAnnotationsOffset, seen)) {
-				break;
-			}
-			r_buf_seek (dex->b, cur, R_BUF_SET);
-		}
-		for (j = 0; j < fieldsCount; j++) {
-			ut32 fieldId = r_buf_read_le32 (dex->b);
-			if (fieldId == UT32_MAX) {
-				break;
-			}
-			ut32 annotationsOffset = r_buf_read_le32 (dex->b);
-			ut64 cur = r_buf_seek (dex->b, 0, R_BUF_CUR);
-			bprintf ("        Annotations for fieldId %d:\n", fieldId);
-			if (!readAnnotationSet (dex, annotationsOffset, seen)) {
-				break;
-			}
-			if (r_buf_seek (dex->b, cur, R_BUF_SET) < 1) {
-				break;
-			}
-		}
-		for (j = 0; j < annotatedMethodsCount ; j++) {
-			ut32 methodId = r_buf_read_le32 (dex->b);
-			ut32 annotationsOffset = r_buf_read_le32 (dex->b);
-			if (methodId == UT32_MAX) {
-				break;
-			}
-			ut64 cur = r_buf_seek (dex->b, 0, R_BUF_CUR);
-			bprintf ("        Annotations for methodId %d:\n", methodId);
-			if (!readAnnotationSet (dex, annotationsOffset, seen)) {
-				break;
-			}
-			if (r_buf_seek (dex->b, cur, R_BUF_SET) < 1) {
-				break;
-			}
+			const ut32 id = r_read_le32 (entry);
+			eprintf ("        Annotations for %sId %u:\n", j < fieldsCount? "field": "method", id);
+			readAnnotationSet (dex, r_read_le32 (entry + 4), seen);
 		}
 	}
-	set_u_free (seen);
+	ht_up_free (seen);
 	return dex;
 fail:
 	r_bin_dex_free (dex);
