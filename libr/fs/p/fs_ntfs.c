@@ -103,6 +103,15 @@ static ut32 ntfs_clusters_to_size(st8 clusters, ut32 cluster_size) {
 	return (-clusters < 32)? 1U << -clusters: 0;
 }
 
+static void details_ntfs(RFSRoot *root, RStrBuf *sb);
+#define FSDETAILS details_ntfs
+#endif
+
+#include "fs_grub_reader.inc.c"
+
+#if WITH_GPL
+#include "fs_ntfs_forensic.inc.c"
+
 static void details_ntfs(RFSRoot *root, RStrBuf *sb) {
 	ntfs_bpb_t bpb;
 	if (root->iob.read_at (root->iob.io, root->delta, (ut8 *)&bpb, sizeof (bpb)) != sizeof (bpb)) {
@@ -154,7 +163,8 @@ static void details_ntfs(RFSRoot *root, RStrBuf *sb) {
 		if (root->iob.read_at (root->iob.io, volume_mft_offset, mft_record, mft_record_size) == mft_record_size) {
 			ntfs_mft_record_t *mft = (ntfs_mft_record_t *)mft_record;
 
-			if (memcmp (mft->signature, "FILE", 4) == 0) {
+			NtfsFS *fs = root->ptr;
+			if (mft_record_size == fs->record_size && ntfs_fixup (fs, mft_record)) {
 				size_t attr_offset = r_read_le16 ((ut8 *)&mft->first_attr_offset);
 
 				while (attr_offset + sizeof (ntfs_attr_header_t) <= mft_record_size) {
@@ -248,13 +258,6 @@ print_info:
 	r_strbuf_appendf (sb, "Index Block Size: %u bytes\n", index_block_size);
 	r_strbuf_appendf (sb, "Media Descriptor: 0x%02x\n", bpb.media_descriptor);
 }
-#define FSDETAILS details_ntfs
-#endif
-
-#include "fs_grub_reader.inc.c"
-
-#if WITH_GPL
-#include "fs_ntfs_forensic.inc.c"
 #endif
 
 RFSPlugin r_fs_plugin_ntfs = {
