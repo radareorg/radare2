@@ -6,7 +6,9 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import ssl
 import subprocess
+import tempfile
 import threading
 import time
 
@@ -35,10 +37,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             status, body = 204, b""
         elif self.path == "/text":
             body = "hello món\x00end".encode()
+        elif self.path == "/redirect":
+            status, body = 302, b""
         elif self.path == "/disconnect":
             self.close_connection = True
             return
         self.send_response(status)
+        if status == 302:
+            self.send_header("Location", self.server.https_url)
         self.send_header("Content-Length", str(len(body)))
         try:
             self.end_headers()
@@ -80,6 +86,35 @@ def check_silent(executable, url, server, *, timeout):
         if process.returncode is None:
             process.kill()
             process.communicate(timeout=5)
+
+
+def check_https_redirect(executable, url, server):
+    with tempfile.TemporaryDirectory() as directory:
+        key = Path(directory) / "key.pem"
+        cert = Path(directory) / "cert.pem"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                        "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+                        "-keyout", key, "-out", cert], capture_output=True, timeout=15, check=True)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert, key)
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as tls:
+            tls.socket = context.wrap_socket(tls.socket, server_side=True)
+            server.https_url = f"https://127.0.0.1:{tls.server_port}/text"
+            urls = json.dumps([server.https_url, url + "/redirect"])
+            script = 'for (const url of ' + urls + ') { console.log(JSON.stringify(r2.http("GET", url, ""))); }'
+            env = dict(os.environ, R2_CURL="0", CURL_CA_BUNDLE=str(cert), SSL_CERT_FILE=str(cert),
+                       NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
+            thread = threading.Thread(target=tls.serve_forever, daemon=True)
+            thread.start()
+            try:
+                result = subprocess.run(command(executable, script), env=env, capture_output=True,
+                                        text=True, timeout=15, check=True)
+            finally:
+                tls.shutdown()
+                thread.join(timeout=5)
+            assert not result.stderr, result.stderr
+            responses = [json.loads(line) for line in result.stdout.splitlines()]
+            assert responses == [{"status": 200, "body": "hello món\x00end"}] * 2, responses
 
 
 def main():
@@ -134,6 +169,8 @@ def main():
         if os.name == "posix":
             check_silent(executable, url, server, timeout=False)
             check_silent(executable, url, server, timeout=True)
+            if shutil.which("curl") and shutil.which("openssl"):
+                check_https_redirect(executable, url, server)
         print("QuickJS HTTP: GET, delayed POST, headers, status, UTF-8/NUL bodies and transport failures passed")
     finally:
         server.release.set()
