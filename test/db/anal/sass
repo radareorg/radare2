@@ -54,3 +54,35 @@ EXPECT=<<EOF
 {"simt":{"predicate":"pt","schedule":{"raw":1846,"stall":6,"yield_bit":1,"write_barrier":1,"read_barrier":7,"wait_mask":0,"reuse_mask":0},"space":"constant","uniform":{"reg":"ur36","rw":2}}}
 EOF
 RUN
+
+NAME=SASS sm_110 conditional exit keeps the skipped path
+FILE=hex://4d090000000000000000800300ea0f004df90000000000000000800300ea0f004d890000000000000000800300ea0f004d790000000000000000800300ea0f00
+ARGS=-a ptx
+CMDS=<<EOF
+e asm.cpu=sm_110
+af
+afb
+aoj~{[0].type}
+aoj~{[0].fail}
+aoj~{[0].opcode}
+s 16
+aoj~{[0].type}
+s 32
+aoj~{[0].type}
+aoj~{[0].fail}
+s 48
+aoj~{[0].type}
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000010 00:0000 16 f 0x00000010
+0x00000010 0x00000030 00:0000 32 f 0x00000030
+0x00000030 0x00000040 00:0000 16
+ctrap
+16
+@p0 exit
+nop
+ctrap
+48
+trap
+EOF
+RUN

@@ -2713,7 +2713,9 @@ analopfinish:
 			break;
 		case R_ANAL_OP_TYPE_CRET:
 			fcn_set_stack_pop (fcn, fcn_ret_stack_pop (fcn, op));
-			// conditional return: end block, analyze fall-through path
+			/* fall through */
+		case R_ANAL_OP_TYPE_COND | R_ANAL_OP_TYPE_TRAP:
+			// Only the skipped path continues in this function.
 			bb->fail = op->addr + op->size;
 			saved_stack = fcn->stack;
 			restore = true;

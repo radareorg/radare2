@@ -232,6 +232,7 @@ R_API bool r_anal_op_nonlinear(int t) {
 	case R_ANAL_OP_TYPE_IJMP:
 	case R_ANAL_OP_TYPE_IRJMP:
 	// trap| ill| unk
+	case R_ANAL_OP_TYPE_COND | R_ANAL_OP_TYPE_TRAP:
 	case R_ANAL_OP_TYPE_TRAP:
 	case R_ANAL_OP_TYPE_ILL:
 	case R_ANAL_OP_TYPE_UNK:
@@ -306,6 +307,7 @@ static struct optype {
 	{ R_ANAL_OP_TYPE_CSWI, "cswi" },
 	{ R_ANAL_OP_TYPE_SWITCH, "switch" },
 	{ R_ANAL_OP_TYPE_TRAP, "trap" },
+	{ R_ANAL_OP_TYPE_COND | R_ANAL_OP_TYPE_TRAP, "ctrap" },
 	{ R_ANAL_OP_TYPE_UCALL, "ucall" },
 	{ R_ANAL_OP_TYPE_RCALL, "rcall" },
 	{ R_ANAL_OP_TYPE_ICALL, "icall" },

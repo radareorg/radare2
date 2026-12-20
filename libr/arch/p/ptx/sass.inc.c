@@ -524,13 +524,22 @@ static bool decode_sm110(RAnalOp *op, RArchDecodeMask mask) {
 		}
 		break;
 	}
-	case 0x4d:
+	case 0x4d: {
+		const ut8 pred = buf[1] >> 4;
 		mnemonic = "exit";
-		op->type = R_ANAL_OP_TYPE_TRAP;
+		if (pred == 0xf) {
+			op->type = R_ANAL_OP_TYPE_NOP;
+		} else if (pred == 7) {
+			op->type = R_ANAL_OP_TYPE_TRAP;
+		} else {
+			op->type = R_ANAL_OP_TYPE_COND | R_ANAL_OP_TYPE_TRAP;
+			op->fail = op->addr + 16;
+		}
 		if (disasm) {
-			op->mnemonic = strdup (mnemonic);
+			op->mnemonic = pred == 7? strdup (mnemonic): r_str_newf ("@%s exit", sm110_pred_name (pred));
 		}
 		break;
+	}
 	case 0x4e:
 		mnemonic = "lepc";
 		op->type = R_ANAL_OP_TYPE_LEA;
