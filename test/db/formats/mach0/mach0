@@ -631,7 +631,6 @@ mach0.cs.cms.size=0x1162
 EOF
 RUN
 
-
 NAME=mach0 stubs named from bind info when the symtab is empty
 FILE=bins/mach0/Alamofire-stripped
 CMDS=<<EOF
@@ -648,5 +647,87 @@ sym.imp.swift_dynamicCast
 0x00067160 0 imp.$s10Foundation10URLRequestV10httpMethodSSSgvg
 0x00067e20 0 imp.swift_dynamicCast
 0x000680f0 0 imp.swift_willThrow
+EOF
+RUN
+
+NAME=mach0 bin.maxsymlen counts the stub name without the leading underscore
+FILE=bins/mach0/Alamofire-stripped
+ARGS=-e bin.maxsymlen=4 -e bin.demangle=false
+CMDS=<<EOF
+isq~imp.~?
+isq~imp.free
+EOF
+EXPECT=<<EOF
+1
+0x00067bb0 0 imp.free
+EOF
+RUN
+
+# Redirect the RIP-relative jump to dyld_stub_binder, then clear LC_SYMTAB.nsyms.
+NAME=mach0 x86_64 stubs prefer the indirect symbol table over bind info
+FILE=malloc://16384
+CMDS=<<EOF
+wff bins/mach0/mach0-x86-64
+wx 94 @ 0xf68
+oba 0
+isq~imp.
+wv4 0 @ 0x3fc
+oba 0
+isq~imp.
+EOF
+EXPECT=<<EOF
+0x00000f66 0 imp.printf
+0x00000f66 0 imp.dyld_stub_binder
+EOF
+RUN
+
+# Clear LC_SYMTAB.nsyms and change the first absolute jump to a call.
+NAME=mach0 i386 bind stubs require an indirect jump
+FILE=malloc://16384
+CMDS=<<EOF
+wff bins/mach0/hello-osx-i386
+wv4 0 @ 0x39c
+wx 15 @ 0xf85
+oba 0
+isq~imp.
+EOF
+EXPECT=<<EOF
+0x00000f8a 0 imp.puts
+EOF
+RUN
+
+# Replacing x16 with register 31 discards the load and branches to zero.
+NAME=mach0 arm64 adrp ldr br stubs require a general purpose register
+FILE=malloc://65536
+CMDS=<<EOF
+wff bins/mach0/hello-ios-arm64
+wv4 0 @ 0x3ac
+oba 0
+isq~imp.
+wx 1f0000b0ff0b40f9e0031fd6 @ 0x7f70
+oba 0
+ir~printf[4]
+isq~imp.~?
+EOF
+EXPECT=<<EOF
+0x00007f70 0 imp.printf
+printf
+0
+EOF
+RUN
+
+# Copy the arm64e slice, clear LC_SYMTAB.nsyms and change the first braa modifier to x16.
+NAME=mach0 arm64e bind stubs require the matching authentication register
+FILE=malloc://131072
+CMDS=<<EOF
+wff bins/mach0/cat-macos-arm64
+wf 0x14000 0x9c80
+wv4 0 @ 0x494
+wx 10 @ 0x3cfc
+oba 0
+isq~imp.__error,imp.__maskrune
+EOF
+EXPECT=<<EOF
+0x00003d00 0 imp.__maskrune
 EOF
 RUN
