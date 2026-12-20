@@ -58,7 +58,6 @@ typedef struct {
 	RBinMdtPFlags pflags; ///< The segment p_flags.
 	RBinFile *vfile; ///< The virtual file for the `.bNN` file (simplified from RBinVirtualFile).
 	RBuffer *vfile_buf; ///< Buffer for the virtual file
-	char *vfile_name; ///< Name of the virtual file
 	union {
 		ELFOBJ *elf; ///< Set if this part is an ELF.
 		void *mbn; ///< Set if this part is an MBN auth segment.
@@ -77,8 +76,8 @@ typedef struct {
 } RBinMdtPart;
 
 typedef struct {
-	char *name; ///< The name of the peripheral firmware. E.g. modem, adsp, cdsp or npu.
 	ELFOBJ *header; ///< The ELF header of the whole firmware. From `<peripheral>.mdt`.
+	R_UNOWNED const Elf_(Phdr) *entry_segment;
 	RList/*<RBinMdtPart *>*/ *parts; ///< All parts from the `<peripheral>.bNN` files.
 } RBinMdtObj;
 

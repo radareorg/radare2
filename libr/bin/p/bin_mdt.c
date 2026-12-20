@@ -111,69 +111,44 @@ static void mdt_map_free(void *ptr) {
 	}
 }
 
-static RBinMdtPart *load_segment_part(ELFOBJ *header, int idx) {
-	if (!header || !header->phdr || idx < 0 || idx >= header->ehdr.e_phnum) {
-		return NULL;
-	}
-
-	Elf_(Phdr) *segment = &header->phdr[idx];
-	RBinMdtPart *part = NULL;
-	RBuffer *vfile_buffer = NULL;
-	char *segment_file_path = NULL;
-	char *base_name = NULL;
-
-	// Get base name without extension
-	if (header->file) {
-		base_name = strdup (header->file);
-		char *dot = strrchr (base_name, '.');
-		if (dot && !strcmp (dot, ".mdt")) {
-			*dot = '\0';
-		}
-	} else {
-		base_name = strdup ("firmware");
-	}
-
-	segment_file_path = r_str_newf ("%s.b%02d", base_name, idx);
-	const char *segment_name = r_file_basename (segment_file_path);
-
-	part = r_bin_mdt_part_new (segment_name, segment->p_flags);
-	if (!part) {
-		goto error;
-	}
-
+static RBinMdtPart *load_segment_part(const Elf_(Phdr) *segment, const char *segment_file_path, const char *segment_name) {
 	bool zero_segment = segment->p_filesz == 0;
 	bool segment_file_exists = r_file_exists (segment_file_path);
 
 	if (zero_segment && segment_file_exists) {
 		R_LOG_WARN ("The segment size for '%s' is 0. But the file exists. Skip loading", segment_file_path);
-		goto error;
-	} else if (!zero_segment && !segment_file_exists) {
+		return NULL;
+	}
+	if (!zero_segment && !segment_file_exists) {
 		R_LOG_WARN ("The segment size for '%s' is 0x%"PFMT64x". But the file doesn't exist. Skip loading",
 			segment_file_path, (ut64)segment->p_filesz);
-		goto error;
+		return NULL;
 	}
 
 	// Read segment file
-	vfile_buffer = zero_segment ? r_buf_new_empty (segment->p_memsz) : r_buf_new_file (segment_file_path, O_RDONLY, 0);
+	RBuffer *vfile_buffer = zero_segment ? r_buf_new_empty (segment->p_memsz) : r_buf_new_file (segment_file_path, O_RDONLY, 0);
 	if (!vfile_buffer) {
 		R_LOG_ERROR ("Failed to read '%s'", segment_file_path);
-		goto error;
+		return NULL;
 	}
 
 	// Create map for this part
+	RBinMdtPart *part = r_bin_mdt_part_new (segment_name, segment->p_flags);
+	if (!part) {
+		r_unref (vfile_buffer);
+		return NULL;
+	}
 	RBinMap *map = R_NEW0 (RBinMap);
 	map->offset = 0;
 	map->size = segment->p_filesz;
 	map->addr = segment->p_vaddr;
 	map->perms = segment->p_flags & 7;
-	map->file = strdup (part->name);
 
 	part->paddr = segment->p_paddr;
 	part->vsize = segment->p_memsz;
 	part->pflags = segment->p_flags;
 	part->map = map;
 	part->vfile_buf = vfile_buffer;
-	part->vfile_name = strdup (part->name);
 
 	// Check content type
 	ut8 magic[4];
@@ -188,7 +163,7 @@ static RBinMdtPart *load_segment_part(ELFOBJ *header, int idx) {
 		part->format = R_BIN_MDT_PART_MBN;
 		// Load MBN header
 		SblHeader *mbn = R_NEW0 (SblHeader);
-		if (mbn && r_buf_fread_at (vfile_buffer, 0, (ut8*)mbn, "10i", 1) == sizeof (SblHeader)) {
+		if (r_buf_fread_at (vfile_buffer, 0, (ut8*)mbn, "10i", 1) == sizeof (SblHeader)) {
 			part->obj.mbn = mbn;
 		} else {
 			free (mbn);
@@ -197,16 +172,45 @@ static RBinMdtPart *load_segment_part(ELFOBJ *header, int idx) {
 		part->format = R_BIN_MDT_PART_UNIDENTIFIED;
 	}
 
-	free (segment_file_path);
-	free (base_name);
 	return part;
+}
 
-error:
-	r_bin_mdt_part_free (part);
-	r_unref (vfile_buffer);
-	free (segment_file_path);
-	free (base_name);
-	return NULL;
+static bool load_segments(RBinMdtObj *mdt, const char *file) {
+	const ELFOBJ *header = mdt->header;
+	if (!header->phdr) {
+		return true;
+	}
+	size_t base_len = strlen (file);
+	if (r_bin_mdt_check_filename (file)) {
+		base_len -= strlen (".mdt");
+	}
+	size_t path_size;
+	if (r_add_overflow_size_t (base_len, sizeof (".b") + 20, &path_size)) {
+		return false;
+	}
+	char *path = malloc (path_size);
+	if (!path) {
+		return false;
+	}
+	memcpy (path, file, base_len);
+	path[base_len] = 0;
+	const char *segment_name = r_file_basename (path);
+	const ut64 entry = header->ehdr.e_entry;
+	ut64 i;
+	for (i = 0; i < header->phnum; i++) {
+		const Elf_(Phdr) *segment = &header->phdr[i];
+		if (!mdt->entry_segment && segment->p_type == PT_LOAD && entry >= segment->p_paddr
+				&& entry - segment->p_paddr < segment->p_memsz) {
+			mdt->entry_segment = segment;
+		}
+		snprintf (path + base_len, path_size - base_len, ".b%02"PFMT64u, i);
+		RBinMdtPart *part = load_segment_part (segment, path, segment_name);
+		if (part) {
+			r_list_append (mdt->parts, part);
+		}
+	}
+	free (path);
+	return true;
 }
 
 static bool check(RBinFile *bf, RBuffer *b) {
@@ -220,38 +224,21 @@ static bool load(RBinFile *bf, RBuffer *b, ut64 loadaddr) {
 		return false;
 	}
 
-	RBinMdtObj *mdt = r_bin_mdt_obj_new ();
-	if (!mdt) {
+	ELFOBJ *header = Elf_(new_buf) (b, 0, false, false);
+	if (!header) {
+		R_LOG_ERROR ("Failed to parse .mdt ELF header");
 		return false;
 	}
 
-	mdt->name = strdup (bf->file ? r_file_basename (bf->file) : "firmware");
-
-	// Load header ELF
-	mdt->header = Elf_(new_buf) (b, 0, false, false);
-	if (!mdt->header) {
-		R_LOG_ERROR ("Failed to parse .mdt ELF header");
-		goto error;
-	}
-
-	// Store filename in ELF object for later use
-	mdt->header->file = strdup (bf->file);
-
-	// Load segments
-	int i;
-	for (i = 0; i < mdt->header->ehdr.e_phnum; i++) {
-		RBinMdtPart *part = load_segment_part (mdt->header, i);
-		if (part) {
-			r_list_append (mdt->parts, part);
-		}
+	RBinMdtObj *mdt = r_bin_mdt_obj_new ();
+	mdt->header = header;
+	if (!load_segments (mdt, bf->file ? bf->file : "firmware")) {
+		r_bin_mdt_obj_free (mdt);
+		return false;
 	}
 
 	bf->bo->bin_obj = mdt;
 	return true;
-
-error:
-	r_bin_mdt_obj_free (mdt);
-	return false;
 }
 
 static void destroy(RBinFile *bf) {
@@ -262,20 +249,20 @@ static void destroy(RBinFile *bf) {
 static RList *maps(RBinFile *bf) {
 	R_RETURN_VAL_IF_FAIL (bf && bf->bo && bf->bo->bin_obj, NULL);
 	const RBinMdtObj *mdt = bf->bo->bin_obj;
-	RList *maps = r_list_newf ((RListFree)mdt_map_free);
-	if (!maps) {
-		return NULL;
-	}
+	RList *maps = r_list_newf (mdt_map_free);
 
 	RListIter *iter;
 	RBinMdtPart *part;
 	r_list_foreach (mdt->parts, iter, part) {
-		if (part->map) {
-			RBinMap *clone = R_NEW0 (RBinMap);
-			*clone = *part->map;
-			clone->file = strdup (part->map->file);
-			r_list_append (maps, clone);
+		char *file = strdup (part->name);
+		if (!file) {
+			r_list_free (maps);
+			return NULL;
 		}
+		RBinMap *clone = R_NEW (RBinMap);
+		*clone = *part->map;
+		clone->file = file;
+		r_list_append (maps, clone);
 	}
 
 	return maps;
@@ -284,32 +271,18 @@ static RList *maps(RBinFile *bf) {
 static RList *entries(RBinFile *bf) {
 	R_RETURN_VAL_IF_FAIL (bf && bf->bo && bf->bo->bin_obj, NULL);
 	const RBinMdtObj *mdt = bf->bo->bin_obj;
-	RList *entries = r_list_newf ((RListFree)free);
-	if (!entries) {
-		return NULL;
-	}
-
+	const Elf_(Phdr) *segment = mdt->entry_segment;
+	RList *entries = r_list_newf (free);
 	RBinAddr *entry = R_NEW0 (RBinAddr);
-
-	// Get entry from header
-	entry->vaddr = mdt->header->ehdr.e_entry;
 	entry->paddr = mdt->header->ehdr.e_entry;
-
-	// Find which segment contains the entry point
-	int i;
-	for (i = 0; i < mdt->header->ehdr.e_phnum; i++) {
-		Elf_(Phdr) *seg = &mdt->header->phdr[i];
-		if (seg->p_type == PT_LOAD &&
-		    entry->paddr >= seg->p_paddr &&
-		    entry->paddr < seg->p_paddr + seg->p_memsz) {
-			entry->paddr = entry->paddr - seg->p_paddr;
-			entry->vaddr = seg->p_vaddr + entry->paddr;
-			entry->type = R_BIN_ENTRY_TYPE_INIT;
-			entry->bits = Elf_(get_bits) (mdt->header);
-			break;
-		}
+	if (segment) {
+		entry->paddr -= segment->p_paddr;
+		entry->vaddr = segment->p_vaddr + entry->paddr;
+		entry->type = R_BIN_ENTRY_TYPE_INIT;
+		entry->bits = Elf_(get_bits) (mdt->header);
+	} else {
+		entry->vaddr = entry->paddr;
 	}
-
 	r_list_append (entries, entry);
 	return entries;
 }

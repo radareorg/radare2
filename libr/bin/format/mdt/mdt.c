@@ -12,6 +12,10 @@ static inline bool is_layout_bin(size_t p_flags) {
 R_IPI RBinMdtPart *r_bin_mdt_part_new(const char *name, size_t p_flags) {
 	RBinMdtPart *part = R_NEW0 (RBinMdtPart);
 	part->name = strdup (name);
+	if (!part->name) {
+		free (part);
+		return NULL;
+	}
 	part->relocatable = p_flags & QCOM_MDT_RELOCATABLE;
 	part->is_layout = is_layout_bin (p_flags);
 	return part;
@@ -22,7 +26,6 @@ R_IPI void r_bin_mdt_part_free(RBinMdtPart *part) {
 		return;
 	}
 	r_unref (part->vfile_buf);
-	free (part->vfile_name);
 	switch (part->format) {
 	default:
 		break;
@@ -34,10 +37,7 @@ R_IPI void r_bin_mdt_part_free(RBinMdtPart *part) {
 		free (part->obj.mbn); // For now, just free it
 		break;
 	}
-	if (part->map) {
-		free (part->map->file);
-		free (part->map);
-	}
+	free (part->map);
 	r_list_free (part->sub_maps);
 	free (part->patches_vfile_name);
 	free (part->relocs_vfile_name);
@@ -57,7 +57,6 @@ R_IPI void r_bin_mdt_obj_free(RBinMdtObj *obj) {
 	}
 	Elf_(free) (obj->header);
 	r_list_free (obj->parts);
-	free (obj->name);
 	free (obj);
 }
 
