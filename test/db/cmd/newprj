@@ -468,13 +468,16 @@ end.byte
 EOF
 RUN
 
-NAME=newprj rebase multiple file-backed modules
-FILE=malloc://0x10
+NAME=newprj load rebases modules and open keeps recorded addresses after file changes
+FILE=malloc://32
 CMDS=<<EOF
 mkdir .tmp
 rm .tmp/newprj-files.prj
-!printf AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA > .tmp/newprj-a.bin
-!printf BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB > .tmp/newprj-b.bin
+wx 4141414141414141
+wtf .tmp/newprj-a.bin 32 2>/dev/null
+wx 4242424242424242
+wtf .tmp/newprj-b.bin 32 2>/dev/null
+o--
 o .tmp/newprj-a.bin 0x1000
 o .tmp/newprj-b.bin 0x4000
 f first=0x1010
@@ -484,11 +487,17 @@ prj save .tmp/newprj-files.prj > /dev/null
 f-*
 ax-*
 o--
-o .tmp/newprj-a.bin 0x8000
-o .tmp/newprj-b.bin 0xc000
+o+ .tmp/newprj-a.bin 0x8000
+o+ .tmp/newprj-b.bin 0xc000
 prj load .tmp/newprj-files.prj > /dev/null
 fd 0x8010
 fd 0xc010
+axq
+wx 4242424242424242 @ 0x8000
+wx 4141414141414141 @ 0xc000
+prj open .tmp/newprj-files.prj > /dev/null
+fd 0x1010
+fd 0x4010
 axq
 rm .tmp/newprj-files.prj
 rm .tmp/newprj-a.bin
@@ -498,6 +507,9 @@ EXPECT=<<EOF
 first
 second
 0x00008010 -> 0x0000c010  DATA:r--
+first
+second
+0x00001010 -> 0x00004010  DATA:r--
 EOF
 RUN
 

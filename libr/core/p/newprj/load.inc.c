@@ -1627,7 +1627,7 @@ static bool rprj_cmds_approve(RPrjCursor *cur) {
 	return run;
 }
 
-static bool rprj_load_mods(RPrjCursor *cur, RInterval mods) {
+static bool rprj_load_mods(RPrjCursor *cur, RInterval mods, int mode) {
 	const size_t count = mods.size / RPRJ_REGION_SIZE;
 	if (!count) {
 		return true;
@@ -1644,7 +1644,10 @@ static bool rprj_load_mods(RPrjCursor *cur, RInterval mods) {
 		}
 		R_LOG_DEBUG ("MOD: %s + 0x%08"PFMT64x, rprj_st_get (cur->st, mod->name), mod->vmin);
 	}
-	rprj_mods_rebase (cur);
+	// Opening a project restores maps at the recorded addresses.
+	if (!(mode & R_CORE_NEWPRJ_MODE_RIO)) {
+		rprj_mods_rebase (cur);
+	}
 	return true;
 }
 
@@ -1696,7 +1699,7 @@ static char *rprj_load(RCore *core, RBuffer *b, int mode, bool sandbox) {
 			rprj_maps_restore (&cur, r_itv_end (maps));
 		}
 	}
-	if (!rprj_load_mods (&cur, mods)) {
+	if (!rprj_load_mods (&cur, mods, mode)) {
 		goto done;
 	}
 
