@@ -40,9 +40,15 @@ afvd a
 afvd a
 .afvd a
 afvd~TYPE_FORMAT_MARKER
+'tk type.int32_t=[4]z.a=="AXCD"
+afvd a
+'tk type.int32_t=d
+'afvb -8 b int32_t
+afvd b
 EOF
 EXPECT=<<EOF
 pf d @rbp-0x4
+pf d @rbp-0x8
 EOF
 EXPECT_ERR=
 RUN

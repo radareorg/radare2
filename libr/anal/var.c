@@ -95,7 +95,8 @@ R_API char *r_anal_var_display(RAnal *anal, RAnalVar *var) {
 		R_LOG_ERROR ("type:%s doesn't exist", var->type);
 		return NULL;
 	}
-	if (!r_str_is_r2safe (fmt)) {
+	// the result is replayed as a pf command, where '=' writes or defines formats
+	if (!r_str_is_r2safe (fmt) || strchr (fmt, '=')) {
 		free (fmt);
 		return NULL;
 	}
