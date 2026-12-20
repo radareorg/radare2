@@ -39,52 +39,6 @@ typedef struct {
 	ut32 checksum;
 }) ntfs_bpb_t;
 
-R_PACKED(
-typedef struct {
-	char signature[4];           // "FILE"
-	ut16 update_seq_offset;
-	ut16 update_seq_size;
-	ut64 logfile_seq_number;
-	ut16 sequence_number;
-	ut16 hard_link_count;
-	ut16 first_attr_offset;
-	ut16 flags;
-	ut32 used_size;
-	ut32 allocated_size;
-	ut64 base_record;
-	ut16 next_attr_id;
-}) ntfs_mft_record_t;
-
-R_PACKED(
-typedef struct {
-	ut32 type;
-	ut32 length;
-	ut8 non_resident;
-	ut8 name_length;
-	ut16 name_offset;
-	ut16 flags;
-	ut16 id;
-	ut32 value_length;
-	ut16 value_offset;
-}) ntfs_attr_header_t;
-
-R_PACKED(
-typedef struct {
-	ut64 creation_time;
-	ut64 modification_time;
-	ut64 mft_modification_time;
-	ut64 access_time;
-	ut32 file_attributes;
-}) ntfs_std_info_t;
-
-R_PACKED(
-typedef struct {
-	ut64 reserved;
-	ut8 major_version;
-	ut8 minor_version;
-	ut16 flags;
-}) ntfs_volume_info_t;
-
 // Convert NTFS FILETIME (100-nanosecond intervals since 1601-01-01) to Unix time
 static time_t ntfs_filetime_to_unix(ut64 filetime) {
 	// NTFS epoch (1601-01-01) to Unix epoch (1970-01-01) is 11644473600 seconds
@@ -166,48 +120,34 @@ static void details_ntfs(RFSRoot *root, RStrBuf *sb) {
 	NtfsFS *fs = root->ptr;
 	ut8 *mft_record = mft_record_size == fs->record_size? malloc (fs->record_size): NULL;
 	if (mft_record && ntfs_volume_record (fs, mft_cluster, mft_record)) {
-		ntfs_mft_record_t *mft = (ntfs_mft_record_t *)mft_record;
-		size_t attr_offset = r_read_le16 ((ut8 *)&mft->first_attr_offset);
-
-		while (attr_offset + sizeof (ntfs_attr_header_t) <= mft_record_size) {
-			ntfs_attr_header_t *attr = (ntfs_attr_header_t *)(mft_record + attr_offset);
-			ut32 attr_type = r_read_le32 ((ut8 *)&attr->type);
-			ut32 attr_length = r_read_le32 ((ut8 *)&attr->length);
-
-			if (attr_type == 0xFFFFFFFF || attr_length < sizeof (ntfs_attr_header_t) || attr_length > mft_record_size - attr_offset) {
-				break;
-			}
-			ut32 value_length = r_read_le32 ((ut8 *)&attr->value_length);
-			ut16 value_offset = r_read_le16 ((ut8 *)&attr->value_offset);
-			if (attr->non_resident || value_offset > attr_length || value_length > attr_length - value_offset) {
-				attr_offset += attr_length;
+		ut32 offset = r_read_le16 (mft_record + 20);
+		const ut8 *attr;
+		while (ntfs_attribute (mft_record, &offset, &attr) == R_FS_WALK_STOPPED) {
+			if (attr[8]) {
 				continue;
 			}
-			const ut8 *value = mft_record + attr_offset + value_offset;
-
-			// 0x10 = $STANDARD_INFORMATION
-			if (attr_type == 0x10 && value_length >= sizeof (ntfs_std_info_t)) {
-				ntfs_std_info_t *std_info = (ntfs_std_info_t *)value;
-				creation_time = r_read_le64 ((ut8 *)&std_info->creation_time);
-				modification_time = r_read_le64 ((ut8 *)&std_info->modification_time);
-			}
-
-			// 0x60 = $VOLUME_NAME
-			if (attr_type == 0x60) {
-				if (value_length > 0 && value_length < 512) {
-					r_str_utf16_to_utf8 ((ut8 *)volume_label, sizeof (volume_label), value, value_length, false);
+			const ut32 len = r_read_le32 (attr + 16);
+			const ut8 *value = attr + r_read_le16 (attr + 20);
+			switch (r_read_le32 (attr)) {
+			case 0x10: // $STANDARD_INFORMATION
+				if (len >= 36) {
+					creation_time = r_read_le64 (value);
+					modification_time = r_read_le64 (value + 8);
 				}
+				break;
+			case 0x60: // $VOLUME_NAME
+				if (len && len < 512) {
+					r_str_utf16_to_utf8 ((ut8 *)volume_label, sizeof (volume_label), value, len, false);
+				}
+				break;
+			case 0x70: // $VOLUME_INFORMATION
+				if (len >= 12) {
+					version_major = value[8];
+					version_minor = value[9];
+					volume_flags = r_read_le16 (value + 10);
+				}
+				break;
 			}
-
-			// 0x70 = $VOLUME_INFORMATION
-			if (attr_type == 0x70 && value_length >= sizeof (ntfs_volume_info_t)) {
-				ntfs_volume_info_t *volume_info = (ntfs_volume_info_t *)value;
-				version_major = volume_info->major_version;
-				version_minor = volume_info->minor_version;
-				volume_flags = r_read_le16 ((ut8 *)&volume_info->flags);
-			}
-
-			attr_offset += attr_length;
 		}
 	}
 	free (mft_record);

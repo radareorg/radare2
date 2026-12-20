@@ -299,6 +299,21 @@ Volume Serial Number: 05021d2f1a141f34
 EOF
 RUN
 
+NAME=mn ntfs details ignore attributes past the used size of $Volume
+FILE=bins/fs/ntfs.img
+CMDS=<<EOF
+m /mnt ntfs @ 0
+e io.cache=true
+wv4 0x168 @ 0x4c18
+mn~Volume,Version
+EOF
+EXPECT=<<EOF
+Volume Serial Number: 05021d2f1a141f34
+Volume Creation Time: 2025-10-04 02:35:28
+Volume Modification Time: 2025-10-04 02:35:28
+EOF
+RUN
+
 NAME=mn beos fs details
 FILE=bins/fs/haiku.bfs
 CMDS=<<EOF
