@@ -449,14 +449,20 @@ static bool decode_sm110(RAnalOp *op, RArchDecodeMask mask) {
 		const bool uniform = (control >> 27) & 1;
 		const ut8 exec_pred = buf[1] >> 4;
 		const ut8 call_pred = (control >> 23) & 0xf;
+		const bool conditional = exec_pred != 7 || call_pred != 7;
 		mnemonic = "call";
 		if (exec_pred == 0xf || call_pred == 0xf) {
 			op->type = R_ANAL_OP_TYPE_NOP;
 			if (disasm) {
 				op->mnemonic = strdup ("nop");
 			}
-		} else if (form == 3 || uniform) {
-			op->type = R_ANAL_OP_TYPE_RCALL;
+			break;
+		}
+		if (conditional) {
+			op->fail = op->addr + 16;
+		}
+		if (form == 3 || uniform) {
+			op->type = conditional? R_ANAL_OP_TYPE_UCCALL: R_ANAL_OP_TYPE_RCALL;
 			if (disasm) {
 				if (uniform) {
 					fmt_ureg (ru, sizeof (ru), buf[3]);
@@ -466,17 +472,13 @@ static bool decode_sm110(RAnalOp *op, RArchDecodeMask mask) {
 				op->mnemonic = r_str_newf ("call %s", ru);
 			}
 		} else if (form == 9) {
-			op->type = R_ANAL_OP_TYPE_CALL;
+			op->type = conditional? R_ANAL_OP_TYPE_CCALL: R_ANAL_OP_TYPE_CALL;
 			op->jump = sm110_target (buf, op->addr, buf[0] == 0x44);
-			if (exec_pred != 7 || call_pred != 7) {
-				op->type = R_ANAL_OP_TYPE_CCALL;
-				op->fail = op->addr + 16;
-			}
 			if (disasm) {
 				op->mnemonic = r_str_newf ("call 0x%" PFMT64x, op->jump);
 			}
 		} else {
-			op->type = R_ANAL_OP_TYPE_UCALL;
+			op->type = conditional? R_ANAL_OP_TYPE_UCCALL: R_ANAL_OP_TYPE_UCALL;
 			if (disasm) {
 				op->mnemonic = strdup (mnemonic);
 			}

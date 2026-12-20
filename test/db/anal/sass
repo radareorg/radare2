@@ -86,3 +86,33 @@ ctrap
 trap
 EOF
 RUN
+
+NAME=SASS sm_110 conditional calls share the skipped edge
+FILE=hex://4403dc02fcffffffffffc30300ea3f004473dc02fcffffffffff430000ea3f004473dc02fcffffffffffc30300ea3f0044f3dc02fcffffffffffc30300ea3f0044092400000000000000c00300ea0f00
+ARGS=-a ptx
+CMDS=<<EOF
+e asm.cpu=sm_110
+aoj~{[0].type}
+aoj~{[0].fail}
+s 16
+aoj~{[0].type}
+aoj~{[0].fail}
+s 32
+aoj~{[0].type}
+s 48
+aoj~{[0].type}
+s 64
+aoj~{[0].type}
+aoj~{[0].fail}
+EOF
+EXPECT=<<EOF
+uccall
+16
+uccall
+32
+rcall
+nop
+ccall
+80
+EOF
+RUN
