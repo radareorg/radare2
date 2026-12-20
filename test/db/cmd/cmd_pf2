@@ -233,14 +233,17 @@ FILE=malloc://1024
 CMDS=<<EOF
 e asm.arch=x86
 e asm.bits=64
-wx 5558 @ 0x22
+wx 4889e558 @ 0x22
 wv8 0x22 @ 0x50
-wv8 0x23 @ 0x58
+wv8 0x25 @ 0x58
+b 1
 pf *D*D @ 0x50
+pf D @ 0x22
 EOF
 EXPECT=<<EOF
-(*0x22)push rbp
-(*0x23)pop rax
+(*0x22)mov rbp, rsp
+(*0x25)pop rax
+mov rbp, rsp
 EOF
 RUN
 

@@ -1754,15 +1754,8 @@ static int r_core_print_offsize(void *p, ut64 addr) {
 /**
  * Disassemble one instruction at specified address.
  */
-static int __disasm(void *_core, ut64 addr) {
-	RCore *core = _core;
-	ut64 prevaddr = core->addr;
-
-	r_core_seek (core, addr, true);
-	int len = r_core_print_disasm_instructions (core, 0, 1);
-	r_core_seek (core, prevaddr, true);
-
-	return len;
+static int __disasm(void *core, ut64 addr) {
+	return r_core_print_disasm_instructions_with_buf (core, addr, NULL, 0, 1);
 }
 
 static void update_sdb(RCore *core) {
