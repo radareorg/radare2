@@ -456,3 +456,131 @@ loc.imp.__cxa_finalize
 0x0
 EOF2
 RUN
+
+NAME=Rename a global argument and preview a stored return value
+FILE=malloc://256
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+o malloc://128 0x2000 rw
+wx 554889e54883ec10488b3c2500200000e86b000000488945f8c9c3 @ 0
+wx c3 @ 0x80
+af @ 0x80
+afn sym.imp.strlen @ 0x80
+af @ 0
+avg uint64_t global.0x2000 @ 0x2000
+. ../scripts/autonamevars.r2.js
+afvn saved var_8h @ 0
+avgn message @ 0x2000
+. ../scripts/autonamevars.r2.js
+avgj
+EOF
+EXPECT=<<EOF
+[{"name":"message","addr":8192,"size":8,"type":"uint64_t"}]
+# strlen return at 0x10
+afvn len var_8h @ 0x0
+# strlen argument at 0x10
+global.0x2000 -> global.str.0x2000
+EOF
+RUN
+
+NAME=Global accessor naming skips ties and counts distinct functions
+FILE=malloc://256
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+o malloc://128 0x2000 rw
+wx 8b042500200000c3 @ 0
+wx 893c2500200000c3 @ 0x20
+wx 8b042500200000c3 @ 0x40
+af @ 0
+afn get_timeout @ 0
+af @ 0x20
+afn set_delay @ 0x20
+avg int global.0x2000 @ 0x2000
+. ../scripts/autonamevars.r2.js
+af @ 0x40
+afn get_delay @ 0x40
+. ../scripts/autonamevars.r2.js
+EOF
+EXPECT=<<EOF
+# set_delay at 0x20, get_delay at 0x40
+global.0x2000 -> global.delay.0x2000
+EOF
+RUN
+
+NAME=ARM64 global naming uses resolved store references with unused locals
+FILE=malloc://256
+ARGS=-a arm -b 64
+CMDS=<<EOF
+o malloc://128 0x3000 rw
+wx 200000947a0000f040930039c0035fd6 @ 0
+wx c0035fd6 @ 0x80
+af @ 0x80
+afn check_mode @ 0x80
+afs bool check_mode(void) @ 0x80
+af @ 0
+afvb -8 unused @ 0
+avg uint8_t global.0x3024 @ 0x3024
+axd 0x3024 @ 8
+. ../scripts/autonamevars.r2.js
+EOF
+EXPECT=<<EOF
+# check_mode return at 0x0
+global.0x3024 -> global.check_mode.0x3024
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=Recover getopt case character and update globals and flags once
+FILE=malloc://256
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 20000094000401511f0c007188010054c9010010ca0000102b5960f84a010b8b40011fd628008052280100b9e0008052c0035fd6e0018052c0035fd600008012c0035fd61f2003d50800000000000000f8ffffffffffffff00000000000000000800000000000000
+wx c0035fd6 @ 0x80
+af @ 0x80
+afn sym.imp.getopt @ 0x80
+af
+avg int global.0xc0 @ 0xc0
+avg int global.count.0xc4 @ 0xc4
+avg int global.0xc8 @ 0xc8
+axd 0xc0 @ 0x28
+. ../scripts/autonamevars.r2.js
+. ../scripts/autonamevars.r2.js
+avg
+f~global.
+EOF
+EXPECT=<<EOF
+0x000000c0 4 global.option_B.0xc0 int
+0x000000c4 4 global.count.0xc4 int
+0x000000c8 4 global.0xc8 int
+0x000000c0 4 global.option_B.0xc0
+0x000000c4 4 global.count.0xc4
+0x000000c8 4 global.0xc8
+# getopt case -B at 0x24
+global.0xc0 -> global.option_B.0xc0
+EOF
+RUN
+
+NAME=Replace old access labels with branch targets and distinguish nearby calls
+FILE=malloc://256
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 028540f95f081fd6
+wx 038540f91f000094c0035fd6 @ 0x10
+wx c0035fd6 @ 0x90
+af @ 0x90
+afn sym.imp.puts @ 0x90
+af @ 0x10
+af
+avg uint64_t global.uint64_t_read.0xc0 @ 0xc0
+avg int global.0xc8 @ 0xc8
+axd 0xc0 @ 0
+axd 0xc8 @ 0x10
+. ../scripts/autonamevars.r2.js
+EOF
+EXPECT=<<EOF
+# indirect branch at 0x4
+global.uint64_t_read.0xc0 -> global.jump_target.0xc0
+# 0x10 near puts at 0x14
+global.0xc8 -> global.near_puts.0xc8
+EOF
+RUN
