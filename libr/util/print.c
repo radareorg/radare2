@@ -1066,7 +1066,7 @@ R_API void r_print_printf(const RPrint *p, const char *fmt, ...) {
 // NULL unless a flag color is in the range; release the spans with RVecPrintColorSpan_free
 R_API RVecPrintColorSpan *r_print_color_spans(RPrint *p, ut64 addr, size_t len) {
 	R_RETURN_VAL_IF_FAIL (p, NULL);
-	if (!p->colorspans || !len || !(p->flags & R_PRINT_FLAGS_COLOR)) {
+	if (!p->colorspans || !len) {
 		return NULL;
 	}
 	const ut64 last = (len - 1 > UT64_MAX - addr)? UT64_MAX: addr + len - 1;
@@ -1078,34 +1078,14 @@ R_API RVecPrintColorSpan *r_print_color_spans(RPrint *p, ut64 addr, size_t len) 
 	return spans;
 }
 
-static const char *color_spans_at(const RPrint *p, const RVecPrintColorSpan *spans, ut64 addr) {
-	if (!spans) {
-		return NULL;
-	}
-	if (p->colormask) {
-		addr &= p->colormask;
-	}
-	size_t lo = 0;
-	size_t hi = RVecPrintColorSpan_length (spans);
-	while (lo < hi) {
-		const size_t mid = lo + (hi - lo) / 2;
-		const RPrintColorSpan *span = RVecPrintColorSpan_at (spans, mid);
-		if (addr < span->from) {
-			hi = mid;
-		} else if (addr > span->last) {
-			lo = mid + 1;
-		} else {
-			return span->color;
-		}
-	}
-	return NULL;
-}
-
 // the flag color of the word at `at` comes first, the rest is colored as it was before the flags:
 // the unmapped color if asked for, then the colorfor hook at `fallback`
 R_API const char *r_print_word_color(RPrint *p, const RVecPrintColorSpan *spans, ut64 at, ut64 fallback, ut64 value, bool unmapped) {
 	R_RETURN_VAL_IF_FAIL (p, NULL);
-	const char *color = color_spans_at (p, spans, at);
+	if (p->colormask) {
+		at &= p->colormask;
+	}
+	const char *color = r_print_color_span_at (spans, at);
 	if (color) {
 		return color;
 	}

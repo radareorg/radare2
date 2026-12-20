@@ -93,6 +93,24 @@ static inline void r_print_color_span_fini(RPrintColorSpan *span) {
 
 R_VEC_TYPE_WITH_FINI (RVecPrintColorSpan, RPrintColorSpan, r_print_color_span_fini);
 
+// color of the span containing addr, NULL if none
+static inline const char *r_print_color_span_at(const RVecPrintColorSpan *spans, ut64 addr) {
+	size_t lo = 0;
+	size_t hi = RVecPrintColorSpan_length (spans);
+	while (lo < hi) {
+		const size_t mid = lo + (hi - lo) / 2;
+		const RPrintColorSpan *span = RVecPrintColorSpan_at (spans, mid);
+		if (addr < span->from) {
+			hi = mid;
+		} else if (addr > span->last) {
+			lo = mid + 1;
+		} else {
+			return span->color;
+		}
+	}
+	return NULL;
+}
+
 // ordered and disjoint spans with the explicit flag colors in [from, last]
 typedef RVecPrintColorSpan *(*RPrintColorSpans)(void *user, ut64 from, ut64 last);
 
