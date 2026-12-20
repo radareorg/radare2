@@ -2048,6 +2048,14 @@ static void cmd_print_gadget(RCore *core, const char *_input) {
 		r_cons_cmd_help (core->cons, help_msg_pg);
 		return;
 	}
+	RCorePriv *priv = core->priv;
+	if (priv->gadgets_running && (*_input == '-' || *_input == ' ' || !*_input)) {
+		// nested draws are skipped, changes would free the gadget being run
+		if (*_input) {
+			R_LOG_ERROR ("Gadgets cannot be changed from a gadget command");
+		}
+		return;
+	}
 	if (*_input == '-') { // "pg-"
 		// TODO support selecting one
 		r_list_free (core->gadgets);
@@ -2118,6 +2126,7 @@ static void cmd_print_gadget(RCore *core, const char *_input) {
 	} else if (!*_input) { // "pg"
 		RCoreGadget *g;
 		RListIter *iter;
+		priv->gadgets_running++;
 		r_list_foreach (core->gadgets, iter, g) {
 			char *res = r_core_cmd_str (core, g->cmd);
 			if (res) {
@@ -2125,6 +2134,7 @@ static void cmd_print_gadget(RCore *core, const char *_input) {
 				free (res);
 			}
 		}
+		priv->gadgets_running--;
 	} else {
 		r_cons_cmd_help (core->cons, help_msg_pg);
 	}

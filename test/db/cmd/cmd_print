@@ -1343,3 +1343,20 @@ EXPECT=<<EOF
 2
 EOF
 RUN
+
+NAME=pg gadget commands cannot change gadgets
+FILE=malloc://64
+CMDS=<<EOF
+e scr.gadgets=false
+pg 1 10 10 pg-*
+pg 1 10 10 pg
+pg > /dev/null
+pg*~?
+EOF
+EXPECT=<<EOF
+2
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Gadgets cannot be changed from a gadget command
+EOF
+RUN

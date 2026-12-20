@@ -60,6 +60,7 @@ typedef struct r_core_priv_t {
 	RCoreGraphCapture *graph_capture; // borrowed while capturing graph output
 	const ut64 *panel_cursor; // borrowed while rendering a panels frame
 	RCoreFileOpen *opening; // nested opens across cmd.open and cmd.load
+	int gadgets_running; // pg is running gadget commands
 } RCorePriv;
 
 // Function-scoped map of block addresses to owned RStrBuf values; release with ht_up_free.
