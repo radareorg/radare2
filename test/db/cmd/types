@@ -6534,3 +6534,58 @@ void
 void srandom (uint32_t seed);
 EOF
 RUN
+
+NAME=pd does not run type link formats as pf commands
+FILE=malloc://16
+CMDS=<<EOF
+'tk W=type
+'tk type.W=[4]z.a=="AXCD"
+'tk type.W.size=32
+'tk link.00000000=W
+pd 1~(W)
+p8 4
+EOF
+EXPECT=<<EOF
+(W)
+00000000
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=pd and pD evaluate type link arrays at the link without changing the seek
+FILE=malloc://16
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 6a016a029090
+b 2
+'tk W=type
+'tk type.W=[$$]w
+'tk type.W.size=32
+'tk link.00000002=W
+pD 3~=
+s
+f src=0
+'pf.words [$o+$fd]b
+'tk type.W=words
+pd 2~=
+'tk type.W=T
+pD 12~=
+'tk type.W=[$iv]b
+'tk type.W.size=16
+pd 2~=
+pD 3~=
+s
+?v $iv
+EOF
+EXPECT=<<EOF
+0x00000002 = [ 0x026a, 0x9090 ]
+0x0
+0x00000002 = [ 0x6a, 0x02, 0x90, 0x90 ]
+0x00000002 = 6a 02 90 90 00 00 00 00 00 00  ... (j.........)
+0x00000002 = [ 0x6a, 0x02 ]
+0x00000002 = [ 0x6a, 0x02 ]
+0x0
+0x1
+EOF
+EXPECT_ERR=
+RUN

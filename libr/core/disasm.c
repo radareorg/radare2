@@ -7466,6 +7466,39 @@ static void ds_capture_op(RDisasmState *ds, RVecDisasmOp *ops, bool assembly) {
 	}
 }
 
+static void ds_print_type_link(RDisasmState *ds, const char *fmt, int size, bool decoded) {
+	RPrint *p = ds->print;
+	RPrint printer;
+	RNum num;
+	RCoreNumContext ctx;
+	const int left = ds_left (ds);
+	const char *spec = r_print_format_byname (p, fmt);
+	if (!spec) {
+		spec = fmt;
+	}
+	if (strpbrk (spec, "[?")) {
+		// Array expressions use the instruction at the link, even in nested formats.
+		const bool valid = decoded && ds->analop.type != R_ANAL_OP_TYPE_ILL && ds->analop.size <= left;
+		ctx = (RCoreNumContext) { ds->core, &num, ds->at, valid? &ds->analop: NULL };
+		num = (RNum) { .callback = r_core_num_op, .userptr = &ctx, .value = p->num->value };
+		printer = *p;
+		printer.num = &num;
+		p = &printer;
+	}
+	if (!size || (*spec && spec[1]) || *spec == 'p') {
+		const int format_size = r_print_format_sizeof (p, fmt, R_PRINT_MUSTSEE, 0);
+		if (format_size < 0) {
+			return;
+		}
+		size = R_MAX (size, format_size);
+	}
+	if (strpbrk (spec, "zZ*sSuDT")) {
+		const int preview = *spec == 'T'? 10: DS_PTR_STRLEN;
+		size = R_MAX (size, R_MIN (left, preview));
+	}
+	r_print_format (p, ds->at, size <= left? ds_bufat (ds): NULL, size, fmt, R_PRINT_MUSTSEE, NULL, NULL);
+}
+
 /* Disassemble `count` instructions, or bytes if `count_bytes` is enabled
  *
  * pdu_condition_type is only used if pdu_condition is not NULL
@@ -7762,18 +7795,19 @@ toro:
 			continue;
 		}
 		ds_show_comments_right (ds);
-		// TRY adding here
-		const char *link_type = sdb_const_getf (core->anal->sdb_types, NULL,
-			"link.%08" PFMT64x, ds->addr + ds->index);
+		const char *link_type = sdb_const_getf (core->anal->sdb_types, NULL, "link.%08" PFMT64x, ds->at);
 		if (link_type) {
 			char *fmt = r_type_format (core->anal->sdb_types, link_type);
 			if (fmt) {
 				r_cons_printf (core->cons, "(%s)\n", link_type);
-				r_core_callf_at (core, ds->addr + ds->index, "pf %s", fmt);
-				const ut32 type_bitsize = r_anal_type_bitsize (core->anal, link_type);
-				// always round up when calculating byte_size from bit_size of types
-				// could be struct with a bitfield entry
-				inc = (type_bitsize >> 3) + (!!(type_bitsize & 0x7));
+				const ut64 bits = r_anal_type_bitsize (core->anal, link_type);
+				const ut64 size = (bits >> 3) + !!(bits & 7);
+				if (size > ST32_MAX - ds->index) {
+					free (fmt);
+					break;
+				}
+				ds_print_type_link (ds, fmt, size, decoded);
+				inc = R_MAX (1, size);
 				free (fmt);
 				continue;
 			}
