@@ -112,6 +112,17 @@ static void details_ntfs(RFSRoot *root, RStrBuf *sb);
 #if WITH_GPL
 #include "fs_ntfs_forensic.inc.c"
 
+static bool ntfs_volume_record(NtfsFS *fs, ut64 mft_cluster, ut8 *record) {
+	if (fs->native) {
+		return ntfs_record (fs, 3, record);
+	}
+	// GRUB-only mounts have no MFT run map.
+	ut64 offset;
+	return mft_cluster < fs->clusters
+		&& !r_add_overflow_ut64 (mft_cluster * fs->cluster_size, 3 * fs->record_size, &offset)
+		&& ntfs_disk (fs, offset, record, fs->record_size) && ntfs_record_fixup (fs, 3, record);
+}
+
 static void details_ntfs(RFSRoot *root, RStrBuf *sb) {
 	ntfs_bpb_t bpb;
 	if (root->iob.read_at (root->iob.io, root->delta, (ut8 *)&bpb, sizeof (bpb)) != sizeof (bpb)) {
@@ -140,7 +151,6 @@ static void details_ntfs(RFSRoot *root, RStrBuf *sb) {
 
 	ut32 cluster_size = bytes_per_sector * sectors_per_cluster;
 	ut64 total_size = total_sectors * bytes_per_sector;
-	ut64 mft_offset = root->delta + (mft_cluster * cluster_size);
 
 	const ut32 mft_record_size = ntfs_clusters_to_size (bpb.clusters_per_mft_record, cluster_size);
 	const ut32 index_block_size = ntfs_clusters_to_size (bpb.clusters_per_index_block, cluster_size);
@@ -153,66 +163,55 @@ static void details_ntfs(RFSRoot *root, RStrBuf *sb) {
 	ut8 version_minor = 0;
 	ut16 volume_flags = 0;
 
-	if (mft_record_size < sizeof (ntfs_mft_record_t) || mft_record_size > 65536) {
-		goto print_info;
-	}
+	NtfsFS *fs = root->ptr;
+	ut8 *mft_record = mft_record_size == fs->record_size? malloc (fs->record_size): NULL;
+	if (mft_record && ntfs_volume_record (fs, mft_cluster, mft_record)) {
+		ntfs_mft_record_t *mft = (ntfs_mft_record_t *)mft_record;
+		size_t attr_offset = r_read_le16 ((ut8 *)&mft->first_attr_offset);
 
-	ut8 *mft_record = calloc (1, mft_record_size);
-	if (mft_record) {
-		ut64 volume_mft_offset = mft_offset + (3 * mft_record_size);
-		if (root->iob.read_at (root->iob.io, volume_mft_offset, mft_record, mft_record_size) == mft_record_size) {
-			ntfs_mft_record_t *mft = (ntfs_mft_record_t *)mft_record;
+		while (attr_offset + sizeof (ntfs_attr_header_t) <= mft_record_size) {
+			ntfs_attr_header_t *attr = (ntfs_attr_header_t *)(mft_record + attr_offset);
+			ut32 attr_type = r_read_le32 ((ut8 *)&attr->type);
+			ut32 attr_length = r_read_le32 ((ut8 *)&attr->length);
 
-			NtfsFS *fs = root->ptr;
-			if (mft_record_size == fs->record_size && ntfs_fixup (fs, mft_record)) {
-				size_t attr_offset = r_read_le16 ((ut8 *)&mft->first_attr_offset);
+			if (attr_type == 0xFFFFFFFF || attr_length < sizeof (ntfs_attr_header_t) || attr_length > mft_record_size - attr_offset) {
+				break;
+			}
+			ut32 value_length = r_read_le32 ((ut8 *)&attr->value_length);
+			ut16 value_offset = r_read_le16 ((ut8 *)&attr->value_offset);
+			if (attr->non_resident || value_offset > attr_length || value_length > attr_length - value_offset) {
+				attr_offset += attr_length;
+				continue;
+			}
+			const ut8 *value = mft_record + attr_offset + value_offset;
 
-				while (attr_offset + sizeof (ntfs_attr_header_t) <= mft_record_size) {
-					ntfs_attr_header_t *attr = (ntfs_attr_header_t *)(mft_record + attr_offset);
-					ut32 attr_type = r_read_le32 ((ut8 *)&attr->type);
-					ut32 attr_length = r_read_le32 ((ut8 *)&attr->length);
+			// 0x10 = $STANDARD_INFORMATION
+			if (attr_type == 0x10 && value_length >= sizeof (ntfs_std_info_t)) {
+				ntfs_std_info_t *std_info = (ntfs_std_info_t *)value;
+				creation_time = r_read_le64 ((ut8 *)&std_info->creation_time);
+				modification_time = r_read_le64 ((ut8 *)&std_info->modification_time);
+			}
 
-					if (attr_type == 0xFFFFFFFF || attr_length < sizeof (ntfs_attr_header_t) || attr_length > mft_record_size - attr_offset) {
-						break;
-					}
-					ut32 value_length = r_read_le32 ((ut8 *)&attr->value_length);
-					ut16 value_offset = r_read_le16 ((ut8 *)&attr->value_offset);
-					if (attr->non_resident || value_offset > attr_length || value_length > attr_length - value_offset) {
-						attr_offset += attr_length;
-						continue;
-					}
-					const ut8 *value = mft_record + attr_offset + value_offset;
-
-					// 0x10 = $STANDARD_INFORMATION
-					if (attr_type == 0x10 && value_length >= sizeof (ntfs_std_info_t)) {
-						ntfs_std_info_t *std_info = (ntfs_std_info_t *)value;
-						creation_time = r_read_le64 ((ut8 *)&std_info->creation_time);
-						modification_time = r_read_le64 ((ut8 *)&std_info->modification_time);
-					}
-
-					// 0x60 = $VOLUME_NAME
-					if (attr_type == 0x60) {
-						if (value_length > 0 && value_length < 512) {
-							r_str_utf16_to_utf8 ((ut8 *)volume_label, sizeof (volume_label), value, value_length, false);
-						}
-					}
-
-					// 0x70 = $VOLUME_INFORMATION
-					if (attr_type == 0x70 && value_length >= sizeof (ntfs_volume_info_t)) {
-						ntfs_volume_info_t *volume_info = (ntfs_volume_info_t *)value;
-						version_major = volume_info->major_version;
-						version_minor = volume_info->minor_version;
-						volume_flags = r_read_le16 ((ut8 *)&volume_info->flags);
-					}
-
-					attr_offset += attr_length;
+			// 0x60 = $VOLUME_NAME
+			if (attr_type == 0x60) {
+				if (value_length > 0 && value_length < 512) {
+					r_str_utf16_to_utf8 ((ut8 *)volume_label, sizeof (volume_label), value, value_length, false);
 				}
 			}
-		}
-		free (mft_record);
-	}
 
-print_info:
+			// 0x70 = $VOLUME_INFORMATION
+			if (attr_type == 0x70 && value_length >= sizeof (ntfs_volume_info_t)) {
+				ntfs_volume_info_t *volume_info = (ntfs_volume_info_t *)value;
+				version_major = volume_info->major_version;
+				version_minor = volume_info->minor_version;
+				volume_flags = r_read_le16 ((ut8 *)&volume_info->flags);
+			}
+
+			attr_offset += attr_length;
+		}
+	}
+	free (mft_record);
+
 	r_strbuf_append (sb, "Filesystem Type: NTFS\n");
 	r_strbuf_appendf (sb, "OEM ID: %s\n", oem_id);
 
@@ -252,7 +251,7 @@ print_info:
 	r_strbuf_appendf (sb, "Total Sectors: %"PFMT64u"\n", total_sectors);
 	r_strbuf_appendf (sb, "Total Size: %"PFMT64u" bytes (%.2f MB)\n", total_size, (double)total_size / (1024.0 * 1024.0));
 	r_strbuf_appendf (sb, "MFT Cluster: %"PFMT64u"\n", mft_cluster);
-	r_strbuf_appendf (sb, "MFT Offset: 0x%"PFMT64x"\n", mft_offset - root->delta);
+	r_strbuf_appendf (sb, "MFT Offset: 0x%"PFMT64x"\n", mft_cluster * cluster_size);
 	r_strbuf_appendf (sb, "MFT Mirror Cluster: %"PFMT64u"\n", mft_mirror_cluster);
 	r_strbuf_appendf (sb, "MFT Record Size: %u bytes\n", mft_record_size);
 	r_strbuf_appendf (sb, "Index Block Size: %u bytes\n", index_block_size);

@@ -450,10 +450,18 @@ static int ntfs_stream(NtfsFS *fs, const ut8 *record, ut64 id, ut32 type, NtfsSt
 	return ntfs_stream_finish (stream);
 }
 
+static bool ntfs_record_fixup(NtfsFS *fs, ut64 id, ut8 *record) {
+	if (!ntfs_fixup (fs, record)) {
+		return false;
+	}
+	// NTFS 3.1 added the record number before the update sequence array.
+	const ut32 number = r_read_le16 (record + 4) >= 48? r_read_le32 (record + 44): 0;
+	return !number || number == (ut32)id;
+}
+
 static bool ntfs_record(NtfsFS *fs, ut64 id, ut8 *record) {
 	return id < fs->mft.initialized / fs->record_size && ntfs_stream_read (fs, &fs->mft, id * fs->record_size, record, fs->record_size)
-		&& ntfs_fixup (fs, record) && (r_read_le16 (record + 4) < 48
-			|| !r_read_le32 (record + 44) || r_read_le32 (record + 44) == (ut32)id);
+		&& ntfs_record_fixup (fs, id, record);
 }
 
 static int ntfs_bit(NtfsFS *fs, NtfsStream *stream, NtfsBitmapCache *cache, ut64 bit) {

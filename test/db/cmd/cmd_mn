@@ -269,6 +269,36 @@ Volume Serial Number: 05021d2f1a141f34
 EOF
 RUN
 
+NAME=mn ntfs details reject a mismatched $Volume record number
+FILE=bins/fs/ntfs.img
+CMDS=<<EOF
+m /mnt ntfs @ 0
+e io.cache=true
+wv4 4 @ 0x4c2c
+mn /mnt~Volume,Version
+EOF
+EXPECT=<<EOF
+Volume Serial Number: 05021d2f1a141f34
+EOF
+RUN
+
+NAME=mn ntfs GRUB fallback validates the $Volume record number
+FILE=bins/fs/ntfs.img
+CMDS=<<EOF
+e io.cache=true
+# Limit the initialized MFT to six records to force a GRUB mount.
+wv8 0x1800 @ 0x4138
+m /mnt ntfs @ 0
+mn /mnt~Label
+wv4 4 @ 0x4c2c
+mn /mnt~Volume,Version
+EOF
+EXPECT=<<EOF
+Volume Label: MIKI_FS_TEST
+Volume Serial Number: 05021d2f1a141f34
+EOF
+RUN
+
 NAME=mn beos fs details
 FILE=bins/fs/haiku.bfs
 CMDS=<<EOF
