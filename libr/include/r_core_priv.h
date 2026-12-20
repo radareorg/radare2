@@ -65,6 +65,13 @@ static inline int r_core_disasm_op_cmp(const RAnalOp *op, const void *value) {
 }
 
 R_IPI R_OWNED char *r_core_anal_golang_apply(RCore *core);
+typedef struct {
+	RCore *core;
+	RNum *num;
+	ut64 at;
+	RAnalOp * R_NULLABLE op;
+} RCoreNumContext;
+R_IPI ut64 r_core_num_op(RNum *user, const char *str, bool *ok);
 // Writes missing_addr only when a partial 6502 instruction fetch fails.
 R_IPI bool r_core_esil_decode_op(RCore *core, RAnalOp *op, ut64 addr, ut64 * R_NULLABLE missing_addr);
 R_IPI bool r_core_esil_step_op(RCore *core, RAnalOp * R_NULLABLE decoded);

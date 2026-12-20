@@ -201,6 +201,8 @@ CMDS=<<EOF
 2so
 ?e mov33
 ?vi $iv
+?vi $is:2
+?vi $in:2
 EOF
 EXPECT=<<EOF
 INFO: Written 14 byte(s) (call 32;nop;mov eax,33;int 0x33;ret) = wx e81b00000090b821000000cd33c3 @ 0x00000000
@@ -221,6 +223,8 @@ instr size 1 2 3
 11
 mov33
 33
+7
+13
 EOF
 RUN
 
