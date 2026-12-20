@@ -1155,6 +1155,30 @@ alive
 EOF2
 RUN
 
+NAME=o follows the new file across cmd.open swaps and detects closure
+FILE=malloc://64
+CMDS=<<EOF2
+e cmd.open=ox 3 4
+o malloc://16
+o~?
+op
+e cmd.open=o-*
+o malloc://16
+?v $?
+o~?
+EOF2
+EXPECT=<<EOF2
+2
+3
+0x0
+0
+EOF2
+EXPECT_ERR=<<EOF2
+ERROR: cmd.open closed the file being opened
+ERROR: Cannot open file malloc://16
+EOF2
+RUN
+
 NAME=obr after aa drops the cached class methods
 FILE=bins/mach0/objc-employee
 CMDS=<<EOF2

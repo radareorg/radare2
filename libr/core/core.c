@@ -2547,6 +2547,18 @@ R_API RFlagItem *r_core_flag_get_by_spaces(RFlag *f, bool prionospace, ut64 off)
 	return fi;
 }
 
+static void ev_ioclose_cb(REvent *ev, int type, void *user, void *data) {
+	RCorePriv *priv = user;
+	RCoreFileOpen *opening;
+	for (opening = priv->opening; opening; opening = opening->prev) {
+		if (opening->first == data) {
+			opening->first = NULL;
+		} else if (opening->pending) {
+			r_list_delete_data (opening->pending, data);
+		}
+	}
+}
+
 static void ev_iowrite_cb(REvent *ev, int type, void *user, void *data) {
 	RCore *core = user;
 	REventIOWrite *iow = data;
@@ -2820,6 +2832,7 @@ R_API bool r_core_init(RCore *core) {
 	r_cons_bind (core->cons, &core->bin->consb);
 	r_bin_set_user_ptr (core->bin, core);
 	core->io = r_io_new ();
+	r_event_hook (core->io->event, R_EVENT_IO_CLOSE, ev_ioclose_cb, priv);
 	r_event_hook (core->io->event, R_EVENT_IO_WRITE, ev_iowrite_cb, core);
 	core->io->ff = 1;
 	core->search = r_search_new (R_SEARCH_KEYWORD);

@@ -7,6 +7,12 @@ ic~?
 ob *
 ob
 ic~?
+o-*
+# Swap the manifest with classes.dex and replace the next member.
+"e cmd.load=ox 3 4;o-5;onn malloc://32;e cmd.load="
+o apkall://bins/dex/mobipwn-nores.apk
+om~fd: 3~fmap.code~?
+ob~malloc://32~?
 EOF
 EXPECT=<<EOF
  3 - r-x 0x00000ab0 zip://bins/dex/mobipwn-nores.apk//AndroidManifest.xml
@@ -26,6 +32,8 @@ EXPECT=<<EOF
 * 3 6 dalvik-32 ba:0x0008c0f8 sz:213928
 * 4 7 dalvik-32 ba:0x000c4848 sz:286000
 9784
+1
+0
 EOF
 RUN
 

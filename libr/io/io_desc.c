@@ -23,14 +23,18 @@ R_API RIODesc* r_io_desc_new(RIO* io, RIOPlugin* plugin, const char* uri, int pe
 
 R_API void r_io_desc_free(RIODesc* desc) {
 	if (desc) {
+		RIO *io = desc->io;
+		if (io) {
+			if (io->desc == desc) {
+				io->desc = NULL;
+			}
+			r_id_storage_delete (&io->files, desc->fd);
+			r_event_send (io->event, R_EVENT_IO_CLOSE, desc);
+		}
 		free (desc->uri);
 		free (desc->referer);
 		free (desc->name);
 		r_io_desc_cache_fini (desc);
-		if (desc->io) {
-			r_id_storage_delete (&desc->io->files, desc->fd);
-		}
-//		free (desc->plugin);
 		free (desc);
 	}
 }
@@ -52,9 +56,6 @@ R_API bool r_io_desc_del(RIO* io, int fd) {
 	RIODesc *desc = r_id_storage_get (&io->files, fd);
 	if (!desc) {
 		return false;
-	}
-	if (desc == io->desc) {
-		io->desc = NULL;
 	}
 	// remove all related maps
 	r_io_map_del_for_fd (io, desc->fd);

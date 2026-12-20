@@ -1004,6 +1004,7 @@ static void load_mach0_dsym(RCore *core, RBinFile *main_bf) {
 
 R_API bool r_core_bin_load(RCore *r, const char *filenameuri, ut64 baddr) {
 	R_RETURN_VAL_IF_FAIL (r && r->io, false);
+	const bool has_filename = R_STR_ISNOTEMPTY (filenameuri);
 	R_CRITICAL_ENTER (r);
 	ut64 laddr = r_config_get_i (r->config, "bin.laddr");
 	RIODesc *desc = r->io->desc;
@@ -1093,9 +1094,8 @@ R_API bool r_core_bin_load(RCore *r, const char *filenameuri, ut64 baddr) {
 	r_core_bin_export_info (r, R_MODE_SET);
 	const char *cmd_load = r_config_get (r->config, "cmd.load");
 	const bool has_cmd_load = R_STR_ISNOTEMPTY (cmd_load);
-	char *filenameuri_safe = has_cmd_load && R_STR_ISNOTEMPTY (filenameuri)? strdup (filenameuri): NULL;
 	if (has_cmd_load) {
-		r_core_cmd (r, cmd_load, 0);
+		r_core_cmdf (r, "%s", cmd_load);
 		desc = r->io->desc;
 		// the hook may have deleted the binfile
 		binfile = r_bin_file_find_by_id (r->bin, binfile_id);
@@ -1282,56 +1282,55 @@ R_API bool r_core_bin_load(RCore *r, const char *filenameuri, ut64 baddr) {
 		goto beach;
 	}
 beach:
-	if (r_config_get_b (r->config, "bin.dbginfo") && (!has_cmd_load || filenameuri_safe)) {
+	if (r_config_get_b (r->config, "bin.dbginfo") && (!has_cmd_load || has_filename)) {
 		RBinFile *main_bf = binfile_fd >= 0? r_bin_file_find_by_fd (r->bin, binfile_fd): NULL;
 		if (main_bf) {
 			dwarf_cxx_apply_attrs (main_bf, main_bf);
 			load_mach0_dsym (r, main_bf);
 		}
 	}
-	free (filenameuri_safe);
-	if (mustclose) {
-	//	r_io_desc_close (mustclose);
-		if (odesc_fd >= 0 && r_io_desc_get (r->io, odesc_fd)) {
-			r_io_use_fd (r->io, odesc_fd);
-		}
+	if (mustclose && odesc_fd >= 0) {
+		r_io_use_fd (r->io, odesc_fd);
 	}
 	r_flag_space_set (r->flags, "*");
 	return true;
 }
 
-R_API RIODesc *r_core_file_open_many(RCore *r, const char *file, int perm, ut64 loadaddr) {
-	RIODesc *fd;
-
-	RList *list_fds = r_io_open_many (r->io, file, perm, 0644);
-
-	if (!list_fds || r_list_length (list_fds) == 0) {
-		r_list_free (list_fds);
-		return NULL;
-	}
-	RListIter *iter;
-	RIODesc *first = NULL;
-	bool incloadaddr = loadaddr == 0;
-	// r_config_set_b (r->config, "io.va", false);
-	r_list_foreach (list_fds, iter, fd) {
-		if (fd->uri) {
-			if (!first) {
-				first = fd;
-			}
-			r_io_use_fd (r->io, fd->fd);
-			// r_core_file_open (r, fd->uri, perm, loadaddr);
-			ut64 sz = r_io_fd_size (r->io, fd->fd);
-			r_core_bin_load (r, fd->uri, loadaddr);
-			if (incloadaddr && sz != UT64_MAX) {
-				const int rest = (sz % 4096);
-				const int pillow = 0x4000;
-				loadaddr += sz + rest + pillow;
-			}
-			r_esil_setup (r->anal->esil, r->anal, 0, 0, false);
+// A hook can yield to another task or reset the core.
+static RIODesc *finish_open(RCore *core, RCoreFileOpen *opening) {
+	RCorePriv *priv = core->priv;
+	RCoreFileOpen **it;
+	for (it = &priv->opening; *it; it = &(*it)->prev) {
+		if (*it == opening) {
+			*it = opening->prev;
+			return opening->first;
 		}
 	}
-	r_list_free (list_fds);
-	return first;
+	return NULL;
+}
+
+R_API RIODesc *r_core_file_open_many(RCore *r, const char *file, int perm, ut64 loadaddr) {
+	RList *descs = r_io_open_many (r->io, file, perm, 0644);
+	if (!descs) {
+		return NULL;
+	}
+	RCorePriv *priv = r->priv;
+	RCoreFileOpen opening = { r_list_first (descs), descs, priv->opening };
+	priv->opening = &opening;
+	const bool incloadaddr = loadaddr == 0;
+	RIODesc *fd;
+	while ((fd = r_list_pop_head (descs))) {
+		r_io_use_fd (r->io, fd->fd);
+		ut64 sz = r_io_desc_size (fd);
+		r_core_bin_load (r, fd->uri, loadaddr);
+		if (incloadaddr && sz != UT64_MAX) {
+			loadaddr += sz + (sz % 4096) + 0x4000;
+		}
+		r_esil_setup (r->anal->esil, r->anal, 0, 0, false);
+	}
+	fd = finish_open (r, &opening);
+	r_list_free (descs);
+	return fd;
 }
 
 /* loadaddr is r2 -m (mapaddr) */
@@ -1352,19 +1351,12 @@ R_API RIODesc *r_core_file_open(RCore *r, const char *file, int flags, ut64 load
 		goto beach;
 	}
 	if (!fd) {
-		// XXX - make this an actual option somewhere?
 		fd = r_core_file_open_many (r, file, flags, loadaddr);
-		if (fd) {
+		if (fd || !(flags & R_PERM_W)) {
 			goto beach;
 		}
-	}
-	if (!fd) {
-		if (flags & R_PERM_W) {
-		//	flags |= R_IO_CREAT;
-			if (!(fd = r_io_open_nomap (r->io, file, flags, 0644))) {
-				goto beach;
-			}
-		} else {
+		fd = r_io_open_nomap (r->io, file, flags, 0644);
+		if (!fd) {
 			goto beach;
 		}
 	}
@@ -1374,10 +1366,16 @@ R_API RIODesc *r_core_file_open(RCore *r, const char *file, int flags, ut64 load
 		fd = NULL;
 		goto beach;
 	}
-	{
-		const char *cp = r_config_get (r->config, "cmd.open");
-		if (cp && *cp) {
-			r_core_cmd (r, cp, 0);
+	const char *cp = r_config_get (r->config, "cmd.open");
+	if (R_STR_ISNOTEMPTY (cp)) {
+		RCorePriv *priv = r->priv;
+		RCoreFileOpen opening = { fd, NULL, priv->opening };
+		priv->opening = &opening;
+		r_core_cmdf (r, "%s", cp);
+		fd = finish_open (r, &opening);
+		if (!fd) {
+			R_LOG_ERROR ("cmd.open closed the file being opened");
+			goto beach;
 		}
 	}
 
