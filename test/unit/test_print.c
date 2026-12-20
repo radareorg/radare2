@@ -107,12 +107,31 @@ bool test_r_print_format_without_console(void) {
 	mu_end;
 }
 
+bool test_r_print_format_read_at(void) {
+	RPrint *print = r_print_new ();
+	print->config = r_arch_config_new ();
+	print->config->bits = 32;
+	print->config->endian = R_SYS_ENDIAN_LITTLE;
+	print->consb.cb_printf = capture_format_output;
+	r_strbuf_init (&format_output);
+	const ut8 buf[] = { 0, 42, 65, 66, 0 };
+	r_print_format (print, 0x1003, buf, sizeof (buf), "bT", R_PRINT_JSON, NULL, NULL);
+	mu_assert_streq (r_strbuf_get (&format_output), "[{\"type\":\"b\",\"offset\":4099,\"value\":0},{\"type\":\"T\",\"offset\":4100,\"values\":[42,65,66,0]}]\n", "JSON preview starts at the field offset");
+	r_strbuf_set (&format_output, "");
+	r_print_format (print, 0x1003, buf, sizeof (buf), "b[4]X", R_PRINT_STRUCT, NULL, NULL);
+	mu_assert_notnull (strstr (r_strbuf_get (&format_output), "[ 42, 65, 66, 0 ]"), "struct preview respects array bounds");
+	r_strbuf_fini (&format_output);
+	r_print_free (print);
+	mu_end;
+}
+
 bool all_tests(void) {
 	mu_run_test (test_r_print_bytes);
 	mu_run_test (test_r_print_bytes_single);
 	mu_run_test (test_r_print_hexdump_strbuf);
 	mu_run_test (test_r_print_hexdump_strbuf_mask);
 	mu_run_test (test_r_print_format_without_console);
+	mu_run_test (test_r_print_format_read_at);
 	mu_run_test (test_r_print_rowoff);
 	return tests_passed != tests_run;
 }

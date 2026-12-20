@@ -927,60 +927,41 @@ static void pf_hexflag(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *bu
 	}
 }
 
-static int r_print_format_10bytes(RPrintFormat *pf, const char *setval, ut64 seeki, ut64 addr, ut8 *buf) {
+static void r_print_format_10bytes(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int len) {
 	const int mode = pf->mode;
 	RPrint *p = pf->p;
-	ut8 buffer[255];
+	const int count = R_MIN (10, len);
 	int j;
 	if (MUSTSET) {
 		R_LOG_ERROR ("pf T not yet implemented");
 	} else if (mode & R_PRINT_DOT) {
-		for (j = 0; j < 10; j++) {
+		for (j = 0; j < count; j++) {
 			r_print_printf (p, "%02x ", buf[j]);
 		}
 	} else if (MUSTSEE) {
-		if (!p->iob.read_at) {
-			r_print_printf (p, "(cannot read memory)\n");
-			return -1;
-		}
-		p->iob.read_at (p->iob.io, (ut64)addr, buffer, 248);
 		if (!SEEVALUE && !ISQUIET) {
 			pf_print_addr (p, seeki);
 		}
-		for (j = 0; j < 10; j++) {
+		for (j = 0; j < count; j++) {
 			r_print_printf (p, "%02x ", buf[j]);
 		}
 		if (!SEEVALUE) {
 			r_print_printf (p, " ... (");
-		}
-		for (j = 0; j < 10; j++) {
-			if (!SEEVALUE) {
-				if (IS_PRINTABLE (buf[j])) {
-					r_print_printf (p, "%c", buf[j]);
-				} else {
-					r_print_printf (p, ".");
-				}
+			for (j = 0; j < count; j++) {
+				r_print_printf (p, "%c", IS_PRINTABLE (buf[j])? buf[j]: '.');
 			}
-		}
-		if (!SEEVALUE) {
 			r_print_printf (p, ")");
 		}
 	} else if (MUSTSEEJSON) {
-		if (!p->iob.read_at) {
-			R_LOG_ERROR ("Read callback not set");
-			return -1;
-		}
 		pj_ka (pf->pj, "values");
-		(void)p->iob.read_at (p->iob.io, (ut64)addr, buffer, 248);
-		for (j = 0; j < 10; j++) {
+		for (j = 0; j < count; j++) {
 			pj_n (pf->pj, buf[j]);
 		}
 		pj_end (pf->pj);
 	}
-	return 0;
 }
 
-static int r_print_format_hexpairs(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, int i, int size) {
+static int r_print_format_hexpairs(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int i, int size) {
 	const RPrint *p = pf->p;
 	const int mode = pf->mode;
 	int j;
@@ -1008,7 +989,7 @@ static int r_print_format_hexpairs(RPrintFormat *pf, const char *setval, ut64 se
 		}
 		for (j = 0; j < size; j++) {
 			if (!SEEVALUE) {
-				if (IS_PRINTABLE (buf[j])) {
+				if (IS_PRINTABLE (buf[i + j])) {
 					r_print_printf (p, "%c", buf[i + j]);
 				} else {
 					r_print_printf (p, ".");
@@ -1026,10 +1007,9 @@ static int r_print_format_hexpairs(RPrintFormat *pf, const char *setval, ut64 se
 		if (size < 1) {
 			size = 1;
 		}
-		r_print_printf (p, "[ %d", buf[0]);
-		j = 1;
-		for (; j < 10; j++) {
-			r_print_printf (p, ", %d", buf[j]);
+		r_print_printf (p, "[ %d", buf[i]);
+		for (j = 1; j < size; j++) {
+			r_print_printf (p, ", %d", buf[i + j]);
 		}
 		r_print_printf (p, " ]");
 	}
@@ -2678,13 +2658,12 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 					i += (size == -1)? 1: size;
 					break;
 				case 'X':
-					size = r_print_format_hexpairs (pf, setval, seeki, buf, i, size);
+					size = r_print_format_hexpairs (pf, setval, seeki, buf, i, nelems);
 					i += size;
 					break;
 				case 'T':
-					if (r_print_format_10bytes (pf, setval, seeki, addr, buf) == 0) {
-						i += (size == -1)? 4: 4 * size;
-					}
+					r_print_format_10bytes (pf, setval, seeki, buf + i, len - i);
+					i += (size == -1)? 4: 4 * size;
 					break;
 				case 'f':
 					r_print_format_float (pf, setval, seeki, buf, i, size);
