@@ -1849,39 +1849,33 @@ static bool print_link_r_cb(void *p, const char *k, const char *v) {
 }
 
 static bool print_link_readable_cb(void *p, const char *k, const char *v) {
-	TypePrintCtx *ctx = (TypePrintCtx *)p;
+	TypePrintCtx *ctx = p;
 	RCore *core = ctx->core;
 	char *fmt = r_type_format (core->anal->sdb_types, v);
 	if (!fmt) {
 		R_LOG_ERROR ("Can't find type %s", v);
-		return 1;
+		return true;
 	}
-	r_cons_printf (ctx->cons, "(%s)\n", v);
-	ut64 at = (ut64)strtoull (k + strlen ("link."), NULL, 16);
-	r_core_callf_at (core, at, "pf %s", fmt);
-	free (fmt);
-	return true;
-}
-
-static bool print_link_readable_json_cb(void *p, const char *k, const char *v) {
-	TypePrintCtx *ctx = (TypePrintCtx *)p;
-	RCore *core = ctx->core;
-	char *fmt = r_type_format (core->anal->sdb_types, v);
-	if (fmt) {
-		ut64 at = (ut64)strtoull (k + strlen ("link."), NULL, 16);
-		char *s = r_core_cmd_strf_at (core, at, "pfj %s", fmt);
+	const ut64 at = strtoull (k + strlen ("link."), NULL, 16);
+	if (ctx->pj) {
+		size_t len;
+		r_cons_push (ctx->cons);
+		print_format_at (core, at, fmt, R_PRINT_JSON, false);
+		char *s = r_cons_drain (ctx->cons, &len);
+		r_cons_pop (ctx->cons);
 		if (s) {
-			r_str_trim (s);
+			r_str_ntrim (s, len);
 		}
 		pj_o (ctx->pj);
 		pj_k (ctx->pj, v);
 		pj_raw (ctx->pj, R_STR_ISNOTEMPTY (s)? s: "null");
 		pj_end (ctx->pj);
 		free (s);
-		free (fmt);
 	} else {
-		R_LOG_ERROR ("Can't find type %s", v);
+		r_cons_printf (ctx->cons, "(%s)\n", v);
+		print_format_at (core, at, fmt, R_PRINT_MUSTSEE, false);
 	}
+	free (fmt);
 	return true;
 }
 
@@ -3030,14 +3024,7 @@ static int cmd_type(void *data, const char *input) {
 			print_keys (core, stdiflink, print_link_r_cb, false);
 			break;
 		case 'l':
-			switch (input[2]) {
-			case 'j':
-				print_keys (core, stdiflink, print_link_readable_json_cb, true);
-				break;
-			default:
-				print_keys (core, stdiflink, print_link_readable_cb, false);
-				break;
-			}
+			print_keys (core, stdiflink, print_link_readable_cb, input[2] == 'j');
 			break;
 		case 'j':
 			print_keys (core, stdiflink, print_link_json_cb, true);
@@ -3090,28 +3077,16 @@ static int cmd_type(void *data, const char *input) {
 					}
 				} else {
 					ut64 addr = arg ? r_num_math (core->num, arg): core->addr;
-					ut64 original_addr = addr;
 					if (!addr && arg) {
 						RAnalFunction *fcn = r_anal_get_fcn_in (core->anal, core->addr, -1);
-						if (fcn) {
-							RAnalVar *var = r_anal_function_get_var_byname (fcn, arg);
-							if (var) {
-								addr = r_anal_var_addr (var);
-							}
+						RAnalVar *var = fcn? r_anal_function_get_var_byname (fcn, arg): NULL;
+						if (var) {
+							const ut64 var_addr = r_anal_var_addr (var);
+							addr = var_addr == UT64_MAX? 0: var_addr;
 						}
 					}
-					int type_size = r_anal_type_bitsize (core->anal, type) / 8;
-					int obs = core->blocksize;
-					if (type_size > obs) {
-						r_core_block_size (core, type_size);
-					}
 					if (addr != UT64_MAX) {
-						r_core_callf_at (core, addr, "pf %s", fmt);
-					} else if (original_addr == 0) {
-						r_core_callf_at (core, original_addr, "pf %s", fmt);
-					}
-					if (type_size > obs) {
-						r_core_block_size (core, obs);
+						print_format_at (core, addr, fmt, R_PRINT_MUSTSEE, false);
 					}
 				}
 				free (fmt);

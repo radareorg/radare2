@@ -92,6 +92,27 @@ R_API ut8 *r_core_readblock(RCore *core, ut64 size) {
 	return buf;
 }
 
+static void print_format_at(RCore *core, ut64 addr, const char *fmt, int mode, bool show_size) {
+	RCoreFormat format;
+	RPrint *p = core_format_init (&format, core, addr, fmt, NULL);
+	const int format_size = r_print_format_sizeof (p, fmt, mode, 0);
+	if (show_size) {
+		r_cons_printf (core->cons, ".format %s ; size=%d\n", fmt, format_size);
+	}
+	if (format_size < 0) {
+		return;
+	}
+	// Preserve pf's padded reads when the block extends past the end of a map.
+	const int size = R_MAX ((int)core->blocksize, format_size);
+	ut8 *buf = calloc (1, size);
+	if (!buf) {
+		return;
+	}
+	r_io_read_at (core->io, addr, buf, size);
+	r_print_format (p, addr, buf, size, fmt, mode, NULL, NULL);
+	free (buf);
+}
+
 #define R_INCLUDE_BEGIN 1
 #include "cmd_quit.inc.c"
 #include "cmd_hash.inc.c"

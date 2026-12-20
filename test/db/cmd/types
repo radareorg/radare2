@@ -247,6 +247,33 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=tllj, tp and pxa evaluate array sizes at the data address near the end of a map
+FILE=malloc://8
+CMDS=<<EOF
+wx 0102030405060708
+'tk W=type
+'tk type.W=[$$]b
+'tk link.00000004=W
+tllj
+tp W 4
+s
+s 4
+'Cf 4 [$$]b
+s 0
+pxa 16~format,0x00000004
+s
+EOF
+EXPECT=<<EOF
+{"types":[{"W":[{"type":"b","offset":4,"values":[5,6,7,8]}]}]}
+0x00000004 = [ 0x05, 0x06, 0x07, 0x08 ]
+0x0
+.format [$$]b ; size=4
+0x00000004 = [ 0x05, 0x06, 0x07, 0x08 ]
+0x0
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=Type link commands share global and compound type links
 FILE=malloc://256
 ARGS=-a x86 -b 64 -e log.level=0
@@ -6535,7 +6562,7 @@ void srandom (uint32_t seed);
 EOF
 RUN
 
-NAME=pd does not run type link formats as pf commands
+NAME=pd, tll, tllj and pxa do not run type and meta formats as pf commands
 FILE=malloc://16
 CMDS=<<EOF
 'tk W=type
@@ -6543,11 +6570,26 @@ CMDS=<<EOF
 'tk type.W.size=32
 'tk link.00000000=W
 pd 1~(W)
-p8 4
+tll~(W)
+s 4
+'Cf 4 [4]z.a=="AXCD"
+s 0
+pxa 8~format
+p8 8
+tl-*
+'tk T=type
+'tk type.T=d `fs+pwned`
+'tk link.00000008=T
+tllj~{types[0].T[0].type}
+fsq~?pwned
 EOF
 EXPECT=<<EOF
 (W)
-00000000
+(W)
+.format [4]z.a=="AXCD" ; size=7
+0000000000000000
+d
+0
 EOF
 EXPECT_ERR=
 RUN
@@ -6563,6 +6605,7 @@ b 2
 'tk type.W.size=32
 'tk link.00000002=W
 pD 3~=
+tll~=
 s
 f src=0
 'pf.words [$o+$fd]b
@@ -6578,6 +6621,7 @@ s
 ?v $iv
 EOF
 EXPECT=<<EOF
+0x00000002 = [ 0x026a, 0x9090 ]
 0x00000002 = [ 0x026a, 0x9090 ]
 0x0
 0x00000002 = [ 0x6a, 0x02, 0x90, 0x90 ]

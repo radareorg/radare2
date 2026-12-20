@@ -2973,9 +2973,7 @@ static void annotated_hexdump(RCore *core, const char *str, int len) {
 			RIntervalNode *meta_node = r_meta_get_in (core->anal, ea + j, R_META_TYPE_FORMAT);
 			RAnalMetaItem *meta = meta_node? meta_node->data: NULL;
 			if (meta && meta->type == R_META_TYPE_FORMAT && meta_node->start == addr + j) {
-				r_cons_printf (core->cons, ".format %s ; size=", meta->str);
-				r_core_callf (core, "pfs %s", meta->str);
-				r_core_callf_at (core, meta_node->start, "pf %s", meta->str);
+				print_format_at (core, meta_node->start, meta->str, R_PRINT_MUSTSEE, true);
 				if (usecolor) {
 					append_both (Color_INVERT);
 				}
