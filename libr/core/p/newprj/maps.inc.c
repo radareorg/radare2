@@ -260,6 +260,10 @@ static RVecPrjMap *rprj_maps_from_iosystem(RPrjCursor *cur) {
 	return rprj_maps_done (maps);
 }
 
+static bool uri_isinmemory(const char *uri) {
+	return R_STR_STARTSWITH_ANY (uri, "malloc://", "hex://", "null://", "sparse://");
+}
+
 static RVecPrjMap *rprj_maps_from_io(RPrjCursor *cur) {
 	RCore *core = cur->core;
 	RVecPrjMap *maps = RVecPrjMap_new ();
@@ -278,7 +282,13 @@ static RVecPrjMap *rprj_maps_from_io(RPrjCursor *cur) {
 		const ut64 pa = m->delta;
 		const ut64 pa_size = r_itv_size (m->itv);
 		const ut64 pa_end = rprj_range_end (pa, pa_size);
-		const char *file = r_io_fd_get_name (core->io, m->fd);
+		const RIODesc *desc = r_io_desc_get (core->io, m->fd);
+		const char *file = desc? desc->uri: NULL;
+		const bool in_memory = uri_isinmemory (file);
+		// File plugins may strip the scheme from uri, while hex writes update only uri.
+		if (!in_memory && desc && R_STR_ISNOTEMPTY (desc->name)) {
+			file = desc->name;
+		}
 		rprj_map_add (cur, maps, r_str_get (m->name), file, pa, pa_end, va, va_end, m->perm);
 	} while (r_id_storage_get_next (storage, &mapid));
 	return rprj_maps_done (maps);

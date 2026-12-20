@@ -951,18 +951,22 @@ rm .tmp/newprj-open.prj
 !printf AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA > .tmp/newprj-open.bin
 o--
 o .tmp/newprj-open.bin 0x1000
+o hex://11223344 0x800 rw
+wx 99 @ 0x800
 f open.flag=0x1010
 prj save .tmp/newprj-open.prj > /dev/null
 o--
 prj open .tmp/newprj-open.prj > /dev/null
 fd 0x1010
 p8 1 @ 0x1010
+p8 4 @ 0x800
 rm .tmp/newprj-open.prj
 rm .tmp/newprj-open.bin
 EOF
 EXPECT=<<EOF
 open.flag
 41
+99223344
 EOF
 RUN
 
