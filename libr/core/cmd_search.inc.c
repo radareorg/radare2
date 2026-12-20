@@ -768,112 +768,78 @@ static int _cb_hit_sz(RSearchKeyword *kw, int klen, void *user, ut64 addr) {
 	R_RETURN_VAL_IF_FAIL (kw && user, -1);
 	RSearchParameters *param = user;
 	RCore *core = param->core;
-	ut64 base_addr = 0;
-	bool use_color = core->print->flags & R_PRINT_FLAGS_COLOR;
-
-	if (param->searchshow && kw && kw->keyword_length > 0) {
-		int len, i, mallocsize;
-		char *s = NULL, *str = NULL, *p = NULL;
-		const char *type = "hexpair";
-		ut8 *buf = malloc (klen);
-		if (!buf) {
-			return 0;
-		}
-		switch (kw->type) {
-		case R_SEARCH_KEYWORD_TYPE_STRING:
-		{
+	const bool json = param->outmode == R_MODE_JSON;
+	if (param->searchshow && klen > 0) {
+		ut8 bytes[40];
+		char hex[2 * sizeof (bytes) + sizeof ("...")];
+		char *str = NULL;
+		if (kw->type == R_SEARCH_KEYWORD_TYPE_STRING) {
 			const int ctx = 16;
 			const int prectx = addr > 16 ? ctx : addr;
 			char *pre, *pos, *wrd;
 			const int len = klen;
 			char *buf = calloc (1, len + 32 + ctx * 2);
-			type = "string";
 			r_io_read_at (core->io, addr - prectx, (ut8 *) buf, len + (ctx * 2));
 			pre = getstring (buf, prectx);
 			pos = getstring (buf + prectx + len, ctx);
 			if (!pos) {
 				pos = strdup ("");
 			}
-			if (param->outmode == R_MODE_JSON) {
+			if (json) {
 				wrd = getstring (buf + prectx, len);
-				s = r_str_newf ("%s%s%s", pre, wrd, pos);
+				str = r_str_newf ("%s%s%s", pre, wrd, pos);
 			} else {
+				const bool use_color = core->print->flags & R_PRINT_FLAGS_COLOR;
 				wrd = r_str_utf16_encode (buf + prectx, len);
-				s = r_str_newf (use_color ? ".%s"Color_YELLOW "%s"Color_RESET "%s."
+				str = r_str_newf (use_color ? ".%s"Color_YELLOW "%s"Color_RESET "%s."
 					: "\"%s%s%s\"", pre, wrd, pos);
 			}
 			free (buf);
 			free (pre);
 			free (wrd);
 			free (pos);
-		}
-			free (p);
-			break;
-		default:
-			len = klen; // 8 byte context
-			mallocsize = (len * 2) + 4; // hexpairs, "..." and the terminator
-			str = (len > 0xffff)? NULL: malloc (mallocsize);
-			if (str) {
-				p = str;
-				memset (str, 0, len);
-				r_io_read_at (core->io, base_addr + addr, buf, klen);
-				if (param->outmode == R_MODE_JSON) {
-					p = str;
-				}
-				const int bytes = (len > 40)? 40: len;
-				for (i = 0; i < bytes; i++) {
-					snprintf (p, 3, "%02x", buf[i]);
-					p += 2;
-				}
-				if (bytes != len) {
-					r_str_cpy (p, "...");
-					p += 3;
-				}
-				*p = 0;
-			} else {
-				R_LOG_ERROR ("Cannot allocate %d bytes", mallocsize);
+			if (!str) {
+				return 0;
 			}
-			s = str;
-			str = NULL;
-			break;
+		} else {
+			const int nread = r_io_nread_at (core->io, addr, bytes, R_MIN (klen, (int)sizeof (bytes)));
+			const int n = R_MAX (nread, 0);
+			r_hex_bin2str (bytes, n, hex);
+			if (n < klen) {
+				memcpy (hex + 2 * n, "...", sizeof ("..."));
+			}
 		}
-
-		if (param->outmode == R_MODE_JSON) {
+		const char *data = str? str: hex;
+		if (json) {
 			pj_o (param->pj);
-			pj_kn (param->pj, "addr", base_addr + addr);
-			pj_ks (param->pj, "type", type);
-			pj_ks (param->pj, "data", s);
+			pj_kn (param->pj, "addr", addr);
+			pj_ks (param->pj, "type", str? "string": "hexpair");
+			pj_ks (param->pj, "data", data);
 			pj_end (param->pj);
 		} else {
 			r_cons_printf (core->cons, "0x%08"PFMT64x " %s%d_%d %s\n",
-				base_addr + addr, param->searchprefix, kw->kwidx, kw->count, s);
+				addr, param->searchprefix, kw->kwidx, kw->count, data);
 		}
-		free (s);
-		free (buf);
 		free (str);
-	} else if (kw) {
-		if (param->outmode == R_MODE_JSON) {
-			pj_o (param->pj);
-			pj_kn (param->pj, "addr", base_addr + addr);
-			pj_ki (param->pj, "len", klen);
-			pj_end (param->pj);
-		} else {
-			if (param->searchflags) {
-				r_cons_printf (core->cons, "%s%d_%d\n", param->searchprefix, kw->kwidx, kw->count);
-			} else {
-				r_cons_printf (core->cons, "f %s%d_%d %d 0x%08"PFMT64x "\n", param->searchprefix,
-					kw->kwidx, kw->count, klen, base_addr + addr);
-			}
-		}
+	} else if (json) {
+		pj_o (param->pj);
+		pj_kn (param->pj, "addr", addr);
+		pj_ki (param->pj, "len", klen);
+		pj_end (param->pj);
+	} else if (param->searchflags) {
+		r_cons_printf (core->cons, "%s%d_%d\n", param->searchprefix, kw->kwidx, kw->count);
+	} else {
+		r_cons_printf (core->cons, "f %s%d_%d %d 0x%08"PFMT64x "\n", param->searchprefix,
+			kw->kwidx, kw->count, klen, addr);
 	}
-	if (param->searchflags && kw) {
+	if (param->searchflags) {
 		char *flag = r_str_newf ("%s%d_%d", param->searchprefix, kw->kwidx, kw->count);
-		r_flag_set (core->flags, flag, base_addr + addr, klen);
+		r_flag_set (core->flags, flag, addr, klen);
 		free (flag);
 	}
 	if (*param->cmd_hit) {
 		ut64 here = core->addr;
-		r_core_seek (core, base_addr + addr, true);
+		r_core_seek (core, addr, true);
 		r_core_cmd (core, param->cmd_hit, 0);
 		r_core_seek (core, here, true);
 	}
