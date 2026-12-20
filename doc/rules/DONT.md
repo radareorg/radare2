@@ -26,6 +26,10 @@ See [MUST.md](MUST.md) for the review guide.
 
 ## Lifetime and input
 
+- Treat `core->block` and `core->blocksize` as tainted globals within each
+  `RCore`. Callbacks, iterators, and other threads can resize, replace, or
+  overwrite the block. Never cache its pointer or length across callbacks,
+  iterations, or threads. Never use a temporary seek to supply helper input.
 - Keep blanket `strdup` calls out of dispatchers and forwarding wrappers.
   `r_core_cmd` and `r_cmd_call_context` borrow their input for the call.
   Copy at the call site that passes core-owned storage, such as a config

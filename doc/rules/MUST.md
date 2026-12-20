@@ -19,6 +19,10 @@ for conventions, and [DONT.md](DONT.md) for review pitfalls.
 - Keep session state in its owning instance. Preserve thread-local storage
   and balance lock pairs. Restore temporary config, console mode, or seek
   changes on success, error, and cancellation.
+- Pass the address, byte pointer, and available length to helpers. Reuse
+  the caller's bounded buffer and decoded instruction while valid. If more
+  bytes are needed, read them at the explicit address without changing the
+  seek or copying the whole block.
 
 ## Style and naming
 
