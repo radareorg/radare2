@@ -284,6 +284,11 @@ static RList *maps(RBinFile *bf) {
 static RList *entries(RBinFile *bf) {
 	R_RETURN_VAL_IF_FAIL (bf && bf->bo && bf->bo->bin_obj, NULL);
 	const RBinMdtObj *mdt = bf->bo->bin_obj;
+	
+	if (!mdt->header) {
+		return NULL;
+	}
+	
 	RList *entries = r_list_newf ((RListFree)free);
 	if (!entries) {
 		return NULL;
@@ -297,7 +302,7 @@ static RList *entries(RBinFile *bf) {
 
 	// Find which segment contains the entry point
 	int i;
-	for (i = 0; i < mdt->header->ehdr.e_phnum; i++) {
+	for (i = 0; mdt->header->phdr && i < mdt->header->ehdr.e_phnum; i++) {
 		Elf_(Phdr) *seg = &mdt->header->phdr[i];
 		if (seg->p_type == PT_LOAD &&
 		    entry->paddr >= seg->p_paddr &&
