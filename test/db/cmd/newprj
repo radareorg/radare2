@@ -943,14 +943,15 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=newprj open restores file maps
-FILE=malloc://0x10
+NAME=newprj open restores file maps read-only and preserves hex edits
+FILE=hex://4141414141414141414141414141414141414141414141414141414141414141
 CMDS=<<EOF
 mkdir .tmp
 rm .tmp/newprj-open.prj
-!printf AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA > .tmp/newprj-open.bin
+wtf .tmp/newprj-open.bin 32 2>/dev/null
 o--
-o .tmp/newprj-open.bin 0x1000
+o+ .tmp/newprj-open.bin 0x1000
+omn 0x1000 file.map
 o hex://11223344 0x800 rw
 wx 99 @ 0x800
 f open.flag=0x1010
@@ -959,14 +960,46 @@ o--
 prj open .tmp/newprj-open.prj > /dev/null
 fd 0x1010
 p8 1 @ 0x1010
+o~[2,4]
+prj save .tmp/newprj-open.prj > /dev/null
+prj open .tmp/newprj-open.prj > /dev/null
+omn. @ 0x1000
+om.j @ 0x1000~{perm}
+om.j @ 0x1000~{sperm}
+wx 42 @ 0x1000
+p8 1 @ 0x1000
 p8 4 @ 0x800
+wx 42 @ 0x800
+p8 1 @ 0x800
+oo+
+wx 42 @ 0x1000
+p8 1 @ 0x1000
+omp --- @ 0x1000
+on xalz://bins/pe/mscorlib.xalz 0x800000
+prj save .tmp/newprj-open.prj > /dev/null
+prj open .tmp/newprj-open.prj > /dev/null
+om.j @ 0x1000~{perm}
+p8 4 @ 0x800000
 rm .tmp/newprj-open.prj
 rm .tmp/newprj-open.bin
 EOF
 EXPECT=<<EOF
 open.flag
 41
+rw- hex://99223344
+r-x .tmp/newprj-open.bin
+file.map
+r-x
+rwx
+41
 99223344
+42
+42
+---
+4d5a9000
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot write. Use `omp`, `io.cache` or reopen the file in rw with `oo+`
 EOF
 RUN
 

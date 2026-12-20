@@ -289,7 +289,12 @@ static RVecPrjMap *rprj_maps_from_io(RPrjCursor *cur) {
 		if (!in_memory && desc && R_STR_ISNOTEMPTY (desc->name)) {
 			file = desc->name;
 		}
-		rprj_map_add (cur, maps, r_str_get (m->name), file, pa, pa_end, va, va_end, m->perm);
+		int perm = m->perm;
+		// Preserve the map's write bit even when the file was reopened read-only.
+		if ((m->sperm & R_PERM_W) && !in_memory) {
+			perm |= R_PERM_W;
+		}
+		rprj_map_add (cur, maps, r_str_get (m->name), file, pa, pa_end, va, va_end, perm);
 	} while (r_id_storage_get_next (storage, &mapid));
 	return rprj_maps_done (maps);
 }
@@ -414,9 +419,8 @@ static void rprj_maps_write(RPrjCursor *cur) {
 }
 
 // sandboxed projects only restore maps that do not touch the filesystem
-static RIOPlugin *rprj_map_plugin(RIO *io, const char *uri, bool sandbox) {
+static RIOPlugin *rprj_map_plugin(RIO *io, const char *uri, bool sandbox, bool in_memory) {
 	const bool has_scheme = strstr (uri, "://") != NULL;
-	const bool in_memory = R_STR_STARTSWITH_ANY (uri, "malloc://", "hex://", "null://", "sparse://");
 	if (!in_memory && (sandbox || (has_scheme && !R_STR_STARTSWITH_ANY (uri, "ihex://", "xalz://", "zip://")))) {
 		return NULL;
 	}
@@ -445,7 +449,8 @@ static void rprj_maps_restore(RPrjCursor *cur) {
 		if (!uri) {
 			continue;
 		}
-		RIOPlugin *plugin = rprj_map_plugin (core->io, uri, cur->sandbox);
+		const bool in_memory = uri_isinmemory (uri);
+		RIOPlugin *plugin = rprj_map_plugin (core->io, uri, cur->sandbox, in_memory);
 		if (!plugin) {
 			R_LOG_WARN ("Skipping project map with disallowed URI handler");
 			continue;
@@ -453,12 +458,14 @@ static void rprj_maps_restore(RPrjCursor *cur) {
 		const int perm = map.perm & R_PERM_RWX;
 		RIODesc *d = r_io_desc_get_byuri (core->io, uri);
 		if (!d) {
-			d = r_io_desc_open_plugin (core->io, plugin, uri, perm? perm: R_PERM_R, 0644);
+			// a saved map never grants write access to the file behind it, use oo+ for that
+			const int open_perm = in_memory? perm: perm & ~R_PERM_W;
+			d = r_io_desc_open_plugin (core->io, plugin, uri, open_perm? open_perm: R_PERM_R, 0644);
 		}
 		if (!d) {
 			continue;
 		}
-		RIOMap *m = r_io_map_add (core->io, d->fd, perm? perm: d->perm, map.pmin, map.vmin, rprj_range_size (map.vmin, map.vmax));
+		RIOMap *m = r_io_map_add (core->io, d->fd, perm, map.pmin, map.vmin, rprj_range_size (map.vmin, map.vmax));
 		const char *name = rprj_st_get (cur->st, map.name);
 		if (m && R_STR_ISNOTEMPTY (name)) {
 			r_io_map_set_name (m, name);
