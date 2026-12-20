@@ -24,7 +24,7 @@ pf.gobelin 2ww?x blah meh (plop)Buh foo
 pfj.gobelin
 EOF
 EXPECT=<<EOF
-[{"array":[{"index":0,"offset":0,"values":[{"name":"blah","type":"w","offset":0,"value":4660},{"name":"meh","type":"w","offset":2,"value":26505},{"name":"Buh","type":"plop","offset":4,"value":[{"name":"first","type":"i","offset":4,"value":666},{"name":"Boh","type":"troll","offset":8,"value":[{"name":"integer","type":"i","offset":8,"value":4000},{"name":"word","type":"w","offset":12,"value":42},{"name":"Bah","type":"troll","ptr":true,"offset":8,"ptraddr":48,"value":[{"name":"integer","type":"i","offset":48,"value":20},{"name":"word","type":"w","offset":52,"value":5732},{"name":"Bah","type":"troll","ptr":true,"offset":48,"ptraddr":32,"value":[{"name":"integer","type":"i","offset":32,"value":1664},{"name":"word","type":"w","offset":36,"value":16384},{"name":"Bah","type":"troll","ptr":true,"offset":32,"value":"NULL"}]}]}]},{"name":"bwa","type":"w","offset":18,"value":16916}]},{"name":"foo","type":"x","offset":20,"value":5732}]},{"index":1,"offset":24,"values":[{"name":"blah","type":"w","offset":24,"value":0},{"name":"meh","type":"w","offset":26,"value":0},{"name":"Buh","type":"plop","offset":28,"value":[{"name":"first","type":"i","offset":28,"value":0},{"name":"Boh","type":"troll","offset":32,"value":[{"name":"integer","type":"i","offset":32,"value":1664},{"name":"word","type":"w","offset":36,"value":16384},{"name":"Bah","type":"troll","ptr":true,"offset":32,"value":"NULL"}]},{"name":"bwa","type":"w","offset":42,"value":0}]},{"name":"foo","type":"x","offset":44,"value":0}]}]}]
+[{"array":[{"index":0,"offset":0,"values":[{"name":"blah","type":"w","offset":0,"value":4660},{"name":"meh","type":"w","offset":2,"value":26505},{"name":"Buh","type":"plop","offset":4,"value":[{"name":"first","type":"i","offset":4,"value":666},{"name":"Boh","type":"troll","offset":8,"value":[{"name":"integer","type":"i","offset":8,"value":4000},{"name":"word","type":"w","offset":12,"value":42},{"name":"Bah","type":"troll","ptr":true,"offset":14,"ptraddr":48,"value":[{"name":"integer","type":"i","offset":48,"value":20},{"name":"word","type":"w","offset":52,"value":5732},{"name":"Bah","type":"troll","ptr":true,"offset":54,"ptraddr":32,"value":[{"name":"integer","type":"i","offset":32,"value":1664},{"name":"word","type":"w","offset":36,"value":16384},{"name":"Bah","type":"troll","ptr":true,"offset":38,"value":"NULL"}]}]}]},{"name":"bwa","type":"w","offset":18,"value":16916}]},{"name":"foo","type":"x","offset":20,"value":5732}]},{"index":1,"offset":24,"values":[{"name":"blah","type":"w","offset":24,"value":0},{"name":"meh","type":"w","offset":26,"value":0},{"name":"Buh","type":"plop","offset":28,"value":[{"name":"first","type":"i","offset":28,"value":0},{"name":"Boh","type":"troll","offset":32,"value":[{"name":"integer","type":"i","offset":32,"value":1664},{"name":"word","type":"w","offset":36,"value":16384},{"name":"Bah","type":"troll","ptr":true,"offset":38,"value":"NULL"}]},{"name":"bwa","type":"w","offset":42,"value":0}]},{"name":"foo","type":"x","offset":44,"value":0}]}]}]
 EOF
 RUN
 
@@ -175,6 +175,7 @@ pf.dsf ii a b
 pf.abc ic...?i a b (pf i?i a (dsf)b c)c d
 pf.def ic...*?i a b (pf i?i a (dsf)b c)c d
 pf.abc
+wv4 0x100 @ 8
 pf.def
 EOF
 EXPECT=<<EOF
@@ -191,14 +192,14 @@ EXPECT=<<EOF
  d : 0x00000018 = 2003922286
  a : 0x00000000 = 1919252337
  b : 0x00000004 = 't'
- c : (*0x7361706f)
+ c : (*0x100)
                 struct<i?i a (dsf)b c>
-   a : 0x7361706f = 0
+   a : 0x00000100 = 0
    b : 
                       struct<dsf>
-     a : 0x73617073 = 0
-     b : 0x73617077 = 0
-   c : 0x7361707b = 0
+     a : 0x00000104 = 0
+     b : 0x00000108 = 0
+   c : 0x0000010c = 0
  d : 0x0000000c = 1751606884
 EOF
 RUN

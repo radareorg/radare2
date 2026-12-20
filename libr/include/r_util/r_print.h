@@ -288,9 +288,10 @@ typedef struct r_print_format_t {
 
 R_API int r_print_format_sizeof(RPrint *p, const char *format, int mode, int n);
 #define r_print_format_struct_size r_print_format_sizeof // deprecated alias
-R_API int r_print_format(RPrint *p, ut64 seek, const ut8* buf, const int len, const char *fmt, int elem, const char *setval, char *field);
-R_API int r_print_format2(RPrint *p, ut64 seek, const ut8* buf, const int len, const char *fmt, int elem, const char *setval, const char *field);
-R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const ut8* b, const int len, const char *formatname, int mode, const char *setval, const char *ofield);
+// With a NULL buffer, read len bytes at seek via p->iob and return 0 on a short or failed read.
+R_API int r_print_format(RPrint *p, ut64 seek, const ut8 * R_NULLABLE buf, const int len, const char *fmt, int elem, const char *setval, char *field);
+R_API int r_print_format2(RPrint *p, ut64 seek, const ut8 * R_NULLABLE buf, const int len, const char *fmt, int elem, const char *setval, const char *field);
+R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const ut8 * R_NULLABLE b, const int len, const char *formatname, int mode, const char *setval, const char *ofield);
 R_API const char *r_print_format_byname(RPrint *p, const char *name);
 R_API void r_print_offset(RPrint *p, ut64 off, int invert, int delta, const char *label);
 #define R_PRINT_STRING_WIDE 1

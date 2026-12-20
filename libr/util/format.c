@@ -91,13 +91,6 @@ static char *pf_str_value(const char *setval, int room, int *n) {
 	return s;
 }
 
-enum {
-	PF_PTR_NONE = 0,
-	PF_PTR_SEEK = 1,
-	PF_PTR_BACK = 2,
-	PF_PTR_NULL = 3,
-};
-
 #define STRUCTPTR 100
 #define NESTEDSTRUCT 1
 #define STRUCTFLAG 10000
@@ -160,38 +153,18 @@ static struct tm *gmtime_r(const time_t *t, struct tm *r) {
 #endif // gmtime_r
 #endif
 
-// Threshold for encoding actual buffer length in negative range
-// When len is in [THRESHOLD-7, THRESHOLD), actual length = len + THRESHOLD
-#define THRESHOLD (-4444)
-
 static void pf_print_byte_escape(const RPrint *p, const char *src, char **dst, int dot_nl) {
 	R_RETURN_IF_FAIL (p->strconv_mode);
 	r_str_byte_escape (src, dst, dot_nl, !strcmp (p->strconv_mode, "asciidot"), p->esc_bslash);
 }
 
-// Read float, 32-bit addr, and/or 64-bit addr64 from buffer
-// len parameter: either THRESHOLD-encoded actual length, or any other value (treated as "sufficient")
-// Only reads at most 8 bytes
-static float updateAddr(const ut8 *buf, int len, int endian, ut64 *addr, ut64 *addr64) {
-	float f = 0.0;
-	if (len >= THRESHOLD - 7 && len < THRESHOLD) {
-		len = len + THRESHOLD;
-		if (len < 1) {
-			return 0;
-		}
-	} else {
-		len = 8;
+static ut64 pf_read_addr(const ut8 *buf, int len, bool endian, int bits, char fmt) {
+	if (fmt == 's') {
+		bits = 32;
+	} else if (fmt == 'S') {
+		bits = 64;
 	}
-	if (len >= 4) {
-		r_mem_swaporcopy ((ut8 *)&f, buf, sizeof (float), endian);
-		if (addr) {
-			*addr = (ut64)r_read_ble32 (buf, endian);
-		}
-	}
-	if (addr64 && len >= 8) {
-		*addr64 = r_read_ble64 (buf, endian);
-	}
-	return f;
+	return len >= bits / 8? r_read_ble (buf, endian, bits): 0;
 }
 
 static int pf_format_value_size(int size) {
@@ -233,23 +206,21 @@ static void pf_print_hexvalue(RPrintFormat *pf, const char *fmt, ut64 value) {
 	}
 }
 
-static int fmtsize(RNum *num, ut8 *buf, int len, int endian, const char *s) {
+static int fmtsize(RNum *num, const ut8 *buf, int len, int endian, const char *s) {
 	size_t slen = strlen (s);
 	if (s[0] == '*' && slen >= 4) { // value pointed by the address
-		ut64 addr;
 		int offset = (int)r_num_math (num, s + 1);
 		if (offset < 0 || offset > len - 4) {
 			R_LOG_ERROR ("Array size pointer %d is out of the buffer (%d)", offset, len);
 			return 0;
 		}
-		(void)updateAddr (buf + offset, 4, endian, &addr, NULL);
-		return addr;
+		return r_read_ble32 (buf + offset, endian);
 	}
 	// flag handling doesnt seems to work here
 	return r_num_math (num, s);
 }
 
-static void pf_u128(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, int i, int size) {
+static void pf_u128(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int i, int size) {
 	const bool endian = pf->endian;
 	const int mode = pf->mode;
 	PJ *pj = pf->pj;
@@ -284,13 +255,13 @@ static void pf_u128(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, 
 	}
 }
 
-static void pf_qword(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, int i, int size) {
+static void pf_qword(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int i, int size) {
 	const int mode = pf->mode;
 	RPrint *p = pf->p;
 	ut64 addr64;
 	int elem;
 	PF_EXTRACT_ELEM (elem, size);
-	updateAddr (buf + i, size - i, pf->endian, NULL, &addr64);
+	addr64 = r_read_ble64 (buf + i, pf->endian);
 	if (MUSTSET) {
 		pf_set_num (pf, seeki + ((elem >= 0)? elem * 8: 0), setval, 8);
 	} else if (MUSTSEE || MUSTSEESTRUCT) {
@@ -313,7 +284,7 @@ static void pf_qword(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf,
 				r_print_printf (p, "[ ");
 			}
 			while (size--) {
-				updateAddr (buf + i, size - i, pf->endian, NULL, &addr64);
+				addr64 = r_read_ble64 (buf + i, pf->endian);
 				if (PF_ELEM_SHOULD_PRINT (elem)) {
 					if (MUSTSEESTRUCT) {
 						r_print_printf (p, "%" PFMT64u, addr64);
@@ -335,7 +306,7 @@ static void pf_qword(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf,
 		} else {
 			pj_ka (pf->pj, "values");
 			while (size--) {
-				updateAddr (buf + i, size - i, pf->endian, NULL, &addr64);
+				addr64 = r_read_ble64 (buf + i, pf->endian);
 				pj_kn (pf->pj, "value", addr64);
 				i += 8;
 			}
@@ -344,7 +315,7 @@ static void pf_qword(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf,
 	}
 }
 
-static void r_print_format_byte(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, int i, int size) {
+static void r_print_format_byte(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int i, int size) {
 	const int mode = pf->mode;
 	const RPrint *p = pf->p;
 	int elem;
@@ -414,7 +385,7 @@ static int uleb_len(const ut8 *buf, int at, int len, int count) {
 }
 
 // Return number of consumed bytes
-static int pf_uleb(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, int i, int size, int len) {
+static int pf_uleb(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int i, int size, int len) {
 	RPrint *p = pf->p;
 	const int mode = pf->mode;
 	int s = 0;
@@ -484,7 +455,7 @@ static int pf_uleb(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, i
 	return total;
 }
 
-static void r_print_format_char(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, int i, int size) {
+static void r_print_format_char(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int i, int size) {
 	const int mode = pf->mode;
 	const RPrint *p = pf->p;
 	int elem;
@@ -555,7 +526,7 @@ static void r_print_format_char(RPrintFormat *pf, const char *setval, ut64 seeki
 	}
 }
 
-static void r_print_format_decchar(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, int i, int size) {
+static void r_print_format_decchar(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int i, int size) {
 	RPrint *p = pf->p;
 	const int mode = pf->mode;
 	int elem;
@@ -598,7 +569,7 @@ static void r_print_format_decchar(RPrintFormat *pf, const char *setval, ut64 se
 	}
 }
 
-static int pf_string(RPrintFormat *pf, ut64 seeki, ut64 addr64, ut64 addr, int is64) {
+static int pf_string(RPrintFormat *pf, ut64 seeki, ut64 addr) {
 	int mode = pf->mode;
 	RPrint *p = pf->p;
 	ut8 buffer[255];
@@ -608,8 +579,7 @@ static int pf_string(RPrintFormat *pf, ut64 seeki, ut64 addr64, ut64 addr, int i
 		return -1;
 	}
 
-	ut64 at = (is64 == 1)? addr64: (ut64)addr;
-	int res = p->iob.read_at (p->iob.io, at, buffer, sizeof (buffer) - 8);
+	int res = p->iob.read_at (p->iob.io, addr, buffer, sizeof (buffer) - 8);
 
 	if (MUSTSEEJSON) {
 		pj_ks (pf->pj, "string", (const char *)buffer);
@@ -643,7 +613,7 @@ static int pf_string(RPrintFormat *pf, ut64 seeki, ut64 addr64, ut64 addr, int i
 	return 0;
 }
 
-static void pf_time(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, int i, int size) {
+static void pf_time(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int i, int size) {
 	const RPrint *p = pf->p;
 	const int mode = pf->mode;
 	int elem;
@@ -691,14 +661,14 @@ static void pf_time(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, 
 }
 
 // TODO: support unsigned int?
-static void r_print_format_hex(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, int i, int size) {
+static void r_print_format_hex(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int i, int size) {
 	RPrint *p = pf->p;
 	const int mode = pf->mode;
 	const int endian = pf->endian;
 	ut64 addr;
 	int elem;
 	PF_EXTRACT_ELEM (elem, size);
-	updateAddr (buf + i, size - i, pf->endian, &addr, NULL);
+	addr = r_read_ble32 (buf + i, endian);
 	if (MUSTSET) {
 		pf_set_num (pf, seeki + ((elem >= 0)? elem * 4: 0), setval, 4);
 	} else if (mode & R_PRINT_DOT) {
@@ -720,7 +690,7 @@ static void r_print_format_hex(RPrintFormat *pf, const char *setval, ut64 seeki,
 				r_print_printf (p, "[ ");
 			}
 			while (size--) {
-				updateAddr (buf + i, size - i, endian, &addr, NULL);
+				addr = r_read_ble32 (buf + i, endian);
 				if (PF_ELEM_SHOULD_PRINT (elem)) {
 					if (ISQUIET) {
 						if (addr == UT64_MAX || addr == UT32_MAX) {
@@ -746,7 +716,7 @@ static void r_print_format_hex(RPrintFormat *pf, const char *setval, ut64 seeki,
 		} else {
 			pj_ka (pf->pj, "values");
 			while (size--) {
-				updateAddr (buf + i, size - i, pf->endian, &addr, NULL);
+				addr = r_read_ble32 (buf + i, endian);
 				pj_n (pf->pj, addr);
 				i += 4;
 			}
@@ -755,14 +725,14 @@ static void r_print_format_hex(RPrintFormat *pf, const char *setval, ut64 seeki,
 	}
 }
 
-static void pf_int(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, int i, int size) {
+static void pf_int(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int i, int size) {
 	const int mode = pf->mode;
 	RPrint *p = pf->p;
 	const int endian = pf->endian;
 	ut64 addr;
 	int elem;
 	PF_EXTRACT_ELEM (elem, size);
-	updateAddr (buf + i, size - i, endian, &addr, NULL);
+	addr = r_read_ble32 (buf + i, endian);
 	if (MUSTSET) {
 		pf_set_num (pf, seeki + ((elem >= 0)? elem * 4: 0), setval, 4);
 	} else if (MUSTSEESTRUCT) {
@@ -780,7 +750,7 @@ static void pf_int(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, i
 				r_print_printf (p, "[ ");
 			}
 			while (size--) {
-				updateAddr (buf + i, size - i, endian, &addr, NULL);
+				addr = r_read_ble32 (buf + i, endian);
 				if (PF_ELEM_SHOULD_PRINT (elem)) {
 					r_print_printf (p, "%" PFMT64d, (st64) (st32)addr);
 				}
@@ -798,7 +768,7 @@ static void pf_int(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, i
 		} else {
 			pj_ka (pf->pj, "values");
 			while (size--) {
-				updateAddr (buf + i, size - i, endian, &addr, NULL);
+				addr = r_read_ble32 (buf + i, endian);
 				pj_n (pf->pj, addr);
 				i += 4;
 			}
@@ -814,19 +784,23 @@ static int r_print_format_disasm(const RPrint *p, ut64 seeki, int size) {
 	}
 	size = R_MAX (1, size);
 	while (size-- > 0) {
-		seeki += p->disasm (p->user, seeki);
+		const int n = p->disasm (p->user, seeki);
+		if (n < 1) {
+			break;
+		}
+		seeki += n;
 	}
 	return seeki - prevs;
 }
 
-static void r_print_format_octal(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, int i, int size) {
+static void r_print_format_octal(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int i, int size) {
 	const int mode = pf->mode;
 	RPrint *p = pf->p;
 	const int endian = pf->endian;
 	ut64 addr;
 	int elem;
 	PF_EXTRACT_ELEM (elem, size);
-	updateAddr (buf + i, size - i, endian, &addr, NULL);
+	addr = r_read_ble32 (buf + i, endian);
 	if (MUSTSET) {
 		pf_set_num (pf, seeki + ((elem >= 0)? elem * 4: 0), setval, 4);
 	} else if ((mode & R_PRINT_DOT) || MUSTSEESTRUCT) {
@@ -845,7 +819,7 @@ static void r_print_format_octal(RPrintFormat *pf, const char *setval, ut64 seek
 				r_print_printf (p, "[ ");
 			}
 			while (size--) {
-				updateAddr (buf + i, size - i, endian, &addr, NULL);
+				addr = r_read_ble32 (buf + i, endian);
 				if (PF_ELEM_SHOULD_PRINT (elem)) {
 					r_print_printf (p, "0%08" PFMT64o, addr);
 				}
@@ -863,7 +837,7 @@ static void r_print_format_octal(RPrintFormat *pf, const char *setval, ut64 seek
 		} else {
 			pj_ka (pf->pj, "values");
 			while (size--) {
-				updateAddr (buf + i, size - i, endian, &addr, NULL);
+				addr = r_read_ble32 (buf + i, endian);
 				pj_n (pf->pj, addr);
 				i += 4;
 			}
@@ -872,14 +846,14 @@ static void r_print_format_octal(RPrintFormat *pf, const char *setval, ut64 seek
 	}
 }
 
-static void pf_hexflag(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, int i, int size) {
+static void pf_hexflag(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int i, int size) {
 	RPrint *p = pf->p;
 	const int endian = pf->endian;
 	const int mode = pf->mode;
 	ut64 addr = 0;
 	int elem;
 	PF_EXTRACT_ELEM (elem, size);
-	updateAddr (buf + i, size - i, endian, &addr, NULL);
+	addr = r_read_ble32 (buf + i, endian);
 	if (MUSTSET) {
 		pf_set_num (pf, seeki + ((elem >= 0)? elem * 4: 0), setval, 4);
 	} else if ((mode & R_PRINT_DOT) || MUSTSEESTRUCT) {
@@ -890,7 +864,7 @@ static void pf_hexflag(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *bu
 		} else {
 			pj_ka (pf->pj, "values");
 			while (size--) {
-				updateAddr (buf + i, size - i, endian, &addr, NULL);
+				addr = r_read_ble32 (buf + i, endian);
 				pj_n (pf->pj, addr);
 				i += 4;
 			}
@@ -912,7 +886,7 @@ static void pf_hexflag(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *bu
 				r_print_printf (p, "[ ");
 			}
 			while (size--) {
-				updateAddr (buf + i, size - i, endian, &addr, NULL);
+				addr = r_read_ble32 (buf + i, endian);
 				if (PF_ELEM_SHOULD_PRINT (elem)) {
 					pf_print_hexvalue (pf, "0x%08" PFMT64x, addr);
 				}
@@ -1020,10 +994,10 @@ static void r_print_format_float(RPrintFormat *pf, const char *setval, ut64 seek
 	RPrint *p = pf->p;
 	const int endian = pf->endian;
 	const int mode = pf->mode;
-	ut64 addr = 0;
 	int elem;
 	PF_EXTRACT_ELEM (elem, size);
-	float val_f = updateAddr (buf + i, 4, endian, &addr, NULL);
+	float val_f;
+	r_mem_swaporcopy ((ut8 *)&val_f, buf + i, sizeof (float), endian);
 	if (MUSTSET) {
 		pf_set_float (pf, seeki + ((elem >= 0)? elem * 4: 0), setval, 4);
 	} else if ((mode & R_PRINT_DOT) || MUSTSEESTRUCT) {
@@ -1041,7 +1015,7 @@ static void r_print_format_float(RPrintFormat *pf, const char *setval, ut64 seek
 				r_print_printf (p, "[ ");
 			}
 			while (size--) {
-				val_f = updateAddr (buf + i, 4, endian, &addr, NULL);
+				r_mem_swaporcopy ((ut8 *)&val_f, buf + i, sizeof (float), endian);
 				if (PF_ELEM_SHOULD_PRINT (elem)) {
 					r_print_printf (p, "%.9g", val_f);
 				}
@@ -1056,7 +1030,7 @@ static void r_print_format_float(RPrintFormat *pf, const char *setval, ut64 seek
 	}
 }
 
-static void r_print_format_bf16(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, int i, int size) {
+static void r_print_format_bf16(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int i, int size) {
 	RPrint *p = pf->p;
 	const int endian = pf->endian;
 	const int mode = pf->mode;
@@ -1097,15 +1071,13 @@ static void r_print_format_bf16(RPrintFormat *pf, const char *setval, ut64 seeki
 	}
 }
 
-static void r_print_format_double(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, int i, int size) {
+static void r_print_format_double(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int i, int size) {
 	const int mode = pf->mode;
 	const RPrint *p = pf->p;
 	const int endian = pf->endian;
 	double val_f = 0.0;
-	ut64 addr = 0;
 	int elem;
 	PF_EXTRACT_ELEM (elem, size);
-	updateAddr (buf + i, 8, endian, &addr, NULL);
 	r_mem_swaporcopy ((ut8 *)&val_f, buf + i, sizeof (double), endian);
 	if (MUSTSET) {
 		pf_set_float (pf, seeki + ((elem >= 0)? elem * 8: 0), setval, 8);
@@ -1118,7 +1090,6 @@ static void r_print_format_double(RPrintFormat *pf, const char *setval, ut64 see
 		} else {
 			pj_ka (pf->pj, "values");
 			while (size--) {
-				updateAddr (buf + i, 8, endian, &addr, NULL);
 				r_mem_swaporcopy ((ut8 *)&val_f, buf + i, sizeof (double), endian);
 				if (PF_ELEM_SHOULD_PRINT (elem)) {
 					pj_d (pf->pj, val_f);
@@ -1141,7 +1112,6 @@ static void r_print_format_double(RPrintFormat *pf, const char *setval, ut64 see
 				r_print_printf (p, "[ ");
 			}
 			while (size--) {
-				updateAddr (buf + i, 8, endian, &addr, NULL);
 				r_mem_swaporcopy ((ut8 *)&val_f, buf + i, sizeof (double), endian);
 				if (PF_ELEM_SHOULD_PRINT (elem)) {
 					r_print_printf (p, "%.17lg", val_f);
@@ -1157,7 +1127,7 @@ static void r_print_format_double(RPrintFormat *pf, const char *setval, ut64 see
 	}
 }
 
-static void r_print_format_long_double(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, int i, int size) {
+static void r_print_format_long_double(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int i, int size) {
 #if R2_NO_LONG_DOUBLE
 	// just fallback to double
 	r_print_format_double (pf, setval, seeki, buf, i, size);
@@ -1166,10 +1136,8 @@ static void r_print_format_long_double(RPrintFormat *pf, const char *setval, ut6
 	const int endian = pf->endian;
 	const int mode = pf->mode;
 	long double val_f = 0.0;
-	ut64 addr = 0;
 	int elem;
 	PF_EXTRACT_ELEM (elem, size);
-	updateAddr (buf + i, 16, endian, &addr, NULL);
 	r_mem_swaporcopy ((ut8 *)&val_f, buf + i, sizeof (long double), endian);
 	if (MUSTSET) {
 		const int n = sizeof (long double);
@@ -1189,7 +1157,6 @@ static void r_print_format_long_double(RPrintFormat *pf, const char *setval, ut6
 				r_print_printf (p, "[ ");
 			}
 			while (size--) {
-				updateAddr (buf + i, 16, endian, &addr, NULL);
 				r_mem_swaporcopy ((ut8 *)&val_f, buf + i, sizeof (long double), endian);
 				if (PF_ELEM_SHOULD_PRINT (elem)) {
 					r_print_printf (p, "%.17Lg", val_f);
@@ -1206,7 +1173,7 @@ static void r_print_format_long_double(RPrintFormat *pf, const char *setval, ut6
 #endif
 }
 
-static void r_print_format_word(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, int i, int size, bool sign) {
+static void r_print_format_word(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int i, int size, bool sign) {
 	const int endian = pf->endian;
 	const int mode = pf->mode;
 	RPrint *p = pf->p;
@@ -1285,7 +1252,7 @@ static void r_print_format_word(RPrintFormat *pf, const char *setval, ut64 seeki
 	}
 }
 
-static void r_print_format_nulltermstring(RPrintFormat *pf, int len, const char *setval, ut64 seeki, ut8 *buf, int i, int size) {
+static void r_print_format_nulltermstring(RPrintFormat *pf, int len, const char *setval, ut64 seeki, const ut8 *buf, int i, int size) {
 	RPrint *p = pf->p;
 	const int mode = pf->mode;
 	if (!p->iob.is_valid_offset (p->iob.io, seeki, R_PERM_R)) {
@@ -1317,7 +1284,7 @@ static void r_print_format_nulltermstring(RPrintFormat *pf, int len, const char 
 			len = total_map_left;
 		}
 	}
-	int str_len = r_str_nlen ((char *)buf + i, len - i);
+	int str_len = r_str_nlen ((const char *)buf + i, len - i);
 	bool overflow = (size == -1 || size > len - i) && str_len == len - i;
 	if (MUSTSET) {
 		int n;
@@ -1350,7 +1317,7 @@ static void r_print_format_nulltermstring(RPrintFormat *pf, int len, const char 
 		for (; j < len && ((size == -1 || size-- > 0) && buf[j]); j++) {
 			char esc_str[5] = { 0 };
 			char *ptr = esc_str;
-			pf_print_byte_escape (p, (char *)&buf[j], &ptr, false);
+			pf_print_byte_escape (p, (const char *)&buf[j], &ptr, false);
 			r_print_printf (p, "%s", esc_str);
 		}
 		r_print_printf (p, "\"");
@@ -1368,7 +1335,7 @@ static void r_print_format_nulltermstring(RPrintFormat *pf, int len, const char 
 	}
 }
 
-static void r_print_format_nulltermwidestring(RPrintFormat *pf, const int len, const char *setval, ut64 seeki, ut8 *buf, int i, int size) {
+static void r_print_format_nulltermwidestring(RPrintFormat *pf, const int len, const char *setval, ut64 seeki, const ut8 *buf, int i, int size) {
 	const int mode = pf->mode;
 	RPrint *p = pf->p;
 	if (MUSTSET) {
@@ -1535,7 +1502,7 @@ static void r_print_format_num_specifier(const RPrint *p, ut64 addr, int bytes, 
 #undef EXT
 }
 
-static void r_print_format_num(RPrintFormat *pf, const char *setval, ut64 seeki, ut8 *buf, int i, int bytes, int sign, int size) {
+static void r_print_format_num(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 *buf, int i, int bytes, int sign, int size) {
 	RPrint *p = pf->p;
 	const int endian = pf->endian;
 	const int mode = pf->mode;
@@ -2070,21 +2037,54 @@ R_API int r_print_format_sizeof(RPrint *p, const char *f, int mode, int n) {
 	return (mode & R_PRINT_UNIONMODE)? biggest: size;
 }
 
+static bool pf_read_input(RPrint *p, ut64 seek, const ut8 *src, ut8 *buf, int len) {
+	memset (buf + len, 0, 2);
+	if (src) {
+		memcpy (buf, src, len);
+		return true;
+	}
+	return p && p->iob.read_at && p->iob.read_at (p->iob.io, seek, buf, len) == len;
+}
+
 #define ISSTRUCT (tmp == '?' || (tmp == '*' && arg[1] == '?'))
-R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const ut8 *b, const int len, const char *formatname, int mode, const char *setval, const char *ofield) {
-	int nargs, i, j, invalid, nexti, idx, times, otimes;
+R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const ut8 * R_NULLABLE b, const int input_len, const char *formatname, int mode, const char *setval, const char *ofield) {
+	size_t capacity;
+	if (!formatname || input_len < 1 || r_add_overflow_size_t (input_len, 2, &capacity)) {
+		return 0;
+	}
+	char *internal_format = p? sdb_get (p->formats, formatname, NULL): NULL;
+	if (!internal_format) {
+		internal_format = strdup (formatname);
+	}
+	if (!internal_format) {
+		return 0;
+	}
+	ut8 local[512 + 2];
+	ut8 *scratch = local;
+	const ut8 *buf = b;
+	// Pointer reads overwrite the buffer and strings need two terminating bytes.
+	if (!b || SETMODE || strpbrk (internal_format, "*zZ")) {
+		if (capacity > sizeof (local)) {
+			scratch = malloc (capacity);
+		}
+		if (!scratch || !pf_read_input (p, seek, b, scratch, input_len)) {
+			if (scratch != local) {
+				free (scratch);
+			}
+			free (internal_format);
+			return 0;
+		}
+		buf = scratch;
+	}
+	int nargs, i, j, invalid, idx, times, otimes;
 	const int old_bits = (p && p->config)? p->config->bits: 32;
 	int p_bits = old_bits;
-	char *args = NULL, tmp, last = 0;
-	ut64 addr = 0, addr64 = 0, seeki = 0;
+	char *args = NULL, tmp;
+	ut64 addr = 0, seeki = 0;
 	char namefmt[128], *field = NULL;
-	char *arg = NULL;
-	const char *argend;
 	int viewflags = 0;
 	char *oarg = NULL;
 	RPrintFormat _pf = { 0 };
-
-	int isptr = PF_PTR_NONE;
 
 	if (!pf) {
 		pf_init (&_pf, p, mode);
@@ -2093,47 +2093,14 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 		pf->mode = mode; // update mode for recursive calls
 	}
 
-	/* Load format from name into fmt */
-	if (!formatname) {
-		if (pf == &_pf) {
-			pf_fini (pf);
-		}
-		return 0;
+	char *arg = internal_format;
+	while (isspace ((ut8)*arg)) {
+		arg++;
 	}
-	char *internal_format = p? sdb_get (p->formats, formatname, NULL): strdup (formatname);
-	if (!internal_format) {
-		internal_format = strdup (formatname);
-	}
-	if (internal_format) {
-		char *fmt = internal_format;
-		while (isspace ((ut8)*fmt)) {
-			fmt++;
-		}
-		argend = fmt + strlen (fmt);
-		arg = fmt;
-	} else {
-		argend = arg = "";
-	}
+	const char *argend = arg + strlen (arg);
 
-	nexti = nargs = i = j = 0;
+	nargs = i = j = 0;
 
-	if (len < 1) {
-		free (internal_format);
-		if (pf == &_pf) {
-			pf_fini (pf);
-		}
-		return 0;
-	}
-	// len+2 to save space for the null termination in wide strings
-	ut8 *buf = calloc (1, len + 2);
-	if (!buf) {
-		free (internal_format);
-		if (pf == &_pf) {
-			pf_fini (pf);
-		}
-		return 0;
-	}
-	memcpy (buf, b, len);
 	pf->endian = (p && p->config)? R_ARCH_CONFIG_IS_BIG_ENDIAN (p->config): R_SYS_ENDIAN;
 
 	if (ofield && ofield != MINUSONE) {
@@ -2247,7 +2214,6 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 	if (!times || SETMODE) {
 		otimes = times = 1;
 	}
-	int oi = 0;
 	if ((pf->mode & R_PRINT_STRUCT) && pf->slide == 0) {
 		pf->ident = 4;
 		const char *sname = (formatname && *formatname && !strchr (formatname, ' '))? formatname: NULL;
@@ -2275,11 +2241,11 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 			}
 		}
 		arg = orig;
-		for (idx = 0; i < len && arg < argend && *arg; arg++) {
+		for (idx = 0; i < input_len && arg < argend && *arg; arg++) {
+			int len = input_len;
 			int size = 0, elem = 0; /* size of the array, element of the array */
 			char *fieldname = NULL, *fmtname = NULL;
-			int unionoff = i;
-			oi = i;
+			const int field_offset = i;
 			seeki = seek + i;
 			addr = 0LL;
 			invalid = 0;
@@ -2308,22 +2274,14 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 					fs = 4;
 				}
 			}
-			if (i + fs - 1 < len) { // should be +7 to avoid oobread on 'q'
-				// Max byte number where updateAddr will look into
-				if (len - i < 7) {
-					updateAddr (buf + i, THRESHOLD - (len - i), pf->endian, &addr, &addr64);
-				} else {
-					updateAddr (buf + i, len - i, pf->endian, &addr, &addr64);
-				}
-				if (p_bits == 64) {
-					addr = addr64;
-				}
-			} else {
-				R_LOG_WARN ("format string (%s) is too large for this buffer (%d, %d)", formatname, i + fs, len);
+			if (fs > len - i) {
+				R_LOG_WARN ("format string (%s) is too large for this buffer (%u, %d)", formatname, (ut32)i + fs, len);
 				goto beach;
 			}
-
 			tmp = *arg;
+			if (viewflags || tmp == '*' || tmp == 's' || tmp == 'S') {
+				addr = pf_read_addr (buf + i, len - i, pf->endian, p_bits, tmp);
+			}
 
 			if (pf->mode && !args) {
 				pf->mode |= R_PRINT_ISFIELD;
@@ -2334,7 +2292,7 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 					r_print_printf (p, "  ");
 				}
 			}
-			if (idx < nargs && tmp != 'e' && isptr == 0) {
+			if (idx < nargs && tmp != 'e') {
 				char *dot = NULL, *bracket = NULL;
 				if (field) {
 					dot = strchr (field, '.');
@@ -2399,72 +2357,48 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 					}
 				}
 			}
-		feed_me_again:
-			switch (isptr) {
-			case PF_PTR_SEEK:
-				{
-					nexti = i + (p_bits / 8);
-					i = 0;
-					if (tmp == '?' || SETMODE) {
-						seeki = addr;
-					}
-					memset (buf, 0, len);
-				// Match pf1 behavior: only print (*addr) when MUSTSEE && !ISQUIET
-				if (addr != 0 && addr != UT64_MAX && addr != UT32_MAX) {
-					if (MUSTSEE && !ISQUIET) {
-							r_print_printf (p, "(*0x%" PFMT64x ")", addr);
-						}
-					}
-					// addr == 0: NULL pointer, print "NULL"
-					// addr == UT64_MAX/UT32_MAX: invalid address, run format with empty buffer
-					// addr valid: read from memory and run format
-					if (addr == 0) {
-						isptr = PF_PTR_NULL;
-				} else if (addr == UT64_MAX || addr == UT32_MAX) {
-						// Invalid address - let format specifier run with empty buffer
-						isptr = PF_PTR_BACK;
-					} else {
-						isptr = PF_PTR_BACK;
-						if (p->iob.read_at) {
-							int r = p->iob.read_at (p->iob.io, (ut64)addr, buf, len - 4);
-						if (r < 1 || (buf[0] == 0xff && buf[1] == 0xff)) {
-								memset (buf, 0, len);
-							}
-						if ((i + 7) < len) {
-								// Skip updateAddr for 'D' - we want to disassemble at addr, not at dereferenced value
-								if (tmp != 'D') {
-									updateAddr (buf + i, len - i, pf->endian, &addr, &addr64);
-								}
-							} else {
-								R_LOG_ERROR ("Likely a heap buffer overflow");
-								goto beach;
-							}
-						} else {
-							R_LOG_ERROR ("cannot read at 0x%08" PFMT64x ", block: %s, blocksize: 0x%x", addr, b, len);
-							r_print_printf (p, "\n");
-							goto beach;
-						}
-					}
+			const bool isptr = tmp == '*';
+			bool null_pointer = false;
+			bool restore_input = false;
+			while (tmp == '*') {
+				arg++;
+				tmp = *arg;
+				i = 0;
+				if (tmp == '?' || SETMODE) {
+					seeki = addr;
 				}
-				break;
-			case PF_PTR_BACK:
-				// restore state after pointer seek
-				i = nexti;
-				memcpy (buf, b, len);
-				isptr = false;
-				arg--;
-				continue;
+				if (!addr) {
+					null_pointer = true;
+					break;
+				}
+				const bool valid = addr != UT64_MAX && addr != UT32_MAX;
+				if (valid && MUSTSEE && !ISQUIET) {
+					r_print_printf (p, "(*0x%" PFMT64x ")", addr);
+				}
+				if (!tmp || tmp == 'D') {
+					break; // The disassembler reads its own instruction at addr.
+				}
+				restore_input = true;
+				// A pointer can reference a value larger than the input containing it.
+				const int width = size == -1 && !strchr ("BET", tmp)? fmt_elemsize (tmp, arg[1]): 0;
+				len = width? width: R_MAX (input_len, (int)sizeof (local) - 2);
+				const int n = valid && p->iob.read_at? p->iob.read_at (p->iob.io, addr, scratch, len): 0;
+				if (n < 1 || (tmp == '*' && n < p_bits / 8)) {
+					len = 0;
+					while (tmp == '*') {
+						tmp = *++arg;
+					}
+					break;
+				}
+				len = R_MIN (len, n);
+				memset (scratch + len, 0, 2);
+				addr = pf_read_addr (buf, len, pf->endian, p_bits, tmp);
 			}
-			if (tmp == 0 && last != '*') {
+			if (!tmp) {
 				break;
 			}
 			/* skip chars */
 			switch (tmp) {
-			case '*': // next char is a pointer
-				isptr = PF_PTR_SEEK;
-				arg++;
-				tmp = *arg; // last;
-				goto feed_me_again;
 			case '+': // toggle view flags
 				viewflags = !viewflags;
 				continue;
@@ -2511,8 +2445,16 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 				break;
 			}
 
+			// The scalar and array printers expect all their elements to be available.
+			const int elemsize = size == -1 && strchr ("BEP", tmp)? 4: fmt_elemsize (tmp, arg[1]);
+			const int nelems = (size == -1)? 1: ((size >= ARRAYINDEX_COEF)? size % ARRAYINDEX_COEF: size);
+			const bool short_read = !len || nelems < 0 || (elemsize > 0 && nelems > (len - i) / elemsize);
+			if (!isptr && short_read) {
+				R_LOG_WARN ("format string (%s) array of %d elements is too large for this buffer (%d, %d)", formatname, nelems, i, len);
+				goto beach;
+			}
 			/* flags */
-			if (pf->mode & R_PRINT_SEEFLAGS && isptr != PF_PTR_NULL) {
+			if (pf->mode & R_PRINT_SEEFLAGS && !null_pointer) {
 				char *newname = NULL;
 				if (!fieldname) {
 					newname = fieldname = r_str_newf ("pf.%" PFMT64u, seeki);
@@ -2574,7 +2516,7 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 				if (isptr) {
 					pj_kb (pf->pj, "ptr", isptr);
 				}
-				pj_kn (pf->pj, "offset", seek + i);
+				pj_kn (pf->pj, "offset", seek + field_offset);
 			} else if (MUSTSEESTRUCT) {
 				/* c struct */
 				if (!fieldname) {
@@ -2591,29 +2533,23 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 				// nothing
 			}
 			bool noline = false;
-			bool json_field_closed = false;
 
-			if (isptr == PF_PTR_NULL) {
+			if (null_pointer) {
 				if (MUSTSEEJSON) {
 					pj_ks (pf->pj, "value", "NULL");
-					pj_end (pf->pj);
-					json_field_closed = true;
 				} else if (MUSTSEE) {
 					r_print_printf (p, " NULL\n");
 				}
 				noline = true;
-				isptr = PF_PTR_BACK;
+			} else if (short_read) {
+				if (MUSTSEEJSON) {
+					pj_kb (pf->pj, "readerror", true);
+				} else if (MUSTSEE) {
+					r_print_printf (p, " (cannot read memory)\n");
+				}
+				noline = true;
 			} else {
 				/* format chars */
-				// before to enter in the switch statement check buf boundaries due to  updateAddr
-				// might go beyond its len and it's usually called in each of the following functions
-				// the printers loop on the array size without looking at len
-				int elemsize = fmt_elemsize (tmp, arg[1]);
-				int nelems = (size == -1)? 1: ((size >= ARRAYINDEX_COEF)? size % ARRAYINDEX_COEF: size);
-				if (nelems < 0 || (elemsize > 0 && nelems > (len - i) / elemsize)) {
-					R_LOG_WARN ("format string (%s) array of %d elements is too large for this buffer (%d, %d)", formatname, nelems, i, len);
-					goto beach;
-				}
 				switch (tmp) {
 				case 'u':
 					i += pf_uleb (pf, setval, seeki, buf, i, size, len);
@@ -2694,7 +2630,7 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 						R_LOG_ERROR ("Set val not implemented yet for disassembler!");
 					}
 					{
-						ut64 at = isptr? ((p_bits == 64)? addr64: addr): seeki;
+						ut64 at = isptr? addr: seeki;
 						i += r_print_format_disasm (p, at, size);
 					}
 					break;
@@ -2731,7 +2667,7 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 				case 'z': // zero terminated string
 					r_print_format_nulltermstring (pf, len, setval, seeki, buf, i, size);
 					if (size == -1) {
-						i += strlen ((char *)buf + i) + 1;
+						i += strlen ((const char *)buf + i) + 1;
 					} else {
 						// i += size; size = 0;
 						while (size--) {
@@ -2742,7 +2678,7 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 				case 'Z': // zero terminated wide string
 					r_print_format_nulltermwidestring (pf, len, setval, seeki, buf, i, size);
 					if (size == -1) {
-						i += r_wstr_clen ((char *) (buf + i)) * 2 + 2;
+						i += r_wstr_clen ((const char *)buf + i) * 2 + 2;
 					} else {
 						while (size--) {
 							i += 2;
@@ -2750,19 +2686,12 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 					}
 					break;
 				case 's':
-					if (MUSTSET) {
-						R_LOG_ERROR ("Set val not implemented yet for strings!");
-					}
-					if (pf_string (pf, seeki, addr64, addr, 0) == 0) {
-						i += (size == -1)? 4: 4 * size;
-					}
-					break;
 				case 'S':
 					if (MUSTSET) {
 						R_LOG_ERROR ("Set val not implemented yet for strings!");
 					}
-					if (pf_string (pf, seeki, addr64, addr, 1) == 0) {
-						i += (size == -1)? 8: 8 * size;
+					if (pf_string (pf, seeki, addr) == 0) {
+						i += (size == -1? 1: size) * (tmp == 's'? 4: 8);
 					}
 					break;
 				case 'B': // resolve bitfield
@@ -2936,12 +2865,12 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 				if (tmp != '?') {
 					r_print_printf (p, "\n");
 				}
-			} else if (pf->pj && mode & R_PRINT_JSON && !json_field_closed) {
+			} else if (pf->pj && mode & R_PRINT_JSON) {
 				pj_end (pf->pj);
 			} else if (mode & R_PRINT_DOT) {
 				r_print_printf (p, "}");
-			} else if (mode & R_PRINT_SEEFLAGS && isptr != PF_PTR_NULL) {
-				int sz = i - oi;
+			} else if (mode & R_PRINT_SEEFLAGS && !null_pointer) {
+				int sz = i - field_offset;
 				if (sz > 1) {
 					r_print_printf (p, "fl %d @ 0x%08" PFMT64x "\n", sz, seeki);
 					r_print_printf (p, "Cd %d @ 0x%08" PFMT64x "\n", sz, seeki);
@@ -2960,10 +2889,15 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 			if (!noline && tmp != 'D' && !invalid && !fmtname && MUSTSEE) {
 				r_print_printf (p, "\n");
 			}
-			last = tmp;
-
 			if (pf->mode & R_PRINT_UNIONMODE) {
-				i = unionoff;
+				i = field_offset;
+			} else if (isptr) {
+				i = field_offset + p_bits / 8;
+			}
+			if (restore_input && i < input_len && (times > 1 || arg + 1 < argend)
+					&& !pf_read_input (p, seek, b, scratch, input_len)) {
+				i = 0;
+				goto beach;
 			}
 
 			// XXX: Due to the already noted issues with the above, we need to strip
@@ -3031,16 +2965,18 @@ beach:
 	}
 	free (internal_format);
 	free (oarg);
-	free (buf);
+	if (scratch != local) {
+		free (scratch);
+	}
 	free (field);
 	free (args);
 	return i;
 }
 
-R_API int r_print_format(RPrint *p, ut64 seek, const ut8 *b, const int len, const char *formatname, int mode, const char *setval, char *ofield) {
+R_API int r_print_format(RPrint *p, ut64 seek, const ut8 * R_NULLABLE b, const int len, const char *formatname, int mode, const char *setval, char *ofield) {
 	return r_print_format_internal (p, NULL, seek, b, len, formatname, mode, setval, ofield);
 }
 
-R_API int r_print_format2(RPrint *p, ut64 seek, const ut8 *b, const int len, const char *formatname, int mode, const char *setval, const char *ofield) {
+R_API int r_print_format2(RPrint *p, ut64 seek, const ut8 * R_NULLABLE b, const int len, const char *formatname, int mode, const char *setval, const char *ofield) {
 	return r_print_format_internal (p, NULL, seek, b, len, formatname, mode, setval, ofield);
 }

@@ -114,6 +114,33 @@ bool test_r_print_format_read_at(void) {
 	print->config->endian = R_SYS_ENDIAN_LITTLE;
 	print->consb.cb_printf = capture_format_output;
 	r_strbuf_init (&format_output);
+	mu_assert_eq (r_print_format (print, 0x1000, NULL, 4, "x", R_PRINT_MUSTSEE, NULL, NULL), 0, "missing IO binding");
+	RIO *io = r_io_new ();
+	io->va = true;
+	r_io_bind (io, &print->iob);
+	mu_assert_notnull (r_io_open_at (io, "hex://051000002a414200", R_PERM_R, 0, 0x1000), "map input and string");
+	mu_assert_eq (r_print_format (print, 0x1005, NULL, 4, "x", R_PRINT_MUSTSEE, NULL, NULL), 0, "reject short read");
+	mu_assert_streq (r_strbuf_get (&format_output), "", "unavailable input produces no output");
+	mu_assert_eq (r_print_format (print, 0x1000, NULL, 4, "s", R_PRINT_MUSTSEE, NULL, NULL), 4, "exact pointer width");
+	mu_assert_streq (r_strbuf_get (&format_output), "0x00001000 = 0x00001000 -> 0x00001005 \"AB\"\n", "read string through pointer");
+	r_strbuf_set (&format_output, "");
+	mu_assert_eq (r_print_format (print, 0x1000, NULL, 7, "*b[3]b", R_PRINT_JSON, NULL, NULL), 7, "pointer followed by array");
+	mu_assert_streq (r_strbuf_get (&format_output), "[{\"type\":\"b\",\"ptr\":true,\"offset\":4096,\"value\":65},{\"type\":\"b\",\"offset\":4100,\"values\":[42,65,66]}]\n", "restore input before parsing the next field");
+	r_strbuf_set (&format_output, "");
+	const ut8 pointers[] = { 5, 0x10, 0, 0, 0, 0x11, 0, 0, 42 };
+	mu_assert_eq (r_print_format (print, 0x1000, pointers, sizeof (pointers), "*q*qb", R_PRINT_JSON, NULL, NULL), 9, "advance past unreadable targets");
+	mu_assert_streq (r_strbuf_get (&format_output), "[{\"type\":\"q\",\"ptr\":true,\"offset\":4096,\"readerror\":true},{\"type\":\"q\",\"ptr\":true,\"offset\":4100,\"readerror\":true},{\"type\":\"b\",\"offset\":4104,\"value\":42}]\n", "short and unmapped targets preserve field offsets");
+	r_strbuf_set (&format_output, "");
+	mu_assert_notnull (r_io_open_at (io, "hex://082000002a4142006162636465666700", R_PERM_R, 0, 0x2000), "map a 32-bit pointer to eight bytes");
+	mu_assert_eq (r_print_format (print, 0x2000, NULL, 4, "*q", R_PRINT_MUSTSEE, NULL, NULL), 4, "consume the pointer width");
+	mu_assert_streq (r_strbuf_get (&format_output), "(*0x2008)0x00002000 = (qword)0x0067666564636261\n", "read the full qword");
+	r_strbuf_set (&format_output, "");
+	mu_assert_eq (r_print_format (print, 0x2000, NULL, 4, "*z", R_PRINT_JSON, NULL, NULL), 4, "consume the string pointer");
+	mu_assert_streq (r_strbuf_get (&format_output), "[{\"type\":\"z\",\"ptr\":true,\"offset\":8192,\"value\":\"abcdefg\"}]\n", "read beyond the pointer width");
+	r_strbuf_set (&format_output, "");
+	r_print_format (print, 0x1003, NULL, 5, "bT", R_PRINT_MUSTSEE, NULL, NULL);
+	mu_assert_streq (r_strbuf_get (&format_output), "0x00001003 = 0x00\n0x00001004 = 2a 41 42 00  ... (*AB.)\n", "preview the remaining bytes");
+	r_strbuf_set (&format_output, "");
 	const ut8 buf[] = { 0, 42, 65, 66, 0 };
 	r_print_format (print, 0x1003, buf, sizeof (buf), "bT", R_PRINT_JSON, NULL, NULL);
 	mu_assert_streq (r_strbuf_get (&format_output), "[{\"type\":\"b\",\"offset\":4099,\"value\":0},{\"type\":\"T\",\"offset\":4100,\"values\":[42,65,66,0]}]\n", "JSON preview starts at the field offset");
@@ -122,6 +149,7 @@ bool test_r_print_format_read_at(void) {
 	mu_assert_notnull (strstr (r_strbuf_get (&format_output), "[ 42, 65, 66, 0 ]"), "struct preview respects array bounds");
 	r_strbuf_fini (&format_output);
 	r_print_free (print);
+	r_io_free (io);
 	mu_end;
 }
 
