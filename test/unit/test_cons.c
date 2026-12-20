@@ -1276,6 +1276,29 @@ bool test_cons_image_width(void) {
 	mu_end;
 }
 
+bool test_cons_image_mosaic(void) {
+	const ut8 masks[] = { 0x0f, 0x55, 0xa5, 0x05, 0x0a, 0x50, 0xa0, 0xfc, 0xc0 };
+	const ut8 colors[][3] = { { 20, 210, 80 }, { 240, 40, 100 } };
+	ut8 pixels[4][R_ARRAY_SIZE (masks)][2][3];
+	int i, bit;
+	for (i = 0; i < R_ARRAY_SIZE (masks); i++) {
+		for (bit = 0; bit < 8; bit++) {
+			memcpy (pixels[bit / 2][i][bit % 2], colors[(masks[i] >> bit) & 1], 3);
+		}
+	}
+	char *output = r_cons_image ((const ut8 *)pixels, sizeof (pixels), 2 * R_ARRAY_SIZE (masks), 'm', 3);
+	mu_assert_streq_free (output, "\x1b[0m\x1b[38;2;240;40;100m\x1b[48;2;20;210;80m▀▌▚▘▝▖▗▆▂\x1b[0m\n",
+		"Mosaic fits all nine shapes and reuses colors");
+	const ut8 edge[] = { 255, 0, 0, 0, 0, 0, 255, 255 };
+	output = r_cons_image (edge, sizeof (edge), 1, 'm', 4);
+	mu_assert_streq_free (output, "\x1b[0m\x1b[38;2;0;0;255m\x1b[48;2;255;0;0m▆\x1b[0m\n",
+		"Mosaic repeats edge pixels and ignores alpha");
+	output = r_cons_image (edge, 4, 1, 'm', 4);
+	mu_assert_streq_free (output, "\x1b[0m\x1b[38;2;255;0;0m\x1b[48;2;255;0;0m \x1b[0m\n",
+		"Solid mosaic uses a space");
+	mu_end;
+}
+
 bool test_cons_image_braille_colors(void) {
 	const ut8 pixels[] = {
 		80, 0, 0, 0, 0, 240, 80, 0, 0, 0, 0, 240,
@@ -1437,6 +1460,7 @@ bool all_tests(void) {
 	mu_run_test (test_cons_image_width);
 	mu_run_test (test_cons_image_color_state);
 	mu_run_test (test_cons_image_braille_colors);
+	mu_run_test (test_cons_image_mosaic);
 	mu_run_test (test_r_cons);
 	mu_run_test (test_cons_to_html);
 	mu_run_test (test_cons_child_isolation);
