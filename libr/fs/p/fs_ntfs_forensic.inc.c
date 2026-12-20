@@ -658,6 +658,16 @@ static bool ntfs_span_add(RVecNtfsRun *spans, const NtfsStream *stream, ut64 fro
 	return true;
 }
 
+// compressed and encrypted streams have no run map, so their unwritten
+// ranges cannot be enumerated and the result must not be reported as complete
+static bool ntfs_unwritten_add(NtfsFS *fs, const NtfsStream *stream) {
+	if (stream->status == R_FS_WALK_UNSUPPORTED) {
+		// no unnamed data stream (a directory) or nothing past ValidDataLength
+		return !stream->present || stream->initialized >= stream->size;
+	}
+	return ntfs_span_add (&fs->unwritten, stream, stream->initialized, stream->size);
+}
+
 static void ntfs_children_free(HtUPKv *kv) {
 	r_list_free (kv->value);
 }
@@ -797,7 +807,7 @@ static void ntfs_data_finish(NtfsFS *fs, NtfsAttrIter *iter, size_t first, int s
 		}
 		if (in_use && iter->base_id != 8) {
 			fs->slack_complete &= ntfs_span_add (&fs->slack, data, data->size, data->allocated);
-			fs->unwritten_complete &= ntfs_span_add (&fs->unwritten, data, data->initialized, data->size);
+			fs->unwritten_complete &= ntfs_unwritten_add (fs, data);
 		}
 	}
 }
@@ -965,7 +975,7 @@ static bool ntfs_catalog(NtfsFS *fs) {
 		ntfs_data_finish (fs, &attrs, first_stream, status, in_use);
 		if (in_use && id != 8) {
 			fs->slack_complete &= ntfs_span_add (&fs->slack, &data, data.size, data.allocated);
-			fs->unwritten_complete &= ntfs_span_add (&fs->unwritten, &data, data.initialized, data.size);
+			fs->unwritten_complete &= ntfs_unwritten_add (fs, &data);
 		}
 		ht_su_free (streams);
 		ntfs_attrs_fini (&attrs);
