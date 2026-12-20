@@ -1092,7 +1092,7 @@ R_API RList *r_core_get_boundaries_prot(RCore *core, R_UNUSED int perm, const ch
 			r_list_free (list);
 			return NULL;
 		}
-		if (flags == R_FS_RANGE_SLACK) {
+		if (flags & (R_FS_RANGE_SLACK | R_FS_RANGE_UNWRITTEN)) {
 			search_merge_bounds (list, true);
 		}
 	} else if (!strcmp (mode, "flag")) {
