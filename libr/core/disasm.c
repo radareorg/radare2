@@ -7467,24 +7467,11 @@ static void ds_capture_op(RDisasmState *ds, RVecDisasmOp *ops, bool assembly) {
 }
 
 static void ds_print_type_link(RDisasmState *ds, const char *fmt, int size, bool decoded) {
-	RPrint *p = ds->print;
-	RPrint printer;
-	RNum num;
-	RCoreNumContext ctx;
 	const int left = ds_left (ds);
-	const char *spec = r_print_format_byname (p, fmt);
-	if (!spec) {
-		spec = fmt;
-	}
-	if (strpbrk (spec, "[?")) {
-		// Array expressions use the instruction at the link, even in nested formats.
-		const bool valid = decoded && ds->analop.type != R_ANAL_OP_TYPE_ILL && ds->analop.size <= left;
-		ctx = (RCoreNumContext) { ds->core, &num, ds->at, valid? &ds->analop: NULL };
-		num = (RNum) { .callback = r_core_num_op, .userptr = &ctx, .value = p->num->value };
-		printer = *p;
-		printer.num = &num;
-		p = &printer;
-	}
+	const bool valid = decoded && ds->analop.type != R_ANAL_OP_TYPE_ILL && ds->analop.size <= left;
+	RCoreFormat format;
+	RPrint *p = core_format_init (&format, ds->core, ds->at, fmt, valid? &ds->analop: NULL);
+	const char *spec = format.spec;
 	if (!size || (*spec && spec[1]) || *spec == 'p') {
 		const int format_size = r_print_format_sizeof (p, fmt, R_PRINT_MUSTSEE, 0);
 		if (format_size < 0) {

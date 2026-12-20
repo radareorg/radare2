@@ -429,6 +429,21 @@ static const char *str_callback(RNum *user, ut64 off, bool *ok) {
 
 #include "numvars.inc.c"
 
+R_IPI R_UNOWNED RPrint *core_format_init(R_OUT RCoreFormat *format, RCore *core, ut64 addr, const char *fmt, RAnalOp * R_NULLABLE op) {
+	RPrint *p = core->print;
+	const char *spec = r_print_format_byname (p, fmt);
+	format->spec = spec? spec: fmt;
+	if (!strpbrk (format->spec, "[?")) {
+		return p;
+	}
+	// Evaluate array expressions at the data address, including in nested formats.
+	format->ctx = (RCoreNumContext) { core, &format->num, addr, op };
+	format->num = (RNum) { .callback = numvar_context_callback, .userptr = &format->ctx, .value = p->num->value };
+	format->printer = *p;
+	format->printer.num = &format->num;
+	return &format->printer;
+}
+
 R_API RCore *r_core_new(void) {
 	RCore *c = R_NEW0 (RCore);
 	if (!r_core_init (c)) {

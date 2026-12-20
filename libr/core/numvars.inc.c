@@ -31,9 +31,11 @@ static ut64 invalid_numvar(RCoreNumContext *ctx, const char *str) {
 	return 0;
 }
 
+static ut64 numvar_context_callback(RNum *user, const char *str, bool *ok);
+
 static ut64 numvar_nested(RCoreNumContext *ctx, const char *expr, ut64 (*parse)(RNum *, const char *), bool *valid) {
 	RCoreNumContext nested = *ctx;
-	RNum num = { .callback = r_core_num_op, .userptr = &nested, .value = ctx->num->value };
+	RNum num = { .callback = numvar_context_callback, .userptr = &nested, .value = ctx->num->value };
 	nested.num = &num;
 	ut64 value = parse (&num, expr);
 	if (valid) {
@@ -1026,7 +1028,7 @@ static ut64 numvar_eval(RCoreNumContext *ctx, const char *str, bool *ok) {
 	return ret;
 }
 
-R_IPI ut64 r_core_num_op(RNum *user, const char *str, bool *ok) {
+static ut64 numvar_context_callback(RNum *user, const char *str, bool *ok) {
 	return numvar_eval ((RCoreNumContext *)user, str, ok);
 }
 
