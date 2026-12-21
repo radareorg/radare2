@@ -42,6 +42,33 @@ addr       attrs name
 EOF
 RUN
 
+NAME=anal.chain restores Thumb after following an ARM thunk
+FILE=malloc://64
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 00f006e800f00cf87047
+wx 000000ea @ 0x10
+wx 1eff2fe1 @ 0x18
+wx 7047 @ 0x20
+af
+afb @ 0
+axf @ 0
+axf @ 4
+afij @ 0x10~{[0].bits}
+afij @ 0x18~{[0].bits}
+afij @ 0x20~{[0].bits}
+EOF
+EXPECT=<<EOF
+0x00000000 0x0000000a 00:0000 10
+CALL 0x10 j.fcn.00000018
+CALL 0x18 fcn.00000018
+CALL 0x20 fcn.00000020
+32
+32
+16
+EOF
+RUN
+
 NAME=anal.chain=false arm64 bl through a b chain
 FILE=malloc://0x100
 CMDS=<<EOF
