@@ -326,7 +326,8 @@ while_end:
 			ptr[len - 1] = '\0';
 		}
 
-		if (*ptr) {
+		// comma-only words are empty keywords, keep modifiers active
+		if (*ptr && ptr[strspn (ptr, ",")]) {
 			if (!grep->str) {
 				grep->str = strdup (ptr);
 			} else {

@@ -1092,6 +1092,25 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=comma-only grep words keep modifiers active
+CMDS=<<EOF
+?e b\na~$,
+?e a\nb\nc~$,?
+?e 2\n3\n1~$,
+?e b\na~$,[0]
+EOF
+EXPECT=<<EOF
+a
+b
+3
+1
+2
+3
+a
+b
+EOF
+RUN
+
 NAME=json indent with escaped backslash before the closing quote
 FILE=malloc://512
 CMDS=<<EOF
