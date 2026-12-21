@@ -376,6 +376,8 @@ typedef struct r_anal_function_t {
 	int ninstr;
 	bool folded;
 	ut8 origin; // RAnalFcnOrigin
+	const char *module; // declaring module and object, interned in anal->constpool
+	const char *object;
 	ut32 attrs; // RAnalFcnAttr bits
 	bool has_changed; // true if function may have changed since last anaysis TODO: set this attribute where necessary
 	bool bp_frame;
@@ -1341,6 +1343,7 @@ R_API int r_anal_function_resize(RAnalFunction *fcn, int newsize);
 R_API bool r_anal_function_purity(RAnalFunction *fcn);
 R_API bool r_anal_function_set_attr(RAnalFunction *fcn, RAnalFcnAttr attr, bool enable);
 // NULL once idx is past the last attribute
+R_API void r_anal_function_set_owner(RAnalFunction *fcn, const char *module, const char *object);
 R_API const char *r_anal_function_origin_name(RAnalFcnOrigin origin);
 R_API bool r_anal_function_origin_parse(const char *name, RAnalFcnOrigin *origin);
 R_API const RAnalFcnAttrInfo *r_anal_function_attr_info(size_t idx);

@@ -3348,6 +3348,12 @@ static int fcn_print_json(RCore *core, RAnalFunction *fcn, bool dorefs, bool det
 	if (name) {
 		pj_ks (pj, "name", name);
 	}
+	if (fcn->module) {
+		pj_ks (pj, "module", fcn->module);
+	}
+	if (fcn->object) {
+		pj_ks (pj, "object", fcn->object);
+	}
 	if (fcn->origin) {
 		pj_ks (pj, "origin", r_anal_function_origin_name (fcn->origin));
 	}
@@ -3855,6 +3861,12 @@ static int fcn_print_legacy(RCore *core, RAnalFunction *fcn, bool dorefs) {
 	r_cons_printf (cons, "\nmidbbins: %.02f", b);
 	double ratbins = b? ((double)a / b): 0;
 	r_cons_printf (cons, "\nratbbins: %.02f", ratbins);
+	if (fcn->module) {
+		r_cons_printf (cons, "\nmodule: %s", fcn->module);
+	}
+	if (fcn->object) {
+		r_cons_printf (cons, "\nobject: %s", fcn->object);
+	}
 	if (fcn->origin) {
 		r_cons_printf (cons, "\norigin: %s", r_anal_function_origin_name (fcn->origin));
 	}

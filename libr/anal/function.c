@@ -2,6 +2,13 @@
 
 #include <r_anal_priv.h>
 
+R_API void r_anal_function_set_owner(RAnalFunction *fcn, const char *module, const char *object) {
+	R_RETURN_IF_FAIL (fcn && fcn->anal);
+	RStrConstPool *pool = &fcn->anal->constpool;
+	fcn->module = R_STR_ISNOTEMPTY (module)? r_str_constpool_get (pool, module): NULL;
+	fcn->object = R_STR_ISNOTEMPTY (object)? r_str_constpool_get (pool, object): NULL;
+}
+
 static bool get_functions_block_cb(RAnalBlock *block, void *user) {
 	RList *list = user;
 	RListIter *iter;

@@ -24,3 +24,17 @@ Existing function labels take precedence over a signature label, which
 takes precedence over the fallback. Clear the function label before
 rematching if you want to replace it. A match does not establish that
 a function is pure, safe to inline, or unreachable.
+
+## Declaring module and object
+
+Use `afim` and `afic` to read the current function's module and declaring
+class or object. Set them in that order with `afim Demo.dll` and
+`afic Example.View`. Changing or clearing the module clears the object.
+Use `afic-` to clear the object or `afim-` to clear both. Neither changes
+the origin. The optional JSON fields are `module` and `object`.
+
+Plugins use `r_anal_function_set_owner` to intern both strings for the
+analysis session. Leave missing fields NULL. If several declarations share
+one function, report only the common ownership. A module name alone does
+not prove application or library origin. These fields describe declarations,
+not a particular receiver instance. Reimport this metadata after reopening.

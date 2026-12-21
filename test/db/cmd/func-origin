@@ -42,3 +42,35 @@ sys
 0x00000000 lib sample
 EOF
 RUN
+
+NAME=Function ownership is independent of origin and scoped to the declaring module
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 554889e5909090909090909090909090c3
+af
+afim Demo App.dll
+afic Demo.View
+afim Demo App.dll
+afij~{[0].module}
+aflj~{[0].object}
+afio
+afio lib
+afic
+afim Other.dll
+afic
+afim
+afim-
+afim
+afio
+EOF
+EXPECT=<<EOF
+Demo App.dll
+Demo.View
+unk
+Demo.View
+Other.dll
+lib
+EOF
+RUN

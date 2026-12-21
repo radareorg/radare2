@@ -763,6 +763,8 @@ static RCoreHelpMessage help_msg_afi = {
 	"afi", "", "show information of the function",
 	"afi", "[.j*]", "function, variables and arguments",
 	"afiJ", " [addr|name]", "one detailed function as a JSON object (or null)",
+	"afim", "[-| module]", "show, clear or set declaring module (clears object on change)",
+	"afic", "[-| object]", "show, clear or set declaring class or object",
 	"afio", " [unk|app|lib|sys|rt]", "show or set function origin (unknown, application, library, system, runtime)",
 	"afia", "[?jq+-=] [attr]", "show/set function attributes (noreturn, inline, thunk, library, ...)",
 	"afii", "[?][-][import]", "show/add/delete imports used in function (see aii)",
@@ -6821,9 +6823,13 @@ static int cmd_af(RCore *core, const char *input) {
 				r_cons_cmd_help (core->cons, help_msg_afi);
 			}
 			break;
+		case 'm': // "afim"
+		case 'c': // "afic"
 		case 'o': { // "afio"
-			if (input[3] && input[3] != ' ') {
-				r_cons_cmd_help_match (core->cons, help_msg_afi, "afio", 0, false);
+			const bool owner = input[2] != 'o';
+			const bool clear = owner && !strcmp (input + 3, "-");
+			if (!clear && input[3] && input[3] != ' ') {
+				r_cons_cmd_help_match (core->cons, help_msg_afi, input[2] == 'm'? "afim": input[2] == 'c'? "afic": "afio", 0, false);
 				break;
 			}
 			RAnalFunction *fcn = r_anal_get_fcn_in (core->anal, core->addr, R_ANAL_FCN_TYPE_NULL);
@@ -6832,6 +6838,19 @@ static int cmd_af(RCore *core, const char *input) {
 				break;
 			}
 			const char *name = r_str_trim_head_ro (input + 3);
+			if (owner) {
+				const bool module = input[2] == 'm';
+				const char *current = module? fcn->module: fcn->object;
+				if (!*name) {
+					if (current) {
+						r_cons_println (core->cons, current);
+					}
+				} else if (clear || !current || strcmp (current, name)) {
+					const char *value = clear? NULL: name;
+					r_anal_function_set_owner (fcn, module? value: fcn->module, module? NULL: value);
+				}
+				break;
+			}
 			RAnalFcnOrigin origin;
 			if (!*name) {
 				r_cons_println (core->cons, r_anal_function_origin_name (fcn->origin));
