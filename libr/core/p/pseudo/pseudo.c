@@ -2466,6 +2466,48 @@ static bool pdc_structured_body(PDCState *state, int indent) {
 	return reducible;
 }
 
+static char *pdc_color_rows(RCore *core, char *line, RConsCodeColors *colors) {
+	const char *highlight = r_config_get (core->config, "asm.highlight");
+	const ut64 hl = R_STR_ISNOTEMPTY (highlight)? r_num_math (core->num, highlight): UT64_MAX;
+	const ut64 pc = r_reg_getv (core->anal->reg, "PC");
+	const char *addr_color = R_CONS_COLOR_DEF (addr, "");
+	const char *line_color = R_CONS_COLOR_DEF (linehl, Color_BGBLUE);
+	RStrBuf *out = r_strbuf_new ("");
+	while (*line) {
+		char *next = strchr (line, '\n');
+		if (next) {
+			*next++ = 0;
+		}
+		bool highlighted = false;
+		if (r_str_startswith (line, " 0x")) {
+			char *end;
+			ut64 addr = strtoull (line + 1, &end, 16);
+			if (r_str_startswith (end, " | ")) {
+				highlighted = hl != UT64_MAX && addr == hl;
+				r_strbuf_appendf (out, " %s%s%s", highlighted? line_color: "", addr_color, addr == pc? Color_INVERT: "");
+				r_strbuf_append_n (out, line + 1, end - line - 1);
+				r_strbuf_append (out, highlighted? Color_RESET_NOBG: Color_RESET);
+				line = end;
+			}
+		}
+		if (*line) {
+			char *code = r_print_code_tocolor (line, colors);
+			if (highlighted) {
+				code = r_str_replace (code, Color_RESET, Color_RESET_NOBG, true);
+			}
+			r_strbuf_append (out, code);
+			r_strbuf_append (out, Color_RESET);
+			free (code);
+		}
+		if (!next) {
+			break;
+		}
+		r_strbuf_append (out, "\n");
+		line = next;
+	}
+	return r_strbuf_drain (out);
+}
+
 static bool pdc_decompile_function(RCore *core, const char *input, PDCState *parent, const char *inline_prefix, char **inline_output) {
 	RCons *cons = r_core_get_cons (core);
 	bool show_c_headers = *input == 'c';
@@ -3040,7 +3082,7 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 			pdc_print_comment_cmds (core, s, structured);
 		} else if (r_config_get_i (state.core->config, "scr.color") > 0) {
 			RConsCodeColors codecolors = r_cons_codecolors (cons);
-			char *ss = r_print_code_tocolor (s, &codecolors);
+			char *ss = state.show_addr? pdc_color_rows (core, s, &codecolors): r_print_code_tocolor (s, &codecolors);
 			free (s);
 			s = ss;
 		}

@@ -3083,3 +3083,37 @@ EXPECT=<<EOF
 0x3
 EOF
 RUN
+
+NAME=pdcl uses theme addresses, PC inversion and line highlighting
+FILE=malloc://32
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 554889e5b82a0000005dc3
+af
+ar PC=1
+s 1
+ecd
+e scr.color=1
+ec addr red
+ec num green
+ec linehl . blue
+e asm.highlight=4
+pdcl 3
+e scr.color=0
+pdcl 3
+EOF
+EXPECT=<<EOF
+ [31m[7m0x00000001[0m |     rbp = rsp[0m
+ [44m[30m[31m0x00000004[27;22;24;25;28;39m |     eax = [32m0x2a[27;22;24;25;28;39m    [31m// '*' // 42[0m
+ [31m0x00000009[0m |     rbp = pop ()  [31m// rsp[0m
+ [31m0x0000000a[0m |     [35mreturn[0m[0m
+ [31m0x0000000a[0m | }[0m
+
+ 0x00000001 |     rbp = rsp
+ 0x00000004 |     eax = 0x2a    // '*' // 42
+ 0x00000009 |     rbp = pop ()  // rsp
+ 0x0000000a |     return
+ 0x0000000a | }
+
+EOF
+RUN
