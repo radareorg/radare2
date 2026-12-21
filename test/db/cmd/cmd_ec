@@ -145,6 +145,24 @@ EOF
 EXPECT_ERR=
 RUN
 
+NAME=ec none clears an explicit black background
+FILE=malloc://512
+CMDS=<<EOF
+ec num rgb:e0e0e0 rgb:000000
+ec*~^ec num
+ec num rgb:e0e0e0 none
+ec*~^ec num
+ec num brown none bold
+ec*~^ec num
+EOF
+EXPECT=<<EOF
+ec num rgb:e0e0e0 rgb:000000
+ec num rgb:e0e0e0
+ec num rgb:a52a2a . bold
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=ecd and eco bright
 FILE=malloc://512
 CMDS=<<EOF

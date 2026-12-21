@@ -430,6 +430,9 @@ static bool pal_parse(RCons *cons, const char *str, RColor *outcol, char *out, s
 		}
 		if (bgcolor && !strcmp (bgcolor, colors[i].name)) {
 			ok = true;
+			if (colors[i].rcolor.a == ALPHA_RESET) {
+				continue;
+			}
 			rcolor.a |= ALPHA_BG;
 			rcolor.r2 = colors[i].rcolor.r; // Initial color doesn't
 			rcolor.g2 = colors[i].rcolor.g; // have r2, g2, b2
