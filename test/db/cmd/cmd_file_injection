@@ -201,6 +201,17 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=prj r2 output keeps eval values on one line
+FILE=bins/prj/inject/eval-nl.rprj
+ARGS=-N
+CMDS=<<EOF
+.prj r2 bins/prj/inject/eval-nl.rprj
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
 NAME=table replay does not run commands from cells
 FILE=--
 CMDS=<<EOF
