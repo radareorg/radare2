@@ -197,6 +197,7 @@ static RCoreHelpMessage help_msg_aa = {
 	"aai", "[j]", "show info of all analysis parameters",
 	"aaj", " ", "analyze all jumps",
 	"aan", "[?][fgr]", "autoname functions (golang, noreturn propagation)",
+	"aaO", "", "recover declaring modules and objects from function symbols",
 	"aao", "", "analyze all objc references",
 	"aap", "", "find and analyze function preludes",
 	"aar", "[?] [len]", "analyze len bytes of instructions for references",
@@ -16289,6 +16290,8 @@ static void cmd_aae(RCore *core, const char *input) {
 	r_config_set_b (core->config, "log.hints", log_hints);
 }
 
+#include "cmd_anal_owners.inc.c"
+
 static bool cmd_anal_all(RCore *core, const char *input) {
 	if (*input == '?') {
 		r_cons_cmd_help (core->cons, help_msg_aa);
@@ -16491,6 +16494,13 @@ static bool cmd_anal_all(RCore *core, const char *input) {
 		break;
 	case 'T': // "aaT"
 		cmd_anal_aftertraps (core, input + 1);
+		break;
+	case 'O': // "aaO"
+		if (input[1]) {
+			r_cons_cmd_help_match (core->cons, help_msg_aa, "aaO", 0, true);
+		} else {
+			analyze_symbol_owners (core);
+		}
 		break;
 	case 'o': // "aao"
 		if (input[1] == '?') { // "aao?"

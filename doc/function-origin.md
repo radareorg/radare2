@@ -56,3 +56,13 @@ candidate context. Searching never assigns ownership.
 the optional strings as `module` and `object`. In `z*` scripts, `za name M`
 and `za name T` take base64-encoded values so punctuation and spaces survive
 a round trip. A generated signature omits bundle-local `metro:` module IDs.
+
+## Native binaries
+
+Run `aaO` after function analysis to import declaring scopes from exact
+function symbols. Existing owners take precedence. For aliases, keep the
+module only if all recognized declarations agree, and drop conflicting
+types. The pass reads Go package paths and pointer receivers, simple Swift
+module and nominal identifiers, Rust crate roots and C++ class metadata.
+It skips imports. A Rust path component alone cannot establish a class.
+The pass leaves origin unchanged and does not create functions.

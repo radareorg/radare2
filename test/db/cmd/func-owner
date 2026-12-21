@@ -1,0 +1,69 @@
+NAME=Go package and pointer receiver
+FILE=bins/elf/dwarf_go_tree
+ARGS=-e bin.relocs.apply=true
+CMDS=<<EOF
+s 0x405d50
+af
+aaO
+afim
+afic
+afim manual
+aaO
+afim
+afic
+EOF
+EXPECT=<<EOF
+runtime
+waitq
+manual
+EOF
+RUN
+
+NAME=Swift nominal owner and global function
+FILE=bins/elf/swift-klass
+ARGS=-e bin.relocs.apply=true
+CMDS=<<EOF
+af @ 0x10dc
+af @ 0x20d0
+aaO
+afim @ 0x10dc
+afic @ 0x10dc
+afim @ 0x20d0
+afic @ 0x20d0
+EOF
+EXPECT=<<EOF
+main
+SuperKlass
+main
+EOF
+RUN
+
+NAME=Rust legacy crate without inventing a class
+FILE=bins/elf/dwarf_rust_bubble
+ARGS=-e bin.relocs.apply=true
+CMDS=<<EOF
+s 0x5270
+af
+aaO
+afim
+afic
+EOF
+EXPECT=<<EOF
+rust
+EOF
+RUN
+
+NAME=C++ class from binary method metadata
+FILE=bins/elf/demangle-test-cpp
+ARGS=-e bin.relocs.apply=true
+CMDS=<<EOF
+s 0x1c80
+af
+aaO
+afim
+afic
+EOF
+EXPECT=<<EOF
+__gnu_cxx::new_allocator<int>
+EOF
+RUN
