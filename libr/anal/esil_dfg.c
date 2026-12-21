@@ -1976,6 +1976,23 @@ static bool collect_fold_inputs(RAnalEsilDFGFilter *filter, RGraphNode *producer
 	return true;
 }
 
+static bool replace_operand(RStrBuf *content, const char *name, const char *value) {
+	const char *expr = r_strbuf_get (content);
+	const size_t len = strlen (name);
+	const char *match = expr;
+	while ((match = strstr (match, name))) {
+		// Operands end with a comma, so result_8 must not match result_83.
+		if ((match == expr || match[-1] == ',') && match[len] == ',') {
+			char *replaced = r_str_newf ("%.*s%s%s", (int)(match - expr), expr, value, match + len);
+			const bool ok = replaced && r_strbuf_set (content, replaced);
+			free (replaced);
+			return ok;
+		}
+		match += len;
+	}
+	return true;
+}
+
 static bool fold_constant(REsil *esil, RAnalEsilDFGFilter *filter, RGraphNode *root, RAnalEsilDFGNode *op) {
 	RStrBuf expr = {0};
 	// Literal-only operations are already complete ESIL expressions.
@@ -2000,7 +2017,7 @@ static bool fold_constant(REsil *esil, RAnalEsilDFGFilter *filter, RGraphNode *r
 		&& r_strbuf_reserve (op->content, strlen (reduced));
 	if (ok && next) {
 		RAnalEsilDFGNode *consumer = (*next)->data;
-		ok = r_strbuf_replace (consumer->content, r_strbuf_get (result->content), reduced);
+		ok = replace_operand (consumer->content, r_strbuf_get (result->content), reduced);
 	}
 	if (ok) {
 		r_strbuf_fini (result->content);

@@ -155,6 +155,35 @@ static bool test_dfg_fold_live_inputs(void) {
 	mu_end;
 }
 
+static bool test_dfg_fold_operand_names(void) {
+	RIO *io;
+	RAnal *anal = dfg_anal_new (&io);
+	RStrBuf expr = {0};
+	RStrBuf want = {0};
+	r_strbuf_set (&expr, "1,2,+,edi");
+	r_strbuf_set (&want, "edi");
+	int i;
+	// Cover sums whose result name is a prefix of the other operand name.
+	for (i = 0; i < 40; i++) {
+		r_strbuf_append (&expr, ",1,+");
+		r_strbuf_append (&want, ",1,+");
+		char *input = r_str_newf ("%s,SWAP,-,ecx,=", r_strbuf_get (&expr));
+		char *expected = r_str_newf ("%s,0x3,-,ecx,=", r_strbuf_get (&want));
+		RAnalEsilDFG *dfg = r_anal_esil_dfg_expr (anal, NULL, input, false, false);
+		mu_assert_notnull (dfg, "build swapped graph");
+		r_anal_esil_dfg_fold_const (anal, dfg);
+		mu_assert_true (dfg_reg_is (dfg, "ecx", expected), "replace only the folded operand");
+		r_anal_esil_dfg_free (dfg);
+		free (input);
+		free (expected);
+	}
+	r_strbuf_fini (&expr);
+	r_strbuf_fini (&want);
+	r_anal_free (anal);
+	r_io_free (io);
+	mu_end;
+}
+
 static bool filter_is(RAnal *anal, const char *expr, const char *reg, const char *expected) {
 	RStrBuf *filtered = r_anal_esil_dfg_filter_expr (anal, expr, reg, false, false);
 	const bool ok = filtered && !strcmp (r_strbuf_get (filtered), expected);
@@ -270,6 +299,7 @@ int main(int argc, char **argv) {
 	mu_run_test (test_lemon_const_folder);
 	mu_run_test (test_dfg_fold_batch);
 	mu_run_test (test_dfg_fold_live_inputs);
+	mu_run_test (test_dfg_fold_operand_names);
 	mu_run_test (test_dfg_conditional);
 	mu_run_test (test_dfg_compare);
 	mu_run_test (test_dfg_control_flow);
