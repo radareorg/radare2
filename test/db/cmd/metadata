@@ -557,6 +557,20 @@ ascii[12] "hello world"
 EOF
 RUN
 
+NAME=Css defines each string once
+FILE=malloc://64
+CMDS=<<EOF
+wx 61616101626262006363630064646401656565
+Css 19
+Cs
+EOF
+EXPECT=<<EOF
+0x00000000 ascii[8] "aaa\x01bbb"
+0x00000008 ascii[4] "ccc"
+0x0000000c ascii[8] "ddd\x01eee"
+EOF
+RUN
+
 NAME=Cd : data
 FILE=malloc://1024
 CMDS=<<EOF

@@ -904,6 +904,7 @@ typedef struct {
 	ut64 addr;
 	ut8 *buf;
 	int bufsz;
+	ut64 next; // delta in buf where the last defined string ends
 	bool first;
 } StringSearchOptions;
 
@@ -932,12 +933,17 @@ static int cb_strhit(RSearchKeyword * R_NULLABLE kw, void *user, ut64 where) {
 		}
 	}
 	const ut64 delta = where - sso->addr;
+	if (delta < sso->next) {
+		// already covered by the previous string, which runs until its null terminator
+		return true;
+	}
 	const char *name = (const char *)(sso->buf + delta);
 	const size_t maxlen = sso->bufsz - delta;
 	char *hname = r_str_ndup (name, maxlen);
 	if (hname) {
 		const size_t n = strlen (hname) + 1;
 		r_meta_set (sso->core->anal, R_META_TYPE_STRING, where, n, hname);
+		sso->next = delta + n;
 		free (hname);
 	}
 	return true;
