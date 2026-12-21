@@ -10,6 +10,7 @@
 typedef struct {
 	ut64 start;
 	ut64 file_offset;
+	ut64 size;
 } dmp_page_desc;
 
 struct r_bin_dmp64_obj_t {

@@ -63,7 +63,7 @@ BITMAP_DUMP:
   BitmapSize : 0x00040000
   Pages : 0x0000544b
 --
-21581
+400
 --
 - offset -   0 1  2 3  4 5  6 7  8 9  A B  C D  E F  0123456789ABCDEF
 0x00001000  0000 0000 0000 0000 0000 f9ff 0000 0000  ................
@@ -105,5 +105,43 @@ format   null
 --
 format   dmp64
 0x00000000 0x00001000 -r-- Memory_Section
+EOF
+RUN
+
+NAME=: DMP contiguous pages share one section
+FILE=malloc://0x6000
+CMDS=<<EOF
+w PAGEDU64
+wv4 2 @ 0x88
+wv8 4 @ 0x90
+wv8 0x10 @ 0x98
+wv8 3 @ 0xa0
+wv8 0x20 @ 0xa8
+wv8 1 @ 0xb0
+wv4 1 @ 0xf98
+oba 0
+iSq
+iS~Memory[1,2]
+?e --
+wv4 5 @ 0xf98
+w SDMPDUMP @ 0x2000
+wv8 0x3000 @ 0x2020
+wv8 3 @ 0x2028
+wv8 8 @ 0x2030
+wx 0d @ 0x2038
+oba 0
+iSq
+iS~Memory[1,2]
+EOF
+EXPECT=<<EOF
+0x00010000 0x00013000 -r-- Memory_Section
+0x00020000 0x00021000 -r-- Memory_Section_1
+0x00002000 0x3000
+0x00005000 0x1000
+--
+0x00000000 0x00001000 -r-- Memory_Section
+0x00002000 0x00004000 -r-- Memory_Section_1
+0x00003000 0x1000
+0x00004000 0x2000
 EOF
 RUN

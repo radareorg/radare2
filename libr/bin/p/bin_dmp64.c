@@ -90,9 +90,9 @@ static bool sections_vec(RBinFile *bf) {
 		RBinSection *ptr = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
 		ptr->name = strdup ("Memory_Section");
 		ptr->paddr = page->file_offset;
-		ptr->size = DMP_PAGE_SIZE;
+		ptr->size = page->size;
 		ptr->vaddr = page->start;
-		ptr->vsize = DMP_PAGE_SIZE;
+		ptr->vsize = page->size;
 		ptr->add = true;
 		ptr->perm = R_PERM_R;
 	}

@@ -2,6 +2,20 @@
 
 #include "dmp64.h"
 
+// pages that are contiguous in memory and in the file share one descriptor
+static void add_pages(struct r_bin_dmp64_obj_t *obj, ut64 start, ut64 file_offset, ut64 size) {
+	dmp_page_desc *last = r_list_last (obj->pages);
+	if (last && start > last->start && start - last->start == last->size && file_offset - last->file_offset == last->size) {
+		last->size += size;
+		return;
+	}
+	dmp_page_desc *page = R_NEW0 (dmp_page_desc);
+	page->start = start;
+	page->file_offset = file_offset;
+	page->size = size;
+	r_list_append (obj->pages, page);
+}
+
 static int r_bin_dmp64_init_memory_runs(struct r_bin_dmp64_obj_t *obj) {
 	dmp64_p_memory_desc *mem_desc = &obj->header->PhysicalMemoryBlockBuffer;
 	if (!memcmp (mem_desc, DMP_UNUSED_MAGIC, 4)) {
@@ -51,14 +65,8 @@ static int r_bin_dmp64_init_memory_runs(struct r_bin_dmp64_obj_t *obj) {
 			R_LOG_WARN ("Invalid PageCount");
 			return false;
 		}
-		ut64 j;
-		for (j = 0; j < page_count; j++) {
-			dmp_page_desc *page = R_NEW0 (dmp_page_desc);
-			page->start = (base_page + j) * DMP_PAGE_SIZE;
-			page->file_offset = base + num_page * DMP_PAGE_SIZE;
-			r_list_append (obj->pages, page);
-			num_page++;
-		}
+		add_pages (obj, base_page * DMP_PAGE_SIZE, base + num_page * DMP_PAGE_SIZE, page_count * DMP_PAGE_SIZE);
+		num_page += page_count;
 	}
 	if (expected_pages != num_page) {
 		R_LOG_WARN ("Number of Pages not matches");
@@ -140,10 +148,7 @@ static int r_bin_dmp64_init_bmp_pages(struct r_bin_dmp64_obj_t *obj) {
 			r_bitmap_free (bitmap);
 			return false;
 		}
-		dmp_page_desc *page = R_NEW0 (dmp_page_desc);
-		page->start = (ut64)i * DMP_PAGE_SIZE;
-		page->file_offset = paddr_base + num_bitset * DMP_PAGE_SIZE;
-		r_list_append (obj->pages, page);
+		add_pages (obj, (ut64)i * DMP_PAGE_SIZE, paddr_base + num_bitset * DMP_PAGE_SIZE, DMP_PAGE_SIZE);
 		num_bitset++;
 		i++;
 	}
