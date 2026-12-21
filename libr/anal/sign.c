@@ -1420,13 +1420,10 @@ static bool closest_match_update(RSignItem *it, ClosestMatchData *data) {
 		int sizea = it->bytes->size;
 		int sizeb = data->test->bytes->size;
 		if (pivot > 0.0) {
-			// bytes distance is slow. To avoid it, we can do quick maths to
-			// see if the highest possible score would be good enough to change
-			// results
-			double maxscore = R_MIN (sizea, sizeb) / R_MAX (sizea, sizeb);
-			if (div > 0) {
-				maxscore = (maxscore + score) / div;
-			}
+			// Even a perfect prefix incurs the length difference in Levenshtein edits.
+			const int longer = R_MAX (sizea, sizeb);
+			const double best = longer? 1.0 - (double)abs (sizea - sizeb) / longer: 1.0;
+			const double maxscore = (best + score) / (div + 1);
 			if (maxscore < pivot) {
 				r_sign_item_free (it);
 				return true;

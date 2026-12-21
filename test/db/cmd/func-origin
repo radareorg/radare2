@@ -74,3 +74,23 @@ Other.dll
 lib
 EOF
 RUN
+
+NAME=Closest signatures keep unequal lengths above threshold
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 554889e5909090909090909090909090c3
+af
+e zign.graph=false
+za short b 554889e5909090909090909090909090
+e zign.threshold=0.8
+zbj 1~{[0].name}
+e zign.threshold=0.95
+zbj 1
+EOF
+EXPECT=<<EOF
+short
+[]
+EOF
+RUN
