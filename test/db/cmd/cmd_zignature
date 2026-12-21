@@ -1914,6 +1914,27 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=z/ preserves the flag space when all metrics are disabled
+FILE=malloc://64
+CMDS=<<EOF
+fs selected
+e zign.bytes=false
+e zign.graph=false
+e zign.refs=false
+e zign.types=false
+e zign.offset=false
+e zign.hash=false
+z/
+fss
+EOF
+EXPECT=<<EOF
+0  selected (selected)
+EOF
+EXPECT_ERR=<<EOF
+ERROR: No zign types enabled
+EOF
+RUN
+
 NAME=z/f restores the flag space when there are no functions
 FILE=malloc://64
 ARGS=-e log.level=1
