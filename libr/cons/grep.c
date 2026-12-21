@@ -192,8 +192,7 @@ R_API void r_cons_grep_expression(RCons *cons, const char *str) {
 					}
 					goto cleanup;
 				}
-				ptr++;
-				break;
+				goto while_end;
 			case '{':
 				if (ptr[1] == ':') {
 					grep->human = true; // human friendly indentation ij~{:
