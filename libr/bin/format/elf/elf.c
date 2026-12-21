@@ -3398,16 +3398,33 @@ static bool read_core_note(ELFOBJ *eo, const Elf_(Phdr) *p, ut64 *offset, Elf_(N
 	return true;
 }
 
+// segments do not overlap in the file, so all the note segments of a core fit in it
+static bool core_notes_fit(ELFOBJ *eo, const Elf_(Phdr) *p, ut64 *notes_size) {
+	const ut64 size = r_buf_size (eo->b);
+	if (p->p_offset < size) {
+		*notes_size += R_MIN (p->p_filesz, size - p->p_offset);
+	}
+	if (*notes_size > size) {
+		R_LOG_WARN ("Ignoring overlapping note segments");
+		return false;
+	}
+	return true;
+}
+
 ut8 *Elf_(grab_regstate)(ELFOBJ *eo, int *len) {
 	const reginfo_t *regs = core_reginfo (eo);
 	if (!eo->phdr || !regs) {
 		return NULL;
 	}
+	ut64 notes_size = 0;
 	size_t i;
 	for (i = 0; i < eo->phnum; i++) {
 		Elf_(Phdr) *p = &eo->phdr[i];
 		if (p->p_type != PT_NOTE) {
 			continue;
+		}
+		if (!core_notes_fit (eo, p, &notes_size)) {
+			break;
 		}
 		ut64 offset = 0, desc;
 		Elf_(Nhdr) note;
@@ -4958,11 +4975,15 @@ static void add_core_sections(ELFOBJ *eo) {
 		return;
 	}
 	ut32 first_tid = 0, tid = 0;
+	ut64 notes_size = 0;
 	size_t i;
 	for (i = 0; i < eo->phnum; i++) {
 		Elf_(Phdr) *p = &eo->phdr[i];
 		if (p->p_type != PT_NOTE) {
 			continue;
+		}
+		if (!core_notes_fit (eo, p, &notes_size)) {
+			break;
 		}
 		ut64 offset = 0, desc;
 		Elf_(Nhdr) note;
@@ -6565,11 +6586,15 @@ ut64 Elf_(v2p)(ELFOBJ *eo, ut64 vaddr) {
 }
 
 static bool get_nt_file_maps(ELFOBJ *eo, HtUP *maps_by_addr) {
+	ut64 notes_size = 0;
 	size_t ph;
 	for (ph = 0; ph < eo->phnum; ph++) {
 		Elf_(Phdr) *p = &eo->phdr[ph];
 		if (p->p_type != PT_NOTE) {
 			continue;
+		}
+		if (!core_notes_fit (eo, p, &notes_size)) {
+			break;
 		}
 
 		const size_t elf_nhdr_size = sizeof (Elf_(Nhdr));
