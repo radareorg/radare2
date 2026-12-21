@@ -1236,3 +1236,22 @@ EXPECT=<<EOF
 original
 EOF
 RUN
+
+NAME=panels AI Chat without the optional plugin
+FILE=malloc://512
+TIMEOUT=10
+CMDS=<<END
+e scr.wheel=false
+e scr.cols=120
+e scr.rows=30
+"$capture=v @e:scr.interactive=true > $panel"
+"<er2ai -Vp\nQ"
+$capture > /dev/null
+cat $panel~Install or update r2ai~?
+cat $panel~r2pm -ci r2ai~?
+END
+EXPECT=<<EOF
+1
+1
+EOF
+RUN

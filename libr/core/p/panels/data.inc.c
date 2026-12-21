@@ -41,7 +41,7 @@ static const char *menus_View_Debug[] = {
 };
 
 static const char *menus_View_Other[] = {
-	"Console", "Open Files", "IO Maps", "Database", "Filesystem Tree"
+	"Console", "Open Files", "IO Maps", "Database", "Filesystem Tree", "AI Chat"
 };
 
 static const char *menus_settings_disassembly[] = {
@@ -109,7 +109,7 @@ static RCoreHelpMessage help_msg_panels = {
 	"F",        "remove all the filters",
 	"g",        "go/seek to given offset",
 	"G",        "go/seek to highlight",
-	"i",        "overwrite bytes at the cursor or start of the selection",
+	"i",        "overwrite bytes or type in AI Chat (Esc returns to panels)",
 	"I",        "insert assembly",
 	"Mouse",    "click a byte to select it, drag to select a range, right-click for panel settings",
 	"Scrollbar", "click or drag the scrollbars of cached contents",
@@ -223,6 +223,7 @@ static const struct {
 };
 
 static const ModalEntryDef modal_entries_db[] = {
+	{ "AI Chat", "r2ai -Vp", NULL, PANEL_CACHE_OFF },
 	{ "Assembly Strings", "/az", NULL, PANEL_CACHE_ON },
 	{ "Backtrace", "dbt", NULL },
 	{ "Basic Blocks", "afb", NULL },

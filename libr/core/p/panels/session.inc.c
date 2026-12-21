@@ -1,10 +1,17 @@
 /* radare2 - LGPL - Copyright 2014-2026 - pancake, vane11ope */
 
+static bool panels_chat_response(char *result) {
+	bool active = result && !strcmp (result, "1");
+	free (result);
+	return active;
+}
+
 static void panels_process(RCore *core, RPanels *panels) {
 	if (!panels) {
 		return;
 	}
 	int i, okey, key;
+	bool capture = false;
 	RPanelsRoot *panels_root = core->panels_root;
 	RPanels *prev;
 	prev = core->panels;
@@ -42,20 +49,42 @@ repeat:
 	r_panels_layout_refresh (core);
 	RPanel *cur = r_panels_get_cur_panel (panels);
 	r_cons_set_raw (core->cons, true);
-	if (panels->fun == PANEL_FUN_SNOW || panels->fun == PANEL_FUN_SAKURA) {
-		if (panels->mode == PANEL_MODE_MENU) {
-			panels->fun = PANEL_FUN_NOFUN;
-			r_panels_reset_snow (panels);
-			goto repeat;
+	const bool chat_panel = cur->model->print_cb == print_chat_cb;
+	bool chat = chat_panel;
+	if (panels->mode != PANEL_MODE_ZOOM) {
+		for (i = 0; !chat && i < panels->n_panels; i++) {
+			chat = r_panels_get_panel (panels, i)->model->print_cb == print_chat_cb;
 		}
-		okey = r_cons_readchar_timeout (core->cons, 300);
-		if (okey == -1) {
-			cur->view->refresh = true;
-			goto repeat;
+	}
+	chat = chat && r_config_node_get (core->config, "r2ai.async");
+	const bool animate = panels->fun == PANEL_FUN_SNOW || panels->fun == PANEL_FUN_SAKURA;
+	if (animate && panels->mode == PANEL_MODE_MENU) {
+		panels->fun = PANEL_FUN_NOFUN;
+		r_panels_reset_snow (panels);
+		goto repeat;
+	}
+	if (animate || chat) {
+		while ((okey = r_cons_readchar_timeout (core->cons, chat? 150: 300)) == -1) {
+			char *change = animate? NULL: r_core_cmd_str (core, "r2ai -Vpp");
+			if (change && !strcmp (change, "wait")) {
+				free (change);
+				continue;
+			}
+			if (animate || panels_chat_response (change)) {
+				cur->view->refresh = true;
+				goto repeat;
+			}
+			okey = r_cons_readchar (core->cons);
+			break;
 		}
 	} else {
 		okey = r_cons_readchar (core->cons);
 	}
+	if (capture && chat_panel && chat) {
+		capture = panels_chat_response (r_core_cmd_strf (core, "r2ai -Vpk %d", okey));
+		goto repeat;
+	}
+	capture = false;
 
 	key = r_cons_arrow_to_hjkl (core->cons, okey);
 virtualmouse:
@@ -532,7 +561,11 @@ virtualmouse:
 		}
 		break;
 	case 'i':
-		insert_value (core, 'x');
+		if (chat_panel) {
+			capture = chat && panels_chat_response (r_core_cmd_str (core, "r2ai -Vpk -1"));
+		} else {
+			insert_value (core, 'x');
+		}
 		break;
 	case 'I':
 		insert_value (core, 'a');
