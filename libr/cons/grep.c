@@ -457,9 +457,11 @@ static int cmp(const void *a, const void *b, void *user) {
 	bool na_num = r_str_isnumber (ca);
 	bool nb_num = r_str_isnumber (cb);
 	if (na_num && nb_num) {
-		st64 na = (st64)r_num_get (NULL, ca);
-		st64 nb = (st64)r_num_get (NULL, cb);
-		int ret = (na > nb) - (na < nb);
+		ut64 na = r_num_get (NULL, ca);
+		ut64 nb = r_num_get (NULL, cb);
+		bool aneg = *ca == '-' && na;
+		bool bneg = *cb == '-' && nb;
+		int ret = aneg != bneg? bneg - aneg: (na > nb) - (na < nb);
 		free (da);
 		free (db);
 		return ret;

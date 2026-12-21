@@ -702,6 +702,7 @@ CMDS=<<EOF
 ?e 3\n2\n4\n1~$!!
 ?e 12y\n12x~$
 ?e -1\n2\n-2~$
+?e 9223372036854775808\n9\n010\n-1\n0~$
 EOF
 EXPECT=<<EOF
 -- alphabetical sort --
@@ -724,6 +725,11 @@ EXPECT=<<EOF
 -2
 -1
 2
+-1
+0
+010
+9
+9223372036854775808
 EOF
 RUN
 
