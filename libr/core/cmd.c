@@ -2436,7 +2436,7 @@ static int cmd_interpret(void *data, const char *input) {
 				RCmdAliasVal *v = r_cmd_alias_get (core->rcmd, script_file + 1);
 				if (v) {
 					char *cmd_text = r_cmd_alias_val_strdup (v);
-					r_core_cmd0 (core, cmd_text);
+					r_core_cmd_lines (core, cmd_text);
 					free (cmd_text);
 				} else {
 					R_LOG_ERROR ("No such alias \"$%s\"", script_file+1);

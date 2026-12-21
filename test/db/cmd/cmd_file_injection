@@ -88,3 +88,18 @@ safe value
 
 EOF
 RUN
+
+NAME=alias replay runs every raw call line
+FILE=malloc://512
+CMDS=<<EOF
+$s=base64:J2ZzIG9uZQonZnMrdHdvCidmIGJhciAxIDB4MTAK
+. $s
+fss
+f~bar
+EOF
+EXPECT=<<EOF
+0  one
+1  two (selected)
+0x00000010 1 bar
+EOF
+RUN
