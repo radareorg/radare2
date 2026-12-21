@@ -2339,6 +2339,23 @@ static ut64 open_aslr_base(RIO *io) {
 	return gap <= UT64_MAX - base? base + gap: base;
 }
 
+static bool restore_after_failed_project_open(RCore *core, int fd, int saved_fd, ut32 saved_id) {
+	RBinFile *bf = r_bin_cur (core->bin);
+	RBinPlugin *plugin = r_bin_file_cur_plugin (bf);
+	if (!plugin || bf->fd != fd || strcmp (plugin->meta.name, "prj")) {
+		return false;
+	}
+	r_bin_file_delete (core->bin, bf->id);
+	r_io_fd_close (core->io, fd);
+	if (saved_fd >= 0) {
+		r_io_use_fd (core->io, saved_fd);
+	}
+	if (saved_id != UT32_MAX) {
+		r_bin_file_set_cur_by_id (core->bin, saved_id);
+	}
+	return true;
+}
+
 static int cmd_open(void *data, const char *input) {
 	RCore *core = (RCore*)data;
 	int perms = R_PERM_R;
@@ -2622,11 +2639,16 @@ static int cmd_open(void *data, const char *input) {
 					baddr = next_base;
 				}
 			}
+			const int saved_fd = r_io_fd_get_current (core->io);
+			RBinFile *previous = r_bin_cur (core->bin);
+			const ut32 saved_id = previous? previous->id: UT32_MAX;
 			if ((file = r_core_file_open (core, argv0, perms, addr))) {
 				fd = file->fd;
 				r_core_return_value (core, fd);
-				r_core_bin_load (core, argv0, baddr);
-				if (*input == '+') { // "o+"
+				if (!r_core_bin_load (core, argv0, baddr)
+						&& restore_after_failed_project_open (core, fd, saved_fd, saved_id)) {
+					r_core_return_value (core, -1);
+				} else if (*input == '+') { // "o+"
 					RIODesc *desc = r_io_desc_get (core->io, fd);
 					if (desc && (desc->perm & R_PERM_W)) {
 						RListIter *iter;

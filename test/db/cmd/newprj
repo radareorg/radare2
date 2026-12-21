@@ -1708,3 +1708,58 @@ EXPECT_ERR=<<END
 WARN: Skipping project map with disallowed URI handler
 END
 RUN
+
+NAME=newprj interactive o defaults to keeping the current session
+FILE=malloc://32
+CMDS=<<END
+f keep=42
+s 7
+wx ab
+e scr.interactive=true
+o bins/prj/mallocmap.rprj
+e scr.interactive=false
+f~keep
+oq
+obq
+s
+p8 1
+END
+EXPECT=<<END
+0x0000002a 1 keep
+3
+0
+0x7
+ab
+END
+RUN
+
+NAME=newprj interactive o protects flags with no open files
+FILE=malloc://32
+CMDS=<<END
+o-*
+f keep=42
+e scr.interactive=true
+o bins/prj/mallocmap.rprj
+e scr.interactive=false
+f~keep
+oq
+obq
+END
+EXPECT=<<END
+0x0000002a 1 keep
+END
+RUN
+
+NAME=newprj interactive startup opens the project without confirmation
+FILE=bins/prj/mallocmap.rprj
+ARGS=-e scr.interactive=true
+CMDS=<<END
+e scr.interactive=false
+o
+END
+EXPECT=<<END
+ 3 * rw- 0x00000010 malloc://16
+END
+EXPECT_ERR=<<END
+END
+RUN

@@ -47,17 +47,32 @@ static RCmdResult prj_save(RCmdContext *ctx, const char *file) {
 	return (RCmdResult) { .status = r_core_newprj_save (core, file)? 0: 1 };
 }
 
+static bool prj_is_startup_file(RCmdContext *ctx, const char *file) {
+	// The parent is the prj invocation. An enclosing command means an existing session.
+	if (ctx->parent && ctx->parent->parent) {
+		return false;
+	}
+	RCore *core = ctx->user;
+	RBinFile *bf = r_bin_cur (core->bin);
+	if (!bf || !bf->file || strcmp (bf->file, file)) {
+		return false;
+	}
+	RBinPlugin *plugin = r_bin_file_cur_plugin (bf);
+	if (!plugin || strcmp (plugin->meta.name, "prj")) {
+		return false;
+	}
+	return r_io_fd_get_lowest (core->io) == bf->fd
+		&& r_io_fd_get_highest (core->io) == bf->fd;
+}
+
 static RCmdResult prj_open(RCmdContext *ctx, const char *file) {
 	RCore *core = ctx->user;
 	if (!r_file_exists (file)) {
 		R_LOG_ERROR ("Cannot find project file: %s", file);
 		return (RCmdResult) { .status = 1 };
 	}
-	// nothing to discard when the session is the project file being opened
-	RBinFile *bf = r_bin_cur (core->bin);
-	RBinPlugin *plugin = r_bin_file_cur_plugin (bf);
-	const bool reopen = plugin && !strcmp (plugin->meta.name, "prj") && bf->file && !strcmp (bf->file, file);
-	if (!reopen && r_config_get_b (core->config, "scr.interactive")
+	if (r_config_get_b (core->config, "scr.interactive")
+			&& !prj_is_startup_file (ctx, file)
 			&& !r_cons_yesno (ctx->cons, 'n', "Opening a project discards the current session (files, flags, anal, config). Continue? (y/N)")) {
 		R_LOG_INFO ("Aborted");
 		return (RCmdResult) { .status = 1 };
