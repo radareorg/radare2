@@ -349,3 +349,19 @@ EXPECT_ERR=<<EOF
 WARN: CoreSymbolication line info covers more than the element can describe, truncated
 EOF
 RUN
+
+NAME=Xcode symbols cache sections are listed but not mapped
+FILE=bins/mach0/E0055E1F-DFC2-3F7D-AC52-A3B1DCF6A1C7.symbols
+CMDS=<<EOF
+om~?
+iSS~__TEXT
+f~segment.__TEXT
+p8 4 @ 0x100005b84
+EOF
+EXPECT=<<EOF
+0
+1   0x00000000    0x8000 0x100000000       0x8000 -r-x 0x0   MAP  __TEXT
+0x100000000 32768 segment.__TEXT
+ffffffff
+EOF
+RUN
