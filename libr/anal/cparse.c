@@ -1,6 +1,7 @@
 /* radare - LGPL - Copyright 2013-2026 - pancake */
 
 #include <r_anal.h>
+#include <r_anal_priv.h>
 
 R_IPI char* kvc_parse(const char* header_content, int ptr_size, char **errmsg);
 R_IPI int kvc_type_size(const char *name, int dimension, int ptr_size);
@@ -17,7 +18,7 @@ static RAnalPlugin *resolve_plugin (RAnal *anal, int type) {
 }
 
 static int cparse_ptr_size(RAnal *anal) {
-	const int bits = (anal && anal->config)? anal->config->bits: 0;
+	const int bits = (anal && anal->config)? r_anal_type_word_bits (anal): 0;
 	return bits > 0? bits / 8: 8;
 }
 

@@ -59,14 +59,6 @@ static void load_types_from(RAnal *anal, const char *fmt, ...) {
 	free (name);
 }
 
-// Word size the type databases are selected by. Thumb is a mode of 32-bit ARM
-// code that analysis enters and leaves per function: it shares the types of the
-// ARM code around it, so the switch must not select (and reload) another set.
-static int types_bits(RAnal *anal) {
-	const int bits = anal->config->bits;
-	return (bits == 16 && r_str_startswith (anal->config->arch, "arm"))? 32: bits;
-}
-
 static void load_type_bundle(RAnal *anal, const char *names, Sdb *loaded) {
 	if (R_STR_ISEMPTY (names)) {
 		return;
@@ -88,7 +80,7 @@ static void load_type_bundle(RAnal *anal, const char *names, Sdb *loaded) {
 		}
 		if (state == 1) {
 			load_types_from (anal, "%s", name);
-			load_types_from (anal, "%s-%d", name, types_bits (anal));
+			load_types_from (anal, "%s-%d", name, r_anal_type_word_bits (anal));
 			sdb_num_set (loaded, name, 2, 0);
 			free (r_list_pop_head (pending));
 			continue;
@@ -149,7 +141,7 @@ R_API void r_anal_types_prepare(RAnal *anal) {
 	R_RETURN_IF_FAIL (anal && anal->config && anal->sdb_types);
 	RAnalPriv *priv = R_ANAL_PRIV (anal);
 	const char *arch = anal->config->arch;
-	const int bits = types_bits (anal);
+	const int bits = r_anal_type_word_bits (anal);
 	const char *os = anal->config->os;
 	const bool merge = !priv->types_loaded_bits && !sdb_isempty (anal->sdb_types);
 
@@ -202,7 +194,7 @@ R_API void r_anal_types_reload(RAnal *anal, const char *dir_prefix, const char *
 		priv->types_dirty = true;
 	}
 	const char *arch = anal->config->arch;
-	const int bits = types_bits (anal);
+	const int bits = r_anal_type_word_bits (anal);
 	// Check if types need to be reloaded due to bits change
 	if (!priv->types_dirty && priv->types_loaded_bits == bits) {
 		return;
@@ -265,7 +257,7 @@ R_API ut64 r_anal_type_bitsize(RAnal *anal, const char *type) {
 	ut64 bits = r_type_get_bitsize (anal->sdb_types, type);
 	if (bits && strchr (effective, '*')) {
 		const ut64 pointer_bits = r_type_get_bitsize (anal->sdb_types, "void *");
-		if (r_mul_overflow (bits / pointer_bits, (ut64)anal->config->bits, &bits)) {
+		if (r_mul_overflow (bits / pointer_bits, (ut64)r_anal_type_word_bits (anal), &bits)) {
 			bits = 0;
 		}
 	}

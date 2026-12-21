@@ -2,6 +2,8 @@
 
 #if R_INCLUDE_BEGIN
 
+#include <r_anal_priv.h>
+
 // clang-format off
 
 static RCoreHelpMessage help_msg_t = {
@@ -856,6 +858,7 @@ static void print_struct_union_in_c_format(RCore *core, Sdb *TDB, SdbForeachCall
 	SdbList *l = sdb_foreach_list_filter (TDB, filter, true);
 	const char *space = "";
 	bool match = false;
+	const int ptr_size = R_MAX (1, r_anal_type_word_bits (core->anal) / 8);
 
 	RStrBuf *sb = r_strbuf_new ("");
 
@@ -875,7 +878,6 @@ static void print_struct_union_in_c_format(RCore *core, Sdb *TDB, SdbForeachCall
 		}
 		r_strbuf_appendf (sb, "%s %s {%s", sdbkv_value (kv), name, multiline? "\n": "");
 		const bool is_struct = !strcmp (sdbkv_value (kv), "struct");
-		const int ptr_size = R_MAX (1, (int)core->anal->config->bits / 8);
 		ut64 run = 0;
 		char *p, *var = r_str_newf ("%s.%s", sdbkv_value (kv), name);
 		for (n = 0; (p = sdb_array_get (TDB, var, n, NULL)); n++) {
@@ -1369,6 +1371,7 @@ static void print_func_with_offsets(RCore *core, Sdb *TDB, const char *arg) {
 	bool match = false;
 	bool use_color = r_config_get_i (core->config, "scr.color") > 0;
 	bool show_xrefs = r_config_get_b (core->config, "types.xrefs");
+	const int ptr_size = r_anal_type_word_bits (core->anal) / 8;
 
 	const char *color_addr = "";
 	const char *color_type = "";
@@ -1456,7 +1459,7 @@ static void print_func_with_offsets(RCore *core, Sdb *TDB, const char *arg) {
 					color_comment, "varargs", color_reset);
 				type_size = 0;
 			} else {
-				type_size = type_bytesize (core->anal, type, core->anal->config->bits / 8);
+				type_size = type_bytesize (core->anal, type, ptr_size);
 				r_strbuf_appendf (sb, "%s0x%08x%s   %s%s%s %s%s%s%s // %s%s\n",
 					color_addr, current_offset, color_reset,
 					color_type, type, color_reset,
@@ -1743,6 +1746,7 @@ static bool printfunc_json_cb(void *user, const char *name, const char *v) {
 		pj_ks (pj, "err_reg", err_reg);
 	}
 	pj_ka (pj, "args");
+	const int ptr_size = r_anal_type_word_bits (core->anal) / 8;
 	ut32 current_offset = 0;
 	for (i = 0; i < args; i++) {
 		const char *argname;
@@ -1758,7 +1762,7 @@ static bool printfunc_json_cb(void *user, const char *name, const char *v) {
 			ut32 type_size = 0;
 			const bool vararg = r_type_arg_is_vararg (type, argname);
 			if (!vararg) {
-				type_size = type_bytesize (core->anal, type, core->anal->config->bits / 8);
+				type_size = type_bytesize (core->anal, type, ptr_size);
 			}
 			pj_o (pj);
 			pj_ks (pj, "type", vararg? "...": type);

@@ -58,6 +58,12 @@ typedef struct r_leaddr_pair_t {
 #define R_ANAL_PRIV(x) ((RAnalPriv*)(x)->priv)
 #define R_ANAL_CC_STACK_POP_UNKNOWN (-1)
 
+// Thumb uses the same data layout as 32-bit ARM.
+static inline int r_anal_type_word_bits(const RAnal *anal) {
+	const int bits = anal->config->bits;
+	return (bits == 16 && r_str_startswith (anal->config->arch, "arm"))? 32: bits;
+}
+
 static inline bool r_anal_esil_mem_wraps(const REsil *esil, ut64 addr, int len) {
 	return len > 1 && (ut64)(len - 1) > esil->addrmask - addr;
 }

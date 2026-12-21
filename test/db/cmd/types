@@ -5900,7 +5900,7 @@ RUN
 
 NAME=struct size follows the target word size
 FILE=malloc://512
-ARGS=-b 16
+ARGS=-a x86 -b 16
 CMDS=<<EOF
 'td struct VB { void *a; void *b; };
 tss char *
@@ -5909,6 +5909,35 @@ EOF
 EXPECT=<<EOF
 2
 4
+EOF
+RUN
+
+NAME=Thumb and ARM share the same pointer layout
+FILE=malloc://32
+ARGS=-a arm -b 16
+CMDS=<<EOF
+'td struct Pair { void *a; void *b; };
+tss char *
+tss void *[3]
+tk struct.Pair.b
+tss struct Pair
+tsc Pair
+e asm.bits=32
+tss struct Pair
+e asm.bits=64
+tk~void *.size
+EOF
+EXPECT=<<EOF
+4
+12
+void *,4,0
+8
+struct Pair {
+  void *a;
+  void *b;
+};
+8
+type.void *.size=64
 EOF
 RUN
 
