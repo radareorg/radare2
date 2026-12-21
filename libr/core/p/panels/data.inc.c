@@ -12,7 +12,7 @@ static const char *panels_static[] = {
 
 static const char *menus_View_Code[] = {
 	"Disassembly", "Function Disassembly", "Disassembly Summary", "Decompiler", "Decompiler With Offsets",
-	"Graph", "Tiny Graph", "Source Tree", "Compilation Unit Tree"
+	"Graph", "Tiny Graph", "Source Tree", "Compilation Unit Tree", "Linear Decompiler"
 };
 
 static const char *menus_View_Data[] = {
@@ -87,7 +87,6 @@ static RCoreHelpMessage help_msg_panels = {
 	"?",        "show this help",
 	"!",        "swap into visual mode",
 	".",        "seek to PC or entrypoint",
-	"*",        "show decompiler in the current panel",
 	"\"",       "create a panel from the list and replace the current one",
 	"/",        "highlight the keyword",
 	"(",        "toggle snow",
@@ -238,6 +237,7 @@ static const ModalEntryDef modal_entries_db[] = {
 	{ "Debug Registers", "drx", NULL },
 	{ "Decompiler", "pdc", NULL },
 	{ "Decompiler With Offsets", "pdco", NULL },
+	{ "Linear Decompiler", "pdcl", NULL },
 	{ "Disassembly", "pd", NULL },
 	{ "Disassembly Summary", "pdsf", NULL },
 	{ "Entropy", "p=e 100", NULL },

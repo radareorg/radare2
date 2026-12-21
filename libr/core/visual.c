@@ -3039,9 +3039,7 @@ R_API int r_core_visual_cmd(RCore *core, const char *arg) {
 		? r_config_get_i (core->config, "scr.wheel.speed"): 1;
 	ch = visual_nkey (core, ch);
 	if (visual_is_pdc (&core->visual) && !strchr ("hjklJKsS", ch)) {
-		RCorePriv *priv = core->priv;
-		ht_pp_free (priv->pdc_cache);
-		priv->pdc_cache = NULL;
+		visual_pdc_clear (core);
 	}
 	if (ch < 2) {
 		ch = process_get_click (core, ch);
@@ -5166,9 +5164,7 @@ dodo:
 	if (core->visual.autoblocksize) {
 		r_core_block_size (core, core->visual.obs);
 	}
-	RCorePriv *priv = core->priv;
-	ht_pp_free (priv->pdc_cache);
-	priv->pdc_cache = NULL;
+	visual_pdc_clear (core);
 	core->cons->teefile = teefile;
 	r_cons_set_cup (false);
 	r_cons_clear00 (core->cons);

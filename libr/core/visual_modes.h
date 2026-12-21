@@ -27,6 +27,12 @@ static inline bool visual_is_pdc(const RCoreVisual *v) {
 		&& v->disMode == DIS_MODE_PDC;
 }
 
+static inline void visual_pdc_clear(RCore *core) {
+	RCorePriv *priv = core->priv;
+	ht_pp_free (priv->pdc_cache);
+	priv->pdc_cache = NULL;
+}
+
 static inline void visual_panels_open(RCore *core) {
 	RCorePriv *priv = core->priv;
 	if (priv->panels_open) {

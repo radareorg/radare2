@@ -55,6 +55,7 @@ typedef struct r_core_priv_t {
 	ut64 goaddr;
 	char *section;
 	HtPP *pdc_cache;
+	int panel_pdc_rows;
 	void (*panels_open)(RCore *core);
 	RCoreGraphCapture *graph_capture; // borrowed while capturing graph output
 	const ut64 *panel_cursor; // borrowed while rendering a panels frame

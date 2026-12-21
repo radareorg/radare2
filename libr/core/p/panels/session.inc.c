@@ -59,6 +59,9 @@ repeat:
 
 	key = r_cons_arrow_to_hjkl (core->cons, okey);
 virtualmouse:
+	if (!strchr ("hjklJKsS", key)) {
+		visual_pdc_clear (core);
+	}
 	if (r_panels_handle_mouse (core, &key)) {
 		if (panels_root->root_state != DEFAULT) {
 			goto exit;
@@ -596,15 +599,6 @@ virtualmouse:
 			r_panels_split_panel (core, p, p->model->title, p->model->cmd, false);
 			break;
 		}
-	case '*':
-		if (r_panels_check_func (core)) {
-			r_cons_canvas_free (can);
-			panels->can = NULL;
-			replace_cmd (core, "Decompiler", "pdc");
-			int h, w = r_panels_get_size (core, &h);
-			panels->can = r_panels_create_new_canvas (core, w, h);
-		}
-		break;
 	case '(':
 		if (panels->fun != PANEL_FUN_SNOW && panels->fun != PANEL_FUN_SAKURA) {
 			//TODO: Refactoring the FUN if bored af
@@ -735,6 +729,7 @@ virtualmouse:
 	}
 	goto repeat;
 exit:
+	visual_pdc_clear (core);
 	if (!originVmode) {
 		r_core_visual_showcursor (core, true);
 	}

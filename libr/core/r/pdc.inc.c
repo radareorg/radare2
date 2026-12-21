@@ -151,8 +151,7 @@ static char *pdc_cached_source(RCore *core, const char *cmd, RAnalFunction *fcn,
 	char *text = pdc_source (core, cmd, fcn->addr);
 	if (key && text) {
 		if (priv->pdc_cache && priv->pdc_cache->count >= 64) {
-			ht_pp_free (priv->pdc_cache);
-			priv->pdc_cache = NULL;
+			visual_pdc_clear (core);
 		}
 		if (!priv->pdc_cache) {
 			priv->pdc_cache = ht_pp_new (NULL, pdc_cache_free, NULL);
@@ -244,7 +243,8 @@ static bool pdc_render(RCore *core, const char *cmd, RAnalFunction *fcn, bool vi
 		return false;
 	}
 	ut64 pc_addr = core->visual.oldpc;
-	if (!core->vmode) {
+	RCorePriv *priv = core->priv;
+	if (!core->vmode || priv->panel_pdc_rows) {
 		pc_addr = debug? r_debug_reg_get (core->dbg, "PC"): r_reg_getv (core->anal->reg, "PC");
 	}
 	ut64 start = visual && fcn? r_anal_function_min_addr (fcn): core->addr;
@@ -253,8 +253,10 @@ static bool pdc_render(RCore *core, const char *cmd, RAnalFunction *fcn, bool vi
 		pdc_print_lines (core, &current, 0, current.count, visual, highlight);
 		return current.count != 0;
 	}
-	int height;
-	r_cons_get_size (core->cons, &height);
+	int height = priv->panel_pdc_rows;
+	if (!height) {
+		r_cons_get_size (core->cons, &height);
+	}
 	size_t rows = R_MAX (height, 1);
 	PdcLines previous[5];
 	size_t context = R_MIN (R_ARRAY_SIZE (previous), rows - 1);
@@ -301,7 +303,9 @@ static bool pdc_render(RCore *core, const char *cmd, RAnalFunction *fcn, bool vi
 }
 
 static bool pdc_run(RCore *core, const char *cmd, const char *rest) {
-	if (*rest) {
+	RCorePriv *priv = core->priv;
+	const bool linear_panel = priv->panel_pdc_rows && !strcmp (rest, "l");
+	if (*rest && !linear_panel) {
 		return !r_core_cmdf (core, "%s%s", cmd, pdc_mode (cmd, rest));
 	}
 	const bool builtin = !strcmp (cmd, "pd:c");
@@ -311,7 +315,7 @@ static bool pdc_run(RCore *core, const char *cmd, const char *rest) {
 	if (!plugin && !alias && !r_list_find (node->options, cmd, (RListComparator)strcmp)) {
 		return !r_core_cmd0 (core, cmd);
 	}
-	const bool visual = core->vmode && visual_is_pdc (&core->visual);
+	const bool visual = core->vmode && (linear_panel || (!priv->panel_cursor && visual_is_pdc (&core->visual)));
 	RAnalFunction *fcn = r_anal_get_fcn_in (core->anal, core->addr, 0);
 	if (!fcn && !visual) {
 		return !r_core_cmd0 (core, !builtin && !alias? "pd $r": cmd);
