@@ -1612,6 +1612,11 @@ static bool cb_timezone(void *user, void *data) {
 static bool cb_codevar(void *user, void *data) {
 	RCore *core = (RCore *)user;
 	RConfigNode *node = (RConfigNode *)data;
+	// pasted into the generated C source as the array name
+	if (*node->value && (!r_name_check (node->value) || strpbrk (node->value, ".:"))) {
+		R_LOG_ERROR ("cfg.codevar must be a C identifier");
+		return false;
+	}
 	free (core->print->codevarname);
 	core->print->codevarname = strdup (node->value);
 	return true;

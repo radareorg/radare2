@@ -348,3 +348,31 @@ EXPECT=<<EOF
 var buffer = new Buffer("QQ==", 'base64');
 EOF
 RUN
+
+NAME=cfg.codevar must be a C identifier
+FILE=malloc://16
+CMDS=<<EOF
+'e cfg.codevar=a;system("id")
+e cfg.codevar=a.b
+e cfg.codevar=a:b
+e cfg.codevar=1abc
+pc 1~uint
+e cfg.codevar=my_buf
+pc 1~uint
+pci 1~uint
+e cfg.codevar=
+pc 1~uint
+EOF
+EXPECT=<<EOF
+const uint8_t buffer[_BUFFER_SIZE] = {
+const uint8_t my_buf[_MY_BUF_SIZE] = {
+const uint8_t my_buf[_MY_BUF_SIZE] = {
+const uint8_t buffer[_BUFFER_SIZE] = {
+EOF
+EXPECT_ERR=<<EOF
+ERROR: cfg.codevar must be a C identifier
+ERROR: cfg.codevar must be a C identifier
+ERROR: cfg.codevar must be a C identifier
+ERROR: cfg.codevar must be a C identifier
+EOF
+RUN
