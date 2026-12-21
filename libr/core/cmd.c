@@ -6864,7 +6864,7 @@ static int core_cmd_context(RCore *core, RCmdContext *parent, const char *cstr, 
 		log = false;
 	}
 	if (R_STR_ISNOTEMPTY (core->cmdfilter)) {
-		const char invalid_chars[] = ";|>`@";
+		const char invalid_chars[] = ";|>`@&";
 		size_t i;
 		for (i = 0; invalid_chars[i]; i++) {
 			if (strchr (cstr, invalid_chars[i])) {
