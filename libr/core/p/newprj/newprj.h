@@ -223,6 +223,7 @@ typedef struct {
 	RStrBuf *out;
 	RVecPrjMod mods;
 	RVecPrjMap *maps;
+	bool remote_maps; // Peer file names identify modules but cannot be reopened locally.
 	bool run_cmds;
 	bool sandbox;
 } RPrjCursor;

@@ -72,12 +72,14 @@ static ut32 rprj_checksum(RCore *core, ut64 va, ut64 size) {
 	return csum;
 }
 
-static void rprj_map_add(RPrjCursor *cur, RVecPrjMap *maps, const char *name, const char *file,
-		ut64 pmin, ut64 pmax, ut64 vmin, ut64 vmax, int perm) {
+static void rprj_map_add(RPrjCursor *cur, RVecPrjMap *maps, const char *name, const char *file, ut64 pmin, ut64 pmax, ut64 vmin, ut64 vmax, int perm) {
 	if (vmax < vmin) {
 		return;
 	}
 	RPrjMap *map = RVecPrjMap_emplace_back (maps);
+	if (!map) {
+		return;
+	}
 	map->name = R_STR_ISNOTEMPTY (name)? strdup (name): NULL;
 	map->file = R_STR_ISNOTEMPTY (file)? strdup (file): NULL;
 	map->pmin = pmin;
@@ -290,13 +292,13 @@ static RVecPrjMap *rprj_maps_from_io(RPrjCursor *cur) {
 static RVecPrjMap *rprj_maps_current(RPrjCursor *cur) {
 	RVecPrjMap *maps = rprj_maps_from_debug (cur);
 	if (maps) {
+		const char *plugin_name = R_UNWRAP4 (cur->core->dbg, current, plugin, meta.name);
+		cur->remote_maps = !plugin_name || strcmp (plugin_name, "native");
 		return maps;
 	}
 	maps = rprj_maps_from_iosystem (cur);
-	if (maps) {
-		return maps;
-	}
-	return rprj_maps_from_io (cur);
+	cur->remote_maps = maps != NULL;
+	return maps? maps: rprj_maps_from_io (cur);
 }
 
 static R2ProjectAddr rprj_mod_addr(RPrjCursor *cur, ut64 addr) {
@@ -361,13 +363,18 @@ static void rprj_maps_write(RPrjCursor *cur) {
 	}
 	const RIODesc *desc = cur->core->io->desc;
 	const char *fallback_uri = desc? desc->uri: NULL;
+	ut32 fallback_file = UT32_MAX;
 	ut32 empty_name = UT32_MAX;
 	RPrjMap *map;
 	R_VEC_FOREACH (cur->maps, map) {
-		const char *uri = R_STR_ISNOTEMPTY (map->file)? map->file: fallback_uri;
 		R2ProjectMod *mod = RVecPrjMod_emplace_back (&cur->mods);
 		mod->name = R_STR_ISNOTEMPTY (map->name)? rprj_st_append (cur->st, map->name): UT32_MAX;
-		mod->file = R_STR_ISNOTEMPTY (uri)? rprj_st_append (cur->st, uri): UT32_MAX;
+		const ut32 file = map->file? rprj_st_append (cur->st, map->file): UT32_MAX;
+		const bool use_fallback = cur->remote_maps || !map->file;
+		if (use_fallback && fallback_file == UT32_MAX && R_STR_ISNOTEMPTY (fallback_uri)) {
+			fallback_file = rprj_st_append (cur->st, fallback_uri);
+		}
+		mod->file = use_fallback? fallback_file: file;
 		mod->pmin = map->pmin;
 		mod->pmax = map->pmax;
 		mod->vmin = map->vmin;
@@ -383,9 +390,7 @@ static void rprj_maps_write(RPrjCursor *cur) {
 			}
 			mod->name = empty_name;
 		}
-		if (R_STR_ISEMPTY (map->file)) {
-			mod->file = UT32_MAX;
-		}
+		mod->file = file;
 	}
 }
 
