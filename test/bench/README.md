@@ -184,3 +184,24 @@ Remove the benchmark executable with `make -C test/bench clean-asm-code`.
 See [anal-layout.md](anal-layout.md) for the `anal-layout`, `anal-bb-storage`
 and `anal-bb-lookup` benchmarks, their measurement boundaries, the pointer/pool/
 inline matrix, and recorded result summaries.
+
+## ESIL data-flow constant folding
+
+After installing a local build, make the benchmark with
+`make -C test/bench esil-dfg`. Compare identical builds by selecting each
+installation's libraries for the same executable. For example, on Linux:
+
+```sh
+for mode in sum nested symbolic; do
+    LD_LIBRARY_PATH="$before/lib" test/bench/esil-dfg 1000 "$mode"
+    LD_LIBRARY_PATH="$after/lib" test/bench/esil-dfg 1000 "$mode"
+done
+```
+
+The count is the number of updates to `eax`. Each update adds a constant
+sum, a squared sum using `DUP`, or a symbolic sum that must not fold.
+The CSV reports graph construction, folding alone, and construction through
+register filtering in microseconds. Input generation, checking the entire
+filtered expression and teardown are untimed. Repeat with increasing counts
+and alternate library order. These are API timings, not whole-program
+analysis. Remove the executable with `make -C test/bench clean-esil-dfg`.
