@@ -164,24 +164,28 @@ static char *drain_lines(RList *lines, char *code) {
 	return r_strbuf_drain (out);
 }
 
-static char *fold_resolved_refs(RCore *core, char *code) {
-	RList *lines = r_str_split_duplist (code, "\n", false);
+static char *line_body(char *line, ut64 *addr) {
+	char *body = (char *)r_str_trim_head_ro (line);
+	if (r_str_startswith (body, "0x")) {
+		ut64 at = r_num_get (NULL, body);
+		if (at != UT64_MAX) {
+			*addr = at;
+		}
+		char *space = strchr (body, ' ');
+		if (space) {
+			body = (char *)r_str_trim_head_ro (space);
+		}
+	}
+	return body;
+}
+
+static void fold_resolved_refs(RCore *core, RList *lines) {
 	PDCPendingRef pend = {0};
 	ut64 addr = UT64_MAX;
 	RListIter *it;
 	char *line;
 	r_list_foreach (lines, it, line) {
-		const char *body = r_str_trim_head_ro (line);
-		if (r_str_startswith (body, "0x")) {
-			ut64 at = r_num_get (NULL, body);
-			if (at != UT64_MAX) {
-				addr = at;
-			}
-			const char *sp = strchr (body, ' ');
-			if (sp) {
-				body = r_str_trim_head_ro (sp);
-			}
-		}
+		const char *body = line_body (line, &addr);
 		// the addis rX,r2,hi seed; the paired ld/st carries the resolved target
 		size_t reglen = toc_setup_reg (body);
 		if (reglen > 0 && reglen < sizeof (pend.reg)) {
@@ -213,7 +217,6 @@ static char *fold_resolved_refs(RCore *core, char *code) {
 		}
 	}
 	pending_resolve (&pend, lines);
-	return drain_lines (lines, code);
 }
 
 const char *pdc_skip_quoted(const char *s) {
@@ -234,7 +237,6 @@ typedef struct {
 	char *body;
 	char *rhs;
 	RRegItem *dst;
-	ut64 addr;
 } PdcExpr;
 
 static bool reg_dead(RBitset *dead, RRegItem *reg, int action) {
@@ -323,15 +325,8 @@ static bool expr_atom(const char *rhs) {
 	return (*rhs == '[' || *rhs == '(') && expr_end (rhs) == rhs + strlen (rhs) - 1;
 }
 
-static PdcExpr parse_expr(RCore *core, char *line) {
-	PdcExpr expr = { .body = (char *)r_str_trim_head_ro (line), .addr = UT64_MAX };
-	if (r_str_startswith (expr.body, "0x")) {
-		expr.addr = r_num_get (NULL, expr.body);
-		char *space = strchr (expr.body, ' ');
-		if (space) {
-			expr.body = (char *)r_str_trim_head_ro (space);
-		}
-	}
+static PdcExpr parse_expr(RCore *core, char *body) {
+	PdcExpr expr = { .body = body };
 	char *space = strchr (expr.body, ' ');
 	if (!space) {
 		return expr;
@@ -651,35 +646,41 @@ static RAnalOp *optimizer_op(RCore *core, const RVecDisasmOp *ops, ut64 addr, RA
 	return op;
 }
 
-// ops of the pass, decoded up front: arch or bits hints reload the reg profile in r_core_anal_op()
-// and free both RRegItems and profile-owned strings the pass keeps using
-static void pdc_decoded_free(void *p) {
-	r_anal_op_free (((RAnalOp **)p)[1]);
-	free (p);
-}
+typedef struct {
+	char *body;
+	RAnalOp *op;
+	RAnalOp *owned;
+} PdcDecoded;
 
 char *pdc_optimize(RCore *core, char *code, const RVecDisasmOp *ops) {
-	code = fold_resolved_refs (core, code);
-	if (!r_config_get_b (core->config, "pdc.optimize")) {
-		return code;
-	}
 	RList *lines = r_str_split_duplist (code, "\n", false);
-	RBitset *dead = r_bitset_new ();
-	RBitset *live = r_bitset_new ();
-	// Decode every line before the register lookups: hints on the decoded addresses can
-	// reload the reg profile and free the items borrowed below, mid-pass.
-	RList *lop = r_list_newf (pdc_decoded_free);
+	fold_resolved_refs (core, lines);
+	if (!r_config_get_b (core->config, "pdc.optimize")) {
+		return drain_lines (lines, code);
+	}
+	size_t size;
+	const int count = r_list_length (lines);
+	if (count < 1 || r_mul_overflow ((size_t)count, sizeof (PdcDecoded), &size)) {
+		return drain_lines (lines, code);
+	}
+	PdcDecoded *decoded = calloc (1, size);
+	if (!decoded) {
+		return drain_lines (lines, code);
+	}
+	// Decode before borrowing any registers: arch or bits hints can reload the profile.
+	int i = 0;
 	RListIter *it;
 	char *line;
 	r_list_foreach (lines, it, line) {
-		PdcExpr expr = parse_expr (core, line);
-		free (expr.rhs);
-		RAnalOp *entry[2] = { NULL, NULL };
-		if (expr.addr != UT64_MAX) {
-			entry[0] = optimizer_op (core, ops, expr.addr, &entry[1]);
+		PdcDecoded *entry = &decoded[i++];
+		ut64 addr = UT64_MAX;
+		entry->body = line_body (line, &addr);
+		if (addr != UT64_MAX) {
+			entry->op = optimizer_op (core, ops, addr, &entry->owned);
 		}
-		r_list_append (lop, r_mem_dup ((void *)entry, sizeof (entry)));
 	}
+	RBitset *dead = r_bitset_new ();
+	RBitset *live = r_bitset_new ();
 	RRegItem *sp = find_reg (core->anal->reg, "SP");
 	RRegItem *bp = find_reg (core->anal->reg, "BP");
 	RRegItem *pc = find_reg (core->anal->reg, "PC");
@@ -687,16 +688,12 @@ char *pdc_optimize(RCore *core, char *code, const RVecDisasmOp *ops) {
 	PdcExpr next = {0};
 	RListIter *consumer = NULL;
 	bool next_safe = false;
-	RListIter *deco = r_list_tail (lop);
 	// Unknown live-outs stay live; a write makes a register dead until its next read.
 	r_list_foreach_prev (lines, it, line) {
-		RAnalOp **entry = deco? deco->data: NULL;
-		RAnalOp *op = entry? entry[0]: NULL;
-		// Delayed transfers and their slots are barriers; reuse the decoded previous op.
-		RAnalOp **pentry = deco && deco->p? deco->p->data: NULL;
-		RAnalOp *previous = pentry? pentry[0]: NULL;
-		// no more decoding from here on, so the profile-owned dst stays valid
-		PdcExpr expr = parse_expr (core, line);
+		PdcDecoded *entry = &decoded[--i];
+		RAnalOp *op = entry->op;
+		RAnalOp *previous = i? decoded[i - 1].op: NULL;
+		PdcExpr expr = parse_expr (core, entry->body);
 		bool barrier = (op && (op->delay || op->vliw < 0)) || (previous && previous->delay);
 		bool pure = op && !barrier && expr.dst && expr.dst->type == R_REG_TYPE_GPR
 			&& expr.dst->size == bits && op->stackop == R_ANAL_STACK_NULL
@@ -717,12 +714,15 @@ char *pdc_optimize(RCore *core, char *code, const RVecDisasmOp *ops) {
 			if (rhs) {
 				rhs = fold_value (core, rhs, next.dst);
 			}
-			char *replacement = rhs? r_str_newf ("%.*s%s = %s", (int)(next.body - (char *)consumer->data), (char *)consumer->data, next.dst->name, rhs): NULL;
+			const size_t prefix = next.body - (char *)consumer->data;
+			char *replacement = rhs && prefix <= INT_MAX
+				? r_str_newf ("%.*s%s = %s", (int)prefix, (char *)consumer->data, next.dst->name, rhs)
+				: NULL;
 			if (replacement) {
 				free (consumer->data);
 				consumer->data = replacement;
 				free (next.rhs);
-				next = parse_expr (core, replacement);
+				next = parse_expr (core, replacement + prefix);
 				remove = true;
 			} else {
 				fold = false;
@@ -759,9 +759,9 @@ char *pdc_optimize(RCore *core, char *code, const RVecDisasmOp *ops) {
 			it->data = NULL;
 		}
 		free (expr.rhs);
-		deco = deco? deco->p: NULL;
+		r_anal_op_free (entry->owned);
 	}
-	r_list_free (lop);
+	free (decoded);
 	free (next.rhs);
 	r_bitset_free (dead);
 	r_bitset_free (live);
