@@ -363,13 +363,11 @@ R_API int r_hex_pair2bin(const char *arg) {
 
 R_API int r_hex_bin2str(const ut8 *in, int len, char *out) {
 	R_RETURN_VAL_IF_FAIL ((in || len == 0) && len >= 0 && out, 0);
-	int i, idx;
-	char tmp[8];
-	for (idx = i = 0; i < len; i++, idx += 2)  {
-		r_hex_from_byte (tmp, in[i]);
-		memcpy (out + idx, tmp, 2);
+	int i;
+	for (i = 0; i < len; i++, out += 2) {
+		r_hex_from_byte (out, in[i]);
 	}
-	out[idx] = 0;
+	*out = 0;
 	return len;
 }
 

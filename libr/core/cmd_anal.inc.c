@@ -3063,7 +3063,7 @@ static void core_anal_bytes(RCore *core, const ut8 *buf, int len, int nops, int 
 	RAnalOp op = {0};
 	ut64 addr;
 	PJ *pj = NULL;
-	int totalsize = 0;
+	ut64 totalsize = 0;
 	if (use_color) {
 		color = core->cons->context->pal.label;
 	}
@@ -3109,6 +3109,7 @@ static void core_anal_bytes(RCore *core, const ut8 *buf, int len, int nops, int 
 		if (ret < 1) {
 			ret = R_MAX (1, op.size);
 		}
+		ret = R_MIN (ret, len - idx);
 		size = op.size;
 		if (fmt == 'd') {
 			char *opname = strdup (opcode);
@@ -3552,7 +3553,7 @@ static void core_anal_bytes(RCore *core, const ut8 *buf, int len, int nops, int 
 	}
 	r_anal_op_fini (&op);
 	if (fmt == 's') {
-		r_cons_printf (core->cons, "%d\n", totalsize);
+		r_cons_printf (core->cons, "%" PFMT64u "\n", totalsize);
 	} else if (fmt == 'j') {
 		pj_end (pj);
 		r_cons_println (core->cons, pj_string (pj));
@@ -9793,8 +9794,8 @@ R_API void r_core_anal_esil_function(RCore *core, ut64 addr) {
 							r_esil_stack_free (core->anal->esil);
 						}
 					}
-					// size hints can be negative, keep pc inside buf
-					pc += R_MAX (1, op.size);
+					// size hints can be wrong, keep pc inside buf
+					pc += R_MIN (R_MAX (1, op.size), end - pc);
 				} else {
 					pc += 4; // XXX
 				}
@@ -12949,8 +12950,9 @@ static void cmd_anal_hint(RCore *core, const char *input) {
 		break;
 	case 's': // "ahs" set size (opcode length)
 		if (input[1] == ' ') {
-			const int size = atoi (input + 1);
-			if (size < 0) {
+			const char *err = NULL;
+			const ut64 size = r_num_math_err (core->num, input + 2, &err);
+			if (err || core->num->dbz || size > ST32_MAX) {
 				R_LOG_ERROR ("Invalid opcode size");
 			} else {
 				r_anal_hint_set_size (a, core->addr, size);

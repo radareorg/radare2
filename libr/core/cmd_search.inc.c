@@ -3976,7 +3976,7 @@ static void __core_cmd_search_asm_infinite(RCore *core, const char *arg) {
 	RListIter *iter;
 	RIOMap *map;
 	RAnalOp analop;
-	ut64 at;
+	ut64 delta;
 	r_cons_break_push (core->cons, NULL, NULL);
 	r_list_foreach (boundaries, iter, map) {
 		if (r_cons_is_breaked (core->cons)) {
@@ -3984,18 +3984,18 @@ static void __core_cmd_search_asm_infinite(RCore *core, const char *arg) {
 		}
 		ut64 map_begin = r_io_map_begin (map);
 		ut64 map_size = r_io_map_size (map);
-		ut64 map_end = r_io_map_end (map);
 		ut8 *buf = calloc (map_size, 1);
 		if (!buf) {
 			continue;
 		}
 		(void) r_io_read_at (core->io, map_begin, buf, map_size);
-		for (at = map_begin; at + 24 < map_end; at += 1) {
-			r_anal_op (core->anal, &analop, at, buf + (at - map_begin), 24, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_HINT);
+		for (delta = 0; delta + 24 < map_size; delta++) {
+			const ut64 at = map_begin + delta;
+			r_anal_op (core->anal, &analop, at, buf + delta, 24, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_HINT);
 			if (at == analop.jump) {
 				r_cons_printf (core->cons, "0x%08"PFMT64x"\n", at);
 			}
-			at += analop.size;
+			delta += analop.size;
 			r_anal_op_fini (&analop);
 		}
 		free (buf);
@@ -4203,7 +4203,7 @@ static void cmd_slash_ab(RCore *core, int delta, bool infunc) {
 	RListIter *iter;
 	RIOMap *map;
 	RAnalOp analop;
-	ut64 at;
+	ut64 idx;
 	r_cons_break_push (core->cons, NULL, NULL);
 	int minopsz = r_arch_info (core->anal->arch, R_ARCH_INFO_MINOP_SIZE);
 	int maxopsz = r_arch_info (core->anal->arch, R_ARCH_INFO_MAXOP_SIZE);
@@ -4215,25 +4215,22 @@ static void cmd_slash_ab(RCore *core, int delta, bool infunc) {
 	r_list_foreach (boundaries, iter, map) {
 		ut64 map_begin = r_io_map_begin (map);
 		ut64 map_size = r_io_map_size (map);
-		ut64 map_end = r_io_map_end (map);
 		ut8 *buf = calloc (map_size, 1);
 		if (!buf) {
 			continue;
 		}
 		(void) r_io_read_at (core->io, map_begin, buf, map_size);
-		for (at = map_begin; at + maxopsz < map_end; at += 1) {
+		for (idx = 0; idx + maxopsz < map_size; idx++) {
 			if (r_cons_is_breaked (core->cons)) {
 				break;
 			}
-			int left = R_MIN ((map_end - at), maxopsz);
-			int rc = r_anal_op (core->anal, &analop, at, buf + (at - map_begin), left,
+			const ut64 at = map_begin + idx;
+			int rc = r_anal_op (core->anal, &analop, at, buf + idx, maxopsz,
 				R_ARCH_OP_MASK_DISASM | R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_HINT);
 			if (rc < 1) {
-				at += minopsz - 1;
+				idx += minopsz - 1;
 				continue;
 			}
-			// eprintf ("0x%08"PFMT64x" / 0x%08"PFMT64x" (%d) %s\n",
-				// at, map_end, analop.size, analop.mnemonic);
 			bool found = false;
 			switch (analop.type) {
 			case R_ANAL_OP_TYPE_JMP:
@@ -4252,7 +4249,7 @@ static void cmd_slash_ab(RCore *core, int delta, bool infunc) {
 			if (found) {
 				r_cons_printf (core->cons, "0x%08"PFMT64x"\n", at);
 			}
-			at += analop.size - 1;
+			idx += analop.size - 1;
 			r_anal_op_fini (&analop);
 		}
 		free (buf);

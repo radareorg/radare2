@@ -800,3 +800,76 @@ EXPECT=<<EOF
 0x8000000e      ff             invalid
 EOF
 RUN
+
+NAME=pD with an oversized size hint and default settings
+FILE=malloc://512
+ARGS=-a x86 -b 64
+TIMEOUT=20
+CMDS=<<EOF
+e asm.lines=false
+wx 9090c3
+ahs 2147483647
+pD 4
+e asm.bbmiddle=false
+pD 4
+EOF
+EXPECT=<<EOF
+0x00000000      9090c30000..   nop
+0x00000000      9090c30000..   nop
+EOF
+RUN
+
+NAME=pd shows branch lines after a data item
+FILE=malloc://512
+ARGS=-a x86 -b 64
+TIMEOUT=20
+CMDS=<<EOF
+wx 9090
+Cd 4 @ 2
+wx eb02 @ 6
+pd 5
+EOF
+EXPECT=<<EOF
+            0x00000000      90             nop
+            0x00000001      90             nop
+            0x00000002      .dword 0x00000000
+        ,=< 0x00000006      eb02           jmp 0xa
+        |   0x00000008      0000           add byte [rax], al
+EOF
+RUN
+
+NAME=pD reads the data item that ends after the buffer
+FILE=malloc://512
+ARGS=-a x86 -b 64
+TIMEOUT=20
+CMDS=<<EOF
+e asm.lines=false
+wx 000102030405060708090a0b0c0d0e0f @ 14
+Cd 16 @ 14
+pD 4 @ 12~[0-8]
+e asm.meta=false
+pD 2 @ 14
+EOF
+EXPECT=<<EOF
+0x0000000c 0000 add byte [rax] al
+0x0000000e 0001 0203 0405 0607 0809 0a0b 0c0d 0e0f
+0x0000000e      0001020304..   .hex 000102030405060708090a0b0c0d0e0f
+EOF
+RUN
+
+NAME=pD with an oversized string stops at the next string
+FILE=malloc://512
+ARGS=-a x86 -b 64
+TIMEOUT=20
+CMDS=<<EOF
+e asm.lines=false
+wz hello @ 2
+Cs 0x7fffffff @ 2
+Cs 3 @ 5
+pD 4 @ 2
+EOF
+EXPECT=<<EOF
+0x00000002     .string "hello" ; len=2147483647
+0x00000005     .string "lo" ; len=3
+EOF
+RUN

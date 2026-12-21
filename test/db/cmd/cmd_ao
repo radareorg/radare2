@@ -820,3 +820,20 @@ stackptr: -8
 -8
 EOF
 RUN
+
+NAME=ao with an oversized size hint in an invalid instruction
+FILE=malloc://512
+ARGS=-a riscv -b 64
+TIMEOUT=20
+CMDS=<<EOF
+wx 13000000ffffffff
+ahs 2147483647 @ 4
+ao 3~size
+aos 3
+EOF
+EXPECT=<<EOF
+size: 4
+size: 2147483647
+2147483651
+EOF
+RUN

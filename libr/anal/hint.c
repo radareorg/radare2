@@ -340,6 +340,9 @@ R_API void r_anal_hint_set_type(RAnal *a, ut64 addr, int type) {
 }
 
 R_API void r_anal_hint_set_size(RAnal *a, ut64 addr, ut64 size) {
+	if (size > ST32_MAX) {
+		return;
+	}
 	SET_HINT (R_ANAL_ADDR_HINT_TYPE_SIZE, r->size = size;);
 }
 

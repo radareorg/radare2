@@ -445,3 +445,24 @@ EXPECT=<<EOF
 ]
 EOF
 RUN
+
+NAME=/ab and /aI with an oversized size hint in a high map
+FILE=malloc://512
+ARGS=-a x86 -b 64
+TIMEOUT=20
+CMDS=<<EOF
+on malloc://4096 0xffffffff90000000
+s 0xffffffff90000000
+wx ebfe @ $$+9
+wx ebf0 @ $$+6
+ahs 1879048192 @ $$+0xf
+ahs 1879048192 @ $$+0x10
+e search.in=io.maps
+/ab
+/aI
+EOF
+EXPECT=<<EOF
+0xffffffff90000006
+0xffffffff90000009
+EOF
+RUN

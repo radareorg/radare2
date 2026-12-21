@@ -116,6 +116,11 @@ bool test_r_anal_addr_hints(void) {
 	cur.size = 0x123;
 	CHECK
 
+	// sizes that do not fit in an int are ignored
+	r_anal_hint_set_size (anal, 0x1337, (ut64)ST32_MAX + 1);
+	r_anal_hint_set_size (anal, 0x1337, UT64_MAX);
+	CHECK
+
 	r_anal_hint_set_opcode (anal, 0x1337, "myopcode");
 	cur.opcode = "myopcode";
 	CHECK
