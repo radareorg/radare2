@@ -226,9 +226,31 @@ static bool cb_anal_jmptailcall_delta(void *user, void *data) {
 	return true;
 }
 
+// the only limit of walks that recurse once per level on the C stack
+#define ANAL_DEPTH_MAX 1024
+#define ANAL_GRAPH_DEPTH_MAX 2048
+
+static void limit_depth(RCore *core, RConfigNode *node, int max) {
+	ut64 depth = r_num_math (core->num, node->value);
+	if (depth > (ut64)max) {
+		R_LOG_WARN ("%s is limited to %d", node->name, max);
+		depth = max;
+	}
+	// keep the checked number, an expression would be evaluated again on every read
+	node->i_value = depth;
+	free (node->value);
+	node->value = r_str_newf ("%d", (int)depth);
+}
+
+static bool cb_analdepth(void *user, void *data) {
+	limit_depth ((RCore *)user, (RConfigNode *)data, ANAL_DEPTH_MAX);
+	return true;
+}
+
 static bool cb_analgraphdepth(void *user, void *data) {
 	RCore *core = (RCore *)user;
 	RConfigNode *node = (RConfigNode *)data;
+	limit_depth (core, node, ANAL_GRAPH_DEPTH_MAX);
 	core->anal->opt.graph_depth = node->i_value;
 	return true;
 }
@@ -4200,9 +4222,9 @@ R_API int r_core_config_init(RCore *core) {
 	SETCB ("anal.chain", "true", &cb_anal_chain, "register direct jump thunks and hint the original call/jump with the final destination");
 	SETCB ("anal.delay", "true", &cb_anal_delay, "enable delay slot analysis if supported by the architecture");
 #if __wasi__
-	SETI ("anal.depth", 32, "max depth of the callee recursion in af and of graph path searches");
+	SETICB ("anal.depth", 32, &cb_analdepth, "max depth of the callee recursion in af and of graph path searches");
 #else
-	SETI ("anal.depth", 128, "max depth of the callee recursion in af and of graph path searches");
+	SETICB ("anal.depth", 128, &cb_analdepth, "max depth of the callee recursion in af and of graph path searches");
 #endif
 	SETICB ("anal.graph_depth", 256, &cb_analgraphdepth, "max depth for path search");
 	SETICB ("anal.sleep", 0, &cb_analsleep, "sleep N usecs every so often during analysis. Avoid 100% CPU usage");

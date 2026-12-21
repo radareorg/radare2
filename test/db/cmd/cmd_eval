@@ -448,3 +448,24 @@ ERROR: Too many nested references to evaluate 'anal.to'
 ERROR: Too many nested references to evaluate 'anal.to'
 EOF
 RUN
+
+NAME=anal.depth and anal.graph_depth are limited
+FILE=-
+CMDS=<<EOF
+e anal.depth=1000000
+e anal.depth
+e anal.depth=64
+e anal.depth
+e anal.graph_depth=-1
+e anal.graph_depth
+EOF
+EXPECT=<<EOF
+1024
+64
+2048
+EOF
+EXPECT_ERR=<<EOF
+WARN: anal.depth is limited to 1024
+WARN: anal.graph_depth is limited to 2048
+EOF
+RUN
