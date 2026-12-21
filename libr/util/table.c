@@ -4,6 +4,9 @@
 #include <r_cons.h>
 #include "cmd_priv.h"
 
+// wider columns are only padded while rows * width fits in ALLOC_SIZE_LIMIT
+#define TABLE_PADDED_WIDTH_MIN 256
+
 #define READ_SHOW_FLAG(t, bitflag) (((t)->showMode & bitflag) != 0)
 #define WRITE_SHOW_FLAG(t, bitflag, condition) \
 	if ((condition) == true) { \
@@ -124,6 +127,11 @@ static void __table_adjust(RTable *t) {
 			}
 			ncol ++;
 		}
+	}
+	// every row is padded to the column width, one huge cell must not be multiplied by the row count
+	const int padded_width_max = R_MAX (TABLE_PADDED_WIDTH_MIN, ALLOC_SIZE_LIMIT / (r_list_length (t->rows) + 1));
+	r_list_foreach (t->cols, iter, col) {
+		col->width = R_MIN (col->width, padded_width_max);
 	}
 	t->widthsDirty = false;
 }
@@ -601,7 +609,8 @@ static int __strbuf_append_col_aligned(RTable *t, RStrBuf *sb, RTableColumn *col
 		int padlen = (len < col->width)? col->width - len: 0;
 		switch (col->align) {
 		case R_TABLE_ALIGN_LEFT:
-			pad = r_str_repeat (" ", padlen);
+			// keep a separator after a cell that is longer than the column
+			pad = r_str_repeat (" ", R_MAX (1, padlen));
 			r_strbuf_append (sb, str);
 			r_strbuf_append (sb, pad);
 			free (pad);

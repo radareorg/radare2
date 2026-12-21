@@ -594,6 +594,47 @@ bool test_r_table_tohtml_escape(void) {
 	mu_end;
 }
 
+bool test_r_table_huge_cell_padding(void) {
+	RTable *t = r_table_new ("hugecell", NULL);
+	RTableColumnType *typeString = r_table_type ("string");
+	r_table_add_column (t, typeString, "name", 0);
+	r_table_add_column (t, typeString, "value", 0);
+	// no column width limit, like cfg.table.maxcol=0
+	r_table_set_width (t, 0, false);
+	const int huge_len = 0x10000;
+	const int nrows = 1024;
+	char *huge = r_str_repeat ("A", huge_len);
+	r_table_add_row (t, huge, "x", NULL);
+	r_table_add_row (t, "a", "b", NULL);
+	// a few rows are still aligned to the long cell
+	char *s = r_table_tostring (t);
+	mu_assert_notnull (s, "huge cell tostring");
+	char *aligned_row = r_str_newf ("\na%*sb\n", huge_len, "");
+	mu_assert ("small table is aligned to the huge cell", strstr (s, aligned_row));
+	free (aligned_row);
+	free (s);
+	int i;
+	for (i = 0; i < nrows; i++) {
+		r_table_add_row (t, "a", "b", NULL);
+	}
+	// the long cell is printed in full, but many rows are not padded to its length
+	s = r_table_tostring (t);
+	mu_assert_notnull (s, "huge cell tostring");
+	char *huge_row = r_str_newf ("\n%s x\n", huge);
+	mu_assert ("huge cell is not cut and stays separated", strstr (s, huge_row));
+	free (huge_row);
+	mu_assert ("simple table padding is bounded", strlen (s) < ALLOC_SIZE_LIMIT + 2 * huge_len);
+	free (s);
+	s = r_table_tofancystring (t);
+	mu_assert_notnull (s, "huge cell tofancystring");
+	mu_assert ("huge cell is not cut in fancy", strstr (s, huge));
+	mu_assert ("fancy table padding is bounded", strlen (s) < ALLOC_SIZE_LIMIT + 2 * huge_len);
+	free (s);
+	free (huge);
+	r_table_free (t);
+	mu_end;
+}
+
 bool all_tests(void) {
 	mu_run_test(test_r_table);
 	mu_run_test(test_r_table_column_type);
@@ -609,6 +650,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_table_trim_ascii);
 	mu_run_test (test_r_table_trim_utf8_fancy);
 	mu_run_test (test_r_table_per_column_maxwidth);
+	mu_run_test (test_r_table_huge_cell_padding);
 	return tests_passed != tests_run;
 }
 
