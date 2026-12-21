@@ -454,13 +454,22 @@ static int cmp(const void *a, const void *b, void *user) {
 		ca = (colsa > ctx->sorted_column)? r_str_word_get0 (da, ctx->sorted_column): "";
 		cb = (colsb > ctx->sorted_column)? r_str_word_get0 (db, ctx->sorted_column): "";
 	}
-	if (r_str_isnumber (ca) && r_str_isnumber (cb)) {
+	bool na_num = r_str_isnumber (ca);
+	bool nb_num = r_str_isnumber (cb);
+	if (na_num && nb_num) {
 		st64 na = (st64)r_num_get (NULL, ca);
 		st64 nb = (st64)r_num_get (NULL, cb);
 		int ret = (na > nb) - (na < nb);
 		free (da);
 		free (db);
 		return ret;
+	}
+	if (na_num != nb_num) {
+		// keep numeric and non-numeric values in separate ordered groups
+		// so mixed columns still have a total order for sorting
+		free (da);
+		free (db);
+		return na_num? -1: 1;
 	}
 	if (da && db) {
 		a = ca;

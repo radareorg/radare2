@@ -800,6 +800,30 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=mixed numeric and text sort has stable order
+CMDS=<<EOF
+?e 1a\n9\n10~$
+?e 10\n1a\n9~$
+?e 9\n1a\n10~$
+?e 1\nb\n2\na~$
+EOF
+EXPECT=<<EOF
+9
+10
+1a
+9
+10
+1a
+9
+10
+1a
+1
+2
+a
+b
+EOF
+RUN
+
 NAME=sort + uniq
 FILE=--
 CMDS=<<EOF
