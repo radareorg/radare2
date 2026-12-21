@@ -90,7 +90,8 @@ static bool rprj_eval_needs_approval(const RConfigNode *node, const char *name, 
 		return true;
 	}
 	if (!strcmp (name, "arch.platform") || !strcmp (name, "cfg.editor") || !strcmp (name, "dbg.linkurl")
-			|| !strcmp (name, "dbg.profile") || !strcmp (name, "hud.path")) {
+			|| !strcmp (name, "dbg.profile") || !strcmp (name, "hud.path")
+			|| !strcmp (name, "anal.bb.maxsize")) {
 		return true;
 	}
 	return *value && r_str_startswith (name, "cmd.") && (!node || !r_config_node_is_bool (node));
@@ -349,7 +350,13 @@ static void rprj_block_load(RPrjCursor *cur, RAnalFunction *fcn, R2ProjectBlock 
 				color->r, color->g, color->b, va);
 		}
 	}
-	if (!(mode & R_CORE_NEWPRJ_MODE_LOAD) || !fcn || !pbb->size || pbb->size > ST32_MAX) {
+	if (!(mode & R_CORE_NEWPRJ_MODE_LOAD) || !fcn || !pbb->size) {
+		return;
+	}
+	// blocks are read and hashed when created, apply the same limit as the analysis
+	const ut64 maxsize = R_MIN (r_config_get_i (cur->core->config, "anal.bb.maxsize"), ST32_MAX);
+	if (pbb->size > maxsize) {
+		R_LOG_WARN ("Skipping basic block at 0x%08"PFMT64x" larger than anal.bb.maxsize", va);
 		return;
 	}
 	RAnalBlock *bb = r_anal_function_bbget_at (cur->core->anal, fcn, va);
