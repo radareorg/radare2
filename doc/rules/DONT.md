@@ -2,6 +2,17 @@
 
 See [MUST.md](MUST.md) for the review guide.
 
+## APIs and helpers
+
+- Avoid speculative API variants. If every caller appends to an RStrBuf,
+  defer variants that return an owned string or accept a `va_list` until
+  a caller needs them.
+- Keep command syntax out of generic string and buffer APIs. Put shared
+  formatting rules in the code that owns the output format.
+- Avoid chains of wrappers that only forward arguments or split one
+  cleanup operation across several functions. Keep the owner of each
+  resource and the path for reporting errors easy to follow.
+
 ## C and portability
 
 - Avoid casts that hide incompatible types or callback signatures. A cast
@@ -53,6 +64,12 @@ See [MUST.md](MUST.md) for the review guide.
 
 ## Behavior and tests
 
+- Avoid constructing and parsing a nested command for each item when a
+  direct API or shared formatter can produce the same result.
+- Avoid capturing console output just to copy it into a second buffer
+  and print it again. Let text formatters write directly when possible.
+  If JSON needs to embed the captured text, balance `r_cons_push` and
+  `r_cons_pop` on every exit.
 - A register-held destination, a pointer slot, or a branch condition alone
   gives no concrete jump target. Preserve ESIL semantics callers rely on.
 - Avoid changing the working directory or core seek as a hidden helper
@@ -68,6 +85,9 @@ See [MUST.md](MUST.md) for the review guide.
 
 ## Patch hygiene
 
+- Avoid chasing a smaller line count at the expense of clarity. Review
+  the diff for redundant helpers, dependencies, allocations, repeated
+  traversals, and lost error checks.
 - Keep reformatting out of behavior changes. Run `clang-format-radare2`
   only when requested. Remove stray debug prints and temporary files.
 - Preserve licenses and intentional protocol URLs, especially in fixtures.

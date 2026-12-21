@@ -12,10 +12,16 @@ for conventions, and [DONT.md](DONT.md) for review pitfalls.
   a private helper for shared logic or a long command `case`, and keep
   unrelated edits out of the patch. Prefer a smaller implementation when it
   preserves behavior and readability.
-- Keep helpers `static` in a file or `R_IPI` within a library. Use
-  accessors, plugin wrappers, and bindings to preserve library boundaries.
-  Before changing `R_API` or public layouts, check external consumers as
-  well as in-tree callers and follow the [ABI policy](../abi.md).
+- Keep helpers `static` in a file or `R_IPI` within a library. For a small
+  helper shared across libraries, consider `static inline` in a private
+  header that the build does not install. Use accessors, plugin wrappers,
+  and bindings to preserve library boundaries.
+- Add `R_API` only for a concrete public use case. Before changing exports
+  or public layouts, check both external consumers and in-tree callers.
+  Follow the [ABI policy](../abi.md).
+- Pass only what a helper needs. If the caller has parsed the output mode,
+  pass that mode directly. Group related arguments in a struct when it
+  simplifies calls or clarifies shared state and ownership.
 - Keep session state in its owning instance. Preserve thread-local storage
   and balance lock pairs. Restore temporary config, console mode, or seek
   changes on success, error, and cancellation.
@@ -34,9 +40,9 @@ for conventions, and [DONT.md](DONT.md) for review pitfalls.
   side effects in separate statements. Parenthesize macro parameters where
   they are expanded.
 - Name public functions `r_<module>_<object>_<action>`, with `new` and
-  `free` for ownership. Omit the `r_` prefix on private helpers. Use
-  names such as `RAnalFunction` for types and `r_anal_function_t` for
-  struct tags.
+  `free` for ownership. Give private helpers short, descriptive names
+  such as `append_cmdf` and omit the `r_` prefix. Use names such as
+  `RAnalFunction` for types and `r_anal_function_t` for struct tags.
 
 ## Ownership and errors
 
@@ -72,8 +78,9 @@ for conventions, and [DONT.md](DONT.md) for review pitfalls.
 
 - Keep repeat scans, lookups, allocations, and copies out of hot loops.
   Reuse buffers where ownership permits, read in blocks, and keep cached
-  values within their validity scope. Skip optional work when there is
-  nothing to process.
+  values within their validity scope. Move invariant work outside loops.
+  Defer copies, counts, and builder allocation until the selected mode
+  needs them. Skip optional work when there is nothing to process.
 - Report before-and-after timings for performance changes using the same
   build settings, commands, and representative inputs.
 - Poll for cancellation in long-running work. Use
@@ -89,6 +96,16 @@ for conventions, and [DONT.md](DONT.md) for review pitfalls.
 - Keep `j` output valid JSON using PJ and `*` output valid r2 commands.
   Libraries return data or build output. Print via `r_cons_*` or RTable,
   align with spaces, and honor `scr.utf8` and `scr.color`.
+- Separate traversal, formatting, and console output. Share the iterator
+  across modes that visit the same items in the same order. Reuse the
+  item formatter for a single result and a list.
+- Batch bounded lists into an RStrBuf or PJ. Write a nonempty buffer
+  once with `r_cons_write` and its known byte length. Preserve streaming
+  when output is large or interactive.
+- Centralize script serialization. For one raw r2 command per line,
+  [`append_cmdf`](../../libr/util/cmd_priv.h) adds the leading quote,
+  replaces embedded line breaks with spaces, and appends a newline.
+  Apply command-specific escaping to arguments before formatting.
 - Use `R_LOG_*` for concise diagnostics, with `R_LOG_ORIGIN` before
   includes in plugins and formats. Use ERROR for a failed operation, WARN
   for recoverable problems worth showing, and DEBUG for details. Omit the
@@ -128,6 +145,10 @@ for conventions, and [DONT.md](DONT.md) for review pitfalls.
   when practical. For CI-only failures, match the relevant OS, endianness,
   or backend before updating expectations. Exercise alternate providers
   and missing or empty results when changing a dispatch or fallback path.
+- For output refactors, compare deterministic results byte for byte
+  before and after the change. Cover affected text, JSON, and script
+  modes, empty and multiple results, single-item queries, and `~` filters.
+  Check that exported scripts replay as intended.
 - For control-flow fixes, use explicit instructions on each tested path.
   Check blocks and termination with `af` and `afb`, call xrefs for target
   changes, and resulting PC, registers, or memory for ESIL fixes.
@@ -145,6 +166,9 @@ for conventions, and [DONT.md](DONT.md) for review pitfalls.
 - Follow [the build rules](../../AGENTS.md#build) for Make, Meson, and
   generated files. Use POSIX shell and move complex shell logic to scripts.
   Use `$(VAR)` for Make variables and `$(SHELL)` to run scripts.
+- When changing symbol visibility, compare the affected libraries'
+  exports before and after rebuilding. On ELF systems, use
+  `nm -D --defined-only` to check which symbols are public.
 - Check review findings against current behavior before changing code.
   Keep a PR focused. When committing, split independent fixes, preserve
   authors and co-authors when squashing, and use the

@@ -22,12 +22,13 @@ As you see, the path of the remote file to load must be specified, and this hand
 by the open() packet.
 
 RAP servers can send commands to run in the client r2 instance, including shell
-commands. This reverse execution is enabled by default (`rap.reverse=true`),
-and clients warn when connecting with it enabled. To disable it before connecting:
+commands. This reverse execution is disabled by default (`rap.reverse=false`).
+Enable it only for trusted servers, before connecting; clients warn when it is on:
 
-	r2 -e rap.reverse=false rap://localhost:9999//bin/ls
+	r2 -e rap.reverse=true rap://localhost:9999//bin/ls
 
-The setting also applies to connections added with `=+`. When disabled, reverse
+The setting also applies to connections added with `=+`, and it also controls
+importing the server info, flags and maps on open. When disabled, reverse
 commands receive empty replies without being executed; ordinary replies still work.
 
 Known Bugs
