@@ -2001,6 +2001,12 @@ static RList *find_class_registrations(RVecRBinSymbol *symbols, ut64 start_offse
 	if (!load_kext_text_blob (bf, kext, &tb)) {
 		return classes;
 	}
+	// constructor pointers can repeat or point into each other, walk each instruction only once
+	RBitmap *visited = r_bitmap_new ((size_t)tb.size);
+	if (!visited) {
+		free (tb.buf);
+		return classes;
+	}
 
 	ut64 i;
 	ut64 end_offset = RVecRBinSymbol_length (symbols);
@@ -2022,6 +2028,11 @@ static RList *find_class_registrations(RVecRBinSymbol *symbols, ut64 start_offse
 			if (!bytes) {
 				break;
 			}
+			const size_t pc_off = (size_t)(pc - tb.va);
+			if (r_bitmap_test (visited, pc_off)) {
+				break;
+			}
+			r_bitmap_set (visited, pc_off);
 
 			int reg;
 			ut64 addr;
@@ -2094,6 +2105,7 @@ static RList *find_class_registrations(RVecRBinSymbol *symbols, ut64 start_offse
 		}
 	}
 
+	r_bitmap_free (visited);
 	free (tb.buf);
 	return classes;
 }
