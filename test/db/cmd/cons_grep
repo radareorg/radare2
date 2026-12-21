@@ -482,6 +482,16 @@ b
 EOF
 RUN
 
+NAME=reversed grep range
+CMDS=<<EOF
+?e a\nb\nc\nd~:-2..1
+?e a\nb\nc\nd~$~:-2..1
+?e a b\nc d\ne f~:-2..1[0]
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
 NAME=multigrep
 FILE=malloc://1024
 CMDS=<<EOF

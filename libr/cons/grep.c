@@ -932,6 +932,10 @@ continuation:
 	} else if (grep->range_line != 2 && !grep->l_line) {
 		grep->l_line = ST32_MAX;
 	}
+	if (grep->range_line != 2 && grep->f_line >= grep->l_line) {
+		// an inverted range selects no lines
+		in = buf + len;
+	}
 	while ((size_t)(in - buf) < len) {
 		const char *p = strchr (in, '\n');
 		if (!p) {
