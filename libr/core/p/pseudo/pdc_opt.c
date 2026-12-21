@@ -289,6 +289,24 @@ static int expr_regs(RReg *regs, char *text, RBitset *dead, int action, RRegItem
 	return count;
 }
 
+bool pdc_regs_overlap(RReg *regs, char *a, char *b) {
+	const char *chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.$:";
+	char *p = a;
+	while (*(p += strcspn (p, chars))) {
+		const size_t len = strspn (p, chars);
+		const char saved = p[len];
+		p[len] = 0;
+		RRegItem *reg = find_reg (regs, p);
+		p[len] = saved;
+		char *use = NULL;
+		if (reg && expr_regs (regs, b, NULL, 0, reg, &use)) {
+			return true;
+		}
+		p += len;
+	}
+	return false;
+}
+
 static const char *expr_end(const char *s) {
 	char close = *s == '['? ']': ')';
 	char open = *s;

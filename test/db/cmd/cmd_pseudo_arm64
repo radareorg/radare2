@@ -33,7 +33,7 @@ sdiv compound
 sdiv expanded
             0x00000000      c50cc79a       x5 = x6 / x7
 udiv compound
-            0x00000000      6308c41a       w3 /= w4
+            0x00000000      6308c41a       w3 = (unsigned) w3 / w4
 EOF
 RUN
 
@@ -211,5 +211,25 @@ EXPECT=<<EOF
 (x0, x1) = [sp]
 (x0, x1) = [sp + 0x10]
 (x0, x1) = [sp + 0x18]!
+EOF
+RUN
+
+NAME=ARM64 pseudo keeps signedness, writeback and tested bits
+FILE=malloc://0x400
+ARGS=-a arm -b 64 -e asm.pseudo=true
+CMDS=<<EOF
+wx 2080021b20fc021b204400b8200cc039280080b920fc43d3207d40934000183640001837
+pi 9
+EOF
+EXPECT=<<EOF
+w0 -= (w1 * w2)
+w0 = -(w1 * w2)
+[x1] = w0, x1 += 4
+w0 = (char) [x1 + 3]
+x8 = (int) [x1]
+x0 = x1 >>> 3
+x0 = (int) w9
+if (!(w0 & (1 << 3))) goto 0x24
+if (w0 & (1 << 3)) goto 0x28
 EOF
 RUN

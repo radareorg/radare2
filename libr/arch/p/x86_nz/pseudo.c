@@ -87,8 +87,8 @@ static char *replace(int argc, char *argv[]) {
 		{ "movaps",  "# = #", {1, 2}},
 		{ "movups",  "# = #", {1, 2}},
 		{ "movsd",  "# = #", {1, 2}},
-		{ "movsx","# = #", {1, 2}},
-		{ "movsxd","# = #", {1, 2}},
+		{ "movsx","# = (signed) #", {1, 2}},
+		{ "movsxd","# = (signed) #", {1, 2}},
 		{ "movzx", "# = #", {1, 2}},
 		{ "movntdq", "# = #", {1, 2}},
 		{ "movnti", "# = #", {1, 2}},
@@ -102,9 +102,10 @@ static char *replace(int argc, char *argv[]) {
 		{ "xorps", "# ^= #", {1, 2}},
 		{ "mul",  "# = # * #", {1, 2, 3}},
 		{ "mulss",  "# = # * #", {1, 2, 3}},
-		{ "neg",  "# ~= #", {1, 1}},
+		{ "mulsd",  "# = # * #", {1, 2, 3}},
+		{ "neg",  "# = -#", {1, 1}},
 		{ "nop",  "", {0}},
-		{ "not",  "# = !#", {1, 1}},
+		{ "not",  "# = ~#", {1, 1}},
 		{ "or",   "# |= #", {1, 2}},
 		{ "out",  "io[ # ] = #", {1, 2}},
 		{ "pop",  "# = pop ()", {1}},
@@ -266,7 +267,7 @@ static char *parse(RAsmPluginSession *aps, const char *data) {
 	}
 	/* TODO: interpretation of memory location fails*/
 	// ensure imul & mul interpretations works
-	if (strstr (w0, "mul") && w0[0] != 'f') {
+	if (R_STR_CMP_ANY (w0, "mul", "imul", "mulss", "mulsd")) {
 		if (nw == 2) {
 			r_str_ncpy (wa[3], wa[1], sizeof (w3));
 			switch (wa[3][0]) {
@@ -302,7 +303,8 @@ static char *parse(RAsmPluginSession *aps, const char *data) {
 		r_str_replace_char (w2, ']', 0);
 		str = replace (nw, wa);
 	} else if (R_STR_CMP_ANY (w1, "rax", "eax", "ax", "ah", "al") && !p->retleave_asm) {
-		p->retleave_asm = r_str_newf ("return %s", !strcmp (w0, "mov")? w2: w1);
+		// a memory source can depend on the overwritten register
+		p->retleave_asm = r_str_newf ("return %s", !strcmp (w0, "mov") && !strchr (w2, '[')? w2: w1);
 		str = replace (nw, wa);
 	} else if (strstr (w0, "ret") && p->retleave_asm) {
 		str = strdup (p->retleave_asm);

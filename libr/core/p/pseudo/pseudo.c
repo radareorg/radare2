@@ -1703,6 +1703,77 @@ static void render_switch(PDCState *state, RAnalBlock *sw_bb, RList *visited, in
 	render_switch_cases (state, sw_bb, &arms, indent);
 }
 
+// end of the assigned operand in "dst = src", "dst op= src", "dst++" and "dst--"
+static char *assigned_end(char *line) {
+	char *p;
+	for (p = line; *p; p++) {
+		if (*p == '=' && p > line && p[1] == ' ') {
+			const bool shift = p - line > 1 && p[-1] == p[-2];
+			if (strchr ("<>", p[-1])? shift: !strchr ("=!", p[-1])) {
+				while (p > line && strchr (" +-*/&|^<>", p[-1])) {
+					p--;
+				}
+				return p;
+			}
+		}
+	}
+	return r_str_endswith (line, "++") || r_str_endswith (line, "--")? p - 2: NULL;
+}
+
+// whether running the line changes the value of an expression evaluated before it
+static bool line_changes(RReg *reg, char *line, char *expr) {
+	// arm post-indexed accesses append ", base += offset"
+	char *next = strstr (line, " += ");
+	while (next && next > line && *next != ',') {
+		next--;
+	}
+	if (next == line) {
+		next = NULL;
+	}
+	if (next) {
+		*next = 0;
+	}
+	char *end = assigned_end (line);
+	const char saved = end? *end: 0;
+	if (end) {
+		*end = 0;
+	}
+	const bool changes = end && strchr (line, '[')
+		? strchr (expr, '[') != NULL
+		: pdc_regs_overlap (reg, line, expr);
+	if (end) {
+		*end = saved;
+	}
+	if (next) {
+		*next = ',';
+		return changes || line_changes (reg, next + 2, expr);
+	}
+	return changes;
+}
+
+static bool sets_flags(PDCState *state, const PdcBlock *block, ut64 addr) {
+	RAnalOp *op = RVecDisasmOp_find_sorted (&block->ops, &addr, r_core_disasm_op_cmp);
+	RAnalOp *owned = op? NULL: r_core_anal_op (state->core, addr, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_ESIL);
+	op = op? op: owned;
+	const bool res = op && strstr (r_strbuf_get (&op->esil), "zf,:=");
+	r_anal_op_free (owned);
+	return res;
+}
+
+static const char *find_minus(const char *s) {
+	int depth = 0;
+	for (; *s; s++) {
+		if (*s == '[' || *s == '(') {
+			depth++;
+		} else if (*s == ']' || *s == ')') {
+			depth--;
+		} else if (!depth && r_str_startswith (s, " - ")) {
+			return s;
+		}
+	}
+	return NULL;
+}
+
 static char *extract_loop_cond(PDCState *state, RAnalBlock *bb) {
 	const PdcBlock *block = ht_up_find (state->blocks, bb->addr, NULL);
 	if (!block || R_STR_ISEMPTY (block->raw)) {
@@ -1710,31 +1781,48 @@ static char *extract_loop_cond(PDCState *state, RAnalBlock *bb) {
 	}
 	char *code = strdup (block->raw);
 	char *result = NULL;
-	const char *vexpr = NULL;
+	RReg *reg = state->core->anal->reg;
+	char *vexpr = NULL;
+	bool changed = false; // an operand of vexpr is overwritten before the branch
+	bool computed = false; // flags come from an arithmetic result instead of a compare
 	RList *lines = r_str_split_list (code, "\n", 0);
 	RListIter *iter;
 	char *line;
 	r_list_foreach (lines, iter, line) {
-		char *t = (char *)line_after_addr (line, NULL);
-		if (r_str_startswith (t, "v = ")) {
+		ut64 addr = UT64_MAX;
+		char *t = (char *)line_after_addr (line, &addr);
+		const char *g = r_str_startswith (t, "if ")? strstr (t, "goto "): NULL;
+		if (!g) {
 			char *p;
-			for (p = t + 4; *p; p++) {
+			for (p = t; *p; p++) {
 				if (starts_quoted (t, p)) {
 					p = (char *)pdc_skip_quoted (p) - 1;
 				} else if (is_comment_semicolon (t, p)) {
 					*p = 0;
-					r_str_trim_tail (t);
 					break;
 				}
 			}
-			vexpr = t + 4;
+			r_str_trim_tail (t);
+			if (r_str_startswith (t, "~ ")) {
+				t = (char *)r_str_trim_head_ro (t + 1); // overlapped instruction mark
+			}
+			if (r_str_startswith (t, "v = ")) {
+				vexpr = t + 4;
+				changed = computed = false;
+			} else if (addr != UT64_MAX && !strstr (t, "v = ") && sets_flags (state, block, addr)) {
+				char *end = assigned_end (t);
+				if (end) {
+					*end = 0;
+				}
+				vexpr = end && !strchr (t, ' ')? t: NULL;
+				changed = false;
+				computed = true;
+			} else if (vexpr && !changed) {
+				changed = line_changes (reg, t, vexpr);
+			}
 			continue;
 		}
-		if (!r_str_startswith (t, "if ")) {
-			continue;
-		}
-		const char *g = strstr (t, "goto ");
-		if (!g || goto_target (state, g + 5) != bb->jump) {
+		if (goto_target (state, g + 5) != bb->jump) {
 			continue;
 		}
 		const char *open = strchr (t, '(');
@@ -1748,8 +1836,23 @@ static char *extract_loop_cond(PDCState *state, RAnalBlock *bb) {
 		}
 	}
 	r_list_free (lines);
-	if (result && vexpr) {
-		const char *minus = strstr (vexpr, " - ");
+	const bool uses_v = result && (!strcmp (result, "v") || !strcmp (result, "!v")
+		|| r_str_startswith (result, "v ") || r_str_startswith (result, "((unsigned) v) "));
+	if (uses_v && computed) {
+		// v was not assigned here, and only the result against zero is known
+		char *folded = NULL;
+		if (vexpr && !changed && *result != '(') {
+			folded = !strcmp (result, "v")? r_str_newf ("%s != 0", vexpr)
+				: *result == '!'? r_str_newf ("%s == 0", vexpr)
+				: r_str_newf ("%s%s", vexpr, result + 1);
+		}
+		free (result);
+		result = folded;
+	} else if (uses_v && changed && *result == '(' && find_minus (vexpr)) {
+		// the sign of a difference does not tell the unsigned order
+		R_FREE (result);
+	} else if (uses_v && vexpr && !changed) {
+		const char *minus = find_minus (vexpr);
 		char *vlhs = minus? r_str_ndup (vexpr, minus - vexpr): NULL;
 		const char *vrhs = minus? r_str_trim_head_ro (minus + 3): NULL;
 		char *folded = NULL;
@@ -1757,10 +1860,12 @@ static char *extract_loop_cond(PDCState *state, RAnalBlock *bb) {
 			folded = strdup (vexpr);
 		} else if (!strcmp (result, "!v")) {
 			folded = vlhs? r_str_newf ("%s == %s", vlhs, vrhs): r_str_newf ("!(%s)", vexpr);
-		} else if (r_str_startswith (result, "v ") && vlhs && r_str_endswith (result, " 0")) {
-			char *op = r_str_ndup (result + 2, strlen (result + 2) - 2);
+		} else if (vlhs && r_str_endswith (result, " 0")) {
+			const bool sign = *result == 'v';
+			const char *rest = result + strlen (sign? "v ": "((unsigned) v) ");
+			char *op = r_str_ndup (rest, strlen (rest) - 2);
 			r_str_trim (op);
-			folded = r_str_newf ("%s %s %s", vlhs, op, vrhs);
+			folded = r_str_newf ("%s%s %s %s", sign? "": "(unsigned) ", vlhs, op, vrhs);
 			free (op);
 		} else if (r_str_startswith (result, "v ")) {
 			folded = r_str_newf ("(%s)%s", vexpr, result + 1);
@@ -2119,6 +2224,9 @@ static char *invert_cond(const char *cond) {
 		if (*p && !p[1]) {
 			return r_str_ndup (cond + 2, p - cond - 2);
 		}
+	}
+	if (*cond == '!' && cond[1] && !cond[1 + strspn (cond + 1, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.")]) {
+		return strdup (cond + 1);
 	}
 	// flipping one operand of a compound condition needs De Morgan, so negate it whole
 	if (strstr (cond, "&&") || strstr (cond, "||")) {

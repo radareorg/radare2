@@ -128,7 +128,7 @@ af
 pdc~=
 EOF
 EXPECT=<<EOF
-    x8 = [x1] + 8
+    x8 = [x1], x1 += 8
     x0 = x8
     x8 = 0
 EOF

@@ -50,3 +50,21 @@ if (v) eax = ecx
 ;
 EOF
 RUN
+
+NAME=x86 pseudo unary, signed and scalar multiply operands
+FILE=malloc://0x400
+ARGS=-a x86 -b 64 -e asm.pseudo=true
+CMDS=<<EOF
+wx f7d8f7d00fbe47034863c7f20f59c18b00c3
+pi 7
+EOF
+EXPECT=<<EOF
+eax = -eax
+eax = ~eax
+eax = (signed) byte [rdi + 3]
+rax = (signed) edi
+xmm0 = xmm0 * xmm1
+eax = dword [rax]
+return eax
+EOF
+RUN
