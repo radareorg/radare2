@@ -88,7 +88,7 @@ static void grep_word_free(RConsGrepWord *gw) {
 }
 
 static bool grep_token_parse_columns(RCons *cons, RConsGrep *grep, char *str);
-static int grep_line(RCons *cons, char *buf, int len);
+static int grep_line(RCons *cons, RStrBuf *line, const char *in, size_t rawlen, bool keep_color);
 
 R_API void r_cons_grep_help(RCons *cons) {
 	r_cons_cmd_help (cons, help_detail_tilde);
@@ -694,7 +694,7 @@ static bool grep_line_hit(RConsGrep *grep, const char *buf) {
 		if (hit != require_all) {
 			continue;
 		}
-		const char *p = gw->icase? r_str_casestr (buf, gw->str): r_strstr_ansi (buf, gw->str);
+		const char *p = gw->icase? r_str_casestr (buf, gw->str): strstr (buf, gw->str);
 		bool word_hit = p != NULL;
 		if (word_hit && gw->begin) {
 			word_hit = p == buf;
@@ -707,12 +707,12 @@ static bool grep_line_hit(RConsGrep *grep, const char *buf) {
 	return hit;
 }
 
-static int grep_prepare_line(RConsContext *ctx, RStrBuf *line, const char *in, size_t len) {
+static int grep_prepare_line(RStrBuf *line, const char *in, size_t len) {
 	if (!r_strbuf_setbin (line, (const ut8 *)in, len)) {
 		return -1;
 	}
 	char *s = r_strbuf_get (line);
-	return ctx->grep_color || !memchr (s, '\x1b', len)? (int)len: r_str_ansi_filter (s, NULL, NULL, len);
+	return !memchr (s, '\x1b', len)? (int)len: r_str_ansi_filter (s, NULL, NULL, len);
 }
 
 R_API void r_cons_grepbuf(RCons *cons) {
@@ -918,7 +918,7 @@ continuation:
 			if (is_range_line_grep_only) {
 				matches++;
 			} else if (start < end) {
-				int tl = grep_prepare_line (cons->context, &line, start, end - start);
+				int tl = grep_prepare_line (&line, start, end - start);
 				if (tl < 0) {
 					r_strbuf_fini (&line);
 					r_strbuf_free (ob);
@@ -955,14 +955,13 @@ continuation:
 		}
 		size_t l = p - in;
 		if (l || is_range_line_grep_only) {
-			int tl = grep_prepare_line (cons->context, &line, in, l);
-			if (tl < 0) {
+			int ret = grep_line (cons, &line, in, l, cons->context->grep_color);
+			if (ret < 0) {
 				r_strbuf_fini (&line);
 				r_strbuf_free (ob);
 				return;
 			}
 			char *tline = r_strbuf_get (&line);
-			int ret = grep_line (cons, tline, tl);
 			const bool show = grep->range_line == 2 ||
 				(grep->f_line >= 0 && cons->lines >= grep->f_line && cons->lines < grep->l_line);
 			if ((!ret && is_range_line_grep_only && !grep->tokens_used) || ret > 0) {
@@ -1058,20 +1057,19 @@ continuation:
 	}
 }
 
-static int grep_line(RCons *cons, char *buf, int len) {
+static int grep_line(RCons *cons, RStrBuf *line, const char *in, size_t rawlen, bool keep_color) {
+	int len = grep_prepare_line (line, in, rawlen);
+	if (len < 0) {
+		return -1;
+	}
+	char *buf = r_strbuf_get (line);
 	RConsGrep *grep = &cons->context->grep;
 	const char *delims = " |,;=\t";
 	int outlen = 0;
-	bool use_tok = false;
 	size_t i;
 	RConsContext *ctx = cons->context;
 	if (grep_line_hit (grep, buf)) {
-		if (grep->range_line != 2) {
-			use_tok = R_BETWEEN (grep->f_line, cons->lines, grep->l_line);
-		} else {
-			use_tok = true;
-		}
-		if (use_tok && grep->tokens_used) {
+		if (grep->tokens_used && (grep->range_line == 2 || R_BETWEEN (grep->f_line, cons->lines, grep->l_line))) {
 			int cols_count = 0;
 			const char *tok = buf + strspn (buf, delims);
 			while (*tok) {
@@ -1094,6 +1092,9 @@ static int grep_line(RCons *cons, char *buf, int len) {
 				tok = next;
 			}
 			len = outlen;
+		} else if (keep_color && (size_t)len < rawlen) {
+			memcpy (buf, in, rawlen);
+			len = rawlen;
 		}
 	} else {
 		len = 0;
@@ -1118,18 +1119,13 @@ static int grep_line(RCons *cons, char *buf, int len) {
 
 R_API int r_cons_grep_line(RCons *cons, char *buf, int len) {
 	R_RETURN_VAL_IF_FAIL (buf && len >= 0, 0);
-	char *line = malloc ((size_t)len + 1);
-	if (!line) {
-		return 0;
-	}
-	memcpy (line, buf, len);
-	line[len] = '\0';
-	int ret = grep_line (cons, line, len);
+	RStrBuf line = {0};
+	int ret = grep_line (cons, &line, buf, len, true);
 	if (ret > 0) {
-		memcpy (buf, line, ret);
+		memcpy (buf, r_strbuf_get (&line), ret);
 	}
-	free (line);
-	return ret;
+	r_strbuf_fini (&line);
+	return R_MAX (ret, 0);
 }
 
 #if 0

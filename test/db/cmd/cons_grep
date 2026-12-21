@@ -1177,3 +1177,26 @@ k: v\\
 c: x\"y
 EOF
 RUN
+
+NAME=color grep matches visible text
+CMDS=<<EOF
+e scr.color=0
+e scr.color.grep=true
+?e \x1b[32mhello\x1b[0m~32?
+?e \x1b[32mhello\x1b[0m~+32?
+?e \x1b[32mhello\x1b[0m~+HELLO
+?e \x1b[32mhello\x1b[0m~^hello?
+?e \x1b[32mhello\x1b[0m~hello$?
+?e \x1b[32mhello world \x1b[0m~[2]?
+?e \x1b[1\x3b32mhello world\x1b[0m~hello[1]
+EOF
+EXPECT=<<EOF
+0
+0
+[32mhello[0m
+1
+1
+0
+world
+EOF
+RUN
