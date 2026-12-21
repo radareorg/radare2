@@ -366,7 +366,9 @@ virtualmouse:
 		r_panels_reset_filter (core, cur);
 		break;
 	case '_':
-		r_panels_hudstuff (core);
+		if (r_core_visual_hudstuff (core)) {
+			r_panels_sync_disassembly (core);
+		}
 		break;
 	case '\\':
 		r_core_visual_hud (core);
@@ -477,10 +479,15 @@ virtualmouse:
 			core->print->cur++;
 		}
 		break;
-	case '#':
+	case '#': {
+		ut64 addr = core->addr;
 		r_core_visual_matrix (core);
+		if (addr != core->addr) {
+			r_panels_sync_disassembly (core);
+		}
 		r_panels_set_refresh_all (core, false, false);
 		break;
+	}
 	case 'v':
 		r_core_visual_anal (core, NULL);
 		r_panels_set_refresh_all (core, false, false);

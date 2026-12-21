@@ -1066,6 +1066,93 @@ echo configured-renderer
 EOF
 RUN
 
+NAME=panels matrix opens flags and filtered comments with Enter and mouse
+FILE=malloc://512
+TIMEOUT=10
+CMDS=<<EOF
+"$capture=v @e:scr.interactive=true > $panel"
+e scr.cols=100
+e scr.rows=24
+f testflag=0x40
+CC first @ 0x10
+CC second @ 0x30
+"<#\r\r!Q"
+$capture > /dev/null
+cat $panel~Disassembly at 0x40~?
+"<#llllld|second\nd!Q"
+$capture > /dev/null
+cat $panel~Disassembly at 0x30~?
+"<#lllll\n\x1b[<0;30;5M\x1b[<0;30;5m!Q"
+$capture > /dev/null
+cat $panel~Disassembly at 0x30~?
+EOF
+EXPECT=<<EOF
+1
+1
+1
+EOF
+RUN
+
+NAME=matrix row navigation, totals, back button and scrollbar
+FILE=malloc://512
+TIMEOUT=10
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+"$capture=v @e:scr.interactive=true > $panel"
+e scr.cols=100
+e scr.rows=30
+e scr.drag=true
+af+ $$ @@s:0 134 1
+"<#lljkdj\x1b[<0;96;1M\x1b[<0;96;1mld!Q"
+$capture > /dev/null
+cat $panel~functions (135)~?
+cat $panel~Back <-~?
+cat $panel~functions 5/135~?
+cat $panel~symbols 0/0~?
+"<#\x1b[<0;55;5M\x1b[<0;55;5m\x1b[<0;99;30M\x1b[<0;99;30m\x1b[<0;55;26M\x1b[<0;55;26m!Q"
+$capture > /dev/null
+cat $panel~Disassembly at 0x86~?
+"<#lld\x1b[<0;99;3M\x1b[<32;99;29M\x1b[<0;99;29m\x1b[<0;55;26M\x1b[<0;55;26m!Q"
+$capture > /dev/null
+cat $panel~Disassembly at 0x86~?
+EOF
+EXPECT=<<EOF
+1
+1
+1
+1
+1
+1
+EOF
+RUN
+
+NAME=matrix filter controls and flags HUD
+FILE=malloc://512
+TIMEOUT=10
+CMDS=<<EOF
+"$capture=v @e:scr.interactive=true > $panel"
+e scr.cols=100
+e scr.rows=24
+f hud_marker=0x40
+CC first @ 0x10
+CC second @ 0x30
+"<#fCOMM\ndfSECOND\ndqfmissing\nF!Q"
+$capture > /dev/null
+cat $panel~Disassembly at 0x30~?
+cat $panel~No matches~?
+cat $panel~comments 1/2~?
+"<#_hud_marker\nq!Q"
+$capture > /dev/null
+cat $panel~Disassembly at 0x40~?
+EOF
+EXPECT=<<EOF
+1
+1
+1
+1
+EOF
+RUN
+
 NAME=visual matrix with and without entries
 FILE=-
 TIMEOUT=10

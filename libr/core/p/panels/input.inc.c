@@ -694,10 +694,9 @@ static void r_panels_call_visual_graph(RCore *core) {
 	panels->can = r_panels_create_new_canvas (core, w, h);
 }
 
-static void r_panels_hudstuff(RCore *core) {
+static void r_panels_sync_disassembly(RCore *core) {
 	RPanels *panels = core->panels;
 	RPanel *cur = r_panels_get_cur_panel (panels);
-	r_core_visual_hudstuff (core);
 
 	if (r_panels_check_panel_type (cur, "pd")) {
 		r_panels_set_panel_addr (core, cur, core->addr);
