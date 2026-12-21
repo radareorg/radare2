@@ -103,7 +103,7 @@ EOF
 EXPECT=<<EOF
 0x1000013d9 mov rbp, rsp
 0x1000013dc push r15
-0x1000013d9 .dword 0x41564157
+0x1000013d9 .dword 0x41e58948
 0x1000013dd push rdi
 EOF
 RUN
