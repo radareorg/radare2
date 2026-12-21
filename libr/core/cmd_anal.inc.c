@@ -763,8 +763,8 @@ static RCoreHelpMessage help_msg_afi = {
 	"afi", "", "show information of the function",
 	"afi", "[.j*]", "function, variables and arguments",
 	"afiJ", " [addr|name]", "one detailed function as a JSON object (or null)",
-	"afim", "[-| module]", "show, clear or set declaring module (clears object on change)",
-	"afic", "[-| object]", "show, clear or set declaring class or object",
+	"afim", "[-| [base64:]module]", "show, clear or set declaring module (clears object on change)",
+	"afic", "[-| [base64:]object]", "show, clear or set declaring class or object",
 	"afio", " [unk|app|lib|sys|rt]", "show or set function origin (unknown, application, library, system, runtime)",
 	"afia", "[?jq+-=] [attr]", "show/set function attributes (noreturn, inline, thunk, library, ...)",
 	"afii", "[?][-][import]", "show/add/delete imports used in function (see aii)",
@@ -6845,9 +6845,22 @@ static int cmd_af(RCore *core, const char *input) {
 					if (current) {
 						r_cons_println (core->cons, current);
 					}
-				} else if (clear || !current || strcmp (current, name)) {
-					const char *value = clear? NULL: name;
-					r_anal_function_set_owner (fcn, module? value: fcn->module, module? NULL: value);
+				} else {
+					char *decoded = NULL;
+					if (r_str_startswith (name, "base64:")) {
+						decoded = (char *)r_base64_decode_dyn (name + 7, -1, NULL, false);
+						if (R_STR_ISEMPTY (decoded)) {
+							free (decoded);
+							R_LOG_ERROR ("Invalid encoded owner");
+							break;
+						}
+						name = decoded;
+					}
+					if (clear || !current || strcmp (current, name)) {
+						const char *value = clear? NULL: name;
+						r_anal_function_set_owner (fcn, module? value: fcn->module, module? NULL: value);
+					}
+					free (decoded);
 				}
 				break;
 			}

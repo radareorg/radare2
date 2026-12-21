@@ -669,6 +669,27 @@ static void rprj_print_var_script(RPrjCursor *cur, RAnalFunction *fcn, RAnalVar 
 	}
 }
 
+static void rprj_owner_cmd(RPrjCursor *cur, ut64 va, char field, const char *name) {
+	if (!name) {
+		append_cmdf (cur->out, "0x%08"PFMT64x"'afi%c-", va, field);
+		return;
+	}
+	char *encoded = r_base64_encode_dyn ((const ut8 *)name, -1);
+	if (encoded) {
+		append_cmdf (cur->out, "0x%08"PFMT64x"'afi%c base64:%s", va, field, encoded);
+		free (encoded);
+	}
+}
+
+static void rprj_print_owner(RPrjCursor *cur, ut64 va, const char *module, const char *object) {
+	if (module) {
+		rprj_owner_cmd (cur, va, 'm', module);
+	}
+	if (object) {
+		rprj_owner_cmd (cur, va, 'c', object);
+	}
+}
+
 static void rprj_print_function_attrs(RPrjCursor *cur, RAnalFunction *fcn) {
 	if (R_STR_ISNOTEMPTY (fcn->callconv)) {
 		append_cmdf (cur->out, "0x%08"PFMT64x"'afc %s", fcn->addr, fcn->callconv);
@@ -678,6 +699,7 @@ static void rprj_print_function_attrs(RPrjCursor *cur, RAnalFunction *fcn) {
 	if (fcn->attrs & R_ANAL_FCN_ATTR_NORETURN) {
 		append_cmdf (cur->out, "tn 0x%08"PFMT64x, fcn->addr);
 	}
+	rprj_print_owner (cur, fcn->addr, fcn->module, fcn->object);
 	rprj_print_attrs (cur, fcn->addr, '+', fcn->attrs);
 	if (fcn->origin) {
 		append_cmdf (cur->out, "0x%08"PFMT64x"'afio %s", fcn->addr, r_anal_function_origin_name (fcn->origin));
@@ -860,7 +882,7 @@ static void rprj_function_diff_var(RPrjCursor *cur, R2ProjectVar *pvar, RList *p
 	r_list_append (pvars, dvar);
 }
 
-static void rprj_function_load(RPrjCursor *cur, int mode, ut64 next_entry) {
+static void rprj_function_load(RPrjCursor *cur, int mode, ut64 next_entry, const ut8 *owners, ut32 nowners) {
 	RBuffer *b = cur->b;
 	RCore *core = cur->core;
 	ut32 count = 0;
@@ -939,6 +961,19 @@ static void rprj_function_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 		ut64 va = UT64_MAX;
 		RAnalFunction *fcn = NULL;
 		const bool resolved = rprj_function_resolve (cur, mode, &pfcn, attrs, nattrs, pfcns, &va, &fcn);
+		const char *module = NULL, *object = NULL;
+		if (nowners && r_read_le32 (owners) == i) {
+			module = rprj_st_get (cur->st, r_read_le32 (owners + 4));
+			object = rprj_st_get (cur->st, r_read_le32 (owners + 8));
+			owners += RPRJ_OWNER_SIZE;
+			nowners--;
+		}
+		if (resolved && (mode & R_CORE_NEWPRJ_MODE_SCRIPT)) {
+			rprj_print_owner (cur, va, module, object);
+		}
+		if (fcn && (mode & R_CORE_NEWPRJ_MODE_LOAD)) {
+			r_anal_function_set_owner (fcn, module, object);
+		}
 		if (!resolved) {
 			R_LOG_WARN ("Cannot resolve function record %u/%u", i, count);
 		}
@@ -993,6 +1028,13 @@ static void rprj_function_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 			} else {
 				if (name && strcmp (name, r_str_get (fcn->name))) {
 					append_cmdf (cur->out, "afn %s 0x%08"PFMT64x, fcn->name, va);
+				}
+				if (strcmp (r_str_get (module), r_str_get (fcn->module))) {
+					rprj_owner_cmd (cur, va, 'm', fcn->module);
+					object = NULL;
+				}
+				if (strcmp (r_str_get (object), r_str_get (fcn->object))) {
+					rprj_owner_cmd (cur, va, 'c', fcn->object);
 				}
 				rprj_diff_function_attrs (cur, fcn, pfcn.attr < nattrs? attrs + pfcn.attr: NULL);
 				rprj_diff_function_blocks (cur, fcn, pbbs);
@@ -1726,6 +1768,8 @@ static char *rprj_load(RCore *core, RBuffer *b, int mode, bool sandbox) {
 
 	R2ProjectEntry entry;
 	ut64 entry_at = RPRJ_HEADER_SIZE;
+	const ut8 *owners = NULL;
+	ut32 nowners = 0;
 	int n = 0;
 	while (entry_at < bsz) {
 		if (!rprj_entry_read (b, entry_at, bsz, &entry)) {
@@ -1782,8 +1826,13 @@ static char *rprj_load(RCore *core, RBuffer *b, int mode, bool sandbox) {
 		case RPRJ_XREF:
 			rprj_xref_load (&cur, mode, next_entry);
 			break;
+		case RPRJ_OWNERS:
+			owners = data + entry_at + RPRJ_ENTRY_SIZE;
+			nowners = (entry.size - RPRJ_ENTRY_SIZE) / RPRJ_OWNER_SIZE;
+			break;
 		case RPRJ_FUNC:
-			rprj_function_load (&cur, mode, next_entry);
+			rprj_function_load (&cur, mode, next_entry, owners, nowners);
+			nowners = 0;
 			break;
 		case RPRJ_HINT:
 			rprj_hint_load (&cur, mode, next_entry);

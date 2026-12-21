@@ -289,6 +289,49 @@ static void rprj_function_write_one(RPrjCursor *cur, RAnalFunction *fcn, ut32 at
 	}
 }
 
+// Function owners are interned already. Store each string once per project.
+static ut32 rprj_owner_string(RPrjCursor *cur, HtUU *strings, const char *name) {
+	if (!name) {
+		return UT32_MAX;
+	}
+	bool found;
+	ut64 key = (ut64)(size_t)name;
+	ut32 index = ht_uu_find (strings, key, &found);
+	if (!found) {
+		index = rprj_st_append (cur->st, name);
+		ht_uu_insert (strings, key, index);
+	}
+	return index;
+}
+
+// Older readers skip this optional section and see the same function records.
+static void rprj_owners_write(RPrjCursor *cur) {
+	HtUU *strings = NULL;
+	ut64 at = 0;
+	ut32 ordinal = 0;
+	RListIter *iter;
+	RAnalFunction *fcn;
+	r_list_foreach (r_anal_get_fcns (cur->core->anal), iter, fcn) {
+		if (!fcn || R_STR_ISEMPTY (fcn->name)) {
+			continue;
+		}
+		if (fcn->module || fcn->object) {
+			if (!strings) {
+				strings = ht_uu_new0 ();
+				rprj_entry_begin (cur->b, &at, RPRJ_OWNERS, 1);
+			}
+			rprj_write_le32 (cur->b, ordinal);
+			rprj_write_le32 (cur->b, rprj_owner_string (cur, strings, fcn->module));
+			rprj_write_le32 (cur->b, rprj_owner_string (cur, strings, fcn->object));
+		}
+		ordinal++;
+	}
+	if (strings) {
+		rprj_entry_end (cur->b, at);
+		ht_uu_free (strings);
+	}
+}
+
 static void rprj_function_write(RPrjCursor *cur) {
 	RVecPrjColor colors;
 	RVecPrjFunctionAttr attrs;
@@ -557,6 +600,7 @@ static bool r_core_newprj_save(RCore *core, const char *file) {
 	rprj_write_entry (&cur, RPRJ_VART, rprj_vart_write);
 	rprj_write_entry (&cur, RPRJ_FMT, rprj_fmt_write);
 	rprj_write_entry (&cur, RPRJ_HINT, rprj_hints_write);
+	rprj_owners_write (&cur);
 	rprj_write_entry (&cur, RPRJ_FUNC, rprj_function_write);
 	rprj_write_entry (&cur, RPRJ_XREF, rprj_xref_write);
 	rprj_write_entry (&cur, RPRJ_BRKP, rprj_breakpoint_write);

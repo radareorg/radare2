@@ -27,6 +27,7 @@ enum {
 	RPRJ_TLNK,
 	RPRJ_FMT,
 	RPRJ_GLOB,
+	RPRJ_OWNERS,
 	RPRJ_MAGIC = 0x4a525052,
 };
 
@@ -40,6 +41,7 @@ enum {
 #define RPRJ_ADDR_SIZE 12
 #define RPRJ_XREF_SIZE (RPRJ_ADDR_SIZE * 2 + 4)
 #define RPRJ_FLAG_SIZE (4 + 4 + 8 + 4 + 1)
+#define RPRJ_OWNER_SIZE 12 // function ordinal and two string offsets
 #define RPRJ_FUNCTION_SIZE (4 + RPRJ_ADDR_SIZE + 4 + 4 + 4)
 #define RPRJ_FUNCTION_ATTR_SIZE (4 + 4 + 4 + 4 + 8)
 #define RPRJ_COLOR_SIZE 9

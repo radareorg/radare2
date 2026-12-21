@@ -3703,6 +3703,19 @@ static int fcn_print_detail(RCore *core, RAnalFunction *fcn) {
 	if (fcn->origin) {
 		r_cons_printf (cons, "'0x%"PFMT64x"'afio %s\n", fcn->addr, r_anal_function_origin_name (fcn->origin));
 	}
+	if (fcn->module || fcn->object) {
+		const char *fields[] = { fcn->module, fcn->object };
+		size_t i;
+		for (i = 0; i < R_ARRAY_SIZE (fields); i++) {
+			if (fields[i]) {
+				char *encoded = r_base64_encode_dyn ((const ut8 *)fields[i], -1);
+				if (encoded) {
+					r_cons_printf (cons, "'0x%"PFMT64x"'afi%c base64:%s\n", fcn->addr, i? 'c': 'm', encoded);
+					free (encoded);
+				}
+			}
+		}
+	}
 	if (fcn->pin) {
 		r_cons_printf (cons, "'0x%"PFMT64x"'aflp %s\n", fcn->addr, fcn->pin);
 	}

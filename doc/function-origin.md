@@ -37,7 +37,9 @@ Plugins use `r_anal_function_set_owner` to intern both strings for the
 analysis session. Leave missing fields NULL. If several declarations share
 one function, report only the common ownership. A module name alone does
 not prove application or library origin. These fields describe declarations,
-not a particular receiver instance. Reimport this metadata after reopening.
+not a particular receiver instance. New projects store ownership in an optional section that older
+readers can skip. Project scripts encode names with the base64: prefix,
+including names that contain spaces or command separators.
 
 ## Closest signature matches
 
