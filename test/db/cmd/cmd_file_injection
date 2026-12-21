@@ -1,0 +1,90 @@
+NAME=afci does not run commands from anal.cc
+FILE=bins/prj/inject/afc-tick.rprj
+ARGS=-N
+CMDS=<<EOF
+afci
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=afcR does not run commands from anal.cc
+FILE=bins/prj/inject/afc-tick.rprj
+ARGS=-N
+CMDS=<<EOF
+afcR
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=afci and afcR ignore newlines in anal.cc
+FILE=bins/prj/inject/afc-nl.rprj
+ARGS=-N
+CMDS=<<EOF
+afci
+afcR
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=a2f does not run commands from anal.prefix.default
+FILE=bins/prj/inject/a2f-tick.rprj
+ARGS=-N
+CMDS=<<EOF
+a:a2f
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=a2f still creates the function
+FILE=bins/prj/inject/a2f-control.rprj
+ARGS=-N
+CMDS=<<EOF
+a:a2f
+afl~?
+EOF
+EXPECT=<<EOF
+1
+EOF
+RUN
+
+NAME=CSV import does not run commands from a cell
+FILE=--
+CMDS=<<EOF
+,. bins/prj/inject/csv-cell.csv
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=CSV import does not run commands from a heading
+FILE=--
+CMDS=<<EOF
+,. bins/prj/inject/csv-head.csv
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=CSV import still loads the table
+FILE=--
+CMDS=<<EOF
+,. bins/prj/inject/csv-control.csv
+,
+EOF
+EXPECT=<<EOF
+name value
+----------
+safe value
+
+EOF
+RUN
