@@ -9,6 +9,8 @@
 
 // R2R db/cmd/cons_grep
 
+#define GREP_ZOOM_MAX 4096
+
 static char *strchr_ns(char *s, const char ch) {
 	if (!s) {
 		return NULL;
@@ -261,7 +263,13 @@ R_API void r_cons_grep_expression(RCons *cons, const char *str) {
 				if (*ptr == '>') {
 					grep->xml = true;
 				} else {
-					grep->zoom = atoi (ptr);
+					const int zoom = atoi (ptr);
+					if (zoom < 0 || zoom > GREP_ZOOM_MAX) {
+						R_LOG_ERROR ("Invalid zoom width %d (0..%d)", zoom, GREP_ZOOM_MAX);
+					} else {
+						grep->zoom = zoom;
+					}
+					ptr = r_str_trim_head_digits (ptr);
 				}
 				break;
 			case '+':

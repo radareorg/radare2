@@ -4160,8 +4160,17 @@ R_API char *r_str_scale(const char *s, const int w, const int h) {
 
 	int curline = -1;
 	char *linetext = (char *)r_str_pad (NULL, 0, ' ', w);
+	if (!linetext) {
+		r_list_free (lines);
+		r_list_free (out);
+		free (str);
+		return NULL;
+	}
 	for (i = 0; i < h; i++) {
 		const int zoomedline = (int) (i *((double)rows / h));
+		if (zoomedline == curline) {
+			continue;
+		}
 		const char *srcline = r_list_get_n (lines, zoomedline);
 		const int cols = srcline ? strlen (srcline) : 0;
 		if (cols > 0) {
@@ -4169,16 +4178,18 @@ R_API char *r_str_scale(const char *s, const int w, const int h) {
 				const int zoomedcol = (int) (j *((double)cols / w));
 				linetext[j] = srcline[zoomedcol];
 			}
+		} else {
+			memset (linetext, ' ', w);
 		}
-		if (curline != zoomedline) {
-			r_list_append (out, strdup (linetext));
-			curline = zoomedline;
-		}
-		memset (linetext, ' ', w);
+		r_list_append (out, strdup (linetext));
+		curline = zoomedline;
 	}
 	free (linetext);
+	char *res = r_str_list_join (out, "\n");
+	r_list_free (lines);
+	r_list_free (out);
 	free (str);
-	return r_str_list_join (out, "\n");
+	return res;
 }
 
 // returns value between 0 and 100 about how much different the strings are

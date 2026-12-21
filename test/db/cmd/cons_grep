@@ -1200,3 +1200,21 @@ EXPECT=<<EOF
 world
 EOF
 RUN
+
+NAME=grep zoom width is bounded
+FILE=malloc://64
+CMDS=<<EOF
+?e abcdefgh~<2
+px 8~<99999999
+?e done
+EOF
+EXPECT=<<EOF
+aceg
+    - offset -   0 1  2 3  4 5  6 7  8 9  A B  C D  E F  0123456789ABCDEF
+0x00000000  0000 0000 0000 0000                      ........
+done
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid zoom width 99999999 (0..4096)
+EOF
+RUN
