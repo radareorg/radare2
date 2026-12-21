@@ -268,6 +268,7 @@ struct MACH0_(obj_t) {
 	RInterval lastrange;
 	ut64 lastrange_pa;
 	ut64 objc_lists_size; // bytes of all the objc lists walked so far
+	ut64 objc_names_size; // bytes of all the names kept for the entries of those lists
 	struct r_bin_read_cache_t *class_cache;
 };
 

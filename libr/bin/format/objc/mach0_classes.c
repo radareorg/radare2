@@ -308,20 +308,30 @@ translate:
 	return paddr + (p - range.addr);
 }
 
+static bool account_bytes(RBinFile *bf, ut64 *total, ut64 size, const char *what) {
+	const ut64 budget = 4 * bf->size; // protocol method lists are walked once per adopting class
+	if (*total == UT64_MAX) {
+		return false;
+	}
+	if (size > budget || *total > budget - size) {
+		R_LOG_WARN ("The objc %s add up to more than 4 times the file size, ignoring the rest", what);
+		*total = UT64_MAX;
+		return false;
+	}
+	*total += size;
+	return true;
+}
+
 // every list fits in its segment, but lists can be shared or overlap, so bound what all the walks add up to
 static bool account_list(RBinFile *bf, ut64 size) {
 	struct MACH0_(obj_t) *mo = (struct MACH0_(obj_t) *)bf->bo->bin_obj;
-	const ut64 budget = 4 * bf->size; // protocol method lists are walked once per adopting class
-	if (mo->objc_lists_size == UT64_MAX) {
-		return false;
-	}
-	if (size > budget || mo->objc_lists_size > budget - size) {
-		R_LOG_WARN ("The objc lists add up to more than 4 times the file size, ignoring the rest");
-		mo->objc_lists_size = UT64_MAX;
-		return false;
-	}
-	mo->objc_lists_size += size;
-	return true;
+	return account_bytes (bf, &mo->objc_lists_size, size, "lists");
+}
+
+// a list is charged for its entries only, but every entry keeps its own copy of names that entries can share
+static bool account_name(RBinFile *bf, const char *name) {
+	struct MACH0_(obj_t) *mo = (struct MACH0_(obj_t) *)bf->bo->bin_obj;
+	return account_bytes (bf, &mo->objc_names_size, (ut64)strlen (name) + 1, "names");
 }
 
 static int sort_by_offset(const RBinField *a, const RBinField *b) {
@@ -469,6 +479,10 @@ static void get_ivar_list(RBinFile *bf, RBinClass *klass, mach0_ut p) {
 				}
 				name[name_len] = 0;
 			}
+			if (!account_name (bf, name)) {
+				free (name);
+				goto error;
+			}
 			field->name = r_bin_name_new (name);
 			free (name);
 		} else {
@@ -495,6 +509,10 @@ static void get_ivar_list(RBinFile *bf, RBinClass *klass, mach0_ut p) {
 			}
 		}
 		if (type) {
+			if (!account_name (bf, type)) {
+				free (type);
+				goto error;
+			}
 			field->type = r_bin_name_new (type);
 			R_FREE (type);
 		}
@@ -625,6 +643,9 @@ static void get_objc_property_list(RBinFile *bf, RBinClass *klass, mach0_ut p) {
 					goto error;
 				}
 				if (*lname) {
+					if (!account_name (bf, lname)) {
+						goto error;
+					}
 					property->name = r_bin_name_new (lname);
 				}
 			}
@@ -925,6 +946,9 @@ static void get_method_list(RBinFile *bf, RBinClass *klass, const char *class_na
 				method->vaddr <<= 1;
 				//eprintf ("0x%08llx METHOD %s\n", method->vaddr, method->name);
 			}
+		}
+		if (!account_name (bf, method->classname) || !account_name (bf, r_bin_name_tostring (method->name))) {
+			goto error;
 		}
 		RVecRBinSymbol_push_back (&klass->methods, method);
 		free (method);
@@ -1520,6 +1544,7 @@ RList *MACH0_(parse_classes)(RBinFile *bf, objc_cache_opt_info *oi) {
 	struct MACH0_(obj_t) *mo = (struct MACH0_(obj_t) *)bf->bo->bin_obj;
 	const RSkipList *relocs = MACH0_(load_relocs) (mo);
 	mo->objc_lists_size = 0;
+	mo->objc_names_size = 0;
 
 	/* check if it's Swift */
 	MetaSections ms = metadata_sections_init (bf);
