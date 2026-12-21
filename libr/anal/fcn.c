@@ -4114,6 +4114,24 @@ static const RAnalFcnAttrInfo fcn_attrs[] = {
 	{ R_ANAL_FCN_ATTR_METHOD, 'M', "method", "the calling convention defines a receiver/self role (computed)" },
 };
 
+static const char *const origin_names[] = { "unk", "app", "lib", "sys", "rt" };
+
+R_API const char *r_anal_function_origin_name(RAnalFcnOrigin origin) {
+	return (ut32)origin < R_ARRAY_SIZE (origin_names)? origin_names[origin]: origin_names[0];
+}
+
+R_API bool r_anal_function_origin_parse(const char *name, RAnalFcnOrigin *origin) {
+	R_RETURN_VAL_IF_FAIL (name && origin, false);
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (origin_names); i++) {
+		if (!strcmp (name, origin_names[i])) {
+			*origin = (RAnalFcnOrigin)i;
+			return true;
+		}
+	}
+	return false;
+}
+
 R_API const RAnalFcnAttrInfo *r_anal_function_attr_info(size_t idx) {
 	return idx < R_ARRAY_SIZE (fcn_attrs)? &fcn_attrs[idx]: NULL;
 }

@@ -196,6 +196,7 @@ typedef struct {
 	ut32 type;
 	ut32 bits;
 	ut32 attrs;
+	ut8 origin; // stored in bits 28..31 of the project attributes word
 	ut64 stack;
 } R2ProjectFunctionAttr;
 

@@ -1,0 +1,44 @@
+NAME=function origin survives JSON, signature generation and application
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 554889e5909090909090909090909090c3
+af
+afn sample
+afio
+afio app
+aflo app
+afij~{[0].origin}
+aflj~{[0].origin}
+zaf
+zj~{[0].origin}
+za sample O rt
+z*~ O
+z. > /dev/null
+afio
+afio unk
+z. > /dev/null
+afio
+za sample O unk
+afio unk
+e zign.origin=sys
+z. > /dev/null
+afio
+aflo app
+afio lib
+aflo lib
+EOF
+EXPECT=<<EOF
+unk
+0x00000000 app sample
+app
+app
+app
+za sample O rt
+app
+rt
+sys
+0x00000000 lib sample
+EOF
+RUN

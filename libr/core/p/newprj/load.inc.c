@@ -403,12 +403,16 @@ static void rprj_function_attr_load(RPrjCursor *cur, RAnalFunction *fcn, R2Proje
 			append_cmdf (cur->out, "tn 0x%08"PFMT64x, va);
 		}
 		rprj_print_attrs (cur, va, '+', attr->attrs);
+		if (attr->origin) {
+			append_cmdf (cur->out, "0x%08"PFMT64x"'afio %s", va, r_anal_function_origin_name (attr->origin));
+		}
 	}
 	if ((mode & R_CORE_NEWPRJ_MODE_LOAD) && fcn) {
 		fcn->type = attr->type;
 		fcn->bits = attr->bits;
 		fcn->maxstack = (int)(st64)attr->stack;
 		fcn->attrs = attr->attrs;
+		fcn->origin = attr->origin;
 		if (R_STR_ISNOTEMPTY (cc)) {
 			// the project saves the name but not a custom definition, so the
 			// saved value is restored rather than validated away
@@ -675,6 +679,9 @@ static void rprj_print_function_attrs(RPrjCursor *cur, RAnalFunction *fcn) {
 		append_cmdf (cur->out, "tn 0x%08"PFMT64x, fcn->addr);
 	}
 	rprj_print_attrs (cur, fcn->addr, '+', fcn->attrs);
+	if (fcn->origin) {
+		append_cmdf (cur->out, "0x%08"PFMT64x"'afio %s", fcn->addr, r_anal_function_origin_name (fcn->origin));
+	}
 }
 
 static void rprj_print_function_script(RPrjCursor *cur, RAnalFunction *fcn) {
@@ -737,6 +744,9 @@ static void rprj_diff_function_blocks(RPrjCursor *cur, RAnalFunction *fcn, RList
 static void rprj_diff_function_attrs(RPrjCursor *cur, RAnalFunction *fcn, R2ProjectFunctionAttr *attr) {
 	const char *cc = attr && attr->cc != UT32_MAX? rprj_st_get (cur->st, attr->cc): NULL;
 	const ut32 changed = (attr? attr->attrs: 0) ^ fcn->attrs;
+	if (fcn->origin != (attr? attr->origin: 0)) {
+		append_cmdf (cur->out, "0x%08"PFMT64x"'afio %s", fcn->addr, r_anal_function_origin_name (fcn->origin));
+	}
 	const st64 stack = attr? (st64)attr->stack: 0;
 	if (strcmp (r_str_get (cc), r_str_get (fcn->callconv))) {
 		if (R_STR_ISNOTEMPTY (fcn->callconv)) {

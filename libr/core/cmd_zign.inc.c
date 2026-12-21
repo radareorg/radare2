@@ -199,6 +199,11 @@ static inline bool za_add(RCore *core, const char *input) {
 		lst = r_str_split_list (sig, " ", 0);
 		ret = addGraphZign (core, name, lst);
 		break;
+	case R_SIGN_ORIGIN: {
+		RAnalFcnOrigin origin;
+		ret = r_anal_function_origin_parse (sig, &origin) && r_sign_set_origin (core->anal, name, origin);
+		break;
+	}
 	case R_SIGN_COMMENT:
 		ret = r_sign_add_comment (core->anal, name, sig);
 		break;
@@ -266,6 +271,7 @@ static void cmd_za_detailed_help(RCore *core) {
 			"Zignature types:\n"
 			"  a: bytes pattern, r2 creates mask from analysis\n"
 			"  b: bytes pattern\n"
+			"  O: function origin (unk, app, lib, sys, rt)\n"
 			"  c: base64 comment\n"
 			"  n: real function name\n"
 			"  g: graph metrics\n"
@@ -604,6 +610,14 @@ static void apply_name(RCore *core, RAnalFunction *fcn, RSignItem *it, bool rad)
 static void apply_sign(RCore *core, RAnalFunction *fcn, RSignItem *it, bool rad) {
 	(void)r_ref (fcn);
 	apply_name (core, fcn, it, rad);
+	const ut8 origin = it->origin? it->origin: core->anal->opt.zign_origin;
+	if (origin && !fcn->origin && r_anal_function_is_registered (fcn)) {
+		if (rad) {
+			r_cons_printf (core->cons, "'@0x%08"PFMT64x"'afio %s\n", fcn->addr, r_anal_function_origin_name (origin));
+		} else {
+			fcn->origin = origin;
+		}
+	}
 	if (it->types && r_anal_function_is_registered (fcn)) {
 		char *tmp = r_str_newf ("%s;", it->types);
 		r_anal_str_to_fcn (core->anal, fcn, tmp);

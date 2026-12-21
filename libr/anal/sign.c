@@ -289,6 +289,16 @@ R_API bool r_sign_deserialize(RAnal *a, RSignItem *it, const char *k, const char
 			DBL_VAL_FAIL (it->realname, R_SIGN_NAME);
 			it->realname = strdup (token);
 			break;
+		case R_SIGN_ORIGIN: {
+			DBL_VAL_FAIL (it->origin, R_SIGN_ORIGIN);
+			RAnalFcnOrigin origin;
+			if (!r_anal_function_origin_parse (token, &origin)) {
+				success = false;
+				goto out;
+			}
+			it->origin = origin;
+			break;
+		}
 		case R_SIGN_COMMENT:
 			DBL_VAL_FAIL (it->comment, R_SIGN_COMMENT);
 			it->comment = strdup (token);
@@ -525,6 +535,9 @@ static char *serialize_value(RSignItem *it) {
 		FreeRet_on_fail (vars_good, sb);
 	}
 
+	if (it->origin) {
+		FreeRet_on_fail (r_strbuf_appendf (sb, "|%c:%s", R_SIGN_ORIGIN, r_anal_function_origin_name (it->origin)), sb);
+	}
 	if (it->comment && !strchr (it->comment, '|')) {
 		FreeRet_on_fail (r_strbuf_appendf (sb, "|%c:%s", R_SIGN_COMMENT, it->comment), sb);
 	}
@@ -611,6 +624,9 @@ static RList *deserialize_sign_space(RAnal *a, const RSpace *space) {
 // clobbers src for speed but also guarantee success
 static inline void merge_item_clobber(RSignItem *dst, RSignItem *src) {
 	dst->space = src->space;
+	if (src->origin) {
+		dst->origin = src->origin;
+	}
 	if (src->addr != UT64_MAX) {
 		dst->addr = src->addr;
 	}
@@ -733,6 +749,24 @@ static RSignItem *item_new_named(RAnal *a, const char *n) {
 	}
 	r_sign_item_free (it);
 	return NULL;
+}
+
+R_API bool r_sign_set_origin(RAnal *a, const char *name, RAnalFcnOrigin origin) {
+	R_RETURN_VAL_IF_FAIL (a && name && (ut32)origin <= R_ANAL_FCN_ORIGIN_RT, false);
+	RSignItem *it = r_sign_get_item (a, name);
+	if (!it) {
+		if (!origin) {
+			return false;
+		}
+		it = item_new_named (a, name);
+		if (!it) {
+			return false;
+		}
+	}
+	it->origin = origin;
+	bool ok = validate_item (it) && r_sign_set_item (a->sdb_zigns, it, NULL);
+	r_sign_item_free (it);
+	return ok;
 }
 
 static bool addHash(RAnal *a, const char *name, int type, const char *val) {
@@ -900,6 +934,7 @@ static RSignItem *item_from_func(RAnal *a, RAnalFunction *fcn, const char *name)
 	}
 	RSignItem *it = item_new_named (a, name? name: fcn->name);
 	if (it) {
+		it->origin = fcn->origin;
 		// Prefer names from flag item if available
 		RFlagItem *fi = get_sym_flag_at (a->coreb.core, fcn->addr);
 		if (fi) {
@@ -1051,6 +1086,9 @@ R_API bool r_sign_add_func(RAnal *a, RAnalFunction *fcn, const char *name) {
 R_API bool r_sign_addto_item(RAnal *a, RSignItem *it, RAnalFunction *fcn, RSignType type) {
 	R_RETURN_VAL_IF_FAIL (a && it && fcn, false);
 	switch (type) {
+	case R_SIGN_ORIGIN:
+		it->origin = fcn->origin;
+		return it->origin != 0;
 	case R_SIGN_GRAPH:
 		return !it->graph && (it->graph = r_sign_fcn_graph (fcn));
 	case R_SIGN_BYTES:
@@ -1682,7 +1720,7 @@ static void listGraph(RStrBuf *sb, RSignItem *it, PJ *pj, int format) {
 	}
 }
 
-static void liststring(RStrBuf *sb, RSignType t, char *value, PJ *pj, int format, const char *name) {
+static void liststring(RStrBuf *sb, RSignType t, const char *value, PJ *pj, int format, const char *name) {
 	if (!value) {
 		return;
 	}
@@ -1959,6 +1997,9 @@ static bool listCB(RSignItem *it, void *user) {
 	liststring (ctx->sb, R_SIGN_NAME, it->realname, ctx->pj, ctx->format, it->name);
 	liststring (ctx->sb, R_SIGN_RAWNAME, it->rawname, ctx->pj, ctx->format, it->name);
 	liststring (ctx->sb, R_SIGN_DEMANGLED, it->demangled, ctx->pj, ctx->format, it->name);
+	if (it->origin) {
+		liststring (ctx->sb, R_SIGN_ORIGIN, r_anal_function_origin_name (it->origin), ctx->pj, ctx->format, it->name);
+	}
 	liststring (ctx->sb, R_SIGN_COMMENT, it->comment, ctx->pj, ctx->format, it->name);
 	liststring (ctx->sb, R_SIGN_NEXT, it->next, ctx->pj, ctx->format, it->name);
 	liststring (ctx->sb, R_SIGN_TYPES, it->types, ctx->pj, ctx->format, it->name);
@@ -2039,6 +2080,8 @@ R_API const char *r_sign_type_to_name(int type) {
 	switch (type) {
 	case R_SIGN_BYTES:
 		return "bytes";
+	case R_SIGN_ORIGIN:
+		return "origin";
 	case R_SIGN_COMMENT:
 		return "comment";
 	case R_SIGN_GRAPH:
@@ -2700,6 +2743,8 @@ static bool item_has_type(RSignItem *it, RSignType t) {
 	switch (t) {
 	case R_SIGN_BYTES:
 		return it->bytes != NULL;
+	case R_SIGN_ORIGIN:
+		return it->origin != 0;
 	case R_SIGN_COMMENT:
 		return it->comment != NULL;
 	case R_SIGN_GRAPH:
@@ -3140,6 +3185,15 @@ static bool load_json_signature(RAnal *a, const RJson *child) {
 	const RJson *name = r_json_get (child, "name");
 	if (name && name->type == R_JSON_STRING) {
 		it->name = str_filter_controls (strdup (name->str_value), "", '_');
+	}
+	const RJson *jo = r_json_get (child, "origin");
+	if (jo) {
+		RAnalFcnOrigin origin;
+		if (jo->type != R_JSON_STRING || !r_anal_function_origin_parse (jo->str_value, &origin)) {
+			r_sign_item_free (it);
+			return false;
+		}
+		it->origin = origin;
 	}
 	const RJson *rname = r_json_get (child, "rawname");
 	if (!rname) {

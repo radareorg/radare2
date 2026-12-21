@@ -225,7 +225,7 @@ static ut32 rprj_fcn_attr_intern(RPrjCursor *cur, RVecPrjFunctionAttr *attrs, RA
 	R2ProjectFunctionAttr *it;
 	R_VEC_FOREACH (attrs, it) {
 		const char *itcc = it->cc != UT32_MAX? rprj_st_get (cur->st, it->cc): NULL;
-		if (it->type == type && it->bits == bits && it->attrs == saved_attrs
+		if (it->type == type && it->bits == bits && it->attrs == saved_attrs && it->origin == fcn->origin
 				&& it->stack == stack
 				&& !strcmp (r_str_get (itcc), r_str_get (cc))) {
 			return idx;
@@ -237,6 +237,7 @@ static ut32 rprj_fcn_attr_intern(RPrjCursor *cur, RVecPrjFunctionAttr *attrs, RA
 	slot->type = type;
 	slot->bits = bits;
 	slot->attrs = saved_attrs;
+	slot->origin = fcn->origin;
 	slot->stack = stack;
 	return idx;
 }
@@ -322,7 +323,7 @@ static void rprj_function_write(RPrjCursor *cur) {
 		rprj_write_le32 (cur->b, attr->cc);
 		rprj_write_le32 (cur->b, attr->type);
 		rprj_write_le32 (cur->b, attr->bits);
-		rprj_write_le32 (cur->b, attr->attrs);
+		rprj_write_le32 (cur->b, attr->attrs | ((ut32)attr->origin << 28));
 		rprj_write_le64 (cur->b, attr->stack);
 	}
 	const ut64 count_at = rprj_le32_reserve (cur->b);

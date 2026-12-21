@@ -763,6 +763,7 @@ static RCoreHelpMessage help_msg_afi = {
 	"afi", "", "show information of the function",
 	"afi", "[.j*]", "function, variables and arguments",
 	"afiJ", " [addr|name]", "one detailed function as a JSON object (or null)",
+	"afio", " [unk|app|lib|sys|rt]", "show or set function origin (unknown, application, library, system, runtime)",
 	"afia", "[?jq+-=] [attr]", "show/set function attributes (noreturn, inline, thunk, library, ...)",
 	"afii", "[?][-][import]", "show/add/delete imports used in function (see aii)",
 	"afil", "", "verbose function info",
@@ -810,6 +811,7 @@ static RCoreHelpMessage help_msg_afl = {
 	"afllj", "", "list functions in verbose mode (alias to aflj)",
 	"aflm", "[?]", "list functions in makefile style (af@@=`aflm~0x`)",
 	"afln", "[?]", "list all function names",
+	"aflo", " [unk|app|lib|sys|rt]", "list function origins, optionally filter by origin",
 	"aflp", "[?-*j] [emoji]", "pin current function (set/unset/list pinned functions)",
 	"aflq", "", "list functions in quiet mode",
 	"aflqj", "", "list functions in json quiet mode",
@@ -6819,6 +6821,27 @@ static int cmd_af(RCore *core, const char *input) {
 				r_cons_cmd_help (core->cons, help_msg_afi);
 			}
 			break;
+		case 'o': { // "afio"
+			if (input[3] && input[3] != ' ') {
+				r_cons_cmd_help_match (core->cons, help_msg_afi, "afio", 0, false);
+				break;
+			}
+			RAnalFunction *fcn = r_anal_get_fcn_in (core->anal, core->addr, R_ANAL_FCN_TYPE_NULL);
+			if (!fcn) {
+				R_LOG_ERROR ("No function at 0x%08"PFMT64x, core->addr);
+				break;
+			}
+			const char *name = r_str_trim_head_ro (input + 3);
+			RAnalFcnOrigin origin;
+			if (!*name) {
+				r_cons_println (core->cons, r_anal_function_origin_name (fcn->origin));
+			} else if (r_anal_function_origin_parse (name, &origin)) {
+				fcn->origin = origin;
+			} else {
+				r_cons_cmd_help_match (core->cons, help_msg_afi, "afio", 0, false);
+			}
+			break;
+		}
 		case 'a': // "afia"
 			cmd_afia (core, input);
 			break;
@@ -7052,6 +7075,22 @@ static int cmd_af(RCore *core, const char *input) {
 		case 'c': // "aflc"
 			r_cons_printf (core->cons, "%d\n", r_list_length (core->anal->fcns));
 			break;
+		case 'o': { // "aflo"
+			const char *filter = r_str_trim_head_ro (input + 3);
+			RAnalFcnOrigin origin = R_ANAL_FCN_ORIGIN_UNKNOWN;
+			if (*filter && !r_anal_function_origin_parse (filter, &origin)) {
+				r_cons_cmd_help_match (core->cons, help_msg_afl, "aflo", 0, false);
+				break;
+			}
+			RAnalFunction *fcn;
+			RListIter *iter;
+			r_list_foreach (core->anal->fcns, iter, fcn) {
+				if (!*filter || origin == fcn->origin) {
+					r_cons_printf (core->cons, "0x%08"PFMT64x" %s %s\n", fcn->addr, r_anal_function_origin_name (fcn->origin), fcn->name);
+				}
+			}
+			break;
+		}
 		case 'p': // "aflp"
 			cmd_aflp (core, input + 3);
 			break;

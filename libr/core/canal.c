@@ -3348,6 +3348,9 @@ static int fcn_print_json(RCore *core, RAnalFunction *fcn, bool dorefs, bool det
 	if (name) {
 		pj_ks (pj, "name", name);
 	}
+	if (fcn->origin) {
+		pj_ks (pj, "origin", r_anal_function_origin_name (fcn->origin));
+	}
 	if (fcn->pin) {
 		pj_ks (pj, "pin", fcn->pin);
 	}
@@ -3691,6 +3694,9 @@ static int fcn_print_detail(RCore *core, RAnalFunction *fcn) {
 		}
 	}
 	RVecAnalRef_free (refs);
+	if (fcn->origin) {
+		r_cons_printf (cons, "'0x%"PFMT64x"'afio %s\n", fcn->addr, r_anal_function_origin_name (fcn->origin));
+	}
 	if (fcn->pin) {
 		r_cons_printf (cons, "'0x%"PFMT64x"'aflp %s\n", fcn->addr, fcn->pin);
 	}
@@ -3849,6 +3855,9 @@ static int fcn_print_legacy(RCore *core, RAnalFunction *fcn, bool dorefs) {
 	r_cons_printf (cons, "\nmidbbins: %.02f", b);
 	double ratbins = b? ((double)a / b): 0;
 	r_cons_printf (cons, "\nratbbins: %.02f", ratbins);
+	if (fcn->origin) {
+		r_cons_printf (cons, "\norigin: %s", r_anal_function_origin_name (fcn->origin));
+	}
 	r_cons_printf (cons, "\nnoreturn: %s", r_str_bool (fcn->attrs & R_ANAL_FCN_ATTR_NORETURN));
 	r_cons_printf (cons, "\nrecursive: %s", r_str_bool (fcn->attrs & R_ANAL_FCN_ATTR_RECURSIVE));
 	r_cons_printf (cons, "\nin-degree: %d", indegree);

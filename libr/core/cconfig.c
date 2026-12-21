@@ -177,6 +177,17 @@ static bool cb_debug_hitinfo(void *user, void *data) {
 	return true;
 }
 
+static bool cb_zign_origin(void *user, void *data) {
+	RCore *core = (RCore *)user;
+	RConfigNode *node = (RConfigNode *)data;
+	RAnalFcnOrigin origin;
+	if (!r_anal_function_origin_parse (node->value, &origin)) {
+		return false;
+	}
+	core->anal->opt.zign_origin = origin;
+	return true;
+}
+
 static bool cb_anal_flagends(void *user, void *data) {
 	RCore *core = (RCore *)user;
 	RConfigNode *node = (RConfigNode *)data;
@@ -4670,6 +4681,7 @@ R_API int r_core_config_init(RCore *core) {
 	SETCB ("log.cons", "false", cb_config_log_cons, "Log messages using rcons (handy for monochannel r2pipe)");
 
 	// zign
+	SETCB ("zign.origin", "unk", &cb_zign_origin, "Fallback origin for unlabelled zignature and FLIRT matches (unk, app, lib, sys, rt)");
 	SETS ("zign.prefix", "sign", "default prefix for zignatures matches");
 	SETI ("zign.maxsz", 500, "maximum zignature length");
 	SETI ("zign.minsz", 16, "minimum zignature length for matching");
