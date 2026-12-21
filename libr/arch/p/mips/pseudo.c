@@ -242,7 +242,8 @@ static char *subvar(RAsmPluginSession *aps, RAnalFunction *f, ut64 addr, int opl
 	char *tstr = strdup (data);
 	RAnal *anal = a->analb.anal;
 
-	if (f && p->varlist) {
+	// Only displacement(base) can match; pseudo loads already use brackets.
+	if (f && p->varlist && strchr (data, '(')) {
 		RList *bpargs = p->varlist (f, 'b');
 		RList *spargs = p->varlist (f, 's');
 		const bool ucase = isupper (*tstr);

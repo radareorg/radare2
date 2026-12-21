@@ -727,8 +727,6 @@ static char *subvar(RAsmPluginSession *s, RAnalFunction *f, ut64 addr, int oplen
 		}
 	}
 	if (f && p->varlist) {
-		bpargs = p->varlist (f, 'b');
-		spargs = p->varlist (f, 's');
 		bool ucase = isupper (*tstr);
 		RAnalVarField *var;
 		bool is64 = f->bits == 64;
@@ -747,6 +745,7 @@ static char *subvar(RAsmPluginSession *s, RAnalFunction *f, ut64 addr, int oplen
 		const bool fp_access = bpbrk[0] && strstr (tstr, bpbrk);
 		// NOTE: on arm32 bp is fp
 		if ((is64 && (strstr (tstr, "[bp") || fp_access)) || !is64) {
+			bpargs = p->varlist (f, 'b');
 			r_list_foreach (bpargs, iter, var) {
 				st64 delta = p->get_ptr_at
 					? p->get_ptr_at (f, var->delta, addr)
@@ -774,6 +773,7 @@ static char *subvar(RAsmPluginSession *s, RAnalFunction *f, ut64 addr, int oplen
 			}
 		}
 		if ((is64 && (strstr (tstr, "[sp") || fp_access)) || !is64) {
+			spargs = p->varlist (f, 's');
 			r_list_foreach (spargs, iter, var) {
 				st64 delta;
 				if (is64) {
