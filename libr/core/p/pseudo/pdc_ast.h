@@ -34,6 +34,7 @@ struct pdc_region_t {
 	PdcRegionType type;
 	PdcRole role;
 	ut64 addr;
+	bool copy;	// repeats a short exit block that another region owns
 	ut64 exit;	// where a break leaves this loop or switch (UT64_MAX if none)
 	RVecPdcRegionPtr children;
 };
@@ -50,7 +51,8 @@ typedef struct {
 } PdcPlan;
 
 // build the structuring plan for fcn (caller frees with pdc_plan_free)
-PdcPlan *pdc_plan_build(RCore *core, RAnalFunction *fcn);
+// copy_exits repeats short exit blocks in place of the gotos that reach them
+PdcPlan *pdc_plan_build(RCore *core, RAnalFunction *fcn, bool copy_exits);
 void pdc_plan_free(PdcPlan *plan);
 // build the AST for fcn and return its textual dump (pdct)
 char *pdc_ast_dump(RCore *core, RAnalFunction *fcn);

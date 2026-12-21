@@ -13,17 +13,20 @@ typedef struct {
 	RAnalFunction *fcn;
 	RGraph *cfg;
 	RGraphNode *entry;
-	RGraph *dom_tree; // owned; built on the first CFG back edge
+	RGraph *dom_tree; // owned
 	HtUU *dom_pre; // lazily built dominator-tree DFS entry time
 	HtUU *dom_post; // dominator-tree DFS exit time
 	ut64 dom_tick;
 	HtUU *ipdom;	// block addr => immediate post-dominator addr (UT64_MAX => exit)
 	HtUP *loops;	// natural-loop header addr => HtUU* member set
-	HtUU *cur_loop;	// members of the innermost loop being walked (NULL outside one)
+	HtUP *dom_nodes;	// block addr => its node in dom_tree
+	HtUU *order;	// block addr => DFS finish index, higher runs earlier
+	HtUU *pending;	// blocks an enclosing run places later
 	HtUU *emitted;	// block addr => 1 (each block heads a region at most once)
-	int build_calls;
-	int cap;
+	ut64 finished;
 } PdcCtx;
+
+R_VEC_TYPE (RVecPdcAddr, ut64);
 
 static PdcRegion *region_new(PdcRegionType type, ut64 addr) {
 	PdcRegion *r = R_NEW0 (PdcRegion);
@@ -147,6 +150,7 @@ static void mark_dom_enter(RGraphNode *n, RGraphVisitor *vis) {
 	PdcCtx *ctx = vis->data;
 	RAnalBlock *bb = treenode_block (n);
 	if (bb) {
+		ht_up_update (ctx->dom_nodes, bb->addr, n);
 		ht_uu_update (ctx->dom_pre, bb->addr, ++ctx->dom_tick);
 	}
 }
@@ -159,8 +163,10 @@ static void mark_dom_leave(RGraphNode *n, RGraphVisitor *vis) {
 	}
 }
 
-// No interval index is needed in an acyclic function.
 static void ensure_dom_intervals(PdcCtx *ctx) {
+	if (ctx->dom_pre) {
+		return;
+	}
 	if (!ctx->dom_tree) {
 		ctx->dom_tree = r_graph_dom_tree (ctx->cfg, ctx->entry);
 		if (!ctx->dom_tree) {
@@ -210,154 +216,279 @@ static bool block_is_exit(RAnalBlock *bb) {
 		&& (!bb->switch_op || r_list_empty (bb->switch_op->cases));
 }
 
-static PdcRegion *region_seq(PdcCtx *ctx, ut64 addr, ut64 stop);
-static PdcRegion *build_region(PdcCtx *ctx, ut64 cur, ut64 stop, ut64 *next);
-static PdcRegion *build_switch(PdcCtx *ctx, RAnalBlock *bb, ut64 *next);
+static PdcRegion *region_seq(PdcCtx *ctx, ut64 addr);
 
-// first post-dominator of h outside the loop: where control merges after it
+static bool is_pending(PdcCtx *ctx, ut64 addr) {
+	return htuu_get (ctx->pending, addr, 0) || htuu_get (ctx->emitted, addr, 0);
+}
+
+static void set_pending(PdcCtx *ctx, ut64 addr, bool pending) {
+	ht_uu_update (ctx->pending, addr, pending);
+}
+
+typedef struct {
+	PdcCtx *ctx;
+	HtUU *set;
+	ut64 exit;
+	ut64 order;
+} PdcExit;
+
+static void consider_exit(PdcExit *e, ut64 addr) {
+	RAnalBlock *bb = addr != UT64_MAX && !htuu_get (e->set, addr, 0)
+		? r_anal_function_bbget_at (e->ctx->anal, e->ctx->fcn, addr): NULL;
+	if (bb && !block_is_exit (bb)) {
+		const ut64 order = htuu_get (e->ctx->order, addr, 0);
+		if (e->exit == UT64_MAX || order < e->order) {
+			e->exit = addr;
+			e->order = order;
+		}
+	}
+}
+
+static bool loop_exit_cb(void *user, const ut64 addr, const ut64 v) {
+	PdcExit *e = user;
+	RAnalBlock *bb = r_anal_function_bbget_at (e->ctx->anal, e->ctx->fcn, addr);
+	if (bb) {
+		consider_exit (e, bb->jump);
+		consider_exit (e, bb->fail);
+	}
+	return true;
+}
+
+// where control merges after the loop, else the last block it leaves to
 static ut64 loop_exit_addr(PdcCtx *ctx, HtUU *set, ut64 h) {
 	ut64 x = htuu_get (ctx->ipdom, h, UT64_MAX);
-	int guard = ctx->cap;
+	int guard = RVecAnalBlockPtr_length (&ctx->fcn->bbs);
 	while (x != UT64_MAX && htuu_get (set, x, 0) && guard-- > 0) {
 		x = htuu_get (ctx->ipdom, x, UT64_MAX);
+	}
+	if (x == UT64_MAX) {
+		PdcExit e = { ctx, set, UT64_MAX, 0 };
+		ht_uu_foreach (set, loop_exit_cb, &e);
+		x = e.exit;
 	}
 	return x;
 }
 
-static PdcRegion *build_loop(PdcCtx *ctx, RAnalBlock *bb, HtUU *set, ut64 *next) {
+// blocks dominated by addr that several paths reach, the last one to run first.
+// They follow addr's region instead of being buried in one of its arms.
+static void collect_merges(PdcCtx *ctx, ut64 addr, RVecPdcAddr *merges) {
+	RGraphNode *tn = ht_up_find (ctx->dom_nodes, addr, NULL);
+	if (!tn) {
+		return;
+	}
+	RGraphNode **it;
+	R_VEC_FOREACH (&tn->out_nodes, it) {
+		RAnalBlock *bb = treenode_block (*it);
+		if (!bb || is_pending (ctx, bb->addr)) {
+			continue;
+		}
+		RGraphNode *node = (*it)->data;
+		RGraphNode **pit;
+		ut64 first = UT64_MAX;
+		bool merge = false;
+		R_VEC_FOREACH (&node->in_nodes, pit) {
+			RAnalBlock *pb = (*pit)->data;
+			if (pb && pb->addr != first && !dominates (ctx, bb->addr, pb->addr)) {
+				merge = first != UT64_MAX;
+				first = pb->addr;
+				if (merge) {
+					break;
+				}
+			}
+		}
+		if (!merge) {
+			continue;
+		}
+		const ut64 order = htuu_get (ctx->order, bb->addr, 0);
+		RVecPdcAddr_push_back (merges, &bb->addr);
+		size_t i = RVecPdcAddr_length (merges) - 1;
+		for (; i > 0; i--) {
+			ut64 *prev = RVecPdcAddr_at (merges, i - 1);
+			if (htuu_get (ctx->order, *prev, 0) <= order) {
+				break;
+			}
+			*RVecPdcAddr_at (merges, i) = *prev;
+			*prev = bb->addr;
+		}
+		set_pending (ctx, bb->addr, true);
+	}
+}
+
+static PdcRegion *region_run(PdcCtx *ctx, ut64 addr, RVecPdcAddr *merges);
+
+static PdcRegion *build_switch(PdcCtx *ctx, RAnalBlock *bb) {
+	const ut64 join = htuu_get (ctx->ipdom, bb->addr, UT64_MAX);
+	PdcRegion *sw = region_new (PDC_R_SWITCH, bb->addr);
+	RVecPdcAddr targets;
+	RVecPdcAddr_init (&targets);
+	HtUU *seen = ht_uu_new0 ();
+	RListIter *it;
+	RAnalCaseOp *co;
+	r_list_foreach (bb->switch_op->cases, it, co) {
+		if (co->jump != UT64_MAX && !htuu_get (seen, co->jump, 0)) {
+			ht_uu_update (seen, co->jump, 1);
+			RVecPdcAddr_push_back (&targets, &co->jump);
+		}
+	}
+	const ut64 defv = bb->switch_op->def_val;
+	if (valid_addr (defv) && !htuu_get (seen, defv, 0)) {
+		RVecPdcAddr_push_back (&targets, &defv);
+	}
+	ut64 *target;
+	// an arm that runs into another one jumps to its label
+	R_VEC_FOREACH (&targets, target) {
+		const bool own = *target != join && !htuu_get (ctx->emitted, *target, 0)
+			&& dominates (ctx, bb->addr, *target);
+		ht_uu_update (seen, *target, own? 2: 1);
+		if (own) {
+			set_pending (ctx, *target, true);
+		}
+	}
+	R_VEC_FOREACH (&targets, target) {
+		if (htuu_get (seen, *target, 0) == 2) {
+			set_pending (ctx, *target, false);
+		}
+		region_add_child (sw, region_seq (ctx, *target), PDC_ROLE_CASE);
+	}
+	RVecPdcAddr_fini (&targets);
+	ht_uu_free (seen);
+	return sw;
+}
+
+static bool has_cases(RAnalBlock *bb) {
+	return bb->switch_op && !r_list_empty (bb->switch_op->cases);
+}
+
+static PdcRegion *build_cond(PdcCtx *ctx, RAnalBlock *bb) {
+	PdcRegion *then_r = region_seq (ctx, bb->jump);
+	return region_cond (bb->addr, then_r, region_seq (ctx, bb->fail));
+}
+
+static PdcRegion *build_loop(PdcCtx *ctx, RAnalBlock *bb, HtUU *set, RVecPdcAddr *merges, ut64 *next) {
 	const ut64 h = bb->addr;
 	const ut64 j = bb->jump;
 	const ut64 f = bb->fail;
 	const bool j_in = j != UT64_MAX && htuu_get (set, j, 0);
 	const bool f_in = f != UT64_MAX && htuu_get (set, f, 0);
+	const bool head = has_cases (bb) || (j_in && f_in);
 	ut64 body_start = UT64_MAX;
-	ut64 exit = UT64_MAX;
 	PdcRegionType lt = PDC_R_DOWHILE;
-	// a dispatcher header loops over its own jump table, not a j/f test
-	const bool sw_head = bb->switch_op && !r_list_empty (bb->switch_op->cases);
-	if (!sw_head && j != UT64_MAX && f != UT64_MAX && j_in != f_in) {
+	if (!head && j != UT64_MAX && f != UT64_MAX && j_in != f_in) {
 		body_start = j_in? j: f;
-		exit = j_in? f: j;
+		*next = j_in? f: j;
 		if (body_start != h) {
 			lt = PDC_R_WHILE;
 		}
 	} else {
 		// header does not test the exit: one-way, or both successors stay in
 		body_start = j_in? j: (f_in? f: UT64_MAX);
-		exit = loop_exit_addr (ctx, set, h);
+		*next = loop_exit_addr (ctx, set, h);
 	}
 	PdcRegion *loop = region_new (lt, h);
-	loop->exit = exit;
-	HtUU *prev = ctx->cur_loop;
-	ctx->cur_loop = set;
-	if (sw_head) {
-		ut64 swnext = UT64_MAX;
-		region_add_child (loop, build_switch (ctx, bb, &swnext), PDC_ROLE_HEAD);
-	} else if (j_in && f_in) {
-		// both edges stay inside, so the header's own conditional is the body
-		PdcRegion *then_r = region_seq (ctx, j, h);	// order is load-bearing
-		PdcRegion *else_r = region_seq (ctx, f, h);
-		region_add_child (loop, region_cond (h, then_r, else_r), PDC_ROLE_HEAD);
+	// merges inside the loop belong to its body, the others run after it
+	RVecPdcAddr inner, outer;
+	RVecPdcAddr_init (&inner);
+	RVecPdcAddr_init (&outer);
+	ut64 *it;
+	R_VEC_FOREACH (merges, it) {
+		RVecPdcAddr_push_back (htuu_get (set, *it, 0)? &inner: &outer, it);
+	}
+	RVecPdcAddr_fini (merges);
+	*merges = outer;
+	const bool own_exit = *next != UT64_MAX && !is_pending (ctx, *next);
+	if (own_exit) {
+		set_pending (ctx, *next, true);
+	}
+	if (head) {
+		PdcRegion *r = has_cases (bb)? build_switch (ctx, bb): build_cond (ctx, bb);
+		region_add_child (loop, r, PDC_ROLE_HEAD);
+		if (!RVecPdcAddr_empty (&inner)) {
+			region_add_child (loop, region_run (ctx, UT64_MAX, &inner), PDC_ROLE_SEQ);
+		}
 	} else if (body_start != UT64_MAX && body_start != h) {
-		region_add_child (loop, region_seq (ctx, body_start, h),
+		region_add_child (loop, region_run (ctx, body_start, &inner),
 			(body_start == j)? PDC_ROLE_JUMP: PDC_ROLE_FAIL);
 	}
-	ctx->cur_loop = prev;
-	*next = exit;
+	if (own_exit) {
+		set_pending (ctx, *next, false);
+	}
+	RVecPdcAddr_fini (&inner);
 	return loop;
 }
 
-static PdcRegion *build_switch(PdcCtx *ctx, RAnalBlock *bb, ut64 *next) {
-	const ut64 join = htuu_get (ctx->ipdom, bb->addr, UT64_MAX);
-	PdcRegion *sw = region_new (PDC_R_SWITCH, bb->addr);
-	sw->exit = join;
-	HtUU *seen = ht_uu_new0 ();
-	RListIter *it;
-	RAnalCaseOp *co;
-	r_list_foreach (bb->switch_op->cases, it, co) {
-		if (co->jump == UT64_MAX || htuu_get (seen, co->jump, 0)) {
-			continue;
-		}
-		ht_uu_update (seen, co->jump, 1);
-		region_add_child (sw, region_seq (ctx, co->jump, join), PDC_ROLE_CASE);
-	}
-	const ut64 defv = bb->switch_op->def_val;
-	if (valid_addr (defv) && !htuu_get (seen, defv, 0)) {
-		region_add_child (sw, region_seq (ctx, defv, join), PDC_ROLE_CASE);
-	}
-	ht_uu_free (seen);
-	*next = join;
-	return sw;
-}
-
-// build the region headed by cur; *next is where control continues after it
-static PdcRegion *build_region(PdcCtx *ctx, ut64 cur, ut64 stop, ut64 *next) {
+// build the region headed by bb; *next is where control continues after it
+static PdcRegion *build_region(PdcCtx *ctx, RAnalBlock *bb, RVecPdcAddr *merges, ut64 *next) {
 	*next = UT64_MAX;
-	if (cur == UT64_MAX || cur == stop) {
-		return NULL;
-	}
-	if (++ctx->build_calls > ctx->cap || htuu_get (ctx->emitted, cur, 0)) {
-		return region_new (PDC_R_GOTO, cur);
-	}
-	// a tail call or a jump into a neighbour would splice its blocks in here
-	RAnalBlock *bb = r_anal_function_bbget_at (ctx->anal, ctx->fcn, cur);
-	if (!bb) {
-		return region_new (PDC_R_GOTO, cur);
-	}
-	ht_uu_update (ctx->emitted, cur, 1);
-
-	HtUU *loop_set = ht_up_find (ctx->loops, cur, NULL);
+	ht_uu_update (ctx->emitted, bb->addr, 1);
+	collect_merges (ctx, bb->addr, merges);
+	HtUU *loop_set = ht_up_find (ctx->loops, bb->addr, NULL);
 	if (loop_set) {
-		return build_loop (ctx, bb, loop_set, next);
+		return build_loop (ctx, bb, loop_set, merges, next);
 	}
-	if (bb->switch_op && !r_list_empty (bb->switch_op->cases)) {
-		return build_switch (ctx, bb, next);
+	if (has_cases (bb)) {
+		return build_switch (ctx, bb);
 	}
 	if (bb->jump != UT64_MAX && bb->fail != UT64_MAX) {
-		const ut64 join = htuu_get (ctx->ipdom, cur, UT64_MAX);
-		PdcRegion *then_r = (bb->jump == join)? NULL: region_seq (ctx, bb->jump, join);
-		PdcRegion *else_r = (bb->fail == join)? NULL: region_seq (ctx, bb->fail, join);
-		*next = join;
-		PdcRegion *r = region_cond (cur, then_r, else_r);
-		return r? r: region_new (PDC_R_BB, cur);
+		return build_cond (ctx, bb);
 	}
 	// one-way (continue the enclosing seq) or return block; a block may carry
 	// only a fail edge (fall-through split) with no jump
 	*next = (bb->jump != UT64_MAX)? bb->jump: bb->fail;
-	return region_new (PDC_R_BB, cur);
+	return region_new (PDC_R_BB, bb->addr);
 }
 
-static PdcRegion *region_seq(PdcCtx *ctx, ut64 addr, ut64 stop) {
+// walks from addr and then from each merge, ending every path in a transfer
+static PdcRegion *region_run(PdcCtx *ctx, ut64 addr, RVecPdcAddr *merges) {
 	PdcRegion *seq = region_new (PDC_R_SEQ, addr);
 	ut64 cur = addr;
-	int guard = ctx->cap;
-	while (cur != UT64_MAX && cur != stop && guard-- > 0) {
-		// leaving the loop or hitting an owned block ends the run with a jump
-		const bool left = ctx->cur_loop && !htuu_get (ctx->cur_loop, cur, 0);
-		if (left || htuu_get (ctx->emitted, cur, 0)) {
+	while (true) {
+		if (cur == UT64_MAX) {
+			ut64 *last = RVecPdcAddr_last (merges);
+			if (!last) {
+				break;
+			}
+			cur = *last;
+			RVecPdcAddr_pop_back (merges);
+			set_pending (ctx, cur, false);
+		}
+		// a tail call or a jump into a neighbour would splice its blocks in here
+		RAnalBlock *bb = is_pending (ctx, cur)? NULL: r_anal_function_bbget_at (ctx->anal, ctx->fcn, cur);
+		if (!bb) {
 			region_add_child (seq, region_new (PDC_R_GOTO, cur), PDC_ROLE_SEQ);
-			break;
+			cur = UT64_MAX;
+			continue;
 		}
-		ut64 next = UT64_MAX;
-		PdcRegion *r = build_region (ctx, cur, stop, &next);
-		if (!r) {
-			break;
+		RVecPdcAddr found;
+		RVecPdcAddr_init (&found);
+		region_add_child (seq, build_region (ctx, bb, &found, &cur), PDC_ROLE_SEQ);
+		ut64 *it;
+		R_VEC_FOREACH (&found, it) {
+			RVecPdcAddr_push_back (merges, it);
 		}
-		region_add_child (seq, r, PDC_ROLE_SEQ);
-		cur = next;
+		RVecPdcAddr_fini (&found);
 	}
-	const ut64 n = RVecPdcRegionPtr_length (&seq->children);
-	if (n == 0) {
+	PdcRegion **first = RVecPdcRegionPtr_at (&seq->children, 0);
+	if (!first) {
 		region_free (seq);
 		return NULL;
 	}
-	if (n == 1) {
-		PdcRegion *only = *RVecPdcRegionPtr_at (&seq->children, 0);
+	seq->addr = (*first)->addr;
+	if (RVecPdcRegionPtr_length (&seq->children) == 1) {
+		PdcRegion *only = *first;
 		RVecPdcRegionPtr_fini (&seq->children);
 		free (seq);
 		return only;
 	}
 	return seq;
+}
+
+static PdcRegion *region_seq(PdcCtx *ctx, ut64 addr) {
+	RVecPdcAddr merges;
+	RVecPdcAddr_init (&merges);
+	PdcRegion *r = region_run (ctx, addr, &merges);
+	RVecPdcAddr_fini (&merges);
+	return r;
 }
 
 static const char *region_kind(PdcRegionType t) {
@@ -419,6 +550,75 @@ static void classify_transfers(PdcRegion *r, const PdcScope *scope) {
 	}
 }
 
+static bool is_loop(PdcRegion *r) {
+	return r->type == PDC_R_WHILE || r->type == PDC_R_DOWHILE;
+}
+
+// what runs when the i-th child of r falls through
+static ut64 child_follow(PdcRegion *r, size_t i, ut64 follow) {
+	if (r->type == PDC_R_SEQ || is_loop (r)) {
+		PdcRegion **after = RVecPdcRegionPtr_at (&r->children, i + 1);
+		if (after) {
+			return (*after)->addr;
+		}
+	}
+	return is_loop (r)? r->addr: follow;
+}
+
+// drops the gotos that reach what runs next anyway, returns true when nothing is left of r
+static bool drop_gotos(PdcRegion *r, ut64 follow) {
+	if (r->type == PDC_R_GOTO) {
+		return r->addr == follow;
+	}
+	if (is_loop (r) || r->type == PDC_R_SWITCH) {
+		r->exit = follow;
+	}
+	size_t i;
+	for (i = RVecPdcRegionPtr_length (&r->children); i > 0; i--) {
+		PdcRegion *c = *RVecPdcRegionPtr_at (&r->children, i - 1);
+		// a loop needs its body, where the goto reads as a continue
+		if (drop_gotos (c, child_follow (r, i - 1, follow)) && !is_loop (r)) {
+			region_free (c);
+			RVecPdcRegionPtr_remove (&r->children, i - 1);
+		} else if (c->type == PDC_R_SEQ && RVecPdcRegionPtr_length (&c->children) == 1) {
+			PdcRegion *only = *RVecPdcRegionPtr_at (&c->children, 0);
+			only->role = c->role;
+			*RVecPdcRegionPtr_at (&r->children, i - 1) = only;
+			RVecPdcRegionPtr_fini (&c->children);
+			free (c);
+		}
+	}
+	const size_t left = RVecPdcRegionPtr_length (&r->children);
+	if (r->type == PDC_R_SEQ) {
+		return !left;
+	}
+	if (r->type == PDC_R_IF || r->type == PDC_R_IFELSE) {
+		r->type = left > 1? PDC_R_IFELSE: left? PDC_R_IF: PDC_R_BB;
+	}
+	return false;
+}
+
+#define PDC_COPY_MAXOPS 6
+
+// repeats short blocks that return or run into what follows the goto
+static void copy_blocks(RAnalFunction *fcn, PdcRegion *r, ut64 follow) {
+	if (r->type == PDC_R_GOTO) {
+		RAnalBlock *bb = r_anal_function_bbget_at (fcn->anal, fcn, r->addr);
+		if (bb && bb->ninstr <= PDC_COPY_MAXOPS && !has_cases (bb)) {
+			const bool oneway = bb->jump == UT64_MAX || bb->fail == UT64_MAX;
+			const ut64 next = bb->jump == UT64_MAX? bb->fail: bb->jump;
+			if (oneway && (next == UT64_MAX || next == follow)) {
+				r->type = PDC_R_BB;
+				r->copy = true;
+			}
+		}
+	}
+	size_t i;
+	for (i = 0; i < RVecPdcRegionPtr_length (&r->children); i++) {
+		copy_blocks (fcn, *RVecPdcRegionPtr_at (&r->children, i), child_follow (r, i, follow));
+	}
+}
+
 void pdc_plan_free(PdcPlan *plan) {
 	if (plan) {
 		region_free (plan->root);
@@ -440,7 +640,15 @@ static bool blocks_are_owned(RAnalFunction *fcn, HtUU *emitted) {
 	return true;
 }
 
-PdcPlan *pdc_plan_build(RCore *core, RAnalFunction *fcn) {
+static void finish_cb(RGraphNode *n, RGraphVisitor *vis) {
+	PdcCtx *ctx = vis->data;
+	RAnalBlock *bb = n->data;
+	if (bb) {
+		ht_uu_update (ctx->order, bb->addr, ++ctx->finished);
+	}
+}
+
+PdcPlan *pdc_plan_build(RCore *core, RAnalFunction *fcn, bool copy_exits) {
 	R_RETURN_VAL_IF_FAIL (core && fcn, NULL);
 	RGraphNode *entry = NULL;
 	RGraph *g = r_anal_function_get_graph (fcn, &entry, fcn->addr);
@@ -457,13 +665,15 @@ PdcPlan *pdc_plan_build(RCore *core, RAnalFunction *fcn) {
 		.dom_post = NULL,
 		.ipdom = ht_uu_new0 (),
 		.loops = ht_up_new0 (),
-		.emitted = ht_uu_new0 (),
-		.cap = 4 * (int)RVecAnalBlockPtr_length (&fcn->bbs) + 64
+		.dom_nodes = ht_up_new0 (),
+		.order = ht_uu_new0 (),
+		.pending = ht_uu_new0 (),
+		.emitted = ht_uu_new0 ()
 	};
 
-	// Acyclic CFGs never need a dominator tree for natural-loop detection.
-	RGraphVisitor vis = { .back_edge = back_edge_cb, .data = &ctx };
+	RGraphVisitor vis = { .back_edge = back_edge_cb, .finish_node = finish_cb, .data = &ctx };
 	r_graph_dfs_node (g, entry, &vis);
+	ensure_dom_intervals (&ctx);
 
 	// add a virtual sink (addr UT64_MAX reads as "past function exit") so
 	// post-dominance is well-defined on multi-exit functions
@@ -488,7 +698,7 @@ PdcPlan *pdc_plan_build(RCore *core, RAnalFunction *fcn) {
 		}
 	}
 
-	PdcRegion *root = region_seq (&ctx, fcn->addr, UT64_MAX);
+	PdcRegion *root = region_seq (&ctx, fcn->addr);
 	// the orphan renderer drops a successor, so give unreached blocks a region
 	if (root) {
 		RAnalBlock **bit;
@@ -499,7 +709,7 @@ PdcPlan *pdc_plan_build(RCore *core, RAnalFunction *fcn) {
 			if (htuu_get (ctx.emitted, b->addr, 0)) {
 				continue;
 			}
-			PdcRegion *r = region_seq (&ctx, b->addr, UT64_MAX);
+			PdcRegion *r = region_seq (&ctx, b->addr);
 			if (!r) {
 				continue;
 			}
@@ -517,10 +727,17 @@ PdcPlan *pdc_plan_build(RCore *core, RAnalFunction *fcn) {
 	ht_uu_free (ctx.dom_pre);
 	ht_uu_free (ctx.dom_post);
 	ht_uu_free (ctx.ipdom);
+	ht_up_free (ctx.dom_nodes);
+	ht_uu_free (ctx.order);
+	ht_uu_free (ctx.pending);
 	ht_up_foreach (ctx.loops, free_loop_set_cb, NULL);
 	ht_up_free (ctx.loops);
 	if (root) {
+		drop_gotos (root, UT64_MAX);
 		classify_transfers (root, NULL);
+		if (copy_exits) {
+			copy_blocks (fcn, root, UT64_MAX);
+		}
 	}
 	PdcPlan *plan = R_NEW0 (PdcPlan);
 	plan->root = root;
@@ -530,7 +747,7 @@ PdcPlan *pdc_plan_build(RCore *core, RAnalFunction *fcn) {
 }
 
 char *pdc_ast_dump(RCore *core, RAnalFunction *fcn) {
-	PdcPlan *plan = pdc_plan_build (core, fcn);
+	PdcPlan *plan = pdc_plan_build (core, fcn, true);
 	RStrBuf *sb = r_strbuf_new ("");
 	if (plan && plan->root) {
 		dump_region (plan->root, 0, sb);

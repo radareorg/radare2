@@ -704,7 +704,21 @@ static bool pdc_is_ret_only_bb(RCore *core, ut64 addr) {
 		return false;
 	}
 	int t = bb_last_op_type (core, bb);
-	return t == R_ANAL_OP_TYPE_RET || t == R_ANAL_OP_TYPE_CRET;
+	if (t != R_ANAL_OP_TYPE_RET && t != R_ANAL_OP_TYPE_CRET) {
+		return false;
+	}
+	// only the stack cleanup can go unsaid
+	int i;
+	for (i = 0; i + 1 < bb->ninstr; i++) {
+		RAnalOp *op = r_core_anal_op (core, r_anal_bb_opaddr_i (bb, i), R_ARCH_OP_MASK_BASIC);
+		const bool cleanup = op && (op->type == R_ANAL_OP_TYPE_NOP || op->type == R_ANAL_OP_TYPE_POP
+			|| op->type == R_ANAL_OP_TYPE_LEAVE || (op->type == R_ANAL_OP_TYPE_ADD && op->stackop == R_ANAL_STACK_INC));
+		r_anal_op_free (op);
+		if (!cleanup) {
+			return false;
+		}
+	}
+	return true;
 }
 
 // a target this rendering prints no label for reads as its function; both label
@@ -2262,6 +2276,8 @@ static void render_region(PDCState *state, PdcRegion *r, int indent, RBitset *go
 static void render_ifelse(PDCState *state, PdcRegion *r, RAnalBlock *bb, int indent, RBitset *gotos);
 static void render_switch_region(PDCState *state, PdcRegion *r, RAnalBlock *bb, int indent, RBitset *gotos);
 
+static bool region_is_transfer(PdcRegion *r);
+
 static PdcRegion *region_first_child(PdcRegion *r) {
 	PdcRegion **first = RVecPdcRegionPtr_at (&r->children, 0);
 	return first? *first: NULL;
@@ -2362,11 +2378,17 @@ static void render_loop(PDCState *state, PdcRegion *r, RAnalBlock *bb, int inden
 		// the loop region already emitted this block's label and owns its lines
 		if (body->type == PDC_R_SWITCH) {
 			render_switch_region (state, body, bb, indent + 1, gotos);
+		} else if (body->type == PDC_R_BB) {
+			render_bb_body_lines (state, bb, indent + 1);
 		} else {
 			render_ifelse (state, body, bb, indent + 1, gotos);
 		}
 	} else {
 		render_region (state, body, indent + 1, gotos, at);
+	}
+	PdcRegion **rest = RVecPdcRegionPtr_at (&r->children, 1);
+	if (rest) {
+		render_region (state, *rest, indent + 1, gotos, UT64_MAX);
 	}
 	print_line (state, bb->addr, indent, "}");
 }
@@ -2443,6 +2465,21 @@ static void render_switch_region(PDCState *state, PdcRegion *r, RAnalBlock *bb, 
 	render_switch_cases (state, bb, &arms, indent);
 }
 
+// an arm holding nothing but the jump to what follows renders no text
+static bool region_is_silent(PDCState *state, PdcRegion *r, RBitset *gotos) {
+	if (r->type != PDC_R_BB || state->show_asm || r_bitset_test (gotos, r->addr)) {
+		return false;
+	}
+	RAnalBlock *bb = r_anal_get_block_at (state->core->anal, r->addr);
+	if (!bb || bb->ninstr != 1 || bb->jump == UT64_MAX || bb_last_op_type (state->core, bb) != R_ANAL_OP_TYPE_JMP) {
+		return false;
+	}
+	const PdcBlock *block = ht_up_find (state->blocks, bb->addr, NULL);
+	const char *raw = block? block->raw: NULL;
+	const char *nl = raw? strchr (raw, '\n'): NULL;
+	return raw && (!nl || !nl[1]) && line_is_goto (line_after_addr (raw, NULL));
+}
+
 static void render_ifelse(PDCState *state, PdcRegion *r, RAnalBlock *bb, int indent, RBitset *gotos) {
 	render_bb_body_lines (state, bb, indent);
 	PdcRegion *then_arm = *RVecPdcRegionPtr_at (&r->children, 0);
@@ -2453,16 +2490,32 @@ static void render_ifelse(PDCState *state, PdcRegion *r, RAnalBlock *bb, int ind
 		then_arm = else_arm;
 		else_arm = tmp;
 	}
+	if (else_arm && (region_is_silent (state, then_arm, gotos) || region_is_silent (state, else_arm, gotos))) {
+		const bool swap = region_is_silent (state, then_arm, gotos);
+		r_bitset_set (state->marked, swap? then_arm->addr: else_arm->addr);
+		then_arm = swap? else_arm: then_arm;
+		else_arm = NULL;
+	}
+	// nothing falls out of a bare transfer, so the other arm needs no else
+	const bool flat = else_arm && (region_is_transfer (then_arm) || region_is_transfer (else_arm));
+	if (flat && !region_is_transfer (then_arm)) {
+		PdcRegion *tmp = then_arm;
+		then_arm = else_arm;
+		else_arm = tmp;
+	}
 	char *cond = cond_str (state, bb, then_arm->role == PDC_ROLE_FAIL);
 	const ut64 at = bb_cond_addr (bb);
 	print_insn_line (state, at, indent, "if (%s) {", cond);
 	render_region (state, then_arm, indent + 1, gotos, at);
-	if (else_arm) {
+	if (else_arm && !flat) {
 		print_line (state, at, indent, "} else {");
 		render_region (state, else_arm, indent + 1, gotos, at);
 	}
 	print_line (state, at, indent, "}");
 	free (cond);
+	if (flat) {
+		render_region (state, else_arm, indent, gotos, at);
+	}
 }
 
 // a block that falls off the end of the function still returns
@@ -2532,7 +2585,7 @@ static void render_region(PDCState *state, PdcRegion *r, int indent, RBitset *go
 	if (!bb) {
 		return;
 	}
-	if (r_bitset_test (gotos, r->addr)) {
+	if (!r->copy && r_bitset_test (gotos, r->addr)) {
 		print_line (state, r->addr, indent, "loc_0x%08" PFMT64x ":", r->addr);
 	}
 	switch (r->type) {
@@ -2547,10 +2600,21 @@ static void render_region(PDCState *state, PdcRegion *r, int indent, RBitset *go
 	case PDC_R_SWITCH:
 		render_switch_region (state, r, bb, indent, gotos);
 		break;
-	default:
+	default: {
+		// a copy prints regardless of its original, and leaves it to be printed
+		const bool marked = r_bitset_test (state->marked, bb->addr);
+		if (r->copy) {
+			r_bitset_unset (state->marked, bb->addr);
+		}
 		render_bb_body_lines (state, bb, indent);
+		if (r->copy && !marked) {
+			r_bitset_unset (state->marked, bb->addr);
+		} else if (r->copy) {
+			r_bitset_set (state->marked, bb->addr);
+		}
 		render_exit_return (state, bb, indent);
 		break;
+	}
 	}
 }
 
@@ -2573,7 +2637,7 @@ static bool regions_have_blocks(PDCState *state, PdcRegion *r) {
 
 // renders the whole function from the region AST, or returns false to defer to the linear pass
 static bool pdc_structured_body(PDCState *state, int indent) {
-	PdcPlan *plan = pdc_plan_build (state->core, state->fcn);
+	PdcPlan *plan = pdc_plan_build (state->core, state->fcn, RVecPdcTrycatch_empty (&state->trys));
 	if (!plan || !plan->root) {
 		pdc_plan_free (plan);
 		return false;

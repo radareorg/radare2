@@ -87,16 +87,14 @@ EXPECT=<<EOF
 // callconv: r0 reg (r0, r1, r2);
 void entry0 (void) {
     r0, r1 = ...
-    if (!(truthy(r0))) {
-        goto loc_0x00000046;
-    } else {
+    if (truthy(r0)) {
         if (!((truthy(r1) != true) || ((r2 = r1), false))) {
-        } else {
-            loc_0x00000046:
-            // CODE XREF from entry0 @ 0x3a(x)
-            r2 = K[0]
+            // CODE XREF from entry0 @ 0x42(x)
+            return r2
         }
     }
+    // CODE XREF from entry0 @ 0x3a(x)
+    r2 = K[0]
     // CODE XREF from entry0 @ 0x42(x)
     return r2
 }
