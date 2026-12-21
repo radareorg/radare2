@@ -3440,10 +3440,10 @@ R_API int r_core_visual_cmd(RCore *core, const char *arg) {
 			visual_textlogs (core);
 			break;
 		case 'n': // "Vn"
-			r_core_seek_next (core, r_config_get (core->config, "scr.nkey"));
+			r_core_seek_next (core, visual_nkey_type (core, PIDX == R_CORE_VISUAL_MODE_PD));
 			break;
 		case 'N': // "VN"
-			r_core_seek_previous (core, r_config_get (core->config, "scr.nkey"));
+			r_core_seek_previous (core, visual_nkey_type (core, PIDX == R_CORE_VISUAL_MODE_PD));
 			break;
 		case 'i':
 		case 'I':

@@ -1,6 +1,8 @@
 /* radare - LGPL - Copyright 2009-2026 - pancake */
 
 #if R_INCLUDE_BEGIN
+#include "visual_modes.h"
+
 static void __clean_lines_cache(RCore *core);
 
 static void cmd_search_adjacent_prelude(RCore *core, bool doseek, bool forward);
@@ -80,7 +82,7 @@ static RCoreHelpMessage help_msg_sC = {
 
 static RCoreHelpMessage help_msg_sn = {
 	"Usage:", "sn/sp [flag|fun|hit]", "seek to the next/previous match",
-	"sn/sp", "", "use scr.nkey (default: flag)",
+	"sn/sp", "", "use scr.nkey (auto uses flags outside visual mode)",
 	"sn/sp", " flag", "seek by flag address",
 	"sn/sp", " fun", "seek by analyzed function address",
 	"sn/sp", " hit", "seek by search hit flag (search.prefix)",
@@ -949,7 +951,7 @@ static int cmd_seek(void *data, const char *input) {
 			} else if (!input[1] || input[1] == ' ') {
 				const char *kind = input[1]? r_str_trim_head_ro (input + 2): "";
 				if (R_STR_ISEMPTY (kind)) {
-					kind = r_config_get (core->config, "scr.nkey");
+					kind = visual_nkey_type (core, core->vmode && core->visual.printidx == R_CORE_VISUAL_MODE_PD);
 				} else if (strcmp (kind, "flag") && strcmp (kind, "fun") && strcmp (kind, "hit")
 						&& !(forward && !strcmp (kind, "opc"))) {
 					R_LOG_ERROR ("Unknown seek kind '%s' (see %s?)", kind, forward? "sn": "sp");

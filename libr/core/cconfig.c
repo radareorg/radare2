@@ -5109,9 +5109,9 @@ R_API int r_core_config_init(RCore *core) {
 	SETCB ("scr.html", "false", &cb_scrhtml, "disassembly uses HTML syntax");
 	SETCB ("scr.css", "false", &cb_scrcss, "make scr.html use css instead of hardcoded colors (TODO)");
 	SETCB ("scr.css.prefix", "", &cb_scrcss_prefix, "hardcoded prefix for the css output (see ecc command)");
-	n = NODECB ("scr.nkey", "flag", &cb_scrnkey);
-	SETDESC (n, "select visual seek mode (affects n/N visual commands)");
-	SETOPTIONS (n, "fun", "hit", "flag", NULL);
+	n = NODECB ("scr.nkey", "auto", &cb_scrnkey);
+	SETDESC (n, "n/N auto seeks functions in disassembly and graphs when available, flags otherwise");
+	SETOPTIONS (n, "auto", "fun", "hit", "flag", NULL);
 	SET_SENSITIVE_CB ("scr.pager", "", &cb_pager, "system program (or '..') to use when output exceeds screen boundaries");
 	SETI ("scr.scrollbar", 0, "show flagzone (fz) scrollbar in visual mode (0=no,1=right,2=top,3=bottom)");
 	SETB ("scr.randpal", "false", "random color palete or just get the next one from 'eco'");

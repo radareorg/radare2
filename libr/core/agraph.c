@@ -5351,10 +5351,10 @@ R_API bool r_core_visual_graph(RCore *core, RAGraph *g, RAnalFunction *_fcn, int
 			g->is_dis = !g->is_dis;
 			break;
 		case 'n':
-			r_core_seek_next (core, r_config_get (core->config, "scr.nkey"));
+			r_core_seek_next (core, visual_nkey_type (core, true));
 			break;
 		case 'N':
-			r_core_seek_previous (core, r_config_get (core->config, "scr.nkey"));
+			r_core_seek_previous (core, visual_nkey_type (core, true));
 			break;
 		case 'Y':
 			agraph_toggle_tiny (g);

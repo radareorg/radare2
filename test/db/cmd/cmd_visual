@@ -1083,3 +1083,41 @@ EXPECT=<<EOF
 matrix_closed
 EOF
 RUN
+
+NAME=visual n/N follows the view and respects scr.nkey overrides
+FILE=malloc://128
+CMDS=<<EOF
+e scr.interactive=true
+e scr.nkey
+f marker=0x10
+f middle=0x30
+Vpnq
+s
+af+ 0x20 fcn.first
+af+ 0x40 fcn.second
+Vnq
+s
+Vnq
+s
+VNq
+s
+VPnq
+s
+e scr.nkey=fun
+VNq
+s
+e scr.nkey=flag
+Vpnq
+s
+EOF
+EXPECT=<<EOF
+auto
+0x10
+0x20
+0x40
+0x20
+0x30
+0x20
+0x30
+EOF
+RUN

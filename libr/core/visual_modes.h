@@ -14,6 +14,14 @@ enum {
 	PRINT_DIS_FORMATS
 };
 
+static inline const char *visual_nkey_type(RCore *core, bool disasm) {
+	const char *type = r_config_get (core->config, "scr.nkey");
+	if (!strcmp (type, "auto")) {
+		return disasm && !r_list_empty (core->anal->fcns)? "fun": "flag";
+	}
+	return type;
+}
+
 static inline bool visual_is_pdc(const RCoreVisual *v) {
 	return (v->printidx == R_CORE_VISUAL_MODE_PD || v->printidx == R_CORE_VISUAL_MODE_DB)
 		&& v->disMode == DIS_MODE_PDC;

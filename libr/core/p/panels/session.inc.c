@@ -381,13 +381,13 @@ virtualmouse:
 		break;
 	case 'n':
 		if (r_panels_check_panel_type (cur, "pd")) {
-			r_core_seek_next (core, r_config_get (core->config, "scr.nkey"));
+			r_core_seek_next (core, visual_nkey_type (core, true));
 			r_panels_set_panel_addr (core, cur, core->addr);
 		}
 		break;
 	case 'N':
 		if (r_panels_check_panel_type (cur, "pd")) {
-			r_core_seek_previous (core, r_config_get (core->config, "scr.nkey"));
+			r_core_seek_previous (core, visual_nkey_type (core, true));
 			r_panels_set_panel_addr (core, cur, core->addr);
 		}
 		break;
