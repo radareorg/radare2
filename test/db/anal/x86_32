@@ -142,6 +142,27 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=a2f preserves prefixes with spaces and uses non-section flags
+FILE=malloc://512
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx 90c3c3
+e anal.prefix.default=two words
+f section.text @ 1
+f sym.named @ 2
+a:a2f
+a:a2f
+a:a2f @ 2
+afl
+s
+EOF
+EXPECT=<<EOF
+0x00000001    1      1 two words.00000001
+0x00000002    1      1 sym.named
+0x0
+EOF
+RUN
+
 NAME=a2f 8 bbs 4 ret and some jumps
 FILE=malloc://512
 CMDS=<<EOF
