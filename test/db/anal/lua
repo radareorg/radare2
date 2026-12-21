@@ -20,7 +20,7 @@ CMDS=<<EOF
 e asm.arch=lua
 wx 03
 b 1
-pi 1
+pad 03
 ao 1~type
 EOF
 EXPECT=<<EOF
@@ -120,7 +120,7 @@ CMDS=<<EOF
 wx 2b0000016e800000
 b 6
 ao~size
-pi 1
+pad 2b0000016e80~:0
 b 8
 ao~size
 pi 1

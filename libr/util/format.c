@@ -2387,7 +2387,8 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 				if (n < 1 || (tmp == '*' && n < p_bits / 8)) {
 					len = 0;
 					while (tmp == '*') {
-						tmp = *++arg;
+						arg++;
+						tmp = *arg;
 					}
 					break;
 				}

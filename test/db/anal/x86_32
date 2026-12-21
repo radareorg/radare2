@@ -3820,7 +3820,7 @@ af @ 0
 a:callargs-q 0xf
 EOF
 EXPECT=<<EOF
-int f(0x0000000000000000, "BB")
+int f(0x0000000011223344, "BB")
 EOF
 RUN
 

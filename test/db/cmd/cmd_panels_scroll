@@ -433,7 +433,7 @@ v @e:scr.interactive=true > /dev/null
 $capture > /dev/null
 cat $panel~void first~?
 cat $panel~void second~?
-"<\x22JJJ Q"
+"<\x22JJJj Q"
 v @e:scr.interactive=true > /dev/null
 <Q
 $capture > /dev/null

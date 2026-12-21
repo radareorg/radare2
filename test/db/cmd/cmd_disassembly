@@ -20,6 +20,7 @@ x/i 32
 ?e works
 EOF
 EXPECT=<<EOF
+0x00000020             00000000  invalid
 works
 EOF
 RUN

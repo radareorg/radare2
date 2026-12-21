@@ -145,7 +145,7 @@ if (b1) a26:a25 = a4:a3 >> 9 || *-a0[8] = (half)a10 || if (!b1) *+b15[0x4989] = 
 a0 = a0 ext 0 .. 0
 if (a1) *+b15[0xf48] = (byte)b22 || if (a0) a27 = (half)*+b15[0x4ccc]
 if (a0) a25 = (half)*+b15[0x4ccc]
-if (b1) a19 = a2 ext 0xf .. 6 || if (a1) b -0x143edc
+if (b1) a19 = a2 ext 0xf .. 6 || if (a1) b -0x143c3c
 if (b1) a17 = a2 ext 0xe .. 8
 if (a1) a7 = a27 ext 0x10 .. 1
 a15 = a25 - a26 || a20 = (half)*+b15[0x348] || invalid || if (a0) a0 = a18 - 1 || invalid || a31 = (half)*+b14[0x3644] || a0 += -0x6eed || invalid
@@ -235,7 +235,7 @@ invalid || a17:a16 = a28 + a3 || a31 = a31 ext 0x1f .. 0x1f
 invalid || if (b0) b4 = b0 .bitset 2 .. 8 || invalid
 *+b14[0x488d] = (byte)a0 || invalid
 if (b1) add2 a14, a2, a17 || if (a0) *+b15[0x688a] = (word)b1
-b0 = b0 .bitset 2 .. 0xc || bpos 0x168c, b11
+b0 = b0 .bitset 2 .. 0xc || bpos 0x1bcc, b11
 a8 = (half)*+b15[0x48bf] || if (a0) a25 = (half)*+b15[0x4ccc]
 if (a0) a25 = (half)*+b14[0x4ccc]
 if (b1) a17 = a2 ext 0xe .. 8

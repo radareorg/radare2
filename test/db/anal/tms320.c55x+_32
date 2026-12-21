@@ -31,16 +31,16 @@ FILE=malloc://512
 CMDS=<<EOF
 e asm.arch=tms320
 e asm.cpu=c55x+
-pi 1 @x:90a164
-pi 1 @x:90a16400
-pi 1 @x:90a1640012
-pi 1 @x:90e16400
-pi 1 @x:90e1640012
-pi 1 @x:90e164001234
-pi 1 @x:24
-pi 1 @x:25
-pi 1 @x:38
-pi 1 @x:3820
+pad 90a164~:0
+pad 90a16400~:0
+pad 90a1640012~:0
+pad 90e16400~:0
+pad 90e1640012~:0
+pad 90e164001234~:0
+pad 24~:0
+pad 25~:0
+pad 38~:0
+pad 3820~:0
 EOF
 EXPECT=<<EOF
 invalid
@@ -94,9 +94,9 @@ pi 2 @x:3890a1640012342021
 pi 2 @x:382090a16400123421
 pi 2 @x:3325b4e0404032123456b4e1414033789abc21
 aoj 1 @x:3325b4e0404032123456b4e1414033789abc~{0.size}
-pi 1 @x:3790a16400123420
-pi 1 @x:3890a164001234
-pi 1 @x:382090a1640012
+pad 3790a16400123420~:0
+pad 3890a164001234~:0
+pad 382090a1640012~:0
 EOF
 EXPECT=<<EOF
 add *abs16(#0x1234) << #16, ac0, ac4 || nop
