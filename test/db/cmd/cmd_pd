@@ -1336,6 +1336,28 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=pd filters terminal controls in comments and preserves multiline UTF-8
+FILE=hex://9090
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e asm.lines.jmp=false
+CCu base64:YmVmb3JlG1gHYWZ0ZXI=
+pd 1
+e asm.cmt.right=false
+CCu base64:bGluZSAi4oaSIgpuZXh0CFjCm1k=
+Ct= base64:dHlwZRtY @ 1
+pd 2
+EOF
+EXPECT=<<EOF
+  0x00000000      90             nop                                   ; before_X_after
+  ; line "→"
+  ; next_X__Y
+  0x00000000      90             nop
+  ; type_X
+  0x00000001      90             nop
+EOF
+RUN
+
 NAME=pdJ comments
 FILE=malloc://128
 CMDS=<<EOF
@@ -2882,16 +2904,16 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=pd strips control codes from flag real names
+NAME=pd shows filtered flag real names
 FILE=malloc://16
 CMDS=<<EOF
 f foo=0
 fN foo `?e a\xc2\x9b2Jb\x07c\x1b`
 e asm.flags.real=true
-pd 1~foo,a2
+pd 1~:0
 EOF
 EXPECT=<<EOF
-            ;-- a2Jbc:
+            ;-- a__2Jb_c_:
 EOF
 RUN
 

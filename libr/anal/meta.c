@@ -2,6 +2,7 @@
 
 #include <r_core.h>
 #include <r_anal_priv.h>
+#include "../util/str_priv.h"
 
 static bool item_matches_filter(RAnalMetaItem *item, RAnalMetaType type, const RSpace *R_NULLABLE space) {
 	return (type == R_META_TYPE_ANY || item->type == type) && (!space || item->space == space);
@@ -112,6 +113,9 @@ static bool meta_set(RAnal *a, RAnalMetaType type, int subtype, ut64 from, ut64 
 	free (item->str);
 	if (R_STR_ISNOTEMPTY (str)) {
 		item->str = strdup (str);
+		if (type == R_META_TYPE_COMMENT || type == R_META_TYPE_VARTYPE) {
+			str_filter_controls (item->str, "\t\n", '_');
+		}
 	} else {
 		item->str = NULL;
 	}
@@ -240,7 +244,7 @@ static void update_var_names(RAnal *anal, RVecIntervalNodePtr *nodes, const char
 				continue;
 			}
 			free (item->str);
-			item->str = text;
+			item->str = str_filter_controls (text, "\t\n", '_');
 		} else {
 			r_interval_tree_delete (&anal->meta, *it, true);
 		}

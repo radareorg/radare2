@@ -131,6 +131,17 @@ bool test_meta_set(void) {
 	mu_end;
 }
 
+static bool test_meta_comment_controls(void) {
+	RAnal *anal = r_anal_new ();
+	const char *text = "a\t\x1b[31m\nb\r";
+	r_meta_set_string (anal, R_META_TYPE_COMMENT, 0, text);
+	r_meta_set_string (anal, R_META_TYPE_HIGHLIGHT, 0, text);
+	mu_assert_streq (r_meta_get_string (anal, R_META_TYPE_COMMENT, 0), "a\t_[31m\nb_", "keep comment layout");
+	mu_assert_streq (r_meta_get_string (anal, R_META_TYPE_HIGHLIGHT, 0), text, "preserve highlight escapes");
+	r_anal_free (anal);
+	mu_end;
+}
+
 bool test_meta_get_at(void) {
 	RAnal *anal = r_anal_new ();
 
@@ -593,6 +604,7 @@ bool test_meta_spaces(void) {
 
 bool all_tests(void) {
 	mu_run_test(test_meta_set);
+	mu_run_test (test_meta_comment_controls);
 	mu_run_test(test_meta_get_at);
 	mu_run_test(test_meta_get_in);
 	mu_run_test(test_meta_get_all_at);

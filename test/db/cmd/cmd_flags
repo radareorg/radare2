@@ -59,6 +59,32 @@ visible
 EOF
 RUN
 
+NAME=flag space listings and scripts filter controls on creation and rename
+FILE=malloc://512
+CMDS=<<EOF
+fs-*
+fs `?b64- c3AbWOKGkg==`
+f mark
+fs
+fs*
+f*~fs
+fsr `?b64- cmVuB1k=`
+fsq
+fs*
+f*~fs
+EOF
+EXPECT=<<EOF
+    1 * sp_X→
+'fs sp_X→
+'fs sp_X→
+'fs sp_X→
+ren_Y
+'fs ren_Y
+'fs ren_Y
+'fs ren_Y
+EOF
+RUN
+
 NAME=fsr accepts an explicit source flagspace
 FILE=malloc://512
 CMDS=<<EOF
