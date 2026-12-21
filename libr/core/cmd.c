@@ -7,6 +7,7 @@
 #include <r_vec.h>
 #include <r_util/r_json.h>
 #include "../util/cmd_priv.h"
+#include "../util/str_priv.h"
 #if R2__UNIX__
 #include <sys/utsname.h>
 #ifndef __wasi__

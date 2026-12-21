@@ -5,6 +5,7 @@
 #include <r_lib.h>
 #include <sdb/ht_pu.h>
 #include "../util/cmd_priv.h"
+#include "../util/str_priv.h"
 
 R_LIB_VERSION (r_flag);
 
@@ -1011,7 +1012,7 @@ R_API const char *r_flag_item_set_alias(RFlag *f, RFlagItem *fi, const char *ali
 			}
 			fim = flag_meta_new (f, fi->id);
 			free (fim->alias);
-			fim->alias = strdup (alias);
+			fim->alias = str_filter_controls (strdup (alias), "\t", '_');
 		} else {
 			fim = flag_meta (f, fi->id);
 			if (fim && fim->alias) {
@@ -1034,7 +1035,7 @@ R_API const char *r_flag_item_set_comment(RFlag *f, RFlagItem *fi, const char *c
 		if (*comment) {
 			RFlagItemMeta *fim = flag_meta_new (f, fi->id);
 			free (fim->comment);
-			fim->comment = strdup (comment);
+			fim->comment = str_filter_controls (strdup (comment), "\t\n", '_');
 		} else {
 			RFlagItemMeta *fim = flag_meta (f, fi->id);
 			if (fim) {
@@ -1064,7 +1065,7 @@ R_API const char *r_flag_item_set_realname(RFlag *f, RFlagItem *item, const char
 	} else {
 		item->realname = strdup (realname);
 	}
-	return item->realname;
+	return str_filter_controls (item->realname, "\t", '_');
 }
 
 /* add/replace/remove the rawname of a flag item */
@@ -1111,7 +1112,7 @@ R_API const char *r_flag_item_set_color(RFlag *f, RFlagItem *fi, const char * R_
 					RVecFlagItemPtr_push_back (&f->colored, &fi);
 				}
 				free (fim->color);
-				fim->color = strdup (color);
+				fim->color = str_filter_controls (strdup (color), "", '_');
 				return fim->color;
 			}
 			if (fim->color) {

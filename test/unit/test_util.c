@@ -245,6 +245,13 @@ bool test_references(void) {
 	mu_end;
 }
 
+static bool capture_log(void *user, int level, const char *origin, const char *msg) {
+	if (msg) {
+		r_strbuf_set (user, msg);
+	}
+	return true;
+}
+
 bool test_log(void) {
 	// Stand up a semi-realistic log environment with an RCore
 	RCore *core = r_core_new ();
@@ -252,6 +259,13 @@ bool test_log(void) {
 
 	// https://github.com/radareorg/radare2/issues/22468
 	R_LOG_INFO ("%s", "");
+
+	RStrBuf message = {0};
+	r_log_add_callback (capture_log, &message);
+	r_log_message (R_LOG_LEVEL_ERROR, "test", __FILE__, __LINE__, "name %s", "→\tA\x1bX\a\r\n\x7f\x9b\xc2\x9b");
+	r_log_del_callback (capture_log);
+	mu_assert_streq (r_strbuf_get (&message), "name →\tA.X.......", "filter controls before logging");
+	r_strbuf_fini (&message);
 
 	r_core_free (core);
 	mu_end;

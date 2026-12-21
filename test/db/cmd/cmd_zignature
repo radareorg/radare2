@@ -2157,6 +2157,51 @@ za foo c a__b_c
 EOF
 RUN
 
+NAME=zignature listings filter control characters in plain and base64 fields
+FILE=malloc://512
+CMDS=<<EOF
+za foo b aa
+za foo R cmF3G1g=
+za foo d ZMOp4oaSG1g=
+za foo c `?b64- Y28IbQ==`
+z
+z*
+zk
+EOF
+EXPECT=<<EOF
+foo:
+  bytes: aa
+  mask: ff
+  rawname: raw_X
+  demangled: dé→_X
+  comment: co_m
+zs *
+za foo b aa
+za foo R cmF3X1g=
+za foo d ZMOp4oaSX1g=
+za foo c co_m
+zign|*|foo=|b:aa:ff|c:co_m|R:cmF3X1g=|d:ZMOp4oaSX1g=
+EOF
+RUN
+
+NAME=applying a zignature keeps control characters out of variable names
+FILE=hex://5589e583ec108945fc8b45fcc9c3
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+af
+e zign.minsz=4
+za clean b 5589e583ec108945fc8b45fcc9c3
+za clean v fb-8:`?b64- dG90YWwbWA==`:int
+z/
+afvb
+pdf~total_X~?
+EOF
+EXPECT=<<EOF
+var int total_X @ ebp-0x4
+2
+EOF
+RUN
+
 NAME=Generate zignature and show only one
 FILE=bins/elf/arg
 CMDS=<<EOF

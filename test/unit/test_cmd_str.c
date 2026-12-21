@@ -957,8 +957,9 @@ bool test_binary_project_eval_approval(void) {
 		"scr.vprompt.format\0\0"
 		"dbg.profile\0project.rr2\0"
 		"http.upload\0true\0"
+		"asm.cmt.token\0bad\x1btoken\0"
 		"asm.bytes\0false";
-	enum { EVAL_COUNT = 5 };
+	enum { EVAL_COUNT = 6 };
 	ut8 project[8 + 8 + sizeof (strings) + 12 + EVAL_COUNT * 8] = "RPRJ\6";
 	r_write_le32 (project + 8, 8 + sizeof (strings));
 	r_write_le32 (project + 12, 7); // STRS
@@ -979,6 +980,7 @@ bool test_binary_project_eval_approval(void) {
 	r_config_set (core->config, "scr.prompt.format", "Local prompt");
 	r_config_set (core->config, "scr.vprompt.format", "Local visual prompt");
 	r_config_set_b (core->config, "http.upload", false);
+	r_config_set (core->config, "asm.cmt.token", "#");
 	r_config_set_b (core->config, "asm.bytes", true);
 	r_config_set_b (core->config, "scr.interactive", false);
 	mu_assert_eq (r_core_cmd0 (core, load), 0, "load without approval");
@@ -986,6 +988,7 @@ bool test_binary_project_eval_approval(void) {
 	mu_assert_streq (r_config_get (core->config, "scr.vprompt.format"), "Local visual prompt", "keep local visual prompt");
 	mu_assert_streq (r_config_get (core->config, "dbg.profile"), "", "keep local debugger profile");
 	mu_assert_false (r_config_get_b (core->config, "http.upload"), "keep local HTTP settings");
+	mu_assert_streq (r_config_get (core->config, "asm.cmt.token"), "#", "reject ESC in project eval");
 	mu_assert_false (r_config_get_b (core->config, "asm.bytes"), "restore disassembly setting");
 
 	r_config_set_b (core->config, "scr.interactive", true);
@@ -995,6 +998,7 @@ bool test_binary_project_eval_approval(void) {
 	mu_assert_streq (r_config_get (core->config, "scr.vprompt.format"), "", "clear approved visual prompt");
 	mu_assert_streq (r_config_get (core->config, "dbg.profile"), "project.rr2", "restore approved debugger profile");
 	mu_assert_true (r_config_get_b (core->config, "http.upload"), "restore approved HTTP settings");
+	mu_assert_streq (r_config_get (core->config, "asm.cmt.token"), "#", "approval still rejects ESC in project eval");
 	r_core_free (core);
 	r_file_rm (path);
 	free (load);

@@ -1,0 +1,32 @@
+#ifndef R_STR_PRIVATE_H
+#define R_STR_PRIVATE_H
+
+#include <r_util.h>
+
+// Match C0, DEL and C1, including standalone C1 bytes outside valid UTF-8.
+static inline const char *str_find_control(const char *str, const char *allowed) {
+	const ut8 *p = (const ut8 *)str;
+	while (p && *p) {
+		RRune ch;
+		int len = *p < 0x80? 0: r_utf8_decode (p, -1, &ch);
+		if (!len) {
+			ch = *p;
+			len = 1;
+		}
+		if ((ch < ' ' && !strchr (allowed, ch)) || (ch >= 0x7f && ch <= 0x9f)) {
+			return (const char *)p;
+		}
+		p += len;
+	}
+	return NULL;
+}
+
+static inline char *str_filter_controls(char *str, const char *allowed, char replacement) {
+	char *p = str;
+	while ((p = (char *)str_find_control (p, allowed))) {
+		*p++ = replacement;
+	}
+	return str;
+}
+
+#endif

@@ -140,6 +140,27 @@ bool test_anal_sign_avoid_dup_functions(void) {
 	mu_end;
 }
 
+static bool test_anal_sign_controls(void) {
+	RAnal *anal = r_anal_new ();
+	RSignItem *item = r_sign_item_new ();
+	const char *value = "|n:name\a|v:fb13:var\x1bX:char **|r:ref\xc2\x9b,→|h:hash\x7f\n";
+	mu_assert_true (r_sign_deserialize (anal, item, "zign|sp\x1bX|sym.\x9bX", value), "read signature");
+	mu_assert_notnull (item->space, "keep signature space");
+	mu_assert_streq (item->space->name, "sp_X", "filter space");
+	mu_assert_streq (item->name, "sym._X", "filter name");
+	mu_assert_streq (item->realname, "name_", "filter real name");
+	RAnalVarProt *var = r_list_first (item->vars);
+	mu_assert_notnull (var, "keep signature variable");
+	mu_assert_streq (var->name, "var_X", "filter variable name before applying signature");
+	mu_assert_streq (r_list_first (item->refs), "ref__", "filter C1 control");
+	mu_assert_streq (r_list_last (item->refs), "→", "preserve UTF-8");
+	mu_assert_notnull (item->hash, "keep signature hash");
+	mu_assert_streq (item->hash->bbhash, "hash_", "filter hash and preserve record terminator");
+	r_sign_item_free (item);
+	r_anal_free (anal);
+	mu_end;
+}
+
 static bool test_anal_sign_collisions(void) {
 	RAnal *anal = r_anal_new ();
 	const char *names[] = { "z", "a", "a", "m" };
@@ -171,6 +192,7 @@ static bool test_anal_sign_collisions(void) {
 
 int all_tests(void) {
 	mu_run_test (test_anal_sign_get_set);
+	mu_run_test (test_anal_sign_controls);
 	mu_run_test (test_anal_sign_avoid_dup_functions);
 	mu_run_test (test_anal_sign_collisions);
 	return tests_passed != tests_run;

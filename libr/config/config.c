@@ -3,6 +3,7 @@
 #define R_LOG_ORIGIN "config"
 
 #include "r_config.h"
+#include "../util/str_priv.h"
 
 // a value can read other variables with ${var}, this bounds how many of them a single read evaluates
 #define MAX_NESTED_EVALS 32
@@ -458,8 +459,8 @@ static RConfigNode *config_set(RConfig *cfg, const char *name, const char *value
 	if (success) {
 		*success = false;
 	}
-	if (value && strpbrk (value, "\r\n")) {
-		R_LOG_ERROR ("Config values cannot contain newlines");
+	if (str_find_control (name, "\t") || str_find_control (value, "\t")) {
+		R_LOG_ERROR ("Config names and values cannot contain control characters");
 		return NULL;
 	}
 	char *ov = NULL;

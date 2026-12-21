@@ -3,6 +3,7 @@
 #include <r_core.h>
 #include <r_vec.h>
 #include <r_util/r_json.h>
+#include "../util/str_priv.h"
 
 R_LIB_VERSION (r_sign);
 
@@ -222,7 +223,7 @@ R_API bool r_sign_deserialize(RAnal *a, RSignItem *it, const char *k, const char
 	R_RETURN_VAL_IF_FAIL (a && it && k && v, false);
 
 	bool success = true;
-	char *k2 = strdup (k);
+	char *k2 = str_filter_controls (strdup (k), "", '_');
 	char *v2 = strdup (v);
 	if (!k2 || !v2) {
 		success = false;
@@ -248,6 +249,7 @@ R_API bool r_sign_deserialize(RAnal *a, RSignItem *it, const char *k, const char
 	// remove newline at end
 	char *save_ptr = NULL;
 	r_str_tok_r (v2, "\n", &save_ptr);
+	str_filter_controls (v2, "\t", '_');
 	// Deserialize value: |k:v|k:v|k:v|...
 	n = r_str_split (v2, '|');
 	const char *token = NULL;
@@ -274,13 +276,13 @@ R_API bool r_sign_deserialize(RAnal *a, RSignItem *it, const char *k, const char
 		case R_SIGN_RAWNAME: {
 			DBL_VAL_FAIL (it->rawname, R_SIGN_RAWNAME);
 			char *dec = (char *)r_base64_decode_dyn (token, -1, NULL, false);
-			it->rawname = dec? dec: strdup (token);
+			it->rawname = dec? str_filter_controls (dec, "", '_'): strdup (token);
 			break;
 		}
 		case R_SIGN_DEMANGLED: {
 			DBL_VAL_FAIL (it->demangled, R_SIGN_DEMANGLED);
 			char *dec = (char *)r_base64_decode_dyn (token, -1, NULL, false);
-			it->demangled = dec? dec: strdup (token);
+			it->demangled = dec? str_filter_controls (dec, "", '_'): strdup (token);
 			break;
 		}
 		case R_SIGN_NAME:
@@ -2971,9 +2973,10 @@ static bool loadCB(void *user, const char *k, const char *v) {
 	RAnal *a = u->anal;
 	RSignItem *it = r_sign_item_new ();
 	if (it && r_sign_deserialize (a, it, k, v)) {
-		if (u->merge || !name_exists (a->sdb_zigns, it->name, it->space)) {
-			sdb_set (a->sdb_zigns, k, v, 0);
-		} else {
+		char *key = item_serialize_key (it);
+		if (key && (u->merge || !sdb_exists (a->sdb_zigns, key))) {
+			sdb_set (a->sdb_zigns, key, v, 0);
+		} else if (key) {
 			char *name = get_unique_name (a->sdb_zigns, it->name, it->space);
 			if (name) {
 				if (!it->realname) {
@@ -2985,6 +2988,7 @@ static bool loadCB(void *user, const char *k, const char *v) {
 				r_sign_set_item (a->sdb_zigns, it, NULL);
 			}
 		}
+		free (key);
 	} else {
 		R_LOG_ERROR ("cannot deserialize zign");
 	}
@@ -3135,7 +3139,7 @@ static bool load_json_signature(RAnal *a, const RJson *child) {
 
 	const RJson *name = r_json_get (child, "name");
 	if (name && name->type == R_JSON_STRING) {
-		it->name = strdup (name->str_value);
+		it->name = str_filter_controls (strdup (name->str_value), "", '_');
 	}
 	const RJson *rname = r_json_get (child, "rawname");
 	if (!rname) {

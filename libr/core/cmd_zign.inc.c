@@ -1517,9 +1517,14 @@ static int cmd_zign(void *data, const char *input) {
 		break;
 	case ',': // "z,"
 		return csvZignatures (core, arg);
-	case 'k': // "zk"
-		r_core_cmd0 (core, "k anal/zigns/*");
+	case 'k': { // "zk"
+		char *out = sdb_querys (core->anal->sdb_zigns, NULL, 0, "*");
+		if (out) {
+			r_cons_print (core->cons, str_filter_controls (out, "\n\t", '_'));
+			free (out);
+		}
 		break;
+	}
 	case '-': // "z-"
 		if (*arg) {
 			if (*arg == '?') {

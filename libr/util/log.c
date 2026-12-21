@@ -4,6 +4,7 @@
 
 #include <r_core.h>
 #include <stdarg.h>
+#include "str_priv.h"
 
 static R_TH_LOCAL RLog *rlog = NULL;
 typedef struct r_log_cbuser_t {
@@ -236,6 +237,7 @@ R_API void r_log_vmessage(RLogLevel level, const char *origin, const char *func,
 		return;
 	}
 	vsnprintf (out, sizeof (out), fmt, ap);
+	str_filter_controls (out, "\t", '.');
 	if (rlog->cbs && log_run_callbacks (level, origin, out)) {
 		return;
 	}

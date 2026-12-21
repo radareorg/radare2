@@ -1,6 +1,7 @@
 /* radare2 - LGPL - Copyright 2017-2024 - condret, MaskRay */
 
 #include <r_io.h>
+#include "../util/str_priv.h"
 
 #define END_OF_MAP_IDS UT32_MAX
 R_IPI bool io_bank_has_map(RIO *io, const ut32 bankid, const ut32 mapid);
@@ -392,9 +393,13 @@ R_API void r_io_map_fini(RIO* io) {
 
 R_API void r_io_map_set_name(RIOMap* map, const char* name) {
 	R_RETURN_IF_FAIL (map && name);
-	free (map->name);
 	// map names are replayed as commands by om*, keep r2 syntax out of them
-	map->name = r_str_sanitize_r2 (name);
+	char *copy = r_str_sanitize_r2 (name);
+	if (!copy) {
+		return;
+	}
+	free (map->name);
+	map->name = str_filter_controls (copy, "", '_');
 }
 
 R_API void r_io_map_del_name(RIOMap* map) {
