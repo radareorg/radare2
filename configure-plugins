@@ -145,7 +145,6 @@ generate_asmdinc() {
 }
 
 generate_configmk () {
-  splugins=""
   plugins=""
   oldlib=""
   for a in `echo "${STATIC} ${SHARED}" | tr " " "\n" | sort` ; do
@@ -174,16 +173,18 @@ generate_configmk () {
 
   echo
 
+  oldlib=""
   for a in ${SHARED} ; do
     lib=$(echo $a | cut -d . -f 1) # library
     plg=$(echo $a | cut -d . -f 2) # plugin name
-    uclib=$(echo $lib | tr '[a-z]' '[A-Z]')
-    if [ -z "`echo ${splugins} | grep __${uclib}`" ]; then
-      splugins="${splugins} __${uclib}"
+    if [ "$oldlib" != "$lib" ]; then
+      [ -n "$oldlib" ] && printf "\n"
+      oldlib=$lib
+      uclib=$(echo $lib | tr '[a-z]' '[A-Z]')
       printf "SHARED_${uclib}_TARGETS="
     fi
-    if [ "$lib" = "bin_demangle" ]; then
-      printf " p/bin_demangle_${plg}.${EXT}"
+    if [ "$lib" = "bin" ] || [ "$lib" = "bin_demangle" ]; then
+      printf " p/${lib}_${plg}.${EXT}"
     else
       printf " p/io_${plg}.${EXT}"
     fi

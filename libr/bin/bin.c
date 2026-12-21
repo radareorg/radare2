@@ -1294,25 +1294,6 @@ R_API RVecRBinSymbol *r_bin_get_symbols_vec(RBin *bin) {
 	return bf? r_bin_file_get_symbols_vec (bf): NULL;
 }
 
-R_IPI RBinSymbol *r_bin_object_get_symbol_at(RBinObject *o, ut64 addr) {
-	if (!o) {
-		return NULL;
-	}
-	if (!o->symbol_addr_ht) {
-		o->symbol_addr_ht = ht_up_new0 ();
-		if (!o->symbol_addr_ht) {
-			return NULL;
-		}
-		RBinSymbol *sym;
-		R_VEC_FOREACH (&o->symbols_vec, sym) {
-			if (sym->vaddr && sym->vaddr != UT64_MAX) {
-				ht_up_insert (o->symbol_addr_ht, sym->vaddr, sym);
-			}
-		}
-	}
-	return ht_up_find (o->symbol_addr_ht, addr, NULL);
-}
-
 R_API RBinSymbol *r_bin_get_symbol_at(RBin *bin, ut64 addr) {
 	R_RETURN_VAL_IF_FAIL (bin, NULL);
 	RBinFile *bf = bin_file_mapped_at (bin, addr);

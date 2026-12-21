@@ -5,3 +5,17 @@ EXPECT=<<EOF
 1
 EOF
 RUN
+
+NAME=PSX whole-file string limit on load and reset
+FILE=bins/psx/HITPSX.EXE
+ARGS=-e bin.str.maxbuf=1574911
+CMDS=<<EOF
+iz~?Sony Computer Entertainment
+e bin.str.maxbuf=1574912
+iz~?Sony Computer Entertainment
+EOF
+EXPECT=<<EOF
+0
+1
+EOF
+RUN

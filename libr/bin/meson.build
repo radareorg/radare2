@@ -20,6 +20,8 @@ r_bin_sources = [
   'bfilter.c',
   'bfile.c',
   'bobj.c',
+  'bstrings.c',
+  'bsymbol.c',
   'trycatch.c',
 # plugins
   'p/bin_io.c',
