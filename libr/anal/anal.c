@@ -458,8 +458,8 @@ R_API bool r_anal_set_bits(RAnal *anal, int bits) {
 	r_arch_config_set_bits (anal->config, bits);
 	r_arch_set_bits (anal->arch, bits);
 	if (bits != obits) {
-		R_ANAL_PRIV (anal)->types_dirty = true;
 		r_anal_set_reg_profile (anal, NULL);
+		// loads only when the new bits select other type databases (arm/thumb do not)
 		r_anal_types_prepare (anal);
 	}
 	return true;
