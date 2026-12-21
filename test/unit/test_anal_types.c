@@ -982,6 +982,22 @@ static bool test_anal_type_bitsize_struct_cycle(void) {
 	mu_end;
 }
 
+static bool test_anal_triplet_types(void) {
+	RAnal *anal = r_anal_new ();
+	mu_assert_true (r_anal_use (anal, "arm"), "select ARM");
+	mu_assert_true (r_anal_set_triplet (anal, "linux", "arm", 32), "select Linux ARM");
+	sdb_set (anal->sdb_types, "LocalType", "struct", 0);
+	mu_assert_true (r_anal_set_triplet (anal, "linux", "arm", 16), "switch to Thumb");
+	mu_assert_streq (sdb_const_get (anal->sdb_types, "LocalType", 0), "struct", "Thumb shares ARM types");
+	mu_assert_true (r_anal_set_triplet (anal, "windows", "arm", 32), "switch OS and mode");
+	mu_assert_null (sdb_const_get (anal->sdb_types, "LocalType", 0), "OS change reloads types across modes");
+	sdb_set (anal->sdb_types, "LocalType", "struct", 0);
+	mu_assert_true (r_anal_set_triplet (anal, "linux", "arm", 32), "switch OS only");
+	mu_assert_null (sdb_const_get (anal->sdb_types, "LocalType", 0), "OS change reloads types at the same width");
+	r_anal_free (anal);
+	mu_end;
+}
+
 static bool test_anal_type_bitsize_arrays(void) {
 	RAnal *anal = r_anal_new ();
 	Sdb *types = anal->sdb_types;
@@ -1032,6 +1048,7 @@ int all_tests(void) {
 	mu_run_test (test_anal_get_base_type_typedef);
 	mu_run_test (test_anal_type_bitsize_struct_cycle);
 	mu_run_test (test_anal_type_bitsize_struct_recorded);
+	mu_run_test (test_anal_triplet_types);
 	mu_run_test (test_anal_type_bitsize_arrays);
 	mu_run_test (test_anal_save_base_type_typedef);
 	mu_run_test (test_anal_get_base_type_atomic);
