@@ -262,7 +262,7 @@ bool test_log(void) {
 
 	RStrBuf message = {0};
 	r_log_add_callback (capture_log, &message);
-	r_log_message (R_LOG_LEVEL_ERROR, "test", __FILE__, __LINE__, "name %s", "→\tA\x1bX\a\r\n\x7f\x9b\xc2\x9b");
+	r_log_message (R_LOG_LEVEL_ERROR, "test", __FILE__, __LINE__, "name %s", "→\tA\x1bX\a\r\x0a\x7f\x9b\xc2\x9b");
 	r_log_del_callback (capture_log);
 	mu_assert_streq (r_strbuf_get (&message), "name →\tA.X.......", "filter controls before logging");
 	r_strbuf_fini (&message);
