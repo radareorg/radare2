@@ -1,5 +1,6 @@
 #include <r_util.h>
 #include "minunit.h"
+#include "../../libr/util/cmd_priv.h"
 
 #if R2__UNIX__
 #include <sys/mman.h>
@@ -1359,6 +1360,19 @@ bool test_r_str_newf(void) {
 	mu_end;
 }
 
+bool test_append_cmdf(void) {
+	RStrBuf sb = {0};
+	mu_assert_true (append_cmdf (&sb, "fs %s", "foo`!id`;q|x"), "append raw command");
+	mu_assert_true (append_cmdf (&sb, "tl %s = 0x%x", "int\r\n!id", 16), "replace embedded line breaks");
+	mu_assert_true (append_cmdf (&sb, "ft %600s", "x\r\ny"), "grow buffer for long command");
+	mu_assert_true (append_cmdf (&sb, "fs+%s", "c"), "append after growth");
+	char *expected = r_str_newf ("'fs foo`!id`;q|x\n'tl int  !id = 0x10\n'ft %600s\n'fs+c\n", "x  y");
+	mu_assert_streq (r_strbuf_get (&sb), expected, "one line per call");
+	free (expected);
+	r_strbuf_fini (&sb);
+	mu_end;
+}
+
 bool test_r_str_constpool(void) {
 	RStrConstPool pool;
 	bool s = r_str_constpool_init (&pool);
@@ -1851,6 +1865,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_str_md2txt_emoji_table);
 	mu_run_test (test_r_str_md2txt_codeblocks);
 	mu_run_test (test_r_str_newf);
+	mu_run_test (test_append_cmdf);
 	mu_run_test (test_r_str_replace_char_once);
 	mu_run_test (test_r_str_replace_char);
 	mu_run_test (test_r_str_normalize_newlines);

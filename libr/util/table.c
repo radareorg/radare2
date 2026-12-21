@@ -2,6 +2,7 @@
 
 #include <r_util/r_table.h>
 #include <r_cons.h>
+#include "cmd_priv.h"
 
 #define READ_SHOW_FLAG(t, bitflag) (((t)->showMode & bitflag) != 0)
 #define WRITE_SHOW_FLAG(t, bitflag, condition) \
@@ -729,30 +730,31 @@ R_API char *r_table_tor2cmds(RTable *t) {
 	RTableColumn *col;
 	RListIter *iter, *iter2;
 
-	r_strbuf_append (sb, ",h ");
+	RStrBuf *args = r_strbuf_new ("");
 	r_list_foreach (t->cols, iter, col) {
 		char fmt = col->type == &r_table_type_string? 's': 'x';
-		r_strbuf_appendf (sb, "%c", fmt);
+		r_strbuf_appendf (args, "%c", fmt);
 	}
 	r_list_foreach (t->cols, iter, col) {
-		r_strbuf_appendf (sb, " %s",  col->name);
+		r_strbuf_appendf (args, " %s",  col->name);
 	}
-	r_strbuf_append (sb, "\n");
+	append_cmdf (sb, ",h %s", r_strbuf_get (args));
 
 	r_list_foreach (t->rows, iter, row) {
 		char *item;
 		int c = 0;
-		r_strbuf_append (sb, ",r");
+		r_strbuf_set (args, "");
 		r_list_foreach (row->items, iter2, item) {
 			RTableColumn *col = r_list_get_n (t->cols, c);
 			if (col) {
-				r_strbuf_append (sb, " ");
-				r_strbuf_append (sb, item);
+				r_strbuf_append (args, " ");
+				r_strbuf_append (args, item);
 			}
 			c++;
 		}
-		r_strbuf_append (sb, "\n");
+		append_cmdf (sb, ",r%s", r_strbuf_get (args));
 	}
+	r_strbuf_free (args);
 	return r_strbuf_drain (sb);
 }
 

@@ -89,6 +89,17 @@ safe value
 EOF
 RUN
 
+NAME=table replay does not run commands from cells
+FILE=--
+CMDS=<<EOF
+,. bins/prj/inject/table-tick.table
+.,*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
 NAME=alias replay runs every raw call line
 FILE=malloc://512
 CMDS=<<EOF
