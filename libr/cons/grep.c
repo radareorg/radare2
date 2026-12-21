@@ -922,6 +922,9 @@ continuation:
 		}
 		if (grep->f_line < 0) {
 			grep->f_line += matches;
+			if (grep->f_line < 0) {
+				grep->f_line = 0;
+			}
 		}
 		if (grep->l_line <= 0) {
 			grep->l_line += matches;

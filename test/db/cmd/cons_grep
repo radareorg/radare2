@@ -440,6 +440,8 @@ i~:-1
 ?e a\nb FUNC\nc FUNC\nd~FUNC:-2..-1
 ?e a\nb\nc~:0..3?
 ?e a\nb\nc~:1..3?
+?e a\nb\nc~:-100..
+?e a\nb\nc~:-100..-1
 EOF
 EXPECT=<<EOF
 fd       3
@@ -472,6 +474,11 @@ b FUNC
 b FUNC
 3
 2
+a
+b
+c
+a
+b
 EOF
 RUN
 
