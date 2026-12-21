@@ -1415,6 +1415,25 @@ WARN: Truncated breakpoint record at 0x00000086
 EOF
 RUN
 
+NAME=newprj rejects oversized software breakpoints
+FILE=hex://5250524a06000000090000000700000000a40000000e000000ffffffff1000000000000000ffffffffffffffffffffffffffffffff410000000100000000000000020000000000000000000000ffffffff2000000000000000ffffffffffffffffffffffffffffffff400000000100000000000000020000000000000000000000ffffffff6000000000000000ffffffffffffffffffffffffffffffff410000000100000001000000020000000000000000000000
+ARGS=-n -a x86 -b 64
+CMDS=<<EOF
+mkdir .tmp
+wtf .tmp/newprj-bp-size.prj 181 2>/dev/null
+prj load .tmp/newprj-bp-size.prj > /dev/null
+dbj
+rm .tmp/newprj-bp-size.prj
+EOF
+EXPECT=<<EOF
+[{"addr":32,"size":64,"perm":"--x","hw":false,"trace":false,"enabled":true,"valid":true,"data":"","cond":"","name":""},{"addr":96,"size":65,"perm":"--x","hw":true,"trace":false,"enabled":true,"valid":true,"data":"","cond":"","name":""}]
+EOF
+EXPECT_ERR=<<EOF
+WARN: Invalid breakpoint record at 0x00000019
+WARN: Cannot get breakpoint bytes. No architecture selected?
+EOF
+RUN
+
 NAME=newprj rejects invalid signal records without consuming the next entry
 FILE=hex://5250524a06000000090000000700000000190000000f000000ffffffff010000000b0000000400000000100000000f0000000200000001000000
 ARGS=-n

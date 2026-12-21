@@ -46,6 +46,8 @@ enum {
 #define RPRJ_BLOCK_SIZE (RPRJ_ADDR_SIZE + 8 + RPRJ_ADDR_SIZE + RPRJ_ADDR_SIZE + 4)
 #define RPRJ_VAR_SIZE 16
 #define RPRJ_BREAKPOINT_SIZE (RPRJ_ADDR_SIZE + 40)
+// a software breakpoint keeps the bytes it replaces, which is one trap instruction
+#define RPRJ_BREAKPOINT_SW_MAXSIZE 64
 #define RPRJ_SIGNAL_SIZE 8
 #define RPRJ_SDB_ADDR_SIZE (8 + RPRJ_ADDR_SIZE)
 

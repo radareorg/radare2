@@ -1398,7 +1398,10 @@ static void rprj_breakpoint_load(RPrjCursor *cur, int mode, ut64 next_entry) {
 			R_LOG_WARN ("Cannot resolve breakpoint record at 0x%08"PFMT64x, at);
 			continue;
 		}
+		// watchpoints, hardware and fault breakpoints cover a range without reading it
+		const bool sw = bp.hw == R_BP_TYPE_SW && !(bp.perm & (R_BP_PROT_READ | R_BP_PROT_WRITE | R_BP_PROT_ACCESS));
 		if (!bp.size || bp.size > ST32_MAX - 16 || bp.togglehits > ST32_MAX || bp.hits > ST32_MAX
+				|| (sw && bp.size > RPRJ_BREAKPOINT_SW_MAXSIZE)
 				|| !bp.perm || (bp.perm & ~(R_PERM_RWX | R_BP_PROT_ACCESS))
 				|| (bp.hw != R_BP_TYPE_SW && bp.hw != R_BP_TYPE_HW && bp.hw != R_BP_TYPE_FAULT)
 				|| (bp.flags & ~(RPRJ_BREAKPOINT_TRACE | RPRJ_BREAKPOINT_ENABLED))) {
