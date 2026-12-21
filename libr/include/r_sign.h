@@ -19,6 +19,8 @@ typedef enum {
 	R_SIGN_BYTES = 'b', // bytes pattern
 	R_SIGN_ANAL = 'a', // bytes pattern, input only, creates mask from byte analysis
 	R_SIGN_ORIGIN = 'O', // function provenance, not a match criterion
+	R_SIGN_MODULE = 'M', // declaring module
+	R_SIGN_OBJECT = 'T', // declaring type or object
 	R_SIGN_COMMENT = 'c', // comment
 	R_SIGN_GRAPH = 'g', // graph metrics
 	R_SIGN_OFFSET = 'o', // addr
@@ -34,7 +36,7 @@ typedef enum {
 	R_SIGN_BBHASH = 'h', // basic block hash
 	R_SIGN_END = '\x00', // used for sentenal value
 } RSignType;
-#define R_SIGN_TYPEMAX 18
+#define R_SIGN_TYPEMAX 20
 
 typedef struct r_sign_graph_t {
 	int cc;
@@ -74,6 +76,8 @@ typedef struct r_sign_item_t {
 	RList /*<RAnalVarProt>*/ *vars;
 	RSignHash *hash;
 	ut8 origin; // RAnalFcnOrigin
+	char *module;
+	char *object;
 } RSignItem;
 
 typedef bool (*RSignForeachCallback) (RSignItem *it, void *user);

@@ -47,3 +47,10 @@ unlabelled query keeps the original ordering. The preference applies before
 the result count limit. Thresholds and reported scores stay unchanged.
 `zbj` and `zbrj` include the candidate origin when known. Searching does
 not assign an origin or change ownership.
+
+## Ownership in signatures
+
+`zaf` keeps the declaring module and object in the signature. `zj` exposes
+the optional strings as `module` and `object`. In `z*` scripts, `za name M`
+and `za name T` take base64-encoded values so punctuation and spaces survive
+a round trip. A generated signature omits bundle-local `metro:` module IDs.

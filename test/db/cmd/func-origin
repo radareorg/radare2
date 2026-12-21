@@ -134,3 +134,38 @@ second
 rt
 EOF
 RUN
+
+NAME=Signature ownership survives storage and scripts without exporting Metro IDs
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 554889e5909090909090909090909090c3
+af
+afn sample
+afim Demo App.dll
+afic Demo.View
+zaf
+zj~{[0].module}
+zj~{[0].object}
+z*~ M
+z*~ T
+z-*
+za saved M RGVtbyBBcHAuZGxs
+za saved T RGVtby5WaWV3
+zj~{[0].module}
+zj~{[0].object}
+z-*
+afim metro:0
+zaf
+zj~module
+EOF
+EXPECT=<<EOF
+Demo App.dll
+Demo.View
+za sample M RGVtbyBBcHAuZGxs
+za sample T RGVtby5WaWV3
+Demo App.dll
+Demo.View
+EOF
+RUN

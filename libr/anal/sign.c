@@ -273,6 +273,19 @@ R_API bool r_sign_deserialize(RAnal *a, RSignItem *it, const char *k, const char
 		}
 		RSignType st = (RSignType)*word;
 		switch (st) {
+		case R_SIGN_MODULE:
+		case R_SIGN_OBJECT: {
+			char **field = st == R_SIGN_MODULE? &it->module: &it->object;
+			DBL_VAL_FAIL (*field, st);
+			char *dec = (char *)r_base64_decode_dyn (token, -1, NULL, false);
+			if (R_STR_ISEMPTY (dec)) {
+				free (dec);
+				success = false;
+				goto out;
+			}
+			*field = str_filter_controls (dec, "", '_');
+			break;
+		}
 		case R_SIGN_RAWNAME: {
 			DBL_VAL_FAIL (it->rawname, R_SIGN_RAWNAME);
 			char *dec = (char *)r_base64_decode_dyn (token, -1, NULL, false);
@@ -477,6 +490,16 @@ static inline size_t serial_val_reserv(RSignItem *it) {
 		return NULL; \
 	}
 
+static bool serialize_encoded(RStrBuf *sb, RSignType type, const char *value) {
+	if (R_STR_ISEMPTY (value)) {
+		return true;
+	}
+	char *b64 = r_base64_encode_dyn ((const ut8 *)value, -1);
+	bool ok = b64 && r_strbuf_appendf (sb, "|%c:%s", type, b64);
+	free (b64);
+	return ok;
+}
+
 static char *serialize_value(RSignItem *it) {
 	if (!it) {
 		return NULL;
@@ -542,27 +565,11 @@ static char *serialize_value(RSignItem *it) {
 		FreeRet_on_fail (r_strbuf_appendf (sb, "|%c:%s", R_SIGN_COMMENT, it->comment), sb);
 	}
 
-	if (it->rawname) {
-		char *b64 = r_base64_encode_dyn ((const ut8 *)it->rawname, -1);
-		bool ok = b64 && r_strbuf_appendf (sb, "|%c:%s", R_SIGN_RAWNAME, b64);
-		free (b64);
-		FreeRet_on_fail (ok, sb);
-	}
-
-	/* Only serialize demangled if it provides additional information
-	 * different from the rawname. Avoids emitting redundant demangled
-	 * entries when the value equals the rawname (e.g. non-mangled names). */
-	if (it->demangled) {
-		bool emit_demangled = true;
-		if (it->rawname && it->demangled && !strcmp (it->demangled, it->rawname)) {
-			emit_demangled = false;
-		}
-		if (emit_demangled) {
-			char *b64 = r_base64_encode_dyn ((const ut8 *)it->demangled, -1);
-			bool ok = b64 && r_strbuf_appendf (sb, "|%c:%s", R_SIGN_DEMANGLED, b64);
-			free (b64);
-			FreeRet_on_fail (ok, sb);
-		}
+	FreeRet_on_fail (serialize_encoded (sb, R_SIGN_MODULE, it->module), sb);
+	FreeRet_on_fail (serialize_encoded (sb, R_SIGN_OBJECT, it->object), sb);
+	FreeRet_on_fail (serialize_encoded (sb, R_SIGN_RAWNAME, it->rawname), sb);
+	if (!it->rawname || !it->demangled || strcmp (it->rawname, it->demangled)) {
+		FreeRet_on_fail (serialize_encoded (sb, R_SIGN_DEMANGLED, it->demangled), sb);
 	}
 
 	if (it->realname && !strchr (it->realname, '|')) {
@@ -637,6 +644,11 @@ static inline void merge_item_clobber(RSignItem *dst, RSignItem *src) {
 	quick_merge (hash, r_sign_hash_free);
 
 	// strings
+	if (src->module && (!dst->module || strcmp (dst->module, src->module))) {
+		R_FREE (dst->object);
+	}
+	quick_merge (module, free);
+	quick_merge (object, free);
 	quick_merge (comment, free);
 	quick_merge (realname, free);
 	quick_merge (rawname, free);
@@ -935,6 +947,8 @@ static RSignItem *item_from_func(RAnal *a, RAnalFunction *fcn, const char *name)
 	RSignItem *it = item_new_named (a, name? name: fcn->name);
 	if (it) {
 		it->origin = fcn->origin;
+		r_sign_addto_item (a, it, fcn, R_SIGN_MODULE);
+		r_sign_addto_item (a, it, fcn, R_SIGN_OBJECT);
 		// Prefer names from flag item if available
 		RFlagItem *fi = get_sym_flag_at (a->coreb.core, fcn->addr);
 		if (fi) {
@@ -1086,6 +1100,10 @@ R_API bool r_sign_add_func(RAnal *a, RAnalFunction *fcn, const char *name) {
 R_API bool r_sign_addto_item(RAnal *a, RSignItem *it, RAnalFunction *fcn, RSignType type) {
 	R_RETURN_VAL_IF_FAIL (a && it && fcn, false);
 	switch (type) {
+	case R_SIGN_MODULE:
+		return !it->module && fcn->module && !r_str_startswith (fcn->module, "metro:") && (it->module = strdup (fcn->module));
+	case R_SIGN_OBJECT:
+		return !it->object && fcn->object && (it->object = strdup (fcn->object));
 	case R_SIGN_ORIGIN:
 		it->origin = fcn->origin;
 		return it->origin != 0;
@@ -1731,14 +1749,15 @@ static void liststring(RStrBuf *sb, RSignType t, const char *value, PJ *pj, int 
 	} else {
 		const char *type = r_sign_type_to_name (t);
 		char *print_value = strdup (value);
-		if (format != 'j' && (format == '*' || t != R_SIGN_TYPES)) {
+		const bool owner = t == R_SIGN_MODULE || t == R_SIGN_OBJECT;
+		if (format == '*'? !owner: t != R_SIGN_TYPES) {
 			r_str_sanitize (print_value);
 		}
 		if (format == 'q') {
 			r_strbuf_appendf (sb, "\n ; %s\n", print_value);
 		} else if (format == '*') {
 			// comment injection via CCu..
-			if (t == R_SIGN_RAWNAME || t == R_SIGN_DEMANGLED || t == R_SIGN_NAME) {
+			if (owner || t == R_SIGN_RAWNAME || t == R_SIGN_DEMANGLED || t == R_SIGN_NAME) {
 				char *b64 = r_base64_encode_dyn ((const ut8 *)print_value, -1);
 				if (b64) {
 					r_strbuf_appendf (sb, "za %s %c %s\n", name, t, b64);
@@ -2002,6 +2021,8 @@ static bool listCB(RSignItem *it, void *user) {
 	if (it->origin) {
 		liststring (ctx->sb, R_SIGN_ORIGIN, r_anal_function_origin_name (it->origin), ctx->pj, ctx->format, it->name);
 	}
+	liststring (ctx->sb, R_SIGN_MODULE, it->module, ctx->pj, ctx->format, it->name);
+	liststring (ctx->sb, R_SIGN_OBJECT, it->object, ctx->pj, ctx->format, it->name);
 	liststring (ctx->sb, R_SIGN_COMMENT, it->comment, ctx->pj, ctx->format, it->name);
 	liststring (ctx->sb, R_SIGN_NEXT, it->next, ctx->pj, ctx->format, it->name);
 	liststring (ctx->sb, R_SIGN_TYPES, it->types, ctx->pj, ctx->format, it->name);
@@ -2082,6 +2103,10 @@ R_API const char *r_sign_type_to_name(int type) {
 	switch (type) {
 	case R_SIGN_BYTES:
 		return "bytes";
+	case R_SIGN_MODULE:
+		return "module";
+	case R_SIGN_OBJECT:
+		return "object";
 	case R_SIGN_ORIGIN:
 		return "origin";
 	case R_SIGN_COMMENT:
@@ -2745,6 +2770,10 @@ static bool item_has_type(RSignItem *it, RSignType t) {
 	switch (t) {
 	case R_SIGN_BYTES:
 		return it->bytes != NULL;
+	case R_SIGN_MODULE:
+		return it->module != NULL;
+	case R_SIGN_OBJECT:
+		return it->object != NULL;
 	case R_SIGN_ORIGIN:
 		return it->origin != 0;
 	case R_SIGN_COMMENT:
@@ -2974,6 +3003,8 @@ R_API RSignItem *r_sign_item_new(void) {
 R_API void r_sign_item_free(RSignItem *item) {
 	if (item) {
 		free (item->name);
+		free (item->module);
+		free (item->object);
 		free (item->rawname);
 		free (item->demangled);
 		free (item->next);
@@ -3187,6 +3218,14 @@ static bool load_json_signature(RAnal *a, const RJson *child) {
 	const RJson *name = r_json_get (child, "name");
 	if (name && name->type == R_JSON_STRING) {
 		it->name = str_filter_controls (strdup (name->str_value), "", '_');
+	}
+	const char *module = r_json_get_str (child, "module");
+	const char *object = r_json_get_str (child, "object");
+	if (R_STR_ISNOTEMPTY (module)) {
+		it->module = str_filter_controls (strdup (module), "", '_');
+	}
+	if (R_STR_ISNOTEMPTY (object)) {
+		it->object = str_filter_controls (strdup (object), "", '_');
 	}
 	const RJson *jo = r_json_get (child, "origin");
 	if (jo) {

@@ -210,6 +210,8 @@ static inline bool za_add(RCore *core, const char *input) {
 	case R_SIGN_NAME:
 		ret = r_sign_add_name (core->anal, name, sig);
 		break;
+	case R_SIGN_MODULE:
+	case R_SIGN_OBJECT:
 	case R_SIGN_RAWNAME:
 	case R_SIGN_DEMANGLED:
 		{
@@ -217,7 +219,11 @@ static inline bool za_add(RCore *core, const char *input) {
 			if (it) {
 				char *dec = (char *)r_base64_decode_dyn (sig, -1, NULL, false);
 				if (dec) {
-					if (t == R_SIGN_RAWNAME) {
+					if (t == R_SIGN_MODULE) {
+						it->module = dec;
+					} else if (t == R_SIGN_OBJECT) {
+						it->object = dec;
+					} else if (t == R_SIGN_RAWNAME) {
 						it->rawname = dec;
 					} else {
 						it->demangled = dec;
@@ -271,6 +277,8 @@ static void cmd_za_detailed_help(RCore *core) {
 			"Zignature types:\n"
 			"  a: bytes pattern, r2 creates mask from analysis\n"
 			"  b: bytes pattern\n"
+			"  M: declaring module (base64)\n"
+			"  T: declaring type or object (base64)\n"
 			"  O: function origin (unk, app, lib, sys, rt)\n"
 			"  c: base64 comment\n"
 			"  n: real function name\n"
