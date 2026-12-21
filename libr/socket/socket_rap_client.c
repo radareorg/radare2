@@ -90,7 +90,7 @@ R_API char *r_socket_rap_client_command(RSocket *s, const char *cmd, RCoreBind *
 			return payload;
 		}
 		char *res = NULL;
-		if (c && c->cmdStr && (!c->cfgGetB || c->cfgGetB (c->core, "rap.reverse"))) {
+		if (c && c->cmdStr && c->cfgGetB && c->cfgGetB (c->core, "rap.reverse")) {
 			res = c->cmdStr (c->core, payload);
 		}
 		free (payload);

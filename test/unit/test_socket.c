@@ -172,22 +172,22 @@ static bool test_r_socket_rap_reverse(void) {
 	RSocket client = { .fd = fds[0] };
 	RSocket server = { .fd = fds[1] };
 	RapCommandState state = {0};
-	RCoreBind bind = { .core = &state, .cmdStr = rap_command, .cfgGetB = rap_config_get_b };
+	RCoreBind bind = { .core = &state };
 	const ut8 packets[] = {
 		RAP_PACKET_CMD, 0, 0, 0, 3, 'p', 'd', 0,
 		RAP_PACKET_CMD, 0, 0, 0, 3, 'p', 'd', 0,
 		RAP_PACKET_CMD | RAP_PACKET_REPLY, 0, 0, 0, 3, 'o', 'k', 0,
 	};
+	enum { DISABLED, ENABLED, NO_CONFIG, NO_COMMAND, NO_BINDING };
 	int mode;
-	// Disabled, enabled, legacy binding, missing command callback, no binding.
-	for (mode = 0; mode < 5; mode++) {
-		state.enabled = mode == 1;
+	for (mode = DISABLED; mode <= NO_BINDING; mode++) {
+		state.enabled = mode != DISABLED;
 		state.calls = 0;
-		bind.cfgGetB = mode == 2? NULL: rap_config_get_b;
-		bind.cmdStr = mode == 3? NULL: rap_command;
-		bool execute = mode == 1 || mode == 2;
+		bind.cfgGetB = mode == NO_CONFIG? NULL: rap_config_get_b;
+		bind.cmdStr = mode == NO_COMMAND? NULL: rap_command;
+		const bool execute = mode == ENABLED;
 		mu_assert_eq (r_socket_write (&server, packets, sizeof (packets)), sizeof (packets), "queue server commands and reply");
-		char *res = r_socket_rap_client_command (&client, "", mode == 4? NULL: &bind);
+		char *res = r_socket_rap_client_command (&client, "", mode == NO_BINDING? NULL: &bind);
 		mu_assert_streq (res, "ok", "read final reply after reverse commands");
 		free (res);
 		mu_assert_eq (state.calls, execute? 2: 0, "honor reverse command setting");

@@ -22,24 +22,24 @@ ERROR: stack.reg must be a register name
 EOF
 RUN
 
-NAME=rap.reverse defaults to enabled
+NAME=rap.reverse defaults to disabled
 FILE=malloc://512
 CMDS=<<EOF
 e rap.reverse
 et rap.reverse
 EOF
 EXPECT=<<EOF
-true
+false
 bool
 EOF
 RUN
 
-NAME=rap.reverse can be disabled with -e
+NAME=rap.reverse can be enabled with -e
 FILE=malloc://512
-ARGS=-e rap.reverse=false
+ARGS=-e rap.reverse=true
 CMDS=e rap.reverse
 EXPECT=<<EOF
-false
+true
 EOF
 RUN
 
