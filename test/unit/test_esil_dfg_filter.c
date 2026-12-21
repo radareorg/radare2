@@ -147,8 +147,14 @@ static bool test_dfg_fold_live_inputs(void) {
 	dfg = r_anal_esil_dfg_expr (anal, NULL, "1,2,+,DUP,4,*,eax,=,3,+,ebx,=", false, false);
 	mu_assert_notnull (dfg, "build shared graph");
 	r_anal_esil_dfg_fold_const (anal, dfg);
-	mu_assert_true (dfg_reg_is (dfg, "eax", "1,2,+,4,*,eax,="), "first DUP consumer");
-	mu_assert_true (dfg_reg_is (dfg, "ebx", "1,2,+,3,+,ebx,="), "second DUP consumer");
+	mu_assert_true (dfg_reg_is (dfg, "eax", "0x3,4,*,eax,="), "first DUP consumer");
+	mu_assert_true (dfg_reg_is (dfg, "ebx", "0x3,3,+,ebx,="), "second DUP consumer");
+	r_anal_esil_dfg_free (dfg);
+
+	dfg = r_anal_esil_dfg_expr (anal, NULL, "5,eax,=,1,2,+,3,*,4,eax,+,+,ebx,=", false, false);
+	mu_assert_notnull (dfg, "build mixed graph");
+	r_anal_esil_dfg_fold_const (anal, dfg);
+	mu_assert_true (dfg_reg_is (dfg, "ebx", "5,eax,=,0x9,4,eax,+,+,ebx,="), "fold beside a register input");
 	r_anal_esil_dfg_free (dfg);
 	r_anal_free (anal);
 	r_io_free (io);

@@ -1928,6 +1928,25 @@ static RStrBuf *filter_gnode_expr(RAnalEsilDFG *dfg, RGraphNode *gnode) { // TOD
 	return filtered;
 }
 
+// Results between a blocked node and the producer cannot fold either.
+static void block_fold_path(RGraphNode *node, RGraphNode *producer, ut32 stamp, ut32 *seen) {
+	while (node) {
+		seen[node->idx] = UT32_MAX;
+		if (node == producer) {
+			break;
+		}
+		RGraphNode *parent = NULL;
+		RGraphNode **use;
+		R_VEC_FOREACH (&node->out_nodes, use) {
+			if (seen[(*use)->idx] == stamp) {
+				parent = *use;
+				break;
+			}
+		}
+		node = parent;
+	}
+}
+
 // The tail of dead doubles as the work queue for this candidate.
 static bool collect_fold_inputs(RAnalEsilDFGFilter *filter, RGraphNode *producer, ut32 stamp, ut32 *seen, RVecGraphNodePtr *dead) {
 	const size_t start = RVecGraphNodePtr_length (dead);
@@ -1944,7 +1963,11 @@ static bool collect_fold_inputs(RAnalEsilDFGFilter *filter, RGraphNode *producer
 			seen[src->idx] = stamp;
 			// Named variables remain live through the register and memory maps.
 			RAnalEsilDFGNode *operand = src->data;
-			if ((operand->type & R_ANAL_ESIL_DFG_TAG_VAR) || !dfg_filter_node (src, filter)) {
+			if (operand->type & R_ANAL_ESIL_DFG_TAG_VAR) {
+				block_fold_path (node, producer, stamp, seen);
+				return false;
+			}
+			if (!dfg_filter_node (src, filter)) {
 				return false;
 			}
 			RGraphNode **slot = RVecGraphNodePtr_emplace_back (dead);
@@ -1969,6 +1992,7 @@ static bool collect_fold_inputs(RAnalEsilDFGFilter *filter, RGraphNode *producer
 			RAnalEsilDFGNode *other = (*use)->data;
 			if (seen[(*use)->idx] != stamp && (!(other->type & R_ANAL_ESIL_DFG_TAG_SIBLING)
 					|| !RVecGraphNodePtr_empty (&(*use)->out_nodes))) {
+				block_fold_path (node, producer, stamp, seen);
 				return false;
 			}
 		}
@@ -2070,16 +2094,24 @@ R_API void r_anal_esil_dfg_fold_const(RAnal *anal, RAnalEsilDFG *dfg) {
 		const size_t start = RVecGraphNodePtr_length (&dead);
 		RAnalEsilDFGFilter filter = { .dfg = dfg };
 		// A nonzero stamp also keeps nested results out of the outer loop.
-		const bool collected = collect_fold_inputs (&filter, producer, root->idx + 1, seen, &dead);
+		const ut32 stamp = root->idx + 1;
+		const bool collected = collect_fold_inputs (&filter, producer, stamp, seen, &dead);
 		const bool folded = collected && fold_constant (esil, &filter, root, producer->data);
 		ht_pp_free (filter.results);
+		size_t i;
 		if (!folded) {
+			// Let the nested results outside the blocked path fold on their own.
+			for (i = start; i < RVecGraphNodePtr_length (&dead); i++) {
+				RGraphNode *node = *RVecGraphNodePtr_at (&dead, i);
+				if (seen[node->idx] == stamp) {
+					seen[node->idx] = 0;
+				}
+			}
 			if (RVecGraphNodePtr_length (&dead) > start) {
 				RVecGraphNodePtr_erase_back (&dead, RVecGraphNodePtr_at (&dead, start));
 			}
 			continue;
 		}
-		size_t i;
 		for (i = start; i < RVecGraphNodePtr_length (&dead); i++) {
 			RGraphNode *node = *RVecGraphNodePtr_at (&dead, i);
 			node->free = (RListFree)_dfg_node_free;
