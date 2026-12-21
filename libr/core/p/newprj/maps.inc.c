@@ -401,6 +401,16 @@ static void rprj_mods_write(RPrjCursor *cur) {
 	}
 }
 
+// reading a pipe blocks until its writer closes it, which may be r2 itself
+static bool uri_ispipe(const char *uri) {
+#if R2__UNIX__
+	struct stat st;
+	return !strstr (uri, "://") && stat (uri, &st) == 0 && S_ISFIFO (st.st_mode);
+#else
+	return false;
+#endif
+}
+
 // sandboxed projects only restore maps that do not touch the filesystem
 static RIOPlugin *rprj_map_plugin(RIO *io, const char *uri, bool sandbox, bool in_memory) {
 	const bool has_scheme = strstr (uri, "://") != NULL;
@@ -436,6 +446,10 @@ static void rprj_maps_restore(RPrjCursor *cur, ut64 next_entry) {
 		RIOPlugin *plugin = rprj_map_plugin (core->io, uri, cur->sandbox, in_memory);
 		if (!plugin) {
 			R_LOG_WARN ("Skipping project map with disallowed URI handler");
+			continue;
+		}
+		if (uri_ispipe (uri)) {
+			R_LOG_WARN ("Skipping project map backed by a pipe");
 			continue;
 		}
 		const int perm = permissions & R_PERM_RWX;
