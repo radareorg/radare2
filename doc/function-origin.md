@@ -43,12 +43,12 @@ including names that contain spaces or command separators.
 
 ## Closest signature matches
 
-When byte and graph similarity scores tie, `zb` and `zbr` prefer a matching
-known origin, then an unlabelled candidate, then a conflicting origin. An
-unlabelled query keeps the original ordering. The preference applies before
-the result count limit. Thresholds and reported scores stay unchanged.
-`zbj` and `zbrj` include the candidate origin when known. Searching does
-not assign an origin or change ownership.
+For equal similarity scores, `zb` and `zbr` compare the declaring module,
+then the object within a matching module (or two absent modules), then
+origin. At each step agreement ranks first, missing evidence second and
+conflict last. This ordering applies before the result limit. Thresholds
+and reported similarity scores stay unchanged. `zbj` and `zbrj` expose
+candidate context. Searching never assigns ownership.
 
 ## Ownership in signatures
 

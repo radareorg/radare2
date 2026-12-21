@@ -1393,8 +1393,24 @@ static double matchGraph(RSignItem *a, RSignItem *b) {
 
 typedef struct {
 	RSignCloseMatch match;
-	int origin_rank;
+	int context_rank;
 } RankedMatch;
+
+static int owner_agreement(const char *query, const char *candidate) {
+	if (!query || !candidate) {
+		return 0;
+	}
+	return !strcmp (query, candidate)? 1: -1;
+}
+
+// Compare module, scoped object and origin in that order, only on a score tie.
+static int context_rank(const RSignItem *query, const RSignItem *candidate) {
+	const int module = owner_agreement (query->module, candidate->module);
+	const bool same_scope = module > 0 || (!query->module && !candidate->module);
+	const int object = same_scope? owner_agreement (query->object, candidate->object): 0;
+	const int origin = !query->origin || !candidate->origin? 0: query->origin == candidate->origin? 1: -1;
+	return (module * 3 + object) * 3 + origin;
+}
 
 static int score_cmpr(const void *a, const void *b) {
 	const RankedMatch *left = a;
@@ -1402,7 +1418,7 @@ static int score_cmpr(const void *a, const void *b) {
 	if (left->match.score != right->match.score) {
 		return left->match.score > right->match.score? -1: 1;
 	}
-	return right->origin_rank - left->origin_rank;
+	return right->context_rank - left->context_rank;
 }
 
 typedef struct {
@@ -1468,8 +1484,7 @@ static bool closest_match_update(RSignItem *it, ClosestMatchData *data) {
 
 	// add new element
 	RankedMatch *ranked = R_NEW (RankedMatch);
-	const ut8 origin = data->test->origin;
-	ranked->origin_rank = !origin || !it->origin? 0: origin == it->origin? 1: -1;
+	ranked->context_rank = context_rank (data->test, it);
 	RSignCloseMatch *row = &ranked->match;
 	row->score = score;
 	row->gscore = gscore;
@@ -1536,6 +1551,8 @@ R_API RList *r_sign_find_closest_fcn(RAnal *a, RSignItem *it, int count, double 
 		if (it->graph) {
 			r_sign_addto_item (a, fsig, fcn, R_SIGN_GRAPH);
 		}
+		r_sign_addto_item (a, fsig, fcn, R_SIGN_MODULE);
+		r_sign_addto_item (a, fsig, fcn, R_SIGN_OBJECT);
 		r_sign_addto_item (a, fsig, fcn, R_SIGN_ORIGIN);
 		r_sign_addto_item (a, fsig, fcn, R_SIGN_OFFSET);
 		fsig->name = strdup (fcn->name);

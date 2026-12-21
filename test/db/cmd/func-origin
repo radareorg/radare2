@@ -169,3 +169,51 @@ Demo App.dll
 Demo.View
 EOF
 RUN
+
+NAME=Scoped ownership breaks ties before origin for signatures and functions
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 554889e5909090909090909090909090c3
+af
+afn first
+afim One
+afic Same
+afio app
+zaf
+afn second
+afim Two
+afic Same
+afio lib
+zaf
+afn third
+afic Other
+zaf
+afio app
+afic Same
+zbj 1~{[0].name}
+zbj 1~{[0].module}
+zbj 1~{[0].object}
+afic Other
+zbj 1~{[0].name}
+wx 554889e5909090909090909090909090c3 @ 0x40
+af alternate @ 0x40
+afim Two @ 0x40
+afic Same @ 0x40
+zbrj second 1~{[0].name}
+zbrj third 1~{[0].name}
+afim One
+afic Same
+zbj 1~{[0].name}
+EOF
+EXPECT=<<EOF
+second
+Two
+Same
+third
+alternate
+third
+first
+EOF
+RUN
