@@ -5317,10 +5317,10 @@ R_API char *fcnshowr(RAnalFunction *function) {
 
 	const bool no_return = r_anal_noreturn_at_addr (a, function->addr);
 	if (no_return) {
-		r_strbuf_appendf (sb, "tn %s\n", function->name);
+		append_cmdf (sb, "tn %s", function->name);
 	}
 	if (function->callconv) {
-		r_strbuf_appendf (sb, "afc %s\n", function->callconv);
+		append_cmdf (sb, "afc %s", function->callconv);
 	}
 	int i;
 	for (i = 0; i < argc; i++) {
@@ -5333,7 +5333,7 @@ R_API char *fcnshowr(RAnalFunction *function) {
 			const char *loc = signature_arg_location (function, argname, i, argc, recovered);
 			RRegItem *reg = loc && *loc != '^'? r_reg_get (a->reg, loc, -1): NULL;
 			if (reg) {
-				r_strbuf_appendf (sb, "afvr %s %s %s\n", reg->name, argname, type);
+				append_cmdf (sb, "afvr %s %s %s", reg->name, argname, type);
 				r_unref (reg);
 			}
 		}

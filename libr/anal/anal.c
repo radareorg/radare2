@@ -4,6 +4,7 @@
 #include <r_anal_priv.h>
 #include <config.h>
 #include "../config.h"
+#include "../util/cmd_priv.h"
 
 R_LIB_VERSION(r_anal);
 
@@ -568,12 +569,12 @@ static bool __nonreturn_print_commands(void *p, const char *k, const char *v) {
 	if (!strcmp (v, "func")) {
 		char *query = r_str_newf ("func.%s.noreturn", k);
 		if (sdb_bool_get (ctx->anal->sdb_types, query, NULL)) {
-			r_strbuf_appendf (ctx->sb, "tnn %s\n", k);
+			append_cmdf (ctx->sb, "tnn %s", k);
 		}
 		free (query);
 	}
 	if (r_str_startswith (k, "addr.")) {
-		r_strbuf_appendf (ctx->sb, "tna 0x%s %s\n", k + 5, v);
+		append_cmdf (ctx->sb, "tna 0x%s %s", k + 5, v);
 	}
 	return true;
 }

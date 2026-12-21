@@ -111,6 +111,50 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=tn* replay does not run commands from noreturn records
+FILE=bins/prj/inject/tn-tick.rprj
+ARGS=-N
+CMDS=<<EOF
+.tn*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=tn* replay ignores newlines in noreturn records
+FILE=bins/prj/inject/tn-nl.rprj
+ARGS=-N
+CMDS=<<EOF
+.tn*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=afs* replay does not run commands from the calling convention
+FILE=bins/prj/inject/afs-tick.rprj
+ARGS=-N
+CMDS=<<EOF
+.afs*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=afs* replay ignores newlines in the calling convention
+FILE=bins/prj/inject/afs-nl.rprj
+ARGS=-N
+CMDS=<<EOF
+.afs*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
 NAME=f* replay does not run commands from flag space names
 FILE=bins/prj/inject/flags-tick.rprj
 ARGS=-N

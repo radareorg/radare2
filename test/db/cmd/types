@@ -906,11 +906,11 @@ afv~arg
 EOF
 EXPECT=<<EOF
 int main (int argc, char **argv, char **envp);
-tn main
-afc amd64
-afvr rdi argc int
-afvr rsi argv char **
-afvr rdx envp char **
+'tn main
+'afc amd64
+'afvr rdi argc int
+'afvr rsi argv char **
+'afvr rdx envp char **
 
 original
 arg int argc @ rdi

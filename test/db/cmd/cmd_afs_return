@@ -29,9 +29,9 @@ afsj
 EOF
 EXPECT=<<EOF
 {"name":"copy_byte","noreturn":false,"ret":null,"callconv":"arm16","argc":2,"args":[{"name":"arg1","type":"int32_t","cc":"r1"},{"name":"arg2","type":"int32_t","cc":"r3"}]}
-afc arm16
-afvr r1 arg1 int32_t
-afvr r3 arg2 int32_t
+'afc arm16
+'afvr r1 arg1 int32_t
+'afvr r3 arg2 int32_t
 
 {"name":"copy_byte","noreturn":false,"ret":"void","callconv":"arm16","argc":2,"args":[{"name":"arg1","type":"int","cc":"r0"},{"name":"arg2","type":"int","cc":"r1"}]}
 EOF
@@ -56,14 +56,14 @@ EOF
 EXPECT=<<EOF
 void sym._widget (int count, char *tag);
 {"name":"sym._widget","noreturn":false,"ret":"void","callconv":"arm64","argc":2,"args":[{"name":"count","type":"int","cc":"x0"},{"name":"tag","type":"char *","cc":"x1"}]}
-afc arm64
-afvr x0 count int
-afvr x1 tag char *
+'afc arm64
+'afvr x0 count int
+'afvr x1 tag char *
 
 long sym._widget (int a);
 {"name":"sym._widget","noreturn":false,"ret":"long","callconv":"arm64","argc":1,"args":[{"name":"a","type":"int","cc":"x0"}]}
-afc arm64
-afvr x0 a int
+'afc arm64
+'afvr x0 a int
 
 EOF
 RUN
@@ -80,7 +80,7 @@ afs*
 EOF
 EXPECT=<<EOF
 {"name":"dummy","noreturn":false,"ret":"void","callconv":"cdecl","argc":2,"args":[{"name":"x","type":"int","cc":"^"},{"name":"y","type":"int","cc":"^"}]}
-afc cdecl
+'afc cdecl
 
 EOF
 RUN
@@ -97,10 +97,10 @@ afs*
 EOF
 EXPECT=<<EOF
 {"name":"mul_x_low","noreturn":false,"ret":"uint8_t","callconv":"stm8","argc":3,"args":[{"name":"x_input","type":"uint16_t","cc":"x"},{"name":"y_input","type":"uint16_t","cc":"y"},{"name":"accumulator","type":"uint8_t","cc":"a"}]}
-afc stm8
-afvr x x_input uint16_t
-afvr y y_input uint16_t
-afvr a accumulator uint8_t
+'afc stm8
+'afvr x x_input uint16_t
+'afvr y y_input uint16_t
+'afvr a accumulator uint8_t
 
 EOF
 RUN
