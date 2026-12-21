@@ -60,6 +60,11 @@ static inline const char *strtab_str(const char *strtab, size_t strtab_size, ut6
 	return (strtab && off < strtab_size)? strtab + off: NULL;
 }
 
+// every record keeps its own copy, so bound the name like the other ELF names do
+static inline void store_versioninfo_name(Sdb *sdb, const char *key, const char *name) {
+	sdb_set_owned (sdb, key, r_str_ndup (name, ELF_STRING_LENGTH), 0);
+}
+
 static bool is_intel(const ELFOBJ *eo) {
 	switch (eo->ehdr.e_machine) {
 	case EM_386:
@@ -985,12 +990,12 @@ static inline ut16 *_parse_edata(ELFOBJ *eo, EDataState *edata_state) {
 	const char *link_section_name = r_str_get (strtab_str (eo->shstrtab, eo->shstrtab_size, link_shdr->sh_name));
 	edata[0] = 0;
 	(void)r_buf_read_at (eo->b, off, edata, sizeof (ut16) * num_entries);
-	sdb_set (sdb, "section_name", section_name, 0);
+	store_versioninfo_name (sdb, "section_name", section_name);
 	sdb_num_set (sdb, "num_entries", num_entries, 0);
 	sdb_num_set (sdb, "addr", shdr->sh_addr, 0);
 	sdb_num_set (sdb, "offset", shdr->sh_offset, 0);
 	sdb_num_set (sdb, "link", shdr->sh_link, 0);
-	sdb_set (sdb, "link_section_name", link_section_name, 0);
+	store_versioninfo_name (sdb, "link_section_name", link_section_name);
 
 	size_t i = num_entries;
 	while (i--) {
@@ -1124,7 +1129,7 @@ static inline bool _maybe_parse_aux_ver_needed_info(ELFOBJ *eo, ParseVernauxStat
 	if (!name) {
 		return false;
 	}
-	char *val = r_str_newf ("%s(%s)", state->tmp_val, name);
+	char *val = r_str_newf ("%s(%.*s)", state->tmp_val, ELF_STRING_LENGTH, name);
 	sdb_set (state->sdb, state->key, val, 0);
 	free (val);
 	state->check_def = false;
@@ -1170,7 +1175,8 @@ static inline bool _maybe_parse_version_definition_info(ELFOBJ *eo, ParseVerDefS
 		if (!name) {
 			return false;
 		}
-		char *fname = r_str_newf ("%s(%s%-*s)", state->tmp_val, name, (int)(12 - strlen (name)),")");
+		const int len = (int)r_str_nlen (name, ELF_STRING_LENGTH);
+		char *fname = r_str_newf ("%s(%.*s%-*s)", state->tmp_val, len, name, 12 - len, ")");
 		sdb_set (state->sdb, state->key, fname, 0);
 		free (fname);
 	}
@@ -1305,7 +1311,7 @@ static inline bool _process_verdef(ELFOBJ *eo, ProcessVerdefState *state) {
 
 		sdb_num_set (sdb_parent, "idx", isum, 0);
 		sdb_num_set (sdb_parent, "parent", j, 0);
-		sdb_set (sdb_parent, "vda_name", &eo->dynstr[aux->vda_name], 0);
+		store_versioninfo_name (sdb_parent, "vda_name", &eo->dynstr[aux->vda_name]);
 		char key[32] = {0};
 		snprintf (key, sizeof (key), "parent%d", j - 1);
 		sdb_ns_set (state->sdb_verdef, key, sdb_parent);
@@ -1377,7 +1383,7 @@ static inline bool _process_verdefs(ELFOBJ *eo, ProcessVerdefsState *state) {
 		sdb_num_set (sdb_verdef, "vd_version", verdef->vd_version, 0);
 		sdb_num_set (sdb_verdef, "vd_ndx", verdef->vd_ndx, 0);
 		sdb_num_set (sdb_verdef, "vd_cnt", verdef->vd_cnt, 0);
-		sdb_set (sdb_verdef, "vda_name", &eo->dynstr[aux.vda_name], 0);
+		store_versioninfo_name (sdb_verdef, "vda_name", &eo->dynstr[aux.vda_name]);
 		sdb_set_owned (sdb_verdef, "flags", get_ver_flags (verdef->vd_flags), 0);
 
 		ProcessVerdefState verdef_state = {
@@ -1454,12 +1460,12 @@ static Sdb *store_versioninfo_gnu_verdef(ELFOBJ *eo, Elf_(Shdr) *shdr, int sz) {
 	Elf_(Shdr) *link_shdr = &eo->shdr[shdr->sh_link];
 	const char *link_section_name = r_str_get (strtab_str (eo->shstrtab, eo->shstrtab_size, link_shdr->sh_name));
 	const char *section_name = r_str_get (strtab_str (eo->shstrtab, eo->shstrtab_size, shdr->sh_name));
-	sdb_set (sdb, "section_name", section_name, 0);
+	store_versioninfo_name (sdb, "section_name", section_name);
 	sdb_num_set (sdb, "entries", shdr->sh_info, 0);
 	sdb_num_set (sdb, "addr", shdr->sh_addr, 0);
 	sdb_num_set (sdb, "offset", shdr->sh_offset, 0);
 	sdb_num_set (sdb, "link", shdr->sh_link, 0);
-	sdb_set (sdb, "link_section_name", link_section_name, 0);
+	store_versioninfo_name (sdb, "link_section_name", link_section_name);
 
 	ProcessVerdefsState state = { .sdb = sdb, .shdr = shdr, .defs = defs, .shsize = shsize };
 	if (!_process_verdefs (eo, &state)) {
@@ -1623,12 +1629,12 @@ static Sdb *store_versioninfo_gnu_verneed(ELFOBJ *eo, Elf_(Shdr) *shdr, int sz) 
 	Elf_(Shdr) *link_shdr = &eo->shdr[shdr->sh_link];
 	const char *link_section_name = r_str_get (strtab_str (eo->shstrtab, eo->shstrtab_size, link_shdr->sh_name));
 	const char *section_name = r_str_get (strtab_str (eo->shstrtab, eo->shstrtab_size, shdr->sh_name));
-	sdb_set (sdb, "section_name", section_name, 0);
+	store_versioninfo_name (sdb, "section_name", section_name);
 	sdb_num_set (sdb, "num_entries", shdr->sh_info, 0);
 	sdb_num_set (sdb, "addr", shdr->sh_addr, 0);
 	sdb_num_set (sdb, "offset", shdr->sh_offset, 0);
 	sdb_num_set (sdb, "link", shdr->sh_link, 0);
-	sdb_set (sdb, "link_section_name", link_section_name, 0);
+	store_versioninfo_name (sdb, "link_section_name", link_section_name);
 
 	if (shdr->sh_offset > eo->size || shdr->sh_offset + shdr->sh_size > eo->size) {
 		sdb_free (sdb);
