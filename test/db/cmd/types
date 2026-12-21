@@ -222,6 +222,9 @@ tl int = 0x8
 w test @ 0x10
 tl char * = 0x10
 tll
+tls 0x18
+tls 0x10
+tll~0x00000008
 EOF
 EXPECT=<<EOF
 (int)
@@ -230,6 +233,9 @@ EXPECT=<<EOF
 0x00000008 = 0x00000000
 (char *)
 0x00000010 = "test"
+(char *)
+0x00000010 = "test"
+0x00000008 = 0x00000000
 EOF
 RUN
 
@@ -297,8 +303,8 @@ avg. @ 0x20
 EOF
 EXPECT=<<EOF
 {"types":[{"0x00000020":"int"},{"0x00000030":"uint16_t[2]"}]}
-tl int = 0x00000020
-tl uint16_t[2] = 0x00000030
+'tl int = 0x00000020
+'tl uint16_t[2] = 0x00000030
 (int)
 0x00000020 = 0x00000000
 {"types":[{"0x00000030":"uint16_t[2]"}]}
@@ -682,11 +688,44 @@ NAME=t*
 FILE=malloc://512
 CMDS=<<EOF
 t-*
+t*
+tk zeta=type
 tk a=b
+tk alpha=type
+t
 t*
 EOF
 EXPECT=<<EOF
+alpha
+zeta
 'tk a=b
+'tk alpha=type
+'tk zeta=type
+EOF
+RUN
+
+NAME=Function types use the same order in C and JSON
+FILE=malloc://512
+CMDS=<<EOF
+t-*
+tfc
+tfj
+td int test(int x, char c)
+td void abc(int a)
+tfc
+tfc test
+tfcj~{types[0].name}
+tfj~{types[1].name}
+tfcj abc~{name}
+EOF
+EXPECT=<<EOF
+{"types":[]}
+void abc (int a);
+int test (int x, char c);
+int test (int x, char c);
+abc
+test
+abc
 EOF
 RUN
 

@@ -89,6 +89,28 @@ safe value
 EOF
 RUN
 
+NAME=tl* replay does not run commands from type links
+FILE=bins/prj/inject/tl-tick.rprj
+ARGS=-N
+CMDS=<<EOF
+.tl*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=tl* replay ignores newlines in type links
+FILE=bins/prj/inject/tl-nl.rprj
+ARGS=-N
+CMDS=<<EOF
+.tl*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
 NAME=f* replay does not run commands from flag space names
 FILE=bins/prj/inject/flags-tick.rprj
 ARGS=-N
@@ -143,6 +165,28 @@ CMDS=<<EOF
 fsq~^pwned
 EOF
 EXPECT=<<EOF
+EOF
+RUN
+
+NAME=exports use one raw call per line
+FILE=malloc://512
+CMDS=<<EOF
+fs foo
+fs+baz
+'tk link.00000020=int
+,h ss a b
+,r x y
+fss*
+tl*
+,*
+EOF
+EXPECT=<<EOF
+'fs foo
+'fs+baz
+'tl int = 0x00000020
+',h ss a b
+',r x y
+
 EOF
 RUN
 

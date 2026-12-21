@@ -49,19 +49,19 @@ rax ms (rcx, rdx, r8, r9, stack);
 rax p9 (rbp, stack);
 rax reg (rdi, rsi, rdx, rcx, r8, r9, r10, r11);
 rax r13.swift (rdi, rsi, rdx, rcx, r8, r9, stack) r12;
-tcc rax amd64 (rdi, rsi, rdx, rcx, r8, r9, stack);
-k anal/cc/cc.amd64.fpret0=xmm0
-tcc rax amd64syscall (rdi, rsi, rdx, r10, r8, r9);
-tcc rax:rdx dlang (rdi, rsi, rdx, rcx, r8d, r9d, stack);
-tcc rax:rbx:rcx:rdi:rsi:r8:r9:r10:r11 golang (rax, rbx, rcx, rdi, rsi, r8, r9, r10, r11, stack);
-k anal/cc/cc.golang.fpret0=xmm0
-tcc stack golang_abi0 (stack);
-tcc rax ms (rcx, rdx, r8, r9, stack);
-k anal/cc/cc.ms.fpret0=xmm0
-tcc rax p9 (rbp, stack);
-tcc rax reg (rdi, rsi, rdx, rcx, r8, r9, r10, r11);
-tcc rax r13.swift (rdi, rsi, rdx, rcx, r8, r9, stack) r12;
-k anal/cc/cc.swift.fpret0=xmm0
+'tcc rax amd64 (rdi, rsi, rdx, rcx, r8, r9, stack);
+'k anal/cc/cc.amd64.fpret0=xmm0
+'tcc rax amd64syscall (rdi, rsi, rdx, r10, r8, r9);
+'tcc rax:rdx dlang (rdi, rsi, rdx, rcx, r8d, r9d, stack);
+'tcc rax:rbx:rcx:rdi:rsi:r8:r9:r10:r11 golang (rax, rbx, rcx, rdi, rsi, r8, r9, r10, r11, stack);
+'k anal/cc/cc.golang.fpret0=xmm0
+'tcc stack golang_abi0 (stack);
+'tcc rax ms (rcx, rdx, r8, r9, stack);
+'k anal/cc/cc.ms.fpret0=xmm0
+'tcc rax p9 (rbp, stack);
+'tcc rax reg (rdi, rsi, rdx, rcx, r8, r9, r10, r11);
+'tcc rax r13.swift (rdi, rsi, rdx, rcx, r8, r9, stack) r12;
+'k anal/cc/cc.swift.fpret0=xmm0
 EOF
 RUN
 
