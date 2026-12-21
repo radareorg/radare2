@@ -5465,7 +5465,7 @@ R_API int r_core_anal_search_xrefs(RCore *core, ut64 from, ut64 to, PJ *pj, int 
 	}
 	bool in_fill = true;
 	while (at < to && !r_cons_is_breaked (core->cons)) {
-		int i = 0, ret = bsz;
+		ut64 i = 0;
 		if (!r_itv_contain (region.itv, at)) {
 			if (!r_io_get_region_at (core->io, &region, at)
 				|| !(region.sperm & R_PERM_X)) {
@@ -5496,7 +5496,7 @@ R_API int r_core_anal_search_xrefs(RCore *core, ut64 from, ut64 to, PJ *pj, int 
 			in_fill = false;
 		}
 		(void) r_anal_op (core->anal, &op, at, buf, bsz, opmask);
-		const int scan_end = bsz == left? bsz: bsz - maxopsz;
+		const ut64 scan_end = bsz == left? bsz: bsz - maxopsz;
 		while (i < scan_end && !r_cons_is_breaked (core->cons)) {
 			r_anal_op_fini (&op);
 			// check if meta tells its code
@@ -5508,14 +5508,15 @@ R_API int r_core_anal_search_xrefs(RCore *core, ut64 from, ut64 to, PJ *pj, int 
 					case R_META_TYPE_FORMAT:
 					case R_META_TYPE_DATA:
 					case R_META_TYPE_STRING:
-						i += size;
+						// Metadata may span blocks. Stop at the end of the search range.
+						i += R_MIN (R_MAX (size, 1), left - i);
 						continue;
 					default:
 						break;
 					}
 				}
 			}
-			ret = r_anal_op (core->anal, &op, at + i, buf + i, bsz - i, opmask);
+			int ret = r_anal_op (core->anal, &op, at + i, buf + i, bsz - i, opmask);
 			if (ret < 1) {
 				R_LOG_DEBUG ("aar invalid op 0x%"PFMT64x" %d", at + i, codealign);
 				i += minopsz;
@@ -5618,7 +5619,7 @@ R_API int r_core_anal_search_xrefs(RCore *core, ut64 from, ut64 to, PJ *pj, int 
 			}
 		}
 		r_anal_op_fini (&op);
-		if (i < 1) {
+		if (!i || i >= left) {
 			break;
 		}
 		at += i;
