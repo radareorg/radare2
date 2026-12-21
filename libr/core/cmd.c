@@ -4558,6 +4558,22 @@ static bool tmpseek_pid(RCore *core, char *ptr, int *old_pid, int *old_tid, bool
 	return true;
 }
 
+static bool grep_help_requested(const char *cmd, const char *quotestr) {
+	const char *p = cmd;
+	while ((p = r_str_firstbut (p, '~', quotestr))) {
+		if (p == cmd || p[-1] != '\\') {
+			if (p == cmd && p[1] == '?') {
+				return true;
+			}
+			if (!strcmp (p, "~??")) {
+				return true;
+			}
+		}
+		p++;
+	}
+	return false;
+}
+
 static bool cmd_subst_parse_dot_grep(const char *cmd) {
 	R_RETURN_VAL_IF_FAIL (cmd, false);
 	if (*cmd != '.') {
@@ -5303,27 +5319,10 @@ next2:
 	}
 escape_backtick:
 	// TODO must honor " and `
-	if (*cmd != '"' && *cmd) {
-		const char *s = strstr (cmd, "~?");
-		if (R_UNLIKELY (s)) {
-			bool showHelp = false;
-			if (cmd == s) {
-				// ~?
-				// ~??
-				showHelp = true;
-			} else {
-				// pd~?
-				// pd~??
-				if (!strcmp (s, "~??")) {
-					showHelp = true;
-				}
-			}
-			if (showHelp) {
-				r_cons_grep_help (cons);
-				r_list_free (tmpenvs);
-				return true;
-			}
-		}
+	if (*cmd != '"' && *cmd && grep_help_requested (cmd, quotestr)) {
+		r_cons_grep_help (cons);
+		r_list_free (tmpenvs);
+		return true;
 	}
 	if (*cmd != '.' || cmd_subst_parse_dot_grep (cmd)) {
 		grep = r_cons_grep_strip (cmd, quotestr);

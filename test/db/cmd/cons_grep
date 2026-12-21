@@ -247,6 +247,24 @@ jeje~jojo
 EOF
 RUN
 
+NAME=escaped tilde is literal before question marks
+FILE=--
+CMDS=<<EOF
+?e a\~??
+?e '~??'
+EOF
+EXPECT=<<EOF
+a~??
+~??
+EOF
+RUN
+
+NAME=quoted tilde does not hide grep help
+FILE=--
+CMDS=?e "~?"~??
+REGEXP_OUT=show this help message
+RUN
+
 # Basic grep.
 NAME=px~:1[1]
 FILE=malloc://1024
