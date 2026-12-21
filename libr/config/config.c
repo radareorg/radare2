@@ -4,6 +4,9 @@
 
 #include "r_config.h"
 
+// a value can read other variables with ${var}, this bounds how many of them a single read evaluates
+#define MAX_NESTED_EVALS 32
+
 R_API RConfigNode* r_config_node_new(const char *name, const char *value) {
 	R_RETURN_VAL_IF_FAIL (name && *name && value, NULL);
 	RConfigNode *node = R_NEW0 (RConfigNode);
@@ -377,7 +380,21 @@ R_API ut64 r_config_get_i(RConfig *cfg, const char *name) {
 		if (!strcmp (node->value, "true")) {
 			return 1;
 		}
-		return (ut64) r_num_math (cfg->num, node->value);
+		// ${var} in the expression comes back here, even for this same variable
+		static R_TH_LOCAL int depth = 0;
+		static R_TH_LOCAL int nested = 0;
+		if (depth == 0) {
+			nested = 0;
+		} else if (nested < MAX_NESTED_EVALS) {
+			nested++;
+		} else {
+			R_LOG_ERROR ("Too many nested references to evaluate '%s'", name);
+			return 0ULL;
+		}
+		depth++;
+		const ut64 res = r_num_math (cfg->num, node->value);
+		depth--;
+		return res;
 	}
 	return 0ULL;
 }

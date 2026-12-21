@@ -424,3 +424,27 @@ io.pcache.write = false
 16
 EOF
 RUN
+
+NAME=e value that references itself
+FILE=-
+CMDS=<<EOF
+e anal.to=${anal.to}
+?v ${anal.to}
+e anal.from=${anal.to}
+e anal.to=${anal.from}
+?v ${anal.from}
+e anal.to=$$+4
+e anal.from=${anal.to}+${anal.depth}
+s 0x100
+?v ${anal.from}
+EOF
+EXPECT=<<EOF
+0x0
+0x0
+0x184
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Too many nested references to evaluate 'anal.to'
+ERROR: Too many nested references to evaluate 'anal.to'
+EOF
+RUN
