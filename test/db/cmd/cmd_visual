@@ -1121,3 +1121,31 @@ auto
 0x30
 EOF
 RUN
+
+NAME=panel subcommands show usage without arguments and with ?
+FILE=-
+CMDS=<<EOF
+v.
+ve
+v=
+vi
+e scr.layout=original
+e scr.interactive=true
+v.?
+ve?
+v=?
+vi?
+e scr.layout
+EOF
+EXPECT=<<EOF
+| v. file  load a visual script (slides)
+| ve fg [bg]  set foreground and background colors for the current panel
+| v= name  save the current panel layout
+| vi file  open a file in 'cfg.editor'
+| v. file  load a visual script (slides)
+| ve fg [bg]  set foreground and background colors for the current panel
+| v= name  save the current panel layout
+| vi file  open a file in 'cfg.editor'
+original
+EOF
+RUN

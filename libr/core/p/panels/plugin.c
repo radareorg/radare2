@@ -19,13 +19,13 @@
 #include "session.inc.c"
 
 static RCoreHelpMessage help_msg_v = {
-	"Usage:", "v[*i]", "",
+	"Usage:", "v[?][.e=i] [arg]", "",
 	"v", "", "open visual panels",
-	"v", " test", "load saved layout with name test",
-	"ve", " [fg] [bg]", "define foreground and background for current panel",
-	"v.", " [file]", "load visual script (also known as slides)",
-	"v=", " test", "save current layout with name test",
-	"vi", " test", "open the file test in 'cfg.editor'",
+	"v", " name", "load a saved panel layout",
+	"ve", " fg [bg]", "set foreground and background colors for the current panel",
+	"v.", " file", "load a visual script (slides)",
+	"v=", " name", "save the current panel layout",
+	"vi", " file", "open a file in 'cfg.editor'",
 	NULL
 };
 
@@ -33,70 +33,71 @@ static int panels_command(RCore *core, const char *input) {
 	if (core->vmode) {
 		return false;
 	}
-	if (*input == '.') {
-		const char *f = r_str_trim_head_ro (input + 1);
-		if (*f) {
-			r_core_visual_slides (core, f);
+	const char *arg = *input? input + 1: input;
+	if (*input == 'i' && *arg == 'm') {
+		arg++;
+	}
+	if ((*input == 'e' || *input == 'i') && *arg != ' ') {
+		arg = "";
+	}
+	arg = r_str_trim_head_ro (arg);
+	if (*input && strchr (".e=i", *input)) {
+		if (!*arg || !strcmp (arg, "?")) {
+			r_cons_cmd_help_match (core->cons, help_msg_v, "v", *input, true);
+			return false;
 		}
+	} else if (*input && (*input != ' ' || !*arg)) {
+		r_cons_cmd_help (core->cons, help_msg_v);
 		return false;
 	}
-	if (*input == '?') {
-		r_cons_cmd_help (core->cons, help_msg_v);
+	if (*input == '.') {
+		r_core_visual_slides (core, arg);
 		return false;
 	}
 	if (!r_cons_is_interactive (core->cons)) {
 		R_LOG_ERROR ("Panel mode requires scr.interactive=true");
 		return false;
 	}
-	if (*input == ' ') {
-		panels_load (core, input + 1);
-		r_config_set (core->config, "scr.layout", input + 1);
-		return true;
-	}
-	if (*input == 'e') {
-		if (input[1] == ' ') {
-			RPanel *pan = core->panels? r_panels_get_cur_panel (core->panels): NULL;
-			if (pan) {
-				char *r = r_cons_pal_parse (core->cons, r_str_trim_head_ro (input + 2), NULL);
-				if (r) {
-					free (pan->model->bgcolor);
-					pan->model->bgcolor = r_str_newf (Color_RESET"%s", r);
-					free (r);
-				} else {
-					R_LOG_ERROR ("Invalid color %s", input + 2);
-				}
-			}
-		} else {
-			r_cons_cmd_help_match (core->cons, help_msg_v, "ve", 0, true);
+	switch (*input) {
+	case ' ':
+		panels_load (core, arg);
+		r_config_set (core->config, "scr.layout", arg);
+		break;
+	case 'e': {
+		RPanel *pan = core->panels? r_panels_get_cur_panel (core->panels): NULL;
+		if (!pan) {
+			R_LOG_ERROR ("No current panel");
+			return false;
 		}
-		return true;
-	}
-	if (*input == '=') {
-		if (input[1]) {
-			panels_save (core, input + 1);
-			r_config_set (core->config, "scr.layout", input + 1);
-		} else {
-			r_cons_cmd_help_match (core->cons, help_msg_v, "v=", 0, true);
-		}
-		return true;
-	}
-	if (*input == 'i') {
-		const char *sp = strchr (input, ' ');
-		if (sp) {
-			char *r = r_core_editor (core, sp + 1, NULL, NULL);
-			if (!r) {
-				R_LOG_ERROR ("Cannot open file (%s)", sp + 1);
-			}
+		char *r = r_cons_pal_parse (core->cons, arg, NULL);
+		if (r) {
+			free (pan->model->bgcolor);
+			pan->model->bgcolor = r_str_newf (Color_RESET"%s", r);
 			free (r);
 		} else {
-			r_cons_cmd_help_match (core->cons, help_msg_v, "vi", 0, true);
+			R_LOG_ERROR ("Invalid color %s", arg);
 		}
+		break;
+	}
+	case '=':
+		if (!core->panels) {
+			R_LOG_ERROR ("No panel layout to save");
+			return false;
+		}
+		panels_save (core, arg);
+		r_config_set (core->config, "scr.layout", arg);
+		break;
+	case 'i': {
+		char *r = r_core_editor (core, arg, NULL, NULL);
+		if (!r) {
+			R_LOG_ERROR ("Cannot open file (%s)", arg);
+		}
+		free (r);
 		return false;
 	}
-	if (*input) {
-		r_cons_cmd_help (core->cons, help_msg_v);
-	} else {
+	default:
 		panels_open (core);
+		break;
 	}
 	return true;
 }
