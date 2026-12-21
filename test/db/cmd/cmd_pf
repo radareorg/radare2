@@ -1331,3 +1331,55 @@ EXPECT_ERR=<<EOF
 ERROR: Missing type after P in format
 EOF
 RUN
+
+NAME=pf repeat count beyond the data
+FILE=-
+CMDS=<<EOF
+b 4
+wx 01020304
+pf 6b
+pfj 6b
+pf 2147483647b~?
+EOF
+EXPECT=<<EOF
+0x00000000 [0] {
+  0x00000000 = 0x01
+}
+0x00000001 [1] {
+  0x00000001 = 0x02
+}
+0x00000002 [2] {
+  0x00000002 = 0x03
+}
+0x00000003 [3] {
+  0x00000003 = 0x04
+}
+[{"array":[{"index":0,"offset":0,"values":[{"type":"b","offset":0,"value":1}]},{"index":1,"offset":1,"values":[{"type":"b","offset":1,"value":2}]},{"index":2,"offset":2,"values":[{"type":"b","offset":2,"value":3}]},{"index":3,"offset":3,"values":[{"type":"b","offset":3,"value":4}]}]}]
+12
+EOF
+RUN
+
+NAME=pf repeat count needs every repetition to consume data
+FILE=malloc://64
+CMDS=<<EOF
+e asm.bits=64
+wx 200000000000000021000000000000002200000000000000
+wx 414243 @ 0x20
+pf.l1 x a
+pf.l2 ? (l1)a
+pf.l3 ? (l2)a
+pf.l4 ? (l3)a
+pf.l5 ? (l4)a
+pf.l6 ? (l5)a
+b 24
+pf 3*c~*0x[0]
+b 4
+pf 9? (l6)x~l6?
+EOF
+EXPECT=<<EOF
+(*0x20)0x00000000
+(*0x21)0x00000008
+(*0x22)0x00000010
+1
+EOF
+RUN
