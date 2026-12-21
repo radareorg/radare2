@@ -3,6 +3,7 @@
 #include <r_util/r_print.h>
 #include <r_bin.h>
 #include <r_endian.h>
+#include <sdb/set.h>
 #include "mdmp/mdmp.h"
 
 static Sdb *get_sdb(RBinFile *bf) {
@@ -331,6 +332,7 @@ static bool sections_vec(RBinFile *bf) {
 	/* Module ranges already overlap the memory sections added above, so each
 	 * module entry must stay informational (add = false, perm = 0) — its role
 	 * is just to name the region and host the PE subsections parsed below. */
+	SetU *listed = set_u_new ();
 	r_list_foreach (obj->streams.modules, it, module) {
 		ut8 b[512] = {0};
 		st64 nread = r_buf_read_at (obj->b, module->module_name_rva, b, sizeof (b));
@@ -358,6 +360,12 @@ static bool sections_vec(RBinFile *bf) {
 		ptr->has_strings = false;
 		ptr->perm = 0;
 
+		// only one PE is loaded per base, list its sections once
+		if (set_u_contains (listed, module->base_of_image)) {
+			continue;
+		}
+		set_u_add (listed, module->base_of_image);
+
 		/* Grab the pe sections */
 		r_list_foreach (obj->pe32_bins, it0, pe32_bin) {
 			if (pe32_bin->vaddr == module->base_of_image && pe32_bin->bin) {
@@ -370,6 +378,7 @@ static bool sections_vec(RBinFile *bf) {
 			}
 		}
 	}
+	set_u_free (listed);
 	R_LOG_INFO ("Parsing data sections for large dumps can take time");
 	R_LOG_INFO ("Please be patient (but if strings ain't your thing try with -z)");
 	return true;

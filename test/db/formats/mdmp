@@ -201,7 +201,19 @@ Symbols, imports and exports
 --
 0x00406160 0x0009dd32 SET_32 0     msvcrt.dll___dllonexit
 String count
-10199
+10154
+EOF
+RUN
+
+NAME=: 32bit - pe sections of module records sharing a base
+FILE=bins/mdmp/hello.dmp
+CMDS=<<EOF
+iS~hello.exe?
+iS~0x00401000~.text?
+EOF
+EXPECT=<<EOF
+2
+1
 EOF
 RUN
 
