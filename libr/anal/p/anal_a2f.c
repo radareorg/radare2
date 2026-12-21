@@ -1,4 +1,4 @@
-/* radare - Copyright 2014-2024 pancake, defragger */
+/* radare - Copyright 2014-2026 pancake, defragger */
 
 #define R_LOG_ORIGIN "a2f"
 
@@ -316,17 +316,36 @@ static ut64 getFunctionSize(Sdb *db) {
 	return max - min;
 }
 
-static bool analyzeFunction(RCore *core, ut64 addr) {
+static void addBasicBlocks(RAnal *anal, Sdb *db, ut64 fcn_addr, bool analyze_vars) {
+	const char *bbs = sdb_const_get (db, "bbs", NULL);
+	if (!bbs) {
+		return;
+	}
 	r_strf_buffer (64);
+	RCoreBind *coreb = &anal->coreb;
+	for (; bbs; bbs = sdb_const_anext (bbs)) {
+		ut64 addr = sdb_atoi (bbs);
+		ut64 addr_end = sdb_num_getf (db, NULL, "bb.%"PFMT64x, addr);
+		const char *key = FbbTo (addr);
+		ut64 jump = sdb_array_get_num (db, key, 0, NULL);
+		ut64 fail = sdb_array_get_num (db, key, 1, NULL);
+		coreb->cmdf (coreb->core, "afb+ 0x%"PFMT64x" 0x%"PFMT64x" %d 0x%"PFMT64x" 0x%"PFMT64x,
+			fcn_addr, addr, (int)(addr_end - addr), jump, fail);
+	}
+	if (analyze_vars) {
+		RAnalFunction *fcn = r_anal_get_function_at (anal, fcn_addr);
+		if (fcn && !RVecAnalBlockPtr_empty (&fcn->bbs)) {
+			free (coreb->callAt (coreb->core, fcn_addr, "afva"));
+		}
+	}
+}
+
+static bool analyzeFunction(RCore *core, ut64 addr) {
 	Sdb *db = sdb_new0 ();
-	RFlagItem *fi;
 	RListIter *iter;
-	ut64 loc_addr = 0;
 	RCoreBind coreb = core->anal->coreb;
 	char *command = NULL;
-	char *function_label;
-	// bool vars = r_config_get_b (core->config, "anal.vars");
-	bool vars = false; // coreb.cfggeti (coreb.core, "anal.vars"); // getr_config_get_b (core->config, "anal.vars");
+	bool success = false;
 	if (!db) {
 		R_LOG_ERROR ("Cannot create db");
 		return false;
@@ -339,20 +358,21 @@ static bool analyzeFunction(RCore *core, ut64 addr) {
 	}
 
 	RBitset *handled = r_bitset_new ();
-	ut64 a = analyzeStackBased (core, db, handled, addr, delayed_commands);
+	ut64 fcn_addr = analyzeStackBased (core, db, handled, addr, delayed_commands);
 	r_bitset_free (handled);
 	if (addr == UT64_MAX) {
 		R_LOG_ERROR ("Initial analysis failed");
-		return false;
+		goto beach;
 	}
-	if (a != UT64_MAX) {
-		addr = a;
+	if (fcn_addr == UT64_MAX) {
+		fcn_addr = addr;
 	}
-	sdb_num_set (db, "addr", addr, 0);
+	if (r_anal_get_function_at (core->anal, fcn_addr)) {
+		goto beach;
+	}
 
 	//TODO add the possible addresses to the analysis stack
 	//TODO add xrefs
-	//eprintf ("addr: %s\n", sdb_const_get (db, "addr", NULL));
 	//eprintf ("calls: %s\n", sdb_const_get (db, "calls", NULL));
 	//eprintf ("ucalls: %s\n", sdb_const_get (db, "ucalls", NULL));
 	//eprintf ("cjmps: %s\n", sdb_const_get (db, "cjmps", NULL));
@@ -363,59 +383,15 @@ static bool analyzeFunction(RCore *core, ut64 addr) {
 	// fcnfit to get fcn size
 	sdb_num_set (db, "size", getFunctionSize (db), 0);
 
-	// receiving a possible flag to label the new function
-	fi = r_flag_get_at (core->flags, addr, false);
-	if (fi && fi->name && strncmp (fi->name, "sect", 4)) {
-		function_label = strdup (fi->name);
-	} else {
-		const char *fcnpfx = r_anal_fcn_prefix_at (core->anal, addr);
-		function_label = r_str_newf ("%s.%08"PFMT64x, fcnpfx, addr);
+	RFlagItem *fi = r_flag_get_at (core->flags, fcn_addr, false);
+	const char *name = NULL;
+	if (fi && fi->name && !r_str_startswith (fi->name, "sect")) {
+		name = fi->name;
 	}
-	// loc_addr = core->addr; // sdb_num_get (db, "addr", NULL);
-	loc_addr = sdb_num_get (db, "addr", NULL);
-	RAnalFunction *fcn_at_addr = r_anal_get_function_at (core->anal, loc_addr);
-	if (fcn_at_addr) {
-		free (function_label);
-		return false;
+	if (!r_anal_create_function (core->anal, name, fcn_addr, R_ANAL_FCN_TYPE_FCN, NULL)) {
+		goto beach;
 	}
-
-	// r_cons_printf (cons, "af+ 0x%08"PFMT64x" %s\n", loc_addr, function_label);
-	coreb.cmdf (coreb.core, "af+ 0x%08"PFMT64x" %s", loc_addr, function_label);
-	// r_core_cmdf (core, "af+ 0x%08"PFMT64x" %s", loc_addr, function_label);
-	{
-		char *c, *bbs = sdb_get (db, "bbs", NULL);
-		if (bbs) {
-			for (c = bbs;;) {
-				char *next = NULL;
-				c = sdb_anext (c, &next);
-				ut64 addr = sdb_atoi (c);
-				ut64 addr_end = sdb_num_getf (db, NULL, "bb.%" PFMT64x, addr);
-				// check if call destination is inside the function boundaries
-				ut64 jump = sdb_array_get_num (db, FbbTo (addr), 0, NULL);
-				ut64 fail = sdb_array_get_num (db, FbbTo (addr), 1, NULL);
-
-				// r_cons_printf (cons, "afb+ 0x%"PFMT64x" 0x%"PFMT64x" %d 0x%"PFMT64x" 0x%"PFMT64x"\n",
-				// 	loc_addr, addr, (int)(addr_end - addr), jump, fail);
-				coreb.cmdf (coreb.core, "afb+ 0x%"PFMT64x" 0x%"PFMT64x" %d 0x%"PFMT64x" 0x%"PFMT64x,
-				  	loc_addr, addr, (int)(addr_end - addr), jump, fail);
-				if (!next) {
-					break;
-				}
-				*(next-1) = ',';
-				c = next;
-			}
-			if (vars) {
-				// handling arguments
-				RAnalFunction *fcn = r_anal_get_function_at (core->anal, addr);
-				if (fcn && !RVecAnalBlockPtr_empty (&fcn->bbs)) {
-					coreb.cmdf (coreb.core, "afva @ 0x%"PFMT64x, addr);
-					// r_core_cmdf (core, "afva @ 0x%"PFMT64x, addr);
-				}
-			}
-		}
-		free (bbs);
-		free (function_label);
-	}
+	addBasicBlocks (core->anal, db, fcn_addr, false);
 	r_list_foreach (delayed_commands, iter, command) {
 		if (command) {
 			coreb.cmd (coreb.core, command);
@@ -435,9 +411,11 @@ static bool analyzeFunction(RCore *core, ut64 addr) {
 	//		}
 	//		free (calls);
 	//	}
+	success = true;
+beach:
 	r_list_free (delayed_commands);
 	sdb_free (db);
-	return true;
+	return success;
 }
 
 // static int r_cmd_anal_call(void *user, const char *input) {
