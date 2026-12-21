@@ -834,8 +834,10 @@ static bool push_zign_space(struct ctxSearchCB *ctx) {
 	RCore *core = ctx->core;
 	const char *prefix = r_config_get (core->config, "zign.prefix");
 	if (ctx->rad) {
-		r_cons_printf (core->cons, "fs+%s\n", prefix);
-		return true;
+		RStrBuf output = {0};
+		const bool ok = append_cmdf (&output, "fs+%s", prefix);
+		print_list (core, &output, NULL);
+		return ok;
 	}
 	if (!r_flag_space_push (core->flags, prefix)) {
 		R_LOG_ERROR ("cannot create flagspace");

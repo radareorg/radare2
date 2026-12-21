@@ -259,3 +259,25 @@ EXPECT=<<EOF
 0x00000010 1 bar
 EOF
 RUN
+
+NAME=z.* and z/* preserve a literal zign.prefix on replay
+FILE=malloc://64
+ARGS=-N -a x86 -b 64
+CMDS=<<EOF
+wx 554889e55dc3 @ 0
+af @ 0
+zaF
+'e zign.prefix=x`fs+pwned`
+z.*~fs+
+z/*~fs+
+.z.*
+.z/*
+fsq~^pwned
+fsq~^x
+EOF
+EXPECT=<<EOF
+'fs+x`fs+pwned`
+'fs+x`fs+pwned`
+x`fs+pwned`
+EOF
+RUN
