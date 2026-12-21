@@ -997,11 +997,18 @@ static void purgeifempty(RFlag *f, RFlagItem *fi, RFlagItemMeta *fim) {
 }
 
 /* add/replace/remove the alias of a flag item */
+#define FLAG_ALIAS_MAXLEN 1024
+
 R_API const char *r_flag_item_set_alias(RFlag *f, RFlagItem *fi, const char *alias) {
 	R_RETURN_VAL_IF_FAIL (fi, NULL);
 	RFlagItemMeta *fim;
 	if (alias) {
 		if (*alias) {
+			// the alias is evaluated on every lookup of its flag
+			if (r_str_nlen (alias, FLAG_ALIAS_MAXLEN + 1) > FLAG_ALIAS_MAXLEN) {
+				R_LOG_ERROR ("Alias for flag '%s' is too long", fi->name);
+				return NULL;
+			}
 			fim = flag_meta_new (f, fi->id);
 			free (fim->alias);
 			fim->alias = strdup (alias);

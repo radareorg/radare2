@@ -241,6 +241,13 @@ bool test_r_flag_metadata_lifetime(void) {
 	mu_assert_streq (r_flag_item_set_alias (flags, fi, "entry0 + 4"),
 		"entry0 + 4", "flag alias set");
 
+	// the alias is evaluated on every lookup, so it must stay short
+	char *long_alias = r_str_repeat ("1+", 4096);
+	mu_assert_null (r_flag_item_set_alias (flags, fi, long_alias), "overlong flag alias refused");
+	free (long_alias);
+	mu_assert_streq (r_flag_item_set_alias (flags, fi, NULL),
+		"entry0 + 4", "flag alias kept");
+
 	r_flag_free (flags);
 	mu_end;
 }
