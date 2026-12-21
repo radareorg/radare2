@@ -2,8 +2,6 @@
 
 #include <r_anal.h>
 
-#define R_ANAL_ESIL_DFG_TAG_LI_MASK (R_ANAL_ESIL_DFG_TAG_VAR | R_ANAL_ESIL_DFG_TAG_CONST | R_ANAL_ESIL_DFG_TAG_GENERATIVE | R_ANAL_ESIL_DFG_TAG_RESULT | R_ANAL_ESIL_DFG_TAG_PTR)
-
 typedef enum {
 	VAR_TYPE_REG = 0,
 	VAR_TYPE_MEM,
@@ -19,13 +17,9 @@ typedef struct esil_dfg_var_t {
 typedef struct r_anal_esil_dfg_filter_t {
 	RAnalEsilDFG *dfg;
 	RRBTree *tree;
-	Sdb *results;
+	HtPP *results;
+	bool failed;
 } RAnalEsilDFGFilter;
-
-typedef struct r_anal_esil_dfg_const_reducer_t {
-	RAnalEsilDFGFilter filter;
-	RRBTree *const_result_gnodes;
-} RAnalEsilDFGConstReducer;
 
 // TODO: simple const propagation - use node->type of srcs to propagate consts of pushed vars
 
@@ -1824,45 +1818,34 @@ static int _dfg_node_filter_insert_cmp(void *incoming, void *in, void *user) {
 	return incoming_node->idx - in_node->idx;
 }
 
-static int _dfg_gnode_reducer_insert_cmp(void *incoming, void *in, void *user) {
-	RGraphNode *incoming_gnode = (RGraphNode *)incoming;
-	RGraphNode *in_gnode = (RGraphNode *)in;
-	RAnalEsilDFGNode *incoming_node = (RAnalEsilDFGNode *)incoming_gnode->data;
-	RAnalEsilDFGNode *in_node = (RAnalEsilDFGNode *)in_gnode->data;
-	return in_node->idx - incoming_node->idx;
-}
-
-static void _dfg_filter_rev_dfs(RGraphNode *n, RAnalEsilDFGFilter *filter) {
+static bool dfg_filter_node(RGraphNode *n, RAnalEsilDFGFilter *filter) {
 	RAnalEsilDFGNode *node = (RAnalEsilDFGNode *)n->data;
-	if (node->type & R_ANAL_ESIL_DFG_TAG_RESULT) {
+	// Only result names can be operands, not the comma-separated operations.
+	if ((node->type & R_ANAL_ESIL_DFG_TAG_RESULT) && !(node->type & R_ANAL_ESIL_DFG_TAG_GENERATIVE)) {
 		RGraphNode **previous_ptr = RVecGraphNodePtr_last (&n->in_nodes);
 		RGraphNode *previous = previous_ptr? *previous_ptr: NULL;
 		if (!previous) {
-			return;
+			return true;
 		}
-		if (node->type &(R_ANAL_ESIL_DFG_TAG_REG | R_ANAL_ESIL_DFG_TAG_MEM)) {
-			node = (RAnalEsilDFGNode *)previous->data;
-			if (node->type & R_ANAL_ESIL_DFG_TAG_GENERATIVE) {
+		if (node->type & (R_ANAL_ESIL_DFG_TAG_REG | R_ANAL_ESIL_DFG_TAG_MEM)) {
+			node = previous->data;
+			if (filter->tree && (node->type & R_ANAL_ESIL_DFG_TAG_GENERATIVE)) {
 				r_crbtree_insert (filter->tree, node, _dfg_node_filter_insert_cmp, NULL);
 			}
-			return;
+			return true;
 		}
-		sdb_ptr_set (filter->results, r_strbuf_get (node->content), previous, 0);
+		if (!filter->results) {
+			filter->results = ht_pp_new0 ();
+		}
+		return filter->results && ht_pp_update (filter->results, r_strbuf_get (node->content), previous);
 	}
+	return true;
 }
 
 static void _dfg_filter_rev_dfs_cb(RGraphNode *n, RGraphVisitor *vi) {
-	_dfg_filter_rev_dfs (n, (RAnalEsilDFGFilter *)vi->data);
-}
-
-static void _dfg_const_reducer_rev_dfs_cb(RGraphNode *n, RGraphVisitor *vi) {
-	RAnalEsilDFGConstReducer *reducer = (RAnalEsilDFGConstReducer *)vi->data;
-	RAnalEsilDFGNode *enode = (RAnalEsilDFGNode *)n->data;
-	_dfg_filter_rev_dfs (n, &reducer->filter);
-	r_queue_enqueue (reducer->filter.dfg->todo, n);
-	if ((enode->type & R_ANAL_ESIL_DFG_TAG_LI_MASK) == (R_ANAL_ESIL_DFG_TAG_CONST | R_ANAL_ESIL_DFG_TAG_RESULT)) {
-		// n can only exist in the tree, if it is a const-result
-		r_crbtree_delete (reducer->const_result_gnodes, n, _dfg_gnode_reducer_insert_cmp, NULL);
+	RAnalEsilDFGFilter *filter = vi->data;
+	if (!filter->failed && !dfg_filter_node (n, filter)) {
+		filter->failed = true;
 	}
 }
 
@@ -1876,7 +1859,7 @@ static RGraphNode *resolve_dup(RAnalEsilDFGFilter *filter, RGraphNode *gn, const
 		}
 		const bool use_first = !strcmp (result, r_strbuf_get (first->content));
 		RAnalEsilDFGNode *other = use_first? second: first;
-		if (sdb_ptr_get (filter->results, r_strbuf_get (other->content), 0)) {
+		if (ht_pp_find (filter->results, r_strbuf_get (other->content), NULL)) {
 			return use_first? NULL: gn;
 		}
 		RGraphNode **input = RVecGraphNodePtr_at (&gn->in_nodes, 0);
@@ -1885,36 +1868,38 @@ static RGraphNode *resolve_dup(RAnalEsilDFGFilter *filter, RGraphNode *gn, const
 		}
 		RAnalEsilDFGNode *value = (*input)->data;
 		result = r_strbuf_get (value->content);
-		gn = sdb_ptr_get (filter->results, result, 0);
+		gn = ht_pp_find (filter->results, result, NULL);
 	}
 	return gn;
 }
 
-static void append_resolved_expr(RStrBuf *out, RAnalEsilDFGFilter *filter, RAnalEsilDFGNode *node) {
+static bool append_resolved_expr(RStrBuf *out, RAnalEsilDFGFilter *filter, RAnalEsilDFGNode *node) {
 	char *expr = strdup (r_strbuf_get (node->content));
+	if (!expr) {
+		return false;
+	}
 	char *token = expr;
-	while (token) {
+	bool ok = true;
+	while (token && ok) {
 		char *next = r_str_after (token, ',');
 		// The last token is the operator, all preceding tokens are operands.
-		RGraphNode *gn = next? sdb_ptr_get (filter->results, token, 0): NULL;
+		RGraphNode *gn = next && filter->results? ht_pp_find (filter->results, token, NULL): NULL;
 		if (gn) {
 			gn = resolve_dup (filter, gn, token);
 			if (gn) {
-				append_resolved_expr (out, filter, gn->data);
+				ok = append_resolved_expr (out, filter, gn->data);
 			}
 		} else if (*token) {
-			if (r_strbuf_length (out)) {
-				r_strbuf_append (out, ",");
-			}
-			r_strbuf_append (out, token);
+			ok = (!r_strbuf_length (out) || r_strbuf_append (out, ",")) && r_strbuf_append (out, token);
 		}
 		token = next;
 	}
 	free (expr);
+	return ok;
 }
 
 static RStrBuf *filter_gnode_expr(RAnalEsilDFG *dfg, RGraphNode *gnode) { // TODO: find better name
-	RAnalEsilDFGFilter filter = { dfg, r_crbtree_new (NULL), sdb_new0 () };
+	RAnalEsilDFGFilter filter = { .dfg = dfg, .tree = r_crbtree_new (NULL) };
 	RStrBuf *filtered = r_strbuf_new ("");
 	RGraphVisitor vi = { _dfg_filter_rev_dfs_cb, NULL, NULL, NULL, NULL, &filter };
 
@@ -1931,113 +1916,163 @@ static RStrBuf *filter_gnode_expr(RAnalEsilDFG *dfg, RGraphNode *gnode) { // TOD
 	r_graph_dfs_node_reverse (dfg->flow, gnode, &vi);
 
 	RRBNode *it;
-	for (it = r_crbtree_first_node (filter.tree); it; it = r_rbnode_next (it)) {
-		append_resolved_expr (filtered, &filter, it->data);
+	for (it = r_crbtree_first_node (filter.tree); it && !filter.failed; it = r_rbnode_next (it)) {
+		filter.failed = !append_resolved_expr (filtered, &filter, it->data);
+	}
+	if (filter.failed) {
+		r_strbuf_free (filtered);
+		filtered = NULL;
 	}
 	r_crbtree_free (filter.tree);
-	sdb_free (filter.results);
+	ht_pp_free (filter.results);
 	return filtered;
 }
 
-R_API void r_anal_esil_dfg_fold_const(RAnal *anal, RAnalEsilDFG *dfg) {
-	// sorted RRBTree for graph-nodes that contain edf-nodes with const-result as type
-	RAnalEsilDFGConstReducer reducer = { { dfg, NULL, NULL }, r_crbtree_new (NULL) };
-	RListIter *iter;
-	RGraphNode *gnode;
-	r_list_foreach (dfg->flow->nodes, iter, gnode) {
-		RAnalEsilDFGNode *enode = (RAnalEsilDFGNode *)gnode->data;
-		// insert const-result-nodes into the tree
-		// sort key is enode->idx
-		if (enode->type == (R_ANAL_ESIL_DFG_TAG_CONST | R_ANAL_ESIL_DFG_TAG_RESULT)) {
-			r_crbtree_insert (reducer.const_result_gnodes, gnode, _dfg_gnode_reducer_insert_cmp, NULL);
+// The tail of dead doubles as the work queue for this candidate.
+static bool collect_fold_inputs(RAnalEsilDFGFilter *filter, RGraphNode *producer, ut32 stamp, ut32 *seen, RVecGraphNodePtr *dead) {
+	const size_t start = RVecGraphNodePtr_length (dead);
+	size_t pos = start;
+	RGraphNode *node = producer;
+	seen[node->idx] = stamp;
+	for (;;) {
+		RGraphNode **input;
+		R_VEC_FOREACH (&node->in_nodes, input) {
+			RGraphNode *src = *input;
+			if (seen[src->idx] == stamp) {
+				continue;
+			}
+			seen[src->idx] = stamp;
+			// Named variables remain live through the register and memory maps.
+			RAnalEsilDFGNode *operand = src->data;
+			if ((operand->type & R_ANAL_ESIL_DFG_TAG_VAR) || !dfg_filter_node (src, filter)) {
+				return false;
+			}
+			RGraphNode **slot = RVecGraphNodePtr_emplace_back (dead);
+			if (!slot) {
+				return false;
+			}
+			*slot = src;
 		}
-	}
-
-	REsilOptions esil_opt = r_esil_options (NULL, NULL);
-	esil_opt.addrsize = 1;
-	REsil *esil = r_esil_new (&esil_opt);
-	r_esil_setup (esil, anal, 1, 0, 0);
-	r_esil_del_op (esil, "#!");
-	RGraphVisitor vi = { _dfg_const_reducer_rev_dfs_cb, NULL, NULL, NULL, NULL, &reducer };
-	RRBNode *first_node;
-	while ((first_node = r_crbtree_first_node (reducer.const_result_gnodes))) {
-		if (!first_node->data) {
+		if (pos == RVecGraphNodePtr_length (dead)) {
 			break;
 		}
-		gnode = (RGraphNode *)first_node->data;
-		// filter, remove gnodes from const-result-tree
-		// during rdfs, run in esil, replace subtree with
-		// const-nodes and fix str-reference if outnode exists
-
-		// filter
-		reducer.filter.tree = r_crbtree_new (NULL);
-		reducer.filter.results = sdb_new0 (); // I guess this can be done better
-
-		r_graph_dfs_node_reverse (dfg->flow, gnode, &vi);
-
-		// A constant result follows its generating operation.
-		RGraphNode **previous_gnode_ptr = RVecGraphNodePtr_last (&gnode->in_nodes);
-		RStrBuf *filtered = r_strbuf_new ("");
-		if (previous_gnode_ptr) {
-			append_resolved_expr (filtered, &reducer.filter, (*previous_gnode_ptr)->data);
+		node = *RVecGraphNodePtr_at (dead, pos++);
+	}
+	// A DUP may feed another live expression, or its other result may be popped.
+	for (pos = start; pos < RVecGraphNodePtr_length (dead); pos++) {
+		node = *RVecGraphNodePtr_at (dead, pos);
+		if (RVecGraphNodePtr_length (&node->out_nodes) <= 1) {
+			continue;
 		}
-		r_crbtree_free (reducer.filter.tree);
-		sdb_free (reducer.filter.results);
+		RGraphNode **use;
+		R_VEC_FOREACH (&node->out_nodes, use) {
+			RAnalEsilDFGNode *other = (*use)->data;
+			if (seen[(*use)->idx] != stamp && (!(other->type & R_ANAL_ESIL_DFG_TAG_SIBLING)
+					|| !RVecGraphNodePtr_empty (&(*use)->out_nodes))) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
 
-		// running filtered const-expression in esil
-		r_esil_stack_free (esil);
-		r_esil_parse (esil, r_strbuf_get (filtered));
-		const RStrs reduced_const_s = r_esil_pop (esil);
-		char *reduced_const = r_strs_empty (reduced_const_s)? NULL: r_strs_tostring (reduced_const_s);
-		r_strbuf_free (filtered);
-		if (!reduced_const) {
-			while (!r_queue_is_empty (dfg->todo)) {
-				r_queue_dequeue (dfg->todo);
+static bool fold_constant(REsil *esil, RAnalEsilDFGFilter *filter, RGraphNode *root, RAnalEsilDFGNode *op) {
+	RStrBuf expr = {0};
+	// Literal-only operations are already complete ESIL expressions.
+	if (filter->results && !append_resolved_expr (&expr, filter, op)) {
+		r_strbuf_fini (&expr);
+		return false;
+	}
+	if (!r_esil_parse (esil, r_strbuf_get (filter->results? &expr: op->content))) {
+		r_strbuf_fini (&expr);
+		return false;
+	}
+	const RStrs value = r_esil_pop (esil);
+	char *reduced = r_strs_empty (value)? NULL: r_strs_tostring (value);
+	r_strbuf_fini (&expr);
+	if (!reduced) {
+		return false;
+	}
+	RAnalEsilDFGNode *result = root->data;
+	RGraphNode **next = RVecGraphNodePtr_last (&root->out_nodes);
+	RStrBuf label = {0};
+	bool ok = r_strbuf_setf (&label, "%s:const_%u", reduced, result->idx)
+		&& r_strbuf_reserve (op->content, strlen (reduced));
+	if (ok && next) {
+		RAnalEsilDFGNode *consumer = (*next)->data;
+		ok = r_strbuf_replace (consumer->content, r_strbuf_get (result->content), reduced);
+	}
+	if (ok) {
+		r_strbuf_fini (result->content);
+		*result->content = label;
+		r_strbuf_set (op->content, reduced);
+	} else {
+		r_strbuf_fini (&label);
+	}
+	free (reduced);
+	return ok;
+}
+
+R_API void r_anal_esil_dfg_fold_const(RAnal *anal, RAnalEsilDFG *dfg) {
+	R_RETURN_IF_FAIL (anal && dfg && dfg->flow);
+	RGraph *flow = dfg->flow;
+	size_t bytes;
+	if (flow->last_index <= 0 || r_mul_overflow ((size_t)flow->last_index, sizeof (ut32), &bytes)) {
+		return;
+	}
+	ut32 *seen = NULL;
+	REsil *esil = NULL;
+	RVecGraphNodePtr dead = {0};
+	RListIter *iter;
+	RGraphNode *root;
+	// Results are appended in definition order. Fold outer expressions first.
+	r_list_foreach_prev (flow->nodes, iter, root) {
+		RAnalEsilDFGNode *result = root->data;
+		if (result->type != (R_ANAL_ESIL_DFG_TAG_CONST | R_ANAL_ESIL_DFG_TAG_RESULT) || (seen && seen[root->idx])) {
+			continue;
+		}
+		RGraphNode **prev = RVecGraphNodePtr_last (&root->in_nodes);
+		if (!prev || RVecGraphNodePtr_length (&root->out_nodes) > 1) {
+			continue;
+		}
+		RGraphNode *producer = *prev;
+		if (RVecGraphNodePtr_empty (&producer->in_nodes) || RVecGraphNodePtr_length (&producer->out_nodes) != 1) {
+			continue;
+		}
+		if (!esil) {
+			seen = calloc (1, bytes);
+			REsilOptions opt = r_esil_options (NULL, NULL);
+			opt.addrsize = 1;
+			esil = r_esil_new (&opt);
+			if (!seen || !esil) {
+				break;
+			}
+			r_esil_setup (esil, anal, 1, 0, 0);
+			r_esil_del_op (esil, "#!");
+		}
+		const size_t start = RVecGraphNodePtr_length (&dead);
+		RAnalEsilDFGFilter filter = { .dfg = dfg };
+		// A nonzero stamp also keeps nested results out of the outer loop.
+		const bool collected = collect_fold_inputs (&filter, producer, root->idx + 1, seen, &dead);
+		const bool folded = collected && fold_constant (esil, &filter, root, producer->data);
+		ht_pp_free (filter.results);
+		if (!folded) {
+			if (RVecGraphNodePtr_length (&dead) > start) {
+				RVecGraphNodePtr_erase_back (&dead, RVecGraphNodePtr_at (&dead, start));
 			}
 			continue;
 		}
-
-		// this part needs some explanation:
-		// in _dfg_const_reducer_rev_dfs_cb all nodes that are traversed during
-		// reverse dfs are enqueued in dfg->todo. reverse dfs in this context
-		// ALWAYS starts with a const-result-node. Result-nodes ALWAYS have a
-		// generative node as predecessor, which represent to operation.
-		// An operation in esil, with the exception of $z and some custom operations,
-		// have at least one operand, which is represented by at least one node in the dfg.
-		// As a consequence of this, we can safely dequeue 2 nodes from the dfg->todo
-		// without any checks and reuse them
-
-		gnode = (RGraphNode *)r_queue_dequeue (dfg->todo);
-		RAnalEsilDFGNode *enode = gnode->data;
-		RGraphNode **next_gnode_ptr = RVecGraphNodePtr_last (&gnode->out_nodes);
-		RGraphNode *next_gnode = next_gnode_ptr? *next_gnode_ptr: NULL;
-		if (next_gnode) {
-			// Cannot assume that there is another operation
-			// Fix string reference
-			RAnalEsilDFGNode *next_enode = (RAnalEsilDFGNode *)next_gnode->data;
-			char *fixed = r_str_replace (strdup (r_strbuf_get (next_enode->content)),
-				r_strbuf_get (enode->content), reduced_const, 0);
-			r_strbuf_set (next_enode->content, fixed);
-			free (fixed);
+		size_t i;
+		for (i = start; i < RVecGraphNodePtr_length (&dead); i++) {
+			RGraphNode *node = *RVecGraphNodePtr_at (&dead, i);
+			node->free = (RListFree)_dfg_node_free;
 		}
-
-		// replace subtree with const-nodes
-		r_strbuf_setf (enode->content, "%s:const_%d", reduced_const, enode->idx);
-		gnode = (RGraphNode *)r_queue_dequeue (dfg->todo);
-		enode = (RAnalEsilDFGNode *)gnode->data;
-		r_strbuf_set (enode->content, reduced_const);
-
-		while (!r_queue_is_empty (dfg->todo)) {
-			gnode = (RGraphNode *)r_queue_dequeue (dfg->todo);
-			enode = (RAnalEsilDFGNode *)gnode->data;
-			_dfg_node_free (enode);
-			r_graph_del_node (dfg->flow, gnode);
-		}
-		free (reduced_const);
 	}
-
+	// Keep the node list stable during the pass and sweep it only once.
+	r_graph_del_nodes (flow, &dead);
+	RVecGraphNodePtr_fini (&dead);
+	free (seen);
 	r_esil_free (esil);
-	r_crbtree_free (reducer.const_result_gnodes);
 }
 
 R_API RStrBuf *r_anal_esil_dfg_filter(RAnalEsilDFG *dfg, const char *reg) {

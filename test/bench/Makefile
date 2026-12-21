@@ -62,3 +62,11 @@ anal-bb-lookup: anal-bb-lookup.c
 .PHONY: clean-anal-bb-lookup
 clean-anal-bb-lookup:
 	rm -f anal-bb-lookup
+
+esil-dfg: esil-dfg.c
+	$(CC) $(CPPFLAGS) -O2 -I../../libr/include -I../../subprojects/sdb/include $< \
+		-o $@ $(LDFLAGS) $(shell PKG_CONFIG_PATH="$(LIBDIR)/pkgconfig:$(PKG_CONFIG_PATH)" pkg-config --libs r_anal r_io)
+
+.PHONY: clean-esil-dfg
+clean-esil-dfg:
+	rm -f esil-dfg
