@@ -1002,23 +1002,17 @@ NAME=P* restores the selected flag space
 FILE=malloc://512
 CMDS=<<EOF
 f foo @ 0x10
-P*~^fs
+P*~^'fs
 ?e --
 fs symbols
-P*~^fs
+P*~^'fs
 EOF
 EXPECT=<<EOF
-fs functions
-fs+registers
-fs-
-fs *
-fs *
+'fs *
+'fs *
 --
-fs functions
-fs+registers
-fs-
-fs *
-fs symbols
+'fs *
+'fs symbols
 EOF
 RUN
 

@@ -4,6 +4,7 @@
 
 #include <r_core.h>
 #include <rvc.h>
+#include "../util/cmd_priv.h"
 // required to make spp use RStrBuf instead of SStrBuf
 #define USE_R2 1
 #include <spp/spp.h>
@@ -563,16 +564,14 @@ static bool project_save_script(RCore *core, const char *file, int opts, const c
 		flush (core, sb);
 	}
 	r_core_cmd (core, "wc*", 0);
+	flush (core, sb);
 	// the flag and function dumps above select other spaces with "fs"
 	const char *flag_space = r_flag_space_cur_name (core->flags);
-	r_cons_printf (cons, "fs %s\n", flag_space? flag_space: "*");
-	flush (core, sb);
+	append_cmdf (sb, "fs %s", flag_space? flag_space: "*");
 	if (opts & R_CORE_PRJ_ANAL_SEEK) {
-		r_cons_printf (cons, "# seek\n" "s 0x%08" PFMT64x "\n", core->addr);
-		flush (core, sb);
+		r_strbuf_appendf (sb, "# seek\ns 0x%08" PFMT64x "\n", core->addr);
 	}
 	core->cons->context->is_interactive = was_interactive;
-	flush (core, sb);
 	if (ohl) {
 		r_cons_highlight (cons, ohl);
 		free (ohl);

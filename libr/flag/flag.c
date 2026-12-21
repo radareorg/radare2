@@ -4,6 +4,7 @@
 #include <r_cons.h>
 #include <r_lib.h>
 #include <sdb/ht_pu.h>
+#include "../util/cmd_priv.h"
 
 R_LIB_VERSION (r_flag);
 
@@ -530,7 +531,7 @@ static bool print_flag_rad(RFlagItem *flag, void *user) {
 	}
 	if (!u->fs || flag->space != u->fs) {
 		u->fs = flag->space;
-		r_strbuf_appendf (u->sb, "fs %s\n", u->fs? u->fs->name: "*");
+		append_cmdf (u->sb, "fs %s", u->fs? u->fs->name: "*");
 	}
 	const char *cmt = r_flag_item_set_comment (u->f, flag, NULL);
 	const char *alias = r_flag_item_set_alias (u->f, flag, NULL);
@@ -544,13 +545,13 @@ static bool print_flag_rad(RFlagItem *flag, void *user) {
 		}
 	}
 	if (alias) {
-		r_strbuf_appendf (u->sb, "'fa %s %s\n", flag->name, alias);
+		append_cmdf (u->sb, "fa %s %s", flag->name, alias);
 		if (comment_b64) {
-			r_strbuf_appendf (u->sb, "'fC %s %s\n",
+			append_cmdf (u->sb, "fC %s %s",
 				flag->name, r_str_get (comment_b64));
 		}
 	} else {
-		r_strbuf_appendf (u->sb, "'f %s %" PFMT64d " 0x%08" PFMT64x "%s%s %s\n",
+		append_cmdf (u->sb, "f %s %" PFMT64d " 0x%08" PFMT64x "%s%s %s",
 			flag->name, flag->size, flag->addr,
 			u->pfx? "+": "", r_str_get (u->pfx),
 			r_str_get (comment_b64));

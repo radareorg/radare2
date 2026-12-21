@@ -6,6 +6,7 @@
 #include <r_core_priv.h>
 #include <r_vec.h>
 #include <r_util/r_json.h>
+#include "../util/cmd_priv.h"
 #if R2__UNIX__
 #include <sys/utsname.h>
 #ifndef __wasi__
@@ -69,6 +70,19 @@ static int cmd_iosys(void *data, const char *input);
 static void print_owned(RCore *core, R_OWNED char *s) {
 	r_cons_print (core->cons, r_str_get (s));
 	free (s);
+}
+
+static void print_list(RCore *core, RStrBuf *text, PJ *pj) {
+	if (pj) {
+		pj_end (pj);
+		pj_raw (pj, "\n");
+	}
+	RStrBuf *sb = pj? &pj->sb: text;
+	if (sb->len) {
+		r_cons_write (core->cons, r_strbuf_get (sb), sb->len);
+	}
+	pj_free (pj);
+	r_strbuf_fini (text);
 }
 
 // hints are plain text, never run them as commands

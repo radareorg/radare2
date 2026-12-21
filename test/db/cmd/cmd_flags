@@ -73,12 +73,12 @@ fs*
 q 0
 EOF
 EXPECT=<<EOF
-fs current
-fs new
-fs current # current
-fs new
-fs selected
-fs selected # current
+'fs current
+'fs new
+'fs current
+'fs new
+'fs selected
+'fs selected
 1
 EOF
 EXPECT_ERR=
@@ -867,11 +867,11 @@ f*
 fj
 EOF
 EXPECT=<<EOF
-fs *
+'fs *
 'f direct1 1 0x00000000 base64:dmVyYmF0aW0=
-fs *
+'fs *
 'f direct2 1 0x00000010 base64:ImJhc2U2NCBhcm1vcmVkIg==
-fs *
+'fs *
 'f indirect 1 0x00000020 base64:d29ya3MgdG9v
 [{"name":"direct1","size":1,"comment":"verbatim","addr":0},{"name":"direct2","size":1,"comment":"\"base64 armored\"","addr":16},{"name":"indirect","size":1,"comment":"works too","addr":32}]
 EOF
@@ -895,13 +895,48 @@ fs foo
 fs+bar
 fs-foo
 fss
+fss*
+fssj
 fs-
 fss
+fss*
+fssj
 EOF
 EXPECT=<<EOF
 0  foo
 1  bar (selected)
+'fs foo
+'fs+bar
+[{"ordinal":0,"name":"foo","selected":false},{"ordinal":1,"name":"bar","selected":true}]
 0  * (selected)
+'fs *
+[{"ordinal":0,"name":"*","selected":true}]
+EOF
+RUN
+
+NAME=Flag tag patterns and matches in text, script and JSON
+FILE=malloc://512
+CMDS=<<EOF
+ft mytag sym.* foo.*
+ft~mytag
+ft*~mytag
+ftj~{mytag}
+ftnj mytag
+f foo.test=0x40
+ft mytag
+ftn mytag
+ftnj mytag
+ftw~mytag
+EOF
+EXPECT=<<EOF
+mytag
+'ft mytag sym.* foo.*
+["sym.*","foo.*"]
+[]
+0x00000040
+0x00000040  mytag  foo.test
+[{"addr":64,"tag":"mytag","name":"foo.test"}]
+0x00000040  mytag  foo.test
 EOF
 RUN
 

@@ -642,7 +642,7 @@ fs classes
 f*
 EOF
 EXPECT=<<EOF
-fs classes
+'fs classes
 'f vtable.Gadget.0 8 0x00000010 base64:d2lkZ2V0IHZ0YWJsZQ==
 'f method.Gadget.paint 0 0x00000020 base64:ZHJhd3MgaXQ=
 EOF

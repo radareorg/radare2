@@ -89,6 +89,52 @@ safe value
 EOF
 RUN
 
+NAME=f* replay does not run commands from flag space names
+FILE=bins/prj/inject/flags-tick.rprj
+ARGS=-N
+CMDS=<<EOF
+.f*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=f* replay ignores newlines in flag space names
+FILE=bins/prj/inject/flags-nl.rprj
+ARGS=-N
+CMDS=<<EOF
+.f*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=fs* replay does not run commands from flag space names
+FILE=bins/prj/inject/spaces-tick.rprj
+ARGS=-N
+CMDS=<<EOF
+.fs*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=fs* replay ignores newlines and semicolons in flag space names
+FILE=bins/prj/inject/spaces-nl.rprj
+ARGS=-N
+CMDS=<<EOF
+.fs*
+o bins/prj/inject/spaces-semi.rprj
+.fs*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
 NAME=table replay does not run commands from cells
 FILE=--
 CMDS=<<EOF
