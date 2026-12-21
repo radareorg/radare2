@@ -7508,6 +7508,12 @@ static void ds_print_type_link(RDisasmState *ds, const char *fmt, int size, bool
 	r_print_format (p, ds->at, size <= left? ds_bufat (ds): NULL, size, fmt, R_PRINT_MUSTSEE, NULL, NULL);
 }
 
+// sizes come from hints, types, metadata and blocks: always advance without overflowing the counters
+static int ds_step(RDisasmState *ds, st64 size) {
+	const int left = (ST32_MAX - 1) / R_MAX (1, ds->addrbytes) - ds->index;
+	return (int)R_MAX (1, R_MIN (size, left));
+}
+
 /* Disassemble `count` instructions, or bytes if `count_bytes` is enabled
  *
  * pdu_condition_type is only used if pdu_condition is not NULL
@@ -7734,7 +7740,7 @@ toro:
 		}
 		ds->oplen = ds->analop.size;
 		if (ds_must_strip (ds)) {
-			inc = ds->analop.size;
+			inc = ds_step (ds, ds->analop.size);
 			// inc = ds->asmop.payload + (ds->asmop.payload % ds->core->rasm->dataalign);
 			continue;
 		}
@@ -7811,12 +7817,10 @@ toro:
 				r_cons_printf (core->cons, "(%s)\n", link_type);
 				const ut64 bits = r_anal_type_bitsize (core->anal, link_type);
 				const ut64 size = (bits >> 3) + !!(bits & 7);
-				if (size > ST32_MAX - ds->index) {
-					free (fmt);
-					break;
+				if (size <= ST32_MAX - ds->index) {
+					ds_print_type_link (ds, fmt, size, decoded);
 				}
-				ds_print_type_link (ds, fmt, size, decoded);
-				inc = R_MAX (1, size);
+				inc = ds_step (ds, size);
 				free (fmt);
 				continue;
 			}
@@ -7839,7 +7843,7 @@ toro:
 		R_LOG_DEBUG ("AFTER: ret=%d len=%#x left=%#x ds->addr=%#" PFMT64x " ds->at=%#" PFMT64x " ds->count=%#x ds->lines=%#x",
 			disasm_ret, len, left, ds->addr, ds->at, ds->count, ds->lines);
 		if (disasm_ret == -31337) {
-			inc = ds->oplen; // minopsz maybe? or we should add invopsz
+			inc = ds_step (ds, ds->oplen); // minopsz maybe? or we should add invopsz
 			continue;
 		}
 
@@ -7894,6 +7898,7 @@ toro:
 						break;
 					}
 				}
+				inc = ds_step (ds, inc);
 				if (!ds->sparse) {
 					r_cons_printf (ds->core->cons, "..\n");
 					ds->sparse = true;
@@ -7985,7 +7990,7 @@ toro:
 			if (bb) {
 				if (bb->folded) {
 					r_cons_printf (core->cons, "[+] Folded BB [..0x%08"PFMT64x"]\n", ds->at + bb->size);
-					inc = bb->size;
+					inc = ds_step (ds, bb->size);
 		r_anal_op_fini (&ds->analop);
 					continue;
 				}
@@ -8187,7 +8192,7 @@ toro:
 		if (inc < 1) {
 			inc = 1;
 		}
-		inc += ds->asmop.payload + (ds->asmop.payload % ds->core->rasm->dataalign);
+		inc = ds_step (ds, (st64)inc + ds->asmop.payload + (ds->asmop.payload % ds->core->rasm->dataalign));
 		r_anal_op_fini (&ds->analop);
 	}
 

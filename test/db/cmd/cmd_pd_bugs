@@ -732,3 +732,71 @@ EXPECT=<<EOF
 0x0000000a      c3             ret
 EOF
 RUN
+
+NAME=pd steps forward over oversized metadata
+FILE=malloc://512
+ARGS=-a x86 -b 64
+TIMEOUT=20
+CMDS=<<EOF
+e asm.lines=false
+Ch 0x7fffffff @ 0x10
+pD 32 @ 0xe
+?v $?
+pd 2 @ 0xe
+EOF
+EXPECT=<<EOF
+0x0000000e      0000           add byte [rax], al
+0x00000010 (2147483647 bytes hidden)
+0x7ffffffe
+0x0000000e      0000           add byte [rax], al
+0x00000010 (2147483647 bytes hidden)
+EOF
+RUN
+
+NAME=pd steps forward over oversized size hints with asm.strip and asm.nodup
+FILE=malloc://512
+ARGS=-a x86 -b 64
+TIMEOUT=20
+CMDS=<<EOF
+e asm.lines=false
+wx cc @ 0x10
+ahs 2147483647 @ 0x10
+wx 9090c3 @ 0x40
+ahs 2147483647 @ 0x41
+e asm.strip=trap
+pD 8 @ 0xe
+?v $?
+e asm.strip=
+e asm.nodup=true
+pD 4 @ 0x40
+?v $?
+EOF
+EXPECT=<<EOF
+0x0000000e      0000           add byte [rax], al
+0x7ffffffe
+0x00000040      90             nop
+...0x7ffffffe
+EOF
+RUN
+
+NAME=pd does not loop on a link to an oversized type
+FILE=malloc://512
+ARGS=-a x86 -b 64
+TIMEOUT=20
+CMDS=<<EOF
+e asm.lines=false
+'tk W=type
+'tk type.W=x
+'tk type.W.size=17179869184
+'tk link.00000010=W
+pD 4 @ 0x10
+pd 1 @ 0x10
+pd 2 @ 0x10
+EOF
+EXPECT=<<EOF
+(W)
+(W)
+(W)
+0x8000000e      ff             invalid
+EOF
+RUN
