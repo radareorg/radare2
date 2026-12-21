@@ -68,3 +68,23 @@ eax = dword [rax]
 return eax
 EOF
 RUN
+
+NAME=x86 pseudo one operand multiply writes both halves
+FILE=malloc://0x400
+ARGS=-a x86 -b 64 -e asm.pseudo=true
+CMDS=<<EOF
+wx f6e36641f7e141f7e0f7eb48f727c3b801000000f7e3c3
+pi 9
+EOF
+EXPECT=<<EOF
+ax = (unsigned) al * bl
+dx:ax = (unsigned) ax * r9w
+edx:eax = (unsigned) eax * r8d
+edx:eax = eax * ebx
+rdx:rax = (unsigned) rax * qword [rdi]
+return rax
+eax = 1
+edx:eax = (unsigned) eax * ebx
+return eax
+EOF
+RUN
