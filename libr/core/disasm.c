@@ -787,6 +787,13 @@ static void ds_refresh_refs(RDisasmState *ds) {
 	ds->flagspace_ports = r_flag_space_get (core->flags, "ports");
 }
 
+#define DS_MAX_COLS 1024
+// column settings turn into padding on every line, keep them within what a screen can show
+static int ds_config_cols(RCore *core, const char *key) {
+	const st64 cols = (st64)r_config_get_i (core->config, key);
+	return (int)R_CLAMP (cols, 0, DS_MAX_COLS);
+}
+
 static RDisasmState *ds_init(RCore *core, bool for_json) {
 	RDisasmState *ds = R_NEW0 (RDisasmState);
 	ds->mid_oplen = -1;
@@ -852,9 +859,9 @@ static RDisasmState *ds_init(RCore *core, bool for_json) {
 	ds->show_utf8 = r_config_get_i (core->config, "scr.utf8");
 	ds->acase = r_config_get_b (core->config, "asm.ucase");
 	ds->capitalize = r_config_get_b (core->config, "asm.capitalize");
-	ds->atabs = r_config_get_i (core->config, "asm.tabs");
+	ds->atabs = ds_config_cols (core, "asm.tabs");
 	ds->atabsonce = r_config_get_b (core->config, "asm.tabs.once");
-	ds->atabsoff = r_config_get_i (core->config, "asm.tabs.off");
+	ds->atabsoff = ds_config_cols (core, "asm.tabs.off");
 	ds->midflags = r_config_get_i (core->config, "asm.flags.middle");
 	ds->asm_flags_right = r_config_get_i (core->config, "asm.flags.right");
 	ds->midbb = r_config_get_i (core->config, "asm.bbmiddle");
@@ -908,11 +915,11 @@ static RDisasmState *ds_init(RCore *core, bool for_json) {
 	ds->show_offdec = r_config_get_i (core->config, "asm.addr.base") == 10;
 	ds->show_bbline = r_config_get_i (core->config, "asm.lines.bb");
 	ds->show_section = r_config_get_i (core->config, "asm.section");
-	ds->show_section_col = r_config_get_i (core->config, "asm.section.col");
+	ds->show_section_col = ds_config_cols (core, "asm.section.col");
 	ds->show_section_perm = r_config_get_i (core->config, "asm.section.perm");
 	ds->show_section_name = r_config_get_i (core->config, "asm.section.name");
 	ds->show_symbols = r_config_get_i (core->config, "asm.symbol");
-	ds->show_symbols_col = r_config_get_i (core->config, "asm.symbol.col");
+	ds->show_symbols_col = ds_config_cols (core, "asm.symbol.col");
 	ds->asm_instr = r_config_get_i (core->config, "asm.instr");
 	ds->show_switch = r_config_get_b (core->config, "asm.switch");
 	ds->show_emu = r_config_get_b (core->config, "asm.emu");
@@ -987,7 +994,7 @@ static RDisasmState *ds_init(RCore *core, bool for_json) {
 	ds->show_refptr = r_config_get_i (core->config, "asm.refptr");
 	ds->show_calls = r_config_get_i (core->config, "asm.cmt.calls");
 	ds->show_family = r_config_get_i (core->config, "asm.family");
-	ds->cmtcol = r_config_get_i (core->config, "asm.cmt.col");
+	ds->cmtcol = ds_config_cols (core, "asm.cmt.col");
 	ds->show_cmt_esil = r_config_get_b (core->config, "asm.cmt.esil");
 	ds->show_cmt_pseudo = r_config_get_b (core->config, "asm.cmt.pseudo");
 	ds->show_cmt_reguse = r_config_get_b (core->config, "asm.cmt.reguse");

@@ -14,3 +14,20 @@ EXPECT=<<EOF
   0x00000006      83f80c         cmp      eax,    0xc
 EOF
 RUN
+
+NAME=asm column settings are bounded
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 90
+e asm.tabs=0x10000000
+e asm.tabs.off=0x10000000
+e asm.cmt.col=0x7fffffff
+pd 1~?.
+pci 1~?.
+EOF
+EXPECT=<<EOF
+1071
+1067
+EOF
+RUN
