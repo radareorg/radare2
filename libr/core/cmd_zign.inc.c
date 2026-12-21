@@ -926,6 +926,9 @@ static void print_possible_matches(RList *list, bool json, RCore *core) {
 		r_list_foreach (list, itr, row) {
 			pj_o (pj);
 			pj_ks (pj, "name", row->item->name);
+			if (row->item->origin) {
+				pj_ks (pj, "origin", r_anal_function_origin_name (row->item->origin));
+			}
 			pj_kd (pj, "similarity", row->score);
 			pj_kd (pj, "byte similarity", row->bscore);
 			pj_kd (pj, "graph similarity", row->gscore);
@@ -1079,6 +1082,7 @@ static bool bestmatch_sig(RCore *core, const char *input, bool json) {
 		r_sign_addto_item (core->anal, item, fcn, R_SIGN_GRAPH);
 	}
 
+	r_sign_addto_item (core->anal, item, fcn, R_SIGN_ORIGIN);
 	double th = get_zb_threshold (core);
 	bool found = false;
 	if (item->graph || item->bytes) {

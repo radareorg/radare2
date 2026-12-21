@@ -1373,17 +1373,18 @@ static double matchGraph(RSignItem *a, RSignItem *b) {
 	return total / 5.0;
 }
 
-static int score_cmpr(const void *a, const void *b) {
-	double sa = ((RSignCloseMatch *)a)->score;
-	double sb = ((RSignCloseMatch *)b)->score;
+typedef struct {
+	RSignCloseMatch match;
+	int origin_rank;
+} RankedMatch;
 
-	if (sa < sb) {
-		return 1;
+static int score_cmpr(const void *a, const void *b) {
+	const RankedMatch *left = a;
+	const RankedMatch *right = b;
+	if (left->match.score != right->match.score) {
+		return left->match.score > right->match.score? -1: 1;
 	}
-	if (sa > sb) {
-		return -1;
-	}
-	return 0;
+	return right->origin_rank - left->origin_rank;
 }
 
 typedef struct {
@@ -1448,7 +1449,10 @@ static bool closest_match_update(RSignItem *it, ClosestMatchData *data) {
 	}
 
 	// add new element
-	RSignCloseMatch *row = R_NEW (RSignCloseMatch);
+	RankedMatch *ranked = R_NEW (RankedMatch);
+	const ut8 origin = data->test->origin;
+	ranked->origin_rank = !origin || !it->origin? 0: origin == it->origin? 1: -1;
+	RSignCloseMatch *row = &ranked->match;
 	row->score = score;
 	row->gscore = gscore;
 	row->bscore = bscore;
@@ -1514,6 +1518,7 @@ R_API RList *r_sign_find_closest_fcn(RAnal *a, RSignItem *it, int count, double 
 		if (it->graph) {
 			r_sign_addto_item (a, fsig, fcn, R_SIGN_GRAPH);
 		}
+		r_sign_addto_item (a, fsig, fcn, R_SIGN_ORIGIN);
 		r_sign_addto_item (a, fsig, fcn, R_SIGN_OFFSET);
 		fsig->name = strdup (fcn->name);
 

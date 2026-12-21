@@ -94,3 +94,43 @@ short
 []
 EOF
 RUN
+
+NAME=Origin breaks close signature ties in both directions before truncation
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 554889e5909090909090909090909090c3
+af
+afn myfunc
+afio app
+zaf
+afn other
+afio lib
+zaf
+zbj 1~{[0].name}
+zbj 1~{[0].origin}
+afio app
+zbj 1~{[0].name}
+afio lib
+wx 554889e5909090909090909090909090c3 @ 0x40
+af second @ 0x40
+afio app @ 0x40
+zbrj other 1~{[0].name}
+zbrj myfunc 1~{[0].name}
+e zign.graph=false
+za other O rt
+za myfunc O rt
+za short b 554889e5909090909090909090909090
+za short O lib
+zbj 1~{[0].origin}
+EOF
+EXPECT=<<EOF
+other
+lib
+myfunc
+other
+second
+rt
+EOF
+RUN

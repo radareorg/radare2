@@ -38,3 +38,12 @@ analysis session. Leave missing fields NULL. If several declarations share
 one function, report only the common ownership. A module name alone does
 not prove application or library origin. These fields describe declarations,
 not a particular receiver instance. Reimport this metadata after reopening.
+
+## Closest signature matches
+
+When byte and graph similarity scores tie, `zb` and `zbr` prefer a matching
+known origin, then an unlabelled candidate, then a conflicting origin. An
+unlabelled query keeps the original ordering. The preference applies before
+the result count limit. Thresholds and reported scores stay unchanged.
+`zbj` and `zbrj` include the candidate origin when known. Searching does
+not assign an origin or change ownership.
