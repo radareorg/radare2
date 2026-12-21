@@ -86,6 +86,7 @@ static RCoreHelpMessage help_msg_panels = {
 	"\\",       "show user-friendly hud",
 	"?",        "show this help",
 	"!",        "swap into visual mode",
+	"#",        "open visual matrix",
 	".",        "seek to PC or entrypoint",
 	"\"",       "create a panel from the list and replace the current one",
 	"/",        "highlight the keyword",

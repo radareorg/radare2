@@ -477,6 +477,10 @@ virtualmouse:
 			core->print->cur++;
 		}
 		break;
+	case '#':
+		r_core_visual_matrix (core);
+		r_panels_set_refresh_all (core, false, false);
+		break;
 	case 'v':
 		r_core_visual_anal (core, NULL);
 		r_panels_set_refresh_all (core, false, false);
