@@ -3040,7 +3040,8 @@ R_API int r_core_visual_cmd(RCore *core, const char *arg) {
 	ch = visual_nkey (core, ch);
 	if (visual_is_pdc (&core->visual) && !strchr ("hjklJKsS", ch)) {
 		RCorePriv *priv = core->priv;
-		R_FREE (priv->pdc_text);
+		ht_pp_free (priv->pdc_cache);
+		priv->pdc_cache = NULL;
 	}
 	if (ch < 2) {
 		ch = process_get_click (core, ch);
@@ -5166,8 +5167,8 @@ dodo:
 		r_core_block_size (core, core->visual.obs);
 	}
 	RCorePriv *priv = core->priv;
-	R_FREE (priv->pdc_text);
-	R_FREE (priv->pdc_key);
+	ht_pp_free (priv->pdc_cache);
+	priv->pdc_cache = NULL;
 	core->cons->teefile = teefile;
 	r_cons_set_cup (false);
 	r_cons_clear00 (core->cons);

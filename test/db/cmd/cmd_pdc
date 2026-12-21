@@ -3033,3 +3033,53 @@ EXPECT=<<EOF
         return ax;
 EOF
 RUN
+
+NAME=VpZ shows consecutive functions and reuses them across a gap
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 31c0c39031dbc331c9c3
+af first
+af second @4
+af third @7
+f calls=0
+"$viewo=f calls=calls+1;pd:co"
+e cmd.pdc=$view
+e scr.wheel=false
+e scr.dumpcols=true
+"e cmd.vprompt2=f last=$$;f shown=`pdc~void first,void second,void third,nop~?`"
+"<jjjq"
+VpZ @e:scr.interactive=true > /dev/null
+?v last
+?v shown
+?v calls
+EOF
+EXPECT=<<EOF
+0x4
+0x3
+0x3
+EOF
+RUN
+
+NAME=VppZ shows decompiled context on both sides of an instruction outside functions
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 31c0c39031dbc331c9c3
+af first
+af second @4
+af third @7
+s 3
+e scr.wheel=false
+e scr.dumpcols=true
+"e cmd.vprompt2=f shown=`pdc~return eax,nop,void second,void third~?`"
+"<q"
+VppZ @e:scr.interactive=true > /dev/null
+?v shown
+s
+EOF
+EXPECT=<<EOF
+0x4
+0x3
+EOF
+RUN

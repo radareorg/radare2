@@ -117,14 +117,14 @@ static void pdc_track(PdcTarget *t, ut64 addr, size_t line, ut64 entry) {
 	}
 }
 
-static char *pdc_source(RCore *core, const char *cmd) {
-	char *text = r_core_cmd_strf (core, "%so @e:cmd.bbgraph=,log.quiet=true", cmd);
+static char *pdc_source(RCore *core, const char *cmd, ut64 addr) {
+	char *text = r_core_cmd_strf (core, "%so @e:cmd.bbgraph=,log.quiet=true @ 0x%"PFMT64x, cmd, addr);
 	if (text && strchr (text, '|')) {
 		return text;
 	}
 	free (text);
 	// Some backends only expose offsets through their annotations.
-	RCodeMeta *code = pdc_annotated (r_core_cmd_strf (core, "%s%s @e:cmd.bbgraph=,log.quiet=true", cmd, pdc_mode (cmd, "j")));
+	RCodeMeta *code = pdc_annotated (r_core_cmd_strf (core, "%s%s @e:cmd.bbgraph=,log.quiet=true @ 0x%"PFMT64x, cmd, pdc_mode (cmd, "j"), addr));
 	if (!code) {
 		return NULL;
 	}
@@ -135,31 +135,58 @@ static char *pdc_source(RCore *core, const char *cmd) {
 	return text;
 }
 
-static bool pdc_render(RCore *core, const char *cmd, RAnalFunction *fcn, bool visual) {
-	const int color = r_config_get_i (core->config, "scr.color");
-	const bool debug = r_config_get_b (core->config, "cfg.debug");
-	const bool highlight = color && (core->vmode || debug || r_config_get_b (core->config, "pdc.highlight"));
-	if (!visual && !highlight) {
-		return false;
+static void pdc_cache_free(HtPPKv *kv) {
+	free (kv->key);
+	free (kv->value);
+}
+
+static char *pdc_cached_source(RCore *core, const char *cmd, RAnalFunction *fcn, int color) {
+	RCorePriv *priv = core->priv;
+	char *key = r_str_newf ("%s:%d:%"PFMT64x":%s", cmd, color, fcn->addr, fcn->name);
+	const char *cached = key && priv->pdc_cache? ht_pp_find (priv->pdc_cache, key, NULL): NULL;
+	if (cached) {
+		free (key);
+		return strdup (cached);
+	}
+	char *text = pdc_source (core, cmd, fcn->addr);
+	if (key && text) {
+		if (priv->pdc_cache && priv->pdc_cache->count >= 64) {
+			ht_pp_free (priv->pdc_cache);
+			priv->pdc_cache = NULL;
+		}
+		if (!priv->pdc_cache) {
+			priv->pdc_cache = ht_pp_new (NULL, pdc_cache_free, NULL);
+		}
+		if (priv->pdc_cache && ht_pp_insert (priv->pdc_cache, key, text)) {
+			text = strdup (text);
+		}
+	}
+	free (key);
+	return text;
+}
+
+typedef struct {
+	char *text;
+	size_t *lines;
+	size_t count;
+	size_t seek;
+	size_t pc;
+	ut64 end;
+} PdcLines;
+
+static PdcLines pdc_lines(RCore *core, const char *cmd, RAnalFunction *fcn, ut64 addr, ut64 pc_addr, bool visual, int color) {
+	if (!fcn) {
+		RAnalOp *op = r_core_anal_op (core, addr, R_ARCH_OP_MASK_DISASM);
+		char *line = r_str_newf (" 0x%08"PFMT64x" | %s", addr, op && op->mnemonic? op->mnemonic: "invalid");
+		ut64 end = addr + (op && op->size > 0? op->size: 1);
+		r_anal_op_free (op);
+		return (PdcLines) { line, NULL, line? 1: 0, addr == core->addr? 0: SZT_MAX, addr == pc_addr? 0: SZT_MAX, end };
 	}
 	PdcTarget seek = pdc_target (core, fcn, core->addr);
-	ut64 pc_addr = core->visual.oldpc;
-	if (!core->vmode) {
-		pc_addr = debug? r_debug_reg_get (core->dbg, "PC"): r_reg_getv (core->anal->reg, "PC");
-	}
 	PdcTarget pc = pc_addr == core->addr? seek: pdc_target (core, fcn, pc_addr);
-	RCorePriv *priv = core->priv;
-	char *key = visual? r_str_newf ("%s:%d:%"PFMT64x":%s", cmd, color, fcn->addr, fcn->name): NULL;
-	const bool cached = key && priv->pdc_text && !strcmp (key, priv->pdc_key);
-	char *text = cached? strdup (priv->pdc_text): pdc_source (core, cmd);
-	if (key && !cached) {
-		free (priv->pdc_key);
-		free (priv->pdc_text);
-		priv->pdc_key = key;
-		priv->pdc_text = text? strdup (text): NULL;
-	} else {
-		free (key);
-	}
+	const ut64 entry = fcn->addr;
+	const ut64 end = visual? r_anal_function_max_addr (fcn): 0;
+	char *text = visual? pdc_cached_source (core, cmd, fcn, color): pdc_source (core, cmd, core->addr);
 	size_t count = 0;
 	size_t *lines = r_str_split_lines (text, &count);
 	if (count && !text[lines[count - 1]]) {
@@ -186,24 +213,91 @@ static bool pdc_render(RCore *core, const char *cmd, RAnalFunction *fcn, bool vi
 		if (i >= header && hex && IS_HEXCHAR (hex[2])) {
 			const ut64 addr = strtoull (hex, NULL, 16);
 			mapped = true;
-			pdc_track (&seek, addr, i, fcn->addr);
-			pdc_track (&pc, addr, i, fcn->addr);
+			pdc_track (&seek, addr, i, entry);
+			pdc_track (&pc, addr, i, entry);
 		}
 	}
+	return (PdcLines) { text, lines, mapped? count: 0, seek.line, pc.line, end };
+}
+
+static void pdc_print_lines(RCore *core, PdcLines *src, size_t first, size_t limit, bool visual, bool highlight) {
 	const char *pc_color = visual? Color_BGGREEN Color_BLACK: Color_BGRED Color_WHITE;
-	const size_t first = visual && seek.line != SZT_MAX && seek.line > 5? seek.line - 5: 0;
-	for (i = first; mapped && i < count; i++) {
-		char *line = text + lines[i];
-		if (highlight && (i == seek.line || i == pc.line)) {
+	size_t i;
+	for (i = first; i < src->count && i - first < limit; i++) {
+		char *line = src->text + (src->lines? src->lines[i]: 0);
+		if (highlight && (i == src->seek || i == src->pc)) {
 			r_str_ansi_strip (line);
-			r_cons_printf (core->cons, "%s%s" Color_RESET "\n", i == pc.line? pc_color: Color_BGYELLOW Color_BLACK, line);
+			r_cons_printf (core->cons, "%s%s" Color_RESET "\n", i == src->pc? pc_color: Color_BGYELLOW Color_BLACK, line);
 		} else {
 			r_cons_println (core->cons, line);
 		}
 	}
-	free (lines);
-	free (text);
-	return mapped;
+	free (src->lines);
+	free (src->text);
+}
+
+static bool pdc_render(RCore *core, const char *cmd, RAnalFunction *fcn, bool visual) {
+	const int color = r_config_get_i (core->config, "scr.color");
+	const bool debug = r_config_get_b (core->config, "cfg.debug");
+	const bool highlight = color && (core->vmode || debug || r_config_get_b (core->config, "pdc.highlight"));
+	if (!visual && !highlight) {
+		return false;
+	}
+	ut64 pc_addr = core->visual.oldpc;
+	if (!core->vmode) {
+		pc_addr = debug? r_debug_reg_get (core->dbg, "PC"): r_reg_getv (core->anal->reg, "PC");
+	}
+	ut64 start = visual && fcn? r_anal_function_min_addr (fcn): core->addr;
+	PdcLines current = pdc_lines (core, cmd, fcn, core->addr, pc_addr, visual, color);
+	if (!visual || !current.count) {
+		pdc_print_lines (core, &current, 0, current.count, visual, highlight);
+		return current.count != 0;
+	}
+	int height;
+	r_cons_get_size (core->cons, &height);
+	size_t rows = R_MAX (height, 1);
+	PdcLines previous[5];
+	size_t context = R_MIN (R_ARRAY_SIZE (previous), rows - 1);
+	size_t first = current.seek != SZT_MAX && current.seek > context? current.seek - context: 0;
+	size_t needed = current.seek < context? context - current.seek: 0;
+	size_t n = 0, skip = 0;
+	while (needed && start && !r_cons_is_breaked (core->cons)) {
+		ut64 addr = r_core_prevop_addr_force (core, start, 1);
+		if (addr >= start || !r_io_is_valid_offset (core->io, addr, 0)) {
+			break;
+		}
+		RAnalFunction *prev = r_anal_get_fcn_in (core->anal, addr, 0);
+		start = prev? r_anal_function_min_addr (prev): addr;
+		PdcLines part = pdc_lines (core, cmd, prev, addr, pc_addr, true, color);
+		if (!part.count) {
+			pdc_print_lines (core, &part, 0, 0, true, highlight);
+			break;
+		}
+		previous[n++] = part;
+		size_t take = R_MIN (part.count, needed);
+		skip = part.count - take;
+		needed -= take;
+		rows -= take;
+	}
+	while (n) {
+		PdcLines *part = &previous[--n];
+		pdc_print_lines (core, part, skip, part->count, true, highlight);
+		skip = 0;
+	}
+	pdc_print_lines (core, &current, first, rows, true, highlight);
+	rows -= R_MIN (rows, current.count - first);
+	ut64 addr = current.end;
+	while (rows && addr > core->addr && r_io_is_valid_offset (core->io, addr, 0) && !r_cons_is_breaked (core->cons)) {
+		RAnalFunction *next = r_anal_get_fcn_in (core->anal, addr, 0);
+		PdcLines part = pdc_lines (core, cmd, next, addr, pc_addr, true, color);
+		pdc_print_lines (core, &part, 0, rows, true, highlight);
+		if (!part.count || part.end <= addr) {
+			break;
+		}
+		rows -= R_MIN (rows, part.count);
+		addr = part.end;
+	}
+	return true;
 }
 
 static bool pdc_run(RCore *core, const char *cmd, const char *rest) {
@@ -219,8 +313,8 @@ static bool pdc_run(RCore *core, const char *cmd, const char *rest) {
 	}
 	const bool visual = core->vmode && visual_is_pdc (&core->visual);
 	RAnalFunction *fcn = r_anal_get_fcn_in (core->anal, core->addr, 0);
-	if (!fcn) {
-		return !r_core_cmd0 (core, visual || (!builtin && !alias)? "pd $r": cmd);
+	if (!fcn && !visual) {
+		return !r_core_cmd0 (core, !builtin && !alias? "pd $r": cmd);
 	}
 	if (pdc_render (core, cmd, fcn, visual)) {
 		return true;
