@@ -329,6 +329,7 @@ typedef struct r_disasm_state_t {
 	RAnalFunction *pdf;
 	RAnalFunction *_bbget_fcn;
 	RAnalBlock *_bbget_bb;
+	int _bbget_op;
 	const ut8 *buf;
 	ut8 *saved_block;
 	ut32 saved_blocksize;
@@ -450,13 +451,27 @@ static RAnalBlock *ds_bbat(RDisasmState *ds, RAnalFunction *fcn, ut64 addr) {
 	RAnalBlock *bb = ds->_bbget_bb;
 	if (bb && ds->_bbget_fcn == fcn && r_anal_block_contains (bb, addr)) {
 		const bool aligned = r_anal_is_aligned (core->anal, addr);
-		if (!core->anal->opt.jmpmid || !aligned || r_anal_block_op_starts_at (bb, addr)) {
+		if (!core->anal->opt.jmpmid || !aligned) {
+			return bb;
+		}
+		// Sequential disassembly asks for the same or the next instruction.
+		const ut64 offset = addr - bb->addr;
+		const int i = ds->_bbget_op;
+		if (i < bb->ninstr && r_anal_bb_offset_inst (bb, i) == offset) {
+			return bb;
+		}
+		if (i + 1 < bb->ninstr && r_anal_bb_offset_inst (bb, i + 1) == offset) {
+			ds->_bbget_op++;
+			return bb;
+		}
+		if (r_anal_block_op_starts_at (bb, addr)) {
 			return bb;
 		}
 	}
 	bb = r_anal_function_bbget_in (core->anal, fcn, addr);
 	ds->_bbget_fcn = bb? fcn: NULL;
 	ds->_bbget_bb = bb;
+	ds->_bbget_op = 0;
 	return bb;
 }
 
