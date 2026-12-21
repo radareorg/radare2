@@ -10,10 +10,16 @@
 
 R_VEC_TYPE (RVecPdcTrycatch, const RBinTrycatch *);
 
+typedef enum {
+	PDC_EMU_VISIT,
+	PDC_EMU_FORK,
+	PDC_EMU_POP,
+	PDC_EMU_RESET
+} PdcEmuAction;
+
 typedef struct {
 	ut64 addr;
-	bool enter; // the block gets a cache layer of its own
-	bool leave; // pops it once the subtree below is emulated
+	PdcEmuAction action;
 } PdcEmuStep;
 R_VEC_TYPE (RVecPdcEmuStep, PdcEmuStep);
 
@@ -1143,8 +1149,8 @@ static void emulate_block(PDCState *state, RAnalBlock *bb, HtUP *bytes, const ut
 	}
 }
 
-static void push_step(RVecPdcEmuStep *steps, ut64 addr, bool enter, bool leave) {
-	PdcEmuStep step = { addr, enter, leave };
+static void push_step(RVecPdcEmuStep *steps, ut64 addr, PdcEmuAction action) {
+	PdcEmuStep step = { addr, action };
 	RVecPdcEmuStep_push_back (steps, &step);
 }
 
@@ -1158,7 +1164,7 @@ static void push_successor(PDCState *state, RVecPdcEmuStep *steps, RBitset *vis,
 	if (anal->last_disasm_reg && !bb->parent_reg_arena) {
 		bb->parent_reg_arena = r_reg_arena_clone (anal->last_disasm_reg);
 	}
-	push_step (steps, addr, enter, false);
+	push_step (steps, addr, enter? PDC_EMU_FORK: PDC_EMU_VISIT);
 }
 
 // pushed in reverse so the walk pops jump, fail, cases, default in order
@@ -1178,17 +1184,29 @@ static void push_successors(PDCState *state, RVecPdcEmuStep *steps, RBitset *vis
 	push_successor (state, steps, vis, bb->jump, fork);
 }
 
-// each arm of a fork stores into a cache layer its siblings never see
+static bool cache_layer_empty(RIO *io) {
+	const RIOCacheLayer *layer = r_list_last (io->cache.layers);
+	return layer && RVecRIOCacheItemPtr_empty (layer->vec);
+}
+
+// A fork can borrow an empty layer if it leaves it empty for its siblings.
 static void emulate_dfs(PDCState *state, RBitset *vis, HtUP *bytes, const ut8 *saved, int len) {
 	RIO *io = state->core->io;
 	RVecPdcEmuStep steps;
 	RVecPdcEmuStep_init (&steps);
-	push_step (&steps, state->fcn->addr, false, false);
+	push_step (&steps, state->fcn->addr, PDC_EMU_VISIT);
 	PdcEmuStep *top;
 	while ((top = RVecPdcEmuStep_last (&steps))) {
 		const PdcEmuStep step = *top;
 		RVecPdcEmuStep_pop_back (&steps);
-		if (step.leave) {
+		if (step.action == PDC_EMU_RESET) {
+			if (!cache_layer_empty (io)) {
+				r_io_cache_pop (io);
+				r_io_cache_push (io);
+			}
+			continue;
+		}
+		if (step.action == PDC_EMU_POP) {
 			r_io_cache_pop (io);
 			continue;
 		}
@@ -1197,9 +1215,13 @@ static void emulate_dfs(PDCState *state, RBitset *vis, HtUP *bytes, const ut8 *s
 			continue;
 		}
 		r_bitset_set (vis, step.addr);
-		if (step.enter) {
-			r_io_cache_push (io);
-			push_step (&steps, step.addr, false, true);
+		if (step.action == PDC_EMU_FORK) {
+			if (cache_layer_empty (io)) {
+				push_step (&steps, step.addr, PDC_EMU_RESET);
+			} else {
+				r_io_cache_push (io);
+				push_step (&steps, step.addr, PDC_EMU_POP);
+			}
 		}
 		emulate_block (state, bb, bytes, saved, len);
 		push_successors (state, &steps, vis, bb);

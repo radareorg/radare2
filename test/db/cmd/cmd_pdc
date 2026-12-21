@@ -2237,6 +2237,35 @@ EXPECT=<<EOF2
 EOF2
 RUN
 
+NAME=pdc isolates nested forks with and without parent stores
+FILE=malloc://0x2000
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e pdc.optimize=false
+s 0x100
+wx c70425000800000100000085ff74318b142500080000c3
+wx 85f6741c8b1c2500080000c3 @ 0x140
+wx c70425000800000200000085d274218b0c2500080000c3 @ 0x160
+wx c704250008000003000000c3 @ 0x190
+af
+e io.cache=true
+wx 04 @ 0x800
+pdc~0x800]
+p8 1 @ 0x800
+wcl
+EOF
+EXPECT=<<EOF
+    dword [0x800] = 1
+        edx = dword [0x800] // [0x800:4]=1
+            ebx = dword [0x800] // [0x800:4]=1
+            dword [0x800] = 2
+                ecx = dword [0x800] // [0x800:4]=2
+                dword [0x800] = 3
+04
+* 0 cache layer with 1 patches
+EOF
+RUN
+
 NAME=pdc ignores the seeds another command left on the blocks
 FILE=bins/elf/ls
 ARGS=-e asm.emu=true -e graph.few=true
