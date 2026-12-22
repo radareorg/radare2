@@ -1435,7 +1435,8 @@ R_API bool r_file_is_executable(const char *file) {
 	}
 	const char *ext = r_file_extension (file);
 	if (ext) {
-		return !r_str_casecmp (ext, "exe") || !r_str_casecmp (ext, "com") || !r_str_casecmp (ext, "bat");
+		return !r_str_casecmp (ext, "exe") || !r_str_casecmp (ext, "com")
+			|| !r_str_casecmp (ext, "bat") || !r_str_casecmp (ext, "cmd");
 	}
 #endif
 	return false;
