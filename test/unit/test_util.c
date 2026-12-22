@@ -989,6 +989,7 @@ bool test_file_is_executable(void) {
 	char *upper = r_file_new (dir, "UPPER.EXE", NULL);
 	char *mixed = r_file_new (dir, "Run.BaT", NULL);
 	char *com = r_file_new (dir, "APP.COM", NULL);
+	char *cmd = r_file_new (dir, "tool.cmd", NULL);
 	char *txt = r_file_new (dir, "notes.txt", NULL);
 	char *missing = r_file_new (dir, "missing.exe", NULL);
 	char *subdir = r_file_new (dir, "dir.exe", NULL);
@@ -996,12 +997,14 @@ bool test_file_is_executable(void) {
 		&& r_file_dump (upper, (const ut8 *)"x", 1, false)
 		&& r_file_dump (mixed, (const ut8 *)"x", 1, false)
 		&& r_file_dump (com, (const ut8 *)"x", 1, false)
+		&& r_file_dump (cmd, (const ut8 *)"x", 1, false)
 		&& r_file_dump (txt, (const ut8 *)"x", 1, false)
 		&& r_sys_mkdir (subdir);
 	const bool is_lower = r_file_is_executable (lower);
 	const bool is_upper = r_file_is_executable (upper);
 	const bool is_mixed = r_file_is_executable (mixed);
 	const bool is_com = r_file_is_executable (com);
+	const bool is_cmd = r_file_is_executable (cmd);
 	const bool is_txt = r_file_is_executable (txt);
 	const bool is_missing = r_file_is_executable (missing);
 	const bool is_subdir = r_file_is_executable (subdir);
@@ -1010,6 +1013,7 @@ bool test_file_is_executable(void) {
 	free (upper);
 	free (mixed);
 	free (com);
+	free (cmd);
 	free (txt);
 	free (missing);
 	free (subdir);
@@ -1019,6 +1023,7 @@ bool test_file_is_executable(void) {
 	mu_assert_true (is_upper, "uppercase .EXE is executable");
 	mu_assert_true (is_mixed, "mixed-case .BaT is executable");
 	mu_assert_true (is_com, "uppercase .COM is executable");
+	mu_assert_true (is_cmd, ".cmd is executable");
 	mu_assert_false (is_txt, ".txt is not executable");
 	mu_assert_false (is_missing, "missing .exe is not executable");
 	mu_assert_false (is_subdir, "directory named .exe is not executable");
