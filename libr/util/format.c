@@ -1884,8 +1884,9 @@ R_API int r_print_format_sizeof(RPrint *p, const char *f, int mode, int n) {
 				char *endname = NULL, *structname = NULL;
 				char tmp = 0;
 				int ret = 0;
-				if (words < idx) {
-					R_LOG_ERROR ("Index out of bounds");
+				if (idx >= words) {
+					// a leading repeat count also advances idx, so this is not always an error
+					R_LOG_DEBUG ("Missing argument %d in format", idx);
 				} else {
 					wordAtIndex = r_str_word_get0 (args, idx);
 				}
