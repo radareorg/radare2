@@ -18,6 +18,7 @@
 #define R2PM_UNINSTALL_R2 "\nR2PM_UNINSTALL_R2() {\n"
 #define R2PM_VERSION_MAP "\nR2PM_VERSION_MAP"
 #define R2PM_PKG_VERSION "\nR2PM_PKG_VERSION "
+#define R2PM_TARBALL_STAMP ".r2pm-tarball"
 
 #if defined(__ANDROID__)
 #define R2PM_OS "android"
@@ -1285,6 +1286,44 @@ static bool unzip(const char *file, const char *dir) {
 	return res;
 }
 
+// Identifies the tarball release that a versioned recipe extracts
+static char *r2pm_tarball_id(const char *pkg) {
+	char *git = r2pm_get (pkg, "\nR2PM_GIT ", TT_VALUE);
+	char *url = git? NULL: r2pm_get (pkg, "\nR2PM_TGZ", TT_VALUE);
+	char *version = url? r2pm_get (pkg, R2PM_PKG_VERSION, TT_VALUE): NULL;
+	char *id = version? r_str_newf ("%s %s", version, url): NULL;
+	free (version);
+	free (url);
+	free (git);
+	return id;
+}
+
+static bool r2pm_tarball_is_stale(const char *pkg, const char *srcdir) {
+	char *id = r_file_is_directory (srcdir)? r2pm_tarball_id (pkg): NULL;
+	if (!id) {
+		return false;
+	}
+	char *path = r_file_new (srcdir, R2PM_TARBALL_STAMP, NULL);
+	char *stamp = r_file_slurp (path, NULL);
+	const bool stale = !stamp || strcmp (stamp, id);
+	free (stamp);
+	free (path);
+	free (id);
+	return stale;
+}
+
+static void r2pm_tarball_stamp(const char *pkg, const char *srcdir) {
+	char *id = r2pm_tarball_id (pkg);
+	if (id) {
+		char *path = r_file_new (srcdir, R2PM_TARBALL_STAMP, NULL);
+		if (!r_file_dump (path, (const ut8 *)id, strlen (id), false)) {
+			R_LOG_WARN ("Cannot write %s", path);
+		}
+		free (path);
+		free (id);
+	}
+}
+
 static int r2pm_clone(const char *pkg) {
 	char *pkgdir = r2pm_gitdir ();
 	char *srcdir = r_file_new (pkgdir, pkg, NULL);
@@ -1304,9 +1343,16 @@ static int r2pm_clone(const char *pkg) {
 #endif
 
 	bool offline = r_sys_getenv_asbool ("R2PM_OFFLINE");
+	const bool stale = r2pm_tarball_is_stale (pkg, srcdir);
 	if (offline) {
+		if (stale) {
+			R_LOG_ERROR ("Cached source for %s does not match its recipe", pkg);
+		}
 		free (srcdir);
-		return 0;
+		return stale? 1: 0;
+	}
+	if (stale) {
+		r2pm_clean_pkg (pkg);
 	}
 	bool git_source = false;
 	if (r_file_is_directory (srcdir)) {
@@ -1350,6 +1396,7 @@ static int r2pm_clone(const char *pkg) {
 			if (download (url, outfile)) {
 				if (unzip (outfile, srcdir)) {
 					R_LOG_INFO ("download and unzip works!");
+					r2pm_tarball_stamp (pkg, srcdir);
 					free (srcdir);
 					free (url);
 					return 0;
@@ -1755,7 +1802,12 @@ static int r2pm_install_pkg(const char *pkg, bool global, bool binary, const R2P
 		return r2pm_install_binary_pkg (pkg, global);
 	}
 	bool have_builddir = r2pm_have_builddir (pkg);
-	char *deps = r2pm_get (pkg, "\nR2PM_DEPS ", TT_VALUE);
+	// Older clients only know R2PM_DEPS, so version requirements have their own directive
+	char *deps = r2pm_get (pkg, "\nR2PM_REQUIRES ", TT_VALUE);
+	const bool constrained = deps != NULL;
+	if (!deps) {
+		deps = r2pm_get (pkg, "\nR2PM_DEPS ", TT_VALUE);
+	}
 	if (deps) {
 		const R2PmInstallFrame frame = { pkg, parent };
 		char *pkgdir = r2pm_pkgdir ();
@@ -1763,6 +1815,11 @@ static int r2pm_install_pkg(const char *pkg, bool global, bool binary, const R2P
 		char *dep;
 		bool failed = false;
 		for (dep = r_str_tok_r (deps, " \t\r\n", &save); dep; dep = r_str_tok_r (NULL, " \t\r\n", &save)) {
+			if (!constrained && strpbrk (dep, "=<>")) {
+				R_LOG_ERROR ("Dependency '%s' in %s needs R2PM_REQUIRES", dep, pkg);
+				failed = true;
+				break;
+			}
 			if (!r2pm_install_dep (dep, pkgdir, global, &frame)) {
 				failed = true;
 				break;
@@ -2563,6 +2620,10 @@ R_API int r_main_r2pm(int argc, const char **argv) {
 		res = r2pm_install (targets, r2pm.uninstall, r2pm.clean, warn_stale, r2pm.global, r2pm.binary);
 	} else if (r2pm.uninstall) {
 		res = r2pm_uninstall (targets, r2pm.global);
+		// Uninstall hooks may need the sources, so clean them last
+		if (!res && r2pm.clean) {
+			res = r2pm_clean (targets);
+		}
 	} else if (r2pm.clean) {
 		res = r2pm_clean (targets);
 	} else if (r2pm.list) {
