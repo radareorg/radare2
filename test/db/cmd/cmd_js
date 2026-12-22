@@ -11,7 +11,7 @@ EXPECT=<<EOF
 EOF
 EXPECT_ERR=<<EOF
 ERROR: ReferenceError: a is not defined
-ERROR:     at <eval> (-:1:8)
+ERROR:     at <eval> (-:1:9)
 EOF
 RUN
 
@@ -40,7 +40,7 @@ EOF
 EXPECT=
 EXPECT_ERR=<<EOF
 ERROR: Error: trace-test
-ERROR:     at fail (-:1:29)
+ERROR:     at fail (-:1:30)
 ERROR:     at <eval> (-:1:58)
 ERROR: plain
 ERROR: 42
@@ -58,7 +58,7 @@ handled
 EOF
 EXPECT_ERR=<<EOF
 ERROR: Error: promise-test
-ERROR:     at <eval> (-:1:20)
+ERROR:     at <eval> (-:1:21)
 EOF
 RUN
 
@@ -72,7 +72,7 @@ EOF
 EXPECT=
 EXPECT_ERR=<<EOF
 ERROR: Error: callback-test
-ERROR:     at crash (-:1:130)
+ERROR:     at crash (-:1:131)
 ERROR: Invalid `q` subcommand, try `t?`
 EOF
 RUN

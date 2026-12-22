@@ -1,4 +1,4 @@
-project('qjs', 'c', meson_version : '>=0.60.0', version : '7e292050a21d3dd5076f70116ae95cc5200c40c1')
+project('qjs', 'c', meson_version : '>=0.60.0', version : '664effea99bd2d0dcb22e7359e10c724dedf10f3')
 
 cc = meson.get_compiler('c')
 

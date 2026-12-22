@@ -32,7 +32,7 @@ static inline void qjs_free_cstring(JSContext *ctx, const char **s) {
 // Global variable to store current context for break handler
 static R_TH_LOCAL JSContext *current_ctx = NULL;
 
-static int qjs_interrupt_handler(JSRuntime *rt, void *opaque) {
+static int qjs_interrupt_handler(JSContext *ctx, void *opaque) {
 	RCons *cons = (RCons *)opaque;
 	if (cons && cons->context && cons->context->breaked) {
 		return 1;
@@ -565,6 +565,8 @@ static JSValue r2http(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
 	}
 	if (!body) {
 		JS_ThrowInternalError (ctx, "HTTP request failed or denied");
+		// Keep HTTP failures catchable by scripts.
+		JS_ResetUncatchableError (ctx);
 		goto beach;
 	}
 	result = JS_NewObject (ctx);

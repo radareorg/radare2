@@ -1,6 +1,6 @@
 [wrap-git]
 url = https://github.com/quickjs-ng/quickjs.git
-revision = b51e5278439b2fa0510fbb1f3b3dff9f0064d5d7
+revision = 664effea99bd2d0dcb22e7359e10c724dedf10f3
 directory = qjs
 patch_directory = qjs
 depth = 1
