@@ -451,7 +451,7 @@ ut32 value = *(ut32*)opcode;
 
 However, when `opcode` is cast to `ut32`, the compiler interprets the memory
 layout based on the host CPU's endianness. On little-endian architectures such
-as x86, the least-signficiant byte comes first, so `value` contains
+as x86, the least-significant byte comes first, so `value` contains
 `0x40302010`. On a big-endian architecture, the most-significant byte comes
 first, so `value` contains `0x10203040`. This implementation-defined behavior
 is inherently unstable and should be avoided.
