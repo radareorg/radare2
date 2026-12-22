@@ -977,6 +977,55 @@ static bool test_round_precedence(void) {
 	mu_end;
 }
 
+bool test_file_is_executable(void) {
+#if R2__WINDOWS__
+	char *tmpdir = r_file_tmpdir ();
+	mu_assert_notnull (tmpdir, "cannot resolve tmpdir");
+	char *dir = r_file_new (tmpdir, "r2_exec_test", NULL);
+	free (tmpdir);
+	r_file_rm_rf (dir);
+	mu_assert_true (r_sys_mkdir (dir), "create test dir");
+	char *lower = r_file_new (dir, "lower.exe", NULL);
+	char *upper = r_file_new (dir, "UPPER.EXE", NULL);
+	char *mixed = r_file_new (dir, "Run.BaT", NULL);
+	char *com = r_file_new (dir, "APP.COM", NULL);
+	char *txt = r_file_new (dir, "notes.txt", NULL);
+	char *missing = r_file_new (dir, "missing.exe", NULL);
+	char *subdir = r_file_new (dir, "dir.exe", NULL);
+	const bool created = r_file_dump (lower, (const ut8 *)"x", 1, false)
+		&& r_file_dump (upper, (const ut8 *)"x", 1, false)
+		&& r_file_dump (mixed, (const ut8 *)"x", 1, false)
+		&& r_file_dump (com, (const ut8 *)"x", 1, false)
+		&& r_file_dump (txt, (const ut8 *)"x", 1, false)
+		&& r_sys_mkdir (subdir);
+	const bool is_lower = r_file_is_executable (lower);
+	const bool is_upper = r_file_is_executable (upper);
+	const bool is_mixed = r_file_is_executable (mixed);
+	const bool is_com = r_file_is_executable (com);
+	const bool is_txt = r_file_is_executable (txt);
+	const bool is_missing = r_file_is_executable (missing);
+	const bool is_subdir = r_file_is_executable (subdir);
+	r_file_rm_rf (dir);
+	free (lower);
+	free (upper);
+	free (mixed);
+	free (com);
+	free (txt);
+	free (missing);
+	free (subdir);
+	free (dir);
+	mu_assert_true (created, "create test fixtures");
+	mu_assert_true (is_lower, "lowercase .exe is executable");
+	mu_assert_true (is_upper, "uppercase .EXE is executable");
+	mu_assert_true (is_mixed, "mixed-case .BaT is executable");
+	mu_assert_true (is_com, "uppercase .COM is executable");
+	mu_assert_false (is_txt, ".txt is not executable");
+	mu_assert_false (is_missing, "missing .exe is not executable");
+	mu_assert_false (is_subdir, "directory named .exe is not executable");
+#endif
+	mu_end;
+}
+
 int all_tests(void) {
 	mu_run_test (test_round_precedence);
 	mu_run_test (test_xml_dom);
@@ -998,6 +1047,7 @@ int all_tests(void) {
 	mu_run_test (test_file_home);
 	mu_run_test (test_xdg_plugins_home);
 	mu_run_test (test_file_is_abspath);
+	mu_run_test (test_file_is_executable);
 	mu_run_test (test_sys_executable_path);
 	mu_run_test (test_sandbox_grain_parse);
 	mu_run_test (test_sandbox_grain_parse_invalid);
