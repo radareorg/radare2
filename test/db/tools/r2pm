@@ -756,6 +756,82 @@ ERROR: Cannot satisfy depok>1.10, required by depversionfail (installed: 1.10.0,
 EOF
 RUN
 
+NAME=r2pm rejects dependency cycles and requirements in R2PM_DEPS
+REQUIRE=unix
+FILE=malloc://512
+CMDS=<<EOF
+rmrf r2pm-deps-invalid-r2r
+%R2PM_DBDIR=scripts/r2pm/radare2-pm/db
+%R2PM_GITDIR=r2pm-deps-invalid-r2r/git
+%XDG_DATA_HOME=r2pm-deps-invalid-r2r/data
+%R2PM_OFFLINE=1
+%R2_LOG_LEVEL=1
+r2pm -qi depcycle
+?vi
+r2pm -qi depplain
+?vi
+r2pm -ql
+rmrf r2pm-deps-invalid-r2r
+EOF
+EXPECT=<<EOF
+1
+1
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Dependency cycle through 'depcycle'
+ERROR: Cannot install depcycleback, required by depcycle
+ERROR: Dependency 'depok>=1.9' in depplain needs R2PM_REQUIRES
+EOF
+RUN
+
+NAME=r2pm rejects a cached tarball from another release
+REQUIRE=unix
+FILE=malloc://512
+CMDS=<<EOF
+rmrf r2pm-tarball-r2r
+%R2PM_DBDIR=scripts/r2pm/radare2-pm/db
+%R2PM_GITDIR=r2pm-tarball-r2r/git
+%XDG_DATA_HOME=r2pm-tarball-r2r/data
+%R2PM_OFFLINE=1
+%R2_LOG_LEVEL=1
+mkdir -p r2pm-tarball-r2r/git/deptarball
+r2pm -qi deptarball
+?vi
+r2pm -ql
+rmrf r2pm-tarball-r2r
+EOF
+EXPECT=<<EOF
+1
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cached source for deptarball does not match its recipe
+ERROR: Cannot clone deptarball
+EOF
+RUN
+
+NAME=r2pm -cu uninstalls and then cleans the sources
+REQUIRE=unix
+FILE=malloc://512
+CMDS=<<EOF
+rmrf r2pm-clean-uninstall-r2r
+%R2PM_DBDIR=scripts/r2pm/radare2-pm/db
+%R2PM_GITDIR=r2pm-clean-uninstall-r2r/git
+%XDG_DATA_HOME=r2pm-clean-uninstall-r2r/data
+%R2PM_OFFLINE=1
+%R2_LOG_LEVEL=1
+mkdir -p r2pm-clean-uninstall-r2r/git/depcycle/src
+r2pm -cu depcycle
+?vi
+ls -q r2pm-clean-uninstall-r2r/git
+rmrf r2pm-clean-uninstall-r2r
+EOF
+EXPECT=<<EOF
+uninstall-depcycle
+0
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=r2pm installs dependencies globally with the package
 REQUIRE=unix
 FILE=malloc://512

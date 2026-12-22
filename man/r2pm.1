@@ -256,11 +256,21 @@ Platform tags do not guarantee a binary for every release.
 .Sh PACKAGE DEPENDENCIES
 Source recipes declare dependencies as a space-separated list in
 .Ic R2PM_DEPS .
-Use a package name to require any installed version.
-A name can also carry a comparison against a version or Git commit date.
-For example:
+It takes plain package names, and any installed version satisfies them.
+.Pp
+Use
+.Ic R2PM_REQUIRES
+to compare a dependency against a version or Git commit date.
+It replaces
+.Ic R2PM_DEPS
+when both are present, so it must list every dependency.
+Older clients ignore it.
+Keep the plain names in
+.Ic R2PM_DEPS
+for them:
 .Bd -literal -offset indent
-R2PM_DEPS "tool>=1.2 compiler>2026-01-01 data=latest"
+R2PM_DEPS "tool compiler data"
+R2PM_REQUIRES "tool>=1.2 compiler>2026-01-01 data=latest"
 .Ed
 .Pp
 The supported comparisons are
@@ -279,6 +289,10 @@ with
 for example
 .Ql R2PM_PKG_VERSION 1.2.0 .
 This is the version that the recipe installs.
+Cached tarball sources from another version or URL are downloaded again.
+With
+.Ev R2PM_OFFLINE
+set, a mismatch is an error.
 For binary recipes with
 .Ic R2PM_VERSION_MAP ,
 r2pm records the selected release.
@@ -298,7 +312,6 @@ When an installed dependency falls short, r2pm checks the source offered by
 the current recipe.
 If that source falls short, installation fails before building the dependent
 package.
-Clients that predate this syntax require plain package names.
 .Sh BINARY PACKAGES
 Packages implement
 .Ic R2PM_BINSTALL()
@@ -356,9 +369,10 @@ so each command that can fail must be checked with
 and other batch files must be invoked with
 .Ql call file.bat || exit /b 1 .
 The binary installer handles its own tools and runtime dependencies;
-.Ic R2PM_NEEDS
-and
+.Ic R2PM_NEEDS ,
 .Ic R2PM_DEPS
+and
+.Ic R2PM_REQUIRES
 are used only for source installs.
 Normal installation directories,
 .Ev GLOBAL

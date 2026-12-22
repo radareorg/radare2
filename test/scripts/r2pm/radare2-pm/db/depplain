@@ -1,0 +1,14 @@
+R2PM_BEGIN
+
+R2PM_DESC "Dependency fixture with a requirement in the plain list"
+R2PM_DEPS depok>=1.9
+
+R2PM_INSTALL() {
+	echo install-depplain
+}
+
+R2PM_UNINSTALL() {
+	echo uninstall-depplain
+}
+
+R2PM_END
