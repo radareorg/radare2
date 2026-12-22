@@ -233,24 +233,25 @@ Volume Flags: 0x0001 (dirty)
 EOF
 RUN
 
-NAME=mn ntfs details apply the $Volume update sequence to a long label
+NAME=mn ntfs details apply the $Volume update sequence to a maximum-length label
 FILE=bins/fs/ntfs.img
 CMDS=<<EOF
 e io.cache=true
-# Move the following attributes past the 128-byte volume label.
-wd 0x4d98 0x48 @ 0x4e00
-wv4 0x248 @ 0x4c18
-wv4 0x98 @ 0x4d6c
-wv4 0x80 @ 0x4d78
-ww ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789X @ 0x4d80
-# Store Y in the fixup array and the sequence number at the sector end.
-ww Y @ 0x4c32
+# Move the following attributes past the 256-byte volume label.
+wd 0x4d98 0x48 @ 0x4e80
+wv4 0x2c8 @ 0x4c18
+wv4 0x118 @ 0x4d6c
+wv4 0x100 @ 0x4d78
+# Write 128 x U+65E5 as the label.
+wow e565 @ 0x4d80!256
+# Store U+6708 in the fixup array and the sequence number at the sector end.
+wx 0867 @ 0x4c32
 wd 0x4c30 2 @ 0x4dfe
 m /mnt ntfs @ 0
 mn~Label,Version,Flags
 EOF
 EXPECT=<<EOF
-Volume Label: ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789XY
+Volume Label: 日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日月日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日
 NTFS Version: 3.1
 Volume Flags: 0x0000
 EOF
