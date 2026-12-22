@@ -109,7 +109,7 @@ static void details_ntfs(RFSRoot *root, RStrBuf *sb) {
 	const ut32 mft_record_size = ntfs_clusters_to_size (bpb.clusters_per_mft_record, cluster_size);
 	const ut32 index_block_size = ntfs_clusters_to_size (bpb.clusters_per_index_block, cluster_size);
 
-	char volume_label[256] = {0};
+	char volume_label[(512 / 2) * 3] = {0};
 	ut64 creation_time = 0;
 	ut64 modification_time = 0;
 
