@@ -153,6 +153,51 @@ static ut8 *dwarf_inflate(RBinFile *bf, RBinSection *section, ut64 offset, bool 
 	return decomp;
 }
 
+// ET_REL keeps the addends for DWARF offsets in .rela.debug_*.
+// Resolve absolute references on the private section copy only. References
+// into other debug sections are offsets, while code and data use addresses.
+static void dwarf_apply_rela(RBinFile *bf, RBinSection *section, ut8 *buf, ut64 size) {
+	RVecRBinReloc *relocs = bf->bo->relocs;
+	if (!relocs || !section->name || !r_str_startswith (section->name, ".debug_") || size < 4) {
+		return;
+	}
+	const bool be = bf->bo->info->big_endian;
+	if (r_buf_read_ble16_at (bf->buf, 16, be) != ET_REL) {
+		return;
+	}
+	const ut16 machine = r_buf_read_ble16_at (bf->buf, 18, be);
+	if (machine != EM_X86_64 && machine != EM_AARCH64) {
+		return;
+	}
+	RBinReloc *rel;
+	R_VEC_FOREACH (relocs, rel) {
+		if (rel->paddr < section->paddr || rel->paddr - section->paddr >= size
+			|| !rel->symbol || !rel->additive || rel->addend < 0) {
+			continue;
+		}
+		const ut64 off = rel->paddr - section->paddr;
+		const bool wide = rel->ntype == (machine == EM_X86_64? R_X86_64_64: R_AARCH64_ABS64);
+		if (!wide && rel->ntype != (machine == EM_X86_64? R_X86_64_32: R_AARCH64_ABS32)) {
+			continue;
+		}
+		if (size - off < (wide? 8: 4)) {
+			continue;
+		}
+		const char *name = rel->symbol->name? r_bin_name_tostring (rel->symbol->name): NULL;
+		ut64 value = rel->addend;
+		if (!name || !r_str_startswith (name, ".debug_")) {
+			if (rel->symbol->vaddr == UT64_MAX || r_add_overflow (rel->symbol->vaddr, value, &value)) {
+				continue;
+			}
+		}
+		if (wide) {
+			r_write_ble64 (buf + off, value, be);
+		} else if (value <= UT32_MAX) {
+			r_write_ble32 (buf + off, value, be);
+		}
+	}
+}
+
 // this function caches full section data in section->bytes, an empty slice marks a failed inflate
 R_IPI const ut8 *dwarf_get_section_bytes(RBinFile *bf, RBinSection *section) {
 	if (section->bytes.ptr) {
@@ -187,6 +232,9 @@ R_IPI const ut8 *dwarf_get_section_bytes(RBinFile *bf, RBinSection *section) {
 	ut8 *buf = r_arena_calloc (bf->arena, section->size + 1);
 	if (R_LIKELY (buf)) {
 		r_buf_read_at (bf->buf, offset, buf, section->size);
+		if (is_elf) {
+			dwarf_apply_rela (bf, section, buf, section->size);
+		}
 	}
 	section->bytes = r_slice (buf, section->size);
 

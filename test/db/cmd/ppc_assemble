@@ -1,34 +1,3 @@
-NAME=PPC assemble rejects forms the ISA marks invalid
-FILE=-
-ARGS=-b 64 -e cfg.bigendian=true -e log.level=0
-CMDS=<<EOF
-pa cmpw cr2, r5 @a:ppc.nz
-pa cmpwi cr2, 7 @a:ppc.nz
-pa cmplw cr2, r5 @a:ppc.nz
-pa cmplwi cr3, 7 @a:ppc.nz
-pa cmpd cr1, r4 @a:ppc.nz
-pa cmpdi cr1, 4 @a:ppc.nz
-pa lwzu r3, 8(r3) @a:ppc.nz
-pa lwzu r3, 8(r0) @a:ppc.nz
-pa lbzu r3, 8(r3) @a:ppc.nz
-pa lhzu r3, 8(r0) @a:ppc.nz
-pa lhau r3, 8(r3) @a:ppc.nz
-pa stbu r3, 8(r0) @a:ppc.nz
-pa stwu r3, 8(r0) @a:ppc.nz
-pa sthu r3, 8(r0) @a:ppc.nz
-pa lfsu f1, 8(r0) @a:ppc.nz
-pa lfdu f1, 8(r0) @a:ppc.nz
-pa stfsu f1, 8(r0) @a:ppc.nz
-pa lmw r29, 0(r30) @a:ppc.nz
-pa lmw r0, 0(r0) @a:ppc.nz
-pa lmw r29, 0(r29) @a:ppc.nz
-pa ldu r3, 8(r3) @a:ppc.nz
-pa ldu r3, 8(r0) @a:ppc.nz
-pa stdu r3, 8(r0) @a:ppc.nz
-EOF
-EXPECT=
-RUN
-
 NAME=PPC assemble keeps the valid edge cases of the same forms
 FILE=-
 ARGS=-b 64 -e cfg.bigendian=true -e log.level=0

@@ -9,6 +9,7 @@
 // resolution (relocs/binds); everything else is common swift ABI logic
 typedef struct r_bin_swift_loader_t {
 	RBinFile *bf;
+	Sdb *kv; // optional loader metadata namespace
 	void *user;
 	// read len bytes at a virtual address, returns the amount read
 	int (*read_at)(void *user, ut64 va, ut8 *buf, int len);
@@ -17,6 +18,18 @@ typedef struct r_bin_swift_loader_t {
 	char *(*slot)(void *user, ut64 va, ut64 *target);
 	// symbols used to name vtable methods and attach members to types
 	RVecRBinSymbol *symbols;
+	// Swizzled, read-only metadata in a 64-bit image, when available
+	ut64 const_va;
+	ut64 const_size;
+	ut64 auth_va, auth_size;
+	ut64 data_va, data_size;
+	ut64 text_va, text_size;
+	bool arm64;
+	ut64 conformances_va, conformances_size;
+	ut64 captures_va, captures_size;
+	ut64 typeref_va, typeref_size;
+	ut64 associated_va, associated_size;
+	ut64 reflstr_va, reflstr_size;
 	// internal state
 	HtUP *symbols_ht;
 	HtPP *mangled_ht;

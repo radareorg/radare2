@@ -34,7 +34,7 @@ EOF
 EXPECT=<<EOF
 0xf00450
 --
-0x00f003ec    3     35 sym._init
+0x00f003ec    3     35 entry.init1
 0x00f00420    1      6 sym.imp.__cxa_finalize
 0x00f00430    1      6 loc.imp.__gmon_start__
 0x00f00440    1      6 sym.imp.__libc_start_main
@@ -48,7 +48,7 @@ EXPECT=<<EOF
 0x00f005c5    1      4 main
 0x00f005d0    4     97 sym.__libc_csu_init
 0x00f00640    1      2 sym.__libc_csu_fini
-0x00f00644    1     20 sym._fini
+0x00f00644    1     20 entry.fini1
 EOF
 RUN
 

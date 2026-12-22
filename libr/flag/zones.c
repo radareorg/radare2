@@ -180,13 +180,13 @@ R_API char *r_flag_zone_list(RFlag *f, int mode) {
 	RStrBuf *sb = r_strbuf_new ("");
 	R_VEC_FOREACH (&f->zones, zi) {
 		if (mode == '*') {
-			r_strbuf_appendf (sb, "'@0x%08"PFMT64x"'fz %s\n", zi->from, zi->name);
-			r_strbuf_appendf (sb, "'f %s %"PFMT64d" 0x%08"PFMT64x"\n", zi->name,
+			r_strbuf_appendf (sb, "'@0x%08" PFMT64x "'fz %s\n", zi->from, zi->name);
+			r_strbuf_appendf (sb, "'f %s %" PFMT64d " 0x%08" PFMT64x "\n", zi->name,
 				zi->to - zi->from, zi->from);
 		} else if (mode == 'q') {
 			r_strbuf_appendf (sb, "%s\n", zi->name);
 		} else {
-			r_strbuf_appendf (sb, "0x%08"PFMT64x"  0x%08"PFMT64x"  %s\n",
+			r_strbuf_appendf (sb, "0x%08" PFMT64x "  0x%08" PFMT64x "  %s\n",
 					zi->from, zi->to, zi->name);
 		}
 	}

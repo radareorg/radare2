@@ -554,3 +554,26 @@ EXPECT=<<EOF
 
 EOF
 RUN
+
+NAME=pdr with asm.lines.split
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 4885c0740548ffc875fbc3
+af
+e asm.lines.split=true
+pdr
+EOF
+EXPECT=<<EOF
+/ 11: fcn.00000000 ();
+| 0x00000000      4885c0         test rax, rax
+| 0x00000003      7405           je 0xa
+| // true: 0x0000000a  false: 0x00000005
+| 0x00000005      48ffc8         dec rax
+| 0x00000008      75fb           jne 5
+| // true: 0x00000005  false: 0x0000000a
+\ 0x0000000a      c3             ret
+
+EOF
+RUN

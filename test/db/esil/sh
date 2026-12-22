@@ -70,6 +70,21 @@ wx 0x323E
 aes
 dr? r2
 dr? sr
+
+aeip
+dr r2=5
+dr sr=0x81
+wx 0x322e
+aes
+dr? r2
+dr? sr
+
+aeip
+dr r2=0x80000000
+dr sr=0x80
+aes
+dr? r2
+dr? sr
 EOF
 EXPECT=<<EOF
 0x000000f7
@@ -79,6 +94,10 @@ EXPECT=<<EOF
 0x00000001
 0x00000000
 0x00000001
+0x0000000b
+0x00000080
+0x00000000
+0x00000081
 EOF
 RUN
 
@@ -846,59 +865,159 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=DMULS.W Rm,Rn
-FILE=malloc://0x200
+NAME=DIV1 adds or subtracts for all four Q and M combinations
+FILE=hex://3124312431243124
+ARGS=-a sh -e cfg.bigendian=true
 CMDS=<<EOF
-e asm.arch=sh
-e cfg.bigendian=true
 aei
-wx 0x312D
+dr r1=0x80000000
+dr r2=0x12345678
+dr sr=0
+aes
+dr? r1
+dr? sr
+dr r1=0x40000000
+dr r2=0x10
+dr sr=0x100
+aes
+dr? r1
+dr? sr
 dr r1=0x12345678
-dr r2=0x76543210
+dr r2=0x1000
+dr sr=0x200
 aes
-dr? mach
-dr? macl
-s 0
-aeip
-dr r1=0xFFFFFF78
-dr r2=0x00043210
+dr? r1
+dr? sr
+dr r1=0x80000001
+dr r2=7
+dr sr=0x301
 aes
-dr? mach
-dr? macl
+dr? r1
+dr? sr
 EOF
 EXPECT=<<EOF
-0x086a1c97
-0x0b88d780
-0xffffffff
-0xfdc56780
+0xedcba988
+0x00000001
+0x80000010
+0x00000001
+0x2468bcf0
+0x00000301
+0xfffffffc
+0x00000301
 EOF
 RUN
 
-NAME=DMULU.L Rm,Rn
-FILE=malloc://0x200
+NAME=DIV1 handles borrow, carry and aliased registers without clobbering SR
+FILE=hex://24312431c43c
+ARGS=-a sh
 CMDS=<<EOF
-e asm.arch=sh
-e cfg.bigendian=true
 aei
-wx 0x3125
+dr r1=0
+dr r2=1
+dr sr=0x80
+aes
+dr? r1
+dr? sr
+dr r1=0x7fffffff
+dr sr=0x181
+aes
+dr? r1
+dr? r2
+dr? sr
+dr r12=0x80000000
+dr sr=0x80
+aes
+dr? r12
+dr? sr
+EOF
+EXPECT=<<EOF
+0xffffffff
+0x00000180
+0x00000000
+0x00000001
+0x00000180
+0x80000000
+0x00000081
+EOF
+RUN
+
+NAME=SHLL16, DIV0U, sixteen DIV1 steps, ROTCL and EXTU.W produce the unsigned quotient
+FILE=hex://28401900043104310431043104310431043104310431043104310431043104310431043124411d61
+ARGS=-a sh
+CMDS=<<EOF
+aei
+dr sr=0x381
+dr r0=0x2345
+dr r1=0x1234abcd
+20aes
+dr? r1
+EOF
+EXPECT=<<EOF
+0x00008424
+EOF
+RUN
+
+NAME=MULS.W and MULU.W multiply the low words and preserve MACH
+FILE=hex://212f212f212f212e
+ARGS=-a sh -e cfg.bigendian=true
+CMDS=<<EOF
+aei
+dr mach=0x1234
+dr r1=0xed30183c
+dr r2=2
+aes
+dr? macl
+dr r1=0xffff
+dr r2=0x80000000
+aes
+dr? macl
+dr r2=0x8000
+aes
+dr? macl
+aes
+dr? macl
+dr? mach
+EOF
+EXPECT=<<EOF
+0x00003078
+0x00000000
+0x00008000
+0x7fff8000
+0x00001234
+EOF
+RUN
+
+NAME=DMULS.L and DMULU.L write the full product while MUL.L preserves MACH
+FILE=hex://312d002831250127312d3125
+ARGS=-a sh -e cfg.bigendian=true
+CMDS=<<EOF
+aei
 dr r1=0x12345678
 dr r2=0x76543210
 aes
-dr? mach
-dr? macl
-s 0
-aeip
-dr r1=0xFFFFFF78
-dr r2=0x00043210
+dr~^mac
+2aes
+dr~^mac
+dr r1=0xffffff78
+dr r2=0x43210
 aes
-dr? mach
-dr? macl
+dr~^mac
+aes
+dr~^mac
+aes
+dr~^mac
 EOF
 EXPECT=<<EOF
-0x086a1c97
-0x0b88d780
-0x0004320f
-0xfdc56780
+mach = 0x086a1c97
+macl = 0x0b88d780
+mach = 0x086a1c97
+macl = 0x0b88d780
+mach = 0x086a1c97
+macl = 0xfdc56780
+mach = 0xffffffff
+macl = 0xfdc56780
+mach = 0x0004320f
+macl = 0xfdc56780
 EOF
 RUN
 
@@ -1084,6 +1203,42 @@ dr? gbr
 EOF
 EXPECT=<<EOF
 0x00012345
+EOF
+RUN
+
+NAME=NEGC subtracts T and preserves the other SR bits even on in-place wraparound
+FILE=hex://612a612a612a622a
+ARGS=-a sh -e cfg.bigendian=true
+CMDS=<<EOF
+aei
+dr r2=0x2fcf9616
+dr sr=0x100
+aes
+dr? r1
+dr? sr
+dr r2=0
+aes
+dr? r1
+dr? sr
+dr sr=0x100
+aes
+dr? r1
+dr? sr
+dr r2=0xffffffff
+dr sr=0x101
+aes
+dr? r2
+dr? sr
+EOF
+EXPECT=<<EOF
+0xd03069ea
+0x00000101
+0xffffffff
+0x00000101
+0x00000000
+0x00000100
+0x00000000
+0x00000101
 EOF
 RUN
 
@@ -1331,124 +1486,79 @@ ff
 EOF
 RUN
 
-NAME=MAC.L adds the 64 bit product to MAC
-FILE=malloc://0x200
+NAME=MAC.L advances both operands, carries into MACH and saturates at 48 bits
+# R1 points to 3. R2 reads -2, then pairs (2,3), (65536,65537), (1,1) and (INT_MAX,INT_MAX).
+FILE=hex://012f022f022f022f022f000900000003fffffffe0000000200000003000100000001000100000001000000017fffffff7fffffff
+ARGS=-a sh -e cfg.bigendian=true
 CMDS=<<EOF
-e asm.arch=sh
-e cfg.bigendian=true
 aei
-wx 012f
-wv4 3 @ 0x100
-wv4 4294967294 @ 0x110
-dr r1=0x100
-dr r2=0x110
-dr sr=0
-dr mach=0
+dr r1=12
+dr r2=16
 dr macl=10
 aes
-dr? mach
-dr? macl
+dr~^mac
 dr? r1
-EOF
-EXPECT=<<EOF
-0x00000000
-0x00000004
-0x00000104
-EOF
-RUN
-
-NAME=MAC.L carries into MACH
-FILE=malloc://0x200
-CMDS=<<EOF
-e asm.arch=sh
-e cfg.bigendian=true
-aei
-wx 012f
-wv4 65536 @ 0x100
-wv4 65536 @ 0x110
-dr r1=0x100
-dr r2=0x110
-dr sr=0
-dr mach=0
-dr macl=4294901760
+dr? r2
+dr macl=0
 aes
-dr? mach
 dr? macl
-EOF
-EXPECT=<<EOF
-0x00000001
-0xffff0000
-EOF
-RUN
-
-NAME=MAC.L saturates to 48 bits when S is set
-FILE=malloc://0x200
-CMDS=<<EOF
-e asm.arch=sh
-e cfg.bigendian=true
-aei
-wx 012f
-wv4 2147483647 @ 0x100
-wv4 2147483647 @ 0x110
-dr r1=0x100
-dr r2=0x110
+dr? r2
+dr macl=0xffff0000
+aes
+dr~^mac
 dr sr=2
-dr mach=32767
-dr macl=4294967295
+dr mach=0x0000ffff
+dr macl=0xffffffff
 aes
-dr? mach
-dr? macl
+dr~^mac
+aes
+dr~^mac
 EOF
 EXPECT=<<EOF
-0x00007fff
-0xffffffff
+mach = 0x00000000
+macl = 0x00000004
+0x00000010
+0x00000014
+0x00000006
+0x0000001c
+mach = 0x00000002
+macl = 0x00000000
+mach = 0x00000000
+macl = 0x00000000
+mach = 0x00007fff
+macl = 0xffffffff
 EOF
 RUN
 
-NAME=MAC.W adds the product to the 64 bit MAC
-FILE=malloc://0x200
+NAME=MAC.W advances both operands and saturates MACL when S is set
+# R1 points to -1. R2 reads 3, then pairs (2,3) and (32767,32767).
+FILE=hex://412f422f422fffff0003000200037fff7fff
+ARGS=-a sh -e cfg.bigendian=true
 CMDS=<<EOF
-e asm.arch=sh
-e cfg.bigendian=true
 aei
-wx 412f
-wv2 65535 @ 0x100
-wv2 3 @ 0x110
-dr r1=0x100
-dr r2=0x110
-dr sr=0
-dr mach=0
+dr r1=6
+dr r2=8
 dr macl=5
 aes
-dr? mach
-dr? macl
+dr~^mac
 dr? r1
-EOF
-EXPECT=<<EOF
-0x00000000
-0x00000002
-0x00000102
-EOF
-RUN
-
-NAME=MAC.W saturates MACL when S is set
-FILE=malloc://0x200
-CMDS=<<EOF
-e asm.arch=sh
-e cfg.bigendian=true
-aei
-wx 412f
-wv2 32767 @ 0x100
-wv2 32767 @ 0x110
-dr r1=0x100
-dr r2=0x110
+dr? r2
+dr macl=0
+aes
+dr? macl
+dr? r2
 dr sr=2
-dr mach=0
-dr macl=2147483647
+dr macl=0x7ffffffe
 aes
 dr? macl
 EOF
 EXPECT=<<EOF
+mach = 0x00000000
+macl = 0x00000002
+0x00000008
+0x0000000a
+0x00000006
+0x0000000e
 0x7fffffff
 EOF
 RUN
@@ -1510,5 +1620,36 @@ EOF
 EXPECT=<<EOF
 0x00000002
 0x00000000
+EOF
+RUN
+
+NAME=MOV with post-increment handles aliased and distinct registers
+FILE=malloc://0x200
+CMDS=<<EOF
+e asm.arch=sh
+e cfg.bigendian=true
+aei
+wx 6334633563366344
+wx 7f00ff800102030480 @ 0x108
+dr r3=0x108
+aes
+dr? r3
+dr r3=0x10a
+aes
+dr? r3
+dr r3=0x10c
+aes
+dr? r3
+dr r4=0x110
+aes
+dr? r3
+dr? r4
+EOF
+EXPECT=<<EOF
+0x0000007f
+0xffffff80
+0x01020304
+0xffffff80
+0x00000111
 EOF
 RUN

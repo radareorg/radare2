@@ -194,6 +194,15 @@ enum {
 	R_ANAL_FCN_TYPE_ANY = -1       /* all the bits set */
 };
 
+// Function provenance is independent of linkage and calling convention.
+typedef enum {
+	R_ANAL_FCN_ORIGIN_UNKNOWN = 0,
+	R_ANAL_FCN_ORIGIN_APP,
+	R_ANAL_FCN_ORIGIN_LIB,
+	R_ANAL_FCN_ORIGIN_SYS,
+	R_ANAL_FCN_ORIGIN_RT
+} RAnalFcnOrigin;
+
 // values are stored in projects, append only
 typedef enum {
 	R_ANAL_FCN_ATTR_NORETURN = 1 << 0,
@@ -366,6 +375,9 @@ typedef struct r_anal_function_t {
 	int stack_pop; // PRIVATE, inferred callee-popped argument bytes
 	int ninstr;
 	bool folded;
+	ut8 origin; // RAnalFcnOrigin
+	const char *module; // declaring module and object, interned in anal->constpool
+	const char *object;
 	ut32 attrs; // RAnalFcnAttr bits
 	bool has_changed; // true if function may have changed since last anaysis TODO: set this attribute where necessary
 	bool bp_frame;
@@ -480,6 +492,7 @@ typedef struct r_anal_options_t {
 	bool flagends;
 	bool flagbounds;
 	bool zigndups;
+	ut8 zign_origin; // fallback RAnalFcnOrigin for unclassified matches
 	bool icods; // R2_600 -- add anal.icods or anal.xrefs.indirect references. needed for stm8 at least
 	char *tparser;
 	bool dynprefix;
@@ -1330,6 +1343,9 @@ R_API int r_anal_function_resize(RAnalFunction *fcn, int newsize);
 R_API bool r_anal_function_purity(RAnalFunction *fcn);
 R_API bool r_anal_function_set_attr(RAnalFunction *fcn, RAnalFcnAttr attr, bool enable);
 // NULL once idx is past the last attribute
+R_API void r_anal_function_set_owner(RAnalFunction *fcn, const char *module, const char *object);
+R_API const char *r_anal_function_origin_name(RAnalFcnOrigin origin);
+R_API bool r_anal_function_origin_parse(const char *name, RAnalFcnOrigin *origin);
 R_API const RAnalFcnAttrInfo *r_anal_function_attr_info(size_t idx);
 // one letter per attribute ("NT") or comma separated names ("noreturn,thunk")
 R_API char *r_anal_function_attrs_tostring(ut32 attrs, bool verbose);

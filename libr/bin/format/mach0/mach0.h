@@ -115,7 +115,7 @@ struct reloc_t {
 	ut8 type;
 	ut64 ntype;
 	int ord;
-	char name[256];
+	const char *name; // borrowed from the Mach-O relocation name pool
 	bool external;
 	bool pc_relative;
 	ut8 size;
@@ -257,6 +257,7 @@ struct MACH0_(obj_t) {
 	RVecRBinImport imports_cache;
 	bool relocs_loaded;
 	RSkipList *relocs_cache;
+	RStrConstPool reloc_names;
 	RVecRBinReloc reloc_fixups;
 	ut8 *internal_buffer;
 	int internal_buffer_size;
@@ -267,6 +268,8 @@ struct MACH0_(obj_t) {
 	RInterval lastrange;
 	ut64 lastrange_pa;
 	ut64 objc_lists_size; // bytes of all the objc lists walked so far
+	ut64 objc_names_size; // bytes of all the names kept for the entries of those lists
+	struct r_bin_read_cache_t *class_cache;
 };
 
 typedef struct {
@@ -294,6 +297,7 @@ bool MACH0_(load_sections_vec)(RBinFile *bf);
 R_OWNED char *MACH0_(section_name)(struct MACH0_(obj_t) *mo, int index, ut32 *perm);
 const bool MACH0_(load_symbols)(struct MACH0_(obj_t) *mo);
 void MACH0_(pull_symbols)(struct MACH0_(obj_t) *mo, RBinSymbolCallback cb, void *user);
+void MACH0_(fill_import)(RBin *rbin, const char *orig_name, RBinImport *imp);
 RVecRBinImport *MACH0_(load_imports)(RBinFile* bf, struct MACH0_(obj_t) *bin);
 const RSkipList *R_UNOWNED MACH0_(load_relocs)(struct MACH0_(obj_t) *bin);
 struct addr_t *MACH0_(get_entrypoint)(struct MACH0_(obj_t) *bin);

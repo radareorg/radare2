@@ -207,33 +207,21 @@ invalid
 EOF
 RUN
 
-NAME=aom-evm for capstone
-REQUIRE=cs5
-FILE=malloc://512
+NAME=aom-evm includes current opcode names
+REQUIRE=cs5+
+FILE=hex://00
+ARGS=-a evm -b 32
 CMDS=<<EOF
-e asm.arch=evm
-e asm.bits=32
 aom
+aom 0x49
+aom 0x5f
 aoml~?
 EOF
 EXPECT=<<EOF
 stop
-134
-EOF
-RUN
-
-NAME=aom-evm for capstone (cs6)
-REQUIRE=cs6
-FILE=malloc://512
-CMDS=<<EOF
-e asm.arch=evm
-e asm.bits=32
-aom
-aoml~?
-EOF
-EXPECT=<<EOF
-stop
-146
+blobhash
+push0
+149
 EOF
 RUN
 
@@ -499,6 +487,31 @@ EOF
 EXPECT=<<EOF
 8,rsp,-=
 
+EOF
+RUN
+
+NAME=aof keeps RISC-V division by zero non-trapping
+FILE=hex://33d7c502b3f7c50233c50502
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+aei
+ar a1=7
+ar a2=0
+ae $(aof a4)
+ae $(aof a5 @ 4)
+ar a4
+ar a5
+ar a2=2
+ae $(aof a4)
+ae $(aof a0 @ 8)
+ar a4
+ar a0
+EOF
+EXPECT=<<EOF
+0xffffffffffffffff
+0x00000007
+0x00000003
+0xffffffffffffffff
 EOF
 RUN
 
@@ -791,5 +804,36 @@ opcode: invalid
 invalid
 opcode: unaligned
 unaligned
+EOF
+RUN
+
+NAME=ao and aoj preserve negative stack deltas
+FILE=hex://c3
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+ao 1~stackptr
+aoj 1~{[0].stackptr}
+EOF
+EXPECT=<<EOF
+stackptr: -8
+-8
+EOF
+RUN
+
+NAME=ao with an oversized size hint in an invalid instruction
+FILE=malloc://512
+ARGS=-a riscv -b 64
+TIMEOUT=20
+CMDS=<<EOF
+wx 13000000ffffffff
+ahs 2147483647 @ 4
+ao 3~size
+aos 3
+EOF
+EXPECT=<<EOF
+size: 4
+size: 2147483647
+2147483651
 EOF
 RUN

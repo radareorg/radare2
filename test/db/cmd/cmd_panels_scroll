@@ -336,3 +336,117 @@ EXPECT=<<EOF
 0
 EOF
 RUN
+
+NAME=panels linear decompiler crosses a gap in both directions
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+"$capture=v @e:scr.interactive=true > $panel"
+e scr.wheel=false
+e scr.utf8=false
+e scr.cols=140
+e scr.rows=26
+wx 31c0c39031dbc331c9c3
+af first
+af second @4
+af third @7
+s 3
+<epdcl\nQ
+v @e:scr.interactive=true > /dev/null
+<Q
+$capture > /dev/null
+cat $panel~void first~?
+cat $panel~nop~?
+cat $panel~void second~?
+cat $panel~void third~?
+<jQ
+$capture > /dev/null
+cat $panel~0x00000004]~?
+<kQ
+$capture > /dev/null
+cat $panel~0x00000002]~?
+s
+pdc @ 4~void third~?
+EOF
+EXPECT=<<EOF
+1
+1
+1
+1
+1
+1
+0x3
+0
+EOF
+RUN
+
+NAME=panels linear decompiler reuses only the functions that fit
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+"$capture=v @e:scr.interactive=true > $panel"
+e scr.wheel=false
+e scr.utf8=false
+e scr.cols=140
+e scr.rows=14
+wx 31c0c39031dbc331c9c3
+af first
+af second @4
+af third @7
+f calls=0
+"$viewo=f calls=calls+1;pd:co"
+e cmd.pdc=$view
+<epdcl\njkQ
+$capture > /dev/null
+?v calls
+cat $panel~void second~?
+cat $panel~void third~?
+EOF
+EXPECT=<<EOF
+0x2
+1
+0
+EOF
+RUN
+
+NAME=panels star leaves disassembly unchanged and both decompiler views are selectable
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+"$capture=v @e:scr.interactive=true > $panel"
+e scr.wheel=false
+e scr.utf8=false
+e scr.cols=140
+e scr.rows=26
+wx 31c0c39031dbc331c9c3
+af first
+af second @4
+af third @7
+<*Q
+v @e:scr.interactive=true > /dev/null
+<Q
+$capture > /dev/null
+cat $panel~Disassembly~?
+<epdc\nQ
+v @e:scr.interactive=true > /dev/null
+<Q
+$capture > /dev/null
+cat $panel~void first~?
+cat $panel~void second~?
+"<\x22JJJj Q"
+v @e:scr.interactive=true > /dev/null
+<Q
+$capture > /dev/null
+cat $panel~Linear Decompiler~?
+cat $panel~void first~?
+cat $panel~void second~?
+EOF
+EXPECT=<<EOF
+1
+1
+0
+1
+1
+1
+EOF
+RUN

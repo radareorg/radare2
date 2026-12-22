@@ -7,131 +7,123 @@
 #if WANT_ZIP
 #include <zip.h>
 
-static RFSFile *fs_zip_open(RFSRoot *root, const char *path, bool create) {
-	R_LOG_INFO ("zip.open (%s)", path);
-	// struct zip * zipArch = zip_open (archivename, perm, &zip_errorp);
-#if 0
-	char *enc_uri = enbase (path);
-	char *cmd = r_str_newf ("m %s", enc_uri);
-	free (enc_uri);
-	char *res = root->zipb.system (root->zipb.zip, cmd);
-	R_FREE (cmd);
-	if (res) {
-		ut32 size = 0;
-		if (sscanf (res, "%u", &size) != 1) {
-			size = 0;
-		}
-		R_FREE (res);
-		if (size == 0) {
-			return NULL;
-		}
-	}
+typedef struct {
+	zip_t *archive;
+	zip_file_t *member;
+	ut64 index, cursor;
+} ZipHandle;
 
-	struct zip_file *zFile = zip_fopen_index (za, zfo->entry, 0);
-	if (!zFile) {
-		zip_close (za);
-		return false;
-	}
-#endif
-	if (true) {
-		RFSFile *file = r_fs_file_new (root, path);
-		if (!file) {
-			return NULL;
-		}
-		file->ptr = NULL;
-		file->size = 0;
-		return file;
-	}
-	return NULL;
-}
-
-static int fs_zip_read(RFSFile *file, ut64 addr, int len) {
-	char *abs_path = r_fs_file_copy_abs_path (file);
-	if (!abs_path) {
-		return -1;
-	}
-#if 0
-	zip_fread (zf, buf, sb.size);
-	//r_buf_set_bytes (zfo->b, buf, sb.size);
-
-	RFSRoot *root = file->root;
-	char *enc_uri = enbase (abs_path);
-	free (abs_path);
-	char *cmd = r_str_newf ("mg %s 0x%08"PFMT64x" %d", enc_uri, addr, len);
-	free (enc_uri);
-	if (!cmd) {
-		return -1;
-	}
-	char *res = root->zipb.system (root->zipb.zip, cmd);
-	R_FREE (cmd);
-	if (res) {
-		int encoded_size = strlen (res);
-		if (encoded_size != len * 2) {
-			R_LOG_ERROR ("Unexpected size (%d vs %d)", encoded_size, len * 2);
-			R_FREE (res);
-			return -1;
-		}
-		file->data = (ut8 *) calloc (1, len);
-		if (!file->data) {
-			R_FREE (res);
-			return -1;
-		}
-		int ret = r_hex_str2bin (res, file->data);
-		if (ret != len) {
-			R_LOG_ERROR ("Inconsistent read");
-			R_FREE (file->data);
-		}
-		R_FREE (res);
-		return ret;
-	}
-#endif
-	free (abs_path);
-	return -1;
-}
-
-static void fs_zip_close(RFSFile *file) {
-	// fclose (file->ptr);
-}
-
-static RList *fs_zip_dir(RFSRoot *root, const char *path, R_UNUSED ut64 id, R_UNUSED int view) {
-	// zip_open_from_source spills the buffer into a temporary file
+static zip_t *fs_zip_archive(RFSRoot *root) {
 	if (r_sandbox_enable (false)) {
 		R_LOG_ERROR ("Sandbox prevents listing zip mounts");
 		return NULL;
 	}
-	ut64 addr = 0;
-	RIOMap *map = root->iob.map_get_at (root->iob.io, addr);
+	RIOMap *map = root->iob.map_get_at (root->iob.io, root->delta);
 	if (!map) {
-		R_LOG_ERROR ("no map");
 		return NULL;
 	}
-	int size = r_itv_size (map->itv);
-	// r_unref (map);
-	int buflen = size;
-	ut8 *buf = calloc (buflen, 1);
-	if (!buf) {
-		R_LOG_ERROR ("cannot allocate %d bytes", buflen);
+	ut64 size = r_itv_end (map->itv) - root->delta;
+	if (!size || size > INT_MAX) {
+		R_LOG_ERROR ("ZIP map exceeds IO read range");
 		return NULL;
 	}
-	int res = root->iob.read_at (root->iob.io, 0, buf, buflen);
-	if (res != buflen) {
-		R_LOG_ERROR ("io read problems");
+	ut8 *buf = malloc (size);
+	if (!buf || root->iob.read_at (root->iob.io, root->delta, buf, size) != size) {
 		free (buf);
 		return NULL;
 	}
-	// open dir and enumerate files
 	zip_error_t error;
-	zip_source_t *zs = zip_source_buffer_create (buf, buflen, 0, &error);
+	zip_source_t *zs = zip_source_buffer_create (buf, size, 1, &error);
 	if (!zs) {
 		free (buf);
 		return NULL;
 	}
-	int _flags = 0;
-	zip_t *za = zip_open_from_source (zs, _flags, &error);
+	zip_t *za = zip_open_from_source (zs, ZIP_RDONLY, &error);
 	if (!za) {
-		R_LOG_ERROR ("failed to open zip from source");
 		zip_source_free (zs);
-		free (buf);
+	}
+	return za;
+}
+
+static RFSFile *fs_zip_open(RFSRoot *root, const char *path, bool create) {
+	if (create || !*path || r_str_endswith (path, "/")) {
+		return NULL;
+	}
+	zip_t *za = fs_zip_archive (root);
+	if (!za) {
+		return NULL;
+	}
+	zip_int64_t idx = zip_name_locate (za, *path == '/'? path + 1: path, 0);
+	zip_stat_t sb;
+	zip_stat_init (&sb);
+	if (idx < 0 || zip_stat_index (za, idx, 0, &sb) < 0) {
+		zip_close (za);
+		return NULL;
+	}
+	RFSFile *file = r_fs_file_new (root, path);
+	if (!file) {
+		zip_close (za);
+		return NULL;
+	}
+	ZipHandle *h = R_NEW0 (ZipHandle);
+	h->archive = za;
+	h->index = idx;
+	file->ptr = h;
+	file->type = 'f';
+	file->size = sb.size;
+	return file;
+}
+
+static int fs_zip_read(RFSFile *file, ut64 addr, int len) {
+	ZipHandle *h = file->ptr;
+	if (!h || len < 0) {
+		return -1;
+	}
+	if (addr >= file->size || !len) {
+		return 0;
+	}
+	// The decoder is forward only. Reopen for backwards reads and
+	// discard the prefix in bounded chunks instead of expanding a member.
+	if (h->member && addr < h->cursor) {
+		zip_fclose (h->member);
+		h->member = NULL;
+	}
+	if (!h->member) {
+		h->member = zip_fopen_index (h->archive, h->index, 0);
+		if (!h->member) {
+			return -1;
+		}
+		h->cursor = 0;
+	}
+	ut8 scratch[8192];
+	while (h->cursor < addr) {
+		zip_int64_t n = zip_fread (h->member, scratch, R_MIN (sizeof (scratch), addr - h->cursor));
+		if (n <= 0) {
+			return -1;
+		}
+		h->cursor += n;
+	}
+	zip_int64_t n = zip_fread (h->member, file->data, R_MIN (len, file->size - addr));
+	if (n > 0) {
+		h->cursor += n;
+	}
+	return n;
+}
+
+static void fs_zip_close(RFSFile *file) {
+	ZipHandle *h = file->ptr;
+	if (h) {
+		if (h->member) {
+			zip_fclose (h->member);
+		}
+		zip_close (h->archive);
+		R_FREE (file->ptr);
+	}
+}
+
+static RList *fs_zip_dir(RFSRoot *root, const char *path, R_UNUSED ut64 id, R_UNUSED int view) {
+	zip_t *za = fs_zip_archive (root);
+	if (!za) {
 		return NULL;
 	}
 	int num_entries = zip_get_num_files (za);
@@ -187,9 +179,7 @@ static RList *fs_zip_dir(RFSRoot *root, const char *path, R_UNUSED ut64 id, R_UN
 		}
 	}
 	ht_pp_free (names);
-	// the archive owns zs after a successful open
 	zip_close (za);
-	free (buf);
 	if (!hasdir || failed) {
 		r_list_free (list);
 		list = NULL;

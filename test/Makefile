@@ -40,6 +40,9 @@ eval-plugin: scripts/eval_plugin.$(EXT_SO)
 http-sandbox:
 	python3 scripts/test-http-sandbox.py
 
+r2agent:
+	python3 scripts/test-r2agent.py
+
 keystone: bins
 	${RUNTEST} db/extras/asm/x86.ks_*
 
@@ -102,4 +105,4 @@ unit unit-tests: bins
 	PATH="$(BINDIR):$(PATH)" \
 		$(MAKE) -C unit run
 
-.PHONY: all clean unit install uninstall r2r-tests r2k eval-plugin fuzz-tests keystone swf dwarf yara unit-tests indent-check
+.PHONY: all clean unit install uninstall r2r-tests r2k r2agent eval-plugin fuzz-tests keystone swf dwarf yara unit-tests indent-check

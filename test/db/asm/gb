@@ -94,12 +94,12 @@ ad "bit 7, d" cb7a
 ad "bit 7, e" cb7b
 ad "bit 7, h" cb7c
 ad "bit 7, l" cb7d
-d "call 0x0000" cd0000
-d "call C, 0x0000" dc0000
-d "call Z, 0x0000" cc0000
-d "call nC, 0x0000" d40000
-d "call nZ, 0x0000" c40000
-d "ccf" 3f
+ad "call 0x0000" cd0000
+ad "call C, 0x0000" dc0000
+ad "call Z, 0x0000" cc0000
+ad "call nC, 0x0000" d40000
+ad "call nZ, 0x0000" c40000
+ad "ccf" 3f
 ad "cp 0x00" fe00
 ad "cp [hl]" be
 ad "cp a" bf
@@ -109,46 +109,46 @@ ad "cp d" ba
 ad "cp e" bb
 ad "cp h" bc
 ad "cp l" bd
-d "cpl" 2f
-d "daa" 27
+ad "cpl" 2f
+ad "daa" 27
 ad "dec [hl]" 35
-d "dec a" 3d
-d "dec b" 05
-d "dec bc" 0b
-d "dec c" 0d
-d "dec d" 15
-d "dec de" 1b
-d "dec e" 1d
-d "dec h" 25
-d "dec hl" 2b
-d "dec l" 2d
-d "dec sp" 3b
-d "di" f3
-d "ei" fb
-d "halt" 76
-d "inc [hl]" 34
-d "inc a" 3c
-d "inc b" 04
-d "inc bc" 03
-d "inc c" 0c
-d "inc d" 14
-d "inc de" 13
-d "inc e" 1c
-d "inc h" 24
-d "inc hl" 23
-d "inc l" 2c
-d "inc sp" 33
-d "jp 0x0000" c30000
-d "jp C, 0x0000" da0000
-d "jp Z, 0x0000" ca0000
-d "jp hl" e9
-d "jp nC, 0x0000" d20000
-d "jp nZ, 0x0000" c20000
-d "jr 0x00" 1800
-d "jr C, 0x00" 3800
-d "jr Z, 0x00" 2800
-d "jr nC, 0x00" 3000
-d "jr nZ, 0x00" 2000
+ad "dec a" 3d
+ad "dec b" 05
+ad "dec bc" 0b
+ad "dec c" 0d
+ad "dec d" 15
+ad "dec de" 1b
+ad "dec e" 1d
+ad "dec h" 25
+ad "dec hl" 2b
+ad "dec l" 2d
+ad "dec sp" 3b
+ad "di" f3
+ad "ei" fb
+ad "halt" 76
+ad "inc [hl]" 34
+ad "inc a" 3c
+ad "inc b" 04
+ad "inc bc" 03
+ad "inc c" 0c
+ad "inc d" 14
+ad "inc de" 13
+ad "inc e" 1c
+ad "inc h" 24
+ad "inc hl" 23
+ad "inc l" 2c
+ad "inc sp" 33
+ad "jp 0x0000" c30000
+ad "jp C, 0x0000" da0000
+ad "jp Z, 0x0000" ca0000
+ad "jp hl" e9
+ad "jp nC, 0x0000" d20000
+ad "jp nZ, 0x0000" c20000
+ad "jr 0x00" 1800
+ad "jr C, 0x00" 3800
+ad "jr Z, 0x00" 2800
+ad "jr nC, 0x00" 3000
+ad "jr nZ, 0x00" 2000
 ad "ld [0x0000], a" ea0000
 ad "ld [0x0000], sp" 080000
 ad "ld [0xff00 + c], a" e2
@@ -351,10 +351,18 @@ ad "ld l, h" 6c
 ad "ld l, l" 6d
 ad "ld sp, 0x0000" 310000
 ad "ld sp, hl" f9
-d "ldd [hl], a" 32
-d "ldd a, [hl]" 3a
-d "ldi [hl], a" 22
-d "ldi a, [hl]" 2a
+ad "ldd [hl], a" 32
+ad "ldd a, [hl]" 3a
+ad "ldi [hl], a" 22
+ad "ldi a, [hl]" 2a
+a "ldd [hl],a" 32
+a "ldd a,[hl]" 3a
+a "ldi [hl],a" 22
+a "ldi a,[hl]" 2a
+!a "ldi a, [hl+]"
+!a "ldd [hl], sp"
+!a "ldi [bc], a"
+!a "ldd a, [hl], b"
 ad "nop" 00
 ad "or 0x00" f600
 ad "or [hl]" b6
@@ -365,14 +373,14 @@ ad "or d" b2
 ad "or e" b3
 ad "or h" b4
 ad "or l" b5
-d "pop af" f1
-d "pop bc" c1
-d "pop de" d1
-d "pop hl" e1
-d "push af" f5
-d "push bc" c5
-d "push de" d5
-d "push hl" e5
+ad "pop af" f1
+ad "pop bc" c1
+ad "pop de" d1
+ad "pop hl" e1
+ad "push af" f5
+ad "push bc" c5
+ad "push de" d5
+ad "push hl" e5
 ad "res 0, [hl]" cb86
 ad "res 0, a" cb87
 ad "res 0, b" cb80
@@ -437,12 +445,12 @@ ad "res 7, d" cbba
 ad "res 7, e" cbbb
 ad "res 7, h" cbbc
 ad "res 7, l" cbbd
-d "ret C" d8
-d "ret Z" c8
-d "ret nC" d0
-d "ret nZ" c0
-d "ret" c9
-d "reti" d9
+ad "ret C" d8
+ad "ret Z" c8
+ad "ret nC" d0
+ad "ret nZ" c0
+ad "ret" c9
+ad "reti" d9
 ad "rl [hl]" cb16
 ad "rl a" cb17
 ad "rl b" cb10
@@ -451,7 +459,7 @@ ad "rl d" cb12
 ad "rl e" cb13
 ad "rl h" cb14
 ad "rl l" cb15
-d "rla" 17
+ad "rla" 17
 ad "rlc [hl]" cb06
 ad "rlc a" cb07
 ad "rlc b" cb00
@@ -460,7 +468,7 @@ ad "rlc d" cb02
 ad "rlc e" cb03
 ad "rlc h" cb04
 ad "rlc l" cb05
-d "rlca" 07
+ad "rlca" 07
 ad "rr [hl]" cb1e
 ad "rr a" cb1f
 ad "rr b" cb18
@@ -469,7 +477,7 @@ ad "rr d" cb1a
 ad "rr e" cb1b
 ad "rr h" cb1c
 ad "rr l" cb1d
-d "rra" 1f
+ad "rra" 1f
 ad "rrc [hl]" cb0e
 ad "rrc a" cb0f
 ad "rrc b" cb08
@@ -478,14 +486,14 @@ ad "rrc d" cb0a
 ad "rrc e" cb0b
 ad "rrc h" cb0c
 ad "rrc l" cb0d
-d "rst 0" c7
-d "rst 16" d7
-d "rst 24" df
-d "rst 32" e7
-d "rst 40" ef
-d "rst 48" f7
-d "rst 56" ff
-d "rst 8" cf
+ad "rst 0" c7
+ad "rst 16" d7
+ad "rst 24" df
+ad "rst 32" e7
+ad "rst 40" ef
+ad "rst 48" f7
+ad "rst 56" ff
+ad "rst 8" cf
 ad "sbc 0x00" de00
 ad "sbc [hl]" 9e
 ad "sbc a" 9f
@@ -495,7 +503,7 @@ ad "sbc d" 9a
 ad "sbc e" 9b
 ad "sbc h" 9c
 ad "sbc l" 9d
-d "scf" 37
+ad "scf" 37
 ad "set 0, [hl]" cbc6
 ad "set 0, a" cbc7
 ad "set 0, b" cbc0
@@ -640,7 +648,6 @@ a "add a, 16+8" c618
 
 a "jp [hl]" e9
 a "jp [HL]" e9
-a "jp hl" e9
 
 # Whole operands and high-memory addressing aliases
 a "ld a, [65280 + c]" f2
@@ -685,3 +692,107 @@ a "bit (1+1), [ HL ]" cb56
 a "res 0, B" cb80
 a "set 0, B" cbc0
 a "rlc B" cb00
+a "LDI	[ HL ],A" 22
+a "ADD HL, SP" 39
+!a "nop junk"
+!a "halt x"
+!a "reti x"
+!a "stop junk"
+!a "inc bc, de"
+!a "dec [hl]junk"
+!a "push af, bc"
+!a "pop hlx"
+!a "ret nz, 3"
+!a "rst bogus"
+!a "rst 7"
+
+!a "ld b, [0x1234]"
+!a "ld c, [bc]"
+!a "ld [hl], [bc]"
+!a "ld bc, [0x1234]"
+!a "ld a, [0xff01+c]"
+!a "ld [0xff01+c], a"
+!a "ld a, [0xff00+bc]"
+!a "ld a, [0x ff00+c]"
+!a "ld [0x ff00+c], a"
+!a "ld b, [c]"
+!a "ld [c], b"
+!a "ld b, [0xff00+c]"
+!a "ld [0xff00+c], b"
+!a "ld [c], sp"
+!a "ld [0xff00+c], sp"
+!a "ld [0xff01+c], sp"
+!a "ld b, ([bc])"
+!a "ld b, bogus"
+!a "ld bogus, b"
+!a "ld [hl], bogus"
+!a "ld [hl], [hl]"
+!a "ld a, [0xff00 junk]"
+!a "ld [0xff00 junk], a"
+!a "ld b, 0junk"
+!a "ld b, 0 1"
+!a "ld b, (0) 1"
+!a "ld b, 0)"
+!a "ld b, (0"
+!a "ld b, 0+"
+!a "ld b, 0/0"
+!a "ld bc, bogus"
+!a "ld hl, sp+bogus"
+!a "ld a, [c junk]"
+!a "ldh a, [0x100]"
+!a "ldh a, [0x10000]"
+!a "ldh [c], sp"
+!a "ldh [0xff00], sp"
+!a "ldh a, [bc]"
+!a "ldh a, [0xff01+c]"
+!a "ldh a, [rUnknown]"
+!a "ldh b, [rSB]"
+!a "add a, [bc]"
+!a "adc a, ([hl])"
+!a "sub bogus"
+!a "sbc a, 0 junk"
+!a "and [bc]"
+!a "xor bc"
+!a "or bogus"
+!a "cp 0junk"
+!a "add sp, bogus"
+!a "bit bogus, a"
+!a "bit 0 junk, a"
+!a "bit 8, a"
+!a "bit 0, bogus"
+!a "res 0, bc"
+!a "set 0, [hl]junk"
+!a "rlc bc"
+!a "rlc bogus"
+!a "rr [hl]junk"
+!a "rlc"
+!a "bit"
+!a "ld"
+!a "ldh"
+!a "ld a,"
+!a "ld ,a"
+!a "ld a, b, c"
+!a "ld a, 256"
+!a "and 300"
+!a "add sp, 256"
+!a "ld hl, 65536"
+!a "ld a, [65536]"
+!a "jp nz, 65536"
+!a "call z, 65536"
+!a "jr 300"
+!a "jr 0x1000"
+!a "jr 256"
+!a "jr -129"
+!a "jr nz,0x500"
+!a "jr z,-129"
+!a "jr nc,256"
+!a "jr (0xffffffffffffffff)"
+!a "jr nc, -(0xffffffffffffffff)"
+!a "jr junk"
+!a "jr 0+"
+!a "jr nz,1junk"
+!a "jr z,1/0"
+!a "jr c,(0) 1"
+!a "jr brokenNZ,7"
+!a "jr old c,7"
+!a "jr nc,"

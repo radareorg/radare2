@@ -206,3 +206,60 @@ EXPECT=<<EOF
 4
 EOF
 RUN
+
+NAME=java replace_classname_value replaces every occurrence in a constant
+FILE=malloc://8192
+CMDS=<<EOF
+e scr.color=0
+wx cafebabe0000003400060100034261720700010100106a6176612f6c616e672f4f626a6563740700030103e8 @ 0
+b 1000
+wow 4c466f6f3b @ 0x2c
+wx 0021000200040000000000000000 @ 0x2c+1000
+oba 0
+java replace_classname_value Foo Baz
+p8 3 @ 0x29
+ps 10 @ 0x2c+990
+java replace_classname_value Baz F
+p8 3 @ 0x29
+ps 6 @ 0x2c+594
+p8 14 @ 0x2c+600
+java replace_classname_value F FooBarBazQuuxFooBarBazQuux
+p8 3 @ 0x29
+ps 56 @ 0x2c+5544
+p8 14 @ 0x2c+5600
+EOF
+EXPECT=<<EOF
+0103e8
+LBaz;LBaz;
+010258
+LF;LF;
+0021000200040000000000000000
+0115e0
+LFooBarBazQuuxFooBarBazQuux;LFooBarBazQuuxFooBarBazQuux;
+0021000200040000000000000000
+EOF
+RUN
+
+NAME=java replace_classname_value rejects a constant that outgrows its length field
+FILE=malloc://70000
+CMDS=<<EOF
+e scr.color=0
+wx cafebabe0000003400060100034261720700010100106a6176612f6c616e672f4f626a65637407000301fde8 @ 0
+b 65000
+wow 4c466f6f3b @ 0x2c
+wx 0021000200040000000000000000 @ 0x2c+65000
+oba 0
+java replace_classname_value Foo Fooo
+p8 3 @ 0x29
+ps 10 @ 0x2c+64990
+p8 14 @ 0x2c+65000
+EOF
+EXPECT=<<EOF
+01fde8
+LFoo;LFoo;
+0021000200040000000000000000
+EOF
+EXPECT_ERR=<<EOF
+ERROR: The renamed constant does not fit in a Utf8 entry
+EOF
+RUN

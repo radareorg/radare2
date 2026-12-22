@@ -115,19 +115,21 @@ R_API char *r_anal_cond_tostring(RAnalCond *cond) {
 
 R_API RAnalCond *r_anal_cond_new_from_op(RAnalOp *op) {
 	R_RETURN_VAL_IF_FAIL (op, NULL);
+	RAnalValue *left = RVecRArchValue_at (&op->srcs, 0);
+	RAnalValue *right = RVecRArchValue_at (&op->srcs, 1);
+	// Some decoders put the left operand of a comparison in the destination slot.
+	if (!right && (op->type & R_ANAL_OP_TYPE_MASK) == R_ANAL_OP_TYPE_CMP) {
+		right = left;
+		left = RVecRArchValue_at (&op->dsts, 0);
+	}
+	if (!left || !right) {
+		return NULL;
+	}
 	RAnalCond *cond = r_anal_cond_new ();
-	if (!cond) {
-		return NULL;
+	if (cond) {
+		cond->left = r_anal_value_clone (left);
+		cond->right = r_anal_value_clone (right);
 	}
-	RAnalValue *src0 = RVecRArchValue_at (&op->srcs, 0);
-	RAnalValue *src1 = RVecRArchValue_at (&op->srcs, 1);
-	if (!src0 || !src1) {
-		r_anal_cond_free (cond);
-		return NULL;
-	}
-	// TODO: use r_ref
-	cond->left = r_anal_value_clone (src0);
-	cond->right = r_anal_value_clone (src1);
 	return cond;
 }
 

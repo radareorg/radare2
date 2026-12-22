@@ -7,6 +7,7 @@
 #define R_LOG_ORIGIN "bin.swift"
 
 #include "swift.h"
+#include "../../i/private.h"
 
 #define MAX_SWIFT_MEMBERS 256
 #define MAX_SWIFT_DEPTH 12 // nested contexts below the outermost one
@@ -42,6 +43,7 @@ typedef struct {
 	ut64 super_addr; // mangled superclass typename (classes only)
 	ut64 fields; // FieldDescriptor vaddr
 	ut64 vtable; // vaddr of the vtable header (classes only)
+	ut64 overrides; // vaddr of the override table header
 } SwiftType;
 
 static bool swift_names_only(RBinFile *bf) {
@@ -215,9 +217,9 @@ static char *swift_context_mangled(RBinSwiftLoader *ld, ut64 va) {
 }
 
 // read a (possibly symbolic) mangled type name at va and return its demangled form
-static char *swift_read_typeref(RBinSwiftLoader *ld, ut64 va) {
+static char *swift_read_typeref_at(RBinSwiftLoader *ld, ut64 va, ut64 left, const char **storage) {
 	ut8 buf[256] = {0};
-	const int n = ld->read_at (ld->user, va, buf, sizeof (buf) - 1);
+	const int n = ld->read_at (ld->user, va, buf, R_MIN (left, sizeof (buf) - 1));
 	if (n < 2) {
 		return NULL;
 	}
@@ -231,11 +233,28 @@ static char *swift_read_typeref(RBinSwiftLoader *ld, ut64 va) {
 			i++;
 		}
 	}
+	if (left != UT64_MAX && i >= n) {
+		return NULL;
+	}
+	if (storage) {
+		// A single symbolic context with optional weak storage, direct or boxed.
+		if (i > 5 && (buf[0] == 1 || buf[0] == 2)) {
+			if (i == 9 && !memcmp (buf + 5, "SgXw", 4)) {
+				*storage = "weak";
+			} else if (i == 13 && !memcmp (buf + 5, "SgXwz_Xx", 8)) {
+				*storage = "weak_box";
+			}
+		}
+	}
 	i = R_MIN (i, n);
 	if (i < 1 || !swift_account (ld, i)) {
 		return NULL;
 	}
 	return r_bin_demangle_swift_typeref (buf, i, va, swift_symref_resolve, ld);
+}
+
+static char *swift_read_typeref(RBinSwiftLoader *ld, ut64 va) {
+	return swift_read_typeref_at (ld, va, UT64_MAX, NULL);
 }
 
 static SwiftType swift_parse_type_entry(RBinSwiftLoader *ld, ut64 typeaddr) {
@@ -257,11 +276,14 @@ static SwiftType swift_parse_type_entry(RBinSwiftLoader *ld, ut64 typeaddr) {
 			st.super_addr = NCD (5);
 		}
 		const ut32 tcd = flags >> 16;
-		if ((tcd & SWIFT_TCD_CLASS_HAS_VTABLE) && !(tcd & (1 << 3))) {
+		if ((tcd & (SWIFT_TCD_CLASS_HAS_VTABLE | SWIFT_TCD_CLASS_HAS_OVERRIDE_TABLE)) && !(tcd & (1 << 3))) {
 			ut64 p = typeaddr + 11 * 4;
 			if (flags & (1 << 7)) { // generic: skip the generic context header
 				const ut32 nparams = (ut32)swift_s32 (ld, p + 8) & 0xffff;
 				const ut32 nreqs = ((ut32)swift_s32 (ld, p + 8)) >> 16;
+				if (!nparams || nparams > MAX_SWIFT_MEMBERS || nreqs > MAX_SWIFT_MEMBERS || swift_s32 (ld, p + 12) & 0xffff0000) {
+					return st;
+				}
 				p += 16 + ((nparams + 3) & ~3) + nreqs * 12;
 			}
 			if (tcd & SWIFT_TCD_CLASS_HAS_RESILIENT_SUPER) {
@@ -271,20 +293,64 @@ static SwiftType swift_parse_type_entry(RBinSwiftLoader *ld, ut64 typeaddr) {
 			case 1: p += 12; break; // singleton metadata initialization
 			case 2: p += 4; break; // foreign metadata initialization
 			}
-			st.vtable = p;
+			if (tcd & SWIFT_TCD_CLASS_HAS_VTABLE) {
+				st.vtable = p;
+				const ut32 count = (ut32)swift_s32 (ld, p + 4);
+				if (count > MAX_SWIFT_MEMBERS) {
+					return st;
+				}
+				p += 8 + count * 8;
+			}
+			if (tcd & SWIFT_TCD_CLASS_HAS_OVERRIDE_TABLE) {
+				st.overrides = p;
+			}
 		}
 	}
 	return st;
 }
 
-// Map each type context descriptor to its type metadata via the `...N`
-// metadata symbols: a struct/class metadata's second word points back to its
-// descriptor. Lets swift_parse_fields read the static field-offset vector.
+static void swift_note_metadata(RBinSwiftLoader *ld, ut64 desc, ut64 meta) {
+	bool found = false;
+	ut64 prior = ht_uu_find (ld->meta_by_desc, desc, &found);
+	// A second candidate invalidates the association regardless of order.
+	ht_uu_update (ld->meta_by_desc, desc, found && prior != meta? 0: meta);
+}
+
 static void swift_build_metadata_map(RBinSwiftLoader *ld) {
-	if (!ld->symbols || !ld->slot) {
+	if (swift_names_only (ld->bf)) {
 		return;
 	}
 	ld->meta_by_desc = ht_uu_new0 ();
+	if (!ld->meta_by_desc) {
+		return;
+	}
+	// The Mach-O loader has already applied ordinary and authenticated rebases.
+	// A struct metadata record starts with kind 0x200 and its descriptor pointer.
+	ut64 va = ld->const_va;
+	ut64 left = ld->const_size;
+	if (!(va & 7) && left <= UT64_MAX - va) {
+		while (left >= 16) {
+			ut8 buf[4096];
+			const int len = R_MIN (left, sizeof (buf));
+			if (ld->read_at (ld->user, va, buf, len) != len) {
+				break;
+			}
+			int i;
+			for (i = 0; i <= len - 16; i += 8) {
+				if (r_read_le64 (buf + i) == 0x200) {
+					const ut64 desc = r_read_le64 (buf + i + 8);
+					if (desc && !(desc & 3)) {
+						swift_note_metadata (ld, desc, va + i);
+					}
+				}
+			}
+			va += i;
+			left -= i;
+		}
+	}
+	if (!ld->symbols || !ld->slot) {
+		return;
+	}
 	RBinSymbol *sym;
 	R_VEC_FOREACH (ld->symbols, sym) {
 		const char *sn = r_bin_name_tostring2 (sym->name, 'o');
@@ -305,38 +371,48 @@ static void swift_build_metadata_map(RBinSwiftLoader *ld) {
 		char *nm = ld->slot (ld->user, sym->vaddr + 8, &desc);
 		free (nm);
 		if (desc) {
-			ht_uu_update (ld->meta_by_desc, desc, sym->vaddr);
+			swift_note_metadata (ld, desc, sym->vaddr);
 		}
 	}
 }
 
-// Byte offset of struct field `i` from the static field-offset vector in the
-// type metadata, or UT64_MAX when it cannot be resolved (generic/resilient
-// layout, missing metadata). `desc` is the type context descriptor vaddr.
-static ut64 swift_struct_field_offset(RBinSwiftLoader *ld, ut64 desc, ut32 i) {
-	if (!ld->meta_by_desc) {
-		return UT64_MAX;
+// Read the entire static offset vector before publishing even the first offset.
+static ut8 *swift_struct_offsets(RBinSwiftLoader *ld, ut64 desc, ut32 count) {
+	if (!ld->meta_by_desc || !count || desc > UT64_MAX - 27) {
+		return NULL;
 	}
-	bool found = false;
-	const ut64 meta = ht_uu_find (ld->meta_by_desc, desc, &found);
-	if (!found || !meta) {
-		return UT64_MAX;
+	const ut64 meta = ht_uu_find (ld->meta_by_desc, desc, NULL);
+	st32 flags, nfields, fovo;
+	if (!meta || !swift_read_s32 (ld, desc, &flags)
+			|| (flags & (1 << 7)) || SWIFT_TCD_METAINIT ((ut32)flags >> 16)
+			|| !swift_read_s32 (ld, desc + 20, &nfields) || (ut32)nfields != count
+			|| !swift_read_s32 (ld, desc + 24, &fovo) || fovo < 2) {
+		return NULL;
 	}
-	st32 flags, nfields, fovo, offset;
-	if (desc > UT64_MAX - 27 || !swift_read_s32 (ld, desc, &flags)
-			|| (flags & (1 << 7)) || SWIFT_TCD_METAINIT ((ut32)flags >> 16)) {
-		return UT64_MAX;
+	const ut64 delta = (ut64)fovo * 8;
+	const int len = count * 4; // swift_parse_fields bounds count to 2048
+	if (meta > UT64_MAX - delta - len) {
+		return NULL;
 	}
-	// StructDescriptor: numFields @ +20, fieldOffsetVectorOffset (words) @ +24
-	if (!swift_read_s32 (ld, desc + 20, &nfields) || !swift_read_s32 (ld, desc + 24, &fovo)
-			|| nfields < 1 || nfields > 2048 || i >= (ut32)nfields || fovo < 2) {
-		return UT64_MAX;
+	if (ld->const_size && meta >= ld->const_va && meta - ld->const_va < ld->const_size
+			&& delta + len > ld->const_size - (meta - ld->const_va)) {
+		return NULL;
 	}
-	const ut64 delta = (ut64)(ut32)fovo * 8 + (ut64)i * 4;
-	if (meta > UT64_MAX - delta - 3 || !swift_read_s32 (ld, meta + delta, &offset) || offset < 0) {
-		return UT64_MAX;
+	ut8 *offsets = malloc (len);
+	if (!offsets || ld->read_at (ld->user, meta + delta, offsets, len) != len) {
+		free (offsets);
+		return NULL;
 	}
-	return (ut64)offset;
+	ut32 i, last = 0;
+	for (i = 0; i < count; i++) {
+		const ut32 off = r_read_le32 (offsets + i * 4);
+		if ((!i && off) || off > ST32_MAX || off < last) {
+			free (offsets);
+			return NULL;
+		}
+		last = off;
+	}
+	return offsets;
 }
 
 static void swift_parse_fields(RBinSwiftLoader *ld, RBinClass *klass, ut64 fd, ut64 desc, bool is_struct, bool is_enum) {
@@ -349,6 +425,7 @@ static void swift_parse_fields(RBinSwiftLoader *ld, RBinClass *klass, ut64 fd, u
 	if (!swift_account (ld, (ut64)nfields * 12)) {
 		return;
 	}
+	ut8 *offsets = is_struct? swift_struct_offsets (ld, desc, nfields): NULL;
 	ut32 i;
 	for (i = 0; i < nfields; i++) {
 		const ut64 rec = fd + 16 + (i * 12);
@@ -375,35 +452,201 @@ static void swift_parse_fields(RBinSwiftLoader *ld, RBinClass *klass, ut64 fd, u
 		}
 		field->name = r_bin_name_new (field_name);
 		char *fname = r_name_filter_dup (field_name);
-		r_bin_name_filtered (field->name, fname);
-		free (fname);
+		if (fname) {
+			r_bin_name_filtered (field->name, fname);
+			free (fname);
+		}
 		free (field_name);
 		field->vaddr = rec;
 		field->attr.kind = R_BIN_FIELD_KIND_PROPERTY;
-		// Byte offset within the instance, read from the metadata's static
-		// field-offset vector (structs with fixed layout only).
-		if (is_struct) {
-			const ut64 off = swift_struct_field_offset (ld, desc, i);
-			if (off != UT64_MAX) {
-				field->attr.offset = (int)off;
-				field->attr.flags |= R_BIN_ATTR_FIELD_OFFSET;
-			}
+		if (offsets) {
+			field->attr.offset = r_read_le32 (offsets + i * 4);
+			field->attr.flags |= R_BIN_ATTR_FIELD_OFFSET;
 		}
 		if (is_enum) {
 			field->attr.flags |= R_BIN_ATTR_ENUM;
+			if ((rflags & 1) && trel) {
+				field->attr.flags |= R_BIN_ATTR_INDIRECT;
+			}
 		} else if (!(rflags & 2)) {
 			field->attr.flags |= R_BIN_ATTR_CONST; // let, not var
 		}
 	}
+	free (offsets);
 }
 
-static void swift_parse_vtable(RBinSwiftLoader *ld, RBinClass *klass, ut64 vt, const char *prefix) {
-	const ut32 vtsize = (ut32)swift_s32 (ld, vt + 4);
-	if (vtsize > MAX_SWIFT_MEMBERS) {
-		R_LOG_DEBUG ("Truncated insane swift vtable at 0x%08"PFMT64x, vt);
-		return;
+static bool swift_resilient_super(SwiftType st) {
+	return (st.flags >> 16) & SWIFT_TCD_CLASS_HAS_RESILIENT_SUPER;
+}
+
+// Positive offsets are fixed metadata slots. Complement relative slots so
+// the first immediate member stays distinct from an unknown offset (zero).
+static int swift_vtable_slot(RBinSwiftLoader *ld, SwiftType st, ut32 index) {
+	if (!st.vtable) {
+		return 0;
 	}
-	if (!swift_account (ld, (ut64)vtsize * 8)) {
+	const bool relative = swift_resilient_super (st);
+	if (relative && (!st.super_addr || !swift_s32 (ld, st.addr + 24))) {
+		return 0;
+	}
+	const st32 base = swift_s32 (ld, st.vtable);
+	const st32 words = swift_s32 (ld, st.addr + (relative? 32: 28));
+	const ut32 count = (ut32)swift_s32 (ld, st.vtable + 4);
+	if (base < 0 || (!relative && !base) || words <= base || count > MAX_SWIFT_MEMBERS || count > (ut32)(words - base) || index >= count) {
+		return 0;
+	}
+	const int slot = base + index;
+	return relative? ~slot: slot;
+}
+
+static ut64 swift_relative_address(ut64 at, st32 rel) {
+	if (!rel || (rel < 0? at < (ut64)-(st64)rel: at > UT64_MAX - rel)) {
+		return 0;
+	}
+	return at + rel;
+}
+
+static ut64 swift_relative_target(RBinSwiftLoader *ld, ut64 at, st32 rel, bool indirect) {
+	ut64 target = swift_relative_address (at, rel);
+	if (!target) {
+		return 0;
+	}
+	if (indirect) {
+		ut64 value = 0;
+		char *name = ld->slot (ld->user, target, &value);
+		free (name);
+		target = value;
+	}
+	return (target & 3)? 0: target;
+}
+
+// An async method's relative implementation field can point to a function
+// pointer descriptor. Only follow it when the async entry list agrees.
+static ut64 swift_async_implementation(RBinSwiftLoader *ld, ut64 desc) {
+	st32 rel, size;
+	if (!ld->kv || (desc & 3) || desc > UT64_MAX - 8 || !swift_read_s32 (ld, desc, &rel)
+			|| !swift_read_s32 (ld, desc + 4, &size) || size < 16 || (size & 7)) {
+		return 0;
+	}
+	const ut64 entry = swift_relative_target (ld, desc, rel, false);
+	const char *role = entry? sdb_const_getf (ld->kv, 0, "swift.async.0x%" PFMT64x ".role", entry): NULL;
+	if (!role || strcmp (role, "entry")) {
+		return 0;
+	}
+	sdb_num_setf (ld->kv, entry, 0, "swift.descriptor.0x%" PFMT64x ".entry", desc);
+	sdb_num_setf (ld->kv, size, 0, "swift.descriptor.0x%" PFMT64x ".context_size", desc);
+	return entry;
+}
+
+static bool swift_range(ut64 start, ut64 size, ut64 addr, ut64 len) {
+	return addr >= start && len <= size && addr - start <= size - len && addr <= UT64_MAX - len;
+}
+
+// A yield-once property accessor returns the continuation in x0 and the
+// projected field in x1. Accept an adjacent, independently listed function
+// only when the address materialized in x0 points at that exact boundary.
+static ut64 swift_yield_resume(RBinSwiftLoader *ld, ut64 entry) {
+	if (!ld->arm64 || !ld->symbols_ht || !swift_range (ld->text_va, ld->text_size, entry, 24)) {
+		return 0;
+	}
+	ut8 buf[96];
+	const int len = R_MIN (sizeof (buf), ld->text_size - (entry - ld->text_va));
+	if (ld->read_at (ld->user, entry, buf, len) != len) {
+		return 0;
+	}
+	int i;
+	for (i = 0; i + 24 <= len; i += 4) {
+		const ut32 op = r_read_le32 (buf + i);
+		if ((op & 0xfc000000) == 0x14000000 || (op & 0xfe000000) == 0xd6000000
+				|| (op & 0xff000000) == 0x54000000 || (op & 0x7c000000) == 0x34000000) {
+			break;
+		}
+		const ut64 pc = entry + i;
+		const ut64 resume = pc + 20;
+		// ADRP x0, page; ADD x0, x0, lo12; ADD x1, x20, field; LDP fp, lr; RET.
+		const ut32 adrp = (pc >> 12) == (resume >> 12)? 0x90000000: 0xb0000000;
+		if (op == adrp && r_read_le32 (buf + i + 4) == (0x91000000 | ((resume & 0xfff) << 10))
+				&& (r_read_le32 (buf + i + 8) & 0xffc003ff) == 0x91000281
+				&& (r_read_le32 (buf + i + 12) & 0xffc07fff) == 0xa8c07bfd
+				&& r_read_le32 (buf + i + 16) == 0xd65f03c0
+				&& ht_up_find (ld->symbols_ht, resume, NULL)
+				&& !sdb_const_getf (ld->kv, 0, "swift.async.0x%" PFMT64x ".role", resume)) {
+			return resume;
+		}
+	}
+	return 0;
+}
+
+static void swift_add_method(RBinSwiftLoader *ld, RBinClass *klass, const char *prefix, ut32 index,
+		ut32 mflags, ut64 record, ut64 method_addr, int slot, const char *owner) {
+	if (mflags & SWIFT_MDF_ASYNC) {
+		const ut64 entry = swift_async_implementation (ld, method_addr);
+		if (entry) {
+			method_addr = entry;
+		}
+	} else if (ld->kv && (SWIFT_MDF_KIND (mflags) == 4 || SWIFT_MDF_KIND (mflags) == 5)
+			&& swift_range (ld->text_va, ld->text_size, method_addr, 4)) {
+		const char *kind = SWIFT_MDF_KIND (mflags) == 4? "modify": "read";
+		sdb_setf (ld->kv, kind, 0, "swift.coroutine.0x%" PFMT64x ".kind", record);
+		sdb_num_setf (ld->kv, method_addr, 0, "swift.coroutine.0x%" PFMT64x ".entry", record);
+		const ut64 resume = swift_yield_resume (ld, method_addr);
+		if (resume) {
+			sdb_num_setf (ld->kv, resume, 0, "swift.coroutine.0x%" PFMT64x ".resume", record);
+		}
+	}
+	RBinSymbol *bs = ld->symbols_ht? ht_up_find (ld->symbols_ht, method_addr, NULL): NULL;
+	RBinSymbol *sym;
+	if (bs) {
+		const char *rawname = r_bin_name_tostring2 (bs->name, 'o');
+		sym = r_bin_symbol_new (rawname, method_addr, method_addr);
+		const char *rn = rawname;
+		while (*rn == '_') {
+			rn++;
+		}
+		char *dname = NULL;
+		ut64 mattr = 0;
+		if (prefix && r_str_startswith (rn, "$s") && r_str_startswith (rn + 2, prefix)) {
+			dname = r_bin_demangle_swift_member (prefix, rn + 2 + strlen (prefix), &mattr);
+			sym->attr.flags |= mattr;
+		}
+		if (!dname) {
+			dname = r_bin_demangle (ld->bf, "swift", rawname, 0, false);
+		}
+		if (dname) {
+			r_bin_name_demangled (sym->name, dname);
+			free (dname);
+		}
+	} else {
+		static const char *kindnames[] = { "method", "init", "getter", "setter", "modify", "read" };
+		char *mname = r_str_newf ("%s.%d", kindnames[SWIFT_MDF_KIND (mflags)], index);
+		sym = r_bin_symbol_new (mname, method_addr, method_addr);
+		free (mname);
+	}
+	switch (SWIFT_MDF_KIND (mflags)) {
+	case 1: sym->attr.flags |= R_BIN_ATTR_CONSTRUCTOR; break;
+	case 2: sym->attr.flags |= R_BIN_ATTR_GETTER; break;
+	case 3: sym->attr.flags |= R_BIN_ATTR_SETTER; break;
+	}
+	if (!(mflags & SWIFT_MDF_INSTANCE)) {
+		sym->attr.flags |= R_BIN_ATTR_STATIC;
+	}
+	if (mflags & SWIFT_MDF_ASYNC) {
+		sym->attr.flags |= R_BIN_ATTR_ASYNC;
+	}
+	if (slot) {
+		// Store Swift word slots separately to keep existing method flags stable.
+		sym->attr.offset = slot;
+		sym->attr.ns = owner? strdup (owner): NULL;
+	}
+	sym->attr.lang = R_BIN_LANG_SWIFT;
+	RVecRBinSymbol_push_back (&klass->methods, sym);
+	free (sym);
+}
+
+static void swift_parse_vtable(RBinSwiftLoader *ld, RBinClass *klass, SwiftType st, const char *prefix) {
+	const ut64 vt = st.vtable;
+	const ut32 vtsize = (ut32)swift_s32 (ld, vt + 4);
+	if (vtsize > MAX_SWIFT_MEMBERS || !swift_account (ld, (ut64)vtsize * 8)) {
 		return;
 	}
 	ut32 i;
@@ -411,52 +654,120 @@ static void swift_parse_vtable(RBinSwiftLoader *ld, RBinClass *klass, ut64 vt, c
 		const ut64 mdesc = vt + 8 + (i * 8);
 		const ut32 mflags = (ut32)swift_s32 (ld, mdesc);
 		const st32 irel = swift_s32 (ld, mdesc + 4);
-		if (!irel || SWIFT_MDF_KIND (mflags) > 5) {
+		if (irel && SWIFT_MDF_KIND (mflags) <= 5) {
+			swift_add_method (ld, klass, prefix, i, mflags, mdesc, mdesc + 4 + irel, swift_vtable_slot (ld, st, i), NULL);
+		}
+	}
+}
+
+// An override references the declaring class and a particular method
+// descriptor. The implementation address alone can name several slots.
+static ut64 swift_descriptor_ref(RBinSwiftLoader *ld, ut64 at) {
+	const st32 rel = swift_s32 (ld, at);
+	return swift_relative_target (ld, at, rel & ~1, rel & 1);
+}
+
+static bool swift_has_ancestor(RBinSwiftLoader *ld, SwiftType st, ut64 base) {
+	int depth;
+	for (depth = 0; depth < MAX_SWIFT_DEPTH && st.super_addr; depth++) {
+		ut8 kind;
+		if (ld->read_at (ld->user, st.super_addr, &kind, 1) != 1 || (kind != 1 && kind != 2)) {
+			break;
+		}
+		const ut64 at = st.super_addr + 1;
+		const ut64 parent = swift_relative_target (ld, at, swift_s32 (ld, at), kind == 2);
+		if (!parent || parent == st.addr) {
+			break;
+		}
+		if (parent == base) {
+			return true;
+		}
+		st = swift_parse_type_entry (ld, parent);
+	}
+	return false;
+}
+
+static void swift_parse_overrides(RBinSwiftLoader *ld, RBinClass *klass, SwiftType st, const char *prefix) {
+	const ut32 count = (ut32)swift_s32 (ld, st.overrides);
+	if (count > MAX_SWIFT_MEMBERS || !swift_account (ld, (ut64)count * 12)) {
+		return;
+	}
+	ut32 i;
+	for (i = 0; i < count; i++) {
+		const ut64 rec = st.overrides + 4 + i * 12;
+		const ut64 base = swift_descriptor_ref (ld, rec);
+		const ut64 method = swift_descriptor_ref (ld, rec + 4);
+		const st32 impl = swift_s32 (ld, rec + 8);
+		if (!base || !method || !impl || !swift_has_ancestor (ld, st, base)) {
 			continue;
 		}
-		const ut64 method_addr = mdesc + 4 + irel;
-		RBinSymbol *bs = ld->symbols_ht? ht_up_find (ld->symbols_ht, method_addr, NULL): NULL;
-		RBinSymbol *sym;
-		if (bs) {
-			const char *rawname = r_bin_name_tostring2 (bs->name, 'o');
-			sym = r_bin_symbol_new (rawname, method_addr, method_addr);
-			const char *rn = rawname;
-			while (*rn == '_') {
-				rn++;
-			}
-			char *dname = NULL;
-			ut64 mattr = 0;
-			if (prefix && r_str_startswith (rn, "$s") && r_str_startswith (rn + 2, prefix)) {
-				dname = r_bin_demangle_swift_member (prefix, rn + 2 + strlen (prefix), &mattr);
-				sym->attr.flags |= mattr;
-			}
-			if (!dname) {
-				dname = r_bin_demangle (ld->bf, "swift", rawname, 0, false);
-			}
-			if (dname) {
-				r_bin_name_demangled (sym->name, dname);
-				free (dname);
-			}
-		} else {
-			static const char *kindnames[] = { "method", "init", "getter", "setter", "modify", "read" };
-			char *mname = r_str_newf ("%s.%d", kindnames[SWIFT_MDF_KIND (mflags)], i);
-			sym = r_bin_symbol_new (mname, method_addr, method_addr);
-			free (mname);
+		const SwiftType parent = swift_parse_type_entry (ld, base);
+		const ut64 first = parent.vtable + 8;
+		if (!parent.vtable || method < first || (method - first) % 8 || method - first >= MAX_SWIFT_MEMBERS * 8) {
+			continue;
 		}
-		switch (SWIFT_MDF_KIND (mflags)) {
-		case 1: sym->attr.flags |= R_BIN_ATTR_CONSTRUCTOR; break;
-		case 2: sym->attr.flags |= R_BIN_ATTR_GETTER; break;
-		case 3: sym->attr.flags |= R_BIN_ATTR_SETTER; break;
+		const ut32 index = (method - first) / 8;
+		const int slot = swift_vtable_slot (ld, parent, index);
+		st32 flags;
+		if (!slot || (!swift_resilient_super (st) && (slot < 0 || slot >= swift_s32 (ld, st.addr + 28)))
+				|| !swift_read_s32 (ld, method, &flags) || SWIFT_MDF_KIND (flags) > 5) {
+			continue;
 		}
-		if (!(mflags & SWIFT_MDF_INSTANCE)) {
-			sym->attr.flags |= R_BIN_ATTR_STATIC;
+		char *owner = swift_context_qualname (ld, base);
+		if (R_STR_ISNOTEMPTY (owner)) {
+			swift_add_method (ld, klass, prefix, index, flags, rec, rec + 8 + impl, slot, owner);
 		}
-		if (mflags & SWIFT_MDF_ASYNC) {
-			sym->attr.flags |= R_BIN_ATTR_ASYNC;
+		free (owner);
+	}
+}
+
+// The generic context follows the fixed nominal descriptor. Parameter bytes
+// are rounded up to a word before the 12-byte requirement records.
+static void swift_generic_context(RBinSwiftLoader *ld, SwiftType st) {
+	const int fixed = st.kind == SWIFT_CDK_CLASS? 44: 28;
+	if (!ld->kv || !(st.flags & 0x80) || st.addr > UT64_MAX - fixed - 16) {
+		return;
+	}
+	const ut64 start = st.addr + fixed;
+	ut8 header[16];
+	if (ld->read_at (ld->user, start, header, sizeof (header)) != sizeof (header)) {
+		return;
+	}
+	const ut32 params = r_read_le16 (header + 8);
+	const ut32 reqs = r_read_le16 (header + 10);
+	const ut32 keys = r_read_le16 (header + 12);
+	const ut32 flags = r_read_le16 (header + 14);
+	if (!params || params > MAX_SWIFT_MEMBERS || reqs > MAX_SWIFT_MEMBERS) {
+		return;
+	}
+	const ut32 padded = (params + 3) & ~3;
+	const int len = padded + 12 * reqs;
+	ut8 buf[MAX_SWIFT_MEMBERS * 13];
+	if (start + 16 > UT64_MAX - len || !swift_account (ld, 16 + len)
+			|| ld->read_at (ld->user, start + 16, buf, len) != len) {
+		return;
+	}
+	sdb_num_setf (ld->kv, params, 0, "swift.generic.0x%" PFMT64x ".parameters", st.addr);
+	sdb_num_setf (ld->kv, reqs, 0, "swift.generic.0x%" PFMT64x ".requirements", st.addr);
+	sdb_num_setf (ld->kv, keys, 0, "swift.generic.0x%" PFMT64x ".key_arguments", st.addr);
+	sdb_num_setf (ld->kv, flags, 0, "swift.generic.0x%" PFMT64x ".flags", st.addr);
+	ut32 i;
+	for (i = 0; i < params; i++) {
+		sdb_num_setf (ld->kv, buf[i], 0, "swift.generic.0x%" PFMT64x ".parameter.%u.flags", st.addr, i);
+	}
+	for (i = 0; i < reqs; i++) {
+		const ut32 off = padded + i * 12;
+		const ut64 rec = start + 16 + off;
+		const ut32 kind = r_read_le32 (buf + off);
+		sdb_num_setf (ld->kv, rec, 0, "swift.generic.0x%" PFMT64x ".requirement.%u.record", st.addr, i);
+		sdb_num_setf (ld->kv, kind, 0, "swift.generic.0x%" PFMT64x ".requirement.%u.flags", st.addr, i);
+		// Only protocol requirements carry a relative protocol descriptor here.
+		if (!(kind & 0x1f) && !(r_read_le32 (buf + off + 8) & 2)) {
+			const ut64 pd = swift_descriptor_ref (ld, rec + 8);
+			if (pd && (swift_s32 (ld, pd) & 0x1f) == SWIFT_CDK_PROTOCOL) {
+				sdb_num_setf (ld->kv, pd, 0, "swift.generic.0x%" PFMT64x ".requirement.%u.protocol", st.addr, i);
+			}
 		}
-		sym->attr.lang = R_BIN_LANG_SWIFT;
-		RVecRBinSymbol_push_back (&klass->methods, sym);
-		free (sym);
 	}
 }
 
@@ -471,8 +782,10 @@ static void swift_parse_type(RBinSwiftLoader *ld, RList *list, SwiftType st) {
 	}
 	RBinClass *klass = r_bin_class_new (otypename, NULL, false);
 	char *typename = r_name_filter_dup (otypename);
-	r_bin_name_filtered (klass->name, typename);
-	free (typename);
+	if (typename) {
+		r_bin_name_filtered (klass->name, typename);
+		free (typename);
+	}
 	klass->origin = R_BIN_CLASS_ORIGIN_BIN;
 	switch (st.kind) {
 	case SWIFT_CDK_ENUM:
@@ -494,28 +807,71 @@ static void swift_parse_type(RBinSwiftLoader *ld, RList *list, SwiftType st) {
 	klass->attr.lang = R_BIN_LANG_SWIFT;
 	klass->index = r_list_length (bf->bo->classes) + r_list_length (list);
 	r_list_append (list, klass);
-	char *mangled = swift_context_mangled (ld, st.addr);
+	char *mangled = ld->mangled_ht? swift_context_mangled (ld, st.addr): NULL;
 	if (mangled && ld->mangled_ht) {
 		ht_pp_insert (ld->mangled_ht, mangled, klass);
 	}
 	if (!swift_names_only (bf)) {
+		if (ld->kv && st.addr <= UT64_MAX - 16) {
+			const ut64 accessor = swift_relative_target (ld, st.addr + 12, swift_s32 (ld, st.addr + 12), false);
+			if (accessor && swift_range (ld->text_va, ld->text_size, accessor, 4)) {
+				sdb_num_setf (ld->kv, accessor, 0, "swift.type.0x%" PFMT64x ".accessor", st.addr);
+			}
+		}
+		swift_generic_context (ld, st);
 		if (st.fields != UT64_MAX) {
 			swift_parse_fields (ld, klass, st.fields, st.addr,
 				st.kind == SWIFT_CDK_STRUCT, st.kind == SWIFT_CDK_ENUM);
 		}
 		if (st.vtable) {
-			swift_parse_vtable (ld, klass, st.vtable, mangled);
+			swift_parse_vtable (ld, klass, st, mangled);
+		}
+		if (st.overrides && st.super_addr) {
+			swift_parse_overrides (ld, klass, st, mangled);
 		}
 	}
 	free (mangled);
 	free (otypename);
 }
 
-static void swift_parse_protocols(RBinSwiftLoader *ld, RList *list, ut64 va, ut64 size) {
+// Signature constraints precede the witness requirements. Slot zero is the
+// conformance, and associated types and base protocols also consume slots.
+static void swift_protocol_requirements(RBinSwiftLoader *ld, ut64 pd) {
+	if (!ld->kv || swift_names_only (ld->bf) || pd > UT64_MAX - 24) {
+		return;
+	}
+	st32 signature, count;
+	if (!swift_read_s32 (ld, pd + 12, &signature) || !swift_read_s32 (ld, pd + 16, &count)
+			|| signature < 0 || signature > MAX_SWIFT_MEMBERS || count < 0 || count > MAX_SWIFT_MEMBERS) {
+		return;
+	}
+	const int len = signature * 12 + count * 8;
+	ut8 buf[MAX_SWIFT_MEMBERS * 20];
+	if (len && ((ut64)len > UT64_MAX - (pd + 24) || !swift_account (ld, len)
+			|| ld->read_at (ld->user, pd + 24, buf, len) != len)) {
+		return;
+	}
+	sdb_num_setf (ld->kv, signature, 0, "swift.protocol.0x%" PFMT64x ".constraints", pd);
+	sdb_num_setf (ld->kv, count, 0, "swift.protocol.0x%" PFMT64x ".requirements", pd);
+	const char *kinds[] = { "base", "method", "init", "getter", "setter", "read", "modify", "associated_type", "associated_conformance" };
+	int i;
+	for (i = 0; i < count; i++) {
+		const ut32 flags = r_read_le32 (buf + signature * 12 + i * 8);
+		const ut32 kind = flags & 15;
+		const char *name = kind < R_ARRAY_SIZE (kinds) && !(flags & 0xffc0)? kinds[kind]: "unknown";
+		sdb_setf (ld->kv, name, 0, "swift.protocol.0x%" PFMT64x ".slot.%d.kind", pd, i + 1);
+		sdb_num_setf (ld->kv, flags, 0, "swift.protocol.0x%" PFMT64x ".slot.%d.flags", pd, i + 1);
+	}
+}
+
+static void swift_parse_protocols(RBinSwiftLoader *ld, RList *list, ut64 va, ut64 size, int limit) {
 	RBinFile *bf = ld->bf;
 	RBitset *seen = r_bitset_new ();
 	ut32 i;
 	for (i = 0; i < size / 4; i++) {
+		if (limit > 0 && r_list_length (list) >= limit) {
+			break;
+		}
 		const ut64 entry = va + (i * 4);
 		st32 rel;
 		if (!swift_read_s32 (ld, entry, &rel)) {
@@ -524,8 +880,8 @@ static void swift_parse_protocols(RBinSwiftLoader *ld, RList *list, ut64 va, ut6
 		if (!rel) {
 			continue;
 		}
-		const ut64 pd = entry + rel;
-		if ((swift_s32 (ld, pd) & 0x1f) != SWIFT_CDK_PROTOCOL) {
+		const ut64 pd = swift_relative_target (ld, entry, rel, false);
+		if (!pd || pd > UT64_MAX - 24 || (swift_s32 (ld, pd) & 0x1f) != SWIFT_CDK_PROTOCOL) {
 			continue;
 		}
 		if (!r_bitset_set (seen, pd)) {
@@ -542,6 +898,7 @@ static void swift_parse_protocols(RBinSwiftLoader *ld, RList *list, ut64 va, ut6
 		klass->attr.lang = R_BIN_LANG_SWIFT;
 		klass->origin = R_BIN_CLASS_ORIGIN_BIN;
 		klass->addr = pd;
+		swift_protocol_requirements (ld, pd);
 		const st32 atrel = swift_s32 (ld, pd + 20);
 		char *assoc = atrel? swift_str (ld, pd + 20 + atrel): NULL;
 		if (R_STR_ISNOTEMPTY (assoc) && swift_account (ld, strlen (assoc))) {
@@ -566,6 +923,194 @@ static void swift_parse_protocols(RBinSwiftLoader *ld, RList *list, ut64 va, ut6
 		free (qname);
 	}
 	r_bitset_free (seen);
+}
+
+static char *swift_associated_ref(RBinSwiftLoader *ld, ut64 at, const ut8 *word) {
+	const ut64 ref = swift_relative_address (at, (st32)r_read_le32 (word));
+	if (!ref || !swift_range (ld->typeref_va, ld->typeref_size, ref, 1)) {
+		return NULL;
+	}
+	return swift_read_typeref_at (ld, ref, ld->typeref_size - (ref - ld->typeref_va), NULL);
+}
+
+// Preserve each associated type substitution under its own descriptor. A
+// protocol may have many conforming types and repeat the same member name.
+static void swift_parse_associated(RBinSwiftLoader *ld, int limit) {
+	if (!ld->kv || swift_names_only (ld->bf) || ld->associated_size > UT64_MAX - ld->associated_va) {
+		return;
+	}
+	ut64 at = ld->associated_va;
+	const ut64 end = at + ld->associated_size;
+	int records = 0;
+	while (end - at >= 16 && (limit <= 0 || records < limit)) {
+		ut8 header[16];
+		if (ld->read_at (ld->user, at, header, sizeof (header)) != sizeof (header)) {
+			break;
+		}
+		const ut32 count = r_read_le32 (header + 8);
+		if (count > MAX_SWIFT_MEMBERS || r_read_le32 (header + 12) != 8) {
+			break;
+		}
+		ut8 buf[MAX_SWIFT_MEMBERS * 8];
+		const int len = count * 8;
+		if ((ut64)len > end - at - 16 || !swift_account (ld, 16 + len)
+				|| (len && ld->read_at (ld->user, at + 16, buf, len) != len)) {
+			break;
+		}
+		char *owner = swift_associated_ref (ld, at, header);
+		char *protocol = swift_associated_ref (ld, at + 4, header + 4);
+		if (R_STR_ISNOTEMPTY (owner) && R_STR_ISNOTEMPTY (protocol)) {
+			sdb_setf (ld->kv, owner, 0, "swift.associated.0x%" PFMT64x ".type", at);
+			sdb_setf (ld->kv, protocol, 0, "swift.associated.0x%" PFMT64x ".protocol", at);
+			sdb_num_setf (ld->kv, count, 0, "swift.associated.0x%" PFMT64x ".count", at);
+			ut32 i;
+			for (i = 0; i < count; i++) {
+				const ut64 rec = at + 16 + i * 8;
+				const ut64 name = swift_relative_address (rec, (st32)r_read_le32 (buf + i * 8));
+				if (!name || !swift_range (ld->reflstr_va, ld->reflstr_size, name, 1)) {
+					continue;
+				}
+				char member[256];
+				const int size = R_MIN (sizeof (member), ld->reflstr_size - (name - ld->reflstr_va));
+				const int got = ld->read_at (ld->user, name, (ut8 *)member, size);
+				if (got < 2 || !*member || !memchr (member, 0, got)) {
+					continue;
+				}
+				char *type = swift_associated_ref (ld, rec + 4, buf + i * 8 + 4);
+				if (R_STR_ISNOTEMPTY (type)) {
+					sdb_setf (ld->kv, member, 0, "swift.associated.0x%" PFMT64x ".member.%u.name", at, i);
+					sdb_setf (ld->kv, type, 0, "swift.associated.0x%" PFMT64x ".member.%u.type", at, i);
+				}
+				free (type);
+			}
+		}
+		free (owner);
+		free (protocol);
+		at += 16 + len;
+		records++;
+	}
+}
+
+// Capture types are followed by pairs of metadata type and source references.
+// The binding count describes the heap context, not more trailing records.
+static void swift_parse_captures(RBinSwiftLoader *ld, int limit) {
+	if (!ld->kv || swift_names_only (ld->bf) || ld->captures_size > UT64_MAX - ld->captures_va) {
+		return;
+	}
+	ut64 at = ld->captures_va;
+	const ut64 end = at + ld->captures_size;
+	int records = 0;
+	while (end - at >= 12 && (limit <= 0 || records < limit)) {
+		ut8 header[12];
+		if (ld->read_at (ld->user, at, header, sizeof (header)) != sizeof (header)) {
+			break;
+		}
+		const ut32 count = r_read_le32 (header);
+		const ut32 sources = r_read_le32 (header + 4);
+		const ut32 bindings = r_read_le32 (header + 8);
+		if (count > MAX_SWIFT_MEMBERS || sources > MAX_SWIFT_MEMBERS || bindings > MAX_SWIFT_MEMBERS) {
+			break;
+		}
+		const int len = count * 4 + sources * 8;
+		ut8 buf[MAX_SWIFT_MEMBERS * 12];
+		if ((ut64)len > end - at - 12 || !swift_account (ld, 12 + len)
+				|| (len && ld->read_at (ld->user, at + 12, buf, len) != len)) {
+			break;
+		}
+		sdb_num_setf (ld->kv, count, 0, "swift.capture.0x%" PFMT64x ".count", at);
+		sdb_num_setf (ld->kv, sources, 0, "swift.capture.0x%" PFMT64x ".sources", at);
+		sdb_num_setf (ld->kv, bindings, 0, "swift.capture.0x%" PFMT64x ".bindings", at);
+		ut32 i;
+		for (i = 0; i < count + sources * 2; i++) {
+			const st32 delta = (st32)r_read_le32 (buf + i * 4);
+			const ut64 ref = swift_relative_address (at + 12 + i * 4, delta);
+			if (!ref || !swift_range (ld->typeref_va, ld->typeref_size, ref, 1)) {
+				continue;
+			}
+			if (i < count) {
+				sdb_num_setf (ld->kv, ref, 0, "swift.capture.0x%" PFMT64x ".field.%u.typeref", at, i);
+				const char *storage = NULL;
+				const ut64 left = ld->typeref_size - (ref - ld->typeref_va);
+				char *type = swift_read_typeref_at (ld, ref, left, &storage);
+				if (storage) {
+					sdb_setf (ld->kv, storage, 0, "swift.capture.0x%" PFMT64x ".field.%u.storage", at, i);
+				}
+				if (type) {
+					sdb_setf (ld->kv, type, 0, "swift.capture.0x%" PFMT64x ".field.%u.type", at, i);
+					free (type);
+				}
+			} else {
+				const ut32 index = i - count;
+				sdb_num_setf (ld->kv, ref, 0, "swift.capture.0x%" PFMT64x ".source.%u.%s",
+					at, index / 2, (index & 1)? "expression": "typeref");
+			}
+		}
+		at += 12 + len;
+		records++;
+	}
+}
+
+// Read only complete local witness tables. The Mach-O buffer has already
+// applied chained rebases, including authenticated pointers.
+static void swift_parse_conformances(RBinSwiftLoader *ld, RBitset *types, int limit) {
+	if (!ld->kv || swift_names_only (ld->bf) || !ld->text_size || (ld->conformances_size & 3)
+			|| ld->conformances_size > UT64_MAX - ld->conformances_va) {
+		return;
+	}
+	ut64 n = ld->conformances_size / 4;
+	if (limit > 0) {
+		n = R_MIN (n, (ut64)limit);
+	}
+	ut64 i;
+	for (i = 0; i < n; i++) {
+		const ut64 at = ld->conformances_va + i * 4;
+		st32 rel, flags;
+		if (!swift_read_s32 (ld, at, &rel) || !swift_account (ld, 16)) {
+			break;
+		}
+		const ut64 cd = swift_relative_target (ld, at, rel, false);
+		// Conditional, resilient and generic patterns need their trailing records.
+		if (!cd || cd > UT64_MAX - 16 || !swift_read_s32 (ld, cd + 12, &flags) || (flags & ~8)) {
+			continue;
+		}
+		const ut64 pd = swift_descriptor_ref (ld, cd);
+		const ut64 td = swift_relative_target (ld, cd + 4, swift_s32 (ld, cd + 4), flags & 8);
+		const ut64 table = swift_relative_target (ld, cd + 8, swift_s32 (ld, cd + 8), false);
+		if (!pd || !td || !table || (table & 7) || !r_bitset_test (types, td)) {
+			continue;
+		}
+		const ut64 count = sdb_num_getf (ld->kv, NULL, "swift.protocol.0x%" PFMT64x ".requirements", pd);
+		if (!count || count > MAX_SWIFT_MEMBERS) {
+			continue;
+		}
+		const int len = (count + 1) * 8;
+		ut8 buf[(MAX_SWIFT_MEMBERS + 1) * 8];
+		if ((!swift_range (ld->const_va, ld->const_size, table, len)
+				&& !swift_range (ld->auth_va, ld->auth_size, table, len)
+				&& !swift_range (ld->data_va, ld->data_size, table, len))
+				|| !swift_account (ld, len) || ld->read_at (ld->user, table, buf, len) != len
+				|| r_read_le64 (buf) != cd) {
+			continue;
+		}
+		sdb_num_setf (ld->kv, pd, 0, "swift.conformance.0x%" PFMT64x ".protocol", cd);
+		sdb_num_setf (ld->kv, td, 0, "swift.conformance.0x%" PFMT64x ".type", cd);
+		sdb_num_setf (ld->kv, table, 0, "swift.conformance.0x%" PFMT64x ".table", cd);
+		ut32 slot;
+		for (slot = 1; slot <= count; slot++) {
+			const ut32 req = sdb_num_getf (ld->kv, NULL, "swift.protocol.0x%" PFMT64x ".slot.%u.flags", pd, slot);
+			const ut32 kind = req & 15;
+			if (!kind || kind > 6 || (req & 0xffc0)) {
+				continue;
+			}
+			ut64 impl = r_read_le64 (buf + slot * 8);
+			if (req & 0x20) {
+				impl = swift_async_implementation (ld, impl);
+			}
+			if (impl && !(impl & 3) && swift_range (ld->text_va, ld->text_size, impl, 4)) {
+				sdb_num_setf (ld->kv, impl, 0, "swift.conformance.0x%" PFMT64x ".slot.%u", cd, slot);
+			}
+		}
+	}
 }
 
 // attribute exported swift symbols ($s<context><member>...) to their types
@@ -644,16 +1189,26 @@ static void swift_attach_symbols(RBinSwiftLoader *ld) {
 R_IPI void r_bin_swift_load_classes(RBinSwiftLoader *ld, RList *out, ut64 types_va, ut64 types_size, ut64 protos_va, ut64 protos_size, int limit) {
 	R_RETURN_IF_FAIL (ld && ld->bf && ld->read_at && ld->slot && out);
 	r_bin_file_add_language (ld->bf, R_BIN_LANG_SWIFT);
-	if (ld->symbols && !swift_names_only (ld->bf)) {
-		ld->symbols_ht = ht_up_new0 ();
+	if (ld->symbols && !RVecRBinSymbol_empty (ld->symbols) && !swift_names_only (ld->bf)) {
+		const size_t count = RVecRBinSymbol_length (ld->symbols);
+		ld->symbols_ht = count < UT32_MAX? ht_up_new_size (count + 1, NULL, NULL, NULL): NULL;
+		if (!ld->symbols_ht) {
+			ld->symbols_ht = ht_up_new0 ();
+		}
+	}
+	if (ld->symbols_ht) {
+		bool has_swift_symbols = false;
 		RBinSymbol *sym;
 		R_VEC_FOREACH (ld->symbols, sym) {
 			const char *sn = r_bin_name_tostring2 (sym->name, 'o');
 			while (*sn == '_') {
 				sn++;
 			}
-			if (*sn == '$' && !r_str_startswith (sn, "$s")) {
-				continue; // aarch64 mapping symbols ($x/$d)
+			if (*sn == '$') {
+				if (sn[1] != 's') {
+					continue; // aarch64 mapping symbols ($x/$d)
+				}
+				has_swift_symbols = true;
 			}
 			RBinSymbol *prev = ht_up_find (ld->symbols_ht, sym->vaddr, NULL);
 			if (prev) {
@@ -668,8 +1223,15 @@ R_IPI void r_bin_swift_load_classes(RBinSwiftLoader *ld, RList *out, ut64 types_
 			}
 			ht_up_update (ld->symbols_ht, sym->vaddr, sym);
 		}
+		if (has_swift_symbols) {
+			// Cap the initial capacity until the type descriptors are validated.
+			ut64 types = R_MIN (types_size / 4, UT16_MAX);
+			if (limit > 0) {
+				types = R_MIN (types, limit);
+			}
+			ld->mangled_ht = r_bin_class_index_new (types);
+		}
 	}
-	ld->mangled_ht = ht_pp_new0 ();
 	ld->walked_size = 0;
 	swift_build_metadata_map (ld);
 	RBitset *seen = r_bitset_new ();
@@ -684,10 +1246,15 @@ R_IPI void r_bin_swift_load_classes(RBinSwiftLoader *ld, RList *out, ut64 types_
 		if (!swift_read_s32 (ld, entry, &word)) {
 			break; // the section declares more entries than the file holds
 		}
-		if (!word) {
+		// Only direct and indirect type descriptors belong in swift5_types.
+		if (word & 2) {
 			continue;
 		}
-		SwiftType st = swift_parse_type_entry (ld, entry + word);
+		const ut64 desc = swift_relative_target (ld, entry, word & ~3, word & 1);
+		if (!desc) {
+			continue;
+		}
+		SwiftType st = swift_parse_type_entry (ld, desc);
 		if (!st.valid) {
 			continue;
 		}
@@ -697,11 +1264,14 @@ R_IPI void r_bin_swift_load_classes(RBinSwiftLoader *ld, RList *out, ut64 types_
 		}
 		swift_parse_type (ld, out, st);
 	}
-	r_bitset_free (seen);
 	if (protos_size > 0) {
-		swift_parse_protocols (ld, out, protos_va, protos_size);
+		swift_parse_protocols (ld, out, protos_va, protos_size, limit);
+		swift_parse_conformances (ld, seen, limit);
 	}
-	if (ld->symbols_ht) {
+	r_bitset_free (seen);
+	swift_parse_captures (ld, limit);
+	swift_parse_associated (ld, limit);
+	if (ld->mangled_ht) {
 		swift_attach_symbols (ld);
 	}
 	ht_up_free (ld->symbols_ht);

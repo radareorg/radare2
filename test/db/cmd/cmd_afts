@@ -372,7 +372,7 @@ struct fcn_00000000_arg0_0x0 {
 };
 struct fcn_00000000_arg0 {
   struct fcn_00000000_arg0_0x0 *field_0x0;
-  uint8_t pad_0x2[6]; // gap
+  uint8_t pad_0x4[4]; // gap
   uint32_t field_0x8;
 };
 EOF

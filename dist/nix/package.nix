@@ -40,8 +40,8 @@ let
   qjs = fetchFromGitHub {
     owner = "quickjs-ng";
     repo = "quickjs";
-    rev = "b51e5278439b2fa0510fbb1f3b3dff9f0064d5d7";
-    hash = "sha256-xKEtry1YJ6kQzGJRCpR9drSNlOYdMzLheVhdcxN0R8s=";
+    rev = "664effea99bd2d0dcb22e7359e10c724dedf10f3";
+    hash = "sha256-lxZaomfSQWTK2+k5DbsGSfiB2RG3Nfo5g1v0+cVhYKg=";
   };
 
   zydis-tarball = fetchurl {

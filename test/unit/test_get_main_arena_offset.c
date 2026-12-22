@@ -82,11 +82,84 @@ bool test_get_main_arena_offset_with_relocs(void) {
 }
 #endif
 
+// Elf64_Shdr of the named section in a little endian ELF64 image
+static ut8 *elf64_section_header(ut8 *elf, size_t size, const char *name) {
+	if (size < 0x40) {
+		return NULL;
+	}
+	const ut64 shoff = r_read_le64 (elf + 0x28);
+	const ut16 shnum = r_read_le16 (elf + 0x3c);
+	const ut16 shstrndx = r_read_le16 (elf + 0x3e);
+	if (shstrndx >= shnum || shoff > size || shnum * 0x40 > size - shoff) {
+		return NULL;
+	}
+	const ut64 stroff = r_read_le64 (elf + shoff + shstrndx * 0x40 + 0x18);
+	const size_t name_size = strlen (name) + 1;
+	ut16 i;
+	for (i = 0; i < shnum; i++) {
+		ut8 *shdr = elf + shoff + i * 0x40;
+		const ut64 name_at = stroff + r_read_le32 (shdr);
+		if (name_at < size && name_size <= size - name_at && !memcmp (elf + name_at, name, name_size)) {
+			return shdr;
+		}
+	}
+	return NULL;
+}
+
+static GHT main_arena_offset_with_data_size(RCore *core, ut8 *elf, size_t size, ut8 *data_shdr, ut64 data_size) {
+	GHT arena_offset = 0;
+	char *libc_path = r_file_temp ("libc");
+	if (!libc_path) {
+		return arena_offset;
+	}
+	r_write_le64 (data_shdr + 0x20, data_size);
+	if (r_file_dump (libc_path, elf, size, false)) {
+		arena_offset = GH (get_main_arena_offset_with_relocs) (core, libc_path);
+	}
+	r_file_rm (libc_path);
+	free (libc_path);
+	return arena_offset;
+}
+
+bool test_get_main_arena_offset_with_relocs_data_size(void) {
+	RCore *core = r_core_new ();
+	core->dbg->glibc_version_resolved = true;
+	core->dbg->glibc_version_d = 2.27;
+
+	size_t size = 0;
+	ut8 *elf = (ut8 *)r_file_slurp ("bins/elf/libc-2.27.so", &size);
+	mu_assert_notnull (elf, "Cannot read libc-2.27.so");
+	ut8 *data_shdr = elf64_section_header (elf, size, ".data");
+	mu_assert_notnull (data_shdr, "Cannot find .data section header in libc-2.27.so");
+	const ut64 data_vaddr = r_read_le64 (data_shdr + 0x10);
+	const ut64 main_arena_end = 0x3ebc40 + sizeof (GH(RHeap_MallocState_227));
+	GHT arena_offset;
+
+	// .data claims more bytes than the file has and cannot be read
+	arena_offset = main_arena_offset_with_data_size (core, elf, size, data_shdr, size);
+	mu_assert_eq (arena_offset, GHT_MAX, "main_arena found in unreadable .data");
+
+	// .data ends one byte before the end of main_arena
+	arena_offset = main_arena_offset_with_data_size (core, elf, size, data_shdr, main_arena_end - data_vaddr - 1);
+	mu_assert_eq (arena_offset, GHT_MAX, "main_arena found beyond the end of .data");
+
+#if TEST_ARENA
+	// .data ends where main_arena ends
+	arena_offset = main_arena_offset_with_data_size (core, elf, size, data_shdr, main_arena_end - data_vaddr);
+	mu_assert_eq (arena_offset, 0x3ebc40, "Incorrect main_arena_offset at the end of .data");
+#endif
+
+	free (elf);
+	r_core_free (core);
+	mu_end;
+}
+
 bool all_tests (void) {
 	mu_run_test (test_get_main_arena_offset_with_symbol);
 #if TEST_ARENA
 	mu_run_test (test_get_main_arena_offset_with_relocs);
 #endif
+	mu_run_test (test_get_main_arena_offset_with_relocs_data_size);
 	return tests_passed != tests_run;
 }
 

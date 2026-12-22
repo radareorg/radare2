@@ -558,15 +558,12 @@ static void rcc_element(REgg *egg, char *str) {
 }
 
 static bool rcc_pushstr(REgg *egg, char *str, bool filter) {
-	REggEmit *e = egg->remit;
-	e->comment (egg, "encode %s string (%s) (%s)",
-		filter? "filtered": "unfiltered", str, egg->lang.callname);
 	const int len = filter? r_str_unescape (str): strlen (str);
 	if (!len && *str) {
 		rcc_error (egg, "invalid string literal ", str);
 		return false;
 	}
-	e->set_string (egg, egg->lang.dstvar, r_strs_from_len (str, len));
+	egg->remit->set_string (egg, egg->lang.dstvar, r_strs_from_len (str, len));
 	R_FREE (egg->lang.dstvar);
 	return true;
 }
@@ -1186,7 +1183,7 @@ R_IPI bool r_egg_lang_parse_source(REgg *egg, const char *source) {
 static int rcc_statement(REgg *egg, char *elem) {
 	const char *ocn;
 	REggEmit *e = egg->remit;
-	char *str = NULL, *p, *ptr;
+	char *str = NULL, *ptr;
 	int i, ret = 0;
 
 	if (egg->lang.setenviron) {
@@ -1286,24 +1283,20 @@ static int rcc_statement(REgg *egg, char *elem) {
 			for (i = 0; i < egg->lang.nsyscalls; i++) {
 				const char *name = egg->lang.syscalls[i].name;
 				if (name && !strcmp (str, name)) {
-					p = egg->lang.syscallbody;
 					e->comment (egg, "set syscall args");
 					e->syscall_args (egg, egg->lang.nargs);
 					egg->lang.docall = 0;
 					e->comment (egg, "syscall");
 					r_egg_lang_parsechar (egg, '\n'); /* FIX parsing issue */
-					if (p) {
-						ret = rcc_parse (egg, p);
-					} else {
-						char *s = e->syscall (egg, egg->lang.nargs);
-						if (s) {
-							ret = rcc_parse (egg, s);
-							free (s);
-						} else {
-							R_LOG_ERROR ("Cannot get @syscall payload");
-							ret = -1;
-						}
+					// An include can replace the syscall body during expansion.
+					char *body = egg->lang.syscallbody? strdup (egg->lang.syscallbody): e->syscall (egg, egg->lang.nargs);
+					if (!body) {
+						R_LOG_ERROR ("Cannot get @syscall payload");
+						ret = -1;
+						goto beach;
 					}
+					ret = rcc_parse (egg, body);
+					free (body);
 					if (ret < 0) {
 						goto beach;
 					}
@@ -1512,25 +1505,24 @@ R_API int r_egg_lang_parsechar(REgg *egg, char c) {
 			return 0;
 		}
 	}
+	const bool in_arg_string = egg->lang.slurp == ')' && egg->lang.slurpin != '(';
 	if (egg->lang.commentmode) {
 		if (c == '/' && egg->lang.oc == '*') {
 			egg->lang.commentmode = 0;
 		}
 		egg->lang.oc = c;
 		return 0;
-	} else if (c == '*' && egg->lang.oc == '/') {
+	} else if (c == '*' && egg->lang.oc == '/' && egg->lang.slurp != '"' && !in_arg_string) {
 		egg->lang.commentmode = 1;
 	}
 	if (egg->lang.slurp) {
 		const char *elem = r_strbuf_get (&egg->lang.elem);
 		const bool escaped = is_escaped (elem, elem + r_strbuf_length (&egg->lang.elem));
 		if (egg->lang.slurp == ')' && (c == '"' || c == '\'') && !escaped) {
-			if (egg->lang.slurpin == '(' || egg->lang.slurpin == c) {
-				egg->lang.slurpin = egg->lang.slurpin == '('? c: '(';
+			if (!in_arg_string || egg->lang.slurpin == c) {
+				egg->lang.slurpin = in_arg_string? '(': c;
 			}
-		}
-		const bool in_arg_string = egg->lang.slurp == ')' && egg->lang.slurpin != '(';
-		if (egg->lang.slurp != '"' && c == egg->lang.slurpin && !in_arg_string) { // only happend when (... (...)...)
+		} else if (egg->lang.slurp == ')' && c == '(' && !in_arg_string) {
 			R_LOG_ERROR ("%s:%d Nesting of expressions not yet supported",
 				egg->lang.file, egg->lang.line);
 			return -1;

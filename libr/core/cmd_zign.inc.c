@@ -199,12 +199,19 @@ static inline bool za_add(RCore *core, const char *input) {
 		lst = r_str_split_list (sig, " ", 0);
 		ret = addGraphZign (core, name, lst);
 		break;
+	case R_SIGN_ORIGIN: {
+		RAnalFcnOrigin origin;
+		ret = r_anal_function_origin_parse (sig, &origin) && r_sign_set_origin (core->anal, name, origin);
+		break;
+	}
 	case R_SIGN_COMMENT:
 		ret = r_sign_add_comment (core->anal, name, sig);
 		break;
 	case R_SIGN_NAME:
 		ret = r_sign_add_name (core->anal, name, sig);
 		break;
+	case R_SIGN_MODULE:
+	case R_SIGN_OBJECT:
 	case R_SIGN_RAWNAME:
 	case R_SIGN_DEMANGLED:
 		{
@@ -212,7 +219,11 @@ static inline bool za_add(RCore *core, const char *input) {
 			if (it) {
 				char *dec = (char *)r_base64_decode_dyn (sig, -1, NULL, false);
 				if (dec) {
-					if (t == R_SIGN_RAWNAME) {
+					if (t == R_SIGN_MODULE) {
+						it->module = dec;
+					} else if (t == R_SIGN_OBJECT) {
+						it->object = dec;
+					} else if (t == R_SIGN_RAWNAME) {
 						it->rawname = dec;
 					} else {
 						it->demangled = dec;
@@ -266,6 +277,9 @@ static void cmd_za_detailed_help(RCore *core) {
 			"Zignature types:\n"
 			"  a: bytes pattern, r2 creates mask from analysis\n"
 			"  b: bytes pattern\n"
+			"  M: declaring module (base64)\n"
+			"  T: declaring type or object (base64)\n"
+			"  O: function origin (unk, app, lib, sys, rt)\n"
 			"  c: base64 comment\n"
 			"  n: real function name\n"
 			"  g: graph metrics\n"
@@ -604,6 +618,14 @@ static void apply_name(RCore *core, RAnalFunction *fcn, RSignItem *it, bool rad)
 static void apply_sign(RCore *core, RAnalFunction *fcn, RSignItem *it, bool rad) {
 	(void)r_ref (fcn);
 	apply_name (core, fcn, it, rad);
+	const ut8 origin = it->origin? it->origin: core->anal->opt.zign_origin;
+	if (origin && !fcn->origin && r_anal_function_is_registered (fcn)) {
+		if (rad) {
+			r_cons_printf (core->cons, "'@0x%08"PFMT64x"'afio %s\n", fcn->addr, r_anal_function_origin_name (origin));
+		} else {
+			fcn->origin = origin;
+		}
+	}
 	if (it->types && r_anal_function_is_registered (fcn)) {
 		char *tmp = r_str_newf ("%s;", it->types);
 		r_anal_str_to_fcn (core->anal, fcn, tmp);
@@ -716,15 +738,14 @@ static int fcnMatchCB(RSignItem *it, RAnalFunction *fcn, RSignType *types, void 
 	return 1;
 }
 
-static bool searchRange(RCore *core, ut64 from, ut64 to, bool rad, struct ctxSearchCB *ctx) {
+static bool search_map(struct ctxSearchCB *ctx, const RIOMap *map, int minsz) {
+	RCore *core = ctx->core;
+	const ut64 from = r_io_map_begin (map);
+	const ut64 to = r_io_map_end (map);
+	R_LOG_INFO ("searching 0x%08"PFMT64x" - 0x%08"PFMT64x, from, to);
 	// cmd.fcn.new can change core->blocksize while searching
 	const ut32 bsize = core->blocksize;
 	ut8 *buf = malloc (bsize);
-	ut64 at;
-	int rlen;
-	bool retval = true;
-	int minsz = r_config_get_i (core->config, "zign.minsz");
-
 	if (!buf) {
 		return false;
 	}
@@ -732,23 +753,24 @@ static bool searchRange(RCore *core, ut64 from, ut64 to, bool rad, struct ctxSea
 	ss->search->align = r_config_get_i (core->config, "search.align");
 	r_sign_search_init (core->anal, ss, minsz, searchBytesHitCB, ctx);
 
+	ut64 at = from;
+	bool retval = true;
 	r_cons_break_push (core->cons, NULL, NULL);
-	for (at = from; at < to; at += bsize) {
+	while (at < to) {
 		if (r_cons_is_breaked (core->cons)) {
 			retval = false;
 			break;
 		}
-		rlen = R_MIN (bsize, to - at);
-		if (!r_io_is_valid_offset (core->io, at, 0)) {
-			retval = false;
+		const int rlen = r_io_nread_at (core->io, at, buf, R_MIN (bsize, to - at));
+		if (rlen < 1) {
 			break;
 		}
-		(void)r_io_read_at (core->io, at, buf, rlen);
 		if (r_sign_search_update (core->anal, ss, &at, buf, rlen) == -1) {
 			R_LOG_ERROR ("search update read error at 0x%08" PFMT64x, at);
 			retval = false;
 			break;
 		}
+		at += rlen;
 	}
 	r_cons_break_pop (core->cons);
 	free (buf);
@@ -767,7 +789,8 @@ static void search_add_to_types(RCore *c, RSignSearchMetrics *sm, RSignType t, c
 	}
 }
 
-static bool fill_search_metrics(RSignSearchMetrics *sm, RCore *c, void *user) {
+static bool fill_search_metrics(RSignSearchMetrics *sm, struct ctxSearchCB *ctx) {
+	RCore *c = ctx->core;
 	unsigned int i = 0;
 	sm->stypes[0] = R_SIGN_END;
 	search_add_to_types (c, sm, R_SIGN_BYTES, "zign.bytes", &i);
@@ -784,7 +807,7 @@ static bool fill_search_metrics(RSignSearchMetrics *sm, RCore *c, void *user) {
 	sm->minsz = r_config_get_i (c->config, "zign.minsz");
 	sm->anal = c->anal;
 	sm->cb = fcnMatchCB;
-	sm->user = user;
+	sm->user = ctx;
 	return (i > 0);
 }
 
@@ -829,66 +852,73 @@ static void print_ctx_hits(struct ctxSearchCB *ctx) {
 	}
 }
 
-static bool search(RCore *core, bool rad, bool only_func) {
-	const char *zign_prefix = r_config_get (core->config, "zign.prefix");
-	if (rad) {
-		r_cons_printf (core->cons, "fs+%s\n", zign_prefix);
-	} else {
-		if (!r_flag_space_push (core->flags, zign_prefix)) {
-			R_LOG_ERROR ("cannot create flagspace");
-			return false;
-		}
+static bool push_zign_space(struct ctxSearchCB *ctx) {
+	RCore *core = ctx->core;
+	const char *prefix = r_config_get (core->config, "zign.prefix");
+	if (ctx->rad) {
+		RStrBuf output = {0};
+		const bool ok = append_cmdf (&output, "fs+%s", prefix);
+		print_list (core, &output, NULL);
+		return ok;
 	}
+	if (!r_flag_space_push (core->flags, prefix)) {
+		R_LOG_ERROR ("cannot create flagspace");
+		return false;
+	}
+	return true;
+}
 
-	struct ctxSearchCB ctx;
-	memset (&ctx, 0, sizeof (struct ctxSearchCB));
-	ctx.rad = rad;
-	ctx.core = core;
+static bool pop_zign_space(struct ctxSearchCB *ctx) {
+	if (ctx->rad) {
+		r_cons_print (ctx->core->cons, "fs-\n");
+	} else if (!r_flag_space_pop (ctx->core->flags)) {
+		R_LOG_ERROR ("cannot restore flagspace");
+		return false;
+	}
+	return true;
+}
 
+static bool search(RCore *core, bool rad, bool only_func) {
+	struct ctxSearchCB ctx = { .core = core, .rad = rad };
 	RSignSearchMetrics sm;
-	bool metsearch = fill_search_metrics (&sm, core, (void *)&ctx);
-	if (!metsearch) {
+	if (!fill_search_metrics (&sm, &ctx)) {
 		R_LOG_ERROR ("No zign types enabled");
 		return false;
 	}
-	if (sm.stypes[0] == R_SIGN_BYTES && sm.stypes[1] == R_SIGN_END) {
-		ctx.bytes_only = true;
+	if (!push_zign_space (&ctx)) {
+		return false;
 	}
+	const bool bytes = sm.stypes[0] == R_SIGN_BYTES;
+	ctx.bytes_only = bytes && sm.stypes[1] == R_SIGN_END;
+	bool ok = true;
 
 	// Bytes search
-	if (r_config_get_i (core->config, "zign.bytes") && !only_func) {
+	if (bytes && !only_func) {
 		const char *mode = r_config_get (core->config, "search.in");
 		RList *list = r_core_get_boundaries_prot (core, -1, mode, "search");
-		if (!list) {
-			return false;
-		}
+		ok = list != NULL;
 		RListIter *iter;
 		RIOMap *map;
 		r_list_foreach (list, iter, map) {
-			R_LOG_INFO ("searching 0x%08"PFMT64x" - 0x%08"PFMT64x, r_io_map_begin (map), r_io_map_end (map));
-			searchRange (core, r_io_map_begin (map), r_io_map_end (map), rad, &ctx);
+			if (!search_map (&ctx, map, sm.minsz)) {
+				ok = false;
+				break;
+			}
 		}
 		r_list_free (list);
 	}
 
 	// Function search
-	bool metric_search_failed = false;
-	if (!ctx.bytes_only) {
+	if (ok && !ctx.bytes_only) {
 		R_LOG_INFO ("searching function metrics");
-		metric_search_failed = r_sign_metric_search (core->anal, &sm) < 0;
-	}
-
-	if (rad) {
-		r_cons_printf (core->cons, "fs-\n");
-	} else {
-		if (!r_flag_space_pop (core->flags)) {
-			R_LOG_ERROR ("cannot restore flagspace");
-			return false;
+		if (r_sign_metric_search (core->anal, &sm) < 0) {
+			R_LOG_ERROR ("cannot freeze the function list");
+			r_core_return_code (core, R_CMD_RC_FAILURE);
+			ok = false;
 		}
 	}
-	if (metric_search_failed) {
-		R_LOG_ERROR ("cannot freeze the function list");
-		r_core_return_code (core, R_CMD_RC_FAILURE);
+
+	if (!pop_zign_space (&ctx) || !ok) {
 		return false;
 	}
 	print_ctx_hits (&ctx);
@@ -904,6 +934,15 @@ static void print_possible_matches(RList *list, bool json, RCore *core) {
 		r_list_foreach (list, itr, row) {
 			pj_o (pj);
 			pj_ks (pj, "name", row->item->name);
+			if (row->item->origin) {
+				pj_ks (pj, "origin", r_anal_function_origin_name (row->item->origin));
+			}
+			if (row->item->module) {
+				pj_ks (pj, "module", row->item->module);
+			}
+			if (row->item->object) {
+				pj_ks (pj, "object", row->item->object);
+			}
 			pj_kd (pj, "similarity", row->score);
 			pj_kd (pj, "byte similarity", row->bscore);
 			pj_kd (pj, "graph similarity", row->gscore);
@@ -1057,6 +1096,9 @@ static bool bestmatch_sig(RCore *core, const char *input, bool json) {
 		r_sign_addto_item (core->anal, item, fcn, R_SIGN_GRAPH);
 	}
 
+	r_sign_addto_item (core->anal, item, fcn, R_SIGN_MODULE);
+	r_sign_addto_item (core->anal, item, fcn, R_SIGN_OBJECT);
+	r_sign_addto_item (core->anal, item, fcn, R_SIGN_ORIGIN);
 	double th = get_zb_threshold (core);
 	bool found = false;
 	if (item->graph || item->bytes) {
@@ -1355,19 +1397,13 @@ static int cmd_zdot(void *data, const char *input) {
 	};
 
 	RSignSearchMetrics sm;
-	if (!fill_search_metrics (&sm, core, (void *)&ctx)) {
+	if (!fill_search_metrics (&sm, &ctx)) {
 		R_LOG_INFO ("Nothing to search for");
 		return 0;
 	}
 
-	const char *zign_prefix = r_config_get (core->config, "zign.prefix");
-	if (ctx.rad) {
-		r_cons_printf (core->cons, "fs+%s\n", zign_prefix);
-	} else {
-		if (!r_flag_space_push (core->flags, zign_prefix)) {
-			R_LOG_ERROR ("cannot create flagspace");
-			return false;
-		}
+	if (!push_zign_space (&ctx)) {
+		return false;
 	}
 
 	R_LOG_INFO ("searching function metrics");
@@ -1380,13 +1416,8 @@ static int cmd_zdot(void *data, const char *input) {
 		R_LOG_ERROR ("No function at 0x%08" PFMT64x, core->addr);
 	}
 
-	if (ctx.rad) {
-		r_cons_printf (core->cons, "fs-\n");
-	} else {
-		if (!r_flag_space_pop (core->flags)) {
-			R_LOG_ERROR ("cannot restore flagspace");
-			return false;
-		}
+	if (!pop_zign_space (&ctx)) {
+		return false;
 	}
 
 	print_ctx_hits (&ctx);
@@ -1462,9 +1493,10 @@ static bool listCB(RSignItem *it, void *user) {
 	}
 #endif
 	// End item
-	char *bytes = r_hex_bin2strdup (it->bytes->bytes, it->bytes->size);
-	char *masks = r_hex_bin2strdup (it->bytes->mask, it->bytes->size);
-	r_table_add_rowf (ctx->t, "dssss", it->addr, it->name, it->hash->bbhash, bytes, masks);
+	char *bytes = it->bytes? r_hex_bin2strdup (it->bytes->bytes, it->bytes->size): NULL;
+	char *masks = it->bytes? r_hex_bin2strdup (it->bytes->mask, it->bytes->size): NULL;
+	const char *bbhash = it->hash? it->hash->bbhash: NULL;
+	r_table_add_rowf (ctx->t, "xssss", it->addr, it->name, bbhash, bytes, masks);
 	free (bytes);
 	free (masks);
 
@@ -1519,9 +1551,14 @@ static int cmd_zign(void *data, const char *input) {
 		break;
 	case ',': // "z,"
 		return csvZignatures (core, arg);
-	case 'k': // "zk"
-		r_core_cmd0 (core, "k anal/zigns/*");
+	case 'k': { // "zk"
+		char *out = sdb_querys (core->anal->sdb_zigns, NULL, 0, "*");
+		if (out) {
+			r_cons_print (core->cons, str_filter_controls (out, "\n\t", '_'));
+			free (out);
+		}
 		break;
+	}
 	case '-': // "z-"
 		if (*arg) {
 			if (*arg == '?') {

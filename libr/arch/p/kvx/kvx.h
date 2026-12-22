@@ -6,7 +6,7 @@
 #include <r_types.h>
 
 #define KVX_MAX_SYLLABLES 3
-#define KVX_MAX_OPERANDS 7
+#define KVX_MAX_OPERANDS 4
 #define KVX_MAX_BUNDLE_ISSUE 6
 #define KVX_MAX_BUNDLE_WORDS 8
 
@@ -43,26 +43,26 @@ typedef struct {
 	int len;
 	ut32 mask[KVX_MAX_SYLLABLES];
 	ut32 value[KVX_MAX_SYLLABLES];
-	void (*decode[4])(operand_t *, const ut32 *);
+	void (*decode[KVX_MAX_OPERANDS])(operand_t *, const ut32 *);
 	ut32 type;
 	ut32 cond;
 } opc_t;
 
 typedef struct {
 	const opc_t *opc;
-	int rem;
+	ut8 offsets[KVX_MAX_SYLLABLES];
+	operand_t operands[KVX_MAX_OPERANDS];
+	int count;
 	int len;
 	ut32 value[KVX_MAX_SYLLABLES];
 } insn_t;
 
 typedef struct {
-	ut64 addr;
+	int count;
 	int size;
 	insn_t issue[KVX_MAX_BUNDLE_ISSUE];
 } bundle_t;
 
-int kvx_instr_print(insn_t *insn, ut64 offset, char *buf, size_t len);
-ut64 kvx_instr_jump(insn_t *insn, ut64 offset);
-insn_t *kvx_next_insn(bundle_t *bundle, ut64 addr, const ut8 *buf, int len);
+bool kvx_bundle_decode(bundle_t *bundle, const ut8 *buf, int len);
 
 #endif

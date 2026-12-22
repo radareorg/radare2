@@ -78,3 +78,25 @@ EXPECT=<<EOF
             0x00000009      90             nop
 EOF
 RUN
+
+NAME=pD over a meta item larger than the row offsets table
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 0faffe8d4707c3
+Ch 0x40000000 @ 3
+pD 7
+Ch-@ 3
+Ch 2 @ 3
+pD 7
+EOF
+EXPECT=<<EOF
+            0x00000000      0faffe         imul edi, esi
+            0x00000003 (1073741824 bytes hidden)
+            0x00000000      0faffe         imul edi, esi
+            0x00000003 (2 bytes hidden)
+            0x00000005      07             invalid
+            0x00000006      c3             ret
+EOF
+RUN

@@ -151,3 +151,174 @@ ffffff7f
 0500000000000000
 EOF
 RUN
+
+NAME=RISC-V ESIL signed and unsigned 64-bit branches
+FILE=malloc://64
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+wx 6368b500 6378b500 6358b500
+aei
+aer a0=0x8000000000000000
+aer a1=1
+aes
+aer pc
+aes
+aer pc
+aer pc=8
+aes
+aer pc
+aer a0=1
+aer a1=0xffffffffffffffff
+aer pc=0
+aes
+aer pc
+aer a1=1
+aer pc=8
+aes
+aer pc
+e cfg.bigendian=true
+wx 1300000000050863 @ 0x20
+s 0x20
+aoj 1~{[0].type}
+wx 63080500 @ 0x24
+aer a0=0
+aer pc=0x24
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000004
+0x00000014
+0x0000000c
+0x00000010
+0x00000018
+nop
+0x00000034
+EOF
+RUN
+
+NAME=RISC-V 64-bit mulh, mulhsu and mulhu with the same operands
+FILE=hex://3395c502b3a6c50233b7c502
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+aei
+ar a0=1
+ar a1=-2
+ar a2=0xffffffffffffffff
+3aes
+ar a0
+ar a3
+ar a4
+ar pc=0
+ar a1=-1
+ar a2=2
+3aes
+ar a0
+ar a3
+ar a4
+EOF
+EXPECT=<<EOF
+0x00000000
+0xfffffffffffffffe
+0xfffffffffffffffd
+0xffffffffffffffff
+0xffffffffffffffff
+0x00000001
+EOF
+RUN
+
+NAME=RISC-V mulw sign extends the low word when rd overlaps rs1
+FILE=hex://bb85c502bb85c502
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+aei
+ar a1=0x100008000
+ar a2=0x100010000
+aes
+ar a1
+aes
+ar a1
+EOF
+EXPECT=<<EOF
+0xffffffff80000000
+0x00000000
+EOF
+RUN
+
+NAME=RV64 div and rem truncate toward zero and wrap signed overflow
+FILE=hex://33c5c502b3e6c50233d7c502b3f7c502
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+aei
+ar a1=-7
+ar a2=2
+4aes
+ar~a0,a3,a4,a5
+ar pc=0
+ar a1=0x8000000000000000
+ar a2=-1
+2aes
+ar a0
+ar a3
+EOF
+EXPECT=<<EOF
+a0 = 0xfffffffffffffffd
+a3 = 0xffffffffffffffff
+a4 = 0x7ffffffffffffffc
+a5 = 0x00000001
+0x8000000000000000
+0x00000000
+EOF
+RUN
+
+NAME=RV64 divw, remw, divuw and remuw narrow both inputs and sign-extend the result
+FILE=hex://3bc5c502bbe6c5023bd7c502bbf7c502
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+aei
+ar a1=0x1fffffff9
+ar a2=0x100000002
+4aes
+ar~a0,a3,a4,a5
+ar pc=0
+ar a2=0x100000000
+4aes
+ar~a0,a3,a4,a5
+ar pc=8
+ar a2=1
+aes
+ar a4
+EOF
+EXPECT=<<EOF
+a0 = 0xfffffffffffffffd
+a3 = 0xffffffffffffffff
+a4 = 0x7ffffffc
+a5 = 0x00000001
+a0 = 0xffffffffffffffff
+a3 = 0xfffffffffffffff9
+a4 = 0xffffffffffffffff
+a5 = 0xfffffffffffffff9
+0xfffffffffffffff9
+EOF
+RUN
+
+NAME=RV64 div and rem with zero and overlapping registers
+FILE=hex://33c50502bbf505023be0c50233e6c502
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+aei
+ar a1=0x1fffffff9
+ar a2=2
+4aes
+ar a0
+ar a1
+ar a2
+ar pc
+EOF
+EXPECT=<<EOF
+0xffffffffffffffff
+0xfffffffffffffff9
+0xffffffffffffffff
+0x00000010
+EOF
+RUN

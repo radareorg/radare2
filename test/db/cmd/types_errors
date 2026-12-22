@@ -35,3 +35,24 @@ EXPECT=<<EOF
 int
 EOF
 RUN
+
+NAME=unknown signatures do not produce invented declarations
+FILE=--
+CMDS=<<EOF
+tfj missing_function_type
+tfcj int
+tfc missing_function_type
+tk func.partial.args=0
+tfj partial~{name}
+EOF
+EXPECT=<<EOF
+null
+null
+partial
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot find 'missing_function_type' function type
+ERROR: Cannot find 'int' function type
+ERROR: Cannot find 'missing_function_type' function type
+EOF
+RUN

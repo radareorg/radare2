@@ -346,3 +346,21 @@ ldr r0, [0x00004530]
 bx lr
 EOF
 RUN
+
+NAME=ahs rejects sizes that do not fit in an int
+FILE=malloc://512
+ARGS=-a x86 -b 64
+TIMEOUT=20
+CMDS=<<EOF
+ahs -1
+ahs 0x80000000
+ahs 4294967297
+ahs nope
+ah
+ahs 0x10
+ah
+EOF
+EXPECT=<<EOF
+ 0x00000000 => size=16
+EOF
+RUN

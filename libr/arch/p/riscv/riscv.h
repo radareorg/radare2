@@ -48,7 +48,7 @@ static const char *const riscv_rm[8] =
 
 static const char *const riscv_pred_succ[16] =
 {
-  0,   "w",  "r",  "rw",  "o",  "ow",  "or",  "orw",
+  "0", "w",  "r",  "rw",  "o",  "ow",  "or",  "orw",
   "i", "iw", "ir", "irw", "io", "iow", "ior", "iorw"
 };
 

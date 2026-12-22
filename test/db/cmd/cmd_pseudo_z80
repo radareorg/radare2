@@ -48,12 +48,13 @@ z = ((a & (1 << 7)) == 0)
 EOF
 RUN
 
-NAME=gb pseudo cp, rl, push and pop
-FILE=malloc://32
+NAME=gb pseudo cp, rl, push, pop, bit, ldi and ldd
+FILE=hex://b8cb00cb10c5e1cb46222a323a
 ARGS=-a gb -e asm.pseudo=true
 CMDS=<<EOF
-wx b8cb00cb10c5e1cb46
-pi 6
+pi 10
+aod ldi
+aod ldd
 EOF
 EXPECT=<<EOF
 if (a == b)
@@ -62,5 +63,11 @@ b = rotate_left_carry(b)
 stack[--sp] = bc
 hl = stack[sp++]
 z = (([hl] & (1 << 0)) == 0)
+[hl] = a; hl++
+a = [hl]; hl++
+[hl] = a; hl--
+a = [hl]; hl--
+transfer a byte between A and [HL], then increment HL.
+transfer a byte between A and [HL], then decrement HL.
 EOF
 RUN

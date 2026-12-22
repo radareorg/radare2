@@ -47,7 +47,14 @@ static const RFSType fstypes[] = {
 	{ "squashfs", 0, "hsqs", 4, 0, 0, 0 },
 	{ "xfs", 0, "XFSB", 4, 0, 0, 0 },
 	{ "udf", 0x8000, "BEA01", 5, 0, 0, 0 },
-	{ "affs", 0, "DOS", 3, 0, 0, 0 },
+	{ "ofs", 0, "DOS\x00", 4, 0, 0, 0 },
+	{ "ffs", 0, "DOS\x01", 4, 0, 0, 0 },
+	{ "ofs", 0, "DOS\x02", 4, 0, 0, 0 },
+	{ "ffs", 0, "DOS\x03", 4, 0, 0, 0 },
+	{ "ofs", 0, "DOS\x04", 4, 0, 0, 0 },
+	{ "ffs", 0, "DOS\x05", 4, 0, 0, 0 },
+	{ "ofs", 0, "DOS\x06", 4, 0, 0, 0 },
+	{ "ffs", 0, "DOS\x07", 4, 0, 0, 0 },
 	{ "bfs", 544, "\x31\x53\x46\x42", 4, 0, 0, 0 },
 	{ "bfs", 544, "\x31\x53\x42\x4f", 4, 0, 0, 0 }, // openbfs, handled by the same plugin
 #if AUTOZIP
@@ -403,7 +410,7 @@ R_API RFSFile *r_fs_open_version(RFS *fs, const RFSVersionRef *ref) {
 R_API int r_fs_extents(RFSFile *file, RFSRangeCb cb, void *user) {
 	R_RETURN_VAL_IF_FAIL (file && file->root && file->root->p && cb, R_FS_WALK_ERROR);
 	RFSPlugin *p = file->root->p;
-	return p->extents? p->extents (file, cb, user): R_FS_WALK_UNSUPPORTED;
+	return p->extents && !r_fs_file_evidence (file)? p->extents (file, cb, user): R_FS_WALK_UNSUPPORTED;
 }
 
 R_API int r_fs_ranges(RFS *fs, const char *mountpoint, ut32 flags, RFSRangeCb cb, void *user) {
@@ -462,14 +469,14 @@ R_API void r_fs_batch(RFS *fs, bool enable) {
 R_API void r_fs_close(RFS *fs, RFSFile *file) {
 	R_RETURN_IF_FAIL (fs && file);
 	R_FREE (file->data);
-	if (file->root && file->root->p && file->root->p->close) {
+	if (!r_fs_file_evidence (file) && file->root && file->root->p && file->root->p->close) {
 		file->root->p->close (file);
 	}
 }
 
 R_API int r_fs_write(RFS *fs, RFSFile *file, ut64 addr, const ut8 *data, int len) {
 	R_RETURN_VAL_IF_FAIL (fs && file && file->root && data && len >= 0, -1);
-	if (fs && file) {
+	if (!r_fs_file_evidence (file)) {
 		// TODO: fill file->data? looks like dupe of rbuffer
 		if (file->root->p && file->root->p->write) {
 			return file->root->p->write (file, addr, data, len);
@@ -481,6 +488,9 @@ R_API int r_fs_write(RFS *fs, RFSFile *file, ut64 addr, const ut8 *data, int len
 
 R_API int r_fs_read(RFS *fs, RFSFile *file, ut64 addr, int len) {
 	R_RETURN_VAL_IF_FAIL (fs && file && file->root && len > 0, -1);
+	if (r_fs_file_evidence (file)) {
+		return -1;
+	}
 	if (file->root->p && file->root->p->read) {
 		// some plugins write len bytes into the existing buffer, so it must be
 		// sized for every request, not only for the first one
@@ -522,6 +532,9 @@ R_API RList *r_fs_dir_bins(RFS *fs, RBuffer *buf) {
 }
 
 static bool fs_visible(const RFSFile *file, int view) {
+	if (r_fs_file_evidence (file)) {
+		return view & R_FS_VIEW_FORENSIC;
+	}
 	if (file->flags & R_FS_FILE_DELETED) {
 		return view & R_FS_VIEW_DELETED;
 	}
@@ -531,6 +544,9 @@ static bool fs_visible(const RFSFile *file, int view) {
 
 R_API RList *r_fs_dir(RFS *fs, const char *p, ut64 id, int view) {
 	R_RETURN_VAL_IF_FAIL (fs && p, NULL);
+	if (view & R_FS_VIEW_FORENSIC) {
+		view |= R_FS_VIEW_DELETED;
+	}
 	RList *ret = NULL;
 	RFSRoot *root;
 	RListIter *iter;
@@ -538,7 +554,7 @@ R_API RList *r_fs_dir(RFS *fs, const char *p, ut64 id, int view) {
 	r_str_trim_path (path);
 	RList *roots = r_fs_root (fs, path);
 	r_list_foreach (roots, iter, root) {
-		if (root && root->p && root->p->dir && (id == UT64_MAX || root->p->open_id)) {
+		if (root && root->p && root->p->dir && (id == UT64_MAX || root->p->open_id || (!id && (view & R_FS_VIEW_FORENSIC)))) {
 			const char *dir = r_str_nlen (root->path, 2) == 1
 				? path
 				: path + strlen (root->path);
@@ -764,6 +780,11 @@ static RList *fs_find_paths(RFS *fs, const char *name, const char *glob, ut64 of
 	r_str_trim_path (path);
 	RList *list = r_list_newf (free);
 	int budget = FS_WALK_BUDGET;
+	RFSRoot *first = r_list_first (fs->roots);
+	bool batch = first && !first->batch;
+	if (batch) {
+		r_fs_batch (fs, true);
+	}
 	if (!*path || !strcmp (path, "/")) {
 		RListIter *iter;
 		RFSRoot *root;
@@ -772,6 +793,9 @@ static RList *fs_find_paths(RFS *fs, const char *name, const char *glob, ut64 of
 		}
 	} else {
 		fs_find (fs, path, UT64_MAX, glob, offset, view, list, 1, &budget);
+	}
+	if (batch) {
+		r_fs_batch (fs, false);
 	}
 	if (budget < 0) {
 		R_LOG_WARN ("Search stopped: directory tree is too large or too deep");

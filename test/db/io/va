@@ -10,3 +10,33 @@ EXPECT=<<EOF
 0x00000300
 EOF
 RUN
+
+NAME=Map raw bytes when a binary loader rejects the file
+FILE=hex://112233445566
+ARGS=-F hunk
+CMDS=<<EOF
+e io.va
+p8 8
+e io.va=false
+p8 6
+EOF
+EXPECT=<<EOF
+true
+112233445566ffff
+112233445566
+EOF
+RUN
+
+NAME=Map a rejected second file at its load address
+FILE=bins/hunk/grey-final
+ARGS=-F hunk
+CMDS=<<EOF
+o hex://112233445566 0x400
+p8 6 @ 0x400
+p8 4 @ entry0
+EOF
+EXPECT=<<EOF
+112233445566
+4df900df
+EOF
+RUN

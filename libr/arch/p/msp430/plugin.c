@@ -4,7 +4,7 @@
 #include "./msp430_disas.h"
 
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
-	const int addr = op->addr;
+	const ut64 addr = op->addr;
 	const ut8 *buf = op->bytes;
 	const int len = op->size;
 	if (len < 1) {
@@ -18,9 +18,14 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	op->family = R_ANAL_OP_FAMILY_CPU;
 
 	int ret = op->size = msp430_decode_command (buf, len, &cmd);
+	if (cmd.type == MSP430_JUMP) {
+		op->jump = (ut16)(addr + cmd.jmp_offset);
+	}
 	if (mask & R_ARCH_OP_MASK_DISASM) {
 		if (ret < 1) {
 			op->mnemonic = strdup ("invalid");
+		} else if (cmd.type == MSP430_JUMP) {
+			op->mnemonic = r_str_newf ("%s 0x%04" PFMT64x, cmd.instr, op->jump);
 		} else if (ret > 0) {
 			if (cmd.operands[0]) {
 				op->mnemonic = r_str_newf ("%s %s", cmd.instr, cmd.operands);
@@ -40,8 +45,6 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	if (ret < 0) {
 		return ret;
 	}
-
-	op->addr = addr;
 
 	switch (cmd.type) {
 	case MSP430_ONEOP:
@@ -93,8 +96,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		} else {
 			op->type = R_ANAL_OP_TYPE_CJMP;
 		}
-		op->jump = addr + cmd.jmp_addr;
-		op->fail = addr + 2;
+		op->fail = (ut16)(addr + 2);
 		break;
 	case MSP430_INV:
 		op->type = R_ANAL_OP_TYPE_ILL;

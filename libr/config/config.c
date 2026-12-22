@@ -3,6 +3,10 @@
 #define R_LOG_ORIGIN "config"
 
 #include "r_config.h"
+#include "../util/str_priv.h"
+
+// a value can read other variables with ${var}, this bounds how many of them a single read evaluates
+#define MAX_NESTED_EVALS 32
 
 R_API RConfigNode* r_config_node_new(const char *name, const char *value) {
 	R_RETURN_VAL_IF_FAIL (name && *name && value, NULL);
@@ -45,7 +49,8 @@ R_API RConfigNode* r_config_node_clone(RConfigNode *n) {
 	cn->i_value = n->i_value;
 	cn->flags = n->flags;
 	cn->setter = n->setter;
-	cn->options = n->options? r_list_clone (n->options, NULL): NULL;
+	// the clone must own its option strings, the original frees them on purge
+	cn->options = n->options? r_list_clone (n->options, (RListClone)strdup): NULL;
 	return cn;
 }
 
@@ -376,7 +381,21 @@ R_API ut64 r_config_get_i(RConfig *cfg, const char *name) {
 		if (!strcmp (node->value, "true")) {
 			return 1;
 		}
-		return (ut64) r_num_math (cfg->num, node->value);
+		// ${var} in the expression comes back here, even for this same variable
+		static R_TH_LOCAL int depth = 0;
+		static R_TH_LOCAL int nested = 0;
+		if (depth == 0) {
+			nested = 0;
+		} else if (nested < MAX_NESTED_EVALS) {
+			nested++;
+		} else {
+			R_LOG_ERROR ("Too many nested references to evaluate '%s'", name);
+			return 0ULL;
+		}
+		depth++;
+		const ut64 res = r_num_math (cfg->num, node->value);
+		depth--;
+		return res;
 	}
 	return 0ULL;
 }
@@ -440,8 +459,8 @@ static RConfigNode *config_set(RConfig *cfg, const char *name, const char *value
 	if (success) {
 		*success = false;
 	}
-	if (value && strpbrk (value, "\r\n")) {
-		R_LOG_ERROR ("Config values cannot contain newlines");
+	if (str_find_control (name, "\t") || str_find_control (value, "\t")) {
+		R_LOG_ERROR ("Config names and values cannot contain control characters");
 		return NULL;
 	}
 	char *ov = NULL;

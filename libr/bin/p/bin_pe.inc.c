@@ -900,9 +900,29 @@ static ut64 go_pe_v2p(void *user, ut64 va) {
 	return UT64_MAX;
 }
 
+static bool has_uncaps_exports(RBinPEObj *pe, RVecPEExport *exports) {
+	const bool is_dll = PE_(r_bin_pe_is_dll) (pe);
+	struct r_bin_pe_export_t *exp;
+	R_VEC_FOREACH (exports, exp) {
+		const char *name = (const char *)exp->name;
+		if (!*name || strcmp (exp->bind, R_BIN_BIND_GLOBAL_STR) || strcmp (exp->type, R_BIN_TYPE_FUNC_STR)) {
+			continue;
+		}
+		if (!is_dll) {
+			return true;
+		}
+		while (*name == '_') {
+			name++;
+		}
+		if (!strcmp (name, "main") || r_str_casestr (name, "hidden") || r_str_casestr (name, "helper")) {
+			return true;
+		}
+	}
+	return false;
+}
+
 static bool symbols_vec(RBinFile *bf) {
 	RBinSymbol *ptr = NULL;
-	RVecPEExport *symbols = NULL;
 	RVecPEImport *imports = NULL;
 	bool has_native_dotnet = false;
 	const int limit = bf->rbin->options.limit;
@@ -911,7 +931,12 @@ static bool symbols_vec(RBinFile *bf) {
 	RBinPEObj *pe = PE_(get) (bf);
 	// set_items may run again on reload, do not append duplicates
 	RVecRBinSymbol_clear (ret);
-	if ((symbols = PE_(r_bin_pe_get_exports)(pe))) {
+	if (!pe) {
+		return false;
+	}
+	RVecPEExport *symbols = PE_(r_bin_pe_get_exports) (pe);
+	pe->has_uncaps = symbols && has_uncaps_exports (pe, symbols);
+	if (symbols) {
 		struct r_bin_pe_export_t *symbol;
 		R_VEC_FOREACH (symbols, symbol) {
 			if (limit_reached_vec (ret, limit) || !(ptr = RVecRBinSymbol_emplace_back (ret))) {
@@ -920,8 +945,8 @@ static bool symbols_vec(RBinFile *bf) {
 			ptr->name = r_bin_name_new ((char *)symbol->name);
 			ptr->libname = *symbol->libname ? strdup ((char *)symbol->libname) : NULL;
 			ptr->forwarder = r_str_constpool_get (&bf->rbin->constpool, (char *)symbol->forwarder);
-			ptr->bind = R_BIN_BIND_GLOBAL_STR;
-			ptr->type = R_BIN_TYPE_FUNC_STR;
+			ptr->bind = symbol->bind;
+			ptr->type = symbol->type;
 			ptr->vaddr = symbol->vaddr;
 			ptr->paddr = symbol->paddr;
 			ptr->ordinal = symbol->ordinal;
@@ -1301,46 +1326,6 @@ static bool haschr(const RBinFile* bf, ut16 dllCharacteristic) {
 	return r_read_le16 (buf + off) & dllCharacteristic;
 }
 
-static const char *normalized_visibility_name(const char *name) {
-	while (name && *name == '_') {
-		name++;
-	}
-	return name;
-}
-
-static bool is_suspicious_library_export(const char *name) {
-	name = normalized_visibility_name (name);
-	return R_STR_ISNOTEMPTY (name) && (!strcmp (name, "main") ||
-		r_str_casestr (name, "hidden") || r_str_casestr (name, "helper"));
-}
-
-static bool has_uncaps_exports(RBinPEObj *pe) {
-	R_RETURN_VAL_IF_FAIL (pe, false);
-	RVecPEExport *exports = PE_(r_bin_pe_get_exports) (pe);
-	if (!exports) {
-		return false;
-	}
-	const bool is_dll = PE_(r_bin_pe_is_dll) (pe);
-	bool uncaps = false;
-	struct r_bin_pe_export_t *exp;
-	R_VEC_FOREACH (exports, exp) {
-		const char *name = (const char *)exp->name;
-		if (!R_STR_ISNOTEMPTY (name)) {
-			continue;
-		}
-		if (!is_dll) {
-			uncaps = true;
-			break;
-		}
-		if (is_suspicious_library_export (name)) {
-			uncaps = true;
-			break;
-		}
-	}
-	RVecPEExport_free (exports);
-	return uncaps;
-}
-
 static RBinInfo* info(RBinFile *bf) {
 	RBinPEObj *pe = PE_(get) (bf);
 	if (!pe) {
@@ -1434,7 +1419,7 @@ static RBinInfo* info(RBinFile *bf) {
 	if (PE_(r_bin_pe_is_stripped_relocs) (pe)) {
 		ret->dbg_info |= R_BIN_DBG_RELOCS;
 	}
-	if (has_uncaps_exports (pe)) {
+	if (pe->has_uncaps) {
 		ret->dbg_info |= R_BIN_DBG_UNCAPS;
 	}
 

@@ -115,21 +115,35 @@ char *z80dis(const ut8 *buf, int len, ut64 addr) {
 		z_op = (const z80_opcode *)z_op[buf[0]].op_moar;
 		{
 			const ut8 res = z80_fddd_branch_index_res (buf[1]);
-			if (z_op[res].type == Z80_OP16) {
-				buf_asm = r_strf ("%s", z_op[res].name);
-			}
-			if (z_op[res].type == (Z80_OP16 ^ Z80_ARG16)) {
-				buf_asm = r_strf (z_op[res].name, buf[2] + (buf[3] << 8));
-			}
-			if (z_op[res].type == (Z80_OP16 ^ Z80_ARG8)) {
-				buf_asm = r_strf (z_op[res].name, buf[2]);
-			}
-			if (z_op[res].type == (Z80_OP24 ^ Z80_ARG8)) {
+			const int type = z_op[res].type;
+			const char *format = z_op[res].name;
+			switch (type) {
+			case Z80_OP16:
+				buf_asm = r_strf ("%s", format);
+				break;
+			case Z80_OP16 ^ Z80_ARG16:
+				buf_asm = r_strf (format, buf[2] + (buf[3] << 8));
+				break;
+			case Z80_OP24 ^ Z80_ARG8: {
 				const char **cb_tab = (const char **)z_op[res].op_moar;
-				buf_asm = r_strf (cb_tab[z80_op_24_branch_index_res (buf[3])], buf[2]);
+				format = cb_tab[z80_op_24_branch_index_res (buf[3])];
 			}
-			if (z_op[res].type == (Z80_OP16 ^ Z80_ARG8 ^ Z80_ARG16)) {
-				buf_asm = r_strf (z_op[res].name, buf[2], buf[3]);
+			// fall through
+			case Z80_OP16 ^ Z80_ARG8:
+			case Z80_OP16 ^ Z80_ARG8 ^ Z80_ARG16: {
+				const bool negative = buf[2] > ST8_MAX && strchr (format, '+');
+				const unsigned magnitude = negative? 0x100 - buf[2]: buf[2];
+				const unsigned immediate = type == (Z80_OP16 ^ Z80_ARG8 ^ Z80_ARG16)? buf[3]: 0;
+				char *mnemonic = r_strf (format, magnitude, immediate);
+				char *sign = negative? strchr (mnemonic, '+'): NULL;
+				if (sign) {
+					*sign = '-';
+				}
+				buf_asm = mnemonic;
+				break;
+			}
+			default:
+				break;
 			}
 		}
 		break;

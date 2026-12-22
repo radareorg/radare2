@@ -12,4 +12,17 @@ static void hprint(RStrBuf *sb, const char *fmt, ...) {
 	va_end (ap);
 }
 
+// heap lists are read from the target, a corrupted one may never reach its end
+static bool hvisit(RCore *core, SetU *visited, ut64 addr) {
+	if (r_cons_is_breaked (core->cons)) {
+		return false;
+	}
+	if (set_u_contains (visited, addr)) {
+		R_LOG_WARN ("Cyclic list at 0x%" PFMT64x, addr);
+		return false;
+	}
+	set_u_add (visited, addr);
+	return true;
+}
+
 #endif

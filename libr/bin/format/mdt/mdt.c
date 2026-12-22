@@ -12,6 +12,10 @@ static inline bool is_layout_bin(size_t p_flags) {
 R_IPI RBinMdtPart *r_bin_mdt_part_new(const char *name, size_t p_flags) {
 	RBinMdtPart *part = R_NEW0 (RBinMdtPart);
 	part->name = strdup (name);
+	if (!part->name) {
+		free (part);
+		return NULL;
+	}
 	part->relocatable = p_flags & QCOM_MDT_RELOCATABLE;
 	part->is_layout = is_layout_bin (p_flags);
 	return part;
@@ -22,7 +26,6 @@ R_IPI void r_bin_mdt_part_free(RBinMdtPart *part) {
 		return;
 	}
 	r_unref (part->vfile_buf);
-	free (part->vfile_name);
 	switch (part->format) {
 	default:
 		break;
@@ -34,10 +37,7 @@ R_IPI void r_bin_mdt_part_free(RBinMdtPart *part) {
 		free (part->obj.mbn); // For now, just free it
 		break;
 	}
-	if (part->map) {
-		free (part->map->file);
-		free (part->map);
-	}
+	free (part->map);
 	r_list_free (part->sub_maps);
 	free (part->patches_vfile_name);
 	free (part->relocs_vfile_name);
@@ -57,29 +57,25 @@ R_IPI void r_bin_mdt_obj_free(RBinMdtObj *obj) {
 	}
 	Elf_(free) (obj->header);
 	r_list_free (obj->parts);
-	free (obj->name);
 	free (obj);
-}
-
-static inline bool is_elf32(RBuffer *b) {
-	ut8 magic[4];
-	r_buf_read_at (b, 0, magic, 4);
-	return magic[0] == ELFMAG0 && magic[1] == ELFMAG1 &&
-	       magic[2] == ELFMAG2 && magic[3] == ELFMAG3;
 }
 
 R_IPI bool r_bin_mdt_check_buffer(RBuffer *b) {
 	R_RETURN_VAL_IF_FAIL (b, false);
-	if (!is_elf32 (b) || r_buf_size (b) <= 0x34) {
+	ut8 hdr[sizeof (Elf32_Ehdr)];
+	if (r_buf_read_at (b, 0, hdr, sizeof (hdr)) != sizeof (hdr)
+			|| memcmp (hdr, ELFMAG, SELFMAG) || hdr[EI_CLASS] != ELFCLASS32) {
 		return false;
 	}
-
-	ut8 flags[4];
-	if (r_buf_read_at (b, 0x34 + 0x18, flags, sizeof (flags)) == sizeof (flags)) {
-		ut32 p_flags = r_buf_read8_at (b, EI_DATA) == ELFDATA2MSB? r_read_be32 (flags): r_read_le32 (flags);
-		return is_layout_bin (p_flags);
+	const bool be = hdr[EI_DATA] == ELFDATA2MSB;
+	if (!r_read_ble16 (hdr + 0x2c, be) || r_read_ble16 (hdr + 0x2a, be) != sizeof (Elf32_Phdr)) {
+		return false;
 	}
-	return false;
+	const ut64 phoff = r_read_ble32 (hdr + 0x1c, be);
+	ut8 flags[4];
+	return phoff >= sizeof (hdr)
+		&& r_buf_read_at (b, phoff + 0x18, flags, sizeof (flags)) == sizeof (flags)
+		&& is_layout_bin (r_read_ble32 (flags, be));
 }
 
 R_IPI bool r_bin_mdt_check_filename(const char *filename) {

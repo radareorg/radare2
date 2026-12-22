@@ -14,29 +14,21 @@ static ut64 letter_divs[R_CORE_ASMQJMPS_LEN_LETTERS - 1] = {
 	R_CORE_ASMQJMPS_LETTERS
 };
 
-static int on_fcn_new(RAnal *_anal, void *_user, RAnalFunction *fcn) {
-	RCore *core = (RCore *)_user;
-	const char *cmd = r_config_get (core->config, "cmd.fcn.new");
+static void run_fcn_hook(RCore *core, ut64 addr, const char *key) {
+	const char *cmd = r_config_get (core->config, key);
 	if (R_STR_ISNOTEMPTY (cmd)) {
-		ut64 oaddr = core->addr;
-		ut64 addr = fcn->addr;
-		r_core_seek (core, addr, true);
-		r_core_cmd0 (core, cmd); // TODO: use r_core_cmd_at
-		r_core_seek (core, oaddr, true);
+		// Formatting copies the command before the hook can change its own setting.
+		r_core_cmdf_at (core, addr, "%s", cmd);
 	}
+}
+
+static int on_fcn_new(RAnal *_anal, void *_user, RAnalFunction *fcn) {
+	run_fcn_hook (_user, fcn->addr, "cmd.fcn.new");
 	return 0;
 }
 
 static int on_fcn_delete(RAnal *_anal, void *_user, RAnalFunction *fcn) {
-	RCore *core = (RCore *)_user;
-	const char *cmd = r_config_get (core->config, "cmd.fcn.delete");
-	if (R_STR_ISNOTEMPTY (cmd)) {
-		ut64 oaddr = core->addr;
-		ut64 addr = fcn->addr;
-		r_core_seek (core, addr, true);
-		r_core_cmd0 (core, cmd); // use r_core_cmd_at
-		r_core_seek (core, oaddr, true);
-	}
+	run_fcn_hook (_user, fcn->addr, "cmd.fcn.delete");
 	return 0;
 }
 
@@ -112,14 +104,7 @@ static int on_fcn_rename(RAnal *anal, void *_user, RAnalFunction *fcn, const cha
 		anal->flg_fcn_set (core->flags, fcn->name, fcn->addr, r_anal_function_size_from_entry (fcn));
 	}
 	rename_fcnsig (fcn, oname, fcn->name);
-	const char *cmd = r_config_get (core->config, "cmd.fcn.rename");
-	if (R_STR_ISNOTEMPTY (cmd)) {
-		ut64 oaddr = core->addr;
-		ut64 addr = fcn->addr;
-		r_core_seek (core, addr, true);
-		r_core_cmd0 (core, cmd); // use r_core_cmd_at
-		r_core_seek (core, oaddr, true);
-	}
+	run_fcn_hook (core, fcn->addr, "cmd.fcn.rename");
 	return 0;
 }
 
@@ -443,6 +428,21 @@ static const char *str_callback(RNum *user, ut64 off, bool *ok) {
 }
 
 #include "numvars.inc.c"
+
+R_IPI R_UNOWNED RPrint *core_format_init(R_OUT RCoreFormat *format, RCore *core, ut64 addr, const char *fmt, RAnalOp * R_NULLABLE op) {
+	RPrint *p = core->print;
+	const char *spec = r_print_format_byname (p, fmt);
+	format->spec = spec? spec: fmt;
+	if (!strpbrk (format->spec, "[?")) {
+		return p;
+	}
+	// Evaluate array expressions at the data address, including in nested formats.
+	format->ctx = (RCoreNumContext) { core, &format->num, addr, op };
+	format->num = (RNum) { .callback = numvar_context_callback, .userptr = &format->ctx, .value = p->num->value };
+	format->printer = *p;
+	format->printer.num = &format->num;
+	return &format->printer;
+}
 
 R_API RCore *r_core_new(void) {
 	RCore *c = R_NEW0 (RCore);
@@ -1769,15 +1769,8 @@ static int r_core_print_offsize(void *p, ut64 addr) {
 /**
  * Disassemble one instruction at specified address.
  */
-static int __disasm(void *_core, ut64 addr) {
-	RCore *core = _core;
-	ut64 prevaddr = core->addr;
-
-	r_core_seek (core, addr, true);
-	int len = r_core_print_disasm_instructions (core, 0, 1);
-	r_core_seek (core, prevaddr, true);
-
-	return len;
+static int __disasm(void *core, ut64 addr) {
+	return r_core_print_disasm_instructions_with_buf (core, addr, NULL, 0, 1);
 }
 
 static void update_sdb(RCore *core) {
@@ -2209,10 +2202,6 @@ R_API const char *r_core_anal_optype_colorfor(RCore *core, ut64 addr, ut8 ch, bo
 	if (! (core->print->flags & R_PRINT_FLAGS_COLOR)) {
 		return NULL;
 	}
-	if (!verbose && (core->print->flags & R_PRINT_FLAGS_COLOROP)) {
-		// if function in place check optype for given offset
-		return colorforop (core, addr);
-	}
 	if (r_config_get_i (core->config, "scr.color") == 0) {
 		return NULL;
 	}
@@ -2221,9 +2210,12 @@ R_API const char *r_core_anal_optype_colorfor(RCore *core, ut64 addr, ut8 ch, bo
 		if (ficolor) {
 			free (const_color);
 			const_color = r_cons_pal_parse (core->cons, ficolor, NULL);
-			return const_color;
+			if (const_color) {
+				return const_color;
+			}
 		}
-		return NULL;
+		// if function in place check optype for given offset
+		return (core->print->flags & R_PRINT_FLAGS_COLOROP)? colorforop (core, addr): NULL;
 	}
 	ut64 type = r_core_anal_address (core, addr);
 	if (type & R_ANAL_ADDR_TYPE_EXEC) {
@@ -2410,6 +2402,32 @@ static const char *colorfor_cb(void *user, ut64 addr, ut8 ch, bool verbose) {
 	return patched? patched: r_core_anal_optype_colorfor (core, addr, ch, verbose);
 }
 
+typedef struct {
+	RCore *core;
+	RVecPrintColorSpan *spans;
+} ColorSpansCtx;
+
+static bool colorspans_add(ut64 from, ut64 last, const char *name, void *user) {
+	ColorSpansCtx *ctx = user;
+	char *color = r_cons_pal_parse (ctx->core->cons, name, NULL);
+	if (color) {
+		const RPrintColorSpan span = { from, last, color };
+		RVecPrintColorSpan_push_back (ctx->spans, &span);
+	}
+	return true;
+}
+
+// explicit flag colors only, not the colors of patched bytes or of the op types
+static RVecPrintColorSpan *colorspans_cb(void *user, ut64 from, ut64 last) {
+	RCore *core = (RCore *)user;
+	if (!r_config_get_i (core->config, "scr.color")) {
+		return NULL;
+	}
+	ColorSpansCtx ctx = { core, RVecPrintColorSpan_new () };
+	r_flag_color_spans (core->flags, from, last, colorspans_add, &ctx);
+	return ctx.spans;
+}
+
 // The color of a byte written in the io cache this session, or NULL
 R_API const char *r_core_patched_byte_color(RCore *core, ut64 addr) {
 	if (!(core->print->flags & R_PRINT_FLAGS_COLOR) || !r_io_cache_at (core->io, addr)) {
@@ -2529,6 +2547,18 @@ R_API RFlagItem *r_core_flag_get_by_spaces(RFlag *f, bool prionospace, ut64 off)
 	return fi;
 }
 
+static void ev_ioclose_cb(REvent *ev, int type, void *user, void *data) {
+	RCorePriv *priv = user;
+	RCoreFileOpen *opening;
+	for (opening = priv->opening; opening; opening = opening->prev) {
+		if (opening->first == data) {
+			opening->first = NULL;
+		} else if (opening->pending) {
+			r_list_delete_data (opening->pending, data);
+		}
+	}
+}
+
 static void ev_iowrite_cb(REvent *ev, int type, void *user, void *data) {
 	RCore *core = user;
 	REventIOWrite *iow = data;
@@ -2539,36 +2569,6 @@ static void ev_iowrite_cb(REvent *ev, int type, void *user, void *data) {
 			core->cons->event_resize (core->cons->event_data);
 		}
 	}
-}
-
-static RThreadFunctionRet thchan_handler(RThread *th) {
-	RCore *core = (RCore *)th->user;
-	while (r_th_is_running (th) && !th->breaked) {
-		r_th_sem_wait (core->chan->sem); // busy because stack is empty
-		if (!r_th_is_running (th) || th->breaked) {
-			break;
-		}
-		RThreadChannelMessage *cm = r_th_channel_read (core->chan);
-		if (!cm) {
-			// eprintf ("thchan_handler no message\n");
-			// r_th_sem_post (cm->sem);
-			// r_th_channel_write (core->chan, NULL);
-			// r_th_lock_leave (cm->lock);
-			continue;
-		}
-		char *res = r_core_cmd_str (core, (const char *)cm->msg);
-		free (cm->msg);
-		if (res) {
-			cm->msg = (ut8 *)res;
-			cm->len = strlen (res) + 1;
-		} else {
-			cm->msg = NULL;
-			cm->len = 0;
-		}
-		r_th_channel_post (core->chan, cm);
-		r_th_sem_post (cm->sem);
-	}
-	return 0;
 }
 
 static bool cbcore(void *user, int type, const char *origin, const char *msg) {
@@ -2726,6 +2726,7 @@ R_API bool r_core_init(RCore *core) {
 	core->print->exists_var = exists_var;
 	core->print->disasm = __disasm;
 	core->print->colorfor = colorfor_cb;
+	core->print->colorspans = colorspans_cb;
 	core->print->hasrefs = hasrefs_cb;
 	core->print->get_comments = get_comments_cb;
 	core->print->get_section_name = get_section_name;
@@ -2831,6 +2832,7 @@ R_API bool r_core_init(RCore *core) {
 	r_cons_bind (core->cons, &core->bin->consb);
 	r_bin_set_user_ptr (core->bin, core);
 	core->io = r_io_new ();
+	r_event_hook (core->io->event, R_EVENT_IO_CLOSE, ev_ioclose_cb, priv);
 	r_event_hook (core->io->event, R_EVENT_IO_WRITE, ev_iowrite_cb, core);
 	core->io->ff = 1;
 	core->search = r_search_new (R_SEARCH_KEYWORD);
@@ -2956,9 +2958,6 @@ R_API void r_core_bind_cons(RCore *core) {
 R_API void r_core_fini(RCore *c) {
 	R_RETURN_IF_FAIL (c);
 	RCorePriv *priv = c->priv;
-	if (c->chan) {
-		r_th_channel_free (c->chan);
-	}
 #if R2__UNIX__ && !__wasi__
 	if (priv->signals_enabled) {
 #if HAVE_SIGACTION
@@ -2974,6 +2973,9 @@ R_API void r_core_fini(RCore *c) {
 	r_core_task_cancel_all (c, true);
 	r_core_task_join (&c->tasks, NULL, -1);
 	r_core_wait (c);
+	r_th_channel_free (c->chan);
+	c->chan = NULL;
+	r_th_cond_free (priv->chan_idle);
 	// Plugin finalizers need the configuration and other core resources alive.
 	r_libstore_free (c->libstore);
 	c->libstore = NULL;
@@ -3736,40 +3738,9 @@ reaccept:
 				}
 				break;
 			default:
-				if (cmd == 'G') {
-					// silly http emulation over rap://
-					char line[256] = { 0 };
-					r_socket_read_block (c, (ut8 *)line, sizeof (line));
-					if (!r_str_ncpy (line, "ET /cmd/", 8)) {
-						char *cmd = line + 8;
-						char *http = strstr (cmd, "HTTP");
-						if (http && http > cmd) {
-							*http = 0;
-							http--;
-							if (*http == ' ') {
-								*http = 0;
-							}
-						}
-						r_str_uri_decode (cmd);
-						char *res = r_core_cmd_str (core, cmd);
-						if (res) {
-							r_socket_printf (c, "HTTP/1.0 %d %s\r\n%s"
-									"Connection: close\r\nContent-Length: %d\r\n\r\n",
-								200,
-								"OK",
-								"",
-								-1); // strlen (res));
-							r_socket_write (c, res, strlen (res));
-							free (res);
-						}
-						r_socket_flush (c);
-						r_socket_close (c);
-					}
-				} else {
-					R_LOG_ERROR ("[rap] unknown command 0x%02x", cmd);
-					r_socket_close (c);
-					R_FREE (ptr);
-				}
+				R_LOG_ERROR ("[rap] unknown command 0x%02x", cmd);
+				r_socket_close (c);
+				R_FREE (ptr);
 				if (r_config_get_i (core->config, "rap.loop")) {
 					R_LOG_INFO ("rap: waiting for new connection");
 					r_socket_free (c);
@@ -4179,46 +4150,4 @@ R_API PJ *r_core_pj_new(RCore *core) {
 		string_encoding = PJ_ENCODING_STR_STRIP;
 	}
 	return pj_new_with_encoding (string_encoding, number_encoding);
-}
-
-static void channel_stop(void *u) {
-	// RCore *core = (RCore *)u;
-	RThreadChannelPromise *promise = (RThreadChannelPromise *)u;
-	promise->tc->responses = NULL;
-	r_th_lock_leave (promise->tc->lock);
-#if 0
-	r_th_lock_free (promise->tc->lock);
-#endif
-	promise->tc->lock = NULL;
-//	r_th_channel_promise_free (promise);
-#if 0
-	r_th_channel_free (core->chan);
-	core->chan = NULL;
-#endif
-}
-
-// reentrant version of RCore.cmd ()
-R_API char *r_core_cmd_str_r(RCore *core, const char *cmd) {
-	if (r_str_startswith (cmd, "::")) {
-		return NULL;
-	}
-	if (!core->chan) {
-		core->chan = r_th_channel_new (thchan_handler, core);
-	}
-	RThreadChannelMessage *message = r_th_channel_message_new (core->chan, (const ut8 *)cmd, strlen (cmd) + 1);
-	RThreadChannelPromise *promise = r_th_channel_query (core->chan, message);
-	r_cons_break_push (core->cons, channel_stop, promise);
-	RThreadChannelMessage *response = r_th_channel_promise_wait (promise);
-	char *res = NULL;
-	if (response) {
-		res = response->msg? strdup ((const char *)response->msg): NULL;
-	}
-	// r_cons_printf ("%s", response->msg);
-	r_th_channel_message_free (message);
-	r_th_channel_promise_free (promise);
-	if (response && message != response) {
-		r_th_channel_message_free (response);
-	}
-	r_cons_break_pop (core->cons);
-	return res;
 }

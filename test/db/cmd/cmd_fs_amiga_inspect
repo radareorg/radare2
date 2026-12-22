@@ -1,0 +1,318 @@
+NAME=Amiga boot checksum, code and alternate root hint
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e fs.cwd=/root
+m:bootj
+e io.cache=true
+wx 6d3ba98e000003714e75 @ 4
+m:boot
+EOF2
+EXPECT=<<EOF2
+{"label":"R2Disk","dos":0,"checksum":0,"expected":3148917135,"valid":false,"root_hint":880,"root":880,"mismatch":false,"created":1116462303,"changed":1116462303,"modified":1116462303,"offset":12,"code":""}
+R2Disk DOS0 root 880 hint 881 (mismatch)
+checksum 0x6d3ba98e expected 0x6d3ba98e (valid)
+created 1116462303 changed 1116462303 modified 1116462303
+boot code at 0xc 4e75
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga cache slack retains a record after its header and active count disappear
+FILE=bins/fs/amiga/cache.adf
+CMDS=<<EOF2
+e fs.cwd=/root
+m:cache~Caf
+e io.cache=true
+wx 0000000000000000388e9720 @ 0x6c80c
+w0 512 @ 0x6ca00
+m:cachej~{[5]}
+wx ff @ 0x6c814
+m:cache~?
+EOF2
+EXPECT=<<EOF2
+1116462303 cache 0x6c472 880/958 8 0:0 0x0 Café
+{"source":"cache-slack","offset":444440,"id":869,"parent":867,"type":-3,"name":"ReadMe","size":16,"modified":1116462303,"uid":0,"gid":0,"protection":0,"comment":""}
+5
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga timeline sorts retained timestamps and reads comment and owner fields
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e fs.cwd=/root
+e io.cache=true
+wx 9340edb1 @ 0x77814
+wx 0001000200000004 @ 0x7793c
+wx 036f6c64 @ 0x77948
+wx 0000270f @ 0x779a4
+m:timelinej~{[0]}
+m:timeline~Note
+EOF2
+EXPECT=<<EOF2
+{"source":"deleted","offset":489472,"id":956,"parent":880,"type":-3,"name":"Note","size":13,"modified":1116375903,"uid":1,"gid":2,"protection":4,"comment":"old"}
+1116375903 deleted 0x77800 880/956 13 1:2 0x4 Note  old
+1116462303 live 0xa0400 880/1282 13 0:0 0x0 Note
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga orphan recovery follows extension blocks but stops at a live owner's data
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+e io.cache=true
+e fs.cwd=/root
+wx 00000000 @ 0x6e0c8
+wx 9039d488 @ 0x6e014
+m:carve~Large
+miv /root 870
+miej /root 870
+mgxj /root 870 chain 39994
+wx 00000364 @ 0x6cd34
+wx 934ccce7 @ 0x6cc14
+mgxj /root 870
+EOF2
+EXPECT=<<EOF2
+1116462303 orphan 0x6cc00 880/870 40004 0:0 0x0 Large
+orphan identity object=870 size=40004 id=0x366
+{"ranges":[{"logical":0,"physical":445952,"size":4608,"flags":38},{"logical":4608,"physical":451584,"size":32256,"flags":38},{"logical":36864,"physical":484352,"size":3140,"flags":38}],"status":"complete","flags":2}
+{"status":"complete","flags":2,"available":40004,"complete":true,"size":40004,"offset":39994,"hex":"616263646566454e440a"}
+{"status":"partial","flags":14,"available":0,"complete":false,"size":40004,"offset":0,"hex":""}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga OFS recovers a fragmented data chain without a header and isolates surviving tails
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+e fs.cwd=/root
+w0 512 @ 0x78200
+wx 00000008000003c1000000020000001b000000009d8819b0776f20626c6f636b732c20612064656c657465642066696c652e0a @ 0x30000
+w0 512 @ 0x78600
+wx 00000180e1bffcab @ 0x78410
+m:carvej~{[3]}
+miv /root 0x2000003c2
+miej /root 0x2000003c2
+mgxj /root 0x2000003c2 chain 480
+mfoj /root 0x30018
+e search.in=fs.deleted
+e search.verbose=false
+/xj 776f20626c6f636b73
+wx 00 @ 0x78418
+m:carve~ofs-data
+mgxj /root 0x200000180
+EOF2
+EXPECT=<<EOF2
+{"source":"ofs-data","state":"deleted","id":8589935554,"header":961,"offset":492568,"logical":0,"size":515,"partial":false}
+carved identity object=961 size=515 id=0x2000003c2
+{"ranges":[{"logical":0,"physical":492568,"size":488,"flags":33},{"logical":488,"physical":196632,"size":27,"flags":33}],"status":"complete","flags":3}
+{"status":"complete","flags":3,"available":515,"complete":true,"size":515,"offset":480,"hex":"4163726f73732074776f20626c6f636b732c20612064656c657465642066696c652e0a"}
+{"offset":196632,"live":[],"deleted":["/root/[detached]/ofs-961-962"]}
+[{"addr":196632,"type":"hexpair","data":"776f20626c6f636b73"}]
+ofs-data deleted id=0x200000180 header=961 offset=0x30018 logical=488 size=27 partial
+{"status":"partial","flags":7,"available":27,"complete":false,"size":27,"offset":0,"hex":"776f20626c6f636b732c20612064656c657465642066696c652e0a"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga detached FFS extension has unknown EOF and stops at reallocated blocks
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+e io.cache=true
+e fs.cwd=/root
+w0 512 @ 0x78000
+wx 0000001000000180000000020000000000000000fffff32e @ 0x30000
+wx 000003c2000003c1 @ 0x30130
+wx 000003c000000000fffffffd @ 0x301f4
+m:carvej~{[3]}
+mdxr /root~ffs-
+b 8
+mgxj /root 0x300000180 chain 510
+wx 00000364 @ 0x30130
+wx fffff38c @ 0x30014
+mgxj /root 0x300000180 chain 510
+wx ff @ 0x30130
+m:carve~?ffs-list
+EOF2
+EXPECT=<<EOF2
+{"source":"ffs-list","state":"deleted","id":12884902272,"header":960,"table":384,"next":0,"logical":null,"capacity":1024,"partial":true}
+0x300000180 f 1024 /root/[detached]/ffs-960-384
+{"status":"partial","flags":7,"available":1024,"complete":false,"size":1024,"offset":510,"hex":"696c652e0a000000","next_offset":518}
+{"status":"partial","flags":15,"available":512,"complete":false,"size":1024,"offset":510,"hex":"696c"}
+0
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga salvage lists and exports a checked fragment beyond a hole
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00 @ 0x78418
+miej /root 961 salvage
+mgxj /root 961 salvage 0
+mgxj /root 961 salvage 488
+mgx /root 961 - salvage 488
+EOF2
+EXPECT=<<EOF2
+{"ranges":[{"logical":488,"physical":493080,"size":27,"flags":1}],"status":"partial","flags":7}
+{"status":"partial","flags":7,"available":0,"complete":false,"size":515,"offset":0,"hex":""}
+{"status":"partial","flags":7,"available":27,"complete":false,"size":515,"offset":488,"hex":"776f20626c6f636b732c20612064656c657465642066696c652e0a"}
+wo blocks, a deleted file.
+EOF2
+EXPECT_ERR=<<EOF2
+ERROR: Filesystem range enumeration: partial
+EOF2
+RUN
+
+NAME=Amiga signatures in free storage require matching format and size fields
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+e io.cache=true
+e fs.cwd=/root
+e search.in=fs.free
+e search.verbose=false
+e search.from=0xc800
+e search.to=0xc860
+wx 464f524d00000008494c424d00000000e3100001 @ 0xc800
+wx 000003f30000000000000001000000000000000000000001 @ 0xc820
+wx 464f524d000000043853565800000000464f524d00000000494c424d @ 0xc838
+/mj
+EOF2
+EXPECT=<<EOF2
+[{"offset":51200,"depth":0,"info":"Amiga IFF ILBM image"},{"offset":51216,"depth":0,"info":"Amiga Workbench icon"},{"offset":51232,"depth":0,"info":"Amiga Hunk executable"},{"offset":51256,"depth":0,"info":"Amiga IFF 8SVX sample"}]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga metadata slack excludes used fields and rejects a bad header checksum
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+e fs.cwd=/root
+wx 52455354 @ 0x6c7b8
+wx 4f4c4400 @ 0x6c74c
+wx 000003c3 @ 0x6c730
+m:slackj
+wx f3ce652c @ 0x6c614
+m:slackj
+EOF2
+EXPECT=<<EOF2
+[]
+[{"field":"name","block":867,"offset":444344,"hex":"52455354"},{"field":"comment","block":867,"offset":444236,"hex":"4f4c44"},{"field":"pointers","block":867,"offset":444210,"hex":"03c3"}]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=OFS carving follows the physical next pointer when two tails share a sequence
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+e fs.cwd=/root
+w0 512 @ 0x78200
+y 512 @ 0x78600
+yy 0x30000
+m:carve~ofs-data
+mdxr /root~ofs-
+EOF2
+EXPECT=<<EOF2
+ofs-data deleted id=0x2000003c2 header=961 offset=0x78418 logical=0 size=515
+ofs-data deleted id=0x200000180 header=961 offset=0x30018 logical=488 size=27 partial
+0x2000003c2 f 515 /root/[detached]/ofs-961-962
+0x200000180 f 27 /root/[detached]/ofs-961-384
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga OFS retained chains survive reuse of their header key
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+e fs.cwd=/root
+w0 12 @ 0x78208
+wx 87b361ac @ 0x78214
+w0 8 @ 0x78330
+w0 4 @ 0x78344
+m:carve~ofs-data
+mdxr /root~ofs-
+mgxj /root 961
+EOF2
+EXPECT=<<EOF2
+ofs-data deleted id=0x2000003c2 header=961 offset=0x78418 logical=0 size=515
+0x2000003c2 f 515 /root/[detached]/ofs-961-962
+{"status":"complete","flags":3,"available":0,"complete":true,"size":0,"offset":0,"hex":""}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga mdxv separates verified OFS chains from unverified allocation
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+w0 512 @ 0x78200
+mdxvj /root 0~{[3]}
+wx 00 @ 0x6e204
+mdxv /root 0~?unknown
+mdxv /root 0~?id=0x
+EOF2
+EXPECT=<<EOF2
+{"name":"ofs-961-962","type":"file","state":"deleted","source":"ofs-data","flags":675,"id":8589935554,"size":515,"physical":492568,"record":962,"metadata":492544,"logical":0,"available":515,"first":962,"next":0,"object":961,"carved":true,"heuristic":true,"name_lost":true,"checksum_valid":true}
+4
+0
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga mdxv orphaned FFS extension has capacity but no original EOF
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00000000 @ 0x6e0c8
+wx 9039d488 @ 0x6e014
+mdxv /root~?orphan header Large
+w0 512 @ 0x6cc00
+mdxv /root 0~ffs-list
+EOF2
+EXPECT=<<EOF2
+1
+orphan ffs-list ffs-870-945 id=0x3000003b1 capacity=3584 physical=484352 record=945 metadata=483840 first=946 next=0 object=870 carved heuristic partial name_lost size_unknown checksum_valid
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga mdxv identifies cache slack without claiming a recovery handle
+FILE=bins/fs/amiga/cache.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 0000000000000000388e9720 @ 0x6c80c
+w0 512 @ 0x6ca00
+mdxv /root/Docs~ReadMe
+EOF2
+EXPECT=<<EOF2
+unknown cache-slack ReadMe size=16 modified=1116462303 record=868 parent=867 metadata=444440 object=869 uid=0 gid=0 protection=0 heuristic checksum_valid
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga mdxv keeps damaged header metadata out of recovery and finds detached children
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00000000 @ 0x77814
+mdxvj /root~{[0].checksum_invalid}
+mdxv /root~?unknown header Note
+mdx /root~?Note
+wx 00000000 @ 0x77c00
+mdxvj /root 0x100000000~{[0].name}
+mdxvj /root 0x100000000~{[0].parent}
+EOF2
+EXPECT=<<EOF2
+true
+1
+0
+Child
+958
+EOF2
+EXPECT_ERR=
+RUN

@@ -1,0 +1,12 @@
+d "extb.l d0" 49c0
+d "bfextu d3{21:6}, d2" e9c32546
+d "bsr.l 0x5fa" 61ff000005f8
+d "bra.l 0xfffffffa" 60fffffffff8
+d "muls.l d0, d2" 4c002800
+d "tst.l a0" 4a88
+d "invalid" 61ff
+d "invalid" e9c3
+d "move.w 0xc(pc, d2.l * 2), d0" 303b2a0a
+d "move.l 0x10(a2, d0.l * 4), d0" 20320c10
+d "move.l ([-0x6ae6, a4], 0xe), -(a7)" 2f340162951a000e
+d "movea.l ([-0x6ae6, a4, d2.l * 2], -0x4), a0" 20742b22951afffc

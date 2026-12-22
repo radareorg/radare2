@@ -275,3 +275,37 @@ nth paddr      vaddr       bind type size lib                               name
 1   0x00002e60 0x140005060 NONE FUNC 0    winbio.dll                        imp.WinBioAcquireFocus
 EOF
 RUN
+
+NAME=PE: VA-form delay imports (Attributes 0) keep every import
+FILE=bins/pe/keygen.exe
+CMDS=<<EOF
+ii~?
+ii~?uxtheme.dll
+ii~WICConvertBitmapSource,DwmExtendFrameIntoClientArea
+il~?dwmapi.dll
+EOF
+EXPECT=<<EOF
+501
+4
+1   0x004d40d4 NONE FUNC windowscodecs.dll WICConvertBitmapSource
+2   0x004d40ec NONE FUNC DWMAPI.DLL        DwmExtendFrameIntoClientArea
+1
+EOF
+RUN
+
+# Clear the HID DLL name and the wlanapi IAT before loading the PE.
+NAME=PE: keep delay imports after an unreadable name and a missing IAT
+FILE=malloc://0x2e00
+CMDS=<<EOF
+wff bins/pe/delayimports_multilib32.exe
+wv1 0 @ 0x1910
+wv4 0 @ 0x1eb8
+obf
+ii~WinBioAcquireFocus[5]
+il~winbio.dll
+EOF
+EXPECT=<<EOF
+WinBioAcquireFocus
+winbio.dll
+EOF
+RUN

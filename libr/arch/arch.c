@@ -281,6 +281,15 @@ R_API int r_arch_info(RArch *a, int query) {
 	// XXX should be unused, because its not tied to a session
 	RArchSession *session = R_UNWRAP2 (a, session);
 	RArchPluginInfoCallback info = R_UNWRAP4 (a, session, plugin, info);
+	if (query == R_ARCH_INFO_DATA_ADDR_BITS) {
+		const RArchPlugin *plugin = R_UNWRAP2 (session, plugin);
+		if (!info || !plugin->addr_bits) {
+			return -1;
+		}
+		// Older plugins can return an instruction size for an unknown query.
+		const int width = info (session, query);
+		return width > 0 && width <= 64 && R_VPACK_HAS (plugin->addr_bits, width)? width: -1;
+	}
 	int ret = info? info (session, query): -1;
 	switch (query) {
 	case R_ARCH_INFO_WODST:

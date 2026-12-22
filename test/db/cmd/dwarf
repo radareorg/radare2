@@ -274,6 +274,20 @@ EOF
 RUN
 
 
+NAME=DWARF imported signature uses the selected type in tfcj
+FILE=bins/elf/dwarf3_many_comp_units.elf
+CMDS=<<EOF
+tfcj Dog_Dog_~{name}
+tfcj Dog_Dog_~{args[0].type}
+tfj Dog_Dog_~{args[0].name}
+EOF
+EXPECT=<<EOF
+Dog_Dog_
+Dog * const
+this
+EOF
+RUN
+
 NAME=DWARF Rust function signatures, locals and missing argument locations
 FILE=bins/elf/dwarf_rust_bubble
 CMDS=<<EOF

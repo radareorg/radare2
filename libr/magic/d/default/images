@@ -180,3 +180,10 @@
 0       string C565     OLPC firmware icon image data
 >4      leshort x       %u x
 >6      leshort x       %u
+
+0	string	\xe3\x10\x00\x01	Amiga Workbench icon
+0	string	FORM
+>4	belong	>3
+>>8	string	ILBM	Amiga IFF ILBM image
+>>8	string	8SVX	Amiga IFF 8SVX sample
+>>8	string	ANIM	Amiga IFF animation

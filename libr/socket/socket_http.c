@@ -320,7 +320,7 @@ static bool socket_http_write(RSocket *s, const char *buf, int len, const Socket
 	return true;
 }
 
-static char *socket_http_get_recursive(const char *url, const char **headers, int *code, int *rlen, ut32 redirections, const SocketIOControl *control);
+static char *socket_http_get_recursive(const char *url, const char **headers, int *code, int *rlen, ut32 redirections, const SocketIOControl *control, const RSocketHTTPClientOptions *options);
 
 static char *socket_http_native(const char *url, const char **headers, const char *data, int *code, int *rlen, ut32 redirections, const SocketIOControl *control) {
 	const bool ssl = r_str_startswith (url, "https://");
@@ -377,7 +377,7 @@ beach:
 					ipv6? "[": "", u.host, ipv6? "]": "", u.port, location);
 			}
 			if (R_STR_ISNOTEMPTY (next)) {
-				response = socket_http_get_recursive (next, NULL, code, rlen, redirections - 1, control);
+				response = socket_http_get_recursive (next, NULL, code, rlen, redirections - 1, control, NULL);
 			}
 			free (absolute);
 		}
@@ -385,6 +385,29 @@ beach:
 	}
 	socket_http_url_fini (&u);
 	return response;
+}
+
+static char *socket_http_controlled(const char *url, const char **headers, const char *data, const RSocketHTTPClientOptions *options, int *code, int *rlen, bool native_only) {
+	SocketIOControl control = { .options = options, .native_only = native_only };
+	if (options && options->timeout_ms) {
+		control.deadline = r_time_now_mono () + (ut64)options->timeout_ms * 1000;
+	}
+	if (!socket_io_active (&control)) {
+		return NULL;
+	}
+	int status = 0, length = 0;
+	char *body = socket_http_native (url, headers, data, &status, &length, data? 0: SOCKET_HTTP_MAX_REDIRECTS, &control);
+	if (!body || !socket_io_active (&control)) {
+		free (body);
+		return NULL;
+	}
+	if (code) {
+		*code = status;
+	}
+	if (rlen) {
+		*rlen = length;
+	}
+	return body;
 }
 
 #if R2__WINDOWS__
@@ -443,7 +466,7 @@ exit:
 }
 #endif
 
-static char *socket_http_get_recursive(const char *url, const char **headers, int *code, int *rlen, ut32 redirections, const SocketIOControl *control) {
+static char *socket_http_get_recursive(const char *url, const char **headers, int *code, int *rlen, ut32 redirections, const SocketIOControl *control, const RSocketHTTPClientOptions *options) {
 	if (code) {
 		*code = 0;
 	}
@@ -455,7 +478,12 @@ static char *socket_http_get_recursive(const char *url, const char **headers, in
 		return NULL;
 	}
 	if (control) {
-		return socket_http_native (url, headers, NULL, code, rlen, redirections, control);
+		if (!socket_io_active (control)) {
+			return NULL;
+		}
+		if (control->native_only) {
+			return socket_http_native (url, headers, NULL, code, rlen, redirections, control);
+		}
 	}
 #if R2_WASM_BROWSER || R2_WASM_HTTP
 	return socket_http_request (false, url, headers, NULL, code, rlen);
@@ -586,11 +614,14 @@ static char *socket_http_get_recursive(const char *url, const char **headers, in
 		return http_get_w32 (url, code, rlen);
 	}
 #endif
-	return socket_http_native (url, headers, NULL, code, rlen, redirections, NULL);
+	if (options) {
+		return socket_http_controlled (url, headers, NULL, options, code, rlen, false);
+	}
+	return socket_http_native (url, headers, NULL, code, rlen, redirections, control);
 }
 
 R_API char *r_socket_http_get(const char *url, const char **headers, int *code, int *rlen) {
-	return socket_http_get_recursive (url, headers, code, rlen, SOCKET_HTTP_MAX_REDIRECTS, NULL);
+	return socket_http_get_recursive (url, headers, code, rlen, SOCKET_HTTP_MAX_REDIRECTS, NULL, NULL);
 }
 
 R_API bool r_socket_http_download(const char *url, const char **headers, const char *filepath) {
@@ -608,7 +639,7 @@ R_API bool r_socket_http_download(const char *url, const char **headers, const c
 	return ret;
 }
 
-R_API char *r_socket_http_post(const char *url, const char *headers[], const char *data, int *code, int *rlen) {
+static char *socket_http_post(const char *url, const char **headers, const char *data, const RSocketHTTPClientOptions *options, int *code, int *rlen) {
 	if (code) {
 		*code = 0;
 	}
@@ -721,10 +752,27 @@ R_API char *r_socket_http_post(const char *url, const char *headers[], const cha
 
 		return res;
 	}
+	if (options) {
+		return r_socket_http_request (url, headers, data, options, code, rlen);
+	}
 	return socket_http_native (url, headers, data, code, rlen, 0, NULL);
 }
 
+R_API char *r_socket_http_post(const char *url, const char **headers, const char *data, int *code, int *rlen) {
+	return socket_http_post (url, headers, data, NULL, code, rlen);
+}
+
 #endif
+
+R_API R_OWNED char *r_socket_http_fetch(const char *url, const char **headers, const char *data, const RSocketHTTPClientOptions *options, int *code, int *rlen) {
+	R_RETURN_VAL_IF_FAIL (url && *url, NULL);
+#if R2_NETWORK
+	return data? socket_http_post (url, headers, data, options, code, rlen)
+		: socket_http_get_recursive (url, headers, code, rlen, SOCKET_HTTP_MAX_REDIRECTS, NULL, options);
+#else
+	return r_socket_http_post (url, headers, data, code, rlen);
+#endif
+}
 
 R_API R_OWNED char *r_socket_http_request(const char *url, const char **headers, const char *data, const RSocketHTTPClientOptions *options, int *code, int *rlen) {
 	if (code) {
@@ -739,26 +787,7 @@ R_API R_OWNED char *r_socket_http_request(const char *url, const char **headers,
 			|| !socket_http_sandbox_check (url)) {
 		return NULL;
 	}
-	SocketIOControl control = { .options = options };
-	if (options && options->timeout_ms) {
-		control.deadline = r_time_now_mono () + (ut64)options->timeout_ms * 1000;
-	}
-	if (!socket_io_active (&control)) {
-		return NULL;
-	}
-	int status = 0, length = 0;
-	char *body = socket_http_native (url, headers, data, &status, &length, data? 0: SOCKET_HTTP_MAX_REDIRECTS, &control);
-	if (!body || !socket_io_active (&control)) {
-		free (body);
-		return NULL;
-	}
-	if (code) {
-		*code = status;
-	}
-	if (rlen) {
-		*rlen = length;
-	}
-	return body;
+	return socket_http_controlled (url, headers, data, options, code, rlen, true);
 #else
 	return NULL;
 #endif

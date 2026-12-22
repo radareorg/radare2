@@ -79,7 +79,7 @@ EXPECT=<<EOF
     "description": "push flags register onto the stack",
     "mnemonic": "pushf",
     "mask": "ff",
-    "esil": "2,sp,-=,flags,sp,=[2]",
+    "esil": "2,sp,-=,flags,sp,4,ss,<<,+,=[2]",
     "sign": false,
     "id": 612,
     "opex": {
@@ -118,11 +118,38 @@ e anal.hasnext=0
 wx e9c300 @ f000:ffaa
 s f000:ffaa
 pi 1
+?v $ij
+wx 66e9c3000000
+pi 1
+?v $ij
 EOF
 EXPECT=<<EOF
 jmp 0xf0070
+0xf0070
+jmp 0x100073
+0x100073
 EOF
-BROKEN=1
+RUN
+
+NAME=x86-16 relative call and short branch wrap backwards
+FILE=malloc://1024k
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=16
+s 0xf0000
+wx e8fcff
+pi 1
+?v $ij
+wx 74fc
+pi 1
+?v $ij
+EOF
+EXPECT=<<EOF
+call 0xfffff
+0xfffff
+je 0xffffe
+0xffffe
+EOF
 RUN
 
 NAME=16bit segment bounds 2
@@ -389,5 +416,42 @@ EXPECT=<<EOF
 3
 3
 1
+EOF
+RUN
+
+NAME=x86-16 iret stack effects and esil execution
+FILE=malloc://512
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx cf
+wx 66cf @ 4
+ao 1~^esil:
+?vi `ao 1~^stackptr[1]`
+ao 1 @ 4~^esil:
+?vi `ao 1 @ 4~^stackptr[1]`
+wx 3412 @ 0x100
+wx 7856 @ 0x102
+wx 4602 @ 0x104
+aei
+aer ss=0
+aer sp=0x100
+aer cs=0
+aer flags=0
+s 0
+aes
+aer ip
+aer cs
+aer flags
+aer sp
+EOF
+EXPECT=<<EOF
+esil: sp,4,ss,<<,+,[2],ip,=,2,sp,+=,sp,4,ss,<<,+,[2],cs,=,2,sp,+=,sp,4,ss,<<,+,[2],flags,=,2,sp,+=
+-6
+esil: sp,4,ss,<<,+,[4],eip,=,4,sp,+=,sp,4,ss,<<,+,[4],0xffff,&,cs,=,4,sp,+=,sp,4,ss,<<,+,[4],eflags,=,4,sp,+=
+-12
+0x00001234
+0x00005678
+0x00000246
+0x00000106
 EOF
 RUN

@@ -45,3 +45,14 @@ EXPECT=<<EOF
 0x00001000 352 gresource-bundle .gresource.x
 EOF
 RUN
+
+NAME=Read a page within a GNOME resource by index
+FILE=bins/elf/gnome-extensions
+CMDS=<<EOF
+b 8
+iurj 1 4
+EOF
+EXPECT=<<EOF
+{"index":1,"size":2984,"offset":4,"hex":"6b746f7020456e74","next_offset":12}
+EOF
+RUN

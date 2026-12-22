@@ -2599,7 +2599,7 @@ func.rename.ret=int
 
 tmpfile=func
 func.tmpfile.args=0
-func.tmpfile.ret=file*
+func.tmpfile.ret=FILE *
 
 tmpnam=func
 func.tmpnam.args=1
@@ -2615,20 +2615,20 @@ fopen=func
 func.fopen.args=2
 func.fopen.arg.0=const char *,filename
 func.fopen.arg.1=const char *,mode
-func.fopen.ret=file*
+func.fopen.ret=FILE *
 
 popen=func
 func.popen.args=2
 func.popen.arg.0=const char *,filename
 func.popen.arg.1=const char *,mode
-func.popen.ret=file*
+func.popen.ret=FILE *
 
 freopen=func
 func.freopen.args=3
 func.freopen.arg.0=const char *,filename
 func.freopen.arg.1=const char *,mode
 func.freopen.arg.2=FILE *,stream
-func.freopen.ret=file*
+func.freopen.ret=FILE *
 
 setbuf=func
 func.setbuf.args=2
@@ -3109,6 +3109,27 @@ func.ptrace.arg.2=void*,addr
 func.ptrace.arg.3=void*,data
 func.ptrace.ret=long
 
+dlopen=func
+func.dlopen.args=2
+func.dlopen.arg.0=const char *,filename
+func.dlopen.arg.1=int,flags
+func.dlopen.ret=void *
+
+dlsym=func
+func.dlsym.args=2
+func.dlsym.arg.0=void *,handle
+func.dlsym.arg.1=const char *,symbol
+func.dlsym.ret=void *
+
+dlclose=func
+func.dlclose.args=1
+func.dlclose.arg.0=void *,handle
+func.dlclose.ret=int
+
+dlerror=func
+func.dlerror.args=0
+func.dlerror.ret=char *
+
 swift_bridgeObjectRelease=func
 func.swift_bridgeObjectRelease.args=1
 func.swift_bridgeObjectRelease.arg.0=void *
@@ -3258,6 +3279,238 @@ func.ZSt9terminatev.args=0
 func.ZSt9terminatev.noreturn=true
 func.ZSt9terminatev.ret=void
 
+std::__throw_bad_exception__=func
+func.std::__throw_bad_exception__.args=0
+func.std::__throw_bad_exception__.noreturn=true
+func.std::__throw_bad_exception__.ret=void
+
+ZSt21__throw_bad_exceptionv=func
+func.ZSt21__throw_bad_exceptionv.args=0
+func.ZSt21__throw_bad_exceptionv.noreturn=true
+func.ZSt21__throw_bad_exceptionv.ret=void
+
+std::__throw_bad_alloc__=func
+func.std::__throw_bad_alloc__.args=0
+func.std::__throw_bad_alloc__.noreturn=true
+func.std::__throw_bad_alloc__.ret=void
+
+ZSt17__throw_bad_allocv=func
+func.ZSt17__throw_bad_allocv.args=0
+func.ZSt17__throw_bad_allocv.noreturn=true
+func.ZSt17__throw_bad_allocv.ret=void
+
+std::__throw_bad_array_new_length__=func
+func.std::__throw_bad_array_new_length__.args=0
+func.std::__throw_bad_array_new_length__.noreturn=true
+func.std::__throw_bad_array_new_length__.ret=void
+
+ZSt28__throw_bad_array_new_lengthv=func
+func.ZSt28__throw_bad_array_new_lengthv.args=0
+func.ZSt28__throw_bad_array_new_lengthv.noreturn=true
+func.ZSt28__throw_bad_array_new_lengthv.ret=void
+
+std::__throw_bad_cast__=func
+func.std::__throw_bad_cast__.args=0
+func.std::__throw_bad_cast__.noreturn=true
+func.std::__throw_bad_cast__.ret=void
+
+ZSt16__throw_bad_castv=func
+func.ZSt16__throw_bad_castv.args=0
+func.ZSt16__throw_bad_castv.noreturn=true
+func.ZSt16__throw_bad_castv.ret=void
+
+std::__throw_bad_typeid__=func
+func.std::__throw_bad_typeid__.args=0
+func.std::__throw_bad_typeid__.noreturn=true
+func.std::__throw_bad_typeid__.ret=void
+
+ZSt18__throw_bad_typeidv=func
+func.ZSt18__throw_bad_typeidv.args=0
+func.ZSt18__throw_bad_typeidv.noreturn=true
+func.ZSt18__throw_bad_typeidv.ret=void
+
+std::__throw_logic_error_char_const_=func
+func.std::__throw_logic_error_char_const_.args=1
+func.std::__throw_logic_error_char_const_.arg.0=const char *,msg
+func.std::__throw_logic_error_char_const_.noreturn=true
+func.std::__throw_logic_error_char_const_.ret=void
+
+ZSt19__throw_logic_errorPKc=func
+func.ZSt19__throw_logic_errorPKc.args=1
+func.ZSt19__throw_logic_errorPKc.arg.0=const char *,msg
+func.ZSt19__throw_logic_errorPKc.noreturn=true
+func.ZSt19__throw_logic_errorPKc.ret=void
+
+std::__throw_domain_error_char_const_=func
+func.std::__throw_domain_error_char_const_.args=1
+func.std::__throw_domain_error_char_const_.arg.0=const char *,msg
+func.std::__throw_domain_error_char_const_.noreturn=true
+func.std::__throw_domain_error_char_const_.ret=void
+
+ZSt20__throw_domain_errorPKc=func
+func.ZSt20__throw_domain_errorPKc.args=1
+func.ZSt20__throw_domain_errorPKc.arg.0=const char *,msg
+func.ZSt20__throw_domain_errorPKc.noreturn=true
+func.ZSt20__throw_domain_errorPKc.ret=void
+
+std::__throw_invalid_argument_char_const_=func
+func.std::__throw_invalid_argument_char_const_.args=1
+func.std::__throw_invalid_argument_char_const_.arg.0=const char *,msg
+func.std::__throw_invalid_argument_char_const_.noreturn=true
+func.std::__throw_invalid_argument_char_const_.ret=void
+
+ZSt24__throw_invalid_argumentPKc=func
+func.ZSt24__throw_invalid_argumentPKc.args=1
+func.ZSt24__throw_invalid_argumentPKc.arg.0=const char *,msg
+func.ZSt24__throw_invalid_argumentPKc.noreturn=true
+func.ZSt24__throw_invalid_argumentPKc.ret=void
+
+std::__throw_length_error_char_const_=func
+func.std::__throw_length_error_char_const_.args=1
+func.std::__throw_length_error_char_const_.arg.0=const char *,msg
+func.std::__throw_length_error_char_const_.noreturn=true
+func.std::__throw_length_error_char_const_.ret=void
+
+ZSt20__throw_length_errorPKc=func
+func.ZSt20__throw_length_errorPKc.args=1
+func.ZSt20__throw_length_errorPKc.arg.0=const char *,msg
+func.ZSt20__throw_length_errorPKc.noreturn=true
+func.ZSt20__throw_length_errorPKc.ret=void
+
+std::__throw_out_of_range_char_const_=func
+func.std::__throw_out_of_range_char_const_.args=1
+func.std::__throw_out_of_range_char_const_.arg.0=const char *,msg
+func.std::__throw_out_of_range_char_const_.noreturn=true
+func.std::__throw_out_of_range_char_const_.ret=void
+
+ZSt20__throw_out_of_rangePKc=func
+func.ZSt20__throw_out_of_rangePKc.args=1
+func.ZSt20__throw_out_of_rangePKc.arg.0=const char *,msg
+func.ZSt20__throw_out_of_rangePKc.noreturn=true
+func.ZSt20__throw_out_of_rangePKc.ret=void
+
+std::__throw_out_of_range_fmt_char_const__..._=func
+func.std::__throw_out_of_range_fmt_char_const__..._.args=2
+func.std::__throw_out_of_range_fmt_char_const__..._.arg.0=const char *,fmt
+func.std::__throw_out_of_range_fmt_char_const__..._.arg.1=,...
+func.std::__throw_out_of_range_fmt_char_const__..._.noreturn=true
+func.std::__throw_out_of_range_fmt_char_const__..._.ret=void
+
+ZSt24__throw_out_of_range_fmtPKcz=func
+func.ZSt24__throw_out_of_range_fmtPKcz.args=2
+func.ZSt24__throw_out_of_range_fmtPKcz.arg.0=const char *,fmt
+func.ZSt24__throw_out_of_range_fmtPKcz.arg.1=,...
+func.ZSt24__throw_out_of_range_fmtPKcz.noreturn=true
+func.ZSt24__throw_out_of_range_fmtPKcz.ret=void
+
+std::__throw_runtime_error_char_const_=func
+func.std::__throw_runtime_error_char_const_.args=1
+func.std::__throw_runtime_error_char_const_.arg.0=const char *,msg
+func.std::__throw_runtime_error_char_const_.noreturn=true
+func.std::__throw_runtime_error_char_const_.ret=void
+
+ZSt21__throw_runtime_errorPKc=func
+func.ZSt21__throw_runtime_errorPKc.args=1
+func.ZSt21__throw_runtime_errorPKc.arg.0=const char *,msg
+func.ZSt21__throw_runtime_errorPKc.noreturn=true
+func.ZSt21__throw_runtime_errorPKc.ret=void
+
+std::__throw_range_error_char_const_=func
+func.std::__throw_range_error_char_const_.args=1
+func.std::__throw_range_error_char_const_.arg.0=const char *,msg
+func.std::__throw_range_error_char_const_.noreturn=true
+func.std::__throw_range_error_char_const_.ret=void
+
+ZSt19__throw_range_errorPKc=func
+func.ZSt19__throw_range_errorPKc.args=1
+func.ZSt19__throw_range_errorPKc.arg.0=const char *,msg
+func.ZSt19__throw_range_errorPKc.noreturn=true
+func.ZSt19__throw_range_errorPKc.ret=void
+
+std::__throw_overflow_error_char_const_=func
+func.std::__throw_overflow_error_char_const_.args=1
+func.std::__throw_overflow_error_char_const_.arg.0=const char *,msg
+func.std::__throw_overflow_error_char_const_.noreturn=true
+func.std::__throw_overflow_error_char_const_.ret=void
+
+ZSt22__throw_overflow_errorPKc=func
+func.ZSt22__throw_overflow_errorPKc.args=1
+func.ZSt22__throw_overflow_errorPKc.arg.0=const char *,msg
+func.ZSt22__throw_overflow_errorPKc.noreturn=true
+func.ZSt22__throw_overflow_errorPKc.ret=void
+
+std::__throw_underflow_error_char_const_=func
+func.std::__throw_underflow_error_char_const_.args=1
+func.std::__throw_underflow_error_char_const_.arg.0=const char *,msg
+func.std::__throw_underflow_error_char_const_.noreturn=true
+func.std::__throw_underflow_error_char_const_.ret=void
+
+ZSt23__throw_underflow_errorPKc=func
+func.ZSt23__throw_underflow_errorPKc.args=1
+func.ZSt23__throw_underflow_errorPKc.arg.0=const char *,msg
+func.ZSt23__throw_underflow_errorPKc.noreturn=true
+func.ZSt23__throw_underflow_errorPKc.ret=void
+
+std::__throw_ios_failure_char_const_=func
+func.std::__throw_ios_failure_char_const_.args=1
+func.std::__throw_ios_failure_char_const_.arg.0=const char *,msg
+func.std::__throw_ios_failure_char_const_.noreturn=true
+func.std::__throw_ios_failure_char_const_.ret=void
+
+ZSt19__throw_ios_failurePKc=func
+func.ZSt19__throw_ios_failurePKc.args=1
+func.ZSt19__throw_ios_failurePKc.arg.0=const char *,msg
+func.ZSt19__throw_ios_failurePKc.noreturn=true
+func.ZSt19__throw_ios_failurePKc.ret=void
+
+std::__throw_ios_failure_char_const__int_=func
+func.std::__throw_ios_failure_char_const__int_.args=2
+func.std::__throw_ios_failure_char_const__int_.arg.0=const char *,msg
+func.std::__throw_ios_failure_char_const__int_.arg.1=int,err
+func.std::__throw_ios_failure_char_const__int_.noreturn=true
+func.std::__throw_ios_failure_char_const__int_.ret=void
+
+ZSt19__throw_ios_failurePKci=func
+func.ZSt19__throw_ios_failurePKci.args=2
+func.ZSt19__throw_ios_failurePKci.arg.0=const char *,msg
+func.ZSt19__throw_ios_failurePKci.arg.1=int,err
+func.ZSt19__throw_ios_failurePKci.noreturn=true
+func.ZSt19__throw_ios_failurePKci.ret=void
+
+std::__throw_system_error_int_=func
+func.std::__throw_system_error_int_.args=1
+func.std::__throw_system_error_int_.arg.0=int,ec
+func.std::__throw_system_error_int_.noreturn=true
+func.std::__throw_system_error_int_.ret=void
+
+ZSt20__throw_system_errori=func
+func.ZSt20__throw_system_errori.args=1
+func.ZSt20__throw_system_errori.arg.0=int,ec
+func.ZSt20__throw_system_errori.noreturn=true
+func.ZSt20__throw_system_errori.ret=void
+
+std::__throw_future_error_int_=func
+func.std::__throw_future_error_int_.args=1
+func.std::__throw_future_error_int_.arg.0=int,ec
+func.std::__throw_future_error_int_.noreturn=true
+func.std::__throw_future_error_int_.ret=void
+
+ZSt20__throw_future_errori=func
+func.ZSt20__throw_future_errori.args=1
+func.ZSt20__throw_future_errori.arg.0=int,ec
+func.ZSt20__throw_future_errori.noreturn=true
+func.ZSt20__throw_future_errori.ret=void
+
+std::__throw_bad_function_call__=func
+func.std::__throw_bad_function_call__.args=0
+func.std::__throw_bad_function_call__.noreturn=true
+func.std::__throw_bad_function_call__.ret=void
+
+ZSt25__throw_bad_function_callv=func
+func.ZSt25__throw_bad_function_callv.args=0
+func.ZSt25__throw_bad_function_callv.noreturn=true
+func.ZSt25__throw_bad_function_callv.ret=void
+
 objc_exception_throw=func
 func.objc_exception_throw.args=1
 func.objc_exception_throw.arg.0=void *,exception
@@ -3366,10 +3619,14 @@ func.getopt_long.arg.3=void *,longopts
 func.getopt_long.arg.4=int,longidx
 func.getopt_long.ret=int
 
+__error=func
+func.__error.args=0
+func.__error.ret=int *
+
 getbsize=func
 func.getbsize.args=2
 func.getbsize.arg.0=int *,hdrlenp
-func.getbsize.arg.1=int *,bsizep
+func.getbsize.arg.1=long *,bsizep
 func.getbsize.ret=char *
 
 fflagtostr=func
@@ -3427,7 +3684,7 @@ fdopen=func
 func.fdopen.args=2
 func.fdopen.arg.0=int,fd
 func.fdopen.arg.1=const char *,mode
-func.fdopen.ret=file*
+func.fdopen.ret=FILE *
 
 fchown=func
 func.fchown.args=3

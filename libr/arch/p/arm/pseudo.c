@@ -21,8 +21,8 @@ static char *replace(int argc, const char *argv[]) {
 		{ 2, "add", "# += #", { 1, 2 } },
 		{ 2, "adds", "# += #", { 1, 2 } },
 		{ 4, "madd", "# = (# * #) + #", { 1, 2, 3, 4 } },
-		{ 4, "msub", "# = (# * #) - #", { 1, 2, 3, 4 } },
-		{ 3, "mneg ", "# = -(# * #)", { 1, 2, 3 } },
+		{ 4, "msub", "# = # - (# * #)", { 1, 4, 2, 3 } },
+		{ 3, "mneg", "# = -(# * #)", { 1, 2, 3 } },
 		{ 3, "adds", "# = # + #", { 1, 2, 3 } },
 		{ 3, "addw", "# = # + #", { 1, 2, 3 } },
 		{ 0, "adf", "# = # + #", { 1, 2, 3 } },
@@ -81,8 +81,8 @@ static char *replace(int argc, const char *argv[]) {
 		{ 0, "dvf", "# = # / #", { 1, 2, 3 } },
 		{ 0, "eor", "# = # ^ #", { 1, 2, 3 } },
 		{ 2, "eor", "# ^= #", { 1, 2 } },
-		{ 3, "tbnz", "if (# != #) goto #", { 1, 2, 3 } },
-		{ 3, "tbz", "if (# == #) goto #", { 1, 2, 3 } },
+		{ 3, "tbnz", "if (# & (1 << #)) goto #", { 1, 2, 3 } },
+		{ 3, "tbz", "if (!(# & (1 << #))) goto #", { 1, 2, 3 } },
 		{ 1, "bkpt", "breakpoint #", { 1 } },
 		{ 1, "udf", "undefined #", { 1 } },
 		{ 2, "sxtb", "# = (char) #", { 1, 2 } },
@@ -91,7 +91,7 @@ static char *replace(int argc, const char *argv[]) {
 		{ 0, "fml", "# = # * #", { 1, 2, 3 } },
 		{ 3, "ldurb", "# = (byte) # #", { 1, 2, 3 } },
 		{ 3, "ldur", "# = # #", { 1, 2, 3 } },
-		{ 3, "ldursw", "# = # #", { 1, 2, 3 } },
+		{ 3, "ldursw", "# = (int) # #", { 1, 2, 3 } },
 		{ 2, "ldr", "# = #", { 1, 2 } },
 		{ 2, "ldxr", "# = #", { 1, 2 } },
 		{ 2, "ldaxr", "# = #", { 1, 2 } },
@@ -100,12 +100,12 @@ static char *replace(int argc, const char *argv[]) {
 		{ 3, "ldruh", "# = (uword) # + #", { 1, 2, 3 } },
 		{ 2, "ldrb", "# = (byte) #", { 1, 2 } },
 		{ 3, "ldrb", "# = (byte) # + #", { 1, 2, 3 } },
-		{ 4, "ldrsb", "# = (byte) # + #", { 1, 2, 3 } },
-		{ 3, "ldrsb", "# = (byte) # + #", { 1, 2, 3 } },
-		{ 2, "ldrsb", "# = (byte) #", { 1, 2 } },
-		{ 2, "ldrsw", "# = #", { 1, 2 } },
-		{ 4, "ldrsw", "# = # + # #", { 1, 2, 3, 4 } },
-		{ 3, "ldrsw", "# = # + #", { 1, 2, 3 } },
+		{ 4, "ldrsb", "# = (char) # + # #", { 1, 2, 3, 4 } },
+		{ 3, "ldrsb", "# = (char) # + #", { 1, 2, 3 } },
+		{ 2, "ldrsb", "# = (char) #", { 1, 2 } },
+		{ 2, "ldrsw", "# = (int) #", { 1, 2 } },
+		{ 4, "ldrsw", "# = (int) # + # #", { 1, 2, 3, 4 } },
+		{ 3, "ldrsw", "# = (int) # + #", { 1, 2, 3 } },
 		{ 3, "ldr", "# = # + #", { 1, 2, 3 } },
 		{ 3, "ldrb", "# = (byte) # + #", { 1, 2, 3 } },
 		{ 0, "mov", "# = #", { 1, 2 } },
@@ -116,7 +116,7 @@ static char *replace(int argc, const char *argv[]) {
 		{ 2, "movk", "# |= #", { 1, 2 } },
 		{ 0, "movn", "# = ~#", { 1, 2 } },
 		{ 0, "neg", "# = -#", { 1, 2 } },
-		{ 0, "sxtw", "# = #", { 1, 2 } },
+		{ 0, "sxtw", "# = (int) #", { 1, 2 } },
 		{ 0, "stur", "# # = #", { 2, 3, 1 } },
 		{ 4, "stp", "# + # = (#, #)", { 3, 4, 1, 2 } },
 		{ 3, "stp", "# = (#, #)", { 3, 1, 2 } },
@@ -139,16 +139,16 @@ static char *replace(int argc, const char *argv[]) {
 		{ 0, "fdiv", "# = # / #", { 1, 2, 3 } },
 		{ 2, "fdiv", "# /= #", { 1, 2 } },
 		{ 0, "udiv", "# = (unsigned) # / #", { 1, 2, 3 } },
-		{ 2, "udiv", "# /= #", { 1, 2 } },
+		{ 2, "udiv", "# = (unsigned) # / #", { 1, 1, 2 } },
 		{ 0, "orr", "# = # | #", { 1, 2, 3 } },
 		{ 2, "orr", "# |= #", { 1, 2 } },
 		{ 0, "rmf", "# = # % #", { 1, 2, 3 } },
 		{ 0, "sbc", "# = # - #", { 1, 2, 3 } },
 		{ 0, "sqt", "# = sqrt(#)", { 1, 2 } },
-		{ 0, "lsrs", "# = # >> #", { 1, 2, 3 } },
+		{ 0, "lsrs", "# = # >>> #", { 1, 2, 3 } },
 		{ 0, "lsls", "# = # << #", { 1, 2, 3 } },
 		{ 1, "blr", "callreg #", { 1 } },
-		{ 0, "lsr", "# = # >> #", { 1, 2, 3 } },
+		{ 0, "lsr", "# = # >>> #", { 1, 2, 3 } },
 		{ 0, "lsl", "# = # << #", { 1, 2, 3 } },
 		{ 3, "stxr", "# = #", { 3, 2 } }, // stxr w10, x9, [x8] (w10 is 0 or 1 if exclusively locked)
 		{ 3, "stlxr", "# = #", { 3, 2 } },
@@ -188,6 +188,17 @@ static char *replace(int argc, const char *argv[]) {
 	if (r_str_startswith (mn, "b.")) {
 		memmove (mn + 1, mn + 2, strlen (mn + 1));
 	}
+	// "[x0], 4" accesses [x0] and then updates the base
+	const char *post = NULL;
+	char base[64] = {0};
+	if (argc > 3 && (r_str_startswith (mn, "ld") || r_str_startswith (mn, "st"))) {
+		const char *mem = argv[argc - 2];
+		const size_t len = strlen (mem);
+		if (*mem == '[' && mem[len - 1] == ']' && len - 1 < sizeof (base)) {
+			r_str_ncpy (base, mem + 1, len - 1);
+			post = argv[--argc];
+		}
+	}
 	for (i = 0; ops[i].op; i++) {
 		if (ops[i].narg && argc - 1 != ops[i].narg) {
 			continue;
@@ -221,6 +232,10 @@ static char *replace(int argc, const char *argv[]) {
 		}
 	}
 
+	if (post) {
+		argc++;
+		post = NULL;
+	}
 	/* TODO: this is slow */
 	for (i = 0; i < argc; i++) {
 		r_strbuf_append (sb, argv[i]);
@@ -228,6 +243,9 @@ static char *replace(int argc, const char *argv[]) {
 	}
 fin:;
 	char *newstr = r_strbuf_drain (sb);
+	if (post) {
+		newstr = r_str_appendf (newstr, ", %s += %s", base, post);
+	}
 	r_str_replace_char (newstr, '{', '(');
 	r_str_replace_char (newstr, '}', ')');
 	return newstr;
@@ -256,18 +274,9 @@ static char *simplify_compound_assign(char *s) {
 	reg[lhs_len] = '\0';
 	char *rhs = eq + 3;
 	for (i = 0; operators[i]; i++) {
-		const char *op_pos = strstr (rhs, operators[i]);
-		if (!op_pos) {
-			continue;
-		}
-		/* special case: division may be prefixed with "(unsigned) " */
-		char *check_pos = rhs;
-		if (i == 1 && r_str_startswith (check_pos, "(unsigned) ")) {
-			check_pos += strlen ("(unsigned) ");
-		}
-		/* ensure RHS starts with same register and is name-bounded */
-		if (!strncmp (check_pos, reg, lhs_len) && (check_pos[lhs_len] == ' ' || !check_pos[lhs_len])) {
-			const char *rest = op_pos + strlen (operators[i]);
+		/* the operator must follow the same register */
+		if (!strncmp (rhs, reg, lhs_len) && r_str_startswith (rhs + lhs_len, operators[i])) {
+			const char *rest = rhs + lhs_len + strlen (operators[i]);
 			char *new_s = r_str_newf ("%s%s%s", reg, compound[i], rest);
 			free (s);
 			return new_s;
@@ -351,7 +360,7 @@ static char *parse(RAsmPluginSession *aps, const char *data) {
 		s = r_str_replace (s, "xzr", "0", 1);
 		s = r_str_replace (s, "wzr", "0", 1);
 		s = r_str_replace (s, " lsl ", " << ", 1);
-		s = r_str_replace (s, " lsr ", " >> ", 1);
+		s = r_str_replace (s, " lsr ", " >>> ", 1);
 		s = r_str_replace (s, "+ -", "- ", 1);
 		s = r_str_replace (s, "- -", "+ ", 1);
 
@@ -727,8 +736,6 @@ static char *subvar(RAsmPluginSession *s, RAnalFunction *f, ut64 addr, int oplen
 		}
 	}
 	if (f && p->varlist) {
-		bpargs = p->varlist (f, 'b');
-		spargs = p->varlist (f, 's');
 		bool ucase = isupper (*tstr);
 		RAnalVarField *var;
 		bool is64 = f->bits == 64;
@@ -747,6 +754,7 @@ static char *subvar(RAsmPluginSession *s, RAnalFunction *f, ut64 addr, int oplen
 		const bool fp_access = bpbrk[0] && strstr (tstr, bpbrk);
 		// NOTE: on arm32 bp is fp
 		if ((is64 && (strstr (tstr, "[bp") || fp_access)) || !is64) {
+			bpargs = p->varlist (f, 'b');
 			r_list_foreach (bpargs, iter, var) {
 				st64 delta = p->get_ptr_at
 					? p->get_ptr_at (f, var->delta, addr)
@@ -774,6 +782,7 @@ static char *subvar(RAsmPluginSession *s, RAnalFunction *f, ut64 addr, int oplen
 			}
 		}
 		if ((is64 && (strstr (tstr, "[sp") || fp_access)) || !is64) {
+			spargs = p->varlist (f, 's');
 			r_list_foreach (spargs, iter, var) {
 				st64 delta;
 				if (is64) {

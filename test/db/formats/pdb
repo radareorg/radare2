@@ -411,6 +411,24 @@ closed
 EOF
 RUN
 
+NAME=PDB type records without content are not kept as types
+FILE=bins/pdb/truncated-type-records.pdb
+CMDS=<<EOF
+ts- *
+iy
+idp bins/pdb/truncated-type-records.pdb
+ts
+EOF
+EXPECT=<<EOF
+struct S {
+  int32_t a;
+};
+
+
+S
+EOF
+RUN
+
 NAME=pdb S_PUB32_ST names use their length byte
 FILE=--
 CMDS=<<EOF

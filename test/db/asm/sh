@@ -70,11 +70,17 @@ ad "cmp/hs r15, r0"	f230
 ad "cmp/pl r15"	154f
 ad "cmp/pz r15"	114f
 ad "cmp/str r15, r0"	fc20
+adE "div0s r2, r1"	2127
 ad "div0s r15, r15"	f72f
 ad "div0u"	1900
+adE "div1 r2, r1"	3124
+ad "div1 r0, r12"	043c
+ad "div1 r12, r0"	c430
 ad "div1 r15, r15"	f43f
 ad "dmuls.l r15, r0"	fd30
+adE "dmuls.l r2, r1"	312d
 ad "dmulu.l r15, r0"	f530
+adE "dmulu.l r2, r1"	3125
 ad "dt r15"	104f
 ad "exts.b r15, r0"	fe60
 ad "exts.w r15, r0"	ff60
@@ -139,7 +145,9 @@ ad "lds.l @r15+, macl"	164f
 ad "lds.l @r15+, pr"	264f
 ad "ldtlb"	3800
 ad "mac.l @r15+, @r15+"	ff0f
+adE "mac.l @r2+, @r1+"	012f
 ad "mac.w @r15+, @r15+"	ff4f
+adE "mac.w @r2+, @r1+"	412f
 ad "mov 0xFF, r15"	ffef
 ad "mov r15, r0"	f360
 ad "mov.b @(0xd9,gbr), r0"	d9c4
@@ -178,10 +186,15 @@ ad "mova @(0xd8,pc), r0"	36c7
 ad "movca.l r0, @r15"	c30f
 ad "movt r15"	290f
 ad "mul.l r15, r0"	f700
+adE "mul.l r2, r1"	0127
 ad "muls.w r15, r0"	ff20
+adE "muls.w r2, r1"	212f
 ad "mulu.w r15, r0"	fe20
+adE "mulu.w r2, r1"	212e
 ad "neg r15, r0"	fb60
 ad "negc r15, r0"	fa60
+adE "negc r2, r1"	612a
+ad "negc r2, r2"	2a62
 ad "nop"	0900
 ad "not r15, r0"	f760
 ad "ocbi @r15"	930f
@@ -273,6 +286,9 @@ ad "bra 0x00001002"	ffa7
 ad "bra 0xfffff004"	00a8
 
 # Invalid, misaligned, and out-of-range operands
+!a "div1 r1"
+!a "div1 r16, r1"
+!a "div1 r1, r2, r3"
 a "mov.b @(-1,gbr), r0"	-
 a "mov.w @(-2,r1), r0"	-
 a "mov #-129, r0"	-

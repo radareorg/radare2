@@ -2,6 +2,8 @@
 
 #if R_INCLUDE_BEGIN
 
+#include <r_anal_priv.h>
+
 // clang-format off
 
 static RCoreHelpMessage help_msg_t = {
@@ -71,7 +73,7 @@ static RCoreHelpMessage help_msg_tf = {
 	"tf", " <name>", "show function signature",
 	"tf-", "<name>", "delete function type (supports glob with *)",
 	"tfc", " [name]", "list all/given function signatures in C format with newlines",
-	"tfcj", " <name>", "same as above but in JSON",
+	"tfcj", " [name]", "list all/given function signatures in JSON (alias for tfj)",
 	"tfe", " <name>", "edit function signature with cfg.editor",
 	"tfj", "", "list all function definitions in JSON",
 	"tfj", " <name>", "show function signature in JSON",
@@ -316,16 +318,9 @@ static void core_anal_cc_json(PJ *pj, RAnal *anal, const char *cc, bool include_
 	}
 }
 
-static void cmd_afcl(RCore *core, const char *input) {
-	int mode = 0;
-	PJ *pj = NULL;
-	if (input) {
-		mode = *input;
-		if (*input == 'j') {
-			pj = r_core_pj_new (core);
-			pj_o (pj);
-		}
-	}
+static void cmd_afcl(RCore *core, int mode) {
+	RStrBuf output = {0};
+	PJ *pj = mode == 'j'? pj_o (r_core_pj_new (core)): NULL;
 	RList *list = r_list_newf (NULL);
 	sdb_foreach (core->anal->sdb_cc, cc_cb, list);
 	char *cc;
@@ -338,11 +333,11 @@ static void cmd_afcl(RCore *core, const char *input) {
 			pj_end (pj);
 		} else if (mode == 'l') {
 			char *sig = r_anal_cc_get (core->anal, cc);
-			r_cons_println (core->cons, sig);
+			r_strbuf_appendf (&output, "%s\n", r_str_get (sig));
 			free (sig);
 		} else if (mode == '*') {
 			char *ccexpr = r_anal_cc_get (core->anal, cc);
-			r_cons_printf (core->cons, "tcc %s\n", ccexpr);
+			append_cmdf (&output, "tcc %s", ccexpr);
 			free (ccexpr);
 			// tcc redefines the convention, which clears its slots, and the
 			// signature cannot spell a floating return. Restoring the keys
@@ -351,20 +346,15 @@ static void cmd_afcl(RCore *core, const char *input) {
 			for (i = 0; i < R_ANAL_CC_MAXARG; i++) {
 				const char *fpret = r_anal_cc_fpret (core->anal, cc, i);
 				if (fpret) {
-					r_cons_printf (core->cons, "k anal/cc/cc.%s.fpret%d=%s\n", cc, i, fpret);
+					append_cmdf (&output, "k anal/cc/cc.%s.fpret%d=%s", cc, i, fpret);
 				}
 			}
 		} else {
-			r_cons_println (core->cons, cc);
+			r_strbuf_appendf (&output, "%s\n", cc);
 		}
 	}
 	r_list_free (list);
-	if (pj) {
-		pj_end (pj);
-		char *j = pj_drain (pj);
-		r_cons_println (core->cons, j);
-		free (j);
-	}
+	print_list (core, &output, pj);
 }
 
 static void cmd_afck(RCore *core, const char *c) {
@@ -401,7 +391,7 @@ static void cmd_tcc(RCore *core, const char *input) {
 		if (*input && input[1] == '?') {
 			r_cons_cmd_help_match (core->cons, help_msg_tcc, "tcc", *input, true);
 		} else {
-			cmd_afcl (core, input);
+			cmd_afcl (core, *input);
 		}
 		break;
 	case 'k':
@@ -868,6 +858,7 @@ static void print_struct_union_in_c_format(RCore *core, Sdb *TDB, SdbForeachCall
 	SdbList *l = sdb_foreach_list_filter (TDB, filter, true);
 	const char *space = "";
 	bool match = false;
+	const int ptr_size = R_MAX (1, r_anal_type_word_bits (core->anal) / 8);
 
 	RStrBuf *sb = r_strbuf_new ("");
 
@@ -887,7 +878,6 @@ static void print_struct_union_in_c_format(RCore *core, Sdb *TDB, SdbForeachCall
 		}
 		r_strbuf_appendf (sb, "%s %s {%s", sdbkv_value (kv), name, multiline? "\n": "");
 		const bool is_struct = !strcmp (sdbkv_value (kv), "struct");
-		const int ptr_size = R_MAX (1, (int)core->anal->config->bits / 8);
 		ut64 run = 0;
 		char *p, *var = r_str_newf ("%s.%s", sdbkv_value (kv), name);
 		for (n = 0; (p = sdb_array_get (TDB, var, n, NULL)); n++) {
@@ -1381,6 +1371,7 @@ static void print_func_with_offsets(RCore *core, Sdb *TDB, const char *arg) {
 	bool match = false;
 	bool use_color = r_config_get_i (core->config, "scr.color") > 0;
 	bool show_xrefs = r_config_get_b (core->config, "types.xrefs");
+	const int ptr_size = r_anal_type_word_bits (core->anal) / 8;
 
 	const char *color_addr = "";
 	const char *color_type = "";
@@ -1468,7 +1459,7 @@ static void print_func_with_offsets(RCore *core, Sdb *TDB, const char *arg) {
 					color_comment, "varargs", color_reset);
 				type_size = 0;
 			} else {
-				type_size = type_bytesize (core->anal, type, core->anal->config->bits / 8);
+				type_size = type_bytesize (core->anal, type, ptr_size);
 				r_strbuf_appendf (sb, "%s0x%08x%s   %s%s%s %s%s%s%s // %s%s\n",
 					color_addr, current_offset, color_reset,
 					color_type, type, color_reset,
@@ -1672,54 +1663,62 @@ static void print_enum_in_c_format(RCore *core, Sdb *TDB, const char *arg, bool 
 // print_keys callbacks always get a TypePrintCtx, pj is only set in json mode
 typedef struct {
 	RCore *core;
-	RCons *cons; // output of the running command, not necessarily core->cons
+	RStrBuf output;
+	RCons *capture;
 	PJ *pj;
 } TypePrintCtx;
 
 static bool printkey_cb(void *user, const char *k, const char *v) {
-	r_cons_println (((TypePrintCtx *)user)->cons, k);
-	return true;
+	TypePrintCtx *ctx = user;
+	return r_strbuf_append (&ctx->output, k) && r_strbuf_append_n (&ctx->output, "\n", 1);
 }
 
-// maybe dupe?. should return char *instead of print for reusability
-static void printFunctionTypeC(RCore *core, const char *input) {
-	Sdb *TDB = core->anal->sdb_types;
-	r_strf_buffer (256);
-	char *res = sdb_querys (TDB, NULL, -1, r_strf ("func.%s.args", input));
-	const char *name = r_str_trim_head_ro (input);
+// Use the exact key. Recovered arguments can exist without a declaration,
+// and a struct with the same name can overwrite the top-level function tag.
+static bool has_function_type(RCore *core, const char *name) {
+	Sdb *tdb = core->anal->sdb_types;
+	const char *kind = sdb_const_get (tdb, name, 0);
+	if ((kind && !strcmp (kind, "func"))
+		|| sdb_const_getf (tdb, NULL, "func.%s.ret", name)
+		|| sdb_const_getf (tdb, NULL, "func.%s.args", name)) {
+		return true;
+	}
+	R_LOG_ERROR ("Cannot find '%s' function type", name);
+	r_core_return_code (core, R_CMD_RC_FAILURE);
+	return false;
+}
+
+static bool printfunc_c_cb(void *user, const char *name, const char *v) {
+	TypePrintCtx *ctx = user;
+	Sdb *TDB = ctx->core->anal->sdb_types;
 	int i, args = sdb_num_getf (TDB, NULL, "func.%s.args", name);
 	const char *ret = sdb_const_getf (TDB, NULL, "func.%s.ret", name);
-	if (!ret) {
-		ret = "void";
+	if (!r_strbuf_appendf (&ctx->output, "%s %s (", ret? ret: "void", name)) {
+		return false;
 	}
-	if (!ret || !name) {
-		// missing function name specified
-		return;
-	}
-
-	r_cons_printf (core->cons, "%s %s (", ret, name);
 	for (i = 0; i < args; i++) {
 		const char *argname;
 		char *type = func_arg_at (TDB, name, i, &argname);
 		if (!type) {
 			continue;
 		}
-		if (r_type_arg_is_vararg (type, argname)) {
-			r_cons_printf (core->cons, "%s...", (i == 0)? "": ", ");
-		} else {
-			r_cons_printf (core->cons, "%s%s %s", (i == 0)? "": ", ", type, argname? argname: "(null)");
-		}
+		const char *sep = i? ", ": "";
+		bool ok = r_type_arg_is_vararg (type, argname)
+			? r_strbuf_appendf (&ctx->output, "%s...", sep)
+			: r_strbuf_appendf (&ctx->output, "%s%s %s", sep, type, argname? argname: "(null)");
 		free (type);
+		if (!ok) {
+			return false;
+		}
 	}
-	r_cons_printf (core->cons, ");\n");
-	free (res);
+	return r_strbuf_append (&ctx->output, ");\n");
 }
 
-static void printFunctionTypeJson(TypePrintCtx *ctx, const char *input) {
+static bool printfunc_json_cb(void *user, const char *name, const char *v) {
+	TypePrintCtx *ctx = user;
 	RCore *core = ctx->core;
 	Sdb *tdb = core->anal->sdb_types;
 	PJ *pj = ctx->pj;
-	const char *name = r_str_trim_head_ro (input);
 	int i, args = sdb_num_getf (tdb, NULL, "func.%s.args", name);
 	const char *ret = sdb_const_getf (tdb, NULL, "func.%s.ret", name);
 	const char *cc = sdb_const_getf (tdb, NULL, "func.%s.cc", name);
@@ -1747,6 +1746,7 @@ static void printFunctionTypeJson(TypePrintCtx *ctx, const char *input) {
 		pj_ks (pj, "err_reg", err_reg);
 	}
 	pj_ka (pj, "args");
+	const int ptr_size = r_anal_type_word_bits (core->anal) / 8;
 	ut32 current_offset = 0;
 	for (i = 0; i < args; i++) {
 		const char *argname;
@@ -1762,7 +1762,7 @@ static void printFunctionTypeJson(TypePrintCtx *ctx, const char *input) {
 			ut32 type_size = 0;
 			const bool vararg = r_type_arg_is_vararg (type, argname);
 			if (!vararg) {
-				type_size = type_bytesize (core->anal, type, core->anal->config->bits / 8);
+				type_size = type_bytesize (core->anal, type, ptr_size);
 			}
 			pj_o (pj);
 			pj_ks (pj, "type", vararg? "...": type);
@@ -1780,21 +1780,6 @@ static void printFunctionTypeJson(TypePrintCtx *ctx, const char *input) {
 	pj_end (pj);
 	pj_kn (pj, "size", current_offset);
 	pj_end (pj);
-}
-
-static void printFunctionType(RCore *core, const char *input) {
-	PJ *pj = r_core_pj_new (core);
-	TypePrintCtx ctx = { .core = core, .cons = core->cons, .pj = pj };
-	printFunctionTypeJson (&ctx, input);
-	char *s = pj_drain (pj);
-	if (s) {
-		r_cons_printf (ctx.cons, "%s", s);
-		free (s);
-	}
-}
-
-static bool printfunc_json_cb(void *user, const char *k, const char *v) {
-	printFunctionTypeJson ((TypePrintCtx *)user, k);
 	return true;
 }
 
@@ -1814,8 +1799,8 @@ static bool delete_type_link(void *p, const char *k, const char *v) {
 }
 
 static bool print_link_cb(void *p, const char *k, const char *v) {
-	r_cons_printf (((TypePrintCtx *)p)->cons, "0x%s = %s\n", k + strlen ("link."), v);
-	return true;
+	TypePrintCtx *ctx = p;
+	return r_strbuf_appendf (&ctx->output, "0x%s = %s\n", k + strlen ("link."), v);
 }
 
 static bool print_link_json_cb(void *p, const char *k, const char *v) {
@@ -1836,46 +1821,40 @@ static bool print_link_r_cb(void *p, const char *k, const char *v) {
 		R_LOG_ERROR ("Invalid type link entry skipped");
 		return true;
 	}
-	r_cons_printf (((TypePrintCtx *)p)->cons, "'tl %s = 0x%08"PFMT64x"\n", v, at);
-	return true;
+	TypePrintCtx *ctx = p;
+	return append_cmdf (&ctx->output, "tl %s = 0x%08"PFMT64x, v, at);
 }
 
 static bool print_link_readable_cb(void *p, const char *k, const char *v) {
-	TypePrintCtx *ctx = (TypePrintCtx *)p;
+	TypePrintCtx *ctx = p;
 	RCore *core = ctx->core;
 	char *fmt = r_type_format (core->anal->sdb_types, v);
 	if (!fmt) {
 		R_LOG_ERROR ("Can't find type %s", v);
-		return 1;
+		return true;
 	}
-	r_cons_printf (ctx->cons, "(%s)\n", v);
-	ut64 at = (ut64)strtoull (k + strlen ("link."), NULL, 16);
-	r_core_callf_at (core, at, "pf %s", fmt);
-	free (fmt);
-	return true;
-}
-
-static bool print_link_readable_json_cb(void *p, const char *k, const char *v) {
-	TypePrintCtx *ctx = (TypePrintCtx *)p;
-	RCore *core = ctx->core;
-	char *fmt = r_type_format (core->anal->sdb_types, v);
-	if (fmt) {
-		ut64 at = (ut64)strtoull (k + strlen ("link."), NULL, 16);
-		char *cmd = r_str_newf ("pfj %s", fmt);
-		char *s = r_core_call_str_at (core, at, cmd);
-		free (cmd);
+	const ut64 at = strtoull (k + strlen ("link."), NULL, 16);
+	if (ctx->pj) {
+		if (!ctx->capture) {
+			ctx->capture = core->cons;
+			r_cons_push (ctx->capture);
+		}
+		print_format_at (core, at, fmt, R_PRINT_JSON, false);
+		size_t len;
+		char *s = r_cons_drain (ctx->capture, &len);
 		if (s) {
-			r_str_trim (s);
+			r_str_ntrim (s, len);
 		}
 		pj_o (ctx->pj);
 		pj_k (ctx->pj, v);
 		pj_raw (ctx->pj, R_STR_ISNOTEMPTY (s)? s: "null");
 		pj_end (ctx->pj);
 		free (s);
-		free (fmt);
 	} else {
-		R_LOG_ERROR ("Can't find type %s", v);
+		r_cons_printf (core->cons, "(%s)\n", v);
+		print_format_at (core, at, fmt, R_PRINT_MUSTSEE, false);
 	}
+	free (fmt);
 	return true;
 }
 
@@ -1884,8 +1863,8 @@ static bool stdiftype(void *p, const char *k, const char *v) {
 }
 
 static bool print_typelist_r_cb(void *p, const char *k, const char *v) {
-	r_cons_printf (((TypePrintCtx *)p)->cons, "'tk %s=%s\n", k, v);
-	return true;
+	TypePrintCtx *ctx = p;
+	return r_strbuf_appendf (&ctx->output, "'tk %s=%s\n", k, v);
 }
 
 static bool print_typelist_json_cb(void *p, const char *k, const char *v) {
@@ -1918,13 +1897,11 @@ static void print_keys(RCore *core, SdbForeachCallback filter, SdbForeachCallbac
 	SdbListIter *it;
 	SdbKv *kv;
 
-	PJ *pj = NULL;
-	TypePrintCtx ctx = { .core = core, .cons = core->cons };
+	TypePrintCtx ctx = { .core = core };
 	if (json) {
-		pj = r_core_pj_new (core);
-		pj_o (pj);
-		pj_ka (pj, "types");
-		ctx.pj = pj;
+		ctx.pj = r_core_pj_new (core);
+		pj_o (ctx.pj);
+		pj_ka (ctx.pj, "types");
 	}
 	ls_foreach (l, it, kv) {
 		const char *k = sdbkv_key (kv);
@@ -1932,18 +1909,19 @@ static void print_keys(RCore *core, SdbForeachCallback filter, SdbForeachCallbac
 		if (R_STR_ISEMPTY (k)) {
 			continue;
 		}
-		if (v) {
-			printfn_cb (&ctx, k, v);
+		if (v && !printfn_cb (&ctx, k, v)) {
+			r_core_return_code (core, R_CMD_RC_FAILURE);
+			break;
 		}
 	}
-	if (pj) {
-		pj_end (pj);
-		pj_end (pj);
-		char *s = pj_drain (pj);
-		r_cons_println (ctx.cons, s);
-		free (s);
-	}
 	ls_free (l);
+	if (ctx.capture) {
+		r_cons_pop (ctx.capture);
+	}
+	if (ctx.pj) {
+		pj_end (ctx.pj);
+	}
+	print_list (core, &ctx.output, ctx.pj);
 }
 
 static void typesList(RCore *core, int mode) {
@@ -2077,9 +2055,8 @@ R_API void r_core_link_stroff(RCore *core, RAnalFunction *fcn) {
 	REsilOptions opt = r_esil_options (NULL, NULL);
 	opt.stacksize = r_config_get_i (core->config, "esil.stack.depth");
 	opt.iotrap = r_config_get_i (core->config, "esil.iotrap");
-	opt.addrsize = r_config_get_i (core->config, "esil.addr.size");
 	opt.ifaces.reg.reg = reg;
-	REsil *esil = r_esil_new (&opt);
+	REsil *esil = r_core_esil_new (core, core->anal->arch, &opt);
 	if (!esil) {
 		r_reg_free (reg);
 		return;
@@ -2108,6 +2085,7 @@ R_API void r_core_link_stroff(RCore *core, RAnalFunction *fcn) {
 	} else {
 		stack_fd = link_stroff_stack_new (core, reg);
 	}
+	r_io_cache_push (core->io);
 	r_config_set_b (core->config, "io.cache", true);
 	r_config_set_i (core->config, "dbg.follow", 0);
 	ut64 oldoff = core->addr;
@@ -2208,7 +2186,7 @@ R_API void r_core_link_stroff(RCore *core, RAnalFunction *fcn) {
 		}
 	}
 beach:
-	r_core_call (core, "wc-*"); // drop cache writes
+	r_io_cache_pop (core->io); // drop the emulated writes
 	if (stack_fd >= 0) {
 		r_io_fd_close (core->io, stack_fd);
 	}
@@ -2266,6 +2244,26 @@ static int cmd_test(RCore *core, const char *input) {
 	}
 	free (filePath);
 	return 0;
+}
+
+static void print_function_types(RCore *core, const char *args, bool json) {
+	SdbForeachCallback cb = json? printfunc_json_cb: printfunc_c_cb;
+	if (*args != ' ') {
+		print_keys (core, stdiffunc, cb, json);
+		return;
+	}
+	const char *name = r_str_trim_head_ro (args);
+	if (!has_function_type (core, name)) {
+		if (json) {
+			r_cons_print (core->cons, "null\n");
+		}
+		return;
+	}
+	TypePrintCtx ctx = { .core = core, .pj = json? r_core_pj_new (core): NULL };
+	if (!cb (&ctx, name, NULL)) {
+		r_core_return_code (core, R_CMD_RC_FAILURE);
+	}
+	print_list (core, &ctx.output, ctx.pj);
 }
 
 static int cmd_type(void *data, const char *input) {
@@ -2993,7 +2991,7 @@ static int cmd_type(void *data, const char *input) {
 			r_strf_var (query, 32, "link.%08" PFMT64x, addr);
 			const char *link = sdb_const_get (TDB, query, 0);
 			if (link) {
-				TypePrintCtx ctx = { .core = core, .cons = core->cons };
+				TypePrintCtx ctx = { .core = core };
 				print_link_readable_cb (&ctx, query, link);
 			}
 			break;
@@ -3015,14 +3013,7 @@ static int cmd_type(void *data, const char *input) {
 			print_keys (core, stdiflink, print_link_r_cb, false);
 			break;
 		case 'l':
-			switch (input[2]) {
-			case 'j':
-				print_keys (core, stdiflink, print_link_readable_json_cb, true);
-				break;
-			default:
-				print_keys (core, stdiflink, print_link_readable_cb, false);
-				break;
-			}
+			print_keys (core, stdiflink, print_link_readable_cb, input[2] == 'j');
 			break;
 		case 'j':
 			print_keys (core, stdiflink, print_link_json_cb, true);
@@ -3075,28 +3066,16 @@ static int cmd_type(void *data, const char *input) {
 					}
 				} else {
 					ut64 addr = arg ? r_num_math (core->num, arg): core->addr;
-					ut64 original_addr = addr;
 					if (!addr && arg) {
 						RAnalFunction *fcn = r_anal_get_fcn_in (core->anal, core->addr, -1);
-						if (fcn) {
-							RAnalVar *var = r_anal_function_get_var_byname (fcn, arg);
-							if (var) {
-								addr = r_anal_var_addr (var);
-							}
+						RAnalVar *var = fcn? r_anal_function_get_var_byname (fcn, arg): NULL;
+						if (var) {
+							const ut64 var_addr = r_anal_var_addr (var);
+							addr = var_addr == UT64_MAX? 0: var_addr;
 						}
 					}
-					int type_size = r_anal_type_bitsize (core->anal, type) / 8;
-					int obs = core->blocksize;
-					if (type_size > obs) {
-						r_core_block_size (core, type_size);
-					}
 					if (addr != UT64_MAX) {
-						r_core_callf_at (core, addr, "pf %s", fmt);
-					} else if (original_addr == 0) {
-						r_core_callf_at (core, original_addr, "pf %s", fmt);
-					}
-					if (type_size > obs) {
-						r_core_block_size (core, obs);
+						print_format_at (core, addr, fmt, R_PRINT_MUSTSEE, false);
 					}
 				}
 				free (fmt);
@@ -3149,20 +3128,10 @@ static int cmd_type(void *data, const char *input) {
 			break;
 		}
 		case 'c': // "tfc"
-			if (input[2] == ' ') {
-				printFunctionTypeC (core, input + 3);
+			if (input[2] == 'j') { // "tfcj"
+				print_function_types (core, input + 3, true);
 			} else {
-				// No argument: print all function signatures in C syntax
-				SdbList *l = sdb_foreach_list_filter (TDB, stdiffunc, true);
-				SdbListIter *it;
-				SdbKv *kv;
-				ls_foreach (l, it, kv) {
-					const char *fname = sdbkv_key (kv);
-					if (R_STR_ISNOTEMPTY (fname)) {
-						printFunctionTypeC (core, fname);
-					}
-				}
-				ls_free (l);
+				print_function_types (core, input + 2, false);
 			}
 			break;
 		case 'e': // "tfe"
@@ -3173,12 +3142,7 @@ static int cmd_type(void *data, const char *input) {
 			}
 			break;
 		case 'j': // "tfj"
-			if (input[2] == ' ') {
-				printFunctionType (core, input + 2);
-				r_cons_newline (core->cons);
-			} else {
-				print_keys (core, stdiffunc, printfunc_json_cb, true);
-			}
+			print_function_types (core, input + 2, true);
 			break;
 		case 'v': // "tfv"
 			if (input[2] == ' ') {

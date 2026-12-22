@@ -1,3 +1,20 @@
+NAME=Thumb arguments read only by compare branches
+FILE=malloc://16
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 01b170477047
+wx 02b970477047 @ 8
+af
+afvr
+af @ 8
+afvr @ 8
+EOF
+EXPECT=<<EOF
+arg int32_t arg1 @ r1
+arg int32_t arg1 @ r2
+EOF
+RUN
+
 NAME=arm asm disasm
 FILE=malloc://32
 CMDS=<<EOF
@@ -651,7 +668,7 @@ aflsa
 afl
 EOF
 EXPECT=<<EOF
-0x00010278    1     12 sym._init
+0x00010278    1     12 entry.init1
 0x00010298    1     12 sym.imp.printf
 0x000102a4    1     12 sym.imp.__libc_start_main
 0x000102bc    1     12 sym.imp.abort
@@ -665,7 +682,7 @@ EXPECT=<<EOF
 0x00010408    1     40 main
 0x00010434    4     88 sym.__libc_csu_init
 0x00010494    1      4 sym.__libc_csu_fini
-0x00010498    1      8 sym._fini
+0x00010498    1      8 entry.fini1
 EOF
 RUN
 
@@ -830,6 +847,12 @@ e anal.vars.stackname=true
 wx f0b503af2de9000d95b0002001210222032340f2040940f2050c40f2060e0724082509261490139112921193cdf80090cdf804c0cdf808e0039404950596ddf85080cdf81880ddf84ca0cdf81ca0ddf848b0cdf820b0ddf84480cdf82480cdf82890cdf82cc0cdf830e00d940e950f96fff740ff00211090084615b0bde8000df0bd
 aa
 afv~var
+wx 84b000908df80410adf806209df80130bdf802309df8053004b07047 @ 0x200
+af @ 0x200
+?e adjacent byte and halfword slots keep their boundaries
+afv @ 0x200~var
+afvR @ 0x200~var
+afvW @ 0x200~var
 EOF
 EXPECT=<<EOF
 var int32_t var_74h @ sp+0x0
@@ -854,15 +877,51 @@ var int32_t var_2ch @ sp+0x48
 var int32_t var_28h @ sp+0x4c
 var int32_t var_24h @ sp+0x50
 var int32_t var_8h @ sp+0x6c
+adjacent byte and halfword slots keep their boundaries
+var int32_t var_10h @ sp+0x0
+var int8_t var_ch @ sp+0x4
+var int8_t var_bh @ sp+0x5
+var int16_t var_ah @ sp+0x6
+   var_10h  0x20c,0x210
+    var_ch
+    var_ah
+    var_bh  0x214
+   var_10h  0x202
+    var_ch  0x204
+    var_ah  0x208
+    var_bh
 EOF
 RUN
 
 NAME=arm thumb basic block detection with ITTE
-BROKEN=1
 FILE=bins/elf/analysis/bug-it-bb
 CMDS=aaa ; s 0x00010074 ; afb
 EXPECT=<<EOF
-0x00010074 0x0001007a 00:0000 6 j 0x0001007a f 0x0001007e 0x0001007a 0x0001007e 00:0000 4 j 0x00010080 0x0001007e 0x00010080 00:0000 2 j 0x00010080 0x00010080 0x00010082 00:0000 2
+0x00010074 0x0001007a 00:0000 6 j 0x0001007a f 0x0001007e
+0x0001007a 0x0001007e 00:0000 4 j 0x00010080
+0x0001007e 0x00010080 00:0000 2 j 0x00010080
+0x00010080 0x00010082 00:0000 2
+EOF
+RUN
+
+NAME=thumb ITE follows wide slots without splitting interleaved ITET
+FILE=malloc://64
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 88428cbf4ff0010010467047
+af
+afb
+s 0x20
+wx 88420abf0846104618467047
+af
+afb
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000004 00:0000 4 j 0x00000004 f 0x00000008
+0x00000004 0x00000008 00:0000 4 j 0x0000000a
+0x00000008 0x0000000a 00:0000 2 j 0x0000000a
+0x0000000a 0x0000000c 00:0000 2
+0x00000020 0x0000002c 00:0000 12
 EOF
 RUN
 
@@ -929,6 +988,82 @@ pd 1 @ 0x000083d8~?main
 EOF
 EXPECT=<<EOF
 1
+EOF
+RUN
+
+NAME=Thumb table branches require matching bounds on both incoming paths
+FILE=malloc://64
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 03280dd8dfe800f004050607000000007047704770477047
+wx 08460228eed37047 @ 32
+af
+axf @ 4~?
+af-
+wx 02
+wx 03 @ 34
+af
+axf @ 4
+EOF
+EXPECT=<<EOF
+0
+CODE 0x10 case.0x4.0
+CODE 0x12 case.0x4.1
+CODE 0x14 case.0x4.2
+EOF
+RUN
+
+NAME=Thumb table bounds include a predecessor discovered after the dispatch
+FILE=malloc://128
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx dfe800f004050607000000007047704770477047 @ 32
+wx 02280dd3084604280ad37047
+af
+axf @ 32~?
+af-
+wx 04280dd3084602280ad37047
+af
+axf @ 32~?
+af-
+wx 03280dd3084603280ad37047
+af
+axf @ 32
+EOF
+EXPECT=<<EOF
+0
+0
+CODE 0x2c case.0x20.0
+CODE 0x2e case.0x20.1
+CODE 0x30 case.0x20.2
+EOF
+RUN
+
+NAME=Thumb table cases check stack depths at existing and split blocks
+FILE=malloc://128
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 02280dd308b411e0
+wx dfe800f00406000000000000019870477047 @ 32
+af
+afvs~?
+af-
+wx 00bf @ 4
+af
+afvs
+af-
+wx 10e0 @ 6
+wx 08b4 @ 42
+af
+afvs~?
+afva
+afvs~?
+EOF
+EXPECT=<<EOF
+0
+arg int32_t arg_4h @ sp+0x4
+0
+0
 EOF
 RUN
 
@@ -1525,6 +1660,7 @@ RUN
 
 NAME=bxns lr is a return
 FILE=malloc://32
+REQUIRE=cs5+
 CMDS=<<EOF
 e asm.arch=arm
 e asm.bits=16
@@ -1538,6 +1674,7 @@ RUN
 
 NAME=blxns r0 is a call
 FILE=malloc://32
+REQUIRE=cs5+
 CMDS=<<EOF
 e asm.arch=arm
 e asm.bits=16
@@ -1562,7 +1699,7 @@ EOF
 EXPECT=<<EOF
 stackframe: 24
 stackptr: 8
-stackptr: 18446744073709551608
+stackptr: -8
 EOF
 RUN
 
@@ -1614,7 +1751,7 @@ aoj 1 @ 4~{0.stackptr}
 EOF
 EXPECT=<<EOF
 4
-18446744073709551612
+-4
 EOF
 RUN
 
@@ -1628,7 +1765,7 @@ aoj 1 @ 4~{0.stackptr}
 EOF
 EXPECT=<<EOF
 4
-18446744073709551612
+-4
 EOF
 RUN
 

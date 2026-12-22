@@ -1,5 +1,6 @@
 /* radare - LGPL - Copyright 2009-2024 - pancake */
 
+#include <errno.h>
 #include <r_cons.h>
 
 #ifndef O_BINARY
@@ -8,15 +9,16 @@
 
 R_API int r_cons_pipe_open(RCons *cons, const char *file, int fd_src, int append) {
 	R_RETURN_VAL_IF_FAIL (cons && file, -1);
+	if (fd_src < 1 || fd_src > ST16_MAX) {
+		R_LOG_WARN ("Invalid output file descriptor %d", fd_src);
+		return -1;
+	}
 #if __wasi__
 	cons->wasm_redirect_append = append;
 	free (cons->wasm_redirect_file);
 	cons->wasm_redirect_file = strdup (file);
 	return 0;
 #else
-	if (fd_src < 1 || fd_src > ST16_MAX) {
-		return -1;
-	}
 	RConsFdPair *pair;
 	R_VEC_FOREACH (&cons->fds, pair) {
 		if (fd_src == pair->fd_src) {
@@ -27,7 +29,11 @@ R_API int r_cons_pipe_open(RCons *cons, const char *file, int fd_src, int append
 	// Opening the output first could reuse a closed source descriptor.
 	int fd_bak = dup (fd_src);
 	if (fd_bak < 0) {
-		R_LOG_ERROR ("Cannot back up file descriptor %d", fd_src);
+		if (errno == EBADF) {
+			R_LOG_WARN ("Invalid output file descriptor %d", fd_src);
+		} else {
+			R_LOG_ERROR ("Cannot back up file descriptor %d", fd_src);
+		}
 		return -1;
 	}
 	if (fd_bak > ST16_MAX) {

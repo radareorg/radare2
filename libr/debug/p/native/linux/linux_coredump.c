@@ -997,7 +997,7 @@ void write_note_hdr (note_type_t type, ut8 **note_data) {
 	*note_data += size_note_hdr;
 }
 
-static int *get_unique_thread_id(RDebug *dbg, int n_threads) {
+static int *get_unique_thread_id(RDebug *dbg, int *n_threads) {
 	RListIter *it;
 	RDebugPid *th;
 	int *thread_id = NULL;
@@ -1010,9 +1010,10 @@ static int *get_unique_thread_id(RDebug *dbg, int n_threads) {
 		if (!list) {
 			return NULL;
 		}
-		thread_id = calloc (sizeof (int), n_threads);
+		thread_id = calloc (r_list_length (list) + 1, sizeof (int));
 		if (!thread_id) {
-			return NULL; /* free list */
+			r_list_free (list);
+			return NULL;
 		}
 		r_list_foreach (list, it, th) {
 			if (th->pid) {
@@ -1037,7 +1038,8 @@ static int *get_unique_thread_id(RDebug *dbg, int n_threads) {
 				found = false;
 			}
 		}
-		free (list);
+		r_list_free (list);
+		*n_threads = i;
 	}
 	return thread_id;
 }
@@ -1073,7 +1075,7 @@ static ut8 *build_note_section(RDebug *dbg, elf_proc_note_t *elf_proc_note, proc
 		return NULL;
 	}
 
-	thread_id = get_unique_thread_id (dbg, elf_proc_note->n_threads);
+	thread_id = get_unique_thread_id (dbg, &elf_proc_note->n_threads);
 	if (!thread_id) {
 		free (maps_data);
 		return NULL;

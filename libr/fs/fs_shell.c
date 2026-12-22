@@ -87,6 +87,10 @@ static bool r_fs_shell_command(RFSShell *shell, RFS *fs, const char *buf) {
 			}
 		}
 	} else if (*buf == ':') {
+		if (!fs->cob.cmdStr) {
+			R_LOG_ERROR ("Cannot run r2 commands without a core instance");
+			return true;
+		}
 		char *msg = fs->cob.cmdStr (fs->cob.core, buf + 1);
 		printf ("%s", msg);
 		free (msg);

@@ -1,6 +1,5 @@
 [wrap-git]
 url = https://github.com/trufae/otezip.git
-revision = 0.6.2
-# patch_directory = otezip
+revision = 0.6.4
 directory = otezip
 depth = 1

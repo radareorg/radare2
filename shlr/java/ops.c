@@ -145,15 +145,15 @@ R_IPI const struct java_op JAVA_OPS[JAVA_OPS_COUNT] = {
 	{ "frem", 0x72, 1, R_ANAL_JAVA_BINOP_MOD },
 	{ "drem", 0x73, 1, R_ANAL_JAVA_BINOP_MOD },
 
-	{ "ineg", 0x74, 1, R_ANAL_JAVA_BINOP_NOT },
-	{ "lneg", 0x75, 1, R_ANAL_JAVA_BINOP_NOT },
-	{ "fneg", 0x76, 1, R_ANAL_JAVA_BINOP_NOT },
-	{ "dneg", 0x77, 1, R_ANAL_JAVA_BINOP_NOT },
+	{ "ineg", 0x74, 1, R_ANAL_JAVA_BINOP_NEG },
+	{ "lneg", 0x75, 1, R_ANAL_JAVA_BINOP_NEG },
+	{ "fneg", 0x76, 1, R_ANAL_JAVA_BINOP_NEG },
+	{ "dneg", 0x77, 1, R_ANAL_JAVA_BINOP_NEG },
 
 	{ "ishl", 0x78, 1, R_ANAL_JAVA_BINOP_SHL },
 	{ "lshl", 0x79, 1, R_ANAL_JAVA_BINOP_SHL },
-	{ "ishr", 0x7a, 1, R_ANAL_JAVA_BINOP_SHR },
-	{ "lshr", 0x7b, 1, R_ANAL_JAVA_BINOP_SHR },
+	{ "ishr", 0x7a, 1, R_ANAL_JAVA_BINOP_SAR },
+	{ "lshr", 0x7b, 1, R_ANAL_JAVA_BINOP_SAR },
 	{ "iushr", 0x7c, 1, R_ANAL_JAVA_BINOP_SHR },
 	{ "lushr", 0x7d, 1, R_ANAL_JAVA_BINOP_SHR },
 

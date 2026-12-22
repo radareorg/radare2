@@ -1,0 +1,219 @@
+NAME=function origin survives JSON, signature generation and application
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 554889e5909090909090909090909090c3
+af
+afn sample
+afio
+afio app
+aflo app
+afij~{[0].origin}
+aflj~{[0].origin}
+zaf
+zj~{[0].origin}
+za sample O rt
+z*~ O
+z. > /dev/null
+afio
+afio unk
+z. > /dev/null
+afio
+za sample O unk
+afio unk
+e zign.origin=sys
+z. > /dev/null
+afio
+aflo app
+afio lib
+aflo lib
+EOF
+EXPECT=<<EOF
+unk
+0x00000000 app sample
+app
+app
+app
+za sample O rt
+app
+rt
+sys
+0x00000000 lib sample
+EOF
+RUN
+
+NAME=Function ownership is independent of origin and scoped to the declaring module
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 554889e5909090909090909090909090c3
+af
+afim Demo App.dll
+afic Demo.View
+afim Demo App.dll
+afij~{[0].module}
+aflj~{[0].object}
+afio
+afio lib
+afic
+afim Other.dll
+afic
+afim
+afim-
+afim
+afio
+EOF
+EXPECT=<<EOF
+Demo App.dll
+Demo.View
+unk
+Demo.View
+Other.dll
+lib
+EOF
+RUN
+
+NAME=Closest signatures keep unequal lengths above threshold
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 554889e5909090909090909090909090c3
+af
+e zign.graph=false
+za short b 554889e5909090909090909090909090
+e zign.threshold=0.8
+zbj 1~{[0].name}
+e zign.threshold=0.95
+zbj 1
+EOF
+EXPECT=<<EOF
+short
+[]
+EOF
+RUN
+
+NAME=Origin breaks close signature ties in both directions before truncation
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 554889e5909090909090909090909090c3
+af
+afn myfunc
+afio app
+zaf
+afn other
+afio lib
+zaf
+zbj 1~{[0].name}
+zbj 1~{[0].origin}
+afio app
+zbj 1~{[0].name}
+afio lib
+wx 554889e5909090909090909090909090c3 @ 0x40
+af second @ 0x40
+afio app @ 0x40
+zbrj other 1~{[0].name}
+zbrj myfunc 1~{[0].name}
+e zign.graph=false
+za other O rt
+za myfunc O rt
+za short b 554889e5909090909090909090909090
+za short O lib
+zbj 1~{[0].origin}
+EOF
+EXPECT=<<EOF
+other
+lib
+myfunc
+other
+second
+rt
+EOF
+RUN
+
+NAME=Signature ownership survives storage and scripts without exporting Metro IDs
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 554889e5909090909090909090909090c3
+af
+afn sample
+afim Demo App.dll
+afic Demo.View
+zaf
+zj~{[0].module}
+zj~{[0].object}
+z*~ M
+z*~ T
+z-*
+za saved M RGVtbyBBcHAuZGxs
+za saved T RGVtby5WaWV3
+zj~{[0].module}
+zj~{[0].object}
+z-*
+afim metro:0
+zaf
+zj~module
+EOF
+EXPECT=<<EOF
+Demo App.dll
+Demo.View
+za sample M RGVtbyBBcHAuZGxs
+za sample T RGVtby5WaWV3
+Demo App.dll
+Demo.View
+EOF
+RUN
+
+NAME=Scoped ownership breaks ties before origin for signatures and functions
+FILE=malloc://256
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 554889e5909090909090909090909090c3
+af
+afn first
+afim One
+afic Same
+afio app
+zaf
+afn second
+afim Two
+afic Same
+afio lib
+zaf
+afn third
+afic Other
+zaf
+afio app
+afic Same
+zbj 1~{[0].name}
+zbj 1~{[0].module}
+zbj 1~{[0].object}
+afic Other
+zbj 1~{[0].name}
+wx 554889e5909090909090909090909090c3 @ 0x40
+af alternate @ 0x40
+afim Two @ 0x40
+afic Same @ 0x40
+zbrj second 1~{[0].name}
+zbrj third 1~{[0].name}
+afim One
+afic Same
+zbj 1~{[0].name}
+EOF
+EXPECT=<<EOF
+second
+Two
+Same
+third
+alternate
+third
+first
+EOF
+RUN

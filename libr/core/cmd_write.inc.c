@@ -224,8 +224,13 @@ static void cmd_write_fail(RCore *core) {
 static bool write_num(RCore *core, const char *s, ut64 *n, ut64 max) {
 	const char *err = NULL;
 	*n = r_num_math_err (core->num, s, &err);
-	if (err || *n > max) {
-		R_LOG_ERROR ("Invalid expression '%s'%s%s", s, err? ": ": "", err? err: "");
+	if (err) {
+		R_LOG_ERROR ("Invalid expression '%s': %s", s, err);
+		r_core_return_value (core, R_CMD_RC_FAILURE);
+		return false;
+	}
+	if (*n > max) {
+		R_LOG_ERROR ("'%s' is larger than the limit 0x%" PFMT64x, s, max);
 		r_core_return_value (core, R_CMD_RC_FAILURE);
 		return false;
 	}
@@ -773,7 +778,9 @@ static bool cmd_wff(RCore *core, const char *input) {
 				return false;
 			}
 		}
-		r_io_use_fd (core->io, core->io->desc->fd);
+		if (core->io->desc) {
+			r_io_use_fd (core->io, core->io->desc->fd);
+		}
 		if (!r_io_write_at (core->io, core->addr, buf + u_offset, (int)u_size)) {
 			R_LOG_ERROR ("write fail at 0x%08"PFMT64x, core->addr);
 		}
@@ -1908,6 +1915,12 @@ static int cmd_wt(RCore *core, const char *input) {
 				ret = 1;
 				goto leave;
 			}
+			// no current fd after o-- or when r2 was started without a file
+			if (!core->io->desc) {
+				R_LOG_ERROR ("No file open");
+				ret = 1;
+				goto leave;
+			}
 			RIOMap *map = r_io_map_get_at (core->io, poff);
 			if (map) {
 				// convert vaddr to paddr
@@ -2115,7 +2128,9 @@ static int cmd_wx(void *data, const char *input) {
 			}
 		} else if (r_file_exists (arg)) {
 			if ((buf = r_file_slurp_hexpairs (arg, &size))) {
-				r_io_use_fd (core->io, core->io->desc->fd);
+				if (core->io->desc) {
+					r_io_use_fd (core->io, core->io->desc->fd);
+				}
 				if (r_io_write_at (core->io, core->addr, buf, size) > 0) {
 					r_core_return_value (core, size);
 					WSEEK (core, size);
@@ -2488,7 +2503,9 @@ static int cmd_wm(void *data, const char *input) {
 		break;
 	case ' ':
 		if (size > 0) {
-			r_io_use_fd (core->io, core->io->desc->fd);
+			if (core->io->desc) {
+				r_io_use_fd (core->io, core->io->desc->fd);
+			}
 			r_io_set_write_mask (core->io, (const ut8 *)str, size);
 			WSEEK (core, size);
 			eprintf ("Write mask set to '");

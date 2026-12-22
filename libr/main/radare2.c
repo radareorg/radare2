@@ -348,7 +348,7 @@ static int main_help(int line) {
 			" -r [rarun2]  specify rarun2 profile to load (same as -e dbg.profile=X)\n"
 			" -R [rr2rule] specify custom rarun2 directive (uses base64 dbg.profile)\n"
 			" -s [addr]    initial seek\n"
-			" -S           start r2 in sandbox mode\n"
+			" -S           enable sandbox after file loading, -i and -c, before the prompt\n"
 #if USE_THREADS && ALLOW_THREADED
 			" -t           load rabin2 info in thread\n"
 #endif
@@ -1537,8 +1537,7 @@ static int main_radare2(int argc, const char **argv, bool standalone) {
 		if (strstr (uri, "://")) {
 			r_core_cmdf (r, "=+ %s", uri);
 		} else {
-			argv[opt.ind] = r_str_newf ("http://%s/cmd/", argv[opt.ind]);
-			r_core_cmdf (r, "=+ %s", argv[opt.ind]);
+			r_core_cmdf (r, "=+ http://%s/cmd/", uri);
 		}
 		r_core_cmd0 (r, "=!=0");
 #if DASH_IS_MALLOC

@@ -22,15 +22,21 @@ some entropy testing and intelligent guessing, it could be made to be.
 Parses a single field of the key, beginning at start.  Each field
 consists of a type, a length, and a value.  Puts the type of field
 into type, the number of bytes into len, and returns a pointer to
-the beginning of the value. */
-static const ut8 *parse_next_field(const ut8 *start, ut32 *len) {
+the beginning of the value, or NULL if the field header crosses end. */
+static const ut8 *parse_next_field(const ut8 *start, const ut8 *end, ut32 *len) {
 	*len = 0;
+	if (end - start < 2) {
+		return NULL;
+	}
 	if (!(start[1] & 0x80)) {
 		*len = (ut32)start[1];
 		return start + 2;
 	}
 	int i;
 	const int lensize = start[1] & 0x7f;
+	if (end - start - 2 < lensize) {
+		return NULL;
+	}
 	for (i = 0; i < lensize; i++) {
 		*len = (*len << 8) | start[2 + i];
 	}
@@ -40,24 +46,24 @@ static const ut8 *parse_next_field(const ut8 *start, ut32 *len) {
 /* Check if `start` points to an ensemble of BER fields
 with the format as a private key syntax. We check only the first
 three fields of the key */
-static int check_fields(const ut8 *start) {
+static int check_fields(const ut8 *start, const ut8 *end) {
 #define KEY_MAX_LEN 26000
 	ut32 field_len = 0;
 	// Sequence field
-	const ut8 *ptr = parse_next_field (start, &field_len);
-	if (!field_len || field_len > KEY_MAX_LEN) {
+	const ut8 *ptr = parse_next_field (start, end, &field_len);
+	if (!ptr || !field_len || field_len > KEY_MAX_LEN) {
 		return false;
 	}
 
 	// Version field
-	ptr = parse_next_field (ptr, &field_len);
-	if (field_len != 1) {
+	ptr = parse_next_field (ptr, end, &field_len);
+	if (!ptr || field_len != 1 || ptr >= end) {
 		return false;
 	}
 	ptr = ptr + field_len;
-	ptr = parse_next_field (ptr, &field_len);
+	ptr = parse_next_field (ptr, end, &field_len);
 
-	if (!field_len || field_len > KEY_MAX_LEN) {
+	if (!ptr || !field_len || field_len > KEY_MAX_LEN) {
 		return false;
 	}
 
@@ -108,8 +114,8 @@ R_IPI int search_asn1_privkey_update(RSearch *s, ut64 from, const ut8 *buf, int 
 				continue;
 			}
 
-			if (check_fields (buf + index)) {
-				parse_next_field(buf + index, &kw->keyword_length);
+			if (check_fields (buf + index, buf + len)) {
+				parse_next_field (buf + index, buf + len, &kw->keyword_length);
 				t = r_search_hit_new (s, kw, from + index);
 				if (t > 1) {
 					return s->nhits - old_nhits;

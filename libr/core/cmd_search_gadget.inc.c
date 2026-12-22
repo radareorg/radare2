@@ -331,8 +331,7 @@ static REsil *gadget_esil_new(RCore *core) {
 	REsilOptions opt = r_esil_options (NULL, NULL);
 	opt.stacksize = r_config_get_i (core->config, "esil.stack.depth");
 	opt.iotrap = r_config_get_b (core->config, "esil.iotrap");
-	opt.addrsize = r_config_get_i (core->config, "esil.addr.size");
-	REsil *esil = r_esil_new (&opt);
+	REsil *esil = r_core_esil_new (core, anal->arch, &opt);
 	if (esil) {
 		esil->anal = anal;
 		anal->esil = esil;

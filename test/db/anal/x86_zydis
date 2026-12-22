@@ -1,3 +1,95 @@
+NAME=Zydis x86-16 PUSH and POP wrap SP before adding SS with dword operands
+REQUIRE=zydis
+FILE=malloc://0x20000
+ARGS=-a x86.zydis -b 16
+CMDS=<<EOF
+wx 6650668b4e00665bcf
+aei
+ar ss=0x1000
+ar sp=0
+ar bp=0xfffc
+ar eax=0x12345678
+aes
+ar sp
+p8 4 @ 0x1fffc
+2aes
+ar ecx
+ar ebx
+ar sp
+wx 200034004102 @ 0x10000
+aes
+ar ip
+ar cs
+ar flags
+ar sp
+EOF
+EXPECT=<<EOF
+0x0000fffc
+78563412
+0x12345678
+0x12345678
+0x00000000
+0x00000020
+0x00000034
+0x00000241
+0x00000006
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=Zydis EIP-relative references wrap at the same address as ESIL
+REQUIRE=zydis
+FILE=malloc://0x100
+ARGS=-a x86.zydis -b 64
+CMDS=<<EOF
+on malloc://8 0x1fffffffc
+wx 678a057d000000 @ 0x1fffffffc
+wx 42 @ 0x80
+ao 1 @ 0x1fffffffc~^ptr:
+aei
+ar rip=0x1fffffffc
+aes
+ar al
+EOF
+EXPECT=<<EOF
+ptr: 0x00000080
+0x00000042
+EOF
+RUN
+
+NAME=x86 zydis ESIL separates 16-bit offsets from linear addresses
+REQUIRE=zydis
+FILE=malloc://0x22000
+ARGS=-a x86.zydis -b 16
+CMDS=<<EOF
+wx 268a02678a0413
+wx 42 @ 0x20130
+wx 43 @ 0x10200
+aei
+ar es=0x2000
+ar bp=0xfff0
+ar si=0x140
+aes
+ar al
+ar ebx=0x10000
+ar edx=0x200
+aes
+ar al
+e asm.bits=32
+wx 8a0413
+ar eip=0
+ar ebx=0xfffffff0
+ar edx=0x20140
+aes
+ar al
+EOF
+EXPECT=<<EOF
+0x00000042
+0x00000043
+0x00000042
+EOF
+RUN
+
 NAME=x86 zydis decode readiness
 REQUIRE=zydis
 FILE=malloc://16
@@ -100,7 +192,7 @@ fail: 0x00000008
 cond: ne
 type: ret
 stackop: inc
-stackptr: 18446744073709551608
+stackptr: -8
 EOF
 RUN
 
@@ -380,7 +472,7 @@ aer?esp
 EOF
 EXPECT=<<EOF
 stackptr: 22
-stackptr: 18446744073709551614
+stackptr: -2
 After ENTER
 0x0001017e
 0x0001016a
@@ -415,7 +507,7 @@ aer?esp
 EOF
 EXPECT=<<EOF
 stackptr: 28
-stackptr: 18446744073709551612
+stackptr: -4
 After ENTER
 0x0002017c
 0x00020164
@@ -448,7 +540,7 @@ ar esp
 EOF
 EXPECT=<<EOF
 stackptr: 16
-stackptr: 18446744073709551600
+stackptr: -16
 0x000001f0
 0002
 3412
@@ -479,7 +571,7 @@ ar esp
 EOF
 EXPECT=<<EOF
 stackptr: 16
-stackptr: 18446744073709551600
+stackptr: -16
 0x000101f0
 0002
 7856
@@ -527,7 +619,7 @@ EXPECT=<<EOF
 stackptr: 256
 stackptr: 8
 stackptr: 22
-stackptr: 18446744073709551614
+stackptr: -2
 stackptr: 65543
 ENTER level 31
 0x1234503f8
@@ -592,7 +684,7 @@ ar sp
 EOF
 EXPECT=<<EOF
 stackptr: 4
-stackptr: 18446744073709551612
+stackptr: -4
 0x000001fc
 43021000
 0x00100243
@@ -616,5 +708,87 @@ afv
 EOF
 EXPECT=<<EOF
 var int32_t var_4h @ rbp-0x4
+EOF
+RUN
+
+NAME=x86-64 zydis iret and sysret stack effects and esil execution
+REQUIRE=zydis
+FILE=malloc://512
+ARGS=-a x86.zydis -b 64
+CMDS=<<EOF
+wx cf
+wx 66cf @ 4
+wx 48cf @ 8
+wx 0f07 @ 12
+wx 480f07 @ 16
+ao 1~^esil:
+ao 1~^stackop:
+ao 1~^stackptr:
+ao 1 @ 4~^esil:
+ao 1 @ 4~^stackop:
+ao 1 @ 4~^stackptr:
+ao 1 @ 8~^esil:
+ao 1 @ 8~^stackop:
+ao 1 @ 8~^stackptr:
+ao 1 @ 12~^esil:
+ao 1 @ 12~^stackptr:
+ao 1 @ 16~^esil:
+ao 1 @ 16~^stackptr:
+wx 3412000000000000 @ 0x100
+wx 7856efbe00000000 @ 0x108
+wx 4602000000000000 @ 0x110
+wx 8001000000000000 @ 0x118
+wx 2300adde00000000 @ 0x120
+aei
+aer rsp=0x100
+aer cs=0
+aer ss=0
+aer rflags=0
+aer rip=8
+aes
+aer rip
+aer cs
+aer rflags
+aer rsp
+aer ss
+aer rcx=0x401234
+aer r11=0x30244
+aer rflags=0
+aer rsp=0x200
+aer rip=16
+aes
+aer rip
+aer rflags
+aer rsp
+aer rcx=0x1234567890abcdef
+aer r11=0x30244
+aer rflags=0
+aer rsp=0x200
+aer rip=12
+aes
+aer rip
+aer rflags
+aer rsp
+EOF
+EXPECT=<<EOF
+esil: rsp,[4],rip,=,4,rsp,+=,rsp,[4],0xffff,&,cs,=,4,rsp,+=,rsp,[4],eflags,=,4,rsp,+=,rsp,[4],4,rsp,+=,rsp,[4],0xffff,&,ss,=,rsp,=
+stackop: reset
+esil: rsp,[2],rip,=,2,rsp,+=,rsp,[2],cs,=,2,rsp,+=,rsp,[2],flags,=,2,rsp,+=,rsp,[2],2,rsp,+=,rsp,[2],ss,=,rsp,=
+stackop: reset
+esil: rsp,[8],rip,=,8,rsp,+=,rsp,[8],0xffff,&,cs,=,8,rsp,+=,rsp,[8],rflags,=,8,rsp,+=,rsp,[8],8,rsp,+=,rsp,[8],0xffff,&,ss,=,rsp,=
+stackop: reset
+esil: ecx,rip,=,r11,0x3c7fd7,&,2,|,rflags,=
+esil: rcx,rip,=,r11,0x3c7fd7,&,2,|,rflags,=
+0x00001234
+0x00005678
+0x00000246
+0x00000180
+0x00000023
+0x00401234
+0x00000246
+0x00000200
+0x90abcdef
+0x00000246
+0x00000200
 EOF
 RUN

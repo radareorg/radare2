@@ -1,6 +1,7 @@
 /* radare - LGPL - Copyright 2025 - pancake */
 
 #include <r_anal.h>
+#include <r_anal_priv.h>
 #include "../c/tcc.h"
 #include "../c/tccgen.c"
 #include "../c/tccpp.c"
@@ -104,7 +105,7 @@ static bool __typeLoad(void *p, const char *k, const char *v) {
 	return true;
 }
 static TCCState *new_tcc(RAnal *anal) {
-	TCCState *ts = tcc_new (anal->config->arch, anal->config->bits, anal->config->os);
+	TCCState *ts = tcc_new (anal->config->arch, r_anal_type_word_bits (anal), anal->config->os);
 	if (!ts) {
 		ts = tcc_new (R_SYS_ARCH, R_SYS_BITS, R_SYS_OS);
 		if (!ts) {

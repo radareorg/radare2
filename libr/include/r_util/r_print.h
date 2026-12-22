@@ -81,6 +81,42 @@ typedef const char *(*RPrintSectionGet)(void *user, ut64 addr);
 typedef const char *(*RPrintColorForByte)(void *user, ut64 addr, ut8 ch, bool verbose);
 typedef char *(*RPrintHasRefs)(void *user, ut64 addr, int mode);
 
+typedef struct r_print_color_span_t {
+	ut64 from;
+	ut64 last; // inclusive
+	char *color; // escape sequence
+} RPrintColorSpan;
+
+static inline void r_print_color_span_fini(RPrintColorSpan *span) {
+	free (span->color);
+}
+
+R_VEC_TYPE_WITH_FINI (RVecPrintColorSpan, RPrintColorSpan, r_print_color_span_fini);
+
+// color of the span containing addr, NULL if none
+static inline const char *r_print_color_span_at(const RVecPrintColorSpan *spans, ut64 addr) {
+	if (!spans) {
+		return NULL;
+	}
+	size_t lo = 0;
+	size_t hi = RVecPrintColorSpan_length (spans);
+	while (lo < hi) {
+		const size_t mid = lo + (hi - lo) / 2;
+		const RPrintColorSpan *span = RVecPrintColorSpan_at (spans, mid);
+		if (addr < span->from) {
+			hi = mid;
+		} else if (addr > span->last) {
+			lo = mid + 1;
+		} else {
+			return span->color;
+		}
+	}
+	return NULL;
+}
+
+// ordered and disjoint spans with the explicit flag colors in [from, last]
+typedef RVecPrintColorSpan *(*RPrintColorSpans)(void *user, ut64 from, ut64 last);
+
 typedef struct r_print_zoom_t {
 	ut8 *buf;
 	ut64 from;
@@ -129,6 +165,8 @@ typedef struct r_print_t {
 	RPrintNameCallback offname;
 	RPrintSizeCallback offsize;
 	RPrintColorForByte colorfor;
+	RPrintColorSpans colorspans;
+	ut64 colormask; // applied to an address before it is looked up in the color spans
 	RPrintHasRefs hasrefs;
 	RPrintCommentCallback get_comments;
 	RPrintSectionGet get_section_name;
@@ -207,6 +245,8 @@ R_API void r_print_hexdiff(RPrint *p, ut64 aa, const ut8* a, ut64 ba, const ut8 
 R_API R_OWNED char *r_print_bytes(RPrint *p, const ut8 *buf, int len, const char *fmt, const char sep);
 R_API void r_print_fill(RPrint *p, const ut8 *arr, int size, ut64 addr, int step);
 R_API const char *r_print_byte_color(RPrint *p, ut64 addr, int ch);
+R_API RVecPrintColorSpan * R_NULLABLE r_print_color_spans(RPrint *p, ut64 addr, size_t len);
+R_API const char * R_NULLABLE r_print_word_color(RPrint *p, const RVecPrintColorSpan * R_NULLABLE spans, ut64 at, ut64 fallback, ut64 value, bool unmapped);
 R_API bool r_print_byte_strbuf(RPrint *p, RStrBuf *sb, ut64 addr, const char *fmt, int idx, ut8 ch);
 R_API void r_print_c(RPrint *p, const ut8 *str, int len);
 R_API void r_print_raw(RPrint *p, ut64 addr, const ut8* buf, int len, int offlines);
@@ -248,9 +288,10 @@ typedef struct r_print_format_t {
 
 R_API int r_print_format_sizeof(RPrint *p, const char *format, int mode, int n);
 #define r_print_format_struct_size r_print_format_sizeof // deprecated alias
-R_API int r_print_format(RPrint *p, ut64 seek, const ut8* buf, const int len, const char *fmt, int elem, const char *setval, char *field);
-R_API int r_print_format2(RPrint *p, ut64 seek, const ut8* buf, const int len, const char *fmt, int elem, const char *setval, const char *field);
-R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const ut8* b, const int len, const char *formatname, int mode, const char *setval, const char *ofield);
+// With a NULL buffer, read len bytes at seek via p->iob and return 0 on a short or failed read.
+R_API int r_print_format(RPrint *p, ut64 seek, const ut8 * R_NULLABLE buf, const int len, const char *fmt, int elem, const char *setval, char *field);
+R_API int r_print_format2(RPrint *p, ut64 seek, const ut8 * R_NULLABLE buf, const int len, const char *fmt, int elem, const char *setval, const char *field);
+R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const ut8 * R_NULLABLE b, const int len, const char *formatname, int mode, const char *setval, const char *ofield);
 R_API const char *r_print_format_byname(RPrint *p, const char *name);
 R_API void r_print_offset(RPrint *p, ut64 off, int invert, int delta, const char *label);
 #define R_PRINT_STRING_WIDE 1

@@ -108,3 +108,33 @@ dE "rfi" 4c000064
 dE "rfci" 4c000066
 dE "wrteei 1" 7c008146
 dE "tlbwe" 7c0007a4
+
+REQUIRE=
+!aE "ld r3, 1(r1)"
+!aE "li r3, 0x8000"
+!aE "addi r1, r1, 0x8000"
+!dE ab
+
+!aE "cmpw cr2, r5"
+!aE "cmpwi cr2, 7"
+!aE "cmplw cr2, r5"
+!aE "cmplwi cr3, 7"
+!aE "cmpd cr1, r4"
+!aE "cmpdi cr1, 4"
+!aE "lwzu r3, 8(r3)"
+!aE "lwzu r3, 8(r0)"
+!aE "lbzu r3, 8(r3)"
+!aE "lhzu r3, 8(r0)"
+!aE "lhau r3, 8(r3)"
+!aE "stbu r3, 8(r0)"
+!aE "stwu r3, 8(r0)"
+!aE "sthu r3, 8(r0)"
+!aE "lfsu f1, 8(r0)"
+!aE "lfdu f1, 8(r0)"
+!aE "stfsu f1, 8(r0)"
+!aE "lmw r29, 0(r30)"
+!aE "lmw r0, 0(r0)"
+!aE "lmw r29, 0(r29)"
+!aE "ldu r3, 8(r3)"
+!aE "ldu r3, 8(r0)"
+!aE "stdu r3, 8(r0)"

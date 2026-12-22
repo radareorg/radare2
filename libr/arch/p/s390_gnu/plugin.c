@@ -3,19 +3,14 @@
 #include <r_anal.h>
 #include <r_lib.h>
 #include "../../include/disas-asm.h"
-
-#define INSOP(n) insn->detail->sysz.operands[n]
+#include "s390ass.inc.c"
 
 static int s390_buffer_read_memory(bfd_vma memaddr, bfd_byte *myaddr, ut32 length, struct disassemble_info *info) {
-	int delta = (memaddr - info->buffer_vma);
-	if (delta < 0) {
-		return -1; // disable backward reads
-	}
-	if ((delta + length) > 6) {
+	const bfd_vma delta = memaddr - info->buffer_vma;
+	if (delta > info->buffer_length || length > info->buffer_length - delta) {
 		return -1;
 	}
-	ut8 *bytes = info->buffer;
-	memcpy (myaddr, bytes + delta, length);
+	memcpy (myaddr, info->buffer + delta, length);
 	return 0;
 }
 
@@ -33,16 +28,12 @@ DECLARE_GENERIC_FPRINTF_FUNC_NOGLOBALS()
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	const ut64 addr = op->addr;
 	const int len = op->size;
-	const ut8 *buf = op->bytes;
-	ut8 bytes[8] = {0};
 	char options[64];
 	struct disassemble_info disasm_obj;
-	if (len < 6) {
-		// r_asm_op_set_asm (op, "truncated");
+	if (len < 2) {
 		return false;
 	}
 	RStrBuf *buf_global = r_strbuf_new ("");
-	memcpy (bytes, buf, R_MIN (6, len)); // TODO handle thumb
 
 	/* prepare disassembler */
 	memset (&disasm_obj, '\0', sizeof (struct disassemble_info));
@@ -53,7 +44,8 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	}
 	op->size = 2;
 	disasm_obj.disassembler_options = options;
-	disasm_obj.buffer = bytes;
+	disasm_obj.buffer = op->bytes;
+	disasm_obj.buffer_length = len;
 	disasm_obj.read_memory_func = &s390_buffer_read_memory;
 	disasm_obj.symbol_at_address_func = &symbol_at_address;
 	disasm_obj.memory_error_func = &memory_error_func;
@@ -140,6 +132,7 @@ const RArchPlugin r_arch_plugin_s390_gnu = {
 	.arch = "s390",
 	.cpus = "esa,zarch",
 	.bits = R_SYS_BITS_PACK2 (32, 64), // it's actually 31
+	.encode = encode,
 	.decode = decode,
 	.info = archinfo,
 	.regs = &regs,

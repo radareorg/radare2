@@ -139,13 +139,9 @@ R_API void r_core_log_add(RCore *core, const char *msg) {
 		return;
 	}
 	core->log->last++;
-	if (R_STR_ISNOTEMPTY (core->cmdlog)) {
-		if (core->in_log_process) {
-			// avoid infinite recursive calls
-			return;
-		}
+	if (!core->in_log_process && R_STR_ISNOTEMPTY (core->cmdlog)) {
 		core->in_log_process = true;
-		r_core_cmd0 (core, core->cmdlog);
+		r_core_cmdf (core, "%s", core->cmdlog);
 		core->in_log_process = false;
 	}
 }

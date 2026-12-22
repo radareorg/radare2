@@ -1,0 +1,283 @@
+NAME=afci does not run commands from anal.cc
+FILE=bins/prj/inject/afc-tick.rprj
+ARGS=-N
+CMDS=<<EOF
+afci
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=afcR does not run commands from anal.cc
+FILE=bins/prj/inject/afc-tick.rprj
+ARGS=-N
+CMDS=<<EOF
+afcR
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=afci and afcR ignore newlines in anal.cc
+FILE=bins/prj/inject/afc-nl.rprj
+ARGS=-N
+CMDS=<<EOF
+afci
+afcR
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=a2f does not run commands from anal.prefix.default
+FILE=bins/prj/inject/a2f-tick.rprj
+ARGS=-N
+CMDS=<<EOF
+a:a2f
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=a2f still creates the function
+FILE=bins/prj/inject/a2f-control.rprj
+ARGS=-N
+CMDS=<<EOF
+a:a2f
+afl~?
+EOF
+EXPECT=<<EOF
+1
+EOF
+RUN
+
+NAME=CSV import does not run commands from a cell
+FILE=--
+CMDS=<<EOF
+,. bins/prj/inject/csv-cell.csv
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=CSV import does not run commands from a heading
+FILE=--
+CMDS=<<EOF
+,. bins/prj/inject/csv-head.csv
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=CSV import still loads the table
+FILE=--
+CMDS=<<EOF
+,. bins/prj/inject/csv-control.csv
+,
+EOF
+EXPECT=<<EOF
+name value
+----------
+safe value
+
+EOF
+RUN
+
+NAME=tl* replay does not run commands from type links
+FILE=bins/prj/inject/tl-tick.rprj
+ARGS=-N
+CMDS=<<EOF
+.tl*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=tl* replay ignores newlines in type links
+FILE=bins/prj/inject/tl-nl.rprj
+ARGS=-N
+CMDS=<<EOF
+.tl*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=tn* replay does not run commands from noreturn records
+FILE=bins/prj/inject/tn-tick.rprj
+ARGS=-N
+CMDS=<<EOF
+.tn*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=tn* replay ignores newlines in noreturn records
+FILE=bins/prj/inject/tn-nl.rprj
+ARGS=-N
+CMDS=<<EOF
+.tn*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=afs* replay does not run commands from the calling convention
+FILE=bins/prj/inject/afs-tick.rprj
+ARGS=-N
+CMDS=<<EOF
+.afs*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=afs* replay ignores newlines in the calling convention
+FILE=bins/prj/inject/afs-nl.rprj
+ARGS=-N
+CMDS=<<EOF
+.afs*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=f* replay does not run commands from flag space names
+FILE=bins/prj/inject/flags-tick.rprj
+ARGS=-N
+CMDS=<<EOF
+.f*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=f* replay ignores newlines in flag space names
+FILE=bins/prj/inject/flags-nl.rprj
+ARGS=-N
+CMDS=<<EOF
+.f*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=fs* replay does not run commands from flag space names
+FILE=bins/prj/inject/spaces-tick.rprj
+ARGS=-N
+CMDS=<<EOF
+.fs*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=fs* replay ignores newlines and semicolons in flag space names
+FILE=bins/prj/inject/spaces-nl.rprj
+ARGS=-N
+CMDS=<<EOF
+.fs*
+o bins/prj/inject/spaces-semi.rprj
+.fs*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=prj r2 output keeps eval values on one line
+FILE=bins/prj/inject/eval-nl.rprj
+ARGS=-N
+CMDS=<<EOF
+.prj r2 bins/prj/inject/eval-nl.rprj
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=table replay does not run commands from cells
+FILE=--
+CMDS=<<EOF
+,. bins/prj/inject/table-tick.table
+.,*
+fsq~^pwned
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=exports use one raw call per line
+FILE=malloc://512
+CMDS=<<EOF
+fs foo
+fs+baz
+'tk link.00000020=int
+,h ss a b
+,r x y
+fss*
+tl*
+,*
+EOF
+EXPECT=<<EOF
+'fs foo
+'fs+baz
+'tl int = 0x00000020
+',h ss a b
+',r x y
+
+EOF
+RUN
+
+NAME=alias replay runs every raw call line
+FILE=malloc://512
+CMDS=<<EOF
+$s=base64:J2ZzIG9uZQonZnMrdHdvCidmIGJhciAxIDB4MTAK
+. $s
+fss
+f~bar
+EOF
+EXPECT=<<EOF
+0  one
+1  two (selected)
+0x00000010 1 bar
+EOF
+RUN
+
+NAME=z.* and z/* preserve a literal zign.prefix on replay
+FILE=malloc://64
+ARGS=-N -a x86 -b 64
+CMDS=<<EOF
+wx 554889e55dc3 @ 0
+af @ 0
+zaF
+'e zign.prefix=x`fs+pwned`
+z.*~fs+
+z/*~fs+
+.z.*
+.z/*
+fsq~^pwned
+fsq~^x
+EOF
+EXPECT=<<EOF
+'fs+x`fs+pwned`
+'fs+x`fs+pwned`
+x`fs+pwned`
+EOF
+RUN

@@ -1149,74 +1149,60 @@ R_API char *r_type_format(Sdb *TDB, const char *t) {
 	return type_format (TDB, t, 0);
 }
 
+static void delete_type_members(Sdb *types, const char *kind, const char *name) {
+	const bool is_enum = !strcmp (kind, "enum");
+	char *key = r_str_newf ("%s.%s", kind, name);
+	char *members = sdb_get (types, key, NULL);
+	char *member;
+	sdb_aforeach (member, members) {
+		if (is_enum) {
+			const char *value = sdb_const_getf (types, NULL, "%s.%s", key, member);
+			if (value) {
+				sdb_unsetf (types, 0, "%s.%.*s", key, (int)strcspn (value, ","), value);
+			}
+		} else {
+			sdb_unsetf (types, 0, "%s.%s.meta", key, member);
+		}
+		sdb_unsetf (types, 0, "%s.%s", key, member);
+		sdb_aforeach_next (member);
+	}
+	free (members);
+	sdb_unset (types, key, 0);
+	free (key);
+	sdb_unsetf (types, 0, "type.%s.size", name);
+}
+
 R_API void r_type_del(Sdb *TDB, const char *name) {
-	r_strf_buffer (512);
-	if (strstr (name, ".arg.")) {
-		// ignore func argument definitions as they are not types
-		return;
-	}
-	if (r_str_endswith (name, ".include")) {
-		// ignore .include headers
-		return;
-	}
+	R_RETURN_IF_FAIL (TDB && name);
 	const char *kind = sdb_const_get (TDB, name, 0);
-	if (!kind) {
+	if (!kind || strstr (name, ".arg.") || r_str_endswith (name, ".include")) {
 		return;
 	}
-	const char *comma = strchr (kind, ',');
-	if (comma) {
+	if (strchr (kind, ',')) {
 		R_LOG_WARN ("Unexpected comma in kind (%s) for (%s)", kind, name);
 	}
 	if (!strcmp (kind, "type")) {
-		sdb_unset (TDB, r_strf ("type.%s", name), 0);
-		sdb_unset (TDB, r_strf ("type.%s.size", name), 0);
-		sdb_unset (TDB, r_strf ("type.%s.meta", name), 0);
-		sdb_unset (TDB, name, 0);
-	} else if (!strcmp (kind, "struct") || !strcmp (kind, "union")) {
-		char *elements_key = r_str_newf ("%s.%s", kind, name);
-		int i, n = sdb_array_length (TDB, elements_key);
-		for (i = 0; i < n; i++) {
-			char *p = sdb_array_get (TDB, elements_key, i, NULL);
-			sdb_unset (TDB, r_strf ("%s.%s", elements_key, p), 0);
-			sdb_unset (TDB, r_strf ("%s.%s.meta", elements_key, p), 0);
-			free (p);
-		}
-		sdb_unset (TDB, elements_key, 0);
+		sdb_unsetf (TDB, 0, "type.%s", name);
 		sdb_unsetf (TDB, 0, "type.%s.size", name);
-		sdb_unset (TDB, name, 0);
-		free (elements_key);
+		sdb_unsetf (TDB, 0, "type.%s.meta", name);
+	} else if (R_STR_CMP_ANY (kind, "struct", "union", "enum")) {
+		delete_type_members (TDB, kind, name);
 	} else if (!strcmp (kind, "func")) {
 		int i, n = sdb_num_getf (TDB, NULL, "func.%s.args", name);
 		for (i = 0; i < n; i++) {
-			sdb_unset (TDB, r_strf ("func.%s.arg.%d", name, i), 0);
+			sdb_unsetf (TDB, 0, "func.%s.arg.%d", name, i);
 		}
-		sdb_unset (TDB, r_strf ("func.%s.ret", name), 0);
-		sdb_unset (TDB, r_strf ("func.%s.cc", name), 0);
-		sdb_unset (TDB, r_strf ("func.%s.noreturn", name), 0);
-		sdb_unset (TDB, r_strf ("func.%s.args", name), 0);
-		sdb_unset (TDB, name, 0);
-	} else if (!strcmp (kind, "enum")) {
-		RList *list = r_type_get_enum (TDB, name);
-		RTypeEnum *member;
-		RListIter *iter;
-		r_list_foreach (list, iter, member) {
-			char *k = r_str_newf ("enum.%s.%s", name, member->name);
-			sdb_unset (TDB, k, 0);
-			free (k);
-			k = r_str_newf ("enum.%s.%s", name, member->val);
-			sdb_unset (TDB, k, 0);
-			free (k);
-		}
-		sdb_unset (TDB, name, 0);
-		r_list_free (list);
+		sdb_unsetf (TDB, 0, "func.%s.ret", name);
+		sdb_unsetf (TDB, 0, "func.%s.cc", name);
+		sdb_unsetf (TDB, 0, "func.%s.noreturn", name);
+		sdb_unsetf (TDB, 0, "func.%s.args", name);
 	} else if (!strcmp (kind, "typedef")) {
-		char *buf = r_str_newf ("typedef.%s", name);
-		sdb_unset (TDB, buf, 0);
-		free (buf);
-		sdb_unset (TDB, name, 0);
+		sdb_unsetf (TDB, 0, "typedef.%s", name);
 	} else {
 		R_LOG_WARN ("Unrecognized type kind \"%s\" for (%s)", kind, name);
+		return;
 	}
+	sdb_unset (TDB, name, 0);
 }
 
 // Strip leading __ prefix for type database lookup when the exact name

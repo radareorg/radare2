@@ -453,18 +453,20 @@ static RList* entries(RBinFile *bf) {
 	const int bin_bits = Elf_(get_bits) (eo);
 	process_constructors (bf, ret, bin_bits < 32 ? 32: bin_bits);
 	RListIter *iter, *iter2;
-	RBinAddr *foo, *bar;
-	r_list_foreach (eo->inits, iter, foo) {
+	RBinAddr *init, *entry;
+	r_list_foreach (eo->inits, iter, init) {
 		bool is_new_symbol = true;
-		// avoid dupes
-		r_list_foreach (ret, iter2, bar) {
-			if (foo->type == bar->type && foo->paddr == bar->paddr) {
+		// Array entries retain the Thumb bit cleared from direct hooks.
+		const bool thumb = init->bits == 16 && eo->ehdr.e_machine == EM_ARM;
+		r_list_foreach (ret, iter2, entry) {
+			if (init->type == entry->type && (init->paddr == entry->paddr
+					|| (thumb && entry->vaddr == (init->vaddr | 1)))) {
 				is_new_symbol = false;
 				break;
 			}
 		}
 		if (is_new_symbol) {
-			r_list_append (ret, r_mem_dup (foo, sizeof (RBinAddr)));
+			r_list_append (ret, r_mem_dup (init, sizeof (RBinAddr)));
 		}
 	}
 	return ret;
@@ -549,6 +551,34 @@ static RList* libs(RBinFile *bf) {
 	return ret;
 }
 
+// the relocations that create a GOT or PLT cell, as opposed to the data words that hold a symbol
+static bool reloc_is_slot_type(ut16 machine, ut32 type) {
+	switch (machine) {
+	case EM_386:
+		return type == R_386_GLOB_DAT || type == R_386_JMP_SLOT;
+	case EM_X86_64:
+		return type == R_X86_64_GLOB_DAT || type == R_X86_64_JUMP_SLOT;
+	case EM_ARM:
+		return type == R_ARM_GLOB_DAT || type == R_ARM_JUMP_SLOT;
+	case EM_AARCH64:
+		return type == R_AARCH64_GLOB_DAT || type == R_AARCH64_JUMP_SLOT;
+	case EM_PPC:
+	case EM_PPC64:
+		return type == R_PPC_GLOB_DAT || type == R_PPC_JMP_SLOT;
+	case EM_S390:
+		return type == R_390_GLOB_DAT || type == R_390_JMP_SLOT;
+	case EM_SPARC:
+	case EM_SPARC32PLUS:
+	case EM_SPARCV9:
+		return type == R_SPARC_GLOB_DAT || type == R_SPARC_JMP_SLOT;
+	case EM_MIPS:
+		return type == R_MIPS_GLOB_DAT || type == R_MIPS_JUMP_SLOT;
+	case EM_RISCV:
+		return type == R_RISCV_JUMP_SLOT;
+	}
+	return false;
+}
+
 // appends the converted reloc to `out` and returns it, or NULL if unsupported
 static RBinReloc *reloc_convert(ELFOBJ* eo, RBinElfReloc *rel, ut64 got_addr, RVecRBinReloc *out) {
 	R_RETURN_VAL_IF_FAIL (eo && rel, NULL);
@@ -561,6 +591,7 @@ static RBinReloc *reloc_convert(ELFOBJ* eo, RBinElfReloc *rel, ut64 got_addr, RV
 	r->vaddr = rel->rva;
 	r->paddr = rel->offset;
 	r->laddr = rel->laddr;
+	r->is_slot = reloc_is_slot_type (eo->ehdr.e_machine, rel->type);
 
 	// Special handling for CREL relocations
 	if (rel->mode == DT_CREL) {
@@ -844,6 +875,7 @@ static RBinReloc *reloc_convert(ELFOBJ* eo, RBinElfReloc *rel, ut64 got_addr, RV
 		break;
 	case EM_PPC64:
 		switch (rel->type) {
+		case R_PPC64_GLOB_DAT:
 		case R_PPC64_JMP_SLOT:  // PLT slot; vaddr = r_offset
 		case R_PPC64_ADDR64:
 			SET (64);
@@ -2262,13 +2294,18 @@ static bool place_slot(ut64 at, ut64 size, ut64 align, ut64 lead, ut64 limit, ut
 	return !r_add_overflow (*slot, size, end) && *end <= limit && *end - at <= room;
 }
 
+// the slot area a previous load mapped, which a reload (ooi) reuses
+static bool is_got_r2(RIOMap *map) {
+	return map && map->name && !strcmp (map->name, ".got.r2");
+}
+
 static ut64 slot_limit(RBin *b, RIOBank *bank, ut64 base) {
 	ut64 limit = UT64_MAX;
 	RListIter *iter;
 	RIOMapRef *mapref;
 	r_list_foreach (bank->maprefs, iter, mapref) {
 		RIOMap *map = b->iob.map_get (b->iob.io, mapref->id);
-		if (map && r_io_map_from (map) >= base) {
+		if (map && !is_got_r2 (map) && r_io_map_from (map) >= base) {
 			limit = R_MIN (limit, r_io_map_from (map));
 		}
 	}
@@ -2308,6 +2345,10 @@ static RVecRBinReloc *patch_relocs(RBinFile *bf) {
 	ut64 offset = 0;
 	r_list_foreach (bank->maprefs, iter, mapref) {
 		RIOMap *map = b->iob.map_get (io, mapref->id);
+		// a reload (ooi) must not stack a new slot area past the old one
+		if (is_got_r2 (map)) {
+			continue;
+		}
 		if (r_io_map_from (map) > offset) {
 			offset = r_io_map_from (map);
 			g = map;
@@ -2519,7 +2560,7 @@ static RVecRBinReloc *patch_relocs(RBinFile *bf) {
 			ptr->to_slot = true;
 			if (!(flags & SLOT_LISTED)) {
 				ht_uu_update (slot_flags, reloc->sym, flags | SLOT_LISTED);
-				r_bin_reloc_slot_row (ret, ptr, slot_addr - shift);
+				r_bin_reloc_slot_row (ret, ptr, slot_addr - shift, true);
 				ht_uu_insert (listed_slots, slot_addr, 1);
 			}
 		} else if (redirects && reloc_is_import (eo, reloc) && !(flags & SLOT_NAMED)) {
@@ -2540,9 +2581,11 @@ static RVecRBinReloc *patch_relocs(RBinFile *bf) {
 	ht_uu_free (tail_by_sym);
 	ht_uu_free (slot_flags);
 	if (vaddr > n_vaddr) {
-		char *muri = r_str_newf ("malloc://%" PFMT64u, vaddr - n_vaddr);
-		if (muri && b->iob.open_at (io, muri, R_PERM_R, 0664, n_vaddr)) {
-			RIOMap *gotr2map = b->iob.map_get_at (io, n_vaddr);
+		RIOMap *old = b->iob.map_get_at (io, n_vaddr);
+		const bool reuse = is_got_r2 (old) && r_io_map_from (old) == n_vaddr && r_io_map_size (old) == vaddr - n_vaddr;
+		char *muri = reuse? NULL: r_str_newf ("malloc://%" PFMT64u, vaddr - n_vaddr);
+		if (reuse || (muri && b->iob.open_at (io, muri, R_PERM_R, 0664, n_vaddr))) {
+			RIOMap *gotr2map = reuse? NULL: b->iob.map_get_at (io, n_vaddr);
 			if (gotr2map) {
 				gotr2map->name = strdup (".got.r2");
 			}

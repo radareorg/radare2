@@ -4,8 +4,77 @@
 #include <r_bin.h>
 #include <r_muta.h>
 #include "../../libr/bin/format/mach0/coresymbolication.h"
+#include "../../libr/bin/format/pe/pe.h"
 
 //TODO test r_str_chop_path
+
+static bool test_swift_resume_roles(void) {
+	mu_assert_eq (r_bin_demangle_swift_roles ("_$s4Demo5StoreC4loadyyYaKF"), R_BIN_SWIFT_ROLE_SELF, "async method entry");
+	mu_assert_eq (r_bin_demangle_swift_roles ("_$s4Demo5StoreC4loadyyYaKFTQ0_"), 0, "await resume");
+	mu_assert_eq (r_bin_demangle_swift_roles ("$s4Demo5StoreC4loadyyYaKFTY12_Tm"), 0, "merged suspend resume");
+	mu_assert_eq (r_bin_demangle_swift_roles ("$s4Demo5StoreC4loadyyYaKFTY_"), 0, "zero index");
+	mu_assert_eq (r_bin_demangle_swift_roles ("$s4Demo5StoreC4loadyyYaKFTQ0_TA"), R_BIN_SWIFT_ROLE_ANY, "partial apply forwarder");
+	mu_assert_eq (r_bin_demangle_swift_roles ("$s4Demo5StoreC4loadyyYaKFTQx_"), R_BIN_SWIFT_ROLE_ANY, "invalid index");
+	mu_end;
+}
+
+static bool test_swift_nominal_typerefs(void) {
+	const ut8 registrar[] = "11Observation0A9RegistrarVMn";
+	const ut8 result[] = "6Speech0A11TranscriberC6ResultV";
+	mu_assert_streq_free (r_bin_demangle_swift_typeref (registrar, sizeof (registrar) - 3, 0, NULL, NULL), "Observation.ObservationRegistrar", "descriptor without Mn suffix");
+	mu_assert_streq_free (r_bin_demangle_swift_typeref (result, sizeof (result) - 1, 0, NULL, NULL), "Speech.SpeechTranscriber.Result", "substituted parent name");
+	mu_end;
+}
+
+static bool test_swift_concurrency_typerefs(void) {
+	const ut8 task[] = "ScTyyts5NeverOGSg";
+	const ut8 throwing[] = "ScTy10Foundation3URLVs5Error_pGSg";
+	const ut8 continuation[] = "ScCySis5NeverOG";
+	const ut8 actor[] = "SbyYbScMYcc";
+	const ut8 truncated[] = "Sc";
+	mu_assert_streq_free (r_bin_demangle_swift_typeref (task, sizeof (task) - 1, 0, NULL, NULL), "Swift.Task<(), Swift.Never>?", "optional task and its failure type");
+	mu_assert_streq_free (r_bin_demangle_swift_typeref (throwing, sizeof (throwing) - 1, 0, NULL, NULL), "Swift.Task<Foundation.URL, Swift.Error>?", "existential failure type keeps the enclosing task");
+	mu_assert_streq_free (r_bin_demangle_swift_typeref (continuation, sizeof (continuation) - 1, 0, NULL, NULL), "Swift.CheckedContinuation<Swift.Int, Swift.Never>", "continuation type arguments");
+	mu_assert_streq_free (r_bin_demangle_swift_typeref (actor, sizeof (actor) - 1, 0, NULL, NULL), "@Swift.MainActor () -> Swift.Bool", "the actor qualifies the function");
+	mu_assert_null (r_bin_demangle_swift_typeref (truncated, sizeof (truncated) - 1, 0, NULL, NULL), "missing concurrency substitution");
+	mu_end;
+}
+
+static RVecRBinReloc *test_plugin_relocs(RBinFile *bf) {
+	return bf->bo->bin_obj;
+}
+
+static bool test_r_bin_reloc_order(void) {
+	const struct {
+		ut64 addresses[6];
+		ut64 order[6];
+	} cases[] = {
+		{ { 1, 2, 2, 3, 4, 5 }, { 0, 1, 2, 3, 4, 5 } },
+		{ { 1, 3, 3, 2, 3, 4 }, { 0, 3, 1, 2, 4, 5 } },
+		{ { 2, 3, 4, 5, 6, 1 }, { 5, 0, 1, 2, 3, 4 } },
+		{ { 3, 1, 4, 2, 3, 1 }, { 1, 5, 3, 0, 4, 2 } },
+	};
+	RBin bin = { .filter_rules = R_BIN_REQ_RELOCS };
+	RBinPlugin plugin = { .relocs = test_plugin_relocs };
+	RBinFile bf = { .rbin = &bin };
+	size_t i, j;
+	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		RVecRBinReloc *relocs = RVecRBinReloc_new ();
+		RBinObject bo = { .plugin = &plugin, .bin_obj = relocs };
+		for (j = 0; j < R_ARRAY_SIZE (cases[i].addresses); j++) {
+			RBinReloc *r = RVecRBinReloc_emplace_back (relocs);
+			r->vaddr = cases[i].addresses[j];
+			r->paddr = j;
+		}
+		mu_assert_true (r_bin_object_set_items (&bf, &bo), "load plugin relocations");
+		mu_assert_eq (RVecRBinReloc_length (bo.relocs), R_ARRAY_SIZE (cases[i].order), "relocation count");
+		for (j = 0; j < R_ARRAY_SIZE (cases[i].order); j++) {
+			mu_assert_eq (RVecRBinReloc_at (bo.relocs, j)->paddr, cases[i].order[j], "stable relocation order");
+		}
+		RVecRBinReloc_free (bo.relocs);
+	}
+	mu_end;
+}
 
 bool test_r_bin_symbol_physical_fallback(void) {
 	RBinInfo info = {0};
@@ -960,6 +1029,119 @@ bool test_r_bin_string_pointers(void) {
 	mu_end;
 }
 
+bool test_r_bin_string_debase64(void) {
+	const ut8 data[] = "YUdWc2JHOGg=\0aGVsbG8Ad29ybGQ=\0AHcAaQBkAGUAIQ==\0QUJD\0base64:aGVsbG9=\0WWY9PQ==";
+	RBuffer *buf = r_buf_new_with_bytes (data, sizeof (data));
+	RBin *bin = r_bin_new ();
+	RIO *io = r_io_new ();
+	r_io_bind (io, &bin->iob);
+	RBinFileOptions opt = { .pluginname = "null", .rawstr = 1 };
+	bin->options.debase64 = true;
+	mu_assert_true (r_bin_open_buf (bin, buf, &opt), "open Base64 strings");
+	RVecRBinString *strings = r_bin_get_strings (bin);
+	mu_assert_notnull (strings, "loaded strings");
+	mu_assert_eq (RVecRBinString_length (strings), 6, "string count");
+	RBinString *str = RVecRBinString_at (strings, 0);
+	mu_assert_streq (str->string, "hello!", "nested text");
+	mu_assert_eq (str->type, R_STRING_TYPE_BASE64, "decoded type");
+	mu_assert_eq (str->length, 12, "encoded length");
+	mu_assert_eq (str->size, 13, "original span");
+	str = RVecRBinString_at (strings, 1);
+	mu_assert_streq (str->string, "aGVsbG8Ad29ybGQ=", "embedded NUL is not a text terminator");
+	mu_assert_eq (str->type, R_STRING_TYPE_ASCII, "keep original type");
+	mu_assert_streq (RVecRBinString_at (strings, 2)->string, "wide!", "wide ASCII");
+	mu_assert_streq (RVecRBinString_at (strings, 3)->string, "QUJD", "short strings stay encoded in the object");
+	str = RVecRBinString_at (strings, 4);
+	mu_assert_streq (str->string, "base64:aGVsbG9=", "discarded padding bits must be zero");
+	mu_assert_eq (str->type, R_STRING_TYPE_ASCII, "keep invalid input as ASCII");
+	str = RVecRBinString_at (strings, 5);
+	mu_assert_streq (str->string, "Yf==", "stop at the invalid inner layer");
+	mu_assert_eq (str->type, R_STRING_TYPE_BASE64, "keep the valid outer layer");
+	bin->options.debase64 = false;
+	strings = r_bin_reset_strings (bin);
+	mu_assert_notnull (strings, "reset strings");
+	mu_assert_eq (RVecRBinString_length (strings), 6, "reset string count");
+	mu_assert_streq (RVecRBinString_at (strings, 0)->string, "YUdWc2JHOGg=", "original bytes after reset");
+	r_bin_free (bin);
+	r_io_free (io);
+	r_unref (buf);
+	mu_end;
+}
+
+static bool test_r_bin_long_base64(void) {
+	char *encoded = r_str_repeat ("SGkh", 2048);
+	RBuffer *buf = r_buf_new_with_bytes ((const ut8 *)encoded, 8193);
+	mu_assert_true (r_buf_append_bytes (buf, (const ut8 *)"after!", 6), "append unterminated string");
+	RBin *bin = r_bin_new ();
+	RIO *io = r_io_new ();
+	r_io_bind (io, &bin->iob);
+	RBinFileOptions opt = { .pluginname = "null", .rawstr = 1 };
+	bin->options.debase64 = true;
+	mu_assert_true (r_bin_open_buf (bin, buf, &opt), "open long Base64");
+	RVecRBinString *strings = r_bin_get_strings (bin);
+	mu_assert_eq (RVecRBinString_length (strings), 2, "one long string and its neighbor");
+	RBinString *str = RVecRBinString_at (strings, 0);
+	mu_assert_eq (str->size, 8193, "include terminator in source span");
+	mu_assert_eq (str->length, 8192, "encoded length");
+	mu_assert_eq (str->type, R_STRING_TYPE_BASE64, "long text type");
+	char *expected = r_str_repeat ("Hi!", 2048);
+	mu_assert_streq (str->string, expected, "full plaintext");
+	free (expected);
+	mu_assert_eq (RVecRBinString_at (strings, 1)->paddr, 8193, "next string offset");
+	RVecRBinString *raw = r_bin_raw_strings (r_bin_cur (bin), 4);
+	mu_assert_streq (RVecRBinString_at (raw, 0)->string, encoded, "raw scan keeps encoded bytes");
+	RVecRBinString_free (raw);
+	bin->options.maxstrlen = 4096;
+	strings = r_bin_reset_strings (bin);
+	mu_assert_eq (RVecRBinString_length (strings), 3, "respect explicit limit");
+	bin->options.maxstrlen = 0;
+	bin->options.debase64 = false;
+	strings = r_bin_reset_strings (bin);
+	mu_assert_eq (RVecRBinString_length (strings), 3, "disabled scanner retains default chunks");
+	bin->options.debase64 = true;
+	mu_assert_eq (r_buf_write_at (buf, 8191, (const ut8 *)"!", 1), 1, "invalidate final quartet");
+	strings = r_bin_reset_strings (bin);
+	mu_assert_eq (RVecRBinString_length (strings), 3, "never join invalid tails");
+	mu_assert_eq (r_buf_write_at (buf, 4096, (const ut8 *)"", 1), 1, "terminate at the scan boundary");
+	strings = r_bin_reset_strings (bin);
+	mu_assert_eq (RVecRBinString_length (strings), 3, "string count at the scan boundary");
+	mu_assert_eq (RVecRBinString_at (strings, 0)->size, 4097, "include the terminator after 4096 bytes");
+	mu_assert_eq (RVecRBinString_at (strings, 1)->paddr, 4097, "next string follows the terminator");
+	free (encoded);
+	r_bin_free (bin);
+	r_io_free (io);
+	r_unref (buf);
+	mu_end;
+}
+
+static bool test_r_bin_ascii_run_boundaries(void) {
+	RBin *bin = r_bin_new ();
+	RIO *io = r_io_new ();
+	r_io_bind (io, &bin->iob);
+	ut8 bytes[32];
+	RBuffer *buf = r_buf_new_with_pointers (bytes, sizeof (bytes), false);
+	RBinFile file = { .rbin = bin, .buf = buf, .size = sizeof (bytes) };
+	int i;
+	for (i = 8; i < 16; i++) {
+		memset (bytes, 'A', sizeof (bytes));
+		bytes[i] = 0x7f;
+		bytes[i + 9] = '\\';
+		RVecRBinString *strings = r_bin_raw_strings (&file, 4);
+		mu_assert_eq (RVecRBinString_length (strings), 2, "DEL terminates a printable run");
+		RBinString *first = RVecRBinString_at (strings, 0);
+		mu_assert_eq (first->length, i, "stop at DEL in any byte");
+		RBinString *second = RVecRBinString_at (strings, 1);
+		mu_assert_eq (second->paddr, i + 1, "unaligned start");
+		mu_assert_eq (second->size, sizeof (bytes) - i - 1, "unterminated final run");
+		mu_assert_true (r_str_startswith (second->string, "AAAAAAAA\\\\"), "escape backslash");
+		RVecRBinString_free (strings);
+	}
+	r_unref (buf);
+	r_bin_free (bin);
+	r_io_free (io);
+	mu_end;
+}
+
 bool test_r_bin_string_charset(void) {
 	const ut8 bytes[] = { 0xc8, 0xc5, 0xd3, 0xd3, 0xd6, 0, 0, 0 };
 	RBin *bin = r_bin_new ();
@@ -1287,6 +1469,71 @@ bool test_r_bin_pe_characteristics_offset(void) {
 	mu_end;
 }
 
+static bool test_r_bin_pe_certificate_entries(void) {
+	const struct {
+		ut32 table_size;
+		ut32 second_length;
+		ut32 expected_count;
+	} cases[] = {
+		{ 32, 10, 2 },
+		{ 24, 8, 2 },
+		{ 32, 0, 1 },
+		{ 32, 7, 1 },
+		{ 20, 10, 1 },
+	};
+	RBuffer *buf = r_buf_new_from_file ("bins/pe/signature.exe");
+	mu_assert_notnull (buf, "PE fixture buffer");
+	ut64 optional = r_buf_read_le32_at (buf, 0x3c) + 24;
+	ut64 directory = optional + offsetof (Pe32_image_optional_header, DataDirectory)
+		+ PE_IMAGE_DIRECTORY_ENTRY_SECURITY * sizeof (Pe32_image_data_directory);
+	ut32 cert_offset = r_buf_read_le32_at (buf, directory);
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		ut8 table[32] = {0};
+		r_write_le32 (table, 9);
+		r_write_le16 (table + 4, PE_WIN_CERT_REVISION_1_0);
+		r_write_le16 (table + 6, PE_WIN_CERT_TYPE_X509);
+		table[8] = 0x41;
+		r_write_le32 (table + 16, cases[i].second_length);
+		r_write_le16 (table + 20, PE_WIN_CERT_REVISION_2_0);
+		r_write_le16 (table + 22, PE_WIN_CERT_TYPE_X509);
+		table[24] = 0x42;
+		table[25] = 0x43;
+		ut8 table_size[4];
+		r_write_le32 (table_size, cases[i].table_size);
+		mu_assert_eq (r_buf_write_at (buf, directory + 4, table_size, sizeof (table_size)), sizeof (table_size), "set certificate table size");
+		mu_assert_eq (r_buf_write_at (buf, cert_offset, table, sizeof (table)), sizeof (table), "write certificate entries");
+
+		RBin *bin = r_bin_new ();
+		RBinFileOptions opt = {0};
+		r_bin_file_options_init (&opt, -1, 0, 0, 0);
+		opt.filename = "certificates.exe";
+		opt.pluginname = "pe";
+		mu_assert_true (r_bin_open_buf (bin, buf, &opt), "load PE with certificate table");
+		RBinPEObj *pe = r_bin_cur (bin)->bo->bin_obj;
+		Pe_image_security_directory *security = pe->security_directory;
+		mu_assert_notnull (security, "parsed certificate table");
+		mu_assert_eq (security->length, cases[i].expected_count, "accepted certificate count");
+		Pe_certificate *first = security->certificates[0];
+		mu_assert_eq (first->dwLength, 9, "first certificate keeps its unaligned length");
+		mu_assert_eq (first->bCertificate[0], 0x41, "first certificate payload");
+		if (security->length == 2) {
+			Pe_certificate *second = security->certificates[1];
+			mu_assert_eq (second->dwLength, cases[i].second_length, "second certificate keeps its length");
+			mu_assert_eq (second->wRevision, PE_WIN_CERT_REVISION_2_0, "second certificate starts after padding");
+			if (cases[i].second_length > 8) {
+				mu_assert_eq (second->bCertificate[0], 0x42, "second certificate payload starts after its header");
+				mu_assert_eq (second->bCertificate[1], 0x43, "second certificate payload ends at its declared length");
+			} else {
+				mu_assert_null (second->bCertificate, "header-only certificate has no payload");
+			}
+		}
+		r_bin_free (bin);
+	}
+	r_unref (buf);
+	mu_end;
+}
+
 bool test_r_bin_pe_lfanew_checks(void) {
 	RBin *bin = r_bin_new ();
 	r_libstore_load (bin->libstore);
@@ -1421,9 +1668,16 @@ bool test_r_bin_mach0_coresym_bounds(void) {
 }
 
 bool all_tests(void) {
+	mu_run_test (test_swift_resume_roles);
+	mu_run_test (test_swift_nominal_typerefs);
+	mu_run_test (test_swift_concurrency_typerefs);
+	mu_run_test (test_r_bin_reloc_order);
 	mu_run_test (test_r_bin_symbol_physical_fallback);
 	mu_run_test (test_r_bin_debugger_buffer_layout);
 	mu_run_test (test_r_bin_string_pointers);
+	mu_run_test (test_r_bin_string_debase64);
+	mu_run_test (test_r_bin_long_base64);
+	mu_run_test (test_r_bin_ascii_run_boundaries);
 	mu_run_test (test_r_bin_string_charset);
 	mu_run_test(test_r_bin);
 	mu_run_test(test_r_bin_plan9_symbol_names);
@@ -1445,6 +1699,7 @@ bool all_tests(void) {
 	mu_run_test(test_r_bin_te_bounds);
 	mu_run_test(test_r_bin_te_truncated);
 	mu_run_test (test_r_bin_pe_characteristics_offset);
+	mu_run_test (test_r_bin_pe_certificate_entries);
 	mu_run_test (test_r_bin_pe_lfanew_checks);
 	mu_run_test (test_r_bin_mach064_create_arm64);
 	mu_run_test (test_r_bin_create_linked_elf);

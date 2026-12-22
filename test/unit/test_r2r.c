@@ -216,12 +216,24 @@ bool test_r2r_asm_require(void) {
 	R2RTestDatabase *db = r2r_test_database_new ();
 	RVecR2RAsmTestPtr *tests = r2r_load_asm_test_file (&db->strpool, "unit/r2r_asm_test");
 	mu_assert_notnull (tests, "load assembly requirements");
-	mu_assert_eq (RVecR2RAsmTestPtr_length (tests), 4, "assembly test count");
+	mu_assert_eq (RVecR2RAsmTestPtr_length (tests), 6, "assembly test count");
 	mu_assert_null ((*RVecR2RAsmTestPtr_at (tests, 0))->require, "no initial requirement");
 	mu_assert_streq ((*RVecR2RAsmTestPtr_at (tests, 1))->require, "cs5", "Capstone 5 block");
 	mu_assert_streq ((*RVecR2RAsmTestPtr_at (tests, 2))->require, "cs6", "Capstone 6 block");
 	mu_assert_streq ((*RVecR2RAsmTestPtr_at (tests, 3))->require, "", "reset requirement");
 	mu_assert_eq ((*RVecR2RAsmTestPtr_at (tests, 3))->line, 7, "preserve source line numbers");
+	R2RAsmTest *reject = *RVecR2RAsmTestPtr_at (tests, 4);
+	mu_assert_eq (reject->mode, R2R_ASM_TEST_MODE_REJECT_ASSEMBLE | R2R_ASM_TEST_MODE_BROKEN | R2R_ASM_TEST_MODE_BIG_ENDIAN,
+		"assembly rejection mode with flags");
+	mu_assert_eq (reject->offset, 0x1000, "rejection instruction address");
+	mu_assert_eq (reject->bytes_size, 0, "rejection test has no expected bytes");
+	reject = *RVecR2RAsmTestPtr_at (tests, 5);
+	mu_assert_eq (reject->mode, R2R_ASM_TEST_MODE_REJECT_DISASSEMBLE | R2R_ASM_TEST_MODE_BIG_ENDIAN,
+		"disassembly rejection mode with flags");
+	mu_assert_eq (reject->offset, 0x2000, "disassembly rejection instruction address");
+	mu_assert_eq (reject->bytes_size, 1, "disassembly rejection has input bytes");
+	mu_assert_eq (reject->bytes[0], 0x0f, "parsed disassembly input");
+	mu_assert_null (reject->disasm, "disassembly rejection has no expected text");
 	R2RRunConfig config = { .capstone_version = 5 };
 	R2RTest test = { .type = R2R_TEST_TYPE_ASM, .asm_test = *RVecR2RAsmTestPtr_at (tests, 2) };
 	R2RTestResultInfo *result = r2r_run_test (&config, &test);
@@ -239,6 +251,50 @@ bool test_r2r_asm_require(void) {
 	}
 	RVecR2RAsmTestPtr_free (tests);
 	r2r_test_database_free (db);
+	mu_end;
+}
+
+bool test_r2r_asm_rejection(void) {
+	R2RRunConfig config = {
+		.rasm2_cmd = "missing-rasm2",
+		.rasm2_archs = "",
+		.asm_lock = r_th_lock_new (false)
+	};
+	R2RAsmTest assembly = {
+		.mode = R2R_ASM_TEST_MODE_REJECT_ASSEMBLE,
+		.arch = "x86",
+		.bits = 32,
+		.disasm = "invalidopcode"
+	};
+	R2RTest test = { .type = R2R_TEST_TYPE_ASM, .asm_test = &assembly };
+	R2RTestResultInfo *result = r2r_run_test (&config, &test);
+	if (!result->run_skipped) {
+		mu_assert_eq (result->result, R2R_TEST_RESULT_OK, "reject through the API without rasm2");
+		r2r_test_result_info_free (result);
+		assembly.disasm = "nop";
+		result = r2r_run_test (&config, &test);
+		mu_assert_eq (result->result, R2R_TEST_RESULT_FAILED, "reject a test that assembled successfully");
+		mu_assert_eq (result->asm_out->bytes_size, 1, "preserve unexpected bytes for the failure report");
+		r2r_test_result_info_free (result);
+		assembly.disasm = ".align 1";
+		result = r2r_run_test (&config, &test);
+		mu_assert_eq (result->result, R2R_TEST_RESULT_FAILED, "successful empty output does not count as an error");
+		r2r_test_result_info_free (result);
+		ut8 ud2[] = { 0x0f, 0x0b };
+		assembly.mode = R2R_ASM_TEST_MODE_REJECT_DISASSEMBLE;
+		assembly.disasm = NULL;
+		assembly.bytes = ud2;
+		assembly.bytes_size = 1;
+		result = r2r_run_test (&config, &test);
+		mu_assert_eq (result->result, R2R_TEST_RESULT_OK, "reject a truncated instruction without rasm2");
+		r2r_test_result_info_free (result);
+		assembly.bytes_size = sizeof (ud2);
+		result = r2r_run_test (&config, &test);
+		mu_assert_eq (result->result, R2R_TEST_RESULT_FAILED, "a decoded trap does not count as a rejection");
+		mu_assert_streq (result->asm_out->disasm, "ud2", "preserve unexpected disassembly for the failure report");
+	}
+	r2r_test_result_info_free (result);
+	r_th_lock_free (config.asm_lock);
 	mu_end;
 }
 
@@ -411,6 +467,7 @@ int all_tests(void) {
 	mu_run_test (test_r2r_fix);
 	mu_run_test (test_r2r_require);
 	mu_run_test (test_r2r_asm_require);
+	mu_run_test (test_r2r_asm_rejection);
 	mu_run_test (test_r2r_worker_count_overflow);
 	mu_run_test (test_r2r_skipped_categories);
 	mu_run_test (test_r2r_repeat_failure);

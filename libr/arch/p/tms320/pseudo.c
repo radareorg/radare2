@@ -130,7 +130,7 @@ static char *replace(int argc, const char *argv[]) {
 	return r_strbuf_drain (sb);
 }
 
-static char *parse(RAsmPluginSession *aps, const char *data) {
+static char *parse_slot(const char *data) {
 	if (r_str_startswith (data, "|| ")) {
 		data += 3;
 	}
@@ -148,6 +148,12 @@ static char *parse(RAsmPluginSession *aps, const char *data) {
 	RList *list = NULL;
 	if (sp) {
 		*sp++ = 0;
+		if (*sp == '.' && sp[1] && strchr ("DLMS", sp[1])) {
+			char *unit_end = strchr (sp, ' ');
+			if (unit_end) {
+				sp = unit_end + 1;
+			}
+		}
 		list = r_str_split_list (sp, ",", 0);
 		if (r_list_length (list) > 4) {
 			// no template takes that many operands, keep them all
@@ -166,6 +172,32 @@ static char *parse(RAsmPluginSession *aps, const char *data) {
 	r_list_free (list);
 
 	return str;
+}
+
+static char *parse(RAsmPluginSession *aps, const char *data) {
+	if (!strstr (data, " || ") && *data != '[') {
+		return parse_slot (data);
+	}
+	RList *slots = r_str_split_duplist (data, " || ", true);
+	RListIter *it;
+	char *slot;
+	RStrBuf sb = {0};
+	r_list_foreach (slots, it, slot) {
+		if (it->p) {
+			r_strbuf_append (&sb, " || ");
+		}
+		char *end = *slot == '['? strstr (slot, "] "): NULL;
+		if (end) {
+			*end = 0;
+			r_strbuf_appendf (&sb, "if (%s) ", slot + 1);
+			slot = end + 2;
+		}
+		char *parsed = parse_slot (slot);
+		r_strbuf_append (&sb, parsed? parsed: slot);
+		free (parsed);
+	}
+	r_list_free (slots);
+	return r_strbuf_drain_nofree (&sb);
 }
 
 RAsmPlugin r_asm_plugin_tms320 = {

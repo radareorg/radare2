@@ -1,0 +1,70 @@
+NAME=KVX swaps register values within one step
+FILE=malloc://12
+CMDS=<<EOF
+e asm.arch=kvx
+e asm.bits=64
+wx 010000ea0000046a0000d00f
+aei
+aer r0=1
+aer r1=2
+aes
+aer r0
+aer r1
+aer pc
+aoj @ 8~{[0].esil}
+EOF
+EXPECT=<<EOF
+0x00000002
+0x00000001
+0x00000008
+ra,pc,=
+EOF
+RUN
+
+NAME=KVX load uses the incoming stack pointer
+FILE=malloc://80
+CMDS=<<EOF
+e asm.arch=kvx
+e asm.bits=64
+wx 0c0830e10c040038
+wx 2a00000000000000 @ 32
+wx 6300000000000000 @ 64
+aoj~{[0].opex.packet.slots[1].operands[1]}
+aei
+aer r12=16
+aes
+aer r0
+aer r12
+EOF
+EXPECT=<<EOF
+{"type":"mem","base":"r12","disp":16,"size":8,"rw":1}
+0x0000002a
+0x00000030
+EOF
+RUN
+
+NAME=KVX branch uses the condition before its parallel write
+FILE=malloc://16
+CMDS=<<EOF
+e asm.arch=kvx
+e asm.bits=64
+wx c00000880100006a0000d00f0000d00f
+aei
+aer r0=1
+aer r1=0
+aes
+aer pc
+aer r0
+aer pc=0
+aer r1=1
+aes
+aer pc
+aer r0
+EOF
+EXPECT=<<EOF
+0x0000000c
+0x00000000
+0x00000008
+0x00000001
+EOF
+RUN

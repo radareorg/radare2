@@ -367,7 +367,8 @@ static RCmdResult test_core_plugin_call(RCmdContext *ctx) {
 
 static bool test_core_plugin_legacy_call(RCorePluginSession *cps, const char *input) {
 	CorePluginState *state = cps->data;
-	if (!strcmp (input, "legacyplug") || !strcmp (input, "pddA")) {
+	if (!strcmp (input, "legacyplug") || !strcmp (input, "pddA")
+			|| !strcmp (input, "yrs") || !strcmp (input, "yr?") || !strcmp (input, "yara list")) {
 		state->legacy_calls++;
 		if (core_plugin_decompiler_json && !strcmp (input, "pddA")) {
 			r_cons_print (cps->core->cons, core_plugin_decompiler_json);
@@ -402,9 +403,39 @@ static bool test_r_core_plugin_context_callback(void) {
 	mu_assert_eq (core_plugin_state.legacy_calls, 2, "pdcj requests r2dec offset annotations");
 	r_core_call (core, "pdcjb");
 	mu_assert_eq (core_plugin_state.legacy_calls, 3, "block JSON also requests r2dec offset annotations");
+	r_core_call (core, "yrs");
+	r_core_call (core, "yr?");
+	r_core_call (core, "yara list");
+	r_core_call (core, "yl");
+	mu_assert_eq (core_plugin_state.legacy_calls, 6, "YARA prefixes reach the plugin intact");
 	mu_assert_true (r_core_plugin_remove (core->rcmd, &plugin), "remove contextual core plugin");
 	r_core_call (core, "ctxplug?");
 	mu_assert_eq (core_plugin_state.calls, 1, "removed plugin is no longer dispatched");
+	r_core_free (core);
+	mu_end;
+}
+
+static bool test_core_plugin_twin_call(RCorePluginSession *cps, const char *input) {
+	return !strcmp (input, "twinplug");
+}
+
+static bool test_r_core_plugin_remove_same_name(void) {
+	RCore *core = r_core_new ();
+	RCorePlugin plugin = {
+		.meta = { .name = "test-twin-plugin" },
+		.init = test_core_plugin_init,
+		.call = test_core_plugin_legacy_call,
+	};
+	RCorePlugin twin = {
+		.meta = { .name = "test-twin-plugin" },
+		.call = test_core_plugin_twin_call,
+	};
+	mu_assert_true (r_core_plugin_add (core->rcmd, &plugin), "add core plugin");
+	mu_assert_true (r_core_plugin_add (core->rcmd, &twin), "add core plugin with the same name");
+	mu_assert_true (r_core_plugin_check (core->rcmd, "twinplug"), "twin plugin is dispatched");
+	mu_assert_true (r_core_plugin_remove (core->rcmd, &twin), "remove the twin plugin");
+	mu_assert_false (r_core_plugin_check (core->rcmd, "twinplug"), "removed twin is no longer dispatched");
+	mu_assert_true (r_core_plugin_check (core->rcmd, "legacyplug"), "plugin with the same name remains");
 	r_core_free (core);
 	mu_end;
 }
@@ -565,6 +596,7 @@ static int all_tests(void) {
 	mu_run_test (test_r_core_call_context_args);
 	mu_run_test (test_r_cmd_unregister_current);
 	mu_run_test (test_r_core_plugin_context_callback);
+	mu_run_test (test_r_core_plugin_remove_same_name);
 	mu_run_test (test_r_core_plugin_fini);
 	mu_run_test (test_graph_block_decompiler);
 	mu_run_test (test_flag_command_status);

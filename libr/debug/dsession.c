@@ -152,7 +152,7 @@ R_API ut64 r_debug_add_checkpoint_branch(RDebug *dbg, ut64 parent_id, const char
 	r_debug_map_sync (dbg);
 	r_list_foreach (dbg->maps, iter, map) {
 		if ((map->perm & R_PERM_RW) == R_PERM_RW) {
-			RDebugSnap *snap = r_debug_snap_map (dbg, map);
+			RDebugSnap *snap = r_debug_snap_new (dbg, map);
 			if (snap) {
 				r_list_append (checkpoint.snaps, snap);
 			}
@@ -393,7 +393,7 @@ R_API R_OWNED char *r_debug_session_list_memory(RDebug *dbg) {
 	RStrBuf *sb = r_strbuf_new ("");
 	r_list_foreach (dbg->maps, iter, map) {
 		if ((map->perm & R_PERM_RW) == R_PERM_RW) {
-			RDebugSnap *snap = r_debug_snap_map (dbg, map);
+			RDebugSnap *snap = r_debug_snap_new (dbg, map);
 			if (!snap) {
 				break;
 			}
@@ -407,7 +407,7 @@ R_API R_OWNED char *r_debug_session_list_memory(RDebug *dbg) {
 				}
 				free (hash);
 			}
-		// 	r_debug_snap_free (snap);
+			r_debug_snap_free (snap);
 		}
 	}
 	return r_strbuf_drain (sb);

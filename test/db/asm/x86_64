@@ -29,6 +29,11 @@ d "lea rax, [rip + 0xff9]" 488d05f90f0000
 ad "nop" 90
 ad "mov r11, qword [rbp + 8]" 4c8b5d08
 ad "ret" c3
+ad "ret 0xffff" c2ffff
+ad "retfq" 48cb
+ad "retfq 0xffff" 48caffff
+d "ret 8" 6648c20800
+!a "retf 0x10000"
 ad "jb 4" 7202
 ad "jae 4" 7302
 ad "jbe 4" 7602
@@ -214,6 +219,16 @@ a "jmp qword ptr [rax+0x12345678]" ffa078563412
 a "jmp rbx" ffe3
 a "notrack jmp rax" 3effe0
 a "notrack call rax" 3effd0
+a "call 0x80000004" e8ffffff7f
+a "call 0x80000005" -
+a "call 5" e800000080 0x80000000
+a "call 4" - 0x80000000
+a "call 0x8000000000000000" e80b000000 0x7ffffffffffffff0
+a "call 0x7fffffffffffffff" e8faffffff 0x8000000000000000
+a "call 0x8000000000000000" -
+a "call 0x123456789" -
+a "bnd call 0x80000005" f2e8ffffff7f
+a "bnd call 0x80000006" -
 a "lea rax, [rax+0]" 488d00
 a "lea rax, [rax+1]" 488d4001
 a "lea rax, [rax-0]" 488d00
@@ -227,6 +242,24 @@ a "lea rax,[rip+10]" 488d050a000000
 a "lea rax,[rip-0]" 488d0500000000
 a "lea rax,[rip-10]" 488d05f6ffffff
 a "lea rax,[rip]" 488d0500000000
+a "lea rax, [rbx+0x7fffffff]" 488d83ffffff7f
+a "lea rax, [rbx-0x80000000]" 488d8300000080
+a "lea rax, [rbx+0x80000000]" -
+a "lea rax, [rbx+0x123456789]" -
+a "lea rax, [rbx-0x80000001]" -
+a "lea rax, [rbx-0xffffffffffffffff]" -
+a "lea rax, [rip+0x80000000]" -
+a "lea rax, [0x123456789]" -
+a "lea rax, [0xfffffffffff01020]" 488d0519000000 0xfffffffffff01000
+a "lea eax, [0x80000005]" 8d05ffffff7f
+a "lea eax, [0x80000006]" -
+a "lea r8, [0x20]" 4c8d0519000000
+a "lea r8w, [0x80000007]" 66448d05ffffff7f
+a "lea rax, fs:[0x20]" 64488d0518000000
+a "mov rax, [rbx+0x123456789]" -
+a "mov [rbx+0x123456789], al" -
+a "mov rax, [rbx+0xffffffffffffffff]" 488b43ff
+a "mov rax, [ebx+0x80000000]" 67488b8300000080
 a "lea rdi,[rip+0x1011]" 488d3d11100000
 a "lea rax, [rsp + 8]" 488d442408
 a "lea rax, [r12]" 498d0424
@@ -387,6 +420,13 @@ a "pop qword[rax+0x12345678]" 8f8078563412
 ad "pop r8" 4158
 ad "pop r15" 415f
 a "push rax" 50
+a "push 0x12345678" 6878563412
+a "push -0x80000000" 6800000080
+a "push 0xffffffff" 6aff
+a "push 0xffffffffffffffff" 6aff
+a "push 0x123456789" -
+a "push -0x80000001" -
+a "push -0xffffffffffffffff" -
 a "push qword[rax]" ff30
 a "push qword[rsi]" ff36
 a "push qword[rdi]" ff37
@@ -434,6 +474,17 @@ a "sub r9, rbx" 4929d9
 a "sub rcx, r10" 4c29d1
 a "sub r12, r11" 4d29dc
 a "test ebx, 0x12345678" f7c378563412
+a "test al, 255" f6c0ff
+a "test al, -128" f6c080
+a "test al, 256" -
+a "test al, 0xffffffffffffffff" -
+a "test ax, -0x8000" 66f7c00080
+a "test ax, 0x10000" -
+a "test byte [rax], 256" -
+a "test byte [rax-0xffffffffffffffff], 1" -
+a "test eax, -0xffffffff" f7c001000000
+a "test rax, 0xffffffffffffffff" 48f7c0ffffffff
+a "test al, -0x8000000000000000" -
 a "test rbx, 0x12345678" 48f7c378563412
 a "test dword [eax], 0x12345678" 67f70078563412
 a "test dword [rax], 0x12345678" f70078563412
@@ -1441,14 +1492,14 @@ ad "btr dword [r8 + r9*2 - 0x20], r10d" 470fb35448e0
 ad "btc qword [rip + 0x10], 0x3f" 480fba3d100000003f
 ad "andn eax, ebx, ecx" c4e260f2c1
 ad "bextr eax, ebx, ecx" c4e270f7c3
-a "blsi eax, ebx" c4e27af3db
-a "blsmsk eax, ebx" c4e27af3d3
-a "blsr eax, ebx" c4e27af3cb
-a "andn rax, rbx, rcx" c4e260f2c1
-a "bextr rax, rbx, rcx" c4e270f7c3
-a "blsi rax, rbx" c4e27af3db
-a "blsmsk rax, rbx" c4e27af3d3
-a "blsr rax, rbx" c4e27af3cb
+ad "blsi eax, ebx" c4e278f3db
+ad "blsmsk eax, ebx" c4e278f3d3
+ad "blsr eax, ebx" c4e278f3cb
+ad "andn rax, rbx, rcx" c4e2e0f2c1
+ad "bextr rax, rbx, rcx" c4e2f0f7c3
+ad "blsi rax, rbx" c4e2f8f3db
+ad "blsmsk rax, rbx" c4e2f8f3d3
+ad "blsr rax, rbx" c4e2f8f3cb
 ad "cdqe" 4898
 ad "cwde" 98
 ad "cqo" 4899
@@ -1458,6 +1509,17 @@ d "push 0xffffffffffffffff" 6aff
 d "push 0xffff" 666aff
 ad "loope 0x5f" e15d
 ad "loopne 0x5f" e05d
+a "loopz 0x5f" e15d
+a "loopnz 0x5f" e05d
+ad "loop 0x181" e27f 0x100
+ad "loope 0x82" e180 0x100
+a "loop 0x182" - 0x100
+a "loope 0x81" - 0x100
+a "loopne -1" e0fd
+a "loope" -
+a "loope rax" -
+a "loope [0]" -
+a "loopne 0, 0" -
 ad "fld dword [rsi]" d906
 ad "fld qword [rsi + 8]" dd4608
 ad "fld xword [rbp - 0x10]" db6df0
@@ -1490,3 +1552,117 @@ ad "fsubp st(2)" deea
 ad "fdivrp st(1)" def1
 ad "fdivp st(2)" defa
 ad "ffreep st(2)" dfc2
+ad "pslld xmm9, 4" 66410f72f104
+ad "pslld xmm0, xmm9" 66410ff2c1
+ad "pslld xmm9, xmm10" 66450ff2ca
+ad "pslld xmm0, xmmword [r8]" 66410ff200
+ad "pslld xmm9, xmmword [r8 + r9*2]" 66470ff20c48
+ad "pslld xmm0, xmmword [r8d]" 6766410ff200
+ad "pslld mm0, qword [r8]" 410ff200
+ad "psrldq xmm9, 4" 66410f73d904
+ad "shld rax, rbx, 4" 480fa4d804
+ad "shrd rax, rbx, cl" 480fadd8
+ad "shld r9, r10, 1" 4d0fa4d101
+ad "shrd r9, r10, 0xff" 4d0facd1ff
+ad "shld qword [r8 - 8], r9, cl" 4d0fa548f8
+ad "movbe rax, qword [rbx]" 480f38f003
+ad "movbe dword [r8], r9d" 450f38f108
+a "movbe [r8], r9d" 450f38f108
+ad "cmpxchg16b xmmword [rax]" 480fc708
+ad "cmpxchg16b xmmword [r8]" 490fc708
+ad "cmpxchg8b qword [rsp]" 0fc70c24
+a "cmpxchg16b [rax]" 480fc708
+ad "lock cmpxchg16b xmmword [r8]" f0490fc708
+ad "lock cmpxchg16b xmmword [r8d]" 67f0490fc708
+ad "lock cmpxchg8b qword [rax]" f00fc708
+ad "invlpg byte [eax]" 670f0138
+ad "invlpg byte [r8]" 410f0138
+ad "invlpg byte [rsp]" 0f013c24
+a "invlpg [rsp]" 0f013c24
+ad "lar eax, word [eax]" 670f0200
+ad "lsl eax, word [eax]" 670f0300
+ad "lar eax, ebx" 0f02c3
+ad "lar rax, word [rax]" 480f0200
+ad "lsl rax, word [rax]" 480f0300
+ad "lar rax, ebx" 480f02c3
+ad "lsl rax, ebx" 480f03c3
+a "lar eax, bx" 0f02c3
+ad "lfs rax, [rax]" 480fb400
+ad "lgs rax, [rax]" 480fb500
+ad "lss rax, [rax]" 480fb200
+a "blsi eax, [rax]" c4e278f318
+ad "blsi eax, dword [rip - 4]" c4e278f31dfcffffff
+ad "blsi rax, qword [r8]" c4c2f8f318
+ad "blsi rax, qword [rsp]" c4e2f8f31c24
+ad "blsi r9, r10" c4c2b0f3da
+ad "blsmsk r9, qword [r8 + r9*4 + 8]" c482b0f3548808
+ad "blsr eax, dword [rbx + 4]" c4e278f34b04
+ad "blsr rax, qword [rax - 0x80000000]" c4e2f8f38800000080
+ad "blsr eax, dword [eax - 1]" 67c4e278f348ff
+ad "andn r8, r9, r10" c442b0f2c2
+ad "andn rax, rbx, qword [rcx]" c4e2e0f201
+ad "bextr rax, qword [r8], rbx" c4c2e0f700
+ad "bextr eax, dword [rsp + 8], r9d" c4e230f7442408
+ad "shlx rax, qword [r8], rcx" c4c2f1f700
+ad "shrx r8, r9, r10" c442abf7c1
+ad "sarx r13, qword [r12 + r11*2 - 0x81], r10" c402aaf7ac5c7fffffff
+ad "adcx rax, rbx" 66480f38f6c3
+ad "adox r9, qword [rax]" f34c0f38f608
+ad "adcx eax, dword [ebx]" 67660f38f603
+ad "adox r9, qword [eax]" 67f34c0f38f608
+
+!a "shld eax, ebx, r9b"
+!a "shrd eax, ebx, 256"
+!a "shld rip, rax, cl"
+!a "lar eax, dword [eax]"
+!a "lsl eax, dword [eax]"
+!a "lar rax, byte [rax]"
+!a "lsl rax, byte [rax]"
+!a "lar rax, al"
+!a "lfs rax, rbx"
+!a "movbe rax, [ax]"
+!a "movbe rax, rbx"
+!a "movbe byte [rax], al"
+!a "cmpxchg16b qword [rax]"
+!a "cmpxchg8b rax"
+!a "adcx rax, rip"
+!a "adox ax, bx"
+!a "andn eax, cr0, ecx"
+!a "andn rip, rax, rbx"
+!a "andn eax, [rax], ecx"
+!a "shlx rax, rbx, rip"
+!a "shrx rax, rbx, ecx"
+!a "blsi eax, qword [rax]"
+!a "blsr rax, [rax - 0x80000001]"
+!a "not qword [rax+0x123456789]"
+!a "not dword [rax+0x80000000]"
+!a "lock add eax, ecx"
+!a "lock mov dword [rax], ecx"
+!a "prefetcht1 rax"
+!a "prefetcht0 0x1000"
+!a "prefetchnta word [rax]"
+!a "prefetcht1 tbyte [rax]"
+!a "prefetcht2 [rax], [rbx]"
+!a "prefetcht1 [rax+0x80000000]"
+!a "prefetcht1 [rax+rcx*3]"
+!a "inc byte [rax+0x80000000]"
+!a "bt eax, 1, ecx"
+!a "bt rax, cr0"
+!a "bt cr0, 1"
+!a "bt rip, 1"
+!a "btc rax, rip"
+!a "btr dword [ax], 1"
+!a "bt dword [rax + ecx], 1"
+!a "bts dword [eax + rcx], 1"
+!a "movzx rax, ah"
+!a "movzx al, bl"
+!a "movzx eax, eax"
+!a "movzx eax, dword [rax]"
+!a "movzx byte [rax], al"
+!a "movsx eax, byte [rip + rax]"
+!a "mov al, 0xffffffffffffffff"
+!a "mov al, -0xffffffffffffffff"
+!a "mov rax, 0x112233445566778899"
+!a "mov eax, 0x1122334455"
+!a "add rax, r1"
+!a "mov rax, r1"

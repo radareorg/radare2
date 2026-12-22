@@ -95,7 +95,8 @@ R_API char *r_anal_var_display(RAnal *anal, RAnalVar *var) {
 		R_LOG_ERROR ("type:%s doesn't exist", var->type);
 		return NULL;
 	}
-	if (!r_str_is_r2safe (fmt)) {
+	// the result is replayed as a pf command, where '=' writes or defines formats
+	if (!r_str_is_r2safe (fmt) || strchr (fmt, '=')) {
 		free (fmt);
 		return NULL;
 	}
@@ -1147,19 +1148,21 @@ static bool var_add_structure_fields_to_list(RAnal *a, RAnalVar *av, RList *list
 	return false;
 }
 
-static const char *get_regname(RAnal *anal, RAnalValue *value) {
+static const char *get_regname(RAnal *anal, RAnalValue *value, int *gpr_bits) {
 	const char *name = value? value->reg: NULL;
 	RRegItem *ri = name? r_reg_get (anal->reg, name, R_REG_TYPE_GPR): NULL;
-	if (ri) {
-		const int bits = anal->config->bits;
-		if (ri->type == R_REG_TYPE_GPR && ri->size < bits) {
-			RRegItem *parent = r_reg_get_at (anal->reg, R_REG_TYPE_GPR, bits, BITS2BYTES (ri->offset));
-			if (parent) {
-				name = parent->name;
-			}
-		}
-		r_unref (ri);
+	const int width = ri && ri->type == R_REG_TYPE_GPR? ri->size: 0;
+	if (gpr_bits) {
+		*gpr_bits = width;
 	}
+	const int bits = anal->config->bits;
+	if (width && width < bits) {
+		RRegItem *parent = r_reg_get_at (anal->reg, R_REG_TYPE_GPR, bits, BITS2BYTES (ri->offset));
+		if (parent) {
+			name = parent->name;
+		}
+	}
+	r_unref (ri);
 	return name;
 }
 
@@ -1221,27 +1224,26 @@ static bool var_is_written(const RAnalVar *var) {
 }
 
 static RAnalVar *get_stack_var(RAnal *anal, RAnalFunction *fcn, int delta, int access_size, int var_size, bool fuzzy, bool addr_taken) {
-	RAnalVar **it;
+	RAnalVar *enclosing = NULL, **it;
 	R_VEC_FOREACH (&fcn->vars, it) {
 		RAnalVar *var = *it;
-		bool is_stack = var->kind == R_ANAL_VAR_KIND_SPV || var->kind == R_ANAL_VAR_KIND_BPV;
+		const bool is_stack = var->kind == R_ANAL_VAR_KIND_SPV || var->kind == R_ANAL_VAR_KIND_BPV;
 		if (is_stack && var->delta == delta) {
 			return var;
 		}
-		if (fuzzy && is_stack && access_size > 0 && access_size < var_size && delta > var->delta && delta < var->delta + var_size) {
-			return var;
+		const bool narrow = fuzzy && access_size > 0 && access_size < var_size && delta < var->delta + var_size;
+		if (enclosing || !is_stack || delta <= var->delta
+			|| (!narrow && (!addr_taken || R_STR_ISEMPTY (var->type) || !var_is_written (var)))) {
+			continue;
 		}
-		// An address taken inside a variable the function stores to belongs to
-		// that variable: the store fixed the extent, and lea establishes none.
-		if (is_stack && addr_taken && delta > var->delta
-			&& R_STR_ISNOTEMPTY (var->type) && var_is_written (var)) {
-			const int extent = (int)(r_anal_type_bitsize (anal, var->type) / 8);
-			if (extent > 0 && delta < var->delta + extent) {
-				return var;
-			}
+		const int typed = R_STR_ISNOTEMPTY (var->type)? (int)(r_anal_type_bitsize (anal, var->type) / 8): 0;
+		const int extent = narrow? (typed > 0? R_MIN (typed, var_size): var_size): typed;
+		// An exact match later in the list wins over this enclosing candidate.
+		if (delta < var->delta + extent) {
+			enclosing = var;
 		}
 	}
-	return NULL;
+	return enclosing;
 }
 
 // True on RISC-style ISAs (ARM/MIPS/PPC/...) whose return address lives in a
@@ -1423,9 +1425,6 @@ static void extract_arg(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, const char
 		}
 	}
 
-	if (!RVecRArchValue_at (&op->srcs, 0) || !RVecRArchValue_at (&op->dsts, 0)) {
-		R_LOG_DEBUG ("Analysis didn't fill op->src/dst at 0x%" PFMT64x, op->addr);
-	}
 	if (op->stackop == R_ANAL_STACK_INC && !strcmp (anal->config->arch, "arm")) {
 		return;
 	}
@@ -1546,14 +1545,11 @@ static void extract_arg_at(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, const c
 	free (vartype);
 }
 
-// get_regname walks the register table, and the sources of one instruction do
-// not change between argument slots, so the caller resolves them once.
-static bool is_reg_in_src(const char *regname, RAnal *anal, const char *const *srcregs) {
+// Resolve register names once per instruction. An immediate can leave a hole.
+static bool is_reg_in_operands(const char *regname, RAnal *anal, const char *const *regs) {
 	int i;
 	for (i = 0; i < 3; i++) {
-		// an operand can occupy a slot without naming a register, an immediate
-		// for one, so a null name is not the end of the source list
-		if (srcregs[i] && r_anal_cc_location_uses (anal, regname, srcregs[i])) {
+		if (regs[i] && r_anal_cc_location_uses (anal, regname, regs[i])) {
 			return true;
 		}
 	}
@@ -1584,26 +1580,61 @@ static inline bool op_affect_dst(RAnalOp *op) {
 	}
 }
 
-static bool op_zeroes_reg(RAnalOp *op) {
+static bool op_writes_constant(RAnal *anal, RAnalOp *op, const RAnalValue *dst, int bits, bool dst_writeonly) {
 	const int type = op->type & R_ANAL_OP_TYPE_MASK;
-	if (type != R_ANAL_OP_TYPE_XOR && type != R_ANAL_OP_TYPE_SUB) {
+	if (type != R_ANAL_OP_TYPE_XOR && type != R_ANAL_OP_TYPE_SUB && type != R_ANAL_OP_TYPE_OR) {
 		return false;
 	}
-	RAnalValue *dst = RVecRArchValue_at (&op->dsts, 0);
-	RAnalValue *src = RVecRArchValue_at (&op->srcs, 0);
-	if (!src || !src->reg || !dst || !dst->reg || dst->memref) {
+	if (!dst || !dst->reg || dst->memref || op->cond != R_ANAL_CONDTYPE_AL) {
 		return false;
 	}
-	R_VEC_FOREACH (&op->srcs, src) {
-		if (src->memref || src->type == R_ANAL_VAL_IMM || (src->reg && strcmp (src->reg, dst->reg))) {
+	if (type != R_ANAL_OP_TYPE_XOR && (!bits || op->family != R_ANAL_OP_FAMILY_CPU)) {
+		return false;
+	}
+	// Small targets track writes bit by bit. Elsewhere require a full or zero-extending write.
+	const int full = anal->config->bits;
+	if (bits && full > 16 && bits < full) {
+		const char *arch = anal->config->arch;
+		if (bits != 32 || full != 64 || (strcmp (arch, "x86") && strcmp (arch, "arm"))) {
 			return false;
+		}
+	}
+	// A three-operand subtraction may shift or extend the second source.
+	if (type == R_ANAL_OP_TYPE_SUB && dst_writeonly) {
+		return false;
+	}
+	int regs = 0;
+	const RAnalValue *imm = NULL;
+	RAnalValue *src;
+	R_VEC_FOREACH (&op->srcs, src) {
+		if (src->memref || (src->reg && strcmp (src->reg, dst->reg))) {
+			return false;
+		}
+		if (src->type == R_ANAL_VAL_IMM) {
+			imm = src;
+		} else if (src->reg) {
+			regs++;
+		}
+	}
+	if (type == R_ANAL_OP_TYPE_OR) {
+		const ut64 mask = r_num_bitmask (bits);
+		return imm && (imm->imm & mask) == mask;
+	}
+	if (imm || !regs || regs > 2) {
+		return false;
+	}
+	if (type == R_ANAL_OP_TYPE_SUB) {
+		// SBB also reads the carry flag.
+		RListIter *iter;
+		r_list_foreach (op->access, iter, src) {
+			if ((src->access & R_PERM_R) && src->type == R_ANAL_VAL_REG && src->reg && strcmp (src->reg, dst->reg)) {
+				return false;
+			}
 		}
 	}
 	return true;
 }
 
-// in_src and in_dst are the only facts the branches below are built from, and
-// every caller already needs them, so they come in rather than being recomputed
 static bool is_used_like_arg(RAnalOp *op, bool op_dst_writeonly, bool in_src, bool in_dst) {
 	RAnalValue *dst = RVecRArchValue_at (&op->dsts, 0);
 	switch (op->type & R_ANAL_OP_TYPE_MASK) {
@@ -1612,20 +1643,12 @@ static bool is_used_like_arg(RAnalOp *op, bool op_dst_writeonly, bool in_src, bo
 	case R_ANAL_OP_TYPE_MOV:
 		return in_src || (in_dst && dst->memref);
 	case R_ANAL_OP_TYPE_CMOV:
-		return in_dst? false: in_src;
+		return in_src && !in_dst;
 	case R_ANAL_OP_TYPE_LEA:
 	case R_ANAL_OP_TYPE_LOAD:
 		return in_src;
-	case R_ANAL_OP_TYPE_XOR:
-		if (op_zeroes_reg (op)) {
-			return false;
-		}
-		//fallthrough
 	default:
-		if (op_affect_dst (op) && op_dst_writeonly) {
-			return in_src;
-		}
-		return in_dst || in_src;
+		return in_src || (in_dst && !(op_dst_writeonly && op_affect_dst (op)));
 	}
 }
 
@@ -1644,11 +1667,13 @@ static ut32 reg_overlap_mask(RAnal *anal, const RRegItem *arg, const char *name)
 }
 
 // The low two bits hold the argument state; higher bits track overwritten register bits.
-static bool is_used_small_reg_arg(RAnal *anal, RAnalOp *op, const RRegItem *arg, int *state, bool dst_writeonly) {
+static bool is_used_small_reg_arg(RAnal *anal, RAnalOp *op, const RRegItem *arg, int *state, bool dst_writeonly, const char *constant_reg) {
 	ut32 reads = 0, writes = 0;
 	RAnalValue *value;
 	const int type = op->type & R_ANAL_OP_TYPE_MASK;
-	if (op->access) {
+	if (constant_reg) {
+		writes = reg_overlap_mask (anal, arg, constant_reg);
+	} else if (op->access) {
 		RListIter *iter;
 		r_list_foreach (op->access, iter, value) {
 			if (value->type == R_ANAL_VAL_REG) {
@@ -1675,9 +1700,6 @@ static bool is_used_small_reg_arg(RAnal *anal, RAnalOp *op, const RRegItem *arg,
 			}
 		}
 	}
-	if (op_zeroes_reg (op)) {
-		reads = 0;
-	}
 	if (type == R_ANAL_OP_TYPE_CMOV) {
 		reads |= writes;
 		writes = 0;
@@ -1702,7 +1724,7 @@ static void reguse_append_hint(RAnal *anal, ut64 addr, const char *regname, cons
 static const char *reguse_regname_for_loc(RAnal *anal, RAnalOp *op, const char *loc, const char *opdreg) {
 	RAnalValue *src;
 	R_VEC_FOREACH (&op->srcs, src) {
-		const char *srcreg = get_regname (anal, src);
+		const char *srcreg = get_regname (anal, src, NULL);
 		if (srcreg && r_anal_cc_location_uses (anal, loc, srcreg)) {
 			return srcreg;
 		}
@@ -1854,7 +1876,7 @@ static int cc_loc_delta(RAnal *anal, const char *loc) {
 	return delta;
 }
 
-static void extract_dyncc_reguse(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, int *reg_set, const char *opdreg, bool op_dst_writeonly, const char *const *srcregs) {
+static void extract_dyncc_reguse(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, int *reg_set, const char *const *dstregs, bool op_dst_writeonly, const char *const *srcregs) {
 	const char *p = fcn->callconv;
 	for (; (p = strchr (p, '!')); p++) {
 		const char tag = p[1];
@@ -1873,11 +1895,11 @@ static void extract_dyncc_reguse(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, i
 			continue;
 		}
 		const int slot = R_ANAL_CC_DYNSLOT_BASE + dynslot;
-		const bool in_src = is_reg_in_src (loc, anal, srcregs);
-		const bool in_dst = opdreg && r_anal_cc_location_uses (anal, loc, opdreg);
+		const bool in_src = is_reg_in_operands (loc, anal, srcregs);
+		const bool in_dst = is_reg_in_operands (loc, anal, dstregs);
 		const bool is_arg = is_used_like_arg (op, op_dst_writeonly, in_src, in_dst);
 		if (is_arg && reg_set[slot] != 2) {
-			const char *regname = reguse_regname_for_loc (anal, op, loc, opdreg);
+			const char *regname = reguse_regname_for_loc (anal, op, loc, dstregs[0]);
 			reguse_append_hint (anal, op->addr, regname, name);
 			reg_set[slot] = 1;
 		} else if (in_src || in_dst) {
@@ -1891,7 +1913,7 @@ static bool op_forwards_args(RAnalFunction *fcn, RAnalOp *op) {
 	// full opcode: a low-nibble check aliases MUL (0x14) with UCALL
 	const int type = op->type & 0xffff;
 	if (type == R_ANAL_OP_TYPE_CALL || type == R_ANAL_OP_TYPE_UCALL) {
-		return true;
+		return op->jump != UT64_MAX || op->ptr != UT64_MAX;
 	}
 	return type == R_ANAL_OP_TYPE_JMP && op->jump != UT64_MAX && !r_anal_function_contains (fcn, op->jump);
 }
@@ -1987,39 +2009,69 @@ static int positional_reg_args(RAnalFunction *f) {
 	return n;
 }
 
+// A previous pass numbered sparse arguments densely. Move a later slot back
+// to its convention name when a newly discovered earlier argument needs it.
+static bool free_forwarded_arg_name(RAnalFunction *fcn, const char *name, int slot) {
+	RAnalVar *taken = r_anal_function_get_var_byname (fcn, name);
+	if (!taken) {
+		return true;
+	}
+	if (!taken->isarg || taken->kind != R_ANAL_VAR_KIND_REG) {
+		return false;
+	}
+	const int next = cc_reg_index (fcn->anal, fcn->callconv, taken->regname);
+	// Strictly increasing, bounded by the register argument sequence.
+	if (next <= slot) {
+		return false;
+	}
+	r_strf_var (newname, 32, "arg%d", next + 1);
+	return free_forwarded_arg_name (fcn, newname, next) && r_anal_var_rename (fcn->anal, taken, newname);
+}
+
 R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int *reg_set, int *count) {
 	int i = 0, argc = 0;
 	R_RETURN_IF_FAIL (anal && op && fcn);
-	RAnalValue *dst = RVecRArchValue_at (&op->dsts, 0);
-	const char *srcregs[3];
-	int si;
-	for (si = 0; si < 3; si++) {
-		RAnalValue *s = RVecRArchValue_at (&op->srcs, si);
-		srcregs[si] = s? get_regname (anal, s): NULL;
-	}
-	const char *opdreg = dst ? get_regname (anal, dst) : NULL;
-	const bool op_dst_writeonly = r_arch_info (anal->arch, R_ARCH_INFO_WODST) == 1;
-	const int size = (fcn->bits ? fcn->bits : anal->config->bits) / 8;
 	if (!fcn->callconv) {
 		R_LOG_DEBUG ("No calling convention for function '%s' to extract register arguments", fcn->name);
 		return;
 	}
+	RAnalValue *dst = RVecRArchValue_at (&op->dsts, 0);
+	int dst_bits;
+	const char *opdreg = get_regname (anal, dst, &dst_bits);
+	const char *dstregs[3] = { opdreg };
+	if ((op->type & R_ANAL_OP_TYPE_MASK) == R_ANAL_OP_TYPE_LOAD) {
+		size_t di;
+		for (di = 1; di < R_ARRAY_SIZE (dstregs) && di < RVecRArchValue_length (&op->dsts); di++) {
+			dstregs[di] = get_regname (anal, RVecRArchValue_at (&op->dsts, di), NULL);
+		}
+	}
+	const bool writeonly = r_arch_info (anal->arch, R_ARCH_INFO_WODST) == 1;
+	const char *constant_reg = op_writes_constant (anal, op, dst, dst_bits, writeonly)? dst->reg: NULL;
+	const bool op_dst_writeonly = writeonly || constant_reg;
+	const char *srcregs[3] = {0};
+	if (!constant_reg) {
+		size_t si;
+		for (si = 0; si < R_ARRAY_SIZE (srcregs) && si < RVecRArchValue_length (&op->srcs); si++) {
+			srcregs[si] = get_regname (anal, RVecRArchValue_at (&op->srcs, si), NULL);
+		}
+	}
+	const int size = (fcn->bits ? fcn->bits : anal->config->bits) / 8;
 	const RAnalArgSeq *seq = argseq_of (anal, fcn->callconv);
-	char *fname = r_type_func_key (anal->sdb_types, fcn->name);
+	// the prototype lookup is costly and most instructions never need it
+	char *fname = NULL;
+	bool fname_done = false;
 	Sdb *TDB = anal->sdb_types;
 	const int max_count = seq->max_arg;
 	const bool scan_args = max_count > 0 && *count < max_count;
-	if (fname) {
-		argc = func_fixed_args (TDB, fname);
-	}
 
 	if (scan_args && op_forwards_args (fcn, op)) {
+		fname = r_type_func_key (TDB, fcn->name);
 		int callee_rargs = 0;
 		char *callee = NULL;
 		ut64 offset = op->jump == UT64_MAX ? op->ptr : op->jump;
 		// a plt stub has no args of its own: a sym.plt.X flag names the local
 		// function it forwards to, so resolve the args at sym.X instead
-		if (anal->flb.f && offset != UT64_MAX) {
+		if (anal->flb.f) {
 			RFlagItem *sf = r_flag_get_by_spaces (anal->flb.f, false, offset, R_FLAGS_FS_SYMBOLS, NULL);
 			if (sf && sf->name && r_str_startswith (sf->name, "sym.plt.")) {
 				char *tn = r_str_newf ("sym.%s", sf->name + strlen ("sym.plt."));
@@ -2093,6 +2145,9 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 			const int regsize = reg && reg->size > 0? BITS2BYTES (reg->size): size;
 			r_unref (reg);
 			RAnalVar *var = r_anal_function_set_var (fcn, delta, R_ANAL_VAR_KIND_REG, type, regsize, true, vname);
+			if (!var && !old_var && r_anal_var_is_default_argname (vname) && free_forwarded_arg_name (fcn, vname, i)) {
+				var = r_anal_function_set_var (fcn, delta, R_ANAL_VAR_KIND_REG, type, regsize, true, vname);
+			}
 			if (var && var->argnum < 0) {
 				var->argnum = *count;
 				(*count)++;
@@ -2126,8 +2181,8 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 		if (!regname) {
 			continue;
 		}
-		const bool in_src = is_reg_in_src (regname, anal, srcregs);
-		const bool in_dst = opdreg && r_anal_cc_location_uses (anal, regname, opdreg);
+		const bool in_src = is_reg_in_operands (regname, anal, srcregs);
+		const bool in_dst = is_reg_in_operands (regname, anal, dstregs);
 		int delta = 0;
 		RAnalVar *var = NULL;
 		RRegItem *reg = anal->config->bits <= 16? r_reg_get (anal->reg, regname, -1): NULL;
@@ -2141,7 +2196,7 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 			continue;
 		}
 		const int regsize = reg && reg->size > 0? BITS2BYTES (reg->size): size;
-		bool is_arg = partial? is_used_small_reg_arg (anal, op, reg, &reg_set[slot], op_dst_writeonly)
+		bool is_arg = partial? is_used_small_reg_arg (anal, op, reg, &reg_set[slot], op_dst_writeonly, constant_reg)
 			: is_used_like_arg (op, op_dst_writeonly, in_src, in_dst);
 		if (is_arg) {
 			delta = reg? reg->index: cc_loc_delta (anal, regname);
@@ -2170,6 +2225,11 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 			char *name = NULL;
 			// only the integer sequence indexes a prototype: the position of
 			// a float depends on an interleaving the code cannot see
+			if (!fp && !fname_done) {
+				fname_done = true;
+				fname = r_type_func_key (TDB, fcn->name);
+				argc = fname? func_fixed_args (TDB, fname): 0;
+			}
 			if (!fp && (n < argc) && fname) {
 				type = r_type_func_args_type (TDB, fname, n);
 				vname = r_type_func_args_name (TDB, fname, n);
@@ -2214,9 +2274,9 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 	const bool is_dyncc = r_str_startswith (fcn->callconv, "dyncc:");
 	const char *selfreg = r_anal_cc_roleloc (anal, fcn->callconv, is_dyncc? "T": "self");
 	const char *errorreg = r_anal_cc_roleloc (anal, fcn->callconv, is_dyncc? "E": "error");
-	const bool in_src = selfreg && is_reg_in_src (selfreg, anal, srcregs);
-	const bool in_dst = selfreg && opdreg && r_anal_cc_location_uses (anal, selfreg, opdreg);
-	const bool err_in_src = errorreg && is_reg_in_src (errorreg, anal, srcregs);
+	const bool in_src = selfreg && is_reg_in_operands (selfreg, anal, srcregs);
+	const bool in_dst = selfreg && is_reg_in_operands (selfreg, anal, dstregs);
+	const bool err_in_src = errorreg && is_reg_in_operands (errorreg, anal, srcregs);
 	const bool gated = !strcmp (fcn->callconv, "swift")
 		&& (in_src || in_dst || err_in_src || STR_EQUAL (opdreg, selfreg) || STR_EQUAL (opdreg, errorreg));
 	const int roles = gated? function_swift_roles (anal, fcn): R_BIN_SWIFT_ROLE_ANY;
@@ -2236,7 +2296,7 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 			}
 			r_meta_set_string (anal, R_META_TYPE_VARTYPE, op->addr, "self");
 			*count += is_dyncc;
-		} else if (!spill && (in_src || STR_EQUAL (opdreg, selfreg))) {
+		} else if (!spill && (in_src || in_dst)) {
 			reg_set[i] = 2;
 		}
 	}
@@ -2266,7 +2326,7 @@ R_API void r_anal_extract_rarg(RAnal *anal, RAnalOp *op, RAnalFunction *fcn, int
 		}
 	}
 	if (is_dyncc) {
-		extract_dyncc_reguse (anal, fcn, op, reg_set, opdreg, op_dst_writeonly, srcregs);
+		extract_dyncc_reguse (anal, fcn, op, reg_set, dstregs, op_dst_writeonly, srcregs);
 	}
 	free (fname);
 }
@@ -2284,7 +2344,7 @@ R_API void r_anal_extract_vars(RAnal *anal, RAnalFunction *fcn, RAnalOp *op) {
 		extract_arg (anal, fcn, op, bpreg, "+", R_ANAL_VAR_KIND_BPV);
 		extract_arg (anal, fcn, op, bpreg, "-", R_ANAL_VAR_KIND_BPV);
 	}
-	const char *spreg = r_reg_alias_getname (anal->reg, R_REG_ALIAS_SP);
+	const char *spreg = (fcn->stack != INT_MAX)? r_reg_alias_getname (anal->reg, R_REG_ALIAS_SP): NULL;
 	if (spreg) {
 		extract_arg (anal, fcn, op, spreg, "+", R_ANAL_VAR_KIND_SPV);
 	}

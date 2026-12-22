@@ -6,6 +6,7 @@
 typedef struct {
 	ut64 deadline;
 	const RSocketHTTPClientOptions *options;
+	bool native_only;
 } SocketIOControl;
 
 static inline bool socket_io_active(const SocketIOControl *control) {

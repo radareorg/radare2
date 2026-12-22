@@ -124,15 +124,23 @@ d "li t1, 0" 0143 0x100
 d "li a2, 0" 0146 0x100
 d "li a0, 0" 0145 0x100
 d "j 0x176" 25a8 0x13e
-d "mul a4, a0, a2" 3307c502 0x140
-d "mulhu t1, a2, a2" 3333c602 0x140
+ad "mul a4, a0, a2" 3307c502 0x140
+ad "mulh a0, a1, a2" 3395c502
+ad "mulhsu a3, a1, a2" b3a6c502
+adE "mulhu a4, a1, a2" 33b7c502
+ad "div a0, a1, a2" 33c5c502
+ad "rem a3, a1, a2" b3e6c502
+ad "divu a4, a1, a2" 33d7c502
+ad "remu a5, a1, a2" b3f7c502
+aE "c.nop" 0100
+ad "mulhu t1, a2, a2" 3333c602 0x140
 d "slli a4, a4, 0x1" 0607 0x140
-d "mul a7, a5, a6" b3880703 0x140
+ad "mul a7, a5, a6" b3880703 0x140
 d "add t1, t1, a4" 3a93 0x140
-d "mul a3, a2, a2" b306c602 0x140
+ad "mul a3, a2, a2" b306c602 0x140
 d "slli a7, a7, 0x1" 8608 0x140
-d "mulhu t3, a6, a6" 333e0803 0x140
-d "mul a4, a6, a6" 33070803 0x140
+ad "mulhu t3, a6, a6" 333e0803 0x140
+ad "mul a4, a6, a6" 33070803 0x140
 d "add t3, t3, a7" 469e 0x140
 d "add t5, t1, t3" 330fc301 0x140
 d "add t4, a3, a4" b38ee600 0x140
@@ -148,14 +156,14 @@ d "sub a3, t3, a3" b306de40 0x180
 d "sltu a4, a7, a4" 33b7e800 0x180
 d "add a3, a3, s5" d696 0x180
 d "add a3, a3, a4" ba96 0x180
-d "mul a5, a5, a2" b387c702 0x180
+ad "mul a5, a5, a2" b387c702 0x180
 d "slli t1, a3, 0x8" 13938600 0x180
 d "addi a1, a1, 1" 8505 0x180
-d "mul a4, a0, a6" 33070503 0x180
+ad "mul a4, a0, a6" 33070503 0x180
 d "srai a0, a3, 0x18" 13d58641 0x180
-d "mulhu a3, a6, a2" b336c802 0x180
+ad "mulhu a3, a6, a2" b336c802 0x180
 d "add a4, a4, a5" 3e97 0x180
-d "mul a6, a6, a2" 3308c802 0x180
+ad "mul a6, a6, a2" 3308c802 0x180
 d "add a4, a4, a3" 3697 0x180
 d "srli a2, a7, 0x18" 13d68801 0x180
 d "slli a4, a4, 0x1" 0607 0x180
@@ -181,3 +189,80 @@ d "addi ra, ra, 1" 8500 0x1c0
 d "andi s2, s2, 255" 1379f90f 0x1c0
 d "mv t2, a4" ba83 0x1c0
 d "add t6, t6, a3" b69f 0x1c0
+
+a "MuLhSu X10, X11, X12" 33a5c502
+ad "slli t0, t1, 0x1f" 9312f301
+
+!a "add a0,a1,a2,a3"
+!a "lw a0,0(a1,a2)"
+!a "jalr ra,0(a0),a1"
+!a "ecall junk"
+!a "nop x"
+!a "ret x"
+!a "mv a0,a1,a2"
+!a "jinf junk"
+!a "mulw a0, a1, a2"
+!a "divw a0, a1, a2"
+!a "remuw a0, a1, a2"
+!a "mulhsu a0, a1, x32"
+!a "mulhu a0, a1, 0xyz"
+!a "mulh a0, (a1), a2"
+!a "slli t0, t1, 32"
+!a "ld a0, 0(a1)"
+
+ad "csrrw a0, mstatus, a1" 73950530
+ad "csrrci a0, mcause, 31" 73f52f34
+ad "csrr a0, sbadaddr" 73253014
+a "csrr a0, stval" 73253014
+ad "rdcycleh a0" 732500c8
+ad "fence" 0f00f00f
+ad "fence rw, rw" 0f003003
+ad "fence r, w" 0f001002
+ad "fence 0, rw" 0f003000
+ad "fence.i" 0f100000
+ad "lr.w.aq a0, (a1)" 2fa50514
+ad "sc.w a0, a1, (a2)" 2f25b618
+!a "lr.d a0, (a1)"
+!a "amoadd.w a0, a1, 4(a2)"
+!a "amoadd.w a0, a1, a2"
+!a "fence rx, w"
+!a "fence r"
+
+ad "flw fa0, 4(a1)" 07a54500
+ad "fsw fs0, -4(sp)" 272e81fe
+adE "fadd.s fa0, fa1, fa2" 53f5c500
+ad "fsqrt.s fa0, fa1, rtz" 53950558
+ad "fcvt.w.s a0, fa0, rtz" 531505c0
+ad "fmv.s fa0, fa1" 5385b520
+ad "feq.s a0, fa0, fa1" 5325b5a0
+a "fmv.w.x fa0, a1" 538505f0
+a "fmv.x.w a0, fa1" 538505e0
+!a "fcvt.l.s a0, fa0"
+!a "fmv.x.d a0, fa0"
+!a "fsw fa0, 0(fa1)"
+!a "add a0, fa1, fa2"
+!a "fadd.s fa0, a1, fa2"
+!a "fsqrt.s f32, f1"
+
+a "c.jal 0x20" 0520
+a "c.flw fa0, 8(a1)" 8865
+a "c.fswsp ft0, 252(sp)" 82ff
+a "c.srli a0, 31" 7d81
+a "c.lw a5, 124(s1)" fc5c
+a "c.swsp ra, 8(sp)" 06c4
+a "c.addi4spn s1, sp, 1020" e41f
+a "c.addi16sp sp, -512" 0171
+a "c.addi sp, sp, -16" 4111
+a "c.addi16sp 48" 4561
+a "c.lui a0, 1" 0565
+a "c.andi a1, -32" 8199
+!a "c.andi a1, 32"
+!a "c.lui a0, 0x1000"
+!a "c.lui sp, 1"
+!a "c.addi4spn a0, sp, 0"
+!a "c.addi16sp sp, 17"
+!a "c.lw a0, 2(a1)"
+!a "c.lwsp a0, 8(a1)"
+!a "c.slli a0, 32"
+!a "c.ld a0, 8(a1)"
+!a "c.addiw a0, 1"

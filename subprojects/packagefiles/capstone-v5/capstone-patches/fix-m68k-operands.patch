@@ -1,0 +1,136 @@
+diff --git a/arch/M68K/M68KInstPrinter.c b/arch/M68K/M68KInstPrinter.c
+--- a/arch/M68K/M68KInstPrinter.c
++++ b/arch/M68K/M68KInstPrinter.c
+@@ -130,2 +130,11 @@
+
++static void printDisplacement(SStream* O, uint32_t value)
++{
++	if ((int32_t)value < 0) {
++		SStream_concat(O, "-$%x", 0u - value);
++	} else {
++		SStream_concat(O, "$%x", value);
++	}
++}
++
+ static void printAddressingMode(SStream* O, unsigned int pc, const cs_m68k* inst, const cs_m68k_op* op)
+@@ -173,20 +182,28 @@
+ #endif
+-			 }
+-			 SStream_concat(O, "#$%x", (unsigned int)op->imm);
+-			 break;
+-		case M68K_AM_PCI_INDEX_8_BIT_DISP:
+-			SStream_concat(O, "$%x(pc,%s%s.%c)", pc + 2 + op->mem.disp, s_spacing, getRegName(op->mem.index_reg), op->mem.index_size ? 'l' : 'w');
+-			break;
+-		case M68K_AM_AREGI_INDEX_8_BIT_DISP:
+-			SStream_concat(O, "%s$%x(%s,%s%s.%c)", op->mem.disp < 0 ? "-" : "", abs(op->mem.disp), getRegName(op->mem.base_reg), s_spacing, getRegName(op->mem.index_reg), op->mem.index_size ? 'l' : 'w');
+-			break;
+-		case M68K_AM_PCI_INDEX_BASE_DISP:
+-		case M68K_AM_AREGI_INDEX_BASE_DISP:
+-
+-			if (op->address_mode == M68K_AM_PCI_INDEX_BASE_DISP) {
+-				SStream_concat(O, "$%x", pc + 2 + op->mem.in_disp);
+-			} else {
+-				if (op->mem.in_disp > 0)
+-					SStream_concat(O, "$%x", op->mem.in_disp);
+-			}
++			 }
++			 SStream_concat(O, "#$%x", (unsigned int)op->imm);
++			 break;
++		case M68K_AM_PCI_INDEX_8_BIT_DISP:
++			SStream_concat(O, "$%x(pc,%s%s.%c", pc + 2 + op->mem.disp, s_spacing, getRegName(op->mem.index_reg), op->mem.index_size ? 'l' : 'w');
++			if (op->mem.scale > 1) {
++				SStream_concat(O, "%s*%s%d", s_spacing, s_spacing, op->mem.scale);
++			}
++			SStream_concat0(O, ")");
++			break;
++		case M68K_AM_AREGI_INDEX_8_BIT_DISP:
++			SStream_concat(O, "%s$%x(%s,%s%s.%c", op->mem.disp < 0 ? "-" : "", abs(op->mem.disp), getRegName(op->mem.base_reg), s_spacing, getRegName(op->mem.index_reg), op->mem.index_size ? 'l' : 'w');
++			if (op->mem.scale > 1) {
++				SStream_concat(O, "%s*%s%d", s_spacing, s_spacing, op->mem.scale);
++			}
++			SStream_concat0(O, ")");
++			break;
++		case M68K_AM_PCI_INDEX_BASE_DISP:
++		case M68K_AM_AREGI_INDEX_BASE_DISP:
++
++			if (op->address_mode == M68K_AM_PCI_INDEX_BASE_DISP) {
++				SStream_concat(O, "$%x", pc + 2 + op->mem.in_disp);
++			} else {
++				if (op->mem.in_disp > 0)
++					printDisplacement(O, op->mem.in_disp);
++			}
+
+@@ -216,8 +233,8 @@
+
+-			if (op->address_mode == M68K_AM_PC_MEMI_POST_INDEX || op->address_mode == M68K_AM_PC_MEMI_PRE_INDEX) {
+-				SStream_concat(O, "$%x", pc + 2 + op->mem.in_disp);
+-			} else {
+-				if (op->mem.in_disp > 0)
+-					SStream_concat(O, "$%x", op->mem.in_disp);
+-			}
++			if (op->address_mode == M68K_AM_PC_MEMI_POST_INDEX || op->address_mode == M68K_AM_PC_MEMI_PRE_INDEX) {
++				SStream_concat(O, "$%x", pc + 2 + op->mem.in_disp);
++			} else {
++				if (op->mem.in_disp > 0)
++					printDisplacement(O, op->mem.in_disp);
++			}
+
+@@ -242,4 +259,6 @@
+
+-			if (op->mem.out_disp > 0)
+-			    SStream_concat(O, ",%s$%x", s_spacing, op->mem.out_disp);
++			if (op->mem.out_disp > 0) {
++				SStream_concat(O, ",%s", s_spacing);
++				printDisplacement(O, op->mem.out_disp);
++			}
+
+diff --git a/arch/M68K/M68KDisassembler.c b/arch/M68K/M68KDisassembler.c
+--- a/arch/M68K/M68KDisassembler.c
++++ b/arch/M68K/M68KDisassembler.c
+@@ -329,4 +329,4 @@
+
+-		op->mem.in_disp = EXT_BASE_DISPLACEMENT_PRESENT(extension) ? (EXT_BASE_DISPLACEMENT_LONG(extension) ? read_imm_32(info) : read_imm_16(info)) : 0;
+-		op->mem.out_disp = EXT_OUTER_DISPLACEMENT_PRESENT(extension) ? (EXT_OUTER_DISPLACEMENT_LONG(extension) ? read_imm_32(info) : read_imm_16(info)) : 0;
++		op->mem.in_disp = EXT_BASE_DISPLACEMENT_PRESENT(extension) ? (EXT_BASE_DISPLACEMENT_LONG(extension) ? read_imm_32(info) : make_int_16(read_imm_16(info))) : 0;
++		op->mem.out_disp = EXT_OUTER_DISPLACEMENT_PRESENT(extension) ? (EXT_OUTER_DISPLACEMENT_LONG(extension) ? read_imm_32(info) : make_int_16(read_imm_16(info))) : 0;
+
+@@ -1464,3 +1464,3 @@
+ {
+-	build_re_1(info, M68K_INS_BCHG, 1);
++	build_re_1(info, M68K_INS_BCHG, (info->ir & 0x38) ? 1 : 4);
+ }
+@@ -1469,3 +1469,3 @@
+ {
+-	build_imm_ea(info, M68K_INS_BCHG, 1, read_imm_8(info));
++	build_imm_ea(info, M68K_INS_BCHG, (info->ir & 0x38) ? 1 : 4, read_imm_8(info));
+ }
+@@ -1474,3 +1474,3 @@
+ {
+-	build_re_1(info, M68K_INS_BCLR, 1);
++	build_re_1(info, M68K_INS_BCLR, (info->ir & 0x38) ? 1 : 4);
+ }
+@@ -1479,3 +1479,3 @@
+ {
+-	build_imm_ea(info, M68K_INS_BCLR, 1, read_imm_8(info));
++	build_imm_ea(info, M68K_INS_BCLR, (info->ir & 0x38) ? 1 : 4, read_imm_8(info));
+ }
+@@ -1563,3 +1563,3 @@
+ {
+-	build_re_1(info, M68K_INS_BSET, 1);
++	build_re_1(info, M68K_INS_BSET, (info->ir & 0x38) ? 1 : 4);
+ }
+@@ -1568,3 +1568,3 @@
+ {
+-	build_imm_ea(info, M68K_INS_BSET, 1, read_imm_8(info));
++	build_imm_ea(info, M68K_INS_BSET, (info->ir & 0x38) ? 1 : 4, read_imm_8(info));
+ }
+@@ -1589,3 +1589,3 @@
+ {
+-	build_re_1(info, M68K_INS_BTST, 4);
++	build_re_1(info, M68K_INS_BTST, (info->ir & 0x38) ? 1 : 4);
+ }
+@@ -1594,3 +1594,3 @@
+ {
+-	build_imm_ea(info, M68K_INS_BTST, 1, read_imm_8(info));
++	build_imm_ea(info, M68K_INS_BTST, (info->ir & 0x38) ? 1 : 4, read_imm_8(info));
+ }

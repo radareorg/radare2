@@ -247,6 +247,24 @@ jeje~jojo
 EOF
 RUN
 
+NAME=escaped tilde is literal before question marks
+FILE=--
+CMDS=<<EOF
+?e a\~??
+?e '~??'
+EOF
+EXPECT=<<EOF
+a~??
+~??
+EOF
+RUN
+
+NAME=quoted tilde does not hide grep help
+FILE=--
+CMDS=?e "~?"~??
+REGEXP_OUT=show this help message
+RUN
+
 # Basic grep.
 NAME=px~:1[1]
 FILE=malloc://1024
@@ -366,7 +384,7 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=?e~[0]
+NAME=grep selects the first and second columns
 FILE=malloc://1024
 CMDS=<<EOF
 ?e hello world~[0]
@@ -431,6 +449,17 @@ i~:-1
 ?e 0\n1\n2~:0..2~:1..3~?
 ?e aa\nbb cc~[1]~:0
 ?e aa\nbb cc~:0~[1]~?
+?e a\nb FUNC\nc FUNC\nd~FUNC:-1
+?e a\nb FUNC\nc FUNC\nd~FUNC:-2
+?e a\nb FUNC\nc FUNC\nd~FUNC:0..-1
+?e a\nb FUNC\nc FUNC\nd~FUNC:-3
+?e a\nb FUNC\nc FUNC\nd~FUNC:0..-3
+?e a\nb FUNC\nc FUNC\nd~FUNC:-2..~?
+?e a\nb FUNC\nc FUNC\nd~FUNC:-2..-1
+?e a\nb\nc~:0..3?
+?e a\nb\nc~:1..3?
+?e a\nb\nc~:-100..
+?e a\nb\nc~:-100..-1
 EOF
 EXPECT=<<EOF
 fd       3
@@ -456,6 +485,28 @@ block    0x100
 1
 cc
 0
+c FUNC
+b FUNC
+b FUNC
+2
+b FUNC
+3
+2
+a
+b
+c
+a
+b
+EOF
+RUN
+
+NAME=reversed grep range
+CMDS=<<EOF
+?e a\nb\nc\nd~:-2..1
+?e a\nb\nc\nd~$~:-2..1
+?e a b\nc d\ne f~:-2..1[0]
+EOF
+EXPECT=<<EOF
 EOF
 RUN
 
@@ -577,17 +628,6 @@ RUN
 
 NAME=colgrep
 CMDS=<<EOF
-?e hello world~[0]
-?e hello world~[1]
-EOF
-EXPECT=<<EOF
-hello
-world
-EOF
-RUN
-
-NAME=colgrep
-CMDS=<<EOF
 ?e a\na b\na b c~[0]
 ?e a\na b\na b c~[1]
 ?e a\na b\na b c~[2]
@@ -680,6 +720,7 @@ CMDS=<<EOF
 ?e 3\n2\n4\n1~$!!
 ?e 12y\n12x~$
 ?e -1\n2\n-2~$
+?e 9223372036854775808\n9\n010\n-1\n0~$
 EOF
 EXPECT=<<EOF
 -- alphabetical sort --
@@ -702,6 +743,11 @@ EXPECT=<<EOF
 -2
 -1
 2
+-1
+0
+010
+9
+9223372036854775808
 EOF
 RUN
 
@@ -775,6 +821,30 @@ EXPECT=<<EOF
 
 </html>
 
+EOF
+RUN
+
+NAME=mixed numeric and text sort has stable order
+CMDS=<<EOF
+?e 1a\n9\n10~$
+?e 10\n1a\n9~$
+?e 9\n1a\n10~$
+?e 1\nb\n2\na~$
+EOF
+EXPECT=<<EOF
+9
+10
+1a
+9
+10
+1a
+9
+10
+1a
+1
+2
+a
+b
 EOF
 RUN
 
@@ -1011,6 +1081,7 @@ ecd
 e scr.color=1
 ec label blue
 ?e entry:\nloc.00401000:\n0:\n$done: return 42\x3b~:))
+?e goto entry\x3b\n\x20goto\tloc_42 \x3b\ngoto *ptr\x3b~:))
 ?en eof_label:~:))
 ?e
 ?e \x20leading:\n\tindented:\nword label:\nlabel :\n:\nplain~:))
@@ -1024,6 +1095,9 @@ EXPECT=<<EOF
 [34mloc.00401000:[0m
 [34m0:[0m
 [34m$done:[0m [35mreturn[0m [32m42[0m;
+[35mgoto[0m [34mentry[0m;
+ [35mgoto[0m	[34mloc_42[0m ;
+[35mgoto[0m *ptr;
 [34meof_label:[0m
  leading:
 	indented:
@@ -1055,6 +1129,36 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=single dot is literal text
+CMDS=<<EOF
+?e .text\ntext\nother~.text
+?e .!text\ntext\nother~.!text
+EOF
+EXPECT=<<EOF
+.text
+.!text
+EOF
+RUN
+
+NAME=comma-only grep words keep modifiers active
+CMDS=<<EOF
+?e b\na~$,
+?e a\nb\nc~$,?
+?e 2\n3\n1~$,
+?e b\na~$,[0]
+EOF
+EXPECT=<<EOF
+a
+b
+3
+1
+2
+3
+a
+b
+EOF
+RUN
+
 NAME=json indent with escaped backslash before the closing quote
 FILE=malloc://512
 CMDS=<<EOF
@@ -1071,5 +1175,46 @@ EXPECT=<<EOF
 }
 k: v\\
 c: x\"y
+EOF
+RUN
+
+NAME=color grep matches visible text
+CMDS=<<EOF
+e scr.color=0
+e scr.color.grep=true
+?e \x1b[32mhello\x1b[0m~32?
+?e \x1b[32mhello\x1b[0m~+32?
+?e \x1b[32mhello\x1b[0m~+HELLO
+?e \x1b[32mhello\x1b[0m~^hello?
+?e \x1b[32mhello\x1b[0m~hello$?
+?e \x1b[32mhello world \x1b[0m~[2]?
+?e \x1b[1\x3b32mhello world\x1b[0m~hello[1]
+EOF
+EXPECT=<<EOF
+0
+0
+[32mhello[0m
+1
+1
+0
+world
+EOF
+RUN
+
+NAME=grep zoom width is bounded
+FILE=malloc://64
+CMDS=<<EOF
+?e abcdefgh~<2
+px 8~<99999999
+?e done
+EOF
+EXPECT=<<EOF
+aceg
+    - offset -   0 1  2 3  4 5  6 7  8 9  A B  C D  E F  0123456789ABCDEF
+0x00000000  0000 0000 0000 0000                      ........
+done
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid zoom width 99999999 (0..4096)
 EOF
 RUN

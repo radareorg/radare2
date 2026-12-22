@@ -25,6 +25,7 @@
 // #include "disassemble.h"
 #include "tic6x.h"
 #include "r_util.h"
+#include "../tic6x_slot.h"
 // #include "libiberty.h"
 
 /* Define the instruction format table.  */
@@ -231,6 +232,43 @@ tic6x_check_fetch_packet_header (unsigned char *fp,
   return true;
 }
 
+static void tic6x_operand_json(PJ *pj, const tic6x_operand_info *arg, const char *text, bool pcrel, bfd_vma target) {
+	pj_o (pj);
+	if (arg->form >= tic6x_operand_mem_short && arg->form <= tic6x_operand_mem_deref) {
+		pj_ks (pj, "type", "mem");
+	} else if (arg->form >= tic6x_operand_reg && arg->form <= tic6x_operand_ctrl) {
+		pj_ks (pj, "type", "reg");
+	} else if (arg->form == tic6x_operand_func_unit) {
+		pj_ks (pj, "type", "unit");
+	} else {
+		pj_ks (pj, "type", "imm");
+	}
+	if (pcrel) {
+		pj_kn (pj, "value", target);
+	} else {
+		pj_ks (pj, "value", text);
+	}
+	if (arg->size) {
+		pj_ki (pj, "size", arg->size);
+	}
+	if (arg->rw) {
+		pj_ki (pj, "rw", arg->rw);
+	}
+	if (arg->low_first) {
+		pj_ka (pj, "cycles");
+		pj_i (pj, arg->low_first);
+		pj_i (pj, arg->low_last);
+		pj_end (pj);
+	}
+	if (arg->high_first) {
+		pj_ka (pj, "high_cycles");
+		pj_i (pj, arg->high_first);
+		pj_i (pj, arg->high_last);
+		pj_end (pj);
+	}
+	pj_end (pj);
+}
+
 /* Disassemble the instruction at ADDR and print it using
    INFO->FPRINTF_FUNC and INFO->STREAM, returning the number of bytes
    consumed.  */
@@ -239,7 +277,7 @@ int
 print_insn_tic6x (bfd_vma addr, struct disassemble_info *info)
 {
   int status;
-  eprintf ("PIRI\n");
+  Tic6xSlot *slot = info->application_data;
   bfd_vma fp_addr;
   bfd_vma fp_offset;
   unsigned char fp[32];
@@ -259,7 +297,6 @@ print_insn_tic6x (bfd_vma addr, struct disassemble_info *info)
   if (status)
     {
       info->memory_error_func (status, addr, info);
-  eprintf ("memerr\n");
       return -1;
     }
 
@@ -274,6 +311,9 @@ print_insn_tic6x (bfd_vma addr, struct disassemble_info *info)
 	bad_offset = true;
       if (fp_offset == 28)
 	{
+	  if (slot) {
+	    slot->header = true;
+	  }
 	  info->bytes_per_chunk = 4;
 	  info->fprintf_func (info->stream, "<fetch packet header 0x%.8x>",
 			      header.header);
@@ -310,6 +350,9 @@ print_insn_tic6x (bfd_vma addr, struct disassemble_info *info)
   else
     opcode = tic6x_extract_32 (fp + fp_offset, info);
 
+  if (slot) {
+    slot->more = num_bits == 16? header.p_bits[fp_offset >> 1]: (opcode & 1) != 0;
+  }
   for (opcode_id = 0; opcode_id < tic6x_opcode_max; opcode_id++)
     {
       const tic6x_opcode *const opc = &tic6x_opcode_table[opcode_id];
@@ -474,7 +517,9 @@ print_insn_tic6x (bfd_vma addr, struct disassemble_info *info)
 	 indicate the instruction is in parallel with the *previous*
 	 instruction.  Thus, we must find the p-bit for the previous
 	 instruction.  */
-      if (num_bits == 16 && (fp_offset & 0x2) == 2)
+      if (slot)
+        p_bit = false;
+      else if (num_bits == 16 && (fp_offset & 0x2) == 2)
 	{
 	  /* This is the logically second (most significant; second in
 	     fp_offset terms because fp_offset relates to logical not
@@ -1503,6 +1548,28 @@ print_insn_tic6x (bfd_vma addr, struct disassemble_info *info)
 	continue;
 
       info->bytes_per_chunk = num_bits / 8;
+      if (slot) {
+        slot->name = opc->name;
+        if (slot->pj) {
+          pj_ka (slot->pj, "operands");
+          for (op_num = 0; op_num < num_operands; op_num++) {
+            tic6x_operand_json (slot->pj, &opc->operand_info[op_num], operands[op_num],
+              operands_pcrel[op_num], operands_addresses[op_num]);
+          }
+          pj_end (slot->pj);
+        }
+        if (*func_unit) {
+          r_str_ncpy (slot->unit, func_unit + 2, sizeof (slot->unit));
+        }
+        if (*cond) {
+          slot->negated = cond[1] == '!';
+          r_str_ncpy (slot->predicate, cond + (slot->negated? 2: 1), 3);
+        }
+        if (num_operands && operands_pcrel[0]) {
+          slot->has_target = true;
+          slot->target = operands_addresses[0];
+        }
+      }
       info->fprintf_func (info->stream, "%s", parallel);
       info->fprintf_func (info->stream, "%s%s%s", cond, opc->name,
                           func_unit);
@@ -1516,7 +1583,6 @@ print_insn_tic6x (bfd_vma addr, struct disassemble_info *info)
 	}
       if (fetch_packet_header_based && header.prot)
 	info->fprintf_func (info->stream, " || nop 5");
-  eprintf ("ok\n");
 
       return num_bits / 8;
     }

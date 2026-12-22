@@ -12,7 +12,7 @@ three data-loss cases while preserving the existing detection heuristics.
 
 ## Current implementation
 
-`libr/bin/bfile.c` owns range selection, buffer conversion, encoding detection,
+`libr/bin/bstrings.c` owns range selection, buffer conversion, encoding detection,
 candidate extraction, Unicode block filtering, address calculation and raw
 printing. `r_bin_file_get_strings()` chooses data sections or the complete blob;
 `string_scan_range()` copies each entire range into memory. Format plugins can

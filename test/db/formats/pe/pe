@@ -446,6 +446,38 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=pe preserves the raw section offset below page alignment
+FILE=bins/pe/maxsecXP.exe
+CMDS=iS~_15626545[1]
+EXPECT=<<EOF
+0x00ae7131
+EOF
+RUN
+
+NAME=PE section rounding starts at 4 KiB on AMD64 and 8 KiB on IA64
+FILE=malloc://1024
+CMDS=<<EOF
+wff bins/pe/normal64.exe
+# Match FileAlignment to SectionAlignment and move the RVA and raw offset together
+wv4 0x1000 @ 0x7c
+wv4 0x211 @ 0x154
+wv4 0x211 @ 0x15c
+oba 0
+iS~sect_0[1]
+wv2 0x200 @ 0x44
+oba 0
+iS~sect_0[1]
+wv4 0x2000 @ 0x78
+oba 0
+iS~sect_0[1]
+EOF
+EXPECT=<<EOF
+0x00000200
+0x00000211
+0x00000200
+EOF
+RUN
+
 NAME=PE: reject fuzzed PL without PE optional header
 FILE=bins/fuzzed/minified_crash
 CMDS=aaa;afl~entry0

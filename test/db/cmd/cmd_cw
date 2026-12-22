@@ -151,3 +151,23 @@ cw 0x00000000 4 p8 # differs
 cw 0x00000000 4 p8
 EOF
 RUN
+
+NAME=cw commands cannot change watchers
+FILE=malloc://64
+CMDS=<<EOF
+cw 4 4 cw- 4
+cw 8 4 cw 8 4 p8
+cw~old
+cw*
+EOF
+EXPECT=<<EOF
+  old: 00000000
+  old: 00000000
+cw 0x00000004 4 cw- 4
+cw 0x00000008 4 cw 8 4 p8
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Watchers cannot be changed from a watcher command
+ERROR: Watchers cannot be changed from a watcher command
+EOF
+RUN

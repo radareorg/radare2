@@ -201,7 +201,19 @@ Symbols, imports and exports
 --
 0x00406160 0x0009dd32 SET_32 0     msvcrt.dll___dllonexit
 String count
-10199
+10154
+EOF
+RUN
+
+NAME=: 32bit - pe sections of module records sharing a base
+FILE=bins/mdmp/hello.dmp
+CMDS=<<EOF
+iS~hello.exe?
+iS~0x00401000~.text?
+EOF
+EXPECT=<<EOF
+2
+1
 EOF
 RUN
 
@@ -664,5 +676,15 @@ nth paddr         size vaddr        vsize perm flags type name
 1   0x000000d0   0x160 0x00400000   0x160 ---- 0x0   ---- m
 2   0x000010d0  0x1000 0x00401000  0x1000 -r-x 0x0   ---- .text
 3   0x000010d0   0x160 0x00401000   0x160 -rwx 0x0   ---- blob
+EOF
+RUN
+
+NAME=mdmp directory entries naming one list stream are loaded once
+FILE=hex://4d444d5093a700000200000020000000000000000000000000000000000000000900000020000000380000000900000020000000380000000100000000000000380000000000000000000100000000000000000000000000
+CMDS=<<EOF
+iS~?Memory_Section
+EOF
+EXPECT=<<EOF
+1
 EOF
 RUN

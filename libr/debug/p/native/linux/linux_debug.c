@@ -1204,9 +1204,9 @@ RList *linux_thread_list(RDebug *dbg, int pid, RList *list) {
 				if (ptr) {
 					uid = atoi (ptr + 4);
 				}
-				ptr = strstr (info, "Tgid:");
+				ptr = strstr (info, "\nTgid:");
 				if (ptr) {
-					int tgid = atoi (ptr + 5);
+					int tgid = atoi (ptr + 6);
 					if (tgid != pid) {
 						/* Ignore threads that aren't in the pid's thread group */
 						continue;
@@ -1254,9 +1254,9 @@ RList *linux_thread_list(RDebug *dbg, int pid, RList *list) {
 			if (ptr) {
 				uid = atoi (ptr + 4);
 			}
-			ptr = strstr (buf, "Tgid:");
+			ptr = strstr (buf, "\nTgid:");
 			if (ptr) {
-				int tgid = atoi (ptr + 5);
+				int tgid = atoi (ptr + 6);
 
 				/* if it is not in our thread group, we don't want it */
 				if (tgid != pid) {

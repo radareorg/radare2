@@ -577,6 +577,9 @@ static bool parse_stream(struct r_bin_mdmp_obj *obj, const struct minidump_direc
 		/* TODO: Not yet fully parsed or utilised */
 		break;
 	case MODULE_LIST_STREAM:
+		if (!r_list_empty (obj->streams.modules)) {
+			break; // keep the first one
+		}
 		module_list.number_of_modules = r_buf_read_le32_at (obj->b, entry->location.rva);
 		offset = entry->location.rva + sizeof (module_list);
 		ut32 max_modules = safe_loop_count (offset, module_list.number_of_modules,
@@ -607,6 +610,9 @@ static bool parse_stream(struct r_bin_mdmp_obj *obj, const struct minidump_direc
 		}
 		break;
 	case MEMORY_LIST_STREAM:
+		if (!r_list_empty (obj->streams.memories)) {
+			break; // keep the first one
+		}
 		if (!has_bytes (obj->b, entry->location.rva, sizeof (memory_list))) {
 			break;
 		}
@@ -685,6 +691,9 @@ static bool parse_stream(struct r_bin_mdmp_obj *obj, const struct minidump_direc
 		break;
 	case THREAD_EX_LIST_STREAM:
 		/* TODO: Not yet fully parsed or utilised */
+		if (!r_list_empty (obj->streams.ex_threads)) {
+			break; // keep the first one
+		}
 		if (!has_bytes (obj->b, entry->location.rva, sizeof (thread_ex_list))) {
 			break;
 		}
@@ -709,6 +718,9 @@ static bool parse_stream(struct r_bin_mdmp_obj *obj, const struct minidump_direc
 		read_raw_records (obj->b, offset, max_ex_threads, sizeof (struct minidump_thread_ex), obj->streams.ex_threads);
 		break;
 	case MEMORY_64_LIST_STREAM:
+		if (!r_list_empty (obj->streams.memories64.memories)) {
+			break; // keep the first one
+		}
 		read_memory64_list (obj->b, entry->location.rva, &memory64_list);
 		offset = entry->location.rva + sizeof (memory64_list);
 		ut32 max_memory64_ranges = safe_loop_count (offset, memory64_list.number_of_memory_ranges,
@@ -793,6 +805,9 @@ static bool parse_stream(struct r_bin_mdmp_obj *obj, const struct minidump_direc
 		break;
 	case UNLOADED_MODULE_LIST_STREAM:
 		/* TODO: Not yet fully parsed or utilised */
+		if (!r_list_empty (obj->streams.unloaded_modules)) {
+			break; // keep the first one
+		}
 		r = r_buf_read_at (obj->b, entry->location.rva, (ut8 *)&unloaded_module_list, sizeof (unloaded_module_list));
 		if (r != sizeof (unloaded_module_list)) {
 			break;
@@ -831,6 +846,9 @@ static bool parse_stream(struct r_bin_mdmp_obj *obj, const struct minidump_direc
 
 		break;
 	case MEMORY_INFO_LIST_STREAM:
+		if (!r_list_empty (obj->streams.memory_infos)) {
+			break; // keep the first one
+		}
 		if (!read_memory_info_list (obj->b, entry->location.rva, &memory_info_list)) {
 			break;
 		}
@@ -863,6 +881,9 @@ static bool parse_stream(struct r_bin_mdmp_obj *obj, const struct minidump_direc
 		break;
 	case THREAD_INFO_LIST_STREAM:
 		/* TODO: Not yet fully parsed or utilised */
+		if (!r_list_empty (obj->streams.thread_infos)) {
+			break; // keep the first one
+		}
 		if (!read_thread_info_list (obj->b, entry->location.rva, &thread_info_list)) {
 			break;
 		}
@@ -883,6 +904,9 @@ static bool parse_stream(struct r_bin_mdmp_obj *obj, const struct minidump_direc
 		break;
 	case HANDLE_OPERATION_LIST_STREAM:
 		/* TODO: Not yet fully parsed or utilised */
+		if (!r_list_empty (obj->streams.operations)) {
+			break; // keep the first one
+		}
 		r = r_buf_read_at (obj->b, entry->location.rva, (ut8 *)&handle_operation_list, sizeof (handle_operation_list));
 		if (r != sizeof (handle_operation_list)) {
 			break;
@@ -900,6 +924,9 @@ static bool parse_stream(struct r_bin_mdmp_obj *obj, const struct minidump_direc
 		break;
 	case TOKEN_STREAM:
 		/* TODO: Not fully parsed or utilised */
+		if (!r_list_empty (obj->streams.token_infos)) {
+			break; // keep the first one
+		}
 		if (!read_token_info_list (obj->b, entry->location.rva, &token_info_list)) {
 			break;
 		}

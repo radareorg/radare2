@@ -1,5 +1,6 @@
 #include <r_util.h>
 #include "minunit.h"
+#include "../../libr/util/cmd_priv.h"
 
 #if R2__UNIX__
 #include <sys/mman.h>
@@ -978,6 +979,17 @@ bool test_r_str_ansi_trim(void) {
 	mu_end;
 }
 
+bool test_r_strstr_ansi(void) {
+	const char *s = "\x1b[33mtest::operator\x1b[0m<\x1b[37m\x1b[0m<";
+	mu_assert_ptreq (r_strstr_ansi (s, "operator<<"), s + 11, "match across escapes");
+	s = "\x1b[1;32mcall\x1b[37m \x1b[33m6\x1b[0m";
+	mu_assert_null (r_strstr_ansi (s, "m"), "ignore escape contents");
+	mu_assert_ptreq (r_strstr_ansi (s, "call 6"), s + 7, "match plain text");
+	mu_assert_null (r_strstr_ansi (s, "call 66"), "no partial match at end");
+	mu_assert_ptreq (r_strstr_ansi (s, ""), s, "empty needle");
+	mu_end;
+}
+
 bool test_r_str_ansi_len(void) {
 	int len;
 
@@ -1348,6 +1360,19 @@ bool test_r_str_newf(void) {
 	mu_end;
 }
 
+bool test_append_cmdf(void) {
+	RStrBuf sb = {0};
+	mu_assert_true (append_cmdf (&sb, "fs %s", "foo`!id`;q|x"), "append raw command");
+	mu_assert_true (append_cmdf (&sb, "tl %s = 0x%x", "int\r\n!id", 16), "replace embedded line breaks");
+	mu_assert_true (append_cmdf (&sb, "ft %600s", "x\r\ny"), "grow buffer for long command");
+	mu_assert_true (append_cmdf (&sb, "fs+%s", "c"), "append after growth");
+	char *expected = r_str_newf ("'fs foo`!id`;q|x\n'tl int  !id = 0x10\n'ft %600s\n'fs+c\n", "x  y");
+	mu_assert_streq (r_strbuf_get (&sb), expected, "one line per call");
+	free (expected);
+	r_strbuf_fini (&sb);
+	mu_end;
+}
+
 bool test_r_str_constpool(void) {
 	RStrConstPool pool;
 	bool s = r_str_constpool_init (&pool);
@@ -1620,6 +1645,22 @@ bool test_r_str_ndup_zero_len (void) {
 	mu_end;
 }
 
+bool test_r_str_ncpy(void) {
+	const char field[4] = { 'A', 'B', 'C', 'D' };
+	char dst[sizeof (field) + 1];
+
+	mu_assert_eq (r_str_ncpy (dst, field, sizeof (dst)), 4, "unterminated field length");
+	mu_assert_streq (dst, "ABCD", "unterminated field is copied whole");
+	mu_assert_eq (r_str_ncpy (dst, "ABCDEF", sizeof (dst)), 4, "truncated length");
+	mu_assert_streq (dst, "ABCD", "long source is truncated");
+	mu_assert_eq (r_str_ncpy (dst, "AB", sizeof (dst)), 2, "short length");
+	mu_assert_streq (dst, "AB", "short source stops at the terminator");
+	mu_assert_eq (r_str_ncpy (dst, "ABCD", 0), 0, "zero size length");
+	mu_assert_streq (dst, "AB", "zero size leaves the destination untouched");
+
+	mu_end;
+}
+
 bool test_r_str_word_get0set(void) {
 	char stra[32];
 	memcpy (stra, "one\0two\0", 8);
@@ -1824,6 +1865,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_str_md2txt_emoji_table);
 	mu_run_test (test_r_str_md2txt_codeblocks);
 	mu_run_test (test_r_str_newf);
+	mu_run_test (test_append_cmdf);
 	mu_run_test (test_r_str_replace_char_once);
 	mu_run_test (test_r_str_replace_char);
 	mu_run_test (test_r_str_normalize_newlines);
@@ -1849,6 +1891,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_sub_str_rchr);
 	mu_run_test (test_r_str_rchr);
 	mu_run_test (test_r_str_ansi_crop);
+	mu_run_test (test_r_strstr_ansi);
 	mu_run_test (test_r_str_ansi_len);
 	mu_run_test (test_r_str_ansi_trim);
 	mu_run_test (test_r_utf16_decode_surrogates);
@@ -1874,6 +1917,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_mem_from_binstring);
 	mu_run_test (test_r_mem_to_binstring);
 	mu_run_test (test_r_str_ndup_zero_len);
+	mu_run_test (test_r_str_ncpy);
 	mu_run_test (test_r_str_word_get0set);
 	mu_run_test (test_r_str_font);
 	mu_run_test (test_r_str_printfmt_types);

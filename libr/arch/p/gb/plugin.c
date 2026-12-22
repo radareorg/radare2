@@ -2,7 +2,6 @@
 
 #include <r_arch.h>
 #include "./gbdis.c"
-#include "./gbasm.c"
 #include "./gb_makros.h"
 #include "./meta_gb_cmt.c"
 #include "./gb.h"
@@ -11,6 +10,8 @@ static const char * const regs_1[] = { "Z", "N", "H", "C" };
 static const char * const regs_8[] = { "b", "c", "d", "e", "h", "l", "hl", "a" };
 static const char * const regs_16[] = { "bc", "de", "hl", "sp" };
 static const char * const regs_16_alt[] = { "bc", "de", "hl", "af" };
+
+#include "./gbasm.c"
 
 static ut8 gb_op_calljump(RArchSession *a, RAnalOp *op, const ut8 *data, ut64 addr) {
 	if (GB_IS_RAM_DST (data[1],data[2])) {
@@ -456,20 +457,25 @@ static void gb_anal_xoaasc_imm(RAnalOp *op, const ut8 *data) {
 	}
 }
 
-// load with [hl] as memref
-static inline void gb_anal_load_hl(RAnalOp *op, const ut8 data) {
+static void gb_anal_ld_hl(RAnalOp *op, const ut8 *data, bool load) {
 	RAnalValue *dst = RVecRArchValue_emplace_back (&op->dsts);
 	RAnalValue *src = RVecRArchValue_emplace_back (&op->srcs);
-	src->reg = "hl";
-	src->memref = 1;
+	RAnalValue *mem = load? src: dst;
+	RAnalValue *reg = load? dst: src;
+	mem->reg = "hl";
+	mem->memref = 1;
 	src->absolute = true;
-	dst->reg = regs_8[((data & 0x38) >> 3)];
-	r_strbuf_setf (&op->esil, "hl,[1],%s,=", regs_8[((data & 0x38)>>3)]);
-	if (data == 0x3a) {
-		r_strbuf_set (&op->esil, "hl,[1],a,=,1,hl,-=");
+	const ut8 opcode = data[0];
+	if (opcode == 0x36) {
+		src->imm = data[1];
+		r_strbuf_setf (&op->esil, "0x%02x,hl,=[1]", data[1]);
+		return;
 	}
-	if (data == 0x2a) {
-		r_strbuf_set (&op->esil, "hl,[1],a,=,1,hl,+=");			//hack in concept
+	const bool update = opcode == 0x22 || opcode == 0x2a || opcode == 0x32 || opcode == 0x3a;
+	reg->reg = update? "a": regs_8[load? (opcode >> 3) & 7: opcode & 7];
+	r_strbuf_setf (&op->esil, load? "hl,[1],%s,=": "%s,hl,=[1]", reg->reg);
+	if (update) {
+		r_strbuf_append (&op->esil, (opcode & 0x10)? ",1,hl,-=": ",1,hl,+=");
 	}
 }
 
@@ -504,28 +510,6 @@ static inline void gb_anal_load(RAnalOp *op, const ut8 *data) {
 		src->reg = regs_16[(data[0] & 0xf0) >> 4];
 		r_strbuf_setf (&op->esil, "%s,[1],a,=", regs_16[(data[0] & 0xf0) >> 4]);
 		break;
-	}
-}
-
-static inline void gb_anal_store_hl(RAnalOp *op, const ut8 *data) {
-	RAnalValue *dst, *src;
-	dst = RVecRArchValue_emplace_back (&op->dsts);
-	src = RVecRArchValue_emplace_back (&op->srcs);
-	dst->reg = "hl";
-	dst->memref = 1;
-	src->absolute = true;
-	if (data[0] == 0x36) {
-		src->imm = data[1];
-		r_strbuf_setf (&op->esil, "0x%02x,hl,=[1]", data[1]);
-	} else {
-		src->reg = regs_8[data[0] & 0x07];
-		r_strbuf_setf (&op->esil, "%s,hl,=[1]", regs_8[data[0] & 0x07]);
-	}
-	if (data[0] == 0x32) {
-		r_strbuf_set (&op->esil, "a,hl,=[1],1,hl,-=");
-	}
-	if (data[0] == 0x22) {
-		r_strbuf_set (&op->esil, "a,hl,=[1],1,hl,+=");
 	}
 }
 
@@ -746,13 +730,9 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->cycles = 8;
 		op->type = R_ANAL_OP_TYPE_STORE;
 		break;
-	case 0x36:
-		gb_anal_store_hl (op, data);
-		op->cycles = 12;
-		op->type = R_ANAL_OP_TYPE_STORE;
-		break;
 	case 0x22:
 	case 0x32:
+	case 0x36:
 	case 0x70:
 	case 0x71:
 	case 0x72:
@@ -760,8 +740,8 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0x74:
 	case 0x75:
 	case 0x77:
-		gb_anal_store_hl (op, data);
-		op->cycles = 8;
+		gb_anal_ld_hl (op, data, false);
+		op->cycles = data[0] == 0x36? 12: 8;
 		op->type = R_ANAL_OP_TYPE_STORE;	//LD
 		break;
 	case 0xe0:
@@ -831,7 +811,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case 0x66:
 	case 0x6e:
 	case 0x7e:
-		gb_anal_load_hl (op, data[0]);
+		gb_anal_ld_hl (op, data, true);
 		op->cycles = 8;
 		op->type = R_ANAL_OP_TYPE_LOAD;
 		break;
@@ -1375,16 +1355,9 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 }
 
 static bool encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask) {
-	ut8* outbuf = NULL;
-	R_FREE (op->bytes);
-	int size = gbAsm (op->mnemonic, &outbuf);
-	if (size < 1) {
-		free (outbuf);
-		return false;
-	}
-	op->bytes = outbuf;
-	op->size = size;
-	return size > 0;
+	ut8 buf[3];
+	const int size = gb_assemble (buf, op->mnemonic);
+	return size > 0 && r_anal_op_set_bytes (op, op->addr, buf, size);
 }
 
 /*

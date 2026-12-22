@@ -47,8 +47,8 @@ static int java_switch_op(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *d
 }
 
 static ut64 extract_bin_op(ut64 ranal2_op_type) {
-	ut64 bin_op_val = ranal2_op_type & (R_ANAL_JAVA_BIN_OP | 0x80000);
-	switch (bin_op_val) {
+	switch (ranal2_op_type) {
+	case R_ANAL_JAVA_BINOP_NEG: return R_ANAL_OP_TYPE_SUB;
 	case R_ANAL_JAVA_BINOP_XCHG:return R_ANAL_OP_TYPE_XCHG;
 	case R_ANAL_JAVA_BINOP_CMP: return R_ANAL_OP_TYPE_CMP;
 	case R_ANAL_JAVA_BINOP_ADD: return R_ANAL_OP_TYPE_ADD;
@@ -116,18 +116,9 @@ static ut64 extract_load_store_op(ut64 ranal2_op_type) {
 }
 
 static ut64 map_java_op_to_anal_op_type(ut64 t) {
-	ut64 t2 = extract_bin_op(t);
-	if (t2 != R_ANAL_OP_TYPE_UNK) {
-		return t2;
-	}
 	switch (t) {
 	case R_ANAL_JAVA_NULL_OP: return R_ANAL_OP_TYPE_NULL;
 	case R_ANAL_JAVA_NOP: return R_ANAL_OP_TYPE_NOP;
-	case R_ANAL_JAVA_BINOP_ADD: return R_ANAL_OP_TYPE_ADD;
-	case R_ANAL_JAVA_BINOP_AND: return R_ANAL_OP_TYPE_AND;
-	case R_ANAL_JAVA_BINOP_MUL: return R_ANAL_OP_TYPE_MUL;
-	case R_ANAL_JAVA_BINOP_XOR: return R_ANAL_OP_TYPE_XOR;
-	case R_ANAL_JAVA_BINOP_XCHG: return R_ANAL_OP_TYPE_MOV;
 	case R_ANAL_JAVA_OBJOP_NEW: return R_ANAL_OP_TYPE_UCALL;
 	case R_ANAL_JAVA_OBJOP_SIZE: return R_ANAL_OP_TYPE_UCALL;
 	case R_ANAL_JAVA_ILL_OP: return R_ANAL_OP_TYPE_ILL;
@@ -242,9 +233,8 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	//eprintf ("op_byte @ 0: 0x%02x op_byte @ 0x%04x: 0x%02x.\n", data[0], addr, data[addr]);
 #endif
 
-	if (len < 4) {
-		// incomplete analysis here
-		return op->size > 0; // XXX false
+	if (len < sz || len < 3) {
+		return op->size > 0;
 	}
 	if (op->type == R_ANAL_OP_TYPE_POP) {
 		op->stackop = R_ANAL_STACK_INC;
@@ -255,13 +245,17 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->stackop = R_ANAL_STACK_INC;
 		op->stackptr = -8;
 	}
-	if (op->type == R_ANAL_OP_TYPE_CJMP) {
-		op->jump = addr + (short)(USHORT (data, 1));
-		op->fail = addr + sz;
-		R_LOG_DEBUG ("%s jmpto 0x%04"PFMT64x"  failto 0x%04"PFMT64x,
-			JAVA_OPS[op_byte].name, op->jump, op->fail);
-	} else if (op->type  == R_ANAL_OP_TYPE_JMP) {
-		op->jump = addr + (short)(USHORT (data, 1));
+	const bool subroutine = op_byte == 0xa8 || op_byte == 0xc9;
+	if (subroutine || op->type == R_ANAL_OP_TYPE_JMP || op->type == R_ANAL_OP_TYPE_CJMP) {
+		const st64 delta = sz == 5? (st32)r_read_be32 (data + 1): (st16)r_read_be16 (data + 1);
+		op->jump = addr + delta;
+		if (subroutine) {
+			op->type = R_ANAL_OP_TYPE_CALL;
+			op->eob = false;
+		}
+		if (subroutine || op->type == R_ANAL_OP_TYPE_CJMP) {
+			op->fail = addr + sz;
+		}
 		R_LOG_DEBUG ("%s jmpto 0x%04"PFMT64x, JAVA_OPS[op_byte].name, op->jump);
 	} else if ((op->type & R_ANAL_OP_TYPE_CALL) == R_ANAL_OP_TYPE_CALL ) {
 		op->jump = (int)(short)(USHORT (data, 1));

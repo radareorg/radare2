@@ -61,7 +61,8 @@ EXPECT=<<EOF
 0x00401327 shl eax, 4
 0x0040132a mov dword [ebp - 0x1c], eax
 0x0040132d mov eax, dword [ebp - 0x1c]
-0x00401330 call 0x402c70
+0x00401330 call sym.___chkstk
+0x00402c70   sym.___chkstk:
 0x00402c70 push ecx
 0x00402c71 mov ecx, esp
 0x00402c73 add ecx, 8

@@ -5,21 +5,42 @@
 .Nd Radare2 Agent HTTP Server
 .Sh SYNOPSIS
 .Nm r2agent
-.Op Fl adhsuLjv
+.Op Fl adhsuLjvU
+.Op Fl g Ar grains
 .Op Fl p Ar port
 .Op Fl t Ar file
 .Sh DESCRIPTION
 An HTTP server providing remote access to Radare2 instances via a RESTful API.
-It enables remote debugging and analysis of binaries using Radare2.
+.Pp
+GET /file/open/<path> spawns a new r2 session serving the given file over HTTP
+and GET /proc/kill/<pid> kills a process.
+The path is opened before the session enters its HTTP sandbox, so names
+containing an IO URI (r2pipe://, dbg://, rap://, malloc://, ..) are refused
+unless
+.Fl U
+is given, because those plugins can run programs or connect to other hosts.
+Names starting with '-' are always refused.
 .Bl -tag -width Fl
 .It Fl a
 Listen for everyone (localhost by default)
 .It Fl d
 Run in daemon mode (background)
+.It Fl g Ar grains
+Comma separated list of sandbox grains to permit (see cfg.sandbox.grain),
+implies
+.Fl s .
+Use
+.Ar socket,exec
+to keep opening files and killing processes available
 .It Fl h
 Show help message
 .It Fl s
-Run in sandbox mode
+Run in sandbox mode. Only the socket grain is permitted unless
+.Fl g
+is given, so opening files and killing processes is refused with 403
+.It Fl U
+Permit IO URIs in /file/open/ names. Any client that can reach the agent can
+then run shell commands through r2pipe:// or debug programs through dbg://
 .It Fl u
 Enable HTTP authorization access
 .It Fl t Ar file
@@ -57,6 +78,14 @@ Allow connections from any IP address:
 Run with authentication enabled:
 .Pp
   $ r2agent -u -t auth.txt
+.Pp
+Run sandboxed but still permit spawning sessions and killing processes:
+.Pp
+  $ r2agent -g socket,exec
+.Pp
+Permit IO URIs such as malloc:// or dbg:// (trusted clients only):
+.Pp
+  $ r2agent -U -u -t auth.txt
 .Pp
 Show version (text):
 .Pp

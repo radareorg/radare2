@@ -9,9 +9,12 @@ EXPECT=<<EOF
        dr
        strtab
      strtab
- entry.
-       fini0
-       init0
+ entry.fini
+           0
+           1
+ entry.init
+           0
+           1
  entry0
  loc._
       _bss_start
@@ -36,6 +39,7 @@ EXPECT=<<EOF
          cxa_
              atexit
              finalize
+             finalize.0
          errno_location
          fp
            ending
@@ -44,6 +48,7 @@ EXPECT=<<EOF
           reading
           xstat
          gmon_start__
+         gmon_start__.0
          l
           ibc_start_main
           xstat
@@ -227,6 +232,7 @@ EXPECT=<<EOF
         nmatch
         puts_unlocked
         ree
+        ree.0
         s
          canf
          eeko
@@ -253,8 +259,9 @@ EXPECT=<<EOF
             econv
             time
        lseek
+       malloc
        m
-        alloc
+        alloc.0
         b
          rtowc
          s

@@ -891,7 +891,9 @@ static void warn_nonexec_map(RCore *core, ut64 at) {
 
 static void stack_adjust(RAnalFunction *fcn, RAnalOp *op) {
 	if (op->stackop == R_ANAL_STACK_INC) {
-		fcn->stack += op->stackptr;
+		if (fcn->stack != INT_MAX) {
+			fcn->stack += op->stackptr;
+		}
 	} else if (op->stackop == R_ANAL_STACK_RESET) {
 		fcn->stack = 0;
 	}
@@ -992,6 +994,19 @@ static void core_anal_fcn_trycatch(RCore *core, RAnalFunction *fcn) {
 		}
 		RVecRBinTrycatch_fini (&regions);
 	}
+}
+
+static bool add_analyzed_function(RCore *core, RAnalFunction *fcn) {
+	// Distinct C++ constructor and destructor variants can demangle to the same method.
+	if (r_str_startswith (fcn->name, "method.")) {
+		RAnalFunction *other = r_anal_get_function_byname (core->anal, fcn->name);
+		if (other && other->addr != fcn->addr) {
+			r_anal_function_rename_unique (fcn, fcn->name);
+		}
+	}
+	core_anal_fcn_trycatch (core, fcn);
+	R_MASK_SET (fcn->attrs, R_ANAL_FCN_ATTR_THUNK, is_thunk (core, fcn));
+	return r_anal_add_function (core->anal, fcn);
 }
 
 static bool __core_anal_fcn(RCore *core, ut64 at, ut64 from, int reftype, int depth) {
@@ -1124,9 +1139,7 @@ static bool __core_anal_fcn(RCore *core, ut64 at, ut64 from, int reftype, int de
 				RAnalRefType ref_type = reftype == UT64_MAX ? R_ANAL_REF_TYPE_CODE : reftype;
 				r_anal_xrefs_set (core->anal, from, fcn->addr, ref_type | R_ANAL_REF_TYPE_EXEC);
 			}
-			core_anal_fcn_trycatch (core, fcn);
-			R_MASK_SET (fcn->attrs, R_ANAL_FCN_ATTR_THUNK, is_thunk (core, fcn));
-			if (!r_anal_add_function (core->anal, fcn)) {
+			if (!add_analyzed_function (core, fcn)) {
 				r_anal_function_free (fcn);
 				fcn = NULL;
 				break;
@@ -1204,9 +1217,7 @@ error:
 				r_flag_set (core->flags, fcn->name, at, r_anal_function_linear_size (fcn));
 				r_flag_space_pop (core->flags);
 			}
-			core_anal_fcn_trycatch (core, fcn);
-			R_MASK_SET (fcn->attrs, R_ANAL_FCN_ATTR_THUNK, is_thunk (core, fcn));
-			if (!r_anal_add_function (core->anal, fcn)) {
+			if (!add_analyzed_function (core, fcn)) {
 				r_anal_function_free (fcn);
 				fcn = NULL;
 			} else {
@@ -1723,7 +1734,7 @@ static char *core_anal_graph_label(RCore *core, RAnalBlock *bb, int opts, HtUP *
 		if (truncated) {
 			bbsize = graph_bb_maxsize;
 		}
-		const bool scrColor = r_config_get (core->config, "scr.color");
+		const int scrColor = r_config_get_i (core->config, "scr.color");
 		const bool scrUtf8 = r_config_get_b (core->config, "scr.utf8");
 		r_config_set_i (core->config, "scr.color", COLOR_MODE_DISABLED);
 		r_config_set_b (core->config, "scr.utf8", false);
@@ -1900,7 +1911,8 @@ static int core_anal_graph_construct_nodes(RCore *core, RAnalFunction *fcn, int 
 	char *pal_curr = palColorFor (cons, "graph.current");
 	char *pal_traced = palColorFor (cons, "graph.traced");
 	char *pal_box4 = palColorFor (cons, "graph.box4");
-	const char *font = r_config_get (core->config, "graph.font");
+	// node labels run commands that can change graph.font
+	char *font = strdup (r_config_get (core->config, "graph.font"));
 	bool color_current = r_config_get_i (core->config, "graph.gv.current");
 	char *str;
 	int nodes = 0;
@@ -2173,6 +2185,7 @@ static int core_anal_graph_construct_nodes(RCore *core, RAnalFunction *fcn, int 
 beach:
 	r_freeze_release (blocks);
 	free (fcn_name);
+	free (font);
 	ht_up_free (decompiled);
 	return nodes;
 }
@@ -3335,6 +3348,15 @@ static int fcn_print_json(RCore *core, RAnalFunction *fcn, bool dorefs, bool det
 	if (name) {
 		pj_ks (pj, "name", name);
 	}
+	if (fcn->module) {
+		pj_ks (pj, "module", fcn->module);
+	}
+	if (fcn->object) {
+		pj_ks (pj, "object", fcn->object);
+	}
+	if (fcn->origin) {
+		pj_ks (pj, "origin", r_anal_function_origin_name (fcn->origin));
+	}
 	if (fcn->pin) {
 		pj_ks (pj, "pin", fcn->pin);
 	}
@@ -3365,6 +3387,26 @@ static int fcn_print_json(RCore *core, RAnalFunction *fcn, bool dorefs, bool det
 	if (fn) {
 		pj_ks (pj, "file", fn);
 		free (fn);
+	}
+	Sdb *dwarf = sdb_ns (core->anal->sdb, "dwarf", 0);
+	Sdb *rust = dwarf? sdb_ns (dwarf, "rust", 0): NULL;
+	if (rust) {
+		const char *access = sdb_const_getf (rust, NULL, "0x%" PFMT64x ".access", fcn->addr);
+		const char *external = sdb_const_getf (rust, NULL, "0x%" PFMT64x ".external", fcn->addr);
+		const bool nocall = sdb_num_getf (rust, NULL, "0x%" PFMT64x ".nocall", fcn->addr);
+		if (access || external || nocall) {
+			pj_ko (pj, "rust");
+			if (access) {
+				pj_ks (pj, "access", access);
+			}
+			if (external) {
+				pj_kb (pj, "external", *external == '1');
+			}
+			if (nocall) {
+				pj_kb (pj, "nocall", true);
+			}
+			pj_end (pj);
+		}
 	}
 	pj_ks (pj, "type", r_anal_functiontype_tostring (fcn->type));
 	pj_ki (pj, "nbbs", (int)RVecAnalBlockPtr_length (&fcn->bbs));
@@ -3658,6 +3700,22 @@ static int fcn_print_detail(RCore *core, RAnalFunction *fcn) {
 		}
 	}
 	RVecAnalRef_free (refs);
+	if (fcn->origin) {
+		r_cons_printf (cons, "'0x%"PFMT64x"'afio %s\n", fcn->addr, r_anal_function_origin_name (fcn->origin));
+	}
+	if (fcn->module || fcn->object) {
+		const char *fields[] = { fcn->module, fcn->object };
+		size_t i;
+		for (i = 0; i < R_ARRAY_SIZE (fields); i++) {
+			if (fields[i]) {
+				char *encoded = r_base64_encode_dyn ((const ut8 *)fields[i], -1);
+				if (encoded) {
+					r_cons_printf (cons, "'0x%"PFMT64x"'afi%c base64:%s\n", fcn->addr, i? 'c': 'm', encoded);
+					free (encoded);
+				}
+			}
+		}
+	}
 	if (fcn->pin) {
 		r_cons_printf (cons, "'0x%"PFMT64x"'aflp %s\n", fcn->addr, fcn->pin);
 	}
@@ -3816,6 +3874,15 @@ static int fcn_print_legacy(RCore *core, RAnalFunction *fcn, bool dorefs) {
 	r_cons_printf (cons, "\nmidbbins: %.02f", b);
 	double ratbins = b? ((double)a / b): 0;
 	r_cons_printf (cons, "\nratbbins: %.02f", ratbins);
+	if (fcn->module) {
+		r_cons_printf (cons, "\nmodule: %s", fcn->module);
+	}
+	if (fcn->object) {
+		r_cons_printf (cons, "\nobject: %s", fcn->object);
+	}
+	if (fcn->origin) {
+		r_cons_printf (cons, "\norigin: %s", r_anal_function_origin_name (fcn->origin));
+	}
 	r_cons_printf (cons, "\nnoreturn: %s", r_str_bool (fcn->attrs & R_ANAL_FCN_ATTR_NORETURN));
 	r_cons_printf (cons, "\nrecursive: %s", r_str_bool (fcn->attrs & R_ANAL_FCN_ATTR_RECURSIVE));
 	r_cons_printf (cons, "\nin-degree: %d", indegree);
@@ -4199,6 +4266,10 @@ typedef struct {
 	RRegItem *arg_regs[R_ANAL_CC_MAXARG * 2];
 	ut64 clobber_budget;
 	ut64 unknown_clobbers;
+	// argclob answers per callee calling convention, the caller one is fixed
+	char *argclob_cc[4];
+	ut64 argclob_mask[4];
+	int argclob_count;
 } BlockRecurseCtx;
 
 // Reuse decoded block summaries; hash bytes once per callee, never decode them here.
@@ -4265,6 +4336,30 @@ static ut64 callee_regmask(BlockRecurseCtx *ctx, ut64 addr, int depth) {
 	return mask;
 }
 
+static ut64 argclob_mask(BlockRecurseCtx *ctx, const char *fcncc, const char *cc) {
+	int i;
+	for (i = 0; i < ctx->argclob_count; i++) {
+		const char *cached = ctx->argclob_cc[i];
+		if (cached == cc || (cached && cc && !strcmp (cached, cc))) {
+			return ctx->argclob_mask[i];
+		}
+	}
+	RAnal *anal = ctx->core->anal;
+	const int max_count = r_anal_cc_max_arg (anal, fcncc);
+	ut64 mask = 0;
+	for (i = 0; i < R_ARRAY_SIZE (ctx->arg_regs); i++) {
+		if ((i < max_count || i >= R_ANAL_CC_MAXARG) && r_anal_cc_argclob (anal, fcncc, i, cc)) {
+			mask |= 1ULL << i;
+		}
+	}
+	if (ctx->argclob_count < R_ARRAY_SIZE (ctx->argclob_cc)) {
+		ctx->argclob_cc[ctx->argclob_count] = cc? strdup (cc): NULL;
+		ctx->argclob_mask[ctx->argclob_count] = mask;
+		ctx->argclob_count++;
+	}
+	return mask;
+}
+
 static void apply_call_regsets(BlockRecurseCtx *ctx, RAnalOp *op, int *reg_set) {
 	RAnal *anal = ctx->core->anal;
 	const char *fcncc = r_anal_function_cc (ctx->fcn);
@@ -4272,13 +4367,12 @@ static void apply_call_regsets(BlockRecurseCtx *ctx, RAnalOp *op, int *reg_set) 
 		return;
 	}
 	const char *cc = r_anal_call_convention (anal, op);
-	const int max_count = r_anal_cc_max_arg (anal, fcncc);
 	const int type = op->type & R_ANAL_OP_TYPE_MASK & ~R_ANAL_OP_TYPE_COND;
 	ut64 mask = type == R_ANAL_OP_TYPE_CALL? callee_regmask (ctx, op->jump, 0): UT64_MAX;
+	mask &= argclob_mask (ctx, fcncc, cc);
 	int i;
 	for (i = 0; i < R_ARRAY_SIZE (ctx->arg_regs); i++) {
-		if ((i < max_count || i >= R_ANAL_CC_MAXARG)
-				&& (mask & (1ULL << i)) && r_anal_cc_argclob (anal, fcncc, i, cc)) {
+		if (mask & (1ULL << i)) {
 			reg_set[i < R_ANAL_CC_MAXARG? i: R_ANAL_CC_FPSLOT_BASE + i - R_ANAL_CC_MAXARG] = 2;
 		}
 	}
@@ -4289,7 +4383,7 @@ static void walk_rarg_op(BlockRecurseCtx *ctx, RAnalOp *op, int *reg_set) {
 	int optype = op->type & R_ANAL_OP_TYPE_MASK;
 	if (optype == R_ANAL_OP_TYPE_CALL || optype == R_ANAL_OP_TYPE_CCALL
 			|| optype == R_ANAL_OP_TYPE_UCALL || optype == R_ANAL_OP_TYPE_UCCALL) {
-		int pop = r_anal_call_stack_pop (ctx->core->anal, op);
+		int pop = ctx->fcn->stack == INT_MAX? 0: r_anal_call_stack_pop (ctx->core->anal, op);
 		if (pop > 0) {
 			ctx->fcn->stack -= pop;
 			if (op->stackop == R_ANAL_STACK_INC && op->stackptr > 0) {
@@ -4476,6 +4570,9 @@ R_API void r_core_recover_vars(RCore *core, RAnalFunction *fcn, bool argonly) {
 	RVecRegState_fini (&ctx.reg_set);
 	free (ctx.buf);
 	ht_uu_free (ctx.clobbers);
+	for (i = 0; i < ctx.argclob_count; i++) {
+		free (ctx.argclob_cc[i]);
+	}
 	for (i = 0; i < R_ARRAY_SIZE (ctx.arg_regs); i++) {
 		r_unref (ctx.arg_regs[i]);
 	}
@@ -5048,6 +5145,7 @@ static int refsearch_decoder_at(RefSearchDecoder *decoder, RCore *core, ut64 add
 		if (esil) {
 			r_anal_set_reg_profile (&decoder->anal, NULL);
 			r_arch_esilcb (&decoder->arch, esil, R_ARCH_ESIL_ACTION_INIT);
+			esil->addrmask = core_esil_addr_mask (core->config, &decoder->arch);
 		}
 		return 1;
 	}
@@ -5283,6 +5381,10 @@ static bool found_xref(const XrefSearchCtx *ctx, ut64 at, ut64 xref_to, RAnalRef
 			return false;
 		}
 	}
+	// A linear scan can land inside a string without visiting its first byte.
+	if ((rt == R_ANAL_REF_TYPE_CALL || rt == R_ANAL_REF_TYPE_CODE) && r_meta_get_in (core->anal, at, R_META_TYPE_STRING)) {
+		return false;
+	}
 	if (!ctx->rad) {
 		if (ctx->cfg_anal_strings && R_ANAL_REF_TYPE_MASK (type) == R_ANAL_REF_TYPE_DATA) {
 			add_string_ref (core, at, xref_to);
@@ -5397,7 +5499,7 @@ R_API int r_core_anal_search_xrefs(RCore *core, ut64 from, ut64 to, PJ *pj, int 
 	}
 	bool in_fill = true;
 	while (at < to && !r_cons_is_breaked (core->cons)) {
-		int i = 0, ret = bsz;
+		ut64 i = 0;
 		if (!r_itv_contain (region.itv, at)) {
 			if (!r_io_get_region_at (core->io, &region, at)
 				|| !(region.sperm & R_PERM_X)) {
@@ -5428,7 +5530,7 @@ R_API int r_core_anal_search_xrefs(RCore *core, ut64 from, ut64 to, PJ *pj, int 
 			in_fill = false;
 		}
 		(void) r_anal_op (core->anal, &op, at, buf, bsz, opmask);
-		const int scan_end = bsz == left? bsz: bsz - maxopsz;
+		const ut64 scan_end = bsz == left? bsz: bsz - maxopsz;
 		while (i < scan_end && !r_cons_is_breaked (core->cons)) {
 			r_anal_op_fini (&op);
 			// check if meta tells its code
@@ -5440,14 +5542,15 @@ R_API int r_core_anal_search_xrefs(RCore *core, ut64 from, ut64 to, PJ *pj, int 
 					case R_META_TYPE_FORMAT:
 					case R_META_TYPE_DATA:
 					case R_META_TYPE_STRING:
-						i += size;
+						// Metadata may span blocks. Stop at the end of the search range.
+						i += R_MIN (R_MAX (size, 1), left - i);
 						continue;
 					default:
 						break;
 					}
 				}
 			}
-			ret = r_anal_op (core->anal, &op, at + i, buf + i, bsz - i, opmask);
+			int ret = r_anal_op (core->anal, &op, at + i, buf + i, bsz - i, opmask);
 			if (ret < 1) {
 				R_LOG_DEBUG ("aar invalid op 0x%"PFMT64x" %d", at + i, codealign);
 				i += minopsz;
@@ -5550,7 +5653,7 @@ R_API int r_core_anal_search_xrefs(RCore *core, ut64 from, ut64 to, PJ *pj, int 
 			}
 		}
 		r_anal_op_fini (&op);
-		if (i < 1) {
+		if (!i || i >= left) {
 			break;
 		}
 		at += i;
@@ -5990,7 +6093,6 @@ bool fcn_merge_add_cb(RAnalBlock *block, RAnalFunction *fcn) {
 /* Join function at addr2 into function at addr */
 // addr use to be core->addr
 R_API void r_core_anal_fcn_merge(RCore *core, ut64 addr, ut64 addr2) {
-	RAnalBlock **iter_fcn;
 	RListIter *iter_merge;
 	RAnalBlock *bb;
 	RAnalFunction *f1 = r_anal_get_function_at (core->anal, addr);
@@ -6005,8 +6107,9 @@ R_API void r_core_anal_fcn_merge(RCore *core, ut64 addr, ut64 addr2) {
 	}
 
 	// Join f2 BBs into f1
-	R_VEC_FOREACH (&f1->bbs, iter_fcn) {
-		bb = *iter_fcn;
+	// fcn_merge_add_cb appends to the vector being walked and may realloc it, so walk by index
+	R_VEC_FOREACH_I (&f1->bbs, i) {
+		bb = *RVecAnalBlockPtr_at (&f1->bbs, i);
 		struct r_merge_ctx_t merge = {
 			.anal = core->anal,
 			.cur = f1,
@@ -6027,8 +6130,9 @@ R_API void r_core_anal_fcn_merge(RCore *core, ut64 addr, ut64 addr2) {
 	}
 
 	// Join f1 BBs into f2
-	R_VEC_FOREACH (&f2->bbs, iter_fcn) {
-		bb = *iter_fcn;
+	// fcn_merge_add_cb appends to the vector being walked and may realloc it, so walk by index
+	R_VEC_FOREACH_I (&f2->bbs, i) {
+		bb = *RVecAnalBlockPtr_at (&f2->bbs, i);
 		struct r_merge_ctx_t merge = {
 			.anal = core->anal,
 			.cur = f2,

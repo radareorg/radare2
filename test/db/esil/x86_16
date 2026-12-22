@@ -1,3 +1,128 @@
+NAME=ESIL 20-bit word accesses and undo cross the bus boundary
+FILE=malloc://0x100100
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx a10f00a30f00 @ 0x200
+wx 12 @ 0
+wx 34 @ 0xfffff
+wx 56 @ 0x100000
+aei
+e esil.addr.size=20
+ar ds=0xffff
+ar ip=0x200
+aes
+ar ax
+ar ax=0xabcd
+aes
+p8 2 @ 0xfffff
+p8 1 @ 0
+aesb
+p8 2 @ 0xfffff
+p8 1 @ 0
+EOF
+EXPECT=<<EOF
+0x00001234
+cd56
+ab
+3456
+12
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=x86-16 PUSH, BP-relative loads, POP and CALL use the same wrapped SS:SP
+FILE=malloc://0x20000
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 508b46005be802009090c3
+aei
+ar sp=0
+ar ss=0x1000
+ar bp=0xfffe
+ar ax=0x1234
+aes
+ar sp
+p8 2 @ 0x1fffe
+ar ax=0
+2aes
+ar ax
+ar bx
+ar sp
+aes
+ar ip
+p8 2 @ 0x1fffe
+aes
+ar ip
+ar sp
+EOF
+EXPECT=<<EOF
+0x0000fffe
+3412
+0x00001234
+0x00001234
+0x00000000
+0x0000000a
+0800
+0x00000008
+0x00000000
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=x86-16 ESIL wraps offsets before adding a segment base
+FILE=malloc://0x101000
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 8a008a02268a00268d00678a041364a0000165a00001
+wx 11 @ 0x20130
+wx 22 @ 0x30130
+wx 33 @ 0x100120
+wx 44 @ 0x120
+wx 55 @ 0x30200
+wx 66 @ 0x40100
+wx 77 @ 0x50100
+aei
+ar ds=0x2000
+ar ss=0x3000
+ar es=0xffff
+ar fs=0x4000
+ar gs=0x5000
+ar ebx=0x0000fff0
+ar bp=0xfff0
+ar si=0x140
+aes
+ar al
+aes
+ar al
+aes
+ar al
+aes
+ar ax
+ar ip=4
+e esil.addr.size=20
+aes
+ar al
+ar ebx=0x10000
+ar edx=0x200
+2aes
+ar al
+aes
+ar al
+aes
+ar al
+EOF
+EXPECT=<<EOF
+0x00000011
+0x00000022
+0x00000033
+0x00000130
+0x00000044
+0x00000055
+0x00000066
+0x00000077
+EOF
+RUN
+
 NAME=x86: aeso on call
 FILE=malloc://1024
 CMDS=<<EOF
@@ -104,11 +229,12 @@ EOF
 RUN
 
 NAME=16-bit PUSHA saves the original SP and POPA skips its slot
-FILE=malloc://0x200
+FILE=malloc://0x10200
 ARGS=-a x86 -b 16
 CMDS=<<EOF
 wx 6061
 aei
+ar ss=0x1000
 aeim
 ar ax=0x1111
 ar cx=0x2222
@@ -120,8 +246,8 @@ ar di=0x7777
 ar esp=0x10000200
 aes
 ar sp
-p8 16 @ 0x1f0
-wv2 0xbeef @ 0x1f6
+p8 16 @ 0x101f0
+wv2 0xbeef @ 0x101f6
 ar ax=0
 ar cx=0
 ar dx=0
@@ -228,22 +354,23 @@ EXPECT_ERR=
 RUN
 
 NAME=PUSHF and POPF use FLAGS and honor dword overrides
-FILE=malloc://0x200
+FILE=malloc://0x10200
 ARGS=-a x86 -b 16
 CMDS=<<EOF
 wx 9c9d669c669d
 aei
+ar ss=0x1000
 ar sp=0x200
 ar eflags=0x00100243
 aes
 ar sp
-p8 2 @ 0x1fe
+p8 2 @ 0x101fe
 ar flags=0x2
 aes
 ar eflags
 aes
 ar sp
-p8 4 @ 0x1fc
+p8 4 @ 0x101fc
 ar eflags=0x2
 aes
 ar eflags
@@ -262,18 +389,19 @@ EXPECT_ERR=
 RUN
 
 NAME=ENTER and LEAVE use dword frame slots on a 16-bit stack
-FILE=malloc://0x200
+FILE=malloc://0x10200
 ARGS=-a x86 -b 16
 CMDS=<<EOF
 wx 66c810000266c9
 aei
+ar ss=0x1000
 ar esp=0x20180
 ar ebp=0x101c0
-wv4 0x1234 @ 0x1bc
+wv4 0x1234 @ 0x101bc
 aes
 ar ebp
 ar esp
-p8 12 @ 0x174
+p8 12 @ 0x10174
 aes
 ar ebp
 ar esp
@@ -289,21 +417,22 @@ EXPECT_ERR=
 RUN
 
 NAME=16-bit far and interrupt returns restore the complete frame
-FILE=malloc://0x200
+FILE=malloc://0x10200
 ARGS=-a x86 -b 16
 CMDS=<<EOF
 wx ca0400cf66cf
 aei
+ar ss=0x1000
 ar sp=0x100
-wv2 0x20 @ 0x100
-wv2 0x34 @ 0x102
+wv2 0x20 @ 0x10100
+wv2 0x34 @ 0x10102
 aes
 ar ip
 ar cs
 ar sp
 ar ip=3
 ar sp=0x100
-wv2 0x241 @ 0x104
+wv2 0x241 @ 0x10104
 aes
 ar ip
 ar cs
@@ -311,9 +440,9 @@ ar flags
 ar sp
 ar ip=4
 ar sp=0x100
-wv4 0x38 @ 0x100
-wv4 0x42 @ 0x104
-wv4 0x00100243 @ 0x108
+wv4 0x38 @ 0x10100
+wv4 0x42 @ 0x10104
+wv4 0x00100243 @ 0x10108
 aes
 ar eip
 ar cs
@@ -352,4 +481,22 @@ EXPECT=<<EOF
 0x00000005
 EOF
 EXPECT_ERR=
+RUN
+
+NAME=16-bit stack with 32-bit near and far return offsets
+FILE=hex://66c366ca04000200000078563412bc9afeed
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+aei
+ar sp=6
+2aes
+ar eip
+ar cs
+ar sp
+EOF
+EXPECT=<<EOF
+0x12345678
+0x00009abc
+0x00000016
+EOF
 RUN

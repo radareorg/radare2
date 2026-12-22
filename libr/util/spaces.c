@@ -1,6 +1,7 @@
 /* radare - LGPL - Copyright 2019-2026 - pancake */
 
 #include "r_util/r_spaces.h"
+#include "str_priv.h"
 
 R_API RSpaces *r_spaces_new(const char *name) {
 	RSpaces *sp = R_NEW0 (RSpaces);
@@ -93,6 +94,10 @@ static int space_cmp(void *incoming, void *in, void *user) {
 	return strcmp (a->name, b->name);
 }
 
+static char *space_name_dup(const char *name) {
+	return str_filter_controls (strdup (name), "", '_');
+}
+
 R_API RSpace *r_spaces_add(RSpaces *sp, const char *name) {
 	R_RETURN_VAL_IF_FAIL (sp, NULL);
 	if (!name || !*name || *name == '*') {
@@ -103,12 +108,19 @@ R_API RSpace *r_spaces_add(RSpaces *sp, const char *name) {
 	if (s) {
 		return s;
 	}
-	s = R_NEW0 (RSpace);
-	s->name = strdup (name);
-	if (!s->name) {
-		free (s);
+	char *key = space_name_dup (name);
+	if (!key) {
 		return NULL;
 	}
+	if (strcmp (key, name)) {
+		s = r_spaces_get (sp, key);
+		if (s) {
+			free (key);
+			return s;
+		}
+	}
+	s = R_NEW0 (RSpace);
+	s->name = key;
 	r_crbtree_insert (sp->spaces, s, space_cmp, NULL);
 	return s;
 }
@@ -189,6 +201,7 @@ R_API bool r_spaces_pop(RSpaces *sp) {
 }
 
 R_API bool r_spaces_rename(RSpaces *sp, const char *oname, const char *nname) {
+	R_RETURN_VAL_IF_FAIL (sp && nname, false);
 	if (!oname && !sp->current) {
 		return false;
 	}
@@ -203,21 +216,22 @@ R_API bool r_spaces_rename(RSpaces *sp, const char *oname, const char *nname) {
 		s = sp->current;
 	}
 
-	RSpace *sn = r_spaces_get (sp, nname);
-	if (sn) {
+	char *key = space_name_dup (nname);
+	if (!key || r_spaces_get (sp, key)) {
+		free (key);
 		return false;
 	}
 
 	RSpaceEvent ev = {
 		.data.rename.oldname = s->name,
-		.data.rename.newname = nname,
+		.data.rename.newname = key,
 		.data.rename.space = s
 	};
 	r_event_send (sp->event, R_SPACE_EVENT_RENAME, &ev);
 
 	r_crbtree_take (sp->spaces, s->name, name_space_cmp, NULL);
 	free (s->name);
-	s->name = strdup (nname);
+	s->name = key;
 	r_crbtree_insert (sp->spaces, s, space_cmp, NULL);
 
 	return true;

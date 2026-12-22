@@ -66,6 +66,12 @@ EXPECT=<<EOF
 'f entry.fini4 1 0x080485e7
 'f entry.fini4_hpaddr 1 0x00000f00
 's entry.fini4
+'f entry.init5 1 0x080482f4
+'f entry.init5_hpaddr 1 0x00000f10
+'s entry.init5
+'f entry.fini5 1 0x08048698
+'f entry.fini5_hpaddr 1 0x00000f18
+'s entry.fini5
 'fs-
 EOF
 RUN
@@ -191,24 +197,6 @@ DEBUG: Reloc type 23 not used for imports
 DEBUG: Reloc type 23 not used for imports
 DEBUG: Reloc type 23 not used for imports
 DEBUG: bin object have no information
-DEBUG: add dt.dyn.entry tag=3 value=0x0002fde8
-DEBUG: add dt.dyn.entry tag=2 value=0x00000188
-DEBUG: add dt.dyn.entry tag=23 value=0x00000940
-DEBUG: add dt.dyn.entry tag=20 value=0x00000011
-DEBUG: add dt.dyn.entry tag=17 value=0x000008b8
-DEBUG: add dt.dyn.entry tag=18 value=0x00000088
-DEBUG: add dt.dyn.entry tag=19 value=0x00000008
-DEBUG: add dt.dyn.entry tag=1879048186 value=0x00000011
-DEBUG: add dt.dyn.entry tag=6 value=0x000000b4
-DEBUG: add dt.dyn.entry tag=11 value=0x00000010
-DEBUG: add dt.dyn.entry tag=5 value=0x00000484
-DEBUG: add dt.dyn.entry tag=10 value=0x000002a2
-DEBUG: add dt.dyn.entry tag=4 value=0x00000728
-DEBUG: add dt.dyn.entry tag=1 value=0x00000287
-DEBUG: add dt.dyn.entry tag=1 value=0x0000028f
-DEBUG: add dt.dyn.entry tag=1 value=0x00000298
-DEBUG: add dt.dyn.entry tag=16 value=0x00000000
-DEBUG: add dt.dyn.entry tag=30 value=0x00000002
 DEBUG: (section .dynsym) Cd 4[244] @ 0xb4
 DEBUG: RCoreCallAt(0x000000b4): Cd 4[244]
 DEBUG: (section .dynstr) Css 674 @ 0x484
@@ -274,6 +262,111 @@ paddr      vaddr      phaddr     vhaddr     type
 EOF
 RUN
 
+NAME=iee lists the DT_INIT and DT_FINI hooks
+FILE=bins/elf/ls
+CMDS=<<EOF
+iee
+af @ entry.init1
+af @ entry.fini1
+afl~entry.
+EOF
+EXPECT=<<EOF
+paddr      vaddr      phaddr     vhaddr     type
+------------------------------------------------
+0x00005bd0 0x00005bd0 0x00020050 0x00021050 init
+0x00005b80 0x00005b80 0x00020058 0x00021058 fini
+0x00004000 0x00004000 0x00020ac0 0x00021ac0 init
+0x00016784 0x00016784 0x00020ad0 0x00021ad0 fini
+0x00004000    3     27 entry.init1
+0x00016784    1     13 entry.fini1
+EOF
+RUN
+
+NAME=iee maps PT_DYNAMIC by virtual address when its file offset is zero
+FILE=bins/elf/analysis/dynamic-poffset
+CMDS=iee~0x004003f0,0x00400654
+EXPECT=<<EOF
+0x000003f0 0x004003f0 0x000007d0 0x006007d0 init
+0x00000654 0x00400654 0x000007e0 0x006007e0 fini
+EOF
+RUN
+
+NAME=iee uses the last complete ELF hook and skips zero and unmapped targets
+FILE=malloc://4899
+CMDS=<<EOF
+wff bins/elf/analysis/x86-helloworld-gcc
+# End PT_DYNAMIC after the DT_FINI tag, before its value
+wv4 0x14 @ 0xc4
+oba 0
+iee~0x[0,2,4]
+?e --
+# Restore the full segment and replace DT_FINI with another DT_INIT
+wv4 0xe8 @ 0xc4
+wv4 12 @ 0x5b8
+wv4 0x8048304 @ 0x5bc
+oba 0
+iee~0x[0,2,4]
+?e --
+# A zero DT_INIT and an unmapped DT_FINI leave only the array entries
+wv4 0 @ 0x5b4
+wv4 13 @ 0x5b8
+wv4 0x91ffffff @ 0x5bc
+oba 0
+iee~0x[0,2,4]
+EOF
+EXPECT=<<EOF
+0x000003d0 0x0000059c init
+0x000003b0 0x000005a0 fini
+0x00000290 0x000005b4 init
+--
+0x000003d0 0x0000059c init
+0x000003b0 0x000005a0 fini
+0x00000304 0x000005bc init
+--
+0x000003d0 0x0000059c init
+0x000003b0 0x000005a0 fini
+EOF
+RUN
+
+NAME=iee clears the Thumb bit of the DT_INIT and DT_FINI hooks
+FILE=bins/arm/elf/hello_world-linaro-201201
+CMDS=<<EOF
+iee~0x000103fc,0x00010404
+pi 1 @ entry.init1
+pi 1 @ entry.fini1
+EOF
+EXPECT=<<EOF
+0x00000298 0x00008298 0x000003fc 0x000103fc init
+0x000003bc 0x000083bc 0x00000404 0x00010404 fini
+push {r3, lr}
+push {r3, lr}
+EOF
+RUN
+
+NAME=iee keeps the array slot for matching Thumb hooks of the same type
+FILE=malloc://2906
+CMDS=<<EOF
+wff bins/arm/elf/hello_world-linaro-201201
+wv4 0x835d @ 0x3fc
+wv4 0x834d @ 0x404
+oba 0
+iee~0x[0,2,4]
+?e --
+# DT_INIT can share a target with the fini array
+wv4 0x834d @ 0x3fc
+oba 0
+iee~0x[0,2,4]
+EOF
+EXPECT=<<EOF
+0x0000035d 0x000003e4 init
+0x0000034d 0x000003e8 fini
+--
+0x0000035d 0x000003e4 init
+0x0000034d 0x000003e8 fini
+0x0000034c 0x000003fc init
+EOF
+RUN
+
 NAME=iee for dt preinit
 FILE=bins/elf/ieee.elf
 CMDS=<<EOF
@@ -284,7 +377,9 @@ paddr      vaddr      phaddr     vhaddr     type
 ------------------------------------------------
 0x00000740 0x00000740 0x0004dd88 0x0024dd88 init
 0x00000700 0x00000700 0x0004dd90 0x0024dd90 fini
-0x0000074a 0x0000074a 0x0004dd80 0x0004dd80 preinit
+0x0000074a 0x0000074a 0x0004dd80 0x0024dd80 preinit
+0x000005d8 0x000005d8 0x0004ddb0 0x0024ddb0 init
+0x0004d294 0x0004d294 0x0004ddc0 0x0024ddc0 fini
 EOF
 RUN
 

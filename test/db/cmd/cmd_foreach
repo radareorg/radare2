@@ -27,6 +27,8 @@ main
 entry.init0
 entry.fini0
 fcn.00005b10
+entry.init1
+entry.fini1
 --
 0
 680
@@ -117,8 +119,8 @@ hello
 115
 13
 3
-342
-342
+344
+344
 3
 3
 115

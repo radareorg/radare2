@@ -75,14 +75,14 @@ static bool test_llvm_output(void) {
 	REgg *egg = r_egg_new ();
 	mu_assert_notnull (egg, "r_egg_new failed");
 	mu_assert ("LLVM setup failed", r_egg_setup (egg, "llvm", 64, 0, NULL));
-	r_egg_load (egg, "puts@extern(i32, ptr); main@global(){ puts(\"hello (world), \\\"friend\\\"\\n\"); 0; }", 0);
+	r_egg_load (egg, "puts@extern(i32, ptr); main@global(){ puts(\"hello (world), \\\"friend\\\" /*hi*/\\n\"); 0; }", 0);
 	mu_assert ("LLVM compilation failed", r_egg_compile (egg));
 	char *ir = r_egg_get_assembly (egg);
 	mu_assert_notnull (ir, "missing LLVM output");
 	mu_assert ("missing typed declaration", strstr (ir, "declare i32 @puts(ptr)"));
 	mu_assert ("missing main definition", strstr (ir, "define i32 @main()"));
 	mu_assert ("missing typed call", strstr (ir, "call i32 @puts(ptr "));
-	mu_assert ("incorrect string bytes", strstr (ir, "c\"hello (world), \\22friend\\22\\0A\\00\""));
+	mu_assert ("incorrect string bytes", strstr (ir, "c\"hello (world), \\22friend\\22 /*hi*/\\0A\\00\""));
 	mu_assert ("LLVM recompilation failed", r_egg_compile (egg));
 	char *recompiled = r_egg_get_assembly (egg);
 	mu_assert_streq (recompiled, ir, "recompilation changed the module");
@@ -166,6 +166,31 @@ static char *compile_source(const char *arch, int bits, const char *source) {
 	return out;
 }
 
+static bool test_syscall_body_redefinition(void) {
+	char *path = NULL;
+	int fd = r_file_mkstemp ("r2-egg", &path);
+	mu_assert ("cannot create syscall include", fd >= 0);
+	close (fd);
+	bool written = r_file_dump (path, (const ut8 *)"@syscall() {\n: replacement\n}\n", -1, false);
+	char *dir = r_file_dirname (path);
+	// Finish the first call at file scope so its include can define a new body.
+	char *source = r_str_newf ("emit@syscall(1);\n"
+		"@syscall() {\n%s@include(\"%s\");\n: original_tail\n}\n"
+		"first@global() { emit(1) };\nsecond@global() { emit(2); }\n",
+		r_file_basename (path), dir);
+	char *out = written? compile_source ("trace", 64, source): NULL;
+	free (source);
+	free (dir);
+	r_file_rm (path);
+	free (path);
+	mu_assert_notnull (out, "syscall redefinition failed");
+	const char *tail = strstr (out, "original_tail");
+	mu_assert ("lost the end of the original syscall body", tail);
+	mu_assert ("next syscall did not use the replacement", strstr (tail, "replacement"));
+	free (out);
+	mu_end;
+}
+
 static bool test_statements_and_directives(void) {
 	mu_assert_null (compile_source ("x86", 64, "puts@extern(i32, ptr);"), "native backend accepted an extern declaration");
 	char *asm_ = compile_source ("x86", 64, "main@global(16,0){\n.var0 = 2;\n.var0 * 3;\n.var0;\n}\n");
@@ -173,9 +198,9 @@ static bool test_statements_and_directives(void) {
 	mu_assert ("expression statement not evaluated", strstr (asm_, "mul rsi, 3"));
 	mu_assert ("variable statement not resolved", strstr (asm_, "mov rax, [rbp+8]") && !strstr (asm_, ".var0"));
 	free (asm_);
-	asm_ = compile_source ("arm", 32, "main@global(){ .var0 = \"a\\\"b\\\\c\"; }");
+	asm_ = compile_source ("arm", 32, "main@global(){ .var0 = \"a\\\"b\\\\c/*\"; }");
 	mu_assert_notnull (asm_, "arm compilation failed");
-	mu_assert ("string escaped twice", strstr (asm_, ".string \"a\\\"b\\\\c\""));
+	mu_assert ("incorrect string literal", strstr (asm_, ".string \"a\\\"b\\\\c/*\""));
 	free (asm_);
 	char *big = r_str_repeat (": nop\n", 1000);
 	char *source = r_str_newf ("f@inline(){\n%s: int3\n}\nmain@global(){f(); }\n", big);
@@ -210,6 +235,7 @@ static bool all_tests(void) {
 	mu_run_test (test_llvm_output);
 	mu_run_test (test_llvm_syscalls);
 	mu_run_test (test_llvm_inline_assembly);
+	mu_run_test (test_syscall_body_redefinition);
 	mu_run_test (test_statements_and_directives);
 	mu_run_test (test_llvm_statements);
 	return tests_passed != tests_run;

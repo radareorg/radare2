@@ -21,7 +21,7 @@ bytes: 50
 bytes: 891c24
 bytes: 9c
 --
-/ 337: entry0 (int32_t arg_0h, int32_t arg_4h, int32_t arg_18h, int32_t arg_1ch, int32_t arg_28h, int32_t arg_2ch, int32_t arg_30h, int32_t arg_44h, int32_t arg_50h, int32_t arg_78h, int32_t arg_7ch, int32_t arg_80h, int32_t arg_84h, int32_t arg_c8h);
+/ 337: entry0 (int32_t arg_44h, int32_t arg_50h, int32_t arg_78h, int32_t arg_7ch, int32_t arg_80h, int32_t arg_84h);
 |           0x006453a1      e8d8170000     call fcn.00646b7e
 |           0x006453a6      8d642444       lea esp, [arg_44h]
 |       ,=< 0x006453aa      0f85a6300000   jne 0x648456
@@ -139,6 +139,27 @@ pd 1 @ 0x004017f6
 EOF
 EXPECT=<<EOF
 |           0x004017f6      e8c5040000     call sub.KERNEL32.dll_IsProcessorFeaturePresent ; BOOL IsProcessorFeaturePresent(DWORD ProcessorFeature)
+EOF
+RUN
+
+NAME=a2f preserves prefixes with spaces and uses non-section flags
+FILE=malloc://512
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx 90c3c3
+e anal.prefix.default=two words
+f section.text @ 1
+f sym.named @ 2
+a:a2f
+a:a2f
+a:a2f @ 2
+afl
+s
+EOF
+EXPECT=<<EOF
+0x00000001    1      1 two words.00000001
+0x00000002    1      1 sym.named
+0x0
 EOF
 RUN
 
@@ -3655,7 +3676,6 @@ EXPECT=<<EOF
 |           0x08048056      xor eax, eax
 |           0x08048058      inc eax
 |           ;-- syscall.exit:
-|           ;-- syscall.exit.0:
 \           0x08048059      int 0x80
 EOF
 RUN
@@ -3800,7 +3820,7 @@ af @ 0
 a:callargs-q 0xf
 EOF
 EXPECT=<<EOF
-int f(0x0000000000000000, "BB")
+int f(0x0000000011223344, "BB")
 EOF
 RUN
 
@@ -4215,5 +4235,119 @@ esil: 0x5,ebx,=
 esil: 0x5,esi,=
 esil: 16,eip,4,esp,-=,esp,=[4],eip,=
 esil: 0x5,ebx,=
+EOF
+RUN
+
+NAME=A callee returning with ret 8 restores the caller argument offset
+FILE=hex://6a026a01e8050000008b442404c3c20800
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+af @ 14
+af
+afva
+afvs
+EOF
+EXPECT=<<EOF
+arg int32_t arg_4h @ esp+0xc
+EOF
+RUN
+
+NAME=Callee cleanup balances a split path and preserves unknown depth after a join
+FILE=malloc://64
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx c20400 @ 32
+af @ 32
+wx 85ff7402eb076a01e8130000008b442404c3
+af
+afvs
+af-
+wx 85ff7402eb026a01e8130000008b8424fbffff7fc3
+af
+afva
+afvs~?
+EOF
+EXPECT=<<EOF
+arg int32_t arg_4h @ esp+0x8
+0
+EOF
+RUN
+
+NAME=Far call and retf 8 restore CS and discard only the two arguments
+FILE=hex://6a026a019a1000000000008b442404c3ca0800
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+af @ 16
+af
+afva
+afvs
+aei
+aeim 0x1000 0x1000
+ar esp=0x1800
+ar cs=0x23
+3aes
+ar esp
+aes
+ar eip
+ar cs
+ar esp
+EOF
+EXPECT=<<EOF
+arg int32_t arg_4h @ esp+0xc
+0x000017f0
+0x0000000b
+0x00000023
+0x00001800
+EOF
+RUN
+
+NAME=x86-32 iret and sysret stack effects and esil execution
+FILE=malloc://512
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx cf
+wx 66cf @ 4
+wx 0f07 @ 8
+ao 1~^esil:
+?vi `ao 1~^stackptr[1]`
+ao 1 @ 4~^esil:
+?vi `ao 1 @ 4~^stackptr[1]`
+ao 1 @ 8~^esil:
+ao 1 @ 8~^stackptr:
+wx 34120000 @ 0x100
+wx 7856efbe @ 0x104
+wx 46020000 @ 0x108
+aei
+aer esp=0x100
+aer cs=0
+aer eflags=0
+aer eip=0
+aes
+aer eip
+aer cs
+aer eflags
+aer esp
+aer ecx=0x401234
+aer eflags=2
+aer esp=0x200
+aer eip=8
+aes
+aer eip
+aer eflags
+aer esp
+EOF
+EXPECT=<<EOF
+esil: esp,[4],eip,=,4,esp,+=,esp,[4],0xffff,&,cs,=,4,esp,+=,esp,[4],eflags,=,4,esp,+=
+-12
+esil: esp,[2],eip,=,2,esp,+=,esp,[2],cs,=,2,esp,+=,esp,[2],flags,=,2,esp,+=
+-6
+esil: ecx,eip,=,0x200,eflags,|=
+0x00001234
+0x00005678
+0x00000246
+0x0000010c
+0x00401234
+0x00000202
+0x00000200
 EOF
 RUN

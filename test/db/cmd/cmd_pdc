@@ -79,7 +79,7 @@ void fcn.00000000 (int64_t arg1) {
         // CODE XREF from fcn.00000000 @ 0x12(x)
         v = edi & edi // arg1
         if (v) goto loc_0x10 // unlikely
-        return rax;
+        goto loc_0x00000004;
         
     loc_0x00000010:
         edi++         // arg1
@@ -131,7 +131,7 @@ EXPECT=<<EOF
 // callconv: rax amd64 (rdi, rsi, rdx, rcx, r8, r9, stack);
 void fcn.0 (void) {
         
-    while (v) {
+    while (edi != 0) {
         v = edi & edi
     }
     loc_0x00000014:
@@ -192,6 +192,7 @@ EXPECT=<<EOF
             goto loc_0x00000004;
     loc_0x00000004:
         if (v) goto loc_0x20 // unlikely
+        goto loc_0x00000008;
     loc_0x00000020:
 EOF
 EXPECT_ERR=
@@ -261,7 +262,7 @@ void fcn.00000000 (int64_t arg1) {
         // CODE XREF from fcn.00000000 @ 0x12(x)
         v = edi & edi // arg1
         if (v) goto loc_0x10 // unlikely
-        return rax;
+        goto loc_0x00000004;
     loc_0x00000010:
         edi++         // arg1
         goto loc_0    // fcn.00000000(0x1)
@@ -301,6 +302,7 @@ EXPECT=<<EOF
 0x00000000 0x00000004 00:0000 4 j 0x00000000 f 0x00000004
     loc_0x00000000:
         if (v) goto loc_0 // unlikely
+        goto loc_0x00000004;
 EOF
 EXPECT_ERR=
 RUN
@@ -318,6 +320,7 @@ EOF
 EXPECT=<<EOF
     loc_0x00000000:
         if (v) goto loc_0x10 // unlikely
+        goto loc_0x00000004;
     loc_0x00000010:
         goto loc_0    // fcn.00000000(0x1)
             goto loc_0x00000004;
@@ -984,7 +987,7 @@ EXPECT=<<EOF
 void fcn.00000000 (int64_t arg1) {
         cr0 = (r3 == 0) // arg1
         if (cr0 & FLG_EQ) goto 0x10 // likely
-        return r3;
+        goto loc_0x00000008;
     loc_0x00000010:
         goto 8
             goto loc_0x00000008;
@@ -1308,8 +1311,7 @@ pdc~while (true),continue,break
 EOF
 EXPECT=<<EOF
     while (true) {
-            continue;
-        break;
+            break;
 EOF
 RUN
 
@@ -1332,8 +1334,10 @@ Case with its own body
             case 0: // 0x00004056
                 abort ()
                 break;
+                break;
+                break;
 Adjacent cases sharing one target
-                                    case 48...55: // '0'..'7' 0x00005d48
+                        case 48...55: // '0'..'7' 0x00005d48
 EOF
 RUN
 
@@ -1363,9 +1367,9 @@ pdcj~{annotations[11]}
 pdcj~{annotations[12]}
 EOF
 EXPECT=<<EOF
-{"start":514,"end":538,"offset":4294982284,"type":"offset"}
-{"start":538,"end":585,"offset":4294982252,"type":"offset"}
-{"start":585,"end":633,"offset":4294982264,"type":"offset"}
+{"start":536,"end":560,"offset":4294982284,"type":"offset"}
+{"start":560,"end":607,"offset":4294982252,"type":"offset"}
+{"start":607,"end":655,"offset":4294982264,"type":"offset"}
 EOF
 RUN
 
@@ -1459,6 +1463,8 @@ f case.strcoll.result_when_greater_than_other @ 0x100003a78
 pdc~loc_0x100003a78,loc_0x100003a6c
 EOF
 EXPECT=<<EOF
+        goto loc_0x100003a6c;
+        goto loc_0x100003a78;
     loc_0x100003a6c: // orphan
     loc_0x100003a78: // case result_when_greater_than_other
 EOF
@@ -1476,6 +1482,8 @@ f case.strcoll.300 @ 0x100003a6c
 pdc~loc_0x100003a78,loc_0x100003a6c
 EOF
 EXPECT=<<EOF
+        goto loc_0x100003a6c;
+        goto loc_0x100003a78;
     loc_0x100003a6c: // case 300
     loc_0x100003a78: // case 'A'
 EOF
@@ -1507,8 +1515,7 @@ EXPECT=<<EOF
     while (true) {
             eax += 1
             eax -= 1
-                continue;
-            break;
+                break;
 EOF
 RUN
 
@@ -1524,19 +1531,12 @@ EOF
 EXPECT=<<EOF
                 case 0: // 0x00400f7c
                 case 1: // 0x00400fb9
-                    goto loc_0x00400fbe;
                 case 2: // 0x00400f83
-                    goto loc_0x00400fbe;
                 case 3: // 0x00400f8a
-                    goto loc_0x00400fbe;
                 case 4: // 0x00400f91
-                    goto loc_0x00400fbe;
                 case 5: // 0x00400f98
-                    goto loc_0x00400fbe;
                 case 6: // 0x00400f9f
-                    goto loc_0x00400fbe;
                 case 7: // 0x00400fa6
-                    goto loc_0x00400fbe;
 EOF
 RUN
 
@@ -1554,7 +1554,7 @@ pdc~case 88:,loc_0x00005d80:,case 120:,goto loc_0x00005d80
 s 0x5c40
 pdc~goto case.~?
 pdc~switch (cl)~?
-pdc~if (((unsigned) v) <= 0) {~?
+pdc~if ((unsigned) cl <= 0x78) {,if ((unsigned) r14b <= 7) {~?
 
 ?e Registers inherited from the dispatcher
 s 0x145b0
@@ -1562,10 +1562,10 @@ pdc~rdx = rax
 EOF
 EXPECT=<<EOF
 Repeated case target
-                                    case 88: // 'X' 0x00005d80
-                                        loc_0x00005d80:
-                                    case 120: // 'x' 0x00005d80
-                                        goto loc_0x00005d80;
+                        case 88: // 'X' 0x00005d80
+                            loc_0x00005d80:
+                        case 120: // 'x' 0x00005d80
+                            goto loc_0x00005d80;
 Switch emitted once without an edge to its own case
 0
 1
@@ -1574,9 +1574,9 @@ Registers inherited from the dispatcher
                 rdx = rax     // case.0x14659.0
                 rdx = rax     // case.0x14659.0
                 rdx = rax     // case.0x14659.0
-                rdx = rax     // case.0x14659.0
-                rdx = rax     // case.0x14659.0
-        rdx = rax
+        rdx = rax     // case.0x14659.0
+        rdx = rax     // case.0x14659.0
+    rdx = rax
 EOF
 RUN
 
@@ -1592,8 +1592,7 @@ EOF
 EXPECT=<<EOF
     while (true) {
             eax += 1
-                continue;
-            break;
+                break;
 EOF
 RUN
 
@@ -1607,11 +1606,10 @@ af
 pdc~loc_0x0000000c:,eax - 7,eax += 2,eax += 3
 EOF
 EXPECT=<<EOF
-    loc_0x0000000c:
-    v = eax - 7
-    if (!(eax - 7)) {
-        eax += 2
-        eax += 3
+            v = eax - 7
+            if (!(eax - 7)) {
+                eax += 2
+                eax += 3
 EOF
 RUN
 
@@ -1834,22 +1832,17 @@ CC
 EOF
 EXPECT=<<EOF
  0x00000006 |             break;
- 0x00000012 |             continue;
  0x0000000b |         } else {
- 0x0000000b |             goto loc_0x00000014;
  0x00000006 | jge 0x16                       |         if (edi >= 5) {
  0x00000006 |                                |             break;
  0x0000000b | je 0x14                        |         if (edi != 9) {
- 0x00000012 | jmp fcn.00000000               |             continue;
- 0x0000000b |                                |             goto loc_0x00000014;
 0x00000000 CCu "void fcn.00000000 (int64_t arg1) {\nwhile (true) {\n// CODE XREF from fcn.00000000 @ 0x12(x)\nedi += 1      // arg1\n}"
 0x00000003 CCu "v = edi - 5   // arg1"
 0x00000006 CCu "if (edi >= 5) {\nbreak;\n}"
 0x00000008 CCu "v = edi - 9   // arg1"
-0x0000000b CCu "if (edi != 9) {\n} else {\ngoto loc_0x00000014;\n}"
+0x0000000b CCu "if (edi != 9) {\n} else {\n}"
 0x0000000d CCu "eax = 1"
-0x00000012 CCu "continue;"
-0x00000014 CCu "loc_0x00000014:\nreturn"
+0x00000014 CCu "return"
 0x00000016 CCu "eax = 2"
 0x0000001b CCu "return 2"
 EOF
@@ -1893,7 +1886,6 @@ EXPECT=<<EOF
  0x0000002e |                                |         case 0: // 0x0000002e
  0x00000036 |                                |         case 1: // 0x00000036
  0x00000030 |                                |         case 2: // 0x00000030
- 0x00000030 |                                |             goto loc_0x00000030;
  0x0000002e |                                |         case 3: // 0x0000002e
  0x0000002e |                                |             goto loc_0x0000002e;
 0x0000002c CCu "switch (switch_var) { // jump table of 4 cases at 0x00000060\n}"
@@ -1929,8 +1921,8 @@ pdca~continue,break,v1 += 3
 EOF
 EXPECT=<<EOF
  0x00000008 |                                |             break;
+ 0x0000001c | b 0x30                         |             break;
  0x0000002c | addiu v1, v1, 3                |             v1 += 3
- 0x00000028 | b fcn.00000000                 |             continue;
 EOF
 RUN
 
@@ -1979,10 +1971,8 @@ pdco~eax = 1,goto loc_0x00000014
 pdca~eax = 1,goto loc_0x00000014
 EOF
 EXPECT=<<EOF
- 0x0000000f |     eax = 1
- 0x0000000f |     goto loc_0x00000014;
- 0x0000000f | mov eax, 1                     |     eax = 1
- 0x0000000f |                                |     goto loc_0x00000014;
+ 0x0000000f |             eax = 1
+ 0x0000000f | mov eax, 1                     |             eax = 1
 EOF
 RUN
 
@@ -2057,8 +2047,8 @@ pdc~end try
 pdc~// try 0x
 EOF
 EXPECT=<<EOF
-                                try { // catch at 0x7ff5d426eb2
-                                } catch { // try 0x7ff5d426e95..0x7ff5d426ea3
+                try { // catch at 0x7ff5d426eb2
+                } catch { // try 0x7ff5d426e95..0x7ff5d426ea3
 EOF
 RUN
 
@@ -2203,7 +2193,7 @@ pdc @ 0x15aa~?_Unwind_Resume
 EOF
 EXPECT=<<EOF
  0x000017b6 |             rax = qword [rbp - 0x58]
- 0x000017d8 |         rax = qword [rbp - 0x58]
+ 0x000017d8 |             rax = qword [rbp - 0x58]
 1
 EOF
 RUN
@@ -2237,6 +2227,35 @@ EXPECT=<<EOF2
 EOF2
 RUN
 
+NAME=pdc isolates nested forks with and without parent stores
+FILE=malloc://0x2000
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e pdc.optimize=false
+s 0x100
+wx c70425000800000100000085ff74318b142500080000c3
+wx 85f6741c8b1c2500080000c3 @ 0x140
+wx c70425000800000200000085d274218b0c2500080000c3 @ 0x160
+wx c704250008000003000000c3 @ 0x190
+af
+e io.cache=true
+wx 04 @ 0x800
+pdc~0x800]
+p8 1 @ 0x800
+wcl
+EOF
+EXPECT=<<EOF
+    dword [0x800] = 1
+        edx = dword [0x800] // [0x800:4]=1
+            ebx = dword [0x800] // [0x800:4]=1
+            dword [0x800] = 2
+                ecx = dword [0x800] // [0x800:4]=2
+                dword [0x800] = 3
+04
+* 0 cache layer with 1 patches
+EOF
+RUN
+
 NAME=pdc ignores the seeds another command left on the blocks
 FILE=bins/elf/ls
 ARGS=-e asm.emu=true -e graph.few=true
@@ -2252,9 +2271,9 @@ EXPECT=<<EOF2
                 rdi = rbp     // rsp
                 rdi = rbp     // rsp
                 rdi = rbp     // rsp
-                rdi = rbp     // rsp
-                rdi = rbp     // rsp
         rdi = rbp     // rsp
+        rdi = rbp     // rsp
+    rdi = rbp     // rsp
 EOF2
 RUN
 
@@ -2312,8 +2331,6 @@ EOF
 EXPECT=<<EOF
                 goto helper;
                 goto helper;
-                goto loc_0x00000010;
-        loc_0x00000010:
 EOF
 RUN
 
@@ -2349,8 +2366,6 @@ EOF
 EXPECT=<<EOF
                 goto loc_0x00000040;
                 goto loc_0x00000040;
-                goto loc_0x00000010;
-        loc_0x00000010:
         goto hfun;
 EOF
 RUN
@@ -2383,7 +2398,7 @@ pdc @ 0x180~goto
 EOF
 EXPECT=<<EOF
         goto gfunc;
-        goto gfunc;
+    goto gfunc;
         goto hfun;
 EOF
 RUN
@@ -2409,8 +2424,6 @@ afb+ 0x1510 0x1510 6
 pdc @ 0x1500~goto
 EOF
 EXPECT=<<EOF
-    goto loc_0x00000010;
-    loc_0x00000010: // orphan
         goto hfun;
 EOF
 RUN
@@ -2430,7 +2443,7 @@ pdc @ 0~helper2
 EOF
 EXPECT=<<EOF
             goto helper2;
-                goto helper2;
+            goto helper2;
 EOF
 RUN
 
@@ -2447,8 +2460,8 @@ s sym.plt.crc32_combine_gen64
 pdc~goto
 EOF
 EXPECT=<<EOF
-        goto named_target;
         goto loc_0x00000000;
+    goto named_target;
 EOF
 RUN
 
@@ -2490,7 +2503,6 @@ EXPECT=<<EOF
         if (v) goto loc_0x14 // unlikely
             break;
             goto helper;
-            continue;
     goto helper;
 EOF
 RUN
@@ -2906,5 +2918,333 @@ if (v >= 0) goto loc_0x16 // unlikely
 v = edi - 9   // arg1
 if (!v) goto loc_0x14 // unlikely
 1
+EOF
+RUN
+
+NAME=pdc reflects edits and preserves registers with and without an ESIL stack
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 554889e5b82a0000005dc3
+af
+aer SP=0x200
+aer BP=0x300
+aer PC=0x80
+e scr.color=1
+pdc~?fcn.00000000
+afn renamed
+pdc~?renamed
+aer SP
+aer BP
+aer PC
+aeim 0x10000 0x1000
+aer SP=0x10820
+aer BP=0x10840
+aer PC=0x80
+wx 12345678 @r:SP
+e asm.tabs=8
+pdc~?renamed
+e asm.tabs
+p8 4 @r:SP
+aer SP
+aer BP
+aer PC
+EOF
+EXPECT=<<EOF
+1
+1
+0x00000200
+0x00000300
+0x00000080
+1
+8
+12345678
+0x00010820
+0x00010840
+0x00000080
+EOF
+RUN
+
+NAME=VppZ reuses offsets across steps, scrolls without color and refreshes on rename
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx b801000000bb02000000b903000000ba04000000be05000000bf0600000041b80700000041b90900000041ba0a00000041bb0b000000c3
+af
+e pdc.optimize=false
+s 0x2a
+aer PC=0x2a
+f calls=0
+"$viewo=f calls=calls+1;pd:co"
+e cmd.pdc=$view
+e scr.wheel=false
+e scr.dumpcols=true
+"e cmd.vprompt2=f seek_row=`pdc~[0]:5`"
+"<s:f stepped=calls;afn renamed 0\nq"
+VppZ @e:scr.interactive=true > /dev/null
+?v seek_row
+?v stepped
+?v calls
+EOF
+EXPECT=<<EOF
+0x30
+0x1
+0x2
+EOF
+RUN
+
+NAME=pdc highlights sparse offsets on request or in debug mode and falls back on empty output
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 31c0c3
+af
+$backendj=${"code":"f()\\nfirst\\nsecond\\n}\\n","annotations":[{"type":"offset","offset":0,"start":0,"end":3},{"type":"offset","offset":0,"start":4,"end":9},{"type":"offset","offset":"2","start":10,"end":18}]}
+e cmd.pdc=$backend
+$backend=$plain-backend
+s 1
+aer PC=2
+e scr.color=1
+pdc
+pdc @e:pdc.highlight=true
+aer PC=0x80
+"$backendo=$    0x00000002    |offset-only"
+e dbg.backend=esil
+pdc @e:cfg.debug=true
+e scr.color=0
+pdc @e:pdc.highlight=true
+e cmd.pdc
+$backend=echo
+pdc @ 2~?ret
+EOF
+EXPECT=<<EOF
+plain-backend
+f()
+[43m[30mfirst[0m
+[41m[37msecond[0m
+}
+[43m[30moffset-only[0m
+plain-backend
+$backend
+1
+EOF
+RUN
+
+NAME=pdc return register survives a bits switch inside a function
+FILE=malloc://64
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx 740aeb0490c3000090c30000909090ffff
+ahb 32 @ 0
+ahb 16 @ 5
+af
+pdc~return
+EOF
+EXPECT=<<EOF
+        return
+        return ax;
+EOF
+RUN
+
+NAME=VpZ shows consecutive functions and reuses them across a gap
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 31c0c39031dbc331c9c3
+af first
+af second @4
+af third @7
+f calls=0
+"$viewo=f calls=calls+1;pd:co"
+e cmd.pdc=$view
+e scr.wheel=false
+e scr.dumpcols=true
+"e cmd.vprompt2=f last=$$;f shown=`pdc~void first,void second,void third,nop~?`"
+"<jjjq"
+VpZ @e:scr.interactive=true > /dev/null
+?v last
+?v shown
+?v calls
+EOF
+EXPECT=<<EOF
+0x4
+0x3
+0x3
+EOF
+RUN
+
+NAME=VppZ shows decompiled context on both sides of an instruction outside functions
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 31c0c39031dbc331c9c3
+af first
+af second @4
+af third @7
+s 3
+e scr.wheel=false
+e scr.dumpcols=true
+"e cmd.vprompt2=f shown=`pdc~return eax,nop,void second,void third~?`"
+"<q"
+VppZ @e:scr.interactive=true > /dev/null
+?v shown
+s
+EOF
+EXPECT=<<EOF
+0x4
+0x3
+EOF
+RUN
+
+NAME=pdcl uses theme addresses, PC inversion and line highlighting
+FILE=malloc://32
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 554889e5b82a0000005dc3
+af
+ar PC=1
+s 1
+ecd
+e scr.color=1
+ec addr red
+ec num green
+ec linehl . blue
+e asm.highlight=4
+pdcl 3
+e scr.color=0
+pdcl 3
+EOF
+EXPECT=<<EOF
+ [31m[7m0x00000001[0m |     rbp = rsp[0m
+ [44m[30m[31m0x00000004[27;22;24;25;28;39m |     eax = [32m0x2a[27;22;24;25;28;39m    [31m// '*' // 42[0m
+ [31m0x00000009[0m |     rbp = pop ()  [31m// rsp[0m
+ [31m0x0000000a[0m |     [35mreturn[0m[0m
+ [31m0x0000000a[0m | }[0m
+
+ 0x00000001 |     rbp = rsp
+ 0x00000004 |     eax = 0x2a    // '*' // 42
+ 0x00000009 |     rbp = pop ()  // rsp
+ 0x0000000a |     return
+ 0x0000000a | }
+
+EOF
+RUN
+
+NAME=pdc conditions follow the instruction that set the flags
+FILE=malloc://0x400
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+?e memory operand with a displacement
+wx 837ff8047e05b901000000c3 @ 0x10
+af @ 0x10
+pdc @ 0x10~if
+?e unsigned compare
+wx 83ff047705b901000000c3 @ 0x40
+af @ 0x40
+pdc @ 0x40~if
+?e compared register overwritten before the branch
+wx 83f805b8010000007405b907000000c3 @ 0x80
+af @ 0x80
+pdc @ 0x80~if
+?e unsigned compare with an overwritten register
+wx 83f805b8010000007705b907000000c3 @ 0xc0
+af @ 0xc0
+pdc @ 0xc0~if
+?e arithmetic result
+wx 31c001f8ffcf75fac3 @ 0x100
+af @ 0x100
+pdc @ 0x100~while
+EOF
+EXPECT=<<EOF
+memory operand with a displacement
+    if (dword [rdi - 8] > 4) {
+unsigned compare
+    if ((unsigned) edi <= 4) {
+compared register overwritten before the branch
+    if (v) {
+unsigned compare with an overwritten register
+    if (!cond_0x000000c0) {
+arithmetic result
+    } while (edi != 0);
+EOF
+RUN
+
+NAME=pdc arm64 loop tests the subs result and keeps the base update
+FILE=malloc://0x400
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 0a4440b84801080b290500f1a1ffff54c0035fd6 @ 0x10
+af @ 0x10
+pdc @ 0x10~!callconv
+EOF
+EXPECT=<<EOF
+void fcn.00000010 (int64_t arg1) {
+    do {
+        w10 = [x0], x0 += 4 // arg1
+        w8 = w10 + w8
+        x9 -= 1
+    } while (x9 != 0);
+}
+EOF
+RUN
+
+NAME=pdc structured places a shared tail after the branches that reach it
+FILE=malloc://0x400
+ARGS=-a x86 -b 64 -e pdc.optimize=false
+CMDS=<<EOF
+wx 83ff01741083ff02740bb903000000c39090909090b90400000083c10183c10283c10383c10483c10583c106c3
+af
+pdc~!callconv
+EOF
+EXPECT=<<EOF
+void fcn.00000000 (int64_t arg1) {
+    v = edi - 1   // arg1
+    if (edi != 1) {
+        v = edi - 2   // arg1
+        if (edi != 2) {
+            ecx = 3
+            return
+        }
+    }
+    ecx = 4
+    ecx += 1
+    ecx += 2
+    ecx += 3
+    ecx += 4
+    ecx += 5
+    ecx += 6
+    return
+}
+EOF
+RUN
+
+NAME=pdc keeps the work of a shared switch arm that returns
+FILE=malloc://0x400
+ARGS=-a x86 -b 64 -e pdc.optimize=false
+CMDS=<<EOF
+wx ffe0b901000000c3b902000000c3
+af+ 0 fcn.0
+afb+ 0 0 2
+afb+ 0 2 6
+afb+ 0 8 6
+afbe 0 2
+afbe 0 8
+afbe 0 2
+pdc~!callconv
+EOF
+EXPECT=<<EOF
+void fcn.0 (void) {
+    switch (switch_var) { // jump table of 3 cases at 0x00000000
+        case 0: // 0x00000002
+            loc_0x00000002:
+            ecx = 1
+            return
+        case 0: // 0x00000008
+            ecx = 2
+            return
+        case 0: // 0x00000002
+            goto loc_0x00000002;
+    }
+}
 EOF
 RUN

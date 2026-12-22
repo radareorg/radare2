@@ -221,12 +221,13 @@ R_API RBinImport *r_bin_import_clone(RBinImport *o) {
 }
 
 // site may point into relocs, which the append can move
-R_IPI void r_bin_reloc_slot_row(RVecRBinReloc *relocs, const RBinReloc *site, ut64 vaddr) {
+R_IPI void r_bin_reloc_slot_row(RVecRBinReloc *relocs, const RBinReloc *site, ut64 vaddr, bool is_slot) {
 	const RBinReloc copy = *site;
 	RBinReloc *row = RVecRBinReloc_emplace_back (relocs);
 	if (row) {
 		*row = copy;
 		row->to_slot = false;
+		row->is_slot = is_slot;
 		row->unwritten = false;
 		row->vaddr = vaddr;
 		row->import = copy.import? r_bin_import_clone (copy.import): NULL;
@@ -361,7 +362,21 @@ R_API bool r_bin_reload(RBin *bin, ut32 bf_id, ut64 baseaddr) {
 		r_bin_file_delete (bin, bf->id);
 		return false;
 	}
-	bool res = r_bin_open_buf (bin, bf->buf, &opt);
+	// a slice of a fat binary keeps its buffer but not where it starts in
+	// the file: reload it at the same offset or every paddr shifts
+	const ut64 boffset = bf->bo? bf->bo->boffset: 0;
+	bool res;
+	if (boffset) {
+		bin->file = opt.filename;
+		opt.sz = r_buf_size (bf->buf);
+		RBinFile *nbf = r_bin_file_new_from_buffer (bin, bf->file? bf->file: "?", bf->buf, &opt, boffset);
+		res = nbf && r_bin_file_set_cur_binfile (bin, nbf);
+		if (res) {
+			bin->cur = nbf;
+		}
+	} else {
+		res = r_bin_open_buf (bin, bf->buf, &opt);
+	}
 	r_bin_file_delete (bin, bf->id);
 	return res;
 }
@@ -439,6 +454,10 @@ static RList *xtrdata_from_fsbins(RList *bins) {
 		m->machine = f->machine? strdup (f->machine): NULL;
 		m->type = f->btype? strdup (f->btype): NULL;
 		m->xtr_type = f->container;
+		m->cpu_type = f->cpu_type;
+		m->cpu_subtype = f->cpu_subtype;
+		m->align_exponent = f->align_exponent;
+		m->hidden = f->hidden;
 		RBinXtrData *d = r_bin_xtrdata_new (f->buf, f->off, f->size, narch, m);
 		if (f->container && !strcmp (f->container, "omflib")) {
 			d->file = f->name;
@@ -506,7 +525,7 @@ R_API bool r_bin_open_buf(RBin *bin, RBuffer *buf, RBinFileOptions *opt) {
 	if (!bf) {
 		const char *bfile = bin->file? bin->file: "?";
 		opt->rawstr = bin->options.rawstr;
-		bf = r_bin_file_new_from_buffer (bin, bfile, buf, opt);
+		bf = r_bin_file_new_from_buffer (bin, bfile, buf, opt, 0);
 		if (!bf) {
 			return false;
 		}
@@ -1275,25 +1294,6 @@ R_API RVecRBinSymbol *r_bin_get_symbols_vec(RBin *bin) {
 	return bf? r_bin_file_get_symbols_vec (bf): NULL;
 }
 
-R_IPI RBinSymbol *r_bin_object_get_symbol_at(RBinObject *o, ut64 addr) {
-	if (!o) {
-		return NULL;
-	}
-	if (!o->symbol_addr_ht) {
-		o->symbol_addr_ht = ht_up_new0 ();
-		if (!o->symbol_addr_ht) {
-			return NULL;
-		}
-		RBinSymbol *sym;
-		R_VEC_FOREACH (&o->symbols_vec, sym) {
-			if (sym->vaddr && sym->vaddr != UT64_MAX) {
-				ht_up_insert (o->symbol_addr_ht, sym->vaddr, sym);
-			}
-		}
-	}
-	return ht_up_find (o->symbol_addr_ht, addr, NULL);
-}
-
 R_API RBinSymbol *r_bin_get_symbol_at(RBin *bin, ut64 addr) {
 	R_RETURN_VAL_IF_FAIL (bin, NULL);
 	RBinFile *bf = bin_file_mapped_at (bin, addr);
@@ -1322,6 +1322,10 @@ R_API int r_bin_is_big_endian(RBin *bin) {
 	return (o && o->info)? o->info->big_endian: -1;
 }
 
+#if HAVE_GPERF
+extern SdbGperf gperf_symclass;
+#endif
+
 static bool collect_symclass_glob(void *user, const char *k, const char *v) {
 	if (strchr (k, '*')) {
 		char *dup = strdup (k);
@@ -1341,11 +1345,15 @@ R_API RBin *r_bin_new(void) {
 	bin->sdb = sdb_new0 ();
 	{
 		Sdb *db = sdb_new0 ();
+#if HAVE_GPERF
+		bool res = sdb_open_gperf (db, &gperf_symclass) == 0;
+#else
 		char *pfx = r_sys_prefix (NULL);
 		char *cs = r_file_new (pfx, R2_SDB_FORMAT, "symclass.sdb", NULL);
-		bool res = sdb_open (db, cs);
+		bool res = sdb_open (db, cs) >= 0;
 		free (pfx);
 		free (cs);
+#endif
 		if (res) {
 			sdb_ns_set (bin->sdb, "symclass", db);
 			sdb_foreach (db, collect_symclass_glob, &bin->symclass_globs);
@@ -1468,6 +1476,13 @@ static void list_xtr_archs(RBin *bin, PJ *pj, RStrBuf *output, int mode) {
 					pj_kN (pj, "offset", xtr_data->offset);
 					pj_kN (pj, "size", xtr_data->size);
 					pj_ks (pj, "machine", machine? machine: "");
+					const RBinXtrMetadata *meta = xtr_data->metadata;
+					if (meta->xtr_type && !strcmp (meta->xtr_type, "fatmacho")) {
+						pj_kn (pj, "cpu_type", meta->cpu_type);
+						pj_kn (pj, "cpu_subtype", meta->cpu_subtype);
+						pj_kn (pj, "align_exponent", meta->align_exponent);
+						pj_kb (pj, "hidden", meta->hidden);
+					}
 					pj_end (pj);
 					break;
 				}
@@ -2084,6 +2099,8 @@ static const char *attr_bit_name(ut64 n, bool compact) {
 		return compact? "": "transient";
 	case R_BIN_ATTR_ENUM:
 		return compact? "": "enum";
+	case R_BIN_ATTR_INDIRECT:
+		return compact? "": "indirect";
 	case R_BIN_ATTR_STRUCT:
 		return compact? "": "struct";
 	case R_BIN_ATTR_RACIST:

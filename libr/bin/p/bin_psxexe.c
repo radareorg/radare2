@@ -72,8 +72,8 @@ static RList* entries(RBinFile* bf) {
 }
 
 static RVecRBinString *strings(RBinFile* bf) {
-	// hardcode minstrlen = 20
-	return r_bin_raw_strings (bf, 20);
+	// hardcode minstrlen = 20, raw but bound by bin.str.maxbuf
+	return r_bin_file_get_strings (bf, 20, 1, NULL);
 }
 
 RBinPlugin r_bin_plugin_psxexe = {

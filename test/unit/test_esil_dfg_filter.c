@@ -89,6 +89,107 @@ static RAnal *dfg_anal_new(RIO **io) {
 	return anal;
 }
 
+static bool dfg_reg_is(RAnalEsilDFG *dfg, const char *reg, const char *expected) {
+	RStrBuf *filtered = r_anal_esil_dfg_filter (dfg, reg);
+	const bool ok = filtered && !strcmp (r_strbuf_get (filtered), expected);
+	r_strbuf_free (filtered);
+	return ok;
+}
+
+static bool test_dfg_fold_batch(void) {
+	RIO *io;
+	RAnal *anal = dfg_anal_new (&io);
+	const char *expr = "2,3,+,DUP,*,eax,=,6,7,+,ebx,=,2,3,+,DUP,POP,1,+,ecx,=,edi,1,+,edx,=";
+	RAnalEsilDFG *dfg = r_anal_esil_dfg_expr (anal, NULL, expr, false, false);
+	mu_assert_notnull (dfg, "build graph");
+	ut32 nodes = dfg->flow->n_nodes;
+	ut32 edges = dfg->flow->n_edges;
+	int i;
+	for (i = 0; i < 2; i++) {
+		r_anal_esil_dfg_fold_const (anal, dfg);
+		if (!i) {
+			mu_assert_true (dfg->flow->n_nodes < nodes, "constant inputs were pruned");
+			mu_assert_true (dfg->flow->n_edges < edges, "constant edges were pruned");
+			nodes = dfg->flow->n_nodes;
+			edges = dfg->flow->n_edges;
+		}
+		mu_assert_eq (dfg->flow->n_nodes, nodes, "stable node count");
+		mu_assert_eq (dfg->flow->n_edges, edges, "stable edge count");
+		mu_assert_eq (r_list_length (dfg->flow->nodes), nodes, "node list matches count");
+		mu_assert_true (dfg_reg_is (dfg, "eax", "0x19,eax,="), "nested DUP");
+		mu_assert_true (dfg_reg_is (dfg, "ebx", "0xd,ebx,="), "independent sum");
+		mu_assert_true (dfg_reg_is (dfg, "ecx", "0x6,ecx,="), "popped DUP");
+		mu_assert_true (dfg_reg_is (dfg, "edx", "edi,1,+,edx,="), "symbolic input");
+	}
+	// Deletion leaves holes in graph indices. New results can follow them.
+	mu_assert_notnull (r_anal_esil_dfg_expr (anal, dfg, "5,6,+,eax,=", false, false), "extend folded graph");
+	r_anal_esil_dfg_fold_const (anal, dfg);
+	mu_assert_true (dfg_reg_is (dfg, "eax", "0xb,eax,="), "fold appended result");
+	mu_assert_true (dfg_reg_is (dfg, "ebx", "0xd,ebx,="), "keep earlier result");
+	r_anal_esil_dfg_free (dfg);
+	r_anal_free (anal);
+	r_io_free (io);
+	mu_end;
+}
+
+static bool test_dfg_fold_live_inputs(void) {
+	RIO *io;
+	RAnal *anal = dfg_anal_new (&io);
+	const char *expr = "1,2,+,eax,=,3,4,+,ebx,=,eax,ebx,+,ecx,=";
+	RAnalEsilDFG *dfg = r_anal_esil_dfg_expr (anal, NULL, expr, false, false);
+	mu_assert_notnull (dfg, "build register graph");
+	r_anal_esil_dfg_fold_const (anal, dfg);
+	mu_assert_true (dfg_reg_is (dfg, "eax", "0x3,eax,="), "keep first register");
+	mu_assert_true (dfg_reg_is (dfg, "ebx", "0x7,ebx,="), "keep second register");
+	mu_assert_true (dfg_reg_is (dfg, "ecx", "0x3,eax,=,0x7,ebx,=,eax,ebx,+,ecx,="), "keep register dependencies");
+	r_anal_esil_dfg_free (dfg);
+
+	dfg = r_anal_esil_dfg_expr (anal, NULL, "1,2,+,DUP,4,*,eax,=,3,+,ebx,=", false, false);
+	mu_assert_notnull (dfg, "build shared graph");
+	r_anal_esil_dfg_fold_const (anal, dfg);
+	mu_assert_true (dfg_reg_is (dfg, "eax", "0x3,4,*,eax,="), "first DUP consumer");
+	mu_assert_true (dfg_reg_is (dfg, "ebx", "0x3,3,+,ebx,="), "second DUP consumer");
+	r_anal_esil_dfg_free (dfg);
+
+	dfg = r_anal_esil_dfg_expr (anal, NULL, "5,eax,=,1,2,+,3,*,4,eax,+,+,ebx,=", false, false);
+	mu_assert_notnull (dfg, "build mixed graph");
+	r_anal_esil_dfg_fold_const (anal, dfg);
+	mu_assert_true (dfg_reg_is (dfg, "ebx", "5,eax,=,0x9,4,eax,+,+,ebx,="), "fold beside a register input");
+	r_anal_esil_dfg_free (dfg);
+	r_anal_free (anal);
+	r_io_free (io);
+	mu_end;
+}
+
+static bool test_dfg_fold_operand_names(void) {
+	RIO *io;
+	RAnal *anal = dfg_anal_new (&io);
+	RStrBuf expr = {0};
+	RStrBuf want = {0};
+	r_strbuf_set (&expr, "1,2,+,edi");
+	r_strbuf_set (&want, "edi");
+	int i;
+	// Cover sums whose result name is a prefix of the other operand name.
+	for (i = 0; i < 40; i++) {
+		r_strbuf_append (&expr, ",1,+");
+		r_strbuf_append (&want, ",1,+");
+		char *input = r_str_newf ("%s,SWAP,-,ecx,=", r_strbuf_get (&expr));
+		char *expected = r_str_newf ("%s,0x3,-,ecx,=", r_strbuf_get (&want));
+		RAnalEsilDFG *dfg = r_anal_esil_dfg_expr (anal, NULL, input, false, false);
+		mu_assert_notnull (dfg, "build swapped graph");
+		r_anal_esil_dfg_fold_const (anal, dfg);
+		mu_assert_true (dfg_reg_is (dfg, "ecx", expected), "replace only the folded operand");
+		r_anal_esil_dfg_free (dfg);
+		free (input);
+		free (expected);
+	}
+	r_strbuf_fini (&expr);
+	r_strbuf_fini (&want);
+	r_anal_free (anal);
+	r_io_free (io);
+	mu_end;
+}
+
 static bool filter_is(RAnal *anal, const char *expr, const char *reg, const char *expected) {
 	RStrBuf *filtered = r_anal_esil_dfg_filter_expr (anal, expr, reg, false, false);
 	const bool ok = filtered && !strcmp (r_strbuf_get (filtered), expected);
@@ -202,6 +303,9 @@ bool test_dfg_pop(void) {
 int main(int argc, char **argv) {
 	mu_run_test (test_filter_regs);
 	mu_run_test (test_lemon_const_folder);
+	mu_run_test (test_dfg_fold_batch);
+	mu_run_test (test_dfg_fold_live_inputs);
+	mu_run_test (test_dfg_fold_operand_names);
 	mu_run_test (test_dfg_conditional);
 	mu_run_test (test_dfg_compare);
 	mu_run_test (test_dfg_control_flow);

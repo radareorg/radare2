@@ -33,7 +33,7 @@ static char *replace(int argc, const char *argv[]) {
 		{ "andi",  "1 = 2 & 3", 3},
 		{ "b",  "goto 1", 1},
 		{ "bal",  "call 1", 1},
-		{ "begzal", "if (1 >= 0) call 2", 2},
+		{ "bgezal", "if (1 >= 0) call 2", 2},
 		{ "beq",  "if (1 == 2) goto 3", 3},
 		{ "beqz",  "if (!1) goto 2", 2},
 		{ "bgez", "if (1 >= 0) goto 2", 2},
@@ -63,7 +63,7 @@ static char *replace(int argc, const char *argv[]) {
 		{ "multu",  "unsigned (hi,lo) = 1 * 2", 2},
 		{ "mul",  "1 = 2 * 3", 3},
 		{ "mulu",  "1 = 2 * 3", 3},
-		{ "negu",  "1 = ~2", 2},
+		{ "negu",  "1 = -2", 2},
 		{ "nop",   "", 0},
 		{ "nor",   "1 = ~(2 | 3)", 3},
 		{ "or",   "1 = 2 | 3", 3},
@@ -242,7 +242,8 @@ static char *subvar(RAsmPluginSession *aps, RAnalFunction *f, ut64 addr, int opl
 	char *tstr = strdup (data);
 	RAnal *anal = a->analb.anal;
 
-	if (f && p->varlist) {
+	// Only displacement(base) can match; pseudo loads already use brackets.
+	if (f && p->varlist && strchr (data, '(')) {
 		RList *bpargs = p->varlist (f, 'b');
 		RList *spargs = p->varlist (f, 's');
 		const bool ucase = isupper (*tstr);

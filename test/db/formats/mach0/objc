@@ -49,6 +49,35 @@ EXPECT=<<EOF
 EOF
 RUN
 
+# ARM64 fast, arm64e authenticated and compact stubs with chained selector references.
+# Reject invalid or unterminated names, out-of-range slots and a mismatched braa register.
+NAME=mach0 stripped objc_msgSend stubs resolve rebased selectors
+FILE=malloc://8192
+ARGS=-nw
+CMDS=<<EOF
+e log.quiet=true
+wx cffaedfe0c00000102000080020000000300000090010000000020000000000019000000e80000005f5f5445585400000000000000000000000000000100000000100000000000000000000000000000001000000000000005000000050000000200000000000000 @ 0x0
+wx 5f5f6f626a635f7374756273000000005f5f54455854000000000000000000000004000001000000a0000000000000000004000002000000000000000000000000040080000000000000000000000000 @ 0x68
+wx 5f5f6f626a635f6d6574686e616d65005f5f5445585400000000000000000000000600000100000024000000000000000006000002000000000000000000000002000000000000000000000000000000 @ 0xb8
+wx 19000000980000005f5f4441544100000000000000000000004000000100000000100000000000000010000000000000001000000000000003000000030000000100000000000000 @ 0x108
+wx 5f5f6f626a635f73656c7265667300005f5f444154410000000000000000000010400000010000003000000000000000101000000200000000000000000000000500001000000000000000000000000034000080100000000008000040000000 @ 0x150
+wx 21000090210840f930000090100640f900021fd6200020d4200020d4200020d4 @ 0x400
+wx 21000090210c40f93100009031220091300240f9110a1fd7200020d4200020d4 @ 0x420
+wx 21000090211040f980ffff1721000090211440f980ffff1721000090211840f980ffff1721000090211c40f980ffff1721000090212040f980ffff17 @ 0x440
+wx 21000090210c40f93100009031220091300240f9100a1fd7200020d4200020d4 @ 0x47c
+wx 72656164006d61703a746f3a0073657456616c75653a00626164206b6579006e6f456e64 @ 0x600
+wx 000000001c000000400000004000000000000000010000000000000002000000000000000c0000001800000000100c0000400000000000000000000001001000 @ 0x800
+wx 000600000000080005060000000008800d0600000000080017060000000008001f060000000008007707000000000000 @ 0x1010
+oba 0
+isq
+EOF
+EXPECT=<<EOF
+0x00000400 32 objc_msgSend$read
+0x00000420 32 objc_msgSend$map:to:
+0x00000440 12 objc_msgSend$setValue:
+EOF
+RUN
+
 NAME=objc aao bounds the __objc_data walk by the file size
 FILE=malloc://4096
 TIMEOUT=10
@@ -143,7 +172,6 @@ EXPECT=<<EOF
 0x100003078 [0x100001ad0 - 0x100001ad0]      0 objc class 0 TestSwiftObjc.ThisIsASwiftClass(TEST) :: TestSwiftObjc.ThisIsASwiftClass
 0x100001f34 [0x100001b50 - 0x100001d00]    432 swift class 1 TestSwiftObjc.ThisIsASwiftClass :: __C.NSObject
 0x1000031e8 [0x100001d80 - 0x100001d80]      0 objc class 2 TestSwiftObjc.ThisIsASwiftClass :: NSObject
-0x00000000 [0x100001f80 - 0x100001f80]      0 ? class 3 ThisIsASwiftClass
 EOF
 RUN
 
@@ -202,6 +230,30 @@ EXPECT=<<EOF
 0x00000000 objc property   1      superclass
 0x00000000 objc property   2      description
 0x00000000 objc property   3      debugDescription
+EOF
+RUN
+
+NAME=objc cached class and category reads survive names-only reloads
+FILE=bins/mach0/Mastodon
+CMDS=<<EOF
+ic~custom_handleTapAction:
+ic~?property
+e bin.classes.namesonly=true
+obr 0x200000000
+icq~objc~?
+ic~?method
+e bin.classes.namesonly=false
+obr 0x100000000
+ic~custom_handleTapAction:
+ic~?property
+EOF
+EXPECT=<<EOF
+0x1000067f0 objc   method   0      custom_handleTapAction:
+1995
+467
+0
+0x1000067f0 objc   method   0      custom_handleTapAction:
+1995
 EOF
 RUN
 
@@ -318,7 +370,7 @@ EXPECT=<<EOF
 0x1003bf520 [0x1002d5294 - 0x1002d5294]      0 objc class 104 Mastodon.ReportCommentTableViewCell(Mastodon) :: Mastodon.ReportCommentTableViewCell
 0x1003bf6c0 [0x1002d7f68 - 0x1002d817c]    532 objc class 105 Mastodon.ViewControllerAnimatedTransitioning(Mastodon) :: Mastodon.ViewControllerAnimatedTransitioning
 0x1003bfc00 [0x1002dbb5c - 0x1002dbb9c]     64 objc class 106 Mastodon.ReportViewController(Mastodon) :: Mastodon.ReportViewController
-0x1002eae4c [0x1002eae4c - 0x1002eae4c]      0 swift class 107 Mastodon.ProfilePagingViewController :: ?
+0x1002eae4c [0x1002eae4c - 0x1002eae4c]      0 swift class 107 Mastodon.ProfilePagingViewController :: XLPagerTabStrip.ButtonBarPagerTabStripViewController
 0x1002eaedc [0x1002eaedc - 0x1002eaedc]      0 swift class 108 __C.Operation
 0x1002eaf0c [0x1002eaf0c - 0x1002eaf0c]      0 swift class 109 __C.UIEdgeInsets
 0x1002eaf38 [0x1002eaf38 - 0x1002eaf38]      0 swift class 110 __C.CGVector
@@ -393,7 +445,7 @@ EXPECT=<<EOF
 0x1002ee658 [0x1002ee658 - 0x1002ee658]      0 swift class 179 Mastodon.PrimaryActionButton.Action
 0x1002ee70c [0x100051328 - 0x1000513e4]    188 swift class 180 Mastodon.AppearanceView :: __C.UIView
 0x1002ee7f8 [0x1002ee7f8 - 0x1002ee7f8]      0 swift class 181 Mastodon.CustomSearchController :: __C.UISearchController
-0x1002ee84c [0x1002ee84c - 0x1002ee84c]      0 swift class 182 Mastodon.SearchDetailViewController :: ?
+0x1002ee84c [0x1002ee84c - 0x1002ee84c]      0 swift class 182 Mastodon.SearchDetailViewController :: Pageboy.PageboyViewController
 0x1002eea30 [0x1002eea30 - 0x1002eea30]      0 swift class 183 Mastodon.MastodonServerRulesViewModel
 0x1002eeaf4 [0x1002eeaf4 - 0x1002eeaf4]      0 swift class 184 Mastodon.MastodonResendEmailViewController :: __C.UIViewController
 0x1002eeb5c [0x1002eeb5c - 0x1002eeb5c]      0 swift class 185 Mastodon.URLActivityItemWithMetadata :: __C.NSObject
@@ -521,7 +573,7 @@ EXPECT=<<EOF
 0x1002f503c [0x1002f503c - 0x1002f503c]      0 swift class 307 Mastodon.DiscoveryCommunityViewModel.State.Idle :: Mastodon.DiscoveryCommunityViewModel.State
 0x1002f508c [0x1002f508c - 0x1002f508c]      0 swift class 308 Mastodon.DiscoveryCommunityViewModel.State.Loading :: Mastodon.DiscoveryCommunityViewModel.State
 0x1002f5118 [0x1002f5118 - 0x1002f5118]      0 swift class 309 Mastodon.DiscoveryCommunityViewModel.State.NoMore :: Mastodon.DiscoveryCommunityViewModel.State
-0x1002f5180 [0x1000fc5e4 - 0x1000fcfc8]   2532 swift class 310 Mastodon.PickServerLoaderTableViewCell :: ?
+0x1002f5180 [0x1000fc5e4 - 0x1000fcfc8]   2532 swift class 310 Mastodon.PickServerLoaderTableViewCell :: MastodonUI.TimelineLoaderTableViewCell
 0x1002f51dc [0x1002f51dc - 0x1002f51dc]      0 swift class 311 Mastodon.ReportHeadlineTableViewCell :: __C.UITableViewCell
 0x1002f528c [0x1002f528c - 0x1002f528c]      0 swift class 312 Mastodon.FamiliarFollowersViewModel
 0x1002f5384 [0x1002f5384 - 0x1002f5384]      0 swift class 313 Mastodon.ThreadMetaView :: __C.UIView
@@ -538,7 +590,7 @@ EXPECT=<<EOF
 0x1002f5828 [0x1002f5828 - 0x1002f5828]      0 swift class 324 Mastodon.SearchResultItem.BottomLoaderAttribute
 0x1002f58c4 [0x1002f58c4 - 0x1002f58c4]      0 swift class 325 Mastodon.SearchResultItem
 0x1002f59e0 [0x1002f59e0 - 0x1002f59e0]      0 swift class 326 Mastodon.SuggestionAccountViewController :: __C.UIViewController
-0x1002f5b14 [0x1002f5b14 - 0x1002f5b14]      0 swift class 327 Mastodon.MediaPreviewPagingViewController :: ?
+0x1002f5b14 [0x1002f5b14 - 0x1002f5b14]      0 swift class 327 Mastodon.MediaPreviewPagingViewController :: Pageboy.PageboyViewController
 0x1002f5b60 [0x1002f5b60 - 0x1002f5b60]      0 swift class 328 Mastodon.StatusEditHistoryViewController :: __C.UIViewController
 0x1002f5c2c [0x1002f5c2c - 0x1002f5c2c]      0 swift class 329 Mastodon.MastodonRegisterViewModel
 0x1002f5ce8 [0x1002f5ce8 - 0x1002f5ce8]      0 swift class 330 Mastodon.MastodonRegisterViewModel.ValidateState
@@ -680,7 +732,7 @@ EXPECT=<<EOF
 0x1002fce10 [0x1002fce10 - 0x1002fce10]      0 swift class 466 Mastodon.MastodonResendEmailViewModel
 0x1002fcec4 [0x1002fcec4 - 0x1002fcec4]      0 swift class 467 Mastodon.ReportReasonView
 0x1002fd0d4 [0x1002fd0d4 - 0x1002fd0d4]      0 swift class 468 Mastodon.ReportReasonRowView
-0x1002fd23c [0x1002fd23c - 0x1002fd23c]      0 swift class 469 Mastodon.NotificationViewController :: ?
+0x1002fd23c [0x1002fd23c - 0x1002fd23c]      0 swift class 469 Mastodon.NotificationViewController :: Tabman.TabmanViewController
 0x1002fd378 [0x1002fd378 - 0x1002fd378]      0 swift class 470 Mastodon.NotificationViewController.CategorySwitch
 0x1002fd4f0 [0x1002fd4f0 - 0x1002fd4f0]      0 swift class 471 Mastodon.SuggestionAccountTableViewCell :: __C.UITableViewCell
 0x1002fd54c [0x1002fd54c - 0x1002fd54c]      0 swift class 472 Mastodon.SearchTransitionController :: __C.NSObject
@@ -743,7 +795,7 @@ EXPECT=<<EOF
 0x1003003d0 [0x1003003d0 - 0x1003003d0]      0 swift class 529 Mastodon.HashtagTimelineViewController :: __C.UIViewController
 0x100300550 [0x100300550 - 0x100300550]      0 swift class 530 Mastodon.DiscoverySection.Configuration
 0x1003005e4 [0x1003005e4 - 0x1003005e4]      0 swift class 531 Mastodon.DiscoverySection
-0x1003006f8 [0x1003006f8 - 0x1003006f8]      0 swift class 532 Mastodon.HashtagTimelineHeaderViewActionButton :: ?
+0x1003006f8 [0x1003006f8 - 0x1003006f8]      0 swift class 532 Mastodon.HashtagTimelineHeaderViewActionButton :: MastodonUI.RoundedEdgesButton
 0x100300808 [0x100300808 - 0x100300808]      0 swift class 533 Mastodon.ComposeStatusPollOptionAppendEntryCollectionViewCell :: __C.UICollectionViewCell
 0x100300870 [0x100300870 - 0x100300870]      0 swift class 534 Mastodon.MediaPreviewVideoViewController :: __C.UIViewController
 0x1003009fc [0x100241d24 - 0x100243c10]   7916 swift class 535 Mastodon.MastodonLoginViewController :: __C.UIViewController
@@ -764,7 +816,7 @@ EXPECT=<<EOF
 0x10030218c [0x10030218c - 0x10030218c]      0 swift class 550 Mastodon.DiscoveryForYouViewModel
 0x10030278c [0x10030278c - 0x10030278c]      0 swift class 551 Mastodon.ProfileHeaderViewController :: __C.UIViewController
 0x100302854 [0x100302854 - 0x100302854]      0 swift class 552 Mastodon.ProfileHeaderViewController.ImageType
-0x100302e70 [0x10026c8d4 - 0x10026e194]   6336 swift class 553 Mastodon.DiscoveryViewController :: ?
+0x100302e70 [0x10026c8d4 - 0x10026e194]   6336 swift class 553 Mastodon.DiscoveryViewController :: Tabman.TabmanViewController
 0x100302fc8 [0x100302fc8 - 0x100302fc8]      0 swift class 554 Mastodon.ProfileViewController :: __C.UIViewController
 0x100303588 [0x100303588 - 0x100303588]      0 swift class 555 Mastodon.AltTextViewController :: __C.UIViewController
 0x1003035dc [0x1003035dc - 0x1003035dc]      0 swift class 556 Mastodon.NotificationTableViewCell.ViewModel
@@ -1263,6 +1315,42 @@ FILE=bins/mach0/objc-unshared-lists
 CMDS=ic~?method
 EXPECT=<<EOF
 40
+EOF
+RUN
+
+NAME=objc names kept for the entries of a list are bounded by the file size
+FILE=malloc://4096
+ARGS=-nw
+CMDS=<<EOF
+wx cffaedfe0700000103000000020000000100000098000000000000000000000019000000980000005f5f44415441000000000000000000000000000001000000001000000000000000000000000000000010000000000000030000000300000001000000000000005f5f6f626a635f6361746c69737400005f5f4441544100000000000000000000 @ 0
+wx 000200000100000008000000000000000002000003 @ 136
+wv8 0x100000208 @ 0x200
+wv8 0x100000500 @ 0x208
+wv8 0x100000238 @ 0x210
+wv8 0x100000808 @ 0x218
+wv8 0x100000260 @ 0x258
+wv8 0x100000300 @ 0x278
+w C @ 0x300
+w c @ 0x500
+w m @ 0x600
+w v @ 0x800
+wv4 24 @ 0x808
+wv4 64 @ 0x80c
+wow 000600000100000000080000010000001000000001000000 @ 0x810!1536
+oba 0
+ic~?method
+ob-*
+wow 43 @ 0x300!511
+wow 6d @ 0x600!511
+oba 0
+ic~?method
+EOF
+EXPECT=<<EOF
+64
+15
+EOF
+EXPECT_ERR=<<EOF
+WARN: The objc names add up to more than 4 times the file size, ignoring the rest
 EOF
 RUN
 

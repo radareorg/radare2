@@ -26,14 +26,21 @@ static int lmf_header_load(lmf_header *lmfh, RBuffer *buf, Sdb *db) {
 	return true;
 }
 
-static bool check(RBinFile *bf, RBuffer *buf) {
-	lmf_record record;
-	if (r_buf_fread_at (buf, 0, (ut8 *)&record, "ccss", 1) != sizeof (record)) {
+static bool read_header_record(RBuffer *buf, lmf_record *record) {
+	const ut64 size = r_buf_size (buf);
+	if (size < QNX_RECORD_SIZE + QNX_HDR_SIZE
+			|| r_buf_fread_at (buf, 0, (ut8 *)record, "ccss", 1) != QNX_RECORD_SIZE) {
 		return false;
 	}
-	ut64 size = r_buf_size (buf);
-	return record.rec_type == LMF_HEADER_REC && !record.reserved && !record.spare
-		&& record.data_nbytes >= QNX_HDR_SIZE && record.data_nbytes <= size - sizeof (record);
+	// The fixed header is followed by one 32-bit size per segment.
+	return record->rec_type == LMF_HEADER_REC && !record->reserved && !record->spare
+		&& record->data_nbytes >= QNX_HDR_SIZE && record->data_nbytes <= size - QNX_RECORD_SIZE
+		&& (record->data_nbytes - QNX_HDR_SIZE) % sizeof (ut32) == 0;
+}
+
+static bool check(RBinFile *bf, RBuffer *buf) {
+	lmf_record record;
+	return read_header_record (buf, &record);
 }
 
 // Frees the bin_obj of the binary file
@@ -47,11 +54,15 @@ static void destroy(RBinFile *bf) {
 }
 
 static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
-	QnxObj *qo = R_NEW0 (QnxObj);
 	lmf_record lrec;
+	if (!read_header_record (buf, &lrec)) {
+		return false;
+	}
+	QnxObj *qo = R_NEW0 (QnxObj);
 	lmf_resource lres;
 	lmf_data ldata;
-	ut64 offset = QNX_RECORD_SIZE;
+	const ut64 size = r_buf_size (buf);
+	ut64 offset = QNX_RECORD_SIZE + lrec.data_nbytes;
 	RList *resources = NULL;
 
 	if (!qo) {
@@ -66,19 +77,19 @@ static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
 	if (!qo->kv) {
 		goto beach;
 	}
-	// Read the first record
-	if (r_buf_fread_at (bf->buf, 0, (ut8 *)&lrec, "ccss", 1) != QNX_RECORD_SIZE) {
+	if (!lmf_header_load (&qo->lmfh, buf, qo->kv)) {
 		goto beach;
 	}
-	// Load the header
-	lmf_header_load (&qo->lmfh, bf->buf, qo->kv);
-	offset += lrec.data_nbytes;
 
 	for (;;) {
-		if (r_buf_fread_at (bf->buf, offset, (ut8 *)&lrec, "ccss", 1) != QNX_RECORD_SIZE) {
+		if (size - offset < QNX_RECORD_SIZE
+				|| r_buf_fread_at (buf, offset, (ut8 *)&lrec, "ccss", 1) != QNX_RECORD_SIZE) {
 			goto beach;
 		}
 		offset += sizeof (lmf_record);
+		if (lrec.data_nbytes > size - offset) {
+			goto beach;
+		}
 
 		if (lrec.rec_type == LMF_IMAGE_END_REC) {
 			break;

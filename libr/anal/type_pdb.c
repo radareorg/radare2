@@ -31,23 +31,22 @@ static char *create_type_name_from_offset(ut64 offset) {
  *
  * @param ss TPI stream context
  * @param type_info Current type info (member)
- * @param types List of all types
  * @return RAnalStructMember* parsed member, NULL if fail
  */
-static RAnalStructMember *parse_member(STpiStream *ss, STypeInfo *type_info, RList *types) {
-	R_RETURN_VAL_IF_FAIL (type_info && types, NULL);
+static RAnalStructMember *parse_member(STpiStream *ss, STypeInfo *type_info) {
+	R_RETURN_VAL_IF_FAIL (type_info, NULL);
 	if (type_info->leaf_type != eLF_MEMBER) {
 		return NULL;
 	}
-	R_RETURN_VAL_IF_FAIL (type_info->get_name &&
-			type_info->get_print_type && type_info->get_val, NULL);
+	R_RETURN_VAL_IF_FAIL (type_info->cb->get_name &&
+			type_info->cb->get_print_type && type_info->cb->get_val, NULL);
 	char *name = NULL;
 	char *type = NULL;
 	int offset = 0;
 
-	type_info->get_val (ss, type_info, &offset); // gets offset
-	type_info->get_name (ss, type_info, &name);
-	type_info->get_print_type (ss, type_info, &type);
+	type_info->cb->get_val (ss, type_info, &offset); // gets offset
+	type_info->cb->get_name (ss, type_info, &name);
+	type_info->cb->get_print_type (ss, type_info, &type);
 	RAnalStructMember *member = R_NEW0 (RAnalStructMember);
 	char *sname = r_str_sanitize_sdb_key (name);
 	member->name = sname;
@@ -61,18 +60,17 @@ static RAnalStructMember *parse_member(STpiStream *ss, STypeInfo *type_info, RLi
  *
  * @param ss TPI stream context
  * @param type_info Current type info (enum case)
- * @param types List of all types
  * @return RAnalEnumCase* parsed enum case, NULL if fail
  */
-static RAnalEnumCase *parse_enumerate(STpiStream *ss, STypeInfo *type_info, RList *types) {
-	R_RETURN_VAL_IF_FAIL (type_info && types && type_info->leaf_type == eLF_ENUMERATE, NULL);
-	R_RETURN_VAL_IF_FAIL (type_info->get_val && type_info->get_name, NULL);
+static RAnalEnumCase *parse_enumerate(STpiStream *ss, STypeInfo *type_info) {
+	R_RETURN_VAL_IF_FAIL (type_info && type_info->leaf_type == eLF_ENUMERATE, NULL);
+	R_RETURN_VAL_IF_FAIL (type_info->cb->get_val && type_info->cb->get_name, NULL);
 
 	char *name = NULL;
 	int value = 0;
 	// sometimes, the type doesn't have get_val for some reason
-	type_info->get_val (ss, type_info, &value);
-	type_info->get_name (ss, type_info, &name);
+	type_info->cb->get_val (ss, type_info, &value);
+	type_info->cb->get_name (ss, type_info, &name);
 	RAnalEnumCase *cas = R_NEW0 (RAnalEnumCase);
 	char *sname = r_str_sanitize_sdb_key (name);
 	cas->name = sname;
@@ -86,15 +84,14 @@ static RAnalEnumCase *parse_enumerate(STpiStream *ss, STypeInfo *type_info, RLis
  * @param anal
  * @param ss TPI stream context
  * @param type Current type
- * @param types List of all types
  */
-static void parse_enum(const RAnal *anal, STpiStream *ss, SType *type, RList *types) {
-	R_RETURN_IF_FAIL (anal && type && types);
+static void parse_enum(const RAnal *anal, STpiStream *ss, SType *type) {
+	R_RETURN_IF_FAIL (anal && type);
 	STypeInfo *type_info = &type->type_data;
 	// assert all member functions we need info from
-	R_RETURN_IF_FAIL (type_info->get_members &&
-		type_info->get_name &&
-		type_info->get_utype);
+	R_RETURN_IF_FAIL (type_info->cb->get_members &&
+		type_info->cb->get_name &&
+		type_info->cb->get_utype);
 
 	RAnalBaseType *base_type = r_anal_base_type_new (R_ANAL_BASE_TYPE_KIND_ENUM);
 	if (!base_type) {
@@ -102,14 +99,14 @@ static void parse_enum(const RAnal *anal, STpiStream *ss, SType *type, RList *ty
 	}
 
 	char *name = NULL;
-	type_info->get_name (ss, type_info, &name);
+	type_info->cb->get_name (ss, type_info, &name);
 	bool to_free_name = false;
 	if (!name) {
 		name = create_type_name_from_offset (type->tpi_idx);
 		to_free_name = true;
 	}
 	SType *utype = NULL;
-	type_info->get_utype (ss, type_info, (void **)&utype);
+	type_info->cb->get_utype (ss, type_info, (void **)&utype);
 	int size = 0;
 	char *type_name = NULL;
 	bool to_free_type_name = false;
@@ -120,18 +117,18 @@ static void parse_enum(const RAnal *anal, STpiStream *ss, SType *type, RList *ty
 				type_name = st->type;
 				size = st->size;
 			}
-		} else if (utype->type_data.get_print_type) {
-			utype->type_data.get_print_type (ss, &utype->type_data, &type_name);
+		} else if (utype->type_data.cb->get_print_type) {
+			utype->type_data.cb->get_print_type (ss, &utype->type_data, &type_name);
 			to_free_type_name = true;
 		}
 	}
 	RList *members;
-	type_info->get_members (ss, type_info, &members);
+	type_info->cb->get_members (ss, type_info, &members);
 
 	RListIter *it = r_list_iterator (members);
 	while (r_list_iter_next (it)) {
 		STypeInfo *member_info = r_list_iter_get (it);
-		RAnalEnumCase *enum_case = parse_enumerate (ss, member_info, types);
+		RAnalEnumCase *enum_case = parse_enumerate (ss, member_info);
 		if (!enum_case) {
 			continue; // skip it, move forward
 		}
@@ -161,16 +158,15 @@ static void parse_enum(const RAnal *anal, STpiStream *ss, SType *type, RList *ty
  * @param anal
  * @param ss TPI stream context
  * @param type Current type
- * @param types List of all types
  */
-static void parse_structure(const RAnal *anal, STpiStream *ss, SType *type, RList *types) {
-	R_RETURN_IF_FAIL (anal && type && types);
+static void parse_structure(const RAnal *anal, STpiStream *ss, SType *type) {
+	R_RETURN_IF_FAIL (anal && type);
 	STypeInfo *type_info = &type->type_data;
 	// assert all member functions we need info from
-	R_RETURN_IF_FAIL (type_info->get_members &&
-		type_info->is_fwdref &&
-		type_info->get_name &&
-		type_info->get_val);
+	R_RETURN_IF_FAIL (type_info->cb->get_members &&
+		type_info->cb->is_fwdref &&
+		type_info->cb->get_name &&
+		type_info->cb->get_val);
 
 	bool is_struct = (type_info->leaf_type == eLF_STRUCTURE || type_info->leaf_type == eLF_CLASS);
 	RAnalBaseType *base_type = r_anal_base_type_new (
@@ -180,22 +176,22 @@ static void parse_structure(const RAnal *anal, STpiStream *ss, SType *type, RLis
 	}
 
 	char *name = NULL;
-	type_info->get_name (ss, type_info, &name);
+	type_info->cb->get_name (ss, type_info, &name);
 	bool to_free_name = false;
 	if (!name) {
 		name = create_type_name_from_offset (type->tpi_idx);
 		to_free_name = true;
 	}
 	int size;
-	type_info->get_val (ss, type_info, &size); // gets size
+	type_info->cb->get_val (ss, type_info, &size); // gets size
 
 	RList *members;
-	type_info->get_members (ss, type_info, &members);
+	type_info->cb->get_members (ss, type_info, &members);
 
 	RListIter *it = r_list_iterator (members);
 	while (r_list_iter_next (it)) {
 		STypeInfo *member_info = r_list_iter_get (it);
-		RAnalStructMember *struct_member = parse_member (ss, member_info, types);
+		RAnalStructMember *struct_member = parse_member (ss, member_info);
 		if (!struct_member) {
 			continue; // skip the failure
 		}
@@ -224,14 +220,13 @@ static void parse_structure(const RAnal *anal, STpiStream *ss, SType *type, RLis
  * @param anal
  * @param ss TPI stream context
  * @param type Current type
- * @param types List of all types
  */
-static void parse_type(const RAnal *anal, STpiStream *ss, SType *type, RList *types) {
-	R_RETURN_IF_FAIL (anal && type && types);
+static void parse_type(const RAnal *anal, STpiStream *ss, SType *type) {
+	R_RETURN_IF_FAIL (anal && type);
 
 	int is_forward_decl;
-	if (type->type_data.is_fwdref) {
-		type->type_data.is_fwdref (ss, &type->type_data, &is_forward_decl);
+	if (type->type_data.cb->is_fwdref) {
+		type->type_data.cb->is_fwdref (ss, &type->type_data, &is_forward_decl);
 		if (is_forward_decl) { // we skip those, atleast for now
 			return;
 		}
@@ -240,10 +235,10 @@ static void parse_type(const RAnal *anal, STpiStream *ss, SType *type, RList *ty
 	case eLF_CLASS:
 	case eLF_STRUCTURE:
 	case eLF_UNION:
-		parse_structure (anal, ss, type, types);
+		parse_structure (anal, ss, type);
 		break;
 	case eLF_ENUM:
-		parse_enum (anal, ss, type, types);
+		parse_enum (anal, ss, type);
 		break;
 	default:
 		// shouldn't happen, happens when someone modifies leafs that get here
@@ -266,11 +261,10 @@ R_API void r_parse_pdb_types(const RAnal *anal, const RBinPdb *pdb) {
 		return;
 	}
 	// Types should be DAC - only references previous records
-	RListIter *iter = r_list_iterator (tpi_stream->types);
-	while (r_list_iter_next (iter)) { // iterate all types
-		SType *type = r_list_iter_get (iter);
-		if (type && is_parsable_type (type->type_data.leaf_type)) {
-			parse_type (anal, tpi_stream, type, tpi_stream->types);
+	SType *type;
+	R_VEC_FOREACH (&tpi_stream->types, type) {
+		if (is_parsable_type (type->type_data.leaf_type)) {
+			parse_type (anal, tpi_stream, type);
 		}
 	}
 }

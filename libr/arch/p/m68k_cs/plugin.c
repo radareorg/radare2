@@ -2,7 +2,6 @@
 
 #include <r_arch.h>
 #include <capstone/capstone.h>
-#include "m68kass.inc.c"
 
 #ifdef CAPSTONE_M68K_H
 #define CAPSTONE_HAS_M68K 1
@@ -17,6 +16,9 @@
 
 #if CAPSTONE_HAS_M68K
 #include <capstone/m68k.h>
+
+#include "m68kass.inc.c"
+
 // https://www.mrc.uidaho.edu/mrc/people/jff/digital/M68Kir.html
 
 // clang-format off
@@ -107,6 +109,7 @@ static int get_capstone_mode (RArchSession *as) {
 
 typedef struct plugin_data_t {
 	CapstonePluginData cpd;
+	csh fallback;
 	RRegItem reg;
 } PluginData;
 
@@ -126,21 +129,55 @@ static inline void handle_branch_instruction(RAnalOp *op, ut64 addr, cs_m68k *m6
 		op->type = type;
 		// TODO: disp_size is ignored
 		op->jump = make_64bits_address (addr + m68k->operands[index].br_disp.disp + 2);
-		op->fail = make_64bits_address (addr + op->size);
+		if (type != R_ANAL_OP_TYPE_JMP) {
+			op->fail = make_64bits_address (addr + op->size);
+		}
 	}
 }
 
-static inline void handle_jump_instruction(RAnalOp *op, ut64 addr, cs_m68k *m68k, ut32 type) {
-	op->type = type;
-
-	// Handle PC relative mode jump
-	if (m68k->operands[0].address_mode == M68K_AM_PCI_DISP) {
-		op->jump = make_64bits_address (addr + m68k->operands[0].mem.disp + 2);
-	} else {
-		op->jump = make_64bits_address (m68k->operands[0].imm);
+static ut64 operand_address(RArchSession *as, ut64 addr, const cs_m68k_op *operand) {
+	switch (operand->address_mode) {
+	case M68K_AM_REGI_ADDR_DISP:
+		if (operand->mem.base_reg == M68K_REG_A4 && as->config->gp && as->config->gp != UT64_MAX) {
+			RBin *bin = as->arch? as->arch->binb.bin: NULL;
+			if (!bin || !bin->iob.io || bin->iob.io->va) {
+				return make_64bits_address (as->config->gp + operand->mem.disp);
+			}
+		}
+		return UT64_MAX;
+	case M68K_AM_PCI_DISP:
+		return make_64bits_address (addr + operand->mem.disp + 2);
+	case M68K_AM_ABSOLUTE_DATA_SHORT:
+		return (ut32)(st16)operand->imm;
+	case M68K_AM_ABSOLUTE_DATA_LONG:
+		return make_64bits_address (operand->imm);
+	default:
+		return UT64_MAX;
 	}
+}
 
-	op->fail = make_64bits_address (addr + op->size);
+static inline void handle_jump_instruction(RArchSession *as, RAnalOp *op, ut64 addr, cs_m68k *m68k, ut32 type) {
+	op->type = type;
+	if (type == R_ANAL_OP_TYPE_CALL) {
+		op->fail = make_64bits_address (addr + op->size);
+	}
+	op->jump = operand_address (as, addr, &m68k->operands[0]);
+	if (op->jump == UT64_MAX) {
+		op->type = type == R_ANAL_OP_TYPE_CALL? R_ANAL_OP_TYPE_UCALL: R_ANAL_OP_TYPE_UJMP;
+	}
+}
+
+static void set_move_reference(RArchSession *as, RAnalOp *op, const cs_m68k *m68k) {
+	int i;
+	for (i = 0; i < m68k->op_count; i++) {
+		ut64 ptr = operand_address (as, op->addr, &m68k->operands[i]);
+		if (ptr != UT64_MAX) {
+			op->ptr = ptr;
+			op->direction = i? R_ANAL_OP_DIR_WRITE: R_ANAL_OP_DIR_READ;
+			op->refptr = m68k->op_size.cpu_size;
+			break;
+		}
+	}
 }
 
 static void opex(RStrBuf *buf, csh handle, cs_insn *insn) {
@@ -156,6 +193,11 @@ static void opex(RStrBuf *buf, csh handle, cs_insn *insn) {
 		case M68K_OP_REG:
 			pj_ks (pj, "type", "reg");
 			pj_ks (pj, "value", cs_reg_name (handle, op->reg));
+			if (op->mem.bitfield) {
+				pj_ki (pj, "bitfield", op->mem.bitfield);
+				pj_ki (pj, "width", op->mem.width);
+				pj_ki (pj, "offset", op->mem.offset);
+			}
 			break;
 		case M68K_OP_IMM:
 			pj_ks (pj, "type", "imm");
@@ -172,8 +214,8 @@ static void opex(RStrBuf *buf, csh handle, cs_insn *insn) {
 			if (op->mem.in_base_reg != M68K_REG_INVALID) {
 				pj_ks (pj, "in_base_reg", cs_reg_name (handle, op->mem.in_base_reg));
 			}
-			pj_kN (pj, "in_disp", op->mem.in_disp);
-			pj_kN (pj, "out_disp", op->mem.out_disp);
+			pj_kN (pj, "in_disp", (st32)op->mem.in_disp);
+			pj_kN (pj, "out_disp", (st32)op->mem.out_disp);
 			pj_ki (pj, "disp", op->mem.disp);
 			pj_ki (pj, "scale", op->mem.scale);
 			pj_ki (pj, "bitfield", op->mem.bitfield);
@@ -213,6 +255,9 @@ static void op_fillval(PluginData *pd, RAnalOp *op, csh handle, cs_insn *insn) {
 	RAnalValue *src, *dst;
 	switch (op->type & R_ANAL_OP_TYPE_MASK) {
 	case R_ANAL_OP_TYPE_MOV:
+		if (insn->detail->m68k.op_count < 2) {
+			break;
+		}
 		ZERO_FILL (pd->reg);
 		if (OPERAND(1).type == M68K_OP_MEM) {
 			src = RVecRArchValue_emplace_back (&op->srcs);
@@ -238,7 +283,75 @@ static void op_fillval(PluginData *pd, RAnalOp *op, csh handle, cs_insn *insn) {
 static inline csh cs_handle_for_session(RArchSession *as) {
 	R_RETURN_VAL_IF_FAIL (as && as->data, 0);
 	PluginData *pd = as->data;
-	return r2cs_handle (as, &pd->cpd);
+	bool changed = false;
+	csh handle = r2cs_update_handle (as, &pd->cpd, &changed);
+	if (changed && pd->fallback) {
+		cs_close (&pd->fallback);
+	}
+	return handle;
+}
+
+static csh disassemble(RArchSession *as, const ut8 *buf, int len, ut64 addr, RArchCSInsn *csi) {
+	csh handle = cs_handle_for_session (as);
+	if (!handle || len < 2) {
+		return 0;
+	}
+	// Capstone 5 truncates the reported size to the input length when extension words are missing.
+	ut8 padded[M68K_MAX_OP_SIZE];
+	int available = len;
+	if (len < M68K_MAX_OP_SIZE) {
+		memcpy (padded, buf, len);
+		memset (padded + len, 0, sizeof (padded) - len);
+		buf = padded;
+		available = sizeof (padded);
+	}
+	if (r2cs_disasm_iter (handle, buf, available, addr, csi) && !r_str_startswith (csi->insn.mnemonic, "dc.w")) {
+		return csi->insn.size <= len? handle: 0;
+	}
+	// Loaders use "m68k" for an unspecified CPU. An empty CPU keeps the raw 68000 default.
+	const char *cpu = as->config->cpu;
+	if (!cpu || strcmp (cpu, "m68k")) {
+		return 0;
+	}
+	PluginData *pd = as->data;
+	if (!pd->fallback && !r2cs_open (as, pd->cpd.cs_mode | CS_MODE_M68K_020, &pd->fallback)) {
+		return 0;
+	}
+	if (r2cs_disasm_iter (pd->fallback, buf, available, addr, csi)
+			&& csi->insn.size <= len && !r_str_startswith (csi->insn.mnemonic, "dc.w")) {
+		return pd->fallback;
+	}
+	return 0;
+}
+
+static bool resolve_hunk_operands(RArchSession *as, ut64 addr, const ut8 *buf, int size, ut8 *bytes) {
+	RBin *bin = as->arch? as->arch->binb.bin: NULL;
+	RBinFile *bf = bin? bin->cur: NULL;
+	RBinObject *bo = bf? bf->bo: NULL;
+	if (!bo || !bo->relocs || bo->is_reloc_patched || !as->arch->binb.get_reloc_at
+			|| !bin->iob.io || !bin->iob.io->va || !bo->plugin || strcmp (bo->plugin->meta.name, "hunk")) {
+		return false;
+	}
+	// Decode relocated extension words without changing the IO view or overriding edited operands.
+	bool changed = false;
+	int i;
+	for (i = 2; i <= size - 4; i += 2) {
+		RBinReloc *reloc = as->arch->binb.get_reloc_at (bin, addr + i - bo->baddr_shift);
+		if (!reloc || reloc->type != R_BIN_RELOC_32) {
+			continue;
+		}
+		ut8 raw[4];
+		if (r_buf_read_at (bf->buf, reloc->paddr, raw, sizeof (raw)) != sizeof (raw) || memcmp (raw, buf + i, sizeof (raw))) {
+			continue;
+		}
+		if (!changed) {
+			memcpy (bytes, buf, size);
+			changed = true;
+		}
+		r_write_be32 (bytes + i, (ut32)reloc->addend + (ut32)bo->baddr_shift);
+		i += 2;
+	}
+	return changed;
 }
 
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
@@ -246,20 +359,21 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	const ut8 *buf = op->bytes;
 	const int len = op->size;
 
-	csh handle = cs_handle_for_session (as);
-	if (handle == 0) {
-		return false;
-	}
-
 	int opsize = -1;
 	RArchCSInsn csi;
 	cs_insn *insn = &csi.insn;
 	cs_m68k *m68k;
 	cs_detail *detail;
 
-	op->size = 4;
-	bool ok = r2cs_disasm_iter (handle, buf, len, addr, &csi);
-	if (!ok || !strncmp (insn->mnemonic, "dc.w", 4)) {
+	csh handle = disassemble (as, buf, len, addr, &csi);
+	ut8 relocated[M68K_MAX_OP_SIZE];
+	if (handle && insn->size >= 6 && insn->size <= sizeof (relocated)
+			&& resolve_hunk_operands (as, addr, buf, insn->size, relocated)) {
+		if (!r2cs_disasm_iter (handle, relocated, insn->size, addr, &csi)) {
+			handle = 0;
+		}
+	}
+	if (!handle) {
 		if (mask & R_ARCH_OP_MASK_DISASM) {
 			op->mnemonic = strdup ("invalid");
 		}
@@ -279,7 +393,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			}
 		}
 	}
-	if (!ok || insn->size < 1) {
+	if (insn->size < 1) {
 		op->type = R_ANAL_OP_TYPE_ILL;
 		op->size = 2;
 		opsize = -1;
@@ -346,24 +460,43 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		handle_branch_instruction (op, addr, m68k, R_ANAL_OP_TYPE_CALL, 0);
 		break;
 	case M68K_INS_BCHG:
-	case M68K_INS_BCLR:
-	case M68K_INS_BSET:
-	case M68K_INS_BTST:
 	case M68K_INS_BFCHG:
+		op->type = R_ANAL_OP_TYPE_XOR;
+		break;
+	case M68K_INS_BCLR:
 	case M68K_INS_BFCLR:
+		op->type = R_ANAL_OP_TYPE_AND;
+		break;
+	case M68K_INS_BSET:
+	case M68K_INS_BFSET:
+		op->type = R_ANAL_OP_TYPE_OR;
+		break;
+	case M68K_INS_BTST:
+	case M68K_INS_BFTST:
+		op->type = R_ANAL_OP_TYPE_ACMP;
+		break;
 	case M68K_INS_BFEXTS:
 	case M68K_INS_BFEXTU:
-	case M68K_INS_BFFFO:
 	case M68K_INS_BFINS:
-	case M68K_INS_BFSET:
-	case M68K_INS_BFTST:
+		op->type = R_ANAL_OP_TYPE_MOV;
+		op->sign = insn->id == M68K_INS_BFEXTS;
+		break;
+	case M68K_INS_CLR:
+		op->type = R_ANAL_OP_TYPE_MOV;
+		op->val = 0;
+		op->ptr = operand_address (as, addr, &m68k->operands[0]);
+		if (op->ptr != UT64_MAX) {
+			op->direction = R_ANAL_OP_DIR_WRITE;
+			op->refptr = m68k->op_size.cpu_size;
+		}
+		break;
+	case M68K_INS_BFFFO:
 	case M68K_INS_BKPT:
 	case M68K_INS_CALLM:
 	case M68K_INS_CAS:
 	case M68K_INS_CAS2:
 	case M68K_INS_CHK:
 	case M68K_INS_CHK2:
-	case M68K_INS_CLR:
 		// TODO:
 		break;
 	case M68K_INS_CMP:
@@ -416,6 +549,8 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		break;
 	case M68K_INS_EXT:
 	case M68K_INS_EXTB:
+		op->type = R_ANAL_OP_TYPE_CAST;
+		op->sign = true;
 		break;
 	case M68K_INS_FABS:
 	case M68K_INS_FSABS:
@@ -614,10 +749,10 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_ILL;
 		break;
 	case M68K_INS_JMP:
-		handle_jump_instruction (op, addr, m68k, R_ANAL_OP_TYPE_JMP);
+		handle_jump_instruction (as, op, addr, m68k, R_ANAL_OP_TYPE_JMP);
 		break;
 	case M68K_INS_JSR:
-		handle_jump_instruction (op, addr, m68k, R_ANAL_OP_TYPE_CALL);
+		handle_jump_instruction (as, op, addr, m68k, R_ANAL_OP_TYPE_CALL);
 		break;
 	case M68K_INS_LPSTOP:
 		op->type = R_ANAL_OP_TYPE_NOP;
@@ -639,15 +774,21 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case M68K_INS_PEA:
 	case M68K_INS_LEA:
 		op->type = R_ANAL_OP_TYPE_LEA;
+		op->ptr = operand_address (as, addr, &m68k->operands[0]);
+		op->direction = R_ANAL_OP_DIR_REF;
 		break;
 	case M68K_INS_MOVE:
-		op->type = R_ANAL_OP_TYPE_MOV;
-		assert (m68k->op_count >= 2);
-		assert (m68k->op_size.type == M68K_SIZE_TYPE_CPU);
-		bool is_long = m68k->op_size.cpu_size == M68K_CPU_SIZE_LONG;
-		op->cycles = get_move_cycles (m68k->operands[0].address_mode, m68k->operands[1].address_mode, is_long);
-		break;
 	case M68K_INS_MOVEA:
+		op->type = R_ANAL_OP_TYPE_MOV;
+		if (m68k->op_count != 2 || m68k->op_size.type != M68K_SIZE_TYPE_CPU) {
+			break;
+		}
+		set_move_reference (as, op, m68k);
+		if (insn->id == M68K_INS_MOVE) {
+			bool is_long = m68k->op_size.cpu_size == M68K_CPU_SIZE_LONG;
+			op->cycles = get_move_cycles (m68k->operands[0].address_mode, m68k->operands[1].address_mode, is_long);
+		}
+		break;
 	case M68K_INS_MOVEC:
 	case M68K_INS_MOVEM:
 	case M68K_INS_MOVEP:
@@ -661,8 +802,11 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_MUL;
 		break;
 	case M68K_INS_NBCD:
+		break;
 	case M68K_INS_NEG:
 	case M68K_INS_NEGX:
+		op->type = R_ANAL_OP_TYPE_SUB;
+		op->sign = true;
 		break;
 	case M68K_INS_NOP:
 		op->type = R_ANAL_OP_TYPE_NOP;
@@ -709,6 +853,7 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_RET;
 		break;
 	case M68K_INS_SBCD:
+		break;
 	case M68K_INS_ST:
 	case M68K_INS_SF:
 	case M68K_INS_SHI:
@@ -727,6 +872,8 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case M68K_INS_SLT:
 	case M68K_INS_SGT:
 	case M68K_INS_SLE:
+		op->type = R_ANAL_OP_TYPE_CMOV;
+		break;
 	case M68K_INS_STOP:
 		break;
 	case M68K_INS_SUB:
@@ -848,7 +995,7 @@ static int archinfo(RArchSession *as, ut32 q) {
 	case R_ARCH_INFO_CODE_ALIGN:
 		return 2;
 	case R_ARCH_INFO_MAXOP_SIZE:
-		return 6;
+		return M68K_MAX_OP_SIZE;
 	case R_ARCH_INFO_INVOP_SIZE:
 		return 2;
 	case R_ARCH_INFO_MINOP_SIZE:
@@ -887,21 +1034,10 @@ static bool fini(RArchSession *s) {
 	PluginData *pd = s->data;
 	if (pd) {
 		r2cs_fini (&pd->cpd);
+		cs_close (&pd->fallback);
 		R_FREE (s->data);
 	}
 	return true;
-}
-
-static bool encode(RArchSession *s, RAnalOp *op, ut32 mask) {
-	R_RETURN_VAL_IF_FAIL (s->data, false);
-	// PluginData *pd = s->data;
-	ut8 data[32] = {0};
-	const int len = m68kass (op->mnemonic, data, sizeof (data));
-	if (len > 0) {
-		r_anal_op_set_bytes (op, op->addr, data, len);
-		return true;
-	}
-	return false;
 }
 
 const RArchPlugin r_arch_plugin_m68k_cs = {
@@ -910,7 +1046,7 @@ const RArchPlugin r_arch_plugin_m68k_cs = {
 		.desc = "Motorola 680x0 (capstone)",
 		.license = "BSD-3-Clause",
 	},
-	.cpus = "68000,68010,68020,68030,68040,68060",
+	.cpus = "68000,68010,68020,68030,68040,68060,m68k",
 	.arch = "m68k",
 	.info = archinfo,
 	.regs = regs,

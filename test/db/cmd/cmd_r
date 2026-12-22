@@ -958,3 +958,34 @@ EXPECT=<<EOF
 parent-alive
 EOF
 RUN
+
+
+NAME=nested r2 hashbang shift keeps the parent shell
+FILE=malloc://512
+ARGS=-NN
+CMDS=<<EOF
+r2 - -i scripts/palette.r2 -NNQ -c "?e nested-hashbang" --
+r2 - -i scripts/palette.r2 -NNLQ -c "?e nested-hashbang-list" --
+?e parent-alive
+EOF
+EXPECT=<<EOF
+nested-hashbang
+nested-hashbang-list
+parent-alive
+EOF
+RUN
+
+NAME=nested r2 argv stores keep sandboxed sessions alive
+FILE=malloc://512
+ARGS=-NN
+CMDS=<<EOF
+e cfg.sandbox.grain=none
+e cfg.sandbox=true
+r2 -NNQ -C malloc://64
+r2 -NNQ - -i scripts/palette.r2 --
+?e parent-alive
+EOF
+EXPECT=<<EOF
+parent-alive
+EOF
+RUN

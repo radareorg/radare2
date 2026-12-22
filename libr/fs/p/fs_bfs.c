@@ -4,6 +4,7 @@
 #include <r_lib.h>
 #include <r_util.h>
 #include <sdb/ht_uu.h>
+#include "fs_scan.inc.c"
 
 // BFS Magic numbers
 #define BFS_SUPER_MAGIC1 0x42465331 // "BFS1"
@@ -16,6 +17,12 @@
 #define BFS_BLOCK_SIZE 1024
 #define BFS_BYTEORDER_NATIVE 0x42494745
 #define BFS_CLEAN 0x434C454E
+// A B+tree level needs at least two children per internal node, and the walk
+// reads every node from the directory stream, so a tree this deep would need
+// 2^31 nodes (2 TiB of 1 KiB nodes) before the stream even holds it. Real
+// trees stay within a handful of levels.
+#define BFS_MAX_TREE_DEPTH 32
+R_VEC_TYPE (RVecBfsInodeNum, ut64);
 
 #define B_OS_NAME_LENGTH 32
 #define BFS_SYMLINK_LEN 144
@@ -162,6 +169,7 @@ typedef struct {
 	ut32 block_shift;
 	ut32 inode_size;
 	ut64 blocks_per_ag;
+	ut64 blocks, log_start, log_blocks;
 	ut32 ag_shift;
 	ut32 num_ags;
 	BeosBlockRun root_dir;
@@ -310,7 +318,7 @@ static bool bfs_free_inode_cb(void *user, const ut64 key, const void *value) {
 	return true;
 }
 
-static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_inode_num);
+static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_inode_num, RVecBfsInodeNum *pending);
 
 typedef struct {
 	RList *list;
@@ -467,6 +475,9 @@ static bool fs_bfs_mount(RFSRoot *root) {
 		ctx->blocks_per_ag = diff >= 63? (1ULL << 63): (1ULL << diff);
 	}
 	ctx->root_dir = sb.root_dir;
+	ctx->blocks = bfs_read64 (ctx, (ut8 *)&sb.num_blocks);
+	ctx->log_start = bfs_block_index (ctx, &sb.log_blocks);
+	ctx->log_blocks = bfs_read16 (ctx, (ut8 *)&sb.log_blocks.len);
 
 	// Walk the root directory tree
 	{
@@ -482,7 +493,17 @@ static bool fs_bfs_mount(RFSRoot *root) {
 		root_cache->name = NULL;
 		root_cache->inode = root_inode;
 		ht_up_insert (ctx->inodes, root_block, root_cache);
-		if (!bfs_walk_directory (ctx, root_inode, root_block)) {
+		RVecBfsInodeNum pending;
+		RVecBfsInodeNum_init (&pending);
+		bool ok = bfs_walk_directory (ctx, root_inode, root_block, &pending);
+		while (ok && !RVecBfsInodeNum_empty (&pending)) {
+			ut64 num = *RVecBfsInodeNum_last (&pending);
+			RVecBfsInodeNum_pop_back (&pending);
+			BeosInodeCache *dir = bfs_get_inode (ctx, num);
+			ok = dir && dir->inode && bfs_walk_directory (ctx, dir->inode, num, &pending);
+		}
+		RVecBfsInodeNum_fini (&pending);
+		if (!ok) {
 			R_LOG_ERROR ("Failed to walk root directory B+tree");
 			goto fail;
 		}
@@ -519,7 +540,7 @@ static void fs_bfs_umount(RFSRoot *root) {
 	root->ptr = NULL;
 }
 
-static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_inode_num) {
+static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_inode_num, RVecBfsInodeNum *pending) {
 	R_RETURN_VAL_IF_FAIL (ctx && dir_inode, false);
 
 	BeosTreeSuper super;
@@ -541,6 +562,11 @@ static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_in
 	if (!level) {
 		level = 1;
 	}
+	// max_depth comes from disk, a real B+tree is only a few levels deep
+	if (level > BFS_MAX_TREE_DEPTH) {
+		R_LOG_DEBUG ("bfs: b+tree depth %u is too large", level);
+		return false;
+	}
 	ut64 node_off = bfs_read64 (ctx, (ut8 *)&super.root_node_ptr);
 	if (node_off == UT64_MAX) {
 		return true;
@@ -548,6 +574,11 @@ static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_in
 
 	ut8 *node_buf = calloc (1, node_size);
 	if (!node_buf) {
+		return false;
+	}
+	HtUU *visited = ht_uu_new0 ();
+	if (!visited) {
+		free (node_buf);
 		return false;
 	}
 
@@ -562,42 +593,41 @@ static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_in
 			size_t key_section;
 			size_t align_pad;
 
+			// a node reached twice means the tree loops back on itself
+			bool seen = false;
+			ht_uu_find (visited, node_off, &seen);
+			if (seen || !ht_uu_insert (visited, node_off, 1)) {
+				goto fail;
+			}
 			if (!bfs_read_stream (ctx, dir_inode, node_off, node_buf, node_size)) {
-				free (node_buf);
-				return false;
+				goto fail;
 			}
 			node_head = (BeosTreeNodeHead *)node_buf;
 			key_count = bfs_read16 (ctx, (ut8 *)&node_head->all_key_count);
 			key_length = bfs_read16 (ctx, (ut8 *)&node_head->all_key_length);
-			if (!key_count) {
-				free (node_buf);
-				return false;
-			}
 			key_section = sizeof (BeosTreeNodeHead) + key_length;
 			if (key_section > node_size) {
-				free (node_buf);
-				return false;
+				goto fail;
 			}
 			align_pad = (BTREE_ALIGN - (key_section % BTREE_ALIGN)) % BTREE_ALIGN;
 			// Bounds check: ensure key_offsets and values fit in node_buf
 			size_t required_size = sizeof (BeosTreeNodeHead) + key_length + align_pad + key_count * sizeof (ut16) + key_count * sizeof (ut64);
 			if (required_size > node_size) {
-				free (node_buf);
-				return false;
+				goto fail;
 			}
 			key_offsets = (ut16 *) (node_buf + sizeof (BeosTreeNodeHead) + key_length + align_pad);
 			values = (ut64 *) ((ut8 *)key_offsets + key_count * sizeof (ut16));
-			node_off = bfs_read64 (ctx, (ut8 *)&values[0]);
+			if (key_count) {
+				node_off = bfs_read64 (ctx, (ut8 *)&values[0]);
+			} else {
+				// an internal node without keys only has the overflow child
+				node_off = bfs_read64 (ctx, (ut8 *)&node_head->overflow);
+			}
 		}
 	}
 
 	ut64 stream_size = bfs_read64 (ctx, (ut8 *)&dir_inode->data.datastream.size);
 	ut64 remaining = R_MIN (stream_size / node_size, 1ULL << 20);
-	HtUU *visited = ht_uu_new0 ();
-	if (!visited) {
-		free (node_buf);
-		return false;
-	}
 	while (1) {
 		ut16 prev_end = 0;
 		ut16 i;
@@ -683,10 +713,13 @@ static bool bfs_walk_directory(BeosFS *ctx, BeosInode *dir_inode, ut64 parent_in
 			}
 			mode = bfs_read32 (ctx, (ut8 *)&cache->inode->mode);
 			if (bfs_is_directory (mode) && !cache->parsed) {
-				cache->parsed = true;
-				if (!bfs_walk_directory (ctx, cache->inode, cache->inode_num)) {
+				// queued, not recursed into, so nesting cannot exhaust the C stack
+				ut64 *pending_inode = RVecBfsInodeNum_emplace_back (pending);
+				if (!pending_inode) {
 					goto fail;
 				}
+				*pending_inode = cache->inode_num;
+				cache->parsed = true;
 			}
 		}
 		node_off = bfs_read64 (ctx, (ut8 *)&node_head->right);
@@ -705,14 +738,81 @@ fail:
 	return false;
 }
 
-static RList *fs_bfs_dir(RFSRoot *root, const char *path, R_UNUSED ut64 id, int view) {
+static void bfs_evidence(RFSRoot *root, RList *files, void *user, ut64 offset, ut8 *buf, ut32 left) {
+	BeosFS *ctx = root->ptr;
+	if (bfs_read32 (ctx, buf) != BFS_INODE_MAGIC1) {
+		return;
+	}
+	BeosInode *inode = (BeosInode *)buf;
+	ut32 flags = bfs_read32 (ctx, (ut8 *)&inode->flags);
+	ut32 mode = bfs_read32 (ctx, (ut8 *)&inode->mode);
+	ut64 parent = *(ut64 *)user;
+	ut64 block = offset >> ctx->block_shift;
+	ut64 object = bfs_block_index (ctx, &inode->inode_num);
+	ut64 dir = bfs_block_index (ctx, &inode->parent);
+	bool journal = block >= ctx->log_start && block - ctx->log_start < ctx->log_blocks;
+	if ((!journal && (!(flags & BEFS_INODE_DELETED) || block != object))
+			|| (flags & BEFS_ATTR_INODE) || !object || object >= ctx->blocks || !dir || dir >= ctx->blocks
+			|| (parent && dir != parent) || (!bfs_is_regular_file (mode) && !bfs_is_directory (mode))
+			|| bfs_read16 (ctx, (ut8 *)&inode->inode_num.len) != 1
+			|| bfs_read32 (ctx, (ut8 *)&inode->inode_size) != ctx->inode_size) {
+		return;
+	}
+	BeosInodeCache *live = bfs_get_inode (ctx, object);
+	if (journal && live && live->inode && !memcmp (live->inode, buf, ctx->inode_size)) {
+		return;
+	}
+	char name[256];
+	BeosSmallData *attr = inode->small_data;
+	ut16 len = bfs_read16 (ctx, (ut8 *)&attr->data_size);
+	ut32 start = offsetof (BeosInode, small_data) + 12;
+	bool named = bfs_read16 (ctx, (ut8 *)&attr->name_size) == 1 && attr->name[0] == 0x13
+		&& len && len < sizeof (name) && start + len <= ctx->inode_size
+		&& !memchr (buf + start, '/', len) && !memchr (buf + start, 0, len);
+	if (named) {
+		memcpy (name, buf + start, len);
+		name[len] = 0;
+	} else {
+		snprintf (name, sizeof (name), "inode-%"PFMT64u, object);
+	}
+	RFSFile *file = r_fs_file_new (root, name);
+	file->type = bfs_is_directory (mode)? 'd': 'f';
+	file->size = bfs_read64 (ctx, (ut8 *)&inode->data.datastream.size);
+	file->uid = bfs_read32 (ctx, (ut8 *)&inode->uid);
+	file->gid = bfs_read32 (ctx, (ut8 *)&inode->gid);
+	file->flags = R_FS_FILE_CARVED | R_FS_FILE_HEURISTIC;
+	if (!named) {
+		file->flags |= R_FS_FILE_NAME_LOST;
+	}
+	if (flags & BEFS_INODE_DELETED) {
+		file->flags |= R_FS_FILE_DELETED;
+		if (live) {
+			file->flags |= R_FS_FILE_CONFLICT;
+		}
+	}
+	RFSFileEvidence *ev = r_fs_file_add_evidence (file, journal? "log-inode": "inode");
+	ev->record = block;
+	ev->object = object;
+	ev->metadata = root->delta + offset;
+	ev->parent = dir;
+	ev->protection = mode & 07777;
+	if (!r_list_append (files, file)) {
+		r_fs_file_free (file);
+	}
+}
+
+static RList *fs_bfs_dir(RFSRoot *root, const char *path, ut64 id, int view) {
 	R_RETURN_VAL_IF_FAIL (root, NULL);
 
 	BeosFS *ctx = root->ptr;
 	if (!ctx || !ctx->mounted) {
 		return NULL;
 	}
-	RList *list = r_list_new ();
+	if (view & R_FS_VIEW_FORENSIC) {
+		ut64 parent = id? bfs_resolve_path (ctx, path): 0;
+		return id && !parent? NULL: fs_scan_blocks (root, &parent, ctx->delta, ctx->blocks, ctx->block_size, bfs_evidence);
+	}
+	RList *list = r_list_newf ((RListFree)r_fs_file_free);
 	if (!list) {
 		return NULL;
 	}

@@ -1793,6 +1793,7 @@ RUN
 
 NAME=bxns keeps the thumb decoder for both target tag values
 FILE=malloc://0x200
+REQUIRE=cs5+
 CMDS=<<EOF
 e io.cache=true
 e asm.arch=arm
@@ -1825,6 +1826,7 @@ RUN
 
 NAME=blxns r0 emulation
 FILE=malloc://0x200
+REQUIRE=cs5+
 CMDS=<<EOF
 e io.cache=true
 e asm.arch=arm

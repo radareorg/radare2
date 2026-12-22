@@ -7,6 +7,12 @@ ic~?
 ob *
 ob
 ic~?
+o-*
+# Swap the manifest with classes.dex and replace the next member.
+"e cmd.load=ox 3 4;o-5;onn malloc://32;e cmd.load="
+o apkall://bins/dex/mobipwn-nores.apk
+om~fd: 3~fmap.code~?
+ob~malloc://32~?
 EOF
 EXPECT=<<EOF
  3 - r-x 0x00000ab0 zip://bins/dex/mobipwn-nores.apk//AndroidManifest.xml
@@ -26,6 +32,8 @@ EXPECT=<<EOF
 * 3 6 dalvik-32 ba:0x0008c0f8 sz:213928
 * 4 7 dalvik-32 ba:0x000c4848 sz:286000
 9784
+1
+0
 EOF
 RUN
 
@@ -252,6 +260,22 @@ EXPECT=<<EOF
 * 3 fd: 4 +0x0000c6c0 0x00012e18 - 0x00027db7 r-x r-x fmap.code
 - 2 fd: 4 +0x00000000 0x00006758 - 0x0004cf63 r-- r-- fmap.file
 - 1 fd: 3 +0x00000000 0x00000000 - 0x00001bab r-- r--
+0
+EOF
+RUN
+
+NAME=zipall:// entries share the archive until the last one closes
+FILE=zipall://bins/dex/mobipwn-nores.apk
+CMDS=<<EOF
+o-34;o-35;o-36;o-3;o-4
+o~classes~?
+p8 8 @ 0x0015814a
+o-*
+o~?
+EOF
+EXPECT=<<EOF
+1
+6465780a30333700
 0
 EOF
 RUN

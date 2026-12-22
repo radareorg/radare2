@@ -6,6 +6,7 @@
 #include <sdb/ht_su.h>
 #include <r_util.h>
 #include "i/private.h"
+#include "i/debase64.h"
 
 R_API void r_bin_mem_free(void *data) {
 	RBinMem *mem = (RBinMem *)data;
@@ -19,6 +20,24 @@ R_API void r_bin_mem_free(void *data) {
 	}
 }
 
+// Mach-O appends chained fixups after regular relocs. Only the left run needs a copy.
+static void merge_reloc_runs(RBinReloc *a, size_t split, size_t count) {
+	size_t bytes;
+	if (r_mul_overflow (split, sizeof (*a), &bytes)) {
+		return;
+	}
+	RBinReloc *left = malloc (bytes);
+	if (!left) {
+		return;
+	}
+	memcpy (left, a, bytes);
+	size_t i = 0, l = 0, r = split;
+	while (l < split) {
+		a[i++] = r < count && a[r].vaddr < left[l].vaddr? a[r++]: left[l++];
+	}
+	free (left);
+}
+
 // stable sort by vaddr: relocs with the same vaddr keep the plugin order
 static void sort_relocs(RVecRBinReloc *relocs) {
 	const size_t n = RVecRBinReloc_length (relocs);
@@ -29,6 +48,14 @@ static void sort_relocs(RVecRBinReloc *relocs) {
 	}
 	if (i >= n) {
 		return; // already sorted, the common case
+	}
+	const size_t split = i;
+	for (i = split + 1; i < n && a[i - 1].vaddr <= a[i].vaddr; i++) {
+		;
+	}
+	if (i == n) {
+		merge_reloc_runs (a, split, n);
+		return;
 	}
 	RBinReloc *tmp = R_NEWS (RBinReloc, n);
 	if (!tmp) {
@@ -760,7 +787,8 @@ R_IPI RBinObject *r_bin_object_new(RBinFile *bf, RBinPlugin *plugin, ut64 basead
 	R_RETURN_VAL_IF_FAIL (bf && plugin, NULL);
 	ut64 bytes_sz = r_buf_size (bf->buf);
 	RBinObject *bo = R_NEW0 (RBinObject);
-	bo->obj_size = (bytes_sz >= sz + offset)? sz: 0;
+	// bf->buf holds only this object's bytes, offset is its position in the outer file
+	bo->obj_size = R_MIN (sz, bytes_sz);
 	bo->boffset = offset;
 	bo->regstate = NULL;
 	bo->baddr = baseaddr;
@@ -833,14 +861,19 @@ static ut32 symbol_filter_hash(const void *name) {
 	return r_str_hash (name);
 }
 
-static void symbol_filter_free(HtPPKv *kv) {
+static void free_index_key(HtPPKv *kv) {
 	sdb_gh_free (kv->key);
+}
+
+R_IPI HtPP *r_bin_class_index_new(ut64 count) {
+	HtPP *ht = count && count < UT32_MAX? ht_pp_new_size (count + 1, NULL, free_index_key, NULL): NULL;
+	return ht? ht: ht_pp_new0 ();
 }
 
 static HtPP *symbol_filter_new(size_t symbols) {
 	// Each symbol can add both an address key and a name key.
 	ut32 capacity = symbols <= UT32_MAX / 2? symbols * 2: 0;
-	HtPP *ht = ht_pp_new_size (capacity, NULL, symbol_filter_free, NULL);
+	HtPP *ht = ht_pp_new_size (capacity, NULL, free_index_key, NULL);
 	if (ht) {
 		ht->opt.hashfn = symbol_filter_hash;
 	}
@@ -898,7 +931,7 @@ static bool filter_classes(RBinFile *bf, RList *list) {
 
 static void r_bin_object_rebuild_classes_ht(RBinObject *bo) {
 	ht_pp_free (bo->classes_ht);
-	bo->classes_ht = ht_pp_new0 ();
+	bo->classes_ht = r_bin_class_index_new (r_list_length (bo->classes));
 
 	RListIter *it;
 	RBinClass *klass;
@@ -1027,8 +1060,11 @@ R_API int r_bin_object_set_items(RBinFile *bf, RBinObject *bo) {
 				r_bin_object_rebuild_classes_ht (bo);
 			}
 			isSwift = r_bin_lang_swift (bf);
+			// Symbol-derived classes are indexed by r_bin_file_add_class.
 			classes_from_symbols (bf, isSwift);
-			r_bin_object_rebuild_classes_ht (bo);
+			if (!classes) {
+				r_bin_object_rebuild_classes_ht (bo);
+			}
 		} else {
 			RList *classes = classes_from_symbols (bf, true);
 			if (classes) {
@@ -1040,12 +1076,11 @@ R_API int r_bin_object_set_items(RBinFile *bf, RBinObject *bo) {
 		}
 		if (!bin->options.load_unnamed) {
 			filter_unnamed_classes (bf, bo->classes);
-			r_bin_object_rebuild_classes_ht (bo);
 		}
 		if (bin->filter && bin->options.load_unnamed) {
 			filter_classes (bf, bo->classes);
 		}
-		if (bin->options.classes_names_only) {
+		if (!bin->options.load_unnamed || bin->options.classes_names_only) {
 			r_bin_object_rebuild_classes_ht (bo);
 		}
 		sync_class_methods_to_symbols_vec (bo);
@@ -1176,35 +1211,6 @@ R_IPI void r_bin_object_filter_strings(RBinObject *bo) {
 
 	RBinString *ptr;
 	R_VEC_FOREACH (&bo->strings, ptr) {
-		// strict decoding: a string is only treated as base64 if it fully is,
-		// and every nested decode must shrink, otherwise this loops forever
-		char *dec = (char *)r_base64_decode_dyn ((const char *)ptr->string, -1, NULL, true);
-		if (R_STR_ISEMPTY (dec)) {
-			free (dec);
-			dec = NULL;
-		}
-		if (dec) {
-			char *s = ptr->string;
-			for (;;) {
-				char *dec2 = (char *)r_base64_decode_dyn ((const char *)s, -1, NULL, true);
-				if (R_STR_ISEMPTY (dec2)) {
-					free (dec2);
-					break;
-				}
-				if (!r_str_is_printable (dec2)) {
-					free (dec2);
-					break;
-				}
-				free (dec);
-				s = dec = dec2;
-			}
-			if (r_str_is_printable (dec) && strlen (dec) > 3) {
-				free (ptr->string);
-				ptr->string = dec;
-				ptr->type = R_STRING_TYPE_BASE64;
-			} else {
-				free (dec);
-			}
-		}
+		decode_bin_string (ptr, 4);
 	}
 }

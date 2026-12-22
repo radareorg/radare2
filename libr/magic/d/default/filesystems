@@ -853,10 +853,10 @@
 # usual values are marked with comments to get only informations of strange GRUB loaders
 0x200	uleshort		0x70EA
 # found only version 3.{1,2}
->0x206		ubeshort	>0x0300
+>0x206		ubyte		3
+>>0x207		ubyte		>0
 # GRUB version (0.5.)95,0.93,0.94,0.96,0.97 > "00"
->>0x212 	ubyte		>0x29
->>>0x213 	ubyte		>0x29
+>>>0x212	ubyte		>0x29
 # not iso9660_stage1_5
 #>>>0	ulelong&0x00BE5652	0x00BE5652
 >>>>0x213 	ubyte		>0x29		GRand Unified Bootloader
@@ -1019,37 +1019,40 @@
 
 # ext2/ext3 filesystems - Andreas Dilger <adilger@dilger.ca>
 # ext4 filesystem - Eric Sandeen <sandeen@sandeen.net>
-0x438   leshort         0xEF53          Linux
->0x44c  lelong          x               rev %d
->0x43e  leshort         x               \b.%d
+0x438   leshort         0xEF53
+>0x418  ulelong         <7
+>>0x44c ulelong         <2              Linux rev %u
+>>>0x43e  leshort         x               \b.%d
+>>>0x400 ulelong        x               \b, %u inodes
+>>>0x404 ulelong        x               \b, %u blocks (low 32 bits)
 # No journal?  ext2
->0x45c  lelong          ^0x0000004      ext2 filesystem data
->>0x43a leshort         ^0x0000001      (mounted or unclean)
+>>>0x45c  lelong          ^0x0000004      ext2 filesystem data
+>>>>0x43a leshort         ^0x0000001      (mounted or unclean)
 # Has a journal?  ext3 or ext4
->0x45c  lelong          &0x0000004
+>>>0x45c  lelong          &0x0000004
 #  and small INCOMPAT?
->>0x460 lelong          <0x0000040
+>>>>0x460 lelong          <0x0000040
 #   and small RO_COMPAT?
->>>0x464 lelong         <0x0000008      ext3 filesystem data
+>>>>>0x464 lelong         <0x0000008      ext3 filesystem data
 #   else large RO_COMPAT?
->>>0x464 lelong         >0x0000007      ext4 filesystem data
+>>>>>0x464 lelong         >0x0000007      ext4 filesystem data
 #  else large INCOMPAT?
->>0x460 lelong          >0x000003f      ext4 filesystem data
+>>>>0x460 lelong          >0x000003f      ext4 filesystem data
 # General flags for any ext* fs
->0x460  lelong          &0x0000004      (needs journal recovery)
->0x43a  leshort         &0x0000002      (errors)
+>>>0x460  lelong          &0x0000004      (needs journal recovery)
+>>>0x43a  leshort         &0x0000002      (errors)
 # INCOMPAT flags
->0x460  lelong          &0x0000001      (compressed)
+>>>0x460  lelong          &0x0000001      (compressed)
 #>0x460 lelong          &0x0000002      (filetype)
 #>0x460 lelong          &0x0000010      (meta bg)
->0x460  lelong          &0x0000040      (extents)
->0x460  lelong          &0x0000080      (64bit)
+>>>0x460  lelong          &0x0000040      (extents)
+>>>0x460  lelong          &0x0000080      (64bit)
 #>0x460 lelong          &0x0000100      (mmp)
 #>0x460 lelong          &0x0000200      (flex bg)
 # RO_INCOMPAT flags
 #>0x464 lelong          &0x0000001      (sparse super)
->0x464  lelong          &0x0000002      (large files)
->0x464  lelong          &0x0000008      (huge files)
+>>>0x464  lelong          &0x0000002      (large files)
+>>>0x464  lelong          &0x0000008      (huge files)
 #>0x464 lelong          &0x0000010      (gdt checksum)
 #>0x464 lelong          &0x0000020      (many subdirs)
 #>0x463 lelong          &0x0000040      (extra isize)
@@ -1130,9 +1133,11 @@
 
 # CDROM Filesystems
 # Modified for UDF by gerardo.cacciari@gmail.com
-32769	string    CD001
+32768	string    \001CD001\001
 >38913	string   !NSR0      ISO 9660 CD-ROM filesystem data
 !:mime	application/x-iso9660-image
+>>32848	ulelong   >0        \b, %u logical blocks
+>>32896	uleshort  >0        \b, %u bytes per block
 >38913	string    NSR0      UDF filesystem data
 !:mime	application/x-iso9660-image
 >>38917	string    1         (version 1.0)
@@ -1196,6 +1201,13 @@
 0	belong	0x27051956	u-boot/PPCBoot image
 >4	string  PPCBoot
 >>12	string  x		version %s
+
+# UBIFS magic also marks non-superblock nodes.
+0	lelong	0x06101831
+>20	byte	6
+>>16	lelong	4096	UBIFS superblock
+>>>36	ulelong	x	\b, %u bytes per logical eraseblock
+>>>40	ulelong	x	\b, %u logical eraseblocks
 
 # JFFS2 file system
 #0	leshort	0x1984		Linux old jffs2 filesystem data little endian

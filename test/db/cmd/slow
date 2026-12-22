@@ -131181,9 +131181,9 @@ EXPECT=<<EOF
 === aa+hasnext
 34
 === aac-next
-201
+208
 === aac+next
-297
+316
 EOF
 RUN
 

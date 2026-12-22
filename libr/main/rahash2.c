@@ -232,12 +232,6 @@ static int do_hash(RahashOptions *ro, const char *file, const char *algo, RIO *i
 		R_LOG_ERROR ("Invalid file size");
 		return 1;
 	}
-	if (bsize < 0) {
-		bsize = fsize / -bsize;
-	}
-	if (bsize == 0 || bsize > fsize) {
-		bsize = fsize;
-	}
 	if (ro->to == 0LL || ro->to > fsize) {
 		ro->to = fsize;
 	}
@@ -249,6 +243,24 @@ static int do_hash(RahashOptions *ro, const char *file, const char *algo, RIO *i
 		R_LOG_ERROR ("Unknown file size");
 		return 1;
 	}
+	// the only hashes that r_hash_do_begin/end can feed block by block
+	const ut64 streamed = R_HASH_MD5 | R_HASH_SHA1 | R_HASH_SHA256 | R_HASH_SHA384 | R_HASH_SHA512;
+	// file sizes are 64 bit: pick the block size before narrowing it to int,
+	// and never make it larger than the range that is going to be read
+	const ut64 range = ro->to - ro->from;
+	ut64 bs = (bsize < 0)? fsize / -(st64)bsize: (ut64)bsize;
+	if (bs == 0 || bs > range) {
+		bs = range;
+	}
+	if (bs >= ST32_MAX) {
+		// too large for one buffer: read smaller blocks if every hash can take them
+		if (!ro->incremental || (algobit & ~streamed)) {
+			R_LOG_ERROR ("Cannot hash 0x%08" PFMT64x " bytes in a single block", bs);
+			return 1;
+		}
+		bs = 0x100000;
+	}
+	bsize = (int)bs;
 	buf = calloc (1, bsize + 1);
 	if (!buf) {
 		return 1;
@@ -286,7 +298,7 @@ static int do_hash(RahashOptions *ro, const char *file, const char *algo, RIO *i
 				}
 				// no block was read: hashes that r_hash_do_begin/end do not
 				// cover still need one pass over the empty input
-				if (fsize == 0 && !ro->s.buf && !(hashbit & (R_HASH_MD5 | R_HASH_SHA1 | R_HASH_SHA256 | R_HASH_SHA384 | R_HASH_SHA512))) {
+				if (fsize == 0 && !ro->s.buf && !(hashbit & streamed)) {
 					do_hash_internal (ctx, ro, hashbit, buf, 0, pj, rad, 0);
 				}
 				if (ro->s.buf && !ro->s.prefix) {
@@ -804,20 +816,22 @@ R_API int r_main_rahash2(int argc, const char **argv) {
 		ret (1);
 	}
 	if (hashstr) {
-#define INSIZE 32768
 		_ret = 0;
 		if (!strcmp (hashstr, "-")) {
 			free (hashstr);
-			hashstr = malloc (INSIZE);
+			// read the whole stream, like the file and seed paths do
+			int sz = 0;
+			hashstr = r_stdin_slurp (&sz);
 			if (!hashstr) {
-				ret (1);
+				// empty input is hashed as the empty string
+				hashstr = strdup ("");
+				if (!hashstr) {
+					ret (1);
+				}
+				sz = 0;
 			}
-			bytes_read = fread ((void *)hashstr, 1, INSIZE - 1, stdin);
-			if (bytes_read < 1) {
-				bytes_read = 0;
-			}
-			hashstr[bytes_read] = '\0';
-			hashstr_len = bytes_read;
+			bytes_read = sz;
+			hashstr_len = sz;
 		}
 		if (hashstr_hex) {
 			ut8 *out = malloc ((strlen (hashstr) + 1) * 2);

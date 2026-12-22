@@ -44,6 +44,10 @@ bool test_config_eval_errors(void) {
 	mu_assert_false (error, "successful assignment");
 	mu_assert_streq (res, "", "assignment returns an empty string");
 	free (res);
+	res = r_config_eval (cfg, "one=bad\x1bvalue", 0, &error);
+	mu_assert_true (error, "control character reports an assignment error");
+	mu_assert_streq (r_config_get (cfg, "one"), "3", "preserve value on invalid assignment");
+	free (res);
 	res = r_config_eval (cfg, "missing", 0, &error);
 	mu_assert_true (error, "unknown key reports error");
 	mu_assert_null (res, "unknown key returns no output");
@@ -90,25 +94,30 @@ bool test_config_eval_separator(void) {
 	mu_end;
 }
 
-bool test_config_reject_newlines(void) {
+bool test_config_reject_control_chars(void) {
 	int calls = 0;
 	RConfig *cfg = r_config_new (&calls);
 	RConfigNode *node = r_config_set_cb (cfg, "existing", "42", count_setter);
 	mu_assert_notnull (node, "create existing node");
-	const char *values[] = { "\n", "\r", "a\nb", "a\rb", "a\r\nb", "end\n", "\rstart" };
+	const char *values[] = {
+		"\n", "\r", "a\nb", "a\rb", "a\r\nb", "end\n", "\rstart",
+		"\x1b", "a\ab", "a\bb", "\v", "\f", "end\x1f", "a\x7f",
+		"\x80", "\x9b", "\xc2\x80", "a\xc2\x9b", "\xc2\x9f"
+	};
 	size_t i;
 	for (i = 0; i < R_ARRAY_SIZE (values); i++) {
 		R_DIRTY_UNSET (cfg);
-		mu_assert_null (r_config_set (cfg, "existing", values[i]), "reject update with newline");
+		mu_assert_null (r_config_set (cfg, "existing", values[i]), "reject control character in update");
 		mu_assert_streq (node->value, "42", "preserve previous value");
 		mu_assert_eq (node->i_value, 42, "preserve previous integer value");
-		mu_assert_null (r_config_set_cb (cfg, "new", values[i], count_setter), "reject creation with newline");
+		mu_assert_null (r_config_set_cb (cfg, "new", values[i], count_setter), "reject control character in initial value");
 		mu_assert_null (r_config_node_get (cfg, "new"), "do not insert rejected node");
+		mu_assert_null (r_config_set (cfg, values[i], "value"), "reject control character in name");
 		mu_assert_eq (calls, 1, "do not call setter for rejected value");
 		mu_assert_false (R_DIRTY_CHECK (cfg), "rejection does not dirty config");
 	}
-	mu_assert_notnull (r_config_set (cfg, "existing", "café\tvalue"), "accept UTF-8 and tabs");
-	mu_assert_streq (node->value, "café\tvalue", "preserve allowed bytes");
+	mu_assert_notnull (r_config_set (cfg, "existing", "café\t→"), "accept UTF-8 and tabs");
+	mu_assert_streq (node->value, "café\t→", "preserve allowed bytes");
 	mu_assert_notnull (r_config_set (cfg, "existing", ""), "accept empty value");
 	mu_assert_notnull (r_config_set (cfg, "existing", NULL), "preserve NULL reset behavior");
 	r_config_free (cfg);
@@ -151,12 +160,44 @@ bool test_config_sensitive_writes(void) {
 	mu_end;
 }
 
+bool test_config_clone_options(void) {
+	RConfig *cfg = r_config_new (NULL);
+	RConfigNode *node = r_config_set (cfg, "key", "foo");
+	mu_assert_notnull (node, "create node");
+	r_config_node_add_option (node, "foo");
+	r_config_node_add_option (node, "bar");
+	RConfig *clone = r_config_clone (cfg);
+	mu_assert_notnull (clone, "clone config");
+	RConfigNode *cnode = r_config_node_get (clone, "key");
+	mu_assert_notnull (cnode, "cloned node");
+	mu_assert_eq (r_list_length (cnode->options), 2, "cloned options");
+	mu_assert_true (r_list_first (cnode->options) != r_list_first (node->options), "clone owns its option strings");
+	// refreshing the options of the original must not affect the clone
+	r_config_node_purge_options (node);
+	r_config_node_add_option (node, "cow");
+	mu_assert_streq (r_list_first (cnode->options), "foo", "first cloned option");
+	mu_assert_streq (r_list_last (cnode->options), "bar", "last cloned option");
+	char *listed = r_config_list (clone, "key", 'v');
+	mu_assert_notnull (listed, "list cloned config");
+	mu_assert_true (strstr (listed, "[foo, bar]") != NULL, "print the cloned option strings");
+	free (listed);
+	// and the clone releases what it owns
+	r_config_node_purge_options (cnode);
+	mu_assert_eq (r_list_length (cnode->options), 0, "purge cloned options");
+	r_config_node_add_option (cnode, "baz");
+	mu_assert_streq (r_list_first (node->options), "cow", "original option");
+	r_config_free (clone);
+	r_config_free (cfg);
+	mu_end;
+}
+
 int all_tests(void) {
-	mu_run_test (test_config_reject_newlines);
+	mu_run_test (test_config_reject_control_chars);
 	mu_run_test (test_config_eval_errors);
 	mu_run_test (test_config_eval_separator);
 	mu_run_test (test_config_set_i_rollback);
 	mu_run_test (test_config_sensitive_writes);
+	mu_run_test (test_config_clone_options);
 	return tests_passed != tests_run;
 }
 

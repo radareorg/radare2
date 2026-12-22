@@ -4,6 +4,12 @@ LINK_QJS_ARCHIVE=0
 QJS_LIBC=0
 QJS_CFLAGS+=-Dutf8_encode=utf8_encode_r2
 
+# The interpreter loop is about 5x slower without optimizations.
+# Honor the level given by the user in CFLAGS, like -O0 for debugging.
+ifeq (,$(filter -O%,$(CFLAGS)))
+QJS_CFLAGS+=-O2
+endif
+
 ifeq ($(OSTYPE),android)
 # Android's clang/lld can leave references to QuickJS cutils static inlines.
 QJS_CFLAGS+=-Dinline= -Wno-unused-function

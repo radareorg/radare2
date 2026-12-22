@@ -22,8 +22,9 @@ R_API RASN1String *r_asn1_concatenate_strings(RASN1String *s0, RASN1String *s1, 
 	if (!s0 || !s1 || s0->length == 0 || s1->length == 0) {
 		return NULL;
 	}
-	ut32 len = s0->length + s1->length - 1;
-	char *str = (char*) malloc (len);
+	// both lengths count the terminator, the result keeps a single one
+	const ut64 len = (ut64)s0->length + s1->length - 1;
+	char *str = (len > UT32_MAX)? NULL: (char*) malloc (len);
 	if (!str) {
 		if (freestr) {
 			r_asn1_string_free (s0);
@@ -54,7 +55,11 @@ R_API RASN1String *r_asn1_stringify_string(const ut8 *buffer, ut32 length) {
 	}
 	int str_len = strlen (str);
 	r_str_filter (str, str_len);
-	return r_asn1_string_new (str, true, str_len);
+	RASN1String *asn1str = r_asn1_string_new (str, true, str_len + 1);
+	if (!asn1str) {
+		free (str);
+	}
+	return asn1str;
 }
 
 R_API RASN1String *r_asn1_stringify_utctime(const ut8 *buffer, ut32 length) {
@@ -148,15 +153,25 @@ R_API RASN1String *r_asn1_stringify_bits(const ut8 *buffer, ut32 length) {
 	if (!buffer || !length) {
 		return NULL;
 	}
-	size = 1 + ((length - 1)* 8) - buffer[0];
+	// buffer[0] holds the count of unused trailing bits, which is limited to
+	// 0..7 and has to be zero when no content octet follows
+	const ut64 bits = (ut64)(length - 1) * 8;
+	if (buffer[0] > 7 || buffer[0] > bits) {
+		return NULL;
+	}
+	const ut64 bitcount = bits - buffer[0];
+	size = bitcount + 1;
+	if (size > UT32_MAX) {
+		return NULL;
+	}
 	str = (char*) malloc (size);
 	if (!str) {
 		return NULL;
 	}
-	for (i = 1, j = 0; i < length && j < size; i++) {
+	for (i = 1, j = 0; i < length && j < bitcount; i++) {
 		c = buffer[i];
-		for (k = 0; k < 8 && j < size; k++, j++) {
-			str[size - j - 1] = c & 0x80 ? '1' : '0';
+		for (k = 0; k < 8 && j < bitcount; k++, j++) {
+			str[size - j - 2] = c & 0x80 ? '1' : '0';
 			c <<= 1;
 		}
 	}
@@ -182,12 +197,14 @@ R_API RASN1String *r_asn1_stringify_integer(const ut8 *buffer, ut32 length) {
 	if (!buffer || !length) {
 		return NULL;
 	}
-	size = 3 * length;
+	size = (ut64)length * 3;
+	if (size > UT32_MAX) {
+		return NULL;
+	}
 	str = (char*) malloc (size);
 	if (!str) {
 		return NULL;
 	}
-	memset (str, 0, size);
 	for (i = 0, j = 0; i < length && j < size; i++, j += 3) {
 		r_hex_from_byte (&str[j], buffer[i]);
 		str[j + 2] = ':';
@@ -208,15 +225,20 @@ R_API RASN1String* r_asn1_stringify_bytes(const ut8 *buffer, ut32 length) {
 	if (!buffer || !length) {
 		return NULL;
 	}
-	size = (4 * length);
-	size += (64 - (size % 64));
+	// a row holds 16 bytes as 48 hex characters, 16 readable ones and a
+	// separator, and the dump carries a single terminator
+	const ut64 rows = ((ut64)length + 15) / 16;
+	size = (rows * 65) + 1;
+	if (size > UT32_MAX) {
+		return NULL;
+	}
 	str = (char*) malloc (size);
 	if (!str) {
 		return NULL;
 	}
 	memset (str, 0x20, size);
 
-	for (i = 0, j = 0, k = 48; i < length && j < size && k < size; i++, j += 3, k++) {
+	for (i = 0, j = 0, k = 48; i < length; i++, j += 3, k++) {
 		c = buffer[i];
 		r_hex_from_byte (&str[j], c);
 		str[j + 2] = ' ';
@@ -255,21 +277,32 @@ R_API RASN1String *r_asn1_stringify_oid(const ut8* buffer, ut32 length) {
 	const ut8 *start;
 	for (start = buffer; start < end && slen < ASN1_OID_LEN; start++) {
 		ut8 c = *start;
+		// an arc wider than the accumulator would lose its top bits
+		if (bits + 7 > 64) {
+			free (str);
+			return NULL;
+		}
 		oid <<= 7;
 		oid |= (c & 0x7F);
 		bits += 7;
 		if (!(c & 0x80)) {
+			int written;
 			if (!slen) {
-				ut32 m = oid / 40;
-				ut32 n = oid % 40;
-				snprintf (t, ASN1_OID_LEN, "%01u.%01u", m, n);
-				slen = strlen (str);
-				t = str + slen;
+				// the first two arcs share one value, and the first stops at 2
+				ut64 m = oid / 40;
+				if (m > 2) {
+					m = 2;
+				}
+				written = snprintf (t, ASN1_OID_LEN, "%" PFMT64u ".%" PFMT64u, m, oid - (m * 40));
 			} else {
-				snprintf (t, ASN1_OID_LEN - slen, ".%01u", (ut32) oid);
-				slen = strlen (str);
-				t = str + slen;
+				written = snprintf (t, ASN1_OID_LEN - slen, ".%" PFMT64u, oid);
 			}
+			if (written < 0 || written >= (int)(ASN1_OID_LEN - slen)) {
+				free (str);
+				return NULL;
+			}
+			slen += written;
+			t = str + slen;
 			oid = 0;
 			bits = 0;
 		}

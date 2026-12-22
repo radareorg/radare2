@@ -6,29 +6,6 @@
 
 #define INSNLEN 4
 
-typedef struct print_state_t {
-	RStrBuf *args_buf;
-	bool need_comma;
-} PrintState;
-
-static void print_state_init(PrintState *state) {
-	state->args_buf = NULL;
-	state->need_comma = false;
-}
-
-static void print_state_fini(PrintState *state) {
-	if (state->args_buf) {
-		r_strbuf_free (state->args_buf);
-	}
-}
-
-static const char * const *loongarch_r_disname = loongarch_r_lp64_name;
-static const char * const *loongarch_f_disname = loongarch_f_normal_name;
-static const char * const *loongarch_c_disname = loongarch_c_normal_name;
-static const char * const *loongarch_cr_disname = loongarch_cr_normal_name;
-static const char * const *loongarch_v_disname = loongarch_v_normal_name;
-static const char * const *loongarch_x_disname = loongarch_x_normal_name;
-
 static const struct loongarch_opcode * get_loongarch_opcode_by_binfmt (insn_t insn) {
 	const struct loongarch_opcode *it;
 	struct loongarch_ase *ase;
@@ -64,93 +41,75 @@ static const struct loongarch_opcode * get_loongarch_opcode_by_binfmt (insn_t in
 	return NULL;
 }
 
-typedef struct loop_context_t {
+typedef struct print_state_t {
+	struct disassemble_info *info;
 	insn_t insn;
-	PrintState *state;
-} LoopContext;
+	bool need_comma;
+} PrintState;
 
-static int32_t dis_one_arg(char esc1, char esc2, const char *bit_field, const char *arg ATTRIBUTE_UNUSED, void *context) {
-	struct disassemble_info *info = context;
-	LoopContext *ctx = info->private_data;
-	insn_t insn = ctx->insn;
-	PrintState *state = ctx->state;
-	int32_t imm, u_imm, abs_imm;
-	if (esc1) {
-		if (state->need_comma) {
-			r_strbuf_append (state->args_buf, ",");
-		}
-		state->need_comma = true;
-		imm = loongarch_decode_imm (bit_field, insn, 1);
-		u_imm = loongarch_decode_imm (bit_field, insn, 0);
+static st32 dis_one_arg(char kind, char sub, const char *field, const char *arg, void *user) {
+	if (!kind) {
+		return 0;
 	}
-
-	switch (esc1) {
+	PrintState *state = user;
+	struct disassemble_info *info = state->info;
+	const char *sep = state->need_comma? ", ": "  ";
+	state->need_comma = true;
+	const st32 value = loongarch_decode_imm (field, state->insn, kind == 's');
+	const char *name;
+	switch (kind) {
 	case 'r':
-		r_strbuf_appendf (state->args_buf, " %s", loongarch_r_disname[u_imm]);
+		name = loongarch_r_lp64_name[value];
 		break;
 	case 'f':
-		r_strbuf_appendf (state->args_buf, " %s", loongarch_f_disname[u_imm]);
+		name = loongarch_f_normal_name[value];
 		break;
 	case 'c':
-
-		switch (esc2) {
-			case 'r':
-				r_strbuf_appendf (state->args_buf, " %s", loongarch_cr_disname[u_imm]);
-				break;
-			default:
-				r_strbuf_appendf (state->args_buf, " %s", loongarch_c_disname[u_imm]);
-		}
+		name = sub == 'r'? loongarch_cr_normal_name[value]: loongarch_c_normal_name[value];
 		break;
 	case 'v':
-		r_strbuf_appendf (state->args_buf, " %s", loongarch_v_disname[u_imm]);
+		name = loongarch_v_normal_name[value];
 		break;
 	case 'x':
-		r_strbuf_appendf (state->args_buf, " %s", loongarch_x_disname[u_imm]);
+		name = loongarch_x_normal_name[value];
 		break;
 	case 'u':
-		r_strbuf_appendf (state->args_buf, " 0x%x", u_imm);
-		break;
+		info->fprintf_func (info->stream, "%s0x%x", sep, value);
+		return 0;
 	case 's':
-		if (imm == 0) {
-			r_strbuf_appendf (state->args_buf, " %d", imm);
+		if (value) {
+			info->fprintf_func (info->stream, "%s%s0x%x", sep, value < 0? "-": "", abs (value));
 		} else {
-			abs_imm = abs (imm);
-			r_strbuf_append (state->args_buf, " ");
-			if (abs_imm != imm) {
-				r_strbuf_append (state->args_buf, "-");
-			}
-			r_strbuf_appendf (state->args_buf, "0x%x", abs_imm);
+			info->fprintf_func (info->stream, "%s0", sep);
 		}
-		if (esc2 == 'b') {
+		if (sub == 'b') {
 			info->insn_type = dis_branch;
-			info->target += imm;
+			info->target += value;
 		}
-		break;
-	case '\0':
-		state->need_comma = false;
-		break;
+		return 0;
+	default:
+		return 0;
 	}
+	info->fprintf_func (info->stream, "%s%s", sep, name);
 	return 0;
 }
 
-/* Print the loongarch instruction at address MEMADDR in debugged memory,
-   on using INFO.  Returns length of the instruction, in bytes, which is
-   always INSNLEN. */
-
-static int do_print_insn_loongarch (PrintState *state, int insn, struct disassemble_info *info) {
-	const fprintf_ftype infprintf = info->fprintf_func;
-	void *is = info->stream;
+int print_insn_loongarch(bfd_vma memaddr, struct disassemble_info *info) {
+	bfd_byte buffer[INSNLEN];
+	int status = info->read_memory_func (memaddr, buffer, INSNLEN, info);
+	if (status) {
+		info->memory_error_func (status, memaddr, info);
+		return -1;
+	}
+	const insn_t insn = r_read_le32 (buffer);
 	const struct loongarch_opcode *opc = get_loongarch_opcode_by_binfmt (insn);
-
 	if (!opc) {
 		info->insn_type = dis_noninsn;
-		infprintf (is, "0x%08x", insn);
+		info->fprintf_func (info->stream, "0x%08x", insn);
 		return INSNLEN;
 	}
 
-	state->args_buf = r_strbuf_new("");
-	info->bytes_per_line = 4;
-	info->insn_info_valid = 1;
+	info->bytes_per_line = INSNLEN;
 	info->bytes_per_chunk = INSNLEN;
 	info->display_endian = info->endian;
 	info->insn_info_valid = 1;
@@ -159,45 +118,11 @@ static int do_print_insn_loongarch (PrintState *state, int insn, struct disassem
 	info->insn_type = dis_nonbranch;
 	info->target = 0;
 	info->target2 = 0;
-	info->insn_type = dis_nonbranch;
-
-	infprintf (is, "%s", opc->name);
-
-	{
-		char *fake_args = (char *)malloc(strlen (opc->format) + 1);
-		const char *fake_arg_strs[MAX_ARG_NUM_PLUS_2];
-		strcpy (fake_args, opc->format);
-		if (0 < loongarch_split_args_by_comma (fake_args, fake_arg_strs)) {
-			infprintf (is, " ");
-		}
-		LoopContext context = { .insn = insn, .state = state };
-		info->private_data = &context;
-		loongarch_foreach_args (opc->format, fake_arg_strs, dis_one_arg, info);
-		free (fake_args);
-	}
-	infprintf (is, "%s", state->args_buf->buf);
-
-	if (info->insn_type == dis_branch || info->insn_type == dis_condbranch) {
-		infprintf (is, " #");
-	}
-	if (info->insn_type == dis_branch || info->insn_type == dis_condbranch) {
-		/* infprintf (is, " "); */
-		/* info->print_address_func (info->target, info); */
+	info->fprintf_func (info->stream, "%s", opc->name);
+	PrintState state = { .info = info, .insn = insn };
+	loongarch_foreach_args (opc->format, NULL, dis_one_arg, &state);
+	if (info->insn_type == dis_branch) {
+		info->fprintf_func (info->stream, " #");
 	}
 	return INSNLEN;
-}
-
-int print_insn_loongarch (bfd_vma memaddr, struct disassemble_info *info) {
-	bfd_byte buffer[INSNLEN] = {0};
-	int status = (*info->read_memory_func) (memaddr, buffer, INSNLEN, info);
-	if (status) {
-		(*info->memory_error_func) (status, memaddr, info);
-		return -1;
-	}
-
-	PrintState state;
-	print_state_init (&state);
-	int result = do_print_insn_loongarch (&state, bfd_getl32 (buffer), info);
-	print_state_fini (&state);
-	return result;
 }

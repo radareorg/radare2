@@ -243,6 +243,21 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=map names filter terminal controls and keep printable UTF-8
+FILE=malloc://512
+CMDS=<<EOF
+omn. `?b64- bWFwG1jihpIHWQ==`
+omn.
+om
+om*
+EOF
+EXPECT=<<EOF
+map_X→_Y
+* 1 fd: 3 +0x00000000 0x00000000 - 0x000001ff rwx rwx map_X→_Y
+omu 3 0x00000000 0x00000200 0x00000000 rwx map_X→_Y
+EOF
+RUN
+
 NAME=map names cannot carry commands into om* and om**
 FILE=malloc://512
 CMDS=<<EOF

@@ -190,7 +190,10 @@ static ut32 enc_xfx(int op, int rt, int spr, int xo) {
 
 /* ---------- Output emission ---------- */
 
-static int emit_word(RArchSession *s, RAnalOp *op, ut32 word) {
+static int emit_word(RArchSession *s, RAnalOp *op, const char *p, ut32 word) {
+	if (*r_str_trim_head_ro (p)) {
+		return -1;
+	}
 	ut8 *buf = malloc (4);
 	if (!buf) {
 		return -1;
@@ -211,11 +214,8 @@ static int emit_word(RArchSession *s, RAnalOp *op, ut32 word) {
  * verify it fits in `bits` and is 4-byte aligned. Returns true on success. */
 static bool branch_disp(RAnalOp *op, st64 target, int bits, st64 *out) {
 	st64 disp = target - (st64)op->addr;
-	if (disp & 3) {
-		return false;
-	}
 	st64 lim = 1LL << (bits - 1);
-	if (disp >= lim || disp < -lim) {
+	if ((disp & 3) || disp >= lim || disp < -lim) {
 		return false;
 	}
 	*out = disp;
@@ -290,7 +290,7 @@ static int dform_ls(RArchSession *s, RAnalOp *op, const char *args, int opcd, LS
 	if (d < -0x8000 || d > 0x7fff || !ls_regs_ok (kind, rt, ra, true)) {
 		return -1;
 	}
-	return emit_word (s, op, enc_d (opcd, rt, ra, (int)d));
+	return emit_word (s, op, p, enc_d (opcd, rt, ra, (int)d));
 }
 
 /* D-form load/store with a floating point register as the data operand. */
@@ -305,7 +305,7 @@ static int dform_fls(RArchSession *s, RAnalOp *op, const char *args, int opcd, b
 	if (d < -0x8000 || d > 0x7fff || !ls_regs_ok (update? LS_UPDATE_STORE: LS_PLAIN, frt, ra, false)) {
 		return -1;
 	}
-	return emit_word (s, op, enc_d (opcd, frt, ra, (int)d));
+	return emit_word (s, op, p, enc_d (opcd, frt, ra, (int)d));
 }
 
 /* RT, RA, SIMM with a signed 16-bit immediate. */
@@ -319,7 +319,7 @@ static int dform_simm(RArchSession *s, RAnalOp *op, const char *args, int opcd) 
 	if (simm < -0x8000 || simm > 0x7fff) {
 		return -1;
 	}
-	return emit_word (s, op, enc_d (opcd, rt, ra, (int)simm));
+	return emit_word (s, op, p, enc_d (opcd, rt, ra, (int)simm));
 }
 
 /* RA, RS, UIMM with an unsigned 16-bit immediate; the destination is RA. */
@@ -333,7 +333,7 @@ static int dform_uimm(RArchSession *s, RAnalOp *op, const char *args, int opcd) 
 	if (uimm < 0 || uimm > 0xffff) {
 		return -1;
 	}
-	return emit_word (s, op, enc_d (opcd, rs, ra, (int)uimm));
+	return emit_word (s, op, p, enc_d (opcd, rs, ra, (int)uimm));
 }
 
 /* M-form rotate: |opcd 6|RS 5|RA 5|SH/RB 5|MB 5|ME 5|Rc 1|
@@ -360,7 +360,7 @@ static int mform_rot(RArchSession *s, RAnalOp *op, const char *args, int opcd, b
 	if (mb < 0 || mb > 31 || me < 0 || me > 31) {
 		return -1;
 	}
-	return emit_word (s, op, ((ut32)opcd << 26) | ((rs & 0x1f) << 21) | ((ra & 0x1f) << 16) |
+	return emit_word (s, op, p, ((ut32)opcd << 26) | ((rs & 0x1f) << 21) | ((ra & 0x1f) << 16) |
 		(((int)sh & 0x1f) << 11) | (((int)mb & 0x1f) << 6) | (((int)me & 0x1f) << 1) | (rc & 1));
 }
 
@@ -375,7 +375,7 @@ static int trap_imm(RArchSession *s, RAnalOp *op, const char *args, int opcd) {
 	if (to < 0 || to > 31 || simm < -0x8000 || simm > 0x7fff) {
 		return -1;
 	}
-	return emit_word (s, op, enc_d (opcd, (int)to, ra, (int)simm));
+	return emit_word (s, op, p, enc_d (opcd, (int)to, ra, (int)simm));
 }
 
 /* Shared DS-form load/store body. 64-bit only; displacement must be 4-aligned. */
@@ -390,13 +390,13 @@ static int dsform_ls(RArchSession *s, RAnalOp *op, const char *args, int opcd, i
 	if ((d & 3) || d < -0x8000 || d > 0x7fff || !ls_regs_ok (kind, rt, ra, true)) {
 		return -1;
 	}
-	return emit_word (s, op, enc_ds (opcd, rt, ra, (int)d, xo));
+	return emit_word (s, op, p, enc_ds (opcd, rt, ra, (int)d, xo));
 }
 
 /* Fixed-encoding instructions. */
-static int h_nop(RArchSession *s, RAnalOp *op, const char *args)  { return emit_word (s, op, 0x60000000); }
-static int h_sc(RArchSession *s, RAnalOp *op, const char *args)   { return emit_word (s, op, 0x44000002); }
-static int h_trap(RArchSession *s, RAnalOp *op, const char *args) { return emit_word (s, op, 0x7fe00008); }
+static int h_nop(RArchSession *s, RAnalOp *op, const char *args)  { return emit_word (s, op, args, 0x60000000); }
+static int h_sc(RArchSession *s, RAnalOp *op, const char *args)   { return emit_word (s, op, args, 0x44000002); }
+static int h_trap(RArchSession *s, RAnalOp *op, const char *args) { return emit_word (s, op, args, 0x7fe00008); }
 
 /* SIMM is signed-16; range -0x8000..0x7fff. */
 static int h_li(RArchSession *s, RAnalOp *op, const char *args) {
@@ -407,7 +407,7 @@ static int h_li(RArchSession *s, RAnalOp *op, const char *args) {
 	if (simm < -0x8000 || simm > 0x7fff) {
 		return -1;
 	}
-	return emit_word (s, op, enc_d (14, rt, 0, (int)simm));
+	return emit_word (s, op, p, enc_d (14, rt, 0, (int)simm));
 }
 
 /* lis rT, SIMM -> addis rT, 0, SIMM. ISA defines SIMM as signed-16, but
@@ -421,7 +421,7 @@ static int h_lis(RArchSession *s, RAnalOp *op, const char *args) {
 	if (simm < -0x8000 || simm > 0xffff) {
 		return -1;
 	}
-	return emit_word (s, op, enc_d (15, rt, 0, (int)simm));
+	return emit_word (s, op, p, enc_d (15, rt, 0, (int)simm));
 }
 
 static int h_addi(RArchSession *s, RAnalOp *op, const char *args) { return dform_simm (s, op, args, 14); }
@@ -438,7 +438,7 @@ static int h_addis(RArchSession *s, RAnalOp *op, const char *args) {
 	if (simm < -0x8000 || simm > 0xffff) {
 		return -1;
 	}
-	return emit_word (s, op, enc_d (15, rt, ra, (int)simm));
+	return emit_word (s, op, p, enc_d (15, rt, ra, (int)simm));
 }
 
 /* ori dest is the first operand but lands in the RA slot, not RT. */
@@ -515,12 +515,12 @@ static int cmp_x(RArchSession *s, RAnalOp *op, const char *args, int l, int xo) 
 		if (third < 0 || first > 7) {
 			return -1;
 		}
-		return emit_word (s, op, enc_x (31, first * 4 + l, second, third, xo, 0));
+		return emit_word (s, op, probe, enc_x (31, first * 4 + l, second, third, xo, 0));
 	}
 	if (crf >= 0) { // the two operand form has no place for an explicit field
 		return -1;
 	}
-	return emit_word (s, op, enc_x (31, l, first, second, xo, 0));
+	return emit_word (s, op, p, enc_x (31, l, first, second, xo, 0));
 }
 
 /* cmpwi / cmpdi: register-immediate compare. Same L-bit and crf semantics as cmp_x. */
@@ -547,7 +547,7 @@ static int cmp_i(RArchSession *s, RAnalOp *op, const char *args, int l, int opcd
 			if (simm < (logical? 0: -0x8000) || simm > (logical? 0xffff: 0x7fff)) {
 				return -1;
 			}
-			return emit_word (s, op, enc_d (opcd, first * 4 + l, maybe_ra, (int)simm));
+			return emit_word (s, op, p, enc_d (opcd, first * 4 + l, maybe_ra, (int)simm));
 		}
 	}
 	if (crf >= 0) { // the two operand form has no place for an explicit field
@@ -561,7 +561,7 @@ static int cmp_i(RArchSession *s, RAnalOp *op, const char *args, int l, int opcd
 	if (simm < (logical? 0: -0x8000) || simm > (logical? 0xffff: 0x7fff)) {
 		return -1;
 	}
-	return emit_word (s, op, enc_d (opcd, l, first, (int)simm));
+	return emit_word (s, op, p, enc_d (opcd, l, first, (int)simm));
 }
 
 static int h_cmpw(RArchSession *s, RAnalOp *op, const char *args)  { return cmp_x (s, op, args, 0, 0); }
@@ -580,7 +580,7 @@ static int x_logical(RArchSession *s, RAnalOp *op, const char *args, int xo) {
 	if (!parse_3reg (&p, &ra, &rs, &rb)) {
 		return -1;
 	}
-	return emit_word (s, op, enc_x (31, rs, ra, rb, xo, 0));
+	return emit_word (s, op, p, enc_x (31, rs, ra, rb, xo, 0));
 }
 
 static int h_and(RArchSession *s, RAnalOp *op, const char *args) { return x_logical (s, op, args, 28); }
@@ -593,7 +593,7 @@ static int h_mr(RArchSession *s, RAnalOp *op, const char *args) {
 	REQ_REG (ra);
 	REQ_COMMA ();
 	REQ_REG (rs);
-	return emit_word (s, op, enc_x (31, rs, ra, rs, 444, 0));
+	return emit_word (s, op, p, enc_x (31, rs, ra, rs, 444, 0));
 }
 
 /* Shared XO-form arithmetic body: `op rT, rA, rB`. */
@@ -603,7 +603,7 @@ static int xo_3reg(RArchSession *s, RAnalOp *op, const char *args, int xo) {
 	if (!parse_3reg (&p, &rt, &ra, &rb)) {
 		return -1;
 	}
-	return emit_word (s, op, enc_xo (31, rt, ra, rb, 0, xo, 0));
+	return emit_word (s, op, p, enc_xo (31, rt, ra, rb, 0, xo, 0));
 }
 
 static int h_add(RArchSession *s, RAnalOp *op, const char *args)   { return xo_3reg (s, op, args, 266); }
@@ -623,7 +623,7 @@ static int h_sub(RArchSession *s, RAnalOp *op, const char *args) {
 	if (!parse_3reg (&p, &rt, &ra, &rb)) {
 		return -1;
 	}
-	return emit_word (s, op, enc_xo (31, rt, rb, ra, 0, 40, 0));
+	return emit_word (s, op, p, enc_xo (31, rt, rb, ra, 0, 40, 0));
 }
 
 static int h_neg(RArchSession *s, RAnalOp *op, const char *args) {
@@ -631,24 +631,26 @@ static int h_neg(RArchSession *s, RAnalOp *op, const char *args) {
 	REQ_REG (rt);
 	REQ_COMMA ();
 	REQ_REG (ra);
-	return emit_word (s, op, enc_xo (31, rt, ra, 0, 0, 104, 0));
+	return emit_word (s, op, p, enc_xo (31, rt, ra, 0, 0, 104, 0));
 }
 
 /* Branch helpers — compute relative displacement from op->addr to target. */
-static int do_b_form(RArchSession *s, RAnalOp *op, int bo, int bi, st64 target) {
+static int do_cbranch(RArchSession *s, RAnalOp *op, const char *p, int bo, int bi) {
+	REQ_IMM (target);
 	st64 disp;
 	if (!branch_disp (op, target, 16, &disp)) {
 		return -1;
 	}
-	return emit_word (s, op, enc_b (16, bo, bi, (int)disp, 0, 0));
+	return emit_word (s, op, p, enc_b (16, bo, bi, (int)disp, 0, 0));
 }
 
-static int do_i_form(RArchSession *s, RAnalOp *op, st64 target, int lk) {
+static int do_ubranch(RArchSession *s, RAnalOp *op, const char *p, int lk) {
+	REQ_IMM (target);
 	st64 disp;
 	if (!branch_disp (op, target, 26, &disp)) {
 		return -1;
 	}
-	return emit_word (s, op, enc_i (18, (int)disp, 0, lk));
+	return emit_word (s, op, p, enc_i (18, (int)disp, 0, lk));
 }
 
 /* Conditional branches. BI selects which cr0 bit; BO selects taken/not. */
@@ -658,12 +660,6 @@ static int do_i_form(RArchSession *s, RAnalOp *op, st64 target, int lk) {
 #define BI_GT 1
 #define BI_EQ 2
 
-static int do_cbranch(RArchSession *s, RAnalOp *op, const char *args, int bo, int bi) {
-	const char *p = args;
-	REQ_IMM (tgt);
-	return do_b_form (s, op, bo, bi, tgt);
-}
-
 static int h_beq(RArchSession *s, RAnalOp *op, const char *args) { return do_cbranch (s, op, args, BO_TRUE,  BI_EQ); }
 static int h_bne(RArchSession *s, RAnalOp *op, const char *args) { return do_cbranch (s, op, args, BO_FALSE, BI_EQ); }
 static int h_bgt(RArchSession *s, RAnalOp *op, const char *args) { return do_cbranch (s, op, args, BO_TRUE,  BI_GT); }
@@ -671,26 +667,19 @@ static int h_blt(RArchSession *s, RAnalOp *op, const char *args) { return do_cbr
 static int h_bge(RArchSession *s, RAnalOp *op, const char *args) { return do_cbranch (s, op, args, BO_FALSE, BI_LT); }
 static int h_ble(RArchSession *s, RAnalOp *op, const char *args) { return do_cbranch (s, op, args, BO_FALSE, BI_GT); }
 
-// Unconditional branches. lk=0 → b, lk=1 → bl
-static int h_ubranch(RArchSession *s, RAnalOp *op, const char *args, int lk) {
-	const char *p = args;
-	REQ_IMM (tgt);
-	return do_i_form (s, op, tgt, lk);
-}
-
-static int h_b(RArchSession *s, RAnalOp *op, const char *args)  { return h_ubranch (s, op, args, 0); }
-static int h_bl(RArchSession *s, RAnalOp *op, const char *args) { return h_ubranch (s, op, args, 1); }
+static int h_b(RArchSession *s, RAnalOp *op, const char *args)  { return do_ubranch (s, op, args, 0); }
+static int h_bl(RArchSession *s, RAnalOp *op, const char *args) { return do_ubranch (s, op, args, 1); }
 
 /* XL-form (LR/CTR-relative) branches. */
-static int h_blr(RArchSession *s, RAnalOp *op, const char *args)   { return emit_word (s, op, enc_xl (19, 20, 0, 16, 0)); }
-static int h_bctr(RArchSession *s, RAnalOp *op, const char *args)  { return emit_word (s, op, enc_xl (19, 20, 0, 528, 0)); }
-static int h_bctrl(RArchSession *s, RAnalOp *op, const char *args) { return emit_word (s, op, enc_xl (19, 20, 0, 528, 1)); }
+static int h_blr(RArchSession *s, RAnalOp *op, const char *args)   { return emit_word (s, op, args, enc_xl (19, 20, 0, 16, 0)); }
+static int h_bctr(RArchSession *s, RAnalOp *op, const char *args)  { return emit_word (s, op, args, enc_xl (19, 20, 0, 528, 0)); }
+static int h_bctrl(RArchSession *s, RAnalOp *op, const char *args) { return emit_word (s, op, args, enc_xl (19, 20, 0, 528, 1)); }
 
 /* SPR moves. spr=8 is LR, spr=9 is CTR. xo=467 → mtspr, xo=339 → mfspr. */
 static int spr_move(RArchSession *s, RAnalOp *op, const char *args, int spr, int xo) {
 	const char *p = args;
 	REQ_REG (r);
-	return emit_word (s, op, enc_xfx (31, r, spr, xo));
+	return emit_word (s, op, p, enc_xfx (31, r, spr, xo));
 }
 
 static int h_mtctr(RArchSession *s, RAnalOp *op, const char *args) { return spr_move (s, op, args, 9, 467); }

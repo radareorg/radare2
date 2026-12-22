@@ -653,6 +653,9 @@ static void load_asm_descriptions(RAsm *a) {
 	}
 	if (!strcmp (arch, "sbpf")) {
 		arch = "bpf";
+	} else if (r_str_eq (R_UNWRAP3 (a->dcur, plugin, meta.name), "gb")) {
+		// The Game Boy plugin shares the Z80 architecture but has its own instructions.
+		arch = "gb";
 	}
 #if HAVE_GPERF
 	SdbGperf *gp = r_asm_get_gperf (arch);
@@ -825,6 +828,13 @@ typedef int(*Ase)(RAsm *a, RAnalOp *op, const char *buf);
 static bool is_hash_comment(const char *line, const char *hash, bool hash_indirect) {
 	if (R_BETWEEN ('0', hash[1], '9') || hash[1] == '-') {
 		return false;
+	}
+	if (hash[1] == '+') {
+		const char *number = hash + 2;
+		number += strspn (number, " \t");
+		if (isdigit ((ut8)*number)) {
+			return r_str_trim_head_ro (line) == hash;
+		}
 	}
 	if (hash[1] == '$' || hash[1] == '%' || (hash_indirect && hash[1] == '(')) {
 		return r_str_trim_head_ro (line) == hash;

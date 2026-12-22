@@ -276,7 +276,7 @@ static RCoreHelpMessage help_msg_i = {
 	"io", " [file]", "load info from file (or last opened) use bin.baddr",
 	"iO", "[?]", "perform binary operation (dump, resize, change sections, ...)",
 	"ir", "[?][jq*]", "list the relocations (iR is an accidental alias for 'ir')",
-	"iu", "[?][,joq*x]", "list, open or extract binary resources",
+	"iu", "[?][,joqrx*]", "list, open or extract binary resources",
 	"ix", "[?][u|S|SS] [directory]", "extract resources, sections or segments",
 	"is", "[?]", "list the symbols",
 	"iS", "[?]", "list sections, segments and compute their hash",
@@ -289,11 +289,12 @@ static RCoreHelpMessage help_msg_i = {
 };
 
 static RCoreHelpMessage help_msg_iu = {
-	"Usage: iu", "[,joq*x] [directory]", "Inspect or safely extract binary resources",
+	"Usage: iu", "[,joqrx*] [directory]", "Inspect or safely extract binary resources",
 	"iu", "", "list resources with all available metadata",
 	"iu,", "[table-query]", "list resources in table using given expression",
 	"iu*", "", "emit resource flags as radare commands",
 	"iuj", "", "list resources in JSON",
+	"iurj", " index [offset]", "read one block of resource bytes by iuj index (bin.resraw controls decoding)",
 	"iuo", " [name|id]", "open the given resource as a new file (copied into malloc://)",
 	"iuq", "", "list resource address, size, type and name",
 	"iuqq", "", "list resource names only",
@@ -618,7 +619,7 @@ static void cmd_iic2(RCore *core, int mode, const char *symname) {
 	Sdb *db = sdb_new0 ();
 	if (imports_vec) {
 		R_VEC_FOREACH (imports_vec, imp) {
-			const char *name = r_bin_name_tostring2 (imp->name, 'o');
+			const char *name = r_bin_name_tostring (imp->name);
 			const char *un = r_bin_import_tags (core->bin, name);
 			if (!un) {
 				R_LOG_DEBUG ("Symbol not classified %s", name);
@@ -1173,12 +1174,16 @@ static void cmd_ic_forget_class(RBinObject *bo, const RBinClass *klass) {
 	}
 }
 
-static RBinClass *cmd_ic_find_class(RList *klasses, const char *klass_name) {
+static RBinClass *cmd_ic_find_class(RBinObject *bo, const char *klass_name) {
+	RBinClass *k = bo->classes_ht? ht_pp_find (bo->classes_ht, klass_name, NULL): NULL;
+	if (k && r_str_eq (r_bin_name_tostring (k->name), klass_name)) {
+		return k;
+	}
+	// bin.filter can change the displayed name after the class was indexed.
 	RListIter *iter;
-	RBinClass *k;
-	r_list_foreach (klasses, iter, k) {
+	r_list_foreach (bo->classes, iter, k) {
 		const char *kname = r_bin_name_tostring (k->name);
-		if (!strcmp (kname, klass_name)) {
+		if (kname && !strcmp (kname, klass_name)) {
 			return k;
 		}
 	}
@@ -1193,14 +1198,10 @@ static void cmd_ic_set_default_lang(RCore *core, RBinAttr *attr) {
 	}
 }
 
-static RBinClass *cmd_ic_get_or_add_class(RCore *core, RList *klasses, const char *klass_name) {
-	RBinClass *klass = cmd_ic_find_class (klasses, klass_name);
+static RBinClass *cmd_ic_get_or_add_class(RCore *core, RBinFile *bf, const char *klass_name) {
+	RBinClass *klass = cmd_ic_find_class (bf->bo, klass_name);
 	if (klass) {
 		return klass;
-	}
-	RBinFile *bf = r_bin_cur (core->bin);
-	if (!bf || !bf->bo) {
-		return NULL;
 	}
 	klass = r_bin_file_add_class (bf, klass_name, NULL, 0);
 	if (klass) {
@@ -1403,8 +1404,8 @@ void cmd_ic_add(RCore *core, const char *input) {
 		}
 		return;
 	}
-	RList *klasses = r_bin_get_classes (core->bin);
-	if (!klasses) {
+	RBinFile *bf = r_bin_cur (core->bin);
+	if (!bf || !bf->bo || !bf->bo->classes) {
 		R_LOG_ERROR ("No class list for current binary");
 		return;
 	}
@@ -1430,7 +1431,7 @@ void cmd_ic_add(RCore *core, const char *input) {
 			free (klass_name);
 			return;
 		}
-		RBinClass *klass = cmd_ic_get_or_add_class (core, klasses, klass_name);
+		RBinClass *klass = cmd_ic_get_or_add_class (core, bf, klass_name);
 		if (!klass) {
 			R_LOG_ERROR ("Cannot add class %s", klass_name);
 			free (klass_name);
@@ -1469,7 +1470,7 @@ void cmd_ic_add(RCore *core, const char *input) {
 			free (klass_name);
 			return;
 		}
-		RBinClass *klass = cmd_ic_get_or_add_class (core, klasses, klass_name);
+		RBinClass *klass = cmd_ic_get_or_add_class (core, bf, klass_name);
 		if (!klass) {
 			R_LOG_ERROR ("Cannot add class %s", klass_name);
 			free (klass_name);
@@ -1486,7 +1487,7 @@ void cmd_ic_add(RCore *core, const char *input) {
 		free (klass_name);
 		return;
 	}
-	RBinClass *klass = cmd_ic_get_or_add_class (core, klasses, klass_name);
+	RBinClass *klass = cmd_ic_get_or_add_class (core, bf, klass_name);
 	if (!klass) {
 		R_LOG_ERROR ("Cannot add class %s", klass_name);
 		free (klass_name);
@@ -2397,6 +2398,69 @@ static RBinResource *find_resource(RVecRBinResource *resources, const char *arg)
 		}
 	}
 	return NULL;
+}
+
+// The resource index is distinct from its numeric ID and its name.
+// Read directly from the same buffer as ixu without opening another file.
+static void cmd_iurj(RCore *core, PJ *pj, const char *args) {
+	char *end;
+	errno = 0;
+	ut64 index = strtoull (args, &end, 0);
+	bool valid = isdigit ((ut8)*args) && !errno && index <= UT32_MAX && (!*end || *end == ' ');
+	const char *offset = r_str_trim_head_ro (end);
+	ut64 at = 0;
+	if (*offset) {
+		at = strtoull (offset, &end, 0);
+		valid &= isdigit ((ut8)*offset) && !errno && !*r_str_trim_head_ro (end);
+	}
+	if (!valid) {
+		R_LOG_ERROR ("Usage: iurj index [offset]");
+		pj_null (pj);
+		r_core_return_value (core, 1);
+		return;
+	}
+	RBinFile *bf = r_bin_cur (core->bin);
+	RVecRBinResource *resources = bf? r_bin_file_get_resources (bf): NULL;
+	RBuffer *buf = NULL;
+	if (resources) {
+		RBinResource *r;
+		R_VEC_FOREACH (resources, r) {
+			if (r->index == index) {
+				buf = r_bin_file_get_resource_data (bf, r, !core->bin->options.resraw);
+				break;
+			}
+		}
+	}
+	ut64 size = buf? r_buf_size (buf): 0;
+	if (!buf || at > size) {
+		R_LOG_ERROR ("Cannot read resource index or offset");
+		pj_null (pj);
+		r_core_return_value (core, 1);
+		r_unref (buf);
+		return;
+	}
+	int len = R_MIN (size - at, core->blocksize);
+	ut8 *data = malloc (R_MAX (1, len));
+	char *hex = data && (!len || r_buf_read_at (buf, at, data, len) == len)
+		? r_hex_bin2strdup (data, len): NULL;
+	free (data);
+	r_unref (buf);
+	if (!hex) {
+		R_LOG_ERROR ("Cannot read resource bytes");
+		pj_null (pj);
+		r_core_return_value (core, 1);
+		return;
+	}
+	pj_o (pj);
+	pj_kn (pj, "index", index);
+	pj_kn (pj, "size", size);
+	pj_kn (pj, "offset", at);
+	pj_ks (pj, "hex", hex);
+	if (at + len < size) {
+		pj_kn (pj, "next_offset", at + len);
+	}
+	pj_end (pj);
+	free (hex);
 }
 
 static void cmd_iuo(RCore *core, const char *arg) {
@@ -4290,6 +4354,13 @@ static int cmd_info(void *data, const char *input) {
 			switch (input[1]) {
 			case 'x':
 				cmd_info_extract (core, r_str_trim_head_ro (input + 2), true, false);
+				break;
+			case 'r': // "iurj"
+				if (pj && input[2] == 'j' && (!input[3] || input[3] == ' ')) {
+					cmd_iurj (core, pj, r_str_trim_head_ro (input + 3));
+				} else {
+					r_cons_cmd_help_match (core->cons, help_msg_iu, "iurj", 0, true);
+				}
 				break;
 			case 'o': // "iuo"
 				cmd_iuo (core, r_str_trim_head_ro (input + 2));

@@ -106,7 +106,9 @@ static void emit_arg(RAnal *a, int idx, const char *name, const char *type,
 	char *typed = NULL;
 	if (!unknown && fmt && name) {
 		// quiet pf never prints the field name, keep it and fmt away from the command parser
-		char *cmd = r_str_newf ("pfq %s%s", on_stack ? "*" : "", fmt);
+		// a stack slot holds the value itself, so only pointers need the extra dereference
+		const bool deref = on_stack && type && r_str_endswith (type, "*");
+		char *cmd = r_str_newf ("pfq %s%s", deref? "*": "", fmt);
 		typed = a->coreb.callAt (a->coreb.core, disp, cmd);
 		free (cmd);
 		if (typed) {

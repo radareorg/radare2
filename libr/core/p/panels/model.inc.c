@@ -112,6 +112,7 @@ static bool r_panels_check_panel_type(RPanel *panel, const char *type) {
 		res = !strncmp (tmp, type, len)
 			&& strcmp (cmd, "pdc")
 			&& strcmp (cmd, "pdco")
+			&& strcmp (cmd, "pdcl")
 			&& strcmp (cmd, "pdsf");
 	} else if (!strcmp (type, "px")) {
 		res = !strcmp (tmp, "px");

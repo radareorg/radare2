@@ -28,3 +28,94 @@ bsr 0xffffffff80000010
 bsr 0xffffffffff000010
 EOF
 RUN
+
+NAME=cris disassembly of a dword address in a dip prefix with the high bit set
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=cris
+e asm.cpu=v10
+wx 7f0d4b80e2802598
+pi 1
+EOF
+EXPECT=<<EOF
+adds.b [0xffffffff80e2804b], r9, r5
+EOF
+RUN
+
+NAME=cris disassembly of a dword bdap prefix displacement with the high bit set
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=cris
+e asm.cpu=v10
+wx 6f9d9a404c80042b
+pi 1
+EOF
+EXPECT=<<EOF
+and.b [r9+0xffffffff804c409a], r2, r4
+EOF
+RUN
+
+NAME=cris disassembly switches between v32 opcodes and v10 prefixes
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=cris
+e asm.cpu=v32
+wx 03012598
+pi 1
+e asm.cpu=v10
+pi 1
+e asm.cpu=v32
+pi 1
+EOF
+EXPECT=<<EOF
+addoq 3,r0, acr
+adds.b [r0+3], r9, r5
+addoq 3,r0, acr
+EOF
+RUN
+
+NAME=cris recognizes push only with the matching BDAP displacement
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=cris
+e asm.cpu=v10
+wx fce1ee0f
+pi 1
+wx fde1ee0f
+pi 1
+wx fce1ee0f
+pi 1
+EOF
+EXPECT=<<EOF
+push r0
+move.d r0, [sp=sp-3]
+push r0
+EOF
+RUN
+
+NAME=cris quick and word branches include their delay slots
+FILE=malloc://768
+CMDS=<<CMDS
+e asm.arch=cris
+e asm.cpu=v10
+wx 06100f05fbe00f05ff2d08000f05ffedeeff0f05ebe00f05 @ 0x100
+af @ 0x100
+afb @ 0x100
+e asm.cpu=v32
+wx 0810b005fde0b005ff2d0c00b005ffedf2ffb005ede0b005 @ 0x200
+af @ 0x200
+afb @ 0x200
+CMDS
+EXPECT=<<EXPECT
+0x00000100 0x00000104 00:0000 4 j 0x00000108 f 0x00000104
+0x00000104 0x00000108 00:0000 4 j 0x00000100
+0x00000108 0x0000010e 00:0000 6 j 0x00000114 f 0x0000010e
+0x0000010e 0x00000114 00:0000 6 j 0x00000100
+0x00000114 0x00000118 00:0000 4 j 0x00000100
+0x00000200 0x00000204 00:0000 4 j 0x00000208 f 0x00000204
+0x00000204 0x00000208 00:0000 4 j 0x00000200
+0x00000208 0x0000020e 00:0000 6 j 0x00000214 f 0x0000020e
+0x0000020e 0x00000214 00:0000 6 j 0x00000200
+0x00000214 0x00000218 00:0000 4 j 0x00000200
+EXPECT
+RUN

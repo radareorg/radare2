@@ -399,7 +399,7 @@ nth vaddr       bind type lib name
 ----------------------------------
 0   0x100000f40 NONE FUNC     exit
 1   ----------  NONE FUNC     dyld_stub_binder
-[{"ordinal":0,"bind":"NONE","type":"FUNC","sig":true,"name":"exit","plt":4294971200},{"ordinal":1,"bind":"NONE","type":"FUNC","sig":false,"name":"dyld_stub_binder"}]
+[{"ordinal":0,"bind":"NONE","type":"FUNC","sig":true,"name":"exit","rawname":"_exit","plt":4294971200},{"ordinal":1,"bind":"NONE","type":"FUNC","sig":false,"name":"dyld_stub_binder"}]
 EOF
 RUN
 
@@ -517,6 +517,24 @@ EXPECT=<<EOF
       "hvaddr": 134518176,
       "hpaddr": 1440,
       "type": "fini"
+    },
+    {
+      "paddr": 656,
+      "vaddr": 134513296,
+      "baddr": 134512640,
+      "laddr": 0,
+      "hvaddr": 134518196,
+      "hpaddr": 1460,
+      "type": "init"
+    },
+    {
+      "paddr": 1172,
+      "vaddr": 134513812,
+      "baddr": 134512640,
+      "laddr": 0,
+      "hvaddr": 134518204,
+      "hpaddr": 1468,
+      "type": "fini"
     }
   ]
 }
@@ -531,6 +549,8 @@ paddr      vaddr      phaddr     vhaddr     type
 ------------------------------------------------
 0x000003d0 0x000003d0 0x0000059c 0x0000159c init
 0x000003b0 0x000003b0 0x000005a0 0x000015a0 fini
+0x00000290 0x00000290 0x000005b4 0x000015b4 init
+0x00000494 0x00000494 0x000005bc 0x000015bc fini
 EOF
 RUN
 
@@ -588,6 +608,8 @@ paddr      vaddr      phaddr     vhaddr     type
 ------------------------------------------------
 0x000003d0 0x080483d0 0x0000059c 0x0804959c init
 0x000003b0 0x080483b0 0x000005a0 0x080495a0 fini
+0x00000290 0x08048290 0x000005b4 0x080495b4 init
+0x00000494 0x08048494 0x000005bc 0x080495bc fini
 vaddr=0x08048400 paddr=0x00000400
 nth vaddr      bind   type   lib name
 -------------------------------------
@@ -932,7 +954,7 @@ NAME=rabin2 -D swift TODO
 FILE=--
 CMDS=!rabin2 -D swift  's9Alamofire10HTTPMethodO8rawValueACSgSS_tcfC'
 EXPECT=<<EOF
-Alamofire.HTTPMethod.rawValue.SgSS_tcfC
+Alamofire.HTTPMethod.init(rawValue: Swift.String) -> Alamofire.HTTPMethod?
 EOF
 RUN
 
@@ -940,7 +962,7 @@ NAME=rabin2 -D swift deinit
 FILE=--
 CMDS=!rabin2 -D swift  's16IOSSecuritySuiteAACfD'
 EXPECT=<<EOF
-IOSSecuritySuite...deinit.deallocating
+IOSSecuritySuite.IOSSecuritySuite.__deallocating_deinit
 EOF
 RUN
 
@@ -948,7 +970,7 @@ NAME=rabin2 -D swift conforms
 FILE=--
 CMDS=!rabin2 -D swift  '_$s16IOSSecuritySuite11FailedCheckOSQAAMc'
 EXPECT=<<EOF
-IOSSecuritySuite.FailedCheck.conformsto.Equatable(...QAAMc)
+protocol conformance descriptor for IOSSecuritySuite.FailedCheck : Swift.Equatable in IOSSecuritySuite
 EOF
 RUN
 
@@ -964,7 +986,7 @@ NAME=rabin2 -D swift O attribute
 FILE=--
 CMDS=!rabin2 -D swift '_$s16IOSSecuritySuite11FailedCheckO13symbolicLinksyA2CmFWC'
 EXPECT=<<EOF
-IOSSecuritySuite.FailedCheck.symbolicLinks(...A2CmFWC)
+enum case for IOSSecuritySuite.FailedCheck.symbolicLinks(IOSSecuritySuite.FailedCheck.Type) -> IOSSecuritySuite.FailedCheck
 EOF
 RUN
 
@@ -1439,6 +1461,26 @@ RABIN2_RESRAW=
 EOF
 RUN
 
+NAME=rabin2 -O d/s skips symbols without file offsets
+FILE=--
+CMDS=rabin2 -O d/s/8 bins/elf/arm-abs-thumb.o
+EXPECT=<<EOF
+$t fff7feff7047d4d4
+.text fff7feff7047d4d4
+f fff7feff7047d4d4
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=rabin2 -O d/s skips the absolute COFF symbols of a PE
+FILE=--
+CMDS=rabin2 -O d/s/8 bins/pe/a2.exe~?
+EXPECT=<<EOF
+128
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=rabin2 -O invalid arguments (#15449)
 FILE=bins/elf/analysis/x86-helloworld-gcc
 CMDS=<<EOF
@@ -1471,6 +1513,65 @@ EOF
 EXPECT=<<EOF
 24  0x000006ac  0x400 0x080496ac  0x400 -rw- 0x3   PROGBITS    .data
 24  0x000006ac    0x8 0x080496ac    0x8 -rwx 0x7   PROGBITS    .data
+EOF
+RUN
+
+NAME=rabin2 -O section resize with partial .rela.plt entry
+FILE=--
+CMDS=<<EOF
+mkdir .tmp
+cp bins/elf/analysis/hello-linux-x86_64 .tmp/rabin2-relaplt
+!rabin2 -O r/.interp/0x2a -o .tmp/rabin2-relaplt-mod .tmp/rabin2-relaplt 2>/dev/null
+on .tmp/rabin2-relaplt-mod
+pv8 @@= 0x370 0x388 0x3a0
+p8 26 @ 0x3b8
+o-*
+on .tmp/rabin2-relaplt 0 rw
+wx 49 @ 0xcd0
+o-*
+!rabin2 -O r/.interp/0x2a -o .tmp/rabin2-relaplt-mod .tmp/rabin2-relaplt 2>/dev/null
+on .tmp/rabin2-relaplt-mod
+pv8 @@= 0x370 0x388 0x3a0
+p8 26 @ 0x3b8
+o-*
+rm .tmp/rabin2-relaplt
+rm .tmp/rabin2-relaplt-mod
+EOF
+EXPECT=<<EOF
+0x00000000006008f8
+0x0000000000600900
+0x0000000000600908
+4883ec08488b05150520004885c07405e8430000004883c408c3
+0x00000000006008f8
+0x0000000000600900
+0x0000000000600908
+4883ec08488b05150520004885c07405e8430000004883c408c3
+EOF
+RUN
+
+NAME=rabin2 -O section operations on ELF without section headers
+FILE=--
+CMDS=<<EOF
+rabin2 -O r/.data/1024 -o /dev/null bins/elf/elf_stripped
+rabin2 -O p/.data/rwx -o /dev/null bins/elf/elf_stripped
+rabin2 -O r/.data/1024 -o /dev/null bins/elf/x86_64-abs-sym-shoff-eof.so
+rabin2 -O p/.data/rwx -o /dev/null bins/elf/x86_64-abs-sym-shoff-eof.so
+?e alive
+EOF
+EXPECT=<<EOF
+alive
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot resize sections without a valid section header table
+ERROR: Cannot perform operation
+ERROR: Cannot patch section permissions without a valid section header table
+ERROR: Cannot patch section '.data' permissions (unsupported or not found)
+ERROR: Cannot perform operation
+ERROR: Cannot resize sections without a valid section header table
+ERROR: Cannot perform operation
+ERROR: Cannot patch section permissions without a valid section header table
+ERROR: Cannot patch section '.data' permissions (unsupported or not found)
+ERROR: Cannot perform operation
 EOF
 RUN
 
@@ -1757,4 +1858,28 @@ CMDS=!rabin2 -O c ${R2_FILE}
 EXPECT_ERR=<<EOF
 ERROR: No checksums to verify in this file
 EOF
+RUN
+
+NAME=rabin2 signature metadata without entitlements
+FILE=bins/mach0/hello-macos-arm64-chained
+CMDS=!!rabin2 -Tj ${R2_FILE}~{signature.code_directory.identifier}
+EXPECT=<<EOF
+hello-macos-arm64-chained
+EOF
+EXPECT_ERR=<<EOF
+EOF
+RUN
+
+NAME=rabin2 selects the sub-bin at a physical file offset
+FILE=bins/mach0/fatmach0-3true
+CMDS=<<COMMANDS
+!!rabin2 -f "@0x5000" -Ij ${R2_FILE}~{info.bits}
+!!rabin2 -f "@36864" -Ij ${R2_FILE}~{info.arch}
+!!rabin2 -f "@4096" -Ij ${R2_FILE}~{subbin.size}
+COMMANDS
+EXPECT=<<END
+32
+ppc
+13792
+END
 RUN

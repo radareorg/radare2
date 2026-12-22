@@ -1,3 +1,76 @@
+NAME=ARM64 arguments read only by compare and test branches
+FILE=malloc://96
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 41000034c0035fd6c0035fd6
+wx 420000b5c0035fd6c0035fd6 @ 0x10
+wx 43000836c0035fd6c0035fd6 @ 0x20
+wx 440008b7c0035fd6c0035fd6 @ 0x30
+wx 0100805241000034c0035fd6c0035fd6 @ 0x40
+af
+afvr
+af @ 0x10
+afvr @ 0x10
+af @ 0x20
+afvr @ 0x20
+af @ 0x30
+afvr @ 0x30
+af @ 0x40
+afvr @ 0x40
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ x1
+arg int64_t arg1 @ x2
+arg int64_t arg1 @ x3
+arg int64_t arg1 @ x4
+EOF
+RUN
+
+NAME=ARM64 arguments read only by register branches
+FILE=malloc://64
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 20001fd6
+wx 20003fd6c0035fd6 @ 0x10
+wx 010080d220001fd6 @ 0x20
+wx 010080d220003fd6c0035fd6 @ 0x30
+af
+afvr
+af @ 0x10
+afvr @ 0x10
+?e overwritten targets
+af @ 0x20
+afvr @ 0x20
+af @ 0x30
+afvr @ 0x30
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ x1
+arg int64_t arg1 @ x1
+overwritten targets
+EOF
+RUN
+
+NAME=ARM64 arguments read only by authenticated register branches
+FILE=malloc://64
+ARGS=-a arm -b 64
+REQUIRE=cs5+
+CMDS=<<EOF
+wx 22081fd7
+wx 22083fd7c0035fd6 @ 0x10
+af
+afvr
+af @ 0x10
+afvr @ 0x10
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ x1
+arg int64_t arg2 @ x2
+arg int64_t arg1 @ x1
+arg int64_t arg2 @ x2
+EOF
+RUN
+
 NAME=Remaining scalar and SVE checked pointer arithmetic decodes on Capstone 5
 FILE=malloc://64
 ARGS=-a arm -b 64
@@ -405,6 +478,32 @@ afvW
 EOF
 RUN
 
+NAME=ARM64 paired loads define both registers before argument reads
+FILE=malloc://64
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 020d40a96000048bc0035fd6
+wx 020d40a86000048bc0035fd6 @ 0x10
+wx 020d40696000048bc0035fd6 @ 0x20
+wx 620c40a96000048bc0035fd6 @ 0x30
+af
+afvr
+af @ 0x10
+afvr @ 0x10
+af @ 0x20
+afvr @ 0x20
+af @ 0x30
+afvr @ 0x30
+EOF
+EXPECT=<<EOF
+arg int64_t arg1 @ x4
+arg int64_t arg1 @ x4
+arg int64_t arg1 @ x4
+arg int64_t arg1 @ x3
+arg int64_t arg2 @ x4
+EOF
+RUN
+
 NAME=Variable analysis with paired loads and stores
 FILE=malloc://512
 ARGS=-a arm -b 64 -e anal.vars.stackname=true
@@ -484,7 +583,6 @@ afvx
 EOF
 EXPECT=<<EOF
 afvR
-      arg1  0xc
    arg_10h  0x0
    arg_14h  0x0
    arg_20h  0x4
@@ -496,7 +594,6 @@ afvR
    arg_60h
    arg_70h
 afvW
-      arg1
    arg_10h
    arg_14h
    arg_20h
@@ -565,7 +662,7 @@ afvW
     var_8h  0x8
    var_50h
 stackptr: 80
-stackptr: 18446744073709547520
+stackptr: -4096
 val: 0x00001000
 val: 0x00001000
 EOF
@@ -1245,9 +1342,9 @@ afb @ 0x40
 EOF
 EXPECT=<<EOF
 panic
-do_exit
-__fortify_panic
 fortify_panic
+__fortify_panic
+do_exit
 0x00000000 0x00000004 00:0000 4
 0x00000010 0x00000014 00:0000 4
 0x00000020 0x00000024 00:0000 4
@@ -1720,16 +1817,16 @@ EOF
 EXPECT=<<EOF
 type: store
 stackop: inc
-stackptr: 18446744073709551600
+stackptr: -16
 type: load
 stackop: inc
-stackptr: 18446744073709551600
+stackptr: -16
 type: load
 stackop: inc
-stackptr: 18446744073709551584
+stackptr: -32
 type: load
 stackop: inc
-stackptr: 18446744073709551608
+stackptr: -8
 type: load
 EOF
 RUN
@@ -1786,5 +1883,142 @@ ao 1 @ 0~type,stackop,stackptr
 EOF
 EXPECT=<<EOF
 type: load
+EOF
+RUN
+
+NAME=ARM64 TIndex changes preserve fallthrough and reject reserved encodings
+FILE=malloc://32
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 400090d5000094d52c0086d5c0035fd6000480d5001090d5
+af
+afi~size
+ao 3~type[1]
+aoj 1~{0.opex}
+aoj 1 @ 8~{0.opex}
+pi 2 @ 16
+e cfg.bigendian=true
+pi 3
+EOF
+EXPECT=<<EOF
+size: 16
+sync
+sync
+sync
+{"operands":[{"type":"reg","value":"x0"},{"type":"imm","value":2}]}
+{"operands":[{"type":"reg","value":"x12"},{"type":"reg","value":"x1"},{"type":"hint","value":"nb"}]}
+invalid
+invalid
+tchangef x0, 0x2
+tchangeb x0, 0x0
+tchangeb x12, x1, nb
+EOF
+RUN
+
+NAME=arm64 exclusive, acquire and unscaled halfword load widths
+FILE=malloc://0x40
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 037c5f08037c5f48037c5f88037c5fc8
+wx 04fc5f0804fc5f4804fc5f8804fc5fc8 @ 0x10
+wx 05fcdf0805fcdf4805fcdf8805fcdfc8 @ 0x20
+wx a1e35f78c0035fd6 @ 0x30
+pi 13
+ao 13~?type: load
+?e ptrsize=`ao 13~ptrsize[1]`
+?e refptr=`ao 13~refptr[1]`
+af
+afvr~arg[4]
+EOF
+EXPECT=<<EOF
+ldxrb w3, [x0]
+ldxrh w3, [x0]
+ldxr w3, [x0]
+ldxr x3, [x0]
+ldaxrb w4, [x0]
+ldaxrh w4, [x0]
+ldaxr w4, [x0]
+ldaxr x4, [x0]
+ldarb w5, [x0]
+ldarh w5, [x0]
+ldar w5, [x0]
+ldar x5, [x0]
+ldurh w1, [x29, -2]
+13
+ptrsize=1 2 4 8 1 2 4 8 1 2 4 8 2
+refptr=1 2 4 8 1 2 4 8 1 2 4 8 2
+x0
+EOF
+RUN
+
+NAME=arm64 ldxr destination is not an argument
+FILE=bins/elf/switch-hello-world.elf
+CMDS=<<EOF
+af @ 0x60f8
+afvr @ 0x60f8~arg[4]
+EOF
+EXPECT=<<EOF
+x0
+EOF
+RUN
+
+NAME=arm64 stack vars stop at their type and prefer exact matches
+FILE=malloc://0x100
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx ff8300d1e00300b9e10700b9e1074039e2174039ff830091c0035fd6 @ 0
+wx ff8300d1e00300f9e14300f8e2134039ff830091c0035fd6 @ 0x20
+wx ff8300d1e0030039e1070039e0030091ff830091c0035fd6 @ 0x40
+wx ff8300d1e00300b9e10740b9ff830091c0035fd6 @ 0x60
+af @ 0
+?e interior access belongs to the first int32 only
+afv @ 0~var
+afvR @ 0~var
+afvW @ 0~var
+af @ 0x20
+?e exact match wins over an earlier enclosing variable
+afv @ 0x20~var
+afvR @ 0x20~var
+afvW @ 0x20~var
+af @ 0x40
+?e taking a scalar address does not infer an array
+afv @ 0x40~var
+afvR @ 0x40~var
+afvW @ 0x40~var
+af @ 0x60
+?e interior access cannot merge distinct slots
+afv @ 0x60~var
+afvR @ 0x60~var
+afvW @ 0x60~var
+EOF
+EXPECT=<<EOF
+interior access belongs to the first int32 only
+var int32_t var_0h @ sp+0x0
+var int32_t var_4h @ sp+0x4
+    var_0h  0xc
+    var_4h  0x10
+    var_0h  0x4
+    var_4h  0x8
+exact match wins over an earlier enclosing variable
+var int64_t var_0h @ sp+0x0
+var int64_t var_4h @ sp+0x4
+    var_0h
+    var_4h  0x2c
+    var_0h  0x24
+    var_4h  0x28
+taking a scalar address does not infer an array
+var int8_t var_0h @ sp+0x0
+var int8_t var_1h @ sp+0x1
+    var_0h
+    var_1h
+    var_0h  0x44
+    var_1h  0x48
+interior access cannot merge distinct slots
+var int32_t var_0h @ sp+0x0
+var int32_t var_4h @ sp+0x4
+    var_0h
+    var_4h  0x68
+    var_0h  0x64
+    var_4h
 EOF
 RUN

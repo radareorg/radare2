@@ -679,7 +679,9 @@ R_API bool r_debug_trace_ins_after(RDebug *dbg);
 R_API RDebugSession *r_debug_session_new(void);
 R_API void r_debug_session_free(RDebugSession *session);
 
-R_API RDebugSnap *r_debug_snap_map(RDebug *dbg, RDebugMap *map);
+R_IPI R_OWNED RDebugSnap *r_debug_snap_new(RDebug *dbg, RDebugMap *map);
+// Borrowed from dbg->snaps until the snapshot is deleted or the debugger is freed.
+R_API R_UNOWNED R_TRANSIENT RDebugSnap *r_debug_snap_map(RDebug *dbg, RDebugMap *map);
 R_API bool r_debug_snap_contains(RDebugSnap *snap, ut64 addr);
 R_API ut8 *r_debug_snap_get_hash(RDebug *dbg, RDebugSnap *snap, int *size);
 R_API bool r_debug_snap_is_equal(RDebug *dbg, RDebugSnap *a, RDebugSnap *b);

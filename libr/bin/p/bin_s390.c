@@ -332,7 +332,7 @@ static bool sections_vec(RBinFile *bf) {
 
 static RList *entries(RBinFile *bf) {
 	s390user *su = bf->bo->bin_obj;
-	RList *ret = r_list_new ();
+	RList *ret = r_list_newf (free);
 	RBinAddr *ptr = R_NEW0 (RBinAddr);
 	sections_vec (bf);
 	ptr->vaddr = su->entry0 + S390_BADDR;
@@ -350,6 +350,7 @@ static char *headers(RBinFile *bf, int mode) {
 static void destroy(RBinFile *bf) {
 	if (bf && bf->bo && bf->bo->bin_obj) {
 		s390user *su = bf->bo->bin_obj;
+		r_list_free (su->symbols);
 		r_strbuf_free (su->sb);
 		free (su);
 	}

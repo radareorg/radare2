@@ -12,7 +12,7 @@ static const char *panels_static[] = {
 
 static const char *menus_View_Code[] = {
 	"Disassembly", "Function Disassembly", "Disassembly Summary", "Decompiler", "Decompiler With Offsets",
-	"Graph", "Tiny Graph", "Source Tree", "Compilation Unit Tree"
+	"Graph", "Tiny Graph", "Source Tree", "Compilation Unit Tree", "Linear Decompiler"
 };
 
 static const char *menus_View_Data[] = {
@@ -41,7 +41,7 @@ static const char *menus_View_Debug[] = {
 };
 
 static const char *menus_View_Other[] = {
-	"Console", "Open Files", "IO Maps", "Database", "Filesystem Tree"
+	"Console", "Open Files", "IO Maps", "Database", "Filesystem Tree", "AI Chat"
 };
 
 static const char *menus_settings_disassembly[] = {
@@ -86,8 +86,8 @@ static RCoreHelpMessage help_msg_panels = {
 	"\\",       "show user-friendly hud",
 	"?",        "show this help",
 	"!",        "swap into visual mode",
+	"#",        "open visual matrix",
 	".",        "seek to PC or entrypoint",
-	"*",        "show decompiler in the current panel",
 	"\"",       "create a panel from the list and replace the current one",
 	"/",        "highlight the keyword",
 	"(",        "toggle snow",
@@ -109,7 +109,7 @@ static RCoreHelpMessage help_msg_panels = {
 	"F",        "remove all the filters",
 	"g",        "go/seek to given offset",
 	"G",        "go/seek to highlight",
-	"i",        "overwrite bytes at the cursor or start of the selection",
+	"i",        "overwrite bytes or type in AI Chat (Esc returns to panels)",
 	"I",        "insert assembly",
 	"Mouse",    "click a byte to select it, drag to select a range, right-click for panel settings",
 	"Scrollbar", "click or drag the scrollbars of cached contents",
@@ -223,6 +223,7 @@ static const struct {
 };
 
 static const ModalEntryDef modal_entries_db[] = {
+	{ "AI Chat", "r2ai -Vp", NULL, PANEL_CACHE_OFF },
 	{ "Assembly Strings", "/az", NULL, PANEL_CACHE_ON },
 	{ "Backtrace", "dbt", NULL },
 	{ "Basic Blocks", "afb", NULL },
@@ -238,6 +239,7 @@ static const ModalEntryDef modal_entries_db[] = {
 	{ "Debug Registers", "drx", NULL },
 	{ "Decompiler", "pdc", NULL },
 	{ "Decompiler With Offsets", "pdco", NULL },
+	{ "Linear Decompiler", "pdcl", NULL },
 	{ "Disassembly", "pd", NULL },
 	{ "Disassembly Summary", "pdsf", NULL },
 	{ "Entropy", "p=e 100", NULL },

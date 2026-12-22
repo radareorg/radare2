@@ -16,6 +16,16 @@ d "drop" 1a
 d "select" 1b
 d "get_local 7" 2007
 ad "call 1881" 10d90e
+d "i32.atomic.rmw.sub 2 0" fe250200
+d "i64.atomic.rmw.sub 3 0" fe260300
+d "i32.atomic.rmw8_u.sub 0 0" fe270000
+d "i32.atomic.rmw16_u.sub 1 0" fe280100
+d "i64.atomic.rmw8_u.sub 0 0" fe290000
+d "i64.atomic.rmw16_u.sub 1 0" fe2a0100
+d "i64.atomic.rmw32_u.sub 2 0" fe2b0200
+a "call 4294967295" 10ffffffff0f
+a "call 4294967296" -
+a "call -18446744073709551615" -
 d "get_local 0" 2000
 d "get_local 1" 2001
 d "get_local 2" 2002
@@ -24,13 +34,50 @@ a "i64.const 32" 4220
 ad "i32.const -1" 417f
 a "i32.const 0xffffffff" 417f
 ad "i32.const 64" 41c000
+a "i32.const -2147483648" 418080808078
+a "i32.const 2147483647" 41ffffffff07
+a "i32.const -2147483649" -
+a "i32.const 4294967296" -
+a "i32.const 0xffffffffffffffff" -
 ad "i64.const -129" 42ff7e
+ad "i64.const 81985529216486895" 42ef9bafcdf8acd19101
+ad "i64.const -1" 427f
+a "i64.const 18446744073709551615" 427f
+a "i64.const 0xffffffffffffffff" 427f
+a "i64.const -9223372036854775808" 428080808080808080807f
+ad "i64.const 9223372036854775807" 42ffffffffffffffffff00
+a "i64.const 0x123456789abcdef01" -
+a "i64.const 18446744073709551616" -
+a "i64.const -9223372036854775809" -
 a "brtable 2 0 1 2" 0e02000102
 ad "i64.load 3 256" 29038002
 ad "call_indirect 1 0" 110100
 ad "get_local 300" 20ac02
 ad "f32.const 1.500000" 430000c03f
 ad "ref.null funcref" d070
+ad "ref.null externref" d06f
+ad "ref.null anyref" d06e
+ad "ref.null eqref" d06d
+ad "ref.null i31ref" d06c
+ad "ref.null structref" d06b
+ad "ref.null arrayref" d06a
+ad "ref.null noneref" d071
+ad "ref.null nofuncref" d073
+ad "ref.null noexternref" d072
+ad "ref.null exnref" d069
+ad "ref.null noexnref" d074
+ad "ref.null 0" d000
+ad "ref.null 10" d00a
+ad "ref.null 200" d0c801
+ad "ref.null 100000" d0a08d06
+ad "ref.null 4294967295" d0ffffffff0f
+ad "block (type 4294967295)" 02ffffffff0f
+d "ref.null ?" d064
+ad "block (type 0)" 0200
+ad "loop (type 3)" 0303
+ad "if (type 200)" 04c801
+ad "try (type 5)" 0605
+d "block (result ?)" 02ff7f
 d "v128.load o:4 a:2^1" fd000401
 d "i16x8.load8x8_s o:4 a:2^1" fd010401
 d "i16x8.load8x8_u o:4 a:2^1" fd020401
@@ -148,3 +195,44 @@ d "brtable 0 0" 0e0000
 ad "i64.eq" 51
 ad "i64.ne" 52
 ad "f32.copysign" 98
+ad "block (result (ref null 3))" 026303
+ad "block (result (ref 3))" 026403
+ad "block (result (ref null funcref))" 026370
+ad "loop (result (ref null 3))" 036303
+ad "if (result (ref 3))" 046403
+d "block (result (ref null 0))" 026300
+d "select (2 typed)" 1c02637f7f
+d "select (0 typed)" 1c00
+d "try_table (0 handlers)" 1f637000
+ad "atomic.notify 2 8" fe000208
+ad "i32.atomic.wait 2 0" fe010200
+ad "i64.atomic.wait 3 128" fe02038001
+ad "i32.atomic.load 2 0" fe100200
+ad "i32.atomic.load8_u 0 0" fe120000
+ad "i64.atomic.rmw32_u.or 2 39" fe390227
+ad "i32.atomic.rmw.cmpxchg 2 4" fe480204
+ad "i64.atomic.rmw32_u.cmpxchg 2 0" fe4e0200
+
+!a "call -1"
+!a "call"
+!a "call 1 2"
+!a "block (result x)"
+!a "i32.const 0x100000000"
+!a "brtable 2 0 1"
+!a "i32.load 2"
+!a "i32.atomic.load"
+!a "i32.atomic.load 2"
+!a "i32.atomic.load 2 0 7"
+!a "i32.atomic.store 2 4294967296"
+!d fe4802
+!a "ref.null 4294967296"
+!a "ref.null -1"
+!a "ref.null -18446744073709551615"
+!a "block (type 4294967296)"
+!a "block (result (ref null 4294967296))"
+!d d0ffffffffff0f
+!d 02ffffffffff0f
+!d 1fffffffffff0f00
+!d d08080808010
+!d 0263
+!d 1c0163

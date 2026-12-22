@@ -7,6 +7,7 @@
 
 void lua_header_free(RLuaHeader *lhead) {
 	if (lhead) {
+		ht_up_free (lhead->functionByOffset);
 		r_list_free (lhead->functionList);
 		RVecLuaString_fini (&lhead->strings);
 		RVecRBinSymbol_fini (&lhead->symbols);
@@ -23,6 +24,7 @@ static void lua_func_free(void *f) {
 static inline RLuaHeader *lua_header_new(void) {
 	RLuaHeader *lh = R_NEW0 (RLuaHeader);
 	lh->functionList = r_list_newf ((RListFree)lua_func_free);
+	lh->functionByOffset = ht_up_new0 ();
 	RVecRBinSymbol_init (&lh->symbols);
 	RVecLuaString_init (&lh->strings);
 	return lh;
@@ -40,22 +42,13 @@ static int storeLuaFunction(RLuaHeader *lh, LuaFunction *function) {
 		}
 	}
 	r_list_append (lh->functionList, function);
+	ht_up_insert (lh->functionByOffset, function->offset, function);
 	return 1;
 }
 
 static LuaFunction *findLuaFunction(RLuaHeader *lh, ut64 addr) {
-	if (!lh->functionList) {
-		return NULL;
-	}
-	LuaFunction *function = NULL;
-	RListIter *iter = NULL;
-	r_list_foreach (lh->functionList, iter, function) {
-		R_LOG_DEBUG ("Search 0x%" PFMT64x, function->offset);
-		if (function->offset == addr) {
-			return function;
-		}
-	}
-	return NULL;
+	R_LOG_DEBUG ("Search 0x%" PFMT64x, addr);
+	return ht_up_find (lh->functionByOffset, addr, NULL);
 }
 
 static bool readCount(RLuaHeader *lh, const ut8 *data, ut64 *offset, ut64 size, ut64 *value, ut8 *width) {
@@ -464,6 +457,8 @@ ut64 r_lua_parse_function(RLuaHeader *lh, const ut8 *data, ut64 offset, const ut
 	if (root && !lh->strings_ready) {
 		RVecLuaString_clear (&lh->strings);
 		r_list_purge (lh->functionList);
+		ht_up_free (lh->functionByOffset);
+		lh->functionByOffset = ht_up_new0 ();
 	}
 	LuaFunction *function = findLuaFunction (lh, offset);
 	if (function) {

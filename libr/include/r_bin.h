@@ -241,6 +241,7 @@ typedef uint64_t RBinAttribute;
 #define R_BIN_ATTR_TLS (1ULL << 50) // ELF STT_TLS: an offset in the thread block, not an address
 #define R_BIN_ATTR_FIXED_VADDR (1ULL << 51) // manually supplied virtual address, without load bias
 #define R_BIN_ATTR_REBASED_VADDR (1ULL << 52) // class address with the current load bias applied
+#define R_BIN_ATTR_INDIRECT (1ULL << 53) // indirect enum payload
 
 typedef enum {
 	R_BIN_FIELD_KIND_VARIABLE,
@@ -463,6 +464,7 @@ typedef struct r_bin_reloc_t {
 	ut8 additive;
 	bool is_ifunc;
 	bool to_slot : 1; // a patched site whose name belongs to the slot's own row
+	bool is_slot : 1; // the GOT or PLT cell itself: it owns the flag of its symbol, the data words naming it do not
 	bool unwritten : 1; // patch_relocs left this site's bytes as in the file
 	ut32 visibility;
 	ut64 ntype; // type number coming from the bin file
@@ -701,6 +703,11 @@ typedef struct r_bin_xtr_metadata_t {
 	char *machine;
 	char *type;
 	const char *xtr_type;
+	// Original universal Mach-O table values, including CPU capability bits.
+	ut32 cpu_type;
+	ut32 cpu_subtype;
+	ut32 align_exponent;
+	bool hidden;
 } RBinXtrMetadata;
 
 typedef int (*FREE_XTR)(void *xtr_obj);

@@ -641,7 +641,9 @@ static void mmc_view_file(RCore *core, MMCState *state) {
 		if (has_timestamp) {
 			memset (time_str, 0, sizeof (time_str));
 			tm_info = localtime (&file_time);
-			strftime (time_str, sizeof (time_str), "%Y-%m-%d %H:%M:%S", tm_info);
+			if (tm_info) {
+				strftime (time_str, sizeof (time_str), "%Y-%m-%d %H:%M:%S", tm_info);
+			}
 			info2 = r_str_newf ("%s%s Size: %zu bytes | Start: 0x%08" PFMT64x " | End: 0x%08" PFMT64x " | Date: %s ", state->colors.bg, state->colors.fg, size, start_addr, end_addr, time_str);
 		} else {
 			info2 = r_str_newf ("%s%s Size: %zu bytes | Start: 0x%08" PFMT64x " | End: 0x%08" PFMT64x " ", state->colors.bg, state->colors.fg, size, start_addr, end_addr);
@@ -1398,7 +1400,9 @@ static void mmc_show_info(RCore *core, MMCState *state, int width, int height) {
 
 			char time_str[64] = { 0 };
 			struct tm *tm_info = localtime (&st.st_mtime);
-			strftime (time_str, sizeof (time_str), "%Y-%m-%d %H:%M:%S", tm_info);
+			if (tm_info) {
+				strftime (time_str, sizeof (time_str), "%Y-%m-%d %H:%M:%S", tm_info);
+			}
 			line = r_str_newf ("%s%s    Modified: %s", state->colors.bg, state->colors.fg, time_str);
 			r_cons_canvas_write_at (canvas, line, pane_x + 2, y++);
 			free (line);

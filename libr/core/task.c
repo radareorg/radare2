@@ -1,4 +1,4 @@
-/* radare - LGPL - Copyright 2014-2025 - pancake */
+/* radare - LGPL - Copyright 2014-2026 - pancake */
 
 #include <r_core.h>
 
@@ -140,7 +140,147 @@ static RCoreTask *task_current_get(RCoreTaskScheduler *scheduler) {
 }
 #endif
 
-/* OneShot support removed */
+#if WANT_THREADS
+typedef struct {
+	RCoreTask *task;
+	const char *cmd;
+	char *result;
+	bool enable_sandbox;
+	bool grain_changed;
+	ut32 grain;
+} ChannelCommand;
+
+#if HAVE_TH_LOCAL
+static R_TH_LOCAL RThreadChannel *current_channel;
+#endif
+
+static RThreadFunctionRet thchan_handler(RThread *th) {
+	RCore *core = th->user;
+	RCorePriv *priv = core->priv;
+	RThreadChannel *chan = core->chan;
+#if HAVE_TH_LOCAL
+	current_channel = chan;
+#endif
+	r_cons_global (core->cons);
+	RThreadChannelMessage *message;
+	while ((message = r_th_channel_read (chan))) {
+		ChannelCommand *request = (ChannelCommand *)message->msg;
+		RCoreTaskCurrent current;
+		task_current_push (&core->tasks, request->task, &current);
+		// Sandbox settings are thread-local, including changes made by the command.
+		ut32 grain = priv->sandbox_grain;
+		if (!r_sandbox_enable (false)) {
+			r_sandbox_grain (grain);
+		}
+		request->result = r_core_cmd_str (core, request->cmd);
+		request->enable_sandbox = !th->sandboxed && r_sandbox_enable (false);
+		request->grain = priv->sandbox_grain;
+		request->grain_changed = grain != request->grain;
+		task_current_pop (&core->tasks, &current);
+		r_th_channel_post (chan, message);
+	}
+#if HAVE_TH_LOCAL
+	r_log_fini ();
+#endif
+	return R_TH_STOP;
+}
+
+static bool channel_is_consumer(RThreadChannel *chan) {
+#if HAVE_TH_LOCAL
+	return current_channel == chan;
+#else
+	return r_th_tid_equal (chan->consumer->tid, r_th_self ());
+#endif
+}
+
+// The consumer inherits its creator's sandbox for the lifetime of the thread.
+static RThreadChannel *command_channel_acquire(RCore *core) {
+	RCorePriv *priv = core->priv;
+	ut32 grain;
+	bool sandboxed = r_sandbox_policy (&grain);
+	while (core->chan) {
+		RThread *consumer = core->chan->consumer;
+		if (consumer->sandboxed == sandboxed && consumer->grain == grain) {
+			break;
+		}
+		if (!priv->chan_users) {
+			r_th_channel_free (core->chan);
+			core->chan = NULL;
+			break;
+		}
+		if (!priv->chan_idle) {
+			priv->chan_idle = r_th_cond_new ();
+			if (!priv->chan_idle) {
+				return NULL;
+			}
+		}
+		r_th_cond_wait (priv->chan_idle, core->lock, 0);
+	}
+	if (!core->chan) {
+		core->chan = r_th_channel_new (thchan_handler, core);
+		if (!core->chan || !r_th_start (core->chan->consumer)) {
+			r_th_channel_free (core->chan);
+			core->chan = NULL;
+			return NULL;
+		}
+	}
+	priv->chan_users++;
+	return core->chan;
+}
+
+static char *command_channel_query(RThreadChannel *chan, RCoreTask *task, const char *cmd) {
+	// The caller keeps its task and command alive until the consumer replies.
+	ChannelCommand request = { .task = task, .cmd = cmd };
+	RThreadChannelMessage *message = r_th_channel_message_new (chan, (const ut8 *)&request, sizeof (request));
+	if (!message) {
+		return NULL;
+	}
+	RThreadChannelPromise *promise = r_th_channel_query (chan, message);
+	if (promise && r_th_channel_promise_wait (promise)) {
+		request = *(ChannelCommand *)message->msg;
+	}
+	r_th_channel_promise_free (promise);
+	r_th_channel_message_free (message);
+	if (request.grain_changed) {
+		r_sandbox_grain (request.grain);
+	}
+	if (request.enable_sandbox) {
+		r_sandbox_enable (true);
+	}
+	return request.result;
+}
+#endif
+
+R_API char *r_core_cmd_str_r(RCore *core, const char *cmd) {
+	R_RETURN_VAL_IF_FAIL (core && cmd, NULL);
+	if (r_str_startswith (cmd, "::")) {
+		return NULL;
+	}
+#if WANT_THREADS
+	RCorePriv *priv = core->priv;
+	r_th_lock_enter (core->lock);
+	if (core->chan && channel_is_consumer (core->chan)) {
+		// Nested commands cannot wait on their own consumer.
+		r_th_lock_leave (core->lock);
+		return r_core_cmd_str (core, cmd);
+	}
+	RThreadChannel *chan = command_channel_acquire (core);
+	r_th_lock_leave (core->lock);
+	if (!chan) {
+		return NULL;
+	}
+	char *result = command_channel_query (chan, r_core_task_self (&core->tasks), cmd);
+	r_th_lock_enter (core->lock);
+	priv->chan_users--;
+	if (!priv->chan_users && priv->chan_idle) {
+		r_th_cond_signal_all (priv->chan_idle);
+	}
+	r_th_lock_leave (core->lock);
+	return result;
+#else
+	return r_core_cmd_str (core, cmd);
+#endif
+}
 
 static const char *state_tostring(int s) {
 	switch (s) {

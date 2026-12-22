@@ -7,7 +7,7 @@ il~?
 ?e ok
 EOF
 EXPECT=<<EOF
-166
+150
 11
 57
 ok

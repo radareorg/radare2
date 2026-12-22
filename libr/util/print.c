@@ -7,6 +7,7 @@
 #include "print_priv.h"
 
 #define DFLT_ROWS 16
+#define MAX_ROWS 0x1000000
 
 static const char hex[16] = "0123456789ABCDEF";
 
@@ -1062,6 +1063,36 @@ R_API void r_print_printf(const RPrint *p, const char *fmt, ...) {
 	va_end (ap);
 }
 
+// NULL unless a flag color is in the range; release the spans with RVecPrintColorSpan_free
+R_API RVecPrintColorSpan *r_print_color_spans(RPrint *p, ut64 addr, size_t len) {
+	R_RETURN_VAL_IF_FAIL (p, NULL);
+	if (!p->colorspans || !len) {
+		return NULL;
+	}
+	const ut64 last = (len - 1 > UT64_MAX - addr)? UT64_MAX: addr + len - 1;
+	RVecPrintColorSpan *spans = p->colorspans (p->user, addr, last);
+	if (spans && RVecPrintColorSpan_empty (spans)) {
+		RVecPrintColorSpan_free (spans);
+		return NULL;
+	}
+	return spans;
+}
+
+// the flag color of the word at `at` comes first, the rest is colored as it was before the flags:
+// the unmapped color if asked for, then the colorfor hook at `fallback`
+R_API const char *r_print_word_color(RPrint *p, const RVecPrintColorSpan *spans, ut64 at, ut64 fallback, ut64 value, bool unmapped) {
+	R_RETURN_VAL_IF_FAIL (p, NULL);
+	const ut64 lookup = p->colormask? at & p->colormask: at;
+	const char *color = r_print_color_span_at (spans, lookup);
+	if (color) {
+		return color;
+	}
+	if (unmapped && !p->iob.addr_is_mapped (p->iob.io, at)) {
+		return p->consb.cons->context->pal.ai_unmap;
+	}
+	return p->colorfor? p->colorfor (p->user, fallback, value, true): NULL;
+}
+
 // THREAD-SAFETY: r_print_hexdump reads p->flags, p->consb.cons->context->pal,
 // and various callbacks (colorfor, offname, offsize, iob) without locking.
 // Concurrent mutation of RPrint or its callbacks during hexdump is unsafe.
@@ -1186,6 +1217,7 @@ R_API void r_print_hexdump(RPrint *p, ut64 addr, const ut8 *buf, int len, int ba
 		}
 		break;
 	}
+	RVecPrintColorSpan *flag_colors = (c && (base == 32 || base == 64))? r_print_color_spans (p, addr, len): NULL;
 	ut64 gap_size;
 	if (r_mul_overflow_ut64 (gap_lines, inc, &gap_size)) {
 		gap_size = UT64_MAX;
@@ -1464,11 +1496,7 @@ R_API void r_print_hexdump(RPrint *p, ut64 addr, const ut8 *buf, int len, int ba
 					r_print_cursor (p, j, sz_n, 1);
 					// stub for colors
 					if (p && p->colorfor) {
-						if (!p->iob.addr_is_mapped (p->iob.io, addr + j)) {
-							a = p->consb.cons->context->pal.ai_unmap;
-						} else {
-							a = p->colorfor (p->user, addr, n, true);
-						}
+						a = r_print_word_color (p, flag_colors, addr + j, addr, n, true);
 						if (a && *a) {
 							b = Color_RESET;
 						} else {
@@ -1813,6 +1841,7 @@ R_API void r_print_hexdump(RPrint *p, ut64 addr, const ut8 *buf, int len, int ba
 			}
 		}
 	}
+	RVecPrintColorSpan_free (flag_colors);
 }
 
 static int print_strbuf_printf(RCons *cons, const char *fmt, ...) {
@@ -2236,41 +2265,31 @@ R_API void r_print_zoom_buf(RPrint *p, RPrintZoomCallback cb, void *user, ut64 f
 		len = 1;
 	}
 
-	if (p->priv.zoom_mode == p->zoom->mode && from == p->zoom->from && to == p->zoom->to && size == p->zoom->size) {
-		// get from cache
-		bufz = p->zoom->buf;
-		size = p->zoom->size;
-	} else {
-		p->priv.zoom_mode = p->zoom->mode;
-		bufz = (ut8 *) calloc (1, len);
-		if (!bufz) {
-			return;
-		}
-		bufz2 = (ut8 *) calloc (1, size);
-		if (!bufz2) {
-			free (bufz);
-			return;
-		}
-
-		// TODO: memoize blocks or gtfo
-		for (i = 0; i < len; i++) {
-			if (p->consb.cons->context->breaked) {
-				break;
-			}
-			if (p->iob.read_at (p->iob.io, from + j, bufz2, size) != size) {
-				break;
-			}
-			bufz[i] = cb (user, p->zoom->mode, from + j, bufz2, size);
-			j += size;
-		}
-		free (bufz2);
-		// memoize
-		free (p->zoom->buf);
-		p->zoom->buf = bufz;
-		p->zoom->from = from;
-		p->zoom->to = to;
-		p->zoom->size = len; // size;
+	bufz = (ut8 *) calloc (1, len);
+	if (!bufz) {
+		return;
 	}
+	bufz2 = (ut8 *) calloc (1, size);
+	if (!bufz2) {
+		free (bufz);
+		return;
+	}
+	for (i = 0; i < len; i++) {
+		if (p->consb.cons->context->breaked) {
+			break;
+		}
+		if (p->iob.read_at (p->iob.io, from + j, bufz2, size) != size) {
+			break;
+		}
+		bufz[i] = cb (user, p->zoom->mode, from + j, bufz2, size);
+		j += size;
+	}
+	free (bufz2);
+	free (p->zoom->buf);
+	p->zoom->buf = bufz;
+	p->zoom->from = from;
+	p->zoom->to = to;
+	p->zoom->size = len;
 }
 
 R_API void r_print_zoom(RPrint *p, RPrintZoomCallback cb, void *user, ut64 from, ut64 to, int len, int maxlen) {
@@ -2933,24 +2952,22 @@ R_API void r_print_set_rowoff(RPrint *p, int i, ut32 offset, bool overwrite) {
 	if (!overwrite) {
 		return;
 	}
-	if (i < 0) {
+	// pD counts bytes, so the row index can be as large as a meta item
+	if (i < 0 || i >= MAX_ROWS) {
 		return;
 	}
-	if (!p->row_offsets || !p->row_offsets_sz) {
-		p->row_offsets_sz = R_MAX (i + 1, DFLT_ROWS);
-		p->row_offsets = R_NEWS (ut32, p->row_offsets_sz);
-	}
-	if (i >= p->row_offsets_sz) {
-		p->row_offsets_sz *= 2;
-		//XXX dangerous
-		while (i >= p->row_offsets_sz) {
-			p->row_offsets_sz *= 2;
+	if (!p->row_offsets || i >= p->row_offsets_sz) {
+		// grow in a local so the capacity cannot overflow below MAX_ROWS
+		int new_sz = (p->row_offsets && p->row_offsets_sz > 0)? p->row_offsets_sz: R_MAX (i + 1, DFLT_ROWS);
+		while (i >= new_sz) {
+			new_sz = R_MIN (new_sz * 2, MAX_ROWS);
 		}
-		size_t new_size = sizeof (ut32) * p->row_offsets_sz;
-		void *row_offsets = realloc (p->row_offsets, new_size);
-		if (row_offsets) {
-			p->row_offsets = row_offsets;
+		ut32 *row_offsets = r_array_resize (p->row_offsets, new_sz, sizeof (ut32));
+		if (!row_offsets) {
+			return;
 		}
+		p->row_offsets = row_offsets;
+		p->row_offsets_sz = new_sz;
 	}
 	p->row_offsets[i] = offset;
 }

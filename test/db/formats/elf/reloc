@@ -2736,7 +2736,7 @@ EOF
 EXPECT=<<EOF
 0x006009a8 write
 8
-20
+24
 EOF
 RUN
 
@@ -2766,7 +2766,7 @@ EXPECT=<<EOF
 0x00127028 __cxa_finalize
 0
 8
-344
+346
 EOF
 RUN
 

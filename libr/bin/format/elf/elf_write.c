@@ -15,6 +15,14 @@ ut64 Elf_(resize_section)(RBinFile *bf, const char *name, ut64 size) {
 		R_LOG_ERROR ("Cross-endian ELF section resizing is not supported");
 		return UT64_MAX;
 	}
+	if (!bin->shdr || !bin->shstrtab) {
+		R_LOG_ERROR ("Cannot resize sections without a valid section header table");
+		return UT64_MAX;
+	}
+	if (bin->phnum && !bin->phdr) {
+		R_LOG_ERROR ("Cannot resize sections without valid program headers");
+		return UT64_MAX;
+	}
 	if (bin->b->type != R_BUFFER_BYTES) {
 		RBuffer *nb = r_buf_new_with_buf (bin->b);
 		if (!nb) {
@@ -29,7 +37,8 @@ ut64 Elf_(resize_section)(RBinFile *bf, const char *name, ut64 size) {
 	const char *strtab = bin->shstrtab;
 	ut64 off, got_offset = 0, got_addr = 0, rsz_offset = 0, delta = 0;
 	ut64 rsz_osize = 0, rsz_size = size, rest_size = 0;
-	int i, j;
+	int i;
+	ut64 j;
 	bool done = false;
 
 	if (size == 0) {
@@ -114,11 +123,12 @@ ut64 Elf_(resize_section)(RBinFile *bf, const char *name, ut64 size) {
 				free (rel);
 				break;
 			}
-			for (j = 0, relp = rel; j < shdrp->sh_size; j += sizeof (Elf_(Rel)), relp++) {
+			const ut64 nrel = shdrp->sh_size / sizeof (Elf_(Rel));
+			for (j = 0, relp = rel; j < nrel; j++, relp++) {
 				/* rewrite relp->r_offset */
 				if (relp->r_offset - got_addr + got_offset >= rsz_offset + rsz_osize) {
 					relp->r_offset += delta;
-					off = shdrp->sh_offset + j;
+					off = shdrp->sh_offset + j * sizeof (Elf_(Rel));
 					if (r_buf_write_at (bin->b, off, (ut8*)relp, sizeof (Elf_(Rel))) == -1) {
 						r_sys_perror ("write (imports)");
 					}
@@ -138,10 +148,11 @@ ut64 Elf_(resize_section)(RBinFile *bf, const char *name, ut64 size) {
 				free (rel);
 				break;
 			}
-			for (j = 0, relp = rel; j < shdrp->sh_size; j += sizeof (Elf_(Rela)), relp++) {
+			const ut64 nrela = shdrp->sh_size / sizeof (Elf_(Rela));
+			for (j = 0, relp = rel; j < nrela; j++, relp++) {
 				/* rewrite relp->r_offset */
 				if (relp->r_offset - got_addr + got_offset >= rsz_offset + rsz_osize) {
-					off = shdrp->sh_offset + j;
+					off = shdrp->sh_offset + j * sizeof (Elf_(Rela));
 					relp->r_offset += delta;
 					if (r_buf_write_at (bin->b, off, (ut8*)relp, sizeof (Elf_(Rela))) == -1) {
 						r_sys_perror ("write (imports)");
@@ -310,6 +321,10 @@ bool Elf_(section_perms)(RBinFile *bf, const char *name, int perms) {
 	struct Elf_(obj_t) *bin = bf->bo->bin_obj;
 	if (bin->endian != R_SYS_ENDIAN) {
 		R_LOG_ERROR ("Cross-endian ELF section permission patching is not supported");
+		return false;
+	}
+	if (!bin->shdr || !bin->shstrtab) {
+		R_LOG_ERROR ("Cannot patch section permissions without a valid section header table");
 		return false;
 	}
 	Elf_(Ehdr) *ehdr = &bin->ehdr;

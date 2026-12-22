@@ -1000,3 +1000,190 @@ EXPECT=<<EOF2
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=mgxj reports the checked prefix and separates an explicit contiguous guess
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF
+b 8
+mgxj /root 6912 chain 508
+mgxj /root 6912 contiguous 508
+mgxj /root 6944 chain 520
+mgxj /root 6976
+mgxj /root 6912 chain 513
+EOF
+EXPECT=<<EOF
+{"status":"error","flags":5,"available":512,"complete":false,"size":522,"offset":508,"hex":"47474747"}
+{"status":"complete","flags":3,"available":522,"complete":true,"size":522,"offset":508,"hex":"47474747676f6e65","next_offset":516}
+{"status":"complete","flags":1,"available":526,"complete":true,"size":526,"offset":520,"hex":"2d7461696c0a"}
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot open a recoverable file entry
+ERROR: Member offset exceeds recoverable prefix
+EOF
+RUN
+
+NAME=mfoj separates a deleted claim from the live owner of the same cluster
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF
+e io.cache=true
+mfoj /root 0x3801
+wx 0900 @ 0x1b1a
+mfoj /root 0x3801
+EOF
+EXPECT=<<EOF
+{"offset":14337,"live":["/root/live.txt"],"deleted":[]}
+{"offset":14337,"live":["/root/live.txt"],"deleted":["/root/_one.txt"]}
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=FAT search.in=fs.slack finds bytes in file slack and excludes live data
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+e io.cache=true
+wx 534c41434b5f4d41524b4552 @ 0x3820
+e search.verbose=false
+e fs.cwd=/root
+mfu /root slack
+e search.in=fs.slack
+/xj 534c41434b5f4d41524b4552
+/xj 4641543132206c697665
+e search.in=fs.allocated
+/xj 534c41434b5f4d41524b4552
+EOF2
+EXPECT=<<EOF2
+0x0000380b 0x0000380b 501 0x102
+0x00003411 0x00003411 495 0x102
+0x00003207 0x00003207 505 0x102
+0x00003608 0x00003608 504 0x102
+0x0002d207 0x0002d207 505 0x102
+[{"addr":14368,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+[]
+[{"addr":14368,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=FAT slack excludes cluster-aligned files and empty entries
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+e io.cache=true
+# Extend live.txt to the end of its cluster.
+wv4 512 @ 0x1a1c
+mfu /root slack
+EOF2
+EXPECT=<<EOF2
+0x00003411 0x00003411 495 0x102
+0x00003207 0x00003207 505 0x102
+0x00003608 0x00003608 504 0x102
+0x0002d207 0x0002d207 505 0x102
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=FAT slack rejects free, bad and cyclic cluster chains
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+e io.cache=true
+# Set cluster 9 to free, then bad, preserving cluster 8.
+wx 0f00 @ 0x20d
+mfu /root slack
+wx 7fff @ 0x20d
+mfu /root slack
+# Make live.txt require a second cluster and link cluster 9 to itself.
+wv4 523 @ 0x1a1c
+wx 9f00 @ 0x20d
+mfu /root slack
+EOF2
+EXPECT=
+EXPECT_ERR=<<EOF2
+ERROR: Filesystem range enumeration: error
+ERROR: Filesystem range enumeration: error
+ERROR: Filesystem range enumeration: error
+EOF2
+RUN
+
+NAME=FAT slack requires the last cluster to contain the declared EOF
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+e io.cache=true
+e log.level=0
+# live.txt has only one cluster.
+wv4 523 @ 0x1a1c
+mfuj /root slack
+# Restore live.txt and shorten frag.txt without changing its two-cluster chain.
+wv4 11 @ 0x1a1c
+wv4 17 @ 0x1a3c
+mfuj /root slack
+EOF2
+EXPECT=<<EOF2
+{"ranges":[],"status":"error"}
+{"ranges":[{"logical":14347,"physical":14347,"size":501,"flags":258}],"status":"error"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=FAT slack search respects maxhits and reports broken chains
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+e io.cache=true
+e search.verbose=false
+e fs.cwd=/root
+wx 534c41434b5f4d41524b4552 @ 0x3820
+wx 534c41434b5f4d41524b4552 @ 0x3840
+e search.maxhits=1
+e search.in=fs.slack
+/xj 534c41434b5f4d41524b4552
+# Break the chain of frag.txt at cluster 3.
+wx 0000 @ 0x204
+mfu /root slack
+EOF2
+EXPECT=<<EOF2
+[{"addr":14368,"type":"hexpair","data":"534c41434b5f4d41524b4552"}]
+0x0000380b 0x0000380b 501 0x102
+EOF2
+EXPECT_ERR=<<EOF2
+ERROR: Filesystem range enumeration: error
+EOF2
+RUN
+
+NAME=FAT forensic view tracks surviving chains, deleted directories and cluster reuse
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+mdxv /root~_one.txt
+mdxv /root 0~_hild.txt
+mdxvj /root~{[3].source}
+e io.cache=true
+wx 0900 @ 0x1b1a
+mdxvj /root~{[0].available}
+mdxvj /root~{[0].conflict}
+EOF2
+EXPECT=<<EOF2
+deleted fat-dirent _one.txt id=0x1b00 size=522 physical=14848 record=6912 metadata=6912 available=512 first=10 partial name_lost
+deleted fat-dirent _hild.txt id=0x4440 size=6 physical=17920 record=17472 parent=6976 metadata=17472 available=6 first=16 name_lost
+fat-lfn
+0
+true
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=FAT mdxv withholds recovery IDs without verified ownership
+FILE=gzip://bins/fs/fat/fat12.img.gz
+CMDS=<<EOF2
+e io.cache=true
+wx 0900 @ 0x1b5a
+mdxvj /root 0~{[2].conflict}
+mdxv /root 0~?_hild.txt
+wx 0000 @ 0x20d
+mdxvj /root~{[0].state}
+mdxv /root~?id=0x
+EOF2
+EXPECT=<<EOF2
+true
+0
+unknown
+0
+EOF2
+EXPECT_ERR=
+RUN

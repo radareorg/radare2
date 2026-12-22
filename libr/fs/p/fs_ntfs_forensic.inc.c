@@ -15,7 +15,7 @@ R_VEC_TYPE (RVecNtfsRun, NtfsRun);
 typedef struct {
 	RVecNtfsRun runs, metadata;
 	ut8 *resident;
-	ut64 size, initialized, record, local_size;
+	ut64 size, allocated, initialized, record, local_size;
 	ut32 value_offset, usa;
 	ut16 flags;
 	int status;
@@ -54,11 +54,12 @@ typedef struct {
 	ut32 sector_size, cluster_size, record_size;
 	NtfsStream mft, mft_bitmap, bitmap;
 	NtfsBitmapCache mft_cache, bitmap_cache;
-	RVecNtfsRun owners, bad;
+	RVecNtfsRun owners, bad, slack, unwritten;
 	RVecNtfsData streams;
 	RList *names;
 	HtUP *nodes, *children;
 	bool geometry, native, dirty, catalog_ready, catalog_complete, owners_complete;
+	bool slack_complete, unwritten_complete;
 } NtfsFS;
 
 typedef struct {
@@ -250,6 +251,7 @@ static int ntfs_stream_add(NtfsFS *fs, const ut8 *record, ut64 id, const ut8 *at
 		stream->present = true;
 		stream->flags = r_read_le16 (attr + 12);
 		stream->size = attr[8]? r_read_le64 (attr + 48): r_read_le32 (attr + 16);
+		stream->allocated = attr[8]? r_read_le64 (attr + 40): 0;
 		stream->initialized = attr[8]? r_read_le64 (attr + 56): stream->size;
 		if (stream->initialized > stream->size || stream->size > INT64_MAX) {
 			return R_FS_WALK_ERROR;
@@ -448,10 +450,18 @@ static int ntfs_stream(NtfsFS *fs, const ut8 *record, ut64 id, ut32 type, NtfsSt
 	return ntfs_stream_finish (stream);
 }
 
+static bool ntfs_record_fixup(NtfsFS *fs, ut64 id, ut8 *record) {
+	if (!ntfs_fixup (fs, record)) {
+		return false;
+	}
+	// NTFS 3.1 added the record number before the update sequence array.
+	const ut32 number = r_read_le16 (record + 4) >= 48? r_read_le32 (record + 44): 0;
+	return !number || number == (ut32)id;
+}
+
 static bool ntfs_record(NtfsFS *fs, ut64 id, ut8 *record) {
 	return id < fs->mft.initialized / fs->record_size && ntfs_stream_read (fs, &fs->mft, id * fs->record_size, record, fs->record_size)
-		&& ntfs_fixup (fs, record) && (r_read_le16 (record + 4) < 48
-			|| !r_read_le32 (record + 44) || r_read_le32 (record + 44) == (ut32)id);
+		&& ntfs_record_fixup (fs, id, record);
 }
 
 static int ntfs_bit(NtfsFS *fs, NtfsStream *stream, NtfsBitmapCache *cache, ut64 bit) {
@@ -629,6 +639,43 @@ static bool ntfs_live_runs(NtfsFS *fs, const ut8 *record, ut64 id) {
 	return complete && status == R_FS_WALK_COMPLETE;
 }
 
+static bool ntfs_span_add(RVecNtfsRun *spans, const NtfsStream *stream, ut64 from, ut64 to) {
+	if (stream->status != R_FS_WALK_COMPLETE) {
+		return stream->status == R_FS_WALK_UNSUPPORTED;
+	}
+	if (from >= to) {
+		return true;
+	}
+	size_t i;
+	for (i = RVecNtfsRun_length (&stream->runs); i > 0; i--) {
+		const NtfsRun *run = RVecNtfsRun_at (&stream->runs, i - 1);
+		ut64 end = R_MIN (to, run->logical + run->size);
+		if (end <= from) {
+			break;
+		}
+		ut64 start = R_MAX (from, run->logical);
+		if (run->physical == UT64_MAX || start >= end) {
+			continue;
+		}
+		NtfsRun *span = RVecNtfsRun_emplace_back (spans);
+		if (!span) {
+			return false;
+		}
+		*span = (NtfsRun){ 0, run->physical + (start - run->logical), end - start };
+	}
+	return true;
+}
+
+// compressed and encrypted streams have no run map, so their unwritten
+// ranges cannot be enumerated and the result must not be reported as complete
+static bool ntfs_unwritten_add(NtfsFS *fs, const NtfsStream *stream) {
+	if (stream->status == R_FS_WALK_UNSUPPORTED) {
+		// no unnamed data stream (a directory) or nothing past ValidDataLength
+		return !stream->present || stream->initialized >= stream->size;
+	}
+	return ntfs_span_add (&fs->unwritten, stream, stream->initialized, stream->size);
+}
+
 static void ntfs_children_free(HtUPKv *kv) {
 	r_list_free (kv->value);
 }
@@ -747,7 +794,7 @@ static bool ntfs_data_add(NtfsFS *fs, NtfsAttrIter *iter, const ut8 *attr, HtSU 
 	return true;
 }
 
-static void ntfs_data_finish(NtfsFS *fs, NtfsAttrIter *iter, size_t first, int status) {
+static void ntfs_data_finish(NtfsFS *fs, NtfsAttrIter *iter, size_t first, int status, bool in_use) {
 	size_t i, j;
 	for (i = first; i < RVecNtfsData_length (&fs->streams); i++) {
 		NtfsStream *data = &RVecNtfsData_at (&fs->streams, i)->data;
@@ -763,8 +810,12 @@ static void ntfs_data_finish(NtfsFS *fs, NtfsAttrIter *iter, size_t first, int s
 			}
 			*run = *RVecNtfsRun_at (&iter->list.runs, j);
 		}
-		if (ntfs_stream_finish (data) == R_FS_WALK_ERROR && (r_read_le16 (iter->base + 22) & 1)) {
+		if (ntfs_stream_finish (data) == R_FS_WALK_ERROR && in_use) {
 			fs->owners_complete = false;
+		}
+		if (in_use && iter->base_id != 8) {
+			fs->slack_complete &= ntfs_span_add (&fs->slack, data, data->size, data->allocated);
+			fs->unwritten_complete &= ntfs_unwritten_add (fs, data);
 		}
 	}
 }
@@ -788,6 +839,8 @@ static bool ntfs_catalog(NtfsFS *fs) {
 	}
 	fs->catalog_ready = true;
 	fs->catalog_complete = true;
+	fs->slack_complete = true;
+	fs->unwritten_complete = true;
 	fs->owners_complete = fs->mft_bitmap.status == R_FS_WALK_COMPLETE;
 	fs->owners_complete &= fs->mft.status == R_FS_WALK_COMPLETE;
 	fs->owners_complete &= fs->mft_bitmap.initialized >= (fs->records + 7) / 8;
@@ -836,7 +889,8 @@ static bool ntfs_catalog(NtfsFS *fs) {
 			}
 			continue;
 		}
-		bool live = id < 24 || (r_read_le16 (record + 22) & 1) || allocated != 0;
+		bool in_use = (r_read_le16 (record + 22) & 1) != 0;
+		bool live = id < 24 || in_use || allocated != 0;
 		if (live) {
 			fs->owners_complete &= ntfs_live_runs (fs, record, id);
 		}
@@ -926,7 +980,11 @@ static bool ntfs_catalog(NtfsFS *fs) {
 			}
 		}
 		fs->catalog_complete &= status == R_FS_WALK_COMPLETE;
-		ntfs_data_finish (fs, &attrs, first_stream, status);
+		ntfs_data_finish (fs, &attrs, first_stream, status, in_use);
+		if (in_use && id != 8) {
+			fs->slack_complete &= ntfs_span_add (&fs->slack, &data, data.size, data.allocated);
+			fs->unwritten_complete &= ntfs_unwritten_add (fs, &data);
+		}
 		ht_su_free (streams);
 		ntfs_attrs_fini (&attrs);
 		ntfs_stream_fini (&data);
@@ -934,6 +992,8 @@ static bool ntfs_catalog(NtfsFS *fs) {
 	free (record);
 	ntfs_merge_runs (&fs->owners);
 	ntfs_merge_runs (&fs->bad);
+	ntfs_merge_runs (&fs->slack);
+	ntfs_merge_runs (&fs->unwritten);
 	ht_up_foreach (fs->children, ntfs_sort_children, NULL);
 	RListIter *iter;
 	NtfsName *name;
@@ -1459,6 +1519,26 @@ static RFSFile *FSP(_forensic_open)(RFSRoot *root, const char *path, bool create
 	return file;
 }
 
+static void ntfs_evidence(NtfsFS *fs, RFSFile *file, const NtfsName *name, const char *source) {
+	RFSFileEvidence *ev = r_fs_file_add_evidence (file, source);
+	ev->record = name->id;
+	ev->parent = name->parent;
+	ev->generation = name->sequence;
+	if (name->parent != UT64_MAX) {
+		ev->parent_generation = name->parent_sequence;
+	} else {
+		file->flags |= R_FS_FILE_CARVED | R_FS_FILE_NAME_LOST;
+	}
+	ut64 address = name->id * fs->record_size;
+	NtfsRun *run = ntfs_run_at (&fs->mft.runs, address);
+	if (run && run->physical != UT64_MAX) {
+		ev->metadata = fs->root->delta + run->physical + (address - run->logical);
+	}
+	if (file->id == name->id) {
+		ev->streams = ntfs_data_first (fs, name->id + 1) - ntfs_data_first (fs, name->id);
+	}
+}
+
 static RList *ntfs_stream_directory(NtfsFS *fs, NtfsName *owner, int view) {
 	RList *result = r_list_newf ((RListFree)r_fs_file_free);
 	if (!(view & (owner->flags & R_FS_FILE_DELETED? R_FS_VIEW_DELETED: R_FS_VIEW_NORMAL | R_FS_VIEW_SPECIAL))) {
@@ -1470,6 +1550,9 @@ static RList *ntfs_stream_directory(NtfsFS *fs, NtfsName *owner, int view) {
 		file->size = owner->size;
 		file->type = 'f';
 		file->flags = owner->flags;
+		if (view & R_FS_VIEW_FORENSIC) {
+			ntfs_evidence (fs, file, owner, "data");
+		}
 		r_list_append (result, file);
 	}
 	size_t i;
@@ -1488,6 +1571,9 @@ static RList *ntfs_stream_directory(NtfsFS *fs, NtfsName *owner, int view) {
 		file->size = stream->data.size;
 		file->type = 'f';
 		file->flags = owner->flags;
+		if (view & R_FS_VIEW_FORENSIC) {
+			ntfs_evidence (fs, file, owner, "ads");
+		}
 		if (stream->conflict) {
 			file->flags |= R_FS_FILE_CONFLICT;
 		}
@@ -1549,45 +1635,101 @@ static RList *FSP(_forensic_dir)(RFSRoot *root, const char *path, ut64 id, int v
 		file->time = name->time;
 		file->type = name->type;
 		file->flags = name->flags;
+		if (view & R_FS_VIEW_FORENSIC) {
+			ntfs_evidence (fs, file, name, "mft");
+		}
 		r_list_append (result, file);
 	}
 	return result;
 }
 
+static int ntfs_emit_spans(NtfsFS *fs, RVecNtfsRun *spans, ut32 kind, RFSRange *run, RFSRangeCb cb, void *user) {
+	int status = R_FS_WALK_COMPLETE;
+	size_t i;
+	for (i = 0; i < RVecNtfsRun_length (spans); i++) {
+		const NtfsRun *span = RVecNtfsRun_at (spans, i);
+		ut64 cur = span->physical;
+		ut64 end = span->physical + span->size;
+		while (cur < end) {
+			ut64 cluster = cur / fs->cluster_size;
+			ut64 step = R_MIN (end, (cluster + 1) * fs->cluster_size) - cur;
+			int allocated = ntfs_bit (fs, &fs->bitmap, &fs->bitmap_cache, cluster);
+			if (allocated < 0) {
+				status = R_FS_WALK_ERROR;
+			} else if (allocated > 0 && !ntfs_run_at (&fs->bad, cluster* fs->cluster_size)) {
+				RFSRange next = { cur, fs->root->delta + cur, step, kind | R_FS_RANGE_ALLOCATED };
+				if (ntfs_emit_range (run, &next, cb, user) == R_FS_WALK_STOPPED) {
+					return R_FS_WALK_STOPPED;
+				}
+			}
+			cur += step;
+		}
+	}
+	return status;
+}
+
 static int FSP(_forensic_ranges)(RFSRoot *root, ut32 flags, RFSRangeCb cb, void *user) {
 	NtfsFS *fs = root->ptr;
-	if (!fs->native || !flags || (flags & ~(R_FS_RANGE_FREE | R_FS_RANGE_ALLOCATED | R_FS_RANGE_ORPHAN | R_FS_RANGE_BAD | R_FS_RANGE_UNKNOWN))) {
+	if (!fs->native || !flags || (flags & ~(R_FS_RANGE_FREE | R_FS_RANGE_ALLOCATED | R_FS_RANGE_ORPHAN | R_FS_RANGE_BAD | R_FS_RANGE_UNKNOWN | R_FS_RANGE_SLACK | R_FS_RANGE_UNWRITTEN))) {
 		return R_FS_WALK_UNSUPPORTED;
 	}
 	ntfs_catalog (fs);
-	if ((flags & R_FS_RANGE_ORPHAN) && !fs->owners_complete) {
+	if (((flags & (R_FS_RANGE_ORPHAN | R_FS_RANGE_SLACK | R_FS_RANGE_UNWRITTEN)) && !fs->owners_complete)
+			|| ((flags & R_FS_RANGE_SLACK) && !fs->slack_complete)
+			|| ((flags & R_FS_RANGE_UNWRITTEN) && !fs->unwritten_complete)) {
 		return R_FS_WALK_ERROR;
 	}
 	RFSRange run = {0};
-	ut64 cluster;
 	int status = R_FS_WALK_COMPLETE;
-	for (cluster = 0; cluster < fs->clusters; cluster++) {
-		ut64 offset = cluster * fs->cluster_size;
-		int allocated = ntfs_bit (fs, &fs->bitmap, &fs->bitmap_cache, cluster);
-		ut32 state = allocated < 0? R_FS_RANGE_UNKNOWN: allocated? R_FS_RANGE_ALLOCATED: R_FS_RANGE_FREE;
-		if (allocated < 0) {
-			status = R_FS_WALK_ERROR;
+	if (flags & ~(R_FS_RANGE_SLACK | R_FS_RANGE_UNWRITTEN)) {
+		ut64 cluster;
+		for (cluster = 0; cluster < fs->clusters; cluster++) {
+			ut64 offset = cluster * fs->cluster_size;
+			int allocated = ntfs_bit (fs, &fs->bitmap, &fs->bitmap_cache, cluster);
+			ut32 state = allocated < 0? R_FS_RANGE_UNKNOWN: allocated? R_FS_RANGE_ALLOCATED: R_FS_RANGE_FREE;
+			if (allocated < 0) {
+				status = R_FS_WALK_ERROR;
+			}
+			if (ntfs_run_at (&fs->bad, offset)) {
+				state = R_FS_RANGE_BAD;
+			} else if ((flags & R_FS_RANGE_ORPHAN) && allocated > 0 && !ntfs_run_at (&fs->owners, offset)) {
+				state |= R_FS_RANGE_ORPHAN;
+			}
+			if (!(flags & state)) {
+				if (run.size && !cb (&run, user)) {
+					return R_FS_WALK_STOPPED;
+				}
+				run.size = 0;
+				continue;
+			}
+			RFSRange next = { offset, root->delta + offset, fs->cluster_size, state };
+			if (ntfs_emit_range (&run, &next, cb, user) == R_FS_WALK_STOPPED) {
+				return R_FS_WALK_STOPPED;
+			}
 		}
-		if (ntfs_run_at (&fs->bad, offset)) {
-			state = R_FS_RANGE_BAD;
-		} else if ((flags & R_FS_RANGE_ORPHAN) && allocated > 0 && !ntfs_run_at (&fs->owners, offset)) {
-			state |= R_FS_RANGE_ORPHAN;
-		}
-		if (!(flags & state)) {
-			if (run.size && !cb (&run, user)) {
+		if (run.size) {
+			if (!cb (&run, user)) {
 				return R_FS_WALK_STOPPED;
 			}
 			run.size = 0;
+		}
+	}
+
+	const struct { ut32 kind; RVecNtfsRun *spans; } kinds[] = {
+		{ R_FS_RANGE_SLACK, &fs->slack },
+		{ R_FS_RANGE_UNWRITTEN, &fs->unwritten },
+	};
+	size_t k;
+	for (k = 0; k < R_ARRAY_SIZE (kinds); k++) {
+		if (!(flags & kinds[k].kind)) {
 			continue;
 		}
-		RFSRange next = { offset, root->delta + offset, fs->cluster_size, state };
-		if (ntfs_emit_range (&run, &next, cb, user) == R_FS_WALK_STOPPED) {
+		int span_status = ntfs_emit_spans (fs, kinds[k].spans, kinds[k].kind, &run, cb, user);
+		if (span_status == R_FS_WALK_STOPPED) {
 			return R_FS_WALK_STOPPED;
+		}
+		if (span_status != R_FS_WALK_COMPLETE) {
+			status = span_status;
 		}
 	}
 	return run.size && !cb (&run, user)? R_FS_WALK_STOPPED: status;
@@ -1628,6 +1770,8 @@ static void FSP(_forensic_umount)(RFSRoot *root) {
 	RVecNtfsData_fini (&fs->streams);
 	RVecNtfsRun_fini (&fs->owners);
 	RVecNtfsRun_fini (&fs->bad);
+	RVecNtfsRun_fini (&fs->slack);
+	RVecNtfsRun_fini (&fs->unwritten);
 	ht_up_free (fs->nodes);
 	ht_up_free (fs->children);
 	r_list_free (fs->names);

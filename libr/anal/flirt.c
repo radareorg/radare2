@@ -631,6 +631,9 @@ static bool module_match_buffer(RAnal *anal, const RFlirtModule *module, ut8 *b,
 			name = r_name_filter_dup (flirt_func->name + name_offs);
 			char *flirt_name = r_str_newf ("flirt.%s", name);
 			r_anal_function_rename_unique (next_module_function, flirt_name);
+			if (!next_module_function->origin) {
+				next_module_function->origin = anal->opt.zign_origin;
+			}
 			free (flirt_name);
 			if (r_anal_function_is_registered (next_module_function)) {
 				RFlagItem *flag = anal->flb.set (anal->flb.f, next_module_function->name,

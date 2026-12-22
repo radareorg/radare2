@@ -36,3 +36,83 @@ EXPECT=<<EOF
 0x00000070 0x00000080 00:0000 16 j 0x00000070
 EOF
 RUN
+
+NAME=SASS sm_110 exports SIMT scheduling, predicates and uniform registers
+FILE=hex://4709ec00fcffffffffff830300ea0f0086790002040000002419100c00e21f00ac7724ff006b0000000a0008006c0e00
+ARGS=-a ptx
+CMDS=<<EOF
+e asm.cpu=sm_110
+aoj~{[0].opex}
+s 16
+aoj~{[0].opex}
+s 32
+aoj~{[0].opex}
+EOF
+EXPECT=<<EOF
+{"simt":{"predicate":"p0","target_predicate":"pt","schedule":{"raw":2037,"stall":5,"yield_bit":1,"write_barrier":7,"read_barrier":7,"wait_mask":0,"reuse_mask":0}}}
+{"simt":{"predicate":"pt","schedule":{"raw":4081,"stall":1,"yield_bit":1,"write_barrier":7,"read_barrier":7,"wait_mask":1,"reuse_mask":0},"space":"global","uniform":{"reg":"ur36","rw":1}}}
+{"simt":{"predicate":"pt","schedule":{"raw":1846,"stall":6,"yield_bit":1,"write_barrier":1,"read_barrier":7,"wait_mask":0,"reuse_mask":0},"space":"constant","uniform":{"reg":"ur36","rw":2}}}
+EOF
+RUN
+
+NAME=SASS sm_110 conditional exit keeps the skipped path
+FILE=hex://4d090000000000000000800300ea0f004df90000000000000000800300ea0f004d890000000000000000800300ea0f004d790000000000000000800300ea0f00
+ARGS=-a ptx
+CMDS=<<EOF
+e asm.cpu=sm_110
+af
+afb
+aoj~{[0].type}
+aoj~{[0].fail}
+aoj~{[0].opcode}
+s 16
+aoj~{[0].type}
+s 32
+aoj~{[0].type}
+aoj~{[0].fail}
+s 48
+aoj~{[0].type}
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000010 00:0000 16 f 0x00000010
+0x00000010 0x00000030 00:0000 32 f 0x00000030
+0x00000030 0x00000040 00:0000 16
+ctrap
+16
+@p0 exit
+nop
+ctrap
+48
+trap
+EOF
+RUN
+
+NAME=SASS sm_110 conditional calls share the skipped edge
+FILE=hex://4403dc02fcffffffffffc30300ea3f004473dc02fcffffffffff430000ea3f004473dc02fcffffffffffc30300ea3f0044f3dc02fcffffffffffc30300ea3f0044092400000000000000c00300ea0f00
+ARGS=-a ptx
+CMDS=<<EOF
+e asm.cpu=sm_110
+aoj~{[0].type}
+aoj~{[0].fail}
+s 16
+aoj~{[0].type}
+aoj~{[0].fail}
+s 32
+aoj~{[0].type}
+s 48
+aoj~{[0].type}
+s 64
+aoj~{[0].type}
+aoj~{[0].fail}
+EOF
+EXPECT=<<EOF
+uccall
+16
+uccall
+32
+rcall
+nop
+ccall
+80
+EOF
+RUN

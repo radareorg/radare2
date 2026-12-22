@@ -1,0 +1,15 @@
+R2PM_BEGIN
+
+R2PM_DESC "Tarball fixture with a release version"
+R2PM_TGZ https://localhost/deptarball-2.0.tar.gz
+R2PM_PKG_VERSION 2.0
+
+R2PM_INSTALL() {
+	echo install-deptarball
+}
+
+R2PM_UNINSTALL() {
+	echo uninstall-deptarball
+}
+
+R2PM_END

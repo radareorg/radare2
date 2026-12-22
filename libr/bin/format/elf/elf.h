@@ -115,6 +115,15 @@ typedef struct Elf_(dynamic_info) {
 	Elf_(Xword) dt_syment;
 	Elf_(Addr) dt_init;
 	Elf_(Addr) dt_fini;
+	ut64 table_offset;
+	Elf_(Off) dt_init_slot;
+	Elf_(Off) dt_fini_slot;
+	Elf_(Addr) dt_preinit_array;
+	Elf_(Addr) dt_init_array;
+	Elf_(Addr) dt_fini_array;
+	Elf_(Xword) dt_preinit_arraysz;
+	Elf_(Xword) dt_init_arraysz;
+	Elf_(Xword) dt_fini_arraysz;
 	Elf_(Addr) dt_rel;
 	Elf_(Xword) dt_relsz;
 	Elf_(Xword) dt_relent;
@@ -222,6 +231,7 @@ struct Elf_(obj_t) {
 	HtUU *ppc64_plt_stubs; // ppc64: slot_vaddr -> stub_vaddr (lazy, NULL until first use)
 	HtUU *x86_pltgot_stubs; // x86: got slot vaddr -> .plt.got stub vaddr (lazy)
 	ut64 arm64_plt_esize; // aarch64: measured plt entry stride, 0 until probed
+	bool arm64_plt_nosection; // aarch64: no .plt section to size imports from, looked up once
 	ut64 *ppc32_thunks; // ppc32: plt slot index -> call thunk vaddr, lazy
 	ut64 ppc32_nthunks;
 	bool ppc32_thunks_done;
@@ -312,6 +322,7 @@ void Elf_(plt_ppc64v1_load_text_stubs)(RBinFile *bf, ELFOBJ *eo);
 ut64 Elf_(plt_get_import_addr)(ELFOBJ *eo, int sym);
 int Elf_(plt_ppc64_abi)(ELFOBJ *eo);
 ut64 Elf_(plt_arm64_entry)(ELFOBJ *eo, ut64 plt_addr, ut64 pos);
+ut64 Elf_(plt_entry_size)(ELFOBJ *eo);
 ut64 Elf_(plt_ppc32_thunk)(ELFOBJ *eo, ut64 slot_vaddr);
 /* elf.c helpers exported for plt.c */
 RBinElfSection *Elf_(plt_section_by_name)(ELFOBJ *eo, const char *name);

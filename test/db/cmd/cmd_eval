@@ -22,24 +22,24 @@ ERROR: stack.reg must be a register name
 EOF
 RUN
 
-NAME=rap.reverse defaults to enabled
+NAME=rap.reverse defaults to disabled
 FILE=malloc://512
 CMDS=<<EOF
 e rap.reverse
 et rap.reverse
 EOF
 EXPECT=<<EOF
-true
+false
 bool
 EOF
 RUN
 
-NAME=rap.reverse can be disabled with -e
+NAME=rap.reverse can be enabled with -e
 FILE=malloc://512
-ARGS=-e rap.reverse=false
+ARGS=-e rap.reverse=true
 CMDS=e rap.reverse
 EXPECT=<<EOF
-false
+true
 EOF
 RUN
 
@@ -422,5 +422,50 @@ EXPECT=<<EOF
 io.pcache.write = true
 io.pcache.write = false
 16
+EOF
+RUN
+
+NAME=e value that references itself
+FILE=-
+CMDS=<<EOF
+e anal.to=${anal.to}
+?v ${anal.to}
+e anal.from=${anal.to}
+e anal.to=${anal.from}
+?v ${anal.from}
+e anal.to=$$+4
+e anal.from=${anal.to}+${anal.depth}
+s 0x100
+?v ${anal.from}
+EOF
+EXPECT=<<EOF
+0x0
+0x0
+0x184
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Too many nested references to evaluate 'anal.to'
+ERROR: Too many nested references to evaluate 'anal.to'
+EOF
+RUN
+
+NAME=anal.depth and anal.graph_depth are limited
+FILE=-
+CMDS=<<EOF
+e anal.depth=1000000
+e anal.depth
+e anal.depth=64
+e anal.depth
+e anal.graph_depth=-1
+e anal.graph_depth
+EOF
+EXPECT=<<EOF
+1024
+64
+2048
+EOF
+EXPECT_ERR=<<EOF
+WARN: anal.depth is limited to 1024
+WARN: anal.graph_depth is limited to 2048
 EOF
 RUN

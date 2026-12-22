@@ -137,3 +137,50 @@ EXPECT=<<EOF
 0xfffffffa 0xfffffffe 00:0000 4
 EOF
 RUN
+
+NAME=sh division register operands
+FILE=hex://212731243cc4
+ARGS=-a sh -e cfg.bigendian=true
+CMDS=<<EOF
+aoj 3~{[0].srcs}
+aoj 3~{[1].srcs}
+aoj 3~{[1].dsts}
+aoj 3~{[2].dsts}
+EOF
+EXPECT=<<EOF
+[{"name":"r1","type":"reg"},{"name":"r2","type":"reg"}]
+[{"name":"r1","type":"reg"},{"name":"r2","type":"reg"}]
+[{"name":"r1","type":"reg"}]
+[{"name":"r12","type":"reg"}]
+EOF
+RUN
+
+NAME=sh register names in branch targets and indexed loads
+FILE=hex://0123012e
+ARGS=-a sh -e cfg.bigendian=true
+CMDS=<<EOF
+aoj 2~{[0].dsts[0].name}
+aoj 2~{[1].srcs[0].name}
+EOF
+EXPECT=<<EOF
+r1+0x4
+(word)[r0+r2]
+EOF
+RUN
+
+NAME=sh NEG and NEGC subtract from zero and NOT complements bits
+FILE=hex://2a612b612761
+ARGS=-a sh
+CMDS=<<EOF
+ao 3~type:
+aoj~{[0].srcs[0].name}
+aoj~{[0].dsts[0].name}
+EOF
+EXPECT=<<EOF
+type: sub
+type: sub
+type: not
+r2
+r1
+EOF
+RUN

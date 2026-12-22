@@ -231,7 +231,7 @@ fopen64=func
 func.fopen64.args=2
 func.fopen64.arg.0=const char *,filename
 func.fopen64.arg.1=const char *,mode
-func.fopen64.ret=file*
+func.fopen64.ret=FILE *
 
 stat64=func
 func.stat64.args=2

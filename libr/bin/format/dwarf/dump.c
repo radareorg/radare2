@@ -296,6 +296,7 @@ static const char *dwarf_langs[] = {
 	[DW_LANG_C_plus_plus_14] = "C++14",
 	[DW_LANG_Fortran03] = "Fortran03",
 	[DW_LANG_Fortran08] = "Fortran08",
+	[DW_LANG_Go] = "Go",
 	[DW_LANG_Modula3] = "Modula3",
 	[DW_LANG_OpenCL] = "OpenCL",
 	[DW_LANG_Kotlin] = "Kotlin",

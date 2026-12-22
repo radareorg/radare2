@@ -26,6 +26,22 @@ bool test_space_basic(void) {
 	mu_end;
 }
 
+static bool test_space_controls(void) {
+	RSpaces *sps = r_spaces_new ("fs");
+	RSpace *space = r_spaces_set (sps, "a\x1bX→");
+	mu_assert_notnull (space, "create space");
+	mu_assert_streq (space->name, "a_X→", "filter controls before insertion");
+	mu_assert_ptreq (r_spaces_add (sps, "a\aX→"), space, "reuse the filtered name");
+	mu_assert_ptreq (r_spaces_get (sps, "a_X→"), space, "look up the displayed name");
+	RSpace *other = r_spaces_add (sps, "other__");
+	mu_assert_false (r_spaces_rename (sps, NULL, "other\xc2\x9b"), "reject a filtered name collision");
+	mu_assert_ptreq (r_spaces_get (sps, "other__"), other, "keep existing space");
+	mu_assert_true (r_spaces_rename (sps, NULL, "new\x9bX"), "rename the current space");
+	mu_assert_ptreq (r_spaces_get (sps, "new_X"), space, "index by the filtered name");
+	r_spaces_free (sps);
+	mu_end;
+}
+
 bool test_space_stack(void) {
 	RSpaces *sps = r_spaces_new ("spacename");
 
@@ -114,6 +130,7 @@ bool test_space_event(void) {
 
 int all_tests(void) {
 	mu_run_test (test_space_basic);
+	mu_run_test (test_space_controls);
 	mu_run_test (test_space_stack);
 	mu_run_test (test_space_event);
 	return tests_passed != tests_run;

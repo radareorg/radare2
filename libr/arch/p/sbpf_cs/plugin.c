@@ -1463,38 +1463,21 @@ static void analop_esil(RArchSession *a, RAnalOp *op, cs_insn *insn, ut64 addr) 
 	case BPF_INS_LE64:
 		break; // TODO we are assuming host is LE right now and maybe forever
 	case BPF_INS_BE16:
-	{
-		const char *r0 = REG (0);
-		esilprintf (op, "8,%s,>>,0xff,&,8,%s,<<,0xffff,&,|,%s,=", r0, r0, r0);
-		break;
-	}
 	case BPF_INS_BE32:
-	{
-		const char *r0 = REG (0);
-		esilprintf (op,
-				"0xffffffff,%s,&=,"
-				"24,0xff,%s,&,<<,tmp,=,"
-				"16,0xff,8,%s,>>,&,<<,tmp,|=,"
-				"8,0xff,16,%s,>>,&,<<,tmp,|=,"
-				"0xff,24,%s,>>,&,tmp,|=,tmp,%s,=",
-				r0, r0, r0, r0, r0, r0);
-
-		break;
-	}
-	case BPF_INS_BE64:
-	{
-		const char *r0 = REG (0);
-		esilprintf (op,
-			"56,0xff,%s,&,<<,tmp,=,"
-			"48,0xff,8,%s,>>,&,<<,tmp,|=,"
-			"40,0xff,16,%s,>>,&,<<,tmp,|=,"
-			"32,0xff,24,%s,>>,&,<<,tmp,|=,"
-			"24,0xff,32,%s,>>,&,<<,tmp,|=,"
-			"16,0xff,40,%s,>>,&,<<,tmp,|=,"
-			"8,0xff,48,%s,>>,&,<<,tmp,|=,"
-			"0xff,56,%s,>>,&,tmp,|=,tmp,%s,=",
-			r0, r0, r0, r0, r0, r0, r0, r0, r0);
-
+	case BPF_INS_BE64: {
+		static const ut64 masks[] = { 0x00ff00ff00ff00ffULL, 0x0000ffff0000ffffULL, UT32_MAX };
+		const int width = insn->id == BPF_INS_BE16? 16: insn->id == BPF_INS_BE32? 32: 64;
+		const char *reg = REG (0);
+		esilprintf (op, "%s,", reg);
+		int i;
+		// Swap adjacent groups of 8, 16, then 32 bits as needed.
+		for (i = 0; (8 << i) < width; i++) {
+			const int shift = 8 << i;
+			const ut64 mask = masks[i] & (UT64_MAX >> (64 - width));
+			r_strbuf_appendf (&op->esil, "DUP,0x%" PFMT64x ",&,%d,SWAP,<<,SWAP,%d,SWAP,>>,0x%" PFMT64x ",&,|,",
+				mask, shift, shift, mask);
+		}
+		r_strbuf_appendf (&op->esil, "%s,=", reg);
 		break;
 	}
 		///< Load

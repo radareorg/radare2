@@ -197,8 +197,9 @@ s390_print_insn_with_opcode (bfd_vma memaddr,
       union operand_value val = s390_extract_operand (buffer, operand);
       unsigned long flags = operand->flags;
 
-      if ((flags & S390_OPERAND_INDEX) && val.u == 0)
+      if ((flags & S390_OPERAND_INDEX) && !(flags & S390_OPERAND_VR) && !val.u) {
 	continue;
+      }
       if ((flags & S390_OPERAND_BASE) &&
 	  val.u == 0 && separator == '(')
 	{
@@ -209,7 +210,7 @@ s390_print_insn_with_opcode (bfd_vma memaddr,
       /* For instructions with a last optional operand don't print it
 	 if zero.  */
       if ((opcode->flags & (S390_INSTR_FLAG_OPTPARM | S390_INSTR_FLAG_OPTPARM2))
-	  && val.u == 0
+	  && !(flags & S390_OPERAND_BASE) && !val.u
 	  && opindex[1] == 0)
 	break;
 

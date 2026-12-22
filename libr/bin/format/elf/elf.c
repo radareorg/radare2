@@ -60,6 +60,11 @@ static inline const char *strtab_str(const char *strtab, size_t strtab_size, ut6
 	return (strtab && off < strtab_size)? strtab + off: NULL;
 }
 
+// every record keeps its own copy, so bound the name like the other ELF names do
+static inline void store_versioninfo_name(Sdb *sdb, const char *key, const char *name) {
+	sdb_set_owned (sdb, key, r_str_ndup (name, ELF_STRING_LENGTH), 0);
+}
+
 static bool is_intel(const ELFOBJ *eo) {
 	switch (eo->ehdr.e_machine) {
 	case EM_386:
@@ -555,6 +560,9 @@ static void set_default_value_dynamic_info(ELFOBJ *eo) {
 	di->dt_relrent = 0;
 	di->dt_strsz = 0;
 	di->dt_syment = 0;
+	di->dt_preinit_array = R_BIN_ELF_ADDR_MAX;
+	di->dt_init_array = R_BIN_ELF_ADDR_MAX;
+	di->dt_fini_array = R_BIN_ELF_ADDR_MAX;
 	di->dt_rel = R_BIN_ELF_ADDR_MAX;
 	di->dt_relsz = 0;
 	di->dt_relent = sizeof (Elf_(Rel));
@@ -578,10 +586,6 @@ static void set_default_value_dynamic_info(ELFOBJ *eo) {
 	di->dt_rpath = R_BIN_ELF_XWORD_MAX;
 	di->dt_runpath = R_BIN_ELF_XWORD_MAX;
 	RVecElfOff_init (&di->dt_needed);
-}
-
-static inline size_t get_maximum_number_of_dynamic_entries(ut64 dyn_size) {
-	return dyn_size / sizeof (Elf_(Dyn));
 }
 
 static bool backing_at(ELFOBJ *eo, ut64 vaddr, ut64 *off, ut64 *left);
@@ -615,7 +619,7 @@ static ut64 dyn_link_ptr(ELFOBJ *eo, ut64 tag, ut64 ptr) {
 }
 
 static bool fill_dynamic_entry(ELFOBJ *eo, ut64 entry_offset, Elf_(Dyn) *d) {
-	ut8 sdyn[sizeof (Elf_(Dyn))] = {0};
+	ut8 sdyn[sizeof (Elf_(Dyn))];
 	int len = r_buf_read_at (eo->b, entry_offset, sdyn, sizeof (sdyn));
 	if (len != sizeof (sdyn)) {
 		return false;
@@ -628,20 +632,21 @@ static bool fill_dynamic_entry(ELFOBJ *eo, ut64 entry_offset, Elf_(Dyn) *d) {
 }
 
 static void fill_dynamic_entries(ELFOBJ *eo, ut64 loaded_offset, ut64 dyn_size) {
-	Elf_(Dyn) d = {0};
-	size_t i;
-	size_t number_of_entries = get_maximum_number_of_dynamic_entries(dyn_size);
 	RBinElfDynamicInfo *di = &eo->dyn_info;
+	di->table_offset = loaded_offset;
+	const ut64 number_of_entries = dyn_size / sizeof (Elf_(Dyn));
+	ut64 i;
 
 	for (i = 0; i < number_of_entries; i++) {
-		ut64 entry_offset = loaded_offset + i * sizeof (Elf_(Dyn));
-		if (!fill_dynamic_entry (eo, entry_offset, &d)) {
+		Elf_(Dyn) d;
+		const ut64 offset = i * sizeof (Elf_(Dyn));
+		if (!fill_dynamic_entry (eo, loaded_offset + offset, &d)) {
 			break;
 		}
 
 		switch (d.d_tag) {
 		case DT_NULL:
-			break;
+			return;
 		case DT_PLTRELSZ:
 			di->dt_pltrelsz = d.d_un.d_val;
 			break;
@@ -761,19 +766,31 @@ static void fill_dynamic_entries(ELFOBJ *eo, ut64 loaded_offset, ut64 dyn_size) 
 			break;
 		case DT_INIT:
 			di->dt_init = d.d_un.d_ptr;
+			di->dt_init_slot = offset + sizeof (d.d_tag);
 			break;
 		case DT_FINI:
 			di->dt_fini = d.d_un.d_ptr;
+			di->dt_fini_slot = offset + sizeof (d.d_tag);
+			break;
+		case DT_PREINIT_ARRAY:
+			di->dt_preinit_array = d.d_un.d_ptr;
+			break;
+		case DT_PREINIT_ARRAYSZ:
+			di->dt_preinit_arraysz = d.d_un.d_val;
+			break;
+		case DT_INIT_ARRAY:
+			di->dt_init_array = d.d_un.d_ptr;
+			break;
+		case DT_INIT_ARRAYSZ:
+			di->dt_init_arraysz = d.d_un.d_val;
+			break;
+		case DT_FINI_ARRAY:
+			di->dt_fini_array = d.d_un.d_ptr;
+			break;
+		case DT_FINI_ARRAYSZ:
+			di->dt_fini_arraysz = d.d_un.d_val;
 			break;
 		case DT_DEBUG:
-		case DT_INIT_ARRAY:
-		case DT_FINI_ARRAY:
-		case DT_INIT_ARRAYSZ:
-		case DT_FINI_ARRAYSZ:
-		case DT_PREINIT_ARRAY:
-		case DT_PREINIT_ARRAYSZ:
-			// common dynamic entries in ELF, but we don't need to
-			// do anything with them.
 			break;
 		default:
 			if (d.d_tag >= DT_VERSYM && d.d_tag <= DT_VERNEEDNUM) {
@@ -781,9 +798,6 @@ static void fill_dynamic_entries(ELFOBJ *eo, ut64 loaded_offset, ut64 dyn_size) 
 			} else {
 				R_LOG_DEBUG ("Dynamic tag %" PFMT64d " not handled", (ut64) d.d_tag);
 			}
-			break;
-		}
-		if (d.d_tag == DT_NULL) {
 			break;
 		}
 	}
@@ -976,12 +990,12 @@ static inline ut16 *_parse_edata(ELFOBJ *eo, EDataState *edata_state) {
 	const char *link_section_name = r_str_get (strtab_str (eo->shstrtab, eo->shstrtab_size, link_shdr->sh_name));
 	edata[0] = 0;
 	(void)r_buf_read_at (eo->b, off, edata, sizeof (ut16) * num_entries);
-	sdb_set (sdb, "section_name", section_name, 0);
+	store_versioninfo_name (sdb, "section_name", section_name);
 	sdb_num_set (sdb, "num_entries", num_entries, 0);
 	sdb_num_set (sdb, "addr", shdr->sh_addr, 0);
 	sdb_num_set (sdb, "offset", shdr->sh_offset, 0);
 	sdb_num_set (sdb, "link", shdr->sh_link, 0);
-	sdb_set (sdb, "link_section_name", link_section_name, 0);
+	store_versioninfo_name (sdb, "link_section_name", link_section_name);
 
 	size_t i = num_entries;
 	while (i--) {
@@ -1115,7 +1129,7 @@ static inline bool _maybe_parse_aux_ver_needed_info(ELFOBJ *eo, ParseVernauxStat
 	if (!name) {
 		return false;
 	}
-	char *val = r_str_newf ("%s(%s)", state->tmp_val, name);
+	char *val = r_str_newf ("%s(%.*s)", state->tmp_val, ELF_STRING_LENGTH, name);
 	sdb_set (state->sdb, state->key, val, 0);
 	free (val);
 	state->check_def = false;
@@ -1161,7 +1175,8 @@ static inline bool _maybe_parse_version_definition_info(ELFOBJ *eo, ParseVerDefS
 		if (!name) {
 			return false;
 		}
-		char *fname = r_str_newf ("%s(%s%-*s)", state->tmp_val, name, (int)(12 - strlen (name)),")");
+		const int len = (int)r_str_nlen (name, ELF_STRING_LENGTH);
+		char *fname = r_str_newf ("%s(%.*s%-*s)", state->tmp_val, len, name, 12 - len, ")");
 		sdb_set (state->sdb, state->key, fname, 0);
 		free (fname);
 	}
@@ -1296,7 +1311,7 @@ static inline bool _process_verdef(ELFOBJ *eo, ProcessVerdefState *state) {
 
 		sdb_num_set (sdb_parent, "idx", isum, 0);
 		sdb_num_set (sdb_parent, "parent", j, 0);
-		sdb_set (sdb_parent, "vda_name", &eo->dynstr[aux->vda_name], 0);
+		store_versioninfo_name (sdb_parent, "vda_name", &eo->dynstr[aux->vda_name]);
 		char key[32] = {0};
 		snprintf (key, sizeof (key), "parent%d", j - 1);
 		sdb_ns_set (state->sdb_verdef, key, sdb_parent);
@@ -1368,7 +1383,7 @@ static inline bool _process_verdefs(ELFOBJ *eo, ProcessVerdefsState *state) {
 		sdb_num_set (sdb_verdef, "vd_version", verdef->vd_version, 0);
 		sdb_num_set (sdb_verdef, "vd_ndx", verdef->vd_ndx, 0);
 		sdb_num_set (sdb_verdef, "vd_cnt", verdef->vd_cnt, 0);
-		sdb_set (sdb_verdef, "vda_name", &eo->dynstr[aux.vda_name], 0);
+		store_versioninfo_name (sdb_verdef, "vda_name", &eo->dynstr[aux.vda_name]);
 		sdb_set_owned (sdb_verdef, "flags", get_ver_flags (verdef->vd_flags), 0);
 
 		ProcessVerdefState verdef_state = {
@@ -1445,12 +1460,12 @@ static Sdb *store_versioninfo_gnu_verdef(ELFOBJ *eo, Elf_(Shdr) *shdr, int sz) {
 	Elf_(Shdr) *link_shdr = &eo->shdr[shdr->sh_link];
 	const char *link_section_name = r_str_get (strtab_str (eo->shstrtab, eo->shstrtab_size, link_shdr->sh_name));
 	const char *section_name = r_str_get (strtab_str (eo->shstrtab, eo->shstrtab_size, shdr->sh_name));
-	sdb_set (sdb, "section_name", section_name, 0);
+	store_versioninfo_name (sdb, "section_name", section_name);
 	sdb_num_set (sdb, "entries", shdr->sh_info, 0);
 	sdb_num_set (sdb, "addr", shdr->sh_addr, 0);
 	sdb_num_set (sdb, "offset", shdr->sh_offset, 0);
 	sdb_num_set (sdb, "link", shdr->sh_link, 0);
-	sdb_set (sdb, "link_section_name", link_section_name, 0);
+	store_versioninfo_name (sdb, "link_section_name", link_section_name);
 
 	ProcessVerdefsState state = { .sdb = sdb, .shdr = shdr, .defs = defs, .shsize = shsize };
 	if (!_process_verdefs (eo, &state)) {
@@ -1614,12 +1629,12 @@ static Sdb *store_versioninfo_gnu_verneed(ELFOBJ *eo, Elf_(Shdr) *shdr, int sz) 
 	Elf_(Shdr) *link_shdr = &eo->shdr[shdr->sh_link];
 	const char *link_section_name = r_str_get (strtab_str (eo->shstrtab, eo->shstrtab_size, link_shdr->sh_name));
 	const char *section_name = r_str_get (strtab_str (eo->shstrtab, eo->shstrtab_size, shdr->sh_name));
-	sdb_set (sdb, "section_name", section_name, 0);
+	store_versioninfo_name (sdb, "section_name", section_name);
 	sdb_num_set (sdb, "num_entries", shdr->sh_info, 0);
 	sdb_num_set (sdb, "addr", shdr->sh_addr, 0);
 	sdb_num_set (sdb, "offset", shdr->sh_offset, 0);
 	sdb_num_set (sdb, "link", shdr->sh_link, 0);
-	sdb_set (sdb, "link_section_name", link_section_name, 0);
+	store_versioninfo_name (sdb, "link_section_name", link_section_name);
 
 	if (shdr->sh_offset > eo->size || shdr->sh_offset + shdr->sh_size > eo->size) {
 		sdb_free (sdb);
@@ -3383,16 +3398,33 @@ static bool read_core_note(ELFOBJ *eo, const Elf_(Phdr) *p, ut64 *offset, Elf_(N
 	return true;
 }
 
+// segments do not overlap in the file, so all the note segments of a core fit in it
+static bool core_notes_fit(ELFOBJ *eo, const Elf_(Phdr) *p, ut64 *notes_size) {
+	const ut64 size = r_buf_size (eo->b);
+	if (p->p_offset < size) {
+		*notes_size += R_MIN (p->p_filesz, size - p->p_offset);
+	}
+	if (*notes_size > size) {
+		R_LOG_WARN ("Ignoring overlapping note segments");
+		return false;
+	}
+	return true;
+}
+
 ut8 *Elf_(grab_regstate)(ELFOBJ *eo, int *len) {
 	const reginfo_t *regs = core_reginfo (eo);
 	if (!eo->phdr || !regs) {
 		return NULL;
 	}
+	ut64 notes_size = 0;
 	size_t i;
 	for (i = 0; i < eo->phnum; i++) {
 		Elf_(Phdr) *p = &eo->phdr[i];
 		if (p->p_type != PT_NOTE) {
 			continue;
+		}
+		if (!core_notes_fit (eo, p, &notes_size)) {
+			break;
 		}
 		ut64 offset = 0, desc;
 		Elf_(Nhdr) note;
@@ -4649,130 +4681,53 @@ static bool is_wordable_section(const char *name) {
 	return !!strstr (name, ".rela.");
 }
 
-static void dtproceed(RBinFile *bf, ut64 preinit_addr, ut64 preinit_size, int symtype) {
-	ELFOBJ *eo = R_UNWRAP3 (bf, bo, bin_obj);
-	int big_endian = Elf_(is_big_endian) (eo);
-	ut64 _baddr = Elf_(get_baddr) (bf->bo->bin_obj);
-	ut64 from = Elf_(v2p) (eo, preinit_addr);
-	if (from == UT64_MAX) {
+static bool add_dynamic_entry(ELFOBJ *eo, ut64 addr, ut64 hpaddr, ut64 hvaddr, int type, bool direct) {
+	const bool thumb = direct && eo->ehdr.e_machine == EM_ARM && (addr & 1);
+	if (thumb) {
+		addr &= ~1ULL;
+	}
+	ut64 paddr, left;
+	if (!addr || !backing_at (eo, addr, &paddr, &left) || (!direct && !paddr)) {
+		return false;
+	}
+	RBinAddr *ba = R_NEW0 (RBinAddr);
+	ba->paddr = paddr;
+	ba->vaddr = addr;
+	ba->hpaddr = hpaddr;
+	ba->hvaddr = hvaddr;
+	ba->bits = thumb? 16: R_BIN_ELF_WORDSIZE * 8;
+	ba->type = type;
+	r_list_append (eo->inits, ba);
+	return true;
+}
+
+static void add_dynamic_array(ELFOBJ *eo, ut64 addr, ut64 size, int type) {
+	ut64 at, left;
+	if (size < R_BIN_ELF_WORDSIZE || addr == R_BIN_ELF_ADDR_MAX || !backing_at (eo, addr, &at, &left)) {
 		return;
 	}
-	ut64 to = from + preinit_size;
-	if (to > eo->size) {
-		to = eo->size;
+	ut64 count = R_MIN (size, left) / R_BIN_ELF_WORDSIZE;
+	if (eo->limit > 0 && count > eo->limit) {
+		count = eo->limit;
 	}
-	ut64 at;
-	for (at = from; at < to; at += R_BIN_ELF_WORDSIZE) {
-		ut64 addr = 0;
-		if (R_BIN_ELF_WORDSIZE == 8) {
-			addr = r_buf_read_ble64_at (bf->buf, at, big_endian);
-		} else {
-			addr = r_buf_read_ble32_at (bf->buf, at, big_endian);
-		}
-		if (!addr || addr == UT64_MAX) {
-			R_LOG_DEBUG ("invalid dynamic init address at 0x%08"PFMT64x, at);
+	ut64 i;
+	for (i = 0; i < count; i++) {
+		const ut64 slot = at;
+		const ut64 target = R_BIN_ELF_BREADWORD (eo->b, at);
+		if (target == R_BIN_ELF_ADDR_MAX || !add_dynamic_entry (eo, target, slot, addr + i * R_BIN_ELF_WORDSIZE, type, false)) {
 			break;
 		}
-		ut64 caddr = Elf_(v2p) (eo, addr);
-		if (!caddr || caddr == UT64_MAX) {
-			R_LOG_DEBUG ("v2p failed for 0x%08"PFMT64x, addr);
-			break;
-		}
-		RBinAddr *ba = R_NEW0 (RBinAddr);
-		ba->paddr = caddr;
-		ba->vaddr = addr;
-		ba->hpaddr = at;
-		ba->hvaddr = at + _baddr;
-		ba->bits = R_BIN_ELF_WORDSIZE * 8;
-		ba->type = symtype;
-		r_list_append (eo->inits, ba);
 	}
 }
 
-static bool parse_pt_dynamic(RBinFile *bf, RBinSection *ptr) {
-	ELFOBJ *eo = R_UNWRAP3 (bf, bo, bin_obj);
-	int big_endian = Elf_(is_big_endian) (eo);
-	Elf_(Dyn) entry;
-	ut64 preinit_addr = UT64_MAX;
-	ut64 preinit_size = UT64_MAX;
-	ut64 init_addr = UT64_MAX;
-	ut64 init_size = UT64_MAX;
-	ut64 fini_addr = UT64_MAX;
-	ut64 fini_size = UT64_MAX;
-
-	ut64 paddr = ptr->paddr;
-	ut64 paddr_end = paddr + ptr->size;
-	if (paddr_end > eo->size) {
-		paddr_end = eo->size;
-	}
-	ut64 at;
-	for (at = paddr; at < paddr_end; at += sizeof (Elf_(Dyn))) {
-#if R_BIN_ELF64
-		entry.d_tag = r_buf_read_ble64_at (bf->buf, at, big_endian);
-		if (entry.d_tag == UT64_MAX) {
-			R_LOG_DEBUG ("Corrupted elf tag");
-			break;
-		}
-		entry.d_un.d_val = r_buf_read_ble64_at (bf->buf, at + sizeof (entry.d_tag), big_endian);
-#else
-		entry.d_tag = r_buf_read_ble32_at (bf->buf, at, big_endian);
-		if (entry.d_tag == UT32_MAX) {
-			R_LOG_DEBUG ("Corrupted elf tag");
-			break;
-		}
-		entry.d_un.d_val = r_buf_read_ble32_at (bf->buf, at + sizeof (entry.d_tag), big_endian);
-#endif
-		if (entry.d_tag == DT_NULL) {
-			break;
-		}
-		switch (entry.d_tag) {
-		case DT_RELR:
-			R_LOG_DEBUG ("RELR section found at 0x%08"PFMT64x, (ut64)entry.d_un.d_ptr);
-			eo->dyn_info.dt_relr = dyn_link_ptr (eo, entry.d_tag, entry.d_un.d_ptr);
-			break;
-		case DT_RELRSZ:
-			R_LOG_DEBUG ("RELR section size: 0x%08"PFMT64x, (ut64)entry.d_un.d_val);
-			eo->dyn_info.dt_relrsz = entry.d_un.d_val;
-			break;
-		case DT_RELRENT:
-			R_LOG_DEBUG ("RELR entry size: 0x%08"PFMT64x, (ut64)entry.d_un.d_val);
-			eo->dyn_info.dt_relrent = entry.d_un.d_val;
-			break;
-		// the last value of a repeated tag wins, like in the dynamic linker
-		case DT_INIT_ARRAY:
-			init_addr = entry.d_un.d_val;
-			break;
-		case DT_INIT_ARRAYSZ:
-			init_size = entry.d_un.d_val;
-			break;
-		case DT_FINI_ARRAY:
-			fini_addr = entry.d_un.d_val;
-			break;
-		case DT_FINI_ARRAYSZ:
-			fini_size = entry.d_un.d_val;
-			break;
-		case DT_PREINIT_ARRAY:
-			preinit_addr = entry.d_un.d_val;
-			break;
-		case DT_PREINIT_ARRAYSZ:
-			preinit_size = entry.d_un.d_val;
-			break;
-		default:
-			R_LOG_DEBUG ("add dt.dyn.entry tag=%" PFMT64d " value=0x%08"PFMT64x, (st64)entry.d_tag, (ut64)entry.d_un.d_val);
-			break;
-		}
-	}
-	// expand each array once, repeated tags must not read it again
-	if (preinit_addr != UT64_MAX && preinit_size != UT64_MAX) {
-		dtproceed (bf, preinit_addr, preinit_size, R_BIN_ENTRY_TYPE_PREINIT);
-	}
-	if (init_addr != UT64_MAX && init_size != UT64_MAX) {
-		dtproceed (bf, init_addr, init_size, R_BIN_ENTRY_TYPE_INIT);
-	}
-	if (fini_addr != UT64_MAX && fini_size != UT64_MAX) {
-		dtproceed (bf, fini_addr, fini_size, R_BIN_ENTRY_TYPE_FINI);
-	}
-	return true;
+static void add_dynamic_entries(ELFOBJ *eo, const RBinSection *dyn) {
+	const RBinElfDynamicInfo *di = &eo->dyn_info;
+	// Expand each array once, using the last occurrence of each tag.
+	add_dynamic_array (eo, di->dt_preinit_array, di->dt_preinit_arraysz, R_BIN_ENTRY_TYPE_PREINIT);
+	add_dynamic_array (eo, di->dt_init_array, di->dt_init_arraysz, R_BIN_ENTRY_TYPE_INIT);
+	add_dynamic_array (eo, di->dt_fini_array, di->dt_fini_arraysz, R_BIN_ENTRY_TYPE_FINI);
+	add_dynamic_entry (eo, di->dt_init, di->table_offset + di->dt_init_slot, dyn->vaddr + di->dt_init_slot, R_BIN_ENTRY_TYPE_INIT, true);
+	add_dynamic_entry (eo, di->dt_fini, di->table_offset + di->dt_fini_slot, dyn->vaddr + di->dt_fini_slot, R_BIN_ENTRY_TYPE_FINI, true);
 }
 
 static const char *elf_section_type_tostring(int shtype) {
@@ -4920,7 +4875,7 @@ static bool _add_sections_from_phdr(RBinFile *bf, ELFOBJ *eo, bool *found_load) 
 			// only the first one counts, like in get_dynamic_segment
 			if (!found_dynamic) {
 				found_dynamic = true;
-				parse_pt_dynamic (bf, ptr);
+				add_dynamic_entries (eo, ptr);
 			}
 			break;
 		case PT_LOOS:
@@ -5016,25 +4971,38 @@ static void _add_ehdr_section(RBinFile *bf, ELFOBJ *eo) {
 
 static void add_core_sections(ELFOBJ *eo) {
 	const reginfo_t *regs = core_reginfo (eo);
-	if (eo->ehdr.e_type != ET_CORE || !eo->phdr || !regs) {
+	if (eo->ehdr.e_type != ET_CORE || !eo->phdr) {
 		return;
 	}
 	ut32 first_tid = 0, tid = 0;
+	ut64 notes_size = 0;
 	size_t i;
 	for (i = 0; i < eo->phnum; i++) {
 		Elf_(Phdr) *p = &eo->phdr[i];
 		if (p->p_type != PT_NOTE) {
 			continue;
 		}
+		if (!core_notes_fit (eo, p, &notes_size)) {
+			break;
+		}
 		ut64 offset = 0, desc;
 		Elf_(Nhdr) note;
 		while (read_core_note (eo, p, &offset, &note, &desc)) {
 			const char *name;
 			ut64 size = note.n_descsz;
+			// A signal descriptor can be present without any thread notes.
+			// Do not attribute it to the most recently seen PRSTATUS.
+			const bool signal_info = note.n_type == NT_SIGINFO;
 			switch (note.n_type) {
+			case NT_SIGINFO:
+				if (size < 12) { // signo, errno and code
+					continue;
+				}
+				name = ".note.siginfo";
+				break;
 			case NT_PRSTATUS:
 				tid = 0;
-				if (size < regs->regoffset + regs->regsize) {
+				if (!regs || size < regs->regoffset + regs->regsize) {
 					continue;
 				}
 				tid = r_buf_read_ble32_at (eo->b, desc + (regs->regoffset == 112? 32: 24), eo->endian);
@@ -5057,16 +5025,16 @@ static void add_core_sections(ELFOBJ *eo) {
 			default:
 				continue;
 			}
-			if (!tid || !size) {
+			if ((!signal_info && !tid) || !size) {
 				continue;
 			}
 			int alias;
-			for (alias = 0; alias < (tid == first_tid? 2: 1); alias++) {
+			for (alias = 0; alias < (!signal_info && tid == first_tid? 2: 1); alias++) {
 				RBinSection *section = RVecRBinSection_emplace_back (&eo->cached_sections);
 				if (!section) {
 					return;
 				}
-				section->name = alias? strdup (name): r_str_newf ("%s/%u", name, tid);
+				section->name = (signal_info || alias)? strdup (name): r_str_newf ("%s/%u", name, tid);
 				section->paddr = desc;
 				section->vaddr = desc;
 				section->size = section->vsize = size;
@@ -5265,7 +5233,7 @@ static bool _read_symbols_from_phdr(ELFOBJ *eo, ReadPhdrSymbolState *state) {
 			} else if ((toffset = Elf_(plt_get_import_addr) (eo, i)) == UT64_MAX) {
 				// toffset = 0;
 			}
-			tsize = 16;
+			tsize = Elf_(plt_entry_size) (eo);
 		} else if (type == R_BIN_ELF_ALL_SYMBOLS) {
 			tsize = new_symbol.st_size;
 			toffset = (ut64) new_symbol.st_value;
@@ -5658,11 +5626,11 @@ static void fill_symbol(ELFOBJ *eo, RBinElfSymbol *symbol, RBinSymbol *sym) {
 		vaddr = UT64_MAX;
 		paddr = UT64_MAX;
 	} else if (symbol->st_shndx == SHN_ABS) {
-		// gABI: no relocation moves an absolute value; only a typed one aliasing the file keeps an offset
+		// gABI: no relocation moves an absolute value; only a typed one in a loaded image keeps an offset
 		vaddr = symbol->st_value;
 		paddr = UT64_MAX;
 		const char *type = symbol->type;
-		if (type && (!strcmp (type, R_BIN_TYPE_FUNC_STR) || !strcmp (type, R_BIN_TYPE_OBJECT_STR))) {
+		if (!is_bin_etrel (eo) && type && (!strcmp (type, R_BIN_TYPE_FUNC_STR) || !strcmp (type, R_BIN_TYPE_OBJECT_STR))) {
 			const ut64 offset = Elf_(v2p) (eo, vaddr);
 			if (offset < eo->size) {
 				paddr = offset;
@@ -6038,7 +6006,7 @@ static bool _process_symbols_and_imports_in_section(ELFOBJ *eo, int type, Proces
 			} else if ((toffset = Elf_(plt_get_import_addr) (eo, k)) == UT64_MAX) {
 				// toffset = 0;
 			}
-			tsize = 16;
+			tsize = Elf_(plt_entry_size) (eo);
 		} else {
 			tsize = sym.st_size;
 			toffset = (ut64)sym.st_value;
@@ -6618,11 +6586,15 @@ ut64 Elf_(v2p)(ELFOBJ *eo, ut64 vaddr) {
 }
 
 static bool get_nt_file_maps(ELFOBJ *eo, HtUP *maps_by_addr) {
+	ut64 notes_size = 0;
 	size_t ph;
 	for (ph = 0; ph < eo->phnum; ph++) {
 		Elf_(Phdr) *p = &eo->phdr[ph];
 		if (p->p_type != PT_NOTE) {
 			continue;
+		}
+		if (!core_notes_fit (eo, p, &notes_size)) {
+			break;
 		}
 
 		const size_t elf_nhdr_size = sizeof (Elf_(Nhdr));

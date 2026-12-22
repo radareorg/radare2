@@ -108,3 +108,131 @@ EXPECT=<<EOF
 ffffffff
 EOF
 RUN
+
+NAME=RISC-V ESIL conditional branches and aliases
+FILE=malloc://64
+ARGS=-a riscv -b 32
+CMDS=<<EOF
+wx 63080500 63180500 63480500 6358a000 6368b500 6378b500 0dc1 0de1
+aei
+aer a0=0
+aes
+aer pc
+aer a0=1
+aer pc=0
+aes
+aer pc
+aes
+aer pc
+aer a0=0xffffffff
+aer pc=8
+aes
+aer pc
+aer pc=0xc
+aes
+aer pc
+aer a0=0x80000000
+aer a1=1
+aer pc=0x10
+aes
+aer pc
+aes
+aer pc
+aer a0=1
+aer a1=0x80000000
+aer pc=0x10
+aes
+aer pc
+aer pc=0x14
+aes
+aer pc
+aer a0=0
+aer pc=0x18
+aes
+aer pc
+aer a0=1
+aer pc=0x18
+aes
+aer pc
+aes
+aer pc
+EOF
+EXPECT=<<EOF
+0x00000010
+0x00000004
+0x00000014
+0x00000018
+0x0000001c
+0x00000014
+0x00000024
+0x00000020
+0x00000018
+0x0000003a
+0x0000001a
+0x0000003c
+EOF
+RUN
+
+NAME=RISC-V 32-bit mulh, mulhsu and mulhu with the same operands
+FILE=hex://3395c502b3a6c50233b7c502
+ARGS=-a riscv -b 32
+CMDS=<<EOF
+aei
+ar a0=1
+ar a1=-2
+ar a2=0xffffffff
+3aes
+ar a0
+ar a3
+ar a4
+ar pc=0
+ar a1=-1
+ar a2=2
+3aes
+ar a0
+ar a3
+ar a4
+EOF
+EXPECT=<<EOF
+0x00000000
+0xfffffffe
+0xfffffffd
+0xffffffff
+0xffffffff
+0x00000001
+EOF
+RUN
+
+NAME=RV32 div, rem, divu and remu handle negative inputs, overflow and zero
+FILE=hex://33c5c502b3e6c50233d7c502b3f7c502
+ARGS=-a riscv -b 32
+CMDS=<<EOF
+aei
+ar a1=-7
+ar a2=2
+4aes
+ar~a0,a3,a4,a5
+ar pc=0
+ar a1=0x80000000
+ar a2=-1
+2aes
+ar a0
+ar a3
+ar pc=0
+ar a2=0
+4aes
+ar~a0,a3,a4,a5
+EOF
+EXPECT=<<EOF
+a0 = 0xfffffffd
+a3 = 0xffffffff
+a4 = 0x7ffffffc
+a5 = 0x00000001
+0x80000000
+0x00000000
+a0 = 0xffffffff
+a3 = 0x80000000
+a4 = 0xffffffff
+a5 = 0x80000000
+EOF
+RUN

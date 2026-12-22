@@ -5,7 +5,7 @@
 #include <r_util.h>
 #include <r_types.h>
 
-R_IPI void r_bin_reloc_slot_row(RVecRBinReloc *relocs, const RBinReloc *site, ut64 vaddr);
+R_IPI void r_bin_reloc_slot_row(RVecRBinReloc *relocs, const RBinReloc *site, ut64 vaddr, bool is_slot);
 R_IPI RBinFile *r_bin_file_new(RBin *bin, const char *file, ut64 file_sz, RBinFileOptions *opt, Sdb *sdb, bool steal_ptr);
 R_IPI RBinObject *r_bin_file_object_find_by_id(RBinFile *binfile, ut32 binobj_id);
 R_IPI RVecRBinString *r_bin_file_get_strings(RBinFile *a, int min, int raw, RStrBuf *output);
@@ -67,7 +67,8 @@ static inline HtUP *r_bin_strings_build_index(RVecRBinString *strings) {
 	if (!strings) {
 		return NULL;
 	}
-	HtUP *index = ht_up_new0 ();
+	const size_t count = RVecRBinString_length (strings);
+	HtUP *index = count < UT32_MAX? ht_up_new_size (count + 1, NULL, NULL, NULL): ht_up_new0 ();
 	if (!index) {
 		return NULL;
 	}
@@ -158,11 +159,12 @@ R_IPI bool r_bin_lang_rustv0(const char *sym);
 R_IPI bool r_bin_lang_swift(RBinFile *binfile);
 
 R_IPI void r_bin_class_free(RBinClass *c);
+R_IPI HtPP *r_bin_class_index_new(ut64 count);
 R_IPI RBinSymbol *r_bin_class_add_method(RBinFile *binfile, const char *classname, const char *name, int nargs);
 R_IPI void r_bin_class_add_field(RBinFile *binfile, const char *classname, const char *name);
 
 R_IPI RBinFile *r_bin_file_xtr_load(RBin *bin, RBinXtrPlugin *xtr, const char *filename, RBuffer *buf, ut64 baseaddr, ut64 loadaddr, int idx, int fd, int rawstr);
-R_IPI RBinFile *r_bin_file_new_from_buffer(RBin *bin, const char *file, RBuffer *buf, RBinFileOptions *opt);
+R_IPI RBinFile *r_bin_file_new_from_buffer(RBin *bin, const char *file, RBuffer *buf, RBinFileOptions *opt, ut64 offset);
 
 // state shared by all the LSDAs of one file
 typedef struct r_bin_lsda_parser_t RBinLsdaParser;

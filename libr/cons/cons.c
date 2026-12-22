@@ -625,10 +625,12 @@ R_API bool r_cons_is_interactive(RCons *cons) {
 }
 
 R_API bool r_cons_was_breaked(RCons *cons) {
-	const bool res = r_cons_is_breaked (cons) || cons->context->was_breaked;
-	cons->context->breaked = false;
-	cons->context->was_breaked = false;
-	return res;
+	// Only clear an observed break so a concurrent SIGINT survives a negative poll.
+	if (r_cons_is_breaked (cons) || cons->context->was_breaked) {
+		r_cons_break_clear (cons);
+		return true;
+	}
+	return false;
 }
 
 static inline bool cons_timeout_check_due(ut64 deadline) {
@@ -795,7 +797,9 @@ R_API bool r_cons_enable_mouse(RCons *cons, const bool enable) {
 		cons->mouse = enable;
 	}
 #else
-	if (cons->vtmode == 2) {
+	// the line editor restores the mouse state on every line it reads: only
+	// a change is written, or each command printed escapes into pipes and logs
+	if (cons->vtmode == 2 && enable != cons->mouse) {
 		// 1002 reports motion events while a button is pressed (click+drag)
 		const char *click = enable
 			? (cons->drag_enabled? "\x1b[?1000;1002;1006h": "\x1b[?1000;1006h")

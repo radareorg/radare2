@@ -1,0 +1,36 @@
+NAME=Project ownership round trip, script and diff
+FILE=malloc://256
+CMDS=<<EOF
+mkdir .tmp
+e asm.arch=x86
+e asm.bits=64
+wx 554889e5909090909090909090909090c3
+af
+wx 554889e5909090909090909090909090c3 @ 0x40
+af @ 0x40
+afim Demo App.dll @ 0x40
+afic Demo.View @ 0x40
+prj save .tmp/newprj-owner.prj > /dev/null
+prj r2 .tmp/newprj-owner.prj~afim,afic
+afim- @ 0x40
+afim other
+prj diff .tmp/newprj-owner.prj~afim
+prj load .tmp/newprj-owner.prj > /dev/null
+afim
+afim @ 0x40
+afic @ 0x40
+afim base64:bWV0cm86MA== @ 0x40
+afim @ 0x40
+afic @ 0x40
+rm .tmp/newprj-owner.prj
+EOF
+EXPECT=<<EOF
+'0x00000040'afim base64:RGVtbyBBcHAuZGxs
+'0x00000040'afic base64:RGVtby5WaWV3
+'0x00000000'afim base64:b3RoZXI=
+'0x00000040'afim-
+Demo App.dll
+Demo.View
+metro:0
+EOF
+RUN

@@ -29,6 +29,7 @@ typedef enum {
 #define R_ARCH_INFO_ISVM 512
 #define R_ARCH_INFO_WODST 1024 // arithmetic ops do not implicitly read dst
 #define R_ARCH_INFO_ASM_RELAX 2048 // instruction sizes can change as labels resolve
+#define R_ARCH_INFO_DATA_ADDR_BITS 4096 // linear ESIL data address width from addr_bits
 
 // base + reg + regdelta * mul + delta
 typedef struct r_arch_value_t {
@@ -106,6 +107,7 @@ typedef enum {
 	R_ARCH_OP_MASK_OPEX  = 8, // fills RAnalop->opex info
 	R_ARCH_OP_MASK_DISASM = 16, // fills mnemonic, including the invalid-instruction fallback
 	R_ARCH_OP_MASK_STATEFUL = 32, // let arch plugins keep cross-insn states. useful for linear code. not included in MASK_ALL
+	R_ARCH_OP_MASK_PACKET = 64, // request packet OPEX without scalar operand details
 	R_ARCH_OP_MASK_ALL   = 1 | 2 | 4 | 8 | 16
 } RAnalOpMask;
 

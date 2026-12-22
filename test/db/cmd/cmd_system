@@ -14,6 +14,17 @@ yeah
 EOF
 RUN
 
+NAME=! runs a relative executable with arguments
+REQUIRE=unix
+FILE=-
+CMDS=!./scripts/r2pm/"run probe" "one two"
+EXPECT=<<EOF
+argc=1
+<one two>
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=system shell owns conditional operators
 FILE=malloc://512
 CMDS=<<EOF
@@ -100,5 +111,25 @@ CMDS=<<EOF
 EOF
 EXPECT=<<EOF
 World
+EOF
+RUN
+
+NAME=:: runs the command and prints its output
+FILE=-
+TIMEOUT=10
+CMDS=<<EOF
+::?e hello
+:: ?e again
+$nested=::?e nested
+::$nested
+:::?e ignored
+::
+?e done
+EOF
+EXPECT=<<EOF
+hello
+again
+nested
+done
 EOF
 RUN

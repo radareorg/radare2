@@ -58,12 +58,17 @@ mg?
 ?v $?
 EOF2
 EXPECT=<<EOF2
-| mc [file]  cat: Show the contents of the given file
+Usage: mc[jv] file  print file contents
+| mc /foo                        print file
+| mcj /foo [offset]              print a block as hex JSON
+| mcvj /foo index [offset [id]]  print a retained version block
 0x0
-| mg /foo [offset [size]]                    dump file to disk; size 0 reads to EOF (supports base64:)
-| mg /directory                              recursively dump a directory into the current directory
-| mgx /mount id output|- [chain|contiguous]  recover an entry; retain and report readable partial output
-| mgv version:ref output|-                   export a file version referenced by mivj
+Usage: mg[vx] path  dump or recover files
+| mg /foo [offset [size]]     dump file to current directory
+| mg /dir                     dump directory recursively
+| mgv version:ref output|-    export a retained version
+| mgx /mount id out|- [mode]  recover a deleted file
+| mgxj /mount id [mode]       recover as JSON
 0x0
 EOF2
 EXPECT_ERR=
@@ -683,7 +688,7 @@ EXPECT=<<EOF2
 rejected
 unmounted
 unmounted
-| m- /  umount given path (also m-/)
+| m- /path  umount path
 0x0
 EOF2
 EXPECT_ERR=
@@ -1602,4 +1607,161 @@ EXPECT=<<EOF2
 hey
 
 EOF2
+RUN
+
+NAME=mdj reports ISO file sizes from directory records
+FILE=bins/fs/iso-joliet-rockridge.iso
+ARGS=-n
+CMDS=<<EOF
+m /img iso9660 0
+mdj /img
+EOF
+EXPECT=<<EOF
+[{"type":"directory","size":0,"name":"."},{"type":"directory","size":0,"name":".."},{"type":"file","size":16,"name":"A"}]
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=mdj lists tar children at a nonzero offset without matching sibling prefixes
+FILE=malloc://4096
+CMDS=<<EOF
+s 5
+w ./doc/first
+w 00000000005 @ 5+124
+w ustar @ 5+257
+w hello @ 5+512
+w docs/other @ 5+1024
+w 00000000000 @ 5+1024+124
+w ustar @ 5+1024+257
+w file @ 5+1536
+w 00000000000 @ 5+1536+124
+w ustar @ 5+1536+257
+w doc/nested @ 5+1536+345
+m /img tar 5
+mdj /img/doc
+mdj /img/doc/nested
+mc /img/doc/first
+mdj /img/missing
+EOF
+EXPECT=<<EOF
+[{"type":"file","size":5,"name":"first"},{"type":"directory","size":0,"name":"nested"}]
+[{"type":"file","size":0,"name":"file"}]
+hello
+[]
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid path
+EOF
+RUN
+
+NAME=mcj pages member bytes including EOF and accepts base64 paths
+FILE=malloc://512
+CMDS=<<EOF
+m /tmp tmp
+mw /tmp/data abcde
+mw /tmp/empty
+b 3
+mcj /tmp/data
+mcj base64:L3RtcC9kYXRh 3
+mcj /tmp/data 5
+mcj /tmp/empty
+mcj /tmp/data 6
+mcj /tmp/missing
+EOF
+EXPECT=<<EOF
+{"size":5,"offset":0,"hex":"616263","next_offset":3}
+{"size":5,"offset":3,"hex":"6465"}
+{"size":5,"offset":5,"hex":""}
+{"size":0,"offset":0,"hex":""}
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Member offset exceeds file size
+ERROR: Cannot open filesystem member
+EOF
+RUN
+
+NAME=ZIP reads deflated class bytes at a nonzero mount offset
+FILE=hex://99999999504b030414000000080051648e5db0bddd1b0c0000000a00000009000000612f622e636c6173733bf56fd73e06412563975000504b0102140314000000080051648e5db0bddd1b0c0000000a000000090000000000000000000000800100000000612f622e636c617373504b0506000000000100010037000000330000000000
+CMDS=<<EOF
+m /z zip 4
+mdj /z/a
+b 4
+mcj /z/a/b.class 0
+mcj /z/a/b.class 7
+mcj /z/a/b.class 10
+EOF
+EXPECT=<<EOF
+[{"type":"file","size":10,"name":"b.class"}]
+{"size":10,"offset":0,"hex":"cafebabe","next_offset":4}
+{"size":10,"offset":7,"hex":"334455"}
+{"size":10,"offset":10,"hex":""}
+EOF
+RUN
+
+NAME=tar member size wrapping the offset back to its own header
+FILE=malloc://3072
+CMDS=<<EOF
+w a.txt
+w 00000000005 @ 124
+w ustar @ 257
+w first @ 512
+w b.txt @ 1024
+w 00000000005 @ 1024+124
+w ustar @ 1024+257
+w other @ 1536
+m /good tar 0
+md /good
+mc /good/b.txt
+m-/good
+w 37777777000 @ 1024+124
+m /loop tar 0
+?e done
+EOF
+EXPECT=<<EOF
+f a.txt
+f b.txt
+other
+done
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=cpio member size wrapping the offset back to its own header
+FILE=malloc://512
+CMDS=<<EOF
+wx c771 @ 0
+wx 0600 @ 20
+wx 0500 @ 24
+w a.txt @ 26
+w first @ 32
+wx c771 @ 38
+wx 0600 @ 58
+wx ffffe0ff @ 60
+w b.txt @ 64
+wx c771 @ 76
+wx 0b00 @ 96
+w TRAILER!!! @ 102
+m /loop cpio 0
+?e done
+EOF
+EXPECT=<<EOF
+done
+EOF
+RUN
+
+NAME=Verbose deleted entries keep the directory and ID selectors separate from mdx
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+mdxvj /root/Docs~{[0].name}
+mdxvj /root 958~{[0].id}
+mdxv /root 0~?Lost
+mdxj /root/Docs
+EOF2
+EXPECT=<<EOF2
+Lost
+959
+1
+[{"type":"file","size":515,"name":"Lost","id":961,"deleted":true,"flags":3}]
+EOF2
+EXPECT_ERR=
 RUN

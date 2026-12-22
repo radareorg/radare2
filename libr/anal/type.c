@@ -80,7 +80,7 @@ static void load_type_bundle(RAnal *anal, const char *names, Sdb *loaded) {
 		}
 		if (state == 1) {
 			load_types_from (anal, "%s", name);
-			load_types_from (anal, "%s-%d", name, anal->config->bits);
+			load_types_from (anal, "%s-%d", name, r_anal_type_word_bits (anal));
 			sdb_num_set (loaded, name, 2, 0);
 			free (r_list_pop_head (pending));
 			continue;
@@ -141,7 +141,7 @@ R_API void r_anal_types_prepare(RAnal *anal) {
 	R_RETURN_IF_FAIL (anal && anal->config && anal->sdb_types);
 	RAnalPriv *priv = R_ANAL_PRIV (anal);
 	const char *arch = anal->config->arch;
-	const int bits = anal->config->bits;
+	const int bits = r_anal_type_word_bits (anal);
 	const char *os = anal->config->os;
 	const bool merge = !priv->types_loaded_bits && !sdb_isempty (anal->sdb_types);
 
@@ -194,7 +194,7 @@ R_API void r_anal_types_reload(RAnal *anal, const char *dir_prefix, const char *
 		priv->types_dirty = true;
 	}
 	const char *arch = anal->config->arch;
-	const int bits = anal->config->bits;
+	const int bits = r_anal_type_word_bits (anal);
 	// Check if types need to be reloaded due to bits change
 	if (!priv->types_dirty && priv->types_loaded_bits == bits) {
 		return;
@@ -257,7 +257,7 @@ R_API ut64 r_anal_type_bitsize(RAnal *anal, const char *type) {
 	ut64 bits = r_type_get_bitsize (anal->sdb_types, type);
 	if (bits && strchr (effective, '*')) {
 		const ut64 pointer_bits = r_type_get_bitsize (anal->sdb_types, "void *");
-		if (r_mul_overflow (bits / pointer_bits, (ut64)anal->config->bits, &bits)) {
+		if (r_mul_overflow (bits / pointer_bits, (ut64)r_anal_type_word_bits (anal), &bits)) {
 			bits = 0;
 		}
 	}
@@ -268,84 +268,69 @@ R_API ut64 r_anal_type_bitsize(RAnal *anal, const char *type) {
 
 R_API void r_anal_remove_parsed_type(RAnal *anal, const char *name) {
 	R_RETURN_IF_FAIL (anal && name);
-	Sdb *TDB = anal->sdb_types;
-	if (!sdb_const_get (TDB, name, 0)) {
-		return;
-	}
-	// r_type_del drops the subkeys of the type, sweeping the whole database for them was quadratic
-	r_type_del (TDB, name);
+	r_type_del (anal->sdb_types, name);
 }
 
-typedef struct {
-	const char *key;
-	const char *value;
-	bool append;
-	bool definition;
-} ParsedTypeRow;
-
-R_VEC_TYPE (RVecParsedTypeRow, ParsedTypeRow);
+// Metadata can precede its definition, so remove old types while packing key\0value\0 pairs.
+static char *prepare_type_rows(Sdb *types, char *data) {
+	char *out = data;
+	char *line = data;
+	while (line && *line) {
+		char *row = line;
+		char *eq = row + strcspn (row, "=\r\n");
+		line = r_str_nextword (eq, '\n');
+		if (*eq != '=') {
+			continue;
+		}
+		*eq = 0;
+		const bool append = *row == '[';
+		const char *key = append? r_str_skip_prefix (row, "[+]"): row;
+		char *value = eq + 1;
+		char *end = line? line - 1: value + strlen (value);
+		if (line && end > value && end[-1] == '\r') {
+			end--;
+			*end = 0;
+		}
+		const size_t len = end - value;
+		if (!*key || *key == '[' || eq - key >= SDB_KSZ || len >= SDB_VSZ) {
+			continue;
+		}
+		if (!append && len >= 4 && len <= 7
+				&& R_STR_CMP_ANY (value, "type", "struct", "union", "enum", "typedef", "func")) {
+			r_type_del (types, key);
+		}
+		const size_t size = end - row + 1;
+		if (out != row) {
+			memmove (out, row, size);
+		}
+		out += size;
+	}
+	return out;
+}
 
 R_IPI bool r_anal_types_save(RAnal *anal, R_OWNED char *data) {
 	if (!data) {
 		return false;
 	}
-	RVecParsedTypeRow rows = {0};
-	char *line = data;
-	while (line && *line) {
-		char *eq = line + strcspn (line, "=\r\n");
-		if (*eq != '=') {
-			line = strchr (eq, '\n');
-			line = line? line + 1: NULL;
-			continue;
-		}
-		*eq = 0;
-		const bool append = *line == '[' && r_str_startswith (line, "[+]");
-		const char *key = line + (append? 3: 0);
-		char *value = eq + 1;
-		char *end = strchr (value, '\n');
-		line = end? end + 1: NULL;
-		if (!end) {
-			end = value + strlen (value);
-		} else if (end > value && end[-1] == '\r') {
-			end--;
-		}
-		*end = 0;
-		const size_t len = end - value;
-		if (!*key || *key == '[' || eq - key >= SDB_KSZ || len >= SDB_VSZ) {
-			continue;
-		}
-		ParsedTypeRow *row = RVecParsedTypeRow_emplace_back (&rows);
-		if (!row) {
-			RVecParsedTypeRow_fini (&rows);
-			free (data);
-			return false;
-		}
-		row->key = key;
-		row->value = value;
-		row->append = append;
-		row->definition = !append && len >= 4 && len <= 7
-			&& R_STR_CMP_ANY (value, "type", "struct", "union", "enum", "typedef", "func");
-	}
 	r_anal_types_prepare (anal);
-	// A definition may list its metadata before its primary key.
-	const ParsedTypeRow *row;
-	R_VEC_FOREACH (&rows, row) {
-		if (row->definition) {
-			r_anal_remove_parsed_type (anal, row->key);
-		}
-	}
 	Sdb *types = anal->sdb_types;
-	R_VEC_FOREACH (&rows, row) {
-		if (row->append) {
-			// The TCC parser emits one array item per field or enum member.
-			sdb_array_add (types, row->key, row->value, 0);
+	const char *end = prepare_type_rows (types, data);
+	bool success = true;
+	char *row = data;
+	while (row < end && success) {
+		char *value = r_str_tok_next (row);
+		if (*row == '[') {
+			// TCC emits one [+] row per member, including duplicates.
+			const char *key = row + strlen ("[+]");
+			success = sdb_array_contains (types, key, value, NULL)
+				|| sdb_array_insert (types, key, -1, value, 0);
 		} else {
-			sdb_set (types, row->key, row->value, 0);
+			success = sdb_set (types, row, value, 0);
 		}
+		row = r_str_tok_next (value);
 	}
-	RVecParsedTypeRow_fini (&rows);
 	free (data);
-	return true;
+	return success;
 }
 
 R_API void r_anal_save_parsed_type(RAnal *anal, const char *parsed) {
@@ -365,14 +350,7 @@ R_API bool r_anal_import_c_decls(RAnal *anal, const char *decls, char **errmsg) 
 		}
 		return false;
 	}
-	char *error_msg = NULL;
-	const bool success = r_anal_types_save (anal, r_anal_cparse (anal, decls, &error_msg));
-	if (errmsg) {
-		*errmsg = error_msg;
-	} else {
-		free (error_msg);
-	}
-	return success;
+	return r_anal_types_save (anal, r_anal_cparse (anal, decls, errmsg));
 }
 
 static ut64 typecmp_val(const void *a) {

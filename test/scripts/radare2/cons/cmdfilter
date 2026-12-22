@@ -6,6 +6,8 @@ f filter.plain
 b64:ZiBmaWx0ZXIuc2NyaXB0
 b64:'ZiBmaWx0ZXIucmF3NjQ=
 ec comment green; f filter.separator
+ec ?* && f filter.conditional
+ec comment blue || f filter.conditional_or
 ec comment `f filter.substitution`
 ec comment $(f filter.nested_plain)red
 ec comment $('f filter.nested_quote)red

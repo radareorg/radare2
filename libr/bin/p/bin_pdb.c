@@ -179,35 +179,30 @@ static char *types(RBinFile *bf) {
 
 	// Get the TPI stream from the streams list
 	STpiStream *tpi_stream = pdb_stream_at (obj->pdb.pdb_streams, ePDB_STREAM_TPI);
-	if (!tpi_stream || !tpi_stream->types) {
+	if (!tpi_stream) {
 		r_strbuf_free (sb);
 		return NULL;
 	}
 
 	// Iterate through all types and extract struct/union/enum definitions
-	RListIter *it = r_list_iterator (tpi_stream->types);
-	while (r_list_iter_next (it)) {
-		SType *type = r_list_iter_get (it);
-		if (!type) {
-			continue;
-		}
-
+	SType *type;
+	R_VEC_FOREACH (&tpi_stream->types, type) {
 		STypeInfo *type_info = &type->type_data;
 		switch (type_info->leaf_type) {
 		case eLF_STRUCTURE:
 		case eLF_CLASS: {
 			char *name = NULL;
 			char *name_to_free = NULL;
-			if (type_info->get_name) {
-				type_info->get_name (tpi_stream, type_info, &name);
+			if (type_info->cb->get_name) {
+				type_info->cb->get_name (tpi_stream, type_info, &name);
 			}
 			if (!name) {
 				name = name_to_free = r_str_newf ("struct_0x%x", type->tpi_idx);
 			}
 			r_strbuf_appendf (sb, "struct %s {\n", name);
-			if (type_info->get_members) {
+			if (type_info->cb->get_members) {
 				RList *members = NULL;
-				type_info->get_members (tpi_stream, type_info, &members);
+				type_info->cb->get_members (tpi_stream, type_info, &members);
 				if (members) {
 					RListIter *member_it = r_list_iterator (members);
 					while (r_list_iter_next (member_it)) {
@@ -215,11 +210,11 @@ static char *types(RBinFile *bf) {
 						if (member_info && member_info->leaf_type == eLF_MEMBER) {
 							char *member_name = NULL;
 							char *member_type = NULL;
-							if (member_info->get_name) {
-								member_info->get_name (tpi_stream, member_info, &member_name);
+							if (member_info->cb->get_name) {
+								member_info->cb->get_name (tpi_stream, member_info, &member_name);
 							}
-							if (member_info->get_print_type) {
-								member_info->get_print_type (tpi_stream, member_info, &member_type);
+							if (member_info->cb->get_print_type) {
+								member_info->cb->get_print_type (tpi_stream, member_info, &member_type);
 							}
 							if (member_name && member_type) {
 								r_strbuf_appendf (sb, "  %s %s;\n", member_type, member_name);
@@ -236,16 +231,16 @@ static char *types(RBinFile *bf) {
 		case eLF_UNION: {
 			char *name = NULL;
 			char *name_to_free = NULL;
-			if (type_info->get_name) {
-				type_info->get_name (tpi_stream, type_info, &name);
+			if (type_info->cb->get_name) {
+				type_info->cb->get_name (tpi_stream, type_info, &name);
 			}
 			if (!name) {
 				name = name_to_free = r_str_newf ("union_0x%x", type->tpi_idx);
 			}
 			r_strbuf_appendf (sb, "union %s {\n", name);
-			if (type_info->get_members) {
+			if (type_info->cb->get_members) {
 				RList *members = NULL;
-				type_info->get_members (tpi_stream, type_info, &members);
+				type_info->cb->get_members (tpi_stream, type_info, &members);
 				if (members) {
 					RListIter *member_it = r_list_iterator (members);
 					while (r_list_iter_next (member_it)) {
@@ -253,11 +248,11 @@ static char *types(RBinFile *bf) {
 						if (member_info && member_info->leaf_type == eLF_MEMBER) {
 							char *member_name = NULL;
 							char *member_type = NULL;
-							if (member_info->get_name) {
-								member_info->get_name (tpi_stream, member_info, &member_name);
+							if (member_info->cb->get_name) {
+								member_info->cb->get_name (tpi_stream, member_info, &member_name);
 							}
-							if (member_info->get_print_type) {
-								member_info->get_print_type (tpi_stream, member_info, &member_type);
+							if (member_info->cb->get_print_type) {
+								member_info->cb->get_print_type (tpi_stream, member_info, &member_type);
 							}
 							if (member_name && member_type) {
 								r_strbuf_appendf (sb, "  %s %s;\n", member_type, member_name);
@@ -274,16 +269,16 @@ static char *types(RBinFile *bf) {
 		case eLF_ENUM: {
 			char *name = NULL;
 			char *name_to_free = NULL;
-			if (type_info->get_name) {
-				type_info->get_name (tpi_stream, type_info, &name);
+			if (type_info->cb->get_name) {
+				type_info->cb->get_name (tpi_stream, type_info, &name);
 			}
 			if (!name) {
 				name = name_to_free = r_str_newf ("enum_0x%x", type->tpi_idx);
 			}
 			r_strbuf_appendf (sb, "enum %s {\n", name);
-			if (type_info->get_members) {
+			if (type_info->cb->get_members) {
 				RList *members = NULL;
-				type_info->get_members (tpi_stream, type_info, &members);
+				type_info->cb->get_members (tpi_stream, type_info, &members);
 				if (members) {
 					RListIter *member_it = r_list_iterator (members);
 					while (r_list_iter_next (member_it)) {
@@ -291,11 +286,11 @@ static char *types(RBinFile *bf) {
 						if (member_info && member_info->leaf_type == eLF_ENUMERATE) {
 							char *enum_name = NULL;
 							int enum_val = 0;
-							if (member_info->get_name) {
-								member_info->get_name (tpi_stream, member_info, &enum_name);
+							if (member_info->cb->get_name) {
+								member_info->cb->get_name (tpi_stream, member_info, &enum_name);
 							}
-							if (member_info->get_val) {
-								member_info->get_val (tpi_stream, member_info, &enum_val);
+							if (member_info->cb->get_val) {
+								member_info->cb->get_val (tpi_stream, member_info, &enum_val);
 							}
 							if (enum_name) {
 								r_strbuf_appendf (sb, "  %s = %d,\n", enum_name, enum_val);

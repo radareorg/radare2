@@ -1,4 +1,4 @@
-/* radare - LGPL - Copyright 2002-2025 - pancake, condret, unlogic */
+/* radare - LGPL - Copyright 2002-2026 - pancake, condret, unlogic, hakarrr, GeneralTony007 */
 /* Based on work from Bas Wijnen <wijnen@debian.org>, Jan Wilmans <jw@dds.nl> */
 
 #include <r_arch.h>
@@ -33,19 +33,34 @@ static void write_byte(PluginData *pd, int b) {
 #define Z80_SET_BASE 0xC0 /* Base opcode for SET instruction */
 #define Z80_INDEXED_PREFIX_CB 0xCB /* Indexed addressing CB prefix */
 #define Z80_INDEXED_PREFIX_ED 0xED /* Extended instructions prefix */
-#define Z80_RL_HL 0x16 /* RL [hl] opcode */
-#define Z80_SLA_HL 0x26 /* SLA [hl] opcode */
-#define Z80_SLL_HL 0x36 /* SLL [hl] opcode */
+
+static bool rd_bounded_expr(PluginData *pd, const char *expr, char delimiter, int min, int max, ut32 literal_max, int *value) {
+	int valid;
+	pd->literal_max = literal_max;
+	*value = rd_expr (pd, &expr, delimiter, &valid, pd->sp);
+	pd->literal_max = 0;
+	if (pd->sizing) {
+		return true;
+	}
+	if (!valid) {
+		return false;
+	}
+	if (!R_BETWEEN (min, *value, max)) {
+		R_LOG_DEBUG ("Operand out of range: %d", *value);
+		return false;
+	}
+	return true;
+}
+
+static bool rd_index_displacement(PluginData *pd, int *displacement) {
+	*displacement = 0;
+	return !pd->indexjmp || rd_bounded_expr (pd, pd->indexjmp, ')', ST8_MIN, ST8_MAX, ST32_MAX, displacement);
+}
 
 static void emit_indexed_cb(PluginData *pd, int opcode) {
-	int displacement = 0;
-	if (pd->indexjmp) {
-		const char *expr = pd->indexjmp;
-		int valid;
-		displacement = rd_expr (pd, &expr, ')', &valid, pd->sp);
-		if (!valid && !pd->sizing) {
-			return;
-		}
+	int displacement;
+	if (!rd_index_displacement (pd, &displacement)) {
+		return;
 	}
 	wrtb (pd->indexed);
 	wrtb (Z80_INDEXED_PREFIX_CB);
@@ -54,24 +69,10 @@ static void emit_indexed_cb(PluginData *pd, int opcode) {
 	pd->indexed = 0;
 }
 
-static inline void emit_indexed_bitop(PluginData *pd, int base_opcode, int bit_num) {
-	emit_indexed_cb (pd, base_opcode + (bit_num << 3) + Z80_HL_ENCODING);
-}
-
 /* Helper function to emit ED-prefixed two-byte opcode */
 static inline void emit_ed_opcode(PluginData *pd, int opcode) {
 	wrtb (Z80_INDEXED_PREFIX_ED);
 	wrtb (opcode);
-}
-
-/* Helper function to emit CB-prefixed shift/rotate operations with optional indexing */
-static inline void emit_cb_shift(PluginData *pd, int r, int indexed_opcode, int base_opcode) {
-	if (r == 7 && pd->indexed) {
-		emit_indexed_cb (pd, indexed_opcode);
-	} else {
-		wrtb (Z80_INDEXED_PREFIX_CB);
-		wrtb (base_opcode + (r - 1));
-	}
 }
 
 /* Helper function to set invalid flag */
@@ -80,6 +81,13 @@ static inline int set_invalid(int *valid) {
 		*valid = 0;
 	}
 	return 0;
+}
+
+static int narrow_expr(PluginData *pd, st64 value, int *valid) {
+	if (pd->literal_max && !R_BETWEEN (ST32_MIN, value, ST32_MAX)) {
+		return set_invalid (valid);
+	}
+	return (st32)(ut32)value;
 }
 
 /* Helper function to set index register (IX or IY) */
@@ -147,21 +155,28 @@ static const char *mnemonics[] = {
 static int do_rd_expr(PluginData *pd, const char **p, char delimiter, int *valid, int level,
 	int *check);
 
-static int rd_number(PluginData *pd, const char **p, const char **endp, int base) {
+static int rd_number(PluginData *pd, const char **p, const char **endp, int base, int *valid) {
 	ut32 result = 0;
 	char num[] = "0123456789abcdefghijklmnopqrstuvwxyz";
 	num[base] = '\0';
 	char *c;
 	*p = delspc (*p);
+	const char *start = *p;
+	bool overflow = false;
 	while (**p && (c = strchr (num, tolower ((const unsigned char)**p)))) {
-		result = result * base + (c - num);
+		const ut32 digit = c - num;
+		if (pd->literal_max && valid && result > (pd->literal_max - digit) / base) {
+			overflow = true;
+		}
+		result = result * base + digit;
 		(*p)++;
 	}
 	if (endp) {
 		*endp = *p;
 	}
+	const bool missing_digits = pd->literal_max && !endp && *p == start;
 	*p = delspc (*p);
-	return (int)result;
+	return overflow || missing_digits? set_invalid (valid): (int)result;
 }
 
 static int rd_otherbasenumber(PluginData *pd, const char **p, int *valid) {
@@ -179,7 +194,7 @@ static int rd_otherbasenumber(PluginData *pd, const char **p, int *valid) {
 	if (base < 2) {
 		return set_invalid (valid);
 	}
-	return rd_number (pd, p, NULL, base);
+	return rd_number (pd, p, NULL, base, valid);
 }
 
 static int rd_character(PluginData *pd, const char **p, int *valid) {
@@ -292,7 +307,7 @@ static int rd_label(PluginData *pd, const char **p, bool *exists, struct label *
 	}
 	for (s = level; s >= 0; s--) {
 		if (check_label (pd, pd->stack[s].labels, p, &l,
-			(**p == '.' && s == pd->sp)? previous: NULL, 0)) {
+			(**p == '.' && s == pd->sp)? previous: NULL, s == 0)) {
 			break;
 		}
 	}
@@ -310,7 +325,7 @@ static inline int rd_suffixed_number(PluginData *pd, const char **p, int base, i
 	const char *p0 = *p, *p2;
 	const char *p1;
 	int v;
-	rd_number (pd, p, &p1, 36); /* Advance to end of numeric string */
+	rd_number (pd, p, &p1, 36, NULL); /* Advance to end of numeric string */
 	p1--; /* Last character in numeric string */
 	switch (*p1) {
 	case 'h':
@@ -335,7 +350,7 @@ static inline int rd_suffixed_number(PluginData *pd, const char **p, int base, i
 		p1++;
 		break;
 	}
-	v = rd_number (pd, &p0, &p2, base);
+	v = rd_number (pd, &p0, &p2, base, valid);
 	if (p1 != p2) {
 		if (valid) {
 			*valid = 0;
@@ -364,7 +379,7 @@ static inline int rd_ampersand_number(PluginData *pd, const char **p, int *valid
 		return set_invalid (valid);
 	}
 	(*p)++;
-	return rd_number (pd, p, NULL, base);
+	return rd_number (pd, p, NULL, base, valid);
 }
 
 static int rd_value(PluginData *pd, const char **p, int *valid, int level, int *check) {
@@ -395,20 +410,20 @@ static int rd_value(PluginData *pd, const char **p, int *valid, int level, int *
 	case '(':
 		(*p)++;
 		dummy_check = 0;
-		retval = not ^ (sign *do_rd_expr (pd, p, ')', valid, level, &dummy_check));
+		v = do_rd_expr (pd, p, ')', valid, level, &dummy_check);
 		if (**p != ')') {
 			return set_invalid (valid);
 		}
 		++*p;
-		return retval;
+		return not ^ narrow_expr (pd, (st64)sign * v, valid);
 	case '0':
 		if ((*p)[1] == 'x') {
 			(*p) += 2;
-			return not ^ (sign *rd_number (pd, p, NULL, 0x10));
+			return not ^ narrow_expr (pd, (st64)sign * rd_number (pd, p, NULL, 0x10, valid), valid);
 		}
 		if ((*p)[1] == 'b' && isdigit ((ut8)(*p)[2])) {
 			(*p) += 2;
-			return not ^ (sign *rd_number (pd, p, NULL, 2));
+			return not ^ narrow_expr (pd, (st64)sign * rd_number (pd, p, NULL, 2, valid), valid);
 		}
 		base = 8; /* If first digit it 0, assume octal unless suffix */
 		/* fall through */
@@ -421,21 +436,21 @@ static int rd_value(PluginData *pd, const char **p, int *valid, int level, int *
 	case '7':
 	case '8':
 	case '9':
-		return not ^ (sign *rd_suffixed_number (pd, p, base, valid));
+		return not ^ narrow_expr (pd, (st64)sign * rd_suffixed_number (pd, p, base, valid), valid);
 	case '$':
 		++*p;
 		*p = delspc (*p);
 		p0 = *p;
-		v = rd_number (pd, &p0, &p2, 0x10);
+		v = rd_number (pd, &p0, &p2, 0x10, valid);
 		if (p2 == *p) {
 			v = pd->baseaddr;
 		} else {
 			*p = p2;
 		}
-		return not ^ (sign *v);
+		return not ^ narrow_expr (pd, (st64)sign * v, valid);
 	case '%':
 		(*p)++;
-		return not ^ (sign *rd_number (pd, p, NULL, 2));
+		return not ^ narrow_expr (pd, (st64)sign * rd_number (pd, p, NULL, 2, valid), valid);
 	case '\'':
 	case '"':
 		{
@@ -452,12 +467,12 @@ static int rd_value(PluginData *pd, const char **p, int *valid, int level, int *
 			return retval;
 		}
 	case '@':
-		return not ^ (sign *rd_otherbasenumber (pd, p, valid));
+		return not ^ narrow_expr (pd, (st64)sign * rd_otherbasenumber (pd, p, valid), valid);
 	case '?':
 		rd_label (pd, p, &exist, NULL, level);
 		return not ^ (sign *exist);
 	case '&':
-		return not ^ (sign *rd_ampersand_number (pd, p, valid));
+		return not ^ narrow_expr (pd, (st64)sign * rd_ampersand_number (pd, p, valid), valid);
 	default:
 		exist = 1;
 		{
@@ -465,7 +480,7 @@ static int rd_value(PluginData *pd, const char **p, int *valid, int level, int *
 			if (!exist) {
 				*valid = 0;
 			}
-			return not ^ (sign *value);
+			return not ^ narrow_expr (pd, (st64)sign * value, valid);
 		}
 	}
 }
@@ -479,15 +494,14 @@ rd_factor(PluginData *pd, const char **p, int *valid, int level, int *check) {
 		*check = 0;
 		if (**p == '*') {
 			(*p)++;
-			result *= rd_value (pd, p, valid, level, check);
+			result = narrow_expr (pd, (st64)result * rd_value (pd, p, valid, level, check), valid);
 		} else if (**p == '/') {
 			(*p)++;
 			const int value = rd_value (pd, p, valid, level, check);
 			if (value == 0) {
-				return -1;
+				return set_invalid (valid);
 			}
-			// INT_MIN / -1 traps on x86
-			result = (value == -1)? (int)(0U - (ut32)result): result / value;
+			result = narrow_expr (pd, (st64)result / value, valid);
 		}
 		*p = delspc (*p);
 	}
@@ -500,13 +514,10 @@ static int rd_term(PluginData *pd, const char **p, int *valid, int level, int *c
 	*p = delspc (*p);
 	while (**p == '+' || **p == '-') {
 		*check = 0;
-		if (**p == '+') {
-			(*p)++;
-			result += rd_factor (pd, p, valid, level, check);
-		} else if (**p == '-') {
-			(*p)++;
-			result -= rd_factor (pd, p, valid, level, check);
-		}
+		const bool add = **p == '+';
+		(*p)++;
+		const st64 rhs = rd_factor (pd, p, valid, level, check);
+		result = narrow_expr (pd, (st64)result + (add? rhs: -rhs), valid);
 		*p = delspc (*p);
 	}
 	return result;
@@ -517,12 +528,15 @@ static int rd_expr_shift(PluginData *pd, const char **p, int *valid, int level, 
 	*p = delspc (*p);
 	while ((**p == '<' || **p == '>') && (*p)[1] == **p) {
 		*check = 0;
-		if (**p == '<') {
-			(*p) += 2;
-			result <<= rd_term (pd, p, valid, level, check);
-		} else if (**p == '>') {
-			(*p) += 2;
-			result >>= rd_term (pd, p, valid, level, check);
+		const bool left = **p == '<';
+		*p += 2;
+		const int shift = rd_term (pd, p, valid, level, check);
+		if (shift < 0 || shift >= 32) {
+			result = set_invalid (valid);
+		} else if (left) {
+			result = narrow_expr (pd, (st64)result * (1LL << shift), valid);
+		} else {
+			result >>= shift;
 		}
 		*p = delspc (*p);
 	}
@@ -616,19 +630,18 @@ static int do_rd_expr(PluginData *pd, const char **p, char delimiter, int *valid
 	if (**p == '?') {
 		*check = 0;
 		(*p)++;
-		if (result) {
-			result = do_rd_expr (pd, p, ':', valid, level, check);
-			if (**p) {
-				(*p)++;
-			}
-			do_rd_expr (pd, p, delimiter, valid, level, check);
-		} else {
-			do_rd_expr (pd, p, ':', valid, level, check);
-			if (**p) {
-				(*p)++;
-			}
-			result = do_rd_expr (pd, p, delimiter, valid, level, check);
+		const ut32 literal_max = pd->literal_max;
+		// Inactive branches of an immediate still need syntax checks.
+		const ut32 inactive_max = literal_max == UT32_MAX? 0: literal_max;
+		pd->literal_max = result? literal_max: inactive_max;
+		const int then_value = do_rd_expr (pd, p, ':', valid, level, check);
+		if (**p) {
+			(*p)++;
 		}
+		pd->literal_max = result? inactive_max: literal_max;
+		const int else_value = do_rd_expr (pd, p, delimiter, valid, level, check);
+		pd->literal_max = literal_max;
+		result = result? then_value: else_value;
 	}
 	*p = delspc (*p);
 	if (**p && **p != delimiter) {
@@ -700,6 +713,7 @@ static int indx(PluginData *pd, const char **ptr, const char **list, int error, 
 	for (i = 0; list[i]; i++) {
 		const char *input = *ptr;
 		const char *check = list[i];
+		const char *operand_expr = NULL;
 		int had_expr = 0;
 		if (!list[i][0]) {
 			continue;
@@ -708,13 +722,14 @@ static int indx(PluginData *pd, const char **ptr, const char **list, int error, 
 			if (*check == ' ') {
 				input = delspc (input);
 			} else if (*check == '*') {
-				*expr = input;
+				operand_expr = input;
 				pd->mem_delimiter = check[1];
 				rd_expr (pd, &input, pd->mem_delimiter, NULL, pd->sp);
 				had_expr = 1;
 			} else if (*check == '+') {
+				operand_expr = "0";
 				if (*input == '+' || *input == '-') {
-					*expr = input;
+					operand_expr = input;
 					pd->mem_delimiter = check[1];
 					rd_expr (pd, &input, pd->mem_delimiter, NULL, pd->sp);
 				}
@@ -733,6 +748,9 @@ static int indx(PluginData *pd, const char **ptr, const char **list, int error, 
 			if (*input && *input != ',') {
 				continue;
 			}
+		}
+		if (expr) {
+			*expr = operand_expr;
 		}
 		*ptr = input;
 		pd->comma++;
@@ -850,8 +868,9 @@ static inline int rd_ex1(PluginData *pd, const char **p) {
 /* read first argument of IN */
 static inline int rd_in(PluginData *pd, const char **p) {
 #define A 8
+#define IN_C 9
 	const char *list[] = {
-		"b", "c", "d", "e", "h", "l", "f", "a", NULL
+		"b", "c", "d", "e", "h", "l", "f", "a", "( c )", NULL
 	};
 	return indx (pd, p, list, 1, NULL);
 }
@@ -1093,29 +1112,53 @@ static int rd_r(PluginData *pd, const char **p) {
 	return 7;
 }
 
-/* like rd_r (), but without nn */
-static int rd_r_(PluginData *pd, const char **p) {
-	int i;
+static int rd_cb_operand(PluginData *pd, const char **p) {
 	const char *list[] = {
 		"b", "c", "d", "e", "h", "l", "( hl )", "a", "( ix +)", "( iy +)", NULL
 	};
-	i = indx (pd, p, list, 1, &pd->indexjmp);
-	if (i < 9) {
-		return i;
+	const char *displacement;
+	const int reg = indx (pd, p, list, 1, &displacement) - 1;
+	if (reg < 8) {
+		return reg;
 	}
-	pd->indexed = 0xDD + 0x20 *(i - 9);
-	return 7;
+	set_index_register (pd, reg == 8);
+	pd->indexjmp = displacement;
+	return Z80_HL_ENCODING;
 }
 
-/* read a number from 0 to 7, for bit, set or res */
-static int rd_0_7(PluginData *pd, const char **p) {
-	int valid;
-	pd->bitsetres = delspc (*p);
-	const int bit_num = rd_expr (pd, p, ',', &valid, pd->sp);
-	if (!valid || bit_num < 0 || bit_num > 7) {
-		return 0;
+static void emit_cb(PluginData *pd, const char **p, int base) {
+	int opcode = base;
+	if (base >= Z80_BIT_BASE) {
+		int valid;
+		pd->bitsetres = delspc (*p);
+		const int bit = rd_expr (pd, p, ',', &valid, pd->sp);
+		if (!valid || !R_BETWEEN (0, bit, 7)) {
+			return;
+		}
+		rd_comma (p);
+		opcode |= bit << 3;
 	}
-	return bit_num + 1; /* return 1-8 to indicate bit 0-7 */
+	int reg = rd_cb_operand (pd, p);
+	if (reg < 0) {
+		return;
+	}
+	if (base != Z80_BIT_BASE && has_argument (p)) {
+		// Indexed copies take one register and one IX/IY operand in either order.
+		const int other = rd_cb_operand (pd, p);
+		if (other < 0 || !pd->indexed || (reg == Z80_HL_ENCODING && other == Z80_HL_ENCODING)) {
+			return;
+		}
+		if (reg == Z80_HL_ENCODING) {
+			reg = other;
+		}
+	}
+	opcode |= reg;
+	if (pd->indexed) {
+		emit_indexed_cb (pd, opcode);
+	} else {
+		wrtb (Z80_INDEXED_PREFIX_CB);
+		wrtb (opcode);
+	}
 }
 
 /* read long condition. do not error if not found. */
@@ -1131,11 +1174,16 @@ static int rd_r_rr(PluginData *pd, const char **p) {
 	int i;
 	const char *list[] = {
 		"iy", "ix", "sp", "hl", "de", "bc", "", "b", "c", "d", "e", "h",
-		"l", "( hl )", "a", "( ix +)", "( iy +)", NULL
+		"l", "( hl )", "a", "( ix +)", "( iy +)", "ixh", "ixl", "iyh", "iyl", NULL
 	};
 	i = indx (pd, p, list, 1, &pd->indexjmp);
 	if (!i) {
 		return 0;
+	}
+	if (i > 17) {
+		// IXH/IXL and IYH/IYL use the H/L opcodes with an index prefix.
+		set_index_register (pd, i < 20);
+		return (i & 1)? -6: -5;
 	}
 	if (i < 16 && i > 2) {
 		return 7 - i;
@@ -1440,21 +1488,7 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		wrtb (0xA0 + r + (pd->writebyte? 0x40: 0));
 		break;
 	case Z80_BIT:
-		if (! (r = rd_0_7 (pd, &ptr))) {
-			break;
-		}
-		const int bit_num = r - 1; /* rd_0_7 returns 1-8, convert to 0-7 */
-		rd_comma (&ptr);
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		/* handle indexed addressing with displacement */
-		if (r == 7 && pd->indexed) {
-			emit_indexed_bitop (pd, Z80_BIT_BASE, bit_num);
-		} else {
-			wrtb (Z80_INDEXED_PREFIX_CB);
-			wrtb (Z80_BIT_BASE + (bit_num << 3) + (r - 1));
-		}
+		emit_cb (pd, &ptr, Z80_BIT_BASE);
 		break;
 	case Z80_CALL:
 		if ((r = rd_cc (pd, &ptr))) {
@@ -1555,6 +1589,10 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		break;
 	case Z80_IN:
 		if (! (r = rd_in (pd, &ptr))) {
+			break;
+		}
+		if (r == IN_C) {
+			emit_ed_opcode (pd, 0x70);
 			break;
 		}
 		if (r == A) {
@@ -1788,21 +1826,7 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		wrtb (0xC5 + 0x10 * r);
 		break;
 	case Z80_RES:
-		if (! (r = rd_0_7 (pd, &ptr))) {
-			break;
-		}
-		const int bit_num_res = r - 1; /* rd_0_7 returns 1-8, convert to 0-7 */
-		rd_comma (&ptr);
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		/* handle indexed addressing with displacement */
-		if (r == 7 && pd->indexed) {
-			emit_indexed_bitop (pd, Z80_RES_BASE, bit_num_res);
-		} else {
-			wrtb (Z80_INDEXED_PREFIX_CB);
-			wrtb (Z80_RES_BASE + (bit_num_res << 3) + (r - 1));
-		}
+		emit_cb (pd, &ptr, Z80_RES_BASE);
 		break;
 	case Z80_RET:
 		if (! (r = rd_cc (pd, &ptr))) {
@@ -1819,25 +1843,13 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		emit_ed_opcode (pd, 0x45);
 		break;
 	case Z80_RL:
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		if (r == 7 && pd->indexed) {
-			emit_indexed_cb (pd, Z80_RL_HL);
-		} else {
-			wrtb (Z80_INDEXED_PREFIX_CB);
-			r--;
-			wrtb (0x10 + r);
-		}
+		emit_cb (pd, &ptr, 0x10);
 		break;
 	case Z80_RLA:
 		wrtb (0x17);
 		break;
 	case Z80_RLC:
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		emit_cb_shift (pd, r, 0x06, 0x00);
+		emit_cb (pd, &ptr, 0x00);
 		break;
 	case Z80_RLCA:
 		wrtb (0x07);
@@ -1846,19 +1858,13 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		emit_ed_opcode (pd, 0x6F);
 		break;
 	case Z80_RR:
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		emit_cb_shift (pd, r, 0x1E, 0x18);
+		emit_cb (pd, &ptr, 0x18);
 		break;
 	case Z80_RRA:
 		wrtb (0x1F);
 		break;
 	case Z80_RRC:
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		emit_cb_shift (pd, r, 0x0E, 0x08);
+		emit_cb (pd, &ptr, 0x08);
 		break;
 	case Z80_RRCA:
 		wrtb (0x0F);
@@ -1897,58 +1903,20 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		wrtb (0x37);
 		break;
 	case Z80_SET:
-		if (! (r = rd_0_7 (pd, &ptr))) {
-			break;
-		}
-		const int bit_num_set = r - 1; /* rd_0_7 returns 1-8, convert to 0-7 */
-		rd_comma (&ptr);
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		/* handle indexed addressing with displacement */
-		if (r == 7 && pd->indexed) {
-			emit_indexed_bitop (pd, Z80_SET_BASE, bit_num_set);
-		} else {
-			wrtb (Z80_INDEXED_PREFIX_CB);
-			wrtb (Z80_SET_BASE + (bit_num_set << 3) + (r - 1));
-		}
+		emit_cb (pd, &ptr, Z80_SET_BASE);
 		break;
 	case Z80_SLA:
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		if (r == 7 && pd->indexed) {
-			emit_indexed_cb (pd, Z80_SLA_HL);
-		} else {
-			wrtb (Z80_INDEXED_PREFIX_CB);
-			r--;
-			wrtb (0x20 + r);
-		}
+		emit_cb (pd, &ptr, 0x20);
 		break;
 	case Z80_SLL:
 	case Z80_SLI:
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		if (r == 7 && pd->indexed) {
-			emit_indexed_cb (pd, Z80_SLL_HL);
-		} else {
-			wrtb (Z80_INDEXED_PREFIX_CB);
-			r--;
-			wrtb (0x30 + r);
-		}
+		emit_cb (pd, &ptr, 0x30);
 		break;
 	case Z80_SRA:
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		emit_cb_shift (pd, r, 0x2E, 0x28);
+		emit_cb (pd, &ptr, 0x28);
 		break;
 	case Z80_SRL:
-		if (! (r = rd_r_(pd, &ptr))) {
-			break;
-		}
-		emit_cb_shift (pd, r, 0x3E, 0x38);
+		emit_cb (pd, &ptr, 0x38);
 		break;
 	case Z80_SUB:
 		if (! (r = rd_r (pd, &ptr))) {
@@ -2081,8 +2049,14 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		return 0;
 	}
 
+	ptr = delspc (ptr);
+	if (pd->obuflen > 0 && *ptr) {
+		R_LOG_ERROR ("parse error before: %s", ptr);
+		pd->obuflen = -1;
+	}
 	if (pd->obuflen > 0 && pd->indexed) {
-		if (pd->obuflen >= pd->obufsz) {
+		int displacement;
+		if (pd->obuflen >= pd->obufsz || !rd_index_displacement (pd, &displacement)) {
 			free (pd->z80buffer);
 			return -1;
 		}
@@ -2090,21 +2064,12 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		pd->obuf[0] = pd->indexed;
 		pd->obuflen++;
 		if (pd->indexjmp) {
-			const char *expr = pd->indexjmp;
-			int valid;
-			const int value = rd_expr (pd, &expr, ')', &valid, pd->sp);
-			if (!valid && !pd->sizing) {
-				free (pd->z80buffer);
-				return -1;
-			}
-			wrtb (value);
+			wrtb (displacement);
 		}
 	}
 	if (pd->obuflen > 0 && pd->readword) {
-		const char *expr = pd->readword;
-		int valid;
-		const int value = rd_expr (pd, &expr, pd->mem_delimiter, &valid, pd->sp);
-		if (!valid && !pd->sizing) {
+		int value;
+		if (!rd_bounded_expr (pd, pd->readword, pd->mem_delimiter, ST16_MIN, UT16_MAX, UT32_MAX, &value)) {
 			free (pd->z80buffer);
 			return -1;
 		}
@@ -2112,20 +2077,19 @@ static int assemble(PluginData *pd, const char *str, unsigned char *_obuf, int _
 		wrtb (value >> 8);
 	}
 	if (pd->obuflen > 0 && pd->readbyte) {
-		const char *expr = pd->readbyte;
-		int valid;
-		int value = rd_expr (pd, &expr, pd->mem_delimiter, &valid, pd->sp);
-		if (!valid && !pd->sizing) {
-			free (pd->z80buffer);
-			return -1;
-		}
+		int value;
 		if (cmd == Z80_JR || cmd == Z80_DJNZ) {
-			value = (ut16)(value - pd->addr - 2);
-			if (!pd->sizing && value > 127 && value < 0xff80) {
+			const char *expr = pd->readbyte;
+			int valid;
+			value = (ut16)((ut32)rd_expr (pd, &expr, pd->mem_delimiter, &valid, pd->sp) - pd->addr - 2);
+			if (!pd->sizing && (!valid || (value > ST8_MAX && value < 0xff80))) {
 				R_LOG_DEBUG ("Relative branch target out of range at 0x%x: %s", pd->addr, str);
 				free (pd->z80buffer);
 				return -1;
 			}
+		} else if (!rd_bounded_expr (pd, pd->readbyte, pd->mem_delimiter, ST8_MIN, UT8_MAX, UT32_MAX, &value)) {
+			free (pd->z80buffer);
+			return -1;
 		}
 		wrtb (value);
 	}

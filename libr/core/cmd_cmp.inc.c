@@ -120,16 +120,24 @@ R_API R_UNOWNED RCoreCmpWatcher *r_core_cmpwatch_get(RCore *core, ut64 addr) {
 	return NULL;
 }
 
+static bool cmpwatch_locked(RCore *core) {
+	RCorePriv *priv = core->priv;
+	if (priv->watchers_running) {
+		R_LOG_ERROR ("Watchers cannot be changed from a watcher command");
+		return true;
+	}
+	return false;
+}
+
 R_API bool r_core_cmpwatch_add(RCore *core, ut64 addr, int size, const char *cmd) {
 	R_RETURN_VAL_IF_FAIL (core && size > 0, false);
-
-	// Take the snapshot before touching the list, so a failed read leaves
-	// an existing watcher (still owned by core->watchers) untouched
-	ut8 *ndata = malloc (size);
-	if (!ndata) {
+	if (cmpwatch_locked (core)) {
 		return false;
 	}
-	if (r_io_nread_at (core->io, addr, ndata, size) != size) {
+
+	// A failed snapshot must leave an existing watcher untouched.
+	ut8 *ndata = malloc (size);
+	if (!ndata || r_io_nread_at (core->io, addr, ndata, size) != size) {
 		free (ndata);
 		return false;
 	}
@@ -152,28 +160,22 @@ R_API bool r_core_cmpwatch_add(RCore *core, ut64 addr, int size, const char *cmd
 }
 
 R_API bool r_core_cmpwatch_del(RCore *core, ut64 addr) {
-	bool ret = false;
+	if (cmpwatch_locked (core) || r_list_empty (core->watchers)) {
+		return false;
+	}
+	if (addr == UT64_MAX) {
+		r_list_purge (core->watchers);
+		return true;
+	}
 	RCoreCmpWatcher *w;
-	RListIter *iter, *iter2;
-
-	if (addr == UT64_MAX) { // match all
-		r_list_foreach_safe (core->watchers, iter, iter2, w) {
-			r_list_delete (core->watchers, iter);
-			ret = true;
-		}
-		return ret;
-	}
-
-	// Can't use r_core_cmpwatch_get() here since we need the iter
-	r_list_foreach_safe (core->watchers, iter, iter2, w) {
+	RListIter *iter;
+	r_list_foreach (core->watchers, iter, w) {
 		if (w->addr == addr) {
-			/* Only one watcher per address - we can leave early */
 			r_list_delete (core->watchers, iter);
-			ret = true;
-			break;
+			return true;
 		}
 	}
-	return ret;
+	return false;
 }
 
 static char *cwcmd(RCore *core, RCoreCmpWatcher *w) {
@@ -204,6 +206,8 @@ R_API bool r_core_cmpwatch_show(RCore *core, ut64 addr, int mode) {
 		pj_a (pj);
 	}
 
+	RCorePriv *priv = core->priv;
+	priv->watchers_running++;
 	r_list_foreach (core->watchers, iter, w) {
 		bool changed = w->odata? memcmp (w->odata, w->ndata, w->size): false;
 		if (addr != UT64_MAX && addr != w->addr) {
@@ -271,6 +275,7 @@ R_API bool r_core_cmpwatch_show(RCore *core, ut64 addr, int mode) {
 		}
 		ret = true;
 	}
+	priv->watchers_running--;
 	if (pj) {
 		char *out;
 		pj_end (pj);
@@ -504,7 +509,7 @@ static void nowatchers(ut64 addr) {
 
 /* Returns 0 if operation succeeded, 1 otherwise */
 static int cmd_cmp_watcher(RCore *core, const char *input) {
-
+	RCorePriv *priv = core->priv;
 	RCons *cons = core->cons;
 	ut64 addr = UT64_MAX;
 	int ret = 0;
@@ -512,38 +517,26 @@ static int cmd_cmp_watcher(RCore *core, const char *input) {
 	switch (*input) {
 	case ' ': { // "cw "
 		char *arg_addr = r_str_trim_dup (input);
-		char *arg_size = strchr (arg_addr, ' ');
-		if (arg_size) {
-			*arg_size++ = 0;
-			r_str_trim (arg_size);
-			addr = r_num_math (core->num, arg_addr);
-			char *cmd = strchr (arg_size, ' ');
-			if (cmd) {
-				*cmd++ = 0;
-				st64 size = r_num_math (core->num, arg_size);
-				if (size < 1 || size > INT_MAX) {
-					ret = 1;
-					R_LOG_ERROR ("Invalid size");
-				} else if (!r_core_cmpwatch_add (core, addr, (int)size, cmd)) {
-					ret = 1;
-					R_LOG_ERROR ("Failed to add watcher");
-				}
-			} else {
-				st64 size = r_num_math (core->num, arg_size);
-				if (size < 1 || size > INT_MAX) {
-					ret = 1;
-					R_LOG_ERROR ("Invalid size");
-				} else if (!r_core_cmpwatch_add (core, addr, size, NULL)) {
-					ret = 1;
-					R_LOG_ERROR ("Failed to add watcher");
-				}
-			}
+		if (!arg_addr) {
+			return 1;
+		}
+		char *arg_size = r_str_after (arg_addr, ' ');
+		addr = r_num_math (core->num, arg_addr);
+		if (!arg_size) {
+			r_core_cmpwatch_show (core, core->num->nc.errors? UT64_MAX: addr, 0);
 		} else {
-			ut64 addr = r_num_math (core->num, arg_addr);
-			if (core->num->nc.errors != 0) {
-				addr = UT64_MAX;
+			r_str_trim (arg_size);
+			char *cmd = r_str_after (arg_size, ' ');
+			st64 size = r_num_math (core->num, arg_size);
+			if (size < 1 || size > INT_MAX) {
+				ret = 1;
+				R_LOG_ERROR ("Invalid size");
+			} else if (!r_core_cmpwatch_add (core, addr, (int)size, cmd)) {
+				ret = 1;
+				if (!priv->watchers_running) {
+					R_LOG_ERROR ("Failed to add watcher");
+				}
 			}
-			r_core_cmpwatch_show (core, addr, 0);
 		}
 		free (arg_addr);
 		break;
@@ -560,9 +553,11 @@ static int cmd_cmp_watcher(RCore *core, const char *input) {
 		if (addr == UT64_MAX && !r_cons_yesno (cons, 'n', "Delete all watchers? (y/N)")) {
 			return 1;
 		}
-		if (!r_core_cmpwatch_del (core, addr) && addr) {
+		if (!r_core_cmpwatch_del (core, addr)) {
 			ret = 1;
-			nowatchers (addr);
+			if (addr && !priv->watchers_running) {
+				nowatchers (addr);
+			}
 		}
 		break;
 	case 'r': // "cwr"

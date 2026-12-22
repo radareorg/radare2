@@ -10,8 +10,25 @@
 
 static const char cb64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-// This table will handle standard base64 decoding and also url safe decoding with characteres "-" and "_"
-static const char cd64[] = "|$|$}rstuvwxyz{$$$$$$$>?@ABCDEFGHIJKLMNOPQRSTUVW$$$$}$XYZ[\\]^_`abcdefghijklmnopq";
+// Standard and URL-safe sextets; invalid bytes (including padding) set the sign bit.
+static const st8 cd64[256] = {
+	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 62, -1, 62, -1, 63,
+	52, 53, 54, 55, 56, 57, 58, 59, 60, 61, -1, -1, -1, -1, -1, -1,
+	-1,  0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14,
+	15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, -1, -1, -1, -1, 63,
+	-1, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+	41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, -1, -1, -1, -1, -1,
+	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+};
 
 static void local_b64_encode(const ut8 in[3], char out[4], int len) {
 	if (len < 1) {
@@ -21,14 +38,6 @@ static void local_b64_encode(const ut8 in[3], char out[4], int len) {
 	out[1] = cb64[((in[0] & 0x03) << 4) | ((len > 1)? ((in[1] & 0xf0) >> 4): 0)];
 	out[2] = (len > 1? cb64[((in[1] & 0x0f) << 2) | (len > 2? ((in[2] & 0xc0) >> 6): 0)]: '=');
 	out[3] = (len > 2? cb64[in[2] & 0x3f]: '=');
-}
-
-static int local_b64_value(const char c) {
-	if (c < 43 || c > 122) {
-		return -1;
-	}
-	const char v = cd64[c - 43];
-	return (v == '$')? -1: v - 62;
 }
 
 // emit the bytes encoded by an incomplete group of nchars sextets
@@ -53,33 +62,31 @@ static int local_b64_decode_strict(ut8 *bout, const char *bin, int len) {
 	if (len % 4) {
 		return -1;
 	}
+	// Only the final quartet can contain padding.
+	const int end = len && bin[len - 1] == '='? len - 4: len;
 	int in, out = 0;
-	for (in = 0; in < len; in += 4) {
+	for (in = 0; in < end; in += 4) {
+		const int a = cd64[(ut8)bin[in]];
+		const int b = cd64[(ut8)bin[in + 1]];
+		const int c = cd64[(ut8)bin[in + 2]];
+		const int d = cd64[(ut8)bin[in + 3]];
+		if ((a | b | c | d) < 0) {
+			return -1;
+		}
+		bout[out++] = (a << 2) | (b >> 4);
+		bout[out++] = (b << 4) | (c >> 2);
+		bout[out++] = (c << 6) | d;
+	}
+	if (end < len) {
+		const int nchars = bin[end + 2] == '='? 2: 3;
 		ut8 v[4] = {0};
-		int nchars = 0;
 		int i;
-		for (i = 0; i < 4; i++) {
-			const char c = bin[in + i];
-			if (c == '=') {
-				break;
-			}
-			const int val = local_b64_value (c);
+		for (i = 0; i < nchars; i++) {
+			const int val = cd64[(ut8)bin[end + i]];
 			if (val < 0) {
 				return -1;
 			}
 			v[i] = (ut8)val;
-			nchars++;
-		}
-		if (nchars < 4) {
-			// padding is only valid at the tail of the last group
-			if (in + 4 != len || nchars < 2) {
-				return -1;
-			}
-			for (i = nchars; i < 4; i++) {
-				if (bin[in + i] != '=') {
-					return -1;
-				}
-			}
 		}
 		out += local_b64_flush (v, nchars, bout + out);
 	}
@@ -90,7 +97,11 @@ static int local_b64_decode_strict(ut8 *bout, const char *bin, int len) {
 R_API int r_base64_decode(ut8 *bout, const char *bin, int len, bool strict) {
 	R_RETURN_VAL_IF_FAIL (bout && bin, -1);
 	if (len < 0) {
-		len = strlen (bin);
+		const size_t slen = strlen (bin);
+		if (slen > ST32_MAX) {
+			return -1;
+		}
+		len = slen;
 	}
 	if (strict) {
 		return local_b64_decode_strict (bout, bin, len);
@@ -107,7 +118,7 @@ R_API int r_base64_decode(ut8 *bout, const char *bin, int len, bool strict) {
 			nchars = 0;
 			continue;
 		}
-		const int val = local_b64_value (c);
+		const int val = cd64[(ut8)c];
 		if (val < 0) {
 			continue;
 		}

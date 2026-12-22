@@ -151,6 +151,20 @@ bool test_file_slurp(void) {
 	mu_assert_streq (content, some_words, "content should match");
 	free (content);
 
+	content = r_file_slurp_line (test_file, 1, 0);
+	mu_assert_streq (content, some_words, "a single line needs no trailing newline");
+	free (content);
+	mu_assert_null (r_file_slurp_line (test_file, 2, 0), "no second line");
+	mu_assert_true (r_file_dump (test_file, (const ut8 *)"one\n\nthree\n", -1, false), "cannot write lines");
+	content = r_file_slurp_line (test_file, 2, 0);
+	mu_assert_streq (content, "", "empty lines retain their line numbers");
+	free (content);
+	content = r_file_slurp_line (test_file, 3, 0);
+	mu_assert_streq (content, "three", "third line");
+	free (content);
+	mu_assert_null (r_file_slurp_line (test_file, 4, 0), "no phantom line at EOF");
+	mu_assert_null (r_file_slurp_line (test_file, 0, 0), "line numbers start at one");
+
 	unlink (test_file);
 
 	mu_end;
@@ -231,6 +245,13 @@ bool test_references(void) {
 	mu_end;
 }
 
+static bool capture_log(void *user, int level, const char *origin, const char *msg) {
+	if (msg) {
+		r_strbuf_set (user, msg);
+	}
+	return true;
+}
+
 bool test_log(void) {
 	// Stand up a semi-realistic log environment with an RCore
 	RCore *core = r_core_new ();
@@ -238,6 +259,13 @@ bool test_log(void) {
 
 	// https://github.com/radareorg/radare2/issues/22468
 	R_LOG_INFO ("%s", "");
+
+	RStrBuf message = {0};
+	r_log_add_callback (capture_log, &message);
+	r_log_message (R_LOG_LEVEL_ERROR, "test", __FILE__, __LINE__, "name %s", "→\tA\x1bX\a\r\x0a\x7f\x9b\xc2\x9b");
+	r_log_del_callback (capture_log);
+	mu_assert_streq (r_strbuf_get (&message), "name →\tA.X.......", "filter controls before logging");
+	r_strbuf_fini (&message);
 
 	r_core_free (core);
 	mu_end;
@@ -859,6 +887,15 @@ bool test_sys_cmd_str_full_drains_both_pipes(void) {
 	r_sys_cmd_str_full ("printf err >&2; exec 2>&-; sleep 0.2; printf out", NULL, 0, &out, NULL, &err);
 	mu_assert_streq (out, "out", "stdout is read after stderr closes");
 	mu_assert_streq (err, "err", "stderr is kept when it closes first");
+	free (out);
+	free (err);
+#elif R2__WINDOWS__
+	// stderr outgrows the pipe buffer while stdout is still open
+	char *out = NULL;
+	char *err = NULL;
+	r_sys_cmd_str_full ("powershell -NoProfile -Command \"[Console]::Error.Write('e' * 100000); [Console]::Out.Write('out')\"", NULL, 0, &out, NULL, &err);
+	mu_assert_streq (out, "out", "stdout is read after stderr fills its pipe");
+	mu_assert_eq (err? strlen (err): 0, 100000, "stderr is drained while stdout is open");
 	free (out);
 	free (err);
 #endif

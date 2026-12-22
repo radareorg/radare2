@@ -2398,7 +2398,7 @@ static char *get_bb_body(RCore *core, RAnalBlock *b, int opts, RAnalFunction *fc
 		if (emu && core->anal->last_disasm_reg && !target->parent_reg_arena) {
 			target->parent_reg_arena = r_reg_arena_clone (core->anal->last_disasm_reg);
 		}
-		if (target->parent_stackptr == INT_MAX) {
+		if (target->parent_stackptr == INT_MAX && target->stackptr != INT_MAX && b->stackptr != INT_MAX) {
 			target->parent_stackptr = core->anal->stackptr + b->stackptr;
 		}
 	}
@@ -4261,7 +4261,7 @@ R_API RANode *r_agraph_add_node(const RAGraph *g, const char *title, const char 
 	return res;
 }
 
-R_API bool r_agraph_del_node(const RAGraph *g, const char *title) {
+R_API bool r_agraph_del_node(RAGraph *g, const char *title) {
 	R_RETURN_VAL_IF_FAIL (g && title, false);
 	r_strf_buffer (128);
 	char *title_trunc = r_str_trunc_ellipsis (title, 255);
@@ -4294,6 +4294,14 @@ R_API bool r_agraph_del_node(const RAGraph *g, const char *title) {
 		}
 	}
 
+	// the graph must not keep pointing at the node once it is freed
+	if (g->curnode == res->gnode) {
+		g->curnode = NULL;
+		sdb_unset (g->db, "agraph.curnode", 0);
+	}
+	if (g->update_seek_on == res) {
+		g->update_seek_on = NULL;
+	}
 	r_graph_del_node (g->graph, res->gnode);
 	res->gnode = NULL;
 
@@ -5343,10 +5351,10 @@ R_API bool r_core_visual_graph(RCore *core, RAGraph *g, RAnalFunction *_fcn, int
 			g->is_dis = !g->is_dis;
 			break;
 		case 'n':
-			r_core_seek_next (core, r_config_get (core->config, "scr.nkey"));
+			r_core_seek_next (core, visual_nkey_type (core, true));
 			break;
 		case 'N':
-			r_core_seek_previous (core, r_config_get (core->config, "scr.nkey"));
+			r_core_seek_previous (core, visual_nkey_type (core, true));
 			break;
 		case 'Y':
 			agraph_toggle_tiny (g);

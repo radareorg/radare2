@@ -87,8 +87,8 @@ static char *replace(int argc, char *argv[]) {
 		{ "movaps",  "# = #", {1, 2}},
 		{ "movups",  "# = #", {1, 2}},
 		{ "movsd",  "# = #", {1, 2}},
-		{ "movsx","# = #", {1, 2}},
-		{ "movsxd","# = #", {1, 2}},
+		{ "movsx","# = (signed) #", {1, 2}},
+		{ "movsxd","# = (signed) #", {1, 2}},
 		{ "movzx", "# = #", {1, 2}},
 		{ "movntdq", "# = #", {1, 2}},
 		{ "movnti", "# = #", {1, 2}},
@@ -102,9 +102,10 @@ static char *replace(int argc, char *argv[]) {
 		{ "xorps", "# ^= #", {1, 2}},
 		{ "mul",  "# = # * #", {1, 2, 3}},
 		{ "mulss",  "# = # * #", {1, 2, 3}},
-		{ "neg",  "# ~= #", {1, 1}},
+		{ "mulsd",  "# = # * #", {1, 2, 3}},
+		{ "neg",  "# = -#", {1, 1}},
 		{ "nop",  "", {0}},
-		{ "not",  "# = !#", {1, 1}},
+		{ "not",  "# = ~#", {1, 1}},
 		{ "or",   "# |= #", {1, 2}},
 		{ "out",  "io[ # ] = #", {1, 2}},
 		{ "pop",  "# = pop ()", {1}},
@@ -179,6 +180,21 @@ static char *replace(int argc, char *argv[]) {
 		r_strbuf_append (sb, (i == argc - 1)? "": " ");
 	}
 	return r_strbuf_drain (sb);
+}
+
+static int operand_size(const char *s) {
+	static const char *mem[] = { "byte", "word", "dword", "qword" };
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (mem); i++) {
+		if (r_str_startswith (s, mem[i])) {
+			return 1 << i;
+		}
+	}
+	const char last = *s? s[strlen (s) - 1]: 0;
+	if (*s == 'r' && isdigit ((ut8)s[1])) {
+		return last == 'b' || last == 'l'? 1: last == 'w'? 2: last == 'd'? 4: 8;
+	}
+	return *s == 'r'? 8: *s == 'e'? 4: last == 'l' || last == 'h'? 1: 2;
 }
 
 static char *parse(RAsmPluginSession *aps, const char *data) {
@@ -266,43 +282,34 @@ static char *parse(RAsmPluginSession *aps, const char *data) {
 	}
 	/* TODO: interpretation of memory location fails*/
 	// ensure imul & mul interpretations works
-	if (strstr (w0, "mul") && w0[0] != 'f') {
+	if (R_STR_CMP_ANY (w0, "mul", "imul", "mulss", "mulsd")) {
 		if (nw == 2) {
-			r_str_ncpy (wa[3], wa[1], sizeof (w3));
-			switch (wa[3][0]) {
-			case 'q':
-			case 'r': //qword, r..
-				r_str_ncpy (wa[1], "rax", sizeof (w1));
-				r_str_ncpy (wa[2], "rax", sizeof (w2));
-				break;
-			case 'd':
-			case 'e': //dword, e..
-				if (strlen (wa[3]) > 2) {
-					r_str_ncpy (wa[1], "eax", sizeof (w1));
-					r_str_ncpy (wa[2], "eax", sizeof (w2));
-					break;
-				}
-			default : // .x, .p, .i or word
-				if (wa[3][1] == 'x' || wa[3][1] == 'p' || \
-					wa[3][1] == 'i' || wa[3][0] == 'w') {
-					r_str_ncpy (wa[1], "ax", sizeof (w1));
-					r_str_ncpy (wa[2], "ax", sizeof (w2));
-				} else { // byte and lowest 8 bit registers
-					r_str_ncpy (wa[1], "al", sizeof (w1));
-					r_str_ncpy (wa[2], "al", sizeof (w2));
-				}
-			}
+			static const char *dst[] = { "ax", "dx:ax", "edx:eax", "rdx:rax" };
+			static const char *acc[] = { "al", "ax", "eax", "rax" };
+			const int size = operand_size (w1);
+			const int k = size == 8? 3: size / 2;
+			str = r_str_newf ("%s = %s%s * %s", dst[k], *w0 == 'm'? "(unsigned) ": "", acc[k], w1);
+			free (p->retleave_asm);
+			p->retleave_asm = r_str_newf ("return %s", acc[R_MAX (k, 1)]);
 		} else if (nw == 3) {
 			r_str_ncpy (wa[3], wa[2], sizeof (w3));
 			r_str_ncpy (wa[2], wa[1], sizeof (w2));
 		}
-		str = replace (nw, wa);
+		if (!str) {
+			R_FREE (p->retleave_asm);
+			if (R_STR_CMP_ANY (w1, "rax", "eax", "ax")) {
+				p->retleave_asm = r_str_newf ("return %s", w1);
+			}
+			str = replace (nw, wa);
+		}
 	} else if (strstr (w0, "lea")) {
 		r_str_replace_char (w2, '[', 0);
 		r_str_replace_char (w2, ']', 0);
+		R_FREE (p->retleave_asm);
 		str = replace (nw, wa);
 	} else if (R_STR_CMP_ANY (w1, "rax", "eax", "ax", "ah", "al") && !p->retleave_asm) {
-		p->retleave_asm = r_str_newf ("return %s", !strcmp (w0, "mov")? w2: w1);
+		// a memory source can depend on the overwritten register
+		p->retleave_asm = r_str_newf ("return %s", !strcmp (w0, "mov") && !strchr (w2, '[')? w2: w1);
 		str = replace (nw, wa);
 	} else if (strstr (w0, "ret") && p->retleave_asm) {
 		str = strdup (p->retleave_asm);

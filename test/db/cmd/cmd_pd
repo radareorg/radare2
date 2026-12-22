@@ -1336,6 +1336,28 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=pd filters terminal controls in comments and preserves multiline UTF-8
+FILE=hex://9090
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+e asm.lines.jmp=false
+CCu base64:YmVmb3JlG1gHYWZ0ZXI=
+pd 1
+e asm.cmt.right=false
+CCu base64:bGluZSAi4oaSIgpuZXh0CFjCm1k=
+Ct= base64:dHlwZRtY @ 1
+pd 2
+EOF
+EXPECT=<<EOF
+  0x00000000      90             nop                                   ; before_X_after
+  ; line "→"
+  ; next_X__Y
+  0x00000000      90             nop
+  ; type_X
+  0x00000001      90             nop
+EOF
+RUN
+
 NAME=pdJ comments
 FILE=malloc://128
 CMDS=<<EOF
@@ -2882,16 +2904,16 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=pd strips control codes from flag real names
+NAME=pd shows filtered flag real names
 FILE=malloc://16
 CMDS=<<EOF
 f foo=0
 fN foo `?e a\xc2\x9b2Jb\x07c\x1b`
 e asm.flags.real=true
-pd 1~foo,a2
+pd 1~:0
 EOF
 EXPECT=<<EOF
-            ;-- a2Jbc:
+            ;-- a__2Jb_c_:
 EOF
 RUN
 
@@ -3095,5 +3117,117 @@ f~pwned
 EOF
 EXPECT=<<EOF
 0x00000000 str.a`f pwned=1`
+EOF
+RUN
+
+NAME=pdsj, afoj and j: keep the high bits of 64-bit addresses
+FILE=malloc://64
+ARGS=-w -a x86 -b 64
+CMDS=<<EOF
+om 3 0x100000000 0x40 0 rwx
+s 0x100000000
+wx 90909090e800000000c3
+pdsj 10
+j:?v 0x100000000
+af
+afoj @ 0x100000004
+EOF
+EXPECT=<<EOF
+[{"addr":4294967300,"text":"call 0x100000009"}]
+{"command":"?v 0x100000000","output":"0x100000000\n","offset":4294967296,"blocksize":256,"log":"","rc":0,"value":4294967296}
+{"address":4294967300}
+EOF
+RUN
+
+NAME=pd duplicate function comments with colors
+FILE=hex://e801000000c3c3
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+ecd
+e asm.arch=x86
+e asm.bits=64
+e asm.demangle=false
+e asm.sub.jmp=true
+e asm.sub.names=true
+e asm.comments=true
+e asm.cmt.right=true
+e asm.addr=false
+e asm.bytes=false
+e asm.lines=false
+e asm.flags=false
+e asm.functions=false
+e asm.xrefs=false
+af @ 0
+af @ 6
+e scr.color=1
+"afn test::operator<<" @ 6
+pd 1 @ 0
+"afn test::operator>>" @ 6
+pd 1 @ 0
+afn test::length @ 6
+pd 1 @ 0
+"afn test::operator<<" @ 6
+pd 1 @e:scr.color=0 @ 0
+pd 1 @e:asm.sub.jmp=false,asm.sub.names=false @ 0
+pd 1 @e:scr.color=0,asm.sub.jmp=false,asm.sub.names=false @ 0
+pd 1 @e:asm.cmt.right=false @ 0
+pd 1 @e:asm.cmt.right=false,asm.sub.jmp=false,asm.sub.names=false @ 0
+EOF
+EXPECT=<<EOF
+     [1;32mcall[33m test::operator[0m<[37m[0m<[37m[0m[0m
+     [1;32mcall[33m test::operator[0m>[37m[0m>[37m[0m[0m
+     [1;32mcall[33m test::length[0m[0m
+     call test::operator<<
+     [1;32mcall[37m [33m6[0m[31m                                                            [31m; test::operator<<[0m
+     call 6                                                            ; test::operator<<
+[0m     [1;32mcall[33m test::operator[0m<[37m[0m<[37m[0m
+     [31m; test::operator<<
+[0m     [1;32mcall[37m [33m6[0m
+EOF
+RUN
+
+NAME=pd function comment ignores color escapes
+FILE=hex://e801000000c3c3
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+ecd
+e asm.demangle=false
+e asm.sub.jmp=false
+e asm.sub.names=false
+e asm.comments=true
+e asm.addr=false
+e asm.bytes=false
+e asm.lines=false
+e asm.flags=false
+e asm.functions=false
+e asm.xrefs=false
+af @ 0
+af @ 6
+afn m @ 6
+e scr.color=1
+pd 1 @ 0
+EOF
+EXPECT=<<EOF
+     [1;32mcall[37m [33m6[0m[31m                                                            [31m; m[0m
+EOF
+RUN
+
+NAME=pd demangled comment with colors
+FILE=bins/mach0/hellocxx-osx-i386
+CMDS=<<EOF
+ecd
+e asm.demangle=true
+e asm.flags.real=true
+e asm.addr=false
+e asm.bytes=false
+e asm.lines=false
+e asm.flags=false
+e asm.functions=false
+e asm.xrefs=false
+e scr.color=1
+pd 1 @ 0x1d8a
+EOF
+EXPECT=<<EOF
+     [1;32mcall std::ostream::operator[0m<[37m[0m<[37m[0m([37mstd::ostream& [0m([37m[0m*[37m[0m)[37m[0m([37mstd::ostream&[0m)[37m[0m)[37m[0m[31m   [31m; sym.imp.std::ostream::operator___std::ostream____std::ostream__[0m
 EOF
 RUN

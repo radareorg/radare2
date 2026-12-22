@@ -334,6 +334,15 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=arm SHN_ABS thumb function in a relocatable object has no file offset
+FILE=bins/elf/arm-abs-thumb.o
+CMDS=is,name/eq/romfn,paddr/cols/vaddr/type/name,:csv
+EXPECT=<<EOF
+paddr,vaddr,type,name
+----------,0x08000100,FUNC,romfn
+EOF
+RUN
+
 NAME=SHN_ABS function in a mapped segment at its file offset in physical mode
 FILE=bins/elf/abs_func_mapped
 ARGS=-e io.va=false

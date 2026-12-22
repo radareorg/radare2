@@ -694,10 +694,9 @@ static void r_panels_call_visual_graph(RCore *core) {
 	panels->can = r_panels_create_new_canvas (core, w, h);
 }
 
-static void r_panels_hudstuff(RCore *core) {
+static void r_panels_sync_disassembly(RCore *core) {
 	RPanels *panels = core->panels;
 	RPanel *cur = r_panels_get_cur_panel (panels);
-	r_core_visual_hudstuff (core);
 
 	if (r_panels_check_panel_type (cur, "pd")) {
 		r_panels_set_panel_addr (core, cur, core->addr);
@@ -906,6 +905,22 @@ static void direction_disassembly_cb(void *user, int direction) {
 			r_anal_op_fini (&op);
 		}
 		break;
+	}
+}
+
+static void direction_decompiler_cb(void *user, int direction) {
+	RCore *core = user;
+	RPanel *panel = r_panels_get_cur_panel (core->panels);
+	if (direction == 'h' || direction == 'l' || panel->model->cache) {
+		direction_default_cb (user, direction);
+		return;
+	}
+	const ut64 addr = core->addr;
+	direction_disassembly_cb (user, direction);
+	if (r_panels_sync_seek (panel)) {
+		r_panels_seek_all (core, core->addr);
+	} else {
+		r_core_seek (core, addr, true);
 	}
 }
 
@@ -1292,6 +1307,8 @@ static void set_dcb(RCore *core, RPanel *p) {
 		p->model->directionCb = direction_stack_cb;
 	} else if (r_panels_check_panel_type (p, "pd")) {
 		p->model->directionCb = direction_disassembly_cb;
+	} else if (!strcmp (p->model->cmd, "pdcl")) {
+		p->model->directionCb = direction_decompiler_cb;
 	} else if (r_panels_check_panel_type (p, "dr")
 			|| r_panels_check_panel_type (p, "dr fpu;drf")
 			|| r_panels_check_panel_type (p, "drm")

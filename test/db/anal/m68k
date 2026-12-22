@@ -1,3 +1,138 @@
+NAME=m68k MOVE with two full extension words fits the reported maximum
+FILE=hex://23b00133000000040000000811330000000c000000104e75
+ARGS=-a m68k -b 32
+CMDS=<<EOF
+e asm.cpu=68020
+aia~maxopsz
+ao 2~opcode:,size:
+EOF
+EXPECT=<<EOF
+maxopsz 22
+opcode: move.l ([0x4, a0, d0.w], 0x8), ([0xc, a1, d1.w], 0x10)
+size: 22
+opcode: rts
+size: 2
+EOF
+RUN
+
+NAME=m68k sign extension, bit fields and byte conditions
+FILE=hex://e8c3054656c057c044804280082c0002000249c148c0ebc32546e9c325464e75
+ARGS=-a m68k -b 32
+CMDS=<<EOF
+e asm.cpu=m68k
+ao 10~type:,val:
+ao 4 @ 0x12~sign:
+aoj 1 @ 0x1a~{[0].opex.operands[0]}
+EOF
+EXPECT=<<EOF
+type: acmp
+type: cmov
+type: cmov
+type: sub
+val: 0x00000000
+type: mov
+type: acmp
+type: cast
+type: cast
+type: mov
+type: mov
+sign: true
+sign: true
+sign: true
+sign: false
+{"type":"reg","value":"d3","bitfield":1,"width":6,"offset":21}
+EOF
+RUN
+
+NAME=m68k effective addresses distinguish fixed and register-based references
+FILE=hex://43fa0012487afffc2c78000443ec001043fb00004e75
+ARGS=-a m68k -b 32
+CMDS=ao 5~ptr:,refptr:,direction:,type:
+EXPECT=<<EOF
+ptr: 0x00000014
+type: lea
+direction: ref
+ptr: 0x00000002
+type: lea
+direction: ref
+ptr: 0x00000004
+refptr: 4
+type: mov
+direction: read
+type: lea
+direction: ref
+type: lea
+direction: ref
+EOF
+RUN
+
+NAME=m68k ESIL analysis works without a syscall number register
+FILE=hex://70004e75
+ARGS=-a m68k -b 32
+CMDS=<<EOF
+af
+aaef
+aflc
+EOF
+EXPECT=<<EOF
+1
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=m68k register and indexed calls and jumps have no fixed target
+FILE=hex://4eaeff3a4e904ed64e754efb0000
+ARGS=-a m68k -b 32 -e cfg.bigendian=true
+CMDS=<<EOF
+ao 5~type:,jump:,fail:
+af
+afb
+axf @ 0
+axf @ 4
+axf @ 6
+EOF
+EXPECT=<<EOF
+type: ucall
+fail: 0x00000004
+type: ucall
+fail: 0x00000006
+type: ujmp
+type: ret
+type: ujmp
+0x00000000 0x00000008 00:0000 8
+EOF
+RUN
+
+NAME=m68k PC relative calls, unconditional branches and absolute targets
+FILE=hex://4eba000a60044eb8ff004e754e754ef90000000c
+ARGS=-a m68k -b 32 -e cfg.bigendian=true
+CMDS=<<EOF
+ao 6~type:,jump:,fail:
+af
+afb
+axf @ 0
+axf @ 4
+EOF
+EXPECT=<<EOF
+type: call
+jump: 0x0000000c
+fail: 0x00000004
+type: jmp
+jump: 0x0000000a
+type: call
+jump: 0xffffff00
+fail: 0x0000000a
+type: ret
+type: ret
+type: jmp
+jump: 0x0000000c
+0x00000000 0x00000006 00:0000 6 j 0x0000000a
+0x0000000a 0x0000000c 00:0000 2
+CALL 0xc fcn.0000000c
+CODE 0xa rts
+EOF
+RUN
+
 NAME=M68k anal jump
 FILE=bins/smd/LiquidSpaceDodgerV3.bin
 CMDS=ao @ 0x00000230~jump[1]

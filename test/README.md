@@ -110,17 +110,28 @@ There are different types of tests, `asm`, `json` and `cmd`. Those files are loc
 
 The `asm` are used to verify that the assembler and disassembler for an instruction + arch works properly.
 
-Use `-` in place of the opcode to expect assembly to fail and emit no bytes.
-This is available in assemble-only tests, such as `a "invalidopcode" -`.
+Use `!a "instruction" [offset]` to expect an assembly error.
+Use `!d hexbytes [offset]` to expect the disassembler to reject the bytes
+as an instruction at that offset. A decode reported as `invalid` also counts
+as a rejection.
+
+Both modes run inside r2r with its built-in architecture plugins and accept
+`E` (big endian) or `B` (known broken). r2r skips cases whose encoder or decoder
+is unavailable. The older `a "instruction" -` syntax checks rejection through
+rasm2.
 
 Example tests for `db/asm/*`:
 
 	General format:
-	type "assembly" opcode [offset]
+	a|d|ad "assembly" hexbytes [offset]
+	!a "assembly" [offset]
+	!d hexbytes [offset]
 
 		type:
 			* a stands for assemble
+			* !a stands for expect an assembly error
 			* d stands for disassemble
+			* !d stands for expect disassembly rejection
 			* B stands for broken
 			* E stands for cfg.bigendian=true
 
@@ -132,6 +143,8 @@ Example tests for `db/asm/*`:
 	a "ret" c3
 	d "ret" c3
 	a "nop" 90 # Assembly is correct
+	!a "push 0x100000000" # Assembly must fail
+	!d 0f # Truncated x86 instruction
 	dB "nopppp" 90 # Disassembly test is broken
 
 	You can merge lines:

@@ -2427,3 +2427,68 @@ baddr    0x10000000
 [{"index":"0x0","source":"0x1000023c","from":"0x1000024e","to":"0x1000029e","handler":"0x100002a0","filter":"0x0","kind":"catch","typeFilter":5,"type":"Ljava/lang/Exception;"},{"index":"0x1","source":"0x1000023c","from":"0x100002c4","to":"0x100002ca","handler":"0x100002a0","filter":"0x0","kind":"catch","typeFilter":5,"type":"Ljava/lang/Exception;"}]
 EOF
 RUN
+
+NAME=DEX overlapping annotation tables load quickly
+FILE=malloc://4096
+TIMEOUT=30
+CMDS=<<EOF
+wow 70000000 @!4096
+wx 6465780a30333500000000000000000000000000000000000000000000000000001000007000000078563412000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007c000000700000000000000000000000f80f0000ffffff7f7000000070000000
+oba 0
+iI~^class
+e bin.verbose=true
+e log.quiet=true
+oba 0
+iI~^class
+EOF
+EXPECT=<<EOF
+class    035
+class    035
+EOF
+RUN
+
+NAME=DEX shared annotation set and item are each dumped once
+FILE=malloc://544
+CMDS=<<EOF
+e log.quiet=true
+e bin.verbose=true
+wx 6465780a3033350083281cec194d3261eccde75228aa2f9d4f14ff1795fe4c6d2002000070000000785634120000000000000000000000000500000070000000410000008400000001000000880100000100000094010000010000009c01000001000000a40100005c000000c4010000c4010000c7010000cc010000d3010000da010000
+# Type 64 has bit 6 set in ULEB128. Element names use string IDs 3 and 4.
+wow 01000000 @ 0x84!0x100
+wx 02000000000000000000000000000000000000000300000000000000040000000000000001000000ffffffff00000000ffffffff000200000000000000000000 @ 0x184
+wx 014c00034c413b00054c5461673b0005666972737400067365636f6e6400 @ 0x1c4
+wx 01400203042a040002 @ 0x1e2
+wx 000000 @ 0x1eb
+# The field and method share a set that references the first item twice, then the second
+wx 03000000e2010000e2010000eb010000 @ 0x1f0
+wx 0000000001000000010000000000000000000000f001000000000000f0010000 @ 0x200
+oba 0
+iI~arch,bintype
+EOF
+EXPECT=<<EOF
+arch     dalvik
+bintype  class
+EOF
+EXPECT_ERR=<<EOF
+Parse annotations
+0x00000200  annotationOffset
+0x00000000  classAnnotationOffset
+            className LA;
+            fieldsCount 1
+            annotatedMethodCount  1
+            annotatedParametersCount  0
+        Annotations for fieldId 0:
+            set-size: 3
+    Visibility: RUNTIME
+      TypeSize: 64 2 (LTag;)
+      Item 3 first
+  value type = 4, arg = 0
+      value INT 0x0000002a
+      Item 4 second
+  value type = 0, arg = 0
+      value BYTE 0x02
+    Visibility: BUILD
+      TypeSize: 0 0 (LA;)
+        Annotations for methodId 0:
+EOF
+RUN

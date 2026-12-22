@@ -335,18 +335,14 @@ TPState *tps_init(RAnal *anal) {
 	r_reg_setv (reg, "SP", sp);
 	r_reg_setv (reg, "BP", sp);
 	REsilOptions esil_opt = r_esil_options (NULL, NULL);
-	// VM address width, not the decode width (config->bits is 16 on thumb); SP-reg width is the library-mode fallback
-	ut64 aw = 64;
-	if (anal->coreb.cfgGetI) {
-		aw = anal->coreb.cfgGetI (anal->coreb.core, "esil.addr.size");
-	} else {
+	if (!anal->coreb.cfgGetI) {
+		// Standalone analysis uses the stack pointer width for its synthetic stack.
 		RRegItem *spri = r_reg_get (reg, "SP", -1);
 		if (spri) {
-			aw = spri->size? spri->size: aw;
+			esil_opt.addrsize = spri->size;
 			r_unref (spri);
 		}
 	}
-	esil_opt.addrsize = aw;
 	esil_opt.ifaces.reg = tps->reg_if;
 	esil_opt.ifaces.mem = tps->mem_if;
 	if (!r_esil_init (&tps->esil, &esil_opt)) {
@@ -356,6 +352,14 @@ TPState *tps_init(RAnal *anal) {
 		}
 		free (tps);
 		return NULL;
+	}
+	if (anal->coreb.cfgGetI) {
+		const ut64 width = anal->coreb.cfgGetI (anal->coreb.core, "esil.addr.size");
+		if (width) {
+			tps->esil.addrmask = r_num_bitmask (R_MIN (width, 64));
+		} else if (anal->esil) {
+			tps->esil.addrmask = anal->esil->addrmask;
+		}
 	}
 	tps->esil.user = tps;
 	tps->esil.cb.reg_read = tt_esil_reg_read;

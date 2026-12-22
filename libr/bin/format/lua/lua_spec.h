@@ -27,6 +27,7 @@ typedef struct lua_data_struct {
 	bool strings_ready;
 	int depth; // prototype nesting level while parsing
 	RList *functionList;
+	HtUP *functionByOffset; // indexes functionList by offset, does not own
 	RVecRBinSymbol symbols;
 } RLuaHeader;
 

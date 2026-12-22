@@ -192,10 +192,9 @@ static void showreg(RCore *core, const char *rn, const char *desc) {
 	free (res);
 }
 
-static REsil *visual_esil_new(RCore *core, unsigned int addrsize) {
-	REsilOptions opt = r_esil_options (core->anal->reg, &core->anal->iob);
-	opt.addrsize = addrsize;
-	REsil *esil = r_esil_new (&opt);
+static REsil *visual_esil_new(RCore *core) {
+	REsilOptions opt = r_esil_options (core->anal->reg, NULL);
+	REsil *esil = r_core_esil_new (core, core->anal->arch, &opt);
 	if (esil) {
 		if (r_esil_setup (esil, core->anal, false, false, false)) {
 			r_esil_set_pc (esil, core->addr);
@@ -220,7 +219,6 @@ R_API bool r_core_visual_esil(RCore *core, const char *input) {
 	int x = 0;
 	char *ginput = NULL;
 	RAnalOp analop;
-	unsigned int addrsize = r_config_get_i (core->config, "esil.addr.size");
 	static RCoreHelpMessage help_msg_aev = {
 		"Usage:", "aev [esil]", "Visual esil debugger (VdE)",
 		"aev", " [esil]", "visual esil debugger for the given expression or current instruction",
@@ -243,7 +241,7 @@ R_API bool r_core_visual_esil(RCore *core, const char *input) {
 	}
 	RCons *cons = core->cons;
 	r_reg_arena_push (core->anal->reg);
-	REsil *esil = visual_esil_new (core, addrsize);
+	REsil *esil = visual_esil_new (core);
 	char *expr = NULL;
 	bool refresh = false;
 	bool ret = true;
@@ -2265,7 +2263,7 @@ R_API int r_core_visual_trackflags(RCore *core) { // "vbf"
 				switch (format) {
 				case 0: snprintf (cmd, sizeof (cmd), "px %d @ %s!64", rows*16, fs2); v->printidx = 0; break;
 				case 1: snprintf (cmd, sizeof (cmd), "pd %d @ %s!64", rows, fs2); v->printidx = 1; break;
-				case 2: snprintf (cmd, sizeof (cmd), "ps @ %s!64", fs2); v->printidx = 5; break;
+				case 2: snprintf (cmd, sizeof (cmd), "ps @ %s!64", fs2); v->printidx = 0; break;
 				case 3: strcpy (cmd, "f="); break;
 				default: format = 0; continue;
 				}
@@ -2524,7 +2522,7 @@ R_API int r_core_visual_comments(RCore *core) {
 		switch (format) {
 		case 0: snprintf (cmd, sizeof (cmd), "px @ 0x%"PFMT64x":64", from); v->printidx = 0; break;
 		case 1: snprintf (cmd, sizeof (cmd), "pd 12 @ 0x%"PFMT64x":64", from); v->printidx = 1; break;
-		case 2: snprintf (cmd, sizeof (cmd), "ps @ 0x%"PFMT64x":64", from); v->printidx = 5; break;
+		case 2: snprintf (cmd, sizeof (cmd), "ps @ 0x%"PFMT64x":64", from); v->printidx = 0; break;
 		default: format = 0; continue;
 		}
 		if (*cmd) {

@@ -206,7 +206,7 @@ aes
 ar a1
 EOF
 EXPECT=<<EOF
-0xefefefef
+0xffffffffefefefef
 EOF
 RUN
 
@@ -675,5 +675,298 @@ EXPECT=<<EOF
 0x00000004
 44332211
 efbeaddeefbeadde
+EOF
+RUN
+
+NAME=LoongArch signed and unsigned branches use the instruction address
+FILE=hex://a4400060a4400068a4400064a440006ca4400058a440005c
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aoj 1~{[0].cond}
+aoj 1 @ 4~{[0].cond}
+aoj 1 @ 12~{[0].cond}
+aei
+ar a1=-1
+ar a0=1
+aes
+ar pc
+ar pc=4
+aes
+ar pc
+aes
+ar pc
+aes
+ar pc
+ar a0=-1
+ar pc=8
+aes
+ar pc
+ar pc=16
+aes
+ar pc
+ar pc=20
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+lt
+lo
+hs
+0x00000040
+0x00000008
+0x0000000c
+0x0000004c
+0x00000048
+0x00000050
+0x00000018
+EOF
+RUN
+
+NAME=LoongArch backward jumps, zero branches and link addresses
+FILE=hex://a0100040a0100044fffbff53fff7ff57
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+ar a1=0
+aes
+ar pc
+ar pc=4
+aes
+ar pc
+aes
+ar pc
+ar pc=12
+aes
+ar pc
+ar ra
+EOF
+EXPECT=<<EOF
+0x00000010
+0x00000008
+0x00000000
+0x00000000
+0x00000010
+EOF
+RUN
+
+NAME=LoongArch jirl distinguishes returns, tail jumps and calls through the link register
+FILE=hex://2000004ce001004c21fcff4f
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aoj 1~{[0].type}
+aoj 1 @ 4~{[0].type}
+aoj 1 @ 8~{[0].type}
+aei
+ar ra=0x20
+ar pc=8
+aes
+ar pc
+ar ra
+ar pc=0
+aes
+ar pc
+EOF
+EXPECT=<<EOF
+ret
+rjmp
+rcall
+0x0000001c
+0x0000000c
+0x0000000c
+EOF
+RUN
+
+NAME=LoongArch slt and sltu read both operands before writing and sign extend immediates
+FILE=hex://a4181200a7981200a8fc3f02a9fc7f02a5181200
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+ar a1=-2
+ar a2=1
+5aes
+ar a0
+ar a3
+ar a4
+ar a5
+ar a1
+ar pc=8
+ar a1=1
+2aes
+ar a4
+ar a5
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000000
+0x00000001
+0x00000001
+0x00000001
+0x00000000
+0x00000001
+EOF
+RUN
+
+NAME=LoongArch nor, andn and orn complement all 64 bits
+FILE=hex://a4181400a7981600a8181600
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+ar a1=0x800000000000000a
+ar a2=0x4000000000000003
+3aes
+ar a0
+ar a3
+ar a4
+EOF
+EXPECT=<<EOF
+0x3ffffffffffffff4
+0x8000000000000008
+0xbffffffffffffffe
+EOF
+RUN
+
+NAME=LoongArch doubleword shifts and rotate use the low six count bits
+FILE=hex://a4981800a7181900a8981900a9981b00
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+ar a1=0x8000000000000003
+ar a2=65
+4aes
+ar a0
+ar a3
+ar a4
+ar a5
+EOF
+EXPECT=<<EOF
+0x00000006
+0x4000000000000001
+0xc000000000000001
+0xc000000000000001
+EOF
+RUN
+
+NAME=LoongArch alsl shifts by sa2 plus one and extends the result
+FILE=hex://a4180400a7180600a8182c00a9982d00
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+ar a1=0x140000001
+ar a2=0x10
+4aes
+ar a0
+ar a3
+ar a4
+ar a5
+EOF
+EXPECT=<<EOF
+0xffffffff80000012
+0x80000012
+0x280000012
+0x1400000020
+EOF
+RUN
+
+NAME=LoongArch word products ignore the upper halves and extend their results
+FILE=hex://a4981c00a7181d00a8181f00a9981f00
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+ar a1=0x1ffffffff
+ar a2=0x2fffffffe
+4aes
+ar a0
+ar a3
+ar a4
+ar a5
+EOF
+EXPECT=<<EOF
+0x00000000
+0xfffffffffffffffd
+0x00000002
+0xfffffffd00000002
+EOF
+RUN
+
+NAME=LoongArch mulh.d and mulh.du handle negative factors and overlapping registers
+FILE=hex://a4181e00a5981e00
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+ar a1=-2
+ar a2=-1
+ar a0=1
+2aes
+ar a0
+ar a1
+ar pc=0
+ar a1=-1
+ar a2=2
+2aes
+ar a0
+ar a1
+EOF
+EXPECT=<<EOF
+0x00000000
+0xfffffffffffffffd
+0xffffffffffffffff
+0x00000001
+EOF
+RUN
+
+NAME=LoongArch signed and unsigned division extends word results
+FILE=hex://a4182000a7182100a8182200a9182300
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+ar a1=-16
+ar a2=4
+4aes
+ar a0
+ar a3
+ar a4
+ar a5
+ar pc=0
+ar a1=0x180000000
+ar a2=-1
+aes
+ar a0
+ar a1=0xffffffff
+ar a2=1
+aes
+ar a3
+EOF
+EXPECT=<<EOF
+0xfffffffffffffffc
+0x3ffffffc
+0xfffffffffffffffc
+0x3ffffffffffffffc
+0xffffffff80000000
+0xffffffffffffffff
+EOF
+RUN
+
+NAME=LoongArch division and remainder by zero continue without trapping
+FILE=hex://a4182000a4982000a4182100a4982100a4182200a4982200a4182300a4982300
+ARGS=-a loongarch -b 64
+CMDS=<<EOF
+aei
+ar a1=7
+ar a2=0x100000000
+ar a0=42
+4aes
+ar a0
+ar pc
+ar a2=0
+ar a0=42
+4aes
+ar a0
+ar pc
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000010
+0x00000000
+0x00000020
 EOF
 RUN

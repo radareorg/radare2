@@ -274,27 +274,7 @@ static RBinImport *import_from_name(RBin *rbin, const char *orig_name, HtPP *imp
 
 	ptr = R_NEW0 (RBinImport);
 
-	char *name = (char*) orig_name;
-	const char *const _objc_class = "_OBJC_CLASS_$";
-	const char *const _objc_metaclass = "_OBJC_METACLASS_$";
-	const char *type = "FUNC";
-
-	if (r_str_startswith (name, _objc_class)) {
-		name += strlen (_objc_class);
-		type = "OBJC_CLASS";
-	} else if (r_str_startswith (name, _objc_metaclass)) {
-		name += strlen (_objc_metaclass);
-		type = "OBJC_METACLASS";
-	}
-
-	// Remove the extra underscore that every import seems to have in Mach-O.
-	if (*name == '_') {
-		name++;
-	}
-	ptr->name = r_bin_name_new (name);
-	ptr->bind = "NONE";
-	ptr->type = r_str_constpool_get (&rbin->constpool, type);
-
+	MACH0_(fill_import) (rbin, orig_name, ptr);
 	ht_pp_insert (imports_by_name, orig_name, ptr);
 
 	return ptr;
@@ -500,6 +480,66 @@ static bool _patch_reloc(struct MACH0_(obj_t) *mo, RIOBind *iob, struct reloc_t 
 	return true;
 }
 
+static void write_fixups(RIOBind *iob, ut64 addr, const ut8 *buf, int size) {
+	if (size && !iob->overlay_write_at (iob->io, addr, buf, size)) {
+		R_LOG_ERROR ("write error at 0x%"PFMT64x, addr);
+	}
+}
+
+static void patch_fixups(struct MACH0_(obj_t) *mo, RIOBind *iob) {
+	RVecRBinReloc *fixups = &mo->reloc_fixups;
+	size_t count = RVecRBinReloc_length (fixups);
+	if (mo->limit > 0 && count > (size_t)mo->limit) {
+		R_LOG_WARN ("mo.limit for relocs");
+		count = mo->limit;
+	}
+	RIO *io = iob->io;
+	const bool batch = io->va && !io->mask && iob->read_at == r_io_nread_at
+		&& iob->overlay_write_at == r_io_vwrite_to_overlay_at;
+	ut8 page[4096];
+	ut64 base = 0;
+	int size = 0, start = 0, end = 0;
+	size_t i;
+	for (i = 0; i < count; i++) {
+		const RBinReloc *r = RVecRBinReloc_at (fixups, i);
+		ut64 addr;
+		if (!MACH0_(paddr_to_vaddr) (mo, r->paddr, &addr)) {
+			continue;
+		}
+		const int width = r->type / 8;
+		ut64 offset = addr - base;
+		const bool refill = !batch || addr < base || offset < end
+			|| size < width || offset > size - width;
+		// Only overlay changed, adjacent pointers. Gaps must stay file-backed.
+		if (refill || offset != end) {
+			write_fixups (iob, base + start, page + start, end - start);
+			start = end = 0;
+		}
+		if (refill) {
+			base = addr;
+			offset = 0;
+			const int len = batch && addr <= UT64_MAX - sizeof (page)? sizeof (page): width;
+			size = iob->read_at (io, addr, page, len);
+			if (size < width && len > width) {
+				size = iob->read_at (io, addr, page, width);
+			}
+			if (size < width) {
+				continue;
+			}
+		}
+		ut8 buf[8];
+		r_write_ble (buf, r->vaddr, false, r->type);
+		if (memcmp (buf, page + offset, width)) {
+			if (start == end) {
+				start = offset;
+			}
+			memcpy (page + offset, buf, width);
+			end = offset + width;
+		}
+	}
+	write_fixups (iob, base + start, page + start, end - start);
+}
+
 static RVecRBinReloc *patch_relocs(RBinFile *bf) {
 	R_RETURN_VAL_IF_FAIL (bf && bf->rbin, NULL);
 
@@ -536,44 +576,7 @@ static RVecRBinReloc *patch_relocs(RBinFile *bf) {
 		}
 		RVecExtReloc_push_back (&ext_relocs, &reloc);
 	}
-#if 1
-	// XXX for some reason we are patching this twice as relocs and fixups
-	// may be good to find out why and comment back this code with an if0
-	// fixups are now considered part of the relocs listing
-	RVecRBinReloc *fixups = &mo->reloc_fixups;
-	size_t relocs_count = RVecRBinReloc_length (fixups);
-	if (relocs_count > 0) {
-		ut8 buf[8], obuf[8];
-		RBinReloc *r;
-
-		size_t count = relocs_count;
-		if (mo->limit > 0) {
-			if (relocs_count > (size_t)mo->limit) {
-				R_LOG_WARN ("mo.limit for relocs");
-			}
-			count = mo->limit;
-		}
-		R_VEC_FOREACH (fixups, r) {
-			if (count-- == 0) {
-				break;
-			}
-			ut64 vaddr;
-			if (!MACH0_(paddr_to_vaddr) (mo, r->paddr, &vaddr)) {
-				continue;
-			}
-			const int width = r->type / 8;
-			r_write_ble (buf, r->vaddr, false, r->type);
-			if (iob->read_at (io, vaddr, obuf, width) != width) {
-				continue;
-			}
-			if (memcmp (buf, obuf, width)) {
-				if (!iob->overlay_write_at (io, vaddr, buf, width)) {
-					R_LOG_ERROR ("write error at 0x%"PFMT64x, vaddr);
-				}
-			}
-		}
-	}
-#endif
+	patch_fixups (mo, iob);
 	ut64 num_ext_relocs = RVecExtReloc_length (&ext_relocs);
 	if (!num_ext_relocs) {
 		goto beach;
@@ -1301,6 +1304,50 @@ static RVecRBinTrycatch *trycatch(RBinFile *bf) {
 	return result;
 }
 
+static char *mach0_cmd(RBinFile *bf, const char *cmd) {
+	struct MACH0_(obj_t) *mo = R_UNWRAP3 (bf, bo, bin_obj);
+	if (!mo || !cmd) {
+		return NULL;
+	}
+	if (!*cmd || *cmd == '?') {
+		return strdup ("Usage: i:f[j]  # mach0 commands\n"
+			"| i:f   list LC_FUNCTION_STARTS addresses (even with bin.unnamed=false)\n"
+			"| i:fj  same, as a json array\n");
+	}
+	const bool json = !strcmp (cmd, "fj");
+	if (!json && strcmp (cmd, "f")) {
+		return NULL;
+	}
+	PJ *pj = json? pj_new (): NULL;
+	RStrBuf *sb = json? NULL: r_strbuf_new ("");
+	if (pj) {
+		pj_a (pj);
+	}
+	ut64 addr = mo->baddr;
+	const ut8 *p = mo->func_start;
+	const ut8 *end = p? p + mo->func_size: NULL;
+	while (p && p < end && *p) {
+		ut64 delta = 0;
+		const char *error = NULL;
+		p = r_uleb128 (p, end - p, &delta, &error);
+		if (error) {
+			break;
+		}
+		addr += delta;
+		if (pj) {
+			pj_n (pj, addr);
+		} else {
+			r_strbuf_appendf (sb, "0x%08" PFMT64x "\n", addr);
+		}
+	}
+	if (pj) {
+		pj_end (pj);
+		r_strbuf_free (sb);
+		return pj_drain (pj);
+	}
+	return r_strbuf_drain (sb);
+}
+
 #if !R_BIN_MACH064
 
 RBinPlugin r_bin_plugin_mach0 = {
@@ -1332,6 +1379,7 @@ RBinPlugin r_bin_plugin_mach0 = {
 	.create = &create,
 	.classes = &classes,
 	.trycatch = &trycatch,
+	.cmd = &mach0_cmd,
 	.write = &r_bin_write_mach0,
 };
 

@@ -302,30 +302,31 @@ loongarch_foreach_args (const char *format, const char *arg_strs[],
 					   const char *arg, void *context),
 			void *context)
 {
-  char esc1s[MAX_ARG_NUM_PLUS_2 - 1], esc2s[MAX_ARG_NUM_PLUS_2 - 1];
-  const char *bit_fields[MAX_ARG_NUM_PLUS_2 - 1];
-  size_t i;
-  insn_t ret = 0;
-  int ok;
-
-  ok = loongarch_parse_format (format, esc1s, esc2s, bit_fields) == 0;
-
-  /* Make sure the num of actual args is equal to the num of escape.  */
-  for (i = 0; esc1s[i] && arg_strs[i]; i++)
-    ;
-  ok = ok && !esc1s[i] && !arg_strs[i];
-
-  if (ok && helper)
-    {
-      for (i = 0; arg_strs[i]; i++)
-	ret |= loongarch_encode_imm (bit_fields[i],
-				     helper (esc1s[i], esc2s[i],
-					     bit_fields[i], arg_strs[i],
-					     context));
-      ret |= helper ('\0', '\0', NULL, NULL, context);
-    }
-
-  return ret;
+	char esc1s[MAX_ARG_NUM_PLUS_2 - 1], esc2s[MAX_ARG_NUM_PLUS_2 - 1];
+	const char *bit_fields[MAX_ARG_NUM_PLUS_2 - 1];
+	if (!helper || loongarch_parse_format (format, esc1s, esc2s, bit_fields)) {
+		return 0;
+	}
+	insn_t ret = 0;
+	size_t i;
+	for (i = 0; esc1s[i]; i++) {
+		if (arg_strs && !arg_strs[i]) {
+			return 0;
+		}
+		const st32 value = helper (esc1s[i], esc2s[i], bit_fields[i], arg_strs? arg_strs[i]: NULL, context);
+		if (arg_strs) {
+			const insn_t bits = loongarch_encode_imm (bit_fields[i], value);
+			// Reject values lost to field width, alignment or an encoded bias.
+			if (loongarch_decode_imm (bit_fields[i], bits, esc1s[i] == 's') != value) {
+				return 0;
+			}
+			ret |= bits;
+		}
+	}
+	if (arg_strs && arg_strs[i]) {
+		return 0;
+	}
+	return ret | helper (0, 0, NULL, NULL, context);
 }
 
 int

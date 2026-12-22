@@ -10,7 +10,7 @@ EOF
 EXPECT=<<EOF
 address: 0xa
 opcode: while [ptr]
-esilcost: 12
+esilcost: 1
 disasm: while [ptr]
 pseudo: while [ptr]
 mnemonic: while
@@ -21,7 +21,7 @@ size: 1
 sign: false
 type: cjmp
 cycles: 0
-esil: 1,pc,-,brk,=[4],4,brk,+=,
+esil: ptr,[1],?{,1,pc,-,brk,=[4],4,brk,+=,}{,0x2a,pc,=,}
 jump: 0x0000002a
 fail: 0x0000000b
 cond: al
@@ -41,5 +41,26 @@ type: sub
 cycles: 0
 esil: 8,ptr,-=[1]
 family: cpu
+EOF
+RUN
+
+NAME=bf nested, unmatched and final brackets
+FILE=hex://5b5b5d5d2b005b5b5d
+ARGS=-a bf
+CMDS=<<EOF
+af
+afb
+ao@6~type
+ao@6~jump
+ao@7~jump
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000001 00:0000 1 j 0x00000004 f 0x00000001
+0x00000001 0x00000002 00:0000 1 j 0x00000003 f 0x00000002
+0x00000002 0x00000003 00:0000 1 f 0x00000003
+0x00000003 0x00000004 00:0000 1 f 0x00000004
+0x00000004 0x00000006 00:0000 2
+type: ucjmp
+jump: 0x00000009
 EOF
 RUN

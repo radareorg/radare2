@@ -177,6 +177,17 @@ static bool cb_debug_hitinfo(void *user, void *data) {
 	return true;
 }
 
+static bool cb_zign_origin(void *user, void *data) {
+	RCore *core = (RCore *)user;
+	RConfigNode *node = (RConfigNode *)data;
+	RAnalFcnOrigin origin;
+	if (!r_anal_function_origin_parse (node->value, &origin)) {
+		return false;
+	}
+	core->anal->opt.zign_origin = origin;
+	return true;
+}
+
 static bool cb_anal_flagends(void *user, void *data) {
 	RCore *core = (RCore *)user;
 	RConfigNode *node = (RConfigNode *)data;
@@ -226,9 +237,31 @@ static bool cb_anal_jmptailcall_delta(void *user, void *data) {
 	return true;
 }
 
+// the only limit of walks that recurse once per level on the C stack
+#define ANAL_DEPTH_MAX 1024
+#define ANAL_GRAPH_DEPTH_MAX 2048
+
+static void limit_depth(RCore *core, RConfigNode *node, int max) {
+	ut64 depth = r_num_math (core->num, node->value);
+	if (depth > (ut64)max) {
+		R_LOG_WARN ("%s is limited to %d", node->name, max);
+		depth = max;
+	}
+	// keep the checked number, an expression would be evaluated again on every read
+	node->i_value = depth;
+	free (node->value);
+	node->value = r_str_newf ("%d", (int)depth);
+}
+
+static bool cb_analdepth(void *user, void *data) {
+	limit_depth ((RCore *)user, (RConfigNode *)data, ANAL_DEPTH_MAX);
+	return true;
+}
+
 static bool cb_analgraphdepth(void *user, void *data) {
 	RCore *core = (RCore *)user;
 	RConfigNode *node = (RConfigNode *)data;
+	limit_depth (core, node, ANAL_GRAPH_DEPTH_MAX);
 	core->anal->opt.graph_depth = node->i_value;
 	return true;
 }
@@ -399,6 +432,7 @@ static bool cb_archdecoder(void *user, void *data) {
 	}
 	if (*node->value) {
 		if (r_arch_use_decoder (core->anal->arch, node->value)) {
+			r_core_esil_sync_addr_size (core);
 			return true;
 		}
 		R_LOG_ERROR ("arch.decoder: cannot find '%s'", node->value);
@@ -947,6 +981,7 @@ static bool cb_asmbits(void *user, void *data) {
 			R_LOG_ERROR ("asm.arch: Cannot setup '%d' bits analysis engine", bits);
 			ret = false;
 		}
+		r_core_esil_sync_addr_size (core);
 	}
 	r_debug_set_arch (core->dbg, core->anal->config->arch, bits);
 	const bool load_from_debug = r_config_get_b (core->config, "cfg.debug");
@@ -1556,6 +1591,10 @@ static bool cb_cfgcharset(void *user, void *data) {
 		}
 		return false;
 	}
+	if (!r_muta_algo_supports (core->muta, cf, R_MUTA_TYPE_CHARSET)) {
+		R_LOG_ERROR ("Unknown string charset '%s'", cf);
+		return false;
+	}
 	r_muta_session_free (core->charset_session);
 	core->charset_session = r_muta_use (core->muta, cf);
 	bool rc = core->charset_session != NULL;
@@ -1584,6 +1623,11 @@ static bool cb_timezone(void *user, void *data) {
 static bool cb_codevar(void *user, void *data) {
 	RCore *core = (RCore *)user;
 	RConfigNode *node = (RConfigNode *)data;
+	// pasted into the generated C source as the array name
+	if (*node->value && (!r_name_check (node->value) || strpbrk (node->value, ".:"))) {
+		R_LOG_ERROR ("cfg.codevar must be a C identifier");
+		return false;
+	}
 	free (core->print->codevarname);
 	core->print->codevarname = strdup (node->value);
 	return true;
@@ -1735,6 +1779,8 @@ static bool cb_cfgsanbox_grain(void *user, void *data) {
 		R_LOG_ERROR ("Cannot increase sandbox permissions");
 		return false;
 	}
+	RCorePriv *priv = core->priv;
+	priv->sandbox_grain = grain;
 	return true;
 }
 
@@ -1790,22 +1836,32 @@ static void list_decompiler(RCore *core, PJ *pj, RConfigNode *node, const char *
 R_IPI void r_core_list_decompilers(RCore *core, PJ *pj, RConfigNode *node) {
 	list_decompiler (core, pj, node, "pdc");
 	list_decompiler (core, pj, node, "CLd"); // dwarf line-info source view
+	static const struct {
+		const char *plugin;
+		const char *command;
+	} decompilers[] = {
+		{ "r2retdec", "pdz" },
+		{ "decai", "decai" },
+		{ "r2jadx", "r2jadx" },
+		{ "r2ghidra", "pdg" },
+		{ "r2zword", "pdw" },
+		{ "r2sleigh", "pd:s" },
+		{ "decomp", "pd:vd" },
+		{ "core_hbc", "pd:h" },
+		{ "r2garlic", "pd:G" },
+		{ "revng", "pd:r" },
+		{ "pdq", "pdq" },
+	};
 	RListIter *iter;
 	RCorePluginSession *cps;
 	r_list_foreach (core->rcmd->libstore->plugins, iter, cps) {
 		const char *name = cps->plugin->meta.name;
-		if (!strcmp (name, "r2retdec")) {
-			list_decompiler (core, pj, node, "pdz");
-		} else if (!strcmp (name, "decai")) {
-			list_decompiler (core, pj, node, "decai");
-		} else if (!strcmp (name, "r2jadx")) {
-			list_decompiler (core, pj, node, "r2jadx");
-		} else if (!strcmp (name, "r2ghidra")) {
-			list_decompiler (core, pj, node, "pdg");
-		} else if (!strcmp (name, "r2zword")) {
-			list_decompiler (core, pj, node, "pdw");
-		} else if (!strcmp (name, "r2sleigh")) {
-			list_decompiler (core, pj, node, "pd:s");
+		size_t i;
+		for (i = 0; i < R_ARRAY_SIZE (decompilers); i++) {
+			if (!strcmp (name, decompilers[i].plugin)) {
+				list_decompiler (core, pj, node, decompilers[i].command);
+				break;
+			}
 		}
 	}
 	if (r_config_node_get (core->config, "r2dec.asm")) {
@@ -1826,6 +1882,9 @@ static bool cb_cmdpdc(void *user, void *data) {
 	if (*node->value == '?') {
 		r_core_list_decompilers (core, NULL, NULL);
 		return false;
+	}
+	if (*node->value) {
+		update_cmdpdc_options (core, node);
 	}
 	return true;
 }
@@ -2276,6 +2335,16 @@ static bool cb_esilmaxbacksteps(void *user, void *data) {
 	if (core->esil.reg) {	//hack
 		r_core_esil_set_max_stepback (core, node->i_value);
 	}
+	return true;
+}
+
+static bool cb_esiladdrsize(void *user, void *data) {
+	RConfigNode *node = data;
+	if (node->i_value > 64 || !isdigit ((ut8)*node->value)) {
+		R_LOG_ERROR ("esil.addr.size must be 0 (auto) or between 1 and 64");
+		return false;
+	}
+	r_core_esil_sync_addr_size (user);
 	return true;
 }
 
@@ -2773,6 +2842,7 @@ static bool cb_iomask(void *user, void *data) {
 	RConfigNode *node = (RConfigNode *)data;
 	core->io->mask = node->i_value;
 	core->flags->mask = node->i_value;
+	core->print->colormask = node->i_value;
 	return true;
 }
 
@@ -4138,7 +4208,7 @@ R_API int r_core_config_init(RCore *core) {
 	SETB ("anal.mask", "false", "use the smart aobm command to compute the binary mask of the instruction"); // TODO: must be true by default
 	SETCB ("anal.roregs", "gp,zero", (RConfigCallback)&cb_anal_roregs, "comma separated list of register names to be readonly");
 	SETICB ("anal.cs", 0, (RConfigCallback)&cb_anal_cs, "set the value for the x86-16 CS segment register (see asm.addr.segment and asm.addr.segment.bits)");
-	SETICB ("anal.gp", 0, (RConfigCallback)&cb_anal_gp, "global pointer value: MIPS gp register / PPC64 ELFv1 TOC base (r2); auto-detected on file load");
+	SETICB ("anal.gp", 0, (RConfigCallback)&cb_anal_gp, "global pointer value for MIPS gp, PPC r2 or Amiga m68k a4, auto-detected on file load");
 	SETB ("anal.fixed.gp", "true", "set gp register to anal.gp before emulating each instruction in aae");
 	SETS ("anal.gpseed", "", "seed this register with anal.gp at the start of each ESIL function emulation (PIC base register, e.g. PPC32 r30)");
 	SETCB ("anal.fixed.arch", "false", &cb_anal_fixed_arch, "permit arch changes during analysis");
@@ -4168,9 +4238,9 @@ R_API int r_core_config_init(RCore *core) {
 	SETCB ("anal.chain", "true", &cb_anal_chain, "register direct jump thunks and hint the original call/jump with the final destination");
 	SETCB ("anal.delay", "true", &cb_anal_delay, "enable delay slot analysis if supported by the architecture");
 #if __wasi__
-	SETI ("anal.depth", 32, "max depth of the callee recursion in af and of graph path searches");
+	SETICB ("anal.depth", 32, &cb_analdepth, "max depth of the callee recursion in af and of graph path searches");
 #else
-	SETI ("anal.depth", 128, "max depth of the callee recursion in af and of graph path searches");
+	SETICB ("anal.depth", 128, &cb_analdepth, "max depth of the callee recursion in af and of graph path searches");
 #endif
 	SETICB ("anal.graph_depth", 256, &cb_analgraphdepth, "max depth for path search");
 	SETICB ("anal.sleep", 0, &cb_analsleep, "sleep N usecs every so often during analysis. Avoid 100% CPU usage");
@@ -4293,7 +4363,7 @@ R_API int r_core_config_init(RCore *core) {
 	SETI ("esil.stack.size", 0xf0000, "set stack size in ESIL VM");
 	SETI ("esil.stack.addr", 0x100000, "set stack address in ESIL VM");
 	SETS ("esil.stack.pattern", "0", "specify fill pattern to initialize the stack (0, w, d, i)");
-	SETI ("esil.addr.size", 64, "maximum address size in accessed by the ESIL VM");
+	SETICB ("esil.addr.size", 0, &cb_esiladdrsize, "wrap ESIL data accesses at this address width in bits (0 = architecture default, 64 = no truncation)");
 	SETB ("esil.breakoninvalid", "false", "break esil execution when instruction is invalid");
 	SETI ("esil.timeout", 0, "a timeout (in seconds) for when we should give up emulating");
 	SETCB ("esil.traprevert", "false", &cb_esiltraprevert, "Revert the entire expression, when esil traps, instead of just the pc");
@@ -4611,6 +4681,7 @@ R_API int r_core_config_init(RCore *core) {
 	SETCB ("log.cons", "false", cb_config_log_cons, "Log messages using rcons (handy for monochannel r2pipe)");
 
 	// zign
+	SETCB ("zign.origin", "unk", &cb_zign_origin, "Fallback origin for unlabelled zignature and FLIRT matches (unk, app, lib, sys, rt)");
 	SETS ("zign.prefix", "sign", "default prefix for zignatures matches");
 	SETI ("zign.maxsz", 500, "maximum zignature length");
 	SETI ("zign.minsz", 16, "minimum zignature length for matching");
@@ -4718,6 +4789,7 @@ R_API int r_core_config_init(RCore *core) {
 	SETDESC (cmdpdc, "select pseudo-decompiler command to run after pdc");
 	r_config_node_set_sensitive (cmdpdc, true);
 	update_cmdpdc_options (core, cmdpdc);
+	SETB ("pdc.highlight", "false", "highlight seek and PC lines in pdc outside visual and debugger modes");
 	SET_SENSITIVE_CB ("cmd.log", "", &cb_cmdlog, "every time a new T log is added run this command");
 	SET_SENSITIVE ("cmd.prompt", "", "prompt commands");
 	SETCB ("cmd.repeat", "false", &cb_cmdrepeat, "empty command an alias for '..' (repeat last command)");
@@ -5076,9 +5148,9 @@ R_API int r_core_config_init(RCore *core) {
 	SETCB ("scr.html", "false", &cb_scrhtml, "disassembly uses HTML syntax");
 	SETCB ("scr.css", "false", &cb_scrcss, "make scr.html use css instead of hardcoded colors (TODO)");
 	SETCB ("scr.css.prefix", "", &cb_scrcss_prefix, "hardcoded prefix for the css output (see ecc command)");
-	n = NODECB ("scr.nkey", "flag", &cb_scrnkey);
-	SETDESC (n, "select visual seek mode (affects n/N visual commands)");
-	SETOPTIONS (n, "fun", "hit", "flag", NULL);
+	n = NODECB ("scr.nkey", "auto", &cb_scrnkey);
+	SETDESC (n, "n/N auto seeks functions in disassembly and graphs when available, flags otherwise");
+	SETOPTIONS (n, "auto", "fun", "hit", "flag", NULL);
 	SET_SENSITIVE_CB ("scr.pager", "", &cb_pager, "system program (or '..') to use when output exceeds screen boundaries");
 	SETI ("scr.scrollbar", 0, "show flagzone (fz) scrollbar in visual mode (0=no,1=right,2=top,3=bottom)");
 	SETB ("scr.randpal", "false", "random color palete or just get the next one from 'eco'");
@@ -5214,7 +5286,7 @@ R_API int r_core_config_init(RCore *core) {
 #endif
 	/* rap */
 	SETB ("rap.loop", "true", "run rap as a forever-listening daemon (=:9090)");
-	SETB ("rap.reverse", "true", "allow remote RAP servers to run commands in this r2 instance");
+	SETB ("rap.reverse", "false", "allow remote RAP servers to run commands in this r2 instance");
 
 	/* nkeys */
 	SET_SENSITIVE ("key.s", "", "override step into action");

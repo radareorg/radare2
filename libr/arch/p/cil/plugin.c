@@ -370,7 +370,7 @@ static void cil_build_esil(RAnalOp *op, ut8 opcode, ut8 opcode2, const ut8 *buf,
 	case 0x63: cil_esil_binary (op, "ASR"); break;
 	case 0x64: cil_esil_binary (op, ">>"); break;
 	case 0x65: r_strbuf_set (&op->esil, "sp,[8],0,-,sp,=[8]"); break;
-	case 0x66: r_strbuf_set (&op->esil, "sp,[8],~,sp,=[8]"); break;
+	case 0x66: r_strbuf_set (&op->esil, "sp,[8],-1,^,sp,=[8]"); break;
 	case 0x67: case 0x82: case 0xb3: cil_esil_convert_signed (op, 8); break;
 	case 0x68: case 0x83: case 0xb5: cil_esil_convert_signed (op, 16); break;
 	case 0x69: case 0x84: case 0xb7: cil_esil_convert_signed (op, 32); break;

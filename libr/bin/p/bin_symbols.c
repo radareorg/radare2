@@ -121,7 +121,8 @@ static void bin_section_from_section(RBinSection *s, RCoreSymCacheElementSection
 	s->vsize = s->size;
 	s->paddr = sect->paddr;
 	s->vaddr = sect->vaddr;
-	s->add = true;
+	// the cache describes the layout of another binary, none of those bytes are in this file
+	s->add = false;
 	s->perm = strstr (s->name, "TEXT") ? 5 : 4;
 	s->is_segment = false;
 }
@@ -132,7 +133,7 @@ static void bin_section_from_segment(RBinSection *s, RCoreSymCacheElementSegment
 	s->vsize = seg->vsize;
 	s->paddr = seg->paddr;
 	s->vaddr = seg->vaddr;
-	s->add = true;
+	s->add = false;
 	s->perm = strstr (s->name, "TEXT") ? 5 : 4;
 	s->is_segment = true;
 }

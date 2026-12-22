@@ -531,36 +531,28 @@ static void spaces_list(RCore *core, RSpaces *sp, int mode) {
 	RSpaceIter *it;
 	RSpace *s;
 	const RSpace *cur = r_spaces_current (sp);
-	PJ *pj = NULL;
-	if (mode == 'j') {
-		pj = r_core_pj_new (core);
-		pj_a (pj);
-	}
+	RStrBuf output = {0};
+	PJ *pj = mode == 'j'? pj_a (r_core_pj_new (core)): NULL;
 	r_spaces_foreach (sp, it, s) {
-		int count = r_spaces_count (sp, s->name);
-		if (mode == 'j') {
+		if (pj) {
 			pj_o (pj);
 			pj_ks (pj, "name", s->name);
-			pj_ki (pj, "count", count);
+			pj_ki (pj, "count", r_spaces_count (sp, s->name));
 			pj_kb (pj, "selected", cur == s);
 			pj_end (pj);
 		} else if (mode == 'q') {
-			r_cons_printf (core->cons, "%s\n", s->name);
+			r_strbuf_appendf (&output, "%s\n", s->name);
 		} else if (mode == '*') {
-			r_cons_printf (core->cons, "%s %s\n", sp->name, s->name);
+			append_cmdf (&output, "%s %s", sp->name, s->name);
 		} else {
-			r_cons_printf (core->cons, "%5d %c %s\n", count, (!cur || cur == s)? '*': '.',
-				s->name);
+			int count = r_spaces_count (sp, s->name);
+			r_strbuf_appendf (&output, "%5d %c %s\n", count, (!cur || cur == s)? '*': '.', s->name);
 		}
 	}
-	if (mode == '*' && r_spaces_current (sp)) {
-		r_cons_printf (core->cons, "%s %s # current\n", sp->name, r_spaces_current_name (sp));
+	if (mode == '*' && cur) {
+		append_cmdf (&output, "%s %s", sp->name, cur->name);
 	}
-	if (mode == 'j') {
-		pj_end (pj);
-		r_cons_printf (core->cons, "%s\n", pj_string (pj));
-		pj_free (pj);
-	}
+	print_list (core, &output, pj);
 }
 
 static void cmd_fzs(RCore *core, const char *input) {
@@ -825,115 +817,80 @@ static void load_default_flag_tags(RCore *core) {
 	}
 }
 
+static void append_tag_matches(RFlag *f, const char *tag, bool names, RStrBuf *output, PJ *pj) {
+	RList *flags = r_flag_tags_get (f, tag);
+	RListIter *iter;
+	RFlagItem *flag;
+	r_list_foreach (flags, iter, flag) {
+		if (pj) {
+			pj_o (pj);
+			pj_kn (pj, "addr", flag->addr);
+			pj_ks (pj, "tag", tag);
+			pj_ks (pj, "name", flag->name);
+			pj_end (pj);
+		} else if (names) {
+			r_strbuf_appendf (output, "0x%08"PFMT64x"  %s  %s\n", flag->addr, tag, flag->name);
+		} else {
+			r_strbuf_appendf (output, "0x%08"PFMT64x"\n", flag->addr);
+		}
+	}
+	r_list_free (flags);
+}
+
 static void cmd_flag_tags(RCore *core, const char *input) {
 	load_default_flag_tags (core);
-	char mode = input[1];
-	char submode = mode ? input[2] : 0;
-	for (; *input && !IS_WHITESPACE (*input); input++) {}
-	char *inp = strdup (input);
-	char *arg = inp;
-	r_str_trim (arg);
-	if (!*arg && !mode) {
-		const char *tag;
-		RListIter *iter;
-		RList *list = r_flag_tags_list (core->flags, NULL);
-		r_list_foreach (list, iter, tag) {
-			r_cons_printf (core->cons, "%s\n", tag);
-		}
-		r_list_free (list);
-		free (inp);
-		return;
-	}
+	const char mode = input[1];
 	if (mode == '?') {
 		r_cons_cmd_help (core->cons, help_msg_ft);
-		free (inp);
 		return;
 	}
-	if (mode == 'w') { // "ftw"
+	if (!mode || mode == '*' || mode == 'j' || mode == 'w') {
+		RStrBuf output = {0};
+		PJ *pj = mode == 'j'? pj_o (r_core_pj_new (core)): NULL;
 		const char *tag;
 		RListIter *iter;
 		RList *list = r_flag_tags_list (core->flags, NULL);
 		r_list_foreach (list, iter, tag) {
-			r_core_callf (core, "ftn %s", tag);
-		}
-		r_list_free (list);
-		free (inp);
-		return;
-	}
-	if (mode == '*') {
-		RListIter *iter;
-		const char *tag;
-		RList *list = r_flag_tags_list (core->flags, NULL);
-		r_list_foreach (list, iter, tag) {
-			const char *flags = sdb_const_getf (core->flags->tags, NULL, "tag.%s", tag);
-			r_cons_printf (core->cons, "'ft %s %s\n", tag, flags);
-		}
-		r_list_free (list);
-		free (inp);
-		return;
-	}
-	if (mode == 'j') { // "ftj"
-		RListIter *iter, *iter2;
-		const char *tag, *flg;
-		PJ *pj = r_core_pj_new (core);
-		pj_o (pj);
-		RList *list = r_flag_tags_list (core->flags, NULL);
-		r_list_foreach (list, iter, tag) {
-			pj_k (pj, tag);
-			pj_a (pj);
-			RList *flags = r_flag_tags_list (core->flags, tag);
-			r_list_foreach (flags, iter2, flg) {
-				pj_s (pj, flg);
-			}
-			pj_end (pj);
-			r_list_free (flags);
-		}
-		pj_end (pj);
-		r_list_free (list);
-		free (inp);
-		r_cons_printf (core->cons, "%s\n", pj_string (pj));
-		pj_free (pj);
-		return;
-	}
-	char *arg1 = strchr (arg, ' ');
-	if (arg1) {
-		*arg1 = 0;
-		const char *a1 = r_str_trim_head_ro (arg1 + 1);
-		r_flag_tags_set (core->flags, arg, a1);
-	} else {
-		RListIter *iter;
-		RFlagItem *flag;
-		RList *flags = r_flag_tags_get (core->flags, arg);
-		switch (mode) {
-		case 'n': // "ftn"
-			if (submode == 'j') { // "ftnj"
-				PJ *pj = r_core_pj_new (core);
-				pj_a (pj);
-				r_list_foreach (flags, iter, flag) {
-					pj_o (pj);
-					pj_kn (pj, "addr", flag->addr);
-					pj_ks (pj, "tag", arg);
-					pj_ks (pj, "name", flag->name);
-					pj_end (pj);
+			if (pj) {
+				RList *flags = r_flag_tags_list (core->flags, tag);
+				RListIter *it;
+				const char *pattern;
+				pj_ka (pj, tag);
+				r_list_foreach (flags, it, pattern) {
+					pj_s (pj, pattern);
 				}
 				pj_end (pj);
-				r_cons_printf (core->cons, "%s\n", pj_string (pj));
-				pj_free (pj);
+				r_list_free (flags);
+			} else if (mode == '*') {
+				const char *flags = sdb_const_getf (core->flags->tags, NULL, "tag.%s", tag);
+				append_cmdf (&output, "ft %s %s", tag, r_str_get (flags));
+			} else if (mode == 'w') {
+				append_tag_matches (core->flags, tag, true, &output, NULL);
 			} else {
-				r_list_foreach (flags, iter, flag) {
-					r_cons_printf (core->cons, "0x%08"PFMT64x"  %s  %s\n",
-							flag->addr, arg, flag->name);
-				}
+				r_strbuf_appendf (&output, "%s\n", tag);
 			}
-			break;
-		default:
-			r_list_foreach (flags, iter, flag) {
-				r_cons_printf (core->cons, "0x%08"PFMT64x"\n", flag->addr);
-			}
-			break;
 		}
+		r_list_free (list);
+		print_list (core, &output, pj);
+		return;
 	}
-	free (inp);
+	const bool json = mode == 'n' && input[2] == 'j';
+	for (; *input && !IS_WHITESPACE (*input); input++) {}
+	char *arg = r_str_trim_dup (input);
+	if (!arg) {
+		return;
+	}
+	char *patterns = strchr (arg, ' ');
+	if (patterns) {
+		*patterns++ = 0;
+		r_flag_tags_set (core->flags, arg, r_str_trim_head_ro (patterns));
+	} else {
+		RStrBuf output = {0};
+		PJ *pj = json? pj_a (r_core_pj_new (core)): NULL;
+		append_tag_matches (core->flags, arg, mode == 'n', &output, pj);
+		print_list (core, &output, pj);
+	}
+	free (arg);
 }
 
 struct rename_flag_t {
@@ -981,7 +938,7 @@ static bool adjust_offset(RFlagItem *flag, void *user) {
 	return true;
 }
 
-static void print_space_stack(RCore *core, int ordinal, const char *name, bool selected, PJ *pj, int mode) {
+static void print_space_stack(RStrBuf *output, int ordinal, const char *name, bool selected, PJ *pj, int mode) {
 	bool first = ordinal == 0;
 	switch (mode) {
 	case 'j': {
@@ -998,13 +955,11 @@ static void print_space_stack(RCore *core, int ordinal, const char *name, bool s
 		free (ename);
 		break;
 	}
-	case '*': {
-		const char *fmt = first? "fs %s\n": "fs+%s\n";
-		r_cons_printf (core->cons, fmt, name);
+	case '*':
+		append_cmdf (output, first? "fs %s": "fs+%s", name);
 		break;
-	}
 	default:
-		r_cons_printf (core->cons, "%-2d %s%s\n", ordinal, name, selected? " (selected)": "");
+		r_strbuf_appendf (output, "%-2d %s%s\n", ordinal, name, selected? " (selected)": "");
 		break;
 	}
 }
@@ -1013,21 +968,14 @@ static int flag_space_stack_list(RCore *core, int mode) {
 	RListIter *iter;
 	char *space;
 	int i = 0;
-	PJ *pj = NULL;
-	if (mode == 'j') {
-		pj = r_core_pj_new (core);
-		pj_a (pj);
-	}
+	RStrBuf output = {0};
+	PJ *pj = mode == 'j'? pj_a (r_core_pj_new (core)): NULL;
 	r_list_foreach (core->flags->spaces.spacestack, iter, space) {
-		print_space_stack (core, i++, space, false, pj, mode);
+		print_space_stack (&output, i++, space, false, pj, mode);
 	}
 	const char *cur_name = r_flag_space_cur_name (core->flags);
-	print_space_stack (core, i++, cur_name, true, pj, mode);
-	if (mode == 'j') {
-		pj_end (pj);
-		r_cons_printf (core->cons, "%s\n", pj_string (pj));
-		pj_free (pj);
-	}
+	print_space_stack (&output, i++, cur_name, true, pj, mode);
+	print_list (core, &output, pj);
 	return i;
 }
 
@@ -1632,7 +1580,10 @@ static void cmd_fu(RCore *core, const char *input) {
 		if (item) {
 			r_cons_printf (core->cons, "addr 0x%08"PFMT64x"\n", item->addr);
 			r_cons_printf (core->cons, "name %s\n", item->name);
-			r_cons_printf (core->cons, "rawn %s\n", item->rawname);
+			char *rawname = item->rawname? strdup (item->rawname): NULL;
+			str_filter_controls (rawname, "\t", '_');
+			r_cons_printf (core->cons, "rawn %s\n", r_str_getf (rawname));
+			free (rawname);
 			r_cons_printf (core->cons, "disp %s\n", item->realname);
 		} else {
 			R_LOG_WARN ("Unable to find a flag");

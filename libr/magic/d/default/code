@@ -3,3 +3,7 @@
 0	string	#!/usr/bin/env python	Python script
 0	string	#!/usr/bin/python	Python script
 0	string	#!/usr/bin/perl	PERL script
+
+# Amiga HUNK_HEADER with an empty resident library list
+0	string	\x00\x00\x03\xf3\x00\x00\x00\x00
+>8	belong	>0	Amiga Hunk executable

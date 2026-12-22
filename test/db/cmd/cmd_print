@@ -246,6 +246,26 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=prim RGB and RGBA mosaic
+FILE=malloc://8
+CMDS=<<EOF
+e hex.cols=2
+e scr.color=3
+wx ff0000ff00ffffff
+b 8
+prim4
+b 6
+prim
+e scr.color=0
+prim
+EOF
+EXPECT=<<EOF
+[0m[38;2;255;0;0m[48;2;0;255;255m▌[0m
+[0m[38;2;255;0;0m[48;2;255;0;255m▌[0m
+,*
+EOF
+RUN
+
 NAME=prib4 monochrome with partial cells
 FILE=malloc://64
 CMDS=<<EOF
@@ -1196,5 +1216,147 @@ pFBj 197~?
 EOF
 EXPECT=<<EOF
 1
+EOF
+RUN
+
+NAME=pFBj reads binary scalar types, data and dates
+FILE=hex://62706c6973743030d201020304546e616d655676616c756573555820262059a705060708090a0b090813fffffffffffffff4233ff400000000000043414243503341c6e5b518000000080d12191f272829323b3f400000000000000101000000000000000c00000000000000000000000000000049
+CMDS=pFBj $s
+EXPECT=<<EOF
+{"name":"X & Y","values":[true,false,-12,1.25,[65,66,67],"","2025-05-07T10:15:12Z"]}
+EOF
+RUN
+
+NAME=pFBj reads XML scalar types, data and dates
+FILE=hex://3c706c6973743e3c646963743e3c6b65793e6e616d653c2f6b65793e3c737472696e673e582026616d703b20593c2f737472696e673e3c6b65793e76616c7565733c2f6b65793e3c61727261793e3c747275652f3e3c66616c73652f3e3c696e74656765723e2d31323c2f696e74656765723e3c7265616c3e312e32353c2f7265616c3e3c646174613e51554a443c2f646174613e3c737472696e672f3e3c646174653e323032352d30352d30375431303a31353a31325a3c2f646174653e3c2f61727261793e3c2f646963743e3c2f706c6973743e
+CMDS=pFBj $s
+EXPECT=<<EOF
+{"name":"X & Y","values":[true,false,-12,1.25,[65,66,67],"","2025-05-07T10:15:12Z"]}
+EOF
+RUN
+
+NAME=pFBj refuses an XML dictionary with no value
+FILE=hex://3c706c6973743e3c646963743e3c6b65793e616273656e743c2f6b65793e3c2f646963743e3c2f706c6973743e
+CMDS=pFBj $s
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: XML plist parse error
+EOF
+RUN
+
+NAME=prc= after growing the block size
+FILE=malloc://1024
+CMDS=<<EOF
+e scr.color=0
+b 1024
+wow ff
+b 16
+prc=
+b 64
+prc=
+EOF
+EXPECT=<<EOF
+0x00000000 ################################
+0x00000000 ################################
+0x00000010 ################################
+0x00000020 ################################
+0x00000030 ################################
+EOF
+RUN
+
+NAME=pzF is recomputed after a write
+FILE=malloc://1024
+CMDS=<<EOF
+pzF 32
+wx ffffffff
+pzF 32
+EOF
+EXPECT=<<EOF
+0x00000000  0000 0000 0000 0000 0000 0000 0000 0000  ................
+0x00000200  0000 0000 0000 0000 0000 0000 0000 0000  ................
+0x00000000  0400 0000 0000 0000 0000 0000 0000 0000  ................
+0x00000200  0000 0000 0000 0000 0000 0000 0000 0000  ................
+EOF
+RUN
+
+NAME=piu operation type matching
+FILE=hex://907502eb00e800000000c3
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+piuq cjmp~?
+piuq jmp~?
+piuq call~?
+piuq ret~?
+piuq~?
+EOF
+EXPECT=<<EOF
+2
+3
+4
+5
+5
+EOF
+RUN
+
+NAME=piu explicit and generic operation types
+FILE=hex://ff10ffd0837dfc0139c0c3
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+piuq ircall~?
+piuq rcall~?
+piuq cmp~?
+piuq ucall~?
+EOF
+EXPECT=<<EOF
+1
+2
+3
+1
+EOF
+RUN
+
+NAME=piu matches conditional ARC sub
+FILE=hex://c078
+ARGS=-a arc -b 16
+CMDS=piuq sub~?
+EXPECT=<<EOF
+1
+EOF
+RUN
+
+NAME=piu distinguishes ARM returns and pdp stops at either
+FILE=hex://080000000c0000001eff2f111eff2fe1
+ARGS=-a arm -b 32
+CMDS=<<EOF
+b 4
+pdp~?
+s 4
+pdp~?
+s 8
+piuq cret~?
+piuq ret~?
+EOF
+EXPECT=<<EOF
+2
+2
+1
+2
+EOF
+RUN
+
+NAME=pg gadget commands cannot change gadgets
+FILE=malloc://64
+CMDS=<<EOF
+e scr.gadgets=false
+pg 1 10 10 pg-*
+pg 1 10 10 pg
+pg > /dev/null
+pg*~?
+EOF
+EXPECT=<<EOF
+2
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Gadgets cannot be changed from a gadget command
 EOF
 RUN

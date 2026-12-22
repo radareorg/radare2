@@ -1,0 +1,14 @@
+R2PM_BEGIN
+
+R2PM_DESC "Dependency fixture that closes a cycle"
+R2PM_DEPS depcycle
+
+R2PM_INSTALL() {
+	echo install-depcycleback
+}
+
+R2PM_UNINSTALL() {
+	echo uninstall-depcycleback
+}
+
+R2PM_END

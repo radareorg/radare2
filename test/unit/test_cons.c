@@ -889,6 +889,36 @@ bool test_cons_canvas_dimension_bounds(void) {
 	mu_end;
 }
 
+bool test_cons_canvas_short_row(void) {
+	RCons *cons = r_cons_new ();
+	RConsCanvas *canvas = r_cons_canvas_new (cons, 40, 2, 0);
+	mu_assert_notnull (canvas, "canvas");
+	char *text = r_str_repeat ("\xc3\xa9", 40);
+	char *pieces = r_str_newf ("\xc3\xa9" Color_RED "%s", text + 2);
+	// a narrow character over a wide rune can leave the row one column short
+	r_cons_canvas_write_at (canvas, "\xe6\x97\xa5", 0, 0);
+	r_cons_canvas_write_at (canvas, "a", 0, 0);
+	r_cons_canvas_write_at (canvas, text, 0, 0);
+	mu_assert_eq (canvas->blen[0], 80, "short row holds the whole text");
+	mu_assert_true (canvas->blen[0] <= canvas->bsize[0], "row fits its buffer");
+	// the first piece brings the row back to canvas->w bytes
+	r_cons_canvas_write_at (canvas, "\xe6\x97\xa5", 0, 1);
+	r_cons_canvas_write_at (canvas, "a", 0, 1);
+	r_cons_canvas_write_at (canvas, pieces, 0, 1);
+	mu_assert_eq (canvas->blen[1], 80, "short row holds every piece");
+	mu_assert_true (canvas->blen[1] <= canvas->bsize[1], "row fits its buffer");
+	char *expected = r_str_newf ("%s\n%s", text, text);
+	char *output = r_cons_canvas_tostring (canvas);
+	mu_assert_streq (output, expected, "text is not truncated");
+	free (output);
+	free (expected);
+	free (pieces);
+	free (text);
+	r_cons_canvas_free (canvas);
+	r_cons_free (cons);
+	mu_end;
+}
+
 bool test_cons_canvas_resize_reuses_rows(void) {
 	RConsCanvas *canvas = r_cons_canvas_new (NULL, 4, 2, 0);
 	RConsCanvas *reference = r_cons_canvas_new (NULL, 4, 2, 0);
@@ -1246,6 +1276,29 @@ bool test_cons_image_width(void) {
 	mu_end;
 }
 
+bool test_cons_image_mosaic(void) {
+	const ut8 masks[] = { 0x0f, 0x55, 0xa5, 0x05, 0x0a, 0x50, 0xa0, 0xfc, 0xc0 };
+	const ut8 colors[][3] = { { 20, 210, 80 }, { 240, 40, 100 } };
+	ut8 pixels[4][R_ARRAY_SIZE (masks)][2][3];
+	int i, bit;
+	for (i = 0; i < R_ARRAY_SIZE (masks); i++) {
+		for (bit = 0; bit < 8; bit++) {
+			memcpy (pixels[bit / 2][i][bit % 2], colors[(masks[i] >> bit) & 1], 3);
+		}
+	}
+	char *output = r_cons_image ((const ut8 *)pixels, sizeof (pixels), 2 * R_ARRAY_SIZE (masks), 'm', 3);
+	mu_assert_streq_free (output, "\x1b[0m\x1b[38;2;240;40;100m\x1b[48;2;20;210;80m▀▌▚▘▝▖▗▆▂\x1b[0m\n",
+		"Mosaic fits all nine shapes and reuses colors");
+	const ut8 edge[] = { 255, 0, 0, 0, 0, 0, 255, 255 };
+	output = r_cons_image (edge, sizeof (edge), 1, 'm', 4);
+	mu_assert_streq_free (output, "\x1b[0m\x1b[38;2;0;0;255m\x1b[48;2;255;0;0m▆\x1b[0m\n",
+		"Mosaic repeats edge pixels and ignores alpha");
+	output = r_cons_image (edge, 4, 1, 'm', 4);
+	mu_assert_streq_free (output, "\x1b[0m\x1b[38;2;255;0;0m\x1b[48;2;255;0;0m \x1b[0m\n",
+		"Solid mosaic uses a space");
+	mu_end;
+}
+
 bool test_cons_image_braille_colors(void) {
 	const ut8 pixels[] = {
 		80, 0, 0, 0, 0, 240, 80, 0, 0, 0, 0, 240,
@@ -1407,6 +1460,7 @@ bool all_tests(void) {
 	mu_run_test (test_cons_image_width);
 	mu_run_test (test_cons_image_color_state);
 	mu_run_test (test_cons_image_braille_colors);
+	mu_run_test (test_cons_image_mosaic);
 	mu_run_test (test_r_cons);
 	mu_run_test (test_cons_to_html);
 	mu_run_test (test_cons_child_isolation);
@@ -1430,6 +1484,7 @@ bool all_tests(void) {
 	mu_run_test (test_cons_canvas_vertical_clipping);
 	mu_run_test (test_cons_canvas_large_output);
 	mu_run_test (test_cons_canvas_dimension_bounds);
+	mu_run_test (test_cons_canvas_short_row);
 	mu_run_test (test_cons_canvas_resize_reuses_rows);
 	mu_run_test (test_cons_canvas_many_attributes);
 	mu_run_test (test_cons_canvas_print_rows);

@@ -1065,3 +1065,193 @@ EXPECT=<<EOF
 echo configured-renderer
 EOF
 RUN
+
+NAME=panels matrix opens flags and filtered comments with Enter and mouse
+FILE=malloc://512
+TIMEOUT=10
+CMDS=<<EOF
+"$capture=v @e:scr.interactive=true > $panel"
+e scr.cols=100
+e scr.rows=24
+f testflag=0x40
+CC first @ 0x10
+CC second @ 0x30
+"<#\r\r!Q"
+$capture > /dev/null
+cat $panel~Disassembly at 0x40~?
+"<#llllld|second\nd!Q"
+$capture > /dev/null
+cat $panel~Disassembly at 0x30~?
+"<#lllll\n\x1b[<0;30;5M\x1b[<0;30;5m!Q"
+$capture > /dev/null
+cat $panel~Disassembly at 0x30~?
+EOF
+EXPECT=<<EOF
+1
+1
+1
+EOF
+RUN
+
+NAME=matrix row navigation, totals, back button and scrollbar
+FILE=malloc://512
+TIMEOUT=10
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+"$capture=v @e:scr.interactive=true > $panel"
+e scr.cols=100
+e scr.rows=30
+e scr.drag=true
+af+ $$ @@s:0 134 1
+"<#lljkdj\x1b[<0;96;1M\x1b[<0;96;1mld!Q"
+$capture > /dev/null
+cat $panel~functions (135)~?
+cat $panel~Back <-~?
+cat $panel~functions 5/135~?
+cat $panel~symbols 0/0~?
+"<#\x1b[<0;55;5M\x1b[<0;55;5m\x1b[<0;99;30M\x1b[<0;99;30m\x1b[<0;55;26M\x1b[<0;55;26m!Q"
+$capture > /dev/null
+cat $panel~Disassembly at 0x86~?
+"<#lld\x1b[<0;99;3M\x1b[<32;99;29M\x1b[<0;99;29m\x1b[<0;55;26M\x1b[<0;55;26m!Q"
+$capture > /dev/null
+cat $panel~Disassembly at 0x86~?
+EOF
+EXPECT=<<EOF
+1
+1
+1
+1
+1
+1
+EOF
+RUN
+
+NAME=matrix filter controls and flags HUD
+FILE=malloc://512
+TIMEOUT=10
+CMDS=<<EOF
+"$capture=v @e:scr.interactive=true > $panel"
+e scr.cols=100
+e scr.rows=24
+f hud_marker=0x40
+CC first @ 0x10
+CC second @ 0x30
+"<#fCOMM\ndfSECOND\ndqfmissing\nF!Q"
+$capture > /dev/null
+cat $panel~Disassembly at 0x30~?
+cat $panel~No matches~?
+cat $panel~comments 1/2~?
+"<#_hud_marker\nq!Q"
+$capture > /dev/null
+cat $panel~Disassembly at 0x40~?
+EOF
+EXPECT=<<EOF
+1
+1
+1
+1
+EOF
+RUN
+
+NAME=visual matrix with and without entries
+FILE=-
+TIMEOUT=10
+CMDS=<<EOF
+e scr.cols=80
+e scr.rows=24
+"<#\nqqq"
+V @e:scr.interactive=true > /dev/null
+f one_flag=0
+"<#\nqqq"
+V @e:scr.interactive=true > /dev/null
+?e matrix_closed
+EOF
+EXPECT=<<EOF
+matrix_closed
+EOF
+RUN
+
+NAME=visual n/N follows the view and respects scr.nkey overrides
+FILE=malloc://128
+CMDS=<<EOF
+e scr.interactive=true
+e scr.nkey
+f marker=0x10
+f middle=0x30
+Vpnq
+s
+af+ 0x20 fcn.first
+af+ 0x40 fcn.second
+Vnq
+s
+Vnq
+s
+VNq
+s
+VPnq
+s
+e scr.nkey=fun
+VNq
+s
+e scr.nkey=flag
+Vpnq
+s
+EOF
+EXPECT=<<EOF
+auto
+0x10
+0x20
+0x40
+0x20
+0x30
+0x20
+0x30
+EOF
+RUN
+
+NAME=panel subcommands show usage without arguments and with ?
+FILE=-
+CMDS=<<EOF
+v.
+ve
+v=
+vi
+e scr.layout=original
+e scr.interactive=true
+v.?
+ve?
+v=?
+vi?
+e scr.layout
+EOF
+EXPECT=<<EOF
+| v. file  load a visual script (slides)
+| ve fg [bg]  set foreground and background colors for the current panel
+| v= name  save the current panel layout
+| vi file  open a file in 'cfg.editor'
+| v. file  load a visual script (slides)
+| ve fg [bg]  set foreground and background colors for the current panel
+| v= name  save the current panel layout
+| vi file  open a file in 'cfg.editor'
+original
+EOF
+RUN
+
+NAME=panels AI Chat without the optional plugin
+FILE=malloc://512
+TIMEOUT=10
+CMDS=<<END
+e scr.wheel=false
+e scr.cols=120
+e scr.rows=30
+"$capture=v @e:scr.interactive=true > $panel"
+"<er2ai -Vp\nQ"
+$capture > /dev/null
+cat $panel~Install or update r2ai~?
+cat $panel~r2pm -ci r2ai~?
+END
+EXPECT=<<EOF
+1
+1
+EOF
+RUN

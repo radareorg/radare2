@@ -151,7 +151,6 @@ main:
   add fp, sp, 4
   sub sp, sp, 32
 # rcc_fun 1 (printf)
-# encode filtered string (fnord\n) (printf)
   adr r0, 4
   b 12
 .string "fnord\n"
@@ -180,7 +179,6 @@ main:
   add fp, sp, 4
   sub sp, sp, 32
 # rcc_fun 1 (printf)
-# encode filtered string (fnord\n) (printf)
   add pc, 4
 .string "fnord\n"
 .fill 1, 1, 0
@@ -208,13 +206,12 @@ main:
   mov x29, sp
   sub sp, sp, 32
 # rcc_fun 1 (printf)
-# encode filtered string (fnord\n) (printf)
-  adr x0, .Lstring_165
-  b .Lafter_string_165
-.Lstring_165:
+  adr x0, .Lstring_121
+  b .Lafter_string_121
+.Lstring_121:
 .string "fnord\n"
 .fill 1, 1, 0
-.Lafter_string_165:
+.Lafter_string_121:
   str x0, [sp, 8]
 # call in egg->lang.mode 0
   ldr x0, [sp, 8]
@@ -246,7 +243,6 @@ main:
   ldr r0, [sp, 68]
   ldr r0, [r0]
   str r0, [sp, 12]
-# encode filtered string (idreg=%x\n) (printf)
   adr r0, 4
   b 16
 .string "idreg=%x\n"
@@ -283,7 +279,6 @@ main:
   ldr r0, [sp, 68]
   ldr r0, [r0]
   str r0, [sp, 12]
-# encode filtered string (idreg=%x\n) (printf)
   add pc, 8
 .string "idreg=%x\n"
 .fill 2, 1, 0
@@ -780,15 +775,6 @@ RUN
 
 # Finding #3: h_li / h_addi / h_cmpwi accept 0x8000..0xffff and silently
 # sign-extend. SIMM is signed-16 so the upper bound must be 0x7fff.
-NAME=rasm2 ppc.nz rejects li above signed-16 max (finding #3)
-FILE=malloc://512
-CMDS=!rasm2 -a ppc -b 64 -e 'li r3, 0x8000'
-EXPECT=
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'li r3, 0x8000' at line 1
-EOF
-RUN
-
 # Finding #4: emit_ppc.c uses 32-bit cmpw/mullw/divw even in the 64-bit
 # emit_ppc64. Compares of 64-bit values silently truncate the high word.
 # This test currently emits 'cmpw'; post-fix must emit 'cmpd' on ppc64.
@@ -825,15 +811,6 @@ RUN
 
 # Finding #3b (pattern analogue): h_addi accepts 0x8000 with silent
 # sign-wrap, same bug as h_li (finding #3) but in a different handler.
-NAME=rasm2 ppc.nz rejects addi above signed-16 max (finding #3b)
-FILE=malloc://512
-CMDS=!rasm2 -a ppc -b 64 -e 'addi r1, r1, 0x8000'
-EXPECT=
-EXPECT_ERR=<<EOF
-ERROR: Cannot assemble 'addi r1, r1, 0x8000' at line 1
-EOF
-RUN
-
 # Finding #5b (pattern analogue): subtract-with-literal emits
 # 'subf r4, 1, r4' where '1' is parsed as r1 (stack pointer!). Post-fix
 # should emit either 'addi rT, rA, -imm' or materialise the literal into

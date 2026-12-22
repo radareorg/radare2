@@ -2,6 +2,10 @@
 
 #include <r_util/r_table.h>
 #include <r_cons.h>
+#include "cmd_priv.h"
+
+// wider columns are only padded while rows * width fits in ALLOC_SIZE_LIMIT
+#define TABLE_PADDED_WIDTH_MIN 256
 
 #define READ_SHOW_FLAG(t, bitflag) (((t)->showMode & bitflag) != 0)
 #define WRITE_SHOW_FLAG(t, bitflag, condition) \
@@ -123,6 +127,11 @@ static void __table_adjust(RTable *t) {
 			}
 			ncol ++;
 		}
+	}
+	// every row is padded to the column width, one huge cell must not be multiplied by the row count
+	const int padded_width_max = R_MAX (TABLE_PADDED_WIDTH_MIN, ALLOC_SIZE_LIMIT / (r_list_length (t->rows) + 1));
+	r_list_foreach (t->cols, iter, col) {
+		col->width = R_MIN (col->width, padded_width_max);
 	}
 	t->widthsDirty = false;
 }
@@ -600,7 +609,8 @@ static int __strbuf_append_col_aligned(RTable *t, RStrBuf *sb, RTableColumn *col
 		int padlen = (len < col->width)? col->width - len: 0;
 		switch (col->align) {
 		case R_TABLE_ALIGN_LEFT:
-			pad = r_str_repeat (" ", padlen);
+			// keep a separator after a cell that is longer than the column
+			pad = r_str_repeat (" ", R_MAX (1, padlen));
 			r_strbuf_append (sb, str);
 			r_strbuf_append (sb, pad);
 			free (pad);
@@ -746,31 +756,32 @@ R_API char *r_table_tor2cmds(RTable *t) {
 	RTableColumn *col;
 	RListIter *iter, *iter2;
 
+	RStrBuf *args = r_strbuf_new ("");
 	r_list_foreach (t->cols, iter, col) {
 		char fmt = col->type == &r_table_type_string? 's': 'x';
-		r_strbuf_appendf (&line, "%c", fmt);
+		r_strbuf_appendf (args, "%c", fmt);
 	}
 	bool encoded = false;
 	r_list_foreach (t->cols, iter, col) {
-		tor2cmds_append_arg (&line, col->name, &encoded);
+		tor2cmds_append_arg (args, col->name, &encoded);
 	}
-	r_strbuf_appendf (sb, ",h%s %s\n", encoded? "*": "", r_strbuf_get (&line));
+	append_cmdf (sb, ",h%s %s", encoded? "*": "", r_strbuf_get (args));
 
 	const int columns = r_list_length (t->cols);
 	r_list_foreach (t->rows, iter, row) {
 		char *item;
 		int c = 0;
 		encoded = false;
-		r_strbuf_set (&line, "");
+		r_strbuf_set (args, "");
 		r_list_foreach (row->items, iter2, item) {
 			if (c++ >= columns) {
 				break;
 			}
-			tor2cmds_append_arg (&line, item, &encoded);
+			tor2cmds_append_arg (args, item, &encoded);
 		}
-		r_strbuf_appendf (sb, ",r%s%s\n", encoded? "*": "", r_strbuf_get (&line));
+		append_cmdf (sb, ",r%s%s", encoded? "*": "", r_strbuf_get (args));
 	}
-	r_strbuf_fini (&line);
+	r_strbuf_free (args);
 	return r_strbuf_drain (sb);
 }
 

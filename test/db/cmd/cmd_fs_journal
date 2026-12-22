@@ -382,11 +382,50 @@ m:ext2?~Usage:
 EOF2
 EXPECT=<<EOF2
 Usage: m:journal[j] [sequence block output|-]
-Usage: m:<command>  run a command on the filesystem containing fs.cwd
+Usage: m:[?] cmd  run a command in the selected filesystem
 Usage: m:journal[j] [sequence block output|-]
 version2
 /other
 Usage: m:ext2 journal[j] /mount [sequence block output|-]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=mcvj opens an ext4 version on the issuing mount and identifies its transaction
+FILE=gzip://bins/fs/ext-journal/ext4-versions.img.gz
+CMDS=<<EOF
+mij base64:L3Jvb3QvbGl2ZQ==~{size}
+miej base64:L3Jvb3QvbGl2ZQ==~{ranges[0].size}
+mcvj base64:L3Jvb3QvbGl2ZQ== 1~{version.transaction}
+mcvj /root/live 1~{hex}
+mcvj /root 2 3 12~{hex}
+mcvj /root/live 8
+EOF
+EXPECT=<<EOF
+9
+9
+201
+76657273696f6e310a
+73696f6e320a
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot open filesystem version at index 8 (complete)
+EOF
+RUN
+
+NAME=mdxv lists retained file versions with reusable references
+FILE=gzip://bins/fs/ext-journal/ext4-versions.img.gz
+CMDS=<<EOF2
+mdxv /root/live
+mdxvj /root/live~{[0].transaction}
+mij `mdxvj /root/live~{[0].ref}`~{size}
+EOF2
+EXPECT=<<EOF2
+retained journal live size=9 generation=2 transaction=201 object=12 match=identity
+retained journal live size=9 generation=2 transaction=202 object=12 match=identity
+retained journal live size=9 generation=2 transaction=203 object=12 match=identity
+201
+9
 EOF2
 EXPECT_ERR=
 RUN

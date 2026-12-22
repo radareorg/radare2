@@ -70,19 +70,36 @@ pdct
 EOF
 EXPECT=<<EOF
 seq 0x00000580
-  if-else 0x00000580
-    bb 0x00000622
+  if 0x00000580
     switch 0x0000058d
-      goto 0x00000622
-      bb 0x000005b2
-      bb 0x000005c0
-      bb 0x000005ce
-      bb 0x000005dc
-      bb 0x000005ea
-      bb 0x000005f8
-      bb 0x00000606
-      bb 0x00000614
-      bb 0x0000059f
+      seq 0x000005b2
+        bb 0x000005b2
+        bb 0x000005ab
+      seq 0x000005c0
+        bb 0x000005c0
+        bb 0x000005ab
+      seq 0x000005ce
+        bb 0x000005ce
+        bb 0x000005ab
+      seq 0x000005dc
+        bb 0x000005dc
+        bb 0x000005ab
+      seq 0x000005ea
+        bb 0x000005ea
+        bb 0x000005ab
+      seq 0x000005f8
+        bb 0x000005f8
+        bb 0x000005ab
+      seq 0x00000606
+        bb 0x00000606
+        bb 0x000005ab
+      seq 0x00000614
+        bb 0x00000614
+        bb 0x000005ab
+      seq 0x0000059f
+        bb 0x0000059f
+        bb 0x000005ab
+  bb 0x00000622
   bb 0x000005ab
 EOF
 RUN
@@ -103,15 +120,11 @@ EXPECT=<<EOF
 bb 0x00005ae0
 --
 seq 0x0000d350
-  if-else 0x0000d350
-    bb 0x0000d36b
-    seq 0x0000d360
-      while 0x0000d360
-        if-else 0x0000d370
-          continue 0x0000d360
-          goto 0x0000d379
-      goto 0x0000d36b
-  bb 0x0000d379
+  if 0x0000d350
+    while 0x0000d360
+      if 0x0000d370
+        bb 0x0000d379
+  bb 0x0000d36b
 EOF
 RUN
 
@@ -149,9 +162,7 @@ EXPECT=<<EOF
 seq 0x00000000
   bb 0x00000000
   do-while 0x00000010
-    seq 0x00000004
-      if 0x00000004
-        continue 0x00000010
+    if 0x00000004
       break 0x0000000c
   bb 0x0000000c
 EOF
@@ -168,12 +179,14 @@ pdct
 EOF
 EXPECT=<<EOF
 seq 0x00000000
-  if-else 0x00000000
-    bb 0x0000000e
-    bb 0x00000004
-  if 0x00000007
+  if 0x00000000
+    seq 0x0000000e
+      bb 0x0000000e
+      goto 0x00000007
+  bb 0x00000004
+  if-else 0x00000007
     goto 0x00000004
-  bb 0x0000000c
+    bb 0x0000000c
 EOF
 RUN
 
@@ -187,10 +200,10 @@ EOF
 EXPECT=<<EOF
 seq 0x00415694
   if 0x00415694
-    seq 0x004156b8
-      switch 0x004156b8
-      bb 0x004156e0
-      bb 0x0041573c
+    switch 0x004156b8
+      seq 0x004156e0
+        bb 0x004156e0
+        bb 0x0041573c
   bb 0x00415760
 EOF
 RUN
@@ -204,36 +217,23 @@ pdct @ 0x400f43
 EOF
 EXPECT=<<EOF
 if-else 0x00400f43
-  if-else 0x00400f6a
-    bb 0x00400fad
-    switch 0x00400f71
-      seq 0x00400f7c
-        bb 0x00400f7c
+  seq 0x00400f6a
+    if 0x00400f6a
+      seq 0x00400f71
+        switch 0x00400f71
+          bb 0x00400f7c
+          bb 0x00400fb9
+          bb 0x00400f83
+          bb 0x00400f8a
+          bb 0x00400f91
+          bb 0x00400f98
+          bb 0x00400f9f
+          bb 0x00400fa6
+          bb 0x00400fad
         if-else 0x00400fbe
           bb 0x00400fc9
           bb 0x00400fc4
-      seq 0x00400fb9
-        bb 0x00400fb9
-        goto 0x00400fbe
-      seq 0x00400f83
-        bb 0x00400f83
-        goto 0x00400fbe
-      seq 0x00400f8a
-        bb 0x00400f8a
-        goto 0x00400fbe
-      seq 0x00400f91
-        bb 0x00400f91
-        goto 0x00400fbe
-      seq 0x00400f98
-        bb 0x00400f98
-        goto 0x00400fbe
-      seq 0x00400f9f
-        bb 0x00400f9f
-        goto 0x00400fbe
-      seq 0x00400fa6
-        bb 0x00400fa6
-        goto 0x00400fbe
-      goto 0x00400fad
+    bb 0x00400fad
   bb 0x00400f65
 EOF
 RUN
@@ -251,12 +251,9 @@ EXPECT=<<EOF
 seq 0x00000000
   do-while 0x00000000
     if-else 0x00000000
-      seq 0x00000009
-        if 0x00000009
-          seq 0x00000011
-            bb 0x00000011
-            continue 0x00000000
+      if-else 0x00000009
         break 0x00000013
+        bb 0x00000011
       bb 0x00000004
   bb 0x00000013
 EOF
@@ -275,9 +272,7 @@ EXPECT=<<EOF
 seq 0x00000000
   do-while 0x00000000
     if 0x00000000
-      seq 0x00000004
-        if 0x00000004
-          continue 0x00000000
+      if 0x00000004
         break 0x0000000c
   bb 0x0000000c
 EOF
@@ -299,14 +294,10 @@ EOF
 EXPECT=<<EOF
 seq 0x00000000
   do-while 0x00000000
-    seq 0x00000010
-      if 0x00000010
-        continue 0x00000000
+    if 0x00000010
       if 0x00000020
-        continue 0x00000000
-      if 0x00000030
-        continue 0x00000000
-      break 0x00000040
+        if 0x00000030
+          break 0x00000040
   bb 0x00000040
 EOF
 RUN

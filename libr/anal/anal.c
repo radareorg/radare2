@@ -4,6 +4,7 @@
 #include <r_anal_priv.h>
 #include <config.h>
 #include "../config.h"
+#include "../util/cmd_priv.h"
 
 R_LIB_VERSION(r_anal);
 
@@ -134,11 +135,15 @@ static bool anal_esil_mem_switch(void *mem, ut32 idx) {
 }
 
 static bool anal_esil_mem_read(void *mem, ut64 addr, ut8 *buf, int len) {
-	memset (buf, 0xff, len);
-	if (((addr + len) != 0ULL) && ((addr + len) < addr)) {
-		return false;
-	}
 	RAnal *anal = mem;
+	if (R_UNLIKELY (r_anal_esil_mem_wraps (anal->esil, addr, len))) {
+		if (anal->esil->addrmask == UT64_MAX) {
+			memset (buf, 0xff, len);
+			return false;
+		}
+		return r_anal_esil_mem_wrap (anal->esil, addr, buf, NULL, len);
+	}
+	memset (buf, 0xff, len);
 	RIORegion region;
 	if (!anal->iob.get_region_at (anal->iob.io, &region, addr)) {
 		return true;	//XXX: should be false
@@ -157,17 +162,12 @@ static bool anal_esil_mem_read(void *mem, ut64 addr, ut8 *buf, int len) {
 }
 
 static bool anal_esil_mem_write(void *mem, ut64 addr, const ut8 *buf, int len) {
-	if (((addr + len) != 0ULL) && ((addr + len) < addr)) {
-		//UT64_MAX is a valid addr to write to
-		return false;
-	}
 	RAnal *anal = mem;
-	RIORegion region;
-	if (!anal->iob.get_region_at (anal->iob.io, &region, addr)) {
-		return false;
+	if (R_UNLIKELY (r_anal_esil_mem_wraps (anal->esil, addr, len))) {
+		return anal->esil->addrmask != UT64_MAX && r_anal_esil_mem_wrap (anal->esil, addr, NULL, buf, len);
 	}
-	if (!((region.perm & R_PERM_W)
-		|| ((region.sperm & R_PERM_W) && r_io_cache_writable (anal->iob.io)))) {
+	RIORegion region;
+	if (!r_anal_esil_writable_region (&anal->iob, &region, addr)) {
 		return false;
 	}
 	if (!r_itv_contain (region.itv, addr + len - 1)) {
@@ -186,7 +186,7 @@ static bool anal_esil_set_bits(void *user, int bits) {
 		anal->coreb.setArchBits (anal->coreb.core, NULL, bits);
 		return true;
 	}
-	return r_anal_set_triplet (anal, NULL, NULL, bits);
+	return r_anal_set_bits (anal, bits);
 }
 
 // every key write to the convention db lands here, whichever caller made it
@@ -416,40 +416,40 @@ R_DEPRECATE R_API bool r_anal_set_reg_profile(RAnal *anal, const char *p) {
 }
 
 R_API bool r_anal_set_triplet(RAnal *anal, const char * R_NULLABLE os, const char * R_NULLABLE arch, int bits) {
-	R_RETURN_VAL_IF_FAIL (anal, false);
+	R_RETURN_VAL_IF_FAIL (anal && anal->config, false);
 	if (R_STR_ISEMPTY (os)) {
 		os = R_SYS_OS;
 	}
 	if (R_STR_ISEMPTY (arch)) {
-		arch = anal->config? anal->config->arch: R_SYS_ARCH;
+		arch = anal->config->arch;
 	}
 	if (bits < 1) {
 		bits = anal->config->bits;
 	}
-	if (anal->config && (!anal->config->os || strcmp (anal->config->os, os))) {
+	const bool os_changed = !anal->config->os || strcmp (anal->config->os, os);
+	if (os_changed) {
+		char *copy = strdup (os);
+		if (!copy) {
+			return false;
+		}
 		free (anal->config->os);
-		anal->config->os = strdup (os);
+		anal->config->os = copy;
+		R_ANAL_PRIV (anal)->types_dirty = true;
 	}
 	if (bits != anal->config->bits) {
-		r_anal_set_bits (anal, bits);
+		return r_anal_set_bits (anal, bits);
+	}
+	if (os_changed) {
+		// os-dependent register aliases (e.g. arm64 =SN) must follow
+		r_anal_set_reg_profile (anal, NULL);
+		r_anal_types_prepare (anal);
 	}
 	return true;
 }
 
 R_API bool r_anal_set_os(RAnal *anal, const char *os) {
 	R_RETURN_VAL_IF_FAIL (anal && os, false);
-	const char *old_os = anal->config? anal->config->os: NULL;
-	const bool changed = !old_os || strcmp (old_os, os);
-	if (changed) {
-		R_ANAL_PRIV (anal)->types_dirty = true;
-	}
-	const bool res = r_anal_set_triplet (anal, os, NULL, -1);
-	if (res && changed) {
-		// os-dependent register aliases (e.g. arm64 =SN) must follow
-		r_anal_set_reg_profile (anal, NULL);
-		r_anal_types_prepare (anal);
-	}
-	return res;
+	return r_anal_set_triplet (anal, os, NULL, -1);
 }
 
 R_API bool r_anal_set_bits(RAnal *anal, int bits) {
@@ -458,8 +458,8 @@ R_API bool r_anal_set_bits(RAnal *anal, int bits) {
 	r_arch_config_set_bits (anal->config, bits);
 	r_arch_set_bits (anal->arch, bits);
 	if (bits != obits) {
-		R_ANAL_PRIV (anal)->types_dirty = true;
 		r_anal_set_reg_profile (anal, NULL);
+		// loads only when the new bits select other type databases (arm/thumb do not)
 		r_anal_types_prepare (anal);
 	}
 	return true;
@@ -528,6 +528,7 @@ R_API bool r_anal_op_is_eob(RAnalOp *op) {
 	case R_ANAL_OP_TYPE_CJMP:
 	case R_ANAL_OP_TYPE_RET:
 	case R_ANAL_OP_TYPE_CRET:
+	case R_ANAL_OP_TYPE_COND | R_ANAL_OP_TYPE_TRAP:
 	case R_ANAL_OP_TYPE_TRAP:
 		return true;
 	default:
@@ -571,7 +572,7 @@ static bool __nonreturn_print_commands(void *p, const char *k, const char *v) {
 			if (strpbrk (k, "\r\n")) {
 				R_LOG_ERROR ("Invalid noreturn name skipped");
 			} else {
-				r_strbuf_appendf (ctx->sb, "'tnn %s\n", k);
+				append_cmdf (ctx->sb, "tnn %s", k);
 			}
 		}
 		free (query);
@@ -582,7 +583,7 @@ static bool __nonreturn_print_commands(void *p, const char *k, const char *v) {
 		if (*end && strcmp (end, ".noreturn")) {
 			R_LOG_ERROR ("Invalid noreturn address skipped");
 		} else {
-			r_strbuf_appendf (ctx->sb, "'tna 0x%"PFMT64x"\n", at);
+			append_cmdf (ctx->sb, "tna 0x%"PFMT64x, at);
 		}
 	}
 	return true;
@@ -590,14 +591,10 @@ static bool __nonreturn_print_commands(void *p, const char *k, const char *v) {
 
 static bool __nonreturn_print(void *p, const char *k, const char *v) {
 	NoreturnListCtx *ctx = p;
-	if (r_str_startswith (k, "func.") && strstr (k, ".noreturn") && r_str_is_true (v)) {
-		char *s = strdup (k + 5);
-		char *d = strchr (s, '.');
-		if (d) {
-			*d = 0;
-		}
-		r_strbuf_appendf (ctx->sb, "%s\n", s);
-		free (s);
+	if (r_str_startswith (k, "func.") && r_str_endswith (k, ".noreturn") && r_str_is_true (v)) {
+		// the name may hold dots (a demangled variadic one does): strip the suffix, not at a dot
+		const int len = strlen (k) - strlen ("func.") - strlen (".noreturn");
+		r_strbuf_appendf (ctx->sb, "%.*s\n", len, k + strlen ("func."));
 	}
 	if (r_str_startswith (k, "addr.")) {
 		char *off;
@@ -790,15 +787,27 @@ R_API bool r_anal_noreturn_at(RAnal *anal, ut64 addr) {
 	}
 	/* XXX this is very slow */
 	RAnalFunction *f = r_anal_get_function_at (anal, addr);
-	if (f) {
+	RFlagItem *fi = anal->flag_get? anal->flag_get (anal->flb.f, false, addr): NULL;
+	// A function named after its flag must use the same real name on later calls.
+	if (f && (!fi || !r_str_eq (f->name, fi->name))) {
 		if (r_anal_noreturn_at_name (anal, f->name)) {
 			return true;
 		}
 	}
-	RFlagItem *fi = anal->flag_get (anal->flb.f, false, addr);
 	if (fi) {
-		if (r_anal_noreturn_at_name (anal, fi->realname ? fi->realname : fi->name)) {
+		const char *name = fi->realname ? fi->realname : fi->name;
+		if (r_anal_noreturn_at_name (anal, name)) {
 			return true;
+		}
+		// Derive the type key from the signature because the flag may be an unrelated alias.
+		const char *args = fi->realname? strchr (name, '('): NULL;
+		if (args && args != name && r_str_endswith (args, ")")) {
+			char *key = r_name_filter_dup (name);
+			const bool is_noreturn = key && r_anal_noreturn_at_name (anal, key);
+			free (key);
+			if (is_noreturn) {
+				return true;
+			}
 		}
 	}
 	if (anal->opt.recursive_noreturn) {

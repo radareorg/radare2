@@ -135,7 +135,25 @@ Specify custom rarun2 directives without having to create a rarun2 profile
 .It Fl s Ar addr
 Start seeking at this address
 .It Fl S
-Enable sandboxed mode (same as \-e cfg.sandbox=true)
+Enable the sandbox before the prompt, after opening the file and running
+.Fl I ,
+.Fl i
+and
+.Fl c
+regardless of option order.
+When
+.Fl q
+is combined with either
+.Fl i
+or
+.Fl c ,
+radare2 exits before
+.Fl S
+takes effect.
+Use
+.Fl e Cm cfg.sandbox=true
+to enable the sandbox during option parsing.
+This can restrict access to the input file and scripts.
 .It Fl t
 Get binary information and analyze binary in a background thread
 .It Fl T

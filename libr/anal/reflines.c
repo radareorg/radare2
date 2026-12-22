@@ -273,7 +273,7 @@ R_API RList *r_anal_reflines_get(RAnal *anal, ut64 addr, const ut8 *buf, ut64 le
 	const ut8 *ptr = buf;
 	const ut8 *end = buf + len;
 	ut8 *free_levels;
-	int sz = 0, count = 0;
+	int count = 0;
 	ut64 opc = addr;
 	RCore *core = anal->coreb.core;
 	RCons *cons = core->cons;
@@ -308,9 +308,8 @@ R_API RList *r_anal_reflines_get(RAnal *anal, ut64 addr, const ut8 *buf, ut64 le
 		if (anal->maxreflines && count > anal->maxreflines) {
 			break;
 		}
-		ut64 skip = 0;
+		ut64 step = 0;
 		ut64 bind_addr = 0;
-		addr += sz;
 		{
 			RVecIntervalNodePtr *metas = r_meta_get_all_at (anal, addr);
 			if (metas) {
@@ -327,18 +326,14 @@ R_API RList *r_anal_reflines_get(RAnal *anal, ut64 addr, const ut8 *buf, ut64 le
 					case R_META_TYPE_HIDE:
 					case R_META_TYPE_FORMAT:
 					case R_META_TYPE_MAGIC:
-						skip = r_meta_node_size (node);
-						// goto doskip;
+						step = r_meta_node_size (node);
 						break;
 					default:
 						break;
 					}
 				}
-				// doskip:
 				RVecIntervalNodePtr_free (metas);
-				if (skip) {
-					ptr += skip;
-					addr += skip;
+				if (step) {
 					goto __next;
 				}
 			}
@@ -351,24 +346,17 @@ R_API RList *r_anal_reflines_get(RAnal *anal, ut64 addr, const ut8 *buf, ut64 le
 			bind_addr = UT64_MAX;
 		}
 		if (!anal->iob.is_valid_offset (anal->iob.io, addr, 1)) {
-			const int size = 4;
-			ptr += size;
-			addr += size;
+			step = 4;
 			goto __next;
 		}
 
-		// This can segfault if opcode length and buffer check fails
 		r_anal_op_fini (&op);
 		int rc = r_anal_op (anal, &op, addr, ptr, (int) (end - ptr), R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_HINT);
-		if (rc <= 0) {
-			sz = 1;
+		if (rc <= 0 || op.size <= 0) {
+			step = 1;
 			goto __next;
 		}
-		sz = op.size;
-		if (sz <= 0) {
-			sz = 1;
-			goto __next;
-		}
+		step = op.size;
 
 		/* store data */
 		switch (op.type) {
@@ -418,7 +406,11 @@ R_API RList *r_anal_reflines_get(RAnal *anal, ut64 addr, const ut8 *buf, ut64 le
 			}
 		}
 	__next:
-		ptr += sz;
+		if (step >= (ut64)(end - ptr) || step > UT64_MAX - addr) {
+			break;
+		}
+		ptr += step;
+		addr += step;
 	}
 	r_anal_op_fini (&op);
 	r_cons_break_pop (cons);

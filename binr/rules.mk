@@ -140,7 +140,7 @@ all:: ${BEXE} ${BINS}
 ifeq ($(WITH_LIBR),1)
 # libr.a carries every libr symbol, the -lr_* from the deps would link the
 # shared libs next to it and the tool would pay their relocations at startup
-LIBR_LDFLAGS=$(filter-out -lr_%,$(LDFLAGS))
+LIBR_LDFLAGS=$(filter-out -lr_%,$(LDFLAGS)) $(LZ4F_LDFLAGS) $(LZMA_LDFLAGS)
 ifneq ($(filter p/btrfs.mk,$(STATIC_FS_PLUGINS)),)
 LIBR_LDFLAGS+=$(ZSTD_LDFLAGS)
 endif

@@ -79,7 +79,6 @@ static bool __rap_plugin_open(RIO *io, const char *pathname, bool many) {
 }
 
 static RIODesc *__rap_open(RIO *io, const char *pathname, int rw, int mode) {
-	int i;
 	char *port;
 
 	if (!__rap_plugin_open (io, pathname, 0)) {
@@ -164,26 +163,30 @@ static RIODesc *__rap_open(RIO *io, const char *pathname, int rw, int mode) {
 		return NULL;
 	}
 	R_LOG_INFO ("Connected to: %s at port %s", host, port);
-	if (!io->coreb.cfgGetB || io->coreb.cfgGetB (io->coreb.core, "rap.reverse")) {
+	const RCoreBind *bind = &io->coreb;
+	const bool reverse = bind->cfgGetB && bind->cfgGetB (bind->core, "rap.reverse");
+	if (reverse) {
 		R_LOG_WARN ("Remote RAP servers can run commands in this r2 instance. Use -e rap.reverse=false to disable");
 	}
 	RIORap *rior = R_NEW0 (RIORap);
 	rior->listener = false;
 	rior->client = rior->fd = s;
 	if (R_STR_ISNOTEMPTY (file)) {
-		i = r_socket_rap_client_open (s, file, rw);
-		if (i == -1) {
+		const int fd = r_socket_rap_client_open (s, file, rw);
+		if (fd == -1) {
 			free (rior);
 			r_socket_free (s);
 			free (host);
 			return NULL;
 		}
-		if (i > 0) {
-			R_LOG_INFO ("rap connection was successful. open %d", i);
-			// io->coreb.cmd (io->coreb.core, "e io.va=0");
-			io->coreb.cmd (io->coreb.core, ".:i*");
-			io->coreb.cmd (io->coreb.core, ".:f*");
-			io->coreb.cmd (io->coreb.core, ".:om*");
+		if (fd > 0) {
+			R_LOG_INFO ("rap connection was successful. open %d", fd);
+			// Importing server state executes the returned commands locally.
+			if (reverse && bind->cmd) {
+				bind->cmd (bind->core, ".:i*");
+				bind->cmd (bind->core, ".:f*");
+				bind->cmd (bind->core, ".:om*");
+			}
 		}
 	}
 	RIODesc *desc = r_io_desc_new (io, &r_io_plugin_rap,

@@ -24,6 +24,28 @@ axd 0x20000 0x3ffe
 EOF
 RUN
 
+NAME=aar skips metadata across blocks and stops at the search limit
+FILE=malloc://65536
+ARGS=-N -a x86 -b 64
+CMDS=<<EOF
+wx 90909090909090909090909090909090 @ 0x100
+Cd 0x5000 @ 0x110
+wx 488b042500700000 @ 0x4110
+wx 488b042500700000 @ 0x5110
+aar 0x5100 @ 0x100
+ax*
+Cd 0x7fffffff @ 0x110
+aar 0x1000 @ 0x100
+avg char[0xffffff00] blob @ 0x20
+aar 0x100 @ 0
+?e done
+EOF
+EXPECT=<<EOF
+axd 0x7000 0x5110
+done
+EOF
+RUN
+
 NAME=aar skips fill bytes and resumes searching for references
 FILE=malloc://0x9000
 ARGS=-a 6502

@@ -23,21 +23,35 @@ typedef struct plugin_data_t {
 	WindCtx *wctx;
 } PluginData;
 
-static bool r_debug_winkd_step(RDebug *dbg) {
+// The WindCtx is created by the io plugin and owned by the RIODesc, which
+// frees it on close, and the attach error paths free it right after a failed
+// handshake. The plugin only keeps a cached copy, so return it while the
+// descriptor still points at it and forget the (possibly dangling) copy
+// otherwise.
+static WindCtx *r_debug_winkd_ctx(RDebug *dbg) {
 	PluginData *pd = R_UNWRAP3 (dbg, current, plugin_data);
-	if (!pd) {
-		return false;
+	if (!pd || !pd->wctx) {
+		return NULL;
 	}
-	return !!winkd_step (pd->wctx);
+	RIODesc *desc = dbg->iob.io? dbg->iob.io->desc: NULL;
+	if (!desc || desc->data != pd->wctx) {
+		pd->wctx = NULL;
+		return NULL;
+	}
+	return pd->wctx;
+}
+
+static bool r_debug_winkd_step(RDebug *dbg) {
+	return !!winkd_step (r_debug_winkd_ctx (dbg));
 }
 
 static bool r_debug_winkd_reg_read(RDebug *dbg, int type, ut8 *buf, int size) {
-	PluginData *pd = R_UNWRAP3 (dbg, current, plugin_data);
-	if (!pd) {
+	WindCtx *ctx = r_debug_winkd_ctx (dbg);
+	if (!ctx) {
 		return false;
 	}
 
-	int ret = winkd_read_reg (pd->wctx, buf, size);
+	int ret = winkd_read_reg (ctx, buf, size);
 	if (!ret || size != ret) {
 		return false;
 	}
@@ -48,8 +62,8 @@ static bool r_debug_winkd_reg_read(RDebug *dbg, int type, ut8 *buf, int size) {
 }
 
 static bool r_debug_winkd_reg_write(RDebug *dbg, int type, const ut8 *buf, int size) {
-	PluginData *pd = R_UNWRAP3 (dbg, current, plugin_data);
-	if (!pd || !dbg->reg) {
+	WindCtx *ctx = r_debug_winkd_ctx (dbg);
+	if (!ctx || !dbg->reg) {
 		return false;
 	}
 	int arena_size;
@@ -58,22 +72,18 @@ static bool r_debug_winkd_reg_write(RDebug *dbg, int type, const ut8 *buf, int s
 		R_LOG_ERROR ("Could not retrieve the register arena");
 		return false;
 	}
-	bool res = winkd_write_reg (pd->wctx, arena, arena_size);
+	bool res = winkd_write_reg (ctx, arena, arena_size);
 	free (arena);
 	return res;
 }
 
 static bool r_debug_winkd_continue(RDebug *dbg, int pid, int tid, int sig) {
-	PluginData *pd = R_UNWRAP3 (dbg, current, plugin_data);
-	if (!pd) {
-		return false;
-	}
-	return winkd_continue (pd->wctx);
+	return winkd_continue (r_debug_winkd_ctx (dbg));
 }
 
 static RDebugReasonType r_debug_winkd_wait(RDebug *dbg, int pid) {
-	PluginData *pd = R_UNWRAP3 (dbg, current, plugin_data);
-	if (!pd) {
+	WindCtx *ctx = r_debug_winkd_ctx (dbg);
+	if (!ctx) {
 		return 0;
 	}
 	RCore *core = dbg->coreb.core;
@@ -81,10 +91,10 @@ static RDebugReasonType r_debug_winkd_wait(RDebug *dbg, int pid) {
 	RDebugReasonType reason = R_DEBUG_REASON_UNKNOWN;
 	kd_packet_t *pkt = NULL;
 	kd_stc_64 *stc;
-	winkd_lock_enter (pd->wctx);
+	winkd_lock_enter (ctx);
 	for (;;) {
 		void *bed = r_cons_sleep_begin (core->cons);
-		int ret = winkd_wait_packet (pd->wctx, KD_PACKET_TYPE_STATE_CHANGE64, &pkt);
+		int ret = winkd_wait_packet (ctx, KD_PACKET_TYPE_STATE_CHANGE64, &pkt);
 		r_cons_sleep_end (core->cons, bed);
 		if (ret != KD_E_OK || !pkt) {
 			reason = R_DEBUG_REASON_ERROR;
@@ -94,7 +104,7 @@ static RDebugReasonType r_debug_winkd_wait(RDebug *dbg, int pid) {
 		dbg->reason.addr = stc->pc;
 		dbg->reason.tid = stc->kthread;
 		dbg->reason.signum = stc->state;
-		winkd_set_cpu (pd->wctx, stc->cpu);
+		winkd_set_cpu (ctx, stc->cpu);
 		if (stc->state == DbgKdExceptionStateChange) {
 			// Map NTSTATUS exception codes to r2 reasons.
 			switch (stc->exception.code) {
@@ -126,7 +136,7 @@ static RDebugReasonType r_debug_winkd_wait(RDebug *dbg, int pid) {
 		}
 		R_FREE (pkt);
 	}
-	winkd_lock_leave (pd->wctx);
+	winkd_lock_leave (ctx);
 	free (pkt);
 	return reason;
 }
@@ -148,30 +158,37 @@ static bool r_debug_winkd_attach(RDebug *dbg, int pid) {
 		return false;
 	}
 
-	pd->wctx = desc->data;
-	pd->wctx->mb = &dbg->mb;
+	// The context is owned by the descriptor and freed by it when the
+	// descriptor is closed; cache it in the plugin only once the handshake
+	// succeeded, so a failed handshake does not leave a dangling copy.
+	// Otherwise the callbacks keep using it after it was freed.
+	pd->wctx = NULL;
+
+	WindCtx *wctx = desc->data;
+	wctx->mb = &dbg->mb;
 
 	// Handshake
-	if (!winkd_sync (pd->wctx)) {
+	if (!winkd_sync (wctx)) {
 		R_LOG_ERROR ("Could not connect to winkd");
 		winkd_ctx_free ((WindCtx **)&desc->data);
 		return false;
 	}
-	if (!winkd_read_ver (pd->wctx)) {
+	if (!winkd_read_ver (wctx)) {
 		winkd_ctx_free ((WindCtx **)&desc->data);
 		return false;
 	}
-	dbg->bits = winkd_get_bits (pd->wctx);
+	pd->wctx = wctx;
+	dbg->bits = winkd_get_bits (wctx);
 	// Make r_debug_is_dead happy
 	dbg->pid = 0;
 	return true;
 }
 
 static bool r_debug_winkd_detach(RDebug *dbg, int pid) {
-	PluginData *pd = R_UNWRAP3 (dbg, current, plugin_data);
-	if (pd && pd->wctx) {
+	WindCtx *ctx = r_debug_winkd_ctx (dbg);
+	if (ctx) {
 		// Resume the target before dropping the session.
-		winkd_continue (pd->wctx);
+		winkd_continue (ctx);
 	}
 	return true;
 }
@@ -183,8 +200,8 @@ static char *r_debug_winkd_reg_profile(RDebug *dbg) {
 	}
 	// Only attach here if we haven't synced yet; reg_profile can be called many
 	// times by the core and must not re-do the handshake each time.
-	PluginData *pd = R_UNWRAP3 (dbg, current, plugin_data);
-	if (!pd || !pd->wctx || !pd->wctx->syncd) {
+	WindCtx *ctx = r_debug_winkd_ctx (dbg);
+	if (!ctx || !ctx->syncd) {
 		r_debug_winkd_attach (dbg, 0);
 	}
 	if (R_SYS_BITS_CHECK (dbg->bits, 64)) {
@@ -197,8 +214,7 @@ static char *r_debug_winkd_reg_profile(RDebug *dbg) {
 
 static bool r_debug_winkd_breakpoint(RBreakpoint *bp, RBreakpointItem *b, bool set) {
 	RDebug *dbg = bp->user;
-	PluginData *pd = R_UNWRAP3 (dbg, current, plugin_data);
-	if (!pd || !b) {
+	if (!r_debug_winkd_ctx (dbg) || !b) {
 		return false;
 	}
 	// Use a 32 bit word here to keep this compatible with 32 bit hosts.
@@ -208,7 +224,7 @@ static bool r_debug_winkd_breakpoint(RBreakpoint *bp, RBreakpointItem *b, bool s
 		b->data = (char *)R_NEW0 (int);
 	}
 	int *tag = (int *) b->data;
-	return !!winkd_bkpt (pd->wctx, b->addr, set, b->hw, tag);
+	return !!winkd_bkpt (r_debug_winkd_ctx (dbg), b->addr, set, b->hw, tag);
 }
 
 static bool r_debug_winkd_init(RDebug *dbg) {
@@ -219,17 +235,12 @@ static RList *r_debug_winkd_pids(RDebug *dbg, int pid) {
 	RListIter *it;
 	WindProc *p;
 
-	PluginData *pd = R_UNWRAP3 (dbg, current, plugin_data);
-	if (!pd) {
-		return NULL;
-	}
-
 	RList *ret = r_list_newf (free);
 	if (!ret) {
 		return NULL;
 	}
 
-	RList *pids = winkd_list_process(pd->wctx);
+	RList *pids = winkd_list_process (r_debug_winkd_ctx (dbg));
 	if (!pids) {
 		return ret;
 	}
@@ -246,19 +257,19 @@ static RList *r_debug_winkd_pids(RDebug *dbg, int pid) {
 }
 
 static bool r_debug_winkd_select(RDebug *dbg, int pid, int tid) {
-	PluginData *pd = R_UNWRAP3 (dbg, current, plugin_data);
-	if (!pd) {
+	WindCtx *ctx = r_debug_winkd_ctx (dbg);
+	if (!ctx) {
 		return false;
 	}
 
-	ut32 old = winkd_get_target (pd->wctx);
-	int ret = winkd_set_target (pd->wctx, pid);
+	ut32 old = winkd_get_target (ctx);
+	int ret = winkd_set_target (ctx, pid);
 	if (!ret) {
 		return false;
 	}
-	ut64 base = winkd_get_target_base (pd->wctx);
+	ut64 base = winkd_get_target_base (ctx);
 	if (!base) {
-		winkd_set_target (pd->wctx, old);
+		winkd_set_target (ctx, old);
 		return false;
 	}
 	eprintf ("Process base is 0x%"PFMT64x"\n", base);
@@ -266,11 +277,6 @@ static bool r_debug_winkd_select(RDebug *dbg, int pid, int tid) {
 }
 
 static RList *r_debug_winkd_threads(RDebug *dbg, int pid) {
-	PluginData *pd = R_UNWRAP3 (dbg, current, plugin_data);
-	if (!pd) {
-		return NULL;
-	}
-
 	RListIter *it;
 	WindThread *t;
 
@@ -279,7 +285,7 @@ static RList *r_debug_winkd_threads(RDebug *dbg, int pid) {
 		return NULL;
 	}
 
-	RList *threads = winkd_list_threads (pd->wctx);
+	RList *threads = winkd_list_threads (r_debug_winkd_ctx (dbg));
 	if (!threads) {
 		r_list_free (ret);
 		return NULL;
@@ -297,11 +303,6 @@ static RList *r_debug_winkd_threads(RDebug *dbg, int pid) {
 }
 
 static RList *r_debug_winkd_modules(RDebug *dbg) {
-	PluginData *pd = R_UNWRAP3 (dbg, current, plugin_data);
-	if (!pd) {
-		return NULL;
-	}
-
 	RListIter *it;
 	WindModule *m;
 
@@ -310,7 +311,7 @@ static RList *r_debug_winkd_modules(RDebug *dbg) {
 		return NULL;
 	}
 
-	RList *modules = winkd_list_modules (pd->wctx);
+	RList *modules = winkd_list_modules (r_debug_winkd_ctx (dbg));
 	if (!modules) {
 		r_list_free (ret);
 		return NULL;

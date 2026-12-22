@@ -222,6 +222,9 @@ tl int = 0x8
 w test @ 0x10
 tl char * = 0x10
 tll
+tls 0x18
+tls 0x10
+tll~0x00000008
 EOF
 EXPECT=<<EOF
 (int)
@@ -230,6 +233,9 @@ EXPECT=<<EOF
 0x00000008 = 0x00000000
 (char *)
 0x00000010 = "test"
+(char *)
+0x00000010 = "test"
+0x00000008 = 0x00000000
 EOF
 RUN
 
@@ -245,6 +251,33 @@ EXPECT=<<EOF
 {"types":[{"0x00000004":"int"},{"0x00000010":"char *"}]}
 {"types":[{"int":[{"type":"d","offset":4,"value":0}]},{"char *":[{"type":"z","offset":16,"value":"test"}]}]}
 EOF
+RUN
+
+NAME=tllj, tp and pxa evaluate array sizes at the data address near the end of a map
+FILE=malloc://8
+CMDS=<<EOF
+wx 0102030405060708
+'tk W=type
+'tk type.W=[$$]b
+'tk link.00000004=W
+tllj
+tp W 4
+s
+s 4
+'Cf 4 [$$]b
+s 0
+pxa 16~format,0x00000004
+s
+EOF
+EXPECT=<<EOF
+{"types":[{"W":[{"type":"b","offset":4,"values":[5,6,7,8]}]}]}
+0x00000004 = [ 0x05, 0x06, 0x07, 0x08 ]
+0x0
+.format [$$]b ; size=4
+0x00000004 = [ 0x05, 0x06, 0x07, 0x08 ]
+0x0
+EOF
+EXPECT_ERR=
 RUN
 
 NAME=Type link commands share global and compound type links
@@ -306,7 +339,7 @@ EOF
 EXPECT=<<EOF
 | ; var struct JNINativeInterface @ sp+0x12c
 | 0x00000f74      4b93           str r3, [JNINativeInterface]
-| 0x00000f76      039b           ldr r3, [var_134h]                    ; JNINativeInterface.reserved0
+| 0x00000f76      039b           ldr r3, [NULL]                        ; JNINativeInterface.reserved0
 | 0x00000f7e      d358           ldr r3, [r2, r3]                      ; JNINativeInterface.GetStringUTFChars
 | 0x00000f82      019a           ldr r2, [var_13ch]                    ; JNINativeInterface.reserved0
 | 0x0000100e      d358           ldr r3, [r2, r3]                      ; JNINativeInterface.GetStringLength
@@ -314,11 +347,40 @@ EXPECT=<<EOF
 | 0x00001066      d258           ldr r2, [r2, r3]                      ; JNINativeInterface.NewStringUTF
 | 0x00001078      439a           ldr r2, [var_34h]                     ; JNINativeInterface.reserved0
 | 0x00001114      d258           ldr r2, [r2, r3]                      ; JNINativeInterface.NewStringUTF
-| 0x00001128      1a68           ldr r2, [r3]                          ; JNINativeInterface.reserved0
 | 0x0000112e      d258           ldr r2, [r2, r3]                      ; JNINativeInterface.NewStringUTF
 | 0x00001144      4b9a           ldr r2, [JNINativeInterface]          ; JNINativeInterface.reserved0
 | 0x00001148      9a42           cmp r2, r3                            ; JNINativeInterface.reserved0
-14
+13
+EOF
+RUN
+
+NAME=arm/thumb interworking calls keep the loaded types
+FILE=malloc://32
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 020000fa020000eb000000fa1eff2fe1704700bf1eff2fe1
+'td struct foo {int a;};
+af
+afl
+tsc foo
+e asm.bits=16
+tsc foo
+tk~void *.size
+e asm.bits=32
+tk~void *.size
+EOF
+EXPECT=<<EOF
+0x00000000    1     16 fcn.00000000
+0x00000010    1      2 fcn.00000010
+0x00000014    1      4 fcn.00000014
+struct foo {
+  int a;
+};
+struct foo {
+  int a;
+};
+type.void *.size=32
+type.void *.size=32
 EOF
 RUN
 
@@ -400,11 +462,21 @@ FILE=malloc://512
 CMDS=<<EOF
 td enum pe_machine { IMAGE_FILE_MACHINE_IA64=0x200, IMAGE_FILE_MACHINE_I386=0x14c };
 te~?pe_machine
+e types.plugin=tcc
+'td enum pe_machine { IA64=0x200, ARM64=0xaa64 };
+tk~enum.pe_machine
 t-pe_machine
 te~?pe_machine
+tk~?enum.pe_machine
 EOF
 EXPECT=<<EOF
 1
+enum.pe_machine=IA64,ARM64
+enum.pe_machine.0x200=IA64
+enum.pe_machine.0xaa64=ARM64
+enum.pe_machine.ARM64=0xaa64
+enum.pe_machine.IA64=0x200
+0
 0
 EOF
 RUN
@@ -645,11 +717,44 @@ NAME=t*
 FILE=malloc://512
 CMDS=<<EOF
 t-*
+t*
+tk zeta=type
 tk a=b
+tk alpha=type
+t
 t*
 EOF
 EXPECT=<<EOF
+alpha
+zeta
 'tk a=b
+'tk alpha=type
+'tk zeta=type
+EOF
+RUN
+
+NAME=Function types use the same order in C and JSON
+FILE=malloc://512
+CMDS=<<EOF
+t-*
+tfc
+tfj
+td int test(int x, char c)
+td void abc(int a)
+tfc
+tfc test
+tfcj~{types[0].name}
+tfj~{types[1].name}
+tfcj abc~{name}
+EOF
+EXPECT=<<EOF
+{"types":[]}
+void abc (int a);
+int test (int x, char c);
+int test (int x, char c);
+abc
+test
+abc
 EOF
 RUN
 
@@ -830,11 +935,11 @@ afv~arg
 EOF
 EXPECT=<<EOF
 int main (int argc, char **argv, char **envp);
-tn main
-afc amd64
-afvr rdi argc int
-afvr rsi argv char **
-afvr rdx envp char **
+'tn main
+'afc amd64
+'afvr rdi argc int
+'afvr rsi argv char **
+'afvr rdx envp char **
 
 original
 arg int argc @ rdi
@@ -1117,6 +1222,24 @@ afv
 EOF
 EXPECT=<<EOF
 var int32_t var_4h @ rsp+0x4
+EOF
+RUN
+
+NAME=aat discards its emulated writes and keeps cached patches
+FILE=malloc://1024
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx c704250002000041414141c3
+af
+e io.cache=true
+wx 90 @ 0x80
+aat
+wc
+p8 4 @ 0x200
+EOF
+EXPECT=<<EOF
+idx=0 addr=0x00000080 size=1 00 -> 90 (not written)
+00000000
 EOF
 RUN
 
@@ -2044,8 +2167,8 @@ var void * var_44h @ fp-0x40
 var char * var_48h @ fp-0x44
 var int32_t var_4ch @ fp-0x48
 var int32_t wstatus @ fp-0x4c
-var char * s1 @ fp-0x1040
-var void * var_1444h @ fp-0x1440
+var char s1 @ fp-0x1040
+var int32_t var_1444h @ fp-0x1440
 EOF
 RUN
 
@@ -2329,6 +2452,65 @@ probe_exits
 EOF
 RUN
 
+NAME=__assert_rtn takes the function first and retains amd64 on x86-64 macOS
+FILE=bins/mach0/ls-sequoia
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+af @ sym.imp.__assert_rtn
+afs @ sym.imp.__assert_rtn
+tf assert_rtn~cc,noreturn
+EOF
+EXPECT=<<EOF
+void sym.imp.__assert_rtn (const char *function, const char *file, int line, const char *assertion);
+func.assert_rtn.noreturn=true
+func.assert_rtn.cc=amd64
+EOF
+RUN
+
+NAME=__assert_rtn uses the target convention on ARM Mach-O
+FILE=bins/mach0/ls-m1
+ARGS=-a arm -b 64
+CMDS=<<EOF
+tf assert_rtn~cc,noreturn
+tfc assert_rtn
+o bins/mach0/ls-ios
+tf assert_rtn~cc,noreturn
+tfc assert_rtn
+EOF
+EXPECT=<<EOF
+func.assert_rtn.noreturn=true
+void assert_rtn (const char * function, const char * file, int line, const char * assertion);
+func.assert_rtn.noreturn=true
+void assert_rtn (const char * function, const char * file, int line, const char * assertion);
+EOF
+RUN
+
+NAME=iOS prototypes use the active ARM calling convention
+FILE=malloc://1
+ARGS=-a arm -b 16 -e asm.os=ios
+CMDS=<<EOF
+tfc assert_rtn
+tfj assert_rtn~{cc}
+tk~.cc=amd64
+e asm.bits=32
+tfc assert_rtn
+tfj assert_rtn~{cc}
+tk~.cc=amd64
+e asm.bits=64
+tfc assert_rtn
+tfj assert_rtn~{cc}
+tk~.cc=amd64
+EOF
+EXPECT=<<EOF
+void assert_rtn (const char * function, const char * file, int line, const char * assertion);
+arm16
+void assert_rtn (const char * function, const char * file, int line, const char * assertion);
+arm32
+void assert_rtn (const char * function, const char * file, int line, const char * assertion);
+arm64
+EOF
+RUN
+
 NAME=tn common
 FILE=bins/pe/pe.exe
 CMDS=<<EOF
@@ -2343,61 +2525,141 @@ tn
 EOF
 EXPECT=<<EOF
 cxa_bad_cast
+std::__throw_range_error_char_const_
+ZSt20__throw_system_errori
+std::__throw_ios_failure_char_const__int_
+ZSt24__throw_invalid_argumentPKc
 err
 errc
 ZSt9terminatev
+std::__throw_bad_array_new_length__
+std::__throw_runtime_error_char_const_
+std::__throw_underflow_error_char_const_
 exit
+std::__throw_out_of_range_char_const_
 RtlRaiseException
 cxa_bad_typeid
+std::__throw_system_error_int_
+std::__throw_bad_typeid__
+ZSt19__throw_ios_failurePKci
 cxa_call_unexpected
+ZSt21__throw_runtime_errorPKc
 Unwind_Resume
+ZSt19__throw_ios_failurePKc
 FreeLibraryAndExitThread
 objc_exception_rethrow
 cxa_throw_bad_array_new_length
 std::terminate__
+std::__throw_invalid_argument_char_const_
 ExitProcess
+std::__throw_logic_error_char_const_
 cxa_throw
+ZSt19__throw_logic_errorPKc
+std::__throw_bad_alloc__
 FatalExit
+ZSt20__throw_future_errori
+ZSt16__throw_bad_castv
+ZSt24__throw_out_of_range_fmtPKcz
+std::__throw_bad_exception__
+ZSt18__throw_bad_typeidv
+ZSt17__throw_bad_allocv
 Unwind_SjLj_Resume
 objc_exception_throw
+ZSt20__throw_domain_errorPKc
+ZSt20__throw_length_errorPKc
 RaiseException
+std::__throw_length_error_char_const_
+std::__throw_out_of_range_fmt_char_const__..._
+ZSt25__throw_bad_function_callv
+ZSt20__throw_out_of_rangePKc
 errx
+ZSt21__throw_bad_exceptionv
 ExitThread
 cxa_end_cleanup
+std::__throw_bad_function_call__
 8
+std::__throw_overflow_error_char_const_
 cxa_pure_virtual
 cxa_rethrow
+std::__throw_future_error_int_
+ZSt19__throw_range_errorPKc
+ZSt23__throw_underflow_errorPKc
 quick_exit
+std::__throw_bad_cast__
 0x8
+std::__throw_ios_failure_char_const_
+std::__throw_domain_error_char_const_
 _Exit
 abort
+ZSt22__throw_overflow_errorPKc
+ZSt28__throw_bad_array_new_lengthv
 cxa_bad_cast
+std::__throw_range_error_char_const_
+ZSt20__throw_system_errori
+std::__throw_ios_failure_char_const__int_
+ZSt24__throw_invalid_argumentPKc
 err
 errc
 ZSt9terminatev
+std::__throw_bad_array_new_length__
+std::__throw_runtime_error_char_const_
+std::__throw_underflow_error_char_const_
 exit
+std::__throw_out_of_range_char_const_
 RtlRaiseException
 cxa_bad_typeid
+std::__throw_system_error_int_
+std::__throw_bad_typeid__
+ZSt19__throw_ios_failurePKci
 cxa_call_unexpected
+ZSt21__throw_runtime_errorPKc
 Unwind_Resume
+ZSt19__throw_ios_failurePKc
 FreeLibraryAndExitThread
 objc_exception_rethrow
 cxa_throw_bad_array_new_length
 std::terminate__
+std::__throw_invalid_argument_char_const_
 ExitProcess
+std::__throw_logic_error_char_const_
 cxa_throw
+ZSt19__throw_logic_errorPKc
+std::__throw_bad_alloc__
 FatalExit
+ZSt20__throw_future_errori
+ZSt16__throw_bad_castv
+ZSt24__throw_out_of_range_fmtPKcz
+std::__throw_bad_exception__
+ZSt18__throw_bad_typeidv
+ZSt17__throw_bad_allocv
 Unwind_SjLj_Resume
 objc_exception_throw
+ZSt20__throw_domain_errorPKc
+ZSt20__throw_length_errorPKc
 RaiseException
+std::__throw_length_error_char_const_
+std::__throw_out_of_range_fmt_char_const__..._
+ZSt25__throw_bad_function_callv
+ZSt20__throw_out_of_rangePKc
 errx
+ZSt21__throw_bad_exceptionv
 ExitThread
 cxa_end_cleanup
+std::__throw_bad_function_call__
+std::__throw_overflow_error_char_const_
 cxa_pure_virtual
 cxa_rethrow
+std::__throw_future_error_int_
+ZSt19__throw_range_errorPKc
+ZSt23__throw_underflow_errorPKc
 quick_exit
+std::__throw_bad_cast__
+std::__throw_ios_failure_char_const_
+std::__throw_domain_error_char_const_
 _Exit
 abort
+ZSt22__throw_overflow_errorPKc
+ZSt28__throw_bad_array_new_lengthv
 EOF
 RUN
 
@@ -5638,7 +5900,7 @@ RUN
 
 NAME=struct size follows the target word size
 FILE=malloc://512
-ARGS=-b 16
+ARGS=-a x86 -b 16
 CMDS=<<EOF
 'td struct VB { void *a; void *b; };
 tss char *
@@ -5647,6 +5909,35 @@ EOF
 EXPECT=<<EOF
 2
 4
+EOF
+RUN
+
+NAME=Thumb and ARM share the same pointer layout
+FILE=malloc://32
+ARGS=-a arm -b 16
+CMDS=<<EOF
+'td struct Pair { void *a; void *b; };
+tss char *
+tss void *[3]
+tk struct.Pair.b
+tss struct Pair
+tsc Pair
+e asm.bits=32
+tss struct Pair
+e asm.bits=64
+tk~void *.size
+EOF
+EXPECT=<<EOF
+4
+12
+void *,4,0
+8
+struct Pair {
+  void *a;
+  void *b;
+};
+8
+type.void *.size=64
 EOF
 RUN
 
@@ -5719,6 +6010,24 @@ void * aligned_alloc (size_t alignment, size_t size);
 EOF
 RUN
 
+NAME=dlfcn prototypes
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+tfc dlopen
+tfc dlsym
+tfc dlclose
+tfc dlerror
+EOF
+EXPECT=<<EOF
+void * dlopen (const char * filename, int flags);
+void * dlsym (void * handle, const char * symbol);
+int dlclose (void * handle);
+char * dlerror ();
+EOF
+RUN
+
 NAME=posix and glibc prototypes
 FILE=malloc://512
 CMDS=<<EOF
@@ -5738,13 +6047,36 @@ EOF
 EXPECT=<<EOF
 func.lseek.ret=off_t
 func.stat.arg.1=void *,buf
-func.fdopen.ret=file*
+func.fdopen.ret=FILE *
 func.lseek64.ret=off64_t
 func.errno_location.ret=int *
 func.ctype_b_loc.ret=const unsigned short **
 func.fprintf_chk.arg.3=,...
 func.longjmp_chk.noreturn=true
 func.signal.ret=void *
+EOF
+RUN
+
+NAME=stdio stream openers return FILE *
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e asm.os=linux
+tfc fopen
+tfc fdopen
+tfc freopen
+tfc popen
+tfc tmpfile
+tfc fopen64
+EOF
+EXPECT=<<EOF
+FILE * fopen (const char * filename, const char * mode);
+FILE * fdopen (int fd, const char * mode);
+FILE * freopen (const char * filename, const char * mode, FILE * stream);
+FILE * popen (const char * filename, const char * mode);
+FILE * tmpfile ();
+FILE * fopen64 (const char * filename, const char * mode);
 EOF
 RUN
 
@@ -6389,4 +6721,74 @@ EXPECT=<<EOF
 'tna 0x1234
 'tna 0x4321
 EOF
+NAME=pd, tll, tllj and pxa do not run type and meta formats as pf commands
+FILE=malloc://16
+CMDS=<<EOF
+'tk W=type
+'tk type.W=[4]z.a=="AXCD"
+'tk type.W.size=32
+'tk link.00000000=W
+pd 1~(W)
+tll~(W)
+s 4
+'Cf 4 [4]z.a=="AXCD"
+s 0
+pxa 8~format
+p8 8
+tl-*
+'tk T=type
+'tk type.T=d `fs+pwned`
+'tk link.00000008=T
+tllj~{types[0].T[0].type}
+fsq~?pwned
+EOF
+EXPECT=<<EOF
+(W)
+(W)
+.format [4]z.a=="AXCD" ; size=7
+0000000000000000
+d
+0
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=pd and pD evaluate type link arrays at the link without changing the seek
+FILE=malloc://16
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 6a016a029090
+b 2
+'tk W=type
+'tk type.W=[$$]w
+'tk type.W.size=32
+'tk link.00000002=W
+pD 3~=
+tll~=
+s
+f src=0
+'pf.words [$o+$fd]b
+'tk type.W=words
+pd 2~=
+'tk type.W=T
+pD 12~=
+'tk type.W=[$iv]b
+'tk type.W.size=16
+pd 2~=
+pD 3~=
+s
+?v $iv
+EOF
+EXPECT=<<EOF
+0x00000002 = [ 0x026a, 0x9090 ]
+0x00000002 = [ 0x026a, 0x9090 ]
+0x0
+0x00000002 = [ 0x6a, 0x02, 0x90, 0x90 ]
+0x00000002 = 6a 02 90 90 00 00 00 00 00 00  ... (j.........)
+0x00000002 = [ 0x6a, 0x02 ]
+0x00000002 = [ 0x6a, 0x02 ]
+0x0
+0x1
+EOF
+EXPECT_ERR=
 RUN

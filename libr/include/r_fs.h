@@ -55,6 +55,11 @@ typedef struct r_fs_file_t {
 	char *btype;       // bin type (exec, dyn, ...)
 	const char *container; // name of the producing fs plugin; do not free
 	int bits;
+	// Original universal Mach-O table values, including CPU capability bits.
+	ut32 cpu_type;
+	ut32 cpu_subtype;
+	ut32 align_exponent;
+	bool hidden;
 } RFSFile;
 
 typedef struct r_fs_root_t {
@@ -112,7 +117,41 @@ enum {
 	R_FS_FILE_HEURISTIC = 2,
 	R_FS_FILE_PARTIAL = 4,
 	R_FS_FILE_CONFLICT = 8,
+	R_FS_FILE_ORPHAN = 16,
+	R_FS_FILE_CARVED = 32,
+	R_FS_FILE_UNKNOWN = 64,
+	R_FS_FILE_NAME_LOST = 128,
+	R_FS_FILE_SIZE_UNKNOWN = 256,
+	R_FS_FILE_CHECKSUM_VALID = 512,
+	R_FS_FILE_CHECKSUM_INVALID = 1024,
+	R_FS_FILE_EVIDENCE = 2048, // Directory entry owns evidence in ptr, never a plugin handle.
 };
+
+// Only populated for forensic directory results. Unknown numbers are UT64_MAX.
+typedef struct {
+	const char *source; // Static plugin string.
+	char *comment;
+	ut64 record, parent, metadata, logical, available;
+	ut64 first, next, generation, transaction, deleted_at;
+	ut64 object, protection, streams, parent_generation;
+} RFSFileEvidence;
+
+static inline RFSFileEvidence *r_fs_file_evidence(const RFSFile *file) {
+	return file && (file->flags & R_FS_FILE_EVIDENCE)? (RFSFileEvidence *)file->ptr: NULL;
+}
+
+static inline RFSFileEvidence *r_fs_file_add_evidence(RFSFile *file, const char *source) {
+	R_RETURN_VAL_IF_FAIL (file && !file->ptr && source, NULL);
+	RFSFileEvidence *ev = R_NEW (RFSFileEvidence);
+	ev->source = source;
+	ev->comment = NULL;
+	ev->record = ev->parent = ev->metadata = ev->logical = ev->available = UT64_MAX;
+	ev->first = ev->next = ev->generation = ev->transaction = ev->deleted_at = UT64_MAX;
+	ev->object = ev->protection = ev->streams = ev->parent_generation = UT64_MAX;
+	file->flags |= R_FS_FILE_EVIDENCE;
+	file->ptr = ev;
+	return ev;
+}
 
 enum {
 	R_FS_OPEN_CHAIN = 0,
@@ -256,6 +295,7 @@ enum {
 	R_FS_VIEW_DELETED = 2,
 	R_FS_VIEW_SPECIAL = 4,
 	R_FS_VIEW_ALL = 7,
+	R_FS_VIEW_FORENSIC = 8, // Opt-in evidence, independent of ordinary visibility.
 };
 
 #ifdef R_API
@@ -325,7 +365,6 @@ R_API const char *r_fs_partition_type(const char *part, int type);
 R_API const char *r_fs_partition_type_get(int n);
 
 /* plugins */
-extern RFSPlugin r_fs_plugin_affs;
 extern RFSPlugin r_fs_plugin_afs;
 extern RFSPlugin r_fs_plugin_bfs;
 extern RFSPlugin r_fs_plugin_btrfs;
@@ -333,6 +372,7 @@ extern RFSPlugin r_fs_plugin_cpio;
 extern RFSPlugin r_fs_plugin_ext2;
 extern RFSPlugin r_fs_plugin_fat;
 extern RFSPlugin r_fs_plugin_fb;
+extern RFSPlugin r_fs_plugin_ffs;
 extern RFSPlugin r_fs_plugin_fossil;
 extern RFSPlugin r_fs_plugin_hfs;
 extern RFSPlugin r_fs_plugin_hfsplus;
@@ -341,6 +381,7 @@ extern RFSPlugin r_fs_plugin_iso9660;
 extern RFSPlugin r_fs_plugin_jfs;
 extern RFSPlugin r_fs_plugin_minix;
 extern RFSPlugin r_fs_plugin_ntfs;
+extern RFSPlugin r_fs_plugin_ofs;
 extern RFSPlugin r_fs_plugin_omflib;
 extern RFSPlugin r_fs_plugin_p9;
 extern RFSPlugin r_fs_plugin_posix;

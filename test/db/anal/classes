@@ -281,3 +281,42 @@ name: A
 name_unique: true
 EOF
 RUN
+
+# Leave the RTTI intact but remove the two base classes' own vtable entries.
+NAME=itanium bases without concrete vtables
+FILE=bins/elf/class_test
+CMDS=<<EOF
+e io.cache=true
+wx 000000000000000000000000 @ 0x8048f04
+wx 000000000000000000000000 @ 0x8048f40
+avrr
+acl
+aclj~{[2].bases[1].offset}
+EOF
+EXPECT=<<EOF
+Bat: Bird, Mammal
+Bird
+Cat: Mammal
+Dog: Mammal
+Mammal
+4
+EOF
+RUN
+
+NAME=DWARF C++ method attributes survive symbol and class copies
+FILE=bins/elf/dwarf3_many_comp_units.elf
+CMDS=<<EOF
+icj~{[0].classname}
+icj~{[0].methods[0].flags[0]}
+icj~{[0].methods[1].flags[0]}
+icj~{[0].methods[2].flags[0]}
+isj.@0x11d8~{flags[0]}
+EOF
+EXPECT=<<EOF
+Mammal
+public virtual destructor
+public virtual
+public constructor
+public virtual
+EOF
+RUN

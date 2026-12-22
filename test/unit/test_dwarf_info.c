@@ -491,6 +491,48 @@ static RBuffer *dwarf_test_clone_info_patch(const char *path, ut64 info_offset, 
 	return result;
 }
 
+// Model the ELF loader's resolved symbol and RELA row without adding a binary.
+bool test_dwarf_rela_strp(void) {
+	const ut8 zeros[4] = { 0 };
+	RBuffer *buf = dwarf_test_clone_info_patch ("bins/elf/dwarf4_many_comp_units.elf",
+		0x12, zeros, sizeof (zeros));
+	mu_assert_notnull (buf, "Could not clone the debug section");
+	const ut8 et_rel[2] = { 1, 0 };
+	mu_assert_eq (r_buf_write_at (buf, 16, et_rel, 2), 2, "Could not set ET_REL");
+	RBinFileOptions opt = { 0 };
+	r_bin_file_options_init (&opt, -1, UT64_MAX, 0, 0);
+	opt.filename = "rela-strp.o";
+	mu_assert_true (r_bin_open_buf (bin, buf, &opt), "Could not open the object");
+	RBinFile *bf = r_bin_cur (bin);
+	RBinSection *section = dwarf_test_find_section (bf, ".debug_info");
+	mu_assert_notnull (section, "Missing .debug_info");
+	RBinSymbol sym = { .name = r_bin_name_new (".debug_str"), .vaddr = 0x8001000 };
+	RVecRBinReloc_free (bf->bo->relocs);
+	bf->bo->relocs = RVecRBinReloc_new ();
+	RBinReloc *rel = RVecRBinReloc_emplace_back (bf->bo->relocs);
+	rel->ntype = 10; // R_X86_64_32
+	rel->type = R_BIN_RELOC_32;
+	rel->additive = true;
+	rel->symbol = &sym;
+	rel->paddr = section->paddr + 0x12;
+	rel->addend = 31; // ../main.cpp in .debug_str
+	RVecDwarfAbbrevDecl *abbrevs = r_bin_dwarf_parse_abbrev (bf);
+	mu_assert_notnull (abbrevs, "Missing abbreviations");
+	RBinDwarfDebugInfo *info = r_bin_dwarf_parse_info (bf, abbrevs);
+	mu_assert_notnull (info, "Could not read the relocated debug info");
+	RBinDwarfCompUnit *cu = RVecDwarfCompUnit_at (info->comp_units, 0);
+	RBinDwarfDie *root = cu? RVecDwarfDie_at (cu->dies, 0): NULL;
+	mu_assert_notnull (root, "Missing compilation unit");
+	check_attr_string ((*root), 2, "../main.cpp");
+	mu_assert_eq (r_buf_read_le32_at (bf->buf, rel->paddr), 0, "Original bytes changed");
+	rel->symbol = NULL;
+	r_bin_name_free (sym.name);
+	r_bin_dwarf_free_debug_info (info);
+	RVecDwarfAbbrevDecl_free (abbrevs);
+	r_unref (buf);
+	mu_end;
+}
+
 bool test_dwarf_bad_strp_is_local(void) {
 	const ut8 bad_offset[] = { 0xff, 0xff, 0xff, 0xff };
 	RBuffer *buf = dwarf_test_clone_info_patch (
@@ -764,6 +806,7 @@ bool all_tests(void) {
 	run_test_with_setup(test_dwarf3_c);
 	run_test_with_setup(test_dwarf4_cpp_multiple_modules);
 	run_test_with_setup(test_dwarf2_big_endian);
+	run_test_with_setup(test_dwarf_rela_strp);
 	run_test_with_setup(test_dwarf_bad_strp_is_local);
 	run_test_with_setup(test_dwarf_bad_cu_is_skipped);
 	run_test_with_setup(test_dwarf_bad_header_preserves_prior_cus);

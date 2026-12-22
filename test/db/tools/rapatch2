@@ -1,0 +1,72 @@
+NAME=rapatch2 -s data patch
+FILE=-
+CMDS=<<EOF
+mkdir .tmp
+echo AAAAAAAA > .tmp/rapatch2-data.bin
+echo 0x1 42 > .tmp/rapatch2-data.txt
+echo 0x2 '"CD"' >> .tmp/rapatch2-data.txt
+echo 0x4 45 >> .tmp/rapatch2-data.txt
+!rapatch2 -s .tmp/rapatch2-data.txt .tmp/rapatch2-data.bin
+cat .tmp/rapatch2-data.bin
+rm .tmp/rapatch2-data.txt
+rm .tmp/rapatch2-data.bin
+EOF
+EXPECT=<<EOF
+ 3 * -w- 0x00000009 .tmp/rapatch2-data.bin
+ABCDEAAA
+EOF
+RUN
+
+NAME=rapatch2 -s refuses commands
+FILE=-
+CMDS=<<EOF
+mkdir .tmp
+echo AAAA > .tmp/rapatch2-cmds.bin
+echo 0x1 42 > .tmp/rapatch2-cmds.txt
+echo :?e command >> .tmp/rapatch2-cmds.txt
+echo !!echo program >> .tmp/rapatch2-cmds.txt
+!rapatch2 -s .tmp/rapatch2-cmds.txt .tmp/rapatch2-cmds.bin
+cat .tmp/rapatch2-cmds.bin
+!rapatch2 .tmp/rapatch2-cmds.txt .tmp/rapatch2-cmds.bin
+cat .tmp/rapatch2-cmds.bin
+rm .tmp/rapatch2-cmds.txt
+rm .tmp/rapatch2-cmds.bin
+EOF
+EXPECT=<<EOF
+AAAA
+command
+program
+ 3 * -w- 0x00000005 .tmp/rapatch2-cmds.bin
+ABAA
+EOF
+EXPECT_ERR=<<EOF
+INFO: Using the old rapatch file format, be careful
+ERROR: Patches cannot run commands in sandbox mode
+INFO: Using the old rapatch file format, be careful
+INFO: File .tmp/rapatch2-cmds.bin patched
+EOF
+RUN
+
+NAME=rapatch2 unified patch refuses uris and escapes
+FILE=-
+CMDS=<<EOF
+mkdir .tmp
+echo --- a > .tmp/rapatch2-unified.txt
+echo +++ malloc://32 >> .tmp/rapatch2-unified.txt
+!rapatch2 .tmp/rapatch2-unified.txt
+echo --- a > .tmp/rapatch2-unified.txt
+echo +++ .tmp/../.tmp/rapatch2-unified.bin >> .tmp/rapatch2-unified.txt
+!rapatch2 -s .tmp/rapatch2-unified.txt
+echo --- a > .tmp/rapatch2-unified.txt
+echo +++ /etc/rapatch2-unified.bin >> .tmp/rapatch2-unified.txt
+!rapatch2 -s .tmp/rapatch2-unified.txt
+rm .tmp/rapatch2-unified.txt
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Refusing to patch the uri malloc://32
+ERROR: Patch failed
+ERROR: Only files inside the current directory can be patched in sandbox mode
+ERROR: Only files inside the current directory can be patched in sandbox mode
+EOF
+RUN

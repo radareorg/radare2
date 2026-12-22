@@ -1,1 +1,8 @@
 0	string	HDR0	TRX Firmware Header
+
+# Flattened device tree, big-endian header
+0	belong	0xd00dfeed
+>4	ubelong	>27
+>>20	ubelong	>0	Device tree blob
+>>>4	ubelong	x	\b, %u bytes
+>>>20	ubelong	x	\b, version %u

@@ -28,7 +28,7 @@ struct r_bin_lsda_parser_t {
 	RVecRBinTrycatch *result;
 	RIntervalTree seen; // file ranges of the lsda tables already walked
 	HtUP *types; // typeinfo address to catch type name, NULL when unresolved
-	ut64 regions_left;
+	ut64 heap_left; // bytes the regions and their catch type names can still take
 };
 
 typedef struct {
@@ -179,7 +179,8 @@ static char *eh_type_name(RBinFile *bf, ut64 type_addr) {
 	return res;
 }
 
-static char *eh_read_type(RBinLsdaParser *lp, const EhReader *lsda,
+// the name returned is owned by the parser
+static const char *eh_read_type(RBinLsdaParser *lp, const EhReader *lsda,
 		const ut8 *type_table, ut8 encoding, st64 type_filter, bool *catch_all) {
 	*catch_all = false;
 	if (type_filter <= 0 || !type_table) {
@@ -206,24 +207,33 @@ static char *eh_read_type(RBinLsdaParser *lp, const EhReader *lsda,
 		name = eh_type_name (lp->bf, type_addr);
 		ht_up_insert (lp->types, type_addr, name);
 	}
-	return name? strdup (name): NULL;
+	return name;
 }
 
-static RBinTrycatch *eh_region_add(RBinLsdaParser *lp, ut64 source, ut64 from, ut64 to, ut64 handler) {
-	if (!lp->regions_left) {
+static RBinTrycatch *eh_region_add(RBinLsdaParser *lp, ut64 source, ut64 from, ut64 to, ut64 handler, const char *type) {
+	if (!lp->heap_left) {
 		return NULL;
 	}
-	if (!--lp->regions_left) {
+	// every region holds its own copy of the type name
+	const ut64 cost = sizeof (RBinTrycatch) + (type? strlen (type) + 1: 0);
+	if (cost >= lp->heap_left) {
 		R_LOG_WARN ("Too many exception regions for the file size, ignoring the rest");
+		lp->heap_left = 0;
+		return NULL;
 	}
-	return r_bin_trycatch_add (lp->result, source, from, to, handler, 0);
+	RBinTrycatch *tc = r_bin_trycatch_add (lp->result, source, from, to, handler, 0);
+	if (tc) {
+		lp->heap_left -= cost;
+		tc->type = type? strdup (type): NULL;
+	}
+	return tc;
 }
 
 static void eh_add_action(RBinLsdaParser *lp, const EhReader *lsda,
 		const ut8 *action_table, const ut8 *type_table, ut8 type_encoding, ut64 action,
 		ut64 source, ut64 from, ut64 to, ut64 handler) {
 	if (!action) {
-		RBinTrycatch *tc = eh_region_add (lp, source, from, to, handler);
+		RBinTrycatch *tc = eh_region_add (lp, source, from, to, handler, NULL);
 		if (tc) {
 			tc->kind = R_BIN_TRYCATCH_CLEANUP;
 		}
@@ -259,14 +269,16 @@ static void eh_add_action(RBinLsdaParser *lp, const EhReader *lsda,
 		if (!eh_sleb (&action_reader, &next)) {
 			break;
 		}
-		RBinTrycatch *tc = eh_region_add (lp, source, from, to, handler);
+		bool catch_all;
+		const char *type = eh_read_type (lp, lsda, type_table, type_encoding,
+			type_filter, &catch_all);
+		RBinTrycatch *tc = eh_region_add (lp, source, from, to, handler, type);
 		if (!tc) {
 			break;
 		}
 		tc->kind = type_filter < 0? R_BIN_TRYCATCH_FILTER: R_BIN_TRYCATCH_CATCH;
 		tc->type_filter = type_filter;
-		tc->type = eh_read_type (lp, lsda, type_table, type_encoding,
-			type_filter, &tc->catch_all);
+		tc->catch_all = catch_all;
 		if (!next) {
 			break;
 		}
@@ -294,8 +306,8 @@ R_IPI RBinLsdaParser *r_bin_dwarf_lsda_new(RBinFile *bf, RVecRBinTrycatch *resul
 	r_interval_tree_init (&lp->seen, NULL);
 	lp->bf = bf;
 	lp->result = result;
-	// a call site takes at least 4 bytes
-	lp->regions_left = R_MAX (EH_MIN_REGIONS, bf->size / 4);
+	// the regions of a file are not allowed to take more memory than the file itself
+	lp->heap_left = R_MAX (EH_MIN_REGIONS * sizeof (RBinTrycatch), bf->size);
 	return lp;
 }
 
@@ -314,7 +326,7 @@ static bool eh_lsda_seen_cb(RIntervalNode *node, void *user) {
 R_IPI void r_bin_dwarf_parse_lsda(RBinLsdaParser *lp, ut64 fcn_addr, ut64 lsda_addr) {
 	R_RETURN_IF_FAIL (lp);
 	RBinFile *bf = lp->bf;
-	if (!lp->regions_left) {
+	if (!lp->heap_left) {
 		return;
 	}
 	RBinSection *section = r_bin_get_section_at (bf->bo, lsda_addr, true);
@@ -376,7 +388,7 @@ R_IPI void r_bin_dwarf_parse_lsda(RBinLsdaParser *lp, ut64 fcn_addr, ut64 lsda_a
 			|| !r_interval_tree_insert (&lp->seen, lsda_from, lsda_to, NULL)) {
 		return;
 	}
-	while (r.p < callsite_end && lp->regions_left) {
+	while (r.p < callsite_end && lp->heap_left) {
 		ut64 start, length, landing_pad, action;
 		if (!eh_encoded (&r, callsite_encoding, &start, false)
 				|| !eh_encoded (&r, callsite_encoding, &length, false)

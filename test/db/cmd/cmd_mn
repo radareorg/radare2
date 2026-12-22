@@ -199,6 +199,8 @@ Filesystem Type: NTFS
 OEM ID: NTFS
 Volume Label: MIKI_FS_TEST
 Volume Serial Number: 05021d2f1a141f34
+NTFS Version: 3.1
+Volume Flags: 0x0000
 Volume Creation Time: 2025-10-04 02:35:28
 Volume Modification Time: 2025-10-04 02:35:28
 Bytes per Sector: 512
@@ -212,6 +214,103 @@ MFT Mirror Cluster: 255
 MFT Record Size: 1024 bytes
 Index Block Size: 4096 bytes
 Media Descriptor: 0xf8
+EOF
+RUN
+
+NAME=mn ntfs details decode a non-ASCII label and the dirty flag
+FILE=bins/fs/ntfs.img
+CMDS=<<EOF
+m /mnt ntfs @ 0
+e io.cache=true
+wx e900 @ 0x4d80
+wx 0100 @ 0x4dba
+mn~Label,Version,Flags
+EOF
+EXPECT=<<EOF
+Volume Label: éIKI_FS_TEST
+NTFS Version: 3.1
+Volume Flags: 0x0001 (dirty)
+EOF
+RUN
+
+NAME=mn ntfs details apply the $Volume update sequence to a long label
+FILE=bins/fs/ntfs.img
+CMDS=<<EOF
+e io.cache=true
+# Move the following attributes past the 128-byte volume label.
+wd 0x4d98 0x48 @ 0x4e00
+wv4 0x248 @ 0x4c18
+wv4 0x98 @ 0x4d6c
+wv4 0x80 @ 0x4d78
+ww ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789X @ 0x4d80
+# Store Y in the fixup array and the sequence number at the sector end.
+ww Y @ 0x4c32
+wd 0x4c30 2 @ 0x4dfe
+m /mnt ntfs @ 0
+mn~Label,Version,Flags
+EOF
+EXPECT=<<EOF
+Volume Label: ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789XY
+NTFS Version: 3.1
+Volume Flags: 0x0000
+EOF
+RUN
+
+NAME=mn ntfs details reject a bad update sequence in the second $Volume sector
+FILE=bins/fs/ntfs.img
+CMDS=<<EOF
+m /mnt ntfs @ 0
+e io.cache=true
+wv2 3 @ 0x4ffe
+mn~Volume,Version
+EOF
+EXPECT=<<EOF
+Volume Serial Number: 05021d2f1a141f34
+EOF
+RUN
+
+NAME=mn ntfs details reject a mismatched $Volume record number
+FILE=bins/fs/ntfs.img
+CMDS=<<EOF
+m /mnt ntfs @ 0
+e io.cache=true
+wv4 4 @ 0x4c2c
+mn /mnt~Volume,Version
+EOF
+EXPECT=<<EOF
+Volume Serial Number: 05021d2f1a141f34
+EOF
+RUN
+
+NAME=mn ntfs GRUB fallback validates the $Volume record number
+FILE=bins/fs/ntfs.img
+CMDS=<<EOF
+e io.cache=true
+# Limit the initialized MFT to six records to force a GRUB mount.
+wv8 0x1800 @ 0x4138
+m /mnt ntfs @ 0
+mn /mnt~Label
+wv4 4 @ 0x4c2c
+mn /mnt~Volume,Version
+EOF
+EXPECT=<<EOF
+Volume Label: MIKI_FS_TEST
+Volume Serial Number: 05021d2f1a141f34
+EOF
+RUN
+
+NAME=mn ntfs details ignore attributes past the used size of $Volume
+FILE=bins/fs/ntfs.img
+CMDS=<<EOF
+m /mnt ntfs @ 0
+e io.cache=true
+wv4 0x168 @ 0x4c18
+mn~Volume,Version
+EOF
+EXPECT=<<EOF
+Volume Serial Number: 05021d2f1a141f34
+Volume Creation Time: 2025-10-04 02:35:28
+Volume Modification Time: 2025-10-04 02:35:28
 EOF
 RUN
 

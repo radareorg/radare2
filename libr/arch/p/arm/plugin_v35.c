@@ -1167,6 +1167,12 @@ static void anop64(RArchSession *as, RAnalOp *op, Instruction *insn) {
 	case ARM64_LDRAB:
 		op->family = R_ANAL_OP_FAMILY_SECURITY;
 		op->type = R_ANAL_OP_TYPE_LOAD;
+		op->ptrsize = op->refptr = 8;
+		op->disp = MEMDISP64 (1);
+		if (ISPREINDEX32 () && REGID64 (1) == REG_SP) {
+			op->stackop = R_ANAL_STACK_INC;
+			op->stackptr = -MEMDISP64 (1);
+		}
 		break;
 	case ARM64_RETAA:
 	case ARM64_RETAB:
@@ -1377,13 +1383,13 @@ static int analop_esil(RArchSession *a, RAnalOp *op, const ut8 *buf, int len, In
 		OPCALL("*");
 		break;
 	case ARM64_UMULH:
-		r_strbuf_setf (&op->esil, "%s,%s,L*,SWAP,%s,=",
+		r_strbuf_setf (&op->esil, "%s,%s,L*,POP,%s,=",
 			REG64 (2), REG64 (1), REG64 (0));
 		break;
 	case ARM64_SMULH:
-		// TODO this needs to be a 128 bit sign ext to be right
-		r_strbuf_setf (&op->esil, "%d,%s,~,%d,%s,~,L*,SWAP,%s,=",
-			REGBITS64 (1), REG64 (2), REGBITS64 (1), REG64 (1), REG64 (0));
+		// Correct the unsigned high half by the sign of each source.
+		r_strbuf_setf (&op->esil, "63,%s,>>,%s,*,63,%s,>>,%s,*,+,%s,%s,L*,POP,-,%s,=",
+			REG64 (1), REG64 (2), REG64 (2), REG64 (1), REG64 (2), REG64 (1), REG64 (0));
 		break;
 	case ARM64_AND:
 		OPCALL ("&");
@@ -1811,6 +1817,8 @@ static int analop_esil(RArchSession *a, RAnalOp *op, const ut8 *buf, int len, In
 	case ARM64_LDTRH:
 	case ARM64_LDTRSB:
 	case ARM64_LDTRSH:
+	case ARM64_LDRAA:
+	case ARM64_LDRAB:
 	case ARM64_LDR:
 	case ARM64_LDRB:
 	case ARM64_LDXR:
@@ -1890,7 +1898,7 @@ static int analop_esil(RArchSession *a, RAnalOp *op, const ut8 *buf, int len, In
 					}
 				}
 			}
-			op->refptr = 4;
+			op->refptr = op->family == R_ANAL_OP_FAMILY_SECURITY? 8: 4;
 		} else {
 			if (ISREG64 (1)) {
 				if (OPCOUNT64 () == 2) {

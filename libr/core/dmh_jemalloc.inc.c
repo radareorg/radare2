@@ -143,12 +143,16 @@ static void GH(jemalloc_get_chunks)(RCore *core, RStrBuf *sb, const char *input)
 				if (head->en_addr) {
 					hprint (sb, "   Chunk - start: 0x%08"PFMT64x", end: 0x%08"PFMT64x", size: 0x%08"PFMT64x"\n",
 						(ut64)(size_t)head->en_addr, (ut64)(size_t)((char *)head->en_addr + cnksz), (ut64)cnksz);
-					r_io_read_at (core->io, (ut64)(size_t)head->ql_link.qre_next, (ut8 *)node, sizeof (extent_node_t));
-					while (node && node->en_addr != head->en_addr) {
+					ut64 addr = (ut64)(size_t)head->ql_link.qre_next;
+					SetU *visited = set_u_new ();
+					r_io_read_at (core->io, addr, (ut8 *)node, sizeof (extent_node_t));
+					while (node && node->en_addr != head->en_addr && hvisit (core, visited, addr)) {
 						hprint (sb, "   Chunk - start: 0x%08"PFMT64x", end: 0x%"PFMT64x", size: 0x%08"PFMT64x"\n",
 							(ut64)(size_t)node->en_addr, (ut64)(size_t)((char *)node->en_addr + cnksz), cnksz);
-						r_io_read_at (core->io, (ut64)(size_t)node->ql_link.qre_next, (ut8 *)node, sizeof (extent_node_t));
+						addr = (ut64)(size_t)node->ql_link.qre_next;
+						r_io_read_at (core->io, addr, (ut8 *)node, sizeof (extent_node_t));
 					}
+					set_u_free (visited);
 				}
 			}
 			free (ar);
@@ -169,7 +173,7 @@ static void GH(jemalloc_get_chunks)(RCore *core, RStrBuf *sb, const char *input)
 				r_io_read_at (core->io, sym, (ut8 *)&arenas, sizeof (GHT));
 				for (;;) {
 					r_io_read_at (core->io, arenas + i * sizeof (GHT), (ut8 *)&arena, sizeof (GHT));
-					if (!arena) {
+					if (!arena || r_cons_is_breaked (core->cons)) {
 						break;
 					}
 					hprint (sb, "arenas[%d]: @ 0x%"PFMTx" { \n", i++, (GHT)arena);
@@ -179,12 +183,15 @@ static void GH(jemalloc_get_chunks)(RCore *core, RStrBuf *sb, const char *input)
 						hprint (sb, "   Chunk - start: 0x%08"PFMT64x", end: 0x%"PFMT64x", size: 0x%08"PFMT64x"\n",
 							(ut64)(size_t)head->en_addr, (ut64)(size_t)((char *)head->en_addr + cnksz), (ut64)cnksz);
 						ut64 addr = (ut64) (size_t)head->ql_link.qre_next;
+						SetU *visited = set_u_new ();
 						r_io_read_at (core->io, addr, (ut8 *)node, sizeof (extent_node_t));
-						while (node && head && node->en_addr != head->en_addr) {
+						while (node && head && node->en_addr != head->en_addr && hvisit (core, visited, addr)) {
 							hprint (sb, "   Chunk - start: 0x%08"PFMT64x", end: 0x%"PFMT64x", size: 0x%"PFMT64x"\n",
 								(ut64)(size_t)node->en_addr, (ut64)(size_t)((char *)node->en_addr + cnksz), cnksz);
-							r_io_read_at (core->io, (GHT)(size_t)node->ql_link.qre_next, (ut8 *)node, sizeof (extent_node_t));
+							addr = (GHT)(size_t)node->ql_link.qre_next;
+							r_io_read_at (core->io, addr, (ut8 *)node, sizeof (extent_node_t));
 						}
+						set_u_free (visited);
 					}
 					hprint (sb, " }\n");
 				}

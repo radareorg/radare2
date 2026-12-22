@@ -110,9 +110,6 @@ static const ut8 R_BIN_JAVA_CP_METAS_SZ = R_BIN_JAVA_CP_PACKAGE + 1;
 static RBinSymbol *r_bin_java_create_new_symbol_from_ref(RBinJavaObj *bin, RBinJavaCPTypeObj *obj, ut64 baddr);
 static void r_bin_java_enum_class_fields(RBinJavaObj *bin, RVecRBinField *out);
 static void r_bin_java_enum_class_methods(RBinJavaObj *bin, RVecRBinSymbol *out);
-static RBinJavaCPTypeObj *r_bin_java_find_cp_name_and_type_info(RBinJavaObj *bin, ut16 name_idx, ut16 descriptor_idx);
-static RBinJavaCPTypeObj *r_bin_java_find_cp_ref_info(RBinJavaObj *bin, ut16 name_and_type_idx);
-static RBinJavaCPTypeObj *r_bin_java_find_cp_ref_info_from_name_and_type(RBinJavaObj *bin, ut16 name_idx, ut16 descriptor_idx);
 static ut64 r_bin_java_find_method_offset(RBinJavaObj *bin, const char *method_name);
 static ut8 *r_bin_java_get_attr_buf(RBinJavaObj *bin, ut64 sz, const ut64 offset, const ut8 *buf, const ut64 len);
 static void r_bin_java_get_class_info_json(RBinJavaObj *bin, PJ *pj);
@@ -735,7 +732,7 @@ static void r_bin_java_get_class_info_json(RBinJavaObj *bin, PJ *pj) {
 			RListIter *iter;
 			pj_ka (pj, "super");
 			r_list_foreach (klass->super, iter, bn) {
-				pj_ks (pj, "super", bn->name? bn->name: bn->oname);
+				pj_s (pj, bn->name? bn->name: bn->oname);
 			}
 			pj_end (pj);
 		}
@@ -966,27 +963,6 @@ R_API char *r_bin_java_accessflags_tostring(ut32 flags, int flag_type) {
 	}
 }
 
-R_API char *r_bin_java_build_obj_key(RBinJavaObj *bin) {
-	char *cname = r_bin_java_get_this_class_name (bin);
-	char *jvcname = cname
-		? r_str_newf ("%d.%s.class", bin->id, cname)
-		: r_str_newf ("%d._unknown_.class", bin->id);
-	free (cname);
-	return jvcname;
-}
-
-R_API bool sdb_iterate_build_list(void *user, const char *k, const char *v) {
-	RList *bin_objs_list = (RList *)user;
-	size_t value = (size_t)sdb_atoi (v);
-	RBinJavaObj *bin_obj = NULL;
-	R_LOG_DEBUG ("Found %s == %" PFMT64x " bin_objs db", k, (ut64)value);
-	if (value != 0 && value != (size_t)-1) {
-		bin_obj = (RBinJavaObj *)value;
-		r_list_append (bin_objs_list, bin_obj);
-	}
-	return true;
-}
-
 static RBinJavaCPTypeObj *r_bin_java_get_java_null_cp(void) {
 	if (!R_BIN_JAVA_NULL_TYPE.metas->type_info) {
 		R_BIN_JAVA_NULL_TYPE.metas->type_info = &R_BIN_JAVA_CP_METAS[0];
@@ -1121,24 +1097,10 @@ static RBinJavaField *r_bin_java_read_next_method(RBinJavaObj *bin, const ut64 o
 		method->descriptor = strdup ("NULL");
 		R_LOG_DEBUG ("r_bin_java_read_next_method: Unable to find the descriptor for 0x%02x index", method->descriptor_idx);
 	}
-	// eprintf ("Looking for a NameAndType CP with name_idx: %d descriptor_idx: %d\n", method->name_idx, method->descriptor_idx);
-	method->field_ref_cp_obj = r_bin_java_find_cp_ref_info_from_name_and_type (bin, method->name_idx, method->descriptor_idx);
-	if (method->field_ref_cp_obj) {
-		// eprintf ("Found the obj.\n");
-		item = r_bin_java_get_item_from_bin_cp_list (bin, method->field_ref_cp_obj->info.cp_method.class_idx);
-		// eprintf ("Method class reference value: %d, which is: ord: %d, name: %s\n", method->field_ref_cp_obj->info.cp_method.class_idx, item->metas->ord, ((RBinJavaCPTypeMetas *)item->metas->type_info)->name);
-		method->class_name = r_bin_java_get_item_name_from_bin_cp_list (bin, item);
-		// eprintf ("Method requesting ref_cp_obj the following which is: ord: %d, name: %s\n", method->field_ref_cp_obj->metas->ord, ((RBinJavaCPTypeMetas *)method->field_ref_cp_obj->metas->type_info)->name);
-		// eprintf ("MethodRef class name resolves to: %s\n", method->class_name);
-		if (!method->class_name) {
-			method->class_name = strdup ("NULL");
-		}
-	} else {
-		// XXX - default to this class?
-		method->field_ref_cp_obj = r_bin_java_get_item_from_bin_cp_list (bin, bin->cf2.this_class);
-		method->class_name = r_bin_java_get_item_name_from_bin_cp_list (bin, method->field_ref_cp_obj);
-	}
-	R_LOG_DEBUG ("Parsing %s(%s)", method->name, method->descriptor);
+	// Declarations belong to this_class. A reference with an identical
+	// NameAndType can point to another class (for example Object.<init>).
+	method->field_ref_cp_obj = r_bin_java_get_item_from_bin_cp_list (bin, bin->cf2.this_class);
+	method->class_name = r_bin_java_get_item_name_from_bin_cp_list (bin, method->field_ref_cp_obj);
 	method->attr_offset = adv + offset;
 	for (i = 0; i < method->attr_count; i++) {
 		RBinJavaAttrInfo *attr = r_bin_java_read_next_attr (bin, adv + offset, buf, len);
@@ -1168,6 +1130,7 @@ static RBinJavaField *r_bin_java_read_next_method(RBinJavaObj *bin, const ut64 o
 		method->name,
 		method->descriptor,
 		method->size);
+	(void)item;
 	return method;
 }
 
@@ -1217,24 +1180,10 @@ static RBinJavaField *r_bin_java_read_next_field(RBinJavaObj *bin, const ut64 of
 		field->descriptor = strdup ("NULL");
 		R_LOG_DEBUG ("Unable to find the descriptor for 0x%02x index", field->descriptor_idx);
 	}
-	// eprintf ("Looking for a NameAndType CP with name_idx: %d descriptor_idx: %d\n", field->name_idx, field->descriptor_idx);
-	field->field_ref_cp_obj = r_bin_java_find_cp_ref_info_from_name_and_type (bin, field->name_idx, field->descriptor_idx);
-	if (field->field_ref_cp_obj) {
-		// eprintf ("Found the obj.\n");
-		item = r_bin_java_get_item_from_bin_cp_list (bin, field->field_ref_cp_obj->info.cp_field.class_idx);
-		// eprintf ("Field class reference value: %d, which is: ord: %d, name: %s\n", field->field_ref_cp_obj->info.cp_field.class_idx, item->metas->ord, ((RBinJavaCPTypeMetas *)item->metas->type_info)->name);
-		field->class_name = r_bin_java_get_item_name_from_bin_cp_list (bin, item);
-		// eprintf ("Field requesting ref_cp_obj the following which is: ord: %d, name: %s\n", field->field_ref_cp_obj->metas->ord, ((RBinJavaCPTypeMetas *)field->field_ref_cp_obj->metas->type_info)->name);
-		// eprintf ("FieldRef class name resolves to: %s\n", field->class_name);
-		if (!field->class_name) {
-			field->class_name = strdup ("NULL");
-		}
-	} else {
-		// XXX - default to this class?
-		field->field_ref_cp_obj = r_bin_java_get_item_from_bin_cp_list (bin, bin->cf2.this_class);
-		field->class_name = r_bin_java_get_item_name_from_bin_cp_list (bin, field->field_ref_cp_obj);
-	}
-	// eprintf ("Parsing %s(%s)", field->name, field->descriptor);
+	// Declarations belong to this_class. A reference with an identical
+	// NameAndType can point to another class (for example Object.<init>).
+	field->field_ref_cp_obj = r_bin_java_get_item_from_bin_cp_list (bin, bin->cf2.this_class);
+	field->class_name = r_bin_java_get_item_name_from_bin_cp_list (bin, field->field_ref_cp_obj);
 	field->attr_offset = adv + offset;
 	for (i = 0; i < field->attr_count && offset + adv < len; i++) {
 		attr = r_bin_java_read_next_attr (bin, offset + adv, buffer, len);
@@ -1258,6 +1207,7 @@ static RBinJavaField *r_bin_java_read_next_field(RBinJavaObj *bin, const ut64 of
 		}
 	}
 	field->size = adv;
+	(void)item;
 	return field;
 }
 
@@ -1971,7 +1921,6 @@ R_API int r_bin_java_new_bin(RBinJavaObj *bin, ut64 loadaddr, Sdb *kv, const ut8
 	r_bin_java_get_java_null_cp ();
 	bin->id = r_num_rand (UT32_MAX);
 	bin->kv = kv? kv: sdb_new (NULL, NULL, 0);
-	bin->AllJavaBinObjs = NULL;
 	return r_bin_java_load_bin (bin, buf, len);
 }
 
@@ -2659,12 +2608,6 @@ R_API void *r_bin_java_free(RBinJavaObj *bin) {
 	if (!bin) {
 		return NULL;
 	}
-	// Delete the bin object from the data base.
-	char *bin_obj_key = r_bin_java_build_obj_key (bin);
-	// if (bin->AllJavaBinObjs && sdb_exists (bin->AllJavaBinObjs, bin_obj_key)) {
-	// sdb_unset (bin->AllJavaBinObjs, bin_obj_key, 0);
-	// }
-	free (bin_obj_key);
 	r_list_free (bin->imports_list);
 	// XXX - Need to remove all keys belonging to this class from
 	// the share meta information sdb.
@@ -6861,24 +6804,6 @@ static void r_bin_java_print_rtip_annotations_attr_summary(RBinJavaAttrInfo *att
 	}
 }
 
-static RBinJavaCPTypeObj *r_bin_java_find_cp_name_and_type_info(RBinJavaObj *bin, ut16 name_idx, ut16 descriptor_idx) {
-	RListIter *iter, *iter_tmp;
-	RBinJavaCPTypeObj *res = NULL, *obj = NULL;
-	// // eprintf ("Looking for name_idx: %d and descriptor_idx: %d\n", name_idx, descriptor_idx);
-	r_list_foreach_safe (bin->cp_list, iter, iter_tmp, obj) {
-		if (obj && obj->tag == R_BIN_JAVA_CP_NAMEANDTYPE) {
-			// eprintf ("RBinJavaCPTypeNameAndType has name_idx: %d and descriptor_idx: %d\n",
-			// obj->info.cp_name_and_type.name_idx, obj->info.cp_name_and_type.descriptor_idx);
-			if (obj->info.cp_name_and_type.name_idx == name_idx &&
-				obj->info.cp_name_and_type.descriptor_idx == descriptor_idx) {
-				res = obj;
-				break;
-			}
-		}
-	}
-	return res;
-}
-
 R_API char *r_bin_java_resolve_cp_idx_type(RBinJavaObj *BIN_OBJ, int idx) {
 	if (BIN_OBJ && BIN_OBJ->cp_count < 1) {
 		// r_bin_java_new_bin (BIN_OBJ);
@@ -6889,31 +6814,6 @@ R_API char *r_bin_java_resolve_cp_idx_type(RBinJavaObj *BIN_OBJ, int idx) {
 		return strdup (((RBinJavaCPTypeMetas *)item->metas->type_info)->name);
 	}
 	return strdup ("INVALID");
-}
-
-static RBinJavaCPTypeObj *r_bin_java_find_cp_ref_info_from_name_and_type(RBinJavaObj *bin, ut16 name_idx, ut16 descriptor_idx) {
-	RBinJavaCPTypeObj *obj = r_bin_java_find_cp_name_and_type_info (bin, name_idx, descriptor_idx);
-	if (obj) {
-		return r_bin_java_find_cp_ref_info (bin, obj->metas->ord);
-	}
-	return NULL;
-}
-
-static RBinJavaCPTypeObj *r_bin_java_find_cp_ref_info(RBinJavaObj *bin, ut16 name_and_type_idx) {
-	RListIter *iter, *iter_tmp;
-	RBinJavaCPTypeObj *res = NULL, *obj = NULL;
-	r_list_foreach_safe (bin->cp_list, iter, iter_tmp, obj) {
-		if (obj->tag == R_BIN_JAVA_CP_FIELDREF &&
-			obj->info.cp_field.name_and_type_idx == name_and_type_idx) {
-			res = obj;
-			break;
-		} else if (obj->tag == R_BIN_JAVA_CP_METHODREF &&
-			obj->info.cp_method.name_and_type_idx == name_and_type_idx) {
-			res = obj;
-			break;
-		}
-	}
-	return res;
 }
 
 static char *r_bin_java_resolve(RBinJavaObj *BIN_OBJ, int idx, ut8 spacy) {
@@ -7201,24 +7101,6 @@ R_API RList *r_bin_java_get_method_exception_table_with_addr(RBinJavaObj *bin, u
 		return code_attr->info.code_attr.exception_table;
 	}
 	return NULL;
-}
-
-R_API RList *r_bin_java_get_bin_obj_list_thru_obj(RBinJavaObj *bin_obj) {
-	RList *the_list;
-	Sdb *sdb;
-	if (!bin_obj) {
-		return NULL;
-	}
-	sdb = bin_obj->AllJavaBinObjs;
-	if (!sdb) {
-		return NULL;
-	}
-	the_list = r_list_new ();
-	if (!the_list) {
-		return NULL;
-	}
-	sdb_foreach (sdb, sdb_iterate_build_list, (void *)the_list);
-	return the_list;
 }
 
 R_API RList *r_bin_java_extract_all_bin_type_values(RBinJavaObj *bin_obj) {

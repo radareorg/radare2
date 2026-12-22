@@ -322,6 +322,20 @@ static bool check_func_diff(RCore *core, RPanel *p) {
 	return false;
 }
 
+static void print_chat_cb(void *user, void *p) {
+	RCore *core = user;
+	RPanel *panel = p;
+	RPanelPos *pos = &panel->view->pos;
+	char *out = NULL;
+	if (r_config_node_get (core->config, "r2ai.async")) {
+		out = r_core_cmd_strf (core, "r2ai -Vp %d %d", R_MAX (1, pos->w - 3), R_MAX (1, pos->h - 3));
+	}
+	r_panels_reset_scroll_pos (panel);
+	r_panels_update_panel_contents (core, panel, out && (r_str_startswith (out, "r2ai ") || !strcmp (out, "Resize"))
+		? out: "Install or update r2ai for AI Chat\nr2pm -ci r2ai");
+	free (out);
+}
+
 static void print_default_cb(void *user, void *p) {
 	RCore *core = (RCore *)user;
 	RPanel *panel = (RPanel *)p;
@@ -332,8 +346,11 @@ static void print_default_cb(void *user, void *p) {
 static void print_decompiler_cb(void *user, void *p) {
 	RCore *core = (RCore *)user;
 	RPanel *panel = (RPanel *)p;
-	RAnalFunction *func = r_anal_get_fcn_in (core->anal, core->addr, R_ANAL_FCN_TYPE_NULL);
-	if (!func) {
+	RCorePriv *priv = core->priv;
+	const int saved_rows = priv->panel_pdc_rows;
+	if (!strcmp (panel->model->cmd, "pdcl")) {
+		priv->panel_pdc_rows = R_MAX (1, panel->view->pos.h - 3);
+	} else if (!r_anal_get_fcn_in (core->anal, core->addr, R_ANAL_FCN_TYPE_NULL)) {
 		char *msg = r_str_newf ("No function at 0x%08"PFMT64x, core->addr);
 		r_panels_set_cmd_str_cache (core, panel, msg);
 		r_panels_update_pdc_contents (core, panel, msg);
@@ -341,6 +358,7 @@ static void print_decompiler_cb(void *user, void *p) {
 		return;
 	}
 	const char *cmdstr = r_panels_handle_cmd_str_cache (core, panel, false);
+	priv->panel_pdc_rows = saved_rows;
 	if (R_STR_ISNOTEMPTY (cmdstr)) {
 		r_panels_update_pdc_contents (core, panel, cmdstr);
 	}
@@ -499,6 +517,10 @@ static void print_hexdump_cb(void *user, void *p) {
 
 static void set_pcb(RPanel *p) {
 	if (!p->model->cmd) {
+		return;
+	}
+	if (!strcmp (p->model->cmd, "r2ai -Vp") || !strcmp (p->model->cmd, "r2ai-Vp")) {
+		p->model->print_cb = print_chat_cb;
 		return;
 	}
 	if (r_panels_check_panel_type (p, "pd")) {

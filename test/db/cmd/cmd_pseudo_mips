@@ -11,3 +11,23 @@ ins a0, a1, 4, 6
 nmsub.s f8, f23, f21, f24
 EOF
 RUN
+
+NAME=MIPS stack displacements in assembly and pseudo syntax
+FILE=malloc://64
+ARGS=-a mips -b 32 -e cfg.bigendian=true
+CMDS=<<EOF
+wx 27bdffe0afbf001c8fa2001c8fa3000803e0000827bd0020
+af
+pi 3 @ 4
+e asm.pseudo=true
+pi 3 @ 4
+EOF
+EXPECT=<<EOF
+sw ra, (var_1ch)
+lw v0, (var_1ch)
+lw v1, (var_8h)
+[sp + 0x1c] = ra
+v0 = [sp + 0x1c]
+v1 = [sp + 8]
+EOF
+RUN

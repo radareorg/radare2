@@ -16,7 +16,7 @@ bin_demangle_plugins = get_option('demanglers')
 bin_ldr_plugins = [ 'ldr_linux' ]
 bin_xtr_plugins = []
 io_plugins = [ 'malloc', 'cyclic', 'xattr', 'fd', 'tap', 'content', 'default', 'null', 'rbuf', 'r2pipe' ]
-fs_plugins = [ 'r2', 'posix', 'io', 'ubifs', 'bfs', 'btrfs', 'fatmacho', 'omflib', 'sep64', 'fossil', 'p9', 'tmp', 'apfs' ]
+fs_plugins = [ 'r2', 'posix', 'io', 'ubifs', 'bfs', 'btrfs', 'fatmacho', 'omflib', 'sep64', 'fossil', 'p9', 'tmp', 'apfs', 'ofs', 'ffs' ]
 
 if get_option('use_zip')
   io_plugins += [ 'zip' ]
@@ -266,6 +266,7 @@ if get_option('plugins') == ''
     'mach0',
     'mach064',
     'mbn',
+    'mdt',
     'mdmp',
     'mclf',
     'menuet',

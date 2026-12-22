@@ -87,3 +87,53 @@ test
 EOF
 EXPECT_ERR=
 RUN
+
+NAME=ravc2 options before an action without arguments
+FILE=-
+CMDS=<<EOF
+mkdir ravc2_noargs_test
+cd ravc2_noargs_test
+ravc2 -q init
+ravc2 -j init
+ravc2 -- init
+ravc2 -q init rvc
+ravc2 -q commit
+ravc2 -j -q commit
+ravc2 -q commit msg
+ravc2 -q checkout
+cd ../
+rmrf ravc2_noargs_test
+?e alive
+EOF
+EXPECT=<<EOF
+alive
+EOF
+RUN
+
+NAME=ravc2 options before an action with arguments
+FILE=-
+CMDS=<<EOF
+mkdir ravc2_opts_test
+cd ravc2_opts_test
+ravc2 -q init rvc
+ravc2 -q branch hello
+echo hello > hello
+echo world > world
+ravc2 -q commit "hello world!" hello world
+ravc2 -q checkout hello
+ls -q ~!/
+?e --
+ravc2 -q checkout master
+ls -q ~!/
+ravc2 -q branch
+cd ../
+rmrf ravc2_opts_test
+EOF
+EXPECT=<<EOF
+--
+hello
+world
+master
+hello
+EOF
+RUN

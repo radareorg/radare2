@@ -87,3 +87,58 @@ EXPECT=<<EOF
 Hello World!
 EOF
 RUN
+
+NAME=bf skip and execute nested loops
+FILE=hex://5b5b2d5d5d2b00020000000000000000
+ARGS=-a bf
+CMDS=<<EOF
+ar brk=8
+ar ptr=6
+ar pc=0
+aes
+ar pc
+ar brk
+ar ptr=7
+ar pc=0
+8aes
+ar pc
+ar brk
+p8 1 @7
+EOF
+EXPECT=<<EOF
+0x00000005
+0x00000008
+0x00000005
+0x00000008
+00
+EOF
+RUN
+
+NAME=bf repeated I/O and counted nop
+FILE=hex://2c2c2e2e90909000ff0041420000
+ARGS=-a bf
+CMDS=<<EOF
+pi 7
+ao 2@7~id
+ar ptr=9
+ar kbd=10
+ar scr=12
+ar pc=0
+5aes
+ar pc
+p8 2 @12
+EOF
+EXPECT=<<EOF
+in [ptr]
+in [ptr]
+out [ptr]
+out [ptr]
+nop 3
+trap
+trap
+id: 9
+id: 9
+0x00000007
+4242
+EOF
+RUN

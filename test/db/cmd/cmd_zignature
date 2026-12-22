@@ -748,7 +748,7 @@ aa
 za sym.print_metric g cc=1 nbbs=1 edges=0 ebbs=1
 e zign.mincc = 0
 z/
-?v sign.graph.sym.print_metric_3
+?v sign.graph.sym.print_metric_4
 EOF
 EXPECT=<<EOF
 0x400536
@@ -765,7 +765,7 @@ e zign.minsz = 0
 e zign.mincc = 0
 z/
 ?v sign.bytes.sym.print_0
-?v sign.graph.sym.print_4
+?v sign.graph.sym.print_5
 EOF
 EXPECT=<<EOF
 0x400536
@@ -798,7 +798,7 @@ EXPECT=<<EOF
 1
 0
 0
-5
+7
 EOF
 RUN
 
@@ -1318,8 +1318,8 @@ za sym.strnlen b c1ffffb4ecc300b202ec7c92080c40f2610300542e0400d1cefd44d34310c1a
 za sym.strnlen g cc=7 nbbs=11 edges=14 ebbs=2 bbsum=196
 za sym.strnlen o 0x000131a4
 za sym.strnlen R c3Rybmxlbg==
-za sym.strnlen t void sym.strnlen (int64_t arg1, int64_t arg2, int64_t arg3)
-za sym.strnlen v tr6:arg2:int64_t, tr4:arg1:int64_t, tr12:arg3:int64_t
+za sym.strnlen t void sym.strnlen (int64_t arg1, int64_t arg2)
+za sym.strnlen v tr6:arg2:int64_t, tr4:arg1:int64_t
 za sym.strnlen h c573e9053dfa735f51cca8aea51eda71ca46fd402d11feb4d7f8ccf1b3b46d72
 --
 za sym._vfprintf_r b ff0314d1fd7b00a9fd030091f35301a9f30302aaf55b02a9f76303a9f70300aaf80303aaf96b04a9fa0301aafb7305a9e827066d6a170094000040f9e06700f989efff97e05700f9020180d2e0a3059101008052a4ecff97b70000b4e052:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000ffffffffffffffffff000000ffffffffffffffffffffffffffffffffff000000ff000000ffff
@@ -1914,6 +1914,27 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=z/ preserves the flag space when all metrics are disabled
+FILE=malloc://64
+CMDS=<<EOF
+fs selected
+e zign.bytes=false
+e zign.graph=false
+e zign.refs=false
+e zign.types=false
+e zign.offset=false
+e zign.hash=false
+z/
+fss
+EOF
+EXPECT=<<EOF
+0  selected (selected)
+EOF
+EXPECT_ERR=<<EOF
+ERROR: No zign types enabled
+EOF
+RUN
+
 NAME=z/f restores the flag space when there are no functions
 FILE=malloc://64
 ARGS=-e log.level=1
@@ -2133,6 +2154,51 @@ z*~za foo c
 EOF
 EXPECT=<<EOF
 za foo c a__b_c
+EOF
+RUN
+
+NAME=zignature listings filter control characters in plain and base64 fields
+FILE=malloc://512
+CMDS=<<EOF
+za foo b aa
+za foo R cmF3G1g=
+za foo d ZMOp4oaSG1g=
+za foo c `?b64- Y28IbQ==`
+z
+z*
+zk
+EOF
+EXPECT=<<EOF
+foo:
+  bytes: aa
+  mask: ff
+  rawname: raw_X
+  demangled: dé→_X
+  comment: co_m
+zs *
+za foo b aa
+za foo R cmF3X1g=
+za foo d ZMOp4oaSX1g=
+za foo c co_m
+zign|*|foo=|b:aa:ff|c:co_m|R:cmF3X1g=|d:ZMOp4oaSX1g=
+EOF
+RUN
+
+NAME=applying a zignature keeps control characters out of variable names
+FILE=hex://5589e583ec108945fc8b45fcc9c3
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+af
+e zign.minsz=4
+za clean b 5589e583ec108945fc8b45fcc9c3
+za clean v fb-8:`?b64- dG90YWwbWA==`:int
+z/
+afvb
+pdf~total_X~?
+EOF
+EXPECT=<<EOF
+var int total_X @ ebp-0x4
+2
 EOF
 RUN
 
@@ -2385,5 +2451,18 @@ afl~?
 EOF
 EXPECT=<<EOF
 0
+EOF
+RUN
+
+NAME=z, lists items without bytes or hash
+FILE=-
+CMDS=<<EOF
+za note c hello
+za foo o 0x100000040
+za foo b 1122
+z,:json
+EOF
+EXPECT=<<EOF
+[{"addr":4294967360,"name":"foo","data":"1122","mask":"ffff"},{"addr":18446744073709551615,"name":"note"}]
 EOF
 RUN

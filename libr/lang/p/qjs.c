@@ -32,7 +32,7 @@ static inline void qjs_free_cstring(JSContext *ctx, const char **s) {
 // Global variable to store current context for break handler
 static R_TH_LOCAL JSContext *current_ctx = NULL;
 
-static int qjs_interrupt_handler(JSRuntime *rt, void *opaque) {
+static int qjs_interrupt_handler(JSContext *ctx, void *opaque) {
 	RCons *cons = (RCons *)opaque;
 	if (cons && cons->context && cons->context->breaked) {
 		return 1;
@@ -239,14 +239,36 @@ static bool plugin_manager_remove_parse_plugin(QjsPluginManager *pm, const char 
 	return false;
 }
 
+static bool core_plugin_registered(RLib *lib, const QjsCorePlugin *cp) {
+	RListIter *iter;
+	RLibPlugin *p;
+	r_list_foreach (lib->plugins, iter, p) {
+		if (p->data == cp->ap) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// the core must forget the plugin before core_plugin_fini frees it
+static void plugin_manager_unregister_core_plugin(QjsPluginManager *pm, const QjsCorePlugin *cp) {
+	RLib *lib = pm->core->lib;
+	if (!lib) {
+		// r_core_fini already closed every plugin
+		return;
+	}
+	// r_lib_close takes the first plugin with that name, which can be another one
+	while (core_plugin_registered (lib, cp)) {
+		r_lib_close (lib, cp->name);
+	}
+}
+
 static bool plugin_manager_remove_core_plugin(QjsPluginManager *pm, const char *name) {
 	R_RETURN_VAL_IF_FAIL (pm, false);
 
 	size_t index = RVecCorePlugin_find_index (&pm->core_plugins, (void *)name, compare_core_plugin_name);
 	if (index != SZT_MAX) {
-		pm->cmd_depth++;
-		pm->core->lang->cmdf (pm->core, "L-%s", name);
-		pm->cmd_depth--;
+		plugin_manager_unregister_core_plugin (pm, RVecCorePlugin_at (&pm->core_plugins, index));
 		// JS_FreeValue (pm->default_ctx.ctx, pm->default_ctx.call_func);
 		RVecCorePlugin_remove (&pm->core_plugins, index);
 		return true;
@@ -315,6 +337,10 @@ static bool plugin_manager_remove_plugin(QjsPluginManager *pm, const char *type,
 }
 
 static void plugin_manager_fini(QjsPluginManager *pm) {
+	QjsCorePlugin *cp;
+	R_VEC_FOREACH (&pm->core_plugins, cp) {
+		plugin_manager_unregister_core_plugin (pm, cp);
+	}
 	RVecCorePlugin_fini (&pm->core_plugins);
 	RVecArchPlugin_fini (&pm->arch_plugins);
 	RVecIoPlugin_fini (&pm->io_plugins);
@@ -504,6 +530,11 @@ static JSValue r2http(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
 	if (!method || !url || !fields || (argc > 3 && !data)) {
 		goto beach;
 	}
+	const bool post = !strcmp (method, "POST");
+	if (!post && strcmp (method, "GET")) {
+		JS_ThrowTypeError (ctx, "Expected GET or POST");
+		goto beach;
+	}
 	buffer = strdup (fields);
 	if (!buffer) {
 		JS_ThrowOutOfMemory (ctx);
@@ -521,16 +552,21 @@ static JSValue r2http(JSContext *ctx, JSValueConst this_val, int argc, JSValueCo
 		headers[i] = field;
 		field += strlen (field) + 1;
 	}
-	if (!strcmp (method, "GET")) {
-		body = r_socket_http_get (url, (const char **)headers, &code, &length);
-	} else if (!strcmp (method, "POST")) {
-		body = r_socket_http_post (url, (const char **)headers, data? data: "", &code, &length);
-	} else {
-		JS_ThrowTypeError (ctx, "Expected GET or POST");
-		goto beach;
+	QjsPluginManager *pm = JS_GetRuntimeOpaque (JS_GetRuntime (ctx));
+	const RBreakBind brk = r_cons_break_bind (pm->core->cons);
+	const RSocketHTTPClientOptions options = {
+		.timeout_ms = 120000,
+		.cancel = brk.check,
+		.user = brk.user
+	};
+	if (r_break_begin (&brk)) {
+		body = r_socket_http_fetch (url, headers, post? r_str_get (data): NULL, &options, &code, &length);
+		r_break_end (&brk);
 	}
 	if (!body) {
 		JS_ThrowInternalError (ctx, "HTTP request failed or denied");
+		// Keep HTTP failures catchable by scripts.
+		JS_ResetUncatchableError (ctx);
 		goto beach;
 	}
 	result = JS_NewObject (ctx);

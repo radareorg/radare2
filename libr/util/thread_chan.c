@@ -63,15 +63,18 @@ R_API void r_th_channel_free(RThreadChannel *tc) {
 
 R_API RThreadChannelMessage *r_th_channel_message_new(RThreadChannel *tc, const ut8 *msg, int len) {
 	R_LOG_DEBUG ("r_th_channel_message_new");
-	// lock struct
 	RThreadChannelMessage *cm = R_NEW0 (RThreadChannelMessage);
+	r_th_lock_enter (tc->lock);
 	cm->id = tc->nextid;
+	r_th_lock_leave (tc->lock);
 	cm->msg = r_mem_dup (msg, len);
 	cm->len = len;
-	// Initialize message semaphore to 0 so readers block until posted
 	cm->sem = r_th_sem_new (0);
-	// r_th_sem_wait (cm->sem); // busy because stack is empty
-	cm->lock = r_th_lock_new (false); // locked here
+	cm->lock = r_th_lock_new (false);
+	if ((len && !cm->msg) || !cm->sem || !cm->lock) {
+		r_th_channel_message_free (cm);
+		return NULL;
+	}
 	return cm;
 }
 
@@ -125,9 +128,8 @@ R_API void r_th_channel_post(RThreadChannel *tc, RThreadChannelMessage *cm) {
 	// Post a response from the consumer thread
 	r_th_lock_enter (tc->lock);
 	r_list_append (tc->responses, cm);
-	r_th_lock_leave (tc->lock);
-	// Signal any reader waiting on this message
 	r_th_sem_post (cm->sem);
+	r_th_lock_leave (tc->lock);
 }
 
 R_API RThreadChannelPromise *r_th_channel_query(RThreadChannel *tc, RThreadChannelMessage *cm) {
@@ -169,7 +171,6 @@ R_API void r_th_channel_promise_free(RThreadChannelPromise *cp) {
 R_API void r_th_channel_message_free(RThreadChannelMessage *cm) {
 	R_LOG_DEBUG ("r_th_channel_message_free");
 	if (cm) {
-		r_th_sem_post (cm->sem);
 		r_th_sem_free (cm->sem);
 		free (cm->msg);
 		r_th_lock_free (cm->lock);
@@ -193,9 +194,7 @@ R_API RThreadChannelMessage *r_th_channel_read(RThreadChannel *tc) {
 	RThreadChannelMessage *msg = r_list_pop_head (tc->stack);
 	// Release the lock
 	r_th_lock_leave (tc->lock);
-	if (!msg) {
-		// This should not happen - if we got past the semaphore wait,
-		// there should be a message. If there isn't, it's a logic error.
+	if (!msg && !tc->consumer->breaked) {
 		R_LOG_ERROR ("Thread channel read: semaphore signaled but no message found");
 	}
 	return msg;

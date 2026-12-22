@@ -1,3 +1,93 @@
+NAME=x86-32 ESIL splits a dword across the 4 GiB boundary
+FILE=malloc://0x200
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+on malloc://2 0xfffffffe
+wx 3412 @ 0xfffffffe
+wx cdab @ 0
+wx a1feffffffa3feffffff @ 0x100
+aei
+ar eip=0x100
+aes
+ar eax
+ar eax=0x89abcdef
+aes
+p8 2 @ 0xfffffffe
+p8 2 @ 0
+EOF
+EXPECT=<<EOF
+0xabcd1234
+efcd
+ab89
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=ESIL accesses can wrap more than once before and after aei
+FILE=malloc://0x10
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx 12345678
+e esil.addr.size=1
+ae 1,[4],eax,=
+ar eax
+aei
+ae 1,[4],eax,=
+ar eax
+ae 0xaabbccdd,1,=[4]
+p8 4
+EOF
+EXPECT=<<EOF
+0x12341234
+0x12341234
+aabb5678
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=x86-32 ESIL wraps a memory operand above 4 GiB
+FILE=malloc://0x2000
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx ff0c13
+wv4 0x11223344 @ 0x1000
+aei
+ar ebx=0xffffff00
+ar edx=0x1100
+aes
+pv4 @ 0x1000
+EOF
+EXPECT=<<EOF
+0x11223343
+EOF
+RUN
+
+NAME=ESIL memory width accepts one bit and rejects widths above 64
+FILE=malloc://0x20
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+aei
+wx 44 @ 1
+wx 55 @ 3
+e esil.addr.size=1
+ae 3,[1],cl,=
+ar cl
+e esil.addr.size=65
+e esil.addr.size
+e esil.addr.size=64
+ae 3,[1],cl,=
+ar cl
+EOF
+EXPECT=<<EOF
+0x00000044
+1
+0x00000055
+EOF
+EXPECT_ERR=<<EOF
+ERROR: esil.addr.size must be 0 (auto) or between 1 and 64
+EOF
+RUN
+
 NAME=2step push x86-32
 FILE=malloc://512
 CMDS=<<EOF
@@ -2029,7 +2119,7 @@ EXPECT=<<EOF
     "type": "cmp",
     "reloc": false,
     "type_num": 15,
-    "type2_num": 0
+    "type2_num": 16
   }
 ]
 EOF
@@ -2641,5 +2731,42 @@ EXPECT=<<EOF
 0x00000009
 0x00000000
 0x00000001
+EOF
+RUN
+
+NAME=Zydis word far return followed by unsigned ret 0xffff
+REQUIRE=zydis
+FILE=hex://66ca0400c2ffff900400bc9a0000000078563412
+ARGS=-a x86.zydis -b 32
+CMDS=<<EOF
+aei
+ar esp=8
+2aes
+ar eip
+ar cs
+ar esp
+EOF
+EXPECT=<<EOF
+0x12345678
+0x00009abc
+0x00010013
+EOF
+RUN
+
+NAME=x86-32 ESIL honors a 16-bit address-size override
+FILE=malloc://0x10200
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx 678a00
+wx 42 @ 0x130
+wx 43 @ 0x10130
+aei
+ar bx=0xfff0
+ar si=0x140
+aes
+ar al
+EOF
+EXPECT=<<EOF
+0x00000042
 EOF
 RUN

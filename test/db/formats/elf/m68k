@@ -17,8 +17,7 @@ pea.l sym.fini
 pea.l (a0)
 move.l d0, -(a7)
 pea.l 0x800963de.l
-invalid
-ori.b 0x8a, d0
+bsr.l sub.exit
 illegal 0x4afc
 link.w a6, 0x0
 move.l 0x8015b11c, d0
@@ -27,5 +26,6 @@ moveq 0x6, d1
 cmp.l d0, d1
 bcc.b 0x80000df6
 lea.l 0x0.l, a0
+tst.l a0
 EOF
 RUN

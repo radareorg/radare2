@@ -45,3 +45,18 @@ move.w 0x100, 0xa10000.l
 move.w foo.bar, 0xa10000.l
 EOF
 RUN
+
+NAME=m68k keeps register displacements numeric and resolves PC targets
+ARGS=-a m68k -b 32
+FILE=hex://266e0114266efeec43fa010a234e0114
+CMDS=<<EOF
+f str.example=0x114
+pi 4
+EOF
+EXPECT=<<EOF
+movea.l 0x114(a6), a3
+movea.l -0x114(a6), a3
+lea.l str.example(pc), a1
+move.l a6, 0x114(a1)
+EOF
+RUN

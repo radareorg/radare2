@@ -116,6 +116,122 @@ format   dyldcache
 EOF
 RUN
 
+NAME=dsc filter loads the dependencies named by the accelerator dependency list
+FILE=malloc://8192
+ARGS=-nw
+CMDS=<<EOF
+e log.level=1
+wx 64796c645f763120207838365f363400
+wv4 0x100 @ 0x10
+wv4 1 @ 0x14
+wv4 0x400 @ 0x18
+wv4 2 @ 0x1c
+wv8 0x180000000 @ 0x20
+wv8 0x2000 @ 0x28
+wv8 0x180000600 @ 0x78
+wv8 0x48 @ 0x80
+wv8 0x180000000 @ 0x100
+wv8 0x2000 @ 0x108
+wv4 5 @ 0x118
+wv4 5 @ 0x11c
+wv8 0x180000800 @ 0x400
+wv4 0x500 @ 0x418
+wv8 0x180000900 @ 0x420
+wv4 0x540 @ 0x438
+w /usr/lib/system/libsystem_c.dylib @ 0x500
+w /usr/lib/libfoo.dylib @ 0x540
+wv4 2 @ 0x604
+wv4 0x100 @ 0x608
+wv4 0x140 @ 0x630
+wv4 2 @ 0x634
+wx 0100ffff @ 0x740
+wx cffaedfe07000001030000000600000001000000480000000000000000000000 @ 0x800
+wx 19000000480000005f5f54455854 @ 0x820
+wv8 0x180000800 @ 0x838
+wv8 0x100 @ 0x840
+wv8 0x800 @ 0x848
+wv8 0x100 @ 0x850
+wv4 5 @ 0x858
+wv4 5 @ 0x85c
+wx cffaedfe07000001030000000600000001000000480000000000000000000000 @ 0x900
+wx 19000000480000005f5f54455854 @ 0x920
+wv8 0x180000900 @ 0x938
+wv8 0x100 @ 0x940
+wv8 0x900 @ 0x948
+wv8 0x100 @ 0x950
+wv4 5 @ 0x958
+wv4 5 @ 0x95c
+wtf .tmp_dsc_deps 8192
+%R_DYLDCACHE_FILTER=libsystem_c
+o dsc://.tmp_dsc_deps
+iSSq~dylib
+o-*
+rm .tmp_dsc_deps
+EOF
+EXPECT=<<EOF
+0x180000800 0x180000900 -r-x system/libsystem_c.dylib.__TEXT
+0x180000900 0x180000a00 -r-x lib/libfoo.dylib.__TEXT
+EOF
+RUN
+
+NAME=dsc filter rejects a dependency list count whose byte size wraps in 32 bits
+FILE=malloc://8192
+ARGS=-nw
+TIMEOUT=30
+CMDS=<<EOF
+e log.level=1
+wx 64796c645f763120207838365f363400
+wv4 0x100 @ 0x10
+wv4 1 @ 0x14
+wv4 0x400 @ 0x18
+wv4 2 @ 0x1c
+wv8 0x180000000 @ 0x20
+wv8 0x2000 @ 0x28
+wv8 0x180000600 @ 0x78
+wv8 0x48 @ 0x80
+wv8 0x180000000 @ 0x100
+wv8 0x2000 @ 0x108
+wv4 5 @ 0x118
+wv4 5 @ 0x11c
+wv8 0x180000800 @ 0x400
+wv4 0x500 @ 0x418
+wv8 0x180000900 @ 0x420
+wv4 0x540 @ 0x438
+w /usr/lib/system/libsystem_c.dylib @ 0x500
+w /usr/lib/libfoo.dylib @ 0x540
+wv4 2 @ 0x604
+wv4 0x100 @ 0x608
+wv4 0x140 @ 0x630
+wv4 0x80000000 @ 0x634
+wx 0100ffff @ 0x740
+wx cffaedfe07000001030000000600000001000000480000000000000000000000 @ 0x800
+wx 19000000480000005f5f54455854 @ 0x820
+wv8 0x180000800 @ 0x838
+wv8 0x100 @ 0x840
+wv8 0x800 @ 0x848
+wv8 0x100 @ 0x850
+wv4 5 @ 0x858
+wv4 5 @ 0x85c
+wx cffaedfe07000001030000000600000001000000480000000000000000000000 @ 0x900
+wx 19000000480000005f5f54455854 @ 0x920
+wv8 0x180000900 @ 0x938
+wv8 0x100 @ 0x940
+wv8 0x900 @ 0x948
+wv8 0x100 @ 0x950
+wv4 5 @ 0x958
+wv4 5 @ 0x95c
+wtf .tmp_dsc_depwrap 8192
+%R_DYLDCACHE_FILTER=libsystem_c
+o dsc://.tmp_dsc_depwrap
+iSSq~?
+o-*
+rm .tmp_dsc_depwrap
+EOF
+EXPECT=<<EOF
+0
+EOF
+RUN
+
 
 NAME=dsc rebase only the part of the read covered by the slide info
 FILE=malloc://8192

@@ -1,0 +1,414 @@
+NAME=Amiga Hunk maps and cross-hunk calls
+FILE=bins/amiga/multihunk
+ARGS=-e bin.relocs.apply=true
+CMDS=<<EOF
+i~format
+e asm.arch
+e asm.bits
+e cfg.bigendian
+iS
+ieq
+ir
+p8 4 @ 0
+p8 8 @ entry0
+p8 12 @ 0x56
+p8 16 @ section.HUNK_BSS.3
+izq~Original
+aaa
+afl
+axf @ entry0
+ao 2 @ 0x56~ptr:,refptr:,direction:
+e io.va=false
+p8 8 @ 0x2c
+EOF
+EXPECT=<<EOF
+format   hunk
+m68k
+32
+true
+nth paddr          size vaddr         vsize perm flags type name
+----------------------------------------------------------------
+0   0x00000000     0x24 0x00000000     0x24 -r-- 0x0   ---- HUNK_HEADER
+1   0x0000002c      0x8 0x0000002c      0x8 -r-x 0x0   ---- HUNK_CODE.0
+2   0x00000054     0x14 0x00000054     0x14 -r-x 0x0   ---- HUNK_CODE.1
+3   0x00000094  0x10000 0x00000094  0x10000 -rw- 0x0   ---- HUNK_DATA.2
+4   0x000100a0      0x0 0x000100a0     0x10 -rw- 0x0   ---- HUNK_BSS.3
+0x0000002c
+vaddr      paddr      type   ntype name
+---------------------------------------
+0x0000002e 0x0000002e SET_32 1004   0x00000056
+0x00000058 0x00000058 SET_32 1004   0x00000098
+0x0000005e 0x0000005e SET_32 1004   0x000100a0
+000003f3
+4eb9000000564e75
+20390000009823c0000100a0
+00000000000000000000000000000000
+0xa0 28 27 Original Amiga Hunk fixture
+0x0000002c    1      8 entry0
+0x00000056    1     16 fcn.00000056
+CALL 0x56 fcn.00000056
+ptr: 0x00000098
+refptr: 4
+direction: read
+ptr: 0x000100a0
+refptr: 4
+direction: write
+4eb9000000024e75
+EOF
+RUN
+
+NAME=Amiga Hunk resolves operands without modifying bytes by default
+FILE=bins/amiga/multihunk
+CMDS=<<EOF
+irj~{[0].addend}
+e anal.gp
+p8 8 @ entry0
+ao 1 @ entry0~jump:
+aa
+axf @ entry0
+e io.va=false
+ao 1 @ 0x2c~jump:
+EOF
+EXPECT=<<EOF
+86
+0
+4eb9000000024e75
+jump: 0x00000056
+CALL 0x56 fcn.00000056
+jump: 0x00000002
+EOF
+RUN
+
+NAME=Amiga Hunk resolves rebased operands and respects cached edits
+FILE=bins/amiga/multihunk
+ARGS=-B 0x10000
+CMDS=<<EOF
+pi 1 @ entry0
+ao 2 @ 0x10056~^ptr:
+e io.cache=true
+wx 00001234 @ 0x1002e
+ao 1 @ entry0~jump:
+EOF
+EXPECT=<<EOF
+jsr 0x10056.l
+ptr: 0x00010098
+ptr: 0x000200a0
+jump: 0x00001234
+EOF
+RUN
+
+NAME=AmigaTerm 68020 startup and library reference
+FILE=bins/amiga/amigaterm_020
+CMDS=<<EOF
+ieq
+iS~HUNK_DATA
+pi 2 @ 0xf4
+e anal.gp
+ao 1 @ 0x3e~^ptr:
+p8 8 @ 0x2d6c
+pd 1 @ 0xfa
+izq~AMIGA Terminal
+pi 1 @ 0x8da
+pi 1 @ 0xa98
+aaa
+axf @ entry0
+axf @ 0x68
+axf @ 0x8e
+axf @ 0x508
+axf @ 0x176e
+axf @ 0x1a8
+afl~fcn.0000020e
+axf @ 0x186a
+axf @ 0x2ba8
+axf @ 0x2bf2
+axf @ 0x48
+axf @ 0x502
+e asm.cpu=68000
+pi 1 @ 0x8da
+e asm.cpu=68020
+pi 1 @ 0x8da
+EOF
+EXPECT=<<EOF
+0x00000024
+2   0x00002b70   0x1fc 0x00002b70  0x15bc -rw- 0x0   ---- HUNK_DATA.1
+lea.l 0xab6e.l, a4
+rts
+0x0000ab6e
+ptr: 0x00002d6c
+0000000000000000
+            0x000000fa      4e75           rts
+0xfc 24 23 AMIGA Terminal Enhanced
+extb.l d0
+bfextu d3{21:6}, d2
+CALL 0xf4 fcn.000000f4
+CALL 0x4fa fcn.000004fa
+STRN 0x114 str.intuition.library
+CALL 0x1d68 fcn.00001d68
+DATA 0x1860 movem.l d2/a2-a3/a6, -(a7)
+DATA 0xfc str.AMIGA_Terminal_Enhanced
+DATA 0x40f8 global.0x40f8
+DATA 0x40f0 global.0x40f0
+invalid
+extb.l d0
+EOF
+RUN
+
+NAME=AmigaTerm Kickstart 1.3 startup and library reference
+FILE=bins/amiga/amigaterm_kick13
+CMDS=<<EOF
+ieq
+iS~HUNK_DATA
+pi 2 @ 0xf4
+p8 8 @ 0x3040
+izq~AMIGA Terminal
+aaa
+axf @ entry0
+axf @ 0x68
+axf @ 0x8e
+axf @ 0x508
+EOF
+EXPECT=<<EOF
+0x00000024
+2   0x00002e4c   0x1f4 0x00002e4c  0x15b4 -rw- 0x0   ---- HUNK_DATA.1
+lea.l 0xae4a.l, a4
+rts
+0000000000000000
+0xfc 24 23 AMIGA Terminal Enhanced
+CALL 0xf4 fcn.000000f4
+CALL 0x4fa fcn.000004fa
+STRN 0x114 str.intuition.library
+EOF
+RUN
+
+NAME=Amiga Workbench exposes register signatures and preserves user types
+FILE=bins/amiga/amigaterm_020
+CMDS=<<EOF
+aaa
+td void CloseWindow(int custom)
+. ../scripts/workbench.r2.js
+. ../scripts/workbench.r2.js
+tfj OpenLibrary~{cc}
+tfj OpenDevice~{args[2].loc}
+tfj ClipBlit~{cc}
+tfj Forbid~{cc}
+tfj Write~{cc}
+tfj CloseWindow~{args[0].name}
+afn @ 0x4fa
+EOF
+EXPECT=<<EOF
+dyncc:a1,d0:d0
+a1
+dyncc:a0,d0,d1,a1,d2,d3,d4,d5,d6:
+dyncc::
+dyncc:d1,d2,d3:d0
+custom
+main
+EOF
+RUN
+
+NAME=AmigaTerm library calls use the saved A6 base
+FILE=bins/amiga/amigaterm_020
+CMDS=<<EOF
+aaa
+CC user note @ 0x530
+. ../scripts/workbench.r2.js
+. ../scripts/workbench.r2.js
+fs+amiga
+f
+fs-
+CC. @ 0x68
+CC. @ 0x50c
+CC. @ 0x530
+CC. @ 0x548
+CC. @ 0x1424
+CC. @ 0x187c
+CC. @ 0x2992
+CC. @ 0x2a6c
+axf @ 0x50c
+axf @ 0x87c
+EOF
+EXPECT=<<EOF
+0x00002d60 4 amiga.DOSBase
+0x00003d7c 4 amiga.IntuitionBase
+0x00003d80 4 amiga.GfxBase
+0x000040f0 4 amiga.SysBase
+exec.library.WaitPort
+exec.library.OpenLibrary
+user note
+intuition.library.OpenWindow
+graphics.library.ClipBlit
+dos.library.Input
+exec.library.OldOpenLibrary
+CALL 0x2988 amiga.lib.BeginIO
+EOF
+RUN
+
+NAME=AmigaTerm Kickstart 1.3 library slots follow the load address
+FILE=bins/amiga/amigaterm_kick13
+ARGS=-B 0x10000 -e bin.relocs.apply=true
+CMDS=<<EOF
+aaa
+. ../scripts/workbench.r2.js
+afn @ 0x104fa
+fs+amiga
+f
+fs-
+CC. @ 0x1050c
+CC. @ 0x10548
+CC. @ 0x1144c
+CC. @ 0x118e8
+axf @ 0x10892
+EOF
+EXPECT=<<EOF
+main
+0x00013034 4 amiga.DOSBase
+0x00014050 4 amiga.IntuitionBase
+0x00014054 4 amiga.GfxBase
+0x000143c4 4 amiga.SysBase
+exec.library.OpenLibrary
+intuition.library.OpenWindow
+graphics.library.ClipBlit
+dos.library.Input
+CALL 0x12b78 amiga.lib.BeginIO
+EOF
+RUN
+
+NAME=Amiga BeginIO zignature requires the io_Device field
+FILE=bins/amiga/amigaterm_020
+ARGS=-e io.cache=true
+CMDS=<<EOF
+aaa
+wx 18 @ 0x2991
+. ../scripts/workbench.r2.js
+afn @ 0x2988
+CC. @ 0x2992
+EOF
+EXPECT=<<EOF
+fcn.00002988
+EOF
+RUN
+
+NAME=Amiga Workbench call with an absolute slot and conflicting A6 at a join
+FILE=hex://000003f3000000000000000200000000000000010000000f00000001000003e90000000f2c78000443fa002470244eaefdd823c00000006c2c790000006c4eaeffc466042c7800044eaeff3a4e75776f726b62656e63682e6c69627261727900000003f2000003ea0000000100000000000003f2
+CMDS=<<EOF
+aaa
+. ../scripts/workbench.r2.js
+?v amiga.WorkbenchBase
+CC. @ 0x2e
+CC. @ 0x3e
+CC. @ 0x48
+EOF
+EXPECT=<<EOF
+0x6c
+exec.library.OpenLibrary
+workbench.library.AddAppIconA
+EOF
+RUN
+
+NAME=AmigaTerm relocated data pointers follow the load address
+FILE=bins/amiga/amigaterm_kick13
+ARGS=-B 0x10000 -e bin.relocs.apply=true
+CMDS=<<EOF
+axf @ 0x12e84
+ar a4
+ao 1 @ 0x1003e~^ptr:
+e io.va=false
+ao 1 @ 0x3e~^ptr:
+e io.va=true
+e anal.gp=0
+ao 1 @ 0x1003e~^ptr:
+EOF
+EXPECT=<<EOF
+DATA 0x118cc movem.l d2/a2-a3/a6, -(a7)
+0x0001ae4a
+ptr: 0x00013040
+EOF
+RUN
+
+NAME=Amiga Hunk keeps the initial Nu of a referenced string
+FILE=hex://000003f30000000000000001000000000000000000000005000003e9000000054e7500004e756d62657220343200000000000004000003ec00000001000000000000001000000000000003f2
+CMDS=izq
+EXPECT=<<EOF
+0x24 10 9 Number 42
+EOF
+RUN
+
+NAME=AmigaOS 2.x compact relocations use the DREL32 tag
+FILE=hex://000003f30000000000000001000000000000000000000002000003e9000000024eb9000000064e75000003f70001000000020000000003f2
+ARGS=-e bin.relocs.apply=true
+CMDS=p8 8 @ entry0
+EXPECT=<<EOF
+4eb9000000264e75
+EOF
+RUN
+
+NAME=Amiga Hunk compact relocations, custom base and zero-filled tail
+FILE=bins/amiga/compact
+ARGS=-B 0x10000 -e bin.relocs.apply=true
+CMDS=<<EOF
+ieq
+p8 16 @ entry0
+p8 12 @ section.HUNK_DATA.1
+e io.va=false
+p8 16 @ 0x28
+EOF
+EXPECT=<<EOF
+0x00010028
+20390001005422390001005890814e75
+0000007b0000007b00000000
+20390000000022390000000490814e75
+EOF
+RUN
+
+NAME=Amiga Hunk entry skips a code tag inside a name
+FILE=hex://000003f30000000000000001000000000000000000000001000003e800000001000003e9000003e90000000170004e75000003f2
+CMDS=<<EOF
+ieq
+p8 4 @ entry0
+EOF
+EXPECT=<<EOF
+0x0000002c
+70004e75
+EOF
+RUN
+
+NAME=Amiga Hunk code following BSS has a distinct virtual address
+FILE=hex://000003f3000000000000000200000000000000010000001000000001000003eb00000010000003f2000003e90000000170004e75000003f2
+CMDS=<<EOF
+ieq
+p8 4 @ section.HUNK_BSS.0
+p8 4 @ entry0
+e io.va=false
+p8 4 @ 0x30
+EOF
+EXPECT=<<EOF
+0x00000064
+00000000
+70004e75
+70004e75
+EOF
+RUN
+
+NAME=Amiga Hunk rejects a relocation straddling the end of code
+FILE=hex://000003f30000000000000001000000000000000000000001000003e9000000014e714e75000003ec00000001000000000000000200000000000003f2
+CMDS=<<EOF
+ieq
+iSqq
+p8 8
+EOF
+EXPECT=<<EOF
+000003f300000000
+EOF
+RUN
+
+NAME=Amiga Hunk rejects a truncated code hunk
+FILE=hex://000003f30000000000000001000000000000000000000002000003e9000000024e714e75
+CMDS=<<EOF
+ieq
+iSqq
+p8 8
+EOF
+EXPECT=<<EOF
+000003f300000000
+EOF
+RUN

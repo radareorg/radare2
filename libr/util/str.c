@@ -860,7 +860,7 @@ R_API size_t r_str_ncpy(char *dst, const char *src, size_t n) {
 	}
 
 	n--;
-	for (i = 0; src[i] && n > 0; i++, n--) {
+	for (i = 0; n > 0 && src[i]; i++, n--) {
 		dst[i] = src[i];
 	}
 	dst[i] = 0;
@@ -2968,21 +2968,37 @@ R_API size_t r_str_len_utf8_ansi(const char *str) {
 	return str_dwidth (str, 0, true);
 }
 
-// XXX must find across the ansi tags, as well as support utf8
+// Find b in a ignoring ANSI escape sequences, returns the match start in a
 R_API const char *r_strstr_ansi(const char *a, const char *b) {
-	// XXX not working well if "\x1b[32mF\x1b[32mOO" -> FOO not found
-	const char *ch, *p = a;
-	do {
-		ch = strchr (p, '\x1b');
-		if (ch) {
-			const char *v = r_str_nstr (p, b, ch - p);
-			if (v) {
-				return v;
-			}
-			p = ch + str_ansi_length (ch, SIZE_MAX);
+	R_RETURN_VAL_IF_FAIL (a && b, NULL);
+	if (!*b) {
+		return a;
+	}
+	const char *start = a;
+	while (*start) {
+		if (*start == 0x1b) {
+			start += str_ansi_length (start, SIZE_MAX);
+			continue;
 		}
-	} while (ch);
-	return strstr (p, b);
+		const char *h = start;
+		const char *n = b;
+		while (*n) {
+			if (*h == 0x1b) {
+				h += str_ansi_length (h, SIZE_MAX);
+				continue;
+			}
+			if (*h != *n) {
+				break;
+			}
+			h++;
+			n++;
+		}
+		if (!*n) {
+			return start;
+		}
+		start++;
+	}
+	return NULL;
 }
 
 R_API const char *r_str_casestr(const char *a, const char *b) {
@@ -4144,8 +4160,17 @@ R_API char *r_str_scale(const char *s, const int w, const int h) {
 
 	int curline = -1;
 	char *linetext = (char *)r_str_pad (NULL, 0, ' ', w);
+	if (!linetext) {
+		r_list_free (lines);
+		r_list_free (out);
+		free (str);
+		return NULL;
+	}
 	for (i = 0; i < h; i++) {
 		const int zoomedline = (int) (i *((double)rows / h));
+		if (zoomedline == curline) {
+			continue;
+		}
 		const char *srcline = r_list_get_n (lines, zoomedline);
 		const int cols = srcline ? strlen (srcline) : 0;
 		if (cols > 0) {
@@ -4153,16 +4178,18 @@ R_API char *r_str_scale(const char *s, const int w, const int h) {
 				const int zoomedcol = (int) (j *((double)cols / w));
 				linetext[j] = srcline[zoomedcol];
 			}
+		} else {
+			memset (linetext, ' ', w);
 		}
-		if (curline != zoomedline) {
-			r_list_append (out, strdup (linetext));
-			curline = zoomedline;
-		}
-		memset (linetext, ' ', w);
+		r_list_append (out, strdup (linetext));
+		curline = zoomedline;
 	}
 	free (linetext);
+	char *res = r_str_list_join (out, "\n");
+	r_list_free (lines);
+	r_list_free (out);
 	free (str);
-	return r_str_list_join (out, "\n");
+	return res;
 }
 
 // returns value between 0 and 100 about how much different the strings are

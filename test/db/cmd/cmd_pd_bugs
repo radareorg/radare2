@@ -688,3 +688,188 @@ EXPECT=<<EOF
             0x0000010a      c3             ret
 EOF
 RUN
+
+NAME=pd asm.lines.split
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 4885c0740548ffc875fbc3
+e asm.lines.split=true
+pd 5
+EOF
+EXPECT=<<EOF
+            0x00000000                4885c0         test rax, rax
+        ,=< 0x00000003                7405           je 0xa
+        |   0x00000005  >-.           48ffc8         dec rax
+        |   0x00000008  <-`           75fb           jne 5
+        `-> 0x0000000a                c3             ret
+EOF
+RUN
+
+NAME=pd asm.lines.split without jump lines
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+wx 4885c0740548ffc875fbc3
+e asm.lines.split=true
+e asm.lines.jmp=false
+pd 5
+e asm.lines=false
+pd 5
+EOF
+EXPECT=<<EOF
+  0x00000000      4885c0         test rax, rax
+  0x00000003      7405           je 0xa
+  0x00000005      48ffc8         dec rax
+  0x00000008      75fb           jne 5
+  0x0000000a      c3             ret
+0x00000000      4885c0         test rax, rax
+0x00000003      7405           je 0xa
+0x00000005      48ffc8         dec rax
+0x00000008      75fb           jne 5
+0x0000000a      c3             ret
+EOF
+RUN
+
+NAME=pd steps forward over oversized metadata
+FILE=malloc://512
+ARGS=-a x86 -b 64
+TIMEOUT=20
+CMDS=<<EOF
+e asm.lines=false
+Ch 0x7fffffff @ 0x10
+pD 32 @ 0xe
+?v $?
+pd 2 @ 0xe
+EOF
+EXPECT=<<EOF
+0x0000000e      0000           add byte [rax], al
+0x00000010 (2147483647 bytes hidden)
+0x7ffffffe
+0x0000000e      0000           add byte [rax], al
+0x00000010 (2147483647 bytes hidden)
+EOF
+RUN
+
+NAME=pd steps forward over oversized size hints with asm.strip and asm.nodup
+FILE=malloc://512
+ARGS=-a x86 -b 64
+TIMEOUT=20
+CMDS=<<EOF
+e asm.lines=false
+wx cc @ 0x10
+ahs 2147483647 @ 0x10
+wx 9090c3 @ 0x40
+ahs 2147483647 @ 0x41
+e asm.strip=trap
+pD 8 @ 0xe
+?v $?
+e asm.strip=
+e asm.nodup=true
+pD 4 @ 0x40
+?v $?
+EOF
+EXPECT=<<EOF
+0x0000000e      0000           add byte [rax], al
+0x7ffffffe
+0x00000040      90             nop
+...0x7ffffffe
+EOF
+RUN
+
+NAME=pd does not loop on a link to an oversized type
+FILE=malloc://512
+ARGS=-a x86 -b 64
+TIMEOUT=20
+CMDS=<<EOF
+e asm.lines=false
+'tk W=type
+'tk type.W=x
+'tk type.W.size=17179869184
+'tk link.00000010=W
+pD 4 @ 0x10
+pd 1 @ 0x10
+pd 2 @ 0x10
+EOF
+EXPECT=<<EOF
+(W)
+(W)
+(W)
+0x8000000e      ff             invalid
+EOF
+RUN
+
+NAME=pD with an oversized size hint and default settings
+FILE=malloc://512
+ARGS=-a x86 -b 64
+TIMEOUT=20
+CMDS=<<EOF
+e asm.lines=false
+wx 9090c3
+ahs 2147483647
+pD 4
+e asm.bbmiddle=false
+pD 4
+EOF
+EXPECT=<<EOF
+0x00000000      9090c30000..   nop
+0x00000000      9090c30000..   nop
+EOF
+RUN
+
+NAME=pd shows branch lines after a data item
+FILE=malloc://512
+ARGS=-a x86 -b 64
+TIMEOUT=20
+CMDS=<<EOF
+wx 9090
+Cd 4 @ 2
+wx eb02 @ 6
+pd 5
+EOF
+EXPECT=<<EOF
+            0x00000000      90             nop
+            0x00000001      90             nop
+            0x00000002      .dword 0x00000000
+        ,=< 0x00000006      eb02           jmp 0xa
+        |   0x00000008      0000           add byte [rax], al
+EOF
+RUN
+
+NAME=pD reads the data item that ends after the buffer
+FILE=malloc://512
+ARGS=-a x86 -b 64
+TIMEOUT=20
+CMDS=<<EOF
+e asm.lines=false
+wx 000102030405060708090a0b0c0d0e0f @ 14
+Cd 16 @ 14
+pD 4 @ 12~[0-8]
+e asm.meta=false
+pD 2 @ 14
+EOF
+EXPECT=<<EOF
+0x0000000c 0000 add byte [rax] al
+0x0000000e 0001 0203 0405 0607 0809 0a0b 0c0d 0e0f
+0x0000000e      0001020304..   .hex 000102030405060708090a0b0c0d0e0f
+EOF
+RUN
+
+NAME=pD with an oversized string stops at the next string
+FILE=malloc://512
+ARGS=-a x86 -b 64
+TIMEOUT=20
+CMDS=<<EOF
+e asm.lines=false
+wz hello @ 2
+Cs 0x7fffffff @ 2
+Cs 3 @ 5
+pD 4 @ 2
+EOF
+EXPECT=<<EOF
+0x00000002     .string "hello" ; len=2147483647
+0x00000005     .string "lo" ; len=3
+EOF
+RUN

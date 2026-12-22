@@ -167,13 +167,14 @@ static char *filter(RAsmPluginSession *aps, ut64 addr, RFlag *f, RAnalHint *hint
 	const int seggrn = ac->seggrn;
 	// a->analb.anal->config->seggrn;
 	bool x86 = false;
+	bool m68k = false;
 	bool arm = false;
 	const char *pname = R_UNWRAP4 (a, cur, plugin, meta.name);
 	if (pname) {
 		if (r_str_startswith (pname, "x86")) {
 			x86 = true;
 		} else if (r_str_startswith (pname, "m68k")) {
-			x86 = true; /// w t f? trick or wat
+			m68k = true;
 		} else if (r_str_startswith (pname, "arm")) {
 			arm = true;
 		}
@@ -198,7 +199,7 @@ static char *filter(RAsmPluginSession *aps, ut64 addr, RFlag *f, RAnalHint *hint
 	int count = 0;
 	for (count = 0; (nptr = findNextNumber (ptr)); count++) {
 		ptr = nptr;
-		if (x86) {
+		if (x86 || m68k) {
 			for (ptr2 = ptr; *ptr2 && !isx86separator (*ptr2); ptr2++) {
 				;
 			}
@@ -235,7 +236,9 @@ static char *filter(RAsmPluginSession *aps, ut64 addr, RFlag *f, RAnalHint *hint
 		} else {
 			off = r_num_get (NULL, ptr);
 		}
-		if (off >= p->minval) {
+		// Capstone prints resolved PC targets but raw address-register displacements.
+		const bool displacement = m68k && *ptr2 == '(' && (ptr2[1] == 'a' || ptr2[1] == 'A');
+		if (off >= p->minval && !displacement) {
 			fcn = a->analb.get_fcn_in (a->analb.anal, off, 0);
 			if (fcn && fcn->addr == off) {
 				if (ptr > hdata && ptr[-1] == '@') {
@@ -275,7 +278,7 @@ static char *filter(RAsmPluginSession *aps, ut64 addr, RFlag *f, RAnalHint *hint
 				flag = p->flag_get (f, false, off);
 				const char *bracket = x86? strchr (hdata, '['): NULL;
 				const bool memory_operand = bracket && bracket < ptr && strchr (ptr, ']');
-				if ((!flag || arm) && p->subrel_addr && (!x86 || memory_operand)) {
+				if ((!flag || arm) && p->subrel_addr && !m68k && (!x86 || memory_operand)) {
 					remove_brackets = lea || (arm && p->subrel_addr);
 					flag2 = p->flag_get (f, false, p->subrel_addr);
 					if (!flag || arm) {

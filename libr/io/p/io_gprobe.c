@@ -653,12 +653,13 @@ static ut8 gprobe_checksum(const ut8 *p, unsigned int size) {
 }
 
 static void gprobe_frame_sp(RBuffer *frame) {
-	ut64 size = 0;
-	const ut8 *tmp = r_buf_data (frame, &size);
-	size += 2;
+	ut8 size = r_buf_size (frame) + 2;
 
-	r_buf_prepend_bytes (frame, (const ut8 *)&size, 1);
-	ut8 checksum = gprobe_checksum (tmp, size - 1);
+	r_buf_prepend_bytes (frame, &size, 1);
+
+	ut64 tmpsz;
+	const ut8 *tmp = r_buf_data (frame, &tmpsz);
+	ut8 checksum = gprobe_checksum (tmp, tmpsz);
 
 	r_buf_append_bytes (frame, &checksum, 1);
 }

@@ -22,13 +22,18 @@ include $(LIBR)/magic/deps.mk
 
 STATIC_OBJS=$(sort $(addprefix $(LTOP)/bin/p/, $(STATIC_OBJ)))
 OBJS=bin.o addrline.o bin_ldr.o bin_write.o demangle.o demangle_stubs.o
-OBJS+=bfilter.o bfile.o bobj.o blang.o trycatch.o
+OBJS+=bfilter.o bfile.o bobj.o blang.o bstrings.o bsymbol.o trycatch.o
 OBJS+=mangling/java.o
 OBJS+=${STATIC_OBJS}
 OBJS+=mangling/swift.o
 OBJS+=format/swift/swift.o
 OBJS+=format/go/go.o
 OBJS+=$(EXTERNAL_STATIC_OBJS)
+ifeq ($(HAVE_GPERF),1)
+OBJS+=d/symclass.o
+d/symclass.c:
+	$(MAKE) -C d
+endif
 
 include $(TOP)/libr/bin/format/pdb/deps.mk
 include $(TOP)/libr/bin/format/dwarf/deps.mk

@@ -79,6 +79,27 @@ ut64 Elf_(plt_arm64_entry)(ELFOBJ *eo, ut64 plt_addr, ut64 pos) {
 	return plt_addr + pos * eo->arm64_plt_esize + ARM64_PLT_OFFSET;
 }
 
+// size of the plt entry an import resolves to
+ut64 Elf_(plt_entry_size)(ELFOBJ *eo) {
+	if (eo->ehdr.e_machine != EM_AARCH64) {
+		return 16;
+	}
+	if (!eo->arm64_plt_esize) {
+		if (eo->arm64_plt_nosection) {
+			return ARM64_PLT_ENTRY_SIZE;
+		}
+		// an import with st_value set never asks for its entry, so measure from the section
+		RBinElfSection *plt = Elf_(plt_section_by_name) (eo, ".plt");
+		if (!plt) {
+			// left unmeasured: plt_arm64_entry may still probe from a got-derived address
+			eo->arm64_plt_nosection = true;
+			return ARM64_PLT_ENTRY_SIZE;
+		}
+		eo->arm64_plt_esize = arm64_measure_stride (eo, plt->rva);
+	}
+	return eo->arm64_plt_esize;
+}
+
 #define PPC32_MTCTR_R11 0x7d6903a6
 #define PPC32_BCTR 0x4e800420
 #define PPC32_THUNK_SCAN_WORDS 16

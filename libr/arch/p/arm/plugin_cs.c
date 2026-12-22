@@ -2356,7 +2356,7 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 		OPCALL ("*");
 		break;
 	case ARM64_INS_UMULH:
-		r_strbuf_setf (&op->esil, "%s,%s,L*,SWAP,%s,=",
+		r_strbuf_setf (&op->esil, "%s,%s,L*,POP,%s,=",
 			REG64 (2), REG64 (1), REG64 (0));
 		break;
 	case ARM64_INS_SMULH:
@@ -2563,19 +2563,20 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 	case ARM64_INS_FCVTPS:
 	case ARM64_INS_FCVTZU:
 	case ARM64_INS_FCVTZS: {
-		// TODO: Handle the remaining rounding modes and unsigned conversions.
-		const char sign = id == ARM64_INS_FCVTZU? 'U': id == ARM64_INS_FCVTZS? 'I': 0;
+		// z truncates in D2xS; a, m, p and n round first (n rounds ties away, not to even)
+		const bool usig = id == ARM64_INS_FCVTZU || id == ARM64_INS_FCVTAU || id == ARM64_INS_FCVTMU
+			|| id == ARM64_INS_FCVTNU || id == ARM64_INS_FCVTPU;
+		const char sign = usig? 'U': 'I';
+		const char *rounder = (id == ARM64_INS_FCVTMS || id == ARM64_INS_FCVTMU)? ",FLOOR"
+			: (id == ARM64_INS_FCVTPS || id == ARM64_INS_FCVTPU)? ",CEIL"
+			: (id == ARM64_INS_FCVTZS || id == ARM64_INS_FCVTZU)? "": ",ROUND";
 		r_strbuf_setf (&op->esil, "%d,", REGBITS64 (1));
 		ARG64_APPEND (&op->esil, 1);
 		r_strbuf_append (&op->esil, ",F2D");
 		if (OPCOUNT64 () > 2 && ISIMM64 (2)) {
 			r_strbuf_appendf (&op->esil, ",0x%"PFMT64x",F*", ((ut64)1023 + IMM64 (2)) << 52);
 		}
-		if (sign) {
-			r_strbuf_appendf (&op->esil, ",%d,D2%cS,", REGBITS64 (0), sign);
-		} else {
-			r_strbuf_append (&op->esil, ",D2I,");
-		}
+		r_strbuf_appendf (&op->esil, "%s,%d,D2%cS,", rounder, REGBITS64 (0), sign);
 		VEC64_DST_APPEND (&op->esil, 0, -1);
 		r_strbuf_append (&op->esil, ",=");
 		break;
@@ -2618,11 +2619,22 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 		}
 		break;
 	}
+	case ARM64_INS_FSQRT:
+		if (!is_vector_op (&INSOP64 (0))) {
+			r_strbuf_setf (&op->esil, "%d,DUP,", REGBITS64 (1));
+			ARG64_APPEND (&op->esil, 1);
+			r_strbuf_append (&op->esil, ",F2D,SQRT,D2F,");
+			VEC64_DST_APPEND (&op->esil, 0, -1);
+			r_strbuf_append (&op->esil, ",=");
+		}
+		break;
+	case ARM64_INS_FMINNM: // the NaN operand loses, unlike fmin
 	case ARM64_INS_FMIN:
 		r_strbuf_setf (&op->esil, "%d,%s,F2D,%d,%s,F2D,F<,?{,%s,}{,%s,},%s,=",
 			REGBITS64 (2), REG64 (2),
 			REGBITS64 (1), REG64 (1), REG64 (1), REG64 (2), REG64 (0));
 		break;
+	case ARM64_INS_FMAXNM:
 	case ARM64_INS_FMAX:
 		r_strbuf_setf (&op->esil, "%d,%s,F2D,%d,%s,F2D,F<,!,?{,%s,}{,%s,},%s,=",
 			REGBITS64 (2), REG64 (2),
@@ -2750,6 +2762,10 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 	case ARM64_INS_LDUR:
 	case ARM64_INS_LDURB:
 	case ARM64_INS_LDURH:
+#if CS_API_MAJOR > 4
+	case ARM64_INS_LDRAA:
+	case ARM64_INS_LDRAB:
+#endif
 	case ARM64_INS_LDR:
 	case ARM64_INS_LDRB:
 	case ARM64_INS_LDXR:
@@ -2762,30 +2778,7 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 	case ARM64_INS_LDARB:
 	case ARM64_INS_LDARH:
 	{
-		int size = REGSIZE64 (0);
-		switch (insn->id) {
-		case ARM64_INS_LDRB:
-		case ARM64_INS_LDARB:
-		case ARM64_INS_LDAXRB:
-		case ARM64_INS_LDXRB:
-		case ARM64_INS_LDURB:
-			size = 1;
-			break;
-		case ARM64_INS_LDRH:
-		case ARM64_INS_LDARH:
-		case ARM64_INS_LDXRH:
-		case ARM64_INS_LDAXRH:
-		case ARM64_INS_LDURH:
-			size = 2;
-			break;
-		case ARM64_INS_LDRSW:
-		case ARM64_INS_LDURSW:
-			size = 4;
-			break;
-		default:
-			break;
-		}
-		op->ptrsize = size;
+		const int size = op->ptrsize;
 		if (ISMEM64 (1)) {
 			if (HASMEMINDEX64 (1)) {
 				if (LSHIFT2_64 (1) || EXT64 (1)) {
@@ -2825,7 +2818,6 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 					}
 				}
 			}
-			op->refptr = 4;
 		} else {
 			if (ISREG64 (1)) {
 				if (OPCOUNT64 () == 2) {
@@ -3194,10 +3186,10 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 		// Everything else
 		} else {
 			r_strbuf_setf (&op->esil,
-					"%s,%s,%"PFMT64d",%c,=[%d],"
-					"%s,%s,%"PFMT64d",%c,%d,+,=[%d]",
-					REG64 (0), MEMBASE64 (2), abs, sign, size,
-					REG64 (1), MEMBASE64 (2), abs, sign, size, size);
+					"%s,%"PFMT64d",%s,%c,=[%d],"
+					"%s,%"PFMT64d",%s,%c,%d,+,=[%d]",
+					REG64 (0), abs, MEMBASE64 (2), sign, size,
+					REG64 (1), abs, MEMBASE64 (2), sign, size, size);
 		}
 		break;
 	}
@@ -5409,11 +5401,29 @@ static void anop64(csh handle, RAnalOp *op, cs_insn *insn) {
 		op->type = R_ANAL_OP_TYPE_LOAD;
 		arm64_vec_ldst_stack (op, insn);
 		break;
+	case ARM64_INS_LDXR:
+	case ARM64_INS_LDXRB:
+	case ARM64_INS_LDXRH:
+	case ARM64_INS_LDAXR:
+	case ARM64_INS_LDAXRB:
+	case ARM64_INS_LDAXRH:
+	case ARM64_INS_LDAR:
+	case ARM64_INS_LDARB:
+	case ARM64_INS_LDARH:
+		op->type = R_ANAL_OP_TYPE_LOAD;
+		op->ptrsize = arm_memref_size (NULL, insn, 1, 64);
+		op->refptr = op->ptrsize;
+		break;
 	case ARM64_INS_LDUR:
 	case ARM64_INS_LDURB:
+	case ARM64_INS_LDURH:
 	case ARM64_INS_LDRSW:
 	case ARM64_INS_LDRSB:
 	case ARM64_INS_LDRSH:
+#if CS_API_MAJOR > 4
+	case ARM64_INS_LDRAA:
+	case ARM64_INS_LDRAB:
+#endif
 	case ARM64_INS_LDR:
 	case ARM64_INS_LDURSW:
 	case ARM64_INS_LDP:
@@ -5424,6 +5434,13 @@ static void anop64(csh handle, RAnalOp *op, cs_insn *insn) {
 		int memop = (insn->id == ARM64_INS_LDP || insn->id == ARM64_INS_LDNP || insn->id == ARM64_INS_LDPSW)? 2: 1;
 		op->type = R_ANAL_OP_TYPE_LOAD;
 		switch (insn->id) {
+#if CS_API_MAJOR > 4
+		case ARM64_INS_LDRAA:
+		case ARM64_INS_LDRAB:
+			op->family = R_ANAL_OP_FAMILY_SECURITY;
+			op->ptrsize = 8;
+			break;
+#endif
 		case ARM64_INS_LDRB:
 		case ARM64_INS_LDURB:
 		case ARM64_INS_LDRSB:
@@ -5443,6 +5460,7 @@ static void anop64(csh handle, RAnalOp *op, cs_insn *insn) {
 			op->ptrsize = REGSIZE64 (0);
 			break;
 		}
+		op->refptr = memop == 2? 8: R_MIN (op->ptrsize, 8);
 		if (ISPREINDEX64 () && (arm64_reg) REGBASE64 (2) == ARM64_REG_SP) {
 			op->stackop = R_ANAL_STACK_INC;
 			op->stackptr = -(st64)MEMDISP64 (2);
@@ -5478,10 +5496,8 @@ static void anop64(csh handle, RAnalOp *op, cs_insn *insn) {
 			op->ptr = MEMDISP64 (1);
 		} else if (ISMEM64 (memop)) {
 			op->disp = MEMDISP64 (memop);
-			op->refptr = 8;
 		} else if (memop == 1 && ISIMM64 (1)) {
 			op->ptr = IMM64 (1);
-			op->refptr = 8;
 		}
 		break;
 	}
@@ -5506,11 +5522,6 @@ static void anop64(csh handle, RAnalOp *op, cs_insn *insn) {
 		op->type = R_ANAL_OP_TYPE_RJMP;
 		op->reg = cs_reg_name (handle, insn->detail->arm64.operands[0].reg);
 		op->ireg = cs_reg_name (handle, insn->detail->arm64.operands[1].reg);
-		break;
-	case ARM64_INS_LDRAA:
-	case ARM64_INS_LDRAB:
-		op->family = R_ANAL_OP_FAMILY_SECURITY;
-		op->type = R_ANAL_OP_TYPE_LOAD;
 		break;
 	case ARM64_INS_RETAA:
 	case ARM64_INS_RETAB:
@@ -5736,6 +5747,7 @@ jmp $$ + 4 + ( [delta] * 2 )
 		op->type = R_ANAL_OP_TYPE_MUL;
 		break;
 	case ARM_INS_IT:
+		op->val = strlen (insn->mnemonic) - 1; // number of predicated instructions
 		op->cycles = 2;
 		break;
 	case ARM_INS_BKPT:
@@ -6403,14 +6415,19 @@ static void create_src_dst(RAnalOp *op) {
 	_ = RVecRArchValue_emplace_back (&op->dsts);
 }
 
-// the second slot of a paired load or store, one element above the first
-static void add_pair_slot(RVecRArchValue *side, cs_insn *insn) {
+// The second slot is one element above the first. Paired loads also write a second register.
+static void add_pair_slot(RAnalOp *op, csh *handle, cs_insn *insn) {
+	RVecRArchValue *side;
 	switch (insn->id) {
 	case ARM64_INS_LDP:
 	case ARM64_INS_LDNP:
 	case ARM64_INS_LDPSW:
+		side = &op->srcs;
+		set_src_dst (op, RVecRArchValue_emplace_back (&op->dsts), handle, insn, 1, 64);
+		break;
 	case ARM64_INS_STP:
 	case ARM64_INS_STNP:
+		side = &op->dsts;
 		break;
 	default:
 		return;
@@ -6429,6 +6446,21 @@ static void op_fillval(RArchSession *as, RAnalOp *op, csh handle, cs_insn *insn,
 	int i;
 	int count = bits == 64 ? insn->detail->arm64.op_count : insn->detail->arm.op_count;
 	switch (op->type & R_ANAL_OP_TYPE_MASK) {
+	case R_ANAL_OP_TYPE_CJMP:
+		// CBZ/CBNZ and TBZ/TBNZ read the tested register without writing it.
+		if (count >= 2 && (bits == 64? ISREG64 (0): ISREG (0))) {
+			set_src_dst (op, RVecRArchValue_at (&op->srcs, 0), &handle, insn, 0, bits);
+		}
+		break;
+	case R_ANAL_OP_TYPE_UJMP:
+	case R_ANAL_OP_TYPE_UCALL:
+		// BR/BLR and their authenticated forms read the target and modifier registers.
+		if (bits == 64) {
+			for (i = 0; i < count && i < 2 && ISREG64 (i); i++) {
+				set_src_dst (op, RVecRArchValue_at (&op->srcs, i), &handle, insn, i, bits);
+			}
+		}
+		break;
 	case R_ANAL_OP_TYPE_MOV:
 	case R_ANAL_OP_TYPE_CMP:
 	case R_ANAL_OP_TYPE_ADD:
@@ -6448,32 +6480,35 @@ static void op_fillval(RArchSession *as, RAnalOp *op, csh handle, cs_insn *insn,
 	case R_ANAL_OP_TYPE_LEA:
 	case R_ANAL_OP_TYPE_ROR:
 	case R_ANAL_OP_TYPE_ROL:
-	case R_ANAL_OP_TYPE_CAST:
+	case R_ANAL_OP_TYPE_CAST: {
 		for (i = 1; i < count; i++) {
-			if (bits == 64) {
-				cs_arm64_op arm64op = INSOP64 (i);
-				if (arm64op.access == CS_AC_WRITE) {
-					continue;
-				}
-			} else {
-				cs_arm_op armop = INSOP (i);
-				if (armop.access == CS_AC_WRITE) {
-					continue;
-				}
+			if ((bits == 64? INSOP64 (i).access: INSOP (i).access) != CS_AC_WRITE) {
+				break;
 			}
-			break;
 		}
 		// orr rd, zr, imm typed as mov: the immediate is the only source
 		if (bits == 64 && insn->id == ARM64_INS_ORR && (op->type & R_ANAL_OP_TYPE_MASK) == R_ANAL_OP_TYPE_MOV) {
 			i++;
 		}
-		// TODO arch plugins should NOT set register values
-		{
-			int j;
-			for (j = 0; j < 3; j++, i++) {
-				set_src_dst (op, RVecRArchValue_at (&op->srcs, j), &handle, insn, i, bits);
+		int j;
+		for (j = 0; j < 3 && i < count; j++, i++) {
+			set_src_dst (op, RVecRArchValue_at (&op->srcs, j), &handle, insn, i, bits);
+		}
+		set_src_dst (op, RVecRArchValue_at (&op->dsts, 0), &handle, insn, 0, bits);
+		// EOR with a shifted source still depends on the input even when both registers match.
+		if (op->type == R_ANAL_OP_TYPE_XOR && count == 3) {
+			RAnalValue *shift = RVecRArchValue_at (&op->srcs, 2);
+			if (!shift) {
+				break;
 			}
-			set_src_dst (op, RVecRArchValue_at (&op->dsts, 0), &handle, insn, 0, bits);
+			if (bits != 64 && SHIFTTYPEREG (2)) {
+				shift->reg = cs_reg_name (handle, SHIFTVALUE (2));
+			} else if (bits != 64 && SHIFTTYPE (2) == ARM_SFT_RRX) {
+				shift->reg = "cf";
+			} else if (bits == 64? ISSHIFTED64 (2): ISSHIFTED (2)) {
+				shift->type = R_ANAL_VAL_IMM;
+				shift->imm = bits == 64? LSHIFT2_64 (2): SHIFTVALUE (2);
+			}
 		}
 #if CS_API_MAJOR >= 6
 		if (bits == 64 && (insn->id == ARM64_INS_MADPT || insn->id == ARM64_INS_MLAPT)) {
@@ -6481,9 +6516,10 @@ static void op_fillval(RArchSession *as, RAnalOp *op, csh handle, cs_insn *insn,
 		}
 #endif
 		if (bits == 64) {
-			add_pair_slot (&op->srcs, insn);
+			add_pair_slot (op, &handle, insn);
 		}
 		break;
+	}
 	case R_ANAL_OP_TYPE_STORE:
 		if (count > 2) {
 			if (bits == 64) {
@@ -6502,7 +6538,7 @@ static void op_fillval(RArchSession *as, RAnalOp *op, csh handle, cs_insn *insn,
 		{
 			set_src_dst (op, RVecRArchValue_at (&op->dsts, 0), &handle, insn, --count, bits);
 			if (bits == 64) {
-				add_pair_slot (&op->dsts, insn);
+				add_pair_slot (op, &handle, insn);
 			}
 			int j;
 			for (j = 0; j < 3 && j < count; j++) {
@@ -6769,6 +6805,12 @@ static int analop(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int 
 				op->mnemonic = strdup ("invalid");
 			}
 			return -1;
+		}
+		if (arm64_mode) {
+			const ut32 insn = r_read_le32 (buf);
+			if (hack_decode_tchange (op, insn, mask) || hack_decode_a64ext (op, insn, mask)) {
+				return op->size;
+			}
 		}
 		hacky_arm_anal (as, op, buf, len, mask);
 		if (mask & R_ARCH_OP_MASK_DISASM) {

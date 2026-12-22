@@ -19,6 +19,7 @@ static const char *rprj_entry_type_tostring(int a) {
 	case RPRJ_EVAL: return "Evals";
 	case RPRJ_XREF: return "Xrefs";
 	case RPRJ_FUNC: return "Functions";
+	case RPRJ_OWNERS: return "Owners";
 	case RPRJ_VART: return "VarTypes";
 	case RPRJ_BRKP: return "Breakpoints";
 	case RPRJ_SIGS: return "Signals";
@@ -31,15 +32,11 @@ static const char *rprj_entry_type_tostring(int a) {
 }
 
 static const char *rprj_st_get(R2ProjectStringTable *st, ut32 idx) {
-	if (!st || !st->data || idx >= st->size) {
+	if (!st || !st->view || idx >= st->size) {
 		return NULL;
 	}
-	const ut8 *s = st->data + idx;
-	return memchr (s, 0, st->size - idx)? (const char *)s: NULL;
-}
-
-static bool rprj_st_is_valid(R2ProjectStringTable *st) {
-	return st && st->data && st->size > 0 && st->data[st->size - 1] == 0 && rprj_st_get (st, 0);
+	// The whole table ends in NUL, checked once at load time.
+	return (const char *)st->view + idx;
 }
 
 static void rprj_st_write(RBuffer *b, R2ProjectStringTable *st) {
@@ -48,22 +45,24 @@ static void rprj_st_write(RBuffer *b, R2ProjectStringTable *st) {
 
 static ut32 rprj_st_append(R2ProjectStringTable *st, const char *s) {
 	const size_t slen = strlen (s) + 1;
-	const size_t newsize = st->size + slen;
+	if (slen > UT32_MAX - st->size) {
+		return UT32_MAX;
+	}
+	const ut32 newsize = st->size + slen;
 	if (newsize > st->capacity) {
-		const size_t new_capacity = newsize + 1024;
-		ut8 *nb = st->data? realloc (st->data, new_capacity): malloc (new_capacity);
+		const ut32 extra = R_MAX (1024U, st->capacity / 2);
+		const ut32 new_capacity = newsize + R_MIN (extra, UT32_MAX - newsize);
+		ut8 *nb = realloc (st->data, new_capacity);
 		if (!nb) {
 			return UT32_MAX;
 		}
 		st->data = nb;
+		st->view = nb;
 		st->capacity = new_capacity;
 	}
-	if (!st->data) {
-		return UT32_MAX;
-	}
 	memcpy (st->data + st->size, s, slen);
-	ut32 index = st->size;
-	st->size += slen;
+	const ut32 index = st->size;
+	st->size = newsize;
 	return index;
 }
 
@@ -291,7 +290,12 @@ static bool rprj_function_attr_read(RBuffer *b, R2ProjectFunctionAttr *attr) {
 	attr->cc = r_read_le32 (buf);
 	attr->type = r_read_le32 (buf + 4);
 	attr->bits = r_read_le32 (buf + 8);
-	attr->attrs = r_read_le32 (buf + 12);
+	const ut32 packed = r_read_le32 (buf + 12);
+	attr->attrs = packed & 0x0fffffff;
+	attr->origin = packed >> 28;
+	if (attr->origin > R_ANAL_FCN_ORIGIN_RT) {
+		attr->origin = R_ANAL_FCN_ORIGIN_UNKNOWN;
+	}
 	attr->stack = r_read_le64 (buf + 16);
 	return true;
 }
@@ -342,16 +346,29 @@ static bool rprj_header_read(RBuffer *b, R2ProjectHeader *hdr) {
 	return hdr->magic == RPRJ_MAGIC;
 }
 
-static bool rprj_entry_read(RBuffer *b, R2ProjectEntry *entry) {
+static ut64 rprj_entry_remaining(RBuffer *b, ut64 next_entry) {
+	const ut64 at = r_buf_at (b);
+	return next_entry > at? next_entry - at: 0;
+}
+
+static bool rprj_entry_has(RBuffer *b, ut64 next_entry, ut64 len) {
+	return rprj_entry_remaining (b, next_entry) >= len;
+}
+
+static bool rprj_entry_read(RBuffer *b, ut64 at, ut64 size, R2ProjectEntry *entry) {
 	ut8 buf[RPRJ_ENTRY_SIZE];
-	R_LOG_DEBUG ("reading entry at 0x%08"PFMT64x, r_buf_at (b));
-	if (!rprj_read_exact (b, buf, sizeof (buf))) {
+	if (r_buf_seek (b, at, SEEK_SET) < 0 || !rprj_read_exact (b, buf, sizeof (buf))) {
+		R_LOG_ERROR ("Cannot read entry");
 		return false;
 	}
 	entry->size = r_read_le32 (buf + r_offsetof (R2ProjectEntry, size));
 	entry->type = r_read_le32 (buf + r_offsetof (R2ProjectEntry, type));
+	if (entry->size < RPRJ_ENTRY_SIZE || entry->size > size - at) {
+		R_LOG_ERROR ("Invalid entry size %u", entry->size);
+		return false;
+	}
 	R_LOG_DEBUG ("entry at 0x%08"PFMT64x" with type=%d(%s) and size=%d",
-			r_buf_at (b), entry->type, rprj_entry_type_tostring (entry->type), entry->size);
+			at, entry->type, rprj_entry_type_tostring (entry->type), entry->size);
 	return true;
 }
 

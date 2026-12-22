@@ -4,19 +4,45 @@
 
 #include <r_asm.h>
 #include <r_lib.h>
-
-#include "./evm.c"
+#include <sdb/ht_su.h>
+#include <sdb/ht_uu.h>
 
 #include <capstone/capstone.h>
 #if CS_API_MAJOR >= 5
 #include <capstone/evm.h>
 
-// TODO :Rename CSINC to something meaningful
+enum {
+	EVM_OP_SHL = 0x1b,
+	EVM_OP_SHR,
+	EVM_OP_SAR,
+	EVM_OP_PUSH0 = 0x5f,
+	EVM_PUSH_BYTES = 32
+};
+
+// Use current opcode names where older Capstone versions have gaps or obsolete names.
+static const char *evm_name(csh handle, unsigned int opcode) {
+	static const char *const names[256] = {
+		[EVM_OP_SHL] = "shl", "shr", "sar",
+		[0x3f] = "extcodehash",
+		[0x46] = "chainid", "selfbalance", "basefee", "blobhash", "blobbasefee",
+		[0x5c] = "tload", "tstore", "mcopy", "push0",
+		[0xf5] = "create2",
+		[0xfe] = "invalid", "selfdestruct",
+	};
+	if (opcode >= R_ARRAY_SIZE (names)) {
+		return NULL;
+	}
+	return names[opcode]? names[opcode]: cs_insn_name (handle, opcode);
+}
+
 #define CSINC EVM
+#define CSINC_INS_NAME evm_name
+#define CSINC_INS_START EVM_INS_STOP
 #include "../capstone.inc.c"
 
 typedef struct {
-	Sdb *pushs_db;
+	HtUU *pushes;
+	HtSU *opcodes;
 	CapstonePluginData cpd;
 } EvmPluginData;
 
@@ -42,47 +68,111 @@ static void set_opdir(RAnalOp *op) {
 	}
 }
 
-/* Jumps/calls in EVM are done via first pushing dst value
- * on the stack, and then calling a jump/jumpi instruction, for example:
- *   0x0000000d push 0x42
- *   0x0000000f jumpi
- *
- * we are storing the value in push instruction to db, but not at the
- * addr of the push instruction, but at the addr of next jumpi instruction.
- * So in our example we are inserting (0xf, 0x42)
- */
-static int evm_add_push_to_db(RArchSession *s, RAnalOp *op, ut64 addr, const ut8 *buf, int len) {
-	EvmPluginData *epd = (EvmPluginData *)s->data;
-	ut64 dst_addr = 0;
-	size_t i;
-
-	size_t push_size = op->id - EVM_INS_PUSH1;
-	ut64 next_cmd_addr = addr + push_size + 2;
-
-	for (i = 0; i < push_size + 1; i++) {
-		dst_addr <<= 8;
-		dst_addr |= buf[i + 1];
+// Remember a possible target for the JUMP or JUMPI immediately after this PUSH.
+static void record_push(HtUU *pushes, ut64 next, const ut8 *data, int size) {
+	ut8 word[sizeof (ut64)] = {0};
+	const int n = R_MIN (size, (int)sizeof (word));
+	if (!r_mem_is_zero (data, size - n)) {
+		ht_uu_delete (pushes, next);
+		return;
 	}
-
-	sdb_num_nset (epd->pushs_db, next_cmd_addr, dst_addr, 0);
-
-	return 0;
+	memcpy (word + sizeof (word) - n, data + size - n, n);
+	ht_uu_update (pushes, next, r_read_be64 (word));
 }
 
-static ut64 evm_get_jmp_addr(RArchSession *s, ut64 addr) {
-	EvmPluginData *epd = (EvmPluginData *)s->data;
-	return sdb_num_nget (epd->pushs_db, addr, 0);
+static HtSU *evm_opcodes(csh handle) {
+	HtSU *opcodes = ht_su_new0 ();
+	if (!opcodes) {
+		return NULL;
+	}
+	int i;
+	for (i = 0; i <= UT8_MAX; i++) {
+		const char *name = evm_name (handle, i);
+		if (name && !ht_su_insert (opcodes, name, i)) {
+			ht_su_free (opcodes);
+			return NULL;
+		}
+	}
+	return opcodes;
+}
+
+static int push_size(ut8 opcode) {
+	return opcode >= EVM_INS_PUSH1 && opcode <= EVM_INS_PUSH32? opcode - EVM_OP_PUSH0: 0;
 }
 
 static bool encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
-	ut8 buf[64];
-	int asmlen = evm_asm (op->mnemonic, buf, sizeof (buf));
-	if (asmlen > 0) {
-		op->size = asmlen;
-		r_anal_op_set_bytes (op, op->addr, buf, asmlen);
-		return true;
+	EvmPluginData *epd = s->data;
+	if (!epd->opcodes) {
+		epd->opcodes = evm_opcodes (r2cs_handle (s, &epd->cpd));
+		if (!epd->opcodes) {
+			return false;
+		}
 	}
-	return false;
+	char name[CS_MNEMONIC_SIZE];
+	const char *args = r_str_trim_head_wp (op->mnemonic);
+	const size_t len = args - op->mnemonic;
+	if (!len || len >= sizeof (name)) {
+		return false;
+	}
+	r_str_ncpy (name, op->mnemonic, len + 1);
+	bool found;
+	ut8 buf[1 + EVM_PUSH_BYTES] = {0};
+	buf[0] = ht_su_find (epd->opcodes, name, &found);
+	if (!found) {
+		return false;
+	}
+	const size_t size = push_size (buf[0]);
+	if (!size) {
+		return !*args && r_anal_op_set_bytes (op, op->addr, buf, 1);
+	}
+	const char *hex = r_str_trim_head_ro (args);
+	if (!r_str_startswith (hex, "0x")) {
+		return false;
+	}
+	hex += 2;
+	const size_t digits = r_str_nlen (hex, size * 2 + 1);
+	if (!digits || digits > size * 2) {
+		return false;
+	}
+	// Right-align the digits so an odd first nibble gets a leading zero.
+	size_t i;
+	for (i = size * 2 - digits; i < size * 2; i++) {
+		if (!r_hex_to_byte (&buf[1 + i / 2], *hex++)) {
+			return false;
+		}
+	}
+	return r_anal_op_set_bytes (op, op->addr, buf, size + 1);
+}
+
+// ESIL models a 256-bit slot as four limbs, least significant first.
+// The stack grows upwards and sp points just past the top slot.
+static void evm_push_esil(RAnalOp *op, const ut8 *data, int size) {
+	ut8 word[EVM_PUSH_BYTES] = {0};
+	memcpy (word + sizeof (word) - size, data, size);
+	int i;
+	for (i = 0; i < EVM_PUSH_BYTES; i += 8) {
+		ut64 limb = r_read_be64 (word + sizeof (word) - i - 8);
+		r_strbuf_appendf (&op->esil, "0x%" PFMT64x ",%d,sp,+,=[8],", limb, i);
+	}
+	r_strbuf_append (&op->esil, "32,sp,+=");
+}
+
+static void evm_copy_esil(RAnalOp *op, int depth, bool swap) {
+	int i;
+	for (i = 0; i < EVM_PUSH_BYTES; i += 8) {
+		int slot = depth * EVM_PUSH_BYTES - i;
+		if (swap) {
+			int top = EVM_PUSH_BYTES - i;
+			r_strbuf_appendf (&op->esil,
+				"%d,sp,-,[8],%d,sp,-,[8],%d,sp,-,=[8],%d,sp,-,=[8]%s",
+				top, slot, top, slot, i == 24? "": ",");
+		} else {
+			r_strbuf_appendf (&op->esil, "%d,sp,-,[8],%d,sp,+,=[8],", slot, i);
+		}
+	}
+	if (!swap) {
+		r_strbuf_append (&op->esil, "32,sp,+=");
+	}
 }
 
 static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
@@ -90,42 +180,50 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	const ut64 addr = op->addr;
 	const ut8 *buf = op->bytes;
 	const int len = op->size;
-	EvmPluginData *epd = (EvmPluginData *)s->data;
-
-	int opsize = -1;
-	char *str;
-
-	op->addr = addr;
 	if (len < 1) {
 		return false;
 	}
+	EvmPluginData *epd = s->data;
+	const ut8 opcode = buf[0];
+	const int size = push_size (opcode);
+	const char *name = evm_name (epd->cpd.cs_handle, opcode);
 	op->size = 1;
 	op->type = R_ANAL_OP_TYPE_UNK;
-	RArchCSInsn csi;
-	csh handle = r2cs_handle (s, &epd->cpd);
-	if (!handle) {
-		return false;
-	}
-	bool ok = r2cs_disasm_iter (handle, buf, len, addr, &csi);
-	cs_insn *insn = &csi.insn;
-	opsize = 1;
-	if (!ok || insn->size < 1) {
+	if (!name || len <= size) {
 		if (mask & R_ARCH_OP_MASK_DISASM) {
 			op->mnemonic = strdup ("invalid");
 		}
-		goto beach;
+		return true;
 	}
+	op->size = 1 + size;
+	op->id = opcode;
 	if (mask & R_ARCH_OP_MASK_DISASM) {
-		if (r_str_startswith (insn->op_str, "0x")) {
-			str = r_str_newf ("%s%s%s", insn->mnemonic, insn->op_str[0]? " ": "", insn->op_str);
+		if (size) {
+			char hex[2 * EVM_PUSH_BYTES + 1];
+			r_hex_bin2str (buf + 1, size, hex);
+			op->mnemonic = r_str_newf ("%s 0x%s", name, hex);
 		} else {
-			str = r_str_newf ("%s%s%s", insn->mnemonic, insn->op_str[0]? " 0x": "", insn->op_str);
+			op->mnemonic = strdup (name);
 		}
-		op->mnemonic = str;
 	}
-	opsize = op->size = insn->size;
-	op->id = insn->id;
-	switch (insn->id) {
+	if (opcode == EVM_OP_PUSH0 || size) {
+		op->type = R_ANAL_OP_TYPE_PUSH;
+		record_push (epd->pushes, addr + op->size, buf + 1, size);
+		if (mask & R_ARCH_OP_MASK_ESIL) {
+			evm_push_esil (op, buf + 1, size);
+		}
+		return true;
+	}
+	switch (opcode) {
+	case EVM_OP_SHL:
+		op->type = R_ANAL_OP_TYPE_SHL;
+		break;
+	case EVM_OP_SHR:
+		op->type = R_ANAL_OP_TYPE_SHR;
+		break;
+	case EVM_OP_SAR:
+		op->type = R_ANAL_OP_TYPE_SAR;
+		break;
 	case EVM_INS_SUB:
 		op->type = R_ANAL_OP_TYPE_SUB;
 		break;
@@ -134,18 +232,24 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_MOD;
 		break;
 	case EVM_INS_JUMP:
-		op->type = R_ANAL_OP_TYPE_JMP;
-		op->fail = op->addr + 1;
-		op->jump = evm_get_jmp_addr (s, addr);
-		esilprintf (op, "32,sp,-=,sp,[1],pc,:=");
+	case EVM_INS_JUMPI:
+		{
+			bool found;
+			ut64 target = ht_uu_find (epd->pushes, addr, &found);
+			op->jump = found? target: UT64_MAX;
+			op->fail = addr + 1;
+			op->type = opcode == EVM_INS_JUMP? R_ANAL_OP_TYPE_JMP: R_ANAL_OP_TYPE_CJMP;
+			if (mask & R_ARCH_OP_MASK_ESIL) {
+				if (opcode == EVM_INS_JUMP) {
+					esilprintf (op, "32,sp,-=,sp,[8],pc,:=");
+				} else {
+					esilprintf (op, "64,sp,-=,sp,[8],8,sp,+,[8],|,16,sp,+,[8],|,24,sp,+,[8],|,?{,32,sp,+,[8],pc,:=,}");
+				}
+			}
+		}
 		break;
 	case EVM_INS_JUMPDEST:
 		op->type = R_ANAL_OP_TYPE_NOP;
-		break;
-	case EVM_INS_JUMPI:
-		op->fail = op->addr + 1;
-		op->type = R_ANAL_OP_TYPE_CJMP;
-		op->jump = evm_get_jmp_addr (s, addr);
 		break;
 	case EVM_INS_MLOAD:
 	case EVM_INS_SLOAD:
@@ -171,20 +275,6 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_CRYPTO;
 		break;
 	case EVM_INS_CODECOPY:
-	case EVM_INS_SWAP1:
-	case EVM_INS_SWAP2:
-	case EVM_INS_SWAP3:
-	case EVM_INS_SWAP4:
-	case EVM_INS_SWAP5:
-	case EVM_INS_SWAP6:
-	case EVM_INS_SWAP7:
-	case EVM_INS_SWAP8:
-	case EVM_INS_SWAP9:
-	case EVM_INS_SWAP10:
-	case EVM_INS_SWAP11:
-	case EVM_INS_SWAP12:
-		op->type = R_ANAL_OP_TYPE_MOV;
-		break;
 	case EVM_INS_GAS:
 		op->type = R_ANAL_OP_TYPE_MOV;
 		break;
@@ -196,13 +286,11 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	case EVM_INS_STOP:
 #if CS_API_MAJOR >= 6
 	case EVM_INS_SELFDESTRUCT:
-		op->type = R_ANAL_OP_TYPE_TRAP;
-		break;
 #else
 	case EVM_INS_SUICIDE:
+#endif
 		op->type = R_ANAL_OP_TYPE_TRAP;
 		break;
-#endif
 	case EVM_INS_DELEGATECALL:
 	case EVM_INS_CALLDATACOPY:
 	case EVM_INS_CALLDATALOAD:
@@ -228,132 +316,36 @@ static bool decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	case EVM_INS_RETURN:
 		op->type = R_ANAL_OP_TYPE_RET;
 		break;
-	case EVM_INS_DUP1:
-	case EVM_INS_DUP2:
-	case EVM_INS_DUP3:
-	case EVM_INS_DUP4:
-	case EVM_INS_DUP5:
-	case EVM_INS_DUP6:
-	case EVM_INS_DUP7:
-	case EVM_INS_DUP8:
-	case EVM_INS_DUP9:
-	case EVM_INS_DUP10:
-	case EVM_INS_DUP11:
-	case EVM_INS_DUP12:
-	case EVM_INS_DUP13:
-	case EVM_INS_DUP14:
-	case EVM_INS_DUP15:
-	case EVM_INS_DUP16:
-		op->type = R_ANAL_OP_TYPE_PUSH;
-		break;
-#if 0
-#if CS_API_MAJOR >= 6
-	case EVM_INS_PUSH0:
-		esilprintf (op, "0x0,sp,=[1],32,sp,+=");
-		op->type = R_ANAL_OP_TYPE_PUSH;
-		evm_add_push_to_db (s, op, addr, buf, len);
-		break;
-#endif
-#endif
-	case EVM_INS_PUSH1:
-		esilprintf (op, "0x%s,sp,=[1],32,sp,+=", insn->op_str);
-		op->type = R_ANAL_OP_TYPE_PUSH;
-		evm_add_push_to_db (s, op, addr, buf, len);
-		break;
-	case EVM_INS_PUSH2:
-	case EVM_INS_PUSH3:
-	case EVM_INS_PUSH4:
-	case EVM_INS_PUSH5:
-	case EVM_INS_PUSH6:
-	case EVM_INS_PUSH9:
-	case EVM_INS_PUSH10:
-	case EVM_INS_PUSH11:
-	case EVM_INS_PUSH12:
-	case EVM_INS_PUSH13:
-	case EVM_INS_PUSH14:
-	case EVM_INS_PUSH15:
-	case EVM_INS_PUSH16:
-	case EVM_INS_PUSH17:
-	case EVM_INS_PUSH18:
-	case EVM_INS_PUSH19:
-	case EVM_INS_PUSH20:
-	case EVM_INS_PUSH21:
-	case EVM_INS_PUSH22:
-	case EVM_INS_PUSH23:
-		op->type = R_ANAL_OP_TYPE_PUSH;
-		evm_add_push_to_db (s, op, addr, buf, len);
-		break;
-	// Handle https://github.com/capstone-engine/capstone/pull/1231. Can be removed when merged.
-	case EVM_INS_PUSH24:
-		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 25;
-		break;
-	case EVM_INS_PUSH25:
-		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 26;
-		break;
-	case EVM_INS_PUSH26:
-		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 27;
-		break;
-	case EVM_INS_PUSH27:
-		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 28;
-		break;
-	case EVM_INS_PUSH28:
-		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 29;
-		break;
-	case EVM_INS_PUSH29:
-		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 30;
-		break;
-	case EVM_INS_PUSH30:
-		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 31;
-		break;
-	case EVM_INS_PUSH31:
-		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 32;
-		break;
-	case EVM_INS_PUSH32:
-		op->type = R_ANAL_OP_TYPE_PUSH;
-		opsize = op->size = 33;
-		break;
 	case EVM_INS_ADD:
 	case EVM_INS_ADDMOD:
 		op->type = R_ANAL_OP_TYPE_ADD;
 		break;
 	case EVM_INS_POP:
 		op->type = R_ANAL_OP_TYPE_POP;
+		if (mask & R_ARCH_OP_MASK_ESIL) {
+			esilprintf (op, "32,sp,-=");
+		}
 		break;
 	case EVM_INS_CODESIZE:
 		op->type = R_ANAL_OP_TYPE_LENGTH;
 		break;
-	case EVM_INS_LOG0:
-	case EVM_INS_LOG1:
-	case EVM_INS_LOG2:
-	case EVM_INS_LOG3:
-	case EVM_INS_LOG4:
-		op->type = R_ANAL_OP_TYPE_TRAP;
+	default:
+		if (opcode >= EVM_INS_DUP1 && opcode <= EVM_INS_DUP16) {
+			op->type = R_ANAL_OP_TYPE_PUSH;
+			if (mask & R_ARCH_OP_MASK_ESIL) {
+				evm_copy_esil (op, opcode - EVM_INS_DUP1 + 1, false);
+			}
+		} else if (opcode >= EVM_INS_SWAP1 && opcode <= EVM_INS_SWAP16) {
+			op->type = R_ANAL_OP_TYPE_MOV;
+			if (mask & R_ARCH_OP_MASK_ESIL) {
+				evm_copy_esil (op, opcode - EVM_INS_SWAP1 + 2, true);
+			}
+		} else if (opcode >= EVM_INS_LOG0 && opcode <= EVM_INS_LOG4) {
+			op->type = R_ANAL_OP_TYPE_TRAP;
+		}
 		break;
 	}
-beach:
 	set_opdir (op);
-#if 0
-	if (insn && mask & R_ARCH_OP_MASK_OPEX) {
-		opex (&op->opex, hndl, insn);
-	}
-	if (mask & R_ARCH_OP_MASK_ESIL) {
-		if (archop_esil (arch, op, addr, buf, len, &hndl, insn) != 0) {
-			r_strbuf_fini (&op->esil);
-		}
-	}
-	if (mask & R_ARCH_OP_MASK_VAL) {
-		op_fillval (arch, op, &hndl, insn);
-	}
-#endif
-	op->size = opsize;
 	return true;
 }
 
@@ -383,7 +375,12 @@ static bool init(RArchSession *s) {
 		R_FREE (s->data);
 		return false;
 	}
-	epd->pushs_db = sdb_new0 ();
+	epd->pushes = ht_uu_new0 ();
+	if (!epd->pushes) {
+		r2cs_fini (&epd->cpd);
+		R_FREE (s->data);
+		return false;
+	}
 	return true;
 }
 
@@ -393,7 +390,8 @@ static bool fini(RArchSession *s) {
 	if (!epd) {
 		return true;
 	}
-	sdb_free (epd->pushs_db);
+	ht_su_free (epd->opcodes);
+	ht_uu_free (epd->pushes);
 	r2cs_fini (&epd->cpd);
 	R_FREE (s->data);
 	return true;
@@ -404,7 +402,7 @@ static int archinfo(RArchSession *a, ut32 q) {
 	case R_ARCH_INFO_CODE_ALIGN:
 		return 0;
 	case R_ARCH_INFO_MAXOP_SIZE:
-		return 33;
+		return 1 + EVM_PUSH_BYTES;
 	case R_ARCH_INFO_MINOP_SIZE:
 		return 1;
 	}

@@ -1,48 +1,211 @@
-NAME=push29
-FILE=malloc://1024
+NAME=push29 leaves the following instructions aligned
+FILE=hex://7c030000000000000000000000000000000000000000000000000000000f9004
+ARGS=-a evm -b 32
 CMDS=<<EOF
-e asm.arch=evm
-wx 7c030000000000000000000000000000000000000000000000000000000f9004
-pd 3
+pi 3
 EOF
 EXPECT=<<EOF
-            0x00000000      7c03000000..   push29 0x030000000000000000000000000000000000000000000000000000000f
-            0x0000001e      90             swap1
-            0x0000001f      04             div
+push29 0x030000000000000000000000000000000000000000000000000000000f
+swap1
+div
 EOF
 RUN
 
-NAME=jump
-FILE=malloc://1024
+NAME=EVM follows push3, push7 and push8 jumps and rejects a target wider than 64 bits
+FILE=hex://62000005565b660000000000000f565b67000000000000001a565b68010000000000000026565b00
+ARGS=-a evm -b 32
 CMDS=<<EOF
-e asm.arch=evm
-wx 62000005565b
-pd 3
-s 4
-ao
+af
+afb
 EOF
 EXPECT=<<EOF
-            0x00000000      62000005       push3 0x000005
-        ,=< 0x00000004      56             jump
-        `-> 0x00000005      5b             jumpdest
-address: 0x4
-opcode: jump
-esilcost: 1
-disasm: jump
-pseudo: jump
-mnemonic: jump
-description: perform unconditional jump
-mask: ff
-id: 86
-bytes: 56
-size: 1
-sign: false
-type: jmp
-cycles: 0
-esil: 32,sp,-=,sp,[1],pc,:=
-jump: 0x00000005
-direction: exec
-fail: 0x00000005
-family: cpu
+0x00000000 0x00000005 00:0000 5 j 0x00000005
+0x00000005 0x0000000f 00:0000 10 j 0x0000000f
+0x0000000f 0x0000001a 00:0000 11 j 0x0000001a
+0x0000001a 0x00000026 00:0000 12
+EOF
+RUN
+
+NAME=EVM push32 and jump reach the next block
+FILE=hex://7f0000000000000000000000000000000000000000000000000000000000000022565b00
+ARGS=-a evm -b 32
+CMDS=<<EOF
+af
+afb
+EOF
+EXPECT=<<EOF
+0x00000000 0x00000022 00:0000 34 j 0x00000022
+0x00000022 0x00000024 00:0000 2
+EOF
+RUN
+
+NAME=EVM ESIL duplicates and swaps full slots before a wide jump
+FILE=hex://61123460ab81905056
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aei
+aeim
+aeip
+aes 4
+p8 32 @ bp+32
+p8 32 @ bp+64
+aes 2
+aer pc
+?v sp-bp
+EOF
+EXPECT=<<EOF
+3412000000000000000000000000000000000000000000000000000000000000
+ab00000000000000000000000000000000000000000000000000000000000000
+0x00001234
+0x20
+EOF
+RUN
+
+NAME=EVM conditional ESIL jump tests all limbs and pops both slots
+FILE=hex://6801000000000000000061012357
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aei
+aeim
+aeip
+aes 3
+aer pc
+?v sp-bp
+EOF
+EXPECT=<<EOF
+0x00000123
+0x0
+EOF
+RUN
+
+NAME=EVM typed calldata follows shared jumps and value guard
+FILE=hex://34156008575f5ffd5b5f3560e01c80631122334414602557806355667788146030575f5ffd5b602b6043565b5f5450005b6004358015158114603f575f5ffd5b5f55005b60043573ffffffffffffffffffffffffffffffffffffffff165060243560030b5056
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x11223344","offset":37,"arguments":["address","int32"],"state_mutability":"view","partial":false},{"selector":"0x55667788","offset":48,"arguments":["bool"],"state_mutability":"nonpayable","partial":false}],"partial":false}
+EOF
+RUN
+
+NAME=EVM selector and state inference distinguishes payable from pure
+FILE=hex://5f3560e01c80630102030414601c578063ff000001146021575f5ffd5b345f55005b3415602a575f5ffd5b60043561ffff165000
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x01020304","offset":28,"arguments":[],"state_mutability":"payable","partial":false},{"selector":"0xff000001","offset":33,"arguments":["uint16"],"state_mutability":"pure","partial":false}],"partial":false}
+EOF
+RUN
+
+NAME=EVM unresolved jump retains selector with unknown mutability
+FILE=hex://5f3560e01c63abcdef0114600f57005b60043556
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0xabcdef01","offset":15,"arguments":["word"],"state_mutability":"unknown","partial":true}],"partial":true}
+EOF
+RUN
+
+NAME=EVM skips fake dispatchers and destinations in PUSH data
+FILE=hex://5f3560e01c63abcdef011460105761035b00
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[],"partial":true}
+EOF
+RUN
+
+NAME=EVM ignores unrelated four byte literals
+FILE=hex://63deadbeef5f14600a57005b00
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[],"partial":false}
+EOF
+RUN
+
+NAME=EVM truncated PUSH cannot start a second instruction
+FILE=hex://7f5f3560e01c63abcdabcd14
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[],"partial":true}
+EOF
+RUN
+
+NAME=EVM dispatch via legacy DIV and AND
+FILE=hex://5f357c0100000000000000000000000000000000000000000000000000000000900463ffffffff16631122334414603257005b00
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x11223344","offset":50,"arguments":[],"state_mutability":"payable","partial":false}],"partial":false}
+EOF
+RUN
+
+NAME=EVM dynamic calldata reference preserves type uncertainty
+FILE=hex://5f3560e01c639988776614600f57005b600435600401355000
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x99887766","offset":15,"arguments":["dynamic"],"state_mutability":"payable","partial":false}],"partial":false}
+EOF
+RUN
+
+NAME=EVM bounds loops without losing other branches
+FILE=hex://5f3560e01c631122334414600f57005b600f56
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x11223344","offset":15,"arguments":[],"state_mutability":"unknown","partial":true}],"partial":true}
+EOF
+RUN
+
+NAME=EVM IR fallthrough recognizes signed ABI validation before unsigned cast
+FILE=hex://5f3560e01c6311223344036022576004358060030b810360225763ffffffff1650005b5f5ffd
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x11223344","offset":14,"arguments":["int32"],"state_mutability":"payable","partial":false}],"partial":false}
+EOF
+RUN
+
+NAME=EVM left-aligned ABI masks from literals, shifts and complements
+FILE=hex://5f3560e01c636213857e14600f57005b6004357fffffffff00000000000000000000000000000000000000000000000000000000165060243567ffffffffffffffff60c01b165060443567ffffffffffffffff19165000
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x6213857e","offset":15,"arguments":["bytes4","bytes8","bytes24"],"state_mutability":"payable","partial":false}],"partial":false}
+EOF
+RUN
+
+NAME=EVM signed division, unsigned division and an identity comparison
+FILE=hex://5f3560e01c637af91e2e14600f57005b6004356024350550604435606435045060843580035000
+ARGS=-a evm -b 32
+CMDS=<<EOF
+aeEj
+EOF
+EXPECT=<<EOF
+{"functions":[{"selector":"0x7af91e2e","offset":15,"arguments":["int256","int256","uint256","uint256","word"],"state_mutability":"payable","partial":false}],"partial":false}
 EOF
 RUN

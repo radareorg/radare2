@@ -113,3 +113,17 @@ EXPECT=<<EOF
 7.__TEXT.__info_plist
 EOF
 RUN
+
+NAME=Read Mach-O signature resource and reach EOF
+FILE=bins/mach0/AppIOSEntitlements.ios
+ARGS=-a arm -b 64
+CMDS=<<EOF
+b 8
+iurj 0
+iurj 0 1888
+EOF
+EXPECT=<<EOF
+{"index":0,"size":1888,"offset":0,"hex":"fade0cc00000075e","next_offset":8}
+{"index":0,"size":1888,"offset":1888,"hex":""}
+EOF
+RUN

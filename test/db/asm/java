@@ -39,3 +39,40 @@ ad "jsr_w 0x0004" c9fffffffb 0x00000009
 ad "bipush 42" 102a
 ad "aload_0" 2a
 ad "areturn" b0
+a "bipush 255" 10ff
+ad "bipush -128" 1080
+a "sipush 0xffff" 11ffff
+ad "ldc #255" 12ff
+ad "iinc 1 255" 8401ff
+a "goto 0x7fff" a77fff
+ad "goto 0x0110" a70010 0x100
+ad "jsr 0x0110" a80010 0x100
+ad "invokevirtual #16" b60010 0x100
+a "invokevirtual 0xffff" b6ffff
+ad "getstatic #16" b20010 0x100
+ad "getfield #16" b40010 0x100
+ad "checkcast #16" c00010 0x100
+ad "instanceof #16" c10010 0x100
+a "getstatic 0xffff" b2ffff
+ad "multianewarray #4660 2" c5123402
+ad "goto_w 0x20000" c800020000
+a "invokedynamic 0 16 0 0" ba00100000
+a "bipush 256" -
+a "bipush -129" -
+a "bipush missing" -
+a "sipush 0x12345" -
+a "ldc 256" -
+a "ldc_w 0x12345" -
+a "goto 0x8000" -
+a "goto 0x80 0" -
+a "goto 0x80,0" -
+a "goto_w 0x80000000" -
+a "iload 256" -
+a "iinc 1" -
+a "iinc 1 256" -
+a "invokevirtual 0x12345" -
+a "invokedynamic 0 16 0 0 5" -
+a "multianewarray 0x1234" -
+a "nop 5" -
+a "return 1" -
+a "iconst_0 3" -

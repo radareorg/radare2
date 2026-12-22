@@ -289,7 +289,7 @@ static ut32 r_cmd_get_num_classname_str_occ(const char *str, const char *match_m
 		return 0;
 	}
 	result = str;
-	while (result && *result && (result - str < len)) {
+	while (result && *result) {
 		result = strstr (result, match_me);
 		if (result) {
 			R_LOG_DEBUG ("result: %s", result);
@@ -673,8 +673,16 @@ static char *r_cmd_replace_name(RCore *core, const char *s_new, ut32 replace_len
 		ut32 consumed = 0;
 		const char *next = r_cmd_get_next_classname_str (buffer + consumed, s_old);
 		R_LOG_DEBUG ("Replacing \"%s\" with \"%s\" in: %s", s_old, s_new, buffer);
-		result = malloc (num_occurrences * replace_len + buf_len);
-		memset (result, 0, num_occurrences * replace_len + buf_len);
+		// every occurrence trades match_len bytes for replace_len ones
+		const ut64 result_len = buf_len + (ut64)num_occurrences * replace_len - (ut64)num_occurrences * match_len;
+		if (result_len > UT16_MAX) {
+			R_LOG_ERROR ("The renamed constant does not fit in a Utf8 entry");
+			return NULL;
+		}
+		result = calloc (1, result_len + 1);
+		if (!result) {
+			return NULL;
+		}
 		p_result = result;
 		while (next && consumed < buf_len) {
 			// replace up to next
@@ -1618,14 +1626,21 @@ static bool r_cmd_java_print_class_definitions(RCore *core, RBinJavaObj *obj) {
 }
 
 static RList *r_cmd_java_get_bin_obj_list(RAnal *anal) {
-	RBinJavaObj *bin_obj = (RBinJavaObj *)r_cmd_java_get_bin_obj (anal);
-	// See libr/bin/p/bin_java.c to see what is happening here.  The original intention
-	// was to use a shared global db variable from shlr/java/class.c, but the
-	// BIN_OBJS_ADDRS variable kept getting corrupted on Mac, so I (deeso) switched the
-	// way the access to the db was taking place by using the bin_obj as a proxy back
-	// to the BIN_OBJS_ADDRS which is instantiated in libr/bin/p/bin_java.c
-	// not the easiest way to make sausage, but its getting made.
-	return r_bin_java_get_bin_obj_list_thru_obj (bin_obj);
+	RBin *bin = anal? anal->binb.bin: NULL;
+	if (!bin) {
+		return NULL;
+	}
+	// walk the files RBin keeps open instead of trusting addresses stored in the sdb
+	RList *the_list = r_list_new ();
+	RListIter *iter;
+	RBinFile *bf;
+	r_list_foreach (bin->binfiles, iter, bf) {
+		RBinPlugin *plugin = R_UNWRAP3 (bf, bo, plugin);
+		if (plugin && !strcmp (plugin->meta.name, "java") && bf->bo->bin_obj) {
+			r_list_append (the_list, bf->bo->bin_obj);
+		}
+	}
+	return the_list;
 }
 
 static RBinJavaObj *r_cmd_java_get_bin_obj(RAnal *anal) {

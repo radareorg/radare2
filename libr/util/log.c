@@ -4,6 +4,7 @@
 
 #include <r_core.h>
 #include <stdarg.h>
+#include "str_priv.h"
 
 static R_TH_LOCAL RLog *rlog = NULL;
 typedef struct r_log_cbuser_t {
@@ -236,6 +237,7 @@ R_API void r_log_vmessage(RLogLevel level, const char *origin, const char *func,
 		return;
 	}
 	vsnprintf (out, sizeof (out), fmt, ap);
+	str_filter_controls (out, "\t", '.');
 	if (rlog->cbs && log_run_callbacks (level, origin, out)) {
 		return;
 	}
@@ -316,14 +318,13 @@ R_API void r_log_del_callback(RLogCallback cb) {
 			R_LOG_ERROR ("cannot delete log callback while iterating");
 			return;
 		}
-		size_t i = 0;
+		// registrations of the same callback nest, remove the most recent one
 		RLogCallbackUser *p;
-		R_VEC_FOREACH (rlog->cbs, p) {
+		R_VEC_FOREACH_PREV (rlog->cbs, p) {
 			if (cb == p->cb) {
-				RVecRLogCallbackUser_remove (rlog->cbs, i);
+				RVecRLogCallbackUser_remove (rlog->cbs, p - rlog->cbs->_start);
 				return;
 			}
-			i++;
 		}
 	}
 }

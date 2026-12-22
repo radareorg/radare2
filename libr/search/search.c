@@ -83,7 +83,8 @@ R_API int r_search_set_mode(RSearch *s, int mode) {
 		|| !(flags & R_SEARCH_ORDERED))) {
 		return false;
 	}
-	if (((s->mode ^ mode) & R_SEARCH_ORDERED) && s->datafree) {
+	const bool regexp = s->mode == R_SEARCH_REGEXP || mode == R_SEARCH_REGEXP;
+	if ((regexp || ((s->mode ^ mode) & R_SEARCH_ORDERED)) && s->datafree) {
 		s->datafree (s->data);
 		s->data = NULL;
 	}
@@ -118,7 +119,7 @@ R_API int r_search_set_mode(RSearch *s, int mode) {
 
 R_API void r_search_begin(RSearch *s) {
 	R_RETURN_IF_FAIL (s);
-	if ((s->mode & R_SEARCH_ORDERED) && s->datafree) {
+	if (((s->mode & R_SEARCH_ORDERED) || s->mode == R_SEARCH_REGEXP) && s->datafree) {
 		s->datafree (s->data);
 		s->data = NULL;
 	}

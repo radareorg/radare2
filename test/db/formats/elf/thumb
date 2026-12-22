@@ -70,7 +70,7 @@ mov r5, r0
 mov r6, r1
 mov r7, r2
 ldr r8, [0x00008494]
-bl sym._init
+bl entry.init1
 ldr r3, [0x00008498]
 --
 push {r7, lr}

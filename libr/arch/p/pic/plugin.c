@@ -161,32 +161,24 @@ INST_HANDLER (SUBWF) {
 	pic_midrange_store_result (op, args);
 }
 
-INST_HANDLER (DECFSZ) {
+static void pic_midrange_skip_zero(RAnalOp *op, ut64 addr, const PicMidrangeOpArgsVal *args, char arithmetic) {
 	op->type = R_ANAL_OP_TYPE_CJMP;
 	op->jump = addr + 4;
 	op->fail = addr + 2;
 	if (args->d) {
-		ef ("0x01," PIC_MIDRANGE_ESIL_BSR_ADDR ",-=[1],", args->f);
+		ef ("1," PIC_MIDRANGE_ESIL_BSR_ADDR ",%c=[1],", args->f, arithmetic);
 	} else {
-		ef ("0x01," PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],-,wreg,=,",
-		    args->f);
+		ef ("1," PIC_MIDRANGE_ESIL_FVAL ",%c,wreg,=,", args->f, arithmetic);
 	}
-	ef (PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],!,?{,0x%" PFMT64x ",pc,=,},", args->f,
-	    op->jump);
+	ef ("$z,?{,0x%" PFMT64x ",pc,=,},", op->jump);
+}
+
+INST_HANDLER (DECFSZ) {
+	pic_midrange_skip_zero (op, addr, args, '-');
 }
 
 INST_HANDLER (INCFSZ) {
-	op->type = R_ANAL_OP_TYPE_CJMP;
-	op->jump = addr + 4;
-	op->fail = addr + 2;
-	if (args->d) {
-		ef ("0x01," PIC_MIDRANGE_ESIL_BSR_ADDR ",+=[1],", args->f);
-	} else {
-		ef ("0x01," PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],+,wreg,=,",
-		    args->f);
-	}
-	ef (PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],!,?{,0x%" PFMT64x ",pc,=,},", args->f,
-	    op->jump);
+	pic_midrange_skip_zero (op, addr, args, '+');
 }
 
 INST_HANDLER (INCF) {
@@ -789,7 +781,7 @@ static int anal_pic_pic18_op(RAnalOp *op, ut64 addr, const ut8 *buf, int len) {
 	case 0x9: //iorlw
 		op->type = R_ANAL_OP_TYPE_OR;
 		op->cycles = 1;
-		r_strbuf_setf (&op->esil, "0x%x,wreg,^=,$z,z,:=,7,$s,n,:=,", b & 0xff);
+		r_strbuf_setf (&op->esil, "0x%x,wreg,|=,$z,z,:=,7,$s,n,:=,", b & 0xff);
 		return op->size;
 	case 0x8: //sublw
 		op->type = R_ANAL_OP_TYPE_SUB;
@@ -955,7 +947,7 @@ static char *anal_pic_midrange_set_reg_profile(void) {
 
 static char *anal_pic_pic18_set_reg_profile(void) {
 	const char * const p =
-		"#pc lives in nowhere actually"
+		"#pc lives in nowhere actually\n"
 		"=PC	pc\n"
 		"=SP	tos\n"
 		"=A0	porta\n"

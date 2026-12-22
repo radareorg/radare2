@@ -1,0 +1,456 @@
+NAME=Amiga OFS autodetection and case-insensitive directory lookup
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+mn /root
+mdq /root
+mij /root/docs/README
+mcj /root/Empty
+miej /root/Docs/ReadMe
+EOF2
+EXPECT=<<EOF2
+Filesystem Type: Amiga OFS (DOS0)
+Volume Label: R2Disk
+Root Block: 880
+Block Size: 512
+Data Bytes per Block: 488
+Total Blocks: 1760
+Docs/
+Note
+Large
+Empty
+{"name":"ReadMe","type":"file","size":16,"id":867,"offset":444440,"flags":0,"time":1116462303}
+{"size":0,"offset":0,"hex":""}
+{"ranges":[{"logical":0,"physical":444440,"size":16,"flags":2}],"status":"complete","flags":0}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga OFS skips data headers across the first extension and reads to EOF
+FILE=bins/fs/amiga/ofs.adf
+ARGS=-n
+CMDS=<<EOF2
+e io.cache=true
+wx 00000000 @ 8
+m /a
+b 16
+mcj /a/Large 35128
+mcj /a/Large 39994
+EOF2
+EXPECT=<<EOF2
+{"size":40004,"offset":35128,"hex":"38396162636465663031323334353637","next_offset":35144}
+{"size":40004,"offset":39994,"hex":"616263646566454e440a"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga FFS coalesces data across runs and exposes hard and soft links
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+mie /root/Large
+b 16
+mcj /root/Large 36856
+mcj /root/Shortcut
+mcj /root/Alias
+EOF2
+EXPECT=<<EOF2
+0x00000000 0x0006ce00 4608 0x2
+0x00001200 0x0006e400 32256 0x2
+0x00009000 0x00076400 3140 0x2
+{"size":40004,"offset":36856,"hex":"38396162636465663031323334353637","next_offset":36872}
+{"size":11,"offset":0,"hex":"446f63732f526561644d65"}
+{"size":16,"offset":0,"hex":"4e617469766520416d696761444f530a"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga DOS4 directory caches and international case folding
+FILE=bins/fs/amiga/cache.adf
+CMDS=<<EOF2
+mcj /root/CAFÉ
+mdq /root/Docs
+EOF2
+EXPECT=<<EOF2
+{"size":8,"offset":0,"hex":"4c6174696e2d310a"}
+ReadMe
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga DOS7 long filenames
+FILE=bins/fs/amiga/long.adf
+CMDS=<<EOF2
+mcj "/root/A long filename beyond thirty characters"
+EOF2
+EXPECT=<<EOF2
+{"size":10,"offset":0,"hex":"4c6f6e67206e616d650a"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga OFS excludes damaged data from extents
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00 @ 0x6c818
+miej /root/Docs/ReadMe
+EOF2
+EXPECT=<<EOF2
+{"ranges":[],"status":"partial","flags":4}
+EOF2
+EXPECT_ERR=<<EOF2
+ERROR: Filesystem range enumeration: partial
+EOF2
+RUN
+
+NAME=Amiga OFS recovers deleted directories and children by header block
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+mdxr /root
+mdxj /root 958
+mgx /root 959 -
+miej /root 961
+mgxj /root 961 chain 480
+mfoj /root 0x78418
+mfoj /root 0x6c818
+EOF2
+EXPECT=<<EOF2
+0x3c1 f 515 /root/Docs/Lost
+0x3bc f 13 /root/Note
+0x3be d 0 /root/Gone
+0x3bf f 14 /root/Gone/Child
+[{"type":"file","size":14,"name":"Child","id":959,"deleted":true,"flags":3}]
+Deleted child
+{"ranges":[{"logical":0,"physical":492568,"size":488,"flags":1},{"logical":488,"physical":493080,"size":27,"flags":1}],"status":"complete","flags":3}
+{"status":"complete","flags":3,"available":515,"complete":true,"size":515,"offset":480,"hex":"4163726f73732074776f20626c6f636b732c20612064656c657465642066696c652e0a"}
+{"offset":492568,"live":[],"deleted":["/root/Docs/Lost"]}
+{"offset":444440,"live":["/root/Docs/ReadMe"],"deleted":[]}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga FFS distinguishes chained and inferred contiguous extents
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+mdx /root/Docs
+mie /root 960
+mie /root 960 contiguous
+mgxj /root 960 chain 480
+mfuj /root orphan
+EOF2
+EXPECT=<<EOF2
+x 0x3c0 Lost
+0x00000000 0x00078200 515 0x1
+0x00000000 0x00078200 515 0x21
+{"status":"complete","flags":3,"available":515,"complete":true,"size":515,"offset":480,"hex":"4163726f73732074776f20626c6f636b732c20612064656c657465642066696c652e0a"}
+{"ranges":[],"status":"complete"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga DOS4 excludes directory caches and file lists from orphan space
+FILE=bins/fs/amiga/cache.adf
+CMDS=<<EOF2
+mfuj /root orphan
+mdx /root 0
+EOF2
+EXPECT=<<EOF2
+{"ranges":[],"status":"complete"}
+x 0x3c0 Note
+x 0x3c2 Gone
+x 0x3c4 Child
+x 0x3c6 Lost
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga OFS searches file slack, free blocks and deleted data separately
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e fs.cwd=/root
+e search.verbose=false
+e search.in=fs.slack
+/xj 534c41434b2d5232
+e search.in=fs.free
+/xj 465245452d5232
+e search.in=fs.deleted
+/xj 44656c65746564206368696c64
+EOF2
+EXPECT=<<EOF2
+[{"addr":444456,"type":"hexpair","data":"534c41434b2d5232"}]
+[{"addr":51200,"type":"hexpair","data":"465245452d5232"}]
+[{"addr":491544,"type":"hexpair","data":"44656c65746564206368696c64"}]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga FFS rejects reused blocks in both recovery modes
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx fffffffe @ 0x6e27c
+wx 02000080 @ 0x6e200
+mfuj /root orphan
+mgxj /root 960 chain 510
+mgxj /root 960 contiguous 510
+EOF2
+EXPECT=<<EOF2
+{"ranges":[{"logical":492544,"physical":492544,"size":512,"flags":6}],"status":"complete"}
+{"status":"partial","flags":15,"available":512,"complete":false,"size":515,"offset":510,"hex":"696c"}
+{"status":"partial","flags":15,"available":512,"complete":false,"size":515,"offset":510,"hex":"696c"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga damaged bitmap prevents deleted recovery but leaves live files readable
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00 @ 0x6e204
+mfuj /root unknown
+e fs.cwd=/root
+e search.in=fs.unknown
+/xj 465245452d5232
+m:carve~Child
+mgxj /root 959
+mcj /root/Note
+EOF2
+EXPECT=<<EOF2
+{"ranges":[{"logical":1024,"physical":1024,"size":900096,"flags":16}],"status":"complete"}
+[{"addr":51200,"type":"hexpair","data":"465245452d5232"}]
+1116462303 unknown 0x77e00 958/959 14 0:0 0x0 Child
+{"size":13,"offset":0,"hex":"43757272656e74206e6f74650a"}
+EOF2
+EXPECT_ERR=<<EOF2
+ERROR: Cannot open a recoverable file entry
+EOF2
+RUN
+
+NAME=Amiga FFS distinguishes same-path evidence from exact retained headers
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+miv /root/NOTE
+miv /root/Docs/lost
+miv /root 955
+mgv `mivj /root/Note~{versions[1].ref}` -
+mcvj /root/Note 0~{hex}
+mcvj /root/Note 1~{hex}
+EOF2
+EXPECT=<<EOF2
+current identity object=1282 size=13 id=0x502
+catalog path_only object=955 size=13 id=0x3bb
+catalog path_only object=960 size=515 id=0x3c0
+catalog identity object=955 size=13 id=0x3bb
+Earlier note
+43757272656e74206e6f74650a
+4561726c696572206e6f74650a
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga OFS recovers a missing deleted pointer using the checked data chain
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00000000 @ 0x78330
+wx 87b35823 @ 0x78214
+mgxj /root 961 chain 488
+wx 00 @ 0x78618
+mgxj /root 961 chain 480
+EOF2
+EXPECT=<<EOF2
+{"status":"complete","flags":3,"available":515,"complete":true,"size":515,"offset":488,"hex":"776f20626c6f636b732c20612064656c657465642066696c652e0a"}
+{"status":"partial","flags":7,"available":488,"complete":false,"size":515,"offset":480,"hex":"4163726f73732074"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga OFS reads intact blocks even when unrelated data is corrupt
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx ff @ 0x6ce18
+mcj /root/Large 39994
+mgxj /root 959
+EOF2
+EXPECT=<<EOF2
+{"size":40004,"offset":39994,"hex":"616263646566454e440a"}
+{"status":"complete","flags":3,"available":14,"complete":true,"size":14,"offset":0,"hex":"44656c65746564206368696c640a"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga FFS hard link keeps an unlisted target and its data live
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00000000 @ 0x6c428
+wx 88bb6208 @ 0x6c414
+mcj /root/Alias
+mfoj /root 0x6c800
+mfuj /root orphan
+EOF2
+EXPECT=<<EOF2
+{"size":16,"offset":0,"hex":"4e617469766520416d696761444f530a"}
+{"offset":444416,"live":["/root/Alias"],"deleted":[]}
+{"ranges":[],"status":"complete"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga OFS finds deleted subtrees after losing their parent
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+e fs.cwd=/root
+e search.verbose=false
+e search.in=fs.deleted
+wx 000003bd @ 0x77df4
+wx 96b85df2 @ 0x77c14
+mdxr /root
+wx 00000000 @ 0x77c00
+mdxj /root 0x100000000
+mfoj /root 0x78018
+/xj 44656c65746564206368696c64
+EOF2
+EXPECT=<<EOF2
+0x3c1 f 515 /root/Docs/Lost
+0x3bc f 13 /root/Note
+0x100000000 d 0 /root/[detached]
+0x3be d 0 /root/[detached]/Gone
+0x3bf f 14 /root/[detached]/Gone/Child
+[{"type":"file","size":14,"name":"Child","id":959,"deleted":true,"flags":3}]
+{"offset":491544,"live":[],"deleted":["/root/[detached]/Child"]}
+[{"addr":491544,"type":"hexpair","data":"44656c65746564206368696c64"}]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga OFS checks the data chain when a retained table names a stale block
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 000003c4 @ 0x78330
+wx 87b3545f @ 0x78214
+mgxj /root 961 chain 480
+mfoj /root 0x78618
+wx 00 @ 0x78618
+mgxj /root 961 chain 480
+EOF2
+EXPECT=<<EOF2
+{"status":"complete","flags":3,"available":515,"complete":true,"size":515,"offset":480,"hex":"4163726f73732074776f20626c6f636b732c20612064656c657465642066696c652e0a"}
+{"offset":493080,"live":[],"deleted":["/root/Docs/Lost"]}
+{"status":"partial","flags":7,"available":488,"complete":false,"size":515,"offset":480,"hex":"4163726f73732074"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga OFS deleted search skips damaged data and keeps validated later blocks
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+e fs.cwd=/root
+e search.verbose=false
+e search.in=fs.deleted
+wx 00 @ 0x78418
+mgxj /root 961
+/xj 4163726f73732074
+/xj 776f20626c6f636b73
+e search.in=fs.free
+/xj 4163726f73732074
+EOF2
+EXPECT=<<EOF2
+{"status":"partial","flags":7,"available":0,"complete":false,"size":515,"offset":0,"hex":""}
+[]
+[{"addr":493080,"type":"hexpair","data":"776f20626c6f636b73"}]
+[{"addr":493048,"type":"hexpair","data":"4163726f73732074"}]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga FFS reports a stale deleted claim without recovering live bytes
+FILE=bins/fs/amiga/ffs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00000364 @ 0x78130
+wx 87b354c2 @ 0x78014
+mfoj /root 0x6c800
+mfoj /root 0x6c803
+mgxj /root 960 chain 510
+e fs.cwd=/root
+e search.verbose=false
+e search.in=fs.deleted
+/xj 4e6174
+EOF2
+EXPECT=<<EOF2
+{"offset":444416,"live":["/root/Alias","/root/Docs/ReadMe"],"deleted":["/root/Docs/Lost"]}
+{"offset":444419,"live":["/root/Alias","/root/Docs/ReadMe"],"deleted":[]}
+{"status":"partial","flags":15,"available":512,"complete":false,"size":515,"offset":510,"hex":"696c"}
+[]
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=Amiga OFS excludes corrupt final blocks from slack without losing ownership
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 00 @ 0x6c818
+mfuj /root slack
+mfuj /root orphan
+mgxj /root 959
+EOF2
+EXPECT=<<EOF2
+{"ranges":[{"logical":656933,"physical":656933,"size":475,"flags":258},{"logical":489460,"physical":489460,"size":12,"flags":258}],"status":"partial"}
+{"ranges":[],"status":"complete"}
+{"status":"complete","flags":3,"available":14,"complete":true,"size":14,"offset":0,"hex":"44656c65746564206368696c640a"}
+EOF2
+EXPECT_ERR=<<EOF2
+ERROR: Filesystem range enumeration: partial
+EOF2
+RUN
+
+NAME=Amiga OFS only reports allocated slack when the bitmap agrees
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 0400007b @ 0x6e200
+wx 00000004 @ 0x6e270
+mfuj /root unknown
+mfuj /root slack
+wx 00 @ 0x6e204
+mfuj /root slack
+EOF2
+EXPECT=<<EOF2
+{"ranges":[{"logical":444416,"physical":444416,"size":512,"flags":16}],"status":"complete"}
+{"ranges":[{"logical":656933,"physical":656933,"size":475,"flags":258},{"logical":489460,"physical":489460,"size":12,"flags":258}],"status":"partial"}
+{"ranges":[],"status":"partial"}
+EOF2
+EXPECT_ERR=<<EOF2
+ERROR: Filesystem range enumeration: partial
+ERROR: Filesystem range enumeration: partial
+EOF2
+RUN
+
+NAME=Amiga OFS salvage checks both the linked successor and the file table
+FILE=bins/fs/amiga/ofs.adf
+CMDS=<<EOF2
+e io.cache=true
+wx 000003c4e1bffa67 @ 0x78410
+mgxj /root 961 chain 480
+mfoj /root 0x78618
+miej /root 961 salvage
+mgxj /root 961 salvage 488
+wx 000003c3e1bffa68 @ 0x78410
+wx 000003c4 @ 0x78330
+wx 87b3545f @ 0x78214
+mgxj /root 961 salvage 488
+EOF2
+EXPECT=<<EOF2
+{"status":"partial","flags":7,"available":488,"complete":false,"size":515,"offset":480,"hex":"4163726f73732074"}
+{"offset":493080,"live":[],"deleted":["/root/Docs/Lost"]}
+{"ranges":[{"logical":0,"physical":492568,"size":488,"flags":1},{"logical":488,"physical":493080,"size":27,"flags":1}],"status":"complete","flags":3}
+{"status":"complete","flags":3,"available":27,"complete":false,"size":515,"offset":488,"hex":"776f20626c6f636b732c20612064656c657465642066696c652e0a"}
+{"status":"complete","flags":3,"available":27,"complete":false,"size":515,"offset":488,"hex":"776f20626c6f636b732c20612064656c657465642066696c652e0a"}
+EOF2
+EXPECT_ERR=
+RUN

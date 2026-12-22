@@ -13,6 +13,12 @@
 0	string BZh21AY&SY	bzip2 compressed data, block size = 200k
 0	string BZh11AY&SY	bzip2 compressed data, block size = 100k
 
+# LZ4 frame (version 01) and Zstandard frame
+0	string	\x04\x22\x4d\x18
+>4	byte&0xc0	0x40	LZ4 compressed data
+0	string	\x28\xb5\x2f\xfd
+>4	byte&0x08	0	Zstandard compressed data
+
 # LZO
 0	string		\211LZO\000\015\012\032\012	LZO compressed data
 
@@ -109,17 +115,18 @@
 >6	byte&0x10	0				single-block stream
 >6	byte&0x10	0x10			multi-block stream
 
-## LZMA BE
-0        byte >0x5a
->0        byte <0x5e
->>5        belong 0xffffffff
->>>1        belong    >0
->>>>1        ubelong   <0xfffff
->>>>>1        belong    x        LZMA BE compressed data dictionary size: %d bytes
->>6      byte 0xff
->>>1     lelong    0x800000
->>>>5    ulelong   <0xfffffff
->>>>>5   lelong    x        LZMA LE compressed data dictionary size: %d bytes
+# LZMA-Alone encodes the dictionary at bytes 1..4 in little-endian order.
+0	byte	>0x5a
+>0	byte	<0x5e
+>>12	byte	x
+>>>5	belong	0xffffffff
+>>>>1	belong	>0
+>>>>>1	ubelong	<0xfffff
+>>>>>>1	ulelong	x	LZMA compressed data, dictionary size: %u bytes
+>>>6	byte	0xff
+>>>>1	lelong	0x800000
+>>>>>5	ulelong	<0xfffffff
+>>>>>>1	ulelong	x	LZMA compressed data, dictionary size: %u bytes
 #0	byte	&0
 #>0	byte	<0x5f
 #>>0	byte	>0x5a

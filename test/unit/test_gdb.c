@@ -1712,7 +1712,8 @@ static bool test_gdb_target_xml_names(void) {
 	mu_assert_null (strpbrk (profile, ";!`|&$"), "no command characters in profile");
 	mu_assert_notnull (strstr (profile, "gpr\trax\t.64\t.0\t0\t"), "plain register name kept");
 	mu_assert_notnull (strstr (profile, "gpr\tr15__id\t.64\t.64\t0\t"), "register name filtered");
-	mu_assert_notnull (strstr (profile, "gpr\tZF__id\t.1\t.134\t0\n"), "flag field name filtered");
+	mu_assert_notnull (strstr (profile, "gpr\tzf__id\t.1\t.134\t0\n"), "flag field name filtered");
+	mu_assert_notnull (strstr (profile, "gpr\tcf\t.1\t.128\t0\n"), "flag field name lowercased for esil");
 	mu_assert_notnull (strstr (profile, "=PC\trip\n"), "pc alias");
 	mu_assert_streq (g.target.osabi, "GNU/Linux", "retain the OS ABI");
 	mu_assert_notnull (strstr (profile, "vec256\tv0\t.256\t.256\t32\t"), "honor vector width and type");

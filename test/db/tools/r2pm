@@ -290,6 +290,28 @@ ERROR: Option '-i' requires one or more packages
 EOF
 RUN
 
+NAME=r2pm install reports missing package once
+FILE=malloc://512
+CMDS=<<EOF
+%R2PM_DBDIR=scripts/r2pm/radare2-pm/db
+%R2PM_GITDIR=scripts/r2pm
+%R2PM_OFFLINE=1
+%R2_LOG_LEVEL=3
+r2pm -ci r2pm-nonexistent-package
+?vi $?
+r2pm -bui r2pm-nonexistent-package
+?vi $?
+EOF
+EXPECT=<<EOF
+1
+1
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot find package: r2pm-nonexistent-package
+ERROR: Cannot find package: r2pm-nonexistent-package
+EOF
+RUN
+
 NAME=r2pm -u requires package
 FILE=malloc://512
 CMDS=!r2pm -u
@@ -423,6 +445,27 @@ EXPECT=
 EXPECT_ERR=<<EOF
 ERROR: Option '-R' requires one or more packages
 EOF
+RUN
+
+NAME=r2pm -R prints the reload block
+FILE=-
+CMDS=<<EOF
+%R2PM_DBDIR=scripts/r2pm/radare2-pm/db
+%R2PM_OFFLINE=1
+%R2_LOG_LEVEL=1
+r2pm -R reload
+r2pm -R depok
+r2pm -R reload reload
+EOF
+EXPECT=<<EOF
+L -core_demo
+L core_demo.so
+L -core_demo
+L core_demo.so
+L -core_demo
+L core_demo.so
+EOF
+EXPECT_ERR=
 RUN
 
 NAME=r2pm -c requires package or -cp
@@ -664,12 +707,14 @@ rmrf r2pm-deps-r2r
 %R2_LOG_LEVEL=1
 r2pm -qi depapp
 r2pm -qi depapp
+r2pm -qci depapp
 r2pm -qi depbroken
 r2pm -ql
 rmrf r2pm-deps-r2r
 EOF
 EXPECT=<<EOF
 install-depok-0
+install-depapp-0
 install-depapp-0
 install-depapp-0
 install-depfail-0
@@ -679,6 +724,112 @@ EOF
 EXPECT_ERR=<<EOF
 ERROR: Cannot install depfail, required by depbroken
 EOF
+RUN
+
+NAME=r2pm checks package versions before rebuilding dependencies
+REQUIRE=unix
+FILE=malloc://512
+CMDS=<<EOF
+rmrf r2pm-deps-version-r2r
+%R2PM_DBDIR=scripts/r2pm/radare2-pm/db
+%R2PM_GITDIR=r2pm-deps-version-r2r/git
+%XDG_DATA_HOME=r2pm-deps-version-r2r/data
+%R2PM_OFFLINE=1
+%R2_LOG_LEVEL=1
+r2pm -qi depversion
+r2pm -qci depversion
+r2pm -qi depversionfail
+?vi
+r2pm -ql
+rmrf r2pm-deps-version-r2r
+EOF
+EXPECT=<<EOF
+install-depok-0
+install-depversion
+install-depversion
+1
+depok
+depversion
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot satisfy depok>1.10, required by depversionfail (installed: 1.10.0, available: 1.10.0)
+EOF
+RUN
+
+NAME=r2pm rejects dependency cycles and requirements in R2PM_DEPS
+REQUIRE=unix
+FILE=malloc://512
+CMDS=<<EOF
+rmrf r2pm-deps-invalid-r2r
+%R2PM_DBDIR=scripts/r2pm/radare2-pm/db
+%R2PM_GITDIR=r2pm-deps-invalid-r2r/git
+%XDG_DATA_HOME=r2pm-deps-invalid-r2r/data
+%R2PM_OFFLINE=1
+%R2_LOG_LEVEL=1
+r2pm -qi depcycle
+?vi
+r2pm -qi depplain
+?vi
+r2pm -ql
+rmrf r2pm-deps-invalid-r2r
+EOF
+EXPECT=<<EOF
+1
+1
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Dependency cycle through 'depcycle'
+ERROR: Cannot install depcycleback, required by depcycle
+ERROR: Dependency 'depok>=1.9' in depplain needs R2PM_REQUIRES
+EOF
+RUN
+
+NAME=r2pm rejects a cached tarball from another release
+REQUIRE=unix
+FILE=malloc://512
+CMDS=<<EOF
+rmrf r2pm-tarball-r2r
+%R2PM_DBDIR=scripts/r2pm/radare2-pm/db
+%R2PM_GITDIR=r2pm-tarball-r2r/git
+%XDG_DATA_HOME=r2pm-tarball-r2r/data
+%R2PM_OFFLINE=1
+%R2_LOG_LEVEL=1
+mkdir -p r2pm-tarball-r2r/git/deptarball
+r2pm -qi deptarball
+?vi
+r2pm -ql
+rmrf r2pm-tarball-r2r
+EOF
+EXPECT=<<EOF
+1
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cached source for deptarball does not match its recipe
+ERROR: Cannot clone deptarball
+EOF
+RUN
+
+NAME=r2pm -cu uninstalls and then cleans the sources
+REQUIRE=unix
+FILE=malloc://512
+CMDS=<<EOF
+rmrf r2pm-clean-uninstall-r2r
+%R2PM_DBDIR=scripts/r2pm/radare2-pm/db
+%R2PM_GITDIR=r2pm-clean-uninstall-r2r/git
+%XDG_DATA_HOME=r2pm-clean-uninstall-r2r/data
+%R2PM_OFFLINE=1
+%R2_LOG_LEVEL=1
+mkdir -p r2pm-clean-uninstall-r2r/git/depcycle/src
+r2pm -cu depcycle
+?vi
+ls -q r2pm-clean-uninstall-r2r/git
+rmrf r2pm-clean-uninstall-r2r
+EOF
+EXPECT=<<EOF
+uninstall-depcycle
+0
+EOF
+EXPECT_ERR=
 RUN
 
 NAME=r2pm installs dependencies globally with the package

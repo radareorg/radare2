@@ -541,18 +541,18 @@ static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
 			sec->unpack = sec->lenUnpack > 0 ? malloc (sec->lenUnpack) : NULL;
 			if (!pac || (sec->lenUnpack > 0 && !sec->unpack)) {
 				free (pac);
-				free (sec->unpack);
+				R_FREE (sec->unpack);
 				return false;
 			}
 			st64 n = r_buf_read_at (bf->buf, sec->offset, pac, paclen);
 			if (n != paclen) {
 				free (pac);
-				free (sec->unpack);
+				R_FREE (sec->unpack);
 				return false;
 			}
 			if (unpack_pidata (sec->unpack, sec->lenUnpack, pac, paclen)) {
 				free (pac);
-				free (sec->unpack);
+				R_FREE (sec->unpack);
 				return false;
 			}
 			free (pac);
@@ -836,7 +836,9 @@ static RList *libs(RBinFile *bf) {
 		ut32 at = pef->ldrsec + 56 + 24 * i;
 		ut32 libNamePtr = r_buf_read_be32_at (bf->buf, at);
 		char *name = r_buf_get_string (bf->buf, pef->ldrsec + loaderStringsOffset + libNamePtr);
-		r_list_append (ret, name);
+		if (name) {
+			r_list_append (ret, name);
+		}
 	}
 	return ret;
 }

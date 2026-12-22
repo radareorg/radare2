@@ -3,21 +3,33 @@
 #include <r_flag.h>
 #include <r_cons.h>
 #include <r_lib.h>
+#include <sdb/ht_pu.h>
+#include "../util/cmd_priv.h"
+#include "../util/str_priv.h"
 
 R_LIB_VERSION (r_flag);
 
 #define IS_FI_NOTIN_SPACE(f, i) (r_flag_space_cur (f) && (i)->space != r_flag_space_cur (f))
 #define IS_FI_IN_SPACE(fi, sp) (!(sp) || (fi)->space == (sp))
 #define STRDUP_OR_NULL(s) (!R_STR_ISEMPTY (s)? strdup (s): NULL)
-#define FLAG_NAME_STACK_BUFSZ 1024
 
-static bool flag_count_foreach(RFlagItem *fi, void *user);
+typedef union flag_slot_t {
+	RFlagsAtOffset at;
+	union flag_slot_t *next;
+} FlagSlot;
 
-typedef struct r_flag_filtered_name_t {
-	const char *name;
-	char *heap;
-	char stack[FLAG_NAME_STACK_BUFSZ];
-} RFlagFilteredName;
+typedef struct {
+	RFlag flags;
+	HtPU *suffixes;
+	FlagSlot *available;
+} RFlagPrivate;
+
+// Removing or renaming a flag can free an earlier suffix.
+static void reset_suffixes(RFlag *f) {
+	RFlagPrivate *priv = (RFlagPrivate *)f;
+	ht_pu_free (priv->suffixes);
+	priv->suffixes = NULL;
+}
 
 static const char *str_callback(RNum *user, ut64 addr, bool *ok) {
 	if (ok) {
@@ -37,62 +49,10 @@ static const char *str_callback(RNum *user, ut64 addr, bool *ok) {
 	return NULL;
 }
 
-/* RFlagsAtOffset.flags starts out backed by the inline_flag slot inside the
- * struct, so an address holding a single flag costs no extra allocation and
- * no extra pointer hop. The vector only moves to the heap when a second flag
- * lands on the same address, and it never moves back. These helpers are the
- * only code allowed to touch the storage of that vector */
-static inline bool flags_at_is_inline(const RFlagsAtOffset *fa) {
-	return fa->flags._start == &fa->inline_flag;
-}
-
-static void flags_at_init(RFlagsAtOffset *fa, ut64 addr) {
-	fa->addr = addr;
-	fa->inline_flag = NULL;
-	fa->flags._start = &fa->inline_flag;
-	fa->flags._end = fa->flags._start;
-	fa->flags._capacity = 1;
-}
-
-static void flags_at_fini(RFlagsAtOffset *fa) {
-	if (!flags_at_is_inline (fa)) {
-		RVecFlagItemPtr_fini (&fa->flags);
-	}
-}
-
-static bool flags_at_push(RFlagsAtOffset *fa, RFlagItem *fi) {
-	if (flags_at_is_inline (fa)) {
-		if (fa->flags._start == fa->flags._end) {
-			fa->inline_flag = fi;
-			fa->flags._end = fa->flags._start + 1;
-			return true;
-		}
-		// second flag at this address: move the vector to the heap. Two
-		// slots cover the common symbol plus function pair, and a third
-		// flag grows the vector as usual
-		RFlagItem **buf = R_NEWS (RFlagItem *, 2);
-		if (!buf) {
-			return false;
-		}
-		buf[0] = fa->inline_flag;
-		buf[1] = fi;
-		fa->flags._start = buf;
-		fa->flags._end = buf + 2;
-		fa->flags._capacity = 2;
-		return true;
-	}
-	RFlagItem **slot = RVecFlagItemPtr_emplace_back (&fa->flags);
-	if (slot) {
-		*slot = fi;
-		return true;
-	}
-	return false;
-}
-
 static void flag_skiplist_free(void *data) {
-	if (data) {
-		flags_at_fini ((RFlagsAtOffset *)data);
-		free (data);
+	RFlagsAtOffset *fa = data;
+	if (fa->flags._start != &fa->inline_flag) {
+		RVecFlagItemPtr_fini (&fa->flags);
 	}
 }
 
@@ -130,17 +90,7 @@ static inline ut32 flag_name_hash(const char *name, size_t len) {
 }
 
 static ut32 flag_name_hashfn(const void *key) {
-	// Keep short-key updates to one hashing pass before the table's strlen.
-	const char *name = key;
-	ut32 h = CDB_HASHSTART;
-	size_t i = 0;
-	while (i < 32 && name[i]) {
-		h = (h + (h << 5)) ^ name[i++];
-	}
-	if (i < 32 || !name[i]) {
-		return h;
-	}
-	return (ut32)r_str_hash64_seed (name, i + strlen (name + i), 0);
+	return flag_name_hash (key, strlen (key));
 }
 
 static RFlagItem *flag_find_name(RFlag *f, const char *name) {
@@ -192,12 +142,7 @@ static void free_item_realname(RFlagItem *item) {
 	item->realname_pooled = false;
 }
 
-#if 0
-return the list of flag at the nearest position:
-dir == -1 -> result <= addr
-dir == 0 ->  result == addr
-dir == 1 ->  result >= addr
-#endif
+// Negative direction finds the predecessor, positive the successor, zero an exact match.
 static RFlagsAtOffset *r_flag_get_nearest_list(RFlag *f, ut64 addr, int dir) {
 	// key-based lookup: no probe element on the stack, and the traversal
 	// never dereferences an RFlagsAtOffset
@@ -231,70 +176,80 @@ static void remove_addrmap(RFlag *f, RFlagItem *item) {
 		}
 	}
 	if (flags) {
-		if (RVecFlagItemPtr_empty (&flags->flags)) {
-			r_skiplist_delete (f->by_addr, flags);
+		if (RVecFlagItemPtr_empty (&flags->flags) && r_skiplist_delete (f->by_addr, flags)) {
+			RFlagPrivate *priv = (RFlagPrivate *)f;
+			FlagSlot *slot = (FlagSlot *)flags;
+			slot->next = priv->available;
+			priv->available = slot;
 		}
 		R_DIRTY_SET (f);
 	}
 }
 
-static RFlagsAtOffset *flags_at_addr(RFlag *f, ut64 addr) {
-	if (f->mask) {
-		addr &= f->mask;
-	}
-	// a single skiplist traversal: insert a fresh element and let the
-	// skiplist hand back the existing one when the address is taken.
-	// The element is cheap to build because it needs no allocation
-	RFlagsAtOffset *res = R_NEW (RFlagsAtOffset);
-	flags_at_init (res, addr);
-	RSkipListNode *node = r_skiplist_insert (f->by_addr, res);
-	if (!node) {
-		free (res);
-		return NULL;
-	}
-	if (node->data != res) {
-		free (res);
-		return (RFlagsAtOffset *)node->data;
-	}
-	return res;
-}
-
-static bool filter_item_name(RFlag *f, RFlagFilteredName *filtered, const char * R_NONNULL name) {
-	R_RETURN_VAL_IF_FAIL (filtered && name, false);
-	filtered->name = NULL;
-	filtered->heap = NULL;
-	if (r_name_check_utf8 (name, f->utf8)) {
-		filtered->name = name;
-		return true;
-	}
-	const size_t len = strlen (name);
-	char *res;
-	if (len < sizeof (filtered->stack)) {
-		res = filtered->stack;
-		memcpy (res, name, len + 1);
-	} else {
-		res = strdup (name);
-		if (!res) {
+static bool add_addrmap(RFlag *f, RFlagItem *fi) {
+	RFlagPrivate *priv = (RFlagPrivate *)f;
+	if (!priv->available) {
+		// Keep the vector aligned without padding every name in the arena.
+		enum { BATCH = 64 };
+		FlagSlot *slots = r_arena_alloc_aligned (f->names, BATCH * sizeof (FlagSlot), 16);
+		if (!slots) {
 			return false;
 		}
-		filtered->heap = res;
+		int i;
+		for (i = 0; i < BATCH - 1; i++) {
+			slots[i].next = &slots[i + 1];
+		}
+		slots[i].next = NULL;
+		priv->available = slots;
 	}
-	r_str_trim (res);
-	r_flag_name_filter (f, res);
-	filtered->name = res;
+	FlagSlot *slot = priv->available;
+	FlagSlot *next = slot->next;
+	RFlagsAtOffset *fa = &slot->at;
+	fa->addr = f->mask? fi->addr & f->mask: fi->addr;
+	RSkipListNode *node = r_skiplist_insert (f->by_addr, fa);
+	if (node && node->data == fa) {
+		priv->available = next;
+		fa->inline_flag = fi;
+		fa->flags._start = &fa->inline_flag;
+		fa->flags._end = fa->flags._start + 1;
+		fa->flags._capacity = 1;
+		return true;
+	}
+	slot->next = next;
+	if (!node) {
+		return false;
+	}
+	fa = node->data;
+	if (fa->flags._start == &fa->inline_flag) {
+		// Only the second flag at an address needs a separate vector.
+		RFlagItem **buf = R_NEWS (RFlagItem *, 2);
+		if (!buf) {
+			return false;
+		}
+		buf[0] = fa->inline_flag;
+		fa->flags._start = buf;
+		fa->flags._end = buf + 1;
+		fa->flags._capacity = 2;
+	}
+	RFlagItem **item = RVecFlagItemPtr_emplace_back (&fa->flags);
+	if (!item) {
+		return false;
+	}
+	*item = fi;
 	return true;
 }
 
-static void filtered_item_name_fini(RFlagFilteredName *filtered) {
-	free (filtered->heap);
-}
-
-static void set_name(RFlagItem *item, char *pooled_name) {
-	R_RETURN_IF_FAIL (item && pooled_name);
-	free_item_realname (item);
-	item->name = pooled_name;
-	item->name_pooled = true;
-	item->realname = pooled_name;
+static const char *filter_item_name(RFlag *f, RStrBuf *buf, const char *name) {
+	if (r_name_check_utf8 (name, f->utf8)) {
+		return name;
+	}
+	if (!r_strbuf_set (buf, name)) {
+		return NULL;
+	}
+	char *res = r_strbuf_get (buf);
+	r_str_trim (res);
+	r_flag_name_filter (f, res);
+	return r_name_check_utf8 (res, f->utf8)? res: NULL;
 }
 
 static bool update_flag_item_addr(RFlag *f, RFlagItem *fi, ut64 newaddr, bool is_new, bool force) {
@@ -303,8 +258,7 @@ static bool update_flag_item_addr(RFlag *f, RFlagItem *fi, ut64 newaddr, bool is
 			remove_addrmap (f, fi);
 		}
 		fi->addr = newaddr;
-		RFlagsAtOffset *flagsAtOffset = flags_at_addr (f, newaddr);
-		if (flagsAtOffset && flags_at_push (flagsAtOffset, fi)) {
+		if (add_addrmap (f, fi)) {
 			R_DIRTY_SET (f);
 			return true;
 		}
@@ -312,16 +266,8 @@ static bool update_flag_item_addr(RFlag *f, RFlagItem *fi, ut64 newaddr, bool is
 	return false;
 }
 
-static bool set_flag_item_name(RFlag *f, RFlagItem *item, const RFlagFilteredName *fname, bool force R_UNUSED) {
-	R_RETURN_VAL_IF_FAIL (f && f->names && item && fname && fname->name, false);
-	if (item->name && !strcmp (item->name, fname->name)) {
-		return false;
-	}
-	RFlagItem *existing = flag_find_name (f, fname->name);
-	if (existing && existing != item) {
-		return false;
-	}
-	char *pooled = r_arena_push_str (f->names, fname->name);
+static bool set_flag_item_name(RFlag *f, RFlagItem *item, const char *name) {
+	char *pooled = r_arena_push_str (f->names, name);
 	if (!pooled) {
 		return false;
 	}
@@ -329,28 +275,12 @@ static bool set_flag_item_name(RFlag *f, RFlagItem *item, const RFlagFilteredNam
 		? ht_pp_update_key (f->ht_name, item->name, pooled)
 		: ht_pp_insert (f->ht_name, pooled, item);
 	if (res) {
-		set_name (item, pooled);
+		free_item_realname (item);
+		item->name = pooled;
+		item->realname = pooled;
+		item->name_pooled = true;
 		R_DIRTY_SET (f);
-		return true;
 	}
-	return false;
-}
-
-static bool update_flag_item_name(RFlag *f, RFlagItem *item, const char *newname, bool force) {
-	R_RETURN_VAL_IF_FAIL (f && item && newname, false);
-	if (!force && item->name == newname) {
-		return false;
-	}
-	RFlagFilteredName fname;
-	if (!filter_item_name (f, &fname, newname)) {
-		return false;
-	}
-	if (!r_name_check_utf8 (fname.name, f->utf8)) {
-		filtered_item_name_fini (&fname);
-		return false;
-	}
-	bool res = set_flag_item_name (f, item, &fname, force);
-	filtered_item_name_fini (&fname);
 	return res;
 }
 
@@ -375,7 +305,7 @@ static HtPP *flag_ht_name_new(void) {
 }
 
 static RFlagItemMeta *flag_meta(RFlag *f, ut32 id) {
-	return (RFlagItemMeta *)ht_up_find (f->ht_meta, id, NULL);
+	return f->ht_meta->count? ht_up_find (f->ht_meta, id, NULL): NULL;
 }
 
 static RFlagItemMeta *flag_meta_new(RFlag *f, ut32 id) {
@@ -412,6 +342,12 @@ static bool unset_flags_space(RFlagItem *fi, void *user) {
 	return true;
 }
 
+static bool flag_count_foreach(RFlagItem *fi, void *user) {
+	int *count = (int *)user;
+	(*count)++;
+	return true;
+}
+
 static void count_flags_in_space(REvent *ev, int type, void *user, void *data) {
 	RSpaces *sp = (RSpaces *)ev->user;
 	RFlag *f = container_of (sp, RFlag, spaces);
@@ -433,7 +369,8 @@ static void new_spaces(RFlag *f) {
 }
 
 R_API RFlag *r_flag_new(void) {
-	RFlag *f = R_NEW0 (RFlag);
+	RFlagPrivate *priv = R_NEW0 (RFlagPrivate);
+	RFlag *f = &priv->flags;
 	f->num = r_num_new (&num_callback, &str_callback, f);
 	if (!f->num) {
 		r_flag_free (f);
@@ -443,7 +380,7 @@ R_API RFlag *r_flag_new(void) {
 	f->base = 0;
 	RVecFlagZoneItem_init (&f->zones);
 	f->tags = sdb_new0 ();
-	f->names = r_arena_new ();
+	f->names = r_arena_new_with (64 * 1024);
 	if (!f->names) {
 		r_flag_free (f);
 		return NULL;
@@ -463,8 +400,7 @@ static bool flag_ht_migrate(void *user, const void *k, const void *v) {
 	kv.key = (void *)k;
 	kv.key_len = (ut32)strlen ((const char *)k);
 	kv.value = (void *)v;
-	ht_pp_insert_kv ((HtPP *)user, &kv, false);
-	return true;
+	return ht_pp_insert_kv ((HtPP *)user, &kv, false);
 }
 
 R_API void r_flag_reserve(RFlag *f, ut64 count) {
@@ -484,6 +420,11 @@ R_API void r_flag_reserve(RFlag *f, ut64 count) {
 	}
 	nh->opt = old->opt;
 	ht_pp_foreach (old, flag_ht_migrate, nh);
+	if (nh->count != old->count) {
+		nh->opt.freefn = NULL;
+		ht_pp_free (nh);
+		return;
+	}
 	old->opt.freefn = NULL;
 	ht_pp_free (old);
 	f->ht_name = nh;
@@ -519,6 +460,7 @@ R_API void r_flag_item_free(RFlagItem *fi) {
 
 R_API void r_flag_free(RFlag *f) {
 	if (R_LIKELY (f)) {
+		reset_suffixes (f);
 		r_th_lock_free (f->lock);
 		f->lock = NULL;
 		r_skiplist_free (f->by_addr);
@@ -590,7 +532,7 @@ static bool print_flag_rad(RFlagItem *flag, void *user) {
 	}
 	if (!u->fs || flag->space != u->fs) {
 		u->fs = flag->space;
-		r_strbuf_appendf (u->sb, "fs %s\n", u->fs? u->fs->name: "*");
+		append_cmdf (u->sb, "fs %s", u->fs? u->fs->name: "*");
 	}
 	const char *cmt = r_flag_item_set_comment (u->f, flag, NULL);
 	const char *alias = r_flag_item_set_alias (u->f, flag, NULL);
@@ -604,13 +546,13 @@ static bool print_flag_rad(RFlagItem *flag, void *user) {
 		}
 	}
 	if (alias) {
-		r_strbuf_appendf (u->sb, "'fa %s %s\n", flag->name, alias);
+		append_cmdf (u->sb, "fa %s %s", flag->name, alias);
 		if (comment_b64) {
-			r_strbuf_appendf (u->sb, "'fC %s %s\n",
+			append_cmdf (u->sb, "fC %s %s",
 				flag->name, r_str_get (comment_b64));
 		}
 	} else {
-		r_strbuf_appendf (u->sb, "'f %s %" PFMT64d " 0x%08" PFMT64x "%s%s %s\n",
+		append_cmdf (u->sb, "f %s %" PFMT64d " 0x%08" PFMT64x "%s%s %s",
 			flag->name, flag->size, flag->addr,
 			u->pfx? "+": "", r_str_get (u->pfx),
 			r_str_get (comment_b64));
@@ -628,7 +570,7 @@ static bool print_flag_orig_name(RFlagItem *fi, void *user) {
 	const char *alias = r_flag_item_set_alias (u->f, fi, NULL);
 	const char *name = u->real? fi->realname: (u->f->realnames? fi->realname: fi->name);
 	if (alias) {
-		r_strbuf_appendf (u->sb, "%s %"PFMT64d" %s\n", alias, fi->size, name);
+		r_strbuf_appendf (u->sb, "%s %" PFMT64d " %s\n", alias, fi->size, name);
 	} else {
 		r_strbuf_appendf (u->sb, "0x%08" PFMT64x " %" PFMT64d " %s\n", fi->addr, fi->size, name);
 	}
@@ -736,9 +678,9 @@ R_API char *r_flag_list(RFlag *f, int rad, const char * R_NULLABLE pfx) {
 
 static RFlagItem *evalFlag(RFlag *f, RFlagItem *fi) {
 	R_RETURN_VAL_IF_FAIL (f && fi, NULL);
-	const char *alias = r_flag_item_set_alias (f, fi, NULL);
-	if (alias) {
-		fi->addr = r_num_math (f->num, alias);
+	const RFlagItemMeta *meta = flag_meta (f, fi->id);
+	if (meta && meta->alias) {
+		fi->addr = r_num_math (f->num, meta->alias);
 	}
 	return fi;
 }
@@ -747,9 +689,6 @@ static RFlagItem *evalFlag(RFlag *f, RFlagItem *fi) {
  * For example (f, "sym", 3, 0x1000)*/
 R_API bool r_flag_exist_at(RFlag *f, const char *flag_prefix, ut16 fp_size, ut64 addr) {
 	R_RETURN_VAL_IF_FAIL (f && flag_prefix, false);
-	if (f->mask) {
-		addr &= f->mask;
-	}
 	const RVecFlagItemPtr *list = r_flag_get_vec (f, addr);
 	RFlagItem **iter;
 	RFlagItem *fi;
@@ -772,9 +711,6 @@ R_API RFlagItem *r_flag_get(RFlag *f, const char *name) {
 /* return the first flag item that can be found at addr, or NULL otherwise */
 R_API RFlagItem *r_flag_get_in(RFlag *f, ut64 addr) {
 	R_RETURN_VAL_IF_FAIL (f, NULL);
-	if (f->mask) {
-		addr &= f->mask;
-	}
 	const RVecFlagItemPtr *list = r_flag_get_vec (f, addr);
 	RFlagItem *item = r_flag_item_vec_last (list);
 	return item? evalFlag (f, item): NULL;
@@ -787,195 +723,100 @@ R_API RFlagItem *r_flag_get_in(RFlag *f, ut64 addr) {
  * addr qualifies. With prionospace a flag without space wins over the rest */
 R_API RFlagItem *r_flag_get_by_spaces(RFlag *f, bool prionospace, ut64 addr, ...) {
 	R_RETURN_VAL_IF_FAIL (f, NULL);
-	if (f->mask) {
-		addr &= f->mask;
-	}
-
 	const RVecFlagItemPtr *list = r_flag_get_vec (f, addr);
 	if (!list || RVecFlagItemPtr_empty (list)) {
 		return NULL;
 	}
 	RFlagItem *ret = NULL;
-	RFlagItem **iter;
-	RFlagItem *fi;
-	va_list ap, aq;
-
+	RFlagItem **iter, *fi;
+	va_list ap;
 	va_start (ap, addr);
-	// count spaces in the vaarg
-	va_copy (aq, ap);
-	const char *spacename = va_arg (aq, const char *);
-	size_t n_spaces = 0;
-	while (spacename) {
-		n_spaces++;
-		spacename = va_arg (aq, const char *);
-	}
-	va_end (aq);
-	if (!n_spaces) {
-		// no space requested, any flag at this address is fine
+	const char *name = va_arg (ap, const char *);
+	if (!name) {
 		ret = *RVecFlagItemPtr_at (list, 0);
 		goto beach;
 	}
-
-	// get RSpaces from the names, unknown spaces just never match
-	size_t i = 0;
-	RSpace **spaces = R_NEWS (RSpace *, n_spaces);
-	if (!spaces) {
-		goto beach;
-	}
-	spacename = va_arg (ap, const char *);
-	while (spacename) {
-		RSpace *space = r_flag_space_get (f, spacename);
-		if (space) {
-			spaces[i++] = space;
-		}
-		spacename = va_arg (ap, const char *);
-	}
-	n_spaces = i;
-
-	// lower index means higher priority, n_spaces means nothing found yet
-	size_t best = n_spaces;
-	r_flag_item_vec_foreach (list, iter, fi) {
-		if (prionospace && !fi->space) {
-			ret = fi;
-			break;
-		}
-		for (i = 0; i < best; i++) {
-			if (fi->space == spaces[i]) {
+	if (prionospace) {
+		r_flag_item_vec_foreach (list, iter, fi) {
+			if (!fi->space) {
 				ret = fi;
-				best = i;
-				break;
+				goto beach;
 			}
 		}
-		if (ret && !best && !prionospace) {
-			// this is the best flag we can find, let's stop immediately
-			break;
-		}
 	}
-	free (spaces);
+	// Most addresses have a single flag. Try the requested names in order.
+	do {
+		r_flag_item_vec_foreach (list, iter, fi) {
+			if (fi->space && !strcmp (fi->space->name, name)) {
+				ret = fi;
+				goto beach;
+			}
+		}
+	} while ((name = va_arg (ap, const char *)));
 beach:
 	va_end (ap);
 	return ret? evalFlag (f, ret): NULL;
 }
 
-static int flagItemPriority(const RFlagItem *item) {
-	R_RETURN_VAL_IF_FAIL (item, 0);
-	const char *n = item->name;
-	if (!n) {
-		return 100;
-	}
-	if (r_str_startswith (n, "method.")) {
+static int flag_priority(const char *name) {
+	if (!strncmp (name, "method.", 7)) {
 		return 1;
 	}
-	if (r_str_startswith (n, "class.")) {
+	if (!strncmp (name, "class.", 6)) {
 		return 2;
 	}
-	if (r_str_startswith (n, "sym.func.")) {
-		// lower prio than "sym."
-		return 5;
+	if (!strncmp (name, "sym.", 4)) {
+		return !strncmp (name + 4, "func.", 5)? 5: 3;
 	}
-	if (r_str_startswith (n, "sym.")) {
-		return 3;
-	}
-	if (r_str_startswith (n, "fn.")) {
+	if (!strncmp (name, "fn.", 3)) {
 		return 4;
 	}
-	if (r_str_startswith (n, "func.")) {
+	if (!strncmp (name, "func.", 5)) {
 		return 5;
 	}
-	if (r_str_startswith (n, "fcn.")) {
-		return 6;
-	}
-	// Also filter out section names
-	if (r_str_startswith (item->name, "section.")) {
-		return 10;
-	}
-	return 6;
+	return !strncmp (name, "section.", 8)? 10: 6;
 }
 
-static bool isreg(RFlagItem *item) {
-	if (!strchr (item->name, '.')) {
-		if (item->space && r_str_startswith (item->name, "regis")) {
-			return true;
-		}
-	}
-	return false;
-}
-
-static inline bool is_better_flag(RFlag *f, RFlagItem *best, RFlagItem *cand, int *best_prio_out) {
-	if (!cand) {
-		return false;
-	}
-	if (isreg (cand)) {
-		return false;
-	}
-	if (IS_FI_NOTIN_SPACE (f, cand)) {
-		return false;
-	}
-	const int p = flagItemPriority (cand);
-	if (!best || p < *best_prio_out) {
-		*best_prio_out = p;
-		return true;
-	}
-	return false;
-}
-
-/* returns the last flag item or NULL before or at the given addr. */
 R_API RFlagItem *r_flag_get_at(RFlag *f, ut64 addr, bool closest) {
 	R_RETURN_VAL_IF_FAIL (f, NULL);
 	R_CRITICAL_ENTER (f);
 	if (f->mask) {
 		addr &= f->mask;
 	}
-
-	RFlagItem *nice = NULL;
-	int nice_priority = INT_MAX;
-	const RFlagsAtOffset *flags_at = r_flag_get_nearest_list (f, addr, -1);
-	if (!flags_at) {
-		R_CRITICAL_LEAVE (f);
-		return NULL;
-	}
-	if (flags_at->addr == addr) {
+	const RSpace *space = r_spaces_current (&f->spaces);
+	RFlagItem *best = NULL;
+	const RFlagsAtOffset *at = r_flag_get_nearest_list (f, addr, -1);
+	while (at && (closest || at->addr == addr)) {
+		int priority = INT_MAX;
 		RFlagItem **iter;
-		R_VEC_FOREACH (&flags_at->flags, iter) {
-			RFlagItem *item = *iter;
-			if (is_better_flag (f, nice, item, &nice_priority)) {
-				nice = item;
-				if (!nice_priority) {
+		R_VEC_FOREACH (&at->flags, iter) {
+			RFlagItem *fi = *iter;
+			if (!IS_FI_IN_SPACE (fi, space)) {
+				continue;
+			}
+			if (fi->space && !strncmp (fi->name, "regis", 5) && !strchr (fi->name, '.')) {
+				continue;
+			}
+			// Only rank competing flags at an exact match.
+			if (at->addr != addr || RVecFlagItemPtr_length (&at->flags) == 1) {
+				best = fi;
+				break;
+			}
+			const int rank = flag_priority (fi->name);
+			if (rank < priority) {
+				best = fi;
+				priority = rank;
+				if (rank == 1) {
 					break;
 				}
 			}
 		}
-		if (nice) {
-			RFlagItem *fi = evalFlag (f, nice);
-			R_CRITICAL_LEAVE (f);
-			return fi;
-		}
-	}
-
-	if (!closest) {
-		R_CRITICAL_LEAVE (f);
-		return NULL;
-	}
-	while (!nice && flags_at) {
-		RFlagItem **iter;
-		R_VEC_FOREACH (&flags_at->flags, iter) {
-			RFlagItem *item = *iter;
-			if (isreg (item) || IS_FI_NOTIN_SPACE (f, item)) {
-				continue;
-			}
-			if (item->addr == addr) {
-				R_LOG_DEBUG ("The impossible happened");
-				RFlagItem *fi = evalFlag (f, item);
-				R_CRITICAL_LEAVE (f);
-				return fi;
-			}
-			nice = item;
+		if (best || !closest || !at->addr) {
 			break;
 		}
-		flags_at = (!nice && flags_at->addr) ?
-			r_flag_get_nearest_list (f, flags_at->addr- 1, -1): NULL;
+		at = r_flag_get_nearest_list (f, at->addr - 1, -1);
 	}
-	RFlagItem *fi = nice? evalFlag (f, nice): NULL;
+	RFlagItem *fi = best? evalFlag (f, best): NULL;
 	R_CRITICAL_LEAVE (f);
 	return fi;
 }
@@ -986,12 +827,8 @@ R_API RVecFlagItemPtr *r_flag_all_list(RFlag *f, bool by_space) {
 	if (!ret) {
 		return NULL;
 	}
-	if (f->by_addr->size > 0) {
-		// at least one flag per address, avoid most of the growth reallocs
-		RVecFlagItemPtr_reserve (ret, f->by_addr->size);
-	}
-
 	RSpace *cur = by_space? r_flag_space_cur (f): NULL;
+	RVecFlagItemPtr_reserve (ret, cur? f->by_addr->size: f->ht_name->count);
 	RSkipListNode *it;
 	RFlagsAtOffset *flags_at;
 	r_skiplist_foreach (f->by_addr, it, flags_at) {
@@ -1016,9 +853,6 @@ R_API const RVecFlagItemPtr* /*<RFlagItem*>*/ r_flag_get_vec(RFlag *f, ut64 addr
 }
 
 R_API char *r_flag_get_liststr(RFlag *f, ut64 addr) {
-	if (f->mask) {
-		addr &= f->mask;
-	}
 	const RVecFlagItemPtr *list = r_flag_get_vec (f, addr);
 	RStrBuf *sb = r_strbuf_new ("");
 	RFlagItem **iter;
@@ -1034,34 +868,44 @@ R_API char *r_flag_get_liststr(RFlag *f, ut64 addr) {
 	return r_strbuf_drain (sb);
 }
 
-// Set a new flag named `name` at addr. If there's already a flag with
-// the same name, slightly change the name by appending ".%d" as suffix
-R_API RFlagItem *r_flag_set_next(RFlag *f, const char *name, ut64 addr, ut32 size) {
-	R_RETURN_VAL_IF_FAIL (f && name, NULL);
-	if (f->mask) {
-		addr &= f->mask;
+// Prefer an existing match at addr, even across gaps in the suffixes.
+static RFlagItem *find_next_flag(RFlag *f, const char *name, ut64 addr) {
+	const RVecFlagItemPtr *list = r_flag_get_vec (f, addr);
+	const bool single = r_flag_item_vec_length (list) == 1;
+	RFlagItem *base = single? NULL: flag_find_name (f, name);
+	if (!list || (base && base->addr == addr)) {
+		return base;
 	}
-	if (!r_flag_get (f, name)) {
-		return r_flag_set (f, name, addr, size);
-	}
-	int i, newNameSize = strlen (name);
-	char *newName = malloc (newNameSize + 16);
-	if (!newName) {
-		return NULL;
-	}
-	strcpy (newName, name);
-	for (i = 0; ; i++) {
-		snprintf (newName + newNameSize, 15, ".%d", i);
-		if (!r_flag_get (f, newName)) {
-			RFlagItem *fi = r_flag_set (f, newName, addr, size);
-			if (fi) {
-				free (newName);
-				R_DIRTY_SET (f);
-				return fi;
-			}
+	const size_t len = strlen (name);
+	RFlagItem **iter, *fi;
+	r_flag_item_vec_foreach (list, iter, fi) {
+		if (fi->addr != addr || strncmp (fi->name, name, len)) {
+			continue;
+		}
+		const char *s = fi->name + len;
+		if (!*s || (*s == '.' && s[1] && (s[1] != '0' || !s[2])
+				&& !s[1 + strspn (s + 1, "0123456789")])) {
+			return fi;
 		}
 	}
-	return NULL;
+	return single? flag_find_name (f, name): base;
+}
+
+static const char *next_name(RFlag *f, RStrBuf *buf, RFlagItem *base) {
+	RFlagPrivate *priv = (RFlagPrivate *)f;
+	if (!priv->suffixes) {
+		priv->suffixes = ht_pu_new0 ();
+	}
+	ut64 i = priv->suffixes? ht_pu_find (priv->suffixes, base, NULL): 0;
+	const char *name;
+	do {
+		name = r_strbuf_setf (buf, "%s.%" PFMT64u, base->name, i);
+		i++;
+	} while (name && flag_find_name (f, name));
+	if (name && priv->suffixes) {
+		ht_pu_update (priv->suffixes, base, i);
+	}
+	return name;
 }
 
 R_API RFlagItem *r_flag_set_inspace(RFlag *f, const char *space, const char *name, ut64 addr, ut32 size) {
@@ -1076,43 +920,42 @@ R_API RFlagItem *r_flag_set_inspace(RFlag *f, const char *space, const char *nam
 	return fi;
 }
 
-/* create or modify an existing flag item with the given name and parameters.
-** The realname of the item will be the same as the name. NULL is returned in case of errors */
-R_API RFlagItem *r_flag_set(RFlag *f, const char *name, ut64 addr, ut32 size) {
+static RFlagItem *flag_set(RFlag *f, const char *name, ut64 addr, ut32 size, bool next) {
 	R_RETURN_VAL_IF_FAIL (f && name && *name, NULL);
-	if (f->mask) {
-		addr &= f->mask;
+	addr = (f->mask? addr & f->mask: addr) + f->base;
+	RStrBuf buf = {0};
+	const char *filtered = filter_item_name (f, &buf, name);
+	RFlagItem *item = NULL;
+	if (!filtered) {
+		goto done;
 	}
-	bool is_new = false;
-	RFlagFilteredName itemname;
-	if (!filter_item_name (f, &itemname, name)) {
-		return NULL;
-	}
-	// this should never happen because the name is filtered before..
-	if (!r_name_check_utf8 (itemname.name, f->utf8)) {
-		R_LOG_ERROR ("Invalid flag name '%s'", name);
-		filtered_item_name_fini (&itemname);
-		return NULL;
-	}
-
-	RFlagItem *item = r_flag_get (f, itemname.name);
-	if (item && item->addr == addr + f->base) {
+	item = next? find_next_flag (f, filtered, addr): r_flag_get (f, filtered);
+	if (item && item->addr == addr) {
 		item->size = size;
-		filtered_item_name_fini (&itemname);
-		return item;
+		goto done;
 	}
-
-	if (!item) {
+	if (next && item) {
+		filtered = next_name (f, &buf, item);
+		item = NULL;
+		if (!filtered) {
+			goto done;
+		}
+	}
+	const bool is_new = !item;
+	if (is_new) {
 		item = R_NEW0 (RFlagItem);
-		is_new = true;
+		if (!set_flag_item_name (f, item, filtered)) {
+			reset_suffixes (f);
+			R_FREE (item);
+			goto done;
+		}
 		f->lastid++;
 	}
 	item->id = f->lastid;
-	// decide flagspace: current by default, or best prefix match if autospace
+	// The longest matching prefix wins over the current flagspace.
 	item->space = r_flag_space_cur (f);
-	if (f->autospace && R_STR_ISNOTEMPTY (name)) {
+	if (f->autospace) {
 		size_t best_len = 0;
-		RSpace *best_sp = NULL;
 		RSpaceIter *it;
 		RSpace *sp;
 		r_spaces_foreach (&f->spaces, it, sp) {
@@ -1122,28 +965,29 @@ R_API RFlagItem *r_flag_set(RFlag *f, const char *name, ut64 addr, ut32 size) {
 			RListIter *pi;
 			char *pfx;
 			r_list_foreach (sp->prefixes, pi, pfx) {
-				if (R_STR_ISEMPTY (pfx)) {
-					continue;
-				}
-				if (r_str_startswith (name, pfx)) {
-					size_t lp = strlen (pfx);
-					if (lp > best_len) {
-						best_len = lp;
-						best_sp = sp;
-					}
+				const size_t len = pfx? strlen (pfx): 0;
+				if (len > best_len && !strncmp (next? filtered: name, pfx, len)) {
+					item->space = sp;
+					best_len = len;
 				}
 			}
-		}
-		if (best_sp) {
-			item->space = best_sp;
 		}
 	}
 	item->size = size;
 
-	update_flag_item_addr (f, item, addr + f->base, is_new, true);
-	set_flag_item_name (f, item, &itemname, true);
-	filtered_item_name_fini (&itemname);
+	update_flag_item_addr (f, item, addr, is_new, true);
+done:
+	r_strbuf_fini (&buf);
 	return item;
+}
+
+R_API RFlagItem *r_flag_set(RFlag *f, const char *name, ut64 addr, ut32 size) {
+	return flag_set (f, name, addr, size, false);
+}
+
+// Reuse the flag at this address or allocate the first available suffix.
+R_API RFlagItem *r_flag_set_next(RFlag *f, const char *name, ut64 addr, ut32 size) {
+	return flag_set (f, name, addr, size, true);
 }
 
 static void purgeifempty(RFlag *f, RFlagItem *fi, RFlagItemMeta *fim) {
@@ -1154,14 +998,21 @@ static void purgeifempty(RFlag *f, RFlagItem *fi, RFlagItemMeta *fim) {
 }
 
 /* add/replace/remove the alias of a flag item */
+#define FLAG_ALIAS_MAXLEN 1024
+
 R_API const char *r_flag_item_set_alias(RFlag *f, RFlagItem *fi, const char *alias) {
 	R_RETURN_VAL_IF_FAIL (fi, NULL);
 	RFlagItemMeta *fim;
 	if (alias) {
 		if (*alias) {
+			// the alias is evaluated on every lookup of its flag
+			if (r_str_nlen (alias, FLAG_ALIAS_MAXLEN + 1) > FLAG_ALIAS_MAXLEN) {
+				R_LOG_ERROR ("Alias for flag '%s' is too long", fi->name);
+				return NULL;
+			}
 			fim = flag_meta_new (f, fi->id);
 			free (fim->alias);
-			fim->alias = strdup (alias);
+			fim->alias = str_filter_controls (strdup (alias), "\t", '_');
 		} else {
 			fim = flag_meta (f, fi->id);
 			if (fim && fim->alias) {
@@ -1184,7 +1035,7 @@ R_API const char *r_flag_item_set_comment(RFlag *f, RFlagItem *fi, const char *c
 		if (*comment) {
 			RFlagItemMeta *fim = flag_meta_new (f, fi->id);
 			free (fim->comment);
-			fim->comment = strdup (comment);
+			fim->comment = str_filter_controls (strdup (comment), "\t\n", '_');
 		} else {
 			RFlagItemMeta *fim = flag_meta (f, fi->id);
 			if (fim) {
@@ -1214,7 +1065,7 @@ R_API const char *r_flag_item_set_realname(RFlag *f, RFlagItem *item, const char
 	} else {
 		item->realname = strdup (realname);
 	}
-	return item->realname;
+	return str_filter_controls (item->realname, "\t", '_');
 }
 
 /* add/replace/remove the rawname of a flag item */
@@ -1232,7 +1083,16 @@ R_API const char *r_flag_item_set_rawname(RFlag *f, RFlagItem *item, const char 
 		return NULL;
 	}
 	if (f && f->names) {
-		item->rawname = r_arena_push_str (f->names, rawname);
+		// Pooled strings remain valid across renames.
+		const size_t nlen = item->name_pooled? strlen (item->name): 0;
+		const size_t rlen = strlen (rawname);
+		if (rlen <= nlen && !strcmp (item->name + nlen - rlen, rawname)) {
+			item->rawname = item->name + nlen - rlen;
+		} else if (item->realname_pooled && !strcmp (item->realname, rawname)) {
+			item->rawname = item->realname;
+		} else {
+			item->rawname = r_arena_push_str (f->names, rawname);
+		}
 		item->rawname_pooled = item->rawname != NULL;
 	} else {
 		item->rawname = strdup (rawname);
@@ -1252,7 +1112,7 @@ R_API const char *r_flag_item_set_color(RFlag *f, RFlagItem *fi, const char * R_
 					RVecFlagItemPtr_push_back (&f->colored, &fi);
 				}
 				free (fim->color);
-				fim->color = strdup (color);
+				fim->color = str_filter_controls (strdup (color), "", '_');
 				return fim->color;
 			}
 			if (fim->color) {
@@ -1275,7 +1135,17 @@ R_API const char *r_flag_item_set_color(RFlag *f, RFlagItem *fi, const char * R_
 ** true is returned if everything works well, false otherwise */
 R_API bool r_flag_rename(RFlag *f, RFlagItem *item, const char *name) {
 	R_RETURN_VAL_IF_FAIL (f && item && name && *name, false);
-	return update_flag_item_name (f, item, name, false);
+	if (item->name == name) {
+		return false;
+	}
+	RStrBuf buf = {0};
+	name = filter_item_name (f, &buf, name);
+	bool renamed = name && !flag_find_name (f, name) && set_flag_item_name (f, item, name);
+	if (renamed) {
+		reset_suffixes (f);
+	}
+	r_strbuf_fini (&buf);
+	return renamed;
 }
 
 R_API const char *r_flag_item_set_type(RFlag *f, RFlagItem *fi, const char * R_NULLABLE type) {
@@ -1297,6 +1167,7 @@ R_API const RFlagItemMeta * R_NULLABLE r_flag_get_meta(RFlag *f, ut32 id) {
  * NOTE: the item is freed. */
 R_API bool r_flag_unset(RFlag *f, RFlagItem *item) {
 	R_RETURN_VAL_IF_FAIL (f && item, false);
+	reset_suffixes (f);
 	flag_uncolor (f, item);
 	ht_up_delete (f->ht_meta, item->id);
 	remove_addrmap (f, item);
@@ -1358,10 +1229,12 @@ R_API bool r_flag_unset_name(RFlag *f, const char *name) {
 /* unset all flag items in the RFlag f */
 R_API void r_flag_unset_all(RFlag *f) {
 	R_RETURN_IF_FAIL (f);
+	reset_suffixes (f);
 	ht_pp_free (f->ht_name);
 	f->ht_name = flag_ht_name_new ();
-	r_arena_reset (f->names);
 	r_skiplist_purge (f->by_addr);
+	((RFlagPrivate *)f)->available = NULL;
+	r_arena_reset (f->names);
 	RVecFlagItemPtr_clear (&f->colored);
 	ht_up_free (f->ht_meta);
 	f->ht_meta = ht_up_new (NULL, ht_free_meta, NULL);
@@ -1433,14 +1306,11 @@ R_API void r_flag_bind(RFlag *f, RFlagBind *fb) {
 	fb->pop_fs = r_flag_space_pop;
 }
 
-static bool flag_count_foreach(RFlagItem *fi, void *user) {
-	int *count = (int *)user;
-	(*count)++;
-	return true;
-}
-
 R_API int r_flag_count(RFlag *f, const char * R_NULLABLE glob) {
 	R_RETURN_VAL_IF_FAIL (f, -1);
+	if (!glob) {
+		return f->ht_name->count;
+	}
 	int count = 0;
 	r_flag_foreach_glob (f, glob, flag_count_foreach, &count);
 	return count;
@@ -1510,6 +1380,133 @@ R_API const char *r_flag_color_at(RFlag *f, ut64 addr) {
 	}
 	const RFlagItemMeta *fim = best? flag_meta (f, best->id): NULL;
 	return fim? fim->color: NULL;
+}
+
+typedef struct {
+	const RFlagItem *fi;
+	const char *color;
+	ut64 from; // clipped to the requested range
+	ut64 last;
+	ut32 idx; // position in RFlag.colored
+} ColorCand;
+
+R_VEC_TYPE (RVecColorCand, ColorCand);
+R_VEC_TYPE (RVecColorCandPtr, ColorCand *);
+
+static int color_cand_cmp(const ColorCand *a, const ColorCand *b) {
+	return (a->from > b->from) - (a->from < b->from);
+}
+
+// same rule as r_flag_color_at(): the smallest flag wins and the first one of equal sizes
+static bool color_cand_better(const ColorCand *a, const ColorCand *b) {
+	return a->fi->size < b->fi->size || (a->fi->size == b->fi->size && a->idx < b->idx);
+}
+
+static bool color_spans_collect(RFlag *f, ut64 from, ut64 last, RVecColorCand *cands) {
+	const RSpace *space = r_flag_space_cur (f);
+	ut32 idx = 0;
+	RFlagItem **it;
+	R_VEC_FOREACH (&f->colored, it) {
+		const RFlagItem *fi = *it;
+		const ut32 pos = idx++;
+		if (!fi->size || (space && fi->space != space) || fi->addr > last) {
+			continue;
+		}
+		const ut64 fi_last = (fi->size - 1 > UT64_MAX - fi->addr)? UT64_MAX: fi->addr + fi->size - 1;
+		const RFlagItemMeta *fim = flag_meta (f, fi->id);
+		if (fi_last < from || !fim || !fim->color) {
+			continue;
+		}
+		ColorCand cand = {
+			.fi = fi,
+			.color = fim->color,
+			.from = R_MAX (fi->addr, from),
+			.last = R_MIN (fi_last, last),
+			.idx = pos
+		};
+		RVecColorCand_push_back (cands, &cand);
+	}
+	RVecColorCand_sort (cands, color_cand_cmp);
+	return !RVecColorCand_empty (cands);
+}
+
+// ordered, disjoint spans of [from, last] where r_flag_color_at() gives the same color, found in one pass.
+// The spans are in flag address space: with a mask, look them up with addr & mask like r_flag_color_at()
+R_API void r_flag_color_spans(RFlag *f, ut64 from, ut64 last, RFlagColorSpanCb cb, void *user) {
+	R_RETURN_IF_FAIL (f && cb);
+	if (from > last || RVecFlagItemPtr_empty (&f->colored)) {
+		return;
+	}
+	if (f->mask && f->mask != UT64_MAX) {
+		// any addr & mask lands here, whatever the dump wraps or skips
+		from = 0;
+		last = R_MIN (last, f->mask);
+	}
+	RVecColorCand cands;
+	RVecColorCand_init (&cands);
+	if (!color_spans_collect (f, from, last, &cands)) {
+		RVecColorCand_fini (&cands);
+		return;
+	}
+	RVecColorCandPtr active;
+	RVecColorCandPtr_init (&active);
+	const ColorCand *pending = NULL; // the span being extended
+	ut64 pending_from = 0;
+	ut64 pending_last = 0;
+	const size_t n = RVecColorCand_length (&cands);
+	size_t next = 0;
+	ut64 pos = from;
+	while (true) {
+		while (next < n && RVecColorCand_at (&cands, next)->from <= pos) {
+			ColorCand *cand = RVecColorCand_at (&cands, next++);
+			RVecColorCandPtr_push_back (&active, &cand);
+		}
+		// drop the expired candidates and pick the winner in the same pass
+		const ColorCand *best = NULL;
+		size_t kept = 0;
+		ColorCand **ap;
+		R_VEC_FOREACH (&active, ap) {
+			if ((*ap)->last >= pos) {
+				if (!best || color_cand_better (*ap, best)) {
+					best = *ap;
+				}
+				*RVecColorCandPtr_at (&active, kept++) = *ap;
+			}
+		}
+		active._end = active._start + kept;
+		if (!best) {
+			if (next >= n) {
+				break;
+			}
+			pos = RVecColorCand_at (&cands, next)->from;
+			continue;
+		}
+		// only a new flag can take over, a losing one expiring changes nothing
+		ut64 seg_last = best->last;
+		if (next < n) {
+			seg_last = R_MIN (seg_last, RVecColorCand_at (&cands, next)->from - 1);
+		}
+		if (pending && pending->fi == best->fi && pending_last + 1 == pos) {
+			pending_last = seg_last;
+		} else {
+			if (pending && !cb (pending_from, pending_last, pending->color, user)) {
+				pending = NULL;
+				break;
+			}
+			pending = best;
+			pending_from = pos;
+			pending_last = seg_last;
+		}
+		if (seg_last >= last) {
+			break;
+		}
+		pos = seg_last + 1;
+	}
+	if (pending) {
+		cb (pending_from, pending_last, pending->color, user);
+	}
+	RVecColorCandPtr_fini (&active);
+	RVecColorCand_fini (&cands);
 }
 
 R_API void r_flag_foreach_glob(RFlag *f, const char *glob, RFlagItemCb cb, void *user) {

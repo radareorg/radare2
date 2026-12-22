@@ -63,7 +63,8 @@ R_API bool r_num_randbuf(ut8 *buffer, size_t length) {
 #elif defined(__APPLE__)
 	arc4random_buf (buffer, length);
 	return true;
-#elif HAVE_GETENTROPY
+#elif HAVE_GETENTROPY && !(defined(__ANDROID__) && defined(__ANDROID_API__) && __ANDROID_API__ < 28)
+	/* bionic only declares getentropy() since API 28 */
 	while (length) {
 		const size_t chunk = R_MIN (length, 256);
 		if (getentropy (buffer, chunk) < 0) {

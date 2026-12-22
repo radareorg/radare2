@@ -59,6 +59,32 @@ visible
 EOF
 RUN
 
+NAME=flag space listings and scripts filter controls on creation and rename
+FILE=malloc://512
+CMDS=<<EOF
+fs-*
+fs `?b64- c3AbWOKGkg==`
+f mark
+fs
+fs*
+f*~fs
+fsr `?b64- cmVuB1k=`
+fsq
+fs*
+f*~fs
+EOF
+EXPECT=<<EOF
+    1 * sp_X→
+'fs sp_X→
+'fs sp_X→
+'fs sp_X→
+ren_Y
+'fs ren_Y
+'fs ren_Y
+'fs ren_Y
+EOF
+RUN
+
 NAME=fsr accepts an explicit source flagspace
 FILE=malloc://512
 CMDS=<<EOF
@@ -73,12 +99,12 @@ fs*
 q 0
 EOF
 EXPECT=<<EOF
-fs current
-fs new
-fs current # current
-fs new
-fs selected
-fs selected # current
+'fs current
+'fs new
+'fs current
+'fs new
+'fs selected
+'fs selected
 1
 EOF
 EXPECT_ERR=
@@ -515,6 +541,42 @@ Snooping as usual I see... + 4853
 EOF
 RUN
 
+NAME=flag listings filter control characters and preserve printable UTF-8
+FILE=malloc://512
+CMDS=<<EOF
+f foo=0
+fu= 1 foo cmF3G1g= ZiLihpIiG1gHWQ==
+fC foo base64:Y28IbQ==
+e asm.flags.real=true
+f
+fn
+fd.
+fu
+fu*
+fC foo
+fa foo `?b64- YRtY`
+fa
+f
+fc foo=`?b64- cmVkG1g=`
+fc
+EOF
+EXPECT=<<EOF
+0x00000000 1 f"→"_X_Y
+0x00000000 1 f"→"_X_Y
+f"→"_X_Y
+addr 0x00000000
+name foo
+rawn raw_X
+disp f"→"_X_Y
+'@0x00000000'fu 1 foo cmF3G1g= ZiLihpIiX1hfWQ==
+co_m
+a_X
+a_X 1 f"→"_X_Y
+red_X
+0x00000000  foo       red_X
+EOF
+RUN
+
 NAME=fC
 FILE=malloc://1024
 CMDS=<<EOF
@@ -867,11 +929,11 @@ f*
 fj
 EOF
 EXPECT=<<EOF
-fs *
+'fs *
 'f direct1 1 0x00000000 base64:dmVyYmF0aW0=
-fs *
+'fs *
 'f direct2 1 0x00000010 base64:ImJhc2U2NCBhcm1vcmVkIg==
-fs *
+'fs *
 'f indirect 1 0x00000020 base64:d29ya3MgdG9v
 [{"name":"direct1","size":1,"comment":"verbatim","addr":0},{"name":"direct2","size":1,"comment":"\"base64 armored\"","addr":16},{"name":"indirect","size":1,"comment":"works too","addr":32}]
 EOF
@@ -895,13 +957,48 @@ fs foo
 fs+bar
 fs-foo
 fss
+fss*
+fssj
 fs-
 fss
+fss*
+fssj
 EOF
 EXPECT=<<EOF
 0  foo
 1  bar (selected)
+'fs foo
+'fs+bar
+[{"ordinal":0,"name":"foo","selected":false},{"ordinal":1,"name":"bar","selected":true}]
 0  * (selected)
+'fs *
+[{"ordinal":0,"name":"*","selected":true}]
+EOF
+RUN
+
+NAME=Flag tag patterns and matches in text, script and JSON
+FILE=malloc://512
+CMDS=<<EOF
+ft mytag sym.* foo.*
+ft~mytag
+ft*~mytag
+ftj~{mytag}
+ftnj mytag
+f foo.test=0x40
+ft mytag
+ftn mytag
+ftnj mytag
+ftw~mytag
+EOF
+EXPECT=<<EOF
+mytag
+'ft mytag sym.* foo.*
+["sym.*","foo.*"]
+[]
+0x00000040
+0x00000040  mytag  foo.test
+[{"addr":64,"tag":"mytag","name":"foo.test"}]
+0x00000040  mytag  foo.test
 EOF
 RUN
 

@@ -1,6 +1,7 @@
 /* radare - LGPL - Copyright 2020-2026 - pancake, thestr4ng3r */
 
 #include "r2r.h"
+#include <r_asm.h>
 
 // Detect if we're running under Address Sanitizer
 #if defined(__has_feature)
@@ -1544,8 +1545,80 @@ static R2RProcessOutput *run_asm(R2RRunConfig *config, RList *args, char **cmd) 
 	return out;
 }
 
+static bool record_asm_error(void *user, int level, const char *origin R_UNUSED, const char *message) {
+	if (message && level == R_LOG_LEVEL_ERROR) {
+		*(bool *)user = true;
+	}
+	return true;
+}
+
+static void check_asm_rejection(RAsm *assembler, R2RAsmTest *test, R2RAsmTestOutput *out) {
+	bool reported_error = false;
+	r_log_add_callback (record_asm_error, &reported_error);
+	RAsmCode *code = r_asm_assemble (assembler, test->disasm);
+	r_log_del_callback (record_asm_error);
+	out->rejected = !code && reported_error;
+	if (code && code->len > 0) {
+		out->bytes_size = code->len;
+		out->bytes = code->bytes;
+		code->bytes = NULL;
+	}
+	r_asm_code_free (code);
+}
+
+static void check_disasm_rejection(RAsm *assembler, R2RAsmTest *test, R2RAsmTestOutput *out) {
+	RAnalOp op = {0};
+	const int len = r_asm_disassemble (assembler, &op, test->bytes, test->bytes_size);
+	out->rejected = len <= 0 || !strcmp (r_str_get (op.mnemonic), "invalid");
+	out->disasm = op.mnemonic;
+	op.mnemonic = NULL;
+	r_anal_op_fini (&op);
+}
+
+static void run_asm_rejection(R2RAsmTest *test, R2RAsmTestOutput *out) {
+	RAsm *assembler = r_asm_new ();
+	assembler->arch = r_arch_new ();
+	const char *arch = test->arch? test->arch: R_SYS_ARCH;
+	if (!r_arch_find (assembler->arch, arch)) {
+		out->skipped = true;
+		r_asm_free (assembler);
+		return;
+	}
+	const int default_bits = R_SYS_BITS_CHECK (R_SYS_BITS, 64)? 64: 32;
+	const int bits = test->bits? test->bits: default_bits;
+	r_arch_config_set_bits (assembler->config, bits);
+	r_arch_config_set_cpu (assembler->config, test->cpu);
+	r_asm_set_big_endian (assembler, test->mode & R2R_ASM_TEST_MODE_BIG_ENDIAN);
+	const bool encode = test->mode & R2R_ASM_TEST_MODE_REJECT_ASSEMBLE;
+	if (!r_asm_use (assembler, arch) || !assembler->dcur) {
+		R_LOG_ERROR ("Cannot initialize %s %s for %d bits", arch, encode? "assembler": "disassembler", bits);
+		r_asm_free (assembler);
+		return;
+	}
+	if (encode? !R_UNWRAP3 (assembler->ecur, plugin, encode): !R_UNWRAP3 (assembler->dcur, plugin, decode)) {
+		out->skipped = true;
+		r_asm_free (assembler);
+		return;
+	}
+	assembler->num = assembler->arch->num;
+	r_asm_set_pc (assembler, test->offset);
+	if (encode) {
+		check_asm_rejection (assembler, test, out);
+	} else {
+		check_disasm_rejection (assembler, test, out);
+	}
+	r_asm_free (assembler);
+}
+
 R_API R2RAsmTestOutput *r2r_run_asm_test(R2RRunConfig *config, R2RAsmTest *test) {
 	R2RAsmTestOutput *out = R_NEW0 (R2RAsmTestOutput);
+	if (test->mode & R2R_ASM_TEST_MODE_REJECT) {
+		// Some architecture plugins keep mutable state outside their sessions.
+		r_th_lock_enter (config->asm_lock);
+		run_asm_rejection (test, out);
+		r_th_lock_leave (config->asm_lock);
+		return out;
+	}
 	RList *args = r_list_new ();
 
 	if (test->arch) {
@@ -1621,6 +1694,9 @@ R_API R2RAsmTestOutput *r2r_run_asm_test(R2RRunConfig *config, R2RAsmTest *test)
 R_API bool r2r_check_asm_test(R2RAsmTestOutput *out, R2RAsmTest *test) {
 	if (!out) {
 		return false;
+	}
+	if (test->mode & R2R_ASM_TEST_MODE_REJECT) {
+		return out->rejected;
 	}
 	if (test->mode & R2R_ASM_TEST_MODE_ASSEMBLE) {
 		if (!test->bytes_size) {
@@ -1938,8 +2014,16 @@ R_API char *r2r_test_name(R2RTest *test) {
 			return strdup (test->cmd_test->name.value);
 		}
 		return strdup ("<unnamed>");
-	case R2R_TEST_TYPE_ASM:
-		return r_str_newf ("<asm> %s", r_str_get (test->asm_test->disasm));
+	case R2R_TEST_TYPE_ASM: {
+		R2RAsmTest *assembly = test->asm_test;
+		if (assembly->mode & R2R_ASM_TEST_MODE_REJECT_DISASSEMBLE) {
+			char *hex = r_hex_bin2strdup (assembly->bytes, assembly->bytes_size);
+			char *name = r_str_newf ("<asm> !d %s", r_str_get (hex));
+			free (hex);
+			return name;
+		}
+		return r_str_newf ("<asm> %s", r_str_get (assembly->disasm));
+	}
 	case R2R_TEST_TYPE_JSON:
 		return r_str_newf ("<json> %s", r_str_get (test->json_test->cmd));
 	case R2R_TEST_TYPE_FUZZ:
@@ -2139,16 +2223,18 @@ R_API R2RTestResultInfo *r2r_run_test(R2RRunConfig *config, R2RTest *test) {
 			ret->run_skipped = true;
 		} else {
 			R2RAsmTest *at = test->asm_test;
-			if (!require_check (at->require, config->capstone_version) || !rasm2_has_arch (config, at->arch)) {
+			if (!require_check (at->require, config->capstone_version)
+					|| (!(at->mode & R2R_ASM_TEST_MODE_REJECT) && !rasm2_has_arch (config, at->arch))) {
 				success = true;
 				ret->run_failed = false;
 				ret->run_skipped = true;
 				break;
 			}
 			R2RAsmTestOutput *out = r2r_run_asm_test (config, at);
-			success = r2r_check_asm_test (out, at);
+			ret->run_skipped = out && out->skipped;
+			success = ret->run_skipped || r2r_check_asm_test (out, at);
 			ret->asm_out = out;
-			ret->timeout = (out->as && out->as->timeout) || (out->disas && out->disas->timeout);
+			ret->timeout = out && ((out->as && out->as->timeout) || (out->disas && out->disas->timeout));
 			ret->run_failed = !out;
 		}
 		break;

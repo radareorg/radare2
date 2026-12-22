@@ -78,7 +78,7 @@ struct s390_opcode
     /* An array of operand codes.  Each code is an index into the
        operand table.  They appear in the order which the operands must
        appear in assembly code, and are terminated by a zero.  */
-    unsigned char operands[6];
+    unsigned char operands[7];
 
     /* Bitmask of execution modes this opcode is available for.  */
     unsigned int modes;

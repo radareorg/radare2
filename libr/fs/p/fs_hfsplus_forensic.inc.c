@@ -2492,6 +2492,50 @@ static bool hfs_stream_visible(ut32 flags, int view) {
 	return view & (flags & R_FS_FILE_DELETED? R_FS_VIEW_DELETED: R_FS_VIEW_NORMAL | R_FS_VIEW_SPECIAL);
 }
 
+static void hfs_evidence(HfsFS *fs, RFSFile *file, HfsEntry *entry, HfsStream *stream) {
+	const char *source = stream? stream->resource? "resource": stream->slack? "slack": "xattr":
+		entry->thread_only? "thread": entry->epoch? "journal": "catalog";
+	RFSFileEvidence *ev = r_fs_file_add_evidence (file, source);
+	ut64 base = fs->root->delta + fs->base;
+	HfsFork *fork = stream? &stream->data: &entry->data;
+	HfsRun *first = hfs_run_at (&fork->runs, 0);
+	if (first) {
+		file->off = base + first->physical;
+	}
+	if (!entry) {
+		ev->object = stream->cnid;
+		file->flags |= R_FS_FILE_CARVED | R_FS_FILE_NAME_LOST;
+		return;
+	}
+	ev->object = entry->cnid;
+	ev->parent = entry->parent;
+	if (entry->epoch) {
+		ev->transaction = entry->epoch;
+	} else if (entry->id & HFS_DELETED_ID) {
+		ev->record = entry->id & ~HFS_DELETED_ID;
+		HfsRun *run = hfs_run_at (&fs->catalog.fork.runs, ev->record);
+		if (run) {
+			ev->metadata = base + run->physical + (ev->record - run->logical);
+		}
+	}
+	if (entry->thread_only) {
+		if (file->type != 'd') {
+			file->id = UT64_MAX;
+		}
+		file->size = UT64_MAX;
+		file->flags |= R_FS_FILE_SIZE_UNKNOWN;
+		return;
+	}
+	if (!stream) {
+		ev->streams = r_list_length (entry->streams);
+	}
+	if (!fs->classic) {
+		file->uid = entry->uid;
+		file->gid = entry->gid;
+		ev->protection = entry->mode & 07777;
+	}
+}
+
 static RList *hfs_stream_directory(HfsFS *fs, HfsEntry *entry, int view) {
 	if (entry->cycle || (entry->link_kind && !entry->target)) {
 		return NULL;
@@ -2505,6 +2549,9 @@ static RList *hfs_stream_directory(HfsFS *fs, HfsEntry *entry, int view) {
 		file->size = entry->size;
 		file->type = 'f';
 		file->flags = flags;
+		if (view & R_FS_VIEW_FORENSIC) {
+			hfs_evidence (fs, file, entry, NULL);
+		}
 		r_list_append (result, file);
 	}
 	RListIter *iter;
@@ -2524,6 +2571,9 @@ static RList *hfs_stream_directory(HfsFS *fs, HfsEntry *entry, int view) {
 		file->size = stream->data.size;
 		file->type = 'f';
 		file->flags = stream_flags;
+		if (view & R_FS_VIEW_FORENSIC) {
+			hfs_evidence (fs, file, stream->entry, stream);
+		}
 		r_list_append (result, file);
 	}
 	return result;
@@ -2575,6 +2625,9 @@ static RList *FSP(_forensic_dir)(RFSRoot *root, const char *path, ut64 id, int v
 		file->time = entry->time;
 		file->type = entry->type;
 		file->flags = entry->flags;
+		if (view & R_FS_VIEW_FORENSIC) {
+			hfs_evidence (fs, file, entry, NULL);
+		}
 		r_list_append (result, file);
 	}
 	if (carve) {
@@ -2593,6 +2646,9 @@ static RList *FSP(_forensic_dir)(RFSRoot *root, const char *path, ut64 id, int v
 			file->size = stream->data.size;
 			file->type = 'f';
 			file->flags = stream->flags;
+			if (view & R_FS_VIEW_FORENSIC) {
+				hfs_evidence (fs, file, NULL, stream);
+			}
 			r_list_append (result, file);
 		}
 	}

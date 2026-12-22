@@ -74,7 +74,77 @@ static bool test_search_maps_with_break(void) {
 	mu_end;
 }
 
+typedef struct {
+	ut64 addr;
+	int count;
+} RegexpHits;
+
+static int regexp_hit_cb(RSearchKeyword *kw, void *user, ut64 addr) {
+	RegexpHits *hits = user;
+	if (!hits->count) {
+		hits->addr = addr;
+	}
+	hits->count++;
+	return 1;
+}
+
+static RSearch *regexp_search(const char *regexp, RegexpHits *hits) {
+	RSearch *rs = r_search_new (R_SEARCH_REGEXP);
+	r_search_kw_add (rs, r_search_keyword_new_regexp (regexp, NULL));
+	r_search_set_callback (rs, regexp_hit_cb, hits);
+	r_search_begin (rs);
+	return rs;
+}
+
+static bool test_regexp_update_across_blocks(void) {
+	const ut8 data[] = "\x00\x01password=hunter2\x00\x02";
+	const int len = sizeof (data) - 1;
+	int cut;
+	for (cut = 1; cut < len; cut++) {
+		RegexpHits hits = {0};
+		RSearch *rs = regexp_search ("/password=[a-z0-9]+/", &hits);
+		r_search_update (rs, 0x100, data, cut);
+		r_search_update (rs, 0x100 + cut, data + cut, len - cut);
+		r_search_free (rs);
+		mu_assert_eq (hits.count, 1, "one hit wherever the data is cut");
+		mu_assert_eq (hits.addr, 0x102, "hit address");
+	}
+	mu_end;
+}
+
+static bool test_regexp_update_byte_by_byte(void) {
+	const ut8 data[] = "ab abc abcd";
+	const int len = sizeof (data) - 1;
+	RegexpHits hits = {0};
+	RSearch *rs = regexp_search ("/abc+d?/", &hits);
+	int i;
+	for (i = 0; i < len; i++) {
+		r_search_update (rs, i, data + i, 1);
+	}
+	r_search_free (rs);
+	mu_assert_eq (hits.count, 2, "growing hits are reported once");
+	mu_assert_eq (hits.addr, 3, "first hit address");
+	mu_end;
+}
+
+static bool test_regexp_update_gap(void) {
+	RegexpHits hits = {0};
+	RSearch *rs = regexp_search ("/password/", &hits);
+	r_search_update (rs, 0x100, (const ut8 *)"pass", 4);
+	r_search_update (rs, 0x200, (const ut8 *)"word", 4);
+	mu_assert_eq (hits.count, 0, "blocks that are not contiguous are not joined");
+	r_search_update (rs, 0x204, (const ut8 *)"pass", 4);
+	r_search_begin (rs);
+	r_search_update (rs, 0x208, (const ut8 *)"word", 4);
+	mu_assert_eq (hits.count, 0, "r_search_begin starts a new stream");
+	r_search_free (rs);
+	mu_end;
+}
+
 int main(void) {
 	mu_run_test (test_search_maps_with_break);
+	mu_run_test (test_regexp_update_across_blocks);
+	mu_run_test (test_regexp_update_byte_by_byte);
+	mu_run_test (test_regexp_update_gap);
 	return tests_passed != tests_run;
 }

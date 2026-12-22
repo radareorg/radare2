@@ -494,6 +494,32 @@ EOF
 RUN
 
 
+NAME=x86-64 syscall saves the next rip in rcx and rflags in r11
+FILE=malloc://32
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 0f05
+ao~esil:
+e asm.arch=x86.zydis
+ao~esil:
+e asm.arch=x86
+aeim
+ar rflags=0x246
+ar rip=0
+aes
+ar rcx
+ar r11
+ar rip
+EOF
+EXPECT=<<EOF
+esil: rip,rcx,=,rflags,r11,=,rax,()
+esil: rip,rcx,=,rflags,r11,=,rax,()
+0x00000002
+0x00000246
+0x00000002
+EOF
+RUN
+
 NAME=x86-64 linux syscall
 FILE=bins/elf/syscall_x86
 CMDS=<<EOF
@@ -2311,15 +2337,15 @@ wx 4883ec1048897c2408488b4424084883c410c3; af; afi~stackframe
 EOF
 EXPECT=<<EOF
 stackptr: 8192
-stackptr: 18446744073709538800
+stackptr: -12816
 stackptr: 48
-stackptr: 18446744073709551584
-stackptr: 18446744073709551600
+stackptr: -32
+stackptr: -16
 stackptr: 16
 stackptr: 8192
-stackptr: 18446744073709538800
+stackptr: -12816
 stackptr: 8192
-stackptr: 18446744073709538800
+stackptr: -12816
 stackframe: 16
 EOF
 RUN
@@ -2782,6 +2808,29 @@ EXPECT=<<EOF
 opcode: lock cmpxchg16b xmmword [rdi]
 esilcost: 32
 esil: rdi,[8],rdi,8,+,[8],rdi,[8],rax,^,rdi,8,+,[8],rdx,^,|,0,==,$z,zf,:=,zf,?{,rbx,rdi,=[8],rcx,rdi,8,+,=[8],},zf,!,?{,rdx,=,rax,=,}
+EOF
+RUN
+
+NAME=x86-64 EIP-relative loads, stores and LEA wrap the next IP
+FILE=malloc://0x100
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+on malloc://0x20 0x1fffffffc
+wx 678a057d0000006788057700000067488d15eaffffff @ 0x1fffffffc
+wx 42 @ 0x80
+ao 3 @ 0x1fffffffc~^ptr:
+aei
+ar rip=0x1fffffffc
+3aes
+p8 2 @ 0x80
+ar rdx
+EOF
+EXPECT=<<EOF
+ptr: 0x00000080
+ptr: 0x00000081
+ptr: 0xfffffffc
+4242
+0xfffffffc
 EOF
 RUN
 
@@ -3666,5 +3715,29 @@ arv zmm0
 EOF
 EXPECT=<<EOF
 0x00000000ffffffff 0x0000000080000000 0x0000000000000000 0x0000000000000000 0x0000000000000000 0x0000000000000000 0x0000000000000000 0x8000000000000000
+EOF
+RUN
+
+NAME=Far returns restore CS from dword, word and qword slots
+FILE=hex://cb66ca040048cbcc010000003412efbe05007856000000007856341234120000bc9aefbeefbeefbe
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+aei
+ar rsp=8
+aes
+ar cs
+aes
+ar cs
+aes
+ar cs
+ar rip
+ar rsp
+EOF
+EXPECT=<<EOF
+0x00001234
+0x00005678
+0x00009abc
+0x123412345678
+0x00000028
 EOF
 RUN

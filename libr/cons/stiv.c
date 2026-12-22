@@ -172,7 +172,46 @@ static ut8 braille_mask(const ut8 *const pixels[8], ut8 colors[2][3], bool color
 	return mask;
 }
 
-static void render_braille(RStrBuf *sb, const ut8 *buf, int w, int h, int components, bool color) {
+static const char *mosaic_cell(const ut8 *const pixels[8], ut8 colors[2][3]) {
+	static const char *const glyphs[] = { "▀", "▌", "▚", "▘", "▝", "▖", "▗", "▆", "▂" };
+	int sums[R_ARRAY_SIZE (glyphs)][3], total[3];
+	int scores[R_ARRAY_SIZE (glyphs)] = {0};
+	int c, i;
+	for (c = 0; c < 3; c++) {
+		const int tl = pixels[0][c] + pixels[2][c];
+		const int tr = pixels[1][c] + pixels[3][c];
+		const int bl = pixels[4][c] + pixels[6][c];
+		const int br = pixels[5][c] + pixels[7][c];
+		total[c] = tl + tr + bl + br;
+		const int parts[] = { tl + tr, tl + bl, tl + br, tl, tr, bl, br,
+			pixels[0][c] + pixels[1][c], pixels[6][c] + pixels[7][c] };
+		// Maximize between-group variance for half-cell and quarter-cell splits.
+		for (i = 0; i < R_ARRAY_SIZE (parts); i++) {
+			sums[i][c] = parts[i];
+			const int delta = (i < 3? 2: 4) * parts[i] - total[c];
+			scores[i] += (i < 3? 3: 1) * delta * delta;
+		}
+	}
+	int best = 0;
+	for (i = 1; i < R_ARRAY_SIZE (scores); i++) {
+		if (scores[i] > scores[best]) {
+			best = i;
+		}
+	}
+	const int n = best < 3? 4: 2;
+	// The top row is the background of ▆.
+	const int ink = best == 7? 0: 1;
+	for (c = 0; c < 3; c++) {
+		const int sum = sums[best][c];
+		colors[ink][c] = (sum + n / 2) / n;
+		colors[!ink][c] = (total[c] - sum + (8 - n) / 2) / (8 - n);
+	}
+	return memcmp (colors[0], colors[1], 3)? glyphs[best]: " ";
+}
+
+static void render_cells(RStrBuf *sb, const ut8 *buf, int w, int h, int components, int mode) {
+	const bool mosaic = mode == 'm';
+	const bool color = mode != 'B';
 	const ut8 black[3] = {0};
 	if (color && h > 0) {
 		r_strbuf_append (sb, Color_RESET);
@@ -185,19 +224,27 @@ static void render_braille(RStrBuf *sb, const ut8 *buf, int w, int h, int compon
 			int dx, dy;
 			for (dy = 0; dy < 4; dy++) {
 				for (dx = 0; dx < 2; dx++) {
-					pixels[dy * 2 + dx] = x + dx < w && y + dy < h? XY (buf, x + dx, y + dy): black;
+					const int px = mosaic? R_MIN (x + dx, w - 1): x + dx;
+					const int py = mosaic? R_MIN (y + dy, h - 1): y + dy;
+					pixels[dy * 2 + dx] = px < w && py < h? XY (buf, px, py): black;
 				}
 			}
 			ut8 colors[2][3] = {{0}};
-			const ut8 mask = braille_mask (pixels, colors, color);
+			ut8 braille[5] = {0};
+			const char *glyph;
+			if (mosaic) {
+				glyph = mosaic_cell (pixels, colors);
+			} else {
+				const ut8 mask = braille_mask (pixels, colors, color);
+				r_utf8_encode (braille, 0x2800 + mask);
+				glyph = (const char *)braille;
+			}
 			if (color) {
 				render_rgb (sb, colors[1], colors[0], !x || memcmp (previous[1], colors[1], 3),
 					!x || memcmp (previous[0], colors[0], 3));
 				memcpy (previous, colors, sizeof (previous));
 			}
-			ut8 glyph[4];
-			const int len = r_utf8_encode (glyph, 0x2800 + mask);
-			r_strbuf_append_n (sb, (const char *)glyph, len);
+			r_strbuf_append (sb, glyph);
 		}
 		r_strbuf_append (sb, color? Color_RESET "\n": "\n");
 	}
@@ -270,8 +317,8 @@ R_API char *r_cons_image(const ut8 *buf, int bufsz, int width, int mode, int com
 	}
 	const int height = (bufsz / width) / components;
 	RStrBuf *sb = r_strbuf_new (NULL);
-	if (mode == 'b' || mode == 'B') {
-		render_braille (sb, buf, width, height, components, mode == 'b');
+	if (mode == 'b' || mode == 'B' || mode == 'm') {
+		render_cells (sb, buf, width, height, components, mode);
 	} else {
 		do_render (select_renderer (mode), sb, buf, width, height, components);
 	}

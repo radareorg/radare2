@@ -23,11 +23,84 @@ CMDS=<<EOF
 wx 087818707047
 af copy_byte
 afsj
+afs*
 afs void copy_byte(int arg1, int arg2)
 afsj
 EOF
 EXPECT=<<EOF
 {"name":"copy_byte","noreturn":false,"ret":null,"callconv":"arm16","argc":2,"args":[{"name":"arg1","type":"int32_t","cc":"r1"},{"name":"arg2","type":"int32_t","cc":"r3"}]}
+'afc arm16
+'afvr r1 arg1 int32_t
+'afvr r3 arg2 int32_t
+
 {"name":"copy_byte","noreturn":false,"ret":"void","callconv":"arm16","argc":2,"args":[{"name":"arg1","type":"int","cc":"r0"},{"name":"arg2","type":"int","cc":"r1"}]}
+EOF
+RUN
+
+NAME=afsj and afs* resolve decorated and address-linked prototypes
+FILE=malloc://16
+ARGS=-a arm -b 64
+CMDS=<<EOF
+wx 080040f9c0035fd6
+af sym._widget
+"td void widget(int count, char *tag);"
+afs
+afsj
+afs*
+"td long alternate(int a);"
+tk fcnlink.00000000=alternate
+afs
+afsj
+afs*
+EOF
+EXPECT=<<EOF
+void sym._widget (int count, char *tag);
+{"name":"sym._widget","noreturn":false,"ret":"void","callconv":"arm64","argc":2,"args":[{"name":"count","type":"int","cc":"x0"},{"name":"tag","type":"char *","cc":"x1"}]}
+'afc arm64
+'afvr x0 count int
+'afvr x1 tag char *
+
+long sym._widget (int a);
+{"name":"sym._widget","noreturn":false,"ret":"long","callconv":"arm64","argc":1,"args":[{"name":"a","type":"int","cc":"x0"}]}
+'afc arm64
+'afvr x0 a int
+
+EOF
+RUN
+
+NAME=afs* does not replay stack parameters as register variables
+FILE=malloc://16
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx c3
+af dummy
+afs void dummy(int x, int y)
+afsj
+afs*
+EOF
+EXPECT=<<EOF
+{"name":"dummy","noreturn":false,"ret":"void","callconv":"cdecl","argc":2,"args":[{"name":"x","type":"int","cc":"^"},{"name":"y","type":"int","cc":"^"}]}
+'afc cdecl
+
+EOF
+RUN
+
+NAME=afsj and afs* keep profile arguments missing from a partial default CC
+FILE=malloc://3
+ARGS=-a stm8 -b 16
+CMDS=<<EOF
+wx 429f81
+af mul_x_low
+afs uint8_t mul_x_low(uint16_t x_input, uint16_t y_input, uint8_t accumulator)
+afsj
+afs*
+EOF
+EXPECT=<<EOF
+{"name":"mul_x_low","noreturn":false,"ret":"uint8_t","callconv":"stm8","argc":3,"args":[{"name":"x_input","type":"uint16_t","cc":"x"},{"name":"y_input","type":"uint16_t","cc":"y"},{"name":"accumulator","type":"uint8_t","cc":"a"}]}
+'afc stm8
+'afvr x x_input uint16_t
+'afvr y y_input uint16_t
+'afvr a accumulator uint8_t
+
 EOF
 RUN

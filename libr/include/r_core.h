@@ -92,7 +92,8 @@ typedef enum {
 	R_CORE_VISUAL_MODE_PD = 1,
 	R_CORE_VISUAL_MODE_DB = 2,
 	R_CORE_VISUAL_MODE_OV = 3,
-	R_CORE_VISUAL_MODE_CD = 4
+	R_CORE_VISUAL_MODE_CD = 4,
+	R_CORE_VISUAL_MODE_DC = 5
 } RCoreVisualMode;
 
 typedef struct r_core_plugin_session_t {
@@ -800,6 +801,7 @@ typedef struct r_core_asm_hit {
 	ut64 addr;
 } RCoreAsmHit;
 
+// Compile a syscall stub from Egg arguments (printf-style for syscallf). The buffer belongs to core->egg.
 R_API RBuffer *r_core_syscall(RCore *core, const char *name, const char *args);
 R_API RBuffer *r_core_syscallf(RCore *core, const char *name, const char *fmt, ...) R_PRINTF_CHECK(3, 4);
 R_API RCoreAsmHit *r_core_asm_hit_new(void);

@@ -1069,6 +1069,9 @@ static void cmd_drb(RCore *core, const char *str) {
 			free (bytes);
 		}
 	} else {
+		// the register bytes are not memory, so the flags at 0 do not color them
+		const RPrintColorSpans colorspans = core->print->colorspans;
+		core->print->colorspans = NULL;
 		switch (str[1]) {
 		case '1':
 			r_print_hexdump (core->print, 0, buf, len, 8, 1, 1);
@@ -1090,6 +1093,7 @@ static void cmd_drb(RCore *core, const char *str) {
 			}
 			break;
 		}
+		core->print->colorspans = colorspans;
 	}
 	free (buf);
 }
@@ -6063,11 +6067,6 @@ static int cmd_debug_desc(RCore *core, const char *input) {
 	case '+': // "dd+"
 	case ' ': // "dd"
 		{
-			RBuffer *buf;
-			char *filename;
-			ut64 addr;
-			int flags;
-
 			if (argc < 2) {
 				// only dd and dd* can have 1 arg here, others should error out
 				if (!input[0] || input[0] == '*') {
@@ -6078,14 +6077,9 @@ static int cmd_debug_desc(RCore *core, const char *input) {
 				break;
 			}
 
-			if (input[0] == '+') {
-				flags = O_RDWR | O_CREAT;
-			} else {
-				flags = O_RDONLY;
-			}
-
 			// Filename can be a given string or char* address in memory
-			addr = r_num_math (core->num, argv[1]);
+			char *filename;
+			const ut64 addr = r_num_math (core->num, argv[1]);
 			if (addr) {
 				if (!cfg_debug || !core->dbg) {
 					R_LOG_ERROR ("No child process to read filename pointer");
@@ -6104,18 +6098,17 @@ static int cmd_debug_desc(RCore *core, const char *input) {
 					}
 				}
 			} else {
-				filename = r_str_escape (argv[1]);
+				filename = strdup (argv[1]);
 			}
-			if (filename) {
-				r_str_trim (filename);
-			}
-			if (R_STR_ISEMPTY (filename)) {
+			const size_t len = filename? r_str_ntrim (filename, strlen (filename)): 0;
+			if (!len) {
 				R_LOG_ERROR ("File path is empty");
 				free (filename);
 				ret = 1;
 				break;
 			}
 
+			const int flags = input[0] == '+'? O_RDWR | O_CREAT: O_RDONLY;
 			if (!(flags & O_CREAT) && !r_file_exists (filename)) {
 				R_LOG_ERROR ("File %s does not exist", filename);
 				free (filename);
@@ -6124,7 +6117,9 @@ static int cmd_debug_desc(RCore *core, const char *input) {
 			}
 
 			if (print || flags != O_RDONLY || !r_debug_desc_open (core->dbg, filename)) {
-				buf = r_core_syscallf (core, "open", "\"%s\", %d, 0644", filename, flags);
+				char *escaped = r_str_escape_raw ((const ut8 *)filename, len);
+				RBuffer *buf = escaped? r_core_syscallf (core, "open", "\"%s\", %d, 0644", escaped, flags): NULL;
+				free (escaped);
 				if (buf) {
 					ret = run_buffer_dxr (core, buf, print, false);
 				} else {
@@ -6389,7 +6384,6 @@ static int cmd_debug(void *data, const char *input) {
 	RCore *core = (RCore *)data;
 	RDebugTracepointItem *t;
 	bool do_follow = false;
-	const char *ptr;
 	ut64 addr;
 	RListIter *iter;
 	RList *list;

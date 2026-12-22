@@ -5,7 +5,33 @@
 
 #include <r_core_priv.h>
 
+#define VISUAL_MODE_KEYS "xadvc"
+#define VISUAL_MODE_COUNT (sizeof (VISUAL_MODE_KEYS) - 1)
 #define PRINT_HEX_FORMATS 14
+
+enum {
+	DIS_MODE_PDC = 5,
+	PRINT_DIS_FORMATS
+};
+
+static inline const char *visual_nkey_type(RCore *core, bool disasm) {
+	const char *type = r_config_get (core->config, "scr.nkey");
+	if (!strcmp (type, "auto")) {
+		return disasm && !r_list_empty (core->anal->fcns)? "fun": "flag";
+	}
+	return type;
+}
+
+static inline bool visual_is_pdc(const RCoreVisual *v) {
+	return (v->printidx == R_CORE_VISUAL_MODE_PD || v->printidx == R_CORE_VISUAL_MODE_DB)
+		&& v->disMode == DIS_MODE_PDC;
+}
+
+static inline void visual_pdc_clear(RCore *core) {
+	RCorePriv *priv = core->priv;
+	ht_pp_free (priv->pdc_cache);
+	priv->pdc_cache = NULL;
+}
 
 static inline void visual_panels_open(RCore *core) {
 	RCorePriv *priv = core->priv;

@@ -39,7 +39,9 @@ static void print_c_instructions(RPrint *p, ut64 addr, const ut8 *buf, int len) 
 	r_print_printf (p, "const uint8_t %s[%s] = {\n", namenm, namesz);
 	free (namesz);
 
-	const int orig_align = p->coreb.cfgGetI (p->coreb.core, "asm.cmt.col") - 40;
+	// the column turns into padding on every line, keep it within what a screen can show
+	const st64 cmtcol = (st64)p->coreb.cfgGetI (p->coreb.core, "asm.cmt.col");
+	const int orig_align = (int)R_CLAMP (cmtcol, 0, 1024) - 40;
 	size_t k, i = 0;
 	bool be = (p && p->config)? R_ARCH_CONFIG_IS_BIG_ENDIAN (p->config): R_SYS_ENDIAN;
 
@@ -665,6 +667,20 @@ R_API char *r_print_code_tocolor(const char *o, RConsCodeColors *cc) {
 					r_strbuf_append (out, color_keyword);
 					r_strbuf_append_n (out, start, len);
 					r_strbuf_append (out, Color_RESET);
+					if (!strcmp (word, "goto") && IS_WHITECHAR (*p)) {
+						const char *target = r_str_trim_head_ro (p);
+						const char *end = target;
+						while (is_identifier_char (*end)) {
+							end++;
+						}
+						if (end > target && !isdigit ((ut8)*target) && *r_str_trim_head_ro (end) == ';') {
+							r_strbuf_append_n (out, p, target - p);
+							r_strbuf_append (out, color_cpp);
+							r_strbuf_append_n (out, target, end - target);
+							r_strbuf_append (out, Color_RESET);
+							p = end;
+						}
+					}
 					matched = true;
 					break;
 				}

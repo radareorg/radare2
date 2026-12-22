@@ -1,3 +1,94 @@
+NAME=ESIL nonull protects wrapped expression stores before and after aei
+FILE=malloc://0x200
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 12 @ 0
+wx 3456 @ 0xff
+e esil.addr.size=8
+e esil.nonull=true
+ae 0xabcd,0xff,=[2]
+ae*
+aei
+ae 0xfedc,0xff,=[2]
+ae*
+p8 2 @ 0xff
+p8 1 @ 0
+EOF
+EXPECT=<<EOF
+trap: 4
+trap-code: 0
+trap-addr: 0xff
+trap: 4
+trap-code: 0
+trap-addr: 0xff
+3456
+12
+EOF
+EXPECT_ERR=<<EOF
+INFO: ESIL TRAP type 4 code 0x00000000 write-err
+INFO: ESIL fault address 0xff
+INFO: ESIL TRAP type 4 code 0x00000000 write-err
+INFO: ESIL fault address 0xff
+EOF
+RUN
+
+NAME=ESIL rejects a split store if the wrapped address is unmapped
+FILE=malloc://0x100
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+omv 1 0x80
+wx a3ff00 @ 0x80
+wx 3456 @ 0xff
+aei
+e esil.addr.size=8
+e esil.traprevert=true
+ar ip=0x80
+ar ax=0xabcd
+aes
+ae*
+p8 2 @ 0xff
+EOF
+EXPECT=<<EOF
+trap: 4
+trap-code: 0
+trap-addr: 0xff
+3456
+EOF
+EXPECT_ERR=<<EOF
+ERROR: ESIL stopped at 0x00000080: write error (write-err at 0x000000ff)
+EOF
+RUN
+
+NAME=ESIL nonull rejects a wrapped write without changing the first byte
+FILE=malloc://0x200
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx a3ff00 @ 0x20
+wx 12 @ 0
+wx 3456 @ 0xff
+aei
+e esil.addr.size=8
+e esil.nonull=true
+e esil.traprevert=true
+ar ip=0x20
+ar ax=0xabcd
+aes
+ae*
+p8 2 @ 0xff
+p8 1 @ 0
+EOF
+EXPECT=<<EOF
+trap: 4
+trap-code: 0
+trap-addr: 0xff
+3456
+12
+EOF
+EXPECT_ERR=<<EOF
+ERROR: ESIL stopped at 0x00000020: write error (write-err at 0x000000ff)
+EOF
+RUN
+
 NAME=x86 read fault above 4 GB
 FILE=malloc://64
 ARGS=-a x86 -b 64

@@ -18,6 +18,9 @@ R_LIB_VERSION_HEADER(r_sign);
 typedef enum {
 	R_SIGN_BYTES = 'b', // bytes pattern
 	R_SIGN_ANAL = 'a', // bytes pattern, input only, creates mask from byte analysis
+	R_SIGN_ORIGIN = 'O', // function provenance, not a match criterion
+	R_SIGN_MODULE = 'M', // declaring module
+	R_SIGN_OBJECT = 'T', // declaring type or object
 	R_SIGN_COMMENT = 'c', // comment
 	R_SIGN_GRAPH = 'g', // graph metrics
 	R_SIGN_OFFSET = 'o', // addr
@@ -33,7 +36,7 @@ typedef enum {
 	R_SIGN_BBHASH = 'h', // basic block hash
 	R_SIGN_END = '\x00', // used for sentenal value
 } RSignType;
-#define R_SIGN_TYPEMAX 18
+#define R_SIGN_TYPEMAX 20
 
 typedef struct r_sign_graph_t {
 	int cc;
@@ -72,6 +75,9 @@ typedef struct r_sign_item_t {
 	char *collisions; // "b:name,g:name", sorted by type and then name
 	RList /*<RAnalVarProt>*/ *vars;
 	RSignHash *hash;
+	ut8 origin; // RAnalFcnOrigin
+	char *module;
+	char *object;
 } RSignItem;
 
 typedef bool (*RSignForeachCallback) (RSignItem *it, void *user);
@@ -119,6 +125,7 @@ R_API bool r_sign_add_func(RAnal *a, RAnalFunction *fcn, const char *name);
 R_API bool r_sign_addto_item(RAnal *a, RSignItem *it, RAnalFunction *fcn, RSignType type);
 R_API bool r_sign_add_addr(RAnal *a, const char *name, ut64 addr);
 R_API bool r_sign_add_name(RAnal *a, const char *name, const char *realname);
+R_API bool r_sign_set_origin(RAnal *a, const char *name, RAnalFcnOrigin origin);
 R_API bool r_sign_add_comment(RAnal *a, const char *name, const char *comment);
 R_API bool r_sign_add_types(RAnal *a, const char *name, const char *types);
 R_API bool r_sign_add_refs(RAnal *a, const char *name, RList *refs);

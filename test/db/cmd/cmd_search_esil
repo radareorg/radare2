@@ -1,3 +1,87 @@
+NAME=ESIL expression search reads a word across the bus boundary
+FILE=malloc://0x200
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx 12 @ 0
+wx 3456 @ 0xff
+e esil.addr.size=8
+e search.from=0xff
+e search.to=0x100
+/E $$,[2],0x1234,-,!
+s @ hit0_0
+EOF
+EXPECT=<<EOF
+hit0_0
+0xff
+EOF
+RUN
+
+NAME=ESIL analysis and reference search follow a pointer split across the bus boundary
+FILE=malloc://0x2000
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx a1fe0f00008b18 @ 0x100
+wx 0000 @ 0
+wx 00080001 @ 0xffe
+f data.slot=0x800
+e esil.addr.size=12
+aei
+aae 7 0x800 @ 0x100
+axtq @ 0x800
+e search.from=0x100
+e search.to=0x107
+ax-*
+/re 0x800
+axtq @ 0x800
+EOF
+EXPECT=<<EOF
+0x100
+0x105
+0x100
+0x105
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=x86-32 ESIL analysis and reference search wrap memory addresses
+FILE=malloc://0x2000
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx bb00ffffffba001100008b0413 @ 0x100
+wv4 0x11223344 @ 0x1000
+f data.slot=0x1000
+aei
+aae 13 @ 0x100
+axtq @ 0x1000
+e search.from=0x100
+e search.to=0x10d
+ax-*
+/re 0x1000
+axtq @ 0x1000
+e asm.bits=64
+on malloc://0x10 0x100001000
+f data.high=0x100001000
+ax-*
+aae 13 @ 0x100
+axq
+ax-*
+e esil.addr.size=32
+aae 13 @ 0x100
+axq
+ax-*
+e esil.addr.size=0
+aae 13 @ 0x100
+axq
+EOF
+EXPECT=<<EOF
+0x10a
+0x10a
+0x0000010a -> 0x100001000  DATA:r--
+0x0000010a -> 0x00001000  DATA:r--
+0x0000010a -> 0x100001000  DATA:r--
+EOF
+RUN
+
 NAME=ESIL /re x86_64 lea
 FILE=malloc://0x200
 CMDS=<<EOFCMDS

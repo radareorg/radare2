@@ -778,37 +778,27 @@ R_API bool r_file_dump_line(const char *file, int line, const char *msg, bool re
 
 R_API char *r_file_slurp_line(const char *file, int line, int context) {
 	R_RETURN_VAL_IF_FAIL (file, NULL);
-	int i, lines = 0;
-	size_t sz;
-	char *ptr = NULL, *str = r_file_slurp (file, &sz);
-	// TODO: Implement context
-	if (str) {
-		for (i = 0; str[i]; i++) {
-			if (str[i] == '\n') {
-				lines++;
-			}
-		}
-		if (line > lines) {
+	if (line < 1) {
+		return NULL;
+	}
+	char *str = r_file_slurp (file, NULL);
+	if (!str) {
+		return NULL;
+	}
+	// The final line may have no trailing newline. A trailing newline
+	// terminates the previous line without creating another one.
+	char *row = str;
+	while (--line > 0) {
+		char *next = strchr (row, '\n');
+		if (!next) {
 			free (str);
 			return NULL;
 		}
-		lines = line - 1;
-		for (i = 0; str[i]&&lines; i++) {
-			if (str[i] == '\n') {
-				lines--;
-			}
-		}
-		ptr = str+i;
-		for (i = 0; ptr[i]; i++) {
-			if (ptr[i] == '\n') {
-				ptr[i] = '\0';
-				break;
-			}
-		}
-		ptr = strdup (ptr);
-		free (str);
+		row = next + 1;
 	}
-	return ptr;
+	char *out = *row? r_str_ndup (row, strcspn (row, "\n")): NULL;
+	free (str);
+	return out;
 }
 
 R_API char *r_file_slurp_lines_from_bottom(const char *file, int line) {

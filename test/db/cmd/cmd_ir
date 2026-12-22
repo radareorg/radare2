@@ -48,7 +48,7 @@ EXPECT=<<EOF
 []
 6
 10
-7
+9
 16
 0
 0
@@ -105,6 +105,6 @@ dk 9
 EOF
 EXPECT=<<EOF
 10
-7
+8
 EOF
 RUN

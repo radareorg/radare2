@@ -694,7 +694,7 @@ EXPECT=<<EOF
 stackop: inc
 stackptr: 24
 stackop: inc
-stackptr: 18446744073709551592
+stackptr: -24
 0x000002e8
 0x000002f8  0x00000088 0x11223344                        ....D3".
 0x00000300

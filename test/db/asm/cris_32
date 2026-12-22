@@ -1,0 +1,3 @@
+d "bsr 0x000000fc" bfbefcffffff 0x100
+d "bsr 0xffffffff80000100" bfbe00000080 0x100
+d "bsr 0x800000ff" bfbeffffff7f 0x100

@@ -1,6 +1,5 @@
 NAME=iH
 FILE=bins/mdt/bin-mdt/load-test.mdt
-BROKEN=1
 CMDS=<<EOF
 iH
 EOF
@@ -82,6 +81,26 @@ EXPECT=<<EOF
 EOF
 RUN
 
+# MDT is opt-in. The b01 fixture contains a complete zeroed MBN header.
+NAME=MDT decodes the complete MBN signature header
+FILE=bins/mdt/bin-mdt/load-test.mdt
+CMDS=<<EOF
+iH~image_id:,version:,paddr:,vaddr:,psize:,code_pa:,sign_va:,sign_sz:,cert_va:,cert_sz:
+EOF
+EXPECT=<<EOF
+0x00 image_id:   kMbnImageNone (0x0)
+0x04 version:    0x0
+0x08 paddr:      0x0
+0x0c vaddr:      0x0
+0x10 psize:      0x0
+0x14 code_pa:    0x0
+0x18 sign_va:    0x0
+0x1c sign_sz:    0x0
+0x20 cert_va:    0x0
+0x24 cert_sz:    0x0
+EOF
+RUN
+
 NAME=oml
 FILE=bins/mdt/bin-mdt/load-test.mdt
 BROKEN=1
@@ -156,16 +175,38 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=ie - entries
+NAME=MDT translates the entry through its load segment
 FILE=bins/mdt/bin-mdt/load-test.mdt
-BROKEN=1
 CMDS=<<EOF
-ie
+iee~init[0,1]
 EOF
 EXPECT=<<EOF
-     vaddr      paddr     hvaddr      haddr type 
--------------------------------------------------
-0xfe000000 0x00000000 ---------- ---------- init
+0x00000000 0xfe000000
+EOF
+RUN
+
+NAME=MDT keeps the header entry with a truncated program header table
+FILE=hex://7f454c460101010000000000000000000200030001000000341200003400000000000000000000003400200002002800000000000000000000000000000000000000000000000000000000000000000700000000
+CMDS=<<EOF
+i~format[1]
+ie~program[0,1]
+EOF
+EXPECT=<<EOF
+mdt
+0x00001234 0x00001234
+EOF
+RUN
+
+NAME=MDT resolves an extended segment count and a load ending at 4 GiB
+FILE=hex://7f454c46010101000000000000000000020003000100000008f0ffff34000000740000000000000034002000ffff280001000000000000000000000000000000000000000000000004000000000000070000000001000000000000000000008100f0ffff0000000000100000050000000010000000000000000000000000000000000000000000000000000000000000020000000000000000000000
+CMDS=<<EOF
+iH~^====
+iee~init[0,1]
+EOF
+EXPECT=<<EOF
+==== MDT Segment 0 ====
+==== MDT Segment 1 ====
+0x00000008 0x81000008
 EOF
 RUN
 

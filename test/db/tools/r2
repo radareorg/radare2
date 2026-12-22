@@ -539,3 +539,13 @@ regnum
 intel
 EOF
 RUN
+
+NAME=r2 -q0 reading commands writes no mouse escapes to stderr
+FILE=--
+CMDS=<<EOF
+!sh -c "printf '?e hi\\n?e x\\n' | r2 -N -q0 -e scr.interactive=false -- 2>.r2mouse.txt >/dev/null; grep -c 1000.1002 .r2mouse.txt; rm -f .r2mouse.txt"
+EOF
+EXPECT=<<EOF
+0
+EOF
+RUN

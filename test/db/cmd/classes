@@ -44,7 +44,7 @@ EXPECT=<<EOF
 0x100003f44 swift property   0      name
 0x100003eac [0x100003a5c - 0x100003bec]    400 swift class 1 main.Employer :: main.Employee
 0x100003a5c swift   method   0      main
-0x100003b40 swift   method   1 C    init
+0x100003b40 swift   method   1 sC   init
 0x100003b78 swift   method   2 C    init
 0x100003bc4 swift   method   3      deinit
 0x100003bec swift   method   4      deinit
@@ -53,12 +53,6 @@ EXPECT=<<EOF
 0x00000000 objc      var   0      isa
 0x100003e30 objc      var   1      name
 0x100008200 [0x100008200 - 0x100008200]      0 objc class 4 main.Employer :: main.Employee
-0x00000000 [0x100003f04 - 0x100003f04]      0 ? class 5 Greet
-0x100003f04 ?   method   0      symbolic main.Greet.
-0x00000000 [0x100003f14 - 0x100003f14]      0 ? class 6 Employee
-0x100003f14 ?   method   0      symbolic main.Employee.allocator
-0x00000000 [0x100003f1e - 0x100003f1e]      0 ? class 7 Employer
-0x100003f1e ?   method   0      symbolic main.Employer.allocator
 ---
 class main.Employee {
   var name : Swift.String
@@ -88,15 +82,6 @@ class main.Employee : Swift._SwiftObject {
 @objc
 class main.Employer : main.Employee {
 }
-class Greet {
-  func symbolic main.Greet.() {}  // 0x100003f04
-}
-class Employee {
-  func symbolic main.Employee.allocator() {}  // 0x100003f14
-}
-class Employer {
-  func symbolic main.Employer.allocator() {}  // 0x100003f1e
-}
 ---
 [
   {
@@ -113,6 +98,7 @@ class Employer {
         ],
         "rawname": "_$s4main8EmployeeC4nameSSvg",
         "lang": "swift",
+        "swiftSlot": 11,
         "addr": 4294981228
       },
       {
@@ -123,6 +109,7 @@ class Employer {
         ],
         "rawname": "_$s4main8EmployeeC4nameSSvs",
         "lang": "swift",
+        "swiftSlot": 12,
         "addr": 4294981316
       },
       {
@@ -130,6 +117,7 @@ class Employer {
         "flag": "method.main.Employee.name",
         "rawname": "_$s4main8EmployeeC4nameSSvM",
         "lang": "swift",
+        "swiftSlot": 13,
         "addr": 4294981424
       },
       {
@@ -137,6 +125,7 @@ class Employer {
         "flag": "method.main.Employee.message",
         "rawname": "_$s4main8EmployeeC7messageyyF",
         "lang": "swift",
+        "swiftSlot": 14,
         "addr": 4294981548
       },
       {
@@ -147,6 +136,7 @@ class Employer {
         ],
         "rawname": "_$s4main8EmployeeCACycfC",
         "lang": "swift",
+        "swiftSlot": 15,
         "addr": 4294982020
       },
       {
@@ -200,16 +190,19 @@ class Employer {
         "flag": "method.main.Employer.main",
         "rawname": "_$s4main8EmployerCAAyyF",
         "lang": "swift",
+        "swiftSlot": 16,
         "addr": 4294982236
       },
       {
         "name": "init",
-        "flag": "func.100003b40",
+        "flag": "method.static.constructor.main.Employer.init",
         "flags": [
-          "constructor"
+          "static constructor"
         ],
-        "rawname": "$s4main8EmployerCACycfC",
+        "rawname": "_$s4main8EmployerCACycfC",
         "lang": "swift",
+        "swiftSlot": 15,
+        "swiftOverride": "main.Employee",
         "addr": 4294982464
       },
       {
@@ -293,45 +286,6 @@ class Employer {
     "rawsuper": [
       "_TtC4main8Employee"
     ]
-  },
-  {
-    "classname": "Greet",
-    "addr": 0,
-    "index": 5,
-    "methods": [
-      {
-        "name": "symbolic main.Greet.",
-        "flag": "method.Greet.symbolic_main.Greet.",
-        "rawname": "_symbolic $s4main5GreetP",
-        "addr": 4294983428
-      }
-    ]
-  },
-  {
-    "classname": "Employee",
-    "addr": 0,
-    "index": 6,
-    "methods": [
-      {
-        "name": "symbolic main.Employee.allocator",
-        "flag": "method.Employee.symbolic_main.Employee.allocator",
-        "rawname": "_symbolic _____ 4main8EmployeeC",
-        "addr": 4294983444
-      }
-    ]
-  },
-  {
-    "classname": "Employer",
-    "addr": 0,
-    "index": 7,
-    "methods": [
-      {
-        "name": "symbolic main.Employer.allocator",
-        "flag": "method.Employer.symbolic_main.Employer.allocator",
-        "rawname": "_symbolic _____ 4main8EmployerC",
-        "addr": 4294983454
-      }
-    ]
   }
 ]
 --
@@ -340,17 +294,11 @@ main.Employer
 main.Greet
 main.Employee
 main.Employer
-Greet
-Employee
-Employer
 --
 0x100003e44 [0x10000366c - 0x1000039bc] swift main.Employee
 0x100003eac [0x100003a5c - 0x100003bec] swift main.Employer main.Employee
 0x100003e04 [0x100003e04 - 0x100003e04] swift main.Greet
 0x100008148 [0x100008148 - 0x100008148] objc main.Employee Swift._SwiftObject
 0x100008200 [0x100008200 - 0x100008200] objc main.Employer main.Employee
-0x00000000 [0x100003f04 - 0x100003f04] ? Greet
-0x00000000 [0x100003f14 - 0x100003f14] ? Employee
-0x00000000 [0x100003f1e - 0x100003f1e] ? Employer
 EOF
 RUN

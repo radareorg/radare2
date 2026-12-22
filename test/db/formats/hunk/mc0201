@@ -1,5 +1,6 @@
 NAME=HUNK: mc0201
 FILE=bins/hunk/mc0201
+ARGS=-e bin.relocs.apply=true
 CMDS=<<EOF
 i
 af
@@ -16,7 +17,9 @@ iorw     false
 block    0x100
 type     Hunk (Executable file)
 arch     m68k
+baddr    0x0
 binsz    204
+bintype  hunk
 bits     32
 canary   false
 injprot  false
@@ -31,47 +34,56 @@ machine  Amiga
 nx       false
 os       AmigaOS
 pic      false
-relocs   false
+relocs   true
 sanitize false
 static   true
 stripped false
 uncaps   false
 va       true
- .------------------------------.
- |  0x24                        |
- | 76: entry0 ();               |
- | move.w 0x1a0, 0xdff096.l     |
- | lea.l 0x4c, a1               |
- | move.l a1, 0xdff080          |
- | move.w 0x8080, 0xdff096.l    |
- `------------------------------'
-     v
-     |
-     '-----------.
-                 |
-                 |
-                 |
-           .-----'
----------. |
-         | |
-   .---------------------------.
-   |  0x40                     |
-   | btst.b 0x6, 0xbfe001.l    |
-   | bne.w 0x40                |
-   `---------------------------'
-         t f
-         | |
----------' |
-    .------'
+.------------------------------------------------.
+|  0x24                                          |
+| ; [01] -r-x section size 132 named HUNK_CODE.0 |
+|   ;-- section.HUNK_CODE.0:                     |
+| 76: entry0 ();                                 |
+| ; [0xdff096:2]=0xffff                          |
+| move.w 0x1a0, 0xdff096.l                       |
+| lea.l 0x70, a1                                 |
+| ; [0xdff080:4]=-1                              |
+| move.l a1, 0xdff080                            |
+| ; [0xdff096:2]=0xffff                          |
+| move.w 0x8080, 0xdff096.l                      |
+`------------------------------------------------'
+    v
     |
-.--------------------------------.
-|  0x4c                          |
-| move.w 0x80, 0xdff096.l        |
-| movea.l 0x4, a6                |
-| movea.l 0x9c(a6), a1           |
-| move.l 0x26(a1), 0xdff080.l    |
-| move.w 0x81a0, 0xdff096.l      |
-| rts                            |
-`--------------------------------'
+    '--------------------.
+                         |
+                         |
+                         |
+                   .-----'
+       .---------. |
+       |         | |
+       |   .---------------------------.
+       |   |  0x40                     |
+       |   | btst.b 0x6, 0xbfe001.l    |
+       |   | bne.w 0x40                |
+       |   `---------------------------'
+       |         t f
+       |         | |
+       `---------' |
+            .------'
+            |
+        .--------------------------------.
+        |  0x4c                          |
+        | ; [0xdff096:2]=0xffff          |
+        | move.w 0x80, 0xdff096.l        |
+        | ; [0x4:4]=0                    |
+        | movea.l 0x4, a6                |
+        | movea.l 0x9c(a6), a1           |
+        | ; [0xdff080:4]=-1              |
+        | move.l 0x26(a1), 0xdff080.l    |
+        | ; [0xdff096:2]=0xffff          |
+        | move.w 0x81a0, 0xdff096.l      |
+        | rts                            |
+        `--------------------------------'
 EOF
 RUN
