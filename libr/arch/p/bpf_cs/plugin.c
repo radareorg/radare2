@@ -265,15 +265,17 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	int len = op->size;
 	op->size = 8;
 	RArchCSInsn csi;
-	ut8 swapped[16];
 	const bool extended = pd->cpd.cs_mode & CS_MODE_BPF_EXTENDED;
+#if CS_API_MAJOR == 5
+	ut8 swapped[16];
 	if (extended && R_ARCH_CONFIG_IS_BIG_ENDIAN (a->config) && len >= 8) {
-		// Capstone expects the register nibbles in little-endian order.
+		// Capstone 5 expects the register nibbles in little-endian order.
 		len = R_MIN (len, (int)sizeof (swapped));
 		memcpy (swapped, buf, len);
 		swapped[1] = (swapped[1] << 4) | (swapped[1] >> 4);
 		buf = swapped;
 	}
+#endif
 	bool ok = r2cs_disasm_iter (handle, buf, len, op->addr, &csi);
 	cs_insn *insn = &csi.insn;
 	if (!ok) {

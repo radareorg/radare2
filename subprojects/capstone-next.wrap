@@ -1,6 +1,6 @@
 [wrap-git]
 url = https://github.com/capstone-engine/capstone.git
-revision = 9df0c954676f804aa17e95bf5182facf5107c985
+revision = 111bc1c01411203bd26204b5a07d309e770a09f1
 patch_directory = capstone-next
 directory = capstone-next
 depth = 1
