@@ -12100,9 +12100,21 @@ static void axfm(RCore *core) {
 	RVecAnalRef_free (refs);
 }
 
+static void restore_arch_bits(RCore *core, const char *arch, int bits) {
+	if (strcmp (arch, r_config_get (core->config, "asm.arch"))) {
+		r_config_set (core->config, "asm.arch", arch);
+	}
+	if (bits != r_config_get_i (core->config, "asm.bits")) {
+		r_config_set_i (core->config, "asm.bits", bits);
+	}
+}
+
 static void anal_refs_to_json(RCore *core, PJ *pj, RVecAnalRef *list, ut64 addr) {
 	pj_a (pj);
 	if (list) {
+		// get_buf_asm switches to the mode of each source
+		char *arch = strdup (r_config_get (core->config, "asm.arch"));
+		const int bits = r_config_get_i (core->config, "asm.bits");
 		RAnalRef *ref;
 		R_VEC_FOREACH (list, ref) {
 			RAnalFunction *fcn = r_anal_get_fcn_in (core->anal, ref->addr, 0);
@@ -12142,12 +12154,6 @@ static void anal_refs_to_json(RCore *core, PJ *pj, RVecAnalRef *list, ut64 addr)
 						free (escaped);
 					}
 				}
-			} else {
-				RFlagItem *nfi = r_flag_get_at (core->flags, fcn? fcn->addr: ref->addr, false);
-				if (nfi) {
-					pj_ks (pj, "near_name", nfi->name);
-					pj_kn (pj, "near_addr", nfi->addr);
-				}
 			}
 			char *refname = core->anal->coreb.getNameDelta (core, ref->at);
 			if (refname) {
@@ -12158,6 +12164,8 @@ static void anal_refs_to_json(RCore *core, PJ *pj, RVecAnalRef *list, ut64 addr)
 			pj_end (pj);
 			free (str);
 		}
+		restore_arch_bits (core, arch, bits);
+		free (arch);
 	}
 	pj_end (pj);
 }
@@ -12165,14 +12173,23 @@ static void anal_refs_to_json(RCore *core, PJ *pj, RVecAnalRef *list, ut64 addr)
 static void anal_refs_from_json(RCore *core, PJ *pj, RVecAnalRef *list) {
 	pj_a (pj);
 	if (list) {
+		char *arch = strdup (r_config_get (core->config, "asm.arch"));
+		const int bits = r_config_get_i (core->config, "asm.bits");
+		RAnalOp asmop = {0};
+		const RAnalRef *prev = NULL;
 		RAnalRef *ref;
 		R_VEC_FOREACH (list, ref) {
-			RAnalOp asmop = {0};
-			ut8 buf[16] = {0};
 			// axfj lists refs from current address, so decode the source instruction at ref->at.
-			r_io_read_at (core->io, ref->at, buf, sizeof (buf));
-			r_asm_set_pc (core->rasm, ref->at);
-			r_asm_disassemble (core->rasm, &asmop, buf, sizeof (buf));
+			if (!prev || prev->at != ref->at) {
+				ut8 buf[16] = {0};
+				r_anal_op_fini (&asmop);
+				asmop = (RAnalOp){0};
+				r_io_read_at (core->io, ref->at, buf, sizeof (buf));
+				r_asm_set_pc (core->rasm, ref->at);
+				r_core_seek_arch_bits (core, ref->at);
+				r_asm_disassemble (core->rasm, &asmop, buf, sizeof (buf));
+				prev = ref;
+			}
 			pj_o (pj);
 			pj_kn (pj, "from", ref->at);
 			pj_kn (pj, "to", ref->addr);
@@ -12180,8 +12197,10 @@ static void anal_refs_from_json(RCore *core, PJ *pj, RVecAnalRef *list) {
 			pj_ks (pj, "perm", r_anal_ref_perm_tostring (ref));
 			pj_ks (pj, "opcode", asmop.mnemonic);
 			pj_end (pj);
-			r_anal_op_fini (&asmop);
 		}
+		r_anal_op_fini (&asmop);
+		restore_arch_bits (core, arch, bits);
+		free (arch);
 	}
 	pj_end (pj);
 }
@@ -12263,8 +12282,10 @@ static bool cmd_anal_refs(RCore *core, const char *input) {
 					break;
 				}
 			}
-			RVecAnalRef *to_list = r_anal_xrefs_get (core->anal, addr);
-			RVecAnalRef *from_list = r_anal_refs_get (core->anal, addr);
+			// UT64_MAX selects every ref
+			const bool valid = addr != UT64_MAX;
+			RVecAnalRef *to_list = valid? r_anal_xrefs_get (core->anal, addr): NULL;
+			RVecAnalRef *from_list = valid? r_anal_refs_get (core->anal, addr): NULL;
 			PJ *pj = r_core_pj_new (core);
 			pj_o (pj);
 			pj_k (pj, "to");
