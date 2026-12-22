@@ -1420,7 +1420,7 @@ static bool is_executable_header(const char *file) {
 }
 #endif
 R_API bool r_file_is_executable(const char *file) {
-	bool ret = false;
+	R_RETURN_VAL_IF_FAIL (file, false);
 #if R2__UNIX__
 	struct stat buf = {0};
 	if (stat (file, &buf) != 0) {
@@ -1430,16 +1430,15 @@ R_API bool r_file_is_executable(const char *file) {
 		return is_executable_header (file);
 	}
 #elif R2__WINDOWS__
+	if (!r_file_exists (file)) {
+		return false;
+	}
 	const char *ext = r_file_extension (file);
 	if (ext) {
-		char *lext = strdup (ext);
-		r_str_case (lext, false);
-		bool res = !strcmp (ext, "exe") || !strcmp (ext, "com") || !strcmp (ext, "bat");
-		free (lext);
-		return res;
+		return !r_str_casecmp (ext, "exe") || !r_str_casecmp (ext, "com") || !r_str_casecmp (ext, "bat");
 	}
 #endif
-	return ret;
+	return false;
 }
 
 R_API const char *r_file_extension(const char *str) {
