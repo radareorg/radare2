@@ -263,3 +263,25 @@ EXPECT=<<EOF
 0x00000000
 EOF
 RUN
+
+NAME=RISC-V register shifts take the low five bits in RV32
+FILE=malloc://32
+ARGS=-a riscv -b 32
+CMDS=<<EOF
+wx 3395c50033d5c50033d5c540
+aei
+ar a1=0x80000001
+ar a2=33
+aes
+ar a0
+aes
+ar a0
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x00000002
+0x40000000
+0xc0000000
+EOF
+RUN

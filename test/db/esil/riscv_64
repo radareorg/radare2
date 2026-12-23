@@ -345,3 +345,32 @@ EXPECT=<<EOF
 0x00000001
 EOF
 RUN
+
+NAME=RISC-V XLEN and word register shifts use different masks
+FILE=malloc://32
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+wx 3395c50033d5c50033d5c5403b95c5003bd5c500
+aei
+ar a1=0x8000000080000001
+ar a2=65
+aes
+ar a0
+aes
+ar a0
+aes
+ar a0
+ar a2=32
+aes
+ar a0
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x100000002
+0x4000000040000000
+0xc000000040000000
+0xffffffff80000001
+0xffffffff80000001
+EOF
+RUN

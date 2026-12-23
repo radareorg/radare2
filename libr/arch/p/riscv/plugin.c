@@ -657,17 +657,19 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 			esilprintf (op, "%s,%s,&,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (r_str_startswith (name, "auipc")) {
 			esilprintf (op, "%s000,0x%" PFMT64x ",+,%s,=", ARG (1), addr, ARG (0));
-		} else if (r_str_startswith (name, "sll")) {
-			esilprintf (op, "%s,%s,<<,%s,=", ARG (2), ARG (1), ARG (0));
-			if (name[3] == 'w' || !strncmp (name, "slliw", 5)) {
-				r_strbuf_appendf (&op->esil, ",32,%s,~=", ARG (0));
-			}
+		} else if (o->match == MATCH_SLL || o->match == MATCH_SRL || o->match == MATCH_SRA) {
+			const char *shift = o->match == MATCH_SLL? "<<": o->match == MATCH_SRL? ">>": "ASR";
+			esilprintf (op, "0x%x,%s,&,%s,%s,%s,=", xlen - 1, ARG (2), ARG (1), shift, ARG (0));
+		} else if (is_any ("sllw", "slliw")) {
+			esilprintf (op, "32,0x1f,%s,&,%s,<<,~,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (is_any ("srlw", "srliw")) {
-			esilprintf (op, "%s,0xffffffff,%s,&,>>,%s,=", ARG (2), ARG (1), ARG (0));
-		} else if (r_str_startswith (name, "srl")) {
-			esilprintf (op, "%s,%s,>>,%s,=", ARG (2), ARG (1), ARG (0));
+			esilprintf (op, "32,0x1f,%s,&,0xffffffff,%s,&,>>,~,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (is_any ("sraw", "sraiw")) {
 			esilprintf (op, "0x1f,%s,&,32,%s,~,ASR,%s,=", ARG (2), ARG (1), ARG (0));
+		} else if (r_str_startswith (name, "sll")) {
+			esilprintf (op, "%s,%s,<<,%s,=", ARG (2), ARG (1), ARG (0));
+		} else if (r_str_startswith (name, "srl")) {
+			esilprintf (op, "%s,%s,>>,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (r_str_startswith (name, "sra")) {
 			esilprintf (op, "%s,%s,ASR,%s,=", ARG (2), ARG (1), ARG (0));
 		}
