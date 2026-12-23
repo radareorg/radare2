@@ -1,0 +1,2 @@
+d "paddsh f0, f0, f0" 0000004b 0x4
+d "paddsh f1, f2, f3" 4010034b 0x4

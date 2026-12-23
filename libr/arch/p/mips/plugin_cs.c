@@ -1362,6 +1362,58 @@ static bool decode_fp_compare(const CapstonePluginData *cpd, const RAnalOp *op, 
 }
 #endif
 
+// Keep legacy COP encodings separate from MSA and Loongson extensions.
+static bool decode_cop_function(RArchSession *as, RAnalOp *op, RArchDecodeMask mask, csh handle, cs_insn *insn, bool decoded) {
+	const char *cpu = as->config->cpu;
+	if (as->config->bits != 64 || op->size < 4 || R_STR_ISEMPTY (cpu)) {
+		return false;
+	}
+	const ut32 word = r_read_ble32 (op->bytes, R_ARCH_CONFIG_IS_BIG_ENDIAN (as->config));
+	if ((word & 0xffe0003f) == 0x4b000000 && !strcmp (cpu, "loongson2f")) {
+		const int fd = (word >> 6) & 31;
+		const int fs = (word >> 11) & 31;
+		const int ft = (word >> 16) & 31;
+		op->type = R_ANAL_OP_TYPE_ADD;
+		op->family = R_ANAL_OP_FAMILY_VEC;
+		op->sign = true;
+		if (mask & R_ARCH_OP_MASK_DISASM) {
+			op->mnemonic = r_str_newf ("paddsh f%d, f%d, f%d", fd, fs, ft);
+		}
+		if (mask & (R_ARCH_OP_MASK_OPEX | R_ARCH_OP_MASK_VAL)) {
+			OPCOUNT () = 3;
+			OPERAND (0).type = OPERAND (1).type = OPERAND (2).type = MIPS_OP_REG;
+			REGID (0) = MIPS_REG_F0 + fd;
+			REGID (1) = MIPS_REG_F0 + fs;
+			REGID (2) = MIPS_REG_F0 + ft;
+		}
+	} else if ((word & 0xf2000000) == 0x42000000 && (!strcmp (cpu, "mips3") || !strcmp (cpu, "v3"))) {
+		// Capstone enables bz.b even on MIPS III, which predates MSA.
+		if (decoded && (word & 0xffe00000) != 0x47000000) {
+			return false;
+		}
+		op->type = R_ANAL_OP_TYPE_UNK;
+		op->val = word & 0x1ffffff;
+		if (mask & R_ARCH_OP_MASK_DISASM) {
+			op->mnemonic = r_str_newf ("c%u 0x%" PFMT64x, (word >> 26) & 3, op->val);
+		}
+		if (mask & R_ARCH_OP_MASK_OPEX) {
+			OPCOUNT () = 1;
+			OPERAND (0).type = MIPS_OP_IMM;
+			IMM (0) = op->val;
+		}
+	} else {
+		return false;
+	}
+	op->size = 4;
+	if (mask & R_ARCH_OP_MASK_OPEX) {
+		opex (&op->opex, handle, insn);
+	}
+	if ((mask & R_ARCH_OP_MASK_VAL) && op->type == R_ANAL_OP_TYPE_ADD) {
+		op_fillval (as, op, &handle, insn);
+	}
+	return true;
+}
+
 static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	ut64 addr = op->addr;
 	const ut8 *buf = op->bytes;
@@ -1387,6 +1439,9 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	}
 #endif
 	cs_insn *insn = &csi.insn;
+	if (decode_cop_function (as, op, mask, handle, insn, ok)) {
+		return true;
+	}
 	if (!ok || insn->size < 1) {
 		op->size = mips_archinfo (as, R_ARCH_INFO_INVOP_SIZE);
 		op->type = R_ANAL_OP_TYPE_ILL;
@@ -1957,7 +2012,7 @@ const RArchPlugin r_arch_plugin_mips_cs = {
 		.license = "Apache-2.0",
 	},
 	.arch = "mips",
-	.cpus = "mips32/64,mips1,mips2,mips3,mips4,mips5,mips32,mips32r2,mips64,mips64r2,micro,r6,v3,v2,octeon",
+	.cpus = "mips32/64,mips1,mips2,mips3,mips4,mips5,mips32,mips32r2,mips64,mips64r2,micro,r6,v3,v2,octeon,loongson2f",
 	.regs = get_reg_profile,
 	.info = mips_archinfo,
 	.preludes = preludes,
