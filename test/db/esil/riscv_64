@@ -46,7 +46,7 @@ ar a6
 EOF
 EXPECT=<<EOF
 0x00000000
-0xffffffffff5af000
+0xff5af000
 0xffffffffffffff5a
 0xfffffffffffffff0
 EOF
@@ -67,11 +67,11 @@ EXPECT=<<EOF
 0x00000ff2
 EOF
 RUN
-NAME=riscv64 sraiw sign-extends a word loaded by lw
+NAME=riscv64 sraiw sign-extends a word loaded by lwu
 FILE=malloc://0x100
 ARGS=-a riscv -b 64
 CMDS=<<EOF
-wx 83250500 1bd51540
+wx 83650500 1bd51540
 ar a0=0x80
 wv4 0x80000000 @ 0x80
 aei
@@ -372,5 +372,26 @@ EXPECT=<<EOF
 0xc000000040000000
 0xffffffff80000001
 0xffffffff80000001
+EOF
+RUN
+
+NAME=RV64 lw sign extends, lwu zero extends and lw x0 still reads
+FILE=malloc://64
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+wx 03a5050003e6050003a00500
+wx 01000080 @ 32
+aei
+ar a1=32
+aes
+ar a0
+aes
+ar a2
+ao @ 8~esil:
+EOF
+EXPECT=<<EOF
+0xffffffff80000001
+0x80000001
+esil: a1,0,+,[4],POP
 EOF
 RUN
