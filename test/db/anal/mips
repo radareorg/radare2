@@ -1925,3 +1925,28 @@ type: rjmp
 type: rjmp
 EOF
 RUN
+
+NAME=MIPS argument reads in not, sltu and rotate before a return
+FILE=malloc://32
+ARGS=-a mips -b 32
+CMDS=<<EOF
+wx 270880000800e0032b102500
+af
+afsj~{args[0].cc}
+afsj~{args[1].cc}
+aei
+ar a0=0x100
+aes
+ar at
+s 16
+wx 420d24000800e00326102500
+af
+afsj~{argc}
+EOF
+EXPECT=<<EOF
+a0
+a1
+0xfffffeff
+2
+EOF
+RUN

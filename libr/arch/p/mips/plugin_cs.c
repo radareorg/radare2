@@ -922,6 +922,9 @@ static int analop_esil(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 						arg2, arg1, arg0);
 				}
 				break;
+			case MIPS_INS_NOT:
+				r_strbuf_appendf (&op->esil, "%s,0xffffffffffffffff,^,%s,=", ARG (1), ARG (0));
+				break;
 			case MIPS_INS_NOR:
 				{
 					const char *arg0 = ARG(0);
@@ -1029,6 +1032,7 @@ static void op_fillval(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 			dst->delta = OPERAND (1).mem.disp;
 		}
 		break;
+	case R_ANAL_OP_TYPE_ROR:
 	case R_ANAL_OP_TYPE_SHL:
 	case R_ANAL_OP_TYPE_SHR:
 	case R_ANAL_OP_TYPE_SAR:
@@ -1040,6 +1044,7 @@ static void op_fillval(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 	case R_ANAL_OP_TYPE_OR:
 		SET_SRC_DST_3_REG_OR_IMM (op);
 		break;
+	case R_ANAL_OP_TYPE_NOT:
 	case R_ANAL_OP_TYPE_MOV:
 		SET_SRC_DST_2_REG_OR_IMM (op);
 		break;
@@ -1080,8 +1085,9 @@ capstone bug
 		}
 		break;
 	}
-	if (insn && (insn->id == MIPS_INS_SLTI || insn->id == MIPS_INS_SLTIU)) {
-		SET_SRC_DST_3_IMM (op);
+	if (OPCOUNT () == 3 && (insn->id == MIPS_INS_SLT || insn->id == MIPS_INS_SLTU ||
+			insn->id == MIPS_INS_SLTI || insn->id == MIPS_INS_SLTIU)) {
+		SET_SRC_DST_3_REG_OR_IMM (op);
 	}
 }
 
