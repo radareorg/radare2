@@ -6,6 +6,25 @@
 // R2R db/cmd/cmd_fs_ntfs
 
 #define NTFS_STREAM_ID (1ULL << 62)
+#define NTFS_NAME_MAX 255 // UTF-16 units, on-disk name lengths are one byte
+
+// UTF-16 surrogate code unit ranges
+#define UT16_HIGH_SURROGATE_MIN 0xd800
+#define UT16_HIGH_SURROGATE_MAX 0xdbff
+#define UT16_LOW_SURROGATE_MIN 0xdc00
+#define UT16_LOW_SURROGATE_MAX 0xdfff
+
+static inline bool is_high_surrogate(ut32 ch) {
+	return ch >= UT16_HIGH_SURROGATE_MIN && ch <= UT16_HIGH_SURROGATE_MAX;
+}
+
+static inline bool is_low_surrogate(ut32 ch) {
+	return ch >= UT16_LOW_SURROGATE_MIN && ch <= UT16_LOW_SURROGATE_MAX;
+}
+
+static inline bool is_surrogate(ut32 ch) {
+	return ch >= UT16_HIGH_SURROGATE_MIN && ch <= UT16_LOW_SURROGATE_MAX;
+}
 
 typedef struct {
 	ut64 logical, physical, size;
@@ -356,7 +375,7 @@ static int ntfs_attrs_next(NtfsAttrIter *iter, const ut8 **attribute) {
 		return iter->status;
 	}
 	while (iter->position < iter->list.size) {
-		ut8 entry[26], name[510];
+		ut8 entry[26], name[NTFS_NAME_MAX * sizeof (ut16)];
 		if (!ntfs_stream_read (iter->fs, &iter->list, iter->position, entry, sizeof (entry))) {
 			break;
 		}
@@ -703,15 +722,15 @@ static bool ntfs_valid_name(const ut8 *value, ut32 length) {
 	ut32 i;
 	for (i = 0; i < length; i++) {
 		ut16 ch = r_read_le16 (value + i * 2);
-		if (!ch || ch == '/' || ch == '\\' || (ch >= 0xdc00 && ch <= 0xdfff)) {
+		if (!ch || ch == '/' || ch == '\\' || is_low_surrogate (ch)) {
 			return false;
 		}
-		if (ch >= 0xd800 && ch <= 0xdbff) {
+		if (is_high_surrogate (ch)) {
 			if (++i >= length) {
 				return false;
 			}
 			ch = r_read_le16 (value + i * 2);
-			if (ch < 0xdc00 || ch > 0xdfff) {
+			if (!is_low_surrogate (ch)) {
 				return false;
 			}
 		}
@@ -730,34 +749,44 @@ static bool ntfs_sort_children(void *user, const ut64 id, const void *value) {
 	return true;
 }
 
-static char *ntfs_stream_name(const ut8 *attr) {
-	char name[2048];
-	const ut8 *value = attr + r_read_le16 (attr + 10);
-	ut32 i, bytes = 0;
-	for (i = 0; i < attr[9]; i++) {
+// Escape control characters, unpaired surrogates and the given reserved characters.
+static char *ntfs_decode_name(const ut8 *value, ut32 length, const char *reserved) {
+	RStrBuf *sb = r_strbuf_new ("");
+	R_RETURN_VAL_IF_FAIL (sb, NULL);
+	ut32 i;
+	for (i = 0; i < length; i++) {
 		ut32 code = r_read_le16 (value + i * 2);
-		if (code >= 0xd800 && code <= 0xdbff && i + 1 < attr[9]) {
+		if (is_high_surrogate (code) && i + 1 < length) {
 			ut32 low = r_read_le16 (value + (i + 1) * 2);
-			if (low >= 0xdc00 && low <= 0xdfff) {
-				code = 0x10000 + ((code - 0xd800) << 10) + low - 0xdc00;
+			if (is_low_surrogate (low)) {
+				code = 0x10000 + ((code - UT16_HIGH_SURROGATE_MIN) << 10) + low - UT16_LOW_SURROGATE_MIN;
 				i++;
 			}
 		}
-		if (code >= 0xd800 && code <= 0xdfff) {
-			bytes += snprintf (name + bytes, sizeof (name) - bytes, "%%u%04X", code);
-		} else if (code < 32 || code == 127 || code == '/' || code == '\\' || code == ':' || code == '%') {
-			bytes += snprintf (name + bytes, sizeof (name) - bytes, "%%%02X", code);
+		bool ok = true;
+		if (is_surrogate (code)) {
+			ok = r_strbuf_appendf (sb, "%%u%04X", code);
+		} else if (code < 32 || code == 127 || (code < 127 && strchr (reserved, code))) {
+			ok = r_strbuf_appendf (sb, "%%%02X", code);
 		} else {
-			bytes += r_utf8_encode ((ut8 *)name + bytes, code);
+			ut8 utf8[4];
+			int len = r_utf8_encode (utf8, code);
+			if (len > 0) {
+				ok = r_strbuf_append_n (sb, (const char *)utf8, len);
+			}
+		}
+		if (!ok) {
+			r_strbuf_free (sb);
+			return NULL;
 		}
 	}
-	name[bytes] = 0;
-	return strdup (name);
+	return r_strbuf_drain (sb);
 }
 
 static bool ntfs_data_add(NtfsFS *fs, NtfsAttrIter *iter, const ut8 *attr, HtSU *index) {
-	char *name = ntfs_stream_name (attr);
-	if (!name) {
+	char *name = ntfs_decode_name (attr + r_read_le16 (attr + 10), attr[9], "/\\:%");
+	if (R_STR_ISEMPTY (name)) {
+		free (name);
 		return false;
 	}
 	bool found;
@@ -924,12 +953,11 @@ static bool ntfs_catalog(NtfsFS *fs) {
 					|| !ntfs_valid_name (value + 66, length)) {
 				continue;
 			}
-			char name[1024];
-			int bytes = r_str_utf16_to_utf8 ((ut8 *)name, sizeof (name) - 1, value + 66, length * 2, false);
+			char name[NTFS_NAME_MAX * 4 + 1];
+			int bytes = r_str_utf16_to_utf8 ((ut8 *)name, sizeof (name), value + 66, length * 2, false);
 			if (bytes < 1) {
 				continue;
 			}
-			name[bytes] = 0;
 			if (strchr (name, '/') || strchr (name, '\\')) {
 				continue;
 			}

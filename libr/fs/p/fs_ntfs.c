@@ -109,7 +109,7 @@ static void details_ntfs(RFSRoot *root, RStrBuf *sb) {
 	const ut32 mft_record_size = ntfs_clusters_to_size (bpb.clusters_per_mft_record, cluster_size);
 	const ut32 index_block_size = ntfs_clusters_to_size (bpb.clusters_per_index_block, cluster_size);
 
-	char volume_label[(512 / 2) * 3] = {0};
+	char *volume_label = NULL;
 	ut64 creation_time = 0;
 	ut64 modification_time = 0;
 
@@ -136,8 +136,10 @@ static void details_ntfs(RFSRoot *root, RStrBuf *sb) {
 				}
 				break;
 			case 0x60: // $VOLUME_NAME
-				if (len && len < 512) {
-					r_str_utf16_to_utf8 ((ut8 *)volume_label, sizeof (volume_label), value, len, false);
+				if (!(len % sizeof (ut16))) {
+					const ut32 units = len / sizeof (ut16);
+					free (volume_label);
+					volume_label = ntfs_decode_name (value, units, "");
 				}
 				break;
 			case 0x70: // $VOLUME_INFORMATION
@@ -155,9 +157,10 @@ static void details_ntfs(RFSRoot *root, RStrBuf *sb) {
 	r_strbuf_append (sb, "Filesystem Type: NTFS\n");
 	r_strbuf_appendf (sb, "OEM ID: %s\n", oem_id);
 
-	if (*volume_label) {
+	if (R_STR_ISNOTEMPTY (volume_label)) {
 		r_strbuf_appendf (sb, "Volume Label: %s\n", volume_label);
 	}
+	free (volume_label);
 
 	r_strbuf_appendf (sb, "Volume Serial Number: %016"PFMT64x"\n", volume_serial);
 

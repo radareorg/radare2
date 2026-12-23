@@ -174,3 +174,23 @@ for conventions, and [DONT.md](DONT.md) for review pitfalls.
   authors and co-authors when squashing, and use the
   [commit tags](../../DEVELOPERS.md#commit-messages). Send vendored fixes
   upstream first.
+
+## Encodings, sizes and limits
+
+- Track bytes, code units, and code points separately. NTFS stores names
+  and labels as UTF-16LE; an on-disk length byte counts `sizeof (ut16)`
+  units, and 255 units can expand to 1020 UTF-8 bytes. Size buffers from
+  the unit count and the 4-byte UTF-8 worst case.
+- Replace magic numeric ranges with named helpers or constants as soon
+  as they appear in validation and decoding. Keep raw hex values in one
+  place.
+- When a helper starts returning owned results or an `RStrBuf` drain,
+  audit every caller. An empty result can become an empty hash key and
+  merge unrelated entries; check with `R_STR_ISEMPTY`/`R_STR_ISNOTEMPTY`
+  at the consumer. Check `r_strbuf_new` results with `R_RETURN_VAL_IF_FAIL`
+  and check `r_strbuf_append*` results before draining.
+- Validate file-derived lengths once at parse, not per consumer. Reject
+  an odd UTF-16 byte length where the length is read, so the decode call
+  can pass a named `units` count instead of `len / 2` at the call site.
+- Use the spec value for a spec limit such as 255 rather than an
+  unrelated type macro (`UT8_MAX`), and comment the unit.

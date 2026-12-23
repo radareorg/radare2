@@ -233,26 +233,63 @@ Volume Flags: 0x0001 (dirty)
 EOF
 RUN
 
-NAME=mn ntfs details apply the $Volume update sequence to a long label
+NAME=mn ntfs details apply the $Volume update sequence to a maximum-length Unicode label
 FILE=bins/fs/ntfs.img
 CMDS=<<EOF
 e io.cache=true
-# Move the following attributes past the 128-byte volume label.
-wd 0x4d98 0x48 @ 0x4e00
-wv4 0x248 @ 0x4c18
-wv4 0x98 @ 0x4d6c
-wv4 0x80 @ 0x4d78
-ww ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789X @ 0x4d80
-# Store Y in the fixup array and the sequence number at the sector end.
-ww Y @ 0x4c32
+# Move the following attributes past the 256-byte volume label.
+wd 0x4d98 0x48 @ 0x4e80
+wv4 0x2c8 @ 0x4c18
+wv4 0x118 @ 0x4d6c
+wv4 0x100 @ 0x4d78
+wow e565 @ 0x4d80!256
+# Store the 64th character in the fixup array and the sequence number at the sector end.
+wx 0867 @ 0x4c32
 wd 0x4c30 2 @ 0x4dfe
 m /mnt ntfs @ 0
 mn~Label,Version,Flags
 EOF
 EXPECT=<<EOF
-Volume Label: ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789XY
+Volume Label: 日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日月日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日
 NTFS Version: 3.1
 Volume Flags: 0x0000
+EOF
+RUN
+
+NAME=mn ntfs details show an oversized label in full
+FILE=bins/fs/ntfs.img
+CMDS=<<EOF
+e io.cache=true
+# Move the following attributes past the 512-byte volume label.
+wd 0x4d98 0x48 @ 0x4f80
+wv4 0x3c8 @ 0x4c18
+wv4 0x218 @ 0x4d6c
+wv4 0x200 @ 0x4d78
+wow e565 @ 0x4d80!512
+# Store the 64th character in the fixup array and the sequence number at the sector end.
+wx 0867 @ 0x4c32
+wd 0x4c30 2 @ 0x4dfe
+m /mnt ntfs @ 0
+mn~Label,Version,Flags
+EOF
+EXPECT=<<EOF
+Volume Label: 日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日月日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日
+NTFS Version: 3.1
+Volume Flags: 0x0000
+EOF
+RUN
+
+NAME=mn ntfs details escape unpaired surrogates and control characters in the label
+FILE=bins/fs/ntfs.img
+CMDS=<<EOF
+m /mnt ntfs @ 0
+e io.cache=true
+wx 00d8 @ 0x4d82
+wx 1b00 @ 0x4d86
+mn~Label
+EOF
+EXPECT=<<EOF
+Volume Label: M%uD800K%1B_FS_TEST
 EOF
 RUN
 
@@ -329,15 +366,4 @@ AG Shift: 14
 Number of AGs: 1
 Purpose: BeOS/Haiku filesystem
 EOF
-RUN
-
-NAME=mn ntfs details show a maximum-length Unicode label
-FILE=gzip://bins/fs/ntfs-label/label.img.gz
-CMDS=<<EOF2
-m /mnt ntfs
-mn~Label
-EOF2
-EXPECT=<<EOF2
-Volume Label: 日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日
-EOF2
 RUN
