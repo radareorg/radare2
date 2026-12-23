@@ -369,7 +369,6 @@ static int analop_esil(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 				ARG (0), ARG (1));
 			break;
 		case MIPS_INS_SWC1:
-		case MIPS_INS_SWC2:
 			r_strbuf_setf (&op->esil, "%s,$", ARG (1));
 			break;
 		case MIPS_INS_SB:
@@ -849,8 +848,13 @@ static int analop_esil(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 					ESIL_LOAD ("4");
 				}
 				break;
-			case MIPS_INS_LWC1:
+			// COP2 register numbers do not refer to GPRs. The profile lacks a COP2 bank.
 			case MIPS_INS_LWC2:
+			case MIPS_INS_LDC2:
+			case MIPS_INS_SWC2:
+			case MIPS_INS_SDC2:
+				break;
+			case MIPS_INS_LWC1:
 			case MIPS_INS_LWU:
 				ESIL_LOAD ("4");
 				break;
@@ -865,7 +869,6 @@ static int analop_esil(RArchSession *as, RAnalOp *op, csh *handle, cs_insn *insn
 				}
 				break;
 			case MIPS_INS_LDC1:
-			case MIPS_INS_LDC2:
 			case MIPS_INS_LLD:
 			case MIPS_INS_LD:
 				ESIL_LOAD ("8");
@@ -1128,6 +1131,9 @@ static int get_capstone_mode(RArchSession *as) {
 		}
 	}
 #if CS_API_MAJOR >= 6
+	if (as->config->bits == 64 && !strcmp (r_str_get (cpu), "octeon")) {
+		return mode | CS_MODE_OCTEON;
+	}
 	if (!(mode & (CS_MODE_MICRO | CS_MODE_MIPS32R6 | CS_MODE_MIPS3 | CS_MODE_MIPS2))) {
 		mode |= (as->config->bits == 64)? CS_MODE_MIPS64R2: CS_MODE_MIPS32R2;
 	}
@@ -1295,6 +1301,42 @@ static bool mips_alias_omits_zero(unsigned int alias_id) {
 #endif
 
 #if CS_API_MAJOR < 6
+// Capstone 5 selects Octeon bit branches for the standard MIPS64 COP2 transfers.
+static void decode_cop2_transfer(RArchSession *as, csh handle, cs_insn *insn, const ut8 *buf) {
+	switch (insn->id) {
+	case MIPS_INS_BBIT0:
+	case MIPS_INS_BBIT032:
+	case MIPS_INS_BBIT1:
+	case MIPS_INS_BBIT132:
+		break;
+	default:
+		return;
+	}
+	if (as->config->bits != 64 || !strcmp (r_str_get (as->config->cpu), "octeon") ||
+			OPCOUNT () != 3 || OPERAND (0).type != MIPS_OP_REG || insn->size != 4) {
+		return;
+	}
+	const ut32 word = r_read_ble32 (buf, R_ARCH_CONFIG_IS_BIG_ENDIAN (as->config));
+	const bool store = word & 0x20000000;
+	const bool wide = word & 0x10000000;
+	const int rt = (word >> 16) & 31;
+	const int disp = (st16)word;
+	const mips_reg base = REGID (0);
+	insn->id = store? (wide? MIPS_INS_SDC2: MIPS_INS_SWC2): (wide? MIPS_INS_LDC2: MIPS_INS_LWC2);
+	snprintf (insn->mnemonic, sizeof (insn->mnemonic), "%c%cc2", store? 's': 'l', wide? 'd': 'w');
+	char offset[24] = { 0 };
+	if (disp) {
+		snprintf (offset, sizeof (offset), "%s0x%x", disp < 0? "-": "", R_ABS (disp));
+	}
+	snprintf (insn->op_str, sizeof (insn->op_str), "%d, %s(%s)", rt, offset, cs_reg_name (handle, base));
+	OPCOUNT () = 2;
+	OPERAND (0).type = MIPS_OP_IMM;
+	IMM (0) = rt;
+	OPERAND (1).type = MIPS_OP_MEM;
+	OPERAND (1).mem.base = base;
+	OPERAND (1).mem.disp = disp;
+}
+
 // Capstone 5 only decodes c.cond.s/d with fcc0.
 static bool decode_fp_compare(const CapstonePluginData *cpd, const RAnalOp *op, RArchCSInsn *csi) {
 	if (op->size < 4 || (cpd->cs_mode & (CS_MODE_MICRO | CS_MODE_MIPS32R6 | CS_MODE_MIPS2 | CS_MODE_MIPS3))) {
@@ -1338,7 +1380,9 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	RArchCSInsn csi;
 	bool ok = r2cs_disasm_iter (handle, buf, len, addr, &csi);
 #if CS_API_MAJOR < 6
-	if (!ok) {
+	if (ok) {
+		decode_cop2_transfer (as, handle, &csi.insn, buf);
+	} else {
 		ok = decode_fp_compare (&pd->cpd, op, &csi);
 	}
 #endif
@@ -1433,12 +1477,16 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		}
 		// TODO: fill
 		break;
+	case MIPS_INS_SDC2:
+	case MIPS_INS_SWC2:
+		op->refptr = insn->id == MIPS_INS_SDC2? 8: 4;
+		op->type = R_ANAL_OP_TYPE_STORE;
+		break;
 	case MIPS_INS_SD:
 	case MIPS_INS_SW:
 	case MIPS_INS_SB:
 	case MIPS_INS_SH:
 	case MIPS_INS_SWC1:
-	case MIPS_INS_SWC2:
 	case MIPS_INS_SWL:
 	case MIPS_INS_SWR:
 	case MIPS_INS_SWXC1:
@@ -1610,6 +1658,18 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 	case MIPS_INS_CMPU:
 	case MIPS_INS_CMPI:
 		op->type = R_ANAL_OP_TYPE_CMP;
+		break;
+	case MIPS_INS_BBIT0:
+	case MIPS_INS_BBIT032:
+	case MIPS_INS_BBIT1:
+	case MIPS_INS_BBIT132:
+		op->type = R_ANAL_OP_TYPE_CJMP;
+		op->delay = 1;
+		op->fail = addr + 8;
+		// The first immediate is the bit index.
+		if (OPCOUNT () == 3 && OPERAND (2).type == MIPS_OP_IMM) {
+			op->jump = IMM (2);
+		}
 		break;
 	case MIPS_INS_J:
 	case MIPS_INS_B:
@@ -1897,7 +1957,7 @@ const RArchPlugin r_arch_plugin_mips_cs = {
 		.license = "Apache-2.0",
 	},
 	.arch = "mips",
-	.cpus = "mips32/64,mips1,mips2,mips3,mips4,mips5,mips32,mips32r2,mips64,mips64r2,micro,r6,v3,v2",
+	.cpus = "mips32/64,mips1,mips2,mips3,mips4,mips5,mips32,mips32r2,mips64,mips64r2,micro,r6,v3,v2,octeon",
 	.regs = get_reg_profile,
 	.info = mips_archinfo,
 	.preludes = preludes,
