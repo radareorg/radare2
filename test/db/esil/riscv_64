@@ -322,3 +322,26 @@ EXPECT=<<EOF
 0x00000010
 EOF
 RUN
+
+NAME=RISC-V signed and unsigned comparisons use XLEN and signed immediates
+FILE=malloc://32
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+wx 3335b5003325b5001335f5ff
+aei
+ar a0=1
+ar a1=0x8000000000000000
+aes
+ar a0
+aes
+ar a0
+ar a0=-2
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000000
+0x00000001
+EOF
+RUN

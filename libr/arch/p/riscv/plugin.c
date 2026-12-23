@@ -293,6 +293,7 @@ static void riscv_set_val_reg(RVecRArchValue *vals, const char *name) {
 	const char *reg = riscv_reg_name (name);
 	if (reg) {
 		RAnalValue *val = RVecRArchValue_emplace_back (vals);
+		val->type = R_ANAL_VAL_REG;
 		val->reg = reg;
 	}
 }
@@ -300,6 +301,7 @@ static void riscv_set_val_reg(RVecRArchValue *vals, const char *name) {
 static void riscv_set_val_imm(RVecRArchValue *vals, const char *arg) {
 	if (riscv_arg_is_imm (arg)) {
 		RAnalValue *val = RVecRArchValue_emplace_back (vals);
+		val->type = R_ANAL_VAL_IMM;
 		val->imm = (st64)r_num_math (NULL, arg);
 	}
 }
@@ -313,37 +315,41 @@ static void riscv_set_val_reg_or_imm(RVecRArchValue *vals, const char *arg) {
 	}
 }
 
-static bool riscv_is_stack_reg_name(const char *name) {
-	return name && (!strcmp (name, riscv_gpr_names[X_SP]) || !strcmp (name, "s0"));
-}
-
 static bool riscv_mnemonic_is(const char *name, const char *mnemonic) {
 	size_t len = strlen (mnemonic);
 	return r_str_startswith (name, mnemonic) && (!name[len] || name[len] == ' ' || name[len] == '\t');
 }
 
 static void riscv_fillval(RAnalOp *op, riscv_args_t *args) {
-	if (!op || !args || !args->num) {
+	if (args->num < 2) {
 		return;
 	}
-	const int type = op->type & R_ANAL_OP_TYPE_MASK;
-	switch (type) {
-	case R_ANAL_OP_TYPE_STORE:
+	int i = 0;
+	switch (op->type & R_ANAL_OP_TYPE_MASK) {
+	case R_ANAL_OP_TYPE_CJMP:
 		break;
-	case R_ANAL_OP_TYPE_LOAD:
+	case R_ANAL_OP_TYPE_ADD:
+	case R_ANAL_OP_TYPE_SUB:
+	case R_ANAL_OP_TYPE_MUL:
+	case R_ANAL_OP_TYPE_DIV:
+	case R_ANAL_OP_TYPE_MOD:
+	case R_ANAL_OP_TYPE_AND:
+	case R_ANAL_OP_TYPE_OR:
+	case R_ANAL_OP_TYPE_XOR:
+	case R_ANAL_OP_TYPE_NOT:
+	case R_ANAL_OP_TYPE_MOV:
+	case R_ANAL_OP_TYPE_CMP:
+	case R_ANAL_OP_TYPE_SHL:
+	case R_ANAL_OP_TYPE_SHR:
+	case R_ANAL_OP_TYPE_SAR:
+		riscv_set_val_reg (&op->dsts, arg_n (args, 0));
+		i = 1;
 		break;
 	default:
-		if (args->num < 2 || !riscv_is_stack_reg_name (arg_n (args, 1))) {
-			break;
-		}
-		riscv_set_val_reg (&op->dsts, arg_n (args, 0));
-		{
-			int i;
-			for (i = 1; i < args->num; i++) {
-				riscv_set_val_reg_or_imm (&op->srcs, arg_n (args, i));
-			}
-		}
-		break;
+		return;
+	}
+	for (; i < args->num; i++) {
+		riscv_set_val_reg_or_imm (&op->srcs, arg_n (args, i));
 	}
 }
 
@@ -576,6 +582,7 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		}
 		return true;
 	}
+	const bool set_less = o->match == MATCH_SLTU || o->match == MATCH_SLTIU || o->match == MATCH_SLT || o->match == MATCH_SLTI;
 	const char *name = op->mnemonic? op->mnemonic: o->name;
 	const char *arg = strstr (name, "0x");
 	if (!arg) {
@@ -594,7 +601,7 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		// Test for compressed instruction
 #undef ARG
 #define ARG(x) (arg_n (&args, (x)))
-		if (is_any ("nop")) {
+		if (is_any ("nop") || ((set_less || is_any ("not ")) && !strcmp (ARG (0), "0"))) {
 			esilprintf (op, ",");
 		}
 		// math
@@ -640,6 +647,8 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 				op->stackop = R_ANAL_STACK_INC;
 				op->stackptr = r_num_math (NULL, ARG (2));
 			}
+		} else if (is_any ("not ")) {
+			esilprintf (op, "0xffffffffffffffff,%s,^,%s,=", ARG (1), ARG (0));
 		} else if (r_str_startswith (name, "xor")) {
 			esilprintf (op, "%s,%s,^,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (r_str_startswith (name, "or")) {
@@ -809,8 +818,11 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 			esilprintf (op, "%s,%s,!=,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (is_any ("sle ")) {
 			esilprintf (op, "%s,%s,<=,%s,=", ARG (2), ARG (1), ARG (0));
-		} else if (is_any ("slt ")) {
-			esilprintf (op, "%s,%s,<,%s,=", ARG (2), ARG (1), ARG (0));
+		} else if (o->match == MATCH_SLTU || o->match == MATCH_SLTIU) {
+			const char *mask = xlen == 64? ",0x8000000000000000,^": ",0xffffffff,&";
+			esilprintf (op, "%s%s,%s%s,<,%s,=", ARG (2), mask, ARG (1), mask, ARG (0));
+		} else if (o->match == MATCH_SLT || o->match == MATCH_SLTI) {
+			esilprintf (op, xlen == 64? "%s,%s,<,%s,=": "32,%s,~,32,%s,~,<,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (is_any ("sge ")) {
 			esilprintf (op, "%s,%s,>=,%s,=", ARG (2), ARG (1), ARG (0));
 		} else if (is_any ("sgt ")) {
@@ -881,6 +893,9 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_OR;
 	} else if (is_any ("not")) {
 		op->type = R_ANAL_OP_TYPE_NOT;
+	} else if (set_less) {
+		op->type = R_ANAL_OP_TYPE_CMP;
+		op->sign = o->match == MATCH_SLT || o->match == MATCH_SLTI;
 	} else if (is_any ("c.nop", "nop", "cnop")) {
 		op->type = R_ANAL_OP_TYPE_NOP;
 	} else if (is_any ("sll", "slli", "sllw", "slliw", "c.slli")) {

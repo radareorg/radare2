@@ -37,13 +37,18 @@ e asm.arch=riscv
 e asm.bits=32
 wx ef00c0006f00000113000000938676006780000093c6f6ff6ff01fff
 aei
-5aes
+4aes
+ar pc
+ar a3
+aes
 ar pc
 ar a3
 EOF
 EXPECT=<<EOF
-0x00000018
+0x00000014
 0x00000007
+0x00000018
+0xfffffff8
 EOF
 RUN
 
@@ -234,5 +239,27 @@ a0 = 0xffffffff
 a3 = 0x80000000
 a4 = 0xffffffff
 a5 = 0x80000000
+EOF
+RUN
+
+NAME=RISC-V not and unsigned set less than
+FILE=malloc://32
+ARGS=-a riscv -b 32
+CMDS=<<EOF
+wx 1345f5ff3335b5008280
+af
+afsj~{argc}
+aei
+ar a0=1
+ar a1=0x80000000
+aes
+ar a0
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+2
+0xfffffffe
+0x00000000
 EOF
 RUN
