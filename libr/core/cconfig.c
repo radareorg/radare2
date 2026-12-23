@@ -3690,6 +3690,7 @@ static bool cb_analcc(RCore *core, RConfigNode *node) {
 			r_core_call (core, "afcl");
 			return false;
 		}
+		((RCorePriv *)core->priv)->saved_cc = NULL;
 		r_anal_set_cc_default (core->anal, node->value);
 	}
 	return true;

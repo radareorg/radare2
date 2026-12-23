@@ -740,15 +740,15 @@ NAME=DWARF Go float formals and stack location lists
 FILE=bins/elf/dwarf_go_tree
 CMDS=<<EOF
 aaa > /dev/null
+afc @ 0x0048a1b0
 ?e Register arguments and locals
 afvr @ 0x0048a1b0
 ?e Stack arguments and locals
 afv @ 0x0048a1b0~prec
 EOF
 EXPECT=<<EOF
+golang_abi0
 Register arguments and locals
-arg int64_t arg1 @ rdi
-arg int64_t arg2 @ rsi
 var bool hasDecimalPoint @ r9
 var []uint8 tail @ r10
 var int i @ rcx

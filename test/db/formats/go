@@ -1,7 +1,8 @@
 NAME=go 1.18+ buildinfo inline and pclntab addrline
 FILE=bins/elf/go-cdetect
 CMDS=<<EOF
-iI~lang
+iI~^lang
+iI~^cc
 iI~compiler
 k bin/cur/info/go.buildinfo/version
 k bin/cur/info/go.buildinfo/path
@@ -11,6 +12,7 @@ CL~internal/cpu/cpu.go~[1]:0
 EOF
 EXPECT=<<EOF
 lang     go
+cc       golang
 compiler go1.18.1
 go1.18.1
 github.com/xyproto/cdetect
@@ -23,18 +25,22 @@ RUN
 NAME=go 1.14 buildinfo pointer mode
 FILE=bins/elf/dwarf_go_tree
 CMDS=<<EOF
-iI~lang
+iI~^lang
+iI~^cc
 iI~compiler
 k bin/cur/info/go.buildinfo/version
 k bin/cur/info/go.buildinfo/ptr_size
 k bin/cur/info/go.buildinfo/endian
+e anal.cc
 EOF
 EXPECT=<<EOF
 lang     go
+cc       golang_abi0
 compiler go1.14.7
 go1.14.7
 0x8
 little
+golang_abi0
 EOF
 RUN
 
@@ -42,14 +48,48 @@ NAME=go stripped elf pclntab symbol recovery
 FILE=bins/elf/analysis/go_stripped2
 CMDS=<<EOF
 iI~lang
+e anal.cc
 is~main.hi
 is~main.bye
 is~main.main
 EOF
 EXPECT=<<EOF
 lang     go
+amd64
 0   0x00001000 0x00401000 LOCAL FUNC 256       main.hi
 0   0x00001100 0x00401100 LOCAL FUNC 256       main.bye
 0   0x00001200 0x00401200 LOCAL FUNC 48        main.main
+EOF
+RUN
+
+NAME=Go buildinfo selects register arguments only for the Go binary
+FILE=bins/elf/go-cdetect
+CMDS=<<EOF
+af @ sym.syscall.Getenv
+afc @ sym.syscall.Getenv
+afvr @ sym.syscall.Getenv
+o bins/elf/ls
+e anal.cc
+EOF
+EXPECT=<<EOF
+golang
+arg int64_t arg1 @ rax
+arg int64_t arg2 @ rbx
+amd64
+EOF
+RUN
+
+NAME=Explicit calling convention overrides Go buildinfo
+FILE=bins/elf/go-cdetect
+ARGS=-e anal.cc=ms
+CMDS=<<EOF
+af @ sym.syscall.Getenv
+afc @ sym.syscall.Getenv
+o bins/elf/ls
+e anal.cc
+EOF
+EXPECT=<<EOF
+ms
+ms
 EOF
 RUN

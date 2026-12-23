@@ -33,6 +33,7 @@ typedef struct r_core_priv_t {
 	// arch cache
 	int old_bits;
 	char *old_arch;
+	const char *saved_cc; // interned default before a binary selected its own convention
 	// rtr
 	RSocket *s;
 	RThread *httpthread;
