@@ -1337,7 +1337,8 @@ static RBinInfo* info(RBinFile *bf) {
 	ret->rclass = strdup ("pe");
 	ret->os = PE_(r_bin_pe_get_os) (pe);
 	ret->machine = PE_(r_bin_pe_get_machine) (pe);
-	ret->default_cc = PE_(r_bin_pe_get_cc) (pe);
+	ret->bits = PE_(r_bin_pe_get_bits) (pe);
+	ret->big_endian = PE_(r_bin_pe_is_big_endian) (pe);
 	if (pe->clr_hdr) {
 		ret->arch = strdup ("cil");
 		ret->subsystem = strdup ("dotnet");
@@ -1362,6 +1363,9 @@ static RBinInfo* info(RBinFile *bf) {
 		};
 		r_bin_go_load_buildinfo (&ld, ret);
 	}
+	if (!ret->default_cc) {
+		ret->default_cc = PE_(r_bin_pe_get_cc) (pe);
+	}
 	const char *typestr = PE_(r_bin_pe_is_dll) (pe)? "DLL (Dynamic Link Library)": "EXEC (Executable file)";
 	ret->type = strdup (typestr);
 
@@ -1376,8 +1380,6 @@ static RBinInfo* info(RBinFile *bf) {
 	}
 
 	ut32 pe_overlay = sdb_num_get (bf->sdb, "pe_overlay.size", 0);
-	ret->bits = PE_(r_bin_pe_get_bits) (pe);
-	ret->big_endian = PE_(r_bin_pe_is_big_endian) (pe);
 	ret->dbg_info = 0;
 	ret->has_lit = true;
 	ret->has_canary = has_canary (bf);
