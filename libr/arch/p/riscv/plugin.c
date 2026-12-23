@@ -553,6 +553,22 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 	if (len >= op->size && riscv_decode_branch (op, o, word, xlen, mask)) {
 		return true;
 	}
+	// Only discard pure integer results. Loads to x0 must still access memory.
+	if (!EXTRACT_OPERAND (RD, word)) {
+		switch (word & OP_MASK_OP) {
+		case MATCH_ADD:
+		case MATCH_ADDI:
+		case MATCH_ADDW:
+		case MATCH_ADDIW:
+		case MATCH_LUI:
+		case MATCH_AUIPC:
+			op->type = R_ANAL_OP_TYPE_NOP;
+			if (mask & R_ARCH_OP_MASK_ESIL) {
+				esilprintf (op, ",");
+			}
+			return true;
+		}
+	}
 	riscv_args_t args = { 0 };
 	if (mask & (R_ARCH_OP_MASK_ESIL | R_ARCH_OP_MASK_VAL)) {
 		get_riscv_args (&args, o->args, word, addr);
@@ -569,9 +585,7 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 			const char *rd = arg_n (&args, 0);
 			const char *rs1 = arg_n (&args, 1);
 			const char *rs2 = arg_n (&args, 2);
-			if (!strcmp (rd, "0")) {
-				esilprintf (op, ",");
-			} else if (op->type == R_ANAL_OP_TYPE_MUL) {
+			if (op->type == R_ANAL_OP_TYPE_MUL) {
 				riscv_esil_mul (op, o->match, xlen, rd, rs1, rs2);
 			} else {
 				riscv_esil_divrem (op, xlen, word_op, rd, rs1, rs2);
@@ -601,7 +615,7 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		// Test for compressed instruction
 #undef ARG
 #define ARG(x) (arg_n (&args, (x)))
-		if (is_any ("nop") || ((set_less || is_any ("not ")) && !strcmp (ARG (0), "0"))) {
+		if (is_any ("nop")) {
 			esilprintf (op, ",");
 		}
 		// math

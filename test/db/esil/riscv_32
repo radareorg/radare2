@@ -285,3 +285,19 @@ EXPECT=<<EOF
 0xc0000000
 EOF
 RUN
+
+NAME=RISC-V pure integer instructions discard writes to x0
+FILE=malloc://32
+ARGS=-a riscv -b 32
+CMDS=<<EOF
+wx 3390b5003380b500138015003330b5002320b500
+ao 5~esil:
+EOF
+EXPECT=<<EOF
+esil: ,
+esil: ,
+esil: ,
+esil: ,
+esil: a1,a0,0,+,=[4]
+EOF
+RUN
