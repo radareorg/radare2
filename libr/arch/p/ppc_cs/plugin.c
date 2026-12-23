@@ -1180,6 +1180,29 @@ static void ppc_esil_rlwimi(RAnalOp *op, PluginData *pd, struct Getarg *gop, ut6
 	ppc_esil_insert (op, val, mask, getarg2 (pd, gop, 0, ""));
 }
 
+// Each word reads only its own inputs, even when the destination aliases a source.
+static void ppc_vword(RAnalOp *op, PluginData *pd, struct Getarg *gop, const char *expr) {
+	const char *dst = getarg2 (pd, gop, 0, "");
+	const char *a = getarg2 (pd, gop, 1, "");
+	const char *b = getarg2 (pd, gop, 2, "");
+	const char *invert = gop->insn->id == PPC_INS_VANDC? ",0xffffffff,^": "";
+	unsigned int lane;
+	op->family = R_ANAL_OP_FAMILY_VEC;
+	for (lane = 0; lane < 4; lane++) {
+		const char *sep = lane? ",": "";
+		if (op->type == R_ANAL_OP_TYPE_MOV) {
+			r_strbuf_appendf (&op->esil, "%s%sw%u,%sw%u,=", sep, a, lane, dst, lane);
+		} else if (gop->insn->id == PPC_INS_VCMPGTUW) {
+			// A bare word register makes ESIL compare as signed 32-bit.
+			r_strbuf_appendf (&op->esil, "%s0xffffffff,%sw%u,&,0xffffffff,%sw%u,&,%s,%sw%u,=",
+				sep, b, lane, a, lane, expr, dst, lane);
+		} else {
+			r_strbuf_appendf (&op->esil, "%s%sw%u%s,%sw%u,%s,%sw%u,=",
+				sep, b, lane, invert, a, lane, expr, dst, lane);
+		}
+	}
+}
+
 static void ppc_fpop(RAnalOp *op, PluginData *pd, struct Getarg *gop, bool single, int nsrc, const char *fop) {
 	char body[96];
 	switch (nsrc) {
@@ -2201,6 +2224,42 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		case PPC_INS_FCFIDUS:
 			op->type = R_ANAL_OP_TYPE_CAST;
 			ppc_fpop (op, pd, &gop, insn->id == PPC_INS_FCFIDUS, 1, "U2D");
+			break;
+		case PPC_INS_VADDUWM:
+			op->type = R_ANAL_OP_TYPE_ADD;
+			ppc_vword (op, pd, &gop, "+");
+			break;
+		case PPC_INS_VSUBUWM:
+			op->type = R_ANAL_OP_TYPE_SUB;
+			ppc_vword (op, pd, &gop, "-");
+			break;
+		case PPC_INS_VAND:
+		case PPC_INS_VANDC:
+			op->type = R_ANAL_OP_TYPE_AND;
+			ppc_vword (op, pd, &gop, "&");
+			break;
+#if CS_API_MAJOR == 5
+		case PPC_INS_VMR:
+#endif
+		case PPC_INS_VOR:
+			// vmr omits the duplicate input.
+			op->type = *ARG (2)? R_ANAL_OP_TYPE_OR: R_ANAL_OP_TYPE_MOV;
+			ppc_vword (op, pd, &gop, "|");
+			break;
+		case PPC_INS_VXOR:
+			op->type = R_ANAL_OP_TYPE_XOR;
+			ppc_vword (op, pd, &gop, "^");
+			break;
+		case PPC_INS_VCMPEQUW:
+		case PPC_INS_VCMPGTSW:
+		case PPC_INS_VCMPGTUW:
+			op->type = R_ANAL_OP_TYPE_CMP;
+			op->family = R_ANAL_OP_FAMILY_VEC;
+			op->sign = insn->id == PPC_INS_VCMPGTSW;
+			// Record forms also set CR6, which the scalar CR model cannot express.
+			if (!strchr (insn->mnemonic, '.')) {
+				ppc_vword (op, pd, &gop, insn->id == PPC_INS_VCMPEQUW? "^,!,0,-": ">,0,-");
+			}
 			break;
 		case PPC_INS_VLOGEFP:
 		case PPC_INS_VEXPTEFP: {

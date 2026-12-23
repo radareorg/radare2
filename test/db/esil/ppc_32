@@ -1216,3 +1216,58 @@ EXPECT=<<EOF
 0x41000000
 EOF
 RUN
+
+NAME=AltiVec modular word arithmetic and logic ppc-32 little endian
+FILE=malloc://32
+ARGS=-a ppc -b 32 -e cfg.bigendian=false
+CMDS=<<EOF
+wx 80182210801c2210441c2210041c2210841c2210c41c22108414221080184210
+aei
+ar v2w0=0xffffffff
+ar v3w0=1
+ar v2w1=0x80000000
+ar v3w1=0x80000000
+ar v2w2=2
+ar v3w2=0xffffffff
+ar v2w3=7
+ar v3w3=3
+aes
+ar v1w0
+ar v1w1
+ar v1w2
+ar v1w3
+aes
+ar v1w0
+ar v1w2
+aes
+ar v1w0
+ar v1w2
+aes
+ar v1w1
+aes
+ar v1w2
+aes
+ar v1w2
+aes
+ar v1w2
+aes
+ar v2w0
+ar v2w3
+EOF
+EXPECT=<<EOF
+0x00000000
+0x00000000
+0x00000001
+0x0000000a
+0xfffffffe
+0x00000003
+0xfffffffe
+0x00000000
+0x80000000
+0xffffffff
+0xfffffffd
+0x00000002
+0x00000000
+0x0000000a
+EOF
+RUN
