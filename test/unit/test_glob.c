@@ -30,8 +30,24 @@ bool test_r_glob(void) {
 	mu_end;
 }
 
+bool test_r_glob_backtrack(void) {
+	mu_assert_eq (r_str_glob ("foo", "*o"), 1, "foo -> *o -> 1");
+	mu_assert_eq (r_str_glob ("banana", "*a"), 1, "banana -> *a -> 1");
+	mu_assert_eq (r_str_glob ("banana", "*ana"), 1, "banana -> *ana -> 1");
+	mu_assert_eq (r_str_glob ("banana", "b*n*a"), 1, "banana -> b*n*a -> 1");
+	mu_assert_eq (r_str_glob ("banana", "*ab"), 0, "banana -> *ab -> 0");
+	mu_assert_eq (r_str_glob ("foo.c.c", "*.c"), 1, "foo.c.c -> *.c -> 1");
+	mu_assert_eq (r_str_glob ("datedate", "*date$"), 1, "datedate -> *date$ -> 1");
+	mu_assert_eq (r_str_glob ("foo.bar", "foo*$"), 1, "foo.bar -> foo*$ -> 1");
+	mu_assert_eq (r_str_glob ("abc", "a*?"), 1, "abc -> a*? -> 1");
+	mu_assert_eq (r_str_glob ("abc", "*??"), 1, "abc -> *?? -> 1");
+	mu_assert_eq (r_str_glob ("abc", "*????"), 0, "abc -> *???? -> 0");
+	mu_end;
+}
+
 int all_tests(void) {
 	mu_run_test (test_r_glob);
+	mu_run_test (test_r_glob_backtrack);
 	return tests_passed != tests_run;
 }
 

@@ -2587,67 +2587,36 @@ R_API bool r_str_glob(const char *str, const char *glob) {
 	}
 	const char *begin = strchr (glob, '^');
 	if (begin) {
-		begin++;
-		glob = begin;
+		glob = begin + 1;
 	}
+	// last '*' seen and the str position it is matched up to, to backtrack
+	const char *star = NULL;
+	const char *star_str = NULL;
 	while (*str) {
-		if (!*glob) {
-			return false;
-		}
-		switch (*glob) {
-		case '*':
-			glob++;
+		if (*glob == '*') {
+			while (*glob == '*') {
+				glob++;
+			}
 			if (!*glob) {
 				return true;
 			}
-			// Advance glob an additional time if it is a '**'
-			if (*glob == '*') {
-				glob++;
-				if (!*glob) {
-					return true;
-				}
-			}
-			// Check if there are additional wildcards
-			// if so, we need to search for the substring in between the wildcards
-			const char *needle_end = glob;
-			while (*needle_end != '*' &&
-				*needle_end != '?' &&
-				*needle_end != '$' &&
-				*needle_end != '^' &&
-				*needle_end != '\0') {
-				needle_end++;
-			}
-			// Find the pattern in between wildcards
-			char *needle = r_str_ndup (glob, needle_end - glob);
-			const char *advance_to = strstr (str, needle);
-			free (needle);
-			if (!advance_to) {
-				return false;
-			}
-			// Advance str to found pattern
-			while (*str) {
-				if (str == advance_to) {
-					break;
-				}
-				str++;
-			}
-			break;
-		case '?':
+			star = glob;
+			star_str = str;
+		} else if (*glob == '?' || (*glob && *glob == *str)) {
 			str++;
 			glob++;
-			break;
-		default:
-			if (*glob != *str) {
-				return false;
-			}
-			str++;
-			glob++;
+		} else if (star) {
+			glob = star;
+			star_str++;
+			str = star_str;
+		} else {
+			return false;
 		}
 	}
 	while (*glob == '*') {
 		glob++;
 	}
-	return ((*glob == '$' && !*glob++) || !*glob);
+	return !*glob || (*glob == '$' && !glob[1]);
 }
 
 // Escape the string arg so that it is parsed as a single argument by r_str_argv
