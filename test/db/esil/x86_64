@@ -3741,3 +3741,44 @@ EXPECT=<<EOF
 0x00000028
 EOF
 RUN
+
+NAME=stos and lods use the whole address above 4 GiB
+FILE=malloc://0x200
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+on malloc://0x100 0x7fff00001000
+wx aa66abab48abf3aaac66adad48ad
+aei
+ar rax=0x8877665544332211
+ar rdi=0x7fff00001000
+4aes
+ar rdi
+ar rcx=3
+aes
+ar rdi
+ar rcx
+p8 18 @ 0x7fff00001000
+ar rsi=0x7fff00001000
+ar rax=-1
+aes
+ar rax
+aes
+ar rax
+aes
+ar rax
+aes
+ar rax
+ar rsi
+EOF
+EXPECT=<<EOF
+0x7fff0000100f
+0x7fff00001012
+0x00000000
+111122112233441122334455667788111111
+0xffffffffffffff11
+0xffffffffffff2211
+0x44332211
+0x8877665544332211
+0x7fff0000100f
+EOF
+RUN
