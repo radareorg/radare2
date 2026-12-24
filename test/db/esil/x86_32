@@ -2770,3 +2770,52 @@ EXPECT=<<EOF
 0x00000042
 EOF
 RUN
+
+NAME=repne scasb measures a string x86-32
+FILE=malloc://0x200
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+w hello @ 0x100
+wx 30c083c9fff2aef7d149
+aei
+ar edi=0x100
+5aes
+ar ecx
+ar edi
+EOF
+EXPECT=<<EOF
+0x00000005
+0x00000106
+EOF
+RUN
+
+NAME=att string store, load and scan use the accumulator
+FILE=malloc://0x200
+ARGS=-a x86 -b 32 -e asm.syntax=att
+CMDS=<<EOF
+wx abadaf
+aei
+ar eax=0x44332211
+ar edi=0x100
+ar esi=0x100
+aes
+p8 4 @ 0x100
+ar edi
+ar eax=0
+aes
+ar eax
+ar esi
+ar edi=0x100
+aes
+ar zf
+ar edi
+EOF
+EXPECT=<<EOF
+11223344
+0x00000104
+0x44332211
+0x00000104
+0x00000001
+0x00000104
+EOF
+RUN
