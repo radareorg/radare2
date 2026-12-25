@@ -1,0 +1,25 @@
+NAME=ds steps over compressed and full-width RISC-V instructions
+FILE=/bin/ls
+ARGS=-d
+CMDS=<<EOF
+sr PC
+f before=$$
+wx 01001300000000000100
+ds
+?v $r{PC}-before
+ds
+?v $r{PC}-before
+di~signal=
+p8 10 @ before
+dc
+di~signal=
+dk 9
+EOF
+EXPECT=<<EOF
+0x2
+0x6
+signal=SIGTRAP
+01001300000000000100
+signal=SIGILL
+EOF
+RUN
