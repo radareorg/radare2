@@ -9,6 +9,9 @@
 #include <r_lib.h>
 #include <r_anal.h>
 #include <sys/uio.h>
+#if __riscv
+#include <sys/utsname.h>
+#endif
 #include "linux_debug.h"
 #include "../procfs.h"
 
@@ -371,6 +374,24 @@ static bool syscall_handle_stop(RDebug *dbg, int tid) {
 	return syscall_resume (dbg, tid, !in_syscall || syscall_hooks_enabled (dbg));
 }
 
+#if __riscv
+// Before Linux 4.19 EBREAK advances PC by four and SETREGSET cannot safely rewind it.
+static bool riscv_unimp_bp(RBreakpoint *bp, RBreakpointItem *b, bool set) {
+	if (set && !b->hw && b->bbytes) {
+		memset (b->bbytes, 0, b->size);
+	}
+	return false;
+}
+
+void linux_riscv_init(RDebug *dbg) {
+	struct utsname uts;
+	int minor;
+	if (!uname (&uts) && sscanf (uts.release, "4.%d", &minor) == 1 && minor >= 15 && minor < 19) {
+		dbg->bp->breakpoint = riscv_unimp_bp;
+	}
+}
+#endif
+
 int linux_handle_signals(RDebug *dbg, int tid) {
 	RCore *core = dbg->coreb.core;
 	siginfo_t siginfo = {0};
@@ -391,6 +412,14 @@ int linux_handle_signals(RDebug *dbg, int tid) {
 		dbg->reason.type = R_DEBUG_REASON_SIGNAL;
 		dbg->reason.signum = siginfo.si_signo;
 		dbg->stopaddr = (ut64)(size_t)siginfo.si_addr;
+#if __riscv
+		if (siginfo.si_signo == SIGILL && siginfo.si_code == ILL_ILLOPC && dbg->bp->breakpoint == riscv_unimp_bp) {
+			RBreakpointItem *b = r_bp_get_at (dbg->bp, dbg->stopaddr);
+			if (b && b->enabled && !b->hw && b->bbytes) {
+				dbg->reason.signum = SIGTRAP;
+			}
+		}
+#endif
 		//dbg->errno = siginfo.si_errno;
 		// siginfo.si_code -> HWBKPT, USER, KERNEL or WHAT
 		// TODO: DO MORE RDEBUGREASON HERE
@@ -1438,6 +1467,12 @@ bool linux_reg_write(RDebug *dbg, int type, const ut8 *buf, int size) {
 #endif
 	}
 	if (type == R_REG_TYPE_GPR) {
+#if __riscv
+		if (dbg->bp->breakpoint == riscv_unimp_bp) {
+			R_LOG_ERROR ("Writing RISC-V registers requires Linux 4.19 or later");
+			return false;
+		}
+#endif
 #if __arm64__ || __aarch64__ || __s390x__ || __riscv
 		struct iovec io = {
 			.iov_base = (void*)buf,
