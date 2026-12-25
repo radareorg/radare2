@@ -194,7 +194,7 @@ static bool r_debug_evm_breakpoint (struct r_bp_t *bp, RBreakpointItem *b, bool 
 		}
 		if (rios->breakpoints_length >= rios->breakpoints_capacity) {
 			size_t new_capacity = rios->breakpoints_capacity + 64;
-			ut64 *new_breakpoints = realloc (rios->breakpoints, new_capacity * sizeof (ut64));
+			ut64 *new_breakpoints = r_array_resize (rios->breakpoints, new_capacity, sizeof (ut64));
 			if (!new_breakpoints) {
 				return false;
 			}

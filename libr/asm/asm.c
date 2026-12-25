@@ -1553,12 +1553,7 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 	for (tokens[0] = lbuf, ctr = 0; (ptr = asm_find_unquoted (tokens[ctr], ";\n\r"));) {
 		if (ctr + 1 >= tokens_size) {
 			const size_t new_tokens_size = tokens_size * 2;
-			if (sizeof (char *) * new_tokens_size <= sizeof (char *) * tokens_size) {
-				// overflow
-				R_LOG_ERROR ("Too many tokens");
-				goto fail;
-			}
-			char **new_tokens = realloc (tokens, sizeof (char *) * new_tokens_size);
+			char **new_tokens = r_array_resize (tokens, new_tokens_size, sizeof (char *));
 			if (!new_tokens) {
 				R_LOG_ERROR ("Too many tokens");
 				goto fail;

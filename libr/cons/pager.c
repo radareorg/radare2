@@ -163,21 +163,13 @@ R_IPI int *pager_splitlines(char *s, int *lines_count) {
 	int lines_size = 128;
 	int i, row = 0;
 
-	if (lines_size * sizeof (int) < lines_size) {
-		return NULL;
-	}
-	int *lines = (int *)malloc (lines_size * sizeof (int));
+	int *lines = R_NEWS (int, lines_size);
 	if (lines) {
 		lines[row++] = 0;
 		for (i = 0; s[i]; i++) {
 			if (row >= lines_size) {
-				int *tmp;
 				lines_size += 128;
-				if (lines_size * sizeof (int) < lines_size) {
-					free (lines);
-					return NULL;
-				}
-				tmp = realloc (lines, lines_size * sizeof (int));
+				int *tmp = r_array_resize (lines, lines_size, sizeof (int));
 				if (!tmp) {
 					free (lines);
 					return NULL;

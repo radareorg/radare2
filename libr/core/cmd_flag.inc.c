@@ -260,7 +260,7 @@ static void __printRecursive(RCore *core, RList *flags, const char *prefix, int 
 	if (total == 0) {
 		return;
 	}
-	RFlagItem **flag_array = malloc (total * sizeof (RFlagItem *));
+	RFlagItem **flag_array = R_NEWS (RFlagItem *, total);
 	if (!flag_array) {
 		return;
 	}
