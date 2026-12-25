@@ -1790,10 +1790,26 @@ CMDS=<<EOF
 wx 00bf9ff804f01ff804f0
 aoj 1 @ 2~{0.ptr}
 aoj 1 @ 6~{0.ptr}
+wx 1ff805f0
+aoj 1 @ 0~{0.ptr}
+pi 1 @ 0
 EOF
 EXPECT=<<EOF
 8
 4
+4294967295
+pld [0xffffffff]
+EOF
+RUN
+
+NAME=arm pld from pc with an index register has no ptr
+FILE=malloc://0x400
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 01f0dff7
+ao 1~ptr:
+EOF
+EXPECT=<<EOF
 EOF
 RUN
 
