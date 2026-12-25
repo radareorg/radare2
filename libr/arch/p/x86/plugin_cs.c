@@ -673,7 +673,6 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	int rs = bits / 8;
 	const char *pc = pc_reg (bits);
 	const char *sp = sp_reg (bits);
-	const char *si = bits == 16? "si": bits == 32? "esi": "rsi";
 	struct Getarg gop = {
 		.handle = handle,
 		.insn = insn,
@@ -1162,36 +1161,31 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	}
 		break;
 	case X86_INS_STOSB:
-		if (bits < 32) {
-			r_strbuf_append (&op->esil, "al,di,=[1],df,?{,1,di,-=,},df,!,?{,1,di,+=,}");
-		} else {
-			r_strbuf_append (&op->esil, "al,edi,=[1],df,?{,1,edi,-=,},df,!,?{,1,edi,+=,}");
-		}
-		break;
 	case X86_INS_STOSW:
-		if (bits < 32) {
-			r_strbuf_append (&op->esil, "ax,di,=[2],df,?{,2,di,-=,},df,!,?{,2,di,+=,}");
-		} else {
-			r_strbuf_append (&op->esil, "ax,edi,=[2],df,?{,2,edi,-=,},df,!,?{,2,edi,+=,}");
-		}
-		break;
 	case X86_INS_STOSD:
-			r_strbuf_append (&op->esil, "eax,edi,=[4],df,?{,4,edi,-=,},df,!,?{,4,edi,+=,}");
-		break;
 	case X86_INS_STOSQ:
-			r_strbuf_append (&op->esil, "rax,rdi,=[8],df,?{,8,edi,-=,},df,!,?{,8,edi,+=,}");
+		{
+			const int width = INSOP (0).size;
+			const char *rdst = cs_reg_name (handle, INSOP (0).mem.base);
+			// at&t syntax does not list the accumulator as an operand
+			const char *acc, *dummy;
+			muldiv_regs (width, &acc, &dummy);
+			esilprintf (op, "%s,%s,=[%d],df,?{,%d,%s,-=,},df,!,?{,%d,%s,+=,}",
+				acc, rdst, width, width, rdst, width, rdst);
+		}
 		break;
 	case X86_INS_LODSB:
-			r_strbuf_appendf (&op->esil, "%s,[1],al,=,df,?{,1,%s,-=,},df,!,?{,1,%s,+=,}", si, si, si);
-		break;
 	case X86_INS_LODSW:
-			r_strbuf_appendf (&op->esil, "%s,[2],ax,=,df,?{,2,%s,-=,},df,!,?{,2,%s,+=,}", si, si, si);
-		break;
 	case X86_INS_LODSD:
-		r_strbuf_append (&op->esil, "esi,[4],eax,=,df,?{,4,esi,-=,},df,!,?{,4,esi,+=,}");
-		break;
 	case X86_INS_LODSQ:
-		r_strbuf_append (&op->esil, "rsi,[8],rax,=,df,?{,8,rsi,-=,},df,!,?{,8,rsi,+=,}");
+		{
+			const int width = INSOP (1).size;
+			const char *rsrc = cs_reg_name (handle, INSOP (1).mem.base);
+			// a 32-bit load clears the upper half of rax
+			const char *rdst = (bits == 64 && width == 4)? "rax": cs_reg_name (handle, INSOP (0).reg);
+			esilprintf (op, "%s,[%d],%s,=,df,?{,%d,%s,-=,},df,!,?{,%d,%s,+=,}",
+				rsrc, width, rdst, width, rsrc, width, rsrc);
+		}
 		break;
 	case X86_INS_PEXTRB:
 		r_strbuf_append (&op->esil, "TODO");
@@ -1617,6 +1611,10 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	case X86_INS_CMPSQ:
 	case X86_INS_CMPSB:
 	case X86_INS_CMPSS:
+	case X86_INS_SCASB:
+	case X86_INS_SCASW:
+	case X86_INS_SCASD:
+	case X86_INS_SCASQ:
 		repe = true;
 	case X86_INS_CMP:
 	case X86_INS_TEST:
@@ -1638,14 +1636,17 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 					"%s,0x%"PFMT64x",-,!,%u,$o,^,of,:=,4,$b,af,:=",
 					src, dst, bitsize, bitsize - 1, src, (ut64)(1ULL << (bitsize - 1)), bitsize - 1);
 			} else {
-				char *rsrc = (char *)cs_reg_name (handle, INSOP(1).mem.base);
-				char *rdst = (char *)cs_reg_name (handle, INSOP(0).mem.base);
-				const int width = INSOP(0).size;
+				const char *rsrc = cs_reg_name (handle, INSOP (1).mem.base);
+				const int width = INSOP (0).size;
 				esilprintf (op,
 					"%s,%s,==,$z,zf,:=,%u,$b,cf,:=,$p,pf,:=,%u,$s,sf,:=,%s,0x%"PFMT64x","\
-					"-,!,%u,$o,^,of,:=,4,$b,af,:=,df,?{,%d,%s,-=,%d,%s,-=,}{,%d,%s,+=,%d,%s,+=,}",
+					"-,!,%u,$o,^,of,:=,4,$b,af,:=,df,?{,%d,%s,-=,}{,%d,%s,+=,}",
 					src, dst, bitsize, bitsize - 1, src, (ut64)(1ULL << (bitsize - 1)), bitsize - 1,
-					width, rsrc, width, rdst, width, rsrc, width, rdst);
+					width, rsrc, width, rsrc);
+				if (INSOP (0).type == X86_OP_MEM) {
+					const char *rdst = cs_reg_name (handle, INSOP (0).mem.base);
+					r_strbuf_appendf (&op->esil, ",df,?{,%d,%s,-=,}{,%d,%s,+=,}", width, rdst, width, rdst);
+				}
 			}
 			free (src);
 			free (dst);
@@ -3031,7 +3032,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 	}
 	// Intel MPX changes the REPNE prefix to mean BND for jmps, etc
 	// its barely used anymore so the best thing to do is ignore
-	if (op->prefix & R_ANAL_OP_PREFIX_REPNE && (op->type == R_ANAL_OP_TYPE_MOV || op->type == R_ANAL_OP_TYPE_STORE)) {
+	if (op->prefix & R_ANAL_OP_PREFIX_REPNE && (repe || op->type == R_ANAL_OP_TYPE_MOV || op->type == R_ANAL_OP_TYPE_STORE)) {
 		r_strbuf_prepend (&op->esil, ",!,?{,BREAK,},");
 		r_strbuf_prepend (&op->esil, counter);
 		r_strbuf_appendf (&op->esil, ",%s,--=,zf,?{,BREAK,},0,GOTO", counter);
@@ -3975,6 +3976,10 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 	case X86_INS_CMPSQ:
 	case X86_INS_CMPSB:
 	case X86_INS_CMPSS:
+	case X86_INS_SCASB:
+	case X86_INS_SCASW:
+	case X86_INS_SCASD:
+	case X86_INS_SCASQ:
 		op->type = R_ANAL_OP_TYPE_CMP;
 		inscmp (op, addr, insn, regsz);
 		break;
