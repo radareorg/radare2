@@ -111,6 +111,27 @@ static bool test_r_magic_load_compiled_buffer_checks_formats(void) {
 	mu_end;
 }
 
+static bool test_r_magic_load_buffer_grows_past_initial_entries(void) {
+	const int count = MAXMAGIS + 300;
+	RStrBuf *sb = r_strbuf_new ("");
+	int i;
+	for (i = 0; i < count; i++) {
+		r_strbuf_appendf (sb, "0\tstring\tKEY%05d\tentry %d\n", i, i);
+	}
+	char *source = r_strbuf_drain (sb);
+	RMagic *ms = r_magic_new (0);
+	mu_assert_notnull (ms, "magic allocation failed");
+	mu_assert_true (r_magic_load_buffer (ms, (const ut8 *)source, strlen (source)), "large database load failed");
+	char *key = r_str_newf ("KEY%05d", count - 1);
+	char *expected = r_str_newf ("entry %d", count - 1);
+	mu_assert_streq (r_magic_buffer (ms, key, strlen (key)), expected, "last entry should match");
+	free (key);
+	free (expected);
+	free (source);
+	r_magic_free (ms);
+	mu_end;
+}
+
 static bool test_r_magic_load_buffer_accepts_printf_suffixes(void) {
 	const char magic_source[] =
 		"0\tbyte\t0x41\tversion %c,\n"
@@ -328,6 +349,7 @@ int all_tests(void) {
 	mu_run_test (test_r_magic_load_text_buffer);
 	mu_run_test (test_r_magic_load_compiled_buffer);
 	mu_run_test (test_r_magic_load_compiled_buffer_checks_formats);
+	mu_run_test (test_r_magic_load_buffer_grows_past_initial_entries);
 	mu_run_test (test_r_magic_load_buffer_accepts_printf_suffixes);
 	mu_run_test (test_r_magic_buffer_formats_byte_char_descriptions);
 	mu_run_test (test_r_magic_buffer_formats_string_precision_descriptions);
