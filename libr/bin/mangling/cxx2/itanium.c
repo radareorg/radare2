@@ -114,7 +114,7 @@ static Node *node_new(CTX *c, Kind k) {
 	n->work = &c->work;
 	if (c->nall == c->capall) {
 		int ncap = c->capall ? c->capall * 2 : 64;
-		Node **na = realloc (c->all, ncap * sizeof (Node *));
+		Node **na = r_array_resize (c->all, ncap, sizeof (Node *));
 		if (!na) {
 			free (n);
 			c->fail = true;
@@ -137,7 +137,7 @@ static void node_push_kid(CTX *c, Node *list, Node *kid) {
 			return;
 		}
 		int ncap = list->capkids ? list->capkids * 2 : 4;
-		Node **nk = realloc (list->kids, ncap * sizeof (Node *));
+		Node **nk = r_array_resize (list->kids, ncap, sizeof (Node *));
 		if (!nk) {
 			c->fail = true;
 			return;
@@ -154,7 +154,7 @@ static void sub_add(CTX *c, Node *n) {
 	}
 	if (c->nsubs == c->capsubs) {
 		int ncap = c->capsubs ? c->capsubs * 2 : 32;
-		Node **ns = realloc (c->subs, ncap * sizeof (Node *));
+		Node **ns = r_array_resize (c->subs, ncap, sizeof (Node *));
 		if (!ns) {
 			c->fail = true;
 			return;

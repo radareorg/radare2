@@ -81,7 +81,7 @@ R_API bool r_anal_bb_set_offset(RAnalBlock *bb, int i, ut16 v) {
 				R_LOG_WARN ("Basic block at 0x%08"PFMT64x" is too large", bb->addr);
 				return false;
 			}
-			ut16 *tmp_op_pos = realloc (bb->op_pos, new_pos_size * sizeof (*bb->op_pos));
+			ut16 *tmp_op_pos = r_array_resize (bb->op_pos, new_pos_size, sizeof (*bb->op_pos));
 			if (!tmp_op_pos) {
 				return false;
 			}

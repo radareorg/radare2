@@ -375,7 +375,7 @@ R_API RBreakpointItem *r_bp_item_new(RBreakpoint *bp) {
 	}
 	/* allocate new slot */
 	bp->bps_idx_count += 16;
-	RBreakpointItem **newbps = realloc (bp->bps_idx, bp->bps_idx_count * sizeof (RBreakpointItem*));
+	RBreakpointItem **newbps = r_array_resize (bp->bps_idx, bp->bps_idx_count, sizeof (RBreakpointItem *));
 	if (newbps) {
 		bp->bps_idx = newbps;
 	} else {

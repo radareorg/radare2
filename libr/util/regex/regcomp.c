@@ -1205,7 +1205,7 @@ static cset *allocset(struct parse *p) {
 		}
 		nbytes = nc / CHAR_BIT * css;
 
-		ptr = (cset *)realloc ((char *)p->g->sets, nc * sizeof (cset));
+		ptr = (cset *)r_array_resize (p->g->sets, nc, sizeof (cset));
 		if (!ptr) {
 			goto nomem;
 		}
@@ -1560,7 +1560,7 @@ static void enlarge(struct parse *p, sopno size) {
 		return;
 	}
 
-	sp = (sop *)realloc (p->strip, size * sizeof (sop));
+	sp = (sop *)r_array_resize (p->strip, size, sizeof (sop));
 	if (!sp) {
 		SETERROR (R_REGEX_ESPACE);
 		return;
@@ -1574,7 +1574,7 @@ static void enlarge(struct parse *p, sopno size) {
  */
 static void stripsnug(struct parse *p, struct re_guts *g) {
 	g->nstates = p->slen;
-	g->strip = (sop *)realloc ((char *)p->strip, p->slen * sizeof (sop));
+	g->strip = (sop *)r_array_resize (p->strip, p->slen, sizeof (sop));
 	if (!g->strip) {
 		SETERROR (R_REGEX_ESPACE);
 		g->strip = p->strip;
