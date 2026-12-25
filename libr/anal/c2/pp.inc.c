@@ -55,8 +55,11 @@ R_API void pp_set_define(PPState *st, const char *name, const char *value) {
 	size_t i;
 	for (i = 0; i < st->count; i++) {
 		if (!strcmp (st->keys[i], name)) {
-			free (st->values[i]);
-			st->values[i] = strdup (value);
+			char *val = strdup (value);
+			if (val) {
+				free (st->values[i]);
+				st->values[i] = val;
+			}
 			return;
 		}
 	}
@@ -74,8 +77,15 @@ R_API void pp_set_define(PPState *st, const char *name, const char *value) {
 		st->values = values;
 		st->cap = newcap;
 	}
-	st->keys[st->count] = strdup (name);
-	st->values[st->count] = strdup (value);
+	char *key = strdup (name);
+	char *val = strdup (value);
+	if (!key || !val) {
+		free (key);
+		free (val);
+		return;
+	}
+	st->keys[st->count] = key;
+	st->values[st->count] = val;
 	st->count++;
 }
 

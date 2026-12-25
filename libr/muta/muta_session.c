@@ -71,6 +71,9 @@ R_API bool r_muta_session_end(RMutaSession *ms, const ut8 *buf, int len) {
 R_API int r_muta_session_append(RMutaSession *ms, const ut8 *buf, int len) {
 	R_RETURN_VAL_IF_FAIL (ms && ms->result && buf, -1);
 	RMutaResult *res = ms->result;
+	if (!len) {
+		return res->output_len;
+	}
 	int new_len;
 	if (len < 0 || r_add_overflow_st32 (res->output_len, len, &new_len)) {
 		return -1;

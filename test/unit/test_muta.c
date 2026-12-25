@@ -198,6 +198,7 @@ static bool test_session_append_overflow(void) {
 	RMutaSession *ms = r_muta_use (muta, "md5");
 	mu_assert_notnull (ms, "session");
 	const ut8 data[32] = "0123456789abcdef0123456789abcde";
+	mu_assert_eq (r_muta_session_append (ms, data, 0), 0, "empty append on a fresh session");
 	mu_assert_eq (r_muta_session_append (ms, data, 32), 32, "append");
 	mu_assert_eq (r_muta_session_append (ms, data, -1), -1, "negative length");
 	ms->result->output_len = ST32_MAX - 8;
@@ -205,7 +206,14 @@ static bool test_session_append_overflow(void) {
 	mu_assert_eq (ms->result->output_len, ST32_MAX - 8, "length is kept on failure");
 	ms->result->output_len = 32;
 	mu_assert_memeq (ms->result->output, data, 32, "output is kept on failure");
-	mu_assert_eq (r_muta_session_append (ms, data, 32), 64, "append after failure");
+	const int capacity = ms->result->output_size;
+	int len = ms->result->output_len;
+	while (len <= capacity) {
+		len += sizeof (data);
+		mu_assert_eq (r_muta_session_append (ms, data, sizeof (data)), len, "append after failure");
+	}
+	mu_assert_memeq (ms->result->output, data, sizeof (data), "prefix survives growth");
+	mu_assert_memeq (ms->result->output + len - sizeof (data), data, sizeof (data), "last append");
 	r_muta_session_free (ms);
 	r_muta_free (muta);
 	mu_end;

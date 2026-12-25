@@ -115,7 +115,8 @@ static void mmc_panel_free(MMCPanel *panel) {
 	free (panel->path);
 }
 
-static bool mmc_panel_resize(MMCPanel *panel, int count) {
+// make room for count rows, panel->count only grows when a row is added
+static bool mmc_panel_reserve(MMCPanel *panel, int count) {
 	if (count < 1) {
 		return false;
 	}
@@ -129,12 +130,22 @@ static bool mmc_panel_resize(MMCPanel *panel, int count) {
 		return false;
 	}
 	panel->types = types;
-	panel->count = count;
+	return true;
+}
+
+static bool mmc_panel_add(MMCPanel *panel, const char *name, char type) {
+	char *entry = strdup (name);
+	if (!entry) {
+		return false;
+	}
+	panel->entries[panel->count] = entry;
+	panel->types[panel->count] = type;
+	panel->count++;
 	return true;
 }
 
 static void mmc_panel_load_fs(RCore *core, MMCPanel *panel, MMCOrderMode ordering_mode) {
-	int i, start_idx = 0, idx;
+	int i;
 	RList *list;
 	RListIter *iter;
 	RFSFile *file;
@@ -156,22 +167,18 @@ static void mmc_panel_load_fs(RCore *core, MMCPanel *panel, MMCOrderMode orderin
 	panel->scroll_offset = 0;
 
 	if (strcmp (panel->path, "/") != 0) {
-		panel->count = 1;
-		panel->entries = R_NEWS (char *, 1);
-		panel->types = R_NEWS (char, 1);
-		panel->entries[0] = strdup ("..");
-		panel->types[0] = 'd';
-		start_idx = 1;
+		if (mmc_panel_reserve (panel, 1)) {
+			mmc_panel_add (panel, "..", 'd');
+		}
 	}
 
 	list = r_fs_dir (core->fs, panel->path, UT64_MAX, r_config_get_i (core->config, "fs.view"));
 	if (list) {
-		if (mmc_panel_resize (panel, panel->count + r_list_length (list))) {
-			idx = start_idx;
+		if (mmc_panel_reserve (panel, panel->count + r_list_length (list))) {
 			r_list_foreach (list, iter, file) {
-				panel->entries[idx] = strdup (file->name);
-				panel->types[idx] = file->type;
-				idx++;
+				if (!mmc_panel_add (panel, file->name, file->type)) {
+					break;
+				}
 			}
 		}
 		r_list_free (list);
@@ -180,14 +187,16 @@ static void mmc_panel_load_fs(RCore *core, MMCPanel *panel, MMCOrderMode orderin
 	r_list_foreach (core->fs->roots, iter, root) {
 		if (!strncmp (panel->path, root->path, strlen (panel->path))) {
 			base = strdup (root->path);
+			if (!base) {
+				break;
+			}
 			ls = (char *)r_str_lchr (base, '/');
 			if (ls) {
 				ls++;
 				*ls = 0;
 			}
-			if (!strcmp (panel->path, base) && mmc_panel_resize (panel, panel->count + 1)) {
-				panel->entries[panel->count - 1] = strdup (root->path);
-				panel->types[panel->count - 1] = 'm';
+			if (!strcmp (panel->path, base) && mmc_panel_reserve (panel, panel->count + 1)) {
+				mmc_panel_add (panel, root->path, 'm');
 			}
 			free (base);
 		}
@@ -197,7 +206,7 @@ static void mmc_panel_load_fs(RCore *core, MMCPanel *panel, MMCOrderMode orderin
 }
 
 static void mmc_panel_load_local(RCore *core, MMCPanel *panel, MMCOrderMode ordering_mode) {
-	int i, start_idx = 0, valid_count, idx;
+	int i, valid_count;
 	RList *files;
 	RListIter *iter;
 	const char *name;
@@ -218,12 +227,9 @@ static void mmc_panel_load_local(RCore *core, MMCPanel *panel, MMCOrderMode orde
 	panel->scroll_offset = 0;
 
 	if (strcmp (panel->path, "/") != 0 && strcmp (panel->path, "") != 0) {
-		panel->count = 1;
-		panel->entries = R_NEWS (char *, 1);
-		panel->types = R_NEWS (char, 1);
-		panel->entries[0] = strdup ("..");
-		panel->types[0] = 'd';
-		start_idx = 1;
+		if (mmc_panel_reserve (panel, 1)) {
+			mmc_panel_add (panel, "..", 'd');
+		}
 	}
 
 	files = r_sys_dir (panel->path);
@@ -236,17 +242,17 @@ static void mmc_panel_load_local(RCore *core, MMCPanel *panel, MMCOrderMode orde
 			valid_count++;
 		}
 
-		if (mmc_panel_resize (panel, panel->count + valid_count)) {
-			idx = start_idx;
+		if (mmc_panel_reserve (panel, panel->count + valid_count)) {
 			r_list_foreach (files, iter, name) {
 				if (!strcmp (name, ".") || !strcmp (name, "..")) {
 					continue;
 				}
-				panel->entries[idx] = strdup (name);
 				fullpath = r_str_newf ("%s/%s", panel->path, name);
-				panel->types[idx] = r_file_is_directory (fullpath)? 'd': 'f';
+				const char type = r_file_is_directory (fullpath)? 'd': 'f';
 				free (fullpath);
-				idx++;
+				if (!mmc_panel_add (panel, name, type)) {
+					break;
+				}
 			}
 		}
 		r_list_free (files);

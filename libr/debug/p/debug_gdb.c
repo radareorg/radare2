@@ -175,20 +175,14 @@ static char *read_remote_maps(RDebug *dbg, ut64 *buflen) {
 	}
 	free (fn);
 	int blen = 1024 * 512;
-	char *buf = malloc (blen);
+	char *buf = malloc (blen + 1);
 	if (buf) {
-		int ret = gdbr_read_file (pd->desc, (ut8*)buf, blen);
+		int ret = gdbr_read_file (pd->desc, (ut8 *)buf, blen);
 		if (ret < 1) {
-			free (buf);
-			return NULL;
-		}
-		char *tmp = realloc (buf, ret + 1);
-		if (tmp) {
-			*buflen = ret;
-			buf = tmp;
-			buf[ret] = 0;
-		} else {
 			R_FREE (buf);
+		} else {
+			buf[ret] = 0;
+			*buflen = ret;
 		}
 	}
 	gdbr_close_file (pd->desc);
