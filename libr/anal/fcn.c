@@ -905,6 +905,21 @@ static inline bool has_vars(RAnal *anal, ut64 addr) {
 	return fcn && r_anal_var_count_all (fcn) > 0;
 }
 
+// a symbol or entry point states where the function starts, a nop there is part of it
+static bool entry_is_stated(RAnal *anal, ut64 addr) {
+	if (!anal->flb.f) {
+		return false;
+	}
+	const RVecFlagItemPtr *flags = anal->flb.get_vec (anal->flb.f, addr);
+	RFlagItem **it, *fi;
+	r_flag_item_vec_foreach (flags, it, fi) {
+		if (fi->space && !strcmp (fi->space->name, R_FLAGS_FS_SYMBOLS)) {
+			return true;
+		}
+	}
+	return false;
+}
+
 static void fcn_rename_readdr(RAnalFunction *fcn, ut64 to) {
 	r_strf_var (addrstr, 64, "%08"PFMT64x, fcn->addr);
 	if (!r_anal_function_relocate (fcn, to)) {
@@ -1815,7 +1830,11 @@ repeat:
 					}
 				}
 			}
-			switch (op->type & R_ANAL_OP_TYPE_MASK) {
+			const ut32 optype = op->type & R_ANAL_OP_TYPE_MASK;
+			if (optype == R_ANAL_OP_TYPE_NOP && entry_is_stated (anal, at)) {
+				goto noskip;
+			}
+			switch (optype) {
 			case R_ANAL_OP_TYPE_TRAP:
 			case R_ANAL_OP_TYPE_ILL:
 			case R_ANAL_OP_TYPE_NOP:
