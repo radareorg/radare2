@@ -404,8 +404,21 @@ static int decode_oneop_opcode(ut16 instr, ut16 op, struct msp430_cmd *cmd) {
 			ret = 2;
 			break;
 		case 3:
-			snprintf (cmd->operands, sizeof (cmd->operands), "#0x%04x", op);
-			ret = 4;
+			ret = 2;
+			switch (get_dst (instr)) {
+			case MSP430_PC: /* immediate mode */
+				snprintf (cmd->operands, sizeof (cmd->operands), "#0x%04x", op);
+				ret = 4;
+				break;
+			case MSP430_SR: /* CG1 */
+				snprintf (cmd->operands, sizeof (cmd->operands), "#8");
+				break;
+			case MSP430_R3: /* CG2 */
+				snprintf (cmd->operands, sizeof (cmd->operands), "#-1");
+				break;
+			default: /* indirect autoincrement mode */
+				snprintf (cmd->operands, sizeof (cmd->operands), "@%s+", msp430_register_names[get_dst (instr)]);
+			}
 			break;
 		default:
 			ret = -1;

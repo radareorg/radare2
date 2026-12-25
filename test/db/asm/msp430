@@ -40,6 +40,12 @@ d "nop" 0343
 d "pop r11" 3b41
 d "pop r4" 3441
 d "push 1" 1312
+d "push 8" 3212
+d "push -1" 3312
+d "push @r5+" 3512
+d "push 0x1234" 30123412
+d "call @r10+" ba12
+d "rra @r12+" 3c11
 d "ret" 3041
 d "sbc r11" 0b73
 d "sbc.b r11" 4b73
