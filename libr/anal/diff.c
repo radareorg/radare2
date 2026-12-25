@@ -94,12 +94,15 @@ R_API size_t r_anal_diff_fingerprint_fcn(RAnal *anal, RAnalFunction *fcn) {
 	r_anal_function_sort_blocks (fcn);
 	R_VEC_FOREACH (&fcn->bbs, iter) {
 		bb = *iter;
-		fcn->fingerprint_size += bb->size;
-		fcn->fingerprint = realloc (fcn->fingerprint, fcn->fingerprint_size + 1);
-		if (!fcn->fingerprint) {
+		ut8 *fingerprint = realloc (fcn->fingerprint, fcn->fingerprint_size + bb->size + 1);
+		if (!fingerprint) {
+			R_FREE (fcn->fingerprint);
+			fcn->fingerprint_size = 0;
 			return 0;
 		}
-		memcpy (fcn->fingerprint + fcn->fingerprint_size - bb->size, bb->fingerprint, bb->size);
+		fcn->fingerprint = fingerprint;
+		memcpy (fcn->fingerprint + fcn->fingerprint_size, bb->fingerprint, bb->size);
+		fcn->fingerprint_size += bb->size;
 	}
 	return fcn->fingerprint_size;
 }

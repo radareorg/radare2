@@ -182,9 +182,14 @@ static char *read_remote_maps(RDebug *dbg, ut64 *buflen) {
 			free (buf);
 			return NULL;
 		}
-		*buflen = ret;
-		buf = realloc (buf, ret + 1);
-		buf[ret] = 0;
+		char *tmp = realloc (buf, ret + 1);
+		if (tmp) {
+			*buflen = ret;
+			buf = tmp;
+			buf[ret] = 0;
+		} else {
+			R_FREE (buf);
+		}
 	}
 	gdbr_close_file (pd->desc);
 	return buf;

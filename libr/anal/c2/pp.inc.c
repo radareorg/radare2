@@ -62,8 +62,16 @@ R_API void pp_set_define(PPState *st, const char *name, const char *value) {
 	}
 	if (st->count == st->cap) {
 		size_t newcap = st->cap? st->cap * 2: PP_DEFAULT_CAP;
-		st->keys = realloc (st->keys, newcap * sizeof (char *));
-		st->values = realloc (st->values, newcap * sizeof (char *));
+		char **keys = r_array_resize (st->keys, newcap, sizeof (char *));
+		if (!keys) {
+			return;
+		}
+		st->keys = keys;
+		char **values = r_array_resize (st->values, newcap, sizeof (char *));
+		if (!values) {
+			return;
+		}
+		st->values = values;
 		st->cap = newcap;
 	}
 	st->keys[st->count] = strdup (name);

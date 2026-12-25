@@ -155,7 +155,10 @@ static int __write(RIO *io, RIODesc *desc, const ut8 *buf, int len) {
 	}
 	if (r_itv_begin (chunk->itv) < r_itv_begin (search_itv)) {
 		chunk->itv.size = r_itv_begin (search_itv) - r_itv_begin (chunk->itv);
-		chunk->buf = realloc (chunk->buf, r_itv_size (chunk->itv));
+		ut8 *cbuf = realloc (chunk->buf, r_itv_size (chunk->itv));
+		if (cbuf) {
+			chunk->buf = cbuf;
+		}
 		node = r_rbnode_next (node);
 	}
 	if (node) {
@@ -166,7 +169,11 @@ static int __write(RIO *io, RIODesc *desc, const ut8 *buf, int len) {
 			chunk = node? (IOTreeBufChunk *)node->data: NULL;
 		}
 		if (chunk && r_itv_end (search_itv) >= r_itv_begin (chunk->itv)) {
-			chunk->buf = realloc (chunk->buf, r_itv_end (chunk->itv) - r_itv_begin (search_itv));
+			ut8 *cbuf = r_array_resize (chunk->buf, r_itv_end (chunk->itv) - r_itv_begin (search_itv), 1);
+			if (!cbuf) {
+				return -1;
+			}
+			chunk->buf = cbuf;
 			memmove (&chunk->buf[r_itv_size (search_itv)],
 				&chunk->buf[r_itv_end (search_itv) - r_itv_begin (chunk->itv)],
 				r_itv_end (chunk->itv) - r_itv_end (search_itv));
