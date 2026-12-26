@@ -282,7 +282,7 @@ NAME=NTFS mdxv maps the MFT record and both sequence numbers
 FILE=gzip://bins/fs/ntfs-forensic/recovery.img.gz
 CMDS=<<EOF2
 e io.cache=true
-wv2 99 @ 0x5410
+wv2 3 @ 0x5410
 mdxv /root 0~vanished.bin
 mdxvj /root 0~{[0].conflict}
 mdxvj /root

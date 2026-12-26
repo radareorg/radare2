@@ -522,8 +522,8 @@ static int mount_tree_file_cmp(const void *a, const void *b) {
 	return strcmp (fa->name, fb->name);
 }
 
-static RList *mount_tree_dir(RCore *core, RFSRoot *root, const char *path) {
-	RList *list = root? root->p->dir (root, path, UT64_MAX, r_config_get_i (core->config, "fs.view")): r_fs_dir (core->fs, path, UT64_MAX, r_config_get_i (core->config, "fs.view"));
+static RList *mount_tree_dir(RCore *core, RFSRoot *root, const char *path, ut64 id) {
+	RList *list = root? root->p->dir (root, path, id, r_config_get_i (core->config, "fs.view")): r_fs_dir (core->fs, path, id, r_config_get_i (core->config, "fs.view"));
 	if (!root && !strcmp (path, "/")) {
 		if (!list) {
 			list = r_list_newf ((RListFree)r_fs_file_free);
@@ -586,7 +586,8 @@ static bool mount_tree_collect(RCore *core, RFSRoot *root, const char *path, int
 		if (!child) {
 			return false;
 		}
-		RList *children = mount_tree_dir (core, root, child);
+		RList *children = mount_tree_dir (core, root, child,
+				(file->flags & R_FS_FILE_DELETED)? file->id: UT64_MAX);
 		if (children) {
 			ok &= mount_tree_collect (core, root, child, depth - 1, children, node, budget);
 		} else {
@@ -599,7 +600,7 @@ static bool mount_tree_collect(RCore *core, RFSRoot *root, const char *path, int
 }
 
 static bool core_fs_tree(RCore *core, RFSRoot *root, const char *path, int depth) {
-	RList *list = mount_tree_dir (core, root, path);
+	RList *list = mount_tree_dir (core, root, path, UT64_MAX);
 	if (!list) {
 		R_LOG_ERROR ("Invalid path");
 		return false;

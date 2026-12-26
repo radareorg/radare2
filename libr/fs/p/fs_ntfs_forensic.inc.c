@@ -1027,7 +1027,14 @@ static bool ntfs_catalog(NtfsFS *fs) {
 	NtfsName *name;
 	r_list_foreach (fs->names, iter, name) {
 		NtfsName *parent = ht_up_find (fs->nodes, name->parent, NULL);
-		if (name->parent != UT64_MAX && (!parent || parent->sequence != name->parent_sequence || parent->type != 'd')) {
+		if (name->parent == UT64_MAX) {
+			continue;
+		}
+		// A child stores its parent's sequence as of its own creation; a stale
+		// (older) reference is normal because directories bump their sequence on
+		// every modification. Only a missing parent, a parent record that is no
+		// longer a directory (reused), or a future sequence is a real conflict.
+		if (!parent || parent->type != 'd' || name->parent_sequence > parent->sequence) {
 			name->flags |= R_FS_FILE_CONFLICT | R_FS_FILE_HEURISTIC;
 		}
 	}
@@ -1068,7 +1075,7 @@ static ut64 ntfs_lookup(NtfsFS *fs, const char *path) {
 		NtfsName *name;
 		RList *children = ht_up_find (fs->children, parent, NULL);
 		r_list_foreach (children, iter, name) {
-			if (directory && name->parent == parent && name->parent_sequence == directory->sequence
+			if (directory && name->parent == parent && name->parent_sequence <= directory->sequence
 					&& !(name->flags & R_FS_FILE_DELETED) && !r_str_casecmp (name->name, part)) {
 				bool matches = !strcmp (name->name, part);
 				if (exact && !matches) {
@@ -1652,7 +1659,7 @@ static RList *FSP(_forensic_dir)(RFSRoot *root, const char *path, ut64 id, int v
 		if (name->id == parent && !strcmp (name->name, ".")) {
 			continue;
 		}
-		if ((!carve && (name->parent != parent || name->parent_sequence != directory->sequence))
+		if ((!carve && (name->parent != parent || name->parent_sequence > directory->sequence))
 				|| !(view & (name->flags & R_FS_FILE_DELETED? R_FS_VIEW_DELETED: R_FS_VIEW_NORMAL | R_FS_VIEW_SPECIAL))
 				|| (carve && !(name->flags & R_FS_FILE_DELETED))) {
 			continue;
