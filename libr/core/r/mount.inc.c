@@ -432,7 +432,7 @@ static bool mount_ls(RCmdContext *ctx) {
 	return ok;
 }
 
-static bool mount_deleted_walk(RCmdContext *ctx, const char *path, const char *display, ut64 id, int depth, int *budget, PJ *pj) {
+static bool mount_deleted_walk(RCmdContext *ctx, const char *path, const char *display, ut64 id, int depth, int *budget, PJ *pj, RList *seen) {
 	RCore *core = ctx->user;
 	RList *list = r_fs_dir (core->fs, path, id, R_FS_VIEW_NORMAL | R_FS_VIEW_DELETED);
 	if (!list) {
@@ -455,6 +455,13 @@ static bool mount_deleted_walk(RCmdContext *ctx, const char *path, const char *d
 			break;
 		}
 		if (file->flags & R_FS_FILE_DELETED) {
+			if (seen && file->id != UT64_MAX) {
+				ut64 *copy = malloc (sizeof (ut64));
+				if (copy) {
+					*copy = file->id;
+					r_list_append (seen, copy);
+				}
+			}
 			if (pj) {
 				pj_o (pj);
 				pj_ks (pj, "path", child);
@@ -471,7 +478,7 @@ static bool mount_deleted_walk(RCmdContext *ctx, const char *path, const char *d
 		}
 		if (file->type == R_FS_FILE_TYPE_DIRECTORY && depth > 1) {
 			const char *select = file->id != UT64_MAX? file->root->path: child;
-			ok &= mount_deleted_walk (ctx, select, child, file->id, depth - 1, budget, pj);
+			ok &= mount_deleted_walk (ctx, select, child, file->id, depth - 1, budget, pj, seen);
 		}
 		free (child);
 		if (*budget < 0) {
@@ -480,6 +487,97 @@ static bool mount_deleted_walk(RCmdContext *ctx, const char *path, const char *d
 	}
 	r_list_free (list);
 	return ok;
+}
+
+static bool mount_fs_has_open_id(RFS *fs, const char *path) {
+	RListIter *iter;
+	RFSRoot *root;
+	r_list_foreach (fs->roots, iter, root) {
+		if (root && root->p && root->p->open_id) {
+			ut64 n = strlen (root->path);
+			if (!strncmp (path, root->path, n) && (path[n] == 0 || path[n] == '/')) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+static bool mount_id_listed(RList *seen, ut64 id) {
+	RListIter *it;
+	ut64 *v;
+	r_list_foreach (seen, it, v) {
+		if (*v == id) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// Deleted entries whose parent chain is broken (parent record reused for
+// another file, or gone entirely) are unreachable from the path walk; surface
+// them from a volume scan with an orphan annotation instead of dropping them.
+// Entries already listed by the walk are never re-emitted, and a filesystem
+// whose parent references do not resolve through open_id is left alone.
+static void mount_deleted_orphans(RCore *core, RCmdContext *ctx, const char *path, PJ *pj, RList *seen) {
+	RList *scan = r_fs_dir (core->fs, path, 0, R_FS_VIEW_FORENSIC | R_FS_VIEW_DELETED);
+	RListIter *iter;
+	RFSFile *file;
+	r_list_foreach (scan, iter, file) {
+		if (r_cons_is_breaked (ctx->cons)) {
+			break;
+		}
+		// Bit 62 marks synthetic stream/fork/history evidence ids (shared
+		// convention across fs plugins); those belong to the parent entry's
+		// mdxv view, not the deleted-entry orphan list.
+		if (file->id & (1ULL << 62)) {
+			continue;
+		}
+		if (seen && file->id != UT64_MAX && mount_id_listed (seen, file->id)) {
+			continue;
+		}
+		const RFSFileEvidence *ev = r_fs_file_evidence (file);
+		if (!ev || ev->parent == 0) {
+			continue;
+		}
+		bool orphan = ev->parent == UT64_MAX;
+		if (!orphan) {
+			RFSFile *parent = r_fs_open_id (core->fs, path, ev->parent, 0);
+			orphan = parent && parent->type != R_FS_FILE_TYPE_DIRECTORY;
+			if (parent) {
+				r_fs_close (core->fs, parent);
+				r_fs_file_free (parent);
+			}
+		}
+		if (!orphan) {
+			continue;
+		}
+		if (pj) {
+			pj_o (pj);
+			pj_ks (pj, "path", file->name);
+			pj_kn (pj, "id", file->id);
+			pj_ks (pj, "type", mount_file_type (file->type));
+			pj_kn (pj, "size", file->size);
+			pj_kn (pj, "flags", file->flags);
+			pj_kb (pj, "orphan", true);
+			if (ev->parent != UT64_MAX) {
+				pj_kn (pj, "parent", ev->parent);
+				pj_kn (pj, "parent_generation", ev->parent_generation);
+			}
+			pj_end (pj);
+		} else if (ev->parent != UT64_MAX) {
+			char *escaped = r_str_escape_utf8_keep_printable (file->name, false, true);
+			r_cons_printf (ctx->cons, "0x%"PFMT64x" %c %"PFMT64u" %s [orphan parent=0x%"PFMT64x"]\n",
+					file->id, file->type, file->size, escaped? escaped: "", ev->parent);
+			free (escaped);
+		} else {
+			char *escaped = r_str_escape_utf8_keep_printable (file->name, false, true);
+			r_cons_printf (ctx->cons, "0x%"PFMT64x" %c %"PFMT64u" %s [orphan]\n",
+					file->id, file->type, file->size, escaped? escaped: "");
+			free (escaped);
+		}
+	}
+	r_list_free (scan);
 }
 
 static bool mount_deleted_recursive(RCmdContext *ctx) {
@@ -499,11 +597,16 @@ static bool mount_deleted_recursive(RCmdContext *ctx) {
 		pj_a (pj);
 	}
 	int budget = 0x4000;
+	RList *seen = r_list_newf (free);
 	r_cons_break_push (core->cons, NULL, NULL);
 	r_fs_batch (core->fs, true);
-	bool ok = mount_deleted_walk (ctx, path, path, UT64_MAX, depth, &budget, pj);
+	bool ok = mount_deleted_walk (ctx, path, path, UT64_MAX, depth, &budget, pj, seen);
+	if (ok && mount_fs_has_open_id (core->fs, path)) {
+		mount_deleted_orphans (core, ctx, path, pj, seen);
+	}
 	r_fs_batch (core->fs, false);
 	r_cons_break_pop (core->cons);
+	r_list_free (seen);
 	if (pj) {
 		pj_end (pj);
 		r_cons_println (ctx->cons, pj_string (pj));
