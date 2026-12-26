@@ -395,3 +395,45 @@ EXPECT=<<EOF
 esil: a1,0,+,[4],POP
 EOF
 RUN
+
+NAME=RISC-V neg, negw and sext.w aliases lift ESIL and types
+FILE=malloc://32
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+wx 3305b040 3b05b040 1b850500 0125
+ao 4~type:,esil:
+aei
+ar a1=7
+aes
+ar a0
+aes
+ar a0
+ar a1=0x100000007
+ar pc=4
+aes
+ar a0
+ar a1=0x100000005
+ar pc=8
+aes
+ar a0
+ar pc=12
+ar a0=0x80000000
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+type: sub
+esil: a1,0,-,a0,=
+type: sub
+esil: 0xffffffff,a1,&,0xffffffff,0,&,-,a0,=,32,a0,~=
+type: add
+esil: 0,0xffffffff,a1,&,+,a0,=,32,a0,~=
+type: add
+esil: 0,0xffffffff,a0,&,+,a0,=,32,a0,~=
+0xfffffffffffffff9
+0xfffffffffffffff9
+0xfffffffffffffff9
+0x00000005
+0xffffffff80000000
+EOF
+RUN
