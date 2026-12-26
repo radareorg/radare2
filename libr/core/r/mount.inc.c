@@ -585,6 +585,132 @@ static void mount_deleted_orphans(RCore *core, RCmdContext *ctx, const char *pat
 	r_list_free (scan);
 }
 
+typedef struct {
+	ut64 record;
+	char *name;
+} MountOrphanRemnant;
+
+typedef struct {
+	ut64 record;
+	RTreeNode *node;
+} MountOrphanSlot;
+
+static void mount_orphan_remnant_free(void *p) {
+	MountOrphanRemnant *r = p;
+	free (r->name);
+	free (r);
+}
+
+// Render orphan entries with broken parent chains as synthetic subtrees under
+// the tree root. When a carved remnant preserves the former name of a deleted
+// parent record, the remnant name becomes the synthetic directory node, so the
+// reconstructed path (e.g. dir3/sing2.dat) becomes visible in the tree.
+static void mount_tree_orphans(RCore *core, const char *path, RTree *tree, RTreeNode *parent, int *budget) {
+	if (!mount_fs_has_open_id (core->fs, path)) {
+		return;
+	}
+	RList *scan = r_fs_dir (core->fs, path, 0, R_FS_VIEW_FORENSIC | R_FS_VIEW_DELETED);
+	if (!scan) {
+		return;
+	}
+	RList *remnants = r_list_newf (mount_orphan_remnant_free);
+	RList *placed = r_list_newf (free);
+	RListIter *iter, *rit, *pit, *rit2;
+	RFSFile *file;
+	r_list_foreach (scan, iter, file) {
+		const RFSFileEvidence *ev = r_fs_file_evidence (file);
+		if (!ev || !file->name || strcmp (ev->source, "remnant")
+				|| file->type != R_FS_FILE_TYPE_DIRECTORY || ev->record == UT64_MAX) {
+			continue;
+		}
+		MountOrphanRemnant *rem = R_NEW0 (MountOrphanRemnant);
+		if (!rem) {
+			break;
+		}
+		rem->record = ev->record;
+		rem->name = strdup (file->name);
+		if (rem->name) {
+			r_list_append (remnants, rem);
+		} else {
+			free (rem);
+		}
+	}
+	r_list_foreach (scan, iter, file) {
+		const RFSFileEvidence *ev = r_fs_file_evidence (file);
+		if (!ev || !file->name || !strcmp (ev->source, "remnant")
+				|| !(file->flags & R_FS_FILE_DELETED) || ev->parent == UT64_MAX || *budget < 0) {
+			continue;
+		}
+		RFSFile *pf = r_fs_open_id (core->fs, path, ev->parent, 0);
+		bool broken = !pf || pf->type != R_FS_FILE_TYPE_DIRECTORY;
+		if (pf) {
+			r_fs_close (core->fs, pf);
+			r_fs_file_free (pf);
+		}
+		if (!broken) {
+			continue;
+		}
+		RTreeNode *pnode = NULL;
+		MountOrphanSlot *slot;
+		r_list_foreach (placed, pit, slot) {
+			if (slot->record == ev->parent) {
+				pnode = slot->node;
+				break;
+			}
+		}
+		if (!pnode) {
+			const char *pname = NULL;
+			MountOrphanRemnant *rem;
+			r_list_foreach (remnants, rit2, rem) {
+				if (rem->record == ev->parent) {
+					pname = rem->name;
+					break;
+				}
+			}
+			char *label = pname
+					? r_str_newf ("%s/ [remnant]", pname)
+					: r_str_newf ("(orphan record 0x%"PFMT64x")/", ev->parent);
+			if (!label) {
+				continue;
+			}
+			char *escaped = r_str_escape_utf8_keep_printable (label, false, true);
+			RTreeNode *node = escaped? r_tree_add_node (tree, parent, escaped): NULL;
+			if (node) {
+				node->free = free; // tree owns `escaped` now
+				MountOrphanSlot *ns = R_NEW0 (MountOrphanSlot);
+				if (ns) {
+					ns->record = ev->parent;
+					ns->node = node;
+					r_list_append (placed, ns);
+				}
+				(*budget)--;
+				pnode = node;
+			} else {
+				free (escaped);
+			}
+			free (label);
+		}
+		if (!pnode) {
+			continue;
+		}
+		char *flabel = r_str_newf ("%s [orphan]", file->name);
+		if (flabel) {
+			char *fescaped = r_str_escape_utf8_keep_printable (flabel, false, true);
+			RTreeNode *fnode = fescaped? r_tree_add_node (tree, pnode, fescaped): NULL;
+			if (fnode) {
+				fnode->free = free; // tree owns `fescaped` now
+				(*budget)--;
+			} else {
+				free (fescaped);
+			}
+			free (flabel);
+		}
+	}
+	r_list_free (scan);
+	r_list_free (remnants);
+	r_list_free (placed);
+}
+
 static bool mount_deleted_recursive(RCmdContext *ctx) {
 	RCore *core = ctx->user;
 	ut64 depth = 64;
@@ -724,6 +850,7 @@ static bool core_fs_tree(RCore *core, RFSRoot *root, const char *path, int depth
 	r_cons_break_push (core->cons, NULL, NULL);
 	int budget = MOUNT_TREE_MAX_NODES;
 	bool ok = mount_tree_collect (core, root, path, depth, list, node, &budget);
+	mount_tree_orphans (core, path, tree, node, &budget);
 	r_cons_break_pop (core->cons);
 	if (budget < 0) {
 		R_LOG_WARN ("Tree truncated after %d entries, use a smaller depth or md to list subdirectories", MOUNT_TREE_MAX_NODES);
