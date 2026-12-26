@@ -16,7 +16,13 @@ static bool sfc_read_header(RBuffer *b, ut64 paddr, sfc_int_hdr *hdr) {
 	if (r_buf_read_at (b, paddr, (ut8 *)hdr, SFC_HDR_SIZE) != SFC_HDR_SIZE) {
 		return false;
 	}
-	return r_read_le16 (&hdr->comp_check) == (ut16)~r_read_le16 (&hdr->checksum);
+	const ut16 checksum = r_read_le16 (&hdr->checksum);
+	if (r_read_le16 (&hdr->comp_check) != (ut16)~checksum) {
+		return false;
+	}
+	// homebrew roms may leave the checksum blank, but any 0000/ffff pair in other files matches that
+	const bool is_blank = !checksum || checksum == UT16_MAX;
+	return !is_blank || (hdr->rom_setup & 0xe0) == 0x20;
 }
 
 // the low nibble of the map mode is 1 for HiROM and 5 for ExHiROM, LoROM, S-DD1 and SA-1 use 0, 2 and 3
