@@ -789,6 +789,7 @@ R_API void r_core_anal_cc_init(RCore *core) {
 		}
 	}
 	priv->old_bits = bits;
+	priv->saved_cc = NULL;
 	free (priv->old_arch);
 	priv->old_arch = strdup (anal_arch);
 #if HAVE_GPERF
@@ -983,8 +984,13 @@ static bool bin_info(RCore *core, PJ *pj, int mode, ut64 laddr) {
 		}
 		r_core_anal_type_init (core);
 		r_core_anal_cc_init (core);
+		RCorePriv *priv = core->priv;
 		if (info->default_cc && r_anal_cc_exist (core->anal, info->default_cc)) {
+			const char *saved = priv->saved_cc? priv->saved_cc: r_anal_cc_default (core->anal);
 			r_config_set (core->config, "anal.cc", info->default_cc);
+			priv->saved_cc = saved;
+		} else if (priv->saved_cc) {
+			r_config_set (core->config, "anal.cc", priv->saved_cc);
 		}
 	} else if (IS_MODE_SIMPLE (mode)) {
 		r_cons_printf (core->cons, "arch %s\n", info->arch);
