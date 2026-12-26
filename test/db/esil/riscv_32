@@ -301,3 +301,23 @@ esil: ,
 esil: a1,a0,0,+,=[4]
 EOF
 RUN
+
+NAME=RISC-V neg alias and c.jal ESIL and types in RV32
+FILE=malloc://16
+ARGS=-a riscv -b 32
+CMDS=<<EOF
+wx 3305b040 0520
+ao 2~type:,esil:
+aei
+ar a1=7
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+type: sub
+esil: a1,0,-,a0,=
+type: call
+esil: pc,ra,:=,0x24,pc,:=
+0xfffffff9
+EOF
+RUN

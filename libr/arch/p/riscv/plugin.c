@@ -610,6 +610,7 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		return true;
 	}
 	const bool set_less = o->match == MATCH_SLTU || o->match == MATCH_SLTIU || o->match == MATCH_SLT || o->match == MATCH_SLTI;
+	const bool addiw_op = xlen == 64 && (o->match == MATCH_ADDIW || o->match == MATCH_C_ADDIW);
 	const char *name = op->mnemonic? op->mnemonic: o->name;
 	const char *arg = strstr (name, "0x");
 	if (!arg) {
@@ -641,7 +642,7 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		} else if (is_any ("ret")) {
 			esilprintf (op, "ra,pc,:=");
 			op->type = R_ANAL_OP_TYPE_RET;
-		} else if (r_str_startswith (name, "addiw")) {
+		} else if (r_str_startswith (name, "addiw") || addiw_op) {
 			r_strbuf_appendf (&op->esil, "%s,0xffffffff,%s,&,", ARG (2), ARG (1));
 			r_strbuf_appendf (&op->esil, "+,%s,=,", ARG (0));
 			r_strbuf_appendf (&op->esil, "32,%s,~=", ARG (0));
@@ -662,12 +663,12 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 				op->stackop = R_ANAL_STACK_INC;
 				op->stackptr = - (signed)r_num_math (NULL, ARG (2));
 			}
-		} else if (r_str_startswith (name, "subw")) {
+		} else if (r_str_startswith (name, "subw") || o->match == MATCH_SUBW) {
 			esilprintf (op, "0xffffffff,%s,&,", ARG (2));
 			r_strbuf_appendf (&op->esil, "0xffffffff,%s,&,", ARG (1));
 			r_strbuf_appendf (&op->esil, "-,%s,=,", ARG (0));
 			r_strbuf_appendf (&op->esil, "32,%s,~=", ARG (0));
-		} else if (r_str_startswith (name, "sub")) {
+		} else if (r_str_startswith (name, "sub") || o->match == MATCH_SUB) {
 			esilprintf (op, "%s,%s,-,%s,=", ARG (2), ARG (1), ARG (0));
 			if (name[3] == 'i' && !strcmp (ARG (0), riscv_gpr_names[X_SP]) &&
 				!strcmp (ARG (1), riscv_gpr_names[X_SP])) {
@@ -893,7 +894,8 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		// math
 	} else if (is_any ("auipc")) {
 		op->type = R_ANAL_OP_TYPE_LEA;
-	} else if (is_any ("addi", "addw", "addiw", "add", "c.addi", "c.addw", "c.add", "c.addiw", "c.addi4spn", "c.addi16sp")) {
+	} else if (is_any ("addi", "addw", "addiw", "add", "c.addi", "c.addw", "c.add", "c.addiw", "c.addi4spn", "c.addi16sp")
+			|| addiw_op) {
 		if (strstr (name, ", zero,")) {
 			op->type = R_ANAL_OP_TYPE_MOV;
 		} else {
@@ -903,7 +905,7 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_RET;
 	} else if (is_any ("c.mv", "csrrw", "csrrc", "csrrs")) {
 		op->type = R_ANAL_OP_TYPE_MOV;
-	} else if (is_any ("subi", "subw", "sub", "c.sub", "c.subw")) {
+	} else if (is_any ("subi", "subw", "sub", "c.sub", "c.subw") || o->match == MATCH_SUB || o->match == MATCH_SUBW) {
 		op->type = R_ANAL_OP_TYPE_SUB;
 	} else if (is_any ("xori", "xor", "c.xor")) {
 		op->type = R_ANAL_OP_TYPE_XOR;
