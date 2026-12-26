@@ -50,14 +50,14 @@ R_API int r_anal_diff_fingerprint_bb(RAnal *anal, RAnalBlock *bb) {
 		return 0;
 	}
 	if (!(buf = malloc (bb->size + 1))) {
-		free (bb->fingerprint);
+		R_FREE (bb->fingerprint);
 		return 0;
 	}
 	if (anal->iob.read_at (anal->iob.io, bb->addr, buf, bb->size) == bb->size) {
 		memcpy (bb->fingerprint, buf, bb->size);
 		if (anal->diff_ops) { // diff using only the opcode
 			if (!(op = r_anal_op_new ())) {
-				free (bb->fingerprint);
+				R_FREE (bb->fingerprint);
 				free (buf);
 				return 0;
 			}
@@ -89,17 +89,27 @@ R_API size_t r_anal_diff_fingerprint_fcn(RAnal *anal, RAnalFunction *fcn) {
 		return (anal->cur->fingerprint_fcn (anal, fcn));
 	}
 
-	fcn->fingerprint = NULL;
+	R_FREE (fcn->fingerprint);
 	fcn->fingerprint_size = 0;
 	r_anal_function_sort_blocks (fcn);
+	ut64 total = 0;
 	R_VEC_FOREACH (&fcn->bbs, iter) {
 		bb = *iter;
-		fcn->fingerprint_size += bb->size;
-		fcn->fingerprint = realloc (fcn->fingerprint, fcn->fingerprint_size + 1);
-		if (!fcn->fingerprint) {
+		if (!bb->fingerprint || r_add_overflow_ut64 (total, bb->size, &total) || total >= SIZE_MAX) {
 			return 0;
 		}
-		memcpy (fcn->fingerprint + fcn->fingerprint_size - bb->size, bb->fingerprint, bb->size);
+	}
+	if (!total) {
+		return 0;
+	}
+	fcn->fingerprint = malloc (total + 1);
+	if (!fcn->fingerprint) {
+		return 0;
+	}
+	R_VEC_FOREACH (&fcn->bbs, iter) {
+		bb = *iter;
+		memcpy (fcn->fingerprint + fcn->fingerprint_size, bb->fingerprint, bb->size);
+		fcn->fingerprint_size += bb->size;
 	}
 	return fcn->fingerprint_size;
 }
