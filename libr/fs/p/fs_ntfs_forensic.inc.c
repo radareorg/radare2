@@ -6,7 +6,11 @@
 // R2R db/cmd/cmd_fs_ntfs
 
 #define NTFS_STREAM_ID (1ULL << 62)
+#define NTFS_REMNANT_ID (1ULL << 61) // synthetic id space for carved MFT remnants
 #define NTFS_NAME_MAX 255 // UTF-16 units, on-disk name lengths are one byte
+// Upper bound on free clusters inspected by the remnant scan (deep-scan cost
+// control; a full-volume sweep is a separate, explicit operation).
+#define NTFS_REMNANT_SCAN_MAX (1 << 16)
 
 // UTF-16 surrogate code unit ranges
 #define UT16_HIGH_SURROGATE_MIN 0xd800
@@ -66,6 +70,25 @@ typedef struct {
 	bool has_data;
 } NtfsName;
 
+// Stale MFT record remnants carved from unallocated space. NTFS 3.1 records
+// embed their own record number before the update sequence array, which makes
+// attribution to an MFT slot direct rather than heuristic.
+typedef struct {
+	ut64 offset; // volume offset of the record start
+	ut32 number; // embedded MFT record number, or UT32_MAX
+	ut16 sequence; // record sequence at snapshot time
+	ut16 parent_sequence;
+	ut64 parent; // $FILE_NAME parent reference, or UT64_MAX
+	ut64 time; // MFT-modified time, unix epoch
+	ut64 size; // $DATA size, 0 when unknown
+	char type; // 'd', 'f', or 0
+	bool in_use; // in-use flag at snapshot time
+	bool fixup_valid; // update sequence array was consistent
+	char *name; // parsed $FILE_NAME name, or NULL
+	ut32 hash; // content hash for deduplication (fixup bytes masked)
+} NtfsRemnant;
+R_VEC_TYPE (RVecNtfsRemnant, NtfsRemnant);
+
 typedef struct {
 	RFSRoot *root;
 	GrubFS *grub;
@@ -77,8 +100,9 @@ typedef struct {
 	RVecNtfsData streams;
 	RList *names;
 	HtUP *nodes, *children;
+	RVecNtfsRemnant remnants;
 	bool geometry, native, dirty, catalog_ready, catalog_complete, owners_complete;
-	bool slack_complete, unwritten_complete;
+	bool slack_complete, unwritten_complete, remnants_scanned;
 } NtfsFS;
 
 typedef struct {
@@ -148,11 +172,14 @@ static bool ntfs_stream_read(NtfsFS *fs, NtfsStream *stream, ut64 offset, ut8 *b
 	return true;
 }
 
-static bool ntfs_fixup(NtfsFS *fs, ut8 *record) {
-	ut32 size = fs->record_size;
+// Structural MFT record header validation, split from fixup application so
+// carved remnants can be accepted even when their update sequence array is
+// inconsistent (journal copies often carry zeroed sector tails).
+static bool ntfs_record_header(NtfsFS *fs, const ut8 *record) {
 	if (memcmp (record, "FILE", 4)) {
 		return false;
 	}
+	ut32 size = fs->record_size;
 	ut32 usa = r_read_le16 (record + 4), count = r_read_le16 (record + 6);
 	ut32 first = r_read_le16 (record + 20), used = r_read_le32 (record + 24), allocated = r_read_le32 (record + 28);
 	if (usa < 42 || (usa & 1) || count != size / fs->sector_size + 1
@@ -160,6 +187,14 @@ static bool ntfs_fixup(NtfsFS *fs, ut8 *record) {
 			|| first < usa + count * 2 || (first & 7) || first > used || used > allocated || allocated > size || used - first < 4) {
 		return false;
 	}
+	return true;
+}
+
+static bool ntfs_fixup(NtfsFS *fs, ut8 *record) {
+	if (!ntfs_record_header (fs, record)) {
+		return false;
+	}
+	ut32 usa = r_read_le16 (record + 4), count = r_read_le16 (record + 6);
 	ut16 signature = r_read_le16 (record + usa);
 	ut32 i;
 	for (i = 1; i < count; i++) {
@@ -1620,6 +1655,347 @@ static RList *ntfs_stream_directory(NtfsFS *fs, NtfsName *owner, int view) {
 	return result;
 }
 
+static ut32 ntfs_remnant_hash(NtfsFS *fs, const ut8 *data) {
+	// Mask the fixup tails (last 2 bytes of each sector) so records differing
+	// only in fixup state hash identically.
+	ut32 h = 2166136261u;
+	ut32 i;
+	for (i = 0; i < fs->record_size; i++) {
+		if (fs->sector_size >= 2 && ((i + 2) % fs->sector_size == 0 || (i + 1) % fs->sector_size == 0)) {
+			continue;
+		}
+		h = (h ^ data[i]) * 16777619u;
+	}
+	return h;
+}
+
+static void ntfs_remnant_clear(NtfsRemnant *rem) {
+	free (rem->name);
+	memset (rem, 0, sizeof (*rem));
+}
+
+// Validate a candidate MFT record and extract its forensic identity. The
+// record must pass fixup/USA validation, carry a parsable $FILE_NAME, and be
+// a base record (no extension cross-references into the live MFT).
+static bool ntfs_remnant_parse(NtfsFS *fs, const ut8 *raw, NtfsRemnant *out) {
+	ut8 *record = malloc (fs->record_size);
+	bool ok = false;
+	memset (out, 0, sizeof (*out));
+	out->number = UT32_MAX;
+	out->parent = UT64_MAX;
+	out->parent_sequence = UT16_MAX;
+	if (!record) {
+		return false;
+	}
+	memcpy (record, raw, fs->record_size);
+	if (!ntfs_record_header (fs, record)) {
+		goto cleanup;
+	}
+	out->fixup_valid = ntfs_fixup (fs, record);
+	ut32 usa = r_read_le16 (record + 4);
+	out->sequence = r_read_le16 (record + 16);
+	out->in_use = r_read_le16 (record + 22) & 1;
+	out->hash = ntfs_remnant_hash (fs, record);
+	if (usa >= 48) {
+		ut32 number = r_read_le32 (record + 44);
+		if (number < fs->records) {
+			out->number = number;
+		}
+	}
+	ut64 base = r_read_le64 (record + 32);
+	if (base && (!out->number || base != out->number)) {
+		goto cleanup;
+	}
+	ut32 offset = r_read_le16 (record + 20);
+	const ut8 *attr;
+	int status;
+	bool named = false;
+	while ((status = ntfs_attribute (record, &offset, &attr)) == R_FS_WALK_STOPPED) {
+		ut32 type = r_read_le32 (attr);
+		if (type == 0x30 && !attr[8] && !named) {
+			ut32 vlen = r_read_le32 (attr + 16);
+			ut32 voff = r_read_le16 (attr + 20);
+			if (voff <= vlen && vlen >= 66) {
+				const ut8 *value = attr + voff;
+				ut32 length = value[64];
+				ut32 ns = value[65];
+				if (!length || ns > 3 || ns == 2 || length > NTFS_NAME_MAX
+						|| length * 2 > vlen - 66 || !ntfs_valid_name (value + 66, length)) {
+					continue;
+				}
+				char name[NTFS_NAME_MAX + 1];
+				int bytes = r_str_utf16_to_utf8 ((ut8 *)name, sizeof (name) - 1, value + 66, length * 2, false);
+				if (bytes < 1 || strchr (name, '/') || strchr (name, '\\')) {
+					continue;
+				}
+				name[bytes] = 0;
+				out->name = strdup (name);
+				ut64 reference = r_read_le64 (value);
+				out->parent = reference & 0xffffffffffffULL;
+				out->parent_sequence = reference >> 48;
+				out->time = ntfs_filetime_to_unix (r_read_le64 (value + 16));
+				// carved records can carry corrupted timestamps; reject
+				// implausible values (past year 2100) rather than report them
+				if (out->time > 4102444800ULL) {
+					out->time = 0;
+				}
+				named = out->name != NULL;
+			}
+		} else if (type == 0x90 || type == 0xa0) {
+			out->type = 'd';
+		} else if (type == 0x80) {
+			if (out->type != 'd') {
+				out->type = 'f';
+			}
+			ut64 size = attr[8]? r_read_le64 (attr + 48): r_read_le32 (attr + 16);
+			if (size <= ST64_MAX) {
+				out->size = size;
+			}
+		}
+	}
+	if (status != R_FS_WALK_COMPLETE || !named) {
+		goto cleanup;
+	}
+	ok = true;
+cleanup:
+	if (!ok) {
+		ntfs_remnant_clear (out);
+	}
+	free (record);
+	return ok;
+}
+
+static bool ntfs_remnant_duplicate(NtfsFS *fs, const NtfsRemnant *rem) {
+	size_t i;
+	for (i = 0; i < RVecNtfsRemnant_length (&fs->remnants); i++) {
+		const NtfsRemnant *old = RVecNtfsRemnant_at (&fs->remnants, i);
+		// journal often logs the same MFT state repeatedly: one copy per
+		// (record, name, sequence) historical state is enough
+		if (old->number == rem->number && old->sequence == rem->sequence
+				&& !strcmp (old->name? old->name: "", rem->name? rem->name: "")) {
+			return true;
+		}
+		if (old->hash == rem->hash && old->number == rem->number) {
+			return true;
+		}
+	}
+	if (rem->number != UT32_MAX && fs->nodes) {
+		// a copy of the record's current catalog state adds no information
+		NtfsName *current = ht_up_find (fs->nodes, rem->number, NULL);
+		if (current && current->sequence == rem->sequence
+				&& current->name && rem->name && !strcmp (current->name, rem->name)) {
+			return true;
+		}
+		ut8 *live = malloc (fs->record_size);
+		if (live) {
+			bool dup = false;
+			if (ntfs_record (fs, rem->number, live)) {
+				ut8 *copy = malloc (fs->record_size);
+				if (copy) {
+					memcpy (copy, live, fs->record_size);
+					dup = ntfs_remnant_hash (fs, copy) == rem->hash;
+					free (copy);
+				}
+			}
+			free (live);
+			if (dup) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// Scan a byte range for stale MFT record candidates. Candidates may start at
+// arbitrary offsets and span cluster boundaries, so every position is offered
+// and validated through the disk read.
+static void ntfs_remnant_scan_range(NtfsFS *fs, ut64 base, ut64 size, ut8 *cluster, ut8 *record, ut64 *scanned) {
+	ut64 pos = base;
+	ut64 end = base + size;
+	while (pos < end && *scanned < NTFS_REMNANT_SCAN_MAX) {
+		ut64 chunk = R_MIN (fs->cluster_size, end - pos);
+		(*scanned)++;
+		if (!ntfs_disk (fs, pos, cluster, chunk)) {
+			pos += fs->cluster_size;
+			continue;
+		}
+		ut32 o;
+		for (o = 0; o + 4 <= chunk; o++) {
+			if (memcmp (cluster + o, "FILE", 4)) {
+				continue;
+			}
+			if (pos + o + fs->record_size > fs->size) {
+				continue;
+			}
+			if (!ntfs_disk (fs, pos + o, record, fs->record_size)) {
+				continue;
+			}
+			NtfsRemnant rem;
+			if (!ntfs_remnant_parse (fs, record, &rem)) {
+				continue;
+			}
+			rem.offset = pos + o;
+			if (ntfs_remnant_duplicate (fs, &rem)) {
+				ntfs_remnant_clear (&rem);
+				continue;
+			}
+			NtfsRemnant *slot = RVecNtfsRemnant_emplace_back (&fs->remnants);
+			if (!slot) {
+				ntfs_remnant_clear (&rem);
+				return;
+			}
+			*slot = rem;
+		}
+		pos += fs->cluster_size;
+	}
+}
+
+// The NTFS journal keeps transactional copies of MFT records, which are a
+// rich source of pre-deletion metadata even while their clusters stay
+// allocated. Scan $LogFile extents in addition to free space.
+static void ntfs_remnant_scan_journal(NtfsFS *fs, const char *name, ut8 *cluster, ut8 *record, ut64 *scanned) {
+	size_t i;
+	for (i = 0; i < r_list_length (fs->names); i++) {
+		NtfsName *n = r_list_get_n (fs->names, i);
+		if (!n || !n->name || strcmp (n->name, name)) {
+			continue;
+		}
+		ut8 *buf = malloc (fs->record_size);
+		if (!buf) {
+			return;
+		}
+		if (ntfs_record (fs, n->id, buf)) {
+			NtfsStream stream = {0};
+			ntfs_stream (fs, buf, n->id, 0x80, &stream);
+			size_t r;
+			for (r = 0; r < RVecNtfsRun_length (&stream.runs); r++) {
+				NtfsRun *run = RVecNtfsRun_at (&stream.runs, r);
+				if (run && run->physical != UT64_MAX && run->size) {
+					ntfs_remnant_scan_range (fs, run->physical, run->size, cluster, record, scanned);
+				}
+			}
+			ntfs_stream_fini (&stream);
+		}
+		free (buf);
+		return;
+	}
+}
+
+// Scan free clusters (per $Bitmap) plus the NTFS journal for stale MFT
+// records. Remnants may start at arbitrary byte offsets, so every position
+// in every scanned cluster is offered as a candidate; validation rejects
+// the noise.
+static void ntfs_remnants_scan(NtfsFS *fs) {
+	if (fs->remnants_scanned) {
+		return;
+	}
+	fs->remnants_scanned = true;
+	if (!fs->native || !fs->cluster_size || !fs->record_size) {
+		return;
+	}
+	ut8 *cluster = malloc (fs->cluster_size);
+	ut8 *record = malloc (fs->record_size);
+	if (!cluster || !record) {
+		free (cluster);
+		free (record);
+		return;
+	}
+	ut64 scanned = 0;
+	if (fs->bitmap.status == R_FS_WALK_COMPLETE) {
+		ut64 c;
+		for (c = 0; c < fs->clusters && scanned < NTFS_REMNANT_SCAN_MAX; c++) {
+			if (ntfs_bit (fs, &fs->bitmap, &fs->bitmap_cache, c) != 0) {
+				continue;
+			}
+			ntfs_remnant_scan_range (fs, c * fs->cluster_size, fs->cluster_size, cluster, record, &scanned);
+		}
+	}
+	if (scanned < NTFS_REMNANT_SCAN_MAX) {
+		ntfs_remnant_scan_journal (fs, "$LogFile", cluster, record, &scanned);
+	}
+	free (cluster);
+	free (record);
+}
+
+static char *ntfs_remnant_comment(NtfsFS *fs, const NtfsRemnant *rem) {
+	char slot[160];
+	if (rem->number == UT32_MAX) {
+		snprintf (slot, sizeof (slot), "no embedded record number");
+	} else {
+		NtfsName *live = fs->nodes? ht_up_find (fs->nodes, rem->number, NULL): NULL;
+		if (live) {
+			snprintf (slot, sizeof (slot), "prior state of record %u (catalog: '%s')", rem->number, live->name);
+		} else {
+			snprintf (slot, sizeof (slot), "record %u (slot now free)", rem->number);
+		}
+	}
+	return r_str_newf ("%s, found at cluster %"PFMT64u" +0x%x",
+			slot, rem->offset / fs->cluster_size, (ut32)(rem->offset % fs->cluster_size));
+}
+
+// Annotate deleted entries whose parent chain is broken when a remnant
+// preserves the parent's former name.
+static void ntfs_remnant_annotate(NtfsFS *fs, RList *result) {
+	RListIter *iter;
+	RFSFile *file;
+	size_t ri;
+	r_list_foreach (result, iter, file) {
+		RFSFileEvidence *ev = r_fs_file_evidence (file);
+		if (!ev || ev->parent == UT64_MAX || !(file->flags & R_FS_FILE_DELETED)
+				|| !(file->flags & R_FS_FILE_CONFLICT)) {
+			continue;
+		}
+		for (ri = 0; ri < RVecNtfsRemnant_length (&fs->remnants); ri++) {
+			NtfsRemnant *rem = RVecNtfsRemnant_at (&fs->remnants, ri);
+			if (rem->number == ev->parent && rem->type == 'd' && rem->name) {
+				char *note = r_str_newf ("parent record %u was directory '%s' (remnant)", rem->number, rem->name);
+				if (note) {
+					if (ev->comment) {
+						// r_str_append frees the old buffer on failure
+						ev->comment = r_str_append (ev->comment, note);
+						free (note);
+					} else {
+						ev->comment = note; // take ownership
+					}
+				}
+				break;
+			}
+		}
+	}
+}
+
+// Surface carved remnants as forensic evidence entries in volume scans.
+static void ntfs_remnant_emit(NtfsFS *fs, RFSRoot *root, RList *result) {
+	size_t ri;
+	for (ri = 0; ri < RVecNtfsRemnant_length (&fs->remnants); ri++) {
+		NtfsRemnant *rem = RVecNtfsRemnant_at (&fs->remnants, ri);
+		RFSFile *file = r_fs_file_new (root, rem->name);
+		if (!file) {
+			continue;
+		}
+		file->id = NTFS_REMNANT_ID | rem->number;
+		file->type = rem->type? rem->type: 'f';
+		file->size = rem->size;
+		file->time = rem->time;
+		file->flags = R_FS_FILE_CARVED | R_FS_FILE_HEURISTIC | (rem->size? 0: R_FS_FILE_SIZE_UNKNOWN)
+			| (rem->fixup_valid? 0: R_FS_FILE_PARTIAL);
+		RFSFileEvidence *ev = r_fs_file_add_evidence (file, "remnant");
+		if (!ev) {
+			r_fs_file_free (file);
+			continue;
+		}
+		ev->record = rem->number == UT32_MAX? UT64_MAX: rem->number;
+		ev->parent = rem->parent;
+		if (rem->parent != UT64_MAX) {
+			ev->parent_generation = rem->parent_sequence;
+		}
+		ev->generation = rem->sequence;
+		ev->metadata = fs->root->delta + rem->offset;
+		ev->comment = ntfs_remnant_comment (fs, rem);
+		r_list_append (result, file);
+	}
+}
+
 static RList *FSP(_forensic_dir)(RFSRoot *root, const char *path, ut64 id, int view) {
 	NtfsFS *fs = root->ptr;
 	if (!fs->native) {
@@ -1674,6 +2050,11 @@ static RList *FSP(_forensic_dir)(RFSRoot *root, const char *path, ut64 id, int v
 			ntfs_evidence (fs, file, name, "mft");
 		}
 		r_list_append (result, file);
+	}
+	if (carve) {
+		ntfs_remnants_scan (fs);
+		ntfs_remnant_annotate (fs, result);
+		ntfs_remnant_emit (fs, root, result);
 	}
 	return result;
 }
@@ -1807,6 +2188,10 @@ static void FSP(_forensic_umount)(RFSRoot *root) {
 	RVecNtfsRun_fini (&fs->bad);
 	RVecNtfsRun_fini (&fs->slack);
 	RVecNtfsRun_fini (&fs->unwritten);
+	for (i = 0; i < RVecNtfsRemnant_length (&fs->remnants); i++) {
+		free (RVecNtfsRemnant_at (&fs->remnants, i)->name);
+	}
+	RVecNtfsRemnant_fini (&fs->remnants);
 	ht_up_free (fs->nodes);
 	ht_up_free (fs->children);
 	r_list_free (fs->names);

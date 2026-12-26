@@ -564,17 +564,22 @@ static void mount_deleted_orphans(RCore *core, RCmdContext *ctx, const char *pat
 				pj_kn (pj, "parent", ev->parent);
 				pj_kn (pj, "parent_generation", ev->parent_generation);
 			}
+			if (ev->comment) {
+				pj_ks (pj, "comment", ev->comment);
+			}
 			pj_end (pj);
-		} else if (ev->parent != UT64_MAX) {
-			char *escaped = r_str_escape_utf8_keep_printable (file->name, false, true);
-			r_cons_printf (ctx->cons, "0x%"PFMT64x" %c %"PFMT64u" %s [orphan parent=0x%"PFMT64x"]\n",
-					file->id, file->type, file->size, escaped? escaped: "", ev->parent);
-			free (escaped);
 		} else {
 			char *escaped = r_str_escape_utf8_keep_printable (file->name, false, true);
-			r_cons_printf (ctx->cons, "0x%"PFMT64x" %c %"PFMT64u" %s [orphan]\n",
-					file->id, file->type, file->size, escaped? escaped: "");
+			char *note = ev->comment? r_str_newf (" (%s)", ev->comment): NULL;
+			if (ev->parent != UT64_MAX) {
+				r_cons_printf (ctx->cons, "0x%"PFMT64x" %c %"PFMT64u" %s [orphan parent=0x%"PFMT64x"]%s\n",
+						file->id, file->type, file->size, escaped? escaped: "", ev->parent, note? note: "");
+			} else {
+				r_cons_printf (ctx->cons, "0x%"PFMT64x" %c %"PFMT64u" %s [orphan]%s\n",
+						file->id, file->type, file->size, escaped? escaped: "", note? note: "");
+			}
 			free (escaped);
+			free (note);
 		}
 	}
 	r_list_free (scan);
