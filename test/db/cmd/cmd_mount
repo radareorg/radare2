@@ -67,7 +67,7 @@ Usage: mg[vx] path  dump or recover files
 | mg /foo [offset [size]]     dump file to current directory
 | mg /dir                     dump directory recursively
 | mgv version:ref output|-    export a retained version
-| mgx /mount id out|- [mode]  recover a deleted file
+| mgx /mount id out|- [mode]  recover a deleted file or remnant
 | mgxj /mount id [mode]       recover as JSON
 0x0
 EOF2

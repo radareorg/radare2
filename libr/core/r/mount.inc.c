@@ -63,7 +63,7 @@ static RCoreHelpMessage help_msg_md = {
 	"mddq", " /", "long listing, names only",
 	"mddx", " /", "long listing of deleted entries",
 	"mddxq", " /", "deleted names only, long form",
-	"mdt", " [path] [depth]", "show directory tree",
+	"mdt", " [path] [depth]", "show tree, incl. deleted subtrees and orphans",
 	NULL
 };
 
@@ -72,6 +72,7 @@ static RCoreHelpMessage help_msg_mdxv = {
 	"mdxv", " /path", "inspect a directory",
 	"mdxvj", " /path/file", "show retained version references",
 	"mdxvj", " /mount 0", "scan the volume as JSON",
+	"", "", "volume scans also list carved MFT remnants (mgx-able)",
 	"", "", "disk offsets vs logical file offsets",
 	NULL
 };
@@ -81,7 +82,7 @@ static RCoreHelpMessage help_msg_mdx = {
 	"mdx", " /path [id]", "list deleted entries",
 	"mdxj", " /path [id]", "list deleted entries as JSON",
 	"mdxq", " /path [id]", "list deleted names only",
-	"mdxr", " /path [depth]", "walk deleted entries recursively",
+	"mdxr", " /path [depth]", "walk deleted entries recursively, orphans annotated",
 	"mdxrj", " /path [depth]", "recursive walk as JSON",
 	"mdxv", "[?] /path [id]", "show forensic evidence",
 	NULL
@@ -104,7 +105,7 @@ static RCoreHelpMessage help_msg_mg = {
 	"mg", " /foo [offset [size]]", "dump file to current directory",
 	"mg", " /dir", "dump directory recursively",
 	"mgv", " version:ref output|-", "export a retained version",
-	"mgx", " /mount id out|- [mode]", "recover a deleted file",
+	"mgx", " /mount id out|- [mode]", "recover a deleted file or remnant",
 	"mgxj", " /mount id [mode]", "recover as JSON",
 	NULL
 };
