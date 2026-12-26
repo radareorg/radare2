@@ -109,8 +109,8 @@ typedef struct {
 	NtfsFS *fs;
 	GrubFS *grub;
 	NtfsStream local, *data;
-	ut64 id, readable;
-	bool deleted, recovery, planned, salvage, conflict;
+	ut64 id, readable, rem_off;
+	bool deleted, recovery, planned, salvage, conflict, remnant;
 } NtfsFile;
 
 static ut64 ntfs_duplicate_limit(NtfsStream *stream);
@@ -1261,7 +1261,10 @@ static int FSP(_forensic_extents)(RFSFile *file, RFSRangeCb cb, void *user) {
 	}
 	ut64 limit = file->size, logical = 0, readable = UT64_MAX;
 	int status = stream->status;
-	if (entry->recovery) {
+	// Carved remnants are historical snapshots: skip the deleted-record
+	// reallocation gate (their clusters may legitimately be free or reused;
+	// the carved/partial flags already convey the uncertainty).
+	if (entry->recovery && !entry->remnant) {
 		ntfs_catalog (fs);
 		int allocated = ntfs_bit (fs, &fs->mft_bitmap, &fs->mft_cache, entry->id);
 		if (stream->resident && stream->record != entry->id) {
@@ -1314,7 +1317,12 @@ static int FSP(_forensic_extents)(RFSFile *file, RFSRangeCb cb, void *user) {
 		ut64 physical, size;
 		ut32 flags;
 		if (stream->resident) {
-			if (!ntfs_resident_location (fs, stream, logical, &physical, &size)) {
+			if (entry->remnant && entry->rem_off != UT64_MAX) {
+				// carved record: content lives at the remnant's disk location,
+				// not in an MFT slot ntfs_resident_location could map
+				physical = entry->rem_off + stream->value_offset + logical;
+				size = stream->size - logical;
+			} else if (!ntfs_resident_location (fs, stream, logical, &physical, &size)) {
 				status = R_FS_WALK_ERROR;
 				break;
 			}
@@ -1393,10 +1401,79 @@ static void FSP(_forensic_close)(RFSFile *file) {
 	file->ptr = NULL;
 }
 
+static void ntfs_remnants_scan(NtfsFS *fs);
+
 static RFSFile *FSP(_forensic_open_id)(RFSRoot *root, ut64 id, ut32 flags) {
 	NtfsFS *fs = root->ptr;
 	if (!fs->native || (flags & ~(R_FS_OPEN_RECOVER | R_FS_OPEN_SALVAGE))) {
 		return NULL;
+	}
+	if (id & NTFS_REMNANT_ID) {
+		// Carved MFT remnant: open the stale record at its disk location and
+		// serve its $DATA through the normal stream machinery. Ids are
+		// index-based (NTFS_REMNANT_ID | scan index) because several remnants
+		// can share one record number across generations.
+		ntfs_catalog (fs);
+		ntfs_remnants_scan (fs);
+		ut64 index = id ^ NTFS_REMNANT_ID;
+		if (index >= RVecNtfsRemnant_length (&fs->remnants)) {
+			return NULL;
+		}
+		NtfsRemnant *rem = RVecNtfsRemnant_at (&fs->remnants, index);
+		ut8 *record = malloc (fs->record_size);
+		if (!record) {
+			return NULL;
+		}
+		bool ok = ntfs_disk (fs, rem->offset, record, fs->record_size)
+				&& ntfs_record_header (fs, record);
+		if (ok) {
+			ntfs_fixup (fs, record); // best effort, as in the scanner
+			if (rem->number != UT32_MAX && r_read_le16 (record + 4) >= 48) {
+				// the record at the carved offset must still be the carved one
+				ok = r_read_le32 (record + 44) == rem->number;
+			}
+		}
+		if (!ok) {
+			free (record);
+			return NULL;
+		}
+		RFSFile *file = r_fs_file_new (root, rem->name? rem->name: "remnant");
+		if (!file) {
+			free (record);
+			return NULL;
+		}
+		NtfsFile *entry = R_NEW0 (NtfsFile);
+		if (!entry) {
+			r_fs_file_free (file);
+			free (record);
+			return NULL;
+		}
+		entry->fs = fs;
+		entry->data = &entry->local;
+		entry->id = rem->number;
+		entry->remnant = true;
+		entry->rem_off = rem->offset;
+		file->ptr = entry;
+		file->id = id;
+		file->type = rem->type;
+		file->time = rem->time;
+		file->flags |= R_FS_FILE_CARVED | (rem->fixup_valid? 0: R_FS_FILE_PARTIAL);
+		ntfs_stream (fs, record, rem->number, 0x80, entry->data);
+		file->size = entry->data->size;
+		if (entry->data->status == R_FS_WALK_ERROR) {
+			file->flags |= R_FS_FILE_PARTIAL;
+		}
+		if (entry->data->resident && file->size) {
+			// resident content lives inside the carved record, not the MFT slot
+			file->off = root->delta + rem->offset + entry->data->value_offset;
+		} else {
+			NtfsRun *run = ntfs_run_at (&entry->data->runs, 0);
+			if (run && run->physical != UT64_MAX) {
+				file->off = root->delta + run->physical;
+			}
+		}
+		free (record);
+		return file;
 	}
 	ut64 file_id = id;
 	NtfsData *selected = NULL;
@@ -1973,7 +2050,8 @@ static void ntfs_remnant_emit(NtfsFS *fs, RFSRoot *root, RList *result) {
 		if (!file) {
 			continue;
 		}
-		file->id = NTFS_REMNANT_ID | rem->number;
+		// index-based ids: record numbers collide across generations
+		file->id = NTFS_REMNANT_ID | ri;
 		file->type = rem->type? rem->type: 'f';
 		file->size = rem->size;
 		file->time = rem->time;
