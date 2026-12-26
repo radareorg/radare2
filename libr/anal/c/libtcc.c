@@ -66,7 +66,7 @@ ST_FUNC void dynarray_add(void ***ptab, int *nb_ptr, void *data) {
 		} else {
 			nb_alloc = nb * 2;
 		}
-		void **tmp_pp = realloc (pp, nb_alloc * sizeof (void *));
+		void **tmp_pp = r_array_resize (pp, nb_alloc, sizeof (void *));
 		if (!tmp_pp) {
 			return;
 		}

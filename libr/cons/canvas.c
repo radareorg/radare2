@@ -149,7 +149,7 @@ R_IPI void canvas_attrs_set(RConsCanvasAttrs *a, ut64 loc, const char *style) {
 		}
 		if (pagenum >= a->npages) {
 			const size_t npages = R_MAX ((size_t)pagenum + 1, a->npages * 2);
-			ut8 **pages = realloc (a->pages, npages * sizeof (ut8 *));
+			ut8 **pages = r_array_resize (a->pages, npages, sizeof (ut8 *));
 			if (!pages) {
 				return;
 			}

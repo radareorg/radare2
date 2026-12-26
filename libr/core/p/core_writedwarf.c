@@ -378,7 +378,11 @@ static RBuffer *create_macho_with_dwarf(RList *lines, RList *symbols) {
 	// Now prepare and patch symbol table info
 	{   // Build offsets for each symbol string in the string table
 		size_t sym_count = r_list_length (symbols);
-		ut32 *str_offsets = malloc (sizeof (ut32) * sym_count);
+		ut32 *str_offsets = R_NEWS (ut32, sym_count);
+		if (!str_offsets && sym_count > 0) {
+			r_unref (buf);
+			return NULL;
+		}
 		ut32 cur_offset = 1;
 		RListIter *sit;
 		SymEntry *se;

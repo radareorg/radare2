@@ -48,7 +48,7 @@ static RPanelsMenuItem *r_panels_menu_item_new(const char *name, const char *des
 }
 
 static bool r_panels_menu_item_append(RPanelsMenuItem *parent, RPanelsMenuItem *item) {
-	RPanelsMenuItem **sub = realloc (parent->sub, sizeof (RPanelsMenuItem *) * (parent->n_sub + 1));
+	RPanelsMenuItem **sub = r_array_resize (parent->sub, parent->n_sub + 1, sizeof (RPanelsMenuItem *));
 	if (!sub) {
 		return false;
 	}
