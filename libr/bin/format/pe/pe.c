@@ -3229,7 +3229,7 @@ static char *resource_entry_name(RBinPEObj *pe, ut32 name_offset) {
 	return name;
 }
 
-static void _parse_resource_directory(RBinPEObj *pe, Pe_image_resource_directory *dir, ut64 offDir, int type, int id, RBitset *dirs, const char *resource_name, int depth) {
+static void _parse_resource_directory(RBinPEObj *pe, Pe_image_resource_directory *dir, ut64 offDir, ut32 type, const char *type_name, int id, RBitset *dirs, const char *resource_name, int depth) {
 	int index = 0;
 	ut32 totalRes = dir->NumberOfNamedEntries + dir->NumberOfIdEntries;
 	ut64 rsrc_base = pe->resource_directory_offset;
@@ -3263,7 +3263,7 @@ static void _parse_resource_directory(RBinPEObj *pe, Pe_image_resource_directory
 				continue;
 			}
 			char *name = (entry.u1.Name >> 31)? resource_entry_name (pe, entry.u1.Name & 0x7fffffff): NULL;
-			_parse_resource_directory (pe, &identEntry, OffsetToDirectory, type, entry.u1.Name & 0xffff, dirs, name, depth + 1);
+			_parse_resource_directory (pe, &identEntry, OffsetToDirectory, type, type_name, entry.u1.Name & 0xffff, dirs, name, depth + 1);
 			free (name);
 			continue;
 		}
@@ -3328,7 +3328,7 @@ static void _parse_resource_directory(RBinPEObj *pe, Pe_image_resource_directory
 		} else {
 			rs->timestr = r_time_secs_tostring (dir->TimeDateStamp);
 		}
-		rs->type = _resource_type_str (type);
+		rs->type = type_name? strdup (type_name): _resource_type_str (type);
 		rs->type_id = type;
 		rs->language_id = entry.u1.Name & 0xffff;
 		rs->language = strdup (_resource_lang_str (rs->language_id & 0x3ff));
@@ -3504,7 +3504,11 @@ R_API void PE_(bin_pe_parse_resource)(RBinPEObj *pe) {
 				R_LOG_WARN ("parsing resource directory");
 				continue;
 			}
-			_parse_resource_directory (pe, &identEntry, OffsetToDirectory, typeEntry.u1.Name & 0xffff, 0, dirs, NULL, 1);
+			const bool named = typeEntry.u1.Name >> 31;
+			const ut32 type = named? UT32_MAX: typeEntry.u1.Name & 0xffff;
+			char *type_name = named? resource_entry_name (pe, typeEntry.u1.Name & 0x7fffffff): NULL;
+			_parse_resource_directory (pe, &identEntry, OffsetToDirectory, type, type_name, 0, dirs, NULL, 1);
+			free (type_name);
 		}
 	}
 	r_bitset_free (dirs);
