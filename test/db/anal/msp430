@@ -171,3 +171,30 @@ jnz 0x0002
 0
 EOF
 RUN
+
+NAME=msp430 only immediate calls have known targets
+ARGS=-a msp430
+FILE=hex://ba12851292123412b212b0123412
+CMDS=<<EOF
+ao 5~type,jump,fail,opcode
+EOF
+EXPECT=<<EOF
+opcode: call [r10]+
+type: ucall
+fail: 0x00000002
+opcode: call r5
+type: ucall
+fail: 0x00000004
+opcode: call [0x1234]
+type: ucall
+fail: 0x00000008
+opcode: call 8
+type: call
+jump: 0x00000008
+fail: 0x0000000a
+opcode: call 0x1234
+type: call
+jump: 0x00001234
+fail: 0x0000000e
+EOF
+RUN
