@@ -395,3 +395,41 @@ EXPECT=<<EOF
 esil: a1,0,+,[4],POP
 EOF
 RUN
+
+NAME=RISC-V compressed c.addi16sp and c.li ESIL in RV64
+FILE=malloc://32
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+wx 3971 2161 1545 7d55
+ao 4~type:,esil:,stackop,stackptr
+aei
+ar sp=0x1000
+ar a0=7
+aes
+ar sp
+aes
+ar sp
+aes
+ar a0
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+type: add
+esil: -64,sp,+,sp,=
+stackop: inc
+stackptr: 64
+type: add
+esil: 64,sp,+,sp,=
+stackop: inc
+stackptr: -64
+type: mov
+esil: 5,a0,=
+type: mov
+esil: -1,a0,=
+0x00000fc0
+0x00001000
+0x00000005
+0xffffffffffffffff
+EOF
+RUN

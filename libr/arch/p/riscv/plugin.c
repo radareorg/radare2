@@ -353,14 +353,15 @@ static void riscv_fillval(RAnalOp *op, riscv_args_t *args) {
 	}
 }
 
-static void riscv_set_stackop(RAnalOp *op, riscv_args_t *args, const char *name) {
+static void riscv_set_stackop(RAnalOp *op, riscv_args_t *args, const char *name, ut64 match) {
 	if (!op || !args || !args->num) {
 		return;
 	}
-	if (riscv_mnemonic_is (name, "addi16sp") || riscv_mnemonic_is (name, "c.addi16sp")) {
+	if (match == MATCH_C_ADDI16SP || riscv_mnemonic_is (name, "addi16sp")
+			|| riscv_mnemonic_is (name, "c.addi16sp")) {
 		if (!strcmp (arg_n (args, 0), riscv_gpr_names[X_SP])) {
 			op->stackop = R_ANAL_STACK_INC;
-			op->stackptr = r_num_math (NULL, arg_n (args, 1));
+			op->stackptr = -(st64)r_num_math (NULL, arg_n (args, 1));
 		}
 		return;
 	}
@@ -623,7 +624,7 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 			}
 		}
 	}
-	riscv_set_stackop (op, &args, name);
+	riscv_set_stackop (op, &args, name, o->match);
 	if (mask & R_ARCH_OP_MASK_ESIL) {
 		// Test for compressed instruction
 #undef ARG
@@ -632,12 +633,8 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 			esilprintf (op, ",");
 		}
 		// math
-		else if (r_str_startswith (name, "addi16sp")) {
+		else if (r_str_startswith (name, "addi16sp") || o->match == MATCH_C_ADDI16SP) {
 			esilprintf (op, "%s,sp,+,%s,=", ARG (1), ARG (0));
-			if (!strcmp (ARG (0), riscv_gpr_names[X_SP])) {
-				op->stackop = R_ANAL_STACK_INC;
-				op->stackptr = r_num_math (NULL, ARG (1));
-			}
 		} else if (is_any ("ret")) {
 			esilprintf (op, "ra,pc,:=");
 			op->type = R_ANAL_OP_TYPE_RET;
@@ -704,6 +701,8 @@ static bool riscv_decode(RArchSession *s, RAnalOp *op, RArchDecodeMask mask) {
 		else if (r_str_startswith (name, "mv")) {
 			esilprintf (op, "%s,%s,=", ARG (1), ARG (0));
 			op->type = R_ANAL_OP_TYPE_MOV;
+		} else if (o->match == MATCH_C_LI) {
+			esilprintf (op, "%s,%s,=", ARG (1), ARG (0));
 		} else if (r_str_startswith (name, "li")) {
 			esilprintf (op, "%s,%s,=", ARG (2), ARG (0));
 		} else if (r_str_startswith (name, "lui")) {

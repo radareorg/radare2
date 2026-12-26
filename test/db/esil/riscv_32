@@ -25,8 +25,8 @@ ar a2
 ar a3
 EOF
 EXPECT=<<EOF
-0xffff4ffd
-0x0000b003
+0x000000ed
+0xffffff03
 EOF
 RUN
 
@@ -299,5 +299,51 @@ esil: ,
 esil: ,
 esil: ,
 esil: a1,a0,0,+,=[4]
+EOF
+RUN
+
+NAME=RISC-V compressed c.addi16sp and c.li ESIL in RV32
+FILE=malloc://32
+ARGS=-a riscv -b 32
+CMDS=<<EOF
+wx 7d71 4961 0171 1545 7d56
+ao 5~type:,esil:,stackop,stackptr
+aei
+ar sp=0x1000
+ar a0=7
+ar a2=7
+aes
+ar sp
+aes
+ar sp
+aes
+ar sp
+aes
+ar a0
+aes
+ar a2
+EOF
+EXPECT=<<EOF
+type: add
+esil: -16,sp,+,sp,=
+stackop: inc
+stackptr: 16
+type: add
+esil: 144,sp,+,sp,=
+stackop: inc
+stackptr: -144
+type: add
+esil: -512,sp,+,sp,=
+stackop: inc
+stackptr: 512
+type: mov
+esil: 5,a0,=
+type: mov
+esil: -1,a2,=
+0x00000ff0
+0x00001080
+0x00000e80
+0x00000005
+0xffffffff
 EOF
 RUN
