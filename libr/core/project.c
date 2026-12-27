@@ -454,6 +454,29 @@ static void flush(RCore *core, RStrBuf *sb) {
 	}
 }
 
+// The project saver owns the projects directory: it may create it and write the
+// project script there even when the sandbox is on, and nothing else may.
+typedef struct {
+	const char *dir;
+} ProjectMkdir;
+
+static void *project_mkdir(void *user) {
+	const char *dir = ((ProjectMkdir *)user)->dir;
+	return r_sys_mkdirp (dir)? (void *)1: NULL;
+}
+
+typedef struct {
+	const char *file;
+	const char *data;
+	bool ret;
+} ProjectDump;
+
+static void *project_dump(void *user) {
+	ProjectDump *dump = user;
+	dump->ret = r_file_dump (dump->file, (const ut8 *)dump->data, strlen (dump->data), 0);
+	return NULL;
+}
+
 static bool project_save_script(RCore *core, const char *file, int opts, const char *prj_name) {
 	RConfig *config = prj_name? r_config_clone (core->config): core->config;
 	if (!config) {
@@ -588,6 +611,15 @@ static bool project_save_script(RCore *core, const char *file, int opts, const c
 	bool ret = true;
 	if (!strcmp (filename, "/dev/stdout")) {
 		r_cons_printf (core->cons, "%s\n", s);
+	} else if (r_sandbox_enable (false)) {
+		char *dir = r_file_dirname (filename);
+		ProjectDump dump = { filename, s, false };
+		r_sandbox_run_write_root (dir, project_dump, &dump);
+		free (dir);
+		ret = dump.ret;
+		if (!ret) {
+			R_LOG_ERROR ("Cannot save file");
+		}
 	} else {
 		ret = r_file_dump (filename, (const ut8*)s, strlen (s), 0);
 		if (!ret) {
@@ -659,7 +691,14 @@ R_API bool r_core_project_save(RCore *core, const char *prj_name) {
 		free (prj_dir);
 		return false;
 	}
-	if (!r_sys_mkdirp (prj_dir)) {
+	ProjectMkdir mkdir_req = { prj_dir };
+	char *projects = r_file_abspath (r_config_get (core->config, "dir.projects"));
+	const bool sandboxed = r_sandbox_enable (false);
+	const bool made = sandboxed
+		? r_sandbox_run_write_root (projects? projects: prj_dir, project_mkdir, &mkdir_req) != NULL
+		: r_sys_mkdirp (prj_dir);
+	free (projects);
+	if (!made) {
 		free (script_path);
 		free (prj_dir);
 		return false;

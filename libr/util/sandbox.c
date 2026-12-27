@@ -110,6 +110,28 @@ R_API void *r_sandbox_run_path(ut32 grain, const char *path, RSandboxCallback ca
 	return result;
 }
 
+// Allow writes under dir for the duration of the callback, keeping the grain
+// the caller is already bound to. Only code that owns the directory should use
+// this, such as the project saver writing the project script.
+R_API void *r_sandbox_run_write_root(const char *dir, RSandboxCallback callback, void *user) {
+	R_RETURN_VAL_IF_FAIL (callback, NULL);
+	RSandboxScope *previous = sandbox_scope_current ();
+	RSandboxScope scope = {
+		.grain = previous? previous->grain: G_enabled? G_graintype: R_SANDBOX_GRAIN_ALL,
+		.path = dir
+	};
+	if (!sandbox_scope_set (&scope)) {
+		R_LOG_ERROR ("Cannot bind sandbox policy to this thread");
+		return NULL;
+	}
+	void *result = callback (user);
+	if (!sandbox_scope_set (previous)) {
+		R_LOG_ERROR ("Cannot restore the thread's sandbox policy");
+		abort ();
+	}
+	return result;
+}
+
 R_API bool r_sandbox_check_writepath(const char *path) {
 	RSandboxScope *scope = sandbox_scope_current ();
 	if (!scope || R_STR_ISEMPTY (scope->path) || R_STR_ISEMPTY (path)) {

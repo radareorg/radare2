@@ -86,12 +86,14 @@ static void *http_command_run(void *user) {
 
 static void policy_fini(HttpSandboxPolicy *policy) {
 	free (policy->expression);
-	free (policy->projectdir);
 }
 
 static char *cmdstr(RCore *core, const char *cmd, bool capture, const HttpSandboxPolicy *policy) {
 	HttpCommand request = { core, cmd, capture };
-	return policy->enabled? r_sandbox_run_path (policy->grain, policy->projectdir, http_command_run, &request): http_command_run (&request);
+	// No write root here: a command must not be able to reach the projects
+	// directory just because the web server is the one running it. The project
+	// saver opens its own scope for the files it owns.
+	return policy->enabled? r_sandbox_run_path (policy->grain, NULL, http_command_run, &request): http_command_run (&request);
 }
 
 static void rtr_http_request_free(RSocketHTTPRequest *rs) {
@@ -844,9 +846,11 @@ R_API int r_core_rtr_http(RCore *core, int launch, int browse, const char *path)
 		return 1;
 	}
 	if (policy.enabled && !local_sandbox) {
+		// the projects directory has to exist before any command runs, but it is
+		// no longer handed to the commands themselves as a write root
 		const char *projectdir = r_config_get (core->config, "dir.projects");
-		if (R_STR_ISNOTEMPTY (projectdir) && r_sys_mkdirp (projectdir)) {
-			policy.projectdir = r_file_abspath (projectdir);
+		if (R_STR_ISNOTEMPTY (projectdir)) {
+			r_sys_mkdirp (projectdir);
 		}
 	}
 	if (launch == '&') {

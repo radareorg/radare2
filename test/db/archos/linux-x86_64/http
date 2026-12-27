@@ -47,3 +47,13 @@ open http://localhost:9292/
 r2 -C http://localhost:9292/cmd/
 EOF
 RUN
+
+NAME=HTTP project save keeps the projects directory to itself
+FILE=--
+CMDS=!scripts/test-webserver-project.sh
+EXPECT=<<EOF
+save: 200
+script: rc.r2
+write into projects: refused
+EOF
+RUN
