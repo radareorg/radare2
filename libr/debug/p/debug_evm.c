@@ -164,18 +164,20 @@ static const char *r_debug_evm_reg_profile(RDebug *dbg, int pid) {
 }
 
 static st64 find_breakpoint(ut64 addr, ut64 *addrs, size_t addrs_len) {
-	if (addrs_len <= 0) {
-		return -1;
+	size_t low = 0;
+	size_t high = addrs_len;
+	while (low < high) {
+		const size_t middle = low + (high - low) / 2;
+		if (addrs[middle] == addr) {
+			return middle;
+		}
+		if (addrs[middle] < addr) {
+			low = middle + 1;
+		} else {
+			high = middle;
+		}
 	}
-	st64 middle = addrs_len / 2;
-
-	if (addrs[middle] == addr) {
-		return middle;
-	}
-	if (addrs[middle] < addr) {
-		return find_breakpoint (addr, addrs + middle + 1, addrs_len - middle - 1);
-	}
-	return find_breakpoint (addr, addrs, middle);
+	return -1;
 }
 
 static int compare_addrs(const void *a1, const void *a2) {
