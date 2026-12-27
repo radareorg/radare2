@@ -122,7 +122,6 @@ static inline csh *cs_handle_for_session(RArchSession *as) {
 		SHIFTTYPE(x) == ARM_SFT_RRX_REG)
 #define ISWRITEBACK32() (insn->detail->arm.writeback == true)
 #define ISWRITEBACK64() (insn->detail->arm64.writeback == true)
-#define ISIMM64(x) ((arm64_op_type)insn->detail->arm64.operands[x].type & (ARM64_OP_IMM | ARM64_OP_CIMM | ARM64_OP_FP))
 #define PSTATE() op->pstate
 #define SYS() (ut64)op->sys
 #define PREFETCH() op->prefetch
@@ -135,16 +134,17 @@ static inline csh *cs_handle_for_session(RArchSession *as) {
 		SHIFTTYPE(x) == ARM_SFT_LSR_REG || SHIFTTYPE(x) == ARM_SFT_ROR_REG)
 #define ISWRITEBACK32() (insn->detail->writeback == true)
 #define ISWRITEBACK64() ISWRITEBACK32 ()
-// the v6 operand enum is sparse, so its types cannot be tested with &
-#define ISIMM64(x) ((arm64_op_type)insn->detail->arm64.operands[x].type == ARM64_OP_IMM || \
-	(arm64_op_type)insn->detail->arm64.operands[x].type == ARM64_OP_CIMM || \
-	(arm64_op_type)insn->detail->arm64.operands[x].type == ARM64_OP_FP)
 #define PSTATE() op->sysop.alias.pstateimm0_15
 #define SYS() (ut64)op->sysop.reg.tlbi
 #define PREFETCH() op->sysop.alias.prfm
 #define BARRIER() op->sysop.alias.db
 // *********************
 #endif
+
+// the operand types are not flags, so they cannot be tested with &
+#define ISIMM64(x) ((arm64_op_type)insn->detail->arm64.operands[x].type == ARM64_OP_IMM || \
+	(arm64_op_type)insn->detail->arm64.operands[x].type == ARM64_OP_CIMM || \
+	(arm64_op_type)insn->detail->arm64.operands[x].type == ARM64_OP_FP)
 
 #define ISPREINDEX32() (((OPCOUNT () == 2) && (ISMEM (1)) && (ISWRITEBACK32 ())) || ((OPCOUNT () == 3) && (ISMEM (2)) && (ISWRITEBACK32 ())))
 #define ISPOSTINDEX32() (((OPCOUNT () == 3) && (ISIMM (2) || ISREG (2)) && (ISWRITEBACK32 ())) || ((OPCOUNT () == 4) && (ISIMM (3) || ISREG (3)) && (ISWRITEBACK32 ())))
