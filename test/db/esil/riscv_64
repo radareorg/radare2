@@ -437,3 +437,42 @@ esil: 0,0xffffffff,a0,&,+,a0,=,32,a0,~=
 0xffffffff80000000
 EOF
 RUN
+
+NAME=RV64 c.addi16sp and c.li ESIL and stack adjustments
+FILE=malloc://32
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+wx 3971 2161 1545 7d55 1b0101ff 7d31 130105ff
+ao 4~type:,esil:,stackop,stackptr
+ao 3 @ 8~stackptr
+aei
+ar sp=0x1000
+aes
+ar sp
+2aes
+ar sp
+ar a0
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+type: add
+esil: -64,sp,+,sp,=
+stackop: inc
+stackptr: 64
+type: add
+esil: 64,sp,+,sp,=
+stackop: inc
+stackptr: -64
+type: mov
+esil: 5,a0,=
+type: mov
+esil: -1,a0,=
+stackptr: 16
+stackptr: 1
+0x00000fc0
+0x00001000
+0x00000005
+0xffffffffffffffff
+EOF
+RUN
