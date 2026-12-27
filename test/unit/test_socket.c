@@ -266,6 +266,58 @@ static bool test_r_socket_http_handle_upload(void) {
 	mu_end;
 }
 
+static RSocketHTTPRequest *http_request_with_headers(const char **lines) {
+	RSocketHTTPRequest *rs = R_NEW0 (RSocketHTTPRequest);
+	rs->headers = r_list_newf (free);
+	for (int i = 0; lines[i]; i++) {
+		r_list_append (rs->headers, strdup (lines[i]));
+	}
+	return rs;
+}
+
+static bool test_r_socket_http_cross_site(void) {
+	const char *plain[] = { NULL };
+	RSocketHTTPRequest *rs = http_request_with_headers (plain);
+	mu_assert_false (r_socket_http_request_is_cross_site (rs), "a client without browser headers is not cross-site");
+	r_socket_http_free (rs);
+
+	const char *same[] = { "Sec-Fetch-Site: same-origin", "Origin: http://localhost:9090", "Host: localhost:9090", NULL };
+	rs = http_request_with_headers (same);
+	mu_assert_false (r_socket_http_request_is_cross_site (rs), "the served page may run commands");
+	r_socket_http_free (rs);
+
+	const char *typed[] = { "Sec-Fetch-Site: none", NULL };
+	rs = http_request_with_headers (typed);
+	mu_assert_false (r_socket_http_request_is_cross_site (rs), "a request typed in the address bar is not cross-site");
+	r_socket_http_free (rs);
+
+	const char *other[] = { "Sec-Fetch-Site: cross-site", NULL };
+	rs = http_request_with_headers (other);
+	mu_assert_true (r_socket_http_request_is_cross_site (rs), "a page on another origin is cross-site");
+	r_socket_http_free (rs);
+
+	const char *samesite[] = { "Sec-Fetch-Site: same-site", NULL };
+	rs = http_request_with_headers (samesite);
+	mu_assert_true (r_socket_http_request_is_cross_site (rs), "another local port is a different origin");
+	r_socket_http_free (rs);
+
+	const char *badorigin[] = { "Origin: http://evil.example", "Host: localhost:9090", NULL };
+	rs = http_request_with_headers (badorigin);
+	mu_assert_true (r_socket_http_request_is_cross_site (rs), "an origin that is not the requested host is cross-site");
+	r_socket_http_free (rs);
+
+	const char *nullorigin[] = { "Origin: null", "Host: localhost:9090", NULL };
+	rs = http_request_with_headers (nullorigin);
+	mu_assert_true (r_socket_http_request_is_cross_site (rs), "a null origin is never the served page");
+	r_socket_http_free (rs);
+
+	const char *form[] = { "Origin: http://localhost:9090", "Host: localhost:9090", NULL };
+	rs = http_request_with_headers (form);
+	mu_assert_false (r_socket_http_request_is_cross_site (rs), "a form post from the served page matches the host");
+	r_socket_http_free (rs);
+	mu_end;
+}
+
 #if !R2_NETWORK
 static bool test_network_disabled(void) {
 	RSocket socket = { .fd = -1 };
@@ -290,6 +342,7 @@ static bool test_network_disabled(void) {
 
 static int all_tests(void) {
 	mu_run_test (test_r_socket_http_handle_upload);
+	mu_run_test (test_r_socket_http_cross_site);
 #if R2__UNIX__ && LIBC_HAVE_FORK
 	mu_run_test (test_r_socket_proc_sandbox);
 #endif

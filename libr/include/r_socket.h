@@ -192,6 +192,7 @@ R_API void r_socket_http_close(RSocketHTTPRequest *rs);
 R_API ut8 *r_socket_http_handle_upload(const ut8 *str, int len, int *olen);
 R_API void r_socket_http_free(RSocketHTTPRequest *rs);
 R_API const char *r_socket_http_header(RSocketHTTPRequest *rs, const char *name);
+R_API bool r_socket_http_request_is_cross_site(RSocketHTTPRequest *rs);
 
 typedef int (*rap_server_open)(void *user, const char *file, int flg, int mode);
 typedef int (*rap_server_seek)(void *user, ut64 offset, int whence);
