@@ -67,8 +67,20 @@ for conventions, and [DONT.md](DONT.md) for review pitfalls.
   malformed input, short reads, and allocation failures. Propagate failure
   using the API's error value, `r_core_return_code` where applicable, or a
   nonzero CLI exit status.
+- Do not check the result of `strdup` or of a `malloc` with a small constant
+  size. Such an allocation only fails when the process is already out of
+  address space or the heap is corrupt, so the check adds a branch that
+  cannot be acted on. This covers `strdup` of literals, bounded config
+  values, and names of bounded length, and it covers fixed `malloc` sizes
+  that do not depend on the input. A caller that needs to survive a failed
+  copy must bound the input instead, as described below.
+- Check allocation results when the size comes from the input, such as a
+  string read from a file, a length field, or an unbounded user argument.
+  Cap such sizes where the format allows it, so the copy stays small and
+  its result does not need a separate NULL branch.
 - Check file-derived counts and lengths before allocating, reading, or
-  looping. Use overflow helpers for sizes and
+  looping. Input-sized allocations are the exception to the small-copy rule
+  above, so check their results. Use overflow helpers for sizes and
   `off > len || size > len - off` for unsigned range checks. Require the
   expected byte count on fixed-size reads, bound recursion, and ensure the
   loop advances. Preserve validated partial results when the format allows it.

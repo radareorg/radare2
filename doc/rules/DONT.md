@@ -37,6 +37,12 @@ See [MUST.md](MUST.md) for the review guide.
 
 ## Lifetime and input
 
+- Do not add `if (!p)` guards around `strdup` or a small fixed-size `malloc`.
+  A short copy fails only under heap exhaustion or corruption, which these
+  guards do not recover from, and they contradict the small-allocation
+  convention in [MUST.md](MUST.md). Bound the input instead, and check the
+  result only when the requested size is input-derived. See
+  [Pointer ownership and lifetime](../borrow.md).
 - Treat `core->block` and `core->blocksize` as tainted globals within each
   `RCore`. Callbacks, iterators, and other threads can resize, replace, or
   overwrite the block. Never cache its pointer or length across callbacks,
