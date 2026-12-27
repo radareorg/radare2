@@ -1243,6 +1243,40 @@ Swift.String.init(_builtinStringLiteral: Builtin.RawPointer, byteSize: Builtin.W
 EOF
 RUN
 
+NAME=i and iq filter controls in the text of the file
+FILE=malloc://67020
+CMDS=<<EOF
+wff bins/gba/3D.gba
+wx 1b5b324b @ 0xac
+oba 0
+i~type
+ij~{core.type}
+wx 410dc29b @ 0xac
+oba 0
+i~type
+ij~{core.type}
+o-*
+o malloc://216
+wff bins/pebble/pebble-app2.bin
+wx 1b63 @ 0x38
+wx 0ac29b @ 0x40
+oba 0
+iq~bintype
+o-*
+o bins/gbc/a.gb
+i~type,card
+EOF
+EXPECT=<<EOF
+type     _[2K
+\u001b[2K
+type     A___
+A\r\u009b
+bintype _ckeAwes___Happen
+type     Gameboy-Rom
+card	ROM+MBC1
+EOF
+RUN
+
 # merged: iS (file x86); iSS (file x86); iSj; iSj (cfg.json.num=hex)
 NAME=iIj
 FILE=bins/elf/analysis/x86-helloworld-gcc

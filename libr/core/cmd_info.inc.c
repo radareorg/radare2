@@ -822,6 +822,11 @@ static int cmd_iic(RCore *core, const char *input) {
 	return 0;
 }
 
+// Return a filtered copy, or NULL without allocating when there is nothing to filter.
+static char *file_info_filter(const char *str, const char *allowed) {
+	return str_find_control (str, allowed)? str_filter_controls (strdup (str), allowed, '_'): NULL;
+}
+
 static void r_core_file_info(RCore *core, PJ *pj, int mode) {
 	const char *fn = NULL;
 	bool io_cache = r_config_get_i (core->config, "io.cache");
@@ -865,7 +870,9 @@ static void r_core_file_info(RCore *core, PJ *pj, int mode) {
 			r_cons_printf (core->cons, "baddr 0x%" PFMT64x "\n", baddr);
 		}
 		if (info && R_STR_ISNOTEMPTY (info->rclass)) {
-			r_cons_printf (core->cons, "bintype %s\n", info->rclass);
+			char *filtered = file_info_filter (info->rclass, "");
+			r_cons_printf (core->cons, "bintype %s\n", filtered? filtered: info->rclass);
+			free (filtered);
 		}
 		if (info && R_STR_ISNOTEMPTY (info->lang) && *info->lang != '?') {
 			r_cons_printf (core->cons, "lang %s\n", info->lang);
@@ -946,7 +953,10 @@ static void r_core_file_info(RCore *core, PJ *pj, int mode) {
 			pair (core, "referer", desc->referer);
 		}
 		if (info) {
-			pair (core, "type", info->type);
+			// The type of the Game Boy ROMs has two lines
+			char *filtered = file_info_filter (info->type, "\t\n");
+			pair (core, "type", filtered? filtered: info->type);
+			free (filtered);
 		}
 	}
 }
