@@ -99,6 +99,14 @@ bool test_r_hex_from_c(void) {
 	r = r_hex_from_c (high_bit);
 	mu_assert_streq (r, "ff", "raw high-bit byte");
 	free (r);
+	s = "char *s = \"a\\\"b\";";
+	r = r_hex_from_c (s);
+	mu_assert_nullable_streq (r, "612262", s);
+	free (r);
+	s = "char *s = \"\\\"\" \"AB\";";
+	r = r_hex_from_c (s);
+	mu_assert_nullable_streq (r, "224142", s);
+	free (r);
 	s = "char *s = \"\\x";
 	r = r_hex_from_c (s);
 	mu_assert_null (r, "truncated hex escape");
@@ -137,6 +145,10 @@ bool test_r_hex_from_py(void) {
 	r = r_hex_from_py (s);
 	mu_assert_streq (r, "af", s);
 	free (r);
+	s = "s = 'a\\'b'";
+	r = r_hex_from_py (s);
+	mu_assert_nullable_streq (r, "612762", s);
+	free (r);
 
 	mu_end;
 }
@@ -163,6 +175,10 @@ bool test_r_hex_no_code(void) {
 	s = "\"\x41\x42\"  \"\x43\x44\";";
 	r = r_hex_no_code (s);
 	mu_assert_streq (r, "41424344", s);
+	free (r);
+	s = "\"a\\\"b\" \"c\"";
+	r = r_hex_no_code (s);
+	mu_assert_nullable_streq (r, "61226263", s);
 	free (r);
 
 	mu_end;
