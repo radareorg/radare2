@@ -29,4 +29,9 @@ static inline char *str_filter_controls(char *str, const char *allowed, char rep
 	return str;
 }
 
+// Return a filtered copy, or NULL without allocating when there is nothing to filter.
+static inline char *str_filter_controls_dup(const char *str, const char *allowed, char replacement) {
+	return str_find_control (str, allowed)? str_filter_controls (strdup (str), allowed, replacement): NULL;
+}
+
 #endif

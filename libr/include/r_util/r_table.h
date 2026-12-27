@@ -20,6 +20,8 @@ typedef struct {
 	int width; // computed
 	int maxWidth;
 	bool forceUppercase;
+	bool filterControls; // opt-in, print control characters as '_' in text output
+	bool hasControls; // computed with the width
 	int total;
 } RTableColumn;
 

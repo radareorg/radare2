@@ -4295,3 +4295,96 @@ nth vaddr      bind type             lib name
 {"ordinal":2,"bind":"NONE","type":"INTERFACE_METHOD","sig":false,"classname":"Hello","descriptor":"Ljava/lang/String;","name":"who"}
 EOF
 RUN
+
+NAME=listings filter controls in names and keep them in json and scripts
+FILE=malloc://15880
+CMDS=<<EOF
+wff bins/elf/android/car
+wx 1be286927f2e @ 0x732
+wx 1b5dc29b @ 0x70f
+wx 1b58c29b590a @ 0x674
+oba 0
+il
+iI~rpath
+ii~X
+ii,name/str/X,:noheader
+iiq~X
+iiqq~X
+is~X
+isqq~X
+ir~X
+irq~X
+is,name/str/X,:fancy
+is,name/str/X,:csv
+is,name/str/X,:json
+ilj
+il*
+EOF
+EXPECT=<<EOF
+_→_.so
+libc.so
+rpath    /_]__/data/com.termux/files/usr/lib
+6   0x00002a00 GLOBAL FUNC     _X__Y_
+6   0x00002a00 GLOBAL FUNC     _X__Y_ false
+_X__Y_
+_X__Y_
+6   0x00001a00 0x00002a00 GLOBAL FUNC   16       imp._X__Y_
+imp.\x1bX\u009bY\n
+0x00003d90 0x00001d90 SET_64 1026  _X__Y_
+0x00003d90  _X__Y_
+.----------------------------------------------------------------------------------------------.
+| nth  | paddr       | vaddr       | bind    | type  | size  | lib  | name        | demangled  |
+)----------------------------------------------------------------------------------------------(
+| 6    | 0x00001a00  | 0x00002a00  | GLOBAL  | FUNC  | 16    |      | imp._X__Y_  |            |
+`----------------------------------------------------------------------------------------------'
+nth,paddr,vaddr,bind,type,size,lib,name,demangled
+6,0x00001a00,0x00002a00,GLOBAL,FUNC,16,,imp.\xc2\x9bY\n,
+[{"nth":6,"paddr":6656,"vaddr":10752,"bind":"GLOBAL","type":"FUNC","size":16,"name":"imp.\u001bX\u009bY\n"}]
+["\u001b→\u007f.so","libc.so"]
+'CCa entry0 base64:G+KGkn8uc28=
+'CCa entry0 libc.so
+EOF
+RUN
+
+NAME=is filters controls in demangled names
+FILE=malloc://43432
+CMDS=<<EOF
+wff bins/elf/ClassCpp.out
+wx 1b799b @ 0x3b9b
+oba 0
+is~_y_:0
+isq~_y_:0
+isqq~_y_:0
+EOF
+EXPECT=<<EOF
+67  0x000013bc 0x000013bc WEAK   FUNC   35       _ZN7M_y_assC2Ev                                                                                         M_y_ass::M_y_ass()
+0x000013bc 35 M_y_ass::M_y_ass()
+M_y_ass::M_y_ass()
+EOF
+RUN
+
+NAME=listings filter controls in library names of imports and symbols
+FILE=malloc://858384
+CMDS=<<EOF
+wff bins/pef/vim-pef
+wx 1be28692c29b @ 0x1048
+oba 0
+ii~PenNormal
+ii,name/eq/PenNormal,:noheader
+iiq~PenNormal
+o-*
+o malloc://1024
+wff bins/pe/dllfakess.dll
+wx 1bc29b @ 0x2e8
+oba 0
+is~SS
+isq~SS
+EOF
+EXPECT=<<EOF
+0   0x00000000 GLOBAL OBJ  _→__aceLib     PenNormal
+0   0x00000000 GLOBAL OBJ  _→__aceLib PenNormal false
+_→__aceLib PenNormal
+0   0x00000220 0x00001020 GLOBAL FUNC 0    ___.dll    exportfakeSS
+0x00001020 0 ___.dll exportfakeSS
+EOF
+RUN
