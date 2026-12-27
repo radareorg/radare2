@@ -205,10 +205,11 @@ R_API char *r_core_add_asmqjmp(RCore *core, ut64 addr) {
 			return NULL;
 		}
 		if (core->asmqjmps_count >= core->asmqjmps_size - 2) {
-			core->asmqjmps = realloc (core->asmqjmps, core->asmqjmps_size * 2 * sizeof (ut64));
-			if (!core->asmqjmps) {
+			ut64 *asmqjmps = r_array_resize (core->asmqjmps, core->asmqjmps_size * 2, sizeof (ut64));
+			if (!asmqjmps) {
 				return NULL;
 			}
+			core->asmqjmps = asmqjmps;
 			core->asmqjmps_size *= 2;
 		}
 	}

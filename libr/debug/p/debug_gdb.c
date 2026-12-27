@@ -162,12 +162,11 @@ static bool gdb_reg_read(RDebug *dbg, int type, ut8 *buf, int size) {
 #endif
 
 static char *read_remote_maps(RDebug *dbg, ut64 *buflen) {
+	*buflen = 0;
 	PluginData *pd = R_UNWRAP3 (dbg, current, plugin_data);
 	if (!pd) {
 		return NULL;
 	}
-
-	*buflen = 0;
 	char *fn = r_str_newf ("/proc/%d/maps", pd->desc->pid);
 	if (gdbr_open_file (pd->desc, fn, O_RDONLY, GDB_FILE_OPEN_MODE) < 0) {
 		free (fn);
@@ -175,16 +174,15 @@ static char *read_remote_maps(RDebug *dbg, ut64 *buflen) {
 	}
 	free (fn);
 	int blen = 1024 * 512;
-	char *buf = malloc (blen);
+	char *buf = malloc (blen + 1);
 	if (buf) {
-		int ret = gdbr_read_file (pd->desc, (ut8*)buf, blen);
+		int ret = gdbr_read_file (pd->desc, (ut8 *)buf, blen);
 		if (ret < 1) {
-			free (buf);
-			return NULL;
+			R_FREE (buf);
+		} else {
+			buf[ret] = 0;
+			*buflen = ret;
 		}
-		*buflen = ret;
-		buf = realloc (buf, ret + 1);
-		buf[ret] = 0;
 	}
 	gdbr_close_file (pd->desc);
 	return buf;

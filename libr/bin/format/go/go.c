@@ -407,6 +407,46 @@ static bool has_pe_fipsinfo(RBinGoLoader *ld) {
 	return false;
 }
 
+static const char *go_default_cc(const RBinInfo *info, const RBinGoBuildInfo *bi) {
+	if (info->default_cc || !info->arch || info->bits != bi->ptr_size * 8 || bi->big_endian || info->big_endian) {
+		return NULL;
+	}
+	// Only infer the release default for go1.N and go1.N.P, not devel or experimental builds.
+	const char *version = r_str_skip_prefix (bi->version, "go1.");
+	if (version == bi->version || !isdigit ((ut8)*version)) {
+		return NULL;
+	}
+	char *end;
+	long minor = strtol (version, &end, 10);
+	if (*end == '.' && isdigit ((ut8)end[1])) {
+		end = r_str_trim_head_digits (end + 1);
+	}
+	if (minor == LONG_MAX || *end) {
+		return NULL;
+	}
+	if (!strcmp (info->arch, "arm") && info->bits == 64 && minor >= 18) {
+		return "golang";
+	}
+	if (strcmp (info->arch, "x86")) {
+		return NULL;
+	}
+	// On 386 the golang convention itself is stack-based.
+	if (info->bits == 32 || minor >= 18) {
+		return "golang";
+	}
+	if (minor == 17) {
+		const char *os = info->os;
+		if (!os) {
+			return NULL;
+		}
+		if (!strcmp (os, "linux") || !strcmp (os, "windows")
+				|| !strcmp (os, "darwin") || !strcmp (os, "macos")) {
+			return "golang";
+		}
+	}
+	return "golang_abi0";
+}
+
 R_IPI bool r_bin_go_load_buildinfo(RBinGoLoader *ld, RBinInfo *info) {
 	RBinGoBuildInfo *bi = parse_buildinfo (ld);
 	if (!bi) {
@@ -420,6 +460,10 @@ R_IPI bool r_bin_go_load_buildinfo(RBinGoLoader *ld, RBinInfo *info) {
 	if (R_STR_ISNOTEMPTY (bi->version)) {
 		free (info->compiler);
 		info->compiler = strdup (bi->version);
+	}
+	const char *cc = go_default_cc (info, bi);
+	if (cc) {
+		info->default_cc = strdup (cc);
 	}
 	RBinFile *bf = ld->bf;
 	RBinPlugin *plugin = r_bin_file_cur_plugin (bf);

@@ -120,21 +120,28 @@ static void mmc_panel_free(MMCPanel *panel) {
 	free (panel->path);
 }
 
-static void mmc_panel_add(MMCPanel *panel, const char *name, char type) {
-	const int new_count = panel->count + 1;
-	char **entries = r_array_resize (panel->entries, new_count, sizeof (char *));
+// make room for count rows, panel->count only grows when a row is added
+static bool mmc_panel_reserve(MMCPanel *panel, int count) {
+	if (count < 1) {
+		return false;
+	}
+	char **entries = r_array_resize (panel->entries, count, sizeof (char *));
 	if (!entries) {
-		return;
+		return false;
 	}
 	panel->entries = entries;
-	char *types = realloc (panel->types, new_count);
+	char *types = r_array_resize (panel->types, count, sizeof (char));
 	if (!types) {
-		return;
+		return false;
 	}
 	panel->types = types;
-	entries[panel->count] = strdup (name);
-	types[panel->count] = type;
-	panel->count = new_count;
+	return true;
+}
+
+static void mmc_panel_add(MMCPanel *panel, const char *name, char type) {
+	panel->entries[panel->count] = strdup (name);
+	panel->types[panel->count] = type;
+	panel->count++;
 }
 
 static void mmc_panel_load_fs(RCore *core, MMCPanel *panel, MMCOrderMode ordering_mode) {
@@ -145,11 +152,21 @@ static void mmc_panel_load_fs(RCore *core, MMCPanel *panel, MMCOrderMode orderin
 	char *base, *ls;
 
 	mmc_panel_clear (panel);
+	int count = 1;
 	if (strcmp (panel->path, "/") != 0) {
+		count++;
+	}
+	list = r_fs_dir (core->fs, panel->path, UT64_MAX, r_config_get_i (core->config, "fs.view"));
+	if (list) {
+		count += r_list_length (list);
+	}
+	if (!mmc_panel_reserve (panel, count)) {
+		r_list_free (list);
+		return;
+	}
+	if (count > 1) {
 		mmc_panel_add (panel, "..", 'd');
 	}
-
-	list = r_fs_dir (core->fs, panel->path, UT64_MAX, r_config_get_i (core->config, "fs.view"));
 	r_list_foreach (list, iter, file) {
 		mmc_panel_add (panel, file->name, file->type);
 	}
@@ -163,7 +180,7 @@ static void mmc_panel_load_fs(RCore *core, MMCPanel *panel, MMCOrderMode orderin
 				ls++;
 				*ls = 0;
 			}
-			if (!strcmp (panel->path, base)) {
+			if (!strcmp (panel->path, base) && mmc_panel_reserve (panel, panel->count + 1)) {
 				mmc_panel_add (panel, root->path, 'm');
 			}
 			free (base);
@@ -180,11 +197,21 @@ static void mmc_panel_load_local(RCore *core, MMCPanel *panel, MMCOrderMode orde
 	char *fullpath;
 
 	mmc_panel_clear (panel);
+	int count = 1;
 	if (strcmp (panel->path, "/") != 0 && strcmp (panel->path, "") != 0) {
+		count++;
+	}
+	files = r_sys_dir (panel->path);
+	if (files) {
+		count += r_list_length (files);
+	}
+	if (!mmc_panel_reserve (panel, count)) {
+		r_list_free (files);
+		return;
+	}
+	if (count > 1) {
 		mmc_panel_add (panel, "..", 'd');
 	}
-
-	files = r_sys_dir (panel->path);
 	r_list_foreach (files, iter, name) {
 		if (!strcmp (name, ".") || !strcmp (name, "..")) {
 			continue;

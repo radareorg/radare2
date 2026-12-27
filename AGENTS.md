@@ -25,8 +25,8 @@ Search symbols and paths first; read only relevant sections:
 
 ## Memory and APIs
 
-- Project convention omits NULL checks for small constant `R_NEW`/`R_NEW0` allocations.
-- Check runtime-sized allocations for failure; guard size arithmetic with `r_mul_overflow_*`/`r_add_overflow_*` before allocating. Check bounds before buffer access; endian helpers do not.
+- Project convention omits NULL checks for small constant `R_NEW`/`R_NEW0`, `strdup` and small fixed-size `malloc` allocations; such a copy fails only under unrecoverable heap exhaustion. Do not add those guards, and do not flag their absence in review. See `doc/rules/MUST.md` and `doc/rules/DONT.md`.
+- Check input-sized allocations for failure; bound the size where the format allows it, and guard size arithmetic with `r_mul_overflow_*`/`r_add_overflow_*` before allocating. Check bounds before buffer access; endian helpers do not.
 - Never use `alloca` or variable-length stack arrays. Avoid NULL guards around `free` and destructors that accept NULL.
 - Use `R_RETURN_*` for public API preconditions; ordinary `if` for runtime/input errors. Use `r_util/r_assert.h` instead of `<assert.h>`.
 - Prefer `!strcmp ()`, `r_str_newf`, `r_str_pad` and endian helpers such as `r_read_le32`. Use `r_strbuf_*` for concatenation in loops to avoid repeated copying.

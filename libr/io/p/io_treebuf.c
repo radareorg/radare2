@@ -113,6 +113,15 @@ static int _treebuf_new_chunk(IOTreeBuf *treebuf, RInterval itv, const ut8 *buf)
 	return (int)itv.size;
 }
 
+// drop the bytes starting at end, a failed shrink keeps the old block
+static void _treebuf_trim(IOTreeBufChunk *chunk, ut64 end) {
+	chunk->itv.size = end - r_itv_begin (chunk->itv);
+	ut8 *buf = r_array_resize (chunk->buf, chunk->itv.size, sizeof (ut8));
+	if (buf) {
+		chunk->buf = buf;
+	}
+}
+
 static int __read(RIO *io, RIODesc *desc, ut8 *buf, int len) {
 	IOTreeBuf *treebuf = (IOTreeBuf *)desc->data;
 	RInterval search_itv = {treebuf->seek, R_MIN ((ut64)len, UT64_MAX - treebuf->seek)};
@@ -153,31 +162,52 @@ static int __write(RIO *io, RIODesc *desc, const ut8 *buf, int len) {
 		treebuf->seek = r_itv_end (search_itv);
 		return (int)r_itv_size (search_itv);
 	}
-	if (r_itv_begin (chunk->itv) < r_itv_begin (search_itv)) {
-		chunk->itv.size = r_itv_begin (search_itv) - r_itv_begin (chunk->itv);
-		chunk->buf = realloc (chunk->buf, r_itv_size (chunk->itv));
+	// allocate before touching the existing chunks
+	const ut64 sbeg = r_itv_begin (search_itv), send = r_itv_end (search_itv);
+	IOTreeBufChunk *left = NULL;
+	if (r_itv_begin (chunk->itv) < sbeg) {
+		left = chunk;
 		node = r_rbnode_next (node);
-	}
-	if (node) {
-		chunk = (IOTreeBufChunk *)node->data;
-		while (chunk && r_itv_include (search_itv, chunk->itv)) {
-			node = r_rbnode_next (node);
-			r_crbtree_delete (treebuf->tree, &chunk->itv, _treebuf_chunk_find, NULL);
-			chunk = node? (IOTreeBufChunk *)node->data: NULL;
-		}
-		if (chunk && r_itv_end (search_itv) >= r_itv_begin (chunk->itv)) {
-			chunk->buf = realloc (chunk->buf, r_itv_end (chunk->itv) - r_itv_begin (search_itv));
-			memmove (&chunk->buf[r_itv_size (search_itv)],
-				&chunk->buf[r_itv_end (search_itv) - r_itv_begin (chunk->itv)],
-				r_itv_end (chunk->itv) - r_itv_end (search_itv));
-			memcpy (chunk->buf, buf, r_itv_size (search_itv));
-			chunk->itv.size = r_itv_end (chunk->itv) - r_itv_begin (search_itv);
-			chunk->itv.addr = search_itv.addr;
-			treebuf->seek = r_itv_end (search_itv);
-			return (int)r_itv_size (search_itv);
+		if (!node || !r_itv_overlap (search_itv, ((IOTreeBufChunk *)node->data)->itv)) {
+			const int written = _treebuf_new_chunk (treebuf, search_itv, buf);
+			if (written > 0) {
+				_treebuf_trim (left, sbeg);
+			}
+			return written;
 		}
 	}
-	return _treebuf_new_chunk (treebuf, search_itv, buf);
+	// merge the covered range into the last overlapping chunk, which keeps its tail
+	RRBNode *last = node;
+	RRBNode *next;
+	while ((next = r_rbnode_next (last)) && r_itv_overlap (search_itv, ((IOTreeBufChunk *)next->data)->itv)) {
+		last = next;
+	}
+	chunk = (IOTreeBufChunk *)last->data;
+	const ut64 cbeg = r_itv_begin (chunk->itv);
+	const ut64 tail = (r_itv_end (chunk->itv) > send)? r_itv_end (chunk->itv) - send: 0;
+	const size_t size = r_itv_size (search_itv) + tail;
+	ut8 *data = r_array_resize (chunk->buf, size, sizeof (ut8));
+	if (!data) {
+		return -1;
+	}
+	chunk->buf = data;
+	// move the tail before the write, it would clobber its source
+	if (tail) {
+		memmove (data + r_itv_size (search_itv), data + (send - cbeg), tail);
+	}
+	memcpy (data, buf, r_itv_size (search_itv));
+	if (left) {
+		_treebuf_trim (left, sbeg);
+	}
+	while (node != last) {
+		IOTreeBufChunk *covered = (IOTreeBufChunk *)node->data;
+		node = r_rbnode_next (node);
+		r_crbtree_delete (treebuf->tree, &covered->itv, _treebuf_chunk_find, NULL);
+	}
+	chunk->itv.addr = sbeg;
+	chunk->itv.size = size;
+	treebuf->seek = send;
+	return (int)r_itv_size (search_itv);
 }
 
 RIOPlugin r_io_plugin_treebuf = {

@@ -1962,3 +1962,18 @@ klass.Employee.field.property.username=0x1e53
 0x00001e53
 EOF
 RUN
+
+NAME=icqq lists the classes of every selected bin and keeps the current one
+FILE=bins/java/Hello.class
+CMDS=<<EOF
+o bins/java/Main.class
+ob *
+icqq
+i~file
+EOF
+EXPECT=<<EOF
+Hello
+Main
+file     bins/java/Main.class
+EOF
+RUN

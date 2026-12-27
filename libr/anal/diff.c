@@ -94,15 +94,15 @@ R_API size_t r_anal_diff_fingerprint_fcn(RAnal *anal, RAnalFunction *fcn) {
 	ut64 total = 0;
 	R_VEC_FOREACH (&fcn->bbs, iter) {
 		bb = *iter;
-		if (!bb->fingerprint || r_add_overflow_ut64 (total, bb->size, &total) || total >= SIZE_MAX) {
+		if (!bb->fingerprint) {
+			R_LOG_DEBUG ("Missing fingerprint for block at 0x%08"PFMT64x, bb->addr);
+			return 0;
+		}
+		if (r_add_overflow_ut64 (total, bb->size, &total) || total >= SIZE_MAX) {
 			return 0;
 		}
 	}
-	if (!total) {
-		return 0;
-	}
-	fcn->fingerprint = malloc (total + 1);
-	if (!fcn->fingerprint) {
+	if (!total || !(fcn->fingerprint = calloc (total + 1, 1))) {
 		return 0;
 	}
 	R_VEC_FOREACH (&fcn->bbs, iter) {
