@@ -2702,10 +2702,6 @@ static bool bin_imports(RCore *core, PJ *pj, int mode, int va, const char *name)
 						rowname);
 				}
 
-				if (import->descriptor && import->descriptor[0]) {
-					// Uh?
-					r_cons_printf (core->cons, " descriptor=%s", import->descriptor);
-				}
 				if (!IS_MODE_NORMAL (mode)) {
 					r_cons_newline (core->cons);
 				}

@@ -1883,7 +1883,8 @@ static void cmd_ic(RCore *core, const char *input, PJ *pj, bool va) {
 							r_cons_printf (core->cons, "%s\n", kname);
 						}
 					}
-					break;
+					core->bin->cur = cur;
+					continue;
 				}
 				tts_say (core, "classes", r_list_length (bo->classes));
 				switch (cmd) {
