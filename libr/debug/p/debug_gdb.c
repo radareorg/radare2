@@ -162,12 +162,11 @@ static bool gdb_reg_read(RDebug *dbg, int type, ut8 *buf, int size) {
 #endif
 
 static char *read_remote_maps(RDebug *dbg, ut64 *buflen) {
+	*buflen = 0;
 	PluginData *pd = R_UNWRAP3 (dbg, current, plugin_data);
 	if (!pd) {
 		return NULL;
 	}
-
-	*buflen = 0;
 	char *fn = r_str_newf ("/proc/%d/maps", pd->desc->pid);
 	if (gdbr_open_file (pd->desc, fn, O_RDONLY, GDB_FILE_OPEN_MODE) < 0) {
 		free (fn);
