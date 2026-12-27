@@ -281,6 +281,16 @@ static bool test_r_socket_http_cross_site(void) {
 	mu_assert_false (r_socket_http_request_is_cross_site (rs), "a client without browser headers is not cross-site");
 	r_socket_http_free (rs);
 
+	const char *legacy[] = { "User-Agent: Mozilla/5.0 (X11; Linux x86_64)", NULL };
+	rs = http_request_with_headers (legacy);
+	mu_assert_true (r_socket_http_request_is_cross_site (rs), "a browser without fetch metadata cannot prove same-origin");
+	r_socket_http_free (rs);
+
+	const char *curl[] = { "User-Agent: curl/8.5.0", NULL };
+	rs = http_request_with_headers (curl);
+	mu_assert_false (r_socket_http_request_is_cross_site (rs), "a scripted client is not a browser");
+	r_socket_http_free (rs);
+
 	const char *same[] = { "Sec-Fetch-Site: same-origin", "Origin: http://localhost:9090", "Host: localhost:9090", NULL };
 	rs = http_request_with_headers (same);
 	mu_assert_false (r_socket_http_request_is_cross_site (rs), "the served page may run commands");

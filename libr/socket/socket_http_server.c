@@ -348,7 +348,11 @@ R_API bool r_socket_http_request_is_cross_site(RSocketHTTPRequest *rs) {
 	}
 	const char *origin = r_socket_http_header (rs, "Origin");
 	if (R_STR_ISEMPTY (origin)) {
-		return false;
+		// no provenance at all: a browser old enough to omit both headers can
+		// still be used for a cross-site GET, a client that is not a browser
+		// cannot. r2's own http client and plain curl send no Mozilla agent.
+		const char *agent = r_socket_http_header (rs, "User-Agent");
+		return R_STR_ISNOTEMPTY (agent) && r_str_startswith (agent, "Mozilla/");
 	}
 	if (!r_str_casecmp (origin, "null")) {
 		// sandboxed frame or a file:// page: there is no origin to trust

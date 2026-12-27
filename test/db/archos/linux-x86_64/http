@@ -47,3 +47,14 @@ open http://localhost:9292/
 r2 -C http://localhost:9292/cmd/
 EOF
 RUN
+
+NAME=HTTP command endpoint refuses cross-site requests
+FILE=--
+CMDS=!scripts/test-webserver-csrf.sh
+EXPECT=<<EOF
+cross-site: 503
+same-origin: 200
+legacy-browser: 503
+plain: 200
+EOF
+RUN
