@@ -63,7 +63,7 @@ static RCoreHelpMessage help_msg_md = {
 	"mddq", " /", "long listing, names only",
 	"mddx", " /", "long listing of deleted entries",
 	"mddxq", " /", "deleted names only, long form",
-	"mdt", " [path] [depth]", "show directory tree",
+	"mdt", " [path] [depth]", "show tree, incl. deleted subtrees and orphans",
 	NULL
 };
 
@@ -72,6 +72,7 @@ static RCoreHelpMessage help_msg_mdxv = {
 	"mdxv", " /path", "inspect a directory",
 	"mdxvj", " /path/file", "show retained version references",
 	"mdxvj", " /mount 0", "scan the volume as JSON",
+	"", "", "volume scans also list carved MFT remnants (mgx-able)",
 	"", "", "disk offsets vs logical file offsets",
 	NULL
 };
@@ -81,7 +82,7 @@ static RCoreHelpMessage help_msg_mdx = {
 	"mdx", " /path [id]", "list deleted entries",
 	"mdxj", " /path [id]", "list deleted entries as JSON",
 	"mdxq", " /path [id]", "list deleted names only",
-	"mdxr", " /path [depth]", "walk deleted entries recursively",
+	"mdxr", " /path [depth]", "walk deleted entries recursively, orphans annotated",
 	"mdxrj", " /path [depth]", "recursive walk as JSON",
 	"mdxv", "[?] /path [id]", "show forensic evidence",
 	NULL
@@ -104,7 +105,7 @@ static RCoreHelpMessage help_msg_mg = {
 	"mg", " /foo [offset [size]]", "dump file to current directory",
 	"mg", " /dir", "dump directory recursively",
 	"mgv", " version:ref output|-", "export a retained version",
-	"mgx", " /mount id out|- [mode]", "recover a deleted file",
+	"mgx", " /mount id out|- [mode]", "recover a deleted file or remnant",
 	"mgxj", " /mount id [mode]", "recover as JSON",
 	NULL
 };
@@ -432,7 +433,7 @@ static bool mount_ls(RCmdContext *ctx) {
 	return ok;
 }
 
-static bool mount_deleted_walk(RCmdContext *ctx, const char *path, const char *display, ut64 id, int depth, int *budget, PJ *pj) {
+static bool mount_deleted_walk(RCmdContext *ctx, const char *path, const char *display, ut64 id, int depth, int *budget, PJ *pj, RList *seen) {
 	RCore *core = ctx->user;
 	RList *list = r_fs_dir (core->fs, path, id, R_FS_VIEW_NORMAL | R_FS_VIEW_DELETED);
 	if (!list) {
@@ -455,6 +456,13 @@ static bool mount_deleted_walk(RCmdContext *ctx, const char *path, const char *d
 			break;
 		}
 		if (file->flags & R_FS_FILE_DELETED) {
+			if (seen && file->id != UT64_MAX) {
+				ut64 *copy = malloc (sizeof (ut64));
+				if (copy) {
+					*copy = file->id;
+					r_list_append (seen, copy);
+				}
+			}
 			if (pj) {
 				pj_o (pj);
 				pj_ks (pj, "path", child);
@@ -471,7 +479,7 @@ static bool mount_deleted_walk(RCmdContext *ctx, const char *path, const char *d
 		}
 		if (file->type == R_FS_FILE_TYPE_DIRECTORY && depth > 1) {
 			const char *select = file->id != UT64_MAX? file->root->path: child;
-			ok &= mount_deleted_walk (ctx, select, child, file->id, depth - 1, budget, pj);
+			ok &= mount_deleted_walk (ctx, select, child, file->id, depth - 1, budget, pj, seen);
 		}
 		free (child);
 		if (*budget < 0) {
@@ -480,6 +488,228 @@ static bool mount_deleted_walk(RCmdContext *ctx, const char *path, const char *d
 	}
 	r_list_free (list);
 	return ok;
+}
+
+static bool mount_fs_has_open_id(RFS *fs, const char *path) {
+	RListIter *iter;
+	RFSRoot *root;
+	r_list_foreach (fs->roots, iter, root) {
+		if (root && root->p && root->p->open_id) {
+			ut64 n = strlen (root->path);
+			if (!strncmp (path, root->path, n) && (path[n] == 0 || path[n] == '/')) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+static bool mount_id_listed(RList *seen, ut64 id) {
+	RListIter *it;
+	ut64 *v;
+	r_list_foreach (seen, it, v) {
+		if (*v == id) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// Deleted entries whose parent chain is broken (parent record reused for
+// another file, or gone entirely) are unreachable from the path walk; surface
+// them from a volume scan with an orphan annotation instead of dropping them.
+// Entries already listed by the walk are never re-emitted, and a filesystem
+// whose parent references do not resolve through open_id is left alone.
+static void mount_deleted_orphans(RCore *core, RCmdContext *ctx, const char *path, PJ *pj, RList *seen) {
+	RList *scan = r_fs_dir (core->fs, path, 0, R_FS_VIEW_FORENSIC | R_FS_VIEW_DELETED);
+	RListIter *iter;
+	RFSFile *file;
+	r_list_foreach (scan, iter, file) {
+		if (r_cons_is_breaked (ctx->cons)) {
+			break;
+		}
+		// Bit 62 marks synthetic stream/fork/history evidence ids (shared
+		// convention across fs plugins); those belong to the parent entry's
+		// mdxv view, not the deleted-entry orphan list.
+		if (file->id & (1ULL << 62)) {
+			continue;
+		}
+		if (seen && file->id != UT64_MAX && mount_id_listed (seen, file->id)) {
+			continue;
+		}
+		const RFSFileEvidence *ev = r_fs_file_evidence (file);
+		if (!ev || ev->parent == 0) {
+			continue;
+		}
+		bool orphan = ev->parent == UT64_MAX;
+		if (!orphan) {
+			RFSFile *parent = r_fs_open_id (core->fs, path, ev->parent, 0);
+			orphan = parent && parent->type != R_FS_FILE_TYPE_DIRECTORY;
+			if (parent) {
+				r_fs_close (core->fs, parent);
+				r_fs_file_free (parent);
+			}
+		}
+		if (!orphan) {
+			continue;
+		}
+		if (pj) {
+			pj_o (pj);
+			pj_ks (pj, "path", file->name);
+			pj_kn (pj, "id", file->id);
+			pj_ks (pj, "type", mount_file_type (file->type));
+			pj_kn (pj, "size", file->size);
+			pj_kn (pj, "flags", file->flags);
+			pj_kb (pj, "orphan", true);
+			if (ev->parent != UT64_MAX) {
+				pj_kn (pj, "parent", ev->parent);
+				pj_kn (pj, "parent_generation", ev->parent_generation);
+			}
+			if (ev->comment) {
+				pj_ks (pj, "comment", ev->comment);
+			}
+			pj_end (pj);
+		} else {
+			char *escaped = r_str_escape_utf8_keep_printable (file->name, false, true);
+			char *note = ev->comment? r_str_newf (" (%s)", ev->comment): NULL;
+			if (ev->parent != UT64_MAX) {
+				r_cons_printf (ctx->cons, "0x%"PFMT64x" %c %"PFMT64u" %s [orphan parent=0x%"PFMT64x"]%s\n",
+						file->id, file->type, file->size, escaped? escaped: "", ev->parent, note? note: "");
+			} else {
+				r_cons_printf (ctx->cons, "0x%"PFMT64x" %c %"PFMT64u" %s [orphan]%s\n",
+						file->id, file->type, file->size, escaped? escaped: "", note? note: "");
+			}
+			free (escaped);
+			free (note);
+		}
+	}
+	r_list_free (scan);
+}
+
+typedef struct {
+	ut64 record;
+	char *name;
+} MountOrphanRemnant;
+
+typedef struct {
+	ut64 record;
+	RTreeNode *node;
+} MountOrphanSlot;
+
+static void mount_orphan_remnant_free(void *p) {
+	MountOrphanRemnant *r = p;
+	free (r->name);
+	free (r);
+}
+
+// Render orphan entries with broken parent chains as synthetic subtrees under
+// the tree root. When a carved remnant preserves the former name of a deleted
+// parent record, the remnant name becomes the synthetic directory node, so the
+// reconstructed path (e.g. dir3/sing2.dat) becomes visible in the tree.
+static void mount_tree_orphans(RCore *core, const char *path, RTree *tree, RTreeNode *parent, int *budget) {
+	if (!mount_fs_has_open_id (core->fs, path)) {
+		return;
+	}
+	RList *scan = r_fs_dir (core->fs, path, 0, R_FS_VIEW_FORENSIC | R_FS_VIEW_DELETED);
+	if (!scan) {
+		return;
+	}
+	RList *remnants = r_list_newf (mount_orphan_remnant_free);
+	RList *placed = r_list_newf (free);
+	RListIter *iter, *rit, *pit, *rit2;
+	RFSFile *file;
+	r_list_foreach (scan, iter, file) {
+		const RFSFileEvidence *ev = r_fs_file_evidence (file);
+		if (!ev || !file->name || strcmp (ev->source, "remnant")
+				|| file->type != R_FS_FILE_TYPE_DIRECTORY || ev->record == UT64_MAX) {
+			continue;
+		}
+		MountOrphanRemnant *rem = R_NEW0 (MountOrphanRemnant);
+		if (!rem) {
+			break;
+		}
+		rem->record = ev->record;
+		rem->name = strdup (file->name);
+		if (rem->name) {
+			r_list_append (remnants, rem);
+		} else {
+			free (rem);
+		}
+	}
+	r_list_foreach (scan, iter, file) {
+		const RFSFileEvidence *ev = r_fs_file_evidence (file);
+		if (!ev || !file->name || !strcmp (ev->source, "remnant")
+				|| !(file->flags & R_FS_FILE_DELETED) || ev->parent == UT64_MAX || *budget < 0) {
+			continue;
+		}
+		RFSFile *pf = r_fs_open_id (core->fs, path, ev->parent, 0);
+		bool broken = !pf || pf->type != R_FS_FILE_TYPE_DIRECTORY;
+		if (pf) {
+			r_fs_close (core->fs, pf);
+			r_fs_file_free (pf);
+		}
+		if (!broken) {
+			continue;
+		}
+		RTreeNode *pnode = NULL;
+		MountOrphanSlot *slot;
+		r_list_foreach (placed, pit, slot) {
+			if (slot->record == ev->parent) {
+				pnode = slot->node;
+				break;
+			}
+		}
+		if (!pnode) {
+			const char *pname = NULL;
+			MountOrphanRemnant *rem;
+			r_list_foreach (remnants, rit2, rem) {
+				if (rem->record == ev->parent) {
+					pname = rem->name;
+					break;
+				}
+			}
+			char *label = pname
+					? r_str_newf ("%s/ [remnant]", pname)
+					: r_str_newf ("(orphan record 0x%"PFMT64x")/", ev->parent);
+			if (!label) {
+				continue;
+			}
+			char *escaped = r_str_escape_utf8_keep_printable (label, false, true);
+			RTreeNode *node = escaped? r_tree_add_node (tree, parent, escaped): NULL;
+			if (node) {
+				node->free = free; // tree owns `escaped` now
+				MountOrphanSlot *ns = R_NEW0 (MountOrphanSlot);
+				if (ns) {
+					ns->record = ev->parent;
+					ns->node = node;
+					r_list_append (placed, ns);
+				}
+				(*budget)--;
+				pnode = node;
+			} else {
+				free (escaped);
+			}
+			free (label);
+		}
+		if (!pnode) {
+			continue;
+		}
+		char *flabel = r_str_newf ("%s [orphan]", file->name);
+		if (flabel) {
+			char *fescaped = r_str_escape_utf8_keep_printable (flabel, false, true);
+			RTreeNode *fnode = fescaped? r_tree_add_node (tree, pnode, fescaped): NULL;
+			if (fnode) {
+				fnode->free = free; // tree owns `fescaped` now
+				(*budget)--;
+			} else {
+				free (fescaped);
+			}
+			free (flabel);
+		}
+	}
+	r_list_free (scan);
+	r_list_free (remnants);
+	r_list_free (placed);
 }
 
 static bool mount_deleted_recursive(RCmdContext *ctx) {
@@ -499,11 +729,16 @@ static bool mount_deleted_recursive(RCmdContext *ctx) {
 		pj_a (pj);
 	}
 	int budget = 0x4000;
+	RList *seen = r_list_newf (free);
 	r_cons_break_push (core->cons, NULL, NULL);
 	r_fs_batch (core->fs, true);
-	bool ok = mount_deleted_walk (ctx, path, path, UT64_MAX, depth, &budget, pj);
+	bool ok = mount_deleted_walk (ctx, path, path, UT64_MAX, depth, &budget, pj, seen);
+	if (ok && mount_fs_has_open_id (core->fs, path)) {
+		mount_deleted_orphans (core, ctx, path, pj, seen);
+	}
 	r_fs_batch (core->fs, false);
 	r_cons_break_pop (core->cons);
+	r_list_free (seen);
 	if (pj) {
 		pj_end (pj);
 		r_cons_println (ctx->cons, pj_string (pj));
@@ -522,8 +757,8 @@ static int mount_tree_file_cmp(const void *a, const void *b) {
 	return strcmp (fa->name, fb->name);
 }
 
-static RList *mount_tree_dir(RCore *core, RFSRoot *root, const char *path) {
-	RList *list = root? root->p->dir (root, path, UT64_MAX, r_config_get_i (core->config, "fs.view")): r_fs_dir (core->fs, path, UT64_MAX, r_config_get_i (core->config, "fs.view"));
+static RList *mount_tree_dir(RCore *core, RFSRoot *root, const char *path, ut64 id) {
+	RList *list = root? root->p->dir (root, path, id, r_config_get_i (core->config, "fs.view")): r_fs_dir (core->fs, path, id, r_config_get_i (core->config, "fs.view"));
 	if (!root && !strcmp (path, "/")) {
 		if (!list) {
 			list = r_list_newf ((RListFree)r_fs_file_free);
@@ -586,7 +821,8 @@ static bool mount_tree_collect(RCore *core, RFSRoot *root, const char *path, int
 		if (!child) {
 			return false;
 		}
-		RList *children = mount_tree_dir (core, root, child);
+		RList *children = mount_tree_dir (core, root, child,
+				(file->flags & R_FS_FILE_DELETED)? file->id: UT64_MAX);
 		if (children) {
 			ok &= mount_tree_collect (core, root, child, depth - 1, children, node, budget);
 		} else {
@@ -599,7 +835,7 @@ static bool mount_tree_collect(RCore *core, RFSRoot *root, const char *path, int
 }
 
 static bool core_fs_tree(RCore *core, RFSRoot *root, const char *path, int depth) {
-	RList *list = mount_tree_dir (core, root, path);
+	RList *list = mount_tree_dir (core, root, path, UT64_MAX);
 	if (!list) {
 		R_LOG_ERROR ("Invalid path");
 		return false;
@@ -615,6 +851,7 @@ static bool core_fs_tree(RCore *core, RFSRoot *root, const char *path, int depth
 	r_cons_break_push (core->cons, NULL, NULL);
 	int budget = MOUNT_TREE_MAX_NODES;
 	bool ok = mount_tree_collect (core, root, path, depth, list, node, &budget);
+	mount_tree_orphans (core, path, tree, node, &budget);
 	r_cons_break_pop (core->cons);
 	if (budget < 0) {
 		R_LOG_WARN ("Tree truncated after %d entries, use a smaller depth or md to list subdirectories", MOUNT_TREE_MAX_NODES);
