@@ -1682,6 +1682,53 @@ static void emit_func_decl(KVCParser *kvc, const char *fn, const char *fr, RStrs
 	r_strbuf_appendf (kvc->sb, "func.%s.ret=%s\n", fn, fr);
 }
 
+// returns NULL if s does not start with a complete __attribute__((...))
+static const char *c_attribute_end(RStrs s) {
+	if (!r_strs_startswith (s, "__attribute__")) {
+		return NULL;
+	}
+	s.a += strlen ("__attribute__");
+	r_strs_skip_chars (&s, " \t\n\r\v\f");
+	if (r_strs_empty (s) || *s.a != '(') {
+		return NULL;
+	}
+	s.a++;
+	const char *end = scan_toplevel (s, ')');
+	return end? end + 1: NULL;
+}
+
+// like r_strs_find_any, but ignores what is inside of __attribute__((...))
+static const char *find_outside_attributes(RStrs s, const char *set) {
+	while (!r_strs_empty (s)) {
+		const char *end = c_attribute_end (s);
+		if (end) {
+			s.a = end;
+			continue;
+		}
+		if (strchr (set, *s.a)) {
+			return s.a;
+		}
+		s.a++;
+	}
+	return NULL;
+}
+
+static char *type_without_attributes(RStrs s) {
+	RStrBuf *sb = r_strbuf_new ("");
+	while (!r_strs_empty (s)) {
+		const char *end = c_attribute_end (s);
+		if (end) {
+			s.a = end;
+			continue;
+		}
+		r_strbuf_append_n (sb, s.a, 1);
+		s.a++;
+	}
+	char *type = collapse_whitespace (r_strs_from (r_strbuf_get (sb)));
+	r_strbuf_free (sb);
+	return type;
+}
+
 static bool parse_function(KVCParser *kvc) {
 	parse_attributes (kvc);
 	bool is_static = false;
@@ -1734,10 +1781,12 @@ static bool parse_function(KVCParser *kvc) {
 		free (fr);
 		return true;
 	}
-	if (!skip_until (kvc, '(')) {
+	const char *open = find_outside_attributes (kvc->s, "(");
+	if (!open) {
 		kvc_error (kvc, "Cannot find ( in function definition");
 		return false;
 	}
+	kvc_skipn (kvc, open - kvc->s.a);
 	fun_name.b = kvc->s.a;
 	if (!capture_paren_group (kvc, &fun_parm)) {
 		kvc_error (kvc, "Cannot find ) in function definition");
@@ -1750,7 +1799,7 @@ static bool parse_function(KVCParser *kvc) {
 	}
 	skip_ws (kvc);
 	char *fn = r_strs_tostring (fun_name);
-	char *fr = collapse_whitespace (fun_rtyp);
+	char *fr = type_without_attributes (fun_rtyp);
 	emit_func_decl (kvc, fn, fr, fun_parm, is_static);
 	free (fn);
 	free (fr);
@@ -1769,10 +1818,8 @@ static bool is_tagged_function(RStrs s) {
 		return false;
 	}
 	r_strs_skip_chars (&s, spaces);
-	if (r_strs_startswith (s, "__attribute__")) {
-		return false;
-	}
-	const char *p = r_strs_find_any (s, "({;=");
+	const char *p = find_outside_attributes (s, "({;=");
+	// with the '(' right after the tag, as in `struct foo (*fp)(int);`, it is a variable
 	return p && *p == '(' && p > s.a;
 }
 

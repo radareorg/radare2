@@ -2394,6 +2394,24 @@ late=struct
 EOF
 RUN
 
+NAME=td functions with attributes in the return type
+FILE=malloc://16
+CMDS=<<EOF
+'td struct foo { int a; }; struct foo __attribute__((packed)) *attr_bar(int id); struct foo *__attribute__((__cdecl__)) attr_baz(int id); int __attribute__((noinline, aligned(8))) attr_qux(int id); struct def __attribute__((packed)) { char c; int d; }; struct fwd __attribute__((packed)); int attr_last(int id);
+tk~^func.attr_~ret
+tk~^struct.def.
+EOF
+EXPECT=<<EOF
+func.attr_bar.ret=struct foo *
+func.attr_baz.ret=struct foo *
+func.attr_last.ret=int
+func.attr_qux.ret=int
+struct.def.@.packed=true
+struct.def.c=char,0,0
+struct.def.d=int,1,0
+EOF
+RUN
+
 # merged: afs sym.imp.*; types afs [before] 2
 NAME=afs fcnname with dots
 FILE=bins/elf/hello_world
