@@ -51,6 +51,7 @@ if get_option('enable_tests')
     'core_task',
     'debruijn',
     'debug',
+    'debug_evm',
     'debug_liveness',
     'debug_session',
     'diff',
