@@ -181,7 +181,9 @@ static st64 find_breakpoint(ut64 addr, ut64 *addrs, size_t addrs_len) {
 }
 
 static int compare_addrs(const void *a1, const void *a2) {
-	return *(ut64*)a1 - *(ut64*)a2;
+	const ut64 a = *(const ut64 *)a1;
+	const ut64 b = *(const ut64 *)a2;
+	return (a > b) - (a < b);
 }
 
 static bool r_debug_evm_breakpoint (struct r_bp_t *bp, RBreakpointItem *b, bool set) {

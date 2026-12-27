@@ -22,7 +22,24 @@ static bool test_remove_last_breakpoint(void) {
 	mu_end;
 }
 
+static bool test_insert_wide_breakpoints(void) {
+	ut64 addrs[2] = { UT64_MAX, 0 };
+	RIOEvm evm = { .ops_size = 1 };
+	RIOEvmState state = { .breakpoints = addrs, .breakpoints_length = 1, .breakpoints_capacity = 2 };
+	RBreakpointItem bp = { .addr = 0 };
+	rio = &evm;
+	rios = &state;
+	bool added = r_debug_evm_breakpoint (NULL, &bp, true);
+	rio = NULL;
+	rios = NULL;
+	mu_assert_true (added, "insert address zero");
+	mu_assert_eq (addrs[0], 0, "smallest address first");
+	mu_assert_eq (addrs[1], UT64_MAX, "largest address last");
+	mu_end;
+}
+
 int main(void) {
+	mu_run_test (test_insert_wide_breakpoints);
 	mu_run_test (test_remove_last_breakpoint);
 	return tests_passed != tests_run;
 }
