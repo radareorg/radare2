@@ -1757,6 +1757,25 @@ static bool parse_function(KVCParser *kvc) {
 	return true;
 }
 
+// tells `struct foo *bar(int);` from a struct, union or enum definition
+static bool is_tagged_function(RStrs s) {
+	const char *spaces = " \t\n\r\v\f";
+	const RStrs tag = r_strs_take_ident (&s);
+	if (!r_strs_equals_str (tag, "struct") && !r_strs_equals_str (tag, "union") && !r_strs_equals_str (tag, "enum")) {
+		return false;
+	}
+	r_strs_skip_chars (&s, spaces);
+	if (r_strs_empty (r_strs_take_ident (&s))) {
+		return false;
+	}
+	r_strs_skip_chars (&s, spaces);
+	if (r_strs_startswith (s, "__attribute__")) {
+		return false;
+	}
+	const char *p = r_strs_find_any (s, "({;=");
+	return p && *p == '(' && p > s.a;
+}
+
 static void kvcparser_init(KVCParser *kvc, const char *data) {
 	kvc->line = 1;
 	kvc->sb = r_strbuf_new ("");
@@ -1852,7 +1871,7 @@ R_IPI char *kvc_parse(const char *header_content, int ptr_size, char **errmsg) {
 		}
 		const char *word = kvc_peekn (kvc, 6);
 		bool hasparse = false;
-		if (word) {
+		if (word && !is_tagged_function (kvc->s)) {
 #if 1
 			hasparse = tryparse (kvc, word, "typedef", parse_typedef);
 			hasparse |= tryparse (kvc, word, "struct", parse_struct);

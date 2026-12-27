@@ -7211,8 +7211,11 @@ static int cmd_af(RCore *core, const char *input) {
 					char *save_ptr = NULL;
 					char *fcnname_aux = r_str_tok_r (fcnstr_copy, "(", &save_ptr);
 					r_str_trim_tail (fcnname_aux);
-					const char *ls = r_str_lchr (fcnname_aux, ' ');
-					char *fcnname = strdup (ls? ls: fcnname_aux);
+					const char *name = fcnname_aux + strlen (fcnname_aux);
+					while (name > fcnname_aux && !IS_WHITECHAR (name[-1]) && name[-1] != '*') {
+						name--;
+					}
+					char *fcnname = strdup (name);
 					if (fcnname) {
 						// TODO: move this into r_anal_str_to_fcn()
 						if (strcmp (f->name, fcnname)) {

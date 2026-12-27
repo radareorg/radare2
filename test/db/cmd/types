@@ -2352,6 +2352,48 @@ char type (int a, char **b);
 EOF
 RUN
 
+NAME=afs with a pointer return type
+FILE=malloc://16
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx c3
+af mammal_name
+'afs const char *mammal_name(int id)
+afs
+'afs char **mammal_name(int id)
+afs
+'afs struct mammal *mammal_name(int id)
+afs
+afl~[3]
+EOF
+EXPECT=<<EOF
+const char * mammal_name (int id);
+char ** mammal_name (int id);
+struct mammal * mammal_name (int id);
+mammal_name
+EOF
+RUN
+
+NAME=td functions returning struct, union and enum types
+FILE=malloc://16
+CMDS=<<EOF
+'td struct mammal { int age; }; struct mammal *mammal_new(int age); enum kind { DOG, CAT }; enum kind mammal_kind(struct mammal *m); union num mammal_num(void); struct late { int x; } __attribute__((packed)); struct fwd; int mammal_age(int id);
+tk~^func.mammal_~ret
+tk~^mammal=
+tk~^kind=
+tk~^late=
+EOF
+EXPECT=<<EOF
+func.mammal_age.ret=int
+func.mammal_kind.ret=enum kind
+func.mammal_new.ret=struct mammal *
+func.mammal_num.ret=union num
+mammal=struct
+kind=enum
+late=struct
+EOF
+RUN
+
 # merged: afs sym.imp.*; types afs [before] 2
 NAME=afs fcnname with dots
 FILE=bins/elf/hello_world
