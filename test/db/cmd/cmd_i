@@ -4279,3 +4279,19 @@ static   false
 false
 EOF
 RUN
+
+NAME=ii of java prints only the table and iij keeps the descriptor
+FILE=bins/java/Hello.class
+CMDS=<<EOF
+ii~:0..3
+ii,nth/eq/2,:json
+iij~{1}
+EOF
+EXPECT=<<EOF
+nth vaddr      bind type             lib name
+---------------------------------------------
+1   0x00000000 NONE METHOD               java/lang/Object.<init>
+[{"nth":2,"bind":"NONE","type":"INTERFACE_METHOD","name":"Hello.who","sig":"false"}]
+{"ordinal":2,"bind":"NONE","type":"INTERFACE_METHOD","sig":false,"classname":"Hello","descriptor":"Ljava/lang/String;","name":"who"}
+EOF
+RUN
