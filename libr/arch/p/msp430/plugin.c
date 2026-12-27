@@ -33,13 +33,6 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 				op->mnemonic = strdup (cmd.instr);
 			}
 		}
-		{ // if (a->syntax != R_ARCH_SYNTAX_ATT)
-			char *ba = op->mnemonic;
-			r_str_replace_ch (ba, '#', 0, 1);
-			// r_str_replace_ch (ba, "$", "$$", 1);
-			r_str_replace_ch (ba, '&', 0, 1);
-			r_str_replace_ch (ba, '%', 0, 1);
-		}
 	}
 
 	if (ret < 0) {
@@ -57,10 +50,12 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 			op->type = R_ANAL_OP_TYPE_PUSH;
 			break;
 		case MSP430_CALL:
-			op->type = R_ANAL_OP_TYPE_CALL;
-			op->fail = addr + op->size;
-			if (len > 4) {
-				op->jump = r_read_at_le16 (buf, 2);
+			op->fail = (ut16)(addr + op->size);
+			if (cmd.has_immediate && len >= op->size) {
+				op->type = R_ANAL_OP_TYPE_CALL;
+				op->jump = cmd.immediate;
+			} else {
+				op->type = R_ANAL_OP_TYPE_UCALL;
 			}
 			break;
 		case MSP430_RETI:

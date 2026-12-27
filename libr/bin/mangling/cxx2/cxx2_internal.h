@@ -21,7 +21,7 @@ static inline bool cxx2_strvec_push(char ***vec, int *len, int *cap, const char 
 		if (max > 0 && ncap > max) {
 			ncap = max;
 		}
-		char **nv = realloc (*vec, ncap * sizeof (char *));
+		char **nv = r_array_resize (*vec, ncap, sizeof (char *));
 		if (!nv) {
 			return false;
 		}

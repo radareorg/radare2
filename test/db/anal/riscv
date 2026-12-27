@@ -110,3 +110,18 @@ type: ret
 type: ujmp
 EOF
 RUN
+
+NAME=RISC-V register arguments in a compressed read-modify-write
+FILE=malloc://32
+ARGS=-a riscv -b 32
+CMDS=<<EOF
+wx 2e958280
+af
+afsj~{args[0].cc}
+afsj~{args[1].cc}
+EOF
+EXPECT=<<EOF
+a0
+a1
+EOF
+RUN

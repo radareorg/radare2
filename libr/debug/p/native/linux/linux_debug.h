@@ -124,6 +124,9 @@ typedef ut64 la_regs_t [32];
 #endif
 
 //API
+#if __riscv
+void linux_riscv_init(RDebug *dbg);
+#endif
 bool linux_set_options(RDebug *dbg, int pid);
 int linux_step(RDebug *dbg);
 RDebugReasonType linux_ptrace_event(RDebug *dbg, int pid, int status, bool dowait);

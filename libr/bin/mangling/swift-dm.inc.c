@@ -136,7 +136,7 @@ static bool sdm_grow(SdmNode ***arr, int *n, int *cap) {
 		return true;
 	}
 	int ncap = *cap? *cap * 2: 16;
-	SdmNode **tmp = realloc (*arr, ncap * sizeof (SdmNode *));
+	SdmNode **tmp = r_array_resize (*arr, ncap, sizeof (SdmNode *));
 	if (!tmp) {
 		return false;
 	}

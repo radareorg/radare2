@@ -76,7 +76,8 @@ struct msp430_cmd {
 	ut8 type;
 	ut8	opcode;
 	st16	jmp_offset;
-	ut16	call_addr;
+	ut16 immediate;
+	bool has_immediate;
 	ut8	jmp_cond;
 
 	// Null-delimited string representation of an assembly operation mnemonic.
@@ -84,10 +85,8 @@ struct msp430_cmd {
 	// (This is longer than any real assembly mnemonic.)
 	char	instr[7 + 1];
 
-	// Null-delimited string representation of assembly operands.
-	// Length of array: 2 * ('0', 'x', 4-digit hexadecimal numeral, '(', 'r', 2-digit
-	// decimal numeral, ')'), ',', ' ', '\0'
-	char	operands[2 * (2 + 4 + 2 + 3) + 2 + 1];
+	// Two [r15 + 0xffff] operands and a separator.
+	char operands[2 * 14 + 2 + 1];
 };
 
 int msp430_decode_command(const ut8 *instr, int len, struct msp430_cmd *cmd);

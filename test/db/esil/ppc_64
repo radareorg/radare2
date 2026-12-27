@@ -2960,3 +2960,51 @@ EXPECT=<<EOF
 0x2
 EOF
 RUN
+
+NAME=AltiVec equality and signed and unsigned word masks ppc-64
+FILE=malloc://16
+ARGS=-a ppc -b 64 -e cfg.bigendian=true
+CMDS=<<EOF
+wx 1022188610221b8610221a8610221c86
+aei
+ar v2w0=0xffffffff
+ar v3w0=1
+ar v2w1=0x80000000
+ar v3w1=0x80000000
+ar v2w2=2
+ar v3w2=0xffffffff
+ar v2w3=7
+ar v3w3=3
+aes
+ar v1w0
+ar v1w1
+ar v1w2
+ar v1w3
+aes
+ar v1w0
+ar v1w1
+ar v1w2
+ar v1w3
+aes
+ar v1w0
+ar v1w1
+ar v1w2
+ar v1w3
+ao @ 12~esil
+EOF
+EXPECT=<<EOF
+0x00000000
+0xffffffff
+0x00000000
+0x00000000
+0x00000000
+0x00000000
+0xffffffff
+0xffffffff
+0xffffffff
+0x00000000
+0x00000000
+0xffffffff
+esilcost: 0
+EOF
+RUN

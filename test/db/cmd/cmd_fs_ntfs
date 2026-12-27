@@ -348,3 +348,132 @@ EXPECT=<<EOF2
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=NTFS rebuilds deleted trees and keeps files with a lost parent in [detached]
+FILE=gzip://bins/fs/ntfs-forensic/detached.img.gz
+CMDS=<<EOF2
+mdxr /root
+e fs.view=deleted
+mdt /root
+?e Depth limit
+mdt /root 1
+EOF2
+EXPECT=<<EOF2
+0x28 d 0 /root/gone
+0x29 d 0 /root/gone/deep
+0x2a f 18 /root/gone/deep/note.txt
+0x42 f 368 /root/inline.txt
+0x41 f 18432 /root/vanished.bin
+0x1000000000000000 d 0 /root/[detached]
+0x2000000000000001 d 0 /root/[detached]/projects
+0x2c f 12 /root/[detached]/projects/lost.txt
+0x2d d 0 /root/[detached]/projects/attic
+0x2e f 28 /root/[detached]/projects/attic/old.txt
+0x30 f 15 /root/[detached]/orphan.txt
+/root
+|-- [detached]/
+|   |-- orphan.txt
+|   `-- projects/
+|       |-- attic/
+|       |   `-- old.txt
+|       `-- lost.txt
+|-- gone/
+|   `-- deep/
+|       `-- note.txt
+|-- inline.txt
+`-- vanished.bin
+Depth limit
+/root
+|-- [detached]/
+|-- gone/
+|-- inline.txt
+`-- vanished.bin
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=NTFS live directories do not inherit deleted files from a reused record
+FILE=gzip://bins/fs/ntfs-forensic/detached.img.gz
+CMDS=<<EOF2
+mdt /root/reused
+mdxr /root/reused
+e fs.view=all
+mdt /root/reused
+EOF2
+EXPECT=<<EOF2
+/root/reused
+/root/reused
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=NTFS mdxv names a lost parent only from the same generation
+FILE=gzip://bins/fs/ntfs-forensic/detached.img.gz
+CMDS=<<EOF2
+mdxvj /root 0~{[3].name}
+mdxvj /root 0~{[3].comment}
+mdxv /root 0~orphan.txt
+mdxv /root 0~remnant
+EOF2
+EXPECT=<<EOF2
+lost.txt
+parent was directory 'projects'
+deleted mft orphan.txt id=0x30 size=15 modified=1795526400 record=48 parent=47 metadata=65536 generation=2 parent_generation=1 streams=0 heuristic conflict
+retained remnant earlier id=0x2000000000000000 size=0 modified=1795526400 record=43 parent=5 metadata=6295040 generation=1 parent_generation=5 comment=record now holds 'reused' carved heuristic
+retained remnant projects id=0x2000000000000001 size=0 modified=1795526400 record=43 parent=5 metadata=6296064 generation=2 parent_generation=5 comment=record now holds 'reused' carved heuristic
+retained remnant wrong id=0x2000000000000002 size=0 modified=1795526400 record=47 parent=5 metadata=6297088 generation=2 parent_generation=5 comment=record now holds 'plan.txt' carved heuristic
+retained remnant report.txt id=0x2000000000000003 size=384 modified=1795526400 record=50 parent=5 metadata=6298112 generation=1 parent_generation=5 carved heuristic
+retained remnant moved.bin id=0x2000000000000004 size=2048 modified=1795526400 record=51 parent=5 metadata=6299136 generation=1 parent_generation=5 carved heuristic
+retained remnant journal.txt id=0x2000000000000005 size=20 modified=1795526400 record=52 parent=5 metadata=6290992 generation=1 parent_generation=5 carved heuristic partial
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=NTFS mgx recovers resident files from old MFT records
+FILE=gzip://bins/fs/ntfs-forensic/detached.img.gz
+CMDS=<<EOF2
+?e Data over a sector trailer
+mie /root 0x2000000000000003
+mgx /root 0x2000000000000003 -~?
+?e Journal copy
+mie /root 0x2000000000000005
+mgx /root 0x2000000000000005 -
+EOF2
+EXPECT=<<EOF2
+Data over a sector trailer
+0x00000000 0x00601b08 246 0x2
+0x000000f6 0x00601a32 2 0x2
+0x000000f8 0x00601c00 136 0x2
+24
+Journal copy
+0x00000000 0x005fff38 20 0x2
+Only in the journal
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=NTFS recovery of old MFT records stops at clusters owned by another file
+FILE=gzip://bins/fs/ntfs-forensic/detached.img.gz
+CMDS=<<EOF2
+mgxj /root 0x2000000000000004 chain 1020
+EOF2
+EXPECT=<<EOF2
+{"status":"error","flags":46,"available":1024,"complete":false,"size":2048,"offset":1020,"hex":"74612e0a"}
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=NTFS mgx rejects old directories and unknown ids
+FILE=gzip://bins/fs/ntfs-forensic/detached.img.gz
+CMDS=<<EOF2
+mgx /root 0x2000000000000001 -
+mgx /root 0x2000000000000063 -
+mgx /root 0x1000000000000000 -
+EOF2
+EXPECT=
+EXPECT_ERR=<<EOF2
+ERROR: Cannot open a recoverable file entry
+ERROR: Cannot open a recoverable file entry
+ERROR: Cannot open a recoverable file entry
+EOF2
+RUN

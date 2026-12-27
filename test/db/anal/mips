@@ -1925,3 +1925,53 @@ type: rjmp
 type: rjmp
 EOF
 RUN
+
+NAME=MIPS argument reads in not, sltu and rotate before a return
+FILE=malloc://32
+ARGS=-a mips -b 32
+CMDS=<<EOF
+wx 270880000800e0032b102500
+af
+afsj~{args[0].cc}
+afsj~{args[1].cc}
+aei
+ar a0=0x100
+aes
+ar at
+s 16
+wx 420d24000800e00326102500
+af
+afsj~{argc}
+EOF
+EXPECT=<<EOF
+a0
+a1
+0xfffffeff
+2
+EOF
+RUN
+
+NAME=MIPS64 COP2 transfers and Octeon bit branch use different operands
+FILE=malloc://32
+ARGS=-a mips -b 64 -e cfg.bigendian=true
+CMDS=<<EOF
+wx d8a40004c8000000f8000000e8000000
+ao 4~type
+ao 4~refptr
+e asm.cpu=octeon
+ao~type
+ao~jump
+EOF
+EXPECT=<<EOF
+type: load
+type: load
+type: store
+type: store
+refptr: 8
+refptr: 4
+refptr: 8
+refptr: 4
+type: cjmp
+jump: 0x00000014
+EOF
+RUN

@@ -94,3 +94,19 @@ EXPECT=<<EOF
 0x00018000 0x00008200  0x8000 ROM_01
 EOF
 RUN
+
+NAME=snes: icon data in a PE is not a rom header
+FILE=bins/pe/tls_hello.exe
+CMDS=<<EOF
+e io.va=false
+y $s @0
+o malloc://65536
+yy 0
+wx ffffffffffff0000ffffffffffff0000ffffffffffff0000ffffff80ffff0000 @0x7fc0
+oba 0
+i~^format
+EOF
+EXPECT=<<EOF
+format   pe
+EOF
+RUN

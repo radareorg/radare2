@@ -35,15 +35,13 @@ d "ori zero, t0, 0" 00000035 0x4
 d "slti zero, zero, 0" 00000028 0x4
 d "sltiu zero, zero, 0" 0000002c 0x4
 d "xori zero, zero, 0" 00000038 0x4
-dB "c0 0x0" 00000042 0x4
-dB "c1 0x1000000" 00000047 0x4
-dB "c2 0x0" 0000004a 0x4
-dB "ldc2 0, (zero)" 000000d8 0x4
-dB "lwc2 0, (zero)" 000000c8 0x4
-dB "paddsh f0, f0, f0" 0000004b 0x4
-dB "sdc2 0, (zero)" 000000f8 0x4
-dB "swc2 0, (zero)" 000000e8 0x4
+d "bz.b w0, 8" 00000047 0x4
 REQUIRE=cs5
+d "ldc2 0, (zero)" 000000d8 0x4
+d "lwc2 0, (zero)" 000000c8 0x4
+d "sdc2 0, (zero)" 000000f8 0x4
+d "swc2 0, (zero)" 000000e8 0x4
+d "ldc2 4, -0x10(a1)" f0ffa4d8 0x4
 d "bc0f 8" 00000041 0x4
 # This legacy instruction is not decoded by cs6 in this mode.
 d "bc2f 8" 00000049 0x4
@@ -78,10 +76,16 @@ d "sw zero, (zero)" 000000ac 0x4
 d "swc1 f0, (zero)" 000000e4 0x4
 d "swl zero, (zero)" 000000a8 0x4
 d "swr zero, (zero)" 000000b8 0x4
-dB "beqzl zero, 8" 00000050 0x4
-dB "bnezl t0, 8" 00000055 0x4
+# Capstone 5 spells out the zero operand in branch-likely forms.
+d "beql zero, zero, 8" 00000050 0x4
+d "bnel t0, zero, 8" 00000055 0x4
 ad "j 0x10000000" 00000008 0x0ffffffc
 REQUIRE=cs6
+d "ldc2 0, 0(zero)" 000000d8 0x4
+d "lwc2 0, 0(zero)" 000000c8 0x4
+d "sdc2 0, 0(zero)" 000000f8 0x4
+d "swc2 0, 0(zero)" 000000e8 0x4
+d "ldc2 4, -0x10(a1)" f0ffa4d8 0x4
 d "beqzl zero, 8" 00000050 0x4
 d "bnezl t0, 8" 00000055 0x4
 d "mftr zero, zero, 0, 0, 0" 00000041 0x4

@@ -597,6 +597,15 @@ static int test_long_pattern(void) {
 	mu_end;
 }
 
+static int test_many_char_classes(void) {
+	// sets are allocated in columns of 8, so 20 distinct ones grow them twice
+	const char *pattern = "[aA][bB][cC][dD][eE][fF][gG][hH][iI][jJ][kK][lL][mM][nN][oO][pP][qQ][rR][sS][tT]";
+	mu_assert_true (r_regex_match (pattern, "e", "aBcDeFgHiJkLmNoPqRsT"), "every class matches");
+	mu_assert_false (r_regex_match (pattern, "e", "aBcDeFgHiJkLmNoPqRsX"), "last class rejects");
+	mu_assert_false (r_regex_match (pattern, "e", "xBcDeFgHiJkLmNoPqRsT"), "first class rejects");
+	mu_end;
+}
+
 static int test_repetition_combinations(void) {
 	// nested quantifiers: (a+)+ is valid in extended
 	// just make sure it doesn't crash
@@ -696,6 +705,7 @@ int main(int argc, char **argv) {
 
 	// edge cases
 	mu_run_test (test_long_pattern);
+	mu_run_test (test_many_char_classes);
 	mu_run_test (test_repetition_combinations);
 	mu_run_test (test_special_chars_in_class);
 

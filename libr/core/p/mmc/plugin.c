@@ -103,15 +103,20 @@ static void mmc_update_colors(MMCState *state) {
 	}
 }
 
-static void mmc_panel_free(MMCPanel *panel) {
+static void mmc_panel_clear(MMCPanel *panel) {
 	int i;
-	if (panel->entries) {
-		for (i = 0; i < panel->count; i++) {
-			free (panel->entries[i]);
-		}
-		free (panel->entries);
+	for (i = 0; i < panel->count; i++) {
+		free (panel->entries[i]);
 	}
-	free (panel->types);
+	R_FREE (panel->entries);
+	R_FREE (panel->types);
+	panel->count = 0;
+	panel->selected = 0;
+	panel->scroll_offset = 0;
+}
+
+static void mmc_panel_free(MMCPanel *panel) {
+	mmc_panel_clear (panel);
 	free (panel->path);
 }
 
@@ -145,27 +150,13 @@ static bool mmc_panel_add(MMCPanel *panel, const char *name, char type) {
 }
 
 static void mmc_panel_load_fs(RCore *core, MMCPanel *panel, MMCOrderMode ordering_mode) {
-	int i;
 	RList *list;
 	RListIter *iter;
 	RFSFile *file;
 	RFSRoot *root;
 	char *base, *ls;
 
-	if (panel->entries) {
-		for (i = 0; i < panel->count; i++) {
-			free (panel->entries[i]);
-		}
-		free (panel->entries);
-	}
-	free (panel->types);
-
-	panel->entries = NULL;
-	panel->types = NULL;
-	panel->count = 0;
-	panel->selected = 0;
-	panel->scroll_offset = 0;
-
+	mmc_panel_clear (panel);
 	if (strcmp (panel->path, "/") != 0) {
 		if (mmc_panel_reserve (panel, 1)) {
 			mmc_panel_add (panel, "..", 'd');
@@ -206,26 +197,12 @@ static void mmc_panel_load_fs(RCore *core, MMCPanel *panel, MMCOrderMode orderin
 }
 
 static void mmc_panel_load_local(RCore *core, MMCPanel *panel, MMCOrderMode ordering_mode) {
-	int i, valid_count;
 	RList *files;
 	RListIter *iter;
 	const char *name;
 	char *fullpath;
 
-	if (panel->entries) {
-		for (i = 0; i < panel->count; i++) {
-			free (panel->entries[i]);
-		}
-		free (panel->entries);
-	}
-	free (panel->types);
-
-	panel->entries = NULL;
-	panel->types = NULL;
-	panel->count = 0;
-	panel->selected = 0;
-	panel->scroll_offset = 0;
-
+	mmc_panel_clear (panel);
 	if (strcmp (panel->path, "/") != 0 && strcmp (panel->path, "") != 0) {
 		if (mmc_panel_reserve (panel, 1)) {
 			mmc_panel_add (panel, "..", 'd');
@@ -234,15 +211,7 @@ static void mmc_panel_load_local(RCore *core, MMCPanel *panel, MMCOrderMode orde
 
 	files = r_sys_dir (panel->path);
 	if (files) {
-		valid_count = 0;
-		r_list_foreach (files, iter, name) {
-			if (!strcmp (name, ".") || !strcmp (name, "..")) {
-				continue;
-			}
-			valid_count++;
-		}
-
-		if (mmc_panel_reserve (panel, panel->count + valid_count)) {
+		if (mmc_panel_reserve (panel, panel->count + r_list_length (files))) {
 			r_list_foreach (files, iter, name) {
 				if (!strcmp (name, ".") || !strcmp (name, "..")) {
 					continue;

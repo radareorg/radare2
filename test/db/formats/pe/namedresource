@@ -1,8 +1,16 @@
-NAME=PE: corkami namedresource.exe - resource name
+NAME=PE: corkami namedresource.exe - resource name and type
 FILE=bins/pe/namedresource.exe
-CMDS=iuj~{0.name}
+CMDS=<<EOF
+iuj~{0.name}
+iuj~{0.type}
+iuj~{0.type_id}
+iuq
+EOF
 EXPECT=<<EOF
 RES
+TYPE
+null
+0x0040119e 45 TYPE RES
 EOF
 RUN
 

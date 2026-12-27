@@ -47,7 +47,7 @@ R_IPI void pager_color_line(RCons *cons, const char *line, RStrBuf *sb, RList *m
 	r_strbuf_append (sb, line + offset);
 }
 
-R_IPI void pager_printpage(RCons *cons, const char *line, int *index, RList **mla, int from, int to, int w) {
+R_IPI void pager_printpage(RCons *cons, const char *line, size_t *index, RList **mla, int from, int to, int w) {
 	int i;
 
 	r_cons_clear00 (cons);
@@ -114,7 +114,7 @@ R_IPI int pager_prev_match(int from, RList **mla) {
 	return from;
 }
 
-R_IPI bool pager_all_matches(const char *s, RRegex *rx, RList **mla, int *lines, int lcount) {
+R_IPI bool pager_all_matches(const char *s, RRegex *rx, RList **mla, size_t *lines, int lcount) {
 	bool res = false;
 	RRegexMatch m = {0};
 	int l;
@@ -157,39 +157,4 @@ R_IPI bool pager_all_matches(const char *s, RRegex *rx, RList **mla, int *lines,
 		free (clean);
 	}
 	return res;
-}
-
-R_IPI int *pager_splitlines(char *s, int *lines_count) {
-	int lines_size = 128;
-	int i, row = 0;
-
-	if (lines_size * sizeof (int) < lines_size) {
-		return NULL;
-	}
-	int *lines = (int *)malloc (lines_size * sizeof (int));
-	if (lines) {
-		lines[row++] = 0;
-		for (i = 0; s[i]; i++) {
-			if (row >= lines_size) {
-				int *tmp;
-				lines_size += 128;
-				if (lines_size * sizeof (int) < lines_size) {
-					free (lines);
-					return NULL;
-				}
-				tmp = realloc (lines, lines_size * sizeof (int));
-				if (!tmp) {
-					free (lines);
-					return NULL;
-				}
-				lines = tmp;
-			}
-			if (s[i] == '\n') {
-				s[i] = 0;
-				lines[row++] = i + 1;
-			}
-		}
-		*lines_count = row;
-	}
-	return lines;
 }

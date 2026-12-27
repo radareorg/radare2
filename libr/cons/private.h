@@ -4,11 +4,10 @@
 #include <r_util.h>
 
 R_IPI void pager_color_line(RCons *cons, const char *line, RStrBuf *p, RList *ml);
-R_IPI void pager_printpage(RCons *cons, const char *line, int *index, RList **mla, int from, int to, int w);
+R_IPI void pager_printpage(RCons *cons, const char *line, size_t *index, RList **mla, int from, int to, int w);
 R_IPI int pager_next_match(int from, RList **mla, int lcount);
 R_IPI int pager_prev_match(int from, RList **mla);
-R_IPI bool pager_all_matches(const char *s, RRegex *rx, RList **mla, int *lines, int lcount);
-R_IPI int *pager_splitlines(char *s, int *lines_count);
+R_IPI bool pager_all_matches(const char *s, RRegex *rx, RList **mla, size_t *lines, int lcount);
 R_IPI void pal_clone(RConsContext *ctx);
 R_IPI st8 r_cons_rgb_ansi16(ut8 r, ut8 g, ut8 b);
 R_IPI void cons_buffer_set(RConsContext *ctx, R_OWNED char * R_NULLABLE s);

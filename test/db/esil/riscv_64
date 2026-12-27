@@ -46,7 +46,7 @@ ar a6
 EOF
 EXPECT=<<EOF
 0x00000000
-0xffffffffff5af000
+0xff5af000
 0xffffffffffffff5a
 0xfffffffffffffff0
 EOF
@@ -67,11 +67,11 @@ EXPECT=<<EOF
 0x00000ff2
 EOF
 RUN
-NAME=riscv64 sraiw sign-extends a word loaded by lw
+NAME=riscv64 sraiw sign-extends a word loaded by lwu
 FILE=malloc://0x100
 ARGS=-a riscv -b 64
 CMDS=<<EOF
-wx 83250500 1bd51540
+wx 83650500 1bd51540
 ar a0=0x80
 wv4 0x80000000 @ 0x80
 aei
@@ -320,5 +320,159 @@ EXPECT=<<EOF
 0xfffffffffffffff9
 0xffffffffffffffff
 0x00000010
+EOF
+RUN
+
+NAME=RISC-V signed and unsigned comparisons use XLEN and signed immediates
+FILE=malloc://32
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+wx 3335b5003325b5001335f5ff
+aei
+ar a0=1
+ar a1=0x8000000000000000
+aes
+ar a0
+aes
+ar a0
+ar a0=-2
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000000
+0x00000001
+EOF
+RUN
+
+NAME=RISC-V XLEN and word register shifts use different masks
+FILE=malloc://32
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+wx 3395c50033d5c50033d5c5403b95c5003bd5c500
+aei
+ar a1=0x8000000080000001
+ar a2=65
+aes
+ar a0
+aes
+ar a0
+aes
+ar a0
+ar a2=32
+aes
+ar a0
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+0x100000002
+0x4000000040000000
+0xc000000040000000
+0xffffffff80000001
+0xffffffff80000001
+EOF
+RUN
+
+NAME=RV64 lw sign extends, lwu zero extends and lw x0 still reads
+FILE=malloc://64
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+wx 03a5050003e6050003a00500
+wx 01000080 @ 32
+aei
+ar a1=32
+aes
+ar a0
+aes
+ar a2
+ao @ 8~esil:
+EOF
+EXPECT=<<EOF
+0xffffffff80000001
+0x80000001
+esil: a1,0,+,[4],POP
+EOF
+RUN
+
+NAME=RISC-V neg, negw and sext.w aliases lift ESIL and types
+FILE=malloc://32
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+wx 3305b040 3b05b040 1b850500 0125
+ao 4~type:,esil:
+aei
+ar a1=7
+aes
+ar a0
+aes
+ar a0
+ar a1=0x100000007
+ar pc=4
+aes
+ar a0
+ar a1=0x100000005
+ar pc=8
+aes
+ar a0
+ar pc=12
+ar a0=0x80000000
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+type: sub
+esil: a1,0,-,a0,=
+type: sub
+esil: 0xffffffff,a1,&,0xffffffff,0,&,-,a0,=,32,a0,~=
+type: add
+esil: 0,0xffffffff,a1,&,+,a0,=,32,a0,~=
+type: add
+esil: 0,0xffffffff,a0,&,+,a0,=,32,a0,~=
+0xfffffffffffffff9
+0xfffffffffffffff9
+0xfffffffffffffff9
+0x00000005
+0xffffffff80000000
+EOF
+RUN
+
+NAME=RV64 c.addi16sp and c.li ESIL and stack adjustments
+FILE=malloc://32
+ARGS=-a riscv -b 64
+CMDS=<<EOF
+wx 3971 2161 1545 7d55 1b0101ff 7d31 130105ff
+ao 4~type:,esil:,stackop,stackptr
+ao 3 @ 8~stackptr
+aei
+ar sp=0x1000
+aes
+ar sp
+2aes
+ar sp
+ar a0
+aes
+ar a0
+EOF
+EXPECT=<<EOF
+type: add
+esil: -64,sp,+,sp,=
+stackop: inc
+stackptr: 64
+type: add
+esil: 64,sp,+,sp,=
+stackop: inc
+stackptr: -64
+type: mov
+esil: 5,a0,=
+type: mov
+esil: -1,a0,=
+stackptr: 16
+stackptr: 1
+0x00000fc0
+0x00001000
+0x00000005
+0xffffffffffffffff
 EOF
 RUN

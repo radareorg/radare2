@@ -1188,34 +1188,24 @@ static int seterr(struct parse *p, int e) {
 - allocset - allocate a set of characters for []
  */
 static cset *allocset(struct parse *p) {
-	int no = p->g->ncsets++;
-	size_t nc;
-	size_t nbytes;
-	cset *cs;
+	const int no = p->g->ncsets;
 	size_t css = (size_t)p->g->csetsize;
 	int i;
 
 	if (no >= p->ncsalloc) { /* need another column of space */
-		void *ptr;
-
-		p->ncsalloc += CHAR_BIT;
-		nc = p->ncsalloc;
-		if (nc % CHAR_BIT) {
-			goto nomem;
+		const int nc = p->ncsalloc + CHAR_BIT;
+		const size_t nbytes = nc / CHAR_BIT * css;
+		cset *sets = r_array_resize (p->g->sets, nc, sizeof (cset));
+		if (sets) {
+			p->g->sets = sets;
 		}
-		nbytes = nc / CHAR_BIT * css;
-
-		ptr = (cset *)realloc ((char *)p->g->sets, nc * sizeof (cset));
-		if (!ptr) {
-			goto nomem;
+		ut8 *setbits = sets? realloc (p->g->setbits, nbytes): NULL;
+		if (!setbits) {
+			SETERROR (R_REGEX_ESPACE);
+			return NULL;
 		}
-		p->g->sets = ptr;
-
-		ptr = (ut8 *)realloc ((char *)p->g->setbits, nbytes);
-		if (!ptr) {
-			goto nomem;
-		}
-		p->g->setbits = ptr;
+		p->g->setbits = setbits;
+		p->ncsalloc = nc;
 
 		for (i = 0; i < no; i++) {
 			p->g->sets[i].ptr = p->g->setbits + css *(i / CHAR_BIT);
@@ -1223,12 +1213,7 @@ static cset *allocset(struct parse *p) {
 
 		(void)memset ((char *)p->g->setbits + (nbytes - css), 0, css);
 	}
-	/* XXX should not happen */
-	if (!p->g->sets || !p->g->setbits) {
-		goto nomem;
-	}
-
-	cs = &p->g->sets[no];
+	cset *cs = &p->g->sets[p->g->ncsets++];
 	cs->ptr = p->g->setbits + css *((no) / CHAR_BIT);
 	cs->mask = 1 << ((no) % CHAR_BIT);
 	cs->hash = 0;
@@ -1236,13 +1221,6 @@ static cset *allocset(struct parse *p) {
 	cs->multis = NULL;
 
 	return cs;
-nomem:
-	R_FREE (p->g->sets);
-	R_FREE (p->g->setbits);
-
-	SETERROR (R_REGEX_ESPACE);
-	/* caller's responsibility not to do set ops */
-	return NULL;
 }
 
 /*
@@ -1560,7 +1538,7 @@ static void enlarge(struct parse *p, sopno size) {
 		return;
 	}
 
-	sp = (sop *)realloc (p->strip, size * sizeof (sop));
+	sp = (sop *)r_array_resize (p->strip, size, sizeof (sop));
 	if (!sp) {
 		SETERROR (R_REGEX_ESPACE);
 		return;
@@ -1574,7 +1552,7 @@ static void enlarge(struct parse *p, sopno size) {
  */
 static void stripsnug(struct parse *p, struct re_guts *g) {
 	g->nstates = p->slen;
-	g->strip = (sop *)realloc ((char *)p->strip, p->slen * sizeof (sop));
+	g->strip = (sop *)r_array_resize (p->strip, p->slen, sizeof (sop));
 	if (!g->strip) {
 		SETERROR (R_REGEX_ESPACE);
 		g->strip = p->strip;

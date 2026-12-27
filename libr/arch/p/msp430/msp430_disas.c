@@ -189,113 +189,61 @@ static int decode_emulation(ut16 instr, struct msp430_cmd *cmd) {
 	return ret;
 }
 
-/* return #byte of instruction */
+static void format_indexed(char *buf, size_t size, ut8 reg, ut16 offset) {
+	if (reg == MSP430_SR) {
+		snprintf (buf, size, "[0x%04x]", offset);
+	} else {
+		snprintf (buf, size, "[%s + 0x%x]", msp430_register_names[reg], offset);
+	}
+}
+
+static int decode_source(struct msp430_cmd *cmd, ut8 reg, ut8 mode, ut16 word) {
+	static const int cg2[] = { 0, 1, 2, -1 };
+	if (reg == MSP430_R3 || (reg == MSP430_SR && mode >= MSP430_INDIRECT)) {
+		int value = reg == MSP430_R3 ? cg2[mode] : mode == MSP430_INDIRECT ? 4 : 8;
+		cmd->has_immediate = true;
+		cmd->immediate = (ut16)value;
+		snprintf (cmd->operands, sizeof (cmd->operands), "%d", value);
+		return 2;
+	}
+	const char *name = msp430_register_names[reg];
+	switch (mode) {
+	case MSP430_DIRECT:
+		snprintf (cmd->operands, sizeof (cmd->operands), "%s", name);
+		break;
+	case MSP430_INDEXED:
+		format_indexed (cmd->operands, sizeof (cmd->operands), reg, word);
+		return 4;
+	case MSP430_INDIRECT:
+		snprintf (cmd->operands, sizeof (cmd->operands), "[%s]", name);
+		break;
+	case MSP430_INDIRECT_INC:
+		if (reg == MSP430_PC) {
+			cmd->has_immediate = true;
+			cmd->immediate = word;
+			snprintf (cmd->operands, sizeof (cmd->operands), "0x%04x", word);
+			return 4;
+		}
+		snprintf (cmd->operands, sizeof (cmd->operands), "[%s]+", name);
+		break;
+	}
+	return 2;
+}
+
 static int decode_addressing_mode(ut16 instr, ut16 op1, ut16 op2, struct msp430_cmd *cmd) {
-	int ret = 0, srcOperInCodeWord = 0;
-	ut16 op;
-	char dstbuf[16] = {0};
-
-	ut8 as = get_as(instr);
-	ut8 ad = get_ad(instr);
-	ut8 src = get_src(instr);
-	ut8 dst = get_dst(instr);
-
-	/* addressing mode of source operand */
-	switch (as) {
-	case 0:
-		switch (src) {
-		case MSP430_R3: /* CG2 */
-			snprintf (cmd->operands, sizeof (cmd->operands), "#0");
-			break;
-		default: /* register mode */
-			snprintf (cmd->operands, sizeof (cmd->operands), "%s", msp430_register_names[src]);
-		}
-		ret = 2;
-		break;
-	case 1:
-		ret = 4;
-		switch (src) {
-		case MSP430_PC: /* symbolic mode */
-			snprintf (cmd->operands, sizeof (cmd->operands), "0x%04x", op1);
-			srcOperInCodeWord = 1;
-			break;
-		case MSP430_R3: /* CG2 */
-			snprintf (cmd->operands, sizeof (cmd->operands), "%s", "#1");
-			ret = 2;
-			break;
-		case MSP430_SR: /* absolute mode */
-			snprintf (cmd->operands, sizeof (cmd->operands), "&0x%04x", op1);
-			srcOperInCodeWord = 1;
-			break;
-		default: /* indexed mode */
-			snprintf (cmd->operands, sizeof (cmd->operands), "0x%x(%s)", op1, msp430_register_names[src]);
-			srcOperInCodeWord = 1;
-		}
-		break;
-	case 2:
-		switch (src) {
-		case MSP430_SR: /* CG1 */
-			snprintf (cmd->operands, sizeof (cmd->operands), "#4");
-			break;
-		case MSP430_R3: /* CG2 */
-			snprintf (cmd->operands, sizeof (cmd->operands), "#2");
-			break;
-		default: /* indirect register mode */
-			snprintf (cmd->operands, sizeof (cmd->operands), "@%s", msp430_register_names[src]);
-		}
-		ret = 2;
-		break;
-	case 3:
-		ret = 2;
-		switch (src) {
-		case MSP430_SR: /* CG1 */
-			snprintf (cmd->operands, sizeof (cmd->operands), "#8");
-			break;
-		case MSP430_R3: /* CG2 */
-			snprintf (cmd->operands, sizeof (cmd->operands), "#-1");
-			break;
-		case MSP430_PC: /* immediate mode */
-			snprintf (cmd->operands, sizeof (cmd->operands), "#0x%04x", op1);
-			srcOperInCodeWord = 1;
-			ret = 4;
-			break;
-		default: /* indirect autoincrement mode */
-			snprintf (cmd->operands, sizeof (cmd->operands), "@%s+", msp430_register_names[src]);
-		}
-		break;
-	}
-
-	/* addressing mode of destination operand */
-	switch (ad) {
-	case 0: /* register mode */
-		snprintf (dstbuf, sizeof (dstbuf), ", %s", msp430_register_names[dst]);
-		break;
-	case 1:
-		/* check addr. mode of source operand */
-		if (srcOperInCodeWord != 0) {
-		    op = op2;
-		    ret = 6;
-		} else {
-		    op = op1;
-		    ret = 4;
-		}
-		switch (get_dst(instr)) {
-		case MSP430_PC: /* symbolic mode */
-			snprintf (dstbuf, sizeof (dstbuf), ", 0x%04x", op);
-			break;
-		case MSP430_SR: /* absolute mode */
-		    	snprintf (dstbuf, sizeof (dstbuf), ", &0x%04x", op);
-			break;
-		default: /* indexed mode */
-			snprintf (dstbuf, sizeof (dstbuf), ", 0x%x(%s)", op, msp430_register_names[dst]);
-		}
-		break;
-	}
-
+	int size = decode_source (cmd, get_src (instr), get_as (instr), op1);
+	ut8 dst = get_dst (instr);
 	size_t n = strlen (cmd->operands);
-	snprintf (cmd->operands + n, sizeof (cmd->operands) - n, "%s", dstbuf);
+	if (get_ad (instr)) {
+		cmd->operands[n++] = ',';
+		cmd->operands[n++] = ' ';
+		format_indexed (cmd->operands + n, sizeof (cmd->operands) - n, dst, size == 4 ? op2 : op1);
+		size += 2;
+	} else {
+		snprintf (cmd->operands + n, sizeof (cmd->operands) - n, ", %s", msp430_register_names[dst]);
+	}
 	decode_emulation (instr, cmd);
-	return ret;
+	return size;
 }
 
 static int decode_twoop_opcode(ut16 instr, ut16 op1, ut16 op2, struct msp430_cmd *cmd) {
@@ -338,78 +286,17 @@ static int get_oneop_opcode(ut16 instr) {
 
 static int decode_oneop_opcode(ut16 instr, ut16 op, struct msp430_cmd *cmd) {
 	int ret = 2;
-	ut8 as, opcode;
+	cmd->opcode = get_oneop_opcode (instr);
+	snprintf (cmd->instr, sizeof (cmd->instr), "%s", one_op_instrs[cmd->opcode]);
 
-	opcode = get_oneop_opcode(instr);
-
-	as = get_as(instr);
-
-	snprintf (cmd->instr, sizeof (cmd->instr), "%s", one_op_instrs[opcode]);
-
-	cmd->opcode = get_oneop_opcode(instr);
-
-	switch (get_oneop_opcode(instr)) {
+	switch (cmd->opcode) {
 	case MSP430_RRC:
 	case MSP430_SWPB:
 	case MSP430_RRA:
 	case MSP430_SXT:
 	case MSP430_PUSH:
 	case MSP430_CALL:
-		switch (as) {
-		case 0:
-			switch (get_dst(instr)) {
-			case MSP430_R3:
-				snprintf (cmd->operands, sizeof (cmd->operands), "#0");
-				break;
-			default:
-				snprintf (cmd->operands, sizeof (cmd->operands),
-						"%s", msp430_register_names[get_dst(instr)]);
-			}
-			ret = 2;
-			break;
-		case 1:
-			/* most of these instructions take another word as an immediate */
-			ret = 4;
-			switch (get_dst(instr)) {
-			case MSP430_R3:
-				snprintf (cmd->operands, sizeof (cmd->operands), "#1");
-				/* this is an unusual encoding in that there's no index word */
-				ret = 2;
-				break;
-			case MSP430_PC:
-				snprintf (cmd->operands, sizeof (cmd->operands), "0x%04x", op);
-				break;
-			case MSP430_SR:
-				snprintf (cmd->operands, sizeof (cmd->operands), "&0x%04x", op);
-				break;
-			default:
-				snprintf (cmd->operands, sizeof (cmd->operands),
-						"0x%x(%s)", op, msp430_register_names[get_dst(instr)]);
-			}
-
-			break;
-		case 2:
-			switch (get_dst(instr)) {
-			case MSP430_SR:
-				snprintf (cmd->operands, sizeof (cmd->operands), "#4");
-				break;
-			case MSP430_R3:
-				snprintf (cmd->operands, sizeof (cmd->operands), "#2");
-				break;
-			default:
-				snprintf (cmd->operands, sizeof (cmd->operands),
-						"@%s", msp430_register_names[get_dst(instr)]);
-			}
-
-			ret = 2;
-			break;
-		case 3:
-			snprintf (cmd->operands, sizeof (cmd->operands), "#0x%04x", op);
-			ret = 4;
-			break;
-		default:
-			ret = -1;
-		}
+		ret = decode_source (cmd, get_dst (instr), get_as (instr), op);
 		break;
 	case MSP430_RETI:
 		cmd->operands[0] = '\0';

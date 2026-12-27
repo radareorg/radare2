@@ -59,6 +59,7 @@ See [MUST.md](MUST.md) for the review guide.
   Compare values directly in comparators to avoid overflow from subtraction.
   Keep runtime checks active in release builds, where `R_RETURN_*` can
   compile out.
+- Do not change a size field before `realloc` and roll it back on failure.
 - Assign the result of `r_str_replace` because it can reallocate. Use
   `sdb_const_get` for borrows and avoid `sdb_fmt` in thread-safe code.
 

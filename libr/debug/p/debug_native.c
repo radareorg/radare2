@@ -1341,7 +1341,9 @@ static bool r_debug_native_kill(RDebug *dbg, int pid, int tid, int sig) {
 
 static bool r_debug_native_init(RDebug *dbg) {
 	dbg->current->plugin->desc = r_debug_desc_plugin_native;
-#if R2__WINDOWS__
+#if __riscv && __linux__
+	linux_riscv_init (dbg);
+#elif R2__WINDOWS__
 	r_w32_init ();
 	if (!dbg->user && dbg->iob.io->dbgwrap) {
 		dbg->user = (RW32Dw *)dbg->iob.io->dbgwrap;

@@ -366,25 +366,20 @@ R_API char *r_bp_list(RBreakpoint *bp, int rad) {
 }
 
 R_API RBreakpointItem *r_bp_item_new(RBreakpoint *bp) {
-	int i;
+	int i = 0;
 	/* find empty slot */
-	for (i = 0; i < bp->bps_idx_count; i++) {
-		if (!bp->bps_idx[i]) {
-			return (bp->bps_idx[i] = R_NEW0 (RBreakpointItem));
+	while (i < bp->bps_idx_count && bp->bps_idx[i]) {
+		i++;
+	}
+	if (i == bp->bps_idx_count) {
+		const int new_count = i + 16;
+		RBreakpointItem **newbps = r_array_resize (bp->bps_idx, new_count, sizeof (RBreakpointItem *));
+		if (!newbps) {
+			return NULL;
 		}
-	}
-	/* allocate new slot */
-	bp->bps_idx_count += 16;
-	RBreakpointItem **newbps = realloc (bp->bps_idx, bp->bps_idx_count * sizeof (RBreakpointItem*));
-	if (newbps) {
+		memset (newbps + i, 0, (new_count - i) * sizeof (RBreakpointItem *));
 		bp->bps_idx = newbps;
-	} else {
-		bp->bps_idx_count -= 16;
-		return NULL;
-	}
-	int j;
-	for (j = i; j < bp->bps_idx_count; j++) {
-		bp->bps_idx[j] = NULL;
+		bp->bps_idx_count = new_count;
 	}
 	return (bp->bps_idx[i] = R_NEW0 (RBreakpointItem));
 }

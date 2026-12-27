@@ -146,3 +146,18 @@ EXPECT=<<EOF
 alive
 EOF
 RUN
+
+NAME=test -x on Windows checks extension case-insensitively and requires file existence
+REQUIRE=windows
+FILE=malloc://512
+CMDS=<<EOF
+test -vx C:\Windows\System32\cmd.exe
+test -vx C:\Windows\System32\CMD.EXE
+test -vx C:\Windows\System32\r2_nonexistent_exec_test.exe
+EOF
+EXPECT=<<EOF
+found
+found
+not found
+EOF
+RUN

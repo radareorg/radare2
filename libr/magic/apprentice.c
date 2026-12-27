@@ -1046,7 +1046,7 @@ static bool parse(RMagic *ms, struct r_magic_entry **mentryp, ut32 *nmentryp, co
 		if (me->cont_count == me->max_count) {
 			struct r_magic *nm;
 			size_t cnt = me->max_count + ALLOC_CHUNK;
-			if (! (nm = realloc (me->mp, sizeof (*nm) * cnt))) {
+			if (! (nm = r_array_resize (me->mp, cnt, sizeof (*nm)))) {
 				__magic_file_oomem (ms, sizeof (*nm) * cnt);
 				return false;
 			}
@@ -1060,11 +1060,12 @@ static bool parse(RMagic *ms, struct r_magic_entry **mentryp, ut32 *nmentryp, co
 		if (*nmentryp == ms->maxmagic) {
 			struct r_magic_entry *mp;
 
-			ms->maxmagic += ALLOC_INCR;
-			if (! (mp = realloc (*mentryp, sizeof (*mp) * ms->maxmagic))) {
-				__magic_file_oomem (ms, sizeof (*mp) * ms->maxmagic);
+			const size_t maxmagic = ms->maxmagic + ALLOC_INCR;
+			if (! (mp = r_array_resize (*mentryp, maxmagic, sizeof (*mp)))) {
+				__magic_file_oomem (ms, sizeof (*mp) * maxmagic);
 				return false;
 			}
+			ms->maxmagic = maxmagic;
 			(void)memset (&mp[*nmentryp], 0, sizeof (*mp) * ALLOC_INCR);
 			*mentryp = mp;
 		}
