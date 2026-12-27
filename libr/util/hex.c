@@ -166,6 +166,7 @@ R_API char *r_hex_from_c_str(char *out, const char **code) {
 					const ut8 escaped = (ut8)*iter;
 					*out++ = abc[escaped >> 4];
 					*out++ = abc[escaped & 0xf];
+					break;
 				}
 				return NULL;
 			}
