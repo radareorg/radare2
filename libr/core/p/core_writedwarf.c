@@ -376,37 +376,24 @@ static RBuffer *create_macho_with_dwarf(RList *lines, RList *symbols) {
 	W(dwarf_filesz_off, &dwarf_segment_size, 8);
 
 	// Now prepare and patch symbol table info
-	{   // Build offsets for each symbol string in the string table
-		size_t sym_count = r_list_length (symbols);
-		ut32 *str_offsets = R_NEWS (ut32, sym_count);
-		if (!str_offsets && sym_count > 0) {
-			r_unref (buf);
-			return NULL;
-		}
-		ut32 cur_offset = 1;
+	{
 		RListIter *sit;
 		SymEntry *se;
-		int i = 0;
-		r_list_foreach (symbols, sit, se) {
-			str_offsets[i++] = cur_offset;
-			cur_offset += (ut32)strlen(se->symbol) + 1;
-		}
 		// Patch symbol table offset and count
 		ut32 symoff_val = (ut32)r_buf_size(buf);
 		W(symoff_field_off, &symoff_val, 4);
-		ut32 nsyms_val = (ut32)sym_count;
+		ut32 nsyms_val = r_list_length (symbols);
 		W(nsyms_field_off, &nsyms_val, 4);
 		// Emit nlist_64 entries
-		i = 0;
+		ut32 offset = 1;
 		r_list_foreach (symbols, sit, se) {
-			U32(str_offsets[i]);   // n_strx
+			U32(offset);   // n_strx
 			U8(0x0f);              // n_type = N_SECT | N_EXT
 			U8(0x01);              // n_sect = __text (1)
 			U16(0x0000);           // n_desc = 0
 			U64(se->addr);         // n_value = address
-			i++;
+			offset += strlen (se->symbol) + 1;
 		}
-		free (str_offsets);
 	}
 	// Emit string table
 	{
@@ -574,27 +561,19 @@ static RBuffer *create_elf_with_dwarf(RList *lines, RList *symbols) {
 	ut32 line_len = (ut32)(line_end - (line_len_off + 4)); W(line_len_off, &line_len, 4);
 	r_list_free(files); r_list_free(dirs);
 	// Symbol table
-	size_t sym_count = r_list_length (symbols);
-	ut32 *str_offsets = calloc (sizeof (ut32), sym_count);
-	ut32 cur_off = 1;
-	RListIter *sit; SymEntry *se; int i;
-	i = 0;
-	r_list_foreach (symbols, sit, se) {
-		str_offsets[i++] = cur_off;
-		cur_off += strlen (se->symbol) + 1;
-	}
+	RListIter *sit;
+	SymEntry *se;
 	ut64 symtab_off = r_buf_size (buf);
 	// NULL symbol
 	U32(0); U8(0); U8(0); U16(0); U64(0); U64(0);
-	i = 0;
+	ut32 offset = 1;
 	r_list_foreach (symbols, sit, se) {
-		U32(str_offsets[i]);
+		U32(offset);
 		U8(0x12); U8(0); U16(1); U64(se->addr); U64(1);
-		i++;
+		offset += strlen (se->symbol) + 1;
 	}
 	ut64 symtab_end = r_buf_size (buf);
 	ut32 symtab_sz = (ut32)(symtab_end - symtab_off);
-	free (str_offsets);
 	// String table
 	ut64 strtab_off = r_buf_size (buf);
 	U8(0);
