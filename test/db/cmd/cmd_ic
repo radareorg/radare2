@@ -1635,6 +1635,35 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=ic** prints ac commands and class names run nothing
+FILE=bins/java/Hello.class
+CMDS=<<EOF
+ic**
+'ic+Foo;s1;Bar.a|b
+.ic**
+s
+acl
+o bins/java/Main.class
+ob *
+ic** Main
+ic+qq
+ic** qq
+EOF
+EXPECT=<<EOF
+'ac Hello
+'acm Hello r2name_3c696e69743e 0x0000022b
+'acm Hello say 0x00000263
+'acm Hello main 0x000002aa
+0x22b
+Hello
+r2name_466f6f3b73313b426172
+'ac Main
+'acm Main r2name_3c696e69743e 0x00000389
+'acm Main main 0x000003b4
+'ac qq
+EOF
+RUN
+
 NAME=ic+ preserves UTF-8 class, field, base and selector names
 FILE=malloc://512
 ARGS=-e asm.flags.utf8=true

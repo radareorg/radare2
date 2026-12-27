@@ -1782,15 +1782,15 @@ static void cmd_ic(RCore *core, const char *input, PJ *pj, bool va) {
 	case ',':
 		mode = *lastchar;
 		if (lastchar > input && cmd == *lastchar) {
-			cmd = 'Q';
+			cmd = (cmd == '*')? 0: 'Q';
 		}
 		break;
 	default:
 		mode = 0;
 		break;
 	}
-	const bool is_superquiet = strstr (input, "qq");
 	const bool is_doublerad = strstr (input, "**");
+	const bool is_superquiet = !is_doublerad && strstr (input, "qq");
 	switch (cmd) {
 	// help message
 	case '?': // "ic?"
