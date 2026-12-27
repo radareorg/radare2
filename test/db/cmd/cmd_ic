@@ -1061,6 +1061,8 @@ FILE=malloc://512
 CMDS=ic?~List
 EXPECT=<<EOF
 | ic                        List classes, methods and fields (icj for json)
+| ic*                       List classes, methods and fields in r2 commands
+| ic** [klass]              List classes and methods as 'ac' and 'acm' commands
 | icc [lang]                List classes, methods and fields in Header Format
 | iccj                      List classes, methods and fields in JSON format
 | iccl[j]                   List supported icc languages
@@ -1661,6 +1663,25 @@ r2name_466f6f3b73313b426172
 'acm Main r2name_3c696e69743e 0x00000389
 'acm Main main 0x000003b4
 'ac qq
+EOF
+RUN
+
+NAME=ic with qq in the class name
+FILE=bins/java/Hello.class
+CMDS=<<EOF
+ic qq
+ic+qq
+ic qq
+icg qq
+?e --
+icqq
+EOF
+EXPECT=<<EOF
+class qq
+'agn qq
+--
+Hello
+qq
 EOF
 RUN
 
