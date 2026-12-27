@@ -411,7 +411,7 @@ static RCoreHelpMessage help_msg_r = {
 	"rx", "", "display file size in hexadecimal",
 //
 	"r2" ," [file]", "launch r2 (same for rax2, rasm2, ...)",
-	"r2pm", " [...]", "run r2pm's main",
+	"r2pm", " [...]", "run r2pm (-V for visual mode)",
 	"rabin2", " [...]", "run rabin2's main",
 	"radare2", " [...]", "run radare2's main",
 	"radiff2", " [...]", "run radiff2's main",
@@ -2784,7 +2784,9 @@ static bool cmd_r2cmd(RCore *core, const char *_input) {
 	char *input = r_str_newf ("r%s", _input);
 	int rc = 0;
 
-	if (r_str_startswith (input, "r2.")) {
+	if (!strcmp (input, "r2pm-V")) {
+		rc = __runMain (core->cons, core->r_main_r2pm, "r2pm -V");
+	} else if (r_str_startswith (input, "r2.")) {
 		r_core_cmdf (core, "'js console.log(r2.%s)", input + 3);
 	} else {
 		const struct {

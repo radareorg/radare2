@@ -373,6 +373,7 @@ static const MenuItem edit_items[] = {
 };
 
 static const MenuItem tools_items[] = {
+	{ "Package Manager", "Browse and manage r2pm packages", packages_cb },
 	{ "Calculator", "Open the expression calculator", calculator_cb },
 	{ "Assembler", "Open the assembler helper", r2_assembler_cb },
 	{ "--", NULL, NULL },

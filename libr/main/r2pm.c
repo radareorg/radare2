@@ -70,6 +70,7 @@ static const char *helpmsg =
 	" -ui <pkgname>     uninstall + install\n"
 	" -U                download/initialize or update database (-f for a clean clone)\n"
 	" -UU               same as -U but upgrade all installed packages\n"
+	" -V [filter]       browse, install and remove packages visually\n"
 	" -v                show version\n";
 
 typedef struct r_r2pm_t {
@@ -480,41 +481,6 @@ static int r2pm_upgrade(const R2Pm *r2pm) {
 		R_LOG_INFO ("No packages to upgrade");
 	}
 	return rc? 1: 0;
-}
-
-static char *r2pm_list(int mode) {
-	char *path = r2pm_pkgdir ();
-	RList *files = r_sys_dir (path);
-	free (path);
-	if (!files) {
-		return NULL;
-	}
-	r_list_sort (files, (RListComparator)strcmp);
-	PJ *pj = NULL;
-	RStrBuf *sb = NULL;
-	if (mode == 'j') {
-		pj = pj_new ();
-		pj_a (pj);
-	} else {
-		sb = r_strbuf_new ("");
-	}
-	RListIter *iter;
-	const char *file;
-	r_list_foreach (files, iter, file) {
-		if (*file != '.') {
-			if (pj) {
-				pj_s (pj, file);
-			} else {
-				r_strbuf_appendf (sb, "%s\n", file);
-			}
-		}
-	}
-	r_list_free (files);
-	if (pj) {
-		pj_end (pj);
-		return pj_drain (pj);
-	}
-	return r_strbuf_drain (sb);
 }
 
 static bool download(const char *url, const char *outfile);
@@ -2240,26 +2206,48 @@ static bool r2pm_pkg_supported(RList *platforms) {
 	return supported;
 }
 
-static char *r2pm_search(const char *grep, int mode, bool all) {
-	char *path = r2pm_dbdir ();
+static void add_package_row(RTable *table, const char *pkgdir, const char *file, RList *platforms, const char *desc, bool binary) {
+	if (!r_str_is_printable (file)) {
+		return;
+	}
+	char *marker = r_file_new (pkgdir, file, NULL);
+	char *platform = r_str_list_join (platforms, " ");
+	char *description = r_str_escape_utf8_keep_printable (desc, false, false);
+	char *systems = r_str_escape_utf8_keep_printable (r_str_get (platform), false, false);
+	r_table_add_row (table, file, r_file_exists (marker)? "yes": "-", binary? "yes": "-",
+		r_str_get (systems), r_str_get (description), NULL);
+	free (systems);
+	free (description);
+	free (platform);
+	free (marker);
+}
+
+static int r2pm_list(RCons *cons, const R2Pm *pm, const char *grep, RTable *table) {
+	char *path = pm->search? r2pm_dbdir (): r2pm_pkgdir ();
 	RList *files = r_sys_dir (path);
 	if (!files) {
 		free (path);
-		return NULL;
+		return 1;
 	}
 	r_list_sort (files, (RListComparator)strcmp);
+	char *pkgdir = table? r2pm_pkgdir (): NULL;
+	PJ *pj = pm->json? pj_new (): NULL;
+	if (pj) {
+		pj_a (pj);
+	}
+	bool found = false;
 	RListIter *iter;
 	const char *file;
-	PJ *pj = NULL;
-	RStrBuf *sb = NULL;
-	if (mode == 'j') {
-		pj = pj_new ();
-		pj_a (pj);
-	} else {
-		sb = r_strbuf_new ("");
-	}
 	r_list_foreach (files, iter, file) {
 		if (*file == '.') {
+			continue;
+		}
+		if (!pm->search) {
+			if (pj) {
+				pj_s (pj, file);
+			} else {
+				r_cons_println (cons, file);
+			}
 			continue;
 		}
 		char *pkgpath = r_file_new (path, file, NULL);
@@ -2273,8 +2261,12 @@ static char *r2pm_search(const char *grep, int mode, bool all) {
 		}
 		RList *platforms = r2pm_pkg_platforms (data);
 		bool supported = r2pm_pkg_supported (platforms);
-		if (all || supported) {
-			if (pj) {
+		if (pm->all || supported) {
+			found = true;
+			bool binary = (table || pj) && (strstr (data, R2PM_BINSTALL) || strstr (data, R2PM_BINSTALL_WINDOWS));
+			if (table) {
+				add_package_row (table, pkgdir, file, platforms, desc, binary);
+			} else if (pj) {
 				pj_o (pj);
 				pj_ks (pj, "name", file);
 				pj_ks (pj, "desc", desc);
@@ -2285,11 +2277,11 @@ static char *r2pm_search(const char *grep, int mode, bool all) {
 					pj_s (pj, platform);
 				}
 				pj_end (pj);
-				pj_kb (pj, "binary", strstr (data, R2PM_BINSTALL) || strstr (data, R2PM_BINSTALL_WINDOWS));
+				pj_kb (pj, "binary", binary);
 				pj_kb (pj, "supported", supported);
 				pj_end (pj);
 			} else {
-				r_strbuf_appendf (sb, "%-20s%s%s\n", file, supported? "": "[unsupported] ", desc);
+				r_cons_printf (cons, "%-20s%s%s\n", file, supported? "": "[unsupported] ", desc);
 			}
 		}
 		r_list_free (platforms);
@@ -2298,12 +2290,16 @@ static char *r2pm_search(const char *grep, int mode, bool all) {
 	}
 	r_list_free (files);
 	free (path);
+	free (pkgdir);
 	if (pj) {
 		pj_end (pj);
-		return pj_drain (pj);
+		r_cons_print (cons, pj_string (pj));
+		pj_free (pj);
 	}
-	return r_strbuf_drain (sb);
+	return pm->search && !found;
 }
+
+#include "r2pm_visual.inc.c"
 
 static void r2pm_envhelp(void) {
 	int r2pm_log_level = r_sys_getenv_asint ("R2_LOG_LEVEL");
@@ -2402,6 +2398,14 @@ R_API int r_main_r2pm(int argc, const char **argv) {
 	}
 	free (wd);
 #endif
+	if (argc >= 2 && !strcmp (argv[1], "-V")) {
+		if (argc > 3) {
+			R_LOG_ERROR ("Usage: r2pm -V [filter]");
+			return r_main_cons_fini (cons, own_cons, 1);
+		}
+		int rc = r2pm_visual (cons, own_cons, argc == 3? argv[2]: "");
+		return r_main_cons_fini (cons, own_cons, rc);
+	}
 	int level = r_sys_getenv_asint ("R2_LOG_LEVEL");
 	if (level > 0) {
 		r_log_set_level (level);
@@ -2595,21 +2599,7 @@ R_API int r_main_r2pm(int argc, const char **argv) {
 	}
 	int res = -1;
 	if (r2pm.search) {
-		char *s = r2pm_search (argv[opt.ind], r2pm.json? 'j': 0, r2pm.all);
-		if (s) {
-			if (*s) {
-				r_cons_print (cons, s);
-				if (own_cons) {
-					r_cons_flush (cons);
-				}
-				res = r2pm.json && !strcmp (s, "[]");
-			} else {
-				res = 1;
-			}
-			free (s);
-		} else {
-			res = 1;
-		}
+		res = r2pm_list (cons, &r2pm, argv[opt.ind], NULL);
 	} else if (r2pm.info) {
 		res = r2pm_info ();
 	} else if (r2pm.doc) {
@@ -2627,16 +2617,7 @@ R_API int r_main_r2pm(int argc, const char **argv) {
 	} else if (r2pm.clean) {
 		res = r2pm_clean (targets);
 	} else if (r2pm.list) {
-		char *s = r2pm_list (r2pm.json? 'j': 0);
-		if (s) {
-			r_cons_print (cons, s);
-			if (own_cons) {
-				r_cons_flush (cons);
-			}
-			res = 0;
-		} else {
-			res = 1;
-		}
+		res = r2pm_list (cons, &r2pm, NULL, NULL);
 	}
 	if (r2pm.reload) {
 		RListIter *iter;

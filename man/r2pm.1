@@ -5,7 +5,7 @@
 .Nd Radare2 Package Manager
 .Sh SYNOPSIS
 .Nm r2pm
-.Op Fl AabcdeHhijlpqrRstuUvw
+.Op Fl AabcdeHhijlpqrRstuUvVw
 .Op Ar pkgs...
 .Sh DESCRIPTION
 The package manager for Radare2, allowing installation, update, uninstallation, and discovery of plugins and tools.
@@ -101,6 +101,36 @@ Uninstall + install
 Download/initialize or update database (-f for a clean clone)
 .It Fl UU
 Same as -U but upgrade all installed packages
+.It Fl V Op Ar filter
+Browse supported packages in a terminal.
+From radare2, run
+.Cm r2pm -V
+or select Package Manager from the Tools menu in visual panels.
+Use Tab and Shift-Tab to cycle forward and backward between All,
+Installed and Binary.
+Move with the arrow keys or j/k and press Enter for details.
+Press / to filter by name, description or platform, and x to clear.
+Prefix the search term with
+.Cm name: , desc: , platform: , installed:
+or
+.Cm binary:
+to restrict the search to one field.
+For example,
+.Cm r2pm -V desc:debug
+matches descriptions containing debug, ignoring case.
+Press i to install or update, b to install a binary, u to uninstall,
+U to update the database or r to refresh.
+Space toggles the mark in the left column and X clears all marks.
+With marks, i, b and u apply to every marked package, including those
+hidden by the current tab or filter.
+Otherwise they apply to the highlighted package.
+Refreshing the catalog clears marks.
+Database updates start immediately.
+Package changes require confirmation, including uninstallation when
+the installation record is missing.
+The terminal shows the operation's output and result.
+Press ? for help or q to return.
+Without an interactive terminal, print the filtered table once.
 .It Fl v
 Show version
 .El

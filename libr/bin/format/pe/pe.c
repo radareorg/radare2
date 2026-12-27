@@ -3281,25 +3281,22 @@ static void _parse_resource_directory(RBinPEObj *pe, Pe_image_resource_directory
 		}
 		if (type == PE_RESOURCE_ENTRY_VERSION) {
 			char key[64];
-			int counter = 0;
-			Sdb *sdb = sdb_new0 ();
+			// shared by the version resources of all the languages
+			Sdb *sdb = sdb_ns (pe->kv, "vs_version_info", 1);
 			if (!sdb) {
 				free (data);
-				sdb_free (sdb);
 				continue;
 			}
 			PE_DWord data_paddr = PE_(va2pa) (pe, data->OffsetToData);
 			if (!data_paddr) {
 				R_LOG_WARN ("bad RVA in resource data entry");
 				free (data);
-				sdb_free (sdb);
 				continue;
 			}
 			PE_DWord cur_paddr = data_paddr;
 			if ((cur_paddr & 0x3) != 0) {
 				R_LOG_WARN ("not aligned version info address");
 				free (data);
-				sdb_free (sdb);
 				continue;
 			}
 			while (cur_paddr < (data_paddr + data->Size) && cur_paddr < pe->size) {
@@ -3307,7 +3304,7 @@ static void _parse_resource_directory(RBinPEObj *pe, Pe_image_resource_directory
 				if (!vs_VersionInfo) {
 					break;
 				}
-				snprintf (key, 30, "VS_VERSIONINFO%d", counter++);
+				snprintf (key, sizeof (key), "VS_VERSIONINFO%d", (int)ls_length (sdb->ns));
 				sdb_ns_set (sdb, key, Pe_r_bin_store_resource_version_info (vs_VersionInfo));
 				if (vs_VersionInfo->wLength < 1) {
 					// Invalid version length
@@ -3317,8 +3314,6 @@ static void _parse_resource_directory(RBinPEObj *pe, Pe_image_resource_directory
 				free_VS_VERSIONINFO (vs_VersionInfo);
 				align32 (cur_paddr);
 			}
-			sdb_ns_set (pe->kv, "vs_version_info", sdb);
-			sdb_free (sdb);
 		}
 		r_pe_resource *rs = R_NEW0 (r_pe_resource);
 		/* Compare compileTimeStamp to resource timestamp to figure out if DOS date or POSIX date */

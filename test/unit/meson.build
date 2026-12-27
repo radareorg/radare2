@@ -51,6 +51,7 @@ if get_option('enable_tests')
     'core_task',
     'debruijn',
     'debug',
+    'debug_evm',
     'debug_liveness',
     'debug_session',
     'diff',
@@ -131,7 +132,14 @@ if get_option('enable_tests')
     if test == 'bin_demangle'
       test_inc += java_inc
     endif
-    exe = executable('test_@0@'.format(test), 'test_@0@.c'.format(test),
+    test_sources = ['test_@0@.c'.format(test)]
+    test_args = []
+    if test == 'debug_evm' and not debug_plugins.contains('evm')
+      test_sources += ['../../libr/debug/p/debug_evm.c']
+      test_args += ['-DR2_PLUGIN_INCORE=1', '-DTEST_LOAD_EVM=1']
+    endif
+    exe = executable('test_@0@'.format(test), test_sources,
+      c_args: test_args,
       include_directories: test_inc,
       dependencies: [
         r_util_dep,

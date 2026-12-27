@@ -136,6 +136,7 @@ static int write_hex_cb(void *user);
 static int assemble_cb(void *user);
 static int fill_cb(void *user);
 static void init_menu_screen_settings_layout(void *_core, const char *parent);
+static int packages_cb(void *user);
 static int calculator_cb(void *user);
 static int r2_assembler_cb(void *user);
 static int shell_r2_cb(void *user);
