@@ -19,6 +19,26 @@ static ut8 byte_at(RCore *core, ut64 addr) {
 	return b;
 }
 
+static bool test_index_grows(void) {
+	RBreakpoint *bp = r_bp_new ();
+	const int count = 40;
+	int i;
+	for (i = 0; i < count; i++) {
+		RBreakpointItem *b = r_bp_item_new (bp);
+		mu_assert_notnull (b, "new item");
+		mu_assert_ptreq (r_bp_get_index (bp, i), b, "item stored in its slot");
+	}
+	mu_assert_eq (bp->bps_idx_count, 48, "index grows in steps of 16");
+	for (i = count; i < bp->bps_idx_count; i++) {
+		mu_assert_null (r_bp_get_index (bp, i), "new slots are empty");
+	}
+	for (i = 0; i < count; i++) {
+		free (bp->bps_idx[i]);
+	}
+	r_bp_free (bp);
+	mu_end;
+}
+
 static bool test_patch_before_continue(void) {
 	RCore *core = setup (0x11);
 	RBreakpoint *bp = core->dbg->bp;
@@ -87,6 +107,7 @@ static bool test_partial_patch_updates_saved_bytes(void) {
 }
 
 int main(int argc, char **argv) {
+	mu_run_test (test_index_grows);
 	mu_run_test (test_patch_before_continue);
 	mu_run_test (test_clear_keeps_uninstalled_patch);
 	mu_run_test (test_patch_matching_breakpoint_bytes);

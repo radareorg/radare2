@@ -103,64 +103,57 @@ static void mmc_update_colors(MMCState *state) {
 	}
 }
 
-static void mmc_panel_free(MMCPanel *panel) {
+static void mmc_panel_clear(MMCPanel *panel) {
 	int i;
-	if (panel->entries) {
-		for (i = 0; i < panel->count; i++) {
-			free (panel->entries[i]);
-		}
-		free (panel->entries);
+	for (i = 0; i < panel->count; i++) {
+		free (panel->entries[i]);
 	}
-	free (panel->types);
+	R_FREE (panel->entries);
+	R_FREE (panel->types);
+	panel->count = 0;
+	panel->selected = 0;
+	panel->scroll_offset = 0;
+}
+
+static void mmc_panel_free(MMCPanel *panel) {
+	mmc_panel_clear (panel);
 	free (panel->path);
 }
 
+static void mmc_panel_add(MMCPanel *panel, const char *name, char type) {
+	const int new_count = panel->count + 1;
+	char **entries = r_array_resize (panel->entries, new_count, sizeof (char *));
+	if (!entries) {
+		return;
+	}
+	panel->entries = entries;
+	char *types = realloc (panel->types, new_count);
+	if (!types) {
+		return;
+	}
+	panel->types = types;
+	entries[panel->count] = strdup (name);
+	types[panel->count] = type;
+	panel->count = new_count;
+}
+
 static void mmc_panel_load_fs(RCore *core, MMCPanel *panel, MMCOrderMode ordering_mode) {
-	int i, start_idx = 0, fs_count, idx;
 	RList *list;
 	RListIter *iter;
 	RFSFile *file;
 	RFSRoot *root;
 	char *base, *ls;
 
-	if (panel->entries) {
-		for (i = 0; i < panel->count; i++) {
-			free (panel->entries[i]);
-		}
-		free (panel->entries);
-	}
-	free (panel->types);
-
-	panel->entries = NULL;
-	panel->types = NULL;
-	panel->count = 0;
-	panel->selected = 0;
-	panel->scroll_offset = 0;
-
+	mmc_panel_clear (panel);
 	if (strcmp (panel->path, "/") != 0) {
-		panel->count = 1;
-		panel->entries = R_NEWS (char *, 1);
-		panel->types = R_NEWS (char, 1);
-		panel->entries[0] = strdup ("..");
-		panel->types[0] = 'd';
-		start_idx = 1;
+		mmc_panel_add (panel, "..", 'd');
 	}
 
 	list = r_fs_dir (core->fs, panel->path, UT64_MAX, r_config_get_i (core->config, "fs.view"));
-	if (list) {
-		fs_count = r_list_length (list);
-		panel->count += fs_count;
-		panel->entries = realloc (panel->entries, sizeof (char *) * panel->count);
-		panel->types = realloc (panel->types, panel->count);
-
-		idx = start_idx;
-		r_list_foreach (list, iter, file) {
-			panel->entries[idx] = strdup (file->name);
-			panel->types[idx] = file->type;
-			idx++;
-		}
-		r_list_free (list);
+	r_list_foreach (list, iter, file) {
+		mmc_panel_add (panel, file->name, file->type);
 	}
+	r_list_free (list);
 
 	r_list_foreach (core->fs->roots, iter, root) {
 		if (!strncmp (panel->path, root->path, strlen (panel->path))) {
@@ -171,11 +164,7 @@ static void mmc_panel_load_fs(RCore *core, MMCPanel *panel, MMCOrderMode orderin
 				*ls = 0;
 			}
 			if (!strcmp (panel->path, base)) {
-				panel->count++;
-				panel->entries = realloc (panel->entries, sizeof (char *) * panel->count);
-				panel->types = realloc (panel->types, panel->count);
-				panel->entries[panel->count - 1] = strdup (root->path);
-				panel->types[panel->count - 1] = 'm';
+				mmc_panel_add (panel, root->path, 'm');
 			}
 			free (base);
 		}
@@ -185,62 +174,26 @@ static void mmc_panel_load_fs(RCore *core, MMCPanel *panel, MMCOrderMode orderin
 }
 
 static void mmc_panel_load_local(RCore *core, MMCPanel *panel, MMCOrderMode ordering_mode) {
-	int i, start_idx = 0, valid_count, idx;
 	RList *files;
 	RListIter *iter;
 	const char *name;
 	char *fullpath;
 
-	if (panel->entries) {
-		for (i = 0; i < panel->count; i++) {
-			free (panel->entries[i]);
-		}
-		free (panel->entries);
-	}
-	free (panel->types);
-
-	panel->entries = NULL;
-	panel->types = NULL;
-	panel->count = 0;
-	panel->selected = 0;
-	panel->scroll_offset = 0;
-
+	mmc_panel_clear (panel);
 	if (strcmp (panel->path, "/") != 0 && strcmp (panel->path, "") != 0) {
-		panel->count = 1;
-		panel->entries = R_NEWS (char *, 1);
-		panel->types = R_NEWS (char, 1);
-		panel->entries[0] = strdup ("..");
-		panel->types[0] = 'd';
-		start_idx = 1;
+		mmc_panel_add (panel, "..", 'd');
 	}
 
 	files = r_sys_dir (panel->path);
-	if (files) {
-		valid_count = 0;
-		r_list_foreach (files, iter, name) {
-			if (!strcmp (name, ".") || !strcmp (name, "..")) {
-				continue;
-			}
-			valid_count++;
+	r_list_foreach (files, iter, name) {
+		if (!strcmp (name, ".") || !strcmp (name, "..")) {
+			continue;
 		}
-
-		panel->count += valid_count;
-		panel->entries = realloc (panel->entries, sizeof (char *) * panel->count);
-		panel->types = realloc (panel->types, panel->count);
-
-		idx = start_idx;
-		r_list_foreach (files, iter, name) {
-			if (!strcmp (name, ".") || !strcmp (name, "..")) {
-				continue;
-			}
-			panel->entries[idx] = strdup (name);
-			fullpath = r_str_newf ("%s/%s", panel->path, name);
-			panel->types[idx] = r_file_is_directory (fullpath)? 'd': 'f';
-			free (fullpath);
-			idx++;
-		}
-		r_list_free (files);
+		fullpath = r_str_newf ("%s/%s", panel->path, name);
+		mmc_panel_add (panel, name, r_file_is_directory (fullpath)? 'd': 'f');
+		free (fullpath);
 	}
+	r_list_free (files);
 
 	mmc_panel_sort (panel, ordering_mode);
 }

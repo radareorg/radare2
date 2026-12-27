@@ -49,10 +49,12 @@ for conventions, and [DONT.md](DONT.md) for review pitfalls.
 - Use `R_OWNED`, `R_UNOWNED`, and `R_TRANSIENT` according to
   [the ownership guide](../borrow.md). Document how to release owned results,
   what ends a borrow, and who owns a conditional transfer on failure.
-- Validate signed sizes before conversion and keep the original pointer
-  until `realloc` succeeds. Release owned resources on every exit. Call
-  NULL-safe destructors directly, use `R_FREE` when the cleared pointer
-  will be read later, and drain builders when transferring their output.
+- When growing a buffer, compute the new size once in a local, `realloc` into
+  a temporary, and update the pointer and size fields only after success.
+- Validate signed sizes before conversion. Release owned resources on every
+  exit. Call NULL-safe destructors directly, use `R_FREE` when the cleared
+  pointer will be read later, and drain builders when transferring their
+  output.
 - Let the registry own attachment and removal, including its reference.
   Complete updates before callbacks when their contract permits. If a
   callback can end a borrow, hold a reference when you need the object

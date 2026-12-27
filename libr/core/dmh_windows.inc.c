@@ -510,30 +510,16 @@ static PDEBUG_BUFFER InitHeapInfo(RDebug *dbg, DWORD mask) {
 	return NULL;
 }
 
-#define GROW_BLOCKS()\
-	if (allocated <= count * sizeof (HeapBlockBasicInfo)) {\
-		SIZE_T old_alloc = allocated;\
-		allocated *= 2;\
-		PVOID tmp = blocks;\
-		blocks = realloc (blocks, allocated);\
-		if (!blocks) {\
-			blocks = tmp;\
-			goto err;\
-		}\
-		memset ((BYTE *)blocks + old_alloc, 0, old_alloc);\
-	}
-
-#define GROW_PBLOCKS()\
-	if (*allocated <= *count * sizeof (HeapBlockBasicInfo)) {\
-		SIZE_T old_alloc = *allocated;\
-		*allocated *= 2;\
-		PVOID tmp = *blocks;\
-		tmp = realloc (*blocks, *allocated);\
+#define GROW_BLOCKS(blocks, allocated, count, onfail)\
+	if ((allocated) <= (count) * sizeof (HeapBlockBasicInfo)) {\
+		const SIZE_T new_alloc = (allocated) * 2;\
+		PVOID tmp = realloc ((blocks), new_alloc);\
 		if (!tmp) {\
-			return false;\
+			onfail;\
 		}\
-		*blocks = tmp;\
-		memset ((BYTE *)(*blocks) + old_alloc, 0, old_alloc);\
+		memset ((BYTE *)tmp + (allocated), 0, new_alloc - (allocated));\
+		(blocks) = tmp;\
+		(allocated) = new_alloc;\
 	}
 
 static bool __lfh_segment_loop(HANDLE h_proc, PHeapBlockBasicInfo *blocks, SIZE_T *allocated, WPARAM lfhKey, WPARAM *count, WPARAM first, WPARAM next) {
@@ -551,7 +537,7 @@ static bool __lfh_segment_loop(HANDLE h_proc, PHeapBlockBasicInfo *blocks, SIZE_
 					&subsegment.BlockBitmap, sizeof (WPARAM), NULL);
 			}
 			if (subsegment.BlockBitmap[0] & mask) {
-				GROW_PBLOCKS ();
+				GROW_BLOCKS (*blocks, *allocated, *count, return false);
 				WPARAM off = (WPARAM)subsegment.BlockOffsets.FirstBlockOffset + l * (WPARAM)subsegment.BlockOffsets.BlockSize;
 				(*blocks)[*count].address = next + off;
 				(*blocks)[*count].size = subsegment.BlockOffsets.BlockSize;
@@ -617,7 +603,7 @@ static bool GetSegmentHeapBlocks(RDebug *dbg, HANDLE h_proc, PVOID heapBase, PHe
 		RStack *s = r_stack_new (segheapHeader.LargeReservedPages);
 		PRTL_BALANCED_NODE curr = segheapHeader.LargeAllocMetadata.Root;
 		do { // while (!r_stack_is_empty(s));
-			GROW_PBLOCKS ();
+			GROW_BLOCKS (*blocks, *allocated, *count, return false);
 			while (curr) {
 				r_stack_push (s, curr);
 				ReadProcessMemory (h_proc, curr, node, sizeof (RTL_BALANCED_NODE), &bytesRead);
@@ -657,7 +643,7 @@ static bool GetSegmentHeapBlocks(RDebug *dbg, HANDLE h_proc, PVOID heapBase, PHe
 				if ((pageSegment.DescArray[j].RangeFlags &
 					(PAGE_RANGE_FLAGS_FIRST | PAGE_RANGE_FLAGS_ALLOCATED)) ==
 					(PAGE_RANGE_FLAGS_FIRST | PAGE_RANGE_FLAGS_ALLOCATED)) {
-					GROW_PBLOCKS ();
+					GROW_BLOCKS (*blocks, *allocated, *count, return false);
 					(*blocks)[*count].address = currPageSegment + j * 0x1000;
 					(*blocks)[*count].size = (WPARAM)pageSegment.DescArray[j].UnitSize * 0x1000;
 					(*blocks)[*count].flags = SEGMENT_HEAP_BLOCK | BACKEND_BLOCK | 1;
@@ -680,7 +666,7 @@ static bool GetSegmentHeapBlocks(RDebug *dbg, HANDLE h_proc, PVOID heapBase, PHe
 						vsChunk.Sizes.HeaderBits ^= from ^ RtlpHpHeapGlobal;
 						WPARAM sz = vsChunk.Sizes.UnsafeSize * sizeof (HEAP_VS_CHUNK_HEADER);
 						if (vsChunk.Sizes.Allocated) {
-							GROW_PBLOCKS ();
+							GROW_BLOCKS (*blocks, *allocated, *count, return false);
 							(*blocks)[*count].address = from;
 							(*blocks)[*count].size = sz;
 							(*blocks)[*count].flags = VS_BLOCK | SEGMENT_HEAP_BLOCK | 1;
@@ -767,7 +753,7 @@ static PDEBUG_BUFFER GetHeapBlocks(DWORD pid, RDebug *dbg) {
 			HEAP_VIRTUAL_ALLOC_ENTRY vAlloc;
 			ReadProcessMemory (h_proc, entry, &vAlloc, sizeof (HEAP_VIRTUAL_ALLOC_ENTRY), &bytesRead);
 			DecodeHeapEntry (dbg, &heapHeader, &vAlloc.BusyBlock);
-			GROW_BLOCKS ();
+			GROW_BLOCKS (blocks, allocated, count, goto err);
 			blocks[count].address = (WPARAM)entry;
 			blocks[count].flags = 1 | ((vAlloc.BusyBlock.Flags | NT_BLOCK | LARGE_BLOCK) & ~2ULL);
 			blocks[count].size = vAlloc.ReserveSize;
@@ -833,7 +819,7 @@ static PDEBUG_BUFFER GetHeapBlocks(DWORD pid, RDebug *dbg) {
 						}
 						// Only if block is busy
 						if (*(bitmap + offset) & mask) {
-							GROW_BLOCKS ();
+							GROW_BLOCKS (blocks, allocated, count, goto err);
 							WPARAM off = userdata.EncodedOffsets.FirstAllocationOffset + sz * j;
 							from = (WPARAM)subsegment.UserBlocks + off;
 							ReadProcessMemory (h_proc, (PVOID)from, &heapEntry, sz_entry, &bytesRead);
@@ -883,7 +869,7 @@ next_subsegment:
 
 				SIZE_T real_sz = heapEntry.Size * sz_entry;
 
-				GROW_BLOCKS ();
+				GROW_BLOCKS (blocks, allocated, count, goto err);
 				PHeapBlockExtraInfo extra = R_NEW0 (HeapBlockExtraInfo);
 				extra->granularity = sizeof (HEAP_ENTRY);
 				extra->segment = (WPARAM)segment.BaseAddress;

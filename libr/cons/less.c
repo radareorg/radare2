@@ -27,7 +27,6 @@ R_API int r_cons_less_str(RCons * R_NONNULL cons, const char * R_NONNULL str, co
 	}
 
 	const bool in_help = str == r_cons_less_help;
-	int lines_count = 0;
 	RRegex *rx = NULL;
 	int w, h, ch, to, ui = 1, from = 0, i;
 	int ret = 0;
@@ -43,12 +42,14 @@ R_API int r_cons_less_str(RCons * R_NONNULL cons, const char * R_NONNULL str, co
 		free (ostr);
 		return 0;
 	}
-	int *lines = pager_splitlines (p, &lines_count);
+	size_t count = 0;
+	size_t *lines = r_str_split_lines (p, &count);
 	if (!lines) {
 		free (p);
 		free (ostr);
 		return 0;
 	}
+	const int lines_count = count;
 	RList **mla = calloc (lines_count, sizeof (RList *));
 	if (!mla) {
 		free (p);

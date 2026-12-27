@@ -2819,14 +2819,15 @@ R_API char **r_str_argv(const char *cmdline, int *_argc) {
 		args[args_current++] = '\0';
 		argv[argc++] = strdup (&args[arg_begin]);
 		if (argc >= argv_len) {
-			argv_len *= 2;
-			char **tmp = r_array_resize (argv, argv_len, sizeof (char *));
+			const int new_len = argv_len * 2;
+			char **tmp = r_array_resize (argv, new_len, sizeof (char *));
 			if (!tmp) {
 				free (args);
 				free (argv);
 				return NULL;
 			}
 			argv = tmp;
+			argv_len = new_len;
 		}
 		arg_begin = args_current;
 	} while (cmdline[cmdline_current++] != '\0');

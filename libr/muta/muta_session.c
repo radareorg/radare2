@@ -70,13 +70,19 @@ R_API bool r_muta_session_end(RMutaSession *ms, const ut8 *buf, int len) {
 // TODO: internal api?? used from plugins? TODO: use r_buf here
 R_API int r_muta_session_append(RMutaSession *ms, const ut8 *buf, int len) {
 	R_RETURN_VAL_IF_FAIL (ms && ms->result && buf, -1);
-	if (ms->result->output_len + len > ms->result->output_size) {
-		ms->result->output_size += 4096 + len;
-		ms->result->output = realloc (ms->result->output, ms->result->output_size);
+	RMutaResult *res = ms->result;
+	if (res->output_len + len > res->output_size) {
+		const int new_size = res->output_size + 4096 + len;
+		ut8 *output = realloc (res->output, new_size);
+		if (!output) {
+			return -1;
+		}
+		res->output = output;
+		res->output_size = new_size;
 	}
-	memcpy (ms->result->output + ms->result->output_len, buf, len);
-	ms->result->output_len += len;
-	return ms->result->output_len;
+	memcpy (res->output + res->output_len, buf, len);
+	res->output_len += len;
+	return res->output_len;
 }
 
 R_API ut8 *r_muta_session_get_output(RMutaSession *ms, int *size) {
