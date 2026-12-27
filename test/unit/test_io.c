@@ -582,7 +582,46 @@ bool test_r_io_overlay(void) {
 	mu_end;
 }
 
+typedef struct {
+	ut64 at;
+	const char *bytes;
+	ut64 check_at;
+	const char *expect;
+} TreebufStep;
+
+bool test_r_io_treebuf(void) {
+	// write then read back, holes are never part of a chunk
+	const TreebufStep steps[] = {
+		{ 0, "0123456789", 0, "0123456789" },
+		{ 20, "abcdefghij", 20, "abcdefghij" },
+		{ 8, "XY", 0, "01234567XY" },
+		{ 17, "pqdefg", 17, "pqdefgdefghij" },
+		{ 10, "........", 10, "........qd" },
+		{ 8, "zz", 10, "........qd" },
+		{ 0, "01234567zz........pqdefg", 0, "01234567zz........pqdefg" },
+	};
+	RIO *io = r_io_new ();
+	RIODesc *desc = r_io_open_nomap (io, "treebuf://", R_PERM_RW, 0);
+	mu_assert_notnull (desc, "open treebuf");
+	ut8 buf[32];
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (steps); i++) {
+		const size_t len = strlen (steps[i].bytes);
+		mu_assert_eq (r_io_desc_write_at (desc, steps[i].at, (const ut8 *)steps[i].bytes, len), len, "write");
+		memset (buf, 0, sizeof (buf));
+		r_io_desc_read_at (desc, steps[i].check_at, buf, strlen (steps[i].expect));
+		mu_assert_memeq (buf, steps[i].expect, strlen (steps[i].expect), "read back");
+	}
+	memset (buf, 0, sizeof (buf));
+	mu_assert_eq (r_io_desc_read_at (desc, 100, buf, 8), 8, "read past the last chunk");
+	mu_assert_eq (buf[0], 0, "unwritten bytes are not filled with chunk data");
+	r_io_desc_close (desc);
+	r_io_free (io);
+	mu_end;
+}
+
 int all_tests(void) {
+	mu_run_test (test_r_io_treebuf);
 #if R2__UNIX__ && !__wasi__
 	mu_run_test (test_r_io_content);
 #endif
