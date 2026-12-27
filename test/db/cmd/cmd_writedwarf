@@ -20,14 +20,36 @@ NAME=writedwarf elf output
 FILE=malloc://1
 CMDS=<<EOF
 af+ 0x1000 sym.main
+af+ 0x2000 sym.longer_name
+af+ 0x3000 sym.end
 writedwarf -elf .writedwarf_test.elf
 o .writedwarf_test.elf
 i~format[1]
-is~sym.main~?
+is~sym.[6]
 rm .writedwarf_test.elf
 EOF
 EXPECT=<<EOF
 elf64
-1
+sym.main
+sym.longer_name
+sym.end
+EOF
+RUN
+
+NAME=writedwarf Mach-O string offsets
+FILE=malloc://1
+CMDS=<<EOF
+af+ 0x1000 sym.main
+af+ 0x2000 sym.longer_name
+af+ 0x3000 sym.end
+writedwarf -mac .writedwarf_test.mac
+o .writedwarf_test.mac
+is~sym.[6]
+rm .writedwarf_test.mac
+EOF
+EXPECT=<<EOF
+sym.main
+sym.longer_name
+sym.end
 EOF
 RUN
