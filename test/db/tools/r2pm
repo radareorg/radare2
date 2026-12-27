@@ -874,3 +874,30 @@ uninstall-subdir
 EOF
 EXPECT_ERR=
 RUN
+
+NAME=r2pm visual table filters on supported package metadata
+FILE=malloc://512
+CMDS=<<EOF
+%R2PM_DBDIR=scripts/r2pm/radare2-pm/db
+%R2PM_PLATFORM=windows
+%R2PM_OFFLINE=1
+%XDG_DATA_HOME=scripts/r2pm
+r2pm -V name:WINBATCH~winbatch~?
+r2pm -V desc:winbatch~winbatch~?
+r2pm -V desc:NaTiVe~winbatch~?
+r2pm -V platform:WINDOWS~winbatch~?
+r2pm -V binary:yes~winenv~?
+r2pm -V batch~winbatch~?
+r2pm-V~Description~?
+EOF
+EXPECT=<<EOF
+1
+0
+1
+1
+0
+1
+1
+EOF
+EXPECT_ERR=
+RUN

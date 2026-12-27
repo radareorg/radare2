@@ -454,6 +454,14 @@ static void init_menu_screen_settings_layout(void *_core, const char *parent) {
 	r_panels_init_menu_config ((RCore *)_core, parent, menus_settings_screen, R_ARRAY_SIZE (menus_settings_screen), screen_value_items);
 }
 
+static int packages_cb(void *user) {
+	RCore *core = (RCore *)user;
+	r_core_cmd0 (core, "r2pm -V");
+	r_cons_set_raw (core->cons, true);
+	r_cons_show_cursor (core->cons, false);
+	return 0;
+}
+
 static int calculator_cb(void *user) {
 	RCore *core = (RCore *)user;
 	for (;;) {
