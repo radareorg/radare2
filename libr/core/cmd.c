@@ -3752,7 +3752,7 @@ R_API int r_core_cmd_pipe(RCore *core, char *radare_cmd, char *shell_cmd) {
 	return ret;
 }
 
-static void set_tmp_evals(RCore *core, const char *str, RConfigHold *hold) {
+static void set_tmp_evals(RCore *core, const char *str, RConfigHold *hold, const char **saved_cc) {
 	char *s = strdup (str);
 	if (!s) {
 		return;
@@ -3769,6 +3769,8 @@ static void set_tmp_evals(RCore *core, const char *str, RConfigHold *hold) {
 			if (r_config_get (core->config, kv)) {
 				if (!strcmp (kv, "asm.arch")) {
 					r_config_hold (hold, "asm.bits", NULL);
+				} else if (!*saved_cc && !strcmp (kv, "anal.cc")) {
+					*saved_cc = ((RCorePriv *)core->priv)->saved_cc;
 				}
 				r_config_hold (hold, kv, NULL);
 				r_config_set (core->config, kv, eq + 1);
@@ -4645,6 +4647,7 @@ static int r_core_cmd_subst_i(RCore *core, RCmdContext *context, char *cmd, char
 	ut64 tmpbsz = core->blocksize;
 	char *blocksize_sep = NULL;
 	RConfigHold *cholder = NULL;
+	const char *saved_cc = NULL;
 	bool tmp_arch_set = false;
 	bool tmp_bits_set = false;
 	bool flgspc_changed = false;
@@ -5539,7 +5542,7 @@ repeat_arroba:
 				}
 				break;
 			case 'e': // "@e:"
-				set_tmp_evals (core, ptr + 2, cholder);
+				set_tmp_evals (core, ptr + 2, cholder, &saved_cc);
 				break;
 			case 'm': // "@m:"
 				if (ptr[1] != ':') {
@@ -5880,6 +5883,9 @@ beach:
 	if (!r_config_hold_isempty (cholder)) {
 		r_list_reverse (cholder->list);
 		r_config_hold_restore (cholder);
+		if (saved_cc) {
+			((RCorePriv *)core->priv)->saved_cc = saved_cc;
+		}
 	}
 	r_config_hold_free (cholder);
 	if (flgspc_changed) {

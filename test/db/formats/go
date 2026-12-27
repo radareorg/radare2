@@ -79,6 +79,21 @@ amd64
 EOF
 RUN
 
+NAME=Temporary anal.cc preserves the default before Go buildinfo
+FILE=bins/elf/go-cdetect
+CMDS=<<EOF
+e anal.cc @e:anal.cc=ms
+e anal.cc
+o bins/elf/ls
+e anal.cc
+EOF
+EXPECT=<<EOF
+ms
+golang
+amd64
+EOF
+RUN
+
 NAME=Explicit calling convention overrides Go buildinfo
 FILE=bins/elf/go-cdetect
 ARGS=-e anal.cc=ms
