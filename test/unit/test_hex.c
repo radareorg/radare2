@@ -244,6 +244,28 @@ bool test_r_hex_from_code_array(void) {
 	mu_end;
 }
 
+bool test_r_hex_from_code_strings(void) {
+	const char *tests[][2] = {
+		{ "char *s = /* \"x\" */\"A\" /* \"x\" */ \"B\" // \"x\"\n\"C\";", "414243" },
+		{ "char *s = \"A\" \\\n\"B\"", "4142" },
+		{ "char *a = \"x\", *b = \"y\";", "78" },
+		{ "char *s = \"A\" \"\\q\";", NULL },
+		{ "int a[] = /* c */{1,2};", "0102" },
+		{ "s = # (\"x\"\n'a'\n'b'", "61" },
+		{ "s = 'a' # c\n'b'", "61" },
+		{ "s = ('a' # c\r\n # d\n b'b')", "6162" },
+		{ "s = 'a' '\\q'", NULL },
+	};
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (tests); i++) {
+		char *r = r_hex_from_code (tests[i][0]);
+		mu_assert_nullable_streq (r, tests[i][1], tests[i][0]);
+		free (r);
+	}
+
+	mu_end;
+}
+
 bool test_r_hex_from_code_truncated(void) {
 	// heap copies so reads past the terminator are caught by asan
 	char *s = strdup ("\"ab");
@@ -387,6 +409,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_hex_from_code);
 	mu_run_test (test_r_hex_no_code);
 	mu_run_test (test_r_hex_from_code_array);
+	mu_run_test (test_r_hex_from_code_strings);
 	mu_run_test (test_r_hex_from_code_truncated);
 	mu_run_test (test_str2bin_alloc);
 	mu_run_test (test_str2bin_dup);

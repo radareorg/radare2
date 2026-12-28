@@ -68,8 +68,7 @@ static char *hex_from_str(char *out, const char **code, bool py) {
 		r_hex_from_byte (out, ch);
 		out += 2;
 	}
-	// leave code at the last closing quote
-	*code = *iter? iter + nquotes - 1: iter;
+	*code = *iter? iter + nquotes: iter;
 	return out;
 }
 
@@ -116,39 +115,33 @@ static char *hex_from_array(char *out, const char *code, bool py) {
 	return *code == close? out: NULL;
 }
 
-R_API char* r_hex_from_py(const char *code) {
-	R_RETURN_VAL_IF_FAIL (code, NULL);
+// convert the first array or string assigned in the code
+static char *hex_from_assign(const char *code, bool py) {
 	char * const ret = malloc (strlen (code) * 2 + 1);
 	if (!ret) {
 		return NULL;
 	}
-	*ret = '\0';
 	char *out = ret;
-	const char *tmp_code = strchr (code, '=');
-	if (tmp_code) {
-		code = tmp_code;
+	const char *opens = py? "['\"": "{\"";
+	const char *assign = strchr (code, '=');
+	if (assign) {
+		code = assign;
 	}
-	const char *start = code;
-	for (; *code && *code != '[' && *code != '\''
-	  && *code != '"'; code++) {
-		code = skip_comment (code, true);
-		if (!*code) {
-			break;
-		}
+	// python strings need parentheses to span lines
+	bool multiline = !py;
+	while (*code && !strchr (opens, *code)) {
+		multiline |= *code == '(';
+		const char *next = skip_comment (code, py);
+		code = next == code? code + 1: next;
 	}
-	if (*code == '[') {
-		out = hex_from_array (out, code, true);
-	}
-	// adjacent literals are a single string, but need parentheses to span lines
-	const bool paren = memchr (start, '(', code - start);
-	const char *skip = paren? " \t\r\nb": " \tb";
-	while (out && (*code == '"' || *code == '\'')) {
-		out = hex_from_str (out, &code, true);
-		code += *code? 1: 0;
-		code += strspn (code, skip);
-		while (paren && *code == '#') {
-			code = skip_comment (code, true);
-			code += strspn (code, skip);
+	if (*code == *opens) {
+		out = hex_from_array (out, code, py);
+	} else {
+		// adjacent literals are a single string
+		const char *gap = multiline? " \t\r\n\\b": " \tb";
+		while (out && *code && strchr (opens + 1, *code)) {
+			out = hex_from_str (out, &code, py);
+			code = skip_gap (code, gap, py);
 		}
 	}
 	if (!out) {
@@ -159,6 +152,11 @@ R_API char* r_hex_from_py(const char *code) {
 	return ret;
 }
 
+R_API char *r_hex_from_py(const char *code) {
+	R_RETURN_VAL_IF_FAIL (code, NULL);
+	return hex_from_assign (code, true);
+}
+
 /* convert:
  *    char *foo = "\x41\x23\x42\x1b";
  * into:
@@ -166,43 +164,7 @@ R_API char* r_hex_from_py(const char *code) {
  */
 R_API char *r_hex_from_c(const char *code) {
 	R_RETURN_VAL_IF_FAIL (code, NULL);
-	char * const ret = malloc (strlen (code) * 2 + 1);
-	if (!ret) {
-		return NULL;
-	}
-	*ret = '\0';
-	char *out = ret;
-	const char *tmp_code = strchr (code, '=');
-	if (tmp_code) {
-		code = tmp_code;
-	}
-	for (; *code != '\0' && *code != '{' && *code != '"'; code++) {
-		code = skip_comment (code, false);
-		if (!*code) {
-			break;
-		}
-	}
-	if (*code == '{') {
-		out = hex_from_array (out, code, false);
-	} else if (*code == '"') {
-		const char *s1, *s2;
-		s1 = code;
-		do {
-			code = s1;
-			out = hex_from_str (out, &code, false);
-			if (!out || !*code) {
-				break;
-			}
-			s1 = strchr (code + 1, '"');
-			s2 = strchr (code + 1, ';');
-		} while (s1 && s2 && (s1 <= s2));
-	}
-	if (!out) {
-		free (ret);
-		return NULL;
-	}
-	*out = '\0';
-	return ret;
+	return hex_from_assign (code, false);
 }
 
 R_API char *r_hex_from_js(const char *code) {
@@ -236,7 +198,7 @@ R_API char *r_hex_no_code(const char *code) {
 	char *out = ret;
 	do {
 		out = hex_from_str (out, &code, false);
-		code = *code? strchr (code + 1, '"'): NULL;
+		code = strchr (code, '"');
 	} while (out && code);
 	if (!out) {
 		free (ret);
