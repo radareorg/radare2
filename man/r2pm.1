@@ -65,6 +65,10 @@ JSON output. Requires
 or
 .Fl v .
 Search objects include a
+.Va type
+string, an optional
+.Va category
+string, a
 .Va platforms
 array of strings, a
 .Va binary
@@ -266,6 +270,22 @@ Shared library extension for plugins (so, dylib or dll)
 User plugin directory, regardless of
 .Fl g
 .El
+.Sh PACKAGE CLASSIFICATION
+Recipes can declare one category and one type after
+.Ic R2PM_DESC .
+.Bd -literal -offset indent
+R2PM_CATEGORY "Analysis"
+R2PM_TYPE "Plugin"
+.Ed
+.Pp
+Categories are Decompilers, Debugging, Interfaces, Languages, Architectures,
+Analysis, Extensions and Tools.
+Types are Plugin, Program, Library and Other.
+Names are case-sensitive.
+Database scans warn about unknown or repeated declarations.
+Search JSON omits a missing or invalid category and reports
+.Sy Other
+for a missing or invalid type.
 .Sh PACKAGE PLATFORMS
 Packages can declare their supported operating systems or runtimes with a
 space-separated list, optionally enclosed in double quotes:

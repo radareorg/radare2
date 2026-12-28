@@ -40,8 +40,30 @@ mkdir -p /tmp/r2pm-platform-json-r2r
 r2pm -qjs r2only
 rmrf /tmp/r2pm-platform-json-r2r
 EOF
-EXPECT=[{"name":"r2only","desc":"portable r2","platforms":["r2"],"binary":false,"supported":true}]
+EXPECT=[{"name":"r2only","desc":"portable r2","type":"Other","platforms":["r2"],"binary":false,"supported":true}]
 EXPECT_ERR=
+RUN
+
+NAME=r2pm classification and validation
+FILE=malloc://512
+CMDS=<<EOF
+rmrf /tmp/r2pm-classification-r2r
+mkdir -p /tmp/r2pm-classification-r2r
+!printf 'R2PM_BEGIN\nR2PM_DESC "demo"\nR2PM_CATEGORY "Analysis"\nR2PM_TYPE Plugin\nR2PM_PLATFORMS "r2"\nR2PM_END\n' > /tmp/r2pm-classification-r2r/good
+!printf 'R2PM_BEGIN\nR2PM_DESC "demo"\nR2PM_CATEGORY "Analysi"\nR2PM_TYPE "Unknown"\nR2PM_PLATFORMS "r2"\nR2PM_END\n' > /tmp/r2pm-classification-r2r/bad
+!printf 'R2PM_BEGIN\nR2PM_DESC "demo"\nR2PM_CATEGORY Tools\nR2PM_CATEGORY Analysis\nR2PM_TYPE Program\nR2PM_PLATFORMS "r2"\nR2PM_END\n' > /tmp/r2pm-classification-r2r/duplicate
+%R2PM_DBDIR=/tmp/r2pm-classification-r2r
+%R2PM_OFFLINE=1
+%R2PM_PLATFORM=r2
+r2pm -js
+rmrf /tmp/r2pm-classification-r2r
+EOF
+EXPECT=[{"name":"bad","desc":"demo","type":"Other","platforms":["r2"],"binary":false,"supported":true},{"name":"duplicate","desc":"demo","type":"Program","platforms":["r2"],"binary":false,"supported":true},{"name":"good","desc":"demo","type":"Plugin","category":"Analysis","platforms":["r2"],"binary":false,"supported":true}]
+EXPECT_ERR=<<EOF
+WARN: bad: invalid R2PM_CATEGORY 'Analysi'
+WARN: bad: invalid R2PM_TYPE 'Unknown'
+WARN: duplicate: duplicate R2PM_CATEGORY
+EOF
 RUN
 
 NAME=r2pm r2 platform install and uninstall

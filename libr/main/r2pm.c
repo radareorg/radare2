@@ -2071,6 +2071,64 @@ static int r2pm_uninstall(RList *targets, bool global) {
 	return rc;
 }
 
+typedef struct {
+	const char *category;
+	const char *type;
+} PackageMetadata;
+
+static const char *package_field(const char *pkg, const char *data, const char *token, const char *const *allowed) {
+	const char *value = NULL;
+	const char *line = data;
+	size_t size = strlen (token);
+	while ((line = strstr (line, token))) {
+		line += size;
+		if (*line && !IS_WHITESPACE (*line)) {
+			continue;
+		}
+		if (value) {
+			R_LOG_WARN ("%s: duplicate %s", pkg, token + 1);
+			return NULL;
+		}
+		value = line;
+	}
+	if (!value) {
+		return NULL;
+	}
+	value += strspn (value, " \t");
+	size_t len = strcspn (value, "\n");
+	while (len && IS_WHITESPACE (value[len - 1])) {
+		len--;
+	}
+	if (len >= 2 && *value == '"' && value[len - 1] == '"') {
+		value++;
+		len -= 2;
+	}
+	for (; *allowed; allowed++) {
+		if (strlen (*allowed) == len && !strncmp (*allowed, value, len)) {
+			return *allowed;
+		}
+	}
+	R_LOG_WARN ("%s: invalid %s '%.*s'", pkg, token + 1, (int)R_MIN (len, 80), value);
+	return NULL;
+}
+
+static PackageMetadata package_metadata(const char *pkg, const char *data) {
+	static const char *const categories[] = {
+		"Decompilers", "Debugging", "Interfaces", "Languages",
+		"Architectures", "Analysis", "Extensions", "Tools", NULL
+	};
+	static const char *const types[] = { "Plugin", "Program", "Library", "Other", NULL };
+	PackageMetadata meta = { NULL, "Other" };
+	if (data) {
+		meta.category = package_field (pkg, data, "\nR2PM_CATEGORY", categories);
+		const char *type = package_field (pkg, data, "\nR2PM_TYPE", types);
+		if (type) {
+			meta.type = type;
+		}
+	}
+	return meta;
+}
+
 static bool is_valid_package(const char *dbdir, const char *pkg) {
 	if (*pkg == '.') {
 		return false;
@@ -2080,6 +2138,7 @@ static bool is_valid_package(const char *dbdir, const char *pkg) {
 	free (path);
 	if (data) {
 		r_str_normalize_newlines (data);
+		package_metadata (pkg, data);
 	}
 #if R2__WINDOWS__
 	bool valid = data && (strstr (data, R2PM_INSTALL_R2)
@@ -2280,6 +2339,7 @@ static int r2pm_list(RCons *cons, const R2Pm *pm, const char *grep, PackageRows 
 		char *data = r_file_slurp (pkgpath, NULL);
 		free (pkgpath);
 		char *desc = data? r2pm_parse (data, "\nR2PM_DESC ", TT_VALUE): NULL;
+		PackageMetadata meta = package_metadata (file, data);
 		if (!desc || (R_STR_ISNOTEMPTY (grep) && !r_str_casestr (file, grep) && !r_str_casestr (desc, grep))) {
 			free (desc);
 			free (data);
@@ -2296,6 +2356,10 @@ static int r2pm_list(RCons *cons, const R2Pm *pm, const char *grep, PackageRows 
 				pj_o (pj);
 				pj_ks (pj, "name", file);
 				pj_ks (pj, "desc", desc);
+				pj_ks (pj, "type", meta.type);
+				if (meta.category) {
+					pj_ks (pj, "category", meta.category);
+				}
 				pj_ka (pj, "platforms");
 				RListIter *platform_iter;
 				const char *platform;
