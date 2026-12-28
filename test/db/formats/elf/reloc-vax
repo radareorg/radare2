@@ -1,0 +1,28 @@
+NAME=vax relocations are listed
+FILE=bins/elf/netbsd-vax-hello
+CMDS=<<EOF
+ir
+EOF
+EXPECT=<<EOF
+vaddr      paddr      type   ntype name
+---------------------------------------
+0x000207ac 0x000007ac SET_32 21    _exit
+0x000207b0 0x000007b0 SET_32 21    __syscall
+0x000207b4 0x000007b4 SET_32 21    exit
+0x000207b8 0x000007b8 SET_32 21    atexit
+0x000207bc 0x000007bc SET_32 21    puts
+0x000207c0 0x000007c0 SET_32 21    _libc_init
+0x000207c8 0x000007c8 SET_32 20    _Jv_RegisterClasses
+0x000207cc 0x000007cc SET_32 20    __register_frame_info
+EOF
+RUN
+
+NAME=vax copy relocations are listed
+FILE=bins/elf/netbsd-vax-adventure
+CMDS=<<EOF
+ir~0x00037f40
+EOF
+EXPECT=<<EOF
+0x00037f40 0x00037f40 ADD_32 19    __sF
+EOF
+RUN
