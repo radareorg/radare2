@@ -234,6 +234,7 @@ R_API char *r_hex_from_js(const char *code) {
 	if (!end) {
 		return NULL;
 	}
+	// strings are expected to contain base64
 	int len = 0;
 	ut8 *buf = r_base64_decode_dyn (start + 1, end - start - 1, &len, true);
 	char *out = len > 0? r_hex_bin2strdup (buf, len): NULL;
