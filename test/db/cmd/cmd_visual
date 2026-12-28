@@ -1371,3 +1371,30 @@ EXPECT=<<EOF
 0x40
 EOF
 RUN
+
+NAME=panels preserve scr.wheel and respect changes inside the session
+FILE=malloc://512
+TIMEOUT=10
+CMDS=<<EOF
+e scr.wheel=false
+<Q
+v @e:scr.interactive=true > /dev/null
+e scr.wheel
+<!Qq
+V @e:scr.interactive=true > /dev/null
+e scr.wheel
+e scr.wheel=true
+<Q
+v @e:scr.interactive=true > /dev/null
+e scr.wheel
+<:e scr.wheel=false\nQ
+v @e:scr.interactive=true > /dev/null
+e scr.wheel
+EOF
+EXPECT=<<EOF
+false
+false
+true
+false
+EOF
+RUN

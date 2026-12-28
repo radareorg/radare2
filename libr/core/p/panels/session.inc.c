@@ -41,7 +41,7 @@ static void panels_process(RCore *core, RPanels *panels) {
 	r_cons_set_interactive (core->cons, true);
 	r_core_visual_showcursor (core, false);
 repeat:
-	r_cons_enable_mouse (core->cons, true);
+	r_cons_enable_mouse (core->cons, r_config_get_b (core->config, "scr.wheel"));
 	core->panels = panels;
 	core->cons->event_resize = NULL; // avoid running old event with new data
 	core->cons->event_data = core;
@@ -795,7 +795,6 @@ exit:
 
 static void panels_open(RCore *core) {
 	core->visual.fromVisual = core->vmode;
-	r_config_set_b (core->config, "scr.wheel", true);
 	RPanelsRoot *panels_root = core->panels_root;
 	if (panels_root) {
 		const char *pdc_now = r_config_get (core->config, "cmd.pdc");

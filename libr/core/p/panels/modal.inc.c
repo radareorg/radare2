@@ -117,7 +117,7 @@ static int r_panels_define_readchar(RCore *core, const char **lines) {
 	cons->event_resize = NULL;
 	cons->event_data = &modal;
 	cons->event_resize = r_panels_define_resize;
-	r_cons_enable_mouse (cons, true);
+	r_cons_enable_mouse (cons, r_config_get_b (core->config, "scr.wheel"));
 	while (!modal.failed && r_panels_define_draw (&modal)) {
 		int raw = r_cons_readchar (cons);
 		if (raw == -1 || raw == 3) {
@@ -308,7 +308,7 @@ static int r_panels_vmark_modal(RCore *core) {
 	cons->event_resize = NULL;
 	cons->event_data = &modal;
 	cons->event_resize = r_panels_mark_resize;
-	r_cons_enable_mouse (cons, true);
+	r_cons_enable_mouse (cons, r_config_get_b (core->config, "scr.wheel"));
 	while (!modal.failed && r_panels_mark_draw (&modal)) {
 		int raw = r_cons_readchar (cons);
 		if (raw == -1) {
