@@ -674,6 +674,11 @@ static RBinReloc *reloc_convert(ELFOBJ* eo, RBinElfReloc *rel, ut64 got_addr, RV
 		case R_386_8:        ADD(8,  0); break;
 		case R_386_PC8:      ADD(8, -(st64)P); break;
 		case R_386_COPY:     ADD(32, 0); break; // XXX: copy symbol at runtime
+		// tls slots hold an offset or a module id, filled in at load time
+		case R_386_TLS_TPOFF:    ADD(32, 0); break;
+		case R_386_TLS_TPOFF32:  ADD(32, 0); break;
+		case R_386_TLS_DTPMOD32: ADD(32, 0); break;
+		case R_386_TLS_DTPOFF32: ADD(32, 0); break;
 		case R_386_IRELATIVE:
 			r->is_ifunc = true;
 			SET (32);
@@ -699,6 +704,9 @@ static RBinReloc *reloc_convert(ELFOBJ* eo, RBinElfReloc *rel, ut64 got_addr, RV
 		case R_X86_64_8:         ADD(8,  0); break;
 		case R_X86_64_PC8:       ADD(8, -(st64)P); break;
 		case R_X86_64_GOTPCREL:  ADD(64, got_addr - P); break;
+		// the relaxed forms write a 32-bit pc-relative offset to the got slot
+		case R_X86_64_GOTPCRELX:
+		case R_X86_64_REX_GOTPCRELX: ADD(32, got_addr - P); break;
 		case R_X86_64_COPY:      ADD(64, 0); break; // XXX: copy symbol at runtime
 		case R_X86_64_IRELATIVE: r->is_ifunc = true; SETP (); break;
 		case R_X86_64_TPOFF64:   ADD(64, 0); break;
