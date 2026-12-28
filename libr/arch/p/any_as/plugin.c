@@ -40,16 +40,14 @@ static bool as_encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
 		return res > 0;
 #endif
 	} else if (!strcmp (cpu, "gas")) { // x86 alternative
-		char *cmd = r_str_newf (
-			"gas /dev/stdin -o /dev/stdout <<__\n"
-			"BITS %i\nORG 0x%"PFMT64x"\n%s\n__",
+		char *code = r_str_newf ("BITS %i\nORG 0x%" PFMT64x "\n%s\n",
 			s->config->bits, op->addr, op->mnemonic);
-		ut8 *out = (ut8 *)r_sys_cmd_str (cmd, "", &len);
+		ut8 *out = (ut8 *)r_sys_cmd_str ("gas /dev/stdin -o /dev/stdout", code, &len);
 		if (out) {
 			r_anal_op_set_bytes (op, op->addr, out, len);
 			free (out);
 		}
-		free (cmd);
+		free (code);
 		op->size = len;
 	} else if (!strcmp (cpu, "x86")) {
 		// macos-arm64  NO
@@ -70,11 +68,11 @@ static bool as_encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
 		return res > 0;
 	} else {
 		// macos-arm64  YES
-		char *cmd = r_str_newf (
-			"%s -o a.out /dev/stdin <<__\n%s\n__\n"
-			"rabin2 -rO 'd/S/*text' a.out; rm -f a.out\n",
-			gas, op->mnemonic);
-		ut8 *out = (ut8 *)r_sys_cmd_str (cmd, NULL, &len);
+		char *cmd = r_str_newf ("%s -o a.out /dev/stdin\n"
+			"rabin2 -rO 'd/S/*text' a.out; rm -f a.out\n", gas);
+		char *code = r_str_newf ("%s\n", op->mnemonic);
+		ut8 *out = (ut8 *)r_sys_cmd_str (cmd, code, &len);
+		free (code);
 		if (out) {
 			r_anal_op_set_bytes (op, op->addr, out, len);
 			free (out);

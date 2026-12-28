@@ -8,11 +8,13 @@ static bool encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask) {
 	if (!cpu) {
 		cpu = R_SYS_ARCH;
 	}
-	char *cmd = r_str_newf (
-		"r2pm -r vasm%s_std -Fbin -quiet -o /dev/stdout /dev/stdin <<__\n"
-		".org 0x%"PFMT64x"\n%s\n__", cpu, op->addr, op->mnemonic);
-	ut8 *out = (ut8 *)r_sys_cmd_str (cmd, "", &len);
+	char *esc_cpu = r_str_escape_sh (cpu);
+	char *cmd = r_str_newf ("r2pm -r \"vasm%s_std\" -Fbin -quiet -o /dev/stdout /dev/stdin", esc_cpu);
+	char *code = r_str_newf (".org 0x%" PFMT64x "\n%s\n", op->addr, op->mnemonic);
+	ut8 *out = (ut8 *)r_sys_cmd_str (cmd, code, &len);
+	free (code);
 	free (cmd);
+	free (esc_cpu);
 	if (out) {
 		op->size = len;
 		r_anal_op_set_bytes (op, op->addr, out, len);

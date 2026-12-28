@@ -1398,3 +1398,18 @@ EXPECT=<<EOF
 c88593939600e69699938400c1c200414200
 EOF
 RUN
+
+NAME=rasm2 any.as does not expand shell syntax in the source
+FILE=-
+CMDS=!RASM2_AS="sh -c cat" rasm2 -a any.as -c zz 'nop $(echo x)'
+EXPECT=<<EOF
+6e6f702024286563686f2078290a
+EOF
+RUN
+
+NAME=rasm2 any.vasm does not run shell syntax in the cpu name
+FILE=-
+CMDS=!rasm2 -a any.vasm -c "x;echo INJECTED;true " nop
+EXPECT=<<EOF
+EOF
+RUN
