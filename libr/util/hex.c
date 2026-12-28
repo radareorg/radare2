@@ -34,7 +34,10 @@ R_API void r_hex_from_byte(char *val, ut8 c) {
 }
 
 R_API char *r_hex_from_py_str(char *out, const char *code) {
-	if (r_str_startswith (code, "'''")) {
+	// a triple quoted string is read from its last quote, so the reader sees the
+	// same opening quote a single quoted one has; both quote characters have
+	// that form, and only one of them was handled
+	if (r_str_startswith (code, "'''") || r_str_startswith (code, "\"\"\"")) {
 		const char *s = code + 2;
 		return r_hex_from_c_str (out, &s);
 	}
