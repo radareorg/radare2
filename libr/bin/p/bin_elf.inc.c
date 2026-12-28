@@ -575,6 +575,9 @@ static bool reloc_is_slot_type(ut16 machine, ut32 type) {
 		return type == R_MIPS_GLOB_DAT || type == R_MIPS_JUMP_SLOT;
 	case EM_RISCV:
 		return type == R_RISCV_JUMP_SLOT;
+	case EM_VAX:
+		// R_VAX_GLOB_DAT and R_VAX_JMP_SLOT, the numbers come from the psABI
+		return type == 20 || type == 21;
 	}
 	return false;
 }
