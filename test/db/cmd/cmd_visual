@@ -1350,3 +1350,24 @@ EXPECT=<<EOF
 0x70
 EOF
 RUN
+
+NAME=visual queued arrows and page keys preserve following commands
+FILE=malloc://4096
+TIMEOUT=10
+CMDS=<<EOF
+e scr.wheel=false
+e scr.feedback=0
+e scr.cols=100
+e scr.rows=20
+e hex.cols=16
+s 0x40
+"<\x1b[B:f down_seen=$$\n\n\x1b[6~\x1b[5~\x1b[A:f up_seen=$$\nq"
+V @e:scr.interactive=true > /dev/null
+?v down_seen
+?v up_seen
+EOF
+EXPECT=<<EOF
+0x50
+0x40
+EOF
+RUN

@@ -5105,7 +5105,7 @@ dodo:
 				goto dodo;
 				continue;
 			}
-			if (I->vtmode == 2 && !is_mintty (core->cons)) {
+			if (I->vtmode == 2 && !is_mintty (cons) && !cons->input_state.readbuffer_length) {
 				// Prevent runaway scrolling
 				if (IS_PRINTABLE (ch) || ch == '\t' || ch == '\n') {
 					flush_stdin (core->cons);
