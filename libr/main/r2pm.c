@@ -3,6 +3,7 @@
 #define R_LOG_ORIGIN "r2pm"
 
 #include <r_main.h>
+#include <r_core.h>
 #include <r_lib.h>
 
 #define R2PM_GITHUB "https://github.com/"
@@ -2206,23 +2207,48 @@ static bool r2pm_pkg_supported(RList *platforms) {
 	return supported;
 }
 
-static void add_package_row(RTable *table, const char *pkgdir, const char *file, RList *platforms, const char *desc, bool binary) {
+enum { PKG_INSTALLED = 1, PKG_BINARY = 2, PKG_PLATFORM = 4 };
+
+typedef struct {
+	char *name, *systems, *description;
+	char flags[7];
+	int attrs;
+	bool marked;
+} PackageRow;
+
+static void package_row_fini(PackageRow *row) {
+	free (row->name);
+	free (row->systems);
+	free (row->description);
+}
+
+R_VEC_TYPE_WITH_FINI (PackageRows, PackageRow, package_row_fini);
+
+static void add_package_row(PackageRows *rows, const char *pkgdir, const char *file, RList *platforms, const char *desc, bool binary, bool supported) {
 	if (!r_str_is_printable (file)) {
+		return;
+	}
+	PackageRow *row = PackageRows_emplace_back (rows);
+	if (!row) {
 		return;
 	}
 	char *marker = r_file_new (pkgdir, file, NULL);
 	char *platform = r_str_list_join (platforms, " ");
-	char *description = r_str_escape_utf8_keep_printable (desc, false, false);
-	char *systems = r_str_escape_utf8_keep_printable (r_str_get (platform), false, false);
-	r_table_add_row (table, file, r_file_exists (marker)? "yes": "-", binary? "yes": "-",
-		r_str_get (systems), r_str_get (description), NULL);
-	free (systems);
-	free (description);
+	bool installed = r_file_exists (marker);
+	*row = (PackageRow) {
+		.name = strdup (file),
+		.systems = r_str_escape_utf8_keep_printable (r_str_get (platform), false, false),
+		.description = r_str_escape_utf8_keep_printable (desc, false, false),
+		.attrs = (installed? PKG_INSTALLED: 0) | (binary? PKG_BINARY: 0) | (supported? PKG_PLATFORM: 0)
+	};
+	snprintf (row->flags, sizeof (row->flags), "%c%c%c%c%c%c", installed? 'i': '-', binary? 'b': '-',
+		r_str_cmp_list (row->systems, "unix", ' ')? 'u': '-', r_str_cmp_list (row->systems, "windows", ' ')? 'w': '-',
+		r_str_cmp_list (row->systems, "r2", ' ')? 'r': '-', (r_str_cmp_list (row->systems, "qjs", ' ') || r_str_cmp_list (row->systems, "r2js", ' '))? 'j': '-');
 	free (platform);
 	free (marker);
 }
 
-static int r2pm_list(RCons *cons, const R2Pm *pm, const char *grep, RTable *table) {
+static int r2pm_list(RCons *cons, const R2Pm *pm, const char *grep, PackageRows *rows) {
 	char *path = pm->search? r2pm_dbdir (): r2pm_pkgdir ();
 	RList *files = r_sys_dir (path);
 	if (!files) {
@@ -2230,7 +2256,7 @@ static int r2pm_list(RCons *cons, const R2Pm *pm, const char *grep, RTable *tabl
 		return 1;
 	}
 	r_list_sort (files, (RListComparator)strcmp);
-	char *pkgdir = table? r2pm_pkgdir (): NULL;
+	char *pkgdir = rows? r2pm_pkgdir (): NULL;
 	PJ *pj = pm->json? pj_new (): NULL;
 	if (pj) {
 		pj_a (pj);
@@ -2263,9 +2289,9 @@ static int r2pm_list(RCons *cons, const R2Pm *pm, const char *grep, RTable *tabl
 		bool supported = r2pm_pkg_supported (platforms);
 		if (pm->all || supported) {
 			found = true;
-			bool binary = (table || pj) && (strstr (data, R2PM_BINSTALL) || strstr (data, R2PM_BINSTALL_WINDOWS));
-			if (table) {
-				add_package_row (table, pkgdir, file, platforms, desc, binary);
+			bool binary = (rows || pj) && (strstr (data, R2PM_BINSTALL) || strstr (data, R2PM_BINSTALL_WINDOWS));
+			if (rows) {
+				add_package_row (rows, pkgdir, file, platforms, desc, binary, supported);
 			} else if (pj) {
 				pj_o (pj);
 				pj_ks (pj, "name", file);
@@ -2383,15 +2409,12 @@ static void r2pm_varprint(const char *name) {
 R_API int r_main_r2pm(int argc, const char **argv) {
 	RCons *cons = r_cons_global (NULL);
 	const bool own_cons = !cons;
-	if (own_cons) {
-		cons = r_cons_new ();
-	}
 #if R2__UNIX__
 	char *wd = getcwd (NULL, 0);
 	while (!wd) {
 		if (chdir ("..") == -1) {
 			R_LOG_ERROR ("Cannot chdir one dir up");
-			return r_main_cons_fini (cons, own_cons, 1);
+			return 1;
 		}
 		free (wd);
 		wd = getcwd (NULL, 0);
@@ -2401,10 +2424,22 @@ R_API int r_main_r2pm(int argc, const char **argv) {
 	if (argc >= 2 && !strcmp (argv[1], "-V")) {
 		if (argc > 3) {
 			R_LOG_ERROR ("Usage: r2pm -V [filter]");
-			return r_main_cons_fini (cons, own_cons, 1);
+			return 1;
 		}
-		int rc = r2pm_visual (cons, own_cons, argc == 3? argv[2]: "");
-		return r_main_cons_fini (cons, own_cons, rc);
+		bool tty = r_cons_isatty (0) && r_cons_isatty (1);
+		RCore *core = own_cons && tty? r_core_new (): NULL;
+		if (own_cons) {
+			cons = core? core->cons: r_cons_new ();
+		}
+		r2pm_visual (cons, core, argc == 3? argv[2]: "", tty);
+		if (core) {
+			r_core_free (core);
+			return 0;
+		}
+		return r_main_cons_fini (cons, own_cons, 0);
+	}
+	if (own_cons) {
+		cons = r_cons_new ();
 	}
 	int level = r_sys_getenv_asint ("R2_LOG_LEVEL");
 	if (level > 0) {
