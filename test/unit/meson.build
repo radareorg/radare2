@@ -31,6 +31,7 @@ if get_option('enable_tests')
     'bin_demangle',
     'bin_ningb',
     'bin_trycatch',
+    'bin_xcoff64',
     'bitmap',
     'bitset',
     'bloom',
