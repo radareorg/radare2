@@ -507,6 +507,48 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=ldpsw sign extends both words
+FILE=malloc://0x200
+ARGS=-a arm -b 64
+CMDS=<<EOF
+aei
+wx 400440694310c2684518ff69421c4069
+wx feffffff0100000000000080ffffff7f@0x40
+ar x2=0x40
+pi 4
+aes
+ar x0
+ar x1
+aes
+ar x3
+ar x4
+ar x2
+aes
+ar x5
+ar x6
+ar x2
+aes
+ar x2
+ar x7
+EOF
+EXPECT=<<EOF
+ldpsw x0, x1, [x2]
+ldpsw x3, x4, [x2], 0x10
+ldpsw x5, x6, [x2, -8]!
+ldpsw x2, x7, [x2]
+0xfffffffffffffffe
+0x00000001
+0xfffffffffffffffe
+0x00000001
+0x00000050
+0xffffffff80000000
+0x7fffffff
+0x00000048
+0xffffffff80000000
+0x7fffffff
+EOF
+RUN
+
 NAME=arm64 loads and stores with a sign extended index
 FILE=malloc://0x200
 ARGS=-a arm -b 64

@@ -3195,22 +3195,26 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 	}
 	case ARM64_INS_LDP: // ldp x29, x30, [sp], 0x10
 	case ARM64_INS_LDNP: // ldnp q0, q1, [x1] (relaxed non-temporal pair load)
+	case ARM64_INS_LDPSW: // ldpsw x0, x1, [x2] (sign extended words)
 	{
 		const int disp = (int)MEMDISP64 (2);
 		char sign = (disp >= 0)? '+': '-';
 		ut64 abs = (ut64)((disp >= 0)? MEMDISP64 (2): (st64)(-disp));
-		const int size = REGSIZE64 (0);
+		const bool sext = insn->id == ARM64_INS_LDPSW;
+		const int size = sext? 4: REGSIZE64 (0);
+		const char *pre = sext? "32,": "";
+		const char *post = sext? ",~": "";
 		// a writeback form is unpredictable when rt == rn, so it may write first
 		if (ISPREINDEX64 ()) {
 			// "ldp x0, x1, [x8, -0x10]!"
 			// 16,x8,-=,x8,[8],x0,=,x8,8,+,[8],x1,=
 			r_strbuf_setf (&op->esil,
 					"%"PFMT64d",%s,%c=,"
-					"%s,[%d],%s,=,"
-					"%d,%s,+,[%d],%s,=",
+					"%s%s,[%d]%s,%s,=,"
+					"%s%d,%s,+,[%d]%s,%s,=",
 					abs, MEMBASE64 (2), sign,
-					MEMBASE64 (2), size, REG64 (0),
-					size, MEMBASE64 (2), size, REG64 (1));
+					pre, MEMBASE64 (2), size, post, REG64 (0),
+					pre, size, MEMBASE64 (2), size, post, REG64 (1));
 		} else if (ISPOSTINDEX64 ()) {
 			int val = IMM64 (3);
 			sign = (val >= 0)?'+':'-';
@@ -3218,20 +3222,20 @@ static int analop64_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *bu
 			// ldp x4, x5, [x8], -0x10
 			// x8,[8],x4,=,x8,8,+,[8],x5,=,16,x8,+=
 			r_strbuf_setf (&op->esil,
-					"%s,[%d],%s,=,"
-					"%s,%d,+,[%d],%s,=,"
+					"%s%s,[%d]%s,%s,=,"
+					"%s%s,%d,+,[%d]%s,%s,=,"
 					"%" PFMT64d ",%s,%c=",
-					MEMBASE64 (2), size, REG64 (0),
-					MEMBASE64 (2), size, size, REG64 (1),
+					pre, MEMBASE64 (2), size, post, REG64 (0),
+					pre, MEMBASE64 (2), size, size, post, REG64 (1),
 					abs, MEMBASE64 (2), sign);
 		} else {
 			// both words are loaded first, so the base may be a destination
 			r_strbuf_setf (&op->esil,
-					"%"PFMT64d",%s,%c,[%d],"
-					"%d,%"PFMT64d",%s,%c,+,[%d],"
+					"%s%"PFMT64d",%s,%c,[%d]%s,"
+					"%s%d,%"PFMT64d",%s,%c,+,[%d]%s,"
 					"%s,=,%s,=",
-					abs, MEMBASE64 (2), sign, size,
-					size, abs, MEMBASE64 (2), sign, size,
+					pre, abs, MEMBASE64 (2), sign, size, post,
+					pre, size, abs, MEMBASE64 (2), sign, size, post,
 					REG64 (1), REG64 (0));
 		}
 		break;
