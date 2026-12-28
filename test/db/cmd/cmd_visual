@@ -1255,3 +1255,38 @@ EXPECT=<<EOF
 1
 EOF
 RUN
+
+NAME=panels first letter click opens Edit and each submenu activates once
+FILE=malloc://512
+TIMEOUT=10
+CMDS=<<EOF
+e scr.cols=100
+e scr.rows=30
+e scr.bgfill=false
+"<\x1b[<0;12;1M\x1b[<32;12;1M\x1b[<0;12;1m\x1b[<0;17;3M\x1b[<0;17;3m\x1b[<0;41;8M\x1b[<0;41;8m\x1b[<0;71;3M\x1b[<0;71;3mqqqqQ"
+v @e:scr.interactive=true > /dev/null
+e scr.bgfill
+EOF
+EXPECT=<<EOF
+true
+EOF
+RUN
+
+NAME=panels switch directly from File to the Functions frame menu
+FILE=malloc://512
+TIMEOUT=10
+CMDS=<<EOF
+"$capture=v @e:scr.interactive=true > $panel"
+e scr.cols=100
+e scr.rows=30
+e scr.panelborder=true
+"<\x1b[<0;6;1M\x1b[<0;6;1m\x1b[<0;70;3M\x1b[<0;70;3mqQ"
+$capture > /dev/null
+cat $panel~Open Project~?
+cat $panel~Maximize (off)~?
+EOF
+EXPECT=<<EOF
+1
+1
+EOF
+RUN

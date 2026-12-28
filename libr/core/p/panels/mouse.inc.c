@@ -106,45 +106,51 @@ static char *r_panels_get_word_from_canvas(RPanels *panels, int x, int y) {
 	return res;
 }
 
-static bool r_panels_handle_mouse_on_top(RCore *core, int x, int y) {
-	RPanels *panels = core->panels;
-	RPanelsMenu *menu = panels->panels_menu;
-	char *word = r_panels_get_word_from_canvas (panels, x, y);
-	int i;
-	for (i = 0; i < menu->root->n_sub; i++) {
-		if (!strcmp (word, menu->root->sub[i]->name)) {
-			if (panels->mode == PANEL_MODE_MENU && menu->root->selectedIndex == i
-					&& !r_panels_frame_menu_is_open (panels)) {
-				r_panels_close_menu (core);
-				free (word);
-				return true;
-			}
-			r_panels_set_mode (core, PANEL_MODE_MENU);
-			r_panels_clear_panels_menu (core);
-			RPanelsMenuItem *parent = menu->history[menu->depth - 1];
-			parent->selectedIndex = i;
-			RPanelsMenuItem *child = parent->sub[parent->selectedIndex];
-			(void)(child->cb (core));
-			free (word);
-			return true;
+static int r_panels_menu_bar_index(RPanels *panels, int x) {
+	RPanelsMenuItem *root = panels->panels_menu->root;
+	// The first four cells contain the leading space and [M].
+	if (x < 5) {
+		return x >= 2? root->selectedIndex: -1;
+	}
+	int first, last, i;
+	r_panels_menu_bar_range (root, root->selectedIndex, panels->can->w - 4, &first, &last);
+	x -= 5;
+	if (first > 0) {
+		if (x < 2) {
+			return first - 1;
+		}
+		x -= 2;
+	}
+	for (i = first; i <= last; i++) {
+		x -= strlen (root->sub[i]->name) + 2;
+		if (x < 0) {
+			return i;
 		}
 	}
-	if (!strcmp (word, "Tab")) {
-		r_panels_handle_tab_new (core);
-		free (word);
+	return x < 2 && i < root->n_sub? i: -1;
+}
+
+static bool r_panels_handle_mouse_on_top(RCore *core, int x) {
+	RPanels *panels = core->panels;
+	RPanelsMenu *menu = panels->panels_menu;
+	RPanelsMenuItem *root = menu->root;
+	const bool in_menu = panels->mode == PANEL_MODE_MENU;
+	if ((in_menu? panels->frame_mode: panels->mode) == PANEL_MODE_WINDOW) {
+		return false;
+	}
+	const int i = r_panels_menu_bar_index (panels, x);
+	if (i < 0) {
+		return false;
+	}
+	if (in_menu && menu->depth > 1 && root->selectedIndex == i && !r_panels_frame_menu_is_open (panels)) {
+		r_panels_close_menu (core);
 		return true;
 	}
-	if (word[0] == '[' && word[1] && word[2] == ']') {
-		free (word);
-		return true;
-	}
-	if (atoi (word)) {
-		r_panels_handle_tab_nth (core, word[0]);
-		free (word);
-		return true;
-	}
-	free (word);
-	return false;
+	r_panels_set_mode (core, PANEL_MODE_MENU);
+	r_panels_clear_panels_menu (core);
+	root->selectedIndex = i;
+	(void)root->sub[i]->cb (core);
+	return true;
 }
 
 static bool r_panels_navbar_hit(int x, int start, int width) {
@@ -174,7 +180,11 @@ static void r_panels_navbar_select_tab(RCore *core, int index) {
 static bool r_panels_handle_mouse_on_tabs(RCore *core, int x, RPanelsNavLayout *layout) {
 	RPanelsRoot *root = core->panels_root;
 	if (r_panels_navbar_hit (x, layout->menu_x, 3)) {
-		r_panels_open_tab_menu (core);
+		if (r_panels_tab_menu_is_open (core->panels)) {
+			r_panels_close_menu (core);
+		} else {
+			r_panels_open_tab_menu (core);
+		}
 		return true;
 	}
 	if (r_panels_navbar_hit (x, layout->prev_tabs_x, 1)) {
@@ -216,7 +226,7 @@ static bool r_panels_handle_mouse_on_navbar(RCore *core, int x, int *key) {
 	return r_panels_handle_mouse_on_tabs (core, x, &layout);
 }
 
-static void r_panels_handle_mouse_on_menu(RCore *core, int x, int y) {
+static bool r_panels_handle_mouse_on_menu(RCore *core, int x, int y) {
 	RPanelsMenu *menu = core->panels->panels_menu;
 	// mouse coordinates are 1-based terminal cells, menu positions are canvas cells
 	x--;
@@ -225,22 +235,22 @@ static void r_panels_handle_mouse_on_menu(RCore *core, int x, int y) {
 		RPanelsMenuItem *parent = menu->history[menu->depth - 1];
 		const int idx = r_panels_menu_item_at (core, parent, x, y);
 		if (idx == -2) {
-			return;
+			return true;
 		}
 		if (idx >= 0) {
 			parent->selectedIndex = idx;
 			r_panels_update_menu_contents (core, menu, parent);
 			(void)(parent->sub[idx]->cb (core));
-			return;
+			return true;
 		}
 		r_panels_del_menu (core);
 	}
 	r_panels_close_menu (core);
+	return false;
 }
 
-static int r_panels_select_mouse_panel(RCore *core, int x, int y) {
+static int r_panels_select_mouse_panel(RCore *core, int idx) {
 	RPanels *panels = core->panels;
-	const int idx = r_panels_get_panel_idx_in_pos (core, x, y);
 	if (idx == -1 || idx == panels->curnode) {
 		return idx;
 	}
@@ -268,8 +278,7 @@ static void r_panels_scrollbar_seek(RPanel *panel, const RPanelsScrollbar *bar, 
 	panel->view->refresh = true;
 }
 
-static bool r_panels_scrollbar_click(RCore *core, int x, int y) {
-	const int idx = r_panels_get_panel_idx_in_pos (core, x, y);
+static bool r_panels_scrollbar_click(RCore *core, int idx, int x, int y) {
 	if (idx < 0) {
 		return false;
 	}
@@ -285,7 +294,7 @@ static bool r_panels_scrollbar_click(RCore *core, int x, int y) {
 		if ((axis? y != bar.y + 1: x != bar.x + 1) || position < 0 || position >= bar.length) {
 			continue;
 		}
-		r_panels_select_mouse_panel (core, x, y);
+		r_panels_select_mouse_panel (core, idx);
 		r_panels_set_cursor (core, false);
 		r_panels_release_edge (panels);
 		panels->mouse_orig_x = axis? PANEL_DRAG_SCROLL_X: PANEL_DRAG_SCROLL_Y;
@@ -328,9 +337,12 @@ static bool r_panels_scrollbar_drag(RCore *core) {
 	return false;
 }
 
-static bool r_panels_handle_mouse_on_title(RCore *core, int x, int y) {
+static bool r_panels_frame_button_at(const RPanelPos *pos, int x, int y) {
+	return y == pos->y + 2 && x > pos->x + 1 && x <= pos->x + 1 + strlen (PANEL_FRAME_BUTTON);
+}
+
+static bool r_panels_handle_mouse_on_title(RCore *core, int idx, int x, int y) {
 	RPanels *panels = core->panels;
-	const int idx = r_panels_get_panel_idx_in_pos (core, x, y);
 	if (idx == -1) {
 		return false;
 	}
@@ -338,9 +350,8 @@ static bool r_panels_handle_mouse_on_title(RCore *core, int x, int y) {
 	if (y != pos->y + 2) {
 		return false;
 	}
-	(void)r_panels_select_mouse_panel (core, x, y);
-	// the [=] button spans columns pos.x+1..pos.x+3 of the canvas, terminal columns are 1-based
-	if (x > pos->x + 1 && x <= pos->x + 1 + strlen (PANEL_FRAME_BUTTON)) {
+	(void)r_panels_select_mouse_panel (core, idx);
+	if (r_panels_frame_button_at (pos, x, y)) {
 		r_panels_open_frame_menu (core);
 	}
 	return true;
@@ -560,10 +571,9 @@ static bool r_panels_select_byte(RCore *core, RPanel *panel, int x, int y, bool 
 	return true;
 }
 
-static bool r_panels_handle_mouse_on_panel(RCore *core, int x, int y, int *key) {
+static bool r_panels_handle_mouse_on_panel(RCore *core, int idx, int x, int y, int *key) {
 	RPanels *panels = core->panels;
-	const int idx = r_panels_select_mouse_panel (core, x, y);
-	if (idx == -1) {
+	if (r_panels_select_mouse_panel (core, idx) == -1) {
 		return false;
 	}
 	RPanel *ppos = r_panels_get_panel (panels, idx);
@@ -625,18 +635,22 @@ static bool r_panels_handle_mouse_press(RCore *core) {
 	if (y <= PANEL_HEADER_H || y >= panels->can->h) {
 		return false;
 	}
-	if (r_panels_scrollbar_click (core, x, y)) {
+	const int idx = r_panels_get_panel_idx_in_pos (core, x, y);
+	if (r_panels_scrollbar_click (core, idx, x, y)) {
 		return true;
 	}
 	r_panels_release_edge (panels);
 	if (panels->mode != PANEL_MODE_ZOOM) {
+		if (idx >= 0 && r_panels_frame_button_at (&r_panels_get_panel (panels, idx)->view->pos, x, y)) {
+			return true;
+		}
 		(void)r_panels_check_if_mouse_x_on_edge (core, x, y);
 		(void)r_panels_check_if_mouse_y_on_edge (core, x, y);
 	}
 	if (panels->mouse_on_edge_x || panels->mouse_on_edge_y) {
 		return true;
 	}
-	if (r_panels_select_mouse_panel (core, x, y) == -1) {
+	if (r_panels_select_mouse_panel (core, idx) == -1) {
 		return false;
 	}
 	RPanel *panel = r_panels_get_cur_panel (panels);
@@ -654,7 +668,7 @@ static bool r_panels_handle_mouse(RCore *core, int *key) {
 		if (*key == INT8_MAX && panels->mode != PANEL_MODE_MENU && cons->mouse_event) {
 			y -= r_config_get_i (core->config, "scr.notch");
 			if (y > PANEL_HEADER_H && y < panels->can->h
-					&& r_panels_select_mouse_panel (core, x, y) != -1) {
+					&& r_panels_select_mouse_panel (core, r_panels_get_panel_idx_in_pos (core, x, y)) != -1) {
 				RPanel *panel = r_panels_get_cur_panel (panels);
 				r_panels_release_edge (panels);
 				if (!core->print->cur_enabled) {
@@ -688,23 +702,30 @@ static bool r_panels_handle_mouse(RCore *core, int *key) {
 			return false;
 		}
 		y -= r_config_get_i (core->config, "scr.notch");
-		if (y == MENU_Y && r_panels_handle_mouse_on_top (core, x, y)) {
+		if (y == MENU_Y && r_panels_handle_mouse_on_top (core, x)) {
 			return true;
 		}
-		if (y == panels->can->h && panels->mode != PANEL_MODE_MENU) {
+		if (y == panels->can->h && (panels->mode != PANEL_MODE_MENU || r_panels_tab_menu_is_open (panels))) {
 			return r_panels_handle_mouse_on_navbar (core, x, key);
 		}
 		if (panels->mode == PANEL_MODE_MENU) {
-			r_panels_handle_mouse_on_menu (core, x, y);
+			const bool same_button = r_panels_frame_menu_is_open (panels)
+				&& !strcmp (panels->panels_menu->frame->name, "Frame")
+				&& r_panels_frame_button_at (&r_panels_get_cur_panel (panels)->view->pos, x, y);
+			if (!r_panels_handle_mouse_on_menu (core, x, y) && !same_button) {
+				const int idx = r_panels_get_panel_idx_in_pos (core, x, y);
+				r_panels_handle_mouse_on_title (core, idx, x, y);
+			}
 			return true;
 		}
 		if (y <= PANEL_HEADER_H) {
 			return true;
 		}
-		if (r_panels_scrollbar_click (core, x, y)) {
+		const int idx = r_panels_get_panel_idx_in_pos (core, x, y);
+		if (r_panels_scrollbar_click (core, idx, x, y)) {
 			return true;
 		}
-		if (r_panels_handle_mouse_on_title (core, x, y)) {
+		if (r_panels_handle_mouse_on_title (core, idx, x, y)) {
 			return true;
 		}
 		if (r_panels_check_if_mouse_x_illegal (core, x) || r_panels_check_if_mouse_y_illegal (core, y)) {
@@ -712,7 +733,7 @@ static bool r_panels_handle_mouse(RCore *core, int *key) {
 			panels->mouse_on_edge_y = false;
 			return true;
 		}
-		if (r_panels_handle_mouse_on_panel (core, x, y, key)) {
+		if (r_panels_handle_mouse_on_panel (core, idx, x, y, key)) {
 			return true;
 		}
 		int h, w = r_cons_get_size (core->cons, &h);

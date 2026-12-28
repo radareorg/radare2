@@ -101,6 +101,12 @@ virtualmouse:
 	const bool wheel_event = core->cons->mouse_event && !core->cons->drag_event &&
 		(key == 'h' || key == 'j' || key == 'k' || key == 'l');
 	if (wheel_event && panels->mode != PANEL_MODE_MENU) {
+		const int x = core->cons->click_x;
+		const int y = core->cons->click_y - r_config_get_i (core->config, "scr.notch");
+		if (x > 0 && y > PANEL_HEADER_H && y < panels->can->h) {
+			r_panels_select_mouse_panel (core, r_panels_get_panel_idx_in_pos (core, x, y));
+			cur = r_panels_get_cur_panel (panels);
+		}
 		if (cur->model->directionCb) {
 			r_cons_switchbuf (core->cons, false);
 			r_panels_wheel_direction (core, cur, key);

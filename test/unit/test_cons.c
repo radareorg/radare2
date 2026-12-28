@@ -1006,6 +1006,26 @@ bool test_cons_canvas_print_rows(void) {
 	mu_end;
 }
 
+bool test_cons_mouse_click(void) {
+	RCons *cons = r_cons_new ();
+	cons->drag_enabled = true;
+	const char *keys = "\x1b[<0;7;3M\x1b[<32;7;3M\x1b[<0;7;3m\x1b[<65;42;9M";
+	mu_assert_true (r_cons_readpush (cons, keys, strlen (keys)), "queue click and wheel");
+	int i, x, y;
+	for (i = 0; i < 3; i++) {
+		mu_assert_eq (r_cons_arrow_to_hjkl (cons, r_cons_readchar (cons)), 0, "stationary pointer");
+		mu_assert_eq (r_cons_get_click (cons, &x, &y), i == 2, "click only on release");
+	}
+	mu_assert_eq (x, 7, "click column");
+	mu_assert_eq (y, 3, "click row");
+	mu_assert_eq (r_cons_arrow_to_hjkl (cons, r_cons_readchar (cons)), 'j', "wheel down");
+	mu_assert_false (r_cons_get_click (cons, &x, &y), "wheel is not a click");
+	mu_assert_eq (x, 42, "wheel column");
+	mu_assert_eq (y, 9, "wheel row");
+	r_cons_free (cons);
+	mu_end;
+}
+
 bool test_cons_less_mouse_scroll(void) {
 	const char *text = "one\ntwo\nthree\nfour\nfive";
 	const char *keys[] = {
@@ -1488,6 +1508,7 @@ bool all_tests(void) {
 	mu_run_test (test_cons_canvas_resize_reuses_rows);
 	mu_run_test (test_cons_canvas_many_attributes);
 	mu_run_test (test_cons_canvas_print_rows);
+	mu_run_test (test_cons_mouse_click);
 	mu_run_test (test_cons_less_mouse_scroll);
 	mu_run_test (test_cons_less_commands);
 	mu_run_test (test_cons_less_write);

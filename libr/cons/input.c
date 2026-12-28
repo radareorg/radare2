@@ -197,6 +197,8 @@ static int r_cons_sgr_mouse_event(RCons *cons) {
 	int y = atoi (ypos);
 	int wheel = r_cons_mouse_wheel_key (b);
 	if (wheel) {
+		cons->click_x = x;
+		cons->click_y = y;
 		return wheel;
 	}
 	switch (b) {
@@ -214,7 +216,6 @@ static int r_cons_sgr_mouse_event(RCons *cons) {
 			int dy = y - cons->drag_y;
 			cons->drag_x = x;
 			cons->drag_y = y;
-			cons->drag_moved = true;
 			// grab semantics: the content follows the pointer
 			int key = 0;
 			int n = 0;
@@ -228,6 +229,7 @@ static int r_cons_sgr_mouse_event(RCons *cons) {
 			if (!key) {
 				return 0;
 			}
+			cons->drag_moved = true;
 			while (n-- > 1) {
 				if (readpush_front (cons, key)) {
 					cons->drag_queued++;
@@ -360,6 +362,9 @@ R_API int r_cons_arrow_to_hjkl(RCons *cons, int ch) {
 	}
 	cons->mouse_event = false;
 	cons->drag_event = false;
+	if (!cons->click_set) {
+		cons->click_x = cons->click_y = 0;
+	}
 	/* emacs */
 	switch ((ut8)ch) {
 	case 0xc3: r_cons_readchar (cons); ch = 'K'; break; // emacs repag (alt + v)

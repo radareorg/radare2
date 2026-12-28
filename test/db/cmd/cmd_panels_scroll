@@ -450,3 +450,18 @@ EXPECT=<<EOF
 1
 EOF
 RUN
+
+NAME=panels wheel focuses the panel under the pointer
+FILE=malloc://512
+CMDS=<<EOF
+"$capture=v @e:scr.interactive=true > $panel"
+e scr.cols=100
+e scr.rows=30
+"<\x1b[<65;75;6MQ"
+$capture > /dev/null
+cat $panel~=] Functions~?
+EOF
+EXPECT=<<EOF
+1
+EOF
+RUN
