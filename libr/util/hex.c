@@ -73,52 +73,47 @@ static char *hex_from_str(char *out, const char **code, bool py) {
 	return out;
 }
 
-typedef const char *(*SkipCommentFunc)(const char *);
-
-static const char *skip_comment_py(const char *code) {
-	if (*code != '#') {
-		return code;
+// line comments end before the newline, because it is significant in python
+static const char *skip_comment(const char *code, bool py) {
+	if (r_str_startswith (code, py? "#": "//")) {
+		return code + strcspn (code, "\n");
 	}
-	const char *end = strchr (code, '\n');
-	return end ? end + 1 : code + 1;
+	if (!py && r_str_startswith (code, "/*")) {
+		const char *end = strstr (code + 2, "*/");
+		if (end) {
+			return end + 2;
+		}
+		R_LOG_ERROR ("Missing closing comment");
+	}
+	return code;
 }
 
-static char *hex_from_array(char *out, const char *code, char open, char close, SkipCommentFunc skip_comment) {
-	if (*code != open || !strchr (code, close)) {
-		return NULL;
-	}
-	code++;
-	for (; *code; code++) {
-		const char *comma = strchr (code, ',');
-		if (!comma) {
-			comma = strchr (code, close);
-		}
-		if (!comma) {
-			break;
-		}
-		char *_word = r_str_ndup (code, comma - code);
-		const char *word = _word;
-		if (skip_comment) {
-			word = skip_comment (word);
-		}
-		while (*word == ' ' || *word == '\t' || *word == '\n') {
-			word++;
-			if (skip_comment) {
-				word = skip_comment (word);
-			}
+static const char *skip_gap(const char *code, const char *gap, bool py) {
+	const char *next = code;
+	do {
+		code = next + strspn (next, gap);
+		next = skip_comment (code, py);
+	} while (next != code);
+	return code;
+}
+
+static char *hex_from_array(char *out, const char *code, bool py) {
+	const char close = py? ']': '}';
+	do {
+		code = skip_gap (code + 1, " \t\r\n", py);
+		const char *word = code;
+		while (*code && *code != ',' && *code != close && skip_comment (code, py) == code) {
+			code++;
 		}
 		if (isdigit ((ut8)*word)) {
-			ut8 n = (ut8)r_num_math (NULL, word);
-			*out++ = abc[(n >> 4) & 0xf];
-			*out++ = abc[n & 0xf];
+			char *num = r_str_ndup (word, code - word);
+			r_hex_from_byte (out, (ut8)r_num_math (NULL, num));
+			out += 2;
+			free (num);
 		}
-		free (_word);
-		code = comma;
-		if (*code == close) {
-			break;
-		}
-	}
-	return out;
+		code = skip_gap (code, " \t\r\n", py);
+	} while (*code == ',');
+	return *code == close? out: NULL;
 }
 
 R_API char* r_hex_from_py(const char *code) {
@@ -136,13 +131,13 @@ R_API char* r_hex_from_py(const char *code) {
 	const char *start = code;
 	for (; *code && *code != '[' && *code != '\''
 	  && *code != '"'; code++) {
-		code = skip_comment_py (code);
+		code = skip_comment (code, true);
 		if (!*code) {
 			break;
 		}
 	}
 	if (*code == '[') {
-		out = hex_from_array (out, code, '[', ']', skip_comment_py);
+		out = hex_from_array (out, code, true);
 	}
 	// adjacent literals are a single string, but need parentheses to span lines
 	const bool paren = memchr (start, '(', code - start);
@@ -152,7 +147,7 @@ R_API char* r_hex_from_py(const char *code) {
 		code += *code? 1: 0;
 		code += strspn (code, skip);
 		while (paren && *code == '#') {
-			code = skip_comment_py (code);
+			code = skip_comment (code, true);
 			code += strspn (code, skip);
 		}
 	}
@@ -162,22 +157,6 @@ R_API char* r_hex_from_py(const char *code) {
 	}
 	*out = '\0';
 	return ret;
-}
-
-static const char *skip_comment_c(const char *code) {
-	if (r_str_startswith (code, "/*")) {
-		const char *end = strstr (code, "*/");
-		if (end) {
-			return end + 2;
-		}
-		R_LOG_ERROR ("Missing closing comment");
-	} else if (r_str_startswith (code, "//")) {
-		const char *end = strchr (code, '\n');
-		if (end) {
-			return end + 1;
-		}
-	}
-	return code;
 }
 
 /* convert:
@@ -198,13 +177,13 @@ R_API char *r_hex_from_c(const char *code) {
 		code = tmp_code;
 	}
 	for (; *code != '\0' && *code != '{' && *code != '"'; code++) {
-		code = skip_comment_c (code);
+		code = skip_comment (code, false);
 		if (!*code) {
 			break;
 		}
 	}
 	if (*code == '{') {
-		out = hex_from_array (out, code, '{', '}', skip_comment_c);
+		out = hex_from_array (out, code, false);
 	} else if (*code == '"') {
 		const char *s1, *s2;
 		s1 = code;
