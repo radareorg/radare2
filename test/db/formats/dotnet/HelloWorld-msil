@@ -99,6 +99,7 @@ RUN
 # merged: .NET HelloWorld.msil.exe classes
 NAME=.NET HelloWorld.msil.exe symbols
 FILE=bins/dotnet/HelloWorld.msil.exe
+ARGS=-e bin.unnamed=false
 CMDS=<<EOF
 echo imports
 ii
