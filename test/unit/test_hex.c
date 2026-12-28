@@ -215,6 +215,9 @@ bool test_r_hex_no_code(void) {
 	r = r_hex_no_code (s);
 	mu_assert_nullable_streq (r, "61226263", s);
 	free (r);
+	s = "\"ab\" \"c\\q\"";
+	r = r_hex_no_code (s);
+	mu_assert_null (r, "invalid escape in the second string");
 
 	mu_end;
 }

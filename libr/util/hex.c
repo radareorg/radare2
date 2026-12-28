@@ -229,24 +229,20 @@ R_API char *r_hex_from_js(const char *code) {
  */
 R_API char *r_hex_no_code(const char *code) {
 	R_RETURN_VAL_IF_FAIL (code, NULL);
-	char * const ret = calloc (1, strlen (code) * 2 + 1);
+	char * const ret = malloc (strlen (code) * 2 + 1);
 	if (!ret) {
 		return NULL;
 	}
-	*ret = '\0';
 	char *out = ret;
-	out = hex_from_str (out, &code, false);
+	do {
+		out = hex_from_str (out, &code, false);
+		code = *code? strchr (code + 1, '"'): NULL;
+	} while (out && code);
 	if (!out) {
 		free (ret);
 		return NULL;
 	}
-	code = *code? strchr (code + 1, '"'): NULL;
 	*out = '\0';
-	while (out && code) {
-		*out = '\0';
-		out = hex_from_str (out, &code, false);
-		code = *code? strchr (code + 1, '"'): NULL;
-	}
 	return ret;
 }
 
