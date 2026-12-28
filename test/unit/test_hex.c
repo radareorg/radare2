@@ -316,9 +316,25 @@ bool test_bin2str_empty(void) {
 	mu_end;
 }
 
+bool test_r_hex_from_js(void) {
+	// a script that uses only one of the two quote characters still carries a
+	// string, and its base64 payload is the same
+	const char *s = "var s = \"QUJD\";";
+	char *r = r_hex_from_js (s);
+	mu_assert_nullable_streq (r, "414243", s);
+	free (r);
+	s = "var s = 'QUJD';";
+	r = r_hex_from_js (s);
+	mu_assert_nullable_streq (r, "414243", s);
+	free (r);
+
+	mu_end;
+}
+
 bool all_tests(void) {
 	mu_run_test (test_r_hex_from_c);
 	mu_run_test (test_r_hex_from_py);
+	mu_run_test (test_r_hex_from_js);
 	mu_run_test (test_r_hex_from_code);
 	mu_run_test (test_r_hex_no_code);
 	mu_run_test (test_r_hex_from_code_truncated);

@@ -270,20 +270,22 @@ R_API char *r_hex_from_js(const char *code) {
 	const char *s1 = strchr (code, '\'');
 	const char *s2 = strchr (code, '"');
 
-	/* there are no strings in the input */
-	if (!s1 || !s2) {
+	/* a script may use only one of the two quote characters, so the string
+	 * starts at whichever one comes first */
+	const char *start;
+	if (!s1) {
+		start = s2;
+	} else if (!s2) {
+		start = s1;
+	} else {
+		start = (s1 < s2)? s1: s2;
+	}
+	if (!start) {
 		return NULL;
 	}
 
-	const char *start;
-	const char *end;
-	if (s1 < s2) {
-		start = s1;
-		end = strchr (start + 1, '\'');
-	} else {
-		start = s2;
-		end = strchr (start + 1, '"');
-	}
+	const char quote = *start;
+	const char *end = strchr (start + 1, quote);
 
 	/* the string isn't properly terminated */
 	if (!end) {
