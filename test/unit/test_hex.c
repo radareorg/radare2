@@ -149,6 +149,41 @@ bool test_r_hex_from_py(void) {
 	r = r_hex_from_py (s);
 	mu_assert_nullable_streq (r, "612762", s);
 	free (r);
+	s = "s = \"\"\"a\"b\"\"\"";
+	r = r_hex_from_py (s);
+	mu_assert_nullable_streq (r, "612262", s);
+	free (r);
+	s = "s = '''a'b'''";
+	r = r_hex_from_py (s);
+	mu_assert_nullable_streq (r, "612762", s);
+	free (r);
+	s = "s = (\"a\" # \"x\"\n'b') # \"c\"";
+	r = r_hex_from_py (s);
+	mu_assert_nullable_streq (r, "6162", s);
+	free (r);
+	s = "s = \"a\"\n\"b\"";
+	r = r_hex_from_py (s);
+	mu_assert_nullable_streq (r, "61", s);
+	free (r);
+	s = "s = b\"a\" b\"b\"; t = \"c\"";
+	r = r_hex_from_py (s);
+	mu_assert_nullable_streq (r, "6162", s);
+	free (r);
+
+	mu_end;
+}
+
+bool test_r_hex_from_js(void) {
+	const char *s;
+	char *r;
+	s = "var s = \"QUJD\";";
+	r = r_hex_from_js (s);
+	mu_assert_nullable_streq (r, "414243", s);
+	free (r);
+	s = "var s = 'QUJD';";
+	r = r_hex_from_js (s);
+	mu_assert_nullable_streq (r, "414243", s);
+	free (r);
 
 	mu_end;
 }
@@ -323,6 +358,7 @@ bool test_bin2str_empty(void) {
 bool all_tests(void) {
 	mu_run_test (test_r_hex_from_c);
 	mu_run_test (test_r_hex_from_py);
+	mu_run_test (test_r_hex_from_js);
 	mu_run_test (test_r_hex_from_code);
 	mu_run_test (test_r_hex_no_code);
 	mu_run_test (test_r_hex_from_code_truncated);
