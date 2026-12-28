@@ -13300,24 +13300,23 @@ static bool convert_dot_to_image(RCore *core, const char *dot_file, const char *
 	}
 	const char *ext = r_config_get (core->config, "graph.gv.format");
 
-	char *cmd = NULL;
-	if (save_path && *save_path) {
-		cmd = r_str_newf ("!%s -T%s -o%s a.dot;", dot, ext, save_path);
+	save_path = r_str_trim_head_ro (save_path);
+	if (*save_path) {
+		char *esc_path = r_str_escape_sh (save_path);
+		r_core_callf (core, "!%s -T%s -o\"%s\" a.dot", dot, ext, esc_path);
+		free (esc_path);
+		result = true;
 	} else {
 		char *viewer = getViewerPath();
 		if (viewer) {
-			cmd = r_str_newf ("!%s -T%s -oa.%s a.dot;!%s a.%s",
-				dot, ext, ext, viewer, ext);
+			r_core_callf (core, "!%s -T%s -oa.%s a.dot", dot, ext, ext);
+			r_core_callf (core, "!%s a.%s", viewer, ext);
 			free (viewer);
+			result = true;
 		} else {
 			R_LOG_ERROR ("Cannot find a valid picture viewer");
-			goto end;
 		}
 	}
-	r_core_cmd0 (core, cmd);
-	result = true;
-end:
-	free (cmd);
 	free (dot);
 	return result;
 }
