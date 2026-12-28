@@ -165,6 +165,27 @@ R_API bool r_sandbox_check_writepath(const char *path) {
 		&& (!resolved[len] || resolved[len] == '/' || (len == 1 && scope->path[0] == '/'));
 	free (resolved);
 	return allowed;
+#elif R2__WINDOWS__
+	// windows has no realpath/lstat here: compare the resolved paths, case
+	// insensitively, with both separators normalized
+	char *resolved = r_file_abspath (path);
+	char *root = r_file_abspath (scope->path);
+	if (!resolved || !root) {
+		free (resolved);
+		free (root);
+		return false;
+	}
+	r_str_replace_char (resolved, '\\', '/');
+	r_str_replace_char (root, '\\', '/');
+	size_t len = strlen (root);
+	while (len > 1 && root[len - 1] == '/') {
+		len--;
+	}
+	const bool allowed = !r_str_ncasecmp (resolved, root, len)
+		&& (!resolved[len] || resolved[len] == '/');
+	free (resolved);
+	free (root);
+	return allowed;
 #else
 	return false;
 #endif

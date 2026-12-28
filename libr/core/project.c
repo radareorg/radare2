@@ -612,11 +612,19 @@ static bool project_save_script(RCore *core, const char *file, int opts, const c
 	if (!strcmp (filename, "/dev/stdout")) {
 		r_cons_printf (core->cons, "%s\n", s);
 	} else if (r_sandbox_enable (false)) {
-		char *dir = r_file_dirname (filename);
-		ProjectDump dump = { filename, s, false };
-		r_sandbox_run_write_root (dir, project_dump, &dump);
+		// only a destination inside dir.projects may open a write root, and both
+		// the root and the file are resolved so a relative path cannot dodge it
+		char *target = r_file_abspath (filename);
+		char *dir = target? r_file_dirname (target): NULL;
+		bool ok = false;
+		if (dir && project_path_is_within_projects_dir (core, target)) {
+			ProjectDump dump = { target, s, false };
+			r_sandbox_run_write_root (dir, project_dump, &dump);
+			ok = dump.ret;
+		}
 		free (dir);
-		ret = dump.ret;
+		free (target);
+		ret = ok;
 		if (!ret) {
 			R_LOG_ERROR ("Cannot save file");
 		}
@@ -693,10 +701,15 @@ R_API bool r_core_project_save(RCore *core, const char *prj_name) {
 	}
 	ProjectMkdir mkdir_req = { prj_dir };
 	char *projects = r_file_abspath (r_config_get (core->config, "dir.projects"));
+	char *prj_abs = r_file_abspath (prj_dir);
+	if (prj_abs) {
+		mkdir_req.dir = prj_abs;
+	}
 	const bool sandboxed = r_sandbox_enable (false);
 	const bool made = sandboxed
-		? r_sandbox_run_write_root (projects? projects: prj_dir, project_mkdir, &mkdir_req) != NULL
-		: r_sys_mkdirp (prj_dir);
+		? r_sandbox_run_write_root (projects? projects: mkdir_req.dir, project_mkdir, &mkdir_req) != NULL
+		: r_sys_mkdirp (mkdir_req.dir);
+	free (prj_abs);
 	free (projects);
 	if (!made) {
 		free (script_path);

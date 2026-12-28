@@ -55,5 +55,6 @@ EXPECT=<<EOF
 save: 200
 script: rc.r2
 write into projects: refused
+script outside projects: refused
 EOF
 RUN
