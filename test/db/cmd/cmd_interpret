@@ -88,3 +88,16 @@ hello
 --
 EOF
 RUN
+
+NAME=. does not run shell syntax in script names
+FILE=-
+CMDS=<<EOF
+'. /nodir/a';echo INJECTED;'.sh
+'. /nodir/a';echo INJECTED;'.py
+'. /nodir/a;?e INJECTED;.c
+?e done
+EOF
+EXPECT=<<EOF
+done
+EOF
+RUN

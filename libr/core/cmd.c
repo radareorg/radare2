@@ -1389,6 +1389,21 @@ static int lang_run_file(RCore *core, RLang *lang, const char *file) {
 	return r_lang_run_file (core->lang, file);
 }
 
+// pass the file name as a single shell word that cannot be taken as an option
+static bool run_script_pipe(RCore *core, const char *interpreter, const char *file) {
+	char *esc_file = r_str_escape_sh (file);
+	if (!esc_file) {
+		return false;
+	}
+	char *cmd = r_str_newf ("%s%s\"%s%s\"", interpreter, *interpreter? " ": "",
+		r_file_is_abspath (file)? "": "." R_SYS_DIR, esc_file);
+	free (esc_file);
+	r_lang_use (core->lang, "pipe");
+	const bool ret = lang_run_file (core, core->lang, cmd);
+	free (cmd);
+	return ret;
+}
+
 static char *langFromHashbang(RCore *core, const char *file) {
 	int fd = r_sandbox_open (file, O_RDONLY, 0);
 	if (fd != -1) {
@@ -1451,7 +1466,11 @@ R_API bool r_core_run_script(RCore *core, const char *file) {
 		free (httpIndex);
 		ret = true;
 	} else if (r_str_endswith (file, ".c")) {
-		r_core_cmdf (core, "#!c %s", file);
+		if (r_lang_use (core->lang, "c")) {
+			r_lang_set_argv (core->lang, 1, (char **)&file);
+			r_lang_run_file (core->lang, file);
+			r_lang_set_argv (core->lang, 0, NULL);
+		}
 		ret = true;
 	} else if (r_file_is_c (file)) { // ".h" ".cparse"
 		const char *dir = r_config_get (core->config, "dir.types");
@@ -1468,12 +1487,6 @@ R_API bool r_core_run_script(RCore *core, const char *file) {
 			r_lang_use (core->lang, p->meta.name);
 			ret = lang_run_file (core, core->lang, file);
 		} else {
-// XXX this is an ugly hack, we need to use execve here and specify args properly
-#if R2__WINDOWS__
-#define cmdstr(x) r_str_newf (x" %s", file);
-#else
-#define cmdstr(x) r_str_newf (x" '%s'", file);
-#endif
 			const char *ext = r_file_extension (file);
 			if (ext) {
 				/* TODO: handle this inside r_lang_pipe with new APIs */
@@ -1486,63 +1499,36 @@ R_API bool r_core_run_script(RCore *core, const char *file) {
 							ret = false;
 						}
 					} else {
-						char *cmd = cmdstr ("node");
-						r_lang_use (core->lang, "pipe");
-						lang_run_file (core, core->lang, cmd);
-						free (cmd);
+						run_script_pipe (core, "node", file);
 						ret = true;
 					}
 				} else if (!strcmp (ext, "exe")) {
 #if R2__WINDOWS__
-					char *cmd = r_str_newf ("%s", file);
+					run_script_pipe (core, "", file);
 #else
-					char *cmd = cmdstr ("wine");
+					run_script_pipe (core, "wine", file);
 #endif
-					r_lang_use (core->lang, "pipe");
-					lang_run_file (core, core->lang, cmd);
-					free (cmd);
 					ret = true;
 				} else if (!strcmp (ext, "rexx")) {
-					r_lang_use (core->lang, "pipe");
-					char *cmd = cmdstr ("rexx");
-					lang_run_file (core, core->lang, cmd);
-					free (cmd);
+					run_script_pipe (core, "rexx", file);
 					ret = true;
 				} else if (!strcmp (ext, "zig")) {
-					char *cmd = cmdstr ("zig run");
-					r_lang_use (core->lang, "pipe");
-					lang_run_file (core, core->lang, cmd);
-					free (cmd);
+					run_script_pipe (core, "zig run", file);
 					ret = true;
 				} else if (!strcmp (ext, "d")) {
-					char *cmd = cmdstr ("dmd -run");
-					r_lang_use (core->lang, "pipe");
-					lang_run_file (core, core->lang, cmd);
-					free (cmd);
+					run_script_pipe (core, "dmd -run", file);
 					ret = true;
 				} else if (!strcmp (ext, "lsp")) {
-					char *cmd = cmdstr ("newlisp -n");
-					r_lang_use (core->lang, "pipe");
-					lang_run_file (core, core->lang, cmd);
-					free (cmd);
+					run_script_pipe (core, "newlisp -n", file);
 					ret = true;
 				} else if (!strcmp (ext, "go")) {
-					char *cmd = cmdstr ("go run");
-					r_lang_use (core->lang, "pipe");
-					lang_run_file (core, core->lang, cmd);
-					free (cmd);
+					run_script_pipe (core, "go run", file);
 					ret = true;
 				} else if (!strcmp (ext, "es6")) {
-					char *cmd = cmdstr ("babel-node");
-					r_lang_use (core->lang, "pipe");
-					lang_run_file (core, core->lang, cmd);
-					free (cmd);
+					run_script_pipe (core, "babel-node", file);
 					ret = true;
 				} else if (!strcmp (ext, "rb")) {
-					char *cmd = cmdstr ("ruby");
-					r_lang_use (core->lang, "pipe");
-					lang_run_file (core, core->lang, cmd);
-					free (cmd);
+					run_script_pipe (core, "ruby", file);
 					ret = true;
 				} else if (!strcmp (ext, "nim")) {
 					r_lang_use (core->lang, "nim");
@@ -1557,15 +1543,8 @@ R_API bool r_core_run_script(RCore *core, const char *file) {
 					if (!shell) {
 						shell = strdup ("sh");
 					}
-					if (shell) {
-						r_lang_use (core->lang, "pipe");
-						char *cmd = r_str_newf ("%s '%s'", shell, file);
-						if (cmd) {
-							lang_run_file (core, core->lang, cmd);
-							free (cmd);
-						}
-						free (shell);
-					}
+					run_script_pipe (core, shell, file);
+					free (shell);
 					ret = true;
 				} else if (!strcmp (ext, "md") || !strcmp (ext, "txt")) {
 					if (r_str_endswith (file, ".r2.md")) {
@@ -1596,10 +1575,7 @@ R_API bool r_core_run_script(RCore *core, const char *file) {
 						ret = false;
 					}
 				} else if (!strcmp (ext, "pl")) {
-					char *cmd = cmdstr ("perl");
-					r_lang_use (core->lang, "pipe");
-					ret = lang_run_file (core, core->lang, cmd);
-					free (cmd);
+					ret = run_script_pipe (core, "perl", file);
 				} else if (!strcmp (ext, "py")) {
 					static const char *python_bins[] = {
 						"python3",
@@ -1620,14 +1596,7 @@ R_API bool r_core_run_script(RCore *core, const char *file) {
 					}
 
 					if (bin_path) {
-#if R2__WINDOWS__
-						char *cmd = r_str_newf ("%s %s", bin_path, file);
-#else
-						char *cmd = r_str_newf ("%s '%s'", bin_path, file);
-#endif
-						r_lang_use (core->lang, "pipe");
-						ret = lang_run_file (core, core->lang, cmd);
-						free (cmd);
+						ret = run_script_pipe (core, bin_path, file);
 						free (bin_path);
 					} else {
 						R_LOG_ERROR ("Cannot find python in PATH");
@@ -1635,7 +1604,7 @@ R_API bool r_core_run_script(RCore *core, const char *file) {
 					}
 				} else {
 					if (r_file_is_executable (file)) {
-						r_core_cmdf (core, "#!pipe %s%s", r_file_is_abspath (file)? "": "." R_SYS_DIR, file);
+						run_script_pipe (core, "", file);
 						ret = true;
 					} else {
 						ret = r_core_cmd_file (core, file);
@@ -1644,15 +1613,12 @@ R_API bool r_core_run_script(RCore *core, const char *file) {
 			} else {
 				char *lang = langFromHashbang (core, file);
 				if (lang) {
-					r_lang_use (core->lang, "pipe");
-					char *cmd = r_str_newf ("%s '%s'", lang, file);
-					lang_run_file (core, core->lang, cmd);
+					run_script_pipe (core, lang, file);
 					free (lang);
-					free (cmd);
 					ret = true;
 				} else {
 					if (r_file_is_executable (file)) {
-						r_core_cmdf (core, "#!pipe %s%s", r_file_is_abspath (file)? "": "." R_SYS_DIR, file);
+						run_script_pipe (core, "", file);
 						ret = true;
 					}
 				}
