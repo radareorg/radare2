@@ -934,6 +934,16 @@ static void pdata_symbols(RBinFile *bf, RBinPEObj *pe, RVecRBinSymbol *ret, int 
 	const ut64 image_base = PE_(r_bin_pe_get_image_base) (pe);
 	const ut32 image_size = pe->optional_header->SizeOfImage;
 	const ut64 count = dir->Size / PE_PDATA_ENTRY_SIZE;
+	// the starts that already have a symbol, so each entry is one lookup rather
+	// than a scan of the vector that grows with every entry added
+	HtUP *starts = ht_up_new0 ();
+	if (!starts) {
+		return;
+	}
+	RBinSymbol *seen;
+	R_VEC_FOREACH (ret, seen) {
+		ht_up_insert (starts, seen->vaddr, (void *)1);
+	}
 	ut64 i;
 	for (i = 0; i < count; i++) {
 		ut8 entry[PE_PDATA_ENTRY_SIZE];
@@ -948,15 +958,7 @@ static void pdata_symbols(RBinFile *bf, RBinPEObj *pe, RVecRBinSymbol *ret, int 
 			continue;
 		}
 		// a symbol that already starts here is the better name for it
-		bool taken = false;
-		RBinSymbol *other;
-		R_VEC_FOREACH (ret, other) {
-			if (other->vaddr == image_base + begin) {
-				taken = true;
-				break;
-			}
-		}
-		if (taken) {
+		if (ht_up_find (starts, image_base + begin, NULL)) {
 			continue;
 		}
 		if (limit_reached_vec (ret, limit)) {
@@ -966,6 +968,7 @@ static void pdata_symbols(RBinFile *bf, RBinPEObj *pe, RVecRBinSymbol *ret, int 
 		if (!ptr) {
 			break;
 		}
+		ht_up_insert (starts, image_base + begin, (void *)1);
 		char *name = r_str_newf ("func.%08x", begin);
 		if (!name) {
 			RVecRBinSymbol_pop_back (ret);
@@ -979,6 +982,7 @@ static void pdata_symbols(RBinFile *bf, RBinPEObj *pe, RVecRBinSymbol *ret, int 
 		ptr->paddr = PE_(va2pa) (pe, begin);
 		ptr->attr.size = end - begin;
 	}
+	ht_up_free (starts);
 }
 
 static bool symbols_vec(RBinFile *bf) {
