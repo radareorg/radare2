@@ -63,6 +63,8 @@ typedef struct r_core_priv_t {
 	RCoreFileOpen *opening; // nested opens across cmd.open and cmd.load
 	int gadgets_running; // pg is running gadget commands
 	int watchers_running; // cw is running watcher commands
+	int visual_title_row;
+	int visual_tabs_row;
 } RCorePriv;
 
 // Function-scoped map of block addresses to owned RStrBuf values; release with ht_up_free.

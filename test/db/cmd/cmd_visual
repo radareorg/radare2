@@ -1458,3 +1458,26 @@ EXPECT=<<EOF
 0x60
 EOF
 RUN
+
+NAME=visual header and tabs follow notch and prompt rows
+FILE=malloc://1024
+ARGS=-a x86 -b 64
+TIMEOUT=10
+CMDS=<<EOF
+e scr.wheel=false
+e scr.feedback=0
+e scr.cols=100
+e scr.rows=20
+e hex.cols=16
+e scr.notch=2
+e cmd.vprompt=?e extra
+s 0x40
+wx 90 @ 0x60
+"<ttjttjt1\x1b[<0;23;5M\x1b[<0;23;5m\x1b[<0;15;1M\x1b[<0;15;1m\x1b[<0;15;4M\x1b[<0;15;4mj:f shifted=$$\nq"
+V @e:scr.interactive=true > /dev/null
+?v shifted
+EOF
+EXPECT=<<EOF
+0x61
+EOF
+RUN

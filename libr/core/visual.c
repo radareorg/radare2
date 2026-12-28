@@ -2958,7 +2958,8 @@ static bool toggle_bb(RCore *core, ut64 addr) {
 static int process_get_click(RCore *core, int ch) {
 	int x, y;
 	if (r_cons_get_click (core->cons, &x, &y)) {
-		if (y == 1) {
+		RCorePriv *priv = core->priv;
+		if (y == priv->visual_title_row) {
 			if (x < 13) {
 				ch = '_';
 			} else if (x < 20) {
@@ -2966,7 +2967,7 @@ static int process_get_click(RCore *core, int ch) {
 			} else if (x < 24) {
 				ch = 9;
 			}
-		} else if (y == 2 && core->visual.tabs && r_config_get_i (core->config, "hex.cols") >= 4) {
+		} else if (priv->visual_tabs_row && y == priv->visual_tabs_row && core->visual.tabs) {
 			if (core->visual.color && x == 1) {
 				visual_closetab (core);
 			} else if (core->visual.color && x == 2) {
@@ -4440,7 +4441,10 @@ static void visual_title(RCore *core, int color) {
 			}
 		}
 		const int tabsCount = __core_visual_tab_count (core);
+		RCorePriv *priv = core->priv;
+		priv->visual_tabs_row = 0;
 		if (tabsCount > 0 && hexcols >= 4) {
+			priv->visual_tabs_row = priv->visual_title_row + r_str_char_count (title, '\n');
 			char *tabstring = __core_visual_tab_string (core);
 			if (tabstring) {
 				title = r_str_append (title, tabstring);
@@ -4735,9 +4739,17 @@ R_IPI void visual_refresh(RCore *core) {
 	for (i = 0; i < notch; i++) {
 		r_cons_printf (cons, R_CONS_CLEAR_LINE"\n");
 	}
+	RCorePriv *priv = core->priv;
+	priv->visual_title_row = notch + 1;
 	vi = r_config_get (core->config, "cmd.vprompt");
 	if (R_STR_ISNOTEMPTY (vi)) {
+		size_t before, after;
+		r_cons_get_buffer (cons, &before);
 		r_core_cmd0 (core, vi);
+		const char *buf = r_cons_get_buffer (cons, &after);
+		if (after > before) {
+			priv->visual_title_row += r_str_char_count (buf + before, '\n');
+		}
 	}
 	visual_title (core, core->visual.color);
 	const char *vi2 = r_config_get (core->config, "cmd.vprompt2");
