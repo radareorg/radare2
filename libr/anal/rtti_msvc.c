@@ -29,9 +29,9 @@ typedef struct rtti_base_class_descriptor_t {
 	ut32 type_descriptor_addr;  // only a relative offset for 64bit
 	ut32 num_contained_bases;
 	struct {
-		st32 mdisp;             // member displacement
-		st32 pdisp;             // vbtable displacement
-		st32 vdisp;             // displacement inside vbtable
+		st32 mdisp;             // member displacement: offset of the base inside its containing object
+		st32 pdisp;             // vbtable pointer displacement: offset of the vbptr, -1 for a fixed base
+		st32 vdisp;             // displacement inside the vbtable: offset of the entry holding the base offset
 	} where;
 	ut32 attributes;
 } rtti_base_class_descriptor;
