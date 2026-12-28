@@ -4653,6 +4653,28 @@ static void show_cursor(RCore *core) {
 	}
 }
 
+static char *visual_debug_command(RCore *core) {
+	const ut64 addr = core->addr;
+	char *dr = r_core_cmd_str (core, "dr 1~?");
+	const bool have_flags = dr && *dr != '0';
+	free (dr);
+	const char *regs = r_config_get_b (core->config, "dbg.slow")? "drr": "dr=";
+	const char *code = core->visual.disMode == DIS_MODE_PDC? "pdc": "pd $r";
+	const char *stack = r_config_get (core->config, "cmd.stack");
+	const bool custom = R_STR_ISNOTEMPTY (stack);
+	char args[64] = {0};
+	if (!custom) {
+		stack = r_config_get_b (core->config, "stack.annotated")? "pxa": stackPrintCommand (core);
+		const int size = r_config_get_i (core->config, "stack.size");
+		const int delta = r_config_get_i (core->config, "stack.delta");
+		snprintf (args, sizeof (args), " %d@$$%+d", size, delta);
+	}
+	const bool diq = !custom && r_config_get_b (core->config, "cfg.debug");
+	return r_str_newf ("%s%s;%s%s;?t1;%s;%s?t1;ss 0x%"PFMT64x";%s%s",
+		diq? "diq;": "", core->visual.debugstr, stack, args, regs,
+		have_flags? "drcq;": "", addr, custom? "": "afal;", code);
+}
+
 R_IPI void visual_refresh(RCore *core) {
 	R_RETURN_IF_FAIL (core);
 	RCons *cons = core->cons;
@@ -4746,7 +4768,8 @@ R_IPI void visual_refresh(RCore *core) {
 					pxw, size, core->addr);
 		} else {
 			core->print->screen_bounds = 1LL;
-			cmd_str = strdup ((core->visual.zoom ? "pz" : vprintcmd (core, false)));
+			const char *cmd = core->visual.zoom? "pz": vprintcmd (core, false);
+			cmd_str = cmd == core->visual.debugstr? visual_debug_command (core): strdup (cmd);
 		}
 	}
 	if (R_STR_ISNOTEMPTY (cmd_str)) {
@@ -4986,41 +5009,9 @@ dodo:
 		skip = fix_cursor (core);
 		r_cons_show_cursor (cons, false);
 		r_cons_set_raw (cons, true);
-		const int ref = r_config_get_i (core->config, "dbg.slow");
 		if (core->visual.printidx == R_CORE_VISUAL_MODE_DB) {
-			const char *code = core->visual.disMode == DIS_MODE_PDC? "pdc": "pd $r";
-			const bool pxa = r_config_get_b (core->config, "stack.annotated");
-			const char *reg = r_config_get (core->config, "stack.reg");
-			const int size = r_config_get_i (core->config, "stack.size");
-			const int delta = r_config_get_i (core->config, "stack.delta");
-			const char *cmdvhex = r_config_get (core->config, "cmd.stack");
-			char *dr1 = r_core_cmd_str (core, "dr 1~?");
-			bool have_flags = false;
-			if (dr1) {
-				have_flags = (*dr1 != '0');
-				free (dr1);
-			}
-
-			if (R_STR_ISNOTEMPTY (cmdvhex)) {
-				snprintf (core->visual.debugstr, sizeof (core->visual.debugstr),
-					"?t0;f tmp;sr %s;%s;?t1;%s;%s?t1;"
-					"ss tmp;f-tmp;%s", reg, cmdvhex,
-					ref? "drr": "dr=", have_flags?"drcq;": "", code);
-				core->visual.debugstr[sizeof (core->visual.debugstr) - 1] = 0;
-			} else {
-				const bool cfg_debug = r_config_get_b (core->config, "cfg.debug");
-				const char *pxw = stackPrintCommand (core);
-				const char sign = (delta < 0)? '+': '-';
-				const int absdelta = R_ABS (delta);
-				snprintf (core->visual.debugstr, sizeof (core->visual.debugstr),
-					"%s?t0;f tmp;sr %s;%s %d@$$%c%d;"
-					"?t1;%s%s;"
-					"?t1;ss tmp;f-tmp;afal;%s",
-					cfg_debug? "diq;":"",
-					reg, pxa? "pxa": pxw, size, sign, absdelta,
-					have_flags? "drcq;": "",
-					ref? "drr": "dr=", code);
-			}
+			snprintf (core->visual.debugstr, sizeof (core->visual.debugstr), "?t0;ssr %s",
+				r_config_get (core->config, "stack.reg"));
 		}
 		r_cons_show_cursor (core->cons, false);
 		r_cons_enable_mouse (core->cons, r_config_get_b (core->config, "scr.wheel"));
