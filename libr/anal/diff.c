@@ -53,7 +53,9 @@ R_API int r_anal_diff_fingerprint_bb(RAnal *anal, RAnalBlock *bb) {
 	if (!bb->fingerprint) {
 		return 0;
 	}
-	if (anal->iob.read_at (anal->iob.io, bb->addr, bb->fingerprint, bb->size) != bb->size) {
+	const int nread = anal->iob.read_at (anal->iob.io, bb->addr, bb->fingerprint, bb->size);
+	if (nread != (int)bb->size) {
+		R_LOG_DEBUG ("Block read at 0x%08"PFMT64x": expected %"PFMT64u" bytes, got %d", bb->addr, bb->size, nread);
 		R_FREE (bb->fingerprint);
 		return 0;
 	}
