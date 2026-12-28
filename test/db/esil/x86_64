@@ -2111,8 +2111,8 @@ e asm.syntax=att
 ao 1~esil:
 EOF
 EXPECT=<<EOF
-esil: rcx,[4],edi,^,edi,=,edi,rcx,[4],^,rcx,=[4],rcx,[4],edi,^,edi,=,edi,rdi,=
-esil: rcx,[4],edi,^,edi,=,edi,rcx,[4],^,rcx,=[4],rcx,[4],edi,^,edi,=,edi,rdi,=
+esil: rcx,[4],edi,rcx,=[4],edi,=,edi,rdi,=
+esil: rcx,[4],edi,rcx,=[4],edi,=,edi,rdi,=
 esil: rsi,[4],rdi,=[4],df,?{,4,rsi,-=,4,rdi,-=,},df,!,?{,4,rsi,+=,4,rdi,+=,}
 esil: rsi,[4],rdi,=[4],df,?{,4,rsi,-=,4,rdi,-=,},df,!,?{,4,rsi,+=,4,rdi,+=,}
 esil: 32,5,~,32,eax,~,*,DUP,ecx,=,32,ecx,~,-,!,!,DUP,cf,:=,of,:=,ecx,rcx,=
@@ -2125,6 +2125,38 @@ esil: 18446744073709551531,eax,==,$z,zf,:=,32,$b,cf,:=,$p,pf,:=,31,$s,sf,:=,1844
 esil: 18446744073709551531,eax,==,$z,zf,:=,32,$b,cf,:=,$p,pf,:=,31,$s,sf,:=,18446744073709551531,0x80000000,-,!,31,$o,^,of,:=,4,$b,af,:=
 esil: 8,rsp,-=,rbp,rsp,=[8],rsp,rbp,=,8,rsp,-=
 esil: 8,rsp,-=,rbp,rsp,=[8],rsp,rbp,=,8,rsp,-=
+EOF
+RUN
+
+NAME=xchg with memory when the address uses the same register
+FILE=malloc://0x200
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 488700874c0b04 @ 0
+wx 5000000000000000 @ 0x40
+wx 8877665544332211 @ 0x84
+aei
+aeim
+ar rax=0x40
+ar rbx=0x40
+ar rcx=0x40
+pi 2
+s 0
+aeip
+aes
+ar rax
+pv8 @ 0x40
+aes
+ar rcx
+pv8 @ 0x84
+EOF
+EXPECT=<<EOF
+xchg qword [rax], rax
+xchg dword [rbx + rcx + 4], ecx
+0x00000050
+0x0000000000000040
+0x55667788
+0x1122334400000040
 EOF
 RUN
 

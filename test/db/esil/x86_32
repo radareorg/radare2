@@ -2497,8 +2497,8 @@ e asm.syntax=att
 ao 1~esil:
 EOF
 EXPECT=<<EOF
-esil: ecx,[4],edi,^,edi,=,edi,ecx,[4],^,ecx,=[4],ecx,[4],edi,^,edi,=
-esil: ecx,[4],edi,^,edi,=,edi,ecx,[4],^,ecx,=[4],ecx,[4],edi,^,edi,=
+esil: ecx,[4],edi,ecx,=[4],edi,=
+esil: ecx,[4],edi,ecx,=[4],edi,=
 esil: esi,[4],edi,=[4],df,?{,4,esi,-=,4,edi,-=,},df,!,?{,4,esi,+=,4,edi,+=,}
 esil: esi,[4],edi,=[4],df,?{,4,esi,-=,4,edi,-=,},df,!,?{,4,esi,+=,4,edi,+=,}
 esil: 32,5,~,32,eax,~,*,DUP,ecx,=,32,ecx,~,-,!,!,DUP,cf,:=,of,:=
