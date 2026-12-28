@@ -892,7 +892,48 @@ bool test_r_anal_block_chop_noreturn_contiguous(void) {
 	mu_end;
 }
 
+static const ut8 block_bytes[] = { 0x12, 0x34, 0x56, 0x78 };
+
+static int full_read(RIO *io, ut64 addr, ut8 *buf, int len) {
+	if (addr != 0x1000 || len != sizeof (block_bytes)) {
+		return 0;
+	}
+	memcpy (buf, block_bytes, len);
+	return len;
+}
+
+static int short_read(RIO *io, ut64 addr, ut8 *buf, int len) {
+	if (len < 1) {
+		return 0;
+	}
+	memset (buf, 0x90, len - 1);
+	return len - 1;
+}
+
+static bool test_block_fingerprint_reread(void) {
+	RAnal *anal = r_anal_new ();
+	RAnalFunction *fcn = r_anal_create_function (anal, "short", 0x1000, 0, NULL);
+	RAnalBlock *bb = r_anal_create_block (anal, 0x1000, 4);
+	r_anal_function_add_block (fcn, bb);
+	anal->iob.read_at = full_read;
+	mu_assert_eq (r_anal_diff_fingerprint_bb (anal, bb), bb->size, "read full block");
+	mu_assert_memeq (bb->fingerprint, block_bytes, bb->size, "block bytes");
+	mu_assert_eq (r_anal_diff_fingerprint_fcn (anal, fcn), bb->size, "read full function");
+	mu_assert_eq (fcn->fingerprint_size, bb->size, "function size");
+	mu_assert_memeq (fcn->fingerprint, block_bytes, bb->size, "function bytes");
+	anal->iob.read_at = short_read;
+	mu_assert_eq (r_anal_diff_fingerprint_bb (anal, bb), 0, "reject partial block");
+	mu_assert_null (bb->fingerprint, "discard partial fingerprint");
+	mu_assert_eq (r_anal_diff_fingerprint_fcn (anal, fcn), 0, "reject incomplete function");
+	mu_assert_null (fcn->fingerprint, "no function fingerprint");
+	mu_assert_eq (fcn->fingerprint_size, 0, "reset stale size");
+	r_unref (bb);
+	r_anal_free (anal);
+	mu_end;
+}
+
 int all_tests(void) {
+	mu_run_test (test_block_fingerprint_reread);
 	mu_run_test (test_r_anal_block_chop_noreturn);
 	mu_run_test (test_r_anal_block_chop_noreturn_shared_roots);
 	mu_run_test (test_r_anal_block_chop_noreturn_contiguous);

@@ -40,43 +40,44 @@ R_API void r_anal_diff_setup_i(RAnal *anal, bool doops, int thbb, int thfcn) {
 R_API int r_anal_diff_fingerprint_bb(RAnal *anal, RAnalBlock *bb) {
 	R_RETURN_VAL_IF_FAIL (anal && bb, 0);
 	RAnalOp *op;
-	ut8 *buf;
 	int oplen, idx = 0;
 
 	if (anal->cur && anal->cur->fingerprint_bb) {
 		return (anal->cur->fingerprint_bb (anal, bb));
 	}
-	if (!(bb->fingerprint = malloc (1 + bb->size))) {
+	R_FREE (bb->fingerprint);
+	if (!bb->size || bb->size > INT_MAX) {
 		return 0;
 	}
-	if (!(buf = malloc (bb->size + 1))) {
+	bb->fingerprint = malloc (bb->size);
+	if (!bb->fingerprint) {
+		return 0;
+	}
+	const int nread = anal->iob.read_at (anal->iob.io, bb->addr, bb->fingerprint, bb->size);
+	if (nread != (int)bb->size) {
+		R_LOG_DEBUG ("Block read at 0x%08"PFMT64x": expected %"PFMT64u" bytes, got %d", bb->addr, bb->size, nread);
 		R_FREE (bb->fingerprint);
 		return 0;
 	}
-	if (anal->iob.read_at (anal->iob.io, bb->addr, buf, bb->size) == bb->size) {
-		memcpy (bb->fingerprint, buf, bb->size);
-		if (anal->diff_ops) { // diff using only the opcode
-			if (!(op = r_anal_op_new ())) {
-				R_FREE (bb->fingerprint);
-				free (buf);
-				return 0;
-			}
-			while (idx < bb->size) {
-				if ((oplen = r_anal_op (anal, op, 0, buf+idx, bb->size-idx, R_ARCH_OP_MASK_BASIC)) < 1) {
-					break;
-				}
-				// plugins can report the full length of an instruction that does not fit
-				const int len = R_MIN (oplen, bb->size - idx);
-				if (op->nopcode > 0 && op->nopcode < len) {
-					memset (bb->fingerprint + idx + op->nopcode, 0, len - op->nopcode);
-				}
-				idx += oplen;
-				r_anal_op_fini (op);
-			}
-			r_anal_op_free (op);
+	if (anal->diff_ops) { // diff using only the opcode
+		if (!(op = r_anal_op_new ())) {
+			R_FREE (bb->fingerprint);
+			return 0;
 		}
+		while (idx < bb->size) {
+			if ((oplen = r_anal_op (anal, op, 0, bb->fingerprint + idx, bb->size - idx, R_ARCH_OP_MASK_BASIC)) < 1) {
+				break;
+			}
+			// plugins can report the full length of an instruction that does not fit
+			const int len = R_MIN (oplen, bb->size - idx);
+			if (op->nopcode > 0 && op->nopcode < len) {
+				memset (bb->fingerprint + idx + op->nopcode, 0, len - op->nopcode);
+			}
+			idx += oplen;
+			r_anal_op_fini (op);
+		}
+		r_anal_op_free (op);
 	}
-	free (buf);
 	return bb->size;
 }
 
@@ -94,7 +95,12 @@ R_API size_t r_anal_diff_fingerprint_fcn(RAnal *anal, RAnalFunction *fcn) {
 	r_anal_function_sort_blocks (fcn);
 	ut64 total = 0;
 	R_VEC_FOREACH (&fcn->bbs, iter) {
-		if (r_add_overflow_ut64 (total, (*iter)->size, &total) || total >= SIZE_MAX) {
+		bb = *iter;
+		if (!bb->fingerprint) {
+			R_LOG_DEBUG ("Missing fingerprint for block at 0x%08"PFMT64x, bb->addr);
+			return 0;
+		}
+		if (r_add_overflow_ut64 (total, bb->size, &total) || total >= SIZE_MAX) {
 			return 0;
 		}
 	}
@@ -103,12 +109,7 @@ R_API size_t r_anal_diff_fingerprint_fcn(RAnal *anal, RAnalFunction *fcn) {
 	}
 	R_VEC_FOREACH (&fcn->bbs, iter) {
 		bb = *iter;
-		if (bb->fingerprint) {
-			memcpy (fcn->fingerprint + fcn->fingerprint_size, bb->fingerprint, bb->size);
-		} else {
-			// a block without fingerprint cannot be part of the function one
-			R_LOG_DEBUG ("Missing fingerprint for block at 0x%08"PFMT64x, bb->addr);
-		}
+		memcpy (fcn->fingerprint + fcn->fingerprint_size, bb->fingerprint, bb->size);
 		fcn->fingerprint_size += bb->size;
 	}
 	return fcn->fingerprint_size;
