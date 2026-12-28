@@ -43,3 +43,12 @@ EXPECT=<<EOF
 vaddr=0x140001100 paddr=0x00000300
 EOF
 RUN
+
+NAME=PE64 function fragments are not functions
+FILE=bins/pe/cpp_sample.exe
+CMDS=is~func.00001a
+EXPECT=<<EOF
+0   0x00000e10 0x140001a10 LOCAL FUNC 22                     func.00001a10
+0   0x00000e60 0x140001a60 LOCAL FUNC 27                     func.00001a60
+EOF
+RUN

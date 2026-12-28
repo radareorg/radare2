@@ -950,8 +950,12 @@ static void pdata_symbols(RBinFile *bf, RBinPEObj *pe, RVecRBinSymbol *ret, int 
 		}
 		const ut32 begin = r_read_le32 (entry);
 		const ut32 end = r_read_le32 (entry + 4);
-		// the table may carry padding and entries that repeat or overlap a range
-		if (begin == 0 || begin == UT32_MAX || end <= begin || end > image_size) {
+		const ut32 unwind = r_read_le32 (entry + 8);
+		if (!begin || end <= begin || end > image_size) {
+			continue;
+		}
+		// chained entries are fragments of another function
+		if (unwind & 1 || (r_buf_read8_at (bf->buf, PE_(va2pa) (pe, unwind)) >> 3) & PE64_UNW_FLAG_CHAININFO) {
 			continue;
 		}
 		// a symbol that already starts here is the better name for it

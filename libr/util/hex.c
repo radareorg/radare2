@@ -234,26 +234,10 @@ R_API char *r_hex_from_js(const char *code) {
 	if (!end) {
 		return NULL;
 	}
-
-	size_t slen = end - start;
-	char *str = r_str_ndup (start + 1, slen - 1);
-
-	/* assuming base64 input, output will always be shorter */
-	ut8 *b64d = malloc (slen);
-	if (!b64d) {
-		free (str);
-		return NULL;
-	}
-
-	int olen = r_base64_decode (b64d, str, slen - 1, true);
-	free (str);
-	if (olen < 1) {
-		free (b64d);
-		return NULL;
-	}
-
-	char *out = r_hex_bin2strdup (b64d, olen);
-	free (b64d);
+	int len = 0;
+	ut8 *buf = r_base64_decode_dyn (start + 1, end - start - 1, &len, true);
+	char *out = len > 0? r_hex_bin2strdup (buf, len): NULL;
+	free (buf);
 	return out;
 }
 
