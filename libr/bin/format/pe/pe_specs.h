@@ -161,6 +161,9 @@ typedef struct {
 #define PE_IMAGE_DIRECTORY_ENTRY_DELAY_IMPORT      13
 #define PE_IMAGE_DIRECTORY_ENTRY_COM_DESCRIPTOR    14
 
+// IMAGE_RUNTIME_FUNCTION_ENTRY: begin address, end address, unwind info
+#define PE_PDATA_ENTRY_SIZE 12
+
 #define PE_IMAGE_SUBSYSTEM_UNKNOWN                  0
 #define PE_IMAGE_SUBSYSTEM_NATIVE                   1
 #define PE_IMAGE_SUBSYSTEM_WINDOWS_GUI              2

@@ -921,6 +921,70 @@ static bool has_uncaps_exports(RBinPEObj *pe, RVecPEExport *exports) {
 	return false;
 }
 
+// x64 states the start and the end of every function in the exception
+// directory, so a stripped PE64 has functions without a single symbol
+static void pdata_symbols(RBinFile *bf, RBinPEObj *pe, RVecRBinSymbol *ret, int limit) {
+	if (pe->nt_headers->file_header.Machine != PE_IMAGE_FILE_MACHINE_AMD64) {
+		return;
+	}
+	PE_(image_data_directory) *dir = &pe->data_directory[PE_IMAGE_DIRECTORY_ENTRY_EXCEPTION];
+	if (!dir->VirtualAddress || dir->Size < PE_PDATA_ENTRY_SIZE) {
+		return;
+	}
+	const ut64 image_base = PE_(r_bin_pe_get_image_base) (pe);
+	const ut32 image_size = pe->optional_header->SizeOfImage;
+	const ut64 count = dir->Size / PE_PDATA_ENTRY_SIZE;
+	// the starts that already have a symbol, so each entry is one lookup rather
+	// than a scan of the vector that grows with every entry added
+	HtUP *starts = ht_up_new0 ();
+	if (!starts) {
+		return;
+	}
+	RBinSymbol *seen;
+	R_VEC_FOREACH (ret, seen) {
+		ht_up_insert (starts, seen->vaddr, (void *)1);
+	}
+	ut64 i;
+	for (i = 0; i < count; i++) {
+		ut8 entry[PE_PDATA_ENTRY_SIZE];
+		const ut64 paddr = PE_(va2pa) (pe, dir->VirtualAddress + i * PE_PDATA_ENTRY_SIZE);
+		if (r_buf_read_at (bf->buf, paddr, entry, sizeof (entry)) != sizeof (entry)) {
+			break;
+		}
+		const ut32 begin = r_read_le32 (entry);
+		const ut32 end = r_read_le32 (entry + 4);
+		// the table may carry padding and entries that repeat or overlap a range
+		if (begin == 0 || begin == UT32_MAX || end <= begin || end > image_size) {
+			continue;
+		}
+		// a symbol that already starts here is the better name for it
+		if (ht_up_find (starts, image_base + begin, NULL)) {
+			continue;
+		}
+		if (limit_reached_vec (ret, limit)) {
+			break;
+		}
+		RBinSymbol *ptr = RVecRBinSymbol_emplace_back (ret);
+		if (!ptr) {
+			break;
+		}
+		ht_up_insert (starts, image_base + begin, (void *)1);
+		char *name = r_str_newf ("func.%08x", begin);
+		if (!name) {
+			RVecRBinSymbol_pop_back (ret);
+			break;
+		}
+		ptr->name = r_bin_name_new (name);
+		free (name);
+		ptr->type = R_BIN_TYPE_FUNC_STR;
+		ptr->bind = R_BIN_BIND_LOCAL_STR;
+		ptr->vaddr = image_base + begin;
+		ptr->paddr = PE_(va2pa) (pe, begin);
+		ptr->attr.size = end - begin;
+	}
+	ht_up_free (starts);
+}
+
 static bool symbols_vec(RBinFile *bf) {
 	RBinSymbol *ptr = NULL;
 	RVecPEImport *imports = NULL;
@@ -974,6 +1038,10 @@ static bool symbols_vec(RBinFile *bf) {
 	if (limit_reached_vec (ret, limit)) {
 		find_pe_overlay (bf);
 		return true;
+	}
+
+	if (bf->rbin->options.load_unnamed) {
+		pdata_symbols (bf, pe, ret, limit);
 	}
 
 	// Add .NET symbols if this is a .NET assembly

@@ -20,6 +20,7 @@ EOF
 EXPECT=<<EOF
             ;-- section..text:
             ;-- main:
+            ;-- func.00001000:
             0x140001000      4883ec28       sub rsp, 0x28              ; [00] -r-x section size 8192 named .text
 EOF
 RUN
@@ -46,6 +47,7 @@ EOF
 EXPECT=<<EOF
             ;-- section..text:
             ;-- main:
+            ;-- func.00001000:
             0x140001000      4883ec28       sub rsp, 0x28              ; [00] -r-x section size 4096 named .text
 EOF
 RUN
@@ -70,6 +72,7 @@ pd 1
 EOF
 EXPECT=<<EOF
             ;-- main:
+            ;-- func.00001410:
             0x140001410      4883ec28       sub rsp, 0x28
 EOF
 RUN
@@ -96,6 +99,7 @@ EOF
 EXPECT=<<EOF
             ;-- section..text:
             ;-- main:
+            ;-- func.00001000:
             0x140001000      4883ec28       sub rsp, 0x28              ; [00] -r-x section size 4096 named .text
 EOF
 RUN
@@ -120,6 +124,7 @@ pd 1
 EOF
 EXPECT=<<EOF
             ;-- main:
+            ;-- func.00001330:
             0x140001330      4883ec28       sub rsp, 0x28
 EOF
 RUN

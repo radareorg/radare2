@@ -219,12 +219,12 @@ axt @ 0x140001930~0x140001544
 ah. @ 0x140001544
 EOF
 EXPECT=<<EOF
-call fcn.140001930
-jmp fcn.140001930
-0x140001131    1      5 j.fcn.140001930
+call sym.func.00001930
+jmp sym.func.00001930
+0x140001131    1      5 j.sym.func.00001930
 TE
-fcn.140001510 0x140001544 [CALL:--x] call j.fcn.140001930
-fcn.140001510 0x140001544 [CALL:--x] call j.fcn.140001930
+sym.func.00001510 0x140001544 [CALL:--x] call j.sym.func.00001930
+sym.func.00001510 0x140001544 [CALL:--x] call j.sym.func.00001930
  0x140001544 => jump=0x140001930
 EOF
 RUN
@@ -254,6 +254,6 @@ pi 1 @ 0x140001544
 ah. @ 0x140001544
 EOF
 EXPECT=<<EOF
-call fcn.140001131
+call j.sym.func.00001930
 EOF
 RUN

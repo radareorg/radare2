@@ -575,10 +575,11 @@ rm .tmp
 EOF
 EXPECT=<<EOF
         :   ;-- entry0:
+        :   ;-- func.0001a1d4:
         :   0x14001a1d4      4883ec28       sub rsp, 0x28              ; hello world
-        :   0x14001a1d8      e85b050000     call 0x14001a738
+        :   0x14001a1d8      e85b050000     call sym.func.0001a738
         :   0x14001a1dd      4883c428       add rsp, 0x28
-        `=< 0x14001a1e1      e972feffff     jmp 0x14001a058
+        `=< 0x14001a1e1      e972feffff     jmp sym.func.0001a058
  3 * r-x 0x0001fe00 bins/pe/rabin2.exe
  4 - r-- 0x00000e00 null://3584
  5 - rw- 0x00002200 null://8704
@@ -604,10 +605,11 @@ omu 7 0x14001ae00 0x00000200 0x00000000 r-x mmap..text
 omu 3 0x140001000 0x00019e00 0x00000400 r-x fmap..text
 --
         :   ;-- entry0:
+        :   ;-- func.0001a1d4:
         :   0x14001a1d4      4883ec28       sub rsp, 0x28              ; hello world
-        :   0x14001a1d8      e85b050000     call 0x14001a738
+        :   0x14001a1d8      e85b050000     call sym.func.0001a738
         :   0x14001a1dd      4883c428       add rsp, 0x28
-        `=< 0x14001a1e1      e972feffff     jmp 0x14001a058
+        `=< 0x14001a1e1      e972feffff     jmp sym.func.0001a058
 omu 4 0x140023200 0x00000e00 0x00000000 r-- mmap..reloc
 omu 3 0x140023000 0x00000200 0x0001fc00 r-- fmap..reloc
 omu 3 0x140022000 0x00001000 0x0001ec00 r-- fmap..pdata
