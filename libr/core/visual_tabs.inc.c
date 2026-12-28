@@ -131,15 +131,12 @@ static RCoreVisualTab *visual_newtab(RCore *core) {
 		if (!core->visual.tabs) {
 			return NULL;
 		}
-		core->visual.tab = -1;
-		visual_newtab (core);
+		r_list_append (core->visual.tabs, r_core_visual_tab_new (core));
 	}
-	core->visual.tab++;
 	RCoreVisualTab *tab = r_core_visual_tab_new (core);
-	if (tab) {
-		r_list_append (core->visual.tabs, tab);
-		visual_tabset (core, tab);
-	}
+	r_list_append (core->visual.tabs, tab);
+	core->visual.tab = r_list_length (core->visual.tabs) - 1;
+	visual_tabset (core, tab);
 	return tab;
 }
 

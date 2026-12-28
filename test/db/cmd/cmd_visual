@@ -1327,3 +1327,26 @@ EXPECT=<<EOF
 1
 EOF
 RUN
+
+NAME=visual new tabs preserve seeks when opened from earlier tabs
+FILE=malloc://1024
+TIMEOUT=10
+CMDS=<<EOF
+e scr.wheel=false
+e scr.feedback=0
+e hex.cols=16
+s 0x40
+<ttjt1ttjjt2:f second=$$\n\ntt2jt3:f third=$$\n\nt4:f fourth=$$\n\nt1:f first=$$\nq
+V @e:scr.interactive=true > /dev/null
+?v first
+?v second
+?v third
+?v fourth
+EOF
+EXPECT=<<EOF
+0x40
+0x50
+0x60
+0x70
+EOF
+RUN
