@@ -1,0 +1,26 @@
+NAME=i386 tls relocations are listed
+FILE=bins/elf/i386-tls-dyn.so
+CMDS=<<EOF
+ir
+EOF
+EXPECT=<<EOF
+vaddr      paddr      type   ntype name
+---------------------------------------
+0x000023c0 0x000003c0 SET_32 35    ext_gd
+0x000023c4 0x000003c4 SET_32 36    ext_gd
+0x000023c8 0x000003c8 SET_32 14    ext_ie
+0x000033d8 0x000003d8 SET_32 7     ___tls_get_addr
+EOF
+RUN
+
+NAME=x86-64 relaxed got relocations are listed
+FILE=bins/elf/cfile_o
+CMDS=<<EOF
+ir~0x08002af5
+ir~0x08002b6d
+EOF
+EXPECT=<<EOF
+0x08002af5 0x00002af5 ADD_32 42    stderr - 0x08002afa
+0x08002b6d 0x00002b6d ADD_32 42    stderr - 0x08002b72
+EOF
+RUN
