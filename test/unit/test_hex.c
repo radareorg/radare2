@@ -266,6 +266,32 @@ bool test_r_hex_from_code_strings(void) {
 	mu_end;
 }
 
+bool test_r_hex_from_code_escapes(void) {
+	const char *tests[][2] = {
+		{ "char *s = \"\\a\\b\\t\\n\\v\\f\\r\";", "0708090a0b0c0d" },
+		{ "char *s = \"\\\\\\?\\'\\\"\\e\";", "5c3f27221b" },
+		{ "char *s = \"a\\\\\" \"b\";", "615c62" },
+		{ "char *s = \"\\0\\08\\101\\1014\\377\";", "000038414134ff" },
+		{ "char *s = \"\\400\";", NULL },
+		{ "char *s = \"\\8\";", NULL },
+		{ "s = '\\a\\b\\t\\n\\v\\f\\r'", "0708090a0b0c0d" },
+		{ "s = '\\\\\\'\\\"'", "5c2722" },
+		{ "s = '\\0\\101\\377'", "0041ff" },
+		{ "s = 'a\\\\' 'b'", "615c62" },
+		{ "s = '\\?'", NULL },
+		{ "s = '\\400'", NULL },
+		{ "\"\\t\\\\\" \"\\0\"", "095c00" },
+	};
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (tests); i++) {
+		char *r = r_hex_from_code (tests[i][0]);
+		mu_assert_nullable_streq (r, tests[i][1], tests[i][0]);
+		free (r);
+	}
+
+	mu_end;
+}
+
 bool test_r_hex_from_code_truncated(void) {
 	// heap copies so reads past the terminator are caught by asan
 	char *s = strdup ("\"ab");
@@ -295,6 +321,15 @@ bool test_r_hex_from_code_truncated(void) {
 	s = strdup ("a=# x\n");
 	r = r_hex_from_code (s);
 	mu_assert_streq (r, "", "python comment ending the input");
+	free (r);
+	free (s);
+	s = strdup ("char a=\"a\\");
+	r = r_hex_from_code (s);
+	mu_assert_null (r, "backslash at end of input");
+	free (s);
+	s = strdup ("char a=\"\\1");
+	r = r_hex_from_code (s);
+	mu_assert_nullable_streq (r, "01", "octal escape at end of input");
 	free (r);
 	free (s);
 
@@ -410,6 +445,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_hex_no_code);
 	mu_run_test (test_r_hex_from_code_array);
 	mu_run_test (test_r_hex_from_code_strings);
+	mu_run_test (test_r_hex_from_code_escapes);
 	mu_run_test (test_r_hex_from_code_truncated);
 	mu_run_test (test_str2bin_alloc);
 	mu_run_test (test_str2bin_dup);
