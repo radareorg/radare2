@@ -1,5 +1,6 @@
 /* radare - LGPL - Copyright 2026 - pancake */
 
+#include <r_core.h>
 #include <sdb/set.h>
 
 typedef struct {
@@ -18,6 +19,7 @@ typedef struct {
 	size_t *lines;
 	char *filter;
 	int page;
+	int start;
 	int tab;
 	int selected;
 	bool interactive;
@@ -124,67 +126,120 @@ beach:
 	return ran;
 }
 
+enum { PACKAGE_FIRST_ROW = 5 };
+
+// x is a one-based click column, or zero to draw the bar.
+static int package_bar(PackageView *view, bool tabs, int x) {
+	static const char *names[] = { "All", "Installed", "Binary", NULL };
+	static const char *actions[] = {
+		"[i]Install", "[b]Binary", "[u]Remove", "[U]Sync", "[r]Reload", "[X]Unmark", "[?]Help", "[q]Quit", NULL
+	};
+	RCons *cons = view->cons;
+	RConsContext *ctx = cons->context;
+	const char **labels = tabs? names: actions;
+	const bool compact = !tabs && cons->columns < 75;
+	int i, col = tabs? 7: 1;
+	for (i = 0; labels[i]; i++) {
+		const char *label = labels[i];
+		const int len = compact? 3: strlen (label) + (tabs? 2: 0);
+		if (x) {
+			if (x >= col && x < col + len) {
+				return tabs? '1' + i: label[1];
+			}
+		} else if (tabs) {
+			if (view->tab == i) {
+				r_cons_printf (cons, ctx->color_mode? Color_INVERT " %s " Color_INVERT_RESET " ": "[%s] ", label);
+			} else {
+				r_cons_printf (cons, " %s  ", label);
+			}
+		} else {
+			r_cons_printf (cons, "%s%.3s%s%s ", ctx->color_mode? ctx->pal.help: "", label,
+				ctx->color_mode? Color_RESET: "", compact? "": label + 3);
+		}
+		col += len + 1;
+	}
+	return 0;
+}
+
 static void draw_packages(void *user) {
 	PackageView *view = user;
 	RCons *cons = view->cons;
-	bool interactive = view->interactive;
-	int count = PackageRows_length (&view->matches);
+	const RConsPrintablePalette *pal = &cons->context->pal;
+	const bool color = cons->context->color_mode;
+	const char *reset = color? Color_RESET: "";
+	const char *accent = color? pal->prompt: "";
+	int i, count = PackageRows_length (&view->matches);
+	if (!view->interactive) {
+		r_cons_printf (cons, "%s\n%s\n", view->text, view->text + view->lines[1]);
+		for (i = 0; i < count; i++) {
+			r_cons_println (cons, PackageRows_at (&view->matches, i)->line);
+		}
+		return;
+	}
 	int height;
 	r_cons_get_size (cons, &height);
-	int page = R_MAX (1, height - 7);
-	view->page = page;
-	int pos = R_CLAMP (view->selected, 0, R_MAX (0, count - 1));
-	view->selected = pos;
-	int start = interactive? (pos / page) * page: 0;
-	if (interactive) {
-		r_cons_show_cursor (cons, false);
-		r_cons_clear00 (cons);
-		r_cons_printf (cons, "r2pm   %s   %s   %s    %d/%d   %u marked\nFilter: %s\n",
-			view->tab == 0? "[All]": " All ", view->tab == 1? "[Installed]": " Installed ",
-			view->tab == 2? "[Binary]": " Binary ", count? pos + 1: 0, count, view->marked->count, view->filter);
-	}
-	r_cons_printf (cons, "%s%s\n%s%s\n", interactive? "  [x] ": "", view->text,
-		interactive? "  ----": "", view->text + view->lines[1]);
-	int i;
-	for (i = start; i < count && (!interactive || i - start < page); i++) {
-		bool active = interactive && i == pos;
+	view->page = R_MAX (1, height - PACKAGE_FIRST_ROW);
+	view->selected = R_CLAMP (view->selected, 0, R_MAX (0, count - 1));
+	view->start = R_CLAMP (view->start, R_MAX (0, view->selected - view->page + 1), view->selected);
+	view->start = R_MIN (view->start, R_MAX (0, count - view->page));
+	r_cons_show_cursor (cons, false);
+	r_cons_clear (cons);
+	r_cons_gotoxy (cons, 1, 1);
+	r_cons_printf (cons, "%sr2pm  ", accent);
+	package_bar (view, true, 0);
+	r_cons_printf (cons, "%s %s%d/%d   %u marked%s\n%s[/] Filter:%s %s\n", reset, color? pal->num: "",
+		count? view->selected + 1: 0, count, view->marked->count, reset, accent, reset, view->filter);
+	r_cons_printf (cons, "%s  [x] %s\n  ----%s%s\n", color? pal->label: "", view->text, view->text + view->lines[1], reset);
+	for (i = view->start; i < count && i < view->start + view->page; i++) {
 		PackageRow *row = PackageRows_at (&view->matches, i);
-		if (interactive) {
-			r_cons_printf (cons, "%s[%c] ", active? Color_INVERT "> ": "  ",
-				set_p_contains (view->marked, row->items)? 'x': ' ');
-		}
-		r_cons_printf (cons, "%s%s\n", row->line, active? Color_INVERT_RESET: "");
-	}
-	if (!interactive) {
-		return;
+		bool active = i == view->selected;
+		bool marked = set_p_contains (view->marked, row->items);
+		r_cons_printf (cons, "%s%s%c [%c] %s%s\n", active? accent: marked && color? pal->flag: "",
+			active && color? Color_INVERT: "", active? '>': ' ', marked? 'x': ' ', row->line, reset);
 	}
 	if (!count) {
 		r_cons_println (cons, r_list_empty (view->table->rows)
 			? "No packages. Press U to initialize the database.": "No matching packages.");
+		i++;
 	}
-	r_cons_print (cons, "Tab/Shift-Tab  j/k move  Space mark  X unmark all  / filter  ? help  q quit\n"
-		"i install/update  b binary  u uninstall  U update database  r refresh\n");
+	for (; i < view->start + view->page; i++) {
+		r_cons_newline (cons);
+	}
+	package_bar (view, false, 0);
+	r_cons_newline (cons);
 	r_cons_visual_flush (cons);
 }
 
 static bool browse_packages(PackageView *view) {
 	RCons *cons = view->cons;
-	bool reload = false;
-	bool refilter = true;
+	RCore *core = view->interactive? cons->user: NULL;
+	const bool wheel = !core || r_config_get_b (core->config, "scr.wheel");
+	const int speed = core? r_config_get_i (core->config, "scr.wheel.speed"): 1;
+	filter_packages (view);
 	for (;;) {
-		if (refilter) {
-			filter_packages (view);
-			refilter = false;
-		}
 		draw_packages (view);
 		if (!view->interactive) {
-			break;
+			return false;
 		}
+		r_cons_enable_mouse (cons, wheel);
 		cons->event_resize = draw_packages;
-		int key = r_cons_arrow_to_hjkl (cons, r_cons_readchar (cons));
+		int key, x, y;
+		do {
+			key = r_cons_arrow_to_hjkl (cons, r_cons_readchar (cons));
+		} while (!key && !r_cons_get_click (cons, &x, &y));
 		cons->event_resize = NULL;
-		int count = PackageRows_length (&view->matches);
-		PackageRow *row = count? PackageRows_at (&view->matches, view->selected): NULL;
+		if (!key) {
+			int index = view->start + y - PACKAGE_FIRST_ROW;
+			if (y == 1 || y == view->page + PACKAGE_FIRST_ROW) {
+				key = package_bar (view, y == 1, x);
+			} else if (y == 2) {
+				key = '/';
+			} else if (y >= PACKAGE_FIRST_ROW && y < view->page + PACKAGE_FIRST_ROW && PackageRows_at (&view->matches, index)) {
+				view->selected = index;
+				key = ' ';
+			}
+		}
+		PackageRow *row = PackageRows_at (&view->matches, view->selected);
 		switch (key) {
 		case ' ':
 			if (row) {
@@ -201,41 +256,46 @@ static bool browse_packages(PackageView *view) {
 			continue;
 		case 'j':
 		case 'k':
-			view->selected += key == 'j'? 1: -1;
-			continue;
 		case 'J':
-		case 'K':
-			view->selected += key == 'J'? view->page: -view->page;
+		case 'K': {
+			int step = cons->mouse_event && !cons->drag_event? R_CLAMP (speed, 1, UT8_MAX): 1;
+			step = IS_UPPER (key)? view->page: step;
+			view->selected += key == 'j' || key == 'J'? step: -step;
 			continue;
+		}
 		case 'g':
 		case 'G':
-			view->selected = key == 'g'? 0: count - 1;
+			view->selected = key == 'g'? 0: (int)PackageRows_length (&view->matches) - 1;
 			continue;
+		case '1':
+		case '2':
+		case '3':
 		case 'Z': // Shift-Tab
 		case 'h':
 		case 'l':
 		case '\t':
-			view->tab = (view->tab + (key == 'h' || key == 'Z'? 2: 1)) % 3;
+			view->tab = isdigit (key)? key - '1': (view->tab + (key == 'h' || key == 'Z'? 2: 1)) % 3;
 			view->selected = 0;
-			refilter = true;
+			filter_packages (view);
 			continue;
 		case '/':
 		case 'x': {
 			const char *input = "";
 			if (key == '/') {
+				r_cons_enable_mouse (cons, false);
 				r_cons_gotoxy (cons, 1, 2);
 				r_cons_flush (cons);
 				bool echo = cons->line->echo;
 				cons->line->echo = true;
 				const char *prefill = strlen (view->filter) < R_LINE_BUFSIZE? view->filter: NULL;
-				input = r_cons_visual_readln (cons, "Filter: ", prefill);
+				input = r_cons_visual_readln (cons, "[/] Filter: ", prefill);
 				cons->line->echo = echo;
 			}
 			if (input) {
 				free (view->filter);
 				view->filter = r_str_escape_utf8_keep_printable (input, false, false);
 				view->selected = 0;
-				refilter = true;
+				filter_packages (view);
 			}
 			continue;
 		}
@@ -252,11 +312,11 @@ static bool browse_packages(PackageView *view) {
 			continue;
 		case '?':
 			r_cons_less_str (cons, "r2pm -V\n"
-				"Tab/Shift-Tab or h/l   All supported, installed or binary packages\n"
-				"j/k   Move   J/K   Page   g/G   First/last   Enter   Details\n"
+				"Tab/Shift-Tab, h/l or 1-3   All, installed or binary packages\n"
+				"j/k or wheel   Move   J/K   Page   g/G   First/last   Enter   Details\n"
 				"/   Case-insensitive match across the row. Limit to one field with\n"
 				"    name:, desc:, platform:, installed:yes or binary:yes\n"
-				"Space   Toggle mark   X   Unmark all\n"
+				"Space or click row   Toggle mark   X   Unmark all\n"
 				"i/b/u act on all marked packages, including hidden rows, or the cursor\n"
 				"x   Clear filter   r   Refresh   U   Update database\n"
 				"i   Install/update   b   Install binary   u   Uninstall   q   Return\n", NULL);
@@ -265,36 +325,38 @@ static bool browse_packages(PackageView *view) {
 		case 'b':
 		case 'u':
 		case 'U':
-		case 'r':
-			reload = key == 'r' || package_action (view, key, row);
-			if (!reload) {
-				continue;
+			r_cons_enable_mouse (cons, false);
+			if (package_action (view, key, row)) {
+				return true;
 			}
-			break;
+			continue;
+		case 'r':
+			return true;
 		case -1:
 		case 3:
 		case 'q':
-			break;
-		default:
-			continue;
+			return false;
 		}
-		break;
 	}
-	return reload;
 }
 
 static int r2pm_visual(RCons *cons, bool standalone, const char *initial) {
 	bool interactive = r_cons_isatty (0) && r_cons_isatty (1) && (standalone || r_cons_is_interactive (cons));
-	bool mouse = interactive && r_cons_enable_mouse (cons, false);
+	bool mouse = cons->mouse;
+	bool wrap = cons->break_lines;
 	char *prompt = interactive? r_line_get_prompt (cons->line): NULL;
 	if (interactive && standalone) {
+		char *color = r_sys_getenv ("R2_COLOR");
+		int mode = R_STR_ISNOTEMPTY (color)? atoi (color): COLOR_MODE_16;
+		cons->context->color_mode = R_CLAMP (mode, 0, COLOR_MODE_16M);
+		free (color);
+		r_cons_pal_reload (cons);
 		r_cons_set_interactive (cons, true);
 		r_cons_set_cup (true);
 	}
 	RConsEvent resize = cons->event_resize;
 	void *event_data = cons->event_data;
-	int width = cons->columns;
-	int height = cons->rows;
+	int width = cons->columns, height = cons->rows;
 	PackageView view = {
 		.cons = cons,
 		.interactive = interactive,
@@ -303,6 +365,7 @@ static int r2pm_visual(RCons *cons, bool standalone, const char *initial) {
 	if (interactive) {
 		cons->event_resize = NULL;
 		cons->event_data = &view;
+		cons->break_lines = false;
 	}
 	bool reload;
 	int rc = 0;
@@ -325,6 +388,7 @@ static int r2pm_visual(RCons *cons, bool standalone, const char *initial) {
 	PackageRows_fini (&view.matches);
 	free (view.filter);
 	if (interactive) {
+		cons->break_lines = wrap;
 		cons->event_data = event_data;
 		cons->event_resize = resize;
 		r_line_set_prompt (cons->line, prompt);
