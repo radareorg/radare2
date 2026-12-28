@@ -3030,13 +3030,12 @@ R_API int r_core_visual_cmd(RCore *core, const char *arg) {
 		ch = 'q';
 	}
 	ch = r_cons_arrow_to_hjkl (core->cons, ch);
-	const bool is_wheel = core->cons->mouse_event;
+	const bool is_wheel = core->cons->mouse_event && !core->cons->drag_event;
 	if (is_wheel && (ch == 'h' || ch == 'l') &&
 			!r_config_get_b (core->config, "scr.wheel.hscroll")) {
 		return 1;
 	}
-	int wheelspeed = (is_wheel && !core->cons->drag_event)
-		? r_config_get_i (core->config, "scr.wheel.speed"): 1;
+	int wheelspeed = is_wheel? r_config_get_i (core->config, "scr.wheel.speed"): 1;
 	ch = visual_nkey (core, ch);
 	if (visual_is_pdc (&core->visual) && !strchr ("hjklJKsS", ch)) {
 		visual_pdc_clear (core);
@@ -3684,7 +3683,7 @@ R_API int r_core_visual_cmd(RCore *core, const char *arg) {
 					}
 				}
 			} else {
-				if (r_config_get_b (core->config, "scr.wheel.nkey")) {
+				if (is_wheel && r_config_get_b (core->config, "scr.wheel.nkey")) {
 					int i, distance = numbuf_pull (core);
 					if (distance < 1)  {
 						distance =  1;
@@ -3774,7 +3773,7 @@ R_API int r_core_visual_cmd(RCore *core, const char *arg) {
 					cursor_prevrow (core, false);
 				}
 			} else {
-				if (r_config_get_b (core->config, "scr.wheel.nkey")) {
+				if (is_wheel && r_config_get_b (core->config, "scr.wheel.nkey")) {
 					int i, distance = numbuf_pull (core);
 					if (distance < 1)  {
 						distance =  1;

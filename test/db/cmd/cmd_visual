@@ -1398,3 +1398,37 @@ true
 false
 EOF
 RUN
+
+NAME=visual wheel navigation leaves keyboard arrows and drags independent
+FILE=malloc://1024
+TIMEOUT=10
+CMDS=<<EOF
+e scr.wheel=false
+e scr.feedback=0
+e hex.cols=16
+e scr.wheel.nkey=true
+e scr.wheel.hscroll=false
+e scr.nkey=flag
+f before=0x9
+f after=0x8a
+s 0x40
+"<\x1b[<65;6;6M:f wheel_down=$$\nq"
+V @e:scr.interactive=true > /dev/null
+"<\x1b[<64;6;6M:f wheel_up=$$\nq"
+V @e:scr.interactive=true > /dev/null
+"<2jk\x1b[B:f keys_seen=$$\nq"
+V @e:scr.interactive=true > /dev/null
+"<\x1b[<0;8;5M\x1b[<32;8;4M\x1b[<32;7;4M\x1b[<0;7;4m:f drag_seen=$$\nq"
+V @e:scr.interactive=true > /dev/null
+?v keys_seen
+?v wheel_down
+?v wheel_up
+?v drag_seen
+EOF
+EXPECT=<<EOF
+0x60
+0x8a
+0x9
+0x51
+EOF
+RUN
