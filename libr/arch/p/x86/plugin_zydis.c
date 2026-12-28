@@ -2148,6 +2148,13 @@ static void anop_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedInstructi
 		x86_syscall_esil (op, bits);
 		break;
 	case ZYDIS_MNEMONIC_JMP:
+		if (insn->meta.branch_type == ZYDIS_BRANCH_TYPE_FAR && op0 && op0->type == ZYDIS_OPERAND_TYPE_MEMORY) {
+			src = memaddr_esil (insn, op0, op->addr);
+			if (src) {
+				x86_far_jmp_mem_esil (op, bits, insn->operand_width / 8, src);
+			}
+			break;
+		}
 		src = operand_esil (insn, op0, op->addr, 0, NULL, NULL);
 		if (src) {
 			esilprintf (op, "%s,%s,=", src, pc);

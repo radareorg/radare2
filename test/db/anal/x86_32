@@ -4328,6 +4328,33 @@ zydis
 EOF
 RUN
 
+NAME=x86-32 indirect far jumps load CS and EIP
+FILE=hex://6a346a20ff2c249090909090909090909090909090909090909090909090909066ff6c2404
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+(jumps; aei; aeim 0x1000 0x1000; ar eip=0; ar esp=0x1800; ar cs=0x23; 3aes; ar eip; ar cs; ar esp; aes; ar eip; ar cs; ar esp)
+.(jumps)
+?e zydis
+e asm.arch=x86.zydis
+.(jumps)
+EOF
+EXPECT=<<EOF
+0x00000020
+0x00000034
+0x000017f8
+0x00000034
+0x00000000
+0x000017f8
+zydis
+0x00000020
+0x00000034
+0x000017f8
+0x00000034
+0x00000000
+0x000017f8
+EOF
+RUN
+
 NAME=x86-32 iret and sysret stack effects and esil execution
 FILE=malloc://512
 ARGS=-a x86 -b 32

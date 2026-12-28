@@ -107,6 +107,10 @@ static void x86_far_call_mem_esil(RAnalOp *op, int bits, int size, const char *a
 		addr, size, size, size, sp, stack, size, size, sp, pc, stack, size, pc);
 }
 
+static void x86_far_jmp_mem_esil(RAnalOp *op, int bits, int size, const char *addr) {
+	esilprintf (op, "%s,DUP,[%d],SWAP,%d,+,[2],cs,=,%s,=", addr, size, size, pc_reg (R_MAX (bits, size * 8)));
+}
+
 static void x86_ret(RAnalOp *op, int size, bool is_far, ut16 cleanup) {
 	op->type = R_ANAL_OP_TYPE_RET;
 	op->stackop = R_ANAL_STACK_INC;

@@ -97,10 +97,11 @@ static int stack_slot_size(const cs_insn *insn, int bits) {
 		if (insn->id == X86_INS_RET || insn->id == X86_INS_RETFQ || insn->id == X86_INS_IRETQ) {
 			return 8;
 		}
-		if (insn->id == X86_INS_LCALL && (insn->detail->x86.rex & 8)) {
+		const bool is_far = insn->id == X86_INS_LCALL || insn->id == X86_INS_LJMP;
+		if (is_far && (insn->detail->x86.rex & 8)) {
 			return 8;
 		}
-		if (insn->id == X86_INS_RETF || insn->id == X86_INS_IRET || insn->id == X86_INS_IRETD || insn->id == X86_INS_LCALL) {
+		if (is_far || insn->id == X86_INS_RETF || insn->id == X86_INS_IRET || insn->id == X86_INS_IRETD) {
 			bits = 32;
 		}
 	}
@@ -110,10 +111,15 @@ static int stack_slot_size(const cs_insn *insn, int bits) {
 	return bits / 8;
 }
 
-static bool is_far_call_mem(const cs_insn *insn) {
+// Capstone 5 mixes up the ids and pointer sizes of the indirect far forms.
+static void fix_far_mem(cs_insn *insn, int bits) {
 	const cs_x86 *x = &insn->detail->x86;
-	return (insn->id == X86_INS_CALL || insn->id == X86_INS_LCALL)
-		&& x->opcode[0] == 0xff && ((x->modrm >> 3) & 7) == 3;
+	const int reg = (x->modrm >> 3) & 7;
+	if (x->opcode[0] != 0xff || (reg != 3 && reg != 5) || !ISMEM (0)) {
+		return;
+	}
+	insn->id = reg == 3? X86_INS_LCALL: X86_INS_LJMP;
+	INSOP (0).size = stack_slot_size (insn, bits) + 2;
 }
 
 // TODO: get rid of this unnecessary wrapper
@@ -1954,8 +1960,15 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 			free (arg0);
 		}
 		break;
-	case X86_INS_JMP:
 	case X86_INS_LJMP:
+		if (ISMEM (0)) {
+			arg0 = getarg (&gop, 0, 2, NULL, NULL);
+			x86_far_jmp_mem_esil (op, bits, stack_slot_size (insn, bits), arg0);
+			free (arg0);
+			break;
+		}
+		// fallthrough
+	case X86_INS_JMP:
 		{
 			src = getarg (&gop, 0, 0, NULL, NULL);
 			esilprintf (op, "%s,%s,=", src, pc);
@@ -4694,10 +4707,8 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		ok = r2cs_disasm_iter (handle, padded, len + 2, addr, &csi) && insn->id == X86_INS_RET
 			&& insn->detail->x86.encoding.imm_offset + 2 <= len;
 	}
-	if (ok && is_far_call_mem (insn)) {
-		// Capstone 5 mixes up the ids and pointer sizes of the far forms.
-		insn->id = X86_INS_LCALL;
-		INSOP (0).size = stack_slot_size (insn, as->config->bits) + 2;
+	if (ok) {
+		fix_far_mem (insn, as->config->bits);
 	}
 	//XXX: capstone lcall seg:off workaround, remove when capstone will be fixed
 	if (ok && mode == CS_MODE_16 && r_str_startswith (insn->mnemonic, "lcall")) {

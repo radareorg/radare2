@@ -4705,6 +4705,29 @@ zydis
 EOF
 RUN
 
+NAME=x86-64 indirect far jumps load CS and RIP
+FILE=hex://ff2d0a0000009090909090909090909028000000340090903800000000000000560090909090909048ff2de9ffffff
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+(jumps; aei; aeim 0x1000 0x1000; ar rip=0; ar cs=0x23; aes; ar rip; ar cs; aes; ar rip; ar cs)
+.(jumps)
+?e zydis
+e asm.arch=x86.zydis
+.(jumps)
+EOF
+EXPECT=<<EOF
+0x00000028
+0x00000034
+0x00000038
+0x00000056
+zydis
+0x00000028
+0x00000034
+0x00000038
+0x00000056
+EOF
+RUN
+
 NAME=cdq writes edx: the register is not an argument
 FILE=bins/elf/radare2.c.obj
 CMDS=<<EOF
