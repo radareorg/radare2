@@ -924,16 +924,13 @@ static bool has_uncaps_exports(RBinPEObj *pe, RVecPEExport *exports) {
 // x64 states the start and the end of every function in the exception
 // directory, so a stripped PE64 has functions without a single symbol
 static void pdata_symbols(RBinFile *bf, RBinPEObj *pe, RVecRBinSymbol *ret, int limit) {
-	if (pe->nt_headers->file_header.Machine != PE_IMAGE_FILE_MACHINE_AMD64) {
-		return;
-	}
 	PE_(image_data_directory) *dir = &pe->data_directory[PE_IMAGE_DIRECTORY_ENTRY_EXCEPTION];
-	if (!dir->VirtualAddress || dir->Size < PE_PDATA_ENTRY_SIZE) {
+	if (pe->nt_headers->file_header.Machine != PE_IMAGE_FILE_MACHINE_AMD64 || !dir->VirtualAddress) {
 		return;
 	}
 	const ut64 image_base = PE_(r_bin_pe_get_image_base) (pe);
 	const ut32 image_size = pe->optional_header->SizeOfImage;
-	const ut64 count = dir->Size / PE_PDATA_ENTRY_SIZE;
+	const ut64 count = R_MIN (dir->Size, r_buf_size (bf->buf)) / sizeof (PE64_RUNTIME_FUNCTION);
 	// the starts that already have a symbol, so each entry is one lookup rather
 	// than a scan of the vector that grows with every entry added
 	HtUP *starts = ht_up_new0 ();
@@ -946,8 +943,8 @@ static void pdata_symbols(RBinFile *bf, RBinPEObj *pe, RVecRBinSymbol *ret, int 
 	}
 	ut64 i;
 	for (i = 0; i < count; i++) {
-		ut8 entry[PE_PDATA_ENTRY_SIZE];
-		const ut64 paddr = PE_(va2pa) (pe, dir->VirtualAddress + i * PE_PDATA_ENTRY_SIZE);
+		ut8 entry[sizeof (PE64_RUNTIME_FUNCTION)];
+		const ut64 paddr = PE_(va2pa) (pe, dir->VirtualAddress + i * sizeof (entry));
 		if (r_buf_read_at (bf->buf, paddr, entry, sizeof (entry)) != sizeof (entry)) {
 			break;
 		}
