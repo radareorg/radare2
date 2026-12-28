@@ -73,11 +73,6 @@ static char *hex_from_str(char *out, const char **code, bool py) {
 	return out;
 }
 
-R_API char *r_hex_from_py_str(char *out, const char *code) {
-	R_RETURN_VAL_IF_FAIL (out && code, NULL);
-	return hex_from_str (out, &code, true);
-}
-
 typedef const char *(*SkipCommentFunc)(const char *);
 
 static const char *skip_comment_py(const char *code) {
@@ -89,7 +84,6 @@ static const char *skip_comment_py(const char *code) {
 }
 
 static char *hex_from_array(char *out, const char *code, char open, char close, SkipCommentFunc skip_comment) {
-	R_RETURN_VAL_IF_FAIL (out && code, NULL);
 	if (*code != open || !strchr (code, close)) {
 		return NULL;
 	}
@@ -127,10 +121,6 @@ static char *hex_from_array(char *out, const char *code, char open, char close, 
 	return out;
 }
 
-R_API char *r_hex_from_py_array(char *out, const char *code) {
-	return hex_from_array (out, code, '[', ']', skip_comment_py);
-}
-
 R_API char* r_hex_from_py(const char *code) {
 	R_RETURN_VAL_IF_FAIL (code, NULL);
 	char * const ret = malloc (strlen (code) * 2 + 1);
@@ -152,7 +142,7 @@ R_API char* r_hex_from_py(const char *code) {
 		}
 	}
 	if (*code == '[') {
-		out = r_hex_from_py_array (out, code);
+		out = hex_from_array (out, code, '[', ']', skip_comment_py);
 	}
 	// adjacent literals are a single string, but need parentheses to span lines
 	const bool paren = memchr (start, '(', code - start);
@@ -174,11 +164,6 @@ R_API char* r_hex_from_py(const char *code) {
 	return ret;
 }
 
-R_API char *r_hex_from_c_str(char *out, const char **code) {
-	R_RETURN_VAL_IF_FAIL (out && code, NULL);
-	return hex_from_str (out, code, false);
-}
-
 static const char *skip_comment_c(const char *code) {
 	if (r_str_startswith (code, "/*")) {
 		const char *end = strstr (code, "*/");
@@ -193,10 +178,6 @@ static const char *skip_comment_c(const char *code) {
 		}
 	}
 	return code;
-}
-
-R_API char *r_hex_from_c_array(char *out, const char *code) {
-	return hex_from_array (out, code, '{', '}', skip_comment_c);
 }
 
 /* convert:
@@ -223,13 +204,13 @@ R_API char *r_hex_from_c(const char *code) {
 		}
 	}
 	if (*code == '{') {
-		out = r_hex_from_c_array (out, code);
+		out = hex_from_array (out, code, '{', '}', skip_comment_c);
 	} else if (*code == '"') {
 		const char *s1, *s2;
 		s1 = code;
 		do {
 			code = s1;
-			out = r_hex_from_c_str (out, &code);
+			out = hex_from_str (out, &code, false);
 			if (!out || !*code) {
 				break;
 			}
@@ -290,7 +271,7 @@ R_API char *r_hex_no_code(const char *code) {
 	}
 	*ret = '\0';
 	char *out = ret;
-	out = r_hex_from_c_str (out, &code);
+	out = hex_from_str (out, &code, false);
 	if (!out) {
 		free (ret);
 		return NULL;
@@ -299,7 +280,7 @@ R_API char *r_hex_no_code(const char *code) {
 	*out = '\0';
 	while (out && code) {
 		*out = '\0';
-		out = r_hex_from_c_str (out, &code);
+		out = hex_from_str (out, &code, false);
 		code = *code? strchr (code + 1, '"'): NULL;
 	}
 	return ret;
