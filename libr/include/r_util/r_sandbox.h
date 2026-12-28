@@ -69,6 +69,8 @@ R_API void *r_sandbox_run(ut32 grain, RSandboxCallback callback, void *user);
 R_API void *r_sandbox_run_path(ut32 grain, R_UNOWNED const char *path, RSandboxCallback callback, void *user);
 R_API void *r_sandbox_run_write_root(R_UNOWNED const char *dir, RSandboxCallback callback, void *user);
 R_API bool r_sandbox_check_writepath(const char *path);
+// textual containment check, for the platforms where realpath cannot answer
+R_API bool r_sandbox_path_in_root(const char *path, const char *root, bool ci);
 
 #ifdef __cplusplus
 }

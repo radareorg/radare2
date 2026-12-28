@@ -132,6 +132,87 @@ R_API void *r_sandbox_run_write_root(const char *dir, RSandboxCallback callback,
 	return result;
 }
 
+// Copies path into a fresh buffer with both separators turned into '/',
+// trailing separators dropped and the . and .. components collapsed. A drive
+// letter or the leading // of a UNC path is kept as it is, and a .. that would
+// climb above it is dropped rather than kept. Textual on purpose: it runs where
+// there is no realpath to ask.
+static char *sandbox_norm_path(const char *path) {
+	const size_t len = strlen (path);
+	char *out = malloc (len + 2);
+	size_t *starts = malloc (sizeof (size_t) * (len + 1));
+	if (!out || !starts) {
+		free (out);
+		free (starts);
+		return NULL;
+	}
+	size_t i = 0, o = 0, n = 0;
+	if (len >= 2 && ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) && path[1] == ':') {
+		out[o++] = path[0];
+		out[o++] = ':';
+		i = 2;
+	} else if (len >= 2 && (path[0] == '\\' || path[0] == '/') && (path[1] == '\\' || path[1] == '/')) {
+		out[o++] = '/';
+		out[o++] = '/';
+		i = 2;
+	}
+	const size_t fixed = o;
+	while (i < len) {
+		while (i < len && (path[i] == '/' || path[i] == '\\')) {
+			i++;
+		}
+		if (i >= len) {
+			break;
+		}
+		const size_t from = i;
+		while (i < len && path[i] != '/' && path[i] != '\\') {
+			i++;
+		}
+		const size_t clen = i - from;
+		if (clen == 1 && path[from] == '.') {
+			continue;
+		}
+		if (clen == 2 && path[from] == '.' && path[from + 1] == '.') {
+			if (n > 0) {
+				o = starts[--n];
+				while (o > fixed && out[o - 1] == '/') {
+					o--;
+				}
+			}
+			continue;
+		}
+		if (o > fixed && out[o - 1] != '/') {
+			out[o++] = '/';
+		}
+		starts[n++] = o;
+		memcpy (out + o, path + from, clen);
+		o += clen;
+	}
+	out[o] = 0;
+	free (starts);
+	return out;
+}
+
+// true when path is root itself or lies below it, compared textually after
+// normalizing both, case insensitively when asked
+R_API bool r_sandbox_path_in_root(const char *path, const char *root, bool ci) {
+	R_RETURN_VAL_IF_FAIL (path && root, false);
+	if (!*path || !*root) {
+		return false;
+	}
+	char *p = sandbox_norm_path (path);
+	char *r = sandbox_norm_path (root);
+	bool allowed = false;
+	if (p && r) {
+		const size_t len = strlen (r);
+		const int cmp = ci? r_str_ncasecmp (p, r, len): strncmp (p, r, len);
+		allowed = !cmp && (!p[len] || p[len] == '/');
+	}
+	free (p);
+	free (r);
+	return allowed;
+}
+
 R_API bool r_sandbox_check_writepath(const char *path) {
 	RSandboxScope *scope = sandbox_scope_current ();
 	if (!scope || R_STR_ISEMPTY (scope->path) || R_STR_ISEMPTY (path)) {
@@ -166,23 +247,12 @@ R_API bool r_sandbox_check_writepath(const char *path) {
 	free (resolved);
 	return allowed;
 #elif R2__WINDOWS__
-	// windows has no realpath/lstat here: compare the resolved paths, case
-	// insensitively, with both separators normalized
+	// windows has no realpath/lstat here, and r_file_abspath leaves a path
+	// with a drive letter or a \\ prefix as it was, so .. has to be collapsed
+	// textually before the two are compared, case insensitively
 	char *resolved = r_file_abspath (path);
 	char *root = r_file_abspath (scope->path);
-	if (!resolved || !root) {
-		free (resolved);
-		free (root);
-		return false;
-	}
-	r_str_replace_char (resolved, '\\', '/');
-	r_str_replace_char (root, '\\', '/');
-	size_t len = strlen (root);
-	while (len > 1 && root[len - 1] == '/') {
-		len--;
-	}
-	const bool allowed = !r_str_ncasecmp (resolved, root, len)
-		&& (!resolved[len] || resolved[len] == '/');
+	const bool allowed = resolved && root && r_sandbox_path_in_root (resolved, root, true);
 	free (resolved);
 	free (root);
 	return allowed;

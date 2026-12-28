@@ -496,6 +496,41 @@ bool test_sandbox_localhost(void) {
 	mu_end;
 }
 
+bool test_sandbox_path_in_root(void) {
+	// windows shaped paths: the branch that uses this has no realpath to ask,
+	// and r_file_abspath hands back a path with a drive letter or a UNC prefix
+	// as it was, so .. has to be collapsed before the comparison
+	static const struct {
+		const char *path;
+		const char *root;
+		bool inside;
+	} cases[] = {
+		{ "C:\\proj\\x", "C:\\proj", true },
+		{ "C:\\proj", "C:\\proj", true },
+		{ "C:\\proj\\x", "C:\\proj\\", true },
+		{ "C:/proj/./sub/../x", "C:\\proj", true },
+		{ "c:\\PROJ\\x", "C:\\proj", true },
+		{ "C:\\proj2\\x", "C:\\proj", false },
+		{ "C:\\proj\\..\\..\\Windows\\x", "C:\\proj", false },
+		{ "C:\\proj\\..\\other\\x", "C:\\proj", false },
+		{ "C:\\..\\..\\x", "C:\\proj", false },
+		{ "C:\\projx", "C:\\proj", false },
+		{ "\\\\srv\\share\\x", "\\\\srv\\share", true },
+		{ "\\\\srv\\share2\\x", "\\\\srv\\share", false },
+		{ "\\\\srv\\share\\..\\..\\x", "\\\\srv\\share", false },
+		{ "", "C:\\proj", false },
+		{ "C:\\proj", "", false },
+	};
+	int i;
+	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		const bool got = r_sandbox_path_in_root (cases[i].path, cases[i].root, true);
+		mu_assert_eq (got, cases[i].inside, cases[i].path);
+	}
+	// case matters when the comparison is not asked to fold it
+	mu_assert_false (r_sandbox_path_in_root ("c:\\PROJ\\x", "C:\\proj", false), "case sensitive");
+	mu_end;
+}
+
 bool test_file_temp_trailing_slash(void) {
 #if R2__UNIX__ && !__wasi__
 	char *cwd = r_sys_getdir ();
@@ -1057,6 +1092,7 @@ int all_tests(void) {
 	mu_run_test (test_sandbox_grain_parse);
 	mu_run_test (test_sandbox_grain_parse_invalid);
 	mu_run_test (test_sandbox_localhost);
+	mu_run_test (test_sandbox_path_in_root);
 	mu_run_test (test_sandbox_hidden_path);
 	mu_run_test (test_sandbox_symlink_path);
 	mu_run_test (test_file_rm_rf_symlink);
