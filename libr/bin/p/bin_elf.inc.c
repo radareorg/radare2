@@ -575,6 +575,9 @@ static bool reloc_is_slot_type(ut16 machine, ut32 type) {
 		return type == R_MIPS_GLOB_DAT || type == R_MIPS_JUMP_SLOT;
 	case EM_RISCV:
 		return type == R_RISCV_JUMP_SLOT;
+	case EM_VAX:
+		// R_VAX_GLOB_DAT and R_VAX_JMP_SLOT, the numbers come from the psABI
+		return type == 20 || type == 21;
 	}
 	return false;
 }
@@ -938,10 +941,17 @@ static RBinReloc *reloc_convert(ELFOBJ* eo, RBinElfReloc *rel, ut64 got_addr, RV
 		}
 		break;
 	case EM_VAX:
+		// no R_VAX_* constants in the tree yet, the numbers come from the psABI
 		switch (rel->type) {
-		case 21:
-			r->type = R_BIN_RELOC_32;
-			r->vaddr = B + rel->offset;
+		case 19: // R_VAX_COPY
+			ADD (32, 0);
+			break;
+		case 20: // R_VAX_GLOB_DAT
+		case 21: // R_VAX_JMP_SLOT
+			SET (32);
+			break;
+		default:
+			R_LOG_WARN ("Unsupported reloc type %d for vax", rel->type);
 			break;
 		}
 		break;
