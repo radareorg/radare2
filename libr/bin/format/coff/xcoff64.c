@@ -64,13 +64,14 @@ static bool r_bin_xcoff64_init_hdr(RBinXCoff64Obj *obj) {
 }
 
 static bool r_bin_xcoff64_init_opt_hdr(RBinXCoff64Obj *obj) {
-	if (obj->hdr.f_opthdr != 0x78) {
+	if (obj->hdr.f_opthdr != sizeof (struct xcoff64_opt_hdr)) {
 		R_LOG_ERROR ("unexpected auxiliary header size in xcoff64: %#x", obj->hdr.f_opthdr);
 		return false;
 	}
-	int ret = r_buf_fread_at (obj->b, sizeof (struct xcoff64_hdr),
-		(ut8 *)&obj->opt_hdr, obj->endian? "2S1I3L8S8c6L4S3I": "2s1i3l8s8c6l4s3i", 1);
-	return ret == sizeof (struct coff_opt_hdr);
+	// the format must describe exactly sizeof (struct xcoff64_opt_hdr) bytes
+	st64 ret = r_buf_fread_at (obj->b, sizeof (struct xcoff64_hdr),
+		(ut8 *)&obj->opt_hdr, obj->endian? "2S1I3L8S8c6L4S2I": "2s1i3l8s8c6l4s2i", 1);
+	return ret == sizeof (struct xcoff64_opt_hdr);
 }
 
 static bool r_bin_xcoff64_init_scn_hdr(RBinXCoff64Obj *obj) {
