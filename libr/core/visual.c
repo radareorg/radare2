@@ -2966,13 +2966,19 @@ static int process_get_click(RCore *core, int ch) {
 			} else if (x < 24) {
 				ch = 9;
 			}
-		} else if (y == 2) {
-			if (x < 2) {
+		} else if (y == 2 && core->visual.tabs && r_config_get_i (core->config, "hex.cols") >= 4) {
+			if (core->visual.color && x == 1) {
 				visual_closetab (core);
-			} else if (x < 5) {
+			} else if (core->visual.color && x == 2) {
 				visual_newtab (core);
 			} else {
-				visual_nexttab (core);
+				RStrBuf bar;
+				r_strbuf_init (&bar);
+				int index = visual_tab_bar (core, &bar, x);
+				r_strbuf_fini (&bar);
+				if (index != core->visual.tab) {
+					visual_nthtab (core, index);
+				}
 			}
 			return 0;
 		} else {
@@ -4434,9 +4440,8 @@ static void visual_title(RCore *core, int color) {
 			}
 		}
 		const int tabsCount = __core_visual_tab_count (core);
-		if (tabsCount > 0) {
-			const char *kolor = core->cons->context->pal.prompt;
-			char *tabstring = __core_visual_tab_string (core, kolor);
+		if (tabsCount > 0 && hexcols >= 4) {
+			char *tabstring = __core_visual_tab_string (core);
 			if (tabstring) {
 				title = r_str_append (title, tabstring);
 				free (tabstring);

@@ -1432,3 +1432,29 @@ EXPECT=<<EOF
 0x51
 EOF
 RUN
+
+NAME=visual tab clicks select named tab positions and ignore empty space
+FILE=malloc://1024
+TIMEOUT=10
+CMDS=<<EOF
+e scr.wheel=false
+e scr.feedback=0
+e scr.cols=100
+e scr.rows=20
+e hex.cols=16
+s 0x40
+"<\x1b[<0;3;2M\x1b[<0;3;2mttjttjt1t=longname\n\x1b[<0;32;2M\x1b[<0;32;2m:f hit=$$\n\n\x1b[<0;55;2M\x1b[<0;55;2m:f blank=$$\nq"
+V @e:scr.interactive=true > /dev/null
+?v hit
+?v blank
+s 0x60
+"<t1\x1b[<0;26;2M\x1b[<0;26;2m:f colored=$$\nq"
+V @e:scr.interactive=true,scr.color=1 > /dev/null
+?v colored
+EOF
+EXPECT=<<EOF
+0x60
+0x60
+0x60
+EOF
+RUN

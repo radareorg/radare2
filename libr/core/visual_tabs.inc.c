@@ -8,46 +8,51 @@ static int __core_visual_tab_count(RCore *core) {
 	return core->visual.tabs? r_list_length (core->visual.tabs): 0;
 }
 
-static char *__core_visual_tab_string(RCore *core, const char *kolor) {
-	int hex_cols = r_config_get_i (core->config, "hex.cols");
-	int scr_color = r_config_get_i (core->config, "scr.color");
-	if (hex_cols < 4) {
-		return strdup ("");
+static int visual_tab_bar(RCore *core, RStrBuf *sb, int x) {
+	const bool color = core->visual.color;
+	const char *kolor = core->cons->context->pal.prompt;
+	if (color) {
+		r_strbuf_appendf (sb, "%s-+__", kolor);
+	} else {
+		r_strbuf_append (sb, "___");
 	}
 	int i = 0;
-	int tabs = r_list_length (core->visual.tabs);
-	RStrBuf *sb = r_strbuf_new (NULL);
-	if (scr_color > 0) {
-		// TODO: use theme
-		if (tabs > 0) {
-			r_strbuf_appendf (sb, "%s-+__", kolor);
+	RListIter *iter;
+	RCoreVisualTab *tab;
+	if (x > 0) {
+		x -= r_str_display_width (r_strbuf_get (sb));
+		if (x <= 0) {
+			return -1;
 		}
-		for (i = 0; i < tabs; i++) {
-			RCoreVisualTab *tab = r_list_get_n (core->visual.tabs, i);
-			const char *name = (tab && *tab->name)? tab->name: NULL;
+	}
+	r_list_foreach (core->visual.tabs, iter, tab) {
+		const size_t start = r_strbuf_length (sb);
+		const char *name = *tab->name? tab->name: NULL;
+		if (color) {
 			if (i == core->visual.tab) {
 				r_strbuf_appendf (sb, Color_WHITE "_/ %s \\_%s", r_str_get_fail (name, "t="), kolor);
 			} else {
 				r_strbuf_appendf (sb, "_%s(%d)_", r_str_get (name), i + 1);
 			}
+		} else if (i == core->visual.tab) {
+			r_strbuf_appendf (sb, "_/ %d:%s \\_", i + 1, r_str_get_fail (name, "'="));
+		} else {
+			r_strbuf_appendf (sb, "_(t%d%s%s)__", i + 1, name? ":": "", r_str_get (name));
 		}
-	} else {
-		if (tabs > 0) {
-			r_strbuf_append (sb, "___");
-		}
-		for (i = 0; i < tabs; i++) {
-			const char *name = NULL;
-			RCoreVisualTab *tab = r_list_get_n (core->visual.tabs, i);
-			if (tab && *tab->name) {
-				name = tab->name;
-			}
-			if (i == core->visual.tab) {
-				r_strbuf_appendf (sb, "_/ %d:%s \\_", i + 1, r_str_get_fail (name, "'="));
-			} else {
-				r_strbuf_appendf (sb, "_(t%d%s%s)__", i + 1, name? ":": "", r_str_get (name));
+		if (x > 0) {
+			x -= r_str_display_width (r_strbuf_get (sb) + start);
+			if (x <= 0) {
+				return i;
 			}
 		}
+		i++;
 	}
+	return -1;
+}
+
+static char *__core_visual_tab_string(RCore *core) {
+	RStrBuf *sb = r_strbuf_new (NULL);
+	visual_tab_bar (core, sb, 0);
 	int n = 79 - r_str_ansi_len (r_strbuf_get (sb));
 	if (n > 0) {
 		r_strbuf_pad (sb, '_', n);
