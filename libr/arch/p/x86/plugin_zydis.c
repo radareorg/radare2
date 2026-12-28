@@ -1006,7 +1006,7 @@ static void set_op_type(RArchSession *as, RAnalOp *op, const ZydisDecodedInstruc
 			op->type = R_ANAL_OP_TYPE_UCALL;
 		}
 		op->stackop = R_ANAL_STACK_INC;
-		op->stackptr = op0 && op0->type == ZYDIS_OPERAND_TYPE_POINTER? 2 * (insn->operand_width / 8): insn->operand_width / 8;
+		op->stackptr = insn->operand_width / 8 * (insn->meta.branch_type == ZYDIS_BRANCH_TYPE_FAR? 2: 1);
 		break;
 	case ZYDIS_MNEMONIC_JMP:
 		if (op0 && op0->type == ZYDIS_OPERAND_TYPE_IMMEDIATE) {
@@ -2100,6 +2100,13 @@ static void anop_esil(RArchSession *as, RAnalOp *op, const ZydisDecodedInstructi
 	case ZYDIS_MNEMONIC_CALL:
 		if (op0 && op0->type == ZYDIS_OPERAND_TYPE_POINTER) {
 			x86_far_call_esil (op, bits, insn->operand_width / 8, op0->ptr.segment, op0->ptr.offset);
+			break;
+		}
+		if (insn->meta.branch_type == ZYDIS_BRANCH_TYPE_FAR) {
+			src = memaddr_esil (insn, op0, op->addr);
+			if (src) {
+				x86_far_call_mem_esil (op, bits, insn->operand_width / 8, src);
+			}
 			break;
 		}
 		if (bits == 32 && op0 && op0->type == ZYDIS_OPERAND_TYPE_IMMEDIATE) {

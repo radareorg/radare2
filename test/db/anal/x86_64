@@ -4666,6 +4666,45 @@ esil: rcx,rip,=,r11,0x3c7fd7,&,2,|,rflags,=
 EOF
 RUN
 
+NAME=x86-64 indirect far calls use dword slots unless REX.W is set
+FILE=hex://ff1d0a00000048ff1d0b00000090909028000000340090902a000000000000003400909090909090cb9048cb
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+(trip; aei; aeim 0x1000 0x1000; ar rip=0; ar rsp=0x1800; ar cs=0x23; aes; ar rip; ar cs; ar rsp; aes; ar rip; ar cs; ar rsp; aes; ar rip; ar cs; ar rsp; aes; ar rip; ar cs; ar rsp)
+.(trip)
+?e zydis
+e asm.arch=x86.zydis
+.(trip)
+EOF
+EXPECT=<<EOF
+0x00000028
+0x00000034
+0x000017f8
+0x00000006
+0x00000023
+0x00001800
+0x0000002a
+0x00000034
+0x000017f0
+0x0000000d
+0x00000023
+0x00001800
+zydis
+0x00000028
+0x00000034
+0x000017f8
+0x00000006
+0x00000023
+0x00001800
+0x0000002a
+0x00000034
+0x000017f0
+0x0000000d
+0x00000023
+0x00001800
+EOF
+RUN
+
 NAME=cdq writes edx: the register is not an argument
 FILE=bins/elf/radare2.c.obj
 CMDS=<<EOF

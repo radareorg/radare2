@@ -4301,6 +4301,33 @@ arg int32_t arg_4h @ esp+0xc
 EOF
 RUN
 
+NAME=Far call through a pointer on the stack and retf 8 restore CS and ESP
+FILE=hex://6a346a10ff1c24909090909090909090ca0800
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+(trip; aei; aeim 0x1000 0x1000; ar eip=0; ar esp=0x1800; ar cs=0x23; 3aes; ar eip; ar cs; ar esp; aes; ar eip; ar cs; ar esp)
+.(trip)
+?e zydis
+e asm.arch=x86.zydis
+.(trip)
+EOF
+EXPECT=<<EOF
+0x00000010
+0x00000034
+0x000017f0
+0x00000007
+0x00000023
+0x00001800
+zydis
+0x00000010
+0x00000034
+0x000017f0
+0x00000007
+0x00000023
+0x00001800
+EOF
+RUN
+
 NAME=x86-32 iret and sysret stack effects and esil execution
 FILE=malloc://512
 ARGS=-a x86 -b 32
