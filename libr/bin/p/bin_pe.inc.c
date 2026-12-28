@@ -2,6 +2,7 @@
 
 #include <limits.h>
 #include <r_bin.h>
+#include <sdb/set.h>
 #include "../i/private.h"
 #include "../format/go/go.h"
 #include "pe/pe.h"
@@ -931,15 +932,10 @@ static void pdata_symbols(RBinFile *bf, RBinPEObj *pe, RVecRBinSymbol *ret, int 
 	const ut64 image_base = PE_(r_bin_pe_get_image_base) (pe);
 	const ut32 image_size = pe->optional_header->SizeOfImage;
 	const ut64 count = R_MIN (dir->Size, r_buf_size (bf->buf)) / sizeof (PE64_RUNTIME_FUNCTION);
-	// the starts that already have a symbol, so each entry is one lookup rather
-	// than a scan of the vector that grows with every entry added
-	HtUP *starts = ht_up_new0 ();
-	if (!starts) {
-		return;
-	}
-	RBinSymbol *seen;
-	R_VEC_FOREACH (ret, seen) {
-		ht_up_insert (starts, seen->vaddr, (void *)1);
+	SetU *starts = set_u_new ();
+	RBinSymbol *ptr;
+	R_VEC_FOREACH (ret, ptr) {
+		set_u_add (starts, ptr->vaddr);
 	}
 	ut64 i;
 	for (i = 0; i < count; i++) {
@@ -959,31 +955,21 @@ static void pdata_symbols(RBinFile *bf, RBinPEObj *pe, RVecRBinSymbol *ret, int 
 			continue;
 		}
 		// a symbol that already starts here is the better name for it
-		if (ht_up_find (starts, image_base + begin, NULL)) {
+		if (set_u_contains (starts, image_base + begin)) {
 			continue;
 		}
-		if (limit_reached_vec (ret, limit)) {
+		if (limit_reached_vec (ret, limit) || !(ptr = RVecRBinSymbol_emplace_back (ret))) {
 			break;
 		}
-		RBinSymbol *ptr = RVecRBinSymbol_emplace_back (ret);
-		if (!ptr) {
-			break;
-		}
-		ht_up_insert (starts, image_base + begin, (void *)1);
-		char *name = r_str_newf ("func.%08x", begin);
-		if (!name) {
-			RVecRBinSymbol_pop_back (ret);
-			break;
-		}
-		ptr->name = r_bin_name_new (name);
-		free (name);
+		set_u_add (starts, image_base + begin);
+		ptr->name = r_bin_name_new_from (r_str_newf ("func.%08x", begin));
 		ptr->type = R_BIN_TYPE_FUNC_STR;
 		ptr->bind = R_BIN_BIND_LOCAL_STR;
 		ptr->vaddr = image_base + begin;
 		ptr->paddr = PE_(va2pa) (pe, begin);
 		ptr->attr.size = end - begin;
 	}
-	ht_up_free (starts);
+	set_u_free (starts);
 }
 
 static bool symbols_vec(RBinFile *bf) {
@@ -1039,10 +1025,6 @@ static bool symbols_vec(RBinFile *bf) {
 	if (limit_reached_vec (ret, limit)) {
 		find_pe_overlay (bf);
 		return true;
-	}
-
-	if (bf->rbin->options.load_unnamed) {
-		pdata_symbols (bf, pe, ret, limit);
 	}
 
 	// Add .NET symbols if this is a .NET assembly
@@ -1112,6 +1094,9 @@ static bool symbols_vec(RBinFile *bf) {
 			.v2p = go_pe_v2p,
 		};
 		r_bin_go_load_symbols (&ld, ret);
+	}
+	if (bf->rbin->options.load_unnamed) {
+		pdata_symbols (bf, pe, ret, limit);
 	}
 	find_pe_overlay (bf);
 	return true;
