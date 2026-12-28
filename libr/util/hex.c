@@ -33,15 +33,77 @@ R_API void r_hex_from_byte(char *val, ut8 c) {
 	// val[2] = 0
 }
 
-R_API char *r_hex_from_py_str(char *out, const char *code) {
-	// a triple quoted string is read from its last quote, so the reader sees the
-	// same opening quote a single quoted one has; both quote characters have
-	// that form, and only one of them was handled
-	if (r_str_startswith (code, "'''") || r_str_startswith (code, "\"\"\"")) {
-		const char *s = code + 2;
-		return r_hex_from_c_str (out, &s);
+// reads the bytes of a string up to its closing delimiter and leaves *code on
+// the terminator, or at the end of the text when there is none
+static char *hex_from_quoted(char *out, const char **code, char quote, bool triple) {
+	const char *iter = *code;
+	for (; *iter; iter++) {
+		if (triple? (iter[0] == quote && iter[1] == quote && iter[2] == quote): *iter == quote) {
+			*code = iter;
+			return out;
+		}
+		const ut8 it0 = (ut8)*iter;
+		if (it0 == '\\') {
+			iter++;
+			switch (iter[0]) {
+			case 'e': *out++ = '1'; *out++ = 'b'; break;
+			case 'r': *out++ = '0'; *out++ = 'd'; break;
+			case 'n': *out++ = '0'; *out++ = 'a'; break;
+			case 'x': {
+				ut8 c1 = iter[1];
+				if (!c1) {
+					return NULL;
+				}
+				ut8 c2 = iter[2];
+				if (!c2) {
+					return NULL;
+				}
+				int n1 = hex_digit_value (c1);
+				int n2 = hex_digit_value (c2);
+				if (n1 < 0 || n2 < 0) {
+					return NULL;
+				}
+				*out++ = abc[n1];
+				*out++ = abc[n2];
+				iter += 2;
+				break;
+			  }
+			default:
+				if (iter[0] == quote) {
+					const ut8 escaped = (ut8)*iter;
+					*out++ = abc[escaped >> 4];
+					*out++ = abc[escaped & 0xf];
+				}
+				return NULL;
+			}
+		} else {
+			*out++ = abc[it0 >> 4];
+			*out++ = abc[it0 & 0xf];
+		}
 	}
-	return r_hex_from_c_str (out, &code);
+	*code = iter;
+	return out;
+}
+
+// reads one Python literal at *code, on its opening quote, and leaves *code
+// after its closing delimiter
+static char *hex_from_py_literal(char *out, const char **code) {
+	const char quote = **code;
+	const char triple[4] = { quote, quote, quote, 0 };
+	const bool is_triple = r_str_startswith (*code, triple);
+	const char *iter = *code + (is_triple? 3: 1);
+	char *res = hex_from_quoted (out, &iter, quote, is_triple);
+	*code = (*iter == quote)? iter + (is_triple? 3: 1): iter;
+	return res;
+}
+
+R_API char *r_hex_from_py_str(char *out, const char *code) {
+	// a triple quoted string is one literal delimited by three quotes, so a
+	// quote of that kind inside it is payload rather than its end
+	if (*code != '"' && *code != '\'') {
+		return NULL;
+	}
+	return hex_from_py_literal (out, &code);
 }
 
 typedef const char *(*SkipCommentFunc)(const char *);
@@ -122,22 +184,18 @@ R_API char* r_hex_from_py(const char *code) {
 		// Python joins adjacent literals of the same quote into one string, the
 		// way C does, so the value does not end at the first closing quote
 		const char quote = *code;
-		const char *s1 = code;
-		do {
-			code = s1;
-			if (r_str_startswith (code, "'''") || r_str_startswith (code, "\"\"\"")) {
-				code += 2;
-			}
-			out = r_hex_from_c_str (out, &code);
-			if (!out || !*code) {
+		for (;;) {
+			out = hex_from_py_literal (out, &code);
+			if (!out) {
 				break;
 			}
-			s1 = strchr (code + 1, quote);
-			const char *line = strchr (code + 1, '\n');
-			if (s1 && line && s1 > line) {
+			const char *next = strchr (code, quote);
+			const char *line = strchr (code, '\n');
+			if (!next || (line && next > line)) {
 				break;
 			}
-		} while (s1);
+			code = next;
+		}
 	}
 	if (!out) {
 		free (ret);
@@ -153,50 +211,11 @@ R_API char *r_hex_from_c_str(char *out, const char **code) {
 	if (*iter != '\'' && *iter != '"') {
 		return NULL;
 	}
-	const char end_char = *iter;
+	const char quote = *iter;
 	iter++;
-	for (; *iter && *iter != end_char; iter++) {
-		const ut8 it0 = (ut8)*iter;
-		if (it0 == '\\') {
-			iter++;
-			switch (iter[0]) {
-			case 'e': *out++ = '1'; *out++ = 'b'; break;
-			case 'r': *out++ = '0'; *out++ = 'd'; break;
-			case 'n': *out++ = '0'; *out++ = 'a'; break;
-			case 'x': {
-				ut8 c1 = iter[1];
-				if (!c1) {
-					return NULL;
-				}
-				ut8 c2 = iter[2];
-				if (!c2) {
-					return NULL;
-				}
-				int n1 = hex_digit_value (c1);
-				int n2 = hex_digit_value (c2);
-				if (n1 < 0 || n2 < 0) {
-					return NULL;
-				}
-				*out++ = abc[n1];
-				*out++ = abc[n2];
-				iter += 2;
-				break;
-			  }
-			default:
-				if (iter[0] == end_char) {
-					const ut8 escaped = (ut8)*iter;
-					*out++ = abc[escaped >> 4];
-					*out++ = abc[escaped & 0xf];
-				}
-				return NULL;
-			}
-		} else {
-			*out++ = abc[it0 >> 4];
-			*out++ = abc[it0 & 0xf];
-		}
-	}
+	char *res = hex_from_quoted (out, &iter, quote, false);
 	*code = iter;
-	return out;
+	return res;
 }
 
 static const char *skip_comment_c(const char *code) {
