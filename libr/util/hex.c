@@ -43,10 +43,27 @@ static char *hex_from_str(char *out, const char **code, bool py) {
 	for (iter += nquotes; *iter && strncmp (iter, *code, nquotes); iter++) {
 		ut8 ch = *iter;
 		if (ch == '\\') {
-			switch (*++iter) {
+			iter++;
+			ch = *iter;
+			switch (ch) {
+			case 'a': ch = '\a'; break;
+			case 'b': ch = '\b'; break;
 			case 'e': ch = 0x1b; break;
-			case 'r': ch = '\r'; break;
+			case 'f': ch = '\f'; break;
 			case 'n': ch = '\n'; break;
+			case 'r': ch = '\r'; break;
+			case 't': ch = '\t'; break;
+			case 'v': ch = '\v'; break;
+			case '\\':
+			case '\'':
+			case '"':
+				break;
+			case '?':
+				// only C has \?, python keeps the backslash
+				if (py) {
+					return NULL;
+				}
+				break;
 			case 'x': {
 				const int hi = hex_digit_value (iter[1]);
 				const int lo = hi < 0? -1: hex_digit_value (iter[2]);
@@ -57,12 +74,20 @@ static char *hex_from_str(char *out, const char **code, bool py) {
 				iter += 2;
 				break;
 			  }
-			default:
-				if (*iter != quote) {
+			default: {
+				// 1 to 3 octal digits, \0 included
+				int i, n = 0;
+				for (i = 0; i < 3 && iter[i] >= '0' && iter[i] <= '7'; i++) {
+					n = (n << 3) | (iter[i] - '0');
+				}
+				// unknown escape, or a value that does not fit in a byte
+				if (!i || n > 0xff) {
 					return NULL;
 				}
-				ch = quote;
+				ch = n;
+				iter += i - 1;
 				break;
+			  }
 			}
 		}
 		r_hex_from_byte (out, ch);
