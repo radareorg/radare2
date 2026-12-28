@@ -3843,7 +3843,7 @@ af
 pdf
 EOF
 EXPECT=<<EOF
-/ 82: fcn.140001080 (int64_t arg1, int64_t arg2, int64_t arg3, int64_t arg4);
+/ 82: sym.func.00001080 (int64_t arg1, int64_t arg2, int64_t arg3, int64_t arg4);
 |           ; arg int64_t arg1 @ rcx
 |           ; arg int64_t arg2 @ rdx
 |           ; arg int64_t arg3 @ r8
