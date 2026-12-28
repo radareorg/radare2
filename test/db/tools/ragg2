@@ -632,6 +632,22 @@ e90800000048656c6c6f210a00bf01000000488d35ecffffffba07000000b8010000000f05b83c00
 EOF
 RUN
 
+NAME=ragg2 quote in C file name
+FILE=malloc://512
+CMDS=!SFLIBPATH=/sflib CC=echo ragg2 -a x86 -b 64 -k linux "/nodir/a' -DX 'b.c"
+EXPECT=<<EOF
+-fPIC -fPIE -pie -fpic -m64 -fno-stack-protector -nostdinc -include /sflib/linux-x86-64/sflib.h -z execstack -fomit-frame-pointer -finline-functions -fno-zero-initialized-in-bss -o /nodir/a' -DX 'b.c.tmp -S /nodir/a' -DX 'b.c
+EOF
+RUN
+
+NAME=ragg2 shell syntax in os name for C files
+FILE=malloc://512
+CMDS=!SFLIBPATH=/sflib CC=echo ragg2 -a x86 -b 64 -k "x';echo INJECTED;'" /nodir/b.c
+EXPECT=<<EOF
+-fPIC -fPIE -pie -fpic -m64 -fno-stack-protector -nostdinc -include /sflib/x';echo INJECTED;'-x86-64/sflib.h -z execstack -fomit-frame-pointer -finline-functions -fno-zero-initialized-in-bss -o /nodir/b.c.tmp -S /nodir/b.c
+EOF
+RUN
+
 NAME=ragg2 -v
 FILE=malloc://512
 CMDS=!ragg2 -v | grep -c birth

@@ -176,8 +176,14 @@ static struct cEnv_t *r_egg_cfile_set_cEnv(const char *arch, const char *os, int
 		cEnv->TEXT = "0.__TEXT.__text";
 	}
 
-	buffer = r_str_newf ("%s -fno-stack-protector -nostdinc -include '%s'/'%s'/sflib.h",
-		cEnv->CFLAGS, cEnv->SFLIBPATH, cEnv->TRIPLET);
+	char *sflib = r_str_newf ("%s/%s/sflib.h", cEnv->SFLIBPATH, cEnv->TRIPLET);
+	char *esc_sflib = r_str_escape_sh (sflib);
+	free (sflib);
+	if (!esc_sflib) {
+		goto fail;
+	}
+	buffer = r_str_newf ("%s -fno-stack-protector -nostdinc -include \"%s\"", cEnv->CFLAGS, esc_sflib);
+	free (esc_sflib);
 	if (!buffer) {
 		goto fail;
 	}
@@ -270,16 +276,17 @@ fail:
 R_API char *r_egg_cfile_parser(const char *file, const char *arch, const char *os, int bits) {
 	char *output = NULL;
 	char *fileExt = NULL; // "file" with extension (.s, .text, ...)
+	char *esc_file = r_str_escape_sh (file);
 	struct cEnv_t *cEnv = r_egg_cfile_set_cEnv (arch, os, bits);
 
-	if (!cEnv) {
+	if (!cEnv || !esc_file) {
 		goto fail;
 	}
 
 	r_str_sanitize (cEnv->CC);
 
 	// Compile
-	char *cmd = r_str_newf ("%s %s -o '%s.tmp' -S '%s'\n", cEnv->CC, cEnv->CFLAGS, file, file);
+	char *cmd = r_str_newf ("%s %s -o \"%s.tmp\" -S \"%s\"\n", cEnv->CC, cEnv->CFLAGS, esc_file, esc_file);
 	eprintf ("%s\n", cmd);
 	int rc = r_sys_cmd (cmd);
 	free (cmd);
@@ -299,7 +306,7 @@ R_API char *r_egg_cfile_parser(const char *file, const char *arch, const char *o
 		goto fail;
 	}
 	// Assemble
-	cmd = r_str_newf ("%s %s -o '%s.o' '%s.s'", cEnv->CC, cEnv->LDFLAGS, file, file);
+	cmd = r_str_newf ("%s %s -o \"%s.o\" \"%s.s\"", cEnv->CC, cEnv->LDFLAGS, esc_file, esc_file);
 	eprintf ("%s\n", cmd);
 	rc = r_sys_cmd (cmd);
 	free (cmd);
@@ -308,8 +315,10 @@ R_API char *r_egg_cfile_parser(const char *file, const char *arch, const char *o
 	}
 
 	// Link
-	printf ("rabin2 -o '%s.text' -O d/S/'%s' '%s.o'\n", file, cEnv->TEXT, file);
-	output = r_sys_cmd_strf ("rabin2 -o '%s.text' -O d/S/'%s' '%s'.o", file, cEnv->TEXT, file);
+	cmd = r_str_newf ("rabin2 -o \"%s.text\" -O d/S/%s \"%s.o\"", esc_file, cEnv->TEXT, esc_file);
+	printf ("%s\n", cmd);
+	output = r_sys_cmd_str (cmd, NULL, NULL);
+	free (cmd);
 	if (!output) {
 		R_LOG_ERROR ("Linkage failed!");
 		goto fail;
@@ -332,13 +341,9 @@ R_API char *r_egg_cfile_parser(const char *file, const char *arch, const char *o
 	if (r_file_size (fileExt) == 0) {
 		R_LOG_INFO ("FALLBACK: Using objcopy instead of rabin2");
 		free (output);
-		if (isXNU (os)) {
-			output = r_sys_cmd_strf ("'%s' -j 0.__TEXT.__text -O binary '%s.o' '%s.text'",
-				cEnv->OBJCOPY, file, file);
-		} else {
-			output = r_sys_cmd_strf ("'%s' -j .text -O binary '%s.o' '%s.text'",
-				cEnv->OBJCOPY, file, file);
-		}
+		const char *section = isXNU (os)? "0.__TEXT.__text": ".text";
+		output = r_sys_cmd_strf ("%s -j %s -O binary \"%s.o\" \"%s.text\"",
+			cEnv->OBJCOPY, section, esc_file, esc_file);
 		if (!output) {
 			R_LOG_ERROR ("objcopy failed!");
 			goto fail;
@@ -360,11 +365,13 @@ R_API char *r_egg_cfile_parser(const char *file, const char *arch, const char *o
 		goto fail;
 	}
 
+	free (esc_file);
 	free (output);
 	r_egg_cfile_free_cEnv (cEnv);
 	return fileExt;
 
 fail:
+	free (esc_file);
 	free (fileExt);
 	free (output);
 	r_egg_cfile_free_cEnv (cEnv);
