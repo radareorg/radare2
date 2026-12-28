@@ -40,12 +40,19 @@ static bool lang_vala_file(RLangSession *s, const char *file, bool silent) {
 	}
 	char *cmdbuf = NULL;
 	char *vapidir = r_sys_getenv ("VAPIDIR");
+	char *srcdir_esc = r_str_escape_sh (srcdir);
+	char *name_esc = r_str_escape_sh (name);
 	if (R_STR_ISNOTEMPTY (vapidir)) {
-		cmdbuf = r_str_newf ("valac --disable-warnings -d %s --vapidir=%s --pkg r_core %s -C %s %s",
-			srcdir, vapidir, pkgs, name, tail);
+		char *vapidir_esc = r_str_escape_sh (vapidir);
+		cmdbuf = r_str_newf ("valac --disable-warnings -d \"%s\" --vapidir=\"%s\" --pkg r_core %s -C \"%s\" %s",
+			srcdir_esc, vapidir_esc, pkgs, name_esc, tail);
+		free (vapidir_esc);
 	} else {
-		cmdbuf = r_str_newf ("valac --disable-warnings -d %s %s --pkg r_core -C %s %s", srcdir, pkgs, name, tail);
+		cmdbuf = r_str_newf ("valac --disable-warnings -d \"%s\" %s --pkg r_core -C \"%s\" %s",
+			srcdir_esc, pkgs, name_esc, tail);
 	}
+	free (name_esc);
+	free (srcdir_esc);
 	R_FREE (vapidir);
 	free (srcdir);
 	if (!cmdbuf || r_sandbox_system (cmdbuf, 1) != 0) {
@@ -68,8 +75,12 @@ static bool lang_vala_file(RLangSession *s, const char *file, bool silent) {
 		free (cc);
 		cc = strdup ("gcc");
 	}
-	cmdbuf = r_str_newf ("%s -fPIC -shared %s.c -o lib%s." R_LIB_EXT
-		" $(pkg-config --cflags --libs r_core gobject-2.0 %s)", cc, name, libname, libs);
+	name_esc = r_str_escape_sh (name);
+	char *libname_esc = r_str_escape_sh (libname);
+	cmdbuf = r_str_newf ("%s -fPIC -shared \"%s.c\" -o \"lib%s." R_LIB_EXT "\""
+		" $(pkg-config --cflags --libs r_core gobject-2.0 %s)", cc, name_esc, libname_esc, libs);
+	free (libname_esc);
+	free (name_esc);
 	R_FREE (cc);
 	if (r_sandbox_system (cmdbuf, 1) != 0) {
 		free (libname);

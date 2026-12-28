@@ -36,8 +36,14 @@ static int lang_rust_file(RLangSession *s, const char *file) {
 	if (!cc) {
 		cc = strdup ("rustc");
 	}
-	char *cmd = r_str_newf ("%s --crate-type dylib %s -o %s/lib%s."R_LIB_EXT" -L native=/usr/local/lib/ -l r_core",
-		cc, file, libpath, libname);
+	char *file_esc = r_str_escape_sh (file);
+	char *libpath_esc = r_str_escape_sh (libpath);
+	char *libname_esc = r_str_escape_sh (libname);
+	char *cmd = r_str_newf ("%s --crate-type dylib \"%s\" -o \"%s/lib%s." R_LIB_EXT "\" -L native=/usr/local/lib/ -l r_core",
+		cc, file_esc, libpath_esc, libname_esc);
+	free (libname_esc);
+	free (libpath_esc);
+	free (file_esc);
 	free (cc);
 	if (r_sandbox_system (cmd, 1) != 0) {
 		free (cmd);

@@ -31,7 +31,9 @@ static bool lang_zig_file(RLangSession *s, const char *file) {
 	if (!cc) {
 		cc = strdup ("zig");
 	}
-	char *cmd = r_str_newf ("zig build-lib --output %s.%s --release-fast %s.zig --library r_core", name, R_LIB_EXT, name);
+	char *name_esc = r_str_escape_sh (name);
+	char *cmd = r_str_newf ("zig build-lib --output \"%s." R_LIB_EXT "\" --release-fast \"%s.zig\" --library r_core", name_esc, name_esc);
+	free (name_esc);
 	if (r_sandbox_system (cmd, 1) != 0) {
 		free (name);
 		free (cmd);
