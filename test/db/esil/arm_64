@@ -507,6 +507,43 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=arm64 loads and stores with a sign extended index
+FILE=malloc://0x200
+ARGS=-a arm -b 64
+CMDS=<<EOF
+aei
+wx 20c862f824c8a2b823c822b825e866f823e826f8
+wx 887766f544332211@0x38
+ar x1=0x40
+ar x2=0xfffffff8
+ar x3=0xcafebabe
+ar x6=0xfffffffffffffff8
+pi 5
+aes
+ar x0
+aes
+ar x4
+aes
+p8 8@0x38
+aes
+ar x5
+aes
+p8 8@0x38
+EOF
+EXPECT=<<EOF
+ldr x0, [x1, w2, sxtw]
+ldrsw x4, [x1, w2, sxtw]
+str w3, [x1, w2, sxtw]
+ldr x5, [x1, x6, sxtx]
+str x3, [x1, x6, sxtx]
+0x11223344f5667788
+0xfffffffff5667788
+bebafeca44332211
+0x11223344cafebabe
+bebafeca00000000
+EOF
+RUN
+
 NAME=ldr x16, [x13, x9]
 FILE=malloc://0x200
 CMDS=<<EOF
