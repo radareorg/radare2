@@ -145,6 +145,10 @@ bool test_r_hex_from_py(void) {
 	r = r_hex_from_py (s);
 	mu_assert_streq (r, "474554202f20485454502f312e31", s);
 	free (r);
+	s = "s = \"a\" \"b\"";
+	r = r_hex_from_py (s);
+	mu_assert_streq (r, "6162", s);
+	free (r);
 
 	mu_end;
 }

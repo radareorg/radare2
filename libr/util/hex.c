@@ -119,7 +119,25 @@ R_API char* r_hex_from_py(const char *code) {
 	if (*code == '[') {
 		out = r_hex_from_py_array (out, code);
 	} else if (*code == '"' || *code == '\'') {
-		out = r_hex_from_py_str (out, code);
+		// Python joins adjacent literals of the same quote into one string, the
+		// way C does, so the value does not end at the first closing quote
+		const char quote = *code;
+		const char *s1 = code;
+		do {
+			code = s1;
+			if (r_str_startswith (code, "'''") || r_str_startswith (code, "\"\"\"")) {
+				code += 2;
+			}
+			out = r_hex_from_c_str (out, &code);
+			if (!out || !*code) {
+				break;
+			}
+			s1 = strchr (code + 1, quote);
+			const char *line = strchr (code + 1, '\n');
+			if (s1 && line && s1 > line) {
+				break;
+			}
+		} while (s1);
 	}
 	if (!out) {
 		free (ret);
