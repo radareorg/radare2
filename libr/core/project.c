@@ -2,7 +2,7 @@
 
 // R2R db/cmd/projects
 
-#include <r_core.h>
+#include <r_core_priv.h>
 #include <rvc.h>
 #include "../util/cmd_priv.h"
 // required to make spp use RStrBuf instead of SStrBuf
@@ -297,10 +297,7 @@ static bool r_core_project_load(RCore *core, const char *prj_name, const char *r
 			line += len;
 		}
 		*out = 0;
-		if (core->prj->rvc) {
-			rvc_close (core->prj->rvc, false);
-			core->prj->rvc = NULL;
-		}
+		r_project_vc_close (core->prj, false);
 	}
 	ProjectScript script = { core, rc_data };
 	ret = r_config_get_b (core->config, "prj.sandbox")
@@ -675,9 +672,8 @@ R_API bool r_core_project_save(RCore *core, const char *prj_name) {
 		goto beach;
 	}
 	const bool sandbox = r_sandbox_enable (false);
-	if (sandbox && core->prj->rvc) {
-		rvc_close (core->prj->rvc, false);
-		core->prj->rvc = NULL;
+	if (sandbox) {
+		r_project_vc_close (core->prj, false);
 	}
 	r_config_set (core->config, "prj.name", prj_name);
 	if (strcmp (r_config_get (core->config, "prj.name"), prj_name)) {
@@ -715,28 +711,8 @@ R_API bool r_core_project_save(RCore *core, const char *prj_name) {
 		free (bin_file);
 	}
 	if (!r_config_get_b (core->config, "prj.sandbox") && (core->prj->rvc || r_config_get_b (core->config, "prj.vc"))) {
-		// version control is a secondary step, a failure here must not
-		// discard the project script that was already saved on disk
-		// assume that if the repo is not loaded, the repo doesn't exist
-		if (!core->prj->rvc) {
-			core->prj->rvc = rvc_open (prj_dir, RVC_TYPE_GIT);
-		}
-		if (!core->prj->rvc) {
-			R_LOG_WARN ("Cannot initialize the version control repository, project saved without versioning");
-		} else {
-			RList *paths = r_list_new ();
-			if (paths && r_list_append (paths, prj_dir)) {
-				const char *author = r_config_get (core->config, "cfg.user");
-				const char *message = r_config_get (core->config, "prj.vc.message");
-				if (rvc_commit (core->prj->rvc, message, author, paths)) {
-					rvc_save (core->prj->rvc);
-				} else {
-					// commit fails when there's nothing new to commit, which is not a save error
-					R_LOG_WARN ("Nothing to commit or version control commit failed, project saved anyway");
-				}
-			}
-			r_list_free (paths);
-		}
+		r_project_vc_commit (core->prj, prj_dir, r_config_get (core->config, "prj.vc.message"),
+			r_config_get (core->config, "cfg.user"));
 	}
 	if (r_config_get_b (core->config, "prj.history")) {
 		char *history = r_core_cmd_str (core, "!!");
