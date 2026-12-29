@@ -10,9 +10,6 @@ typedef struct boot_img_hdr BootImage;
 #define BOOT_ARGS_SIZE 512
 #define BOOT_EXTRA_ARGS_SIZE 1024
 
-#define ADD_REMAINDER(val, aln) ((val) + ((aln) != 0 ? ((val) % (aln)) : 0))
-#define ROUND_DOWN(val, aln) ((aln) != 0 ? (((val) / (aln)) * (aln)) : (val))
-
 R_PACKED (
 struct boot_img_hdr {
 	ut8 magic[BOOT_MAGIC_SIZE];
@@ -142,6 +139,10 @@ static RList *entries(RBinFile *bf) {
 	return ret;
 }
 
+static ut64 page_align(ut64 size, ut32 page_size) {
+	return page_size? (size + page_size - 1) / page_size * page_size: size;
+}
+
 static bool sections_vec(RBinFile *bf) {
 	BootImageObj *bio = bf->bo->bin_obj;
 	if (!bio) {
@@ -160,31 +161,32 @@ static bool sections_vec(RBinFile *bf) {
 	ptr = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
 	ptr->name = strdup ("kernel");
 	ptr->size = bi->kernel_size;
-	ptr->vsize = ADD_REMAINDER (ptr->size, bi->page_size);
+	ptr->vsize = page_align (bi->kernel_size, bi->page_size);
 	ptr->paddr = bi->page_size;
 	ptr->vaddr = bi->kernel_addr;
 	ptr->perm = R_PERM_R;
 	ptr->add = true;
+	ut64 paddr = bi->page_size + ptr->vsize;
 
 	if (bi->ramdisk_size > 0) {
-		ut64 base = bi->kernel_size + 2 * bi->page_size - 1;
 		ptr = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
 		ptr->name = strdup ("ramdisk");
 		ptr->size = bi->ramdisk_size;
-		ptr->vsize = ADD_REMAINDER (bi->ramdisk_size, bi->page_size);
-		ptr->paddr = ROUND_DOWN (base, bi->page_size);
+		ptr->vsize = page_align (bi->ramdisk_size, bi->page_size);
+		ptr->paddr = paddr;
 		ptr->vaddr = bi->ramdisk_addr;
 		ptr->perm = R_PERM_RX;
 		ptr->add = true;
 	}
 
+	paddr += page_align (bi->ramdisk_size, bi->page_size);
+
 	if (bi->second_size > 0) {
-		ut64 base = bi->kernel_size + bi->ramdisk_size + 2 * bi->page_size - 1;
 		ptr = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
 		ptr->name = strdup ("second");
 		ptr->size = bi->second_size;
-		ptr->vsize = ADD_REMAINDER (bi->second_size, bi->page_size);
-		ptr->paddr = ROUND_DOWN (base, bi->page_size);
+		ptr->vsize = page_align (bi->second_size, bi->page_size);
+		ptr->paddr = paddr;
 		ptr->vaddr = bi->second_addr;
 		ptr->perm = R_PERM_RX;
 		ptr->add = true;

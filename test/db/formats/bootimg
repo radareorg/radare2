@@ -1,0 +1,18 @@
+NAME=bootimg: kernel, ramdisk and second are page aligned
+FILE=malloc://12289
+CMDS=<<EOF
+wx 414e44524f4944210100000000000000010000000000000001 @ 0x0
+wx 10 @ 0x25
+wx 4b @ 0x1000
+wx 52 @ 0x2000
+wx 53 @ 0x3000
+obf
+iS,name/cols/paddr/vsize,:quiet
+EOF
+EXPECT=<<EOF
+header  0x00000000 0x1000
+kernel  0x00001000 0x1000
+ramdisk 0x00002000 0x1000
+second  0x00003000 0x1000
+EOF
+RUN
