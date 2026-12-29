@@ -62,18 +62,14 @@ enum {
 	BPLIST_MASK = 0xF0
 };
 
+// offsets, references and UIDs can take any number of bytes, not only 1, 2, 4 or 8
 static ut64 UINT_TO_HOST(const char *data, int n) {
-	switch (n) {
-	case 1:
-		return r_read_be8 (data);
-	case 2:
-		return r_read_be16 (data);
-	case 4:
-		return r_read_be32 (data);
-	default:
-		return r_read_be64 (data);
+	ut64 value = 0;
+	int i;
+	for (i = 0; i < n; i++) {
+		value = (value << 8) | (ut8)data[i];
 	}
-	return 0;
+	return value;
 }
 
 static bool parse_bin_node_at_index(RBPlist *bplist, ut64 node_index);
