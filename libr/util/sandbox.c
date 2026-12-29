@@ -29,6 +29,7 @@ static R_TH_LOCAL ut32 G_graintype = R_SANDBOX_GRAIN_ALL;
 typedef struct {
 	ut32 grain;
 	const char *path;
+	const char *project_path;
 } RSandboxScope;
 
 #if HAVE_TH_LOCAL || !WANT_THREADS
@@ -90,13 +91,14 @@ R_API void *r_sandbox_run(ut32 grain, RSandboxCallback callback, void *user) {
 	return r_sandbox_run_path (grain, NULL, callback, user);
 }
 
-R_API void *r_sandbox_run_path(ut32 grain, const char *path, RSandboxCallback callback, void *user) {
+static void *sandbox_run_path(ut32 grain, const char *path, const char *project_path, RSandboxCallback callback, void *user) {
 	R_RETURN_VAL_IF_FAIL (callback, NULL);
 	RSandboxScope *previous = sandbox_scope_current ();
 	ut32 allowed = previous? previous->grain: G_enabled? G_graintype: R_SANDBOX_GRAIN_ALL;
 	RSandboxScope scope = {
 		.grain = grain & allowed,
-		.path = previous? previous->path: G_enabled? NULL: path
+		.path = previous? previous->path: G_enabled? NULL: path,
+		.project_path = previous? previous->project_path: G_enabled? NULL: project_path
 	};
 	if (!sandbox_scope_set (&scope)) {
 		R_LOG_ERROR ("Cannot bind sandbox policy to this thread");
@@ -110,9 +112,16 @@ R_API void *r_sandbox_run_path(ut32 grain, const char *path, RSandboxCallback ca
 	return result;
 }
 
-R_API bool r_sandbox_check_writepath(const char *path) {
-	RSandboxScope *scope = sandbox_scope_current ();
-	if (!scope || R_STR_ISEMPTY (scope->path) || R_STR_ISEMPTY (path)) {
+R_API void *r_sandbox_run_path(ut32 grain, const char *path, RSandboxCallback callback, void *user) {
+	return sandbox_run_path (grain, path, NULL, callback, user);
+}
+
+R_API void *r_sandbox_run_project_path(ut32 grain, const char *path, RSandboxCallback callback, void *user) {
+	return sandbox_run_path (grain, NULL, path, callback, user);
+}
+
+static bool sandbox_check_root(const char *path, const char *root) {
+	if (R_STR_ISEMPTY (root) || R_STR_ISEMPTY (path)) {
 		return false;
 	}
 #if R2__UNIX__ && !__wasi__
@@ -135,17 +144,60 @@ R_API bool r_sandbox_check_writepath(const char *path) {
 		free (parent);
 		free (absolute);
 	}
-	size_t len = strlen (scope->path);
-	while (len > 1 && scope->path[len - 1] == '/') {
+	size_t len = strlen (root);
+	while (len > 1 && root[len - 1] == '/') {
 		len--;
 	}
-	bool allowed = resolved && !strncmp (resolved, scope->path, len)
-		&& (!resolved[len] || resolved[len] == '/' || (len == 1 && scope->path[0] == '/'));
+	bool allowed = resolved && !strncmp (resolved, root, len)
+		&& (!resolved[len] || resolved[len] == '/' || (len == 1 && root[0] == '/'));
 	free (resolved);
 	return allowed;
 #else
 	return false;
 #endif
+}
+
+R_API bool r_sandbox_check_writepath(const char *path) {
+	RSandboxScope *scope = sandbox_scope_current ();
+	return scope && sandbox_check_root (path, scope->path);
+}
+
+R_API bool r_sandbox_check_readpath(const char *path) {
+	RSandboxScope *scope = sandbox_scope_current ();
+	return scope && (sandbox_check_root (path, scope->path) || sandbox_check_root (path, scope->project_path));
+}
+
+// The trusted project root is inherited from the outer policy. The write
+// scope exists only during a filesystem primitive, never while running commands.
+static bool sandbox_project_save(const char *path, const ut8 *buf, st64 len, bool directory) {
+	if (!r_sandbox_enable (false)) {
+		return directory? r_sys_mkdirp (path): r_file_dump (path, buf, len, false);
+	}
+	RSandboxScope *previous = sandbox_scope_current ();
+	if (!previous || R_STR_ISEMPTY (previous->project_path)) {
+		return false;
+	}
+	RSandboxScope scope = {
+		.grain = previous->grain,
+		.path = previous->project_path
+	};
+	if (!sandbox_scope_set (&scope)) {
+		return false;
+	}
+	const bool result = r_sandbox_check_writepath (path)
+		&& (directory? r_sys_mkdirp (path): r_file_dump (path, buf, len, false));
+	if (!sandbox_scope_set (previous)) {
+		abort ();
+	}
+	return result;
+}
+
+R_API bool r_sandbox_project_mkdir(const char *path) {
+	return sandbox_project_save (path, NULL, 0, true);
+}
+
+R_API bool r_sandbox_project_dump(const char *path, const ut8 *buf, st64 len) {
+	return sandbox_project_save (path, buf, len, false);
 }
 
 // returns the path relative to root when it is inside it, or NULL
@@ -741,7 +793,7 @@ R_API FILE *r_sandbox_fopen(const char *path, const char *mode) {
 	if (!epath) {
 		return NULL;
 	}
-	if (!r_sandbox_check_writepath (epath)
+	if (!(strpbrk (mode, "wa+")? r_sandbox_check_writepath (epath): r_sandbox_check_readpath (epath))
 			&& (!r_sandbox_check (R_SANDBOX_GRAIN_FILES | R_SANDBOX_GRAIN_DISK)
 				|| (r_sandbox_enable (false) && (strpbrk (mode, "wa+") || !r_sandbox_check_path (epath))))) {
 		free (epath);
@@ -791,7 +843,7 @@ R_API int r_sandbox_kill(int pid, int sig) {
 #if R2__WINDOWS__
 R_API HANDLE r_sandbox_opendir(const char *path, WIN32_FIND_DATAW *entry) {
 	R_RETURN_VAL_IF_FAIL (path, NULL);
-	if (!r_sandbox_check_writepath (path)) {
+	if (!r_sandbox_check_readpath (path)) {
 		R_SANDBOX_GUARD (R_SANDBOX_GRAIN_FILES | R_SANDBOX_GRAIN_DISK, NULL);
 		if (r_sandbox_enable (false) && !r_sandbox_check_path (path)) {
 			return NULL;
@@ -809,7 +861,7 @@ R_API HANDLE r_sandbox_opendir(const char *path, WIN32_FIND_DATAW *entry) {
 #else
 R_API DIR* r_sandbox_opendir(const char *path) {
 	R_RETURN_VAL_IF_FAIL (path, NULL);
-	if (!r_sandbox_check_writepath (path)) {
+	if (!r_sandbox_check_readpath (path)) {
 		R_SANDBOX_GUARD (R_SANDBOX_GRAIN_FILES | R_SANDBOX_GRAIN_DISK, NULL);
 		if (r_sandbox_enable (false) && !r_sandbox_check_path (path)) {
 			return NULL;

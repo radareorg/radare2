@@ -586,7 +586,8 @@ static bool project_save_script(RCore *core, const char *file, int opts, const c
 	if (!strcmp (filename, "/dev/stdout")) {
 		r_cons_printf (core->cons, "%s\n", s);
 	} else {
-		ret = r_file_dump (filename, (const ut8*)s, strlen (s), 0);
+		ret = prj_name? r_project_save_dump (filename, (const ut8 *)s, strlen (s))
+			: r_file_dump (filename, (const ut8 *)s, strlen (s), false);
 		if (!ret) {
 			R_LOG_ERROR ("Cannot save file");
 		}
@@ -656,7 +657,7 @@ R_API bool r_core_project_save(RCore *core, const char *prj_name) {
 		free (prj_dir);
 		return false;
 	}
-	if (!r_sys_mkdirp (prj_dir)) {
+	if (!r_project_save_mkdir (prj_dir)) {
 		free (script_path);
 		free (prj_dir);
 		return false;

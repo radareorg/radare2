@@ -98,3 +98,12 @@ R_IPI void r_project_vc_commit(RProject *p, char *path, const char *message, con
 	}
 	r_list_free (paths);
 }
+
+
+R_IPI bool r_project_save_mkdir(const char *path) {
+	return r_sandbox_project_mkdir (path);
+}
+
+R_IPI bool r_project_save_dump(const char *path, const ut8 *buf, st64 len) {
+	return r_sandbox_project_dump (path, buf, len);
+}
