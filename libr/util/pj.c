@@ -323,6 +323,12 @@ R_API PJ *pj_N(PJ *j, st64 n) {
 
 R_API PJ *pj_f(PJ *j, float f) {
 	R_RETURN_VAL_IF_FAIL (j, NULL);
+	if (isinf (f)) {
+		return pj_s (j, signbit (f)? "-Infinity": "Infinity");
+	}
+	if (isnan (f)) {
+		return pj_s (j, signbit (f)? "-NaN": "NaN");
+	}
 	char numstr[64];
 	snprintf (numstr, sizeof (numstr), "%f", f);
 	pj_comma (j);
@@ -332,6 +338,12 @@ R_API PJ *pj_f(PJ *j, float f) {
 
 R_API PJ *pj_d(PJ *j, double d) {
 	R_RETURN_VAL_IF_FAIL (j, NULL);
+	if (isinf (d)) {
+		return pj_s (j, signbit (d)? "-Infinity": "Infinity");
+	}
+	if (isnan (d)) {
+		return pj_s (j, signbit (d)? "-NaN": "NaN");
+	}
 	char numstr[64];
 	snprintf (numstr, sizeof (numstr), "%.03lf", d);
 	pj_comma (j);

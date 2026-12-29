@@ -307,7 +307,7 @@ static void pf_qword(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8
 			pj_ka (pf->pj, "values");
 			while (size--) {
 				addr64 = r_read_ble64 (buf + i, pf->endian);
-				pj_kn (pf->pj, "value", addr64);
+				pj_n (pf->pj, addr64);
 				i += 8;
 			}
 			pj_end (pf->pj);
@@ -629,8 +629,10 @@ static void pf_time(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 
 			if (array && !SEEVALUE) {
 				r_print_printf (p, "[ ");
 			}
-		} else if (array) {
-			pj_a (pf->pj);
+		} else if (MUSTSEEJSON && array) {
+			pj_ka (pf->pj, "values");
+		} else if (MUSTSEESTRUCT && array) {
+			r_print_printf (p, "[ ");
 		}
 		int count = array? size: 1;
 		while (count--) {
@@ -639,7 +641,7 @@ static void pf_time(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 
 			char tstr[ASCTIME_BUF_MAXLEN];
 			r_asctime_r (gmtime_r (&timestamp, &timestruct), tstr);
 			tstr[sizeof (tstr) - 2] = '\0';
-			if (MUSTSEE) {
+			if (MUSTSEE || MUSTSEESTRUCT) {
 				if (PF_ELEM_SHOULD_PRINT (elem)) {
 					r_print_printf (p, "%s", tstr);
 				}
@@ -652,8 +654,10 @@ static void pf_time(RPrintFormat *pf, const char *setval, ut64 seeki, const ut8 
 			}
 			i += sizeof (ut32);
 		}
-		if (array && !MUSTSEE) {
-			pj_end (pf->pj);
+		if (MUSTSEEJSON) {
+			if (array) {
+				pj_end (pf->pj);
+			}
 		} else if (array && !SEEVALUE) {
 			r_print_printf (p, " ]");
 		}
@@ -1002,6 +1006,21 @@ static void r_print_format_float(RPrintFormat *pf, const char *setval, ut64 seek
 		pf_set_float (pf, seeki + ((elem >= 0)? elem * 4: 0), setval, 4);
 	} else if ((mode & R_PRINT_DOT) || MUSTSEESTRUCT) {
 		r_print_printf (p, "%.9g", val_f);
+	} else if (pf->pj) {
+		if (size == -1) {
+			pj_kf (pf->pj, "value", val_f);
+		} else {
+			pj_ka (pf->pj, "values");
+			while (size--) {
+				r_mem_swaporcopy ((ut8 *)&val_f, buf + i, sizeof (float), endian);
+				if (PF_ELEM_SHOULD_PRINT (elem)) {
+					pj_f (pf->pj, val_f);
+				}
+				PF_ELEM_ADVANCE (elem);
+				i += 4;
+			}
+			pj_end (pf->pj);
+		}
 	} else if (MUSTSEE) {
 		if (MUSTSEE) {
 			if (!SEEVALUE && !ISQUIET) {
@@ -1042,6 +1061,22 @@ static void r_print_format_bf16(RPrintFormat *pf, const char *setval, ut64 seeki
 		pf_set_float (pf, seeki + ((elem >= 0)? elem * 2: 0), setval, 2);
 	} else if ((mode & R_PRINT_DOT) || MUSTSEESTRUCT) {
 		r_print_printf (p, "%.9g", val_f);
+	} else if (pf->pj) {
+		if (size == -1) {
+			pj_kf (pf->pj, "value", val_f);
+		} else {
+			pj_ka (pf->pj, "values");
+			while (size--) {
+				val_u16 = r_read_ble16 (buf + i, endian);
+				val_f = r_num_bf16_to_float (val_u16);
+				if (PF_ELEM_SHOULD_PRINT (elem)) {
+					pj_f (pf->pj, val_f);
+				}
+				PF_ELEM_ADVANCE (elem);
+				i += 2;
+			}
+			pj_end (pf->pj);
+		}
 	} else if (MUSTSEE) {
 		if (MUSTSEE) {
 			if (!SEEVALUE && !ISQUIET) {
@@ -1192,7 +1227,7 @@ static void r_print_format_word(RPrintFormat *pf, const char *setval, ut64 seeki
 				r_print_printf (p, "0x%04" PFMT64x, addr);
 			}
 		}
-		while ((size -= 2) > 0) {
+		while (size-- > 0) {
 			addr = endian
 				? (*(buf + i)) << 8 | (*(buf + i + 1))
 				: (*(buf + i + 1)) << 8 | (*(buf + i));
@@ -1237,14 +1272,22 @@ static void r_print_format_word(RPrintFormat *pf, const char *setval, ut64 seeki
 		}
 	} else if (MUSTSEEJSON) {
 		if (size == -1) {
-			pj_kn (pf->pj, "value", addr);
+			if (sign) {
+				pj_kN (pf->pj, "value", (st64) (short)addr);
+			} else {
+				pj_kn (pf->pj, "value", addr);
+			}
 		} else {
 			pj_ka (pf->pj, "values");
-			while ((size -= 2) > 0) {
+			while (size--) {
 				addr = endian
 					? (buf[i]) << 8 | (buf[i + 1])
 					: (buf[i + 1]) << 8 | buf[i];
-				pj_n (pf->pj, addr);
+				if (sign) {
+					pj_N (pf->pj, (st64) (short)addr);
+				} else {
+					pj_n (pf->pj, addr);
+				}
 				i += 2;
 			}
 			pj_end (pf->pj);
