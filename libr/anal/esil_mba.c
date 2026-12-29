@@ -50,6 +50,7 @@ typedef struct {
 	ut64 mask;
 	bool incomplete;
 	bool low_alias;
+	bool zero_extend;
 } MbaState;
 
 // A row assigns each input either zero or all ones.
@@ -347,6 +348,34 @@ static RStrBuf *mba_result(const MbaState *state, const MbaValue *value, const c
 	return mba_affine (state, value, reg, original_ops);
 }
 
+// Lower the calculation to 32 bits only when the final full-width assignment
+// explicitly copies the low alias into the requested wide register.
+static bool mba_final_low_alias(MbaState *state, const RRegItem *target, const char *expr, const char *reg) {
+	if (target->size != 64 || !state->low_alias) {
+		return false;
+	}
+	const size_t n = strlen (expr), rn = strlen (reg);
+	if (n <= rn + 4 || expr[n - 1] != '=' || expr[n - 2] != ',' || expr[n - rn - 3] != ','
+			|| memcmp (expr + n - rn - 2, reg, rn)) {
+		return false;
+	}
+	const char *end = expr + n - rn - 3, *start = end;
+	while (start > expr && start[-1] != ',') {
+		start--;
+	}
+	char key[16];
+	size_t len = end - start;
+	if (!len || len >= sizeof (key)) {
+		return false;
+	}
+	memcpy (key, start, len);
+	key[len] = 0;
+	const RRegItem *low = ht_pp_find (state->gprs->ht_regs, key, NULL);
+	return low && low->type == R_REG_TYPE_GPR && low->arena == target->arena
+		&& low->size == 32 && low->offset == target->offset;
+}
+
+
 // Definitions precede their consumers. Mark just the target's dependency cone,
 // then evaluate signatures in definition order; dead inputs consume no rows.
 static RStrBuf *mba_slice(MbaState *state, ut16 root, const char *reg) {
@@ -401,7 +430,23 @@ static RStrBuf *mba_slice(MbaState *state, ut16 root, const char *reg) {
 			}
 		}
 	}
-	return mba_result (state, &values[root], reg, ops);
+	const MbaValue *result = &values[root];
+	if (!state->zero_extend || result->kind == MBA_CONSTANT || result->kind == MBA_LITERAL) {
+		return mba_result (state, result, reg, ops);
+	}
+	// Charge the explicit zero-extension mask against the operation budget.
+	RStrBuf *out = mba_result (state, result, reg, ops - 1);
+	if (!out) {
+		return NULL;
+	}
+	const char *expr = r_strbuf_get (out);
+	const size_t n = strlen (expr), suffix = strlen (reg) + 3;
+	RStrBuf *wide = NULL;
+	if (n > suffix && n - suffix <= INT_MAX) {
+		wide = r_strbuf_newf ("%.*s,0xffffffff,&,%s,=", (int)(n - suffix), expr, reg);
+	}
+	r_strbuf_free (out);
+	return wide;
 }
 
 typedef struct {
@@ -430,7 +475,8 @@ R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *
 		|| target->item->type != R_REG_TYPE_GPR || target->item->offset % 8) {
 		return NULL;
 	}
-	state.bits = target->item->size;
+	state.zero_extend = mba_final_low_alias (&state, target->item, expr, reg);
+	state.bits = state.zero_extend? 32: target->item->size;
 	state.mask = r_num_bitmask (state.bits);
 	MbaOperand stack[32];
 	int depth = 0;

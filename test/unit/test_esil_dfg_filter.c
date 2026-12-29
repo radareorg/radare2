@@ -291,6 +291,53 @@ static bool test_dfg_mba_low_word(void) {
 		mu_assert_eq (r_reg_getv (anal->reg, "w3"), expected, expr);
 	}
 	r_strbuf_free (out);
+	// The exact terminating W->X assignment proves the high bits are zero.
+	const char *wide = "w1,w2,^,w3,=,w3,x3,=,w1,w2,&,w4,=,w4,x4,=,1,w4,<<,w3,+,w0,=,w0,x0,=";
+	out = r_anal_esil_dfg_filter_expr (anal, wide, "x0", false, false);
+	mu_assert_notnull (out, wide);
+	mu_assert_streq (r_strbuf_get (out), "w1,w2,+,0xffffffff,&,x0,=", wide);
+	for (i = 0; i < R_ARRAY_SIZE (inputs); i++) {
+		r_reg_setv (anal->reg, "x1", inputs[i]);
+		r_reg_setv (anal->reg, "x2", ~inputs[i]);
+		mu_assert_true (r_esil_parse (esil, wide), wide);
+		const ut64 expected = r_reg_getv (anal->reg, "x0");
+		r_reg_setv (anal->reg, "x0", UT64_MAX);
+		mu_assert_true (r_esil_parse (esil, r_strbuf_get (out)), wide);
+		mu_assert_eq (r_reg_getv (anal->reg, "x0"), expected, wide);
+	}
+	r_strbuf_free (out);
+	r_esil_free (esil);
+	r_anal_free (anal);
+	r_io_free (io);
+	mu_end;
+}
+
+// A real x86 sequence (mov ecx,eax; xor eax,eax; sub eax,ecx) ends
+// in an explicit zero-extension into RAX and has unrelated flag writes.
+static bool test_dfg_mba_wide_x86(void) {
+	RIO *io;
+	RAnal *anal = dfg_anal_new (&io);
+	r_anal_set_bits (anal, 64);
+	r_anal_set_reg_profile (anal, NULL);
+	r_reg_set_endian (anal->reg, R_SYS_ENDIAN_LITTLE);
+	const char *expr = "eax,rcx,=,eax,rax,^,0xffffffff,&,rax,=,$z,zf,:=,$p,pf,:=,31,$s,sf,:=,0,cf,:=,0,of,:=,eax,rax,=,ecx,0x80000000,-,!,ecx,eax,-=,31,$o,^,of,:=,31,$s,sf,:=,$z,zf,:=,$p,pf,:=,32,$b,cf,:=,4,$b,af,:=,eax,rax,=";
+	RStrBuf *out = r_anal_esil_dfg_filter_expr (anal, expr, "rax", false, false);
+	mu_assert_notnull (out, expr);
+	mu_assert_streq (r_strbuf_get (out), "rax,0x0,-,0xffffffff,&,rax,=", expr);
+	REsilOptions opt = r_esil_options (anal->reg, &anal->iob);
+	REsil *esil = r_esil_new (&opt);
+	esil->anal = anal;
+	const ut64 inputs[] = {0, 1, 0x1122334480000000ULL, UT64_MAX};
+	int i;
+	for (i = 0; i < R_ARRAY_SIZE (inputs); i++) {
+		r_reg_setv (anal->reg, "rax", inputs[i]);
+		mu_assert_true (r_esil_parse (esil, expr), expr);
+		const ut64 expected = r_reg_getv (anal->reg, "rax");
+		r_reg_setv (anal->reg, "rax", inputs[i]);
+		mu_assert_true (r_esil_parse (esil, r_strbuf_get (out)), expr);
+		mu_assert_eq (r_reg_getv (anal->reg, "rax"), expected, expr);
+	}
+	r_strbuf_free (out);
 	r_esil_free (esil);
 	r_anal_free (anal);
 	r_io_free (io);
@@ -461,6 +508,7 @@ int main(int argc, char **argv) {
 	mu_run_test (test_dfg_mba);
 	mu_run_test (test_dfg_mba_low_word);
 	mu_run_test (test_dfg_mba_memory);
+	mu_run_test (test_dfg_mba_wide_x86);
 	mu_run_test (test_dfg_mba_fallback);
 	mu_run_test (test_dfg_conditional);
 	mu_run_test (test_dfg_compare);
