@@ -1,0 +1,105 @@
+NAME=pfj qword and pointer arrays
+FILE=malloc://32
+CMDS=<<EOF
+wx 2a000000000000005500000000000000
+pfj q
+pfj [2]q
+pfj p
+pfj [2]p
+EOF
+EXPECT=<<EOF
+[{"type":"q","offset":0,"value":42}]
+[{"type":"q","offset":0,"values":[42,85]}]
+[{"type":"q","offset":0,"value":42}]
+[{"type":"q","offset":0,"values":[42,85]}]
+EOF
+RUN
+
+NAME=pfj time arrays
+FILE=malloc://32
+CMDS=<<EOF
+wx 0000000000ca9a3b
+pfj t
+pfj [2]t
+EOF
+EXPECT=<<EOF
+[{"type":"t","offset":0,"value":"Thu Jan  1 00:00:00 1970"}]
+[{"type":"t","offset":0,"values":["Thu Jan  1 00:00:00 1970","Sun Sep  9 01:46:40 2001"]}]
+EOF
+RUN
+
+NAME=pfj float and bf16 JSON
+FILE=malloc://32
+CMDS=<<EOF
+wx 0000803f0000c07f0000807f000080ff803f204000c0
+pfj f
+pfj [4]f
+pfj g @ 0x10
+pfj [2]g @ 0x10
+EOF
+EXPECT=<<EOF
+[{"type":"f","offset":0,"value":1.000000}]
+[{"type":"f","offset":0,"values":[1.000000,"NaN","Infinity","-Infinity"]}]
+[{"type":"g","offset":16,"value":1.000000}]
+[{"type":"g","offset":16,"values":[1.000000,2.500000]}]
+EOF
+RUN
+
+NAME=pfj double array nonfinite JSON
+FILE=malloc://32
+CMDS=<<EOF
+wx 0000000000000c40000000000000f87f000000000000f07f
+pfj F
+pfj [3]F
+EOF
+EXPECT=<<EOF
+[{"type":"F","offset":0,"value":3.500}]
+[{"type":"F","offset":0,"values":[3.500,"NaN","Infinity"]}]
+EOF
+RUN
+
+NAME=pfj word arrays
+FILE=malloc://32
+CMDS=<<EOF
+wx ffff0100ffff
+pfj w
+pfj W
+pfj [2]w
+pfj [3]w
+pfj [2]W
+pfj [3]W
+EOF
+EXPECT=<<EOF
+[{"type":"w","offset":0,"value":65535}]
+[{"type":"W","offset":0,"value":-1}]
+[{"type":"w","offset":0,"values":[65535,1]}]
+[{"type":"w","offset":0,"values":[65535,1,65535]}]
+[{"type":"W","offset":0,"values":[-1,1]}]
+[{"type":"W","offset":0,"values":[-1,1,-1]}]
+EOF
+RUN
+
+NAME=pfc time and word arrays
+FILE=malloc://32
+CMDS=<<EOF
+wx 0000000000ca9a3b0100ffff
+pfc t
+pfc [2]t
+pfc [2]w @ 8
+pfc [2]W @ 8
+EOF
+EXPECT=<<EOF
+struct t {
+    char* ; // Thu Jan  1 00:00:00 1970
+}
+struct [2]t {
+    char* ; // [ Thu Jan  1 00:00:00 1970, Sun Sep  9 01:46:40 2001 ]
+}
+struct [2]w {
+    uint16_t ; // 1, 65535
+}
+struct [2]W {
+    int16_t ; // 1, -1
+}
+EOF
+RUN
