@@ -3,6 +3,7 @@
 #include <r_util/r_table.h>
 #include <r_cons.h>
 #include "cmd_priv.h"
+#include "str_priv.h"
 
 // wider columns are only padded while rows * width fits in ALLOC_SIZE_LIMIT
 #define TABLE_PADDED_WIDTH_MIN 256
@@ -109,14 +110,17 @@ static void __table_adjust(RTable *t) {
 	r_list_foreach (t->cols, iter, col) {
 		int itemLength = r_str_len_utf8_ansi (col->name) + 1;
 		col->width = itemLength;
+		col->hasControls = false;
 	}
 	r_list_foreach (t->rows, iter, row) {
 		const char *item;
 		int ncol = 0;
 		r_list_foreach (row->items, iter2, item) {
-			int itemLength = r_str_len_utf8_ansi (item) + 1;
 			RTableColumn *c = r_list_get_n (t->cols, ncol);
+			char *filtered = c && c->filterControls? str_filter_controls_dup (item, "", '_'): NULL;
+			int itemLength = r_str_len_utf8_ansi (filtered? filtered: item) + 1;
 			if (c) {
+				c->hasControls |= filtered != NULL;
 				c->width = R_MAX (c->width, itemLength);
 				if (c->maxWidth > 0) {
 					c->width = R_MIN (c->maxWidth, c->width);
@@ -125,6 +129,7 @@ static void __table_adjust(RTable *t) {
 					c->width = R_MIN (t->maxColumnWidth, c->width);
 				}
 			}
+			free (filtered);
 			ncol ++;
 		}
 	}
@@ -257,9 +262,21 @@ static char *r_table_trim_text(const char *str, int width, bool utf8) {
 	return res;
 }
 
-static char *r_table_trim_cell(const RTable *t, const char *str, int width) {
+static char *r_table_filter_cell(const RTableColumn *col, const char *str) {
+	return col->hasControls? str_filter_controls_dup (str, "", '_'): NULL;
+}
+
+// returns NULL if the cell is printed as is
+static char *r_table_print_cell(const RTable *t, const RTableColumn *col, const char *str, int width) {
 	const bool utf8 = t->options.utf8 || t->options.utf8_curvy;
-	return t->options.trim? r_table_trim_text (str, width, utf8): NULL;
+	char *filtered = r_table_filter_cell (col, str);
+	const bool legacy_trim = col->filterControls && t->wrapColumns && !t->options.wrap && t->maxColumnWidth > 0;
+	char *trimmed = (t->options.trim || legacy_trim)? r_table_trim_text (filtered? filtered: str, width, utf8): NULL;
+	if (trimmed) {
+		free (filtered);
+		return trimmed;
+	}
+	return filtered;
 }
 
 static void wrap_items(RTable *t, RList *items) {
@@ -268,7 +285,15 @@ static void wrap_items(RTable *t, RList *items) {
 		RListIter *iter;
 		const bool utf8 = t->options.utf8 || t->options.utf8_curvy;
 		const int width = R_MAX (1, t->maxColumnWidth - 1);
+		RListIter *ci = t->cols->head;
 		r_list_foreach (items, iter, item) {
+			RTableColumn *col = ci? ci->data: NULL;
+			if (ci) {
+				ci = ci->n;
+			}
+			if (col && col->filterControls) {
+				continue;
+			}
 			char *trimmed = r_table_trim_text (item, width, utf8);
 			if (trimmed) {
 				free (item);
@@ -288,6 +313,7 @@ R_API void r_table_add_row_list(RTable *t, RList *items) {
 	t->widthsDirty = true;
 }
 
+// 'S' is a string that comes from the file, see RTableColumn.filterControls
 R_API void r_table_set_columnsf(RTable *t, const char *fmt, ...) {
 	R_RETURN_IF_FAIL (t && fmt);
 	va_list ap;
@@ -310,6 +336,10 @@ R_API void r_table_set_columnsf(RTable *t, const char *fmt, ...) {
 		case 's':
 		case 'z':
 			r_table_add_column (t, typeString, name, 0);
+			break;
+		case 'S':
+			r_table_add_column (t, typeString, name, 0);
+			((RTableColumn *)r_list_last (t->cols))->filterControls = true;
 			break;
 		case 'f':
 			r_table_add_column (t, typeFloat, name, 0);
@@ -422,9 +452,9 @@ static int __strbuf_append_col_aligned_fancy(RTable *t, RStrBuf *sb, RTableColum
 	const bool use_utf8 = t->options.utf8;
 	const bool use_utf8_curvy = t->options.utf8_curvy;
 	const char *v_line = (use_utf8 || use_utf8_curvy) ? RUNE_LINE_VERT : "|";
-	char *trimmed = r_table_trim_cell (t, str, col->width);
-	if (trimmed) {
-		str = trimmed;
+	char *cell = r_table_print_cell (t, col, str, col->width);
+	if (cell) {
+		str = cell;
 	}
 	const size_t ll = sb->len;
 	int len = r_str_len_utf8_ansi (str);
@@ -445,7 +475,7 @@ static int __strbuf_append_col_aligned_fancy(RTable *t, RStrBuf *sb, RTableColum
 	}
 	r_strbuf_appendf (sb, "%s %*s%s%*s ", v_line, left, "", str, right, "");
 	int res = r_str_len_utf8_ansi (r_strbuf_get (sb) + ll);
-	free (trimmed);
+	free (cell);
 	return res;
 }
 
@@ -486,7 +516,9 @@ static bool wraprow(RTable *t, RStrBuf *sb, RTableRow *row, const char *v_line) 
 	r_list_foreach (row->items, iter, item) {
 		RTableColumn *col = r_list_get_n (t->cols, c);
 		if (col) {
-			RList *lines = cell_wrap (item, col->width);
+			char *filtered = r_table_filter_cell (col, item);
+			RList *lines = cell_wrap (filtered? filtered: item, col->width);
+			free (filtered);
 			if (!lines) {
 				r_list_free (line_cols);
 				return false;
@@ -596,9 +628,9 @@ R_API char *r_table_tofancystring(RTable *t) {
 
 static int __strbuf_append_col_aligned(RTable *t, RStrBuf *sb, RTableColumn *col, const char *str, bool nopad) {
 	int trim_width = nopad? col->width: R_MAX (1, col->width - 1);
-	char *trimmed = r_table_trim_cell (t, str, trim_width);
-	if (trimmed) {
-		str = trimmed;
+	char *cell = r_table_print_cell (t, col, str, trim_width);
+	if (cell) {
+		str = cell;
 	}
 	const size_t ll = sb->len;
 	if (nopad) {
@@ -634,7 +666,7 @@ static int __strbuf_append_col_aligned(RTable *t, RStrBuf *sb, RTableColumn *col
 		}
 	}
 	int res = r_str_len_utf8_ansi (r_strbuf_get (sb) + ll);
-	free (trimmed);
+	free (cell);
 	return res;
 }
 

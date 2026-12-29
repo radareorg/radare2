@@ -635,6 +635,77 @@ bool test_r_table_huge_cell_padding(void) {
 	mu_end;
 }
 
+static RTable *controls_table(const RTableOptions *options) {
+	RTable *t = r_table_new ("controls", options);
+	r_table_set_columnsf (t, "sSn", "color", "name", "size");
+	r_table_add_rowf (t, "ssn", "\x1b[31mred\x1b[0m", "a\x1b[2K\xc2\x9b\n\x7f", (ut64)1);
+	r_table_add_rowf (t, "ssn", "plain", "clean", (ut64)2);
+	return t;
+}
+
+bool test_r_table_filter_controls(void) {
+	RTable *t = controls_table (NULL);
+	mu_assert_true (r_table_query (t, "name/minlen/1"), "query");
+	const char *text =
+		"color name      size\n"
+		"--------------------\n"
+		"\x1b[31mred\x1b[0m   a_[2K____ 1\n"
+		"plain clean     2\n";
+	const char *json = "[{\"color\":\"\\u001b[31mred\\u001b[0m\",\"name\":\"a\\u001b[2K\\u009b\\n\\u007f\",\"size\":1},"
+		"{\"color\":\"plain\",\"name\":\"clean\",\"size\":2}]";
+	int i;
+	for (i = 0; i < 2; i++) {
+		char *s = r_table_tostring (t);
+		mu_assert_streq (s, text, "only the opted-in column is filtered and measured as printed");
+		free (s);
+		s = r_table_tojson (t);
+		mu_assert_streq (s, json, "exports keep the original after printing");
+		free (s);
+	}
+	mu_assert_true (r_table_query (t, "name/cols/size,size/eq/1"), "select columns");
+	char *s = r_table_tostring (t);
+	mu_assert_streq (s, "name      size\n--------------\na_[2K____ 1\n", "selected columns keep the opt-in");
+	free (s);
+	r_table_free (t);
+	mu_end;
+}
+
+bool test_r_table_filter_controls_fancy(void) {
+	RTableOptions wrap = { .wrap = true };
+	RTable *t = controls_table (&wrap);
+	char *s = r_table_tofancystring (t);
+	mu_assert_streq (s,
+		".-----------------------------.\n"
+		"| color  | name       | size  |\n"
+		")-----------------------------(\n"
+		"| \x1b[31mred\x1b[0m    | a_[2K____  | 1     |\n"
+		"| plain  | clean      | 2     |\n"
+		"`-----------------------------'\n", "fancy wrap");
+	free (s);
+	r_table_free (t);
+
+	RTableOptions trim = { .trim = true };
+	t = controls_table (&trim);
+	t->maxColumnWidth = 7;
+	s = r_table_tostring (t);
+	mu_assert_streq (s,
+		"color name   size\n"
+		"-----------------\n"
+		"\x1b[31mred\x1b[0m   a_[... 1\n"
+		"plain clean  2\n", "trimmed after the filter");
+	free (s);
+	r_table_free (t);
+	t = r_table_new ("legacy", NULL);
+	r_table_set_columnsf (t, "S", "name");
+	r_table_set_width (t, 7, true);
+	r_table_add_rowf (t, "s", "abcdefghij");
+	s = r_table_tojson (t);
+	mu_assert_streq (s, "[{\"name\":\"abcdefghij\"}]", "legacy wrap preserves opted-in values");
+	free (s);
+	r_table_free (t);
+	mu_end;
+}
+
 bool all_tests(void) {
 	mu_run_test(test_r_table);
 	mu_run_test(test_r_table_column_type);
@@ -651,6 +722,8 @@ bool all_tests(void) {
 	mu_run_test (test_r_table_trim_utf8_fancy);
 	mu_run_test (test_r_table_per_column_maxwidth);
 	mu_run_test (test_r_table_huge_cell_padding);
+	mu_run_test (test_r_table_filter_controls);
+	mu_run_test (test_r_table_filter_controls_fancy);
 	return tests_passed != tests_run;
 }
 
