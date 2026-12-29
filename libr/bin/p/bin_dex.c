@@ -147,16 +147,8 @@ static const char *getstr(RBinDexObj *dex, int idx) {
 	if (!uleblen || len >= dex->size) {
 		return NULL;
 	}
-	char *ptr = r_buf_get_string (b, (ut64)string_index + uleblen);
-	if (ptr) {
-		if (len != r_utf8_strlen ((const ut8 *)ptr)) {
-			free (ptr);
-			return NULL;
-		}
-		cs[idx] = ptr;
-		return ptr;
-	}
-	return NULL;
+	cs[idx] = r_bin_dex_read_string (dex, (ut64)string_index + uleblen, len, true, NULL);
+	return cs[idx];
 }
 
 typedef enum {
@@ -889,29 +881,18 @@ static RVecRBinString *strings(RBinFile *bf) {
 			if (off + len >= bin->size || off + len < len) {
 				goto out_error;
 			}
-			// len counts UTF-16 units, each one takes up to 3 bytes of MUTF-8
-			const ut64 max = R_MIN (len * 3, bin->size - off);
 			RBinString bs = { 0 };
-			bs.string = calloc (max + 1, 1);
+			bs.string = r_bin_dex_read_string (bin, off, len, false, &bs.size);
 			if (!bs.string) {
-				goto out_error;
+				continue;
 			}
-			r_buf_read_at (bin->b, off, (ut8*)bs.string, max);
-			ut64 n, units = 0;
-			for (n = 0; n < max && bs.string[n]; n++) {
-				if ((bs.string[n] & 0xc0) != 0x80 && units++ == len) {
-					break;
-				}
-			}
-			bs.string[n] = 0;
 			if ((bs.string[0] == 'L' && strchr (bs.string, '/')) || !strncmp (bs.string, "[L", 2)) {
 				free (bs.string);
 				continue;
 			}
 			bs.paddr = bin->strings[i];
 			bs.vaddr = bs.paddr;
-			bs.size = strlen (bs.string);
-			bs.length = r_utf8_strlen ((const ut8 *)bs.string);
+			bs.length = R_MIN (len, bs.size);
 			bs.ordinal = i + 1;
 			RBinString *dst = RVecRBinString_emplace_back (ret);
 			if (!dst) {

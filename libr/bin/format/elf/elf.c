@@ -1322,38 +1322,35 @@ static inline bool _process_verdef(ELFOBJ *eo, ProcessVerdefState *state) {
 
 typedef struct process_verdefs_state_t {
 	Sdb *sdb;
-	Elf_(Verdef) *defs;
+	const ut8 *defs;
 	Elf_(Shdr) *shdr;
 	size_t shsize;
 } ProcessVerdefsState;
 
 static inline bool _process_verdefs(ELFOBJ *eo, ProcessVerdefsState *state) {
 	Elf_(Shdr) *shdr = state->shdr;
-	char *end = (char *)state->defs + state->shsize; //& shdr->sh_size;
+	const char *end = (const char *)state->defs + state->shsize; //& shdr->sh_size;
 	ut64 aux_left = shdr->sh_size / sizeof (Elf_(Verdaux));
 	ut32 cnt;
 	size_t i;
 	for (cnt = 0, i = 0; cnt < shdr->sh_info && i < shdr->sh_size; cnt++) {
-		char *vstart = (char*)state->defs + i;
+		const char *vstart = (const char *)state->defs + i;
 
 		if (vstart + sizeof (Elf_(Verdef)) > end) {
 			break;
 		}
 
-		ut8 dfs[sizeof (Elf_(Verdef))] = {0};
-		r_buf_read_at (eo->b, shdr->sh_offset + i, dfs, sizeof (dfs));
-
 		int j = 0;
-		Elf_(Verdef) *verdef = (Elf_(Verdef)*)vstart;
-		verdef->vd_version = READ16 (dfs, j);
-		verdef->vd_flags = READ16 (dfs, j);
-		verdef->vd_ndx = READ16 (dfs, j);
-		verdef->vd_cnt = READ16 (dfs, j);
-		verdef->vd_hash = READ32 (dfs, j);
-		verdef->vd_aux = READ32 (dfs, j);
-		verdef->vd_next = READ32 (dfs, j);
+		Elf_(Verdef) verdef = {0};
+		verdef.vd_version = READ16 (vstart, j);
+		verdef.vd_flags = READ16 (vstart, j);
+		verdef.vd_ndx = READ16 (vstart, j);
+		verdef.vd_cnt = READ16 (vstart, j);
+		verdef.vd_hash = READ32 (vstart, j);
+		verdef.vd_aux = READ32 (vstart, j);
+		verdef.vd_next = READ32 (vstart, j);
 
-		int vdaux = verdef->vd_aux;
+		int vdaux = verdef.vd_aux;
 		size_t vstart_off = i;
 		if (vdaux < 1 || shdr->sh_size - vstart_off < vdaux) {
 			return false;
@@ -1380,19 +1377,19 @@ static inline bool _process_verdefs(ELFOBJ *eo, ProcessVerdefsState *state) {
 		}
 
 		sdb_num_set (sdb_verdef, "idx", i, 0);
-		sdb_num_set (sdb_verdef, "vd_version", verdef->vd_version, 0);
-		sdb_num_set (sdb_verdef, "vd_ndx", verdef->vd_ndx, 0);
-		sdb_num_set (sdb_verdef, "vd_cnt", verdef->vd_cnt, 0);
+		sdb_num_set (sdb_verdef, "vd_version", verdef.vd_version, 0);
+		sdb_num_set (sdb_verdef, "vd_ndx", verdef.vd_ndx, 0);
+		sdb_num_set (sdb_verdef, "vd_cnt", verdef.vd_cnt, 0);
 		store_versioninfo_name (sdb_verdef, "vda_name", &eo->dynstr[aux.vda_name]);
-		sdb_set_owned (sdb_verdef, "flags", get_ver_flags (verdef->vd_flags), 0);
+		sdb_set_owned (sdb_verdef, "flags", get_ver_flags (verdef.vd_flags), 0);
 
 		ProcessVerdefState verdef_state = {
 			.i = i,
 			.end = end,
-			.vd_cnt = verdef->vd_cnt,
+			.vd_cnt = verdef.vd_cnt,
 			.aux = &aux,
 			.shdr = shdr,
-			.verdef = verdef,
+			.verdef = &verdef,
 			.vstart = vstart,
 			.vstart_off = vstart_off,
 			.sdb_verdef = sdb_verdef,
@@ -1404,7 +1401,7 @@ static inline bool _process_verdefs(ELFOBJ *eo, ProcessVerdefsState *state) {
 		}
 
 		// records smaller than the header would overlap the next one
-		if (verdef->vd_next && (verdef->vd_next < sizeof (Elf_(Verdef)) || shdr->sh_size - i < verdef->vd_next)) {
+		if (verdef.vd_next && (verdef.vd_next < sizeof (Elf_(Verdef)) || shdr->sh_size - i < verdef.vd_next)) {
 			sdb_free (sdb_verdef);
 			return false;
 		}
@@ -1414,10 +1411,10 @@ static inline bool _process_verdefs(ELFOBJ *eo, ProcessVerdefsState *state) {
 		sdb_ns_set (state->sdb, key, sdb_verdef);
 
 		// the last entry has no next one
-		if (!verdef->vd_next) {
+		if (!verdef.vd_next) {
 			break;
 		}
-		i += verdef->vd_next;
+		i += verdef.vd_next;
 	}
 
 	return true;
@@ -1437,7 +1434,7 @@ static Sdb *store_versioninfo_gnu_verdef(ELFOBJ *eo, Elf_(Shdr) *shdr, int sz) {
 		return NULL;
 	}
 
-	Elf_(Verdef) *defs = calloc (shdr->sh_size, 1);
+	ut8 *defs = calloc (shdr->sh_size, 1);
 	if (!defs) {
 		R_LOG_DEBUG ("Cannot allocate memory (Check Elf_(Verdef))");
 		return false;
@@ -1465,8 +1462,7 @@ static Sdb *store_versioninfo_gnu_verdef(ELFOBJ *eo, Elf_(Shdr) *shdr, int sz) {
 	sdb_num_set (sdb, "link", shdr->sh_link, 0);
 	store_versioninfo_name (sdb, "link_section_name", link_section_name);
 
-	// the Verdaux records are parsed from this copy
-	r_buf_read_at (eo->b, shdr->sh_offset, (ut8 *)defs, shsize);
+	r_buf_read_at (eo->b, shdr->sh_offset, defs, shsize);
 	ProcessVerdefsState state = { .sdb = sdb, .shdr = shdr, .defs = defs, .shsize = shsize };
 	if (!_process_verdefs (eo, &state)) {
 		free (defs);

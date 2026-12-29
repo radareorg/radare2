@@ -2506,3 +2506,22 @@ EXPECT=<<EOF
 6
 EOF
 RUN
+
+NAME=dex strings with an encoded NUL, a surrogate pair and wrong lengths
+FILE=hex://6465780a30333500852075b9d087d8ba73efe2092bb5374bfdbc7d353b93b2eaa800000070000000785634120000000000000000000000000400000070000000000000000000000000000000000000000000000000000000000000000000000000000000000000002800000080000000800000008a000000980000009f00000007616263c0806465660008736d696c6520eda0bdedb880000973686f72740006746f6f6c6f6e6700
+CMDS=izj~{}~string",size,length
+EXPECT=<<EOF
+    "size": 8,
+    "length": 7,
+    "string": "abc\u00c0\u0080def"
+    "size": 12,
+    "length": 8,
+    "string": "smile \u00ed\u00a0\u00bd\u00ed\u00b8\u0080"
+    "size": 5,
+    "length": 5,
+    "string": "short"
+    "size": 6,
+    "length": 6,
+    "string": "toolon"
+EOF
+RUN

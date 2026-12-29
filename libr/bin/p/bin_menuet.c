@@ -114,7 +114,7 @@ static bool sections_vec(RBinFile *bf) {
 	const ut64 image_size = r_read_ble32 (buf + 16, false);
 	ptr->paddr = r_read_ble32 (buf + 12, false);
 	ptr->size = ptr->paddr < file_size? R_MIN (image_size, file_size - ptr->paddr): 0;
-	ptr->vsize = image_size + (image_size % 4096);
+	ptr->vsize = R_ROUND (image_size, 4096);
 	ptr->vaddr = ptr->paddr + baddr (bf);
 	ptr->perm = R_PERM_RX;
 	ptr->add = true;
@@ -127,7 +127,7 @@ static bool sections_vec(RBinFile *bf) {
 			ptr->name = strdup ("idata");
 			const ut64 idata_size = idata_end - idata_start;
 			ptr->size = R_MIN (idata_size, file_size - idata_start);
-			ptr->vsize = idata_size + (idata_size % 4096);
+			ptr->vsize = R_ROUND (idata_size, 4096);
 			ptr->paddr = idata_start;
 			ptr->vaddr = ptr->paddr + baddr (bf);
 			ptr->perm = R_PERM_R;

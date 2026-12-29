@@ -140,7 +140,7 @@ static RList *entries(RBinFile *bf) {
 }
 
 static ut64 page_align(ut64 size, ut32 page_size) {
-	return page_size? (size + page_size - 1) / page_size * page_size: size;
+	return page_size? R_ROUND (size, page_size): size;
 }
 
 static bool sections_vec(RBinFile *bf) {

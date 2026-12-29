@@ -12,10 +12,10 @@ CMDS=<<EOF
 wx 4d454e554554303101000000240000008000000080000000 @ 0
 wx 0001000080010000 @ 0x28
 obf
-iS,name/cols/paddr/size,:quiet
+iS,name/cols/paddr/size/vsize,:quiet
 EOF
 EXPECT=<<EOF
-text 0x00000024 0x80
+text 0x00000024  0x80 0x1000
 EOF
 RUN
 
@@ -32,5 +32,19 @@ EOF
 EXPECT=<<EOF
 text 0x00000000 0x80
 binsz    128
+EOF
+RUN
+
+NAME=MENUET02 section sizes are rounded up to the page size
+FILE=malloc://8192
+CMDS=<<EOF
+wx 4d454e5545543032010000003400000001180000 @ 0
+wx 0010000001110000 @ 0x28
+obf
+iS,name/cols/paddr/size/vsize,:quiet
+EOF
+EXPECT=<<EOF
+text  0x00000034  0x1801 0x2000
+idata 0x00001000   0x101 0x1000
 EOF
 RUN

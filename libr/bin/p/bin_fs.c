@@ -4,15 +4,11 @@
 #include <r_fs.h>
 #include "../../fs/p/fs_fat.h"
 
-static bool ext2_fits(RBuffer *b) {
-	ut8 sb[0x1c];
-	if (r_buf_read_at (b, 0x400, sb, sizeof (sb)) != sizeof (sb)) {
-		return false;
-	}
-	const ut32 blocks = r_read_le32 (sb + 4);
-	const ut32 log_block_size = r_read_le32 (sb + 0x18);
-	return blocks && log_block_size <= 6
-		&& ((ut64)blocks << (10 + log_block_size)) <= r_buf_size (b);
+// the two byte magic alone matches too often
+static bool ext2_valid(RBuffer *b) {
+	const ut32 blocks = r_buf_read_le32_at (b, 0x404);
+	const ut32 log_block_size = r_buf_read_le32_at (b, 0x418);
+	return blocks && blocks != UT32_MAX && log_block_size <= 6;
 }
 
 static char *fsname(RBuffer *b) {
@@ -23,39 +19,27 @@ static char *fsname(RBuffer *b) {
 		return strdup ("fat");
 	}
 
-	bool small = false;
 	for (i = 0; ; i++) {
 		const RFSType *f = r_fs_type_index (i);
 		if (!f || !f->name) {
 			break;
 		}
 
-		const st64 len = r_buf_read_at (b, f->bufoff, buf, sizeof (buf));
-		if (len != sizeof (buf)) {
-			small = true;
+		size_t min = R_MIN (f->buflen, sizeof (buf));
+		if (!min || r_buf_read_at (b, f->bufoff, buf, min) != min || memcmp (buf, f->buf, min)) {
+			continue;
 		}
-		if (f->buflen > 0 && len >= f->buflen) {
-			size_t min = R_MIN (f->buflen, sizeof (buf));
-			// two byte magics match too often once the file misses a signature offset
-			if (small && f->buflen < 4 && (strcmp (f->name, "ext2") || !ext2_fits (b))) {
-				continue;
-			}
-			if (!memcmp (buf, f->buf, min)) {
-				bool ret = true;
-				min = R_MIN (f->bytelen, sizeof (buf));
-				if (r_buf_read_at (b, f->byteoff, buf, min) != min) {
-					continue;
-				}
-				for (j = 0; j < min; j++) {
-					if (buf[j] != f->byte) {
-						ret = false;
-						break;
-					}
-				}
-				if (ret) {
-					return strdup (f->name);
-				}
-			}
+		if (!strcmp (f->name, "ext2") && !ext2_valid (b)) {
+			continue;
+		}
+		min = R_MIN (f->bytelen, sizeof (buf));
+		if (r_buf_read_at (b, f->byteoff, buf, min) != min) {
+			continue;
+		}
+		for (j = 0; j < min && buf[j] == f->byte; j++) {
+		}
+		if (j == min) {
+			return strdup (f->name);
 		}
 	}
 	return NULL;
