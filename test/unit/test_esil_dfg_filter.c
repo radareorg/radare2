@@ -201,6 +201,80 @@ static bool filter_is(RAnal *anal, const char *expr, const char *reg, const char
 	return ok;
 }
 
+static bool test_dfg_mba(void) {
+	static const struct {
+		const char *expr;
+		const char *expected;
+	} cases[] = {
+		{ "eax,ebx,^,2,eax,ebx,&,*,+,ecx,=", "eax,ebx,+,ecx,=" },
+		{ "eax,ebx,|,eax,ebx,&,+,ecx,=", "eax,ebx,+,ecx,=" },
+		{ "eax,0xffffffff,^,ebx,&,2,*,eax,ebx,^,-,ecx,=", "ebx,eax,-,ecx,=" },
+		{ "2,eax,ebx,&,*,eax,ebx,+,-,ecx,=", "eax,ebx,^,ecx,=" },
+		{ "eax,ebx,^,edx,^,ebx,^,ecx,=", "eax,edx,^,ecx,=" },
+		{ "eax,ebx,^,eax,=,eax,ebx,^,ecx,=", "eax,ecx,=" },
+		{ "eax,0xff,&,eax,0xffffff00,&,|,ecx,=", "eax,ecx,=" },
+		{ "eax,0x55,^,0xaa,^,ecx,=", "eax,0xff,^,ecx,=" },
+		{ "eax,0x3f,&,0x1f,&,ecx,=", "eax,0x1f,&,ecx,=" },
+		{ "eax,ebx,&,eax,ebx,+,-,ecx,=", "eax,ebx,|,ecx,=" },
+		{ "eax,ebx,^,ebx,^,0xffffffff,+,2,+,ecx,=", "eax,0x1,+,ecx,=" },
+		{ "eax,ebx,|,eax,ebx,&,+,eax,ebx,+,-,0x1234,+,ecx,=", "0x1234,ecx,=" },
+	};
+	static const ut32 values[] = { 0, 1, 2, 0x7fffffff, 0x80000000, 0x55aa330f, UT32_MAX };
+	RIO *io;
+	RAnal *anal = dfg_anal_new (&io);
+	REsilOptions opt = r_esil_options (anal->reg, &anal->iob);
+	REsil *esil = r_esil_new (&opt);
+	esil->anal = anal;
+	size_t i, j, k;
+	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		const char *expr = cases[i].expr;
+		RStrBuf *out = r_anal_esil_dfg_filter_expr (anal, expr, "ecx", false, false);
+		mu_assert_notnull (out, expr);
+		mu_assert_streq (r_strbuf_get (out), cases[i].expected, expr);
+		for (j = 0; j < R_ARRAY_SIZE (values); j++) {
+			for (k = 0; k < R_ARRAY_SIZE (values); k++) {
+				r_reg_setv (anal->reg, "eax", values[j]);
+				r_reg_setv (anal->reg, "ebx", values[k]);
+				r_reg_setv (anal->reg, "edx", 0x12345678);
+				mu_assert_true (r_esil_parse (esil, expr), expr);
+				const ut64 expected = r_reg_getv (anal->reg, "ecx");
+				r_reg_setv (anal->reg, "eax", values[j]);
+				r_reg_setv (anal->reg, "ecx", ~expected);
+				mu_assert_true (r_esil_parse (esil, r_strbuf_get (out)), expr);
+				mu_assert_eq (r_reg_getv (anal->reg, "ecx"), expected, expr);
+			}
+		}
+		r_strbuf_free (out);
+	}
+	r_esil_free (esil);
+	r_anal_free (anal);
+	r_io_free (io);
+	mu_end;
+}
+
+static bool test_dfg_mba_fallback(void) {
+	static const char *cases[] = {
+		// These vanish at 0 and -1 but not on every input.
+		"eax,eax,*,eax,+,0,^,ecx,=",
+		"eax,1,+,eax,&,ecx,=",
+		"eax,1,&,eax,+,ecx,=",
+		// An overlapping write, a load, and a fourth input require the graph.
+		"eax,ebx,^,ebx,^,ecx,=,1,cl,=",
+		"eax,[4],ebx,^,ebx,^,ecx,=",
+		"eax,ebx,^,edx,^,edi,^,edi,^,edx,^,ebx,^,ecx,=",
+	};
+	RIO *io;
+	RAnal *anal = dfg_anal_new (&io);
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		mu_assert_true (filter_is (anal, cases[i], "ecx", cases[i]), cases[i]);
+	}
+	mu_assert_true (filter_is (anal, "eax,ebx,^,ebx,^,ecx,=", "eax", ""), "unwritten register");
+	r_anal_free (anal);
+	r_io_free (io);
+	mu_end;
+}
+
 // the guarded body of a conditional must reach the graph, dropping a
 // predicated write loses the dependency entirely
 bool test_dfg_conditional(void) {
@@ -306,6 +380,8 @@ int main(int argc, char **argv) {
 	mu_run_test (test_dfg_fold_batch);
 	mu_run_test (test_dfg_fold_live_inputs);
 	mu_run_test (test_dfg_fold_operand_names);
+	mu_run_test (test_dfg_mba);
+	mu_run_test (test_dfg_mba_fallback);
 	mu_run_test (test_dfg_conditional);
 	mu_run_test (test_dfg_compare);
 	mu_run_test (test_dfg_control_flow);

@@ -205,3 +205,19 @@ register filtering in microseconds. Input generation, checking the entire
 filtered expression and teardown are untimed. Repeat with increasing counts
 and alternate library order. These are API timings, not whole-program
 analysis. Remove the executable with `make -C test/bench clean-esil-dfg`.
+
+For the one-shot register slice used by `aegf`, pass `filter`, the input ESIL
+and the expected slice for `eax` (x86, 32 bits). This mode reports total
+microseconds for the requested number of calls, including checking and
+freeing each result. For example, compare an obfuscated addition and a
+control where a bitwise operation depends on carries:
+
+```sh
+add='ebx,ecx,^,edx,=,ebx,ecx,&,esi,=,1,esi,<<,edx,+,eax,='
+carry='ebx,1,+,ebx,&,eax,='
+LD_LIBRARY_PATH="$before/lib" test/bench/esil-dfg 1000 filter "$add" "$add"
+LD_LIBRARY_PATH="$after/lib" test/bench/esil-dfg 1000 filter "$add" 'ebx,ecx,+,eax,='
+for dir in "$before" "$after"; do
+    LD_LIBRARY_PATH="$dir/lib" test/bench/esil-dfg 1000 filter "$carry" "$carry"
+done
+```

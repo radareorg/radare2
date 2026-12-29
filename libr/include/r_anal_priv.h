@@ -200,6 +200,8 @@ static inline RAnalRegUsage *r_anal_block_reg_usage(RAnalBlock *bb, RAnalOp *op)
 	return usage;
 }
 
+R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *reg);
+
 /* Store a function's calling convention, resolving a bare dyncc marker. */
 R_IPI bool r_anal_var_is_default_argname(const char *name);
 R_IPI bool r_anal_reg_same(RAnal *anal, const char *a, const char *b);

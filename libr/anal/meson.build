@@ -20,6 +20,7 @@ r_anal_sources = [
   'diff.c',
   'esil_cfg.c',
   'esil_dfg.c',
+  'esil_mba.c',
   'fcn.c',
   'flirt.c',
   'global.c',

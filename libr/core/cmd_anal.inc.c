@@ -547,7 +547,7 @@ static RCoreHelpMessage help_msg_aeg = {
 	"Usage:", "aeg[fniv]", " [...]",
 	"aeg", "", "analyze current instruction as an esil graph",
 	"aegb", "", "data flow graph for current basic block (aeg `pieq $Fi`)",
-	"aegf", "", "analyze given expression and filter for register",
+	"aegf", " [expr] [reg]", "simplify a register slice (aegf `pieq 3` x0)",
 	"aegn", "", "create data flow graph for N instructions",
 	"aegv", "", "analyse and launch the visual interactive mode",
 	NULL
@@ -9942,10 +9942,18 @@ static void cmd_aeg(RCore *core, int argc, char *argv[]) {
 	}
 		break;
 	case 'f': // "aegf"
-		if (argv[1] && argv[2]) {
-			RStrBuf *filtered = r_anal_esil_dfg_filter_expr (core->anal, argv[1], argv[2],
+		if (argc >= 3) {
+			// pieq lines arrive either as separate words or as one quoted argument.
+			char *joined = argc > 3? r_str_array_join ((const char **)(argv + 1), argc - 2, ","): NULL;
+			char *expr = argc > 3? joined: argv[1];
+			if (!expr) {
+				return;
+			}
+			r_str_replace_ch (expr, ' ', ',', true);
+			RStrBuf *filtered = r_anal_esil_dfg_filter_expr (core->anal, expr, argv[argc - 1],
 				r_config_get_b (core->config, "esil.dfg.mapinfo"),
 				r_config_get_b (core->config, "esil.dfg.maps"));
+			free (joined);
 			if (filtered) {
 				char *res = r_strbuf_drain (filtered);
 				r_cons_printf (core->cons, "%s\n", res);
