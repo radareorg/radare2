@@ -337,23 +337,6 @@ static RCoreHelpMessage help_msg_id = {
 
 // clang-format on
 
-#define PAIR_WIDTH 9
-// TODO: reuse implementation in core/bin.c
-static void pair(RCore *core, const char *a, const char *b) {
-	if (!b) {
-		return;
-	}
-	char ws[16];
-	size_t al = strlen (a);
-	memset (ws, ' ', sizeof (ws));
-	al = PAIR_WIDTH - al;
-	if (al < 0) {
-		al = 0;
-	}
-	ws[al] = 0;
-	r_cons_printf (core->cons, "%s%s%s\n", a, ws, b);
-}
-
 static void classdump_keys(RCore *core, RBinObject *bo) {
 	if (r_config_get_b (core->config, "bin.classes.namesonly")) {
 		return;
@@ -865,10 +848,10 @@ static void r_core_file_info(RCore *core, PJ *pj, int mode) {
 			r_cons_printf (core->cons, "baddr 0x%" PFMT64x "\n", baddr);
 		}
 		if (info && R_STR_ISNOTEMPTY (info->rclass)) {
-			r_cons_printf (core->cons, "bintype %s\n", info->rclass);
+			bin_pair_str (core, mode, "bintype", info->rclass, "");
 		}
 		if (info && R_STR_ISNOTEMPTY (info->lang) && *info->lang != '?') {
-			r_cons_printf (core->cons, "lang %s\n", info->lang);
+			bin_pair_str (core, mode, "lang", info->lang, "");
 		}
 		return;
 	}
@@ -910,12 +893,12 @@ static void r_core_file_info(RCore *core, PJ *pj, int mode) {
 	} else if (desc) {
 		r_strf_buffer (32);
 		if (desc) {
-			pair (core, "fd", r_strf ("%d", desc->fd));
+			bin_pair (core, "fd", r_strf ("%d", desc->fd));
 		}
 		if (fn || (desc && desc->uri)) {
 			char *escaped = r_str_escape_utf8_keep_printable (fn? fn: desc->uri, false, false);
 			if (escaped) {
-				pair (core, "file", escaped);
+				bin_pair (core, "file", escaped);
 				free (escaped);
 			}
 		}
@@ -923,30 +906,31 @@ static void r_core_file_info(RCore *core, PJ *pj, int mode) {
 			ut64 fsz = r_io_desc_size (desc);
 			if (fsz != UT64_MAX) {
 				char humansz[8];
-				pair (core, "size", r_strf ("0x%" PFMT64x, fsz));
+				bin_pair (core, "size", r_strf ("0x%" PFMT64x, fsz));
 				r_num_units (humansz, sizeof (humansz), fsz);
-				pair (core, "humansz", humansz);
+				bin_pair (core, "humansz", humansz);
 			}
 		}
 		if (desc) {
-			pair (core, "mode", r_str_rwx_i (desc->perm & R_PERM_RWX));
+			bin_pair (core, "mode", r_str_rwx_i (desc->perm & R_PERM_RWX));
 		}
 		if (plugin) {
-			pair (core, "format", plugin->meta.name);
+			bin_pair_str (core, mode, "format", plugin->meta.name, "");
 		}
 		if (desc) {
-			pair (core, "iorw", r_str_bool (io_cache || desc->perm & R_PERM_W));
+			bin_pair (core, "iorw", r_str_bool (io_cache || desc->perm & R_PERM_W));
 		}
-		pair (core, "block", r_strf ("0x%x", core->blocksize));
+		bin_pair (core, "block", r_strf ("0x%x", core->blocksize));
 
 		if (binfile && binfile->curxtr) {
-			pair (core, "packet", binfile->curxtr->meta.name);
+			bin_pair_str (core, mode, "packet", binfile->curxtr->meta.name, "");
 		}
 		if (desc && desc->referer && *desc->referer) {
-			pair (core, "referer", desc->referer);
+			bin_pair_str (core, mode, "referer", desc->referer, "");
 		}
 		if (info) {
-			pair (core, "type", info->type);
+			// The type of the Game Boy ROMs has two lines
+			bin_pair_str (core, mode, "type", info->type, "\t\n");
 		}
 	}
 }

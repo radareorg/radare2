@@ -6,6 +6,8 @@
 #include <r_core.h>
 
 // internal API of cbin.c shared with other compilation units of libr_core
+R_IPI void bin_pair(RCore *core, const char *key, const char *val);
+R_IPI void bin_pair_str(RCore *core, int mode, const char *key, const char *val, const char *allowed);
 R_IPI bool bin_strings(RCore *core, PJ *pj, int mode, int va, ut64 skip, ut64 count, int type_filter);
 R_IPI bool bin_raw_strings(RCore *core, PJ *pj, int mode, int va, ut64 skip, ut64 count, int type_filter);
 R_IPI void bin_trycatch_flag(RCore *core, const RBinTrycatch *tc, size_t index, bool set);

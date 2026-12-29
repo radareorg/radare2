@@ -30,10 +30,21 @@
 #define IS_MODE_NORMAL(mode) (! (mode))
 #define IS_MODE_CLASSDUMP(mode) ((mode) & R_MODE_CLASSDUMP)
 
-static void pair(RCore *core, const char *key, const char *val) {
-	if (R_STR_ISNOTEMPTY (val)) {
+R_IPI void bin_pair(RCore *core, const char *key, const char *val) {
+	if (val) {
 		r_cons_printf (core->cons, "%-9s%s\n", key, val);
 	}
+}
+
+R_IPI void bin_pair_str(RCore *core, int mode, const char *key, const char *val, const char *allowed) {
+	char *filtered = str_filter_controls_dup (val, allowed, '_');
+	const char *str = filtered? filtered: val;
+	if (IS_MODE_SIMPLE (mode)) {
+		r_cons_printf (core->cons, "%s %s\n", key, r_str_getf (str));
+	} else {
+		bin_pair (core, key, str);
+	}
+	free (filtered);
 }
 
 static char *sdb_key_name(RCore *core, const char *key, const char *suffix, bool sanitize) {
@@ -56,7 +67,7 @@ static void pair_bool(RCore *core, PJ *pj, const char *key, bool val) {
 	if (pj) {
 		pj_kb (pj, key, val);
 	} else {
-		pair (core, key, r_str_bool (val));
+		bin_pair (core, key, r_str_bool (val));
 	}
 }
 
@@ -79,7 +90,7 @@ static void pair_int(RCore *core, PJ *pj, const char *key, int val) {
 	} else {
 		char decnum[64];
 		snprintf (decnum, sizeof (decnum), "%d", val);
-		pair (core, key, decnum);
+		bin_pair (core, key, decnum);
 	}
 }
 
@@ -89,7 +100,7 @@ static void pair_ut64(RCore *core, PJ *pj, const char *key, ut64 val) {
 	} else {
 		char decnum[64];
 		snprintf (decnum, sizeof (decnum), "%" PFMT64d, val);
-		pair (core, key, decnum);
+		bin_pair (core, key, decnum);
 	}
 }
 
@@ -98,17 +109,15 @@ static void pair_ut64x(RCore *core, PJ *pj, const char *key, ut64 val) {
 		pair_ut64 (core, pj, key, val);
 	} else {
 		r_strf_var (sval, 32, "0x%" PFMT64x, val);
-		pair (core, key, sval);
+		bin_pair (core, key, sval);
 	}
 }
 
 static void pair_str(RCore *core, PJ *pj, const char *key, const char *val) {
 	if (pj) {
 		pj_ks (pj, key, val? val: "");
-	} else {
-		char *filtered = str_filter_controls_dup (val, "", '_');
-		pair (core, key, filtered? filtered: val);
-		free (filtered);
+	} else if (R_STR_ISNOTEMPTY (val)) {
+		bin_pair_str (core, R_MODE_PRINT, key, val, "");
 	}
 }
 
@@ -996,15 +1005,15 @@ static bool bin_info(RCore *core, PJ *pj, int mode, ut64 laddr) {
 			r_config_set (core->config, "anal.cc", priv->saved_cc);
 		}
 	} else if (IS_MODE_SIMPLE (mode)) {
-		r_cons_printf (core->cons, "arch %s\n", info->arch);
+		bin_pair_str (core, mode, "arch", info->arch, "");
 		if (R_STR_ISNOTEMPTY (info->cpu)) {
-			r_cons_printf (core->cons, "cpu %s\n", info->cpu);
+			bin_pair_str (core, mode, "cpu", info->cpu, "");
 		}
 		if (R_STR_ISNOTEMPTY (info->charset)) {
-			r_cons_printf (core->cons, "charset %s\n", info->charset);
+			bin_pair_str (core, mode, "charset", info->charset, "");
 		}
 		r_cons_printf (core->cons, "bits %d\n", bits);
-		r_cons_printf (core->cons, "os %s\n", info->os);
+		bin_pair_str (core, mode, "os", info->os, "");
 		r_cons_printf (core->cons, "endian %s\n", info->big_endian? "big": "little");
 	} else if (IS_MODE_RAD (mode)) {
 		if (isvm) {
