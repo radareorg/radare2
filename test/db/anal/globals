@@ -1079,7 +1079,6 @@ EXPECT=<<EOF
 [{"name":"global.0x2020","addr":8224,"size":16,"type":"global_0x2020"}]
 struct global_0x2020 {
   uint32_t field_0x0;
-  uint8_t pad_0x4[4]; // gap
   uint64_t field_0x8;
 };
 [{"name":"global.0x2020","addr":8224,"size":16,"type":"global_0x2020"}]
@@ -1269,7 +1268,6 @@ EXPECT=<<EOF
 [{"name":"global.0x100004018","addr":4294983704,"size":16,"type":"global_0x100004018"}]
 struct global_0x100004018 {
   uint32_t field_0x0;
-  uint8_t pad_0x4[4]; // gap
   uint64_t field_0x8;
 };
 EOF
