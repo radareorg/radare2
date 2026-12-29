@@ -192,18 +192,23 @@ static bool sections_vec(RBinFile *bf) {
 	ptr = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
 	ptr->name = strdup ("header");
 	ptr->paddr = ptr->vaddr = 0x100;
-	ptr->size = ptr->vsize = sizeof (SMD_Header);
+	const ut64 file_size = r_buf_size (bf->buf);
+	ptr->size = ptr->vsize = R_MIN (sizeof (SMD_Header), file_size - ptr->paddr);
 	ptr->perm = R_PERM_R;
 	ptr->add = true;
 
 	SMD_Header hdr = {{0}};
 	r_buf_read_at (bf->buf, 0x100, (ut8*)&hdr, sizeof (hdr));
 
+	const ut64 text_paddr = 0x100 + sizeof (SMD_Header);
+	if (file_size < text_paddr) {
+		return true;
+	}
 	ptr = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
 	ptr->name = strdup ("text");
-	ptr->paddr = 0x100 + sizeof (SMD_Header);
+	ptr->paddr = text_paddr;
 	ptr->vaddr = ptr->paddr + r_read_be32 (&hdr.RomStart);
-	ptr->size = ptr->vsize = r_buf_size (bf->buf) - ptr->paddr;
+	ptr->size = ptr->vsize = file_size - ptr->paddr;
 	ptr->perm = R_PERM_RX;
 	ptr->add = true;
 	return true;
