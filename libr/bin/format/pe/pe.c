@@ -700,8 +700,15 @@ int PE_(read_dos_header)(RBuffer *b, PE_(image_dos_header) * header) {
 }
 
 int PE_(read_nt_headers)(RBuffer *b, ut64 addr, PE_(image_nt_headers) * headers) {
-	st64 o_addr = r_buf_seek (b, 0, R_BUF_CUR);
-	if (r_buf_seek (b, addr, R_BUF_SET) == -1) {
+	// Windows zero-fills the header page, so the bytes past EOF must read as zero
+	ut8 data[sizeof (PE_(image_nt_headers))] = { 0 };
+	const st64 size = r_buf_read_at (b, addr, data, sizeof (data));
+	if (size < 0) {
+		return -1;
+	}
+	memset (data + size, 0, sizeof (data) - size);
+	b = r_buf_new_with_pointers (data, sizeof (data), false);
+	if (!b) {
 		return -1;
 	}
 	headers->Signature = r_buf_read_le32 (b);
@@ -758,9 +765,7 @@ int PE_(read_nt_headers)(RBuffer *b, ut64 addr, PE_(image_nt_headers) * headers)
 		headers->optional_header.DataDirectory[i].VirtualAddress = r_buf_read_le32 (b);
 		headers->optional_header.DataDirectory[i].Size = r_buf_read_le32 (b);
 	}
-	if (r_buf_seek (b, o_addr, R_BUF_SET) == -1) {
-		return -1;
-	}
+	r_unref (b);
 	return sizeof (PE_(image_nt_headers));
 }
 
