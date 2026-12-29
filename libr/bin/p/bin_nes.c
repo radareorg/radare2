@@ -84,10 +84,11 @@ static bool sections_vec(RBinFile *bf) {
 	}
 	RVecRBinSection_clear (&bf->bo->sections_vec);
 	const ut64 rom_size = ihdr.prg_page_count_16k * PRG_PAGE_SIZE;
+	const ut64 file_rom_size = R_MIN (rom_size, r_buf_size (bf->buf) - INES_HDR_SIZE);
 	RBinSection *ptr = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
 	ptr->name = strdup ("ROM");
 	ptr->paddr = INES_HDR_SIZE;
-	ptr->size = rom_size;
+	ptr->size = file_rom_size;
 	ptr->vaddr = ROM_START_ADDRESS;
 	ptr->vsize = ROM_SIZE;
 	ptr->perm = R_PERM_RX;
@@ -97,7 +98,7 @@ static bool sections_vec(RBinFile *bf) {
 		ptr = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
 		ptr->name = strdup ("ROM_MIRROR");
 		ptr->paddr = INES_HDR_SIZE;
-		ptr->size = rom_size;
+		ptr->size = file_rom_size;
 		ptr->vaddr = ROM_MIRROR_ADDRESS;
 		ptr->vsize = ROM_MIRROR_SIZE;
 		ptr->perm = R_PERM_RX;

@@ -33,3 +33,15 @@ EXPECT=<<EOF
 2a07
 EOF
 RUN
+
+NAME=NES: ROM size is limited to the file
+FILE=malloc://16
+CMDS=<<EOF
+wx 4e45531aff @ 0x0
+obf
+iS,name/cols/paddr/size,:quiet
+EOF
+EXPECT=<<EOF
+ROM  0x00000010 0x0
+EOF
+RUN
