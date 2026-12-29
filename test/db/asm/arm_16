@@ -235,6 +235,10 @@ ad "cmn.w r2, r5" 12eb050f
 ad "cmp r3, 0x73" 732b
 d "cmp.w r8, -0x54545455" b8f1ab3f # 0xabababab
 a "cmp r8, -0x54545455" b8f1ab3f # 0xabababab
+d "cmp.w sb, 0x73" b9f1730f
+a "cmp r9, 0x73" b9f1730f
+d "cmp.w ip, 0" bcf1000f
+a "cmp r12, 0" bcf1000f
 ad "cmp.w r6, 0x23" b6f1230f
 ad "cmp r3, r4" a342
 d "cmp sb, r8" c145
@@ -843,14 +847,18 @@ a "stmdb r9, {r1-r9, r14}" 09e9fe43
 d "stmdb r2!, {r3, r6, r7, r8, fp}" 22e9c809
 a "stmfd r2!, {r3, r6-r8, r11}" 22e9c809
 ad "stm r2!, {r3, r7}" 88c2
-d "stm.w sb, {r2, r5, r6, r7, r8, sb, sl}" 89e8e407
+ad "stm.w sb, {r2, r5, r6, r7, r8, sb, sl}" 89e8e407
 a "stmia r9, {r2, r5-r10}" 89e8e407
-d "stm.w r2!, {r3, r4, r5}" a2e83800
+ad "stm.w r2!, {r3, r4, r5}" a2e83800
 a "stmia.w r2!, {r3-r5}" a2e83800
-d "stm.w r3, {r5, r7}" 83e8a000
+ad "stm.w r3, {r5, r7}" 83e8a000
 a "stmia r3, {r5, r7}" 83e8a000
-d "stm.w r6!, {r1, r2, r3, r8, sl, fp, ip}" a6e80e1d
+ad "stm.w r6!, {r1, r2, r3, r8, sl, fp, ip}" a6e80e1d
 a "stmia r6!, {r1-r3, r8, r10-r12}" a6e80e1d
+ad "stm.w r8!, {r0, r1}" a8e80300
+a "stm r8!, {r0, r1}" a8e80300
+a "stmia r8!, {r0, r1}" a8e80300
+a "stm r3, {r5, r7}" 83e8a000
 ad "str r3, [r2, 0x78]" 9367
 ad "str r6, [sp, 0x36c]" db96
 d "str.w sb, [r8, 0x573]" c8f87395

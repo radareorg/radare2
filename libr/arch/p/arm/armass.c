@@ -2145,7 +2145,7 @@ static int thumb_assemble(ArmOpcode *ao, ut64 off) {
 		case THUMB_REG_CONST: {
 			ut8 reg1 = getreg (ao->a[0]);
 			ut32 num = getnum (ao->a[1]);
-			if ((num < 256) && (!(m & DOTW_BIT))) {
+			if ((num < 256) && (reg1 < 8) && (!(m & DOTW_BIT))) {
 				ao->o = 0x0028;
 				ao->o |= reg1;
 				ao->o |= num << 8;
@@ -4809,20 +4809,17 @@ static int thumb_assemble(ArmOpcode *ao, ut64 off) {
 				return -1;
 			}
 
-			if ((!(m & DOTW_BIT)) && ((list & 0x0000ff00) == 0) && (!(m & (FD_BIT | DB_BIT))) && wb) {
+			if ((!(m & DOTW_BIT)) && ((list & 0x0000ff00) == 0) && (reg < 8) && (!(m & (FD_BIT | DB_BIT))) && wb) {
 				ao->o = 0x00c0;
 				ao->o |= (list & 0x000000ff) << 8;
 				ao->o |= reg;
 				return 2;
 			}
 
-			if ((m & (FD_BIT | DB_BIT | IA_BIT | EA_BIT)) == 0) {
-				return -1;
-			}
-
 			if (m & (FD_BIT | DB_BIT)) {
 				ao->o = 0x00e90000;
 			} else {
+				// stmia is the default!
 				ao->o = 0x80e80000;
 			}
 
@@ -6288,12 +6285,12 @@ static int arm_assemble(ArmOpcode *ao) {
 		ut32 o = 0;
 		/* Byte3: cond in high nibble, low nibble 0x1 */
 		o |= (((ut32)cond & 0xF) << 4) | 0x1;
-		/* Byte2: PSR selector (CPSR=0xF0, SPSR=0xF4) */
-		o |= (spsr ? 0xF4 : 0xF0) << 16;
-		/* Byte1: 0x20 | field mask */
-		o |= ((ut32)(0x20 | (mask & 0xF))) << 8;
+		/* Byte2: always 0xF0 */
+		o |= 0xF0 << 16;
+		/* Byte1: PSR selector (CPSR=0x20, SPSR=0x60) | field mask */
+		o |= ((ut32)((spsr ? 0x60 : 0x20) | (mask & 0xF))) << 8;
 		/* Byte0: Rm */
-		o |= (ut32)(rm & 0xF);
+		o |= ((ut32)(rm & 0xF)) << 24;
 		ao->o = o;
 		return 1;
 	}

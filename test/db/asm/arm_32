@@ -496,6 +496,10 @@ ad "mrs r0, apsr" 00000fe1
 ad "mrs r1, apsr" 00100fe1
 ad "mrs r1, spsr" 00104fe1
 ad "mrsne r2, spsr" 00204f11
+ad "msr cpsr_fc, r0" 00f029e1
+ad "msr cpsr_fc, r3" 03f029e1
+ad "msr cpsr_c, ip" 0cf021e1
+ad "msrne spsr_fc, r7" 07f06911
 ad "pld [r0, 0x20]" 20f0d0f5
 ad "pld [r1, r2]" 02f0d1f7
 ad "ldm r0!, {r1, r2, r3, lr}" 0e40b0e8
