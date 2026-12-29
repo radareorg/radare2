@@ -199,3 +199,52 @@ hello from xfs
 
 EOF
 RUN
+
+NAME=xfs rejects invalid inode and allocation group geometry
+FILE=malloc://20480
+CMDS=<<EOF
+wx 58465342000010 @ 0x0
+wx 10 @ 0x3f
+wx 21 @ 0x57
+wx 0c09086406 @ 0x78
+wx 494e41ed0203 @ 0x1000
+m /mnt xfs 0 || echo mount-failed
+wx 04 @ 0x7b
+wx 64 @ 0x7c
+m /mnt xfs 0 || echo mount-failed
+EOF
+EXPECT=<<EOF
+mount-failed
+mount-failed
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=xfs rejects a directory tail with more stale leaves than leaves
+FILE=malloc://20480
+CMDS=<<EOF
+wx 58465342000010 @ 0x0
+wx 10 @ 0x3f
+wx 21 @ 0x57
+wx 0c09080406 @ 0x78
+wx 494e41ed0203 @ 0x1000
+wx 10 @ 0x103e
+wx 010001 @ 0x1065
+wx 04 @ 0x1077
+wx 494e81a40202 @ 0x1100
+wx 0f @ 0x113f
+wx 01 @ 0x114f
+wx 600001 @ 0x1171
+wx 10012e @ 0x2017
+wx 10022e2e @ 0x2027
+wx 110466696c65 @ 0x2037
+wx 80000000 @ 0x2ffc
+wx 424d415000000001 @ 0x4000
+wx 400001 @ 0x4025
+m /mnt xfs 0 || echo mount-failed
+EOF
+EXPECT=<<EOF
+mount-failed
+EOF
+EXPECT_ERR=
+RUN

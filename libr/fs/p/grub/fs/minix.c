@@ -428,6 +428,10 @@ grub_minix_mount(grub_disk_t disk) {
 		goto fail;
 	}
 
+	// zone size is a shift count, zones are at most 1 MiB
+	if (grub_le_to_cpu16 (data->sblock.log2_zone_size) > 10) {
+		goto fail;
+	}
 	data->disk = disk;
 	data->linknest = 0;
 
