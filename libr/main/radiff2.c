@@ -931,7 +931,7 @@ static ut8 *get_imports(RCore *c, int *len) {
 
 static int bs_cmp(const RBinString *a, const RBinString *b) {
 	int diff = a->length - b->length;
-	return diff == 0? strncmp (a->string, b->string, a->length): diff;
+	return diff == 0? strcmp (a->string, b->string): diff;
 }
 
 static int bs_ptr_cmp(RBinString *const *a, RBinString *const *b) {
