@@ -218,6 +218,11 @@ static bool test_dfg_mba(void) {
 		{ "eax,ebx,&,eax,ebx,+,-,ecx,=", "eax,ebx,|,ecx,=" },
 		{ "eax,ebx,^,ebx,^,0xffffffff,+,2,+,ecx,=", "eax,0x1,+,ecx,=" },
 		{ "eax,ebx,|,eax,ebx,&,+,eax,ebx,+,-,0x1234,+,ecx,=", "0x1234,ecx,=" },
+		// Unrelated definitions and the hidden flag state must not consume input rows.
+		{ "eax,ebx,^,edx,=,edi,esi,+,edi,=,eax,ebx,&,edi,=,1,edi,<<,edx,+,ecx,=", "eax,ebx,+,ecx,=" },
+		{ "eax,ebx,^,edx,=,$z,zf,:=,eax,ebx,&,edi,=,1,edi,<<,edx,+,ecx,=", "eax,ebx,+,ecx,=" },
+		{ "8,eax,<<,edx,=,eax,edx,-,ecx,=", "eax,0xff,*,ecx,=" },
+
 	};
 	static const ut32 values[] = { 0, 1, 2, 0x7fffffff, 0x80000000, 0x55aa330f, UT32_MAX };
 	RIO *io;
@@ -246,6 +251,40 @@ static bool test_dfg_mba(void) {
 		}
 		r_strbuf_free (out);
 	}
+	r_esil_free (esil);
+	r_anal_free (anal);
+	r_io_free (io);
+	mu_end;
+}
+
+// The target is the low 32-bit word: ESIL explicitly mirrors W writes into X.
+static bool test_dfg_mba_low_word(void) {
+	RAnal *anal = r_anal_new ();
+	r_anal_use (anal, "arm");
+	r_anal_set_bits (anal, 64);
+	r_anal_set_reg_profile (anal, NULL);
+	r_reg_set_endian (anal->reg, R_SYS_ENDIAN_LITTLE);
+	RIO *io = r_io_new ();
+	r_io_bind (io, &anal->iob);
+	const char *expr = "w1,-1,^,w2,=,w2,x2,=,0x3,w3,=,w3,x3,=,w2,w3,-,w3,=,w3,x3,=";
+	RStrBuf *out = r_anal_esil_dfg_filter_expr (anal, expr, "w3", false, false);
+	mu_assert_notnull (out, expr);
+	mu_assert_streq (r_strbuf_get (out), "w1,0x4,+,w3,=", expr);
+	REsilOptions opt = r_esil_options (anal->reg, &anal->iob);
+	REsil *esil = r_esil_new (&opt);
+	esil->anal = anal;
+	const ut64 inputs[] = {0, 1, 0xffffffff, 0x1122334455667788ULL, UT64_MAX};
+	int i;
+	for (i = 0; i < R_ARRAY_SIZE (inputs); i++) {
+		r_reg_setv (anal->reg, "x1", inputs[i]);
+		mu_assert_true (r_esil_parse (esil, expr), expr);
+		const ut64 expected = r_reg_getv (anal->reg, "w3");
+		r_reg_setv (anal->reg, "x1", inputs[i]);
+		r_reg_setv (anal->reg, "w3", ~expected);
+		mu_assert_true (r_esil_parse (esil, r_strbuf_get (out)), expr);
+		mu_assert_eq (r_reg_getv (anal->reg, "w3"), expected, expr);
+	}
+	r_strbuf_free (out);
 	r_esil_free (esil);
 	r_anal_free (anal);
 	r_io_free (io);
@@ -381,6 +420,7 @@ int main(int argc, char **argv) {
 	mu_run_test (test_dfg_fold_live_inputs);
 	mu_run_test (test_dfg_fold_operand_names);
 	mu_run_test (test_dfg_mba);
+	mu_run_test (test_dfg_mba_low_word);
 	mu_run_test (test_dfg_mba_fallback);
 	mu_run_test (test_dfg_conditional);
 	mu_run_test (test_dfg_compare);
