@@ -337,6 +337,47 @@ R_API void r_socket_http_free(RSocketHTTPRequest *rs) {
 	}
 }
 
+// A browser labels a request with how it relates to the page that made it.
+// Only a request the served page made to this same origin may run commands.
+// Clients that are not browsers send neither header and are not affected.
+R_API bool r_socket_http_request_is_cross_site(RSocketHTTPRequest *rs) {
+	R_RETURN_VAL_IF_FAIL (rs, true);
+	const char *site = r_socket_http_header (rs, "Sec-Fetch-Site");
+	if (R_STR_ISNOTEMPTY (site)) {
+		return r_str_casecmp (site, "same-origin") && r_str_casecmp (site, "none");
+	}
+	const char *origin = r_socket_http_header (rs, "Origin");
+	if (R_STR_ISEMPTY (origin)) {
+		// no provenance at all: a browser old enough to omit both headers can
+		// still be used for a cross-site GET, a client that is not a browser
+		// cannot. r2's own http client and plain curl send no Mozilla agent.
+		const char *agent = r_socket_http_header (rs, "User-Agent");
+		return R_STR_ISNOTEMPTY (agent) && r_str_startswith (agent, "Mozilla/");
+	}
+	if (!r_str_casecmp (origin, "null")) {
+		// sandboxed frame or a file:// page: there is no origin to trust
+		return true;
+	}
+	const char *host = r_socket_http_header (rs, "Host");
+	if (R_STR_ISEMPTY (host)) {
+		return true;
+	}
+	const char *auth = strstr (origin, "://");
+	auth = auth? auth + 3: origin;
+	char *a = strdup (auth);
+	char *h = strdup (host);
+	r_str_trim (a);
+	r_str_trim (h);
+	const size_t alen = strlen (a);
+	if (alen > 0 && a[alen - 1] == '/') {
+		a[alen - 1] = 0;
+	}
+	const bool cross = r_str_casecmp (a, h) != 0;
+	free (a);
+	free (h);
+	return cross;
+}
+
 R_API const char *r_socket_http_header(RSocketHTTPRequest *rs, const char *name) {
 	R_RETURN_VAL_IF_FAIL (rs && name, NULL);
 	if (!rs->headers) {

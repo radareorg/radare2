@@ -466,9 +466,10 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 			headers[0] = 0;
 		}
 		const bool runs_cmd = !strcmp (rs->method, "POST") || r_str_startswith (rs->path, "/cmd/");
+		const bool cross_site = runs_cmd && r_socket_http_request_is_cross_site (rs);
 		if (!strcmp (rs->method, "OPTIONS")) {
 			r_socket_http_response (rs, 200, "", 0, headers);
-		} else if (runs_cmd && !http_referer_ok (core, port, rs->referer)) {
+		} else if (runs_cmd && (cross_site || !http_referer_ok (core, port, rs->referer))) {
 			r_socket_http_response (rs, 503, "", 0, headers);
 		} else if (!strcmp (rs->method, "GET")) {
 			if (r_str_startswith (rs->path, "/up/")) {
