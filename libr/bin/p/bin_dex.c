@@ -885,26 +885,33 @@ static RVecRBinString *strings(RBinFile *bf) {
 		r_uleb128 (buf, sizeof (buf), &len, NULL);
 
 		if (len > 5 && len < R_BIN_SIZEOF_STRINGS) {
+			off = bin->strings[i] + r_uleb128_len (buf, sizeof (buf));
+			if (off + len >= bin->size || off + len < len) {
+				goto out_error;
+			}
+			// len counts UTF-16 units, each one takes up to 3 bytes of MUTF-8
+			const ut64 max = R_MIN (len * 3, bin->size - off);
 			RBinString bs = { 0 };
-			bs.string = malloc (len + 1);
+			bs.string = calloc (max + 1, 1);
 			if (!bs.string) {
 				goto out_error;
 			}
-			off = bin->strings[i] + r_uleb128_len (buf, sizeof (buf));
-			if (off + len >= bin->size || off + len < len) {
-				free (bs.string);
-				goto out_error;
+			r_buf_read_at (bin->b, off, (ut8*)bs.string, max);
+			ut64 n, units = 0;
+			for (n = 0; n < max && bs.string[n]; n++) {
+				if ((bs.string[n] & 0xc0) != 0x80 && units++ == len) {
+					break;
+				}
 			}
-			r_buf_read_at (bin->b, off, (ut8*)bs.string, len);
-			bs.string[len] = 0;
+			bs.string[n] = 0;
 			if ((bs.string[0] == 'L' && strchr (bs.string, '/')) || !strncmp (bs.string, "[L", 2)) {
 				free (bs.string);
 				continue;
 			}
 			bs.paddr = bin->strings[i];
 			bs.vaddr = bs.paddr;
-			bs.size = len;
-			bs.length = len;
+			bs.size = strlen (bs.string);
+			bs.length = r_utf8_strlen ((const ut8 *)bs.string);
 			bs.ordinal = i + 1;
 			RBinString *dst = RVecRBinString_emplace_back (ret);
 			if (!dst) {
