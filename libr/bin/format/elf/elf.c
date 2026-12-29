@@ -1404,21 +1404,19 @@ static inline bool _process_verdefs(ELFOBJ *eo, ProcessVerdefsState *state) {
 		}
 
 		// records smaller than the header would overlap the next one
-		if (verdef->vd_next < sizeof (Elf_(Verdef)) || shdr->sh_size - i < verdef->vd_next) {
+		if (verdef->vd_next && (verdef->vd_next < sizeof (Elf_(Verdef)) || shdr->sh_size - i < verdef->vd_next)) {
 			sdb_free (sdb_verdef);
 			return false;
-		}
-
-		if ((st32)verdef->vd_next < 1) {
-			R_LOG_DEBUG ("Invalid vd_next in the ELF version");
-			sdb_free (sdb_verdef);
-			break;
 		}
 
 		char key[32] = {0};
 		snprintf (key, sizeof (key), "verdef%u", cnt);
 		sdb_ns_set (state->sdb, key, sdb_verdef);
 
+		// the last entry has no next one
+		if (!verdef->vd_next) {
+			break;
+		}
 		i += verdef->vd_next;
 	}
 
@@ -1467,6 +1465,8 @@ static Sdb *store_versioninfo_gnu_verdef(ELFOBJ *eo, Elf_(Shdr) *shdr, int sz) {
 	sdb_num_set (sdb, "link", shdr->sh_link, 0);
 	store_versioninfo_name (sdb, "link_section_name", link_section_name);
 
+	// the Verdaux records are parsed from this copy
+	r_buf_read_at (eo->b, shdr->sh_offset, (ut8 *)defs, shsize);
 	ProcessVerdefsState state = { .sdb = sdb, .shdr = shdr, .defs = defs, .shsize = shsize };
 	if (!_process_verdefs (eo, &state)) {
 		free (defs);

@@ -129,3 +129,15 @@ EXPECT=<<EOF
 512
 EOF
 RUN
+
+NAME=ELF version definitions up to the last entry
+FILE=bins/elf/ld-2.31.so
+CMDS=<<EOF
+k bin/cur/info/versioninfo/verdef0/verdef0/*~vda_name
+k bin/cur/info/versioninfo/verdef0/verdef1/*~vda_name
+EOF
+EXPECT=<<EOF
+vda_name=ld-linux-x86-64.so.2
+vda_name=GLIBC_2.2.5
+EOF
+RUN
