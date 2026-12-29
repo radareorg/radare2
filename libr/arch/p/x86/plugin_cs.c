@@ -1189,6 +1189,19 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 				acc, rdst, width, width, rdst, width, rdst);
 		}
 		break;
+	case X86_INS_XLATB:
+		switch (addr_bits) {
+		case 16:
+			esilprintf (op, "0xffff,al,bx,+,&,[1],al,=");
+			break;
+		case 32:
+			esilprintf (op, "0xffffffff,al,ebx,+,&,[1],al,=");
+			break;
+		default:
+			esilprintf (op, "al,rbx,+,[1],al,=");
+			break;
+		}
+		break;
 	case X86_INS_LODSB:
 	case X86_INS_LODSW:
 	case X86_INS_LODSD:
@@ -1612,7 +1625,20 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 		break;
 	case X86_INS_AAA:
 		// adjust on (al & 0xf) > 9 or af, then mask al, like the manual says
-		esilprintf (op, "9,0x0f,al,&,>,af,|,DUP,af,:=,DUP,cf,:=,?{,6,al,+=,1,ah,+=,},0x0f,al,&,al,=");
+		esilprintf (op, "9,0x0f,al,&,>,af,|,DUP,af,:=,DUP,cf,:=,?{,0x106,ax,+=,},0x0f,al,&,al,=");
+		break;
+	case X86_INS_AAS:
+		esilprintf (op, "9,0x0f,al,&,>,af,|,DUP,af,:=,DUP,cf,:=,?{,0x106,ax,-=,},0x0f,al,&,al,=");
+		break;
+	case X86_INS_DAA:
+		// add 6 for the low digit and 0x60 for the high one. al alone is compared as signed
+		esilprintf (op, "9,0x0f,al,&,>,af,|,af,:=,0x99,0xff,al,&,>,cf,|,cf,:=,6,af,*,0x60,cf,*,+,al,+=,"
+			"$z,zf,:=,$p,pf,:=,7,$s,sf,:=");
+		break;
+	case X86_INS_DAS:
+		// cf is also set when taking 6 from the low digit borrows
+		esilprintf (op, "9,0x0f,al,&,>,af,|,af,:=,6,0xff,al,&,<,af,&,0x99,0xff,al,&,>,cf,|,cf,:=,"
+			"6,af,*,0x60,cf,*,+,al,-=,$z,zf,:=,$p,pf,:=,7,$s,sf,:=,cf,|,cf,:=");
 		break;
 	case X86_INS_AAD:
 		// al = (ah * 10 + al) & 0xff, ah = 0; szp from the byte result
@@ -1625,7 +1651,6 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 		arg1 = "al,!,zf,:=,7,al,>>,sf,:=,4,al,>>,al,^,DUP,2,SWAP,>>,^,DUP,1,SWAP,>>,^,1,&,!,pf,:=";
 		esilprintf (op, "%s,%s", arg0, arg1);
 		break;
-	// XXX: case X86_INS_AAS: too tough to implement. BCD is deprecated anyways
 	case X86_INS_CMPPD:
 	case X86_INS_CMPPS:
 	case X86_INS_CMPSW:
@@ -2346,6 +2371,19 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 			free (src);
 			free (dst);
 		}
+		break;
+	case X86_INS_BEXTR:
+		src = getarg (&gop, 1, 0, NULL, NULL);
+		src2 = getarg (&gop, 2, 0, NULL, NULL);
+		dst = getarg (&gop, 0, 1, NULL, NULL);
+		if (src && src2 && dst) {
+			// a shift by 64 or more gives 0, so a long length keeps all bits
+			esilprintf (op, "1,0xff,8,%s,>>,&,1,<<,-,0xff,%s,&,%s,>>,&,%s,$z,zf,:=,0,cf,:=,0,of,:=",
+				src2, src2, src, dst);
+		}
+		free (src);
+		free (src2);
+		free (dst);
 		break;
 	case X86_INS_BZHI:
 		{
