@@ -711,7 +711,7 @@ dox
 dox_t
 name
 name_t
-'pf [127]z[40]zi street city zip
+'pf [127]z[40]z[1].i street city zip
 EOF
 RUN
 
@@ -3935,6 +3935,63 @@ union utpl {
 EOF
 RUN
 
+NAME=tp reads the members that follow nested types and arrays
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+'tk In=struct
+'tk struct.In=z,c
+'tk struct.In.z=int,0,0
+'tk struct.In.c=char,4,0
+'tk type.In.size=64
+'tk Un=union
+'tk union.Un=i,s
+'tk union.Un.i=int,0,0
+'tk union.Un.s=short,0,3
+'tk type.Un.size=64
+'tk Out=struct
+'tk struct.Out=in,after,name,score,grid,u,end,two,last
+'tk struct.Out.in=struct In,0,0
+'tk struct.Out.after=int,8,0
+'tk struct.Out.name=char[8],12,0
+'tk struct.Out.score=float,20,0
+'tk struct.Out.grid=int[2][3],24,0
+'tk struct.Out.u=union Un,48,0
+'tk struct.Out.end=int,56,0
+'tk struct.Out.two=struct In,60,2
+'tk struct.Out.last=int,76,0
+'tk type.Out.size=640
+wv4 0x11 @ 8
+w hello @ 12
+wv4 0x3fc00000 @ 20
+wv4 6 @ 44
+wv4 0x22 @ 56
+wv4 0x33 @ 68
+wv4 0x44 @ 76
+ts Un
+ts Out
+tp Out~0x
+EOF
+EXPECT=<<EOF
+'pf 0d[3]w[8]. i s
+'pf ?d[8]zf[6]d?d[2]?d (In)in after name score grid (Un)u end (In)two last
+   z : 0x00000000 = 0x00000000
+   c : 0x00000004 = '.'
+ after : 0x00000008 = 0x00000011
+  name : 0x0000000c = "hello"
+ score : 0x00000014 = 1.5
+  grid : 0x00000018 = [ 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000006 ]
+   i : 0x00000030 = 0x00000000
+   s : 0x00000030 = [ 0x0000, 0x0000, 0x0000 ]
+   end : 0x00000038 = 0x00000022
+   z : 0x0000003c = 0x00000000
+   c : 0x00000040 = '.'
+   z : 0x00000044 = 0x00000033
+   c : 0x00000048 = '.'
+  last : 0x0000004c = 0x00000044
+EOF
+RUN
+
 NAME=comma member type resolves for sizeof and pf format
 FILE=malloc://512
 CMDS=<<EOF
@@ -3951,7 +4008,7 @@ ts outer
 EOF
 EXPECT=<<EOF
 12
-'pf ?[4].d (pair<int, char>)p x
+'pf ?d (pair<int, char>)p x
 EOF
 RUN
 
