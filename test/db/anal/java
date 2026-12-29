@@ -226,7 +226,7 @@ binsz    1024
 bintype  class
 bits     32
 canary   false
-class    0x3300 0x0000
+class    0x0033 0x0000
 crypto   false
 endian   little
 havecode true

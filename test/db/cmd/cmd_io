@@ -31,7 +31,7 @@ bits     32
 canary   false
 injprot  false
 retguard false
-class    0x3200 0x0000
+class    0x0032 0x0000
 crypto   false
 endian   little
 havecode true
