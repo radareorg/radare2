@@ -500,3 +500,26 @@ EXPECT=<<EOF
 0x00000016
 EOF
 RUN
+
+NAME=16-bit repne scasb scans from es:di
+FILE=malloc://0x200
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+wx 4141414241 @ 0x120
+wx f2ae
+aei
+ar es=0x10
+ar ax=0x42
+ar cx=5
+ar di=0x20
+aes
+ar cx
+ar di
+ar zf
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000024
+0x00000001
+EOF
+RUN
