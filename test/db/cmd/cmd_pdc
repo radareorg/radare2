@@ -1107,10 +1107,12 @@ aa
 s main
 pdc~printf ("Results
 pdc~printf ("msg
+pdc~printf ("Out
 EOF2
 EXPECT=<<EOF2
-    rax = printf ("Results : a : %u , b: %ld\n", 30, 0x2710)
-    rax = printf ("msg : %s\n", "")
+    rax = printf ("Results : a : %u , b: %ld\n", rsi, rdx)
+    rax = printf ("msg : %s\n", rsi)
+    rax = printf ("Out : %s\n", 0)
 EOF2
 RUN
 
@@ -2156,9 +2158,12 @@ e pdc.optimize=false
 aa
 s main
 pdc~printf ("Results
+e pdc.structured=false
+pdc~printf ("Results
 EOF
 EXPECT=<<EOF
-    rax = printf ("Results : a : %u , b: %ld\n", 30, 0x2710)
+    rax = printf ("Results : a : %u , b: %ld\n", rsi, rdx)
+        rax = printf ("Results : a : %u , b: %ld\n", rsi, rdx)
 EOF
 RUN
 

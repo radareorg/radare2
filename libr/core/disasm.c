@@ -83,6 +83,9 @@ static const char* r_vline_uc[] = {
 // imho this should be moved to RAsm
 typedef struct r_disasm_state_t {
 	RCore *core;
+	RCoreDisasmCapture *capture;
+	bool capture_regs;
+	bool observe_regs;
 	// char str[1024];
 	bool immtrim;
 	bool immstr;
@@ -5898,6 +5901,9 @@ static void ssa_set(REsil *esil, const char *reg) {
 
 static bool myregread(REsil *esil, const char *name, ut64 *res, int *size) {
 	RDisasmState *ds = esil->cb.user;
+	if (ds && ds->capture_regs) {
+		ds->capture->on_reg (ds->capture->user, ds->core->anal, name, false);
+	}
 	if (ds && ds->show_emu_ssa && name) {
 		if (!isdigit ((ut8)*name)) {
 			char *r = ssa_get (esil, name);
@@ -5949,6 +5955,9 @@ static bool myregwrite(REsil *esil, const char *name, ut64 *val) {
 	RDisasmState *ds = esil->user;
 	if (!ds) {
 		return false;
+	}
+	if (ds->capture_regs) {
+		ds->capture->on_reg (ds->capture->user, ds->core->anal, name, true);
 	}
 	const bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (ds->core->rasm->config);
 	if (!ds->show_emu_strlea && ds->analop.type == R_ANAL_OP_TYPE_LEA) {
@@ -6541,7 +6550,9 @@ static void ds_print_esil_anal(RDisasmState *ds) {
 			pj_ko (ds->pj, "esil");
 			pj_ks (ds->pj, "expr", esilstr);
 		}
+		ds->capture_regs = ds->observe_regs;
 		r_esil_parse (esil, esilstr);
+		ds->capture_regs = false;
 		if (ds->pj) {
 			pj_end (ds->pj);
 		}
@@ -7502,7 +7513,7 @@ static int ds_step(RDisasmState *ds, st64 size) {
  *
  * pdu_condition_type is only used if pdu_condition is not NULL
  */
-R_IPI int r_core_print_disasm_with_ops(RCore *core, ut64 addr, ut8 *buf, int len, int count, enum r_pdu_condition_t pdu_condition_type, const void *pdu_condition, bool count_bytes, bool json, PJ *pj, RAnalFunction *pdf, RVecDisasmOp *ops, bool assembly) {
+R_IPI int r_core_print_disasm_with_ops(RCore *core, ut64 addr, ut8 *buf, int len, int count, enum r_pdu_condition_t pdu_condition_type, const void *pdu_condition, bool count_bytes, bool json, PJ *pj, RAnalFunction *pdf, RCoreDisasmCapture *capture) {
 	RPrint *p = core->print;
 	RCons *cons = core->cons;
 	RAnalFunction *of = NULL;
@@ -7521,6 +7532,7 @@ R_IPI int r_core_print_disasm_with_ops(RCore *core, ut64 addr, ut8 *buf, int len
 
 	// TODO: All those ds must be print flags
 	RDisasmState *ds = ds_init (core, false);
+	ds->capture = capture;
 	ds->count_bytes = count_bytes;
 	ds->print = p;
 	ds->count = count? count: core->blocksize;
@@ -7728,8 +7740,14 @@ toro:
 			// inc = ds->asmop.payload + (ds->asmop.payload % ds->core->rasm->dataalign);
 			continue;
 		}
-		if (ops && decoded) {
-			ds_capture_op (ds, ops, assembly);
+		ds->observe_regs = false;
+		if (capture && decoded) {
+			if (capture->on_op) {
+				ds->observe_regs = capture->on_op (capture->user, core->anal, &ds->analop) && capture->on_reg;
+			}
+			if (capture->ops) {
+				ds_capture_op (ds, capture->ops, capture->assembly);
+			}
 		}
 		if (!ds->show_cmt_right) {
 			if (ds->show_cmt_pseudo) {
@@ -8229,7 +8247,7 @@ toro:
 }
 
 R_API int r_core_print_disasm(RCore *core, ut64 addr, ut8 *buf, int len, int count, enum r_pdu_condition_t pdu_condition_type, const void *pdu_condition, bool count_bytes, bool json, PJ *pj, RAnalFunction *pdf) {
-	return r_core_print_disasm_with_ops (core, addr, buf, len, count, pdu_condition_type, pdu_condition, count_bytes, json, pj, pdf, NULL, false);
+	return r_core_print_disasm_with_ops (core, addr, buf, len, count, pdu_condition_type, pdu_condition, count_bytes, json, pj, pdf, NULL);
 }
 
 R_API int r_core_print_disasm_instructions_with_buf(RCore *core, ut64 address, ut8 *buf, int nb_bytes, int nb_opcodes) {

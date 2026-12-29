@@ -4,6 +4,7 @@
 #include <r_core_priv.h>
 #include "../../switch.h"
 #include "pdc_ast.h"
+#include "pdc_flow.h"
 #include "pdc_opt.h"
 
 // R2R db/cmd/cmd_pdc
@@ -28,11 +29,6 @@ enum {
 	PDC_INLINE_MAX_CALLS = 128
 };
 
-typedef struct {
-	RVecDisasmOp ops;
-	char *raw;
-} PdcBlock;
-
 typedef struct pdc_state_t {
 	RCore *core;
 	RStrBuf *out;
@@ -51,6 +47,8 @@ typedef struct pdc_state_t {
 	ut64 bb_fail;
 	HtUP *conds; // block addr => recovered condition, recovered once per block
 	HtUP *blocks; // block address => emulated disassembly
+	HtUU *conflicts; // call address => argument registers with competing definitions
+	PdcFlow flow;
 	bool capture_ops;
 	const char *r0;
 	ut64 last_addr; // anchor of the last printed line
@@ -830,6 +828,7 @@ static void kvfree(HtUPKv *kv) {
 static void pdc_block_free(HtUPKv *kv) {
 	PdcBlock *block = kv->value;
 	RVecDisasmOp_fini (&block->ops);
+	RVecPdcEffect_fini (&block->effects);
 	free (block->raw);
 	free (block);
 }
@@ -852,7 +851,12 @@ static const char *call_args_end(const char *args) {
 	return NULL;
 }
 
-static void append_call_args(RCore *core, RStrBuf *out, const char *callee, const char *args, const char *end) {
+static void append_call_args(PDCState *state, RStrBuf *out, const char *callee, const char *args, const char *end, ut64 at) {
+	RCore *core = state->core;
+	if (state->flow.bits && !state->flow.incomplete && !state->conflicts) {
+		state->conflicts = pdc_call_conflicts (core, &state->flow, state->blocks);
+	}
+	const ut64 mixed = state->conflicts? ht_uu_find (state->conflicts, at, NULL): 0;
 	RAnal *anal = core->anal;
 	const char *cc = r_anal_cc_func (anal, callee);
 	const int word = cc? r_anal_cc_wordsize (anal, cc): 0;
@@ -898,13 +902,14 @@ static void append_call_args(RCore *core, RStrBuf *out, const char *callee, cons
 			&& !r_io_is_valid_offset (core->io, address, R_PERM_R);
 		RAnalCCArgSlot slot;
 		const char *reg = NULL;
-		if (cc && slots_known && ((zero && (pointer || !type)) || invalid_pointer)
+		const bool unresolved = (zero && (pointer || !type)) || invalid_pointer;
+		if (cc && slots_known && (unresolved || mixed || state->flow.incomplete)
 				&& r_anal_cc_argslot (anal, cc, index, -1, false, &slot) && slot.reg) {
 			RRegItem *ri = r_reg_get (anal->reg, slot.reg, -1);
-			if (ri) {
+			if (state->flow.incomplete || (ri && (unresolved || (mixed & pdc_gpr_mask (&state->flow, ri, false))))) {
 				reg = slot.reg;
-				r_unref (ri);
 			}
+			r_unref (ri);
 		}
 		free (resolved);
 		free (type);
@@ -924,7 +929,9 @@ static void append_call_args(RCore *core, RStrBuf *out, const char *callee, cons
 static bool promote_call_comment(PDCState *state, RStrBuf *out, char *line) {
 	RCore *core = state->core;
 	char *body = (char *)r_str_trim_head_ro (line);
+	const char *offset = NULL;
 	if (r_str_startswith (body, "0x")) {
+		offset = body;
 		char *space = strchr (body, ' ');
 		body = space? (char *)r_str_trim_head_ro (space): body;
 	}
@@ -1015,7 +1022,8 @@ static bool promote_call_comment(PDCState *state, RStrBuf *out, char *line) {
 		r_strbuf_appendf (out, "%s (", !strcmp (bare, callee)? base: callee);
 		free (target);
 		if (end - open != 5 || strncmp (open + 1, "void", 4)) {
-			append_call_args (core, out, callee, open + 1, end);
+			const ut64 at = offset? r_num_get (NULL, offset): UT64_MAX;
+			append_call_args (state, out, callee, open + 1, end, at);
 		}
 		free (callee);
 		r_strbuf_append (out, ")");
@@ -1135,7 +1143,9 @@ static void emulate_block(PDCState *state, RAnalBlock *bb, HtUP *bytes, const ut
 	if (!buf) {
 		return;
 	}
-	PdcBlock *block = R_NEW0 (PdcBlock);
+	const bool track = state->flow.bits && !state->flow.incomplete;
+	PdcBlock *block = calloc (1, sizeof (PdcBlock) + (track? sizeof (PdcFlowBlock): 0));
+	block->bb = bb;
 	RVecDisasmOp *ops = state->capture_ops? &block->ops: NULL;
 	if (ops && bb->ninstr > 0) {
 		(void)RVecDisasmOp_reserve (ops, bb->ninstr);
@@ -1146,8 +1156,17 @@ static void emulate_block(PDCState *state, RAnalBlock *bb, HtUP *bytes, const ut
 	r_config_set_b (core->config, "scr.html", false);
 	r_core_seek (core, bb->addr, true);
 	r_cons_push (cons);
+	RCoreDisasmCapture capture = { .ops = ops, .assembly = state->show_asm };
+	if (track) {
+		state->flow.effects = &block->effects;
+		capture.on_op = pdc_record_effect;
+		capture.on_reg = pdc_record_reg;
+		capture.user = &state->flow;
+	}
 	// pD would shrink the blocksize to bb->size, which clips string arguments.
-	r_core_print_disasm_with_ops (core, bb->addr, buf, bb->size, bb->size, 0, NULL, true, false, NULL, NULL, ops, state->show_asm);
+	r_core_print_disasm_with_ops (core, bb->addr, buf, bb->size, bb->size, 0, NULL, true, false, NULL, NULL, &capture);
+	pdc_finish_effect (&state->flow);
+	state->flow.effects = NULL;
 	const char *raw = r_str_get (r_cons_get_buffer (cons, NULL));
 	if (bb->fail != UT64_MAX && bb->jump != UT64_MAX) {
 		block->raw = capture_parallel_branch (state, bb, raw);
@@ -1181,21 +1200,33 @@ static void push_successor(PDCState *state, RVecPdcEmuStep *steps, RBitset *vis,
 	push_step (steps, addr, enter? PDC_EMU_FORK: PDC_EMU_VISIT);
 }
 
-// pushed in reverse so the walk pops jump, fail, cases, default in order
+typedef struct {
+	PDCState *state;
+	RVecPdcEmuStep *steps;
+	RBitset *vis;
+	bool fork;
+} PdcSuccessors;
+
+static bool push_successor_cb(ut64 addr, void *user) {
+	PdcSuccessors *ctx = user;
+	push_successor (ctx->state, ctx->steps, ctx->vis, addr, ctx->fork);
+	return true;
+}
+
 static void push_successors(PDCState *state, RVecPdcEmuStep *steps, RBitset *vis, RAnalBlock *bb) {
-	RAnalSwitchOp *sop = bb->switch_op;
-	// only the arms of a fork need keeping apart; a chain shares one layer
-	const bool fork = sop || (bb->fail != UT64_MAX && bb->jump != UT64_MAX && bb->jump != bb->fail);
-	if (sop) {
-		push_successor (state, steps, vis, sop->def_val, fork);
-		RListIter *iter;
-		RAnalCaseOp *co;
-		r_list_foreach_prev (sop->cases, iter, co) {
-			push_successor (state, steps, vis, co->jump, fork);
-		}
+	const bool fork = bb->switch_op || (bb->fail != UT64_MAX && bb->jump != UT64_MAX && bb->jump != bb->fail);
+	PdcSuccessors ctx = { state, steps, vis, fork };
+	size_t first = RVecPdcEmuStep_length (steps);
+	r_anal_block_successor_addrs_foreach (bb, push_successor_cb, &ctx);
+	// Reverse the appended steps so the walk still pops jump, fail, cases, default.
+	size_t last = RVecPdcEmuStep_length (steps);
+	while (last - first > 1) {
+		PdcEmuStep *a = RVecPdcEmuStep_at (steps, first++);
+		PdcEmuStep *b = RVecPdcEmuStep_at (steps, --last);
+		const PdcEmuStep tmp = *a;
+		*a = *b;
+		*b = tmp;
 	}
-	push_successor (state, steps, vis, bb->fail, fork);
-	push_successor (state, steps, vis, bb->jump, fork);
 }
 
 static bool cache_layer_empty(RIO *io) {
@@ -1271,6 +1302,11 @@ static void pdc_emulate_blocks(PDCState *state) {
 	RAnalBlock *bb;
 	R_VEC_FOREACH (&state->fcn->bbs, iter) {
 		bb = *iter;
+		// A straight run without a fork or a cycle has just one reaching path.
+		if (!state->flow.fcn && (bb->switch_op || bb->jump <= bb->addr || bb->fail <= bb->addr
+				|| (bb->jump != UT64_MAX && bb->fail != UT64_MAX))) {
+			pdc_flow_init (&state->flow, state->fcn);
+		}
 		// a seed left behind by another command would outrank the walk
 		r_reg_arena_free (bb->parent_reg_arena);
 		bb->parent_reg_arena = NULL;
@@ -1326,25 +1362,6 @@ static const char *line_after_addr(const char *line, ut64 * R_NULLABLE addr) {
 	}
 	const char *s = strchr (line, ' ');
 	return s? r_str_trim_head_ro (s + 1): "";
-}
-
-static char *orphan_text(const PdcBlock *block, bool show_addr) {
-	const char *raw = r_str_get (block? block->raw: NULL);
-	if (show_addr || !*raw) {
-		return strdup (raw);
-	}
-	RStrBuf *sb = r_strbuf_new ("");
-	RList *lines = r_str_split_duplist (raw, "\n", false);
-	RListIter *iter;
-	const char *line;
-	r_list_foreach (lines, iter, line) {
-		r_strbuf_append (sb, line_after_addr (line, NULL));
-		if (iter->n) {
-			r_strbuf_append (sb, "\n");
-		}
-	}
-	r_list_free (lines);
-	return r_strbuf_drain (sb);
 }
 
 static bool is_known_loop_header(PDCState *state, ut64 addr) {
@@ -1508,15 +1525,19 @@ static char *pdc_prefix_lines(const char *s, const char *prefix, bool addr_pipe)
 		}
 		const char *end = s + strcspn (s, "\n");
 		r_strbuf_append (sb, prefix);
-		if (addr_pipe && end - s > 2 && r_str_startswith (s, "0x")) {
+		if (end - s > 2 && r_str_startswith (s, "0x")) {
 			const char *p = s + 2;
 			while (p < end && IS_HEXCHAR (*p)) {
 				p++;
 			}
 			if (p > s + 2) {
-				r_strbuf_append_n (sb, s, p - s);
-				r_strbuf_append (sb, " |");
-				s = p;
+				if (addr_pipe) {
+					r_strbuf_append_n (sb, s, p - s);
+					r_strbuf_append (sb, " |");
+					s = p;
+				} else {
+					s = p + strspn (p, " \t");
+				}
 			}
 		}
 		r_strbuf_append_n (sb, s, end - s);
@@ -3137,7 +3158,8 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 			s = fetch_bb_pseudo (&state, bb);
 		} else {
 			const PdcBlock *block = ht_up_find (state.blocks, bb->addr, NULL);
-			s = orphan_text (block, state.show_addr);
+			// Keep instruction offsets until call arguments have been resolved.
+			s = strdup (r_str_get (block? block->raw: NULL));
 			s = comments_to_c (s);
 			s = r_str_replace (s, "goto ", "// goto loc_", true);
 			s = cleancomments (s);
@@ -3254,6 +3276,8 @@ static bool pdc_decompile_function(RCore *core, const char *input, PDCState *par
 	}
 	PRINTF ("\n");
 	r_io_cache_pop (core->io);
+	ht_uu_free (state.conflicts);
+	ht_uu_free (state.flow.locations);
 	ht_up_free (state.blocks);
 	ht_up_free (state.conds);
 	r_config_hold_restore (hc);

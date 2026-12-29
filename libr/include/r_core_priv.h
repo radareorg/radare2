@@ -71,6 +71,14 @@ typedef struct r_core_priv_t {
 R_IPI HtUP *r_core_pdc_blocks(RCore *core, RAnalFunction *fcn);
 R_VEC_TYPE_WITH_FINI (RVecDisasmOp, RAnalOp, r_anal_op_fini);
 
+typedef struct {
+	RVecDisasmOp *ops;
+	bool assembly;
+	bool (*on_op)(void *user, RAnal *anal, RAnalOp *op);
+	void (*on_reg)(void *user, RAnal *anal, const char *name, bool write);
+	void *user;
+} RCoreDisasmCapture;
+
 static inline int r_core_disasm_op_cmp(const RAnalOp *op, const void *value) {
 	const ut64 addr = *(const ut64 *)value;
 	return (op->addr > addr) - (op->addr < addr);
