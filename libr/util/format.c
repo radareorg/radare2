@@ -1627,6 +1627,7 @@ static int r_print_format_struct(RPrintFormat *pf, ut64 seek, const ut8 *b, int 
 		r_print_printf (p, "<%s>\n", name);
 	}
 	r_print_format_internal (p, pf, seek, b, len, fmt, mode, setval, field);
+	pf->mode = mode; // a nested union must not turn its parent into one
 	int ret = r_print_format_sizeof (p, fmt, mode, 0);
 	free (fmt);
 	return ret;
@@ -2805,7 +2806,7 @@ R_API int r_print_format_internal(RPrint *p, RPrintFormat *pf, ut64 seek, const 
 									mode = sel? (mode | R_PRINT_MUSTSEE): (mode & ~R_PRINT_MUSTSEE);
 								}
 								PF_ELEM_ADVANCE (elem);
-								pf->mode = mode; // sync mode before recursive call
+								pf->mode = mode | (pf->mode & R_PRINT_UNIONMODE); // sync mode before recursive call
 								s = r_print_format_struct (pf, seek + i, buf + i, len - i, fmtname, sel? subval: NULL, nxtfield, anon);
 								if ((MUSTSEE || MUSTSEESTRUCT) && size != 0 && elem == -1) {
 									r_print_printf (p, "\n");

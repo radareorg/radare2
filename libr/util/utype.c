@@ -835,6 +835,15 @@ static int fmt_type_size(const char *tfmt, bool isfp, int elements) {
 	return size;
 }
 
+// bytes taken by a member, guessed from its format when the type has no known size
+static ut64 fmt_member_size(Sdb *TDB, const char *type, const char *tfmt, bool isfp, int elements) {
+	const ut64 bits = isfp? sdb_num_get (TDB, "type.char *.size", NULL): r_type_get_bitsize (TDB, type);
+	if (bits < 8) {
+		return fmt_type_size (tfmt, isfp, elements);
+	}
+	return (bits / 8) * R_MAX (elements, 1);
+}
+
 static char *fmt_struct_union(Sdb *TDB, char *var, bool is_typedef) {
 	char *p = NULL, var2[132];
 	size_t n;
@@ -842,7 +851,8 @@ static char *fmt_struct_union(Sdb *TDB, char *var, bool is_typedef) {
 	char *nfields = (is_typedef) ? fields : var;
 	RStrBuf *fmt_sb = r_strbuf_new ("");
 	RStrBuf *vars_sb = r_strbuf_new ("");
-	int current_offset = 0;
+	const bool is_union = r_str_startswith (var, "union.");
+	ut64 current_offset = 0;
 	bool complete = true;
 	for (n = 0; (p = sdb_array_get (TDB, nfields, n, NULL)); n++) {
 		char *struct_name = NULL;
@@ -856,7 +866,7 @@ static char *fmt_struct_union(Sdb *TDB, char *var, bool is_typedef) {
 		int elements = 0;
 		char *type = r_type_get_member (TDB, var2, &member_offset, &elements);
 		int field_offset = (int)member_offset;
-		if (field_offset > current_offset) {
+		if (field_offset > 0 && field_offset > current_offset) {
 			int pad = field_offset - current_offset;
 			r_strbuf_appendf (fmt_sb, "[%d].", pad);
 			current_offset = field_offset;
@@ -891,12 +901,9 @@ static char *fmt_struct_union(Sdb *TDB, char *var, bool is_typedef) {
 							pointee_array = true;
 						}
 					}
-					*arr_end = 0;
-					if (!pointee_array && elements <= 0) {
-						int parsed_elems = atoi (arr + 1);
-						if (parsed_elems > 0) {
-							elements = parsed_elems;
-						}
+					ut64 parsed_elems = 1;
+					if (!pointee_array && elements <= 0 && type_array_extents (arr, &parsed_elems) && parsed_elems <= ST32_MAX) {
+						elements = (int)parsed_elems;
 					}
 					*arr = 0;
 					r_str_trim (type_name);
@@ -1010,9 +1017,13 @@ static char *fmt_struct_union(Sdb *TDB, char *var, bool is_typedef) {
 					current_offset += skip_bytes;
 				}
 			} else if (isfp) {
+				if (elements > 0) {
+					r_strbuf_appendf (fmt_sb, "[%d]", elements);
+				}
 				r_strbuf_append (fmt_sb, "p");
 				r_strbuf_appendf (vars_sb, "%s ", p);
-				current_offset += fmt_type_size (NULL, true, elements);
+				const ut64 size = fmt_member_size (TDB, base_type, NULL, true, elements);
+				current_offset = is_union? R_MAX (current_offset, size): current_offset + size;
 			} else if (tfmt) {
 				(void)r_str_replace_ch (type, ' ', '_', true);
 				if (elements > 0) {
@@ -1032,7 +1043,8 @@ static char *fmt_struct_union(Sdb *TDB, char *var, bool is_typedef) {
 						r_strbuf_append (vars_sb, p);
 					r_strbuf_append (vars_sb, " ");
 				}
-				current_offset += fmt_type_size (tfmt, false, elements);
+				const ut64 size = fmt_member_size (TDB, base_type, tfmt, false, elements);
+				current_offset = is_union? R_MAX (current_offset, size): current_offset + size;
 			}
 			free (type);
 		} else {
@@ -1048,6 +1060,12 @@ static char *fmt_struct_union(Sdb *TDB, char *var, bool is_typedef) {
 		r_strbuf_free (fmt_sb);
 		r_strbuf_free (vars_sb);
 		return NULL;
+	}
+	// keep the tail padding, pf reads what follows a nested type right after it
+	const char *name = strchr (var, '.');
+	const ut64 size = (name && !is_typedef)? r_type_get_bitsize (TDB, name + 1) / 8: 0;
+	if (size > current_offset && size <= ST32_MAX) {
+		r_strbuf_appendf (fmt_sb, "[%d].", (int)(is_union? size: size - current_offset));
 	}
 	r_strbuf_append (fmt_sb, " ");
 	char *vars_s = r_strbuf_drain (vars_sb);

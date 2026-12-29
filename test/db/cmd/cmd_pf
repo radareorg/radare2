@@ -507,7 +507,7 @@ EXPECT=<<EOF
                       struct<struct>
                 first : 0x00000004 = 0x00000fa0
                second : 0x00000008 = 0x000020a0
-            word : 0x0000000c = 0x7201
+            word : 0x00000004 = 0x0fa0
      plop : 0x0000000c = 0x7201
 EOF
 RUN
