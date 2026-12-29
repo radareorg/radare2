@@ -1,6 +1,7 @@
 /* radare - LGPL - 2015-2022 - pancake */
 
 #include <r_bin.h>
+#include "../i/private.h"
 
 #if 0
 Start	End	Length	Description
@@ -91,8 +92,8 @@ static bool sections_vec(RBinFile *bf) {
 		s->name = r_str_newf ("text_%d", i);
 		s->paddr = dol->text_paddr[i];
 		s->vaddr = dol->text_vaddr[i];
-		s->size = dol->text_size[i];
-		s->vsize = s->size;
+		s->size = r_bin_section_size (bf, s->paddr, dol->text_size[i]);
+		s->vsize = r_bin_section_vsize32 (s->vaddr, dol->text_size[i]);
 		s->perm = r_str_rwx ("r-x");
 		s->add = true;
 	}
@@ -105,8 +106,8 @@ static bool sections_vec(RBinFile *bf) {
 		s->name = r_str_newf ("data_%d", i);
 		s->paddr = dol->data_paddr[i];
 		s->vaddr = dol->data_vaddr[i];
-		s->size = dol->data_size[i];
-		s->vsize = s->size;
+		s->size = r_bin_section_size (bf, s->paddr, dol->data_size[i]);
+		s->vsize = r_bin_section_vsize32 (s->vaddr, dol->data_size[i]);
 		s->perm = r_str_rwx ("r--");
 		s->add = true;
 	}
@@ -115,8 +116,8 @@ static bool sections_vec(RBinFile *bf) {
 	s->name = strdup ("bss");
 	s->paddr = 0;
 	s->vaddr = dol->bss_addr;
-	s->size = dol->bss_size;
-	s->vsize = s->size;
+	s->size = 0;
+	s->vsize = r_bin_section_vsize32 (s->vaddr, dol->bss_size);
 	s->perm = r_str_rwx ("rw-");
 	s->add = true;
 
@@ -128,7 +129,18 @@ static RList *entries(RBinFile *bf) {
 	RBinAddr *addr = R_NEW0 (RBinAddr);
 	DolHeader *dol = bf->bo->bin_obj;
 	addr->vaddr = (ut64) dol->entrypoint;
-	addr->paddr = addr->vaddr & 0xFFFF;
+	addr->paddr = UT64_MAX;
+	int i;
+	for (i = 0; i < N_TEXT; i++) {
+		if (!dol->text_paddr[i] || !dol->text_vaddr[i]) {
+			continue;
+		}
+		const ut64 size = r_bin_section_size (bf, dol->text_paddr[i], dol->text_size[i]);
+		if (addr->vaddr >= dol->text_vaddr[i] && addr->vaddr - dol->text_vaddr[i] < size) {
+			addr->paddr = dol->text_paddr[i] + (addr->vaddr - dol->text_vaddr[i]);
+			break;
+		}
+	}
 	r_list_append (ret, addr);
 	return ret;
 }

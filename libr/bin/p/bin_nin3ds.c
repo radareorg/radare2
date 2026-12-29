@@ -2,6 +2,7 @@
 
 #include <r_bin.h>
 #include "nin/n3ds.h"
+#include "../i/private.h"
 
 static bool check(RBinFile *bf, RBuffer *b) {
 	ut8 magic[4];
@@ -23,6 +24,20 @@ static void destroy(RBinFile *bf) {
 	free (bf->bo->bin_obj);
 }
 
+static ut64 entry_paddr(RBinFile *bf, struct n3ds_firm_hdr *hdr, ut64 vaddr) {
+	int i;
+	for (i = 0; i < 4; i++) {
+		if (!hdr->sections[i].size || hdr->sections[i].type > 0x1) {
+			continue;
+		}
+		const ut64 size = r_bin_section_size (bf, hdr->sections[i].offset, hdr->sections[i].size);
+		if (vaddr >= hdr->sections[i].address && vaddr - hdr->sections[i].address < size) {
+			return hdr->sections[i].offset + (vaddr - hdr->sections[i].address);
+		}
+	}
+	return UT64_MAX;
+}
+
 static bool sections_vec(RBinFile *bf) {
 	struct n3ds_firm_hdr *loaded_header = (void*)bf->bo->bin_obj;
 	RVecRBinSection_clear (&bf->bo->sections_vec);
@@ -31,19 +46,11 @@ static bool sections_vec(RBinFile *bf) {
 	int i;
 	for (i = 0; i < 4; i++) {
 		/* Check if section is used */
-		if (loaded_header->sections[i].size) {
+		if (loaded_header->sections[i].size && loaded_header->sections[i].type <= 0x1) {
 			RBinSection *section = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
-			/* Firmware Type ('0'=ARM9/'1'=ARM11) */
-			if (loaded_header->sections[i].type == 0x0) {
-				section->name = strdup ("arm9");
-			} else if (loaded_header->sections[i].type == 0x1) {
-				section->name = strdup ("arm11");
-			} else {
-				RVecRBinSection_clear (&bf->bo->sections_vec);
-				return false;
-			}
-			section->size = loaded_header->sections[i].size;
-			section->vsize = loaded_header->sections[i].size;
+			section->name = strdup (loaded_header->sections[i].type? "arm11": "arm9");
+			section->size = r_bin_section_size (bf, loaded_header->sections[i].offset, loaded_header->sections[i].size);
+			section->vsize = r_bin_section_vsize32 (loaded_header->sections[i].address, loaded_header->sections[i].size);
 			section->paddr = loaded_header->sections[i].offset;
 			section->vaddr = loaded_header->sections[i].address;
 			section->perm = r_str_rwx ("rwx");
@@ -63,10 +70,12 @@ static RList *entries(RBinFile *bf) {
 
 	RBinAddr *ptr9 = R_NEW0 (RBinAddr);
 	ptr9->vaddr = loaded_header->arm9_ep;
+	ptr9->paddr = entry_paddr (bf, loaded_header, ptr9->vaddr);
 	r_list_append (ret, ptr9);
 
 	RBinAddr *ptr11 = R_NEW0 (RBinAddr);
 	ptr11->vaddr = loaded_header->arm11_ep;
+	ptr11->paddr = entry_paddr (bf, loaded_header, ptr11->vaddr);
 	r_list_append (ret, ptr11);
 	return ret;
 }
