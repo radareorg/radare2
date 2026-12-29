@@ -2546,13 +2546,8 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 				esilprintf (op, ",");
 			} else if (INSOP(0).type == X86_OP_MEM) {
 				dst2 = getarg (&gop, 0, 1, NULL, NULL);
-				esilprintf (op,
-					"%s,%s,^,%s,=,"
-					"%s,%s,^,%s,"
-					"%s,%s,^,%s,=",
-					dst, src, src,	// x = x ^ y
-					src, dst, dst2,	// y = y ^ x
-					dst, src, src); // x = x ^ y
+				// the address may use src, so write it last
+				esilprintf (op, "%s,%s,%s,%s,=", dst, src, dst2, src);
 				free (dst2);
 			} else {
 				esilprintf (op,
