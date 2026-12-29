@@ -208,3 +208,24 @@ EXPECT=<<EOF
 {"res":"recovered\n","error":false,"value":0,"code":0}
 EOF
 RUN
+
+NAME=r2pipe2 reads JSON pages from one data alias after the bytes change
+FILE=malloc://16
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 90c390
+pdj 3 >$ops
+wx c3c3c3
+{"cmd":"$ops~{[:2].addr,opcode}","json":true}
+{"cmd":"$ops~{[2:4].addr,opcode}","json":true}
+{"cmd":"$ops~{[4:6].addr,opcode}","json":true}
+{"cmd":"pdj 1~{[:].opcode}","json":true}
+$ops=
+EOF
+EXPECT=<<EOF
+{"res":[{"addr":0,"opcode":"nop"},{"addr":1,"opcode":"ret"}],"error":false,"value":0,"code":0}
+{"res":[{"addr":2,"opcode":"nop"}],"error":false,"value":0,"code":0}
+{"res":[],"error":false,"value":0,"code":0}
+{"res":[{"opcode":"ret"}],"error":false,"value":0,"code":0}
+EOF
+RUN
