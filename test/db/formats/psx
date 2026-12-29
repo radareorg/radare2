@@ -19,3 +19,31 @@ EXPECT=<<EOF
 1
 EOF
 RUN
+
+NAME=PSX: no TEXT section in a file shorter than the header
+FILE=malloc://128
+CMDS=<<EOF
+wx 50532d5820455845 @ 0x0
+obf
+iS,name/cols/size,:quiet
+?e --
+ie,type/cols/paddr/vaddr,:quiet
+EOF
+EXPECT=<<EOF
+--
+program ---------- 0x00000000
+EOF
+RUN
+
+NAME=PSX: entry before the text image has no file offset
+FILE=malloc://2304
+CMDS=<<EOF
+wx 50532d5820455845 @ 0x0
+wx 0180 @ 0x1a
+obf
+ie,type/cols/paddr/vaddr,:quiet
+EOF
+EXPECT=<<EOF
+program ---------- 0x00000000
+EOF
+RUN

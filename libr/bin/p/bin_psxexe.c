@@ -41,6 +41,9 @@ static bool sections_vec(RBinFile *bf) {
 	}
 	RVecRBinSection_clear (&bf->bo->sections_vec);
 	ut64 sz = r_buf_size (bf->buf);
+	if (sz < PSXEXE_TEXTSECTION_OFFSET) {
+		return true;
+	}
 	RBinSection *sect = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
 	sect->name = strdup ("TEXT");
 	sect->paddr = PSXEXE_TEXTSECTION_OFFSET;
@@ -65,7 +68,9 @@ static RList* entries(RBinFile* bf) {
 		return NULL;
 	}
 	RBinAddr *addr = R_NEW0 (RBinAddr);
-	addr->paddr = (psxheader.pc0 - psxheader.t_addr) + PSXEXE_TEXTSECTION_OFFSET;
+	const ut64 paddr = (ut64)psxheader.pc0 - psxheader.t_addr + PSXEXE_TEXTSECTION_OFFSET;
+	const bool in_file = psxheader.pc0 >= psxheader.t_addr && paddr < r_buf_size (bf->buf);
+	addr->paddr = in_file? paddr: UT64_MAX;
 	addr->vaddr = psxheader.pc0;
 	r_list_append (ret, addr);
 	return ret;
