@@ -1880,7 +1880,9 @@ static void cmd_ic(RCore *core, const char *input, PJ *pj, bool va) {
 					r_list_foreach (bo->classes, iter, cls) {
 						const char *kname = r_bin_name_tostring (cls->name);
 						if (!isKnownAndroidPackage (kname)) {
-							r_cons_printf (core->cons, "%s\n", kname);
+							char *filtered = mode == 'q'? str_filter_controls_dup (kname, "", '_'): NULL;
+							r_cons_printf (core->cons, "%s\n", filtered? filtered: kname);
+							free (filtered);
 						}
 					}
 					core->bin->cur = cur;

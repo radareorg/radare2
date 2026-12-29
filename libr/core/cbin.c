@@ -11,6 +11,7 @@
 #include "../bin/i/private.h"
 #include "../bin/i/debase64.h"
 #include "../bin/i/read_cache.h"
+#include "../util/str_priv.h"
 
 #define is_in_range(at, from, sz) ((at) >= (from) && (at) < ((from) + (sz)))
 
@@ -105,7 +106,9 @@ static void pair_str(RCore *core, PJ *pj, const char *key, const char *val) {
 	if (pj) {
 		pj_ks (pj, key, val? val: "");
 	} else {
-		pair (core, key, val);
+		char *filtered = str_filter_controls_dup (val, "", '_');
+		pair (core, key, filtered? filtered: val);
+		free (filtered);
 	}
 }
 
@@ -2418,7 +2421,7 @@ static bool bin_relocs(RCore *core, PJ *pj, int mode, int va) {
 			ri_fini (&ri);
 			return false;
 		}
-		r_table_set_columnsf (table, "XXsns", "vaddr", "paddr", "type", "ntype", "name");
+		r_table_set_columnsf (table, "XXsnS", "vaddr", "paddr", "type", "ntype", "name");
 	} else if (IS_MODE_JSON (mode)) {
 		pj_a (pj);
 	}
@@ -2432,7 +2435,9 @@ static bool bin_relocs(RCore *core, PJ *pj, int mode, int va) {
 		} else if (IS_MODE_SIMPLE (mode)) {
 			if (reloc->import) {
 				const char *name = r_bin_name_tostring (reloc->import->name);
-				r_cons_printf (core->cons, "0x%08" PFMT64x "  %s\n", addr, name);
+				char *filtered = str_filter_controls_dup (name, "", '_');
+				r_cons_printf (core->cons, "0x%08" PFMT64x "  %s\n", addr, filtered? filtered: name);
+				free (filtered);
 			}
 		} else if (IS_MODE_JSON (mode)) {
 			pj_o (pj);
@@ -2628,9 +2633,9 @@ static bool bin_imports(RCore *core, PJ *pj, int mode, int va, const char *name)
 		r_cons_println (core->cons, "fs imports");
 	} else if (IS_MODE_NORMAL (mode)) {
 		if (core->table_query) {
-			r_table_set_columnsf (table, "nXssssb", "nth", "vaddr", "bind", "type", "lib", "name", "sig");
+			r_table_set_columnsf (table, "nXssSSb", "nth", "vaddr", "bind", "type", "lib", "name", "sig");
 		} else {
-			r_table_set_columnsf (table, "nXssss", "nth", "vaddr", "bind", "type", "lib", "name");
+			r_table_set_columnsf (table, "nXssSS", "nth", "vaddr", "bind", "type", "lib", "name");
 		}
 	}
 	if (imports_vec) {
@@ -2655,6 +2660,10 @@ static bool bin_imports(RCore *core, PJ *pj, int mode, int va, const char *name)
 				char *prname = r_str_newf ("%s.%s", core->bin->prefix, symname);
 				free (symname);
 				symname = prname;
+			}
+			if (IS_MODE_SIMPLE (mode) || IS_MODE_SIMPLEST (mode)) {
+				str_filter_controls (symname, "", '_');
+				str_filter_controls (libname, "", '_');
 			}
 			if (IS_MODE_SET (mode)) {
 				// TODO (eddyb) symbols that are imports.
@@ -3164,7 +3173,7 @@ static bool bin_symbols(RCore *core, PJ *pj, int mode, ut64 laddr, int va, ut64 
 		}
 	}
 	if (IS_MODE_NORMAL (mode)) {
-		r_table_set_columnsf (table, "dXXssdsss", "nth", "paddr", "vaddr", "bind", "type", "size", "lib", "name", "demangled");
+		r_table_set_columnsf (table, "dXXssdSSS", "nth", "paddr", "vaddr", "bind", "type", "size", "lib", "name", "demangled");
 	}
 
 	RBinSymbol *symbol;
@@ -3207,6 +3216,10 @@ static bool bin_symbols(RCore *core, PJ *pj, int mode, ut64 laddr, int va, ut64 
 		snInit (core, &sn, symbol, lang, bin_demangle, keep_lib, mode);
 		char *r_symbol_name = IS_MODE_SET (mode) || IS_MODE_NORMAL (mode)
 			? NULL: r_str_escape_utf8 (sn.name, false, true);
+		if (IS_MODE_SIMPLE (mode) || IS_MODE_SIMPLEST (mode)) {
+			str_filter_controls (sn.libname, "", '_');
+			str_filter_controls (sn.demname, "", '_');
+		}
 
 		if (IS_MODE_SET (mode) && (is_section_symbol (symbol) || is_file_symbol (symbol))) {
 			/*
@@ -4868,12 +4881,16 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 			}
 			free (classname);
 		} else if (IS_MODE_SIMPLEST (mode)) {
-			r_cons_printf (core->cons, "%s\n", cname);
+			char *filtered = str_filter_controls_dup (cname, "", '_');
+			r_cons_printf (core->cons, "%s\n", filtered? filtered: cname);
+			free (filtered);
 		} else if (IS_MODE_SIMPLE (mode)) {
-			char *supers = csv_supers (c->super);
+			char *filtered = str_filter_controls_dup (cname, "", '_');
+			char *supers = str_filter_controls (csv_supers (c->super), "", '_');
 			r_cons_printf (core->cons, "0x%08" PFMT64x " [0x%08" PFMT64x " - 0x%08" PFMT64x "] %s %s%s%s\n",
-				caddr, at_min, at_max, r_bin_lang_tostring (c->attr.lang), cname, *supers? " ": "", supers);
+				caddr, at_min, at_max, r_bin_lang_tostring (c->attr.lang), filtered? filtered: cname, *supers? " ": "", supers);
 			free (supers);
+			free (filtered);
 		} else if (IS_MODE_CLASSDUMP (mode)) {
 			if (c) {
 				if (names_only) {
@@ -5149,8 +5166,10 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 		} else {
 			int m = 0;
 			const char *cl = r_bin_lang_tostring (c->attr.lang);
+			char *filtered = str_filter_controls_dup (cname, "", '_');
 			r_cons_printf (core->cons, "0x%08" PFMT64x " [0x%08" PFMT64x " - 0x%08" PFMT64x "] %6" PFMT64d " %s class %d %s",
-				caddr, at_min, at_max, (at_max - at_min), cl, c->index, cname);
+				caddr, at_min, at_max, (at_max - at_min), cl, c->index, filtered? filtered: cname);
+			free (filtered);
 			if (r_list_empty (c->super)) {
 				r_cons_newline (core->cons);
 			} else {
@@ -5158,10 +5177,10 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 				if (r_str_startswith (csv, "_T")) {
 					R_LOG_WARN ("undemangled symbol, maybe good to fix in rbin instead of core");
 					char *dsuper = r_bin_demangle (core->bin->cur, csv, csv, 0, false);
-					r_cons_printf (core->cons, " :: %s\n", dsuper);
+					r_cons_printf (core->cons, " :: %s\n", str_filter_controls (dsuper, "", '_'));
 					free (dsuper);
 				} else {
-					r_cons_printf (core->cons, " :: %s\n", csv);
+					r_cons_printf (core->cons, " :: %s\n", str_filter_controls (csv, "", '_'));
 				}
 				free (csv);
 			}
@@ -5170,9 +5189,11 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 				char *mflags = r_core_bin_attr_tostring (core, sym->attr.flags, mode);
 				const char *ls = r_bin_lang_tostring (sym->attr.lang);
 				const char *sname = r_bin_name_tostring2 (sym->name, pref);
+				char *filtered = str_filter_controls_dup (sname, "", '_');
 				ut64 maddr = (va || sym->paddr == UT64_MAX)? sym->vaddr: sym->paddr;
 				r_cons_printf (core->cons, "0x%08" PFMT64x " %s %8s %3d %s %s\n",
-					maddr, ls? ls: "?", "method", m, mflags, sname);
+					maddr, ls? ls: "?", "method", m, mflags, filtered? filtered: sname);
+				free (filtered);
 				R_FREE (mflags);
 				m++;
 				}
@@ -5183,9 +5204,12 @@ static bool bin_classes(RCore *core, PJ *pj, int mode) {
 				R_VEC_FOREACH (&c->fields, f) {
 				char *mflags = r_core_bin_attr_tostring (core, f->attr.flags, mode);
 				const char *ks = r_bin_field_kindstr (f);
+				const char *fname = r_bin_name_tostring2 (f->name, pref);
+				char *filtered = str_filter_controls_dup (fname, "", '_');
 				ut64 faddr = (va || f->paddr == UT64_MAX)? f->vaddr: f->paddr;
 				r_cons_printf (core->cons, "0x%08" PFMT64x " %s %8s %3d %s %s\n",
-					faddr, ls, ks, m, mflags, r_bin_name_tostring2 (f->name, pref));
+					faddr, ls, ks, m, mflags, filtered? filtered: fname);
+				free (filtered);
 				m++;
 				free (mflags);
 				}
@@ -5238,7 +5262,9 @@ static bool bin_libs(RCore *core, PJ *pj, int mode) {
 			pj_s (pj, lib);
 		} else {
 			// simple and normal print mode
-			r_cons_println (core->cons, lib);
+			char *filtered = str_filter_controls_dup (lib, "", '_');
+			r_cons_println (core->cons, filtered? filtered: lib);
+			free (filtered);
 		}
 	}
 	if (IS_MODE_JSON (mode)) {

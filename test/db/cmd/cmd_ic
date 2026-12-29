@@ -1977,3 +1977,40 @@ Main
 file     bins/java/Main.class
 EOF
 RUN
+
+NAME=ic filters controls in class, super, method and field names
+FILE=malloc://9640
+CMDS=<<EOF
+wff bins/mach0/hello-objc-osx
+wx 541bc29b @ 0xde3
+wx 1b54 @ 0x205d
+wx 1b @ 0xd98
+wx 9b @ 0xd80
+oba 0
+ic~class,Hello2,var
+icq
+icqq
+EOF
+EXPECT=<<EOF
+0x00001098 [0x00000c47 - 0x00000d1d]    214 objc class 0 T___ :: _TObject
+0x00000d1d objc   method   0      _ayHello2
+0x00000000 objc      var   0      isa
+0x00001270 objc      var   1      _um
+0x00001098 [0x00000c47 - 0x00000d1d] objc T___ _TObject
+T___
+EOF
+RUN
+
+NAME=icqq filters controls in dex class names
+FILE=malloc://1000
+CMDS=<<EOF
+wff bins/dex/Hello.dex
+wx 1b6c07 @ 0x250
+oba 0
+e asm.arch=dalvik
+icqq
+EOF
+EXPECT=<<EOF
+LH_l_o
+EOF
+RUN
