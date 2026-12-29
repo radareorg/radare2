@@ -1,0 +1,81 @@
+NAME=x86 assembler rejects bad vector operand widths, sizes and forms
+FILE=malloc://128
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+pa pslld xmm0, 256
+pa shufps xmm0, xmm1, 256
+pa shufps xmm0, xmm1, -129
+pa psrlq mm0, 256
+pa movd xmm0, ax
+pa movd xmm0, al
+pa movq xmm0, eax
+pa movd xmm0, qword [rax]
+pa movq xmm0, dword [rax]
+pa pinsrq xmm0, eax, 1
+pa pinsrd xmm0, rax, 1
+pa pinsrb xmm0, rax, 1
+pa cvtsi2ss xmm0, ax
+pa cvtsi2sd xmm0, al
+pa cvtsi2ss xmm0, word [rax]
+pa cvtss2si ax, xmm1
+pa movups xmm0, byte [rax]
+pa movups xmm0, qword [rax]
+pa movups word [rax], xmm1
+pa movss xmm0, qword [rax]
+pa movsd xmm0, dword [rax]
+pa pmovzxbq xmm0, dword [rax]
+pa psubsb mm0, xmmword [rax]
+pa movlps xmm0, xmm1
+pa movhpd xmm0, xmm1
+pa movntdqa xmm0, xmm1
+pa lddqu xmm0, xmm1
+pa movq2dq xmm0, qword [rax]
+pa movdq2q mm0, qword [rax]
+pa movnti byte [rax], al
+pa movnti word [rax], ax
+pa movnti dword [rax], cx
+pa movnti qword [rax], ecx
+pa pextrd rax, xmm1, 1
+pa pextrq eax, xmm1, 1
+pa pextrb word [rax], xmm1, 3
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'pslld xmm0, 256' at line 1
+ERROR: Cannot assemble 'shufps xmm0, xmm1, 256' at line 1
+ERROR: Cannot assemble 'shufps xmm0, xmm1, -129' at line 1
+ERROR: Cannot assemble 'psrlq mm0, 256' at line 1
+ERROR: Cannot assemble 'movd xmm0, ax' at line 1
+ERROR: Cannot assemble 'movd xmm0, al' at line 1
+ERROR: Cannot assemble 'movq xmm0, eax' at line 1
+ERROR: Cannot assemble 'movd xmm0, qword [rax]' at line 1
+ERROR: Cannot assemble 'movq xmm0, dword [rax]' at line 1
+ERROR: Cannot assemble 'pinsrq xmm0, eax, 1' at line 1
+ERROR: Cannot assemble 'pinsrd xmm0, rax, 1' at line 1
+ERROR: Cannot assemble 'pinsrb xmm0, rax, 1' at line 1
+ERROR: Cannot assemble 'cvtsi2ss xmm0, ax' at line 1
+ERROR: Cannot assemble 'cvtsi2sd xmm0, al' at line 1
+ERROR: Cannot assemble 'cvtsi2ss xmm0, word [rax]' at line 1
+ERROR: Cannot assemble 'cvtss2si ax, xmm1' at line 1
+ERROR: Cannot assemble 'movups xmm0, byte [rax]' at line 1
+ERROR: Cannot assemble 'movups xmm0, qword [rax]' at line 1
+ERROR: Cannot assemble 'movups word [rax], xmm1' at line 1
+ERROR: Cannot assemble 'movss xmm0, qword [rax]' at line 1
+ERROR: Cannot assemble 'movsd xmm0, dword [rax]' at line 1
+ERROR: Cannot assemble 'pmovzxbq xmm0, dword [rax]' at line 1
+ERROR: Cannot assemble 'psubsb mm0, xmmword [rax]' at line 1
+ERROR: Cannot assemble 'movlps xmm0, xmm1' at line 1
+ERROR: Cannot assemble 'movhpd xmm0, xmm1' at line 1
+ERROR: Cannot assemble 'movntdqa xmm0, xmm1' at line 1
+ERROR: Cannot assemble 'lddqu xmm0, xmm1' at line 1
+ERROR: Cannot assemble 'movq2dq xmm0, qword [rax]' at line 1
+ERROR: Cannot assemble 'movdq2q mm0, qword [rax]' at line 1
+ERROR: Cannot assemble 'movnti byte [rax], al' at line 1
+ERROR: Cannot assemble 'movnti word [rax], ax' at line 1
+ERROR: Cannot assemble 'movnti dword [rax], cx' at line 1
+ERROR: Cannot assemble 'movnti qword [rax], ecx' at line 1
+ERROR: Cannot assemble 'pextrd rax, xmm1, 1' at line 1
+ERROR: Cannot assemble 'pextrq eax, xmm1, 1' at line 1
+ERROR: Cannot assemble 'pextrb word [rax], xmm1, 3' at line 1
+EOF
+RUN
