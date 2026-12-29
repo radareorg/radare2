@@ -102,12 +102,12 @@ static bool sections_vec(RBinFile *bf) {
 	ptr->perm = R_PERM_R;
 	ptr->add = false;
 
-	int bufsz = r_buf_size (bf->buf);
+	const ut64 bufsz = r_buf_size (bf->buf);
 
 	ut32 mod0 = r_buf_read_le32_at (bf->buf, NRO_OFFSET_MODMEMOFF);
-	if (mod0 && mod0 + 8 < bufsz) {
+	if (mod0 && mod0 + 8ULL < bufsz) {
 		ptr = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
-		ut32 mod0sz = r_buf_read_le32_at (bf->buf, mod0 + 4);
+		const ut64 mod0sz = R_MIN (r_buf_read_le32_at (bf->buf, mod0 + 4), bufsz - mod0);
 		ptr->name = strdup ("mod0");
 		ptr->size = mod0sz;
 		ptr->vsize = mod0sz;
@@ -120,9 +120,9 @@ static bool sections_vec(RBinFile *bf) {
 	}
 
 	ut32 sig0 = r_buf_read_le32_at (bf->buf, 0x18);
-	if (sig0 && sig0 + 8 < bufsz) {
+	if (sig0 && sig0 + 8ULL < bufsz) {
 		ptr = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
-		ut32 sig0sz = r_buf_read_le32_at (bf->buf, sig0 + 4);
+		const ut64 sig0sz = R_MIN (r_buf_read_le32_at (bf->buf, sig0 + 4), bufsz - sig0);
 		ptr->name = strdup ("sig0");
 		ptr->size = sig0sz;
 		ptr->vsize = sig0sz;
@@ -163,6 +163,12 @@ static bool sections_vec(RBinFile *bf) {
 	ptr->vaddr = ptr->paddr + ba;
 	ptr->perm = R_PERM_RW;
 	ptr->add = true;
+
+	RBinSection *s;
+	R_VEC_FOREACH (&bf->bo->sections_vec, s) {
+		s->paddr = R_MIN (s->paddr, bufsz);
+		s->size = R_MIN (s->size, bufsz - s->paddr);
+	}
 	R_LOG_INFO ("Base Address 0x%08"PFMT64x, ba);
 	R_LOG_INFO ("BSS Size 0x%08"PFMT64x, (ut64)
 			r_buf_read_le32_at (bf->buf, NRO_OFF (bss_size)));
