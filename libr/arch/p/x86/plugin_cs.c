@@ -1962,6 +1962,10 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 		}
 		break;
 	case X86_INS_LJMP:
+		if (INSOPS == 2 && ISIMM (0) && ISIMM (1)) {
+			x86_far_jmp_esil (op, bits, INSOP (0).imm, INSOP (1).imm);
+			break;
+		}
 		if (ISMEM (0)) {
 			arg0 = getarg (&gop, 0, 2, NULL, NULL);
 			x86_far_jmp_mem_esil (op, bits, stack_slot_size (insn, bits), arg0);
@@ -1978,18 +1982,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 		// TODO: what if UJMP?
 		switch (INSOP(0).type) {
 		case X86_OP_IMM:
-			if (INSOP(1).type == X86_OP_IMM) {
-				ut64 seg = INSOP(0).imm;
-				ut64 off = INSOP(1).imm;
-				esilprintf (
-					op,
-					"0x%"PFMT64x",cs,=,"
-					"0x%"PFMT64x",%s,=",
-					seg, off, pc);
-			} else {
-				ut64 dst = INSOP(0).imm;
-				esilprintf (op, "0x%"PFMT64x",%s,=", dst, pc);
-			}
+			esilprintf (op, "0x%"PFMT64x",%s,=", (ut64)INSOP (0).imm, pc);
 			break;
 		case X86_OP_MEM:
 			if (INSOP(0).mem.base == X86_REG_RIP) {

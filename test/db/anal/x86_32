@@ -4328,6 +4328,29 @@ zydis
 EOF
 RUN
 
+NAME=x86-32 direct far jumps load CS and EIP
+FILE=hex://ea10000000340090909090909090909066ea20005600
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+(jumps; aei; aeim 0x1000 0x1000; ar eip=0; ar cs=0x23; aes; ar eip; ar cs; aes; ar eip; ar cs)
+.(jumps)
+?e zydis
+e asm.arch=x86.zydis
+.(jumps)
+EOF
+EXPECT=<<EOF
+0x00000010
+0x00000034
+0x00000020
+0x00000056
+zydis
+0x00000010
+0x00000034
+0x00000020
+0x00000056
+EOF
+RUN
+
 NAME=x86-32 indirect far jumps load CS and EIP
 FILE=hex://6a346a20ff2c249090909090909090909090909090909090909090909090909066ff6c2404
 ARGS=-a x86 -b 32
