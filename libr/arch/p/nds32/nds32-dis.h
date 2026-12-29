@@ -278,7 +278,7 @@ static const char *sr_map[8][16][8] =
 };
 
 static void
-print_insn16 (bfd_vma pc, disassemble_info *info, uint32_t insn)
+print_insn16 (uint32_t pc, disassemble_info *info, uint32_t insn)
 {
   static char r4map[] =
     {
@@ -510,7 +510,7 @@ print_insn16 (bfd_vma pc, disassemble_info *info, uint32_t insn)
 	}
       else
 	{
-	  func (stream, "bnes38\t%s", gpr_map[rt3]);
+	  func (stream, "bnes38\t%s, ", gpr_map[rt38]);
 	  info->print_address_func ((IMMS (insn, 8) << 1) + pc, info);
 	}
       return;
@@ -1046,7 +1046,7 @@ print_insn32_fpu (bfd_vma pc ATTRIBUTE_UNUSED, disassemble_info *info,
 }
 
 static void
-print_insn32 (bfd_vma pc, disassemble_info *info, uint32_t insn)
+print_insn32 (uint32_t pc, disassemble_info *info, uint32_t insn)
 {
   int op = OP6 (insn);
   const int rt = RT5 (insn);
