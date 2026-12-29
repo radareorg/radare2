@@ -222,6 +222,12 @@ static bool test_dfg_mba(void) {
 		{ "eax,ebx,^,edx,=,edi,esi,+,edi,=,eax,ebx,&,edi,=,1,edi,<<,edx,+,ecx,=", "eax,ebx,+,ecx,=" },
 		{ "eax,ebx,^,edx,=,$z,zf,:=,eax,ebx,&,edi,=,1,edi,<<,edx,+,ecx,=", "eax,ebx,+,ecx,=" },
 		{ "8,eax,<<,edx,=,eax,edx,-,ecx,=", "eax,0xff,*,ecx,=" },
+		{ "1,2,^,3,+,ecx,=", "0x6,ecx,=" },
+		{ "eax,NUM,1,eax,=,ebx,^,ebx,^,ecx,=", "eax,ecx,=" },
+		{ "eax,1,eax,=,ebx,^,ebx,^,ecx,=", "0x1,ecx,=" },
+		{ "eax,ebx,edx,ROT,POP,^,ebx,^,ecx,=", "edx,ecx,=" },
+		{ "eax,ebx,^,edx,=,1,esi,>>,edi,=,eax,ebx,&,edi,=,1,edi,<<,edx,+,ecx,=", "eax,ebx,+,ecx,=" },
+
 
 	};
 	static const ut32 values[] = { 0, 1, 2, 0x7fffffff, 0x80000000, 0x55aa330f, UT32_MAX };
@@ -291,12 +297,45 @@ static bool test_dfg_mba_low_word(void) {
 	mu_end;
 }
 
+// An irrelevant scalar load/store may disappear from a register-only slice,
+// but an opaque load reaching the target must remain on the normal graph path.
+static bool test_dfg_mba_memory(void) {
+	RIO *io;
+	RAnal *anal = dfg_anal_new (&io);
+	mu_assert_notnull (r_io_open (io, "malloc://4096", R_PERM_RW, 0), "mapped memory");
+	const char *expr = "0x100,[4],edx,=,eax,0x104,=[4],eax,ebx,^,edx,=,eax,ebx,&,edi,=,1,edi,<<,edx,+,ecx,=";
+	RStrBuf *out = r_anal_esil_dfg_filter_expr (anal, expr, "ecx", false, false);
+	mu_assert_notnull (out, expr);
+	mu_assert_streq (r_strbuf_get (out), "eax,ebx,+,ecx,=", expr);
+	REsilOptions opt = r_esil_options (anal->reg, &anal->iob);
+	REsil *esil = r_esil_new (&opt);
+	esil->anal = anal;
+	int i;
+	for (i = 0; i < 4; i++) {
+		ut8 bytes[4] = { i, i * 13, i * 31, i * 71 };
+		r_io_write_at (io, 0x100, bytes, sizeof (bytes));
+		r_reg_setv (anal->reg, "eax", 0x80000000U + i);
+		r_reg_setv (anal->reg, "ebx", 0x7fffffffU + i);
+		mu_assert_true (r_esil_parse (esil, expr), expr);
+		const ut64 expected = r_reg_getv (anal->reg, "ecx");
+		r_reg_setv (anal->reg, "ecx", ~expected);
+		mu_assert_true (r_esil_parse (esil, r_strbuf_get (out)), expr);
+		mu_assert_eq (r_reg_getv (anal->reg, "ecx"), expected, expr);
+	}
+	r_strbuf_free (out);
+	r_esil_free (esil);
+	r_anal_free (anal);
+	r_io_free (io);
+	mu_end;
+}
+
 static bool test_dfg_mba_fallback(void) {
 	static const char *cases[] = {
 		// These vanish at 0 and -1 but not on every input.
 		"eax,eax,*,eax,+,0,^,ecx,=",
 		"eax,1,+,eax,&,ecx,=",
 		"eax,1,&,eax,+,ecx,=",
+		"1,eax,>>,ebx,^,ebx,^,ecx,=",
 		// An overlapping write, a load, and a fourth input require the graph.
 		"eax,ebx,^,ebx,^,ecx,=,1,cl,=",
 		"eax,[4],ebx,^,ebx,^,ecx,=",
@@ -421,6 +460,7 @@ int main(int argc, char **argv) {
 	mu_run_test (test_dfg_fold_operand_names);
 	mu_run_test (test_dfg_mba);
 	mu_run_test (test_dfg_mba_low_word);
+	mu_run_test (test_dfg_mba_memory);
 	mu_run_test (test_dfg_mba_fallback);
 	mu_run_test (test_dfg_conditional);
 	mu_run_test (test_dfg_compare);

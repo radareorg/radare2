@@ -53,32 +53,32 @@ typedef struct {
 } MbaState;
 
 // A row assigns each input either zero or all ones.
-static MbaValue mba_input(int index, ut64 mask) {
+static MbaValue mba_input(int index, ut64 mask, int rows) {
 	MbaValue value = { .kind = MBA_BOOLEAN };
 	int i;
-	for (i = 0; i < MBA_ROWS; i++) {
+	for (i = 0; i < rows; i++) {
 		value.row[i] = (i & (1 << index))? mask: 0;
 	}
 	return value;
 }
 
-static MbaValue mba_literal(ut64 number) {
+static MbaValue mba_literal(ut64 number, int rows) {
 	MbaValue value = { .kind = MBA_LITERAL };
 	int i;
-	for (i = 0; i < MBA_ROWS; i++) {
+	for (i = 0; i < rows; i++) {
 		value.row[i] = number;
 	}
 	return value;
 }
 
 // In a linear MBA, input column s at bit b contributes -row[s] * 2^b modulo the word size.
-static bool mba_binary(MbaValue *src, const MbaValue *dst, char op, ut64 mask) {
+static bool mba_binary(MbaValue *src, const MbaValue *dst, char op, ut64 mask, int rows) {
 	// ESIL pops the destination first. Only a literal shift count is width-independent.
 	if (op == '<') {
 		if (src->kind != MBA_LITERAL || src->row[0] >= 64) {
 			return false;
 		}
-		*src = mba_literal (1ULL << src->row[0]);
+		*src = mba_literal (1ULL << src->row[0], rows);
 		op = '*';
 	}
 	const bool bitwise = op == '&' || op == '|' || op == '^';
@@ -99,7 +99,7 @@ static bool mba_binary(MbaValue *src, const MbaValue *dst, char op, ut64 mask) {
 	bool constant = true;
 	bool uniform = true;
 	int i;
-	for (i = 0; i < MBA_ROWS; i++) {
+	for (i = 0; i < rows; i++) {
 		const ut64 a = src->row[i];
 		const ut64 b = dst->row[i];
 		ut64 result;
@@ -148,10 +148,12 @@ static MbaReg *mba_reg(MbaState *state, RStrs name) {
 		return NULL;
 	}
 	// Alias low words without conflating narrower flags or partial-register writes.
-	if (state->low_alias && state->bits == 32 && ri->size >= 32 && ri->offset % 8 == 0) {
+	if (state->low_alias && state->bits == 32 && ri->type == R_REG_TYPE_GPR
+			&& (ri->size == 32 || ri->size == 64) && ri->offset % 8 == 0) {
 		for (i = 0; i < state->nregs; i++) {
 			const RRegItem *other = state->regs[i].item;
-			if (other->size >= 32 && other->offset == ri->offset) {
+			if (other->type == R_REG_TYPE_GPR && (other->size == 32 || other->size == 64)
+					&& other->offset == ri->offset) {
 				return &state->regs[i];
 			}
 		}
@@ -221,12 +223,12 @@ static ut16 mba_op(MbaState *state, char op, ut16 a, ut16 b) {
 	return a && b? mba_node (state, (MbaNode){ .op = op, .a = a, .b = b }): 0;
 }
 
-static char mba_match(const MbaValue *value, const MbaValue *x, const MbaValue *y, ut64 mask) {
+static char mba_match(const MbaValue *value, const MbaValue *x, const MbaValue *y, ut64 mask, int rows) {
 	const char *op;
 	for (op = "&|^+-"; *op; op++) {
 		MbaValue candidate = *x;
-		if (mba_binary (&candidate, y, *op, mask) && candidate.kind == value->kind
-				&& !memcmp (value->row, candidate.row, sizeof (candidate.row))) {
+		if (mba_binary (&candidate, y, *op, mask, rows) && candidate.kind == value->kind
+				&& !memcmp (value->row, candidate.row, rows * sizeof (candidate.row[0]))) {
 			return *op;
 		}
 	}
@@ -273,7 +275,7 @@ static RStrBuf *mba_affine(const MbaState *state, const MbaValue *value, const c
 	if (ops >= original_ops) {
 		return NULL;
 	}
-	for (i = 0; i < MBA_ROWS; i++) {
+	for (i = 0; i < (1 << state->ninputs); i++) {
 		ut64 row = c;
 		for (j = 0; j < state->ninputs; j++) {
 			if (i & (1 << j)) {
@@ -323,20 +325,21 @@ static RStrBuf *mba_result(const MbaState *state, const MbaValue *value, const c
 	}
 	int i, j;
 	for (i = 0; i < state->ninputs; i++) {
-		const MbaValue x = mba_input (i, mask);
-		if (!memcmp (value->row, x.row, sizeof (x.row))) {
+		const int rows = 1 << state->ninputs;
+		const MbaValue x = mba_input (i, mask, rows);
+		if (!memcmp (value->row, x.row, rows * sizeof (x.row[0]))) {
 			return r_strbuf_newf ("%s,%s,=", state->inputs[i], reg);
 		}
 		for (j = 0; j < state->ninputs; j++) {
-			const MbaValue y = mba_input (j, mask);
-			const char op = mba_match (value, &x, &y, mask);
+			const MbaValue y = mba_input (j, mask, rows);
+			const char op = mba_match (value, &x, &y, mask, rows);
 			if (op) {
 				return r_strbuf_newf ("%s,%s,%c,%s,=", state->inputs[i], state->inputs[j], op, reg);
 			}
 		}
 		const ut64 k = value->kind == MBA_MASKED && !value->row[0]? value->row[1 << i]: value->row[0];
-		const MbaValue literal = mba_literal (k);
-		const char op = mba_match (value, &x, &literal, mask);
+		const MbaValue literal = mba_literal (k, rows);
+		const char op = mba_match (value, &x, &literal, mask, rows);
 		if (op) {
 			return r_strbuf_newf ("%s,0x%"PFMT64x",%c,%s,=", state->inputs[i], k, op, reg);
 		}
@@ -351,11 +354,14 @@ static RStrBuf *mba_slice(MbaState *state, ut16 root, const char *reg) {
 		return NULL;
 	}
 	bool live[MBA_NODES] = {0};
-	int i, ops = 0;
+	int i, ops = 0, inputs = 0;
 	live[root] = true;
 	for (i = root; i > 0; i--) {
 		if (live[i]) {
 			const MbaNode *n = &state->nodes[i];
+			if (n->op == 'i' && ++inputs > MBA_INPUTS) {
+				return NULL;
+			}
 			if (n->a) {
 				live[n->a] = true;
 				live[n->b] = true;
@@ -366,6 +372,7 @@ static RStrBuf *mba_slice(MbaState *state, ut16 root, const char *reg) {
 	if (ops < 2) {
 		return NULL;
 	}
+	const int rows = 1 << inputs;
 	MbaValue values[MBA_NODES];
 	for (i = 1; i <= root; i++) {
 		if (!live[i]) {
@@ -376,10 +383,10 @@ static RStrBuf *mba_slice(MbaState *state, ut16 root, const char *reg) {
 			if (state->ninputs == MBA_INPUTS) {
 				return NULL;
 			}
-			values[i] = mba_input (state->ninputs, state->mask);
+			values[i] = mba_input (state->ninputs, state->mask, rows);
 			state->inputs[state->ninputs++] = n->input;
 		} else if (n->op == 'n') {
-			values[i] = mba_literal (n->literal & state->mask);
+			values[i] = mba_literal (n->literal & state->mask, rows);
 		} else {
 			values[i] = values[n->a];
 			if (n->op == '<') {
@@ -387,9 +394,9 @@ static RStrBuf *mba_slice(MbaState *state, ut16 root, const char *reg) {
 				if (state->nodes[n->a].op != 'n' || state->nodes[n->a].literal >= 64) {
 					return NULL;
 				}
-				values[i] = mba_literal (state->nodes[n->a].literal);
+				values[i] = mba_literal (state->nodes[n->a].literal, rows);
 			}
-			if (!mba_binary (&values[i], &values[n->b], n->op, state->mask)) {
+			if (!mba_binary (&values[i], &values[n->b], n->op, state->mask, rows)) {
 				return NULL;
 			}
 		}
@@ -407,8 +414,10 @@ static ut16 operand_value(MbaState *state, MbaOperand op) {
 }
 
 R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *reg) {
-	// The bounded straight-line front end never interprets control flow or memory.
-	if (strchr (expr, '[') || strchr (expr, '{')) {
+	// Control flow is outside this straight-line slice. Scalar memory values
+	// below remain opaque: only normal-completion register results independent
+	// of all loads can be simplified; no memory effects or faults are claimed.
+	if (strchr (expr, '{')) {
 		return NULL;
 	}
 	MbaState state = { .gprs = r_reg_regset_get (regs, R_REG_TYPE_GPR), .nnodes = 1,
@@ -478,6 +487,57 @@ R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *
 				return NULL;
 			}
 			depth -= 2;
+			continue;
+		}
+		// Existing scalar ESIL peek/poke stack effects. Never reuse or equate
+		// two loads, even at the same address; memory aliasing is not analyzed.
+		if (len == 3 && ch == '[' && token.a[2] == ']' && strchr ("12348", token.a[1])) {
+			if (!depth) {
+				return NULL;
+			}
+			stack[depth - 1] = (MbaOperand){0};
+			continue;
+		}
+		if (len == 4 && ch == '=' && token.a[1] == '[' && token.a[3] == ']'
+				&& strchr ("12348", token.a[2])) {
+			if (depth < 2) {
+				return NULL;
+			}
+			depth -= 2;
+			continue;
+		}
+		// Unknown pure results may be dropped from the target slice. No control,
+		// memory or potentially trapping division/modulo operation is ignored.
+		if (r_strs_equals_str (token, ">>") || r_strs_equals_str (token, "LSR")
+				|| r_strs_equals_str (token, "ASR") || r_strs_equals_str (token, "ROR")
+				|| r_strs_equals_str (token, "ROL") || r_strs_equals_str (token, "<")
+				|| r_strs_equals_str (token, ">") || r_strs_equals_str (token, "<=")
+				|| r_strs_equals_str (token, ">=")) {
+			if (depth < 2) {
+				return NULL;
+			}
+			depth--;
+			stack[depth - 1] = (MbaOperand){0};
+			continue;
+		}
+		if (r_strs_equals_str (token, "NUM")) {
+			if (!depth) {
+				return NULL;
+			}
+			stack[depth - 1] = (MbaOperand){ .value = operand_value (&state, stack[depth - 1]) };
+			continue;
+		}
+		if (r_strs_equals_str (token, "SWAP") || r_strs_equals_str (token, "ROT")) {
+			int n = *token.a == 'S'? 2: 3;
+			if (depth < n) {
+				return NULL;
+			}
+			const MbaOperand first = stack[depth - n];
+			int j;
+			for (j = depth - n; j < depth - 1; j++) {
+				stack[j] = stack[j + 1];
+			}
+			stack[depth - 1] = first;
 			continue;
 		}
 		if (r_strs_equals_str (token, "POP")) {
