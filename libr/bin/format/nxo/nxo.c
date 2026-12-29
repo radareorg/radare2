@@ -36,13 +36,17 @@ const char *fileType(const ut8 *buf) {
 }
 
 static void walkSymbols(RBuffer *buf, RBinNXOObj *bin, ut64 symtab, ut64 strtab, ut64 strtab_size, ut64 relplt, ut64 baddr) {
+	const ut64 bsize = r_buf_size (buf);
 	int i, import = 0;
-	for (i = 8; i < 99999; i++) {
+	for (i = 8; i < 99999 && symtab < bsize && i + 20 <= bsize - symtab; i++) {
 		ut64 addr = r_buf_read_le64_at (buf, symtab + i);
 		ut64 size = r_buf_read_le64_at (buf, symtab + i + 8);
 		i += 16; // NULL, NULL
 		ut64 name = r_buf_read_le32_at (buf, symtab + i);
 		//ut64 type = r_buf_read_le32_at (buf, symtab + i + 4);
+		if ((strtab_size && name >= strtab_size) || strtab >= bsize || name >= bsize - strtab) {
+			break;
+		}
 		char *symName = readString (buf, strtab + name);
 		if (!symName) {
 			break;
@@ -62,13 +66,14 @@ static void walkSymbols(RBuffer *buf, RBinNXOObj *bin, ut64 symtab, ut64 strtab,
 			imp->ordinal = RVecRBinImport_length (&bin->imports_list) - 1;
 			sym->is_imported = true;
 			sym->name = r_bin_name_new_from (symName); /* owns symName */
-			sym->paddr = pltSym - 8;
-			sym->vaddr = sym->paddr + baddr;
+			const bool has_plt = pltSym != UT64_MAX && pltSym >= 8;
+			sym->vaddr = has_plt? pltSym - 8 + baddr: UT64_MAX;
+			sym->paddr = has_plt && pltSym - 8 < bsize? pltSym - 8: UT64_MAX;
 			// eprintf ("f sym.imp.%s = 0x%"PFMT64x"\n", r_bin_name_tostring (sym->name), pltSym - 8);
 		} else {
 			sym->name = r_bin_name_new_from (symName); /* owns symName */
-			sym->paddr = addr;
-			sym->vaddr = sym->paddr + baddr;
+			sym->paddr = addr < bsize? addr: UT64_MAX;
+			sym->vaddr = addr + baddr;
 			// eprintf ("f sym.%s %"PFMT64u "0x%"PFMT64x"\n", r_bin_name_tostring (sym->name), size, addr);
 		}
 		i += 8 - 1;

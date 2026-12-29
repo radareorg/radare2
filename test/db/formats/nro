@@ -34,3 +34,58 @@ paddr      vaddr      phaddr     vhaddr     type
 fb031eaa01000094dc2302d1f90300aafa0301aae0100090c11100d00000199121e02191210000cb211c009121f07d92
 EOF
 RUN
+
+NAME=nro: symbol walk stops at the end of the symbol table
+FILE=malloc://600
+CMDS=<<EOF
+wx 28 @ 0x4
+wx 4e524f30 @ 0x10
+wx 4d4f4430 @ 0x28
+wx 64 @ 0x40
+wx f0ffff7f @ 0x9c
+wx 5401000000000000e001 @ 0xec
+wx 41414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141 @ 0x154
+obf
+is~?AAAA
+is~?
+EOF
+EXPECT=<<EOF
+4
+6
+EOF
+RUN
+
+NAME=nro: MOD0 offset near UT32_MAX is rejected
+FILE=malloc://128
+CMDS=<<EOF
+wx f8ffffff @ 0x4
+wx 4e524f300000000080 @ 0x10
+obf
+iS,name/cols/name,:quiet
+EOF
+EXPECT=<<EOF
+header header
+text   text
+ro     ro
+data   data
+EOF
+RUN
+
+NAME=nro: mod0 size is limited to the file
+FILE=malloc://600
+CMDS=<<EOF
+wx 28 @ 0x4
+wx 4e524f30 @ 0x10
+wx 4d4f44300000ffff @ 0x28
+wx 64 @ 0x40
+wx 5401000000000000e001 @ 0xec
+wx 5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a @ 0x154
+wx 10 @ 0x1e9
+wx ffff @ 0x212
+obf
+iS,name/eq/mod0,name/cols/paddr/size,:quiet
+EOF
+EXPECT=<<EOF
+mod0 0x00000028 0x230
+EOF
+RUN
