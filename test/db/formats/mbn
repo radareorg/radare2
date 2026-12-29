@@ -1,0 +1,17 @@
+NAME=mbn: sections and entry stay inside the file
+FILE=malloc://64
+CMDS=<<EOF
+wx 0100000003 @ 0x0
+wx 100000400000000020000000100000ffff0e00001000000001 @ 0xd
+obf
+iS,name/cols/paddr/size,:quiet
+?e --
+ie,type/cols/paddr/vaddr,:quiet
+EOF
+EXPECT=<<EOF
+text 0x00000028 0x18
+sign 0x00000000 0x40
+--
+program ---------- 0x00003028
+EOF
+RUN

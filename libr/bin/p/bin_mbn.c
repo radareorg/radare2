@@ -91,14 +91,27 @@ static RList *entries(RBinFile *bf) {
 			r_list_free(ret);
 			return NULL;
 		}
-		ptr->paddr = 40 + h.code_pa;
+		ptr->paddr = 40ULL + h.code_pa;
 		ptr->vaddr = 40 + h.code_pa + h.vaddr;
 	} else {
-		ptr->paddr = 40 + sbl->code_pa;
+		ptr->paddr = 40ULL + sbl->code_pa;
 		ptr->vaddr = 40 + sbl->code_pa + sbl->vaddr;
+	}
+	if (ptr->paddr >= r_buf_size (bf->buf)) {
+		ptr->paddr = UT64_MAX;
 	}
 	r_list_append (ret, ptr);
 	return ret;
+}
+
+// keep the file range of every section inside the file
+static void clamp_sections(RBinFile *bf) {
+	const ut64 file_size = r_buf_size (bf->buf);
+	RBinSection *s;
+	R_VEC_FOREACH (&bf->bo->sections_vec, s) {
+		s->paddr = R_MIN (s->paddr, file_size);
+		s->size = R_MIN (s->size, file_size - s->paddr);
+	}
 }
 
 static bool sections_vec(RBinFile *bf) {
@@ -146,6 +159,7 @@ static bool sections_vec(RBinFile *bf) {
 		ptr->has_strings = true;
 		ptr->add = true;
 	}
+	clamp_sections (bf);
 	return true;
 }
 
