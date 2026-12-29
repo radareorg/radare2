@@ -1682,6 +1682,49 @@ static void emit_func_decl(KVCParser *kvc, const char *fn, const char *fr, RStrs
 	r_strbuf_appendf (kvc->sb, "func.%s.ret=%s\n", fn, fr);
 }
 
+// returns NULL if s does not start with a complete __attribute__((...))
+static const char *c_attribute_end(RStrs s) {
+	if (!r_strs_startswith (s, "__attribute__")) {
+		return NULL;
+	}
+	s.a += strlen ("__attribute__");
+	r_strs_skip_chars (&s, " \t\n\r\v\f");
+	if (r_strs_empty (s) || *s.a != '(') {
+		return NULL;
+	}
+	s.a++;
+	const char *end = scan_toplevel (s, ')');
+	return end? end + 1: NULL;
+}
+
+// The delimiter set includes '_' to find attributes without scanning twice.
+static const char *find_outside_attributes(RStrs s, const char *set) {
+	while ((s.a = r_strs_find_any (s, set)) && *s.a == '_') {
+		const char *end = c_attribute_end (s);
+		s.a = end? end: s.a + 1;
+	}
+	return s.a;
+}
+
+static char *type_without_attributes(RStrs s) {
+	const RStrs attr = R_STRS_LIT ("__attribute__");
+	const char *p = r_strs_find_strs (s, attr);
+	if (!p) {
+		return collapse_whitespace (s);
+	}
+	RStrBuf sb = {0};
+	do {
+		const char *end = c_attribute_end (r_strs_new (p, s.b));
+		const char *next = end? end: p + r_strs_len (attr);
+		r_strbuf_append_n (&sb, s.a, (end? p: next) - s.a);
+		s.a = next;
+	} while ((p = r_strs_find_strs (s, attr)));
+	r_strbuf_append_n (&sb, s.a, r_strs_len (s));
+	char *type = collapse_whitespace (r_strs_from (r_strbuf_get (&sb)));
+	r_strbuf_fini (&sb);
+	return type;
+}
+
 static bool parse_function(KVCParser *kvc) {
 	parse_attributes (kvc);
 	bool is_static = false;
@@ -1734,10 +1777,12 @@ static bool parse_function(KVCParser *kvc) {
 		free (fr);
 		return true;
 	}
-	if (!skip_until (kvc, '(')) {
+	const char *open = find_outside_attributes (kvc->s, "(_");
+	if (!open) {
 		kvc_error (kvc, "Cannot find ( in function definition");
 		return false;
 	}
+	kvc_skipn (kvc, open - kvc->s.a);
 	fun_name.b = kvc->s.a;
 	if (!capture_paren_group (kvc, &fun_parm)) {
 		kvc_error (kvc, "Cannot find ) in function definition");
@@ -1750,11 +1795,28 @@ static bool parse_function(KVCParser *kvc) {
 	}
 	skip_ws (kvc);
 	char *fn = r_strs_tostring (fun_name);
-	char *fr = collapse_whitespace (fun_rtyp);
+	char *fr = type_without_attributes (fun_rtyp);
 	emit_func_decl (kvc, fn, fr, fun_parm, is_static);
 	free (fn);
 	free (fr);
 	return true;
+}
+
+// tells `struct foo *bar(int);` from a struct, union or enum definition
+static bool is_tagged_function(RStrs s) {
+	const char *spaces = " \t\n\r\v\f";
+	const RStrs tag = r_strs_take_ident (&s);
+	if (!r_strs_equals_str (tag, "struct") && !r_strs_equals_str (tag, "union") && !r_strs_equals_str (tag, "enum")) {
+		return false;
+	}
+	r_strs_skip_chars (&s, spaces);
+	if (r_strs_empty (r_strs_take_ident (&s))) {
+		return false;
+	}
+	r_strs_skip_chars (&s, spaces);
+	const char *p = find_outside_attributes (s, "({;=_");
+	// with the '(' right after the tag, as in `struct foo (*fp)(int);`, it is a variable
+	return p && *p == '(' && p > s.a;
 }
 
 static void kvcparser_init(KVCParser *kvc, const char *data) {
@@ -1852,7 +1914,7 @@ R_IPI char *kvc_parse(const char *header_content, int ptr_size, char **errmsg) {
 		}
 		const char *word = kvc_peekn (kvc, 6);
 		bool hasparse = false;
-		if (word) {
+		if (word && !is_tagged_function (kvc->s)) {
 #if 1
 			hasparse = tryparse (kvc, word, "typedef", parse_typedef);
 			hasparse |= tryparse (kvc, word, "struct", parse_struct);

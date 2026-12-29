@@ -2352,6 +2352,66 @@ char type (int a, char **b);
 EOF
 RUN
 
+NAME=afs with a pointer return type
+FILE=malloc://16
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx c3
+af mammal_name
+'afs const char *mammal_name(int id)
+afs
+'afs char **mammal_name(int id)
+afs
+'afs struct mammal *mammal_name(int id)
+afs
+afl~[3]
+EOF
+EXPECT=<<EOF
+const char * mammal_name (int id);
+char ** mammal_name (int id);
+struct mammal * mammal_name (int id);
+mammal_name
+EOF
+RUN
+
+NAME=td functions returning struct, union and enum types
+FILE=malloc://16
+CMDS=<<EOF
+'td struct mammal { int age; }; struct mammal *mammal_new(int age); enum kind { DOG, CAT }; enum kind mammal_kind(struct mammal *m); union num mammal_num(void); struct late { int x; } __attribute__((packed)); struct fwd; int mammal_age(int id);
+tk~^func.mammal_~ret
+tk~^mammal=
+tk~^kind=
+tk~^late=
+EOF
+EXPECT=<<EOF
+func.mammal_age.ret=int
+func.mammal_kind.ret=enum kind
+func.mammal_new.ret=struct mammal *
+func.mammal_num.ret=union num
+mammal=struct
+kind=enum
+late=struct
+EOF
+RUN
+
+NAME=td functions with attributes in the return type
+FILE=malloc://16
+CMDS=<<EOF
+'td struct foo { int a; }; struct foo __attribute__((packed)) *attr_bar(int id); struct foo *__attribute__((__cdecl__)) attr_baz(int id); int __attribute__((noinline, aligned(8))) attr_qux(int id); struct def __attribute__((packed)) { char c; int d; }; struct fwd __attribute__((packed)); int attr_last(int id);
+tk~^func.attr_~ret
+tk~^struct.def.
+EOF
+EXPECT=<<EOF
+func.attr_bar.ret=struct foo *
+func.attr_baz.ret=struct foo *
+func.attr_last.ret=int
+func.attr_qux.ret=int
+struct.def.@.packed=true
+struct.def.c=char,0,0
+struct.def.d=int,1,0
+EOF
+RUN
+
 # merged: afs sym.imp.*; types afs [before] 2
 NAME=afs fcnname with dots
 FILE=bins/elf/hello_world
