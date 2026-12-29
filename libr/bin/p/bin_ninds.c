@@ -2,6 +2,7 @@
 
 #include <r_bin.h>
 #include "../format/nin/nds.h"
+#include "../i/private.h"
 
 static bool check(RBinFile *bf, RBuffer *b) {
 	ut8 ninlogohead[6];
@@ -41,6 +42,11 @@ static ut64 baddr(RBinFile *bf) {
 	return (ut64)lh->arm9_ram_address;
 }
 
+static ut64 entry_paddr(RBinFile *bf, ut64 vaddr, ut64 paddr, ut64 base, ut64 size) {
+	const ut64 file_size = r_bin_section_size (bf, paddr, size);
+	return vaddr >= base && vaddr - base < file_size? paddr + (vaddr - base): UT64_MAX;
+}
+
 static bool sections_vec(RBinFile *bf) {
 	RVecRBinSection_clear (&bf->bo->sections_vec);
 	struct nds_hdr *lh = (void *)bf->bo->bin_obj;
@@ -50,8 +56,8 @@ static bool sections_vec(RBinFile *bf) {
 	RBinSection *ptr9 = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
 
 	ptr9->name = strdup ("arm9");
-	ptr9->size = lh->arm9_size;
-	ptr9->vsize = lh->arm9_size;
+	ptr9->size = r_bin_section_size (bf, lh->arm9_rom_offset, lh->arm9_size);
+	ptr9->vsize = r_bin_section_vsize32 (lh->arm9_ram_address, lh->arm9_size);
 	ptr9->paddr = lh->arm9_rom_offset;
 	ptr9->vaddr = lh->arm9_ram_address;
 	ptr9->perm = r_str_rwx ("rwx");
@@ -59,8 +65,8 @@ static bool sections_vec(RBinFile *bf) {
 
 	RBinSection *ptr7 = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
 	ptr7->name = strdup ("arm7");
-	ptr7->size = lh->arm7_size;
-	ptr7->vsize = lh->arm7_size;
+	ptr7->size = r_bin_section_size (bf, lh->arm7_rom_offset, lh->arm7_size);
+	ptr7->vsize = r_bin_section_vsize32 (lh->arm7_ram_address, lh->arm7_size);
 	ptr7->paddr = lh->arm7_rom_offset;
 	ptr7->vaddr = lh->arm7_ram_address;
 	ptr7->perm = r_str_rwx ("rwx");
@@ -78,13 +84,13 @@ static RList *entries(RBinFile *bf) {
 		/* ARM9 entry point */
 		RBinAddr *ptr9 = R_NEW0 (RBinAddr);
 		ptr9->vaddr = lh->arm9_entry_address;
-		// ptr9->paddr = lh.arm9_entry_address;
+		ptr9->paddr = entry_paddr (bf, ptr9->vaddr, lh->arm9_rom_offset, lh->arm9_ram_address, lh->arm9_size);
 		r_list_append (ret, ptr9);
 
 		/* ARM7 entry point */
 		RBinAddr *ptr7 = R_NEW0 (RBinAddr);
 		ptr7->vaddr = lh->arm7_entry_address;
-		// ptr7->paddr = lh.arm7_entry_address;
+		ptr7->paddr = entry_paddr (bf, ptr7->vaddr, lh->arm7_rom_offset, lh->arm7_ram_address, lh->arm7_size);
 		r_list_append (ret, ptr7);
 	}
 	return ret;

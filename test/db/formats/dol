@@ -5,3 +5,55 @@ EXPECT=<<EOF
 1
 EOF
 RUN
+
+NAME=DOL: sections and entries stay inside the file
+FILE=bins/dol/oversized-sections.dol
+CMDS=<<EOF
+iS,name/cols/paddr/size/vaddr/vsize,:quiet
+?e --
+ie,type/cols/paddr/vaddr,:quiet
+?e --
+om
+EOF
+EXPECT=<<EOF
+text_0 0x00000100  0x20 0x80003000 0x7fffd000
+text_3 0x00001000   0x0 0x80006000 0x100
+data_0 0x00000110  0x10 0x80004000 0x7fffc000
+bss    0x00000000   0x0 0x80005000 0x40000000
+--
+program 0x00000100 0x80003000
+--
+* 6 fd: 3 +0x00000100 0x80003000 - 0x8000301f r-x r-x fmap.text_0
+- 5 fd: 7 +0x00000000 0x80003020 - 0xffffffff r-x r-x mmap.text_0
+- 4 fd: 6 +0x00000000 0x80006000 - 0x800060ff r-x r-x mmap.text_3
+- 3 fd: 3 +0x00000110 0x80004000 - 0x8000400f r-- r-- fmap.data_0
+- 2 fd: 5 +0x00000000 0x80004010 - 0xffffffff r-- r-- mmap.data_0
+- 1 fd: 4 +0x00000000 0x80005000 - 0xc0004fff rw- rw- mmap.bss
+EOF
+RUN
+
+NAME=DOL: entrypoint outside the file-backed bytes
+FILE=bins/dol/entry-outside.dol
+CMDS=<<EOF
+iS,name/cols/paddr/size/vaddr/vsize,:quiet
+?e --
+ie,type/cols/paddr/vaddr,:quiet
+?e --
+om
+EOF
+EXPECT=<<EOF
+text_0 0x00000100  0x20 0x80003000 0x7fffd000
+text_3 0x00001000   0x0 0x80006000 0x100
+data_0 0x00000110  0x10 0x80004000 0x7fffc000
+bss    0x00000000   0x0 0x80005000 0x40000000
+--
+program ---------- 0x80003040
+--
+- 6 fd: 3 +0x00000100 0x80003000 - 0x8000301f r-x r-x fmap.text_0
+* 5 fd: 7 +0x00000000 0x80003020 - 0xffffffff r-x r-x mmap.text_0
+- 4 fd: 6 +0x00000000 0x80006000 - 0x800060ff r-x r-x mmap.text_3
+- 3 fd: 3 +0x00000110 0x80004000 - 0x8000400f r-- r-- fmap.data_0
+- 2 fd: 5 +0x00000000 0x80004010 - 0xffffffff r-- r-- mmap.data_0
+- 1 fd: 4 +0x00000000 0x80005000 - 0xc0004fff rw- rw- mmap.bss
+EOF
+RUN

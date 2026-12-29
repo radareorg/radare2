@@ -1,0 +1,22 @@
+NAME=FIRM: sections and entries stay inside the file
+FILE=bins/firm/oversized-sections.firm
+CMDS=<<EOF
+iS,name/cols/paddr/size/vaddr/vsize,:quiet
+?e --
+ie,type/cols/paddr/vaddr,:quiet
+?e --
+om
+EOF
+EXPECT=<<EOF
+arm9  0x00000200  0x40 0x08006800 0xf7ff9800
+arm11 0x00000220  0x20 0x1ff80000 0xe0080000
+--
+program 0x00000200 0x08006800
+program 0x00000220 0x1ff80000
+--
+* 4 fd: 3 +0x00000200 0x08006800 - 0x0800683f r-x rwx fmap.arm9
+- 3 fd: 5 +0x00000000 0x08006840 - 0xffffffff rwx rwx mmap.arm9
+- 2 fd: 3 +0x00000220 0x1ff80000 - 0x1ff8001f r-x rwx fmap.arm11
+- 1 fd: 4 +0x00000000 0x1ff80020 - 0xffffffff rwx rwx mmap.arm11
+EOF
+RUN

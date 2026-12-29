@@ -24,6 +24,15 @@ static inline ut64 r_bin_file_get_buffer_offset(RBinFile *bf, ut64 paddr) {
 	return paddr;
 }
 
+static inline ut64 r_bin_section_size(RBinFile *bf, ut64 paddr, ut64 size) {
+	const ut64 file_size = r_buf_size (bf->buf);
+	return paddr < file_size? R_MIN (size, file_size - paddr): 0;
+}
+
+static inline ut64 r_bin_section_vsize32(ut64 vaddr, ut64 vsize) {
+	return vaddr <= UT32_MAX? R_MIN (vsize, (ut64)UT32_MAX + 1 - vaddr): 0;
+}
+
 R_IPI RBinPlugin *r_bin_get_binplugin_any(RBin *bin);
 
 static inline Sdb *open_ordinalsdb(const char *sdbdir, const char *mod) {
