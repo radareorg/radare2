@@ -1141,14 +1141,11 @@ static void emulate_block(PDCState *state, RAnalBlock *bb, HtUP *bytes, const ut
 	}
 	ut8 *buf = ht_up_find (bytes, bb->addr, NULL);
 	if (!buf) {
-		if (state->flow.fcn) {
-			pdc_flow_incomplete (&state->flow);
-		}
 		return;
 	}
-	PdcBlock *block = R_NEW0 (PdcBlock);
+	const bool track = state->flow.bits && !state->flow.incomplete;
+	PdcBlock *block = calloc (1, sizeof (PdcBlock) + (track? sizeof (PdcFlowBlock): 0));
 	block->bb = bb;
-	block->index = state->blocks->count;
 	RVecDisasmOp *ops = state->capture_ops? &block->ops: NULL;
 	if (ops && bb->ninstr > 0) {
 		(void)RVecDisasmOp_reserve (ops, bb->ninstr);
@@ -1160,7 +1157,7 @@ static void emulate_block(PDCState *state, RAnalBlock *bb, HtUP *bytes, const ut
 	r_core_seek (core, bb->addr, true);
 	r_cons_push (cons);
 	RCoreDisasmCapture capture = { .ops = ops, .assembly = state->show_asm };
-	if (state->flow.bits && !state->flow.incomplete) {
+	if (track) {
 		state->flow.effects = &block->effects;
 		capture.on_op = pdc_record_effect;
 		capture.on_reg = pdc_record_reg;
@@ -1181,9 +1178,6 @@ static void emulate_block(PDCState *state, RAnalBlock *bb, HtUP *bytes, const ut
 	r_core_seek (core, oaddr, true);
 	r_config_set_b (core->config, "scr.html", html);
 	if (!ht_up_insert (state->blocks, bb->addr, block)) {
-		if (state->flow.fcn) {
-			pdc_flow_incomplete (&state->flow);
-		}
 		pdc_block_free (&(HtUPKv){ .value = block });
 	}
 }

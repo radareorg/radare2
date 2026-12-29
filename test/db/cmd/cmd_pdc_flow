@@ -387,3 +387,76 @@ EXPECT=<<EOF2
 EOF2
 EXPECT_ERR=
 RUN
+
+NAME=pdc retains an agreed immediate across a predicated write
+FILE=malloc://4096
+ARGS=-a arm -b 32
+CMDS=<<EOF2
+wx 000050e3 0100000a 0a00a0e3 000000ea 0a00a0e3 0a00a003 0710a0e3 770000eb 1eff2fe1
+f sym.imp.pick @ 0x200
+td int pick(int n, int scale);
+af
+pdc~pick (
+wx 14 @ 0x14
+pdc~pick (
+EOF2
+EXPECT=<<EOF2
+    r0 = pick (10, 7)
+    r0 = pick (r0, 7)
+EOF2
+RUN
+
+NAME=pdc distinguishes an unconditional sign conversion from a may-write
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+wx 85ff7407 b807000000 eb05 b807000000 4898 4889c7 be07000000 e8e1010000 c3
+f sym.imp.pick @ 0x200
+td int pick(long n, int scale);
+af
+pdc~pick (
+wx 08 @ 0xc
+pdc~pick (
+wx ffffffff @ 5
+wx ffffffff @ 0xc
+pdc~pick (
+EOF2
+EXPECT=<<EOF2
+    rax = pick (7, 7)
+    rax = pick (rdi, 7)
+    rax = pick (-1, 7)
+EOF2
+RUN
+
+NAME=pdc does not equate MOVK immediates that preserve different register bits
+FILE=malloc://4096
+ARGS=-a arm -b 64
+CMDS=<<EOF2
+wx 800000b4 400180d2 2000a0f2 03000014 800280d2 2000a0f2 e10080d2 79000094 c0035fd6
+f sym.imp.pick @ 0x200
+td int pick(long n, int scale);
+af
+pdc~pick (
+EOF2
+EXPECT=<<EOF2
+    x0 = pick (x0, 7)
+EOF2
+RUN
+
+NAME=pdc propagates ambiguity through a shared MOVK but retains agreed inputs
+FILE=malloc://4096
+ARGS=-a arm -b 64
+CMDS=<<EOF2
+wx 600000b4 400180d2 02000014 800280d2 2000a0f2 e10080d2 7a000094 c0035fd6
+f sym.imp.pick @ 0x200
+td int pick(long n, int scale);
+af
+pdc~pick (
+wx 400180d2 @ 0xc
+pdc~pick (
+EOF2
+EXPECT=<<EOF2
+    x0 = pick (x0, 7)
+    x0 = pick (0x1000a, 7)
+EOF2
+RUN

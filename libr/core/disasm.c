@@ -85,6 +85,7 @@ typedef struct r_disasm_state_t {
 	RCore *core;
 	RCoreDisasmCapture *capture;
 	bool capture_regs;
+	bool observe_regs;
 	// char str[1024];
 	bool immtrim;
 	bool immstr;
@@ -6549,7 +6550,7 @@ static void ds_print_esil_anal(RDisasmState *ds) {
 			pj_ko (ds->pj, "esil");
 			pj_ks (ds->pj, "expr", esilstr);
 		}
-		ds->capture_regs = ds->capture && ds->capture->on_reg;
+		ds->capture_regs = ds->observe_regs;
 		r_esil_parse (esil, esilstr);
 		ds->capture_regs = false;
 		if (ds->pj) {
@@ -7739,9 +7740,10 @@ toro:
 			// inc = ds->asmop.payload + (ds->asmop.payload % ds->core->rasm->dataalign);
 			continue;
 		}
+		ds->observe_regs = false;
 		if (capture && decoded) {
 			if (capture->on_op) {
-				capture->on_op (capture->user, core->anal, &ds->analop);
+				ds->observe_regs = capture->on_op (capture->user, core->anal, &ds->analop) && capture->on_reg;
 			}
 			if (capture->ops) {
 				ds_capture_op (ds, capture->ops, capture->assembly);
