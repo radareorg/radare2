@@ -3967,3 +3967,39 @@ EXPECT=<<EOF
 0x00000c00
 EOF
 RUN
+
+NAME=bextr extracts a bit field
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+aei
+aeim
+wx c4e2f0f7c3c4e270f7c3
+ar rbx=0x123456789abcdef0
+ar rcx=0x1008
+aes
+ar rax
+ar zf
+ar rcx=0x4004
+aepc 0
+aes
+ar rax
+ar rcx=0x0840
+aepc 0
+aes
+ar rax
+ar zf
+ar rcx=0xff1c
+aepc 5
+aes
+ar rax
+EOF
+EXPECT=<<EOF
+0x0000bcde
+0x00000000
+0x123456789abcdef
+0x00000000
+0x00000001
+0x00000009
+EOF
+RUN

@@ -523,3 +523,21 @@ EXPECT=<<EOF
 0x00000001
 EOF
 RUN
+
+NAME=xlatb wraps the address at 64k
+FILE=malloc://512
+ARGS=-a x86 -b 16
+CMDS=<<EOF
+aei
+aeim
+wx d7
+wx 5a @ 0x5
+ar ax=0x3306
+ar bx=0xffff
+aes
+ar ax
+EOF
+EXPECT=<<EOF
+0x0000335a
+EOF
+RUN

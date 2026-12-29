@@ -2841,3 +2841,92 @@ EXPECT=<<EOF
 0x00000040
 EOF
 RUN
+
+NAME=aaa and aas carry into ah
+FILE=malloc://512
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+aei
+aeim
+wx 373f
+ar eax=0x03fc
+ar eflags=0
+aepc 0
+aes
+ar eax
+ar eax=0x0502
+ar eflags=0x10
+aepc 1
+aes
+ar eax
+ar eflags
+EOF
+EXPECT=<<EOF
+0x00000502
+0x0000030c
+0x00000011
+EOF
+RUN
+
+NAME=daa and das adjust packed bcd
+FILE=malloc://512
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+aei
+aeim
+wx 27
+ar eax=0x9b
+ar eflags=0
+aepc 0
+aes
+ar eax
+ar eflags
+ar eax=0x12
+ar eflags=0x10
+aepc 0
+aes
+ar eax
+ar eflags
+wx 2f
+ar eax=0x9b
+ar eflags=0
+aepc 0
+aes
+ar eax
+ar eflags
+ar eax=0x03
+ar eflags=0x10
+aepc 0
+aes
+ar eax
+ar eflags
+EOF
+EXPECT=<<EOF
+0x00000001
+0x00000011
+0x00000018
+0x00000014
+0x00000035
+0x00000015
+0x000000fd
+0x00000091
+EOF
+RUN
+
+NAME=xlatb loads al from the table at ebx
+FILE=malloc://512
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+aei
+aeim
+wx d7
+wx 5a @ 0x105
+ar eax=0x11223305
+ar ebx=0x100
+aes
+ar eax
+EOF
+EXPECT=<<EOF
+0x1122335a
+EOF
+RUN
