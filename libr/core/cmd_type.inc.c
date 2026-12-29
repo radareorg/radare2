@@ -1814,8 +1814,15 @@ static bool print_link_json_cb(void *p, const char *k, const char *v) {
 }
 
 static bool print_link_r_cb(void *p, const char *k, const char *v) {
+	// the address is parsed and printed as a number, the name is a literal script line
+	char *end = NULL;
+	const ut64 at = strtoull (k + strlen ("link."), &end, 16);
+	if (*end || strpbrk (v, "\r\n")) {
+		R_LOG_ERROR ("Invalid type link entry skipped");
+		return true;
+	}
 	TypePrintCtx *ctx = p;
-	return append_cmdf (&ctx->output, "tl %s = 0x%s", v, k + strlen ("link."));
+	return append_cmdf (&ctx->output, "tl %s = 0x%08"PFMT64x, v, at);
 }
 
 static bool print_link_readable_cb(void *p, const char *k, const char *v) {
