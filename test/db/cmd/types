@@ -1573,19 +1573,16 @@ ts~A,B,C,D
 EOF
 EXPECT=<<EOF
 'pf f num
-'pf dF num num2
+'pf d[4].F num num2
 'pf c ch
 ----
 struct.A=num
 struct.A.num=float,0,0
 struct.B=num,num2
 struct.B.num=int,0,0
-struct.B.num.meta=0
-struct.B.num2=double,4,0
-struct.B.num2.meta=0
+struct.B.num2=double,8,0
 struct.C=ch
 struct.C.ch=char,0,0
-struct.C.ch.meta=0
 typedef.B=struct B
 typedef.C=struct C
 
@@ -1593,6 +1590,58 @@ A
 B
 C
 D
+EOF
+RUN
+
+NAME=td struct member offsets
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+'td struct Ints { uint8_t a; uint8_t b; uint16_t c; uint64_t d; unsigned char e; bool f; unsigned short g; };
+'td struct Grid { char id; int cells[2][3]; const char name[2][4]; double scale; };
+tk~struct.Ints.
+tk~struct.Grid.
+tss Grid
+EOF
+EXPECT=<<EOF
+struct.Ints.a=uint8_t,0,0
+struct.Ints.b=uint8_t,1,0
+struct.Ints.c=uint16_t,2,0
+struct.Ints.d=uint64_t,8,0
+struct.Ints.e=unsigned char,16,0
+struct.Ints.f=bool,17,0
+struct.Ints.g=unsigned short,18,0
+struct.Grid.cells=int,4,6
+struct.Grid.id=char,0,0
+struct.Grid.name=const char,28,8
+struct.Grid.scale=double,40,0
+48
+EOF
+RUN
+
+NAME=td typedef struct member offsets
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+'td typedef struct { char name[16]; int id; double score; } User;
+'td typedef struct Ops { char c; int (*open)(char *path); short s[3]; int fd; } Ops_t;
+'td typedef union { int i; char raw[2][8]; } Val;
+tk~struct.User.
+tk~struct.Ops.
+tk~union.Val.
+tss User
+EOF
+EXPECT=<<EOF
+struct.User.id=int,16,0
+struct.User.name=char,0,16
+struct.User.score=double,24,0
+struct.Ops.c=char,0,0
+struct.Ops.fd=int,24,0
+struct.Ops.open=Ops.open,8,0
+struct.Ops.s=short,16,3
+union.Val.i=int,0,0
+union.Val.raw=char,0,16
+32
 EOF
 RUN
 

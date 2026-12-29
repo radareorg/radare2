@@ -447,6 +447,30 @@ static const char *array_suffix_start(RStrs s) {
 	return (start && !depth)? start: s.b - 1;
 }
 
+// number of elements declared by "[2][3]", -1 when there is no dimension
+static int array_count(RStrs dims) {
+	ut64 count = 1;
+	bool found = false;
+	while (!r_strs_empty (dims)) {
+		const char *close = r_strs_findc (dims, ']');
+		if (!close) {
+			R_LOG_ERROR ("Missing ] in struct field dimension");
+			break;
+		}
+		char *dim = r_strs_tostring (r_strs_new (dims.a + 1, close));
+		if (R_STR_ISNOTEMPTY (dim)) {
+			found = true;
+			if (r_mul_overflow (count, r_num_math (NULL, dim), &count) || count > ST32_MAX) {
+				R_LOG_ERROR ("Struct field dimension is too large");
+				count = 0;
+			}
+		}
+		free (dim);
+		dims.a = close + 1;
+	}
+	return found? (int)count: -1;
+}
+
 static void token_typename(RStrs *fun_rtyp, RStrs *fun_name) {
 	fun_rtyp->b = fun_name->b;
 	token_trim_semi (fun_rtyp);
@@ -486,21 +510,37 @@ static void token_typename(RStrs *fun_rtyp, RStrs *fun_name) {
 	}
 }
 
-R_IPI int kvc_type_size(const char *name, int dimension, int ptr_size) {
+// bytes taken by a scalar type, 0 if the name is not known
+static int kvc_scalar_size(const char *name, int ptr_size) {
 	if (strchr (name, '*')) {
-		return ptr_size * dimension;
+		return ptr_size;
 	}
-	if (!strcmp (name, "char") || r_str_endswith (name, "8")) {
-		return 1 * dimension;
+	const char *space;
+	while ((space = strchr (name, ' ')) && R_STR_STARTSWITH_ANY (name, "const ", "volatile ", "unsigned ", "signed ")) {
+		name = space + 1;
 	}
-	if (!strcmp (name, "short") || r_str_endswith (name, "16")) {
-		return 2 * dimension;
+	if (R_STR_CMP_ANY (name, "char", "bool", "_Bool") || r_str_endswith (name, "8") || r_str_endswith (name, "int8_t")) {
+		return 1;
 	}
-	if (!strcmp (name, "long long") || !strcmp (name, "double") || r_str_endswith (name, "64")) {
-		return 8 * dimension;
+	if (R_STR_CMP_ANY (name, "short", "short int") || r_str_endswith (name, "16") || r_str_endswith (name, "int16_t")) {
+		return 2;
 	}
-	if (r_str_startswith (name, "int") || !strcmp (name, "float") || !strcmp (name, "long")) {
-		return 4 * dimension;
+	if (R_STR_CMP_ANY (name, "long long", "long long int", "double") || r_str_endswith (name, "64") || r_str_endswith (name, "int64_t")) {
+		return 8;
+	}
+	if (R_STR_CMP_ANY (name, "size_t", "ssize_t", "intptr_t", "uintptr_t")) {
+		return ptr_size;
+	}
+	if (R_STR_CMP_ANY (name, "unsigned", "signed", "long", "float") || r_str_startswith (name, "int") || r_str_endswith (name, "int32_t")) {
+		return 4;
+	}
+	return 0;
+}
+
+R_IPI int kvc_type_size(const char *name, int dimension, int ptr_size) {
+	const int size = kvc_scalar_size (name, ptr_size);
+	if (size > 0) {
+		return size * dimension;
 	}
 	if (dimension > 1) {
 		return dimension;
@@ -509,19 +549,8 @@ R_IPI int kvc_type_size(const char *name, int dimension, int ptr_size) {
 }
 
 R_IPI int kvc_type_align(const char *name, int ptr_size) {
-	if (strchr (name, '*')) {
-		return ptr_size;
-	}
-	if (!strcmp (name, "char") || r_str_endswith (name, "8")) {
-		return 1;
-	}
-	if (!strcmp (name, "short") || r_str_endswith (name, "16")) {
-		return 2;
-	}
-	if (!strcmp (name, "long long") || !strcmp (name, "double") || r_str_endswith (name, "64")) {
-		return 8;
-	}
-	return 4;
+	const int size = kvc_scalar_size (name, ptr_size);
+	return size > 0? size: 4;
 }
 
 static int kvc_typesize(KVCParser *kvc, const char *name, int dimension) {
@@ -698,6 +727,8 @@ static char *lookahead_alias_after_brace(KVCParser *kvc, const char *anon_prefix
 }
 
 static bool split_fnptr_decl(RStrs full, RStrs *name, RStrs *args, char **ret);
+static void read_struct_pack(KVCParser *kvc);
+static bool parse_members(KVCParser *kvc, RAnalBaseType *bt, const char *type, const char *sn);
 
 static bool parse_typedef(KVCParser *kvc, const char *unused) {
 	skip_spaces (kvc);
@@ -728,6 +759,7 @@ static bool parse_typedef(KVCParser *kvc, const char *unused) {
 		}
 		kvc_getch (kvc);
 		char *struct_tag = has_tag? r_strs_tostring (tag): lookahead_alias_after_brace (kvc, "anon_struct");
+		read_struct_pack (kvc);
 		apply_attributes (kvc, "struct", struct_tag);
 		RAnalBaseType *bt = r_anal_base_type_new (R_ANAL_BASE_TYPE_KIND_STRUCT);
 		if (!bt) {
@@ -735,107 +767,10 @@ static bool parse_typedef(KVCParser *kvc, const char *unused) {
 			return false;
 		}
 		bt->name = strdup (struct_tag);
-		int off = 0;
-		while (true) {
-			skip_spaces (kvc);
-			if (kvc_peek (kvc, 0) == '}') {
-				kvc_getch (kvc); // Consume '}'
-				break;
-			}
-			parse_attributes (kvc);
-			skip_spaces (kvc);
-			RStrs member_type = { 0 };
-			RStrs member_name = { 0 };
-			RStrs member_dimm = { 0 };
-			// parse member type token up to semicolon
-			member_type.a = kvc->s.a;
-			member_type.b = scan_to_semicolon (kvc, false);
-			if (!member_type.b) {
-				kvc_error (kvc, "Missing semicolon in struct member");
-				r_anal_base_type_free (bt);
-				free (struct_tag);
-				return false;
-			}
-			if (member_type.a == member_type.b) {
-				kvc_getch (kvc);
-				break;
-			}
-			member_name = member_type;
-			token_typename (&member_type, &member_name);
-#if 1
-			kvc_getch (kvc); // Skip the semicolon
-			parse_trailing_attributes (kvc); // Handle trailing /// comments on same line
-#else
-			// Handle trailing C-style __attribute__ before semicolon
-			skip_spaces (kvc);
-			while (parse_c_attributes (kvc)) {
-				skip_spaces (kvc);
-			}
-			if (kvc_peek (kvc, 0) == ';') {
-				kvc_getch (kvc);
-			} else {
-				kvc_error (kvc, "Expected ';' after struct field");
-				return false;
-			}
-#endif
-			r_strs_trim (&member_type);
-			// Handle possible array dimensions (e.g. "[10]"):
-			// Handle possible array dimensions (e.g. "[10]"):
-			const char *bracket = r_strs_findc (member_name, '[');
-			if (bracket) {
-				// Extract dimension and adjust member name to exclude brackets
-				member_dimm.a = bracket + 1;
-				member_dimm.b = member_name.b;
-				// Set name end to bracket start (exclusive) to include full name
-				member_name.b = bracket;
-				const char *close = r_strs_findc (member_dimm, ']');
-				if (close) {
-					member_dimm.b = close;
-				} else {
-					r_anal_base_type_free (bt);
-					free (struct_tag);
-					kvc_error (kvc, "Missing ] in struct member dimension");
-					return false;
-				}
-			}
-			char *mt = collapse_whitespace (member_type);
-			char *mn = r_strs_tostring (member_name);
-			char *md = r_strs_tostring (member_dimm);
-			if (!*mn) {
-				free (mt);
-				free (mn);
-				free (md);
-				R_LOG_ERROR ("struct field parse failed");
-				break;
-			}
-			r_strf_var (full_scope, 512, "%s.%s", struct_tag, mn);
-			// Detect if this field is a function-pointer (direct or via typedef). If so,
-			// skip the generic append here and let the specialized handling emit the
-			// canonical named type and func.<struct>.<member> entries.
-			bool _is_fp_field = r_strs_find_strs (member_type, R_STRS_LIT (" (*"));
-			if (!_is_fp_field) {
-				// check typedefs (mt is a heap string)
-				const char *tdef_local = kvc_lookup_typedef (kvc, mt);
-				if (tdef_local && (strstr (tdef_local, "* (") || strstr (tdef_local, " * ("))) {
-					_is_fp_field = true;
-				}
-			}
-			if (!_is_fp_field) {
-				kvc_basetype_add_member (bt, mn, mt, off, R_STR_ISNOTEMPTY (md)? (int)r_num_math (NULL, md): 0);
-				r_strbuf_appendf (kvc->sb, "struct.%s.%s.meta=0\n", struct_tag, mn);
-				off += kvc_typesize (kvc, mt, 1);
-				apply_attributes (kvc, "struct", full_scope);
-				free (mt);
-				free (mn);
-				free (md);
-				// continue with next field
-				continue;
-			}
-			// function-pointer field: release temporary strings to avoid leaks
-			free (mt);
-			free (mn);
-			free (md);
-			continue;
+		if (!parse_members (kvc, bt, "struct", struct_tag)) {
+			r_anal_base_type_free (bt);
+			free (struct_tag);
+			return false;
 		}
 		// After the closing '}', we expect the typedef alias:
 		skip_spaces (kvc);
@@ -882,6 +817,7 @@ static bool parse_typedef(KVCParser *kvc, const char *unused) {
 		kvc_getch (kvc);
 		char *union_tag = has_tag? r_strs_tostring (tag): lookahead_alias_after_brace (kvc, "anon_union");
 		/* Begin output for the union definition */
+		read_struct_pack (kvc);
 		apply_attributes (kvc, "union", union_tag);
 		RAnalBaseType *bt = r_anal_base_type_new (R_ANAL_BASE_TYPE_KIND_UNION);
 		if (!bt) {
@@ -889,90 +825,10 @@ static bool parse_typedef(KVCParser *kvc, const char *unused) {
 			return false;
 		}
 		bt->name = strdup (union_tag);
-		int off = 0;
-		while (true) {
-			skip_spaces (kvc);
-			if (kvc_peek (kvc, 0) == '}') {
-				kvc_getch (kvc); // Consume '}'
-				break;
-			}
-			parse_attributes (kvc);
-			skip_spaces (kvc);
-			RStrs member_type = { 0 };
-			RStrs member_name = { 0 };
-			RStrs member_dimm = { 0 };
-			// parse member type token up to semicolon
-			member_type.a = kvc->s.a;
-			member_type.b = scan_to_semicolon (kvc, false);
-			if (!member_type.b) {
-				kvc_error (kvc, "Missing semicolon in union member");
-				r_anal_base_type_free (bt);
-				free (union_tag);
-				return false;
-			}
-			if (member_type.a == member_type.b) {
-				kvc_getch (kvc);
-				break;
-			}
-			member_name = member_type;
-			token_typename (&member_type, &member_name);
-			kvc_getch (kvc); // Skip the semicolon
-			parse_trailing_attributes (kvc); // Handle trailing /// comments on same line
-			r_strs_trim (&member_type);
-			// Handle possible array dimensions (e.g. "[10]"):
-			const char *bracket = r_strs_findc (member_name, '[');
-			if (bracket) {
-				// Extract dimension and adjust member name to exclude brackets
-				member_dimm.a = bracket + 1;
-				member_dimm.b = member_name.b;
-				// Set name end to bracket start (exclusive) to include full name
-				member_name.b = bracket;
-				const char *close = r_strs_findc (member_dimm, ']');
-				if (close) {
-					member_dimm.b = close;
-				} else {
-					r_anal_base_type_free (bt);
-					free (union_tag);
-					kvc_error (kvc, "Missing ] in union member dimension");
-					return false;
-				}
-			}
-			char *mt = collapse_whitespace (member_type);
-			char *mn = r_strs_tostring (member_name);
-			char *md = r_strs_tostring (member_dimm);
-			if (!*mn) {
-				free (mt);
-				free (mn);
-				free (md);
-				R_LOG_ERROR ("union field parse failed");
-				break;
-			}
-			r_strf_var (full_scope, 512, "%s.%s", union_tag, mn);
-			// Detect if this field is a function-pointer (direct or via typedef). If so,
-			// skip the generic append here and let the specialized handling emit the
-			// canonical named type and func.<union>.<member> entries.
-			bool _is_fp_field = r_strs_find_strs (member_type, R_STRS_LIT (" (*"));
-			if (!_is_fp_field) {
-				// check typedefs (mt is a heap string)
-				const char *tdef_local = kvc_lookup_typedef (kvc, mt);
-				if (tdef_local && (strstr (tdef_local, "* (") || strstr (tdef_local, " * ("))) {
-					_is_fp_field = true;
-				}
-			}
-			if (!_is_fp_field) {
-				kvc_basetype_add_member (bt, mn, mt, off, R_STR_ISNOTEMPTY (md)? (int)r_num_math (NULL, md): 0);
-				apply_attributes (kvc, "union", full_scope);
-				free (mt);
-				free (mn);
-				free (md);
-				// continue with next field
-				continue;
-			}
-			// function-pointer field: release temporary strings to avoid leaks
-			free (mt);
-			free (mn);
-			free (md);
-			continue;
+		if (!parse_members (kvc, bt, "union", union_tag)) {
+			r_anal_base_type_free (bt);
+			free (union_tag);
+			return false;
 		}
 		// After the closing '}', we expect the typedef alias:
 		skip_spaces (kvc);
@@ -1218,6 +1074,20 @@ static bool split_fnptr_decl(RStrs full, RStrs *name, RStrs *args, char **ret) {
 }
 
 // works for unions and structs
+static void read_struct_pack(KVCParser *kvc) {
+	const char *pack_attr = kvc_attr (kvc, "pack");
+	const char *packed_attr = kvc_attr (kvc, "packed");
+	if (pack_attr) {
+		kvc->struct_pack = atoi (pack_attr);
+	} else if (packed_attr) {
+		kvc->struct_pack = 1;
+	} else {
+		kvc->struct_pack = 0;
+	}
+	free ((void *)pack_attr);
+	free ((void *)packed_attr);
+}
+
 static bool parse_struct(KVCParser *kvc, const char *type) {
 	RStrs struct_name = { .a = consume_word (kvc) };
 	if (!struct_name.a) {
@@ -1251,17 +1121,7 @@ static bool parse_struct(KVCParser *kvc, const char *type) {
 		return false;
 	}
 	bt->name = strdup (sn);
-	const char *pack_attr = kvc_attr (kvc, "pack");
-	const char *packed_attr = kvc_attr (kvc, "packed");
-	if (pack_attr) {
-		kvc->struct_pack = atoi (pack_attr);
-	} else if (packed_attr) {
-		kvc->struct_pack = 1;
-	} else {
-		kvc->struct_pack = 0;
-	}
-	free ((void *)pack_attr);
-	free ((void *)packed_attr);
+	read_struct_pack (kvc);
 	apply_attributes (kvc, type, sn);
 	// Lookahead: scan struct body for direct function-pointer members so we can
 	// emit a typedef-like func handle for them (e.g. foo.fp=func)
@@ -1298,6 +1158,20 @@ static bool parse_struct(KVCParser *kvc, const char *type) {
 			}
 		}
 	}
+	if (!parse_members (kvc, bt, type, sn)) {
+		r_anal_base_type_free (bt);
+		free (sn);
+		return false;
+	}
+	skip_ws (kvc);
+	kvc_basetype_emit (kvc, bt);
+	free (sn);
+	return true;
+}
+
+// parses the members up to the closing brace, sn is the name of the struct or union
+static bool parse_members(KVCParser *kvc, RAnalBaseType *bt, const char *type, const char *sn) {
+	const bool is_union = !strcmp (type, "union");
 	int off = 0;
 	while (true) {
 		parse_attributes (kvc);
@@ -1322,12 +1196,9 @@ static bool parse_struct(KVCParser *kvc, const char *type) {
 				if (ch0 == '}') {
 					// end of struct definition
 					kvc_getch (kvc);
-					kvc_getch (kvc);
 					break;
 				}
 				kvc_error (kvc, "Missing semicolon in struct member");
-				r_anal_base_type_free (bt);
-				free (sn);
 				return false;
 			}
 			// check for C-style attribute inside this span
@@ -1336,8 +1207,6 @@ static bool parse_struct(KVCParser *kvc, const char *type) {
 				member_type.b = attrp - 1;
 				kvc->s.a = attrp;
 				if (!parse_c_attributes (kvc)) {
-					r_anal_base_type_free (bt);
-					free (sn);
 					return false;
 				}
 				skip_spaces (kvc);
@@ -1433,31 +1302,21 @@ static bool parse_struct(KVCParser *kvc, const char *type) {
 		if (member_name.a) {
 			const char *bracket = r_strs_findc (member_name, '[');
 			if (bracket) {
-				// parse dimensions
-				member_dimm.a = bracket + 1;
-				member_dimm.b = member_name.b;
-				member_name.b = member_dimm.a - 1;
-				member_dimm.b = r_strs_findc (member_dimm, ']');
-				if (member_dimm.b) {
-					// Dimensions already consumed by kvc_find_semicolon; no need to skip
-				} else {
-					R_LOG_ERROR ("Missing ] in struct field dimension");
-				}
+				member_dimm = r_strs_new (bracket, member_name.b);
+				member_name.b = bracket;
 			}
 		}
 
 		char *mn = r_strs_tostring (member_name);
-		char *md = r_strs_tostring (member_dimm);
 		if (!*mn) {
 			kvc_error (kvc, "Missing type, name or dimension in struct field");
 			free (mt);
 			free (mn);
-			free (md);
 			break;
 		}
 		massage_type (&mt);
 		r_strf_var (full_scope, 512, "%s.%s", sn, mn);
-		int dimension = 1;
+		const int count = array_count (member_dimm);
 		const char *align_attribute = kvc_attr (kvc, "aligned");
 		int av = kvc_typealign (kvc, mt);
 		if (align_attribute) {
@@ -1474,22 +1333,15 @@ static bool parse_struct(KVCParser *kvc, const char *type) {
 			const int rest = av - (off % av);
 			off += rest;
 		}
-		if (R_STR_ISNOTEMPTY (md)) {
-			dimension = (int)r_num_math (NULL, md);
-		}
-		kvc_basetype_add_member (bt, mn, mt, off, R_STR_ISNOTEMPTY (md)? dimension: 0);
+		kvc_basetype_add_member (bt, mn, mt, off, count);
 		if (!is_union) {
-			off += kvc_typesize (kvc, mt, dimension);
+			off += kvc_typesize (kvc, mt, count < 0? 1: count);
 		}
 		// r_strbuf_appendf (kvc->sb, "%s.%s.meta=0\n", type, mn);
 		apply_attributes (kvc, type, full_scope);
 		free (mt);
 		free (mn);
-		free (md);
 	}
-	skip_ws (kvc);
-	kvc_basetype_emit (kvc, bt);
-	free (sn);
 	return true;
 }
 

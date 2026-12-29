@@ -278,7 +278,6 @@ EOF
 EXPECT=<<EOF
 struct sym_inflateReset_arg0_0x38 {
   uint64_t field_0x0;
-  uint8_t pad_0x4[4]; // gap
   uint32_t field_0x8;
   uint8_t pad_0xc[48]; // gap
   uint32_t field_0x3c;
@@ -288,7 +287,6 @@ struct sym_inflateReset_arg0 {
   uint8_t pad_0x0[56]; // gap
   struct sym_inflateReset_arg0_0x38 *field_0x38;
   uint64_t field_0x40;
-  uint8_t pad_0x44[4]; // gap
   uint64_t field_0x48;
 };
 EOF
@@ -307,6 +305,7 @@ struct fcn_00000000_arg0 {
   uint32_t field_0x0;
   uint8_t pad_0x4[4]; // gap
   uint16_t field_0x8;
+  uint8_t pad_0xa[2]; // gap
   uint8_t field_0xc;
 };
 EOF
