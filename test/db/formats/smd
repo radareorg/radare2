@@ -226,3 +226,16 @@ nth paddr      vaddr      len size section type  string
 394 0x0002036c 0x0002036c 63  64           ascii 3331333333333333DDDADDDADDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDADDDADDD
 EOF
 RUN
+
+NAME=smd: no text section past the end of a short file
+FILE=malloc://416
+CMDS=<<EOF
+wx 53454741 @ 0x100
+obf
+iS,name/cols/paddr/size,:quiet
+EOF
+EXPECT=<<EOF
+vtable 0x00000000 0x100
+header 0x00000100 0xa0
+EOF
+RUN
