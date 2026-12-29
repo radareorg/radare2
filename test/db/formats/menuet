@@ -5,3 +5,32 @@ EXPECT=<<EOF
 1
 EOF
 RUN
+
+NAME=MENUET01 has no idata section
+FILE=malloc://256
+CMDS=<<EOF
+wx 4d454e554554303101000000240000008000000080000000 @ 0
+wx 0001000080010000 @ 0x28
+obf
+iS,name/cols/paddr/size,:quiet
+EOF
+EXPECT=<<EOF
+text 0x00000024 0x80
+EOF
+RUN
+
+NAME=MENUET text size is limited to the file
+FILE=malloc://128
+CMDS=<<EOF
+wx 4d454e5545543031 @ 0x0
+wx ffff @ 0x12
+wx 01000080 @ 0x29
+obf
+iS,name/eq/text,name/cols/paddr/size,:quiet
+i~^binsz
+EOF
+EXPECT=<<EOF
+text 0x00000000 0x80
+binsz    128
+EOF
+RUN

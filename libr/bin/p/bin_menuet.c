@@ -108,26 +108,31 @@ static bool sections_vec(RBinFile *bf) {
 	}
 	RVecRBinSection_clear (&bf->bo->sections_vec);
 
+	const ut64 file_size = r_buf_size (bf->buf);
 	RBinSection *ptr = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
 	ptr->name = strdup ("text");
-	ptr->size = r_read_ble32 (buf + 16, false);
-	ptr->vsize = ptr->size + (ptr->size % 4096);
+	const ut64 image_size = r_read_ble32 (buf + 16, false);
 	ptr->paddr = r_read_ble32 (buf + 12, false);
+	ptr->size = ptr->paddr < file_size? R_MIN (image_size, file_size - ptr->paddr): 0;
+	ptr->vsize = image_size + (image_size % 4096);
 	ptr->vaddr = ptr->paddr + baddr (bf);
 	ptr->perm = R_PERM_RX;
 	ptr->add = true;
 
-	if (MENUET_VERSION (buf)) {
-		ptr = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
-		ptr->name = strdup ("idata");
+	if (MENUET_VERSION (buf) == '2') {
 		const ut32 idata_start = r_read_ble32 (buf + 40, false);
 		const ut32 idata_end = r_read_ble32 (buf + 44, false);
-		ptr->size = idata_end - idata_start;
-		ptr->vsize = ptr->size + (ptr->size % 4096);
-		ptr->paddr = idata_start;
-		ptr->vaddr = ptr->paddr + baddr (bf);
-		ptr->perm = R_PERM_R;
-		ptr->add = true;
+		if (idata_start <= idata_end && idata_start <= file_size) {
+			ptr = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
+			ptr->name = strdup ("idata");
+			const ut64 idata_size = idata_end - idata_start;
+			ptr->size = R_MIN (idata_size, file_size - idata_start);
+			ptr->vsize = idata_size + (idata_size % 4096);
+			ptr->paddr = idata_start;
+			ptr->vaddr = ptr->paddr + baddr (bf);
+			ptr->perm = R_PERM_R;
+			ptr->add = true;
+		}
 	}
 
 	return true;
@@ -157,7 +162,7 @@ static ut64 size(RBinFile *bf) {
 		return 0;
 	}
 	r_buf_read_at (bf->buf, 16, buf, 4);
-	return (ut64)r_read_ble32 (buf, false);
+	return R_MIN ((ut64)r_read_ble32 (buf, false), r_buf_size (bf->buf));
 }
 
 #if !R_BIN_P9
