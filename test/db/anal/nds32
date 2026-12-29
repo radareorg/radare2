@@ -1,0 +1,19 @@
+NAME=nds32 blocks of a loop closed by bnes38
+FILE=malloc://64
+ARGS=-a nds32 -b 32 -m 0x1000
+CMDS=<<EOF
+wx 84008c01daffdd9e
+pi 4
+af
+afb
+EOF
+EXPECT=<<EOF
+movi55 a0, 0
+addi45 a0, 1
+bnes38 a2, 0x00001002
+ret5 lp
+0x00001000 0x00001002 00:0000 2 j 0x00001002
+0x00001002 0x00001006 00:0000 4 j 0x00001002 f 0x00001006
+0x00001006 0x00001008 00:0000 2
+EOF
+RUN
