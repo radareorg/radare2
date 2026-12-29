@@ -4560,7 +4560,7 @@ static const RVecRBinElfSection *load_sections_from_phdr(ELFOBJ *eo) {
 	create_section_from_phdr (eo, ".rel.dyn", reldyn, reldynsz);
 	create_section_from_phdr (eo, ".rela.plt", relava, pltrelsz);
 	create_section_from_phdr (eo, ".relr.dyn", relr, relrsz);
-	create_section_from_phdr (eo, ".rel.plt", relva, relasz);
+	create_section_from_phdr (eo, ".rela.dyn", relva, relasz);
 	create_section_from_phdr (eo, ".got.plt", pltgotva, pltrelsz);
 	return &eo->g_sections;
 }
