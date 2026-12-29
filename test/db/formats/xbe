@@ -52,3 +52,21 @@ CMDS=q!
 EXPECT=<<EOF
 EOF
 RUN
+
+NAME=XBE: sections and entry stay inside the file
+FILE=malloc://800
+CMDS=<<EOF
+wx 58424548 @ 0x0
+wx 010000007801 @ 0x11c
+wx 010000200000001000000000fffff401 @ 0x17e
+obf
+iS,name/cols/paddr/size,:quiet
+?e --
+ie,type/cols/paddr/vaddr,:quiet
+EOF
+EXPECT=<<EOF
+.0   0x00000320 0x0
+--
+program ---------- 0x94859d4b
+EOF
+RUN

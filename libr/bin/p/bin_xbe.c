@@ -156,6 +156,12 @@ static void destroy(RBinFile *bf) {
 	R_FREE (bf->bo->bin_obj);
 }
 
+static ut64 image_paddr(RBinFile *bf, ut64 vaddr) {
+	r_bin_xbe_obj_t *obj = bf->bo->bin_obj;
+	const ut64 paddr = vaddr - obj->header.base;
+	return paddr < r_buf_size (bf->buf)? paddr: UT64_MAX;
+}
+
 static RBinAddr *binsym(RBinFile *bf, int type) {
 	if (type != R_BIN_SYM_MAIN) {
 		return NULL;
@@ -163,7 +169,7 @@ static RBinAddr *binsym(RBinFile *bf, int type) {
 	r_bin_xbe_obj_t *obj = bf->bo->bin_obj;
 	RBinAddr *ret = R_NEW0 (RBinAddr);
 	ret->vaddr = obj->header.ep ^ obj->ep_key;
-	ret->paddr = ret->vaddr - obj->header.base;
+	ret->paddr = image_paddr (bf, ret->vaddr);
 	return ret;
 }
 
@@ -183,7 +189,7 @@ static RList *entries(RBinFile *bf) {
 	ret->free = free;
 	obj = bf->bo->bin_obj;
 	ptr->vaddr = obj->header.ep ^ obj->ep_key;
-	ptr->paddr = ptr->vaddr - obj->header.base;
+	ptr->paddr = image_paddr (bf, ptr->vaddr);
 	r_list_append (ret, ptr);
 	return ret;
 }
@@ -234,9 +240,10 @@ static bool sections_vec(RBinFile *bf) {
 		tmp[sizeof (tmp) - 1] = 0;
 		RBinSection *item = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
 		item->name = r_str_newf ("%s.%i", r_str_is_printable (tmp)? tmp: "", i);
-		item->paddr = sect[i].offset;
+		const ut64 file_size = r_buf_size (bf->buf);
+		item->paddr = R_MIN (sect[i].offset, file_size);
 		item->vaddr = sect[i].vaddr;
-		item->size = sect[i].size;
+		item->size = R_MIN (sect[i].size, file_size - item->paddr);
 		item->vsize = sect[i].vsize;
 		item->add = true;
 
