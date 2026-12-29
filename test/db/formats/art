@@ -1,0 +1,31 @@
+NAME=ART: oat sections are not backed by the .art file
+FILE=malloc://1024
+CMDS=<<EOF
+wx 6172740a3030310000000000000400000001000010 @ 0x0
+wx 02000080020000000300008003 @ 0x1d
+obf
+iS,name/cols/paddr/size/vsize,:quiet
+EOF
+EXPECT=<<EOF
+load     0x00000000  0x400 0x400
+bitmap   0x00000100   0x10 0x10
+oat      0x00000000    0x0 0x180
+oat_data 0x00000000    0x0 0x80
+EOF
+RUN
+
+NAME=ART: reversed oat ranges have no size
+FILE=malloc://56
+CMDS=<<EOF
+wx 6172740a30303100001000000020 @ 0x0
+wx 10000000200000003000000001 @ 0x1d
+obf
+iS,name/cols/size/vsize,:quiet
+EOF
+EXPECT=<<EOF
+load      0x38 0x2000
+bitmap     0x0 0x0
+oat        0x0 0x0
+oat_data   0x0 0x1000
+EOF
+RUN
