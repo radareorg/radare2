@@ -4,27 +4,37 @@
 
 // R2R db/cmd/cmd_pdc_flow
 
+void pdc_flow_incomplete(PdcFlow *flow) {
+	if (!flow->incomplete) {
+		flow->incomplete = true;
+		R_LOG_WARN ("pdc: incomplete argument tracking at 0x%" PFMT64x "; using register arguments", flow->fcn->addr);
+	}
+}
+
 // Give up to 64 distinct locations a bit each. Never alias excess locations.
-static ut64 location_mask(PdcFlow *flow, RAnalVarKind kind, int delta) {
+static ut64 location_mask(PdcFlow *flow, RAnalVarKind kind, int delta, bool create) {
 	const ut64 key = ((ut64)kind << 32) | (ut32)delta;
 	ut64 mask = ht_uu_find (flow->locations, key, NULL);
-	if (!mask && flow->next) {
+	if (!mask && create) {
+		if (!flow->next || !ht_uu_insert (flow->locations, key, flow->next)) {
+			pdc_flow_incomplete (flow);
+			return 0;
+		}
 		mask = flow->next;
 		flow->next <<= 1;
-		ht_uu_insert (flow->locations, key, mask);
 	}
 	return mask;
 }
 
 // Track naturally aligned GPR words, including their narrower aliases.
-ut64 pdc_gpr_mask(PdcFlow *flow, const RRegItem *reg) {
+ut64 pdc_gpr_mask(PdcFlow *flow, const RRegItem *reg, bool create) {
 	const int bits = flow->bits;
 	if (!reg || reg->type != R_REG_TYPE_GPR || reg->arena != R_REG_TYPE_GPR
 			|| reg->offset < 0 || reg->size < 1 || bits < 1
-			|| reg->size > bits - reg->offset % bits) {
+			|| reg->size > bits - reg->offset % bits || reg->offset / bits == flow->pcword) {
 		return 0;
 	}
-	return location_mask (flow, R_ANAL_VAR_KIND_REG, reg->offset / bits);
+	return location_mask (flow, R_ANAL_VAR_KIND_REG, reg->offset / bits, create);
 }
 
 void pdc_flow_init(PdcFlow *flow, RAnalFunction *fcn) {
@@ -33,8 +43,26 @@ void pdc_flow_init(PdcFlow *flow, RAnalFunction *fcn) {
 	flow->next = 1;
 	RRegItem *pc = r_reg_get (fcn->anal->reg, "PC", -1);
 	flow->bits = pc? pc->size: fcn->anal->config->bits;
-	flow->pc = pdc_gpr_mask (flow, pc);
+	flow->pcword = pc && pc->type == R_REG_TYPE_GPR && pc->arena == R_REG_TYPE_GPR
+		&& pc->offset >= 0 && flow->bits > 0? pc->offset / flow->bits: -1;
 	r_unref (pc);
+	// A frame slot that is never read cannot feed a recovered argument.
+	RAnalVar **it;
+	R_VEC_FOREACH (&fcn->vars, it) {
+		RAnalVar *var = *it;
+		if (var->kind == R_ANAL_VAR_KIND_BPV || var->kind == R_ANAL_VAR_KIND_SPV) {
+			RAnalVarAccess *access;
+			R_VEC_FOREACH (&var->accesses, access) {
+				if (access->type & R_PERM_R) {
+					location_mask (flow, var->kind, var->delta, true);
+					if (flow->incomplete) {
+						return;
+					}
+					break;
+				}
+			}
+		}
+	}
 }
 
 // Only conflicting definitions veto a concrete hint. NULL is the function input.
@@ -86,7 +114,7 @@ static ut64 call_writes(PdcFlow *flow, RAnal *anal, RAnalOp *op) {
 		RRegItem *ri;
 		r_list_foreach (r_reg_get_list (anal->reg, R_REG_TYPE_GPR), it, ri) {
 			if (ri->size == flow->bits && r_anal_cc_isclobber (anal, cc, ri->name)) {
-				flow->clobbers |= pdc_gpr_mask (flow, ri);
+				flow->clobbers |= pdc_gpr_mask (flow, ri, true);
 			}
 		}
 	}
@@ -109,125 +137,169 @@ static void stack_effect(PdcFlow *flow, RAnalOp *op, PdcEffect *effect, bool rmw
 		if (!access) {
 			continue;
 		}
-		const ut64 mask = location_mask (flow, var->kind, var->delta);
+		const ut64 mask = location_mask (flow, var->kind, var->delta, false);
 		if (access->type & R_PERM_R) {
+			if (!mask) {
+				pdc_flow_incomplete (flow);
+				return;
+			}
 			effect->reads |= mask;
 		}
 		// A read-modify-write may only have a read recorded by variable analysis.
 		if (rmw || (access->type & R_PERM_W)) {
 			effect->writes |= mask;
+			flow->full |= mask;
 		}
 	}
 }
 
-static void literal_effect(RAnal *anal, RAnalOp *op, PdcEffect *effect, int width) {
+// Use the decoder's register access summary (including implicit operands).
+static void register_access(PdcFlow *flow, RAnal *anal, const char *name, int perm, bool observed) {
+	if (!name) {
+		return;
+	}
+	RRegItem *ri = r_reg_get (anal->reg, name, R_REG_TYPE_GPR);
+	const ut64 mask = pdc_gpr_mask (flow, ri, true);
+	if (perm & R_PERM_R) {
+		flow->pending.reads |= observed? mask & ~flow->observed: mask;
+	}
+	if (perm & R_PERM_W) {
+		if (observed) {
+			if (mask && !flow->observed && flow->pending.literal_bits) {
+				flow->pending.literal_bits = R_MIN (flow->pending.literal_bits, ri->size);
+			}
+			flow->observed |= mask;
+		}
+		flow->pending.writes |= mask;
+		if (ri && ri->size == flow->bits) {
+			flow->full |= mask;
+		}
+	}
+	r_unref (ri);
+}
+
+static void operand_access(PdcFlow *flow, RAnal *anal, const RAnalValue *val, int perm) {
+	if (val->type == R_ANAL_VAL_MEM || val->memref) {
+		perm = R_PERM_R;
+	}
+	register_access (flow, anal, val->reg, perm, false);
+	register_access (flow, anal, val->regdelta, R_PERM_R, false);
+}
+
+// The existing ESIL hooks supplement the static summary, not replace it.
+void pdc_record_reg(void *user, RAnal *anal, const char *name, bool write) {
+	PdcFlow *flow = user;
+	if (!flow->active || !flow->need_observed || flow->incomplete) {
+		return;
+	}
+	register_access (flow, anal, name, write? R_PERM_W: R_PERM_R, true);
+}
+
+static void literal_effect(PdcFlow *flow, RAnal *anal, RAnalOp *op) {
+	PdcEffect *effect = &flow->pending;
 	const RAnalValue *src = RVecRArchValue_at (&op->srcs, 0);
 	const RAnalValue *dst = RVecRArchValue_at (&op->dsts, 0);
-	if (!src || !dst) {
+	if (!src || !dst || effect->conditional) {
 		return;
 	}
 	const int type = op->type & R_ANAL_OP_TYPE_MASK;
-	if (type == R_ANAL_OP_TYPE_XOR && width && RVecRArchValue_length (&op->srcs) == 1) {
-		// Two-operand xor of a register with itself is an overwrite.
-		if (dst->reg && src->reg && !dst->memref && !src->memref && !strcmp (dst->reg, src->reg)
-				&& r_arch_info (anal->arch, R_ARCH_INFO_WODST) != 1) {
-			effect->reads = 0;
-			effect->literal_bits = width;
-		}
-	} else if (type == R_ANAL_OP_TYPE_MOV && src->type == R_ANAL_VAL_IMM) {
-		if (dst->memref > 0 && dst->memref <= 8) {
-			width = dst->memref * 8;
-		} else if (effect->reads) {
-			return;
-		}
-		// AArch64 writes Wn before zero-extending it into Xn.
+	if (type != R_ANAL_OP_TYPE_MOV && type != R_ANAL_OP_TYPE_XOR) {
+		return;
+	}
+	const int width = dst->memref? dst->memref * 8: flow->bits;
+	if (type == R_ANAL_OP_TYPE_MOV && src->type == R_ANAL_VAL_IMM && width > 0 && width <= 64
+			&& (dst->memref || !(effect->reads & effect->writes))) {
 		effect->literal_bits = width;
 		effect->value = src->imm & r_num_bitmask (width);
+	} else if (type == R_ANAL_OP_TYPE_XOR && width && RVecRArchValue_length (&op->srcs) == 1
+			&& !dst->memref && !src->memref && dst->reg && src->reg && !strcmp (dst->reg, src->reg)
+			&& r_arch_info (anal->arch, R_ARCH_INFO_WODST) != 1) {
+		effect->literal_bits = width;
+		flow->erase = true;
 	}
 }
 
-// Resolve register aliases while this instruction's register profile is active.
-static void register_effect(PdcFlow *flow, RAnal *anal, RAnalOp *op, PdcEffect *effect) {
-	const char *esil = r_strbuf_get (&op->esil);
-	RStrs input = r_strs_from (esil);
-	RStrs token;
-	ut64 prev = 0;
-	ut64 full = 0;
-	int width = 0;
-	int first_width = 0;
-	const ut32 mem = R_ESIL_OP_TYPE_MEM_READ | R_ESIL_OP_TYPE_MEM_WRITE;
-	bool memory = false;
-	bool rmw = false;
-	while (r_strs_next_token (&input, ",", &token)) {
-		const bool named = isalpha ((ut8)*token.a);
-		if (!prev && !named && !r_strs_findc (token, '[')) {
-			continue;
+void pdc_finish_effect(PdcFlow *flow) {
+	if (!flow->active) {
+		return;
+	}
+	PdcEffect *effect = &flow->pending;
+	const ut64 partial = effect->writes & ~flow->full;
+	// Only an unconditional overwrite of one location may equate literals.
+	if (partial || (effect->writes & (effect->writes - 1))) {
+		effect->literal_bits = 0;
+	}
+	if (effect->literal_bits) {
+		effect->value &= r_num_bitmask (effect->literal_bits);
+		if (flow->erase) {
+			effect->reads = 0;
 		}
-		const REsilOp *eop = r_esil_get_op (anal->esil, token);
-		if (eop && (eop->type & mem)) {
-			memory = true;
-			rmw |= (eop->type & mem) == mem;
-		}
-		if (prev && eop && (eop->type & R_ESIL_OP_TYPE_REG_WRITE)) {
-			if (eop->type & R_ESIL_OP_TYPE_MATH) {
-				effect->reads |= prev;
-			}
-			if (!effect->writes) {
-				first_width = width;
-			}
-			effect->writes |= prev;
-			if (width == flow->bits) {
-				full |= prev;
-			}
+	}
+	effect->reads |= partial;
+	if (!flow->incomplete && (effect->writes || effect->site)) {
+		PdcEffect *slot = RVecPdcEffect_emplace_back (flow->effects);
+		if (slot) {
+			*slot = *effect;
 		} else {
-			effect->reads |= prev & ~effect->writes;
-		}
-		prev = 0;
-		if (!eop && named) {
-			char *name = r_strs_tostring (token);
-			RRegItem *ri = name? r_reg_get (anal->reg, name, R_REG_TYPE_GPR): NULL;
-			prev = pdc_gpr_mask (flow, ri) & ~flow->pc;
-			width = ri? ri->size: 0;
-			r_unref (ri);
-			free (name);
+			pdc_flow_incomplete (flow);
 		}
 	}
-	// A partial or conditional assignment can retain the old value.
-	effect->reads |= effect->writes & ~full;
-	if (memory) {
-		stack_effect (flow, op, effect, rmw);
-	}
-	if (!effect->writes) {
-		return;
-	}
-	if (strstr (esil, "?{")) {
-		effect->reads |= effect->writes;
-		return;
-	}
-	literal_effect (anal, op, effect, effect->writes == full? first_width: 0);
+	flow->active = false;
 }
 
 void pdc_record_effect(void *user, RAnal *anal, RAnalOp *op) {
 	PdcFlow *flow = user;
+	pdc_finish_effect (flow);
+	if (flow->incomplete) {
+		return;
+	}
 	const int type = op->type & R_ANAL_OP_TYPE_MASK & ~R_ANAL_OP_TYPE_COND;
 	const bool call = type == R_ANAL_OP_TYPE_CALL || type == R_ANAL_OP_TYPE_UCALL;
-	PdcEffect effect = { .addr = op->addr, .site = call || type == R_ANAL_OP_TYPE_JMP || type == R_ANAL_OP_TYPE_UJMP };
-	if (call) {
-		effect.writes = call_writes (flow, anal, op);
-	} else if (anal->esil) {
-		register_effect (flow, anal, op, &effect);
+	flow->pending = (PdcEffect){ .addr = op->addr, .site = call || type == R_ANAL_OP_TYPE_JMP || type == R_ANAL_OP_TYPE_UJMP };
+	flow->full = flow->observed = 0;
+	flow->erase = flow->need_observed = false;
+	flow->active = true;
+	PdcEffect *effect = &flow->pending;
+	if (effect->site) {
+		effect->writes = flow->full = call? call_writes (flow, anal, op): 0;
+		effect->conditional = call && (op->type & R_ANAL_OP_TYPE_COND);
+		return;
 	}
-	if (effect.writes || effect.site) {
-		RVecPdcEffect_push_back (flow->effects, &effect);
+	bool rmw = false;
+	if (op->access) {
+		RListIter *it;
+		RAnalValue *val;
+		r_list_foreach (op->access, it, val) {
+			operand_access (flow, anal, val, val->access);
+			rmw |= val->memref && (val->access & (R_PERM_R | R_PERM_W)) == (R_PERM_R | R_PERM_W);
+		}
+	} else {
+		RAnalValue *val;
+		R_VEC_FOREACH (&op->srcs, val) {
+			operand_access (flow, anal, val, R_PERM_R);
+		}
+		R_VEC_FOREACH (&op->dsts, val) {
+			operand_access (flow, anal, val, type == R_ANAL_OP_TYPE_CMP? R_PERM_R: R_PERM_W);
+		}
 	}
+	stack_effect (flow, op, effect, rmw);
+	// A conditional write may preserve the incoming value on the unexecuted arm.
+	effect->conditional = (op->type & R_ANAL_OP_TYPE_COND) || (op->cond > R_ANAL_CONDTYPE_AL && op->cond < R_ANAL_CONDTYPE_NV)
+		|| strstr (r_strbuf_get (&op->esil), "?{");
+	if (effect->conditional && !effect->writes && !op->access && !r_anal_op_nonlinear (op->type)) {
+		pdc_flow_incomplete (flow);
+	}
+	literal_effect (flow, anal, op);
+	flow->need_observed = !op->access || !effect->writes || (effect->writes & ~flow->full);
 }
 
-static void transfer(PdcValues *values, const PdcEffect *effect, HtUU *sites) {
-	if (effect->site && values->mixed) {
-		ht_uu_update (sites, effect->addr, values->mixed | ht_uu_find (sites, effect->addr, NULL));
+static bool transfer(PdcValues *values, const PdcEffect *effect, HtUU *sites) {
+	if (effect->site && values->mixed
+			&& !ht_uu_update (sites, effect->addr, values->mixed | ht_uu_find (sites, effect->addr, NULL))) {
+		return false;
 	}
 	ut64 writes = effect->writes;
-	if (values->mixed & effect->reads) {
+	if (effect->conditional || (values->mixed & effect->reads)) {
 		values->mixed |= writes;
 	} else if (!effect->site) {
 		// A call clobber is a new definition, not proof of a concrete value.
@@ -237,56 +309,76 @@ static void transfer(PdcValues *values, const PdcEffect *effect, HtUU *sites) {
 		values->defs[r_bits_ctz64 (writes)] = effect;
 		writes &= writes - 1;
 	}
+	return true;
 }
 
-// Revisit a block only on first reach or when another input becomes ambiguous.
-HtUU *pdc_call_conflicts(RCore *core, RAnalFunction *fcn, HtUP *blocks) {
+R_VEC_TYPE (RVecPdcBlockPtr, PdcBlock *);
+
+typedef struct {
+	HtUP *blocks;
+	PdcFlowBlock *states;
+	RVecPdcBlockPtr work;
+	const PdcValues *out;
+} PdcWalk;
+
+static bool merge_successor(ut64 addr, void *user) {
+	PdcWalk *walk = user;
+	PdcBlock *block = ht_up_find (walk->blocks, addr, NULL);
+	if (block) {
+		PdcFlowBlock *dst = &walk->states[block->index];
+		if (merge_values (dst, walk->out) && !dst->queued) {
+			dst->queued = true;
+			RVecPdcBlockPtr_push_back (&walk->work, &block);
+		}
+	}
+	return true;
+}
+
+// Revisit only on first reach or when an input becomes ambiguous.
+HtUU *pdc_call_conflicts(RCore *core, PdcFlow *flow, HtUP *blocks) {
 	HtUU *sites = ht_uu_new0 ();
-	RGraphNode *entry = NULL;
-	RGraph *cfg = r_anal_function_get_graph (fcn, &entry, fcn->addr);
-	if (!cfg || !entry) {
-		r_graph_free (cfg);
-		return sites;
-	}
-	RVecGraphNodePtr work = {0};
-	PdcFlowBlock *flow = NULL;
+	const size_t count = blocks->count;
+	PdcWalk walk = { .blocks = blocks };
 	size_t size;
-	if (r_mul_overflow ((size_t)cfg->n_nodes, sizeof (PdcFlowBlock), &size)
-			|| !RVecGraphNodePtr_reserve (&work, cfg->n_nodes)) {
-		goto done;
+	if (r_mul_overflow (count, sizeof (PdcFlowBlock), &size)
+			|| !RVecPdcBlockPtr_reserve (&walk.work, count)) {
+		goto incomplete;
 	}
-	flow = calloc (1, size);
-	if (!flow) {
-		goto done;
+	walk.states = calloc (1, size);
+	if (!walk.states) {
+		goto incomplete;
 	}
-	flow[entry->idx].reached = true;
-	RVecGraphNodePtr_push_back (&work, &entry);
-	while (!RVecGraphNodePtr_empty (&work) && !r_cons_is_breaked (core->cons)) {
-		RGraphNode *node = *RVecGraphNodePtr_last (&work);
-		RVecGraphNodePtr_pop_back (&work);
-		PdcFlowBlock *cur = &flow[node->idx];
+	PdcBlock *entry = ht_up_find (blocks, flow->fcn->addr, NULL);
+	if (!entry) {
+		goto incomplete;
+	}
+	walk.states[entry->index].reached = true;
+	RVecPdcBlockPtr_push_back (&walk.work, &entry);
+	while (!RVecPdcBlockPtr_empty (&walk.work) && !r_cons_is_breaked (core->cons)) {
+		PdcBlock *block = *RVecPdcBlockPtr_last (&walk.work);
+		RVecPdcBlockPtr_pop_back (&walk.work);
+		PdcFlowBlock *cur = &walk.states[block->index];
 		cur->queued = false;
-		RAnalBlock *bb = node->data;
-		PdcBlock *block = ht_up_find (blocks, bb->addr, NULL);
 		PdcValues out = cur->in;
-		if (block) {
-			PdcEffect *effect;
-			R_VEC_FOREACH (&block->effects, effect) {
-				transfer (&out, effect, sites);
+		PdcEffect *effect;
+		R_VEC_FOREACH (&block->effects, effect) {
+			if (!transfer (&out, effect, sites)) {
+				goto incomplete;
 			}
 		}
-		RGraphNode **it;
-		R_VEC_FOREACH (&node->out_nodes, it) {
-			PdcFlowBlock *dst = &flow[(*it)->idx];
-			if (merge_values (dst, &out) && !dst->queued) {
-				dst->queued = true;
-				RVecGraphNodePtr_push_back (&work, it);
-			}
+		walk.out = &out;
+		if (!r_anal_block_successor_addrs_foreach (block->bb, merge_successor, &walk)) {
+			goto incomplete;
 		}
 	}
+	if (!RVecPdcBlockPtr_empty (&walk.work)) {
+		goto incomplete;
+	}
+	goto done;
+incomplete:
+	pdc_flow_incomplete (flow);
 done:
-	free (flow);
-	RVecGraphNodePtr_fini (&work);
-	r_graph_free (cfg);
+	free (walk.states);
+	RVecPdcBlockPtr_fini (&walk.work);
 	return sites;
 }

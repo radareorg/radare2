@@ -75,6 +75,7 @@ typedef struct {
 	RVecDisasmOp *ops;
 	bool assembly;
 	void (*on_op)(void *user, RAnal *anal, RAnalOp *op);
+	void (*on_reg)(void *user, RAnal *anal, const char *name, bool write);
 	void *user;
 } RCoreDisasmCapture;
 

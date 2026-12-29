@@ -83,6 +83,8 @@ static const char* r_vline_uc[] = {
 // imho this should be moved to RAsm
 typedef struct r_disasm_state_t {
 	RCore *core;
+	RCoreDisasmCapture *capture;
+	bool capture_regs;
 	// char str[1024];
 	bool immtrim;
 	bool immstr;
@@ -5898,6 +5900,9 @@ static void ssa_set(REsil *esil, const char *reg) {
 
 static bool myregread(REsil *esil, const char *name, ut64 *res, int *size) {
 	RDisasmState *ds = esil->cb.user;
+	if (ds && ds->capture_regs) {
+		ds->capture->on_reg (ds->capture->user, ds->core->anal, name, false);
+	}
 	if (ds && ds->show_emu_ssa && name) {
 		if (!isdigit ((ut8)*name)) {
 			char *r = ssa_get (esil, name);
@@ -5949,6 +5954,9 @@ static bool myregwrite(REsil *esil, const char *name, ut64 *val) {
 	RDisasmState *ds = esil->user;
 	if (!ds) {
 		return false;
+	}
+	if (ds->capture_regs) {
+		ds->capture->on_reg (ds->capture->user, ds->core->anal, name, true);
 	}
 	const bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (ds->core->rasm->config);
 	if (!ds->show_emu_strlea && ds->analop.type == R_ANAL_OP_TYPE_LEA) {
@@ -6541,7 +6549,9 @@ static void ds_print_esil_anal(RDisasmState *ds) {
 			pj_ko (ds->pj, "esil");
 			pj_ks (ds->pj, "expr", esilstr);
 		}
+		ds->capture_regs = ds->capture && ds->capture->on_reg;
 		r_esil_parse (esil, esilstr);
+		ds->capture_regs = false;
 		if (ds->pj) {
 			pj_end (ds->pj);
 		}
@@ -7521,6 +7531,7 @@ R_IPI int r_core_print_disasm_with_ops(RCore *core, ut64 addr, ut8 *buf, int len
 
 	// TODO: All those ds must be print flags
 	RDisasmState *ds = ds_init (core, false);
+	ds->capture = capture;
 	ds->count_bytes = count_bytes;
 	ds->print = p;
 	ds->count = count? count: core->blocksize;

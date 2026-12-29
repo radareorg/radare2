@@ -6462,6 +6462,7 @@ static void op_fillval(RArchSession *as, RAnalOp *op, csh handle, cs_insn *insn,
 		}
 		break;
 	case R_ANAL_OP_TYPE_MOV:
+	case R_ANAL_OP_TYPE_CMOV:
 	case R_ANAL_OP_TYPE_CMP:
 	case R_ANAL_OP_TYPE_ADD:
 	case R_ANAL_OP_TYPE_SUB:

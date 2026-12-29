@@ -280,3 +280,110 @@ EXPECT=<<EOF2
     rax = printf ("Results : a : %u , b: %ld\n", rsi, 0x2710)
 EOF2
 RUN
+
+
+NAME=pdc includes a switch default arm that reaches the same call
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+wx 4883f802770aff24c500010000
+wx bf1e000000eb39 @ 0x10
+wx bf0a000000eb29 @ 0x20
+wx bf0a000000eb09 @ 0x40
+wx be07000000e8a6010000c3 @ 0x50
+wv8 0x40 @ 0x100
+wv8 0x20 @ 0x108
+wv8 0x40 @ 0x110
+f sym.imp.pick @ 0x200
+td int pick(int n, int scale);
+af
+pdcb @ 0x50~pick (
+wx 0a @ 0x11
+pdcb @ 0x50~pick (
+EOF2
+EXPECT=<<EOF2
+rax = pick (rdi, 7)
+rax = pick (10, 7)
+EOF2
+RUN
+
+NAME=pdc accounts for a conditional write even if the emulated path skips it
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+wx 85ff7407 bf0a000000 eb05 bf0a000000 b814000000 85f6 0f45f8 be07000000 e8dc010000 c3
+f sym.imp.pick @ 0x200
+td int pick(int n, int scale);
+af
+pdc~pick (
+EOF2
+EXPECT=<<EOF2
+    rax = pick (rdi, 7)
+EOF2
+RUN
+
+NAME=pdc does not spend tracking locations on write-only frame slots
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+wx 554889e54881ec00020000c785fcffffff01000000c785f8ffffff02000000c785f4ffffff03000000c785f0ffffff04000000c785ecffffff05000000c785e8ffffff06000000c785e4ffffff07000000c785e0ffffff08000000c785dcffffff090000 @ 0x0
+wx 00c785d8ffffff0a000000c785d4ffffff0b000000c785d0ffffff0c000000c785ccffffff0d000000c785c8ffffff0e000000c785c4ffffff0f000000c785c0ffffff10000000c785bcffffff11000000c785b8ffffff12000000c785b4ffffff130000 @ 0x64
+wx 00c785b0ffffff14000000c785acffffff15000000c785a8ffffff16000000c785a4ffffff17000000c785a0ffffff18000000c7859cffffff19000000c78598ffffff1a000000c78594ffffff1b000000c78590ffffff1c000000c7858cffffff1d0000 @ 0xc8
+wx 00c78588ffffff1e000000c78584ffffff1f000000c78580ffffff20000000c7857cffffff21000000c78578ffffff22000000c78574ffffff23000000c78570ffffff24000000c7856cffffff25000000c78568ffffff26000000c78564ffffff270000 @ 0x12c
+wx 00c78560ffffff28000000c7855cffffff29000000c78558ffffff2a000000c78554ffffff2b000000c78550ffffff2c000000c7854cffffff2d000000c78548ffffff2e000000c78544ffffff2f000000c78540ffffff30000000c7853cffffff310000 @ 0x190
+wx 00c78538ffffff32000000c78534ffffff33000000c78530ffffff34000000c7852cffffff35000000c78528ffffff36000000c78524ffffff37000000c78520ffffff38000000c7851cffffff39000000c78518ffffff3a000000c78514ffffff3b0000 @ 0x1f4
+wx 00c78510ffffff3c000000c7850cffffff3d000000c78508ffffff3e000000c78504ffffff3f000000c78500ffffff40000000c785fcfeffff41000000c785f8feffff42000000c785f4feffff43000000c785f0feffff44000000c785ecfeffff450000 @ 0x258
+wx 00c785e8feffff4600000085ff7407bf0a000000eb05bf14000000be07000000e81f050000c9c3 @ 0x2bc
+f sym.imp.pick @ 0x800
+td int pick(int n, int scale);
+af
+pdc~pick (
+EOF2
+EXPECT=<<EOF2
+    rax = pick (rdi, 7)
+EOF2
+EXPECT_ERR=
+RUN
+
+NAME=pdc falls back to register arguments when a large function exhausts location tracking
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+wx 554889e54881ec00020000c785fcffffff010000008b85fcffffffc785f8ffffff020000008b85f8ffffffc785f4ffffff030000008b85f4ffffffc785f0ffffff040000008b85f0ffffffc785ecffffff050000008b85ecffffffc785e8ffffff060000008b85e8ffffffc785e4ffffff070000008b85e4ffffffc785e0ffff @ 0x0
+wx ff080000008b85e0ffffffc785dcffffff090000008b85dcffffffc785d8ffffff0a0000008b85d8ffffffc785d4ffffff0b0000008b85d4ffffffc785d0ffffff0c0000008b85d0ffffffc785ccffffff0d0000008b85ccffffffc785c8ffffff0e0000008b85c8ffffffc785c4ffffff0f0000008b85c4ffffffc785c0ffff @ 0x80
+wx ff100000008b85c0ffffffc785bcffffff110000008b85bcffffffc785b8ffffff120000008b85b8ffffffc785b4ffffff130000008b85b4ffffffc785b0ffffff140000008b85b0ffffffc785acffffff150000008b85acffffffc785a8ffffff160000008b85a8ffffffc785a4ffffff170000008b85a4ffffffc785a0ffff @ 0x100
+wx ff180000008b85a0ffffffc7859cffffff190000008b859cffffffc78598ffffff1a0000008b8598ffffffc78594ffffff1b0000008b8594ffffffc78590ffffff1c0000008b8590ffffffc7858cffffff1d0000008b858cffffffc78588ffffff1e0000008b8588ffffffc78584ffffff1f0000008b8584ffffffc78580ffff @ 0x180
+wx ff200000008b8580ffffffc7857cffffff210000008b857cffffffc78578ffffff220000008b8578ffffffc78574ffffff230000008b8574ffffffc78570ffffff240000008b8570ffffffc7856cffffff250000008b856cffffffc78568ffffff260000008b8568ffffffc78564ffffff270000008b8564ffffffc78560ffff @ 0x200
+wx ff280000008b8560ffffffc7855cffffff290000008b855cffffffc78558ffffff2a0000008b8558ffffffc78554ffffff2b0000008b8554ffffffc78550ffffff2c0000008b8550ffffffc7854cffffff2d0000008b854cffffffc78548ffffff2e0000008b8548ffffffc78544ffffff2f0000008b8544ffffffc78540ffff @ 0x280
+wx ff300000008b8540ffffffc7853cffffff310000008b853cffffffc78538ffffff320000008b8538ffffffc78534ffffff330000008b8534ffffffc78530ffffff340000008b8530ffffffc7852cffffff350000008b852cffffffc78528ffffff360000008b8528ffffffc78524ffffff370000008b8524ffffffc78520ffff @ 0x300
+wx ff380000008b8520ffffffc7851cffffff390000008b851cffffffc78518ffffff3a0000008b8518ffffffc78514ffffff3b0000008b8514ffffffc78510ffffff3c0000008b8510ffffffc7850cffffff3d0000008b850cffffffc78508ffffff3e0000008b8508ffffffc78504ffffff3f0000008b8504ffffffc78500ffff @ 0x380
+wx ff400000008b8500ffffffc785fcfeffff410000008b85fcfeffffc785f8feffff420000008b85f8feffffc785f4feffff430000008b85f4feffffc785f0feffff440000008b85f0feffffc785ecfeffff450000008b85ecfeffffc785e8feffff460000008b85e8feffff85ff7407bf0a000000eb05bf14000000be07000000 @ 0x400
+wx e87b030000c9c3 @ 0x480
+f sym.imp.pick @ 0x800
+td int pick(int n, int scale);
+af
+pdc~pick (
+EOF2
+EXPECT=<<EOF2
+    rax = pick (rdi, rsi)
+EOF2
+EXPECT_ERR=<<EOF2
+WARN: pdc: incomplete argument tracking at 0x0; using register arguments
+EOF2
+RUN
+
+NAME=pdc uses decoded AArch64 conditional destinations without a function-wide veto
+FILE=malloc://4096
+ARGS=-a arm -b 64
+CMDS=<<EOF2
+wx 600000b4 40018052 02000014 40018052 e0179f1a e10080d2 7a000094 c0035fd6
+f sym.imp.pick @ 0x200
+td int pick(int n, int scale);
+af
+pdc~pick (
+EOF2
+EXPECT=<<EOF2
+    x0 = pick (x0, 7)
+EOF2
+EXPECT_ERR=
+RUN
