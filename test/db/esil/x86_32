@@ -2819,3 +2819,25 @@ EXPECT=<<EOF
 0x00000104
 EOF
 RUN
+
+NAME=salc sets al from the carry flag
+FILE=malloc://64
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx d6d6
+aei
+ar eax=0x11223344
+ar eflags=1
+aes
+ar eax
+ar eflags=0x40
+aes
+ar eax
+ar eflags
+EOF
+EXPECT=<<EOF
+0x112233ff
+0x11223300
+0x00000040
+EOF
+RUN

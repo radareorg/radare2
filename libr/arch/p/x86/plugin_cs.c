@@ -1509,7 +1509,14 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 		}
 		break;
 	case X86_INS_SALC:
-		esilprintf (op, "$z,DUP,zf,=,al,=");
+		esilprintf (op, "0xff,cf,*,al,=");
+		break;
+	case X86_INS_LAHF:
+		// bit 1 is always set
+		esilprintf (op, "0xd5,eflags,&,2,|,ah,=");
+		break;
+	case X86_INS_SAHF:
+		esilprintf (op, "0xd5,ah,&,0xffffff2a,eflags,&,|,eflags,=");
 		break;
 	case X86_INS_SAR:
 	case X86_INS_SHR:

@@ -159,8 +159,9 @@ typedef struct r_cmd_table_t {
 } RCmdTable;
 R_IPI bool r_cmd_handler_is_recursive(void);
 
-R_IPI void r_project_vc_close(RProject *p, bool save);
-R_IPI void r_project_vc_commit(RProject *p, char *path, const char *message, const char *author);
+struct r_core_project_t;
+R_IPI void r_project_vc_close(struct r_core_project_t *p, bool save);
+R_IPI void r_project_vc_commit(struct r_core_project_t *p, char *path, const char *message, const char *author);
 
 // One trie entry dispatches every row starting with key; rows are matched by longest name
 R_IPI bool r_cmd_register_table(RCmd *cmd, const char *key, const RCmdTable *table);

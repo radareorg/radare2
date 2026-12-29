@@ -3940,3 +3940,30 @@ repne cmpsb
 0x00000184
 EOF
 RUN
+
+NAME=lahf and sahf copy the flags to and from ah
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 9f9e
+aei
+ar rax=0x1122334455667788
+ar eflags=0x8d5
+aes
+ar rax
+ar rax=0x112233445566ff88
+ar eflags=0xc00
+aes
+ar eflags
+ar rax=0
+s 1
+aeip
+aes
+ar eflags
+EOF
+EXPECT=<<EOF
+0x112233445566d788
+0x00000cd5
+0x00000c00
+EOF
+RUN
