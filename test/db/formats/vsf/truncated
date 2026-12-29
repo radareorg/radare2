@@ -1,0 +1,33 @@
+NAME=VSF: no symbol or entry file offset without a MEM module
+FILE=malloc://59
+CMDS=<<EOF
+wx 5649434520536e617073686f742046696c651a0000433634 @ 0x0
+wx 4d41494e435055 @ 0x25
+wx 010016 @ 0x35
+obf
+ie,type/cols/paddr/vaddr,:quiet
+is,name/eq/VIC_SPR0_X,name/cols/paddr/vaddr,:quiet
+EOF
+EXPECT=<<EOF
+program ---------- 0x00000000
+VIC_SPR0_X ---------- 0x0000d000
+EOF
+RUN
+
+NAME=VSF: offsets past the end of the file are dropped
+FILE=malloc://59
+CMDS=<<EOF
+wx 5649434520536e617073686f742046696c651a0000433634 @ 0x0
+wx 4336344d454d @ 0x25
+wx 16 @ 0x37
+obf
+iS,name/cols/paddr/size,:quiet
+?e --
+ie,type/cols/paddr/vaddr,:quiet
+EOF
+EXPECT=<<EOF
+RAM  0x0000003b 0x0
+--
+program ---------- 0x00000000
+EOF
+RUN

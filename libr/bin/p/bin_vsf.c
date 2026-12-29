@@ -154,12 +154,22 @@ static RList *mem(RBinFile *bf) {
 static void add_section(RBinFile *bf, const char *name, ut64 paddr, int size, ut64 vaddr, int perm) {
 	RBinSection *s = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
 	s->name = strdup (name);
-	s->paddr = paddr;
-	s->size = size;
+	const ut64 file_size = r_buf_size (bf->buf);
+	s->paddr = R_MIN (paddr, file_size);
+	s->size = R_MIN ((ut64)size, file_size - s->paddr);
 	s->vaddr = vaddr;
 	s->vsize = size;
 	s->perm = perm;
 	s->add = true;
+}
+
+static ut64 mem_paddr(RBinFile *bf, ut64 addr) {
+	struct r_bin_vsf_obj *vsf_obj = (struct r_bin_vsf_obj *) bf->bo->bin_obj;
+	if (!vsf_obj->mem) {
+		return UT64_MAX;
+	}
+	const ut64 paddr = vsf_obj->mem + _machines[vsf_obj->machine_idx].offset_mem + addr;
+	return paddr < r_buf_size (bf->buf)? paddr: UT64_MAX;
 }
 
 static bool sections_vec(RBinFile *bf) {
@@ -367,7 +377,6 @@ static bool symbols_vec(RBinFile *bf) {
 	if (!vsf_obj) {
 		return false;
 	}
-	int offset = _machines[vsf_obj->machine_idx].offset_mem;
 	RVecRBinSymbol *ret = &bf->bo->symbols_vec;
 	int i;
 	for (i = 0; i < SYMBOLS_MAX; i++) {
@@ -375,7 +384,7 @@ static bool symbols_vec(RBinFile *bf) {
 		ptr->name = r_bin_name_new_from (r_str_ndup (_symbols[i].symbol_name, R_BIN_SIZEOF_STRINGS));
 		ptr->vaddr = _symbols[i].address;
 		ptr->attr.size = 2;
-		ptr->paddr = vsf_obj->mem + offset + _symbols[i].address;
+		ptr->paddr = mem_paddr (bf, _symbols[i].address);
 		ptr->ordinal = i;
 	}
 	return true;
@@ -393,9 +402,8 @@ static RList *entries(RBinFile *bf) {
 		return NULL;
 	}
 	RList *ret = r_list_newf (free);
-	int offset = _machines[vsf_obj->machine_idx].offset_mem;
 	RBinAddr *ptr = R_NEW0 (RBinAddr);
-	ptr->paddr = vsf_obj->mem + offset;
+	ptr->paddr = mem_paddr (bf, 0);
 	ptr->vaddr = vsf_obj->maincpu ? vsf_obj->maincpu->pc : 0;
 	r_list_append (ret, ptr);
 	return ret;
