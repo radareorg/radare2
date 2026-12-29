@@ -1,0 +1,282 @@
+NAME=pdc does not promote one arm's argument to a constant at the join
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+wx 85ff7407 bf0a000000 eb05 bf14000000 be07000000 e8e6010000 c3
+f sym.imp.pick @ 0x200
+td int pick(int n, int scale);
+af
+afb
+pdc~edi =,pick (
+pdco~pick (
+pdcb @ 0x10~pick (
+e pdc.optimize=false
+e pdc.structured=false
+pdc~pick (
+EOF2
+EXPECT=<<EOF2
+0x00000000 0x00000004 00:0000 4 j 0x0000000b f 0x00000004
+0x00000004 0x0000000b 00:0000 7 j 0x00000010
+0x0000000b 0x00000010 00:0000 5 j 0x00000010
+0x00000010 0x0000001b 00:0000 11
+        edi = 0xa
+        edi = 0x14
+    rax = pick (rdi, 7)
+ 0x00000015 |     rax = pick (rdi, 7)
+rax = pick (rdi, 7)
+        rax = pick (rdi, 7)
+EOF2
+RUN
+
+NAME=pdc keeps both string producers and trusts identical incoming literals
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+wx 85ff7407 bf00010000 eb05 bf20010000 e8eb010000 c3
+wz alpha @ 0x100
+wz bravo @ 0x120
+f sym.imp.puts @ 0x200
+af
+pdc~alpha,bravo,puts
+wx bf00010000 @ 0xb
+pdc~puts
+wx bf20010000 @ 4
+pdc~puts
+EOF2
+EXPECT=<<EOF2
+        edi = 0x100   // "alpha"
+        edi = 0x120   // "bravo"
+    rax = puts (rdi)
+    rax = puts ("alpha")
+    rax = puts (rdi)
+EOF2
+RUN
+
+NAME=pdc follows mixed inputs through a successor and read-modify-write
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+wx 85ff7407 bf0a000000 eb05 bf14000000 eb02 cccc 83c703 be07000000 e8df010000 c3
+f sym.imp.pick @ 0x200
+td int pick(int n, int scale);
+af
+pdc~edi +=,pick (
+wx 40b703 @ 0x14
+pdc~pick (
+wx 31ff90 @ 0x14
+pdc~pick (
+EOF2
+EXPECT=<<EOF2
+    edi += 3
+    rax = pick (rdi, 7)
+    rax = pick (rdi, 7)
+    rax = pick (0, 7)
+EOF2
+RUN
+
+NAME=pdc resolves arguments at each call and honors a full overwrite
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+wx 85ff7407 bf0a000000 eb05 bf14000000 e8eb010000 bf09000000 e8e1010000 c3
+f sym.imp.pick @ 0x200
+td int pick(int n);
+af
+pdco~pick (
+ahb 64 @ 0xb
+pdco~pick (
+EOF2
+EXPECT=<<EOF2
+ 0x00000010 |     rax = pick (rdi)
+ 0x0000001a |     rax = pick (9)
+ 0x00000010 |     rax = pick (rdi)
+ 0x0000001a |     rax = pick (9)
+EOF2
+RUN
+
+NAME=pdc revisits the loop call when the induction variable changes
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+wx bb0a000000 89df be07000000 e8ef010000 ffc3 83fb14 7ced c3
+f sym.imp.pick @ 0x200
+td int pick(int n, int scale);
+af
+pdc~ebx,pick (
+EOF2
+EXPECT=<<EOF2
+    ebx = 0xa
+        edi = ebx
+        rax = pick (rdi, 7)
+        ebx++
+        v = ebx - 0x14
+    } while (ebx < 0x14);
+EOF2
+RUN
+
+NAME=pdc includes the external input to a loop at the function entry
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+wx 89df be07000000 e8f4010000 ffc3 ebf0
+f sym.imp.pick @ 0x200
+td int pick(int n, int scale);
+af
+pdc~pick (
+wx bb0a000000 89df be07000000 e8af010000 ffc3 ebf0 @ 0x40
+af @ 0x40
+pdc @ 0x40~pick (
+EOF2
+EXPECT=<<EOF2
+        rax = pick (rdi, 7)
+        rax = pick (rdi, 7)
+EOF2
+RUN
+
+NAME=pdc tracks AArch64 register aliases through a copy after the join
+FILE=malloc://4096
+ARGS=-a arm -b 64
+CMDS=<<EOF2
+wx 600000b4 48018052 02000014 88028052 e003082a e10080d2 7a000094 c0035fd6
+f sym.imp.pick @ 0x200
+td int pick(int n, int scale);
+af
+pdc~w8,pick (
+wx 48018052 @ 12
+pdc~pick (
+EOF2
+EXPECT=<<EOF2
+        w8 = 0xa
+        w8 = 0x14
+    w0 = w8
+    x0 = pick (x0, 7)
+    x0 = pick (10, 7)
+EOF2
+RUN
+
+NAME=pdc tracks ARM32 definitions when hints prevent reusing disassembly
+FILE=malloc://4096
+ARGS=-a arm -b 32 -e pdc.optimize=false
+CMDS=<<EOF2
+wx 000050e3 0100000a 0a00a0e3 000000ea 1400a0e3 0710a0e3 780000eb 1eff2fe1
+f sym.imp.pick @ 0x200
+td int pick(int n, int scale);
+af
+pdc~pick (
+EOF2
+EXPECT=<<EOF2
+    r0 = pick (r0, 7)
+EOF2
+RUN
+
+NAME=pdc observes call arguments before applying the calling convention clobbers
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+wx bf0a000000 85f6 7405 e8f2010000 e8ed010000 c3
+f sym.imp.pick @ 0x200
+td int pick(int n);
+af
+pdco~pick (
+EOF2
+EXPECT=<<EOF2
+ 0x00000009 |         rax = pick (10)
+ 0x0000000e |     rax = pick (rdi)
+EOF2
+RUN
+
+NAME=pdc merges repeated switch targets including a linear orphan call
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+wx 4883f802770aff24c500010000
+wx c3 @ 0x10
+wx bf0a000000eb29 @ 0x20
+wx bf14000000eb09 @ 0x40
+wx be07000000e8a6010000c3 @ 0x50
+wv8 0x40 @ 0x100
+wv8 0x20 @ 0x108
+wv8 0x40 @ 0x110
+f sym.imp.pick @ 0x200
+td int pick(int n, int scale);
+af
+pdc~switch (,pick (
+e pdc.structured=false
+pdc~orphan,pick (
+EOF2
+EXPECT=<<EOF2
+        switch (rax) { // jump table of 3 cases at 0x00000100
+        rax = pick (rdi, 7)
+    loc_0x00000050: // orphan
+        rax = pick (rdi, 7)
+EOF2
+RUN
+
+NAME=pdc distinguishes zero-extended w0 from the same signed immediate in x0
+FILE=malloc://4096
+ARGS=-a arm -b 64
+CMDS=<<EOF2
+wx 600000b4 00008012 02000014 00008092 7c000094 c0035fd6
+f sym.imp.pick @ 0x200
+td int pick(long n);
+af
+pdc~pick (
+EOF2
+EXPECT=<<EOF2
+    x0 = pick (x0)
+EOF2
+RUN
+
+NAME=pdc follows the definitions of a spilled argument through its reload
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+wx 554889e54883ec20 85ff7409 c745fc0a000000 eb07 c745fc14000000 8b45fc be07000000 89c7 e8d5010000 c9c3
+f sym.imp.pick @ 0x200
+td int pick(int n, int scale);
+af
+pdc~pick (,var_4h
+wx 0a @ 0x18
+pdc~pick (
+EOF2
+EXPECT=<<EOF2
+        dword [var_4h] = 0xa
+        dword [var_4h] = 0x14
+    eax = dword [var_4h]
+    rax = pick (rdi, 7)
+    rax = pick (10, 7)
+EOF2
+RUN
+
+NAME=pdc tracks a stack counter updated on the back edge
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+wx 554889e54883ec10 c745fc0a000000 8b7dfc be07000000 e8e4010000 8345fc01 837dfc14 7ce9 c9c3
+f sym.imp.pick @ 0x200
+td int pick(int n, int scale);
+af
+pdc~pick (
+EOF2
+EXPECT=<<EOF2
+        rax = pick (rdi, 7)
+EOF2
+RUN
+
+NAME=pdc preserves concrete printf varargs unless their definitions disagree
+FILE=malloc://4096
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+wx 85ff7407 be1e000000 eb05 be1e000000 bf00010000 ba10270000 31c0 e8df010000 c3
+wz Results : a : %u , b: %ld\n @ 0x100
+f sym.imp.printf @ 0x200
+af
+pdc~printf (
+wx 2a @ 0xc
+pdc~printf (
+EOF2
+EXPECT=<<EOF2
+    rax = printf ("Results : a : %u , b: %ld\n", 30, 0x2710)
+    rax = printf ("Results : a : %u , b: %ld\n", rsi, 0x2710)
+EOF2
+RUN

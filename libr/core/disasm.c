@@ -7502,7 +7502,7 @@ static int ds_step(RDisasmState *ds, st64 size) {
  *
  * pdu_condition_type is only used if pdu_condition is not NULL
  */
-R_IPI int r_core_print_disasm_with_ops(RCore *core, ut64 addr, ut8 *buf, int len, int count, enum r_pdu_condition_t pdu_condition_type, const void *pdu_condition, bool count_bytes, bool json, PJ *pj, RAnalFunction *pdf, RVecDisasmOp *ops, bool assembly) {
+R_IPI int r_core_print_disasm_with_ops(RCore *core, ut64 addr, ut8 *buf, int len, int count, enum r_pdu_condition_t pdu_condition_type, const void *pdu_condition, bool count_bytes, bool json, PJ *pj, RAnalFunction *pdf, RCoreDisasmCapture *capture) {
 	RPrint *p = core->print;
 	RCons *cons = core->cons;
 	RAnalFunction *of = NULL;
@@ -7728,8 +7728,13 @@ toro:
 			// inc = ds->asmop.payload + (ds->asmop.payload % ds->core->rasm->dataalign);
 			continue;
 		}
-		if (ops && decoded) {
-			ds_capture_op (ds, ops, assembly);
+		if (capture && decoded) {
+			if (capture->on_op) {
+				capture->on_op (capture->user, core->anal, &ds->analop);
+			}
+			if (capture->ops) {
+				ds_capture_op (ds, capture->ops, capture->assembly);
+			}
 		}
 		if (!ds->show_cmt_right) {
 			if (ds->show_cmt_pseudo) {
@@ -8229,7 +8234,7 @@ toro:
 }
 
 R_API int r_core_print_disasm(RCore *core, ut64 addr, ut8 *buf, int len, int count, enum r_pdu_condition_t pdu_condition_type, const void *pdu_condition, bool count_bytes, bool json, PJ *pj, RAnalFunction *pdf) {
-	return r_core_print_disasm_with_ops (core, addr, buf, len, count, pdu_condition_type, pdu_condition, count_bytes, json, pj, pdf, NULL, false);
+	return r_core_print_disasm_with_ops (core, addr, buf, len, count, pdu_condition_type, pdu_condition, count_bytes, json, pj, pdf, NULL);
 }
 
 R_API int r_core_print_disasm_instructions_with_buf(RCore *core, ut64 address, ut8 *buf, int nb_bytes, int nb_opcodes) {
