@@ -955,6 +955,21 @@ EOF
 EXPECT_ERR=
 RUN
 
+NAME=mount minix rejects an invalid zone size shift
+FILE=malloc://0x3000
+TIMEOUT=10
+CMDS=<<EOF
+wx 20000c0001000100080064001c08107f13 @ 0x400
+wx ed410000100000000000000000010a00ffff @ 0x1000
+wx 01002e00 @ 0x2800
+m /mnt minix 0 || echo mount-failed
+EOF
+EXPECT=<<EOF
+mount-failed
+EOF
+EXPECT_ERR=
+RUN
+
 NAME=mount reiserfs recovers entries from a corrupt leaf
 FILE=bins/fs/reiserfs-corrupt.img
 CMDS=md /root
