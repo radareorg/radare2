@@ -942,9 +942,9 @@ static void div128by64(ut64 hi, ut64 lo, ut64 div, ut64 *quot, ut64 *rem) {
 
 static bool esil_long_div_common(REsil *esil, bool sign) {
 	ut64 div, hi, lo;
-	const RStrs s_div = r_esil_pop (esil);
-	const RStrs s_hi = r_esil_pop (esil);
 	const RStrs s_lo = r_esil_pop (esil);
+	const RStrs s_hi = r_esil_pop (esil);
+	const RStrs s_div = r_esil_pop (esil);
 	if (r_strs_empty (s_div) || !r_esil_get_parm (esil, s_div, &div)
 			|| r_strs_empty (s_hi) || !r_esil_get_parm (esil, s_hi, &hi)
 			|| r_strs_empty (s_lo) || !r_esil_get_parm (esil, s_lo, &lo)) {

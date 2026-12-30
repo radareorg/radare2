@@ -2449,7 +2449,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 			op->sign = true;
 			if (!arg2 && !arg1) {
 				if (arg0 && INSOP(0).size == 8) {
-					esilprintf (op, "rax,rdx,%s,~L/,rax,=,rdx,=", arg0);
+					esilprintf (op, "%s,rdx,rax,~L/,rax,=,rdx,=", arg0);
 				} else if (arg0) {
 					int width = INSOP(0).size;
 					const char *r_quot, *r_rema;
@@ -2477,7 +2477,7 @@ static void anop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, 
 			int width = INSOP(0).size;
 			dst = getarg (&gop, 0, 0, NULL, NULL);
 			if (width == 8) {
-				esilprintf (op, "rax,rdx,%s,L/,rax,=,rdx,=", dst);
+				esilprintf (op, "%s,rdx,rax,L/,rax,=,rdx,=", dst);
 				free (dst);
 				break;
 			}

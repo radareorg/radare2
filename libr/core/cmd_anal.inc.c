@@ -413,7 +413,7 @@ static RCoreHelpMessage help_detail_ae = {
 	"*", "", "multiply",
 	"*=", "", "multiply and assign a *= b",
 	"L*", "", "long multiply",
-	"L/", "", "128/64 divide, lo,hi,div,L/ pushes the remainder, then the quotient on top",
+	"L/", "", "128/64 divide, div,hi,lo,L/ pushes the remainder, then the quotient on top",
 	"~L/", "", "signed L/, same operand and result order",
 	"+", "", "a=a+b => b,a,+,a,=",
 	"++", "", "increment, 2,a,++ == 3 (see rsi,--=[1], ... )",
@@ -9789,7 +9789,7 @@ R_API void r_core_anal_esil_function(RCore *core, ut64 addr) {
 						if (R_STR_ISNOTEMPTY (esilstr)) {
 							r_reg_setv (core->anal->reg, "PC", pc + op.size);
 							r_esil_set_pc (core->anal->esil, pc);
-							r_esil_parse (core->anal->esil, esilstr);
+							r_esil_parse_static (core->anal->esil, esilstr);
 							if (anal_verbose) {
 								r_esil_dumpstack (core->anal->esil);
 							}
