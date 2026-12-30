@@ -7909,6 +7909,7 @@ static int cmd_pd(RCore *core, const char *input, int len, int l, ut8 *block) {
 						NULL);
 					r_core_return_value (core, dislen);
 					r_core_seek (core, prevaddr, true);
+					r_core_seek_arch_bits (core, prevaddr);
 				}
 			}
 		} else {

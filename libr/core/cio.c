@@ -389,10 +389,18 @@ R_API void r_core_seek_arch_bits(RCore *core, ut64 addr) {
 	int bits = 0;
 	const char *arch = NULL;
 	r_core_arch_bits_at (core, addr, &bits, &arch);
+	RCorePriv *priv = core->priv;
+	const int cur_bits = core->anal->config->bits;
+	const int base_bits = priv->base_bits? priv->base_bits: cur_bits;
 	if (bits) {
-		if (bits != core->anal->config->bits) {
+		if (bits != cur_bits) {
 			r_config_set_i (core->config, "asm.bits", bits);
+			priv->base_bits = base_bits;
 		}
+	} else if (priv->base_bits && !core->fixedbits) {
+		const int restore_bits = priv->base_bits;
+		priv->base_bits = 0;
+		r_config_set_i (core->config, "asm.bits", restore_bits);
 	}
 	if (arch) {
 		if (strcmp (arch, core->anal->config->arch)) {
