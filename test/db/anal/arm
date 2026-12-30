@@ -1901,3 +1901,20 @@ EXPECT=<<END
 0x00000020    2      6 fcn.00000020
 END
 RUN
+
+NAME=Thumb immediate VFP moves have the same operation family as register moves
+FILE=malloc://32
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx b7ee001ab7ee001bb0ee480a
+ao 3~type:,family:
+EOF
+EXPECT=<<EOF
+type: mov
+family: fpu
+type: mov
+family: fpu
+type: mov
+family: fpu
+EOF
+RUN

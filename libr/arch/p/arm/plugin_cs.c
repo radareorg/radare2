@@ -5918,6 +5918,10 @@ jmp $$ + 4 + ( [delta] * 2 )
 		op->type = R_ANAL_OP_TYPE_MOV;
 		break;
 	case ARM_INS_VMOV:
+#if CS_API_MAJOR == 5
+	case ARM_INS_FCONSTS:
+	case ARM_INS_FCONSTD:
+#endif
 		op->type = R_ANAL_OP_TYPE_MOV;
 		op->family = R_ANAL_OP_FAMILY_FPU;
 		op->cycles = 2;
