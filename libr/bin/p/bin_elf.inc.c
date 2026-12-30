@@ -9,6 +9,13 @@
 #include "elf/elf.h"
 #include <sdb/ht_uu.h>
 
+// Tag_CPU_arch and Tag_CPU_arch_profile, 0 where the attributes do not tell
+typedef struct {
+	ut64 arch;
+	ut64 profile;
+} ArmCpuAttrs;
+
+static ArmCpuAttrs arm_cpu_attrs(ELFOBJ *eo);
 static RBinInfo* info(RBinFile *bf);
 
 static RList *maps(RBinFile *bf) {
@@ -49,6 +56,11 @@ static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
 	//	sdb_ns_set (sdb, "info", res->kv);
 		res->limit = bf->rbin->options.limit;
 		res->load_unnamed = bf->rbin->options.load_unnamed;
+		if (res->ehdr.e_machine == EM_ARM) {
+			const ArmCpuAttrs attrs = arm_cpu_attrs (res);
+			res->arm_m_profile = attrs.profile == 'M';
+			res->arm_arch = attrs.arch;
+		}
 		bf->bo->bin_obj = res;
 		return true;
 	}
@@ -412,7 +424,7 @@ static RList* entries(RBinFile *bf) {
 		if (eo->ehdr.e_machine == EM_ARM) {
 			int bin_bits = Elf_(get_bits) (eo);
 			if (bin_bits != 64) {
-				ptr->bits = 32;
+				ptr->bits = eo->arm_m_profile? 16: 32;
 				if (ptr->vaddr & 1) {
 					ptr->vaddr--;
 					ptr->bits = 16;
@@ -1342,12 +1354,6 @@ static bool arm_attr_str(const ut8 *buf, ut32 end, ut32 *off) {
 	*off = (ut32)(nul - buf) + 1;
 	return true;
 }
-
-// Tag_CPU_arch and Tag_CPU_arch_profile, 0 where the attributes do not tell
-typedef struct {
-	ut64 arch;
-	ut64 profile;
-} ArmCpuAttrs;
 
 // file-scope attributes in [off, end); a later tag overrides an earlier one
 static bool arm_file_cpu_attrs(const ut8 *buf, ut32 off, ut32 end, ArmCpuAttrs *attrs) {
@@ -2448,7 +2454,7 @@ static RVecRBinReloc *patch_relocs(RBinFile *bf) {
 	ut64 budget = GOTR2_GROWTH_MAX;
 	ut64 vaddr = n_vaddr;
 	ut64 toc_base = UT64_MAX;
-	const ut64 arm_arch = (eo->ehdr.e_machine == EM_ARM)? arm_cpu_attrs (eo).arch: 0;
+	const ut64 arm_arch = eo->arm_arch;
 	if (eo->ehdr.e_machine == EM_PPC64) {
 		ut64 t = Elf_(get_section_addr) (eo, ".toc");
 		if (t == UT64_MAX) {
@@ -2780,7 +2786,7 @@ static RBinInfo* info(RBinFile *bf) {
 	ret->arch = str;
 	ret->cpu = Elf_(get_cpu) (obj);
 	// Tag_CPU_arch_profile 'M' is a microcontroller, whose system registers capstone decodes in its M-class mode
-	if (!ret->cpu && ((ELFOBJ *)obj)->ehdr.e_machine == EM_ARM && arm_cpu_attrs (obj).profile == 'M') {
+	if (!ret->cpu && ((ELFOBJ *)obj)->arm_m_profile) {
 		ret->cpu = strdup ("cortex");
 	}
 

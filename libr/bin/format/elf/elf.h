@@ -210,7 +210,9 @@ struct Elf_(obj_t) {
 	bool has_nobtcfi;
 	bool has_nx;
 	bool symbols_by_ord_from_phdr;
+	bool arm_m_profile;
 	int bits_cache;
+	ut64 arm_arch;
 	const char* file;
 	RBuffer *b;
 	Sdb *kv;

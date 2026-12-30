@@ -224,3 +224,18 @@ EXPECT=<<EOF
 0x08000034  feff ffeb feff ffea                      ........
 EOF
 RUN
+
+NAME=ELF: M-profile code stays Thumb with an even entry point
+FILE=malloc://0x24000
+CMDS=<<EOF
+wff bins/elf/main.elf
+wx 04010010 @ 0x18
+oba 0
+i~^cpu
+i~^bits
+EOF
+EXPECT=<<EOF
+cpu      cortex
+bits     16
+EOF
+RUN

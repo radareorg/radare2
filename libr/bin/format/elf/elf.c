@@ -3214,8 +3214,12 @@ int Elf_(get_bits)(ELFOBJ *eo) {
 		return eo->bits_cache;
 	}
 
-	// Hack for Thumb
+	// M-profile has no ARM state, even when e_entry has its low bit clear.
 	if (eo->ehdr.e_machine == EM_ARM) {
+		if (eo->arm_m_profile) {
+			eo->bits_cache = 16;
+			return eo->bits_cache;
+		}
 		ut64 entry = Elf_(get_entry_offset) (eo);
 		if (entry & 1) {
 			eo->bits_cache = 16;
@@ -5568,7 +5572,7 @@ static void _set_arm_thumb_bits(struct Elf_(obj_t) *eo, RBinSymbol *sym) {
 	}
 	sym->bits = bin_bits;
 	if (bin_bits != 64) {
-		sym->bits = 32;
+		sym->bits = eo->arm_m_profile? 16: 32;
 		// STT_ARM_TFUNC (STT_LOPROC) indicates a Thumb function in ARM ELF
 		if (sym->type && !strcmp (sym->type, R_BIN_TYPE_LOPROC_STR)) {
 			sym->bits = 16;
