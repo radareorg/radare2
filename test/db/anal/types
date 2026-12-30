@@ -2330,3 +2330,28 @@ var uint32_t id @ rbp-0x20
 64
 EOF
 RUN
+
+NAME=Copied stack addresses pass records while copied loads pass pointers
+FILE=malloc://256
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 554889e54883ec40488d45e04889c7488b45d84889c6 @ 0
+wa call 0x80 @ 22
+wx c9c3 @ 27
+wx c3 @ 0x80
+af @ 0x80
+afn helper @ 0x80
+af @ 0
+afn caller @ 0
+'td struct record { unsigned long a; unsigned long b; };
+afs int helper(struct record *object, struct record *other) @ 0x80
+aei
+aeim
+aaft
+afv @ 0
+EOF
+EXPECT=<<EOF
+var struct record object @ rbp-0x20
+var struct record * other @ rbp-0x28
+EOF
+RUN

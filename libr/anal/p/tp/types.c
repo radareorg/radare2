@@ -1166,13 +1166,28 @@ bool tp_op_loads_value(TypeTrace *tt, RAnalOp *op, ut32 j) {
 }
 
 // Some architectures form &local with an add/sub immediate from SP or BP.
-static bool tp_stack_address(RAnalVar *var, RAnalOp *op) {
+static bool tp_stack_address(RAnal *anal, RAnalVar *var, RAnalOp *op, const char *type) {
 	const ut32 kind = op->type & R_ANAL_OP_TYPE_MASK;
-	if ((kind != R_ANAL_OP_TYPE_ADD && kind != R_ANAL_OP_TYPE_SUB) || var->isarg
-			|| (var->kind != R_ANAL_VAR_KIND_SPV && var->kind != R_ANAL_VAR_KIND_BPV)) {
+	if (var->isarg || (var->kind != R_ANAL_VAR_KIND_SPV && var->kind != R_ANAL_VAR_KIND_BPV)) {
 		return false;
 	}
 	const RArchValue *base = RVecRArchValue_at (&op->srcs, 0);
+	if (kind == R_ANAL_OP_TYPE_LEA) {
+		// A copied record address still denotes the object. A scalar
+		// pointer may instead describe an array of unknown extent.
+		if (op->ireg || !base || !base->reg || base->regdelta) {
+			return false;
+		}
+		RAnalBaseType *bt = tp_resolve_ptr_base (anal, type);
+		if (!bt) {
+			return false;
+		}
+		r_anal_base_type_free (bt);
+		return true;
+	}
+	if (kind != R_ANAL_OP_TYPE_ADD && kind != R_ANAL_OP_TYPE_SUB) {
+		return false;
+	}
 	const RArchValue *disp = RVecRArchValue_at (&op->srcs, 1);
 	return base && base->reg && !base->memref && disp && disp->type == R_ANAL_VAL_IMM;
 }
@@ -1184,7 +1199,7 @@ void tp_apply_arg_type(TPState *tps, ut64 baddr, int j, RAnalVar *var, RAnalOp *
 	if (!tps->cfg_fields || !chain->len) {
 		int var_memref = var->isarg? 0: memref;
 		int callee_ref = memref;
-		const bool stack_address = tp_stack_address (var, op);
+		const bool stack_address = tp_stack_address (tps->anal, var, op, type);
 		if (lea_adjust || stack_address) {
 			const bool regvar = var->kind == R_ANAL_VAR_KIND_REG;
 			// the copy chain counted its loads into memref, the hit op's own load is not in it yet
