@@ -1092,6 +1092,21 @@ static bool jump_in_own_symbol(RAnal *anal, RAnalFunction *fcn, ut64 addr) {
 		&& addr - fcn->addr < sym->attr.size;
 }
 
+// A tail jump can return to an enclosing function before it is registered.
+static bool is_pending_function_entry(RAnal *anal, ut64 addr) {
+	RAnalBlock *entry = r_anal_get_block_at (anal, addr);
+	if (entry) {
+		RListIter *iter;
+		RAnalFunction *owner;
+		r_list_foreach (entry->fcns, iter, owner) {
+			if (owner->addr == addr) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 // name a tail call target like the core names new functions: after the flag at its address
 static const char *tailcall_name(RAnal *anal, ut64 addr) {
 	RFlagItem *fi = anal->flag_get? anal->flag_get (anal->flb.f, false, addr): NULL;
@@ -2329,7 +2344,7 @@ noskip:
 					(void) r_anal_xrefs_setf (anal, fcn, op->addr, op->jump, R_ANAL_REF_TYPE_CALL | R_ANAL_REF_TYPE_EXEC);
 #else
 					(void) r_anal_xrefs_setf (anal, fcn, op->addr, op->jump, R_ANAL_REF_TYPE_JUMP | R_ANAL_REF_TYPE_EXEC);
-					if (!nfcn) {
+					if (!nfcn && !is_pending_function_entry (anal, op->jump)) {
 						nfcn = r_anal_create_function (anal, tailcall_name (anal, op->jump), op->jump, 0, NULL);
 						if (!nfcn) {
 							nfcn = r_anal_create_function (anal, NULL, op->jump, 0, NULL);

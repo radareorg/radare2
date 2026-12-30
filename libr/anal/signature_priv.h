@@ -4,11 +4,11 @@
 #include <r_core.h>
 
 static inline const char *function_signature_address_type_name(Sdb *types, ut64 addr) {
-	const char *name = sdb_const_getf (types, NULL, "link.%08"PFMT64x, addr);
+	const char *name = sdb_const_getf (types, NULL, "link.%08" PFMT64x, addr);
 	if (name && r_type_kind (types, name) == R_TYPE_FUNCTION) {
 		return name;
 	}
-	name = sdb_const_getf (types, NULL, "fcnlink.%08"PFMT64x, addr);
+	name = sdb_const_getf (types, NULL, "fcnlink.%08" PFMT64x, addr);
 	return name && r_type_kind (types, name) == R_TYPE_FUNCTION? name: NULL;
 }
 

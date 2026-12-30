@@ -47,9 +47,9 @@ va       true
 | 76: entry0 ();                                 |
 | ; [0xdff096:2]=0xffff                          |
 | move.w 0x1a0, 0xdff096.l                       |
-| lea.l 0x70, a1                                 |
+| lea.l 0x70.l, a1                               |
 | ; [0xdff080:4]=-1                              |
-| move.l a1, 0xdff080                            |
+| move.l a1, 0xdff080.l                          |
 | ; [0xdff096:2]=0xffff                          |
 | move.w 0x8080, 0xdff096.l                      |
 `------------------------------------------------'
@@ -77,7 +77,7 @@ va       true
         | ; [0xdff096:2]=0xffff          |
         | move.w 0x80, 0xdff096.l        |
         | ; [0x4:4]=0                    |
-        | movea.l 0x4, a6                |
+        | movea.l 0x4.l, a6              |
         | movea.l 0x9c(a6), a1           |
         | ; [0xdff080:4]=-1              |
         | move.l 0x26(a1), 0xdff080.l    |

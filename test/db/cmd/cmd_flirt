@@ -142,6 +142,7 @@ EXPECT=<<EOF
 0x00447cf0 1568 flirt.handle_amd
 0x00448310 37 flirt.__cache_sysconf
 0x00448380 9 flirt.__wmemcpy
+0x004488d0 896 flirt.__mbsrtowcs_l
 0x004491d0 80 flirt.__get_child_max
 0x004492c0 288 flirt.__libc_open64
 0x004493e0 160 flirt.__open64_nocancel

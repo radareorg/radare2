@@ -1033,7 +1033,8 @@ static char *regs(RArchSession *s) {
 
 static RList *preludes(RArchSession *as) {
 	RList *l = r_list_newf (free);
-	r_list_append (l, strdup ("80070100 c0ff0100"));
+	r_list_append (l, strdup ("80070100 c0ff1f00"));
+	r_list_append (l, strdup ("80070300 c0ff0700"));
 	r_list_append (l, r_str_newf ("501a630f f0ffff0f"));
 	return l;
 }

@@ -170,7 +170,9 @@ EOF
 EXPECT=<<EOF
 / 318: fcn.00560e67 (int32_t arg_4h);
 |       :   ; arg int32_t arg_4h @ esp+0x24
+|       :   ; var int32_t var_1ch @ esp+0x4
 |       :   ; var int32_t var_18h @ esp+0x8
+|       :   ; var int32_t var_10h @ esp+0x10
 |       :   ; var int32_t var_ch @ esp+0x14
 |       :   ; var int32_t var_8h @ esp+0x18
 |       :   ; var int32_t var_4h @ esp+0x1c
@@ -230,7 +232,7 @@ EXPECT=<<EOF
 |       :   0x00560f3f      pop esp
 |       :   0x00560f40      mov dword [esp], ebx
 |       :   0x00560f43      push dword [arg_4h]
-|       :   0x00560f47      mov eax, dword [esp]
+|       :   0x00560f47      mov eax, dword [var_10h]
 |       :   0x00560f4a      push esi
 |       :   0x00560f4b      mov esi, esp
 |       :   0x00560f4d      push edx
@@ -238,14 +240,14 @@ EXPECT=<<EOF
 |       :   0x00560f53      and edx, 0x7e5d8b17
 |       :   0x00560f59      xor edx, 0x745d0117
 |       :   0x00560f5f      add esi, edx
-|       :   0x00560f61      mov edx, dword [esp]
+|       :   0x00560f61      mov edx, dword [var_18h]
 |       :   0x00560f64      add esp, 4
 |       :   0x00560f67      add esi, 4
 |       :   0x00560f6d      xchg dword [esp], esi
 |       :   0x00560f70      pop esp
 |       :   0x00560f71      push dword [var_8h]
 |       :   0x00560f75      push dword [esp]
-|       :   0x00560f78      mov ebx, dword [esp]
+|       :   0x00560f78      mov ebx, dword [var_18h]
 |       :   0x00560f7b      push ebx
 |       :   0x00560f7c      mov ebx, esp
 |       :   0x00560f7e      add ebx, 4
@@ -266,7 +268,7 @@ EXPECT=<<EOF
 |       :   0x00560fae      pop ebx
 |       :   0x00560faf      pop dword [esp]
 |       :   0x00560fb2      mov esp, dword [esp]
-|       :   0x00560fb5      mov eax, dword [esp]
+|       :   0x00560fb5      mov eax, dword [var_18h]
 |       :   0x00560fb8      push ebx
 |       :   0x00560fb9      mov dword [esp], 0x1e8e43e4
 |       :   0x00560fc0      mov dword [esp], eax

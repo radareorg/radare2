@@ -102,7 +102,7 @@ Public functions
 0x00401000    1     13 pdb.void___cdecl_SomeCoolFunction_void_
 0x00401290    1     10 pdb._mainCRTStartup
 Static module functions
-0x0040112b   24    330 pdb.__tmainCRTStartup
+0x0040112b   24    310 pdb.__tmainCRTStartup
 0x00401027   11    185 pdb.pre_c_init
 0x004010e0    3     75 pdb.pre_cpp_init
 0x004010e0 75 pdb.pre_cpp_init

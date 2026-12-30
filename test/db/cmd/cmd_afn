@@ -159,7 +159,7 @@ a:autoname all
 afl~?
 EOF
 EXPECT=<<EOF
-146
+147
 0
 EOF
 RUN

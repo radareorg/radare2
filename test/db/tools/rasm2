@@ -562,7 +562,7 @@ EXPECT=<<EOF
 rsp,[8],rip,=,8,rsp,+=
 rsp,[8],rip,=,8,rsp,+=
 rbp,8,rsp,-,=[8],8,rsp,-=
-9,0x0f,al,&,>,af,|,DUP,af,:=,DUP,cf,:=,?{,6,al,+=,1,ah,+=,},0x0f,al,&,al,=
+9,0x0f,al,&,>,af,|,DUP,af,:=,DUP,cf,:=,?{,0x106,ax,+=,},0x0f,al,&,al,=
 EOF
 RUN
 

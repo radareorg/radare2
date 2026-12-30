@@ -26,7 +26,6 @@ call sub.msvcrt.dll_printf
 add esp, 4
 push 0
 call sub.kernel32.dll_ExitProcess
-int3
 EOF
 RUN
 

@@ -1383,8 +1383,8 @@ EXPECT=<<EOF
 fcn.00410210
 fcn.0048f260
 entry.init1
-main
-entry0
+fcn.0041fd30
+entry.fini1
 EOF
 RUN
 

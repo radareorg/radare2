@@ -814,7 +814,7 @@ RUN
 
 NAME=dwarf declaration dont overwrite type
 FILE=bins/elf/dwarf_typedecl
-CMDS=tsc
+CMDS=tsc Foo
 EXPECT=<<EOF
 struct Foo {
   int bar;

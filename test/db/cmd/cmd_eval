@@ -282,6 +282,8 @@ micro
 r6
 v3
 v2
+octeon
+loongson2f
 EOF
 RUN
 

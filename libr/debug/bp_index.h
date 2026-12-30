@@ -45,7 +45,7 @@ static inline bool bp_index_update(RDebugBpIndex *index, ut64 addr, bool set) {
 	if (!last) {
 		return false;
 	}
-	ut64 *at = RDebugBpIndex_at (index, pos);
+	ut64 *at = R_VEC_START_ITER (index) + pos;
 	memmove (at + 1, at, (last - at) * sizeof (ut64));
 	*at = addr;
 	return true;

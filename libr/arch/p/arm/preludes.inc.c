@@ -32,7 +32,7 @@ static RList *anal_preludes(RArchSession *as) {
 		case 64:
 			r_list_append (l, r_str_newf ("f00f00f8 f00f00ff"));
 			r_list_append (l, r_str_newf ("f00000d1 f00000ff"));
-			r_list_append (l, r_str_newf ("f00000a9 f00000ff"));
+			r_list_append (l, r_str_newf ("f00000a9 f00040ff"));
 			r_list_append (l, r_str_newf ("7f2303d5 ffffffff"));
 			r_list_append (l, r_str_newf ("3f2303d5 ffffffff"));
 			r_list_append (l, r_str_newf ("fea7c1da ffffffff"));

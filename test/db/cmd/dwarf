@@ -306,6 +306,7 @@ Rust main
             ;-- rust::main::h523dcf5432fcfd88:
             ; ICOD XREF from main @ 0x5b0d(r)
 / 940: dbg.rust::main::h523dcf5432fcfd88 ();
+|           ; var int64_t var_0h @ rsp+0x0
 |           ; var int64_t var_8h @ rsp+0x8
 |           ; var int64_t var_10h @ rsp+0x10
 |           ; var int64_t var_18h @ rsp+0x18
@@ -436,6 +437,7 @@ Rust bubble_sort
 |           ; arg int64_t arg1 @ rdi
 |           ; arg int64_t arg2 @ rsi
 |           ; arg &mut [i32] values @ rsp+0x90
+|           ; var int64_t var_0h @ rsp+0x0
 |           ; var int8_t var_fh @ rsp+0xf
 |           ; var int64_t var_10h @ rsp+0x10
 |           ; var int64_t var_18h @ rsp+0x18
