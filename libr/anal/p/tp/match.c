@@ -177,6 +177,11 @@ static void type_match(TPState *tps, char *fcn_name, ut64 addr, ut64 baddr, cons
 				}
 				if (constant || (!userfnc && tp_global_from_arg (tps, op, j, &chain, type, name))) {
 					break;
+				} else if (!var && (op->type & R_ANAL_OP_TYPE_MASK) == R_ANAL_OP_TYPE_LEA
+						&& op->ptr != UT64_MAX && op->ptr && !in_stack) {
+					// A resolved address replaces the argument register even
+					// when there is no global variable to retype.
+					break;
 				} else if (var) {
 					if (selfsize && tp_selfsize_hit (tps, j, var, place, selfptr)) {
 						// the callee clears this stack object, so its stated size types the var

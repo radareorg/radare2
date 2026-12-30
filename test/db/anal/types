@@ -2249,3 +2249,26 @@ func.getbsize.arg.1=long *,bsizep
 func.__error.ret=int *
 EOF
 RUN
+
+NAME=Argument typing follows copies past a reused argument register
+FILE=malloc://256
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 554889e54883ec10488b7df84889fe488d3d5a000000 @ 0
+wa call 0x80 @ 22
+wx c9c3 @ 27
+wx c3 @ 0x80
+af @ 0x80
+afn helper @ 0x80
+af @ 0
+afn caller @ 0
+afs int helper(char *message, uint64_t count) @ 0x80
+aei
+aeim
+aaft
+afv @ 0
+EOF
+EXPECT=<<EOF
+var uint64_t count @ rbp-0x8
+EOF
+RUN
