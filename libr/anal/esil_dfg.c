@@ -948,8 +948,6 @@ static bool edf_long_div(REsil *esil) {
 	RAnalEsilDFG *edf = (RAnalEsilDFG *)esil->user;
 	const RStrs pair_s = r_esil_pop (esil);
 	RGraphNode *pair_node = _edf_var_get (edf, pair_s.a);
-	// const folding frees the nodes it visits, and both outputs share this one
-	((RAnalEsilDFGNode *)pair_node->data)->type &= ~R_ANAL_ESIL_DFG_TAG_CONST;
 	return edf_long_div_push_output (esil, pair_node, pair_s.a, "POP")
 		&& edf_long_div_push_output (esil, pair_node, pair_s.a, "SWAP,POP");
 }

@@ -919,13 +919,17 @@ static bool esil_long_mul(REsil *esil) {
 
 // 128 by 64 bit division, the quotient is truncated to its low 64 bits
 static void div128by64(ut64 hi, ut64 lo, ut64 div, ut64 *quot, ut64 *rem) {
-	ut64 r = 0;
+	if (!hi) {
+		*quot = lo / div;
+		*rem = lo % div;
+		return;
+	}
+	ut64 r = hi % div;
 	ut64 q = 0;
 	int i;
-	for (i = 127; i >= 0; i--) {
+	for (i = 63; i >= 0; i--) {
 		const bool carry = r >> 63;
-		const ut64 bit = (i >= 64)? (hi >> (i - 64)) & 1: (lo >> i) & 1;
-		r = (r << 1) | bit;
+		r = (r << 1) | ((lo >> i) & 1);
 		q <<= 1;
 		if (carry || r >= div) {
 			r -= div;
