@@ -75,7 +75,7 @@ aa
 afiaq @ sym.imp.abort
 EOF
 EXPECT=<<EOF
-TKE
+NTKE
 EOF
 RUN
 

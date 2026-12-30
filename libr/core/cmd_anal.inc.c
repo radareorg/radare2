@@ -3,6 +3,7 @@
 #if R_INCLUDE_BEGIN
 
 #include "switch.h"
+#include "../anal/signature_priv.h"
 
 #define MAX_SCAN_SIZE 0x7ffffff
 
@@ -1403,34 +1404,29 @@ static ut64 faddr(RCore *core, ut64 addr, bool *nr) {
 	return addr;
 }
 
-static char *function_signature_key(RAnalFunction *fcn, bool keep_recovered) {
+static char *function_signature_key(RAnalFunction *fcn, bool keep_recovered, bool *noreturn) {
 	RAnal *anal = fcn->anal;
 	Sdb *db = anal->sdb_types;
-	char *name = r_type_link_at (db, fcn->addr);
-	if (name && r_type_kind (db, name) == R_TYPE_FUNCTION) {
-		return name;
+	const char *linked = function_signature_address_type_name (db, fcn->addr);
+	// Only an address link takes precedence over an exact flag mark.
+	if (noreturn) {
+		*noreturn = function_noreturn (fcn, linked);
 	}
-	free (name);
-	const char *linked = sdb_const_getf (db, NULL, "fcnlink.%08" PFMT64x, fcn->addr);
-	if (linked && r_type_kind (db, linked) == R_TYPE_FUNCTION) {
+	if (linked) {
 		return strdup (linked);
 	}
 	RFlagItem *flag = r_flag_get_by_spaces (anal->flb.f, false, fcn->addr, R_FLAGS_FS_IMPORTS, NULL);
 	if (flag && flag->name) {
-		name = r_type_func_key (db, flag->name);
-		if (name) {
-			return name;
+		char *key = r_type_func_key (db, flag->name);
+		if (key) {
+			return key;
 		}
 	}
-	// Keep an undecorated function's own rows separate from a fuzzy match such as __foo -> foo.
-	if (keep_recovered && !strchr (fcn->name, '.') && sdb_const_getf (db, NULL, "func.%s.args", fcn->name)) {
-		return strdup (fcn->name);
-	}
-	return r_type_func_key (db, fcn->name);
+	return function_signature_name_key (db, fcn->name, keep_recovered);
 }
 
 static bool has_function_signature(RAnalFunction *fcn) {
-	char *name = function_signature_key (fcn, false);
+	char *name = function_signature_key (fcn, false, NULL);
 	const bool declared = name && r_type_func_prototype_exist (fcn->anal->sdb_types, name);
 	free (name);
 	return declared;
@@ -4092,7 +4088,7 @@ static bool anal_fcn_list_bb(RCore *core, const char *input, bool one) {
 			r_table_add_rowf (t, "xdxx", b->addr, b->size, b->jump, b->fail);
 			break;
 		case 'r': // "afbr"
-			if (b->jump == UT64_MAX || r_anal_noreturn_at_addr (core->anal, b->jump)) {
+			if (b->jump == UT64_MAX || r_anal_noreturn_at (core->anal, b->jump)) {
 				const ut64 retaddr = r_anal_bb_opaddr_i (b, b->ninstr - 1);
 				if (retaddr == UT64_MAX) {
 					break;
@@ -5313,7 +5309,8 @@ static const char *signature_arg_location(RAnalFunction *fcn, const char *name, 
 
 R_API char *fcnshowr(RAnalFunction *function) {
 	RAnal *a = function->anal;
-	char *key = function_signature_key (function, true);
+	bool noreturn;
+	char *key = function_signature_key (function, true, &noreturn);
 	const char *realname = key? key: function->name;
 	RStrBuf *sb = r_strbuf_new ("");
 
@@ -5321,8 +5318,7 @@ R_API char *fcnshowr(RAnalFunction *function) {
 	const int argc = argc_str? atoi (argc_str): 0;
 	const bool recovered = !strcmp (realname, function->name) && !sdb_const_getf (a->sdb_types, NULL, "func.%s.ret", realname);
 
-	const bool no_return = r_anal_noreturn_at_addr (a, function->addr);
-	if (no_return) {
+	if (noreturn) {
 		append_cmdf (sb, "tn %s", function->name);
 	}
 	if (function->callconv) {
@@ -5366,7 +5362,8 @@ static void cmd_afsr(RCore *core, const char *input) {
 static void printfcnjson(RCore *core, RAnalFunction *fcn) {
 	RAnal *a = fcn->anal;
 	PJ *pj = a->coreb.pjWithEncoding (core);
-	char *key = function_signature_key (fcn, true);
+	bool noreturn;
+	char *key = function_signature_key (fcn, true, &noreturn);
 	const char *realname = key? key: fcn->name;
 
 	int i;
@@ -5378,11 +5375,7 @@ static void printfcnjson(RCore *core, RAnalFunction *fcn) {
 
 	pj_o (pj);
 	pj_ks (pj, "name", fcn->name);
-	// Match the resolved prototype even when the import has no address mark.
-	const char *noret = sdb_const_getf (a->sdb_types, NULL, "func.%s.noreturn", realname);
-	const bool no_return = r_anal_noreturn_at_addr (a, fcn->addr)
-		|| (noret? r_str_is_true (noret): (fcn->attrs & R_ANAL_FCN_ATTR_NORETURN) != 0);
-	pj_kb (pj, "noreturn", no_return);
+	pj_kb (pj, "noreturn", noreturn);
 	if (ret_type) {
 		pj_ks (pj, "ret", ret_type);
 	} else {
@@ -5985,7 +5978,8 @@ static void cmd_afia(RCore *core, const char *input) {
 	const RAnalFcnAttrInfo *ai;
 	size_t i;
 	if (!mode || mode == 'j' || mode == 'q') {
-		char *letters = r_anal_function_attrs_tostring (fcn->attrs, false);
+		const ut32 attrs = function_effective_attrs (fcn);
+		char *letters = r_anal_function_attrs_tostring (attrs, false);
 		if (mode == 'q') {
 			r_cons_println (core->cons, letters);
 		} else if (mode == 'j') {
@@ -5998,7 +5992,7 @@ static void cmd_afia(RCore *core, const char *input) {
 			free (s);
 		} else {
 			for (i = 0; (ai = r_anal_function_attr_info (i)); i++) {
-				r_cons_printf (core->cons, "  %c %-11s %s\n", ai->letter, ai->name, r_str_bool (fcn->attrs & ai->bit));
+				r_cons_printf (core->cons, "  %c %-11s %s\n", ai->letter, ai->name, r_str_bool (attrs & ai->bit));
 			}
 		}
 		free (letters);
@@ -6987,7 +6981,7 @@ static int cmd_af(RCore *core, const char *input) {
 					r_cons_printf (cons, "  cost:  %d complexity:%d\n",
 						r_anal_function_cost (fcn), r_anal_function_complexity (fcn));
 					r_anal_function_islineal (fcn);
-					char *attrs = r_anal_function_attrs_tostring (fcn->attrs, true);
+					char *attrs = r_anal_function_attrs_tostring (function_effective_attrs (fcn), true);
 					r_cons_printf (cons, "  attr:  %s\n", attrs);
 					free (attrs);
 				}

@@ -2,6 +2,8 @@
 
 #include <r_anal.h>
 #include <r_anal_priv.h>
+#include <r_core.h>
+#include "signature_priv.h"
 #include <config.h>
 #include "../config.h"
 #include "../util/cmd_priv.h"
@@ -618,108 +620,86 @@ R_API char *r_anal_noreturn_list(RAnal *anal, int mode) {
 }
 
 #define K_NORET_ADDR(x) r_strf ("addr.%"PFMT64x".noreturn", x)
-#define K_NORET_FUNC(x) r_strf ("func.%s.noreturn", x)
+
+static void noreturn_set_attr(RAnal *anal, ut64 addr, bool enable) {
+	RAnalFunction *fcn = r_anal_get_function_at (anal, addr);
+	if (fcn) {
+		r_anal_function_set_attr (fcn, R_ANAL_FCN_ATTR_NORETURN, enable);
+	}
+}
+
+static bool noreturn_set(RAnal *anal, const char *name, ut64 addr, bool enable) {
+	Sdb *types = anal->sdb_types;
+	const char *value = enable? "true": "";
+	if (addr != UT64_MAX) {
+		if (!enable && !r_anal_noreturn_at_addr (anal, addr)) {
+			return false;
+		}
+		r_strf_buffer (64);
+		if (!sdb_set (types, K_NORET_ADDR (addr), value, 0)) {
+			return false;
+		}
+		noreturn_set_attr (anal, addr, enable);
+		return true;
+	}
+	if (R_STR_ISEMPTY (name)) {
+		return false;
+	}
+	const char *current = noreturn_value (types, name);
+	char *key = current? NULL: function_signature_name_key (types, name, true);
+	const char *type_name = key? key: name;
+	if (!enable) {
+		if (!r_str_is_true (key? noreturn_value (types, key): current)) {
+			free (key);
+			return false;
+		}
+		r_anal_noreturn_clear_attrs (anal, type_name);
+	}
+	bool ok = sdb_setf (types, value, 0, "func.%s.noreturn", type_name);
+	free (key);
+	return ok;
+}
 
 R_API bool r_anal_noreturn_add(RAnal *anal, const char * R_NULLABLE name, ut64 addr) {
 	R_RETURN_VAL_IF_FAIL (anal, false);
-	r_strf_buffer (128);
-	const char *tmp_name = NULL;
-	Sdb *TDB = anal->sdb_types;
-	char *fnl_name = NULL;
-	if (addr != UT64_MAX) {
-		if (sdb_bool_set (TDB, K_NORET_ADDR (addr), true, 0)) {
-			RAnalFunction *fcn = r_anal_get_function_at (anal, addr);
-			if (fcn) {
-				r_anal_function_set_attr (fcn, R_ANAL_FCN_ATTR_NORETURN, true);
-			}
-			return true;
-		}
+	return noreturn_set (anal, name, addr, true);
+}
+
+static bool noreturn_drop_cb(void *user, const char *key, const char *value) {
+	RAnal *anal = user;
+	if (!r_str_endswith (key, ".noreturn") || !r_str_is_true (value)) {
+		return true;
 	}
-	if (R_STR_ISNOTEMPTY (name)) {
-		tmp_name = name;
-	} else {
-		RAnalFunction *fcn = r_anal_get_fcn_in (anal, addr, -1);
-		RFlagItem *fi = anal->flb.get_at (anal->flb.f, addr, false);
-		if (!fcn && !fi) {
-			R_LOG_ERROR ("Can't find Function at given address");
-			return false;
+	if (r_str_startswith (key, "addr.")) {
+		const ut64 addr = strtoull (key + strlen ("addr."), NULL, 16);
+		r_strf_buffer (64);
+		if (!strcmp (key, K_NORET_ADDR (addr))) {
+			noreturn_set_attr (anal, addr, false);
 		}
-		tmp_name = fcn ? fcn->name: fi->name;
-		if (fcn) {
-			r_anal_function_set_attr (fcn, R_ANAL_FCN_ATTR_NORETURN, true);
-		}
+	} else if (!r_str_startswith (key, "func.")) {
+		return true;
 	}
-	if (r_type_func_exist (TDB, tmp_name)) {
-		fnl_name = strdup (tmp_name);
-	} else if (!(fnl_name = r_type_func_guess (TDB, tmp_name))) {
-		if (addr == UT64_MAX) {
-			if (name) {
-				sdb_bool_set (TDB, K_NORET_FUNC (name), true, 0);
-			} else {
-				R_LOG_WARN ("Can't find prototype for: %s", tmp_name);
-			}
-		} else {
-			R_LOG_WARN ("Can't find prototype for: %s", tmp_name);
-		}
-		//return false;
-	}
-	if (fnl_name) {
-		sdb_bool_set (TDB, K_NORET_FUNC (fnl_name), true, 0);
-		free (fnl_name);
-	}
-	return true;
+	return sdb_unset (anal->sdb_types, key, 0);
 }
 
 R_API bool r_anal_noreturn_drop(RAnal *anal, const char *expr) {
 	R_RETURN_VAL_IF_FAIL (anal && expr, false);
-	r_strf_buffer (64);
-	Sdb *TDB = anal->sdb_types;
-	const char *fcnname = r_str_trim_head_ro (expr);
-	if (r_str_startswith (fcnname, "0x")) {
-		ut64 n = r_num_math (NULL, fcnname);
-		sdb_unset (TDB, K_NORET_ADDR (n), 0);
-		RAnalFunction *fcn = r_anal_get_fcn_in (anal, n, -1);
-		if (!fcn) {
-			R_LOG_DEBUG ("can't find function at 0x%"PFMT64x, n);
-			return false;
-		}
-		fcnname = fcn->name;
+	const char *name = r_str_trim_head_ro (expr);
+	if (!strcmp (name, "*")) {
+		r_anal_noreturn_clear_attrs (anal, NULL);
+		return sdb_foreach (anal->sdb_types, noreturn_drop_cb, anal);
 	}
-	sdb_unset (TDB, K_NORET_FUNC (fcnname), 0);
-#if 0
-	char *tmp;
-	// unnsecessary checks, imho the noreturn db should be pretty simple to allow forward and custom declarations without having to define the function prototype before
-	if (r_type_func_exist (TDB, fcnname)) {
-		sdb_unset (TDB, K_NORET_FUNC (fcnname), 0);
-		return true;
-	} else if ((tmp = r_type_func_guess (TDB, (char *)fcnname))) {
-		sdb_unset (TDB, K_NORET_FUNC (fcnname), 0);
-		free (tmp);
+	if (!*name) {
+		return false;
+	}
+	RFlag *flags = anal->flb.f;
+	RFlagItem *flag = flags? r_flag_get (flags, name): NULL;
+	const char *err = NULL;
+	ut64 addr = flag? flag->addr: r_num_math_err (flags? flags->num: NULL, name, &err);
+	if (!err && noreturn_set (anal, NULL, addr, false)) {
 		return true;
 	}
-	eprintf ("Can't find prototype for %s in types database\n", fcnname);
-#endif
-	return false;
-}
-
-static bool r_anal_noreturn_at_name(RAnal *anal, const char *name) {
-	R_RETURN_VAL_IF_FAIL (anal && name, false);
-	r_strf_buffer (128);
-	if (sdb_bool_get (anal->sdb_types, K_NORET_FUNC (name), NULL)) {
-		return true;
-	}
-	char *tmp = r_type_func_guess (anal->sdb_types, name);
-	if (tmp) {
-		if (sdb_bool_get (anal->sdb_types, K_NORET_FUNC (tmp), NULL)) {
-			free (tmp);
-			return true;
-		}
-		free (tmp);
-	}
-	if (r_str_startswith (name, "reloc.")) {
-		return r_anal_noreturn_at_name (anal, name + 6);
-	}
-	return false;
+	return !r_str_startswith (name, "0x") && noreturn_set (anal, name, UT64_MAX, false);
 }
 
 R_API bool r_anal_noreturn_at_addr(RAnal *anal, ut64 addr) {
@@ -728,80 +708,56 @@ R_API bool r_anal_noreturn_at_addr(RAnal *anal, ut64 addr) {
 	return sdb_bool_get (anal->sdb_types, K_NORET_ADDR (addr), NULL);
 }
 
-static bool noreturn_recurse(RAnal *anal, ut64 addr) {
-	RAnalOp op = {0};
-	ut8 bbuf[0x10] = {0};
-	ut64 recurse_addr = UT64_MAX;
-	if (!addr || addr == UT64_MAX) {
-		return false;
+#define MAX_NORETURN_DEPTH 32
+
+static ut64 noreturn_target(RAnal *anal, ut64 addr) {
+	if (addr == UT64_MAX || !anal->iob.read_at) {
+		return UT64_MAX;
 	}
-	if (anal->iob.read_at (anal->iob.io, addr, bbuf, sizeof (bbuf)) != sizeof (bbuf)) {
-		R_LOG_ERROR ("Couldn't read buffer");
-		return false;
+	ut8 buf[16];
+	const int len = anal->iob.read_at (anal->iob.io, addr, buf, sizeof (buf));
+	if (len < 1 || len > sizeof (buf)) {
+		return UT64_MAX;
 	}
-	if (r_anal_op (anal, &op, addr, bbuf, sizeof (bbuf), R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_VAL) < 1) {
-		return false;
+	RAnalOp op;
+	const int size = r_anal_op (anal, &op, addr, buf, len, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_VAL);
+	if (size < 1 || size > len) {
+		r_anal_op_fini (&op);
+		return UT64_MAX;
 	}
+	ut64 target = UT64_MAX;
 	switch (op.type & R_ANAL_OP_TYPE_MASK) {
 	case R_ANAL_OP_TYPE_JMP:
-		if (op.jump == UT64_MAX) {
-			recurse_addr = op.ptr;
-		} else {
-			recurse_addr = op.jump;
-		}
+		target = op.jump != UT64_MAX? op.jump: op.ptr;
 		break;
 	case R_ANAL_OP_TYPE_UCALL:
 	case R_ANAL_OP_TYPE_RCALL:
 	case R_ANAL_OP_TYPE_ICALL:
 	case R_ANAL_OP_TYPE_IRCALL:
-		recurse_addr = op.ptr;
+		target = op.ptr;
 		break;
 	case R_ANAL_OP_TYPE_CCALL:
 	case R_ANAL_OP_TYPE_CALL:
-		recurse_addr = op.jump;
+		target = op.jump;
 		break;
 	}
-	if (recurse_addr == UT64_MAX || recurse_addr == addr) {
-		return false;
-	}
-	return r_anal_noreturn_at (anal, recurse_addr);
+	r_anal_op_fini (&op);
+	return target == addr? UT64_MAX: target;
 }
 
 R_API bool r_anal_noreturn_at(RAnal *anal, ut64 addr) {
 	R_RETURN_VAL_IF_FAIL (anal, false);
-	if (addr == UT64_MAX) {
-		return false;
-	}
-	if (r_anal_noreturn_at_addr (anal, addr)) {
-		return true;
-	}
-	/* XXX this is very slow */
-	RAnalFunction *f = r_anal_get_function_at (anal, addr);
-	RFlagItem *fi = anal->flag_get? anal->flag_get (anal->flb.f, false, addr): NULL;
-	// A function named after its flag must use the same real name on later calls.
-	if (f && (!fi || !r_str_eq (f->name, fi->name))) {
-		if (r_anal_noreturn_at_name (anal, f->name)) {
-			return true;
+	// Bound chains of calls and jumps when anal.noret.refs follows a cycle.
+	int depth;
+	for (depth = 0; depth < MAX_NORETURN_DEPTH && addr != UT64_MAX; depth++) {
+		const char *value = noreturn_lookup (anal, addr, NULL, NULL);
+		if (value) {
+			return r_str_is_true (value);
 		}
-	}
-	if (fi) {
-		const char *name = fi->realname ? fi->realname : fi->name;
-		if (r_anal_noreturn_at_name (anal, name)) {
-			return true;
+		if (!anal->opt.recursive_noreturn) {
+			break;
 		}
-		// Derive the type key from the signature because the flag may be an unrelated alias.
-		const char *args = fi->realname? strchr (name, '('): NULL;
-		if (args && args != name && r_str_endswith (args, ")")) {
-			char *key = r_name_filter_dup (name);
-			const bool is_noreturn = key && r_anal_noreturn_at_name (anal, key);
-			free (key);
-			if (is_noreturn) {
-				return true;
-			}
-		}
-	}
-	if (anal->opt.recursive_noreturn) {
-		return noreturn_recurse (anal, addr);
+		addr = noreturn_target (anal, addr);
 	}
 	return false;
 }

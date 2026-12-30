@@ -349,7 +349,6 @@ RUN
 NAME=esil func cmts
 FILE=bins/elf/arm1.bin
 CMDS=<<EOF
-tn- __libc_start_main
 e asm.var.summary=0
 e asm.emu=true
 e emu.write=true

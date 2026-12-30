@@ -743,7 +743,10 @@ bool test_r_anal_function_set_signature_uses_canonical_type_name(void) {
 	mu_assert_notnull (signature, "read the returning signature");
 	mu_assert_false (signature->noreturn, "explicit false overrides the previous noreturn attribute");
 	r_anal_function_signature_free (signature);
+	mu_assert_false (r_anal_noreturn_at (anal, alias->addr), "explicit false overrides an alias's stale attribute");
 	mu_assert_true (r_anal_noreturn_add (anal, NULL, f->addr), "mark the function noreturn by address");
+	mu_assert_true (r_anal_noreturn_add (anal, f->name, f->addr), "repeat the address mark without changing the prototype");
+	mu_assert_true (r_anal_noreturn_at (anal, f->addr), "address mark overrides an explicit false prototype");
 	signature = r_anal_function_get_signature (f);
 	mu_assert_notnull (signature, "read the address-marked signature");
 	mu_assert_true (signature->noreturn, "address override takes precedence over an explicit false prototype");
@@ -752,14 +755,61 @@ bool test_r_anal_function_set_signature_uses_canonical_type_name(void) {
 	mu_assert_notnull (signature, "read the unmarked alias signature");
 	mu_assert_false (signature->noreturn, "address override does not affect an alias sharing the prototype");
 	r_anal_function_signature_free (signature);
-	r_anal_noreturn_drop (anal, "0x3000");
+	mu_assert_true (r_anal_noreturn_drop (anal, "0x3000"), "drop the address mark");
+	mu_assert_false (f->attrs & R_ANAL_FCN_ATTR_NORETURN, "drop clears the address mark even without basic blocks");
 	signature = r_anal_function_get_signature (f);
 	mu_assert_notnull (signature, "read the signature after dropping the address override");
 	mu_assert_false (signature->noreturn, "dropping the address override restores the explicit false prototype");
 	r_anal_function_signature_free (signature);
+	r_anal_noreturn_drop (anal, typed_name);
+	mu_assert_false (r_anal_noreturn_at (anal, alias->addr), "dropping the name must not revive the alias's stale noreturn attribute");
 	free (typed_name);
 
 	r_anal_free (anal);
+	mu_end;
+}
+
+static bool test_r_anal_noreturn_at_import_flag(void) {
+	RCore *core = r_core_new ();
+	RAnal *anal = core->anal;
+	mu_assert_true (r_anal_import_c_decls (anal, "void fatal_error(void);", NULL), "declare the import");
+	mu_assert_true (r_anal_noreturn_add (anal, "fatal_error", UT64_MAX), "mark the prototype by name");
+	RFlagItem *flag = r_flag_set_inspace (core->flags, R_FLAGS_FS_IMPORTS, "vendor.fatal_error", 0x3000, 0);
+	mu_assert_notnull (flag, "set an import flag");
+	mu_assert_true (r_anal_noreturn_at (anal, 0x3000), "resolve a flag before a function exists");
+	mu_assert_notnull (r_flag_item_set_realname (core->flags, flag, "fatal_error(void)"), "set the import display name");
+	RAnalFunction *stub = r_anal_create_function (anal, "stub", 0x3000, 0, NULL);
+	mu_assert_notnull (stub, "create a differently named function");
+	mu_assert_true (r_anal_noreturn_at (anal, 0x3000), "the function flag must not hide the import");
+	RAnalFunctionSignature *signature = r_anal_function_get_signature (stub);
+	mu_assert_notnull (signature, "read the import signature");
+	mu_assert_true (signature->noreturn, "the display name preserves the import prototype");
+	r_anal_function_signature_free (signature);
+	RAnalFunction *alias = r_anal_create_function (anal, "sym.fatal_error", 0x3100, 0, NULL);
+	mu_assert_notnull (alias, "create a second function sharing the prototype");
+	mu_assert_true (r_anal_noreturn_at (anal, alias->addr), "the alias shares the import prototype");
+	mu_assert_false (r_anal_noreturn_at_addr (anal, 0x3000), "name lookup must not create an address mark");
+	mu_assert_true (r_anal_noreturn_drop (anal, "vendor.fatal_error"), "drop the decorated import name");
+	mu_assert_false (r_anal_noreturn_at (anal, 0x3000), "the dropped prototype no longer marks the stub");
+
+	mu_assert_true (r_anal_noreturn_add (anal, NULL, alias->addr), "mark the alias independently");
+	RAnalFunctionSignature input = { .ret_type = "void", .noreturn = true };
+	const char *drops[] = { "fatal_error", "*" };
+	size_t i;
+	for (i = 0; i < R_ARRAY_SIZE (drops); i++) {
+		mu_assert_true (r_anal_function_set_signature (anal, stub, &input), "apply the noreturn prototype");
+		mu_assert_true (stub->attrs & R_ANAL_FCN_ATTR_NORETURN, "typed apply sets the live attribute");
+		mu_assert_true (r_anal_noreturn_drop (anal, drops[i]), "drop the noreturn prototype");
+		mu_assert_false (stub->attrs & R_ANAL_FCN_ATTR_NORETURN, "drop clears the stub attribute");
+		mu_assert_false (r_anal_noreturn_at (anal, stub->addr), "the stub now returns");
+		signature = r_anal_function_get_signature (stub);
+		mu_assert_notnull (signature, "read the stub signature after dropping the mark");
+		mu_assert_false (signature->noreturn, "the signature no longer reports noreturn");
+		r_anal_function_signature_free (signature);
+		mu_assert_eq (r_anal_noreturn_at_addr (anal, alias->addr), i == 0, "only the wildcard clears the address mark");
+		mu_assert_eq ((alias->attrs & R_ANAL_FCN_ATTR_NORETURN) != 0, i == 0, "the alias keeps its address attribute until wildcard drop");
+	}
+	r_core_free (core);
 	mu_end;
 }
 
@@ -1138,6 +1188,7 @@ int all_tests(void) {
 	mu_run_test (test_r_anal_function_get_signature);
 	mu_run_test (test_r_anal_function_get_signature_prefers_exact_type_link);
 	mu_run_test (test_r_anal_function_set_signature_uses_canonical_type_name);
+	mu_run_test (test_r_anal_noreturn_at_import_flag);
 	mu_run_test (test_r_anal_function_get_signature_string_resolves_import_flag_prototype);
 	mu_run_test (test_r_anal_function_get_signature_uses_basename_for_dbg_prefixed_function);
 	mu_run_test (test_r_anal_function_get_signature_string_falls_back_to_vars);

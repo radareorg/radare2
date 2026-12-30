@@ -6,6 +6,7 @@
 #include <r_anal_priv.h>
 #include <r_core.h>
 #include <r_vec.h>
+#include "signature_priv.h"
 
 #define JTDBG 0
 #define READ_AHEAD 1
@@ -2512,10 +2513,6 @@ noskip:
 			(void) r_anal_xrefs_setf (anal, fcn, op->addr, op->ptr, R_ANAL_REF_TYPE_CALL);
 
 			if (propagate_noreturn && r_anal_noreturn_at (anal, op->ptr)) {
-				RAnalFunction *f = r_anal_get_function_at (anal, op->ptr);
-				if (f) {
-					f->attrs |= R_ANAL_FCN_ATTR_NORETURN;
-				}
 				gotoBeach (R_ANAL_RET_END);
 			}
 			has_variadic_reg = false;
@@ -2532,10 +2529,6 @@ noskip:
 			(void) r_anal_xrefs_setf (anal, fcn, op->addr, op->jump, R_ANAL_REF_TYPE_CALL | R_ANAL_REF_TYPE_EXEC);
 
 			if (propagate_noreturn && r_anal_noreturn_at (anal, op->jump)) {
-				RAnalFunction *f = r_anal_get_function_at (anal, op->jump);
-				if (f) {
-					f->attrs |= R_ANAL_FCN_ATTR_NORETURN;
-				}
 				gotoBeach (R_ANAL_RET_END);
 			}
 			has_variadic_reg = false;
@@ -3426,7 +3419,6 @@ R_API int r_anal_function_complexity(RAnalFunction *fcn) {
 }
 
 static char *function_signature_type_name(RAnal *anal, RAnalFunction *fcn);
-static void function_signature_sync(RAnalFunction *fcn, const RAnalFunctionSignature *signature);
 
 R_API bool r_anal_function_del_signature(RAnal *a, const char *name) {
 	int i;
@@ -3452,6 +3444,9 @@ R_API bool r_anal_function_del_signature(RAnal *a, const char *name) {
 	char *sdb_func = r_str_newf ("func.%s", type_name);
 	int argc = sdb_num_get (db, sdb_args, 0);
 
+	if (sdb_bool_get (db, sdb_noreturn, NULL)) {
+		r_anal_noreturn_clear_attrs (a, type_name);
+	}
 	sdb_unset (db, sdb_ret, 0);
 	sdb_unset (db, sdb_cc, 0);
 	sdb_unset (db, sdb_noreturn, 0);
@@ -3499,34 +3494,19 @@ static char *function_signature_try_type_name(Sdb *types, const char *candidate)
 	return r_type_func_prototype_exist (types, candidate)? strdup (candidate): NULL;
 }
 
-static char *function_signature_address_type_name(Sdb *types, ut64 addr) {
-	R_RETURN_VAL_IF_FAIL (types, NULL);
-	char *name = r_type_link_at (types, addr);
-	if (name && r_type_kind (types, name) == R_TYPE_FUNCTION) {
-		return name;
-	}
-	free (name);
-	const char *dwarf_name = sdb_const_getf (types, NULL,
-		"fcnlink.%08" PFMT64x, addr);
-	if (dwarf_name && r_type_kind (types, dwarf_name) == R_TYPE_FUNCTION) {
-		return strdup (dwarf_name);
-	}
-	return NULL;
-}
-
 // The prototype's key, and whether the address or the name selected it.
 static char *function_signature_type_name_origin(RAnal *anal, RAnalFunction *fcn, RAnalFunctionSignatureOrigin *origin) {
 	const char *basename;
 
 	R_RETURN_VAL_IF_FAIL (anal && anal->sdb_types && fcn && fcn->name, NULL);
 	*origin = R_ANAL_FUNCTION_SIGNATURE_ORIGIN_NAME;
-	char *name = function_signature_address_type_name (anal->sdb_types, fcn->addr);
-	if (name) {
+	const char *linked = function_signature_address_type_name (anal->sdb_types, fcn->addr);
+	if (linked) {
 		*origin = R_ANAL_FUNCTION_SIGNATURE_ORIGIN_ADDRESS;
-		return name;
+		return strdup (linked);
 	}
 	const char *lookup_name = function_signature_lookup_name (anal, fcn);
-	name = function_signature_try_type_name (anal->sdb_types, lookup_name);
+	char *name = function_signature_try_type_name (anal->sdb_types, lookup_name);
 	if (name) {
 		return name;
 	}
@@ -3592,20 +3572,6 @@ static const char *function_signature_callconv(RAnal *anal, RAnalFunction *fcn, 
 		callconv = r_anal_cc_default (anal);
 	}
 	return callconv;
-}
-
-static bool function_signature_is_noreturn(RAnalFunction *fcn, const char *type_name) {
-	RAnal *anal = fcn->anal;
-	if (r_anal_noreturn_at_addr (anal, fcn->addr)) {
-		return true;
-	}
-	if (R_STR_ISNOTEMPTY (type_name)) {
-		const char *value = sdb_const_getf (anal->sdb_types, NULL, "func.%s.noreturn", type_name);
-		if (value) {
-			return r_str_is_true (value);
-		}
-	}
-	return (fcn->attrs & R_ANAL_FCN_ATTR_NORETURN) != 0;
 }
 
 static void function_param_free(RAnalFunctionParam *param) {
@@ -3759,13 +3725,20 @@ static bool function_signature_fallback_to_vars(RAnal *anal, RAnalFunction *fcn,
 	return ok;
 }
 
-static void function_signature_sync(RAnalFunction *fcn, const RAnalFunctionSignature *signature) {
-	const char *callconv;
-
-	R_RETURN_IF_FAIL (fcn && fcn->anal && signature);
-	callconv = signature->callconv? signature->callconv: r_anal_cc_default (fcn->anal);
-	r_anal_function_store_callconv (fcn->anal, fcn, callconv);
-	r_anal_function_set_attr (fcn, R_ANAL_FCN_ATTR_NORETURN, signature->noreturn);
+// A typed signature mirrors noreturn into the live function, including aliases.
+R_IPI void r_anal_noreturn_clear_attrs(RAnal *anal, const char *type_name) {
+	RListIter *iter;
+	RAnalFunction *fcn;
+	r_list_foreach (anal->fcns, iter, fcn) {
+		if (!(fcn->attrs & R_ANAL_FCN_ATTR_NORETURN) || r_anal_noreturn_at_addr (anal, fcn->addr)) {
+			continue;
+		}
+		char *key = function_signature_type_name (anal, fcn);
+		if (key && (type_name? !strcmp (type_name, key): r_str_is_true (noreturn_value (anal->sdb_types, key)))) {
+			r_anal_function_set_attr (fcn, R_ANAL_FCN_ATTR_NORETURN, false);
+		}
+		free (key);
+	}
 }
 
 static bool function_signature_set_attrs(RAnal *anal, const char *type_name, const char *callconv, bool noreturn) {
@@ -3784,6 +3757,9 @@ static bool function_signature_set_attrs(RAnal *anal, const char *type_name, con
 		sdb_set (anal->sdb_types, cc_key, callconv, 0);
 	} else {
 		sdb_unset (anal->sdb_types, cc_key, 0);
+	}
+	if (!noreturn && sdb_bool_get (anal->sdb_types, noreturn_key, NULL)) {
+		r_anal_noreturn_clear_attrs (anal, type_name);
 	}
 	sdb_set (anal->sdb_types, noreturn_key, noreturn? "true": "false", 0);
 	free (cc_key);
@@ -3857,7 +3833,7 @@ R_API RAnalFunctionSignature *r_anal_function_get_signature(RAnalFunction *funct
 			goto beach;
 		}
 	}
-	signature->noreturn = function_signature_is_noreturn (function, type_name);
+	signature->noreturn = function_noreturn (function, origin == R_ANAL_FUNCTION_SIGNATURE_ORIGIN_ADDRESS? type_name: NULL);
 	free (type_name);
 	return signature;
 
@@ -3908,7 +3884,7 @@ R_API bool r_anal_function_set_signature(RAnal *anal, RAnalFunction *fcn, const 
 	}
 	if (ok) {
 		r_anal_function_store_callconv (anal, fcn, function_signature_callconv (anal, fcn, type_name));
-		r_anal_function_set_attr (fcn, R_ANAL_FCN_ATTR_NORETURN, signature->noreturn);
+		r_anal_function_set_attr (fcn, R_ANAL_FCN_ATTR_NORETURN, signature->noreturn || r_anal_noreturn_at_addr (anal, fcn->addr));
 	}
 	free (decl);
 	free (resolved_callconv);
@@ -3922,11 +3898,9 @@ R_API int r_anal_str_to_fcn(RAnal *a, RAnalFunction *f, const char *sig) {
 	char *error_msg = NULL;
 	const bool success = r_anal_types_save (a, r_anal_cparse (a, sig, &error_msg));
 	if (success) {
-		RAnalFunctionSignature *signature = r_anal_function_get_signature (f);
-		if (signature) {
-			function_signature_sync (f, signature);
-			r_anal_function_signature_free (signature);
-		}
+		char *type_name = function_signature_type_name (a, f);
+		r_anal_function_store_callconv (a, f, function_signature_callconv (a, f, type_name));
+		free (type_name);
 	}
 	if (error_msg) {
 		R_LOG_ERROR ("%s", error_msg);

@@ -49,9 +49,16 @@ afsj
 afs*
 "td long alternate(int a);"
 tk fcnlink.00000000=alternate
+tnn alternate
 afs
 afsj
 afs*
+tk func.alternate.noreturn=false
+afsj~{noreturn}
+afs*~tn
+tn 0x0
+afsj~{noreturn}
+afs*~tn
 EOF
 EXPECT=<<EOF
 void sym._widget (int count, char *tag);
@@ -61,10 +68,14 @@ void sym._widget (int count, char *tag);
 'afvr x1 tag char *
 
 long sym._widget (int a);
-{"name":"sym._widget","noreturn":false,"ret":"long","callconv":"arm64","argc":1,"args":[{"name":"a","type":"int","cc":"x0"}]}
+{"name":"sym._widget","noreturn":true,"ret":"long","callconv":"arm64","argc":1,"args":[{"name":"a","type":"int","cc":"x0"}]}
+'tn sym._widget
 'afc arm64
 'afvr x0 a int
 
+false
+true
+'tn sym._widget
 EOF
 RUN
 
@@ -105,19 +116,98 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=afsj uses the resolved noreturn prototype before caller analysis
+NAME=afsj, afs* and afi resolve noreturn imports before caller analysis
 FILE=bins/elf/noreturn
 CMDS=<<EOF
 af @ sym.imp.exit
 af @ sym.imp.puts
 afsj @ sym.imp.exit~{noreturn}
+afs* @ sym.imp.exit~tn
+afi @ sym.imp.exit~^noreturn[1]
 afsj @ sym.imp.puts~{noreturn}
+afs* @ sym.imp.puts~tn
 tn sym.imp.puts
 afsj @ sym.imp.puts~{noreturn}
+afs* @ sym.imp.puts~tn
+tn- sym.imp.puts
+afsj @ sym.imp.puts~{noreturn}
+afs* @ sym.imp.puts~tn
+fN sym.imp.exit exit(int)
+fN sym.imp.puts exit
+afsj @ sym.imp.exit~{noreturn}
+afs* @ sym.imp.exit~tn
+afi @ sym.imp.exit~^noreturn[1]
+afsj @ sym.imp.puts~{noreturn}
+afs* @ sym.imp.puts~tn
+afi @ sym.imp.puts~^noreturn[1]
 EOF
 EXPECT=<<EOF
 true
+'tn sym.imp.exit
+true
 false
 true
+'tn sym.imp.puts
+false
+true
+'tn sym.imp.exit
+true
+false
+false
+EOF
+RUN
+
+NAME=afsj and afs* prefer an exact import mark until an address link overrides it
+FILE=malloc://16
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx c3
+tnn sym.imp.widget
+"td void widget(void);"
+fs imports
+f sym.imp.widget
+fs *
+af
+afsj~{noreturn}
+afs*~tn
+tk fcnlink.00000000=widget
+afsj~{noreturn}
+afs*~tn
+EOF
+EXPECT=<<EOF
+true
+'tn sym.imp.widget
+false
+EOF
+RUN
+
+NAME=afsj and afs* ignore noreturn names shadowed by recovered arguments or an import
+FILE=malloc://32
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx c3
+af __exit
+tk func.__exit.args=1
+tk func.__exit.arg.0=int,local
+afsj
+afs*~tn
+tnn __exit
+afsj~{noreturn}
+tn- __exit
+tn~^exit
+wx c3 @ 0x10
+s 0x10
+af exit
+fs imports
+f sym.imp.puts
+fs *
+afsj
+afs*~tn
+EOF
+EXPECT=<<EOF
+{"name":"__exit","noreturn":false,"ret":null,"callconv":"amd64","argc":1,"args":[{"name":"local","type":"int","cc":"rdi"}]}
+true
+exit
+{"name":"exit","noreturn":false,"ret":"int","callconv":"amd64","argc":1,"args":[{"name":"s","type":"const char *","cc":"rdi"}]}
 EOF
 RUN

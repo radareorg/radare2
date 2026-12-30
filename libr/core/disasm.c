@@ -5,6 +5,7 @@
 #include <r_core.h>
 #include <r_core_priv.h>
 #include <r_vec.h>
+#include "../anal/signature_priv.h"
 #include "../util/print_priv.h"
 #include "switch.h"
 
@@ -2570,10 +2571,6 @@ static void ds_show_functions(RDisasmState *ds) {
 	}
 	RCons *cons = ds->core->cons;
 	ds_begin_function_line (ds);
-	char *sign = r_anal_function_get_signature_string (f);
-	if (empty_signature (sign)) {
-		R_FREE (sign);
-	}
 	const char *pinstr = f->pin? f->pin: "";
 	const char *pinsep = f->pin? " ": "";
 	if (f->type == R_ANAL_FCN_TYPE_LOC) {
@@ -2616,13 +2613,14 @@ static void ds_show_functions(RDisasmState *ds) {
 		}
 	}
 	if (!showSig) {
-		if (sign) {
+		char *sign = r_anal_function_get_signature_string (f);
+		if (sign && !empty_signature (sign)) {
 			ds_begin_function_line (ds);
 			r_cons_printf (cons, "// %s", sign);
 			ds_newline (ds);
 		}
+		free (sign);
 	}
-	R_FREE (sign);
 	if (ds->show_lines_fcn) {
 		ds->pre = DS_PRE_FCN_MIDDLE;
 	}
@@ -2666,7 +2664,7 @@ static void ds_show_functions(RDisasmState *ds) {
 				r_cons_printf (cons, "%s ", f->pin);
 			}
 			r_cons_print (cons, sig);
-			const bool noreturn = f->attrs & R_ANAL_FCN_ATTR_NORETURN;
+			const bool noreturn = function_noreturn (f, NULL);
 			const bool inlined = f->attrs & R_ANAL_FCN_ATTR_INLINE;
 			if (noreturn || inlined) {
 				r_cons_printf (cons, " // %s%s%s", noreturn? "noreturn": "",

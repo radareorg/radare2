@@ -2,11 +2,12 @@ NAME=noreturn propagation updates block and function instruction counts
 FILE=bins/elf/noreturn
 CMDS=<<EOF
 e anal.imports=false
+tn- exit
 aa
 afij @ sym.might_not_return~{0.ninstrs}
 abj @ 0x1181~{0.ninstr}
 abj @ 0x1181~{0.size}
-tn 0x1050
+tnn exit
 aanr
 afij @ sym.might_not_return~{0.ninstrs}
 abj @ 0x1181~{0.ninstr}
@@ -71,6 +72,72 @@ afi~size
 EOF
 EXPECT=<<EOF
 size: 34
+EOF
+RUN
+
+NAME=tn- preserves an independent name mark and tn-* clears both marks
+FILE=malloc://32
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx c3
+af widget
+tnn widget
+tn 0x0
+tn- 0x0
+afsj~{noreturn}
+tn widget
+tn-*
+afsj~{noreturn}
+tn
+EOF
+EXPECT=<<EOF
+true
+false
+EOF
+RUN
+
+NAME=tn- and tn-* clear noreturn inherited by afs before caller analysis
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx e81b000000c3e81d000000c3e80f000000c3
+wx c3 @ 0x20
+wx c3 @ 0x28
+af widget @ 0x20
+af gadget @ 0x28
+tnn widget
+tnn gadget
+afs void widget(void) @ 0x20
+afs void gadget(void) @ 0x28
+afsj @ 0x20~{noreturn}
+afsj @ 0x28~{noreturn}
+tn- widget
+afsj @ 0x20~{noreturn}
+af
+?v $FS
+tn-*
+afsj @ 0x28~{noreturn}
+af @ 6
+?v $FS @ 6
+tnn widget
+tn 0x20
+tn- vendor.widget
+tn
+af @ 12
+?v $FS @ 12
+tn- 0x20
+afsj @ 0x20~{noreturn}
+EOF
+EXPECT=<<EOF
+true
+true
+false
+0x6
+false
+0x6
+0x20
+0x5
+false
 EOF
 RUN
 
@@ -146,7 +213,7 @@ e anal.imports=true
 aa
 ?e -- before --
 afb@sym.might_not_return
-tn 0x00001050 # TODO: this should be done automatically
+tn 0x00001050
 aanr
 ?e -- after --
 afb@sym.might_not_return
@@ -201,10 +268,11 @@ NAME=noreturn propagation without anal.imports
 FILE=bins/elf/noreturn
 CMDS=<<EOF
 e anal.imports=false
+tn- exit
 aa
 ?e -- before --
 afb@sym.might_not_return
-tn 0x00001050 # TODO: this should be done automatically
+tn 0x00001050
 aanr
 ?e -- after --
 afb@sym.might_not_return
@@ -313,5 +381,44 @@ EXPECT=<<EOF
 0x00000000 0x00000004 00:0000 4 j 0x00000010 f 0x00000004
 0x00000004 0x00000009 00:0000 5
 0x00000010 0x00000011 00:0000 1
+EOF
+RUN
+
+NAME=tn- drops addresses and expressions before falling back to numeric names
+FILE=malloc://32
+CMDS=<<EOF
+tn-*
+tn 0
+tn 16
+tn 0x18
+tnn 16bit
+tn~^0x0
+tn~^0x10
+tn~^0x18
+tn- 0 16 0x18
+tn
+tn- 16bit
+tn 8
+tnn 8
+tn- 8
+tn
+tn- 8
+f anchor @ 4
+tn 8+9
+tn anchor+2
+tn~^0x11
+tn~^0x6
+tn- 8+9 anchor+2
+tn~?
+EOF
+EXPECT=<<EOF
+0x0
+0x10
+0x18
+16bit
+8
+0x11
+0x6
+0
 EOF
 RUN

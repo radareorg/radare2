@@ -615,7 +615,7 @@ static void cmd_type_noreturn(RCore *core, const char *input) {
 	switch (input[0]) {
 	case '-': // "tn-"
 		if (input[1] == '*') {
-			r_core_cmd0 (core, "tn- `tn`");
+			r_anal_noreturn_drop (core->anal, "*");
 		} else {
 			char *s = strdup (r_str_trim_head_ro (input + 1));
 			RListIter *iter;
@@ -631,11 +631,10 @@ static void cmd_type_noreturn(RCore *core, const char *input) {
 	case ' ': // "tn"
 		{
 			const char *arg = r_str_trim_head_ro (input + 1);
-			ut64 n = r_num_math (core->num, arg);
-			if (n) {
-				r_anal_noreturn_add (core->anal, arg, n);
-			} else {
-				r_anal_noreturn_add (core->anal, arg, UT64_MAX);
+			const char *err = NULL;
+			ut64 addr = r_num_math_err (core->num, arg, &err);
+			if (*arg) {
+				r_anal_noreturn_add (core->anal, arg, err? UT64_MAX: addr);
 			}
 		}
 		break;
