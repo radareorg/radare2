@@ -2272,3 +2272,61 @@ EXPECT=<<EOF
 var uint64_t count @ rbp-0x8
 EOF
 RUN
+
+NAME=Argument typing preserves unsigned widths with 32-bit long
+FILE=malloc://256
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+tk type.long.size=32
+wx 554889e54883ec20488b7df8488b75f0488b55e8488b4de0 @ 0
+wa call 0x80 @ 24
+wx c9c3 @ 29
+wx c3 @ 0x80
+af @ 0x80
+afn helper @ 0x80
+af @ 0
+afn caller @ 0
+afs int helper(unsigned long int stamp, unsigned short field, unsigned char byte, unsigned int id) @ 0x80
+aei
+aeim
+aaft
+afv @ 0
+tk type.long.size
+EOF
+EXPECT=<<EOF
+var uint32_t stamp @ rbp-0x8
+var uint16_t field @ rbp-0x10
+var uint8_t byte @ rbp-0x18
+var uint32_t id @ rbp-0x20
+32
+EOF
+RUN
+
+NAME=Argument typing preserves unsigned widths with 64-bit long
+FILE=malloc://256
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+tk type.long.size=64
+wx 554889e54883ec20488b7df8488b75f0488b55e8488b4de0 @ 0
+wa call 0x80 @ 24
+wx c9c3 @ 29
+wx c3 @ 0x80
+af @ 0x80
+afn helper @ 0x80
+af @ 0
+afn caller @ 0
+afs int helper(unsigned long int stamp, unsigned short field, unsigned char byte, unsigned int id) @ 0x80
+aei
+aeim
+aaft
+afv @ 0
+tk type.long.size
+EOF
+EXPECT=<<EOF
+var uint64_t stamp @ rbp-0x8
+var uint16_t field @ rbp-0x10
+var uint8_t byte @ rbp-0x18
+var uint32_t id @ rbp-0x20
+64
+EOF
+RUN

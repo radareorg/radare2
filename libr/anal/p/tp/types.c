@@ -150,7 +150,7 @@ static const char *tp_expand_int(const char *t) {
 }
 
 // canonical spelling as the retype applies it; NULL when a prefix form cannot attach to the var's current type
-static char *tp_built_type(RAnalVar *var, const char *vname, const char *type, int ref, bool pfx) {
+static char *tp_built_type(RAnal *anal, RAnalVar *var, const char *vname, const char *type, int ref, bool pfx) {
 	bool is_ptr = (vname && *vname == '*');
 	const char *tmp = strstr (tp_expand_int (var->type), "int");
 	RStrBuf sb;
@@ -206,9 +206,18 @@ static char *tp_built_type(RAnalVar *var, const char *vname, const char *type, i
 	// loses the pointee and, on a 64-bit target, half of the variable's width.
 	char *tmp1 = r_strbuf_get (&sb);
 	if (tmp1 && !strchr (tmp1, '*')) {
-		if (r_str_startswith (tmp1, "unsigned long long")) {
+		if (!strcmp (tmp1, "unsigned long long") || !strcmp (tmp1, "unsigned long long int")) {
 			r_strbuf_set (&sb, "uint64_t");
-		} else if (r_str_startswith (tmp1, "unsigned")) {
+		} else if (!strcmp (tmp1, "unsigned long") || !strcmp (tmp1, "unsigned long int")) {
+			const ut64 bits = r_anal_type_bitsize (anal, "long");
+			if (bits == 32 || bits == 64) {
+				r_strbuf_set (&sb, bits == 64? "uint64_t": "uint32_t");
+			}
+		} else if (!strcmp (tmp1, "unsigned short") || !strcmp (tmp1, "unsigned short int")) {
+			r_strbuf_set (&sb, "uint16_t");
+		} else if (!strcmp (tmp1, "unsigned char")) {
+			r_strbuf_set (&sb, "uint8_t");
+		} else if (!strcmp (tmp1, "unsigned") || !strcmp (tmp1, "unsigned int")) {
 			r_strbuf_set (&sb, "uint32_t");
 		} else if (!strcmp (tmp1, "int")) {
 			r_strbuf_set (&sb, "int32_t");
@@ -251,7 +260,7 @@ static void tp_fact_apply(RAnal *anal, TPVarFact *fact, RAnalVar *var, char *new
 static void tp_fact_retype(TPState *tps, ut64 baddr, TPVarFact *fact, RAnalVar *var,
 		const char *vname, const char *type, int ref, bool pfx) {
 	RAnal *anal = tps->anal;
-	char *cand = tp_built_type (var, vname, type, ref, pfx);
+	char *cand = tp_built_type (anal, var, vname, type, ref, pfx);
 	if (!cand) {
 		// a prefix that cannot attach to the current spelling keeps the incumbent, like before the lattice
 		return;
@@ -383,7 +392,7 @@ static void var_retype_impl(RAnal *anal, TPState *tps, ut64 baddr, RAnalVar *var
 		// type is already propagated; only "void *" => "char *" stays possible
 		return;
 	}
-	char *nt = tp_built_type (var, vname, type, ref, pfx);
+	char *nt = tp_built_type (anal, var, vname, type, ref, pfx);
 	if (!nt) {
 		return;
 	}
