@@ -5712,6 +5712,13 @@ jmp $$ + 4 + ( [delta] * 2 )
 			op->family = R_ANAL_OP_FAMILY_FPU;
 		}
 		break;
+	case ARM_INS_VCVT:
+	case ARM_INS_VCVTR:
+		op->type = R_ANAL_OP_TYPE_CAST;
+		if (op->family != R_ANAL_OP_FAMILY_VEC) {
+			op->family = R_ANAL_OP_FAMILY_FPU;
+		}
+		break;
 	case ARM_INS_VCMPE:
 		op->type = R_ANAL_OP_TYPE_CMP;
 		op->family = R_ANAL_OP_FAMILY_FPU;

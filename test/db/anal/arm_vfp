@@ -1,3 +1,20 @@
+NAME=Thumb VFP integer and float conversions are casts
+FILE=malloc://16
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx b8eec07abdeee77abdee677a
+ao 3~type,family
+EOF
+EXPECT=<<EOF
+type: cast
+family: fpu
+type: cast
+family: fpu
+type: cast
+family: fpu
+EOF
+RUN
+
 NAME=ARM32 scalar VFP loads and arithmetic use IEEE single precision
 FILE=malloc://512
 ARGS=-a arm -b 32
