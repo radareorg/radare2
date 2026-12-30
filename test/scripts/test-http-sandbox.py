@@ -123,6 +123,7 @@ def check_http_sandbox_in_directory(directory, sandbox, background=False, local_
 
         if file_responses:
             check_http_file_responses(opener, base, uploads, directory)
+            check_http_cross_site(opener, base, port, command)
 
         if not exec_allowed:
             with socket.socket() as candidate:
@@ -293,6 +294,48 @@ def check_http_file_responses(opener, base, uploads, directory):
         assert response.read() == b"<p>Sample</p>"
 
 
+def check_http_cross_site(opener, base, port, command):
+    same_origin = {
+        "Origin": f"http://127.0.0.1:{port}",
+        "Referer": f"http://127.0.0.1:{port}/m/",
+        "Sec-Fetch-Site": "same-origin",
+    }
+    req = urllib.request.Request(base + "/cmd/?e%20same-origin", headers=same_origin)
+    with opener.open(req, timeout=5) as response:
+        assert response.code == 200
+        assert response.read() == b"same-origin\n"
+    req = urllib.request.Request(base + "/cmd/", data=b"?e same-origin-post", method="POST", headers=same_origin)
+    with opener.open(req, timeout=5) as response:
+        assert response.code == 200
+        assert response.read() == b"same-origin-post\n"
+    req = urllib.request.Request(base + "/cmd/?e%20direct", headers={"Sec-Fetch-Site": "none"})
+    with opener.open(req, timeout=5) as response:
+        assert response.code == 200
+        assert response.read() == b"direct\n"
+
+    rejected_cases = [
+        ("POST", "/cmd/", b"f cross_site_flag=1", {"Origin": "https://evil.example"}),
+        ("POST", "/cmd", b"f cross_site_flag=1", {"Origin": "https://evil.example"}),
+        ("GET", "/cmd/f%20cross_site_flag=1", None, {"Origin": "https://evil.example"}),
+        ("POST", "/cmd/", b"f cross_site_flag=1", {"Origin": "null"}),
+        ("POST", "/cmd/", b"f cross_site_flag=1", {"Origin": "http://127.0.0.1:1"}),
+        ("POST", "/cmd/", b"f cross_site_flag=1", {"Origin": f"http://127.0.0.1:{port}@evil.example"}),
+        ("POST", "/cmd/", b"f cross_site_flag=1", {"Origin": f"http://127.0.0.1:{port}.evil.example"}),
+        ("GET", "/cmd/f%20cross_site_flag=1", None, {"Referer": "https://evil.example/page.html"}),
+        ("GET", "/cmd/f%20cross_site_flag=1", None, {"Sec-Fetch-Site": "cross-site"}),
+        ("GET", "/cmd/f%20cross_site_flag=1", None, {"Sec-Fetch-Site": "same-site"}),
+        ("GET", "/cmd/f%20cross_site_flag=1", None, {"Host": f"evil.example:{port}"}),
+    ]
+    for method, path, data, headers in rejected_cases:
+        req = urllib.request.Request(base + path, data=data, method=method, headers=headers)
+        try:
+            with opener.open(req, timeout=5) as response:
+                raise AssertionError(f"cross-site request unexpectedly succeeded: {(method, path, headers, response.code)}")
+        except urllib.error.HTTPError as error:
+            assert error.code == 403, (method, path, headers, error.code)
+    assert command("GET", "f~cross_site_flag") == b""
+
+
 def check_http_projects(command, directory, r2, env):
     projects = Path(env["XDG_DATA_HOME"]) / "radare2" / "projects"
     outside = projects.parent / "projects_extra"
@@ -339,9 +382,21 @@ def check_http_projects(command, directory, r2, env):
     assert binary_project.read_bytes() == b"invalid binary project must be ignored\n"
     unchanged_binary()
 
-    inside = projects / "allowed"
+    saved_script = script.read_bytes()
+    inside = projects / "denied"
     command("POST", f"wtf {inside} 16")
-    assert inside.read_bytes() == bytes.fromhex(data.decode())
+    assert not inside.exists()
+    command("POST", f"wtf {script} 16")
+    assert script.read_bytes() == saved_script
+    command("POST", f"PS {script}")
+    assert script.read_bytes() == saved_script
+    command("POST", f"e scr.tee={script}; ?e !echo ESCAPED")
+    assert command("GET", "e scr.tee") == b"\n"
+    assert script.read_bytes() == saved_script
+    command("POST", f"kd {projects / 'dump.sdb'} anal")
+    assert not (projects / "dump.sdb").exists()
+    command("POST", "Pn+ :!echo ESCAPED")
+    assert not (projects / "sample" / "notes.txt").exists()
     assert command("GET", f"cat {script}").startswith(b"# r2 rdb project file\n")
     assert command("GET", f"cat {secret}") == b""
     assert command("GET", f"cat {projects / '..' / 'projects_extra' / 'secret'}") == b""

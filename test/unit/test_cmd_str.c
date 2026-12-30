@@ -858,6 +858,66 @@ bool test_sandbox_scope_readonly_file(void) {
 	mu_end;
 }
 
+typedef struct {
+	const char *target;
+	const char *other;
+	bool read_allowed;
+	bool default_write_denied;
+	bool nested_write_allowed;
+	bool nested_other_denied;
+	bool restored_write_denied;
+} SandboxWritePathProbe;
+
+static void *sandbox_writepath_inner(void *user) {
+	SandboxWritePathProbe *probe = user;
+	probe->nested_write_allowed = r_sandbox_check_writepath (probe->target)
+		&& r_file_dump (probe->target, (const ut8 *)"updated", 7, false);
+	probe->nested_other_denied = !r_sandbox_check_writepath (probe->other)
+		&& !r_file_dump (probe->other, (const ut8 *)"nope", 4, false);
+	return user;
+}
+
+static void *sandbox_writepath_outer(void *user) {
+	SandboxWritePathProbe *probe = user;
+	char *data = r_file_slurp (probe->target, NULL);
+	probe->read_allowed = data && !strcmp (data, "initial");
+	free (data);
+	probe->default_write_denied = !r_sandbox_check_writepath (probe->target)
+		&& !r_file_dump (probe->target, (const ut8 *)"blocked", 7, false);
+	r_sandbox_run_path (R_SANDBOX_GRAIN_ALL, probe->target, sandbox_writepath_inner, probe);
+	probe->restored_write_denied = !r_sandbox_check_writepath (probe->target)
+		&& !r_file_dump (probe->target, (const ut8 *)"blocked", 7, false);
+	return user;
+}
+
+bool test_sandbox_scope_writepath_narrowed(void) {
+#if R2__UNIX__ && !__wasi__
+	char *dir = r_file_temp ("r2-sandbox-wp");
+	mu_assert_true (r_sys_mkdir (dir), "create sandbox writepath dir");
+	char *root = r_file_abspath (dir);
+	char *target = r_file_new (root, "rc.r2", NULL);
+	char *other = r_file_new (root, "other.r2", NULL);
+	mu_assert_true (r_file_dump (target, (const ut8 *)"initial", 7, false), "seed target file");
+	SandboxWritePathProbe probe = { .target = target, .other = other };
+	r_sandbox_run_path (R_SANDBOX_GRAIN_NONE, root, sandbox_writepath_outer, &probe);
+	char *final_data = r_file_slurp (target, NULL);
+	bool other_exists = r_file_exists (other);
+	r_file_rm_rf (dir);
+	free (other);
+	free (target);
+	free (root);
+	free (dir);
+	mu_assert_true (probe.read_allowed, "scoped root allows reading files inside it");
+	mu_assert_true (probe.default_write_denied, "scoped root denies writes by default");
+	mu_assert_true (probe.nested_write_allowed, "nested target scope allows writing target");
+	mu_assert_true (probe.nested_other_denied, "nested target scope denies writing sibling file");
+	mu_assert_true (probe.restored_write_denied, "write grant ends after nested scope exits");
+	mu_assert_streq_free (final_data, "updated", "only nested target write persisted");
+	mu_assert_false (other_exists, "sibling file was not created");
+#endif
+	mu_end;
+}
+
 bool test_project_save_failure_preserves_state(void) {
 	char *dir = r_file_temp ("r2-project-failure");
 	mu_assert_true (r_sys_mkdir (dir), "create project failure fixture");
@@ -1201,6 +1261,7 @@ int all_tests(void) {
 	mu_run_test (test_sandbox_scope_restoration);
 	mu_run_test (test_sandbox_scope_threads);
 	mu_run_test (test_sandbox_scope_readonly_file);
+	mu_run_test (test_sandbox_scope_writepath_narrowed);
 	mu_run_test (test_project_save_failure_preserves_state);
 	mu_run_test (test_project_name_script_format);
 	mu_run_test (test_project_map_uri);
