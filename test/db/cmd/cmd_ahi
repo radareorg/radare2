@@ -517,3 +517,22 @@ EXPECT=<<EOF
 EOF
 EXPECT_ERR=
 RUN
+
+NAME=Thumb bits hint preserves floating point immediates
+FILE=malloc://32
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx f7ee087affee087af7ee007a2a20
+ahb 16
+pi 4
+ahi d @ 12
+pi 1 @ 12
+EOF
+EXPECT=<<EOF
+vmov.f32 s15, 1.500000e+00
+vmov.f32 s15, -1.500000e+00
+vmov.f32 s15, 1.000000e+00
+movs r0, 0x2a
+movs r0, 42
+EOF
+RUN

@@ -470,6 +470,10 @@ static char *filter(RAsmPluginSession *aps, ut64 addr, RFlag *f, RAnalHint *hint
 				free (hdata);
 				return enum_res;
 			}
+			// A bits or architecture hint does not request integer formatting.
+			if (!immbase) {
+				return hdata;
+			}
 			r_str_ncpy (num, num_start, sizeof (num) - 1);
 			pnum = num;
 			if (r_str_startswith (pnum, "0x")) {
@@ -498,9 +502,6 @@ static char *filter(RAsmPluginSession *aps, ut64 addr, RFlag *f, RAnalHint *hint
 			}
 			*pnum = 0;
 			switch (immbase) {
-			case 0:
-				// do nothing
-				break;
 			case 1: // hack for ascii
 				tmp_count = 0;
 				for (tmp = hdata; tmp < ptr; tmp++) {
