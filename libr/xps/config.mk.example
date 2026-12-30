@@ -1,5 +1,6 @@
 # EXTERNAL_PLUGINS+=r2hermes
 # EXTERNAL_PLUGINS+=corehi
+# EXTERNAL_PLUGINS+=r2ghidra
 
 .PHONY: r2hermes
 

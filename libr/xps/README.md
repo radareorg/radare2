@@ -4,6 +4,9 @@ XPS lets radare2 build a third party plugin repository as part of the
 radare2 build. The plugin is linked statically, so users do not need a
 runtime plugin file.
 
+For the embedded Ghidra decompiler setup, see
+[Ghidra feature bridge](../../doc/ghidra-feature-bridge.md).
+
 This guide covers the common setup where the plugin repository is next
 to radare2:
 

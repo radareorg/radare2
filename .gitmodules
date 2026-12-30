@@ -1,0 +1,3 @@
+[submodule "libr/xps/p/r2ghidra"]
+	path = libr/xps/p/r2ghidra
+	url = https://github.com/k-choi/r2ghidra.git
