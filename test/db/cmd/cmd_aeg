@@ -317,3 +317,45 @@ rsi,rdi,*,rdx,^,rax,=
 0x00010b17
 EOF2
 RUN
+
+NAME=aegf keeps the high input bits of a shifted AArch64 addition
+FILE=hex://2264408a206440ca0104028b
+ARGS=-a arm -b 64
+CMDS=<<EOF2
+aegf `pieq 3` x1
+aei
+ar x0=0x8000000000000000
+ar x1=0x1111111111111111
+ae $(aegf `pieq 3` x1)
+ar x1
+ar x1=0x1111111111111111
+aes 3
+ar x1
+EOF2
+EXPECT=<<EOF2
+0x19,x0,LSR,x1,+,x1,=
+0x1111115111111111
+0x1111115111111111
+EOF2
+RUN
+
+NAME=aegf projects low bytes through AArch64 carries
+FILE=hex://001c00126000000b001c001200040011001c0012
+ARGS=-a arm -b 64
+CMDS=<<EOF2
+aegf `pieq 5` w0
+aei
+ar x0=0xfffffffe
+ar x3=0x104
+ae w0,w3,+,0x1,+,0xff,&,w0,=
+ar w0
+ar x0=0xfffffffe
+aes 5
+ar w0
+EOF2
+EXPECT=<<EOF2
+w0,w3,+,0x1,+,0xff,&,w0,=
+0x00000003
+0x00000003
+EOF2
+RUN

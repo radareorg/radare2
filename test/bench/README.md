@@ -261,3 +261,44 @@ For a corpus comparison, keep failed reductions and unchanged controls in
 the denominator. Compare the same target, bytes and decoded ESIL on both
 builds. Check target values independently; this filter is not a replacement
 for the original instructions' flags, memory effects or fault behavior.
+
+### Demanded bits and temporary elimination
+
+Use `81eb8a4e7e` as the before build for these controls. The first two
+predicates are zero: a square is 0 or 1 modulo 4, and four consecutive
+integers include an even number and a different multiple of four. The
+third expression is **not** constant (try `ebx = 2`). The final pair
+distinguishes eliminating a temporary from duplicating a shared sum.
+
+```sh
+square='ebx,ebx,*,2,&,eax,='
+four='ebx,ebx,1,+,*,ebx,2,+,*,ebx,3,+,*,7,&,eax,='
+miss='ebx,ebx,*,4,&,eax,='
+temp='ebx,ecx,&,edx,=,edx,edi,+,eax,='
+shared='ebx,ecx,+,edx,=,edx,edx,*,eax,='
+for expr in "$square" "$four" "$temp" "$miss" "$shared"; do
+    LD_LIBRARY_PATH="$before/lib" test/bench/esil-dfg 1000 filter "$expr" "$expr"
+done
+for expr in "$square" "$four"; do
+    LD_LIBRARY_PATH="$after/lib" test/bench/esil-dfg 1000 filter "$expr" '0x0,eax,='
+done
+LD_LIBRARY_PATH="$after/lib" test/bench/esil-dfg 1000 filter "$temp" 'ebx,ecx,&,edi,+,eax,='
+for expr in "$miss" "$shared"; do
+    LD_LIBRARY_PATH="$after/lib" test/bench/esil-dfg 1000 filter "$expr" "$expr"
+done
+```
+
+The sparse path unions the bits needed by every consumer. For sums,
+differences and products it includes the lower bits that could affect a
+carry or borrow. At bit zero, multiplication is AND and addition and
+subtraction are XOR. When at most six **individual input bits** matter,
+a final constant check can enumerate all their assignments, including
+mixed bit positions, within the remaining product budget. This is not
+the six-**word** uniform-column test. Logical right shifts require a
+full 64-bit slice; a low-word projection could discard an incoming bit.
+
+Count arithmetic and bitwise operations separately from assignments.
+Inlining may tie on tree operation count only when it eliminates a live
+temporary. It does not establish a simpler arithmetic identity. To include
+decoding, replay the AArch64 cases in `db/cmd/cmd_aeg` with `pieq` and
+`aegf`; the API benchmark alone does not measure that cost.

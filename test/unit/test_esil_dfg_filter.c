@@ -236,6 +236,17 @@ static bool test_dfg_mba(void) {
 		{ "eax,eax,*,DUP,ebx,^,SWAP,ebx,&,2,*,+,ecx,=", "eax,eax,*,ebx,+,ecx,=" },
 		{ "eax,eax,*,eax,+,0,^,ecx,=", "eax,eax,eax,*,+,ecx,=" },
 		{ "eax,ebx,^,edx,^,edi,^,edi,^,edx,^,ebx,^,ecx,=", "eax,ecx,=" },
+		// Project through arithmetic without dropping lower carry inputs.
+		{ "eax,ebx,+,edx,=,edx,0x100,+,0xff,&,ecx,=", "eax,ebx,+,0xff,&,ecx,=" },
+		{ "eax,eax,1,+,*,1,&,ecx,=", "0x0,ecx,=" },
+		{ "eax,eax,*,2,&,ecx,=", "0x0,ecx,=" },
+		{ "eax,eax,*,ebx,ebx,*,*,2,&,ecx,=", "0x0,ecx,=" },
+		{ "eax,eax,1,+,*,eax,2,+,*,eax,3,+,*,7,&,ecx,=", "0x0,ecx,=" },
+		// Disjoint consumers of a temporary need the union of both masks.
+		{ "eax,ebx,+,edx,=,edx,0xff,&,edx,0xff00,&,|,ecx,=", "eax,ebx,+,0xffff,&,ecx,=" },
+		{ "eax,ebx,&,edx,=,edx,edi,+,ecx,=", "eax,ebx,&,edi,+,ecx,=" },
+		// An unobserved XOR replaced by zero is no longer an XOR definition.
+		{ "0x6536,eax,^,0xffffffff,0xffffffff,^,&,DUP,eax,eax,-,^,SWAP,eax,eax,-,&,2,*,+,ecx,=", "0x0,ecx,=" },
 		// Convolution with repeated factors, including the low word of L*.
 		{ "eax,ebx,+,edx,*,eax,edx,*,-,ecx,=", "ebx,edx,*,0x0,-,ecx,=" },
 		{ "eax,ebx,L*,SWAP,POP,eax,ebx,*,-,ecx,=", "0x0,ecx,=" },
@@ -348,6 +359,10 @@ static bool test_dfg_mba_low_word(void) {
 		mu_assert_eq (r_reg_getv (anal->reg, "w3"), expected, expr);
 	}
 	r_strbuf_free (out);
+	// The logical shift observes high bits before the final assignment.
+	mu_assert_true (filter_is (anal, "63,x1,>>,x2,^,x2,^,x0,=", "x0", "0x3f,x1,LSR,x0,="), "high bit");
+	mu_assert_true (filter_is (anal, "3,0x3f,&,x1,LSR,x2,^,x2,^,x0,=", "x0", "0x3,x1,LSR,x0,="), "full shift count");
+	mu_assert_true (filter_is (anal, "63,x1,x1,1,+,*,<<,x0,=", "x0", "0x0,x0,="), "even product");
 	// A non-profitable rewrite must not lose SWAP on the graph path.
 	const char *swapped = "w1,w8,|,DUP,w7,^,SWAP,w7,&,2,*,+,w0,=,w0,x0,=";
 	mu_assert_true (filter_is (anal, swapped, "x0", swapped), "preserve both consumers across a final copy");
@@ -447,6 +462,11 @@ static bool test_dfg_mba_fallback(void) {
 		"eax,1,+,eax,&,ecx,=",
 		"eax,1,&,eax,+,ecx,=",
 		"1,eax,>>,ebx,^,ebx,^,ecx,=",
+		// Bit two of a square, and bit one of a sum of squares, need not vanish.
+		"eax,eax,*,4,&,ecx,=",
+		"eax,eax,*,ebx,ebx,*,+,2,&,ecx,=",
+		// Inlining the temporary here would duplicate a live addition.
+		"eax,ebx,+,edx,=,edx,edx,*,ecx,=",
 		// Shift counts must not be truncated to the target width.
 		"1,0x100000000,+,eax,<<,ebx,^,ebx,^,ecx,=",
 		// Overlapping writes and memory dependencies still require the graph.
