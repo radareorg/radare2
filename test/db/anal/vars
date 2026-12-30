@@ -1503,3 +1503,28 @@ arg int a5 @ r8
 arg int a6 @ r9
 EOF
 RUN
+
+NAME=x86 fixed load at SP inside an allocated frame
+FILE=malloc://512
+ARGS=-a x86 -b 64 -e anal.vars.stackname=true
+CMDS=<<EOF
+wx 4883ec1848c7042400000000488b04244883c418c3
+wx 488b0424c3 @ 0x40
+wx 4883ec04488b04244883c404c3 @ 0x60
+wx 4883ec18488b04c44883c418c3 @ 0x80
+wx 554889e5488b45005dc3 @ 0xa0
+af
+afv~rsp
+af @ 0x40
+afv @ 0x40~rsp
+af @ 0x60
+afv @ 0x60~rsp
+af @ 0x80
+afv @ 0x80~rsp
+af @ 0xa0
+afv @ 0xa0~rbp
+EOF
+EXPECT=<<EOF
+var int64_t var_18h @ rsp+0x0
+EOF
+RUN

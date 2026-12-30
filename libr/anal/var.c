@@ -1393,6 +1393,21 @@ static void extract_arg(RAnal *anal, RAnalFunction *fcn, RAnalOp *op, const char
 	if (!slots) {
 		slots = stack_slots (anal, &op->dsts, reg, sign, ptrs, sizes);
 	}
+	// On x86 only the entry SP points at the return address. A fixed
+	// load from the top of an allocated frame can name a local. Do not
+	// infer one from a stack probe or an outgoing argument store.
+	if (!slots && type == R_ANAL_VAR_KIND_SPV && fcn->stack > 0
+			&& (op->type & R_ANAL_OP_TYPE_MASK) == R_ANAL_OP_TYPE_MOV
+			&& !strcmp (anal->config->arch, "x86")) {
+		const bool load = op->direction == R_ANAL_OP_DIR_READ;
+		val = load? RVecRArchValue_at (&op->srcs, 0): RVecRArchValue_at (&op->dsts, 0);
+		if (val && val->memref > 0 && val->memref <= fcn->stack && !val->delta
+				&& !val->regdelta && r_anal_reg_same (anal, val->reg, reg)
+				&& (load || r_anal_function_get_var (fcn, type, -fcn->stack))) {
+			sizes[0] = val->memref;
+			slots = 1;
+		}
+	}
 	bool have_ptr = slots > 0;
 	st64 ptr = ptrs[0];
 	int access_size = sizes[0];
