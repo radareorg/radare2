@@ -5,7 +5,7 @@
 .Nd Binary Information Extractor
 .Sh SYNOPSIS
 .Nm rabin2
-.Op Fl AcdeEghHiIjJlLMpqQrRsStuVvwxZ
+.Op Fl AcdeEghHiIjlLMpPqQrRsStTuVvwxyzZ
 .Op Fl a Ar arch
 .Op Fl b Ar bits
 .Op Fl B Ar addr
@@ -13,6 +13,8 @@
 .Op Fl D Ar lang sym|-
 .Op Fl f Ar subbin
 .Op Fl F Ar binfmt
+.Op Fl G Ar addr
+.Op Fl J Ar var
 .Op Fl k Ar query
 .Op Fl K Ar algo
 .Op Fl m Ar addr
@@ -196,6 +198,9 @@ Sub-binaries retain the traditional
 directory.
 .It Fl X Ar format file ...
 Package in fat or zip the given files
+.It Fl y
+Show type information provided by the binary plugin, including structures,
+enumerations and function signatures.
 .It Fl z
 Strings (from data section)
 .It Fl Z
