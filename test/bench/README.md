@@ -221,3 +221,43 @@ for dir in "$before" "$after"; do
     LD_LIBRARY_PATH="$dir/lib" test/bench/esil-dfg 1000 filter "$carry" "$carry"
 done
 ```
+
+### Mixed and nonlinear register slices
+
+A useful cross-architecture control is the identity
+`(x & y) * (x | y) + (x & ~y) * (y & ~x) == x * y`. Write
+`m = x & y`: the four factors on the left are `m`, `x + y - m`,
+`x - m` and `y - m`. Expansion cancels everything except `x * y`,
+including at unsigned overflow. The RV64IM and x86-64 tests in `db/cmd/cmd_aeg`
+also XOR the product with a third register and replay both versions.
+
+For the 32-bit API benchmark above, compare a masked partition, a carry
+crossing a Boolean operation, and a word product. Use the previous PR
+revision (`f6b4e9575b`) as `before`; check the result on every call:
+
+```sh
+mask='ebx,0xff,&,ebx,0xffffff00,&,+,eax,='
+nested='ebx,ecx,+,edx,^,ebx,ecx,+,edx,&,2,*,+,eax,='
+prod='ebx,ecx,&,ebx,ecx,|,*,ebx,-1,^,ecx,&,ecx,-1,^,ebx,&,*,+,eax,='
+for expr in "$mask" "$nested" "$prod"; do
+    LD_LIBRARY_PATH="$before/lib" test/bench/esil-dfg 1000 filter "$expr" "$expr"
+done
+LD_LIBRARY_PATH="$after/lib" test/bench/esil-dfg 1000 filter "$mask" 'ebx,eax,='
+LD_LIBRARY_PATH="$after/lib" test/bench/esil-dfg 1000 filter "$nested" 'ebx,ecx,+,edx,+,eax,='
+LD_LIBRARY_PATH="$after/lib" test/bench/esil-dfg 1000 filter "$prod" 'ebx,ecx,*,eax,='
+```
+
+The packed path propagates weights backward and evaluates uniform Boolean
+terms in parallel, one bit per input assignment. Subset inversion recovers
+coefficients of bitwise intersections. This argument requires uniform
+columns: for example, checking only zero and all ones cannot establish
+that `x & (x + 1)` is zero. The sparse path instead treats a sum with
+carries as one word when a bitwise operator inspects it. Its factors are
+idempotent under bitwise AND, never under integer multiplication. Both
+paths count repeated subexpressions and any final zero-extension mask
+against the original live operation count.
+
+For a corpus comparison, keep failed reductions and unchanged controls in
+the denominator. Compare the same target, bytes and decoded ESIL on both
+builds. Check target values independently; this filter is not a replacement
+for the original instructions' flags, memory effects or fault behavior.

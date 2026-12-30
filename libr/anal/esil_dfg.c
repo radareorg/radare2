@@ -2155,7 +2155,7 @@ static bool keep_single_assignment(REsil *esil, const char *expr, const char *re
 R_API RStrBuf *r_anal_esil_dfg_filter_expr(RAnal *anal, const char *expr, const char *reg,
 	bool use_map_info, bool use_maps) {
 	R_RETURN_VAL_IF_FAIL (anal && expr && reg, NULL);
-	if (anal->reg && (strpbrk (expr, "&|^") || strstr (expr, ",<<,"))) {
+	if (anal->reg && (strpbrk (expr, "&|^*") || strstr (expr, ",<<,"))) {
 		RStrBuf *reduced = r_anal_esil_mba_filter (anal->reg, expr, reg);
 		if (reduced) {
 			return reduced;

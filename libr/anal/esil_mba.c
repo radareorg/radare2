@@ -2,25 +2,13 @@
 
 #include <r_anal_priv.h>
 
-// Linear mixed Boolean-arithmetic (MBA) signatures for straight-line register slices.
-#define MBA_INPUTS 3
-#define MBA_ROWS (1 << MBA_INPUTS)
-
-typedef enum {
-	MBA_UNDEFINED,
-	MBA_LITERAL,
-	MBA_CONSTANT,
-	MBA_BOOLEAN,
-	MBA_MASKED,
-	MBA_LINEAR
-} MbaKind;
-
-typedef struct {
-	ut64 row[MBA_ROWS];
-	MbaKind kind;
-} MbaValue;
-
 #define MBA_NODES 256
+#define MBA_TERMS 256
+#define MBA_CUT 16
+#define MBA_PACKED_INPUTS 6
+#define MBA_PACKED_MIN_OPS 8
+#define MBA_PRODUCTS 4096
+#define MBA_STACK 32
 
 typedef struct {
 	const RRegItem *item;
@@ -34,7 +22,8 @@ typedef struct {
 		ut64 literal;
 		const char *input;
 	};
-	ut16 a, b;
+	ut16 a, b, next;
+	ut8 cost;
 	char op;
 } MbaNode;
 
@@ -42,84 +31,15 @@ typedef struct {
 	const RRegSet *gprs;
 	MbaReg regs[48];
 	MbaNode nodes[MBA_NODES];
+	ut16 literals[32];
 	int nregs;
 	ut16 nnodes;
-	const char *inputs[MBA_INPUTS];
-	int ninputs;
 	int bits;
 	ut64 mask;
 	bool incomplete;
 	bool low_alias;
 	bool zero_extend;
 } MbaState;
-
-// A row assigns each input either zero or all ones.
-static MbaValue mba_input(int index, ut64 mask, int rows) {
-	MbaValue value = { .kind = MBA_BOOLEAN };
-	int i;
-	for (i = 0; i < rows; i++) {
-		value.row[i] = (i & (1 << index))? mask: 0;
-	}
-	return value;
-}
-
-static MbaValue mba_literal(ut64 number, int rows) {
-	MbaValue value = { .kind = MBA_LITERAL };
-	int i;
-	for (i = 0; i < rows; i++) {
-		value.row[i] = number;
-	}
-	return value;
-}
-
-// In a linear MBA, input column s at bit b contributes -row[s] * 2^b modulo the word size.
-static bool mba_binary(MbaValue *src, const MbaValue *dst, char op, ut64 mask, int rows) {
-	// ESIL pops the destination first. Only a literal shift count is width-independent.
-	if (op == '<') {
-		if (src->kind != MBA_LITERAL || src->row[0] >= 64) {
-			return false;
-		}
-		*src = mba_literal (1ULL << src->row[0], rows);
-		op = '*';
-	}
-	const bool bitwise = op == '&' || op == '|' || op == '^';
-	if (bitwise) {
-		// Carries couple columns; a bitwise operation cannot inspect a linear sum.
-		if (src->kind == MBA_LINEAR || dst->kind == MBA_LINEAR) {
-			return false;
-		}
-	} else {
-		// Nonuniform masks are exact only while every column stays independent.
-		if (src->kind == MBA_MASKED || dst->kind == MBA_MASKED) {
-			return false;
-		}
-		if (op == '*' && src->kind > MBA_CONSTANT && dst->kind > MBA_CONSTANT) {
-			return false;
-		}
-	}
-	bool constant = true;
-	bool uniform = true;
-	int i;
-	for (i = 0; i < rows; i++) {
-		const ut64 a = src->row[i];
-		const ut64 b = dst->row[i];
-		ut64 result;
-		switch (op) {
-		case '&': result = b & a; break;
-		case '|': result = b | a; break;
-		case '^': result = b ^ a; break;
-		case '+': result = b + a; break;
-		case '-': result = b - a; break;
-		case '*': result = b * a; break;
-		default: return false;
-		}
-		src->row[i] = result & mask;
-		constant &= src->row[i] == src->row[0];
-		uniform &= !src->row[i] || src->row[i] == mask;
-	}
-	src->kind = constant? MBA_CONSTANT: uniform? MBA_BOOLEAN: bitwise? MBA_MASKED: MBA_LINEAR;
-	return true;
-}
 
 // Only fixed register profile names are accepted. Do not materialize virtual banks.
 // When observing the low 32 bits, a wide write/read at the same offset represents
@@ -145,7 +65,7 @@ static MbaReg *mba_reg(MbaState *state, RStrs name) {
 	key[len] = 0;
 	const RRegItem *ri = ht_pp_find (state->gprs->ht_regs, key, NULL);
 	if (!ri || ri->arena != R_REG_TYPE_GPR || ri->ro || ri->is_float
-			|| ri->offset < 0 || ri->size < 1 || (ut64)ri->offset + ri->size > (ut64)state->gprs->arena->size * 8) {
+			|| ri->offset < 0 || ri->size < 1 || ri->size > 64 || (ut64)ri->offset + ri->size > (ut64)state->gprs->arena->size * 8) {
 		return NULL;
 	}
 	// Alias low words without conflating narrower flags or partial-register writes.
@@ -185,6 +105,14 @@ static ut16 mba_node(MbaState *state, MbaNode node) {
 	return state->nnodes++;
 }
 
+static ut16 mba_literal(MbaState *state, ut64 value) {
+	ut16 *id = &state->literals[value % R_ARRAY_SIZE (state->literals)];
+	if (!*id || state->nodes[*id].literal != value) {
+		*id = mba_node (state, (MbaNode){ .op = 'n', .literal = value });
+	}
+	return *id;
+}
+
 static ut16 mba_read(MbaState *state, MbaReg *reg) {
 	if (!reg) {
 		return 0;
@@ -221,131 +149,579 @@ static void mba_write(MbaState *state, MbaReg *reg, ut16 value) {
 }
 
 static ut16 mba_op(MbaState *state, char op, ut16 a, ut16 b) {
-	return a && b? mba_node (state, (MbaNode){ .op = op, .a = a, .b = b }): 0;
+	if (!a || !b) {
+		return 0;
+	}
+	MbaNode n = { .op = op, .a = a, .b = b };
+	// Keep the edges for the cost model. Computed constants, unlike
+	// literal shift counts, are only known modulo the observed width.
+	if (state->nodes[a].op == 'n' && state->nodes[b].op == 'n' && op != '<') {
+		const ut64 x = state->nodes[a].literal, y = state->nodes[b].literal;
+		n.op = 'n';
+		switch (op) {
+		case '+': n.literal = y + x; break;
+		case '-': n.literal = y - x; break;
+		case '*': n.literal = y * x; break;
+		case '&': n.literal = y & x; break;
+		case '|': n.literal = y | x; break;
+		case '^': n.literal = y ^ x; break;
+		default: return 0;
+		}
+	}
+	return mba_node (state, n);
 }
 
-static char mba_match(const MbaValue *value, const MbaValue *x, const MbaValue *y, ut64 mask, int rows) {
-	const char *op;
-	for (op = "&|^+-"; *op; op++) {
-		MbaValue candidate = *x;
-		if (mba_binary (&candidate, y, *op, mask, rows) && candidate.kind == value->kind
-				&& !memcmp (value->row, candidate.row, rows * sizeof (candidate.row[0]))) {
-			return *op;
+// A term is coefficient * (mask & atom[i] & atom[j] & ...), modulo 2^bits.
+// Atoms are entire words. In particular a carry-producing subexpression
+// becomes a single atom before a Boolean operation inspects its bits.
+typedef struct {
+	ut64 factors;
+	ut64 mask;
+	ut64 coefficient;
+} MbaTerm;
+
+typedef struct {
+	ut64 constant;
+	ut16 first, count;
+	ut16 best;
+	ut8 def;
+	bool columns;
+} MbaForm;
+
+typedef struct {
+	MbaNode nodes[MBA_NODES];
+	ut16 heads[MBA_NODES];
+	ut16 atoms[64];
+	ut8 index[MBA_NODES];
+	MbaTerm *terms;
+	ut64 mask;
+	ut16 nnodes, natoms;
+	int budget;
+	bool failed;
+} MbaAlgebra;
+
+// Intern by structural equality. Hashes only select the chain to search.
+static ut16 mba_intern(MbaAlgebra *alg, char op, ut16 a, ut16 b, ut64 literal) {
+	const bool literal_a = alg->nodes[a].op == 'n';
+	const bool literal_b = alg->nodes[b].op == 'n';
+	if (op != '-' && op != '<' && (literal_a == literal_b? a > b: literal_a)) {
+		const ut16 tmp = a;
+		a = b;
+		b = tmp;
+	}
+	const ut8 slot = op * 31 + a * 17 + b + literal + (literal >> 32);
+	ut16 i;
+	for (i = alg->heads[slot]; i; i = alg->nodes[i].next) {
+		const MbaNode *n = &alg->nodes[i];
+		if (n->op == op && n->a == a && n->b == b && n->literal == literal) {
+			return i;
+		}
+	}
+	if (alg->nnodes == MBA_NODES) {
+		alg->failed = true;
+		return 0;
+	}
+	i = alg->nnodes++;
+	const int cost = a? 1 + alg->nodes[a].cost + alg->nodes[b].cost: 0;
+	alg->nodes[i] = (MbaNode){ .op = op, .a = a, .b = b, .literal = literal,
+		.next = alg->heads[slot], .cost = R_MIN (cost, UT8_MAX) };
+	alg->heads[slot] = i;
+	return i;
+}
+
+static ut16 mba_number(MbaAlgebra *alg, ut64 value) {
+	return mba_intern (alg, 'n', 0, 0, value & alg->mask);
+}
+
+static ut64 mba_atom(MbaAlgebra *alg, ut16 id) {
+	if (!alg->index[id]) {
+		if (alg->natoms == R_ARRAY_SIZE (alg->atoms)) {
+			alg->failed = true;
+			return 0;
+		}
+		alg->atoms[alg->natoms++] = id;
+		alg->index[id] = alg->natoms;
+	}
+	return 1ULL << (alg->index[id] - 1);
+}
+
+static void mba_accumulate(MbaAlgebra *alg, MbaForm *sum, MbaTerm t) {
+	t.coefficient &= alg->mask;
+	if (!t.coefficient || !t.mask || alg->failed) {
+		return;
+	}
+	MbaTerm *terms = alg->terms + sum->first;
+	int i;
+	for (i = 0; i < sum->count; i++) {
+		if (terms[i].factors == t.factors && terms[i].mask == t.mask) {
+			terms[i].coefficient = (terms[i].coefficient + t.coefficient) & alg->mask;
+			if (!terms[i].coefficient) {
+				sum->count--;
+				terms[i] = terms[sum->count];
+			}
+			return;
+		}
+	}
+	if (sum->first + sum->count == MBA_TERMS) {
+		alg->failed = true;
+		return;
+	}
+	terms[sum->count++] = t;
+}
+
+static void mba_add_form(MbaAlgebra *alg, MbaForm *sum, const MbaForm *src, ut64 scale) {
+	sum->constant = (sum->constant + scale * src->constant) & alg->mask;
+	int i;
+	for (i = 0; i < src->count; i++) {
+		MbaTerm t = alg->terms[src->first + i];
+		t.coefficient *= scale;
+		mba_accumulate (alg, sum, t);
+	}
+}
+
+static ut16 mba_word_term(MbaAlgebra *alg, MbaTerm term) {
+	ut64 bits = term.factors;
+	ut16 id = 0;
+	while (bits) {
+		const ut16 next = alg->atoms[r_bits_ctz64 (bits)];
+		id = id? mba_intern (alg, '&', id, next, 0): next;
+		bits &= bits - 1;
+	}
+	if (term.mask != alg->mask) {
+		id = mba_intern (alg, '&', id, mba_number (alg, term.mask), 0);
+	}
+	return id;
+}
+
+static MbaTerm mba_column(MbaAlgebra *alg, const MbaForm *p, int i) {
+	if (!p->columns) {
+		return (MbaTerm){ mba_atom (alg, p->best), alg->mask, 1 };
+	}
+	return i < p->count? alg->terms[p->first + i]: (MbaTerm){ 0, p->constant, 1 };
+}
+
+// Column product distributes only over forms proved bit-local. Union of
+// factors is idempotent here; it is NOT idempotent in a word product.
+static void mba_intersect(MbaAlgebra *alg, MbaForm *p, const MbaForm *a, const MbaForm *b, ut64 scale) {
+	const int na = a->columns? a->count + !!a->constant: 1;
+	const int nb = b->columns? b->count + !!b->constant: 1;
+	alg->budget -= na * nb;
+	if (alg->budget < 0) {
+		alg->failed = true;
+		return;
+	}
+	int i, j;
+	for (i = 0; i < na; i++) {
+		const MbaTerm x = mba_column (alg, a, i);
+		for (j = 0; j < nb; j++) {
+			const MbaTerm y = mba_column (alg, b, j);
+			MbaTerm t = { x.factors | y.factors, x.mask & y.mask, x.coefficient * y.coefficient * scale };
+			if (!t.factors) {
+				p->constant = (p->constant + t.mask * scale) & alg->mask;
+				continue;
+			}
+			// Choose one polarity per complementary mask: x&m = x - (x&~m).
+			if (t.mask != alg->mask && t.mask > (alg->mask >> 1)) {
+				mba_accumulate (alg, p, (MbaTerm){ t.factors, alg->mask, t.coefficient });
+				t.mask ^= alg->mask;
+				t.coefficient = 0 - t.coefficient;
+			}
+			mba_accumulate (alg, p, t);
+		}
+	}
+}
+
+// Ordinary multiplication is convolution over whole words, including squares.
+static void mba_product(MbaAlgebra *alg, MbaForm *p, const MbaForm *a, const MbaForm *b) {
+	mba_add_form (alg, p, a, b->constant);
+	mba_add_form (alg, p, b, a->constant);
+	p->constant = (a->constant * b->constant) & alg->mask;
+	alg->budget -= a->count * b->count;
+	if (alg->budget < 0) {
+		alg->failed = true;
+		return;
+	}
+	int i, j;
+	for (i = 0; i < a->count && b->count && !alg->failed; i++) {
+		MbaTerm x = alg->terms[a->first + i];
+		const ut16 u = mba_word_term (alg, x);
+		for (j = 0; j < b->count; j++) {
+			MbaTerm y = alg->terms[b->first + j];
+			const ut16 id = mba_intern (alg, '*', u, mba_word_term (alg, y), 0);
+			mba_accumulate (alg, p, (MbaTerm){ mba_atom (alg, id), alg->mask, x.coefficient * y.coefficient });
+		}
+	}
+}
+
+// When all nonconstant terms have the same intersection, the two endpoints
+// determine every column, but only for a proved bit-local form.
+static ut16 mba_boolean_mask(MbaAlgebra *alg, const MbaForm *p) {
+	const MbaTerm *terms = alg->terms + p->first;
+	const ut64 zero = p->constant;
+	ut64 ones = zero;
+	int i;
+	for (i = 0; i < p->count; i++) {
+		if (terms[i].factors != terms[0].factors) {
+			return 0;
+		}
+		ones += terms[i].mask * terms[i].coefficient;
+	}
+	ones &= alg->mask;
+	if (zero == ones) {
+		return mba_number (alg, zero);
+	}
+	const ut16 x = mba_word_term (alg, (MbaTerm){ terms[0].factors, alg->mask, 1 });
+	if (!zero) {
+		return ones == alg->mask? x: mba_intern (alg, '&', x, mba_number (alg, ones), 0);
+	}
+	if (ones == alg->mask || (ones ^ zero) == alg->mask) {
+		return mba_intern (alg, ones == alg->mask? '|': '^', x, mba_number (alg, zero), 0);
+	}
+	return 0;
+}
+
+// Invert the column expansion a+b-k*(a&b) for k=1 or 2.
+static ut16 mba_boolean_pair(MbaAlgebra *alg, const MbaForm *p) {
+	if (p->count != 3) {
+		return 0;
+	}
+	const MbaTerm *terms = alg->terms + p->first;
+	int i;
+	for (i = 0; i < 3; i++) {
+		const MbaTerm t = terms[i];
+		const MbaTerm a = terms[(i + 1) % 3], b = terms[(i + 2) % 3];
+		const ut64 k = a.coefficient;
+		if (k == b.coefficient && t.factors == (a.factors | b.factors) && t.mask == (a.mask & b.mask)) {
+			const ut64 neg = (0 - t.coefficient) & alg->mask;
+			if (neg != k && neg != ((2 * k) & alg->mask)) {
+				continue;
+			}
+			const ut16 x = mba_word_term (alg, a);
+			ut16 id = mba_intern (alg, neg == k? '|': '^', x, mba_word_term (alg, b), 0);
+			if (k != 1) {
+				id = mba_intern (alg, '*', id, mba_number (alg, k), 0);
+			}
+			return p->constant? mba_intern (alg, '+', id, mba_number (alg, p->constant), 0): id;
 		}
 	}
 	return 0;
 }
 
-// Build positive and negative terms separately. In ESIL the destination
-// operand is popped first, so a negative sum is emitted before the positive.
-static bool mba_affine_term(RStrBuf *sum, const char *reg, ut64 coefficient) {
-	const bool have = r_strbuf_length (sum) != 0;
-	if (have && !r_strbuf_append (sum, ",")) {
-		return false;
+// Compare the original operation on reduced children against the expanded
+// form. Charge repeated uses in the emitted tree, not just distinct nodes.
+static ut16 mba_extract(MbaAlgebra *alg, const MbaForm *p, ut16 best) {
+	if (!p->count) {
+		return mba_number (alg, p->constant);
 	}
-	if (reg) {
-		if (!r_strbuf_append (sum, reg) || (coefficient != 1
-				&& !r_strbuf_appendf (sum, ",0x%"PFMT64x",*", coefficient))) {
-			return false;
+	const MbaTerm t = alg->terms[p->first];
+	if (p->count == 1 && !p->constant && t.coefficient == 1 && t.mask == alg->mask
+			&& !(t.factors & (t.factors - 1))) {
+		return alg->atoms[r_bits_ctz64 (t.factors)];
+	}
+	if (alg->nodes[best].cost == 1 && p->columns) {
+		return best;
+	}
+	if (p->count == 1 && p->constant > (alg->mask >> 1) && t.coefficient == p->constant) {
+		const ut16 x = mba_word_term (alg, t);
+		ut16 id = mba_intern (alg, '^', x, mba_number (alg, alg->mask), 0);
+		if (p->constant != alg->mask) {
+			id = mba_intern (alg, '*', id, mba_number (alg, 0 - p->constant), 0);
 		}
-	} else if (!r_strbuf_appendf (sum, "0x%"PFMT64x, coefficient)) {
-		return false;
+		if (alg->nodes[id].cost < alg->nodes[best].cost) {
+			return id;
+		}
 	}
-	return !have || r_strbuf_append (sum, ",+");
+	const ut16 masked = p->columns? mba_boolean_mask (alg, p): 0;
+	if (masked && alg->nodes[masked].cost < alg->nodes[best].cost) {
+		best = masked;
+	}
+	const ut16 pair = mba_boolean_pair (alg, p);
+	if (pair && alg->nodes[pair].cost < alg->nodes[best].cost) {
+		best = pair;
+	}
+	if (p->count + !!p->constant > alg->nodes[best].cost + 1) {
+		return best;
+	}
+	// Factor a common scale without division in the modular ring.
+	ut64 scale = t.coefficient;
+	int i;
+	if (p->constant || p->count < 2 || scale == alg->mask) {
+		scale = 1;
+	}
+	for (i = 1; scale != 1 && i < p->count; i++) {
+		if (alg->terms[p->first + i].coefficient != scale) {
+			scale = 1;
+		}
+	}
+	ut16 sums[2] = {0};
+	for (i = 0; i < p->count + !!p->constant; i++) {
+		const bool number = i == p->count;
+		const MbaTerm *t = number? NULL: &alg->terms[p->first + i];
+		const ut64 coefficient = scale != 1? 1: number? p->constant: t->coefficient;
+		const bool negative = coefficient > (alg->mask >> 1);
+		const ut64 k = negative? (0 - coefficient) & alg->mask: coefficient;
+		ut16 id = number? mba_number (alg, k): mba_word_term (alg, *t);
+		if (!number && k != 1) {
+			id = mba_intern (alg, '*', id, mba_number (alg, k), 0);
+		}
+		ut16 sum = sums[negative];
+		sums[negative] = sum? mba_intern (alg, '+', sum, id, 0): id;
+	}
+	ut16 id = sums[0]? sums[0]: mba_number (alg, 0);
+	if (sums[1]) {
+		id = mba_intern (alg, '-', sums[1], id, 0);
+	}
+	if (scale != 1) {
+		id = mba_intern (alg, '*', id, mba_number (alg, scale), 0);
+	}
+	return alg->nodes[id].cost <= alg->nodes[best].cost? id: best;
 }
 
-// Recover an affine form by matching its complete signature, not sampled words.
-static RStrBuf *mba_affine(const MbaState *state, const MbaValue *value, const char *reg, int original_ops) {
-	if (value->kind == MBA_MASKED) {
-		return NULL;
+static bool mba_emit(const MbaAlgebra *alg, ut16 id, RStrBuf *out, int depth) {
+	const MbaNode *n = &alg->nodes[id];
+	if (n->op == 'n') {
+		return r_strbuf_appendf (out, "0x%"PFMT64x, n->literal);
 	}
-	ut64 coef[MBA_INPUTS] = {0};
-	const ut64 c = value->row[0], mask = state->mask;
-	const ut64 midpoint = mask >> 1;
-	int i, j, terms = !!c, ops = 0;
-	bool positive = c && c <= midpoint;
-	for (i = 0; i < state->ninputs; i++) {
-		coef[i] = (c - value->row[1 << i]) & mask;
-		if (coef[i]) {
-			terms++;
-			ops += coef[i] != 1 && coef[i] != mask;
-			positive |= coef[i] <= midpoint;
-		}
+	if (n->op == 'i') {
+		return r_strbuf_append (out, n->input);
 	}
-	ops += R_MAX (terms - 1, 0) + (terms && !positive);
-	if (ops >= original_ops) {
-		return NULL;
+	const char suffix[] = { ',', n->op, '<' };
+	return depth < MBA_STACK && mba_emit (alg, n->a, out, depth + 1)
+		&& r_strbuf_append (out, ",") && mba_emit (alg, n->b, out, depth + 1)
+		&& r_strbuf_append_n (out, suffix, n->op == '<'? 3: 2);
+}
+
+// Reuse a prior form before paying for a column product. In particular,
+// long XOR chains need not expand into exponentially many intersections.
+static const MbaForm *mba_reuse(const MbaState *state, const MbaForm *forms, char op, const MbaForm *a, const MbaForm *b) {
+	if (op == '&' && (a->best == b->best || (!b->count && b->constant == state->mask))) {
+		return a;
 	}
-	for (i = 0; i < (1 << state->ninputs); i++) {
-		ut64 row = c;
-		for (j = 0; j < state->ninputs; j++) {
-			if (i & (1 << j)) {
-				row -= coef[j];
+	if (op == '|' && a->best == b->best) {
+		return a;
+	}
+	if (op == '^') {
+		const MbaNode *n = &state->nodes[a->def];
+		if (n->op == '^') {
+			if (forms[n->a].best == b->best) {
+				return &forms[n->b];
+			}
+			if (forms[n->b].best == b->best) {
+				return &forms[n->a];
 			}
 		}
-		if ((row & mask) != value->row[i]) {
-			return NULL;
-		}
 	}
-	RStrBuf pos = {0}, neg = {0};
-	bool ok = true;
-	for (i = 0; ok && i < state->ninputs; i++) {
-		const ut64 k = coef[i];
-		if (k) {
-			ok = k > midpoint
-				? mba_affine_term (&neg, state->inputs[i], (0 - k) & mask)
-				: mba_affine_term (&pos, state->inputs[i], k);
-		}
-	}
-	if (ok && c) {
-		ok = c > midpoint? mba_affine_term (&neg, NULL, (0 - c) & mask): mba_affine_term (&pos, NULL, c);
-	}
-	RStrBuf *result = NULL;
-	if (ok) {
-		const char *p = r_strbuf_length (&pos)? r_strbuf_get (&pos): "0x0";
-		result = r_strbuf_length (&neg)
-			? r_strbuf_newf ("%s,%s,-,%s,=", r_strbuf_get (&neg), p, reg)
-			: r_strbuf_newf ("%s,%s,=", p, reg);
-	}
-	r_strbuf_fini (&pos);
-	r_strbuf_fini (&neg);
-	return result;
+	return NULL;
 }
 
-static RStrBuf *mba_result(const MbaState *state, const MbaValue *value, const char *reg, int original_ops) {
-	const ut64 mask = state->mask;
-	if (original_ops < 2) {
-		return NULL;
-	}
-	if (value->kind == MBA_CONSTANT || value->kind == MBA_LITERAL) {
-		return r_strbuf_newf ("0x%"PFMT64x",%s,=", value->row[0], reg);
-	}
-	// Any one-operation arithmetic result is affine. Avoid quadratic pair matching.
-	if (value->kind == MBA_LINEAR) {
-		return mba_affine (state, value, reg, original_ops);
-	}
+// For large uniform linear cones, transpose the evaluation. Propagate
+// arithmetic weights backwards once, then evaluate all Boolean columns
+// in parallel. A bit set in the truth table denotes the word -1.
+static ut16 mba_packed(MbaAlgebra *alg, const MbaState *state, const bool *live, ut16 root, int inputs) {
+	ut64 weight[MBA_NODES] = {0};
+	bool column[MBA_NODES] = {0};
+	weight[root] = 1;
 	int i, j;
-	for (i = 0; i < state->ninputs; i++) {
-		const int rows = 1 << state->ninputs;
-		const MbaValue x = mba_input (i, mask, rows);
-		if (!memcmp (value->row, x.row, rows * sizeof (x.row[0]))) {
-			return r_strbuf_newf ("%s,%s,=", state->inputs[i], reg);
+	for (i = root; i > 0; i--) {
+		if (!live[i]) {
+			continue;
 		}
-		for (j = 0; j < state->ninputs; j++) {
-			const MbaValue y = mba_input (j, mask, rows);
-			const char op = mba_match (value, &x, &y, mask, rows);
-			if (op) {
-				return r_strbuf_newf ("%s,%s,%c,%s,=", state->inputs[i], state->inputs[j], op, reg);
+		const MbaNode *n = &state->nodes[i];
+		if (n->op == 'i') {
+			continue;
+		}
+		if (n->op == 'n') {
+			const ut64 value = n->literal & alg->mask;
+			if (column[i] && value && value != alg->mask) {
+				return 0;
 			}
+			continue;
 		}
-		const ut64 k = value->kind == MBA_MASKED && !value->row[0]? value->row[1 << i]: value->row[0];
-		const MbaValue literal = mba_literal (k, rows);
-		const char op = mba_match (value, &x, &literal, mask, rows);
-		if (op) {
-			return r_strbuf_newf ("%s,0x%"PFMT64x",%c,%s,=", state->inputs[i], k, op, reg);
+		if (n->op == '&' || n->op == '|' || n->op == '^') {
+			column[n->a] = column[n->b] = true;
+			continue;
+		}
+		if (column[i]) {
+			return 0;
+		}
+		const MbaNode *a = &state->nodes[n->a], *b = &state->nodes[n->b];
+		if (n->op == '+' || n->op == '-') {
+			weight[n->a] += n->op == '+'? weight[i]: 0 - weight[i];
+			weight[n->b] += weight[i];
+		} else if (n->op == '*' && a->op == 'n') {
+			weight[n->b] += weight[i] * a->literal;
+		} else if (n->op == '*' && b->op == 'n') {
+			weight[n->a] += weight[i] * b->literal;
+		} else if (n->op == '<' && a->op == 'n' && !a->a && a->literal < 64) {
+			weight[n->b] += weight[i] << a->literal;
+		} else {
+			return 0;
 		}
 	}
-	return mba_affine (state, value, reg, original_ops);
+	ut64 truth[MBA_NODES], coeff[1 << MBA_PACKED_INPUTS] = {0};
+	const int rows = 1 << inputs;
+	MbaForm p = {0};
+	for (i = 1; i <= root; i++) {
+		if (!live[i]) {
+			continue;
+		}
+		const MbaNode *n = &state->nodes[i];
+		ut64 bits = 0;
+		switch (n->op) {
+		case 'i': {
+			const int stride = 1 << alg->natoms;
+			for (j = stride; j < rows; j += 2 * stride) {
+				bits |= ((1ULL << stride) - 1) << j;
+			}
+			alg->atoms[alg->natoms++] = alg->nnodes;
+			alg->nodes[alg->nnodes++] = *n;
+			break;
+		}
+		case 'n':
+			p.constant += weight[i] * n->literal;
+			truth[i] = (n->literal & alg->mask)? UT64_MAX: 0;
+			continue;
+		case '&': bits = truth[n->a] & truth[n->b]; break;
+		case '|': bits = truth[n->a] | truth[n->b]; break;
+		case '^': bits = truth[n->a] ^ truth[n->b]; break;
+		default: continue;
+		}
+		truth[i] = bits;
+		if (weight[i]) {
+			for (j = 0; j < rows; j++) {
+				if (bits & (1ULL << j)) {
+					coeff[j] -= weight[i];
+				}
+			}
+		}
+	}
+	// Subset Möbius inversion yields the same AND basis as sparse products.
+	for (i = 1; i < rows; i *= 2) {
+		for (j = 0; j < rows; j++) {
+			if (j & i) {
+				coeff[j] -= coeff[j ^ i];
+			}
+		}
+	}
+	p.constant = (p.constant + coeff[0]) & alg->mask;
+	for (i = 1; i < rows; i++) {
+		mba_accumulate (alg, &p, (MbaTerm){ i, alg->mask, 0 - coeff[i] });
+	}
+	return mba_extract (alg, &p, 0);
+}
+
+static ut16 mba_sparse(MbaAlgebra *alg, const MbaState *state, const bool *live, ut16 root) {
+	MbaForm forms[MBA_NODES];
+	int i, used = 0;
+	for (i = 1; i <= root; i++) {
+		if (!live[i]) {
+			continue;
+		}
+		const MbaNode *n = &state->nodes[i];
+		MbaForm p = { .first = used, .def = i };
+		if (n->op == 'i') {
+			if (alg->nnodes == MBA_NODES) {
+				return 0;
+			}
+			p.best = alg->nnodes++;
+			alg->nodes[p.best] = *n;
+			p.columns = true;
+			mba_accumulate (alg, &p, (MbaTerm){ mba_atom (alg, p.best), alg->mask, 1 });
+		} else if (n->op == 'n') {
+			p.constant = n->literal & alg->mask;
+			p.best = mba_number (alg, p.constant);
+			p.columns = true;
+		} else {
+			const MbaForm *a = &forms[n->a], *b = &forms[n->b];
+			const MbaForm *reuse = mba_reuse (state, forms, n->op, a, b);
+			if (!reuse) {
+				reuse = mba_reuse (state, forms, n->op, b, a);
+			}
+			if (reuse) {
+				forms[i] = *reuse;
+				continue;
+			}
+			const ut16 raw = mba_intern (alg, n->op, a->best, b->best, 0);
+			switch (n->op) {
+			case '<':
+				if (state->nodes[n->a].op != 'n' || state->nodes[n->a].a || state->nodes[n->a].literal >= 64) {
+					return 0;
+				}
+				mba_add_form (alg, &p, b, 1ULL << a->constant);
+				break;
+			case '*':
+				mba_product (alg, &p, a, b);
+				break;
+			case '+':
+			case '-':
+				mba_add_form (alg, &p, a, n->op == '+'? 1: UT64_MAX);
+				mba_add_form (alg, &p, b, 1);
+				break;
+			case '&':
+				mba_intersect (alg, &p, a, b, 1);
+				p.columns = true;
+				break;
+			case '|':
+			case '^':
+				if (a->best == b->best) {
+					break;
+				}
+				mba_add_form (alg, &p, a, 1);
+				mba_add_form (alg, &p, b, 1);
+				mba_intersect (alg, &p, a, b, n->op == '|'? UT64_MAX: UT64_MAX - 1);
+				p.columns = a->columns && b->columns;
+				break;
+			default:
+				return 0;
+			}
+			if (alg->failed) {
+				return 0;
+			}
+			p.columns |= !p.count;
+			p.best = mba_extract (alg, &p, raw);
+			// Stop distributing a dense subexpression. Its exact word is
+			// still a valid independent factor in the enclosing expression.
+			if (p.count > MBA_CUT) {
+				p.constant = p.count = 0;
+				p.columns = true;
+				mba_accumulate (alg, &p, (MbaTerm){ mba_atom (alg, p.best), alg->mask, 1 });
+			}
+		}
+		if (alg->failed) {
+			return 0;
+		}
+		used += p.count;
+		forms[i] = p;
+	}
+	return forms[root].best;
+}
+
+static RStrBuf *mba_solve(const MbaState *state, const bool *live, ut16 root, int inputs, int ops, const char *reg) {
+	MbaTerm terms[MBA_TERMS];
+	MbaAlgebra alg = { .terms = terms, .mask = state->mask, .nnodes = 1, .budget = MBA_PRODUCTS };
+	alg.nodes[0].cost = UT8_MAX;
+	ut16 id = 0;
+	// Only one machine word of truth bits. Larger supports use sparse cuts.
+	if (inputs <= MBA_PACKED_INPUTS && ops >= MBA_PACKED_MIN_OPS) {
+		id = mba_packed (&alg, state, live, root, inputs);
+	}
+	if (!id && !alg.failed) {
+		id = mba_sparse (&alg, state, live, root);
+	}
+	if (!id || alg.failed) {
+		return NULL;
+	}
+	const bool extend = state->zero_extend && alg.nodes[id].op != 'n';
+	if (alg.nodes[id].cost + extend >= ops) {
+		return NULL;
+	}
+	RStrBuf *out = r_strbuf_new (NULL);
+	if (out && mba_emit (&alg, id, out, 0) && (!extend || r_strbuf_append (out, ",0xffffffff,&"))
+			&& r_strbuf_append (out, ",") && r_strbuf_append (out, reg) && r_strbuf_append (out, ",=")) {
+		return out;
+	}
+	r_strbuf_free (out);
+	return NULL;
 }
 
 // Lower the calculation to 32 bits only when the final full-width assignment
@@ -375,9 +751,8 @@ static bool mba_final_low_alias(MbaState *state, const RRegItem *target, const c
 		&& low->size == 32 && low->offset == target->offset;
 }
 
-
 // Definitions precede their consumers. Mark just the target's dependency cone,
-// then evaluate signatures in definition order; dead inputs consume no rows.
+// then evaluate forms in definition order; dead inputs consume no terms.
 static RStrBuf *mba_slice(MbaState *state, ut16 root, const char *reg) {
 	if (!root) {
 		return NULL;
@@ -388,9 +763,7 @@ static RStrBuf *mba_slice(MbaState *state, ut16 root, const char *reg) {
 	for (i = root; i > 0; i--) {
 		if (live[i]) {
 			const MbaNode *n = &state->nodes[i];
-			if (n->op == 'i' && ++inputs > MBA_INPUTS) {
-				return NULL;
-			}
+			inputs += n->op == 'i';
 			if (n->a) {
 				live[n->a] = true;
 				live[n->b] = true;
@@ -398,55 +771,7 @@ static RStrBuf *mba_slice(MbaState *state, ut16 root, const char *reg) {
 			}
 		}
 	}
-	if (ops < 2) {
-		return NULL;
-	}
-	const int rows = 1 << inputs;
-	MbaValue values[MBA_NODES];
-	for (i = 1; i <= root; i++) {
-		if (!live[i]) {
-			continue;
-		}
-		const MbaNode *n = &state->nodes[i];
-		if (n->op == 'i') {
-			if (state->ninputs == MBA_INPUTS) {
-				return NULL;
-			}
-			values[i] = mba_input (state->ninputs, state->mask, rows);
-			state->inputs[state->ninputs++] = n->input;
-		} else if (n->op == 'n') {
-			values[i] = mba_literal (n->literal & state->mask, rows);
-		} else {
-			values[i] = values[n->a];
-			if (n->op == '<') {
-				// Count must be a literal and must not be truncated to the target word.
-				if (state->nodes[n->a].op != 'n' || state->nodes[n->a].literal >= 64) {
-					return NULL;
-				}
-				values[i] = mba_literal (state->nodes[n->a].literal, rows);
-			}
-			if (!mba_binary (&values[i], &values[n->b], n->op, state->mask, rows)) {
-				return NULL;
-			}
-		}
-	}
-	const MbaValue *result = &values[root];
-	if (!state->zero_extend || result->kind == MBA_CONSTANT || result->kind == MBA_LITERAL) {
-		return mba_result (state, result, reg, ops);
-	}
-	// Charge the explicit zero-extension mask against the operation budget.
-	RStrBuf *out = mba_result (state, result, reg, ops - 1);
-	if (!out) {
-		return NULL;
-	}
-	const char *expr = r_strbuf_get (out);
-	const size_t n = strlen (expr), suffix = strlen (reg) + 3;
-	RStrBuf *wide = NULL;
-	if (n > suffix && n - suffix <= INT_MAX) {
-		wide = r_strbuf_newf ("%.*s,0xffffffff,&,%s,=", (int)(n - suffix), expr, reg);
-	}
-	r_strbuf_free (out);
-	return wide;
+	return ops >= 2? mba_solve (state, live, root, inputs, ops, reg): NULL;
 }
 
 typedef struct {
@@ -478,7 +803,7 @@ R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *
 	state.zero_extend = mba_final_low_alias (&state, target->item, expr, reg);
 	state.bits = state.zero_extend? 32: target->item->size;
 	state.mask = r_num_bitmask (state.bits);
-	MbaOperand stack[32];
+	MbaOperand stack[MBA_STACK];
 	int depth = 0;
 	RStrs input = r_strs_from (expr);
 	while (!r_strs_empty (input) && !state.incomplete) {
@@ -489,7 +814,8 @@ R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *
 		}
 		const char ch = *token.a;
 		size_t len = r_strs_len (token);
-		bool supported = (len == 1 && strchr ("&|^+-*", ch)) || r_strs_equals_str (token, "<<");
+		const bool wide_mul = r_strs_equals_str (token, "L*");
+		bool supported = wide_mul || (len == 1 && strchr ("&|^+-*", ch)) || r_strs_equals_str (token, "<<");
 		bool compound = len == 2 && token.a[1] == '=' && strchr ("&|^+-*", ch);
 		if (supported || compound || r_strs_equals_str (token, "=") || r_strs_equals_str (token, ":=")) {
 			if (depth < 2) {
@@ -498,7 +824,11 @@ R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *
 			MbaOperand b = stack[--depth], a = stack[--depth];
 			ut16 n = operand_value (&state, a);
 			if (supported || compound) {
-				n = mba_op (&state, ch, n, operand_value (&state, b));
+				n = mba_op (&state, wide_mul? '*': ch, n, operand_value (&state, b));
+				if (wide_mul) {
+					// L* pushes high then low. Only the low word is a modular product.
+					stack[depth++] = (MbaOperand){0};
+				}
 			}
 			if (supported) {
 				stack[depth++] = (MbaOperand){ .value = n };
@@ -614,8 +944,7 @@ R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *
 			if (error || strchr ("uUlL", r_strs_lastch (token))) {
 				return NULL;
 			}
-			stack[depth++] = (MbaOperand){ .value = mba_node (&state, (MbaNode){
-				.op = 'n', .literal = negative? 0 - literal: literal }) };
+			stack[depth++] = (MbaOperand){ .value = mba_literal (&state, negative? 0 - literal: literal) };
 			continue;
 		}
 		MbaReg *slot = mba_reg (&state, token);

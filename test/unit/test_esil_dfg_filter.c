@@ -227,8 +227,19 @@ static bool test_dfg_mba(void) {
 		{ "eax,1,eax,=,ebx,^,ebx,^,ecx,=", "0x1,ecx,=" },
 		{ "eax,ebx,edx,ROT,POP,^,ebx,^,ecx,=", "edx,ecx,=" },
 		{ "eax,ebx,^,edx,=,1,esi,>>,edi,=,eax,ebx,&,edi,=,1,edi,<<,edx,+,ecx,=", "eax,ebx,+,ecx,=" },
-
-
+		// Mask partitions and scaled Boolean reconstruction.
+		{ "eax,0xff,&,eax,0xffffff00,&,+,ecx,=", "eax,ecx,=" },
+		{ "eax,0x55,^,eax,0x55,&,2,*,+,ecx,=", "eax,0x55,+,ecx,=" },
+		{ "eax,ebx,|,eax,ebx,&,+,eax,ebx,&,2,*,SWAP,-,7,*,0x1234,+,ecx,=", "eax,ebx,^,0x7,*,0x1234,+,ecx,=" },
+		// Keep a carry-dependent sum or product intact when crossing columns.
+		{ "eax,ebx,+,edx,^,eax,ebx,+,edx,&,2,*,+,ecx,=", "eax,ebx,+,edx,+,ecx,=" },
+		{ "eax,eax,*,DUP,ebx,^,SWAP,ebx,&,2,*,+,ecx,=", "eax,eax,*,ebx,+,ecx,=" },
+		{ "eax,eax,*,eax,+,0,^,ecx,=", "eax,eax,eax,*,+,ecx,=" },
+		{ "eax,ebx,^,edx,^,edi,^,edi,^,edx,^,ebx,^,ecx,=", "eax,ecx,=" },
+		// Convolution with repeated factors, including the low word of L*.
+		{ "eax,ebx,+,edx,*,eax,edx,*,-,ecx,=", "ebx,edx,*,0x0,-,ecx,=" },
+		{ "eax,ebx,L*,SWAP,POP,eax,ebx,*,-,ecx,=", "0x0,ecx,=" },
+		{ "eax,ebx,&,eax,ebx,|,*,eax,-1,^,ebx,&,ebx,-1,^,eax,&,*,+,ecx,=", "eax,ebx,*,ecx,=" },
 	};
 	static const ut32 values[] = { 0, 1, 2, 0x7fffffff, 0x80000000, 0x55aa330f, UT32_MAX };
 	RIO *io;
@@ -247,13 +258,59 @@ static bool test_dfg_mba(void) {
 				r_reg_setv (anal->reg, "eax", values[j]);
 				r_reg_setv (anal->reg, "ebx", values[k]);
 				r_reg_setv (anal->reg, "edx", 0x12345678);
+				r_reg_setv (anal->reg, "edi", values[j] ^ values[k]);
 				mu_assert_true (r_esil_parse (esil, expr), expr);
 				const ut64 expected = r_reg_getv (anal->reg, "ecx");
 				r_reg_setv (anal->reg, "eax", values[j]);
+				r_reg_setv (anal->reg, "ebx", values[k]);
+				r_reg_setv (anal->reg, "edx", 0x12345678);
+				r_reg_setv (anal->reg, "edi", values[j] ^ values[k]);
 				r_reg_setv (anal->reg, "ecx", ~expected);
 				mu_assert_true (r_esil_parse (esil, r_strbuf_get (out)), expr);
 				mu_assert_eq (r_reg_getv (anal->reg, "ecx"), expected, expr);
 			}
+		}
+		r_strbuf_free (out);
+	}
+	r_esil_free (esil);
+	r_anal_free (anal);
+	r_io_free (io);
+	mu_end;
+}
+
+static bool test_dfg_mba_support(void) {
+	static const char *cases[] = {
+		// All 64 columns of a six-input cone. A shared sum has two consumers.
+		"x1,x2,|,x1,x2,&,+,x3,x4,|,x3,x4,&,+,+,x5,x6,|,x5,x6,&,+,+,DUP,+,x0,=",
+		// Larger support uses sparse intersections, not a larger truth table.
+		"x1,x2,|,x1,x2,&,+,x3,x4,|,x3,x4,&,+,+,x5,x6,|,x5,x6,&,+,+,x7,x8,|,x7,x8,&,+,+,x0,=",
+		"x1,x2,^,x3,^,x4,^,x5,^,x6,^,x7,^,x8,^,x9,^,x10,^,x10,^,x9,^,x8,^,x7,^,x6,^,x5,^,x4,^,x3,^,x2,^,x0,=",
+	};
+	RIO *io;
+	RAnal *anal = dfg_anal_new (&io);
+	r_anal_use (anal, "arm");
+	r_anal_set_bits (anal, 64);
+	r_anal_set_reg_profile (anal, NULL);
+	REsilOptions opt = r_esil_options (anal->reg, &anal->iob);
+	REsil *esil = r_esil_new (&opt);
+	esil->anal = anal;
+	int i, j, k;
+	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		RStrBuf *out = r_anal_esil_dfg_filter_expr (anal, cases[i], "x0", false, false);
+		mu_assert_notnull (out, cases[i]);
+		mu_assert_true (r_strbuf_length (out) < strlen (cases[i]), cases[i]);
+		for (j = 0; j < 64; j++) {
+			for (k = 1; k <= 10; k++) {
+				char name[16];
+				snprintf (name, sizeof (name), "x%d", k);
+				ut64 value = k <= 6? (j & (1 << (k - 1))? UT64_MAX: 0): (ut64)k * 0x123456789abcdefULL + j;
+				r_reg_setv (anal->reg, name, value);
+			}
+			mu_assert_true (r_esil_parse (esil, cases[i]), cases[i]);
+			const ut64 expected = r_reg_getv (anal->reg, "x0");
+			r_reg_setv (anal->reg, "x0", ~expected);
+			mu_assert_true (r_esil_parse (esil, r_strbuf_get (out)), cases[i]);
+			mu_assert_eq (r_reg_getv (anal->reg, "x0"), expected, cases[i]);
 		}
 		r_strbuf_free (out);
 	}
@@ -379,14 +436,15 @@ static bool test_dfg_mba_memory(void) {
 static bool test_dfg_mba_fallback(void) {
 	static const char *cases[] = {
 		// These vanish at 0 and -1 but not on every input.
-		"eax,eax,*,eax,+,0,^,ecx,=",
+		"eax,eax,*,eax,+,ecx,=",
 		"eax,1,+,eax,&,ecx,=",
 		"eax,1,&,eax,+,ecx,=",
 		"1,eax,>>,ebx,^,ebx,^,ecx,=",
-		// An overlapping write, a load, and a fourth input require the graph.
+		// Shift counts must not be truncated to the target width.
+		"1,0x100000000,+,eax,<<,ebx,^,ebx,^,ecx,=",
+		// Overlapping writes and memory dependencies still require the graph.
 		"eax,ebx,^,ebx,^,ecx,=,1,cl,=",
 		"eax,[4],ebx,^,ebx,^,ecx,=",
-		"eax,ebx,^,edx,^,edi,^,edi,^,edx,^,ebx,^,ecx,=",
 	};
 	RIO *io;
 	RAnal *anal = dfg_anal_new (&io);
@@ -506,6 +564,7 @@ int main(int argc, char **argv) {
 	mu_run_test (test_dfg_fold_live_inputs);
 	mu_run_test (test_dfg_fold_operand_names);
 	mu_run_test (test_dfg_mba);
+	mu_run_test (test_dfg_mba_support);
 	mu_run_test (test_dfg_mba_low_word);
 	mu_run_test (test_dfg_mba_memory);
 	mu_run_test (test_dfg_mba_wide_x86);

@@ -274,3 +274,46 @@ EXPECT=<<EOF2
 x1,x0,=,0x2,x0,+,x0,=
 EOF2
 RUN
+
+NAME=aegf recovers a nonlinear product on RV64IM
+FILE=hex://b3f6a50033e7a500b386e60213c7f5ff3377e5001345f5ff33f5a5003305a7023385a6003345c500
+ARGS=-a riscv -b 64
+CMDS=<<EOF2
+aegf `pieq 10` a0
+aei
+ar a0=0x103
+ar a1=0x107
+ar a2=0x102
+ae $(aegf `pieq 10` a0)
+ar a0
+ar a0=0x103
+aes 10
+ar a0
+EOF2
+EXPECT=<<EOF2
+a0,a1,*,a2,^,a0,=
+0x00010b17
+0x00010b17
+EOF2
+RUN
+
+NAME=aegf keeps the low imul words and discards dead x86 flags
+FILE=hex://4889f04821f84889f14809f9480fafc84889f048f7d04821f848f7d74821f7480fafc74801c84831d0
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+aegf `pieq 13` rax
+aei
+ar rdi=0x103
+ar rsi=0x107
+ar rdx=0x102
+ae $(aegf `pieq 13` rax)
+ar rax
+aes 13
+ar rax
+EOF2
+EXPECT=<<EOF2
+rsi,rdi,*,rdx,^,rax,=
+0x00010b17
+0x00010b17
+EOF2
+RUN
