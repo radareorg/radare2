@@ -543,6 +543,72 @@ Class #1            -
 EOF
 RUN
 
+NAME=DEX iH filters controls in names and keeps one line for each
+FILE=malloc://1000
+CMDS=<<EOF
+wff bins/dex/Hello.dex
+wx 1b6c0a @ 0x250
+wx 1b63 @ 0x317
+wx 7f @ 0x2f5
+wx 07 @ 0x273
+wx 090a @ 0x286
+wx 09 @ 0x23e
+wx 0ac29b @ 0x244
+oba 0
+iH~LH,name,Super,type ,source
+iH~?
+iHj~descriptor  : 'LH_l_o;'~?
+icj~{[0].classname}
+isj~{[2].name}
+EOF
+EXPECT=<<EOF
+  Class descriptor  : 'LH_l_o;'
+  Superclass        : 'L_ava/lang/Object;'
+    #0              : (in LH_l_o;)
+      name          : '_co'
+      type          : '__ava/lang/String;'
+    #0              : (in LH_l_o;)
+      name          : '<init>'
+      type          : '(__ava/lang/String;)V'
+        0x0000 - 0x0006 reg=0 this LH_l_o;
+    #1              : (in LH_l_o;)
+      name          : 'm_in'
+      type          : '([Ljava/lang/String;)V'
+    #0              : (in LH_l_o;)
+      name          : 'say'
+      type          : '()V'
+        0x0000 - 0x001b reg=3 this LH_l_o;
+  source_file_idx   : 2 (Hello___va)
+81
+1
+LH\u001bl\no
+LH\\x1bl\\no.method.m\\x7fin([Ljava/lang/String;)V
+EOF
+RUN
+
+NAME=DEX iH filters controls in interfaces, catch types and locals
+FILE=malloc://300000
+CMDS=<<EOF
+wff bins/dex/org.radare.radare2installer.dex
+wx 0a @ 0x2d5bd
+wx 1b @ 0x2ec60
+wx 1b @ 0x316ad
+wx 1b @ 0x3396c
+oba 0
+iH~nCheckedChangeL,et/SocketEx,inaryPaths,ocalPathTar
+EOF
+EXPECT=<<EOF
+        0x000c - 0x001b reg=0 _inaryPaths Ljava/util/List; Ljava/util/List<Ljava/lang/String;>;
+        0x001d - 0x0096 reg=0 _inaryPaths Ljava/util/List; Ljava/util/List<Ljava/lang/String;>;
+      name          : 'lastFoundBinaryPaths'
+    #0              : 'Landroid/widget/CompoundButton$_nCheckedChangeListener;'
+        0x0352 - 0x03f2 reg=20 _ocalPathTar Ljava/lang/String;
+        0x0491 - 0x0c17 reg=20 _ocalPathTar Ljava/lang/String;
+          Ljava/_et/SocketException; -> 0x0031
+        0x0032 - 0x0035 reg=0 e Ljava/_et/SocketException;
+EOF
+RUN
+
 # merged: DEX radare2installer.dex classes (ic command); DEX radare2installer.dex classes (ic command with name); DEX radare2installer.dex classes (ic command with index)
 NAME=DEX radare2installer.dex classes (is getProper)
 FILE=bins/dex/org.radare.radare2installer.dex
