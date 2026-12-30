@@ -3069,11 +3069,22 @@ func.textdomain.arg.0=char *,domainname
 func.textdomain.ret=char *
 
 error=func
-func.error.args=3
+func.error.args=4
 func.error.arg.0=int,status
-func.error.arg.1=int,errname
-func.error.arg.2=char *,format
+func.error.arg.1=int,errnum
+func.error.arg.2=const char *,format
+func.error.arg.3=,...
 func.error.ret=void
+
+error_at_line=func
+func.error_at_line.args=6
+func.error_at_line.arg.0=int,status
+func.error_at_line.arg.1=int,errnum
+func.error_at_line.arg.2=const char *,fname
+func.error_at_line.arg.3=unsigned int,lineno
+func.error_at_line.arg.4=const char *,format
+func.error_at_line.arg.5=,...
+func.error_at_line.ret=void
 
 nl_langinfo=func
 func.nl_langinfo.args=1

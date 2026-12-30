@@ -255,3 +255,15 @@ EXPECT=<<EOF
 void * memmem (const void * big, size_t big_len, const void * little, size_t little_len);
 EOF
 RUN
+
+NAME=GNU diagnostics take printf arguments after the format string
+FILE=malloc://32
+CMDS=<<EOF
+tfc error
+tfc error_at_line
+EOF
+EXPECT=<<EOF
+void error (int status, int errnum, const char * format, ...);
+void error_at_line (int status, int errnum, const char * fname, unsigned int lineno, const char * format, ...);
+EOF
+RUN
