@@ -422,3 +422,31 @@ EXPECT=<<EOF
 0
 EOF
 RUN
+
+NAME=aanr prunes variable uses past a call and in its unreachable successor
+FILE=malloc://128
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 8b442408e8370000008b4424108b442408eb0d
+wx 8b442418c3 @ 0x20
+wx c3 @ 0x40
+af @ 0x40
+af @ 0
+afva
+afv=
+tn 0x40
+aanr
+afv=
+EOF
+EXPECT=<<EOF
+* arg_8h
+R 0x0  mov eax, dword [arg_8h]
+R 0xd  mov eax, dword [arg_8h]
+* arg_10h
+R 0x9  mov eax, dword [arg_10h]
+* arg_18h
+R 0x20  mov eax, dword [arg_18h]
+* arg_8h
+R 0x0  mov eax, dword [arg_8h]
+EOF
+RUN

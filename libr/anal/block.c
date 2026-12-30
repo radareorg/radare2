@@ -965,6 +965,53 @@ static void noreturn_mark_roots(NoreturnReachability *ctx, RAnalFunction *fcn, R
 	}
 }
 
+typedef struct {
+	HtUP *succs;
+	RAnalFunction *fcn;
+	ut64 addr;
+	bool removed;
+} NoreturnAccess;
+
+static bool noreturn_access_cb(RAnalBlock *bb, void *user) {
+	NoreturnAccess *acc = user;
+	NoreturnSuccessor *succ = ht_up_find (acc->succs, bb->addr, NULL);
+	if (!succ && !r_list_contains (bb->fcns, acc->fcn)) {
+		return true;
+	}
+	if (!r_anal_block_op_starts_at (bb, acc->addr)) {
+		return true;
+	}
+	// An overlapping live block can still use the same instruction.
+	acc->removed = succ && !succ->reachable;
+	return acc->removed;
+}
+
+static void noreturn_prune_accesses(RAnalFunction *fcn, HtUP *succs, ut64 from, ut64 end) {
+	NoreturnAccess acc = { .succs = succs, .fcn = fcn };
+	size_t i = RVecAnalVarPtr_length (&fcn->vars);
+	while (i > 0) {
+		RAnalVar *var = *RVecAnalVarPtr_at (&fcn->vars, --i);
+		size_t j = RVecAnalVarAccess_length (&var->accesses);
+		if (!j) {
+			continue;
+		}
+		while (j > 0) {
+			acc.addr = fcn->addr + RVecAnalVarAccess_at (&var->accesses, --j)->offset;
+			acc.removed = acc.addr >= from && acc.addr < end;
+			// Tail jumps can forward arguments from blocks owned by another function.
+			if (acc.removed || succs->count > 1) {
+				r_anal_blocks_foreach_in (fcn->anal, acc.addr, noreturn_access_cb, &acc);
+				if (acc.removed) {
+					r_anal_var_remove_access_at (var, acc.addr);
+				}
+			}
+		}
+		if (RVecAnalVarAccess_empty (&var->accesses)) {
+			r_anal_function_delete_var (fcn, var);
+		}
+	}
+}
+
 static bool noreturn_remove_unreachable_cb(void *user, const ut64 k, const void *v) {
 	RAnalFunction *fcn = user;
 	NoreturnSuccessor *succ = (NoreturnSuccessor *)v;
@@ -992,7 +1039,8 @@ R_API RAnalBlock *r_anal_block_chop_noreturn(RAnalBlock *block, ut64 addr) {
 	// A noreturn call that is the block's last instruction chops at the block
 	// end, which is not "contained". The size is already right; the edges out
 	// of it are not, and control does not reach them.
-	const bool ends_the_block = addr == block->addr + block->size;
+	const ut64 end = block->addr + block->size;
+	const bool ends_the_block = addr == end;
 	if ((!r_anal_block_contains (block, addr) && !ends_the_block)
 			|| addr == block->addr) {
 		return block;
@@ -1043,6 +1091,7 @@ R_API RAnalBlock *r_anal_block_chop_noreturn(RAnalBlock *block, ut64 addr) {
 	RList *fcns_cpy = r_list_clone (block->fcns, NULL);
 	r_list_foreach (fcns_cpy, it, fcn) {
 		noreturn_mark_roots (&reachability, fcn, block);
+		noreturn_prune_accesses (fcn, succs, addr, end);
 		ht_up_foreach (succs, noreturn_remove_unreachable_cb, fcn);
 		fcn->ninstr = r_anal_function_instrcount (fcn);
 		fcn->meta.numcallrefs = -1;
