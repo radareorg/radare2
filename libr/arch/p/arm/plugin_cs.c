@@ -6069,6 +6069,11 @@ jmp $$ + 4 + ( [delta] * 2 )
 			}
 		} else {
 			sp_writeback32 (op, insn);
+			// Capstone can decode a single-register pop {pc} as ldr pc, [sp], #4.
+			if (insn->id == ARM_INS_LDR && REGID (0) == ARM_REG_PC
+					&& ISPOSTINDEX32 () && op->stackptr == -4) {
+				op->type = op->cond == R_ANAL_CONDTYPE_AL? R_ANAL_OP_TYPE_RET: R_ANAL_OP_TYPE_CRET;
+			}
 		}
 		break;
 	case ARM_INS_MRS:

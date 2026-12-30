@@ -1,3 +1,21 @@
+NAME=Thumb single-register PC pop and non-returning addressing modes
+FILE=malloc://32
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 5df804fb5df804ff5df804f950f804fb
+ao 4~type,stackptr
+EOF
+EXPECT=<<EOF
+type: ret
+stackptr: -4
+type: mjmp
+stackptr: -4
+type: mjmp
+stackptr: 4
+type: mjmp
+EOF
+RUN
+
 NAME=Thumb arguments read only by compare branches
 FILE=malloc://16
 ARGS=-a arm -b 16
