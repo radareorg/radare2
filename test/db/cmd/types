@@ -6106,7 +6106,7 @@ tf signal~func.signal.ret
 EOF
 EXPECT=<<EOF
 func.lseek.ret=off_t
-func.stat.arg.1=void *,buf
+func.stat.arg.1=struct stat *,buf
 func.fdopen.ret=FILE *
 func.lseek64.ret=off64_t
 func.errno_location.ret=int *

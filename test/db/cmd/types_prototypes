@@ -285,3 +285,24 @@ int __overflow (FILE * stream, int c);
 int __uflow (FILE * stream);
 EOF
 RUN
+
+NAME=File status calls take a typed output buffer
+FILE=malloc://32
+ARGS=-a x86 -b 64 -k linux
+CMDS=<<EOF
+tfc stat
+tfc fstat
+tfc lstat
+tfc stat64
+tfc fstat64
+tfc lstat64
+EOF
+EXPECT=<<EOF
+int stat (const char * path, struct stat * buf);
+int fstat (int fildes, struct stat * buf);
+int lstat (const char * path, struct stat * buf);
+int stat64 (const char * path, struct stat64 * buf);
+int fstat64 (int fildes, struct stat64 * buf);
+int lstat64 (const char * path, struct stat64 * buf);
+EOF
+RUN

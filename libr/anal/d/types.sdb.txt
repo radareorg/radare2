@@ -2040,7 +2040,7 @@ func.umask.ret=int
 fstat=func
 func.fstat.args=2
 func.fstat.arg.0=int,fildes
-func.fstat.arg.1=void *,buf
+func.fstat.arg.1=struct stat *,buf
 func.fstat.ret=int
 
 clock=func
@@ -2673,7 +2673,7 @@ func.printf.ret=int
 lstat=func
 func.lstat.args=2
 func.lstat.arg.0=const char *,path
-func.lstat.arg.1=void *,buf
+func.lstat.arg.1=struct stat *,buf
 func.lstat.ret=int
 
 scanf=func
@@ -3785,7 +3785,7 @@ func.ftello.ret=off_t
 stat=func
 func.stat.args=2
 func.stat.arg.0=const char *,path
-func.stat.arg.1=void *,buf
+func.stat.arg.1=struct stat *,buf
 func.stat.ret=int
 
 fdopen=func

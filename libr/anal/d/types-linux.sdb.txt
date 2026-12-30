@@ -236,19 +236,19 @@ func.fopen64.ret=FILE *
 stat64=func
 func.stat64.args=2
 func.stat64.arg.0=const char *,path
-func.stat64.arg.1=void *,buf
+func.stat64.arg.1=struct stat64 *,buf
 func.stat64.ret=int
 
 lstat64=func
 func.lstat64.args=2
 func.lstat64.arg.0=const char *,path
-func.lstat64.arg.1=void *,buf
+func.lstat64.arg.1=struct stat64 *,buf
 func.lstat64.ret=int
 
 fstat64=func
 func.fstat64.args=2
 func.fstat64.arg.0=int,fildes
-func.fstat64.arg.1=void *,buf
+func.fstat64.arg.1=struct stat64 *,buf
 func.fstat64.ret=int
 
 fseeko64=func
