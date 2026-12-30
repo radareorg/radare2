@@ -39,6 +39,9 @@ typedef struct {
 	bool incomplete;
 	bool low_alias;
 	bool zero_extend;
+	bool stack_order;
+	bool memory;
+	bool assigned[MBA_NODES];
 } MbaState;
 
 // Only fixed register profile names are accepted. Do not materialize virtual banks.
@@ -146,6 +149,7 @@ static void mba_write(MbaState *state, MbaReg *reg, ut16 value) {
 	}
 	reg->written = reg->known = true;
 	reg->value = mba_word (state, reg->item)? value: 0;
+	state->assigned[reg->value] = true;
 }
 
 static ut16 mba_op(MbaState *state, char op, ut16 a, ut16 b) {
@@ -753,7 +757,7 @@ static bool mba_final_low_alias(MbaState *state, const RRegItem *target, const c
 
 // Definitions precede their consumers. Mark just the target's dependency cone,
 // then evaluate forms in definition order; dead inputs consume no terms.
-static RStrBuf *mba_slice(MbaState *state, ut16 root, const char *reg) {
+static RStrBuf *mba_slice(MbaState *state, ut16 root, const char *reg, const char *expr) {
 	if (!root) {
 		return NULL;
 	}
@@ -771,7 +775,18 @@ static RStrBuf *mba_slice(MbaState *state, ut16 root, const char *reg) {
 			}
 		}
 	}
-	return ops >= 2? mba_solve (state, live, root, inputs, ops, reg): NULL;
+	RStrBuf *out = ops >= 2? mba_solve (state, live, root, inputs, ops, reg): NULL;
+	if (out || !state->stack_order || state->memory) {
+		return out;
+	}
+	// The graph cannot reproduce arbitrary stack permutations. If every
+	// assigned value is live, retain the original register-only slice.
+	for (i = 0; i < state->nnodes; i++) {
+		if (state->assigned[i] && !live[i]) {
+			return NULL;
+		}
+	}
+	return r_strbuf_new (expr);
 }
 
 typedef struct {
@@ -826,6 +841,7 @@ R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *
 			if (supported || compound) {
 				n = mba_op (&state, wide_mul? '*': ch, n, operand_value (&state, b));
 				if (wide_mul) {
+					state.stack_order = true;
 					// L* pushes high then low. Only the low word is a modular product.
 					stack[depth++] = (MbaOperand){0};
 				}
@@ -868,6 +884,7 @@ R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *
 		// Existing scalar ESIL peek/poke stack effects. Never reuse or equate
 		// two loads, even at the same address; memory aliasing is not analyzed.
 		if (len == 3 && ch == '[' && token.a[2] == ']' && strchr ("12348", token.a[1])) {
+			state.memory = true;
 			if (!depth) {
 				return NULL;
 			}
@@ -876,6 +893,7 @@ R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *
 		}
 		if (len == 4 && ch == '=' && token.a[1] == '[' && token.a[3] == ']'
 				&& strchr ("12348", token.a[2])) {
+			state.memory = true;
 			if (depth < 2) {
 				return NULL;
 			}
@@ -904,6 +922,7 @@ R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *
 			continue;
 		}
 		if (r_strs_equals_str (token, "SWAP") || r_strs_equals_str (token, "ROT")) {
+			state.stack_order = true;
 			int n = *token.a == 'S'? 2: 3;
 			if (depth < n) {
 				return NULL;
@@ -953,5 +972,5 @@ R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *
 		}
 		stack[depth++] = (MbaOperand){ .reg = slot };
 	}
-	return !state.incomplete && !depth && target->written? mba_slice (&state, target->value, reg): NULL;
+	return !state.incomplete && !depth && target->written? mba_slice (&state, target->value, reg, expr): NULL;
 }

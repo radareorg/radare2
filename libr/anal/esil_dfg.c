@@ -2130,16 +2130,25 @@ R_API RStrBuf *r_anal_esil_dfg_filter(RAnalEsilDFG *dfg, const char *reg) {
 	return resolve_me? filter_gnode_expr (dfg, resolve_me): NULL;
 }
 
-// The graph loses the alternate branch and the stack order of swapped DUP results.
-static bool keep_single_assignment(REsil *esil, const char *expr, const char *reg) {
-	if (!strstr (expr, ",}{,") && !strstr (expr, ",SWAP,")) {
+// The graph can lose alternate branches, stack permutations and multi-result operations.
+static bool keep_stack_assignment(REsil *esil, const char *expr, const char *reg) {
+	if (!strstr (expr, ",}{,") && !strstr (expr, ",SWAP,")
+			&& !strstr (expr, ",ROT,") && !strstr (expr, ",L*,")) {
 		return false;
 	}
 	RStrs input = r_strs_from (expr);
 	RStrs token, prev = {0};
 	while (r_strs_next_token (&input, ",", &token)) {
 		if (r_strs_equals_str (token, "=")) {
-			return r_strs_empty (input) && r_strs_equals_str (prev, reg)
+			// A final copy (e.g. w0,=,w0,x0,=) still needs the complete producer.
+			if (!r_strs_empty (input)) {
+				RStrs src;
+				if (!r_strs_next_token (&input, ",", &src) || !r_strs_equals (src, prev)
+						|| !r_strs_next_token (&input, ",", &prev) || !r_strs_equals_str (input, ",=")) {
+					return false;
+				}
+			}
+			return r_strs_equals_str (prev, reg)
 				&& r_esil_get_parm_type (esil, r_strs_from (reg)) == R_ESIL_PARM_REG;
 		}
 		const REsilOp *op = r_esil_get_op (esil, token);
@@ -2165,7 +2174,7 @@ R_API RStrBuf *r_anal_esil_dfg_filter_expr(RAnal *anal, const char *expr, const 
 	if (!dfg) {
 		return NULL;
 	}
-	RStrBuf *filtered = keep_single_assignment (dfg->esil, expr, reg)
+	RStrBuf *filtered = keep_stack_assignment (dfg->esil, expr, reg)
 		? r_strbuf_new (expr)
 		: r_anal_esil_dfg_filter (dfg, reg);
 	r_anal_esil_dfg_free (dfg);

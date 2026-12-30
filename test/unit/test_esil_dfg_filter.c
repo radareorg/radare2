@@ -348,6 +348,13 @@ static bool test_dfg_mba_low_word(void) {
 		mu_assert_eq (r_reg_getv (anal->reg, "w3"), expected, expr);
 	}
 	r_strbuf_free (out);
+	// A non-profitable rewrite must not lose SWAP on the graph path.
+	const char *swapped = "w1,w8,|,DUP,w7,^,SWAP,w7,&,2,*,+,w0,=,w0,x0,=";
+	mu_assert_true (filter_is (anal, swapped, "x0", swapped), "preserve both consumers across a final copy");
+	const char *spill = "x2,0x5,^,x3,0x1,^,|,DUP,x3,^,SWAP,x3,&,2,*,+,NUM,1,x21,=,x21,+,1,SWAP,-,x0,=";
+	mu_assert_true (filter_is (anal, spill, "x0", spill), "keep stack order across a live temporary");
+	const char *high = "x1,x2,L*,POP,x0,=";
+	mu_assert_true (filter_is (anal, high, "x0", high), "the high product is not the low product");
 	// The exact terminating W->X assignment proves the high bits are zero.
 	const char *wide = "w1,w2,^,w3,=,w3,x3,=,w1,w2,&,w4,=,w4,x4,=,1,w4,<<,w3,+,w0,=,w0,x0,=";
 	out = r_anal_esil_dfg_filter_expr (anal, wide, "x0", false, false);
