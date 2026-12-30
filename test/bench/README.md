@@ -302,3 +302,27 @@ Inlining may tie on tree operation count only when it eliminates a live
 temporary. It does not establish a simpler arithmetic identity. To include
 decoding, replay the AArch64 cases in `db/cmd/cmd_aeg` with `pieq` and
 `aegf`; the API benchmark alone does not measure that cost.
+
+### Guarded register slices
+
+On AArch64, the false arm of a nonzero subtraction or XOR test implies
+equality of the two operands. That equality is preserved by pure word
+operations, even with full 64-bit support. A nonzero one-bit mask equals
+that bit. An arbitrary nonzero mask does **not** equal the mask.
+
+```sh
+r2 -NNq -a arm -b 64 -c 'aegf x1,x2,-,?{,x1,x3,*,x0,=,}{,x2,x3,*,x0,=,} x0' -
+r2 -NNq -a arm -b 64 -c '"aegf 1,x1,&,?{,1,x1,&,x0,=,}{,0,x0,=,} x0"' -
+r2 -NNq -a arm -b 64 -c 'aegf x1,x2,-,?{,x1,0,^,x0,=,}{,x2,1,^,x0,=,} x0' -
+```
+
+The first two reduce to `x1,x3,*,x0,=` and `0x1,x1,&,x0,=`.
+The third must retain both outcomes. The bounded replay covers at most
+three unknown guard sites (eight assignments), sharing initial register
+values, and compares results after the common suffix. For a complete
+support of at most six bits it checks feasible path results exactly;
+otherwise a bounded congruence proof can use guard equalities. These
+proofs are conservative, not general control-flow analysis: live memory,
+arbitrary jumps, overlapping unsupported registers, or exceeded bounds
+still take the existing fallback. Replaying a retained input is not a
+claim that the existing graph fallback is correct on all inputs.

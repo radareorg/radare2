@@ -331,6 +331,79 @@ static bool test_dfg_mba_support(void) {
 	mu_end;
 }
 
+static bool test_dfg_mba_guarded(void) {
+	static const struct {
+		const char *expr;
+		const char *expected;
+	} cases[] = {
+		// Both unknown branches agree after the common suffix.
+		{ "x5,?{,x1,x2,^,x1,x2,&,2,*,+,x3,=,}{,x1,x2,+,x3,=,},x6,?{,x3,0,^,x0,=,}{,x3,0,+,x0,=,}", "x1,x2,+,x0,=" },
+		{ "x5,?{,x6,?{,x1,x2,^,x1,x2,&,2,*,+,x3,=,}{,x1,x2,+,x3,=,},}{,x2,x1,+,x3,=,},x3,0,^,x0,=", "x1,x2,+,x0,=" },
+		// A differing path is not disposable, even when its computation is cheap.
+		{ "x5,?{,x1,1,+,x0,=,}{,x1,2,+,x0,=,},x6,?{,x0,0,^,x0,=,}", NULL },
+		// Prove a whole-word opaque guard without enumerating all input bits.
+		{ "x1,x1,^,?{,x2,x3,^,x0,=,}{,x2,x3,^,x3,^,x0,=,}", "x2,x0,=" },
+		// Independent predicates constrain the result only on their own paths.
+		{ "1,x1,&,?{,1,x1,&,x0,=,}{,1,x0,=,}", "0x1,x0,=" },
+		{ "1,x1,&,?{,0,x0,=,}{,1,x1,&,x0,=,}", "0x0,x0,=" },
+		{ "1,x1,&,?{,1,x1,&,x0,=,}{,0,x0,=,}", "0x1,x1,&,x0,=" },
+		{ "1,x1,&,?{,0,x0,=,}{,1,x0,=,}", NULL },
+		{ "1,x1,&,?{,1,x1,&,x3,=,}{,1,x3,=,},1,x2,&,?{,1,x2,&,x4,=,}{,1,x4,=,},x3,x4,+,x0,=", "0x2,x0,=" },
+		// Preserve both outcomes when the guard's bit support is too large.
+		{ "0x7f,x1,&,?{,1,x1,&,x0,=,}{,0x80,x0,=,}", NULL },
+		// Full-word equalities on a false subtraction/XOR guard admit
+		// congruence through arithmetic, even when bit support is unbounded.
+		{ "x1,x2,-,?{,x1,0,^,x0,=,}{,x2,0,^,x0,=,}", "x1,x0,=" },
+		{ "x1,x2,^,?{,x1,x3,+,x0,=,}{,x2,x3,+,x0,=,}", "x1,x3,+,x0,=" },
+		{ "x1,x2,-,?{,x1,x3,*,x0,=,}{,x2,x3,*,x0,=,}", "x1,x3,*,x0,=" },
+		{ "x1,x2,-,?{,x1,0,^,x0,=,}{,x2,1,^,x0,=,}", NULL },
+		{ "x1,x2,&,?{,x1,0,^,x0,=,}{,x2,0,^,x0,=,}", NULL },
+		// A nonzero one-bit mask is exactly that bit, not an arbitrary mask.
+		{ "1,x1,&,?{,1,x1,&,x3,+,x0,=,}{,1,x3,+,x0,=,}", "x3,0x1,+,x0,=" },
+		{ "3,x1,&,?{,3,x1,&,x3,+,x0,=,}{,3,x3,+,x0,=,}", NULL },
+	};
+	RIO *io;
+	RAnal *anal = dfg_anal_new (&io);
+	r_anal_use (anal, "arm");
+	r_anal_set_bits (anal, 64);
+	r_anal_set_reg_profile (anal, NULL);
+	r_reg_set_endian (anal->reg, R_SYS_ENDIAN_LITTLE);
+	REsilOptions opt = r_esil_options (anal->reg, &anal->iob);
+	REsil *esil = r_esil_new (&opt);
+	esil->anal = anal;
+	for (size_t i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		const char *expr = cases[i].expr;
+		RStrBuf *out = r_anal_esil_dfg_filter_expr (anal, expr, "x0", false, false);
+		mu_assert_notnull (out, expr);
+		mu_assert_streq (r_strbuf_get (out), cases[i].expected? cases[i].expected: expr, expr);
+		for (int row = 0; row < 64; row++) {
+			ut64 init[7], expected = 0;
+			for (int pass = 0; pass < 2; pass++) {
+				for (int j = 0; j < R_ARRAY_SIZE (init); j++) {
+					char name[16];
+					snprintf (name, sizeof (name), "x%d", j);
+					if (!pass) {
+						init[j] = (row & (1 << (j % 6)))? (ut64)(j + 1) * 0x123456789abcdefULL: 0;
+					}
+					r_reg_setv (anal->reg, name, init[j]);
+				}
+				mu_assert_true (r_esil_parse (esil, pass? r_strbuf_get (out): expr), expr);
+				mu_assert_eq (esil->stackptr, 0, expr);
+				if (!pass) {
+					expected = r_reg_getv (anal->reg, "x0");
+				} else {
+					mu_assert_eq (r_reg_getv (anal->reg, "x0"), expected, expr);
+				}
+			}
+		}
+		r_strbuf_free (out);
+	}
+	r_esil_free (esil);
+	r_anal_free (anal);
+	r_io_free (io);
+	mu_end;
+}
+
 // The target is the low 32-bit word: ESIL explicitly mirrors W writes into X.
 static bool test_dfg_mba_low_word(void) {
 	RAnal *anal = r_anal_new ();
@@ -592,6 +665,7 @@ int main(int argc, char **argv) {
 	mu_run_test (test_dfg_fold_operand_names);
 	mu_run_test (test_dfg_mba);
 	mu_run_test (test_dfg_mba_support);
+	mu_run_test (test_dfg_mba_guarded);
 	mu_run_test (test_dfg_mba_low_word);
 	mu_run_test (test_dfg_mba_memory);
 	mu_run_test (test_dfg_mba_wide_x86);

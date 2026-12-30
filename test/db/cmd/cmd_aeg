@@ -359,3 +359,38 @@ w0,w3,+,0x1,+,0xff,&,w0,=
 0x00000003
 EOF2
 RUN
+
+NAME=aegf proves guarded word equality and preserves a differing path
+FILE=--
+ARGS=-a arm -b 64
+CMDS=<<EOF2
+aegf x1,x2,-,?{,x1,x3,*,x0,=,}{,x2,x3,*,x0,=,} x0
+"aegf 1,x1,&,?{,1,x1,&,x0,=,}{,0,x0,=,} x0"
+aegf x1,x2,-,?{,x1,0,^,x0,=,}{,x2,1,^,x0,=,} x0
+EOF2
+EXPECT=<<EOF2
+x1,x3,*,x0,=
+0x1,x1,&,x0,=
+x1,x2,-,?{,x1,0,^,x0,=,}{,x2,1,^,x0,=,}
+EOF2
+RUN
+
+NAME=aegf does not fold a real x86 guarded shift and product to zero
+FILE=hex://48c1e81848b987caeb85b179379e480fafc1
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+aegf `pieq 3` rax
+aei
+ar rax=0x123456789abcdef0
+ae $(aegf `pieq 3` rax)
+ar rax
+ar rax=0x123456789abcdef0
+aes 3
+ar rax
+EOF2
+EXPECT=<<EOF2
+0x18,rax,LSR,0x9e3779b185ebca87,*,rax,=
+0x89d58b688c211d36
+0x89d58b688c211d36
+EOF2
+RUN
