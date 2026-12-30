@@ -5859,7 +5859,8 @@ jmp $$ + 4 + ( [delta] * 2 )
 	case ARM_INS_SDIV:
 	case ARM_INS_UDIV:
 		op->cycles = 4;
-		/* fall-thru */
+		op->type = R_ANAL_OP_TYPE_DIV;
+		break;
 	case ARM_INS_VDIV:
 		op->family = R_ANAL_OP_FAMILY_FPU;
 		op->type = R_ANAL_OP_TYPE_DIV;

@@ -1,3 +1,20 @@
+NAME=Thumb SDIV and UDIV use the CPU family and VDIV uses the FPU
+FILE=malloc://16
+ARGS=-a arm -b 16
+CMDS=<<EOF
+wx 91fbf2f0b1fbf2f080ee810a
+ao 3~type,family
+EOF
+EXPECT=<<EOF
+type: div
+family: cpu
+type: div
+family: cpu
+type: div
+family: fpu
+EOF
+RUN
+
 NAME=Thumb single-register PC pop and non-returning addressing modes
 FILE=malloc://32
 ARGS=-a arm -b 16
