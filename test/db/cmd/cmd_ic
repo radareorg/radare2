@@ -1061,6 +1061,8 @@ FILE=malloc://512
 CMDS=ic?~List
 EXPECT=<<EOF
 | ic                        List classes, methods and fields (icj for json)
+| ic*                       List classes, methods and fields in r2 commands
+| ic** [klass]              List classes and methods as 'ac' and 'acm' commands
 | icc [lang]                List classes, methods and fields in Header Format
 | iccj                      List classes, methods and fields in JSON format
 | iccl[j]                   List supported icc languages
@@ -1632,6 +1634,54 @@ EXPECT=<<EOF
 'acm Person sayHello 0x100000da0
 'acm Person name 0x100000df0
 'acm Person setName: 0x100000e20
+EOF
+RUN
+
+NAME=ic** prints ac commands and class names run nothing
+FILE=bins/java/Hello.class
+CMDS=<<EOF
+ic**
+'ic+Foo;s1;Bar.a|b
+.ic**
+s
+acl
+o bins/java/Main.class
+ob *
+ic** Main
+ic+qq
+ic** qq
+EOF
+EXPECT=<<EOF
+'ac Hello
+'acm Hello r2name_3c696e69743e 0x0000022b
+'acm Hello say 0x00000263
+'acm Hello main 0x000002aa
+0x22b
+Hello
+r2name_466f6f3b73313b426172
+'ac Main
+'acm Main r2name_3c696e69743e 0x00000389
+'acm Main main 0x000003b4
+'ac qq
+EOF
+RUN
+
+NAME=ic with qq in the class name
+FILE=bins/java/Hello.class
+CMDS=<<EOF
+ic qq
+ic+qq
+ic qq
+icg qq
+?e --
+icqq
+EOF
+EXPECT=<<EOF
+class qq
+'agn qq
+--
+Hello
+qq
 EOF
 RUN
 

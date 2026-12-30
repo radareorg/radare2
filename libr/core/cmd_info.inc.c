@@ -86,6 +86,8 @@ static RCoreHelpMessage help_msg_ic = {
 	"ic", "", "List classes, methods and fields (icj for json)",
 	"ic.", "", "show class and method name in current seek",
 	"ic,", "[table-query]", "query comma separated values",
+	"ic*", "", "List classes, methods and fields in r2 commands",
+	"ic**", " [klass]", "List classes and methods as 'ac' and 'acm' commands",
 	"ic-", "[klass]", "delete class",
 	"ic-", "[klass.method]", "delete method",
 	"ic-", "[klass..field]", "delete field",
@@ -1766,15 +1768,16 @@ static void cmd_ic(RCore *core, const char *input, PJ *pj, bool va) {
 	case ',':
 		mode = *lastchar;
 		if (lastchar > input && cmd == *lastchar) {
-			cmd = 'Q';
+			cmd = (cmd == '*')? 0: 'Q';
 		}
 		break;
 	default:
 		mode = 0;
 		break;
 	}
-	const bool is_superquiet = strstr (input, "qq");
 	const bool is_doublerad = strstr (input, "**");
+	const char *qq = strstr (input, "qq");
+	const bool is_superquiet = qq && qq < lastchar; // not in the class name
 	switch (cmd) {
 	// help message
 	case '?': // "ic?"
