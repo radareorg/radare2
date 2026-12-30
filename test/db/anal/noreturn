@@ -274,6 +274,39 @@ true
 EOF
 RUN
 
+NAME=Conditional calls keep their fallthrough during af and noreturn propagation
+FILE=malloc://64
+ARGS=-a i8080 -b 16
+CMDS=<<EOF
+wx cd1000c9 @ 4
+wx c42000c9cd2000c9 @ 0x10
+wx 3c76 @ 0x20
+af @ 4
+af @ 0x14
+tn 0x20
+e anal.noret.refs=true
+afsj @ 0x10~{noreturn}
+afsj @ 0x14~{noreturn}
+aanr
+?v $FS @@=4 0x10 0x14
+wx c42000c9cd2000c9 @ 0x28
+af @ 0x28
+af @ 0x2c
+?v $FS @@=0x28 0x2c
+axf @ 0x28~CALL[1]
+EOF
+EXPECT=<<EOF
+false
+true
+0x4
+0x4
+0x3
+0x4
+0x3
+0x20
+EOF
+RUN
+
 NAME=afbr includes a branch to exit but skips a branch to puts
 FILE=malloc://32
 ARGS=-a x86 -b 64

@@ -2512,7 +2512,7 @@ noskip:
 			// XXX: this is TYPE_MCALL or indirect-call
 			(void) r_anal_xrefs_setf (anal, fcn, op->addr, op->ptr, R_ANAL_REF_TYPE_CALL);
 
-			if (propagate_noreturn && r_anal_noreturn_at (anal, op->ptr)) {
+			if (propagate_noreturn && !(op->type & R_ANAL_OP_TYPE_COND) && r_anal_noreturn_at (anal, op->ptr)) {
 				gotoBeach (R_ANAL_RET_END);
 			}
 			has_variadic_reg = false;
@@ -2528,7 +2528,7 @@ noskip:
 			}
 			(void) r_anal_xrefs_setf (anal, fcn, op->addr, op->jump, R_ANAL_REF_TYPE_CALL | R_ANAL_REF_TYPE_EXEC);
 
-			if (propagate_noreturn && r_anal_noreturn_at (anal, op->jump)) {
+			if (propagate_noreturn && !(op->type & R_ANAL_OP_TYPE_COND) && r_anal_noreturn_at (anal, op->jump)) {
 				gotoBeach (R_ANAL_RET_END);
 			}
 			has_variadic_reg = false;

@@ -736,7 +736,6 @@ static ut64 noreturn_target(RAnal *anal, ut64 addr) {
 	case R_ANAL_OP_TYPE_IRCALL:
 		target = op.ptr;
 		break;
-	case R_ANAL_OP_TYPE_CCALL:
 	case R_ANAL_OP_TYPE_CALL:
 		target = op.jump;
 		break;

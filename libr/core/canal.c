@@ -6711,9 +6711,16 @@ R_API void r_core_anal_propagate_noreturn(RCore *core, ut64 addr) {
 				if (r_cons_is_breaked (core->cons)) {
 					break;
 				}
+				if (R_ANAL_REF_TYPE_MASK (xref->type) != R_ANAL_REF_TYPE_CALL) {
+					continue;
+				}
 				RAnalOp *xrefop = r_core_op_anal (core, xref->addr, R_ARCH_OP_MASK_ALL);
 				if (!xrefop) {
 					R_LOG_ERROR ("Cannot analyze opcode at 0x%08" PFMT64x, xref->addr);
+					continue;
+				}
+				if (xrefop->type & R_ANAL_OP_TYPE_COND) {
+					r_anal_op_free (xrefop);
 					continue;
 				}
 				ut64 call_addr = xref->addr;
@@ -6732,9 +6739,6 @@ R_API void r_core_anal_propagate_noreturn(RCore *core, ut64 addr) {
 					delay--;
 				}
 				if (delay > 0) {
-					continue;
-				}
-				if (R_ANAL_REF_TYPE_MASK (xref->type) != R_ANAL_REF_TYPE_CALL) {
 					continue;
 				}
 
