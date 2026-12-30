@@ -403,3 +403,75 @@ pthread_mutex_unlock=func
 func.pthread_mutex_unlock.args=1
 func.pthread_mutex_unlock.arg.0=pthread_mutex_t *,mutex
 func.pthread_mutex_unlock.ret=int
+
+sockaddr_nl=struct
+struct.sockaddr_nl=nl_family,nl_pad,nl_pid,nl_groups
+struct.sockaddr_nl.nl_family=uint16_t,0,0
+struct.sockaddr_nl.nl_pad=uint16_t,2,0
+struct.sockaddr_nl.nl_pid=uint32_t,4,0
+struct.sockaddr_nl.nl_groups=uint32_t,8,0
+
+nlmsghdr=struct
+struct.nlmsghdr=nlmsg_len,nlmsg_type,nlmsg_flags,nlmsg_seq,nlmsg_pid
+struct.nlmsghdr.nlmsg_len=uint32_t,0,0
+struct.nlmsghdr.nlmsg_type=uint16_t,4,0
+struct.nlmsghdr.nlmsg_flags=uint16_t,6,0
+struct.nlmsghdr.nlmsg_seq=uint32_t,8,0
+struct.nlmsghdr.nlmsg_pid=uint32_t,12,0
+
+rtnl_filter_t=typedef
+typedef.rtnl_filter_t=int (*)(struct nlmsghdr *, void *)
+rtnl_listen_filter_t=typedef
+typedef.rtnl_listen_filter_t=int (*)(struct rtnl_ctrl_data *, struct nlmsghdr *, void *)
+
+rtnl_open=func
+func.rtnl_open.args=2
+func.rtnl_open.arg.0=struct rtnl_handle *,rth
+func.rtnl_open.arg.1=unsigned int,subscriptions
+func.rtnl_open.ret=int
+
+rtnl_open_byproto=func
+func.rtnl_open_byproto.args=3
+func.rtnl_open_byproto.arg.0=struct rtnl_handle *,rth
+func.rtnl_open_byproto.arg.1=unsigned int,subscriptions
+func.rtnl_open_byproto.arg.2=int,protocol
+func.rtnl_open_byproto.ret=int
+
+rtnl_close=func
+func.rtnl_close.args=1
+func.rtnl_close.arg.0=struct rtnl_handle *,rth
+func.rtnl_close.ret=void
+
+rtnl_add_nl_group=func
+func.rtnl_add_nl_group.args=2
+func.rtnl_add_nl_group.arg.0=struct rtnl_handle *,rth
+func.rtnl_add_nl_group.arg.1=unsigned int,group
+func.rtnl_add_nl_group.ret=int
+
+rtnl_linkdump_req=func
+func.rtnl_linkdump_req.args=2
+func.rtnl_linkdump_req.arg.0=struct rtnl_handle *,rth
+func.rtnl_linkdump_req.arg.1=int,family
+func.rtnl_linkdump_req.ret=int
+
+rtnl_dump_filter_nc=func
+func.rtnl_dump_filter_nc.args=4
+func.rtnl_dump_filter_nc.arg.0=struct rtnl_handle *,rth
+func.rtnl_dump_filter_nc.arg.1=rtnl_filter_t,filter
+func.rtnl_dump_filter_nc.arg.2=void *,arg
+func.rtnl_dump_filter_nc.arg.3=uint16_t,nc_flags
+func.rtnl_dump_filter_nc.ret=int
+
+rtnl_listen=func
+func.rtnl_listen.args=3
+func.rtnl_listen.arg.0=struct rtnl_handle *,rth
+func.rtnl_listen.arg.1=rtnl_listen_filter_t,handler
+func.rtnl_listen.arg.2=void *,arg
+func.rtnl_listen.ret=int
+
+rtnl_from_file=func
+func.rtnl_from_file.args=3
+func.rtnl_from_file.arg.0=FILE *,fp
+func.rtnl_from_file.arg.1=rtnl_listen_filter_t,handler
+func.rtnl_from_file.arg.2=void *,arg
+func.rtnl_from_file.ret=int

@@ -354,3 +354,42 @@ int pthread_mutex_trylock (pthread_mutex_t * mutex);
 int pthread_mutex_unlock (pthread_mutex_t * mutex);
 EOF
 RUN
+
+NAME=Linux amd64 libnetlink handle and callbacks
+FILE=bins/elf/hello_world
+CMDS=<<EOF
+tfc rtnl_open
+tfc rtnl_close
+tfc rtnl_listen
+tfc rtnl_dump_filter_nc
+tss sockaddr_nl
+tss nlmsghdr
+tss rtnl_handle
+tk struct.rtnl_handle.peer
+tk struct.rtnl_handle.dump_fp
+EOF
+EXPECT=<<EOF
+int rtnl_open (struct rtnl_handle * rth, unsigned int subscriptions);
+void rtnl_close (struct rtnl_handle * rth);
+int rtnl_listen (struct rtnl_handle * rth, rtnl_listen_filter_t handler, void * arg);
+int rtnl_dump_filter_nc (struct rtnl_handle * rth, rtnl_filter_t filter, void * arg, uint16_t nc_flags);
+12
+16
+56
+struct sockaddr_nl,16,0
+FILE *,40,0
+EOF
+RUN
+
+NAME=Linux i386 netlink messages do not imply an LP64 handle
+FILE=bins/elf/hello_world32
+CMDS=<<EOF
+tss sockaddr_nl
+tss nlmsghdr
+tk struct.rtnl_handle.dump_fp
+EOF
+EXPECT=<<EOF
+12
+16
+EOF
+RUN

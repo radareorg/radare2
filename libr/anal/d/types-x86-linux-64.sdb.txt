@@ -36,3 +36,15 @@ struct.stat64.st_atim=struct timespec,72,0
 struct.stat64.st_mtim=struct timespec,88,0
 struct.stat64.st_ctim=struct timespec,104,0
 struct.stat64.__glibc_reserved=int64_t,120,3
+
+rtnl_handle=struct
+struct.rtnl_handle=fd,local,peer,seq,dump,proto,dump_fp,flags,__pad
+struct.rtnl_handle.fd=int,0,0
+struct.rtnl_handle.local=struct sockaddr_nl,4,0
+struct.rtnl_handle.peer=struct sockaddr_nl,16,0
+struct.rtnl_handle.seq=uint32_t,28,0
+struct.rtnl_handle.dump=uint32_t,32,0
+struct.rtnl_handle.proto=int,36,0
+struct.rtnl_handle.dump_fp=FILE *,40,0
+struct.rtnl_handle.flags=int,48,0
+struct.rtnl_handle.__pad=uint32_t,52,0
