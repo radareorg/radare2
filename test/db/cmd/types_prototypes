@@ -247,3 +247,11 @@ void * memrchr (const void * s, int c, size_t n);
 void * rawmemchr (const void * s, int c);
 EOF
 RUN
+
+NAME=memmem uses size_t for both lengths
+FILE=malloc://32
+CMDS=tfc memmem
+EXPECT=<<EOF
+void * memmem (const void * big, size_t big_len, const void * little, size_t little_len);
+EOF
+RUN

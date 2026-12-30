@@ -1918,9 +1918,9 @@ func.memchr.ret=void *
 memmem=func
 func.memmem.args=4
 func.memmem.arg.0=const void *,big
-func.memmem.arg.1=int,big_len
+func.memmem.arg.1=size_t,big_len
 func.memmem.arg.2=const void *,little
-func.memmem.arg.3=int,little_len
+func.memmem.arg.3=size_t,little_len
 func.memmem.ret=void *
 
 memrchr=func
