@@ -1,5 +1,8 @@
 d "adc r11" 0b63
 d "adc.b r11" 4b63
+d "adc [0x0202]" 82630202
+d "adc [r5 + 0x2]" 85630200
+d "adc.b [0x0202]" c2630202
 d "bic 2, r10" 2ac3
 d "bic 4, r10" 2ac2
 d "bic.b 2, [0x0026]" e2c32600
