@@ -65,7 +65,7 @@ R_API int java_print_opcode(RBinJavaObj *obj, ut64 addr, int idx, const ut8 *byt
 		return -1;
 	case 0x11:
 		if (len > 2) {
-			snprintf (output, outlen, "%s %d", JAVA_OPS[idx].name, (int)USHORT (bytes, 1));
+			snprintf (output, outlen, "%s %d", JAVA_OPS[idx].name, (st16)USHORT (bytes, 1));
 			output[outlen - 1] = 0;
 			return JAVA_OPS[idx].size;
 		}

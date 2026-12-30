@@ -42,6 +42,9 @@ ad "areturn" b0
 a "bipush 255" 10ff
 ad "bipush -128" 1080
 a "sipush 0xffff" 11ffff
+ad "sipush -1" 11ffff
+ad "sipush -32768" 118000
+ad "sipush 32767" 117fff
 ad "ldc #255" 12ff
 ad "iinc 1 255" 8401ff
 a "goto 0x7fff" a77fff
