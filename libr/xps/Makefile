@@ -8,7 +8,23 @@ all: $(PONIS)
 
 p/meson.build:
 	:> p/meson.build
-	for a in $(EXTERNAL_PLUGINS) ; do echo "subdir('$$a/r2plugin')" >> p/meson.build ; done
+	for a in $(EXTERNAL_PLUGINS) ; do \
+		if [ "$$a" = "r2ghidra" ]; then \
+			echo "if get_option('use_sys_sdb')" >> p/meson.build; \
+			echo "  xps_sdb_dep = dependency('sdb')" >> p/meson.build; \
+			echo "  xps_sdb_inc = xps_sdb_dep.get_variable(pkgconfig: 'includedir')" >> p/meson.build; \
+			echo "else" >> p/meson.build; \
+			echo "  xps_sdb_inc = join_paths(meson.project_source_root(), 'subprojects/sdb/include')" >> p/meson.build; \
+			echo "endif" >> p/meson.build; \
+			echo "add_languages('cpp', native: false)" >> p/meson.build; \
+			echo "add_project_arguments('-I' + xps_sdb_inc, language: ['c', 'cpp'])" >> p/meson.build; \
+			echo "xps_cc = meson.get_compiler('c')" >> p/meson.build; \
+			echo "if xps_cc.has_header('unistd.h')" >> p/meson.build; \
+			echo "  add_project_arguments('-DHAVE_UNISTD_H', language: 'c')" >> p/meson.build; \
+			echo "endif" >> p/meson.build; \
+		fi; \
+		echo "subdir('$$a/r2plugin')" >> p/meson.build; \
+	done
 
 static.cfg:
 	:> static.cfg

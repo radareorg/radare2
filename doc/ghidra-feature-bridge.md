@@ -19,7 +19,17 @@ make -j2
 
 The local `libr/xps/config.mk` is ignored by git. The example file lists
 `r2ghidra` as an optional plugin. XPS output files are generated; do not edit
-them by hand. To verify the static plugin, run:
+them by hand. On POSIX builds, Radare2's XPS integration supplies zlib's
+`HAVE_UNISTD_H` define for Make and Meson, so the submodule can stay on the
+upstream `r2ghidra` repository. The Meson path also passes Radare2's SDB
+headers to the plugin's C and C++ sources. After creating a Meson build
+directory, use this release-mode check to regenerate XPS and compile:
+
+```sh
+libr/xps/verify-r2ghidra-meson.sh meson build
+```
+
+To verify the static plugin, run:
 
 ```sh
 ./binr/radare2/radare2 -q -c 'Lc~r2ghidra' --

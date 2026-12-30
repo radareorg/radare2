@@ -161,6 +161,9 @@ generate_configmk () {
         if [ "$lib" = "$extlib" ]; then
           extplg=$(echo $b | cut -d . -f 2) # plugin name
           printf " ../xps/p/${extplg}/r2plugin/${lib}/deps.mk"
+          if [ "$extplg" = "r2ghidra" ] && [ "$lib" = "core" ]; then
+            printf " ../xps/r2ghidra.mk"
+          fi
         fi
       done
     fi
