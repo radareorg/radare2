@@ -38,6 +38,21 @@ To verify the static plugin, run:
 Use the installed `r2ghidra-sleigh` package when a binary's language is not
 among the processor definitions already available to the checkout.
 
+For a source-backed Ghidra 12.2 population and distribution check, pass an
+upstream source checkout and its matching public release archive. The helper
+requires the exact `Ghidra_<version>_build` source tag and checks that the
+archive's embedded application version matches. Verify the archive checksum
+against the release publisher before using it; the helper does not fetch or
+authenticate release assets.
+
+```sh
+libr/xps/verify-ghidra-source.sh /path/to/ghidra-src /path/to/ghidra_12.2_PUBLIC_20261016.zip buildGhidra
+```
+
+Use `assembleAll` instead of `buildGhidra` when a local install tree is needed
+under `build/dist/ghidra_12.2_DEV`. This validates the Ghidra source build; it
+does not establish feature parity with the Ghidra application.
+
 ## What the bridge supplies
 
 The plugin exposes Ghidra decompilation through radare2 commands such as
