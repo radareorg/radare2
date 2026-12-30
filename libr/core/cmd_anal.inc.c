@@ -9222,7 +9222,7 @@ static void aea_scan(RCore *core, REsil *esil, ut64 addr, const ut8 *buf, int bu
 			const char *rep_goto = (cfg_r2wars && (aop.prefix & R_ANAL_OP_PREFIX_REP))
 				? strstr (esilstr, ",0,GOTO"): NULL;
 			char *rep_esil = rep_goto? r_str_ndup (esilstr, rep_goto - esilstr): NULL;
-			r_esil_parse (esil, rep_esil? rep_esil: esilstr);
+			r_esil_parse_static (esil, rep_esil? rep_esil: esilstr);
 			free (rep_esil);
 			r_esil_stack_free (esil);
 		}

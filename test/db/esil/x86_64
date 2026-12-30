@@ -4110,3 +4110,35 @@ EXPECT=<<EOF
 0x00000001
 EOF
 RUN
+
+NAME=analysis drops the old rax after a 64-bit div by an unknown divisor
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 48c7c00001000031d248f7f1488b5808c3
+wx 1122334455667788 @ 0x108
+af
+aae $FS @ 0
+ax~0x108~?
+'td struct bar {int a ; int b; int c;}
+tl bar = 0x100
+aat
+pi 1 @ 0xc
+e asm.emu=true
+pd 1 @ 0xc~8877665544332211~?
+pd 5~8877665544332211~?
+e emu.bb=true
+pd 1 @ 0xc~8877665544332211~?
+e emu.bb=false
+e emu.pre=true
+pd 1 @ 0xc~8877665544332211~?
+EOF
+EXPECT=<<EOF
+0
+mov rbx, qword [rax + 8]
+0
+0
+0
+0
+EOF
+RUN

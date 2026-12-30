@@ -273,3 +273,17 @@ EXPECT=<<EOF
 {"A":["rdi","rax","rsi","rbx","rcx"],"I":["rdi","rsi"],"R":["rdi","rsi","rax"],"W":["rax","rbx","rcx"],"V":["0"],"N":["rdi","rsi"]}
 EOF
 RUN
+
+NAME=aeaw lists the outputs of a 64-bit div by an unknown divisor
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 48f7f148f73e
+aeaw 1
+aeaw 1 @ 3
+EOF
+EXPECT=<<EOF
+rax rdx
+rax rdx
+EOF
+RUN
