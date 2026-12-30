@@ -99,7 +99,7 @@ RUN
 NAME=ts add and delete
 FILE=--
 CMDS=<<EOF
-ts-NSString
+ts-*
 'td typedef struct {int a;} Foo;
 ts
 ts Foo
@@ -634,6 +634,7 @@ RUN
 NAME=to error.h
 FILE=malloc://512
 CMDS=<<EOF
+ts-*
 to bins/other/error.h
 t~char,double,float,int,long,short,size,uid,void # basic universal types
 t~addr,date,dox,name
@@ -674,6 +675,7 @@ RUN
 NAME=to test.h
 FILE=malloc://512
 CMDS=<<EOF
+ts-*
 to bins/other/test.h
 t~char,double,float,int,long,short,size,uid,void # basic universal types
 ts~addr,date,dox,name
@@ -2962,6 +2964,8 @@ gid_t
 off64_t
 off_t
 pid_t
+rtnl_filter_t
+rtnl_listen_filter_t
 size_t
 ssize_t
 time_t
@@ -6605,7 +6609,8 @@ NAME=td ignores an eleventh attribute on one line
 FILE=--
 CMDS=<<CMDS
 'td struct s { int x; /// @a @b @c @d @e @f @g @h @i @j @k }
-tk ~struct.s
+tk ~^struct.s=
+tk ~^struct.s.
 ?e done
 CMDS
 EXPECT=<<EXPECT

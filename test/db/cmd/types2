@@ -32,6 +32,7 @@ aaa
 te-elf_machine
 te-elf_s_type
 tf-*
+ts-*
 tv
 EOF
 EXPECT=<<EOF
