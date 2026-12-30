@@ -3668,6 +3668,97 @@ func.fflush_unlocked.args=1
 func.fflush_unlocked.arg.0=FILE *,stream
 func.fflush_unlocked.ret=int
 
+fgetc_unlocked=func
+func.fgetc_unlocked.args=1
+func.fgetc_unlocked.arg.0=FILE *,stream
+func.fgetc_unlocked.ret=int
+
+getc_unlocked=func
+func.getc_unlocked.args=1
+func.getc_unlocked.arg.0=FILE *,stream
+func.getc_unlocked.ret=int
+
+getchar_unlocked=func
+func.getchar_unlocked.args=0
+func.getchar_unlocked.ret=int
+
+fgets_unlocked=func
+func.fgets_unlocked.args=3
+func.fgets_unlocked.arg.0=char *,s
+func.fgets_unlocked.arg.1=int,size
+func.fgets_unlocked.arg.2=FILE *,stream
+func.fgets_unlocked.ret=char *
+
+fread_unlocked=func
+func.fread_unlocked.args=4
+func.fread_unlocked.arg.0=void *,ptr
+func.fread_unlocked.arg.1=size_t,size
+func.fread_unlocked.arg.2=size_t,nmemb
+func.fread_unlocked.arg.3=FILE *,stream
+func.fread_unlocked.ret=size_t
+
+fputc_unlocked=func
+func.fputc_unlocked.args=2
+func.fputc_unlocked.arg.0=int,c
+func.fputc_unlocked.arg.1=FILE *,stream
+func.fputc_unlocked.ret=int
+
+putc_unlocked=func
+func.putc_unlocked.args=2
+func.putc_unlocked.arg.0=int,c
+func.putc_unlocked.arg.1=FILE *,stream
+func.putc_unlocked.ret=int
+
+putchar_unlocked=func
+func.putchar_unlocked.args=1
+func.putchar_unlocked.arg.0=int,c
+func.putchar_unlocked.ret=int
+
+fputs_unlocked=func
+func.fputs_unlocked.args=2
+func.fputs_unlocked.arg.0=const char *,s
+func.fputs_unlocked.arg.1=FILE *,stream
+func.fputs_unlocked.ret=int
+
+fwrite_unlocked=func
+func.fwrite_unlocked.args=4
+func.fwrite_unlocked.arg.0=const void *,ptr
+func.fwrite_unlocked.arg.1=size_t,size
+func.fwrite_unlocked.arg.2=size_t,nitems
+func.fwrite_unlocked.arg.3=FILE *,stream
+func.fwrite_unlocked.ret=size_t
+
+clearerr_unlocked=func
+func.clearerr_unlocked.args=1
+func.clearerr_unlocked.arg.0=FILE *,stream
+func.clearerr_unlocked.ret=void
+
+feof_unlocked=func
+func.feof_unlocked.args=1
+func.feof_unlocked.arg.0=FILE *,stream
+func.feof_unlocked.ret=int
+
+ferror_unlocked=func
+func.ferror_unlocked.args=1
+func.ferror_unlocked.arg.0=FILE *,stream
+func.ferror_unlocked.ret=int
+
+fileno_unlocked=func
+func.fileno_unlocked.args=1
+func.fileno_unlocked.arg.0=FILE *,stream
+func.fileno_unlocked.ret=int
+
+__overflow=func
+func.__overflow.args=2
+func.__overflow.arg.0=FILE *,stream
+func.__overflow.arg.1=int,c
+func.__overflow.ret=int
+
+__uflow=func
+func.__uflow.args=1
+func.__uflow.arg.0=FILE *,stream
+func.__uflow.ret=int
+
 func=type
 type.func=p
 type.func.size=8

@@ -267,3 +267,21 @@ void error (int status, int errnum, const char * format, ...);
 void error_at_line (int status, int errnum, const char * fname, unsigned int lineno, const char * format, ...);
 EOF
 RUN
+
+NAME=GNU unlocked stream operations and stdio slow paths
+FILE=malloc://32
+CMDS=<<EOF
+tfc fputs_unlocked
+tfc fread_unlocked
+tfc getchar_unlocked
+tfc __overflow
+tfc __uflow
+EOF
+EXPECT=<<EOF
+int fputs_unlocked (const char * s, FILE * stream);
+size_t fread_unlocked (void * ptr, size_t size, size_t nmemb, FILE * stream);
+int getchar_unlocked ();
+int __overflow (FILE * stream, int c);
+int __uflow (FILE * stream);
+EOF
+RUN
