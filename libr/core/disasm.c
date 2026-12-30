@@ -3374,7 +3374,7 @@ static int ds_disassemble(RDisasmState *ds, ut8 *buf, int len) {
 	}
 	if (ds->hint) {
 		if (ds->hint->bits) {
-			if (!ds->core->anal->opt.ignbithints) {
+			if (!ds->core->anal->opt.ignbithints && ds->hint->bits != core->anal->config->bits) {
 				r_config_set_i (core->config, "asm.bits", ds->hint->bits);
 			}
 		}
@@ -8157,6 +8157,7 @@ toro:
 	r_reg_arena_pop (core->anal->reg);
 	ut64 res = ds_offset (ds); //-ds->lastfail;
 	ds_free (ds);
+	r_core_seek_arch_bits (core, core->addr);
 	return res;
 }
 
@@ -8281,6 +8282,7 @@ R_API int r_core_print_disasm_instructions_with_buf(RCore *core, ut64 address, u
 	r_cons_break_pop (core->cons);
 	ds_free (ds);
 	r_reg_arena_pop (core->anal->reg);
+	r_core_seek_arch_bits (core, core->addr);
 
 	return len;
 }
@@ -8353,6 +8355,7 @@ R_API int r_core_print_disasm_instructions(RCore *core, int nb_bytes, int nb_opc
 		ret = r_core_print_disasm_instructions_with_buf (core, core->addr, NULL, nb_bytes, nb_opcodes);
 	}
 	r_core_seek (core, ocore_offset, true);
+	r_core_seek_arch_bits (core, ocore_offset);
 	return ret;
 }
 
@@ -8745,6 +8748,7 @@ R_IPI int r_core_print_disasm_json_ipi(RCore *core, ut64 addr, ut8 *buf, int nb_
 	r_anal_op_fini (&ds->analop);
 	core->addr = old_offset;
 	ds_free (ds);
+	r_core_seek_arch_bits (core, old_offset);
 	if (!result) {
 		pj_o (pj);
 		pj_end (pj);
@@ -9125,6 +9129,7 @@ R_API int r_core_disasm_pdi_with_buf(RCore *core, ut64 address, ut8 *buf, ut32 n
 	ht_uu_free (immediate_colors.assignments);
 	r_config_set_b (core->config, "asm.marks", asmmarks);
 	r_cons_break_pop (core->cons);
+	r_core_seek_arch_bits (core, core->addr);
 	return err;
 }
 
@@ -9135,6 +9140,7 @@ R_API int r_core_disasm_pdi(RCore *core, int nb_opcodes, int nb_bytes, int fmt) 
 		ret = r_core_disasm_pdi_with_buf (core, core->addr, NULL, nb_opcodes, nb_bytes, fmt);
 	}
 	r_core_seek (core, ocore_offset, true);
+	r_core_seek_arch_bits (core, ocore_offset);
 	return ret;
 }
 

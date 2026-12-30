@@ -331,6 +331,159 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=bits hints only affect the upper range
+FILE=malloc://64
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 0000a0e1010000ebfeffffea0120704700c09fe51cff2fe1
+ahb 16 @ 0xc
+pd 5
+e asm.bits
+?e -- backwards
+pi -1 @ 0xc
+?e -- from the hint
+pi 2 @ 0xc
+pi 1
+?e -- reset
+ahb 0 @ 0x10
+pi 7
+e asm.bits
+?e -- user bits
+pi 1 @ 0xc
+e asm.bits=16
+pi 1
+EOF
+EXPECT=<<EOF
+            0x00000000      0000a0e1       mov r0, r0
+            0x00000004      010000eb       bl 0x10
+        @-> 0x00000008      feffffea       b 8
+            0x0000000c      0120           movs r0, 1
+            0x0000000e      7047           bx lr
+32
+-- backwards
+b 8
+-- from the hint
+movs r0, 1
+bx lr
+mov r0, r0
+-- reset
+mov r0, r0
+bl 0x10
+b 8
+movs r0, 1
+bx lr
+ldr ip, [pc]
+bx ip
+32
+-- user bits
+movs r0, 1
+movs r0, r0
+EOF
+RUN
+
+NAME=bits after backwards disassembly match the cursor
+FILE=malloc://64
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 0000a0e1010000ebfeffffea0120704700c09fe51cff2fe1
+ahb 16 @ 0xc
+s 0xc
+pdj -1~{[0].opcode}
+e asm.bits
+pi -1
+e asm.bits
+pid -1
+e asm.bits
+pd -1
+e asm.bits
+pD -4
+e asm.bits
+EOF
+EXPECT=<<EOF
+b 8
+16
+b 8
+16
+0x00000008             feffffea  b 8
+16
+        @-> 0x00000008      feffffea       b 8
+16
+        @-> 0x00000008      feffffea       b 8
+16
+EOF
+RUN
+
+NAME=pid and pdj across a bits hint
+FILE=malloc://64
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 0000a0e1010000ebfeffffea0120704700c09fe51cff2fe1
+ahb 16 @ 0xc
+s 8
+pid 3
+e asm.bits
+pdj 3~{[0].opcode}
+pdj 3~{[1].opcode}
+pdj 3~{[2].opcode}
+e asm.bits
+s 0xc
+pid 1
+e asm.bits
+pdj 1~{[0].opcode}
+e asm.bits
+EOF
+EXPECT=<<EOF
+0x00000008             feffffea  b 8
+0x0000000c                 0120  movs r0, 1
+0x0000000e                 7047  bx lr
+32
+b 8
+movs r0, 1
+bx lr
+32
+0x0000000c                 0120  movs r0, 1
+16
+movs r0, 1
+16
+EOF
+RUN
+
+NAME=bits hint persists until reset
+FILE=malloc://64
+ARGS=-a arm -b 32
+CMDS=<<EOF
+wx 0000a0e1010000ebfeffffea012070470220032004200520
+ahb 16 @ 0xc
+s 0xc
+pi 4
+e asm.bits
+s 0x10
+pi 2
+e asm.bits
+ahb 0 @ 0x14
+pi 2
+e asm.bits
+s 0x14
+pi 1
+e asm.bits
+EOF
+EXPECT=<<EOF
+movs r0, 1
+bx lr
+movs r0, 2
+movs r0, 3
+16
+movs r0, 2
+movs r0, 3
+16
+movs r0, 2
+movs r0, 3
+16
+andhs r2, r5, r4
+32
+EOF
+RUN
+
 NAME=ARM and Thumb hints in a mixed-mode ELF
 FILE=bins/elf/r2pay-arm32.so
 CMDS=<<EOF

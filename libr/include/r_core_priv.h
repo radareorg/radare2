@@ -33,6 +33,7 @@ typedef struct r_core_priv_t {
 	// arch cache
 	int old_bits;
 	char *old_arch;
+	int base_bits; // asm.bits replaced by a hint or section, 0 when none is applied
 	const char *saved_cc; // interned default before a binary selected its own convention
 	// rtr
 	RSocket *s;

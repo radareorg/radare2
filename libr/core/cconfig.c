@@ -967,6 +967,7 @@ static bool cb_asmbits(void *user, void *data) {
 	if (!bits) {
 		return false;
 	}
+	((RCorePriv *)core->priv)->base_bits = 0;
 	if (bits == core->rasm->config->bits && bits == core->dbg->bits && bits == core->anal->config->bits) {
 		if (core->print) {
 			core->print->reg = core->anal->reg;

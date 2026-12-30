@@ -301,7 +301,7 @@ pdeqq 4
 EOF
 EXPECT=<<EOF
         ,=< 0x00000000      jmp 5
-        |   0x00000002      xor ax, ax
+        |   0x00000002      xor eax, eax
         |   0x00000004      nop
         `-> 0x00000005      xor ax, ax
             0x00000007      xor cx, ax
