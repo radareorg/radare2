@@ -377,3 +377,29 @@ fdelt_chk=func
 func.fdelt_chk.args=1
 func.fdelt_chk.arg.0=long,d
 func.fdelt_chk.ret=long
+
+pthread_mutex_init=func
+func.pthread_mutex_init.args=2
+func.pthread_mutex_init.arg.0=pthread_mutex_t *,mutex
+func.pthread_mutex_init.arg.1=const pthread_mutexattr_t *,attr
+func.pthread_mutex_init.ret=int
+
+pthread_mutex_destroy=func
+func.pthread_mutex_destroy.args=1
+func.pthread_mutex_destroy.arg.0=pthread_mutex_t *,mutex
+func.pthread_mutex_destroy.ret=int
+
+pthread_mutex_lock=func
+func.pthread_mutex_lock.args=1
+func.pthread_mutex_lock.arg.0=pthread_mutex_t *,mutex
+func.pthread_mutex_lock.ret=int
+
+pthread_mutex_trylock=func
+func.pthread_mutex_trylock.args=1
+func.pthread_mutex_trylock.arg.0=pthread_mutex_t *,mutex
+func.pthread_mutex_trylock.ret=int
+
+pthread_mutex_unlock=func
+func.pthread_mutex_unlock.args=1
+func.pthread_mutex_unlock.arg.0=pthread_mutex_t *,mutex
+func.pthread_mutex_unlock.ret=int
