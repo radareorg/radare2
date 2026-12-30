@@ -58,9 +58,17 @@ static char *decode_array(const ut8* start, const ut8* end) {
 	return r_strbuf_drain (sb);
 }
 
+static void json_close(PJ *pj, int mode) {
+	pj_end (pj);
+	if (mode == 'J') {
+		pj_end (pj);
+	}
+}
+
 static char *decode_buffer(PJ *pj, const ut8* start, const ut8* end, int padcnt, int mode) {
 	RStrBuf *sb = r_strbuf_new ("");
 	size_t bytes_read = 0;
+	int groups = 0;
 	ut32 var32 = 0;
 	ut64 var64 = 0;
 	bool havepj = pj != NULL;
@@ -83,9 +91,9 @@ static char *decode_buffer(PJ *pj, const ut8* start, const ut8* end, int padcnt,
 		}
 		//ut8 byte = *buffer;
 		ut8 number = buffer[0] >> 3;
-		ut8 wire = buffer[0] & 0x3;
+		ut8 wire = buffer[0] & 0x7;
 		buffer++;
-		if (buffer < start || buffer >= end) {
+		if (buffer < start || (buffer >= end && wire != WIRE_END_GRP)) {
 			R_LOG_WARN ("invalid buffer pointer");
 			break;
 		} else if (wire > WIRE_32_BIT) {
@@ -129,7 +137,12 @@ static char *decode_buffer(PJ *pj, const ut8* start, const ut8* end, int padcnt,
 			{
 				ft64* f = (ft64*) &var64;
 				st64* i = (st64*) &var64;
-				bytes_read = read_u64_leb128 (buffer, end, &var64);
+				if (end - buffer < sizeof (var64)) {
+					R_LOG_WARN ("truncated 64bit field");
+					goto leave;
+				}
+				var64 = r_read_le64 (buffer);
+				bytes_read = sizeof (var64);
 				if (mode == 'J') {
 					pj_o (pj);
 					pj_ks (pj, "type", "64bit");
@@ -186,8 +199,7 @@ static char *decode_buffer(PJ *pj, const ut8* start, const ut8* end, int padcnt,
 						}
 						char *child = decode_buffer (pj, ps, pe, padcnt + 1, mode);
 						if (mode == 'j' || mode == 'J') {
-							pj_end (pj);
-							pj_end (pj);
+							json_close (pj, mode);
 						} else {
 							r_strbuf_append (sb, child);
 							pad (sb, padcnt);
@@ -203,19 +215,29 @@ static char *decode_buffer(PJ *pj, const ut8* start, const ut8* end, int padcnt,
 			}
 			break;
 		case WIRE_START_GRP:
-			if (mode == 'j' || mode == 'J') {
+			if (mode == 'J') {
 				pj_o (pj);
+				pj_ks (pj, "type", "group");
+				pj_ka (pj, "values");
+			} else if (mode == 'j') {
+				pj_a (pj);
 			} else {
 				r_strbuf_append (sb, "{\n");
 			}
+			bytes_read = 0;
+			groups++;
 			padcnt++;
 			break;
 		case WIRE_END_GRP:
-			if (padcnt > 1) {
-				padcnt--;
+			if (groups < 1) {
+				R_LOG_WARN ("unexpected end of group");
+				goto leave;
 			}
+			bytes_read = 0;
+			groups--;
+			padcnt--;
 			if (mode == 'j' || mode == 'J') {
-				pj_end (pj);
+				json_close (pj, mode);
 			} else {
 				pad (sb, padcnt);
 				r_strbuf_append (sb, "}\n");
@@ -225,7 +247,12 @@ static char *decode_buffer(PJ *pj, const ut8* start, const ut8* end, int padcnt,
 			{
 				ft32* f = (ft32*) &var32;
 				st32* i = (st32*) &var32;
-				bytes_read = read_u32_leb128 (buffer, end, &var32);
+				if (end - buffer < sizeof (var32)) {
+					R_LOG_WARN ("truncated 32bit field");
+					goto leave;
+				}
+				var32 = r_read_le32 (buffer);
+				bytes_read = sizeof (var32);
 				if (mode == 'J') {
 					pj_o (pj);
 					pj_ks (pj, "type", "32bit");
@@ -261,12 +288,15 @@ static char *decode_buffer(PJ *pj, const ut8* start, const ut8* end, int padcnt,
 	}
 leave:
 	if (pj) {
-		pj_end (pj);
-		pj_end (pj);
+		while (groups-- > 0) {
+			json_close (pj, mode);
+		}
 		if (havepj) {
 			r_strbuf_free (sb);
 			return NULL;
 		}
+		pj_end (pj);
+		pj_end (pj);
 		char *pjs = pj_drain (pj);
 		r_strbuf_appendf (sb, "%s\n", pjs);
 		free (pjs);

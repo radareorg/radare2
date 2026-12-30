@@ -104,3 +104,58 @@ EXPECT=<<EOF
 }
 EOF
 RUN
+
+NAME=pFb fixed width fields
+FILE=malloc://64
+CMDS=<<EOF
+wx 0d0000803f11000000000000f03f1807
+pFb
+pFbj
+pFbv
+EOF
+EXPECT=<<EOF
+1: 1065353216 | 1065353216 | 1.000000
+2: 4607182418800017408 | 4607182418800017408 | 1.000000
+3: 7 | 7
+{"protobuf":[1065353216,4607182418800017408,7]}
+1 [32_BIT]     : 1065353216 | 1065353216 | 1.000000
+2 [64_BIT]     : 4607182418800017408 | 4607182418800017408 | 1.000000
+3 [VARINT]     : 7 | 7
+EOF
+RUN
+
+NAME=pFb field after a nested message
+FILE=malloc://64
+CMDS=<<EOF
+wx 0a0210091805
+pFb
+pFbj
+pFbJ
+EOF
+EXPECT=<<EOF
+1 {
+    2: 9 | 9
+}
+3: 5 | 5
+{"protobuf":[[9],5]}
+{"type":"array","values":[{"type":"array","values":[{"type":"varint","value":9}]},{"type":"varint","value":5}]}
+EOF
+RUN
+
+NAME=pFb groups
+FILE=malloc://64
+CMDS=<<EOF
+wx 0b10090c1805
+pFb
+pFbj
+pFbJ
+EOF
+EXPECT=<<EOF
+1{
+    2: 9 | 9
+}
+3: 5 | 5
+{"protobuf":[[9],5]}
+{"type":"array","values":[{"type":"group","values":[{"type":"varint","value":9}]},{"type":"varint","value":5}]}
+EOF
+RUN
