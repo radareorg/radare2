@@ -1923,12 +1923,18 @@ func.memmem.arg.2=const void *,little
 func.memmem.arg.3=int,little_len
 func.memmem.ret=void *
 
-memchr=func
-func.memchr.args=3
-func.memchr.arg.0=void *,s
-func.memchr.arg.1=int,c
-func.memchr.arg.2=size_t,n
-func.memchr.ret=void *
+memrchr=func
+func.memrchr.args=3
+func.memrchr.arg.0=const void *,s
+func.memrchr.arg.1=int,c
+func.memrchr.arg.2=size_t,n
+func.memrchr.ret=void *
+
+rawmemchr=func
+func.rawmemchr.args=2
+func.rawmemchr.arg.0=const void *,s
+func.rawmemchr.arg.1=int,c
+func.rawmemchr.ret=void *
 
 strchr=func
 func.strchr.args=2
