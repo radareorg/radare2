@@ -5572,7 +5572,9 @@ static void _set_arm_thumb_bits(struct Elf_(obj_t) *eo, RBinSymbol *sym) {
 	}
 	sym->bits = bin_bits;
 	if (bin_bits != 64) {
-		sym->bits = eo->arm_m_profile? 16: 32;
+		// In relocatable objects the symbol's state controls interworking.
+		// Keep an even STT_FUNC distinct from a tagged Thumb target.
+		sym->bits = (eo->arm_m_profile && !is_bin_etrel (eo))? 16: 32;
 		// STT_ARM_TFUNC (STT_LOPROC) indicates a Thumb function in ARM ELF
 		if (sym->type && !strcmp (sym->type, R_BIN_TYPE_LOPROC_STR)) {
 			sym->bits = 16;
