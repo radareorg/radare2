@@ -68,3 +68,23 @@ EXPECT_ERR=<<EOF
 ERROR: afb+: Cannot add basic block at 0x00000030 with size 7
 EOF
 RUN
+
+NAME=x86-64 distinguish a tail wrapper from a callee saving r15 through r12
+FILE=malloc://160
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+wx 4157415641554154415c415d415e415fc3 @ 0x10
+wx 31ffebdc @ 0x30
+wx 415741564154415c415e415fc3 @ 0x50
+wx 31ffebdc @ 0x70
+af @ 0x30
+af @ 0x70
+aflq
+EOF2
+EXPECT=<<EOF2
+0x00000010
+0x00000030
+0x00000050
+0x00000070
+EOF2
+RUN

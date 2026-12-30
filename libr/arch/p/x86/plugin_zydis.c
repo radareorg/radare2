@@ -2377,7 +2377,8 @@ static RList *anal_preludes(RArchSession *as) {
 		r_list_append (l, strdup ("55488bec"));
 		r_list_append (l, strdup ("f30f1efa")); // endbr64
 		r_list_append (l, strdup ("5541574156")); // push rbp,r15,r14
-		r_list_append (l, strdup ("415741564154")); // push r15,r14,r13,r12
+		r_list_append (l, strdup ("415741564154")); // push r15,r14,r12
+		r_list_append (l, strdup ("4157415641554154")); // push r15,r14,r13,r12
 		r_list_append (l, strdup ("56534883"));
 		break;
 	default:
