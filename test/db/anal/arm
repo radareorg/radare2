@@ -1866,3 +1866,19 @@ ret
 num-bbs: 3
 EOF
 RUN
+
+NAME=Thumb system registers in MRS and MSR operand details
+FILE=malloc://32
+ARGS=-a arm -b 16 -e asm.cpu=cortex
+CMDS=<<EOF
+wx eff30583eff3108484f31088
+aoj 3~{[0].opex}
+aoj 3~{[1].opex}
+aoj 3~{[2].opex}
+EOF
+EXPECT=<<EOF
+{"operands":[{"type":"reg","value":"r3"},{"type":"sysreg","value":"ipsr"}]}
+{"operands":[{"type":"reg","value":"r4"},{"type":"sysreg","value":"primask"}]}
+{"operands":[{"type":"sysreg","value":"primask"},{"type":"reg","value":"r4"}]}
+EOF
+RUN

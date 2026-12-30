@@ -433,10 +433,16 @@ static void opex(RStrBuf *buf, csh handle, cs_insn *insn) {
 				break;
 			}
 			break;
-		case ARM_OP_SYSREG:
+		case ARM_OP_SYSREG: {
+			// arm_sysreg IDs are not arm_reg IDs. Keep Capstone's spelling, including field masks.
+			char operands[sizeof (insn->op_str)];
+			r_str_ncpy (operands, insn->op_str, sizeof (operands));
+			const int count = r_str_split (operands, ',');
+			const char *name = i < count? r_str_word_get0 (operands, i): "";
 			pj_ks (pj, "type", "sysreg");
-			pj_ks (pj, "value", r_str_get_fail (cs_reg_name (handle, op->reg), ""));
+			pj_ks (pj, "value", r_str_trim_head_ro (name));
 			break;
+		}
 		default:
 			pj_ks (pj, "type", "invalid");
 			break;
