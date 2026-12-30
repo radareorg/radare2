@@ -515,3 +515,27 @@ ERROR: Cannot encode string with 'pokered' at byte 1
 ERROR: Cannot assemble '.ascii "A☃"' at line 2
 EOF
 RUN
+
+NAME=greek.win accented letters use the Windows-1253 bytes
+FILE=malloc://512
+CMDS=<<EOF
+e cfg.charset=greek.win
+wx cae1ebe7ecddf1e120eafcf3ece5
+pr 14
+?e
+wx a2b8b9babcbebfdadb
+pr 9
+?e
+wx dcdddedffcfdfefafbc0e0
+pr 11
+?e
+w ΆΈΉΊΌΎΏΪΫάέήίόύώϊϋΐΰ
+p8 20
+EOF
+EXPECT=<<EOF
+Καλημέρα κόσμε
+ΆΈΉΊΌΎΏΪΫ
+άέήίόύώϊϋΐΰ
+a2b8b9babcbebfdadbdcdddedffcfdfefafbc0e0
+EOF
+RUN
