@@ -5378,7 +5378,10 @@ static void printfcnjson(RCore *core, RAnalFunction *fcn) {
 
 	pj_o (pj);
 	pj_ks (pj, "name", fcn->name);
-	const bool no_return = r_anal_noreturn_at_addr (a, fcn->addr);
+	// Match the resolved prototype even when the import has no address mark.
+	const char *noret = sdb_const_getf (a->sdb_types, NULL, "func.%s.noreturn", realname);
+	const bool no_return = r_anal_noreturn_at_addr (a, fcn->addr)
+		|| (noret? r_str_is_true (noret): (fcn->attrs & R_ANAL_FCN_ATTR_NORETURN) != 0);
 	pj_kb (pj, "noreturn", no_return);
 	if (ret_type) {
 		pj_ks (pj, "ret", ret_type);

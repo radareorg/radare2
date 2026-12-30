@@ -104,3 +104,20 @@ EXPECT=<<EOF
 
 EOF
 RUN
+
+NAME=afsj uses the resolved noreturn prototype before caller analysis
+FILE=bins/elf/noreturn
+CMDS=<<EOF
+af @ sym.imp.exit
+af @ sym.imp.puts
+afsj @ sym.imp.exit~{noreturn}
+afsj @ sym.imp.puts~{noreturn}
+tn sym.imp.puts
+afsj @ sym.imp.puts~{noreturn}
+EOF
+EXPECT=<<EOF
+true
+false
+true
+EOF
+RUN
