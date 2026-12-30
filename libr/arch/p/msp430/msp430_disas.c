@@ -111,7 +111,7 @@ static int decode_emulation(ut16 instr, struct msp430_cmd *cmd) {
 
 	if (opcode == MSP430_ADDC && as == 0 && src == MSP430_R3) {
 		snprintf (cmd->instr, sizeof (cmd->instr), "%s", bw ? "adc.b" : "adc");
-		snprintf (cmd->operands, sizeof (cmd->operands), "%s", msp430_register_names[dst]);
+		remove_first_operand (cmd);
 	} else if (opcode == MSP430_MOV && as == 0 && src == MSP430_R3) {
 		if (ad == 0 && dst == MSP430_R3) {
 			snprintf (cmd->instr, sizeof (cmd->instr), "nop");
