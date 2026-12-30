@@ -41,6 +41,7 @@ extern SdbGperf gperf_types_darwin;
 extern SdbGperf gperf_types_darwin_32;
 extern SdbGperf gperf_types_darwin_64;
 extern SdbGperf gperf_types_linux;
+extern SdbGperf gperf_types_x86_linux_64;
 extern SdbGperf gperf_types_x86_macos_64;
 extern SdbGperf gperf_types;
 // #OBJS+=d/types_windows.o
@@ -89,6 +90,7 @@ static const SdbGperf *gperfs_types[] = {
 	&gperf_types_darwin_32,
 	&gperf_types_darwin_64,
 	&gperf_types_linux,
+	&gperf_types_x86_linux_64,
 	&gperf_types_x86_macos_64,
 	&gperf_types,
 	NULL

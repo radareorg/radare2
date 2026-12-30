@@ -306,3 +306,33 @@ int fstat64 (int fildes, struct stat64 * buf);
 int lstat64 (const char * path, struct stat64 * buf);
 EOF
 RUN
+
+NAME=Linux amd64 stat layouts coexist with the function names
+FILE=bins/elf/hello_world
+CMDS=<<EOF
+tk stat
+tk struct.stat.st_uid
+tk struct.stat64.st_size
+tk struct.timespec.tv_nsec
+tk struct.stat.__glibc_reserved
+EOF
+EXPECT=<<EOF
+func
+uint32_t,28,0
+int64_t,48,0
+int64_t,8,0
+int64_t,120,3
+EOF
+RUN
+
+NAME=Linux i386 does not inherit the amd64 stat layout
+FILE=bins/elf/hello_world32
+CMDS=<<EOF
+tk stat
+tk struct.stat.st_uid
+tk struct.stat64.st_size
+EOF
+EXPECT=<<EOF
+func
+EOF
+RUN

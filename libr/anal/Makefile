@@ -77,6 +77,7 @@ OBJS+=d/types-darwin-32.o
 OBJS+=d/types-darwin-64.o
 OBJS+=d/types-iokit.o
 OBJS+=d/types-linux.o
+OBJS+=d/types-x86-linux-64.o
 OBJS+=d/types-x86-macos-64.o
 #OBJS+=d/types-windows.o
 #OBJS+=d/types-x86-windows-32.o

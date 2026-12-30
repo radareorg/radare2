@@ -40,6 +40,7 @@ sdb_files = [
   'types-linux',
   'types',
   'types-windows',
+  'types-x86-linux-64',
   'types-x86-macos-64',
   'types-x86-windows-32',
   'types-x86-windows-64'
