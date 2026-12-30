@@ -394,3 +394,47 @@ EXPECT=<<EOF2
 0x89d58b688c211d36
 EOF2
 RUN
+
+NAME=aegf preserves the low word of a flag-producing x86 imul
+FILE=hex://4809c848b987caeb85b179379e480fafc1
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+aegf `pieq 3` rax
+aei
+ar rax=1
+ar rcx=2
+"ae rcx,rax,|=,11400714785074694791,rcx,=,rcx,rax,*,rax,="
+ar rax
+ar rax=1
+ar rcx=2
+aes 3
+ar rax
+EOF2
+EXPECT=<<EOF2
+rcx,rax,|=,11400714785074694791,rcx,=,rcx,rax,*,rax,=
+0xdaa66d1491c35f95
+0xdaa66d1491c35f95
+EOF2
+RUN
+
+NAME=aegf keeps the high product through an AArch64 shift
+FILE=hex://407cc09b00fc47d300180091
+ARGS=-a arm -b 64
+CMDS=<<EOF2
+aegf `pieq 3` x0
+aei
+ar x0=0x8000000000000000
+ar x2=0x100
+"ae x0,x2,L*,POP,x0,=,7,x0,>>,x0,=,0x6,x0,+,x0,="
+ar x0
+ar x0=0x8000000000000000
+ar x2=0x100
+aes 3
+ar x0
+EOF2
+EXPECT=<<EOF2
+x0,x2,L*,POP,x0,=,7,x0,>>,x0,=,0x6,x0,+,x0,=
+0x00000007
+0x00000007
+EOF2
+RUN

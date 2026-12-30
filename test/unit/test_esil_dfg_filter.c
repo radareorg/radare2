@@ -497,7 +497,7 @@ static bool test_dfg_mba_wide_x86(void) {
 }
 
 // An irrelevant scalar load/store may disappear from a register-only slice,
-// but an opaque load reaching the target must remain on the normal graph path.
+// but an opaque load reaching the target must remain in the slice.
 static bool test_dfg_mba_memory(void) {
 	RIO *io;
 	RAnal *anal = dfg_anal_new (&io);
@@ -542,7 +542,7 @@ static bool test_dfg_mba_fallback(void) {
 		"eax,ebx,+,edx,=,edx,edx,*,ecx,=",
 		// Shift counts must not be truncated to the target width.
 		"1,0x100000000,+,eax,<<,ebx,^,ebx,^,ecx,=",
-		// Overlapping writes and memory dependencies still require the graph.
+		// Overlapping writes and memory dependencies must be preserved.
 		"eax,ebx,^,ebx,^,ecx,=,1,cl,=",
 		"eax,[4],ebx,^,ebx,^,ecx,=",
 	};
@@ -558,16 +558,100 @@ static bool test_dfg_mba_fallback(void) {
 	mu_end;
 }
 
+// The raw graph still describes its visited arm. Executable slices must
+// preserve the other arm too, including when analysis stops at BREAK/GOTO.
+static bool graph_and_slice(RAnal *anal, const char *expr, const char *graph_expr) {
+	RAnalEsilDFG *dfg = r_anal_esil_dfg_expr (anal, NULL, expr, false, false);
+	bool ok = dfg && dfg_reg_is (dfg, "eax", graph_expr);
+	r_anal_esil_dfg_free (dfg);
+	return ok && filter_is (anal, expr, "eax", expr);
+}
+
+static bool test_dfg_live_stack(void) {
+	static const struct {
+		const char *expr;
+		const char *expected;
+	} cases[] = {
+		// The raw -1 is not the zero-extended value of the final low copy.
+		{ "1,?{,-1,eax,=,},0,rbx,^=,eax,rax,=", "0xffffffff,rax,=" },
+		{ "rbx,rax,=,0x100000001,eax,=,eax,rcx,^,rcx,^,rax,=", "0x1,rax,=" },
+		{ "1,rax,=,2,al,=,3,ah,=,9,rcx,=", "1,rax,=,2,al,=,3,ah,=" },
+		{ "rbx,rax,=,1,ah,=,rax,rcx,^,rcx,^,rax,=", NULL },
+		{ "rbx,rcx,L*,rdx,=,rax,=", "rbx,rcx,L*,POP,rax,=" },
+		{ "rbx,rcx,L*,rax,=,rdx,=", "rbx,rcx,*,rax,=" },
+		{ "rbx,rcx,L*,rax,=,rdx,=,rdx,rax,+=", NULL },
+		{ "rbx,rcx,rdx,ROT,SWAP,rsi,=,-,rax,=", "rbx,rcx,SWAP,-,rax,=" },
+		{ "rcx,rbx,>>,rdi,^,rdi,^,rax,=", "rcx,rbx,LSR,rax,=" },
+		{ "64,rbx,>>,rdi,^,rdi,^,rax,=", "0x0,rax,=" },
+		{ "7,rbx,=,rbx,NUM,1,rbx,=,rbx,-,rax,=", NULL },
+		{ "7,rbx,=,rbx,1,rbx,=,rbx,-,rax,=", "rbx,1,rbx,=,rbx,-,rax,=" },
+		{ "7,rbx,=,0,rbx,==,$z,rax,=", NULL },
+		{ "rcx,?{,1,ax,=,},2,ah,=", NULL },
+		{ "7,rax,=,cl,?{,1,al,=,},9,rbx,=", "7,rax,=,cl,?{,1,al,=,}" },
+		{ "0,?{,1,rax,=,},2,rbx,=", "" },
+		{ "1,rax,=,rcx,?{,2,rax,=,},rcx,?{,3,rax,=,},rcx,?{,4,rax,=,},rcx,?{,5,rax,=,}", NULL },
+	};
+	static const ut64 values[] = { 0, 1, 31, 32, 63, 64, 65, UT32_MAX, 1ULL << 32, 1ULL << 63, UT64_MAX };
+	RIO *io;
+	RAnal *anal = dfg_anal_new (&io);
+	r_anal_set_bits (anal, 64);
+	r_anal_set_reg_profile (anal, NULL);
+	r_reg_set_endian (anal->reg, R_SYS_ENDIAN_LITTLE);
+	REsilOptions opt = r_esil_options (anal->reg, &anal->iob);
+	REsil *esil = r_esil_new (&opt);
+	esil->anal = anal;
+	size_t i, j;
+	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+		const char *expr = cases[i].expr;
+		RStrBuf *out = r_anal_esil_dfg_filter_expr (anal, expr, "rax", false, false);
+		mu_assert_notnull (out, expr);
+		const char *slice = r_strbuf_get (out);
+		mu_assert_streq (slice, cases[i].expected? cases[i].expected: expr, expr);
+		for (j = 0; j < R_ARRAY_SIZE (values); j++) {
+			ut64 expected = 0;
+			int pass;
+			for (pass = 0; pass < 2; pass++) {
+				r_reg_arena_zero (anal->reg);
+				r_reg_setv (anal->reg, "rax", 0x123456789abcdef0ULL);
+				r_reg_setv (anal->reg, "rbx", 0xfedcba9876543210ULL);
+				r_reg_setv (anal->reg, "rcx", values[j]);
+				r_reg_setv (anal->reg, "rdx", ~values[j]);
+				esil->old = esil->cur = 0;
+				esil->lastsz = 64;
+				const char *program = pass? slice: expr;
+				mu_assert_true (!*program || r_esil_parse (esil, program), expr);
+				mu_assert_eq (esil->stackptr, 0, expr);
+				if (pass) {
+					mu_assert_eq (r_reg_getv (anal->reg, "rax"), expected, expr);
+				} else {
+					expected = r_reg_getv (anal->reg, "rax");
+				}
+			}
+		}
+		r_strbuf_free (out);
+	}
+	mu_assert_true (filter_is (anal, "7,rax,=,cl,?{,rbx,[8],rax,=,rdx,?{,1,rax,+=,},},9,rdi,=", "rax",
+		"7,rax,=,cl,?{,rbx,[8],rax,=,rdx,?{,1,rax,+=,},}"), "nested load and skipped path");
+	const char *arms = "7,rax,=,cl,?{,rbx,[8],rax,=,}{,2,rax,=,},9,rdi,=";
+	mu_assert_true (filter_is (anal, arms, "rax", arms), "opaque alternative arm");
+	mu_assert_true (filter_is (anal, "1,rbx,=[8],rcx,[8],rax,=", "rax", "1,rbx,=[8],rcx,[8],rax,="), "possible memory alias");
+	mu_assert_true (filter_is (anal, "0,rbx,/,rax,=", "rax", "0,rbx,/,rax,="), "unsupported division");
+	r_esil_free (esil);
+	r_anal_free (anal);
+	r_io_free (io);
+	mu_end;
+}
+
 // the guarded body of a conditional must reach the graph, dropping a
 // predicated write loses the dependency entirely
 bool test_dfg_conditional(void) {
 	RIO *io;
 	RAnal *anal = dfg_anal_new (&io);
 
-	const bool body = filter_is (anal, "zf,?{,1,eax,+=,}", "eax", "1,eax,+=");
-	const bool assign = filter_is (anal, "zf,?{,3,eax,=,}", "eax", "3,eax,=");
+	const bool body = graph_and_slice (anal, "zf,?{,1,eax,+=,}", "1,eax,+=");
+	const bool assign = graph_and_slice (anal, "zf,?{,3,eax,=,}", "3,eax,=");
 	// "}{" toggles esil->skip, so only the first branch is taken
-	const bool taken = filter_is (anal, "zf,?{,1,eax,=,}{,2,eax,=,}", "eax", "1,eax,=");
+	const bool taken = graph_and_slice (anal, "zf,?{,1,eax,=,}{,2,eax,=,}", "1,eax,=");
 
 	r_anal_free (anal);
 	r_io_free (io);
@@ -604,8 +688,8 @@ bool test_dfg_control_flow(void) {
 	RIO *io;
 	RAnal *anal = dfg_anal_new (&io);
 
-	const bool brk = filter_is (anal, "ecx,!,?{,BREAK,},7,eax,=", "eax", "7,eax,=");
-	const bool jmp = filter_is (anal, "eax,--=,zf,!,?{,0,GOTO,}", "eax", "eax,--=");
+	const bool brk = graph_and_slice (anal, "ecx,!,?{,BREAK,},7,eax,=", "7,eax,=");
+	const bool jmp = graph_and_slice (anal, "eax,--=,zf,!,?{,0,GOTO,}", "eax,--=");
 
 	r_anal_free (anal);
 	r_io_free (io);
@@ -670,6 +754,7 @@ int main(int argc, char **argv) {
 	mu_run_test (test_dfg_mba_memory);
 	mu_run_test (test_dfg_mba_wide_x86);
 	mu_run_test (test_dfg_mba_fallback);
+	mu_run_test (test_dfg_live_stack);
 	mu_run_test (test_dfg_conditional);
 	mu_run_test (test_dfg_compare);
 	mu_run_test (test_dfg_control_flow);

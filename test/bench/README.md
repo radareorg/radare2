@@ -321,8 +321,30 @@ The third must retain both outcomes. The bounded replay covers at most
 three unknown guard sites (eight assignments), sharing initial register
 values, and compares results after the common suffix. For a complete
 support of at most six bits it checks feasible path results exactly;
-otherwise a bounded congruence proof can use guard equalities. These
-proofs are conservative, not general control-flow analysis: live memory,
-arbitrary jumps, overlapping unsupported registers, or exceeded bounds
-still take the existing fallback. Replaying a retained input is not a
-claim that the existing graph fallback is correct on all inputs.
+otherwise a bounded congruence proof can use guard equalities. This
+does not model arbitrary control flow.
+
+### Checking the one-shot fallback
+
+For fixed scalar GPR targets, `aegf` can slice a trace when algebraic
+normalization fails. Bit zero of the backwards stack mask is the top
+slot. A register name becomes a dependency when consumed, not when
+pushed; `NUM` snapshots its value. A partial write cannot kill a wider
+read. Every preceding store may feed a live load. For a stack-balanced
+conditional without an else, the slice can retain the guard and merge
+the skipped path's live registers with those of the body.
+
+```sh
+r2 -NNq -a x86 -b 64 -c 'aegf rbx,rcx,L*,rdx,=,rax,= rax' -
+r2 -NNq -a x86 -b 64 -c 'aegf 7,rax,=,cl,?{,1,al,=,},9,rbx,= rax' -
+r2 -NNq -a x86 -b 64 -c 'aegf 1,?{,-1,eax,=,},0,rbx,^=,eax,rax,= rax' -
+```
+
+Expect `rbx,rcx,L*,POP,rax,=`, `7,rax,=,cl,?{,1,al,=,}` and
+`0xffffffff,rax,=`. Return the source unchanged for an incomplete
+trace (including the 512-step limit), live implicit flag state or an
+unresolved alternative that cannot be sliced. An empty slice is only
+appropriate when the target is unaffected. This contract concerns the
+requested register on normal ESIL completion, not machine translation,
+faults or other side effects. It does not extend to the separate raw
+graph API or vector register banks.

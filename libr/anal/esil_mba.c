@@ -9,13 +9,14 @@
 #define MBA_PACKED_MIN_OPS 8
 #define MBA_PRODUCTS 4096
 #define MBA_STACK 32
+#define MBA_STEPS 512
 #define MBA_BRANCH_BITS 3
 #define MBA_PATHS (1 << MBA_BRANCH_BITS)
 
 typedef struct {
 	const RRegItem *item;
 	ut16 value, initial;
-	bool known;
+	ut8 word;
 	bool written;
 } MbaReg;
 
@@ -29,9 +30,26 @@ typedef struct {
 	char op;
 } MbaNode;
 
+// The fallback projects the operand stack, retaining the original token order.
+// Register names are resolved at consumption, not when pushed onto the stack.
+typedef enum {
+	MBA_VALUE, MBA_UNARY, MBA_BINARY, MBA_STORE, MBA_LOAD, MBA_ASSIGN,
+	MBA_FLAG, MBA_CMP, MBA_IF, MBA_END, MBA_POP, MBA_DUP, MBA_SWAP, MBA_ROT, MBA_LONG
+} MbaEffect;
+
+typedef struct {
+	RStrs token;
+	ut64 reads;
+	ut8 effect, dst;
+	bool keep;
+} MbaStep;
+
 typedef struct {
 	const RRegSet *gprs;
 	MbaReg regs[48];
+	MbaStep *trace;
+	int nsteps;
+	bool complete, partial; // A parsed path can still omit a live arm.
 	MbaNode nodes[MBA_NODES];
 	ut16 literals[32];
 	int nregs;
@@ -80,25 +98,29 @@ static MbaReg *mba_reg(MbaState *state, RStrs name) {
 			|| ri->offset < 0 || ri->size < 1 || ri->size > 64 || (ut64)ri->offset + ri->size > (ut64)state->gprs->arena->size * 8) {
 		return NULL;
 	}
-	// Alias low words without conflating narrower flags or partial-register writes.
+	// Share symbolic low words, but keep the original widths for liveness.
+	int word = state->nregs;
 	if (state->low_alias && state->bits == 32 && ri->type == R_REG_TYPE_GPR
 			&& (ri->size == 32 || ri->size == 64) && ri->offset % 8 == 0) {
 		for (i = 0; i < state->nregs; i++) {
 			const RRegItem *other = state->regs[i].item;
 			if (other->type == R_REG_TYPE_GPR && (other->size == 32 || other->size == 64)
 					&& other->offset == ri->offset) {
-				return &state->regs[i];
+				word = state->regs[i].word;
+				break;
 			}
 		}
 	}
 	MbaReg *slot = &state->regs[state->nregs++];
 	slot->item = ri;
+	slot->word = word;
 	return slot;
 }
 
 static bool mba_word(const MbaState *state, const RRegItem *ri) {
 	return ri->type == R_REG_TYPE_GPR && ri->offset % 8 == 0
-		&& (ri->size == state->bits || (state->low_alias && state->bits == 32 && ri->size == 64));
+		&& (ri->size == state->bits || (state->low_alias
+			&& (ri->size == 8 || ri->size == 16 || ri->size == 32 || ri->size == 64)));
 }
 
 static bool mba_overlap(const RRegItem *a, const RRegItem *b) {
@@ -125,48 +147,81 @@ static ut16 mba_literal(MbaState *state, ut64 value) {
 	return *id;
 }
 
+static ut16 mba_op(MbaState *state, char op, ut16 a, ut16 b);
+
+enum {
+	MBA_TEMPORARY = 1,
+	MBA_IMPLICIT = 2
+};
+
+// An implicit truncation is not an operation paid for by the input program.
+static ut16 mba_narrow(MbaState *state, ut16 value, int width) {
+	ut16 id = mba_op (state, '&', value, mba_literal (state, r_num_bitmask (width)));
+	state->writes[id] |= MBA_IMPLICIT;
+	return id;
+}
+
 static ut16 mba_read(MbaState *state, MbaReg *reg) {
 	if (!reg) {
 		return 0;
 	}
-	if (reg->known) {
+	if (reg->value || !mba_word (state, reg->item)) {
 		return reg->value;
 	}
-	reg->known = true;
-	if (!mba_word (state, reg->item)) {
-		return 0;
-	}
+	bool modified = reg->written;
 	int i;
 	for (i = 0; i < state->nregs; i++) {
 		const MbaReg *other = &state->regs[i];
 		if (other != reg && other->written && mba_overlap (other->item, reg->item)) {
-			return 0;
+			// Only a containing definition at the same little-endian offset
+			// can supply the complete narrow value after a write.
+			if (state->low_alias && other->value && other->item->offset == reg->item->offset
+					&& other->item->size >= reg->item->size) {
+				reg->value = mba_narrow (state, other->value, reg->item->size);
+				return reg->value;
+			}
+			modified = true;
 		}
 	}
-	if (!reg->initial) {
-		reg->initial = mba_node (state, (MbaNode){ .op = 'i', .input = reg->item->name });
+	if (modified) {
+		return 0;
 	}
-	reg->value = reg->initial;
+	// Tie low reads to a known full-width input (e.g. eax ^ rax).
+	MbaReg *input = reg;
+	if (state->low_alias && reg->item->size < state->bits) {
+		for (i = 0; i < state->nregs; i++) {
+			const RRegItem *ri = state->regs[i].item;
+			if (ri->type == R_REG_TYPE_GPR && ri->offset == reg->item->offset && ri->size == state->bits) {
+				input = &state->regs[i];
+				break;
+			}
+		}
+	}
+	if (!input->initial) {
+		input->initial = mba_node (state, (MbaNode){ .op = 'i', .input = input->item->name });
+	}
+	reg->value = input == reg? input->initial: mba_narrow (state, input->initial, reg->item->size);
 	return reg->value;
 }
-
-enum {
-	MBA_ASSIGNED = 1,
-	MBA_TEMPORARY = 2
-};
 
 static void mba_write(MbaState *state, MbaReg *reg, ut16 value, bool materialized) {
 	int i;
 	for (i = 0; i < state->nregs; i++) {
 		MbaReg *other = &state->regs[i];
 		if (other != reg && mba_overlap (other->item, reg->item)) {
-			other->known = true;
 			other->value = 0;
 		}
 	}
-	reg->written = reg->known = true;
-	reg->value = mba_word (state, reg->item)? value: 0;
-	state->writes[reg->value] |= materialized? MBA_TEMPORARY: MBA_ASSIGNED;
+	reg->written = true;
+	if (!mba_word (state, reg->item)) {
+		value = 0;
+	} else if (value && reg->item->size < state->bits) {
+		value = mba_narrow (state, value, reg->item->size);
+	}
+	reg->value = value;
+	if (materialized) {
+		state->writes[value] |= MBA_TEMPORARY;
+	}
 }
 
 static bool mba_eval(char op, ut64 a, ut64 b, ut64 *result) {
@@ -190,8 +245,15 @@ static ut16 mba_op(MbaState *state, char op, ut16 a, ut16 b) {
 	}
 	MbaNode n = { .op = op, .a = a, .b = b };
 	// Keep the edges of folded constants for the cost model.
-	if (state->nodes[a].op == 'n' && state->nodes[b].op == 'n' && op != '<' && op != '>') {
-		if (!mba_eval (op, state->nodes[a].literal, state->nodes[b].literal, &n.literal)) {
+	const MbaNode *lhs = &state->nodes[a], *rhs = &state->nodes[b];
+	if ((op == '<' || op == '>') && lhs->op == 'n' && lhs->literal >= 64) {
+		// ESIL saturates logical shifts; it does not mask the shift count.
+		if (state->bits != 64) {
+			return 0;
+		}
+		n.op = 'n';
+	} else if (lhs->op == 'n' && rhs->op == 'n') {
+		if (!mba_eval (op, lhs->literal, rhs->literal, &n.literal)) {
 			return 0;
 		}
 		n.op = 'n';
@@ -1069,15 +1131,12 @@ static ut16 mba_sparse(MbaAlgebra *alg, const MbaState *state, const bool *live,
 			case '<':
 			case '>': {
 				const MbaNode *shift = &state->nodes[n->a];
-				if (shift->op != 'n' || shift->literal >= 64) {
-					return 0;
-				}
-				if (op == '<') {
+				if (shift->op == 'n' && op == '<') {
 					mba_add_form (alg, &p, b, 1ULL << a->constant);
-				} else if (!b->count) {
+				} else if (shift->op == 'n' && !b->count) {
 					p.constant = b->constant >> a->constant;
 				} else {
-					// A logical shift can expose high bits, never distribute it across a carry.
+					// Variable counts and shifts across carries stay exact, opaque atoms.
 					mba_accumulate (alg, &p, (MbaTerm){ mba_atom (alg, raw), alg->mask, 1 });
 					p.columns = true;
 				}
@@ -1179,8 +1238,9 @@ static RStrBuf *mba_solve(const MbaState *state, const bool *live, ut16 root, in
 	if (cost > ops || (cost == ops && !temporary && !state->guarded)) {
 		return NULL;
 	}
-	// Do not trade shifts for multiplies just to inline single-use temporaries.
-	const bool direct = !join && cost == ops && !extend && state->nodes[root].cost == ops;
+	// A raw constant can still have high bits before a terminal low-word copy.
+	// Otherwise avoid trading shifts for multiplies to inline temporaries.
+	const bool direct = !join && cost == ops && !state->zero_extend && state->nodes[root].cost == ops;
 	RStrBuf *out = r_strbuf_new (NULL);
 	if (out && mba_emit (direct? state->nodes: alg.nodes, direct? root: id, out, 0)
 			&& (!extend || r_strbuf_append (out, ",0xffffffff,&"))
@@ -1241,7 +1301,7 @@ static RStrBuf *mba_slice(MbaState *state, ut16 root, const char *reg, const cha
 				while (path > 0 && i < state->ends[path - 1]) {
 					path--;
 				}
-				if (i < state->ends[state->npaths - 1]) {
+				if (i < state->ends[state->npaths - 1] && !(state->writes[i] & MBA_IMPLICIT)) {
 					path_ops[path]++;
 				}
 			}
@@ -1255,8 +1315,8 @@ static RStrBuf *mba_slice(MbaState *state, ut16 root, const char *reg, const cha
 	if (ops >= 2 || state->guarded) {
 		out = mba_solve (state, live, root, inputs, ops, temporary && !state->stack_order, reg, state->npaths > 1);
 	}
-	if (state->guarded && !state->memory && !out) {
-		ut64 constant;
+	if (state->npaths > 1 && !out) {
+		ut64 constant = 0;
 		ut16 id = 0;
 		if (mba_guarded_choice (state, ops, &constant, &id)) {
 			if (!id) {
@@ -1295,17 +1355,7 @@ static RStrBuf *mba_slice(MbaState *state, ut16 root, const char *reg, const cha
 		// Do not let the graph silently select one of two different register results.
 		return r_strbuf_new (expr);
 	}
-	if (out || !state->stack_order || state->memory) {
-		return out;
-	}
-	// The graph cannot reproduce arbitrary stack permutations. If every
-	// assigned value is live, retain the original register-only slice.
-	for (i = 0; i < state->nnodes; i++) {
-		if (state->writes[i] && !live[i]) {
-			return NULL;
-		}
-	}
-	return r_strbuf_new (expr);
+	return out;
 }
 
 typedef struct {
@@ -1314,8 +1364,12 @@ typedef struct {
 	bool constant;
 } MbaOperand;
 
+static ut64 mba_source(const MbaState *state, MbaOperand op) {
+	return op.reg? 1ULL << (op.reg - state->regs): 0;
+}
+
 static ut16 operand_value(MbaState *state, MbaOperand op) {
-	return op.reg? mba_read (state, op.reg): op.value;
+	return op.reg? mba_read (state, &state->regs[op.reg->word]): op.value;
 }
 
 // Only a full-width expression can prove that the entire ESIL guard is zero.
@@ -1325,7 +1379,7 @@ static bool mba_guard(MbaState *state, MbaOperand guard, ut64 *value) {
 		return true;
 	}
 	// An unresolved register is a free input. Do not consult the current arena.
-	const ut16 id = guard.reg? guard.reg->value: guard.value;
+	const ut16 id = guard.reg? state->regs[guard.reg->word].value: guard.value;
 	if (!id || state->bits != 64 || state->budget < id) {
 		return false;
 	}
@@ -1364,6 +1418,7 @@ static bool mba_guard(MbaState *state, MbaOperand guard, ut64 *value) {
 typedef struct {
 	bool skip;
 	bool seen_else;
+	bool conditional;
 } MbaScope;
 
 // A skipped arm changes nesting but not the operand stack. Each unknown
@@ -1373,6 +1428,7 @@ static ut16 mba_path(MbaState *state, MbaReg *target, const char *expr, unsigned
 	int depth = 0, level = 0;
 	MbaScope scopes[MBA_STACK + 1] = {0};
 	RStrs input = r_strs_from (expr);
+
 	while (!r_strs_empty (input) && !state->incomplete) {
 		RStrs token;
 		r_strs_split (input, ',', &token, &input);
@@ -1387,15 +1443,26 @@ static ut16 mba_path(MbaState *state, MbaReg *target, const char *expr, unsigned
 			}
 			state->guarded = true;
 			bool skip = scopes[level].skip;
+			bool conditional = false;
 			if (!skip) {
 				if (!depth) {
 					return 0;
 				}
 				ut64 value;
 				const MbaOperand guard = stack[--depth];
+				if (state->nsteps == MBA_STEPS) {
+					return 0;
+				}
+				MbaStep *step = &state->trace[state->nsteps++];
 				if (mba_guard (state, guard, &value)) {
+					// A later constant may depend on a particular earlier arm.
+					state->partial |= state->nguards != 0;
+					*step = (MbaStep){ .effect = MBA_POP };
 					skip = !value;
 				} else {
+					conditional = true;
+					state->partial |= depth != 0;
+					*step = (MbaStep){ .effect = MBA_IF, .token = token, .reads = mba_source (state, guard) };
 					int branch;
 					for (branch = 0; branch < state->nguards; branch++) {
 						if (state->guards[branch] == token.a) {
@@ -1415,7 +1482,7 @@ static ut16 mba_path(MbaState *state, MbaReg *target, const char *expr, unsigned
 					skip = choices & (1U << branch);
 				}
 			}
-			scopes[++level] = (MbaScope){ .skip = skip };
+			scopes[++level] = (MbaScope){ .skip = skip, .conditional = conditional };
 			continue;
 		}
 		if (ch == '}') {
@@ -1423,8 +1490,16 @@ static ut16 mba_path(MbaState *state, MbaReg *target, const char *expr, unsigned
 				return 0;
 			}
 			if (len == 1) {
+				if (scopes[level].conditional) {
+					if (state->nsteps == MBA_STEPS) {
+						return 0;
+					}
+					state->partial |= depth != 0;
+					state->trace[state->nsteps++] = (MbaStep){ .effect = MBA_END, .token = token };
+				}
 				level--;
 			} else if (r_strs_equals_str (token, "}{") && !scopes[level].seen_else) {
+				state->partial |= scopes[level].conditional;
 				scopes[level].seen_else = true;
 				scopes[level].skip = scopes[level - 1].skip || !scopes[level].skip;
 			} else {
@@ -1435,6 +1510,11 @@ static ut16 mba_path(MbaState *state, MbaReg *target, const char *expr, unsigned
 		if (scopes[level].skip) {
 			continue;
 		}
+		if (state->nsteps == MBA_STEPS) {
+			return 0;
+		}
+		MbaStep *step = &state->trace[state->nsteps++];
+		*step = (MbaStep){ .token = token };
 		const bool wide_mul = r_strs_equals_str (token, "L*");
 		const bool right = r_strs_equals_str (token, ">>") || r_strs_equals_str (token, "LSR");
 		// A low-word projection cannot account for bits shifted down from the high word.
@@ -1446,8 +1526,11 @@ static ut16 mba_path(MbaState *state, MbaReg *target, const char *expr, unsigned
 				return 0;
 			}
 			MbaOperand b = stack[--depth], a = stack[--depth];
+			step->effect = wide_mul? MBA_LONG: supported? MBA_BINARY: MBA_ASSIGN;
+			step->reads = mba_source (state, a);
 			ut16 n = operand_value (state, a);
 			if (supported || compound) {
+				step->reads |= mba_source (state, b);
 				// A projected register value is not an exact ESIL shift count.
 				if (ch == '<' && state->bits == 32 && !a.constant) {
 					n = 0;
@@ -1467,13 +1550,15 @@ static ut16 mba_path(MbaState *state, MbaReg *target, const char *expr, unsigned
 				if (!b.reg) {
 					return 0;
 				}
-				mba_write (state, b.reg, n, !compound && !a.reg);
+				step->dst = b.reg - state->regs;
+				mba_write (state, &state->regs[b.reg->word], n, !compound && !a.reg);
 			}
 			continue;
 		}
 		// These existing ESIL operators affect only the stack and hidden flag
 		// state. Their values are opaque, never used as an assumed constant.
 		if (len == 2 && ch == '$' && strchr ("zpcbos", token.a[1])) {
+			step->effect = MBA_FLAG;
 			int pop = !strchr ("zp", token.a[1]);
 			if (depth < pop || depth - pop == R_ARRAY_SIZE (stack)) {
 				return 0;
@@ -1487,6 +1572,8 @@ static ut16 mba_path(MbaState *state, MbaReg *target, const char *expr, unsigned
 				return 0;
 			}
 			MbaOperand *top = &stack[depth - 1];
+			step->effect = MBA_UNARY;
+			step->reads = mba_source (state, *top);
 			ut64 value;
 			if (mba_guard (state, *top, &value)) {
 				*top = (MbaOperand){ .value = mba_literal (state, !value), .constant = true };
@@ -1499,6 +1586,7 @@ static ut16 mba_path(MbaState *state, MbaReg *target, const char *expr, unsigned
 			if (depth < 2) {
 				return 0;
 			}
+			step->effect = MBA_CMP;
 			depth -= 2;
 			continue;
 		}
@@ -1506,30 +1594,39 @@ static ut16 mba_path(MbaState *state, MbaReg *target, const char *expr, unsigned
 		// two loads, even at the same address; memory aliasing is not analyzed.
 		if (len == 3 && ch == '[' && token.a[2] == ']' && strchr ("12348", token.a[1])) {
 			state->memory = true;
+			step->effect = MBA_LOAD;
 			if (!depth) {
 				return 0;
 			}
+			step->reads = mba_source (state, stack[depth - 1]);
 			stack[depth - 1] = (MbaOperand){0};
 			continue;
 		}
 		if (len == 4 && ch == '=' && token.a[1] == '[' && token.a[3] == ']'
 				&& strchr ("12348", token.a[2])) {
 			state->memory = true;
+			step->effect = MBA_STORE;
 			if (depth < 2) {
 				return 0;
 			}
 			depth -= 2;
+			step->reads = mba_source (state, stack[depth]) | mba_source (state, stack[depth + 1]);
 			continue;
 		}
 		// Unknown pure results may be dropped from the target slice. No control,
 		// memory or potentially trapping division/modulo operation is ignored.
-		if (right || r_strs_equals_str (token, "ASR") || r_strs_equals_str (token, "ROR")
+		if (right || r_strs_equals_str (token, "~") || r_strs_equals_str (token, "ASR")
+				|| r_strs_equals_str (token, "ROR") || r_strs_equals_str (token, "CLZ")
+				|| (ch == '%' && len == 1 && !state->nguards && depth >= 2 && stack[depth - 2].constant
+					&& state->nodes[stack[depth - 2].value].literal)
 				|| r_strs_equals_str (token, "ROL") || r_strs_equals_str (token, "<")
 				|| r_strs_equals_str (token, ">") || r_strs_equals_str (token, "<=")
 				|| r_strs_equals_str (token, ">=")) {
 			if (depth < 2) {
 				return 0;
 			}
+			step->effect = MBA_BINARY;
+			step->reads = mba_source (state, stack[depth - 1]) | mba_source (state, stack[depth - 2]);
 			depth--;
 			stack[depth - 1] = (MbaOperand){0};
 			continue;
@@ -1539,6 +1636,8 @@ static ut16 mba_path(MbaState *state, MbaReg *target, const char *expr, unsigned
 				return 0;
 			}
 			MbaOperand *top = &stack[depth - 1];
+			step->effect = MBA_UNARY;
+			step->reads = mba_source (state, *top);
 			top->value = operand_value (state, *top);
 			top->reg = NULL;
 			continue;
@@ -1546,6 +1645,7 @@ static ut16 mba_path(MbaState *state, MbaReg *target, const char *expr, unsigned
 		if (r_strs_equals_str (token, "SWAP") || r_strs_equals_str (token, "ROT")) {
 			state->stack_order = true;
 			int n = *token.a == 'S'? 2: 3;
+			step->effect = n == 2? MBA_SWAP: MBA_ROT;
 			if (depth < n) {
 				return 0;
 			}
@@ -1561,6 +1661,7 @@ static ut16 mba_path(MbaState *state, MbaReg *target, const char *expr, unsigned
 			if (!depth) {
 				return 0;
 			}
+			step->effect = MBA_POP;
 			depth--;
 			continue;
 		}
@@ -1568,6 +1669,7 @@ static ut16 mba_path(MbaState *state, MbaReg *target, const char *expr, unsigned
 			if (!depth || depth == R_ARRAY_SIZE (stack)) {
 				return 0;
 			}
+			step->effect = MBA_DUP;
 			stack[depth] = stack[depth - 1];
 			depth++;
 			continue;
@@ -1594,29 +1696,168 @@ static ut16 mba_path(MbaState *state, MbaReg *target, const char *expr, unsigned
 		}
 		stack[depth++] = (MbaOperand){ .reg = slot };
 	}
-	if (state->incomplete || depth || level || (!target->written && !state->guarded)) {
+	state->complete = !state->incomplete && !depth && !level;
+	if (!state->complete || (!target->written && !state->guarded)) {
 		return 0;
 	}
 	return mba_read (state, target);
 }
 
-R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *reg) {
-	// The interpreter also splits at semicolons, including inside skipped arms.
-	if (strchr (expr, ';')) {
-		return NULL;
+// A partial overwrite contributes to a wider read without killing the old value.
+static bool mba_needed(const MbaState *state, ut64 *live, const RRegItem *dst) {
+	bool needed = false;
+	ut64 regs = *live;
+	while (regs) {
+		const int j = r_bits_ctz64 (regs);
+		const RRegItem *src = state->regs[j].item;
+		regs &= regs - 1;
+		if (mba_overlap (src, dst)) {
+			needed = true;
+			if (dst->offset <= src->offset && (ut64)dst->offset + dst->size >= (ut64)src->offset + src->size) {
+				*live &= ~(1ULL << j);
+			}
+		}
 	}
-	MbaState state = { .gprs = r_reg_regset_get (regs, R_REG_TYPE_GPR), .nnodes = 1, .budget = MBA_PRODUCTS,
+	return needed;
+}
+
+// Bit zero denotes the top stack slot. Project each instruction onto its live
+// outputs, then demand exactly the operands of the surviving instruction.
+static RStrBuf *mba_fallback(const MbaState *state, const char *expr) {
+	// Only the first replay visits every conditional body. No alternative
+	// arms or stack values crossing an unresolved boundary are allowed.
+	if (!state->complete || state->partial || (state->nguards && state->npaths)) {
+		return r_strbuf_new (expr);
+	}
+	struct {
+		MbaStep *end;
+		ut64 after;
+	} joins[MBA_BRANCH_BITS];
+	int level = 0;
+	ut64 live = 1; // The requested register is always slot zero.
+	ut32 stack = 0;
+	bool memory = false;
+	int i;
+	for (i = state->nsteps - 1; i >= 0; i--) {
+		MbaStep *step = &state->trace[i];
+		const bool top = stack & 1;
+		const unsigned pair = stack & 3;
+		switch (step->effect) {
+		case MBA_VALUE:
+			step->keep = top;
+			stack >>= 1;
+			break;
+		case MBA_END:
+			if (level == MBA_BRANCH_BITS || stack) {
+				return r_strbuf_new (expr);
+			}
+			joins[level].end = step;
+			joins[level++].after = live;
+			break;
+		case MBA_IF:
+			if (!level || stack) {
+				return r_strbuf_new (expr);
+			}
+			// A write in the body cannot kill a dependency on the skipped path.
+			level--;
+			live |= joins[level].after;
+			step->keep = joins[level].end->keep;
+			stack = step->keep;
+			break;
+		case MBA_POP:
+			stack <<= 1;
+			break;
+		case MBA_CMP:
+			stack <<= 2;
+			break;
+		case MBA_FLAG:
+			// old, cur and lastsz can come from different preceding operations.
+			if (top) {
+				return r_strbuf_new (expr);
+			}
+			if (strchr ("zp", step->token.a[1])) {
+				stack >>= 1;
+			}
+			break;
+		case MBA_DUP:
+			step->keep = pair == 3;
+			stack = ((stack >> 2) << 1) | !!pair;
+			break;
+		case MBA_SWAP:
+			step->keep = pair == 3;
+			stack = (stack & ~3U) | (pair >> 1) | (top << 1);
+			break;
+		case MBA_ROT:
+			step->keep = top && (stack & 6);
+			if (step->keep && (stack & 7) != 7) {
+				step->token = r_strs_from ("SWAP");
+			}
+			stack = (stack & ~7U) | ((stack & 6) >> 1) | (top << 2);
+			break;
+		case MBA_LONG:
+			step->keep = pair != 0;
+			if (pair == 1) {
+				step->token = r_strs_from ("*");
+			} else if (pair == 2) {
+				step->token = r_strs_from ("L*,POP");
+			}
+			stack = (stack & ~3U) | (pair? 3: 0);
+			break;
+		case MBA_ASSIGN:
+		case MBA_STORE:
+			// With no address proof, every preceding store may supply a live load.
+			step->keep = step->effect == MBA_STORE? memory: mba_needed (state, &live, state->regs[step->dst].item);
+			stack = (stack << 2) | (step->keep? 3: 0);
+			break;
+		case MBA_BINARY:
+			stack = ((stack >> 1) << 2) | (top? 3: 0);
+			step->keep = top;
+			break;
+		case MBA_LOAD:
+		case MBA_UNARY:
+			memory |= top && step->effect == MBA_LOAD;
+			step->keep = top;
+			break;
+		}
+		if (step->keep) {
+			live |= step->reads;
+			if (level) {
+				joins[level - 1].end->keep = true;
+			}
+		}
+	}
+	if (level || stack) {
+		return r_strbuf_new (expr);
+	}
+	RStrBuf *out = r_strbuf_new (NULL);
+	for (i = 0; i < state->nsteps; i++) {
+		const MbaStep *step = &state->trace[i];
+		if (step->keep && ((r_strbuf_length (out) && !r_strbuf_append (out, ","))
+				|| !r_strbuf_append_n (out, step->token.a, r_strs_len (step->token)))) {
+			r_strbuf_free (out);
+			return r_strbuf_new (expr);
+		}
+	}
+	return out;
+}
+
+R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *reg) {
+	MbaStep trace[MBA_STEPS];
+	MbaState state = { .trace = trace, .gprs = r_reg_regset_get (regs, R_REG_TYPE_GPR), .nnodes = 1, .budget = MBA_PRODUCTS,
 		.low_alias = (regs->endian & R_SYS_ENDIAN_BIG) != R_SYS_ENDIAN_BIG };
 	if (!state.gprs || !state.gprs->ht_regs || !state.gprs->arena) {
 		return NULL;
 	}
 	MbaReg *target = mba_reg (&state, r_strs_from (reg));
-	if (!target || (target->item->size != 32 && target->item->size != 64)
-		|| target->item->type != R_REG_TYPE_GPR || target->item->offset % 8) {
+	if (!target || target->item->type != R_REG_TYPE_GPR || target->item->offset % 8) {
 		return NULL;
 	}
+	// The interpreter also splits at semicolons, including inside skipped arms.
+	if (strchr (expr, ';')) {
+		return r_strbuf_new (expr);
+	}
 	state.zero_extend = mba_final_low_alias (&state, target->item, expr, reg);
-	state.bits = state.zero_extend? 32: target->item->size;
+	state.bits = state.zero_extend || target->item->size == 32? 32: 64;
 	state.mask = r_num_bitmask (state.bits);
 	// Replay only masks not covered by previously visited branch sites.
 	// Constant branches and nested skipped arms do not consume a choice.
@@ -1625,16 +1866,18 @@ R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *
 	while (covered != (1U << MBA_PATHS) - 1) {
 		const unsigned choices = r_bits_ctz32 (~covered);
 		state.decisions = 0;
+		state.complete = false;
+		state.nsteps = 0;
 		state.budget = MBA_PRODUCTS;
 		int i;
 		for (i = 0; i < state.nregs; i++) {
 			MbaReg *r = &state.regs[i];
-			r->known = r->written = false;
+			r->written = false;
 			r->value = 0;
 		}
 		const ut16 value = mba_path (&state, target, expr, choices);
-		if (!value || (state.nguards && state.memory)) {
-			return NULL;
+		if (!value || target->item->size < 32 || (state.nguards && state.memory)) {
+			return mba_fallback (&state, expr);
 		}
 		written |= target->written;
 		state.roots[state.npaths] = value;
@@ -1651,11 +1894,11 @@ R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *
 		}
 		// Every replay must cover at least its own assignment.
 		if (!(covered & (1U << choices))) {
-			return NULL;
+			return r_strbuf_new (expr);
 		}
 	}
 	if (!written) {
-		return state.guarded? r_strbuf_new (""): NULL;
+		return mba_fallback (&state, expr);
 	}
 	ut16 root = state.roots[0];
 	// Compare after the shared suffix. OR combines exact word equalities
@@ -1667,5 +1910,6 @@ R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *
 			return r_strbuf_new (expr);
 		}
 	}
-	return mba_slice (&state, root, reg, expr);
+	RStrBuf *result = mba_slice (&state, root, reg, expr);
+	return result? result: mba_fallback (&state, expr);
 }
