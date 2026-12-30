@@ -1460,7 +1460,7 @@ static bool is_default_local(RAnalVar *var, const char *type) {
 }
 
 // function argument types and names into anal/types
-static void __add_vars_sdb(RCore *core, RAnalFunction *fcn) {
+R_IPI void r_core_anal_update_args(RCore *core, RAnalFunction *fcn) {
 	char *type_name = r_type_func_key (core->anal->sdb_types, fcn->name);
 	const bool declared = type_name != NULL;
 	free (type_name);
@@ -1721,7 +1721,7 @@ static bool aaft_run(AaftState *st, ut64 addr) {
 	r_reg_arena_poke (core->anal->reg, st->arena, st->arena_size);
 	r_esil_set_pc (core->anal->esil, fcn->addr);
 	// type propagation reads arg types from the sdb signature, so retyped vars (afvt) must land there first
-	__add_vars_sdb (core, fcn);
+	r_core_anal_update_args (core, fcn);
 	char *types = aaft_arg_types (core, fcn);
 	RVecAaftCallee callees;
 	RVecAaftCallee_init (&callees);
@@ -1731,14 +1731,14 @@ static bool aaft_run(AaftState *st, ut64 addr) {
 	const bool breaked = r_cons_is_breaked (core->cons);
 	fcn = breaked? NULL: r_anal_get_function_at (core->anal, addr);
 	if (fcn) {
-		__add_vars_sdb (core, fcn);
+		r_core_anal_update_args (core, fcn);
 		AaftCallee *entry;
 		R_VEC_FOREACH (&callees, entry) {
 			RAnalFunction *callee = r_anal_get_function_at (core->anal, entry->addr);
 			char *now = callee? aaft_arg_types (core, callee): NULL;
 			// the call retyped the args of a user callee: its callees and its callers, this one too, read the old ones
 			if (now && strcmp (now, entry->types)) {
-				__add_vars_sdb (core, callee);
+				r_core_anal_update_args (core, callee);
 				aaft_queue_callers (st, callee, AAFT_MAX_THUNKS);
 				// queued last, it runs before its callers read its signature again
 				aaft_queue (st, callee->addr);
@@ -5662,7 +5662,7 @@ R_API void r_core_af(RCore *core, ut64 addr, const char *name, bool anal_calls) 
 			if (core->anal->opt.vars) {
 				r_core_recover_vars (core, fcn, true);
 			}
-			__add_vars_sdb (core, fcn);
+			r_core_anal_update_args (core, fcn);
 		}
 		r_unref (fcn);
 	} else {

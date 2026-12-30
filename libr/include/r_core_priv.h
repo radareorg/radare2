@@ -84,6 +84,7 @@ static inline int r_core_disasm_op_cmp(const RAnalOp *op, const void *value) {
 	return (op->addr > addr) - (op->addr < addr);
 }
 
+R_IPI void r_core_anal_update_args(RCore *core, RAnalFunction *fcn);
 R_IPI R_OWNED char *r_core_anal_golang_apply(RCore *core);
 typedef struct {
 	RCore *core;

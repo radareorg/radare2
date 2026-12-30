@@ -450,3 +450,30 @@ R 0x20  mov eax, dword [arg_18h]
 R 0x0  mov eax, dword [arg_8h]
 EOF
 RUN
+
+NAME=aanr updates cached recovered arguments and preserves declarations
+FILE=malloc://128
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 8b442408e8370000008b442410c3
+wx 8b442408e8170000008b442410c3 @ 0x20
+wx c3 @ 0x40
+af @ 0x40
+af @ 0x20
+af @ 0
+afs int demo(int left, int right) @ 0x20
+aaft
+afsj~{argc}
+afsj @ 0x20~{argc}
+tn 0x40
+aanr
+afsj~{argc}
+afsj @ 0x20~{argc}
+EOF
+EXPECT=<<EOF
+2
+2
+1
+2
+EOF
+RUN

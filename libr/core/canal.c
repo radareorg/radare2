@@ -6778,6 +6778,10 @@ R_API void r_core_anal_propagate_noreturn(RCore *core, ut64 addr) {
 
 				RListIter *fit;
 				r_list_foreach (block_fcns, fit, f) {
+					// A prior aaft may have cached arguments from the chopped path.
+					if (!request_fcn && sdb_const_getf (core->anal->sdb_types, NULL, "func.%s.args", f->name)) {
+						r_core_anal_update_args (core, f);
+					}
 					if (f->addr && !r_bitset_test (done, f->addr) && analyze_noreturn_function (core, f)) {
 						f->attrs |= R_ANAL_FCN_ATTR_NORETURN;
 						r_anal_noreturn_add (core->anal, NULL, f->addr);
