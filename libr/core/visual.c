@@ -3936,14 +3936,14 @@ R_API int r_core_visual_cmd(RCore *core, const char *arg) {
 			}
 			break;
 		}
-		case 'y':
-			if (core->print->ocur == -1) {
-				r_core_yank (core, core->addr + core->print->cur, 1);
-			} else {
-				r_core_yank (core, core->addr + ((core->print->ocur < core->print->cur) ?
-					core->print->ocur: core->print->cur), R_ABS (core->print->cur - core->print->ocur) + 1);
+		case 'y': {
+			const int cur = core->print->cur;
+			const int ocur = core->print->ocur == -1? cur: core->print->ocur;
+			if (!r_core_yank (core, core->addr + R_MIN (cur, ocur), R_ABS (cur - ocur) + 1)) {
+				r_cons_any_key (core->cons, NULL);
 			}
 			break;
+		}
 		case 'Y':
 			if (!r_core_yank_paste (core, core->addr + core->print->cur, 0)) {
 				r_cons_print (core->cons, "Cannot paste, clipboard is empty.\n");
