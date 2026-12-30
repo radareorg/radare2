@@ -799,6 +799,23 @@ R_API RList *r_anal_preludes(RAnal *anal) {
 	return NULL;
 }
 
+// Match the same repeating mask as the keyword search used by aap.
+static bool match_prelude(const RSearchKeyword *kw, const ut8 *data, int len) {
+	if (!kw || kw->keyword_length > len) {
+		return false;
+	}
+	if (!kw->binmask_length) {
+		return !memcmp (data, kw->bin_keyword, kw->keyword_length);
+	}
+	int i;
+	for (i = 0; i < kw->keyword_length; i++) {
+		if ((data[i] ^ kw->bin_keyword[i]) & kw->bin_binmask[i % kw->binmask_length]) {
+			return false;
+		}
+	}
+	return true;
+}
+
 R_API bool r_anal_is_prelude(RAnal *anal, ut64 addr, const ut8 *data, int len) {
 	R_RETURN_VAL_IF_FAIL (anal, false);
 	if (addr == UT64_MAX) {
@@ -835,8 +852,7 @@ R_API bool r_anal_is_prelude(RAnal *anal, ut64 addr, const ut8 *data, int len) {
 		RSearchKeyword *kw;
 		RListIter *iter;
 		r_list_foreach (l, iter, kw) {
-			int ks = kw->keyword_length;
-			if (len >= ks && !memcmp (data, kw->bin_keyword, ks)) {
+			if (match_prelude (kw, data, len)) {
 				r_list_free (l);
 				free (owned);
 				return true;

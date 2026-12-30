@@ -1882,3 +1882,22 @@ EXPECT=<<EOF
 {"operands":[{"type":"sysreg","value":"primask"},{"type":"reg","value":"r4"}]}
 EOF
 RUN
+
+NAME=Thumb tail jump respects wildcard and fixed prelude bits
+FILE=malloc://128
+ARGS=-a arm -b 16
+CMDS=<<END
+wx 02e0
+wx 38b538bd @8
+wx 02e0 @32
+wx 39b538bd @40
+af
+af @32
+afl
+END
+EXPECT=<<END
+0x00000008    1      4 fcn.00000008
+0x00000000    1      2 fcn.00000000
+0x00000020    2      6 fcn.00000020
+END
+RUN
