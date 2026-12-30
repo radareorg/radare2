@@ -46,7 +46,10 @@ ad "sipush -1" 11ffff
 ad "sipush -32768" 118000
 ad "sipush 32767" 117fff
 ad "ldc #255" 12ff
-ad "iinc 1 255" 8401ff
+a "iinc 1 255" 8401ff
+ad "iinc 1 -1" 8401ff
+ad "iinc 255 -128" 84ff80
+ad "iinc 128 127" 84807f
 a "goto 0x7fff" a77fff
 ad "goto 0x0110" a70010 0x100
 ad "jsr 0x0110" a80010 0x100

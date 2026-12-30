@@ -540,8 +540,8 @@ irem
 istore_2
 iload_2
 tableswitch default: 0x002a
-iinc 2 254
-iinc 2 255
+iinc 2 -2
+iinc 2 -1
 iconst_0
 istore_1
 iload_1

@@ -52,8 +52,6 @@ R_API int java_print_opcode(RBinJavaObj *obj, ut64 addr, int idx, const ut8 *byt
 		return -1;
 	}
 	char *arg = NULL;
-	ut32 val_one = 0;
-	ut32 val_two = 0;
 	ut8 op_byte = JAVA_OPS[idx].byte;
 	switch (op_byte) {
 	case 0x10: // "bipush"
@@ -116,9 +114,7 @@ R_API int java_print_opcode(RBinJavaObj *obj, ut64 addr, int idx, const ut8 *byt
 		return -1;
 	case 0x84: // iinc
 		if (len > 2) {
-			val_one = (ut32)bytes[1];
-			val_two = (ut32)bytes[2];
-			snprintf (output, outlen, "%s %d %d", JAVA_OPS[idx].name, val_one, val_two);
+			snprintf (output, outlen, "%s %u %d", JAVA_OPS[idx].name, (unsigned)bytes[1], (st8)bytes[2]);
 			output[outlen - 1] = 0;
 			return JAVA_OPS[idx].size;
 		}
