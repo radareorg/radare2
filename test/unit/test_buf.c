@@ -172,6 +172,22 @@ static bool test_r_buf_bytes(void) {
 	mu_end;
 }
 
+static bool test_r_buf_mmap_empty(void) {
+	char *filename = "r2-XXXXXX";
+	int fd = r_file_mkstemp ("", &filename);
+	mu_assert_neq ((long long)fd, -1LL, "mkstemp failed...");
+	close (fd);
+
+	RBuffer *b = r_buf_new_mmap (filename, R_PERM_R);
+	mu_assert_notnull (b, "empty file is opened");
+	mu_assert_eq (r_buf_size (b), 0, "empty file has no bytes");
+
+	r_unref (b);
+	unlink (filename);
+	free (filename);
+	mu_end;
+}
+
 static bool test_r_buf_mmap(void) {
 	char *filename = "r2-XXXXXX";
 	const char content[] = "Something To\nSay Here..";
@@ -462,6 +478,7 @@ int all_tests(void) {
 	mu_run_test (test_r_buf_cache);
 	mu_run_test (test_r_buf_bytes);
 	mu_run_test (test_r_buf_mmap);
+	mu_run_test (test_r_buf_mmap_empty);
 	mu_run_test (test_r_buf_with_buf);
 	mu_run_test (test_r_buf_slice);
 	mu_run_test (test_r_buf_file);

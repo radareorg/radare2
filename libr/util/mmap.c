@@ -324,6 +324,8 @@ static bool r_file_mmap_windows(RMmap *m, const char *file) {
 	LPTSTR file_ = r_sys_conv_utf8_to_win (file);
 	bool success = false;
 
+	m->fm = INVALID_HANDLE_VALUE;
+	m->buf = NULL;
 	m->fh = CreateFile (file_, GENERIC_READ | (m->rw ? GENERIC_WRITE : 0),
 		FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
 		OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
@@ -331,8 +333,14 @@ static bool r_file_mmap_windows(RMmap *m, const char *file) {
 		r_sys_perror ("CreateFile");
 		goto err_r_file_mmap_windows;
 	}
+	if (m->len == 0) {
+		// empty files cannot be mapped on windows
+		success = true;
+		goto err_r_file_mmap_windows;
+	}
 	m->fm = CreateFileMapping (m->fh, NULL, PAGE_READONLY, 0, 0, NULL);
 	if (!m->fm) {
+		m->fm = INVALID_HANDLE_VALUE;
 		r_sys_perror ("CreateFileMapping");
 		goto err_r_file_mmap_windows;
 
@@ -341,10 +349,12 @@ static bool r_file_mmap_windows(RMmap *m, const char *file) {
 	success = true;
 err_r_file_mmap_windows:
 	if (!success) {
+		// the caller owns m
 		if (m->fh != INVALID_HANDLE_VALUE) {
 			CloseHandle (m->fh);
+			m->fh = INVALID_HANDLE_VALUE;
 		}
-		R_FREE (m);
+		m->len = 0;
 	}
 	free (file_);
 	return success;
@@ -358,7 +368,7 @@ static bool file_mmap_other(RMmap *m) {
 		read (m->fd, m->buf, m->len);
 		return true;
 	}
-	R_FREE (m);
+	R_FREE (m->buf);
 	return false;
 }
 #endif
@@ -418,6 +428,7 @@ R_API RMmap *r_file_mmap(const char *file, bool rw, ut64 base) {
 	res = file_mmap_other (m);
 #endif
 	if (!res) {
+		free (m->filename);
 		free (m);
 		m = NULL;
 	}
