@@ -1015,9 +1015,9 @@ static char *fmt_struct_union(Sdb *TDB, char *var, bool is_typedef) {
 				}
 				if (skip_bytes > 0) {
 					r_strbuf_appendf (fmt_sb, "[%d].", skip_bytes);
-					current_offset += skip_bytes;
+					current_offset = is_union? R_MAX (current_offset, (ut64)skip_bytes): current_offset + skip_bytes;
 				}
-			} else if (isfp) {
+			} else if (isfp || (elements > 0 && r_str_startswith (base_type, "char *"))) {
 				if (elements > 0) {
 					r_strbuf_appendf (fmt_sb, "[%d]", elements);
 				}

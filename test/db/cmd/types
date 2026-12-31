@@ -3992,6 +3992,81 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=tp reads the member after a padded union with a hidden member
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+'tk Un=union
+'tk union.Un=a,b
+'tk union.Un.a=int,0,0
+'tk union.Un.b=int,0,0
+'tk union.Un.b.@.visibility=hidden
+'tk type.Un.size=64
+'tk Out=struct
+'tk struct.Out=u,after
+'tk struct.Out.u=union Un,0,0
+'tk struct.Out.after=int,8,0
+'tk type.Out.size=96
+wv4 0x11 @ 0
+wv4 0x22 @ 8
+ts Un
+tp Out~0x
+EOF
+EXPECT=<<EOF
+'pf 0d[4].[8]. a
+   a : 0x00000000 = 0x00000011
+ after : 0x00000008 = 0x00000022
+EOF
+RUN
+
+NAME=tp reads the members after arrays of char pointers (32 bits)
+FILE=malloc://512
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+'td struct Names { char *names[3]; int after; char **lists[2]; int last; char *one; };
+wv4 0x100 @ 0
+wv4 0x110 @ 4
+wv4 0x120 @ 8
+wv4 0x1234 @ 12
+wv4 0x130 @ 16
+wv4 0x140 @ 20
+wv4 0x5678 @ 24
+ts Names
+tp Names~!one
+EOF
+EXPECT=<<EOF
+'pf [3]pd[2]pdz names after lists last one
+ names : 0x00000000 = [ 0x00000100, 0x00000110, 0x00000120 ]
+ after : 0x0000000c = 0x00001234
+ lists : 0x00000010 = [ 0x00000130, 0x00000140 ]
+  last : 0x00000018 = 0x00005678
+EOF
+RUN
+
+NAME=tp reads the members after arrays of char pointers (64 bits)
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+'td struct Names { char *names[3]; int after; char **lists[2]; int last; char *one; };
+wv8 0x100 @ 0
+wv8 0x110 @ 8
+wv8 0x120 @ 16
+wv4 0x1234 @ 24
+wv8 0x130 @ 32
+wv8 0x140 @ 40
+wv4 0x5678 @ 48
+ts Names
+tp Names~!one
+EOF
+EXPECT=<<EOF
+'pf [3]pd[4].[2]pd[4].z names after lists last one
+ names : 0x00000000 = (qword)[ 0x0000000000000100, 0x0000000000000110, 0x0000000000000120 ]
+ after : 0x00000018 = 0x00001234
+ lists : 0x00000020 = (qword)[ 0x0000000000000130, 0x0000000000000140 ]
+  last : 0x00000030 = 0x00005678
+EOF
+RUN
+
 NAME=comma member type resolves for sizeof and pf format
 FILE=malloc://512
 CMDS=<<EOF
