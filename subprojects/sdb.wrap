@@ -1,5 +1,5 @@
 [wrap-git]
 url = https://github.com/radareorg/sdb.git
-revision = 2.6.6
+revision = cef6835dc23239561d4735f5df8a17d419bf3c10
 directory = sdb
 depth = 1
