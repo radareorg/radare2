@@ -76,6 +76,35 @@ static bool init(RArchSession *s) {
 	return true;
 }
 
+// compare and branch or branch on count/index, all of them pc-relative
+static bool is_cond_branch_relative(const ut8 *buf) {
+	switch (buf[0]) {
+	case 0x84: // brxh
+	case 0x85: // brxle
+		return true;
+	case 0xa7: // brct, brctg
+		return (buf[1] & 0xf) == 6 || (buf[1] & 0xf) == 7;
+	case 0xcc: // brcth
+		return (buf[1] & 0xf) == 6;
+	case 0xec:
+		switch (buf[5]) {
+		case 0x44: // brxhg
+		case 0x45: // brxlg
+		case 0x64: // cgrj
+		case 0x65: // clgrj
+		case 0x76: // crj
+		case 0x77: // clrj
+		case 0x7c: // cgij
+		case 0x7d: // clgij
+		case 0x7e: // cij
+		case 0x7f: // clij
+			return true;
+		}
+		break;
+	}
+	return false;
+}
+
 static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	CapstonePluginData *cpd = (CapstonePluginData*)a->data;
 	csh handle = r2cs_handle (a, cpd);
@@ -117,6 +146,13 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 		op->type = R_ANAL_OP_TYPE_ILL;
 		op->size = 2;
 		return false;
+	}
+	if (is_cond_branch_relative (buf)) {
+		// the target is always the last operand
+		op->type = R_ANAL_OP_TYPE_CJMP;
+		op->jump = INSOP (insn->detail->sysz.op_count - 1).imm;
+		op->fail = addr + op->size;
+		return true;
 	}
 	switch (insn->id) {
 #if CS_API_MAJOR >= 5
@@ -237,26 +273,7 @@ static bool decode(RArchSession *a, RAnalOp *op, RArchDecodeMask mask) {
 	case SYSZ_INS_BNOR:
 	case SYSZ_INS_BOR:
 	case SYSZ_INS_BRAS:
-	case SYSZ_INS_BRCT:
-	case SYSZ_INS_BRCTG:
 		op->type = R_ANAL_OP_TYPE_CJMP;
-		break;
-	case SYSZ_INS_CLRJLE:
-	// case SYSZ_INS_CLRJGE:
-	case SYSZ_INS_CLRJE:
-	case SYSZ_INS_CLRJNE:
-	case SYSZ_INS_CLRJNLE:
-	case SYSZ_INS_CLRJNLH:
-	case SYSZ_INS_CLRJHE:
-	case SYSZ_INS_CLRJL:
-	case SYSZ_INS_CLRJLH:
-	case SYSZ_INS_CLGIJLE:
-	case SYSZ_INS_CLGIJH:
-	case SYSZ_INS_CGIJE:
-	case SYSZ_INS_CGRJE:
-		op->type = R_ANAL_OP_TYPE_CJMP;
-		op->jump = INSOP (2).imm;
-		op->fail = addr + op->size;
 		break;
 	case SYSZ_INS_JE:
 #if CS_NEXT_VERSION < 6
