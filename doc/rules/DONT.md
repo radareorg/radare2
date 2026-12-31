@@ -12,6 +12,8 @@ See [MUST.md](MUST.md) for the review guide.
 - Avoid chains of wrappers that only forward arguments or split one
   cleanup operation across several functions. Keep the owner of each
   resource and the path for reporting errors easy to follow.
+- Avoid converting NULL to an empty string when the absence of a value
+  lets you skip the operation entirely.
 
 ## C and portability
 

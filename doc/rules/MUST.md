@@ -12,6 +12,8 @@ for conventions, and [DONT.md](DONT.md) for review pitfalls.
   a private helper for shared logic or a long command `case`, and keep
   unrelated edits out of the patch. Prefer a smaller implementation when it
   preserves behavior and readability.
+- Before adding a formatting helper, check whether you can reuse an existing
+  formatter and post-process just the text it appends.
 - Keep helpers `static` in a file or `R_IPI` within a library. For a small
   helper shared across libraries, consider `static inline` in a private
   header that the build does not install. Use accessors, plugin wrappers,
@@ -116,6 +118,9 @@ for conventions, and [DONT.md](DONT.md) for review pitfalls.
 - Batch bounded lists into an RStrBuf or PJ. Write a nonempty buffer
   once with `r_cons_write` and its known byte length. Preserve streaming
   when output is large or interactive.
+- Keep trusted formatting separate from untrusted data when filtering output.
+  Avoid parsing format strings to distinguish intentional delimiters from
+  input characters.
 - Centralize script serialization. For one raw r2 command per line,
   [`append_cmdf`](../../libr/util/cmd_priv.h) adds the leading quote,
   replaces embedded line breaks with spaces, and appends a newline.
