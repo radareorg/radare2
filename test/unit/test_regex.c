@@ -434,6 +434,15 @@ static int test_match_list_empty(void) {
 	mu_assert_eq (r_list_length (list), 4, "empty matches must not loop forever");
 	mu_assert_streq ((const char *)r_list_get_n (list, 0), "", "empty match before a");
 	mu_assert_streq ((const char *)r_list_get_n (list, 1), "bb", "non-empty match");
+	mu_assert_streq ((const char *)r_list_get_n (list, 2), "", "empty match before c");
+	mu_assert_streq ((const char *)r_list_get_n (list, 3), "", "empty match at the end");
+	r_list_free (list);
+
+	list = r_regex_match_list (rx, "abb");
+	mu_assert_eq (r_list_length (list), 3, "match reaching the end of the text");
+	mu_assert_streq ((const char *)r_list_get_n (list, 0), "", "empty match before a");
+	mu_assert_streq ((const char *)r_list_get_n (list, 1), "bb", "non-empty match at the end");
+	mu_assert_streq ((const char *)r_list_get_n (list, 2), "", "empty match after bb");
 	r_list_free (list);
 
 	list = r_regex_match_list (rx, "");

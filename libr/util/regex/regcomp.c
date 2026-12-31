@@ -157,7 +157,7 @@ R_API RList *r_regex_match_list(RRegex *rx, const char *text) {
 		size_t entry_len = match.rm_eo - match.rm_so;
 		char *entry = r_str_ndup (text + match.rm_so, entry_len);
 		r_list_append (list, entry);
-		if (match.rm_eo >= text_len) {
+		if (!entry_len && match.rm_eo >= text_len) {
 			break;
 		}
 		/* Update the boundaries for R_REGEX_STARTEND, always moving forward on empty matches */
@@ -1055,7 +1055,10 @@ special(struct parse *p, int ch) {
 	char c;
 	switch (ch) {
 	case 'x':
-		REQUIRE (MORE (), R_REGEX_EESCAPE);
+		if (!MORE ()) {
+			SETERROR (R_REGEX_EESCAPE);
+			return;
+		}
 		digits[0] = GETNEXT ();
 		if (MORE ()) {
 			digits[1] = GETNEXT ();
