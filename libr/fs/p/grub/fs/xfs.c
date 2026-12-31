@@ -560,7 +560,7 @@ grub_xfs_iterate_dir(grub_fshelp_node_t dir,
 				/* The header is skipped, the first direntry is stored
 				from byte 16.  */
 				int pos = 16;
-				int entries;
+				grub_uint32_t entries;
 				int tail_start = (dirblk_size - sizeof (struct grub_xfs_dirblock_tail));
 
 				struct grub_xfs_dirblock_tail *tail;
@@ -585,12 +585,15 @@ grub_xfs_iterate_dir(grub_fshelp_node_t dir,
 					}
 					continue;
 				}
-				if (grub_be_to_cpu32 (tail->leaf_stale) > grub_be_to_cpu32 (tail->leaf_count)) {
+				// live entries cannot outnumber the bytes in the block,
+				// this also keeps the count out of signed overflow range
+				if (grub_be_to_cpu32 (tail->leaf_stale) > grub_be_to_cpu32 (tail->leaf_count)
+					|| grub_be_to_cpu32 (tail->leaf_count) - grub_be_to_cpu32 (tail->leaf_stale) > (grub_uint32_t)dirblk_size) {
 					grub_error (GRUB_ERR_BAD_FS, "invalid XFS directory leaf count");
 					grub_free (dirblock);
 					return 0;
 				}
-				entries = (grub_be_to_cpu32 (tail->leaf_count) - grub_be_to_cpu32 (tail->leaf_stale));
+				entries = grub_be_to_cpu32 (tail->leaf_count) - grub_be_to_cpu32 (tail->leaf_stale);
 
 				/* Iterate over all entries within this block.  */
 				while (pos < (dirblk_size - (int)sizeof (struct grub_xfs_dir2_entry))) {
@@ -633,7 +636,9 @@ grub_xfs_iterate_dir(grub_fshelp_node_t dir,
 
 					/* Check if last direntry in this block is
 					reached.  */
-					entries--;
+					if (entries > 0) {
+						entries--;
+					}
 					if (!entries) {
 						break;
 					}

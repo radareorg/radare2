@@ -106,22 +106,42 @@ struct grub_minix_data {
 static grub_err_t grub_minix_find_file(struct grub_minix_data *data,
 	const char *path);
 
-/* Read the block pointer in ZONE, on the offset NUM.  */
-static int
-grub_get_indir(int zone, int num, struct grub_minix_data *data) {
+/* Zone numbers come from on-disk fields, up to 32 bits wide in
+version 2.  Shift them in disk-address (64 bit) arithmetic so a
+large zone cannot overflow a signed int, and reject zones past the
+end of the disk when its size is known.  The mount-time cap on
+log2_zone_size keeps the shift itself in range.  */
+static grub_disk_addr_t
+grub_minix_zone_sector(struct grub_minix_data *data, grub_uint32_t zone) {
 	struct grub_minix_sblock *sblock = &data->sblock;
+	grub_disk_addr_t sector = (grub_disk_addr_t)zone << GRUB_MINIX_LOG2_ZONESZ;
+	if (data->disk->total_sectors && data->disk->total_sectors != GRUB_ULONG_MAX
+		&& sector >= data->disk->total_sectors) {
+		grub_error (GRUB_ERR_OUT_OF_RANGE, "minix zone out of disk");
+		return (grub_disk_addr_t)-1;
+	}
+	return sector;
+}
+
+/* Read the block pointer in ZONE, on the offset NUM.  */
+static grub_uint32_t
+grub_get_indir(grub_uint32_t zone, unsigned int num, struct grub_minix_data *data) {
+	grub_disk_addr_t sector = grub_minix_zone_sector (data, zone);
+	if (sector == (grub_disk_addr_t)-1) {
+		return 0;
+	}
 	if (data->version == 1) {
-		grub_uint16_t indir16;
+		grub_uint16_t indir16 = 0;
 		grub_disk_read (data->disk,
-			zone << GRUB_MINIX_LOG2_ZONESZ,
+			sector,
 			sizeof (grub_uint16_t) * num,
 			sizeof (grub_uint16_t),
 			(char *)&indir16);
 		return grub_le_to_cpu16 (indir16);
 	} else {
-		grub_uint32_t indir32;
+		grub_uint32_t indir32 = 0;
 		grub_disk_read (data->disk,
-			zone << GRUB_MINIX_LOG2_ZONESZ,
+			sector,
 			sizeof (grub_uint32_t) * num,
 			sizeof (grub_uint32_t),
 			(char *)&indir32);
@@ -129,10 +149,10 @@ grub_get_indir(int zone, int num, struct grub_minix_data *data) {
 	}
 }
 
-static int
+static grub_uint32_t
 grub_minix_get_file_block(struct grub_minix_data *data, unsigned int blk) {
 	struct grub_minix_sblock *sblock = &data->sblock;
-	int indir;
+	grub_uint32_t indir;
 
 	/* Direct block.  */
 	if (blk < 7) {
@@ -176,7 +196,6 @@ grub_minix_read_file(struct grub_minix_data *data,
 	int pos,
 	grub_disk_addr_t len,
 	char *buf) {
-	struct grub_minix_sblock *sblock = &data->sblock;
 	int i;
 	int blockcnt;
 
@@ -193,7 +212,8 @@ grub_minix_read_file(struct grub_minix_data *data,
 	blockcnt = (len + pos + GRUB_MINIX_BSIZE - 1) / GRUB_MINIX_BSIZE;
 
 	for (i = pos / GRUB_MINIX_BSIZE; i < blockcnt; i++) {
-		int blknr;
+		grub_uint32_t blknr;
+		grub_disk_addr_t sector;
 		int blockoff = pos % GRUB_MINIX_BSIZE;
 		int blockend = GRUB_MINIX_BSIZE;
 
@@ -219,9 +239,13 @@ grub_minix_read_file(struct grub_minix_data *data,
 			blockend -= skipfirst;
 		}
 
+		sector = grub_minix_zone_sector (data, blknr);
+		if (sector == (grub_disk_addr_t)-1) {
+			return -1;
+		}
 		data->disk->read_hook = read_hook;
 		data->disk->closure = closure;
-		grub_disk_read (data->disk, blknr << GRUB_MINIX_LOG2_ZONESZ, skipfirst, blockend, buf);
+		grub_disk_read (data->disk, sector, skipfirst, blockend, buf);
 
 		data->disk->read_hook = 0;
 		if (grub_errno) {
