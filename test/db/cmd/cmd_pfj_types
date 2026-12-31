@@ -79,6 +79,70 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=pfj indexed field access skips unselected fields
+FILE=malloc://32
+CMDS=<<EOF
+wx 0000803f20402a
+pf.foo fgb x y tag
+pfj.foo.tag
+pfj.foo.x
+pfj.foo.y
+EOF
+EXPECT=<<EOF
+[{"name":"x","type":"f","offset":0},{"name":"y","type":"g","offset":4},{"name":"tag","type":"b","offset":6,"value":42}]
+[{"name":"x","type":"f","offset":0,"value":1.000000},{"name":"y","type":"g","offset":4},{"name":"tag","type":"b","offset":6}]
+[{"name":"x","type":"f","offset":0},{"name":"y","type":"g","offset":4,"value":2.500000},{"name":"tag","type":"b","offset":6}]
+EOF
+RUN
+
+NAME=pfj indexed field access skips unselected double fields
+FILE=malloc://32
+CMDS=<<EOF
+wx 0000000000000c402a
+pf.foo Fb d tag
+pfj.foo.tag
+pfj.foo.d
+EOF
+EXPECT=<<EOF
+[{"name":"d","type":"F","offset":0},{"name":"tag","type":"b","offset":8,"value":42}]
+[{"name":"d","type":"F","offset":0,"value":3.500},{"name":"tag","type":"b","offset":8}]
+EOF
+RUN
+
+NAME=pfj indexed array access
+FILE=malloc://96
+CMDS=<<EOF
+wx 2a000100ffff @ 0x0
+wx 2a000000000000005500000000000000 @ 0x10
+wx 0000000000ca9a3b @ 0x30
+wx 0000803f0000c07f0000807f000080ff @ 0x40
+pf.wfmt [3]w a
+pf.qfmt [2]q b
+pf.tfmt [2]t c
+pf.ffmt [4]f d
+pfj.wfmt.a[0] @ 0x0
+pfj.wfmt.a[1] @ 0x0
+pfj.wfmt.a[2] @ 0x0
+pfj.qfmt.b[0] @ 0x10
+pfj.qfmt.b[1] @ 0x10
+pfj.tfmt.c[0] @ 0x30
+pfj.tfmt.c[1] @ 0x30
+pfj.ffmt.d[1] @ 0x40
+pfj.ffmt.d[2] @ 0x40
+EOF
+EXPECT=<<EOF
+[{"name":"a","type":"w","offset":0,"values":[42]}]
+[{"name":"a","type":"w","offset":0,"values":[1]}]
+[{"name":"a","type":"w","offset":0,"values":[65535]}]
+[{"name":"b","type":"q","offset":16,"values":[42]}]
+[{"name":"b","type":"q","offset":16,"values":[85]}]
+[{"name":"c","type":"t","offset":48,"values":["Thu Jan  1 00:00:00 1970"]}]
+[{"name":"c","type":"t","offset":48,"values":["Sun Sep  9 01:46:40 2001"]}]
+[{"name":"d","type":"f","offset":64,"values":["NaN"]}]
+[{"name":"d","type":"f","offset":64,"values":["Infinity"]}]
+EOF
+RUN
+
 NAME=pfc time and word arrays
 FILE=malloc://32
 CMDS=<<EOF
