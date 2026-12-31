@@ -93,6 +93,7 @@ if get_option('enable_tests')
     'rbtree',
     'native_reg',
     'reg',
+    'regex',
     'search',
     'seek_history',
     'sign',
