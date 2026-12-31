@@ -1343,6 +1343,28 @@ bool test_r_str_unescape(void) {
 	mu_end;
 }
 
+bool test_r_str_escape_ansi(void) {
+	char *s = r_str_escape ("\x1b[31mred\x1b[0m\n");
+	mu_assert_streq (s, "red\\n", "color codes removed");
+	free (s);
+	s = r_str_escape ("\x1b[Kfoo bar");
+	mu_assert_streq (s, "foo bar", "text after an erase line sequence kept");
+	free (s);
+	s = r_str_escape ("\x1b[2Jtop\x1b[Hhome");
+	mu_assert_streq (s, "tophome", "text after clear screen and cursor home kept");
+	free (s);
+	s = r_str_escape ("\x1b]8;;https://example.com\alink\x1b]8;;\x1b\\");
+	mu_assert_streq (s, "link", "hyperlink sequences removed");
+	free (s);
+	s = r_str_escape ("a\x1b[31");
+	mu_assert_streq (s, "a", "unterminated sequence removed");
+	free (s);
+	s = r_str_escape_latin1 ("\x1b[31mred\x1b[0m\x1b[Kx", false, true, true);
+	mu_assert_streq (s, "\x1b[31mred\x1b[0mx", "color codes kept, erase line removed");
+	free (s);
+	mu_end;
+}
+
 bool test_r_str_newf(void) {
 	char *a = r_str_newf ("hello");
 	mu_assert_streq (a, "hello", "oops");
@@ -1909,6 +1931,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_name_utf8);
 	mu_run_test (test_r_str_escape_sh);
 	mu_run_test (test_r_str_unescape);
+	mu_run_test (test_r_str_escape_ansi);
 	mu_run_test (test_r_str_constpool);
 	mu_run_test (test_r_str_format_msvc_argv);
 	mu_run_test (test_r_str_str_xy);
