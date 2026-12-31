@@ -3,6 +3,7 @@
 #if R_INCLUDE_BEGIN
 
 #include <r_anal_priv.h>
+#include "../anal/c2/layout.h"
 
 // clang-format off
 
@@ -859,6 +860,7 @@ static void print_struct_union_in_c_format(RCore *core, Sdb *TDB, SdbForeachCall
 	bool match = false;
 	const int ptr_size = R_MAX (1, r_anal_type_word_bits (core->anal) / 8);
 
+	KVCLayoutContext target = kvc_layout_context (core->anal, ptr_size);
 	RStrBuf *sb = r_strbuf_new ("");
 
 	ls_foreach (l, iter, kv) {
@@ -887,14 +889,9 @@ static void print_struct_union_in_c_format(RCore *core, Sdb *TDB, SdbForeachCall
 				char *val = r_type_get_member (TDB, var2, &moff, &arrnum);
 				if (val) {
 					if (is_struct) {
-						// function-pointer members store a func alias as their type; the parser lays them out as pointers
-						const char *tv = sdb_const_get (TDB, val, 0);
-						const bool is_fptr = tv && !strcmp (tv, "func");
-						const int av = is_fptr? ptr_size: r_anal_cparse_typealign (val, ptr_size);
-						ut64 natural = run;
-						if (av > 1 && (natural % av)) {
-							natural += av - (natural % av);
-						}
+						KVCLayout field = kvc_member_layout (&target, val, 0);
+						const int av = field.align;
+						const ut64 natural = kvc_align_size (run, av);
 						// pad only gaps that natural alignment cannot reproduce on re-parse
 						if (moff > run && moff != natural && !(moff % av)) {
 							if (multiline) {
@@ -904,8 +901,11 @@ static void print_struct_union_in_c_format(RCore *core, Sdb *TDB, SdbForeachCall
 								space = " ";
 							}
 						}
-						const ut64 mb = is_fptr? ptr_size: r_anal_cparse_typesize (val, arrnum > 0? arrnum: 1, ptr_size);
-						run = R_MAX (run, moff + mb); // monotonic: overlapping members never force a pad
+						ut64 end;
+						if (!r_mul_overflow (field.size, (ut64)R_MAX (1, arrnum), &end)
+								&& !r_add_overflow (moff, end, &end)) {
+							run = R_MAX (run, end);
+						}
 					}
 					// Check for metadata attributes for this field
 					RStrBuf *attrs_sb = r_strbuf_new ("");
@@ -959,6 +959,7 @@ static void print_struct_union_in_c_format(RCore *core, Sdb *TDB, SdbForeachCall
 			break;
 		}
 	}
+	ht_pp_free (target.layouts);
 	char *s = r_strbuf_drain (sb);
 	r_cons_print (core->cons, s);
 	free (s);

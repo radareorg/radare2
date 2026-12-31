@@ -1632,6 +1632,8 @@ tk~struct.User.
 tk~struct.Ops.
 tk~union.Val.
 tss User
+tss Ops
+tss Val
 EOF
 EXPECT=<<EOF
 struct.User.id=int,16,0
@@ -1644,6 +1646,120 @@ struct.Ops.s=short,16,3
 union.Val.i=int,0,0
 union.Val.raw=char,0,16
 32
+28
+16
+EOF
+RUN
+
+NAME=td packed typedefs keep callback attributes in the union
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+'td typedef int (*Hook)(int); typedef union Hooks __attribute__((packed)) { Hook cb __attribute__((aligned(8))); int (*fp)(int) __attribute__((aligned(8))); } Hooks;
+'td typedef struct __attribute__((packed)) { char c; char* p; int z; } PackedOps;
+'td struct HookTable { char c; Hook slots [2] [3]; char z; };
+tk~union.Hooks.
+tk~struct.Hooks.
+tk func.Hooks.fp.ret
+tk func.Hook.ret
+tss Hook
+tk~struct.HookTable.
+tk~struct.PackedOps.
+EOF
+EXPECT=<<EOF
+union.Hooks.@.packed=true
+union.Hooks.cb=Hook,0,0
+union.Hooks.cb.@.aligned=8
+union.Hooks.fp=Hooks.fp,0,0
+union.Hooks.fp.@.aligned=8
+int
+int
+8
+struct.HookTable.c=char,0,0
+struct.HookTable.slots=Hook,8,6
+struct.HookTable.z=char,56,0
+struct.PackedOps.@.packed=true
+struct.PackedOps.c=char,0,0
+struct.PackedOps.p=char *,1,0
+struct.PackedOps.z=int,9,0
+EOF
+RUN
+
+NAME=td nested records use padded array strides within and across declarations
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+'td typedef struct ItemTag { int x; char y; } ItemAlias; typedef union { ItemAlias items[2]; double d; } ItemUnion; struct InlineItems { ItemAlias items[2]; char end; };
+tk struct.InlineItems.end
+'td struct Container { char c; union ItemUnion v; ItemAlias a[2]; char end; };
+tk~struct.Container.
+tsc Container
+'td typedef struct { char c; int n __attribute__((aligned(8))); char data[]; } Packet;
+tk~struct.Packet.
+tss Packet
+EOF
+EXPECT=<<EOF
+char,16,0
+struct.Container.a=ItemAlias,24,2
+struct.Container.c=char,0,0
+struct.Container.end=char,40,0
+struct.Container.v=union ItemUnion,8,0
+struct Container {
+  char c;
+  union ItemUnion v;
+  ItemAlias a[2];
+  char end;
+};
+struct.Packet.c=char,0,0
+struct.Packet.data=char,12,0
+struct.Packet.n=int,8,0
+struct.Packet.n.@.aligned=8
+16
+EOF
+RUN
+
+NAME=td target long and wchar_t array widths
+FILE=malloc://512
+ARGS=-a x86 -b 64 -e asm.os=linux
+CMDS=<<EOF
+'td typedef struct { char c; unsigned long n; wchar_t text[3]; char z; } Wide;
+tk~struct.Wide.
+'td struct OpaqueArray { opaque_word words[3]; char end; };
+tk struct.OpaqueArray.end
+e asm.os=windows
+'td typedef struct { char c; unsigned long n; wchar_t text[3]; char z; } WinWide;
+tk~struct.WinWide.
+EOF
+EXPECT=<<EOF
+struct.Wide.c=char,0,0
+struct.Wide.n=unsigned long,8,0
+struct.Wide.text=wchar_t,16,3
+struct.Wide.z=char,28,0
+char,12,0
+struct.WinWide.c=char,0,0
+struct.WinWide.n=unsigned long,4,0
+struct.WinWide.text=wchar_t,8,3
+struct.WinWide.z=char,14,0
+EOF
+RUN
+
+NAME=td rejects incomplete typedef members and invalid dimensions
+FILE=malloc://512
+CMDS=<<EOF
+'td typedef struct { int a; char b } BadTail;
+'td typedef union { int a[3; } BadDim;
+'td typedef struct { int a[65536][65536]; } BadCount;
+'td typedef struct { int a[32768][32768]; } BadSize;
+'td typedef struct { int a; char b[]; int c; } BadFlex;
+tk~BadTail,BadDim,BadCount,BadSize,BadFlex
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: at line 1: Missing semicolon in struct member
+ERROR: at line 1: Invalid struct member or array dimension
+ERROR: at line 1: Invalid struct member or array dimension
+ERROR: at line 1: Struct member is too large
+ERROR: at line 1: Flexible array must be the last member
 EOF
 RUN
 
@@ -6721,8 +6837,8 @@ tss S15
 EOF
 EXPECT=<<EOF
 0
-1
-172
+0
+0
 EOF
 RUN
 

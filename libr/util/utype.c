@@ -507,15 +507,16 @@ static ut64 type_bitsize(Sdb *TDB, const char *type, const char **chain, int dep
 		char *resolved = r_type_resolve_typedef (TDB, tmptype);
 		if (resolved) {
 			chain[depth] = tmptype;
-			size = type_bitsize (TDB, resolved, chain, depth + 1, sizes);
+			size = r_str_startswith (resolved, "func.")? type_ptr_bitsize (TDB)
+				: type_bitsize (TDB, resolved, chain, depth + 1, sizes);
 			free (resolved);
 		}
 		return size;
 	}
 	if (!strcmp (t, "struct") || !strcmp (t, "union")) {
-		const ut64 recorded = sdb_num_getf (TDB, NULL, "type.%s.size", tmptype);
+		const char *recorded = sdb_const_getf (TDB, NULL, "type.%s.size", tmptype);
 		if (recorded) {
-			return recorded;
+			return sdb_atoi (recorded);
 		}
 		bool measured = false;
 		const ut64 known = ht_su_find (sizes, tmptype, &measured);
