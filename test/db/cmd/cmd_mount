@@ -959,9 +959,31 @@ NAME=mount minix rejects an invalid zone size shift
 FILE=malloc://0x3000
 TIMEOUT=10
 CMDS=<<EOF
-wx 20000c0001000100080064001c08107f13 @ 0x400
+# superblock with the MINIX v1 magic 0x137f and log2_zone_size 0
+wx 20000c000100010008000000001c08107f13 @ 0x400
 wx ed410000100000000000000000010a00ffff @ 0x1000
 wx 01002e00 @ 0x2800
+m /mnt minix 0
+md /mnt
+# same image with log2_zone_size 100 must fail the geometry check
+wx 64 @ 0x40a
+m /tmp minix 0 || echo mount-failed
+EOF
+EXPECT=<<EOF
+d .
+mount-failed
+EOF
+EXPECT_ERR=
+RUN
+
+NAME=mount minix rejects a huge zone number without signed overflow
+FILE=malloc://0x3000
+TIMEOUT=10
+CMDS=<<EOF
+# superblock with the MINIX v2 magic 0x2468 and log2_zone_size 0
+wx 20000c000100010008000000001c08106824 @ 0x400
+# root inode: directory, size 16, first zone 0x40000000
+wx ed410100000000001000000000000000000000000000000000000040 @ 0x1000
 m /mnt minix 0 || echo mount-failed
 EOF
 EXPECT=<<EOF

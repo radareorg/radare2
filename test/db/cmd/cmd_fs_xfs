@@ -220,7 +220,7 @@ EOF
 EXPECT_ERR=
 RUN
 
-NAME=xfs rejects a directory tail with more stale leaves than leaves
+NAME=xfs rejects a directory tail with an invalid leaf count
 FILE=malloc://20480
 CMDS=<<EOF
 wx 58465342000010 @ 0x0
@@ -242,8 +242,13 @@ wx 80000000 @ 0x2ffc
 wx 424d415000000001 @ 0x4000
 wx 400001 @ 0x4025
 m /mnt xfs 0 || echo mount-failed
+# leaf_count 0x80000000 with no stale leaves is also out of range
+wx 80000000 @ 0x2ff8
+wx 00000000 @ 0x2ffc
+m /tmp xfs 0 || echo mount-failed
 EOF
 EXPECT=<<EOF
+mount-failed
 mount-failed
 EOF
 EXPECT_ERR=
