@@ -2229,10 +2229,8 @@ static void cmd_iz(RCore *core, PJ *pj, int mode, int is_array, bool va, const c
 						pj_end (lpj);
 						r_cons_println (core->cons, pj_string (lpj));
 						pj_free (lpj);
-					} else if (mode & R_MODE_SIMPLE) {
-						r_cons_printf (core->cons, "0x%" PFMT64x " %d %d %s\n", vaddr, string->size, string->length, string->string);
 					} else {
-						r_cons_println (core->cons, string->string);
+						bin_print_string (core, string, vaddr, mode);
 					}
 					if (local_pj) {
 						pj_free (pj);

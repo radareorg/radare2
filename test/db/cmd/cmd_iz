@@ -151,6 +151,69 @@ puts@@GLIBC_2.2.5
 EOF
 RUN
 
+NAME=iz filters controls in the listings and keeps them in queries and exports
+FILE=malloc://1000
+CMDS=<<EOF
+wff bins/dex/Hello.dex
+wx 7fc39b @ 0x23f
+wx 1b6c0a @ 0x250
+wx 1b5b324b @ 0x2ec
+wx 0a @ 0x301
+wx c29b @ 0x30d
+oba 0
+iz 3 3
+izq 3 2
+izqq 3 3
+izq. @ 0x24d
+izq. @ 0x23e
+izq. @ 0x30c
+iz. @ 0x24d
+iz,vaddr/eq/0x30c,string/str/ring,vaddr/cols/string,:fancy
+iz,vaddr/eq/0x30c,string/str/__String,:quiet
+iz,vaddr/eq/0x24d,string/cols,:json
+izj~{[3].string}
+EOF
+EXPECT=<<EOF
+nth paddr      vaddr      len size section type  string
+-------------------------------------------------------
+5   0x0000024d 0x0000024d 7   7    data    ascii LH_l_o;
+16  0x000002eb 0x000002eb 6   6    data    ascii _[2Knd
+19  0x000002fe 0x000002fe 7   7    data    ascii pr_ntln
+0x24d 7 7 LH_l_o;
+0x2eb 6 6 _[2Knd
+LH_l_o;
+_[2Knd
+pr_ntln
+0x24d 7 7 LH_l_o;
+0x23e 10 10 _Ûlo.java
+0x30c 8 8 __String
+LH_l_o;
+.-------------------------.
+| vaddr       | string    |
+)-------------------------(
+| 0x0000030c  | __String  |
+`-------------------------'
+[{"string":"LH\u001bl\no;"}]
+LH\u001bl\no;
+EOF
+RUN
+
+NAME=iz filters controls in the section name
+FILE=malloc://7000
+CMDS=<<EOF
+wff bins/elf/analysis/hello-linux-x86_64
+wx 1b @ 0x9c3
+e bin.filter=false
+oba 0
+iz
+EOF
+EXPECT=<<EOF
+nth paddr      vaddr      len size section type  string
+-------------------------------------------------------
+0   0x000005c4 0x000005c4 11  12   .r_data ascii Hello World
+EOF
+RUN
+
 # merged: izzzq physical rebased strings (file x86_64)
 NAME=izzq rebased strings (file x86_64)
 ARGS=-B 0x1000

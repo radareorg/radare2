@@ -365,6 +365,19 @@ R_API bool r_core_bin_set_cur(RCore *core, RBinFile *binfile) {
 	return true;
 }
 
+R_IPI void bin_print_string(RCore *core, const RBinString *string, ut64 vaddr, int mode) {
+	const char *str = string->string;
+	const char *control;
+	if (IS_MODE_SIMPLE (mode)) {
+		r_cons_printf (core->cons, "0x%" PFMT64x " %d %d ", vaddr, string->size, string->length);
+	}
+	while ((control = str_find_control (str, ""))) {
+		r_cons_printf (core->cons, "%.*s_", (int)(control - str), str);
+		str = control + 1;
+	}
+	r_cons_println (core->cons, str);
+}
+
 static void _print_strings(RCore *core, RVecRBinString *list, PJ *pj, int mode, int va, ut64 skip, ut64 count, int type_filter) {
 	RTable *table = r_core_table_new (core, "strings");
 	if (!table) {
@@ -391,7 +404,7 @@ static void _print_strings(RCore *core, RVecRBinString *list, PJ *pj, int mode, 
 		r_flag_space_set (core->flags, R_FLAGS_FS_STRINGS);
 		r_cons_break_push (core->cons, NULL, NULL);
 	} else if (IS_MODE_NORMAL (mode)) {
-		r_table_set_columnsf (table, "nXXnnsss", "nth", "paddr", "vaddr", "len", "size", "section", "type", "string");
+		r_table_set_columnsf (table, "nXXnnSsS", "nth", "paddr", "vaddr", "len", "size", "section", "type", "string");
 	}
 	RBinString b64 = { 0 };
 	if (list) {
@@ -474,13 +487,8 @@ static void _print_strings(RCore *core, RVecRBinString *list, PJ *pj, int mode, 
 			break;
 		}
 		printed++;
-		if (IS_MODE_SIMPLE (mode) && !IS_MODE_JSON (mode)) {
-			r_cons_printf (core->cons, "0x%" PFMT64x " %d %d %s\n", vaddr,
-				string->size, string->length, string->string);
-			continue;
-		}
-		if (IS_MODE_SIMPLEST (mode)) {
-			r_cons_println (core->cons, string->string);
+		if (!IS_MODE_JSON (mode) && (IS_MODE_SIMPLE (mode) || IS_MODE_SIMPLEST (mode))) {
+			bin_print_string (core, string, vaddr, mode);
 			continue;
 		}
 		if (IS_MODE_JSON (mode) && IS_MODE_SIMPLE (mode)) {
