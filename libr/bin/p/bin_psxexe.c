@@ -35,7 +35,7 @@ static RBinInfo* info(RBinFile* bf) {
 
 static bool sections_vec(RBinFile *bf) {
 	psxexe_header psxheader = {0};
-	if (r_buf_fread_at (bf->buf, 0, (ut8*)&psxheader, "8c17i", 1) != sizeof (psxexe_header)) {
+	if (r_buf_fread_n_at (bf->buf, 0, (ut8*)&psxheader, sizeof (psxheader), "8c17i", 1) != sizeof (psxexe_header)) {
 		R_LOG_ERROR ("Truncated Header");
 		return false;
 	}
@@ -59,7 +59,7 @@ static bool sections_vec(RBinFile *bf) {
 
 static RList* entries(RBinFile* bf) {
 	psxexe_header psxheader;
-	if (r_buf_fread_at (bf->buf, 0, (ut8*)&psxheader, "8c17i", 1) != sizeof (psxexe_header)) {
+	if (r_buf_fread_n_at (bf->buf, 0, (ut8*)&psxheader, sizeof (psxheader), "8c17i", 1) != sizeof (psxexe_header)) {
 		R_LOG_ERROR ("PSXEXE Header truncated");
 		return NULL;
 	}

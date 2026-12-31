@@ -55,7 +55,7 @@ static bool r_bin_xcoff64_init_hdr(RBinXCoff64Obj *obj) {
 		R_LOG_ERROR ("unsupported xcoff64 magic: %#x", magic);
 		return false;
 	}
-	int ret = r_buf_fread_at (obj->b, 0, (ut8 *)&obj->hdr, obj->endian? "2S1I1L2S1I": "2s1i1l2s1i", 1);
+	int ret = r_buf_fread_n_at (obj->b, 0, (ut8 *)&obj->hdr, sizeof (obj->hdr), obj->endian? "2S1I1L2S1I": "2s1i1l2s1i", 1);
 	if (ret != sizeof (struct xcoff64_hdr)) {
 		return false;
 	}
@@ -69,8 +69,8 @@ static bool r_bin_xcoff64_init_opt_hdr(RBinXCoff64Obj *obj) {
 		return false;
 	}
 	// the format must describe exactly sizeof (struct xcoff64_opt_hdr) bytes
-	st64 ret = r_buf_fread_at (obj->b, sizeof (struct xcoff64_hdr),
-		(ut8 *)&obj->opt_hdr, obj->endian? "2S1I3L8S8c6L4S2I": "2s1i3l8s8c6l4s2i", 1);
+	st64 ret = r_buf_fread_n_at (obj->b, sizeof (struct xcoff64_hdr),
+		(ut8 *)&obj->opt_hdr, sizeof (obj->opt_hdr), obj->endian? "2S1I3L8S8c6L4S2I": "2s1i3l8s8c6l4s2i", 1);
 	return ret == sizeof (struct xcoff64_opt_hdr);
 }
 
@@ -87,7 +87,7 @@ static bool r_bin_xcoff64_init_scn_hdr(RBinXCoff64Obj *obj) {
 	if (!obj->scn_hdrs) {
 		return false;
 	}
-	ret = r_buf_fread_at (obj->b, offset, (ut8 *)obj->scn_hdrs, obj->endian? "8c6L3I4c": "8c6l3i4c", obj->hdr.f_nscns);
+	ret = r_buf_fread_n_at (obj->b, offset, (ut8 *)obj->scn_hdrs, size, obj->endian? "8c6L3I4c": "8c6l3i4c", obj->hdr.f_nscns);
 	if (ret != size) {
 		R_FREE (obj->scn_hdrs);
 		return false;
@@ -111,7 +111,7 @@ static bool r_bin_coff_init_symtable(RBinXCoff64Obj *obj) {
 	if (!obj->symbols) {
 		return false;
 	}
-	ret = r_buf_fread_at (obj->b, offset, (ut8 *)obj->symbols, obj->endian? "1L1I2S2c": "1l1i2s2c", obj->hdr.f_nsyms);
+	ret = r_buf_fread_n_at (obj->b, offset, (ut8 *)obj->symbols, size, obj->endian? "1L1I2S2c": "1l1i2s2c", obj->hdr.f_nsyms);
 	if (ret != size) {
 		R_FREE (obj->symbols);
 		return false;

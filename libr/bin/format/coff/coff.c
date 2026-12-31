@@ -362,16 +362,16 @@ static bool r_bin_coff_init_hdr(RBinCoffObj *obj) {
 	int expected = obj->type == COFF_TYPE_BIGOBJ? sizeof (struct coff_bigobj_hdr): sizeof (struct coff_hdr);
 
 	if (obj->type == COFF_TYPE_BIGOBJ) {
-		ret = r_buf_fread_at (obj->b, 0, (ut8 *)&obj->bigobj_hdr, obj->endian? "4S12I": "4s12i", 1);
+		ret = r_buf_fread_n_at (obj->b, 0, (ut8 *)&obj->bigobj_hdr, sizeof (obj->bigobj_hdr), obj->endian? "4S12I": "4s12i", 1);
 	} else {
-		ret = r_buf_fread_at (obj->b, 0, (ut8 *)&obj->hdr, obj->endian? "2S3I2S": "2s3i2s", 1);
+		ret = r_buf_fread_n_at (obj->b, 0, (ut8 *)&obj->hdr, sizeof (obj->hdr), obj->endian? "2S3I2S": "2s3i2s", 1);
 	}
 	if (ret != expected) {
 		return false;
 	}
 
 	if (magic == COFF_FILE_TI_COFF) {
-		ret = r_buf_fread (obj->b, (ut8 *)&obj->target_id, obj->endian? "S": "s", 1);
+		ret = r_buf_fread_n (obj->b, (ut8 *)&obj->target_id, sizeof (obj->target_id), obj->endian? "S": "s", 1);
 		if (ret != sizeof (ut16)) {
 			return false;
 		}
@@ -389,8 +389,8 @@ static bool r_bin_coff_init_opt_hdr(RBinCoffObj *obj) {
 	if (!obj->hdr.f_opthdr) {
 		return false;
 	}
-	ret = r_buf_fread_at (obj->b, sizeof (struct coff_hdr),
-						 (ut8 *)&obj->opt_hdr, obj->endian? "2S6I": "2s6i", 1);
+	ret = r_buf_fread_n_at (obj->b, sizeof (struct coff_hdr),
+						 (ut8 *)&obj->opt_hdr, sizeof (obj->opt_hdr), obj->endian? "2S6I": "2s6i", 1);
 	if (ret != sizeof (struct coff_opt_hdr)) {
 		return false;
 	}
@@ -400,8 +400,8 @@ static bool r_bin_coff_init_opt_hdr(RBinCoffObj *obj) {
 #ifndef R_BIN_COFF_BIGOBJ
 static bool r_bin_xcoff_init_opt_hdr(RBinCoffObj *obj) {
 	int ret;
-	ret = r_buf_fread_at (obj->b, sizeof (struct coff_hdr) + sizeof (struct coff_opt_hdr),
-				(ut8 *)&obj->x_opt_hdr, "1I8S4c3I4c2S", 1);
+	ret = r_buf_fread_n_at (obj->b, sizeof (struct coff_hdr) + sizeof (struct coff_opt_hdr),
+				(ut8 *)&obj->x_opt_hdr, sizeof (obj->x_opt_hdr), "1I8S4c3I4c2S", 1);
 	if (ret != sizeof (struct xcoff32_opt_hdr)) {
 		return false;
 	}
@@ -449,7 +449,7 @@ static bool r_bin_coff_init_scn_hdr(RBinCoffObj *obj) {
 	if (obj->endian == R_SYS_ENDIAN) {
 		ret = r_buf_read_at (obj->b, offset, (ut8 *)obj->scn_hdrs, size);
 	} else {
-		ret = r_buf_fread_at (obj->b, offset, (ut8 *)obj->scn_hdrs,
+		ret = r_buf_fread_n_at (obj->b, offset, (ut8 *)obj->scn_hdrs, size,
 				obj->endian? "8c6I2S1I": "8c6i2s1i", f_nscns);
 	}
 	// 8 + (6*4) + (2*2) + (4) = 40
@@ -473,7 +473,7 @@ static bool r_bin_xcoff_init_ldhdr(RBinCoffObj *obj) {
 		return false;
 	}
 	ut64 offset = obj->scn_hdrs[loader_idx-1].s_scnptr;  // section numbers start at 1
-	ret = r_buf_fread_at (obj->b, offset, (ut8 *)&obj->x_ldhdr, "8I", 1);
+	ret = r_buf_fread_n_at (obj->b, offset, (ut8 *)&obj->x_ldhdr, sizeof (obj->x_ldhdr), "8I", 1);
 	if (ret != sizeof (struct xcoff32_ldhdr)) {
 		R_LOG_WARN ("failed to read loader header");
 		return false;
@@ -503,7 +503,7 @@ static bool r_bin_xcoff_init_ldsyms(RBinCoffObj *obj) {
 	if (!obj->x_ldsyms) {
 		return false;
 	}
-	ret = r_buf_fread_at (obj->b, offset, (ut8 *)obj->x_ldsyms, "8cIS2c2I", obj->x_ldhdr.l_nsyms);
+	ret = r_buf_fread_n_at (obj->b, offset, (ut8 *)obj->x_ldsyms, size, "8cIS2c2I", obj->x_ldhdr.l_nsyms);
 	if (ret != size) {
 		R_LOG_DEBUG ("failed to read loader symbol table (%d, %" PFMTSZu ")", ret, size);
 		R_FREE (obj->x_ldsyms);
@@ -590,7 +590,7 @@ static bool r_bin_coff_init_symtable(RBinCoffObj *obj) {
 			ret = r_buf_read_at (obj->b, offset, (ut8 *)obj->bigobj_symbols, size);
 		} else {
 			const char *fmt = obj->endian? "8c2I1S2c": "8c2i1s2c";
-			ret = r_buf_fread_at (obj->b, offset, (ut8 *)obj->bigobj_symbols, fmt, f_nsyms);
+			ret = r_buf_fread_n_at (obj->b, offset, (ut8 *)obj->bigobj_symbols, size, fmt, f_nsyms);
 		}
 	} else {
 		obj->symbols = symbols;
@@ -598,7 +598,7 @@ static bool r_bin_coff_init_symtable(RBinCoffObj *obj) {
 			ret = r_buf_read_at (obj->b, offset, (ut8 *)obj->symbols, size);
 		} else {
 			const char *fmt = obj->endian? "8c1I2S2c": "8c1i2s2c";
-			ret = r_buf_fread_at (obj->b, offset, (ut8 *)obj->symbols, fmt, f_nsyms);
+			ret = r_buf_fread_n_at (obj->b, offset, (ut8 *)obj->symbols, size, fmt, f_nsyms);
 		}
 	}
 	if (ret != size) {

@@ -1363,20 +1363,20 @@ static bool bin_pe_init_metadata_hdr(RBinPEObj *pe) {
 		free (metadata);
 		return false;
 	}
-	int rr = r_buf_fread_at (pe->b, metadata_directory,
-		(ut8 *)metadata, pe->big_endian? "1I2S": "1i2s", 1);
+	int rr = r_buf_fread_n_at (pe->b, metadata_directory,
+		(ut8 *)metadata, sizeof (*metadata), pe->big_endian? "1I2S": "1i2s", 1);
 	if (rr < 1) {
 		goto fail;
 	}
 
-	rr = r_buf_fread_at (pe->b, metadata_directory + 8,
-		(ut8 *) (&metadata->Reserved), pe->big_endian? "1I": "1i", 1);
+	rr = r_buf_fread_n_at (pe->b, metadata_directory + 8,
+		(ut8 *) (&metadata->Reserved), sizeof (metadata->Reserved), pe->big_endian? "1I": "1i", 1);
 	if (rr < 1) {
 		goto fail;
 	}
 
-	rr = r_buf_fread_at (pe->b, metadata_directory + 12,
-		(ut8 *) (&metadata->VersionStringLength), pe->big_endian? "1I": "1i", 1);
+	rr = r_buf_fread_n_at (pe->b, metadata_directory + 12,
+		(ut8 *) (&metadata->VersionStringLength), sizeof (metadata->VersionStringLength), pe->big_endian? "1I": "1i", 1);
 	if (rr < 1) {
 		goto fail;
 	}
@@ -1403,8 +1403,8 @@ static bool bin_pe_init_metadata_hdr(RBinPEObj *pe) {
 	}
 
 	// read the header after the string
-	rr = r_buf_fread_at (pe->b, metadata_directory + 16 + metadata->VersionStringLength,
-		(ut8 *) (&metadata->Flags), pe->big_endian? "2S": "2s", 1);
+	rr = r_buf_fread_n_at (pe->b, metadata_directory + 16 + metadata->VersionStringLength,
+		(ut8 *) (&metadata->Flags), sizeof (metadata->Flags) + sizeof (metadata->NumberOfStreams), pe->big_endian? "2S": "2s", 1);
 	if (rr < 1) {
 		goto fail;
 	}
@@ -1425,7 +1425,7 @@ static bool bin_pe_init_metadata_hdr(RBinPEObj *pe) {
 			free (stream);
 			goto fail;
 		}
-		if (r_buf_fread_at (pe->b, stream_addr, (ut8 *)stream, pe->big_endian? "2I": "2i", 1) < 1) {
+		if (r_buf_fread_n_at (pe->b, stream_addr, (ut8 *)stream, sizeof (*stream), pe->big_endian? "2I": "2i", 1) < 1) {
 			free (stream);
 			goto fail;
 		}

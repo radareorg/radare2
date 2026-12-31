@@ -275,7 +275,7 @@ static bool __ne_get_resources(r_bin_ne_obj_t *bin) {
 	ut64 off = resoff + 2;
 	while (off <= resend && resend - off >= sizeof (NE_image_typeinfo_entry)) {
 		NE_image_typeinfo_entry ti = {0};
-		if (r_buf_fread_at (bin->buf, off, (ut8 *)&ti, "2si", 1) != sizeof (ti)) {
+		if (r_buf_fread_n_at (bin->buf, off, (ut8 *)&ti, sizeof (ti), "2si", 1) != sizeof (ti)) {
 			return false;
 		}
 		if (!ti.rtTypeID) {
@@ -308,7 +308,7 @@ static bool __ne_get_resources(r_bin_ne_obj_t *bin) {
 		int i;
 		for (i = 0; i < ti.rtResourceCount; i++) {
 			NE_image_nameinfo_entry ni = {0};
-			if (r_buf_fread_at (bin->buf, off, (ut8 *)&ni, "6s", 1) != sizeof (ni)) {
+			if (r_buf_fread_n_at (bin->buf, off, (ut8 *)&ni, sizeof (ni), "6s", 1) != sizeof (ni)) {
 				__free_resource (res);
 				return false;
 			}
@@ -460,7 +460,7 @@ RVecRBinReloc *r_bin_ne_get_relocs(r_bin_ne_obj_t *bin, RVecRBinSymbol *symbols,
 		r_list_free (entries);
 		return NULL;
 	}
-	r_buf_fread_at (bin->buf, (ut64)bin->ne_header->ModRefTable + bin->header_offset, (ut8 *)modref, "s", bin->ne_header->ModRefs);
+	r_buf_fread_n_at (bin->buf, (ut64)bin->ne_header->ModRefTable + bin->header_offset, (ut8 *)modref, bin->ne_header->ModRefs * sizeof (*modref), "s", bin->ne_header->ModRefs);
 
 	RVecRBinReloc *relocs = RVecRBinReloc_new ();
 	if (!relocs) {
@@ -492,7 +492,7 @@ RVecRBinReloc *r_bin_ne_get_relocs(r_bin_ne_obj_t *bin, RVecRBinSymbol *symbols,
 				goto beach;
 			}
 			NE_image_reloc_item rel = {0};
-			if (r_buf_fread_at (bin->buf, off, (ut8 *)&rel, "2c3s", 1) < 1) {
+			if (r_buf_fread_n_at (bin->buf, off, (ut8 *)&rel, sizeof (rel), "2c3s", 1) < 1) {
 				r_bitset_free (visited);
 				free (modref);
 				r_list_free (entries);
@@ -620,7 +620,7 @@ void __init(RBuffer *buf, r_bin_ne_obj_t *bin) {
 		return;
 	}
 	bin->ne_header = R_NEW0 (NE_image_header);
-	if (r_buf_fread_at (buf, bin->header_offset, (ut8 *)bin->ne_header, "4c2si4c4si8si3s2c3s2c", 1) < 1) {
+	if (r_buf_fread_n_at (buf, bin->header_offset, (ut8 *)bin->ne_header, sizeof (*bin->ne_header), "4c2si4c4si8si3s2c3s2c", 1) < 1) {
 		R_FREE (bin->ne_header);
 		return;
 	}
@@ -658,7 +658,7 @@ void __init(RBuffer *buf, r_bin_ne_obj_t *bin) {
 	if (!bin->segment_entries) {
 		return;
 	}
-	r_buf_fread_at (buf, offset, (ut8 *)bin->segment_entries, "4s", bin->ne_header->SegCount);
+	r_buf_fread_n_at (buf, offset, (ut8 *)bin->segment_entries, bin->ne_header->SegCount * sizeof (*bin->segment_entries), "4s", bin->ne_header->SegCount);
 	bin->entry_table = calloc (4, bin->ne_header->EntryTableLength);
 	if (!bin->entry_table) {
 		R_FREE (bin->segment_entries);

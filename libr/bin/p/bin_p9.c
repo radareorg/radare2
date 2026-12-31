@@ -25,7 +25,7 @@ static bool load(RBinFile *bf, RBuffer *b, ut64 loadaddr) {
 
 	RBinPlan9Obj *o = R_NEW0 (RBinPlan9Obj);
 
-	if (r_buf_fread_at (bf->buf, 0, (ut8 *)&o->header, "IIIIIIII", 1) != sizeof (o->header)) {
+	if (r_buf_fread_n_at (bf->buf, 0, (ut8 *)&o->header, sizeof (o->header), "IIIIIIII", 1) != sizeof (o->header)) {
 		free (o);
 		return false;
 	}
@@ -581,7 +581,7 @@ static RBinInfo *info(RBinFile *bf) {
 		return NULL;
 	}
 
-	if (r_buf_fread_at (bf->buf, 0, (ut8 *)&header, "IIIIIIII", 1) != sizeof (header)) {
+	if (r_buf_fread_n_at (bf->buf, 0, (ut8 *)&header, sizeof (header), "IIIIIIII", 1) != sizeof (header)) {
 		return NULL;
 	}
 
@@ -623,7 +623,7 @@ static ut64 size(RBinFile *bf) {
 	}
 
 	struct plan9_exec header;
-	if (r_buf_fread_at (bf->buf, 0, (ut8 *)&header, "IIIIIIII", 1) != sizeof (header)) {
+	if (r_buf_fread_n_at (bf->buf, 0, (ut8 *)&header, sizeof (header), "IIIIIIII", 1) != sizeof (header)) {
 		return 0;
 	}
 

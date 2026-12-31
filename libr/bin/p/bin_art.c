@@ -38,7 +38,7 @@ static bool art_header_load(ArtObj *ao, Sdb *db) {
 	}
 	ARTHeader *art = &ao->art;
 	r_strf_buffer (64);
-	(void) r_buf_fread_at (ao->buf, 0, (ut8 *) art, "IIiiiiiiiiiiii", 1);
+	(void) r_buf_fread_n_at (ao->buf, 0, (ut8 *) art, sizeof (*art), "IIiiiiiiiiiiii", 1);
 	sdb_set (db, "img.base", r_strf ("0x%x", art->image_base), 0);
 	sdb_set (db, "img.size", r_strf ("0x%x", art->image_size), 0);
 	sdb_set (db, "art.checksum", r_strf ("0x%x", art->checksum), 0);

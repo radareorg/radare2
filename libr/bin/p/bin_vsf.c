@@ -103,7 +103,7 @@ static bool load(RBinFile *bf, RBuffer *b, ut64 loadaddr) {
 	ut64 sz = r_buf_size (bf->buf);
 	while (offset < sz) {
 		struct vsf_module module;
-		int rd = r_buf_fread_at (bf->buf, offset, (ut8 *)&module, "16ccci", 1);
+		int rd = r_buf_fread_n_at (bf->buf, offset, (ut8 *)&module, sizeof (module), "16ccci", 1);
 		if (rd != sizeof (module)) {
 			R_LOG_ERROR ("Truncated Header");
 			free (res);

@@ -686,7 +686,7 @@ static bool parse_symtab(struct MACH0_(obj_t) * mo, ut64 off) {
 
 static bool parse_aot_metadata(struct MACH0_(obj_t) * mo, ut64 off) {
 	ut32 words[8];
-	if (r_buf_fread_at (mo->b, off, (ut8 *)&words, "8i", 1) == -1) {
+	if (r_buf_fread_n_at (mo->b, off, (ut8 *)&words, sizeof (words), "8i", 1) == -1) {
 		return false;
 	}
 	// TODO: add flags for this or sthg
@@ -1155,7 +1155,7 @@ static int parse_thread(struct MACH0_(obj_t) * mo, struct load_command *lc, ut64
 			if (ptr_thread + sizeof (struct x86_thread_state32) > mo->size) {
 				return false;
 			}
-			if (r_buf_fread_at (mo->b, ptr_thread, (ut8 *)&mo->thread_state.x86_32, "16i", 1) == -1) {
+			if (r_buf_fread_n_at (mo->b, ptr_thread, (ut8 *)&mo->thread_state.x86_32, sizeof (mo->thread_state.x86_32), "16i", 1) == -1) {
 				R_LOG_ERROR ("read (thread state x86_32)");
 				return false;
 			}
@@ -1168,7 +1168,7 @@ static int parse_thread(struct MACH0_(obj_t) * mo, struct load_command *lc, ut64
 			if (ptr_thread + sizeof (struct x86_thread_state64) > mo->size) {
 				return false;
 			}
-			if (r_buf_fread_at (mo->b, ptr_thread, (ut8 *)&mo->thread_state.x86_64, "21l", 1) == -1) {
+			if (r_buf_fread_n_at (mo->b, ptr_thread, (ut8 *)&mo->thread_state.x86_64, sizeof (mo->thread_state.x86_64), "21l", 1) == -1) {
 				R_LOG_ERROR ("read (thread state x86_64)");
 				return false;
 			}
@@ -1186,7 +1186,7 @@ static int parse_thread(struct MACH0_(obj_t) * mo, struct load_command *lc, ut64
 			if (ptr_thread + sizeof (struct ppc_thread_state32) > mo->size) {
 				return false;
 			}
-			if (r_buf_fread_at (mo->b, ptr_thread, (ut8 *)&mo->thread_state.ppc_32, be? "40I": "40i", 1) == -1) {
+			if (r_buf_fread_n_at (mo->b, ptr_thread, (ut8 *)&mo->thread_state.ppc_32, sizeof (mo->thread_state.ppc_32), be? "40I": "40i", 1) == -1) {
 				R_LOG_ERROR ("read (thread state ppc_32)");
 				return false;
 			}
@@ -1198,7 +1198,7 @@ static int parse_thread(struct MACH0_(obj_t) * mo, struct load_command *lc, ut64
 			if (ptr_thread + sizeof (struct ppc_thread_state64) > mo->size) {
 				return false;
 			}
-			if (r_buf_fread_at (mo->b, ptr_thread, (ut8 *)&mo->thread_state.ppc_64, be? "34LI3LI": "34li3li", 1) == -1) {
+			if (r_buf_fread_n_at (mo->b, ptr_thread, (ut8 *)&mo->thread_state.ppc_64, sizeof (mo->thread_state.ppc_64), be? "34LI3LI": "34li3li", 1) == -1) {
 				R_LOG_ERROR ("read (thread state ppc_64)");
 				return false;
 			}
@@ -1212,7 +1212,7 @@ static int parse_thread(struct MACH0_(obj_t) * mo, struct load_command *lc, ut64
 		if (ptr_thread + sizeof (struct arm_thread_state32) > mo->size) {
 			return false;
 		}
-		if (r_buf_fread_at (mo->b, ptr_thread, (ut8 *)&mo->thread_state.arm_32, be? "17I": "17i", 1) == -1) {
+		if (r_buf_fread_n_at (mo->b, ptr_thread, (ut8 *)&mo->thread_state.arm_32, sizeof (mo->thread_state.arm_32), be? "17I": "17i", 1) == -1) {
 			R_LOG_ERROR ("read (thread state arm)");
 			return false;
 		}
@@ -1225,7 +1225,7 @@ static int parse_thread(struct MACH0_(obj_t) * mo, struct load_command *lc, ut64
 		if (ptr_thread + sizeof (struct arm_thread_state64) > mo->size) {
 			return false;
 		}
-		if (r_buf_fread_at (mo->b, ptr_thread, (ut8 *)&mo->thread_state.arm_64, be? "33LI1I": "33li1i", 1) == -1) {
+		if (r_buf_fread_n_at (mo->b, ptr_thread, (ut8 *)&mo->thread_state.arm_64, sizeof (mo->thread_state.arm_64), be? "33LI1I": "33li1i", 1) == -1) {
 			R_LOG_ERROR ("read (thread state arm)");
 			return false;
 		}
@@ -1631,7 +1631,7 @@ static bool parse_chained_fixups(struct MACH0_(obj_t) * mo, ut32 offset, ut32 si
 	if (!fits_in (bsize, offset, size)) {
 		return false;
 	}
-	if (r_buf_fread_at (mo->b, offset, (ut8 *)&header, "7i", 1) != sizeof (header)) {
+	if (r_buf_fread_n_at (mo->b, offset, (ut8 *)&header, sizeof (header), "7i", 1) != sizeof (header)) {
 		return false;
 	}
 	if (header.fixups_version > 0) {
@@ -1689,7 +1689,7 @@ static bool parse_chained_fixups(struct MACH0_(obj_t) * mo, ut32 offset, ut32 si
 		}
 		struct r_dyld_chained_starts_in_segment *cur_seg = R_NEW0 (struct r_dyld_chained_starts_in_segment);
 		mo->chained_starts[i] = cur_seg;
-		if (r_buf_fread_at (mo->b, starts_at + seg_off, (ut8 *)cur_seg, "isslis", 1) != 22) {
+		if (r_buf_fread_n_at (mo->b, starts_at + seg_off, (ut8 *)cur_seg, sizeof (*cur_seg), "isslis", 1) != 22) {
 			return false;
 		}
 		if (cur_seg->page_count > 0) {
@@ -2111,7 +2111,7 @@ static int init_items(struct MACH0_(obj_t) * mo) {
 					R_LOG_DEBUG ("UUID out of bounds");
 					return false;
 				}
-				if (r_buf_fread_at (mo->b, off, (ut8 *)&uc, "24c", 1) != -1) {
+				if (r_buf_fread_n_at (mo->b, off, (ut8 *)&uc, sizeof (uc), "24c", 1) != -1) {
 					char val[128];
 					r_hex_bin2str ((ut8 *)&uc.uuid, 16, val);
 					sdb_setf (mo->kv, val, 0, "uuid.%d", mo->uuidn++);
@@ -5536,7 +5536,7 @@ static char *walk_codesig(RBinFile *bf, ut32 addr, ut32 size) {
 	RStrBuf *sb = r_strbuf_new ("");
 	struct MACH0_(obj_t) *bo = bf->bo->bin_obj;
 	SuperBlob sblob = { 0 };
-	if (r_buf_fread_at (bo->b, addr, (ut8 *)&sblob, "3I", 1) != -1) {
+	if (r_buf_fread_n_at (bo->b, addr, (ut8 *)&sblob, sizeof (sblob), "3I", 1) != -1) {
 		r_strbuf_appendf (sb, "0x%08" PFMT64x " superblob.magic = 0x%08x\n", (ut64)addr, sblob.magic);
 		r_strbuf_appendf (sb, "0x%08" PFMT64x " superblob.length = 0x%08x\n", (ut64)addr + 4, sblob.length);
 		r_strbuf_appendf (sb, "0x%08" PFMT64x " superblob.count = 0x%08x\n", (ut64)addr + 8, sblob.count);
@@ -5554,7 +5554,7 @@ static char *walk_codesig(RBinFile *bf, ut32 addr, ut32 size) {
 	for (i = 0; i < sblob.count; i++) {
 		// type : offset
 		ut32 to[2];
-		if (r_buf_fread_at (bo->b, addr, (ut8 *)&to, "2I", 1) == -1) {
+		if (r_buf_fread_n_at (bo->b, addr, (ut8 *)&to, sizeof (to), "2I", 1) == -1) {
 			break;
 		}
 		r_strbuf_appendf (sb, "0x%08" PFMT64x " type 0x%08x off %d\n", (ut64)addr, to[0], to[1]);
@@ -5566,7 +5566,7 @@ static char *walk_codesig(RBinFile *bf, ut32 addr, ut32 size) {
 		if (addr >= addr_end) {
 			break;
 		}
-		if (r_buf_fread_at (bo->b, addr, (ut8 *)&magic, "1I", 1) == -1) {
+		if (r_buf_fread_n_at (bo->b, addr, (ut8 *)&magic, sizeof (magic), "1I", 1) == -1) {
 			R_LOG_DEBUG ("cannot read");
 			break;
 		}
@@ -5575,7 +5575,7 @@ static char *walk_codesig(RBinFile *bf, ut32 addr, ut32 size) {
 		case 0xfade0c02: // codedirectory
 		{
 			CodeDirectory cdbuf = { 0 }; // align pls
-			if (r_buf_fread_at (bo->b, addr, (ut8 *)&cdbuf, "9I", 1) == -1) {
+			if (r_buf_fread_n_at (bo->b, addr, (ut8 *)&cdbuf, sizeof (cdbuf), "9I", 1) == -1) {
 				R_LOG_WARN ("Cant read at 0x%" PFMT64x, (ut64)addr);
 				// cant read the struct
 			} else {

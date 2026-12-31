@@ -647,7 +647,7 @@ static bool parse_stream(struct r_bin_mdmp_obj *obj, const struct minidump_direc
 		}
 		obj->streams.exception = R_NEW (struct minidump_exception_stream);
 
-		r = r_buf_fread_at (obj->b, entry->location.rva, (ut8 *)obj->streams.exception, "4i2l2i15l2i", 1);
+		r = r_buf_fread_n_at (obj->b, entry->location.rva, (ut8 *)obj->streams.exception, sizeof (*obj->streams.exception), "4i2l2i15l2i", 1);
 		if (r != sizeof (*obj->streams.exception)) {
 			R_FREE (obj->streams.exception);
 			break;

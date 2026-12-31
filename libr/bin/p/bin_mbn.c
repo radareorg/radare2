@@ -25,7 +25,7 @@ static void sbl_destroy(RBinFile *bf) {
 }
 
 static bool parse_sbl(RBuffer *b, SblHeader *h) {
-	return r_buf_fread_at (b, 0, (ut8 *)h, "10i", 1) > 0;
+	return r_buf_fread_n_at (b, 0, (ut8 *)h, sizeof (*h), "10i", 1) > 0;
 }
 
 static bool check(RBinFile *bf, RBuffer *b) {
@@ -120,7 +120,7 @@ static bool sections_vec(RBinFile *bf) {
 	SblHeader h_local = (SblHeader){0};
 	SblHeader *h = sbl;
 	if (!h) {
-		int rc = r_buf_fread_at (bf->buf, 0, (ut8 *)&h_local, "10i", 1);
+		int rc = r_buf_fread_n_at (bf->buf, 0, (ut8 *)&h_local, sizeof (h_local), "10i", 1);
 		if (!rc) {
 			return false;
 		}

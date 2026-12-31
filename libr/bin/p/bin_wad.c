@@ -14,7 +14,7 @@ static bool wad_header_load(WadObj *wo) {
 	if (r_buf_size (wo->buf) < sizeof (WADHeader)) {
 		return false;
 	}
-	if (r_buf_fread_at (wo->buf, 0, (ut8 *)&wo->hdr, "iii", 1) != sizeof (WADHeader)) {
+	if (r_buf_fread_n_at (wo->buf, 0, (ut8 *)&wo->hdr, sizeof (wo->hdr), "iii", 1) != sizeof (WADHeader)) {
 		return false;
 	}
 	sdb_num_set (wo->kv, "header.num_lumps", wo->hdr.numlumps, 0);

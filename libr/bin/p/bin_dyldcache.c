@@ -84,7 +84,7 @@ static cache_img_t *read_cache_images(RBuffer *cache_buf, cache_hdr_t *hdr, ut64
 	}
 	ut64 size = sizeof (cache_img_t) * hdr->imagesCount;
 	cache_img_t *images = R_NEWS0 (cache_img_t, hdr->imagesCount);
-	if (r_buf_fread_at (cache_buf, (ut64) hdr->imagesOffset + hdr_offset, (ut8*) images, "3l2i", hdr->imagesCount) != size) {
+	if (r_buf_fread_n_at (cache_buf, (ut64) hdr->imagesOffset + hdr_offset, (ut8*) images, size, "3l2i", hdr->imagesCount) != size) {
 		free (images);
 		return NULL;
 	}
@@ -164,7 +164,7 @@ static RDyldLocSym *r_dyld_locsym_new(RDyldCache *cache) {
 
 		ut64 info_size = sizeof (cache_locsym_info_t);
 		cache_locsym_info_t *info = R_NEW0 (cache_locsym_info_t);
-		if (r_buf_fread_at (cache->buf, hdr->localSymbolsOffset, (ut8*) info, "6i", 1) != info_size) {
+		if (r_buf_fread_n_at (cache->buf, hdr->localSymbolsOffset, (ut8*) info, sizeof (*info), "6i", 1) != info_size) {
 			R_LOG_ERROR ("incomplete local symbol info");
 			goto beach;
 		}
@@ -176,7 +176,7 @@ static RDyldLocSym *r_dyld_locsym_new(RDyldCache *cache) {
 			if (!large_entries) {
 				goto beach;
 			}
-			if (r_buf_fread_at (cache->buf, hdr->localSymbolsOffset + info->entriesOffset, (ut8*) large_entries, "lii",
+			if (r_buf_fread_n_at (cache->buf, hdr->localSymbolsOffset + info->entriesOffset, (ut8*) large_entries, entries_size, "lii",
 					info->entriesCount) != entries_size) {
 				R_LOG_ERROR ("incomplete local symbol (large) entries");
 				goto beach;
@@ -188,8 +188,8 @@ static RDyldLocSym *r_dyld_locsym_new(RDyldCache *cache) {
 			if (!regular_entries) {
 				goto beach;
 			}
-			if (r_buf_fread_at (cache->buf, hdr->localSymbolsOffset + info->entriesOffset,
-					(ut8*) regular_entries, "iii", info->entriesCount) != entries_size) {
+			if (r_buf_fread_n_at (cache->buf, hdr->localSymbolsOffset + info->entriesOffset,
+					(ut8*) regular_entries, entries_size, "iii", info->entriesCount) != entries_size) {
 				R_LOG_ERROR ("Incomplete local symbol entries");
 				goto beach;
 			}
@@ -241,7 +241,7 @@ static void symbols_from_locsym(RDyldCache *cache, RDyldBinImage *bin, RBinFile 
 	}
 	ut64 nlists_offset = locsym->local_symbols_offset + locsym->nlists_offset +
 		bin->nlist_start_index * sizeof (struct MACH0_(nlist));
-	if (r_buf_fread_at (cache->buf, nlists_offset, (ut8*) nlists, "iccsl", bin->nlist_count) != nlists_size) {
+	if (r_buf_fread_n_at (cache->buf, nlists_offset, (ut8*) nlists, nlists_size, "iccsl", bin->nlist_count) != nlists_size) {
 		free (nlists);
 		return;
 	}
@@ -382,7 +382,7 @@ static cache_imgxtr_t *read_cache_imgextra(RBuffer *cache_buf, cache_hdr_t *hdr,
 
 	ut64 size = sizeof (cache_imgxtr_t) * accel->imageExtrasCount;
 	cache_imgxtr_t *images = R_NEWS0 (cache_imgxtr_t, accel->imageExtrasCount);
-	if (r_buf_fread_at (cache_buf, accel->imagesExtrasOffset, (ut8*) images, "ll4i", accel->imageExtrasCount) != size) {
+	if (r_buf_fread_n_at (cache_buf, accel->imagesExtrasOffset, (ut8*) images, size, "ll4i", accel->imageExtrasCount) != size) {
 		free (images);
 		return NULL;
 	}
@@ -441,7 +441,7 @@ static void carve_deps_at_address(RDyldCache *cache, cache_img_t *img, cache_hdr
 		return;
 	}
 	struct MACH0_(mach_header) mh;
-	if (r_buf_fread_at (cache->buf, pa, (ut8*) &mh, "8i", 1) != sizeof (struct MACH0_(mach_header))) {
+	if (r_buf_fread_n_at (cache->buf, pa, (ut8*) &mh, sizeof (mh), "8i", 1) != sizeof (struct MACH0_(mach_header))) {
 		return;
 	}
 	if (mh.magic != MH_MAGIC_64 || mh.sizeofcmds == 0) {
@@ -495,7 +495,7 @@ beach:
 
 static ut64 resolve_symbols_off(RDyldCache *cache, ut64 pa) {
 	struct MACH0_(mach_header) mh;
-	if (r_buf_fread_at (cache->buf, pa, (ut8*) &mh, "8i", 1) != sizeof (struct MACH0_(mach_header))) {
+	if (r_buf_fread_n_at (cache->buf, pa, (ut8*) &mh, sizeof (mh), "8i", 1) != sizeof (struct MACH0_(mach_header))) {
 		return 0;
 	}
 	if (mh.magic != MH_MAGIC_64 || mh.sizeofcmds == 0) {
@@ -623,8 +623,8 @@ static void create_cache_bins(RBinFile *bf, RDyldCache *cache) {
 					goto next;
 				}
 
-				if (r_buf_fread_at (cache->buf, cache->accel->depListOffset,
-					(ut8*) depArray, "s", depListCount) != depListSize) {
+				if (r_buf_fread_n_at (cache->buf, cache->accel->depListOffset,
+					(ut8*) depArray, depListSize, "s", depListCount) != depListSize) {
 					goto next;
 				}
 
@@ -771,7 +771,7 @@ static cache_hdr_t *read_cache_header(RBuffer *cache_buf, ut64 offset) {
 
 	cache_hdr_t *hdr = R_NEW0 (cache_hdr_t);
 	ut64 size = sizeof (cache_hdr_t);
-	if (r_buf_fread_at (cache_buf, offset, (ut8*) hdr, "16c4i7l16clii4l", 1) != size) {
+	if (r_buf_fread_n_at (cache_buf, offset, (ut8*) hdr, sizeof (*hdr), "16c4i7l16clii4l", 1) != size) {
 		R_FREE (hdr);
 		return NULL;
 	}
@@ -952,7 +952,7 @@ static void populate_cache_maps(RDyldCache *cache) {
 		}
 
 		ut64 size = sizeof (cache_map_t) * hdr->mappingCount;
-		if (r_buf_fread_at (cache->buf, (ut64) hdr->mappingOffset + hdr_offset, (ut8*) &maps[next_map], "3l2i", hdr->mappingCount) != size) {
+		if (r_buf_fread_n_at (cache->buf, (ut64) hdr->mappingOffset + hdr_offset, (ut8*) &maps[next_map], (n_maps - next_map) * sizeof (cache_map_t), "3l2i", hdr->mappingCount) != size) {
 			continue;
 		}
 		ut32 j;
@@ -984,7 +984,7 @@ static cache_accel_t *read_cache_accel(RBuffer *cache_buf, cache_hdr_t *hdr, cac
 
 	ut64 size = sizeof (cache_accel_t);
 	cache_accel_t *accel = R_NEW0 (cache_accel_t);
-	if (r_buf_fread_at (cache_buf, offset, (ut8*) accel, "16il", 1) != size) {
+	if (r_buf_fread_n_at (cache_buf, offset, (ut8*) accel, sizeof (*accel), "16il", 1) != size) {
 		R_FREE (accel);
 		return NULL;
 	}
@@ -1664,7 +1664,7 @@ static char *header(RBinFile *bf, int mode) {
 		if (!text_infos) {
 			goto beach;
 		}
-		if (r_buf_fread_at (cache->buf, cache->hdr->imagesTextOffset, (ut8*)text_infos, "16clii", cache->hdr->imagesTextCount) != total_size) {
+		if (r_buf_fread_n_at (cache->buf, cache->hdr->imagesTextOffset, (ut8*)text_infos, total_size, "16clii", cache->hdr->imagesTextCount) != total_size) {
 			free (text_infos);
 			goto beach;
 		}
