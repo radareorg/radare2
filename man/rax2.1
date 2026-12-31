@@ -121,7 +121,9 @@ Available variable types are:
   bin       \->  int           rax2 1010d
   ternary   \->  int           rax2 1010dt
   float     \->  hex           rax2 3.33f
-  hex       \->  float         rax2 Fx40551ed8
+  hex       \->  float         rax2 Fx40551eb8
+  BF16      \->  hex           rax2 1.5g
+  hex       \->  BF16          rax2 Gx3fc0
   oct       \->  hex           rax2 35o
   hex       \->  oct           rax2 Ox12 (O is a letter)
   bin       \->  hex           rax2 1100011b
@@ -151,7 +153,7 @@ Swap the byte order of each 32-bit word in a hex stream:
 .Pp
 It supports some math operations:
 .Pp
-  $ rax2 1+1 "0x5*101b+5"
+  $ rax2 \-d 1+1 "0x5*101b+5"
   2
   30
 .Pp
@@ -165,9 +167,9 @@ Encode and decode binary file using base64:
 .Pp
 Use -z/-Z to convert between binary and string:
 .Pp
-  $ rax2 -z hello
-  01101000011001010110110001101100011011110000000000000000
-  $ rax2 -Z 01101000011001010110110001101100011011110000000000000000
+  $ rax2 \-z hello
+  0110100001100101011011000110110001101111
+  $ rax2 \-Z 0110100001100101011011000110110001101111
   hello
 .Pp
 Hash strings:
