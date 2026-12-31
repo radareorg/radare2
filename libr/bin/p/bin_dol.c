@@ -65,7 +65,7 @@ static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
 		return false;
 	}
 	DolHeader *dol = R_NEW0 (DolHeader);
-	if (r_buf_fread_at (bf->buf, 0, (void *) dol, "67I", 1) < 1) {
+	if (r_buf_fread_n_at (bf->buf, 0, (void *) dol, sizeof (*dol), "67I", 1) < 1) {
 		free (dol);
 		return false;
 	}

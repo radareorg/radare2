@@ -162,6 +162,7 @@ R_API st64 r_buf_read(RBuffer *b, ut8 *buf, ut64 len);
 R_API ut8 *r_buf_read_all(RBuffer *b, int *blen);
 R_API ut8 r_buf_read8(RBuffer *b);
 R_API st64 r_buf_fread(RBuffer *b, ut8 *buf, const char *fmt, int n);
+R_API st64 r_buf_fread_n(RBuffer *b, ut8 *buf, size_t buf_sz, const char *fmt, int n);
 R_API st64 r_buf_read_at(RBuffer *b, ut64 addr, ut8 *buf, ut64 len);
 R_API ut8 r_buf_read8_at(RBuffer *b, ut64 addr);
 R_API ut64 r_buf_tell(RBuffer *b);
@@ -180,6 +181,18 @@ R_API ut64 r_buf_size(RBuffer *b);
 R_API bool r_buf_resize(RBuffer *b, ut64 newsize);
 R_API void r_buf_fini(RBuffer *b);
 R_API RList *r_buf_nonempty_list(RBuffer *b);
+
+// like r_buf_fread_at, but fails without writing if n times fmt does not fit in buf_sz
+static inline st64 r_buf_fread_n_at(RBuffer *b, ut64 addr, ut8 *buf, size_t buf_sz, const char *fmt, int n) {
+	const st64 o_addr = r_buf_seek (b, 0, R_BUF_CUR);
+	st64 r = r_buf_seek (b, addr, R_BUF_SET);
+	if (r == -1) {
+		return r;
+	}
+	r = r_buf_fread_n (b, buf, buf_sz, fmt, n);
+	(void)r_buf_seek (b, o_addr, R_BUF_SET);
+	return r;
+}
 
 static inline ut16 r_buf_read_be16(RBuffer *b) {
 	ut8 buf[sizeof (ut16)];

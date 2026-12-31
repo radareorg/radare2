@@ -1235,7 +1235,7 @@ static void print_header(idasig_v5_t *header) {
 static idasig_v5_t *parse_header(RFlirt *f) {
 	idasig_v5_t *header = R_NEW0 (idasig_v5_t);
 	RBuffer *buf = f->b;
-	if (r_buf_fread (buf, (ut8 *)header, "8ci5s13cs", 1) != sizeof (idasig_v5_t)) {
+	if (r_buf_fread_n (buf, (ut8 *)header, sizeof (*header), "8ci5s13cs", 1) != sizeof (idasig_v5_t)) {
 		free (header);
 		return NULL;
 	}
@@ -1245,7 +1245,7 @@ static idasig_v5_t *parse_header(RFlirt *f) {
 static idasig_v6_v7_t *parse_v6_v7_header(RFlirt *f) {
 	idasig_v6_v7_t *header = R_NEW0 (idasig_v6_v7_t);
 	RBuffer *buf = f->b;
-	if (r_buf_fread (buf, (ut8 *)header, "i", 1) != sizeof (idasig_v6_v7_t)) {
+	if (r_buf_fread_n (buf, (ut8 *)header, sizeof (*header), "i", 1) != sizeof (idasig_v6_v7_t)) {
 		free (header);
 		return NULL;
 	}
@@ -1255,7 +1255,7 @@ static idasig_v6_v7_t *parse_v6_v7_header(RFlirt *f) {
 static idasig_v8_v9_t *parse_v8_v9_header(RFlirt *f) {
 	idasig_v8_v9_t *header = R_NEW0 (idasig_v8_v9_t);
 	RBuffer *buf = f->b;
-	if (r_buf_fread (buf, (ut8 *)header, "s", 1) != sizeof (idasig_v8_v9_t)) {
+	if (r_buf_fread_n (buf, (ut8 *)header, sizeof (*header), "s", 1) != sizeof (idasig_v8_v9_t)) {
 		free (header);
 		return NULL;
 	}
@@ -1265,7 +1265,7 @@ static idasig_v8_v9_t *parse_v8_v9_header(RFlirt *f) {
 static idasig_v10_t *parse_v10_header(RFlirt *f) {
 	idasig_v10_t *header = R_NEW0 (idasig_v10_t);
 	RBuffer *buf = f->b;
-	if (r_buf_fread (buf, (ut8 *)header, "s", 1) != sizeof (idasig_v10_t)) {
+	if (r_buf_fread_n (buf, (ut8 *)header, sizeof (*header), "s", 1) != sizeof (idasig_v10_t)) {
 		free (header);
 		return NULL;
 	}

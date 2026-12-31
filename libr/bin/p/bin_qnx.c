@@ -7,7 +7,7 @@ static int lmf_header_load(lmf_header *lmfh, RBuffer *buf, Sdb *db) {
 	if (r_buf_size (buf) < sizeof (lmf_header)) {
 		return false;
 	}
-	if (r_buf_fread_at (buf, QNX_HEADER_ADDR, (ut8 *)lmfh, "12s6i", 1) != QNX_HDR_SIZE) {
+	if (r_buf_fread_n_at (buf, QNX_HEADER_ADDR, (ut8 *)lmfh, sizeof (*lmfh), "12s6i", 1) != QNX_HDR_SIZE) {
 		return false;
 	}
 	r_strf_buffer (32);
@@ -29,7 +29,7 @@ static int lmf_header_load(lmf_header *lmfh, RBuffer *buf, Sdb *db) {
 static bool read_header_record(RBuffer *buf, lmf_record *record) {
 	const ut64 size = r_buf_size (buf);
 	if (size < QNX_RECORD_SIZE + QNX_HDR_SIZE
-			|| r_buf_fread_at (buf, 0, (ut8 *)record, "ccss", 1) != QNX_RECORD_SIZE) {
+			|| r_buf_fread_n_at (buf, 0, (ut8 *)record, sizeof (*record), "ccss", 1) != QNX_RECORD_SIZE) {
 		return false;
 	}
 	// The fixed header is followed by one 32-bit size per segment.
@@ -83,7 +83,7 @@ static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
 
 	for (;;) {
 		if (size - offset < QNX_RECORD_SIZE
-				|| r_buf_fread_at (buf, offset, (ut8 *)&lrec, "ccss", 1) != QNX_RECORD_SIZE) {
+				|| r_buf_fread_n_at (buf, offset, (ut8 *)&lrec, sizeof (lrec), "ccss", 1) != QNX_RECORD_SIZE) {
 			goto beach;
 		}
 		offset += sizeof (lmf_record);
@@ -97,7 +97,7 @@ static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
 			if (lrec.data_nbytes < sizeof (lmf_resource)) {
 				goto beach;
 			}
-			if (r_buf_fread_at (bf->buf, offset, (ut8 *)&lres, "ssss", 1) != sizeof (lmf_resource)) {
+			if (r_buf_fread_n_at (bf->buf, offset, (ut8 *)&lres, sizeof (lres), "ssss", 1) != sizeof (lmf_resource)) {
 				goto beach;
 			}
 			ut64 payload = offset + sizeof (lmf_resource);
@@ -114,7 +114,7 @@ static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
 			resource->size = payload_size;
 			r_list_append (resources, resource);
 		} else if (lrec.rec_type == LMF_LOAD_REC) {
-			if (r_buf_fread_at (bf->buf, offset, (ut8 *)&ldata, "si", 1) != sizeof (lmf_data)) {
+			if (r_buf_fread_n_at (bf->buf, offset, (ut8 *)&ldata, sizeof (ldata), "si", 1) != sizeof (lmf_data)) {
 				goto beach;
 			}
 			if (lrec.data_nbytes < sizeof (lmf_data)) {
@@ -128,14 +128,14 @@ static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
 			ptr->size = ptr->vsize;
 			ptr->add = true;
 		} else if (lrec.rec_type == LMF_FIXUP_REC || lrec.rec_type == LMF_8087_FIXUP_REC) {
-			if (r_buf_fread_at (bf->buf, offset, (ut8 *)&ldata, "si", 1) != sizeof (lmf_data)) {
+			if (r_buf_fread_n_at (bf->buf, offset, (ut8 *)&ldata, sizeof (ldata), "si", 1) != sizeof (lmf_data)) {
 				goto beach;
 			}
 			RBinReloc *ptr = RVecRBinReloc_emplace_back (&qo->fixups);
 			ptr->vaddr = ptr->paddr = ldata.offset;
 			ptr->type = (lrec.rec_type == LMF_FIXUP_REC)? 'f': 'F'; // "LMF_FIXUP" / "LMF_8087_FIXUP"
 		} else if (lrec.rec_type == LMF_RW_END_REC) {
-			r_buf_fread_at (bf->buf, offset, (ut8 *)&qo->rwend, "si", 1);
+			r_buf_fread_n_at (bf->buf, offset, (ut8 *)&qo->rwend, sizeof (qo->rwend), "si", 1);
 		}
 		offset += lrec.data_nbytes;
 	}

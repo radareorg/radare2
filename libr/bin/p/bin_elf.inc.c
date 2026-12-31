@@ -2071,7 +2071,7 @@ static void _patch_reloc(RBinFile *bf, ELFOBJ *bo, ut16 e_machine, RIOBind *iob,
 			// offset+4 = imm_lo, offset+8 = second instruction, offset+12 = imm_hi
 			ut32 vals[3];
 			ut64 addend = 0;
-			if (r_buf_fread_at (bo->b, rel->offset + 4, (ut8 *)vals, "iii", 1) == 12) {
+			if (r_buf_fread_n_at (bo->b, rel->offset + 4, (ut8 *)vals, sizeof (vals), "iii", 1) == 12) {
 				addend = ((ut64)vals[2] << 32) | vals[0];
 			}
 			// V = symbol value + addend
@@ -2109,7 +2109,7 @@ static void _patch_reloc(RBinFile *bf, ELFOBJ *bo, ut16 e_machine, RIOBind *iob,
 					// Read from the immediate fields - use physical offset
 					// paddr+4 = imm_lo, paddr+8 = second instruction, paddr+12 = imm_hi
 					ut32 vals[3];
-					if (r_buf_fread_at (bo->b, paddr + 4, (ut8 *)vals, "iii", 1) == 12) {
+					if (r_buf_fread_n_at (bo->b, paddr + 4, (ut8 *)vals, sizeof (vals), "iii", 1) == 12) {
 						addend = ((ut64)vals[2] << 32) | vals[0];
 					}
 				}

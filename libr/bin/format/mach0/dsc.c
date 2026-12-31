@@ -44,7 +44,7 @@ static bool dsc_header_get_field(RDSCHeader *self, const char *name, ut8 *out_va
 	// Initialize out value to avoid UB
 	memset (out_value, 0, size);
 	for (field = self->fields; field->name != NULL && cursor < data_len; field++) {
-		st64 field_size = r_buf_fread_at (self->buf, cursor, tmp, field->format, 1);
+		st64 field_size = r_buf_fread_n_at (self->buf, cursor, tmp, sizeof (tmp), field->format, 1);
 		if (field_size < 0) {
 			return false;
 		}

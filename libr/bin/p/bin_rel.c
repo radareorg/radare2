@@ -153,7 +153,7 @@ static int load_reloc_table(RelReloc *out, int max, RBuffer *buf, ut64 addr) {
 	int i;
 	for (i = 0; i < max; i++) {
 		RelReloc reloc = { 0 };
-		if (r_buf_fread (buf, (void *)&reloc, "SccI", 1) == -1) {
+		if (r_buf_fread_n (buf, (void *)&reloc, sizeof (reloc), "SccI", 1) == -1) {
 			break;
 		}
 		if (reloc.type == R_RVL_STOP) {
@@ -208,7 +208,7 @@ static LoadedRel *load_rel_header(RBinFile *bf) {
 		return NULL;
 	}
 	LoadedRel *rel = R_NEW0 (LoadedRel);
-	if (r_buf_fread_at (bf->buf, 0, (void *)&rel->hdr, "12I4c3I", 1) == -1) {
+	if (r_buf_fread_n_at (bf->buf, 0, (void *)&rel->hdr, sizeof (rel->hdr), "12I4c3I", 1) == -1) {
 		free (rel);
 		return NULL;
 	}
@@ -246,7 +246,7 @@ static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
 	R_LOG_INFO ("REL module ID %08x", rel->hdr.module_id);
 	R_LOG_INFO ("REL version %u", rel->hdr.module_version);
 	if (rel->hdr.module_version == 3) {
-		if (r_buf_fread_at (bf->buf, 0x40, (void *)&rel->v3, "3I", 1) == -1) {
+		if (r_buf_fread_n_at (bf->buf, 0x40, (void *)&rel->v3, sizeof (rel->v3), "3I", 1) == -1) {
 			free (rel);
 			return false;
 		}
@@ -261,7 +261,7 @@ static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
 	if (!sections) {
 		goto beach;
 	}
-	if (r_buf_fread_at (bf->buf, rel->hdr.section_table_paddr, (void *)sections, "2I", rel->hdr.num_sections) == -1) {
+	if (r_buf_fread_n_at (bf->buf, rel->hdr.section_table_paddr, (void *)sections, rel->hdr.num_sections * sizeof (*sections), "2I", rel->hdr.num_sections) == -1) {
 		goto beach;
 	}
 	rel->sections = sections;
@@ -281,7 +281,7 @@ static bool load(RBinFile *bf, RBuffer *buf, ut64 loadaddr) {
 	if (!imps || !reloc_counts || !relocs) {
 		goto beach;
 	}
-	r_buf_fread_at (bf->buf, rel->hdr.imp_table_paddr, (void *)imps, "II", num_imps);
+	r_buf_fread_n_at (bf->buf, rel->hdr.imp_table_paddr, (void *)imps, num_imps * sizeof (*imps), "II", num_imps);
 	// walk the tables in file order so shared or overlapping ones are loaded only once
 	qsort (imps, num_imps, sizeof (RelImp), cmp_imp_relocs_paddr);
 	ut64 loaded_end = 0;

@@ -66,10 +66,10 @@ static bool read_le_image_header(RBuffer *buf, ut64 offset, LE_image_header *h) 
 		return false;
 	}
 	const bool be = h->worder != 0;
-	if (r_buf_fread_at (buf, offset + prefix_size, (ut8 *)&h->level, be ? "I2S39I" : "i2s39i", 1) < 0) {
+	if (r_buf_fread_n_at (buf, offset + prefix_size, (ut8 *)&h->level, sizeof (*h) - prefix_size, be ? "I2S39I" : "i2s39i", 1) < 0) {
 		return false;
 	}
-	(void)r_buf_fread_at (buf, offset + r_offsetof (LE_image_header, heapsize), (ut8 *)&h->heapsize, be ? "2I" : "2i", 1);
+	(void)r_buf_fread_n_at (buf, offset + r_offsetof (LE_image_header, heapsize), (ut8 *)&h->heapsize, sizeof (h->heapsize) + sizeof (h->stacksize), be ? "2I" : "2i", 1);
 	return true;
 }
 
@@ -110,7 +110,7 @@ static const char *resource_type_name(ut16 type) {
 
 static bool read_resource_entry(RBinLEObj *bin, ut64 offset, LE_resource_entry *entry) {
 	const char *fmt = bin->header->worder? "2SISI": "2sisi";
-	return r_buf_fread_at (bin->buf, offset, (ut8 *)entry, fmt, 1) == sizeof (*entry);
+	return r_buf_fread_n_at (bin->buf, offset, (ut8 *)entry, sizeof (*entry), fmt, 1) == sizeof (*entry);
 }
 
 typedef struct {
@@ -157,7 +157,7 @@ static bool object_page(RBinLEObj *bin, ut32 object_index, ut32 page_index, LEOb
 		result->data_size = result->entry.offset == h->mpages && h->pageshift? h->pageshift: h->pagesize;
 	} else {
 		const char *fmt = h->worder? "ISS": "iss";
-		if (r_buf_fread_at (bin->buf, entry_offset, (ut8 *)&result->entry, fmt, 1) != sizeof (result->entry)) {
+		if (r_buf_fread_n_at (bin->buf, entry_offset, (ut8 *)&result->entry, sizeof (result->entry), fmt, 1) != sizeof (result->entry)) {
 			return false;
 		}
 		result->data_size = result->entry.size;
@@ -333,7 +333,7 @@ static st64 read_entry_bundle_entry(RBinLEObj *bin, ut64 offset, ut8 type, LE_en
 	default:
 		return -1;
 	}
-	return r_buf_fread_at (bin->buf, offset, (ut8 *)e, fmt, 1);
+	return r_buf_fread_n_at (bin->buf, offset, (ut8 *)e, sizeof (*e), fmt, 1);
 }
 
 R_VEC_TYPE (RVecLEEntry, ut64);
@@ -345,7 +345,7 @@ static void __get_entries(RBinLEObj *bin, RVecLEEntry *l) {
 	while (true) {
 		LE_entry_bundle_header header = {0};
 		LE_entry_bundle_entry e = {{0}};
-		if (r_buf_fread_at (bin->buf, offset, (ut8 *)&header, h->worder ? "ccS" : "ccs", 1) < 1) {
+		if (r_buf_fread_n_at (bin->buf, offset, (ut8 *)&header, sizeof (header), h->worder ? "ccS" : "ccs", 1) < 1) {
 			break;
 		}
 		if (!header.count) {

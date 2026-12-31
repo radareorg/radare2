@@ -404,6 +404,25 @@ bool test_r_buf_format(void) {
 	mu_end;
 }
 
+static bool test_r_buf_fread_n(void) {
+	RBuffer *b = r_buf_new_with_bytes ((const ut8 *)"\x01\x02\x03\x04\x05\x06\x07\x08", 8);
+	ut16 a[4] = {0};
+	mu_assert_eq (r_buf_fread_n_at (b, 0, (ut8 *)a, sizeof (a), "S", 4), 8, "exact fit");
+	mu_assert_eq (a[0], 0x0102, "first");
+	mu_assert_eq (a[3], 0x0708, "last");
+	mu_assert_eq (r_buf_tell (b), 0, "cursor is restored");
+
+	memset (a, 0xff, sizeof (a));
+	mu_assert_eq (r_buf_fread_n_at (b, 0, (ut8 *)a, 2, "2S", 1), -1, "format wider than the destination");
+	mu_assert_eq (r_buf_fread_n_at (b, 0, (ut8 *)a, 6, "S", 4), -1, "too many items");
+	mu_assert_eq (r_buf_fread_n_at (b, 0, (ut8 *)a, sizeof (a), "S", -1), -1, "negative count");
+	mu_assert_eq (r_buf_fread_n_at (b, 0, (ut8 *)a, sizeof (a), "z", 2), -1, "invalid format");
+	mu_assert_memeq ((ut8 *)a, (ut8 *)"\xff\xff\xff\xff\xff\xff\xff\xff", sizeof (a), "destination is untouched");
+
+	r_unref (b);
+	mu_end;
+}
+
 static bool test_r_buf_with_buf(void) {
 	const char content[] = "Something To\nSay Here..";
 	const int length = strlen (content); // 23;
@@ -524,6 +543,7 @@ int all_tests(void) {
 	mu_run_test (test_r_buf_sparse2);
 	mu_run_test (test_r_buf_bytes_steal);
 	mu_run_test (test_r_buf_format);
+	mu_run_test (test_r_buf_fread_n);
 	mu_run_test (test_r_buf_get_string);
 	mu_run_test (test_r_buf_get_string_nothing);
 	mu_run_test (test_r_buf_slice_too_big);

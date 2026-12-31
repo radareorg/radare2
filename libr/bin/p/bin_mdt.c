@@ -163,7 +163,7 @@ static RBinMdtPart *load_segment_part(const Elf_(Phdr) *segment, const char *seg
 		part->format = R_BIN_MDT_PART_MBN;
 		// Load MBN header
 		SblHeader *mbn = R_NEW0 (SblHeader);
-		if (r_buf_fread_at (vfile_buffer, 0, (ut8*)mbn, "10i", 1) == sizeof (SblHeader)) {
+		if (r_buf_fread_n_at (vfile_buffer, 0, (ut8*)mbn, sizeof (*mbn), "10i", 1) == sizeof (SblHeader)) {
 			part->obj.mbn = mbn;
 		} else {
 			free (mbn);
