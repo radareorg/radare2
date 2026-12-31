@@ -438,3 +438,49 @@ x0,x2,L*,POP,x0,=,7,x0,>>,x0,=,0x6,x0,+,x0,=
 0x00000007
 EOF2
 RUN
+
+NAME=aegf keeps the x86 compare feeding a conditional move
+FILE=hex://b90800000031d24883fe000f44ca01c8
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+aegf `pieq 5` eax
+aei
+ar rsi=0
+ar eax=7
+"ae 8,rcx,=,edx,rdx,^,0xffffffff,&,rdx,=,0,rsi,==,$z,zf,:=,zf,?{,edx,ecx,=,},ecx,eax,+="
+ar eax
+ar rsi=2
+"ae 8,rcx,=,edx,rdx,^,0xffffffff,&,rdx,=,0,rsi,==,$z,zf,:=,zf,?{,edx,ecx,=,},ecx,eax,+="
+ar eax
+EOF2
+EXPECT=<<EOF2
+8,rcx,=,edx,rdx,^,0xffffffff,&,rdx,=,0,rsi,==,$z,zf,:=,zf,?{,edx,ecx,=,},ecx,eax,+=
+0x00000007
+0x0000000f
+EOF2
+RUN
+
+NAME=aegf projects AArch64 cset without losing the wide result
+FILE=hex://e1079f1a4200040b4110012a
+ARGS=-a arm -b 64
+CMDS=<<EOF2
+aegf `pieq 3` w1
+aegf `pieq 3` x1
+aei
+ar x2=3
+ar x4=4
+ar zf=0
+"ae zf,!,?{,1,}{,0,},w1,=,w4,w2,+,w2,=,4,w1,<<,w2,|,w1,="
+ar w1
+ar x2=3
+ar zf=1
+"ae zf,!,?{,1,}{,0,},w1,=,w4,w2,+,w2,=,4,w1,<<,w2,|,w1,="
+ar w1
+EOF2
+EXPECT=<<EOF2
+zf,!,?{,1,}{,0,},w1,=,w4,w2,+,w2,=,4,w1,<<,w2,|,w1,=
+zf,!,?{,1,}{,0,},w1,=,w4,w2,+,w2,=,4,w1,<<,w2,|,w1,=,w1,x1,=
+0x00000017
+0x00000007
+EOF2
+RUN

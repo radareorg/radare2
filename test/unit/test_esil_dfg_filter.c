@@ -398,6 +398,18 @@ static bool test_dfg_mba_guarded(void) {
 		}
 		r_strbuf_free (out);
 	}
+	// A congruent path may be deeper than the expression emitter accepts.
+	RStrBuf *deep = r_strbuf_new ("x1,x2,-,?{,x1,x3,=,}{,x2,x3,=,},x3");
+	int j;
+	for (j = 0; j < 20; j++) {
+		r_strbuf_append (deep, ",x4,+,x5,^");
+	}
+	r_strbuf_append (deep, ",x0,=");
+	char *expr = r_str_newf ("%s,3,x6,=", r_strbuf_get (deep));
+	const bool projected = filter_is (anal, expr, "x0", r_strbuf_get (deep));
+	free (expr);
+	r_strbuf_free (deep);
+	mu_assert_true (projected, "fall back to both arms after the emitter depth limit");
 	r_esil_free (esil);
 	r_anal_free (anal);
 	r_io_free (io);
@@ -586,6 +598,17 @@ static bool test_dfg_live_stack(void) {
 		{ "7,rbx,=,rbx,NUM,1,rbx,=,rbx,-,rax,=", NULL },
 		{ "7,rbx,=,rbx,1,rbx,=,rbx,-,rax,=", "rbx,1,rbx,=,rbx,-,rax,=" },
 		{ "7,rbx,=,0,rbx,==,$z,rax,=", NULL },
+		// A select can leave a register name on the stack. Only NUM freezes its value.
+		{ "9,rbx,=,7,rdx,=,rcx,?{,rbx,}{,rdx,},3,rbx,=,rax,=,5,rsi,=", "7,rdx,=,rcx,?{,rbx,}{,rdx,},3,rbx,=,rax,=" },
+		{ "9,rbx,=,7,rdx,=,rcx,?{,rbx,}{,rdx,},NUM,3,rbx,=,rax,=,5,rsi,=", "9,rbx,=,7,rdx,=,rcx,?{,rbx,}{,rdx,},NUM,rax,=" },
+		{ "rdx,?{,rcx,?{,1,}{,2,},}{,rbx,},rax,=,3,rdx,=", "rdx,?{,rcx,?{,1,}{,2,},}{,rbx,},rax,=" },
+		{ "rcx,?{,rax,}{,rbx,},3,SWAP,=,9,rdi,=", NULL },
+		// Flags can come from either arm, from before the guard, or from a dead register write.
+		{ "rcx,?{,0,rdx,==,}{,0,rbx,==,},$z,?{,rbx,}{,rdx,},rax,=,5,rsi,=", "rcx,?{,0,rdx,==,}{,0,rbx,==,},$z,?{,rbx,}{,rdx,},rax,=" },
+		{ "0,rbx,==,rcx,?{,0,rdx,==,},$z,rax,=,9,rdx,=", "0,rbx,==,rcx,?{,0,rdx,==,},$z,rax,=" },
+		{ "-1,rbx,=,0,rbx,=,1,rdx,:=,63,$c,rax,=,2,rdi,=", "-1,rbx,=,0,rbx,=,63,$c,rax,=" },
+		{ "-1,rbx,=,ebx,rbx,=,63,$c,rax,=,9,rdi,=", "-1,rbx,=,ebx,rbx,=,63,$c,rax,=" },
+		{ "0,rax,=,rcx,?{,0x1234,ax,=,}{,0x56,ah,=,},7,rdi,=", "0,rax,=,rcx,?{,0x1234,ax,=,}{,0x56,ah,=,}" },
 		{ "rcx,?{,1,ax,=,},2,ah,=", NULL },
 		{ "7,rax,=,cl,?{,1,al,=,},9,rbx,=", "7,rax,=,cl,?{,1,al,=,}" },
 		{ "0,?{,1,rax,=,},2,rbx,=", "" },
