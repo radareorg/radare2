@@ -2164,20 +2164,30 @@ static bool keep_stack_assignment(REsil *esil, const char *expr, const char *reg
 R_API RStrBuf *r_anal_esil_dfg_filter_expr(RAnal *anal, const char *expr, const char *reg,
 	bool use_map_info, bool use_maps) {
 	R_RETURN_VAL_IF_FAIL (anal && expr && reg, NULL);
+	RStrBuf *reduced = NULL;
 	if (anal->reg) {
-		RStrBuf *reduced = r_anal_esil_mba_filter (anal->reg, expr, reg);
-		if (reduced) {
+		bool try_dfg = false;
+		reduced = r_anal_esil_mba_filter (anal->reg, expr, reg, &try_dfg);
+		if (reduced && !try_dfg) {
 			return reduced;
 		}
 	}
 	RAnalEsilDFG *dfg = r_anal_esil_dfg_expr (anal, NULL, expr, use_map_info, use_maps);
 	if (!dfg) {
-		return NULL;
+		return reduced;
 	}
 	RStrBuf *filtered = keep_stack_assignment (dfg->esil, expr, reg)
 		? r_strbuf_new (expr)
 		: r_anal_esil_dfg_filter (dfg, reg);
 	r_anal_esil_dfg_free (dfg);
+	// The legacy graph is not a proof for unsupported control or stack
+	// semantics. If a complete conservative projection nominated it,
+	// accept only the identical slice; otherwise keep the proven projection.
+	if (reduced && (!filtered || strcmp (r_strbuf_get (reduced), r_strbuf_get (filtered)))) {
+		r_strbuf_free (filtered);
+		return reduced;
+	}
+	r_strbuf_free (reduced);
 	return filtered;
 }
 

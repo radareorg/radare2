@@ -84,6 +84,7 @@ static RAnal *dfg_anal_new(RIO **io) {
 	r_anal_use (anal, "x86");
 	r_anal_set_bits (anal, 32);
 	r_anal_set_reg_profile (anal, NULL);
+	r_reg_set_endian (anal->reg, R_SYS_ENDIAN_LITTLE);
 	*io = r_io_new ();
 	r_io_bind (*io, &anal->iob);
 	return anal;
@@ -764,6 +765,33 @@ bool test_dfg_pop(void) {
 	mu_end;
 }
 
+static bool test_dfg_mba_review_compatibility(void) {
+	RIO *io;
+	RAnal *anal = dfg_anal_new (&io);
+	r_anal_set_bits (anal, 64);
+	r_anal_set_reg_profile (anal, NULL);
+	r_reg_set_endian (anal->reg, R_SYS_ENDIAN_LITTLE);
+	mu_assert_true (filter_is (anal, "7,rcx,=,3,rbx,/,rax,=", "rax", "3,rbx,/,rax,="), "nontrapping division reaches compatible DFG");
+	const char *zero = "7,rcx,=,0,rbx,/,rax,=";
+	const char *unknown = "7,rcx,=,rdx,rbx,/,rax,=";
+	mu_assert_true (filter_is (anal, zero, "rax", zero), "zero divisor preserves input");
+	mu_assert_true (filter_is (anal, unknown, "rax", unknown), "unknown divisor preserves input");
+	mu_assert_true (filter_is (anal, "7,edx,=,1,eax,>>,ecx,=", "ecx", "1,eax,>>,ecx,="), "32-bit right shift projection");
+	mu_assert_true (filter_is (anal, "7,rdx,=,1,rax,ASR,rcx,=", "rcx", "1,rax,ASR,rcx,="), "opaque arithmetic shift projection");
+	r_anal_use (anal, "arm");
+	r_anal_set_bits (anal, 64);
+	r_anal_set_reg_profile (anal, NULL);
+	const char *alias = "w1,w0,=,w0,w0,+=,w0,x0,=";
+	const int endians[] = { R_SYS_ENDIAN_BIG, R_SYS_ENDIAN_NONE, R_SYS_ENDIAN_MIDDLE, R_SYS_ENDIAN_BI };
+	for (size_t i = 0; i < R_ARRAY_SIZE (endians); i++) {
+		r_reg_set_endian (anal->reg, endians[i]);
+		mu_assert_true (filter_is (anal, alias, "x0", alias), "no low-word assumption for non-little endian");
+	}
+	r_anal_free (anal);
+	r_io_free (io);
+	mu_end;
+}
+
 int main(int argc, char **argv) {
 	mu_run_test (test_filter_regs);
 	mu_run_test (test_lemon_const_folder);
@@ -777,6 +805,7 @@ int main(int argc, char **argv) {
 	mu_run_test (test_dfg_mba_memory);
 	mu_run_test (test_dfg_mba_wide_x86);
 	mu_run_test (test_dfg_mba_fallback);
+	mu_run_test (test_dfg_mba_review_compatibility);
 	mu_run_test (test_dfg_live_stack);
 	mu_run_test (test_dfg_conditional);
 	mu_run_test (test_dfg_compare);

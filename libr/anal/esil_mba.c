@@ -69,6 +69,8 @@ typedef struct {
 	bool stack_order;
 	bool project;
 	bool memory;
+	bool opaque;
+	bool *try_dfg;
 	ut8 writes[MBA_NODES];
 } MbaState;
 
@@ -1694,14 +1696,16 @@ static ut16 mba_path(MbaState *state, MbaReg *target, const char *expr, unsigned
 		// memory or potentially trapping division/modulo operation is ignored.
 		if (right || r_strs_equals_str (token, "~") || r_strs_equals_str (token, "ASR")
 				|| r_strs_equals_str (token, "ROR") || r_strs_equals_str (token, "CLZ")
-				|| (ch == '%' && len == 1 && !state->nguards && depth >= 2 && stack[depth - 2].constant
-					&& state->nodes[stack[depth - 2].value].literal)
+				|| ((ch == '%' || ch == '/') && len == 1 && !state->nguards && depth >= 2 && stack[depth - 2].constant
+					&& state->nodes[stack[depth - 2].value].literal
+					&& (ch != '/' || !state->nodes[stack[depth - 2].value].a))
 				|| r_strs_equals_str (token, "ROL") || r_strs_equals_str (token, "<")
 				|| r_strs_equals_str (token, ">") || r_strs_equals_str (token, "<=")
 				|| r_strs_equals_str (token, ">=")) {
 			if (depth < 2) {
 				return 0;
 			}
+			state->opaque |= ch == '/';
 			step->effect = MBA_BINARY;
 			step->reads = mba_source (state, stack[depth - 1]) | mba_source (state, stack[depth - 2]);
 			depth--;
@@ -1945,13 +1949,16 @@ static RStrBuf *mba_fallback(MbaState *state, const char *expr) {
 			return r_strbuf_new (expr);
 		}
 	}
+	if (out && state->try_dfg && state->opaque && !state->guarded && !state->memory) {
+		*state->try_dfg = true;
+	}
 	return out;
 }
 
-R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *reg) {
+R_IPI RStrBuf *r_anal_esil_mba_filter(RReg *regs, const char *expr, const char *reg, bool *try_dfg) {
 	MbaStep trace[MBA_STEPS];
 	MbaState state = { .trace = trace, .gprs = r_reg_regset_get (regs, R_REG_TYPE_GPR), .nnodes = 1, .budget = MBA_PRODUCTS,
-		.low_alias = (regs->endian & R_SYS_ENDIAN_BIG) != R_SYS_ENDIAN_BIG };
+		.low_alias = regs->endian == R_SYS_ENDIAN_LITTLE, .try_dfg = try_dfg };
 	if (!state.gprs || !state.gprs->ht_regs || !state.gprs->arena) {
 		return NULL;
 	}

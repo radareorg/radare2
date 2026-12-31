@@ -484,3 +484,47 @@ zf,!,?{,1,}{,0,},w1,=,w4,w2,+,w2,=,4,w1,<<,w2,|,w1,=,w1,x1,=
 0x00000007
 EOF2
 RUN
+
+NAME=aegf normalizes quoted tabs and separators without changing explicit commas
+FILE=hex://00
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+aegf "7,rcx,=	3,rbx,/,rax,=" rax
+aegf "7 , rcx , =   3 , rbx , / , rax , =" rax
+aegf 7,rcx,=, 3,rbx,/,rax,= rax
+EOF2
+EXPECT=<<EOF2
+3,rbx,/,rax,=
+3,rbx,/,rax,=
+3,rbx,/,rax,=
+EOF2
+RUN
+
+NAME=aegf quoted command substitution agrees with split instruction output
+FILE=hex://48c1e81848b987caeb85b179379e480fafc1
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+aegf `pieq 3` rax
+aegf "`pieq 3`" rax
+aegf "$(pieq 3)" rax
+EOF2
+EXPECT=<<EOF2
+0x18,rax,LSR,0x9e3779b185ebca87,*,rax,=
+0x18,rax,LSR,0x9e3779b185ebca87,*,rax,=
+0x18,rax,LSR,0x9e3779b185ebca87,*,rax,=
+EOF2
+RUN
+
+NAME=aegf requires expression and register arguments
+FILE=hex://00
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+aegf
+aegf 7,rax,=
+EOF2
+EXPECT=
+EXPECT_ERR=<<EOF2
+ERROR: Usage: aegf <expr> <reg>
+ERROR: Usage: aegf <expr> <reg>
+EOF2
+RUN

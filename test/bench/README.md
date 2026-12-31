@@ -326,6 +326,17 @@ does not model arbitrary control flow.
 
 ### Checking the one-shot fallback
 
+The MBA front end distinguishes an executable conservative projection from
+a declined or incomplete proof. For a fully parsed, straight-line nontrapping
+division, it can ask the existing DFG for its slice; the DFG result is accepted
+only when it matches the independently projected slice. Other opaque operations
+may be projected without symbolic simplification. For malformed input, unknown
+divisors, unsafe control transfer, or incomplete traces, the original input is
+intentionally retained rather than running an uncertified DFG rewrite. The
+ordinary DFG route remains available when the front end does not claim the
+target (for example a non-GPR target). Low-word alias rewrites require an
+explicit little-endian register profile.
+
 For fixed scalar GPR targets, `aegf` can slice a trace when algebraic
 normalization fails. Bit zero of the backwards stack mask is the top
 slot. A register name becomes a dependency when consumed, not when
