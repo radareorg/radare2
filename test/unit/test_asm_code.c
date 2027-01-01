@@ -114,6 +114,7 @@ static bool test_assembly_strings(void) {
 		{ ".ascii \"$$:$sys.write\"", "24243a247379732e7772697465" },
 		{ ".ascii \"a\\\"#;b\\\\n\"", "6122233b625c6e" },
 		{ ".ascii \"A\\x00B\"", "410042" },
+		{ ".ascii \"A\x1aZ\"\n.byte 0x1a\x1a", "411a5a1a" },
 		{ ".ascii \"\"; .string \"\"", "00" },
 		{ ".asciz\t\"AB\"; .asciiz \"C\"; .string\t\"D\"", "41420043004400" },
 		{ ".ascii \"#;\" ; comment with \"\n.ascii \"B\"\n", "233b42" },

@@ -848,6 +848,19 @@ static bool is_hash_comment(const char *line, const char *hash, bool hash_indire
 	return comma != hash;
 }
 
+static void asm_strip_dos_eof(char *src, size_t len) {
+	while (len) {
+		const ut8 c = (ut8)src[len - 1];
+		if (c == '\x1a') {
+			src[--len] = 0;
+		} else if (IS_WHITECHAR (c)) {
+			len--;
+		} else {
+			break;
+		}
+	}
+}
+
 static char *asm_find_unquoted(char *str, const char *chars) {
 	bool quoted = false;
 	for (; *str; str++) {
@@ -1514,10 +1527,17 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 	size_t bytes_size = 64;
 	acode->bytes = calloc (1, bytes_size);
 
-	char *lbuf = strdup (assembly);
-	if (!lbuf || !acode->assembly || !acode->bytes) {
+	const size_t assembly_len = strlen (assembly);
+	char *lbuf = malloc (assembly_len + 1);
+	if (!lbuf) {
 		goto fail;
 	}
+	memcpy (lbuf, assembly, assembly_len + 1);
+	if (!acode->assembly || !acode->bytes) {
+		goto fail;
+	}
+	// Strip trailing DOS EOF markers before preprocessing.
+	asm_strip_dos_eof (lbuf, assembly_len);
 	if (link) {
 		externs = ht_pp_new (htpp_strdup, htpp_freekv, NULL);
 		link->libraries = r_list_newf (free);

@@ -1311,6 +1311,18 @@ nop
 EOF
 RUN
 
+NAME=rasm2 ignores DOS EOF after nop with or without a newline
+FILE=--
+CMDS=<<EOF
+rasm2 -a m68k -f hex://6e6f701a
+rasm2 -a m68k -f hex://6e6f700a1a
+EOF
+EXPECT=<<EOF
+4e71
+4e71
+EOF
+RUN
+
 NAME=rasm2 block comments do not leave holes or misplace labels
 FILE=--
 CMDS=<<EOF
