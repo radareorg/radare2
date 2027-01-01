@@ -193,3 +193,23 @@ EXPECT=<<EOF
 eax,ebx,+,0xffffffff,&
 EOF
 RUN
+
+NAME=aeDn rejects a change to Thumb inside the sequence without switching mode
+FILE=hex://0000a0e30000a0e3
+ARGS=-a arm -b 32
+CMDS=<<EOF
+ahb 16 @ 4
+aeDn 1 r0
+aeDn 2 r0
+e asm.bits
+s
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Instruction mode differs from the active decoder
+EOF
+EXPECT=<<EOF
+0x0
+32
+0x0
+EOF
+RUN

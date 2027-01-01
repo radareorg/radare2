@@ -656,7 +656,7 @@ static bool straight_line(RAnalOp *op) {
 static int decode_sequence(Factor *f, int count, const char *target) {
 	RCore *core = f->core;
 	RArchSession *session = core->anal->arch->session;
-	if (!session) {
+	if (!session || !session->config) {
 		return 0;
 	}
 	ut8 buf[64];
@@ -665,6 +665,13 @@ static int decode_sequence(Factor *f, int count, const char *target) {
 	ut64 addr = core->addr;
 	int i;
 	for (i = 0; i < count; i++) {
+		int bits = 0;
+		const char *arch = NULL;
+		r_core_arch_bits_at (core, addr, &bits, &arch);
+		if ((bits && bits != session->config->bits) || (arch && !r_str_eq (arch, session->config->arch))) {
+			f->error = "Instruction mode differs from the active decoder";
+			return 0;
+		}
 		int size = addr > UT64_MAX - max? (int)(UT64_MAX - addr) + 1: max;
 		int len = r_io_nread_at (core->io, addr, buf, size);
 		if (len < 1 || core->anal->arch->session != session || r_cons_is_breaked (core->cons)) {
