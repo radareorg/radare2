@@ -658,7 +658,7 @@ void __init(RBuffer *buf, r_bin_ne_obj_t *bin) {
 	if (!bin->segment_entries) {
 		return;
 	}
-	r_buf_fread_n_at (buf, offset, (ut8 *)bin->segment_entries, bin->ne_header->SegCount * sizeof (*bin->segment_entries), "4s", bin->ne_header->SegCount);
+	r_buf_fread_n_at (buf, offset, (ut8 *)bin->segment_entries, size, "4s", bin->ne_header->SegCount);
 	bin->entry_table = calloc (4, bin->ne_header->EntryTableLength);
 	if (!bin->entry_table) {
 		R_FREE (bin->segment_entries);
