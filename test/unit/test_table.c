@@ -107,6 +107,49 @@ bool test_r_table_sort1(void) {
 	mu_end;
 }
 
+bool test_r_table_sort_ut64(void) {
+	RTable *t = r_table_new ("ut64", NULL);
+	r_table_set_columnsf (t, "x", "addr");
+	r_table_add_rowf (t, "x", (ut64)0x200000000);
+	r_table_add_rowf (t, "x", (ut64)0x90000000);
+	r_table_add_rowf (t, "x", (ut64)0x1000);
+	r_table_add_rowf (t, "x", (ut64)0x100000000);
+	r_table_sort (t, 0, false);
+	char *s = r_table_tocsv (t);
+	mu_assert_streq (s, "addr\n0x1000\n0x90000000\n0x100000000\n0x200000000\n", "sort 64-bit numbers");
+	free (s);
+	r_table_free (t);
+	mu_end;
+}
+
+bool test_r_table_sort_negative(void) {
+	RTable *t = r_table_new ("negative", NULL);
+	r_table_set_columnsf (t, "d", "delta");
+	r_table_add_rowf (t, "d", 5);
+	r_table_add_rowf (t, "d", -1);
+	r_table_add_rowf (t, "d", 0);
+	r_table_add_rowf (t, "d", -20);
+	r_table_sort (t, 0, false);
+	char *s = r_table_tocsv (t);
+	mu_assert_streq (s, "delta\n-20\n-1\n0\n5\n", "sort negative numbers");
+	free (s);
+	r_table_free (t);
+	mu_end;
+}
+
+bool test_r_table_uniq_ut64(void) {
+	RTable *t = r_table_new ("ut64", NULL);
+	r_table_set_columnsf (t, "x", "addr");
+	r_table_add_rowf (t, "x", (ut64)0x100000000);
+	r_table_add_rowf (t, "x", (ut64)0x200000000);
+	r_table_uniq (t);
+	char *s = r_table_tocsv (t);
+	mu_assert_streq (s, "addr\n0x100000000\n0x200000000\n", "uniq keeps different 64-bit numbers");
+	free (s);
+	r_table_free (t);
+	mu_end;
+}
+
 bool test_r_table_uniq(void) {
 	RTable *t = __table_test_data1 ();
 
@@ -711,6 +754,9 @@ bool all_tests(void) {
 	mu_run_test(test_r_table_column_type);
 	mu_run_test(test_r_table_tostring);
 	mu_run_test(test_r_table_sort1);
+	mu_run_test(test_r_table_sort_ut64);
+	mu_run_test(test_r_table_sort_negative);
+	mu_run_test(test_r_table_uniq_ut64);
 	mu_run_test(test_r_table_uniq);
 	mu_run_test(test_r_table_group);
 	mu_run_test (test_r_table_columns);

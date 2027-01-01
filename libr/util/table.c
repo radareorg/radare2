@@ -69,7 +69,14 @@ static int sortString(const void *a, const void *b) {
 }
 
 static int sortNumber(const void *a, const void *b) {
-	return r_num_get (NULL, a) - r_num_get (NULL, b);
+	const bool neg_a = *(const char *)a == '-';
+	const bool neg_b = *(const char *)b == '-';
+	if (neg_a != neg_b) {
+		return neg_a? -1: 1;
+	}
+	const ut64 na = r_num_get (NULL, a);
+	const ut64 nb = r_num_get (NULL, b);
+	return (na > nb) - (na < nb);
 }
 
 static int sortFloat(const void *a, const void *b) {
