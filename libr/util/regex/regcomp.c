@@ -153,11 +153,23 @@ R_API RList *r_regex_match_list(RRegex *rx, const char *text) {
 	/* Initialize the boundaries for R_REGEX_STARTEND */
 	match.rm_so = 0;
 	match.rm_eo = text_len;
-	while (!r_regex_exec (rx, text, 1, &match, rx->re_flags | R_REGEX_STARTEND)) {
+	for (;;) {
+		int eflags = R_REGEX_STARTEND;
+		/* Only execution flags: the search range no longer starts at the
+		 * beginning of the text once we advance past the first match */
+		if (match.rm_so > 0) {
+			eflags |= R_REGEX_NOTBOL;
+		}
+		if (match.rm_eo < (st64)text_len) {
+			eflags |= R_REGEX_NOTEOL;
+		}
+		if (r_regex_exec (rx, text, 1, &match, eflags)) {
+			break;
+		}
 		size_t entry_len = match.rm_eo - match.rm_so;
 		char *entry = r_str_ndup (text + match.rm_so, entry_len);
 		r_list_append (list, entry);
-		if (!entry_len && match.rm_eo >= text_len) {
+		if (!entry_len && match.rm_eo >= (st64)text_len) {
 			break;
 		}
 		/* Update the boundaries for R_REGEX_STARTEND, always moving forward on empty matches */
@@ -1055,12 +1067,12 @@ special(struct parse *p, int ch) {
 	char c;
 	switch (ch) {
 	case 'x':
-		if (!MORE ()) {
+		if (!MORE () || !isxdigit ((ut8)PEEK ())) {
 			SETERROR (R_REGEX_EESCAPE);
 			return;
 		}
 		digits[0] = GETNEXT ();
-		if (MORE ()) {
+		if (MORE () && isxdigit ((ut8)PEEK ())) {
 			digits[1] = GETNEXT ();
 		}
 		c = (char)strtol (digits, NULL, 16);
