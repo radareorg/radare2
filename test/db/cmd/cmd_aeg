@@ -240,3 +240,46 @@ EXPECT=<<EOF
 32,a2,~,DUP,1,+,SWAP,-,a0,=
 EOF
 RUN
+
+NAME=aegf keeps the inputs of both L/ outputs and their values
+FILE=--
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+ar rax=10
+ar rdx=0
+ar rcx=2
+aegf rcx,rdx,rax,L/,rax,=,rdx,= rax
+aegf rcx,rdx,rax,L/,rax,=,rdx,= rdx
+'aegf rcx,rdx,rax,~L/,rax,=,rdx,= rax
+'aegf rcx,rdx,rax,~L/,rax,=,rdx,= rdx
+aegf rcx,2,*,rdx,rax,1,+,L/,rax,=,rdx,= rax
+aegf rcx,2,*,rdx,rax,1,+,L/,rax,=,rdx,= rdx
+aegf rcx,rdx,rax,L/,1,+,rbx,= rbx
+ar rcx=3
+ae rcx,rdx,rax,L/,SWAP,POP,rbx,=
+ae rcx,rdx,rax,L/,POP,rsi,=
+ar rbx,rsi
+EOF
+EXPECT=<<EOF
+rcx,rdx,rax,L/,SWAP,POP,rax,=
+rcx,rdx,rax,L/,POP,rdx,=
+rcx,rdx,rax,~L/,SWAP,POP,rax,=
+rcx,rdx,rax,~L/,POP,rdx,=
+rcx,2,*,rdx,rax,1,+,L/,SWAP,POP,rax,=
+rcx,2,*,rdx,rax,1,+,L/,POP,rdx,=
+rcx,rdx,rax,L/,SWAP,POP,1,+,rbx,=
+0x00000003
+0x00000001
+EOF
+RUN
+
+NAME=aegf leaves an expression without L/ as it was
+FILE=--
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+aegf rcx,rax,/,rbx,= rbx
+EOF
+EXPECT=<<EOF
+rcx,rax,/,rbx,=
+EOF
+RUN

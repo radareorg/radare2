@@ -6129,7 +6129,7 @@ static void ds_pre_emulation(RDisasmState *ds) {
 				// underlying assumption of esil expressions is pc register is set prior to emulation
 				r_esil_set_pc (esil, addr);
 				r_reg_setv (ds->core->anal->reg, "PC", addr + op->size);
-				r_esil_parse (esil, R_STRBUF_SAFEGET (&op->esil));
+				r_esil_parse_static (esil, R_STRBUF_SAFEGET (&op->esil));
 				if (op->size > 0) {
 					i += R_MIN (op->size, end - i) - 1;
 				}
@@ -6536,7 +6536,7 @@ static void ds_print_esil_anal(RDisasmState *ds) {
 			pj_ks (ds->pj, "expr", esilstr);
 		}
 		ds->capture_regs = ds->observe_regs;
-		r_esil_parse (esil, esilstr);
+		r_esil_parse_static (esil, esilstr);
 		ds->capture_regs = false;
 		if (ds->pj) {
 			pj_end (ds->pj);
@@ -7577,7 +7577,7 @@ toro:
 						if (op) {
 							const char *esilstr = R_STRBUF_SAFEGET (&op->esil);
 							if (R_STR_ISNOTEMPTY (esilstr)) {
-								r_esil_parse (core->anal->esil, esilstr);
+								r_esil_parse_static (core->anal->esil, esilstr);
 							}
 						}
 						r_anal_op_free (op);

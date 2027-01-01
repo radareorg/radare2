@@ -4003,3 +4003,178 @@ EXPECT=<<EOF
 0x00000009
 EOF
 RUN
+
+NAME=div and idiv r64 use rdx:rax and keep it at a zero divisor
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 48f7f1
+pie 1
+aei
+aeim
+ar rax=0
+ar rdx=1
+ar rcx=2
+aes
+ar rax,rdx
+ar rip=0
+ar rax=-1
+ar rdx=0xfffffffffffffffe
+ar rcx=-1
+aes
+ar rax,rdx
+ar rip=0
+ar rax=5
+ar rdx=1
+ar rcx=0
+aes
+ar rax,rdx
+e esil.maxbacksteps=0
+ar rip=0
+aes
+ar rax,rdx
+ar rip=0
+ar rcx=2
+aes
+ar rax,rdx
+wx 48f7f9
+ar rip=0
+ar rax=5
+ar rdx=1
+ar rcx=0
+aes
+ar rax,rdx
+ar rip=0
+ar rax=0
+ar rdx=-1
+ar rcx=2
+aes
+ar rax,rdx
+ar rip=0
+ar rax=-7
+ar rdx=-1
+ar rcx=2
+aes
+ar rax,rdx
+ar rip=0
+ar rax=0
+ar rdx=0x8000000000000000
+ar rcx=-1
+aes
+ar rax,rdx
+EOF
+EXPECT=<<EOF
+0x00000000 rcx,rdx,rax,L/,rax,=,rdx,=
+0x8000000000000000
+0x00000000
+0xffffffffffffffff
+0xfffffffffffffffe
+0x00000005
+0x00000001
+0x00000005
+0x00000001
+0x8000000000000002
+0x00000001
+0x00000005
+0x00000001
+0x8000000000000000
+0x00000000
+0xfffffffffffffffd
+0xffffffffffffffff
+0x00000000
+0x00000000
+EOF
+EXPECT_ERR=<<EOF
+ERROR: ESIL stopped at 0x00000000: divbyzero (divbyzero)
+ERROR: ESIL stopped at 0x00000000: divbyzero (divbyzero)
+ERROR: ESIL stopped at 0x00000000: divbyzero (divbyzero)
+EOF
+RUN
+
+NAME=L/ and ~L/ by zero stop before the assignments in ae
+FILE=--
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+ar rax=5
+ar rdx=1
+ar rcx=0
+ae rcx,rdx,rax,L/,rax,=,rdx,=
+ar rax,rdx
+'ae rcx,rdx,rax,~L/,rax,=,rdx,=
+ar rax,rdx
+EOF
+EXPECT=<<EOF
+0x00000005
+0x00000001
+0x00000005
+0x00000001
+EOF
+RUN
+
+NAME=analysis drops the old rax after a 64-bit div by an unknown divisor
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 48c7c00001000031d248f7f1488b5808c3
+wx 1122334455667788 @ 0x108
+af
+aae $FS @ 0
+ax~0x108~?
+'td struct bar {int a ; int b; int c;}
+tl bar = 0x100
+aat
+pi 1 @ 0xc
+e asm.emu=true
+pd 1 @ 0xc~8877665544332211~?
+pd 5~8877665544332211~?
+e emu.bb=true
+pd 1 @ 0xc~8877665544332211~?
+e emu.bb=false
+e emu.pre=true
+pd 1 @ 0xc~8877665544332211~?
+EOF
+EXPECT=<<EOF
+0
+mov rbx, qword [rax + 8]
+0
+0
+0
+0
+EOF
+RUN
+
+NAME=aef drops the old rax after a 64-bit div by an unknown divisor
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 488d05f900000031d248f7f14883c008c3
+af
+aef
+ax~0x101~?
+EOF
+EXPECT=<<EOF
+0
+EOF
+RUN
+
+NAME=a 64-bit div or idiv ends the return type tracking of the call before it
+FILE=malloc://512
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+wx 554889e54883ec10e8f300000031d248f7f1488945f8c9c3
+wx 554889e54883ec10e8b300000031d248f7f9488945f8c9c3 @ 0x40
+wx c3 @ 0x100
+af+ 0x100 sym.imp.strdup
+afb+ 0x100 0x100 1
+'afs char *sym.imp.strdup(const char *s) @ 0x100
+af
+af @ 0x40
+aaft
+afvb
+afvb @ 0x40
+EOF
+EXPECT=<<EOF
+var int64_t var_8h @ rbp-0x8
+var int64_t var_8h @ rbp-0x8
+EOF
+RUN

@@ -282,6 +282,7 @@ R_API void r_esil_fini(REsil *esil);
 R_API void r_esil_free(REsil *esil);
 R_API bool r_esil_runword(REsil *esil, RStrs word);
 R_API bool r_esil_parse(REsil *esil, const char *str);
+R_API bool r_esil_parse_static(REsil *esil, const char *str);
 R_API bool r_esil_dumpstack(REsil *esil);
 // XXX must be internal imho
 R_API bool r_esil_mem_read(REsil *esil, ut64 addr, ut8 *buf, int len);

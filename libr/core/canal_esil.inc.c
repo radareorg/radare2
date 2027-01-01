@@ -1233,7 +1233,7 @@ static void core_anal_esil(RCore *core, const char *str, const char *target, Ref
 		ctx.last_read = ctx.last_data = UT64_MAX;
 		ctx.target_bits = 0;
 		ctx.pair_base = esil_pair_base (&ctx);
-		(void)r_esil_parse (ESIL, esilstr);
+		(void)r_esil_parse_static (ESIL, esilstr);
 		const bool skip_ref = clob_op_end (&ctx, &op);
 		if (skip_ref && esilbreak_skip_ref_op (op.type)) {
 			r_esil_stack_free (ESIL);

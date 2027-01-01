@@ -1326,6 +1326,27 @@ beach:
 	return rc;
 }
 
+// inputs are unknown, so a zero divisor clears its results instead of stopping
+R_API bool r_esil_parse_static(REsil *esil, const char *str) {
+	R_RETURN_VAL_IF_FAIL (esil && str, false);
+	if (r_esil_parse (esil, str)) {
+		return true;
+	}
+	if (esil->trap != R_ANAL_TRAP_DIVBYZERO) {
+		return false;
+	}
+	RList *words = r_str_split_duplist (str, ",", false);
+	RListIter *iter;
+	const char *word;
+	r_list_foreach (words, iter, word) {
+		if (iter->n && !strcmp (iter->n->data, "=")) {
+			r_esil_reg_write (esil, word, 0);
+		}
+	}
+	r_list_free (words);
+	return true;
+}
+
 R_API bool r_esil_runword(REsil *esil, RStrs word) {
 	R_RETURN_VAL_IF_FAIL (esil, false);
 	return runword (esil, word);

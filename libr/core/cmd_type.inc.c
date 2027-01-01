@@ -2168,7 +2168,7 @@ R_API void r_core_link_stroff(RCore *core, RAnalFunction *fcn) {
 				const char *expr = R_STRBUF_SAFEGET (&aop.esil);
 				esil->addr = aop.addr;
 				if (R_STR_ISNOTEMPTY (expr)) {
-					r_esil_parse (esil, expr);
+					r_esil_parse_static (esil, expr);
 					r_esil_stack_free (esil);
 				}
 			}

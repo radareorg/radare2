@@ -289,7 +289,7 @@ bool type_trace_op(TypeTrace *trace, REsil *esil, RAnalOp *op) {
 	to->start = vec_idx;
 	to->end = vec_idx;
 	to->addr = op->addr;
-	const bool ret = r_esil_parse (esil, expr);
+	const bool ret = r_esil_parse_static (esil, expr);
 	r_esil_stack_free (esil);
 	trace->idx++;
 	return ret;
