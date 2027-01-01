@@ -337,6 +337,28 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=panels Copy waits for a key after a refused copy
+FILE=malloc://512
+TIMEOUT=10
+CMDS=<<EOF
+e scr.utf8=false
+e scr.wheel=false
+e scr.cols=80
+e scr.rows=20
+e hex.cols=8
+wx 4142434445464748
+<exc 16\n=jjj qQ
+v @e:scr.interactive=true > /dev/null
+om 3 1 1 1 -w- hidden
+"<\x1b[<2;17;5M\x1b[<2;17;5m\n::f refused\n\nQQQQ"
+v @e:scr.interactive=true > /dev/null
+f~refused~?
+EOF
+EXPECT=<<EOF
+1
+EOF
+RUN
+
 NAME=panels linear decompiler crosses a gap in both directions
 FILE=malloc://64
 ARGS=-a x86 -b 64

@@ -1481,3 +1481,23 @@ EXPECT=<<EOF
 0x61
 EOF
 RUN
+
+NAME=visual Y pastes a copied selection but nothing after a refused y
+FILE=malloc://32
+TIMEOUT=10
+CMDS=<<EOF
+e scr.wheel=false
+e scr.feedback=0
+wx 4142434445464748
+om 3 7 1 7 -w- hidden
+<cLylllYlllyYqqq
+V @e:scr.interactive=true > /dev/null
+y8
+e io.va=false
+p8 8
+EOF
+EXPECT=<<EOF
+4142
+4142434441424748
+EOF
+RUN

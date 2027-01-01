@@ -396,7 +396,9 @@ static int r_panels_context_copy_cb(void *user) {
 	int length = print->cur_enabled && print->ocur >= 0
 		? R_MIN (R_ABS ((st64)print->cur - print->ocur) + 1, INT_MAX): 1;
 	r_panels_close_menu (core);
-	r_core_yank (core, r_panels_edit_addr (core), length);
+	if (!r_core_yank (core, r_panels_edit_addr (core), length)) {
+		r_cons_any_key (core->cons, NULL);
+	}
 	r_panels_set_refresh_all (core, true, false);
 	return 0;
 }
