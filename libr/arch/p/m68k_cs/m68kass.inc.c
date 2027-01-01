@@ -4,6 +4,7 @@
 
 // MOVE can encode two indexed operands with long base and outer displacements.
 #define M68K_MAX_OP_SIZE 22
+#define M68K_MAX_LINE 256
 
 enum {
 	EA_NONE = 1, EA_DN = 2, EA_AN = 4, EA_IND = 8, EA_POST = 16, EA_PRE = 32,
@@ -33,14 +34,79 @@ static bool take(const char **p, char c) {
 	return true;
 }
 
-static bool parse_number(const char **p, st64 *value) {
-	char *end;
-	st64 n = strtoll (*p, &end, 0);
-	if (end == *p || n < ST32_MIN || n > UT32_MAX) {
+static bool parse_literal(const char **p, st64 *value) {
+	const char *s = *p;
+	int base = 0;
+	if (*s == '0' && (s[1] == 'b' || s[1] == 'o')) {
+		base = s[1] == 'b'? 2: 8;
+		s += 2;
+	}
+	if (!isdigit ((ut8)*s)) {
 		return false;
 	}
-	*value = n;
+	char *end;
+	st64 n = strtoll (s, &end, base);
+	if (s == end || n > UT32_MAX) {
+		return false;
+	}
 	*p = r_str_trim_head_ro (end);
+	*value = n;
+	return true;
+}
+
+static bool parse_number(const char **p, st64 *value) {
+	const char *start = *p;
+	if (*start == '+' && isdigit ((ut8)start[1])) {
+		start++;
+	}
+	const char *s = start;
+	int depth = 0;
+	st64 n;
+	const char *literal;
+	// RNum accepts partial expressions. Stop at addressing syntax such as (a0) or .w.
+	for (;;) {
+		if (*s == '-' || *s == '~') {
+			s = r_str_trim_head_ro (s + 1);
+		}
+		if (take (&s, '(')) {
+			if (++depth > 32) {
+				return false;
+			}
+			continue;
+		}
+		literal = s;
+		if (!parse_literal (&s, &n)) {
+			return false;
+		}
+		while (depth && take (&s, ')')) {
+			depth--;
+		}
+		if (r_str_startswith (s, "<<") || r_str_startswith (s, ">>")) {
+			s += 2;
+		} else if (*s && strchr ("+-*/&^|", *s) && *s != s[1]) {
+			s++;
+		} else {
+			break;
+		}
+		s = r_str_trim_head_ro (s);
+	}
+	if (depth) {
+		return false;
+	}
+	if (literal != start) {
+		char buf[M68K_MAX_LINE];
+		size_t len = s - start;
+		memcpy (buf, start, len);
+		buf[len] = 0;
+		RNum num = {0};
+		const char *error = NULL;
+		n = (st64)r_num_math_err (&num, buf, &error);
+		if (error || num.dbz || n < ST32_MIN || n > UT32_MAX) {
+			return false;
+		}
+	}
+	*p = s;
+	*value = n;
 	return true;
 }
 
@@ -229,13 +295,13 @@ static int parse_operand(const char **p, M68kOperand *op, ut32 pc, bool movem) {
 		return kind;
 	}
 	if (r_str_startswith (*p, "-(")) {
-		*p = r_str_trim_head_ro (*p + 2);
-		reg = parse_reg (p);
-		if (reg < 8 || !take (p, ')')) {
-			return 0;
+		const char *after = r_str_trim_head_ro (*p + 2);
+		reg = parse_reg (&after);
+		if (reg >= 8 && take (&after, ')')) {
+			*p = after;
+			op->bits = 0x20 | (reg & 7);
+			return EA_PRE;
 		}
-		op->bits = 0x20 | (reg & 7);
-		return EA_PRE;
 	}
 	bool immediate = take (p, '#');
 	bool number = parse_number (p, &op->value);
@@ -513,7 +579,7 @@ static int encode_form(const M68kForm *form, int opcode, char suffix, ut32 pc, M
 
 static bool encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
 	R_RETURN_VAL_IF_FAIL (s && op && op->mnemonic, false);
-	char line[256];
+	char line[M68K_MAX_LINE];
 	size_t length = r_str_nlen (op->mnemonic, sizeof (line));
 	if (length == sizeof (line)) {
 		return false;
