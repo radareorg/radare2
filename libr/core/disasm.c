@@ -6842,42 +6842,6 @@ static char *_find_next_number(char *op) {
 	return NULL;
 }
 
-#if 0
-static bool set_jump_realname(RDisasmState *ds, ut64 addr, const char **kw, const char **name) {
-return true;
-	RFlag *f = ds->core->flags;
-	if (!f) {
-		return false;
-	}
-	if (!ds->asm_demangle && !f->realnames) {
-		// nothing to do, neither demangled nor regular realnames should be shown
-		return false;
-	}
-	RFlagItem *flag_sym = r_flag_get_by_spaces (f, true, addr, R_FLAGS_FS_SYMBOLS, NULL);
-	if (!flag_sym || !flag_sym->realname) {
-		// nothing to replace
-		return false;
-	}
-	if (!flag_sym->demangled && !f->realnames) {
-		// realname is not demangled and we don't want to show non-demangled realnames
-		return false;
-	}
-	*name = flag_sym->realname;
-	RFlagItem *flag_mthd = r_flag_get_by_spaces (f, false, addr, R_FLAGS_FS_CLASSES, NULL);
-	if (!f->realnames) {
-#if 1
-		// for asm.flags.real, we don't want these prefixes
-		if (flag_mthd && flag_mthd->name && r_str_startswith (flag_mthd->name, "method.")) {
-			*kw = "method,";
-		} else {
-			*kw = "sym,";
-		}
-#endif
-	}
-	return true;
-}
-#endif
-
 // encoded destination of a branch whose jump was replaced by a hint (see anal.chain)
 static ut64 ds_unhinted_jump(RDisasmState *ds, ut64 addr) {
 	const RAnalHint *hint = ds->hint;
@@ -6903,7 +6867,6 @@ static char *ds_sub_jumps(RDisasmState *ds, const char *str) {
 	const char* arch = r_config_get (ds->core->config, "asm.arch");
 	const bool x86 = r_str_startswith (arch, "x86");
 	const char *name = NULL;
-	const char *kw = "";
 	if (!ds->subjmp || !anal) {
 		return NULL;
 	}
@@ -6968,39 +6931,16 @@ static char *ds_sub_jumps(RDisasmState *ds, const char *str) {
 	}
 	RAnalFunction *fcn = r_anal_get_function_at (anal, addr);
 	if (fcn) {
-	//	if (!set_jump_realname (ds, addr, &kw, &name)) {
-			name = fcn->name;
-	//	}
+		name = fcn->name;
 	} else {
-		if (rel) {
-			if (rel->import && rel->import->name) {
-				name = r_bin_name_tostring (rel->import->name);
-			} else if (rel->symbol && rel->symbol->name) {
-				name = r_bin_name_tostring (rel->symbol->name);
-			}
-			if (addr) { //  && *name == '.') {
-				RFlagItem *flag = r_core_flag_get_by_spaces (f, false, addr);
-				if (flag) {
-					if (!r_str_startswith (flag->name, "section")) {
-						name = flag->name;
-						if (f->realnames && flag->realname) {
-							name = flag->realname;
-						}
-					}
-				}
-			}
-		} else {
-			RFlagItem *flag = r_core_flag_get_by_spaces (f, false, addr);
-			if (flag) {
-				// R2R db/anal/jmptbl
-				// adrp x0, segment.DATA //instead-of// adrp x0, section.20.__DATA.__objc_const
-				if (!r_str_startswith (flag->name, "section")) {
-					name = flag->name;
-					if (f->realnames && flag->realname) {
-						name = flag->realname;
-					}
-				}
-			}
+		// R2R db/anal/jmptbl
+		RFlagItem *flag = (!rel || addr)? r_core_flag_get_by_spaces (f, false, addr): NULL;
+		if (flag && !r_str_startswith (flag->name, "section")) {
+			name = f->realnames && flag->realname? flag->realname: flag->name;
+		} else if (rel && rel->import && rel->import->name) {
+			name = r_bin_name_tostring (rel->import->name);
+		} else if (rel && rel->symbol && rel->symbol->name) {
+			name = r_bin_name_tostring (rel->symbol->name);
 		}
 	}
 	if (name) {
@@ -7015,7 +6955,6 @@ static char *ds_sub_jumps(RDisasmState *ds, const char *str) {
 			ptr = nptr;
 			char *colon = strchr (ptr, ':');
 			bool size_suffix = false;
-			char *suffix_end = NULL;
 			if (colon) {
 				if (x86 && bits == 16) {
 					*colon = '\0';
@@ -7030,7 +6969,6 @@ static char *ds_sub_jumps(RDisasmState *ds, const char *str) {
 						e = r_str_trim_head_digits (e);
 						if (!*e || IS_SEPARATOR (*e) || *e == 0x1b) {
 							size_suffix = true;
-							suffix_end = e;
 						}
 					}
 					if (size_suffix) {
@@ -7045,31 +6983,22 @@ static char *ds_sub_jumps(RDisasmState *ds, const char *str) {
 				numval = r_num_get (NULL, ptr);
 			}
 			if (numval == addr || numval == encoded) {
-				if (size_suffix && suffix_end) {
-					nptr = suffix_end;
-				} else {
+				if (!size_suffix) {
 					while ((*nptr && !IS_SEPARATOR (*nptr) && *nptr != 0x1b) || (x86 && bits == 16 && colon && *nptr == ':')) {
 						nptr++;
 					}
 				}
-				char *kwname = NULL;
-				if (size_suffix && colon && suffix_end) {
-					kwname = r_str_newf ("%s%s %.*s", kw, name, (int)(suffix_end - colon), colon);
-				} else {
-					kwname = r_str_newf ("%s%s", kw, name);
+				char *numstart = ptr;
+				if (numstart > hstr && numstart[-1] == '@') {
+					numstart--;
 				}
-				if (kwname) {
-					char *numstart = ptr;
-					if (numstart > hstr && numstart[-1] == '@') {
-						numstart--;
-					}
-					// replace the number found here, not its first occurrence: `movw r0, 0` holds a 0 in `r0`
-					char *res = r_str_newf ("%.*s%s%s", (int)(numstart - hstr), hstr, kwname, nptr);
-					if (res) {
-						free (hstr);
-						hstr = res;
-					}
-					free (kwname);
+				// Replace this number, not an earlier match such as the 0 in r0.
+				char *res = size_suffix
+					? r_str_newf ("%.*s%s %s", (int)(numstart - hstr), hstr, name, colon)
+					: r_str_newf ("%.*s%s%s", (int)(numstart - hstr), hstr, name, nptr);
+				if (res) {
+					free (hstr);
+					hstr = res;
 				}
 				break;
 			}
