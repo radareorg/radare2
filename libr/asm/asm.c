@@ -1439,6 +1439,7 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 	HtPP *externs = NULL;
 
 	char *buf_token = NULL;
+	int *previous_sizes = NULL;
 	size_t tokens_size = 32;
 	char **tokens = calloc (sizeof (char *), tokens_size);
 	if (!tokens) {
@@ -1654,11 +1655,21 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 				if (!*ptr_start) {
 					continue;
 				}
+				if (relax_labels && !previous_sizes) {
+					previous_sizes = R_NEWS0 (int, (size_t)ctr + 1);
+					if (!previous_sizes) {
+						goto fail;
+					}
+				}
 				str = r_asm_code_equ_replace (acode, ptr_start);
 				if (!str) {
 					goto fail;
 				}
+				op.hint.size = previous_sizes? previous_sizes[i]: 0;
 				ret = r_asm_assemble_single (a, &op, str, !last_stage);
+				if (previous_sizes) {
+					previous_sizes[i] = ret;
+				}
 				free (str);
 			}
 			if (ret > 0 && (ut64)ret > UT64_MAX - a->pc) {
@@ -1706,6 +1717,7 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 	r_muta_free (charset.muta);
 	ht_pp_free (externs);
 	free (lbuf);
+	free (previous_sizes);
 	free (tokens);
 	r_anal_op_fini (&op);
 	if (link && acode->data_offset >= pc) {
@@ -1718,6 +1730,7 @@ fail:
 	ht_pp_free (externs);
 	r_asm_link_fini (link);
 	free (lbuf);
+	free (previous_sizes);
 	free (tokens);
 	r_anal_op_fini (&op);
 	r_asm_code_free (acode);
