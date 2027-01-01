@@ -1581,7 +1581,7 @@ static void cmd_fu(RCore *core, const char *input) {
 			r_cons_printf (core->cons, "addr 0x%08"PFMT64x"\n", item->addr);
 			r_cons_printf (core->cons, "name %s\n", item->name);
 			char *rawname = item->rawname? strdup (item->rawname): NULL;
-			str_filter_controls (rawname, "\t", '_');
+			str_filter_controls (rawname, "", '_');
 			r_cons_printf (core->cons, "rawn %s\n", r_str_getf (rawname));
 			free (rawname);
 			r_cons_printf (core->cons, "disp %s\n", item->realname);

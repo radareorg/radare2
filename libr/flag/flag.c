@@ -1065,7 +1065,7 @@ R_API const char *r_flag_item_set_realname(RFlag *f, RFlagItem *item, const char
 	} else {
 		item->realname = strdup (realname);
 	}
-	return str_filter_controls (item->realname, "\t", '_');
+	return str_filter_controls (item->realname, "", '_');
 }
 
 /* add/replace/remove the rawname of a flag item */

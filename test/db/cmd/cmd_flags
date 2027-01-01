@@ -541,11 +541,11 @@ Snooping as usual I see... + 4853
 EOF
 RUN
 
-NAME=flag listings filter control characters and preserve printable UTF-8
+NAME=flag listings filter tabs and terminal controls and preserve printable UTF-8
 FILE=malloc://512
 CMDS=<<EOF
 f foo=0
-fu= 1 foo cmF3G1g= ZiLihpIiG1gHWQ==
+fu= 1 foo cmF3CRtY ZiLihpIiCRtYB1k=
 fC foo base64:Y28IbQ==
 e asm.flags.real=true
 f
@@ -561,17 +561,17 @@ fc foo=`?b64- cmVkG1g=`
 fc
 EOF
 EXPECT=<<EOF
-0x00000000 1 f"→"_X_Y
-0x00000000 1 f"→"_X_Y
-f"→"_X_Y
+0x00000000 1 f"→"__X_Y
+0x00000000 1 f"→"__X_Y
+f"→"__X_Y
 addr 0x00000000
 name foo
-rawn raw_X
-disp f"→"_X_Y
-'@0x00000000'fu 1 foo cmF3G1g= ZiLihpIiX1hfWQ==
+rawn raw__X
+disp f"→"__X_Y
+'@0x00000000'fu 1 foo cmF3CRtY ZiLihpIiX19YX1k=
 co_m
 a_X
-a_X 1 f"→"_X_Y
+a_X 1 f"→"__X_Y
 red_X
 0x00000000  foo       red_X
 EOF
