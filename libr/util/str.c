@@ -1463,13 +1463,7 @@ static char *r_str_escape_(const char *buf, int dot_nl, bool parse_esc_seq, bool
 			if (parse_esc_seq) {
 				/* measure the sequence like r_str_ansi_strip does, so the text
 				 * after a sequence that does not end in 'm' is kept */
-				size_t seq_len = str_ansi_length (p, SIZE_MAX);
-				if (p[1] == ']' && !p[seq_len] && p[seq_len - 1] != '\a'
-						&& !(seq_len > 3 && p[seq_len - 2] == 0x1b && p[seq_len - 1] == '\\')) {
-					/* unterminated OSC: unlike r_str_ansi_strip, drop only the
-					 * ESC ] introducer and keep the rest as text */
-					seq_len = 2;
-				}
+				const size_t seq_len = str_ansi_length (p, SIZE_MAX);
 				// only graphic mode (SGR) sequences are kept
 				if (!ign_esc_seq && p[1] == '[' && p[seq_len - 1] == 'm') {
 					memcpy (q, p, seq_len);
@@ -1964,7 +1958,8 @@ static size_t str_ansi_length(const char *s, size_t left) {
 				}
 				i++;
 			}
-			return i;
+			// unterminated OSC: consume only the introducer and keep the rest as text
+			return 2;
 		} else if (i < left && s[i] == '[') {
 			// CSI ends at the first final byte (0x40-0x7e)
 			i++;
@@ -1972,15 +1967,11 @@ static size_t str_ansi_length(const char *s, size_t left) {
 				i++;
 			}
 		} else if (i < left && s[i] == '#') {
-			// ESC # <parameters> q, otherwise a plain ESC # <final> like ESC#8
-			size_t j = i + 1;
-			while (j < left && R_BETWEEN (0x20, (ut8)s[j], 0x3f)) {
-				j++;
-			}
-			if (j < left && s[j] == 'q') {
-				return j + 1;
-			}
+			// ESC # <intermediates> <final>, e.g. ESC#8
 			i++;
+			while (i < left && R_BETWEEN (0x20, (ut8)s[i], 0x2f)) {
+				i++;
+			}
 			if (i < left && R_BETWEEN (0x30, (ut8)s[i], 0x7e)) {
 				i++;
 			}

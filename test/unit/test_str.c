@@ -338,10 +338,10 @@ bool test_r_str_osc(void) {
 	mu_assert_streq (s, "hello\nworld", "filter removes OSC sequences");
 	free (s);
 	const char truncated[] = { 'a', 0x1b, ']', '8', ';', ';', 0x1b };
-	mu_assert_eq (r_str_ansi_nlen (truncated, sizeof (truncated)), 1, "bounded width handles truncated OSC");
+	mu_assert_eq (r_str_ansi_nlen (truncated, sizeof (truncated)), 4, "bounded width keeps text after unterminated OSC introducer");
 	s = strdup ("before\x1b]8;;unterminated\x1b");
 	r_str_ansi_strip (s);
-	mu_assert_streq (s, "before", "stripping handles unterminated OSC");
+	mu_assert_streq (s, "before8;;unterminated", "stripping keeps text after unterminated OSC introducer");
 	free (s);
 	mu_end;
 }
@@ -1017,6 +1017,12 @@ bool test_r_str_ansi_len(void) {
 	len = r_str_ansi_len ("r\x1b#8adare2");
 	mu_assert_eq (len, 7, "len(ascii + ESC # sequence without q)");
 
+	len = r_str_ansi_len ("r\x1b#8q");
+	mu_assert_eq (len, 2, "len(ascii + ESC # final followed by q text)");
+
+	len = r_str_ansi_len ("r\x1b]unterminated");
+	mu_assert_eq (len, 13, "len(ascii + unterminated OSC keeps its text)");
+
 	len = r_str_ansi_len ("r\xc3\xa4""dare2");
 	mu_assert_eq (len, 7, "len(ascii + 2 byte utf-8 counted as 1 char)");
 
@@ -1401,8 +1407,21 @@ bool test_r_str_escape_ansi(void) {
 	s = r_str_escape ("\x1b#8foo quux");
 	mu_assert_streq (s, "foo quux", "ESC # does not run to a later q");
 	free (s);
+	s = r_str_escape ("\x1b#8qfoo");
+	mu_assert_streq (s, "qfoo", "ESC # final followed by q text keeps the q");
+	free (s);
 	s = r_str_escape ("before\x1b]8;;unterminated");
 	mu_assert_streq (s, "before8;;unterminated", "unterminated OSC keeps the text");
+	free (s);
+	s = strdup ("before\x1b]8;;unterminated");
+	mu_assert_eq (r_str_ansi_len (s), 21, "unterminated OSC has width of its text");
+	r_str_ansi_strip (s);
+	mu_assert_streq (s, "before8;;unterminated", "stripping keeps text after unterminated OSC");
+	free (s);
+	s = strdup ("\x1b#8qfoo");
+	mu_assert_eq (r_str_ansi_len (s), 4, "ESC # final followed by q text has width 4");
+	r_str_ansi_strip (s);
+	mu_assert_streq (s, "qfoo", "stripping keeps q after ESC # final");
 	free (s);
 	s = r_str_escape_latin1 ("\x1b[31mred\x1b[1A\x1b]8;;https://rada.re\alink\x1b]8;;\a\x1b[0m", false, true, true);
 	mu_assert_streq (s, "\x1b[31mredlink\x1b[0m", "color codes kept, cursor move and OSC removed");
