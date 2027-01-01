@@ -1048,9 +1048,7 @@ R_IPI RBinLEObj *r_bin_le_new_buf(RBuffer *buf) {
 #if 0
 	r_buf_read_at (buf, (ut64)h->objtab + bin->headerOff, (ut8 *)bin->objtbl, h->objcnt * sizeof (LE_object_entry));
 #else
-	char *fmt = r_str_newf ("%di", 6 * h->objcnt);
-	r_buf_fread_at (buf, h->objtab + bin->headerOff, (ut8*)bin->objtbl, fmt, 1);
-	free (fmt);
+	r_buf_fread_n_at (buf, h->objtab + bin->headerOff, (ut8 *)bin->objtbl, h->objcnt * sizeof (LE_object_entry), "6i", h->objcnt);
 #endif
 	bin->buf = buf;
 	parse_obj_bases_from_env (bin);
