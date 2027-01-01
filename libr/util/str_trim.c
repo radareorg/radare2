@@ -236,44 +236,49 @@ R_API void r_str_trim_args(char *str) {
 R_API void r_str_trim_tail(char *str) {
 	R_RETURN_IF_FAIL (str);
 	size_t length = strlen (str);
-	while (length-- > 0) {
-		if (IS_WHITECHAR (str[length])) {
-			str[length] = '\0';
-		} else {
-			break;
-		}
+	while (length && IS_WHITECHAR ((ut8)str[length - 1])) {
+		length--;
 	}
+	str[length] = 0;
+}
+
+static inline size_t str_ntrim(char *str, size_t length) {
+	if (!length) {
+		str[0] = 0;
+		return 0;
+	}
+	size_t end = length;
+	while (end && IS_WHITECHAR ((ut8)str[end - 1])) {
+		end--;
+	}
+	if (!end) {
+		str[0] = 0;
+		return 0;
+	}
+	size_t start = 0;
+	if (IS_WHITECHAR ((ut8)str[0])) {
+		do {
+			start++;
+		} while (start < end && IS_WHITECHAR ((ut8)str[start]));
+	}
+	const size_t len = end - start;
+	if (start) {
+		memmove (str, str + start, len);
+	}
+	str[len] = 0;
+	return len;
 }
 
 // Removes spaces from the head of the string, and zeros out whitespaces from
 // the tail of the string. The string is changed in place.
 R_API void r_str_trim(char *str) {
 	R_RETURN_IF_FAIL (str);
-	r_str_ntrim (str, strlen (str));
+	str_ntrim (str, strlen (str));
 }
 
 R_API size_t r_str_ntrim(char *str, size_t length) {
 	R_RETURN_VAL_IF_FAIL (str, 0);
-	// r_str_trim_head (str);
-	char *p = str;
-	for (; *p && IS_WHITECHAR (*p) && length > 0; p++) {
-		length--;
-	}
-	if (p != str && length > 0) {
-		memmove (str, p, length + 1);
-	}
-	// r_str_trim_tail (str);
-	while (length > 0) {
-		const size_t newlength = length - 1;
-		if (IS_WHITECHAR (str[newlength])) {
-			str[newlength] = '\0';
-		} else {
-			break;
-		}
-		length = newlength;
-	}
-	str[length] = 0;
-	return length;
+	return str_ntrim (str, length);
 }
 
 // no copy, like trim_head+tail but with trim_head_ro, beware heap issues

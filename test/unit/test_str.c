@@ -648,6 +648,15 @@ bool test_r_str_trim(void) {
 	r_str_trim (five);
 	mu_assert_streq (five, "hello", "five");
 	free (five);
+	// dos eof marker trims as whitespace too
+	char *six = strdup ("\x1a\thello\x1a ");
+	r_str_trim (six);
+	mu_assert_streq (six, "hello", "six");
+	free (six);
+	char *seven = strdup ("\x1a\x1a");
+	r_str_trim (seven);
+	mu_assert_streq (seven, "", "seven");
+	free (seven);
 	mu_end;
 }
 
