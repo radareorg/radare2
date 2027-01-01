@@ -653,10 +653,42 @@ static bool straight_line(RAnalOp *op) {
 	return false;
 }
 
-static int decode_sequence(Factor *f, int count, const char *target) {
+// A fresh Thumb decoder has no IT history. Reject possible entries into an IT block.
+static bool thumb_predicated(RCore *core, RArchConfig *cfg) {
+	if (cfg->bits != 16 || strcmp (cfg->arch, "arm")) {
+		return false;
+	}
+	bool be = R_ARCH_CONFIG_IS_BIG_ENDIAN (cfg) && !(cfg->abi && strstr (cfg->abi, "be8"));
+	int distance;
+	for (distance = 2; distance <= 14 && core->addr >= distance; distance += 2) {
+		ut8 buf[2];
+		if (r_io_nread_at (core->io, core->addr - distance, buf, 2) != 2) {
+			break;
+		}
+		ut16 hw = r_read_ble16 (buf, be);
+		// IT has 4 - ctz(mask) slots, each at most four bytes long.
+		if ((hw >> 8) == 0xbf && (hw & 15) && distance <= 2 + 4 * (3 - r_bits_ctz32 (hw & 15))) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool same_mode(Factor *f, RArchConfig *cfg, ut64 addr) {
+	int bits = 0;
+	const char *arch = NULL;
+	r_core_arch_bits_at (f->core, addr, &bits, &arch);
+	if ((bits && bits != cfg->bits) || (arch && !r_str_eq (arch, cfg->arch))) {
+		f->error = "Instruction mode differs from the active decoder";
+		return false;
+	}
+	return true;
+}
+
+static int decode_sequence(Factor *f, RArchSession *session, int count, const char *target) {
 	RCore *core = f->core;
-	RArchSession *session = core->anal->arch->session;
-	if (!session || !session->config) {
+	RArchConfig *cfg = session->config;
+	if (thumb_predicated (core, cfg)) {
 		return 0;
 	}
 	ut8 buf[64];
@@ -665,24 +697,24 @@ static int decode_sequence(Factor *f, int count, const char *target) {
 	ut64 addr = core->addr;
 	int i;
 	for (i = 0; i < count; i++) {
-		int bits = 0;
-		const char *arch = NULL;
-		r_core_arch_bits_at (core, addr, &bits, &arch);
-		if ((bits && bits != session->config->bits) || (arch && !r_str_eq (arch, session->config->arch))) {
-			f->error = "Instruction mode differs from the active decoder";
+		if ((cfg->codealign > 1 && addr % cfg->codealign) || !same_mode (f, cfg, addr)) {
 			return 0;
 		}
 		int size = addr > UT64_MAX - max? (int)(UT64_MAX - addr) + 1: max;
 		int len = r_io_nread_at (core->io, addr, buf, size);
-		if (len < 1 || core->anal->arch->session != session || r_cons_is_breaked (core->cons)) {
+		if (len < 1 || len > size || r_cons_is_breaked (core->cons)) {
 			return 0;
 		}
 		RAnalOp op;
 		r_anal_op_init (&op);
 		r_anal_op_set_bytes (&op, addr, buf, len);
 		bool ok = op.bytes && r_arch_session_decode (session, &op, R_ARCH_OP_MASK_BASIC | R_ARCH_OP_MASK_ESIL)
-			&& op.size > 0 && op.size <= len && straight_line (&op)
-			&& parse_esil (f, r_strbuf_get (&op.esil), true);
+			&& op.size > 0 && op.size <= len && straight_line (&op);
+		int j;
+		for (j = 1; ok && j < op.size; j++) {
+			ok = same_mode (f, cfg, addr + j);
+		}
+		ok = ok && parse_esil (f, r_strbuf_get (&op.esil), true);
 		size = op.size;
 		r_anal_op_fini (&op);
 		if (!ok || (i + 1 < count && addr > UT64_MAX - size)) {
@@ -699,6 +731,21 @@ static int decode_sequence(Factor *f, int count, const char *target) {
 	return 0;
 }
 
+// Even a failed decode can mutate plugin state (e.g. pending Thumb IT slots).
+static int decode_private(Factor *f, int count, const char *target) {
+	RArch arch = *f->core->anal->arch;
+	RArchSession *live = arch.session;
+	if (!live || !live->config || !live->plugin) {
+		return 0;
+	}
+	arch.cfg = r_arch_config_clone (live->config);
+	arch.session = r_arch_session (&arch, arch.cfg, live->plugin);
+	int root = arch.session? decode_sequence (f, arch.session, count, target): 0;
+	r_unref (arch.session);
+	r_unref (arch.cfg);
+	return root;
+}
+
 R_IPI char *r_core_esil_factor(RCore *core, int count, const char *arg) {
 	Factor *f = calloc (1, sizeof (Factor));
 	if (!f) {
@@ -710,7 +757,7 @@ R_IPI char *r_core_esil_factor(RCore *core, int count, const char *arg) {
 	f->count = 2;
 	f->nodes[0].var = f->nodes[1].var = UT32_MAX;
 	r_cons_break_push (core->cons, NULL, NULL);
-	int root = count? decode_sequence (f, count, arg): parse_esil (f, arg, false);
+	int root = count? decode_private (f, count, arg): parse_esil (f, arg, false);
 	char *expr = NULL;
 	if (root && evaluate (f, root)) {
 		expr = synthesize (f, &f->terms[root].value);

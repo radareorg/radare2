@@ -213,3 +213,102 @@ EXPECT=<<EOF
 0x0
 EOF
 RUN
+
+NAME=aeDn reject an architecture change without replacing the profile
+FILE=hex://4889c14831d9
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+ar rcx=42
+aha arm @ 3
+aeDn 2 rcx
+aeDn 1 rcx
+ar rcx
+e asm.arch
+e asm.bits
+s
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Instruction mode differs from the active decoder
+EOF
+EXPECT=<<EOF
+rax
+0x0000002a
+x86
+64
+0x0
+EOF
+RUN
+
+NAME=aeDn reject a width hint inside the instruction
+FILE=hex://4889c1
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+ahb 32 @ 1
+aeDn 1 rcx
+e asm.bits
+s
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Instruction mode differs from the active decoder
+EOF
+EXPECT=<<EOF
+64
+0x0
+EOF
+RUN
+
+NAME=aeDn Thumb rejects ARM transition and an entry inside IT
+FILE=hex://012008bf0220
+ARGS=-a arm -b 16
+CMDS=<<EOF
+ar r0=123
+aeDn 1 r0
+aeDn 1 r0 @ 4
+aeDn 1 r0 @ 2
+aeDn 1 r0 @ 4
+ahb 32 @ 2
+aeDn 2 r0
+ar r0
+e asm.bits
+s
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid or unsupported ESIL input
+ERROR: Invalid or unsupported ESIL input
+ERROR: Invalid or unsupported ESIL input
+ERROR: Instruction mode differs from the active decoder
+EOF
+EXPECT=<<EOF
+0x1
+0x0000007b
+16
+0x0
+EOF
+RUN
+
+NAME=aeDn respect ARM endianness alignment and short reads
+FILE=hex://e3a00007ffe3a00001
+ARGS=-a arm -b 32
+CMDS=<<EOF
+e cfg.bigendian=true
+ar r0=55
+aeDn 1 r0
+aeDn 1 r0 @ 5
+aeDn 1 r0 @ 8
+ar r0
+e cfg.bigendian
+e asm.bits
+s
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid or unsupported ESIL input
+ERROR: Invalid or unsupported ESIL input
+EOF
+EXPECT=<<EOF
+0x7
+0x00000037
+true
+32
+0x0
+EOF
+RUN
