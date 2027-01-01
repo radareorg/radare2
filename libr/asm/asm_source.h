@@ -5,6 +5,13 @@
 
 #include <r_asm.h>
 
+R_IPI char *asm_expand_macros(char *source);
+
+static inline bool asm_directive(const char *input, const char *name) {
+	size_t len = strlen (name);
+	return !strncmp (input, name, len) && (!input[len] || isspace ((ut8)input[len]));
+}
+
 static inline bool is_hash_comment(const char *line, const char *hash, bool hash_indirect) {
 	if (R_BETWEEN ('0', hash[1], '9') || hash[1] == '-') {
 		return false;

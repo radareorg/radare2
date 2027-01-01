@@ -1448,6 +1448,69 @@ f02ffdef04002001f0f0f0
 EOF
 RUN
 
+NAME=rasm2 SPP macros from includes expand before label resolution
+FILE=--
+CMDS=rasm2 -p -e -a m68k -f scripts/rasm2/macros.asm
+EXPECT=<<EOF
+010012340142000000120142000000120142ff
+EOF
+RUN
+
+NAME=rasm2 SPP macro arguments respect defaults, tokens, quotes and operand commas
+FILE=--
+CMDS=<<EOF
+rasm2 -p '.macro put x,y=2,z=3; .byte x,y,z; .endmacro; put 1; put 4,,6; put 7,8,9'
+rasm2 -p '.macro show x; .ascii "x"; .ascii x; .endmacro; show "a,b"'
+rasm2 -p '.macro put x,xx; .byte xx,x; .endmacro; put 1,2'
+rasm2 -p '.equ y=9; .macro pair x,y; .byte x,y; .endmacro; pair y,2'
+rasm2 -p -a m68k '.macro read src,dst=d0; move.l src,dst; .endmacro; read 0x10(a0, d1.w)'
+rasm2 -p -a x86 -b 32 '.macro load reg,imm=1; mov reg,imm; .endmacro; load eax; load edx,2'
+EOF
+EXPECT=<<EOF
+010203040206070809
+78612c62
+0201
+0902
+20301010
+b801000000ba02000000
+EOF
+RUN
+
+NAME=rasm2 SPP local labels are unique per invocation
+FILE=--
+CMDS=<<EOF
+rasm2 -p -a m68k '.macro step; .local loop; loop: nop; dbra d0,loop; .endmacro; step; step'
+rasm2 -p -a m68k '.macro skip; .local done; bra.b done; nop; done:; .endmacro; skip; skip; rts'
+rasm2 -p -e '.macro span; .local begin,end; begin: .int16 end,begin; end:; .endmacro; span; span'
+EOF
+EXPECT=<<EOF
+4e7151c8fffc4e7151c8fffc
+60024e7160024e714e75
+0004000000080004
+EOF
+RUN
+
+NAME=rasm2 SPP rejects malformed macro calls and definitions without partial output
+FILE=--
+CMDS=<<EOF
+rasm2 -p '.byte 1; .macro put x; .byte x; .endmacro; put'
+rasm2 -p '.macro put x; .byte x; .endmacro; put 1,2'
+rasm2 -p '.macro put x; .byte x; .endmacro; put (1,2]'
+rasm2 -p '.macro put x; .local x; .endmacro'
+rasm2 -p '.macro put x; .byte x'
+rasm2 -p '.macro a; b; .endmacro; .macro b; a; .endmacro; a'
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Missing argument 'x' for macro 'put'
+ERROR: Too many arguments for macro 'put'
+ERROR: Invalid arguments to macro 'put'
+ERROR: Duplicate parameter or local 'x' in macro 'put'
+ERROR: Unterminated macro 'put'
+ERROR: Recursive macro 'a'
+EOF
+RUN
+
 NAME=rasm2 SPP recursive directives and include-local paths
 FILE=--
 CMDS=<<EOF

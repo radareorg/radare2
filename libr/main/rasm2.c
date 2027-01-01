@@ -376,7 +376,7 @@ static int rasm_show_help(RCons *cons, int v) {
 		" -LL ([name]) list RAsm parse plugins\n"
 		" -N           same as r2 -N (or R2_NOPLUGINS) (not load any plugin)\n" // -n?
 		" -o [file]    output file name (rasm2 -Bf a.asm -o a)\n"
-		" -p           run SPP over input for assembly\n" // TODO - must be done by default
+		" -p           run SPP and expand assembler macros\n" // TODO - must be done by default
 		" -q           quiet mode\n"
 		" -r           output in radare commands\n"
 		" -s,-@ [addr] define initial start/seek address (default 0)\n"

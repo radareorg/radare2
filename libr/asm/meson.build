@@ -2,6 +2,7 @@ subdir('d')
 
 r_asm_sources = [
   'asm.c',
+  'asm_macro.c',
   'acode.c',
   'parse.c',
   'filter.c',

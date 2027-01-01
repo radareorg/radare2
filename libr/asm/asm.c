@@ -132,11 +132,6 @@ typedef struct {
 	RMutaSession *encoder;
 } AsmCharset;
 
-static bool asm_directive(const char *input, const char *name) {
-	size_t len = strlen (name);
-	return !strncmp (input, name, len) && (!input[len] || isspace ((ut8)input[len]));
-}
-
 static int asm_parse_string(char *input, char **text) {
 	input = (char *)r_str_trim_head_ro (input);
 	if (*input != '"') {
@@ -836,7 +831,7 @@ static void asm_strip_dos_eof(char *src, size_t len) {
 	}
 }
 
-static char *asm_prepare_source(RAsm *a, char *source) {
+static void asm_split_statements(char *source) {
 	char *p = source;
 	while ((p = asm_find_unquoted (p, ","))) {
 		if (p[1] == ',') {
@@ -845,12 +840,12 @@ static char *asm_prepare_source(RAsm *a, char *source) {
 		}
 		p++;
 	}
-	char *nl = strchr (source, '\n');
-	const bool semicolon_comments = nl && strchr (nl + 1, '\n');
-	asm_strip_comments (a, source, semicolon_comments);
+}
+
+static char *asm_expand_dollars(RAsm *a, char *source) {
 	RStrBuf sb = {0};
 	char *start = source;
-	p = source;
+	char *p = source;
 	while ((p = asm_find_unquoted (p, "$"))) {
 		char *end = p + 1;
 		char value[32];
@@ -879,6 +874,30 @@ static char *asm_prepare_source(RAsm *a, char *source) {
 		return NULL;
 	}
 	return r_strbuf_drain_nofree (&sb);
+}
+
+static char *asm_prepare_source(RAsm *a, char *source) {
+	const bool macros = a->use_spp && strstr (source, ".macro");
+	// Inside macro calls a double comma omits an argument with a default.
+	if (!macros) {
+		asm_split_statements (source);
+	}
+	char *nl = strchr (source, '\n');
+	asm_strip_comments (a, source, nl && strchr (nl + 1, '\n'));
+	if (!macros) {
+		return asm_expand_dollars (a, source);
+	}
+	char *expanded = asm_expand_macros (source);
+	if (!expanded) {
+		return NULL;
+	}
+	asm_split_statements (expanded);
+	if (!strchr (expanded, '$')) {
+		return expanded;
+	}
+	char *result = asm_expand_dollars (a, expanded);
+	free (expanded);
+	return result;
 }
 
 static char *replace_directives(const char *str) {
@@ -964,6 +983,7 @@ R_API char *r_asm_list_directives(void) {
 	for (i = 0; directives[i]; i++) {
 		r_strbuf_appendf (sb, "%s\n", directives[i]);
 	}
+	r_strbuf_append (sb, ".macro name [arg,other=default]\n.local label[,label...]\n.endmacro\n");
 	return r_strbuf_drain (sb);
 }
 

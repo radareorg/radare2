@@ -81,7 +81,7 @@ Don't load any plugin, same as R2_NOPLUGINS=1 or r2 -N
 .It Fl o Ar ofile
 Output to file, for example 'rasm2 \-Bf a.asm'
 .It Fl p
-Run SPP over input for assembly
+Run SPP and expand assembler macros before assembly.
 .Pp
 Relative .include paths are resolved from the directory of the input file
 specified with \-f, or the current directory for standard input and inline code.
@@ -98,6 +98,42 @@ its value. .if NAME tests that variable (unset, empty, or a value starting with
 control the selected branch. These conditions do not evaluate assembler .equ
 symbols or numeric expressions: use .set TARGET_GB 1 followed by .if TARGET_GB.
 Directives inside comments and quoted assembly strings are literal.
+.Pp
+Define a macro with
+.Cm .macro Ar name Op Ar parameters
+and close it with
+.Cm .endmacro .
+Call it by writing its name followed by comma-separated arguments.
+Names are case-sensitive.
+Parameters match complete identifiers outside quoted strings.
+Use
+.Ar name Ns Cm = Ns Ar value
+to supply a default for a missing or empty argument.
+Extra arguments and missing required arguments are errors.
+Commas inside quotes, parentheses, brackets and braces stay in the argument.
+.Pp
+Use
+.Cm .local Ar label Ns Op , Ns Ar label ...
+inside a macro to give each invocation its own labels.
+Macros may call other macros.
+Recursive calls and nested definitions are errors.
+Macros may nest up to 64 calls and generate up to 64 MiB of text,
+including intermediate expansions.
+SPP resolves includes and conditionals before macro expansion, so a file
+can include definitions and call them in the same assembly.
+Assembler labels and expressions are resolved after expansion.
+.Bd -literal -offset indent
+\&.macro dclw x,y,z=0x142
+    .int32 (x)*0x1000000+(y)
+    .int16 z
+\&.endmacro
+dclw 1,0x1234
+.Ed
+.Pp
+With
+.Fl p Fl e
+this emits
+.Li 010012340142 .
 .It Fl q
 Quiet output (handy for -L, -v, ...)
 .It Fl r

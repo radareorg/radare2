@@ -410,6 +410,27 @@ static bool test_preprocessor_sources(void) {
 	mu_end;
 }
 
+static bool test_preprocessor_macros(void) {
+	RAsm *a = r_asm_new ();
+	const char *source = ".macro emit x\n.byte x\n.endmacro\nemit 42\n";
+	mu_assert_null (r_asm_assemble (a, source), "macros require preprocessing");
+	a->use_spp = true;
+	RAsmCode *code = r_asm_assemble (a, source);
+	mu_assert_notnull (code, "expand macro");
+	mu_assert_eq (code->len, 1, "one emitted byte");
+	mu_assert_eq (code->bytes[0], 42, "substitute parameter");
+	r_asm_code_free (code);
+	r_asm_set_pc (a, 0);
+	code = r_asm_assemble (a, "__rasm_0_1_end:\n.macro emit\n.local end\n.byte end\nend:\n.endmacro\nemit\nemit\n");
+	const ut8 expected[] = { 1, 2 };
+	mu_assert_notnull (code, "macro names are scoped to one assembly");
+	mu_assert_eq (code->len, sizeof (expected), "two emitted bytes");
+	mu_assert_memeq (code->bytes, expected, sizeof (expected), "locals cannot collide with source labels or other calls");
+	r_asm_code_free (code);
+	r_asm_free (a);
+	mu_end;
+}
+
 static bool test_preprocessor_errors(void) {
 	const char *sources[] = {
 		".error intentional\n.byte 1\n",
@@ -420,6 +441,12 @@ static bool test_preprocessor_errors(void) {
 		".if R2_ASM_TEST\n.byte 1\n",
 		"<{if R2_ASM_TEST\n.byte 1\n",
 		".ifdef R2_ASM_TEST\n.byte 1\n",
+		".macro bad x,x\n.endmacro\n",
+		".macro bad x=\n.endmacro\n",
+		".macro bad\n.macro nested\n.endmacro\n.endmacro\n",
+		".macro bad\n.endmacro\n.macro bad\n.endmacro\n",
+		".macro bad\n.endmacro\n.local outside\n",
+		".macro bad\n.endmacro\n.endmacro\n",
 	};
 	RAsm *a = r_asm_new ();
 	a->use_spp = true;
@@ -531,6 +558,7 @@ int all_tests(void) {
 	mu_run_test (test_assembly_org);
 	mu_run_test (test_assembly_org_errors);
 	mu_run_test (test_preprocessor_sources);
+	mu_run_test (test_preprocessor_macros);
 	mu_run_test (test_preprocessor_errors);
 	mu_run_test (test_preprocessor_nesting);
 	return tests_passed != tests_run;
