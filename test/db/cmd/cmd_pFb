@@ -151,11 +151,289 @@ pFbj
 pFbJ
 EOF
 EXPECT=<<EOF
-1{
+1 {
     2: 9 | 9
 }
 3: 5 | 5
 {"protobuf":[[9],5]}
 {"type":"array","values":[{"type":"group","values":[{"type":"varint","value":9}]},{"type":"varint","value":5}]}
+EOF
+RUN
+
+NAME=pFb fixed32 with the high bit set
+FILE=malloc://64
+CMDS=<<EOF
+wx 0d00000080
+b 5
+pFb
+pFbj
+pFbJ
+EOF
+EXPECT=<<EOF
+1: 2147483648 | -2147483648 | -0.000000
+{"protobuf":[2147483648]}
+{"type":"array","values":[{"type":"32bit","value":2147483648,"fvalue":-0.000}]}
+EOF
+RUN
+
+NAME=pFb multi-byte tags
+FILE=malloc://64
+CMDS=<<EOF
+wx 8501010000001807
+b 8
+pFb
+pFbj
+EOF
+EXPECT=<<EOF
+16: 1 | 1 | 0.000000
+3: 7 | 7
+{"protobuf":[1,7]}
+EOF
+RUN
+
+NAME=pFb invalid tags
+FILE=malloc://64
+CMDS=<<EOF
+wx 08078000
+b 4
+pFbj
+wx 0807888080808001
+b 8
+pFbj
+wx 0807f8ffffff7f
+b 7
+pFbj
+wx 080707
+b 3
+pFbj
+wx 080788
+pFbj
+EOF
+EXPECT=<<EOF
+{"protobuf":[7]}
+{"protobuf":[7]}
+{"protobuf":[7]}
+{"protobuf":[7]}
+{"protobuf":[7]}
+EOF
+EXPECT_ERR=<<EOF
+WARN: invalid tag
+WARN: invalid tag
+WARN: invalid tag
+WARN: invalid tag
+WARN: invalid tag
+EOF
+RUN
+
+NAME=pFb nested groups
+FILE=malloc://64
+CMDS=<<EOF
+wx 0801131b1c142005
+b 8
+pFb
+pFbj
+pFbJ
+EOF
+EXPECT=<<EOF
+1: 1 | 1
+2 {
+    3 {
+    }
+}
+4: 5 | 5
+{"protobuf":[1,[[]],5]}
+{"type":"array","values":[{"type":"varint","value":1},{"type":"group","values":[{"type":"group","values":[]}]},{"type":"varint","value":5}]}
+EOF
+RUN
+
+NAME=pFb empty group at the end of the block
+FILE=malloc://64
+CMDS=<<EOF
+wx 0b0c
+b 2
+pFb
+pFbj
+EOF
+EXPECT=<<EOF
+1 {
+}
+{"protobuf":[[]]}
+EOF
+RUN
+
+NAME=pFb unexpected end of group
+FILE=malloc://64
+CMDS=<<EOF
+wx 0c
+b 1
+pFbj
+EOF
+EXPECT=<<EOF
+{"protobuf":[]}
+EOF
+EXPECT_ERR=<<EOF
+WARN: unexpected end of group (1)
+EOF
+RUN
+
+NAME=pFb mismatched end of group
+FILE=malloc://64
+CMDS=<<EOF
+wx 0b1009141805
+b 6
+pFb
+pFbj
+EOF
+EXPECT=<<EOF
+1 {
+    2: 9 | 9
+}
+{"protobuf":[[9]]}
+EOF
+EXPECT_ERR=<<EOF
+WARN: unexpected end of group (2)
+WARN: missing end of group (1)
+WARN: unexpected end of group (2)
+WARN: missing end of group (1)
+EOF
+RUN
+
+NAME=pFb missing end of group
+FILE=malloc://64
+CMDS=<<EOF
+wx 0b1009
+b 3
+pFb
+pFbv
+pFbj
+pFbJ
+EOF
+EXPECT=<<EOF
+1 {
+    2: 9 | 9
+}
+1 [START_GROUP] {
+    2 [VARINT]     : 9 | 9
+}
+{"protobuf":[[9]]}
+{"type":"array","values":[{"type":"group","values":[{"type":"varint","value":9}]}]}
+EOF
+EXPECT_ERR=<<EOF
+WARN: missing end of group (1)
+WARN: missing end of group (1)
+WARN: missing end of group (1)
+WARN: missing end of group (1)
+EOF
+RUN
+
+NAME=pFb missing end of group in a nested message
+FILE=malloc://64
+CMDS=<<EOF
+wx 0b0a031b10090c1805
+b 9
+pFb
+pFbj
+EOF
+EXPECT=<<EOF
+1 {
+    1 {
+        3 {
+            2: 9 | 9
+        }
+    }
+}
+3: 5 | 5
+{"protobuf":[[[[9]]],5]}
+EOF
+EXPECT_ERR=<<EOF
+WARN: missing end of group (3)
+WARN: missing end of group (3)
+EOF
+RUN
+
+NAME=pFb truncated fixed width fields
+FILE=malloc://64
+CMDS=<<EOF
+wx 080715010203
+b 3
+pFb
+b 4
+pFb
+b 6
+pFb
+pFbj
+wx 08071101020304050607
+b 3
+pFb
+b 4
+pFb
+b 10
+pFb
+pFbj
+EOF
+EXPECT=<<EOF
+1: 7 | 7
+1: 7 | 7
+1: 7 | 7
+{"protobuf":[7]}
+1: 7 | 7
+1: 7 | 7
+1: 7 | 7
+{"protobuf":[7]}
+EOF
+EXPECT_ERR=<<EOF
+WARN: truncated 32bit field
+WARN: truncated 32bit field
+WARN: truncated 32bit field
+WARN: truncated 32bit field
+WARN: truncated 64bit field
+WARN: truncated 64bit field
+WARN: truncated 64bit field
+WARN: truncated 64bit field
+EOF
+RUN
+
+NAME=pFb truncated varint and invalid length
+FILE=malloc://64
+CMDS=<<EOF
+wx 080710
+b 3
+pFb
+wx 08071080
+b 4
+pFb
+wx 0807120541
+b 5
+pFb
+EOF
+EXPECT=<<EOF
+1: 7 | 7
+1: 7 | 7
+1: 7 | 7
+EOF
+EXPECT_ERR=<<EOF
+WARN: truncated varint
+WARN: truncated varint
+WARN: invalid delimited length (5)
+EOF
+RUN
+
+NAME=pFbJ nesting limit
+FILE=malloc://64
+CMDS=<<EOF
+wx 0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0807
+b 64
+pFbJ
+wx 0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b
+pFbJ
+EOF
+EXPECT=<<EOF
+{"type":"array","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"varint","value":7}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}
+{"type":"array","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[{"type":"group","values":[]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}
+EOF
+EXPECT_ERR=<<EOF
+WARN: missing end of group (1)
+WARN: too many nested messages
+WARN: missing end of group (1)
 EOF
 RUN
