@@ -24,6 +24,11 @@
 .Sh DESCRIPTION
 Assembles and disassembles code or hexpair strings for multiple architectures and syntax formats.
 .Pp
+In assembly files and standard input, a semicolon starts a comment that
+ends at the next line break.
+In a single command-line instruction sequence, semicolons separate instructions.
+Semicolons inside double-quoted strings are literal.
+.Pp
 .Bl -tag -width Fl
 .It Fl a Ar arch
 Set architecture plugin

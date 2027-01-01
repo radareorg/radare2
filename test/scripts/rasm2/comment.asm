@@ -1,0 +1,1 @@
+.ascii "A;B" ; comment

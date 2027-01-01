@@ -5,6 +5,7 @@
 #include <r_asm.h>
 #include <r_cons.h>
 #include <r_main.h>
+#include "../asm/asm_source.h"
 
 typedef struct {
 	bool oneliner;
@@ -1131,71 +1132,59 @@ R_API int r_main_rasm2(int argc, const char *argv[]) {
 		as->a->pseudo = true;
 	}
 
-	if (file) {
+	const bool stdin_asm = !file && !dis && !analinfo && opt.argv[opt.ind] && !strcmp (opt.argv[opt.ind], "-");
+	if (file || stdin_asm) {
 		char *content;
 		size_t length = 0;
 		const int bits = as->a->config->bits;
-		if (!strcmp (file, "-")) {
+		if (stdin_asm || !strcmp (file, "-")) {
 			int sz = 0;
-			ut8 *buf = (ut8 *)r_stdin_slurp (&sz);
-			if (!buf || sz < 1) {
+			content = r_stdin_slurp (&sz);
+			if (!content || sz < 1) {
 				R_LOG_INFO ("Nothing to do");
-				free (buf);
+				free (content);
 				goto beach;
 			}
-			len = (ut64)sz;
-			if (dis) {
-				if (skip && len > skip) {
-					if (as->opt.bin) {
-						memmove (buf, buf + skip, len - skip);
-						len -= skip;
-					}
-				}
-				ret = rasm_disasm (as, offset, (char *)buf, len, bits, dis - 1);
-			} else if (analinfo) {
-				ret = show_analinfo (as, (const char *)buf, offset);
-			} else {
-				ret = print_assembly_output (as, (char *)buf, offset, len, hexwords, arch);
-			}
-			ret = !ret;
-			free (buf);
+			length = sz;
 		} else {
 			content = r_file_slurp (file, &length);
 			if (!content) {
-				content = (char *)io_slurp (file, &length);
+				content = io_slurp (file, &length);
 			}
-			if (content) {
-				as->file = file;
-				if (length > ST32_MAX) {
-					R_LOG_ERROR ("File %s is too big", file);
-					ret = 1;
-				} else {
-					if (len && len > 0 && len < length) {
-						length = len;
-					}
-					content[length] = '\0';
-					if (skip && length > skip) {
-						if (as->opt.bin) {
-							memmove (content, content + skip, length - skip);
-							length -= skip;
-						}
-					}
-					if (dis) {
-						ret = rasm_disasm (as, offset, content,
-							length, bits, dis - 1);
-					} else if (analinfo) {
-						ret = show_analinfo (as, (const char *)content, offset);
-					} else {
-						ret = print_assembly_output (as, content, offset, length, hexwords, arch);
-					}
-					ret = !ret;
-				}
-				free (content);
-			} else {
+			if (!content) {
 				R_LOG_ERROR ("Cannot open file %s", file);
 				ret = 1;
+				goto beach;
 			}
+			if (length > ST32_MAX) {
+				R_LOG_ERROR ("File %s is too big", file);
+				free (content);
+				ret = 1;
+				goto beach;
+			}
+			as->file = file;
 		}
+		if ((as->file || stdin_asm) && len && len < length) {
+			length = len;
+			content[length] = 0;
+		}
+		char *input = content;
+		if ((as->file || stdin_asm || dis) && as->opt.bin && skip && skip < length) {
+			input += skip;
+			length -= skip;
+		}
+		if (dis) {
+			ret = rasm_disasm (as, offset, input, length, bits, dis - 1);
+		} else if (analinfo) {
+			ret = show_analinfo (as, input, offset);
+		} else {
+			if (strchr (input, ';')) {
+				asm_strip_comments (as->a, input, true);
+			}
+			ret = print_assembly_output (as, input, offset, length, hexwords, arch);
+		}
+		ret = !ret;
+		free (content);
 	} else if (opt.argv[opt.ind]) {
 		if (!strcmp (opt.argv[opt.ind], "-")) {
 			int length;
@@ -1223,10 +1212,8 @@ R_API int r_main_rasm2(int argc, const char *argv[]) {
 				}
 				if (dis) {
 					ret = rasm_disasm (as, offset, (char *)buf, length, bits, dis - 1);
-				} else if (analinfo) {
-					ret = show_analinfo (as, (const char *)buf, offset);
 				} else {
-					ret = rasm_asm (as, (const char *)buf, offset, length, bits, hexwords);
+					ret = show_analinfo (as, (const char *)buf, offset);
 				}
 				idx += ret;
 				offset += ret;
