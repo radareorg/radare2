@@ -2,6 +2,7 @@
 
 #include <r_asm.h>
 #include <r_util/r_type.h>
+#include "../flag/flag_priv.h"
 
 #define isx86separator(x) ( \
 	(x) == ' ' || (x) == '\t' || (x) == '\n' || (x) == '\r' || \
@@ -252,14 +253,8 @@ static char *filter(RAsmPluginSession *aps, ut64 addr, RFlag *f, RAnalHint *hint
 						ptr2++;
 					}
 				}
-				const char *name = fcn->name;
-				// TODO: implement realname with flags, because functions dont hold this yet
-				if (f->realnames) {
-					flag = p->flag_get (f, false, off);
-					if (flag && flag->realname) {
-						name = flag->realname;
-					}
-				}
+				flag = f && f->realnames? p->flag_get (f, false, off): NULL;
+				const char *name = flag && flag->realname? flag_item_name (f, flag, false): fcn->name;
 				const char *suffix = (ptr != ptr2)? ptr2: "";
 				char *spaced_suffix = NULL;
 				if (size_suffix && colon) {
@@ -325,7 +320,7 @@ static char *filter(RAsmPluginSession *aps, ut64 addr, RFlag *f, RAnalHint *hint
 					*ptr = 0;
 					char *flagname = label
 						? r_str_newf (".%s", label)
-						: strdup (f->realnames? flag->realname: flag->name);
+						: strdup (flag_item_name (f, flag, false));
 					size_t flag_len = strlen (flagname);
 					int maxflagname = p->maxflagnamelen;
 					if (maxflagname > 0 && flag_len > maxflagname) {

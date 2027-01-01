@@ -3,6 +3,15 @@
 
 #include <r_util.h>
 
+static inline int name_utf8_size(const char *s) {
+	if ((ut8)*s < 0x80) {
+		return 0;
+	}
+	RRune ch;
+	int size = r_utf8_decode ((const ut8 *)s, -1, &ch);
+	return size > 1 && ch >= 0xa0 && ch != 0x2028 && ch != 0x2029? size: 0;
+}
+
 // Match C0, DEL and C1, including standalone C1 bytes outside valid UTF-8.
 static inline const char *str_find_control(const char *str, const char *allowed) {
 	const ut8 *p = (const ut8 *)str;

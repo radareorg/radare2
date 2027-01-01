@@ -2904,6 +2904,53 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=ARM literal loads keep command separators out of graph operands
+FILE=bins/elf/arm-realname.elf
+ARGS=-e asm.flags.real=true
+CMDS=<<EOF
+aa
+s main
+agj~{[0].blocks[0].ops[1].disasm}
+pi 1 @main+4
+pd 1 @obj.str_x_marker~str_x
+fN @obj.str_x_marker
+fN obj.str_x_marker base64:Y2Fmw6kJWBtZ
+agj~{[0].blocks[0].ops[1].disasm}
+e asm.flags.real=false
+pi 1 @main+4
+EOF
+EXPECT=<<EOF
+ldr r0, obj.str_x_marker
+ldr r0, obj.str_x_marker
+            ;-- obj.str_x_marker:
+str_x;#marker
+ldr r0, café_X_Y
+ldr r0, obj.str_x_marker
+EOF
+RUN
+
+NAME=pdj keeps display punctuation out of branch operands
+FILE=malloc://8192
+ARGS=-a x86 -b 32
+CMDS=<<EOF
+wx e8fb0f0000
+f sym.target=0x1000
+e asm.flags.real=true
+fN sym.target target(int)
+pi 1
+pdj 1~{[0].disasm}
+fN sym.target base64:Zm9vPmJhcg==
+pi 1
+pdj 1~{[0].disasm}
+EOF
+EXPECT=<<EOF
+call target(int)
+call sym.target
+call sym.target
+call sym.target
+EOF
+RUN
+
 NAME=pd shows filtered flag real names
 FILE=malloc://16
 CMDS=<<EOF

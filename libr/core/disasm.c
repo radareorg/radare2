@@ -6,6 +6,7 @@
 #include <r_core_priv.h>
 #include <r_vec.h>
 #include "../anal/signature_priv.h"
+#include "../flag/flag_priv.h"
 #include "../util/print_priv.h"
 #include "switch.h"
 
@@ -423,7 +424,7 @@ static char *ds_esc_str(RDisasmState *ds, const char *str, int len, const char *
 static void ds_print_ptr(RDisasmState *ds, int len, int idx);
 static void ds_print_demangled(RDisasmState *ds);
 static void ds_print_str(RDisasmState *ds, const char *str, int len, ut64 refaddr);
-static char *ds_sub_jumps(RDisasmState *ds, const char *str);
+static char *ds_sub_jumps(RDisasmState *ds, const char *str, bool for_json);
 static void ds_start_line_highlight(RDisasmState *ds);
 static void ds_end_line_highlight(RDisasmState *ds);
 static bool line_highlighted(RDisasmState *ds);
@@ -1452,7 +1453,7 @@ static void ds_build_op_str(RDisasmState *ds, bool print_color) {
 			RVecAnalRef_free (refs);
 		}
 	}
-	char *res = ds_sub_jumps (ds, ds->opstr);
+	char *res = ds_sub_jumps (ds, ds->opstr, false);
 	if (res) {
 		free (ds->opstr);
 		ds->opstr = res;
@@ -1544,7 +1545,7 @@ static void ds_build_op_str(RDisasmState *ds, bool print_color) {
 						if (fsname && R_STR_CMP_ANY (fsname, "format", "segments", "sections", R_FLAGS_FS_REGISTERS)) {
 							// ignore
 						} else {
-							const char *n = (core->flags->realnames) ? fi->realname? fi->realname: fi->name: fi->name;
+							const char *n = flag_item_name (core->flags, fi, false);
 							if (strlen (n) > 3) {
 								char *opstrx = r_str_ndup (ds->opstr, ox - ds->opstr);
 								char *newox = r_str_newf ("%s%s%s", opstrx, n, e);
@@ -2643,8 +2644,8 @@ static void ds_show_functions(RDisasmState *ds) {
 		// show function's realname in the signature if realnames are enabled
 		if (core->flags->realnames) {
 			RFlagItem *flag = r_flag_get (core->flags, fcn_name);
-			if (flag && flag->realname) {
-				fcn_name = flag->realname;
+			if (flag) {
+				fcn_name = flag_item_name (core->flags, flag, true);
 			}
 		}
 
@@ -3216,12 +3217,10 @@ static bool ds_show_flags(RDisasmState *ds, bool overlapped) {
 				docolon = false;
 			} else {
 				const char *lang = r_config_get (core->config, "bin.lang");
-				char *name = r_bin_demangle (core->bin->cur, lang, flag->realname, flag->addr, keep_lib);
+				const char *real = core->flags->realnames? flag_item_name (core->flags, flag, true): flag->realname;
+				char *name = r_bin_demangle (core->bin->cur, lang, real, flag->addr, keep_lib);
 				if (!name) {
-					const char *n = flag->realname? flag->realname: flag->name;
-					if (n) {
-						name = strdup (n);
-					}
+					name = strdup (real);
 				}
 				if (name) {
 					r_str_ansi_strip (name);
@@ -6861,7 +6860,7 @@ static ut64 ds_unhinted_jump(RDisasmState *ds, ut64 addr) {
 }
 
 // R2_600 - TODO: this should be moved into r_parse
-static char *ds_sub_jumps(RDisasmState *ds, const char *str) {
+static char *ds_sub_jumps(RDisasmState *ds, const char *str, bool for_json) {
 	RAnal *anal = ds->core->anal;
 	RFlag *f = ds->core->flags;
 	const char* arch = r_config_get (ds->core->config, "asm.arch");
@@ -6936,7 +6935,7 @@ static char *ds_sub_jumps(RDisasmState *ds, const char *str) {
 		// R2R db/anal/jmptbl
 		RFlagItem *flag = (!rel || addr)? r_core_flag_get_by_spaces (f, false, addr): NULL;
 		if (flag && !r_str_startswith (flag->name, "section")) {
-			name = f->realnames && flag->realname? flag->realname: flag->name;
+			name = flag_item_name (f, flag, !for_json);
 		} else if (rel && rel->import && rel->import->name) {
 			name = r_bin_name_tostring (rel->import->name);
 		} else if (rel && rel->symbol && rel->symbol->name) {
@@ -8634,7 +8633,7 @@ R_IPI int r_core_print_disasm_json_ipi(RCore *core, ut64 addr, ut8 *buf, int nb_
 		}
 		char *disasm = strdup (asmop.mnemonic? asmop.mnemonic: "");
 		{
-			char *buf = ds_sub_jumps (ds, disasm);
+			char *buf = ds_sub_jumps (ds, disasm, true);
 			if (buf) {
 				free (disasm);
 				disasm = buf;

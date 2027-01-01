@@ -1,6 +1,7 @@
 /* radare - LGPL - Copyright 2009-2026 - pancake */
 
 #include <r_util.h>
+#include "str_priv.h"
 
 // lookup table for r_name_validate_char: true = valid (alnum or . : _)
 static const bool valid_name_char[256] = {
@@ -51,15 +52,6 @@ R_API bool r_name_validate_first(const char ch) {
 		return true;
 	}
 	return false;
-}
-
-static int name_utf8_size(const char *s) {
-	if ((ut8)*s < 0x80) {
-		return 0;
-	}
-	RRune ch;
-	int size = r_utf8_decode ((const ut8 *)s, -1, &ch);
-	return size > 1 && ch >= 0xa0 && ch != 0x2028 && ch != 0x2029? size: 0;
 }
 
 R_API bool r_name_check_utf8(const char *s, bool utf8) {
