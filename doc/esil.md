@@ -57,6 +57,70 @@ Undocumented JAM instructions (`hlt` in the disassembly) stop ESIL at the
 instruction and set `jam`. IRQ and NMI are ignored while `jam` is set. Reset
 clears `jam` and loads the reset vector.
 
+### Recover a register expression with `aeD`
+
+`aeD expr` prints a side-effect-free ESIL expression for the same value.
+Inputs are symbolic, not the current register contents. Quote the command
+when using shell metacharacters such as `|` or `>`. For example, on x86-64:
+
+```text
+[0x00000000]> aeD rax,rbx,^,rax,rbx,&,2,*,+
+rax,rbx,+
+[0x00000000]> aeD rax,rax,1,+,*,1,&,!
+0x1
+[0x00000000]> "aeD 31,rax,>>,rbx,^,31,rax,>>,rbx,&,2,*,+,0x12345,^"
+31,rax,>>,rbx,+,0x12345,^
+```
+
+`aeDn count reg` decodes 1 to 256 consecutive instructions at the current
+address. It expresses the final value of a written register in terms of
+the registers **before** the first instruction. For example, open
+`r2 -a x86 -b 64 hex://4889c14831d94821d84801c04801c1`:
+
+```text
+[0x00000000]> aeDn 2 rcx
+rax,rbx,^
+[0x00000000]> aeDn 5 rcx
+rax,rbx,+
+```
+
+The instructions copy `rax` to `rcx`, XOR the copy with `rbx`, then add
+twice the intersection of the original operands. Neither command executes
+the instructions, moves the seek, nor writes registers. The result describes
+one value in the decoder's ESIL, **not** all effects of the sequence. In
+particular it is not a replacement for the instructions.
+
+The input language is decimal or `0x` literals, non-overlapping register
+names from the active profile, `+`, `-`, `*`, `&`, `|`, `^`, `!` and literal
+shifts `<<` and `>>`. Temporaries are unsigned 64-bit ESIL values. The
+instruction form also models register assignments and truncates writes to
+the destination width. It rejects control flow, memory accesses and
+unsupported operations. Status calculations like `$z` can be discarded
+only if their results do not contribute to the requested value.
+
+#### How the search works
+
+1. Work backwards from the result, ranking each input bit by the lowest
+   output bit it can affect. This aligns shifted operands before building
+   a shared, reduced binary decision diagram for the live columns. For
+   example, testing the parity of a product needs only its low bit.
+2. Try bipartitions of the remaining input registers. For addition, a
+   candidate split of `F(x,y)` is `F(x,0) + (F(0,y) - F(0,0))`. XOR uses
+   the same construction with XOR in place of addition and subtraction.
+   For AND, project each bit by OR-ing over all assignments to the other
+   side; for OR, use AND instead. These projections need no guess about
+   which input makes a hidden operand all ones or all zeros.
+3. Recombine each pair, rejecting it at the first unequal decision root.
+   Recursively factor matching sides. Single-register leaves can express
+   shifted and masked bit permutations or a multiply plus an offset.
+   Constants and narrower results retain their exact bit patterns.
+
+The search is incomplete. A result must agree for all input values, but
+need not be shortest. There are limits of six live input registers, 16
+register names, 4095 terms, 262144 decision nodes and a work budget.
+A full-width product of two unknowns can exceed the budget. On failure
+the command reports an error instead of printing a partial expression.
+
 ### Debugging ESIL
 
 In visual mode, `V`, one can iterate through the instructions via the `s` (step) key

@@ -1,0 +1,195 @@
+NAME=aeD undo nested carries and an outer XOR
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+"aeD rax,rbx,&,rax,rbx,|,-,rcx,rdx,^,rcx,rdx,&,+,^,rax,rbx,&,rax,rbx,|,-,rcx,rdx,^,rcx,rdx,&,+,&,2,*,+,0xfedcba9876543210,^"
+"aeD rax,rbx,^,rax,rbx,&,2,*,+,rcx,rdx,^,rcx,rdx,&,2,*,+,^,rsi,rdi,^,rsi,rdi,&,2,*,+,&"
+EOF
+EXPECT=<<EOF
+rax,rbx,^,rcx,rdx,|,+,0xfedcba9876543210,^
+rax,rbx,+,rcx,rdx,+,^,rsi,rdi,+,&
+EOF
+RUN
+
+NAME=aeD existential and universal images with nonzero intercepts
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+"aeD rax,0x55,^,rbx,0xaa,^,^,rax,0x55,^,rbx,0xaa,^,|,-"
+"aeD rax,0x55,^,rbx,0xaa,^,^,rax,0x55,^,rbx,0xaa,^,&,+"
+EOF
+EXPECT=<<EOF
+rax,0x55,^,rbx,0xaa,^,&
+rax,0x55,^,rbx,0xaa,^,|
+EOF
+RUN
+
+NAME=aeD rank shifted inputs by output column and recover bit wiring
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+"aeD 31,rax,>>,rbx,^,31,rax,>>,rbx,&,2,*,+,0x12345,^"
+"aeD 8,rax,<<,56,rax,>>,+,0x123,^"
+"aeD 64,rax,<<"
+"aeD 0x1000,rax,>>"
+EOF
+EXPECT=<<EOF
+31,rax,>>,rbx,+,0x12345,^
+56,rax,>>,8,rax,<<,|,0x123,^
+0x0
+0x0
+EOF
+RUN
+
+NAME=aeD backward demand through nonlinear opaque predicates
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+aeD rax,rax,1,+,*,1,&,!
+aeD rax,rbx,*,0xff,&,rbx,rax,*,0xff,&,-
+aeD rax,0x33,*,rax,0x36,*,-,7,+
+aeD -1,rax,^,rax,+
+EOF
+EXPECT=<<EOF
+0x1
+0x0
+rax,0x3,*,0x7,+
+0xffffffffffffffff
+EOF
+RUN
+
+NAME=aeD distinguish narrow writes from 64-bit ESIL temporaries
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+aeD eax,ebx,^,eax,ebx,&,2,*,+
+aeD eax,ebx,^,eax,ebx,&,2,*,+,0xffffffff,&
+EOF
+EXPECT=<<EOF
+eax,ebx,+
+eax,ebx,+,0xffffffff,&
+EOF
+RUN
+
+NAME=aeD do not accept an identity off by one at a single 64-bit input
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+aeD rax,0x123456789abcdef0,^,!,rax,^
+aeD rax,rax,^
+EOF
+EXPECT_ERR=<<EOF
+ERROR: No exact ESIL factorization found
+EOF
+EXPECT=<<EOF
+0x0
+EOF
+RUN
+
+NAME=aeD reject side effects, overlapping registers and malformed stacks
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+ar rax=42
+aeD 1,rax,=
+aeD rax,eax,+
+aeD rax,+
+aeD rax,rbx
+aeD 0xgg
+aeD rax,[8]
+ar rax
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid or unsupported ESIL input
+ERROR: Invalid or unsupported ESIL input
+ERROR: Invalid or unsupported ESIL input
+ERROR: Invalid or unsupported ESIL input
+ERROR: Invalid or unsupported ESIL input
+ERROR: Invalid or unsupported ESIL input
+EOF
+EXPECT=<<EOF
+0x0000002a
+EOF
+RUN
+
+NAME=aeD never reuse partial results after exhausting the graph
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+aeD rax,rbx,*
+aeD rax,rbx,^,rax,rbx,&,2,*,+
+EOF
+EXPECT_ERR=<<EOF
+ERROR: ESIL factor node limit reached
+EOF
+EXPECT=<<EOF
+rax,rbx,+
+EOF
+RUN
+
+NAME=aeDn recover x86-64 sum without updating the live machine
+FILE=hex://4889c14831d94821d84801c04801c1
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+ar rax=0x1234
+ar rbx=0x5678
+ar rcx=42
+aeDn 2 rcx
+aeDn 5 rcx
+ar rax
+ar rbx
+ar rcx
+s
+ae `aeDn 5 rcx`
+EOF
+EXPECT=<<EOF
+rax,rbx,^
+rax,rbx,+
+0x00001234
+0x00005678
+0x0000002a
+0x0
+0x68ac
+EOF
+RUN
+
+NAME=aeDn recover AArch64 sum with shifted second operand
+FILE=hex://040001ca0500018a8604058b
+ARGS=-a arm -b 64
+CMDS=aeDn 3 x6
+EXPECT=<<EOF
+x1,x0,+
+EOF
+RUN
+
+NAME=aeDn reject live status, control flow, memory and truncated decode
+FILE=hex://4831d9c3488b084889
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+aeDn 1 zf
+aeDn 2 rcx
+aeDn 1 rcx @ 4
+aeDn 1 rcx @ 7
+aeDn 257 rcx
+aeDn 1 rcx
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid or unsupported ESIL input
+ERROR: Invalid or unsupported ESIL input
+ERROR: Invalid or unsupported ESIL input
+ERROR: Invalid or unsupported ESIL input
+ERROR: Usage: aeDn count reg (1..256 instructions)
+EOF
+EXPECT=<<EOF
+rbx,rcx,^
+EOF
+RUN
+
+NAME=aeDn x86-32 narrows the result at the register write
+FILE=hex://89c131d921d801c001c1
+ARGS=-a x86 -b 32
+CMDS=aeDn 5 ecx
+EXPECT=<<EOF
+eax,ebx,+,0xffffffff,&
+EOF
+RUN
