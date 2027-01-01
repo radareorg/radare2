@@ -3,6 +3,7 @@
 #include <r_util.h>
 #include <r_cons.h>
 #include <r_util/pj.h>
+#include <r_vec.h>
 
 typedef float ft32;
 typedef double ft64;
@@ -13,6 +14,10 @@ typedef double ft64;
 #define WIRE_START_GRP 3 // groups (deprecated)
 #define WIRE_END_GRP   4 // groups (deprecated)
 #define WIRE_32_BIT    5 // fixed32, sfixed32, float
+
+#define MAX_TAG_SIZE 5
+
+R_VEC_TYPE (RVecGroup, ut32);
 
 static const char* s_wire(const ut8 byte) {
 	switch (byte) {
@@ -48,79 +53,110 @@ static bool is_string(const ut8* start, const ut8* end) {
 	return len <= ST32_MAX && r_str_pnlen ((const char *)start, (int)len) == len;
 }
 
-static char *decode_array(const ut8* start, const ut8* end) {
-	RStrBuf *sb = r_strbuf_new ("");
-	while (start < end) {
-		r_strbuf_appendf (sb, "%02x ", *start);
-		start++;
+static bool container_open(RStrBuf *sb, PJ *pj, const char *type, int mode) {
+	if (!pj) {
+		r_strbuf_append (sb, " {\n");
+		return true;
 	}
-	r_strbuf_append (sb, "\n");
-	return r_strbuf_drain (sb);
+	const int levels = (mode == 'J')? 3: 1;
+	if (pj->level + levels > R_PRINT_JSON_DEPTH_LIMIT) {
+		R_LOG_WARN ("too many nested messages");
+		return false;
+	}
+	if (mode == 'J') {
+		pj_o (pj);
+		pj_ks (pj, "type", type);
+		pj_ka (pj, "values");
+	} else {
+		pj_a (pj);
+	}
+	return true;
 }
 
-static void json_close(PJ *pj, int mode) {
+static void container_close(RStrBuf *sb, PJ *pj, int padcnt, int mode) {
+	if (!pj) {
+		pad (sb, padcnt);
+		r_strbuf_append (sb, "}\n");
+		return;
+	}
 	pj_end (pj);
 	if (mode == 'J') {
 		pj_end (pj);
 	}
 }
 
-static char *decode_buffer(PJ *pj, const ut8* start, const ut8* end, int padcnt, int mode) {
-	RStrBuf *sb = r_strbuf_new ("");
-	size_t bytes_read = 0;
-	int groups = 0;
-	ut32 var32 = 0;
-	ut64 var64 = 0;
-	bool havepj = pj != NULL;
-	if (!pj) {
-		if (mode == 'J') {
-			pj = pj_new ();
-			pj_o (pj);
-			pj_ks (pj, "type", "array");
-			pj_ka (pj, "values");
-		} else if (mode == 'j') {
-			pj = pj_new ();
-			pj_o (pj);
-			pj_ka (pj, "protobuf");
-		}
-	}
-	const ut8* buffer = start;
-	while (buffer >= start && buffer < end) {
-		if (!*buffer) {
-			goto leave;
-		}
-		//ut8 byte = *buffer;
-		ut8 number = buffer[0] >> 3;
-		ut8 wire = buffer[0] & 0x7;
-		buffer++;
-		if (buffer < start || (buffer >= end && wire != WIRE_END_GRP)) {
-			R_LOG_WARN ("invalid buffer pointer");
+static void decode_buffer(RStrBuf *sb, PJ *pj, const ut8 *buffer, const ut8 *end, int padcnt, int mode) {
+	RVecGroup groups;
+	RVecGroup_init (&groups);
+	while (buffer < end && *buffer) {
+		ut64 tag = 0;
+		size_t bytes_read = read_u64_leb128 (buffer, end, &tag);
+		if (bytes_read < 1 || bytes_read > MAX_TAG_SIZE || tag > UT32_MAX || tag < 8) {
+			R_LOG_WARN ("invalid tag");
 			break;
-		} else if (wire > WIRE_32_BIT) {
+		}
+		buffer += bytes_read;
+		const ut32 number = tag >> 3;
+		const ut8 wire = tag & 7;
+		const size_t left = end - buffer;
+		ut64 var64 = 0;
+		ut32 var32 = 0;
+		bytes_read = 0;
+		switch (wire) {
+		case WIRE_VARINT:
+		case WIRE_LEN_DELIM:
+			bytes_read = read_u64_leb128 (buffer, end, &var64);
+			if (bytes_read < 1) {
+				R_LOG_WARN ("truncated varint");
+				goto leave;
+			}
+			if (wire == WIRE_LEN_DELIM && var64 > left - bytes_read) {
+				R_LOG_WARN ("invalid delimited length (%"PFMT64u")", var64);
+				goto leave;
+			}
+			break;
+		case WIRE_64_BIT:
+			if (left < sizeof (var64)) {
+				R_LOG_WARN ("truncated 64bit field");
+				goto leave;
+			}
+			var64 = r_read_le64 (buffer);
+			bytes_read = sizeof (var64);
+			break;
+		case WIRE_32_BIT:
+			if (left < sizeof (var32)) {
+				R_LOG_WARN ("truncated 32bit field");
+				goto leave;
+			}
+			var32 = r_read_le32 (buffer);
+			bytes_read = sizeof (var32);
+			break;
+		case WIRE_START_GRP:
+			break;
+		case WIRE_END_GRP:
+			if (RVecGroup_empty (&groups) || *RVecGroup_last (&groups) != number) {
+				R_LOG_WARN ("unexpected end of group (%u)", number);
+				goto leave;
+			}
+			RVecGroup_pop_back (&groups);
+			padcnt--;
+			container_close (sb, pj, padcnt, mode);
+			continue;
+		default:
 			R_LOG_WARN ("unknown wire id (%u)", wire);
 			goto leave;
 		}
-		if (wire != WIRE_END_GRP) {
-			switch (mode) {
-			case 'j':
-			case 'J':
-		//		pj_i (pj, number);
-				break;
-			case 'v':
-				pad (sb, padcnt);
-				r_strbuf_appendf (sb, "%u %-13s", number, s_wire (wire));
-				break;
-			default:
-				pad (sb, padcnt);
-				r_strbuf_appendf (sb, "%u", number);
-				break;
+		if (!pj) {
+			pad (sb, padcnt);
+			r_strbuf_appendf (sb, "%u", number);
+			if (mode == 'v') {
+				r_strbuf_appendf (sb, " %-13s", s_wire (wire));
 			}
 		}
 		switch (wire) {
 		case WIRE_VARINT:
 			{
 				st64* i = (st64*) &var64;
-				bytes_read = read_u64_leb128 (buffer, end, &var64);
 				if (mode == 'J') {
 					pj_o (pj);
 					pj_ks (pj, "type", "varint");
@@ -137,12 +173,6 @@ static char *decode_buffer(PJ *pj, const ut8* start, const ut8* end, int padcnt,
 			{
 				ft64* f = (ft64*) &var64;
 				st64* i = (st64*) &var64;
-				if (end - buffer < sizeof (var64)) {
-					R_LOG_WARN ("truncated 64bit field");
-					goto leave;
-				}
-				var64 = r_read_le64 (buffer);
-				bytes_read = sizeof (var64);
 				if (mode == 'J') {
 					pj_o (pj);
 					pj_ks (pj, "type", "64bit");
@@ -159,150 +189,70 @@ static char *decode_buffer(PJ *pj, const ut8* start, const ut8* end, int padcnt,
 			break;
 		case WIRE_LEN_DELIM:
 			{
-				bytes_read = read_u64_leb128 (buffer, end, &var64);
 				const ut8* ps = buffer + bytes_read;
-				if ((int)var64 < 0) {
-					R_LOG_ERROR ("Invalid delta in var64");
-					goto leave;
-				}
-				size_t pe_addr;
-				if (r_add_overflow ((size_t)ps, (size_t)var64, &pe_addr)) {
-					R_LOG_ERROR ("Invalid overflow in var64");
-					goto leave;
-				}
-				const ut8* pe = (const ut8*)pe_addr;
-				if (ps > buffer && pe <= end) {
-					if (is_string (ps, pe)) {
-						if (mode == 'J') {
-							pj_o (pj);
-							pj_ks (pj, "type", "len-delim");
-							char *ss = r_str_ndup ((const char *)ps, var64);
-							pj_ks (pj, "value", ss);
-							free (ss);
-							pj_end (pj);
-						} else if (mode == 'j') {
-							char *ss = r_str_ndup ((const char *)ps, var64);
-							pj_s (pj, ss);
-							free (ss);
-						} else {
-							r_strbuf_appendf (sb, ": \"%.*s\"\n", (int)var64, (const char*) ps);
-						}
+				const ut8* pe = ps + var64;
+				if (is_string (ps, pe)) {
+					if (mode == 'J') {
+						pj_o (pj);
+						pj_ks (pj, "type", "len-delim");
+						char *ss = r_str_ndup ((const char *)ps, var64);
+						pj_ks (pj, "value", ss);
+						free (ss);
+						pj_end (pj);
+					} else if (mode == 'j') {
+						char *ss = r_str_ndup ((const char *)ps, var64);
+						pj_s (pj, ss);
+						free (ss);
 					} else {
-						if (mode == 'J') {
-							pj_o (pj);
-							pj_ks (pj, "type", "array");
-							pj_ka (pj, "values");
-						} else if (mode == 'j') {
-							pj_a (pj);
-						} else {
-							r_strbuf_append (sb, " {\n");
-						}
-						char *child = decode_buffer (pj, ps, pe, padcnt + 1, mode);
-						if (mode == 'j' || mode == 'J') {
-							json_close (pj, mode);
-						} else {
-							r_strbuf_append (sb, child);
-							pad (sb, padcnt);
-							r_strbuf_append (sb, "}\n");
-						}
-						free (child);
+						r_strbuf_appendf (sb, ": \"%.*s\"\n", (int)var64, (const char*) ps);
 					}
-					bytes_read += var64;
 				} else {
-					R_LOG_WARN ("invalid delimited length (%"PFMT64u")", var64);
-					goto leave;
+					if (!container_open (sb, pj, "array", mode)) {
+						goto leave;
+					}
+					decode_buffer (sb, pj, ps, pe, padcnt + 1, mode);
+					container_close (sb, pj, padcnt, mode);
 				}
+				bytes_read += var64;
 			}
 			break;
 		case WIRE_START_GRP:
-			if (mode == 'J') {
-				pj_o (pj);
-				pj_ks (pj, "type", "group");
-				pj_ka (pj, "values");
-			} else if (mode == 'j') {
-				pj_a (pj);
-			} else {
-				r_strbuf_append (sb, "{\n");
-			}
-			bytes_read = 0;
-			groups++;
-			padcnt++;
-			break;
-		case WIRE_END_GRP:
-			if (groups < 1) {
-				R_LOG_WARN ("unexpected end of group");
+			if (!container_open (sb, pj, "group", mode)) {
 				goto leave;
 			}
-			bytes_read = 0;
-			groups--;
-			padcnt--;
-			if (mode == 'j' || mode == 'J') {
-				json_close (pj, mode);
-			} else {
-				pad (sb, padcnt);
-				r_strbuf_append (sb, "}\n");
-			}
+			RVecGroup_push_back (&groups, &number);
+			padcnt++;
 			break;
 		case WIRE_32_BIT:
 			{
 				ft32* f = (ft32*) &var32;
 				st32* i = (st32*) &var32;
-				if (end - buffer < sizeof (var32)) {
-					R_LOG_WARN ("truncated 32bit field");
-					goto leave;
-				}
-				var32 = r_read_le32 (buffer);
-				bytes_read = sizeof (var32);
 				if (mode == 'J') {
 					pj_o (pj);
 					pj_ks (pj, "type", "32bit");
-					pj_kn (pj, "value", *i);
+					pj_kn (pj, "value", var32);
 					pj_kd (pj, "fvalue", *f);
 					pj_end (pj);
 				} else if (mode == 'j') {
-					pj_n (pj, *i);
+					pj_n (pj, var32);
 				} else {
 					r_strbuf_appendf (sb, ": %u | %d | %f\n", var32, *i, *f);
 				}
 			}
 			break;
-		default:
-			if (mode == 'J') {
-				pj_o (pj);
-				pj_ks (pj, "type", "array");
-				char *v = decode_array (buffer - 1, end);
-				pj_ks (pj, "value", v);
-				free (v);
-				pj_end (pj);
-				pj_end (pj);
-			} else if (mode == 'j') {
-				char *v = decode_array (buffer - 1, end);
-				pj_s (pj, v);
-			} else {
-				char *s = decode_array (buffer - 1, end);
-				r_strbuf_appendf (sb, "%s", s);
-			}
-			goto leave;
 		}
 		buffer += bytes_read;
 	}
 leave:
-	if (pj) {
-		while (groups-- > 0) {
-			json_close (pj, mode);
-		}
-		if (havepj) {
-			r_strbuf_free (sb);
-			return NULL;
-		}
-		pj_end (pj);
-		pj_end (pj);
-		char *pjs = pj_drain (pj);
-		r_strbuf_appendf (sb, "%s\n", pjs);
-		free (pjs);
-		pj = NULL;
+	if (!RVecGroup_empty (&groups)) {
+		R_LOG_WARN ("missing end of group (%u)", *RVecGroup_last (&groups));
 	}
-	return r_strbuf_drain (sb);
+	while (!RVecGroup_empty (&groups)) {
+		RVecGroup_pop_back (&groups);
+		padcnt--;
+		container_close (sb, pj, padcnt, mode);
+	}
+	RVecGroup_fini (&groups);
 }
 
 R_API char *r_protobuf_decode(const ut8* start, const ut64 size, int mode) {
@@ -310,6 +260,25 @@ R_API char *r_protobuf_decode(const ut8* start, const ut64 size, int mode) {
 		R_LOG_ERROR ("Invalid buffer pointer or size");
 		return NULL;
 	}
-	const ut8* end = start + size;
-	return decode_buffer (NULL, start, end, 0u, mode);
+	PJ *pj = NULL;
+	if (mode == 'J') {
+		pj = pj_new ();
+		pj_o (pj);
+		pj_ks (pj, "type", "array");
+		pj_ka (pj, "values");
+	} else if (mode == 'j') {
+		pj = pj_new ();
+		pj_o (pj);
+		pj_ka (pj, "protobuf");
+	}
+	RStrBuf *sb = r_strbuf_new ("");
+	decode_buffer (sb, pj, start, start + size, 0, mode);
+	if (pj) {
+		pj_end (pj);
+		pj_end (pj);
+		char *pjs = pj_drain (pj);
+		r_strbuf_appendf (sb, "%s\n", pjs);
+		free (pjs);
+	}
+	return r_strbuf_drain (sb);
 }
