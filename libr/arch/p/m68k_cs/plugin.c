@@ -992,6 +992,8 @@ static char *regs(RArchSession *as) {
 
 static int archinfo(RArchSession *as, ut32 q) {
 	switch (q) {
+	case R_ARCH_INFO_ASM_RELAX:
+		return R_ARCH_INFO_ASM_RELAX;
 	case R_ARCH_INFO_CODE_ALIGN:
 		return 2;
 	case R_ARCH_INFO_MAXOP_SIZE:

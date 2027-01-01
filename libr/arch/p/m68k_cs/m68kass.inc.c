@@ -454,11 +454,14 @@ static int condition(const char *name) {
 	return -1;
 }
 
+static bool fits_short_branch(st32 disp) {
+	return disp >= ST8_MIN && disp <= ST8_MAX && disp != 0 && disp != -1;
+}
+
 static int branch_opcode(int opcode, M68kOperand *target, ut32 pc, char suffix) {
 	st32 disp = (ut32)target->value - pc;
-	bool brief = disp >= ST8_MIN && disp <= ST8_MAX && disp != 0 && disp != -1;
-	if (suffix == 'b' || suffix == 's' || (!suffix && brief)) {
-		return brief? opcode | (ut8)disp: -1;
+	if (suffix == 'b' || suffix == 's') {
+		return fits_short_branch (disp)? opcode | (ut8)disp: -1;
 	}
 	if (suffix != 'l' && (st16)disp != disp) {
 		return -1;
@@ -600,12 +603,17 @@ static bool encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
 		}
 		suffix = *dot;
 	}
+	const bool sizing = mask & R_ARCH_ENCODE_MASK_SIZING;
 	const char *name = line;
 	int cc = 0;
 	if (r_str_startswith (name, "db")) {
 		cc = !strcmp (name, "dbra")? 1: condition (name + 2);
 		if (cc < 0) {
 			return false;
+		}
+		if (sizing) {
+			op->size = 4;
+			return true;
 		}
 		name = "dbt";
 	} else if (*name == 'b' || *name == 's') {
@@ -625,6 +633,18 @@ static bool encode(RArchSession *s, RAnalOp *op, RArchEncodeMask mask) {
 		bool movem = !strcmp (name, "movem");
 		const char *p = r_str_trim_head_ro (args);
 		a.kind = parse_operand (&p, &a, pc + (movem? 2: 0), movem);
+		if (*name == 'b' && (!strcmp (name, "bra") || !strcmp (name, "bsr"))) {
+			if (!suffix) {
+				st32 disp = (ut32)a.value - pc;
+				// Shortening a branch to the next label would give it a reserved zero displacement.
+				bool adjacent = op->hint.size == 4 && disp == 2;
+				suffix = !a.kind || (fits_short_branch (disp) && !adjacent)? 'b': 'w';
+			}
+			if (sizing) {
+				op->size = suffix == 'l'? 6: suffix == 'w'? 4: 2;
+				return true;
+			}
+		}
 		if (take (&p, ',')) {
 			ut32 next = pc + (movem || a.kind == EA_IMM? 2: a.len);
 			b.kind = parse_operand (&p, &b, next, movem);

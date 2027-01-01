@@ -1393,6 +1393,53 @@ ffff0011feff0015
 EOF
 RUN
 
+NAME=rasm2 m68k branches to forward and backward labels
+FILE=--
+CMDS=<<EOF
+rasm2 -a m68k -e 'bra.w start; nop; start:; rts'
+rasm2 -a m68k -s 0x1000 'start:; bne.b done; nop; done:; bra.w start'
+rasm2 -a m68k 'bsr.s done; nop; done:; rts'
+rasm2 -a m68k 'dbra d0, done; bsr.l done; done:; rts'
+EOF
+EXPECT=<<EOF
+600000044e714e75
+66024e716000fffa
+61024e714e75
+51c8000861ff000000044e75
+EOF
+RUN
+
+NAME=rasm2 m68k recalculates forward labels as branch sizes change
+FILE=--
+CMDS=<<EOF
+rasm2 -a m68k 'bra done; move.l done, d0; done:; rts'
+rasm2 -a m68k 'bra done; nop; done:; rts'
+rasm2 -a m68k 'bra done; done:; rts'
+EOF
+EXPECT=<<EOF
+6006203c000000084e75
+60024e714e75
+600000024e75
+EOF
+RUN
+
+NAME=rasm2 m68k rejects invalid branch targets after sizing
+FILE=--
+CMDS=<<EOF
+rasm2 -a m68k 'bra.b done; done:; rts'
+rasm2 -a m68k 'bra.s far; .fill 128; far:; rts'
+rasm2 -a m68k 'bra far; .fill 32766; far:; rts'
+rasm2 -a m68k 'bra.w missing'
+EOF
+EXPECT=
+EXPECT_ERR=<<EOF
+ERROR: Cannot assemble 'bra.b done' at line 1
+ERROR: Cannot assemble 'bra.s far' at line 1
+ERROR: Cannot assemble 'bra far' at line 1
+ERROR: Cannot assemble 'bra.w missing' at line 1
+EOF
+RUN
+
 NAME=rasm2 mcs96 assembles branches to forward and backward labels
 FILE=--
 CMDS=rasm2 -a mcs96 -b 16 -s 0x2000 'start:;ret;scall start;lcall callee;sjmp done;ret;done:;ret;callee:;ret'
