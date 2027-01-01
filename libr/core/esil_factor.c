@@ -12,12 +12,13 @@
 #define MAX_EXPR_BYTES 65536
 #define MAX_STACK_DEPTH 64
 #define MAX_NODES (1U << 18)
-#define CACHE_SIZE (1U << 17)
+#define INITIAL_NODES 1024U
+#define TERM_BUCKETS 512
 #define MAX_WORK (1U << 24)
 
 typedef struct {
-	ut32 low, high, next, var;
-	ut16 support;
+	ut32 low, high, next;
+	ut16 var, support;
 } Decision;
 
 typedef struct {
@@ -30,11 +31,15 @@ typedef struct {
 
 typedef struct {
 	char op;
+	ut8 depth;
+	ut16 link, support;
 	int left, right, need;
 	ut64 literal;
 	ut8 rank[64];
 	Word value;
 } Term;
+
+R_VEC_TYPE (RVecFactorTerm, Term);
 
 typedef struct {
 	RRegItem *item;
@@ -45,13 +50,14 @@ typedef struct {
 typedef struct {
 	RCore *core;
 	const char *error;
-	int nregs, nterms;
+	int nregs;
 	Binding regs[MAX_REGS];
-	Term terms[MAX_TERMS];
-	ut32 count, work;
-	Decision nodes[MAX_NODES];
-	ut32 buckets[MAX_NODES];
-	Memo cache[CACHE_SIZE];
+	RVecFactorTerm terms;
+	ut16 term_heads[TERM_BUCKETS];
+	ut32 count, capacity, work;
+	Decision *nodes;
+	ut32 *buckets;
+	Memo *cache;
 } Factor;
 
 static bool exhausted(Factor *f) {
@@ -71,31 +77,72 @@ static ut32 index_hash(ut32 op, ut32 a, ut32 b) {
 	return hash ^ (hash >> 16);
 }
 
-// Nodes 0 and 1 are the constants. Interning makes equality of roots exact.
-static ut32 decision(Factor *f, ut32 var, ut32 low, ut32 high) {
+// Each edge encodes a node index and an inversion bit. Index 0 is false.
+static inline const Decision *node(const Factor *f, ut32 edge) {
+	return &f->nodes[edge >> 1];
+}
+
+static bool grow_graph(Factor *f) {
+	ut32 capacity = f->capacity? f->capacity * 4: INITIAL_NODES;
+	size_t bytes;
+	if (capacity > MAX_NODES || r_mul_overflow_size_t (capacity, sizeof (Decision), &bytes)) {
+		f->error = "ESIL factor node limit reached";
+		return false;
+	}
+	Decision *nodes = realloc (f->nodes, bytes);
+	if (!nodes) {
+		f->error = "Cannot grow ESIL factor graph";
+		return false;
+	}
+	f->nodes = nodes;
+	free (f->buckets);
+	free (f->cache);
+	f->buckets = calloc (capacity, sizeof (ut32));
+	f->cache = calloc (capacity / 2, sizeof (Memo));
+	if (!f->buckets || !f->cache) {
+		f->error = "Cannot allocate ESIL factor tables";
+		return false;
+	}
+	f->capacity = capacity;
+	ut32 i;
+	for (i = 1; i < f->count; i++) {
+		Decision *d = &nodes[i];
+		ut32 bucket = index_hash (d->var, d->low, d->high) & (capacity - 1);
+		d->next = f->buckets[bucket];
+		f->buckets[bucket] = i;
+	}
+	return true;
+}
+
+// A regular low edge gives both polarities of a function the same unique node.
+static ut32 decision(Factor *f, ut16 var, ut32 low, ut32 high) {
 	if (low == high || f->error) {
 		return low;
 	}
-	ut32 *head = &f->buckets[index_hash (var, low, high) % MAX_NODES];
-	ut32 id;
-	for (id = *head; id; id = f->nodes[id].next) {
+	ut32 flip = low & 1;
+	low ^= flip;
+	high ^= flip;
+	ut32 hash = index_hash (var, low, high);
+	ut32 id = f->buckets[hash & (f->capacity - 1)];
+	while (id) {
 		const Decision *d = &f->nodes[id];
 		if (d->var == var && d->low == low && d->high == high) {
-			return id;
+			return (id << 1) | flip;
 		}
 		if (exhausted (f)) {
 			return 0;
 		}
+		id = d->next;
 	}
-	if (f->count == MAX_NODES) {
-		f->error = "ESIL factor node limit reached";
+	if (f->count == f->capacity && !grow_graph (f)) {
 		return 0;
 	}
+	ut32 *head = &f->buckets[hash & (f->capacity - 1)];
 	id = f->count++;
-	ut16 support = f->nodes[low].support | f->nodes[high].support | (1U << (var % MAX_REGS));
+	ut16 support = node (f, low)->support | node (f, high)->support | (1U << (var % MAX_REGS));
 	f->nodes[id] = (Decision){ low, high, *head, var, support };
 	*head = id;
-	return id;
+	return (id << 1) | flip;
 }
 
 static ut32 combine(Factor *f, char op, ut32 a, ut32 b) {
@@ -107,26 +154,47 @@ static ut32 combine(Factor *f, char op, ut32 a, ut32 b) {
 		a = b;
 		b = tmp;
 	}
-	if (a == b) {
-		return op == '^'? 0: a;
+	if (a < 2) {
+		if (op == '^') {
+			return a ^ b;
+		}
+		if (op == '&') {
+			return a? b: 0;
+		}
+		return a? 1: b;
 	}
-	if (!a) {
-		return op == '&'? 0: b;
+	if ((a ^ b) < 2) {
+		if (op == '^') {
+			return a ^ b;
+		}
+		return a == b? a: op == '|';
 	}
-	if (a == 1 && op != '^') {
-		return op == '&'? b: 1;
+	ut32 flip = 0;
+	if (op == '^') {
+		flip = (a ^ b) & 1;
+		a &= ~1U;
+		b &= ~1U;
+	} else if (op == '|') {
+		op = '&';
+		a ^= 1;
+		b ^= 1;
+		flip = 1;
 	}
-	Memo *m = &f->cache[index_hash (op, a, b) % CACHE_SIZE];
+	ut32 hash = index_hash (op, a, b);
+	const Memo *m = &f->cache[hash & (f->capacity / 2 - 1)];
 	if (m->op == (ut32)op && m->a == a && m->b == b) {
-		return m->result;
+		return m->result ^ flip;
 	}
-	const Decision *x = &f->nodes[a], *y = &f->nodes[b];
-	ut32 var = R_MIN (x->var, y->var);
-	ut32 low = combine (f, op, x->var == var? x->low: a, y->var == var? y->low: b);
-	ut32 high = combine (f, op, x->var == var? x->high: a, y->var == var? y->high: b);
+	// Recursive calls can move the node array and replace the cache.
+	const Decision x = *node (f, a), y = *node (f, b);
+	ut16 var = R_MIN (x.var, y.var);
+	ut32 low = combine (f, op, x.var == var? x.low ^ (a & 1): a, y.var == var? y.low ^ (b & 1): b);
+	ut32 high = combine (f, op, x.var == var? x.high ^ (a & 1): a, y.var == var? y.high ^ (b & 1): b);
 	ut32 result = decision (f, var, low, high);
-	*m = (Memo){ op, a, b, result };
-	return result;
+	if (!f->error) {
+		f->cache[hash & (f->capacity / 2 - 1)] = (Memo){ op, a, b, result };
+	}
+	return result ^ flip;
 }
 
 static Word literal(ut64 n) {
@@ -143,7 +211,7 @@ static ut32 column(Factor *f, char op, ut32 x, ut32 y, ut32 *carry) {
 		return combine (f, op, x, y);
 	}
 	if (op == '-') {
-		y = combine (f, '^', y, 1);
+		y ^= 1;
 	}
 	ut32 parity = combine (f, '^', x, y);
 	ut32 sum = combine (f, '^', parity, *carry);
@@ -167,12 +235,31 @@ static Word product(Factor *f, const Word *a, const Word *b, int bits) {
 	Word out = {0};
 	int i, j;
 	for (i = 0; i < bits && !f->error; i++) {
-		if (b->bit[i]) {
-			Word row = {0};
-			for (j = i; j < bits; j++) {
-				row.bit[j] = combine (f, '&', a->bit[j - i], b->bit[i]);
-			}
-			out = binary (f, '+', &out, &row, bits);
+		if (!b->bit[i]) {
+			continue;
+		}
+		ut32 carry = 0;
+		for (j = i; j < bits; j++) {
+			ut32 bit = combine (f, '&', a->bit[j - i], b->bit[i]);
+			out.bit[j] = column (f, '+', out.bit[j], bit, &carry);
+		}
+	}
+	return out;
+}
+
+// Recode runs of set bits as the difference of two shifts, modulo the width.
+static Word scaled(Factor *f, const Word *a, ut64 k, int bits) {
+	Word out = {0};
+	k &= r_num_bitmask (bits);
+	while (k && !f->error) {
+		int shift = r_bits_ctz64 (k);
+		bool sub = ((k >> shift) & 7) == 7;
+		ut64 unit = (ut64)1 << shift;
+		k = sub? k + unit: k - unit;
+		ut32 carry = sub;
+		int i;
+		for (i = shift; i < bits; i++) {
+			out.bit[i] = column (f, sub? '-': '+', out.bit[i], a->bit[i - shift], &carry);
 		}
 	}
 	return out;
@@ -180,27 +267,49 @@ static Word product(Factor *f, const Word *a, const Word *b, int bits) {
 
 // Eliminate other inputs by OR (existential), AND (universal) or fixing them to zero.
 static ut32 project(Factor *f, ut32 id, ut16 keep, char join) {
-	const Decision *d = &f->nodes[id];
-	if (!(d->support & ~keep) || exhausted (f)) {
+	const Decision d = *node (f, id);
+	keep &= d.support;
+	if (keep == d.support || exhausted (f)) {
 		return id;
 	}
+	// A nonconstant bit takes both values when all its inputs are eliminated.
+	if (!keep) {
+		return join? join == '|': id & 1;
+	}
+	ut32 flip = id & 1;
+	id ^= flip;
+	if (flip && join) {
+		join = join == '|'? '&': '|';
+	}
 	ut32 key = 256 + join;
-	Memo *m = &f->cache[index_hash (key, id, keep) % CACHE_SIZE];
+	ut32 hash = index_hash (key, id, keep);
+	const Memo *m = &f->cache[hash & (f->capacity / 2 - 1)];
 	if (m->op == key && m->a == id && m->b == keep) {
-		return m->result;
+		return m->result ^ flip;
 	}
-	bool kept = keep & (1U << (d->var % MAX_REGS));
-	ut32 result = project (f, d->low, keep, join);
+	bool kept = keep & (1U << (d.var % MAX_REGS));
+	ut32 result = project (f, d.low, keep, join);
 	if (kept || join) {
-		ut32 high = project (f, d->high, keep, join);
-		result = kept? decision (f, d->var, result, high): combine (f, join, result, high);
+		ut32 high = project (f, d.high, keep, join);
+		result = kept? decision (f, d.var, result, high): combine (f, join, result, high);
 	}
-	*m = (Memo){ key, id, keep, result };
-	return result;
+	if (!f->error) {
+		f->cache[hash & (f->capacity / 2 - 1)] = (Memo){ key, id, keep, result };
+	}
+	return result ^ flip;
 }
 
 static int source_bit(const Decision *d) {
 	return 63 - (d->var / MAX_REGS) % 64;
+}
+
+static ut16 support_of(Factor *f, const Word *w) {
+	ut16 support = 0;
+	int i;
+	for (i = 0; i < 64; i++) {
+		support |= node (f, w->bit[i])->support;
+	}
+	return support;
 }
 
 static ut64 at_input(Factor *f, const Word *w, ut64 input) {
@@ -208,11 +317,12 @@ static ut64 at_input(Factor *f, const Word *w, ut64 input) {
 	int i;
 	for (i = 0; i < 64; i++) {
 		ut32 id = w->bit[i];
-		while (id > 1) {
-			const Decision *d = &f->nodes[id];
-			id = (input >> source_bit (d)) & 1? d->high: d->low;
+		while (input && id > 1) {
+			const Decision *d = node (f, id);
+			bool high = (input >> source_bit (d)) & 1;
+			id = (id & 1) ^ (high? d->high: d->low);
 		}
-		n |= (ut64)id << i;
+		n |= (ut64)(id & 1) << i;
 	}
 	return n;
 }
@@ -227,12 +337,12 @@ static char *with_offset(char *expr, char op, ut64 n) {
 }
 
 // Group independent bit wires by displacement, even when they form a permutation.
-static char *factor_wires(Factor *f, const Word *w, RRegItem *reg, ut64 base) {
+static char *factor_wires(Factor *f, const Word *w, RRegItem *reg, ut64 base, int bits) {
 	ut64 masks[127] = {0};
 	int i;
 	for (i = 0; i < 64; i++) {
 		if (w->bit[i] > 1) {
-			const Decision *d = &f->nodes[w->bit[i]];
+			const Decision *d = node (f, w->bit[i]);
 			if (d->low > 1 || d->high > 1) {
 				return NULL;
 			}
@@ -250,6 +360,7 @@ static char *factor_wires(Factor *f, const Word *w, RRegItem *reg, ut64 base) {
 		int shift = i - 63;
 		ut64 all = r_num_bitmask (reg->size);
 		all = shift < 0? all >> -shift: all << shift;
+		all &= r_num_bitmask (bits);
 		if ((more && !r_strbuf_append (&buf, ","))
 				|| (shift && !r_strbuf_appendf (&buf, "%d,", R_ABS (shift)))
 				|| !r_strbuf_append (&buf, reg->name)
@@ -263,21 +374,65 @@ static char *factor_wires(Factor *f, const Word *w, RRegItem *reg, ut64 base) {
 	return with_offset (r_strbuf_drain_nofree (&buf), '^', base);
 }
 
-// The intercept and slope determine a candidate, never its validity.
+// A chain with one common rejecting terminal describes a masked equality.
+static char *factor_test(Factor *f, const Word *w, RRegItem *reg) {
+	ut64 scale = 0, mask = 0, value = 0;
+	ut32 id = 0;
+	int i;
+	for (i = 0; i < 64; i++) {
+		if (w->bit[i]) {
+			if (id && w->bit[i] != id) {
+				return NULL;
+			}
+			id = w->bit[i];
+			scale |= (ut64)1 << i;
+		}
+	}
+	const Decision *first = node (f, id);
+	ut32 reject = (first->low < 2? first->low: first->high) ^ (id & 1);
+	if (reject > 1) {
+		return NULL;
+	}
+	while (id > 1) {
+		const Decision *d = node (f, id);
+		ut64 bit = (ut64)1 << source_bit (d);
+		mask |= bit;
+		ut32 low = d->low ^ (id & 1);
+		ut32 high = d->high ^ (id & 1);
+		if (low == reject) {
+			value |= bit;
+			id = high;
+		} else if (high == reject) {
+			id = low;
+		} else {
+			return NULL;
+		}
+	}
+	char *expr = mask == r_num_bitmask (reg->size)? strdup (reg->name): r_str_newf ("%s,0x%"PFMT64x",&", reg->name, mask);
+	expr = with_offset (expr, '^', value);
+	char *test = r_str_newf ("%s,%s", expr, reject? "!,!": "!");
+	free (expr);
+	return with_offset (test, '*', scale == 1? 0: scale);
+}
+
 static char *factor_leaf(Factor *f, const Word *w, Binding *reg, ut64 base, int bits) {
-	char *expr = factor_wires (f, w, reg->item, base);
+	char *expr = factor_wires (f, w, reg->item, base, bits);
 	if (expr) {
 		return expr;
 	}
+	expr = factor_test (f, w, reg->item);
+	if (expr) {
+		return expr;
+	}
+	// The intercept and slope determine a candidate, never its validity.
 	ut64 slope = (at_input (f, w, 1) - base) & r_num_bitmask (bits);
 	if (!slope) {
 		return NULL;
 	}
 	bool negative = (slope >> (bits - 1)) != 0;
 	ut64 magnitude = negative? (-slope & r_num_bitmask (bits)): slope;
-	Word scale = literal (magnitude);
 	Word offset = literal (base);
-	Word test = product (f, &f->terms[reg->input].value, &scale, bits);
+	Word test = scaled (f, &RVecFactorTerm_at (&f->terms, reg->input)->value, magnitude, bits);
 	test = binary (f, negative? '-': '+', &offset, &test, bits);
 	if (memcmp (&test, w, sizeof (test))) {
 		return NULL;
@@ -315,11 +470,7 @@ static char *factor_word(Factor *f, const Word *w, int bits) {
 	if (exhausted (f)) {
 		return NULL;
 	}
-	ut16 support = 0;
-	int i;
-	for (i = 0; i < 64; i++) {
-		support |= f->nodes[w->bit[i]].support;
-	}
+	ut16 support = support_of (f, w);
 	ut64 base = at_input (f, w, 0);
 	if (!support) {
 		return r_str_newf ("0x%"PFMT64x, base);
@@ -379,18 +530,104 @@ static char *synthesize(Factor *f, const Word *w) {
 }
 
 // Number terms in evaluation order so liveness and bit demand need just one reverse pass.
-static int term(Factor *f, char op, int left, int right, ut64 n) {
-	if (f->nterms == MAX_TERMS) {
+static int intern(Factor *f, char op, int left, int right, ut64 n) {
+	if (left > right && strchr ("+*&|^", op)) {
+		int tmp = left;
+		left = right;
+		right = tmp;
+	}
+	ut32 hash = index_hash (op, left, right) ^ (ut32)n ^ (ut32)(n >> 32);
+	ut16 *slot = &f->term_heads[hash % TERM_BUCKETS];
+	ut16 match = op == '?'? 0: *slot;
+	while (match && !exhausted (f)) {
+		const Term *prev = RVecFactorTerm_at (&f->terms, match);
+		if (prev->op == op && prev->left == left && prev->right == right && prev->literal == n) {
+			return match;
+		}
+		match = prev->link;
+	}
+	size_t id = RVecFactorTerm_length (&f->terms);
+	if (id == MAX_TERMS) {
 		f->error = "Too many ESIL terms";
 		return 0;
 	}
-	int id = f->nterms++;
-	Term *t = &f->terms[id];
+	Term *t = RVecFactorTerm_emplace_back (&f->terms);
+	if (!t) {
+		f->error = "Cannot allocate ESIL terms";
+		return 0;
+	}
 	t->op = op;
 	t->left = left;
 	t->right = right;
 	t->literal = n;
+	t->link = *slot;
+	*slot = id;
 	return id;
+}
+
+static int unscale(Factor *f, const Term *terms, int id, ut64 *scale) {
+	const Term *t = &terms[id];
+	while ((t->op == '*' || t->op == '<') && !exhausted (f)) {
+		const Term *k = &terms[t->right];
+		if (k->op == 'n') {
+			if (t->op == '*') {
+				*scale *= k->literal;
+			} else {
+				*scale = k->literal < 64? *scale << k->literal: 0;
+			}
+			id = t->left;
+		} else if (t->op == '*' && terms[t->left].op == 'n') {
+			*scale *= terms[t->left].literal;
+			id = t->right;
+		} else {
+			break;
+		}
+		t = &terms[id];
+	}
+	return id;
+}
+
+// A symmetric gate on two words is a weighted sum of its 01 and 11 columns.
+static int term(Factor *f, char op, int left, int right, ut64 n) {
+	if (op == '^' && left == right) {
+		return intern (f, 'n', 0, 0, 0);
+	}
+	if (op != '+' && op != '-') {
+		return intern (f, op, left, right, n);
+	}
+	const Term *terms = R_VEC_START_ITER (&f->terms);
+	ut64 x = 1, y = op == '+'? 1: UT64_MAX;
+	int a = unscale (f, terms, left, &x);
+	int b = unscale (f, terms, right, &y);
+	ut64 scale = x + y;
+	if (a != b) {
+		const Term *u = &terms[a], *v = &terms[b];
+		if (u->left != v->left || u->right != v->right || !strchr ("&|^", u->op) || !strchr ("&|^", v->op)) {
+			return intern (f, op, left, right, n);
+		}
+		ut64 one = (u->op == '&'? 0: x) + (v->op == '&'? 0: y);
+		ut64 both = (u->op == '^'? 0: x) + (v->op == '^'? 0: y);
+		char gate;
+		if (!one || !both) {
+			gate = one? '^': '&';
+		} else if (one == both) {
+			gate = '|';
+		} else if (one * 2 == both) {
+			gate = '+';
+		} else {
+			return intern (f, op, left, right, n);
+		}
+		a = intern (f, gate, u->left, u->right, 0);
+		scale = one? one: both;
+	}
+	if (!scale) {
+		return intern (f, 'n', 0, 0, 0);
+	}
+	if (scale == 1) {
+		return a;
+	}
+	int k = intern (f, 'n', 0, 0, scale);
+	return intern (f, '*', a, k, 0);
 }
 
 static int binding(Factor *f, const char *name) {
@@ -479,6 +716,19 @@ static int parse_esil(Factor *f, const char *expr, bool instruction) {
 			} else {
 				stack[sp++] = value;
 			}
+		} else if (!strcmp (s, "ROR") && sp >= 2 && f->core->anal->config->bits == 64) {
+			int dst = stack[--sp];
+			const Term *amount = RVecFactorTerm_at (&f->terms, resolve (f, stack[sp - 1]));
+			if (amount->op != 'n' || (dst < 0 && f->regs[-dst - 1].item->size != 64)) {
+				break;
+			}
+			int shift = amount->literal & 63;
+			int a = resolve (f, dst);
+			int lo = term (f, 'n', 0, 0, shift);
+			int hi = term (f, 'n', 0, 0, 64 - shift);
+			int right = term (f, '>', a, lo, 0);
+			int left = term (f, '<', a, hi, 0);
+			stack[sp - 1] = term (f, '|', left, right, 0);
 		} else if (!strcmp (s, "!")) {
 			if (!sp) {
 				break;
@@ -527,13 +777,13 @@ static void demand(Term *t, int bit, ut8 rank) {
 	}
 }
 
-static bool mark_inputs(Factor *f, int root) {
+static bool mark_inputs(Factor *f, Term *terms, int root) {
 	int i, j, inputs = 0;
 	for (i = 0; i < 64; i++) {
-		demand (&f->terms[root], i, 64 - i);
+		demand (&terms[root], i, 64 - i);
 	}
 	for (i = root; i > 0; i--) {
-		Term *t = &f->terms[i];
+		Term *t = &terms[i];
 		if (!t->need || t->op == 'n') {
 			continue;
 		}
@@ -547,7 +797,7 @@ static bool mark_inputs(Factor *f, int root) {
 		if (t->op == '?') {
 			return false;
 		}
-		Term *a = &f->terms[t->left], *b = &f->terms[t->right];
+		Term *a = &terms[t->left], *b = &terms[t->right];
 		if (t->op == '<' || t->op == '>') {
 			if (b->op != 'n') {
 				return false;
@@ -579,22 +829,146 @@ static bool mark_inputs(Factor *f, int root) {
 	return true;
 }
 
-static bool evaluate(Factor *f, int root) {
-	if (!mark_inputs (f, root)) {
-		return false;
+// Only combine deferred operands when a later operation mixes their inputs.
+static void materialize(Factor *f, Term *terms, Term *t) {
+	if (!t->depth || f->error) {
+		return;
 	}
+	Term *a = &terms[t->left], *b = &terms[t->right];
+	materialize (f, terms, a);
+	materialize (f, terms, b);
+	t->value = binary (f, t->op, &a->value, &b->value, t->need);
+	t->depth = 0;
+	t->support = support_of (f, &t->value);
+}
+
+// A permutation of complete output columns need not itself have a word cut.
+static char *factor_rotation(Factor *f, const Term *terms, const Term *t) {
+	if (t->need != 64 || f->core->anal->config->bits != 64 || r_bits_popcount32 (t->support) < 2) {
+		return NULL;
+	}
+	const ut32 *bits = t->value.bit;
+	const Term *src;
+	for (src = t - 1; src > terms && !f->error; src--) {
+		if (src->depth || src->need != 64 || src->support != t->support || !memcmp (&src->value, &t->value, sizeof (Word))) {
+			continue;
+		}
+		const ut32 *v = src->value.bit;
+		int k;
+		for (k = 1; k < 64 && !exhausted (f); k++) {
+			if (v[k] == bits[0] && !memcmp (bits, v + k, (64 - k) * sizeof (ut32))
+					&& !memcmp (bits + 64 - k, v, k * sizeof (ut32))) {
+				char *body = synthesize (f, &src->value);
+				if (body) {
+					char *expr = r_str_newf ("%d,%s,ROR", k, body);
+					free (body);
+					return expr;
+				}
+				break;
+			}
+		}
+	}
+	return NULL;
+}
+
+static char *factor_terms(Factor *f, Term *terms, Term *t) {
+	if (!t->depth) {
+		if (t->need && t->need < 64) {
+			Word w = t->value;
+			memset (w.bit + t->need, 0, (64 - t->need) * sizeof (ut32));
+			return factor_word (f, &w, t->need);
+		}
+		char *expr = factor_rotation (f, terms, t);
+		return expr? expr: synthesize (f, &t->value);
+	}
+	Term *a = &terms[t->left], *b = &terms[t->right];
+	if (!a->support) {
+		Term *tmp = a;
+		a = b;
+		b = tmp;
+	}
+	if (!b->support) {
+		ut64 k = at_input (f, &b->value, 0);
+		while (a->depth && a->op == t->op) {
+			const Term *left = &terms[a->left], *right = &terms[a->right];
+			if (left->support && right->support) {
+				break;
+			}
+			ut64 c = at_input (f, left->support? &right->value: &left->value, 0);
+			switch (t->op) {
+			case '+': k += c; break;
+			case '^': k ^= c; break;
+			case '&': k &= c; break;
+			case '|': k |= c; break;
+			}
+			a = &terms[left->support? a->left: a->right];
+		}
+		ut64 mask = r_num_bitmask (t->need);
+		k &= mask;
+		if ((t->op == '&' && !k) || (t->op == '|' && k == mask)) {
+			return r_str_newf ("0x%"PFMT64x, k);
+		}
+		if (t->op == '&' && k == mask && a->need >= t->need) {
+			return factor_terms (f, terms, a);
+		}
+		return with_offset (factor_terms (f, terms, a), t->op, k);
+	}
+	char *x = factor_terms (f, terms, a);
+	if (!x) {
+		return NULL;
+	}
+	char *y = factor_terms (f, terms, b);
+	char *expr = y? r_str_newf ("%s,%s,%c", x, y, t->op): NULL;
+	free (x);
+	free (y);
+	return expr;
+}
+
+// AND and OR can erase an entire operand, even if both vary independently.
+static bool keeps_both(const Term *x, const Term *y, char op, int bits) {
+	if ((op != '&' && op != '|') || x->depth || y->depth) {
+		return true;
+	}
+	bool left = false, right = false;
+	ut32 absorbing = op == '|';
+	int i;
+	for (i = 0; i < bits; i++) {
+		ut32 a = x->value.bit[i], b = y->value.bit[i];
+		left |= a > 1 && b != absorbing;
+		right |= b > 1 && a != absorbing;
+		if (left && right) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static void evaluate(Factor *f, Term *terms, int root) {
 	int i, j;
 	for (i = 1; i <= root && !f->error; i++) {
-		Term *t = &f->terms[i];
+		Term *t = &terms[i];
 		if (!t->need) {
 			continue;
 		}
-		Word *a = &f->terms[t->left].value, *b = &f->terms[t->right].value;
+		Term *x = &terms[t->left], *y = &terms[t->right];
+		int depth = R_MAX (x->depth, y->depth);
+		// Disjoint operands already give a proved cut. Do not build their cross product.
+		if ((depth || (x->support && y->support)) && depth < 2 * MAX_INPUTS
+				&& !(x->support & y->support) && strchr ("^&|+", t->op)
+				&& keeps_both (x, y, t->op, t->need)) {
+			t->support = x->support | y->support;
+			t->depth = depth + 1;
+			continue;
+		}
+		materialize (f, terms, x);
+		materialize (f, terms, y);
+		Word *a = &x->value, *b = &y->value;
 		switch (t->op) {
 		case 'r':
 			// Test high bits first so all outputs share the same lower carry functions.
 			for (j = 0; j < f->regs[t->literal].item->size; j++) {
-				ut32 var = (t->rank[j] * 64 + 63 - j) * MAX_REGS + t->literal;
+				ut16 rank = t->rank[j]? t->rank[j] - 1: 0;
+				ut16 var = (rank * 64 + 63 - j) * MAX_REGS + t->literal;
 				t->value.bit[j] = decision (f, var, 0, 1);
 			}
 			break;
@@ -603,7 +977,7 @@ static bool evaluate(Factor *f, int root) {
 			break;
 		case '<':
 		case '>': {
-			ut64 n = f->terms[t->right].literal;
+			ut64 n = y->literal;
 			if (n < 64) {
 				int shift = n;
 				for (j = 0; j < 64 - shift; j++) {
@@ -617,19 +991,46 @@ static bool evaluate(Factor *f, int root) {
 			for (j = 0; j < 64; j++) {
 				any = combine (f, '|', any, a->bit[j]);
 			}
-			t->value.bit[0] = combine (f, '^', any, 1);
+			t->value.bit[0] = any ^ 1;
 			break;
 		}
 		case '*':
-			t->value = f->terms[t->left].op == 'n'
-				? product (f, b, a, t->need): product (f, a, b, t->need);
+			if (x->op == 'n') {
+				t->value = scaled (f, b, x->literal, t->need);
+			} else if (y->op == 'n') {
+				t->value = scaled (f, a, y->literal, t->need);
+			} else {
+				t->value = product (f, a, b, t->need);
+			}
 			break;
 		default:
 			t->value = binary (f, t->op, a, b, t->need);
 			break;
 		}
+		t->support = support_of (f, &t->value);
 	}
-	return !f->error;
+}
+
+static char *solve(Factor *f, int root) {
+	Term *terms = R_VEC_START_ITER (&f->terms);
+	if (!mark_inputs (f, terms, root) || !grow_graph (f)) {
+		return NULL;
+	}
+	f->nodes[0] = (Decision){0};
+	f->count = 1;
+	evaluate (f, terms, root);
+	if (f->error) {
+		return NULL;
+	}
+	char *expr = factor_terms (f, terms, &terms[root]);
+	if (!expr && !f->error && terms[root].depth) {
+		materialize (f, terms, &terms[root]);
+		expr = synthesize (f, &terms[root].value);
+	}
+	if (!expr && !f->error) {
+		f->error = "No exact ESIL factorization found";
+	}
+	return expr;
 }
 
 static bool straight_line(RAnalOp *op) {
@@ -753,18 +1154,11 @@ R_IPI char *r_core_esil_factor(RCore *core, int count, const char *arg) {
 		return NULL;
 	}
 	f->core = core;
-	f->nterms = 1;
-	f->count = 2;
-	f->nodes[0].var = f->nodes[1].var = UT32_MAX;
+	RVecFactorTerm_init (&f->terms);
+	term (f, '?', 0, 0, 0);
 	r_cons_break_push (core->cons, NULL, NULL);
 	int root = count? decode_private (f, count, arg): parse_esil (f, arg, false);
-	char *expr = NULL;
-	if (root && evaluate (f, root)) {
-		expr = synthesize (f, &f->terms[root].value);
-		if (!expr && !f->error) {
-			f->error = "No exact ESIL factorization found";
-		}
-	}
+	char *expr = root? solve (f, root): NULL;
 	r_cons_break_pop (core->cons);
 	if (!expr || f->error) {
 		R_LOG_ERROR ("%s", f->error? f->error: "Invalid or unsupported ESIL input");
@@ -774,6 +1168,10 @@ R_IPI char *r_core_esil_factor(RCore *core, int count, const char *arg) {
 	for (i = 0; i < f->nregs; i++) {
 		r_unref (f->regs[i].item);
 	}
+	RVecFactorTerm_fini (&f->terms);
+	free (f->nodes);
+	free (f->buckets);
+	free (f->cache);
 	free (f);
 	return expr;
 }

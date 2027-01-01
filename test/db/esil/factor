@@ -312,3 +312,79 @@ true
 0x0
 EOF
 RUN
+
+NAME=aeD intern repeated nonlinear operands before expanding the product
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+aeD rax,rbx,*,rbx,rax,*,-
+aeD rax,rbx,*,rbx,rax,*,^
+aeD rax,0x8000000000000000,*,rax,0x7fffffffffffffff,*,-
+aeD rax,0xffffffffffffffff,*,rax,+
+aeD rax,rbx,&,0x2468,*,rbx,rax,^,0x1234,*,+,0x1234,rbx,rax,+,*,-
+EOF
+EXPECT=<<EOF
+0x0
+0x0
+rax,0x0,-
+0x0
+0x0
+EOF
+RUN
+
+NAME=aeD defer independent pieces through a vanishing nonlinear operand
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+"aeD rax,rbx,3,*,rcx,0x30303030,&,&,|,1,rcx,rcx,1,+,*,&,+"
+aeD rax,rbx,0x55,^,+,rcx,rdx,3,*,&,^,0xaa,^
+aeD rax,0xff,&,rbx,0xff00,&,&
+"aeD 0xffffffffffffffff,rax,rbx,+,|"
+EOF
+EXPECT=<<EOF
+rax,rbx,0x3,*,rcx,0x30303030,&,&,|
+rax,rbx,0x55,^,+,rcx,rdx,0x3,*,&,^,0xaa,^
+0x0
+0xffffffffffffffff
+EOF
+RUN
+
+NAME=aeD rotate an entire recovered sum, then replay the result
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+"aeD 13,rax,rbx,^,rax,rbx,&,2,*,+,>>,51,rax,rbx,+,<<,+"
+aeD 13,rax,rbx,+,ROR
+ar rax=0xffffffffffffffff
+ar rbx=2
+ae 13,rax,rbx,+,ROR
+EOF
+EXPECT=<<EOF
+13,rax,rbx,+,ROR
+13,rax,rbx,+,ROR
+0x8000000000000
+EOF
+RUN
+
+NAME=aeD a masked test must preserve both outcomes
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+"aeD 8,rax,>>,0xff,&,0x5a,^,!"
+aeD 0xdeadbeef,rax,0xdeadbeef,^,!,*,0xdeadbeef,^
+ar rax=0xdeadbeef
+ae 0xdeadbeef,rax,0xdeadbeef,^,!,*,0xdeadbeef,^
+ae rax,0xdeadbeef,^,!,!,0xdeadbeef,*
+ar rax=0xdeadbeee
+ae 0xdeadbeef,rax,0xdeadbeef,^,!,*,0xdeadbeef,^
+ae rax,0xdeadbeef,^,!,!,0xdeadbeef,*
+EOF
+EXPECT=<<EOF
+rax,0xff00,&,0x5a00,^,!
+rax,0xdeadbeef,^,!,!,0xdeadbeef,*
+0
+0
+0xdeadbeef
+0xdeadbeef
+EOF
+RUN
