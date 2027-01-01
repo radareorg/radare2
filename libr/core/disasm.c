@@ -2557,18 +2557,8 @@ static void ds_show_functions(RDisasmState *ds) {
 	if (!f) {
 		return;
 	}
-	char *fcn_name;
-	bool fcn_name_alloc = false; // whether fcn_name needs to be freed by this function
-	if (demangle) {
-		fcn_name = r_bin_demangle (core->bin->cur, lang, f->name, f->addr, keep_lib);
-		if (fcn_name) {
-			fcn_name_alloc = true;
-		} else {
-			fcn_name = f->name;
-		}
-	} else {
-		fcn_name = f->name;
-	}
+	char *demangled = demangle? r_bin_demangle (core->bin->cur, lang, f->name, f->addr, keep_lib): NULL;
+	char *fcn_name = demangled? demangled: f->name;
 	RCons *cons = ds->core->cons;
 	ds_begin_function_line (ds);
 	const char *pinstr = f->pin? f->pin: "";
@@ -2759,9 +2749,7 @@ static void ds_show_functions(RDisasmState *ds) {
 	}
 	ds->show_varsum = o_varsum;
 	r_anal_function_vars_cache_fini (&vars_cache);
-	if (fcn_name_alloc) {
-		free (fcn_name);
-	}
+	free (demangled);
 	{
 		RListIter *iter;
 		char *imp;
