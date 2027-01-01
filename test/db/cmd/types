@@ -1098,6 +1098,28 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=aht uses the displacement when there is an immediate
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e asm.comments=false
+'td struct foo {int a; int b; int c;};
+wx c6400441c7400804000000834008044883c004
+aht foo.b @ 0x00000000
+aht foo.c @ 0x00000004
+aht foo.c @ 0x0000000b
+aht foo.b @ 0x0000000f
+pd 4
+EOF
+EXPECT=<<EOF
+            0x00000000      c6400441       mov byte [rax + foo.b], 0x41
+            0x00000004      c740080400..   mov dword [rax + foo.c], 4
+            0x0000000b      83400804       add dword [rax + foo.c], 4
+            0x0000000f      4883c004       add rax, foo.b
+EOF
+RUN
+
 NAME=struct offset propagate via tl
 FILE=malloc://512
 CMDS=<<EOF

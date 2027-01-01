@@ -13141,29 +13141,28 @@ static void cmd_anal_hint(RCore *core, const char *input) {
 			(void)r_asm_disassemble (core->rasm, &asmop, code, sizeof (code));
 			int ret = r_anal_op (a, &op, core->addr, code, sizeof (code), R_ARCH_OP_MASK_VAL);
 			if (ret >= 0) {
-				// HACK: Just convert only the first imm seen
-				RAnalValue *src;
-				R_VEC_FOREACH (&op.srcs, src) {
-					if (src) {
-						if (src->imm) {
-							offimm = src->imm;
-						} else if (src->delta) {
-							offimm = src->delta;
-						}
-						if (offimm) {
+				// HACK: Just convert only the first displacement or imm seen
+				RAnalValue *val;
+				R_VEC_FOREACH (&op.srcs, val) {
+					if (val->delta) {
+						offimm = val->delta;
+						break;
+					}
+				}
+				RAnalValue *dst = RVecRArchValue_at (&op.dsts, 0);
+				if (!offimm && dst) {
+					offimm = dst->delta;
+				}
+				if (!offimm) {
+					R_VEC_FOREACH (&op.srcs, val) {
+						if (val->imm) {
+							offimm = val->imm;
 							break;
 						}
 					}
 				}
-				if (!offimm) {
-					RAnalValue *dst = RVecRArchValue_at (&op.dsts, 0);
-					if (dst) {
-						if (dst->imm) {
-							offimm = dst->imm;
-						} else if (dst->delta) {
-							offimm = dst->delta;
-						}
-					}
+				if (!offimm && dst) {
+					offimm = dst->imm;
 				}
 				if (offimm != 0) {
 					if (off) {
