@@ -172,6 +172,52 @@ static bool test_r_buf_bytes(void) {
 	mu_end;
 }
 
+static bool test_r_buf_mmap_empty(void) {
+	char *filename = "r2-XXXXXX";
+	int fd = r_file_mkstemp ("", &filename);
+	mu_assert_neq ((long long)fd, -1LL, "mkstemp failed...");
+	close (fd);
+
+	RBuffer *b = r_buf_new_mmap (filename, R_PERM_R);
+	mu_assert_notnull (b, "empty file is opened");
+	mu_assert_eq (r_buf_size (b), 0, "empty file has no bytes");
+
+	r_unref (b);
+	unlink (filename);
+	free (filename);
+	mu_end;
+}
+
+static bool test_r_buf_mmap_resize_empty(void) {
+	char *filename = "r2-XXXXXX";
+	ut8 buf[4] = {0};
+	int fd = r_file_mkstemp ("", &filename);
+	mu_assert_neq ((long long)fd, -1LL, "mkstemp failed...");
+	mu_assert_eq (write (fd, "test", 4), 4, "write failed");
+	close (fd);
+
+	RBuffer *b = r_buf_new_mmap (filename, R_PERM_RW);
+	mu_assert_notnull (b, "r_buf_new_mmap failed");
+	mu_assert_eq (r_buf_read_at (b, 0, buf, sizeof (buf)), 4, "read before resize");
+	mu_assert_memeq (buf, (const ut8 *)"test", 4, "content before resize");
+
+	mu_assert_true (r_buf_resize (b, 0), "resize to 0");
+	mu_assert_eq (r_buf_size (b), 0, "buffer is empty");
+	mu_assert_true (r_buf_read_at (b, 0, buf, sizeof (buf)) < 1, "nothing to read");
+
+	mu_assert_true (r_buf_resize (b, 4), "resize back");
+	mu_assert_eq (r_buf_size (b), 4, "buffer has 4 bytes");
+	mu_assert_eq (r_buf_read_at (b, 0, buf, sizeof (buf)), 4, "read after resize");
+	mu_assert_memeq (buf, (const ut8 *)"\x00\x00\x00\x00", 4, "new bytes are zero");
+
+	r_unref (b);
+	unlink (filename);
+	free (filename);
+	mu_end;
+}
+
+#if !R2__WINDOWS__
+// on windows writes go to a FILE_MAP_COPY view and are lost on resize
 static bool test_r_buf_mmap(void) {
 	char *filename = "r2-XXXXXX";
 	const char content[] = "Something To\nSay Here..";
@@ -199,6 +245,7 @@ static bool test_r_buf_mmap(void) {
 	free (filename);
 	mu_end;
 }
+#endif
 
 static bool test_r_buf_io(void) {
 	const char content[] = "Something To\nSay Here..";
@@ -461,7 +508,11 @@ bool test_r_buf_slice_too_big(void) {
 int all_tests(void) {
 	mu_run_test (test_r_buf_cache);
 	mu_run_test (test_r_buf_bytes);
+#if !R2__WINDOWS__
 	mu_run_test (test_r_buf_mmap);
+#endif
+	mu_run_test (test_r_buf_mmap_empty);
+	mu_run_test (test_r_buf_mmap_resize_empty);
 	mu_run_test (test_r_buf_with_buf);
 	mu_run_test (test_r_buf_slice);
 	mu_run_test (test_r_buf_file);

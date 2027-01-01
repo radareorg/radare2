@@ -331,20 +331,34 @@ static bool r_file_mmap_windows(RMmap *m, const char *file) {
 		r_sys_perror ("CreateFile");
 		goto err_r_file_mmap_windows;
 	}
+	if (m->len == 0) {
+		// empty files cannot be mapped on windows
+		success = true;
+		goto err_r_file_mmap_windows;
+	}
 	m->fm = CreateFileMapping (m->fh, NULL, PAGE_READONLY, 0, 0, NULL);
 	if (!m->fm) {
+		m->fm = INVALID_HANDLE_VALUE;
 		r_sys_perror ("CreateFileMapping");
 		goto err_r_file_mmap_windows;
-
 	}
 	m->buf = MapViewOfFile (m->fm, FILE_MAP_COPY, UT32_HI (m->base), UT32_LO (m->base), 0);
-	success = true;
+	success = m->buf != NULL;
+	if (!success) {
+		r_sys_perror ("MapViewOfFile");
+	}
 err_r_file_mmap_windows:
 	if (!success) {
+		// the caller owns m
+		if (m->fm != INVALID_HANDLE_VALUE) {
+			CloseHandle (m->fm);
+			m->fm = INVALID_HANDLE_VALUE;
+		}
 		if (m->fh != INVALID_HANDLE_VALUE) {
 			CloseHandle (m->fh);
+			m->fh = INVALID_HANDLE_VALUE;
 		}
-		R_FREE (m);
+		m->len = 0;
 	}
 	free (file_);
 	return success;
@@ -358,7 +372,7 @@ static bool file_mmap_other(RMmap *m) {
 		read (m->fd, m->buf, m->len);
 		return true;
 	}
-	R_FREE (m);
+	R_FREE (m->buf);
 	return false;
 }
 #endif
@@ -388,19 +402,21 @@ R_API RMmap *r_file_mmap(const char *file, bool rw, ut64 base) {
 		//m->buf = malloc (m->len);
 		return NULL;
 	}
-	RMmap *m = R_NEW (RMmap);
+	RMmap *m = R_NEW0 (RMmap);
+#if R2__WINDOWS__
+	m->fh = INVALID_HANDLE_VALUE;
+	m->fm = INVALID_HANDLE_VALUE;
+#endif
 	m->base = base;
 	m->rw = rw;
 	m->fd = fd;
 	m->filename = strdup (file);
 	if (fd == -1) {
-		m->len = 0;
 		return m;
 	}
 	off_t ores = lseek (fd, (off_t)0, SEEK_END);
 	if (ores == (off_t)-1) {
-		close (fd);
-		R_FREE (m);
+		r_file_mmap_free (m);
 		return NULL;
 	}
 	m->len = ores;
@@ -418,8 +434,8 @@ R_API RMmap *r_file_mmap(const char *file, bool rw, ut64 base) {
 	res = file_mmap_other (m);
 #endif
 	if (!res) {
-		free (m);
-		m = NULL;
+		r_file_mmap_free (m);
+		return NULL;
 	}
 	return m;
 }
@@ -449,14 +465,12 @@ R_API void r_file_mmap_free(RMmap *m) {
 		UnmapViewOfFile (m->buf);
 	}
 #endif
-	if (m->fd == -1) {
-		free (m);
-		return;
-	}
 	free (m->filename);
+	if (m->fd != -1) {
 #if R2__UNIX__ && !__wasi__
-	munmap (m->buf, m->len);
+		munmap (m->buf, m->len);
 #endif
-	close (m->fd);
+		close (m->fd);
+	}
 	free (m);
 }
