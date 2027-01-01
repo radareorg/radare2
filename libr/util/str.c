@@ -1442,6 +1442,8 @@ R_API void r_str_byte_escape(const char *p, char **dst, int dot_nl, bool default
 	*dst = q;
 }
 
+static size_t str_ansi_length(const char *s, size_t left);
+
 /* Internal function. dot_nl specifies whether to convert \n into the
  * graphiz-compatible newline \l */
 static char *r_str_escape_(const char *buf, int dot_nl, bool parse_esc_seq, bool ign_esc_seq, bool show_asciidot, bool esc_bslash) {
@@ -1459,25 +1461,22 @@ static char *r_str_escape_(const char *buf, int dot_nl, bool parse_esc_seq, bool
 		switch (*p) {
 		case 0x1b: // ESC
 			if (parse_esc_seq) {
-				const char *start_seq = p;
-				p++;
-				/* Parse the ANSI code (only the graphic mode
-				 * set ones are supported) */
-				if (*p == '\0') {
-					goto out;
+				/* measure the sequence like r_str_ansi_strip does, so the text
+				 * after a sequence that does not end in 'm' is kept */
+				size_t seq_len = str_ansi_length (p, SIZE_MAX);
+				if (p[1] == ']' && !p[seq_len] && p[seq_len - 1] != '\a'
+						&& !(seq_len > 3 && p[seq_len - 2] == 0x1b && p[seq_len - 1] == '\\')) {
+					/* unterminated OSC: unlike r_str_ansi_strip, drop only the
+					 * ESC ] introducer and keep the rest as text */
+					seq_len = 2;
 				}
-				if (*p == '[') {
-					for (p++; *p != 'm'; p++) {
-						if (*p == '\0') {
-							goto out;
-						}
-					}
-					if (!ign_esc_seq) {
-						memcpy (q, start_seq, p - start_seq + 1);
-						q += (p - start_seq + 1);
-					}
+				// only graphic mode (SGR) sequences are kept
+				if (!ign_esc_seq && p[1] == '[' && p[seq_len - 1] == 'm') {
+					memcpy (q, p, seq_len);
+					q += seq_len;
 				}
-				break;
+				p += seq_len;
+				continue;
 			}
 			/* fallthrough */
 		default:
@@ -1485,7 +1484,6 @@ static char *r_str_escape_(const char *buf, int dot_nl, bool parse_esc_seq, bool
 		}
 		p++;
 	}
-out:
 	*q = '\0';
 	return new_buf;
 }
@@ -1968,14 +1966,25 @@ static size_t str_ansi_length(const char *s, size_t left) {
 			}
 			return i;
 		} else if (i < left && s[i] == '[') {
+			// CSI ends at the first final byte (0x40-0x7e)
 			i++;
-			while (i < left && s[i] && s[i] != 'J' && s[i] != 'm' && s[i] != 'H' && s[i] != 'K') {
+			while (i < left && s[i] && !R_BETWEEN (0x40, (ut8)s[i], 0x7e)) {
 				i++;
 			}
 		} else if (i < left && s[i] == '#') {
-			while (i < left && s[i] && s[i] != 'q') {
+			// ESC # <parameters> q, otherwise a plain ESC # <final> like ESC#8
+			size_t j = i + 1;
+			while (j < left && R_BETWEEN (0x20, (ut8)s[j], 0x3f)) {
+				j++;
+			}
+			if (j < left && s[j] == 'q') {
+				return j + 1;
+			}
+			i++;
+			if (i < left && R_BETWEEN (0x30, (ut8)s[i], 0x7e)) {
 				i++;
 			}
+			return i;
 		}
 		if (i < left && s[i]) {
 			i++;

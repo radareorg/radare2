@@ -1008,6 +1008,15 @@ bool test_r_str_ansi_len(void) {
 	len = r_str_ansi_len ("r\x1b[42;42Hadare2");
 	mu_assert_eq (len, 7, "len(ascii + ansi ending with H)");
 
+	len = r_str_ansi_len ("r\x1b[?25ladare2");
+	mu_assert_eq (len, 7, "len(ascii + private mode ansi ending with l)");
+
+	len = r_str_ansi_len ("r\x1b[1Aadare2");
+	mu_assert_eq (len, 7, "len(ascii + ansi ending with A)");
+
+	len = r_str_ansi_len ("r\x1b#8adare2");
+	mu_assert_eq (len, 7, "len(ascii + ESC # sequence without q)");
+
 	len = r_str_ansi_len ("r\xc3\xa4""dare2");
 	mu_assert_eq (len, 7, "len(ascii + 2 byte utf-8 counted as 1 char)");
 
@@ -1340,6 +1349,69 @@ bool test_r_str_unescape(void) {
 	char buf[] = "Hello\\x31World\\n";
 	r_str_unescape (buf);
 	mu_assert_streq (buf, "Hello1World\n", "unescaped");
+	mu_end;
+}
+
+bool test_r_str_escape_ansi(void) {
+	char *s = r_str_escape ("\x1b[31mred\x1b[0m\n");
+	mu_assert_streq (s, "red\\n", "color codes removed");
+	free (s);
+	s = r_str_escape ("\x1b[Kfoo bar");
+	mu_assert_streq (s, "foo bar", "text after an erase line sequence kept");
+	free (s);
+	s = r_str_escape ("\x1b[2Jtop\x1b[Hhome");
+	mu_assert_streq (s, "tophome", "text after clear screen and cursor home kept");
+	free (s);
+	s = r_str_escape ("\x1b]8;;https://example.com\alink\x1b]8;;\x1b\\");
+	mu_assert_streq (s, "link", "hyperlink sequences removed");
+	free (s);
+	s = r_str_escape ("a\x1b[31");
+	mu_assert_streq (s, "a", "unterminated sequence removed");
+	free (s);
+	s = r_str_escape_latin1 ("\x1b[31mred\x1b[0m\x1b[Kx", false, true, true);
+	mu_assert_streq (s, "\x1b[31mred\x1b[0mx", "color codes kept, erase line removed");
+	free (s);
+	const char *finals = "ABCDGfhlsu";
+	const char *f;
+	for (f = finals; *f; f++) {
+		char in[16];
+		snprintf (in, sizeof (in), "x\x1b[1;2%cy", *f);
+		s = r_str_escape (in);
+		mu_assert_streq (s, "xy", in + 1);
+		free (s);
+	}
+	s = r_str_escape ("\x1b[?25lfoo");
+	mu_assert_streq (s, "foo", "text after hide cursor kept");
+	free (s);
+	s = r_str_escape ("\x1b[?25lHello");
+	mu_assert_streq (s, "Hello", "a final byte is not looked for in the text");
+	free (s);
+	s = r_str_escape ("\x1b[1Afoo");
+	mu_assert_streq (s, "foo", "text after cursor up kept");
+	free (s);
+	s = r_str_escape ("abc\x1b");
+	mu_assert_streq (s, "abc", "lone trailing ESC removed");
+	free (s);
+	s = r_str_escape ("a\x1b" "7b");
+	mu_assert_streq (s, "ab", "two byte escape removed");
+	free (s);
+	s = r_str_escape ("\x1b#8foo");
+	mu_assert_streq (s, "foo", "ESC # without q keeps the text");
+	free (s);
+	s = r_str_escape ("\x1b#8foo quux");
+	mu_assert_streq (s, "foo quux", "ESC # does not run to a later q");
+	free (s);
+	s = r_str_escape ("before\x1b]8;;unterminated");
+	mu_assert_streq (s, "before8;;unterminated", "unterminated OSC keeps the text");
+	free (s);
+	s = r_str_escape_latin1 ("\x1b[31mred\x1b[1A\x1b]8;;https://rada.re\alink\x1b]8;;\a\x1b[0m", false, true, true);
+	mu_assert_streq (s, "\x1b[31mredlink\x1b[0m", "color codes kept, cursor move and OSC removed");
+	free (s);
+	s = strdup ("\x1b[?25lHello\x1b[1A \x1b#8world quux");
+	mu_assert_eq (r_str_ansi_len (s), 16, "other CSI and ESC # sequences have no width");
+	r_str_ansi_strip (s);
+	mu_assert_streq (s, "Hello world quux", "stripping keeps text after other CSI and ESC # sequences");
+	free (s);
 	mu_end;
 }
 
@@ -1909,6 +1981,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_name_utf8);
 	mu_run_test (test_r_str_escape_sh);
 	mu_run_test (test_r_str_unescape);
+	mu_run_test (test_r_str_escape_ansi);
 	mu_run_test (test_r_str_constpool);
 	mu_run_test (test_r_str_format_msvc_argv);
 	mu_run_test (test_r_str_str_xy);
