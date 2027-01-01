@@ -4447,7 +4447,7 @@ R_API int r_core_config_init(RCore *core) {
 	n = NODEICB ("asm.flags.middle", 2, &cb_midflags);
 	SETOPTIONS (n, "0 = do not show flag", "1 = show without realign", "2 = realign at middle flag", "3 = realign at middle flag if sym.*", NULL);
 	SETDESC (n, "realign disassembly if there is a flag in the middle of an instruction");
-	SETCB ("asm.flags.real", "false", &cb_flag_realnames, "show flags' unfiltered realnames instead of names, except realnames from demangling");
+	SETCB ("asm.flags.real", "false", &cb_flag_realnames, "show real flag names when safe in the output context");
 	SETCB ("cfg.autoflagspace", "false", &cb_flag_autospace, "automatically assign flagspace based on registered name prefixes");
 	SETB ("asm.lbytes", "true", "align disasm bytes to left");
 	SETB ("asm.lines", "true", "show ASCII-art lines at disassembly");

@@ -4,6 +4,7 @@
 
 #include "../include/r_core.h"
 #include <r_vec.h>
+#include "../flag/flag_priv.h"
 
 R_LIB_VERSION(r_core);
 
@@ -277,15 +278,7 @@ static void setab(RCore *core, const char *arch, int bits) {
 
 static const char *getName(RCore *core, ut64 addr) {
 	RFlagItem *item = r_flag_get_in (core->flags, addr);
-	if (item) {
-		if (core->flags->realnames) {
-			return item->realname
-				? item->realname
-				: item->name;
-		}
-		return item->name;
-	}
-	return NULL;
+	return item? flag_item_name (core->flags, item, true): NULL;
 }
 
 static char *getNameDelta(RCore *core, ut64 addr) {

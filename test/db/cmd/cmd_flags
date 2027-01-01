@@ -532,12 +532,25 @@ fd @ 0x1337
 e asm.flags.real=1
 fd @ 0x42
 fd @ 0x1337
+fN pingas base64:Zm9vOyNtYXJrZXI=
+f
+fd @ 0x42
+fd. @ 0x42
+fd @ 0x43
+fdj @ 0x43
+fn
 EOF
 EXPECT=<<EOF
 pingas
 pingas + 4853
 Snooping as usual I see...
 Snooping as usual I see... + 4853
+0x00000042 1 pingas
+pingas
+pingas
+pingas + 1
+{"addr":66,"name":"pingas","realname":"foo;#marker"}
+0x00000042 1 foo;#marker
 EOF
 RUN
 

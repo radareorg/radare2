@@ -2,6 +2,8 @@
 
 #if R_INCLUDE_BEGIN
 
+#include "../flag/flag_priv.h"
+
 // R2R db/cmd/cmd_flags_graph
 
 static RCoreHelpMessage help_msg_fR = {
@@ -1066,9 +1068,7 @@ static void cmd_fd_dot(RCore *core, const char *input) {
 			}
 			pj_end (pj);
 		} else {
-			const char *name = (core->flags->realnames && flag->realname)
-				? flag->realname : flag->name;
-			r_cons_println (core->cons, name);
+			r_cons_println (core->cons, flag_item_name (core->flags, flag, true));
 		}
 	}
 	if (pj) {
@@ -1197,44 +1197,25 @@ static void cmd_fd(RCore *core, const char *input) {
 	const bool json = input[1] == 'j';
 	f = r_flag_get_at (core->flags, addr, !strict_offset);
 	if (f) {
-		if (f->addr != addr) {
-			if (json) {
-				PJ *pj = r_core_pj_new (core);
-				pj_o (pj);
+		if (json) {
+			PJ *pj = r_core_pj_new (core);
+			pj_o (pj);
+			if (f->addr != addr) {
 				pj_kn (pj, "addr", f->addr);
-				pj_ks (pj, "name", f->name);
-				// Print flag's real name if defined
-				if (f->realname) {
-					pj_ks (pj, "realname", f->realname);
-				}
-				pj_end (pj);
-				r_cons_println (core->cons, pj_string (pj));
-				pj_free (pj);
-			} else {
-				// Print realname if exists and asm.flags.real is enabled
-				const char *name = (core->flags->realnames && f->realname)
-					? f->realname: f->name;
-				r_cons_printf (core->cons, "%s + %d\n", name, (int)(addr - f->addr));
 			}
+			pj_ks (pj, "name", f->name);
+			if (f->realname) {
+				pj_ks (pj, "realname", f->realname);
+			}
+			pj_end (pj);
+			r_cons_println (core->cons, pj_string (pj));
+			pj_free (pj);
 		} else {
-			if (json) {
-				PJ *pj = r_core_pj_new (core);
-				pj_o (pj);
-				pj_ks (pj, "name", f->name);
-				// Print flag's real name if defined
-				if (f->realname) {
-					pj_ks (pj, "realname", f->realname);
-				}
-				pj_end (pj);
-				r_cons_println (core->cons, pj_string (pj));
-				pj_free (pj);
+			const char *name = flag_item_name (core->flags, f, true);
+			if (f->addr != addr) {
+				r_cons_printf (core->cons, "%s + %d\n", name, (int)(addr - f->addr));
 			} else {
-				// Print realname if exists and asm.flags.real is enabled
-				if (core->flags->realnames && f->realname) {
-					r_cons_println (core->cons, f->realname);
-				} else {
-					r_cons_println (core->cons, f->name);
-				}
+				r_cons_println (core->cons, name);
 			}
 		}
 	} else if (json) {

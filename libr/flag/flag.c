@@ -4,6 +4,7 @@
 #include <r_cons.h>
 #include <r_lib.h>
 #include <sdb/ht_pu.h>
+#include "flag_priv.h"
 #include "../util/cmd_priv.h"
 #include "../util/str_priv.h"
 
@@ -568,7 +569,7 @@ static bool print_flag_orig_name(RFlagItem *fi, void *user) {
 		return true;
 	}
 	const char *alias = r_flag_item_set_alias (u->f, fi, NULL);
-	const char *name = u->real? fi->realname: (u->f->realnames? fi->realname: fi->name);
+	const char *name = u->real && fi->realname? fi->realname: flag_item_name (u->f, fi, true);
 	if (alias) {
 		r_strbuf_appendf (u->sb, "%s %" PFMT64d " %s\n", alias, fi->size, name);
 	} else {
