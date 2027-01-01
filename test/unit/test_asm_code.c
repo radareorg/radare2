@@ -89,6 +89,8 @@ static bool test_assembly_delimiters(void) {
 		".byte 1\r\n.byte 2\r.byte 3\n",
 		".byte 1,,.byte 2,,.byte 3",
 		".byte 1\n; comment\n.byte 2\n.byte 3\n",
+		".byte 1,2 ; .byte 4\n.byte 3\n",
+		".byte 1,2 ; .byte 4\r\n.byte 3\r\n\x1a",
 	};
 	const ut8 expected[] = { 1, 2, 3 };
 	RAsm *a = r_asm_new ();

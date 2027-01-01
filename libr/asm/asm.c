@@ -848,11 +848,14 @@ static bool is_hash_comment(const char *line, const char *hash, bool hash_indire
 	return comma != hash;
 }
 
-static void asm_trim_tail(char *src, size_t len) {
+static void asm_strip_dos_eof(char *src, size_t len) {
+	// Keep line endings for semicolon comment detection.
 	while (len && IS_WHITECHAR ((ut8)src[len - 1])) {
 		len--;
+		if (src[len] == '\x1a') {
+			src[len] = 0;
+		}
 	}
-	src[len] = 0;
 }
 
 static char *asm_find_unquoted(char *str, const char *chars) {
@@ -1530,8 +1533,7 @@ R_API RAsmCode *r_asm_assemble_link(RAsm *a, const char *assembly, RAsmLink *lin
 	if (!acode->assembly || !acode->bytes) {
 		goto fail;
 	}
-	// Strip trailing whitespace and DOS EOF markers before preprocessing.
-	asm_trim_tail (lbuf, assembly_len);
+	asm_strip_dos_eof (lbuf, assembly_len);
 	if (link) {
 		externs = ht_pp_new (htpp_strdup, htpp_freekv, NULL);
 		link->libraries = r_list_newf (free);
