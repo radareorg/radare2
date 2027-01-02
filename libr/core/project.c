@@ -55,6 +55,12 @@ static char *get_project_script_path(RCore *core, const char *file) {
 	return prjfile;
 }
 
+static char *get_project_dir(const char *script_path) {
+	return r_str_endswith (script_path, R_SYS_DIR "rc.r2")
+		? r_file_dirname (script_path)
+		: r_str_newf ("%s.d", script_path);
+}
+
 static bool project_path_is_within_projects_dir(RCore *core, const char *path) {
 	char *pdir = r_file_abspath (r_config_get (core->config, "dir.projects"));
 	char *ppath = r_file_abspath (path);
@@ -231,6 +237,70 @@ static bool project_sandboxed(RCore *core) {
 	return r_sandbox_enable (false) || r_config_get_b (core->config, "prj.sandbox");
 }
 
+// script argument for the copy of a file that prj.files saved in bin_dir
+static char *project_bin_arg(const char *bin_dir, const char *arg, int len) {
+	char *file = r_str_ndup (arg, len);
+	if (r_str_startswith (file, "base64:")) {
+		char *decoded = (char *)sdb_decode (file + 7, NULL);
+		free (file);
+		file = decoded;
+	}
+	char *res = NULL;
+	if (file && !strstr (file, "://")) {
+		char *copy = r_file_new (bin_dir, r_file_basename (file), NULL);
+		if (r_file_exists (copy)) {
+			res = r_str_r2arg (copy);
+		}
+		free (copy);
+	}
+	free (file);
+	return res;
+}
+
+static char *project_use_bin_copies(const char *rcpath, char *rc_data) {
+	char *prj_dir = get_project_dir (rcpath);
+	char *bin_dir = r_file_new (prj_dir, "bin", NULL);
+	free (prj_dir);
+	if (!r_file_is_directory (bin_dir)) {
+		free (bin_dir);
+		return rc_data;
+	}
+	RStrBuf *sb = r_strbuf_new (NULL);
+	const char *rest = rc_data;
+	const char *prev = rc_data;
+	const char *line = rc_data;
+	while ((line = strchr (line, '\n'))) {
+		line++;
+		const char *cmd = r_str_startswith (line, "onnu ")? "onnu ": "o ";
+		if (r_str_startswith (line, cmd)) {
+			const char *arg = line + strlen (cmd);
+			// r2 6.2.4 and older saved onnu paths without quotes
+			const int quote = *arg == '"';
+			arg += quote;
+			const char *end = arg + strcspn (arg, quote? "\"\n": " \r\n");
+			char *copy = (quote && *end != '"')? NULL: project_bin_arg (bin_dir, arg, end - arg);
+			if (copy) {
+				// o* wraps the line in pushd and popd when a project is saved again
+				const char *nl = strchr (end, '\n');
+				const bool wrapped = nl && r_str_startswith (prev, "pushd ") && r_str_startswith (nl, "\npopd\n");
+				r_strbuf_append_n (sb, rest, (wrapped? prev: line) - rest);
+				r_strbuf_appendf (sb, "%s\"%s\"", cmd, copy);
+				free (copy);
+				rest = end + quote;
+				if (wrapped) {
+					r_strbuf_append_n (sb, rest, nl + 1 - rest);
+					rest = nl + strlen ("\npopd\n");
+				}
+			}
+		}
+		prev = line;
+	}
+	r_strbuf_append (sb, rest);
+	free (bin_dir);
+	free (rc_data);
+	return r_strbuf_drain (sb);
+}
+
 static bool r_core_project_load(RCore *core, const char *prj_name, const char *rcpath) {
 	if (!core || R_STR_ISEMPTY (prj_name) || !rcpath) {
 		return false;
@@ -261,6 +331,9 @@ static bool r_core_project_load(RCore *core, const char *prj_name, const char *r
 		free (rc_data);
 		free (prj_path);
 		return false;
+	}
+	if (!sandbox) {
+		rc_data = project_use_bin_copies (rcpath, rc_data);
 	}
 	char *prj_file = sandbox? NULL: r_core_project_file (rc_data);
 	if (prj_file && !strstr (prj_file, "://") && !r_file_exists (prj_file)) {
@@ -644,9 +717,7 @@ R_API bool r_core_project_save(RCore *core, const char *prj_name) {
 		R_LOG_ERROR ("Invalid project name '%s'", prj_name);
 		return false;
 	}
-	char *prj_dir = r_str_endswith (script_path, R_SYS_DIR "rc.r2")
-		? r_file_dirname (script_path)
-		: r_str_newf ("%s.d", script_path);
+	char *prj_dir = get_project_dir (script_path);
 	if (!prj_dir) {
 		prj_dir = strdup (prj_name);
 	}
@@ -666,6 +737,7 @@ R_API bool r_core_project_save(RCore *core, const char *prj_name) {
 		scr_null = true;
 	}
 
+	const bool resaving = R_STR_ISNOTEMPTY (r_config_get (core->config, "prj.name"));
 	if (!project_save_script (core, script_path, R_CORE_PRJ_ALL, prj_name)) {
 		R_LOG_ERROR ("Cannot open '%s' project name", prj_name);
 		ret = false;
@@ -698,13 +770,22 @@ R_API bool r_core_project_save(RCore *core, const char *prj_name) {
 		char *bin_file = r_core_project_name (core, prj_name);
 		char *cur_filename = r_core_cmd_str (core, "o.");
 		r_str_trim (cur_filename);
-		const char *cur_filename2 = r_file_basename (cur_filename);
+		char *src_abs = r_file_abspath (cur_filename);
+		// name the copy like o* does, which resolves symlinks unless it uses the pushd form
+		RIOMap *map = r_io_map_get_at (core->io, core->addr);
+		const bool wrapped = resaving && map && r_bin_file_find_by_fd (core->bin, map->fd);
+		const bool resolved = map && !wrapped && r_config_get_b (core->config, "prj.abspath");
+		const char *cur_filename2 = r_file_basename (resolved? src_abs: cur_filename);
 		char *prj_bin_dir = r_str_newf ("%s" R_SYS_DIR "bin", prj_dir);
 		char *prj_bin_file = r_str_newf ("%s" R_SYS_DIR "%s", prj_bin_dir, cur_filename2);
 		r_sys_mkdirp (prj_bin_dir);
-		if (!r_file_copy (cur_filename, prj_bin_file)) {
+		char *dst_abs = r_file_abspath (prj_bin_file);
+		// after loading a project the current file is already the copy
+		if (!r_str_eq (src_abs, dst_abs) && !r_file_copy (cur_filename, prj_bin_file)) {
 			R_LOG_WARN ("prj.files: Cannot copy '%s' into '%s'", cur_filename, prj_bin_file);
 		}
+		free (src_abs);
+		free (dst_abs);
 		free (prj_bin_file);
 		free (prj_bin_dir);
 		free (cur_filename);

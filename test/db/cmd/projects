@@ -1045,3 +1045,106 @@ EOF
 EXPECT_ERR=<<EOF
 EOF
 RUN
+
+NAME=Load a prj.files binary from the project bin copy
+FILE=bins/elf/analysis/main
+ARGS=-e bin.relocs.apply=true
+CMDS=<<EOF
+e prj.vc=false
+e scr.interactive=false
+mkdir .tmp
+mkdir .tmp/prjfiles
+e dir.projects=.tmp/prjfiles
+e prj.files=true
+Ps copiedbin
+o--
+P copiedbin
+o~?copiedbin
+i~?format
+Ps copiedbin
+o--
+P copiedbin
+o~?copiedbin
+i~?format
+cp bins/elf/analysis/main .tmp/orig22149
+o--
+o .tmp/orig22149
+Ps goneorig
+rm .tmp/orig22149
+o--
+P goneorig
+o~?goneorig
+i~?format
+P- copiedbin
+P- goneorig
+EOF
+EXPECT=<<EOF
+1
+1
+1
+1
+1
+1
+EOF
+EXPECT_ERR=<<EOF
+EOF
+RUN
+
+NAME=Load a raw prj.files binary from the project bin copy
+FILE=bins/elf/analysis/main
+ARGS=-n
+CMDS=<<EOF
+e prj.vc=false
+e dir.projects=.tmp/prjfiles
+e prj.files=true
+Ps rawcopy
+o--
+P rawcopy
+o~?rawcopy
+p8 4
+cp bins/elf/analysis/main .tmp/prjfiles/rawcopy/bin/legacy
+?e onnu /gone/legacy r-x >> .tmp/prjfiles/rawcopy/rc.r2
+o--
+P rawcopy
+o~?rawcopy
+P- rawcopy
+EOF
+EXPECT=<<EOF
+1
+7f454c46
+2
+EOF
+RUN
+
+NAME=Load a prj.files binary opened through a symlink
+FILE=bins/elf/analysis/main
+REQUIRE=unix
+CMDS=<<EOF
+e prj.vc=false
+e dir.projects=.tmp/prjfiles
+e prj.files=true
+mkdir -p .tmp
+!ln -sf ../bins/elf/analysis/main .tmp/link22149
+o--
+o .tmp/link22149
+Ps linkcopy
+o--
+P linkcopy
+o~?linkcopy
+o--
+e prj.name=
+o .tmp/link22149
+Ps linktwice
+Ps linktwice
+o--
+P linktwice
+o~?linktwice
+rm .tmp/link22149
+P- linkcopy
+P- linktwice
+EOF
+EXPECT=<<EOF
+1
+1
+EOF
+RUN
