@@ -268,18 +268,26 @@ static bool parse_bin_node(RBPlist *bplist, const char** object) {
 		case BPLIST_SET:
 		case BPLIST_DICT:
 			{
+				if (*object >= bplist->offset_table) {
+					R_LOG_ERROR ("size node for node type 0x%02x points outside of valid range", type);
+					return false;
+				}
 				ut16 next_size = **object & BPLIST_FILL;
 				if ((**object & BPLIST_MASK) != BPLIST_UINT) {
 					R_LOG_ERROR ("invalid size node type for node type 0x%02x: found 0x%02x, expected 0x%02x", type, **object & BPLIST_MASK, BPLIST_UINT);
 					return false;
 				}
 				(*object)++;
+				if (next_size > 3) {
+					R_LOG_ERROR ("invalid size node width for node type 0x%02x", type);
+					return false;
+				}
 				next_size = 1 << next_size;
-				if (*object + next_size > bplist->offset_table) {
+				if ((size_t)(bplist->offset_table - *object) < next_size) {
 					R_LOG_ERROR ("size node data bytes for node type 0x%02x point outside of valid range", type);
 					return false;
 				}
-				size = UINT_TO_HOST(*object, next_size);
+				size = UINT_TO_HOST (*object, next_size);
 				(*object) += next_size;
 				break;
 			}
@@ -433,12 +441,12 @@ R_API bool r_bplist_parse(PJ *pj, const ut8 *data, size_t data_len) {
 		R_LOG_ERROR ("number of objects must be larger than 0");
 		return false;
 	}
-	if (offset_size == 0) {
-		R_LOG_ERROR ("offset size in trailer must be larger than 0");
+	if (offset_size == 0 || offset_size > sizeof (ut64)) {
+		R_LOG_ERROR ("invalid offset size in trailer");
 		return false;
 	}
-	if (ref_size == 0) {
-		R_LOG_ERROR ("object reference size in trailer must be larger than 0");
+	if (ref_size == 0 || ref_size > sizeof (ut64)) {
+		R_LOG_ERROR ("invalid object reference size in trailer");
 		return false;
 	}
 	if (root_object >= num_objects) {
