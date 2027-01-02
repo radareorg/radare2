@@ -1098,6 +1098,95 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=aht uses the displacement when there is an immediate
+FILE=malloc://512
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+e asm.comments=false
+'td struct foo {int a; int b; int c;};
+wx c6400441c7400804000000834008044883c004
+aht foo.b @ 0x00000000
+aht foo.c @ 0x00000004
+aht foo.c @ 0x0000000b
+aht foo.b @ 0x0000000f
+pd 4
+EOF
+EXPECT=<<EOF
+            0x00000000      c6400441       mov byte [rax + foo.b], 0x41
+            0x00000004      c740080400..   mov dword [rax + foo.c], 4
+            0x0000000b      83400804       add dword [rax + foo.c], 4
+            0x0000000f      4883c004       add rax, foo.b
+EOF
+RUN
+
+NAME=aht keeps the store value intact
+FILE=malloc://64
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+'td struct foo {int a; int b; int c;};
+wx c60004c7400804000000c74008040000004883c004
+aht foo.b @ 0
+aht foo.b @ 3
+aht foo.c @ 10
+aht foo.b @ 17
+ah*
+pi 4
+EOF
+EXPECT=<<EOF
+'@0xa'aht foo.c
+'@0x11'aht foo.b
+mov byte [rax], 4
+mov dword [rax + 8], 4
+mov dword [rax + foo.c], 4
+add rax, foo.b
+EOF
+EXPECT_ERR=<<EOF
+ERROR: wrong type for opcode offset
+EOF
+RUN
+
+NAME=aht ignores the second slot and post-index update
+FILE=malloc://64
+ARGS=-a arm -b 64
+CMDS=<<EOF
+'td struct foo {int a; int b; int c;};
+wx 400440a9408440a9408440f8
+aht foo.c @ 0
+aht foo.c @ 4
+aht foo.c @ 8
+ah*
+pi 3
+EOF
+EXPECT=<<EOF
+'@0x4'aht foo.c
+ldp x0, x1, [x2]
+ldp x0, x1, [x2, foo.c]
+ldr x0, [x2], 8
+EOF
+RUN
+
+NAME=aht recognizes MIPS store offsets
+FILE=malloc://64
+ARGS=-a mips -b 32
+CMDS=<<EOF
+'td struct foo {int a; int b; int c;};
+wx 08007fac08007fac
+aht foo.c @ 0
+aht foo.b @ 4
+ah*
+pi 2
+EOF
+EXPECT=<<EOF
+'@0x0'aht foo.c
+sw ra, foo.c(v1)
+sw ra, 8(v1)
+EOF
+EXPECT_ERR=<<EOF
+ERROR: wrong type for opcode offset
+EOF
+RUN
+
 NAME=struct offset propagate via tl
 FILE=malloc://512
 CMDS=<<EOF

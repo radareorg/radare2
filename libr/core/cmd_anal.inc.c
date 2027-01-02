@@ -12746,6 +12746,28 @@ static void cmd_aheq(RCore *core, const char *input) {
 	}
 }
 
+// get the offset that can be replaced with a struct member. the first memory operand wins
+static bool hint_type_offset(RAnalOp *op, ut64 *out) {
+	RAnalValue *val;
+	ut64 imm = 0;
+	R_VEC_FOREACH (&op->srcs, val) {
+		if (val->type == R_ANAL_VAL_MEM || val->memref || val->delta) {
+			*out = val->delta;
+			return *out != 0;
+		}
+		if (!imm) {
+			imm = val->imm;
+		}
+	}
+	RAnalValue *dst = RVecRArchValue_at (&op->dsts, 0);
+	if (dst && (dst->type == R_ANAL_VAL_MEM || dst->memref || dst->delta)) {
+		*out = dst->delta;
+	} else {
+		*out = !imm && dst? dst->imm: imm;
+	}
+	return *out != 0;
+}
+
 static void cmd_anal_hint(RCore *core, const char *input) {
 	RAnal *a = core->anal;
 	switch (input[0]) {
@@ -13140,53 +13162,27 @@ static void cmd_anal_hint(RCore *core, const char *input) {
 			r_asm_set_pc (core->rasm, addr);
 			(void)r_asm_disassemble (core->rasm, &asmop, code, sizeof (code));
 			int ret = r_anal_op (a, &op, core->addr, code, sizeof (code), R_ARCH_OP_MASK_VAL);
-			if (ret >= 0) {
-				// HACK: Just convert only the first imm seen
-				RAnalValue *src;
-				R_VEC_FOREACH (&op.srcs, src) {
-					if (src) {
-						if (src->imm) {
-							offimm = src->imm;
-						} else if (src->delta) {
-							offimm = src->delta;
-						}
-						if (offimm) {
-							break;
-						}
+			if (ret >= 0 && hint_type_offset (&op, &offimm)) {
+				if (off) {
+					offimm += r_num_math (NULL, off);
+				}
+				// TODO: Allow to select from multiple choices
+				RList *otypes = r_type_get_by_offset (a->sdb_types, offimm);
+				RListIter *iter;
+				char *otype;
+				bool matched = false;
+				r_list_foreach (otypes, iter, otype) {
+					if (!strcmp (type, otype)) {
+						r_anal_types_set_link_offset (a, type, addr);
+						r_anal_hint_set_offset (a, addr, otype);
+						matched = true;
+						break;
 					}
 				}
-				if (!offimm) {
-					RAnalValue *dst = RVecRArchValue_at (&op.dsts, 0);
-					if (dst) {
-						if (dst->imm) {
-							offimm = dst->imm;
-						} else if (dst->delta) {
-							offimm = dst->delta;
-						}
-					}
+				if (!matched) {
+					R_LOG_ERROR ("wrong type for opcode offset");
 				}
-				if (offimm != 0) {
-					if (off) {
-						offimm += r_num_math (NULL, off);
-					}
-					// TODO: Allow to select from multiple choices
-					RList *otypes = r_type_get_by_offset (a->sdb_types, offimm);
-					RListIter *iter;
-					char *otype = NULL;
-					r_list_foreach (otypes, iter, otype) {
-						// TODO: I don't think we should silently error, it is confusing
-						if (!strcmp (type, otype)) {
-							//eprintf ("Adding type offset %s\n", type);
-							r_anal_types_set_link_offset (a, type, addr);
-							r_anal_hint_set_offset (a, addr, otype);
-							break;
-						}
-					}
-					if (!otype) {
-						R_LOG_ERROR ("wrong type for opcode offset");
-					}
-					r_list_free (otypes);
-				}
+				r_list_free (otypes);
 			}
 			r_anal_op_fini (&op);
 			free (type);
