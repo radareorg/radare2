@@ -195,8 +195,12 @@ RUN
 NAME=aeDn x86-32 narrows the result at the register write
 FILE=hex://89c131d921d801c001c1
 ARGS=-a x86 -b 32
-CMDS=aeDn 5 ecx
+CMDS=<<EOF
+aeDn 2 ecx
+aeDn 5 ecx
+EOF
 EXPECT=<<EOF
+eax,ebx,^
 eax,ebx,+,0xffffffff,&
 EOF
 RUN
@@ -412,5 +416,77 @@ rax,rbx,rcx,+,*
 0x0
 0x0
 0x1
+EOF
+RUN
+
+NAME=aeD separate independent products but reject an unproved shared cut
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+aeD rax,rbx,*,rcx,rdx,*,^,rsi,+
+aeD rax,rbx,*,rbx,rdx,*,^,rsi,+
+aeD rax,rbx,*,rcx,rdx,*,^,rsi,+,rdi,+,r8,+
+aeD rax,rbx,*,rcx,rdx,*,^,rsi,+,rsi,-
+EOF
+EXPECT_ERR=<<EOF
+ERROR: ESIL factor node limit reached
+ERROR: Too many ESIL inputs
+EOF
+EXPECT=<<EOF
+rax,rbx,*,rcx,rdx,*,^,rsi,+
+rax,rbx,*,rcx,rdx,*,^,0xffffffffffffffff,*
+EOF
+RUN
+
+NAME=aeD an odd product forces its factors odd only on the matching branch
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+aeD rax,rbx,*,3,^,!,rax,^
+aeD rax,rbx,*,3,^,!,rax,^,rax,-
+"aeD rax,rbx,*,3,^,!,rax,|"
+aeD rax,rbx,0xfc,&,*,2,^,!
+aeD rax,rbx,*,2,^,!,rax,^
+ar rax=3
+ar rbx=1
+ae rax,rbx,*,3,^,!,rax,^
+ae rax,rbx,*,3,^,!,rax,-
+ar rbx=2
+ae rax,rbx,*,3,^,!,rax,^
+ae rax,rbx,*,3,^,!,rax,-
+ar rax=2
+ar rbx=1
+ae rax,rbx,*,2,^,!,rax,^
+ae rax,rbx,*,2,^,!,rax,-
+EOF
+EXPECT_ERR=<<EOF
+ERROR: ESIL factor node limit reached
+EOF
+EXPECT=<<EOF
+rax,rbx,*,0x3,^,!,rax,-
+rax,rbx,*,0x3,^,!
+rax
+0x0
+0x2
+0x2
+0x3
+0x3
+0x3
+0x1
+EOF
+RUN
+
+NAME=aeD change the basis of weighted intersections under an outer sum
+FILE=-
+ARGS=-a x86 -b 64
+CMDS=<<EOF
+"aeD rax,rbx,^,rax,+,rcx,rbx,|,+,rax,rcx,&,-,1,+"
+aeD rax,rbx,&,3,*,rbx,rax,^,6,*,+
+"aeD rax,rbx,|,3,*,rbx,rax,&,6,*,+"
+EOF
+EXPECT=<<EOF
+rbx,rcx,|,rax,rbx,^,rax,rcx,|,+,+,rcx,-,0x1,+
+rax,rbx,^,rax,rbx,|,+,0x3,*
+rax,rbx,&,rax,rbx,+,+,0x3,*
 EOF
 RUN
