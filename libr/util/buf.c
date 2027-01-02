@@ -557,6 +557,7 @@ static size_t buf_format_size(const char *fmt) {
 			R_LOG_ERROR ("Invalid format");
 			return -1;
 		}
+		// res += tsize * m
 		size_t size;
 		if (m < 1 || r_mul_overflow ((size_t)tsize, (size_t)m, &size) || r_add_overflow (res, size, &res)) {
 			R_LOG_ERROR ("Invalid multiply size in format");
