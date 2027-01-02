@@ -591,7 +591,7 @@ static bool is_data_section(RBinFile *a, RBinSection *s) {
 static void get_strings_range(RBinStringScanOptions *options, ut64 from, ut64 to, RBinSection *section) {
 	RBinFile *bf = options->bf;
 	RBin *bin = bf->rbin;
-	if (!bf->buf) {
+	if (!bf->buf || from == to) {
 		return;
 	}
 	RBinPlugin *plugin = r_bin_file_cur_plugin (bf);
@@ -734,6 +734,9 @@ R_IPI RVecRBinString *r_bin_file_get_strings(RBinFile *bf, int min, int raw, RSt
 				}
 				// truncated files can declare sections bigger than the remaining bytes
 				const ut64 size = R_MIN (section->size, buffer_size - offset);
+				if (!size) {
+					continue;
+				}
 				if (size > budget) {
 					R_LOG_WARN ("Data sections overlap, skipping strings from %s", r_str_get (section->name));
 					break;
