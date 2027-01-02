@@ -1783,6 +1783,8 @@ const size_t,[3]
 char *,[5]
 int const,[6]
 int a[2],b
+char,0,4
+int,4,0
 int k (int,a[1 2, int,b'c d');
 int b1 (int (*c)(const void *,const void *));
 {"name":"b1","ret":"int","cc":"amd64","ret_reg":"rax","args":[{"type":"int","name":"(*c)(const void *,const void *)","size":4,"offset":0,"loc":"rdi"}],"size":4}

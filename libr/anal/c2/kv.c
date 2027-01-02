@@ -484,7 +484,7 @@ static bool array_count(RStrs dims, int *result, bool *flexible) {
 	return true;
 }
 
-static void token_typename(RStrs *fun_rtyp, RStrs *fun_name) {
+static void token_typename(RStrs *fun_rtyp, RStrs *fun_name, bool member) {
 	fun_rtyp->b = fun_name->b;
 	token_trim_semi (fun_rtyp);
 	token_trim_semi (fun_name);
@@ -497,7 +497,8 @@ static void token_typename(RStrs *fun_rtyp, RStrs *fun_name) {
 	const char *p = fun_rtyp->b - 1;
 	if (*p == ']') {
 		p = array_suffix_start (*fun_rtyp);
-		while (p > fun_rtyp->a && isspace ((ut8)p[-1])) {
+		// Only members require a name before a spaced array suffix.
+		while (member && p > fun_rtyp->a && isspace ((ut8)p[-1])) {
 			p--;
 		}
 		if (p > fun_rtyp->a) {
@@ -1202,7 +1203,7 @@ static bool parse_members(KVCParser *kvc, RAnalBaseType *bt, const char *type, c
 			continue;
 		}
 		member_name = member_type;
-		token_typename (&member_type, &member_name);
+		token_typename (&member_type, &member_name, true);
 		skip_semicolons (kvc);
 		parse_trailing_attributes (kvc);
 		r_strs_trim (&member_type);
@@ -1419,7 +1420,7 @@ static void emit_func_signature(KVCParser *kvc, const char *fn, RStrs fun_parm, 
 			} else if (!open || !split_fnptr_param (full, open, &at, &an)) {
 				RStrs arg_type = full;
 				RStrs arg_name = full;
-				token_typename (&arg_type, &arg_name);
+				token_typename (&arg_type, &arg_name, false);
 				if (!open && r_strs_empty (arg_type)) {
 					at = collapse_whitespace (full);
 				} else {
@@ -1571,7 +1572,7 @@ static bool parse_function(KVCParser *kvc) {
 		kvc_error (kvc, "Cannot find ) in function definition");
 		return false;
 	}
-	token_typename (&fun_rtyp, &fun_name);
+	token_typename (&fun_rtyp, &fun_name, false);
 	if (r_strs_empty (fun_name) || r_strs_findc (fun_name, '[')) {
 		kvc_error (kvc, "Expected function name");
 		return false;

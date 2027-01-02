@@ -1,5 +1,4 @@
-struct.Bar.hello.meta=0
-struct.Bar.world.meta=0
+type.Bar.size=64
 typedef.Bar=struct Bar
 Bar=struct
 struct.Bar.hello=char *,0,0
