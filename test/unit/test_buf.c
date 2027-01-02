@@ -419,6 +419,7 @@ static bool test_r_buf_fread_n(void) {
 	mu_assert_eq (r_buf_fread_n_at (b, 0, (ut8 *)a, sizeof (a), "z", 2), -1, "invalid format");
 	mu_assert_eq (r_buf_fread_n_at (b, 0, (ut8 *)a, 2, "0c4S", 1), -1, "zero multiplier");
 	mu_assert_eq (r_buf_fread_n_at (b, 0, (ut8 *)a, 2, "1073741824i", 1), -1, "multiplier overflow");
+	mu_assert_eq (r_buf_fread_n_at (b, 0, (ut8 *)a, 2, "268435455l268435455l2l", 1), -1, "sum overflow in 32 bits");
 	mu_assert_memeq ((ut8 *)a, (ut8 *)"\xff\xff\xff\xff\xff\xff\xff\xff", sizeof (a), "destination is untouched");
 
 	r_unref (b);
