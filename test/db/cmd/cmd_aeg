@@ -240,3 +240,291 @@ EXPECT=<<EOF
 32,a2,~,DUP,1,+,SWAP,-,a0,=
 EOF
 RUN
+
+NAME=aegf recovers addition from a shifted AArch64 carry term
+FILE=hex://230002ca2400028a6004048b
+ARGS=-a arm -b 64
+CMDS=<<EOF2
+pieq 3
+aegf `pieq 3` x0
+aegf `pieq 3` x3
+aei
+ar x1=0x1122334455667788
+ar x2=0x1111111111111111
+ae $(aegf `pieq 3` x0)
+ar x0
+EOF2
+EXPECT=<<EOF2
+x2,x1,^,x3,=
+x2,x1,&,x4,=
+1,x4,<<,x3,+,x0,=
+x2,x1,+,x0,=
+x2,x1,^,x3,=
+0x2233445566778899
+EOF2
+RUN
+
+NAME=aegf keeps both pieq lines on the graph path
+FILE=hex://e00301aa00080091
+ARGS=-a arm -b 64
+CMDS=<<EOF2
+aegf `pieq 2` x0
+EOF2
+EXPECT=<<EOF2
+x1,x0,=,0x2,x0,+,x0,=
+EOF2
+RUN
+
+NAME=aegf recovers a nonlinear product on RV64IM
+FILE=hex://b3f6a50033e7a500b386e60213c7f5ff3377e5001345f5ff33f5a5003305a7023385a6003345c500
+ARGS=-a riscv -b 64
+CMDS=<<EOF2
+aegf `pieq 10` a0
+aei
+ar a0=0x103
+ar a1=0x107
+ar a2=0x102
+ae $(aegf `pieq 10` a0)
+ar a0
+ar a0=0x103
+aes 10
+ar a0
+EOF2
+EXPECT=<<EOF2
+a0,a1,*,a2,^,a0,=
+0x00010b17
+0x00010b17
+EOF2
+RUN
+
+NAME=aegf keeps the low imul words and discards dead x86 flags
+FILE=hex://4889f04821f84889f14809f9480fafc84889f048f7d04821f848f7d74821f7480fafc74801c84831d0
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+aegf `pieq 13` rax
+aei
+ar rdi=0x103
+ar rsi=0x107
+ar rdx=0x102
+ae $(aegf `pieq 13` rax)
+ar rax
+aes 13
+ar rax
+EOF2
+EXPECT=<<EOF2
+rsi,rdi,*,rdx,^,rax,=
+0x00010b17
+0x00010b17
+EOF2
+RUN
+
+NAME=aegf keeps the high input bits of a shifted AArch64 addition
+FILE=hex://2264408a206440ca0104028b
+ARGS=-a arm -b 64
+CMDS=<<EOF2
+aegf `pieq 3` x1
+aei
+ar x0=0x8000000000000000
+ar x1=0x1111111111111111
+ae $(aegf `pieq 3` x1)
+ar x1
+ar x1=0x1111111111111111
+aes 3
+ar x1
+EOF2
+EXPECT=<<EOF2
+0x19,x0,LSR,x1,+,x1,=
+0x1111115111111111
+0x1111115111111111
+EOF2
+RUN
+
+NAME=aegf projects low bytes through AArch64 carries
+FILE=hex://001c00126000000b001c001200040011001c0012
+ARGS=-a arm -b 64
+CMDS=<<EOF2
+aegf `pieq 5` w0
+aei
+ar x0=0xfffffffe
+ar x3=0x104
+ae w0,w3,+,0x1,+,0xff,&,w0,=
+ar w0
+ar x0=0xfffffffe
+aes 5
+ar w0
+EOF2
+EXPECT=<<EOF2
+w0,w3,+,0x1,+,0xff,&,w0,=
+0x00000003
+0x00000003
+EOF2
+RUN
+
+NAME=aegf proves guarded word equality and preserves a differing path
+FILE=--
+ARGS=-a arm -b 64
+CMDS=<<EOF2
+aegf x1,x2,-,?{,x1,x3,*,x0,=,}{,x2,x3,*,x0,=,} x0
+"aegf 1,x1,&,?{,1,x1,&,x0,=,}{,0,x0,=,} x0"
+aegf x1,x2,-,?{,x1,0,^,x0,=,}{,x2,1,^,x0,=,} x0
+EOF2
+EXPECT=<<EOF2
+x1,x3,*,x0,=
+0x1,x1,&,x0,=
+x1,x2,-,?{,x1,0,^,x0,=,}{,x2,1,^,x0,=,}
+EOF2
+RUN
+
+NAME=aegf does not fold a real x86 guarded shift and product to zero
+FILE=hex://48c1e81848b987caeb85b179379e480fafc1
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+aegf `pieq 3` rax
+aei
+ar rax=0x123456789abcdef0
+ae $(aegf `pieq 3` rax)
+ar rax
+ar rax=0x123456789abcdef0
+aes 3
+ar rax
+EOF2
+EXPECT=<<EOF2
+0x18,rax,LSR,0x9e3779b185ebca87,*,rax,=
+0x89d58b688c211d36
+0x89d58b688c211d36
+EOF2
+RUN
+
+NAME=aegf preserves the low word of a flag-producing x86 imul
+FILE=hex://4809c848b987caeb85b179379e480fafc1
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+aegf `pieq 3` rax
+aei
+ar rax=1
+ar rcx=2
+"ae rcx,rax,|=,11400714785074694791,rcx,=,rcx,rax,*,rax,="
+ar rax
+ar rax=1
+ar rcx=2
+aes 3
+ar rax
+EOF2
+EXPECT=<<EOF2
+rcx,rax,|=,11400714785074694791,rcx,=,rcx,rax,*,rax,=
+0xdaa66d1491c35f95
+0xdaa66d1491c35f95
+EOF2
+RUN
+
+NAME=aegf keeps the high product through an AArch64 shift
+FILE=hex://407cc09b00fc47d300180091
+ARGS=-a arm -b 64
+CMDS=<<EOF2
+aegf `pieq 3` x0
+aei
+ar x0=0x8000000000000000
+ar x2=0x100
+"ae x0,x2,L*,POP,x0,=,7,x0,>>,x0,=,0x6,x0,+,x0,="
+ar x0
+ar x0=0x8000000000000000
+ar x2=0x100
+aes 3
+ar x0
+EOF2
+EXPECT=<<EOF2
+x0,x2,L*,POP,x0,=,7,x0,>>,x0,=,0x6,x0,+,x0,=
+0x00000007
+0x00000007
+EOF2
+RUN
+
+NAME=aegf keeps the x86 compare feeding a conditional move
+FILE=hex://b90800000031d24883fe000f44ca01c8
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+aegf `pieq 5` eax
+aei
+ar rsi=0
+ar eax=7
+"ae 8,rcx,=,edx,rdx,^,0xffffffff,&,rdx,=,0,rsi,==,$z,zf,:=,zf,?{,edx,ecx,=,},ecx,eax,+="
+ar eax
+ar rsi=2
+"ae 8,rcx,=,edx,rdx,^,0xffffffff,&,rdx,=,0,rsi,==,$z,zf,:=,zf,?{,edx,ecx,=,},ecx,eax,+="
+ar eax
+EOF2
+EXPECT=<<EOF2
+8,rcx,=,edx,rdx,^,0xffffffff,&,rdx,=,0,rsi,==,$z,zf,:=,zf,?{,edx,ecx,=,},ecx,eax,+=
+0x00000007
+0x0000000f
+EOF2
+RUN
+
+NAME=aegf projects AArch64 cset without losing the wide result
+FILE=hex://e1079f1a4200040b4110012a
+ARGS=-a arm -b 64
+CMDS=<<EOF2
+aegf `pieq 3` w1
+aegf `pieq 3` x1
+aei
+ar x2=3
+ar x4=4
+ar zf=0
+"ae zf,!,?{,1,}{,0,},w1,=,w4,w2,+,w2,=,4,w1,<<,w2,|,w1,="
+ar w1
+ar x2=3
+ar zf=1
+"ae zf,!,?{,1,}{,0,},w1,=,w4,w2,+,w2,=,4,w1,<<,w2,|,w1,="
+ar w1
+EOF2
+EXPECT=<<EOF2
+zf,!,?{,1,}{,0,},w1,=,w4,w2,+,w2,=,4,w1,<<,w2,|,w1,=
+zf,!,?{,1,}{,0,},w1,=,w4,w2,+,w2,=,4,w1,<<,w2,|,w1,=,w1,x1,=
+0x00000017
+0x00000007
+EOF2
+RUN
+
+NAME=aegf normalizes quoted tabs and separators without changing explicit commas
+FILE=hex://00
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+aegf "7,rcx,=	3,rbx,/,rax,=" rax
+aegf "7 , rcx , =   3 , rbx , / , rax , =" rax
+aegf 7,rcx,=, 3,rbx,/,rax,= rax
+EOF2
+EXPECT=<<EOF2
+3,rbx,/,rax,=
+3,rbx,/,rax,=
+3,rbx,/,rax,=
+EOF2
+RUN
+
+NAME=aegf quoted command substitution agrees with split instruction output
+FILE=hex://48c1e81848b987caeb85b179379e480fafc1
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+aegf `pieq 3` rax
+aegf "`pieq 3`" rax
+aegf "$(pieq 3)" rax
+EOF2
+EXPECT=<<EOF2
+0x18,rax,LSR,0x9e3779b185ebca87,*,rax,=
+0x18,rax,LSR,0x9e3779b185ebca87,*,rax,=
+0x18,rax,LSR,0x9e3779b185ebca87,*,rax,=
+EOF2
+RUN
+
+NAME=aegf requires expression and register arguments
+FILE=hex://00
+ARGS=-a x86 -b 64
+CMDS=<<EOF2
+aegf
+aegf 7,rax,=
+EOF2
+EXPECT=
+EXPECT_ERR=<<EOF2
+ERROR: Usage: aegf <expr> <reg>
+ERROR: Usage: aegf <expr> <reg>
+EOF2
+RUN

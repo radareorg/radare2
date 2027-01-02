@@ -34,6 +34,23 @@ static bool bench_fold(RAnal *anal, int count, const char *name, const char *inp
 	return ok;
 }
 
+static bool bench_filter(RAnal *anal, int count, const char *input, const char *expected) {
+	const ut64 start = r_time_now_mono ();
+	int i;
+	for (i = 0; i < count; i++) {
+		RStrBuf *out = r_anal_esil_dfg_filter_expr (anal, input, "eax", false, false);
+		const bool ok = out && !strcmp (r_strbuf_get (out), expected);
+		r_strbuf_free (out);
+		if (!ok) {
+			return false;
+		}
+	}
+	const ut64 elapsed = r_time_now_mono () - start;
+	puts ("count,input_bytes,output_bytes,filter_us");
+	printf ("%d,%zu,%zu,%"PFMT64u"\n", count, strlen (input), strlen (expected), elapsed);
+	return true;
+}
+
 int main(int argc, char **argv) {
 	static const struct {
 		const char *name;
@@ -54,16 +71,20 @@ int main(int argc, char **argv) {
 	r_anal_set_reg_profile (anal, NULL);
 	RIO *io = r_io_new ();
 	r_io_bind (io, &anal->iob);
-	puts ("case,count,nodes_before,nodes_after,build_us,fold_us,build_fold_filter_us");
 	bool ok = false;
-	size_t i;
-	for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
-		if (argc > 2 && strcmp (argv[2], cases[i].name)) {
-			continue;
-		}
-		ok = bench_fold (anal, n, cases[i].name, cases[i].input, cases[i].expected);
-		if (!ok) {
-			break;
+	if (argc == 5 && !strcmp (argv[2], "filter")) {
+		ok = bench_filter (anal, n, argv[3], argv[4]);
+	} else {
+		puts ("case,count,nodes_before,nodes_after,build_us,fold_us,build_fold_filter_us");
+		size_t i;
+		for (i = 0; i < R_ARRAY_SIZE (cases); i++) {
+			if (argc > 2 && strcmp (argv[2], cases[i].name)) {
+				continue;
+			}
+			ok = bench_fold (anal, n, cases[i].name, cases[i].input, cases[i].expected);
+			if (!ok) {
+				break;
+			}
 		}
 	}
 	r_anal_free (anal);

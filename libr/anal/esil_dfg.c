@@ -1,6 +1,6 @@
 /* radare - LGPL - Copyright 2019-2025 - condret */
 
-#include <r_anal.h>
+#include <r_anal_priv.h>
 
 typedef enum {
 	VAR_TYPE_REG = 0,
@@ -2130,16 +2130,25 @@ R_API RStrBuf *r_anal_esil_dfg_filter(RAnalEsilDFG *dfg, const char *reg) {
 	return resolve_me? filter_gnode_expr (dfg, resolve_me): NULL;
 }
 
-// The graph loses the alternate branch and the stack order of swapped DUP results.
-static bool keep_single_assignment(REsil *esil, const char *expr, const char *reg) {
-	if (!strstr (expr, ",}{,") && !strstr (expr, ",SWAP,")) {
+// The graph can lose alternate branches, stack permutations and multi-result operations.
+static bool keep_stack_assignment(REsil *esil, const char *expr, const char *reg) {
+	if (!strstr (expr, ",}{,") && !strstr (expr, ",SWAP,")
+			&& !strstr (expr, ",ROT,") && !strstr (expr, ",L*,")) {
 		return false;
 	}
 	RStrs input = r_strs_from (expr);
 	RStrs token, prev = {0};
 	while (r_strs_next_token (&input, ",", &token)) {
 		if (r_strs_equals_str (token, "=")) {
-			return r_strs_empty (input) && r_strs_equals_str (prev, reg)
+			// A final copy (e.g. w0,=,w0,x0,=) still needs the complete producer.
+			if (!r_strs_empty (input)) {
+				RStrs src;
+				if (!r_strs_next_token (&input, ",", &src) || !r_strs_equals (src, prev)
+						|| !r_strs_next_token (&input, ",", &prev) || !r_strs_equals_str (input, ",=")) {
+					return false;
+				}
+			}
+			return r_strs_equals_str (prev, reg)
 				&& r_esil_get_parm_type (esil, r_strs_from (reg)) == R_ESIL_PARM_REG;
 		}
 		const REsilOp *op = r_esil_get_op (esil, token);
@@ -2155,14 +2164,30 @@ static bool keep_single_assignment(REsil *esil, const char *expr, const char *re
 R_API RStrBuf *r_anal_esil_dfg_filter_expr(RAnal *anal, const char *expr, const char *reg,
 	bool use_map_info, bool use_maps) {
 	R_RETURN_VAL_IF_FAIL (anal && expr && reg, NULL);
+	RStrBuf *reduced = NULL;
+	if (anal->reg) {
+		bool try_dfg = false;
+		reduced = r_anal_esil_mba_filter (anal->reg, expr, reg, &try_dfg);
+		if (reduced && !try_dfg) {
+			return reduced;
+		}
+	}
 	RAnalEsilDFG *dfg = r_anal_esil_dfg_expr (anal, NULL, expr, use_map_info, use_maps);
 	if (!dfg) {
-		return NULL;
+		return reduced;
 	}
-	RStrBuf *filtered = keep_single_assignment (dfg->esil, expr, reg)
+	RStrBuf *filtered = keep_stack_assignment (dfg->esil, expr, reg)
 		? r_strbuf_new (expr)
 		: r_anal_esil_dfg_filter (dfg, reg);
 	r_anal_esil_dfg_free (dfg);
+	// The legacy graph is not a proof for unsupported control or stack
+	// semantics. If a complete conservative projection nominated it,
+	// accept only the identical slice; otherwise keep the proven projection.
+	if (reduced && (!filtered || strcmp (r_strbuf_get (reduced), r_strbuf_get (filtered)))) {
+		r_strbuf_free (filtered);
+		return reduced;
+	}
+	r_strbuf_free (reduced);
 	return filtered;
 }
 

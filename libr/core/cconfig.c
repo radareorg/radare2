@@ -1485,7 +1485,8 @@ static bool cb_bigendian(void *user, void *data) {
 	RCore *core = (RCore *)user;
 	RConfigNode *node = (RConfigNode *)data;
 	// bp, asm, arch, anal, should have a single RArchConfig instance
-	int endianType = node->i_value? R_SYS_ENDIAN_BIG: R_SYS_ENDIAN_NONE;
+	// cfg.bigendian=false selects little endian, not an unresolved order.
+	int endianType = node->i_value? R_SYS_ENDIAN_BIG: R_SYS_ENDIAN_LITTLE;
 	bool isbig = r_asm_set_big_endian (core->rasm, node->i_value);
 	if (core->dbg && core->dbg->bp) {
 		core->dbg->bp->endian = isbig;
