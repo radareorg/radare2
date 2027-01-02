@@ -3203,7 +3203,12 @@ static int fcn_print_makestyle(RCore *core, RList *fcns, char mode, bool unique,
 					}
 				}
 				if (found) {
-					if (mode == 'q') {
+					if (pj) {
+						pj_o (pj);
+						pj_ks (pj, "name", fcn->name);
+						pj_kn (pj, "addr", at);
+						pj_end (pj);
+					} else if (mode == 'q') {
 						r_cons_printf (core->cons, "0x%08"PFMT64x"\n", at);
 					} else {
 						r_cons_printf (core->cons, "%s\n", fcn->name);
@@ -3226,7 +3231,7 @@ static int fcn_print_makestyle(RCore *core, RList *fcns, char mode, bool unique,
 				r_cons_printf (core->cons, "%s", fcn->name);
 			}
 
-			if (!mode || !here) {
+			if (!pj && (!mode || !here)) {
 				r_cons_printf (core->cons, ":\n");
 			} else if (mode == 'q') {
 				r_cons_printf (core->cons, " -> ");

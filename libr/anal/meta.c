@@ -366,7 +366,7 @@ static void meta_print(RAnal *a, RStrBuf *sb, RAnalMetaItem *d, ut64 start, ut64
 				if (d->type == 's' && (base64_str = r_base64_encode_dyn ((const ut8 *)d->str, -1))) {
 					pj_s (pj, base64_str);
 				} else {
-					pj_s (pj, d->type == R_META_TYPE_VARTYPE? d->str: str);
+					pj_s (pj, d->type == R_META_TYPE_VARTYPE? d->str: r_str_get (str));
 				}
 			}
 			if (d->type == 'd') {
