@@ -78,6 +78,36 @@ print(r2.cmd("pd 10"))
 r2.quit()
 ```
 
+### Paging JSON results
+
+Use `~{[start:end].key,key}` to send just the rows and fields a script or agent
+needs. For example, inspect the first symbol to discover its fields, then ask
+for ten names and addresses at a time:
+
+```python
+first = r2.cmdj("isj~{[:1]}")
+page = r2.cmdj("isj~{[:10].name,vaddr}")
+more = r2.cmdj("isj~{[10:20].name,vaddr}")
+```
+
+Indices are nonnegative and zero-based. The end is exclusive. Omit either
+bound or use `[:]` for the whole array. Unlike `~{[0].name}`, a valid slice
+returns an array, including `[]` for an empty page. Objects keep their
+original key order and omit absent fields. Use `pdfj~{ops[:8].addr,opcode}`
+for an array inside an object. A negative or overflowing bound, or a type
+mismatch, produces `null` and a diagnostic instead of the full result.
+
+Filtering happens after the command runs. To page through the same snapshot
+without repeating the command, save its output in a data alias in the same
+session. Use this for ASCII JSON; aliases escape non-ASCII bytes.
+
+```text
+pdj 32 >$ops
+$ops~{[:8].addr,opcode}
+$ops~{[8:16].addr,opcode}
+$ops=
+```
+
 ### HTTP commands
 
 By default, `r2 -c '=h' malloc://512` asks the operating system for an available

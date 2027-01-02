@@ -1,5 +1,6 @@
 /* radare - LGPL - Copyright 2009-2026 - pancake, nibble */
 
+#include <errno.h>
 #include <r_cons.h>
 #include <r_util/r_print.h>
 #include <r_util/r_json.h>
@@ -63,6 +64,8 @@ static RCoreHelpMessage help_detail_tilde = {
 	" {}...",    "", "hud json indentation",
 	" {=}",       "", "gron-like output (key=value)",
 	" {path}",   "", "json path grep",
+	" {[a:b]}",  "", "slice JSON rows a to b, excluding b",
+	" {[:].k,v}", "", "keep fields k and v in each JSON object",
 	"endmodifier:", "", "",
 	" $",        "", "words must be placed at the end of line",
 	"column:", "", "",
@@ -75,6 +78,7 @@ static RCoreHelpMessage help_detail_tilde = {
 	" i~:0",     "", "show first line of 'i' output",
 	" i~:-2",    "", "show the second to last line of 'i' output",
 	" i~:0..3",  "", "show first three lines of 'i' output",
+	" pdj~{[:3].addr,opcode}", "", "address and opcode of the first 3 ops",
 	" pd~mov",   "", "disasm and grep for mov",
 	" pi~[0]",   "", "show only opcode",
 	" i~0x400$", "", "show lines ending with 0x400",
@@ -491,6 +495,189 @@ static int cmp(const void *a, const void *b, void *user) {
 	return res;
 }
 
+// Skip one value in command output without converting numbers or unescaping strings.
+static const char *json_value_end(const char *p) {
+	if (*p != '[' && *p != '{' && *p != '"') {
+		if (*p == '-' || isdigit ((ut8)*p)) {
+			return p + strspn (p, "-0123456789.eE+");
+		}
+		if (r_str_startswith (p, "null") || r_str_startswith (p, "true")) {
+			return p + 4;
+		}
+		return r_str_startswith (p, "false")? p + 5: NULL;
+	}
+	char close[R_PRINT_JSON_DEPTH_LIMIT];
+	size_t depth = 0;
+	do {
+		switch (*p) {
+		case 0:
+			return NULL;
+		case '"':
+			p = r_str_firstbut_escape (p + 1, '"', "");
+			if (!p) {
+				return NULL;
+			}
+			break;
+		case '[':
+		case '{':
+			if (depth == sizeof (close)) {
+				return NULL;
+			}
+			close[depth++] = *p == '['? ']': '}';
+			break;
+		case ']':
+		case '}':
+			if (!depth || *p != close[depth - 1]) {
+				return NULL;
+			}
+			depth--;
+			break;
+		}
+		p++;
+	} while (depth);
+	return p;
+}
+
+static const char *json_next(const char *p, char close) {
+	if (!p) {
+		return NULL;
+	}
+	p = r_str_trim_head_ro (p);
+	if (*p != ',') {
+		return *p == close? p: NULL;
+	}
+	p = r_str_trim_head_ro (p + 1);
+	return *p && *p != close? p: NULL;
+}
+
+static bool json_field_matches(const RStrsStore *fields, RStrs key) {
+	ut32 i;
+	for (i = 0; i < r_strs_store_count (fields); i++) {
+		if (r_strs_equals (key, r_strs_store_get (fields, i))) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static const char *json_project_object(RStrBuf *out, const char *p, const RStrsStore *fields) {
+	if (*p != '{' || !r_strbuf_append (out, "{")) {
+		return NULL;
+	}
+	bool comma = false;
+	p = r_str_trim_head_ro (p + 1);
+	while (p && *p != '}') {
+		const char *start = p;
+		const char *end = *p == '"'? json_value_end (p): NULL;
+		if (!end) {
+			return NULL;
+		}
+		p = r_str_trim_head_ro (end);
+		if (*p != ':') {
+			return NULL;
+		}
+		p = json_value_end (r_str_trim_head_ro (p + 1));
+		if (!p) {
+			return NULL;
+		}
+		if (json_field_matches (fields, r_strs_new (start + 1, end - 1))) {
+			if ((comma && !r_strbuf_append (out, ",")) || !r_strbuf_append_n (out, start, p - start)) {
+				return NULL;
+			}
+			comma = true;
+		}
+		p = json_next (p, '}');
+	}
+	return p && r_strbuf_append (out, "}")? p + 1: NULL;
+}
+
+static char *json_slice(RCons *cons, const char *p, ut64 from, ut64 to, const RStrsStore *fields) {
+	p = r_str_trim_head_ro (p);
+	if (*p != '[') {
+		return NULL;
+	}
+	if (from >= to) {
+		return strdup ("[]");
+	}
+	RStrBuf *out = r_strbuf_new ("[");
+	p = r_str_trim_head_ro (p + 1);
+	ut64 i;
+	for (i = 0; i < to && *p != ']'; i++) {
+		if (r_cons_is_breaked (cons)) {
+			goto fail;
+		}
+		if (i > from && !r_strbuf_append (out, ",")) {
+			goto fail;
+		}
+		if (i >= from && fields) {
+			p = json_project_object (out, p, fields);
+		} else {
+			const char *start = p;
+			p = json_value_end (p);
+			if (p && i >= from && !r_strbuf_append_n (out, start, p - start)) {
+				goto fail;
+			}
+		}
+		p = json_next (p, ']');
+		if (!p) {
+			goto fail;
+		}
+	}
+	if (r_strbuf_append (out, "]")) {
+		return r_strbuf_drain (out);
+	}
+fail:
+	r_strbuf_free (out);
+	return NULL;
+}
+
+static char *grep_json_path(RCons *cons, const char *buf, char *path) {
+	char *slice = strrchr (path, '[');
+	if (!slice || !strchr (slice, ':')) {
+		return sdb_json_get_str (buf, path);
+	}
+	char *end;
+	errno = 0;
+	ut64 from = strtoull (slice + 1, &end, 10);
+	if (*end != ':') {
+		return sdb_json_get_str (buf, path);
+	}
+	if (errno == ERANGE || (slice[1] != ':' && !isdigit ((ut8)slice[1]))) {
+		goto invalid;
+	}
+	*slice = 0;
+	end++;
+	ut64 to = isdigit ((ut8)*end)? strtoull (end, &end, 10): UT64_MAX;
+	if (*end != ']' || errno == ERANGE) {
+		goto invalid;
+	}
+	RStrsStore *fields = NULL;
+	if (end[1]) {
+		if (end[1] != '.') {
+			goto invalid;
+		}
+		fields = r_strs_store_split (end + 2, -1, ",", true);
+		if (!fields) {
+			return strdup ("null");
+		}
+		if (json_field_matches (fields, R_STRS_LIT (""))) {
+			r_strs_store_free (fields);
+			goto invalid;
+		}
+	}
+	char *nested = *path? sdb_json_get_str (buf, path): NULL;
+	char *res = json_slice (cons, *path? r_str_get (nested): buf, from, to, fields);
+	free (nested);
+	if (!res && !r_cons_is_breaked (cons)) {
+		R_LOG_ERROR ("Expected a JSON array%s", fields? " of objects": "");
+	}
+	r_strs_store_free (fields);
+	return res? res: strdup ("null");
+invalid:
+	R_LOG_ERROR ("Invalid JSON slice, use [start:end] or [start:end].key,key");
+	return strdup ("null");
+}
+
 static char *gron_object_path(const char *root, const char *key) {
 	if (r_name_check (key) && !strpbrk (key, ".:")) {
 		return r_str_newf ("%s.%s", root, key);
@@ -831,7 +1018,7 @@ R_API void r_cons_grepbuf(RCons *cons) {
 	}
 	if (grep->json) {
 		if (grep->json_path) {
-			char *u = sdb_json_get_str (cons->context->buffer, grep->json_path);
+			char *u = grep_json_path (cons, buf, grep->json_path);
 			if (u) {
 				cons_buffer_set (cons->context, u);
 				grep->json = false;
