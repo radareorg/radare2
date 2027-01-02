@@ -12100,6 +12100,111 @@ static void axfm(RCore *core) {
 	RVecAnalRef_free (refs);
 }
 
+static void restore_arch_bits(RCore *core, const char *arch, int bits) {
+	if (strcmp (arch, r_config_get (core->config, "asm.arch"))) {
+		r_config_set (core->config, "asm.arch", arch);
+	}
+	if (bits != r_config_get_i (core->config, "asm.bits")) {
+		r_config_set_i (core->config, "asm.bits", bits);
+	}
+}
+
+static void anal_refs_to_json(RCore *core, PJ *pj, RVecAnalRef *list, ut64 addr) {
+	pj_a (pj);
+	if (list) {
+		// get_buf_asm switches to the mode of each source
+		char *arch = strdup (r_config_get (core->config, "asm.arch"));
+		const int bits = r_config_get_i (core->config, "asm.bits");
+		RAnalRef *ref;
+		R_VEC_FOREACH (list, ref) {
+			RAnalFunction *fcn = r_anal_get_fcn_in (core->anal, ref->addr, 0);
+			char *str = get_buf_asm (core, addr, ref->addr, fcn, false);
+			pj_o (pj);
+			pj_kn (pj, "from", ref->addr);
+			if (ref->type) {
+				pj_ks (pj, "type", r_anal_ref_type_tostring (ref->type));
+				pj_ks (pj, "perm", r_anal_ref_perm_tostring (ref));
+			}
+			pj_ks (pj, "opcode", str);
+			if (fcn) {
+				pj_kn (pj, "fcn_addr", fcn->addr);
+				pj_ks (pj, "fcn_name", fcn->name);
+			}
+			RFlagItem *fi = r_flag_get_at (core->flags, fcn? fcn->addr: ref->addr, true);
+			if (fi) {
+				if (fcn) {
+					if (strcmp (fcn->name, fi->name)) {
+						pj_ks (pj, "flag", fi->name);
+					}
+				} else {
+					pj_k (pj, "name");
+					if (fi->addr != ref->addr) {
+						int delta = (int)(ref->addr - fi->addr);
+						char *name_ref = r_str_newf ("%s+%d", fi->name, delta);
+						pj_s (pj, name_ref);
+						free (name_ref);
+					} else {
+						pj_s (pj, fi->name);
+					}
+				}
+				if (fi->realname && strcmp (fi->name, fi->realname)) {
+					char *escaped = r_str_escape (fi->realname);
+					if (escaped) {
+						pj_ks (pj, "realname", escaped);
+						free (escaped);
+					}
+				}
+			}
+			char *refname = core->anal->coreb.getNameDelta (core, ref->at);
+			if (refname) {
+				r_str_replace_ch (refname, ' ', 0, true);
+				pj_ks (pj, "refname", refname);
+				free (refname);
+			}
+			pj_end (pj);
+			free (str);
+		}
+		restore_arch_bits (core, arch, bits);
+		free (arch);
+	}
+	pj_end (pj);
+}
+
+static void anal_refs_from_json(RCore *core, PJ *pj, RVecAnalRef *list) {
+	pj_a (pj);
+	if (list) {
+		char *arch = strdup (r_config_get (core->config, "asm.arch"));
+		const int bits = r_config_get_i (core->config, "asm.bits");
+		RAnalOp asmop = {0};
+		const RAnalRef *prev = NULL;
+		RAnalRef *ref;
+		R_VEC_FOREACH (list, ref) {
+			// axfj lists refs from current address, so decode the source instruction at ref->at.
+			if (!prev || prev->at != ref->at) {
+				ut8 buf[16] = {0};
+				r_anal_op_fini (&asmop);
+				asmop = (RAnalOp){0};
+				r_io_read_at (core->io, ref->at, buf, sizeof (buf));
+				r_asm_set_pc (core->rasm, ref->at);
+				r_core_seek_arch_bits (core, ref->at);
+				r_asm_disassemble (core->rasm, &asmop, buf, sizeof (buf));
+				prev = ref;
+			}
+			pj_o (pj);
+			pj_kn (pj, "from", ref->at);
+			pj_kn (pj, "to", ref->addr);
+			pj_ks (pj, "type", r_anal_ref_type_tostring (ref->type));
+			pj_ks (pj, "perm", r_anal_ref_perm_tostring (ref));
+			pj_ks (pj, "opcode", asmop.mnemonic);
+			pj_end (pj);
+		}
+		r_anal_op_fini (&asmop);
+		restore_arch_bits (core, arch, bits);
+		free (arch);
+	}
+	pj_end (pj);
+}
+
 static bool cmd_anal_refs(RCore *core, const char *input) {
 	ut64 addr = core->addr;
 	switch (input[0]) {
@@ -12160,11 +12265,38 @@ static bool cmd_anal_refs(RCore *core, const char *input) {
 		break;
 	case '.':
 		if (input[1] == 'j') { // "ax.j"
-			r_cons_printf (core->cons, "{\"to\":");
-			cmd_anal_refs (core, "tj");
-			r_cons_printf (core->cons, ",\"from\":");
-			cmd_anal_refs (core, "fj");
-			r_cons_printf (core->cons, "}\n");
+			if (input[2] == '?') {
+				r_cons_cmd_help_match (core->cons, help_msg_ax, "ax.", 0, true);
+				break;
+			}
+			if (input[2] && input[2] != ' ') {
+				r_core_return_invalid_command (core, "ax.j", input[2]);
+				break;
+			}
+			const char *arg = r_str_trim_head_ro (input + 2);
+			if (*arg) {
+				const char *err = NULL;
+				addr = r_num_math_err (core->num, arg, &err);
+				if (err || r_num_failed (core->num)) {
+					R_LOG_ERROR ("Invalid argument");
+					break;
+				}
+			}
+			// UT64_MAX selects every ref
+			const bool valid = addr != UT64_MAX;
+			RVecAnalRef *to_list = valid? r_anal_xrefs_get (core->anal, addr): NULL;
+			RVecAnalRef *from_list = valid? r_anal_refs_get (core->anal, addr): NULL;
+			PJ *pj = r_core_pj_new (core);
+			pj_o (pj);
+			pj_k (pj, "to");
+			anal_refs_to_json (core, pj, to_list, addr);
+			pj_k (pj, "from");
+			anal_refs_from_json (core, pj, from_list);
+			pj_end (pj);
+			r_cons_println (core->cons, pj_string (pj));
+			pj_free (pj);
+			RVecAnalRef_free (to_list);
+			RVecAnalRef_free (from_list);
 		} else { // "ax."
 			char *tInput = strdup (input);
 			if (r_str_replace_ch (tInput, '.', 't', false)) {
@@ -12344,66 +12476,9 @@ static bool cmd_anal_refs(RCore *core, const char *input) {
 				}
 			} else if (input[1] == 'j') { // "axtj"
 				PJ *pj = r_core_pj_new (core);
-				pj_a (pj);
-				RAnalRef *ref;
-				R_VEC_FOREACH (list, ref) {
-					fcn = r_anal_get_fcn_in (core->anal, ref->addr, 0);
-					char *str = get_buf_asm (core, addr, ref->addr, fcn, false);
-					pj_o (pj);
-					pj_kn (pj, "from", ref->addr);
-					if (ref->type) {
-						pj_ks (pj, "type", r_anal_ref_type_tostring (ref->type));
-						pj_ks (pj, "perm", r_anal_ref_perm_tostring (ref));
-					}
-					pj_ks (pj, "opcode", str);
-					if (fcn) {
-						pj_kn (pj, "fcn_addr", fcn->addr);
-						pj_ks (pj, "fcn_name", fcn->name);
-					}
-					RFlagItem *fi = r_flag_get_at (core->flags, fcn? fcn->addr: ref->addr, true);
-					if (fi) {
-						if (fcn) {
-							if (strcmp (fcn->name, fi->name)) {
-								pj_ks (pj, "flag", fi->name);
-							}
-						} else {
-							pj_k (pj, "name");
-							if (fi->addr != ref->addr) {
-								int delta = (int)(ref->addr - fi->addr);
-								char *name_ref = r_str_newf ("%s+%d", fi->name, delta);
-								pj_s (pj, name_ref);
-								free (name_ref);
-							} else {
-								pj_s (pj, fi->name);
-							}
-						}
-						if (fi->realname && strcmp (fi->name, fi->realname)) {
-							char *escaped = r_str_escape (fi->realname);
-							if (escaped) {
-								pj_ks (pj, "realname", escaped);
-								free (escaped);
-							}
-						}
-					} else {
-						RFlagItem *fi = r_flag_get_at (core->flags, fcn? fcn->addr: ref->addr, false);
-						if (fi) {
-							pj_ks (pj, "near_name", fi->name);
-							pj_kn (pj, "near_addr", fi->addr);
-						}
-					}
-					char *refname = core->anal->coreb.getNameDelta (core, ref->at);
-					if (refname) {
-						r_str_replace_ch (refname, ' ', 0, true);
-						pj_ks (pj, "refname", refname);
-						free (refname);
-					}
-					pj_end (pj);
-					free (str);
-				}
-				pj_end (pj);
-				r_cons_printf (core->cons, "%s", pj_string (pj));
+				anal_refs_to_json (core, pj, list, addr);
+				r_cons_println (core->cons, pj_string (pj));
 				pj_free (pj);
-				r_cons_newline (core->cons);
 			} else if (input[1] == 'g') { // axtg
 				RAnalRef *ref;
 				R_VEC_FOREACH (list, ref) {
@@ -12587,25 +12662,7 @@ static bool cmd_anal_refs(RCore *core, const char *input) {
 					}
 				} else if (input[1] == 'j') { // "axfj"
 					PJ *pj = r_core_pj_new (core);
-					pj_a (pj);
-					RAnalRef *ref;
-					R_VEC_FOREACH (list, ref) {
-						// TODO: Use r_core_anal_op(DISASM) instead of all those 4 lines
-						ut8 buf[16];
-						/* axfj lists refs FROM current address, so opcode should
-							* be rendered at the source instruction (ref->at). */
-						r_io_read_at (core->io, ref->at, buf, sizeof (buf));
-						r_asm_set_pc (core->rasm, ref->at);
-						r_asm_disassemble (core->rasm, &asmop, buf, sizeof (buf));
-						pj_o (pj);
-						pj_kn (pj, "from", ref->at);
-						pj_kn (pj, "to", ref->addr);
-						pj_ks (pj, "type", r_anal_ref_type_tostring (ref->type));
-						pj_ks (pj, "perm", r_anal_ref_perm_tostring (ref));
-						pj_ks (pj, "opcode", asmop.mnemonic);
-						pj_end (pj);
-					}
-					pj_end (pj);
+					anal_refs_from_json (core, pj, list);
 					r_cons_println (core->cons, pj_string (pj));
 					pj_free (pj);
 				} else if (input[1] == '*') { // "axf*"

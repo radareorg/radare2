@@ -129,3 +129,38 @@ EXPECT=<<EOF
 ok
 EOF
 RUN
+
+NAME=ax.j honors address argument and emits single-line JSON
+FILE=malloc://64
+CMDS=<<EOF
+e asm.arch=x86
+e asm.bits=64
+ax.j
+ax 0x10 0x0
+axd 0x20 0x10
+ax 0x30 0x10
+ahb 32 @ 0
+ahb 64 @ 0x10
+wx 4889d8 @ 0x10
+ax.j
+ax.j 0x10
+ax.j @ 0x20
+ax.j -1
+ax.j not_a_valid_addr
+e asm.bits=32
+ax.j 0x10
+e asm.bits
+EOF
+EXPECT=<<EOF
+{"to":[],"from":[]}
+{"to":[],"from":[{"from":0,"to":16,"type":"NULL","perm":"r--","opcode":"add byte [eax], al"}]}
+{"to":[{"from":0,"type":"NULL","perm":"r--","opcode":"add byte [eax], al"}],"from":[{"from":16,"to":32,"type":"DATA","perm":"r--","opcode":"mov rax, rbx"},{"from":16,"to":48,"type":"NULL","perm":"r--","opcode":"mov rax, rbx"}]}
+{"to":[{"from":16,"type":"DATA","perm":"r--","opcode":"mov rax, rbx"}],"from":[]}
+{"to":[],"from":[]}
+{"to":[{"from":0,"type":"NULL","perm":"r--","opcode":"add byte [eax], al"}],"from":[{"from":16,"to":32,"type":"DATA","perm":"r--","opcode":"mov rax, rbx"},{"from":16,"to":48,"type":"NULL","perm":"r--","opcode":"mov rax, rbx"}]}
+32
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Invalid argument
+EOF
+RUN
