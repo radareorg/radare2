@@ -387,7 +387,7 @@ static RCoreHelpMessage help_msg_ae = {
 	"aeb", " ([addr])", "emulate block in current or given address",
 	"aeC", "[arg0 arg1..] @ addr", "appcall in esil",
 	"aec", "[?]", "continue until ^C",
-	"aeD", "[?] [expr]", "deobfuscate register ESIL by exact factorization",
+	"aed", "[?] [expr]", "deobfuscate register ESIL by exact factorization",
 	"aef", " [addr]", "emulate function",
 	"aefa", " [addr]", "emulate function to find out args in given or current offset",
 	"aeg", " [expr]", "esil data flow graph",
@@ -10371,19 +10371,19 @@ static void cmd_aea(RCore *core, const char *input, bool maxbytes) {
 }
 
 static void cmd_esil_factor(RCore *core, const char *input) {
-	static RCoreHelpMessage help_msg_aeD = {
-		"Usage:", "aeD[?][n] ...", "recover a value without executing ESIL",
-		"aeD", " expr", "factor pure register ESIL",
-		"aeDn", " count reg", "factor reg after 1..256 instructions",
-		"aeD", " rax,rbx,^,rax,rbx,&,2,*,+", "recover addition (x86-64)",
+	static RCoreHelpMessage help_msg_aed = {
+		"Usage:", "aed[?][n] ...", "recover a value without executing ESIL",
+		"aed", " expr", "factor pure register ESIL",
+		"aedn", " count reg", "factor reg after 1..256 instructions",
+		"aed", " rax,rbx,^,rax,rbx,&,2,*,+", "recover addition (x86-64)",
 		NULL
 	};
 	if (!strcmp (input, "n?")) {
-		r_cons_cmd_help_match (core->cons, help_msg_aeD, "aeDn", 0, true);
+		r_cons_cmd_help_match (core->cons, help_msg_aed, "aedn", 0, true);
 		return;
 	}
 	if (!*input || *input == '?') {
-		r_cons_cmd_help (core->cons, help_msg_aeD);
+		r_cons_cmd_help (core->cons, help_msg_aed);
 		return;
 	}
 	char *expr = NULL;
@@ -10396,11 +10396,11 @@ static void cmd_esil_factor(RCore *core, const char *input) {
 		if (!err && count && count <= 256) {
 			expr = r_core_esil_factor (core, count, r_str_word_get0 (args, 1));
 		} else {
-			R_LOG_ERROR ("Usage: aeDn count reg (1..256 instructions)");
+			R_LOG_ERROR ("Usage: aedn count reg (1..256 instructions)");
 		}
 		free (args);
 	} else {
-		r_core_return_invalid_command (core, "aeD", *input);
+		r_core_return_invalid_command (core, "aed", *input);
 		return;
 	}
 	if (expr) {
@@ -10425,7 +10425,7 @@ static void cmd_anal_esil(RCore *core, const char *input, bool verbose) {
 	case '!': // "ae!"
 		esil_compile (core, input + 1);
 		break;
-	case 'D': // "aeD"
+	case 'd': // "aed"
 		cmd_esil_factor (core, input + 1);
 		break;
 	case 'E': // "aeE"

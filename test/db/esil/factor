@@ -1,9 +1,9 @@
-NAME=aeD undo nested carries and an outer XOR
+NAME=aed undo nested carries and an outer XOR
 FILE=-
 ARGS=-a x86 -b 64
 CMDS=<<EOF
-"aeD rax,rbx,&,rax,rbx,|,-,rcx,rdx,^,rcx,rdx,&,+,^,rax,rbx,&,rax,rbx,|,-,rcx,rdx,^,rcx,rdx,&,+,&,2,*,+,0xfedcba9876543210,^"
-"aeD rax,rbx,^,rax,rbx,&,2,*,+,rcx,rdx,^,rcx,rdx,&,2,*,+,^,rsi,rdi,^,rsi,rdi,&,2,*,+,&"
+"aed rax,rbx,&,rax,rbx,|,-,rcx,rdx,^,rcx,rdx,&,+,^,rax,rbx,&,rax,rbx,|,-,rcx,rdx,^,rcx,rdx,&,+,&,2,*,+,0xfedcba9876543210,^"
+"aed rax,rbx,^,rax,rbx,&,2,*,+,rcx,rdx,^,rcx,rdx,&,2,*,+,^,rsi,rdi,^,rsi,rdi,&,2,*,+,&"
 EOF
 EXPECT=<<EOF
 rax,rbx,^,rcx,rdx,|,+,0xfedcba9876543210,^
@@ -11,12 +11,12 @@ rax,rbx,+,rcx,rdx,+,^,rsi,rdi,+,&
 EOF
 RUN
 
-NAME=aeD existential and universal images with nonzero intercepts
+NAME=aed existential and universal images with nonzero intercepts
 FILE=-
 ARGS=-a x86 -b 64
 CMDS=<<EOF
-"aeD rax,0x55,^,rbx,0xaa,^,^,rax,0x55,^,rbx,0xaa,^,|,-"
-"aeD rax,0x55,^,rbx,0xaa,^,^,rax,0x55,^,rbx,0xaa,^,&,+"
+"aed rax,0x55,^,rbx,0xaa,^,^,rax,0x55,^,rbx,0xaa,^,|,-"
+"aed rax,0x55,^,rbx,0xaa,^,^,rax,0x55,^,rbx,0xaa,^,&,+"
 EOF
 EXPECT=<<EOF
 rax,0x55,^,rbx,0xaa,^,&
@@ -24,15 +24,15 @@ rax,0x55,^,rbx,0xaa,^,|
 EOF
 RUN
 
-NAME=aeD rank shifted inputs by output column and recover bit wiring
+NAME=aed rank shifted inputs by output column and recover bit wiring
 FILE=-
 ARGS=-a x86 -b 64
 CMDS=<<EOF
-"aeD 31,rax,>>,rbx,^,31,rax,>>,rbx,&,2,*,+,0x12345,^"
-"aeD 8,rax,<<,56,rax,>>,+,0x123,^"
-"aeD 64,rax,<<"
-"aeD 0x1000,rax,>>"
-"aeD 8,eax,<<,56,eax,>>,+,0x123,^"
+"aed 31,rax,>>,rbx,^,31,rax,>>,rbx,&,2,*,+,0x12345,^"
+"aed 8,rax,<<,56,rax,>>,+,0x123,^"
+"aed 64,rax,<<"
+"aed 0x1000,rax,>>"
+"aed 8,eax,<<,56,eax,>>,+,0x123,^"
 ar rax=0x8102030405060708
 "ae 8,rax,<<,56,rax,>>,+,0x123,^"
 ae 56,rax,ROR,0x123,^
@@ -48,14 +48,14 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=aeD backward demand through nonlinear opaque predicates
+NAME=aed backward demand through nonlinear opaque predicates
 FILE=-
 ARGS=-a x86 -b 64
 CMDS=<<EOF
-aeD rax,rax,1,+,*,1,&,!
-aeD rax,rbx,*,0xff,&,rbx,rax,*,0xff,&,-
-aeD rax,0x33,*,rax,0x36,*,-,7,+
-aeD -1,rax,^,rax,+
+aed rax,rax,1,+,*,1,&,!
+aed rax,rbx,*,0xff,&,rbx,rax,*,0xff,&,-
+aed rax,0x33,*,rax,0x36,*,-,7,+
+aed -1,rax,^,rax,+
 EOF
 EXPECT=<<EOF
 0x1
@@ -65,12 +65,12 @@ rax,0x3,*,0x7,+
 EOF
 RUN
 
-NAME=aeD distinguish narrow writes from 64-bit ESIL temporaries
+NAME=aed distinguish narrow writes from 64-bit ESIL temporaries
 FILE=-
 ARGS=-a x86 -b 64
 CMDS=<<EOF
-aeD eax,ebx,^,eax,ebx,&,2,*,+
-aeD eax,ebx,^,eax,ebx,&,2,*,+,0xffffffff,&
+aed eax,ebx,^,eax,ebx,&,2,*,+
+aed eax,ebx,^,eax,ebx,&,2,*,+,0xffffffff,&
 EOF
 EXPECT=<<EOF
 eax,ebx,+
@@ -78,12 +78,12 @@ eax,ebx,+,0xffffffff,&
 EOF
 RUN
 
-NAME=aeD do not accept an identity off by one at a single 64-bit input
+NAME=aed do not accept an identity off by one at a single 64-bit input
 FILE=-
 ARGS=-a x86 -b 64
 CMDS=<<EOF
-aeD rax,0x123456789abcdef0,^,!,rax,^
-aeD rax,rax,^
+aed rax,0x123456789abcdef0,^,!,rax,^
+aed rax,rax,^
 EOF
 EXPECT_ERR=<<EOF
 ERROR: No exact ESIL factorization found
@@ -93,17 +93,17 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=aeD reject side effects, overlapping registers and malformed stacks
+NAME=aed reject side effects, overlapping registers and malformed stacks
 FILE=-
 ARGS=-a x86 -b 64
 CMDS=<<EOF
 ar rax=42
-aeD 1,rax,=
-aeD rax,eax,+
-aeD rax,+
-aeD rax,rbx
-aeD 0xgg
-aeD rax,[8]
+aed 1,rax,=
+aed rax,eax,+
+aed rax,+
+aed rax,rbx
+aed 0xgg
+aed rax,[8]
 ar rax
 EOF
 EXPECT_ERR=<<EOF
@@ -119,12 +119,12 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=aeD never reuse partial results after exhausting the graph
+NAME=aed never reuse partial results after exhausting the graph
 FILE=-
 ARGS=-a x86 -b 64
 CMDS=<<EOF
-aeD rax,rbx,*
-aeD rax,rbx,^,rax,rbx,&,2,*,+
+aed rax,rbx,*
+aed rax,rbx,^,rax,rbx,&,2,*,+
 EOF
 EXPECT_ERR=<<EOF
 ERROR: ESIL factor node limit reached
@@ -134,20 +134,20 @@ rax,rbx,+
 EOF
 RUN
 
-NAME=aeDn recover x86-64 sum without updating the live machine
+NAME=aedn recover x86-64 sum without updating the live machine
 FILE=hex://4889c14831d94821d84801c04801c1
 ARGS=-a x86 -b 64
 CMDS=<<EOF
 ar rax=0x1234
 ar rbx=0x5678
 ar rcx=42
-aeDn 2 rcx
-aeDn 5 rcx
+aedn 2 rcx
+aedn 5 rcx
 ar rax
 ar rbx
 ar rcx
 s
-ae `aeDn 5 rcx`
+ae `aedn 5 rcx`
 EOF
 EXPECT=<<EOF
 rax,rbx,^
@@ -160,44 +160,44 @@ rax,rbx,+
 EOF
 RUN
 
-NAME=aeDn recover AArch64 sum with shifted second operand
+NAME=aedn recover AArch64 sum with shifted second operand
 FILE=hex://040001ca0500018a8604058b
 ARGS=-a arm -b 64
-CMDS=aeDn 3 x6
+CMDS=aedn 3 x6
 EXPECT=<<EOF
 x1,x0,+
 EOF
 RUN
 
-NAME=aeDn reject live status, control flow, memory and truncated decode
+NAME=aedn reject live status, control flow, memory and truncated decode
 FILE=hex://4831d9c3488b084889
 ARGS=-a x86 -b 64
 CMDS=<<EOF
-aeDn 1 zf
-aeDn 2 rcx
-aeDn 1 rcx @ 4
-aeDn 1 rcx @ 7
-aeDn 257 rcx
-aeDn 1 rcx
+aedn 1 zf
+aedn 2 rcx
+aedn 1 rcx @ 4
+aedn 1 rcx @ 7
+aedn 257 rcx
+aedn 1 rcx
 EOF
 EXPECT_ERR=<<EOF
 ERROR: Invalid or unsupported ESIL input
 ERROR: Invalid or unsupported ESIL input
 ERROR: Invalid or unsupported ESIL input
 ERROR: Invalid or unsupported ESIL input
-ERROR: Usage: aeDn count reg (1..256 instructions)
+ERROR: Usage: aedn count reg (1..256 instructions)
 EOF
 EXPECT=<<EOF
 rbx,rcx,^
 EOF
 RUN
 
-NAME=aeDn x86-32 narrows the result at the register write
+NAME=aedn x86-32 narrows the result at the register write
 FILE=hex://89c131d921d801c001c1
 ARGS=-a x86 -b 32
 CMDS=<<EOF
-aeDn 2 ecx
-aeDn 5 ecx
+aedn 2 ecx
+aedn 5 ecx
 EOF
 EXPECT=<<EOF
 eax,ebx,^
@@ -205,13 +205,13 @@ eax,ebx,+,0xffffffff,&
 EOF
 RUN
 
-NAME=aeDn rejects a change to Thumb inside the sequence without switching mode
+NAME=aedn rejects a change to Thumb inside the sequence without switching mode
 FILE=hex://0000a0e30000a0e3
 ARGS=-a arm -b 32
 CMDS=<<EOF
 ahb 16 @ 4
-aeDn 1 r0
-aeDn 2 r0
+aedn 1 r0
+aedn 2 r0
 e asm.bits
 s
 EOF
@@ -225,14 +225,14 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=aeDn reject an architecture change without replacing the profile
+NAME=aedn reject an architecture change without replacing the profile
 FILE=hex://4889c14831d9
 ARGS=-a x86 -b 64
 CMDS=<<EOF
 ar rcx=42
 aha arm @ 3
-aeDn 2 rcx
-aeDn 1 rcx
+aedn 2 rcx
+aedn 1 rcx
 ar rcx
 e asm.arch
 e asm.bits
@@ -250,12 +250,12 @@ x86
 EOF
 RUN
 
-NAME=aeDn reject a width hint inside the instruction
+NAME=aedn reject a width hint inside the instruction
 FILE=hex://4889c1
 ARGS=-a x86 -b 64
 CMDS=<<EOF
 ahb 32 @ 1
-aeDn 1 rcx
+aedn 1 rcx
 e asm.bits
 s
 EOF
@@ -268,17 +268,17 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=aeDn Thumb rejects ARM transition and an entry inside IT
+NAME=aedn Thumb rejects ARM transition and an entry inside IT
 FILE=hex://012008bf0220
 ARGS=-a arm -b 16
 CMDS=<<EOF
 ar r0=123
-aeDn 1 r0
-aeDn 1 r0 @ 4
-aeDn 1 r0 @ 2
-aeDn 1 r0 @ 4
+aedn 1 r0
+aedn 1 r0 @ 4
+aedn 1 r0 @ 2
+aedn 1 r0 @ 4
 ahb 32 @ 2
-aeDn 2 r0
+aedn 2 r0
 ar r0
 e asm.bits
 s
@@ -297,15 +297,15 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=aeDn respect ARM endianness alignment and short reads
+NAME=aedn respect ARM endianness alignment and short reads
 FILE=hex://e3a00007ffe3a00001
 ARGS=-a arm -b 32
 CMDS=<<EOF
 e cfg.bigendian=true
 ar r0=55
-aeDn 1 r0
-aeDn 1 r0 @ 5
-aeDn 1 r0 @ 8
+aedn 1 r0
+aedn 1 r0 @ 5
+aedn 1 r0 @ 8
 ar r0
 e cfg.bigendian
 e asm.bits
@@ -324,15 +324,15 @@ true
 EOF
 RUN
 
-NAME=aeD intern repeated nonlinear operands before expanding the product
+NAME=aed intern repeated nonlinear operands before expanding the product
 FILE=-
 ARGS=-a x86 -b 64
 CMDS=<<EOF
-aeD rax,rbx,*,rbx,rax,*,-
-aeD rax,rbx,*,rbx,rax,*,^
-aeD rax,0x8000000000000000,*,rax,0x7fffffffffffffff,*,-
-aeD rax,0xffffffffffffffff,*,rax,+
-aeD rax,rbx,&,0x2468,*,rbx,rax,^,0x1234,*,+,0x1234,rbx,rax,+,*,-
+aed rax,rbx,*,rbx,rax,*,-
+aed rax,rbx,*,rbx,rax,*,^
+aed rax,0x8000000000000000,*,rax,0x7fffffffffffffff,*,-
+aed rax,0xffffffffffffffff,*,rax,+
+aed rax,rbx,&,0x2468,*,rbx,rax,^,0x1234,*,+,0x1234,rbx,rax,+,*,-
 EOF
 EXPECT=<<EOF
 0x0
@@ -343,14 +343,14 @@ rax,0x0,-
 EOF
 RUN
 
-NAME=aeD defer independent pieces through a vanishing nonlinear operand
+NAME=aed defer independent pieces through a vanishing nonlinear operand
 FILE=-
 ARGS=-a x86 -b 64
 CMDS=<<EOF
-"aeD rax,rbx,3,*,rcx,0x30303030,&,&,|,1,rcx,rcx,1,+,*,&,+"
-aeD rax,rbx,0x55,^,+,rcx,rdx,3,*,&,^,0xaa,^
-aeD rax,0xff,&,rbx,0xff00,&,&
-"aeD 0xffffffffffffffff,rax,rbx,+,|"
+"aed rax,rbx,3,*,rcx,0x30303030,&,&,|,1,rcx,rcx,1,+,*,&,+"
+aed rax,rbx,0x55,^,+,rcx,rdx,3,*,&,^,0xaa,^
+aed rax,0xff,&,rbx,0xff00,&,&
+"aed 0xffffffffffffffff,rax,rbx,+,|"
 EOF
 EXPECT=<<EOF
 rax,rbx,0x3,*,rcx,0x30303030,&,&,|
@@ -360,12 +360,12 @@ rax,rbx,0x55,^,+,rcx,rdx,0x3,*,&,^,0xaa,^
 EOF
 RUN
 
-NAME=aeD rotate an entire recovered sum, then replay the result
+NAME=aed rotate an entire recovered sum, then replay the result
 FILE=-
 ARGS=-a x86 -b 64
 CMDS=<<EOF
-"aeD 13,rax,rbx,^,rax,rbx,&,2,*,+,>>,51,rax,rbx,+,<<,+"
-aeD 13,rax,rbx,+,ROR
+"aed 13,rax,rbx,^,rax,rbx,&,2,*,+,>>,51,rax,rbx,+,<<,+"
+aed 13,rax,rbx,+,ROR
 ar rax=0xffffffffffffffff
 ar rbx=2
 ae 13,rax,rbx,+,ROR
@@ -377,12 +377,12 @@ EXPECT=<<EOF
 EOF
 RUN
 
-NAME=aeD a masked test must preserve both outcomes
+NAME=aed a masked test must preserve both outcomes
 FILE=-
 ARGS=-a x86 -b 64
 CMDS=<<EOF
-"aeD 8,rax,>>,0xff,&,0x5a,^,!"
-aeD 0xdeadbeef,rax,0xdeadbeef,^,!,*,0xdeadbeef,^
+"aed 8,rax,>>,0xff,&,0x5a,^,!"
+aed 0xdeadbeef,rax,0xdeadbeef,^,!,*,0xdeadbeef,^
 ar rax=0xdeadbeef
 ae 0xdeadbeef,rax,0xdeadbeef,^,!,*,0xdeadbeef,^
 ae rax,0xdeadbeef,^,!,!,0xdeadbeef,*
@@ -400,15 +400,15 @@ rax,0xdeadbeef,^,!,!,0xdeadbeef,*
 EOF
 RUN
 
-NAME=aeD collect products modulo the ESIL word size
+NAME=aed collect products modulo the ESIL word size
 FILE=-
 ARGS=-a x86 -b 64
 CMDS=<<EOF
-aeD rax,rbx,*,rax,rcx,*,+
-aeD rax,rbx,*,rax,rcx,*,+,rax,rbx,rcx,+,*,-
-aeD rax,rbx,^,rcx,*,rax,rbx,&,rcx,*,2,*,+,rax,rbx,+,rcx,*,-
-aeD rax,rbx,*,0x8000000000000000,*,rax,rbx,*,0x8000000000000000,*,+
-aeD rax,rbx,*,rax,rcx,*,+,rax,rbx,rcx,+,*,-,1,+
+aed rax,rbx,*,rax,rcx,*,+
+aed rax,rbx,*,rax,rcx,*,+,rax,rbx,rcx,+,*,-
+aed rax,rbx,^,rcx,*,rax,rbx,&,rcx,*,2,*,+,rax,rbx,+,rcx,*,-
+aed rax,rbx,*,0x8000000000000000,*,rax,rbx,*,0x8000000000000000,*,+
+aed rax,rbx,*,rax,rcx,*,+,rax,rbx,rcx,+,*,-,1,+
 EOF
 EXPECT=<<EOF
 rax,rbx,rcx,+,*
@@ -419,14 +419,14 @@ rax,rbx,rcx,+,*
 EOF
 RUN
 
-NAME=aeD separate independent products but reject an unproved shared cut
+NAME=aed separate independent products but reject an unproved shared cut
 FILE=-
 ARGS=-a x86 -b 64
 CMDS=<<EOF
-aeD rax,rbx,*,rcx,rdx,*,^,rsi,+
-aeD rax,rbx,*,rbx,rdx,*,^,rsi,+
-aeD rax,rbx,*,rcx,rdx,*,^,rsi,+,rdi,+,r8,+
-aeD rax,rbx,*,rcx,rdx,*,^,rsi,+,rsi,-
+aed rax,rbx,*,rcx,rdx,*,^,rsi,+
+aed rax,rbx,*,rbx,rdx,*,^,rsi,+
+aed rax,rbx,*,rcx,rdx,*,^,rsi,+,rdi,+,r8,+
+aed rax,rbx,*,rcx,rdx,*,^,rsi,+,rsi,-
 EOF
 EXPECT_ERR=<<EOF
 ERROR: ESIL factor node limit reached
@@ -438,15 +438,15 @@ rax,rbx,*,rcx,rdx,*,^,0xffffffffffffffff,*
 EOF
 RUN
 
-NAME=aeD an odd product forces its factors odd only on the matching branch
+NAME=aed an odd product forces its factors odd only on the matching branch
 FILE=-
 ARGS=-a x86 -b 64
 CMDS=<<EOF
-aeD rax,rbx,*,3,^,!,rax,^
-aeD rax,rbx,*,3,^,!,rax,^,rax,-
-"aeD rax,rbx,*,3,^,!,rax,|"
-aeD rax,rbx,0xfc,&,*,2,^,!
-aeD rax,rbx,*,2,^,!,rax,^
+aed rax,rbx,*,3,^,!,rax,^
+aed rax,rbx,*,3,^,!,rax,^,rax,-
+"aed rax,rbx,*,3,^,!,rax,|"
+aed rax,rbx,0xfc,&,*,2,^,!
+aed rax,rbx,*,2,^,!,rax,^
 ar rax=3
 ar rbx=1
 ae rax,rbx,*,3,^,!,rax,^
@@ -476,13 +476,13 @@ rax
 EOF
 RUN
 
-NAME=aeD change the basis of weighted intersections under an outer sum
+NAME=aed change the basis of weighted intersections under an outer sum
 FILE=-
 ARGS=-a x86 -b 64
 CMDS=<<EOF
-"aeD rax,rbx,^,rax,+,rcx,rbx,|,+,rax,rcx,&,-,1,+"
-aeD rax,rbx,&,3,*,rbx,rax,^,6,*,+
-"aeD rax,rbx,|,3,*,rbx,rax,&,6,*,+"
+"aed rax,rbx,^,rax,+,rcx,rbx,|,+,rax,rcx,&,-,1,+"
+aed rax,rbx,&,3,*,rbx,rax,^,6,*,+
+"aed rax,rbx,|,3,*,rbx,rax,&,6,*,+"
 EOF
 EXPECT=<<EOF
 rbx,rcx,|,rax,rbx,^,rax,rcx,|,+,+,rcx,-,0x1,+

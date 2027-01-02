@@ -57,34 +57,34 @@ Undocumented JAM instructions (`hlt` in the disassembly) stop ESIL at the
 instruction and set `jam`. IRQ and NMI are ignored while `jam` is set. Reset
 clears `jam` and loads the reset vector.
 
-### Recover a register expression with `aeD`
+### Recover a register expression with `aed`
 
-`aeD expr` prints a side-effect-free ESIL expression for the same value.
+`aed expr` prints a side-effect-free ESIL expression for the same value.
 Inputs are symbolic, not the current register contents. Quote the command
 when using shell metacharacters such as `|` or `>`. For example, on x86-64:
 
 ```text
-[0x00000000]> aeD rax,rbx,^,rax,rbx,&,2,*,+
+[0x00000000]> aed rax,rbx,^,rax,rbx,&,2,*,+
 rax,rbx,+
-[0x00000000]> aeD rax,rax,1,+,*,1,&,!
+[0x00000000]> aed rax,rax,1,+,*,1,&,!
 0x1
-[0x00000000]> "aeD 31,rax,>>,rbx,^,31,rax,>>,rbx,&,2,*,+,0x12345,^"
+[0x00000000]> "aed 31,rax,>>,rbx,^,31,rax,>>,rbx,&,2,*,+,0x12345,^"
 31,rax,>>,rbx,+,0x12345,^
-[0x00000000]> aeD rax,rbx,*,rax,rcx,*,+
+[0x00000000]> aed rax,rbx,*,rax,rcx,*,+
 rax,rbx,rcx,+,*
-[0x00000000]> "aeD 8,rax,<<,56,rax,>>,+,0x123,^"
+[0x00000000]> "aed 8,rax,<<,56,rax,>>,+,0x123,^"
 56,rax,ROR,0x123,^
 ```
 
-`aeDn count reg` decodes 1 to 256 consecutive instructions at the current
+`aedn count reg` decodes 1 to 256 consecutive instructions at the current
 address. It expresses the final value of a written register in terms of
 the registers **before** the first instruction. For example, open
 `r2 -a x86 -b 64 hex://4889c14831d94821d84801c04801c1`:
 
 ```text
-[0x00000000]> aeDn 2 rcx
+[0x00000000]> aedn 2 rcx
 rax,rbx,^
-[0x00000000]> aeDn 5 rcx
+[0x00000000]> aedn 5 rcx
 rax,rbx,+
 ```
 
