@@ -1563,7 +1563,7 @@ static int pdu_print_until_opcode_json(RCore *core, ut64 addr, ut8 *buf, int len
 	int ret;
 	PJ *pj = r_core_pj_new (core);
 	pj_a (pj);
-	ret = r_core_print_disasm_json_ipi (core, addr, buf, len, 0, pj, opcode);
+	ret = r_core_print_disasm_json_ipi (core, addr, buf, len, 0, pj, opcode, false);
 	pj_end (pj);
 	r_cons_println (core->cons, pj_string (pj));
 	pj_free (pj);
@@ -1710,7 +1710,7 @@ static void cmd_pDj(RCore *core, const char *arg) {
 	ut8 *buf = malloc (bsize);
 	if (buf) {
 		r_io_read_at (core->io, core->addr, buf, bsize);
-		r_core_print_disasm_json_ipi (core, core->addr, buf, bsize, 0, pj, NULL);
+		r_core_print_disasm_json_ipi (core, core->addr, buf, bsize, 0, pj, NULL, false);
 		free (buf);
 	} else {
 		R_LOG_ERROR ("Cannot allocate %d byte(s)", bsize);
@@ -1739,7 +1739,7 @@ static void cmd_pdj(RCore *core, const char *arg, ut8 *block) {
 	}
 	PJ *pj = r_core_pj_new (core);
 	pj_a (pj);
-	r_core_print_disasm_json_ipi (core, core->addr, buf, buflen, nblines, pj, NULL);
+	r_core_print_disasm_json_ipi (core, core->addr, buf, buflen, nblines, pj, NULL, false);
 	pj_end (pj);
 	r_cons_println (core->cons, pj_string (pj));
 	pj_free (pj);
@@ -6110,7 +6110,7 @@ static void disasm_recursive(RCore *core, ut64 addr, int count, char type_print)
 		}
 		//	r_core_cmdf (core, "pD %d @ 0x%08"PFMT64x, aop.size, addr);
 		if (type_print == 'j') {
-			r_core_print_disasm_json_ipi (core, addr, buf, sizeof (buf), 1, pj, NULL);
+			r_core_print_disasm_json_ipi (core, addr, buf, sizeof (buf), 1, pj, NULL, false);
 		} else {
 			r_core_cmdf (core, "pd 1 @ 0x%08" PFMT64x, addr);
 		}
@@ -6170,7 +6170,7 @@ static void func_walk_blocks(RCore *core, RAnalFunction *f, char input, char typ
 			ut8 *buf = malloc (b->size);
 			if (buf) {
 				r_io_read_at (core->io, b->addr, buf, b->size);
-				r_core_print_disasm_json_ipi (core, b->addr, buf, b->size, 0, pj, NULL);
+				r_core_print_disasm_json_ipi (core, b->addr, buf, b->size, 0, pj, NULL, false);
 				free (buf);
 			} else {
 				R_LOG_ERROR ("Cannot allocate %" PFMT64u " byte(s)", b->size);
@@ -7627,7 +7627,7 @@ static int cmd_pd(RCore *core, const char *input, int len, int l, ut8 *block) {
 					if (input[2] == 'j') {
 						PJ *pj = r_core_pj_new (core);
 						pj_a (pj);
-						r_core_print_disasm_json_ipi (core, b->addr, block, b->size, 0, pj, NULL);
+						r_core_print_disasm_json_ipi (core, b->addr, block, b->size, 0, pj, NULL, false);
 						pj_end (pj);
 						r_cons_printf (core->cons, "%s\n", pj_string (pj));
 						pj_free (pj);
@@ -7724,7 +7724,7 @@ static int cmd_pd(RCore *core, const char *input, int len, int l, ut8 *block) {
 						ut8 *buf = malloc (b->size);
 						if (buf) {
 							r_io_read_at (core->io, b->addr, buf, b->size);
-							r_core_print_disasm_json_ipi (core, b->addr, buf, b->size, 0, pj, NULL);
+							r_core_print_disasm_json_ipi (core, b->addr, buf, b->size, 0, pj, NULL, false);
 							free (buf);
 						} else {
 							R_LOG_ERROR ("Cannot allocate %" PFMT64u " byte(s)", b->size);

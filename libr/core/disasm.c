@@ -8427,7 +8427,7 @@ static void json_flags_comment_refs(RCore *core, PJ *pj, ut64 at) {
 }
 
 /* Disassemble `nb_opcodes` instructions, or bytes if `nb_bytes` is enabled (as JSON) */
-R_IPI int r_core_print_disasm_json_ipi(RCore *core, ut64 addr, ut8 *buf, int nb_bytes, int nb_opcodes, PJ *pj, const void *pdu_condition) {
+R_IPI int r_core_print_disasm_json_ipi(RCore *core, ut64 addr, ut8 *buf, int nb_bytes, int nb_opcodes, PJ *pj, const void *pdu_condition, bool detailed) {
 	RDisasmState *ds;
 	RAnalFunction *f;
 	int i, j, k, line;
@@ -8487,6 +8487,10 @@ R_IPI int r_core_print_disasm_json_ipi(RCore *core, ut64 addr, ut8 *buf, int nb_
 	// j = number of instructions
 	// k = delta from addr
 	ds = ds_init (core, true);
+	if (detailed) {
+		ds->decode_mask &= ~R_ARCH_OP_MASK_VAL;
+		ds->decode_mask |= r_core_anal_op_json_mask (core->anal->arch->session);
+	}
 	bool result = false;
 
 	r_cons_break_push (core->cons, NULL, NULL);
@@ -8661,7 +8665,9 @@ R_IPI int r_core_print_disasm_json_ipi(RCore *core, ut64 addr, ut8 *buf, int nb_
 		if (ds->analop.val != UT64_MAX) {
 			pj_kn (pj, "val", ds->analop.val);
 		}
-		if (ds->analop.vliw < 0 && r_strbuf_length (&ds->analop.opex)) {
+		if (detailed) {
+			r_core_anal_op_detail_json (pj, &ds->analop, opstr);
+		} else if (ds->analop.vliw < 0 && r_strbuf_length (&ds->analop.opex)) {
 			pj_k (pj, "opex");
 			pj_j (pj, r_strbuf_get (&ds->analop.opex));
 		}
@@ -9252,7 +9258,7 @@ R_API int r_core_disasm_pde(RCore *core, int nb_opcodes, int mode) {
 			if (block_instr) {
 				switch (mode) {
 				case R_MODE_JSON:
-					r_core_print_disasm_json_ipi (core, block_start, buf, block_sz, block_instr, pj, NULL);
+					r_core_print_disasm_json_ipi (core, block_start, buf, block_sz, block_instr, pj, NULL, false);
 					break;
 				case R_MODE_SIMPLE:
 					r_core_disasm_pdi_with_buf (core, block_start, buf, -1, block_sz, 0);

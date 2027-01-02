@@ -69,6 +69,8 @@ typedef struct r_core_priv_t {
 } RCorePriv;
 
 // Function-scoped map of block addresses to owned RStrBuf values; release with ht_up_free.
+R_IPI ut32 r_core_anal_op_json_mask(RArchSession *session);
+R_IPI void r_core_anal_op_detail_json(PJ *pj, RAnalOp *op, const char *opcode);
 R_IPI HtUP *r_core_pdc_blocks(RCore *core, RAnalFunction *fcn);
 R_VEC_TYPE_WITH_FINI (RVecDisasmOp, RAnalOp, r_anal_op_fini);
 

@@ -402,3 +402,49 @@ EXPECT=<<EOF
 Courier
 EOF
 RUN
+
+NAME=agfj+ includes instruction details only when requested
+FILE=hex://9039c80f4fc10f9fc0c3
+ARGS=-n -a x86 -b 64
+CMDS=<<EOF
+af @ 1
+agfj+ 1~{0.blocks[0].ops[1].mnemonic}
+agfj+ 1~{0.blocks[0].ops[1].cond}
+agfj+ 1~{0.blocks[0].ops[1].opex.operands[1].value}
+agfj+ 1~{0.blocks[0].ops[1].regs_read}
+agfj+ 1~{0.blocks[0].ops[1].regs_write}
+agfj+ 1~{0.blocks[0].ops[2].delay}
+agfj 1~{}~?opex
+pdj 4 @ 1~{}~?regs_read
+EOF
+EXPECT=<<EOF
+cmovg
+gt
+ecx
+["rflags","eax","ecx"]
+["eax"]
+0
+0
+0
+EOF
+RUN
+
+NAME=agfj+ preserves arm64 branch and condition information
+FILE=hex://1f0001eb40000054c0035fd6c0035fd6
+ARGS=-n -a arm -b 64
+CMDS=<<EOF
+af
+agfj+~{0.blocks[0].ops[0].regs_read}
+agfj+~{0.blocks[0].ops[1].cond}
+agfj+~{0.blocks[0].ops[1].opex.cc}
+agfj+~{0.blocks[0].jump}
+agfj+~{0.blocks[0].fail}
+EOF
+EXPECT=<<EOF
+["x0","x1"]
+eq
+eq
+12
+8
+EOF
+RUN

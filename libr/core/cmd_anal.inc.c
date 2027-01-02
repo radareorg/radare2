@@ -977,6 +977,7 @@ static RCoreHelpMessage help_msg_ag = {
 	"agd", "[format] [fcn addr]", "diff graph",
 	"agD", "[format]", "function dom graph",
 	"agf", "[format]", "basic blocks function graph",
+	"agfj+", " [addr]", "JSON function graph with aoj operands, register accesses and conditions",
 	"agi", "[format]", "imports graph",
 	"agr", "[format]", "references graph",
 	"agR", "[format]", "global references graph",
@@ -3008,6 +3009,94 @@ static void op_regs_tojson(PJ *pj, RList *access, const char *key, int perm) {
 	pj_end (pj);
 }
 
+static char *op_mnemonic(const RAnalOp *op, const char *opcode) {
+	const char *space = strchr (opcode, ' ');
+	if (op->prefix && space) {
+		opcode = space + 1;
+		space = strchr (opcode, ' ');
+	}
+	return space? r_str_ndup (opcode, space - opcode): strdup (opcode);
+}
+
+static void op_access_json(PJ *pj, RAnalOp *op) {
+	if (op->access) {
+		op_regs_tojson (pj, op->access, "regs_read", R_PERM_R);
+		op_regs_tojson (pj, op->access, "regs_write", R_PERM_W);
+	}
+	if (RVecRArchValue_length (&op->srcs) > 0) {
+		pj_ka (pj, "srcs");
+		RAnalValue *val;
+		R_VEC_FOREACH (&op->srcs, val) {
+			val_tojson (pj, val);
+		}
+		pj_end (pj);
+	}
+
+	if (RVecRArchValue_length (&op->dsts) > 0) {
+		pj_ka (pj, "dsts");
+		RAnalValue *val;
+		R_VEC_FOREACH (&op->dsts, val) {
+			val_tojson (pj, val);
+		}
+		pj_end (pj);
+	}
+}
+
+static void op_encoding_json(PJ *pj, RAnalOp *op) {
+	pj_kb (pj, "sign", op->sign);
+	if (op->prefix > 0) {
+		pj_kn (pj, "prefix", op->prefix);
+	}
+	pj_ki (pj, "id", op->id);
+	if (op->vliw > 0) {
+		pj_ki (pj, "vliw", op->vliw);
+	}
+	const char *opexstr = R_STRBUF_SAFEGET (&op->opex);
+	if (R_STR_ISNOTEMPTY (opexstr)) {
+		pj_k (pj, "opex");
+		pj_j (pj, opexstr);
+	}
+}
+
+static void op_effects_json(PJ *pj, RAnalOp *op) {
+	if (op->tlocal) {
+		pj_kb (pj, "tlocal", true);
+	}
+	pj_ki (pj, "cycles", op->cycles);
+	pj_ki (pj, "failcycles", op->failcycles);
+	pj_ki (pj, "delay", op->delay);
+	const char *p1 = r_anal_stackop_tostring (op->stackop);
+	if (strcmp (p1, "null")) {
+		pj_ks (pj, "stack", p1);
+	}
+	if (op->ptrsize) {
+		pj_kn (pj, "ptrsize", op->ptrsize);
+	}
+	pj_kN (pj, "stackptr", op->stackptr);
+	if (op->direction != 0) {
+		pj_ks (pj, "direction", r_anal_op_direction_tostring (op));
+	}
+	const char *arg = (op->type & R_ANAL_OP_TYPE_COND)
+		? r_anal_cond_type_tostring (op->cond): NULL;
+	if (arg) {
+		pj_ks (pj, "cond", arg);
+	}
+}
+
+R_IPI ut32 r_core_anal_op_json_mask(RArchSession *session) {
+	const bool values = session && session->plugin && !strcmp (session->plugin->meta.name, "bpf.mr");
+	return R_ARCH_OP_MASK_OPEX | (values? R_ARCH_OP_MASK_VAL: 0);
+}
+
+R_IPI void r_core_anal_op_detail_json(PJ *pj, RAnalOp *op, const char *opcode) {
+	op_access_json (pj, op);
+	char *mnemonic = op_mnemonic (op, opcode);
+	pj_ks (pj, "mnemonic", mnemonic);
+	free (mnemonic);
+	op_encoding_json (pj, op);
+	op_effects_json (pj, op);
+}
+
 static void mw2(void *null, ut64 addr, const ut8 *old, const ut8 *buf, int len) {
 	R_LOG_INFO ("WRITE 0x%08"PFMT64x" %d", addr, len);
 }
@@ -3054,7 +3143,6 @@ static void core_anal_bytes(RCore *core, const ut8 *buf, int len, int nops, int 
 	int ret, i, j, idx, size;
 	const char *color = "";
 	const char *esilstr;
-	const char *opexstr;
 	RAnalHint *hint;
 	RAnalOp op = {0};
 	ut64 addr;
@@ -3069,9 +3157,9 @@ static void core_anal_bytes(RCore *core, const ut8 *buf, int len, int nops, int 
 	}
 	const bool smart_mask = r_config_get_b (core->config, "anal.mask");
 	const bool stateful = core->anal->opt.stateful;
-	const bool operand_values = fmt == 'j' && session->plugin && !strcmp (session->plugin->meta.name, "bpf.mr");
-	const ut32 opmask = R_ARCH_OP_MASK_ESIL | R_ARCH_OP_MASK_OPEX | R_ARCH_OP_MASK_HINT | R_ARCH_OP_MASK_DISASM
-		| (operand_values? R_ARCH_OP_MASK_VAL: 0) | (stateful? R_ARCH_OP_MASK_STATEFUL: 0);
+	const ut32 opmask = R_ARCH_OP_MASK_ESIL | R_ARCH_OP_MASK_HINT | R_ARCH_OP_MASK_DISASM
+		| (fmt == 'j'? r_core_anal_op_json_mask (session): R_ARCH_OP_MASK_OPEX)
+		| (stateful? R_ARCH_OP_MASK_STATEFUL: 0);
 	if (stateful) {
 		r_arch_session_reset (session);
 	}
@@ -3087,21 +3175,7 @@ static void core_anal_bytes(RCore *core, const ut8 *buf, int len, int nops, int 
 			opcode = strdup (r_str_get (op.mnemonic));
 		}
 		esilstr = R_STRBUF_SAFEGET (&op.esil);
-		opexstr = R_STRBUF_SAFEGET (&op.opex);
-		char *mnem = strdup (r_str_get (opcode));
-		char *sp = strchr (mnem, ' ');
-		if (sp) {
-			*sp = 0;
-			if (op.prefix) {
-				char *arg = strdup (sp + 1);
-				char *sp = strchr (arg, ' ');
-				if (sp) {
-					*sp = 0;
-				}
-				free (mnem);
-				mnem = arg;
-			}
-		}
+		char *mnem = op_mnemonic (&op, opcode);
 		if (ret < 1) {
 			ret = R_MAX (1, op.size);
 		}
@@ -3193,28 +3267,7 @@ static void core_anal_bytes(RCore *core, const ut8 *buf, int len, int nops, int 
 			}
 			free (strsub);
 
-			if (op.access) {
-				op_regs_tojson (pj, op.access, "regs_read", R_PERM_R);
-				op_regs_tojson (pj, op.access, "regs_write", R_PERM_W);
-			}
-			if (RVecRArchValue_length (&op.srcs) > 0) {
-				pj_ka (pj, "srcs");
-				RAnalValue *val;
-				R_VEC_FOREACH (&op.srcs, val) {
-					val_tojson (pj, val);
-				}
-				pj_end (pj);
-			}
-
-			if (RVecRArchValue_length (&op.dsts) > 0) {
-				pj_ka (pj, "dsts");
-				RAnalValue *val;
-				R_VEC_FOREACH (&op.dsts, val) {
-					val_tojson (pj, val);
-				}
-				pj_end (pj);
-			}
-
+			op_access_json (pj, &op);
 			pj_ks (pj, "mnemonic", mnem);
 			if (smart_mask) {
 				char *maskstr = r_core_cmd_strf (core, "aobm@0x%08"PFMT64x, op.addr);
@@ -3251,18 +3304,7 @@ static void core_anal_bytes(RCore *core, const ut8 *buf, int len, int nops, int 
 				pj_ki (pj, "immbase", hint->immbase);
 				pj_ki (pj, "nword", hint->nword);
 			}
-			pj_kb (pj, "sign", op.sign);
-			if (op.prefix > 0) {
-				pj_kn (pj, "prefix", op.prefix);
-			}
-			pj_ki (pj, "id", op.id);
-			if (op.vliw > 0) {
-				pj_ki (pj, "vliw", op.vliw);
-			}
-			if (opexstr && *opexstr) {
-				pj_k (pj, "opex");
-				pj_j (pj, opexstr);
-			}
+			op_encoding_json (pj, &op);
 			pj_kn (pj, "addr", core->addr + idx);
 			{
 				char *bytes = r_hex_bin2strdup (buf + idx, R_MAX (R_MIN (size, len - idx), 0));
@@ -3303,28 +3345,7 @@ static void core_anal_bytes(RCore *core, const ut8 *buf, int len, int nops, int 
 			if (op.refptr != -1 && op.refptr > 0) {
 				pj_ki (pj, "refptr", op.refptr);
 			}
-			if (op.tlocal) {
-				pj_kb (pj, "tlocal", true);
-			}
-			pj_ki (pj, "cycles", op.cycles);
-			pj_ki (pj, "failcycles", op.failcycles);
-			pj_ki (pj, "delay", op.delay);
-			const char *p1 = r_anal_stackop_tostring (op.stackop);
-			if (strcmp (p1, "null")) {
-				pj_ks (pj, "stack", p1);
-			}
-			if (op.ptrsize) {
-				pj_kn (pj, "ptrsize", op.ptrsize);
-			}
-			pj_kN (pj, "stackptr", op.stackptr);
-			if (op.direction != 0) {
-				pj_ks (pj, "direction", r_anal_op_direction_tostring (&op));
-			}
-			const char *arg = (op.type & R_ANAL_OP_TYPE_COND)
-				? r_anal_cond_type_tostring (op.cond): NULL;
-			if (arg) {
-				pj_ks (pj, "cond", arg);
-			}
+			op_effects_json (pj, &op);
 			pj_ks (pj, "family", r_anal_op_family_tostring (op.family));
 			pj_end (pj);
 			core->rasm->parse->subrel_addr = osubreladdr;
@@ -3450,12 +3471,6 @@ static void core_anal_bytes(RCore *core, const ut8 *buf, int len, int nops, int 
 			if (op.vliw > 0) {
 				printline ("vliw", "%d\n", op.vliw);
 			}
-#if 0
-// no opex here to avoid lot of tests broken..and having json in here is not much useful imho
-			if (R_STR_ISNOTEMPTY (opexstr)) {
-				printline ("opex", "%s\n", opexstr);
-			}
-#endif
 			printline ("bytes", "%s", "");
 			int minsz = R_MIN (len - idx, size);
 			minsz = R_MAX (minsz, 0);
@@ -14454,9 +14469,12 @@ static void cmd_anal_graph(RCore *core, const char *input) {
 					R_CORE_ANAL_GRAPHBODY);
 			}
 			break;
-		case 'j': // "agfj"
-			r_core_anal_graph (core, r_num_math (core->num, input + 2), R_CORE_ANAL_JSON);
+		case 'j': { // "agfj" "agfj+"
+			const bool detailed = input[2] == '+';
+			const int opts = R_CORE_ANAL_JSON | (detailed? R_CORE_ANAL_JSON_DETAIL: 0);
+			r_core_anal_graph (core, r_num_math (core->num, input + (detailed? 3: 2)), opts);
 			break;
+		}
 		case 'J': { // "agfJ"
 			// Honor asm.graph=false in json as well
 			RConfigHold *hc = r_config_hold_new (core->config);
