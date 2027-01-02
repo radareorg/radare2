@@ -1262,6 +1262,15 @@ bins/elf/analysis/hello-linux-x86_64: 0x00000010-0x00000019 md5: b2751074461e5fb
 EOF
 RUN
 
+NAME=rahash2 -b hashes the whole file with crc32 and entropy
+FILE=malloc://512
+CMDS=!rahash2 -a crc32,entropy -b 512 bins/elf/analysis/hello-linux-x86_64
+EXPECT=<<EOF
+bins/elf/analysis/hello-linux-x86_64: 0x00000000-0x00001a35 entropy: 3.27819072
+bins/elf/analysis/hello-linux-x86_64: 0x00000000-0x00001a35 crc32: b382af65
+EOF
+RUN
+
 NAME=rahash2 file size that does not fit in the block size
 FILE=malloc://512
 CMDS=<<EOF
