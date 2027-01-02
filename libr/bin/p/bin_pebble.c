@@ -35,7 +35,7 @@ typedef struct  {
 	ut32 icon_resource_id;        //!< Resource ID within this app's bank to use as a 32x32 icon
 	ut32 sym_table_addr;          //!< The system will poke the sdk's symbol table address into this field on load
 	ut32 flags;                   //!< Bitwise OR of PebbleAppFlags
-	ut32 reloc_list_start;        //!< The offset of the address relocation list
+	ut32 reloc_list_start;        //!< The offset of the address relocation list (only before 9.0)
 	ut32 num_reloc_entries;       //!< The number of entries in the address relocation list
 	ut8 uuid[16];
 }) PebbleAppInfo;
@@ -85,8 +85,13 @@ static bool read_pebble_app_info(RBuffer *b, PebbleAppInfo *pai) {
 	p += sizeof (ut32);
 	pai->flags = r_read_le32 (p);
 	p += sizeof (ut32);
-	pai->reloc_list_start = r_read_le32 (p);
-	p += sizeof (ut32);
+	if (pai->struct_version.major < 9) {
+		pai->reloc_list_start = r_read_le32 (p);
+		p += sizeof (ut32);
+	} else {
+		// since 9.0 the relocs follow the image and this field is gone
+		pai->reloc_list_start = pai->size;
+	}
 	pai->num_reloc_entries = r_read_le32 (p);
 	p += sizeof (ut32);
 	memcpy (pai->uuid, p, sizeof (pai->uuid));
@@ -241,7 +246,6 @@ static bool sections_vec(RBinFile *bf) {
 		ptr->add = true;
 		return true;
 	}
-	ut64 textsize = UT64_MAX;
 	RBinSection *ptr = NULL;
 	PebbleAppInfo pai = {{0}};
 	if (!read_pebble_app_info (bf->buf, &pai)) {
@@ -250,7 +254,7 @@ static bool sections_vec(RBinFile *bf) {
 	}
 	RVecRBinSection_clear (&bf->bo->sections_vec);
 	// TODO: load all relocs
-	ut64 sz = pai.num_reloc_entries * sizeof (ut32);
+	ut64 sz = (ut64)pai.num_reloc_entries * sizeof (ut32);
 	ut64 ss = pai.reloc_list_start;
 	if (ss < r_buf_size (bf->buf)) {
 		ptr = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
@@ -263,10 +267,6 @@ static bool sections_vec(RBinFile *bf) {
 		ptr->vsize = ptr->size = sz;
 		ptr->perm = R_PERM_RWX;
 		ptr->add = true;
-		const ut64 vaddr = ptr->vaddr;
-		if (vaddr < textsize) {
-			textsize = vaddr;
-		}
 	}
 
 	// imho this must be a symbol
@@ -276,15 +276,13 @@ static bool sections_vec(RBinFile *bf) {
 	ptr->vaddr = ptr->paddr = pai.sym_table_addr;
 	ptr->perm = R_PERM_R;
 	ptr->add = true;
-	const ut64 symtab_vaddr = ptr->vaddr;
-	if (symtab_vaddr < textsize) {
-		textsize = symtab_vaddr;
-	}
 
+	const ut64 text_paddr = 0x80;
+	const ut64 text_end = R_MIN (pai.size, r_buf_size (bf->buf));
 	ptr = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
 	ptr->name = strdup ("text");
-	ptr->vaddr = ptr->paddr = 0x80;
-	ptr->vsize = ptr->size = textsize - ptr->paddr;
+	ptr->vaddr = ptr->paddr = text_paddr;
+	ptr->vsize = ptr->size = text_end > text_paddr? text_end - text_paddr: 0;
 	ptr->perm = R_PERM_RWX;
 	ptr->add = true;
 

@@ -213,6 +213,7 @@ struct dex_debug_local_t {
 R_IPI char* r_bin_dex_get_version(RBinDexObj * bin);
 R_IPI void r_bin_dex_free(RBinDexObj *bin);
 R_IPI RBinDexObj *r_bin_dex_new_buf(RBuffer *buf, bool verbose);
+R_IPI char *r_bin_dex_read_string(RBinDexObj *dex, ut64 addr, ut64 len, bool strict, ut32 *size);
 R_IPI RBinDexStr *r_bin_dex_get_strings(RBinDexObj *bin);
 
 #endif

@@ -21,7 +21,7 @@ CMDS=<<EOF
 om
 EOF
 EXPECT=<<EOF
-* 2 fd: 3 +0x00000000 0x00000000 - 0x000000d7 r-x rwx fmap.relocs
+* 2 fd: 3 +0x00000080 0x00000080 - 0x000000d7 r-x rwx fmap.text
 - 1 fd: 3 +0x00000000 0x00000000 - 0x0000007b r-- r-- fmap.header
 EOF
 RUN
@@ -60,5 +60,31 @@ EXPECT=<<EOF
 'e file.type=ACME_?e PWNED_
 ACME_?e PWNED_
 SAFE
+EOF
+RUN
+
+NAME=Pebble: zero reloc and symtab offsets do not end text
+FILE=malloc://128
+CMDS=<<EOF
+wx 50424c415050 @ 0x0
+wx 80 @ 0x10
+obf
+iS,name/eq/text,name/cols/paddr/size,:quiet
+EOF
+EXPECT=<<EOF
+text 0x00000080 0x0
+EOF
+RUN
+
+NAME=Pebble: relocs follow the image since struct version 9.0
+FILE=bins/pebble/pebble-app.bin
+CMDS=<<EOF
+iS,name/cols/paddr/size,:quiet
+EOF
+EXPECT=<<EOF
+relocs 0x00001bac 0xb8
+symtab 0x00000094 0x0
+text   0x00000080 0x1b2c
+header 0x00000000 0x7c
 EOF
 RUN

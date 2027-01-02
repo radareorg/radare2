@@ -1,0 +1,52 @@
+NAME=fs: squashfs smaller than the other signature offsets
+FILE=malloc://2048
+CMDS=<<EOF
+wx 68737173 @ 0
+obf
+i~^class
+i~^bintype
+EOF
+EXPECT=<<EOF
+class    squashfs
+bintype  fs
+EOF
+RUN
+
+NAME=fs: small ext2 image
+FILE=malloc://102400
+CMDS=<<EOF
+wx 64000000 @ 0x404
+wx 53ef @ 0x438
+obf
+i~^class
+i~^bintype
+EOF
+EXPECT=<<EOF
+class    ext2
+bintype  fs
+EOF
+RUN
+
+NAME=fs: ext2 magic without a valid superblock
+FILE=malloc://262144
+CMDS=<<EOF
+wx 53ef @ 0x438
+obf
+i~^bintype
+EOF
+EXPECT=<<EOF
+EOF
+RUN
+
+NAME=fs: truncated ext2 image
+FILE=malloc://4096
+CMDS=<<EOF
+wx 00040000 @ 0x404
+wx 53ef @ 0x438
+obf
+i~^class
+EOF
+EXPECT=<<EOF
+class    ext2
+EOF
+RUN

@@ -147,6 +147,8 @@ static RBinInfo *info(RBinFile *bf) {
 			break;
 		case MDMP_PROCESSOR_ARCHITECTURE_ARM:
 			ret->machine = strdup ("ARM");
+			ret->arch = strdup ("arm");
+			ret->bits = 32;
 			ret->big_endian = false;
 			break;
 		case MDMP_PROCESSOR_ARCHITECTURE_IA64:
@@ -408,8 +410,9 @@ static RList *mem(RBinFile *bf) {
 	** mash it into the name field, but without enumeration for now  */
 	r_list_foreach (obj->streams.memories, it, module) {
 		ptr = R_NEW0 (RBinMem);
+		location = &(module->memory);
 		ptr->addr = module->start_of_memory_range;
-		ptr->size = location? location->data_size: 0;
+		ptr->size = location->data_size;
 		ptr->perms = r_bin_mdmp_get_perm (obj, ptr->addr);
 
 		/* [1] */
@@ -419,7 +422,6 @@ static RList *mem(RBinFile *bf) {
 			type = mem_info->type;
 			a_protect = mem_info->allocation_protect;
 		}
-		location = &(module->memory);
 		ptr->name = r_str_newf ("paddr=0x%08"PFMT32x" state=0x%08"PFMT64x
 					" type=0x%08"PFMT64x" allocation_protect=0x%08"PFMT64x" Memory_Section",
 					location->rva, state, type, a_protect);

@@ -109,3 +109,14 @@ EXPECT=<<EOF
 0
 EOF
 RUN
+
+NAME=ELF DT_RELA section name without section headers
+FILE=bins/elf/x86_64-noshdr-jmpslot
+CMDS=<<EOF
+iS~.rel[8]
+EOF
+EXPECT=<<EOF
+.rela.plt
+.rela.dyn
+EOF
+RUN

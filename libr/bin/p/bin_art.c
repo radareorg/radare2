@@ -153,19 +153,16 @@ static bool sections_vec(RBinFile *bf) {
 
 	ptr = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
 	ptr->name = strdup ("oat");
-	ptr->paddr = art.bitmap_offset;
 	ptr->vaddr = art.oat_file_begin;
-	ptr->size = art.oat_file_end - art.oat_file_begin;
-	ptr->vsize = ptr->size;
+	// oat_* are memory addresses of the separate .oat file, not bytes of this one
+	ptr->vsize = art.oat_file_end > art.oat_file_begin? art.oat_file_end - art.oat_file_begin: 0;
 	ptr->perm = R_PERM_RX;
 	ptr->add = true;
 
 	ptr = RVecRBinSection_emplace_back (&bf->bo->sections_vec);
 	ptr->name = strdup ("oat_data");
-	ptr->paddr = art.bitmap_offset;
 	ptr->vaddr = art.oat_data_begin;
-	ptr->size = art.oat_data_end - art.oat_data_begin;
-	ptr->vsize = ptr->size;
+	ptr->vsize = art.oat_data_end > art.oat_data_begin? art.oat_data_end - art.oat_data_begin: 0;
 	ptr->perm = R_PERM_R;
 	ptr->add = true;
 

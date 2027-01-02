@@ -4,6 +4,13 @@
 #include <r_fs.h>
 #include "../../fs/p/fs_fat.h"
 
+// the two byte magic alone matches too often
+static bool ext2_valid(RBuffer *b) {
+	const ut32 blocks = r_buf_read_le32_at (b, 0x404);
+	const ut32 log_block_size = r_buf_read_le32_at (b, 0x418);
+	return blocks && blocks != UT32_MAX && log_block_size <= 6;
+}
+
 static char *fsname(RBuffer *b) {
 	ut8 buf[1024];
 	int i, j;
@@ -18,27 +25,21 @@ static char *fsname(RBuffer *b) {
 			break;
 		}
 
-		if (r_buf_read_at (b, f->bufoff, buf, sizeof (buf)) != sizeof (buf)) {
-			break;
+		size_t min = R_MIN (f->buflen, sizeof (buf));
+		if (!min || r_buf_read_at (b, f->bufoff, buf, min) != min || memcmp (buf, f->buf, min)) {
+			continue;
 		}
-		if (f->buflen > 0) {
-			size_t min = R_MIN (f->buflen, sizeof (buf));
-			if (!memcmp (buf, f->buf, min)) {
-				bool ret = true;
-				min = R_MIN (f->bytelen, sizeof (buf));
-				if (r_buf_read_at (b, f->byteoff, buf, min) != min) {
-					break;
-				}
-				for (j = 0; j < min; j++) {
-					if (buf[j] != f->byte) {
-						ret = false;
-						break;
-					}
-				}
-				if (ret) {
-					return strdup (f->name);
-				}
-			}
+		if (!strcmp (f->name, "ext2") && !ext2_valid (b)) {
+			continue;
+		}
+		min = R_MIN (f->bytelen, sizeof (buf));
+		if (r_buf_read_at (b, f->byteoff, buf, min) != min) {
+			continue;
+		}
+		for (j = 0; j < min && buf[j] == f->byte; j++) {
+		}
+		if (j == min) {
+			return strdup (f->name);
 		}
 	}
 	return NULL;

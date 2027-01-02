@@ -19,6 +19,45 @@ R_IPI char* r_bin_dex_get_version(RBinDexObj *bin) {
 	return NULL;
 }
 
+// len counts UTF-16 units, each one takes from 1 to 3 bytes of MUTF-8
+R_IPI char *r_bin_dex_read_string(RBinDexObj *dex, ut64 addr, ut64 len, bool strict, ut32 *size) {
+	char *str = NULL;
+	ut64 units = 0;
+	ut64 n = 0;
+	while (n <= len * 3) {
+		const ut64 end = n + len - units + 1;
+		if (addr + end > dex->size) {
+			break;
+		}
+		char *tmp = realloc (str, end);
+		if (!tmp) {
+			break;
+		}
+		str = tmp;
+		const st64 left = end - n;
+		if (r_buf_read_at (dex->b, addr + n, (ut8 *)str + n, left) != left) {
+			break;
+		}
+		for (; n < end && str[n]; n++) {
+			if ((str[n] & 0xc0) != 0x80 && units++ == len) {
+				break;
+			}
+		}
+		if (n < end) {
+			if (strict && units != len) {
+				break;
+			}
+			str[n] = 0;
+			if (size) {
+				*size = n;
+			}
+			return str;
+		}
+	}
+	free (str);
+	return NULL;
+}
+
 static char *getstr(RBinDexObj *bin, ut64 idx) {
 	if (idx >= bin->header.strings_size) {
 		return NULL;
@@ -38,14 +77,7 @@ static char *getstr(RBinDexObj *bin, ut64 idx) {
 	if (error || len >= bin->size) {
 		return NULL;
 	}
-	ut8 *ptr = (ut8 *)r_buf_get_string (bin->b, (ut64)sidx + uleblen);
-	if (ptr) {
-		if (len != r_utf8_strlen (ptr)) {
-			free (ptr);
-			return NULL;
-		}
-	}
-	return (char *)ptr;
+	return r_bin_dex_read_string (bin, (ut64)sidx + uleblen, len, true, NULL);
 }
 
 static char *className(RBinDexObj *dex, ut64 idx) {

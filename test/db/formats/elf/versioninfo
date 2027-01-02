@@ -129,3 +129,46 @@ EXPECT=<<EOF
 512
 EOF
 RUN
+
+NAME=ELF version definitions up to the last entry
+FILE=bins/elf/ld-2.31.so
+CMDS=<<EOF
+k bin/cur/info/versioninfo/verdef0/verdef0/*~vda_name
+k bin/cur/info/versioninfo/verdef0/verdef1/*~vda_name
+EOF
+EXPECT=<<EOF
+vda_name=ld-linux-x86-64.so.2
+vda_name=GLIBC_2.2.5
+EOF
+RUN
+
+NAME=ELF version definitions of a big endian library
+FILE=bins/elf/ppc64v1-libz.so
+CMDS=<<EOF
+k bin/cur/info/versioninfo/verdef0/verdef0/*~vd_,vda_name
+k bin/cur/info/versioninfo/verdef0/verdef14/*~vd_,vda_name
+k bin/cur/info/versioninfo/verdef0/verdef14/parent0/*~vda_name
+EOF
+EXPECT=<<EOF
+vd_cnt=0x1
+vd_ndx=0x1
+vd_version=0x1
+vda_name=libz.so.1
+vd_cnt=0x2
+vd_ndx=0xf
+vd_version=0x1
+vda_name=ZLIB_1.2.12
+vda_name=ZLIB_1.2.9
+EOF
+RUN
+
+NAME=ELF version definitions of a 32 bit library
+FILE=bins/elf/jni/jniO0-x86
+CMDS=k bin/cur/info/versioninfo/verdef0/verdef0/*~vd_,vda_name
+EXPECT=<<EOF
+vd_cnt=0x1
+vd_ndx=0x1
+vd_version=0x1
+vda_name=jniO0
+EOF
+RUN
