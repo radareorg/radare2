@@ -113,9 +113,6 @@ static bool rot_set_key(RMutaSession *ms, const ut8 *key, int keylen, int mode, 
 		ms->data = state;
 	}
 	ms->flag = direction;
-	if (type == R_ROT_TYPE_ROT) {
-		ms->flag = direction == R_MUTA_OP_ENCRYPT;
-	}
 	return rot_init (state, key, keylen, type);
 }
 

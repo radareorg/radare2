@@ -152,6 +152,21 @@ helloworldhelloworld
 EOF
 RUN
 
+NAME=woE woD rot
+FILE=malloc://512
+CMDS=<<EOF
+w Hello, World
+woE rot s:3
+ps
+woD rot s:3
+ps
+EOF
+EXPECT=<<EOF
+Khoor, Zruog
+Hello, World
+EOF
+RUN
+
 NAME=woE woD blowfish
 FILE=malloc://512
 CMDS=<<EOF
