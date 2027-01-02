@@ -87,21 +87,23 @@ static inline const Decision *node(const Factor *f, ut32 edge) {
 // Stop the optional bit-level search once a complete word proof is cheaper.
 static const char prefer_word[] = "Word proof available";
 
+static int factor_error(Factor *f, const char *error) {
+	f->error = error;
+	return 0;
+}
+
 static bool grow_graph(Factor *f) {
 	if (f->have_word && f->capacity >= 4096) {
-		f->error = prefer_word;
-		return false;
+		return factor_error (f, prefer_word);
 	}
 	ut32 capacity = f->capacity? f->capacity * 4: INITIAL_NODES;
 	size_t bytes;
 	if (capacity > MAX_NODES || r_mul_overflow_size_t (capacity, sizeof (Decision), &bytes)) {
-		f->error = "ESIL factor node limit reached";
-		return false;
+		return factor_error (f, "ESIL factor node limit reached");
 	}
 	Decision *nodes = realloc (f->nodes, bytes);
 	if (!nodes) {
-		f->error = "Cannot grow ESIL factor graph";
-		return false;
+		return factor_error (f, "Cannot grow ESIL factor graph");
 	}
 	f->nodes = nodes;
 	free (f->buckets);
@@ -109,8 +111,7 @@ static bool grow_graph(Factor *f) {
 	f->buckets = calloc (capacity, sizeof (ut32));
 	f->cache = calloc (capacity / 2, sizeof (Memo));
 	if (!f->buckets || !f->cache) {
-		f->error = "Cannot allocate ESIL factor tables";
-		return false;
+		return factor_error (f, "Cannot allocate ESIL factor tables");
 	}
 	f->capacity = capacity;
 	ut32 i;
@@ -582,13 +583,11 @@ static int intern(Factor *f, char op, int left, int right, ut64 n) {
 	}
 	size_t id = RVecFactorTerm_length (&f->terms);
 	if (id == MAX_TERMS) {
-		f->error = "Too many ESIL terms";
-		return 0;
+		return factor_error (f, "Too many ESIL terms");
 	}
 	Term *t = RVecFactorTerm_emplace_back (&f->terms);
 	if (!t) {
-		f->error = "Cannot allocate ESIL terms";
-		return 0;
+		return factor_error (f, "Cannot allocate ESIL terms");
 	}
 	t->op = op;
 	t->left = left;
@@ -607,11 +606,8 @@ static int unscale(Factor *f, const Term *terms, int id, ut64 *scale) {
 	while ((t->op == '*' || t->op == '<') && !exhausted (f)) {
 		const Term *k = &terms[t->right];
 		if (k->op == 'n') {
-			if (t->op == '*') {
-				*scale *= k->literal;
-			} else {
-				*scale = k->literal < 64? *scale << k->literal: 0;
-			}
+			ut64 n = k->literal;
+			*scale = t->op == '*'? *scale * n: (n < 64? *scale << n: 0);
 			id = t->left;
 		} else if (t->op == '*' && terms[t->left].op == 'n') {
 			*scale *= terms[t->left].literal;
@@ -733,6 +729,14 @@ static int atom(Factor *f, ut32 id) {
 	return id >> 16? intern (f, '&', id >> 16, id & UT16_MAX, 0): id;
 }
 
+static inline int scale_term(Factor *f, int id, ut64 scale) {
+	if (scale == 1) {
+		return id;
+	}
+	int k = intern (f, 'n', 0, 0, scale);
+	return intern (f, '*', id, k, 0);
+}
+
 // Recode k*(x&y) as k*(x+y-(x|y)), or twice that intersection using XOR.
 static int rebase(Factor *f, Polynomial *poly) {
 	Product *p = poly->terms;
@@ -797,11 +801,7 @@ static int rebase(Factor *f, Polynomial *poly) {
 	} else {
 		scale = -scale;
 	}
-	if (scale == 1) {
-		return sum;
-	}
-	int k = intern (f, 'n', 0, 0, scale);
-	return intern (f, '*', sum, k, 0);
+	return scale_term (f, sum, scale);
 }
 
 // Commit only a complete reduction. A failed expansion leaves the DAG intact.
@@ -972,10 +972,7 @@ static int fold_term(Factor *f, char op, int left, int right, ut64 n) {
 	if (op == '^' && left == right) {
 		return intern (f, 'n', 0, 0, 0);
 	}
-	if (op != '+' && op != '-') {
-		return intern (f, op, left, right, n);
-	}
-	return 0;
+	return op == '+' || op == '-'? 0: intern (f, op, left, right, n);
 }
 
 // A symmetric gate on two words is a weighted sum of its 01 and 11 columns.
@@ -1022,10 +1019,8 @@ static int term(Factor *f, char op, int left, int right, ut64 n) {
 			scale = parity? both: one;
 			gate = 0;
 		} else if (x != 1 && (x == y || x == -y)) {
-			gate = x == y? '+': '-';
-			int sum = intern (f, gate, a, b, 0);
-			int k = intern (f, 'n', 0, 0, x);
-			return intern (f, '*', sum, k, 0);
+			int sum = intern (f, x == y? '+': '-', a, b, 0);
+			return scale_term (f, sum, x);
 		} else {
 			return intern (f, op, left, right, n);
 		}
@@ -1037,11 +1032,7 @@ static int term(Factor *f, char op, int left, int right, ut64 n) {
 	if (!scale) {
 		return intern (f, 'n', 0, 0, 0);
 	}
-	if (scale == 1) {
-		return a;
-	}
-	int k = intern (f, 'n', 0, 0, scale);
-	return intern (f, '*', a, k, 0);
+	return scale_term (f, a, scale);
 }
 
 static int binding(Factor *f, const char *name) {
@@ -1116,13 +1107,10 @@ static int parse_esil(Factor *f, const char *expr, bool instruction) {
 			}
 			int dst = stack[--sp];
 			int source = resolve (f, stack[--sp]);
-			int value = source;
 			if (shift && RVecFactorTerm_at (&f->terms, source)->op != 'n') {
 				break;
 			}
-			if (!assign) {
-				value = term (f, op, resolve (f, dst), source, 0);
-			}
+			int value = assign? source: term (f, op, resolve (f, dst), source, 0);
 			if (assign || update) {
 				if (!instruction || dst >= 0) {
 					break;
@@ -1213,8 +1201,7 @@ static bool mark_inputs(Factor *f, Term *terms, int root) {
 		}
 		if (t->op == 'r') {
 			if (++inputs > MAX_INPUTS) {
-				f->error = "Too many ESIL inputs";
-				return false;
+				return factor_error (f, "Too many ESIL inputs");
 			}
 			continue;
 		}
@@ -1435,16 +1422,14 @@ static void evaluate(Factor *f, Term *terms, int root) {
 			t->value = literal (t->literal);
 			break;
 		case '<':
-		case '>': {
-			ut64 n = y->literal;
-			if (n < 64) {
-				int shift = n;
+		case '>':
+			if (y->literal < 64) {
+				int shift = y->literal;
 				for (j = 0; j < 64 - shift; j++) {
 					t->value.bit[t->op == '<'? j + shift: j] = a->bit[t->op == '<'? j: j + shift];
 				}
 			}
 			break;
-		}
 		case '!': {
 			ut32 any = 0;
 			for (j = 0; j < 64; j++) {
@@ -1694,8 +1679,7 @@ static bool same_mode(Factor *f, RArchConfig *cfg, ut64 addr) {
 	const char *arch = NULL;
 	r_core_arch_bits_at (f->core, addr, &bits, &arch);
 	if ((bits && bits != cfg->bits) || (arch && !r_str_eq (arch, cfg->arch))) {
-		f->error = "Instruction mode differs from the active decoder";
-		return false;
+		return factor_error (f, "Instruction mode differs from the active decoder");
 	}
 	return true;
 }
