@@ -103,6 +103,7 @@ typedef struct {
 // Keep format and op alive while using the returned printer.
 R_IPI R_UNOWNED RPrint *core_format_init(R_OUT RCoreFormat *format, RCore *core, ut64 addr, const char *fmt, RAnalOp * R_NULLABLE op);
 
+R_IPI R_OWNED char * R_NULLABLE r_core_esil_factor(RCore *core, int count, const char *arg);
 // Writes missing_addr only when a partial 6502 instruction fetch fails.
 R_IPI bool r_core_esil_decode_op(RCore *core, RAnalOp *op, ut64 addr, ut64 * R_NULLABLE missing_addr);
 R_IPI bool r_core_esil_step_op(RCore *core, RAnalOp * R_NULLABLE decoded);

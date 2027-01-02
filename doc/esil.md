@@ -57,6 +57,92 @@ Undocumented JAM instructions (`hlt` in the disassembly) stop ESIL at the
 instruction and set `jam`. IRQ and NMI are ignored while `jam` is set. Reset
 clears `jam` and loads the reset vector.
 
+### Recover a register expression with `aed`
+
+`aed expr` prints a side-effect-free ESIL expression for the same value.
+Inputs are symbolic, not the current register contents. Quote the command
+when using shell metacharacters such as `|` or `>`. For example, on x86-64:
+
+```text
+[0x00000000]> aed rax,rbx,^,rax,rbx,&,2,*,+
+rax,rbx,+
+[0x00000000]> aed rax,rax,1,+,*,1,&,!
+0x1
+[0x00000000]> "aed 31,rax,>>,rbx,^,31,rax,>>,rbx,&,2,*,+,0x12345,^"
+31,rax,>>,rbx,+,0x12345,^
+[0x00000000]> aed rax,rbx,*,rax,rcx,*,+
+rax,rbx,rcx,+,*
+[0x00000000]> "aed 8,rax,<<,56,rax,>>,+,0x123,^"
+56,rax,ROR,0x123,^
+```
+
+`aedn count reg` decodes 1 to 256 consecutive instructions at the current
+address. It expresses the final value of a written register in terms of
+the registers **before** the first instruction. For example, open
+`r2 -a x86 -b 64 hex://4889c14831d94821d84801c04801c1`:
+
+```text
+[0x00000000]> aedn 2 rcx
+rax,rbx,^
+[0x00000000]> aedn 5 rcx
+rax,rbx,+
+```
+
+The instructions copy `rax` to `rcx`, XOR the copy with `rbx`, then add
+twice the intersection of the original operands. Neither command executes
+the instructions, moves the seek, nor writes registers. The result describes
+one value in the decoder's ESIL, **not** all effects of the sequence. In
+particular it is not a replacement for the instructions.
+
+The input language is decimal or `0x` literals, non-overlapping register
+names from the active profile, `+`, `-`, `*`, `&`, `|`, `^`, `!` and literal
+shifts `<<` and `>>`. Temporaries are unsigned 64-bit ESIL values. In
+64-bit mode, `ROR` accepts a constant count and a 64-bit operand. A bare
+narrow register is not a 64-bit temporary.
+
+The instruction form decodes in a private session. It models assignments
+and truncates writes to the destination width. It rejects control flow,
+memory accesses, unsupported operations, misaligned or truncated instructions
+and changes of decoder mode, including hints inside an instruction. It also
+rejects possible entries into Thumb IT blocks. Status calculations like
+`$z` can be discarded only if their results do not contribute to the
+requested value.
+
+#### How the search works
+
+1. Share identical terms and collect bounded sums of products modulo
+   2^64. For example, replacing `x ^ y` by `x + y - 2*(x & y)` can expose
+   cancellation even under a multiplication. An opaque subexpression
+   can stand for a whole word; the identity does not assume independent
+   operands. Known trailing zeros can rule out a product equality. If a
+   product matches an odd constant, every factor must be odd on that
+   branch.
+2. Keep independent factors separate. A tree that reads each register
+   once can already be factored, even if a product inside it would be
+   too large to expand. The output may then be the same as the input.
+3. Work backwards from the result, ranking each input bit by the lowest
+   output bit it can affect. This aligns shifted operands before building
+   a shared, reduced binary decision diagram for the live columns. For
+   example, testing the parity of a product needs only its low bit.
+4. Try bipartitions of the remaining input registers. For addition, a
+   candidate split of `F(x,y)` is `F(x,0) + (F(0,y) - F(0,0))`. XOR uses
+   the same construction with XOR in place of addition and subtraction.
+   For AND, project each bit by OR-ing over all assignments to the other
+   side; for OR, use AND instead. These projections need no guess about
+   which input makes a hidden operand all ones or all zeros.
+5. Recombine each pair, rejecting it at the first unequal decision root.
+   Recursively factor matching sides. Single-register leaves can express
+   shifted and masked bit permutations or a multiply plus an offset.
+   Constants and narrower results retain their exact bit patterns.
+
+The search is incomplete. A result must agree for all input values, but
+need not be shortest. There are limits of six live input registers, 16
+register names, 4095 terms, 262144 decision nodes and a work budget.
+A full-width product of two unknowns can exceed the budget. An optional
+search for a shorter expression may stop early if there is already a
+complete word-level proof. Without a proof, the command reports an error
+instead of printing a partial expression.
+
 ### Debugging ESIL
 
 In visual mode, `V`, one can iterate through the instructions via the `s` (step) key

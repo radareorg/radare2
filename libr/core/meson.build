@@ -14,6 +14,7 @@ r_core_sources += [
   'cconfig.c',
   'cio.c',
   'core_esil.c',
+  'esil_factor.c',
   'cmd.c',
   'cmd_api.c',
   'core.c',
