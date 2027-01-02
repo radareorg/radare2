@@ -443,6 +443,35 @@ R_API char *r_core_project_name(RCore *core, const char *prjfile) {
 	return file;
 }
 
+typedef struct {
+	const char *filename;
+	const char *data;
+} ProjectDump;
+
+static void *project_dump_cb(void *user) {
+	ProjectDump *dump = user;
+	return r_file_dump (dump->filename, (const ut8 *)dump->data, strlen (dump->data), 0)? user: NULL;
+}
+
+static bool project_dump_script(const char *filename, const char *data) {
+	ProjectDump dump = { filename, data };
+	if (r_sandbox_enable (false)) {
+		return r_sandbox_run_path (R_SANDBOX_GRAIN_ALL, filename, project_dump_cb, &dump) != NULL;
+	}
+	return project_dump_cb (&dump) != NULL;
+}
+
+static void *project_mkdirp_cb(void *user) {
+	return r_sys_mkdirp ((const char *)user)? user: NULL;
+}
+
+static bool project_mkdirp(const char *dir) {
+	if (r_sandbox_enable (false)) {
+		return r_sandbox_run_path (R_SANDBOX_GRAIN_ALL, dir, project_mkdirp_cb, (void *)dir) != NULL;
+	}
+	return r_sys_mkdirp (dir);
+}
+
 static void flush(RCore *core, RStrBuf *sb) {
 	char *s = r_cons_drain (core->cons, NULL);
 	if (s) {
@@ -586,7 +615,9 @@ static bool project_save_script(RCore *core, const char *file, int opts, const c
 	if (!strcmp (filename, "/dev/stdout")) {
 		r_cons_printf (core->cons, "%s\n", s);
 	} else {
-		ret = r_file_dump (filename, (const ut8*)s, strlen (s), 0);
+		ret = prj_name
+			? project_dump_script (filename, s)
+			: r_file_dump (filename, (const ut8 *)s, strlen (s), 0);
 		if (!ret) {
 			R_LOG_ERROR ("Cannot save file");
 		}
@@ -656,7 +687,7 @@ R_API bool r_core_project_save(RCore *core, const char *prj_name) {
 		free (prj_dir);
 		return false;
 	}
-	if (!r_sys_mkdirp (prj_dir)) {
+	if (!project_mkdirp (prj_dir)) {
 		free (script_path);
 		free (prj_dir);
 		return false;

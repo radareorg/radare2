@@ -120,6 +120,147 @@ static bool http_referer_ok(RCore *core, const char *port, const char *referer) 
 	return ok;
 }
 
+static const char *http_header_value(const char *line, const char *name) {
+	const size_t nlen = strlen (name);
+	if (r_str_ncasecmp (line, name, nlen) || line[nlen] != ':') {
+		return NULL;
+	}
+	const char *v = line + nlen + 1;
+	while (*v == ' ' || *v == '\t') {
+		v++;
+	}
+	return v;
+}
+
+static bool http_host_is_local(const char *host) {
+	if (R_STR_ISEMPTY (host) || strpbrk (host, "@/\\?# \t\r\n")) {
+		return false;
+	}
+	const char *port = NULL;
+	if (*host == '[') {
+		const char *end = strchr (host + 1, ']');
+		if (!end) {
+			return false;
+		}
+		if (end[1]) {
+			if (end[1] != ':') {
+				return false;
+			}
+			port = end + 2;
+		}
+		if ((size_t)(end - (host + 1)) != 3 || memcmp (host + 1, "::1", 3)) {
+			return false;
+		}
+	} else {
+		const char *colon = strchr (host, ':');
+		size_t hlen;
+		if (colon) {
+			if (strchr (colon + 1, ':')) {
+				return false;
+			}
+			port = colon + 1;
+			hlen = (size_t)(colon - host);
+		} else {
+			hlen = strlen (host);
+		}
+		if (hlen != 9 || r_str_ncasecmp (host, "localhost", 9)) {
+			char name[16];
+			if (hlen < 7 || hlen >= sizeof (name)) {
+				return false;
+			}
+			memcpy (name, host, hlen);
+			name[hlen] = 0;
+			ut32 b, c, d;
+			int len = 0;
+			if (name[strspn (name, "0123456789.")]
+					|| sscanf (name, "127.%3u.%3u.%3u%n", &b, &c, &d, &len) != 3
+					|| name[len] || b >= 256 || c >= 256 || d >= 256) {
+				return false;
+			}
+		}
+	}
+	if (port) {
+		if (!*port) {
+			return false;
+		}
+		const char *p;
+		for (p = port; *p; p++) {
+			if (!isdigit ((ut8)*p)) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+static bool http_url_matches_host(const char *url, const char *host, bool exact_origin) {
+	if (R_STR_ISEMPTY (url) || R_STR_ISEMPTY (host)) {
+		return false;
+	}
+	const char *authority = NULL;
+	if (!r_str_ncasecmp (url, "http://", 7)) {
+		authority = url + 7;
+	} else if (!r_str_ncasecmp (url, "https://", 8)) {
+		authority = url + 8;
+	} else {
+		return false;
+	}
+	const size_t hlen = strlen (host);
+	if (r_str_ncasecmp (authority, host, hlen)) {
+		return false;
+	}
+	const char next = authority[hlen];
+	if (exact_origin) {
+		return !next;
+	}
+	return !next || next == '/' || next == '?' || next == '#';
+}
+
+static bool http_origin_ok(RCore *core, RSocketHTTPRequest *rs, bool local) {
+	if (R_STR_ISNOTEMPTY (r_config_get (core->config, "http.referer"))
+			|| r_config_get_b (core->config, "http.cors")) {
+		return true;
+	}
+	const char *host = NULL;
+	RListIter *it;
+	const char *line;
+	r_list_foreach (rs->headers, it, line) {
+		const char *val = http_header_value (line, "Host");
+		if (val) {
+			if (host || R_STR_ISEMPTY (val) || strpbrk (val, "@/\\?# \t\r\n")) {
+				return false;
+			}
+			host = val;
+		}
+	}
+	if (local && host && !http_host_is_local (host)) {
+		return false;
+	}
+	r_list_foreach (rs->headers, it, line) {
+		const char *val = http_header_value (line, "Sec-Fetch-Site");
+		if (val) {
+			if (r_str_casecmp (val, "same-origin") && r_str_casecmp (val, "none")) {
+				return false;
+			}
+			continue;
+		}
+		val = http_header_value (line, "Origin");
+		if (val) {
+			if (!http_url_matches_host (val, host, true)) {
+				return false;
+			}
+			continue;
+		}
+		val = http_header_value (line, "Referer");
+		if (val) {
+			if (!http_url_matches_host (val, host, false)) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
 // Unlike r_file_abspath, never fall back to an unresolved path.
 static char *http_realpath(const char *path) {
 #if R2__WINDOWS__
@@ -324,6 +465,10 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 		r_config_readonly (newcfg, "dir.projects");
 		r_config_readonly (newcfg, "cfg.sandbox");
 		r_config_readonly (newcfg, "cfg.sandbox.grain");
+		r_config_readonly (newcfg, "file.log");
+		r_config_readonly (newcfg, "file.output");
+		r_config_readonly (newcfg, "log.file");
+		r_config_readonly (newcfg, "scr.tee");
 	}
 	char *listen_port = r_str_newf ("%d", s->port);
 	priv->listenport = listen_port;
@@ -468,8 +613,10 @@ static HttpRunResult r_core_rtr_http_run(RCore *core, int launch, int browse, co
 		const bool runs_cmd = !strcmp (rs->method, "POST") || r_str_startswith (rs->path, "/cmd/");
 		if (!strcmp (rs->method, "OPTIONS")) {
 			r_socket_http_response (rs, 200, "", 0, headers);
-		} else if (runs_cmd && !http_referer_ok (core, port, rs->referer)) {
+		} else if (runs_cmd && !http_referer_ok (core, listen_port, r_socket_http_header (rs, "Referer"))) {
 			r_socket_http_response (rs, 503, "", 0, headers);
+		} else if (runs_cmd && !http_origin_ok (core, rs, s->local)) {
+			r_socket_http_response (rs, 403, "Forbidden\n", 0, headers);
 		} else if (!strcmp (rs->method, "GET")) {
 			if (r_str_startswith (rs->path, "/up/")) {
 				if (r_config_get_i (core->config, "http.upget")) {
