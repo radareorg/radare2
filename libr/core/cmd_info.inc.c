@@ -2311,6 +2311,9 @@ static void cmd_iSm(RCore *core, const char *input, PJ **_pj, int mode, const bo
 
 	PJ *pj = *_pj;
 	RVecRBinSymbol *symbols = r_bin_file_get_symbols_vec (bf);
+	if (pj) {
+		pj_a (pj);
+	}
 	R_VEC_FOREACH (&bo->sections_vec, sec) {
 		int vsize = sec->vsize;
 		if (vsize < 1) {
@@ -2354,6 +2357,9 @@ static void cmd_iSm(RCore *core, const char *input, PJ **_pj, int mode, const bo
 				}
 			}
 		}
+	}
+	if (pj) {
+		pj_end (pj);
 	}
 }
 
@@ -3620,6 +3626,9 @@ static void cmd_ies(RCore *core, const char *input, PJ *pj, int mode, int va) {
 	if (!bfiles) {
 		return;
 	}
+	if (pj) {
+		pj_a (pj);
+	}
 	const bool names_only = r_config_get_b (core->config, "bin.classes.namesonly");
 	RBinFile *bf;
 	RListIter *objs_iter;
@@ -3688,6 +3697,9 @@ static void cmd_ies(RCore *core, const char *input, PJ *pj, int mode, int va) {
 		} else {
 			r_cons_printf (core->cons, "0x%08" PFMT64x "  entry0\n", fi->addr);
 		}
+	}
+	if (pj) {
+		pj_end (pj);
 	}
 }
 

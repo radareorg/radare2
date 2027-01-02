@@ -179,11 +179,15 @@ CMDS=<<EOF
 afi~^recursive
 ?e --
 aflmr
+aflmrj
+aflmj~{[0].calls[0].addr}
 EOF
 EXPECT=<<EOF
 recursive: true
 --
 main
+[{"name":"main","addr":4294983560}]
+4294983560
 EOF
 RUN
 
