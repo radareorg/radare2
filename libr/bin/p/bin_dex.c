@@ -2,6 +2,7 @@
 
 #include <r_bin.h>
 #include "../i/private.h"
+#include "../../util/str_priv.h"
 #include "dex/dex.h"
 // TODO: use rhash/crypto/trans api instead
 #define r_hash_adler32 __adler32
@@ -27,6 +28,12 @@
 
 #define pf(f, ...) r_strbuf_appendf (sb, f, ##__VA_ARGS__)
 #define ps(s) r_strbuf_append (sb, s)
+#define pn(...) do { \
+	const size_t name_start = r_strbuf_length (sb); \
+	if (pf (__VA_ARGS__)) { \
+		str_filter_controls (r_strbuf_get (sb) + name_start, "", '_'); \
+	} \
+} while (0)
 
 extern struct r_bin_dbginfo_t r_bin_dbginfo_dex;
 
@@ -734,15 +741,16 @@ static void dex_parse_debug_item(RBinFile *bf, RBinDexClass *c, int MI, int MA, 
 	struct dex_debug_local_t *local;
 	r_list_foreach (emitted_debug_locals, iter3, local) {
 		if (local->signature) {
-			pf ("        0x%04x - 0x%04x reg=%d %s %s %s\n",
+			pn ("        0x%04x - 0x%04x reg=%d %s %s %s",
 				local->startAddress, local->endAddress,
 				local->reg, local->name, local->descriptor,
 				local->signature);
 		} else {
-			pf ("        0x%04x - 0x%04x reg=%d %s %s\n",
+			pn ("        0x%04x - 0x%04x reg=%d %s %s",
 				local->startAddress, local->endAddress,
 				local->reg, local->name, local->descriptor);
 		}
+		ps ("\n");
 	}
 
 	for (reg = 0; reg < regsz; reg++) {
@@ -751,14 +759,15 @@ static void dex_parse_debug_item(RBinFile *bf, RBinDexClass *c, int MI, int MA, 
 			continue;
 		}
 		if (dl->signature) {
-			pf ("        0x%04x - 0x%04x reg=%d %s %s %s\n",
+			pn ("        0x%04x - 0x%04x reg=%d %s %s %s",
 				dl->startAddress, insns_size, reg,
 				dl->name, dl->descriptor, dl->signature);
 		} else {
-			pf ("        0x%04x - 0x%04x reg=%d %s %s\n",
+			pn ("        0x%04x - 0x%04x reg=%d %s %s",
 				dl->startAddress, insns_size, reg,
 				dl->name, dl->descriptor);
 		}
+		ps ("\n");
 	}
 beach:
 	r_list_free (debug_positions);
@@ -1152,9 +1161,12 @@ static void parse_dex_class_fields(RBinFile *bf, RBinDexClass *c, RBinClass *cls
 
 		if (sb) {
 			char *accessStr = createAccessFlagStr (accessFlags, kAccessForField);
-			pf ("    #%u              : (in %s;)\n", (unsigned int)i, cls_name);
-			pf ("      name          : '%s'\n", fieldName);
-			pf ("      type          : '%s'\n", type_str);
+			pn ("    #%u              : (in %s;)", (unsigned int)i, cls_name);
+			ps ("\n");
+			pn ("      name          : '%s'", fieldName);
+			ps ("\n");
+			pn ("      type          : '%s'", type_str);
+			ps ("\n");
 			pf ("      access        : 0x%04x (%s)\n",
 					 (ut32)accessFlags, r_str_get (accessStr));
 			free (accessStr);
@@ -1267,9 +1279,12 @@ static void parse_dex_class_method(RBinFile *bf, RBinDexClass *c, RBinClass *cls
 		}
 		if (sb) {
 			char* accessStr = createAccessFlagStr (MA, kAccessForMethod);
-			pf ("    #%" PFMT64d "              : (in %s;)\n", i, cls_name);
-			pf ("      name          : '%s'\n", method_name);
-			pf ("      type          : '%s'\n", r_str_get (signature));
+			pn ("    #%" PFMT64d "              : (in %s;)", i, cls_name);
+			ps ("\n");
+			pn ("      name          : '%s'", method_name);
+			ps ("\n");
+			pn ("      type          : '%s'", r_str_get (signature));
+			ps ("\n");
 			pf ("      access        : 0x%04x (%s)\n", (ut32)MA, accessStr);
 			free (accessStr);
 		}
@@ -1359,7 +1374,8 @@ static void parse_dex_class_method(RBinFile *bf, RBinDexClass *c, RBinClass *cls
 						if (sb) {
 							if (handler_type < dex->header.types_size) {
 								const char *s = getstr (dex, dex->types[handler_type].descriptor_id);
-								pf ("          %s -> 0x%04"PFMT64x"\n", s, handler_addr);
+								pn ("          %s -> 0x%04"PFMT64x, s, handler_addr);
+								ps ("\n");
 							} else {
 								pf ("          (error) -> 0x%04"PFMT64x"\n", handler_addr);
 							}
@@ -1528,14 +1544,15 @@ static void parse_class(RBinFile *bf, RBinDexClass *c, int class_index, int *met
 	RVecRBinClass_push_back (&dex->classes_vec, cls);
 	cls = RVecRBinClass_last (&dex->classes_vec);
 	if (sb) {
-		pf ("  Class descriptor  : '%s;'\n", cls_name);
+		pn ("  Class descriptor  : '%s;'", cls_name);
+		ps ("\n");
 		pf ("  Access flags      : 0x%04x (%s)\n", c->access_flags, r_str_get (cls->visibility_str));
 		if (cls->super) {
 			RBinName *bn;
 			RListIter *iter;
 			ps ("  Superclass        : '");
 			r_list_foreach (cls->super, iter, bn) {
-				pf ("%s%s", iter->n? ",": "", r_bin_name_tostring (bn));
+				pn ("%s%s", iter->n? ",": "", r_bin_name_tostring (bn));
 			}
 			ps ("'\n");
 		}
@@ -1558,7 +1575,8 @@ static void parse_class(RBinFile *bf, RBinDexClass *c, int class_index, int *met
 				if (t > 0 && t < hdr->types_size) {
 					int tid = dex->types[t].descriptor_id;
 					const char *cn = getstr (dex, tid);
-					pf ("    #%d              : '%s'\n", z, cn);
+					pn ("    #%d              : '%s'", z, cn);
+					ps ("\n");
 				}
 			}
 		}
@@ -1620,7 +1638,8 @@ static void parse_class(RBinFile *bf, RBinDexClass *c, int class_index, int *met
 	if (sb) {
 		const char *source_file = getstr (dex, c->source_file);
 		if (source_file) {
-			pf ("  source_file_idx   : %d (%s)\n\n", c->source_file, source_file);
+			pn ("  source_file_idx   : %d (%s)", c->source_file, source_file);
+			ps ("\n\n");
 		} else {
 			pf ("  source_file_idx   : %d (unknown)\n\n", c->source_file);
 		}
