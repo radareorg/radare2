@@ -563,8 +563,8 @@ static void string_scan_range(const RBinStringScanOptions *options, const ut64 f
 				print_string (options, &bs, pj);
 				r_bin_string_fini (&bs);
 			}
-			if (from == 0 && to == bf->size) {
-				/* force lookup section at the next one */
+			if (!section) {
+				// whole file scans look up the section of each string
 				s = NULL;
 			}
 		}
@@ -607,7 +607,7 @@ static void get_strings_range(RBinStringScanOptions *options, ut64 from, ut64 to
 	RCoreBind *cb = &bin->iob.io->coreb;
 	if (cb->cfgGetB && cb->cfgGetI) {
 		if (!cb->cfgGetB (cb->core, "cfg.debug")) {
-			if (!to || to > r_buf_size (bf->buf)) {
+			if (to > r_buf_size (bf->buf)) {
 				to = r_buf_size (bf->buf);
 			}
 			if (!to) {
@@ -746,7 +746,7 @@ R_IPI RVecRBinString *r_bin_file_get_strings(RBinFile *bf, int min, int raw, RSt
 			}
 		}
 	} else {
-		get_strings_range (&options, 0, bf->size, NULL);
+		get_strings_range (&options, 0, bf->size? bf->size: buffer_size, NULL);
 		r_interval_tree_fini (&pointer_ranges);
 		return ret;
 	}

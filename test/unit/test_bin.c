@@ -1190,6 +1190,55 @@ bool test_r_bin_string_charset(void) {
 	mu_end;
 }
 
+static bool string_cfg_getb(void *core, const char *key) {
+	return false;
+}
+
+static ut64 string_cfg_geti(void *core, const char *key) {
+	return 0;
+}
+
+static RBinInfo *string_plugin_info(RBinFile *bf) {
+	return NULL;
+}
+
+static bool test_r_bin_strings_empty_sections(void) {
+	const ut8 bytes[] = "\0\0\0\0HELLO\0\0\0\0\0";
+	RBin *bin = r_bin_new ();
+	RIO *io = r_io_new ();
+	r_io_bind (io, &bin->iob);
+	// core settings turn an empty range ending at 0 into a whole buffer scan
+	io->coreb.cfgGetB = string_cfg_getb;
+	io->coreb.cfgGetI = string_cfg_geti;
+	RBuffer *buf = r_buf_new_with_bytes (bytes, sizeof (bytes));
+	RBinPlugin plugin = { .info = string_plugin_info };
+	RBinInfo info = { .bits = 32 };
+	RBinObject object = { .info = &info, .plugin = &plugin };
+	RVecRBinSection_init (&object.sections_vec);
+	int i;
+	for (i = 0; i < 4; i++) {
+		RBinSection *section = RVecRBinSection_emplace_back (&object.sections_vec);
+		*section = (RBinSection) { .is_data = true };
+	}
+	RBinSection *data = RVecRBinSection_at (&object.sections_vec, 3);
+	data->paddr = data->vaddr = 4;
+	data->size = data->vsize = sizeof (bytes) - 4;
+	RBinFile file = { .rbin = bin, .bo = &object, .buf = buf, .size = sizeof (bytes), .strmode = R_MODE_SIMPLE };
+	RStrBuf *sb = r_strbuf_new ("");
+	r_bin_dump_strings (&file, 4, 0, sb);
+	mu_assert_streq (r_strbuf_get (sb), "HELLO\n", "empty sections do not rescan the file");
+	r_strbuf_set (sb, "");
+	file.size = 0;
+	r_bin_dump_strings (&file, 4, 1, sb);
+	mu_assert_streq (r_strbuf_get (sb), "HELLO\n", "raw scan falls back to the buffer size");
+	r_strbuf_free (sb);
+	RVecRBinSection_fini (&object.sections_vec);
+	r_unref (buf);
+	r_bin_free (bin);
+	r_io_free (io);
+	mu_end;
+}
+
 bool test_r_bin_te_bounds(void) {
 	ut8 te[80] = {0};
 	r_write_le16 (te, 0x5a56); // "VZ" signature
@@ -1679,6 +1728,7 @@ bool all_tests(void) {
 	mu_run_test (test_r_bin_long_base64);
 	mu_run_test (test_r_bin_ascii_run_boundaries);
 	mu_run_test (test_r_bin_string_charset);
+	mu_run_test (test_r_bin_strings_empty_sections);
 	mu_run_test(test_r_bin);
 	mu_run_test(test_r_bin_plan9_symbol_names);
 	mu_run_test(test_r_bin_plan9_history_lines);
