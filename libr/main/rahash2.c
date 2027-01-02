@@ -249,7 +249,8 @@ static int do_hash(RahashOptions *ro, const char *file, const char *algo, RIO *i
 	// and never make it larger than the range that is going to be read
 	const ut64 range = ro->to - ro->from;
 	ut64 bs = (bsize < 0)? fsize / -(st64)bsize: (ut64)bsize;
-	if (bs == 0 || bs > range) {
+	// hashes that cannot be streamed need the whole range in one block
+	if (bs == 0 || bs > range || (ro->incremental && (algobit & ~streamed))) {
 		bs = range;
 	}
 	if (bs >= ST32_MAX) {
