@@ -67,7 +67,13 @@ R_API bool r_sandbox_check_connect(const char *str);
 typedef void *(*RSandboxCallback)(void *user);
 R_API void *r_sandbox_run(ut32 grain, RSandboxCallback callback, void *user);
 R_API void *r_sandbox_run_path(ut32 grain, R_UNOWNED const char *path, RSandboxCallback callback, void *user);
+// Project authorization is inherited from the outer policy; ordinary writes
+// do not receive the project write exemption.
+R_API void *r_sandbox_run_project_path(ut32 grain, R_UNOWNED const char *path, RSandboxCallback callback, void *user);
+R_API bool r_sandbox_project_mkdir(const char *path);
+R_API bool r_sandbox_project_dump(const char *path, const ut8 *buf, st64 len);
 R_API bool r_sandbox_check_writepath(const char *path);
+R_API bool r_sandbox_check_readpath(const char *path);
 
 #ifdef __cplusplus
 }

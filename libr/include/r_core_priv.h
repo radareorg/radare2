@@ -162,6 +162,8 @@ typedef struct r_cmd_table_t {
 R_IPI bool r_cmd_handler_is_recursive(void);
 
 struct r_core_project_t;
+R_IPI bool r_project_save_mkdir(const char *path);
+R_IPI bool r_project_save_dump(const char *path, const ut8 *buf, st64 len);
 R_IPI void r_project_vc_close(struct r_core_project_t *p, bool save);
 R_IPI void r_project_vc_commit(struct r_core_project_t *p, char *path, const char *message, const char *author);
 

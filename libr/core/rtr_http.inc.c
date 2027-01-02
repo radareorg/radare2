@@ -91,7 +91,7 @@ static void policy_fini(HttpSandboxPolicy *policy) {
 
 static char *cmdstr(RCore *core, const char *cmd, bool capture, const HttpSandboxPolicy *policy) {
 	HttpCommand request = { core, cmd, capture };
-	return policy->enabled? r_sandbox_run_path (policy->grain, policy->projectdir, http_command_run, &request): http_command_run (&request);
+	return policy->enabled? r_sandbox_run_project_path (policy->grain, policy->projectdir, http_command_run, &request): http_command_run (&request);
 }
 
 static void rtr_http_request_free(RSocketHTTPRequest *rs) {

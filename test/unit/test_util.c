@@ -661,6 +661,53 @@ bool test_sandbox_hidden_path(void) {
 	mu_end;
 }
 
+#if R2__UNIX__ && !__wasi__
+typedef struct {
+	const char *dir;
+	const char *file;
+	bool before;
+	bool created;
+	bool saved;
+	bool after;
+	bool read;
+} ProjectScopeTest;
+
+static void *test_project_save_scope_cb(void *user) {
+	ProjectScopeTest *t = user;
+	t->before = r_sandbox_check_writepath (t->dir);
+	t->created = r_sandbox_project_mkdir (t->dir);
+	t->saved = r_sandbox_project_dump (t->file, (const ut8 *)"project", 7);
+	t->after = r_sandbox_check_writepath (t->file);
+	char *data = r_file_slurp (t->file, NULL);
+	t->read = data && !strcmp (data, "project");
+	free (data);
+	return NULL;
+}
+#endif
+
+bool test_project_save_scope(void) {
+#if R2__UNIX__ && !__wasi__
+	char *root = r_file_abspath ("project-scope-test");
+	mu_assert_notnull (root, "project root");
+	mu_assert_true (r_sys_mkdir (root), "create project root");
+	char *dir = r_file_new (root, "project", NULL);
+	char *file = r_file_new (dir, "rc.r2", NULL);
+	ProjectScopeTest t = { .dir = dir, .file = file };
+	r_sandbox_run_project_path (R_SANDBOX_GRAIN_NONE, root, test_project_save_scope_cb, &t);
+	r_file_rm (file);
+	r_file_rm_rf (root);
+	free (file);
+	free (dir);
+	free (root);
+	mu_assert_false (t.before, "ordinary operations have no write exemption");
+	mu_assert_true (t.created, "project directory created");
+	mu_assert_true (t.saved, "project saved");
+	mu_assert_false (t.after, "write exemption is restored after save");
+	mu_assert_true (t.read, "saved project can be read");
+#endif
+	mu_end;
+}
+
 bool test_sandbox_symlink_path(void) {
 #if R2__UNIX__
 	mu_assert_eq (mkdir ("sbx_real", 0755), 0, "cannot create test directory");
@@ -1059,6 +1106,7 @@ int all_tests(void) {
 	mu_run_test (test_sandbox_localhost);
 	mu_run_test (test_sandbox_hidden_path);
 	mu_run_test (test_sandbox_symlink_path);
+	mu_run_test (test_project_save_scope);
 	mu_run_test (test_file_rm_rf_symlink);
 	mu_run_test (test_session_pidfile_symlink);
 	mu_run_test (test_file_copy);
