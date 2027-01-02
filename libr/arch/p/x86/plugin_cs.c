@@ -3163,6 +3163,26 @@ static void set_operand(RAnalValue *val, csh handle, const cs_x86_op *operand) {
 	}
 }
 
+static RList *reg_access(csh handle, cs_insn *insn, int mode) {
+	// Implicit stack accesses use the stack address width even for 16-bit pushes.
+	if (mode != CS_MODE_32) {
+		const x86_reg sp = mode == CS_MODE_64? X86_REG_RSP: X86_REG_SP;
+		cs_detail *detail = insn->detail;
+		int i;
+		for (i = 0; i < detail->regs_read_count; i++) {
+			if (detail->regs_read[i] == X86_REG_ESP) {
+				detail->regs_read[i] = sp;
+			}
+		}
+		for (i = 0; i < detail->regs_write_count; i++) {
+			if (detail->regs_write[i] == X86_REG_ESP) {
+				detail->regs_write[i] = sp;
+			}
+		}
+	}
+	return r2cs_reg_access (handle, insn);
+}
+
 static void set_access_info(RArchSession *as, RAnalOp *op, csh handle, cs_insn *insn, int mode) {
 	int i;
 	int regsz = mode == CS_MODE_64? 8: mode == CS_MODE_16? 2: 4;
@@ -3171,23 +3191,11 @@ static void set_access_info(RArchSession *as, RAnalOp *op, csh handle, cs_insn *
 	if (mode != CS_MODE_64 && insn->detail->x86.prefix[2] == X86_PREFIX_OPSIZE) {
 		regsz = regsz == 2? 4: 2;
 	}
-	RList *ret = r_list_newf ((RListFree)r_anal_value_free);
+	RList *ret = reg_access (handle, insn, mode);
 	if (!ret) {
-		return;
+		ret = r_list_newf ((RListFree)r_anal_value_free);
 	}
-
-	r_list_append (ret, newvalue (R_ANAL_VAL_REG, R_PERM_W, cs_reg_name (handle, pc), 0, 0));
-	cs_regs regs_read, regs_write;
-	ut8 read_count, write_count;
-	if (cs_regs_access (handle, insn, regs_read, &read_count, regs_write, &write_count) == 0) {
-		for (i = 0; i < read_count; i++) {
-			r_list_append (ret, newvalue (R_ANAL_VAL_REG, R_PERM_R, cs_reg_name (handle, regs_read[i]), 0, 0));
-		}
-		for (i = 0; i < write_count; i++) {
-			r_list_append (ret, newvalue (R_ANAL_VAL_REG, R_PERM_W, cs_reg_name (handle, regs_write[i]), 0, 0));
-		}
-	}
-
+	r_list_prepend (ret, newvalue (R_ANAL_VAL_REG, R_PERM_W, cs_reg_name (handle, pc), 0, 0));
 	switch (insn->id) {
 	case X86_INS_PUSH:
 		{
@@ -3821,6 +3829,10 @@ static void anop(RArchSession *a, RAnalOp *op, ut64 addr, const ut8 *buf, int le
 	case X86_INS_CMOVO:
 	case X86_INS_CMOVP:
 	case X86_INS_CMOVS:
+		// CMOVcc keeps the old destination when the condition is false.
+		if (INSOPS > 0) {
+			INSOP (0).access |= CS_AC_READ;
+		}
 		op->type = R_ANAL_OP_TYPE_CMOV;
 		op1_memimmhandle (op, insn, addr, regsz);
 		break;
@@ -4913,6 +4925,8 @@ static bool decode(RArchSession *as, RAnalOp *op, RArchDecodeMask mask) {
 		}
 		if (mask & R_ARCH_OP_MASK_VAL) {
 			op_fillval (as, op, handle, insn, mode);
+		} else if (mask & R_ARCH_OP_MASK_OPEX) {
+			op->access = reg_access (handle, insn, mode);
 		}
 	}
 #if HAVE_CSGRP_PRIVILEGE

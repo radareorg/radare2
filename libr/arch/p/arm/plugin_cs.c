@@ -6581,11 +6581,26 @@ static void op_fillval(RArchSession *as, RAnalOp *op, csh handle, cs_insn *insn,
 	}
 }
 
-static void add_reg_access(RList *access, const char *name, int perm) {
-	RAnalValue *value = r_arch_value_new_reg (name);
-	value->type = R_ANAL_VAL_REG;
-	value->access = perm;
-	r_list_append (access, value);
+static void access64(RAnalOp *op, csh handle, cs_insn *insn) {
+	cs_detail *detail = insn->detail;
+	cs_arm64 *arm = &detail->arm64;
+	// Compare aliases discard the result and read all their operands.
+	if (op->type == R_ANAL_OP_TYPE_CMP && arm->op_count && arm->operands[0].type == ARM64_OP_REG) {
+		arm->operands[0].access = CS_AC_READ;
+	}
+	switch (insn->id) {
+	case ARM64_INS_CBZ:
+	case ARM64_INS_CBNZ:
+		// Capstone 5 adds an implicit NZCV read to these register tests.
+		detail->regs_read_count = 0;
+		break;
+	case ARM64_INS_RET:
+		if (!arm->op_count && !detail->regs_read_count) {
+			detail->regs_read[detail->regs_read_count++] = ARM64_REG_LR;
+		}
+		break;
+	}
+	op->access = r2cs_reg_access (handle, insn);
 }
 
 static void access32(RAnalOp *op, csh handle, cs_insn *insn) {
@@ -6640,7 +6655,7 @@ static void access32(RAnalOp *op, csh handle, cs_insn *insn) {
 	}
 	for (i = 1; i < ARM_REG_ENDING; i++) {
 		if (perms[i]) {
-			add_reg_access (access, cs_reg_name (handle, i), perms[i]);
+			r2cs_add_reg_access (access, cs_reg_name (handle, i), perms[i]);
 		}
 	}
 	op->access = access;
@@ -6651,33 +6666,33 @@ static void access32(RAnalOp *op, csh handle, cs_insn *insn) {
 	switch (arm->cc) {
 	case ARM_CC_EQ:
 	case ARM_CC_NE:
-		add_reg_access (access, "zf", R_PERM_R);
+		r2cs_add_reg_access (access, "zf", R_PERM_R);
 		break;
 	case ARM_CC_HS:
 	case ARM_CC_LO:
-		add_reg_access (access, "cf", R_PERM_R);
+		r2cs_add_reg_access (access, "cf", R_PERM_R);
 		break;
 	case ARM_CC_MI:
 	case ARM_CC_PL:
-		add_reg_access (access, "nf", R_PERM_R);
+		r2cs_add_reg_access (access, "nf", R_PERM_R);
 		break;
 	case ARM_CC_VS:
 	case ARM_CC_VC:
-		add_reg_access (access, "vf", R_PERM_R);
+		r2cs_add_reg_access (access, "vf", R_PERM_R);
 		break;
 	case ARM_CC_HI:
 	case ARM_CC_LS:
-		add_reg_access (access, "cf", R_PERM_R);
-		add_reg_access (access, "zf", R_PERM_R);
+		r2cs_add_reg_access (access, "cf", R_PERM_R);
+		r2cs_add_reg_access (access, "zf", R_PERM_R);
 		break;
 	case ARM_CC_GT:
 	case ARM_CC_LE:
-		add_reg_access (access, "zf", R_PERM_R);
+		r2cs_add_reg_access (access, "zf", R_PERM_R);
 		// fall through
 	case ARM_CC_GE:
 	case ARM_CC_LT:
-		add_reg_access (access, "nf", R_PERM_R);
-		add_reg_access (access, "vf", R_PERM_R);
+		r2cs_add_reg_access (access, "nf", R_PERM_R);
+		r2cs_add_reg_access (access, "vf", R_PERM_R);
 		break;
 	default:
 		break;
@@ -6798,6 +6813,9 @@ static int analop(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf, int 
 		op->id = insn->id;
 		if (arm64_mode) {
 			anop64 (*cs_handle, op, insn);
+			if (mask & (R_ARCH_OP_MASK_VAL | R_ARCH_OP_MASK_OPEX)) {
+				access64 (op, *cs_handle, insn);
+			}
 			if (mask & R_ARCH_OP_MASK_OPEX) {
 				opex64 (&op->opex, *cs_handle, insn);
 			}

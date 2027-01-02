@@ -3236,6 +3236,13 @@ EXPECT=<<EOF
     "disasm": "xor eax, eax",
     "pseudo": "eax = 0",
     "description": "logical exclusive or",
+    "regs_read": [
+      "eax"
+    ],
+    "regs_write": [
+      "eflags",
+      "eax"
+    ],
     "mnemonic": "xor",
     "mask": "ffff",
     "esil": "eax,eax,^=,$z,zf,:=,$p,pf,:=,31,$s,sf,:=,0,cf,:=,0,of,:=",
@@ -3288,6 +3295,13 @@ EXPECT=<<EOF
     "disasm": "pushf",
     "pseudo": "push (cpuflags)",
     "description": "push flags register onto the stack",
+    "regs_read": [
+      "esp",
+      "eflags"
+    ],
+    "regs_write": [
+      "esp"
+    ],
     "mnemonic": "pushf",
     "mask": "ffff",
     "esil": "2,esp,-=,flags,esp,=[2]",

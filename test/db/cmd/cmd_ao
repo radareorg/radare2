@@ -522,7 +522,7 @@ e asm.arch=x86
 e asm.bits=64
 wx c745f400000000
 ao
-aoj~{}
+aoj~{}~! $
 EOF
 EXPECT=<<EOF
 address: 0x0
@@ -553,6 +553,11 @@ stackptr: 8
     "disasm": "mov dword [rbp - 0xc], 0",
     "pseudo": "dword [rbp - 0xc] = 0",
     "description": "moves data from src to dst",
+    "regs_read": [
+      "rbp"
+    ],
+    "regs_write": [
+    ],
     "mnemonic": "mov",
     "mask": "ffffffffffffff",
     "esil": "0,0xc,rbp,-,=[4]",

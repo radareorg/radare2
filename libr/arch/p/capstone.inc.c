@@ -23,6 +23,30 @@ static inline bool r2cs_disasm_iter(csh handle, const ut8 *buf, int len, ut64 ad
 	return r2cs_disasm (handle, &code, &size, &iter_addr, ci);
 }
 
+static inline void r2cs_add_reg_access(RList *access, const char *name, int perm) {
+	RAnalValue *value = r_arch_value_new_reg (name);
+	value->type = R_ANAL_VAL_REG;
+	value->access = perm;
+	r_list_append (access, value);
+}
+
+static inline RList *r2cs_reg_access(csh handle, const cs_insn *insn) {
+	cs_regs reads, writes;
+	ut8 read_count, write_count;
+	if (cs_regs_access (handle, insn, reads, &read_count, writes, &write_count) != CS_ERR_OK) {
+		return NULL;
+	}
+	RList *access = r_list_newf ((RListFree)r_anal_value_free);
+	int i;
+	for (i = 0; i < read_count; i++) {
+		r2cs_add_reg_access (access, cs_reg_name (handle, reads[i]), R_PERM_R);
+	}
+	for (i = 0; i < write_count; i++) {
+		r2cs_add_reg_access (access, cs_reg_name (handle, writes[i]), R_PERM_W);
+	}
+	return access;
+}
+
 #endif
 
 #ifdef CSINC

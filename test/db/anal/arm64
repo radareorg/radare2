@@ -2022,3 +2022,30 @@ var int32_t var_4h @ sp+0x4
     var_4h
 EOF
 RUN
+
+NAME=aoj arm64 compare aliases, conditional select, writeback and return
+FILE=hex://1f0001eb2000829a208400f8200000b4c0035fd660005fd6
+ARGS=-n -a arm -b 64
+CMDS=<<EOF
+aoj 6~{0.regs_read}
+aoj 6~{0.regs_write}
+aoj 6~{1.regs_read}
+aoj 6~{1.regs_write}
+aoj 6~{2.regs_read}
+aoj 6~{2.regs_write}
+aoj 6~{3.regs_read}
+aoj 6~{4.regs_read}
+aoj 6~{5.regs_read}
+EOF
+EXPECT=<<EOF
+["x0","x1"]
+["nzcv"]
+["nzcv","x1","x2"]
+["x0"]
+["x0","x1"]
+["x1"]
+["x0"]
+["lr"]
+["x3"]
+EOF
+RUN

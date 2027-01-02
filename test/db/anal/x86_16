@@ -77,6 +77,13 @@ EXPECT=<<EOF
     "disasm": "pushf",
     "pseudo": "push (cpuflags)",
     "description": "push flags register onto the stack",
+    "regs_read": [
+      "sp",
+      "flags"
+    ],
+    "regs_write": [
+      "sp"
+    ],
     "mnemonic": "pushf",
     "mask": "ff",
     "esil": "2,sp,-=,flags,sp,4,ss,<<,+,=[2]",

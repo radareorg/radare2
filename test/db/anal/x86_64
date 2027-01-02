@@ -2455,6 +2455,13 @@ EXPECT=<<EOF
     "disasm": "pushf",
     "pseudo": "push (cpuflags)",
     "description": "push flags register onto the stack",
+    "regs_read": [
+      "rsp",
+      "rflags"
+    ],
+    "regs_write": [
+      "rsp"
+    ],
     "mnemonic": "pushf",
     "mask": "ffff",
     "esil": "2,rsp,-=,flags,rsp,=[2]",
@@ -4896,5 +4903,34 @@ EXPECT=<<EOF
 "ge"
 "le"
 "gt"
+EOF
+RUN
+
+NAME=aoj x86 conditional destination and address register accesses
+FILE=hex://0f4fc10f9fc0488b44b310488944b310
+ARGS=-n -a x86 -b 64
+CMDS=<<EOF
+aoj 4~{0.regs_read}
+aoj 4~{0.regs_write}
+aoj 4~{0.opex.operands[0].rw}
+aoj 4~{1.regs_read}
+aoj 4~{1.regs_write}
+aoj 4~{1.opex.operands[0].rw}
+aoj 4~{2.regs_read}
+aoj 4~{2.regs_write}
+aoj 4~{3.regs_read}
+aoj 4~{3.regs_write}
+EOF
+EXPECT=<<EOF
+["rflags","eax","ecx"]
+["eax"]
+3
+["rflags"]
+["al"]
+2
+["rbx","rsi"]
+["rax"]
+["rbx","rsi","rax"]
+[]
 EOF
 RUN
