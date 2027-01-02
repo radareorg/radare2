@@ -4874,3 +4874,27 @@ EXPECT=<<EOF
 0x00014080   21    224 obj.std::path::Components::include_cur_dir::hfba628b03907882c
 EOF
 RUN
+
+NAME=x86 CMOVcc conditions in opcode order
+FILE=hex://0f40c10f41c10f42c10f43c10f44c10f45c10f46c10f47c10f48c10f49c10f4ac10f4bc10f4cc10f4dc10f4ec10f4fc1
+ARGS=-n -a x86 -b 64
+CMDS=aoj 16~{}~^    "cond"[1]
+EXPECT=<<EOF
+"vs"
+"vc"
+"lo"
+"hs"
+"eq"
+"ne"
+"ls"
+"hi"
+"mi"
+"pl"
+"pe"
+"po"
+"lt"
+"ge"
+"le"
+"gt"
+EOF
+RUN

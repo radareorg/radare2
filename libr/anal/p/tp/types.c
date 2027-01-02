@@ -520,6 +520,10 @@ RAnalCondType cond_invert(RAnal *anal, RAnalCondType cond) {
 		return R_ANAL_CONDTYPE_VC;
 	case R_ANAL_CONDTYPE_VC:
 		return R_ANAL_CONDTYPE_VS;
+	case R_ANAL_CONDTYPE_PE:
+		return R_ANAL_CONDTYPE_PO;
+	case R_ANAL_CONDTYPE_PO:
+		return R_ANAL_CONDTYPE_PE;
 	default:
 		R_LOG_WARN ("unhandled condition for swapping %d", cond);
 		break;

@@ -6,12 +6,12 @@
 // depending on the values defined at RAnalCondType
 static const char *condtypestr[] = {
 	"al", "eq", "ne", "ge", "gt", "le", "lt", "nv",
-	"hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls"
+	"hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "pe", "po"
 };
 
 static const char *condtypestr_expr[] = {
 	".any", "==", "!=", ">=", ">", "<=", "<", ".never",
-	".carry", ".carryclr", "-", "+", ".ovf", ".novf", ".uhi", ".ulo"
+	".carry", ".carryclr", "-", "+", ".ovf", ".novf", ".uhi", ".ulo", ".parity", ".noparity"
 };
 
 R_API const char *r_anal_cond_type_tostring(int cc) {

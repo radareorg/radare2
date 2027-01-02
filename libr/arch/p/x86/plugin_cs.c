@@ -638,40 +638,79 @@ static void vector_esil(RAnalOp *op, struct Getarg *gop, const X86VectorOp *bina
 static int cond_x862r2(int id) {
 	switch (id) {
 	case X86_INS_JE:
+	case X86_INS_CMOVE:
+	case X86_INS_SETE:
+	case X86_INS_FCMOVE:
 		return R_ANAL_CONDTYPE_EQ;
 	case X86_INS_JNE:
+	case X86_INS_CMOVNE:
+	case X86_INS_SETNE:
+	case X86_INS_FCMOVNE:
 		return R_ANAL_CONDTYPE_NE;
 	case X86_INS_JB:
+	case X86_INS_CMOVB:
+	case X86_INS_SETB:
+	case X86_INS_FCMOVB:
 		return R_ANAL_CONDTYPE_LO;
 	case X86_INS_JBE:
+	case X86_INS_CMOVBE:
+	case X86_INS_SETBE:
+	case X86_INS_FCMOVBE:
 		return R_ANAL_CONDTYPE_LS;
 	case X86_INS_JA:
+	case X86_INS_CMOVA:
+	case X86_INS_SETA:
+	case X86_INS_FCMOVNBE:
 		return R_ANAL_CONDTYPE_HI;
 	case X86_INS_JAE:
+	case X86_INS_CMOVAE:
+	case X86_INS_SETAE:
+	case X86_INS_FCMOVNB:
 		return R_ANAL_CONDTYPE_HS;
 	case X86_INS_JL:
+	case X86_INS_CMOVL:
+	case X86_INS_SETL:
 		return R_ANAL_CONDTYPE_LT;
 	case X86_INS_JLE:
+	case X86_INS_CMOVLE:
+	case X86_INS_SETLE:
 		return R_ANAL_CONDTYPE_LE;
 	case X86_INS_JG:
+	case X86_INS_CMOVG:
+	case X86_INS_SETG:
 		return R_ANAL_CONDTYPE_GT;
 	case X86_INS_JGE:
+	case X86_INS_CMOVGE:
+	case X86_INS_SETGE:
 		return R_ANAL_CONDTYPE_GE;
 	case X86_INS_JS:
+	case X86_INS_CMOVS:
+	case X86_INS_SETS:
 		return R_ANAL_CONDTYPE_MI;
 	case X86_INS_JNS:
+	case X86_INS_CMOVNS:
+	case X86_INS_SETNS:
 		return R_ANAL_CONDTYPE_PL;
 	case X86_INS_JO:
+	case X86_INS_CMOVO:
+	case X86_INS_SETO:
 		return R_ANAL_CONDTYPE_VS;
 	case X86_INS_JNO:
+	case X86_INS_CMOVNO:
+	case X86_INS_SETNO:
 		return R_ANAL_CONDTYPE_VC;
 	case X86_INS_JP:
+	case X86_INS_CMOVP:
+	case X86_INS_SETP:
+	case X86_INS_FCMOVU:
+		return R_ANAL_CONDTYPE_PE;
 	case X86_INS_JNP:
-	case X86_INS_JCXZ:
-	case X86_INS_JECXZ:
-		break;
+	case X86_INS_CMOVNP:
+	case X86_INS_SETNP:
+	case X86_INS_FCMOVNU:
+		return R_ANAL_CONDTYPE_PO;
 	}
-	return 0;
+	return R_ANAL_CONDTYPE_AL;
 }
 
 #if ARCH_HAVE_READ

@@ -184,6 +184,8 @@ typedef enum {
 	R_ANAL_CONDTYPE_VC,            // No overflow                Not unordered
 	R_ANAL_CONDTYPE_HI,            // Unsigned higher            Greater than, or unordered
 	R_ANAL_CONDTYPE_LS,            // Unsigned lower or same     Less than or equal
+	R_ANAL_CONDTYPE_PE,            // Even parity
+	R_ANAL_CONDTYPE_PO,            // Odd parity
 	R_ANAL_CONDTYPE_LAST,          // Amount of elements of the enum
 	R_ANAL_CONDTYPE_ERR = -1       // Invalid type
 } RAnalCondType;

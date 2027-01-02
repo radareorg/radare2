@@ -4428,3 +4428,27 @@ esil: ecx,eip,=,0x200,eflags,|=
 0x00000200
 EOF
 RUN
+
+NAME=x86 SETcc conditions in opcode order
+FILE=hex://0f90c00f91c00f92c00f93c00f94c00f95c00f96c00f97c00f98c00f99c00f9ac00f9bc00f9cc00f9dc00f9ec00f9fc0
+ARGS=-n -a x86 -b 32
+CMDS=aoj 16~{}~^    "cond"[1]
+EXPECT=<<EOF
+"vs"
+"vc"
+"lo"
+"hs"
+"eq"
+"ne"
+"ls"
+"hi"
+"mi"
+"pl"
+"pe"
+"po"
+"lt"
+"ge"
+"le"
+"gt"
+EOF
+RUN
