@@ -50,7 +50,8 @@ typedef struct {
 typedef struct {
 	RCore *core;
 	const char *error;
-	int nregs;
+	int nregs, tokens;
+	bool have_word;
 	Binding regs[MAX_REGS];
 	RVecFactorTerm terms;
 	ut16 term_heads[TERM_BUCKETS];
@@ -82,7 +83,14 @@ static inline const Decision *node(const Factor *f, ut32 edge) {
 	return &f->nodes[edge >> 1];
 }
 
+// Stop the optional bit-level search once a complete word proof is cheaper.
+static const char prefer_word[] = "Word proof available";
+
 static bool grow_graph(Factor *f) {
+	if (f->have_word && f->capacity >= 16384) {
+		f->error = prefer_word;
+		return false;
+	}
 	ut32 capacity = f->capacity? f->capacity * 4: INITIAL_NODES;
 	size_t bytes;
 	if (capacity > MAX_NODES || r_mul_overflow_size_t (capacity, sizeof (Decision), &bytes)) {
@@ -531,6 +539,9 @@ static char *synthesize(Factor *f, const Word *w) {
 
 // Number terms in evaluation order so liveness and bit demand need just one reverse pass.
 static int intern(Factor *f, char op, int left, int right, ut64 n) {
+	if (f->error) {
+		return 0;
+	}
 	if (left > right && strchr ("+*&|^", op)) {
 		int tmp = left;
 		left = right;
@@ -587,13 +598,218 @@ static int unscale(Factor *f, const Term *terms, int id, ut64 *scale) {
 	return id;
 }
 
-// A symmetric gate on two words is a weighted sum of its 01 and 11 columns.
-static int term(Factor *f, char op, int left, int right, ut64 n) {
+// Sparse polynomials modulo 2^64; opaque words need not be independent.
+#define MAX_DEGREE 4
+typedef struct {
+	ut64 coeff;
+	ut32 factor[MAX_DEGREE];
+	ut16 pending[MAX_DEGREE];
+	int degree, count;
+} Product;
+
+typedef struct {
+	Product terms[24];
+	int length, steps;
+	bool lift;
+} Polynomial;
+
+static bool expand_product(const Term *terms, Polynomial *poly, Product p) {
+	while (p.count && p.coeff) {
+		if (++poly->steps > 128) {
+			return false;
+		}
+		ut32 id = p.pending[--p.count];
+		const Term *t = &terms[id];
+		switch (t->op) {
+		case 'n':
+			p.coeff *= t->literal;
+			continue;
+		case '+':
+		case '-':
+			p.pending[p.count++] = t->left;
+			if (!expand_product (terms, poly, p)) {
+				return false;
+			}
+			p.pending[p.count - 1] = t->right;
+			if (t->op == '-') {
+				p.coeff = -p.coeff;
+			}
+			continue;
+		case '<': {
+			ut64 shift = terms[t->right].literal;
+			p.coeff = shift < 64? p.coeff << shift: 0;
+			p.pending[p.count++] = t->left;
+			continue;
+		}
+		case '*':
+			if (p.count + p.degree + 2 > MAX_DEGREE) {
+				return false;
+			}
+			p.pending[p.count++] = t->left;
+			p.pending[p.count++] = t->right;
+			continue;
+		case '^':
+		case '|':
+			if (!poly->lift) {
+				break;
+			}
+			// x|y = x+y-(x&y), x^y = x+y-2*(x&y), also under multiplication.
+			p.pending[p.count++] = t->left;
+			if (!expand_product (terms, poly, p)) {
+				return false;
+			}
+			p.pending[p.count - 1] = t->right;
+			if (!expand_product (terms, poly, p)) {
+				return false;
+			}
+			p.count--;
+			p.coeff *= t->op == '^'? -2: -1;
+			// fall through
+		case '&':
+			id = ((ut32)t->left << 16) | t->right;
+			break;
+		default:
+			break;
+		}
+		int i = p.degree++;
+		while (i && p.factor[i - 1] > id) {
+			p.factor[i] = p.factor[i - 1];
+			i--;
+		}
+		p.factor[i] = id;
+	}
+	if (!p.coeff) {
+		return true;
+	}
+	int i;
+	for (i = 0; i < poly->length; i++) {
+		Product *q = &poly->terms[i];
+		if (!memcmp (q->factor, p.factor, sizeof (p.factor))) {
+			q->coeff += p.coeff;
+			if (!q->coeff) {
+				*q = poly->terms[--poly->length];
+			}
+			return true;
+		}
+	}
+	if (poly->length == R_ARRAY_SIZE (poly->terms)) {
+		return false;
+	}
+	poly->terms[poly->length++] = p;
+	return true;
+}
+
+// Term ids fit in 16 bits. A pair denotes an intersection not yet interned.
+static int atom(Factor *f, ut32 id) {
+	return id >> 16? intern (f, '&', id >> 16, id & UT16_MAX, 0): id;
+}
+
+// Commit only a complete reduction. A failed expansion leaves the DAG intact.
+static int reduce_sum(Factor *f, const Term *terms, char op, int left, int right, bool lift) {
+	Polynomial poly = { .lift = lift };
+	Product p = { .coeff = 1, .pending = { left }, .count = 1 };
+	if (!expand_product (terms, &poly, p)) {
+		return 0;
+	}
+	p.pending[0] = right;
+	p.coeff = op == '+'? 1: UT64_MAX;
+	if (!expand_product (terms, &poly, p)) {
+		return 0;
+	}
+	if (!poly.length) {
+		return intern (f, 'n', 0, 0, 0);
+	}
+	Product *a = poly.terms, *b = a + 1;
+	if (poly.length == 1) {
+		if (!a->degree) {
+			return intern (f, 'n', 0, 0, a->coeff);
+		}
+		int i, id = atom (f, a->factor[0]);
+		for (i = 1; i < a->degree; i++) {
+			id = intern (f, '*', id, atom (f, a->factor[i]), 0);
+		}
+		if (a->coeff != 1) {
+			int scale = intern (f, 'n', 0, 0, a->coeff);
+			id = intern (f, '*', id, scale, 0);
+		}
+		return id;
+	}
+	if (poly.length == 2 && a->degree == 2 && b->degree == 2 && a->coeff == 1 && b->coeff == 1) {
+		int i, j;
+		for (i = 0; i < 2; i++) {
+			for (j = 0; j < 2; j++) {
+				if (a->factor[i] == b->factor[j]) {
+					int x = atom (f, a->factor[1 - i]);
+					int y = atom (f, b->factor[1 - j]);
+					int sum = intern (f, '+', x, y, 0);
+					return intern (f, '*', atom (f, a->factor[i]), sum, 0);
+				}
+			}
+		}
+	}
+	return 0;
+}
+
+static int fold_term(Factor *f, char op, int left, int right, ut64 n) {
+	if (!left || f->error) {
+		return intern (f, op, left, right, n);
+	}
+	const Term *terms = R_VEC_START_ITER (&f->terms);
+	const Term *l = &terms[left], *r = &terms[right];
+	if (left == right && (op == '&' || op == '|')) {
+		return left;
+	}
+	if (l->op == 'n' && (r->op == 'n' || op == '!')) {
+		ut64 x = l->literal, y = r->literal;
+		switch (op) {
+		case '+': n = x + y; break;
+		case '-': n = x - y; break;
+		case '*': n = x * y; break;
+		case '&': n = x & y; break;
+		case '|': n = x | y; break;
+		case '^': n = x ^ y; break;
+		case '!': n = !x; break;
+		case '<': n = y < 64? x << y: 0; break;
+		case '>': n = y < 64? x >> y: 0; break;
+		}
+		return intern (f, 'n', 0, 0, n);
+	}
+	if (l->op == 'n' || r->op == 'n') {
+		int k = l->op == 'n'? left: right;
+		int other = k == left? right: left;
+		ut64 v = terms[k].literal;
+		if ((!v && strchr ("+^|", op)) || (v == UT64_MAX && op == '&') || (v == 1 && op == '*')
+				|| (!v && k == right && strchr ("-<>", op))) {
+			return other;
+		}
+		if ((!v && strchr ("*&", op)) || (v == UT64_MAX && op == '|')) {
+			return k;
+		}
+		if (op == '*') {
+			int base = unscale (f, terms, other, &v);
+			if (other != base) {
+				if (v == 1) {
+					return base;
+				}
+				k = intern (f, 'n', 0, 0, v);
+				return v? intern (f, '*', base, k, 0): k;
+			}
+		}
+	}
 	if (op == '^' && left == right) {
 		return intern (f, 'n', 0, 0, 0);
 	}
 	if (op != '+' && op != '-') {
 		return intern (f, op, left, right, n);
+	}
+	return 0;
+}
+
+// A symmetric gate on two words is a weighted sum of its 01 and 11 columns.
+static int term(Factor *f, char op, int left, int right, ut64 n) {
+	int folded = fold_term (f, op, left, right, n);
+	if (folded || f->error || !left) {
+		return folded;
 	}
 	const Term *terms = R_VEC_START_ITER (&f->terms);
 	ut64 x = 1, y = op == '+'? 1: UT64_MAX;
@@ -603,6 +819,15 @@ static int term(Factor *f, char op, int left, int right, ut64 n) {
 	if (a != b) {
 		const Term *u = &terms[a], *v = &terms[b];
 		if (u->left != v->left || u->right != v->right || !strchr ("&|^", u->op) || !strchr ("&|^", v->op)) {
+			if (strchr ("+-*", terms[left].op) || strchr ("+-*", terms[right].op)) {
+				int reduced = reduce_sum (f, terms, op, left, right, false);
+				if (!reduced && !f->error) {
+					reduced = reduce_sum (f, terms, op, left, right, true);
+				}
+				if (reduced) {
+					return reduced;
+				}
+			}
 			return intern (f, op, left, right, n);
 		}
 		ut64 one = (u->op == '&'? 0: x) + (v->op == '&'? 0: y);
@@ -614,6 +839,11 @@ static int term(Factor *f, char op, int left, int right, ut64 n) {
 			gate = '|';
 		} else if (one * 2 == both) {
 			gate = '+';
+		} else if (x != 1 && (x == y || x == -y)) {
+			gate = x == y? '+': '-';
+			int sum = intern (f, gate, a, b, 0);
+			int k = intern (f, 'n', 0, 0, x);
+			return intern (f, '*', sum, k, 0);
 		} else {
 			return intern (f, op, left, right, n);
 		}
@@ -683,6 +913,7 @@ static int parse_esil(Factor *f, const char *expr, bool instruction) {
 	}
 	char *copy = strdup (expr);
 	int i, count = r_str_split (copy, ',');
+	f->tokens += count;
 	char *s = copy;
 	for (i = 0; i < count && !f->error; i++, s += strlen (s) + 1) {
 		char op = *s;
@@ -699,12 +930,18 @@ static int parse_esil(Factor *f, const char *expr, bool instruction) {
 			int dst = stack[--sp];
 			int source = resolve (f, stack[--sp]);
 			int value = source;
+			if (shift && RVecFactorTerm_at (&f->terms, source)->op != 'n') {
+				break;
+			}
 			if (!assign) {
 				value = term (f, op, resolve (f, dst), source, 0);
 			}
 			if (assign || update) {
 				if (!instruction || dst >= 0) {
 					break;
+				}
+				if (assign) {
+					f->tokens -= 2;
 				}
 				Binding *reg = &f->regs[-dst - 1];
 				if (reg->item->size < 64) {
@@ -943,6 +1180,46 @@ static bool keeps_both(const Term *x, const Term *y, char op, int bits) {
 	return false;
 }
 
+// Count distinct cofactors of the top product bit at a cut below the upper halves.
+static bool product_exceeds_graph(Factor *f, const Word *a, const Word *b, int bits) {
+	if (bits < 20 || (support_of (f, a) & support_of (f, b))) {
+		return false;
+	}
+	int half = (bits + 1) / 2;
+	int i, j;
+	ut16 last = 0;
+	const Word *inputs[] = { a, b };
+	for (i = 0; i < 2; i++) {
+		for (j = 0; j < bits; j++) {
+			ut32 edge = inputs[i]->bit[j];
+			if (!edge) {
+				continue;
+			}
+			const Decision *d = node (f, edge);
+			if (edge == 1 || d->low || d->high != 1 || source_bit (d) != j) {
+				return false;
+			}
+			if (j >= half) {
+				last = R_MAX (last, d->var);
+			}
+		}
+	}
+	// One low bit reads its high partner. All cofactors agree at zero, so none are complements.
+	ut32 residuals = 1;
+	for (i = 0; i < 2; i++) {
+		for (j = half; j < bits; j++) {
+			ut32 probe = inputs[1 - i]->bit[bits - 1 - j];
+			if (inputs[i]->bit[j] && probe && node (f, probe)->var > last) {
+				residuals *= 2;
+				if (residuals > MAX_NODES) {
+					return true;
+				}
+			}
+		}
+	}
+	return false;
+}
+
 static void evaluate(Factor *f, Term *terms, int root) {
 	int i, j;
 	for (i = 1; i <= root && !f->error; i++) {
@@ -999,6 +1276,9 @@ static void evaluate(Factor *f, Term *terms, int root) {
 				t->value = scaled (f, b, x->literal, t->need);
 			} else if (y->op == 'n') {
 				t->value = scaled (f, a, y->literal, t->need);
+			} else if (product_exceeds_graph (f, a, b, t->need)) {
+				f->error = f->have_word? prefer_word: "ESIL factor node limit reached";
+				return;
 			} else {
 				t->value = product (f, a, b, t->need);
 			}
@@ -1011,9 +1291,63 @@ static void evaluate(Factor *f, Term *terms, int root) {
 	}
 }
 
-static char *solve(Factor *f, int root) {
-	Term *terms = R_VEC_START_ITER (&f->terms);
-	if (!mark_inputs (f, terms, root) || !grow_graph (f)) {
+// Serialize only a strictly reduced, bounded word proof, never the input as-is.
+static bool emit_term(Factor *f, const Term *terms, int id, int *budget, RStrBuf *buf) {
+	if (--*budget < 0) {
+		return false;
+	}
+	const Term *t = &terms[id];
+	switch (t->op) {
+	case 'n':
+		return r_strbuf_appendf (buf, "0x%"PFMT64x, t->literal);
+	case 'r':
+		return r_strbuf_append (buf, f->regs[t->literal].item->name);
+	case '!':
+		return emit_term (f, terms, t->left, budget, buf) && r_strbuf_append (buf, ",!");
+	case '?':
+		return false;
+	}
+	if (strchr ("+^|", t->op) && f->core->anal->config->bits == 64) {
+		const Term *a = &terms[t->left], *b = &terms[t->right];
+		const Term *lo = a->op == '>'? a: b;
+		const Term *hi = lo == a? b: a;
+		if (lo->op == '>' && hi->op == '<' && lo->left == hi->left) {
+			ut64 n = terms[lo->right].literal;
+			const Term *src = &terms[lo->left];
+			if (n && n < 64 && terms[hi->right].literal == 64 - n
+					&& (src->op != 'r' || f->regs[src->literal].item->size == 64)) {
+				(*budget)--;
+				return r_strbuf_appendf (buf, "%"PFMT64u",", n)
+					&& emit_term (f, terms, lo->left, budget, buf) && r_strbuf_append (buf, ",ROR");
+			}
+		}
+	}
+	bool reverse = strchr ("-<>", t->op) || terms[t->left].op == 'n';
+	if (!emit_term (f, terms, reverse? t->right: t->left, budget, buf)
+			|| !r_strbuf_append (buf, ",")
+			|| !emit_term (f, terms, reverse? t->left: t->right, budget, buf)) {
+		return false;
+	}
+	return t->op == '>'? r_strbuf_append (buf, ",>>")
+		: t->op == '<'? r_strbuf_append (buf, ",<<"): r_strbuf_appendf (buf, ",%c", t->op);
+}
+
+static char *reduced_word(Factor *f, const Term *terms, int root) {
+	if (f->tokens < 2 || f->nregs > MAX_INPUTS) {
+		return NULL;
+	}
+	int budget = R_MIN (f->tokens - 1, MAX_STACK_DEPTH);
+	RStrBuf buf;
+	r_strbuf_init (&buf);
+	if (!emit_term (f, terms, root, &budget, &buf)) {
+		r_strbuf_fini (&buf);
+		return NULL;
+	}
+	return r_strbuf_drain_nofree (&buf);
+}
+
+static char *solve_bits(Factor *f, Term *terms, int root) {
+	if (!grow_graph (f)) {
 		return NULL;
 	}
 	f->nodes[0] = (Decision){0};
@@ -1027,6 +1361,32 @@ static char *solve(Factor *f, int root) {
 		materialize (f, terms, &terms[root]);
 		expr = synthesize (f, &terms[root].value);
 	}
+	return expr;
+}
+
+static char *solve(Factor *f, int root) {
+	Term *terms = R_VEC_START_ITER (&f->terms);
+	if (!mark_inputs (f, terms, root)) {
+		return NULL;
+	}
+	if (terms[root].op == 'n') {
+		return r_str_newf ("0x%"PFMT64x, terms[root].literal);
+	}
+	if (terms[root].op == 'r') {
+		return strdup (f->regs[terms[root].literal].item->name);
+	}
+	char *proof = reduced_word (f, terms, root);
+	f->have_word = proof != NULL;
+	char *expr = solve_bits (f, terms, root);
+	if (f->error == prefer_word) {
+		f->error = NULL;
+		R_FREE (expr);
+	}
+	if (proof && !f->error && (!expr || strlen (proof) < strlen (expr))) {
+		free (expr);
+		return proof;
+	}
+	free (proof);
 	if (!expr && !f->error) {
 		f->error = "No exact ESIL factorization found";
 	}
