@@ -1110,6 +1110,24 @@ EXPECT=<<EOF
 EOF
 RUN
 
+NAME=poE and poD error labels
+FILE=malloc://64
+CMDS=<<EOF
+poE aes-ecb s:
+poE bogus 00
+poD aes-ecb s:
+poD bogus 00
+EOF
+EXPECT=<<EOF
+EOF
+EXPECT_ERR=<<EOF
+ERROR: Encryption key not defined
+ERROR: Unknown encryption algorithm 'bogus'
+ERROR: Decryption key not defined
+ERROR: Unknown decryption algorithm 'bogus'
+EOF
+RUN
+
 NAME=pss reads a private copy, not the freed block
 FILE=malloc://65536
 CMDS=<<EOF

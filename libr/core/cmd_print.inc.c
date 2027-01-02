@@ -3820,13 +3820,13 @@ static void print_encrypted_block(RCore *core, const char *algo, const char *key
 		return;
 	}
 	if (keylen < 1) {
-		const char *mode = (!direction)? "Encryption": "Decryption";
+		const char *mode = (direction == R_MUTA_OP_ENCRYPT)? "Encryption": "Decryption";
 		R_LOG_ERROR ("%s key not defined", mode);
 		free (binkey);
 		return;
 	}
 	if (!r_muta_algo_supports (core->muta, algo, R_MUTA_TYPE_CRYPTO)) {
-		R_LOG_ERROR ("Unknown %s algorithm '%s'", ((!direction)? "encryption": "decryption"), algo);
+		R_LOG_ERROR ("Unknown %s algorithm '%s'", ((direction == R_MUTA_OP_ENCRYPT)? "encryption": "decryption"), algo);
 		free (binkey);
 		return;
 	}
